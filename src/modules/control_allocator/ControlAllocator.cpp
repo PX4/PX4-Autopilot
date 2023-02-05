@@ -264,6 +264,13 @@ ControlAllocator::update_effectiveness_source()
 			tmp = new ActuatorEffectivenessSpacecraft(this);
 			break;
 
+#ifdef CONFIG_CONTROL_ALLOCATOR_THRUST_VECTORING
+
+		case EffectivenessSource::THRUST_VECTORING:
+			tmp = new ActuatorEffectivenessThrustVectoring(this);
+			break;
+#endif // CONFIG_CONTROL_ALLOCATOR_THRUST_VECTORING
+
 		case EffectivenessSource::ROVER_ACKERMANN: // Unreachable: Rover startup scripts don't load control_allocator. Controllers publish actuator_outputs directly.
 		case EffectivenessSource::ROVER_DIFFERENTIAL:
 		case EffectivenessSource::ROVER_MECANUM:
@@ -445,6 +452,12 @@ ControlAllocator::Run()
 			_actuator_effectiveness->allocateAuxilaryControls(dt, i, _control_allocation[i]->_actuator_sp); //flaps and spoilers
 			_actuator_effectiveness->updateSetpoint(c[i], i, _control_allocation[i]->_actuator_sp,
 								_control_allocation[i]->getActuatorMin(), _control_allocation[i]->getActuatorMax());
+
+			ActuatorVector effectiveness_scale;
+
+			if (_actuator_effectiveness->getActuatorEffectivenessScale(effectiveness_scale)) {
+				_control_allocation[i]->setActuatorEffectivenessScale(effectiveness_scale);
+			}
 
 			if (i == 0) {
 				// The motors are always in allocation 0

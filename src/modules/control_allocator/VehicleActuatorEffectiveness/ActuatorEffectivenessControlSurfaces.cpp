@@ -268,3 +268,18 @@ void ActuatorEffectivenessControlSurfaces::applyLaunchLock(int first_actuator_id
 		}
 	}
 }
+
+void ActuatorEffectivenessControlSurfaces::applyEffectivenessScale(float effectiveness_scale, int first_actuator_idx,
+		ActuatorVector &actuator_sp, ActuatorVector &applied_effectiveness_scale) const
+{
+	if (!PX4_ISFINITE(effectiveness_scale) || (effectiveness_scale < FLT_EPSILON)) {
+		effectiveness_scale = 1.f;
+	}
+
+	for (int i = 0; i < _count; ++i) {
+		const int idx = i + first_actuator_idx;
+		const float trim = _params[i].trim;
+		actuator_sp(idx) = trim + (actuator_sp(idx) - trim) / effectiveness_scale;
+		applied_effectiveness_scale(idx) = effectiveness_scale;
+	}
+}
