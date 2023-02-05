@@ -34,6 +34,7 @@ parameters:
                 13: Rover (Mecanum)
                 14: Spacecraft 2D
                 15: Spacecraft 3D
+                16: Thrust Vectoring
             default: 0
 
         CA_METHOD:
@@ -559,6 +560,23 @@ parameters:
           min: -2
           max: 2
           default: 0.0
+        CA_TVC_RPM_TRIM:
+          description:
+            short: Thrust vectoring trim rotor speed
+            long: |
+              Rotor speed at which the vane torque coefficients are defined, typically the hover one.
+
+              Used by the Thrust Vectoring airframe to scale the vane deflections with the airflow,
+              which is proportional to the square of the rotor speed reported by the ESC telemetry.
+              Set to 0, or without ESC telemetry, the airflow is taken proportional to the thrust setpoint
+              divided by the hover thrust.
+          type: float
+          unit: rpm
+          decimal: 0
+          increment: 100
+          min: 0
+          max: 100000
+          default: 0
         CA_HELI_YAW_CCW:
           description:
             short: Main rotor turns counter-clockwise
@@ -1309,3 +1327,34 @@ mixer:
                             function: 'axisz'
                           - name: 'CA_ROTOR${i}_CT'
                             label: "Thrust\nCoefficient"
+            16: # Thrust Vectoring
+                actuators:
+                  - actuator_type: 'motor'
+                    count: 'CA_ROTOR_COUNT'
+                    per_item_parameters:
+                        standard:
+                            position: [ 'CA_ROTOR${i}_PX', 'CA_ROTOR${i}_PY', 'CA_ROTOR${i}_PZ' ]
+                        extra:
+                          - name: 'CA_ROTOR${i}_KM'
+                            label: 'Direction CCW'
+                            function: 'spin-dir'
+                            show_as: 'true-if-positive'
+                    parameters:
+                      - label: 'Trim rotor speed'
+                        name: CA_TVC_RPM_TRIM
+                  - actuator_type: 'servo'
+                    group_label: 'Vanes'
+                    count: 'CA_SV_CS_COUNT'
+                    per_item_parameters:
+                        extra:
+                          - name: 'CA_SV_CS${i}_TRQ_R'
+                            label: 'Roll Torque'
+                            identifier: 'servo-torque-roll'
+                          - name: 'CA_SV_CS${i}_TRQ_P'
+                            label: 'Pitch Torque'
+                            identifier: 'servo-torque-pitch'
+                          - name: 'CA_SV_CS${i}_TRQ_Y'
+                            label: 'Yaw Torque'
+                            identifier: 'servo-torque-yaw'
+                          - name: 'CA_SV_CS${i}_TRIM'
+                            label: 'Trim'
