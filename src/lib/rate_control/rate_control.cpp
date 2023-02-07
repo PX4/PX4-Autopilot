@@ -85,6 +85,11 @@ Vector3f RateControl::update(const Vector3f &rate, const Vector3f &rate_sp, cons
 	return torque;
 }
 
+Vector3f RateControl::gyroscopicTorqueCompensation(const Vector3f &rate) const
+{
+	return rate.cross(Vector3f(0.f, 0.f, _rotor_angular_momentum_z));
+}
+
 void RateControl::updateIntegral(Vector3f &rate_error, const float dt)
 {
 	for (int i = 0; i < 3; i++) {
