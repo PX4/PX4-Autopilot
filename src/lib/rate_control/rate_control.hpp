@@ -72,6 +72,19 @@ public:
 	void setFeedForwardGain(const matrix::Vector3f &FF) { _gain_ff = FF; };
 
 	/**
+	 * Set the angular momentum of the rotors, assumed aligned with the body z axis
+	 * @param momentum_z FRD z component, in normalized torque times seconds
+	 */
+	void setRotorAngularMomentum(float momentum_z) { _rotor_angular_momentum_z = momentum_z; };
+
+	/**
+	 * Torque cancelling the gyroscopic torque -rate x h that the rotor angular momentum h exerts on the body
+	 * @param rate body angular rate [rad/s]
+	 * @return normalized torque to add to the torque setpoint
+	 */
+	matrix::Vector3f gyroscopicTorqueCompensation(const matrix::Vector3f &rate) const;
+
+	/**
 	 * Set saturation status
 	 * @param control saturation vector from control allocator
 	 */
@@ -129,6 +142,7 @@ private:
 	matrix::Vector3f _gain_d; ///< rate control derivative gain
 	matrix::Vector3f _lim_int; ///< integrator term maximum absolute value
 	matrix::Vector3f _gain_ff; ///< direct rate to torque feed forward gain only useful for helicopters
+	float _rotor_angular_momentum_z{0.f};
 
 	// States
 	matrix::Vector3f _rate_int; ///< integral term of the rate controller
