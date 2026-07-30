@@ -129,21 +129,25 @@ void InternalCombustionEngineControl::Run()
 		break;
 
 	case ICESource::Aux1: {
-			if (manual_control_setpoint.aux1 > 0.5f) {
-				_user_request_motor_on = true;
+			if (PX4_ISFINITE(manual_control_setpoint.aux1)) {
+				if (manual_control_setpoint.aux1 > 0.5f) {
+					_user_request_motor_on = true;
 
-			} else if (manual_control_setpoint.aux1 < -0.5f) {
-				_user_request_motor_on = false;
+				} else if (manual_control_setpoint.aux1 < -0.5f) {
+					_user_request_motor_on = false;
+				}
 			}
 		}
 		break;
 
 	case ICESource::Aux2: {
-			if (manual_control_setpoint.aux2 > 0.5f) {
-				_user_request_motor_on = true;
+			if (PX4_ISFINITE(manual_control_setpoint.aux2)) {
+				if (manual_control_setpoint.aux2 > 0.5f) {
+					_user_request_motor_on = true;
 
-			} else if (manual_control_setpoint.aux2 < -0.5f) {
-				_user_request_motor_on = false;
+				} else if (manual_control_setpoint.aux2 < -0.5f) {
+					_user_request_motor_on = false;
+				}
 			}
 		}
 		break;
