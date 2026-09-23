@@ -66,7 +66,7 @@ bool GZGimbal::init(const std::string &world_name, const std::string &model_name
 
 	updateParameters();
 
-	ScheduleOnInterval(200_ms); // @5Hz
+	ScheduleOnInterval(50_ms); // @20Hz — faster update for gimbal disturbance rejection during maneuvers
 
 	// Schedule on vehicle command messages
 	if (!_vehicle_command_sub.registerCallback()) {
@@ -87,12 +87,55 @@ void GZGimbal::Run()
 	updateParameters();
 
 	if (pollSetpoint()) {
-		//TODO handle device flags
-		publishJointCommand(_gimbal_roll_cmd_publisher, _roll_stp, _roll_rate_stp, _last_roll_stp, _roll_min, _roll_max, dt);
-		publishJointCommand(_gimbal_pitch_cmd_publisher, _pitch_stp, _pitch_rate_stp, _last_pitch_stp, _mnt_min_pitch,
-				    _mnt_max_pitch,
-				    dt);
-		publishJointCommand(_gimbal_yaw_cmd_publisher, _yaw_stp, _yaw_rate_stp, _last_yaw_stp, _yaw_min, _yaw_max, dt);
+		// Seamless control handover: when a rate command begins (a new controller
+		// taking over and starting to slew), integrate from the gimbal's ACTUAL
+		// joint angles instead of the last COMMANDED value. The last commanded value
+		// can be stale after a handover (e.g. GCS -> onboard tracker), which otherwise
+		// steps the gimbal on the first command.
+		const bool rate_active =
+			(PX4_ISFINITE(_roll_rate_stp) && fabsf(_roll_rate_stp) >= FLT_EPSILON) ||
+			(PX4_ISFINITE(_pitch_rate_stp) && fabsf(_pitch_rate_stp) >= FLT_EPSILON) ||
+			(PX4_ISFINITE(_yaw_rate_stp) && fabsf(_yaw_rate_stp) >= FLT_EPSILON);
+
+		if (rate_active != _prev_rate_active) {
+			if (rate_active && _have_actual) {
+				_last_roll_stp = _actual_roll;
+				_last_pitch_stp = _actual_pitch;
+				_last_yaw_stp = _actual_yaw;
+			}
+		}
+
+		_prev_rate_active = rate_active;
+
+		// World-lock stabilization feed-forward. Read the vehicle body angular rate and
+		// express it in the gimbal (joint) frame using the current joint angles, so each
+		// EARTH-LOCKED axis counters the aircraft's rotation and holds its earth attitude
+		// during maneuvers (e.g. a fixed-wing roll-out) instead of only reacting to the
+		// target drifting in-frame (which lagged and lost the track). Applied per-axis only
+		// when that axis' *_LOCK flag is set.
+		vehicle_angular_velocity_s ang_vel;
+		if (_vehicle_angular_velocity_sub.update(&ang_vel)) {
+			_vehicle_rate[0] = ang_vel.xyz[0];
+			_vehicle_rate[1] = ang_vel.xyz[1];
+			_vehicle_rate[2] = ang_vel.xyz[2];
+		}
+		const matrix::Quatf q_joint(matrix::Eulerf(_last_roll_stp, _last_pitch_stp, _last_yaw_stp));
+		const matrix::Vector3f w_gimbal =
+			q_joint.rotateVectorInverse(matrix::Vector3f(_vehicle_rate[0], _vehicle_rate[1], _vehicle_rate[2]));
+		const float roll_stab  = (_gimbal_device_flags & gimbal_device_set_attitude_s::GIMBAL_DEVICE_FLAGS_ROLL_LOCK)  ? w_gimbal(0) : 0.0f;
+		const float pitch_stab = (_gimbal_device_flags & gimbal_device_set_attitude_s::GIMBAL_DEVICE_FLAGS_PITCH_LOCK) ? w_gimbal(1) : 0.0f;
+		const float yaw_stab   = (_gimbal_device_flags & gimbal_device_set_attitude_s::GIMBAL_DEVICE_FLAGS_YAW_LOCK)   ? w_gimbal(2) : 0.0f;
+
+		publishJointCommand(_gimbal_roll_cmd_publisher, _roll_stp, _roll_rate_stp, _last_roll_stp, _roll_min, _roll_max, roll_stab, dt);
+		// Pitch joint limits clamp the (rate-integrated) joint setpoint, which is in
+		// RADIANS — but MNT_*_PITCH params are DEGREES. Convert, else the clamp is
+		// ~57x too wide: a rate command integrates unbounded, winds up far past the
+		// joint's physical limit, and saturates the gimbal so it stops responding.
+		publishJointCommand(_gimbal_pitch_cmd_publisher, _pitch_stp, _pitch_rate_stp, _last_pitch_stp,
+				    math::radians(_mnt_min_pitch),
+				    math::radians(_mnt_max_pitch),
+				    pitch_stab, dt);
+		publishJointCommand(_gimbal_yaw_cmd_publisher, _yaw_stp, _yaw_rate_stp, _last_yaw_stp, _yaw_min, _yaw_max, yaw_stab, dt);
 	}
 
 	if (_mnt_mode_out == 2 && _gimbal_present) {
@@ -167,8 +210,17 @@ void GZGimbal::dynamicPoseInfoCallback(const gz::msgs::Pose_V &pose_v)
 
 		if (have_base && have_cam) {
 			const matrix::Quatf q_world_to_cam_enu = q_world_to_vehicle_enu * q_vehicle_to_cam_flu;
+			// Actual gimbal joint angles: the camera attitude relative to the vehicle
+			// body, converted FLU->FRD to match the command/joint convention used in
+			// pollSetpoint (Eulerf of the FRD setpoint quaternion).
+			const matrix::Quatf q_body_frd = q_FLU_to_FRD * q_vehicle_to_cam_flu * q_FLU_to_FRD.inversed();
+			const matrix::Eulerf e_body(q_body_frd);
 			pthread_mutex_lock(&_node_mutex);
 			_q_gimbal = q_ENU_to_NED * q_world_to_cam_enu * q_FLU_to_FRD.inversed();
+			_actual_roll = e_body.phi();
+			_actual_pitch = e_body.theta();
+			_actual_yaw = e_body.psi();
+			_have_actual = true;
 			pthread_mutex_unlock(&_node_mutex);
 			return;
 		}
@@ -270,8 +322,10 @@ void GZGimbal::publishDeviceInfo()
 			device_info.custom_cap_flags = _custom_cap_flags;
 			device_info.roll_min = _roll_min;
 			device_info.roll_max = _roll_max;
-			device_info.pitch_min = _mnt_min_pitch;
-			device_info.pitch_max = _mnt_max_pitch;
+			// GIMBAL_DEVICE_INFORMATION angular ranges are radians; MNT_*_PITCH
+			// params are degrees, so convert (roll/yaw are already radians).
+			device_info.pitch_min = math::radians(_mnt_min_pitch);
+			device_info.pitch_max = math::radians(_mnt_max_pitch);
 			device_info.yaw_min = _yaw_min;
 			device_info.yaw_max = _yaw_max;
 			device_info.gimbal_device_id = _gimbal_device_id;
@@ -311,11 +365,11 @@ void GZGimbal::publishDeviceAttitude()
 }
 
 void GZGimbal::publishJointCommand(gz::transport::Node::Publisher &publisher, const float att_stp, const float rate_stp,
-				   float &last_stp, const float min_stp, const float max_stp, const float dt)
+				   float &last_stp, const float min_stp, const float max_stp, const float stab_rate, const float dt)
 {
 	gz::msgs::Double msg;
 
-	float new_stp = computeJointSetpoint(att_stp, rate_stp, last_stp, dt);
+	float new_stp = computeJointSetpoint(att_stp, rate_stp, last_stp, stab_rate, dt);
 	new_stp = math::constrain(new_stp, min_stp, max_stp);
 	last_stp = new_stp;
 	msg.set_data((double)new_stp);
@@ -323,33 +377,27 @@ void GZGimbal::publishJointCommand(gz::transport::Node::Publisher &publisher, co
 	publisher.Publish(msg);
 }
 
-float GZGimbal::computeJointSetpoint(const float att_stp, const float rate_stp, const float last_stp, const float dt)
+float GZGimbal::computeJointSetpoint(const float att_stp, const float rate_stp, const float last_stp,
+				     const float stab_rate, const float dt)
 {
+	// Rate / world-lock / hold path: the SET_ATTITUDE tracking command sends q=NaN, so
+	// att_stp is non-finite. Here we (a) counter the vehicle body rate on this axis
+	// (stab_rate — world-lock stabilization feed-forward, 0 when the axis isn't
+	// earth-locked or on the ground) and (b) add the commanded (world) tracking rate on
+	// top. This runs every tick — even when the commanded rate is zero — so the gimbal
+	// holds its earth attitude through vehicle maneuvers instead of drifting.
+	if (!PX4_ISFINITE(att_stp)) {
+		const float cmd_rate = PX4_ISFINITE(rate_stp) ? rate_stp : 0.0f;
+		return last_stp + (cmd_rate - stab_rate) * dt;
+	}
 
-	if (PX4_ISFINITE(rate_stp)) {
-		if (math::abs_t(rate_stp) < FLT_EPSILON) {
-			// Handle zero velocity by sending the last target angle
-			return last_stp;
-		}
-
+	// Absolute-angle command (GCS joystick / POI / `gimbal test`): go to the commanded
+	// angle, optionally rate-limited toward it. No body-rate feed-forward on this path.
+	if (PX4_ISFINITE(rate_stp) && math::abs_t(rate_stp) >= FLT_EPSILON) {
 		const float rate_diff = dt * rate_stp;
 		const float stp_from_rate = last_stp + rate_diff;
-
-		if (PX4_ISFINITE(att_stp)) {
-			// We use the attitude rate setpoint but we constrain it by the desired angle
-			return rate_diff > 0 ? math::min(att_stp, stp_from_rate) : math::max(att_stp, stp_from_rate);
-
-		} else {
-			// The rate setpoint is valid while the angle one is not
-			return stp_from_rate;
-		}
-
-	} else if (PX4_ISFINITE(att_stp)) {
-		// Only the angle setpoint is valid
-		return att_stp;
-
-	} else {
-		// Neither setpoint is valid so we steer the gimbal to the default position (roll = pitch = yaw = 0)
-		return 0.0f;
+		return rate_diff > 0 ? math::min(att_stp, stp_from_rate) : math::max(att_stp, stp_from_rate);
 	}
+
+	return att_stp;
 }

@@ -10,6 +10,7 @@
 #include <uORB/topics/vehicle_command.h>
 #include <uORB/topics/vehicle_command_ack.h>
 #include <uORB/topics/gimbal_controls.h>
+#include <uORB/topics/vehicle_angular_velocity.h>
 #include <uORB/topics/parameter_update.h>
 #include <uORB/topics/vehicle_attitude.h>
 #include <uORB/Publication.hpp>
@@ -44,6 +45,7 @@ private:
 	uORB::Subscription _gimbal_device_set_attitude_sub{ORB_ID(gimbal_device_set_attitude)};
 	uORB::Subscription _gimbal_controls_sub{ORB_ID(gimbal_controls)};
 	uORB::Subscription _vehicle_attitude_sub{ORB_ID(vehicle_attitude)};
+	uORB::Subscription _vehicle_angular_velocity_sub{ORB_ID(vehicle_angular_velocity)};
 	uORB::SubscriptionCallbackWorkItem _vehicle_command_sub{this, ORB_ID(vehicle_command)};
 
 	uORB::Publication<gimbal_device_attitude_status_s> _gimbal_device_attitude_status_pub{ORB_ID(gimbal_device_attitude_status)};
@@ -66,6 +68,15 @@ private:
 	float _pitch_rate_stp = NAN;
 	float _yaw_rate_stp = NAN;
 
+	// Actual joint angles [rad] derived from the true gz camera pose (body frame,
+	// FRD — matching the command/joint convention). Used to reset the rate-
+	// integration base on a control handover so the takeover is seamless (no jump).
+	float _actual_roll = 0.0f;
+	float _actual_pitch = 0.0f;
+	float _actual_yaw = 0.0f;
+	bool _have_actual = false;
+	bool _prev_rate_active = false;
+
 	hrt_abstime _last_time_update;
 
 	// Mount parameters
@@ -87,6 +98,12 @@ private:
 	// gimbal. Until then we don't present a MAVLink gimbal device, so that a model
 	// without a gimbal lets PX4 act as a manager for an external MAVLink gimbal instead.
 	bool _gimbal_present = false;
+
+	// Vehicle body angular rate (FRD, rad/s) from vehicle_angular_velocity. Used as a
+	// world-lock feed-forward: on earth-locked axes the gimbal counters the vehicle's
+	// rotation so it holds its earth attitude during aircraft maneuvers (e.g. a
+	// fixed-wing roll-out) instead of only reacting to the target drifting in-frame.
+	float _vehicle_rate[3] = {0.0f, 0.0f, 0.0f};
 
 	// Gazebo model name of the vehicle this gimbal is mounted on. Used to find
 	// the vehicle's pose in /world/<world>/pose/info so the reported gimbal
@@ -165,12 +182,15 @@ private:
 	/// @param dt time interval since the last computation [s]
 	static void publishJointCommand(gz::transport::Node::Publisher &publisher, const float att_stp, const float rate_stp,
 					float &last_stp,
-					const float min_stp, const float max_stp, const float dt);
-	/// @brief Compute joint position setpoint taking into account both desired position and velocity.
+					const float min_stp, const float max_stp, const float stab_rate, const float dt);
+	/// @brief Compute joint position setpoint taking into account desired position, velocity and
+	/// the world-lock stabilization feed-forward.
 	/// @param att_stp desired joint attitude [rad]
 	/// @param rate_stp desired joint attitude rate [rad/s]
 	/// @param last_stp last joint attitude setpoint [rad]
+	/// @param stab_rate vehicle body rate to counter on this axis for world-lock [rad/s] (0 = none)
 	/// @param dt time interval since the last computation [s]
 	/// @return new joint setpoint
-	static float computeJointSetpoint(const float att_stp, const float rate_stp, const float last_stp, const float dt);
+	static float computeJointSetpoint(const float att_stp, const float rate_stp, const float last_stp,
+					  const float stab_rate, const float dt);
 };
