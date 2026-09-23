@@ -88,6 +88,7 @@ bool OutputBase::check_and_handle_setpoint_timeout(ControlData &control_data, co
 	bool ret = false;
 	const bool timeout = (control_data.timestamp_last_update + 2_s < now);
 	const bool type_angle = (control_data.type == ControlData::Type::Angle);
+	const bool type_lonlat = (control_data.type == ControlData::Type::LonLat);
 
 	if (timeout && type_angle) {
 		// Avoid gimbal keeps on spinning if the last setpoint was angular_velocity but it times out
@@ -99,6 +100,11 @@ bool OutputBase::check_and_handle_setpoint_timeout(ControlData &control_data, co
 				ret = true;
 			}
 		}
+	}
+
+	if (type_lonlat) {
+		// In ROI mode, keep compensating for vehicle attitude
+		ret = true;
 	}
 
 	return ret;
@@ -160,12 +166,15 @@ void OutputBase::_handle_position_update(const ControlData &control_data, bool f
 	}
 
 	vehicle_global_position_s vehicle_global_position{};
+	vehicle_attitude_s vehicle_attitude{};
 
 	if (force_update) {
 		_vehicle_global_position_sub.copy(&vehicle_global_position);
+		_vehicle_attitude_sub.copy(&vehicle_attitude);
 
 	} else {
-		if (!_vehicle_global_position_sub.update(&vehicle_global_position)) {
+		if (!_vehicle_attitude_sub.update(&vehicle_attitude)
+		    && !_vehicle_global_position_sub.update(&vehicle_global_position)) {
 			return;
 		}
 	}
@@ -199,7 +208,17 @@ void OutputBase::_handle_position_update(const ControlData &control_data, bool f
 		yaw += control_data.type_data.lonlat.yaw_offset;
 	}
 
-	matrix::Quatf(matrix::Eulerf(roll, pitch, yaw)).copyTo(_q_setpoint);
+	// Transform the desired pointing from the world frame into the vehicle body
+	// frame. The gz sim gimbal device applies the setpoint directly to its
+	// body-relative joints (it does not earth-stabilize), so without this the
+	// camera is offset by the vehicle attitude — visible as the gimbal drifting
+	// off the POI as the vehicle banks/yaws on an orbit.
+	const matrix::Quatf q_target_world(matrix::Eulerf(roll, pitch, yaw));
+	const matrix::Quatf q_vehicle(vehicle_attitude.q);
+
+	const matrix::Quatf q_body_frame = q_vehicle.inversed() * q_target_world;
+
+	matrix::Quatf(q_body_frame).copyTo(_q_setpoint);
 
 	_angle_velocity[0] = NAN;
 	_angle_velocity[1] = NAN;

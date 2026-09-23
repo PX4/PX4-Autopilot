@@ -487,7 +487,10 @@ void InputMavlinkGimbalV2::_stream_gimbal_manager_information(const ControlData 
 		gimbal_manager_information_s gimbal_manager_info;
 		gimbal_manager_info.timestamp = hrt_absolute_time();
 
-		gimbal_manager_info.cap_flags = gimbal_device_info.cap_flags;
+		gimbal_manager_info.cap_flags =
+			gimbal_device_info.cap_flags |
+			gimbal_manager_information_s::GIMBAL_MANAGER_CAP_FLAGS_CAN_POINT_LOCATION_LOCAL |
+			gimbal_manager_information_s::GIMBAL_MANAGER_CAP_FLAGS_CAN_POINT_LOCATION_GLOBAL;
 
 		gimbal_manager_info.roll_max = gimbal_device_info.roll_max;
 		gimbal_manager_info.roll_min = gimbal_device_info.roll_min;
