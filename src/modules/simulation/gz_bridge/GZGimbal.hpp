@@ -2,6 +2,7 @@
 
 #include <px4_platform_common/module_params.h>
 #include <px4_platform_common/px4_work_queue/ScheduledWorkItem.hpp>
+#include <px4_platform_common/defines.h>	// M_PI_F
 
 #include <uORB/topics/gimbal_device_set_attitude.h>
 #include <uORB/topics/gimbal_device_attitude_status.h>
@@ -87,6 +88,12 @@ private:
 	// without a gimbal lets PX4 act as a manager for an external MAVLink gimbal instead.
 	bool _gimbal_present = false;
 
+	// Gazebo model name of the vehicle this gimbal is mounted on. Used to find
+	// the vehicle's pose in /world/<world>/pose/info so the reported gimbal
+	// attitude (_q_gimbal) is the TRUE camera world attitude (vehicle pose x
+	// camera-relative pose). The gz gimbal IMU is unreliable for this.
+	std::string _gz_model_name;
+
 	// Device information attributes
 	const char _vendor_name[32] = "PX4";
 	const char _model_name[32] = "Gazebo Gimbal";
@@ -104,13 +111,20 @@ private:
 	const uint32_t _hardware_version = (_hardware_dev_version & 0xff) << 24 | (_hardware_patch_version & 0xff) << 16 |
 					   (_hardware_minor_version & 0xff) << 8 | (_hardware_major_version & 0xff);
 	const uint64_t _uid = 0x9a77a55b3c10971f ;
+	// Must advertise the *_LOCK caps: the gimbal is driven earth-locked (see the
+	// DEVICE_FLAGS_*_LOCK in publishDeviceAttitude / "lock all gimbal axes to
+	// earth frame"). Advertising only *_FOLLOW while operating in LOCK is
+	// inconsistent and makes a GCS refuse to send gimbal pointing commands.
 	const uint16_t _cap_flags = gimbal_device_information_s::GIMBAL_DEVICE_CAP_FLAGS_HAS_NEUTRAL |
 				    gimbal_device_information_s::GIMBAL_DEVICE_CAP_FLAGS_HAS_ROLL_AXIS |
 				    gimbal_device_information_s::GIMBAL_DEVICE_CAP_FLAGS_HAS_ROLL_FOLLOW |
+				    gimbal_device_information_s::GIMBAL_DEVICE_CAP_FLAGS_HAS_ROLL_LOCK |
 				    gimbal_device_information_s::GIMBAL_DEVICE_CAP_FLAGS_HAS_PITCH_AXIS |
 				    gimbal_device_information_s::GIMBAL_DEVICE_CAP_FLAGS_HAS_PITCH_FOLLOW |
+				    gimbal_device_information_s::GIMBAL_DEVICE_CAP_FLAGS_HAS_PITCH_LOCK |
 				    gimbal_device_information_s::GIMBAL_DEVICE_CAP_FLAGS_HAS_YAW_AXIS |
 				    gimbal_device_information_s::GIMBAL_DEVICE_CAP_FLAGS_HAS_YAW_FOLLOW |
+				    gimbal_device_information_s::GIMBAL_DEVICE_CAP_FLAGS_HAS_YAW_LOCK |
 				    gimbal_device_information_s::GIMBAL_DEVICE_CAP_FLAGS_SUPPORTS_INFINITE_YAW;
 	const uint16_t _custom_cap_flags = 0;
 
@@ -118,8 +132,12 @@ private:
 	// its mechanical limits. So the values below have to match the characteristics of the simulated gimbal
 	const float _roll_min = -0.785398f;
 	const float _roll_max = 0.785398f;
-	const float _yaw_min = NAN; 		// infinite yaw
-	const float _yaw_max = NAN;		// infinite yaw
+	// Report a finite ±180° hardware yaw range while still advertising the
+	// SUPPORTS_INFINITE_YAW cap flag. Reporting NaN here (the natural "infinite"
+	// encoding) makes clients that range-check the reported limits with an
+	// ordered compare reject the gimbal, since a NaN operand is unordered.
+	const float _yaw_min = -M_PI_F; 	// infinite yaw (finite range reported for client compat)
+	const float _yaw_max = M_PI_F;		// infinite yaw (finite range reported for client compat)
 
 	const uint8_t _gimbal_device_id = 1;	// Gimbal is implemented by the same component: options are 1..6
 	uint16_t _gimbal_device_flags = 0;  // GIMBAL_DEVICE_FLAGS
@@ -128,6 +146,7 @@ private:
 	void Run() override;
 	void stop();
 	void gimbalIMUCallback(const gz::msgs::IMU &IMU_data);
+	void dynamicPoseInfoCallback(const gz::msgs::Pose_V &pose_v);
 	void updateParameters();
 	/// @brief Poll for new gimbal setpoints either from mavlink gimbal v2 protocol (gimbal_device_set_attitude topic) or from RC inputs (gimbal_controls topic).
 	/// @return true if a new setpoint has been requested; false otherwise.

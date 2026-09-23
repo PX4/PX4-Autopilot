@@ -36,6 +36,17 @@ bool GZGimbal::init(const std::string &world_name, const std::string &model_name
 		return false;
 	}
 
+	// Report the gimbal attitude from the true gz camera pose rather than the
+	// gimbal IMU (which is unreliable here — it reports the wrong absolute
+	// orientation, so a GCS draws the camera footprint off the target).
+	_gz_model_name = model_name;
+	const std::string pose_info_topic = "/world/" + world_name + "/pose/info";
+
+	if (!_node.Subscribe(pose_info_topic, &GZGimbal::dynamicPoseInfoCallback, this)) {
+		PX4_ERR("failed to subscribe to %s", pose_info_topic.c_str());
+		return false;
+	}
+
 	// Mount parameters
 	_mnt_range_roll_handle = param_find("MNT_RANGE_ROLL");
 	_mnt_max_pitch_handle = param_find("MNT_MAX_PITCH");
@@ -108,16 +119,11 @@ void GZGimbal::gimbalIMUCallback(const gz::msgs::IMU &IMU_data)
 	_gimbal_present = true;
 
 	static const matrix::Quatf q_FLU_to_FRD = matrix::Quatf(0.0f, 1.0f, 0.0f, 0.0f);
-	static const matrix::Quatf q_ENU_to_NED = matrix::Quatf(0.0f, cosf(M_PI_4_F), cosf(M_PI_4_F), 0.0f);
 
-	// Get the gimbal orientation. Gimbal frame is FLU in Gazebo, reference frame is ENU in Gazebo
-	const matrix::Quatf q_gimbal_FLU = matrix::Quatf(IMU_data.orientation().w(),
-					   IMU_data.orientation().x(),
-					   IMU_data.orientation().y(),
-					   IMU_data.orientation().z());
-
-	_q_gimbal = q_ENU_to_NED * q_gimbal_FLU * q_FLU_to_FRD.inversed();
-
+	// NOTE: _q_gimbal (the reported attitude) is set from the true gz camera
+	// pose in dynamicPoseInfoCallback, not from this IMU — the gz gimbal IMU
+	// reports the wrong absolute orientation here. We use the IMU only for the
+	// angular rates below.
 	matrix::Vector3f rate = q_FLU_to_FRD.rotateVector(matrix::Vector3f(IMU_data.angular_velocity().x(),
 				IMU_data.angular_velocity().y(),
 				IMU_data.angular_velocity().z()));
@@ -127,6 +133,46 @@ void GZGimbal::gimbalIMUCallback(const gz::msgs::IMU &IMU_data)
 	_gimbal_rate[2] = rate(2);
 
 	pthread_mutex_unlock(&_node_mutex);
+}
+
+void GZGimbal::dynamicPoseInfoCallback(const gz::msgs::Pose_V &pose_v)
+{
+	// Compute the gimbal/camera attitude in the world frame from the ground-truth
+	// gz poses: q_world_to_cam = q_world_to_vehicle * q_vehicle_to_cam. The link
+	// poses in pose/info are given relative to the model (base) frame, so the
+	// camera_link pose is the full gimbal-chain rotation relative to the vehicle.
+	// Gazebo reference frame is ENU and the camera body frame is FLU; convert the
+	// resulting attitude to PX4's NED/FRD (same transform the IMU callback uses).
+	static const matrix::Quatf q_FLU_to_FRD = matrix::Quatf(0.0f, 1.0f, 0.0f, 0.0f);
+	static const matrix::Quatf q_ENU_to_NED = matrix::Quatf(0.0f, cosf(M_PI_4_F), cosf(M_PI_4_F), 0.0f);
+
+	matrix::Quatf q_world_to_vehicle_enu;
+	matrix::Quatf q_vehicle_to_cam_flu;
+	bool have_base = false;
+	bool have_cam = false;
+
+	for (int i = 0; i < pose_v.pose_size(); ++i) {
+		const auto &pose = pose_v.pose(i);
+
+		if (pose.name() == _gz_model_name) {
+			const auto &q_msg = pose.orientation();
+			q_world_to_vehicle_enu = matrix::Quatf(q_msg.w(), q_msg.x(), q_msg.y(), q_msg.z());
+			have_base = true;
+
+		} else if (pose.name() == "camera_link") {
+			const auto &q_msg = pose.orientation();
+			q_vehicle_to_cam_flu = matrix::Quatf(q_msg.w(), q_msg.x(), q_msg.y(), q_msg.z());
+			have_cam = true;
+		}
+
+		if (have_base && have_cam) {
+			const matrix::Quatf q_world_to_cam_enu = q_world_to_vehicle_enu * q_vehicle_to_cam_flu;
+			pthread_mutex_lock(&_node_mutex);
+			_q_gimbal = q_ENU_to_NED * q_world_to_cam_enu * q_FLU_to_FRD.inversed();
+			pthread_mutex_unlock(&_node_mutex);
+			return;
+		}
+	}
 }
 
 void GZGimbal::updateParameters()
@@ -242,7 +288,18 @@ void GZGimbal::publishDeviceAttitude()
 
 	gimbal_att.target_system = 0; // Broadcast
 	gimbal_att.target_component = 0; // Broadcast
-	gimbal_att.device_flags = gimbal_device_attitude_status_s::DEVICE_FLAGS_YAW_IN_EARTH_FRAME;
+	// Must match the id reported in GIMBAL_DEVICE_INFORMATION /
+	// GIMBAL_MANAGER_INFORMATION/STATUS. If left 0 here, GIMBAL_DEVICE_ATTITUDE_STATUS
+	// goes out with device_id=0 while the manager advertises id 1 — the GCS then
+	// never marks the gimbal "complete" and the on-screen joystick stays inert.
+	gimbal_att.gimbal_device_id = _gimbal_device_id;
+	// _q_gimbal is the gimbal attitude in the NED world frame. Flag all axes as
+	// earth-locked so a GCS interprets the quaternion as absolute (world) rather
+	// than vehicle-relative — otherwise the camera cone is drawn in the wrong
+	// orientation.
+	gimbal_att.device_flags = gimbal_device_attitude_status_s::DEVICE_FLAGS_ROLL_LOCK |
+				  gimbal_device_attitude_status_s::DEVICE_FLAGS_PITCH_LOCK |
+				  gimbal_device_attitude_status_s::DEVICE_FLAGS_YAW_LOCK;
 	_q_gimbal.copyTo(gimbal_att.q);
 	gimbal_att.angular_velocity_x = _gimbal_rate[0];
 	gimbal_att.angular_velocity_y = _gimbal_rate[1];
