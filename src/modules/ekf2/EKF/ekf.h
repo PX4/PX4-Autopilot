@@ -984,7 +984,7 @@ private:
 
 #if defined(CONFIG_EKF2_WHEEL_ENCODERS)
 	void controlWheelEncoderFusion(const imuSample &imu_delayed);
-	void fuseWheelEncoders(const wheelEncoderSample &sample);
+	void fuseWheelEncoders(const wheelEncoderSample &sample, const imuSample &imu_delayed);
 	void stopWheelEncoderFusion();
 #endif // CONFIG_EKF2_WHEEL_ENCODERS
 
