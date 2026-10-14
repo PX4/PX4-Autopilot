@@ -1,0 +1,73 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="560" viewBox="0 0 1000 560" font-family="Helvetica, Arial, sans-serif" font-size="13">
+<title>Bear Metal Karu VMU block diagram</title>
+<defs><marker id="a" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto-start-reverse"><path d="M0,0 L8,4 L0,8 z" fill="#1a1a1a"/></marker></defs>
+<rect width="1000" height="560" fill="#ffffff"/>
+<rect x="20" y="20" width="560" height="520" rx="6" fill="#f2f5f9" stroke="#34506b" stroke-width="1.5"/>
+<text x="32" y="42" font-size="15" font-weight="bold" fill="#1a1a1a">Module (FMUM)</text>
+<rect x="34" y="56" width="266" height="468" rx="6" fill="#e4ecf5" stroke="#34506b" stroke-width="1.5"/>
+<text x="46" y="78" font-size="15" font-weight="bold" fill="#1a1a1a">FMU board</text>
+<rect x="46" y="90" width="242" height="54" rx="4" fill="#ffffff" stroke="#555555"/>
+<text x="167.0" y="114.0" text-anchor="middle" fill="#1a1a1a" font-weight="bold">NXP i.MX RT1176</text>
+<text x="167.0" y="130.0" text-anchor="middle" fill="#1a1a1a">Cortex-M7 1 GHz, Cortex-M4 400 MHz</text>
+<rect x="46" y="152" width="242" height="38" rx="4" fill="#ffffff" stroke="#555555"/>
+<text x="167.0" y="176.0" text-anchor="middle" fill="#1a1a1a">64 MB octal SPI flash</text>
+<rect x="46" y="198" width="242" height="38" rx="4" fill="#ffffff" stroke="#555555"/>
+<text x="167.0" y="222.0" text-anchor="middle" fill="#1a1a1a">FRAM (parameters)</text>
+<rect x="46" y="244" width="242" height="38" rx="4" fill="#ffffff" stroke="#555555"/>
+<text x="167.0" y="268.0" text-anchor="middle" fill="#1a1a1a">microSD card slot</text>
+<rect x="46" y="290" width="242" height="54" rx="4" fill="#ffffff" stroke="#555555"/>
+<text x="167.0" y="314.0" text-anchor="middle" fill="#1a1a1a" font-weight="bold">ICM-45686 IMU</text>
+<text x="167.0" y="330.0" text-anchor="middle" fill="#1a1a1a">SPI1</text>
+<rect x="46" y="352" width="242" height="54" rx="4" fill="#ffffff" stroke="#555555"/>
+<text x="167.0" y="376.0" text-anchor="middle" fill="#1a1a1a" font-weight="bold">BMP390 barometer</text>
+<text x="167.0" y="392.0" text-anchor="middle" fill="#1a1a1a">I2C2, 0x76</text>
+<rect x="46" y="414" width="242" height="54" rx="4" fill="#ffffff" stroke="#555555"/>
+<text x="167.0" y="438.0" text-anchor="middle" fill="#1a1a1a" font-weight="bold">SE052F secure element</text>
+<text x="167.0" y="454.0" text-anchor="middle" fill="#1a1a1a">I2C3, 0x48</text>
+<rect x="308" y="56" width="258" height="468" rx="6" fill="#e4ecf5" stroke="#34506b" stroke-width="1.5"/>
+<text x="320" y="78" font-size="15" font-weight="bold" fill="#1a1a1a">IMU board (vibration isolated)</text>
+<rect x="320" y="90" width="234" height="54" rx="4" fill="#ffffff" stroke="#555555"/>
+<text x="437.0" y="114.0" text-anchor="middle" fill="#1a1a1a" font-weight="bold">ICM-45686 IMU</text>
+<text x="437.0" y="130.0" text-anchor="middle" fill="#1a1a1a">SPI2</text>
+<rect x="320" y="152" width="234" height="54" rx="4" fill="#ffffff" stroke="#555555"/>
+<text x="437.0" y="176.0" text-anchor="middle" fill="#1a1a1a" font-weight="bold">BMI088 IMU</text>
+<text x="437.0" y="192.0" text-anchor="middle" fill="#1a1a1a">SPI3</text>
+<rect x="320" y="214" width="234" height="54" rx="4" fill="#ffffff" stroke="#555555"/>
+<text x="437.0" y="238.0" text-anchor="middle" fill="#1a1a1a" font-weight="bold">BMP390 barometer</text>
+<text x="437.0" y="254.0" text-anchor="middle" fill="#1a1a1a">I2C3, 0x77</text>
+<rect x="320" y="276" width="234" height="54" rx="4" fill="#ffffff" stroke="#555555"/>
+<text x="437.0" y="300.0" text-anchor="middle" fill="#1a1a1a" font-weight="bold">BMM350 magnetometer</text>
+<text x="437.0" y="316.0" text-anchor="middle" fill="#1a1a1a">I2C3, 0x14</text>
+<rect x="320" y="338" width="234" height="54" rx="4" fill="#ffffff" stroke="#555555"/>
+<text x="437.0" y="362.0" text-anchor="middle" fill="#1a1a1a" font-weight="bold">24LC64 EEPROM</text>
+<text x="437.0" y="378.0" text-anchor="middle" fill="#1a1a1a">I2C3, 0x50</text>
+<rect x="690" y="20" width="290" height="520" rx="6" fill="#f6f2e8" stroke="#7a5c1e" stroke-width="1.5"/>
+<text x="702" y="42" font-size="15" font-weight="bold" fill="#1a1a1a">Baseboard</text>
+<rect x="702" y="56" width="266" height="54" rx="4" fill="#ffffff" stroke="#555555"/>
+<text x="835.0" y="80.0" text-anchor="middle" fill="#1a1a1a" font-weight="bold">Power input selection</text>
+<text x="835.0" y="96.0" text-anchor="middle" fill="#1a1a1a">POWER1, then POWER2, then USB</text>
+<rect x="702" y="118" width="266" height="54" rx="4" fill="#ffffff" stroke="#555555"/>
+<text x="835.0" y="142.0" text-anchor="middle" fill="#1a1a1a" font-weight="bold">VDD_5V_HIPOWER, 1.5 A</text>
+<text x="835.0" y="158.0" text-anchor="middle" fill="#1a1a1a">TELEM1, GPS2</text>
+<rect x="702" y="180" width="266" height="54" rx="4" fill="#ffffff" stroke="#555555"/>
+<text x="835.0" y="204.0" text-anchor="middle" fill="#1a1a1a" font-weight="bold">VDD_5V_PERIPH, 1.5 A</text>
+<text x="835.0" y="220.0" text-anchor="middle" fill="#1a1a1a">all other 5 V port pins</text>
+<rect x="702" y="242" width="266" height="54" rx="4" fill="#ffffff" stroke="#555555"/>
+<text x="835.0" y="266.0" text-anchor="middle" fill="#1a1a1a" font-weight="bold">100BASE-T1 Ethernet PHY</text>
+<text x="835.0" y="282.0" text-anchor="middle" fill="#1a1a1a">ETH</text>
+<rect x="702" y="304" width="266" height="54" rx="4" fill="#ffffff" stroke="#555555"/>
+<text x="835.0" y="328.0" text-anchor="middle" fill="#1a1a1a" font-weight="bold">SE052F secure element</text>
+<text x="835.0" y="344.0" text-anchor="middle" fill="#1a1a1a">I2C6, 0x48, NFC antenna port</text>
+<rect x="702" y="366" width="266" height="54" rx="4" fill="#ffffff" stroke="#555555"/>
+<text x="835.0" y="390.0" text-anchor="middle" fill="#1a1a1a" font-weight="bold">24LC64 EEPROM</text>
+<text x="835.0" y="406.0" text-anchor="middle" fill="#1a1a1a">I2C6, 0x51</text>
+<rect x="702" y="428" width="266" height="86" rx="4" fill="#ffffff" stroke="#555555"/>
+<text x="835.0" y="452.0" text-anchor="middle" fill="#1a1a1a" font-weight="bold">Ports</text>
+<text x="835.0" y="468.0" text-anchor="middle" fill="#1a1a1a">3x TELEM, 2x GPS, 3x CAN, USB,</text>
+<text x="835.0" y="484.0" text-anchor="middle" fill="#1a1a1a">UART &amp; I2C, I2C, SPI, AD &amp; IO,</text>
+<text x="835.0" y="500.0" text-anchor="middle" fill="#1a1a1a">RC IN, DSM, DEBUG, 12x PWM OUT</text>
+<line x1="583" y1="280" x2="687" y2="280" stroke="#1a1a1a" stroke-width="2" marker-start="url(#a)" marker-end="url(#a)"/>
+<text x="635" y="226" text-anchor="middle" fill="#1a1a1a">Pixhawk</text>
+<text x="635" y="242" text-anchor="middle" fill="#1a1a1a">Autopilot Bus</text>
+<text x="635" y="258" text-anchor="middle" fill="#1a1a1a">100 + 50 pins</text>
+</svg>
