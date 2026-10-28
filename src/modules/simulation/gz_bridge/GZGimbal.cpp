@@ -243,23 +243,38 @@ bool GZGimbal::pollSetpoint()
 		gimbal_device_set_attitude_s msg;
 
 		if (_gimbal_device_set_attitude_sub.copy(&msg)) {
-			matrix::Quatf attitude_setpoint(msg.q);
-			const bool yaw_in_vehicle_frame = msg.flags
-							  & gimbal_device_set_attitude_s::GIMBAL_DEVICE_FLAGS_YAW_IN_VEHICLE_FRAME;
-			const bool yaw_in_earth_frame = msg.flags
-							& gimbal_device_set_attitude_s::GIMBAL_DEVICE_FLAGS_YAW_IN_EARTH_FRAME;
-			const bool legacy_yaw_lock = !yaw_in_vehicle_frame && !yaw_in_earth_frame
-						     && (msg.flags & gimbal_device_set_attitude_s::GIMBAL_DEVICE_FLAGS_YAW_LOCK);
+			matrix::Quatf q_stp(msg.q);
 
-			if ((yaw_in_earth_frame && !yaw_in_vehicle_frame) || legacy_yaw_lock) {
-				vehicle_attitude_s vehicle_attitude{};
+			// The gz gimbal joints are body-relative and do not stabilize on their own, so do
+			// what a stabilized gimbal device does with the setpoint: with ROLL/PITCH_LOCK it
+			// is referenced to the horizon, with YAW_LOCK/YAW_IN_EARTH_FRAME its yaw is in the
+			// earth frame (else relative to the vehicle heading). Rotate it into the body
+			// frame with the vehicle attitude. No lock flags (e.g. neutral) = already
+			// body-relative; q = NaN (rate command) is left to the rate path.
+			// Note: any lock flag makes all axes earth-referenced, split per axis if a
+			// partial lock (e.g. yaw lock with body-relative pitch) ever matters.
+			const bool horizon_locked = msg.flags & (gimbal_device_set_attitude_s::GIMBAL_DEVICE_FLAGS_ROLL_LOCK |
+						    gimbal_device_set_attitude_s::GIMBAL_DEVICE_FLAGS_PITCH_LOCK);
+			// YAW_IN_VEHICLE_FRAME takes precedence over the legacy YAW_LOCK flag.
+			const bool yaw_in_vehicle_frame = msg.flags & gimbal_device_set_attitude_s::GIMBAL_DEVICE_FLAGS_YAW_IN_VEHICLE_FRAME;
+			const bool yaw_earth = !yaw_in_vehicle_frame
+					       && (msg.flags & (gimbal_device_set_attitude_s::GIMBAL_DEVICE_FLAGS_YAW_LOCK |
+							       gimbal_device_set_attitude_s::GIMBAL_DEVICE_FLAGS_YAW_IN_EARTH_FRAME));
+			vehicle_attitude_s vehicle_attitude;
 
-				if (_vehicle_attitude_sub.copy(&vehicle_attitude)) {
-					attitude_setpoint = matrix::Quatf(vehicle_attitude.q).inversed() * attitude_setpoint;
+			if (q_stp.isAllFinite() && (horizon_locked || yaw_earth) && _vehicle_attitude_sub.copy(&vehicle_attitude)) {
+				const matrix::Quatf q_vehicle(vehicle_attitude.q);
+
+				if (!yaw_earth) {
+					matrix::Eulerf euler_earth(q_stp);
+					euler_earth.psi() += matrix::Eulerf(q_vehicle).psi();
+					q_stp = matrix::Quatf(euler_earth);
 				}
+
+				q_stp = q_vehicle.inversed() * q_stp;
 			}
 
-			const matrix::Eulerf gimbal_att_stp(attitude_setpoint);
+			const matrix::Eulerf gimbal_att_stp(q_stp);
 			_roll_stp = gimbal_att_stp.phi();
 			_pitch_stp = gimbal_att_stp.theta();
 			_yaw_stp = gimbal_att_stp.psi();

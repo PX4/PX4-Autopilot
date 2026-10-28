@@ -103,7 +103,7 @@ bool OutputBase::check_and_handle_setpoint_timeout(ControlData &control_data, co
 	}
 
 	if (type_lonlat) {
-		// In ROI mode, keep compensating for vehicle attitude
+		// In ROI mode, re-aim every loop so the bearing follows the vehicle position
 		ret = true;
 	}
 
@@ -166,15 +166,12 @@ void OutputBase::_handle_position_update(const ControlData &control_data, bool f
 	}
 
 	vehicle_global_position_s vehicle_global_position{};
-	vehicle_attitude_s vehicle_attitude{};
 
 	if (force_update) {
 		_vehicle_global_position_sub.copy(&vehicle_global_position);
-		_vehicle_attitude_sub.copy(&vehicle_attitude);
 
 	} else {
-		if (!_vehicle_attitude_sub.update(&vehicle_attitude)
-		    && !_vehicle_global_position_sub.update(&vehicle_global_position)) {
+		if (!_vehicle_global_position_sub.update(&vehicle_global_position)) {
 			return;
 		}
 	}
@@ -208,17 +205,7 @@ void OutputBase::_handle_position_update(const ControlData &control_data, bool f
 		yaw += control_data.type_data.lonlat.yaw_offset;
 	}
 
-	// Transform the desired pointing from the world frame into the vehicle body
-	// frame. The gz sim gimbal device applies the setpoint directly to its
-	// body-relative joints (it does not earth-stabilize), so without this the
-	// camera is offset by the vehicle attitude — visible as the gimbal drifting
-	// off the POI as the vehicle banks/yaws on an orbit.
-	const matrix::Quatf q_target_world(matrix::Eulerf(roll, pitch, yaw));
-	const matrix::Quatf q_vehicle(vehicle_attitude.q);
-
-	const matrix::Quatf q_body_frame = q_vehicle.inversed() * q_target_world;
-
-	matrix::Quatf(q_body_frame).copyTo(_q_setpoint);
+	matrix::Quatf(matrix::Eulerf(roll, pitch, yaw)).copyTo(_q_setpoint);
 
 	_angle_velocity[0] = NAN;
 	_angle_velocity[1] = NAN;
