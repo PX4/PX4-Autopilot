@@ -207,6 +207,7 @@
       - [mRo Control Zero F7](/flight_controller/mro_control_zero_f7.md)
       - [NewBeeDrone PixNova](/flight_controller/newbeedrone_pixnova.md)
       - [NWBlue Pro H757](/flight_controller/nwblue_pro-h757.md)
+      - [Pixon Technologies Pixon v1](/flight_controller/pixon_v1.md)
       - [Radiolink PIX6](/flight_controller/radiolink_pix6.md)
       - [Sky-Drones AIRLink](/flight_controller/airlink.md)
       - [SPRacing SPRacingH7EXTREME](/flight_controller/spracingh7extreme.md)
