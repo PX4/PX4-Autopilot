@@ -122,6 +122,7 @@ protected:
 #endif // CONFIG_MODULES_VISION_TARGET_ESTIMATOR
 
 	void _prepareLandSetpoints();
+	void _evaluateDistanceToLandingWaypoint(); /**< Uses the landing waypoint altitude as ground reference if no distance sensor */
 
 	void updateParams() override; /**< See ModuleParam class */
 
