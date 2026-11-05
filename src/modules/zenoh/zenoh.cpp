@@ -408,7 +408,7 @@ int ZENOH::setupTopics(px4_pollfd_struct_t *pfds)
 
 		for (i = 0; i < _sub_count; i++) {
 			if (_config.getSubscriberMapping(topic, type, &instance_no)) {
-				_zenoh_subscribers[i] = genSubscriber(type, instance_no);
+				_zenoh_subscribers[i] = genSubscriber(type, instance_no, &_time_offset);
 				const uint8_t *rihs_hash = getRIHS01_Hash(type);
 
 				if (rihs_hash != nullptr && _zenoh_subscribers[i] != nullptr &&
@@ -491,7 +491,7 @@ int ZENOH::setupTopics(px4_pollfd_struct_t *pfds)
 
 			if (_config.getPublisherMapping(topic, type, &instance)) {
 #endif
-				_zenoh_publishers[i] = genPublisher(type, instance);
+				_zenoh_publishers[i] = genPublisher(type, instance, &_time_offset);
 				const uint8_t *rihs_hash = getRIHS01_Hash(type);
 
 				if (rihs_hash && _zenoh_publishers[i] != nullptr &&
