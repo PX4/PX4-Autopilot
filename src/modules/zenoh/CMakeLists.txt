@@ -120,6 +120,7 @@ px4_add_module(
 		zenoh_config.cpp
 		publishers/zenoh_publisher.cpp
 		subscribers/zenoh_subscriber.cpp
+		zenoh_timesync.cpp
 		${CMAKE_CURRENT_BINARY_DIR}/default_topics.c
 		MODULE_CONFIG
 			module.yaml
@@ -128,6 +129,7 @@ px4_add_module(
 			cdr
 			uorb_msgs
 			px4_work_queue
+			timesync
 			zenohpico_static
 			zenoh_topics
 			git_zenoh-pico

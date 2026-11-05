@@ -557,6 +557,9 @@ void ZENOH::cleanupSession()
 	// A topic setup that failed half-way left the mapping file open at that line
 	_config.closePubSubMapping();
 
+	delete _timesync;
+	_timesync = nullptr;
+
 	for (int i = 0; i < _sub_count; i++) {
 		if (_zenoh_subscribers && _zenoh_subscribers[i]) {
 			delete _zenoh_subscribers[i];
@@ -589,6 +592,57 @@ void ZENOH::cleanupSession()
 	}
 
 	_connected.store(false);
+}
+
+int ZENOH::setupTimesync()
+{
+	char request_keyexpr[KEYEXPR_SIZE];
+	char response_keyexpr[KEYEXPR_SIZE];
+
+	// Zenoh-native: the type is not looked up among the uORB topics selected for Zenoh
+	if (generate_rmw_zenoh_type_keyexpr(Zenoh_Timesync::kRequestTopic, TimesyncStatus_hash, Zenoh_Timesync::kTypeName,
+					    request_keyexpr) <= 0
+	    || generate_rmw_zenoh_type_keyexpr(Zenoh_Timesync::kResponseTopic, TimesyncStatus_hash, Zenoh_Timesync::kTypeName,
+					       response_keyexpr) <= 0) {
+		return -1;
+	}
+
+	_timesync = new Zenoh_Timesync(_time_offset);
+
+	if (_timesync == nullptr || _timesync->declare(_s, request_keyexpr, response_keyexpr, (uint8_t *)&_px4_guid) < 0) {
+		delete _timesync;
+		_timesync = nullptr;
+		return -1;
+	}
+
+#ifdef CONFIG_ZENOH_RMW_LIVELINESS
+	z_id_t self_id = z_info_zid(z_loan(_s));
+	const struct {
+		const char *topic;
+		const char *entity_str;
+	} entities[] = {
+		{Zenoh_Timesync::kRequestTopic, "MP"},
+		{Zenoh_Timesync::kResponseTopic, "MS"},
+	};
+
+	for (const auto &entity : entities) {
+		char type[TOPIC_INFO_SIZE];
+		char keyexpr[KEYEXPR_SIZE];
+		z_view_keyexpr_t ke;
+		z_owned_liveliness_token_t token;
+		strncpy(type, Zenoh_Timesync::kTypeName, sizeof(type));
+
+		if (generate_rmw_zenoh_topic_liveliness_keyexpr(&self_id, entity.topic, TimesyncStatus_hash, type, keyexpr,
+				entity.entity_str) <= 0
+		    || z_view_keyexpr_from_str(&ke, keyexpr) < 0
+		    || z_liveliness_declare_token(z_loan(_s), &token, z_loan(ke), NULL) < 0) {
+			PX4_ERR("Unable to create liveliness token for %s", entity.topic);
+		}
+	}
+
+#endif
+
+	return 0;
 }
 
 void ZENOH::run()
@@ -647,9 +701,17 @@ void ZENOH::run()
 		return;
 	}
 
+	if (_param_zenoh_synct.get() && setupTimesync() < 0) {
+		PX4_ERR("Failed to setup the time synchronization");
+	}
+
 	if (_pub_count == 0) {
 		// Nothing to publish but we don't want to stop this thread
 		while (!should_exit()) {
+			if (_timesync) {
+				_timesync->update(hrt_absolute_time());
+			}
+
 			usleep(1000);
 		}
 	}
@@ -657,8 +719,15 @@ void ZENOH::run()
 	static constexpr hrt_abstime POLL_ERROR_WARN_INTERVAL = 1000000; // 1 s
 	hrt_abstime last_poll_warn = 0;
 
+	// Wake up often enough for the timesync requests
+	const int poll_timeout_ms = _timesync ? static_cast<int>(Zenoh_Timesync::kRequestInterval / 2000) : 100;
+
 	while (!should_exit()) {
-		int pret = px4_poll(pfds, _pub_count, 100);
+		int pret = px4_poll(pfds, _pub_count, poll_timeout_ms);
+
+		if (_timesync) {
+			_timesync->update(hrt_absolute_time());
+		}
 
 		if (pret == 0) {
 			//PX4_INFO("Zenoh poll timeout\n");
@@ -765,6 +834,11 @@ int ZENOH::print_status()
 				_zenoh_subscribers[i]->print();
 			}
 		}
+	}
+
+	if (_timesync) {
+		PX4_INFO("Timesync");
+		_timesync->print();
 	}
 
 	return 0;
