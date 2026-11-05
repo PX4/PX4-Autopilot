@@ -98,6 +98,8 @@ private:
 
 	int generate_rmw_zenoh_node_liveliness_keyexpr(const z_id_t *id, char *keyexpr);
 	int generate_rmw_zenoh_topic_keyexpr(const char *topic, const uint8_t *rihs_hash, char *type, char *keyexpr);
+	int generate_rmw_zenoh_type_keyexpr(const char *topic, const uint8_t *rihs_hash, const char *type_camel_case,
+					    char *keyexpr);
 	int generate_rmw_zenoh_topic_liveliness_keyexpr(const z_id_t *id, const char *topic, const uint8_t *rihs_hash,
 			char *type, char *keyexpr, const char *entity_str);
 	int setupSession();

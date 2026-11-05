@@ -123,32 +123,37 @@ int ZENOH::generate_rmw_zenoh_topic_keyexpr(const char *topic, const uint8_t *ri
 	if (type_name) {
 		strncpy(type, type_name, TOPIC_INFO_SIZE);
 		toCamelCase(type); // Convert uORB type to camel case
-
-#ifdef CONFIG_ZENOH_KEY_TYPE_HASH
-		return snprintf(keyexpr, KEYEXPR_SIZE, "%" PRId32 "%s/"
-				KEYEXPR_MSG_NAME "%s_/RIHS01_"
-				"%02x%02x%02x%02x%02x%02x%02x%02x"
-				"%02x%02x%02x%02x%02x%02x%02x%02x"
-				"%02x%02x%02x%02x%02x%02x%02x%02x"
-				"%02x%02x%02x%02x%02x%02x%02x%02x",
-				_param_zenoh_domain_id.get(), topic, type,
-				rihs_hash[0], rihs_hash[1], rihs_hash[2], rihs_hash[3],
-				rihs_hash[4], rihs_hash[5], rihs_hash[6], rihs_hash[7],
-				rihs_hash[8], rihs_hash[9], rihs_hash[10], rihs_hash[11],
-				rihs_hash[12], rihs_hash[13], rihs_hash[14], rihs_hash[15],
-				rihs_hash[16], rihs_hash[17], rihs_hash[18], rihs_hash[19],
-				rihs_hash[20], rihs_hash[21], rihs_hash[22], rihs_hash[23],
-				rihs_hash[24], rihs_hash[25], rihs_hash[26], rihs_hash[27],
-				rihs_hash[28], rihs_hash[29], rihs_hash[30], rihs_hash[31]
-			       );
-#else
-		return snprintf(keyexpr, KEYEXPR_SIZE, "%" PRId32 "%s/"
-				KEYEXPR_MSG_NAME "%s_/TypeHashNotSupported",
-				_param_zenoh_domain_id.get(), topic, type);
-#endif
+		return generate_rmw_zenoh_type_keyexpr(topic, rihs_hash, type, keyexpr);
 	}
 
 	return -1;
+}
+
+int ZENOH::generate_rmw_zenoh_type_keyexpr(const char *topic, const uint8_t *rihs_hash, const char *type_camel_case,
+		char *keyexpr)
+{
+#ifdef CONFIG_ZENOH_KEY_TYPE_HASH
+	return snprintf(keyexpr, KEYEXPR_SIZE, "%" PRId32 "%s/"
+			KEYEXPR_MSG_NAME "%s_/RIHS01_"
+			"%02x%02x%02x%02x%02x%02x%02x%02x"
+			"%02x%02x%02x%02x%02x%02x%02x%02x"
+			"%02x%02x%02x%02x%02x%02x%02x%02x"
+			"%02x%02x%02x%02x%02x%02x%02x%02x",
+			_param_zenoh_domain_id.get(), topic, type_camel_case,
+			rihs_hash[0], rihs_hash[1], rihs_hash[2], rihs_hash[3],
+			rihs_hash[4], rihs_hash[5], rihs_hash[6], rihs_hash[7],
+			rihs_hash[8], rihs_hash[9], rihs_hash[10], rihs_hash[11],
+			rihs_hash[12], rihs_hash[13], rihs_hash[14], rihs_hash[15],
+			rihs_hash[16], rihs_hash[17], rihs_hash[18], rihs_hash[19],
+			rihs_hash[20], rihs_hash[21], rihs_hash[22], rihs_hash[23],
+			rihs_hash[24], rihs_hash[25], rihs_hash[26], rihs_hash[27],
+			rihs_hash[28], rihs_hash[29], rihs_hash[30], rihs_hash[31]
+		       );
+#else
+	return snprintf(keyexpr, KEYEXPR_SIZE, "%" PRId32 "%s/"
+			KEYEXPR_MSG_NAME "%s_/TypeHashNotSupported",
+			_param_zenoh_domain_id.get(), topic, type_camel_case);
+#endif
 }
 
 int ZENOH::generate_rmw_zenoh_topic_liveliness_keyexpr(const z_id_t *id, const char *topic, const uint8_t *rihs_hash,
