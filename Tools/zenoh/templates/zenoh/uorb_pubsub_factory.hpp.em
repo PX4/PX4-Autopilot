@@ -67,6 +67,7 @@ full_base_names.sort()
 #pragma once
 
 #include <stddef.h>
+#include <stdint.h>
 #include <publishers/uorb_publisher.hpp>
 #include <uORB/topics/uORBTopics.hpp>
 @[for idx, topic_name in enumerate(full_base_names)]@
@@ -111,13 +112,17 @@ typedef struct {
 	const uint8_t *hash;
 	const orb_metadata** orb_topic;
 	const uint8_t orb_topics_size;
-	const int32_t timestamp_sample_offset; // offset of timestamp_sample in the uORB struct, -1 if none
+	const int16_t timestamp_sample_offset; // offset of timestamp_sample in the uORB struct, -1 if none
 } UorbPubSubTopicBinder;
 
-// The timestamp conversion (timestamp_offset.hpp) expects the timestamp first
+// The timestamp conversion (timestamp_offset.hpp) expects the timestamp first, and the
+// offset of timestamp_sample to fit UorbPubSubTopicBinder::timestamp_sample_offset
 @[for idx, topic_name in enumerate(datatypes)]@
 #ifdef CONFIG_ZENOH_PUBSUB_@(topic_name.upper())
 static_assert(offsetof(px4_msgs_msg_@(topic_dict[topic_name]), timestamp) == 0, "@(topic_name): timestamp is not first");
+@[if topic_name in datatypes_with_timestamp_sample]@
+static_assert(offsetof(px4_msgs_msg_@(topic_dict[topic_name]), timestamp_sample) <= INT16_MAX, "@(topic_name): timestamp_sample offset too large");
+@[end if]@
 #endif
 @[end for]
 

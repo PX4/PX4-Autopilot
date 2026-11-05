@@ -52,7 +52,7 @@ public:
 	// timestamp_sample_offset: offset of timestamp_sample in the uORB struct, -1 if none
 	// time_offset: peer time minus PX4 time, nullptr if none
 	uORB_Zenoh_Publisher(const orb_metadata *meta, const uint32_t *ops, int instance,
-			     int32_t timestamp_sample_offset = -1, const ZenohTimeOffset *time_offset = nullptr) :
+			     int16_t timestamp_sample_offset = -1, const ZenohTimeOffset *time_offset = nullptr) :
 		Zenoh_Publisher(),
 		_uorb_meta{meta},
 		_cdr_ops(ops),
@@ -132,6 +132,6 @@ private:
 	const orb_metadata *_uorb_meta;
 	orb_sub_t _uorb_sub{ORB_SUB_INVALID};
 	const uint32_t *_cdr_ops;
-	const int32_t _timestamp_sample_offset;
+	const int16_t _timestamp_sample_offset;
 	const ZenohTimeOffset *_time_offset;
 };

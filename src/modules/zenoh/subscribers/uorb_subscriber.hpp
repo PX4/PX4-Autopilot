@@ -55,7 +55,7 @@ public:
 	// timestamp_sample_offset: offset of timestamp_sample in the uORB struct, -1 if none
 	// time_offset: peer time minus PX4 time, nullptr if none
 	uORB_Zenoh_Subscriber(const orb_metadata *meta, const uint32_t *ops, int d_instance,
-			      int32_t timestamp_sample_offset = -1, const ZenohTimeOffset *time_offset = nullptr) :
+			      int16_t timestamp_sample_offset = -1, const ZenohTimeOffset *time_offset = nullptr) :
 		Zenoh_Subscriber(),
 		_uorb_meta{meta},
 		_cdr_ops(ops),
@@ -149,7 +149,7 @@ private:
 	const orb_metadata *_uorb_meta;
 	orb_advert_t _uorb_pub_handle;
 	const uint32_t *_cdr_ops;
-	const int32_t _timestamp_sample_offset;
+	const int16_t _timestamp_sample_offset;
 	const ZenohTimeOffset *_time_offset;
 	perf_counter_t _payload_drop_perf{perf_alloc(PC_COUNT, "zenoh: rx invalid size")};
 };

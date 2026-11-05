@@ -59,18 +59,18 @@ namespace zenoh_timestamps
 {
 
 /// Offset of the timestamp in every uORB struct (asserted in the generated factory).
-static constexpr int32_t kTimestampOffset = 0;
+static constexpr int16_t kTimestampOffset = 0;
 
 /**
  * Outgoing message: PX4 time to peer time, `t + offset`.
  * @param data uORB struct
  * @param timestamp_sample_offset offset of `timestamp_sample` in it, -1 if none
  */
-static inline void to_peer_time(uint8_t *data, int32_t timestamp_sample_offset, int64_t offset)
+static inline void to_peer_time(uint8_t *data, int16_t timestamp_sample_offset, int64_t offset)
 {
-	const int32_t fields[] = {kTimestampOffset, timestamp_sample_offset};
+	const int16_t fields[] = {kTimestampOffset, timestamp_sample_offset};
 
-	for (const int32_t field : fields) {
+	for (const int16_t field : fields) {
 		if (field >= 0) {
 			uint64_t t;
 			memcpy(&t, data + field, sizeof(t));
@@ -86,11 +86,11 @@ static inline void to_peer_time(uint8_t *data, int32_t timestamp_sample_offset, 
  * @param data uORB struct
  * @param timestamp_sample_offset offset of `timestamp_sample` in it, -1 if none
  */
-static inline void to_px4_time(uint8_t *data, int32_t timestamp_sample_offset, int64_t offset, hrt_abstime now)
+static inline void to_px4_time(uint8_t *data, int16_t timestamp_sample_offset, int64_t offset, hrt_abstime now)
 {
-	const int32_t fields[] = {kTimestampOffset, timestamp_sample_offset};
+	const int16_t fields[] = {kTimestampOffset, timestamp_sample_offset};
 
-	for (const int32_t field : fields) {
+	for (const int16_t field : fields) {
 		if (field >= 0) {
 			uint64_t t;
 			memcpy(&t, data + field, sizeof(t));
