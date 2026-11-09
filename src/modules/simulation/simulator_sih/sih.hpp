@@ -429,6 +429,7 @@ private:
 		(ParamInt<px4::params::SIH_IMU_COUNT>) _param_sih_imu_count,
 		(ParamFloat<px4::params::SIH_WIND_N>) _param_sih_wind_n,
 		(ParamFloat<px4::params::SIH_WIND_E>) _param_sih_wind_e,
+		(ParamFloat<px4::params::SIH_PLAT_VN>) _param_sih_plat_vn,
 		(ParamFloat<px4::params::SIH_RNGBC_NOISE>) _param_sih_rngbc_noise
 	)
 };
