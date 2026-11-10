@@ -203,8 +203,11 @@ The main operations and their commands are:
 - Publish a uORB topic to a Zenoh topic:
 
   ```sh
-  zenoh config add publisher <zenoh_topic> <uorb_topic> [uorb_instance]
+  zenoh config add publisher <zenoh_topic> <uorb_topic> [uorb_instance] [rate_limit]
   ```
+
+  `rate_limit` is the maximum publication rate in Hz. If omitted, or set to `0`,
+  the rate is limited to 100 Hz, as for the [uXRCE-DDS client](uxrce_dds.md).
 
   When `CONFIG_ZENOH_PUB_OPTION_OVERRIDE=y`, publisher options can also be passed:
 
@@ -239,6 +242,19 @@ The main operations and their commands are:
 
 After modifying the mappings, reboot PX4 to apply the changes.
 The updated configuration will be loaded from the SD card during startup.
+
+### Rate Limits
+
+PX4 publishes each uORB topic on Zenoh at most at its rate limit: updates that come sooner are skipped.
+The default rate limits are taken from the `rate_limit` (Hz) property of the publications in the
+[dds_topics.yaml](https://github.com/PX4/PX4-Autopilot/blob/main/src/modules/zenoh/dds_topics.yaml)
+of the zenoh module.
+`zenoh config` and `zenoh status` show the rate limit of each publisher.
+
+:::note
+The default configuration is only written when there is none on the SD card.
+Publishers of an existing `pub.csv` without rate limits are limited to 100 Hz: delete `pub.csv` and reboot to use the default rate limits.
+:::
 
 ## Communicating with PX4 from ROS 2 via Zenoh
 
