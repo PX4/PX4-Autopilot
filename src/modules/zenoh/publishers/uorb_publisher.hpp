@@ -59,6 +59,8 @@ public:
 		} else { // otherwise
 			_uorb_sub = orb_subscribe_multi(meta, instance);
 		}
+
+		setRateLimit(0.f);
 	};
 
 	~uORB_Zenoh_Publisher() override
@@ -102,6 +104,19 @@ public:
 		}
 	};
 
+	// Limit the publication rate to rate_hz, or to the default when rate_hz <= 0
+	void setRateLimit(float rate_hz)
+	{
+		_publish_interval_ms = ZENOH_DEFAULT_PUBLISH_INTERVAL_MS;
+
+		if (rate_hz > 0.f) {
+			const float interval_ms = 1e3f / rate_hz;
+			_publish_interval_ms = interval_ms < 1.f ? 1u : static_cast<unsigned>(interval_ms + 0.5f);
+		}
+
+		orb_set_interval(_uorb_sub, _publish_interval_ms);
+	}
+
 	void setPollFD(px4_pollfd_struct_t *pfd)
 	{
 		pfd->fd = _uorb_sub;
@@ -110,7 +125,7 @@ public:
 
 	void print() override
 	{
-		printf("uORB %s -> ", _uorb_meta->o_name);
+		printf("uORB %s (min interval %u ms) -> ", _uorb_meta->o_name, _publish_interval_ms);
 		Zenoh_Publisher::print();
 	}
 
@@ -123,4 +138,5 @@ private:
 	const orb_metadata *_uorb_meta;
 	orb_sub_t _uorb_sub{ORB_SUB_INVALID};
 	const uint32_t *_cdr_ops;
+	unsigned _publish_interval_ms{ZENOH_DEFAULT_PUBLISH_INTERVAL_MS};
 };
