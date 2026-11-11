@@ -117,7 +117,6 @@ protected:
 	bool _followPrecisionTakeoffTarget() const;
 
 	void _prepareLandSetpoints();
-	bool _highEnoughForLandingGear(); /**< Checks if gears can be lowered. */
 
 	void updateParams() override; /**< See ModuleParam class */
 

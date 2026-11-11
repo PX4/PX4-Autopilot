@@ -864,12 +864,6 @@ void FlightTaskAuto::_updateTrajConstraints()
 	_constraints.speed_up = math::max(_constraints.speed_up, 1.2f * _param_mpc_z_v_auto_up.get());;
 }
 
-bool FlightTaskAuto::_highEnoughForLandingGear()
-{
-	// return true if altitude is above two meters
-	return _dist_to_ground > 2.0f;
-}
-
 void FlightTaskAuto::updateParams()
 {
 	FlightTask::updateParams();

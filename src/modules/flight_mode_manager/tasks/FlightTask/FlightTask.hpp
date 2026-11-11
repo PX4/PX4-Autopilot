@@ -167,6 +167,9 @@ protected:
 	void _fillUnknownSetpoints(matrix::Vector3f &acceleration, matrix::Vector3f &velocity,
 				   matrix::Vector3f &position) const;
 
+	/** @return true once high enough above the ground to raise the landing gear */
+	bool _highEnoughForLandingGear() const { return _dist_to_ground > 2.f; }
+
 	/** Set constraints to default values */
 	virtual void _setDefaultConstraints();
 
