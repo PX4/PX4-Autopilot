@@ -263,7 +263,7 @@ See the [Quick Start](../concept/mission_route_planning.md#quick-start-return) f
 
 <Badge type="tip" text="main (PX4 v1.20)" />
 
-For most of the return types (including the default home/rally point return type) the return path is chosen to avoid breaching any geofence.
+For most of the return types (including the default home/rally point return type) the return path is chosen to avoid breaching any geofence, including a drawn [contingency geofence](../config/safety.md#contingency-geofence).
 Planning is purely horizontal: the altitude profile is unaffected, and only the lateral path is adjusted to avoid the fence.
 If no geofence is set, the vehicle flies a direct path to the destination.
 
@@ -316,7 +316,9 @@ If a [contingency geofence margin](../config/safety.md#contingency-geofence) is 
 
 - The size of geofence that can be handled is limited by [GF_AVOID_NODES](../advanced_config/parameter_reference.md#GF_AVOID_NODES) (default 100, maximum 200, reboot required).
   Each circle counts as 8 nodes, and each polygon counts as its number of vertices plus extra nodes for sharp corners.
-  If the geofence needs more nodes than configured, the autopilot falls back to a direct path as described above.
+  The areas of a [contingency geofence](../config/safety.md#contingency-geofence) count as well.
+  The planner also supports at most 16 areas across both levels.
+  If either limit is exceeded, the autopilot falls back to a direct path as described above.
   Setting the parameter to 0 disables geofence awareness in Return entirely.
   The exception is [route-following return](#rtl_type_7), which checks its legs against the geofence independently of this setting.
 - The autopilot does not check at upload time whether every part of the allowed area is still reachable once the [safety margin](#shortest-path-calculation) has been applied.

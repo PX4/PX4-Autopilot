@@ -126,13 +126,15 @@ bool GeofencePathChecker::pruneCandidates(ProjectionReferenceBatch &batch) const
 			}
 
 		} else {
-			// The reference is a safe point or Home.
+			// The reference is a safe point or Home. The paths are checked against both levels, so the point is too.
 			if (!_geofence.isWithinAltitudeBand(anchor.alt)
 			    || !_geofence.checkPointAgainstAllGeofences(anchor.lat, anchor.lon, anchor.alt + batch.safe_point_arrival_height_m)
-			    || !_geofence.isCloserThanContMaxDistToHome(anchor.lat, anchor.lon)) {
+			    || !_geofence.isCloserThanContMaxDistToHome(anchor.lat, anchor.lon)
+			    || !_geofence.isInsideContGeofenceAreas(anchor.lat, anchor.lon)) {
 				continue;
 			}
 
+			// Drawn contingency areas replace the margin.
 			margin = _geofence.getContGeofencePlanMargin();
 		}
 
