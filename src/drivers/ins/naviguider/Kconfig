@@ -3,3 +3,10 @@ menuconfig DRIVERS_INS_NAVIGUIDER
 	default n
 	---help---
 		Enable support for pni drivers
+
+menuconfig NAVIGUIDER_AHRS
+depends on DRIVERS_INS_NAVIGUIDER
+	bool "enable_ahrs"
+	default n
+	---help---
+		Publish to vehicle_visual_odometry topic

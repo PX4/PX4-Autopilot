@@ -45,12 +45,9 @@
 #include <uORB/topics/debug_array.h>
 #include <uORB/topics/estimator_status.h>
 #include <uORB/topics/parameter_update.h>
-#include <uORB/topics/sensor_accel.h>
 #include <uORB/topics/sensor_baro.h>
-#include <uORB/topics/sensor_gyro.h>
-#include <uORB/topics/sensor_mag.h>
 #include <uORB/topics/sensor_selection.h>
-#include <uORB/topics/vehicle_attitude.h>
+#include <uORB/topics/vehicle_odometry.h>
 #include <uORB/topics/vehicle_local_position.h>
 #include <uORB/topics/vehicle_status.h>
 #include <cstdint>
@@ -109,13 +106,11 @@ private:
 	void publish_mag(const hrt_abstime &timestmap, float x, float y, float z);
 	void publish_baro(const hrt_abstime &timestmap, float pressure_pa, float temperature_c);
 	void publish_attitude(const hrt_abstime &timestmap, float qw, float qx, float qy, float qz);
-	void publish_synthetic_mag(const hrt_abstime &timestmap, float qw, float qx, float qy, float qz);
+
+	// void publish_synthetic_mag(const hrt_abstime &timestmap, float qw, float qx, float qy, float qz);
 	hrt_abstime _last_sens_select_time;
-	uORB::PublicationMulti<vehicle_attitude_s> *_att_pub;
-	PX4Accelerometer *_px4_accel;
-	PX4Gyroscope *_px4_gyro;
-	PX4Magnetometer *_px4_mag;
-	PX4Magnetometer *_px4_mag_synth;
+
+	uORB::PublicationMulti<vehicle_odometry_s> *_att_pub;
 	uORB::PublicationMulti<sensor_baro_s> _baro_pub{ORB_ID(sensor_baro)};
 	uORB::PublicationMulti<estimator_status_s> _est_status_pub{ORB_ID(estimator_status)};
 	uORB::PublicationMulti<sensor_selection_s> _sens_select_pub{ORB_ID(sensor_selection)};
@@ -127,10 +122,7 @@ private:
 	uORB::SubscriptionInterval _vehicle_local_pos_sub{ORB_ID(vehicle_local_position), 1_s};
 	float _last_mag_body_vec[3];
 	float _last_att_quat[4];
-	float _last_mag_ned_vec[3];
 	int32_t _synth_mag_mode;
-	void update_synthetic_mag_field_from_readings();
-	void update_synthetic_mag_field_from_params();
 
 	/* ---- I2C ---- */
 	int read_reg(uint8_t reg, void *data, uint32_t len);
@@ -210,7 +202,6 @@ private:
 	void handle_meta_self_test_results(uint8_t *data_start);
 	void handle_meta_initialized(uint8_t *data_start);
 	void handle_meta_power_mode_changed(uint8_t *data_start);
-	// MetaEvents _meta_event;
 
 	/* ---- Parameters ---- */
 	void parameters_update();

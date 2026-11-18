@@ -50,47 +50,6 @@ Naviguider::Naviguider(int bus, uint8_t address)
 	  _param_ng_rot_initial_value(_param_ng_rot.get()) {
 	// Seed the pseudo-random number generator
 	srand(hrt_absolute_time());
-
-	// Create unique device IDs for each sensor type
-	device::Device::DeviceId accel_id;
-	accel_id.devid_s.bus_type = device::Device::DeviceBusType_I2C;
-	accel_id.devid_s.bus = bus;
-	accel_id.devid_s.address = address;
-	accel_id.devid_s.devtype = DRV_ACC_DEVTYPE_NAVIGUIDER;
-
-	device::Device::DeviceId gyro_id;
-	gyro_id.devid_s.bus_type = device::Device::DeviceBusType_I2C;
-	gyro_id.devid_s.bus = bus;
-	gyro_id.devid_s.address = address;
-	gyro_id.devid_s.devtype = DRV_GYR_DEVTYPE_NAVIGUIDER;
-
-	device::Device::DeviceId mag_id;
-	mag_id.devid_s.bus_type = device::Device::DeviceBusType_I2C;
-	mag_id.devid_s.bus = bus;
-	mag_id.devid_s.address = address;
-	mag_id.devid_s.devtype = DRV_MAG_DEVTYPE_NAVIGUIDER;
-
-	device::Device::DeviceId synth_mag_id;
-	synth_mag_id.devid_s.bus_type = device::Device::DeviceBusType_I2C;
-	synth_mag_id.devid_s.bus = bus;
-	synth_mag_id.devid_s.address = address + 1;
-	synth_mag_id.devid_s.devtype = DRV_MAG_DEVTYPE_NAVIGUIDER;
-
-	// Initialize to set both the device ID and rotation
-	_px4_accel     = new PX4Accelerometer(accel_id.devid, Rotation(this->_param_ng_rot_initial_value));
-	_px4_gyro      = new PX4Gyroscope(gyro_id.devid, Rotation(this->_param_ng_rot_initial_value));
-	_px4_mag       = new PX4Magnetometer(mag_id.devid, Rotation(this->_param_ng_rot_initial_value));
-	_px4_mag_synth = new PX4Magnetometer(synth_mag_id.devid, Rotation(this->_param_ng_rot_initial_value));
-
-	// Set scale factors
-	_px4_accel->set_scale(1.0f);
-	_px4_gyro->set_scale(1.0f);
-	_px4_mag->set_scale(1.0f);
-
-	// Initialize _last_mag_ned_vec to be all 0.0 to indicate it isn't set yet
-	this->_last_mag_ned_vec[0] = 0.0;
-	this->_last_mag_ned_vec[1] = 0.0;
-	this->_last_mag_ned_vec[2] = 0.0;
 }
 
 Naviguider::~Naviguider() {
@@ -123,41 +82,9 @@ int Naviguider::init() {
 	// reset the sensor accel & gyro frequency calculations.
 	reset_sensor_counts();
 
-	// Check the mode, measurements only or EKF override
-	if (this->_param_ng_mode_initial_value == 1) {
-		this->_att_pub = new uORB::PublicationMulti<vehicle_attitude_s>(ORB_ID(vehicle_attitude));
-
-		int32_t v = 0;
-
-		// EKF2_EN 0 (disabled)
-		v = 0;
-		param_set(param_find("EKF2_EN"), &v);
-
-		// SENS_IMU_MODE (VN handles sensor selection)
-		v = 0;
-		param_set(param_find("SENS_IMU_MODE"), &v);
-
-		// SENS_MAG_MODE (VN handles sensor selection)
-		v = 0;
-		param_set(param_find("SENS_MAG_MODE"), &v);
-
-	} else {
-		this->_att_pub = new uORB::PublicationMulti<vehicle_attitude_s>(ORB_ID(external_ins_attitude));
-
-		int32_t v = 1;
-
-		// EKF2_EN 0 (disabled)
-		v = 1;
-		param_set(param_find("EKF2_EN"), &v);
-
-		// SENS_IMU_MODE (VN handles sensor selection)
-		v = 1;
-		param_set(param_find("SENS_IMU_MODE"), &v);
-
-		// SENS_MAG_MODE (VN handles sensor selection)
-		v = 1;
-		param_set(param_find("SENS_MAG_MODE"), &v);
-	}
+#if defined(CONFIG_NAVIGUIDER_AHRS)
+	this->_att_pub = new uORB::PublicationMulti<vehicle_odometry_s>(ORB_ID(vehicle_visual_odometry));
+#endif // CONFIG_NAVIGUIDER_AHRS
 
 	// initialize the base I2C device
 	const int ret = device::I2C::init();
@@ -283,11 +210,8 @@ int Naviguider::print_status() {
 void Naviguider::Run() {
 	if (should_exit()) {
 		ScheduleClear();
-		//exit_and_cleanup();
 		return;
 	}
-
-	const hrt_abstime now = hrt_absolute_time();
 
 	perf_begin(_sample_perf);
 
@@ -303,23 +227,6 @@ void Naviguider::Run() {
 
 	perf_end(_sample_perf);
 
-	// If we're in INS mode, then every 100ms, publish sensor selection
-	if ((this->_param_ng_mode_initial_value == 1)
-			&& (now - this->_last_sens_select_time > 100000)) {
-		this->publish_sensor_selection();
-	}
-
-	if (now - this->_last_print_time > 1000000) {
-		// Print out sensor update rate info
-		print_sensor_counts();
-		// Check for any parameter updates
-		this->parameters_update();
-		this->debug_pub();
-		this->_last_print_time = now;
-	}
-
-	// Update the local mag field value for the synth mag, if necessary
-	this->update_synthetic_mag_field_from_readings();
 }
 
 /* ---- Data Handling Begin ---- */
@@ -537,39 +444,27 @@ uint32_t Naviguider::handle_rotation_vector(uint32_t remaining,
 		return 0;
 	}
 
-	const hrt_abstime timestamp = hrt_absolute_time();
 
 	// Extract quaternion components (x, y, z, w) and accuracy estimate
 	RotationVectorRaw10 raw{};
 	memcpy(&raw, data_start, sizeof(raw));
 
 	// Convert to unit quaternion and publish attitude
+	const hrt_abstime timestamp = hrt_absolute_time();
 	const float s = _scale[sensor_id];
 	publish_attitude(timestamp, raw.w * s, raw.x * s, raw.y * s, raw.z * s);
 	return 11;
 }
-
 /* ---- Data Handling End ---- */
-
-/* ---- Publishing Begin ---- */
-void Naviguider::publish_sensor_selection() {
-	sensor_selection_s sens_select{};
-	sens_select.accel_device_id = get_device_id();
-	sens_select.gyro_device_id = get_device_id();
-	sens_select.timestamp = hrt_absolute_time();
-	this->_sens_select_pub.publish(sens_select);
-}
 
 void Naviguider::publish_accel(const hrt_abstime &timestamp, float x, float y, float z) {
 	_accel_count++;
 	perf_count(_accel_pub_interval_perf);
-	_px4_accel->update(timestamp, x, y, z);
 }
 
 void Naviguider::publish_gyro(const hrt_abstime &timestamp, float x, float y, float z) {
 	_gyro_count++;
 	perf_count(_gyro_pub_interval_perf);
-	_px4_gyro->update(timestamp, (static_cast<float>(-1.0)) * x, (static_cast<float>(-1.0)) * y, z);
 }
 
 void Naviguider::publish_mag(const hrt_abstime &timestamp, float x, float y, float z) {
@@ -580,7 +475,6 @@ void Naviguider::publish_mag(const hrt_abstime &timestamp, float x, float y, flo
 
 	_mag_count++;
 	perf_count(_mag_pub_interval_perf);
-	_px4_mag->update(timestamp, x, y, z);
 }
 
 void Naviguider::publish_baro(const hrt_abstime &timestamp, float pressure_pa, float temperature_c) {
@@ -598,14 +492,12 @@ void Naviguider::publish_baro(const hrt_abstime &timestamp, float pressure_pa, f
 	_baro_pub.publish(baro);
 }
 
+
+#if defined(CONFIG_NAVIGUIDER_AHRS)
 void Naviguider::publish_attitude(const hrt_abstime &timestamp, float qw, float qx, float qy, float qz) {
 	const hrt_abstime time_now_us = hrt_absolute_time();
 
 	_attitude_count++;
-
-	vehicle_attitude_s msg{};
-	msg.timestamp_sample = time_now_us;
-	msg.timestamp = msg.timestamp_sample;
 
 	float ned_qw = qw;
 	float ned_qx = qy;
@@ -616,14 +508,15 @@ void Naviguider::publish_attitude(const hrt_abstime &timestamp, float qw, float 
 	matrix::Quatf q{ned_qw, ned_qx, ned_qy, ned_qz};
 	float q_norm = q.norm();
 
+	vehicle_odometry_s msg{};
+	msg.timestamp_sample = time_now_us;
+	msg.timestamp = msg.timestamp_sample;
 	msg.q[0] = ned_qw / q_norm;
 	msg.q[1] = ned_qx / q_norm;
 	msg.q[2] = ned_qy / q_norm;
 	msg.q[3] = ned_qz / q_norm;
 
-	publish_synthetic_mag(time_now_us, msg.q[0], msg.q[1], msg.q[2], msg.q[3]);
-
-	msg.quat_reset_counter = 0;
+	msg.reset_counter = 0;
 	_att_pub->publish(msg);
 
 	if (_param_ng_mode.get() == 1) {
@@ -644,135 +537,7 @@ void Naviguider::publish_attitude(const hrt_abstime &timestamp, float qw, float 
 		_est_status_pub.publish(est_status);
 	}
 }
-
-// Extract a synthetic magnetometer from the NaviGuider's attitude quaternion
-void Naviguider::publish_synthetic_mag(const hrt_abstime &timestamp, float qw, float qx, float qy, float qz) {
-	// Record this attitude for when we want to update the mag field
-	this->_last_att_quat[0] = qw;
-	this->_last_att_quat[1] = qx;
-	this->_last_att_quat[2] = qy;
-	this->_last_att_quat[3] = qz;
-
-	// Check if _last_mag_ned_vec has not been initialized
-	if (this->_last_mag_ned_vec[0] < static_cast<float>(0.0001)  && this->_last_mag_ned_vec[0] > static_cast<float>(-0.0001)
-			&& this->_last_mag_ned_vec[1] < static_cast<float>(0.0001) && this->_last_mag_ned_vec[1] > static_cast<float>(-0.0001)
-			&& this->_last_mag_ned_vec[2] < static_cast<float>(0.0001)  && this->_last_mag_ned_vec[2] > static_cast<float>(-0.0001)) {
-		// Do nothing until it's updated
-		return;
-	}
-
-	float dcm[3][3];
-
-	// extracting mag from naviguider ekf quaternion and applying the local mag field scalar.
-	dcm[0][0] = qw * qw + qx * qx - qy * qy - qz * qz;
-	dcm[0][1] = 2 * (qx * qy - qw * qz);
-	dcm[0][2] = 2 * (qx * qz + qw * qy);
-
-	dcm[1][0] = 2 * (qx * qy + qw * qz);
-	dcm[1][1] = qw * qw - qx * qx + qy * qy - qz * qz;
-	dcm[1][2] = 2 * (qy * qz - qw * qx);
-
-	dcm[2][0] = 2 * (qx * qz - qw * qy);
-	dcm[2][1] = 2 * (qy * qz + qw * qx);
-	dcm[2][2] = qw * qw - qx * qx - qy * qy + qz * qz;
-
-	// Multiplying by the transpose of the DCM because that seemed to work
-	float x =   dcm[0][0] * this->_last_mag_ned_vec[0]
-		    + dcm[1][0] * this->_last_mag_ned_vec[1]
-		    + dcm[2][0] * this->_last_mag_ned_vec[2];
-
-	float y =   dcm[0][1] * this->_last_mag_ned_vec[0]
-		    + dcm[1][1] * this->_last_mag_ned_vec[1]
-		    + dcm[2][1] * this->_last_mag_ned_vec[2];
-
-	float z =   dcm[0][2] * this->_last_mag_ned_vec[0]
-		    + dcm[1][2] * this->_last_mag_ned_vec[1]
-		    + dcm[2][2] * this->_last_mag_ned_vec[2];
-
-	// Add some small randomness to the data to ensure it never goes stale
-	x = x + (((random() % 10) + 1) * (static_cast<float>(0.000001)));
-	y = y + (((random() % 10) + 1) * (static_cast<float>(0.000001)));
-	z = z + (((random() % 10) + 1) * (static_cast<float>(0.000001)));
-
-	_px4_mag_synth->update(timestamp, x, y, z);
-}
-
-/* ---- Publishing End ---- */
-
-/* ---- Initialization Begin ---- */
-void Naviguider::update_synthetic_mag_field_from_readings() {
-	// If both vehicle status and vehicle local pos have not been updated
-	if (!(_vehicle_status_sub.updated()) && !(_vehicle_local_pos_sub.updated())) {
-		// Do nothing
-		return;
-	}
-
-	vehicle_status_s vs_update;
-	_vehicle_status_sub.copy(&vs_update);
-	vehicle_local_position_s vlp_update;
-	_vehicle_local_pos_sub.copy(&vlp_update);
-
-	// If we're using the automatic synth mag field, we're disarmed, and we're stationary
-	float vel_norm = sqrt(pow(vlp_update.vx, 2) + pow(vlp_update.vy, 2) + pow(vlp_update.vz, 2));
-
-	if ((this->_synth_mag_mode == 0)
-			&& (vs_update.arming_state == vs_update.ARMING_STATE_DISARMED)
-			&& (vel_norm < static_cast<float>(0.1))) {
-		float dcm[3][3];
-
-		// Use the last recorded attitude to rotate the mag field into the NED frame
-		dcm[0][0] =   this->_last_att_quat[0] * this->_last_att_quat[0]
-			      + this->_last_att_quat[1] * this->_last_att_quat[1]
-			      - this->_last_att_quat[2] * this->_last_att_quat[2]
-			      - this->_last_att_quat[3] * this->_last_att_quat[3];
-
-		dcm[0][1] = 2 * (this->_last_att_quat[1] * this->_last_att_quat[2]
-				 - this->_last_att_quat[0] * this->_last_att_quat[3]);
-
-		dcm[0][2] = 2 * (this->_last_att_quat[1] * this->_last_att_quat[3]
-				 + this->_last_att_quat[0] * this->_last_att_quat[2]);
-
-		dcm[1][0] = 2 * (this->_last_att_quat[1] * this->_last_att_quat[2]
-				 + this->_last_att_quat[0] * this->_last_att_quat[3]);
-
-		dcm[1][1] =   this->_last_att_quat[0] * this->_last_att_quat[0]
-			      - this->_last_att_quat[1] * this->_last_att_quat[1]
-			      + this->_last_att_quat[2] * this->_last_att_quat[2]
-			      - this->_last_att_quat[3] * this->_last_att_quat[3];
-
-		dcm[1][2] = 2 * (this->_last_att_quat[2] * this->_last_att_quat[3]
-				 - this->_last_att_quat[0] * this->_last_att_quat[1]);
-
-		dcm[2][0] = 2 * (this->_last_att_quat[1] * this->_last_att_quat[3]
-				 - this->_last_att_quat[0] * this->_last_att_quat[2]);
-
-		dcm[2][1] = 2 * (this->_last_att_quat[2] * this->_last_att_quat[3]
-				 + this->_last_att_quat[0] * this->_last_att_quat[1]);
-
-		dcm[2][2] =   this->_last_att_quat[0] * this->_last_att_quat[0]
-			      - this->_last_att_quat[1] * this->_last_att_quat[1]
-			      - this->_last_att_quat[2] * this->_last_att_quat[2]
-			      + this->_last_att_quat[3] * this->_last_att_quat[3];
-
-		// Multiplying by the DCM to rotate from body to NED frame
-		float n =   dcm[0][0] * this->_last_mag_body_vec[0]
-			    + dcm[0][1] * this->_last_mag_body_vec[1]
-			    + dcm[0][2] * this->_last_mag_body_vec[2];
-
-		float e =   dcm[1][0] * this->_last_mag_body_vec[0]
-			    + dcm[1][1] * this->_last_mag_body_vec[1]
-			    + dcm[1][2] * this->_last_mag_body_vec[2];
-
-		float d =   dcm[2][0] * this->_last_mag_body_vec[0]
-			    + dcm[2][1] * this->_last_mag_body_vec[1]
-			    + dcm[2][2] * this->_last_mag_body_vec[2];
-
-		// Set the record of the last magnetic field vector
-		this->_last_mag_ned_vec[0] = n;
-		this->_last_mag_ned_vec[1] = e;
-		this->_last_mag_ned_vec[2] = d;
-	}
-}
+#endif // CONFIG_NAVIGUIDER_AHRS
 
 /* ---- Initialization End ---- */
 
@@ -864,20 +629,6 @@ int Naviguider::update_sensor_rates() {
 	}
 
 	return 0;
-}
-
-void Naviguider::update_synthetic_mag_field_from_params() {
-	// Check whether or not we should even pull from params for the mag field
-	this->_synth_mag_mode = _param_synth_mag_mode.get();
-
-	if (this->_synth_mag_mode == 1) {
-		// Set local mag north value
-		this->_last_mag_ned_vec[0] = _param_ng_local_north_mag_field.get();
-		// Set local mag east value
-		this->_last_mag_ned_vec[1] = _param_ng_local_east_mag_field.get();
-		// Set local mag down value
-		this->_last_mag_ned_vec[2] = _param_ng_local_down_mag_field.get();
-	}
 }
 
 int Naviguider::set_sensor_rate(uint8_t sensorId, uint16_t rate) {
@@ -1639,8 +1390,6 @@ void Naviguider::parameters_update() {
 		// Update sensor rates based on the potentially changed rate values
 		this->update_sensor_rates();
 
-		// Update the local mag field based on the potentially changed values
-		this->update_synthetic_mag_field_from_params();
 	}
 }
 
