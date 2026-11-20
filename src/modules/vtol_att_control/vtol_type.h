@@ -43,10 +43,14 @@
 #ifndef VTOL_TYPE_H
 #define VTOL_TYPE_H
 
+#include "FrontTransitionThrustCheck.hpp"
+
 #include <drivers/drv_hrt.h>
 #include <lib/hysteresis/hysteresis.h>
 #include <lib/mathlib/mathlib.h>
 #include <px4_platform_common/module_params.h>
+#include <uORB/Subscription.hpp>
+#include <uORB/topics/vehicle_acceleration.h>
 
 
 static constexpr float kFlapSlewRateVtol = 1.f; // minimum time from none to full flap deflection [s]
@@ -339,7 +343,21 @@ protected:
 	/** Pusher assist (from pusher_assist()) above VT_EF_THROT, but the forward velocity stays below its setpoint */
 	bool isForwardPropulsionFailureDetected(float assist);
 
-	/** Disabling the detection in flight clears a detected forward propulsion failure, e.g. a false positive in strong wind */
+	// front transition (ft) check: forward acceleration fitted to the forward thrust added since the start
+	uORB::Subscription _vehicle_acceleration_sub{ORB_ID(vehicle_acceleration)};
+	FrontTransitionThrustCheck _ft_thrust_check{};
+	bool _ft_forward_propulsion_failed{false}; ///< latched until reboot or until VT_EF_FT_ACC is set to 0
+
+	bool isFtPropulsionCheckEnabled() const { return _param_vt_ef_ft_acc.get() > FLT_EPSILON; }
+
+	/**
+	 * Forward acceleration, fitted to the forward thrust added since the start, below VT_EF_FT_ACC at the transition thrust
+	 *
+	 * @param thrust_share forward thrust as a share of the transition thrust
+	 */
+	bool isForwardPropulsionFailureDetectedInFrontTransition(float thrust_share);
+
+	/** Disabling a detection in flight clears the forward propulsion failure it detected, e.g. a false positive in strong wind */
 	void clearForwardPropulsionFailureIfDisabled();
 
 	DEFINE_PARAMETERS_CUSTOM_PARENT(ModuleParams,
@@ -377,7 +395,8 @@ protected:
 					(ParamFloat<px4::params::WEIGHT_GROSS>) _param_weight_gross,
 					(ParamFloat<px4::params::VT_EF_TIME>) _param_vt_ef_time,
 					(ParamFloat<px4::params::VT_EF_THROT>) _param_vt_ef_throt,
-					(ParamFloat<px4::params::VT_EF_VEL_ERR>) _param_vt_ef_vel_err
+					(ParamFloat<px4::params::VT_EF_VEL_ERR>) _param_vt_ef_vel_err,
+					(ParamFloat<px4::params::VT_EF_FT_ACC>) _param_vt_ef_ft_acc
 
 				       )
 

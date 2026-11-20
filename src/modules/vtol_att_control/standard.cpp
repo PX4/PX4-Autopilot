@@ -62,10 +62,6 @@ Standard::parameters_update()
 	_param_vt_b_trans_ramp.set(math::min(_param_vt_b_trans_ramp.get(), _param_vt_b_trans_dur.get()));
 
 	clearForwardPropulsionFailureIfDisabled();
-
-	if (!isFtPusherCheckEnabled()) {
-		_ft_pusher_failed = false;
-	}
 }
 
 void Standard::update_vtol_state()
@@ -76,7 +72,7 @@ void Standard::update_vtol_state()
 	 */
 
 	// without forward propulsion a front transition would fail too, so this quad-chute stays until reboot
-	if (_forward_propulsion_failed || _ft_pusher_failed) {
+	if (_forward_propulsion_failed || _ft_forward_propulsion_failed) {
 		_attc->quadchute(QuadchuteReason::ForwardPropulsionFailure);
 	}
 
@@ -247,7 +243,12 @@ void Standard::update_transition_state()
 			_last_time_pusher_transition_update = now;
 		}
 
-		_ft_pusher_failed = _ft_pusher_failed || isPusherFailureDetectedInFrontTransition();
+		if (_ft_thrust_check.isChecking()) {
+			// the pusher thrust grows with the throttle squared
+			const float thrust_share = math::sq(_pusher_throttle / _ft_transition_throttle);
+			_ft_forward_propulsion_failed = _ft_forward_propulsion_failed
+							|| isForwardPropulsionFailureDetectedInFrontTransition(thrust_share);
+		}
 
 		_airspeed_trans_blend_margin = getTransitionAirspeed() - getBlendAirspeed();
 
@@ -312,21 +313,6 @@ void Standard::update_mc_state()
 	_pusher_throttle = VtolType::pusher_assist();
 
 	_forward_propulsion_failed = _forward_propulsion_failed || isForwardPropulsionFailureDetected(_pusher_throttle);
-}
-
-bool Standard::isPusherFailureDetectedInFrontTransition()
-{
-	vehicle_acceleration_s vehicle_acceleration;
-
-	if (!isFtPusherCheckEnabled() || !_ft_thrust_check.isChecking() || can_transition_on_ground()
-	    || !_vehicle_acceleration_sub.update(&vehicle_acceleration)) {
-		return false;
-	}
-
-	// the pusher thrust grows with the throttle squared
-	const float thrust_share = math::sq(_pusher_throttle / _ft_transition_throttle);
-	return _ft_thrust_check.update(vehicle_acceleration.timestamp_sample, thrust_share, vehicle_acceleration.xyz[0],
-				       _param_vt_ef_ft_acc.get());
 }
 
 void Standard::update_fw_state()

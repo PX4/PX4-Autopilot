@@ -344,7 +344,7 @@ TEST_F(VtolForwardPropulsionFailureTest, TiltrotorDisablingDetectionAllowsFrontT
 
 // How Standard feeds the front transition check, whose fit FrontTransitionThrustCheckTest covers: the thrust share is
 // the pusher throttle squared, relative to the transition throttle. With VT_PSHER_SLEW 0 it decides after 1 s.
-class VtolFrontTransitionPusherTest : public VtolForwardPropulsionFailureTest
+class VtolFrontTransitionPropulsionTest : public VtolForwardPropulsionFailureTest
 {
 protected:
 	void SetUp() override
@@ -427,7 +427,7 @@ protected:
 	uORB::Publication<vehicle_acceleration_s> _vehicle_acceleration_pub{ORB_ID(vehicle_acceleration)};
 };
 
-TEST_F(VtolFrontTransitionPusherTest, NoForwardAccelerationIsPusherFailure)
+TEST_F(VtolFrontTransitionPropulsionTest, NoForwardAccelerationIsForwardPropulsionFailure)
 {
 	VtolAttitudeControl attc;
 	Standard standard(&attc);
@@ -451,7 +451,7 @@ TEST_F(VtolFrontTransitionPusherTest, NoForwardAccelerationIsPusherFailure)
 	EXPECT_EQ(standard.get_mode(), mode::ROTARY_WING);
 }
 
-TEST_F(VtolFrontTransitionPusherTest, NoForwardAccelerationWithAirspeedIsPusherFailure)
+TEST_F(VtolFrontTransitionPropulsionTest, NoForwardAccelerationWithAirspeedIsForwardPropulsionFailure)
 {
 	VtolAttitudeControl attc;
 	Standard standard(&attc);
@@ -462,7 +462,7 @@ TEST_F(VtolFrontTransitionPusherTest, NoForwardAccelerationWithAirspeedIsPusherF
 	EXPECT_EQ(quadchuteReason(attc), QuadchuteReason::ForwardPropulsionFailure);
 }
 
-TEST_F(VtolFrontTransitionPusherTest, ForwardAccelerationIsNoPusherFailure)
+TEST_F(VtolFrontTransitionPropulsionTest, ForwardAccelerationIsNoForwardPropulsionFailure)
 {
 	VtolAttitudeControl attc;
 	Standard standard(&attc);
@@ -473,7 +473,7 @@ TEST_F(VtolFrontTransitionPusherTest, ForwardAccelerationIsNoPusherFailure)
 	EXPECT_EQ(standard.get_mode(), mode::TRANSITION_TO_FW);
 }
 
-TEST_F(VtolFrontTransitionPusherTest, LowerTransitionThrottleDecidesAfterOneSecondToo)
+TEST_F(VtolFrontTransitionPropulsionTest, LowerTransitionThrottleDecidesAfterOneSecondToo)
 {
 	const float transition_throttle = 0.6f;
 	param_set(param_find("VT_F_TRANS_THR"), &transition_throttle);
@@ -488,7 +488,7 @@ TEST_F(VtolFrontTransitionPusherTest, LowerTransitionThrottleDecidesAfterOneSeco
 	EXPECT_LT(transition_time, 1300_ms);
 }
 
-TEST_F(VtolFrontTransitionPusherTest, PusherAssistBeforeTheTransitionLowersTheRequiredAcceleration)
+TEST_F(VtolFrontTransitionPropulsionTest, PusherAssistBeforeTheTransitionLowersTheRequiredAcceleration)
 {
 	VtolAttitudeControl attc;
 	Standard standard(&attc);
@@ -503,7 +503,7 @@ TEST_F(VtolFrontTransitionPusherTest, PusherAssistBeforeTheTransitionLowersTheRe
 	EXPECT_FALSE(attc.is_fixed_wing_system_failure());
 }
 
-TEST_F(VtolFrontTransitionPusherTest, PusherAssistBeforeTheTransitionStillRequiresTheAddedAcceleration)
+TEST_F(VtolFrontTransitionPropulsionTest, PusherAssistBeforeTheTransitionStillRequiresTheAddedAcceleration)
 {
 	VtolAttitudeControl attc;
 	Standard standard(&attc);
@@ -517,7 +517,7 @@ TEST_F(VtolFrontTransitionPusherTest, PusherAssistBeforeTheTransitionStillRequir
 	EXPECT_TRUE(attc.is_fixed_wing_system_failure());
 }
 
-TEST_F(VtolFrontTransitionPusherTest, AccelerationBelowVtEfFtAccIsPusherFailure)
+TEST_F(VtolFrontTransitionPropulsionTest, AccelerationBelowVtEfFtAccIsForwardPropulsionFailure)
 {
 	const float ft_acc = 2.f;
 	param_set(param_find("VT_EF_FT_ACC"), &ft_acc);
@@ -530,7 +530,7 @@ TEST_F(VtolFrontTransitionPusherTest, AccelerationBelowVtEfFtAccIsPusherFailure)
 	EXPECT_EQ(quadchuteReason(attc), QuadchuteReason::ForwardPropulsionFailure);
 }
 
-TEST_F(VtolFrontTransitionPusherTest, PusherAssistGivingHalfTheTransitionThrustIsNotChecked)
+TEST_F(VtolFrontTransitionPropulsionTest, PusherAssistGivingHalfTheTransitionThrustIsNotChecked)
 {
 	const float transition_throttle = 0.6f;
 	param_set(param_find("VT_F_TRANS_THR"), &transition_throttle);
@@ -546,7 +546,7 @@ TEST_F(VtolFrontTransitionPusherTest, PusherAssistGivingHalfTheTransitionThrustI
 	EXPECT_FALSE(attc.is_fixed_wing_system_failure());
 }
 
-TEST_F(VtolFrontTransitionPusherTest, WeakPusherWhileTheThrottleRampsUpIsPusherFailure)
+TEST_F(VtolFrontTransitionPropulsionTest, WeakPusherWhileTheThrottleRampsUpIsForwardPropulsionFailure)
 {
 	const float pusher_slew = 0.5f; // 2 s to reach the transition throttle
 	param_set(param_find("VT_PSHER_SLEW"), &pusher_slew);
@@ -561,7 +561,7 @@ TEST_F(VtolFrontTransitionPusherTest, WeakPusherWhileTheThrottleRampsUpIsPusherF
 	EXPECT_LT(transition_time, 2800_ms);
 }
 
-TEST_F(VtolFrontTransitionPusherTest, DisabledCheckIsNoPusherFailure)
+TEST_F(VtolFrontTransitionPropulsionTest, DisabledCheckIsNoForwardPropulsionFailure)
 {
 	const float ft_acc = 0.f;
 	param_set(param_find("VT_EF_FT_ACC"), &ft_acc);
@@ -573,7 +573,7 @@ TEST_F(VtolFrontTransitionPusherTest, DisabledCheckIsNoPusherFailure)
 	EXPECT_FALSE(attc.is_fixed_wing_system_failure());
 }
 
-TEST_F(VtolFrontTransitionPusherTest, MulticopterCheckSwitchDoesNotDisableIt)
+TEST_F(VtolFrontTransitionPropulsionTest, MulticopterCheckSwitchDoesNotDisableIt)
 {
 	const float ef_time = 0.f;
 	param_set(param_find("VT_EF_TIME"), &ef_time);
@@ -586,7 +586,7 @@ TEST_F(VtolFrontTransitionPusherTest, MulticopterCheckSwitchDoesNotDisableIt)
 	EXPECT_EQ(quadchuteReason(attc), QuadchuteReason::ForwardPropulsionFailure);
 }
 
-TEST_F(VtolFrontTransitionPusherTest, DisablingTheCheckInFlightAllowsFrontTransitions)
+TEST_F(VtolFrontTransitionPropulsionTest, DisablingTheCheckInFlightAllowsFrontTransitions)
 {
 	VtolAttitudeControl attc;
 	Standard standard(&attc);
@@ -605,7 +605,7 @@ TEST_F(VtolFrontTransitionPusherTest, DisablingTheCheckInFlightAllowsFrontTransi
 	EXPECT_EQ(standard.get_mode(), mode::TRANSITION_TO_FW);
 }
 
-TEST_F(VtolFrontTransitionPusherTest, FrontTransitionFromBackTransitionIsNotChecked)
+TEST_F(VtolFrontTransitionPropulsionTest, FrontTransitionFromBackTransitionIsNotChecked)
 {
 	const float transition_min_time = 0.1f;
 	param_set(param_find("VT_TRANS_MIN_TM"), &transition_min_time);

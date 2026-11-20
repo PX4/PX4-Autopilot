@@ -422,10 +422,27 @@ bool VtolType::isForwardPropulsionFailureDetected(float assist)
 	return _forward_propulsion_failure_hysteresis.get_state();
 }
 
+bool VtolType::isForwardPropulsionFailureDetectedInFrontTransition(float thrust_share)
+{
+	vehicle_acceleration_s vehicle_acceleration;
+
+	if (!isFtPropulsionCheckEnabled() || !_ft_thrust_check.isChecking() || can_transition_on_ground()
+	    || !_vehicle_acceleration_sub.update(&vehicle_acceleration)) {
+		return false;
+	}
+
+	return _ft_thrust_check.update(vehicle_acceleration.timestamp_sample, thrust_share, vehicle_acceleration.xyz[0],
+				       _param_vt_ef_ft_acc.get());
+}
+
 void VtolType::clearForwardPropulsionFailureIfDisabled()
 {
 	if (!isForwardPropulsionCheckEnabled()) {
 		_forward_propulsion_failed = false;
+	}
+
+	if (!isFtPropulsionCheckEnabled()) {
+		_ft_forward_propulsion_failed = false;
 	}
 }
 
