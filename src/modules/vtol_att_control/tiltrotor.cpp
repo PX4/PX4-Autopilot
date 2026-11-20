@@ -70,7 +70,7 @@ void Tiltrotor::update_vtol_state()
 	*/
 
 	// without forward propulsion a front transition would fail too, so this quad-chute stays until reboot
-	if (_forward_propulsion_failed) {
+	if (_forward_propulsion_failed || _ft_forward_propulsion_failed) {
 		_attc->quadchute(QuadchuteReason::ForwardPropulsionFailure);
 	}
 
@@ -130,6 +130,19 @@ void Tiltrotor::update_vtol_state()
 		case vtol_mode::MC_MODE:
 			// initialise a front transition
 			resetTransitionStates();
+
+			// kept for the whole transition, so a parameter change cannot divide by zero
+			_ft_hover_tilt = _param_vt_tilt_mc.get();
+			_ft_tilt_range = _param_vt_tilt_trans.get() - _param_vt_tilt_mc.get();
+
+			if (_ft_tilt_range > FLT_EPSILON) {
+				// tilt assist may already push
+				_ft_thrust_check.start(getFrontTransitionThrustShare());
+
+			} else {
+				_ft_thrust_check.skip();
+			}
+
 			_vtol_mode = vtol_mode::TRANSITION_FRONT_P1;
 			break;
 
@@ -137,6 +150,11 @@ void Tiltrotor::update_vtol_state()
 			break;
 
 		case vtol_mode::TRANSITION_FRONT_P1: {
+				if (_ft_thrust_check.isChecking()) {
+					_ft_forward_propulsion_failed = _ft_forward_propulsion_failed
+									|| isForwardPropulsionFailureDetectedInFrontTransition(getFrontTransitionThrustShare());
+				}
+
 				if (isFrontTransitionCompleted()) {
 					_vtol_mode = vtol_mode::TRANSITION_FRONT_P2;
 					_trans_finished_ts = hrt_absolute_time();
@@ -164,8 +182,10 @@ void Tiltrotor::update_vtol_state()
 
 			} else {
 				// the rotors are already coming back. Restart the front transition from the current tilt
-				// instead of handing the fixed-wing controller a vehicle with the rotors near vertical
+				// instead of handing the fixed-wing controller a vehicle with the rotors near vertical.
+				// Not checked, as the rotors just flew the vehicle.
 				resetTransitionStates();
+				_ft_thrust_check.skip();
 				_vtol_mode = vtol_mode::TRANSITION_FRONT_P1;
 			}
 
@@ -461,6 +481,13 @@ float Tiltrotor::timeUntilMotorsAreUp()
 float Tiltrotor::moveLinear(float start, float stop, float progress)
 {
 	return start + progress * (stop - start);
+}
+
+float Tiltrotor::getFrontTransitionThrustShare() const
+{
+	// The rotors hold the altitude, so their forward thrust grows with the tangent of the tilt angle, about linearly
+	// up to the transition tilt. Example: a tilt of 0.2 gives about half of the thrust at the default VT_TILT_TRANS 0.4.
+	return (_tilt_control - _ft_hover_tilt) / _ft_tilt_range;
 }
 
 bool Tiltrotor::isFrontTransitionCompletedBase()

@@ -35,7 +35,7 @@
  * @file FrontTransitionThrustCheck.hpp
  *
  * Checks at the start of a front transition, where the drag is still low, that the forward thrust accelerates the
- * vehicle. Example: with a failed pusher, the forward acceleration stays about zero at the transition throttle.
+ * vehicle. Example: with a failed pusher, or rotors that do not tilt, the forward acceleration stays about zero.
  */
 
 #pragma once
@@ -63,7 +63,8 @@ public:
 	 * its thrust) and decides once the samples weigh as much as 1 s at the transition thrust.
 	 *
 	 * @param timestamp_sample [us] samples 100 ms or more apart are not integrated
-	 * @param thrust_share forward thrust as a share of the transition thrust, 1 at the transition throttle
+	 * @param thrust_share forward thrust as a share of the transition thrust, 1 at the transition throttle of a
+	 * standard VTOL or at the transition tilt of a tiltrotor
 	 * @param forward_acceleration [m/s^2] accelerometer along the body x axis, a non-finite sample is skipped
 	 * @param min_acceleration [m/s^2] required for the whole transition thrust. Example: 0.8 asks for 0.61 if 24%
 	 * of the transition thrust was already there at the start.

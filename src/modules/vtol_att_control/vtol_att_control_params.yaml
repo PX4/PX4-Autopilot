@@ -345,10 +345,10 @@ parameters:
     VT_EF_FT_ACC:
       description:
         short: Front transition forward propulsion failure acceleration
-        long: Minimum forward acceleration in a front transition of a standard VTOL at the
-          transition throttle, scaled with the pusher thrust while the throttle ramps up.
-          Below it, the forward propulsion failure quad-chute triggers, as with VT_EF_TIME.
-          Set to 0 to disable.
+        long: Minimum forward acceleration in a front transition at the transition throttle
+          of a standard VTOL or the transition tilt of a tiltrotor, scaled with the forward
+          thrust while the throttle or tilt ramps up. Below it, the forward propulsion failure
+          quad-chute triggers, as with VT_EF_TIME. Set to 0 to disable.
       type: float
       default: 0.8
       unit: m/s^2

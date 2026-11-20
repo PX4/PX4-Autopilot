@@ -342,8 +342,9 @@ TEST_F(VtolForwardPropulsionFailureTest, TiltrotorDisablingDetectionAllowsFrontT
 	EXPECT_EQ(tiltrotor.get_mode(), mode::TRANSITION_TO_FW);
 }
 
-// How Standard feeds the front transition check, whose fit FrontTransitionThrustCheckTest covers: the thrust share is
-// the pusher throttle squared, relative to the transition throttle. With VT_PSHER_SLEW 0 it decides after 1 s.
+// How Standard and Tiltrotor feed the front transition check, whose fit FrontTransitionThrustCheckTest covers: the thrust
+// share is the pusher throttle squared relative to the transition throttle, or the tilt relative to the transition tilt.
+// With VT_PSHER_SLEW 0 a standard VTOL decides after 1 s.
 class VtolFrontTransitionPropulsionTest : public VtolForwardPropulsionFailureTest
 {
 protected:
@@ -366,7 +367,7 @@ protected:
 	}
 
 	// Armed in the air, start a front transition from hover
-	void startFrontTransition(VtolAttitudeControl &attc, Standard &standard, float airspeed = NAN)
+	void startFrontTransition(VtolAttitudeControl &attc, VtolType &vtol, float airspeed = NAN)
 	{
 		// update_transition_state() compares the setpoint timestamps with now - 1 s
 		while (hrt_absolute_time() < 1_s) {
@@ -377,14 +378,14 @@ protected:
 		attc.get_control_mode()->flag_control_climb_rate_enabled = true;
 		setCalibratedAirspeed(attc, airspeed);
 		commandFrontTransition(attc);
-		standard.update_vtol_state();
-		ASSERT_EQ(standard.get_mode(), mode::TRANSITION_TO_FW);
+		vtol.update_vtol_state();
+		ASSERT_EQ(vtol.get_mode(), mode::TRANSITION_TO_FW);
 	}
 
 	// Fly the front transition until the quad-chute or the timeout, returns the time. The forward acceleration is a
 	// function of the time since the start of this flight.
 	template<typename ForwardAcceleration>
-	hrt_abstime flyFrontTransitionWith(VtolAttitudeControl &attc, Standard &standard,
+	hrt_abstime flyFrontTransitionWith(VtolAttitudeControl &attc, VtolType &vtol,
 					   ForwardAcceleration acceleration_at, hrt_abstime timeout)
 	{
 		const hrt_abstime start = hrt_absolute_time();
@@ -399,18 +400,18 @@ protected:
 			attc.get_mc_virtual_att_sp()->timestamp = hrt_absolute_time();
 			attc.get_fw_virtual_att_sp()->timestamp = hrt_absolute_time();
 
-			standard.update_vtol_state();
-			standard.update_transition_state();
+			vtol.update_vtol_state();
+			vtol.update_transition_state();
 			px4_usleep(10_ms);
 		}
 
 		return hrt_elapsed_time(&start);
 	}
 
-	hrt_abstime flyFrontTransition(VtolAttitudeControl &attc, Standard &standard, float forward_acceleration,
+	hrt_abstime flyFrontTransition(VtolAttitudeControl &attc, VtolType &vtol, float forward_acceleration,
 				       hrt_abstime timeout)
 	{
-		return flyFrontTransitionWith(attc, standard, [forward_acceleration](hrt_abstime) { return forward_acceleration; },
+		return flyFrontTransitionWith(attc, vtol, [forward_acceleration](hrt_abstime) { return forward_acceleration; },
 		timeout);
 	}
 
@@ -628,4 +629,55 @@ TEST_F(VtolFrontTransitionPropulsionTest, FrontTransitionFromBackTransitionIsNot
 	setCalibratedAirspeed(attc, 9.f);
 	flyFrontTransition(attc, standard, 0.f, 1500_ms);
 	EXPECT_FALSE(attc.is_fixed_wing_system_failure());
+}
+
+TEST_F(VtolFrontTransitionPropulsionTest, TiltrotorWithoutForwardAccelerationIsForwardPropulsionFailure)
+{
+	// rotors that do not tilt, e.g. a failed tilt servo
+	VtolAttitudeControl attc;
+	Tiltrotor tiltrotor(&attc);
+	startFrontTransition(attc, tiltrotor);
+
+	// the tilt ramps to VT_TILT_TRANS in VT_F_TRANS_DUR (5 s): the check decides once t^3 / (3 * (5 s)^2) reaches 1 s,
+	// at about 4.2 s
+	const hrt_abstime transition_time = flyFrontTransition(attc, tiltrotor, 0.f, 6_s);
+	EXPECT_TRUE(attc.is_fixed_wing_system_failure());
+	EXPECT_EQ(quadchuteReason(attc), QuadchuteReason::ForwardPropulsionFailure);
+	EXPECT_GE(transition_time, 4_s);
+	EXPECT_LT(transition_time, 4500_ms);
+
+	tiltrotor.update_vtol_state();
+	EXPECT_EQ(tiltrotor.get_mode(), mode::ROTARY_WING);
+}
+
+TEST_F(VtolFrontTransitionPropulsionTest, TiltrotorTiltingForwardIsNoForwardPropulsionFailure)
+{
+	VtolAttitudeControl attc;
+	Tiltrotor tiltrotor(&attc);
+	startFrontTransition(attc, tiltrotor);
+
+	// about g * tan(tilt angle), 7 m/s^2 at the default VT_TILT_TRANS 0.4 (36 deg), well past the decision
+	flyFrontTransitionWith(attc, tiltrotor, [](hrt_abstime time) { return 7.f * math::min(time * 1e-6f / 5.f, 1.f); },
+	4800_ms);
+	EXPECT_FALSE(attc.is_fixed_wing_system_failure());
+	EXPECT_EQ(tiltrotor.get_mode(), mode::TRANSITION_TO_FW);
+}
+
+TEST_F(VtolFrontTransitionPropulsionTest, TiltrotorHoverTiltIsTheStartOfTheShare)
+{
+	// rotors tilted forward in hover push no more than in hover: the share starts at VT_TILT_MC
+	const float hover_tilt = 0.1f;
+	param_set(param_find("VT_TILT_MC"), &hover_tilt);
+	VtolAttitudeControl attc;
+	Tiltrotor tiltrotor(&attc);
+	static_cast<VtolType &>(tiltrotor).parameters_update();
+	setHover(attc, 0.f, 0.f, 0.f); // level, without tilt assist
+	runCycle(attc, tiltrotor, true); // multicopter mode holds the rotors at VT_TILT_MC
+	startFrontTransition(attc, tiltrotor);
+
+	// the tilt ramps from 0.1 to 0.4 in 5 s, so the check decides at about 4.2 s, as from a vertical hover tilt
+	const hrt_abstime transition_time = flyFrontTransition(attc, tiltrotor, 0.f, 6_s);
+	EXPECT_EQ(quadchuteReason(attc), QuadchuteReason::ForwardPropulsionFailure);
+	EXPECT_GE(transition_time, 4_s);
+	EXPECT_LT(transition_time, 4500_ms);
 }

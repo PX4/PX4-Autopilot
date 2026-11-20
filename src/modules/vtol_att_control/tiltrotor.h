@@ -91,6 +91,13 @@ private:
 	void blendThrottleDuringBacktransition(const float scale, const float target_throttle);
 	bool isFrontTransitionCompletedBase() override;
 
+	// front transition check, VT_TILT_MC and VT_TILT_TRANS - VT_TILT_MC when the front transition started
+	float _ft_hover_tilt{0.f};
+	float _ft_tilt_range{0.f};
+
+	/** Forward thrust of the tilted rotors, as a share of the thrust at the transition tilt (VT_TILT_TRANS) */
+	float getFrontTransitionThrustShare() const;
+
 
 	DEFINE_PARAMETERS_CUSTOM_PARENT(VtolType,
 					(ParamFloat<px4::params::VT_TILT_MC>) _param_vt_tilt_mc,
