@@ -90,8 +90,8 @@ bool GeofencePathChecker::vehiclePathNeedsCheck(const Position &vehicle, float &
 		return false;
 	}
 
-	// A vehicle already outside the contingency geofence cannot keep it: it is closer to the emergency geofence than
-	// GF_CONT_H_MARGIN, or outside a drawn contingency area. Its path is checked against the emergency geofence only.
+	// Already outside the contingency geofence (closer to the emergency geofence than GF_CONT_H_MARGIN, or outside a
+	// contingency geofence area), the path is checked against the emergency geofence only.
 	// Example: the Return that GF_CONT_ACTION starts there may fly back in, but not across the emergency geofence.
 	emergency_only = !_geofence.isInsideContGeofence(vehicle.lat, vehicle.lon);
 	margin = emergency_only ? 0.f : _geofence.getContGeofencePlanMargin();
@@ -142,7 +142,7 @@ bool GeofencePathChecker::pruneCandidates(ProjectionReferenceBatch &batch) const
 			}
 
 			// Segments keep the contingency geofence, like the legs of a mission: GF_CONT_H_MARGIN from the polygons
-			// and circles, or the drawn areas that replace the margin.
+			// and circles, or the contingency geofence areas that replace the margin.
 			margin = _geofence.getContGeofencePlanMargin();
 		}
 
