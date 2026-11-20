@@ -57,6 +57,7 @@ struct PathBatch {
 	uint8_t candidate_indices[kPathBatchSize];
 	uint8_t valid_masks[kMaxSafePointBatch];
 	size_t count{0};
+	bool emergency_only{false}; ///< The paths of the batch are checked against the emergency geofence only.
 };
 
 bool checkBatch(Geofence &geofence, PathBatch &batch)
@@ -65,7 +66,7 @@ bool checkBatch(Geofence &geofence, PathBatch &batch)
 		return true;
 	}
 
-	if (!geofence.checkPathBatch(batch.paths, batch.count, batch.results)) {
+	if (!geofence.checkPathBatch(batch.paths, batch.count, batch.results, batch.emergency_only)) {
 		return false;
 	}
 
@@ -81,15 +82,19 @@ bool checkBatch(Geofence &geofence, PathBatch &batch)
 
 } // namespace
 
-bool GeofencePathChecker::vehiclePathNeedsCheck(const Position &vehicle, float &margin) const
+bool GeofencePathChecker::vehiclePathNeedsCheck(const Position &vehicle, float &margin, bool &emergency_only) const
 {
-	// A vehicle outside an inclusion area or inside an exclusion area must cross its boundary to recover.
-	if (!_geofence.isInsideHorizontalFences(vehicle.lat, vehicle.lon, vehicle.alt)) {
+	// A vehicle outside an inclusion area or inside an exclusion area of the emergency geofence must cross its
+	// boundary to recover.
+	if (!_geofence.isInsideEmerGeofenceAreas(vehicle.lat, vehicle.lon)) {
 		return false;
 	}
 
-	// Inside the emergency fence but already within its contingency margin, the path may use that margin.
-	margin = _geofence.isInsideContGeofence(vehicle.lat, vehicle.lon) ? _geofence.getContGeofencePlanMargin() : 0.f;
+	// A vehicle already outside the contingency geofence cannot keep it: it is closer to the emergency geofence than
+	// GF_CONT_H_MARGIN, or outside a drawn contingency area. Its path is checked against the emergency geofence only.
+	// Example: the Return that GF_CONT_ACTION starts there may fly back in, but not across the emergency geofence.
+	emergency_only = !_geofence.isInsideContGeofence(vehicle.lat, vehicle.lon);
+	margin = emergency_only ? 0.f : _geofence.getContGeofencePlanMargin();
 	return true;
 }
 
@@ -102,6 +107,7 @@ bool GeofencePathChecker::pruneCandidates(ProjectionReferenceBatch &batch) const
 	// One buffer for every call, off the task stack. All-zero defaults keep it in .bss.
 	static PathBatch shared_paths{};
 	shared_paths.count = 0;
+	shared_paths.emergency_only = false;
 
 	for (uint8_t i = 0; i < batch.count; ++i) {
 		shared_paths.valid_masks[i] = 0;
@@ -116,11 +122,12 @@ bool GeofencePathChecker::pruneCandidates(ProjectionReferenceBatch &batch) const
 		}
 
 		float margin{0.f};
+		bool emergency_only{false};
 
 		// The reference is the vehicle (no source index).
 		if (reference.source_index < 0) {
 			// A vehicle in recovery keeps all its candidates unchecked: set bits 0 to count - 1.
-			if (!vehiclePathNeedsCheck(anchor, margin)) {
+			if (!vehiclePathNeedsCheck(anchor, margin, emergency_only)) {
 				shared_paths.valid_masks[i] = static_cast<uint8_t>((1U << reference.candidate_buffer.count) - 1U);
 				continue;
 			}
@@ -134,8 +141,18 @@ bool GeofencePathChecker::pruneCandidates(ProjectionReferenceBatch &batch) const
 				continue;
 			}
 
-			// Drawn contingency areas replace the margin.
+			// Segments keep the contingency geofence, like the legs of a mission: GF_CONT_H_MARGIN from the polygons
+			// and circles, or the drawn areas that replace the margin.
 			margin = _geofence.getContGeofencePlanMargin();
+		}
+
+		// A batch is checked one way: check the paths collected so far first if this reference needs the other way.
+		if (shared_paths.emergency_only != emergency_only) {
+			if (!checkBatch(_geofence, shared_paths)) {
+				return false;
+			}
+
+			shared_paths.emergency_only = emergency_only;
 		}
 
 		for (uint8_t j = 0; j < reference.candidate_buffer.count; ++j) {
@@ -191,14 +208,15 @@ bool GeofencePathChecker::checkPath(const Position &vehicle, const Position &end
 	}
 
 	float margin{0.f};
+	bool emergency_only{false};
 
-	if (!vehiclePathNeedsCheck(vehicle, margin)) {
+	if (!vehiclePathNeedsCheck(vehicle, margin, emergency_only)) {
 		clear = true;
 		return true;
 	}
 
 	const Geofence::PathCheck path{{vehicle.lat, vehicle.lon}, {end.lat, end.lon}, 0.f, margin};
-	return _geofence.checkPathBatch(&path, 1, &clear);
+	return _geofence.checkPathBatch(&path, 1, &clear, emergency_only);
 }
 
 } // namespace mission_route
