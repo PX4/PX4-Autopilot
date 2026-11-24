@@ -40,12 +40,20 @@
 #include <px4_platform_common/px4_work_queue/WorkQueueManager.hpp>
 #include <uORB/uORB.h>
 
+#if defined(PX4_CRYPTO)
+#include <px4_platform_common/crypto.h>
+#endif
+
 #if defined(CONFIG_MODULES_MUORB_APPS)
 extern "C" { int muorb_init(); }
 #endif
 
 int px4_platform_init(void)
 {
+#if defined(PX4_CRYPTO)
+	PX4Crypto::px4_crypto_init();
+#endif
+
 	hrt_init();
 
 	px4::WorkQueueManagerStart();
