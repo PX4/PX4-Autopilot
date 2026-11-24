@@ -61,11 +61,11 @@ Please continue reading for [upgrade instructions](#upgrade-guide).
   These target rules apply even if the repeat count is 0.
   A mission is also rejected if the repeat count is negative, above 65535 or not a number (it is no longer narrowed to a different count).
   Missions stored on the vehicle with such jumps must be edited and uploaded again.
-- **`MAV_CMD_MISSION_START` no longer arms the vehicle.**
-  The command switches to [Mission mode](../flight_modes_mc/mission.md) at the requested item, and the mission starts once the vehicle is armed.
-  This also applies to `MAV_CMD_DO_LAND_START`, which uses it internally.
-  Ground stations and scripts that relied on the command to arm must send `MAV_CMD_COMPONENT_ARM_DISARM` separately (QGroundControl, MAVSDK and the PX4 ROS 2 Interface Library already do).
-  See the [MAVLink spec clarification](https://github.com/mavlink/mavlink/pull/2648).
+- **`MAV_CMD_MISSION_START` is no longer supported.**
+  The command is rejected with `MAV_RESULT_UNSUPPORTED` (it used to switch to [Mission mode](../flight_modes_mc/mission.md) and arm the vehicle).
+  To start a mission, switch to Mission mode, optionally set the first item with `MAV_CMD_DO_SET_MISSION_CURRENT`, and arm with `MAV_CMD_COMPONENT_ARM_DISARM` (QGroundControl, MAVSDK and the PX4 ROS 2 Interface Library already do this).
+  pymavlink's `set_mode_auto()` sends this command: use `set_mode('MISSION')` instead.
+  `MAV_CMD_DO_LAND_START` still switches to Mission mode at the landing sequence, and no longer arms the vehicle.
 - **Multicopters stop waiting for a waypoint heading after a timeout.**
   [MIS_YAW_TMT](../advanced_config/parameter_reference.md#MIS_YAW_TMT) now defaults to `10` instead of `-1` and is counted from when the heading is commanded instead of from when the waypoint is reached.
   A multicopter that cannot reach a waypoint heading in time, in a mission or in Return mode, continues without it instead of hovering indefinitely.
