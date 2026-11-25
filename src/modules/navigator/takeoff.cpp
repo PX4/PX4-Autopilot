@@ -220,7 +220,7 @@ Takeoff::on_active()
 			} else {
 				if (pos_sp_triplet->current.valid
 				    && _navigator->get_vstatus()->vehicle_type == vehicle_status_s::VEHICLE_TYPE_ROTARY_WING) {
-					setLoiterItemFromCurrentPositionSetpoint(_mission_item, pos_sp_triplet->current);
+					setLoiterItemFromCurrentPositionSetpoint(_mission_item, pos_sp_triplet->current, false);
 
 					bool keep_setpoint_position = hasLoiterPosition();
 #if defined(CONFIG_MODULES_VISION_TARGET_ESTIMATOR) && CONFIG_MODULES_VISION_TARGET_ESTIMATOR
