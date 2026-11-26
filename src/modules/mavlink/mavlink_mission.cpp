@@ -1047,9 +1047,6 @@ MavlinkMissionManager::handle_mission_count(const mavlink_message_t *msg)
 		_state = MAVLINK_WPM_STATE_GETLIST;
 		_transfer_seq = 0;
 		_fence_polygon = {};
-		_fence_next_level = FenceLevel::Emergency;
-		_fence_level_point_count[0] = 0;
-		_fence_level_point_count[1] = 0;
 		_transfer_count = wpc.count;
 		_transfer_current_seq = -1;
 		_transfer_land_start_marker = -1;
@@ -1422,9 +1419,6 @@ MavlinkMissionManager::check_fence_item(const mission_item_s &mission_item, uint
 		return MAV_MISSION_INVALID_PARAM1;
 	}
 
-	// The level of a polygon or circle is set by a fence level item before it, see Geofence::_updateFence().
-	const FenceLevel area_level = _fence_polygon.remaining > 0 ? _fence_polygon.level : _fence_next_level;
-
 	// Each vertex of a polygon has the command and the vertex count of its first vertex.
 	if (_fence_polygon.remaining > 0) {
 		if (mission_item.nav_cmd != _fence_polygon.command) {
@@ -1447,22 +1441,6 @@ MavlinkMissionManager::check_fence_item(const mission_item_s &mission_item, uint
 		_fence_polygon.remaining = mission_item.vertex_count - 1;
 		_fence_polygon.vertex_count = mission_item.vertex_count;
 		_fence_polygon.command = mission_item.nav_cmd;
-		_fence_polygon.level = area_level;
-	}
-
-	if (mission_item.nav_cmd == NAV_CMD_FENCE_LEVEL) {
-		_fence_next_level = mission_item.params[0] > 0.5f ? FenceLevel::Contingency : FenceLevel::Emergency;
-
-	} else if (is_polygon || is_circle) {
-		// Each level has kMaxFencePointsPerLevel points. Level items and the return point take none.
-		uint8_t &point_count = _fence_level_point_count[static_cast<uint8_t>(area_level)];
-
-		if (point_count >= kMaxFencePointsPerLevel) {
-			return MAV_MISSION_NO_SPACE;
-		}
-
-		++point_count;
-		_fence_next_level = FenceLevel::Emergency;
 	}
 
 	return MAV_MISSION_ACCEPTED;
@@ -1671,7 +1649,7 @@ MavlinkMissionManager::parse_mavlink_mission_item(const mavlink_mission_item_int
 				const float vertex_count = mavlink_mission_item->param1 + 0.5f;
 
 				if (!PX4_ISFINITE(vertex_count) || vertex_count < kMinFencePolygonVertices
-				    || vertex_count >= kMaxFencePointsPerLevel + 1.f) {
+				    || vertex_count >= static_cast<float>(DM_KEY_FENCE_POINTS_MAX) + 1.f) {
 					return MAV_MISSION_INVALID_PARAM1;
 				}
 

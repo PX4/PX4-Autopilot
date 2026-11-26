@@ -376,20 +376,20 @@ TEST_F(MavlinkMissionFenceUploadTest, VertexCountInRangeIsRounded)
 {
 	mission_item_s item{};
 
-	// THEN: the smallest and the largest count are accepted: 3 vertices and the points of one fence level
+	// THEN: the smallest and the largest count are accepted: 3 vertices and the size of the fence storage
 	ASSERT_EQ(parseFenceVertex(2.5f, item), MAV_MISSION_ACCEPTED);
 	EXPECT_EQ(item.vertex_count, 3);
 
-	ASSERT_EQ(parseFenceVertex(static_cast<float>(kMaxFencePointsPerLevel) + 0.4f, item), MAV_MISSION_ACCEPTED);
-	EXPECT_EQ(item.vertex_count, kMaxFencePointsPerLevel);
+	ASSERT_EQ(parseFenceVertex(static_cast<float>(DM_KEY_FENCE_POINTS_MAX) + 0.4f, item), MAV_MISSION_ACCEPTED);
+	EXPECT_EQ(item.vertex_count, DM_KEY_FENCE_POINTS_MAX);
 }
 
 TEST_F(MavlinkMissionFenceUploadTest, VertexCountOutOfRangeIsRejected)
 {
 	mission_item_s item{};
 
-	// THEN: a count below 3 or above the points of one fence level after rounding is rejected, and so is NaN
-	for (const float vertex_count : {2.4f, static_cast<float>(kMaxFencePointsPerLevel) + 0.5f, NAN}) {
+	// THEN: a count below 3 or above the size of the fence storage after rounding is rejected, and so is NaN
+	for (const float vertex_count : {2.4f, static_cast<float>(DM_KEY_FENCE_POINTS_MAX) + 0.5f, NAN}) {
 		EXPECT_EQ(parseFenceVertex(vertex_count, item), MAV_MISSION_INVALID_PARAM1) << vertex_count;
 	}
 }
