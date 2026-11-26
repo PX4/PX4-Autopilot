@@ -1,0 +1,96 @@
+#!/bin/sh
+#
+# @name Ducted Fan Thrust Vectoring
+#
+# @type Thrust Vectoring
+# @class Copter
+#
+# @output Motor1 ducted fan
+# @output Servo1 vane 1
+# @output Servo2 vane 2
+# @output Servo3 vane 3
+# @output Servo4 vane 4
+#
+# @url https://www.printables.com/model/722967-ducted-fan-thrust-vectoring-drone
+#
+# @board px4_fmu-v2 exclude
+# @board bitcraze_crazyflie exclude
+#
+
+. ${R}etc/init.d/rc.mc_defaults
+
+param set-default CA_AIRFRAME 16
+param set-default CA_ROTOR_COUNT 1
+
+# The vane torque coefficients hold at CA_TVC_RPM_TRIM, close to the hover rotor speed
+param set-default CA_TVC_RPM_TRIM 25000
+param set-default CA_SV_CS_COUNT 4
+param set-default CA_SV_CS0_TYPE 12
+param set-default CA_SV_CS0_TRQ_R -0.707
+param set-default CA_SV_CS0_TRQ_P 0.707
+param set-default CA_SV_CS0_TRQ_Y -0.25
+param set-default CA_SV_CS1_TYPE 12
+param set-default CA_SV_CS1_TRQ_R 0.707
+param set-default CA_SV_CS1_TRQ_P 0.707
+param set-default CA_SV_CS1_TRQ_Y -0.25
+param set-default CA_SV_CS2_TYPE 12
+param set-default CA_SV_CS2_TRQ_R 0.707
+param set-default CA_SV_CS2_TRQ_P -0.707
+param set-default CA_SV_CS2_TRQ_Y -0.25
+param set-default CA_SV_CS3_TYPE 12
+param set-default CA_SV_CS3_TRQ_R -0.707
+param set-default CA_SV_CS3_TRQ_P -0.707
+param set-default CA_SV_CS3_TRQ_Y -0.25
+
+# Pixracer outputs: vanes on 1-4, ducted fan on 6 with DShot telemetry on TELEM1
+param set-default PWM_MAIN_FUNC1 204
+param set-default PWM_MAIN_FUNC2 201
+param set-default PWM_MAIN_FUNC3 203
+param set-default PWM_MAIN_FUNC4 202
+param set-default PWM_MAIN_FUNC6 101
+param set-default PWM_MAIN_TIM1 -3
+param set-default PWM_MAIN_REV 15
+param set-default DSHOT_TEL_CFG 101
+param set-default DSHOT_MOT_POL1 4
+
+# Center each vane with PWM_MAIN_DISx and keep MIN/MAX at +-150 us from it so the vanes cannot collide
+param set-default PWM_MAIN_DIS1 1500
+param set-default PWM_MAIN_DIS2 1500
+param set-default PWM_MAIN_DIS3 1500
+param set-default PWM_MAIN_DIS4 1500
+param set-default PWM_MAIN_MIN1 1350
+param set-default PWM_MAIN_MIN2 1350
+param set-default PWM_MAIN_MIN3 1350
+param set-default PWM_MAIN_MIN4 1350
+param set-default PWM_MAIN_MAX1 1650
+param set-default PWM_MAIN_MAX2 1650
+param set-default PWM_MAIN_MAX3 1650
+param set-default PWM_MAIN_MAX4 1650
+
+# Fitted on flight logs: thrust ~ rpm^2, hover at 0.64 motor command
+param set-default THR_MDL_FAC 0.6
+
+param set-default MC_PRECESS_GAIN 0.00001856
+
+param set-default MC_ROLLRATE_K 2.56
+param set-default MC_ROLLRATE_P 1
+param set-default MC_ROLLRATE_I 2
+param set-default MC_ROLLRATE_D 0.005
+param set-default MC_RR_INT_LIM 1.92
+param set-default MC_PITCHRATE_K 1.92
+param set-default MC_PITCHRATE_P 1
+param set-default MC_PITCHRATE_I 1
+param set-default MC_PITCHRATE_D 0.005
+param set-default MC_PR_INT_LIM 1.92
+param set-default MC_YAWRATE_K 1.92
+param set-default MC_YAWRATE_P 1
+param set-default MC_YAWRATE_I 1
+param set-default MC_YR_INT_LIM 1.92
+param set-default MC_ROLL_P 8
+param set-default MC_PITCH_P 8
+param set-default MC_YAWRATE_MAX 90
+param set-default MPC_MAN_TILT_MAX 25
+
+param set-default IMU_GYRO_CUTOFF 120
+param set-default IMU_GYRO_DNF_EN 1
+param set-default IMU_GYRO_DNF_HMC 1
