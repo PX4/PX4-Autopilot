@@ -139,6 +139,11 @@ Please continue reading for [upgrade instructions](#upgrade-guide).
   The same applies whenever Return cannot run, for example without a valid Home position or when an external Return mode reports that it cannot run.
   Without a rally point the check reports an error in flight whatever [COM_ARM_RTL_REQ](../advanced_config/parameter_reference.md#COM_ARM_RTL_REQ) says; the parameter only decides arming.
   `RTL_TYPE` 5 no longer requires a Home position; a rally point with an altitude relative to Home is skipped while Home is not set.
+- **Precision landing search altitude is now relative to the ground.**
+  [PLD_SRCH_ALT](../advanced_config/parameter_reference.md#PLD_SRCH_ALT) was a height above home; it is now a height above the ground estimate (landing target, distance sensor, landing waypoint, then home).
+  [PLD_FAPPR_ALT](../advanced_config/parameter_reference.md#PLD_FAPPR_ALT) uses the same estimate.
+  Re-check `PLD_SRCH_ALT` if you land at a different altitude from home.
+  See [Precision Landing](../advanced_features/precland.md#ground-altitude).
 
 ## Other changes
 
