@@ -30,8 +30,6 @@ Please continue reading for [upgrade instructions](#upgrade-guide).
 
 ## Upgrade Guide
 
-- The mission, geofence and rally points stored on the vehicle are cleared on the first boot after upgrading, because the fence storage format changed.
-  Save the plan in the ground station before upgrading and upload it again afterwards.
 - `COM_ARM_TRAFF` has been replaced by `COM_TRAFF_AVOID`. The old value 3 ("enforce for mission modes only") is migrated to `COM_TRAFF_AVOID=2`, which blocks arming in all modes, not just mission modes. If you relied on being able to arm manually with traffic detected, set `COM_TRAFF_AVOID=1` (warning only) instead.
 - `PCA9685_SCHD_HZ` has been removed. `PCA9685_PWM_FREQ` now sets both the PWM frequency of the PCA9685 and the rate at which values are pushed to it; if you had `PCA9685_SCHD_HZ` set to a non-default value, set `PCA9685_PWM_FREQ` to it after upgrading. Frequencies above 400Hz (previously only usable in duty-cycle mode) are no longer supported.
 - **The default of `SENS_TFMINI_HW` has changed from `1` to `5`.** Value `5` selects the TFmini-S with its datasheet minimum of 0.1m; value `1` now selects the discontinued TFmini only. If you run a discontinued TFmini, set [SENS_TFMINI_HW](../advanced_config/parameter_reference.md#SENS_TFMINI_HW) to `1` after upgrading.
