@@ -1,10 +1,16 @@
 # MicoAir743v3
 
-The MicoAir743v3 is an STM32H743VIT6 flight controller with two IMUs, ten PX4 motor or servo outputs, CAN, and onboard Bluetooth telemetry.
+<Badge type="tip" text="main (PX4 v2.0)" />
+
+::: warning
+PX4 does not manufacture this (or any) autopilot.
+Contact the [manufacturer](https://micoair.com/) for hardware support or compliance issues.
+:::
+
+The [MicoAir743v3](https://micoair.com/en/products/micoair743v3) is an STM32H743VIT6 flight controller manufactured by [MicoAir Tech](https://micoair.com/), with two IMUs, ten PX4 motor or servo outputs, CAN, and onboard Bluetooth telemetry.
 
 ::: info
 This flight controller is [manufacturer supported](../flight_controller/autopilot_manufacturer_supported.md).
-The [MicoAir743v3 user manual](https://micoair.com/en/docs/flight-controller/micoair743/micoair743v3-flight-controller) includes connector drawings, dimensions, and a complete MCU pin table.
 :::
 
 ## Specifications {#specifications}
@@ -54,11 +60,71 @@ The MicoAir743v3 is available from the [MicoAir Tech Store](https://store.micoai
 
 ![Both sides of the MicoAir743v3 with connector orientation, pin order, and supply voltages for the ESCs, GPS, receiver, and video equipment](../../assets/flight_controller/micoair_h743-v3/connector_pinout.webp)
 
+All connectors are JST SH1.0.
+`4V6` pins supply 4.6V, `9V` pins 9V, and `VBAT` pins carry battery voltage.
+
+### `ESC1` and `ESC2`
+
+| Pin | `ESC1` | `ESC2` |
+| --- | ------ | ------ |
+| 1   | Curr   | M10    |
+| 2   | RX7    | M9     |
+| 3   | M4     | M8     |
+| 4   | M3     | M7     |
+| 5   | M2     | M6     |
+| 6   | M1     | M5     |
+| 7   | VBAT   | VBAT   |
+| 8   | GND    | GND    |
+
+`Curr` is the ESC current-sensor input, and `RX7` the ESC telemetry input.
+
+### `GPS`
+
+| Pin | Signal |
+| --- | ------ |
+| 1   | GND    |
+| 2   | 4V6    |
+| 3   | TX3    |
+| 4   | RX3    |
+| 5   | SCL1   |
+| 6   | SDA1   |
+
+### `UART1`, `UART4`, `SBUS/CRSF`, `I2C1` and `LED`/`BUZZER`
+
+| Pin | `UART1` | `UART4` | `SBUS/CRSF` | `I2C1` | `LED`/`BUZZER` |
+| --- | ------- | ------- | ----------- | ------ | -------------- |
+| 1   | GND     | GND     | GND         | GND    | GND            |
+| 2   | 4V6     | 4V6     | 4V6         | 4V6    | 4V6            |
+| 3   | TX1     | TX4     | TX6         | SCL1   | LED            |
+| 4   | RX1     | RX4     | RX6         | SDA1   | Buzz-          |
+
+### `DJI-VTX`, `VIDEO-OUT` and `VIDEO-IN`
+
+| Pin | `DJI-VTX` | `VIDEO-OUT` (analog VTX) | `VIDEO-IN` (FPV camera) |
+| --- | --------- | ------------------------ | ----------------------- |
+| 1   | 9V        | TX2                      | 9V                      |
+| 2   | GND       | VIDEO_OUT                | GND                     |
+| 3   | TX2       | GND                      | VIDEO_IN                |
+| 4   | RX2       | 9V                       |                         |
+| 5   | GND       |                          |                         |
+| 6   | RX6       |                          |                         |
+
+### `CAN` and `SWD`
+
+| Pin | `CAN` | `SWD` |
+| --- | ----- | ----- |
+| 1   | CANL  | SWCLK |
+| 2   | CANH  | SWDIO |
+| 3   | 4V6   | GND   |
+| 4   | GND   | 3V3   |
+
 ## Block Diagram {#block_diagram}
 
 ![Block diagram of the STM32H743, its sensor and peripheral buses, and the power rails for peripherals and video equipment](../../assets/flight_controller/micoair_h743-v3/block_diagram.svg)
 
 ## Power {#power}
+
+The board takes battery power (2-6S) on the `VBAT` pins of the `ESC1` and `ESC2` connectors, or power from USB-C.
 
 | Connection | Voltage                | Use                                                                   |
 | ---------- | ---------------------- | --------------------------------------------------------------------- |
@@ -70,16 +136,20 @@ Pin 1 of the DJI-VTX connector supplies 9 V.
 Check the peripheral's input voltage and cable pin order before connecting it.
 PX4 enables the shared 9 V rail at startup when the flight battery is connected.
 
+The motor outputs have no servo power pins.
+Servos and other hardware on the outputs must be [separately powered](../peripherals/pwm_escs_and_servo.md).
+
+Battery monitoring is analog.
 PX4 measures battery voltage on PC0 and reads the current-sensor signal from the ESC1 connector on PC1.
-The defaults are `BAT1_V_DIV = 21.12` and `BAT1_A_PER_V = 40.2`.
-Calibrate the current scale for the ESC or current sensor installed.
+The defaults are [BAT1_V_DIV](../advanced_config/parameter_reference.md#BAT1_V_DIV) = `21.12` and [BAT1_A_PER_V](../advanced_config/parameter_reference.md#BAT1_A_PER_V) = `40.2`.
+Calibrate the current scale for the ESC or current sensor installed (see [Battery and Power Module Setup](../config/battery.md)).
+
+The arming power-supply check is disabled by default ([CBRK_SUPPLY_CHK](../advanced_config/parameter_reference.md#CBRK_SUPPLY_CHK) = `894281`).
 
 ## Voltage Ratings {#voltage_ratings}
 
-<!-- placeholder
-Normal operating and absolute maximum ratings for VBAT (2-6S, 6-27V) and the USB-C input, from the manufacturer.
-Good examples: avianautomata_305ap.md#voltage_ratings, ark_v6x.md#voltage_ratings, cuav_pixhawk_v6x.md#voltage-ratings
--->
+- `VBAT` input: 2-6S (6-27V)
+- USB-C input: TBD
 
 ## PWM Outputs {#pwm_outputs}
 
@@ -93,32 +163,39 @@ All outputs on the same timer share the output protocol and rate.
 | M7, M8 (ESC2)         | PD12, PD13               | TIM4  | PWM, DShot       |
 | M9, M10 (ESC2)        | PE5, PE6                 | TIM15 | PWM              |
 
+[DShot](../peripherals/dshot.md) and [bidirectional DShot](../peripherals/dshot.md#bidirectional-dshot-telemetry) are supported on `M1`–`M8`.
+`M9` and `M10` support PWM and OneShot only.
+
 The separate LED pad on PD14 is labelled PWM11 in the hardware pinout and is reserved as a GPIO in this PX4 target.
 Assign motor and servo functions in the [Actuators](../config/actuators.md) page of _QGroundControl_.
 
 ## SD Card (Optional) {#sd_card}
 
+The board has a microSD card slot on the top side.
+Parameters are stored on the card, so they can't be saved without one.
 Install a microSD card before setup.
-
-<!-- placeholder
-microSD slot (SDMMC2). Parameters are stored on the card (CONFIG_BOARD_PARAM_FILE="/fs/microsd/params"), so they can't be saved without one.
-Good examples: ark_v6x.md#sd_card, avianautomata_305ap.md#sd_card
--->
+For information about choosing and using an SD card see [SD Cards (Removable Memory)](../getting_started/px4_basic_concepts.md#sd-cards-removable-memory).
 
 ## Serial Port Mapping {#serial_port_mapping}
 
 The TX and RX pins in the table are named from the flight controller's perspective.
 The PX4 port names are the ones used when [configuring serial peripherals](../peripherals/serial_configuration.md).
 
-| Board connection                           | MCU UART | MCU TX / RX | PX4 device   | PX4 port        |
-| ------------------------------------------ | -------- | ----------- | ------------ | --------------- |
-| UART1 telemetry connector                  | USART1   | PA9 / PA10  | `/dev/ttyS0` | TELEM1          |
-| DJI-VTX connector (TX2 also on VTX Analog) | USART2   | PA2 / PA3   | `/dev/ttyS1` | TELEM2          |
-| GPS connector                              | USART3   | PD8 / PD9   | `/dev/ttyS2` | GPS1            |
-| UART4 telemetry connector                  | UART4    | PA0 / PA1   | `/dev/ttyS3` | TELEM3          |
-| Receiver connector (RX6 also on DJI-VTX)   | USART6   | PC6 / PC7   | `/dev/ttyS4` | RC              |
-| ESC1 telemetry input (RX7 only)            | UART7    | — / PE7     | `/dev/ttyS5` | UART 6 (`URT6`) |
-| Onboard Bluetooth module                   | UART8    | PE1 / PE0   | `/dev/ttyS6` | TELEM4          |
+| UART   | Device       | Port            | Connector                           | MCU TX / RX |
+| ------ | ------------ | --------------- | ----------------------------------- | ----------- |
+| USART1 | `/dev/ttyS0` | `TELEM1`        | `UART1`                             | PA9 / PA10  |
+| USART2 | `/dev/ttyS1` | `TELEM2`        | `DJI-VTX` (TX2 also on `VIDEO-OUT`) | PA2 / PA3   |
+| USART3 | `/dev/ttyS2` | `GPS1`          | `GPS`                               | PD8 / PD9   |
+| UART4  | `/dev/ttyS3` | `TELEM3`        | `UART4`                             | PA0 / PA1   |
+| USART6 | `/dev/ttyS4` | `RC`            | `SBUS/CRSF` (RX6 also on `DJI-VTX`) | PC6 / PC7   |
+| UART7  | `/dev/ttyS5` | UART 6 (`URT6`) | `ESC1` telemetry input (RX7 only)   | — / PE7     |
+| UART8  | `/dev/ttyS6` | `TELEM4`        | Onboard Bluetooth module            | PE1 / PE0   |
+
+To use [ESC telemetry](../peripherals/dshot.md#esc-telemetry) from `ESC1`, set [DSHOT_TEL_CFG](../advanced_config/parameter_reference.md#DSHOT_TEL_CFG) to `UART 6`.
+
+::: info
+The bootloader enables USART1 (`TELEM1`, on the `UART1` connector), the only port `px4_uploader.py` can flash over.
+:::
 
 ## Assembly {#assembly}
 
@@ -128,48 +205,65 @@ The PX4 port names are the ones used when [configuring serial peripherals](../pe
 
 ### Radio Control {#radio_control}
 
+A remote control (RC) radio system is required if you want to manually control your vehicle (PX4 does not require a radio system for autonomous flight modes).
+You will need to [select a compatible transmitter/receiver](../getting_started/rc_transmitter_receiver.md) and then bind them so that they communicate.
+
+Connect the receiver to the 4-pin `SBUS/CRSF` connector, which goes to the FMU (USART6, PX4 port `RC`).
 For a CRSF/ELRS receiver, connect receiver TX to RX6 and receiver RX to TX6.
 The receiver connector and the DJI-VTX connector share RX6, so connect only one receiver signal to that pin.
 
+- No RC protocol is enabled by default.
+  Set the parameter for your receiver's protocol to `Radio Controller`, then reboot: [RC_CRSF_PRT_CFG](../advanced_config/parameter_reference.md#RC_CRSF_PRT_CFG) for [CRSF](../telemetry/crsf_telemetry.md) and ELRS, [RC_SBUS_PRT_CFG](../advanced_config/parameter_reference.md#RC_SBUS_PRT_CFG) for S.BUS, [RC_DSM_PRT_CFG](../advanced_config/parameter_reference.md#RC_DSM_PRT_CFG) for DSM, or [RC_GHST_PRT_CFG](../advanced_config/parameter_reference.md#RC_GHST_PRT_CFG) for GHST.
+  Only one protocol can be active on a port.
+- PPM receivers are not supported, so PWM receivers can't be connected through a PPM encoder either.
+- DSM receivers can't be bound from _QGroundControl_ on this board: bind them before connecting.
+
 ### GPS & Compass {#gps_compass}
 
-<!-- placeholder
-SH1.0 6-pin GPS connector: GPS on USART3 (GPS1) and the compass on external I2C1. Onboard IST8310 magnetometer (internal I2C2).
-Good examples: avianautomata_305ap.md#gps_compass, ark_v6x.md#gps_compass, amovlab_flycore.md#gps_compass
--->
+The 6-pin `GPS` connector carries GPS (USART3, `GPS1`) and I2C1 for the compass in a GPS module.
+It has no safety switch, buzzer or LED signals.
+I2C1 is also on the 4-pin `I2C1` connector.
+
+The board has an onboard IST8310 magnetometer.
+See [Mounting a GPS/Compass](../assembly/mount_gps_compass.md) for more information.
 
 ### Telemetry Radios (Optional) {#telemetry}
 
+The board has two [telemetry](../telemetry/index.md) connectors, `UART1` (`TELEM1`) and `UART4` (`TELEM3`).
+A telemetry radio connected to `UART1` needs no further configuration.
 TELEM1 runs MAVLink at 57600 baud by default, and TELEM3 is available for a user-configured peripheral.
 The onboard Bluetooth module runs MAVLink on TELEM4 at 115200 baud.
 
 ### CAN {#can}
 
-<!-- placeholder
-One CAN bus (CAN1) on the SH1.0 4-pin CAN connector, for DroneCAN peripherals. DroneCAN is not enabled by default (UAVCAN_ENABLE = 0).
-Good examples: ark_v6x.md#can, avianautomata_305ap.md#can
--->
+The 4-pin `CAN` connector provides one CAN bus (CAN1) for [DroneCAN](../dronecan/index.md) peripherals.
+DroneCAN is not enabled by default: set [UAVCAN_ENABLE](../advanced_config/parameter_reference.md#UAVCAN_ENABLE) to enable it.
 
 ### OSD {#osd}
 
 For digital video, connect the air unit to the DJI-VTX connector.
-The board assigns [MSP OSD](../peripherals/osd.md) to TELEM2 by default (`MSP_OSD_CONFIG = 102`).
+The board assigns [MSP OSD](../peripherals/osd.md) to TELEM2 by default ([MSP_OSD_CONFIG](../advanced_config/parameter_reference.md#MSP_OSD_CONFIG) = `102`).
 TX2 is shared with the analog VTX connector, so use one serial peripheral on this port at a time.
 
 For analog video, the camera connects to VIDEO_IN on the FPV Camera connector.
 The AT7456E on SPI1 feeds VIDEO_OUT on the VTX (Analog) connector.
-The analog OSD driver is included in the firmware and is disabled by default.
+The analog OSD is not supported by the default firmware: the `atxxxx` driver is built but not started.
 
 ## PX4 Bootloader Update {#bootloader}
 
-<!-- placeholder
-The board ships with ArduPilot or PX4 depending on the order (manufacturer manual). A board shipped with ArduPilot needs the PX4 bootloader before PX4 can be installed: link extras/micoair_h743-v3_bootloader.bin and the flashing instructions.
-Good example: nwblue_pro-h757.md#px4-bootloader-update
--->
+The board ships with ArduPilot or PX4, depending on the order.
+A board that ships with ArduPilot must have the PX4 bootloader flashed before PX4 can be installed.
+
+Flash the [PX4 bootloader](https://github.com/PX4/PX4-Autopilot/raw/main/boards/micoair/h743-v3/extras/micoair_h743-v3_bootloader.bin) in DFU mode, as described in [PX4 Bootloader Flashing onto Betaflight Systems](../advanced_config/bootloader_update_from_betaflight.md).
 
 ## Building Firmware {#building_firmware}
 
-From the root of a PX4 checkout, [build the firmware](../dev_setup/building_px4.md) with the board's default target.
+::: tip
+Most users will not need to build this firmware (from PX4 v2.0).
+It is pre-built and automatically installed by _QGroundControl_ when appropriate hardware is connected.
+:::
+
+To [build PX4](../dev_setup/building_px4.md) for this target, from the root of a PX4 checkout:
 
 ```sh
 make micoair_h743-v3_default
@@ -186,14 +280,13 @@ make micoair_h743-v3_bootloader
 
 ## Debug Port {#debug_port}
 
-<!-- placeholder
-SH1.0 4-pin SWD Debug connector (SWCLK, SWDIO, GND, 3V3). No serial System Console is enabled (CONFIG_DEV_CONSOLE is not set): use the MAVLink Shell over USB.
-Good examples: avianautomata_305ap.md#debug_port, agam_v6xrt.md#debug_port, ark_v6x.md#debug_port
--->
+The FMU [SWD interface](../debug/swd_debug.md) is on the 4-pin `SWD` connector (see [Pinouts](#pinouts)).
+It is not a [Pixhawk standard debug port](../debug/swd_debug.md#pixhawk-standard-debug-ports).
+
+The board has no serial [PX4 System Console](../debug/system_console.md).
+Use the [MAVLink Shell](../debug/mavlink_shell.md) over USB instead.
 
 ## Further Information {#further_information}
 
-<!-- placeholder
-Link the manufacturer's user manual.
-Good examples: avianautomata_305ap.md#further_information, ark_v6x.md#further_information
--->
+- [MicoAir743v3 user manual](https://micoair.com/en/docs/flight-controller/micoair743/micoair743v3-flight-controller): connector drawings, dimensions, and a complete MCU pin table
+- [MicoAir Tech](https://micoair.com/)
