@@ -63,7 +63,7 @@ The MicoAir743v3 is available from the [MicoAir Tech Store](https://store.micoai
 All connectors are JST SH1.0.
 `4V6` pins supply 4.6V, `9V` pins 9V, and `VBAT` pins carry battery voltage.
 
-### `ESC1` and `ESC2`
+### ESC1 and ESC2
 
 | Pin | `ESC1` | `ESC2` |
 | --- | ------ | ------ |
@@ -78,7 +78,7 @@ All connectors are JST SH1.0.
 
 `Curr` is the ESC current-sensor input, and `RX7` the ESC telemetry input.
 
-### `GPS`
+### GPS
 
 | Pin | Signal |
 | --- | ------ |
@@ -89,7 +89,7 @@ All connectors are JST SH1.0.
 | 5   | SCL1   |
 | 6   | SDA1   |
 
-### `UART1`, `UART4`, `SBUS/CRSF`, `I2C1` and `LED`/`BUZZER`
+### UART1, UART4, SBUS/CRSF, I2C1 and LED/BUZZER
 
 | Pin | `UART1` | `UART4` | `SBUS/CRSF` | `I2C1` | `LED`/`BUZZER` |
 | --- | ------- | ------- | ----------- | ------ | -------------- |
@@ -98,7 +98,7 @@ All connectors are JST SH1.0.
 | 3   | TX1     | TX4     | TX6         | SCL1   | LED            |
 | 4   | RX1     | RX4     | RX6         | SDA1   | Buzz-          |
 
-### `DJI-VTX`, `VIDEO-OUT` and `VIDEO-IN`
+### DJI-VTX, VIDEO-OUT and VIDEO-IN
 
 | Pin | `DJI-VTX` | `VIDEO-OUT` (analog VTX) | `VIDEO-IN` (FPV camera) |
 | --- | --------- | ------------------------ | ----------------------- |
@@ -109,7 +109,7 @@ All connectors are JST SH1.0.
 | 5   | GND       |                          |                         |
 | 6   | RX6       |                          |                         |
 
-### `CAN` and `SWD`
+### CAN and SWD
 
 | Pin | `CAN` | `SWD` |
 | --- | ----- | ----- |
@@ -126,15 +126,15 @@ All connectors are JST SH1.0.
 
 The board takes battery power (2-6S) on the `VBAT` pins of the `ESC1` and `ESC2` connectors, or power from USB-C.
 
-| Connection | Voltage                | Use                                                                   |
-| ---------- | ---------------------- | --------------------------------------------------------------------- |
-| VBAT       | 6–27 V (2–6S LiPo)     | Main battery input                                                    |
-| 4V6        | 4.6 V, up to 2 A total | Receiver, GPS, CAN and other peripherals                              |
-| 9V         | 9 V, up to 2 A total   | Shared supply for the DJI-VTX, VTX (Analog) and FPV Camera connectors |
+| Connection | Voltage              | Use                                                                   |
+| ---------- | -------------------- | --------------------------------------------------------------------- |
+| VBAT       | 6–27V (2–6S LiPo)    | Main battery input                                                    |
+| 4V6        | 4.6V, up to 2A total | Receiver, GPS, CAN and other peripherals                              |
+| 9V         | 9V, up to 2A total   | Shared supply for the DJI-VTX, VTX (Analog) and FPV Camera connectors |
 
-Pin 1 of the DJI-VTX connector supplies 9 V.
+Pin 1 of the DJI-VTX connector supplies 9V.
 Check the peripheral's input voltage and cable pin order before connecting it.
-PX4 enables the shared 9 V rail at startup when the flight battery is connected.
+PX4 enables the shared 9V rail at startup when the flight battery is connected.
 
 The motor outputs have no servo power pins.
 Servos and other hardware on the outputs must be [separately powered](../peripherals/pwm_escs_and_servo.md).
@@ -194,7 +194,7 @@ The PX4 port names are the ones used when [configuring serial peripherals](../pe
 To use [ESC telemetry](../peripherals/dshot.md#esc-telemetry) from `ESC1`, set [DSHOT_TEL_CFG](../advanced_config/parameter_reference.md#DSHOT_TEL_CFG) to `UART 6`.
 
 ::: info
-The bootloader enables USART1 (`TELEM1`, on the `UART1` connector), the only port `px4_uploader.py` can flash over.
+The bootloader enables USART1 (`TELEM1`, on the `UART1` connector), the only serial port `px4_uploader.py` can flash over.
 :::
 
 ## Assembly {#assembly}
