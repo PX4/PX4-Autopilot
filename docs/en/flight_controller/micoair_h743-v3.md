@@ -1,7 +1,6 @@
 # MicoAir743v3
 
 The MicoAir743v3 is an STM32H743VIT6 flight controller with two IMUs, ten PX4 motor or servo outputs, CAN, and onboard Bluetooth telemetry.
-The board measures 36 × 36 × 8 mm, weighs 10 g, and has a 30.5 × 30.5 mm mounting pattern with 4 mm holes.
 
 ::: info
 This flight controller is [manufacturer supported](../flight_controller/autopilot_manufacturer_supported.md).
@@ -10,12 +9,42 @@ The [MicoAir743v3 user manual](https://micoair.com/en/docs/flight-controller/mic
 
 ## Specifications {#specifications}
 
-The 480 MHz Arm Cortex-M7 processor has 2 MB of flash and 1 MB of RAM.
-At startup PX4 initialises the BMI088 on SPI2 and the ICM45686 on SPI3, followed by the SPA06 barometer and IST8310 compass on the internal I2C2 bus.
-The GPS connector and the separate I2C1 connector share the external bus (SCL on PB6, SDA on PB7).
-The CAN1 connector uses PB8 for CAN RX and PB9 for CAN TX.
-Install a microSD card before setup.
-PX4 uses the SDMMC2 slot to store parameters and flight logs.
+### Processor {#processor}
+
+- **Main FMU processor:** [STM32H743VIT6](https://www.st.com/en/microcontrollers-microprocessors/stm32h743vi.html) (Arm® Cortex®-M7, 480MHz, 2MB flash, 1MB RAM)
+
+### Sensors {#sensors}
+
+- **IMU:** [Bosch BMI088](https://www.bosch-sensortec.com/en/products/motion-sensors/imus/bmi088/) (SPI2), [TDK InvenSense ICM-45686](https://www.invensense.tdk.com/en-us/products/6-axis/icm-45686) (SPI3)
+- **Barometer:** Goertek SPA06 (I2C2)
+- **Magnetometer:** iSentek IST8310 (I2C2)
+
+### Interfaces {#interfaces}
+
+- **PWM outputs:** 10 (`M1`–`M10`)
+- **Serial ports:** 7 (`TELEM1`, `TELEM2`, `TELEM3`, `TELEM4` on the onboard Bluetooth module, `GPS1`, `RC`, and ESC telemetry on `ESC1`)
+- **I2C buses:** 2 (I2C2 internal; I2C1 external, on the `GPS` and `I2C1` connectors, SCL on PB6, SDA on PB7)
+- **SPI buses:** 3, all internal (SPI1 analog OSD, SPI2 and SPI3 IMUs)
+- **CAN buses:** 1 (CAN1: RX on PB8, TX on PB9)
+- **USB:** USB-C
+- **RC input:** Yes
+- **Parameter storage:** microSD card
+- **SD card:** microSD slot (SDMMC2), for parameters and flight logs
+- **OSD:** AT7456E analog OSD (SPI1), and MSP OSD on `TELEM2`
+- **Bluetooth:** onboard SPP/BLE telemetry module on UART8 (`TELEM4`)
+
+### Electrical Data {#electrical_data}
+
+- **Input voltage:** 2-6S (6-27V)
+- **Current draw:** TBD
+- **Power monitoring:** 1 analog battery input: onboard voltage sensing, and a current-sensor signal from the `ESC1` connector (no onboard current sensor)
+- **Power outputs:** 4.6V BEC (2A), 9V BEC (2A, switchable)
+
+### Mechanical Data {#mechanical_data}
+
+- **Dimensions:** 36 x 36 x 8mm
+- **Weight:** 10g
+- **Mounting hole spacing:** 30.5 x 30.5mm, 4mm holes
 
 ## Where to Buy {#store}
 
@@ -68,6 +97,8 @@ The separate LED pad on PD14 is labelled PWM11 in the hardware pinout and is res
 Assign motor and servo functions in the [Actuators](../config/actuators.md) page of _QGroundControl_.
 
 ## SD Card (Optional) {#sd_card}
+
+Install a microSD card before setup.
 
 <!-- placeholder
 microSD slot (SDMMC2). Parameters are stored on the card (CONFIG_BOARD_PARAM_FILE="/fs/microsd/params"), so they can't be saved without one.
