@@ -17,7 +17,7 @@ The CAN1 connector uses PB8 for CAN RX and PB9 for CAN TX.
 Install a microSD card before setup.
 PX4 uses the SDMMC2 slot to store parameters and flight logs.
 
-![Block diagram of the STM32H743, its sensor and peripheral buses, and the power rails for peripherals and video equipment](../../assets/flight_controller/micoair743_v3/block_diagram.svg)
+![Block diagram of the STM32H743, its sensor and peripheral buses, and the power rails for peripherals and video equipment](../../assets/flight_controller/micoair_h743-v3/block_diagram.svg)
 
 ## Where to Buy {#store}
 
@@ -25,7 +25,7 @@ The MicoAir743v3 is available from the [MicoAir Tech Store](https://store.micoai
 
 ## Connectors and Power
 
-![Both sides of the MicoAir743v3 with connector orientation, pin order, and supply voltages for the ESCs, GPS, receiver, and video equipment](../../assets/flight_controller/micoair743_v3/connector_pinout.webp)
+![Both sides of the MicoAir743v3 with connector orientation, pin order, and supply voltages for the ESCs, GPS, receiver, and video equipment](../../assets/flight_controller/micoair_h743-v3/connector_pinout.webp)
 
 | Connection | Voltage                | Use                                                                   |
 | ---------- | ---------------------- | --------------------------------------------------------------------- |
@@ -86,7 +86,7 @@ For analog video, the camera connects to VIDEO_IN on the FPV Camera connector.
 The AT7456E on SPI1 feeds VIDEO_OUT on the VTX (Analog) connector.
 The analog OSD driver is included in the firmware and is disabled by default.
 
-![Example wiring for the flight battery, ESCs, GPS, receiver, analog camera and VTX, digital air unit, and CAN peripheral](../../assets/flight_controller/micoair743_v3/wiring_example.webp)
+![Example wiring for the flight battery, ESCs, GPS, receiver, analog camera and VTX, digital air unit, and CAN peripheral](../../assets/flight_controller/micoair_h743-v3/wiring_example.webp)
 
 ## Building and Installing PX4
 
