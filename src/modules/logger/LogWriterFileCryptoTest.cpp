@@ -34,7 +34,7 @@
 /**
  * Encrypted log writing with the software crypto backend.
  *
- * Run with: make tests TESTFILTER=LogWriterFileCrypto
+ * Run with: make tests_crypto
  */
 
 #include <gtest/gtest.h>
