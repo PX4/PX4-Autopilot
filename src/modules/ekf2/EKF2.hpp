@@ -67,6 +67,7 @@
 #include <uORB/topics/ekf2_timestamps.h>
 #include <uORB/topics/estimator_bias.h>
 #include <uORB/topics/estimator_bias3d.h>
+#include <uORB/topics/estimator_selector_status.h>
 #include <uORB/topics/estimator_event_flags.h>
 #include <uORB/topics/estimator_innovations.h>
 #include <uORB/topics/estimator_sensor_bias.h>
@@ -384,6 +385,11 @@ private:
 	uORB::Subscription _estimator_fusion_control_sub{ORB_ID(estimator_fusion_control)}; ///< replay mode input
 	bool _fusion_control_from_replay{false};
 	uORB::Publication<vehicle_command_ack_s> _vehicle_command_ack_pub{ORB_ID(vehicle_command_ack)};
+	// separate from _vehicle_land_detected_sub so command handling doesn't consume updates meant for the estimator flags
+	uORB::Subscription _vehicle_land_detected_cmd_sub{ORB_ID(vehicle_land_detected)};
+#if defined(CONFIG_EKF2_MULTI_INSTANCE)
+	uORB::Subscription _estimator_selector_status_sub {ORB_ID(estimator_selector_status)};
+#endif // CONFIG_EKF2_MULTI_INSTANCE
 
 	enum SensEn : uint16_t {
 		GPS0   = 1 << 0,

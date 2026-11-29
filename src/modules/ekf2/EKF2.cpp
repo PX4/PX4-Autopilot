@@ -525,7 +525,24 @@ void EKF2::Run()
 			command_ack.command = vehicle_command.command;
 			command_ack.target_system = vehicle_command.source_system;
 			command_ack.target_component = vehicle_command.source_component;
-			const bool publish_command_ack = !_multi_mode || (_instance == 0);
+			bool publish_command_ack = !_multi_mode;
+
+#if defined(CONFIG_EKF2_MULTI_INSTANCE)
+
+			if (_multi_mode) {
+				// only the primary instance ACKs, so a stopped or stalled instance doesn't suppress the ACK
+				estimator_selector_status_s selector_status;
+
+				if (_estimator_selector_status_sub.copy(&selector_status)
+				    && (hrt_absolute_time() < selector_status.timestamp + 3_s)) {
+					publish_command_ack = (static_cast<int>(selector_status.primary_instance) == _instance);
+
+				} else {
+					publish_command_ack = (_instance == 0);
+				}
+			}
+
+#endif // CONFIG_EKF2_MULTI_INSTANCE
 
 			if (vehicle_command.command == vehicle_command_s::VEHICLE_CMD_SET_GPS_GLOBAL_ORIGIN
 			    || vehicle_command.command == vehicle_command_s::VEHICLE_CMD_DO_SET_GLOBAL_ORIGIN) {
@@ -607,7 +624,7 @@ void EKF2::Run()
 					const float wind_direction_rad = wrap_pi(math::radians(vehicle_command.param3) + M_PI_F);
 					const float wind_direction_accuracy_rad = math::radians(vehicle_command.param4);
 					vehicle_land_detected_s vehicle_land_detected{};
-					const bool vehicle_landed = _vehicle_land_detected_sub.copy(&vehicle_land_detected)
+					const bool vehicle_landed = _vehicle_land_detected_cmd_sub.copy(&vehicle_land_detected)
 								    && (hrt_absolute_time() < vehicle_land_detected.timestamp + 3_s)
 								    && vehicle_land_detected.landed;
 
