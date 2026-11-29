@@ -44,6 +44,7 @@ This flight controller is [manufacturer supported](../flight_controller/autopilo
 ### Electrical Data {#electrical_data}
 
 - **Input voltage:** 12–40 V DC on `VBAT` (ESC headers), or standard 5 V USB bus power
+- **Operating temperature:** −10 °C to +85 °C
 - **Power monitoring:** 1 analogue input (voltage, and current from `CUR` on the ESC headers)
 
 ### Mechanical Data {#mechanical_data}
@@ -197,6 +198,7 @@ A telemetry radio connected to `UART1` needs no further configuration.
 ### CAN {#can}
 
 The 4-pin `CAN` connector carries one CAN bus for [DroneCAN](../dronecan/index.md) peripherals.
+The board has an onboard CAN termination resistor.
 
 DroneCAN is not enabled by default: set [UAVCAN_ENABLE](../advanced_config/parameter_reference.md#UAVCAN_ENABLE) to enable it.
 
@@ -208,10 +210,13 @@ It is enabled for NTSC by default: set [OSD_ATXXXX_CFG](../advanced_config/param
 Connect a DJI O3/O4 air unit to the `DJI` connector.
 [MSP OSD](../peripherals/osd.md#msp-osd) runs on its UART (USART2) by default ([MSP_OSD_CONFIG](../advanced_config/parameter_reference.md#MSP_OSD_CONFIG) = `GPS 2`).
 
-### MS4525DO Airspeed Sensor
+### MS4525DO Differential Pressure Sensor
 
-The `tustin_mach_default` and `tustin_mach_rid` firmware include the MS4525DO differential-pressure driver.
-To use an external I2C MS4525DO sensor:
+The `tustin_mach_default` and `tustin_mach_rid` firmware include the MS4525DO driver for optional differential pressure measurements and logging.
+MACH firmware targets multicopters, and the multicopter flight controller does not use this sensor for flight control.
+The driver is disabled by default.
+
+To check readings from an external I2C MS4525DO sensor:
 
 1. Connect the sensor to the external `I2C1` connector (`GND`, `SDA`, `SCL`, `5V`), matching signals rather than cable colours.
    Use a sensor module rated for the connector's 5V supply.
@@ -222,8 +227,6 @@ To use an external I2C MS4525DO sensor:
    ms4525do status
    listener differential_pressure
    ```
-
-4. Calibrate the sensor by running `commander calibrate airspeed` in the MAVLink Console.
 
 ## Building Firmware {#building_firmware}
 
@@ -258,6 +261,8 @@ make tustin_mach_bootloader
 The 4-pin `SWD` connector is the FMU [SWD interface](../debug/swd_debug.md).
 From pin 1 to pin 4, the signals are `3V3`, `GND`, `SWDIO`, and `SWCLK`.
 It isn't a Pixhawk debug connector.
+A debug cable is not included.
+To use an ST-LINK probe, connect it to the SWD header with a separate cable wired to the pinout above.
 
 The firmware has no [PX4 System Console](../debug/system_console.md) UART, so use the [MAVLink Shell](../debug/mavlink_shell.md) over USB for a shell.
 
