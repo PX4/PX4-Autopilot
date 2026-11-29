@@ -183,9 +183,15 @@ crypto_session_handle_t crypto_open(px4_crypto_algorithm_t algorithm)
 				ret.handle = 0;
 				crypto_open_count--;
 
+			} else if (px4_get_secure_random(context->nonce, sizeof(context->nonce)) != sizeof(context->nonce)) {
+				XFREE(context);
+				keystore_close(&ret.keystore_handle);
+				ret.handle = 0;
+				ret.context = NULL;
+				crypto_open_count--;
+
 			} else {
 				ret.context = context;
-				px4_get_secure_random(context->nonce, sizeof(context->nonce));
 				context->ctr = 0;
 			}
 		}
@@ -340,12 +346,13 @@ bool crypto_generate_key(crypto_session_handle_t handle,
 			key_cache[idx].key = SECMEM_ALLOC(32);
 		}
 
-		if (key_cache[idx].key) {
+		if (key_cache[idx].key && px4_get_secure_random(key_cache[idx].key, 32) == 32) {
 			key_cache[idx].key_size = 32;
-			px4_get_secure_random(key_cache[idx].key, 32);
 			ret = true;
 
 		} else {
+			SECMEM_FREE(key_cache[idx].key);
+			key_cache[idx].key = NULL;
 			key_cache[idx].key_size = 0;
 		}
 
