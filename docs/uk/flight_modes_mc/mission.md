@@ -104,7 +104,7 @@ If any of the checks fail, the user is notified and it is not possible to start 
 
 Підмножина найважливіших перевірок перерахована нижче:
 
-- Будь-який елемент місії конфліктує з планом або безпечним геозахистом
+- Any mission item conflicts with a plan or safety geofence, or with the [contingency geofence](../config/safety.md#contingency-geofence)
 - Відсутній пункт зльоту та/або посадки, коли вони налаштовані як вимога ([MIS_TKO_LAND_REQ](#MIS_TKO_LAND_REQ))
 
 Additionally there is a check if the first waypoint is too far from the Home position ([MIS_DIST_1WP](#MIS_DIST_1WP)).
