@@ -55201,7 +55201,7 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 
 ## Sensors
 
-<div class="param-group" style="--param-count: 269">
+<div class="param-group" style="--param-count: 271">
 
 <div class="param">
 
@@ -60210,6 +60210,64 @@ Analog Devices ADIS16448 IMU Orientation(external SPI).
 Reboot | minValue | maxValue | increment | default | unit | Read-Only
 --- | --- | --- | --- | --- | --- | ---
 &check; | 0 | 101 |  | 0 |  | &nbsp;
+
+</div>
+
+<div class="param">
+
+### SENS_PTGL100_CFG (`INT32`) {#SENS_PTGL100_CFG}
+
+Serial Configuration for JRT PTGL-100 Rangefinder.
+
+Configure on which serial port to run JRT PTGL-100 Rangefinder.
+
+
+
+
+**Values:**
+
+- `0`: Disabled
+- `6`: UART 6
+- `101`: TELEM 1
+- `102`: TELEM 2
+- `103`: TELEM 3
+- `104`: TELEM/SERIAL 4
+- `201`: GPS 1
+- `202`: GPS 2
+- `203`: GPS 3
+- `300`: Radio Controller
+- `301`: Wifi Port
+- `401`: EXT2
+
+
+Reboot | minValue | maxValue | increment | default | unit | Read-Only
+--- | --- | --- | --- | --- | --- | ---
+&check; |  |  |  | 0 |  | &nbsp;
+
+</div>
+
+<div class="param">
+
+### SENS_PTGL100_ROT (`INT32`) {#SENS_PTGL100_ROT}
+
+PTGL-100 sensor orientation.
+
+Orientation as MAV_SENSOR_ORIENTATION enum.
+
+
+**Values:**
+
+- `0`: Forward facing
+- `2`: Right facing
+- `4`: Backward facing
+- `6`: Left facing
+- `24`: Upward facing
+- `25`: Downward facing
+
+
+Reboot | minValue | maxValue | increment | default | unit | Read-Only
+--- | --- | --- | --- | --- | --- | ---
+&check; | 0 | 25 |  | 25 |  | &nbsp;
 
 </div>
 
