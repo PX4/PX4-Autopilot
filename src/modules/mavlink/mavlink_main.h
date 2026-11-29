@@ -494,14 +494,21 @@ public:
 	/** close the Mavlink shell if it is open */
 	void			close_shell();
 
-	/** get ulog streaming if active, nullptr otherwise */
-	MavlinkULog		*get_ulog_streaming() { return _mavlink_ulog; }
 	void			try_start_ulog_streaming(uint32_t target_system, uint8_t target_component)
 	{
-		if (_mavlink_ulog) { return; }
+		if (_mavlink_ulog.load()) { return; }
 
-		_mavlink_ulog = MavlinkULog::try_start(_datarate, 0.7f, target_system, target_component);
+		MavlinkULog *ulog = MavlinkULog::try_start(_datarate, 0.7f, target_system, target_component);
+
+		if (ulog) {
+			_mavlink_ulog.store(ulog);
+		}
 	}
+
+	/** stop ulog streaming, if active */
+	void			stop_ulog_streaming();
+	/** handle a LOGGING_ACK on the receiver thread without racing stop() */
+	void			handle_ulog_ack(const mavlink_logging_ack_t &ack);
 
 	const events::SendProtocol &get_events_protocol() const { return _events; };
 	bool ftp_enabled() const { return _ftp_on; }
@@ -656,7 +663,8 @@ private:
 
 	px4::atomic<MavlinkShell *>	_mavlink_shell{nullptr}; ///< written under _mavlink_shell_mutex, by the receiver thread and, once it has stopped, by the task; atomic for the unlocked fast check in handleMavlinkShellOutput()
 	pthread_mutex_t		_mavlink_shell_mutex{};
-	MavlinkULog		*_mavlink_ulog{nullptr};
+	px4::atomic<MavlinkULog *> _mavlink_ulog{nullptr};
+	pthread_mutex_t		_ulog_mutex {};
 	static events::EventBuffer	*_event_buffer;
 	events::SendProtocol		_events{*_event_buffer, *this};
 
