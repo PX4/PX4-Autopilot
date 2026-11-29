@@ -15,6 +15,7 @@ Some RTK GNSS setups can provide yaw/heading information, as an alternative to t
 ## Пристрої, що підтримуються
 
 PX4 supports the [u-blox M8P](https://www.u-blox.com/en/product/neo-m8p-series), [u-blox F9P](https://www.u-blox.com/en/product/zed-f9p-module) and the [Trimble MB-Two](https://oemgnss.trimble.com/en/products/receiver-modules/mb-two) GPS, and products that incorporate them.
+PX4 also supports RTK receivers that use the NMEA protocol, such as the [GlobalSat BD-100K](../gps_compass/rtk_gps_globalsat_bd_100k.md).
 
 Список сумісних пристроїв RTK нижче, які очікуються для роботи з PX4 (він виключає припинені пристрої).
 Таблиця вказує пристрої, які також виводять курсову відмітку, а також можуть надавати курсову відмітку, коли використовуються дві одиниці на транспортному засобі.
@@ -35,13 +36,14 @@ PX4 supports the [u-blox M8P](https://www.u-blox.com/en/product/neo-m8p-series),
 | [CubePilot Here+ RTK GPS](../gps_compass/rtk_gps_cubepilot_hereplus.md)                                              |          M8P         |  HMC5983 |            |                                     |     |
 | [CubePilot Here3][CubePilot Here3]                                                                                   |          M8P         | ICM20948 |      ✓     |                                     |     |
 | [CubePilot Here3+][CubePilot Here3]                                                                                  |          M8P         |  RM3100  |      ✓     |                                     |     |
-| [CubePilot Here4][CubePilot Here4]                                                                                   |        NEO-F9P       |  RM3100  |      ✓     |                                     |     |
+| [CubePilot Here4][CubePilot Here4]                                                                                   |          F9P         |  RM3100  |      ✓     |                                     |     |
 | [CubePilot HerePro][CubePilot HerePro]                                                                               |          F9P         |     ✓    |      ✓     |                                     |     |
 | [Drotek SIRIUS RTK GNSS ROVER (F9P)](https://store-drotek.com/911-sirius-rtk-gnss-rover-f9p.html) |          F9P         |  RM3100  |            |              [Dual F9P]             |     |
 | [DATAGNSS NANO HRTK Receiver](../gps_compass/rtk_gps_datagnss_nano_hrtk.md)                                          |        [D10P]        |  IST8310 |            |                  ✘                  |     |
 | [DATAGNSS GEM1305 RTK Receiver](../gps_compass/rtk_gps_gem1305.md)                                                   |        TAU951M       |  IST8310 |            |                  ✘                  |     |
 | [Femtones MINI2 Receiver](../gps_compass/rtk_gps_fem_mini2.md)                                                       |     FB672, FB6A0     |     ✓    |            |                                     |     |
 | [Freefly RTK GPS](../gps_compass/rtk_gps_freefly.md)                                                                 |          F9P         |  IST8310 |            |                                     |     |
+| [GlobalSat BD-100K RTK GNSS](../gps_compass/rtk_gps_globalsat_bd_100k.md)                                            |        AG3335A       |  IST8310 |            |                                     |     |
 | [Holybro H-RTK ZED-F9P RTK Rover (DroneCAN variant)](../dronecan/holybro_h_rtk_zed_f9p_gps.md)    |          F9P         |  RM3100  |      ✓     |              [Dual F9P]             |     |
 | [Holybro H-RTK ZED-F9P RTK Rover](https://holybro.com/collections/h-rtk-gps/products/h-rtk-zed-f9p-rover)            |          F9P         |  RM3100  |            |              [Dual F9P]             |     |
 | [Holybro H-RTK F9P Ultralight](https://holybro.com/products/h-rtk-f9p-ultralight)                                    |          F9P         |  IST8310 |            |              [Dual F9P]             |     |
