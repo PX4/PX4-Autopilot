@@ -9,6 +9,7 @@ param set-default BAT1_V_DIV 21.0
 param set-default BAT1_V_EMPTY 3.2
 
 param set-default SYS_HAS_MAG 1
+param set-default RC_CRSF_PRT_CFG 300
 param set-default PWM_MAIN_TIM0 -4
 param set-default MAV_2_CONFIG 104
 

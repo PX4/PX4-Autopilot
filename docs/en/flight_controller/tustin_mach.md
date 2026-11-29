@@ -43,7 +43,7 @@ This flight controller is [manufacturer supported](../flight_controller/autopilo
 
 ### Electrical Data {#electrical_data}
 
-- **Input voltage:** 3S–8S on `VBAT` (ESC headers), or 5V from USB
+- **Input voltage:** 12–40 V DC on `VBAT` (ESC headers), or standard 5 V USB bus power
 - **Power monitoring:** 1 analogue input (voltage, and current from `CUR` on the ESC headers)
 
 ### Mechanical Data {#mechanical_data}
@@ -81,6 +81,9 @@ The order below describes the board connectors, not the view into a mating cable
 | `UART1` (TELEM 1)           | `GND`, `5V`, `TX1`, `RX1`                           |
 | `UART6` (RC)                | `GND`, `5V`, `TX6`, `RX6`                           |
 
+On the `SWD` connector, the pin 1 marker is at the bottom in this view.
+The table lists its signals from top to bottom (pin 4 to pin 1).
+
 ### Controller Side
 
 ![Tustin MACH controller side showing CAM, DJI, USB Type-C, and I2C connector locations](../../assets/flight_controller/tustin_mach/controller_side.webp)
@@ -103,7 +106,7 @@ The order below describes the board connectors, not the view into a mating cable
 
 ## Power {#power}
 
-The ESC headers accept a 3–8S battery supply on `VBAT`.
+The ESC headers accept 12–40 V DC on `VBAT`.
 USB can power the flight controller for setup and firmware installation.
 
 ::: warning
@@ -118,7 +121,8 @@ Set the battery cell count and calibrate voltage/current measurement for the con
 
 ## Voltage Ratings {#voltage_ratings}
 
-The board can be powered from `VBAT` on the ESC headers (3S–8S) and from USB (5V).
+The `VBAT` operating input range is 12–40 V DC.
+The USB Type-C port uses standard 5 V USB bus power.
 
 ## PWM Outputs {#pwm_outputs}
 
@@ -171,8 +175,8 @@ You will need to [select a compatible transmitter/receiver](../getting_started/r
 Connect the receiver to the 4-pin `UART6` connector, a full-duplex FMU serial port (USART6, `/dev/ttyS5`).
 `RX6` is also on the `DJI` connector, so connect only one receiver.
 
-- No RC protocol is enabled by default.
-  Set one of [RC_CRSF_PRT_CFG](../advanced_config/parameter_reference.md#RC_CRSF_PRT_CFG), [RC_DSM_PRT_CFG](../advanced_config/parameter_reference.md#RC_DSM_PRT_CFG), [RC_GHST_PRT_CFG](../advanced_config/parameter_reference.md#RC_GHST_PRT_CFG) or [RC_SBUS_PRT_CFG](../advanced_config/parameter_reference.md#RC_SBUS_PRT_CFG) to `Radio Controller`, then reboot.
+- MACH ships with a CRSF receiver. [RC_CRSF_PRT_CFG](../advanced_config/parameter_reference.md#RC_CRSF_PRT_CFG) defaults to `Radio Controller`.
+- To use a different protocol, set `RC_CRSF_PRT_CFG` to `Disabled`, set the corresponding [RC_DSM_PRT_CFG](../advanced_config/parameter_reference.md#RC_DSM_PRT_CFG), [RC_GHST_PRT_CFG](../advanced_config/parameter_reference.md#RC_GHST_PRT_CFG) or [RC_SBUS_PRT_CFG](../advanced_config/parameter_reference.md#RC_SBUS_PRT_CFG) to `Radio Controller`, then reboot.
   Only one protocol can be active on a port.
 - PPM, SUMD and ST24 receivers are not supported by the default firmware, so PWM receivers can't be connected through a PPM encoder either.
 - DSM receivers can't be bound from _QGroundControl_ on this board: bind them before connecting.
@@ -251,7 +255,8 @@ make tustin_mach_bootloader
 
 ## Debug Port {#debug_port}
 
-The 4-pin `SWD` connector is the FMU [SWD interface](../debug/swd_debug.md) (`SWCLK`, `SWDIO`, `GND`, `3V3`).
+The 4-pin `SWD` connector is the FMU [SWD interface](../debug/swd_debug.md).
+From pin 1 to pin 4, the signals are `3V3`, `GND`, `SWDIO`, and `SWCLK`.
 It isn't a Pixhawk debug connector.
 
 The firmware has no [PX4 System Console](../debug/system_console.md) UART, so use the [MAVLink Shell](../debug/mavlink_shell.md) over USB for a shell.
