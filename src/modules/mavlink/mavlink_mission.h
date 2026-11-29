@@ -111,6 +111,11 @@ private:
 
 	void update_mission_state();
 
+	/** Claim the global transfer guard for this instance. Returns false if another instance owns it. */
+	bool try_claim_transfer();
+	/** Release the global transfer guard if this instance owns it. */
+	void release_transfer();
+
 	uint64_t		_time_last_recv{0};
 	uint64_t		_time_last_sent{0};
 
@@ -161,6 +166,7 @@ private:
 	int32_t 		_transfer_land_marker{-1}; 		///< index of land mission item in current transmission (-1 if unavailable)
 
 	static bool		_transfer_in_progress;			///< Global variable checking for current transmission
+	static MavlinkMissionManager	*_transfer_owner;	///< Instance that owns the global transfer guard
 
 	uORB::SubscriptionData<mission_result_s>	_mission_result_sub{ORB_ID(mission_result)};
 	uORB::SubscriptionData<mission_s> 	_mission_sub{ORB_ID(mission)};

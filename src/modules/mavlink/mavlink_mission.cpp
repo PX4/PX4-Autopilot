@@ -88,6 +88,7 @@ uint16_t MavlinkMissionManager::_count[3] = { 0, 0, 0 };
 uint32_t MavlinkMissionManager::_crc32[3] = { 0, 0, 0 };
 int32_t MavlinkMissionManager::_current_seq = 0;
 bool MavlinkMissionManager::_transfer_in_progress = false;
+MavlinkMissionManager *MavlinkMissionManager::_transfer_owner = nullptr;
 
 // Non-recursive: the count updaters that already hold it use update_active_mission_locked().
 // Statically initialized so no runtime init (and no non-portable recursive initializer) is needed.
@@ -522,6 +523,34 @@ MavlinkMissionManager::send_mission_item_reached(uint16_t seq)
 	PX4_DEBUG("WPM: Send MISSION_ITEM_REACHED reached_seq %u", wp_reached.seq);
 }
 
+bool
+MavlinkMissionManager::try_claim_transfer()
+{
+	pthread_mutex_lock(&_shared_state_mutex);
+	const bool claimed = !_transfer_in_progress;
+
+	if (claimed) {
+		_transfer_in_progress = true;
+		_transfer_owner = this;
+	}
+
+	pthread_mutex_unlock(&_shared_state_mutex);
+	return claimed;
+}
+
+void
+MavlinkMissionManager::release_transfer()
+{
+	pthread_mutex_lock(&_shared_state_mutex);
+
+	if (_transfer_owner == this) {
+		_transfer_in_progress = false;
+		_transfer_owner = nullptr;
+	}
+
+	pthread_mutex_unlock(&_shared_state_mutex);
+}
+
 void
 MavlinkMissionManager::send()
 {
@@ -625,7 +654,10 @@ MavlinkMissionManager::send()
 		switch_to_idle_state();
 
 		// since we are giving up, reset this state also, so another request can be started.
-		_transfer_in_progress = false;
+		if (_transfer_owner == this) {
+			_transfer_in_progress = false;
+			_transfer_owner = nullptr;
+		}
 
 	} else if (_state == MAVLINK_WPM_STATE_GETLIST && (_time_last_sent > 0)
 		   && hrt_elapsed_time(&_time_last_sent) > MAVLINK_MISSION_RETRY_TIMEOUT_DEFAULT) {
@@ -736,14 +768,14 @@ MavlinkMissionManager::handle_mission_ack(const mavlink_message_t *msg)
 		if (wpa.type == MAV_MISSION_OPERATION_CANCELLED) {
 			PX4_DEBUG("WPM: MISSION_ACK CANCELLED, switch to state IDLE");
 			switch_to_idle_state();
-			_transfer_in_progress = false;
+			release_transfer();
 
 		} else if (wpa.type != MAV_MISSION_ACCEPTED) {
 			PX4_WARN("Mission ack result was %d", wpa.type);
 
 			if (_mission_type == wpa.mission_type) {
 				switch_to_idle_state();
-				_transfer_in_progress = false;
+				release_transfer();
 			}
 		}
 	}
@@ -957,12 +989,11 @@ MavlinkMissionManager::handle_mission_count(const mavlink_message_t *msg)
 	if (_state == MAVLINK_WPM_STATE_IDLE) {
 		_time_last_recv = hrt_absolute_time();
 
-		if (_transfer_in_progress) { // Transfer over different mavlink instance. ignore
+		if (!try_claim_transfer()) { // Transfer over different mavlink instance. ignore
 			send_mission_ack(msg->sysid, msg->compid, MAV_MISSION_ERROR);
 			return;
 		}
 
-		_transfer_in_progress = true;
 		_transfer_partner_sysid = msg->sysid;
 		_transfer_partner_compid = msg->compid;
 		_mission_type = (MAV_MISSION_TYPE)wpc.mission_type;
@@ -973,7 +1004,7 @@ MavlinkMissionManager::handle_mission_count(const mavlink_message_t *msg)
 			PX4_DEBUG("WPM: MISSION_COUNT ERROR: too many waypoints (%d), supported: %d", wpc.count, current_max_item_count());
 
 			send_mission_ack(_transfer_partner_sysid, _transfer_partner_compid, MAV_MISSION_NO_SPACE);
-			_transfer_in_progress = false;
+			release_transfer();
 			return;
 		}
 
@@ -1012,7 +1043,7 @@ MavlinkMissionManager::handle_mission_count(const mavlink_message_t *msg)
 			}
 
 			send_mission_ack(_transfer_partner_sysid, _transfer_partner_compid, MAV_MISSION_ACCEPTED);
-			_transfer_in_progress = false;
+			release_transfer();
 			return;
 		}
 
@@ -1036,7 +1067,7 @@ MavlinkMissionManager::handle_mission_count(const mavlink_message_t *msg)
 
 		default:
 			PX4_ERR("mission type %u not handled", _mission_type);
-			_transfer_in_progress = false;
+			release_transfer();
 			send_mission_ack(_transfer_partner_sysid, _transfer_partner_compid, MAV_MISSION_INVALID);
 			return;
 		}
@@ -1106,7 +1137,7 @@ MavlinkMissionManager::handle_mission_item_float(const mavlink_message_t *msg)
 
 		send_mission_ack(_transfer_partner_sysid, _transfer_partner_compid, MAV_MISSION_UNSUPPORTED);
 		switch_to_idle_state();
-		_transfer_in_progress = false;
+		release_transfer();
 	}
 }
 
@@ -1135,7 +1166,7 @@ MavlinkMissionManager::handle_mission_item(const mavlink_message_t *msg)
 
 		if (_state == MAVLINK_WPM_STATE_GETLIST) {
 			switch_to_idle_state();
-			_transfer_in_progress = false;
+			release_transfer();
 		}
 
 		return;
@@ -1202,7 +1233,7 @@ MavlinkMissionManager::handle_mission_item(const mavlink_message_t *msg)
 
 		send_mission_ack(_transfer_partner_sysid, _transfer_partner_compid, ret);
 		switch_to_idle_state();
-		_transfer_in_progress = false;
+		release_transfer();
 		return;
 	}
 
@@ -1307,7 +1338,7 @@ MavlinkMissionManager::handle_mission_item(const mavlink_message_t *msg)
 		}
 
 		switch_to_idle_state();
-		_transfer_in_progress = false;
+		release_transfer();
 		return;
 	}
 
@@ -1376,7 +1407,7 @@ MavlinkMissionManager::handle_mission_item(const mavlink_message_t *msg)
 			send_mission_ack(_transfer_partner_sysid, _transfer_partner_compid, MAV_MISSION_ERROR);
 		}
 
-		_transfer_in_progress = false;
+		release_transfer();
 
 	} else {
 		/* request next item */
