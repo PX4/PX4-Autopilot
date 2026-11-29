@@ -163,7 +163,8 @@ To read [ESC telemetry](../peripherals/dshot.md#esc-telemetry) from `RX7`, set [
 See [Serial Port Configuration](../peripherals/serial_configuration.md) to assign peripherals.
 
 ::: info
-The bootloader enables no UART, so firmware can only be flashed over USB.
+The PX4 bootloader accepts firmware updates only through the USB-C port.
+For direct programming or bootloader recovery, use the [SWD debug port](#debug_port).
 :::
 
 ## Assembly {#assembly}
