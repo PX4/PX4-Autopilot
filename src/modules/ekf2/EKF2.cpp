@@ -591,21 +591,34 @@ void EKF2::Run()
 
 			if (vehicle_command.command == vehicle_command_s::VEHICLE_CMD_EXTERNAL_WIND_ESTIMATE) {
 #if defined(CONFIG_EKF2_WIND)
-				// wind direction is given as azimuth where wind blows FROM
-				// PX4 backend expects direction where wind blows TO
-				const float wind_direction_rad = wrap_pi(math::radians(vehicle_command.param3) + M_PI_F);
-				const float wind_direction_accuracy_rad = math::radians(vehicle_command.param4);
-				vehicle_land_detected_s vehicle_land_detected{};
-				const bool vehicle_landed = _vehicle_land_detected_sub.copy(&vehicle_land_detected)
-							    && (hrt_absolute_time() < vehicle_land_detected.timestamp + 3_s)
-							    && vehicle_land_detected.landed;
+				// speed and direction are mandatory, accuracies are NaN if unknown
+				static constexpr float kMaxWindDirectionDeg = 360.f;
+				const bool params_valid = PX4_ISFINITE(vehicle_command.param1) && (vehicle_command.param1 >= 0.f)
+							  && PX4_ISFINITE(vehicle_command.param3) && (vehicle_command.param3 >= 0.f)
+							  && (vehicle_command.param3 <= kMaxWindDirectionDeg)
+							  && !(vehicle_command.param2 < 0.f)
+							  && !(vehicle_command.param4 < 0.f);
 
-				if (_ekf.resetWindToExternalObservation(vehicle_command.param1, wind_direction_rad, vehicle_command.param2,
-									wind_direction_accuracy_rad, vehicle_landed)) {
-					command_ack.result = vehicle_command_ack_s::VEHICLE_CMD_RESULT_ACCEPTED;
+				if (!params_valid) {
+					command_ack.result = vehicle_command_ack_s::VEHICLE_CMD_RESULT_DENIED;
 
 				} else {
-					command_ack.result = vehicle_command_ack_s::VEHICLE_CMD_RESULT_TEMPORARILY_REJECTED;
+					// wind direction is given as azimuth where wind blows FROM
+					// PX4 backend expects direction where wind blows TO
+					const float wind_direction_rad = wrap_pi(math::radians(vehicle_command.param3) + M_PI_F);
+					const float wind_direction_accuracy_rad = math::radians(vehicle_command.param4);
+					vehicle_land_detected_s vehicle_land_detected{};
+					const bool vehicle_landed = _vehicle_land_detected_sub.copy(&vehicle_land_detected)
+								    && (hrt_absolute_time() < vehicle_land_detected.timestamp + 3_s)
+								    && vehicle_land_detected.landed;
+
+					if (_ekf.resetWindToExternalObservation(vehicle_command.param1, wind_direction_rad, vehicle_command.param2,
+										wind_direction_accuracy_rad, vehicle_landed)) {
+						command_ack.result = vehicle_command_ack_s::VEHICLE_CMD_RESULT_ACCEPTED;
+
+					} else {
+						command_ack.result = vehicle_command_ack_s::VEHICLE_CMD_RESULT_TEMPORARILY_REJECTED;
+					}
 				}
 
 #else
