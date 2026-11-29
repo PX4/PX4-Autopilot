@@ -519,8 +519,8 @@ EKF 输出、状态和状态数据发布到许多 uORB 主题，这些主题在�
 
 ### 状态
 
-参考 [EstimatorStates](https://github.com/PX4/PX4-Autopilot/blob/main/msg/EstimatorStates.msg) 中的 states\[24\]。
-states\[24\] 的索引映射如下：
+Refer to states\[25\] in [EstimatorStates](https://github.com/PX4/PX4-Autopilot/blob/main/msg/EstimatorStates.msg).
+The index map for states\[25\] is as follows:
 
 - \[0 ... 3\] 四元数
 - \[4 ... 6\] 速度 NED \(m/s\)
@@ -530,20 +530,22 @@ states\[24\] 的索引映射如下：
 - \[16 ... 18\] 地球磁场 NED \(gauss\)
 - \[19 ... 21\] 机体磁场 XYZ \(gauss\)
 - \[22 ... 23\] 风速 NE \(m/s\)
+- \[24\] Terrain altitude, AMSL downpositive \(m\)
 
 ### 状态变量
 
 参考 [EstimatorStates](https://github.com/PX4/PX4-Autopilot/blob/main/msg/EstimatorStates.msg) 中的 covariances\[24\]。
 covariances\[24\] 的索引映射如下：
 
-- \[0 ... 3\] 四元数
-- \[4 ... 6\] 速度 NED \(m/s\)^2
-- \[7 ... 9\] 位置 NED \(m^2\)
-- \[10 ... 12\] IMU 角度增量零偏 XYZ \(rad^2\)
-- \[13 ... 15\] IMU 速度增量零偏 XYZ \(m/s\)^2
-- \[16 ... 18\] 地球磁场 NED \(gauss^2\)
-- \[19 ... 21\] 机体磁场 XYZ \(gauss^2\)
-- \[22 ... 23\] 风速 NE \(m/s\)^2
+- \[0 ... 2\] Quaternions
+- \[3 ... 5\] Velocity NED \(m/s\)^2
+- \[6 ... 8\] Position NED \(m^2\)
+- \[9 ... 11\] IMU delta angle bias XYZ \(rad^2\)
+- \[12 ... 14\] IMU delta velocity bias XYZ \(m/s\)^2
+- \[15 ... 17\] Earth magnetic field NED \(gauss^2\)
+- \[18 ... 20\] Body magnetic field XYZ \(gauss^2\)
+- \[21 ... 22\] Wind velocity NE \(m/s\)^2
+- \[23\] Terrain altitude \(m\)
 
 ### 观测新息与新息方差
 
