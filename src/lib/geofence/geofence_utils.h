@@ -172,6 +172,37 @@ bool segmentsIntersectInclusive(const matrix::Vector2d &a, const matrix::Vector2
 				const matrix::Vector2d &c, const matrix::Vector2d &d);
 
 /**
+ * Return true if p lies in the rectangle spanned by a and b, its edges included.
+ */
+inline bool inBoundingBox(int32_t ax, int32_t ay, int32_t bx, int32_t by, int32_t px, int32_t py)
+{
+	return ((ax <= px && px <= bx) || (bx <= px && px <= ax)) && ((ay <= py && py <= by) || (by <= py && py <= ay));
+}
+
+/**
+ * Fixed-point version of the above, exact: true if segments ab and cd cross, touch or overlap.
+ * Segments on one line with a gap between them share no point.
+ */
+inline bool segmentsIntersectInclusive(int32_t ax, int32_t ay, int32_t bx, int32_t by,
+				       int32_t cx, int32_t cy, int32_t dx, int32_t dy)
+{
+	switch (segmentsIntersect(ax, ay, bx, by, cx, cy, dx, dy)) {
+	case SegSegResult::Disjoint:
+		// Also returned for segments that only share an end.
+		return (ax == cx && ay == cy) || (ax == dx && ay == dy) || (bx == cx && by == cy) || (bx == dx && by == dy);
+
+	case SegSegResult::Collinear:
+		// On one line they share a point if an end of one lies between the ends of the other.
+		return inBoundingBox(ax, ay, bx, by, cx, cy) || inBoundingBox(ax, ay, bx, by, dx, dy)
+		       || inBoundingBox(cx, cy, dx, dy, ax, ay);
+
+	default:
+		// They cross, or an end of one lies inside the other.
+		return true;
+	}
+}
+
+/**
  * Squared distance from a point to the closest point on segment ab, including its endpoints.
  * Use finite Cartesian coordinates in the same units. A zero-length segment is treated as a point.
  */

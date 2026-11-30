@@ -202,6 +202,51 @@ TEST_F(GeofenceAvoidancePlannerTest, PathAroundExclusionZone)
 	EXPECT_NEAR(last_wp(1), vertices[2](1), 1e-3);
 }
 
+TEST_F(GeofenceAvoidancePlannerTest, PathAroundNotchWithItsSideOnOneLine)
+{
+	// Inclusion zone of about 330 m with a notch cut into its west side. The west side runs along the meridian
+	// of the first vertex, the projection reference, so its two parts stay exactly on one line.
+	// Top view, north up: the path from S to D (dots) goes around the notch.
+	//
+	// 3 --------------------- 2
+	// |       S . . . . .     |
+	// 4 ------------- 5 .     |
+	//     notch       | .     |
+	// 7 ------------- 6 .     |
+	// |       D . . . . .     |
+	// 0 --------------------- 1
+	using namespace matrix;
+	const double lat = 47.3977;
+	const double lon = 8.5456;
+	const double dlat = 0.001;  // about 111 m
+	const double dlon = 0.0015; // about 113 m
+
+	static const Vector2<double> vertices[] = {
+		{lat, lon},
+		{lat, lon + 3 * dlon},
+		{lat + 3 * dlat, lon + 3 * dlon},
+		{lat + 3 * dlat, lon},
+		{lat + 2 * dlat, lon},
+		{lat + 2 * dlat, lon + 2 * dlon},
+		{lat + dlat, lon + 2 * dlon},
+		{lat + dlat, lon},
+	};
+
+	FakeGeofence fake(vertices, 8, NAV_CMD_FENCE_POLYGON_VERTEX_INCLUSION);
+	_planner.updateGraphFromGeofence(fake, 10.f);
+	ASSERT_EQ(_planner.status(), GeofenceAvoidancePlanner::Status::Success);
+
+	// North of the notch to south of it: around the notch, not straight through it.
+	_planner.updateDestination(Vector2<double>(lat + 0.5 * dlat, lon + dlon));
+	const int num_waypoints = _planner.updateStartAndFillPath(Vector2<double>(lat + 2.5 * dlat, lon + dlon));
+	EXPECT_FALSE(_planner.needsStraightLineFallback());
+	ASSERT_EQ(num_waypoints, 2);
+
+	for (int i = 0; i < num_waypoints; ++i) {
+		EXPECT_GT(_planner.waypointAtIndex(i)(1), lon + 2 * dlon);
+	}
+}
+
 TEST_F(GeofenceAvoidancePlannerTest, RebuildingDifferentFenceRestoresOriginalPath)
 {
 	FakeGeofence original(kExclusionVertices, 4, NAV_CMD_FENCE_POLYGON_VERTEX_EXCLUSION);

@@ -101,7 +101,7 @@ PlannerPolygons::AddResult PlannerPolygons::addPolygon(const matrix::Vector2f *v
 	if (margin < -FLT_EPSILON || num_vertices < 3) { return AddResult::Degenerate; }
 
 	for (int i = 0; i < num_vertices; ++i) {
-		// Reject self-intersecting (non-simple) polygons.
+		// Reject polygons that are not simple: edges that are not neighbours must not share a point.
 		const matrix::Vector2f &a = vertices_in[i];
 		const matrix::Vector2f &b = vertices_in[(i + 1) % num_vertices];
 
@@ -113,9 +113,9 @@ PlannerPolygons::AddResult PlannerPolygons::addPolygon(const matrix::Vector2f *v
 			const matrix::Vector2f &c = vertices_in[j];
 			const matrix::Vector2f &d = vertices_in[(j + 1) % num_vertices];
 
-			if (segmentsIntersect(
+			if (segmentsIntersectInclusive(
 				    metersToCm(a(0)), metersToCm(a(1)), metersToCm(b(0)), metersToCm(b(1)),
-				    metersToCm(c(0)), metersToCm(c(1)), metersToCm(d(0)), metersToCm(d(1))) != SegSegResult::Disjoint) {
+				    metersToCm(c(0)), metersToCm(c(1)), metersToCm(d(0)), metersToCm(d(1)))) {
 				return AddResult::Degenerate;
 			}
 		}
