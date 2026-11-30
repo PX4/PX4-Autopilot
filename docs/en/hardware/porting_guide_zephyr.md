@@ -29,12 +29,12 @@ A Zephyr application that sets `CONFIG_PX4=y` gets PX4 built into it:
 
 The PX4 options of the Zephyr configuration are:
 
-| Option                      | Description                                                                                         |
-| --------------------------- | --------------------------------------------------------------------------------------------------- |
-| `CONFIG_PX4`                | Build PX4 into the application.                                                                     |
-| `CONFIG_PX4_BOARD_CONFIG`   | PX4 board configuration to build instead of the default one, for example `zephyr_generic_sih`.      |
-| `CONFIG_PX4_SHELL`          | Add the `px4` shell command (enabled with the shell).                                               |
-| `CONFIG_PX4_STACK_OVERHEAD` | Bytes added to the stack of each PX4 task and work queue.                                           |
+| Option                      | Description                                                                                    |
+| --------------------------- | ---------------------------------------------------------------------------------------------- |
+| `CONFIG_PX4`                | Build PX4 into the application.                                                                |
+| `CONFIG_PX4_BOARD_CONFIG`   | PX4 board configuration to build instead of the default one, for example `zephyr_generic_sih`. |
+| `CONFIG_PX4_SHELL`          | Add the `px4` shell command (enabled with the shell).                                          |
+| `CONFIG_PX4_STACK_OVERHEAD` | Bytes added to the stack of each PX4 task and work queue.                                      |
 
 ## Setting Up a Workspace
 
