@@ -57,24 +57,20 @@ using namespace time_literals;
 
 ModuleBase::Descriptor SafetyButton::desc{task_spawn, custom_command, print_usage};
 
-// Number of consecutive 30 Hz samples the safety switch must be active to turn safety off.
-// Boards can override the default of 1 second, e.g. for a switch that is not operated by hand.
-#ifndef BOARD_SAFETY_BUTTON_CYCLE_COUNT
-#define BOARD_SAFETY_BUTTON_CYCLE_COUNT 30
-#endif
+static constexpr uint32_t RUN_INTERVAL_MS{33}; /* run at 30 Hz */
 
-static constexpr uint8_t CYCLE_COUNT{BOARD_SAFETY_BUTTON_CYCLE_COUNT};
+static constexpr uint8_t CYCLE_COUNT{30}; /* safety switch must be held for 1 second to activate */
 
-// Number of consecutive 30 Hz samples the safety switch must be inactive before it is accepted as an input.
+// Time in milliseconds the safety switch must be inactive before it is accepted as an input.
 // Boards with a pull-out safety plug set this, so that a plug that is missing at boot does not turn safety off.
 // Such boards also get no pairing request, as anything that toggles the input would trigger it.
 // The default of 0 accepts the switch right away.
-#ifndef BOARD_SAFETY_BUTTON_FITTED_COUNT
-#define BOARD_SAFETY_BUTTON_FITTED_COUNT 0
+#ifndef BOARD_SAFETY_BUTTON_FITTED_MS
+#define BOARD_SAFETY_BUTTON_FITTED_MS 0
 #endif
 
-static constexpr uint8_t FITTED_COUNT{BOARD_SAFETY_BUTTON_FITTED_COUNT};
-static constexpr uint8_t NOT_FITTED_WARN_COUNT{150}; /* warn if still not fitted 5 seconds after start */
+static constexpr uint16_t FITTED_COUNT{BOARD_SAFETY_BUTTON_FITTED_MS / RUN_INTERVAL_MS};
+static constexpr uint16_t NOT_FITTED_WARN_COUNT{5000 / RUN_INTERVAL_MS}; /* warn if still not fitted 5 seconds after start */
 
 // Define the various LED flash sequences for each system state.
 enum class LED_PATTERN : uint16_t {
@@ -280,7 +276,7 @@ SafetyButton::Start()
 	_timer_channel_reserved = true;
 #endif
 
-	ScheduleOnInterval(33_ms); // run at 30 Hz
+	ScheduleOnInterval(RUN_INTERVAL_MS * 1_ms);
 
 	return PX4_OK;
 }

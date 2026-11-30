@@ -173,9 +173,9 @@
 #define GPIO_SAFETY_SWITCH_IN  /* PC7 */ (GPIO_INPUT|GPIO_PULLDOWN|GPIO_PORTC|GPIO_PIN7)
 #define BOARD_SAFETY_BUTTON()  (!px4_arch_gpioread(GPIO_SAFETY_SWITCH_IN))
 #define BOARD_SAFETY_BUTTON_IO_TIMER_CHANNEL 9
-/* The plug has to be seen fitted for 3 seconds (at 30 Hz) before pulling it is accepted,
+/* The plug has to be seen fitted for 3 seconds before pulling it is accepted,
  * so that booting without a plug does not turn safety off. */
-#define BOARD_SAFETY_BUTTON_FITTED_COUNT 90
+#define BOARD_SAFETY_BUTTON_FITTED_MS 3000
 
 /* All pins to initialize on boot */
 #define PX4_GPIO_INIT_LIST { \

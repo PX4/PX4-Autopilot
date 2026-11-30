@@ -75,10 +75,10 @@ private:
 	uint8_t			_blink_counter{0};
 	bool			_button_prev_sate{false};	///< Previous state of the HW button
 
-	// Switch has to be seen inactive before it is accepted (BOARD_SAFETY_BUTTON_FITTED_COUNT)
+	// Switch has to be seen inactive before it is accepted (BOARD_SAFETY_BUTTON_FITTED_MS)
 	bool			_input_accepted{true};
-	uint8_t			_fitted_counter{0};
-	uint8_t			_not_fitted_counter{0};
+	uint16_t		_fitted_counter{0};
+	uint16_t		_not_fitted_counter{0};
 	orb_advert_t		_mavlink_log_pub{nullptr};
 
 	// Timer channel of the input pin is reserved (BOARD_SAFETY_BUTTON_IO_TIMER_CHANNEL)
