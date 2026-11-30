@@ -17,7 +17,7 @@ from autopilot_tester import (
     raw_mission_item)
 from autopilot_tester_loiter import AutopilotTesterLoiter, horizontal_distance
 from geofence_geometry import (
-    FENCE_LEVEL_CONTINGENCY, FenceKind, FenceShape, MAV_CMD_NAV_FENCE_LEVEL,
+    MAV_FENCE_ACTION_CONTINGENCY, FenceKind, FenceShape, MAV_CMD_NAV_SET_FENCE_ACTION,
     MAV_CMD_NAV_FENCE_POLYGON_VERTEX_INCLUSION, MAV_CMD_NAV_FENCE_POLYGON_VERTEX_EXCLUSION,
     MAV_CMD_NAV_FENCE_CIRCLE_INCLUSION, MAV_CMD_NAV_FENCE_CIRCLE_EXCLUSION, rectangle)
 from geometry import CoordinateTransformation
@@ -76,8 +76,8 @@ class AutopilotTesterGeofence(AutopilotTesterLoiter):
         for shape in shapes:
             if shape.contingency:
                 items.append(raw_mission_item(
-                    len(items), MAV_CMD_NAV_FENCE_LEVEL, MAV_FRAME_MISSION,
-                    param1=FENCE_LEVEL_CONTINGENCY, current=0 if items else 1, autocontinue=0,
+                    len(items), MAV_CMD_NAV_SET_FENCE_ACTION, MAV_FRAME_MISSION,
+                    param1=MAV_FENCE_ACTION_CONTINGENCY, current=0 if items else 1, autocontinue=0,
                     mission_type=MAV_MISSION_TYPE_FENCE))
             polygon = shape.kind in (FenceKind.POLYGON_INCLUSION, FenceKind.POLYGON_EXCLUSION)
             for point in shape.vertices if polygon else [shape.center]:
