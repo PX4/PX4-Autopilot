@@ -91,7 +91,7 @@ Then configure the actuators:
 
    ![Motor Setup](../../assets/airframes/rover/hiwonder_rovers/hiwonder_tracked_motors.png)
 
-3. Arm the rover in [Manual Mode](../flight_modes_rover/manual.md#manual-mode) and use the trottle stick to drive forwards.
+3. Arm the rover in [Manual Mode](../flight_modes_rover/manual.md#manual-mode) and use the throttle stick to drive forwards.
    If the rover drives backwards instead, invert the `Rev Range` checkboxes on **both** motors.
 
 You have now successfully setup your rover and can start testing all [driving modes](../flight_modes_rover/index.md) PX4 has to offer!

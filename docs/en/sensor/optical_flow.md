@@ -23,7 +23,7 @@ Up to two optical flow sensors can be used at the same time (see [Multiple Optic
 
 ::: info
 If connected to PX4 via MAVLink the Optical Flow camera sensor must publish the [OPTICAL_FLOW_RAD](https://mavlink.io/en/messages/common.html#OPTICAL_FLOW_RAD) message, and the distance sensor must publish the [DISTANCE_SENSOR](https://mavlink.io/en/messages/common.html#DISTANCE_SENSOR) message.
-The information is written to the corresponding uORB topics: [DistanceSensor](../msg_docs/DistanceSensor.md) and [ObstacleDistance](../msg_docs/ObstacleDistance.md).
+The information is written to the corresponding uORB topics: [SensorOpticalFlow](../msg_docs/SensorOpticalFlow.md) and [DistanceSensor](../msg_docs/DistanceSensor.md).
 :::
 
 The output of the flow when moving in different directions must be as follows:
