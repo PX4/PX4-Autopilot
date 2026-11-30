@@ -38,7 +38,8 @@ These services are known to be supported in some form:
     The item applies to the next area only, and an area without one is an emergency geofence area.
     Other actions are rejected with `MAV_MISSION_INVALID_PARAM1`, and fallback actions (`param2` and `param3`) other than `MAV_FENCE_ACTION_DEFAULT` with `MAV_MISSION_INVALID_PARAM2` or `MAV_MISSION_INVALID_PARAM3`.
     The item has no location: any frame is accepted, with x, y and z left at 0.
-    An action item between the vertices of a polygon is rejected with `MAV_MISSION_INVALID`.
+    An action item that is not directly followed by a polygon or circle is rejected with `MAV_MISSION_ERROR`.
+    One between the vertices of a polygon is rejected with `MAV_MISSION_INVALID`.
     Put the emergency geofence areas first: a ground station without support stops reading a downloaded plan at the first action item.
     The plan holds up to 64 items, action items included (board option `CONFIG_NUM_FENCE_ITEMS_SUPPORTED`).
     Action items are returned when the fence is downloaded, in `MAV_FRAME_MISSION` with `param1` `0` or `9`.

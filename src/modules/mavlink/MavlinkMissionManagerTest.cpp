@@ -146,6 +146,7 @@ protected:
 	{
 		_fence_instance->_transfer_count = count;
 		_fence_instance->_fence_polygon = {};
+		_fence_instance->_fence_area_expected = false;
 	}
 
 	// Check item `seq` of the fence upload, as handle_mission_item() does before storing it. The item is at `lat`,

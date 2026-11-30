@@ -1053,6 +1053,7 @@ MavlinkMissionManager::handle_mission_count(const mavlink_message_t *msg)
 		_state = MAVLINK_WPM_STATE_GETLIST;
 		_transfer_seq = 0;
 		_fence_polygon = {};
+		_fence_area_expected = false;
 		_transfer_count = wpc.count;
 		_transfer_current_seq = -1;
 		_transfer_land_start_marker = -1;
@@ -1456,6 +1457,15 @@ MavlinkMissionManager::check_fence_item(const mission_item_s &mission_item, uint
 		_fence_polygon.command = mission_item.nav_cmd;
 	}
 
+	// A fence action item must be directly followed by its polygon or circle (mavlink/mavlink#2698).
+	const bool is_action_item = mission_item.nav_cmd == NAV_CMD_SET_FENCE_ACTION;
+	const bool is_last_item = seq + 1 == _transfer_count;
+
+	if ((_fence_area_expected && !is_polygon && !is_circle) || (is_action_item && is_last_item)) {
+		return MAV_MISSION_ERROR;
+	}
+
+	_fence_area_expected = is_action_item;
 	return MAV_MISSION_ACCEPTED;
 }
 
