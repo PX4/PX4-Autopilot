@@ -265,7 +265,8 @@ int
 SafetyButton::Start()
 {
 #ifdef BOARD_SAFETY_BUTTON_IO_TIMER_CHANNEL
-	// Reserve the timer channel of the input pin, so that pwm_out does not turn it into an output
+	// Reserve the timer channel of the input pin, so that pwm_out does not turn it into an output.
+	// The driver has to be started before pwm_out and dshot, otherwise the channel is already taken.
 	int ret = io_timer_allocate_channel(BOARD_SAFETY_BUTTON_IO_TIMER_CHANNEL, IOTimerChanMode_Other);
 
 	if (ret != 0) {
