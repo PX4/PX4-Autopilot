@@ -91,14 +91,12 @@ if(CONFIG_ZENOH_SERIAL)
 endif()
 
 # PX4's topics, then those of out-of-tree messages listed in $EXTERNAL_MODULES_LOCATION/msg/dds_topics.yaml
-set(dds_topics_files ${CMAKE_CURRENT_SOURCE_DIR}/dds_topics.yaml)
-if(EXTERNAL_MODULES_LOCATION AND EXISTS ${EXTERNAL_MODULES_LOCATION}/msg/dds_topics.yaml)
-	list(APPEND dds_topics_files ${EXTERNAL_MODULES_LOCATION}/msg/dds_topics.yaml)
-endif()
-set(dds_topics_args)
-foreach(dds_topics_file ${dds_topics_files})
-	list(APPEND dds_topics_args --dds-topics-file ${dds_topics_file})
-endforeach()
+include(px4_dds_topics)
+px4_get_dds_topics_files(
+	BASE_FILE ${CMAKE_CURRENT_SOURCE_DIR}/dds_topics.yaml
+	FILES dds_topics_files
+	ARGS dds_topics_args
+)
 
 add_custom_command(OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/default_topics.c
 COMMAND ${PYTHON_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/../uxrce_dds_client/generate_dds_topics.py
