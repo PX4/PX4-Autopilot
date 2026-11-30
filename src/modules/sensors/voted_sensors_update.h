@@ -151,7 +151,7 @@ private:
 	 */
 	bool checkFailover(SensorData &sensor, const char *sensor_name, events::px4::enums::sensor_type_t sensor_type);
 
-	// SENS_IMU_MODE 2 outvotes a faulty gyro silently in the rate controller: report once the gyro furthest from the others
+	// the gyro median outvotes a faulty gyro silently in the rate controller: report once the gyro furthest from the others
 	void checkGyroOutlier(const sensors_status_imu_s &status);
 
 	// VehicleIMU publishes an IMU only while both of its sensors are enabled, so disabling
@@ -207,6 +207,12 @@ private:
 	DEFINE_PARAMETERS(
 		(ParamInt<px4::params::SENS_IMU_MODE>) _param_sens_imu_mode
 	)
+
+	// SENS_IMU_MODE 0 and 3: the EKF2 selector picks the IMU instead of the sensors module
+	bool ekfSelectsImu() const { return (_param_sens_imu_mode.get() == 0) || (_param_sens_imu_mode.get() == 3); }
+
+	// SENS_IMU_MODE 2 and 3: the rate controller flies on the median of all gyros
+	bool gyroMedianEnabled() const { return (_param_sens_imu_mode.get() == 2) || (_param_sens_imu_mode.get() == 3); }
 };
 
 } /* namespace sensors */

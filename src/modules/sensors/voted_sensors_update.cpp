@@ -227,7 +227,7 @@ void VotedSensorsUpdate::imuPoll(struct sensor_combined_s &raw)
 		_accel.voter.get_best(time_now_us, &accel_best_index);
 		_gyro.voter.get_best(time_now_us, &gyro_best_index);
 
-		if (!_param_sens_imu_mode.get() && ((_selection.timestamp != 0) || (_sensor_selection_sub.updated()))) {
+		if (ekfSelectsImu() && ((_selection.timestamp != 0) || (_sensor_selection_sub.updated()))) {
 			// use sensor_selection to find best
 			if (_sensor_selection_sub.update(&_selection)) {
 				// reset inconsistency checks against primary
@@ -248,7 +248,7 @@ void VotedSensorsUpdate::imuPoll(struct sensor_combined_s &raw)
 			}
 
 		} else {
-			// use sensor voter to find best if SENS_IMU_MODE is enabled or ORB_ID(sensor_selection) has never published
+			// use sensor voter to find best if the sensors module selects the IMU or ORB_ID(sensor_selection) has never published
 			checkFailover(_accel, "Accel", events::px4::enums::sensor_type_t::accel);
 			checkFailover(_gyro, "Gyro", events::px4::enums::sensor_type_t::gyro);
 		}
@@ -300,7 +300,7 @@ void VotedSensorsUpdate::imuPoll(struct sensor_combined_s &raw)
 	}
 
 	// publish sensor selection if changed
-	if (_param_sens_imu_mode.get() || (_selection.timestamp == 0)) {
+	if (!ekfSelectsImu() || (_selection.timestamp == 0)) {
 		if (_selection_changed) {
 			// don't publish until selected IDs are valid
 			if (_selection.accel_device_id > 0 && _selection.gyro_device_id > 0) {
@@ -406,7 +406,7 @@ void VotedSensorsUpdate::checkGyroOutlier(const sensors_status_imu_s &status)
 		/* EVENT
 		 * @description
 		 * The gyro disagrees with the other gyros and the rate controller outvotes it with their median.
-		 * The estimator keeps using it while it is the selected IMU.
+		 * The estimator does not use the median.
 		 * A fault of a second gyro can no longer be outvoted: land and check the system.
 		 */
 		events::send<uint8_t>(events::ID("sensor_imu_gyro_outlier"), events::Log::Warning,
@@ -493,7 +493,7 @@ void VotedSensorsUpdate::sensorsPoll(sensor_combined_s &raw)
 		}
 	}
 
-	if (_param_sens_imu_mode.get() == 2) {
+	if (gyroMedianEnabled()) {
 		checkGyroOutlier(status);
 	}
 

@@ -66,8 +66,8 @@ Sensors::Sensors(bool hil_enabled) :
 
 #if defined(CONFIG_SENSORS_VEHICLE_ANGULAR_VELOCITY)
 
-	// SENS_IMU_MODE 2 filters every gyro instead, see InitializeVehicleIMU()
-	if (_param_sens_imu_mode.get() != 2) {
+	// with the gyro median every gyro is filtered instead, see InitializeVehicleIMU()
+	if (!gyroMedianEnabled()) {
 		_vehicle_angular_velocity.Start();
 	}
 
@@ -406,10 +406,9 @@ void Sensors::InitializeVehicleIMU()
 			uORB::Subscription gyro_sub{ORB_ID(sensor_gyro), i};
 
 			if (accel_sub.advertised() && gyro_sub.advertised()) {
-				// if the sensors module is responsible for voting (SENS_IMU_MODE 1) then run every VehicleIMU in the same WQ
+				// if the sensors module is responsible for voting (SENS_IMU_MODE 1 and 2) then run every VehicleIMU in the same WQ
 				//   otherwise each VehicleIMU runs in a corresponding INSx WQ
-				const bool multi_mode = (_param_sens_imu_mode.get() == 0);
-				const px4::wq_config_t &wq_config = multi_mode ? px4::ins_instance_to_wq(i) : px4::wq_configurations::INS0;
+				const px4::wq_config_t &wq_config = ekfSelectsImu() ? px4::ins_instance_to_wq(i) : px4::wq_configurations::INS0;
 
 				VehicleIMU *imu = new VehicleIMU(i, i, i, wq_config);
 
@@ -420,8 +419,8 @@ void Sensors::InitializeVehicleIMU()
 
 #if defined(CONFIG_SENSORS_VEHICLE_ANGULAR_VELOCITY)
 
-						// SENS_IMU_MODE 2 runs the full gyro filter chain on every IMU and flies on their median
-						if (_param_sens_imu_mode.get() == 2) {
+						// the gyro median runs the full gyro filter chain on every IMU and flies on their median
+						if (gyroMedianEnabled()) {
 							_vehicle_angular_velocity_imu_list[i] = new VehicleAngularVelocity(i);
 
 							if (_vehicle_angular_velocity_imu_list[i] != nullptr) {
@@ -716,7 +715,7 @@ int Sensors::print_status()
 
 #if defined(CONFIG_SENSORS_VEHICLE_ANGULAR_VELOCITY)
 
-	if (_param_sens_imu_mode.get() != 2) {
+	if (!gyroMedianEnabled()) {
 		PX4_INFO_RAW("\n");
 		_vehicle_angular_velocity.PrintStatus();
 	}

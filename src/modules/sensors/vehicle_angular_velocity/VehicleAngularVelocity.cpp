@@ -210,7 +210,7 @@ void VehicleAngularVelocity::SensorBiasUpdate(bool force)
 {
 	if (_imu_instance >= 0) {
 		// every gyro removes its own estimated bias before the median: EKF2 estimates the bias of the selected IMU,
-		// with EKF2_MULTI_IMU of every IMU (instances 0 to 3 run on the first magnetometer, one per IMU)
+		// with SENS_IMU_MODE 3 and EKF2_MULTI_IMU of every IMU (instances 0 to 3 run on the first magnetometer, one per IMU)
 		if (_estimator_sensor_bias_subs.updated() || force) {
 			bool found = false;
 

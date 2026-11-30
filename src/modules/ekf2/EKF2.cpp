@@ -2913,8 +2913,8 @@ int EKF2::task_spawn(int argc, char *argv[])
 	int32_t sens_imu_mode = 1;
 	param_get(param_find("SENS_IMU_MODE"), &sens_imu_mode);
 
-	if (sens_imu_mode == 0) {
-		// ekf selector requires SENS_IMU_MODE = 0
+	if ((sens_imu_mode == 0) || (sens_imu_mode == 3)) {
+		// ekf selector requires SENS_IMU_MODE 0 or 3
 		multi_mode = true;
 
 		// IMUs (1 - MAX_NUM_IMUS supported)
