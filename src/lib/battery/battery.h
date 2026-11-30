@@ -214,6 +214,7 @@ private:
 	uint16_t _motor_failure_mask{0};
 	float _time_since_reset_s{NAN}; ///< time since the last time-remaining reset, NAN if none is active
 	float _reset_min_current_a{0.f}; ///< lower bound for the current average until the reset is completed
+	float _reset_charge_as{0.f}; ///< [As] charge drawn in the averaging window of the reset
 	hrt_abstime _last_unconnected_timestamp{0};
 
 	// Internal Resistance estimation
@@ -242,4 +243,5 @@ private:
 	static constexpr float BAT_TEMP_MAX = 100.0f;
 	static constexpr float CURRENT_AVERAGE_TIME_CONSTANT_S = 50.f;
 	static constexpr float RESET_HOLD_TIME_S = 2.f; ///< [s] hold the current average through the load spike following the event
+	static constexpr float RESET_AVERAGING_TIME_S = 2.f; ///< [s] window after the hold whose mean current the average is reset to
 };

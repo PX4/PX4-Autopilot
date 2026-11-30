@@ -463,6 +463,7 @@ void Battery::resetTimeRemainingEstimate(float min_current_a)
 {
 	_time_since_reset_s = 0.f;
 	_reset_min_current_a = min_current_a;
+	_reset_charge_as = 0.f;
 	_current_average_filter_a.reset(fmaxf(_current_average_filter_a.getState(), min_current_a));
 }
 
@@ -473,17 +474,17 @@ void Battery::updateCurrentAverage(float current_a)
 	}
 
 	if (PX4_ISFINITE(_time_since_reset_s)) {
-		// after a reset, hold the average through the current spike, then use the cumulative mean of the samples since
-		// until its window reaches the filter time constant, where it continues seamlessly, never below the given minimum
+		// after a reset, hold the average through the load spike, then set it once to the mean current of a short window,
+		// never below the given minimum, and continue filtering from there
 		_time_since_reset_s += _dt;
-		const float averaging_time_s = _time_since_reset_s - RESET_HOLD_TIME_S;
 
-		if (averaging_time_s > FLT_EPSILON) {
-			const float alpha = math::min(_dt / averaging_time_s, 1.f);
-			const float state = _current_average_filter_a.getState();
-			_current_average_filter_a.reset(fmaxf(state + alpha * (fmaxf(current_a, 0.f) - state), _reset_min_current_a));
+		if (_time_since_reset_s > RESET_HOLD_TIME_S) {
+			// only the part of this sample's interval that lies in the window
+			const float window_time_s = _time_since_reset_s - RESET_HOLD_TIME_S;
+			_reset_charge_as += fmaxf(current_a, 0.f) * math::min(_dt, window_time_s);
 
-			if (averaging_time_s >= CURRENT_AVERAGE_TIME_CONSTANT_S) {
+			if (window_time_s >= RESET_AVERAGING_TIME_S) {
+				_current_average_filter_a.reset(fmaxf(_reset_charge_as / window_time_s, _reset_min_current_a));
 				_time_since_reset_s = NAN;
 			}
 		}
