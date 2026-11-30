@@ -779,6 +779,7 @@ private:
 #endif // CONFIG_EKF2_DRAG_FUSION
 
 	void resetVelocityTo(const Vector3f &vel, const Vector3f &new_vel_var);
+	void resetVelocityTo2D(const Vector2f &vel, const Vector2f &new_vel_var);
 
 	void resetHorizontalVelocityTo(const Vector2f &new_horz_vel, const Vector2f &new_horz_vel_var);
 	void resetHorizontalVelocityTo(const Vector2f &new_horz_vel, float vel_var) { resetHorizontalVelocityTo(new_horz_vel, Vector2f(vel_var, vel_var)); }
@@ -984,8 +985,9 @@ private:
 
 #if defined(CONFIG_EKF2_WHEEL_ENCODERS)
 	void controlWheelEncoderFusion(const imuSample &imu_delayed);
-	void fuseWheelEncoders(const wheelEncoderSample &sample, const imuSample &imu_delayed);
+	void fuseWheelEncoders(const wheelEncoderSample &sample, const imuSample &imu_delayed, const bool force_reset);
 	void stopWheelEncoderFusion();
+	void resetVelocityToWheelEnc(estimator_aid_source2d_s &aid_src);
 #endif // CONFIG_EKF2_WHEEL_ENCODERS
 
 #if defined(CONFIG_EKF2_MAGNETOMETER)

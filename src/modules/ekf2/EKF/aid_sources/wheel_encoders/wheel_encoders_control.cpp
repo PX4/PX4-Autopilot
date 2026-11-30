@@ -48,8 +48,10 @@ void Ekf::controlWheelEncoderFusion(const imuSample &imu_delayed)
 	const bool data_ready = _wheel_encoder_buffer->pop_first_older_than(
 					imu_delayed.time_us, &sample_delayed);
 
+	const bool force_reset = true;
+
 	if (data_ready) {
-		fuseWheelEncoders(sample_delayed, imu_delayed);
+		fuseWheelEncoders(sample_delayed, imu_delayed, force_reset);
 
 	} else {
 		// Debug: why is data not ready?
@@ -59,12 +61,30 @@ void Ekf::controlWheelEncoderFusion(const imuSample &imu_delayed)
 	}
 
 	if (_control_status.flags.fuse_wheel
-	    && isTimedOut(_aid_src_wheel_encoders.time_last_fuse, 2 * WHEEL_MAX_INTERVAL)) {
-		stopWheelEncoderFusion();
+	    && isTimedOut(_aid_src_wheel_encoders.time_last_fuse, WHEEL_MAX_INTERVAL)) {
+
+		if (force_reset) {
+			ECL_WARN("Wheel Encoder fusion timeout, resetting");
+			resetVelocityToWheelEnc(_aid_src_wheel_encoders);
+
+		} else {
+			stopWheelEncoderFusion();
+
+		}
+
 	}
 }
 
-void Ekf::fuseWheelEncoders(const wheelEncoderSample &sample, const imuSample &imu)
+void Ekf::resetVelocityToWheelEnc(estimator_aid_source2d_s &aid_src)
+{
+	_information_events.flags.reset_vel_to_wheel = true;
+	resetVelocityTo2D(Vector2f(aid_src.observation[0], aid_src.observation[1]), Vector2f(aid_src.observation_variance));
+
+	resetAidSourceStatusZeroInnovation(aid_src);
+}
+
+
+void Ekf::fuseWheelEncoders(const wheelEncoderSample &sample, const imuSample &imu, const bool force_reset)
 {
 	// Input sample.delta_sr/sl are now linear velocities in m/s
 	const float v_body_x = (sample.delta_sr + sample.delta_sl) / 2.0f;
@@ -88,7 +108,7 @@ void Ekf::fuseWheelEncoders(const wheelEncoderSample &sample, const imuSample &i
 	// Artificially inflate the variance if we are stationary
 	if (v_body_x < 0.1f) {
 		const float noise_scale = 1.f / (v_body_x + 0.0001f);
-		R_val = fmaxf(sqrt(_params.ekf2_wheel_noise), 1e-3f * noise_scale);
+		R_val = fmaxf(sq(_params.ekf2_wheel_noise), 1e-3f * noise_scale);
 	}
 
 	const Vector2f R(R_val, R_val);

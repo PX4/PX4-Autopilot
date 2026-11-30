@@ -673,6 +673,7 @@ bool yaw_aligned_to_imu_gps     :
 bool reset_pos_to_ext_obs       :
 		1; ///< 17 - true when horizontal position was reset to an external observation while deadreckoning
 		bool reset_wind_to_ext_obs  : 1; ///< 18 - true when wind states were reset to an external observation
+		bool reset_vel_to_wheel     : 1; ///< 19 - true when velocity states are reset to wheel encoders
 	} flags;
 	uint32_t value;
 };
