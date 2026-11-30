@@ -1,0 +1,28 @@
+#!/bin/sh
+#
+# BOTWING-H743 board specific defaults
+#------------------------------------------------------------------------------
+
+# Battery sensing — adjust these to match your voltage divider resistors
+param set-default BAT1_V_DIV 11.0
+param set-default BAT1_A_PER_V 40.0
+
+# Disable IMU thermal control (no heater on this board)
+param set-default SENS_EN_THERMAL 0
+
+# No PX4IO on this board
+param set-default SYS_USE_IO 0
+
+# EKF2 — enable GPS fusion
+param set-default EKF2_GPS_CTRL 7
+
+# ICM-42688 rotation YAW_180
+#param set-default CAL_GYRO0_ROT 4
+#param set-default CAL_ACC0_ROT 4
+
+#param set COM_RCL_EXCEPT 7
+#param set NAV_RCL_ACT 0
+#param set COM_RC_IN_MODE 1
+#param set COM_RCL_EXCEPT 7
+#param set NAV_RCL_ACT 0
+#param set COM_RC_IN_MODE 1
