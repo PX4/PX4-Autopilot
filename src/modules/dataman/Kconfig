@@ -36,7 +36,7 @@ config NUM_FENCE_ITEMS_SUPPORTED
 	range 3 65535
 	---help---
 		This limit sizes the geofence storage. It counts the items of both fence levels:
-		polygon vertices, circles, fence level items and the return point. It is also the
+		polygon vertices, circles, fence action items and the return point. It is also the
 		largest polygon. Each item costs 72 bytes of dataman storage (RAM on boards without
 		persistent storage or with `SYS_DM_BACKEND` set to RAM storage) and 8 bytes of RAM
 		in the Return geofence avoidance planner.

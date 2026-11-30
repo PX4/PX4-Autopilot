@@ -33,13 +33,15 @@ These services are known to be supported in some form:
 - [Message Signing](../mavlink/message_signing.md) ([MAVLink spec](https://mavlink.io/en/guide/message_signing.html))
 - [Mission Protocol](https://mavlink.io/en/services/mission.html)
   - <a id="contingency_geofence"></a>Fence items (`MAV_MISSION_TYPE_FENCE`) can be marked as [contingency geofence](../config/safety.md#contingency-geofence) areas.
-    A fence level item in front of a polygon or circle sets its level: `MAV_CMD_NAV_FENCE_LEVEL` (`5006`, proposed in [mavlink/mavlink#2681](https://github.com/mavlink/mavlink/pull/2681)) in `MAV_FRAME_MISSION`, with `param1` `0` for the emergency geofence and `1` for the contingency geofence.
-    It applies to the next area only, and an area without one is an emergency geofence area.
-    Other `param1` values, NaN included, are rejected with `MAV_MISSION_INVALID_PARAM1`.
-    A level item in another frame or between the vertices of a polygon is rejected too, and the previous plan then stays active.
-    Put the emergency geofence areas first: a ground station without support stops reading a downloaded plan at the first level item.
-    The plan holds up to 64 items, level items included (board option `CONFIG_NUM_FENCE_ITEMS_SUPPORTED`).
-    Level items are returned when the fence is downloaded.
+    A fence action item in front of a polygon or circle sets its breach action: `MAV_CMD_NAV_SET_FENCE_ACTION` (`5006`, proposed in [mavlink/mavlink#2698](https://github.com/mavlink/mavlink/pull/2698)).
+    In `param1`, PX4 supports the two actions configured on the vehicle: `MAV_FENCE_ACTION_DEFAULT` (`0` or NaN) for the emergency geofence ([GF_ACTION](../advanced_config/parameter_reference.md#GF_ACTION)) and `MAV_FENCE_ACTION_CONTINGENCY` (`9`) for the contingency geofence ([GF_CONT_ACTION](../advanced_config/parameter_reference.md#GF_CONT_ACTION)).
+    The item applies to the next area only, and an area without one is an emergency geofence area.
+    Other actions are rejected with `MAV_MISSION_INVALID_PARAM1`, and fallback actions (`param2` and `param3`) other than `MAV_FENCE_ACTION_DEFAULT` with `MAV_MISSION_INVALID_PARAM2` or `MAV_MISSION_INVALID_PARAM3`.
+    The item has no location: any frame is accepted, with x, y and z left at 0.
+    An action item between the vertices of a polygon is rejected with `MAV_MISSION_INVALID`.
+    Put the emergency geofence areas first: a ground station without support stops reading a downloaded plan at the first action item.
+    The plan holds up to 64 items, action items included (board option `CONFIG_NUM_FENCE_ITEMS_SUPPORTED`).
+    Action items are returned when the fence is downloaded, in `MAV_FRAME_MISSION` with `param1` `0` or `9`.
 - [Offboard Control Protocol](https://mavlink.io/en/services/offboard_control.html)
 - [Remote ID](../peripherals/remote_id.md) ([Open Drone ID Protocol](https://mavlink.io/en/services/opendroneid.html))
 - [Parameter Protocol](https://mavlink.io/en/services/parameter.html)
