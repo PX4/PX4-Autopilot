@@ -128,9 +128,6 @@
 #define RC_SERIAL_PORT          "/dev/ttyS5"
 #define BOARD_SUPPORTS_RC_SERIAL_PORT_OUTPUT
 
-#define GPIO_I2C2_DRDY1_SPL06      /* PD0  */  (GPIO_INPUT|GPIO_FLOAT|GPIO_EXTI|GPIO_PORTD|GPIO_PIN0)
-#define GPIO_I2C2_DRDY1_SPA06      /* PD0  */  (GPIO_INPUT|GPIO_FLOAT|GPIO_EXTI|GPIO_PORTD|GPIO_PIN0)
-
 
 /* SD Card */
 #define SDIO_SLOTNO             0  /* Only one slot */
