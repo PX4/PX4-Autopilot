@@ -1,25 +1,32 @@
 # Modules Reference: Distance Sensor (Driver)
 
+::: info
+**This page is [auto-generated](https://github.com/PX4/PX4-Autopilot/blob/main/Tools/px4moduledoc/markdownout.py) from the source code** using the build command: `make module_documentation`.
+Do not edit it directly; fix the module documentation in the [PX4-Autopilot](https://github.com/PX4/PX4-Autopilot) source instead.
+:::
+
 ## afbrs50
 
 Source: [drivers/distance_sensor/broadcom/afbrs50](https://github.com/PX4/PX4-Autopilot/tree/main/src/drivers/distance_sensor/broadcom/afbrs50)
 
 ### Description
 
-Driver for the Broadcom AFBRS50.
+Driver for the Broadcom AFBR-S50 time-of-flight rangefinder.
 
 ### Examples
 
-Attempt to start driver on a specified serial device.
-
 ```
 afbrs50 start
-```
-
-Stop driver
-
-```
 afbrs50 stop
+```
+
+Run an absolute range offset calibration against a flat target at a known
+distance (in meters), then check the result. Offsets persist to
+SENS_AFBR_OFS_LO/HI and are re-applied at startup.
+
+```
+afbrs50 cal start 0.3
+afbrs50 cal status
 ```
 
 ### Usage {#afbrs50_usage}
@@ -27,10 +34,14 @@ afbrs50 stop
 ```
 afbrs50 <command> [arguments...]
  Commands:
-   start         Start driver
-     -d <val>    Serial device
+   start
 
-   stop          Stop driver
+   cal           Range offset calibration: cal start <distance_m> | status |
+                 stop
+
+   stop
+
+   status        print status info
 ```
 
 ## gy_us42
@@ -43,8 +54,10 @@ Source: [drivers/distance_sensor/gy_us42](https://github.com/PX4/PX4-Autopilot/t
 gy_us42 <command> [arguments...]
  Commands:
    start
-     [-I]        Internal I2C bus(es)
-     [-X]        External I2C bus(es)
+     [-I]        Internal I2C bus(es) (onboard sensors; shared bus only if -b is
+                 given)
+     [-X]        External I2C bus(es) (connector sensors, including shared
+                 buses)
      [-b <val>]  board-specific bus (default=all) (external SPI: n-th bus
                  (default=1))
      [-f <val>]  bus frequency in kHz
@@ -155,8 +168,10 @@ Setup/usage information: https://docs.px4.io/main/en/sensor/sfxx_lidar.html
 lightware_laser_i2c <command> [arguments...]
  Commands:
    start
-     [-I]        Internal I2C bus(es)
-     [-X]        External I2C bus(es)
+     [-I]        Internal I2C bus(es) (onboard sensors; shared bus only if -b is
+                 given)
+     [-X]        External I2C bus(es) (connector sensors, including shared
+                 buses)
      [-b <val>]  board-specific bus (default=all) (external SPI: n-th bus
                  (default=1))
      [-f <val>]  bus frequency in kHz
@@ -259,8 +274,10 @@ Setup/usage information: https://docs.px4.io/main/en/sensor/lidar_lite.html
 ll40ls <command> [arguments...]
  Commands:
    start
-     [-I]        Internal I2C bus(es)
-     [-X]        External I2C bus(es)
+     [-I]        Internal I2C bus(es) (onboard sensors; shared bus only if -b is
+                 given)
+     [-X]        External I2C bus(es) (connector sensors, including shared
+                 buses)
      [-b <val>]  board-specific bus (default=all) (external SPI: n-th bus
                  (default=1))
      [-f <val>]  bus frequency in kHz
@@ -313,8 +330,10 @@ Source: [drivers/distance_sensor/mappydot](https://github.com/PX4/PX4-Autopilot/
 mappydot <command> [arguments...]
  Commands:
    start
-     [-I]        Internal I2C bus(es)
-     [-X]        External I2C bus(es)
+     [-I]        Internal I2C bus(es) (onboard sensors; shared bus only if -b is
+                 given)
+     [-X]        External I2C bus(es) (connector sensors, including shared
+                 buses)
      [-b <val>]  board-specific bus (default=all) (external SPI: n-th bus
                  (default=1))
      [-f <val>]  bus frequency in kHz
@@ -335,8 +354,10 @@ Source: [drivers/distance_sensor/mb12xx](https://github.com/PX4/PX4-Autopilot/tr
 mb12xx <command> [arguments...]
  Commands:
    start
-     [-I]        Internal I2C bus(es)
-     [-X]        External I2C bus(es)
+     [-I]        Internal I2C bus(es) (onboard sensors; shared bus only if -b is
+                 given)
+     [-X]        External I2C bus(es) (connector sensors, including shared
+                 buses)
      [-b <val>]  board-specific bus (default=all) (external SPI: n-th bus
                  (default=1))
      [-f <val>]  bus frequency in kHz
@@ -382,6 +403,43 @@ pga460 <command> [arguments...]
    help
 ```
 
+## ptgl100
+
+Source: [drivers/distance_sensor/ptgl100](https://github.com/PX4/PX4-Autopilot/tree/main/src/drivers/distance_sensor/ptgl100)
+
+### Description
+
+Serial driver for the JRT PTGL-100 laser rangefinder (460800 baud, 8N1).
+Set SENS_PTGL100_CFG to an unused serial port and reboot to start automatically.
+SENS_PTGL100_ROT selects orientation (downward by default).
+
+Publishes distance_sensor for MAVLink DISTANCE_SENSOR and the default ULog profile.
+Use `listener distance_sensor` to view data, and `ptgl100 status` for its instance.
+Uses the revised 0x68/0x69 protocol with 24-bit distances in millimetres.
+
+### Examples
+
+```
+ptgl100 start -d /dev/ttyS1
+ptgl100 status
+ptgl100 stop
+```
+
+### Usage {#ptgl100_usage}
+
+```
+ptgl100 <command> [arguments...]
+ Commands:
+   start
+     -d <val>    Serial device
+     [-R <val>]  Sensor rotation
+                 default: 25
+
+   stop
+
+   status        print status info
+```
+
 ## sony_asdt1
 
 Source: [drivers/distance_sensor/sony](https://github.com/PX4/PX4-Autopilot/tree/main/src/drivers/distance_sensor/sony)
@@ -424,8 +482,10 @@ Source: [drivers/distance_sensor/srf02](https://github.com/PX4/PX4-Autopilot/tre
 srf02 <command> [arguments...]
  Commands:
    start
-     [-I]        Internal I2C bus(es)
-     [-X]        External I2C bus(es)
+     [-I]        Internal I2C bus(es) (onboard sensors; shared bus only if -b is
+                 given)
+     [-X]        External I2C bus(es) (connector sensors, including shared
+                 buses)
      [-b <val>]  board-specific bus (default=all) (external SPI: n-th bus
                  (default=1))
      [-f <val>]  bus frequency in kHz
@@ -486,8 +546,10 @@ Setup/usage information: https://docs.px4.io/main/en/sensor/rangefinders.html#te
 teraranger <command> [arguments...]
  Commands:
    start
-     [-I]        Internal I2C bus(es)
-     [-X]        External I2C bus(es)
+     [-I]        Internal I2C bus(es) (onboard sensors; shared bus only if -b is
+                 given)
+     [-X]        External I2C bus(es) (connector sensors, including shared
+                 buses)
      [-b <val>]  board-specific bus (default=all) (external SPI: n-th bus
                  (default=1))
      [-f <val>]  bus frequency in kHz
@@ -512,8 +574,10 @@ Source: [drivers/distance_sensor/tf02pro](https://github.com/PX4/PX4-Autopilot/t
 tf02pro <command> [arguments...]
  Commands:
    start
-     [-I]        Internal I2C bus(es)
-     [-X]        External I2C bus(es)
+     [-I]        Internal I2C bus(es) (onboard sensors; shared bus only if -b is
+                 given)
+     [-X]        External I2C bus(es) (connector sensors, including shared
+                 buses)
      [-b <val>]  board-specific bus (default=all) (external SPI: n-th bus
                  (default=1))
      [-f <val>]  bus frequency in kHz
@@ -619,8 +683,10 @@ Source: [drivers/distance_sensor/vl53l0x](https://github.com/PX4/PX4-Autopilot/t
 vl53l0x <command> [arguments...]
  Commands:
    start
-     [-I]        Internal I2C bus(es)
-     [-X]        External I2C bus(es)
+     [-I]        Internal I2C bus(es) (onboard sensors; shared bus only if -b is
+                 given)
+     [-X]        External I2C bus(es) (connector sensors, including shared
+                 buses)
      [-b <val>]  board-specific bus (default=all) (external SPI: n-th bus
                  (default=1))
      [-f <val>]  bus frequency in kHz
@@ -645,8 +711,10 @@ Source: [drivers/distance_sensor/vl53l1x](https://github.com/PX4/PX4-Autopilot/t
 vl53l1x <command> [arguments...]
  Commands:
    start
-     [-I]        Internal I2C bus(es)
-     [-X]        External I2C bus(es)
+     [-I]        Internal I2C bus(es) (onboard sensors; shared bus only if -b is
+                 given)
+     [-X]        External I2C bus(es) (connector sensors, including shared
+                 buses)
      [-b <val>]  board-specific bus (default=all) (external SPI: n-th bus
                  (default=1))
      [-f <val>]  bus frequency in kHz

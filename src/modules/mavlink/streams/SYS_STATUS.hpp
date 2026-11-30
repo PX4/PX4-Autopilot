@@ -101,6 +101,11 @@ private:
 		    || (msg.onboard_control_sensors_health_extended & mav_sensor) == 0) {
 			msg.onboard_control_sensors_enabled_extended |= mav_sensor;
 		}
+
+		if ((msg.onboard_control_sensors_present_extended & mav_sensor)
+		    || (msg.onboard_control_sensors_enabled_extended & mav_sensor)) {
+			msg.onboard_control_sensors_present |= MAV_SYS_STATUS_EXTENSION_USED;
+		}
 	}
 
 	bool send() override
@@ -137,12 +142,21 @@ private:
 
 			mavlink_sys_status_t msg{};
 
+			msg.onboard_control_sensors_present |= MAV_SYS_STATUS_SENSOR_MOTOR_OUTPUTS;
+			msg.onboard_control_sensors_health |= MAV_SYS_STATUS_SENSOR_MOTOR_OUTPUTS;
+
+			// Commander also reports safety off when the interlock is disabled.
+			// Button availability does not cover MAVLink-only safety.
+			if (status.safety_off) {
+				msg.onboard_control_sensors_enabled |= MAV_SYS_STATUS_SENSOR_MOTOR_OUTPUTS;
+			}
+
 			if (health_report.can_arm_mode_flags & (1u << status.nav_state)) {
 				msg.onboard_control_sensors_health |= MAV_SYS_STATUS_PREARM_CHECK;
 			}
 
 			fillOutComponent(health_report, MAV_SYS_STATUS_SENSOR_BATTERY, health_component_t::battery, msg);
-			fillOutComponent(health_report, MAV_SYS_STATUS_SENSOR_MOTOR_OUTPUTS, health_component_t::motors_escs, msg);
+			fillOutComponent(health_report, MAV_SYS_STATUS_SENSOR_PROPULSION, health_component_t::motors_escs, msg);
 			fillOutComponent(health_report, MAV_SYS_STATUS_RECOVERY_SYSTEM, health_component_t::parachute, msg);
 			fillOutComponent(health_report, MAV_SYS_STATUS_SENSOR_3D_ACCEL, health_component_t::accel, msg);
 			fillOutComponent(health_report, MAV_SYS_STATUS_SENSOR_3D_GYRO, health_component_t::gyro, msg);
@@ -158,6 +172,7 @@ private:
 			fillOutComponent(health_report, MAV_SYS_STATUS_SENSOR_ABSOLUTE_PRESSURE, health_component_t::absolute_pressure, msg);
 			fillOutComponent(health_report, MAV_SYS_STATUS_SENSOR_DIFFERENTIAL_PRESSURE, health_component_t::differential_pressure,
 					 msg);
+			fillOutComponent(health_report, MAV_SYS_STATUS_SENSOR_LASER_POSITION, health_component_t::distance_sensor, msg);
 
 			msg.load = cpuload.load * 1000.0f;
 

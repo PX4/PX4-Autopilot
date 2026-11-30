@@ -125,6 +125,7 @@ add_custom_command(
 		${romfs_copy_files}
 		${jinja_templates}
 		${module_config_files}
+		${PX4_BINARY_DIR}/px4_boardconfig.h
 		${romfs_cmake_files}
 		${PX4_SOURCE_DIR}/Tools/px_process_airframes.py
 		${PX4_SOURCE_DIR}/Tools/px4airframes/markdownout.py
@@ -133,6 +134,7 @@ add_custom_command(
 		${PX4_SOURCE_DIR}/Tools/px4airframes/srcscanner.py
 		${PX4_SOURCE_DIR}/Tools/px4airframes/xmlout.py
 		${PX4_SOURCE_DIR}/Tools/serial/generate_config.py
+		${PX4_SOURCE_DIR}/Tools/module_config/output_groups_from_timer_config.py
 	)
 
 
@@ -153,7 +155,8 @@ add_custom_command(
 	COMMAND ${PYTHON_EXECUTABLE} ${PX4_SOURCE_DIR}/Tools/serial/generate_config.py
 		--rc-dir ${romfs_gen_root_dir}/init.d
 		--serial-ports ${board_serial_ports} ${added_arguments}
-		--config-files ${module_config_files} #--verbose
+		--config-files ${module_config_files}
+		--board-config ${BOARD_CONFIG} #--verbose
 	COMMAND ${PYTHON_EXECUTABLE} ${PX4_SOURCE_DIR}/Tools/filepaths/generate_config.py
 		--rc-dir ${romfs_gen_root_dir}/init.d
 		--params-file ${CONFIG_BOARD_PARAM_FILE}
@@ -257,12 +260,13 @@ set(OPTIONAL_BOARD_EXTRAS)
 file(GLOB OPTIONAL_BOARD_EXTRAS ${PX4_BOARD_DIR}/extras/*)
 
 # bootloader (optional)
-#  - if systemcmds/bl_update included and board bootloader available then generate rc.board_bootloader_upgrade and copy bootloader binary
+#  - if systemcmds/bl_update included and board bootloader available then copy bootloader binary
+#  - and generate rc.board_bootloader_upgrade for px4fmu_common, the only rcS that runs it
 #  - otherwise remove bootloader binary from extras in final ROMFS
 foreach(board_extra_file ${OPTIONAL_BOARD_EXTRAS})
 	file(RELATIVE_PATH extra_file_base_name ${PX4_BOARD_DIR}/extras/ ${board_extra_file})
 	if(${extra_file_base_name} MATCHES "${PX4_BOARD_VENDOR}_${PX4_BOARD_MODEL}_bootloader.bin")
-		if(CONFIG_SYSTEMCMDS_BL_UPDATE)
+		if(CONFIG_SYSTEMCMDS_BL_UPDATE AND ("${config_romfs_root}" STREQUAL "px4fmu_common"))
 			# generate rc.board_bootloader_upgrade
 			set(BOARD_FIRMWARE_BIN "${PX4_BOARD_VENDOR}_${PX4_BOARD_MODEL}_bootloader.bin")
 			message(STATUS "ROMFS:  Adding platforms/nuttx/init/rc.board_bootloader_upgrade -> /etc/init.d/rc.board_bootloader_upgrade")
@@ -288,17 +292,61 @@ foreach(board_extra_file ${OPTIONAL_BOARD_EXTRAS})
 			list(APPEND extras_dependencies
 				rc.board_bootloader_upgrade.stamp
 			)
-		else()
+		elseif(NOT CONFIG_SYSTEMCMDS_BL_UPDATE)
 			# remove bootloader from extras
 			list(REMOVE_ITEM OPTIONAL_BOARD_EXTRAS ${board_extra_file})
 		endif()
+	elseif(${extra_file_base_name} MATCHES "_io-v[0-9]+_default\\.bin$")
+		# px4io firmware is not kept in the tree, see CONFIG_BOARD_IO below
+		file(RELATIVE_PATH extra_file_relative_source ${PX4_SOURCE_DIR} ${board_extra_file})
+		message(FATAL_ERROR "Delete ${extra_file_relative_source}: the px4io firmware is built from source "
+			"for CONFIG_BOARD_IO and must not be committed.")
 	endif()
 endforeach()
+
+# px4io firmware (optional)
+#  - built from source for CONFIG_BOARD_IO, once per checkout, in build/px4io/<CONFIG_BOARD_IO>/
+#  - the build runs on every build of this target so that IO source changes reach the ROMFS,
+#    the ROMFS is only regenerated when the IO binary changed
+if(CONFIG_DRIVERS_PX4IO AND CONFIG_BOARD_IO)
+	if(NOT CONFIG_BOARD_IO MATCHES "^([^_]+)_(.+)_([^_]+)$")
+		message(FATAL_ERROR "BOARD_IO '${CONFIG_BOARD_IO}' is not of the form <vendor>_<model>_<label>")
+	endif()
+	set(px4io_firmware_bin ${PX4_SOURCE_DIR}/build/px4io/${CONFIG_BOARD_IO}/build/${CONFIG_BOARD_IO}.bin)
+	message(STATUS "ROMFS:  Adding px4io firmware ${CONFIG_BOARD_IO} -> /etc/extras/${CONFIG_BOARD_IO}.bin")
+
+	add_custom_target(px4io_firmware
+		COMMAND ${CMAKE_COMMAND}
+			-DPX4_SOURCE_DIR=${PX4_SOURCE_DIR}
+			-DBOARD_IO=${CONFIG_BOARD_IO}
+			-DPYTHON_EXECUTABLE=${PYTHON_EXECUTABLE}
+			-P ${PX4_SOURCE_DIR}/platforms/nuttx/cmake/px4io_firmware_build.cmake
+		BYPRODUCTS ${px4io_firmware_bin}
+		COMMENT "ROMFS: building px4io firmware ${CONFIG_BOARD_IO}"
+		VERBATIM
+	)
+
+	add_custom_command(
+		OUTPUT
+			${romfs_gen_root_dir}/extras/${CONFIG_BOARD_IO}.bin
+			${CONFIG_BOARD_IO}.bin.stamp
+		COMMAND ${CMAKE_COMMAND} -E copy_if_different ${px4io_firmware_bin} ${romfs_gen_root_dir}/extras/${CONFIG_BOARD_IO}.bin
+		COMMAND ${CMAKE_COMMAND} -E touch ${CONFIG_BOARD_IO}.bin.stamp
+		DEPENDS
+			${px4io_firmware_bin}
+			romfs_copy.stamp
+		COMMENT "ROMFS: copying px4io firmware ${CONFIG_BOARD_IO}"
+	)
+
+	list(APPEND extras_dependencies
+		${CONFIG_BOARD_IO}.bin.stamp
+	)
+endif()
 
 foreach(board_extra_file ${OPTIONAL_BOARD_EXTRAS})
 
 	if(EXISTS "${board_extra_file}")
-		file(RELATIVE_PATH extra_file_base_name ${PX4_BOARD_DIR}/extras/ ${board_extra_file})
+		get_filename_component(extra_file_base_name ${board_extra_file} NAME)
 		file(RELATIVE_PATH extra_file_relative_source ${PX4_SOURCE_DIR} ${board_extra_file})
 		message(STATUS "ROMFS:  Adding ${extra_file_relative_source} -> /etc/extras/${extra_file_base_name}")
 
@@ -306,7 +354,7 @@ foreach(board_extra_file ${OPTIONAL_BOARD_EXTRAS})
 			OUTPUT
 				${romfs_gen_root_dir}/extras/${extra_file_base_name}
 				${extra_file_base_name}.stamp
-			COMMAND ${CMAKE_COMMAND} -E copy_if_different ${PX4_BOARD_DIR}/extras/${extra_file_base_name} ${romfs_gen_root_dir}/extras/${extra_file_base_name}
+			COMMAND ${CMAKE_COMMAND} -E copy_if_different ${board_extra_file} ${romfs_gen_root_dir}/extras/${extra_file_base_name}
 			COMMAND ${CMAKE_COMMAND} -E touch ${extra_file_base_name}.stamp
 			DEPENDS
 				${board_extra_file}
@@ -320,53 +368,6 @@ foreach(board_extra_file ${OPTIONAL_BOARD_EXTRAS})
 	endif()
 
 endforeach()
-
-
-
-if(config_uavcan_peripheral_firmware)
-
-	include(ExternalProject)
-
-	foreach(uavcan_peripheral_config ${config_uavcan_peripheral_firmware})
-		# include the UAVCAN peripheral binaries in ROMFS
-		message(STATUS "ROMFS:  Adding UAVCAN peripheral ${uavcan_peripheral_config} -> /etc/uavcan/fw/")
-
-		# ExternalProject_Add() with GIT_SUBMODULES "" initializes no submodules.
-		cmake_policy(SET CMP0097 NEW)
-
-		include(ExternalProject)
-
-		ExternalProject_Add(build_${uavcan_peripheral_config}
-			GIT_REPOSITORY ${CMAKE_SOURCE_DIR}
-			GIT_TAG ${PX4_GIT_TAG}
-			GIT_SUBMODULES ""
-			DOWNLOAD_NO_PROGRESS true
-			CMAKE_ARGS -DCONFIG=${uavcan_peripheral_config}
-			INSTALL_COMMAND ""
-			USES_TERMINAL_BUILD true
-			BUILD_ALWAYS 1
-		)
-
-		ExternalProject_Get_Property(build_${uavcan_peripheral_config} BINARY_DIR)
-
-		add_custom_command(
-			OUTPUT
-				${romfs_gen_root_dir}/uavcan/fw/_${uavcan_board_id}.bin
-				${uavcan_peripheral_config}.stamp
-			COMMAND ${CMAKE_COMMAND} -E make_directory ${romfs_gen_root_dir}/uavcan/fw/
-			COMMAND ${CMAKE_COMMAND} -E copy ${BINARY_DIR}/deploy/*.bin ${romfs_gen_root_dir}/uavcan/fw/
-			COMMAND ls -lsa ${romfs_gen_root_dir}/uavcan/fw/
-			COMMAND ${CMAKE_COMMAND} -E touch ${uavcan_peripheral_config}.stamp
-			DEPENDS
-				build_${uavcan_peripheral_config}
-			COMMENT "ROMFS: copying ${uavcan_peripheral_config}"
-		)
-
-		list(APPEND extras_dependencies
-			${uavcan_peripheral_config}.stamp
-		)
-	endforeach()
-endif()
 
 list(APPEND extras_dependencies
 	${config_romfs_extra_dependencies}
@@ -414,14 +415,23 @@ if("${CONFIG_FS_CROMFS}" STREQUAL "y")
 		OUTPUT ${CMAKE_BINARY_DIR}/gencromfs
 		COMMAND make --no-print-directory --silent -f Makefile.host gencromfs
 		COMMAND ${CMAKE_COMMAND} -E copy_if_different gencromfs ${CMAKE_BINARY_DIR}/gencromfs
-		DEPENDS ${PX4_SOURCE_DIR}/platforms/nuttx/NuttX/nuttx/tools/gencromfs.c
+		DEPENDS ${NUTTX_DIR}/tools/gencromfs.c
 		WORKING_DIRECTORY ${NUTTX_DIR}/tools
 	)
+
+	# gencromfs writes its intermediate data to fixed names in /tmp
+	# (/tmp/gencromfs-000000, ...), so two builds generating a ROMFS at the
+	# same time corrupt each other's nsh_romfsimg.c. Serialize it where flock
+	# exists (Linux), which covers concurrent CI builds on one runner.
+	find_program(FLOCK_PROGRAM flock)
+	if(FLOCK_PROGRAM)
+		set(gencromfs_lock ${FLOCK_PROGRAM} /tmp/gencromfs.lock)
+	endif()
 
 	# create nsh_romfsimg.c
 	add_custom_command(OUTPUT nsh_romfsimg.c
 		COMMAND ${CMAKE_COMMAND} -E remove -f nsh_romfsimg.c
-		COMMAND ${CMAKE_BINARY_DIR}/gencromfs ${romfs_gen_root_dir} nsh_romfsimg.c
+		COMMAND ${gencromfs_lock} ${CMAKE_BINARY_DIR}/gencromfs ${romfs_gen_root_dir} nsh_romfsimg.c
 		DEPENDS
 			${CMAKE_BINARY_DIR}/gencromfs
 			romfs_pruned.stamp

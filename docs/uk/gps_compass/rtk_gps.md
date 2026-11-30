@@ -15,6 +15,7 @@ Some RTK GNSS setups can provide yaw/heading information, as an alternative to t
 ## Пристрої, що підтримуються
 
 PX4 supports the [u-blox M8P](https://www.u-blox.com/en/product/neo-m8p-series), [u-blox F9P](https://www.u-blox.com/en/product/zed-f9p-module) and the [Trimble MB-Two](https://oemgnss.trimble.com/en/products/receiver-modules/mb-two) GPS, and products that incorporate them.
+PX4 also supports RTK receivers that use the NMEA protocol, such as the [GlobalSat BD-100K](../gps_compass/rtk_gps_globalsat_bd_100k.md).
 
 Список сумісних пристроїв RTK нижче, які очікуються для роботи з PX4 (він виключає припинені пристрої).
 Таблиця вказує пристрої, які також виводять курсову відмітку, а також можуть надавати курсову відмітку, коли використовуються дві одиниці на транспортному засобі.
@@ -32,13 +33,17 @@ PX4 supports the [u-blox M8P](https://www.u-blox.com/en/product/neo-m8p-series),
 | [CUAV C-RTK2](../gps_compass/rtk_gps_cuav_c-rtk2.md)                                                                 |          F9P         |     ✓    |            |              [Dual F9P]             |     |
 | [CUAV C-RTK 9Ps GPS](../gps_compass/rtk_gps_cuav_c-rtk-9ps.md)                                                       |          F9P         |  RM3100  |            |              [Dual F9P]             |     |
 | [CUAV C-RTK2 PPK/RTK GNSS](../gps_compass/rtk_gps_cuav_c-rtk.md)                                                     |          F9P         |  RM3100  |            |                                     |  ✓  |
-| [CubePilot Here+ RTK GPS](../gps_compass/rtk_gps_hex_hereplus.md)                                                    |          M8P         |  HMC5983 |            |                                     |     |
-| [CubePilot Here3 CAN GNSS GPS (M8N)](https://www.cubepilot.org/#/here/here3)                      |          M8P         | ICM20948 |      ✓     |                                     |     |
+| [CubePilot Here+ RTK GPS](../gps_compass/rtk_gps_cubepilot_hereplus.md)                                              |          M8P         |  HMC5983 |            |                                     |     |
+| [CubePilot Here3][CubePilot Here3]                                                                                   |          M8P         | ICM20948 |      ✓     |                                     |     |
+| [CubePilot Here3+][CubePilot Here3]                                                                                  |          M8P         |  RM3100  |      ✓     |                                     |     |
+| [CubePilot Here4][CubePilot Here4]                                                                                   |          F9P         |  RM3100  |      ✓     |                                     |     |
+| [CubePilot HerePro][CubePilot HerePro]                                                                               |          F9P         |     ✓    |      ✓     |                                     |     |
 | [Drotek SIRIUS RTK GNSS ROVER (F9P)](https://store-drotek.com/911-sirius-rtk-gnss-rover-f9p.html) |          F9P         |  RM3100  |            |              [Dual F9P]             |     |
 | [DATAGNSS NANO HRTK Receiver](../gps_compass/rtk_gps_datagnss_nano_hrtk.md)                                          |        [D10P]        |  IST8310 |            |                  ✘                  |     |
 | [DATAGNSS GEM1305 RTK Receiver](../gps_compass/rtk_gps_gem1305.md)                                                   |        TAU951M       |  IST8310 |            |                  ✘                  |     |
 | [Femtones MINI2 Receiver](../gps_compass/rtk_gps_fem_mini2.md)                                                       |     FB672, FB6A0     |     ✓    |            |                                     |     |
 | [Freefly RTK GPS](../gps_compass/rtk_gps_freefly.md)                                                                 |          F9P         |  IST8310 |            |                                     |     |
+| [GlobalSat BD-100K RTK GNSS](../gps_compass/rtk_gps_globalsat_bd_100k.md)                                            |        AG3335A       |  IST8310 |            |                                     |     |
 | [Holybro H-RTK ZED-F9P RTK Rover (DroneCAN variant)](../dronecan/holybro_h_rtk_zed_f9p_gps.md)    |          F9P         |  RM3100  |      ✓     |              [Dual F9P]             |     |
 | [Holybro H-RTK ZED-F9P RTK Rover](https://holybro.com/collections/h-rtk-gps/products/h-rtk-zed-f9p-rover)            |          F9P         |  RM3100  |            |              [Dual F9P]             |     |
 | [Holybro H-RTK F9P Ultralight](https://holybro.com/products/h-rtk-f9p-ultralight)                                    |          F9P         |  IST8310 |            |              [Dual F9P]             |     |
@@ -58,7 +63,7 @@ PX4 supports the [u-blox M8P](https://www.u-blox.com/en/product/neo-m8p-series),
 | [Septentrio mosaic-go](../gps_compass/septentrio_mosaic-go.md)                                                       | mosaic X5 / mosaic H |     ✓    |            |      [Septentrio Dual Antenna]      |  ✓  |
 | [SIRIUS RTK GNSS ROVER (F9P)](https://store-drotek.com/911-sirius-rtk-gnss-rover-f9p.html)        |          F9P         |     ✓    |            |              [Dual F9P]             |     |
 | [SparkFun GPS-RTK2 Board - ZED-F9P](https://www.sparkfun.com/sparkfun-gps-rtk2-board-zed-f9p-qwiic-gps-15136.html)   |          F9P         |     ✓    |            |              [Dual F9P]             |     |
-| [Trimble MB-Two](../gps_compass/rtk_gps_trimble_mb_two.md)                                                           |          F9P         |     ✓    |            |                  ✓                  |     |
+| [Trimble MB-Two](../gps_compass/rtk_gps_trimble_mb_two.md)                                                           |          F9P         |     ✓    |            |                                     |     |
 
 <!-- links used in above table -->
 
@@ -69,6 +74,9 @@ PX4 supports the [u-blox M8P](https://www.u-blox.com/en/product/neo-m8p-series),
 [Unicore Dual Antenna]: ../gps_compass/rtk_gps_holybro_unicore_um982.md#enable-gps-heading-yaw
 [DATAGNSS GEM1305 RTK]: ../gps_compass/rtk_gps_gem1305.md
 [DroneCAN]: ../dronecan/index.md
+[CubePilot Here3]: https://docs.cubepilot.org/here-3-3+/here-3-manual
+[CubePilot Here4]: ../dronecan/cubepilot_here4.md
+[CubePilot HerePro]: https://docs.cubepilot.org/herepro/herepro-manual
 [GPS Yaw]: #configuring-gps-as-yaw-heading-source
 [mosaic-G5 P3]: https://www.septentrio.com/en/products/gnss-receivers/gnss-receiver-modules/mosaic-G5-P3
 [mosaic-G5 P3H]: https://www.septentrio.com/en/products/gnss-receivers/gnss-receiver-modules/mosaic-G5-P3H
@@ -81,8 +89,9 @@ Notes:
 - Where possible and relevant the part name is used (i.e. ✓ in the GPS column indicates that a GPS module is present but the part is not known).
 - Деякі RTK-модулі можна використовувати лише в певній ролі (база або ровер), тоді як інші можна використовувати як взаємозамінні.
 - У списку може бути відсутнє деяке зняте з виробництва обладнання, яке все ще підтримується.
-  For example [CubePilot Here+ RTK GPS](../gps_compass/rtk_gps_hex_hereplus.md) is discontinued and may be removed from the list in a future release.
+  For example [CubePilot Here+ RTK GPS](../gps_compass/rtk_gps_cubepilot_hereplus.md) is discontinued and may be removed from the list in a future release.
   Перевірте попередні версії, якщо тут не згадано модуль, який перестали випускати.
+- See [CubePilot Here4](../dronecan/cubepilot_here4.md) for the Here4 Base and Here4 Blue variants, and for CubePilot's mandatory Here4 bootloader update.
 
 ## Налаштування/Конфігурація розташування
 
@@ -167,21 +176,28 @@ GPS can be used as a source for yaw fusion when using a single device with two a
 Using GPS as a heading source has the benefit that yaw calculations are not impacted by magnetic interference.
 
 Both approaches work comparing the time taken for a GNSS signal to reach two separated antennas.
-The minimum distance between antenna depends on the device but is of the order of 50 cm (check manufacturer documentation).
+Antennas should be at least 30 cm apart (check the manufacturer's documentation).
 
-The devices that can be used are listed in this way are listed in the **GPS Yaw** column of the table above, such as [Septentrio AsteRx-m3 Pro](../gps_compass/septentrio_asterx-rib.md), [Holybro H-RTK Unicore UM982 GPS](../gps_compass/rtk_gps_holybro_unicore_um982.md), and [Trimble MB-Two](../gps_compass/rtk_gps_trimble_mb_two.md).
+The devices that can be used in this way are listed in the **GPS Yaw** column of the table above, such as [Septentrio AsteRx-m3 Pro](../gps_compass/septentrio_asterx-rib.md) and [Holybro H-RTK Unicore UM982 GPS](../gps_compass/rtk_gps_holybro_unicore_um982.md).
 The links in the table take you to the device-specific PX4 configuration.
 
-Generally when using a GNSS as a source of yaw information you will need to configure the following parameters:
+The heading is the bearing of the _baseline_, the vector from one antenna to the other.
+PX4 derives the baseline in the body frame (as shown [here][fc_orientation]) from the antenna positions, and uses a heading only when the length of the baseline the receiver reports is within 20% of it.
+Configure the slot of the receiver that reports the heading, matched by [SENS\_GNSSn\_ID][SENS_GNSSn_ID]:
 
-| Parameter                          | Налаштування                                                                                                                                                |
-| ---------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| [GPS\_YAW\_OFFSET][GPS_YAW_OFFSET] | The angle made by the _baseline_ (the line between the two GPS antennas) relative to the vehicle x-axis (front/back axis, as shown [here][fc_orientation]). |
-| [EKF2\_GPS\_CTRL][EKF2_GPS_CTRL]   | Set bit position 3 "Dual antenna heading" to `1` (i.e. add 8 to the parameter value).    |
+| Parameter                                | Налаштування                                                                                                                                                                                                     |
+| ---------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [SENS\_GNSSn\_HDG][SENS_GNSSn_HDG]       | `Moving base rover` for the rover of two receivers (the baseline runs from the moving base's antenna to the rover's), `Dual antenna` for a single receiver with two antennas. |
+| [SENS\_GNSSn\_OFFX/Y/Z][SENS_GNSSn_OFFX] | Antenna position of each receiver, the main antenna's for a receiver with two antennas. With `Moving base rover`, both receivers' slots must be set.                             |
+| [SENS\_GNSSn\_AUXX/Y/Z][SENS_GNSSn_AUXX] | With `Dual antenna`: position of the auxiliary antenna (see the device page for which antenna is which).                                                      |
+| [EKF2\_GPS\_CTRL][EKF2_GPS_CTRL]         | Set bit position 3 "Dual antenna heading" to `1` (i.e. add 8 to the parameter value).                                                         |
 
 <!-- links used in table above -->
 
-[GPS_YAW_OFFSET]: ../advanced_config/parameter_reference.md#GPS_YAW_OFFSET
+[SENS_GNSSn_HDG]: ../advanced_config/parameter_reference.md#SENS_GNSS0_HDG
+[SENS_GNSSn_OFFX]: ../advanced_config/parameter_reference.md#SENS_GNSS0_OFFX
+[SENS_GNSSn_AUXX]: ../advanced_config/parameter_reference.md#SENS_GNSS0_AUXX
+[SENS_GNSSn_ID]: ../advanced_config/parameter_reference.md#SENS_GNSS0_ID
 [EKF2_GPS_CTRL]: ../advanced_config/parameter_reference.md#EKF2_GPS_CTRL
 [fc_orientation]: ../config/flight_controller_orientation.md#calculating-orientation
 
@@ -234,4 +250,5 @@ See the [Using PX4's Navigation Filter (EKF2) > GPS](../advanced_config/tuning_t
 ## Подальша інформація
 
 - [RTK-GPS (PX4-Integration)](../advanced/rtk_gps.md): Developer information about integrating RTK-GPS support into PX4.
+- [u-blox Diagnostics with u-center](../gps_compass/u-center.md): bench-check RTCM reception and fix status on a u-blox rover/base.
 - [Real Time Kinematic](https://en.wikipedia.org/wiki/Real_Time_Kinematic) (Wikipedia)

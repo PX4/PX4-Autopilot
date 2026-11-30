@@ -42,17 +42,15 @@
 #include <gtest/gtest.h>
 
 #include <drivers/drv_hrt.h>
+#include <px4_platform_common/posix.h>
 
+#include "full_mission_cache.h"
 #include "mission_route_cache.h"
 #include "support/mission_route_cache_test_peer.h"
 #include "support/mission_route_test_helpers.h"
 
 #include <vector>
 
-using navigator_test::makeLandItemFromOffset;
-using navigator_test::makePositionItemFromOffset;
-using navigator_test::makeSafePointFromOffset;
-using navigator_test::makeTakeoffItemFromOffset;
 using navigator_test::route_test_reference::kAlt;
 using navigator_test::route_test_reference::kBaseLat;
 using navigator_test::route_test_reference::kBaseLon;
@@ -70,8 +68,6 @@ protected:
 		mission_stats_entry_s empty_stats{};
 		ASSERT_TRUE(_dataman_client.writeSync(DM_KEY_SAFE_POINTS_STATE, 0,
 						      reinterpret_cast<uint8_t *>(&empty_stats), sizeof(empty_stats)));
-
-		_cache.invalidate();
 	}
 
 	mission_s makeMission(uint32_t mission_id, uint16_t count, uint32_t safe_points_id = 0,
@@ -103,6 +99,24 @@ protected:
 		for (size_t i = 0; i < items.size(); ++i) {
 			writeMissionItem(items[i], static_cast<uint32_t>(i), dataman_id);
 		}
+	}
+
+	// Load item 0, fail item 1, and wait for retry backoff.
+	bool enterRetryBackoffAfterFirstItem(const mission_s &mission)
+	{
+		if (!MissionRouteCacheTestPeer::runCacheUntil(_cache, mission, [&] {
+		return MissionRouteCacheTestPeer::missionNextIndex(_cache) == 1
+			&& MissionRouteCacheTestPeer::missionLoadInProgress(_cache);
+		})) {
+			return false;
+		}
+
+		if (!MissionRouteCacheTestPeer::failPendingMissionLoad(_cache)) {
+			return false;
+		}
+
+		return MissionRouteCacheTestPeer::runCacheUntil(_cache, mission,
+				[&] { return MissionRouteCacheTestPeer::missionRetryScheduled(_cache); });
 	}
 
 	void writeSafePointItems(const std::vector<mission_item_s> &items, uint16_t num_items,
@@ -141,6 +155,115 @@ protected:
 	DatamanClient _dataman_client{};
 	MissionRouteCache _cache{};
 };
+
+TEST_F(MissionRouteCacheTest, DatamanRequestsSurviveAnotherClientBeingDestroyed)
+{
+	const mission_item_s expected = makePositionItemFromOffset(kBaseLat, kBaseLon, 10.f, 20.f, kAlt);
+	writeMissionItem(expected, 0);
+
+	{
+		// A client destroyed at runtime, e.g. with a stopped MAVLink instance,
+		// must not cut off the clients that remain on the shared request topic.
+		DatamanClient temporary_client;
+		mission_item_s item{};
+		ASSERT_TRUE(temporary_client.readSync(DM_KEY_WAYPOINTS_OFFBOARD_0, 0,
+						      reinterpret_cast<uint8_t *>(&item), sizeof(item)));
+	}
+
+	const mission_s mission = makeMission(47, 1);
+	ASSERT_TRUE(MissionRouteCacheTestPeer::runCacheUntil(_cache, mission, [&] {
+		return _cache.missionItemsReady(mission);
+	}));
+	const mission_item_s *item = _cache.missionItem(0);
+	ASSERT_NE(item, nullptr);
+	expectMissionItemMatches(*item, expected);
+}
+
+// Fully loaded mission cache with readable items.
+TEST_F(MissionRouteCacheTest, MissionCacheLoadsAllMissionItems)
+{
+	// Ten mission items in dataman.
+	const std::vector<mission_item_s> mission_items{
+		makeTakeoffItemFromOffset(kBaseLat, kBaseLon,   0.f,   0.f, kAlt + 10.f),
+		makePositionItemFromOffset(kBaseLat, kBaseLon, 100.f,   0.f, kAlt + 20.f),
+		makePositionItemFromOffset(kBaseLat, kBaseLon, 200.f,  20.f, kAlt + 25.f),
+		makePositionItemFromOffset(kBaseLat, kBaseLon, 300.f,  40.f, kAlt + 30.f),
+		makePositionItemFromOffset(kBaseLat, kBaseLon, 400.f,  60.f, kAlt + 35.f),
+		makePositionItemFromOffset(kBaseLat, kBaseLon, 500.f,  80.f, kAlt + 40.f),
+		makePositionItemFromOffset(kBaseLat, kBaseLon, 600.f, 100.f, kAlt + 45.f),
+		makePositionItemFromOffset(kBaseLat, kBaseLon, 700.f, 120.f, kAlt + 50.f),
+		makePositionItemFromOffset(kBaseLat, kBaseLon, 800.f, 140.f, kAlt + 55.f),
+		makeLandItemFromOffset(kBaseLat, kBaseLon, 900.f, 160.f, kAlt),
+	};
+	const mission_s mission = makeMission(17, static_cast<uint16_t>(mission_items.size()), 0,
+					      static_cast<int32_t>(mission_items.size() - 1));
+	writeMissionItems(mission_items);
+
+	// Drive the async cache until ready.
+	ASSERT_TRUE(MissionRouteCacheTestPeer::runCacheUntil(_cache, mission, [&] { return _cache.missionItemsReady(mission); }))
+			<< "mission cache did not become ready";
+
+	// Every cached item matches the source.
+	ASSERT_EQ(_cache.missionCount(), static_cast<int>(mission_items.size()));
+
+	for (size_t i = 0; i < mission_items.size(); ++i) {
+		mission_item_s cached_item{};
+		ASSERT_TRUE(_cache.loadMissionItem(mission, static_cast<int32_t>(i), cached_item));
+		expectMissionItemMatches(cached_item, mission_items[i]);
+	}
+}
+
+// Failed mission reads stay unavailable and schedule a retry.
+TEST_F(MissionRouteCacheTest, MissionCacheSchedulesRetryWhenReadFails)
+{
+	const std::vector<mission_item_s> mission_items{
+		makePositionItemFromOffset(kBaseLat, kBaseLon, 100.f, 0.f, kAlt),
+		makePositionItemFromOffset(kBaseLat, kBaseLon, 200.f, 0.f, kAlt),
+	};
+	const mission_s mission = makeMission(18, static_cast<uint16_t>(mission_items.size()));
+	writeMissionItems(mission_items);
+
+	ASSERT_TRUE(enterRetryBackoffAfterFirstItem(mission))
+			<< "mission cache retry was not scheduled after a read failure";
+
+	// The load front stopped at the failed second item and nothing is in flight.
+	EXPECT_EQ(MissionRouteCacheTestPeer::missionNextIndex(_cache), 1);
+	EXPECT_FALSE(MissionRouteCacheTestPeer::missionLoadInProgress(_cache));
+	EXPECT_EQ(_cache.fullMissionResponseSubscription(), ORB_SUB_INVALID);
+
+	// The failed generation stays unavailable.
+	EXPECT_FALSE(_cache.missionItemsReady(mission));
+	EXPECT_EQ(_cache.missionCount(), 0);
+	EXPECT_GT(MissionRouteCacheTestPeer::missionRetryCount(_cache), 0U);
+	EXPECT_EQ(MissionRouteCacheTestPeer::missionLoadPerfEventCount(_cache), 0U);
+
+	mission_item_s cached_item{};
+	EXPECT_FALSE(_cache.loadMissionItem(mission, 0, cached_item));
+
+	// The resumed load completes the same generation from the failed index.
+	MissionRouteCacheTestPeer::expireMissionRetryBackoff(_cache);
+	ASSERT_TRUE(MissionRouteCacheTestPeer::runCacheUntil(_cache, mission, [&] { return _cache.missionItemsReady(mission); }));
+	EXPECT_EQ(MissionRouteCacheTestPeer::missionLoadPerfEventCount(_cache), 1U);
+
+	for (size_t i = 0; i < mission_items.size(); ++i) {
+		ASSERT_TRUE(_cache.loadMissionItem(mission, static_cast<int32_t>(i), cached_item));
+		expectMissionItemMatches(cached_item, mission_items[i]);
+	}
+}
+
+// Oversized missions are rejected before cache loads are queued.
+TEST_F(MissionRouteCacheTest, MissionCacheRejectsTooLargeMission)
+{
+	// One item beyond the configured cache size.
+	const mission_s mission = makeMission(19, static_cast<uint16_t>(MissionRouteCache::kMaxFullMissionCacheSize + 1));
+
+	// Driving the cache never makes an oversized mission ready and exposes no items.
+	EXPECT_FALSE(MissionRouteCacheTestPeer::runCacheUntil(_cache, mission, [&] { return _cache.missionItemsReady(mission); }));
+	EXPECT_EQ(_cache.missionCount(), 0);
+
+	mission_item_s cached_item{};
+	EXPECT_FALSE(_cache.loadMissionItem(mission, 0, cached_item));
+}
 
 // The dedicated land-item cache is not exposed until the async load has been validated.
 TEST_F(MissionRouteCacheTest, MissionLandItemIsHiddenUntilValidated)
@@ -222,11 +345,11 @@ TEST_F(MissionRouteCacheTest, MissionLandItemLoadsReferencedWaypoint)
 	const mission_s mission = makeMission(20, static_cast<uint16_t>(mission_items.size()), 0, land_index_expected);
 	writeMissionItems(mission_items);
 
-	// Wait for the land-item cache.
+	// Wait for mission and land-item caches.
 	ASSERT_TRUE(MissionRouteCacheTestPeer::runCacheUntil(_cache, mission, [&] {
 		int32_t ready_index = -1;
 		mission_item_s ready_land_item{};
-		return _cache.getMissionLandItem(ready_index, ready_land_item);
+		return _cache.missionItemsReady(mission) && _cache.getMissionLandItem(ready_index, ready_land_item);
 	}))
 			<< "mission land item did not become ready";
 
@@ -253,8 +376,9 @@ TEST_F(MissionRouteCacheTest, MissionLandItemRejectsOutOfBoundsPublishedIndex)
 					      static_cast<int32_t>(mission_items.size()));
 	writeMissionItems(mission_items);
 
-	// An invalid index queues nothing, so a single update settles the land state.
-	_cache.update(mission);
+	// The mission cache itself still becomes ready.
+	ASSERT_TRUE(MissionRouteCacheTestPeer::runCacheUntil(_cache, mission, [&] { return _cache.missionItemsReady(mission); }))
+			<< "mission cache did not become ready";
 
 	// No land item is exposed from the invalid index.
 	EXPECT_FALSE(_cache.missionLandItemReady());
@@ -290,6 +414,13 @@ TEST_F(MissionRouteCacheTest, MissionLandItemRejectsNonLandPublishedIndex)
 	mission_item_s land_item{};
 	EXPECT_FALSE(_cache.getMissionLandItem(land_index, land_item));
 	EXPECT_EQ(land_index, 123);
+
+	// A retry reads the item again: once it holds a landing command, the land item is ready.
+	writeMissionItem(makeLandItemFromOffset(kBaseLat, kBaseLon, 120.f, 0.f, kAlt), 1);
+	MissionRouteCacheTestPeer::expireMissionLandRetryBackoff(_cache);
+	ASSERT_TRUE(MissionRouteCacheTestPeer::runCacheUntil(_cache, mission, [&] { return _cache.missionLandItemReady(); }));
+	EXPECT_FALSE(_cache.missionLandItemUpdatePending());
+	EXPECT_FALSE(_cache.missionLandItemAttemptFailed());
 }
 
 TEST_F(MissionRouteCacheTest, MissionLandItemRejectsInvalidDatamanId)
@@ -339,6 +470,27 @@ TEST_F(MissionRouteCacheTest, SafePointCacheRejectsMismatchedSourceId)
 	EXPECT_FALSE(_cache.safePointsReady());
 }
 
+// A ready set is not read again while its source stays the same.
+TEST_F(MissionRouteCacheTest, SafePointReadySetIsNotReloaded)
+{
+	const std::vector<mission_item_s> safe_points{
+		makeSafePointFromOffset(kBaseLat, kBaseLon, 10.f, 0.f, kAlt),
+	};
+
+	const mission_s mission = makeMission(0, 0, 50);
+	writeSafePointItems(safe_points, static_cast<uint16_t>(safe_points.size()), 50);
+	ASSERT_TRUE(MissionRouteCacheTestPeer::runCacheUntil(_cache, mission, [&] { return _cache.safePointsReady(); }))
+			<< "safe-point cache did not become ready";
+
+	// Further updates must not start a read that would clear the published count.
+	EXPECT_FALSE(MissionRouteCacheTestPeer::runCacheUntil(_cache, mission, [&] { return _cache.safePointCount() != 1; }));
+	EXPECT_TRUE(_cache.safePointsReady());
+
+	mission_item_s safe_point{};
+	ASSERT_TRUE(_cache.loadSafePointItem(0, safe_point));
+	expectMissionItemMatches(safe_point, safe_points[0]);
+}
+
 // safe_points_id participates in cache identity.
 TEST_F(MissionRouteCacheTest, SafePointIdChangeReloadsReplacementSet)
 {
@@ -348,6 +500,7 @@ TEST_F(MissionRouteCacheTest, SafePointIdChangeReloadsReplacementSet)
 
 	const std::vector<mission_item_s> safe_points_b{
 		makeSafePointFromOffset(kBaseLat, kBaseLon, 120.f, 0.f, kAlt),
+		makeSafePointFromOffset(kBaseLat, kBaseLon, 150.f, 0.f, kAlt),
 	};
 
 	mission_s mission = makeMission(0, 0, 100);
@@ -356,6 +509,7 @@ TEST_F(MissionRouteCacheTest, SafePointIdChangeReloadsReplacementSet)
 	// Load the first set before changing safe_points_id.
 	ASSERT_TRUE(MissionRouteCacheTestPeer::runCacheUntil(_cache, mission, [&] { return _cache.safePointsReady(); }))
 			<< "safe-point cache did not become ready";
+	EXPECT_EQ(_cache.safePointCount(), 1);
 
 	mission_item_s safe_point{};
 	ASSERT_TRUE(_cache.loadSafePointItem(0, safe_point));
@@ -369,17 +523,18 @@ TEST_F(MissionRouteCacheTest, SafePointIdChangeReloadsReplacementSet)
 	_cache.update(mission);
 	EXPECT_EQ(_cache.safePointsId(), mission.safe_points_id);
 	EXPECT_FALSE(_cache.safePointsReady());
-	EXPECT_TRUE(_cache.safePointUpdatePending());
 	EXPECT_EQ(_cache.safePointCount(), 0);
 	EXPECT_FALSE(_cache.loadSafePointItem(0, safe_point));
 
 	ASSERT_TRUE(MissionRouteCacheTestPeer::runCacheUntil(_cache, mission, [&] { return _cache.safePointsReady(); }))
 			<< "safe-point cache did not become ready";
-	EXPECT_FALSE(_cache.safePointUpdatePending());
 
-	// The stale set is replaced.
+	// The stale set is replaced, including its size.
+	EXPECT_EQ(_cache.safePointCount(), 2);
 	ASSERT_TRUE(_cache.loadSafePointItem(0, safe_point));
 	expectMissionItemMatches(safe_point, safe_points_b[0]);
+	ASSERT_TRUE(_cache.loadSafePointItem(1, safe_point));
+	expectMissionItemMatches(safe_point, safe_points_b[1]);
 }
 
 // Source changes during safe-point loads discard stale work.
@@ -422,6 +577,125 @@ TEST_F(MissionRouteCacheTest, SafePointSourceChangeDuringLoadDoesNotExposeStaleD
 	EXPECT_EQ(_cache.safePointCount(), 1);
 }
 
+// An empty mission is immediately ready and exposes no items.
+TEST_F(MissionRouteCacheTest, EmptyMissionIsReadyAndHasNoItems)
+{
+	mission_s mission = makeMission(0, 0);
+
+	ASSERT_TRUE(MissionRouteCacheTestPeer::runCacheUntil(_cache, mission, [&] { return _cache.missionItemsReady(mission); }))
+			<< "empty mission did not become ready";
+	EXPECT_EQ(_cache.missionCount(), 0);
+
+	mission_item_s cached_item{};
+	EXPECT_FALSE(_cache.loadMissionItem(mission, 0, cached_item));
+
+	// An empty mission remains valid when its otherwise unused storage key changes.
+	mission.mission_dataman_id = DM_KEY_SAFE_POINTS_0;
+	_cache.update(mission);
+	EXPECT_TRUE(_cache.missionItemsReady(mission));
+}
+
+// A mission_dataman_id change reloads the cache from the new storage.
+TEST_F(MissionRouteCacheTest, MissionDatamanIdChangeReloadsCache)
+{
+	const std::vector<mission_item_s> mission_items_0{
+		makeTakeoffItemFromOffset(kBaseLat, kBaseLon,   0.f, 0.f, kAlt + 10.f),
+		makeLandItemFromOffset(kBaseLat, kBaseLon, 100.f, 0.f, kAlt),
+	};
+	const std::vector<mission_item_s> mission_items_1{
+		makeTakeoffItemFromOffset(kBaseLat, kBaseLon,   0.f, 0.f, kAlt + 20.f),
+		makeLandItemFromOffset(kBaseLat, kBaseLon, 250.f, 0.f, kAlt),
+	};
+
+	// Load the mission from storage 0.
+	const mission_s mission_0 = makeMission(31, static_cast<uint16_t>(mission_items_0.size()), 0, -1,
+						DM_KEY_WAYPOINTS_OFFBOARD_0);
+	writeMissionItems(mission_items_0, DM_KEY_WAYPOINTS_OFFBOARD_0);
+	ASSERT_TRUE(MissionRouteCacheTestPeer::runCacheUntil(_cache, mission_0, [&] { return _cache.missionItemsReady(mission_0); }))
+			<< "mission cache did not become ready";
+
+	mission_item_s cached_item{};
+	ASSERT_TRUE(_cache.loadMissionItem(mission_0, 1, cached_item));
+	expectMissionItemMatches(cached_item, mission_items_0[1]);
+
+	// Same mission_id and count, but now stored in dataman id 1.
+	const mission_s mission_1 = makeMission(31, static_cast<uint16_t>(mission_items_1.size()), 0, -1,
+						DM_KEY_WAYPOINTS_OFFBOARD_1);
+	writeMissionItems(mission_items_1, DM_KEY_WAYPOINTS_OFFBOARD_1);
+	_cache.update(mission_1);
+
+	// A replacement source immediately hides the old generation while the new one loads.
+	EXPECT_FALSE(_cache.missionItemsReady(mission_0));
+	EXPECT_EQ(_cache.missionCount(), 0);
+	EXPECT_FALSE(_cache.missionItemsReady(mission_1));
+
+	ASSERT_TRUE(MissionRouteCacheTestPeer::runCacheUntil(_cache, mission_1, [&] { return _cache.missionItemsReady(mission_1); }))
+			<< "mission cache did not reload after dataman id change";
+
+	ASSERT_TRUE(_cache.loadMissionItem(mission_1, 1, cached_item));
+	expectMissionItemMatches(cached_item, mission_items_1[1]);
+}
+
+// A source replacement drains an older read before writing the shared typed buffer.
+TEST_F(MissionRouteCacheTest, MissionSourceChangeDuringReadDoesNotPublishOldGeneration)
+{
+	const std::vector<mission_item_s> mission_items_a{
+		makePositionItemFromOffset(kBaseLat, kBaseLon, 100.f, 0.f, kAlt + 10.f),
+		makePositionItemFromOffset(kBaseLat, kBaseLon, 200.f, 0.f, kAlt + 20.f),
+	};
+	const std::vector<mission_item_s> mission_items_b{
+		makePositionItemFromOffset(kBaseLat, kBaseLon, 300.f, 0.f, kAlt + 30.f),
+		makePositionItemFromOffset(kBaseLat, kBaseLon, 400.f, 0.f, kAlt + 40.f),
+	};
+	const mission_s mission_a = makeMission(32, static_cast<uint16_t>(mission_items_a.size()));
+	const mission_s mission_b = makeMission(33, static_cast<uint16_t>(mission_items_b.size()));
+	writeMissionItems(mission_items_a);
+
+	_cache.update(mission_a);
+	ASSERT_TRUE(MissionRouteCacheTestPeer::missionLoadInProgress(_cache));
+	ASSERT_NE(_cache.fullMissionResponseSubscription(), ORB_SUB_INVALID);
+	EXPECT_EQ(MissionRouteCacheTestPeer::missionLoadPerfEventCount(_cache), 0U);
+	ASSERT_TRUE(MissionRouteCacheTestPeer::receiveMissionRead(_cache));
+
+	// Replace the contents without changing the Dataman bank or item indices.
+	writeMissionItems(mission_items_b);
+	_cache.update(mission_b);
+	// The old request is either still pending or was consumed and replaced in this
+	// call. In both cases the replacement load remains response-driven.
+	EXPECT_NE(_cache.fullMissionResponseSubscription(), ORB_SUB_INVALID);
+
+	EXPECT_FALSE(_cache.missionItemsReady(mission_a));
+	EXPECT_FALSE(_cache.missionItemsReady(mission_b));
+
+	ASSERT_TRUE(MissionRouteCacheTestPeer::runCacheUntil(_cache, mission_b, [&] { return _cache.missionItemsReady(mission_b); }));
+	EXPECT_EQ(_cache.fullMissionResponseSubscription(), ORB_SUB_INVALID);
+	ASSERT_EQ(_cache.missionCount(), static_cast<int>(mission_items_b.size()));
+	EXPECT_EQ(MissionRouteCacheTestPeer::missionLoadPerfEventCount(_cache), 1U);
+
+	for (size_t i = 0; i < mission_items_b.size(); ++i) {
+		mission_item_s cached_item{};
+		ASSERT_TRUE(_cache.loadMissionItem(mission_b, static_cast<int32_t>(i), cached_item));
+		expectMissionItemMatches(cached_item, mission_items_b[i]);
+	}
+}
+
+// A nonempty mission never casts an invalid published storage key to dm_item_t.
+TEST_F(MissionRouteCacheTest, MissionCacheRejectsInvalidDatamanId)
+{
+	mission_s mission = makeMission(32, 1);
+	mission.mission_dataman_id = DM_KEY_SAFE_POINTS_0;
+
+	_cache.update(mission);
+
+	EXPECT_FALSE(_cache.missionItemsReady(mission));
+	EXPECT_EQ(_cache.missionCount(), 0);
+
+	mission_item_s cached_item{};
+	cached_item.nav_cmd = NAV_CMD_LOITER_UNLIMITED;
+	EXPECT_FALSE(_cache.loadMissionItem(mission, 0, cached_item));
+	EXPECT_EQ(cached_item.nav_cmd, NAV_CMD_LOITER_UNLIMITED);
+}
+
 // A zero-count safe-point set is a valid ready-and-empty state.
 TEST_F(MissionRouteCacheTest, SafePointZeroCountIsReadyAndEmpty)
 {
@@ -444,35 +718,6 @@ TEST_F(MissionRouteCacheTest, SafePointZeroCountIgnoresUnusedDatamanId)
 
 	ASSERT_TRUE(MissionRouteCacheTestPeer::runCacheUntil(_cache, mission, [&] { return _cache.safePointsReady(); }));
 	EXPECT_EQ(_cache.safePointCount(), 0);
-}
-
-// Changed safe-point stats with a reused opaque_id and unchanged safe_points_id still reload.
-TEST_F(MissionRouteCacheTest, SafePointStatsChangeWithSameOpaqueIdReloads)
-{
-	const std::vector<mission_item_s> safe_points_a{
-		makeSafePointFromOffset(kBaseLat, kBaseLon, 10.f, 0.f, kAlt),
-	};
-	const std::vector<mission_item_s> safe_points_b{
-		makeSafePointFromOffset(kBaseLat, kBaseLon, 30.f, 0.f, kAlt),
-		makeSafePointFromOffset(kBaseLat, kBaseLon, 60.f, 0.f, kAlt),
-	};
-
-	const mission_s mission = makeMission(0, 0, 60);
-	writeSafePointItems(safe_points_a, static_cast<uint16_t>(safe_points_a.size()), 60);
-	ASSERT_TRUE(MissionRouteCacheTestPeer::runCacheUntil(_cache, mission, [&] { return _cache.safePointsReady(); }))
-			<< "safe-point cache did not become ready";
-	ASSERT_EQ(_cache.safePointCount(), 1);
-
-	// Grow the stored set while reusing both the opaque id and safe_points_id.
-	writeSafePointItems(safe_points_b, static_cast<uint16_t>(safe_points_b.size()), 60);
-	MissionRouteCacheTestPeer::requestSafePointRecheck(_cache);
-
-	ASSERT_TRUE(MissionRouteCacheTestPeer::runCacheUntil(_cache, mission, [&] { return _cache.safePointCount() == 2; }))
-			<< "safe-point cache did not reload after stats change";
-
-	mission_item_s safe_point{};
-	ASSERT_TRUE(_cache.loadSafePointItem(1, safe_point));
-	expectMissionItemMatches(safe_point, safe_points_b[1]);
 }
 
 // A safe-point source-bank change reloads from the new storage.
@@ -520,4 +765,236 @@ TEST_F(MissionRouteCacheTest, SafePointCacheRejectsInvalidDatamanId)
 
 	EXPECT_FALSE(_cache.safePointsReady());
 	EXPECT_EQ(_cache.safePointCount(), 0);
+}
+
+// A successful write patches a ready cache without starting another load.
+TEST_F(MissionRouteCacheTest, SyncMissionItemPatchesReadyMissionCache)
+{
+	const std::vector<mission_item_s> mission_items{
+		makeTakeoffItemFromOffset(kBaseLat, kBaseLon,   0.f, 0.f, kAlt + 10.f),
+		makePositionItemFromOffset(kBaseLat, kBaseLon, 100.f, 0.f, kAlt + 20.f),
+		makeLandItemFromOffset(kBaseLat, kBaseLon, 200.f, 0.f, kAlt),
+	};
+	const mission_s mission = makeMission(40, static_cast<uint16_t>(mission_items.size()));
+	writeMissionItems(mission_items);
+	ASSERT_TRUE(MissionRouteCacheTestPeer::runCacheUntil(_cache, mission, [&] { return _cache.missionItemsReady(mission); }))
+			<< "mission cache did not become ready";
+	ASSERT_EQ(_cache.fullMissionResponseSubscription(), ORB_SUB_INVALID);
+
+	const mission_item_s updated = makePositionItemFromOffset(kBaseLat, kBaseLon, 150.f, 25.f, kAlt + 33.f);
+	writeMissionItem(updated, 1);
+	_cache.syncMissionItem(mission, 1, updated);
+	EXPECT_TRUE(_cache.missionItemsReady(mission));
+	EXPECT_EQ(_cache.fullMissionResponseSubscription(), ORB_SUB_INVALID);
+
+	mission_item_s cached_item{};
+	ASSERT_TRUE(_cache.loadMissionItem(mission, 1, cached_item));
+	expectMissionItemMatches(cached_item, updated);
+}
+
+// An authoritative write during an in-flight read rebuilds the generation instead of publishing stale data.
+TEST_F(MissionRouteCacheTest, SyncMissionItemRereadsInFlightMissionItem)
+{
+	const std::vector<mission_item_s> mission_items{
+		makePositionItemFromOffset(kBaseLat, kBaseLon, 100.f, 0.f, kAlt + 20.f),
+		makeLandItemFromOffset(kBaseLat, kBaseLon, 200.f, 0.f, kAlt),
+	};
+	const mission_s mission = makeMission(45, static_cast<uint16_t>(mission_items.size()));
+	writeMissionItems(mission_items);
+	_cache.update(mission);
+	ASSERT_TRUE(MissionRouteCacheTestPeer::missionLoadInProgress(_cache));
+	ASSERT_TRUE(MissionRouteCacheTestPeer::receiveMissionRead(_cache));
+
+	// Complete the authoritative write before the cache consumes its old read response.
+	const mission_item_s updated = makePositionItemFromOffset(kBaseLat, kBaseLon, 150.f, 25.f, kAlt + 33.f);
+	writeMissionItem(updated, 0);
+
+	_cache.syncMissionItem(mission, 0, updated);
+	EXPECT_FALSE(_cache.missionItemsReady(mission));
+	EXPECT_EQ(_cache.missionCount(), 0);
+
+	// The in-flight response is discarded, so the load front stays on the synced index.
+	EXPECT_EQ(MissionRouteCacheTestPeer::missionNextIndex(_cache), 0);
+
+	ASSERT_TRUE(MissionRouteCacheTestPeer::runCacheUntil(_cache, mission, [&] { return _cache.missionItemsReady(mission); }))
+			<< "mission cache did not reload after an in-flight item update";
+
+	mission_item_s cached_item{};
+	ASSERT_TRUE(_cache.loadMissionItem(mission, 0, cached_item));
+	expectMissionItemMatches(cached_item, updated);
+}
+
+// A write past the load front keeps the already loaded items and still lands in the cache.
+TEST_F(MissionRouteCacheTest, SyncMissionItemAheadOfLoadFrontKeepsProgress)
+{
+	std::vector<mission_item_s> mission_items;
+
+	for (int i = 0; i < 6; ++i) {
+		mission_items.push_back(makePositionItemFromOffset(kBaseLat, kBaseLon, 100.f * i, 0.f, kAlt + 10.f));
+	}
+
+	const int32_t sync_index = 5;
+	const mission_s mission = makeMission(48, static_cast<uint16_t>(mission_items.size()));
+	writeMissionItems(mission_items);
+
+	// Load a prefix, leaving a read in flight below the index we sync.
+	ASSERT_TRUE(MissionRouteCacheTestPeer::runCacheUntil(_cache, mission, [&] {
+		return MissionRouteCacheTestPeer::missionNextIndex(_cache) >= 2
+		&& MissionRouteCacheTestPeer::missionLoadInProgress(_cache);
+	}));
+	const int32_t load_front = MissionRouteCacheTestPeer::missionNextIndex(_cache);
+	ASSERT_LT(load_front, sync_index) << "the synced index must still be unread";
+
+	const mission_item_s updated = makePositionItemFromOffset(kBaseLat, kBaseLon, 999.f, 42.f, kAlt + 77.f);
+	writeMissionItem(updated, sync_index);
+	_cache.syncMissionItem(mission, sync_index, updated);
+
+	// No progress was dropped: the loaded prefix is not re-read.
+	EXPECT_EQ(MissionRouteCacheTestPeer::missionNextIndex(_cache), load_front);
+
+	ASSERT_TRUE(MissionRouteCacheTestPeer::runCacheUntil(_cache, mission, [&] { return _cache.missionItemsReady(mission); }));
+
+	// The sequential load picked the new item up from dataman on its own.
+	mission_item_s cached_item{};
+	ASSERT_TRUE(_cache.loadMissionItem(mission, sync_index, cached_item));
+	expectMissionItemMatches(cached_item, updated);
+	ASSERT_TRUE(_cache.loadMissionItem(mission, 0, cached_item));
+	expectMissionItemMatches(cached_item, mission_items[0]);
+}
+
+// syncMissionItem() is not a substitute for the dataman write: an index the load has not
+// reached is always filled from storage, so syncing one that was never written is ignored.
+TEST_F(MissionRouteCacheTest, SyncMissionItemWithoutDatamanWriteKeepsStoredItem)
+{
+	std::vector<mission_item_s> mission_items;
+
+	for (int i = 0; i < 6; ++i) {
+		mission_items.push_back(makePositionItemFromOffset(kBaseLat, kBaseLon, 100.f * i, 0.f, kAlt + 10.f));
+	}
+
+	const int32_t sync_index = 5;
+	const mission_s mission = makeMission(49, static_cast<uint16_t>(mission_items.size()));
+	writeMissionItems(mission_items);
+
+	ASSERT_TRUE(MissionRouteCacheTestPeer::runCacheUntil(_cache, mission, [&] {
+		return MissionRouteCacheTestPeer::missionNextIndex(_cache) >= 2
+		&& MissionRouteCacheTestPeer::missionLoadInProgress(_cache);
+	}));
+	ASSERT_LT(MissionRouteCacheTestPeer::missionNextIndex(_cache), sync_index);
+
+	// Sync an unread index whose new value never reached dataman.
+	const mission_item_s never_written = makePositionItemFromOffset(kBaseLat, kBaseLon, 999.f, 42.f, kAlt + 77.f);
+	_cache.syncMissionItem(mission, sync_index, never_written);
+
+	ASSERT_TRUE(MissionRouteCacheTestPeer::runCacheUntil(_cache, mission, [&] { return _cache.missionItemsReady(mission); }));
+
+	// Storage wins for unread indices, unlike the loaded ones patched in place above.
+	mission_item_s cached_item{};
+	ASSERT_TRUE(_cache.loadMissionItem(mission, sync_index, cached_item));
+	expectMissionItemMatches(cached_item, mission_items[sync_index]);
+}
+
+// A sync during the retry backoff patches the loaded prefix in place; the retry resumes at the failed index.
+TEST_F(MissionRouteCacheTest, SyncMissionItemDuringRetryBackoffPatchesLoadedPrefix)
+{
+	const std::vector<mission_item_s> mission_items{
+		makePositionItemFromOffset(kBaseLat, kBaseLon, 100.f, 0.f, kAlt + 10.f),
+		makePositionItemFromOffset(kBaseLat, kBaseLon, 200.f, 0.f, kAlt + 20.f),
+	};
+	const mission_s mission = makeMission(50, static_cast<uint16_t>(mission_items.size()));
+	writeMissionItems(mission_items);
+
+	ASSERT_TRUE(enterRetryBackoffAfterFirstItem(mission));
+
+	const mission_item_s updated = makePositionItemFromOffset(kBaseLat, kBaseLon, 150.f, 25.f, kAlt + 33.f);
+	writeMissionItem(updated, 0);
+	_cache.syncMissionItem(mission, 0, updated);
+
+	// The retry resumes at the failed index.
+	MissionRouteCacheTestPeer::expireMissionRetryBackoff(_cache);
+	_cache.update(mission);
+	EXPECT_EQ(MissionRouteCacheTestPeer::missionNextIndex(_cache), 1);
+
+	ASSERT_TRUE(MissionRouteCacheTestPeer::runCacheUntil(_cache, mission, [&] { return _cache.missionItemsReady(mission); }));
+
+	mission_item_s cached_item{};
+	ASSERT_TRUE(_cache.loadMissionItem(mission, 0, cached_item));
+	expectMissionItemMatches(cached_item, updated);
+	ASSERT_TRUE(_cache.loadMissionItem(mission, 1, cached_item));
+	expectMissionItemMatches(cached_item, mission_items[1]);
+}
+
+// syncMissionItem only patches the active mission it was loaded for.
+TEST_F(MissionRouteCacheTest, SyncMissionItemRejectsInactiveMission)
+{
+	const std::vector<mission_item_s> mission_items{
+		makeTakeoffItemFromOffset(kBaseLat, kBaseLon,   0.f, 0.f, kAlt + 10.f),
+		makeLandItemFromOffset(kBaseLat, kBaseLon, 100.f, 0.f, kAlt),
+	};
+	const mission_s mission = makeMission(42, static_cast<uint16_t>(mission_items.size()));
+	writeMissionItems(mission_items);
+	ASSERT_TRUE(MissionRouteCacheTestPeer::runCacheUntil(_cache, mission, [&] { return _cache.missionItemsReady(mission); }))
+			<< "mission cache did not become ready";
+
+	// A mission that does not match the cached one must be rejected.
+	mission_s other_mission = mission;
+	other_mission.mission_id = 999;
+	const mission_item_s updated = makePositionItemFromOffset(kBaseLat, kBaseLon, 50.f, 0.f, kAlt + 5.f);
+	_cache.syncMissionItem(other_mission, 0, updated);
+
+	// The original cached item is untouched.
+	mission_item_s cached_item{};
+	ASSERT_TRUE(_cache.loadMissionItem(mission, 0, cached_item));
+	expectMissionItemMatches(cached_item, mission_items[0]);
+}
+
+// Each Dataman completion wakes the cache and immediately chains the next async read.
+TEST_F(MissionRouteCacheTest, FullMissionCachePollsPendingResponses)
+{
+	static constexpr int kDatamanResponsePollTimeoutMs{5000};
+
+	const std::vector<mission_item_s> mission_items{
+		makePositionItemFromOffset(kBaseLat, kBaseLon, 10.f, 0.f, kAlt + 5.f),
+		makePositionItemFromOffset(kBaseLat, kBaseLon, 20.f, 0.f, kAlt + 6.f),
+	};
+
+	const mission_s mission = makeMission(47, static_cast<uint16_t>(mission_items.size()));
+	writeMissionItems(mission_items);
+	FullMissionCache full_cache;
+
+	EXPECT_EQ(full_cache.responseSubscription(), ORB_SUB_INVALID);
+	full_cache.update(mission);
+	ASSERT_NE(full_cache.responseSubscription(), ORB_SUB_INVALID);
+	EXPECT_FALSE(full_cache.missionItemsReady(mission));
+
+	px4_pollfd_struct_t response_fd{};
+	response_fd.fd = full_cache.responseSubscription();
+	response_fd.events = POLLIN;
+	ASSERT_GT(px4_poll(&response_fd, 1, kDatamanResponsePollTimeoutMs), 0);
+	ASSERT_NE(response_fd.revents & POLLIN, 0);
+
+	// Consuming item zero queues item one in this same call, keeping the fd armed.
+	full_cache.update(mission);
+	ASSERT_NE(full_cache.responseSubscription(), ORB_SUB_INVALID);
+	EXPECT_FALSE(full_cache.missionItemsReady(mission));
+
+	response_fd = {};
+	response_fd.fd = full_cache.responseSubscription();
+	response_fd.events = POLLIN;
+	ASSERT_GT(px4_poll(&response_fd, 1, kDatamanResponsePollTimeoutMs), 0);
+	ASSERT_NE(response_fd.revents & POLLIN, 0);
+	full_cache.update(mission);
+
+	ASSERT_TRUE(full_cache.missionItemsReady(mission));
+	EXPECT_EQ(full_cache.responseSubscription(), ORB_SUB_INVALID);
+	EXPECT_EQ(full_cache.missionCount(), static_cast<int>(mission_items.size()));
+
+	const mission_item_s *cached_item = full_cache.missionItem(0);
+	ASSERT_NE(cached_item, nullptr);
+	expectMissionItemMatches(*cached_item, mission_items.front());
+	cached_item = full_cache.missionItem(static_cast<int32_t>(mission_items.size()) - 1);
+	ASSERT_NE(cached_item, nullptr);
+	expectMissionItemMatches(*cached_item, mission_items.back());
+	EXPECT_EQ(full_cache.missionItem(-1), nullptr);
+	EXPECT_EQ(full_cache.missionItem(static_cast<int32_t>(mission_items.size())), nullptr);
 }

@@ -63,6 +63,7 @@ The debug port location and pinouts for a subset of current autopilots are linke
 | [S-Vehicle E2](../flight_controller/svehicle_e2.md#debug-port)                       | [Pixhawk Debug Mini]                      |
 | [AP-H743-R1](../flight_controller/x-mav_ap-h743r1.md#debug-port)                     | 4-pin JST GH (SWD only)                   |
 | [mRo Control Zero F7](../flight_controller/mro_control_zero_f7.md#debug_port)        |                                           |
+| [CyberCraft CyberX-v10](../flight_controller/cyberx_v10.md#debug_port)               | 6-pin JST GH (SWD only)                   |
 
 ## Pixhawk Connector Standard Debug Ports {#pixhawk-standard-debug-ports}
 
@@ -220,6 +221,6 @@ This reduces the risk or poor wiring contributing to debugging problems, and has
 
 <!-- Reference links used above -->
 
-[swd]: https://developer.arm.com/documentation/ihi0031/a/The-Serial-Wire-Debug-Port--SW-DP-
-[itm]: https://developer.arm.com/documentation/ddi0403/d/Appendices/Debug-ITM-and-DWT-Packet-Protocol?lang=en
-[etm]: https://developer.arm.com/documentation/ihi0064/latest/
+[swd]: https://support.arm.com/documentation/ihi0031/a/The-Serial-Wire-Debug-Port--SW-DP-
+[itm]: https://support.arm.com/documentation/ddi0403/d/Appendices/Debug-ITM-and-DWT-Packet-Protocol?lang=en
+[etm]: https://support.arm.com/documentation/ihi0064/latest/

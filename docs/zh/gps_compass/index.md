@@ -1,7 +1,7 @@
 # GPS&罗盘
 
 任务模式以及一些其他的自动和手工/辅助模式会用到GPS。
-PX4支持全球导航卫星系统（GNSS），如GPS、格罗纳斯、伽利略、北斗、QZSS和SBAS等。 其通过u-blox、MTK Ashtech 或 Emlid 协议或UAVCAN进行通信。
+PX4 supports Global Navigation Satellite Systems (GNSS) such as GPS, GLONASS, Galileo, BeiDou, QZSS and SBAS, using receivers that communicate via the u-blox, MTK, Ashtech, Emlid, Femtomes or NMEA protocols, or via UAVCAN.
 
 Up to two GPS modules can be connected using either a UART or the CAN bus:
 
@@ -17,39 +17,39 @@ PX4 also supports [Real Time Kinematic (RTK)](../gps_compass/rtk_gps.md) and **P
 
 ## 支持的GPS模块
 
-任何运行在PX4的元件应通过u-blox、MTK Ashtech 或 Emlid 协议或UAVCAN进行通信。
+PX4 should work with any unit that communicates via the u-blox, MTK, Ashtech, Emlid, Femtomes or NMEA protocols, or via UAVCAN.
 
-下表包括了一些无RTK的GPS模块（其中大部分也有指南针）。
-下面的设备PX4开发团队测试过了，或者是在PX4社区中受欢迎的。
+下表包括了一些无RTK的GPS模块（其中大部分也有指南针）。下面的设备PX4开发团队测试过了，或者是在PX4社区中受欢迎的。
 
-| 设备                                                           |     GPS     |             罗盘            | [CAN](../dronecan/index.md) | Buzzer / SafeSw / LED | 备注                                                          |
-| :----------------------------------------------------------- | :---------: | :-----------------------: | :-------------------------: | :-------------------: | :---------------------------------------------------------- |
-| [ARK GPS](../dronecan/ark_gps.md)                            |     M9N     |           BMM150          |              ✓              |           ✓           | + Baro, IMU                                                 |
-| [ARK DAN GPS](../gps_compass/ark_dan_gps.md)                 |   DAN-F10N  |          IIS2MDC          |                             |           ✓           |                                                             |
-| [ARK SAM GPS](../gps_compass/ark_sam_gps.md)                 |   SAM-M10Q  |          IIS2MDC          |                             |           ✓           |                                                             |
-| [ARK SAM GPS MINI ](../gps_compass/ark_sam_gps_mini.md)      |   SAM-M10Q  |          IIS2MDC          |                             |           ✓           |                                                             |
-| [ARK TESEO GPS](../dronecan/ark_teseo_gps.md)                | Teseo-LIV4F |           BMM150          |              ✓              |           ✓           | + Baro, IMU                                                 |
-| [Avionics Anonymous UAVCAN GNSS/Mag][avionics_anon_can_gnss] |   SAM-M8Q   |         MMC5983MA         |              ✓              |           ✘           |                                                             |
-| [CUAV NEO 3 GPS](../gps_compass/gps_cuav_neo_3.md)           |     M9N     |          IST8310          |                             |           ✓           |                                                             |
-| [CUAV NEO 3 Pro GPS](../gps_compass/gps_cuav_neo_3pro.md)    |     M9N     |           RM3100          |              ✓              |           ✓           | + Baro                                                      |
-| [CUAV NEO 3X GPS](../gps_compass/gps_cuav_neo_3x.md)         |     M9N     |           RM3100          |              ✓              |          ✘✓✓          | + Baro.                                     |
-| [CubePilot Here2 GNSS GPS (M8N)][CubePilot Here2]            |     M8N     |          ICM20948         |                             |           ✓           | Superseded by HERE3                                         |
-| [Emlid Reach M+](https://emlid.com/reach/)                   |      ✓      |             ✘             |                             |           ✘           | Supports PPK. RTK expected. |
-| [Holybro DroneCAN M8N GPS](../dronecan/holybro_m8n_gps.md)   |     M8N     |           BMM150          |              ✓              |           ✘           | + Baro                                                      |
-| [Holybro Micro M8N GPS][Hb Micro M8N]                        |     M8N     |          IST8310          |                             |           ✘           |                                                             |
-| [Holybro Nano Ublox M8 5883 GPS][hb_nano_m8_5883]            |  UBX-M8030  |          QMC5883          |                             |           ✘           |                                                             |
-| [Holybro M8N GPS](../gps_compass/gps_holybro_m8n_m9n.md)     |     M8N     |          IST8310          |                             |           ✓           |                                                             |
-| [Holybro M9N GPS](../gps_compass/gps_holybro_m8n_m9n.md)     |     M9N     |          IST8310          |                             |           ✓           |                                                             |
-| [Holybro DroneCAN M9N GPS][hb_can_m9n]                       |     M9N     |           BMM150          |              ✓              |           ✓           |                                                             |
-| [Holybro M10 GPS][hb_m10]                                    |     M10     |          IST8310          |                             |           ✓           |                                                             |
-| [Hobbyking u-blox Neo-M8N GPS & Compass][hk_ublox_neo_8mn]   |     M8N     |             ✓             |                             |           ✘           |                                                             |
-| [LOCOSYS Hawk A1 GNSS receiver][LOCOSYS Hawk A1]             | MC-1612-V2b |          optional         |                             |          ✘✘✓          |                                                             |
-| [LOCOSYS Hawk R1](../gps_compass/rtk_gps_locosys_r1.md)      | MC-1612-V2b |                           |                             |          ✘✘✓          |                                                             |
-| [LOCOSYS Hawk R2](../gps_compass/rtk_gps_locosys_r2.md)      | MC-1612-V2b |          IST8310          |                             |          ✘✘✓          |                                                             |
-| [mRo GPS u-blox Neo-M8N Dual Compass][mro_neo8mn_dual_mag]   |     M8N     |      LIS3MDL, IST8308     |                             |           ✘           |                                                             |
-| [RaccoonLab L1 GNSS NEO-M8N][RccnLabGNSS250]                 |   NEO-M8N   |           RM3100          |              ✓              |          ✘✘✓          | + Baro                                                      |
-| [Sky-Drones SmartAP GPS](../gps_compass/gps_smartap.md)      |     M8N     | HMC5983, IST8310, LIS3MDL |                             |           ✓           | + Baro                                                      |
-| [Zubax GNSS 2](https://shop.zubax.com/products/zubax-gnss-2) |   MAX-M8Q   |          LIS3MDL          |                             |           ✘           | + Baro                                                      |
+| 设备                                                                |     GPS     |             罗盘            | [CAN](../dronecan/index.md) | Buzzer / SafeSw / LED | 备注                                                          |
+| :---------------------------------------------------------------- | :---------: | :-----------------------: | :-------------------------: | :-------------------: | :---------------------------------------------------------- |
+| [ARK GPS](../dronecan/ark_gps.md)                                 |     M9N     |           BMM150          |              ✓              |           ✓           | + Baro, IMU                                                 |
+| [ARK DAN GPS](../gps_compass/ark_dan_gps.md)                      |   DAN-F10N  |          IIS2MDC          |                             |           ✓           |                                                             |
+| [ARK SAM GPS](../gps_compass/ark_sam_gps.md)                      |   SAM-M10Q  |          IIS2MDC          |                             |           ✓           |                                                             |
+| [ARK SAM GPS MINI ](../gps_compass/ark_sam_gps_mini.md)           |   SAM-M10Q  |          IIS2MDC          |                             |           ✓           |                                                             |
+| [ARK TESEO GPS](../dronecan/ark_teseo_gps.md)                     | Teseo-LIV4F |           BMM150          |              ✓              |           ✓           | + Baro, IMU                                                 |
+| [Avionics Anonymous UAVCAN GNSS/Mag][avionics_anon_can_gnss]      |   SAM-M8Q   |         MMC5983MA         |              ✓              |           ✘           |                                                             |
+| [CUAV NEO 3 GPS](../gps_compass/gps_cuav_neo_3.md)                |     M9N     |          IST8310          |                             |           ✓           |                                                             |
+| [CUAV NEO 3 Pro GPS](../gps_compass/gps_cuav_neo_3pro.md)         |     M9N     |           RM3100          |              ✓              |           ✓           | + Baro                                                      |
+| [CUAV NEO 3X GPS](../gps_compass/gps_cuav_neo_3x.md)              |     M9N     |           RM3100          |              ✓              |          ✘✓✓          | + Baro.                                     |
+| [CubePilot Here2 GNSS GPS (M8N)][CubePilot Here2]                 |     M8N     |          ICM20948         |                             |           ✓           | Superseded by Here4                                         |
+| [Emlid Reach M+](https://emlid.com/reach/)                        |      ✓      |             ✘             |                             |           ✘           | Supports PPK. RTK expected. |
+| [GlobalSat BD-100M GNSS](../gps_compass/gps_globalsat_bd_100m.md) |   AG3335M   |          IST8310          |                             |           ✓           | + Baro                                                      |
+| [Holybro DroneCAN M8N GPS](../dronecan/holybro_m8n_gps.md)        |     M8N     |           BMM150          |              ✓              |           ✘           | + Baro                                                      |
+| [Holybro Micro M8N GPS][Hb Micro M8N]                             |     M8N     |          IST8310          |                             |           ✘           |                                                             |
+| [Holybro Nano Ublox M8 5883 GPS][hb_nano_m8_5883]                 |  UBX-M8030  |          QMC5883          |                             |           ✘           |                                                             |
+| [Holybro M8N GPS](../gps_compass/gps_holybro_m8n_m9n.md)          |     M8N     |          IST8310          |                             |           ✓           |                                                             |
+| [Holybro M9N GPS](../gps_compass/gps_holybro_m8n_m9n.md)          |     M9N     |          IST8310          |                             |           ✓           |                                                             |
+| [Holybro DroneCAN M9N GPS][hb_can_m9n]                            |     M9N     |           BMM150          |              ✓              |           ✓           |                                                             |
+| [Holybro M10 GPS][hb_m10]                                         |     M10     |          IST8310          |                             |           ✓           |                                                             |
+| [Hobbyking u-blox Neo-M8N GPS & Compass][hk_ublox_neo_8mn]        |     M8N     |             ✓             |                             |           ✘           |                                                             |
+| [LOCOSYS Hawk A1 GNSS receiver][LOCOSYS Hawk A1]                  | MC-1612-V2b |          optional         |                             |          ✘✘✓          |                                                             |
+| [LOCOSYS Hawk R1](../gps_compass/rtk_gps_locosys_r1.md)           | MC-1612-V2b |                           |                             |          ✘✘✓          |                                                             |
+| [LOCOSYS Hawk R2](../gps_compass/rtk_gps_locosys_r2.md)           | MC-1612-V2b |          IST8310          |                             |          ✘✘✓          |                                                             |
+| [mRo GPS u-blox Neo-M8N Dual Compass][mro_neo8mn_dual_mag]        |     M8N     |      LIS3MDL, IST8308     |                             |           ✘           |                                                             |
+| [RaccoonLab L1 GNSS NEO-M8N][RccnLabGNSS250]                      |   NEO-M8N   |           RM3100          |              ✓              |          ✘✘✓          | + Baro                                                      |
+| [Sky-Drones SmartAP GPS](../gps_compass/gps_smartap.md)           |     M8N     | HMC5983, IST8310, LIS3MDL |                             |           ✓           | + Baro                                                      |
+| [Zubax GNSS 2](https://shop.zubax.com/products/zubax-gnss-2)      |   MAX-M8Q   |          LIS3MDL          |                             |           ✘           | + Baro                                                      |
 
 <!-- links to improve layout of table for editing -->
 
@@ -62,7 +62,7 @@ PX4 also supports [Real Time Kinematic (RTK)](../gps_compass/rtk_gps.md) and **P
 [RccnLabGNSS250]: https://docs.raccoonlab.co/guide/gps_mag_baro/gnss_v250.html
 [LOCOSYS Hawk A1]: ../gps_compass/gps_locosys_hawk_a1.md
 [Hb Micro M8N]: https://holybro.com/products/micro-m8n-gps
-[CubePilot Here2]: ../gps_compass/gps_hex_here2.md
+[CubePilot Here2]: ../gps_compass/gps_cubepilot_here2.md
 
 Notes:
 
@@ -160,8 +160,8 @@ The following steps show how to configure a secondary GPS on the `GPS 2` port in
 
 After setting up the second GPS port:
 
-1. Configure the ECL/EKF2 estimator to blend data from both GPS systems.
-   For detailed instructions see: [Using the ECL EKF > Dual Receivers](../advanced_config/tuning_the_ecl_ekf.md#dual-receivers).
+1. Optionally set which receiver is preferred using [SENS_GNSS_PRIME](../advanced_config/parameter_reference.md#SENS_GNSS_PRIME).
+   For more information see: [Using the ECL EKF > Dual Receivers](../advanced_config/tuning_the_ecl_ekf.md#dual-receivers).
 
 ### DroneCAN GNSS Configuration
 
@@ -179,7 +179,7 @@ Compass calibration for an included compass part is covered in: [Compass Configu
 ## GNSS Data Overview
 
 PX4 uses the subset of information that can be provided by most GNSS modules.
-This is written to the [SensorGps](../msg_docs/SensorGps.md) uORB message and used by the estimator as an input to global position estimation.
+This is written to the [SensorGnss](../msg_docs/SensorGnss.md) uORB message, and the selected receiver is passed to the estimator in [VehicleGnss](../msg_docs/VehicleGnss.md) as an input to global position estimation.
 It is also streamed via MAVLink using messages such as [GPS_RAW_INT](https://mavlink.io/en/messages/common.html#GPS_RAW_INT) and [GPS2_RAW](https://mavlink.io/en/messages/common.html#GPS2_RAW).
 
 Some of GNSS terms that are useful for interpreting the data include:
@@ -215,5 +215,6 @@ This behavior prevents large position errors that could occur when the yaw refer
   - [GPS driver](../modules/modules_driver.md#gps)
   - [PPS driver](../modules/modules_driver.md#pps-capture)
   - [DroneCAN Example](../dronecan/index.md)
+  - [u-blox Diagnostics with u-center](../gps_compass/u-center.md)
 - 罗盘
   - [Driver source code](https://github.com/PX4/PX4-Autopilot/tree/main/src/drivers/magnetometer) (Compasses)

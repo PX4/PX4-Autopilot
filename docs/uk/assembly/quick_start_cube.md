@@ -13,7 +13,7 @@ This quick start guide shows how to power the _Cube_<sup>&reg;</sup> flight cont
 
 :::tip
 The instructions apply to all Cube variants, including [Cube Black](../flight_controller/pixhawk-2.md), [Cube Yellow](../flight_controller/cubepilot_cube_yellow.md) and [Cube Orange](../flight_controller/cubepilot_cube_orange.md).
-Further/updated information may be available in the [Cube User Manual](https://docs.cubepilot.org/user-guides/autopilot/the-cube) (Cube Docs).
+Further/updated information may be available in the [Cube User Manual](https://docs.cubepilot.org/autopilot/the-cube) (Cube Docs).
 :::
 
 ## Аксесуари
@@ -66,12 +66,12 @@ ideally oriented top-side up and with the arrow pointing towards the front of th
 
 ## GPS + Компас + Безпечний вимикач + Світлодіоди
 
-The recommended GPS modules are the _Here_ and [Here+](../gps_compass/rtk_gps_hex_hereplus.md), both of which incorporate a GPS module, Compass, Safety Switch and [LEDs](../getting_started/led_meanings.md).
+The recommended GPS modules are the _Here_ and [Here+](../gps_compass/rtk_gps_cubepilot_hereplus.md), both of which incorporate a GPS module, Compass, Safety Switch and [LEDs](../getting_started/led_meanings.md).
 The difference between the modules is that _Here+_ supports centimeter level positioning via [RTK](../gps_compass/rtk_gps.md). В іншому випадку вони використовуються / підключаються так само.
 
 :::warning
-The [Here+](../gps_compass/rtk_gps_hex_hereplus.md) has been superseded by the [Here3](https://www.cubepilot.org/#/here/here3) a [DroneCAN](../dronecan/index.md) RTK-GNSS that incorporate a compass and [LEDs](../getting_started/led_meanings.md) (but no safety switch).
-See [DroneCAN](../dronecan/index.md) for _Here3_ wiring and PX4 configuration information.
+The [Here+](../gps_compass/rtk_gps_cubepilot_hereplus.md) has been superseded by [DroneCAN](../dronecan/index.md) RTK GNSS modules such as the [Here4](../dronecan/cubepilot_here4.md) and [HerePro](https://docs.cubepilot.org/herepro/herepro-manual), which incorporate a compass and [LEDs](../getting_started/led_meanings.md) (but no safety switch).
+See [DroneCAN](../dronecan/index.md) for wiring and PX4 configuration information, and [RTK GNSS](../gps_compass/rtk_gps.md#supported-devices) for other CubePilot modules.
 :::
 
 Модуль слід монтувати на раму якомога подалі від інших електронних пристроїв, з напрямком вперед транспортного засобу (відокремлення компаса від інших електронних пристроїв зменшить втручання). It must be connected to the `GPS1` port using the supplied 8-pin cable.
@@ -129,7 +129,7 @@ Spektrum DSM, DSM2, and DSM-X Satellite RC receivers connect to the **SPKT/DSM**
 
 The Cube cannot directly connect to PPM or PWM receivers that have an _individual wire for each channel_.
 PWM receivers must therefore connect to the **RCIN** port _via_ a PPM encoder module,
-which may be purchased from hex.aero or proficnc.com.
+which may be purchased from [CubePilot](https://www.cubepilot.org/).
 
 ## Power
 
@@ -193,7 +193,7 @@ If connecting peripherals to the port labeled `GPS2`, assign the PX4 [serial por
 
 ## Налаштування
 
-Configuration is performed using [QGroundContro](https://qgroundcontrol.com/).
+Configuration is performed using [QGroundControl](https://qgroundcontrol.com/).
 
 After downloading, installing and running _QGroundControl_, connect the board to your computer as shown.
 
@@ -218,5 +218,5 @@ Basic/common configuration information is covered in: [Autopilot Configuration](
 - [Cube Yellow](../flight_controller/cubepilot_cube_yellow.md)
 - [Cube Orange](../flight_controller/cubepilot_cube_orange.md)
 - Cube Docs (виробник):
-  - [Cube User Guide](https://docs.cubepilot.org/user-guides/autopilot/the-cube)
-  - [Mini Carrier Board](https://docs.cubepilot.org/user-guides/carrier-boards/mini-carrier-board)
+  - [Cube User Guide](https://docs.cubepilot.org/autopilot/the-cube)
+  - [Mini Carrier Board](https://docs.cubepilot.org/carrier-boards/mini-carrier-board)
