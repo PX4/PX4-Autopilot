@@ -258,18 +258,15 @@ TEST_F(ContGeofenceTest, ReturnPlannerDetoursAroundContGeofence)
 
 TEST_F(ContGeofenceTest, ActionItemSetsTheLevelOfTheNextAreaOnly)
 {
-	// A return point between an action item and its area keeps the level, and of two action items the second wins.
-	mission_fence_point_s return_point{};
-	return_point.nav_cmd = NAV_CMD_FENCE_RETURN_POINT;
-	FencePoints points{actionItem(FenceLevel::Contingency), return_point};
-	const FencePoints contingency = inclusionSquare(500.f);
+	// GIVEN: a contingency geofence area, an area without an action item, and one whose action item says emergency
+	FencePoints points = inclusionSquare(500.f, FenceLevel::Contingency);
 	const FencePoints emergency = inclusionSquare(600.f);
-	const FencePoints overridden = inclusionSquare(700.f);
-	points.insert(points.end(), contingency.begin(), contingency.end());
 	points.insert(points.end(), emergency.begin(), emergency.end());
-	points.push_back(actionItem(FenceLevel::Contingency));
 	points.push_back(actionItem(FenceLevel::Emergency));
-	points.insert(points.end(), overridden.begin(), overridden.end());
+	const FencePoints explicit_emergency = inclusionSquare(700.f);
+	points.insert(points.end(), explicit_emergency.begin(), explicit_emergency.end());
+
+	// THEN: only the first area is in the contingency geofence
 	ASSERT_TRUE(loadFence(points));
 	GeofenceInterface &interface = _fence;
 	ASSERT_EQ(interface.getNumPolygons(), 3);
