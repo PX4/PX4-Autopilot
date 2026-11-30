@@ -87,7 +87,7 @@ Signal pins are 3.3V.
 | `I2C4`     | JST-SH 4-pin | External I2C                                      |
 | `B/LD`     | JST-SH 4-pin | Passive buzzer and addressable LED strip          |
 
-The top of the board also breaks out solder pads: the motor outputs `M1`-`M8`, the UART pads `T1`/`R1` through `T8`/`R8`, the I2C pads `SC1`/`SD1` and `SC4`/`SD4`, the analog camera and VTX groups, the analog inputs `RSS`, `A1` and `A2`, the spare user IO pads `P2`, `P3`, `C13`, `C14` and `C15`, and power and ground pads.
+The top of the board also breaks out solder pads: the motor outputs `M1`-`M8`, the UART pads `T1`/`R1` to `T4`/`R4` and `T6`/`R6` to `T8`/`R8`, the I2C pads `SC1`/`SD1` and `SC4`/`SD4`, the analog camera and VTX groups, the analog inputs `RSS`, `A1` and `A2`, the spare user IO pads `P2`, `P3`, `C13`, `C14` and `C15`, and power and ground pads.
 CAN, SPI4 and the UART7 flow control lines are on their connectors only.
 See [Solder Pads](#solder_pads) for the pinout.
 
