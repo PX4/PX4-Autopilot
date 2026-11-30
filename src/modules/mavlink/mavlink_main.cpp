@@ -1435,6 +1435,9 @@ Mavlink::send_protocol_version()
 int
 Mavlink::configure_stream(const char *stream_name, const float rate)
 {
+	// The receiver thread traverses _streams for GET_MESSAGE_INTERVAL /
+	// REQUEST_MESSAGE while this function adds and deletes stream objects.
+	const LockGuard lg{_streams_mutex};
 	PX4_DEBUG("configure_stream(%s, %.3f)", stream_name, (double)rate);
 
 	/* calculate interval in us, -1 means unlimited stream, 0 means disabled */
@@ -2413,6 +2416,7 @@ Mavlink::task_main(int argc, char *argv[])
 	pthread_mutex_init(&_radio_status_mutex, nullptr);
 	pthread_mutex_init(&_message_buffer_mutex, nullptr);
 	pthread_mutex_init(&_mavlink_shell_mutex, nullptr);
+	pthread_mutex_init(&_streams_mutex, nullptr);
 
 	int ch;
 	_baudrate = 57600;
@@ -3059,7 +3063,10 @@ Mavlink::task_main(int argc, char *argv[])
 	_subscribe_to_stream.store(nullptr);
 
 	/* delete streams */
-	_streams.clear();
+	{
+		const LockGuard lg{_streams_mutex};
+		_streams.clear();
+	}
 
 	if (_uart_fd >= 0) {
 		/* discard all pending data, as close() might block otherwise on NuttX with flow control enabled */
@@ -3079,6 +3086,7 @@ Mavlink::task_main(int argc, char *argv[])
 	}
 
 	pthread_mutex_destroy(&_mavlink_shell_mutex);
+	pthread_mutex_destroy(&_streams_mutex);
 	pthread_mutex_destroy(&_radio_status_mutex);
 	pthread_mutex_destroy(&_message_buffer_mutex);
 	pthread_mutex_destroy(&_tstatus_mutex);
@@ -3716,6 +3724,7 @@ Mavlink::display_status_streams()
 	printf("\t%-20s%-16s %s\n", "Name", "Rate Config (current) [Hz]", "Message Size (if active) [B]");
 
 	const float rate_mult = _rate_mult;
+	const LockGuard lg{_streams_mutex};
 
 	for (const auto &stream : _streams) {
 		const int interval = stream->get_interval();

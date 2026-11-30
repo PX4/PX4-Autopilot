@@ -491,6 +491,7 @@ public:
 	 *  Returns nullptr if shell cannot be created */
 	MavlinkShell		*get_shell();
 	pthread_mutex_t		&get_shell_mutex() { return _mavlink_shell_mutex; }
+	pthread_mutex_t		&get_streams_mutex() { return _streams_mutex; }
 	/** close the Mavlink shell if it is open */
 	void			close_shell();
 
@@ -865,6 +866,9 @@ private:
 	 * Main mavlink task.
 	 */
 	int task_main(int argc, char *argv[]);
+
+	// Guards _streams add/remove (main thread) against cross-thread traversal.
+	pthread_mutex_t		_streams_mutex {};
 
 	// Disallow copy construction and move assignment.
 	Mavlink(const Mavlink &) = delete;
