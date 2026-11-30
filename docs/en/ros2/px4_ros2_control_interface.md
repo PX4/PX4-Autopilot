@@ -711,8 +711,8 @@ Specifically, setting a flag has the following consequences in PX4, if the condi
 - when already armed, the mode cannot be selected
 - when armed and the mode is selected, the relevant failsafe is triggered (e.g. RC loss for the manual control requirement).
   Check the [safety page](../config/safety.md) for how to configure failsafe behavior.
-  A failsafe is also triggered when the mode crashes or becomes unresponsive while it is selected.
-  If the mode sets a setpoint timeout (`timeout_ms` in [SetpointConfig](../msg_docs/SetpointConfig.md)), the same happens when it sends no setpoint for longer than that while the vehicle is armed and not landed.
+  A failsafe is also triggered when the mode crashes or becomes unresponsive while it is selected, unless the mode registered a [fallback mode](#fallback-and-handover-modes) that can run.
+  If the mode sets a setpoint timeout (`timeout_ms` in [SetpointConfig](../msg_docs/SetpointConfig.md)), a failsafe is also triggered, regardless of a fallback mode, when it sends no setpoint for longer than that while the vehicle is armed and not landed.
   The mode can then only be selected again after another mode was selected or the vehicle disarmed.
   A mode that stops sending setpoints while it stays selected, for example after it completed and until the next mode takes over, has to set the timeout back to 0 first.
   On a fixed-wing vehicle this includes the rollout, as the vehicle only counts as landed after it.
@@ -761,6 +761,19 @@ means you would select **External Mode 1** in QGC:
 PX4 ensures a given mode is always assigned to the same index by storing a hash of the mode name.
 This makes it independent of startup ordering in case of multiple external modes.
 :::
+
+### Fallback and Handover Modes
+
+A mode can register two follow-up modes with its registration request ([RegisterExtComponentRequest](../msg_docs/RegisterExtComponentRequest.md)):
+
+- **Fallback mode** (`enable_fallback_mode`, `fallback_mode`): PX4 switches to this mode when the external mode crashes or becomes unresponsive while it is selected, instead of triggering a failsafe.
+  If the fallback mode cannot run, the failsafe is triggered as without a fallback mode.
+  A mode that [replaces an internal mode](#replacing-an-internal-mode) always falls back to the internal one and cannot register a fallback mode.
+- **Handover mode** (`enable_handover_mode`, `handover_mode`): PX4 switches to this mode when the external mode reports completion (`ModeCompleted`) and no mode executor is in charge.
+  When an executor is in charge, it decides which mode comes next.
+
+Both switches also happen while armed, but only if the target mode can run.
+While a failsafe action is active, the failsafe defines the mode and the fallback mode is not used.
 
 ### Replacing an Internal Mode
 

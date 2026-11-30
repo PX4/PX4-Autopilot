@@ -1,6 +1,6 @@
 # Request to register an external component
 
-uint32 MESSAGE_VERSION = 2
+uint32 MESSAGE_VERSION = 3
 
 uint64 timestamp # time since system start (microseconds)
 
@@ -21,5 +21,10 @@ uint8 replace_internal_mode        # vehicle_status::NAVIGATION_STATE_*
 bool activate_mode_immediately     # switch to the registered mode (can only be set in combination with an executor)
 bool not_user_selectable           # mode cannot be selected by the user
 bool request_offboard_setpoints    # set to true if the registered mode wants to receive offboard trajectory setpoints via MAVLink
+
+bool enable_fallback_mode          # set to true to switch to fallback_mode if the mode becomes unresponsive while active (instead of the failsafe action). Cannot be combined with enable_replace_internal_mode, which falls back to the replaced mode
+uint8 fallback_mode                # vehicle_status::NAVIGATION_STATE_*
+bool enable_handover_mode          # set to true to switch to handover_mode when the mode publishes mode_completed while no mode executor is in charge
+uint8 handover_mode                # vehicle_status::NAVIGATION_STATE_*
 
 uint8 ORB_QUEUE_LENGTH = 2
