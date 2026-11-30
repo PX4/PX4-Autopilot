@@ -9,7 +9,7 @@ Contact the [manufacturer](https://micoair.com/) for hardware support or complia
 
 The [MicoAir743v3](https://micoair.com/en/products/micoair743v3) is an STM32H743VIT6 flight controller manufactured by [MicoAir Tech](https://micoair.com/), with two IMUs, ten PX4 motor or servo outputs, CAN, and onboard Bluetooth telemetry.
 
-![Top and bottom of the MicoAir743v3, showing the connectors, microSD slot and USB-C port](../../assets/flight_controller/micoair_h743-v3/board.png)
+![Top and bottom of the MicoAir743v3, showing the connectors, microSD slot and USB-C port](../../assets/flight_controller/micoair_h743-v3/board.webp)
 
 ::: info
 This flight controller is [manufacturer supported](../flight_controller/autopilot_manufacturer_supported.md).
@@ -43,10 +43,8 @@ This flight controller is [manufacturer supported](../flight_controller/autopilo
 
 ### Electrical Data {#electrical_data}
 
-- **Input voltage:** 6V to 27V on `VBAT` (2–6S LiPo), or 4.75V to 5.25V over USB-C
-- **Current draw without peripherals:** Approximately 240mA at 5V over USB (1.2W).
-  The board also consumes approximately 1.2W when powered from `VBAT`.
-- **Operating temperature:** −20°C to +85°C
+- **Input voltage:** 6V to 27V on `VBAT` (2-6S LiPo), or 4.75V to 5.25V over USB-C
+- **Current draw:** about 240mA at 5V over USB (1.2W), or about 1.2W from `VBAT`, without peripherals
 - **Power monitoring:** 1 analog battery input: onboard voltage sensing, and a current-sensor signal from the `ESC1` connector (no onboard current sensor)
 - **Power outputs:** 4.6V BEC (2A), 9V BEC (2A, switchable)
 
@@ -55,6 +53,7 @@ This flight controller is [manufacturer supported](../flight_controller/autopilo
 - **Dimensions:** 36 x 36 x 8mm
 - **Weight:** 10g
 - **Mounting hole spacing:** 30.5 x 30.5mm, 4mm holes
+- **Operating temperature:** -20°C to +85°C
 
 ## Where to Buy {#store}
 
@@ -140,7 +139,7 @@ The board can also run from USB-C.
 | `4V6`      | 4.6V, up to 2A total  | Receiver, GPS, CAN and other peripherals                               |
 | `9V`       | 9V, up to 2A total    | Shared supply for the `DJI-VTX`, `VIDEO-OUT` and `VIDEO-IN` connectors |
 
-Pin 1 of the `DJI-VTX` connector supplies 9V.
+Pin 1 of the `DJI-VTX`, `VIDEO-OUT` and `VIDEO-IN` connectors supplies 9V.
 Check the peripheral's input voltage and cable pin order before connecting it.
 PX4 drives PE15 low at startup to enable the shared 9V rail when the flight battery is connected.
 Driving PE15 high switches the rail off.
@@ -157,7 +156,7 @@ The arming power-supply check is disabled by default ([CBRK_SUPPLY_CHK](../advan
 
 ## Voltage Ratings {#voltage_ratings}
 
-- `VBAT` operating range: 6V to 27V (2–6S LiPo)
+- `VBAT` operating range: 6V to 27V (2-6S LiPo)
 - USB-C operating range: 4.75V to 5.25V
 
 ## PWM Outputs {#pwm_outputs}
