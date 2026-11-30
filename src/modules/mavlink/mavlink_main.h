@@ -387,7 +387,15 @@ public:
 
 	List<MavlinkStream *> &get_streams() { return _streams; }
 
-	float			get_rate_mult() const { return _rate_mult; }
+	/**
+	 * Find a stream by message ID and take a reference so it stays alive while
+	 * request_message() runs without holding _streams_mutex. The caller must
+	 * call release_stream() when done.
+	 */
+	MavlinkStream *acquire_stream(uint16_t message_id);
+	void release_stream(MavlinkStream *stream);
+
+	float			get_rate_mult() const { return _rate_mult.load(); }
 
 	float			get_baudrate() { return _baudrate; }
 
@@ -673,7 +681,7 @@ private:
 
 	int			_baudrate{57600};
 	int			_datarate{1000};		///< data rate for normal streams (attitude, position, etc.)
-	float			_rate_mult{1.0f};
+	px4::atomic<float>	_rate_mult{1.0f}; ///< written by task_main(), read by the status command
 	px4::atomic_bool	_ftp_burst_active{false};       /**< True while an FTP burst is streaming */
 	px4::atomic_bool	_log_download_active{false};    /**< True while LOG_DATA is streaming */
 
@@ -867,7 +875,17 @@ private:
 	 */
 	int task_main(int argc, char *argv[]);
 
-	// Guards _streams add/remove (main thread) against cross-thread traversal.
+	// Locking rules for _streams:
+	// - Only the main Mavlink thread modifies the list. Its own traversals
+	//   (update_rate_mult(), the send loop) do not need this mutex.
+	// - Other threads must hold it while traversing the list. A stream may be
+	//   used outside the lock only through acquire_stream()/release_stream(),
+	//   which keep it alive until release (receiver: REQUEST_MESSAGE).
+	// - Lock order is _streams_mutex -> channel send mutex. Never acquire
+	//   _streams_mutex while holding the send mutex; in particular do not wrap
+	//   the main send loop with it.
+	// - Do not perform blocking I/O (printf/pipe writes) or call
+	//   configure_stream_threadsafe() while holding it.
 	pthread_mutex_t		_streams_mutex {};
 
 	// Disallow copy construction and move assignment.
