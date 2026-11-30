@@ -181,7 +181,6 @@ $$
 
 Some names you see when tuning, flying or reading logs predate this terminology and don't match it:
 
-- "Bearing" in [Rover Velocity Tuning](../config_rover/velocity_tuning.md) and [Rover Position Tuning](../config_rover/position_tuning.md) means the [course setpoint](#course-setpoint).
 - MAVLink [`NAV_CONTROLLER_OUTPUT.nav_bearing`](https://mavlink.io/en/messages/common.html#NAV_CONTROLLER_OUTPUT) and `NAV_CONTROLLER_OUTPUT.xtrack_error` are always 0 in current PX4.
 - The ADS-B traffic "heading" ([`transponder_report.heading`](../msg_docs/TransponderReport.md), MAVLink [`ADSB_VEHICLE.heading`](https://mavlink.io/en/messages/common.html#ADSB_VEHICLE)) is the other aircraft's [course](#course).
 
