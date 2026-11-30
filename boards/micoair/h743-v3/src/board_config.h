@@ -108,9 +108,9 @@
 #define GPIO_TONE_ALARM_IDLE    /* PD15 */ (GPIO_OUTPUT|GPIO_PUSHPULL|GPIO_SPEED_2MHz|GPIO_OUTPUT_CLEAR|GPIO_PORTD|GPIO_PIN15)
 #define GPIO_TONE_ALARM_GPIO    /* PD15 */ (GPIO_OUTPUT|GPIO_PUSHPULL|GPIO_SPEED_2MHz|GPIO_OUTPUT_SET|GPIO_PORTD|GPIO_PIN15)
 
-/* VTX power control, active high */
+/* Active-low VTX power enable: PE15 starts low to supply 9 V. */
 #define GPIO_VTX_PWR            /* PE15 */ (GPIO_OUTPUT|GPIO_PUSHPULL|GPIO_SPEED_2MHz|GPIO_OUTPUT_CLEAR|GPIO_PORTE|GPIO_PIN15)
-#define VTX_PWR(on_true)         px4_arch_gpiowrite(GPIO_VTX_PWR, (on_true))
+#define VTX_PWR(on_true)         px4_arch_gpiowrite(GPIO_VTX_PWR, !(on_true))
 
 /* LED strip pad. Kept separate from PWM outputs to preserve M1-M10 ordering. */
 #define GPIO_LED_PAD            /* PD14 */ (GPIO_OUTPUT|GPIO_PUSHPULL|GPIO_SPEED_2MHz|GPIO_OUTPUT_CLEAR|GPIO_PORTD|GPIO_PIN14)

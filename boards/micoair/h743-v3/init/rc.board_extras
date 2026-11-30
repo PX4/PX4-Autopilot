@@ -3,5 +3,5 @@
 # board specific extras init
 #------------------------------------------------------------------------------
 
-# enable onboard OSD chip
+# The analog OSD driver is available for manual startup.
 # atxxxx start -s
