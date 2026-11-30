@@ -8,6 +8,7 @@ These are useful for applications including terrain following, precision hoverin
 ## Supported Models
 
 The following models are supported by PX4, and can be connected to either the I2C or Serial bus (the tables below indicates what bus can be used for each model).
+Most current models can also be connected via [DroneCAN](#dronecan_setup).
 
 | Model                                                      | Range (m) | Bus               | Description                                                                                |
 | ---------------------------------------------------------- | --------- | ----------------- | ------------------------------------------------------------------------------------------ |
@@ -91,6 +92,17 @@ If the configuration parameter is not available in _QGroundControl_ then you may
 Then set the [SENS_EN_SF0X](../advanced_config/parameter_reference.md#SENS_EN_SF0X) parameter to match the rangefinder model and reboot.
 
 VTOL vehicles may choose to also set [SF1XX_MODE](../advanced_config/parameter_reference.md#SF1XX_MODE) to `2: Disabled during VTOL fast forward flight`.
+
+## DroneCAN Setup {#dronecan_setup}
+
+The [LightWare DroneCAN Adapter](https://lightwarelidar.com/shop/dronecan/) connects one LightWare lidar to the CAN bus via [DroneCAN](../dronecan/index.md).
+See the [product guide](https://lightwarelidar.com/wp-content/uploads/2025/06/DroneCAN-Adapter-Product-Guide-rev-0-1.pdf) for supported models, wiring, and adapter configuration.
+
+To enable it in PX4:
+
+- Set [UAVCAN_ENABLE](../advanced_config/parameter_reference.md#UAVCAN_ENABLE) non zero.
+- Enable [UAVCAN_SUB_RNG](../advanced_config/parameter_reference.md#UAVCAN_SUB_RNG).
+- Set [UAVCAN_RNG_MIN](../advanced_config/parameter_reference.md#UAVCAN_RNG_MIN) and [UAVCAN_RNG_MAX](../advanced_config/parameter_reference.md#UAVCAN_RNG_MAX) to the lidar's range.
 
 ## Further Information
 
