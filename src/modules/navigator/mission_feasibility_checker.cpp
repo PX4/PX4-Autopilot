@@ -52,6 +52,15 @@
 #include <uORB/Subscription.hpp>
 #include <px4_platform_common/events.h>
 
+MissionFeasibilityChecker::MissionFeasibilityChecker(Navigator *navigator, DatamanClient &dataman_client) :
+	ModuleParams(nullptr),
+	_navigator(navigator),
+	_dataman_client(dataman_client),
+	_feasibility_checker()
+{
+	_feasibility_checker.setMavlinkLogPub(_navigator->get_mavlink_log_pub());
+}
+
 bool
 MissionFeasibilityChecker::checkMissionFeasible(const mission_s &mission)
 {
