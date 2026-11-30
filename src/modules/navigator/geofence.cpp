@@ -487,7 +487,7 @@ Geofence::LoadResult Geofence::_updateFence()
 	_num_polygons = 0;
 	_has_cont_geofence_areas = false;
 	int current_seq = 0;
-	// A fence level item sets the level of the next area only.
+	// A fence action item sets the level of the next area only.
 	FenceLevel next_level = FenceLevel::Emergency;
 
 	while (current_seq < _dataman_cache.size()) {
@@ -510,7 +510,7 @@ Geofence::LoadResult Geofence::_updateFence()
 			++current_seq;
 			break;
 
-		case NAV_CMD_FENCE_LEVEL:
+		case NAV_CMD_SET_FENCE_ACTION:
 
 			// Unknown levels are rejected: an area of an unknown level would be checked by neither geofence.
 			if (mission_fence_point.fence_level > FenceLevel::Contingency) {

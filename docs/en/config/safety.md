@@ -291,7 +291,7 @@ Every emergency geofence area then needs its own contingency geofence area, excl
 ::: warning
 The ground station must support contingency geofence areas (see [MAVLink support](../mavlink/protocols.md#contingency_geofence)).
 A ground station without support uploads every area as an emergency geofence area.
-It may also fail to read back a plan with contingency geofence areas: _QGroundControl_ reports an unsupported command and only reads the areas before the first fence level item, the item in front of a contingency geofence area.
+It may also fail to read back a plan with contingency geofence areas: _QGroundControl_ reports an unsupported command and only reads the areas before the first fence action item, the item in front of a contingency geofence area.
 Uploading that plan again drops all later areas, emergency geofence areas included.
 :::
 

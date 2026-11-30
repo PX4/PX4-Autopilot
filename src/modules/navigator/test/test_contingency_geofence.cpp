@@ -256,19 +256,19 @@ TEST_F(ContGeofenceTest, ReturnPlannerDetoursAroundContGeofence)
 }
 #endif
 
-TEST_F(ContGeofenceTest, LevelItemSetsTheLevelOfTheNextAreaOnly)
+TEST_F(ContGeofenceTest, ActionItemSetsTheLevelOfTheNextAreaOnly)
 {
-	// A return point between a level item and its area keeps the level, and of two level items the second wins.
+	// A return point between an action item and its area keeps the level, and of two action items the second wins.
 	mission_fence_point_s return_point{};
 	return_point.nav_cmd = NAV_CMD_FENCE_RETURN_POINT;
-	FencePoints points{levelItem(FenceLevel::Contingency), return_point};
+	FencePoints points{actionItem(FenceLevel::Contingency), return_point};
 	const FencePoints contingency = inclusionSquare(500.f);
 	const FencePoints emergency = inclusionSquare(600.f);
 	const FencePoints overridden = inclusionSquare(700.f);
 	points.insert(points.end(), contingency.begin(), contingency.end());
 	points.insert(points.end(), emergency.begin(), emergency.end());
-	points.push_back(levelItem(FenceLevel::Contingency));
-	points.push_back(levelItem(FenceLevel::Emergency));
+	points.push_back(actionItem(FenceLevel::Contingency));
+	points.push_back(actionItem(FenceLevel::Emergency));
 	points.insert(points.end(), overridden.begin(), overridden.end());
 	ASSERT_TRUE(loadFence(points));
 	GeofenceInterface &interface = _fence;
@@ -280,13 +280,13 @@ TEST_F(ContGeofenceTest, LevelItemSetsTheLevelOfTheNextAreaOnly)
 	EXPECT_TRUE(insideEmergency(0.f, 550.f));
 }
 
-TEST_F(ContGeofenceTest, RejectsUnknownLevelAndLevelItemInsideAPolygon)
+TEST_F(ContGeofenceTest, RejectsUnknownLevelAndActionItemInsideAPolygon)
 {
 	ASSERT_TRUE(loadFence(circle(true, {0.f, 0.f}, 300.f, static_cast<FenceLevel>(2)), geofence_status_s::GF_STATUS_FAILED));
 	EXPECT_TRUE(_fence.isEmpty());
 	EXPECT_EQ(_fence.getContGeofenceAction(), geofence_result_s::GF_ACTION_NONE);
 	FencePoints points = inclusionSquare(300.f);
-	points.insert(points.begin() + 2, levelItem(FenceLevel::Contingency));
+	points.insert(points.begin() + 2, actionItem(FenceLevel::Contingency));
 	ASSERT_TRUE(loadFence(points, geofence_status_s::GF_STATUS_FAILED));
 	EXPECT_TRUE(_fence.isEmpty());
 }

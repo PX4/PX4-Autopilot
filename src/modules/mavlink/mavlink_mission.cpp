@@ -78,6 +78,10 @@ int32_t actuator_set_param_to_int(double value)
 	return static_cast<int32_t>(round(value * ACTUATOR_SET_INT_SCALE));
 }
 
+// The MAV_FENCE_ACTION values (mavlink/mavlink#2698) that PX4 supports in MAV_CMD_NAV_SET_FENCE_ACTION.
+constexpr uint8_t kFenceActionDefault = 0; // GF_ACTION: emergency geofence
+constexpr uint8_t kFenceActionContingency = 9; // GF_CONT_ACTION: contingency geofence
+
 } // namespace
 
 dm_item_t MavlinkMissionManager::_mission_dataman_id = DM_KEY_WAYPOINTS_OFFBOARD_0;
@@ -398,8 +402,10 @@ MavlinkMissionManager::send_mission_item(uint32_t sysid, uint8_t compid, uint16_
 			    mission_fence_point.nav_cmd == MAV_CMD_NAV_FENCE_POLYGON_VERTEX_EXCLUSION) {
 				mission_item.vertex_count = mission_fence_point.vertex_count;
 
-			} else if (mission_fence_point.nav_cmd == NAV_CMD_FENCE_LEVEL) {
-				mission_item.params[0] = static_cast<float>(mission_fence_point.fence_level);
+			} else if (mission_fence_point.nav_cmd == NAV_CMD_SET_FENCE_ACTION) {
+				// No fallback actions: params 2 and 3 stay MAV_FENCE_ACTION_DEFAULT.
+				mission_item.params[0] = mission_fence_point.fence_level == FenceLevel::Contingency ? kFenceActionContingency :
+							 kFenceActionDefault;
 
 			} else {
 				mission_item.circle_radius = mission_fence_point.circle_radius;
@@ -1183,6 +1189,11 @@ MavlinkMissionManager::handle_mission_item(const mavlink_message_t *msg)
 
 	struct mission_item_s mission_item = {};
 
+	// The fence action item has no location, but e.g. QGroundControl sends it in MAV_FRAME_GLOBAL with lat/lon/alt 0.
+	if (wp.command == NAV_CMD_SET_FENCE_ACTION) {
+		wp.frame = MAV_FRAME_MISSION;
+	}
+
 	int ret = parse_mavlink_mission_item(&wp, &mission_item);
 
 	if (ret != PX4_OK) {
@@ -1223,7 +1234,7 @@ MavlinkMissionManager::handle_mission_item(const mavlink_message_t *msg)
 			    mission_item.nav_cmd == MAV_CMD_NAV_FENCE_POLYGON_VERTEX_EXCLUSION ||
 			    mission_item.nav_cmd == MAV_CMD_NAV_FENCE_CIRCLE_INCLUSION ||
 			    mission_item.nav_cmd == MAV_CMD_NAV_FENCE_CIRCLE_EXCLUSION ||
-			    mission_item.nav_cmd == NAV_CMD_FENCE_LEVEL ||
+			    mission_item.nav_cmd == NAV_CMD_SET_FENCE_ACTION ||
 			    mission_item.nav_cmd == MAV_CMD_NAV_RALLY_POINT) {
 				check_failed = true;
 
@@ -1271,9 +1282,11 @@ MavlinkMissionManager::handle_mission_item(const mavlink_message_t *msg)
 			    mission_item.nav_cmd == MAV_CMD_NAV_FENCE_POLYGON_VERTEX_EXCLUSION) {
 				mission_fence_point.vertex_count = mission_item.vertex_count;
 
-			} else if (mission_item.nav_cmd == NAV_CMD_FENCE_LEVEL) {
-				// The level applies to the next area, see Geofence::_updateFence().
-				mission_fence_point.fence_level = mission_item.params[0] > 0.5f ? FenceLevel::Contingency : FenceLevel::Emergency;
+			} else if (mission_item.nav_cmd == NAV_CMD_SET_FENCE_ACTION) {
+				// The level applies to the next area, see Geofence::_updateFence(). Parsing only lets
+				// MAV_FENCE_ACTION_DEFAULT (0 or NaN) and MAV_FENCE_ACTION_CONTINGENCY through.
+				mission_fence_point.fence_level = mavlink_cmd_params::param_is_unset(mission_item.params[0]) ? FenceLevel::Emergency :
+								  FenceLevel::Contingency;
 
 			} else {
 				mission_fence_point.circle_radius = mission_item.circle_radius;
@@ -1400,7 +1413,7 @@ MavlinkMissionManager::check_fence_item(const mission_item_s &mission_item, uint
 	const bool is_circle = mission_item.nav_cmd == MAV_CMD_NAV_FENCE_CIRCLE_INCLUSION
 			       || mission_item.nav_cmd == MAV_CMD_NAV_FENCE_CIRCLE_EXCLUSION;
 
-	if (!is_polygon && !is_circle && mission_item.nav_cmd != NAV_CMD_FENCE_LEVEL
+	if (!is_polygon && !is_circle && mission_item.nav_cmd != NAV_CMD_SET_FENCE_ACTION
 	    && mission_item.nav_cmd != MAV_CMD_NAV_FENCE_RETURN_POINT) {
 		return MAV_MISSION_UNSUPPORTED;
 	}
@@ -1803,15 +1816,16 @@ MavlinkMissionManager::parse_mavlink_mission_item(const mavlink_mission_item_int
 						  mavlink_mission_item->y / ACTUATOR_SET_INT_SCALE;
 			break;
 
-		case NAV_CMD_FENCE_LEVEL:
+		case NAV_CMD_SET_FENCE_ACTION:
 
-			// Param 1 is the level of the next fence area: 0 for the emergency, 1 for the contingency geofence.
-			if (!(mavlink_cmd_params::param_is_zero(mavlink_mission_item->param1)
-			      || fabsf(mavlink_mission_item->param1 - 1.f) < FLT_EPSILON)) {
+			// Param 1: MAV_FENCE_ACTION_DEFAULT (0 or NaN) or MAV_FENCE_ACTION_CONTINGENCY.
+			// The param table rejects fallback actions (params 2 and 3) other than MAV_FENCE_ACTION_DEFAULT.
+			if (!(mavlink_cmd_params::param_is_unset(mavlink_mission_item->param1)
+			      || fabsf(mavlink_mission_item->param1 - kFenceActionContingency) < FLT_EPSILON)) {
 				return MAV_MISSION_INVALID_PARAM1;
 			}
 
-			mission_item->nav_cmd = NAV_CMD_FENCE_LEVEL;
+			mission_item->nav_cmd = NAV_CMD_SET_FENCE_ACTION;
 			break;
 
 		case MAV_CMD_CONDITION_DELAY:
@@ -1900,7 +1914,7 @@ MavlinkMissionManager::format_mavlink_mission_item(const struct mission_item_s *
 		case NAV_CMD_SET_CAMERA_ZOOM:
 		case NAV_CMD_SET_CAMERA_FOCUS:
 		case NAV_CMD_DO_VTOL_TRANSITION:
-		case NAV_CMD_FENCE_LEVEL:
+		case NAV_CMD_SET_FENCE_ACTION:
 			break;
 
 		default:
