@@ -70,7 +70,7 @@ void DifferentialCourseControl::updateCourseControl()
 		// The heading setpoint is the course setpoint corrected by the drift angle, like the fixed wing crabs into the wind.
 		// In reverse the rover points away from its direction of travel.
 		yaw_setpoint = calcHeadingSetpoint(_course_setpoint, _drift_angle_estimator.getDriftAngle(_course_setpoint,
-						   _speed_setpoint), expectedDirection());
+						   _speed_setpoint), expectedDirection(_speed_setpoint));
 
 		const float heading_error = fabsf(matrix::wrap_pi(yaw_setpoint - _vehicle_yaw));
 
@@ -126,25 +126,31 @@ void DifferentialCourseControl::updateSubscriptions()
 		_thrust_setpoint_x = surface_vehicle_thrust_setpoint.x;
 	}
 
+	_surface_vehicle_speed_setpoint_sub.update(&_surface_vehicle_speed_setpoint);
+
+	// Before the setpoints, as the ground velocity responds to the speed commanded before
+	if (_vehicle_local_position_sub.updated()) {
+		vehicle_local_position_s vehicle_local_position{};
+		_vehicle_local_position_sub.copy(&vehicle_local_position);
+
+		if (vehicle_local_position.timestamp <= _surface_vehicle_speed_setpoint.timestamp + SPEED_SETPOINT_TIMEOUT_US) {
+			const float speed_setpoint = _surface_vehicle_speed_setpoint.x;
+			_drift_angle_estimator.update(vehicle_local_position, expectedDirection(speed_setpoint), speed_setpoint);
+		}
+	}
+
 	if (_surface_vehicle_course_setpoint_sub.updated()) {
 		surface_vehicle_course_setpoint_s surface_vehicle_course_setpoint{};
 		_surface_vehicle_course_setpoint_sub.copy(&surface_vehicle_course_setpoint);
 		_course_setpoint = surface_vehicle_course_setpoint.course;
 		_speed_setpoint = surface_vehicle_course_setpoint.speed;
 	}
-
-	// After the setpoints, so the estimate uses the direction of travel and the speed commanded now
-	if (_vehicle_local_position_sub.updated()) {
-		vehicle_local_position_s vehicle_local_position{};
-		_vehicle_local_position_sub.copy(&vehicle_local_position);
-		_drift_angle_estimator.update(vehicle_local_position, expectedDirection(), _speed_setpoint);
-	}
 }
 
-float DifferentialCourseControl::expectedDirection() const
+float DifferentialCourseControl::expectedDirection(const float speed_setpoint) const
 {
 	// Without a speed setpoint the course is held with whatever thrust is commanded, the thrust sign gives the direction of travel
-	const bool reverse = PX4_ISFINITE(_speed_setpoint) ? _speed_setpoint < -FLT_EPSILON : _thrust_setpoint_x < -FLT_EPSILON;
+	const bool reverse = PX4_ISFINITE(speed_setpoint) ? speed_setpoint < -FLT_EPSILON : _thrust_setpoint_x < -FLT_EPSILON;
 	return reverse ? M_PI_F : 0.f;
 }
 

@@ -263,11 +263,10 @@ parameters:
           ```
           Reduced_speed = RO_MAX_THR_SPEED * (1 - normalized_heading_error * RO_SPEED_RED)
           ```
-          The normalized heading error is the angle between the heading and the heading setpoint of the
-          course controller interpolated from [0, 180] -> [0, 1].
-          Higher value -> More speed reduction.
-          Note: This is also used to calculate the speed at which the vehicle arrives at a waypoint in auto modes.
-          Set to -1 to disable heading error based speed reduction.
+          The normalized heading error is the angle between the heading and the course controller's heading setpoint, interpolated from [0, 180] to [0, 1].
+          The heading error speed reduction is applied by Ackermann and differential rovers only and requires RO_MAX_THR_SPEED to be set.
+          Also used to calculate the speed at which the vehicle arrives at a waypoint in auto modes.
+          Set to -1 to disable.
       type: float
       default: -1.0
       min: -1

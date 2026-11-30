@@ -105,15 +105,17 @@ private:
 
 	/**
 	 * @brief Expected direction of travel in body frame, from the sign of the speed setpoint, or of the thrust without one.
+	 * @param speed_setpoint [m/s] Speed setpoint, NaN if the speed is not controlled
 	 * @return [rad] pi in reverse, 0 otherwise
 	 */
-	float expectedDirection() const;
+	float expectedDirection(float speed_setpoint) const;
 
 	// uORB subscriptions
 	uORB::Subscription _vehicle_attitude_sub{ORB_ID(vehicle_attitude)};
 	uORB::Subscription _vehicle_local_position_sub{ORB_ID(vehicle_local_position)};
 	uORB::Subscription _surface_vehicle_course_setpoint_sub{ORB_ID(surface_vehicle_course_setpoint)};
 	uORB::Subscription _surface_vehicle_thrust_setpoint_sub{ORB_ID(surface_vehicle_thrust_setpoint)};
+	uORB::Subscription _surface_vehicle_speed_setpoint_sub{ORB_ID(surface_vehicle_speed_setpoint)};
 
 	// uORB publications
 	uORB::Publication<surface_vehicle_attitude_setpoint_s> _surface_vehicle_attitude_setpoint_pub{ORB_ID(surface_vehicle_attitude_setpoint)};
@@ -121,6 +123,11 @@ private:
 
 	// Variables
 	DriftAngleEstimator _drift_angle_estimator{};
+	// The drift is estimated against the speed command of whichever mode or controller published it, usually this
+	// controller in the previous cycle, reduced for the heading error
+	surface_vehicle_speed_setpoint_s _surface_vehicle_speed_setpoint{};
+	// Older speed commands were not what the rover was doing, e.g. they are from before a mode switch
+	static constexpr hrt_abstime SPEED_SETPOINT_TIMEOUT_US{500000};
 	float _course_setpoint{NAN}; // Last received course setpoint, controlled until a NaN course is received
 	float _speed_setpoint{NAN}; // Last received speed setpoint, passed on if finite
 	float _vehicle_yaw{0.f};
