@@ -123,8 +123,8 @@ void Timesync::update(const uint64_t now_us, const int64_t remote_timestamp_ns, 
 
 uint64_t Timesync::sync_stamp(uint64_t usec)
 {
-	// Only return synchronised stamp if we have converged to a good value
-	if (sync_converged()) {
+	// Only return synchronised stamp if we have converged to a good value and the remote provided a timestamp (0 means none)
+	if (usec != 0 && sync_converged()) {
 		return usec + (int64_t)_time_offset;
 
 	} else {

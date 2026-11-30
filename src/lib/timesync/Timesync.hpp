@@ -100,7 +100,7 @@ public:
 
 	/**
 	 * Convert remote timestamp to local hrt time (usec)
-	 * Use synchronised time if available, monotonic boot time otherwise
+	 * Use synchronised time if available and usec is non-zero, monotonic boot time otherwise
 	 */
 	uint64_t sync_stamp(uint64_t usec);
 
