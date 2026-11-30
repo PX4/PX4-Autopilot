@@ -83,7 +83,7 @@ void Ekf::fuseWheelEncoders(const wheelEncoderSample &sample, const imuSample &i
 
 	const Vector2f innovation = pred_vel - meas_vel_body;
 
-	float R_val = fmaxf(sqrt(_params.ekf2_wheel_noise), 1e-3f);
+	float R_val = fmaxf(sq(_params.ekf2_wheel_noise), 1e-3f);
 
 	// Artificially inflate the variance if we are stationary
 	if (v_body_x < 0.1f) {
