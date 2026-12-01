@@ -119,8 +119,7 @@ private:
 	uORB::SubscriptionMultiArray<vehicle_angular_velocity_s, MAX_SENSOR_COUNT> _vehicle_angular_velocity_imu_subs{ORB_ID::vehicle_angular_velocity_imu};
 
 	uORB::Subscription _estimator_selector_status_sub{ORB_ID(estimator_selector_status)};
-	uORB::Subscription _estimator_sensor_bias_sub{ORB_ID(estimator_sensor_bias)};
-	uORB::SubscriptionMultiArray<estimator_sensor_bias_s, MAX_SENSOR_COUNT> _estimator_sensor_bias_subs{ORB_ID::estimator_sensor_bias};
+	uORB::SubscriptionMultiArray<estimator_sensor_bias_s> _estimator_sensor_bias_subs{ORB_ID::estimator_sensor_bias};
 #if !defined(CONSTRAINED_FLASH)
 	uORB::Subscription _esc_status_sub {ORB_ID(esc_status)};
 	uORB::Subscription _sensor_gyro_fft_sub {ORB_ID(sensor_gyro_fft)};
@@ -199,6 +198,8 @@ private:
 
 	uint32_t _selected_sensor_device_id{0};
 	uint32_t _sensor_selection_gyro_device_id{0};
+
+	uint8_t _estimator_primary_instance{0};
 
 	bool _reset_filters{true};
 	bool _fifo_available{false};

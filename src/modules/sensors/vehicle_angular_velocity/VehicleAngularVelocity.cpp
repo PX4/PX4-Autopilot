@@ -208,46 +208,32 @@ void VehicleAngularVelocity::ResetFilters(const hrt_abstime &time_now_us)
 
 void VehicleAngularVelocity::SensorBiasUpdate(bool force)
 {
-	if (_imu_instance >= 0) {
-		// every gyro removes its own estimated bias before the median: EKF2 estimates the bias of the selected IMU,
-		// with SENS_IMU_MODE 3 and EKF2_MULTI_IMU of every IMU (instances 0 to 3 run on the first magnetometer, one per IMU)
-		if (_estimator_sensor_bias_subs.updated() || force) {
-			bool found = false;
-
-			// copy every instance so that updated() only fires again on new data
-			for (auto &estimator_sensor_bias_sub : _estimator_sensor_bias_subs) {
-				estimator_sensor_bias_s bias;
-
-				if (estimator_sensor_bias_sub.copy(&bias) && !found && (bias.gyro_device_id == _selected_sensor_device_id)) {
-					_bias = Vector3f{bias.gyro_bias};
-					found = true;
-				}
-			}
-
-			if (!found) {
-				_bias.zero();
-			}
-		}
-
-		return;
-	}
-
-	// find corresponding estimated sensor bias
 	if (_estimator_selector_status_sub.updated()) {
 		estimator_selector_status_s estimator_selector_status;
 
 		if (_estimator_selector_status_sub.copy(&estimator_selector_status)) {
-			_estimator_sensor_bias_sub.ChangeInstance(estimator_selector_status.primary_instance);
+			_estimator_primary_instance = estimator_selector_status.primary_instance;
+			force = true;
 		}
 	}
 
-	if (_estimator_sensor_bias_sub.updated() || force) {
-		estimator_sensor_bias_s bias;
+	// bias of the filtered gyro: from the primary estimator if it estimates this gyro, otherwise from the first one that does
+	// (with SENS_IMU_MODE 3 and EKF2_MULTI_IMU every gyro has its own estimator, so each removes its own bias before the median)
+	if (_estimator_sensor_bias_subs.updated() || force) {
+		bool found = false;
 
-		if (_estimator_sensor_bias_sub.copy(&bias) && (bias.gyro_device_id == _selected_sensor_device_id)) {
-			_bias = Vector3f{bias.gyro_bias};
+		// copy every instance so that updated() only fires again on new data
+		for (int i = 0; i < _estimator_sensor_bias_subs.size(); i++) {
+			estimator_sensor_bias_s bias;
 
-		} else {
+			if (_estimator_sensor_bias_subs[i].copy(&bias) && (bias.gyro_device_id == _selected_sensor_device_id)
+			    && (!found || (i == _estimator_primary_instance))) {
+				_bias = Vector3f{bias.gyro_bias};
+				found = true;
+			}
+		}
+
+		if (!found) {
 			_bias.zero();
 		}
 	}
