@@ -128,7 +128,7 @@ protected:
 	};
 
 	void _prepareLandSetpoints();
-	void _evaluateDistanceToLandingPoint(); /**< Selects the landing ground reference from the sources enabled in MPC_LAND_GND_SRC */
+	void _evaluateHeightAboveGround(); /**< Selects the landing ground reference from the sources enabled in MPC_LAND_GND_SRC */
 	bool _highEnoughForLandingGear(); /**< Checks if gears can be lowered. */
 
 	void updateParams() override; /**< See ModuleParam class */

@@ -112,13 +112,13 @@ bool FlightTaskAuto::updateInitialize()
 	ret = ret && _position.isAllFinite() && _velocity.isAllFinite();
 
 	if (ret) {
-		_evaluateDistanceToLandingPoint();
+		_evaluateHeightAboveGround();
 	}
 
 	return ret;
 }
 
-void FlightTaskAuto::_evaluateDistanceToLandingPoint()
+void FlightTaskAuto::_evaluateHeightAboveGround()
 {
 	if (_type != WaypointType::land) {
 		_dist_to_ground_src = LandGroundSource::None;
