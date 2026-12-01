@@ -65,29 +65,16 @@ parameters:
       description:
         short: Ground height sources for auto landing
         long: |-
-          Bitmask of the sources used to estimate the height above ground during
-          automatic landing, which drives the slowdown (MPC_LAND_ALT1, MPC_LAND_ALT2,
-          MPC_LAND_ALT3). Enabled sources are used in the order of the bits, the first
-          valid one wins. If no enabled source is valid, the vehicle descends at
-          MPC_LAND_SPEED for the whole landing.
-
-          Bit 0 - Distance sensor: also required for the crawl below MPC_LAND_ALT3.
-
-          Bit 1 - Landing target: absolute position of the precision landing target.
-
-          Bit 2 - Landing waypoint: altitude of the landing waypoint in Mission and Return.
-
-          Bit 3 - Home: assumes the ground is at the home altitude.
-
-          Bit 4 - EKF start: assumes the ground is at the altitude where the estimator
-          started (origin of the local position frame).
+          The first valid enabled source, in bit order, gives the
+          height above ground for the landing slowdown.
+          If none is valid, the vehicle descends at MPC_LAND_SPEED.
       type: bitmask
       bit:
         0: Distance sensor
         1: Landing target
-        2: Landing waypoint
+        2: Landing waypoint (Mission, Return)
         3: Home
-        4: EKF start
+        4: EKF origin
       default: 25
       min: 0
       max: 31
