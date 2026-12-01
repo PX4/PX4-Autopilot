@@ -84,7 +84,7 @@ public:
 	/**
 	 * @brief Reset position controller.
 	 */
-	void reset() {_start_ned = Vector2f{NAN, NAN}; _target_waypoint_ned = Vector2f{NAN, NAN}; _course = NAN; _arrival_speed = 0.f; _cruising_speed = _param_ro_speed_lim.get(); _stopped = false;};
+	void reset() {_start_ned = Vector2f{NAN, NAN}; _target_waypoint_ned = Vector2f{NAN, NAN}; _course = NAN; _arrival_speed = 0.f; _cruising_speed = _param_ro_speed_lim.get(); _stopped = false; _stopping = false;};
 
 protected:
 
@@ -123,6 +123,7 @@ private:
 	float _vehicle_speed{0.f};
 	float _cruising_speed{NAN};
 	bool _stopped{false};
+	bool _stopping{false}; // Keep braking for a stop target after sliding past it instead of turning back
 	uint8_t _reset_counter{0}; /**< counter for estimator resets in xy-direction */
 	uint8_t _updated_reset_counter{0}; /**< counter for estimator resets in xy-direction */
 

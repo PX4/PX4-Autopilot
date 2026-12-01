@@ -70,7 +70,7 @@ void AckermannPosControl::updatePosControl()
 			distance_to_target -= _acceptance_radius; // shift target to the edge of the acceptance radius if arrival speed not zero
 		}
 
-		if (course_control || distance_to_target > _acceptance_radius || _arrival_speed > FLT_EPSILON) {
+		if (course_control || _arrival_speed > FLT_EPSILON || (!_stopping && distance_to_target > _acceptance_radius)) {
 
 			float speed_setpoint{_cruising_speed};
 
@@ -119,6 +119,7 @@ void AckermannPosControl::updatePosControl()
 			_surface_vehicle_attitude_setpoint_pub.publish(surface_vehicle_attitude_setpoint);
 
 		} else {
+			_stopping = true;
 			surface_vehicle_speed_setpoint_s surface_vehicle_speed_setpoint{};
 			surface_vehicle_speed_setpoint.timestamp = timestamp;
 			surface_vehicle_speed_setpoint.x = 0.f;
@@ -179,6 +180,7 @@ void AckermannPosControl::updateSubscriptions()
 		_target_waypoint_ned = Vector2f(surface_vehicle_position_setpoint.target_ned[0], surface_vehicle_position_setpoint.target_ned[1]);
 		_course = NAN;
 		_stopped = false;
+		_stopping = false;
 	}
 
 	if (_surface_vehicle_course_setpoint_sub.updated()) {
@@ -191,6 +193,7 @@ void AckermannPosControl::updateSubscriptions()
 		_target_waypoint_ned = Vector2f(NAN, NAN);
 		_course = surface_vehicle_course_setpoint.course;
 		_stopped = false;
+		_stopping = false;
 	}
 
 }
