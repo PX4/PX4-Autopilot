@@ -438,11 +438,29 @@ void Navigator::run()
 					position_setpoint.lon = get_global_position()->lon;
 				}
 
-				position_setpoint.alt = PX4_ISFINITE(cmd.param7) ? cmd.param7 : get_global_position()->alt;
+
+				const bool alt_requested = PX4_ISFINITE(cmd.param7);
+				const bool relative_alt_requested = alt_requested && (cmd.frame == vehicle_command_s::FRAME_GLOBAL_RELATIVE_ALT);
+				const bool terrain_alt_requested = alt_requested && (cmd.frame == vehicle_command_s::FRAME_GLOBAL_TERRAIN_ALT);
+				const float terrain_alt = get_global_position()->terrain_alt_valid ? get_global_position()->terrain_alt : NAN;
+				float requested_alt_amsl = cmd.param7;
+
+				if (relative_alt_requested) {
+					requested_alt_amsl = cmd.param7 + get_home_position()->alt;
+
+				} else if (terrain_alt_requested) {
+					requested_alt_amsl = cmd.param7 + terrain_alt;
+				}
+
+				position_setpoint.alt = alt_requested ? requested_alt_amsl : get_global_position()->alt;
 
 				const bool emergency_allows_position = geofence_emer_allows_position(position_setpoint);
 
-				if (emergency_allows_position && geofence_cont_allows_position(position_setpoint)) {
+				if ((relative_alt_requested && !home_global_position_valid())
+				    || (terrain_alt_requested && !PX4_ISFINITE(terrain_alt))) {
+					// The altitude reference is not available: commander temporarily rejects the command and reports it
+
+				} else if (emergency_allows_position && geofence_cont_allows_position(position_setpoint)) {
 					position_setpoint_triplet_s *rep = get_reposition_triplet();
 					position_setpoint_triplet_s *curr = get_position_setpoint_triplet();
 
@@ -454,6 +472,16 @@ void Navigator::run()
 
 
 					rep->current.type = position_setpoint_s::SETPOINT_TYPE_LOITER;
+
+					// a terrain-relative reposition keeps following the terrain, as a terrain-relative mission loiter
+					const auto set_requested_altitude = [&](position_setpoint_s & setpoint) {
+						if (terrain_alt_requested) {
+							set_setpoint_altitude_terrain(setpoint, cmd.param7);
+
+						} else {
+							set_setpoint_altitude_amsl(setpoint, requested_alt_amsl);
+						}
+					};
 
 					bool only_alt_change_requested = false;
 
@@ -487,8 +515,8 @@ void Navigator::run()
 						rep->current.lat = cmd.param5;
 						rep->current.lon = cmd.param6;
 
-						if (PX4_ISFINITE(cmd.param7)) {
-							set_setpoint_altitude_amsl(rep->current, cmd.param7);
+						if (alt_requested) {
+							set_requested_altitude(rep->current);
 
 						} else {
 							set_setpoint_altitude_amsl(rep->current, get_global_position()->alt);
@@ -499,8 +527,8 @@ void Navigator::run()
 						rep->current.lat = PX4_ISFINITE(curr->current.lat) ? curr->current.lat : get_global_position()->lat;
 						rep->current.lon = PX4_ISFINITE(curr->current.lon) ? curr->current.lon : get_global_position()->lon;
 
-						if (PX4_ISFINITE(cmd.param7)) {
-							set_setpoint_altitude_amsl(rep->current, cmd.param7);
+						if (alt_requested) {
+							set_requested_altitude(rep->current);
 							only_alt_change_requested = true;
 
 						} else {
