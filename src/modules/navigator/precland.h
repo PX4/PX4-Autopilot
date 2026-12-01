@@ -181,8 +181,6 @@ private:
 #endif // CONFIG_MODULES_VISION_TARGET_ESTIMATOR
 
 	bool _target_pose_valid{false}; /**< whether we have received a landing target position message */
-	bool _target_pose_updated{false}; /**< wether the landing target position message is updated */
-
 	MapProjection _map_ref{}; /**< class for local/global projections */
 
 	uint64_t _state_start_time{0}; /**< time when we entered current state */
