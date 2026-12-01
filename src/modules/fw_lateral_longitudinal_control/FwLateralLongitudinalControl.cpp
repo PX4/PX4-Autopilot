@@ -562,6 +562,7 @@ FwLateralLongitudinalControl::tecs_status_publish(float alt_sp, float equivalent
 	tecs_status.throttle_trim = throttle_trim;
 	tecs_status.underspeed_ratio = _tecs.get_underspeed_ratio();
 	tecs_status.fast_descend_ratio = debug_output.fast_descend;
+	tecs_status.pitch_speed_weight = debug_output.control.pitch_speed_weight;
 	tecs_status.weight_ratio = _performance_model.getWeightRatio();
 
 	tecs_status.timestamp = timestamp;

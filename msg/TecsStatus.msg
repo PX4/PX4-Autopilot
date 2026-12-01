@@ -29,5 +29,6 @@ float32 throttle_trim			# estimated throttle value [0,1] required to fly level a
 
 float32 underspeed_ratio		# 0: no underspeed, 1: maximal underspeed. Controller takes measures to avoid stall proportional to ratio if >0.
 float32 fast_descend_ratio 		#  value indicating if fast descend mode is enabled with ramp up and ramp down [0-1]
+float32 pitch_speed_weight		# Speed weight of the pitch loop after underspeed, fast descend and altitude priority [0,2]. 0: altitude only, 2: airspeed only
 
 float32 weight_ratio # [-] Ratio of estimated vehicle weight to WEIGHT_BASE. Accounts for burned fuel if fuel-based weight compensation is enabled.
