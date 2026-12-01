@@ -108,6 +108,8 @@ const char *stateName(uint8_t state)
 	case Status::PREC_LAND_STATE_FALLBACK: return "FALLBACK";
 
 	case Status::PREC_LAND_STATE_DONE: return "DONE";
+
+	case Status::PREC_LAND_STATE_DESCEND_WO_TARGET: return "DESCEND_WO_TARGET";
 	}
 
 	return "UNKNOWN";
@@ -481,6 +483,9 @@ TEST_F(PrecLandBehaviorTest, RequiredModeWithoutTargetDescendsToTheSearchAltitud
 
 	runFor(500_ms);
 
+	// THEN: It descended without target before searching
+	EXPECT_EQ(stateSequence(), "DESCEND_WO_TARGET > SEARCH");
+
 	// THEN: It holds at the search altitude above the land point
 	EXPECT_EQ(last().state, Status::PREC_LAND_STATE_SEARCH);
 	EXPECT_EQ(last().sp_type, position_setpoint_s::SETPOINT_TYPE_POSITION);
@@ -498,15 +503,15 @@ TEST_F(PrecLandBehaviorTest, RequiredModeWithoutTargetLandsAfterTheSearchTimeout
 	// WHEN: It runs long enough to descend, search for 1 s and land
 	ASSERT_TRUE(runUntilState(Status::PREC_LAND_STATE_DONE, 6_s)) << stateSequence();
 
-	// THEN: It searched, fell back and landed at the land point
-	EXPECT_EQ(stateSequence(), "SEARCH > FALLBACK > DONE");
+	// THEN: It descended, searched, fell back and landed at the land point
+	EXPECT_EQ(stateSequence(), "DESCEND_WO_TARGET > SEARCH > FALLBACK > DONE");
 	EXPECT_TRUE(_landed);
 	EXPECT_NEAR(last().vehicle_xy.norm(), 0.f, 0.05f);
 }
 
-// A search timeout of 0 falls back as soon as the vehicle is below the search altitude,
-// it never climbs back
-TEST_F(PrecLandBehaviorTest, SearchTimeoutZeroFallsBackWithoutClimbing)
+// A search timeout of 0 disables the search: without a target the vehicle descends to
+// touchdown, it never holds, climbs back or falls back
+TEST_F(PrecLandBehaviorTest, SearchTimeoutZeroDescendsToTouchdownWithoutSearching)
 {
 	// GIVEN: Required mode, PLD_SRCH_TOUT 0, no target
 	setParam("PLD_SRCH_TOUT", 0.f);
@@ -515,9 +520,29 @@ TEST_F(PrecLandBehaviorTest, SearchTimeoutZeroFallsBackWithoutClimbing)
 	// WHEN: It runs until landed
 	ASSERT_TRUE(runUntilState(Status::PREC_LAND_STATE_DONE, 4_s)) << stateSequence();
 
-	// THEN: It went through the fallback, without ever climbing
-	EXPECT_TRUE(stateSeenSince(0, Status::PREC_LAND_STATE_FALLBACK)) << stateSequence();
+	// THEN: It descended all the way without target, without ever climbing
+	EXPECT_EQ(stateSequence(), "DESCEND_WO_TARGET > DONE");
 	EXPECT_LT(maxClimbSince(0), 0.01f);
+}
+
+// With the search disabled, a target first seen below the search altitude is still landed on,
+// as in opportunistic mode
+TEST_F(PrecLandBehaviorTest, SearchTimeoutZeroStillLandsOnATargetSeenBelowTheSearchAltitude)
+{
+	// GIVEN: Required mode, PLD_SRCH_TOUT 0, descending without target below the search altitude
+	setParam("PLD_SRCH_TOUT", 0.f);
+	startFromMission(PrecLandMode::Required, Vector2f{0.f, 0.f});
+	ASSERT_TRUE(runUntil([&] { return last().height < kSearchAlt - 1.f; }, 2_s)) << stateSequence();
+	EXPECT_EQ(last().state, Status::PREC_LAND_STATE_DESCEND_WO_TARGET);
+
+	// WHEN: The target becomes visible
+	const Vector2f target_xy{0.5f, 0.f};
+	showTarget(target_xy);
+
+	// THEN: It lands on the target, without searching or falling back
+	ASSERT_TRUE(runUntilState(Status::PREC_LAND_STATE_DONE, 6_s)) << stateSequence();
+	EXPECT_EQ(stateSequence(), "DESCEND_WO_TARGET > HORIZONTAL > DESCEND > FINAL > DONE");
+	EXPECT_LT((last().vehicle_xy - target_xy).norm(), kHaccRad);
 }
 
 // Opportunistic mode never searches: without a target it lands at the land point, never climbing
@@ -531,7 +556,7 @@ TEST_F(PrecLandBehaviorTest, OpportunisticModeWithoutTargetLandsWithoutClimbing)
 
 	// THEN: It descended all the way down at the land point
 	EXPECT_LT(maxClimbSince(0), 0.01f);
-	EXPECT_FALSE(stateSeenSince(0, Status::PREC_LAND_STATE_FALLBACK)) << stateSequence();
+	EXPECT_EQ(stateSequence(), "DESCEND_WO_TARGET > DONE");
 	EXPECT_NEAR(last().vehicle_xy.norm(), 0.f, 0.05f);
 
 	for (const Sample &s : _samples) {
@@ -572,7 +597,8 @@ TEST_F(PrecLandBehaviorTest, UnknownGroundHeightStillLands)
 	// WHEN: It runs until landed
 	ASSERT_TRUE(runUntilState(Status::PREC_LAND_STATE_DONE, 4_s)) << stateSequence();
 
-	// THEN: It landed at the land point without ever climbing
+	// THEN: It landed at the land point without searching or ever climbing
+	EXPECT_EQ(stateSequence(), "DESCEND_WO_TARGET > DONE");
 	EXPECT_LT(maxClimbSince(0), 0.01f);
 	EXPECT_NEAR(last().vehicle_xy.norm(), 0.f, 0.05f);
 }
@@ -644,6 +670,7 @@ TEST_F(PrecLandBehaviorTest, TargetSeenDuringTheBlindDescentIsLandedOn)
 	// GIVEN: Opportunistic mode, descending without target
 	startFromMission(PrecLandMode::Opportunistic, Vector2f{0.f, 0.f});
 	ASSERT_TRUE(runUntil([&] { return last().height < kStartHeight - 2.f; }, 2_s));
+	EXPECT_EQ(last().state, Status::PREC_LAND_STATE_DESCEND_WO_TARGET);
 
 	// WHEN: The target becomes visible
 	const Vector2f target_xy{0.5f, 0.f};
@@ -662,6 +689,51 @@ TEST_F(PrecLandBehaviorTest, TargetSeenDuringTheBlindDescentIsLandedOn)
 	// THEN: It lands on the target
 	ASSERT_TRUE(runUntilState(Status::PREC_LAND_STATE_DONE, 6_s)) << stateSequence();
 	EXPECT_LT((last().vehicle_xy - target_xy).norm(), kHaccRad);
+}
+
+// A target first seen below PLD_FAPPR_ALT during the blind descent does not stop the descent to
+// centre: the vehicle goes straight to the final approach and lands on it
+TEST_F(PrecLandBehaviorTest, TargetSeenBelowTheFinalApproachAltitudeIsLandedOnWithoutCentering)
+{
+	// GIVEN: Opportunistic mode, descending without target below the final approach altitude
+	startFromMission(PrecLandMode::Opportunistic, Vector2f{0.f, 0.f});
+	ASSERT_TRUE(runUntil([&] { return last().height < kFapprAlt - 0.15f; }, 3_s)) << stateSequence();
+	ASSERT_EQ(last().state, Status::PREC_LAND_STATE_DESCEND_WO_TARGET);
+
+	// WHEN: The target becomes visible
+	const size_t seen = now();
+	const Vector2f target_xy{0.2f, 0.f};
+	showTarget(target_xy);
+
+	// THEN: It lands aiming at the target, without centring, holding or climbing. The horizontal
+	// approach only lasts the cycle that switches to the final approach, it never holds.
+	ASSERT_TRUE(runUntilState(Status::PREC_LAND_STATE_DONE, 1_s)) << stateSequence();
+	EXPECT_EQ(stateSequence(), "DESCEND_WO_TARGET > HORIZONTAL > FINAL > DONE");
+	EXPECT_LT(maxClimbSince(0), 0.01f);
+	EXPECT_NEAR((last().sp_xy - target_xy).norm(), 0.f, 0.01f);
+
+	for (size_t i = seen; i < now(); i++) {
+		EXPECT_EQ(_samples[i].sp_type, position_setpoint_s::SETPOINT_TYPE_LAND) << stateSequence(seen);
+	}
+}
+
+// Precision Land selected as a mode just above a visible target lands on it right away, without
+// spending the 2 s centring above it
+TEST_F(PrecLandBehaviorTest, EnteredAsModeBelowTheFinalApproachAltitudeLandsWithoutCentering)
+{
+	// GIVEN: The vehicle below the final approach altitude, next to a visible target
+	_height = kFapprAlt - 0.2f;
+	const Vector2f target_xy{0.2f, 0.f};
+	showTarget(target_xy);
+
+	// WHEN: Precision Land is selected as a mode
+	startAsMode();
+
+	// THEN: It lands on the target well within the centring time, never climbing
+	ASSERT_TRUE(runUntilState(Status::PREC_LAND_STATE_DONE, 1_s)) << stateSequence();
+	EXPECT_EQ(stateSequence(), "HORIZONTAL > FINAL > DONE");
+	EXPECT_LT(maxClimbSince(0), 0.01f);
+	EXPECT_NEAR((last().sp_xy - target_xy).norm(), 0.f, 0.01f);
 }
 
 // A target found while searching ends the search
@@ -690,8 +762,8 @@ TEST_F(PrecLandBehaviorTest, TargetFoundWhileSearchingIsLandedOn)
 // ---------------------------------------------------------------------------------------------
 
 // Losing the target while still flying to it does not leave the vehicle hovering: it goes on
-// to the last known target position and searches from there
-TEST_F(PrecLandBehaviorTest, TargetLostWhileApproachingContinuesToItsLastPositionThenSearches)
+// to the last known target position and starts a new descent without target from there
+TEST_F(PrecLandBehaviorTest, TargetLostWhileApproachingContinuesToItsLastPositionThenDescends)
 {
 	// GIVEN: A target 3 m away, seen briefly
 	const Vector2f target_xy{3.f, 0.f};
@@ -703,8 +775,8 @@ TEST_F(PrecLandBehaviorTest, TargetLostWhileApproachingContinuesToItsLastPositio
 	hideTarget();
 	ASSERT_GT((last().vehicle_xy - target_xy).norm(), 2.f);
 
-	// THEN: It reaches the last target position at constant altitude, then searches there
-	ASSERT_TRUE(runUntilState(Status::PREC_LAND_STATE_SEARCH, 6_s)) << stateSequence();
+	// THEN: It reaches the last target position at constant altitude, then descends from there
+	ASSERT_TRUE(runUntilState(Status::PREC_LAND_STATE_DESCEND_WO_TARGET, 6_s)) << stateSequence();
 	EXPECT_LT((last().vehicle_xy - target_xy).norm(), kHaccRad + 0.05f);
 	EXPECT_NEAR(last().height, kStartHeight, 0.01f);
 }
@@ -722,13 +794,15 @@ TEST_F(PrecLandBehaviorTest, TargetLostDuringDescentSearchesAboveTheCurrentPosit
 	}, 6_s)) << stateSequence();
 
 	// WHEN: The target disappears
+	const size_t lost = now();
 	hideTarget();
 
-	// THEN: It searches at the search altitude above where it lost the target
+	// THEN: It descends without target, then searches at the search altitude above where it lost the target
 	ASSERT_TRUE(runUntil([&] {
 		return last().state == Status::PREC_LAND_STATE_SEARCH
 		&& last().sp_type == position_setpoint_s::SETPOINT_TYPE_POSITION;
 	}, 3_s)) << stateSequence();
+	EXPECT_EQ(stateSequence(lost), "DESCEND > DESCEND_WO_TARGET > SEARCH");
 	EXPECT_NEAR(last().sp_alt, kGroundAmsl + kSearchAlt, 0.2f);
 	EXPECT_LT((last().sp_xy - target_xy).norm(), 0.1f);
 }
@@ -745,7 +819,7 @@ TEST_F(PrecLandBehaviorTest, TargetLostMoreOftenThanAllowedFallsBackAndLands)
 
 	// WHEN: The target is lost a first time
 	hideTarget();
-	ASSERT_TRUE(runUntilState(Status::PREC_LAND_STATE_SEARCH, 1_s)) << stateSequence();
+	ASSERT_TRUE(runUntilState(Status::PREC_LAND_STATE_DESCEND_WO_TARGET, 1_s)) << stateSequence();
 
 	// WHEN: It is seen again and lost a second time
 	showTarget(Vector2f{0.f, 0.f});
@@ -754,7 +828,7 @@ TEST_F(PrecLandBehaviorTest, TargetLostMoreOftenThanAllowedFallsBackAndLands)
 
 	// THEN: It falls back and lands
 	ASSERT_TRUE(runUntilState(Status::PREC_LAND_STATE_DONE, 4_s)) << stateSequence();
-	EXPECT_EQ(stateSequence(), "HORIZONTAL > SEARCH > HORIZONTAL > FALLBACK > DONE");
+	EXPECT_EQ(stateSequence(), "HORIZONTAL > DESCEND_WO_TARGET > HORIZONTAL > FALLBACK > DONE");
 }
 
 // With PLD_MAX_SRCH 0 the first loss falls back immediately
@@ -784,7 +858,7 @@ TEST_F(PrecLandBehaviorTest, NewLandingResetsTheSearchCount)
 	startFromMission(PrecLandMode::Required, Vector2f{0.f, 0.f});
 	ASSERT_TRUE(runUntilState(Status::PREC_LAND_STATE_HORIZONTAL, 200_ms));
 	hideTarget();
-	ASSERT_TRUE(runUntilState(Status::PREC_LAND_STATE_SEARCH, 1_s)) << stateSequence();
+	ASSERT_TRUE(runUntilState(Status::PREC_LAND_STATE_DESCEND_WO_TARGET, 1_s)) << stateSequence();
 	precland().on_inactivation();
 
 	// WHEN: A new landing starts and loses the target
@@ -794,11 +868,11 @@ TEST_F(PrecLandBehaviorTest, NewLandingResetsTheSearchCount)
 	const size_t second_landing = now();
 	hideTarget();
 
-	// THEN: It searches again instead of falling back
+	// THEN: It descends to search again instead of falling back
 	ASSERT_TRUE(runUntil([&] {
-		return last().state == Status::PREC_LAND_STATE_SEARCH || last().state == Status::PREC_LAND_STATE_FALLBACK;
+		return last().state == Status::PREC_LAND_STATE_DESCEND_WO_TARGET || last().state == Status::PREC_LAND_STATE_FALLBACK;
 	}, 1_s)) << stateSequence(second_landing);
-	EXPECT_EQ(last().state, Status::PREC_LAND_STATE_SEARCH) << stateSequence(second_landing);
+	EXPECT_EQ(last().state, Status::PREC_LAND_STATE_DESCEND_WO_TARGET) << stateSequence(second_landing);
 }
 
 // Below the final approach altitude the target is often too close to be seen: losing it must
