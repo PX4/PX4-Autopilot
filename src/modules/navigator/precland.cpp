@@ -82,15 +82,6 @@ PrecLand::PrecLand(Navigator *navigator) :
 void
 PrecLand::on_activation()
 {
-	_state = PrecLandState::Start;
-	_search_cnt = 0;
-	_last_slewrate_time = 0;
-	_land_alt_amsl = NAN; // set by set_land_altitude() when started from a land item
-
-#if defined(CONFIG_MODULES_VISION_TARGET_ESTIMATOR) && CONFIG_MODULES_VISION_TARGET_ESTIMATOR
-	reset_target_yaw_state();
-#endif // CONFIG_MODULES_VISION_TARGET_ESTIMATOR
-
 	vehicle_local_position_s *vehicle_local_position = _navigator->get_local_position();
 
 	if (!_map_ref.isInitialized()) {
@@ -119,13 +110,29 @@ PrecLand::on_activation()
 		pos_sp_triplet->current.timestamp = hrt_absolute_time();
 	}
 
+	_is_activated = true;
+
+	if (entered_as_mode) {
+		start(PrecLandMode::Required, NAN);
+	}
+}
+
+void PrecLand::start(PrecLandMode mode, float alt_amsl)
+{
+	_mode = mode;
+	_search_cnt = 0;
 	_sp_pev = matrix::Vector2f(0, 0);
 	_sp_pev_prev = matrix::Vector2f(0, 0);
 	_last_slewrate_time = 0;
 
-	switch_to_state_start();
+	_land_alt = alt_amsl;
 
-	_is_activated = true;
+#if defined(CONFIG_MODULES_VISION_TARGET_ESTIMATOR) && CONFIG_MODULES_VISION_TARGET_ESTIMATOR
+	reset_target_yaw_state();
+#endif // CONFIG_MODULES_VISION_TARGET_ESTIMATOR
+
+	_state = PrecLandState::Start;
+	switch_to_state_start();
 }
 
 void
@@ -375,8 +382,8 @@ PrecLand::run_state_descend_above_target()
 	pos_sp_triplet->current.type = position_setpoint_s::SETPOINT_TYPE_LAND;
 
 	// The horizontal approach replaced the altitude with the approach altitude, restore the landing altitude
-	if (PX4_ISFINITE(_land_alt_amsl)) {
-		pos_sp_triplet->current.alt = _land_alt_amsl;
+	if (PX4_ISFINITE(_land_alt)) {
+		pos_sp_triplet->current.alt = _land_alt;
 	}
 
 #if defined(CONFIG_MODULES_VISION_TARGET_ESTIMATOR) && CONFIG_MODULES_VISION_TARGET_ESTIMATOR
@@ -519,7 +526,7 @@ PrecLand::switch_to_state_fallback()
 	position_setpoint_triplet_s *pos_sp_triplet = _navigator->get_position_setpoint_triplet();
 	pos_sp_triplet->current.lat = _navigator->get_global_position()->lat;
 	pos_sp_triplet->current.lon = _navigator->get_global_position()->lon;
-	pos_sp_triplet->current.alt = PX4_ISFINITE(_land_alt_amsl) ? _land_alt_amsl : _navigator->get_global_position()->alt;
+	pos_sp_triplet->current.alt = PX4_ISFINITE(_land_alt) ? _land_alt : _navigator->get_global_position()->alt;
 	pos_sp_triplet->current.type = position_setpoint_s::SETPOINT_TYPE_LAND;
 	clear_current_yaw_setpoint();
 	_navigator->set_position_setpoint_triplet_updated();

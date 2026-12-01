@@ -476,7 +476,9 @@ void RtlDirect::set_rtl_item()
 			_mission_item.land_precision = _param_rtl_pld_md.get();
 
 			if (_mission_item.land_precision > 0) {
-				startPrecLand(_mission_item.land_precision);
+				// Landing at the current position, the destination altitude is the altitude Return started
+				// at, not the ground. Leave the ground altitude unknown.
+				startPrecLand(_destination_is_current_position ? NAN : _destination.alt);
 			}
 
 			mavlink_log_info(_navigator->get_mavlink_log_pub(), "Return: land at destination\t");

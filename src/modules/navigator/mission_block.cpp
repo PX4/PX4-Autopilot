@@ -1066,23 +1066,23 @@ void MissionBlock::setLandMissionItem(mission_item_s &item, const PositionYawSet
 	item.origin = ORIGIN_ONBOARD;
 }
 
-void MissionBlock::startPrecLand(uint16_t land_precision)
+void MissionBlock::startPrecLand(float ground_alt_amsl)
 {
+	PrecLandMode mode;
+
 	if (_mission_item.land_precision == 1) {
-		_navigator->get_precland()->set_mode(PrecLandMode::Opportunistic);
-		_navigator->get_precland()->on_activation();
+		mode = PrecLandMode::Opportunistic;
 
 	} else if (_mission_item.land_precision == 2) {
-		_navigator->get_precland()->set_mode(PrecLandMode::Required);
-		_navigator->get_precland()->on_activation();
+		mode = PrecLandMode::Required;
 
 	} else {
-		return;
+		PX4_WARN("Precision landing demanded but land_precision is not valid, falling back to Opportunistic");
+		mode = PrecLandMode::Opportunistic;
 	}
 
-	// Precision landing replaces the setpoint altitude during its approach, hand over the landing altitude
-	const bool is_land_item = (_mission_item.nav_cmd == NAV_CMD_LAND) || (_mission_item.nav_cmd == NAV_CMD_VTOL_LAND);
-	_navigator->get_precland()->set_land_altitude(is_land_item ? get_absolute_altitude_for_item(_mission_item) : NAN);
+	_navigator->get_precland()->on_activation();
+	_navigator->get_precland()->start(mode, ground_alt_amsl);
 }
 
 void MissionBlock::updateAltToAvoidTerrainCollisionAndRepublishTriplet(const mission_item_s &mission_item)
