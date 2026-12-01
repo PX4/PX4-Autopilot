@@ -1,0 +1,83 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="920" height="630" viewBox="0 0 920 630" font-family="Helvetica, Arial, sans-serif" font-size="13">
+  <title>Precision landing phases</title>
+
+  <rect width="920" height="630" fill="#ffffff"/>
+
+  <!-- Groups -->
+  <text x="28" y="30" font-weight="bold" fill="#222">Target not visible</text>
+  <rect x="20" y="40" width="320" height="300" rx="10" fill="none" stroke="#999" stroke-dasharray="6 4"/>
+  <text x="588" y="30" font-weight="bold" fill="#222">Target visible</text>
+  <rect x="580" y="40" width="320" height="300" rx="10" fill="none" stroke="#999" stroke-dasharray="6 4"/>
+
+  <!-- Transitions -->
+  <g stroke="#333" stroke-width="1.5" fill="none">
+    <path d="M180,114 V170"/>
+    <path d="M180,214 V270"/>
+    <path d="M710,134 V230"/>
+    <path d="M770,230 V134"/>
+    <path d="M340,100 H580"/>
+    <path d="M580,192 H265"/>
+    <path d="M580,300 H440 V437 H265"/>
+    <path d="M740,340 V415"/>
+    <path d="M180,314 V415"/>
+    <path d="M180,459 V552 H375"/>
+    <path d="M740,459 V552 H545"/>
+    <path d="M95,192 H50 V600 H460 V574"/>
+  </g>
+  <g fill="#333">
+    <polygon points="175,161 185,161 180,170"/>
+    <polygon points="175,261 185,261 180,270"/>
+    <polygon points="705,221 715,221 710,230"/>
+    <polygon points="765,143 775,143 770,134"/>
+    <polygon points="571,95 571,105 580,100"/>
+    <polygon points="274,187 274,197 265,192"/>
+    <polygon points="274,432 274,442 265,437"/>
+    <polygon points="735,406 745,406 740,415"/>
+    <polygon points="175,406 185,406 180,415"/>
+    <polygon points="366,547 366,557 375,552"/>
+    <polygon points="554,547 554,557 545,552"/>
+    <polygon points="455,583 465,583 460,574"/>
+  </g>
+
+  <!-- States -->
+  <g stroke-width="1.5">
+    <rect x="95" y="70" width="170" height="44" rx="8" fill="#dae8fc" stroke="#6c8ebf"/>
+    <rect x="95" y="170" width="170" height="44" rx="8" fill="#dae8fc" stroke="#6c8ebf"/>
+    <rect x="95" y="270" width="170" height="44" rx="8" fill="#dae8fc" stroke="#6c8ebf"/>
+    <rect x="655" y="90" width="170" height="44" rx="8" fill="#d5e8d4" stroke="#82b366"/>
+    <rect x="655" y="230" width="170" height="44" rx="8" fill="#d5e8d4" stroke="#82b366"/>
+    <rect x="655" y="415" width="170" height="44" rx="8" fill="#d5e8d4" stroke="#82b366"/>
+    <rect x="95" y="415" width="170" height="44" rx="8" fill="#fff2cc" stroke="#d6b656"/>
+    <rect x="375" y="530" width="170" height="44" rx="8" fill="#f5f5f5" stroke="#666"/>
+  </g>
+  <g fill="#222" text-anchor="middle">
+    <text x="180" y="96">Start</text>
+    <text x="180" y="196">Descent without target</text>
+    <text x="180" y="296">Search</text>
+    <text x="740" y="116">Horizontal approach</text>
+    <text x="740" y="256">Descent over target</text>
+    <text x="740" y="441">Final approach</text>
+    <text x="180" y="441">Fallback</text>
+    <text x="460" y="556">Landed</text>
+  </g>
+
+  <!-- Transition labels -->
+  <g fill="#444" font-size="12">
+    <text x="190" y="146">at landing point</text>
+    <text x="190" y="238">required mode,</text>
+    <text x="190" y="253">below PLD_SRCH_ALT</text>
+    <text x="460" y="92" text-anchor="middle">target visible</text>
+    <text x="460" y="168" text-anchor="middle">target lost,</text>
+    <text x="460" y="183" text-anchor="middle">searches left</text>
+    <text x="448" y="325">target lost,</text>
+    <text x="448" y="340">no search left</text>
+    <text x="702" y="186" text-anchor="end">centred 2 s</text>
+    <text x="778" y="178">drift beyond</text>
+    <text x="778" y="193">PLD_DRIFT_RAD</text>
+    <text x="748" y="372">below PLD_FAPPR_ALT</text>
+    <text x="748" y="387">above the target</text>
+    <text x="190" y="378">PLD_SRCH_TOUT</text>
+    <text x="190" y="393">elapsed</text>
+    <text x="255" y="594" text-anchor="middle">touchdown</text>
+  </g>
+</svg>

@@ -140,10 +140,9 @@ Please continue reading for [upgrade instructions](#upgrade-guide).
   Without a rally point the check reports an error in flight whatever [COM_ARM_RTL_REQ](../advanced_config/parameter_reference.md#COM_ARM_RTL_REQ) says; the parameter only decides arming.
   `RTL_TYPE` 5 no longer requires a Home position; a rally point with an altitude relative to Home is skipped while Home is not set.
 - **Precision landing search altitude is now relative to the ground.**
-  [PLD_SRCH_ALT](../advanced_config/parameter_reference.md#PLD_SRCH_ALT) was a height above home; it is now a height above the ground estimate (landing target, distance sensor, landing waypoint, then home).
-  [PLD_FAPPR_ALT](../advanced_config/parameter_reference.md#PLD_FAPPR_ALT) uses the same estimate.
+  [PLD_SRCH_ALT](../advanced_config/parameter_reference.md#PLD_SRCH_ALT) was a height above home; it is now a height above the ground, taken from the first valid source enabled in the new [MPC_LAND_GND_SRC](../advanced_config/parameter_reference.md#MPC_LAND_GND_SRC) (by default a distance sensor, then home, then the EKF origin).
   Re-check `PLD_SRCH_ALT` if you land at a different altitude from home.
-  See [Precision Landing](../advanced_features/precland.md#ground-altitude).
+  See [Precision Landing](../advanced_features/precland.md#ground-height). ([PX4-Autopilot#30053](https://github.com/PX4/PX4-Autopilot/pull/30053))
 
 ## Other changes
 
@@ -284,12 +283,12 @@ Please continue reading for [upgrade instructions](#upgrade-guide).
 - [Precision landing](../advanced_features/precland.md) started by a mission or Return now keeps the altitude of the land waypoint in its land setpoints, during the descent over the target and the fallback landing, like a normal landing. ([PX4-Autopilot#29921](https://github.com/PX4/PX4-Autopilot/pull/29921))
 - A mission [precision landing](../advanced_features/precland.md) now always starts at the land waypoint. Before, when the vehicle was already within the acceptance radius ([NAV_ACC_RAD](../advanced_config/parameter_reference.md#NAV_ACC_RAD)) of the land waypoint, it started at the previous waypoint or, after the mission was resumed, at the current position. ([PX4-Autopilot#29921](https://github.com/PX4/PX4-Autopilot/pull/29921))
 - Return along the mission in reverse no longer starts a precision landing when a negative [RTL_LAND_DELAY](../advanced_config/parameter_reference.md#RTL_LAND_DELAY) makes it loiter instead of landing. ([PX4-Autopilot#29921](https://github.com/PX4/PX4-Autopilot/pull/29921))
-- [Precision landing](../advanced_features/precland.md) has been reworked.
-  The vehicle now descends normally until the search altitude and only climbs back if the target is not visible there, instead of climbing to the search altitude first.
+- [Precision landing](../advanced_features/precland.md) has been reworked. ([PX4-Autopilot#30053](https://github.com/PX4/PX4-Autopilot/pull/30053))
+  The vehicle now descends normally above the landing point and, in required mode, only stops to search once it is below the search altitude, instead of climbing to it first.
   Opportunistic precision landings no longer give up when the target is not visible at the start; they use it if it becomes visible during the descent.
-  A lost target leads to a new search instead of a return to the start point, and the fallback landing is at the last known target position or the landing waypoint instead of the current position.
-  During that fallback landing the vehicle still moves towards the target if it becomes visible again, until it is below `PLD_FAPPR_ALT`.
-- Precision landing can stop descending and return to the horizontal approach when the vehicle drifts away from the target, set with the new [PLD_DRIFT_RAD](../advanced_config/parameter_reference.md#PLD_DRIFT_RAD) (disabled by default).
+  A lost target now restarts the descent from the current position, searching again in required mode.
+  The new `PREC_LAND_STATE_DESCEND_WO_TARGET` state of [PrecLandStatus](../msg_docs/PrecLandStatus.md) reports the descent without target.
+- Precision landing can stop descending and return to the horizontal approach when the vehicle drifts away from the target, set with the new [PLD_DRIFT_RAD](../advanced_config/parameter_reference.md#PLD_DRIFT_RAD) (disabled by default). ([PX4-Autopilot#30053](https://github.com/PX4/PX4-Autopilot/pull/30053))
 - [Follow Me](../flight_modes_mc/follow_me.md) no longer treats an [EKF2 instance switch](../advanced_config/tuning_the_ecl_ekf.md#running-multiple-ekf-instances) or a change of the local origin as a jump of the target while the mode is active. The vehicle holds its position until the next target position message and keeps its altitude instead of climbing or descending by the change in reference altitude. ([PX4-Autopilot#29029](https://github.com/PX4/PX4-Autopilot/pull/29029))
 - Added smart mission rejoin for multicopters ([MIS_ROUTE_JOIN](../advanced_config/parameter_reference.md#MIS_ROUTE_JOIN), off by default): starting or resuming Mission in flight joins the uploaded route near the vehicle instead of flying back to the current mission item.
   It needs firmware built with the mission route cache; SITL builds include it.
