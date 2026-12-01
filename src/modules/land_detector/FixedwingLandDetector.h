@@ -49,6 +49,7 @@
 #include <uORB/topics/vehicle_attitude.h>
 #include <uORB/topics/vehicle_thrust_setpoint.h>
 
+#include "GroundImpactDetector.hpp"
 #include "LandDetector.h"
 
 using namespace time_literals;
@@ -65,6 +66,7 @@ public:
 protected:
 
 	bool _get_landed_state() override;
+	bool _get_ground_contact_state() override;
 
 private:
 	uORB::Subscription _airspeed_validated_sub{ORB_ID(airspeed_validated)};
@@ -78,6 +80,10 @@ private:
 	float _velocity_z_filtered{0.0f};
 	float _xy_accel_filtered{0.0f};
 	float _velocity_rot_filtered{0.0f};
+
+	bool _airspeed_invalid{true}; ///< airspeed is not usable for the land detection
+
+	GroundImpactDetector _ground_impact_detector;
 
 	// throttle above this fraction of the cruise throttle FW_THR_TRIM counts as flying on power
 	static constexpr float kThrottleUpFractionOfTrim = 0.5f;

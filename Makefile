@@ -233,8 +233,8 @@ define colorecho
 +@echo -e '${COLOR_BLUE}${1} ${NO_COLOR}'
 endef
 
-# Get a list of all config targets boards/*/*.px4board
-ALL_CONFIG_TARGETS := $(shell find boards -maxdepth 3 -mindepth 3 -name '*.px4board' -print | sed -e 's|boards\/||' | sed -e 's|\.px4board||' | sed -e 's|\/|_|g' | sort)
+# Get a list of all config targets boards/*/*.px4board (Zephyr boards are built with west)
+ALL_CONFIG_TARGETS := $(shell find boards -maxdepth 3 -mindepth 3 -name '*.px4board' -not -path 'boards/zephyr/*' -print | sed -e 's|boards\/||' | sed -e 's|\.px4board||' | sed -e 's|\/|_|g' | sort)
 
 # ADD CONFIGS HERE
 # --------------------------------------------------------------------
@@ -267,6 +267,25 @@ all_default_targets: $(CONFIG_TARGETS_DEFAULT)
 
 updateconfig:
 	@./Tools/kconfig/updateconfig.py
+
+# Zephyr targets, built with west in a Zephyr workspace (see platforms/zephyr)
+# --------------------------------------------------------------------
+.PHONY: zephyr zephyr_qemu zephyr_sih zephyr_tests
+
+ZEPHYR_BOARD ?= mps2/an386
+ZEPHYR_BUILD_DIR = $(SRC_DIR)/build/zephyr_$(subst /,_,$(ZEPHYR_BOARD))
+
+zephyr:
+	@west build -b $(ZEPHYR_BOARD) -d "$(ZEPHYR_BUILD_DIR)" "$(SRC_DIR)/platforms/zephyr/app"
+
+zephyr_qemu:
+	@west build -b mps2/an386 -d "$(SRC_DIR)/build/zephyr_mps2_an386" "$(SRC_DIR)/platforms/zephyr/app" -t run
+
+zephyr_sih:
+	@west build -b mps2/an386 -d "$(SRC_DIR)/build/zephyr_mps2_an386_sih" "$(SRC_DIR)/platforms/zephyr/app" -t run -- -DFILE_SUFFIX=sih
+
+zephyr_tests:
+	@west twister -T "$(SRC_DIR)/platforms/zephyr" -p mps2/an386 -O "$(SRC_DIR)/build/zephyr_twister"
 
 # board reorganization deprecation warnings (2018-11-22)
 define deprecation_warning
@@ -334,27 +353,6 @@ uorb_graphs:
 	@$(MAKE) --no-print-directory px4_fmu-v5x_default uorb_graph
 	@$(MAKE) --no-print-directory px4_fmu-v6x_default uorb_graph
 	@$(MAKE) --no-print-directory px4_sitl_default uorb_graph
-
-# The px4io firmware is committed once per IO board and embedded into the ROMFS of every
-# board with CONFIG_BOARD_IO set. The build is reproducible, but only with the same
-# toolchain, so regenerate it in the px4-dev image used by the check_px4io CI job
-# (.github/workflows/checks.yml):
-#   PX4_DOCKER_REPO=<that image> ./Tools/docker_run.sh 'make px4io_update'
-.PHONY: px4io_build px4io_update check_px4io
-
-px4io_build:
-	@$(MAKE) --no-print-directory px4_io-v2_default
-	@$(MAKE) --no-print-directory cubepilot_io-v2_default
-
-px4io_update: px4io_build
-	cp build/px4_io-v2_default/px4_io-v2_default.bin boards/px4/io-v2/extras/
-	cp build/cubepilot_io-v2_default/cubepilot_io-v2_default.bin boards/cubepilot/io-v2/extras/
-
-# compares without touching the committed binaries
-check_px4io: px4io_build
-	@cmp build/px4_io-v2_default/px4_io-v2_default.bin boards/px4/io-v2/extras/px4_io-v2_default.bin \
-		&& cmp build/cubepilot_io-v2_default/cubepilot_io-v2_default.bin boards/cubepilot/io-v2/extras/cubepilot_io-v2_default.bin \
-		|| { echo "px4io firmware is out of date, regenerate it with 'make px4io_update' (see Makefile)"; exit 1; }
 
 bootloaders_update: \
 	3dr_ctrl-n1_bootloader \
@@ -434,26 +432,24 @@ px4_metadata: parameters_metadata airframe_metadata module_documentation extract
 
 # Style
 # --------------------------------------------------------------------
-.PHONY: check_format format format_changed check_newlines
+.PHONY: check_format format format_changed
 
 check_format:
 	$(call colorecho,'Checking formatting with astyle')
 	@"$(SRC_DIR)"/Tools/astyle/check_code_style_all.sh
 	@"$(SRC_DIR)"/Tools/astyle/check_param_names.py
+	@"$(SRC_DIR)"/Tools/astyle/check_newlines.py
 	@cd "$(SRC_DIR)" && git diff --check
 
 format:
 	$(call colorecho,'Formatting with astyle')
 	@"$(SRC_DIR)"/Tools/astyle/check_param_names.py --fix
+	@"$(SRC_DIR)"/Tools/astyle/check_newlines.py --fix
 	@"$(SRC_DIR)"/Tools/astyle/check_code_style_all.sh --fix
 
 format_changed:
 	$(call colorecho,'Formatting changed files with astyle')
 	@"$(SRC_DIR)"/Tools/astyle/check_code_style_all.sh --fix --diff-only
-
-check_newlines:
-	$(call colorecho,'Checking for missing or duplicate newlines at the end of files')
-	@"$(SRC_DIR)"/Tools/astyle/check_newlines.sh
 
 # Testing
 # --------------------------------------------------------------------
