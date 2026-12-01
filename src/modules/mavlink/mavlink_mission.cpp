@@ -1388,6 +1388,20 @@ MavlinkMissionManager::check_fence_item(const mission_item_s &mission_item, uint
 		return MAV_MISSION_UNSUPPORTED;
 	}
 
+	// Navigator drops the whole fence for a vertex or circle center outside the lat/lon range (e.g. latitude 95)
+	// or a circle radius that is not above 0 (e.g. 0 or NaN), see Geofence::_validateFenceArea().
+	if ((is_polygon || is_circle) && fabs(mission_item.lat) > 90.0) {
+		return MAV_MISSION_INVALID_PARAM5_X;
+	}
+
+	if ((is_polygon || is_circle) && fabs(mission_item.lon) > 180.0) {
+		return MAV_MISSION_INVALID_PARAM6_Y;
+	}
+
+	if (is_circle && !(PX4_ISFINITE(mission_item.circle_radius) && mission_item.circle_radius > 0.f)) {
+		return MAV_MISSION_INVALID_PARAM1;
+	}
+
 	// Each vertex of a polygon has the command and the vertex count of its first vertex.
 	if (_fence_polygon.remaining > 0) {
 		if (mission_item.nav_cmd != _fence_polygon.command) {

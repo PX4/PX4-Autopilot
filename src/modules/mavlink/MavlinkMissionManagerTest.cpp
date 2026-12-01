@@ -148,12 +148,17 @@ protected:
 		_fence_instance->_fence_polygon = {};
 	}
 
-	// Check item `seq` of the fence upload, as handle_mission_item() does before storing it.
-	static uint8_t checkFenceItem(uint16_t nav_cmd, uint16_t seq, uint16_t vertex_count = 0)
+	// Check item `seq` of the fence upload, as handle_mission_item() does before storing it. The item is at `lat`,
+	// `lon` in degrees, and a circle has a radius of `circle_radius` meters.
+	static uint8_t checkFenceItem(uint16_t nav_cmd, uint16_t seq, uint16_t vertex_count = 0, double lat = 0.0,
+				      double lon = 0.0, float circle_radius = 10.f)
 	{
 		mission_item_s item{};
 		item.nav_cmd = nav_cmd;
 		item.vertex_count = vertex_count;
+		item.lat = lat;
+		item.lon = lon;
+		item.circle_radius = circle_radius;
 		return _fence_instance->check_fence_item(item, seq);
 	}
 
@@ -312,6 +317,59 @@ TEST_F(MavlinkMissionFenceUploadTest, RejectsPolygonLongerThanTheRestOfTheUpload
 
 	// THEN: a triangle that starts at the second item is rejected
 	EXPECT_EQ(checkFenceItem(NAV_CMD_FENCE_POLYGON_VERTEX_INCLUSION, 1, 3), MAV_MISSION_INVALID_PARAM1);
+}
+
+TEST_F(MavlinkMissionFenceUploadTest, RejectsCircleWithoutRadiusAboveZero)
+{
+	const uint16_t circle_commands[] = {NAV_CMD_FENCE_CIRCLE_INCLUSION, NAV_CMD_FENCE_CIRCLE_EXCLUSION};
+
+	for (const uint16_t nav_cmd : circle_commands) {
+		// GIVEN: an upload of one circle
+		startFenceUpload(1);
+
+		// THEN: a radius of 0, below 0, NaN or infinite is rejected, and a small radius above 0 is accepted
+		for (const float radius : {0.f, -1.f, NAN, INFINITY}) {
+			EXPECT_EQ(checkFenceItem(nav_cmd, 0, 0, 0.0, 0.0, radius), MAV_MISSION_INVALID_PARAM1) << nav_cmd << " " << radius;
+		}
+
+		EXPECT_EQ(checkFenceItem(nav_cmd, 0, 0, 0.0, 0.0, 0.1f), MAV_MISSION_ACCEPTED) << nav_cmd;
+	}
+}
+
+TEST_F(MavlinkMissionFenceUploadTest, RejectsVertexOrCircleCenterOutsideTheLatLonRange)
+{
+	const uint16_t area_commands[] = {
+		NAV_CMD_FENCE_POLYGON_VERTEX_INCLUSION, NAV_CMD_FENCE_POLYGON_VERTEX_EXCLUSION,
+		NAV_CMD_FENCE_CIRCLE_INCLUSION, NAV_CMD_FENCE_CIRCLE_EXCLUSION
+	};
+
+	for (const uint16_t nav_cmd : area_commands) {
+		// GIVEN: an upload of a triangle or a circle, and its first item at `lat`, `lon`
+		const auto check_first_item_at = [nav_cmd](double lat, double lon) {
+			startFenceUpload(3);
+			return checkFenceItem(nav_cmd, 0, 3, lat, lon);
+		};
+
+		// THEN: the limits of the range are accepted
+		EXPECT_EQ(check_first_item_at(90.0, 180.0), MAV_MISSION_ACCEPTED) << nav_cmd;
+		EXPECT_EQ(check_first_item_at(-90.0, -180.0), MAV_MISSION_ACCEPTED) << nav_cmd;
+
+		// THEN: 1e-7 degrees past a limit is rejected
+		EXPECT_EQ(check_first_item_at(90.0000001, 0.0), MAV_MISSION_INVALID_PARAM5_X) << nav_cmd;
+		EXPECT_EQ(check_first_item_at(-90.0000001, 0.0), MAV_MISSION_INVALID_PARAM5_X) << nav_cmd;
+		EXPECT_EQ(check_first_item_at(0.0, 180.0000001), MAV_MISSION_INVALID_PARAM6_Y) << nav_cmd;
+		EXPECT_EQ(check_first_item_at(0.0, -180.0000001), MAV_MISSION_INVALID_PARAM6_Y) << nav_cmd;
+	}
+}
+
+TEST_F(MavlinkMissionFenceUploadTest, RejectsLaterVertexOutsideTheLatLonRange)
+{
+	// GIVEN: an upload that starts with a vertex of a triangle
+	startFenceUpload(3);
+	ASSERT_EQ(checkFenceItem(NAV_CMD_FENCE_POLYGON_VERTEX_INCLUSION, 0, 3), MAV_MISSION_ACCEPTED);
+
+	// THEN: its second vertex past the longitude range is rejected
+	EXPECT_EQ(checkFenceItem(NAV_CMD_FENCE_POLYGON_VERTEX_INCLUSION, 1, 3, 0.0, 180.0000001), MAV_MISSION_INVALID_PARAM6_Y);
 }
 
 TEST_F(MavlinkMissionFenceUploadTest, VertexCountInRangeIsRounded)
