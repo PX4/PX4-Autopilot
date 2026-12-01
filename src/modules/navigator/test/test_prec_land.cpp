@@ -76,6 +76,12 @@ constexpr float kTargetJustBelow = 0.05f;
 
 } // namespace
 
+class PrecLandTestNavigator : public Navigator
+{
+public:
+	using Navigator::updateParams;
+};
+
 // Runs MissionBase::handleLanding() the way Mission::setActiveMissionItems() does
 class MissionLandingTestPeer : public MissionBase
 {
@@ -111,7 +117,7 @@ public:
 class PrecLandTest : public NavigatorDatamanTestBase
 {
 protected:
-	Navigator _navigator{};
+	PrecLandTestNavigator _navigator{};
 	uORB::Publication<vehicle_status_s> _vehicle_status_pub{ORB_ID(vehicle_status)};
 	uORB::Publication<vehicle_land_detected_s> _land_detected_pub{ORB_ID(vehicle_land_detected)};
 	uORB::Publication<vehicle_global_position_s> _global_position_pub{ORB_ID(vehicle_global_position)};
@@ -121,6 +127,7 @@ protected:
 	{
 		param_control_autosave(false);
 		param_reset_all();
+		_navigator.updateParams(); // the navigator read the parameters a previous test left when it was created
 
 		_navigator.get_local_position()->ref_lat = kBaseLat;
 		_navigator.get_local_position()->ref_lon = kBaseLon;
@@ -288,11 +295,16 @@ TEST_F(PrecLandTest, StartedByAMissionFallbackKeepsTheLandItemAltitude)
 // also right after a mission precision landing handed over its land altitude
 TEST_F(PrecLandTest, EnteredAsAModeFallbackKeepsTheCurrentAltitude)
 {
+	// no search: the required precision landing falls back as soon as it is at its start point without a target
+	const float search_timeout = 0.f;
+	ASSERT_EQ(param_set(param_find("PLD_SRCH_TOUT"), &search_timeout), PX4_OK);
+	_navigator.updateParams();
+
 	ASSERT_NO_FATAL_FAILURE(runMissionPrecisionLanding(vehicle_status_s::NAVIGATION_STATE_AUTO_MISSION, 1, kLandAlt));
 
 	setVehicle(kBaseLat, vehicle_status_s::NAVIGATION_STATE_AUTO_PRECLAND);
-	_navigator.get_precland()->set_mode(PrecLandMode::Opportunistic);
 	_navigator.get_precland()->on_activation();
+	EXPECT_EQ(_navigator.get_precland()->get_mode(), PrecLandMode::Required);
 	_navigator.get_precland()->on_active();
 
 	EXPECT_TRUE(current().valid);
