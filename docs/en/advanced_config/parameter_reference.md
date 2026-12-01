@@ -69874,7 +69874,7 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 
 Transition blending airspeed.
 
-Airspeed at which we can start blending both fw and mc controls. Set to 0 to disable.
+Calibrated airspeed at which we start blending down MC control in the transition to FW (FW control is always fully applied). Scaled by the square root of the weight ratio (WEIGHT_GROSS / WEIGHT_BASE), like VT_ARSP_TRANS. Set >= VT_ARSP_TRANS to keep MC control fully active up to transition airspeed. If airspeed is not measured, we assume constant acceleration from 0 m/s (start of transition) to VT_ARSP_TRANS (after VT_F_TR_OL_TM).
 
 
 Reboot | minValue | maxValue | increment | default | unit | Read-Only
@@ -69889,7 +69889,7 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 
 Transition airspeed.
 
-Airspeed at which we can switch to fw mode
+Calibrated airspeed at which the front transition can complete. Scaled by the square root of the weight ratio (WEIGHT_GROSS / WEIGHT_BASE).
 
 
 Reboot | minValue | maxValue | increment | default | unit | Read-Only
@@ -70225,9 +70225,9 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 
 ### VT_F_TRANS_DUR (`FLOAT`) {#VT_F_TRANS_DUR}
 
-Duration of a front transition.
+Front transition tilt or pitch-down duration.
 
-Time in seconds used for a transition
+Tiltrotor: time to tilt the rotors from VT_TILT_MC to VT_TILT_TRANS. Tailsitter: time to pitch down by 90 degrees. Not used by standard VTOL.
 
 
 Reboot | minValue | maxValue | increment | default | unit | Read-Only
