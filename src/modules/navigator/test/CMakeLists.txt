@@ -48,6 +48,8 @@ endif()
 if(CONFIG_MODULES_VISION_TARGET_ESTIMATOR)
 	px4_add_functional_gtest(SRC test_prec_takeoff.cpp LINKLIBS modules__navigator modules__dataman)
 	px4_add_functional_gtest(SRC test_prec_takeoff_integration.cpp LINKLIBS modules__navigator modules__dataman)
+	# observes the precision landing state through prec_land_status, only published with the vision target estimator
+	px4_add_functional_gtest(SRC test_prec_land_behavior.cpp LINKLIBS modules__navigator modules__dataman)
 endif()
 
 if(CONFIG_NAVIGATOR_FULL_MISSION_CACHE_SIZE)
