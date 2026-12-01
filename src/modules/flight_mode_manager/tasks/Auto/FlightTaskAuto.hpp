@@ -117,16 +117,6 @@ protected:
 	/** true once airborne for MIS_TKO_PREC_DLY and navigator has adjusted the takeoff setpoint using a valid target */
 	bool _followPrecisionTakeoffTarget() const;
 
-	/** Bits of MPC_LAND_GND_SRC */
-	enum LandGroundSource : int32_t {
-		None = 0,
-		DistanceSensor = (1 << 0),
-		LandingTarget = (1 << 1),
-		LandingWaypoint = (1 << 2),
-		Home = (1 << 3),
-		EKFStart = (1 << 4)
-	};
-
 	void _prepareLandSetpoints();
 	void _evaluateHeightAboveGround(); /**< Selects the landing ground reference from the sources enabled in MPC_LAND_GND_SRC */
 	bool _highEnoughForLandingGear(); /**< Checks if gears can be lowered. */
@@ -220,7 +210,7 @@ private:
 
 	matrix::Vector3f _initial_land_position;
 
-	LandGroundSource _dist_to_ground_src{LandGroundSource::None}; /**< Source of _dist_to_ground during auto landing */
+	bool _dist_to_ground_from_sensor{false}; /**< true if _dist_to_ground comes from the distance sensor during auto landing */
 
 	void _smoothYaw(); /**< Smoothen the yaw setpoint. */
 	bool _evaluatePositionSetpointTriplet();

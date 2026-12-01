@@ -120,58 +120,64 @@ bool FlightTaskAuto::updateInitialize()
 
 void FlightTaskAuto::_evaluateHeightAboveGround()
 {
+	// MPC_LAND_GND_SRC bits, in priority order (lowest bit first)
+	enum GroundSource : int32_t {
+		DistanceSensor = (1 << 0),
+		LandingTarget = (1 << 1),
+		LandingWaypoint = (1 << 2),
+		Home = (1 << 3),
+		EKFStart = (1 << 4)
+	};
+
+	_dist_to_ground_from_sensor = false;
+
 	if (_type != WaypointType::land) {
-		_dist_to_ground_src = LandGroundSource::None;
 		return;
 	}
 
 	const int32_t sources = _param_mpc_land_gnd_src.get();
+	const vehicle_local_position_s *lpos = &_sub_vehicle_local_position.get();
+	const home_position_s *home = &_sub_home_position.get();
+	const landing_target_pose_s *target = &_landing_target_pose_sub.get();
 
-	const bool distance_sensor_valid = (sources & LandGroundSource::DistanceSensor) && PX4_ISFINITE(_dist_to_bottom);
-
-	// Use the first valid enabled source in bit order
-	const landing_target_pose_s &landing_target_pose = _landing_target_pose_sub.get();
-	const bool landing_target_valid = (sources & LandGroundSource::LandingTarget)
-					  && landing_target_pose.abs_pos_valid && PX4_ISFINITE(landing_target_pose.z_abs)
-					  && (hrt_elapsed_time(&landing_target_pose.timestamp) < _timeout);
-
-	// Only Mission and Return provide a landing altitude, Land mode sends a placeholder altitude
-	const uint8_t nav_state = _sub_vehicle_status.get().nav_state;
-	const bool landing_altitude_valid = (sources & LandGroundSource::LandingWaypoint)
-					    && ((nav_state == vehicle_status_s::NAVIGATION_STATE_AUTO_MISSION)
-						|| (nav_state == vehicle_status_s::NAVIGATION_STATE_AUTO_RTL))
-					    && PX4_ISFINITE(_triplet_current(2));
-
-	const home_position_s &home = _sub_home_position.get();
-	const bool home_valid = (sources & LandGroundSource::Home) && home.valid_alt && PX4_ISFINITE(home.z);
-
-	const bool ekf_start_valid = (sources & LandGroundSource::EKFStart);
-
-	if (distance_sensor_valid) {
+	if ((sources & DistanceSensor)
+	    && (lpos->dist_bottom_sensor_bitfield & vehicle_local_position_s::DIST_BOTTOM_SENSOR_RANGE)
+	    && PX4_ISFINITE(_dist_to_bottom)) {
 		_dist_to_ground = _dist_to_bottom;
-		_dist_to_ground_src = LandGroundSource::DistanceSensor;
-
-	} else if (landing_target_valid) {
-		_dist_to_ground = landing_target_pose.z_abs - _position(2);
-		_dist_to_ground_src = LandGroundSource::LandingTarget;
-
-	} else if (landing_altitude_valid) {
-		_dist_to_ground = _triplet_current(2) - _position(2);
-		_dist_to_ground_src = LandGroundSource::LandingWaypoint;
-
-	} else if (home_valid) {
-		_dist_to_ground = home.z - _position(2);
-		_dist_to_ground_src = LandGroundSource::Home;
-
-	} else if (ekf_start_valid) {
-		_dist_to_ground = -_position(2);
-		_dist_to_ground_src = LandGroundSource::EKFStart;
-
-	} else {
-		// No enabled source available, _prepareLandSetpoints() descends at MPC_LAND_SPEED
-		_dist_to_ground = NAN;
-		_dist_to_ground_src = LandGroundSource::None;
+		_dist_to_ground_from_sensor = true;
+		return;
 	}
+
+	// the landing target and the landing waypoint are only trusted below the vehicle
+	if ((sources & LandingTarget) && target->abs_pos_valid && (hrt_elapsed_time(&target->timestamp) < _timeout)
+	    && PX4_ISFINITE(target->z_abs) && (target->z_abs > _position(2))) {
+		_dist_to_ground = target->z_abs - _position(2);
+		return;
+	}
+
+	// only a landing started by Mission or Return provides a landing altitude
+	const uint8_t nav_state = _sub_vehicle_status.get().nav_state;
+	const float landing_waypoint_z = ((nav_state == vehicle_status_s::NAVIGATION_STATE_AUTO_MISSION)
+					  || (nav_state == vehicle_status_s::NAVIGATION_STATE_AUTO_RTL)) ? _triplet_current(2) : NAN;
+
+	if ((sources & LandingWaypoint) && PX4_ISFINITE(landing_waypoint_z) && (landing_waypoint_z > _position(2))) {
+		_dist_to_ground = landing_waypoint_z - _position(2);
+		return;
+	}
+
+	if ((sources & Home) && home->valid_alt && PX4_ISFINITE(home->z)) {
+		_dist_to_ground = home->z - _position(2);
+		return;
+	}
+
+	// the ground is at the origin of the local frame
+	if (sources & EKFStart) {
+		_dist_to_ground = -_position(2);
+		return;
+	}
+
+	// no enabled source is valid, _prepareLandSetpoints() descends at MPC_LAND_SPEED
+	_dist_to_ground = NAN;
 }
 
 bool FlightTaskAuto::update()
@@ -368,7 +374,7 @@ void FlightTaskAuto::_prepareLandSetpoints()
 						   _param_mpc_land_speed.get(), _param_mpc_z_vel_max_dn.get());
 	}
 
-	if (_dist_to_ground_src == LandGroundSource::DistanceSensor && _dist_to_ground <= _param_mpc_land_alt3.get()) {
+	if (_dist_to_ground_from_sensor && _dist_to_ground <= _param_mpc_land_alt3.get()) {
 		vertical_speed = _param_mpc_land_crwl.get();
 	}
 
