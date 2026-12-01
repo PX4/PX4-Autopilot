@@ -542,7 +542,7 @@ private:
 	uint64_t _time_last_hor_vel_fuse{0};	///< time the last fusion of horizontal velocity measurements was performed (uSec)
 	uint64_t _time_last_ver_vel_fuse{0};	///< time the last fusion of verticalvelocity measurements was performed (uSec)
 	uint64_t _time_last_heading_fuse{0};
-	float _wheel_yaw_rate_lpf{0.f}; ///< Low pass filtered wheel yaw rate measurement
+	uint64_t _time_last_wheel_ready{0};	///< time the last wheel encoder measurement was ready (uSec)
 	uint64_t _time_last_heading_fusion_start{0};	///< start of the current uninterrupted period of heading observation fusion, while yaw was set manually (uSec)
 	uint64_t _time_last_terrain_fuse{0};
 

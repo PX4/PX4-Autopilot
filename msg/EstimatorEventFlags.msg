@@ -20,4 +20,4 @@ bool reset_hgt_to_baro                  # 13 - true when the vertical position s
 bool reset_hgt_to_gps                   # 14 - true when the vertical position state is reset to the gps measurement
 bool reset_hgt_to_rng                   # 15 - true when the vertical position state is reset to the rng measurement
 bool reset_hgt_to_ev                    # 16 - true when the vertical position state is reset to the ev measurement
-bool reset_vel_to_wheel                 # 19 - true when the velocity states are reset to the wh eel encoder measurement
+bool reset_vel_to_wheel                 # 19 - true when the velocity states are reset to the wheel encoder measurement
