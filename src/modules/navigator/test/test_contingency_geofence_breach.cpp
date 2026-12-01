@@ -31,6 +31,10 @@
  *
  ****************************************************************************/
 
+/* EVENT
+ * @skip-file
+ */
+
 #include <gtest/gtest.h>
 
 #include "support/geofence_test_helpers.h"
