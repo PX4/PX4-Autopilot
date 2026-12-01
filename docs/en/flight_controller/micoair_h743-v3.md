@@ -142,7 +142,6 @@ The board can also run from USB-C.
 Pin 1 of the `DJI-VTX`, `VIDEO-OUT` and `VIDEO-IN` connectors supplies 9V.
 Check the peripheral's input voltage and cable pin order before connecting it.
 PX4 drives PE15 low at startup to enable the shared 9V rail when the flight battery is connected.
-Driving PE15 high switches the rail off.
 
 The motor outputs have no servo power pins.
 Servos and other hardware on the outputs must be [separately powered](../peripherals/pwm_escs_and_servo.md).
@@ -302,7 +301,6 @@ The FMU [SWD interface](../debug/swd_debug.md) is on the 4-pin `SWD` connector (
 It is not a [Pixhawk standard debug port](../debug/swd_debug.md#pixhawk-standard-debug-ports).
 The board comes with five general-purpose 4-pin JST SH1.0 cables suitable for the UART connectors.
 To use one for SWD, rearrange the wires before connecting the probe.
-The SWD pin order is `3V3`, `GND`, `SWDIO`, `SWCLK` (pins 1 to 4).
 
 The board has no serial [PX4 System Console](../debug/system_console.md).
 Use the [MAVLink Shell](../debug/mavlink_shell.md) over USB instead.
