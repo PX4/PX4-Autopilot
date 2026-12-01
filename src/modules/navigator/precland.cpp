@@ -304,7 +304,10 @@ PrecLand::run_state_horizontal_approach()
 		_centered_since = hrt_absolute_time();
 	}
 
-	if (at_target && !target_valid()) {
+	if (height_above_target() < _param_pld_fappr_alt.get()) {
+		switch_to_state(PrecLandState::FinalApproach);
+
+	} else if (at_target && !target_valid()) {
 		target_lost();
 
 	} else if (hrt_absolute_time() - _centered_since > 2000000) {
@@ -352,10 +355,13 @@ void PrecLand::target_lost()
 {
 	if (_search_cnt < _param_pld_max_srch.get()) {
 		_search_cnt++;
+		PX4_WARN("%s, state: %i, searching again (%i/%i)", LOST_TARGET_ERROR_MESSAGE, (int)_state, _search_cnt,
+			 (int)_param_pld_max_srch.get());
 		_aim_xy = vehicle_xy();
 		switch_to_state(PrecLandState::DescendWithoutTarget);
 
 	} else {
+		PX4_WARN("%s, state: %i, no search left, falling back", LOST_TARGET_ERROR_MESSAGE, (int)_state);
 		switch_to_state(PrecLandState::Fallback);
 	}
 }
@@ -463,7 +469,7 @@ bool PrecLand::target_within(float r)
 
 bool PrecLand::search_enabled()
 {
-	return _mode == PrecLandMode::Required && _param_pld_max_srch.get();
+	return _mode == PrecLandMode::Required && _param_pld_max_srch.get() && _param_pld_srch_tout.get() > FLT_EPSILON;
 }
 
 bool PrecLand::at_land_point()
@@ -634,7 +640,7 @@ uint8_t PrecLand::map_prec_land_state(PrecLandState state)
 
 	case PrecLandState::FinalApproach: return prec_land_status_s::PREC_LAND_STATE_FINAL;
 
-	case PrecLandState::DescendWithoutTarget: // fall through, descending to search for the target
+	case PrecLandState::DescendWithoutTarget: return prec_land_status_s::PREC_LAND_STATE_DESCEND_WO_TARGET;
 
 	case PrecLandState::Search: return prec_land_status_s::PREC_LAND_STATE_SEARCH;
 
