@@ -342,6 +342,7 @@ The board cannot power-cycle Spektrum receivers for binding.
 
 ::: tip
 To use SBUS from a DJI or Caddx air unit on `DIGI VTX` pin 6 instead, set [RC_PORT_CONFIG](../advanced_config/parameter_reference.md#RC_PORT_CONFIG) to `TELEM 3` (see [DIGI VTX](#digi_vtx)).
+This has not been tested on the MegH7.
 :::
 
 See [Radio Control Systems](../getting_started/rc_transmitter_receiver.md) for more information about selecting a radio system and receiver.
