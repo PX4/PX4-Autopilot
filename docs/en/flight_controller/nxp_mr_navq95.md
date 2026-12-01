@@ -26,8 +26,8 @@ This flight controller is [manufacturer supported](../flight_controller/autopilo
 :::
 
 ::: warning
-Support for this board in PX4 `main` is under development.
-For a stable version, use NXP's tested image based on PX4 v1.17 (see [Building Firmware](#building_firmware)).
+Support for this board is in PX4 `main`, and will first be released in PX4 v2.0.
+Until then, for a stable version, use NXP's tested image based on PX4 v1.17 (see [Building Firmware](#building_firmware)).
 :::
 
 ## Specifications {#specifications}
