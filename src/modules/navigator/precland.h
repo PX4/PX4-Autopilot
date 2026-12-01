@@ -42,7 +42,6 @@
 
 #include <matrix/math.hpp>
 #include <lib/geo/geo.h>
-#include <lib/land_ground_source/LandGroundSource.hpp>
 #include <px4_platform_common/module_params.h>
 #include <uORB/Subscription.hpp>
 #include <uORB/topics/landing_target_pose.h>
@@ -158,7 +157,7 @@ private:
 	// height of the vehicle above the landing target [m], NAN if the target or the vehicle altitude is invalid
 	float height_above_target();
 
-	// height of the vehicle above the ground [m] from the sources enabled in LND_GND_SRC
+	// height of the vehicle above the ground [m] from the sources enabled in MPC_LAND_GND_SRC
 	float height_above_ground();
 
 #if defined(CONFIG_MODULES_VISION_TARGET_ESTIMATOR) && CONFIG_MODULES_VISION_TARGET_ESTIMATOR
@@ -188,7 +187,6 @@ private:
 	hrt_abstime _centered_since{0}; /**< time since when the vehicle is seen centered above the target */
 
 	int _search_cnt{0}; /**< counter of how many times we had to search for the landing target */
-	LandGroundSourceSelector _land_ground_source_selector{this}; /**< ground reference selection for height AGL */
 	float _hold_alt{0.0f}; /**< Altitude at which to hold the drone when calling hold_at() */
 	float _land_alt{NAN}; /**< Landing altitude AMSL given by the landing waypoint, NAN if none */
 	matrix::Vector2f _aim_xy{}; /**< Local position to land at or hold above */
@@ -222,8 +220,10 @@ private:
 	// non-navigator parameters
 	param_t	_handle_param_acceleration_hor{PARAM_INVALID};
 	param_t	_handle_param_xy_vel_cruise{PARAM_INVALID};
+	param_t	_handle_param_mpc_land_gnd_src{PARAM_INVALID};
 	float	_param_acceleration_hor{0.0f};
 	float	_param_xy_vel_cruise{0.0f};
+	int32_t	_param_mpc_land_gnd_src{25}; ///< MPC_LAND_GND_SRC default, used when mc_pos_control is not built
 
 #if defined(CONFIG_MODULES_VISION_TARGET_ESTIMATOR) && CONFIG_MODULES_VISION_TARGET_ESTIMATOR
 # if defined(CONFIG_VTEST_MOVING)

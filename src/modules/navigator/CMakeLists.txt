@@ -84,7 +84,6 @@ set(NAVIGATOR_DEPENDS
 	dataman_client
 	geo
 	geofence_utils
-	land_ground_source
 	motion_planning
 	mission_feasibility_checker
 	navigator_mission_route

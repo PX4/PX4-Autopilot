@@ -69,6 +69,7 @@ PrecLand::PrecLand(Navigator *navigator) :
 {
 	_handle_param_acceleration_hor = param_find("MPC_ACC_HOR");
 	_handle_param_xy_vel_cruise = param_find("MPC_XY_CRUISE");
+	_handle_param_mpc_land_gnd_src = param_find("MPC_LAND_GND_SRC");
 
 #if defined(CONFIG_MODULES_VISION_TARGET_ESTIMATOR) && CONFIG_MODULES_VISION_TARGET_ESTIMATOR
 # if defined(CONFIG_VTEST_MOVING)
@@ -248,6 +249,10 @@ PrecLand::updateParams()
 		param_get(_handle_param_xy_vel_cruise, &_param_xy_vel_cruise);
 	}
 
+	if (_handle_param_mpc_land_gnd_src != PARAM_INVALID) {
+		param_get(_handle_param_mpc_land_gnd_src, &_param_mpc_land_gnd_src);
+	}
+
 #if defined(CONFIG_MODULES_VISION_TARGET_ESTIMATOR) && CONFIG_MODULES_VISION_TARGET_ESTIMATOR
 # if defined(CONFIG_VTEST_MOVING)
 
@@ -277,7 +282,8 @@ PrecLand::run_state_start()
 void
 PrecLand::run_state_descend_without_target()
 {
-	const bool at_or_below_search_alt = height_above_ground() < _param_pld_srch_alt.get();
+	const float hagl = height_above_ground();
+	const bool at_or_below_search_alt = PX4_ISFINITE(hagl) && hagl < _param_pld_srch_alt.get();
 
 	if (target_seen()) {
 		switch_to_state(PrecLandState::HorizontalApproach);
@@ -510,16 +516,53 @@ float PrecLand::height_above_target()
 
 float PrecLand::height_above_ground()
 {
+	// MPC_LAND_GND_SRC bits, in priority order (lowest bit first)
+	enum GroundSource : int32_t {
+		DistanceSensor = (1 << 0),
+		LandingTarget = (1 << 1),
+		LandingWaypoint = (1 << 2),
+		Home = (1 << 3),
+		EKFStart = (1 << 4)
+	};
+
+	const int32_t sources = _param_mpc_land_gnd_src;
 	const vehicle_local_position_s *lpos = _navigator->get_local_position();
 	const home_position_s *home = _navigator->get_home_position();
+
+	if ((sources & DistanceSensor) && lpos->dist_bottom_valid
+	    && (lpos->dist_bottom_sensor_bitfield & vehicle_local_position_s::DIST_BOTTOM_SENSOR_RANGE)
+	    && PX4_ISFINITE(lpos->dist_bottom)) {
+		return lpos->dist_bottom;
+	}
+
+	// all other sources are positions in the local frame
+	if (!lpos->z_valid || !PX4_ISFINITE(lpos->z)) {
+		return NAN;
+	}
+
+	// the landing target and the landing waypoint are only trusted below the vehicle
+	if ((sources & LandingTarget) && target_valid() && PX4_ISFINITE(_target_pose.z_abs)
+	    && (_target_pose.z_abs > lpos->z)) {
+		return _target_pose.z_abs - lpos->z;
+	}
 
 	// only a landing started by Mission or Return provides a landing altitude
 	const float landing_waypoint_z = PX4_ISFINITE(_land_alt) ? lpos->ref_alt - _land_alt : NAN;
 
-	const HeightAboveGround height_above_ground = _land_ground_source_selector.select(*lpos, _target_pose, *home,
-			landing_waypoint_z, hrt_absolute_time());
+	if ((sources & LandingWaypoint) && PX4_ISFINITE(landing_waypoint_z) && (landing_waypoint_z > lpos->z)) {
+		return landing_waypoint_z - lpos->z;
+	}
 
-	return height_above_ground.height;
+	if ((sources & Home) && home->valid_alt && PX4_ISFINITE(home->z)) {
+		return home->z - lpos->z;
+	}
+
+	// the ground is at the origin of the local frame
+	if (sources & EKFStart) {
+		return -lpos->z;
+	}
+
+	return NAN;
 }
 
 void PrecLand::land_at(matrix::Vector2f xy, bool track_target_yaw)
