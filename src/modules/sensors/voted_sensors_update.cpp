@@ -405,12 +405,11 @@ void VotedSensorsUpdate::checkGyroOutlier(const sensors_status_imu_s &status)
 
 		/* EVENT
 		 * @description
-		 * The gyro disagrees with the other gyros and the rate controller outvotes it with their median.
-		 * The estimator does not use the median.
-		 * A fault of a second gyro can no longer be outvoted: land and check the system.
+		 * This gyro disagrees with the others and is ignored for flight control.
+		 * Another gyro failure can no longer be tolerated. Land and check the system.
 		 */
 		events::send<uint8_t>(events::ID("sensor_imu_gyro_outlier"), events::Log::Warning,
-				      "Gyro #{1} outvoted by the other gyros", worst);
+				      "Gyro #{1} outlier detected", worst);
 	}
 }
 
