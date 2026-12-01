@@ -2814,7 +2814,8 @@ MavlinkReceiver::publish_hil_battery()
 
 	hil_battery_status.timestamp = hrt_absolute_time();
 
-	hil_battery_status.cell_count = _param_bat1_n_cells.get();
+	hil_battery_status.cell_count = math::constrain(_param_bat1_n_cells.get(), (int32_t)0,
+				   (int32_t)(sizeof(hil_battery_status.voltage_cell_v) / sizeof(hil_battery_status.voltage_cell_v[0])));
 	hil_battery_status.remaining = 0.70f;
 	float cells_v = _param_bat1_v_empty.get() * (1.f - hil_battery_status.remaining)
 			+ hil_battery_status.remaining * _param_bat1_v_charged.get();
