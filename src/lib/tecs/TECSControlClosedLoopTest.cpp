@@ -90,6 +90,7 @@ constexpr TECSControl::Param defaultParams()
 		.tas_min                   = paramDefault(px4::params::FW_AIRSPD_MIN),
 		.tas_stall                 = paramDefault(px4::params::FW_AIRSPD_STALL),
 		.tas_max                   = paramDefault(px4::params::FW_AIRSPD_MAX),
+		.tas_trim                  = paramDefault(px4::params::FW_AIRSPD_TRIM),
 		.pitch_max                 = math::radians(paramDefault(px4::params::FW_P_LIM_MAX)),
 		.pitch_min                 = math::radians(paramDefault(px4::params::FW_P_LIM_MIN)),
 		.throttle_trim             = paramDefault(px4::params::FW_THR_TRIM),
@@ -206,6 +207,31 @@ protected:
 	float _plant_pitch_offset {0.f};  // pitch-to-flight-path offset of the plant, unknown to TECS
 	bool _throttle_failed {false};    // simulate failed throttle (giving min total energy rate)
 	float _plant_ste_rate_offset {0.f}; // total energy rate the plant adds to the throttle's, unknown to TECS [m^2/s^3]
+	float _plant_drag_slope {0.f};      // total energy rate the plant loses per airspeed above trim, unknown to TECS [m^2/s^3 / (m/s)]
+
+	// Feed TECS the trim throttle of the plant at the airspeed setpoint, like the performance model does with
+	// FW_THR_ASPD_MAX in the firmware. The plant itself keeps _params.throttle_trim.
+	bool _performance_model_trim_throttle {false};
+
+	TECSControl::Param tecsParams() const
+	{
+		TECSControl::Param p{_params};
+
+		if (_performance_model_trim_throttle) {
+			const float throttle_per_ste_rate = (_params.throttle_max - _params.throttle_trim) / (_params.max_climb_rate *
+							    CONSTANTS_ONE_G);
+			p.throttle_trim = math::constrain(_params.throttle_trim + throttle_per_ste_rate * _plant_drag_slope
+							  * (_V_sp - _params.equivalent_airspeed_trim), _params.throttle_min, _params.throttle_max);
+		}
+
+		return p;
+	}
+
+	// Total energy rate the plant adds to the throttle's at the current airspeed
+	float plantSteRateOffset() const
+	{
+		return _plant_ste_rate_offset - _plant_drag_slope * (_state.V - _params.equivalent_airspeed_trim);
+	}
 
 	bool  _tecs_initialised {false};
 	FILE *_output_csv_file {nullptr};
@@ -270,14 +296,14 @@ protected:
 			.altitude_rate = plantAltitudeRate(),
 			.tas           = airspeed ? _state.V : _params.equivalent_airspeed_trim,
 			.tas_rate      = airspeed ? airspeed_rate(_params, _throttle, _pitch, _state, _plant_pitch_offset, _throttle_failed,
-					_plant_ste_rate_offset) : 0.f,
+					plantSteRateOffset()) : 0.f,
 		};
 	}
 
 	// Called in first run() call, only use in tests if reset is explicitly needed in the middle of the run.
 	void initTecs()
 	{
-		_tecs_control.initialize(makeSetpoint(), makeInput(), _params, _flag);
+		_tecs_control.initialize(makeSetpoint(), makeInput(), tecsParams(), _flag);
 		_tecs_initialised = true;
 	}
 
@@ -331,7 +357,7 @@ protected:
 					std::fprintf(_output_csv_file,
 						     "t,V,h,V_sp,alt_sp,pitch_cmd,throttle,"
 						     "pitch_integ,throttle_integ,"
-						     "ste_rate_sp,ste_rate_est,seb_rate_sp,seb_rate_est\n");
+						     "ste_rate_sp,ste_rate_est,seb_rate_sp,seb_rate_est,pitch_speed_weight\n");
 				}
 			}
 		}
@@ -340,7 +366,7 @@ protected:
 
 		while (_step < step_end) {
 
-			_tecs_control.update(DT, makeSetpoint(), makeInput(), _params, _flag);
+			_tecs_control.update(DT, makeSetpoint(), makeInput(), tecsParams(), _flag);
 			_pitch    = _tecs_control.getPitchSetpoint();
 			_throttle = _tecs_control.getThrottleSetpoint();
 
@@ -348,18 +374,19 @@ protected:
 
 			if (_output_csv_file) {
 				const auto &dbg = _tecs_control.getDebugOutput();
-				std::fprintf(_output_csv_file, "%.4f,%.6f,%.4f,%.4f,%.4f,%.6f,%.6f,%.6f,%.6f,%.4f,%.4f,%.4f,%.4f\n",
+				std::fprintf(_output_csv_file, "%.4f,%.6f,%.4f,%.4f,%.4f,%.6f,%.6f,%.6f,%.6f,%.4f,%.4f,%.4f,%.4f,%.4f\n",
 					     (double) _t,
 					     (double) _state.V, (double) _state.h,
 					     (double) _V_sp, (double) _alt_sp,
 					     (double) _pitch, (double) _throttle,
 					     (double) dbg.pitch_integrator, (double) dbg.throttle_integrator,
 					     (double) dbg.total_energy_rate_sp, (double) dbg.total_energy_rate_estimate,
-					     (double) dbg.energy_balance_rate_sp, (double) dbg.energy_balance_rate_estimate);
+					     (double) dbg.energy_balance_rate_sp, (double) dbg.energy_balance_rate_estimate,
+					     (double) dbg.pitch_speed_weight);
 			}
 
 			_state = aircraft_step(_params, DT, _throttle, _pitch, _state, _plant_pitch_offset, _throttle_failed,
-					       _plant_ste_rate_offset);
+					       plantSteRateOffset());
 
 			_step++;
 			_t = _step * DT;
@@ -762,6 +789,125 @@ INSTANTIATE_TEST_SUITE_P(SpeedWeight, TECSControlClosedLoopShortfallTest, ::test
 {
 	return "Weight" + std::to_string(static_cast<int>(param_info.param * 10.f + 0.5f));
 });
+
+// --- Altitude priority between trim and the airspeed setpoint -------------------------
+//
+// Above trim airspeed, accelerating is the throttle's job. Between trim and a higher airspeed setpoint the speed weight
+// is lowered towards altitude priority. If the throttle falls short of the total energy rate there, e.g. saturated
+// short of the airspeed setpoint, the vehicle holds its altitude and settles at the airspeed the throttle can deliver,
+// instead of splitting the shortfall by the nominal speed weight: the vehicle holds its altitude and settles at the airspeed the
+// throttle can deliver, instead of splitting the shortfall by the nominal speed weight. The plant loses total energy
+// rate with airspeed above trim (drag), so it reaches a finite airspeed at maximum throttle.
+
+class TECSControlClosedLoopAboveTrimTest : public TECSControlClosedLoopTest
+{
+protected:
+	static constexpr float ACHIEVABLE_ABOVE_TRIM = 2.f; // [m/s]
+
+	void SetUp() override
+	{
+		// At maximum throttle the plant delivers STE_rate_max, which the drag cancels ACHIEVABLE_ABOVE_TRIM above trim
+		_plant_drag_slope = _params.max_climb_rate * CONSTANTS_ONE_G / ACHIEVABLE_ABOVE_TRIM;
+	}
+
+	float achievableAirspeed() const { return _params.equivalent_airspeed_trim + ACHIEVABLE_ABOVE_TRIM; }
+
+	void checkHoldsAltitudeAboveAchievableAirspeed(float settle_time, float max_altitude_error)
+	{
+		run(10.f);
+
+		setAirspeedSetpoint(achievableAirspeed() + 2.f);
+		resetSimStats();
+		run(settle_time);
+
+		// The throttle is saturated and the airspeed settles at what it can deliver
+		EXPECT_NEAR(_tecs_control.getThrottleSetpoint(), _params.throttle_max, 1e-3f);
+		EXPECT_NEAR(_state.V, achievableAirspeed(), 0.05f);
+
+		// The altitude holds, also during the acceleration
+		EXPECT_NEAR(_state.h, _alt_sp, TRACKING_ERROR_TOL);
+		EXPECT_LT(_sim_stats.max_altitude_error, max_altitude_error) << "peak at t=" << _sim_stats.t_max_altitude_error <<
+				" s";
+	}
+};
+
+// The trim throttle follows the airspeed setpoint: the throttle saturates right away
+TEST_F(TECSControlClosedLoopAboveTrimTest, HoldsAltitudeAboveAchievableAirspeedPerformanceModel)
+{
+	_performance_model_trim_throttle = true;
+	// The throttle briefly over-delivers before the airspeed catches up: a small climb
+	checkHoldsAltitudeAboveAchievableAirspeed(60.f, 0.2f);
+
+	// Back to an achievable setpoint: the nominal weight applies again. The throttle integrator only slowly unlearns
+	// the drag above trim it found while saturated, which the trim throttle at the setpoint no longer includes.
+	setAirspeedSetpoint(_params.equivalent_airspeed_trim);
+	run(60.f);
+	EXPECT_NEAR(_state.V, _V_sp, 0.05f);
+	EXPECT_NEAR(_state.h, _alt_sp, 0.1f);
+}
+
+// Default parameters, no drag model: the throttle integrator takes long to find the drag, and the throttle falls short
+// well before it saturates
+TEST_F(TECSControlClosedLoopAboveTrimTest, HoldsAltitudeAboveAchievableAirspeed)
+{
+	checkHoldsAltitudeAboveAchievableAirspeed(300.f, 1.f);
+}
+
+// A speed weight of 2 asks the pitch to fly airspeed only: it keeps trading altitude for airspeed
+TEST_F(TECSControlClosedLoopAboveTrimTest, SpeedWeightTwoTradesAltitude)
+{
+	_params.pitch_speed_weight = 2.f;
+	_performance_model_trim_throttle = true;
+	run(10.f);
+
+	setAirspeedSetpoint(achievableAirspeed() + 2.f);
+	run(60.f);
+
+	EXPECT_GT(_state.V, achievableAirspeed() + 0.5f);
+	EXPECT_LT(_state.h, _alt_sp - 10.f);
+}
+
+// Below trim, the nominal weight splits the shortfall: the pitch still trades altitude for airspeed up to trim
+TEST_F(TECSControlClosedLoopAboveTrimTest, SplitsShortfallBelowTrim)
+{
+	// simulate a situation where throttle is only able to hold altitude at 1m/s below trim airspeed
+	_plant_ste_rate_offset = -_params.max_climb_rate * CONSTANTS_ONE_G - _plant_drag_slope * 1.f;
+	run(400.f);
+
+	EXPECT_NEAR(_tecs_control.getThrottleSetpoint(), _params.throttle_max, 1e-3f);
+	EXPECT_LT(_state.V, _params.equivalent_airspeed_trim);
+
+	// Split as the nominal weight says, see TECSControlClosedLoopShortfallTest
+	const auto &dbg = _tecs_control.getDebugOutput();
+	const float shortfall = dbg.total_energy_rate_sp - dbg.total_energy_rate_estimate;
+	const float altitude_share = CONSTANTS_ONE_G * (_alt_sp - _state.h) * _params.altitude_error_gain;
+	EXPECT_NEAR(altitude_share, 0.5f * _params.pitch_speed_weight * shortfall, 0.02f * shortfall);
+}
+
+// Descending faster than the minimum throttle sinks leaves excess energy the throttle cannot absorb. Starting between
+// trim and the airspeed setpoint, altitude priority would put all of it into airspeed. Once the airspeed reaches the
+// setpoint the nominal weight is back, and the pitch shallows the descent to take its share: the airspeed stays where
+// the nominal weight puts it. With altitude priority everywhere above trim, it exceeds the maximum airspeed.
+TEST_F(TECSControlClosedLoopAboveTrimTest, DescentDoesNotOverspeed)
+{
+	// The drag the sink rate limits imply: FW_T_SINK_MIN at trim and FW_T_SINK_MAX at maximum airspeed, both at
+	// minimum throttle. So the plant can sink at FW_T_SINK_MAX at minimum throttle only at maximum airspeed.
+	_plant_drag_slope = (_params.max_sink_rate - _params.min_sink_rate) * CONSTANTS_ONE_G
+			    / (_params.tas_max - _params.equivalent_airspeed_trim);
+	run(10.f);
+
+	setAirspeedSetpoint(_params.equivalent_airspeed_trim + 2.f);
+	setAltitudeSetpoint(ALT_INIT - 200.f); // saturates the altitude loop at the maximum sink rate
+	resetSimStats();
+	run(30.f);
+
+	// Still descending faster than the minimum throttle sinks at trim, i.e. with excess energy
+	EXPECT_LT(plantAltitudeRate(), -_params.min_sink_rate);
+
+	// The nominal weight keeps the overspeed at 2.4 m/s here, altitude priority would exceed the maximum airspeed
+	EXPECT_LT(_sim_stats.max_airspeed_error, 2.6f) << "peak at t=" << _sim_stats.t_max_airspeed_error << " s";
+	EXPECT_LT(_V_sp + _sim_stats.max_airspeed_error, _params.tas_max);
+}
 
 TEST_F(TECSControlClosedLoopTest, FastDescend)
 {

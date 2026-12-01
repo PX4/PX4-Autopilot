@@ -223,6 +223,7 @@ public:
 		float tas_min;				///< True airspeed demand lower limit [m/s].
 		float tas_stall;			///< True stall airspeed [m/s].
 		float tas_max;				///< True airspeed demand upper limit [m/s].
+		float tas_trim;				///< True trim airspeed [m/s].
 		float pitch_max;			///< Maximum absolute pitch angle setpoint [rad].
 		float pitch_min;			///< Minimum absolute pitch angle setpoint [rad].
 		float level_flight_pitch;		///< Pitch angle in level flight at trim airspeed, fed forward at zero climb angle [rad].
@@ -480,22 +481,35 @@ private:
 	/**
 	 * @brief Update specific energy balance weights.
 	 *
+	 * @param setpoint is the control setpoints.
+	 * @param input is the current input measurement of the UAS.
 	 * @param param is the control parameters.
 	 * @param flag is the control flags.
 	 * @return Weights used for the specific energy balance.
 	 */
-	SpecificEnergyWeighting _updateSpeedAltitudeWeights(const Param &param, const Flag &flag);
+	SpecificEnergyWeighting _updateSpeedAltitudeWeights(const Setpoint &setpoint, const Input &input, const Param &param,
+			const Flag &flag) const;
+	/**
+	 * @brief Altitude priority between trim airspeed and a higher airspeed setpoint.
+	 *
+	 * @param setpoint is the control setpoints.
+	 * @param input is the current input measurement of the UAS.
+	 * @param param is the control parameters.
+	 * @return Ratio [0,1] by which the nominal speed weight is lowered towards 0.
+	 */
+	static float _altitudePriorityRatio(const Setpoint &setpoint, const Input &input, const Param &param);
 	/**
 	 * @brief Calculate pitch control.
 	 *
 	 * @param dt is the update time interval in [s].
+	 * @param setpoint is the control setpoints.
 	 * @param input is the current input measurement of the UAS.
 	 * @param limit is the specific total energy rate limits in [m²/s³].
 	 * @param specific_energy_rate is the calculated specific energy.
 	 * @param param is the control parameters.
 	 * @param flag is the control flags.
 	 */
-	void _calcPitchControl(float dt, const Input &input, const STERateLimit &limit,
+	void _calcPitchControl(float dt, const Setpoint &setpoint, const Input &input, const STERateLimit &limit,
 			       const SpecificEnergyRates &specific_energy_rate, const Param &param, const Flag &flag);
 
 	/**
@@ -835,6 +849,7 @@ private:
 		.tas_min = 10.0f,
 		.tas_stall = 7.0f,
 		.tas_max = 20.0f,
+		.tas_trim = 15.0f,
 		.pitch_max = 0.5f,
 		.pitch_min = -0.5f,
 		.level_flight_pitch = 0.f,

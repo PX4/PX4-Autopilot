@@ -54,6 +54,7 @@ TECSControl::Param makeParam()
 	param.tas_min = 10.f;
 	param.tas_stall = 7.f;
 	param.tas_max = 30.f;
+	param.tas_trim = 15.f;
 	param.pitch_max = radians(15.f);
 	param.pitch_min = radians(-15.f);
 	param.level_flight_pitch = 0.f;

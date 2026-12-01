@@ -47,6 +47,10 @@ using math::max;
 using math::min;
 
 static constexpr bool isValidTimeStep(float dt) { return (PX4_ISFINITE(dt) && dt > FLT_EPSILON);}
+
+// Airspeed over which altitude priority is faded in above trim and faded out below the airspeed setpoint [m/s]
+static constexpr float ALTITUDE_PRIORITY_AIRSPEED_MARGIN = 1.f;
+
 static constexpr bool fastDescendFullyEngaged(float fast_descend) { return 1.f - fast_descend < FLT_EPSILON; }
 
 // AlphaFilter keeps a single non-finite sample in its state for good, so the controller would not recover from a
@@ -240,7 +244,7 @@ void TECSControl::initialize(const Setpoint &setpoint, const Input &input, const
 	const STERateLimit limit{_calculateTotalEnergyRateLimit(param)};
 	const SpecificEnergyRates specific_energy_rate{_updateOuterLoops(altitude_loop_setpoint, input, limit, param, flag)};
 
-	const SpecificEnergyWeighting weight{_updateSpeedAltitudeWeights(param, flag)};
+	const SpecificEnergyWeighting weight{_updateSpeedAltitudeWeights(setpoint, input, param, flag)};
 	ControlValues seb_rate{_calcPitchControlSebRate(weight, specific_energy_rate)};
 
 	_pitch_setpoint = _calcPitchControlOutput(input, seb_rate,
@@ -276,7 +280,7 @@ void TECSControl::update(const float dt, const Setpoint &setpoint, const Input &
 	const STERateLimit limit{_calculateTotalEnergyRateLimit(param)};
 	const SpecificEnergyRates specific_energy_rate{_updateOuterLoops(setpoint, input, limit, param, flag)};
 
-	_calcPitchControl(dt, input, limit, specific_energy_rate, param, flag);
+	_calcPitchControl(dt, setpoint, input, limit, specific_energy_rate, param, flag);
 
 	_calcThrottleControl(dt, limit, specific_energy_rate, param, flag);
 }
@@ -385,12 +389,39 @@ void TECSControl::_detectUnderspeed(const Input &input, const Param &param, cons
 	_ratio_undersped = math::interpolate(input.tas, tas_underspeed_complete, tas_underspeed_starting, 1.0f, 0.0f);
 }
 
-TECSControl::SpecificEnergyWeighting TECSControl::_updateSpeedAltitudeWeights(const Param &param, const Flag &flag)
+float TECSControl::_altitudePriorityRatio(const Setpoint &setpoint, const Input &input, const Param &param)
+{
+	// if the airspeed is above trim airspeed and below the setpoint, we don't want to pitch down in order to gain
+	// airspeed. The speed weight decides how an energy shortfall (in this case due to an airspeed error) is split
+	// between airspeed and altitude. We therfore smoothly decrease the speed weight from its nominal value to 0,
+	// which means that the entire energy shortfall is going into the airspeed error, as desired.
+	const float above_trim = math::interpolate(input.tas, param.tas_trim,
+				 param.tas_trim + ALTITUDE_PRIORITY_AIRSPEED_MARGIN, 0.f, 1.f);
+	const float below_setpoint = math::interpolate(setpoint.tas_setpoint - input.tas, 0.f,
+				     ALTITUDE_PRIORITY_AIRSPEED_MARGIN, 0.f, 1.f);
+
+	// A speed weight towards 2 asks the pitch to fly airspeed only (gliders, motor gliders): fade out from 1 to 2
+	const float nominal_weight_allows = constrain(2.f - param.pitch_speed_weight, 0.f, 1.f);
+
+	// Without a throttle range (gliders, gliding waypoints, end of the landing flare) the throttle has nothing to deliver
+	const bool throttle_range = param.throttle_max - param.throttle_min > FLT_EPSILON;
+
+	const float ratio = above_trim * below_setpoint * nominal_weight_allows;
+
+	// interpolate() passes a NaN airspeed or setpoint through: no altitude priority then
+	return (throttle_range && PX4_ISFINITE(ratio)) ? ratio : 0.f;
+}
+
+TECSControl::SpecificEnergyWeighting TECSControl::_updateSpeedAltitudeWeights(const Setpoint &setpoint,
+		const Input &input, const Param &param, const Flag &flag) const
 {
 
 	SpecificEnergyWeighting weight;
 	// Calculate the weight applied to control of specific kinetic energy error
 	float pitch_speed_weight = constrain(param.pitch_speed_weight, 0.0f, 2.0f);
+
+	// Between trim and the airspeed setpoint: interpolate speed weight from nominal towards altitude priority
+	pitch_speed_weight = lerp(pitch_speed_weight, 0.f, _altitudePriorityRatio(setpoint, input, param));
 
 	// Underspeed or fast descend: interpolate speed weight from nominal
 	// towards max. We take the maximum of the two - this keeps the speed
@@ -408,10 +439,10 @@ TECSControl::SpecificEnergyWeighting TECSControl::_updateSpeedAltitudeWeights(co
 	return weight;
 }
 
-void TECSControl::_calcPitchControl(float dt, const Input &input, const STERateLimit &limit,
+void TECSControl::_calcPitchControl(float dt, const Setpoint &setpoint, const Input &input, const STERateLimit &limit,
 				    const SpecificEnergyRates &specific_energy_rates, const Param &param, const Flag &flag)
 {
-	const SpecificEnergyWeighting weight{_updateSpeedAltitudeWeights(param, flag)};
+	const SpecificEnergyWeighting weight{_updateSpeedAltitudeWeights(setpoint, input, param, flag)};
 
 	ControlValues seb_rate{_calcPitchControlSebRate(weight, specific_energy_rates)};
 
@@ -730,6 +761,7 @@ void TECS::initControlParams(const Input &input)
 	_control_param.tas_min = input.eas_to_tas * _equivalent_airspeed_min;
 	_control_param.tas_stall = input.eas_to_tas * _equivalent_airspeed_stall;
 	_control_param.tas_max = input.eas_to_tas * _equivalent_airspeed_max;
+	_control_param.tas_trim = input.eas_to_tas * _control_param.equivalent_airspeed_trim;
 	_control_param.pitch_max = input.pitch_max;
 	_control_param.pitch_min = input.pitch_min;
 	_control_param.throttle_trim = input.throttle_trim;
