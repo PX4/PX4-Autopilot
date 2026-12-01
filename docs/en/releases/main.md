@@ -111,7 +111,7 @@ Please continue reading for [upgrade instructions](#upgrade-guide).
   Saved values are not migrated: multiply a tuned value by 2 with two IMUs, 1.5 with three and 1.33 with four to keep the previous behaviour.
 - **Arming without a rally point is denied again when [RTL_TYPE](../advanced_config/parameter_reference.md#RTL_TYPE) is `5`.**
   PX4 v1.18 only warned.
-  The new [COM_ARM_RALLY_PT](../advanced_config/parameter_reference.md#COM_ARM_RALLY_PT) sets the behaviour: `1` (the default) denies arming, `0` only warns as v1.18 did.
+  The new [COM_ARM_RTL_REQ](../advanced_config/parameter_reference.md#COM_ARM_RTL_REQ) sets the behaviour: `1` (the default) denies arming, `0` only warns as v1.18 did.
 
 ## Other changes
 
@@ -179,7 +179,7 @@ Please continue reading for [upgrade instructions](#upgrade-guide).
 - [Motor failure detection](../config/motor_failure_detection.md) now compares a low-pass filtered current residual against a separate trip band and trigger time for the undercurrent and overcurrent directions, instead of one symmetric band on the instantaneous current, and the current model gains an offset term. See [Upgrading from PX4 v1.18](../config/motor_failure_detection.md#upgrading-from-px4-v1-18). ([PX4-Autopilot#27711](https://github.com/PX4/PX4-Autopilot/pull/27711), [PX4-Autopilot#27917](https://github.com/PX4/PX4-Autopilot/pull/27917))
 - For MC, arming check can detect [stuck motors](../config/safety.md#motor-not-spinning-after-arming) and disarm before takeoff. ([PX4-Autopilot#29436](https://github.com/PX4/PX4-Autopilot/pull/29436))
 - A missing rally point with [RTL_TYPE](../advanced_config/parameter_reference.md#RTL_TYPE) = `5` denies arming by default again.
-  Set [COM_ARM_RALLY_PT](../advanced_config/parameter_reference.md#COM_ARM_RALLY_PT) to `0` to only warn, as PX4 v1.18 did.
+  Set [COM_ARM_RTL_REQ](../advanced_config/parameter_reference.md#COM_ARM_RTL_REQ) to `0` to only warn, as PX4 v1.18 did.
   See the [Upgrade Guide](#upgrade-guide).
 
 ### Estimation

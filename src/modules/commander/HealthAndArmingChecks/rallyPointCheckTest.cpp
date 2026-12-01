@@ -53,7 +53,7 @@ public:
 	void SetUp() override
 	{
 		param_control_autosave(false);
-		param_reset(param_find("COM_ARM_RALLY_PT"));
+		param_reset(param_find("COM_ARM_RTL_REQ"));
 		setParam("RTL_TYPE", kRtlTypeRallyPointOnly);
 	}
 
@@ -122,7 +122,7 @@ TEST_F(RallyPointChecksTest, MissingRallyPointDeniesArmingByDefault)
 
 TEST_F(RallyPointChecksTest, MissingRallyPointOnlyWarnsWhenConfigured)
 {
-	setParam("COM_ARM_RALLY_PT", 0);
+	setParam("COM_ARM_RTL_REQ", 0);
 	runCheck(kNoRallyPoint);
 	EXPECT_EQ(_can_arm, NavModes::All);
 	EXPECT_FALSE(armingError());

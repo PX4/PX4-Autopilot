@@ -304,14 +304,11 @@ parameters:
         long: The default allows to arm the vehicle without a valid mission.
       type: boolean
       default: 0
-    COM_ARM_RALLY_PT:
+    COM_ARM_RTL_REQ:
       description:
-        short: Preflight check for a missing rally point
-        long: Only used when RTL_TYPE is 5 (Direct to rally point only). Without a rally point, Return mode falls back to the current position.
-      type: enum
-      values:
-        0: Warning only
-        1: Deny arming
+        short: Require a Return destination to arm
+        long: Only used when RTL_TYPE is 5 (rally points only), where Return has no destination without a rally point. Set to 0 to only warn.
+      type: boolean
       default: 1
     COM_ARM_AUTH_REQ:
       description:

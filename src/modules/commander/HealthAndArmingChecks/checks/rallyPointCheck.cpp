@@ -53,9 +53,7 @@ void RallyPointChecks::checkAndReport(const Context &context, Report &reporter)
 	rtl_status_s rtl_status;
 
 	if (!_rtl_status_sub.copy(&rtl_status) || rtl_status.safe_point_index == UINT8_MAX) {
-		// Any value other than "warning only" denies arming
-		const bool warn_only = static_cast<RallyPointArmingCheck>(_param_com_arm_rally_pt.get())
-				       == RallyPointArmingCheck::WarningOnly;
+		const bool warn_only = !_param_com_arm_rtl_req.get();
 
 		/* EVENT
 		 * @description
@@ -64,7 +62,7 @@ void RallyPointChecks::checkAndReport(const Context &context, Report &reporter)
 		 *
 		 * <profile name="dev">
 		 * This check is active when RTL_TYPE is set to 5 (rally points only).
-		 * <param>COM_ARM_RALLY_PT</param> sets whether it denies arming or only warns.
+		 * <param>COM_ARM_RTL_REQ</param> sets whether it denies arming or only warns.
 		 * </profile>
 		 */
 		reporter.armingCheckFailure(warn_only ? NavModes::None : NavModes::All, health_component_t::system,
