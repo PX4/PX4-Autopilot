@@ -337,6 +337,7 @@ Connect the RC receiver to the `RX` connector (JST-GH 4-pin, USART6).
 PX4 detects SBUS, DSM, ST24, SUMD, CRSF, GHST and PPM receivers on this port automatically.
 Both USART6 lines are on the connector, so ExpressLRS and Crossfire receivers also get telemetry back to the handset.
 PPM shares the USART6 RX pin (`RX` pin 2) with the serial input, so only one of the two can be connected at a time.
+PPM has not been tested on the MegH7.
 PWM receivers (one wire per channel) must be connected through a PPM encoder.
 The board cannot power-cycle Spektrum receivers for binding.
 
