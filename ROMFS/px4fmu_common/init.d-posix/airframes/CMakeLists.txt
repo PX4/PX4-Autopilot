@@ -107,4 +107,5 @@ px4_add_romfs_files(
 	6004_gz_p2
 	6005_gz_p5
 	6006_gz_p4_1
+	6007_gz_p4_1_adv
 )
