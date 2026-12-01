@@ -281,7 +281,7 @@ param set-default VT_B_TRANS_DUR 15
 param set-default VT_B_DEC_MSS 1.0
 param set-default VT_B_DEC_I 0.12
 param set-default VT_B_TRANS_RAMP 1.5
-param set-default VT_FW_MIN_ALT 30
+param set-default VT_FW_MIN_ALT 10
 param set-default VT_QC_T_ALT_LOSS 35
 param set-default VT_PITCH_MIN -10
 
