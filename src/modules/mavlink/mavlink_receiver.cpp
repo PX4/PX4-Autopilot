@@ -780,7 +780,7 @@ void MavlinkReceiver::handle_message_command_both(mavlink_message_t *msg, const 
 		return;
 	}
 
-	if (command_invalid < 0) { PX4_DEBUG("MAV_CMD %u not in param validation table; add entry to mavlink_command_params.hpp", (unsigned)vehicle_command.command); }
+	if (command_invalid < 0) { PX4_DEBUG("MAV_CMD %u params not validated (not supported as a command, or not in mavlink_command_params.hpp)", (unsigned)vehicle_command.command); }
 
 	if (zero_mask) { PX4_DEBUG("MAV_CMD %u: unsupported params with 0.0 sentinel (use NaN) mask=0x%02x", (unsigned)vehicle_command.command, zero_mask); }
 
