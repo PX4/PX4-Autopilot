@@ -243,7 +243,8 @@ Waypoints and loiters ([MAV_CMD_NAV_WAYPOINT](https://mavlink.io/en/messages/com
 A mission that uses this frame on any other item is rejected.
 
 The vehicle then flies at that height above the terrain directly below it, as estimated by EKF2 from a [distance sensor](../sensor/rangefinders.md).
-The terrain below the waypoint is not known in advance, so the altitude follows the terrain along the whole leg, within the climb and descent rate limits of the vehicle.
+The terrain below the waypoint is not known in advance, so the altitude follows the terrain along the whole leg.
+To follow it closely, the vehicle may climb and descend up to [MPC_Z_VEL_MAX_UP](../advanced_config/parameter_reference.md#MPC_Z_VEL_MAX_UP) and [MPC_Z_VEL_MAX_DN](../advanced_config/parameter_reference.md#MPC_Z_VEL_MAX_DN), instead of the default rates [MPC_Z_V_AUTO_UP](../advanced_config/parameter_reference.md#MPC_Z_V_AUTO_UP) and [MPC_Z_V_AUTO_DN](../advanced_config/parameter_reference.md#MPC_Z_V_AUTO_DN).
 
 - If [NAV_MIN_GND_DIST](../advanced_config/parameter_reference.md#NAV_MIN_GND_DIST) is set, a mission with a terrain-relative item below that height above the terrain is rejected.
 - The item is reached once the height above the terrain is within the altitude acceptance radius.
