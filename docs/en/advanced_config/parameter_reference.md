@@ -60414,15 +60414,16 @@ Models differ in range and FoV.
 
 **Values:**
 
-- `1`: TFMINI / TFMINI-S
+- `1`: TFMINI (discontinued)
 - `2`: ISTRA24
 - `3`: ISTRA24_100m
 - `4`: TFMINI Plus
+- `5`: TFMINI-S
 
 
 Reboot | minValue | maxValue | increment | default | unit | Read-Only
 --- | --- | --- | --- | --- | --- | ---
-&check; | 1 | 4 |  | 1 |  | &nbsp;
+&check; | 1 | 5 |  | 5 |  | &nbsp;
 
 </div>
 
