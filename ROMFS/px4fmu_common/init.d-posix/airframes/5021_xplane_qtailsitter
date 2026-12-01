@@ -255,13 +255,12 @@ param set-default FW_P_LIM_MIN -15
 param set-default FW_PR_P 0.133333
 param set-default FW_PR_I 0.016667
 
-# Retain the flight-tested outer-loop value during this draft migration.
-# 1.5 exceeds metadata max 1.0; resolving it needs separate flight validation.
-param set-default FW_R_TC 1.5
+# Keep the attitude time constant within the PX4 metadata bounds.
+param set-default FW_R_TC 1.0
 param set-default FW_R_LIM 16
-param set-default FW_RR_P 0.26
+param set-default FW_RR_P 0.40
 param set-default FW_RR_I 0.014318
-param set-default FW_RR_FF 0
+param set-default FW_RR_FF 0.50
 
 param set-default FW_YR_P 0.099422
 param set-default FW_YR_I 0.024856
@@ -326,7 +325,8 @@ param set-default MC_ROLLRATE_FF 0
 param set-default MC_YAWRATE_P 0.041448
 param set-default MC_YAWRATE_FF 0
 param set-default MC_PITCHRATE_FF 0
-param set-default FW_RR_D 0.001507
+# Trial damping between the flown 0.01 and 0.10 settings.
+param set-default FW_RR_D 0.03
 param set-default FW_PR_D 0.001333
 param set-default FW_PR_FF 0
 param set-default FW_YR_D 0.001987
