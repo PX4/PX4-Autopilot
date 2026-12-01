@@ -1164,8 +1164,8 @@ GPS::run()
 
 			/* After being configured (especially in combination with FLASH wipes) the GPS may require
 			 * additional time before outputting the first navigation data. To account for this, there is
-			 * an init timeout. As soon as the GPS is healthy, the timeout is decreased. This allows for
-			 * a quick reaction to a connection loss. */
+			 * an init timeout. As soon as the GPS reports a position, the timeout is decreased. This allows
+			 * for a quick reaction to a connection loss. */
 			unsigned receive_timeout = TIMEOUT_INIT_5HZ;
 			unsigned healthy_timeout = TIMEOUT_5HZ;
 
@@ -1209,6 +1209,10 @@ GPS::run()
 					publish();
 
 					last_rate_count++;
+
+					// A receiver without a fix can still return the other bits.
+					// It may send slower than the healthy timeout allows.
+					receive_timeout = healthy_timeout;
 				}
 
 				if (_p_report_sat_info && (helper_ret & 2)) {
@@ -1258,7 +1262,6 @@ GPS::run()
 //
 //						PX4_WARN("module found: %s", mode_str);
 					_healthy = true;
-					receive_timeout = healthy_timeout;
 				}
 
 				/* Do not wipe the FLASH config multiple times. */
