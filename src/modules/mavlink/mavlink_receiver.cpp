@@ -751,6 +751,14 @@ MavlinkReceiver::handle_message_command_int(mavlink_message_t *msg)
 
 void MavlinkReceiver::handle_message_command_both(mavlink_message_t *msg, const vehicle_command_s &vehicle_command)
 {
+	// Commander reads PREFLIGHT_REBOOT_SHUTDOWN's param1 with these constants.
+	static_assert(vehicle_command_s::REBOOT_SHUTDOWN_ACTION_NONE == REBOOT_SHUTDOWN_ACTION_NONE);
+	static_assert(vehicle_command_s::REBOOT_SHUTDOWN_ACTION_REBOOT == REBOOT_SHUTDOWN_ACTION_REBOOT);
+	static_assert(vehicle_command_s::REBOOT_SHUTDOWN_ACTION_SHUTDOWN == REBOOT_SHUTDOWN_ACTION_SHUTDOWN);
+	static_assert(vehicle_command_s::REBOOT_SHUTDOWN_ACTION_REBOOT_TO_BOOTLOADER == REBOOT_SHUTDOWN_ACTION_REBOOT_TO_BOOTLOADER);
+	static_assert(vehicle_command_s::REBOOT_SHUTDOWN_ACTION_REBOOT_TO_ROM_BOOTLOADER ==
+		      REBOOT_SHUTDOWN_ACTION_REBOOT_TO_ROM_BOOTLOADER);
+
 	bool target_ok = evaluate_target_ok(vehicle_command.command, vehicle_command.target_system, vehicle_command.target_component);
 	bool send_ack = true;
 	uint8_t result = vehicle_command_ack_s::VEHICLE_CMD_RESULT_ACCEPTED;
