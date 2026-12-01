@@ -80,10 +80,10 @@ public:
 	void on_inactivation() override;
 
 	/**
-	 * Start a new precision landing. Call after on_activation().
+	 * Start a new precision landing at the given landing point. Call after on_activation().
 	 * @param alt_amsl landing altitude [m AMSL] given by the landing waypoint, NAN if none
 	 */
-	void start(PrecLandMode mode, float alt_amsl);
+	void start(PrecLandMode mode, double lat, double lon, float alt_amsl);
 
 	PrecLandMode get_mode() { return _mode; };
 
