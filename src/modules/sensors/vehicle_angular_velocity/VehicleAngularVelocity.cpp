@@ -716,10 +716,12 @@ void VehicleAngularVelocity::UpdateDynamicNotchFFT(const hrt_abstime &time_now_u
 
 		if (_sensor_gyro_fft_sub.copy(&sensor_gyro_fft)
 		    && ((sensor_gyro_fft.device_id == _selected_sensor_device_id) || (_imu_instance >= 0)) // FFT of the selected gyro
-		    && (time_now_us < sensor_gyro_fft.timestamp + DYNAMIC_NOTCH_FITLER_TIMEOUT)
-		    && ((fabsf(sensor_gyro_fft.sensor_sample_rate_hz - _filter_sample_rate_hz) / _filter_sample_rate_hz) < 0.02f)) {
+		    && (time_now_us < sensor_gyro_fft.timestamp + DYNAMIC_NOTCH_FITLER_TIMEOUT)) {
 
 			static constexpr float peak_freq_min = 10.f; // lower bound TODO: configurable?
+
+			// the peaks are physical frequencies, a gyro sampled at another rate can notch them below its own Nyquist frequency
+			const float peak_freq_max = 0.5f * _filter_sample_rate_hz;
 
 			const float bandwidth = math::constrain(sensor_gyro_fft.resolution_hz, 8.f, 30.f); // TODO: base on numerical limits?
 
@@ -732,7 +734,7 @@ void VehicleAngularVelocity::UpdateDynamicNotchFFT(const hrt_abstime &time_now_u
 
 					auto &nf = _dynamic_notch_filter_fft[axis][peak];
 
-					if (peak_freq > peak_freq_min) {
+					if ((peak_freq > peak_freq_min) && (peak_freq < peak_freq_max)) {
 						// update filter parameters if frequency changed or forced
 						if (force || !nf.initialized() || (fabsf(nf.getNotchFreq() - peak_freq) > 0.1f)) {
 							nf.setParameters(_filter_sample_rate_hz, peak_freq, bandwidth);
