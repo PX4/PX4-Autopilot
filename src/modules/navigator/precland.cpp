@@ -88,36 +88,18 @@ PrecLand::on_activation()
 		_map_ref.initReference(vehicle_local_position->ref_lat, vehicle_local_position->ref_lon, hrt_absolute_time());
 	}
 
-	position_setpoint_triplet_s *pos_sp_triplet = _navigator->get_position_setpoint_triplet();
-
-	// Keep the setpoint the active mode left, then reset the triplet. Started by a mission landing, also
-	// one that goes on after Return was commanded, that setpoint is its land point and we continue to it.
-	// Return starts it the same way and then sets its own land setpoint. Selected as its own mode, the
-	// setpoint belongs to the previous mode and we start at the current position.
-	const position_setpoint_s previous_setpoint = pos_sp_triplet->current;
-	const bool entered_as_mode = (_navigator->get_vstatus()->nav_state == getNavigatorStateId());
+	// The setpoint belongs to the previous mode, start() sets the landing point
 	_navigator->reset_triplets();
-
-	if (previous_setpoint.valid && !entered_as_mode) {
-		pos_sp_triplet->current = previous_setpoint;
-
-	} else {
-		PX4_WARN("Reset");
-		pos_sp_triplet->current.lat = _navigator->get_global_position()->lat;
-		pos_sp_triplet->current.lon = _navigator->get_global_position()->lon;
-		pos_sp_triplet->current.alt = _navigator->get_global_position()->alt;
-		pos_sp_triplet->current.valid = true;
-		pos_sp_triplet->current.timestamp = hrt_absolute_time();
-	}
 
 	_is_activated = true;
 
-	if (entered_as_mode) {
-		start(PrecLandMode::Required, NAN);
+	// Selected as its own mode, land at the current position. A mission or Return calls start() itself.
+	if (_navigator->get_vstatus()->nav_state == getNavigatorStateId()) {
+		start(PrecLandMode::Required, _navigator->get_global_position()->lat, _navigator->get_global_position()->lon, NAN);
 	}
 }
 
-void PrecLand::start(PrecLandMode mode, float alt_amsl)
+void PrecLand::start(PrecLandMode mode, double lat, double lon, float alt_amsl)
 {
 	_mode = mode;
 	_search_cnt = 0;
@@ -126,6 +108,14 @@ void PrecLand::start(PrecLandMode mode, float alt_amsl)
 	_last_slewrate_time = 0;
 
 	_land_alt = alt_amsl;
+
+	// fly to the landing point at the current altitude
+	position_setpoint_triplet_s *pos_sp_triplet = _navigator->get_position_setpoint_triplet();
+	pos_sp_triplet->current.lat = lat;
+	pos_sp_triplet->current.lon = lon;
+	pos_sp_triplet->current.alt = _navigator->get_global_position()->alt;
+	pos_sp_triplet->current.valid = true;
+	pos_sp_triplet->current.timestamp = hrt_absolute_time();
 
 #if defined(CONFIG_MODULES_VISION_TARGET_ESTIMATOR) && CONFIG_MODULES_VISION_TARGET_ESTIMATOR
 	reset_target_yaw_state();

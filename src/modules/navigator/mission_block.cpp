@@ -1082,7 +1082,7 @@ void MissionBlock::startPrecLand(float ground_alt_amsl)
 	}
 
 	_navigator->get_precland()->on_activation();
-	_navigator->get_precland()->start(mode, ground_alt_amsl);
+	_navigator->get_precland()->start(mode, _mission_item.lat, _mission_item.lon, ground_alt_amsl);
 }
 
 void MissionBlock::updateAltToAvoidTerrainCollisionAndRepublishTriplet(const mission_item_s &mission_item)

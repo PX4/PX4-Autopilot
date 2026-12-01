@@ -196,12 +196,9 @@ protected:
 		_target_pub.publish(target);
 	}
 
-	// Runs a mission land item with precision landing while vehicle_status reports nav_state, the
-	// move to land waypoint first, then the precision landing once it is accepted a few metres short
-	void runMissionPrecisionLanding(uint8_t nav_state, uint8_t land_precision = 2, float land_alt = kAlt)
+	// mission land item at the land point with precision landing
+	static mission_item_s makeLandItem(uint8_t land_precision = 2, float land_alt = kAlt)
 	{
-		MissionLandingTestPeer mission{&_navigator};
-
 		mission_item_s land_item{};
 		land_item.nav_cmd = NAV_CMD_LAND;
 		land_item.lat = kLandLat;
@@ -210,6 +207,15 @@ protected:
 		land_item.altitude_is_relative = false;
 		land_item.land_precision = land_precision;
 		land_item.autocontinue = true;
+		return land_item;
+	}
+
+	// Runs a mission land item with precision landing while vehicle_status reports nav_state, the
+	// move to land waypoint first, then the precision landing once it is accepted a few metres short
+	void runMissionPrecisionLanding(uint8_t nav_state, uint8_t land_precision = 2, float land_alt = kAlt)
+	{
+		MissionLandingTestPeer mission{&_navigator};
+		const mission_item_s land_item = makeLandItem(land_precision, land_alt);
 
 		setVehicle(kApproachLat, nav_state);
 		ASSERT_FALSE(mission.runLandItem(land_item)); // move to land first
@@ -265,15 +271,16 @@ TEST_F(PrecLandTest, StartedByAMissionLandingDuringReturnKeepsTheLandPoint)
 }
 
 // Started by a mission while no setpoint is valid, for example a mission resumed at its land
-// item above the land point, it lands at the current position
-TEST_F(PrecLandTest, StartedByAMissionWithoutASetpointLandsAtTheCurrentPosition)
+// item within the acceptance radius of the land point, it still lands at the land point
+TEST_F(PrecLandTest, StartedByAMissionWithoutASetpointLandsAtTheLandPoint)
 {
+	MissionLandingTestPeer mission{&_navigator};
 	setVehicle(kBaseLat, vehicle_status_s::NAVIGATION_STATE_AUTO_MISSION);
 
-	_navigator.get_precland()->on_activation();
+	ASSERT_TRUE(mission.runLandItem(makeLandItem()));
 
 	EXPECT_TRUE(current().valid);
-	EXPECT_NEAR(current().lat, kBaseLat, 1e-9);
+	EXPECT_NEAR(current().lat, kLandLat, 1e-9);
 	EXPECT_NEAR(current().lon, kBaseLon, 1e-9);
 }
 
