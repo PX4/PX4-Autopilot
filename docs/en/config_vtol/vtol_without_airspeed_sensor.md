@@ -60,7 +60,7 @@ Note that QGC scales this from `1..100` and the thrust value from the log is sca
 So a thrust of 0.65 should be entered as 65.
 For safety reasons it is recommended to add +- 10% throttle to the determined value for testing a first flight.
 
-Set the open-loop front transition time ([VT_F_TR_OL_TM](../advanced_config/parameter_reference.md#VT_F_TR_OL_TM)) to the number of seconds needed to reach [VT_ARSP_TRANS](../advanced_config/parameter_reference.md#VT_ARSP_TRANS) in from the reference flight.
+Set the open-loop front transition time ([VT_F_TR_OL_TM](../advanced_config/parameter_reference.md#VT_F_TR_OL_TM)) to the number of seconds needed to reach [VT_ARSP_TRANS](../advanced_config/parameter_reference.md#VT_ARSP_TRANS) in the reference flight.
 Towards the end of the transition, the multicopter motors are ramped down. This starts when airspeed surpasses [VT_ARSP_BLEND](../advanced_config/parameter_reference.md#VT_ARSP_BLEND) -- as airspeed is not measured, a proxy is used which starts at 0 and increases linearly to reach [VT_ARSP_TRANS](../advanced_config/parameter_reference.md#VT_ARSP_TRANS) at ([VT_F_TR_OL_TM](../advanced_config/parameter_reference.md#VT_F_TR_OL_TM)) after starting the transition.
 
 ### Optional Recommended Parameters
