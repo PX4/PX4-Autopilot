@@ -266,6 +266,7 @@ void TECSControl::initialize(const Setpoint &setpoint, const Input &input, const
 	_debug_output.energy_balance_rate_estimate = seb_rate.estimate;
 	_debug_output.energy_balance_rate_sp = seb_rate.setpoint;
 	_debug_output.pitch_integrator = _pitch_integ_state;
+	_debug_output.pitch_speed_weight = weight.ske_weighting;
 }
 
 void TECSControl::update(const float dt, const Setpoint &setpoint, const Input &input, const Param &param,
@@ -461,6 +462,7 @@ void TECSControl::_calcPitchControl(float dt, const Setpoint &setpoint, const In
 	_debug_output.energy_balance_rate_estimate = seb_rate.estimate;
 	_debug_output.energy_balance_rate_sp = seb_rate.setpoint;
 	_debug_output.pitch_integrator = _pitch_integ_state;
+	_debug_output.pitch_speed_weight = weight.ske_weighting;
 }
 
 TECSControl::ControlValues TECSControl::_calcPitchControlSebRate(const SpecificEnergyWeighting &weight,

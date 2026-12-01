@@ -270,6 +270,7 @@ public:
 		float energy_balance_rate_sp;			///< Energy balance rate setpoint [m²/s³].
 		float pitch_integrator;				///< Pitch control integrator state, a correction added to the pitch setpoint [rad].
 		float throttle_integrator;			///< Throttle control integrator state [-].
+		float pitch_speed_weight;			///< Speed weight the pitch loop applies after underspeed, fast descend and altitude priority [0,2].
 	};
 
 	/**
