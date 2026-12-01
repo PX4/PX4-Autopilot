@@ -210,7 +210,19 @@ private:
 
 	matrix::Vector3f _initial_land_position;
 
-	bool _dist_to_ground_from_sensor{false}; /**< true if _dist_to_ground comes from the distance sensor during auto landing */
+	/** MPC_LAND_GND_SRC bit index of each height above ground source, lowest index has the highest priority */
+	enum class LandGroundSource : uint8_t {
+		kDistanceSensor = 0,
+		kLandingTarget,
+		kLandingWaypoint,
+		kHome,
+		kEkfOrigin,
+		kNone /**< no enabled source is valid */
+	};
+
+	LandGroundSource _land_ground_source{LandGroundSource::kNone}; /**< source of _dist_to_ground during auto landing */
+	LandGroundSource _land_best_ground_source{LandGroundSource::kNone}; /**< highest priority source used during the current landing */
+	float _land_fallback_speed_limit{INFINITY}; /**< descent speed limit while a lower priority source than _land_best_ground_source is used */
 
 	void _smoothYaw(); /**< Smoothen the yaw setpoint. */
 	bool _evaluatePositionSetpointTriplet();
