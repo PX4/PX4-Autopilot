@@ -104,7 +104,6 @@ bool FlightTaskAuto::updateInitialize()
 #endif // CONFIG_MODULES_VISION_TARGET_ESTIMATOR
 	_position_setpoint_triplet_sub.update();
 	_takeoff_status_sub.update();
-	_landing_target_pose_sub.update();
 
 	// require valid reference and valid target
 	ret = ret && _evaluateGlobalReference() && _evaluatePositionSetpointTriplet();
@@ -138,7 +137,6 @@ void FlightTaskAuto::_evaluateHeightAboveGround()
 	const int32_t sources = _param_mpc_land_gnd_src.get();
 	const vehicle_local_position_s *lpos = &_sub_vehicle_local_position.get();
 	const home_position_s *home = &_sub_home_position.get();
-	const landing_target_pose_s *target = &_landing_target_pose_sub.get();
 
 	if ((sources & DistanceSensor)
 	    && (lpos->dist_bottom_sensor_bitfield & vehicle_local_position_s::DIST_BOTTOM_SENSOR_RANGE)
@@ -147,6 +145,13 @@ void FlightTaskAuto::_evaluateHeightAboveGround()
 		_dist_to_ground_from_sensor = true;
 		return;
 	}
+
+	// the landing target is only polled when it can be used
+	if (sources & LandingTarget) {
+		_landing_target_pose_sub.update();
+	}
+
+	const landing_target_pose_s *target = &_landing_target_pose_sub.get();
 
 	// the landing target and the landing waypoint are only trusted below the vehicle
 	if ((sources & LandingTarget) && target->abs_pos_valid && (hrt_elapsed_time(&target->timestamp) < _timeout)
