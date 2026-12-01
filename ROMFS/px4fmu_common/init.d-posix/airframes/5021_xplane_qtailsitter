@@ -172,9 +172,10 @@ param set-default MPC_XY_VEL_MAX 6
 param set-default MPC_XY_CRUISE 5
 param set-default MPC_VEL_MANUAL 5
 param set-default MPC_Z_V_AUTO_UP 2.5
-param set-default MPC_Z_V_AUTO_DN 1.6
+# Faster high descent; retain the staged slowdown near the surface.
+param set-default MPC_Z_V_AUTO_DN 3.0
 param set-default MPC_Z_VEL_MAX_UP 3
-param set-default MPC_Z_VEL_MAX_DN 1.8
+param set-default MPC_Z_VEL_MAX_DN 3.0
 param set-default MPC_XY_ERR_MAX 10
 
 param set-default MPC_ACC_HOR 2
@@ -188,13 +189,14 @@ param set-default MPC_MAN_TILT_MAX 30
 param set-default MPC_TILTMAX_AIR 30
 param set-default MPC_TILTMAX_LND 8
 
-param set-default MPC_THR_HOVER 0.26
+# Starting point for the hover thrust estimator; do not disable adaptation.
+param set-default MPC_THR_HOVER 0.32
 param set-default MPC_THR_MIN 0.08
 param set-default MPC_THR_XY_MARG 0.4
 
-param set-default MPC_TKO_SPEED 1.5
-param set-default MPC_TKO_RAMP_T 2.5
-param set-default MIS_TAKEOFF_ALT 1.5
+param set-default MPC_TKO_SPEED 2.0
+param set-default MPC_TKO_RAMP_T 1.6
+param set-default MIS_TAKEOFF_ALT 50
 param set-default MPC_LAND_ALT1 8
 param set-default MPC_LAND_ALT2 3
 param set-default MPC_LAND_SPEED 0.9
