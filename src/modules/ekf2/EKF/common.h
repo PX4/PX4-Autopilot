@@ -79,9 +79,6 @@ static constexpr uint64_t MAG_MAX_INTERVAL      =
 static constexpr uint64_t RNGBC_MAX_INTERVAL    =
 	5000e3;  ///< Maximum allowable time interval between ranging beacon measurements (uSec)
 
-static constexpr uint64_t WHEEL_MAX_INTERVAL    =
-	15000e3;  ///< Maximum allowable time interval between wheel encoder measurements (uSec)
-
 // bad accelerometer detection and mitigation
 static constexpr uint64_t BADACC_PROBATION =
 	3e6; ///< Period of time that accel data declared bad must continuously pass checks to be declared good again (uSec)

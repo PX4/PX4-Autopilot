@@ -31,7 +31,7 @@
  * Control functions for EKF wheel encoder fusion
  */
 
-#include "ekf.h"
+#include "../../ekf.h"
 #include <mathlib/mathlib.h>
 #include <ekf_derivation/generated/compute_wheel_vel_innov_var_and_h.h>
 
@@ -45,23 +45,27 @@ void Ekf::controlWheelEncoderFusion(const imuSample &imu_delayed)
 	}
 
 	wheelEncoderSample sample_delayed{};
-	const bool data_ready = _wheel_encoder_buffer->pop_first_older_than(
-					imu_delayed.time_us, &sample_delayed);
+	const bool wheel_data_ready = _wheel_encoder_buffer->pop_first_older_than(
+					      imu_delayed.time_us, &sample_delayed);
 
-	const bool force_reset = true;
+	bool force_reset = false;
 
-	if (data_ready) {
+	if (wheel_data_ready) {
+		force_reset = true;
 		fuseWheelEncoders(sample_delayed, imu_delayed, force_reset);
+		_time_last_wheel_ready = sample_delayed.time_us;
 
 	} else {
-		// Debug: why is data not ready?
-		ECL_INFO("Wheel enc: no data ready. IMU: %llu, Newest: %llu",
-			 (unsigned long long)imu_delayed.time_us,
-			 (unsigned long long)_wheel_encoder_buffer->get_newest().time_us);
+		if (_time_last_wheel_ready != 0 && ((imu_delayed.time_us - _time_last_wheel_ready) > (uint64_t)10e6)) {
+			ECL_INFO("Wheel enc: no data ready. IMU: %llu, Newest: %llu",
+				 (unsigned long long)imu_delayed.time_us,
+				 (unsigned long long)_wheel_encoder_buffer->get_newest().time_us);
+
+		}
 	}
 
 	if (_control_status.flags.fuse_wheel
-	    && isTimedOut(_aid_src_wheel_encoders.time_last_fuse, WHEEL_MAX_INTERVAL)) {
+	    && isTimedOut(_aid_src_wheel_encoders.time_last_fuse, _params.reset_timeout_max)) {
 
 		if (force_reset) {
 			ECL_WARN("Wheel Encoder fusion timeout, resetting");
@@ -78,7 +82,12 @@ void Ekf::controlWheelEncoderFusion(const imuSample &imu_delayed)
 void Ekf::resetVelocityToWheelEnc(estimator_aid_source2d_s &aid_src)
 {
 	_information_events.flags.reset_vel_to_wheel = true;
-	resetVelocityTo2D(Vector2f(aid_src.observation[0], aid_src.observation[1]), Vector2f(aid_src.observation_variance));
+
+	// Rotate body frame velocity (X, Y) to NED frame
+	Vector3f vel_body(aid_src.observation[0], aid_src.observation[1], 0.0f);
+	Vector3f vel_ned = _R_to_earth * vel_body;
+
+	resetVelocityTo2D(Vector2f(vel_ned(0), vel_ned(1)), Vector2f(aid_src.observation_variance));
 
 	resetAidSourceStatusZeroInnovation(aid_src);
 }
@@ -116,8 +125,8 @@ void Ekf::fuseWheelEncoders(const wheelEncoderSample &sample, const imuSample &i
 	matrix::Vector2f innov_var;
 	VectorState Hx, Hy;
 
+	// Linearisation point for both axes (same approach as gravity_fusion.cpp)
 	sym::ComputeWheelVelInnovVarAndH(_state.vector(), P, R, angular_rate, axle_to_imu, &innov_var, &Hx, &Hy);
-
 	updateAidSourceStatus(_aid_src_wheel_encoders,
 			      sample.time_us,
 			      meas_vel_body,
@@ -130,19 +139,20 @@ void Ekf::fuseWheelEncoders(const wheelEncoderSample &sample, const imuSample &i
 		return;
 	}
 
-	// Fuse Vx
-	VectorState Kx = (P * Hx) * (1.0f / fmaxf(_aid_src_wheel_encoders.innovation_variance[0], 1e-6f));
-	measurementUpdate(Kx, Hx, R(0), innovation(0));
-
-	_aid_src_wheel_encoders.innovation[0] = _state.quat_nominal.rotateVectorInverse(Vector3f(0.f, 0.f,
-						-1.f))(0) - meas_vel_body(0);
-
-	// Fuse Vy
-	VectorState Ky = (P * Hy) * (1.0f / fmaxf(_aid_src_wheel_encoders.innovation_variance[1], 1e-6f));
-	measurementUpdate(Ky, Hy, R(1), innovation(1));
-
-	_aid_src_wheel_encoders.innovation[1] = _state.quat_nominal.rotateVectorInverse(Vector3f(0.f, 0.f,
-						-1.f))(1) - meas_vel_body(1);
+	// Fuse Vx: innovation, variance and H were computed above at the prior state
+	VectorState Kx = computeKalmanGain(Hx, _aid_src_wheel_encoders.innovation_variance[0]);
+	measurementUpdate(Kx, Hx, R(0), _aid_src_wheel_encoders.innovation[0]);
+	// Fuse Vy: the Vx update changed P and the state (velocity, yaw, gyro bias), so recompute
+	// the innovation variance with the updated P (H linearised at the same prior state) ...
+	sym::ComputeWheelVelInnovVarAndH(_state.vector(), P, R, angular_rate, axle_to_imu, &innov_var, &Hx, &Hy);
+	_aid_src_wheel_encoders.innovation_variance[1] = innov_var(1);
+	// ... and the innovation from the updated state. _R_to_earth is only refreshed once per
+	// EKF step, so rotate with the updated quaternion directly.
+	const Vector3f rotational_velocity_upd = (angular_rate - _state.gyro_bias) % axle_to_imu;
+	const Vector3f vel_body_upd = _state.quat_nominal.rotateVectorInverse(_state.vel) - rotational_velocity_upd;
+	_aid_src_wheel_encoders.innovation[1] = vel_body_upd(1) - meas_vel_body(1);
+	VectorState Ky = computeKalmanGain(Hy, _aid_src_wheel_encoders.innovation_variance[1]);
+	measurementUpdate(Ky, Hy, R(1), _aid_src_wheel_encoders.innovation[1]);
 
 	_aid_src_wheel_encoders.fused = true;
 	_aid_src_wheel_encoders.time_last_fuse = _time_delayed_us;
