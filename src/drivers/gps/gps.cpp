@@ -1169,6 +1169,13 @@ GPS::run()
 			unsigned receive_timeout = TIMEOUT_INIT_5HZ;
 			unsigned healthy_timeout = TIMEOUT_5HZ;
 
+			if (_mode == gps_driver_mode_t::NMEA) {
+				/* NMEA receivers often run at 1 Hz. At high baud rates each epoch arrives as a short burst,
+				 * followed by almost a second of silence. */
+				receive_timeout = TIMEOUT_INIT_1HZ;
+				healthy_timeout = TIMEOUT_1HZ;
+			}
+
 #if defined(CONFIG_GPS_UBX)
 
 			if ((ubx_mode == GPSDriverUBX::UBXMode::RoverWithMovingBaseUART2)
