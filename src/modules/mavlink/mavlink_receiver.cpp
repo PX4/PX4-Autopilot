@@ -2592,14 +2592,18 @@ MavlinkReceiver::handle_message_heartbeat(mavlink_message_t *msg)
 
 			case MAV_TYPE_PARACHUTE:
 				_heartbeat_type_parachute = now;
+				_mavlink.lock_telemetry_status();
 				_mavlink.telemetry_status().parachute_system_healthy =
 					(hb.system_status == MAV_STATE_STANDBY) || (hb.system_status == MAV_STATE_ACTIVE);
+				_mavlink.unlock_telemetry_status();
 				break;
 
 			case MAV_TYPE_ODID:
 				_heartbeat_type_open_drone_id = now;
+				_mavlink.lock_telemetry_status();
 				_mavlink.telemetry_status().open_drone_id_system_healthy =
 					(hb.system_status == MAV_STATE_STANDBY) || (hb.system_status == MAV_STATE_ACTIVE);
+				_mavlink.unlock_telemetry_status();
 				break;
 
 			default:
