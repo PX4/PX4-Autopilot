@@ -591,7 +591,7 @@ TEST_F(PrecLandBehaviorTest, EnteredAsModeBelowTheSearchAltitudeClimbsToSearch)
 TEST_F(PrecLandBehaviorTest, UnknownGroundHeightStillLands)
 {
 	// GIVEN: No ground height source enabled, required mode, no target
-	setParam("LND_GND_SRC", 0);
+	setParam("MPC_LAND_GND_SRC", 0);
 	startFromMission(PrecLandMode::Required, Vector2f{0.f, 0.f});
 
 	// WHEN: It runs until landed
@@ -609,7 +609,7 @@ TEST_F(PrecLandBehaviorTest, LandingWaypointAltitudeIsTheGroundForLandingAndSear
 {
 	// GIVEN: A land point on a 3 m high roof, the landing waypoint as only ground source
 	constexpr float kRoofAmsl = kGroundAmsl + 3.f;
-	setParam("LND_GND_SRC", 4);
+	setParam("MPC_LAND_GND_SRC", 4);
 	startFromMission(PrecLandMode::Required, Vector2f{0.f, 0.f}, kRoofAmsl);
 
 	// WHEN: It runs until it holds position to search
