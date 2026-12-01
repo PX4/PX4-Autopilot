@@ -1437,16 +1437,16 @@ Commander::handle_command(const vehicle_command_s &cmd)
 
 #endif // CONFIG_BOARDCTL_RESET
 
-#if defined(CONFIG_BOARDCTL_RESET) && defined(BOARD_HAS_ISP_BOOTLOADER)
+// The ROM bootloader writes any image, so a build that only boots signed images must not offer it.
+#if defined(CONFIG_BOARDCTL_RESET) && defined(BOARD_HAS_ISP_BOOTLOADER) && !defined(CONFIG_BOARD_SECUREBOOT)
 
-			} else if ((lroundf(cmd.param1) == 42) && (lroundf(cmd.param2) == 24) && (lroundf(cmd.param3) == 71)
-				   && (lroundf(cmd.param4) == 99) && !isArmed() && (px4_reboot_request(REBOOT_TO_ISP, 400_ms) == 0)) {
-				// ArduPilot's magic numbers for its DFU reboot, so one tool can send either stack to the ROM bootloader
+			} else if ((param1 == 6) && !isArmed() && (px4_reboot_request(REBOOT_TO_ISP, 400_ms) == 0)) {
+				// 6: Reboot autopilot into the chip's ROM bootloader. Refused while armed, even with FORCE.
 				answer_command(cmd, vehicle_command_ack_s::VEHICLE_CMD_RESULT_ACCEPTED);
 
 				while (1) { px4_usleep(1); }
 
-#endif // CONFIG_BOARDCTL_RESET && BOARD_HAS_ISP_BOOTLOADER
+#endif // CONFIG_BOARDCTL_RESET && BOARD_HAS_ISP_BOOTLOADER && !CONFIG_BOARD_SECUREBOOT
 
 			} else {
 				answer_command(cmd, vehicle_command_ack_s::VEHICLE_CMD_RESULT_DENIED);
