@@ -201,7 +201,15 @@ protected:
 
 	void setLandMissionItem(mission_item_s &item, const PositionYawSetpoint &pos_yaw_sp) const;
 
-	void startPrecLand(uint16_t land_precision);
+	/**
+	 * Start precision landing at the current mission item's position.
+	 * @param ground_alt_amsl ground altitude [m AMSL] at the landing point, NAN if unknown
+	 */
+	void startPrecLand(float ground_alt_amsl);
+
+	/** Start precision landing, taking the current mission item's altitude as the ground altitude. */
+	void startPrecLand() { startPrecLand(get_absolute_altitude_for_item(_mission_item)); }
+
 	void updateAltToAvoidTerrainCollisionAndRepublishTriplet(const mission_item_s &mission_item);
 
 	/**
