@@ -30,7 +30,7 @@ Additional X-Plane aircraft or vehicle models can also be integrated when PX4 ha
 
 1. Install the [PX4 development environment](../dev_setup/dev_env.md) on the machine, container, or WSL2 environment that will run PX4 SITL.
 2. Install X-Plane 11 or X-Plane 12.
-3. Download the latest OS-specific px4xplane release package from the [px4xplane releases page](https://github.com/alireza787b/px4xplane/releases).
+3. Download the px4xplane package for your OS from the [latest stable release](https://github.com/alireza787b/px4xplane/releases/latest).
 4. The release package is an archive, not an installer.
    Extract it and copy the complete `px4xplane` plugin folder into:
 
