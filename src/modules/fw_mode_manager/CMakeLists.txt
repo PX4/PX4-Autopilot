@@ -75,3 +75,7 @@ px4_add_module(
 
 px4_add_unit_gtest(SRC FirstOrderHoldAltitudeTest.cpp EXTRA_SRCS FirstOrderHoldAltitude.cpp LINKLIBS geo mathlib)
 px4_add_unit_gtest(SRC ParachuteReleaseTest.cpp EXTRA_SRCS ParachuteRelease.cpp LINKLIBS mathlib)
+
+if(CONFIG_FIGURE_OF_EIGHT)
+	px4_add_functional_gtest(SRC FigureEightTest.cpp LINKLIBS figure_eight npfg)
+endif()

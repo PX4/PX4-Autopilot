@@ -32,14 +32,18 @@
  ****************************************************************************/
 /**
  * @file FigureEight.hpp
- * Helper class for lateral fixed wing position controller when flying a figure 8 loiter pattern.
+ * Fixed-wing figure-eight loiter on a hippopede (lemniscate of Booth).
  *
+ * The pattern is the closed curve (x^2 + y^2)^2 = 3x^2 - y^2 scaled to the major radius R.
+ * The vehicle follows it by closest-point projection and the directional guidance; there is
+ * no segment state machine and the curvature is continuous.
+ *
+ * Parametrization by an angle phi, kept as the unit vector (cos phi, sin phi):
+ *   x = R cos(phi) sqrt(1 - A sin^2(phi)),  y = R sqrt(A) sin(phi) cos(phi),  A = 3/4
+ * Tightest turn is at the tips, with radius 3R/7. The branches cross at +-60 deg from the major axis.
  */
 
-#ifndef FIGUREEIGHT_HPP_
-#define FIGUREEIGHT_HPP_
-
-#include <cstdint>
+#pragma once
 
 #include <px4_platform_common/module_params.h>
 #include <px4_platform_common/param.h>
@@ -50,26 +54,12 @@
 class FigureEight : public ModuleParams
 {
 public:
-	/**
-	 * @brief Figure eight pattern points strust
-	 *
-	 * Struct defining all relevant points for the figure eight pattern.
-	 *
-	 */
-	struct FigureEightPatternPoints {
-		matrix::Vector2f normalized_north_circle_offset;
-		matrix::Vector2f normalized_north_entry_offset;
-		matrix::Vector2f normalized_north_exit_offset;
-		matrix::Vector2f normalized_south_circle_offset;
-		matrix::Vector2f normalized_south_entry_offset;
-		matrix::Vector2f normalized_south_exit_offset;
-	};
 	struct FigureEightPatternParameters {
 		matrix::Vector2f center_pos_local;
-		float loiter_radius;
-		float loiter_minor_radius;
-		float loiter_orientation;
-		bool loiter_direction_counter_clockwise;
+		float loiter_radius; ///< distance from center to the tips [m]
+		float loiter_minor_radius; ///< minimum turn radius [m], only used to validate loiter_radius
+		float loiter_orientation; ///< major axis direction from north [rad]
+		bool loiter_direction_counter_clockwise; ///< direction of the lobe on the positive major axis
 
 		bool operator!=(const FigureEightPatternParameters &other) const
 		{
@@ -83,192 +73,84 @@ public:
 	};
 
 	/**
-	 * @brief Construct a new Figure Eight object
-	 *
-	 * @param[in] npfg is the reference to the parent npfg object.
-	 * @param[in] wind_vel is the reference to the parent wind velocity [m/s].
+	 * @param[in] directional_guidance lateral guidance of the parent
+	 * @param[in] wind_vel wind velocity estimate of the parent [m/s]
 	 */
 	FigureEight(DirectionalGuidance &directional_guidance, matrix::Vector2f &wind_vel);
 
 	/**
-	 * @brief reset the figure eight pattern.
-	 *
-	 * Reset the figure eight pattern such that it can be properly initialized on a new figure eight pattern.
-	 *
+	 * Restart the closest-point search with a global search on the next update.
 	 */
-	void resetPattern();
+	void resetPattern() { _initialized = false; }
 
 	/**
-	 * @brief Update roll setpoint
-	 *
-	 * @param[in] curr_pos_local is the current local position of the vehicle in [m].
-	 * @param[in] ground_speed is the current ground speed of the vehicle in [m/s].
-	 * @param[in] parameters is the parameter set defining the figure eight shape.
+	 * @param[in] curr_pos_local vehicle position, local NE [m]
+	 * @param[in] ground_speed vehicle ground velocity, local NE [m/s]
+	 * @param[in] parameters pattern definition
+	 * @return course and lateral acceleration setpoints
 	 */
 	DirectionalGuidanceOutput updateSetpoint(const matrix::Vector2f &curr_pos_local, const matrix::Vector2f &ground_speed,
 			const FigureEightPatternParameters &parameters);
-	/**
-	 * @brief Get the target bearing of current point on figure of eight
-	 *
-	 * @return target bearing in [rad]
-	 */
-	float getTargetBearing() const {return _target_bearing;};
-	/**
-	 * @brief Get the closest point on the figure of eight
-	 *
-	 * @return Local coordinates of closes point on the figure of eight
-	 */
-	matrix::Vector2f getClosestPoint() const {return _closest_point_on_path;};
-
-private:
-	/**
-	 * @brief
-	 *
-	 * @param[in] parameters are gotten the figure of eight parameters
-	 * @return are the sanitized figure of eight parameters
-	 */
-	FigureEightPatternParameters sanitizeParameters(const FigureEightPatternParameters &parameters);
 
 	/**
-	 * @brief Initialize the figure eight pattern.
-	 *
-	 * Initialize the figure eight pattern by determining the current active segment.
-	 *
-	 * @param[in] curr_pos_local is the current local position of the vehicle in [m].
-	 * @param[in] ground_speed is the current ground speed of the vehicle in [m/s].
-	 * @param[in] parameters is the parameter set defining the figure eight shape.
-	 * @param[in] pattern_points are the figure of eight pattern points.
+	 * @return closest point on the pattern, local NE [m]
 	 */
-	void initializePattern(const matrix::Vector2f &curr_pos_local, const matrix::Vector2f &ground_speed,
-			       const FigureEightPatternParameters &parameters, const FigureEightPatternPoints &pattern_points);
+	matrix::Vector2f getClosestPoint() const { return _closest_point_on_path; }
 
 	/**
-	 * @brief Calculate figure eight pattern points
-	 *
-	 * @param[out] 	pattern_points is the output with the calculated points for the figure eight.
-	 * @param[in] parameters is the parameter set defining the figure eight shape.
+	 * Point and derivatives of the unit-size curve (R = 1, positive major axis along x).
 	 */
-	void calculateFigureEightPoints(FigureEightPatternPoints &pattern_points,
-					const FigureEightPatternParameters &parameters);
-	/**
-	 * @brief Apply lateral control logic
-	 *
-	 *
-	 * @param[in] curr_pos_local is the current local position of the vehicle in [m].
-	 * @param[in] ground_speed is the current ground speed of the vehicle in [m/s].
-	 * @param[in] parameters is the parameter set defining the figure eight shape.
-	 * @param[in] pattern_points are the relevant points defining the figure eight pattern.
-	 */
-	DirectionalGuidanceOutput applyControl(const matrix::Vector2f &curr_pos_local, const matrix::Vector2f &ground_speed,
-					       const FigureEightPatternParameters &parameters,
-					       const FigureEightPatternPoints &pattern_points);
-	/**
-	 * @brief Update active segment.
-	 *
-	 * @param[in] curr_pos_local is the current local position of the vehicle in [m].
-	 * @param[in] parameters is the parameter set defining the figure eight shape.
-	 * @param[in] pattern_points are the relevant points defining the figure eight pattern.
-	 */
-	void updateSegment(const matrix::Vector2f &curr_pos_local, const FigureEightPatternParameters &parameters,
-			   const FigureEightPatternPoints &pattern_points);
-	/**
-	 * @brief calculate normalized and rotated relative vehicle position to pattern center.
-	 *
-	 * @param[out] center_to_pos_local_normalized_rotated is the calculated normalized and rotated relative vehicle position with respect to the pattern center.
-	 * @param[in] curr_pos_local is the current local position of the vehicle in [m].
-	 * @param[in] parameters is the parameter set defining the figure eight shape.
-	 */
-	void calculatePositionToCenterNormalizedRotated(matrix::Vector2f &center_to_pos_local_normalized_rotated,
-			const matrix::Vector2f &curr_pos_local, const FigureEightPatternParameters &parameters) const;
-	/**
-	 * @brief Calculate rotation angle.
-	 *
-	 * @param[in] parameters is the parameter set defining the figure eight shape.
-	 *
-	 * @return is the rotation angle of the major axis compared to north in [rad].
-	 */
-	float calculateRotationAngle(const FigureEightPatternParameters &parameters) const;
-	/**
-	 * @brief Apply circular lateral control
-	 *
-	 * @param[in] loiter_direction_counter_clockwise flag if the circle direction should be counter-clockwise.
-	 * @param[in] normalized_circle_offset is the normalized position offset of the circle compared to the pattern center.
-	 * @param[in] curr_pos_local is the current local position of the vehicle in [m].
-	 * @param[in] ground_speed is the current ground speed of the vehicle in [m/s].
-	 * @param[in] parameters is the parameter set defining the figure eight shape.
-	 */
-	DirectionalGuidanceOutput applyCircle(bool loiter_direction_counter_clockwise,
-					      const matrix::Vector2f &normalized_circle_offset,
-					      const matrix::Vector2f &curr_pos_local,
-					      const matrix::Vector2f &ground_speed, const FigureEightPatternParameters &parameters);
-	/**
-	 * @brief Apply path lateral control
-	 *
-	 * @param[in] normalized_line_start_offset is the normalized position offset of the start point of the path compared to the pattern center.
-	 * @param[in] normalized_line_end_offset is the normalized position offset of the end point of the path compared to the pattern center.
-	 * @param[in] curr_pos_local is the current local position of the vehicle in [m].
-	 * @param[in] ground_speed is the current ground speed of the vehicle in [m/s].
-	 * @param[in] parameters is the parameter set defining the figure eight shape.
-	 */
-	DirectionalGuidanceOutput applyLine(const matrix::Vector2f &normalized_line_start_offset,
-					    const matrix::Vector2f &normalized_line_end_offset,
-					    const matrix::Vector2f &curr_pos_local, const matrix::Vector2f &ground_speed,
-					    const FigureEightPatternParameters &parameters);
+	struct CurvePoint {
+		matrix::Vector2f position;
+		matrix::Vector2f first_derivative; ///< d/dphi
+		matrix::Vector2f second_derivative; ///< d^2/dphi^2
 
-private:
-	/**
-	 * @brief npfg lateral control object.
-	 *
-	 */
-	DirectionalGuidance &_directional_guidance;
-
-	/**
-	 * @brief Wind velocity in [m/s].
-	 *
-	 */
-	const matrix::Vector2f &_wind_vel;
-	/**
-	* @brief active figure eight position setpoint.
-	*
-	*/
-	FigureEightPatternParameters _active_parameters;
-
-	/**
-	 * @brief Target bearing in [rad].
-	 *
-	 */
-	float _target_bearing{0.0f};
-
-	/**
-	 * @brief Closest point on figure of eight to track
-	 *
-	 */
-	matrix::Vector2f _closest_point_on_path;
-
-	enum class FigureEightSegment {
-		SEGMENT_UNDEFINED,
-		SEGMENT_CIRCLE_NORTH,
-		SEGMENT_NORTHEAST_SOUTHWEST,
-		SEGMENT_CIRCLE_SOUTH,
-		SEGMENT_SOUTHEAST_NORTHWEST,
-		SEGMENT_POINT_SOUTHWEST,
-		SEGMENT_POINT_NORTHWEST
+		/// Signed curvature, positive for a right (clockwise) turn
+		float curvature() const;
 	};
 
 	/**
-	 * @brief Current active segment of the figure eight pattern.
-	 *
+	 * @param[in] phi (cos phi, sin phi)
+	 * @param[in] lateral_sign +1 for the clockwise pattern, -1 mirrors it across the major axis
 	 */
-	FigureEightSegment _current_segment{FigureEightSegment::SEGMENT_UNDEFINED};
+	static CurvePoint evaluateCurve(const matrix::Vector2f &phi, float lateral_sign);
+
+	/// Tip radius of curvature over major radius
+	static constexpr float TIP_RADIUS_RATIO{3.f / 7.f};
+
+private:
+	FigureEightPatternParameters sanitizeParameters(const FigureEightPatternParameters &parameters) const;
+
 	/**
-	 * @brief flag if vehicle position passed circle center along major axis when on circle segment.
+	 * Closest point among a grid over the whole pattern. Also weighs the heading difference to the path
+	 * tangent, so that the branch matching the flight direction is chosen near the crossing.
 	 *
+	 * @param[in] pos vehicle position, pattern frame normalized by the major radius
+	 * @param[in] ground_vel vehicle ground velocity in the pattern frame [m/s]
 	 */
-	bool _pos_passed_circle_center_along_major_axis;
+	matrix::Vector2f globalSearch(const matrix::Vector2f &pos, const matrix::Vector2f &ground_vel) const;
+
+	/**
+	 * Newton iterations on the squared distance to the curve.
+	 *
+	 * @param[in] phi initial guess
+	 * @param[in] pos vehicle position, pattern frame normalized by the major radius
+	 */
+	matrix::Vector2f refine(const matrix::Vector2f &phi, const matrix::Vector2f &pos) const;
+
+	DirectionalGuidance &_directional_guidance;
+	const matrix::Vector2f &_wind_vel;
+
+	FigureEightPatternParameters _active_parameters{};
+	matrix::Dcm2f _pattern_to_local; ///< rotation by the orientation, cached per pattern
+	float _lateral_sign{1.f}; ///< -1 mirrors the pattern for counter-clockwise
+
+	bool _initialized{false};
+	matrix::Vector2f _phi{1.f, 0.f}; ///< closest-point parameter (cos phi, sin phi)
+
+	matrix::Vector2f _closest_point_on_path;
+
 	DEFINE_PARAMETERS(
-		(ParamFloat<px4::params::FW_AIRSPD_MAX>) _param_fw_airspd_max,
 		(ParamFloat<px4::params::NAV_LOITER_RAD>) _param_nav_loiter_rad
 	)
 };
-
-#endif // FIGUREEIGHT_HPP_
