@@ -24,7 +24,5 @@ bool request_offboard_setpoints    # set to true if the registered mode wants to
 
 bool enable_fallback_mode          # set to true to switch to fallback_mode if the mode becomes unresponsive while active (instead of the failsafe action). Cannot be combined with enable_replace_internal_mode, which falls back to the replaced mode
 uint8 fallback_mode                # vehicle_status::NAVIGATION_STATE_*
-bool enable_handover_mode          # set to true to switch to handover_mode when the mode publishes mode_completed while no mode executor is in charge
-uint8 handover_mode                # vehicle_status::NAVIGATION_STATE_*
 
 uint8 ORB_QUEUE_LENGTH = 2

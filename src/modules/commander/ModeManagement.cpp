@@ -216,10 +216,6 @@ void Modes::printStatus() const
 			if (cur_mode.fallback_nav_state < vehicle_status_s::NAVIGATION_STATE_MAX) {
 				PX4_INFO("  Fallback mode: %s", mode_util::nav_state_names[cur_mode.fallback_nav_state]);
 			}
-
-			if (cur_mode.handover_nav_state < vehicle_status_s::NAVIGATION_STATE_MAX) {
-				PX4_INFO("  Handover mode: %s", mode_util::nav_state_names[cur_mode.handover_nav_state]);
-			}
 		}
 	}
 }
@@ -299,9 +295,8 @@ void ModeManagement::checkNewRegistrations(UpdateRequest &update_request)
 			request_valid = false;
 		}
 
-		if ((request.enable_fallback_mode && request.fallback_mode >= vehicle_status_s::NAVIGATION_STATE_MAX)
-		    || (request.enable_handover_mode && request.handover_mode >= vehicle_status_s::NAVIGATION_STATE_MAX)) {
-			PX4_ERR("Invalid fallback (%i) or handover (%i) mode", request.fallback_mode, request.handover_mode);
+		if (request.enable_fallback_mode && request.fallback_mode >= vehicle_status_s::NAVIGATION_STATE_MAX) {
+			PX4_ERR("Invalid fallback mode %i", request.fallback_mode);
 			request_valid = false;
 		}
 
@@ -365,10 +360,6 @@ void ModeManagement::checkNewRegistrations(UpdateRequest &update_request)
 
 					if (request.enable_fallback_mode) {
 						mode.fallback_nav_state = request.fallback_mode;
-					}
-
-					if (request.enable_handover_mode) {
-						mode.handover_nav_state = request.handover_mode;
 					}
 
 					nav_mode_id = _modes.addExternalMode(mode);
@@ -525,13 +516,15 @@ void ModeManagement::checkFallbackAndHandover(uint8_t user_intended_nav_state, U
 	// An executor in charge decides itself what follows a completed mode
 	mode_completed_s mode_completed;
 
-	if (_mode_completed_sub.update(&mode_completed) && mode_completed.nav_state == user_intended_nav_state
-	    && _modes.valid(user_intended_nav_state) && _mode_executor_in_charge == ModeExecutors::AUTOPILOT_EXECUTOR_ID) {
-		const uint8_t handover_nav_state = _modes.mode(user_intended_nav_state).handover_nav_state;
+	if (_mode_completed_sub.update(&mode_completed) && mode_completed.enable_handover_mode
+	    && mode_completed.nav_state == user_intended_nav_state && _modes.valid(user_intended_nav_state)
+	    && _mode_executor_in_charge == ModeExecutors::AUTOPILOT_EXECUTOR_ID && new_nav_state == Modes::Mode::NAV_STATE_NONE) {
+		if (mode_completed.handover_mode < vehicle_status_s::NAVIGATION_STATE_MAX) {
+			PX4_DEBUG("Mode %i completed, switching to handover mode %i", user_intended_nav_state, mode_completed.handover_mode);
+			new_nav_state = mode_completed.handover_mode;
 
-		if (handover_nav_state != Modes::Mode::NAV_STATE_NONE && new_nav_state == Modes::Mode::NAV_STATE_NONE) {
-			PX4_DEBUG("Mode %i completed, switching to handover mode %i", user_intended_nav_state, handover_nav_state);
-			new_nav_state = handover_nav_state;
+		} else {
+			PX4_ERR("Invalid handover mode %i", mode_completed.handover_mode);
 		}
 	}
 

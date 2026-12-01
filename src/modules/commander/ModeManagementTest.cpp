@@ -587,21 +587,21 @@ register_ext_component_request_s modeRequest(const char *name, uint64_t request_
 
 TEST(ModeManagementTest, HandoverOnModeCompletion)
 {
-	// GIVEN: an active external mode registered with Hold as handover mode, no executor in charge
+	// GIVEN: an active external mode, no executor in charge
 	ExternalChecks external_checks;
 	ModeManagement mode_management{external_checks};
-	register_ext_component_request_s request = modeRequest("handover mode", 1001);
-	request.enable_handover_mode = true;
-	request.handover_mode = vehicle_status_s::NAVIGATION_STATE_AUTO_LOITER;
-	const register_ext_component_reply_s reply = registerMode(mode_management, kStartTime, request);
+	const register_ext_component_reply_s reply = registerMode(mode_management, kStartTime,
+			modeRequest("handover mode", 1001));
 	ASSERT_TRUE(reply.success);
 	ASSERT_TRUE(modeValid(reply.mode_id));
 
-	// WHEN: the mode reports completion while armed
+	// WHEN: the mode reports completion with Hold as handover mode while armed
 	mode_completed_s mode_completed{};
 	mode_completed.timestamp = hrt_absolute_time();
 	mode_completed.result = mode_completed_s::RESULT_SUCCESS;
 	mode_completed.nav_state = reply.mode_id;
+	mode_completed.enable_handover_mode = true;
+	mode_completed.handover_mode = vehicle_status_s::NAVIGATION_STATE_AUTO_LOITER;
 	uORB::Publication<mode_completed_s> mode_completed_pub{ORB_ID(mode_completed)};
 	mode_completed_pub.publish(mode_completed);
 

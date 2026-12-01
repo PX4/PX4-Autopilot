@@ -33,8 +33,6 @@ public:
 	    msg_newer.request_offboard_setpoints = msg_older.request_offboard_setpoints;
 	    msg_newer.enable_fallback_mode = false;
 	    msg_newer.fallback_mode = 0;
-	    msg_newer.enable_handover_mode = false;
-	    msg_newer.handover_mode = 0;
     }
 
     static void toOlder(const MessageNewer &msg_newer, MessageOlder &msg_older) {
