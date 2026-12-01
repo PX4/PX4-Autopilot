@@ -33172,12 +33172,12 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 
 Selector acceleration threshold.
 
-EKF2 selector acceleration error threshold for comparing accelerometers. Acceleration vector differences larger than this will result in accumulated velocity error.
+Acceleration difference between an accelerometer and the mean of the other accelerometers above which velocity error accumulates.
 
 
 Reboot | minValue | maxValue | increment | default | unit | Read-Only
 --- | --- | --- | --- | --- | --- | ---
-&nbsp; |  |  |  | 1.0 | m/s^2 | &nbsp;
+&nbsp; |  |  |  | 1.5 | m/s^2 | &nbsp;
 
 </div>
 
@@ -33192,7 +33192,7 @@ EKF2 selector maximum accumulated angular error threshold for comparing gyros. A
 
 Reboot | minValue | maxValue | increment | default | unit | Read-Only
 --- | --- | --- | --- | --- | --- | ---
-&nbsp; |  |  |  | 15.0 | deg | &nbsp;
+&nbsp; |  |  |  | 22.5 | deg | &nbsp;
 
 </div>
 
@@ -33202,12 +33202,12 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 
 Selector angular rate threshold.
 
-EKF2 selector angular rate error threshold for comparing gyros. Angular rate vector differences larger than this will result in accumulated angular error.
+Angular rate difference between a gyro and the mean of the other gyros above which angular error accumulates.
 
 
 Reboot | minValue | maxValue | increment | default | unit | Read-Only
 --- | --- | --- | --- | --- | --- | ---
-&nbsp; |  |  |  | 7.0 | deg/s | &nbsp;
+&nbsp; |  |  |  | 10.5 | deg/s | &nbsp;
 
 </div>
 
@@ -33215,14 +33215,14 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 
 ### EKF2_SEL_IMU_VEL (`FLOAT`) {#EKF2_SEL_IMU_VEL}
 
-Selector angular threshold.
+Selector velocity threshold.
 
 EKF2 selector maximum accumulated velocity threshold for comparing accelerometers. Accumulated velocity error larger than this will result in the sensor being declared faulty.
 
 
 Reboot | minValue | maxValue | increment | default | unit | Read-Only
 --- | --- | --- | --- | --- | --- | ---
-&nbsp; |  |  |  | 2.0 | m/s | &nbsp;
+&nbsp; |  |  |  | 3.0 | m/s | &nbsp;
 
 </div>
 
