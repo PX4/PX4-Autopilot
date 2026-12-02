@@ -119,6 +119,8 @@ bool FlightTaskAuto::updateInitialize()
 
 void FlightTaskAuto::_evaluateHeightAboveGround()
 {
+	// Keep the source selection identical to PrecLand::height_above_ground().
+
 	_land_ground_source = LandGroundSource::kNone;
 
 	if (_type != WaypointType::land) {
@@ -148,8 +150,11 @@ void FlightTaskAuto::_evaluateHeightAboveGround()
 
 	const landing_target_pose_s *target = &_landing_target_pose_sub.get();
 
+	// a pose older than the current local origin is expressed relative to the previous one
+	const bool target_uses_current_origin = (lpos->ref_timestamp > 0) && (target->timestamp >= lpos->ref_timestamp);
+
 	// the landing target and the landing waypoint are only trusted below the vehicle
-	if (enabled(LandGroundSource::kLandingTarget) && target->abs_pos_valid
+	if (enabled(LandGroundSource::kLandingTarget) && target->abs_pos_valid && target_uses_current_origin
 	    && (hrt_elapsed_time(&target->timestamp) < _timeout)
 	    && PX4_ISFINITE(target->z_abs) && (target->z_abs > _position(2))) {
 		_dist_to_ground = target->z_abs - _position(2);
