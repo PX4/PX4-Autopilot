@@ -394,7 +394,7 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 
 ## Actuator Outputs
 
-<div class="param-group" style="--param-count: 770">
+<div class="param-group" style="--param-count: 772">
 
 <div class="param">
 
@@ -1221,6 +1221,25 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 
 <div class="param">
 
+### PCA9685_CLK_FREQ (`INT32`) {#PCA9685_CLK_FREQ}
+
+<Badge type="warning" text="This parameter is only present on some boards." />
+
+Clock frequency of PCA9685.
+
+Frequency of the active clock source of the PCA9685: the internal oscillator
+or the external clock, depending on PCA9685_EXT_CLK.
+
+
+
+Reboot | minValue | maxValue | increment | default | unit | Read-Only
+--- | --- | --- | --- | --- | --- | ---
+&check; | 1000000 | 50000000 |  | 25000000 | Hz | &nbsp;
+
+</div>
+
+<div class="param">
+
 ### PCA9685_DIS1 (`INT32`) {#PCA9685_DIS1}
 
 <Badge type="warning" text="This parameter is only present on some boards." />
@@ -1596,7 +1615,32 @@ The integer refers to the I2C bus number where PCA9685 is connected.
 
 Reboot | minValue | maxValue | increment | default | unit | Read-Only
 --- | --- | --- | --- | --- | --- | ---
-&nbsp; | 0 | 10 |  | 0 |  | &nbsp;
+&check; | 0 | 10 |  | 0 |  | &nbsp;
+
+</div>
+
+<div class="param">
+
+### PCA9685_EXT_CLK (`INT32`) {#PCA9685_EXT_CLK}
+
+<Badge type="warning" text="This parameter is only present on some boards." />
+
+Use external clock for PCA9685.
+
+Use the clock on the EXTCLK pin instead of the internal oscillator.
+Without a clock on that pin there is no PWM output.
+EXTCLK is sticky: switching back to internal needs a power cycle of the PCA9685 board.
+
+
+
+**Values:**
+
+- `0`: Disabled
+- `1`: Enabled
+
+Reboot | minValue | maxValue | increment | default | unit | Read-Only
+--- | --- | --- | --- | --- | --- | ---
+&check; |  |  |  | Disabled (0) |  | &nbsp;
 
 </div>
 
