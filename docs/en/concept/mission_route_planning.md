@@ -3,22 +3,70 @@
 <Badge type="tip" text="main (PX4 v2.0)" />
 
 Mission route planning lets a multicopter rejoin the uploaded mission after leaving it, for example after manual repositioning or a GoTo: [smart mission rejoin](#smart-mission-rejoin).
-Enable it with [MIS_ROUTE_JOIN](../advanced_config/parameter_reference.md#MIS_ROUTE_JOIN) (off by default).
 
-::: warning
-Smart rejoin needs firmware built with the [mission route cache](../advanced/mission_route_cache.md), and the whole mission must fit in it.
-SITL builds include it by default, but most flight controller builds do not; see [Parameters and Build Configuration](#parameters-and-build-configuration).
-:::
+## Quick Start {#quick-start}
 
-::: info
-Smart rejoin supports multicopters only, including helicopters and coaxials, which report as rotary wing.
+Smart mission rejoin changes where a multicopter continues when Mission mode starts or resumes in the air.
+Without it, the vehicle flies straight to the current mission item: the one it was flying to when it left the mission.
+With it, the vehicle flies to a point on a nearby mission leg, the _branch-in point_, and continues the mission from there.
+
+For example, a GoTo takes the vehicle next to a later leg of the mission.
+When Mission resumes, the vehicle joins that later leg and skips the legs in between.
+
+### Enable
+
+1. Check that the firmware is built with the [mission route cache](#parameters-and-build-configuration).
+   SITL builds include it, but most flight controller builds do not: without it the parameters below do not exist.
+2. Set [MIS_ROUTE_JOIN](../advanced_config/parameter_reference.md#MIS_ROUTE_JOIN) to `1`.
+
+Only multicopters rejoin, including helicopters and coaxials, which report as rotary wing.
 Other vehicles, including VTOL vehicles in hover, resume the mission as they do without smart rejoin.
-:::
 
-::: warning
-The planner checks the branch-in segment against the loaded geofence; see [Geofence Checks](#geofence-checks).
-These checks do not cover obstacles.
-:::
+### Tune
+
+[MIS_MC_SEG_DIST](../advanced_config/parameter_reference.md#MIS_MC_SEG_DIST) (default 30 m) sets how strongly the vehicle keeps to the leg it was flying.
+A leg is a candidate when it is at most this much farther from the vehicle than the nearest leg, and the leg the vehicle was flying wins among the candidates.
+
+- Larger: the vehicle keeps to the leg it was flying, even when another leg is closer.
+- Smaller: the vehicle joins the nearest leg; `0` always joins the nearest leg.
+
+In the figure the nearest leg is 15 m away.
+With 30 m, the legs up to 45 m away are kept: if the vehicle was flying leg 1-2, 35 m away, it rejoins that leg.
+With 10 m, only the legs up to 25 m away are kept, so it joins the nearest leg, 2-3.
+
+![The vehicle projects onto four legs, 15, 35, 60 and 85 m away. With MIS_MC_SEG_DIST at 30 m the legs up to 15 + 30 = 45 m away are kept; with 10 m only the nearest leg, up to 25 m away](../../assets/mission_route_planner/mission_route_join_search_margin.svg)
+
+These parameters also act on the rejoin:
+
+| Parameter          | Effect on the rejoin                                                                                           |
+| ------------------ | -------------------------------------------------------------------------------------------------------------- |
+| [NAV_ACC_RAD]      | A vehicle closer than this to the landing it joins lands directly, without climbing back first.                |
+| [NAV_MC_ALT_RAD]   | A vehicle more than this below the branch-in point climbs in place first.                                      |
+| [GF_CONT_H_MARGIN] | The leg to the branch-in point keeps this distance from the geofence; see [Geofence Checks](#geofence-checks). |
+
+[NAV_ACC_RAD]: ../advanced_config/parameter_reference.md#NAV_ACC_RAD
+[NAV_MC_ALT_RAD]: ../advanced_config/parameter_reference.md#NAV_MC_ALT_RAD
+[GF_CONT_H_MARGIN]: ../advanced_config/parameter_reference.md#GF_CONT_H_MARGIN
+
+### When to Keep It Off
+
+- Camera surveys: the rest of a paused survey leg has no images; see [Camera Surveys](#camera-surveys).
+- Missions where no command may be skipped: joining a later leg skips the items in between.
+- Flights near obstacles: the leg to the branch-in point is only checked against the geofence.
+
+### Messages
+
+- `Rejoining mission route`: the vehicle flies to the branch-in point.
+- `Route rejoin unavailable`: Mission resumes as it does without smart rejoin, for example while the mission or the geofence is still loading, or when the geofence blocks the legs back to the route.
+
+### Details
+
+The rest of this page explains each rule:
+
+- [Smart Mission Rejoin](#smart-mission-rejoin): what the vehicle flies, where the mission continues, `DO_JUMP` loops, selections and landings.
+- [Geofence Checks](#geofence-checks): which legs are checked, and how a vehicle outside the geofence gets back in.
+- [Vehicle Projection](#vehicle-projection) and [Point Projection](#point-projection): how the branch-in point is chosen.
+- [Parameters and Build Configuration](#parameters-and-build-configuration): adding the route cache to a flight controller build.
 
 ## Smart Mission Rejoin {#smart-mission-rejoin}
 
@@ -29,35 +77,55 @@ When Mission mode resumes a mission in flight with smart rejoin enabled, the veh
    It climbs only to the branch-in altitude: a higher mission item after it is climbed to along the route.
 3. Flies straight to the branch-in point.
    From above, it descends on the way.
-4. Continues towards the mission end in the mission direction, accounting for any active loop as described below.
+4. Continues the mission from there, as described below.
 
-Mission then continues with the waypoint at the end of the joined leg.
-If the current item is a command inside that leg, for example a gripper release, the vehicle flies back to the waypoint at the start of the leg instead, so the command runs where it was planned.
-As when you select a mission item, skipped items are not executed, but the speed, camera and gimbal settings up to that item are restored.
-A branch-in point before the paused item flies the legs from there again and runs their commands again, for example a payload release.
-
-If the branch-in lands on an active [`DO_JUMP` loop segment](#vehicle-projection), the loop's repeat count is preserved:
-
-- While repeats remain, the resumed path continues to the jump target, so the loop is still flown.
-- Once repeats are exhausted, the planner picks the loop exit with the shorter **total** path to the mission end: forward to the jump target, or back to the waypoint before the jump command.
-  Because the whole path counts, the vehicle may rewind most of the loop when the mission end lies near the loop start.
-
-Mission records a loop, and counts its repeat, when it takes the jump.
-A pause on the jump edge of the last repeat therefore finds the repeats exhausted, and the rejoin may skip that last pass.
-A pause while Mission runs the commands just before a `DO_JUMP` is not on the loop yet: a rejoin on that leg flies back to the waypoint before the commands and runs them again.
-
-The projection search margin is set by [MIS_MC_SEG_DIST](../advanced_config/parameter_reference.md#MIS_MC_SEG_DIST).
-The leg from the vehicle to the branch-in point must pass the [Geofence Checks](#geofence-checks) when the join is planned.
 If a rejoin cannot be planned, Mission mode resumes without smart rejoin and reports a warning.
 This can happen while the mission is still loading into the route cache, or while the geofence is loading.
-A camera survey paused while triggering is joined too: the vehicle does not fly back to the previous survey waypoint, as it does without smart rejoin.
-The camera restarts only when the vehicle reaches the joined mission item, so the rest of the paused survey leg has no images.
-Keep smart rejoin off for camera surveys.
 A finished mission is not rejoined: Mission mode holds, as it does without smart rejoin.
+
+### Where the Mission Continues
+
+After the branch-in point:
+
+- Mission continues with the waypoint at the end of the joined leg.
+- Exception: if the current item is a command on the joined leg and the branch-in point is within [NAV_ACC_RAD](../advanced_config/parameter_reference.md#NAV_ACC_RAD) of the waypoint at the start of the leg, Mission continues with that waypoint, so the command runs where it was planned.
+  Farther along the leg the command is skipped: the vehicle never flies back along a leg.
+- Skipped items do not run, but their speed, camera and gimbal settings still apply, as on any Mission resume.
+- If the joined leg is before the current item, the legs from there are flown again, with their commands.
+
+The current item is a command only when it was selected, or when Mission paused while it ran: during a delay item, or during a gripper, winch or gimbal command while [MIS_COMMAND_TOUT](../advanced_config/parameter_reference.md#MIS_COMMAND_TOUT) is set.
+
+Example: the mission has waypoint 6, a gripper release 7 and waypoint 8.
+
+- Flying from waypoint 5 to 6, the vehicle is sent with a GoTo next to leg 6-8, far from leg 5-6: it continues to 8, and 6 and the release are skipped.
+- Paused during the release and resumed from Hold near waypoint 6: it releases at 6, then flies to 8.
+- Paused during the release, then sent 100 m along leg 6-8: it continues to 8 without the release.
+
+### DO_JUMP Loops {#do-jump-loops}
+
+The vehicle can branch in on the jump edge of the loop it is flying: the leg from the waypoint before the `DO_JUMP` back to the jump target.
+Mission counts a repeat when it takes the jump, and the rejoin keeps that count:
+
+- While repeats remain, the vehicle flies forward along the jump edge to the jump target, and flies the loop again.
+- Once no repeats remain, it flies back along the jump edge to the waypoint before the `DO_JUMP`, and continues after the loop.
+  Going forward would fly the loop once more.
+
+![Rejoin on the jump edge of a DO_JUMP loop: with repeats left the vehicle flies forward to the jump target and flies the loop again; with no repeats left it flies back to the waypoint before the jump and continues after the loop](../../assets/mission_route_planner/mission_route_join_loop_exit.svg)
+
+A pause on the jump edge of the last repeat therefore finds no repeats left, and the rejoin skips that last pass.
+A pause while Mission runs the commands just before a `DO_JUMP` is not on the loop yet.
+A rejoin on the leg that leaves the loop runs these commands and the `DO_JUMP` again only within `NAV_ACC_RAD` of the waypoint before them; farther along that leg it skips them, so the remaining loop passes are not flown.
+
+### Starting and Uploading
 
 With smart rejoin enabled, starting or continuing Mission while airborne attempts to join the route, including the first start after an upload or reboot and a new flight after disarming.
 The join may skip earlier mission items, even on the first start.
 Starting Mission on the ground follows the mission normally; a later airborne resume can use smart rejoin.
+
+An upload while Mission is active replaces the mission using normal mission handling; it does not immediately plan a join.
+Smart rejoin is attempted on the next airborne Mission activation, subject to route-cache availability.
+
+### Selecting an Item
 
 Selecting a mission item while Mission mode is paused makes it the current item of the next resume, like any other current item.
 This includes `MAV_CMD_MISSION_START` with a first item, sent while Mission mode is not active.
@@ -65,85 +133,39 @@ The rejoin then flies the leg to that item if the leg is within the search margi
 Selecting another item while Mission mode is active flies to it directly, as without smart rejoin.
 Resetting the jump counters while Mission mode is active also ends a join in progress: the vehicle flies to the current item.
 
-An upload while Mission is active replaces the mission using normal mission handling; it does not immediately plan a join.
-Smart rejoin is attempted on the next airborne Mission activation, subject to route-cache availability.
-
-The rejoin branches in on a leg near the vehicle (see [Vehicle Projection](#vehicle-projection)), and Mission continues the mission in order from there, also when the current item is in the landing sequence (from the `DO_LAND_START` item, or the landing item if there is none).
+The rejoin branches in on a leg near the vehicle, and Mission continues the mission in order from there, also when the current item is in the landing sequence (from the `DO_LAND_START` item, or the landing item if there is none).
 A `MAV_CMD_DO_LAND_START` sent while Mission mode is not active can therefore fly earlier mission legs before the landing; sent while Mission mode is active, it flies to the landing directly.
 
-When smart rejoin is eligible, the selected route target is a landing item and the vehicle is within its horizontal acceptance radius, Mission executes the landing directly.
+### Landing {#landing}
+
+When smart rejoin is eligible, the selected route target is a landing item and the vehicle is within its horizontal acceptance radius ([NAV_ACC_RAD](../advanced_config/parameter_reference.md#NAV_ACC_RAD)), Mission executes the landing directly.
 This lets a paused descent continue without first climbing back to the approach altitude.
 After moving outside that radius, for example with GoTo during a paused descent, resuming Mission uses normal smart rejoin: the vehicle climbs in place back to the route altitude, then flies to the branch-in point.
 
-## Point Projection
+### Camera Surveys {#camera-surveys}
 
-This is the projection step of the [Vehicle Projection](#vehicle-projection) below.
-
-The planner draws a perpendicular projection from the point onto every route segment and keeps the four closest as candidates.
-After the [Geofence Checks](#geofence-checks), a candidate is kept only if its cross-track distance is within a search margin of the closest candidate left.
-The search margin is [MIS_MC_SEG_DIST](../advanced_config/parameter_reference.md#MIS_MC_SEG_DIST).
-Projections beyond the four closest are dropped, even inside the margin.
-
-The mission route planner supports [`DO_JUMP`](https://mavlink.io/en/messages/common.html#MAV_CMD_DO_JUMP) mission loop commands.
-The active jump segment is the segment running from the waypoint before the jump command to the first position waypoint at the jump target.
-A point projects onto a loop segment using the same cross-track and margin rule as any other segment.
-
-::: details Click here for more detail on how projections land on segments and corners
-
-A projection is normally perpendicular to the point on a segment, but it is only kept if it is a _local minimum_ of the distance to the route.
-This rule decides what happens at a waypoint, where two segments meet:
-
-- An interior projection, one that lands part-way along a segment, is always kept.
-- A projection that lands exactly on a waypoint (a corner) is kept only at the end of the route, or when the previous segment and the current segment both project onto that same shared corner.
-  This happens when two consecutive segments form a V-shape and the point is closest to the apex:
-
-```text
- A \      / C
-    \    /          P projects onto corner B from both segments.
-     \  /           Both projections land on B, so the shared
-    B \/            corner is kept as a single candidate.
-
-       ^
-       P
-```
-
-This is why some projections in the images below land on a waypoint instead of perpendicular to a segment.
-:::
-
-The example below uses a large margin.
-The mission route is drawn in white and projections in green.
-The images also show rally points (`R`) and their projections; smart rejoin does not use them.
-
-![Point projection with a large search margin](../../assets/mission_route_planner/mission_route_planner_large_search_margin.png)
-
-Here is the same route with a smaller margin.
-Some projections are dropped because their cross-track distance is greater than the closest projection's cross-track distance plus the margin.
-
-![Point projection with a small search margin](../../assets/mission_route_planner/mission_route_planner_small_search_margin.png)
-
-With a margin of zero, each point keeps only its single closest projection.
-
-<a id="stacked-waypoints"></a>
-
-::: details Click here to see how stacked waypoints (same latitude and longitude) are handled
-
-Two consecutive waypoints that share latitude and longitude form a vertical segment, for example a climb waypoint above `TAKEOFF` or a descent waypoint above `LAND`.
-Every point projects onto such a segment at the same spot.
-The vehicle keeps the vertical segment as a candidate when it matches the current mission index, at both `LAND` and `TAKEOFF`.
-A vehicle that drifts during a landing therefore keeps `LAND` as its first target.
-This exception is disabled during an active `DO_JUMP`.
-
-**Limitation**: after a distant GoTo while targeting `LAND`, the vertical segment at `LAND` can still be selected.
-The vehicle may then fly a diagonal path back to the route end instead of joining a closer leg.
-It flies that path at the approach altitude.
-
-:::
+A camera survey paused while triggering is joined too: the vehicle does not fly back to the previous survey waypoint, as it does without smart rejoin.
+The camera restarts only when the vehicle reaches the joined mission item, so the rest of the paused survey leg has no images.
+Keep smart rejoin off for camera surveys.
 
 ## Geofence Checks {#geofence-checks}
 
-Before selecting a branch-in point, the planner checks the segment from the vehicle to that point against the loaded geofence.
-A segment that touches or crosses an inclusion or exclusion fence boundary is rejected.
+Before selecting a branch-in point, the planner checks the leg from the vehicle to that point against the polygons and circles of the loaded geofence.
+A leg that touches or crosses a fence boundary is rejected.
+With a [contingency geofence](../config/safety.md#contingency-geofence), the leg must also stay [GF_CONT_H_MARGIN](../advanced_config/parameter_reference.md#GF_CONT_H_MARGIN) away from these boundaries, like a mission leg.
 Mission legs passed the altitude and distance-from-home limits in the mission check, so points on them are not checked against those limits again.
+
+The check depends on where the vehicle is, relative to these polygons and circles:
+
+| Vehicle                                                  | Leg to the branch-in point                                        |
+| -------------------------------------------------------- | ----------------------------------------------------------------- |
+| Inside, more than `GF_CONT_H_MARGIN` from every boundary | Keeps `GF_CONT_H_MARGIN` from the boundaries.                     |
+| Inside, but within `GF_CONT_H_MARGIN` of a boundary      | Must not touch a boundary, but may run within the margin.         |
+| Outside an inclusion area, or inside an exclusion area   | Not checked, so that the vehicle can fly back in along the route. |
+
+A vehicle that only breaches `GF_MAX_HOR_DIST` or `GF_MAX_VER_DIST` gets no exemption: its leg is checked as in the first two rows.
+With `GF_CONT_H_MARGIN` at 0 (the default), the leg must only not touch a boundary.
+The same rules apply to the direct flight to a landing within its acceptance radius (see [Landing](#landing)).
 
 The planner checks the candidates kept by [Point Projection](#point-projection), up to four, once the route has been scanned.
 A candidate that fails is removed before the search margin is applied, so it cannot hide a farther candidate among the four.
@@ -152,8 +174,6 @@ This has a limit: projections beyond the four closest are never checked.
 If the four closest projections all fail, the rejoin cannot be planned, even when a farther leg has a clear path.
 If only some of them fail, the planner uses the ones left, even when a leg beyond the four would cost less.
 
-When the vehicle is outside a fence polygon or circle, the planner skips the checks of segments that start at the vehicle, to allow recovery along the route.
-A vehicle outside only the altitude or distance-from-home limits gets no exemption: its segments are checked.
 If the fence is unavailable or still loading, smart rejoin is skipped with a warning and is not retried during that activation.
 The planner does not find detours around fences.
 
@@ -216,7 +236,71 @@ The other candidate, projected onto the south segment, wins because its total di
 A loop edge is projected and scored like any other segment, so it competes as an ordinary candidate.
 This matters because the loop edge might be the only valid candidate, for example after a GoTo close to the loop edge.
 
-What happens after joining a loop is described in [Smart Mission Rejoin](#smart-mission-rejoin).
+What happens after joining a loop is described in [DO_JUMP Loops](#do-jump-loops).
+
+## Point Projection
+
+This is the projection step of the [Vehicle Projection](#vehicle-projection) above.
+
+The planner draws a perpendicular projection from the point onto every route segment and keeps the four closest as candidates.
+After the [Geofence Checks](#geofence-checks), a candidate is kept only if its cross-track distance is within a search margin of the closest candidate left.
+The search margin is [MIS_MC_SEG_DIST](../advanced_config/parameter_reference.md#MIS_MC_SEG_DIST).
+Projections beyond the four closest are dropped, even inside the margin.
+
+The mission route planner supports [`DO_JUMP`](https://mavlink.io/en/messages/common.html#MAV_CMD_DO_JUMP) mission loop commands.
+The active jump segment is the segment running from the waypoint before the jump command to the first position waypoint at the jump target.
+A point projects onto a loop segment using the same cross-track and margin rule as any other segment.
+
+::: details Click here for more detail on how projections land on segments and corners
+
+A projection is normally perpendicular to the point on a segment, but it is only kept if it is a _local minimum_ of the distance to the route.
+This rule decides what happens at a waypoint, where two segments meet:
+
+- An interior projection, one that lands part-way along a segment, is always kept.
+- A projection that lands exactly on a waypoint (a corner) is kept only at the end of the route, or when the previous segment and the current segment both project onto that same shared corner.
+  This happens when two consecutive segments form a V-shape and the point is closest to the apex:
+
+```text
+ A \      / C
+    \    /          P projects onto corner B from both segments.
+     \  /           Both projections land on B, so the shared
+    B \/            corner is kept as a single candidate.
+
+       ^
+       P
+```
+
+This is why some projections in the images below land on a waypoint instead of perpendicular to a segment.
+:::
+
+The example below uses a large margin.
+The mission route is drawn in white and projections in green.
+The images also show rally points (`R`) and their projections; smart rejoin does not use them.
+
+![Point projection with a large search margin](../../assets/mission_route_planner/mission_route_planner_large_search_margin.png)
+
+Here is the same route with a smaller margin.
+Some projections are dropped because their cross-track distance is greater than the closest projection's cross-track distance plus the margin.
+
+![Point projection with a small search margin](../../assets/mission_route_planner/mission_route_planner_small_search_margin.png)
+
+With a margin of zero, each point keeps only its single closest projection.
+
+<a id="stacked-waypoints"></a>
+
+::: details Click here to see how stacked waypoints (same latitude and longitude) are handled
+
+Two consecutive waypoints that share latitude and longitude form a vertical segment, for example a climb waypoint above `TAKEOFF` or a descent waypoint above `LAND`.
+Every point projects onto such a segment at the same spot.
+The vehicle keeps the vertical segment as a candidate when it matches the current mission index, at both `LAND` and `TAKEOFF`.
+A vehicle that drifts during a landing therefore keeps `LAND` as its first target.
+This exception is disabled during an active `DO_JUMP`.
+
+**Limitation**: after a distant GoTo while targeting `LAND`, the vertical segment at `LAND` can still be selected.
+The vehicle may then fly a diagonal path back to the route end instead of joining a closer leg.
+It flies that path at the approach altitude.
+
+:::
 
 ## Parameters and Build Configuration
 
@@ -232,7 +316,7 @@ What happens after joining a loop is described in [Smart Mission Rejoin](#smart-
 The parameters above only exist in firmware built with a non-zero cache size.
 POSIX builds (SITL and Linux boards) default to 500 mission items and other boards to 0; `px4_fmu-v6c_visionTargetEstStatic` sets 300.
 To use smart rejoin on a NuttX board, set the cache size in the board configuration and check that the RAM fits; see the [mission route cache](../advanced/mission_route_cache.md) for its memory use.
-Builds with the cache also raise the Navigator task stack from 3584 to 6000 bytes, and the route planner reserves 312 bytes of static RAM per slot of `CONFIG_NAVIGATOR_SAFE_POINT_BATCH_SIZE` (16 by default; `px4_fmu-v6c_visionTargetEstStatic` sets 32, about 10 KB, of which smart rejoin uses one):
+Builds with the cache also raise the Navigator task stack, and the route planner reserves 312 bytes of static RAM per slot of `CONFIG_NAVIGATOR_SAFE_POINT_BATCH_SIZE` (16 by default; `px4_fmu-v6c_visionTargetEstStatic` sets 32, about 10 KB, of which smart rejoin uses one):
 
 ```ini
 CONFIG_NAVIGATOR_FULL_MISSION_CACHE_SIZE=300

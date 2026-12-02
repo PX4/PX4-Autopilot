@@ -6,14 +6,9 @@ parameters:
       description:
         short: Rejoin the mission route when Mission starts or resumes in flight
         long: |-
-          A multicopter that starts or resumes Mission in flight joins the route
-          near it instead of flying to the current item, also on the first start
-          after an upload. Skipped items do not run, but their speed, camera and
-          gimbal settings are restored. Legs before the paused item may be flown
-          again, with their commands. A finished mission holds.
-          A camera survey paused while triggering is joined too: it is not flown
-          back to its previous waypoint and misses images, so keep this off for
-          camera surveys.
+          A multicopter joins the route near it instead of flying to the
+          current item. Skipped items do not run. Keep this off for camera
+          surveys, which would miss images.
       type: boolean
       default: 0
     MIS_MC_SEG_DIST:

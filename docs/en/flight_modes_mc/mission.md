@@ -101,7 +101,7 @@ The first start in the air joins the route too, so a vehicle that took off next 
 It applies to multicopters only, and the parameter only exists in firmware built with the mission route cache.
 A camera survey paused while triggering is joined too: the vehicle does not fly back to the previous waypoint as described above, so the rest of the paused leg has no images.
 Keep smart rejoin off for camera surveys.
-See [Mission Route Planning](../concept/mission_route_planning.md) for behaviour and requirements.
+See the [Quick Start](../concept/mission_route_planning.md#quick-start) for setup and tuning, and [Mission Route Planning](../concept/mission_route_planning.md) for the full behaviour.
 
 ## Mission Feasibility Checks
 

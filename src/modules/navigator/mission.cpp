@@ -298,6 +298,8 @@ void Mission::setActiveMissionItems()
 	}
 
 #if CONFIG_NAVIGATOR_FULL_MISSION_CACHE_SIZE > 0
+	// Swaps the loaded item for the branch-in waypoint, like handleTakeoff() for its climb. The join only loads position
+	// items, so it needs no position check, and it comes first so that a climb in place precedes the branch-in point.
 	handleJoinRoute(new_work_item_type, next_mission_items, num_found_items);
 #endif // CONFIG_NAVIGATOR_FULL_MISSION_CACHE_SIZE
 
