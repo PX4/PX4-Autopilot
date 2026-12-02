@@ -72,11 +72,11 @@ uORB::SubscriptionCallbackWorkItem _debug_key_value_sub{this, ORB_ID(debug_key_v
 Register the callback once when the module starts, for example in `task_spawn()`:
 
 ```cpp
-_debug_key_value_sub.registerCallback();
+instance->_debug_key_value_sub.registerCallback();
 ```
 
-When a new message is available on the `debug_key_value` topic, `update()` copies it in `Run()`.
-Do not forget to filter it based on its key attribute in order to discard the messages with key different than `velx`:
+When a new message is available on the `debug_key_value` topic, `Run()` copies it with `update()`.
+Do not forget to filter it on its key attribute to discard messages whose key is not `velx`:
 
 ```cpp
 debug_key_value_s debug_key_value;

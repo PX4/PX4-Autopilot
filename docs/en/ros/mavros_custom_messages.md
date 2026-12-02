@@ -295,7 +295,6 @@ Follow _Source Installation_ instructions from [mavlink/mavros](https://github.c
 
    ```
 
-   Start it with `key_receiver start`.
    For a more detailed explanation see the topic [Writing your first application](../modules/hello_sky.md).
 
 1. Lastly, add your module in the **default.px4board** file correspondent to your board in **PX4-Autopilot/boards/**.
@@ -384,9 +383,10 @@ Next test if the MAVROS message is sent to PX4.
    nsh>
    nsh>
    ```
-   Type "key_receiver", to run your subscriber module.
+   Type `key_receiver start` to run your subscriber module.
    ```
-   nsh> key_receiver
+   nsh> key_receiver start
    ```
 
 Check if it successfully receives `a` from your ROS topic.
+Stop it with `key_receiver stop`.

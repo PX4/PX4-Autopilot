@@ -56,6 +56,8 @@ Modules publish a topic with `uORB::Publication` and read it with `uORB::Subscri
 	// Publish: the topic is advertised automatically on the first publication
 	velocity_limits_s velocity_limits{};
 	velocity_limits.horizontal_velocity = 5.f;
+	velocity_limits.vertical_velocity = NAN;
+	velocity_limits.yaw_rate = NAN;
 	velocity_limits.timestamp = hrt_absolute_time();
 	_velocity_limits_pub.publish(velocity_limits);
 ..
@@ -76,7 +78,7 @@ Other subscription classes in [platforms/common/uORB](https://github.com/PX4/PX4
 - `uORB::SubscriptionBlocking` waits for an update, for the few modules that run in a task of their own.
 
 ::: info
-The C API in [uORB.h](https://github.com/PX4/PX4-Autopilot/blob/main/platforms/common/uORB/uORB.h) (`orb_subscribe()`, `orb_copy()`, `orb_advertise()` and `px4_poll()`) is used by infrastructure that waits for many topics in a thread of its own, for example the logger and the uXRCE-DDS client.
+The C API in [uORB.h](https://github.com/PX4/PX4-Autopilot/blob/main/platforms/common/uORB/uORB.h) (`orb_subscribe()`, `orb_copy()` and `orb_advertise()`, used with `px4_poll()` from [posix.h](https://github.com/PX4/PX4-Autopilot/blob/main/platforms/common/include/px4_platform_common/posix.h)) is used by infrastructure that waits for many topics in a task of its own, such as the [uXRCE-DDS client](uxrce_dds.md).
 New modules should use the C++ classes above.
 :::
 

@@ -18,7 +18,7 @@ To create an external module:
   - It must have the same structure as **PX4-Autopilot** (i.e. it must contain a directory called **src**).
   - Later we refer to this directory using `EXTERNAL_MODULES_LOCATION`.
 - Copy an existing module (e.g. **examples/px4_simple_app**) to the external directory, or directly create a new module.
-- Rename the module (including `MODULE` in **CMakeLists.txt**) or remove it from the existing PX4-Autopilot _cmake_ build config.
+- Rename the module (including `MODULE` and `MAIN` in **CMakeLists.txt**, and the `<module_name>_main` entry function) or remove it from the existing PX4-Autopilot _cmake_ build config.
   This is to avoid conflicts with internal modules.
 - Add a file **CMakeLists.txt** in the external directory with content:
 

@@ -462,13 +462,13 @@ INFO  [px4_simple_app] Accelerometer:   0.0786  -0.0497  -9.7997
 INFO  [px4_simple_app] Accelerometer:   0.0087  -0.0534  -9.7937
 ```
 
-Stop it again with:
+You can see the module on its work queue with `work_queue status`.
+
+Stop it with:
 
 ```sh
 px4_simple_app stop
 ```
-
-You can see the module on its work queue with `work_queue status`.
 
 ## Publishing Data
 
