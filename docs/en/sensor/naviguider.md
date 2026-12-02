@@ -21,7 +21,7 @@ The PNI Sensor NaviGuider driver simplifies integration with PX4 by connecting t
 
 ## Where to Buy
 
-Naviguider is available directly from [PNI Sensor](https://www.pnisensor.com/product-second/) (US) or through their Global Sales Representatives.
+NaviGuider is available directly from [PNI Sensor](https://www.pnisensor.com/product-second/) (US) or through their Global Sales Representatives.
 
 [Purchase Naviguider - UART Version](https://www.pnisensor.com/naviguider-modules/)
 
@@ -31,32 +31,32 @@ For international orders, volume purchases, or the I²C version, contact sales@p
 ## Hardware Setup
 
 ### Wiring
-Connect any unused flight controller I2C interface. The Naviguider `AVDD` and `DVDD2` is connected to I2C `VCC`. The Naviguider `GND` is connected to I2C `GND`. The Naviguider `SDAS` and `SCLS` is connected to I2C `SCL` and `SDA` respectively. `VCC`, `SCL`, `SDA`, and `GND` corresponds to pin 1, 2, 3, and 4 of the I2C2 connector on the Cube Orange/+ ADS-B Carrier Board. A breakout board is available from PNI Sensor.
+Connect any unused flight controller I2C interface. The NaviGuider `AVDD` and `DVDD2` is connected to I2C `VCC`. The NaviGuider `GND` is connected to I2C `GND`. The NaviGuider `SDAS` and `SCLS` is connected to I2C `SCL` and `SDA` respectively. `VCC`, `SCL`, `SDA`, and `GND` corresponds to pin 1, 2, 3, and 4 of the I2C2 connector on the Cube Orange/+ ADS-B Carrier Board. A breakout board is available from PNI Sensor.
 
 ### Mounting
-The Naviguider sensor can be mounted in any orientation, but was tested with the coordinate frame aligned with the Cube Orange.
+The NaviGuider sensor can be mounted in any orientation, but was tested with the coordinate frame aligned with the Cube Orange.
 
 ## Firmware Configuration
-The Naviguider is configured to broadcast heading from the AHRS as an external vison heading input to the PX4 EKF, which is to be used in lieu of of the on-board magnetometer.
+The NaviGuider is configured to broadcast heading from the AHRS as an external vision heading input to the PX4 EKF, which is to be used in lieu of of the on-board magnetometer.
 
 ### PX4 Configuration
 1. Disable magnetometers within PX4. In QGCS, set `CAL_MAGx_PRIO` to `disabled`, and `SYS_HAS_MAG` to 0.
 
 2. Enable external vision (EV) fusion support. In QGCS, set `EKF2_EV_CTRL` to 8 (YAW)
 
-3. Enable Naviguider in the [kconfig board configuration](../hardware/porting_guide_config.md#px4-board-configuration-kconfig) by setting the kconfig variables: `CONFIG_DRIVERS_INS_NAVIGUIDER` and `CONFIG_NAVIGUIDER_AHRS`. If using kconfig, the parameter can be found in modules > ekf2 > external vision (EV) fusion support
+3. Enable NaviGuider in the [kconfig board configuration](../hardware/porting_guide_config.md#px4-board-configuration-kconfig) by setting the kconfig variables: `CONFIG_DRIVERS_INS_NAVIGUIDER` and `CONFIG_NAVIGUIDER_AHRS`. If using kconfig, the parameter can be found in modules > ekf2 > external vision (EV) fusion support
 
-4. Allow the Naviguider driver to initialize by restarting PX4.
+4. Allow the NaviGuider driver to initialize by restarting PX4.
 
 5. Restart PX4.
 
 Once enabled, the module will be detected on boot.
 
-## Naviguider Configuration
+## NaviGuider Configuration
 
-Definitions for all commands and registers referenced in this section can be found in the respective [Naviguider ICD](https://www.pnicorp.com/wp-content/uploads/NaviGuider-I2C-Users-Manual-V1.2.pdf).
+Definitions for all commands and registers referenced in this section can be found in the respective [NaviGuider ICD](https://www.pnicorp.com/wp-content/uploads/NaviGuider-I2C-Users-Manual-V1.2.pdf).
 
-Upon initialization, PX4 configures the Naviguider unit to publish the quaterion from the AHRS as an external vision, which can be used for external heading in EKF2. Current implementation still uses the flight computer's accelerometer and gyroscope.
+Upon initialization, PX4 configures the NaviGuider unit to publish the quaternion from the AHRS as an external vision, which can be used for external heading in EKF2. Current implementation still uses the flight computer's accelerometer and gyroscope.
 
 ## Published Data
 
