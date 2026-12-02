@@ -191,7 +191,7 @@ Without a rally point, Return is not available: a switch to it is denied, and a 
 Arming is denied too, or only warned about with [COM_ARM_RTL_REQ](../advanced_config/parameter_reference.md#COM_ARM_RTL_REQ) `0`.
 The battery failsafe with a return action, [COM_LOW_BAT_ACT](../advanced_config/parameter_reference.md#COM_LOW_BAT_ACT) `3` to `6`, therefore holds at the critical level and still lands or terminates at the emergency level.
 Should Return still start without a rally point, it holds above its position instead of landing, whatever [RTL_LAND_DELAY](#RTL_LAND_DELAY) is: a fixed-wing, and a multicopter with [RTL_CONE_ANG](#RTL_CONE_ANG) `0`, at [RTL_DESCEND_ALT](#RTL_DESCEND_ALT) after climbing to [RTL_RETURN_ALT](#RTL_RETURN_ALT), a multicopter with the default cone at its current altitude.
-A rally point with an altitude relative to Home is skipped while Home is not set.
+This return type needs no Home position; a rally point with an altitude relative to Home is skipped while Home is not set.
 It is intended for use cases where only pre-approved rally points are acceptable landing destinations.
 :::
 

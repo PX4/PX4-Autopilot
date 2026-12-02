@@ -53,6 +53,9 @@ void RallyPointChecks::checkAndReport(const Context &context, Report &reporter)
 
 	const NavModes return_mode = static_cast<NavModes>(1u << vehicle_status_s::NAVIGATION_STATE_AUTO_RTL);
 
+	// This return type never flies to Home
+	reporter.failsafeFlags().mode_req_home_position &= ~static_cast<uint32_t>(return_mode);
+
 	if (!_rtl_status_sub.advertised()) {
 		return;
 	}
