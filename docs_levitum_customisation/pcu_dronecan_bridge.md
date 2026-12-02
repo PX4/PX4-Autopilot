@@ -1,6 +1,6 @@
 # PCU DroneCAN Bridge
 
-The `UavcanPcuBridge` is a UAVCAN v0 (DroneCAN) sensor bridge that subscribes to `levitum::equipment::pcu::PcuStatus` messages (DTID 20200) from the hydrogen fuel cell PCU and publishes to the `pcu_telemetry` uORB topic.
+The `UavcanPcuBridge` is a UAVCAN v0 (DroneCAN) sensor bridge that subscribes to `levitum::equipment::pcu::PcuStatus` messages (DTID 20201) from the hydrogen fuel cell PCU and publishes to the `pcu_telemetry` uORB topic.
 
 This replaces the serial path (`pcu_serial` driver) with CAN bus communication. Both drivers publish to the same `pcu_telemetry` uORB topic, so downstream consumers (MAVLink stream, logging, etc.) work unchanged.
 
@@ -10,7 +10,7 @@ This replaces the serial path (`pcu_serial` driver) with CAN bus communication. 
 [PCU STM32U575]                      [PX4 Flight Controller]
      |                                      |
      | FDCAN @ 1 Mbps                       | FDCAN
-     |     PcuStatus (DTID 20200)           |
+     |     PcuStatus (DTID 20201)           |
      |     BatteryInfo (DTID 1092)          |
      |     NodeStatus (DTID 341)            |
      |                                      |
@@ -35,9 +35,9 @@ This replaces the serial path (`pcu_serial` driver) with CAN bus communication. 
 
 ## DSDL Message
 
-**Path:** `src/drivers/uavcan/dsdl/levitum/equipment/pcu/20200.PcuStatus.uavcan`
+**Path:** `src/drivers/uavcan/dsdl/levitum/equipment/pcu/20201.PcuStatus.uavcan`
 
-This file must be byte-identical to the copy on the PCU side (`PCU/DSDL/levitum/equipment/pcu/20200.PcuStatus.uavcan`). Any difference causes a DSDL signature mismatch and silent message rejection.
+This file must be byte-identical to the copy on the PCU side (`PCU/DSDL/levitum/equipment/pcu/20201.PcuStatus.uavcan`). Any difference causes a DSDL signature mismatch and silent message rejection.
 
 ### Fields
 
@@ -93,7 +93,7 @@ listener battery_status
 | Node ID | 125 |
 | Node name | `levitum.pcu` |
 | Bitrate | 1 Mbps |
-| Broadcast: PcuStatus | DTID 20200, on new data |
+| Broadcast: PcuStatus | DTID 20201, on new data |
 | Broadcast: BatteryInfo | DTID 1092, 1 Hz |
 | Broadcast: NodeStatus | DTID 341, 1 Hz |
 
@@ -142,7 +142,7 @@ Both publish to the same `pcu_telemetry` uORB topic. Do not run both simultaneou
 
 When new sensors are added to the PCU:
 
-1. **PCU side:** Append fields to `20200.PcuStatus.uavcan`, update `pcu_telemetry_t`, populate in `fcToStruct()` or new sensor code
+1. **PCU side:** Append fields to `20201.PcuStatus.uavcan`, update `pcu_telemetry_t`, populate in `fcToStruct()` or new sensor code
 2. **PX4 side:** Sync the DSDL file (must be byte-identical), add field assignment in `pcu_sub_cb()`, add field to `msg/PcuTelemetry.msg`
 
 Fields must only be appended — never reorder or remove existing fields.
