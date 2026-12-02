@@ -96,11 +96,87 @@ The files are generated into the build directory: `/build/<build target>/mavlink
 
 ### Work-in-Progress Definitions
 
-MAVLink marks definitions that are still being designed as work in progress (WIP): everything in `development.xml`, and a few definitions in `common.xml`.
-Only build variants that use the `development` dialect, such as the `mavlink-dev` variants, may use them:
+MAVLink marks definitions that are still being designed as work in progress (WIP): everything in `development.xml`, and some definitions in `common.xml`.
+Only builds that use the `development` dialect may contain them, so code that uses a WIP definition must be guarded.
 
-- `development.xml` definitions don't exist in other builds, so guard code that uses them with `#if defined(MAVLINK_MSG_ID_<NAME>)`.
-- WIP messages and enum entries in `common.xml` exist in every build, so guard code that uses them with `#if PX4_MAVLINK_DEV`.
-  An unguarded use fails to build.
-- PX4 handles commands by number (`VEHICLE_CMD_*`), which the compiler can't check.
-  Guard the handling of a WIP command with `#if PX4_MAVLINK_DEV`: `make check_mavlink_wip_commands` reports unguarded uses.
+#### Guarding WIP Code
+
+Definitions in `development.xml` only exist in `development` dialect builds.
+Guard code that uses them with the ID of the message:
+
+```cpp
+#if defined(MAVLINK_MSG_ID_ESC_EEPROM)
+	case MAVLINK_MSG_ID_ESC_EEPROM:
+		handle_message_esc_eeprom(msg);
+		break;
+#endif
+```
+
+WIP definitions in `common.xml` exist in every build, so `defined()` can't guard them.
+Guard them with `PX4_MAVLINK_DEV`, which is `1` in `development` dialect builds and `0` in all others:
+
+```cpp
+#if PX4_MAVLINK_DEV
+#include "streams/TIME_ESTIMATE_TO_TARGET.hpp"
+#endif
+```
+
+PX4 handles commands by number, using `VEHICLE_CMD_*` constants, so guard the handling of a WIP command with `PX4_MAVLINK_DEV` too:
+
+```cpp
+#if PX4_MAVLINK_DEV
+	case vehicle_command_s::VEHICLE_CMD_ESTIMATOR_SENSOR_ENABLE:
+		...
+		break;
+#endif
+```
+
+#### Existing Exceptions
+
+Some WIP definitions were in use before this rule, and are allowed in all builds until MAVLink releases them:
+
+- The `BATTERY_INFO` and `TIME_ESTIMATE_TO_TARGET` streams.
+  Their includes in `mavlink_messages.cpp` suppress the error:
+
+  ```cpp
+  #pragma GCC diagnostic push
+  #pragma GCC diagnostic ignored "-Wdeprecated-declarations"
+  #include "streams/TIME_ESTIMATE_TO_TARGET.hpp"
+  #pragma GCC diagnostic pop
+  ```
+
+- The commands `MAV_CMD_ACTUATOR_GROUP_TEST`, `MAV_CMD_EXTERNAL_ATTITUDE_ESTIMATE` and `MAV_CMD_ESTIMATOR_SENSOR_ENABLE`, which are listed in `LEGACY` in `Tools/ci/check_mavlink_wip_commands.py`.
+
+Don't add new exceptions: guard new code instead.
+
+#### Unguarded Uses
+
+Outside `development` dialect builds, an unguarded use of a WIP message or enum entry fails to build.
+A `development.xml` definition doesn't exist:
+
+```txt
+error: 'MAVLINK_MSG_ID_ESC_EEPROM' was not declared in this scope
+```
+
+A WIP definition in `common.xml` is marked as deprecated, which PX4 builds treat as an error:
+
+```txt
+error: 'void mavlink_msg_time_estimate_to_target_send_struct(mavlink_channel_t, const mavlink_time_estimate_to_target_t*)' is deprecated: MAVLink WIP message: only for the mavlink-dev variant, guard it with PX4_MAVLINK_DEV [-Werror=deprecated-declarations]
+```
+
+The compiler can't check commands, so `make check_mavlink_wip_commands` (run in CI) reports any unguarded use of a WIP command constant, in all code:
+
+```txt
+src/modules/commander/Commander.cpp:1807: VEHICLE_CMD_ESTIMATOR_SENSOR_ENABLE is WIP (MAV_CMD_ESTIMATOR_SENSOR_ENABLE) and used outside '#if PX4_MAVLINK_DEV': handle it only in the mavlink-dev variant
+```
+
+#### Testing WIP Code
+
+These builds use the `development` dialect, so they include guarded WIP code:
+
+- `px4_sitl_mavlink-dev`
+- `px4_fmu-v6x_mavlink-dev`
+- `ark_fmu-v6x_mavlink-dev`, `ark_fmu-v6xrt_mavlink-dev`, `ark_fpv_mavlink-dev`, `ark_pi6x_mavlink-dev`
+- `px4_fmu-v6c_visionTargetEstStatic`, `px4_fmu-v6c_visionTargetEstMoving`, `px4_sitl_vtest-moving` (vision target estimator)
+
+For example, to run WIP code in simulation: `make px4_sitl_mavlink-dev`.
