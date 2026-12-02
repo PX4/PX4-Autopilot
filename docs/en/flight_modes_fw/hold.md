@@ -77,6 +77,22 @@ You can test it in [Gazebo](../sim_gazebo_gz/index.md) using a fixed wing frame:
 make px4_sitl gz_rc_cessna
 ```
 
+## Reposition Altitude Frame
+
+<Badge type="tip" text="main (PX4 v2.0)" />
+
+The altitude of a [MAV_CMD_DO_REPOSITION](https://mavlink.io/en/messages/common.html#MAV_CMD_DO_REPOSITION) (`param7`) sent with `COMMAND_INT` is interpreted in the frame of the command:
+
+- [MAV_FRAME_GLOBAL](https://mavlink.io/en/messages/common.html#MAV_FRAME_GLOBAL): altitude above mean sea level (AMSL).
+- [MAV_FRAME_GLOBAL_RELATIVE_ALT](https://mavlink.io/en/messages/common.html#MAV_FRAME_GLOBAL_RELATIVE_ALT): altitude relative to the home position.
+  The command is temporarily rejected if the home position is not set.
+- [MAV_FRAME_GLOBAL_TERRAIN_ALT](https://mavlink.io/en/messages/common.html#MAV_FRAME_GLOBAL_TERRAIN_ALT): height above the terrain below the vehicle.
+  The command is temporarily rejected if there is no terrain estimate.
+  The vehicle then keeps following the terrain while it flies to the new location and loiters there, as for [terrain-relative mission items](../flight_modes_fw/mission.md#terrain-relative-altitude).
+
+The deprecated `_INT` variants of these frames are accepted too.
+The altitude of a reposition sent with `COMMAND_LONG` is always AMSL.
+
 ## Altitude Ramp on Reposition (Go-to)
 
 When you command the vehicle to a new loiter location at a different altitude — for example a QGroundControl _Go to location_ / [reposition](https://mavlink.io/en/messages/common.html#MAV_CMD_DO_REPOSITION) while in Hold mode — PX4 does not change the altitude setpoint in a single step.
@@ -93,6 +109,8 @@ Any remaining altitude error is then removed by climbing or sinking once the veh
 ::: info
 The ramp is (re)started whenever the target altitude changes; a reposition that keeps the same altitude does not change the vehicle's altitude.
 :::
+
+For a [terrain-relative](#reposition-altitude-frame) reposition the ramp applies only to the height above the terrain.
 
 <!-- AUTO-GENERATED: mode_requirements_fixed_wing_auto_loiter -->
 
