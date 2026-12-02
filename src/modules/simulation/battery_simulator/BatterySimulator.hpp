@@ -116,6 +116,6 @@ private:
 	DEFINE_PARAMETERS(
 		(ParamFloat<px4::params::SIM_BAT_I_IDLE>) _param_sim_bat_i_idle, ///< battery current with motors stopped
 		(ParamFloat<px4::params::SIM_BAT_I_MOT>) _param_sim_bat_i_mot, ///< motor current at full output, 0 for no current
-		(ParamFloat<px4::params::SIM_BAT_MIN_PCT>) _param_bat_min_pct //< minimum battery percentage
+		(ParamFloat<px4::params::SIM_BAT_MIN_PCT>) _param_sim_bat_min_pct //< minimum battery percentage
 	)
 };

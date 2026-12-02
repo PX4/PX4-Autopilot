@@ -246,42 +246,41 @@ TEST(GZBridge, MotorCurrentGrowsWithOutputToThePowerOf1_5)
 
 	// AND: no current without a motor current model
 	EXPECT_FLOAT_EQ(GZMixingInterfaceESC::motorCurrent(max_speed, min_speed, max_speed, 0.f), 0.f);
-TEST(GZBridge, AppliesAirspeedFailureInjectionAtAirspeedPublication)
-{
-	GZBridge bridge{"default", "x500"};
-	uORB::Publication<failure_injection_s> failure_pub{ORB_ID(failure_injection)};
-	uORB::Subscription differential_pressure_sub{ORB_ID(differential_pressure)};
+	TEST(GZBridge, AppliesAirspeedFailureInjectionAtAirspeedPublication) {
+		GZBridge bridge{"default", "x500"};
+		uORB::Publication<failure_injection_s> failure_pub{ORB_ID(failure_injection)};
+		uORB::Subscription differential_pressure_sub{ORB_ID(differential_pressure)};
 
-	GZBridgeTestPeer::airspeedCallback(bridge, airSpeed(100.0));
+		GZBridgeTestPeer::airspeedCallback(bridge, airSpeed(100.0));
 
-	differential_pressure_s baseline{};
-	ASSERT_TRUE(differential_pressure_sub.update(&baseline));
-	EXPECT_FLOAT_EQ(baseline.differential_pressure_pa, 100.f);
+		differential_pressure_s baseline{};
+		ASSERT_TRUE(differential_pressure_sub.update(&baseline));
+		EXPECT_FLOAT_EQ(baseline.differential_pressure_pa, 100.f);
 
-	ASSERT_TRUE(failure_pub.publish(airspeedFailure(failure_injection_s::FAILURE_TYPE_STUCK)));
-	GZBridgeTestPeer::airspeedCallback(bridge, airSpeed(200.0));
+		ASSERT_TRUE(failure_pub.publish(airspeedFailure(failure_injection_s::FAILURE_TYPE_STUCK)));
+		GZBridgeTestPeer::airspeedCallback(bridge, airSpeed(200.0));
 
-	differential_pressure_s stuck{};
-	ASSERT_TRUE(differential_pressure_sub.update(&stuck));
-	EXPECT_FLOAT_EQ(stuck.differential_pressure_pa, baseline.differential_pressure_pa);
+		differential_pressure_s stuck{};
+		ASSERT_TRUE(differential_pressure_sub.update(&stuck));
+		EXPECT_FLOAT_EQ(stuck.differential_pressure_pa, baseline.differential_pressure_pa);
 
-	// Wrong starts the pitot blockage ramp, so the first sample is still unscaled
-	// (the ramp itself is covered by the process_airspeed() tests).
-	ASSERT_TRUE(failure_pub.publish(airspeedFailure(failure_injection_s::FAILURE_TYPE_WRONG)));
-	GZBridgeTestPeer::airspeedCallback(bridge, airSpeed(200.0));
+		// Wrong starts the pitot blockage ramp, so the first sample is still unscaled
+		// (the ramp itself is covered by the process_airspeed() tests).
+		ASSERT_TRUE(failure_pub.publish(airspeedFailure(failure_injection_s::FAILURE_TYPE_WRONG)));
+		GZBridgeTestPeer::airspeedCallback(bridge, airSpeed(200.0));
 
-	differential_pressure_s wrong{};
-	ASSERT_TRUE(differential_pressure_sub.update(&wrong));
-	EXPECT_FLOAT_EQ(wrong.differential_pressure_pa, 200.f);
+		differential_pressure_s wrong{};
+		ASSERT_TRUE(differential_pressure_sub.update(&wrong));
+		EXPECT_FLOAT_EQ(wrong.differential_pressure_pa, 200.f);
 
-	ASSERT_TRUE(failure_pub.publish(airspeedFailure(failure_injection_s::FAILURE_TYPE_OFF)));
-	GZBridgeTestPeer::airspeedCallback(bridge, airSpeed(200.0));
-	EXPECT_FALSE(differential_pressure_sub.updated());
+		ASSERT_TRUE(failure_pub.publish(airspeedFailure(failure_injection_s::FAILURE_TYPE_OFF)));
+		GZBridgeTestPeer::airspeedCallback(bridge, airSpeed(200.0));
+		EXPECT_FALSE(differential_pressure_sub.updated());
 
-	ASSERT_TRUE(failure_pub.publish(airspeedFailure(failure_injection_s::FAILURE_TYPE_OK)));
-	GZBridgeTestPeer::airspeedCallback(bridge, airSpeed(200.0));
+		ASSERT_TRUE(failure_pub.publish(airspeedFailure(failure_injection_s::FAILURE_TYPE_OK)));
+		GZBridgeTestPeer::airspeedCallback(bridge, airSpeed(200.0));
 
-	differential_pressure_s recovered{};
-	ASSERT_TRUE(differential_pressure_sub.update(&recovered));
-	EXPECT_FLOAT_EQ(recovered.differential_pressure_pa, 200.f);
-}
+		differential_pressure_s recovered{};
+		ASSERT_TRUE(differential_pressure_sub.update(&recovered));
+		EXPECT_FLOAT_EQ(recovered.differential_pressure_pa, 200.f);
+	}
