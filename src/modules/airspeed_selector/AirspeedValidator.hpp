@@ -172,7 +172,7 @@ private:
 	bool _first_principle_check_failed{false}; ///< first principle check has detected failure
 	float _aspd_fp_t_window{0.f}; ///< time window for first principle check
 	float _fp_acc_threshold{1.f}; ///< [m/s^2] expected minus measured acceleration to trigger the first principle check
-	AlphaFilter<float> _fp_acc_error; ///< [m/s^2] expected minus measured acceleration along the flight path
+	AlphaFilter<float> _fp_acc_error; ///< [m/s^2] expected minus measured acceleration along the flight path, NAN while gated
 	float _fp_TAS_prev{0.f}; ///< [m/s] true airspeed at the previous first principle check
 	hrt_abstime _time_last_first_principle_check{0}; ///< time airspeed first principle was last checked (uSec)
 	hrt_abstime _time_last_first_principle_check_passing{0}; ///< time airspeed first principle was last passing (uSec)

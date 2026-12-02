@@ -293,18 +293,13 @@ void
 AirspeedValidator::check_first_principle(const uint64_t timestamp, const float throttle_fw, const float throttle_trim,
 		const uint64_t tecs_timestamp, const Quatf &att_q, const bool in_level_flight, const float climb_rate_max)
 {
-	if (! _first_principle_check_enabled) {
-		_first_principle_check_failed = false;
-		_time_last_first_principle_check_passing = timestamp;
-		return;
-	}
-
 	const float pitch = matrix::Eulerf(att_q).theta();
 	const hrt_abstime tecs_dt = timestamp - tecs_timestamp; // return if TECS data is old (TECS not running)
 
 	if (!_in_fixed_wing_flight || !in_level_flight || tecs_dt > 500_ms || !PX4_ISFINITE(_TAS) || !PX4_ISFINITE(pitch)
 	    || !PX4_ISFINITE(throttle_fw) || !PX4_ISFINITE(throttle_trim) || throttle_fw < throttle_trim
 	    || _param_throttle_max - throttle_trim < FLT_EPSILON) {
+		_fp_acc_error.reset(NAN); // published as invalid, restarts the check once the gate opens
 		return;
 	}
 
@@ -319,7 +314,7 @@ AirspeedValidator::check_first_principle(const uint64_t timestamp, const float t
 
 	const float acc_from_pitch = CONSTANTS_ONE_G * (_param_psp_off - pitch);
 
-	if (dt < FLT_EPSILON || dt > 1.f) {
+	if (dt < FLT_EPSILON || dt > 1.f || !PX4_ISFINITE(_fp_acc_error.getState())) {
 		_fp_acc_error.reset(acc_from_throttle + acc_from_pitch);
 		_time_last_first_principle_check_passing = timestamp;
 
@@ -330,6 +325,13 @@ AirspeedValidator::check_first_principle(const uint64_t timestamp, const float t
 	}
 
 	_fp_TAS_prev = _TAS;
+
+	// the acceleration error is computed and published also with the check disabled
+	if (!_first_principle_check_enabled) {
+		_first_principle_check_failed = false;
+		_time_last_first_principle_check_passing = timestamp;
+		return;
+	}
 
 	// a low reading sensor makes the vehicle fly faster than measured: throttle above trim, pitch below level-flight pitch
 	const bool check_failing = _fp_acc_error.getState() > _fp_acc_threshold;

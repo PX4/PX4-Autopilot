@@ -887,7 +887,7 @@ void AirspeedModule::select_airspeed_and_publish()
 	airspeed_validated.calibrated_airspeed_m_s = NAN;
 	airspeed_validated.true_airspeed_m_s = NAN;
 	airspeed_validated.airspeed_derivative_filtered = NAN;
-	airspeed_validated.pitch_filtered = NAN;
+	airspeed_validated.first_principle_acc_error = NAN;
 
 	airspeed_validated.throttle_filtered = _throttle_filtered.getState();
 
@@ -924,6 +924,7 @@ void AirspeedModule::select_airspeed_and_publish()
 		airspeed_validated.true_airspeed_m_s = _airspeed_validator[valid_airspeed_index - 1].get_TAS();
 		airspeed_validated.calibrated_ground_minus_wind_m_s = _ground_minus_wind_CAS;
 		airspeed_validated.calibraded_airspeed_synth_m_s = get_synthetic_airspeed(airspeed_validated.throttle_filtered);
+		airspeed_validated.first_principle_acc_error = _airspeed_validator[valid_airspeed_index - 1].get_first_principle_acc_error();
 		break;
 	}
 
