@@ -203,6 +203,7 @@ endif()
 
 if(CONFIG_EKF2_OPTICAL_FLOW)
 	list(APPEND EKF_SRCS
+		EKF/aid_sources/optical_flow/optical_flow.cpp
 		EKF/aid_sources/optical_flow/optical_flow_control.cpp
 		EKF/aid_sources/optical_flow/optical_flow_fusion.cpp
 	)
@@ -296,4 +297,5 @@ if(BUILD_TESTING)
 	add_subdirectory(test)
 
 	px4_add_functional_gtest(SRC EKF2SelectorTest.cpp LINKLIBS modules__ekf2)
+	px4_add_unit_gtest(SRC SensorInconsistencyCusumTest.cpp)
 endif()

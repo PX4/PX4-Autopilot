@@ -115,7 +115,7 @@ uint16 VEHICLE_CMD_EXTERNAL_WIND_ESTIMATE = 43004
 uint16 VEHICLE_CMD_ESTIMATOR_SENSOR_ENABLE = 43006 # Enable/disable estimator sensor fusion. |Source (FUSION_SOURCE_*)|Sensor instance (0-based)|Enable (1) or Disable (0)|Estimator Instance (NaN: not used)|Empty|Empty|Empty|
 # Sensor fusion source types for VEHICLE_CMD_ESTIMATOR_SENSOR_ENABLE
 uint8 FUSION_SOURCE_GPS = 0   # GNSS (EKF2_GPS{i}_CTRL, use instance param)
-uint8 FUSION_SOURCE_OF = 1    # Optical Flow (EKF2_OF_CTRL)
+uint8 FUSION_SOURCE_OF = 1    # Optical Flow (toggles all sensors, per-slot config via EKF2_OF{i}_CTRL)
 uint8 FUSION_SOURCE_EV = 2    # External Vision (EKF2_EV_CTRL)
 uint8 FUSION_SOURCE_AGP = 3   # Auxiliary Global Position (EKF2_AGP{i}_CTRL, use instance param)
 uint8 FUSION_SOURCE_BARO = 4  # Barometer (EKF2_BARO_CTRL)
@@ -218,6 +218,13 @@ int8 ARMING_ACTION_ARM = 1
 # param2 in VEHICLE_CMD_DO_GRIPPER.
 uint8 GRIPPER_ACTION_RELEASE = 0
 uint8 GRIPPER_ACTION_GRAB = 1
+
+# Used as param1 in PREFLIGHT_REBOOT_SHUTDOWN command (matches MAVLink REBOOT_SHUTDOWN_ACTION enum).
+uint8 REBOOT_SHUTDOWN_ACTION_NONE = 0 # Do nothing.
+uint8 REBOOT_SHUTDOWN_ACTION_REBOOT = 1 # Reboot.
+uint8 REBOOT_SHUTDOWN_ACTION_SHUTDOWN = 2 # Shut down.
+uint8 REBOOT_SHUTDOWN_ACTION_REBOOT_TO_BOOTLOADER = 3 # Reboot into the PX4 bootloader and stay there until upgraded.
+uint8 REBOOT_SHUTDOWN_ACTION_REBOOT_TO_ROM_BOOTLOADER = 6 # Reboot into the chip's ROM bootloader.
 
 # Used as param1 in DO_SET_SAFETY_SWITCH_STATE command (matches MAVLink SAFETY_SWITCH_STATE enum).
 uint8 SAFETY_SAFE = 0 # Activate safety (MAVLink SAFETY_SWITCH_STATE_SAFE)
