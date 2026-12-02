@@ -170,10 +170,22 @@ add_custom_command(OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/apps/libapps.a
 	WORKING_DIRECTORY ${APPS_DIR}
 	#USES_TERMINAL
 )
+# PX4 code only needs the NuttX headers (nuttx_context) to compile and meets the
+# NuttX libraries at the final link. Order the library builds before the
+# executables that link them, not before the imported library targets: PX4
+# libraries link those (e.g. through prebuild_targets), which would order every
+# PX4 object file after all the NuttX library builds.
+function(add_nuttx_link_dependency build_target)
+	add_dependencies(px4 ${build_target})
+	if(TARGET px4_kernel)
+		add_dependencies(px4_kernel ${build_target})
+	endif()
+endfunction()
+
 add_custom_target(nuttx_apps_build DEPENDS ${CMAKE_CURRENT_BINARY_DIR}/apps/libapps.a)
 add_library(nuttx_apps STATIC IMPORTED GLOBAL)
 set_property(TARGET nuttx_apps PROPERTY IMPORTED_LOCATION ${CMAKE_CURRENT_BINARY_DIR}/apps/libapps.a)
-add_dependencies(nuttx_apps nuttx_apps_build)
+add_nuttx_link_dependency(nuttx_apps_build)
 
 # helper for all targets
 function(add_nuttx_dir nuttx_lib nuttx_lib_dir kernel extra target)
@@ -209,7 +221,7 @@ function(add_nuttx_dir nuttx_lib nuttx_lib_dir kernel extra target)
 
 	add_library(nuttx_${nuttx_lib} STATIC IMPORTED GLOBAL)
 	set_property(TARGET nuttx_${nuttx_lib} PROPERTY IMPORTED_LOCATION ${CMAKE_CURRENT_BINARY_DIR}/nuttx/${nuttx_lib_dir}/lib${nuttx_lib}.a)
-	add_dependencies(nuttx_${nuttx_lib} nuttx_${nuttx_lib}_build)
+	add_nuttx_link_dependency(nuttx_${nuttx_lib}_build)
 endfunction()
 
 # add_nuttx_dir(NAME DIRECTORY KERNEL EXTRA)
@@ -251,7 +263,6 @@ endif()
 
 if(CONFIG_OPENAMP)
 	add_nuttx_dir(openamp openamp y -D__KERNEL__ all)
-	add_dependencies(nuttx_openamp nuttx_drivers)
 endif()
 
 ###############################################################################
