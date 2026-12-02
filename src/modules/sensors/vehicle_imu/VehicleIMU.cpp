@@ -267,14 +267,13 @@ void VehicleIMU::Run()
 	}
 
 	// The gyro window is complete, but the accel sample that closes it hasn't arrived yet. Instead of waiting for the
-	// next gyro sample to wake us up, schedule a run for when that accel sample is due. Only do this while the accel
-	// is slightly behind, so that an accel that stopped publishing doesn't keep rescheduling us.
-	if (_intervals_configured && _gyro_integrator.integral_ready()
-	    && AccelCaughtUp(_accel_timestamp_sample_last, _gyro_timestamp_sample_last, 4.f * _accel_interval_us)) {
-		const int64_t next_accel_due_us = static_cast<int64_t>(_accel_timestamp_sample_last)
-						  + static_cast<int64_t>(_accel_interval_us) - static_cast<int64_t>(now_us);
-		ScheduleDelayed(math::constrain(next_accel_due_us + 100, static_cast<int64_t>(100),
-						static_cast<int64_t>(_accel_interval_us)));
+	// next gyro sample to wake us up, schedule a run for when that accel sample is due.
+	if (_intervals_configured && _gyro_integrator.integral_ready()) {
+		const uint32_t accel_wait_us = AccelWaitDelay(_accel_timestamp_sample_last, _accel_interval_us, now_us);
+
+		if (accel_wait_us > 0) {
+			ScheduleDelayed(accel_wait_us);
+		}
 	}
 
 	if (_param_sens_imu_autocal.get() && !parameters_updated) {
