@@ -12,6 +12,7 @@
 #include "TF02PRO_UART.hpp"
 
 #include <errno.h>
+#include <inttypes.h>
 #include <fcntl.h>
 #include <termios.h>
 #include <unistd.h>
@@ -49,13 +50,12 @@ TF02PRO_UART::TF02PRO_UART(const char *port, uint8_t rotation) :
 TF02PRO_UART::~TF02PRO_UART()
 {
 	ScheduleClear();
-
-	if (_fd >= 0) {
-		::close(_fd);
-	}
+	close_port();
 
 	perf_free(_comms_errors);
 	perf_free(_bad_frames);
+	perf_free(_rejected);
+	perf_free(_reopens);
 	perf_free(_sample_perf);
 }
 
@@ -113,7 +113,7 @@ int TF02PRO_UART::configure_sensor()
 	return ret;
 }
 
-int TF02PRO_UART::init()
+int TF02PRO_UART::open_port()
 {
 	_fd = ::open(_port, O_RDWR | O_NOCTTY);
 
@@ -123,8 +123,7 @@ int TF02PRO_UART::init()
 	}
 
 	if (configure_port() != PX4_OK) {
-		::close(_fd);
-		_fd = -1;
+		close_port();
 		return PX4_ERROR;
 	}
 
@@ -133,6 +132,25 @@ int TF02PRO_UART::init()
 		PX4_WARN("could not configure sensor, using its stored settings");
 	}
 
+	_parser.reset();
+	return PX4_OK;
+}
+
+void TF02PRO_UART::close_port()
+{
+	if (_fd >= 0) {
+		::close(_fd);
+		_fd = -1;
+	}
+}
+
+int TF02PRO_UART::init()
+{
+	if (open_port() != PX4_OK) {
+		return PX4_ERROR;
+	}
+
+	_last_rx_time = hrt_absolute_time();
 	ScheduleOnInterval(kPollInterval);
 	return PX4_OK;
 }
@@ -161,6 +179,11 @@ int TF02PRO_UART::collect()
 			return -errno;
 		}
 
+		if (n > 0) {
+			_last_rx_time = hrt_absolute_time();
+			_rx_bytes += n;
+		}
+
 		for (ssize_t i = 0; i < n; i++) {
 			tf02pro::Measurement m;
 
@@ -172,6 +195,10 @@ int TF02PRO_UART::collect()
 
 			case tf02pro::Parser::Result::BadChecksum:
 				perf_count(_bad_frames);
+				break;
+
+			case tf02pro::Parser::Result::Rejected:
+				perf_count(_rejected);
 				break;
 
 			default:
@@ -197,8 +224,19 @@ int TF02PRO_UART::collect()
 void TF02PRO_UART::Run()
 {
 	perf_begin(_sample_perf);
-	collect();
+
+	if (_fd >= 0) {
+		collect();
+	}
+
 	perf_end(_sample_perf);
+
+	if (hrt_elapsed_time(&_last_rx_time) > kNoDataTimeout) {
+		perf_count(_reopens);
+		close_port();
+		open_port();
+		_last_rx_time = hrt_absolute_time();
+	}
 }
 
 void TF02PRO_UART::print_info()
@@ -207,4 +245,7 @@ void TF02PRO_UART::print_info()
 	perf_print_counter(_sample_perf);
 	perf_print_counter(_comms_errors);
 	perf_print_counter(_bad_frames);
+	perf_print_counter(_rejected);
+	perf_print_counter(_reopens);
+	printf("rx bytes: %" PRIu64 "\n", _rx_bytes);
 }
