@@ -39,6 +39,8 @@
 
 #include "AirspeedValidator.hpp"
 
+#include <lib/geo/geo.h>
+
 AirspeedValidator::AirspeedValidator()
 {
 	reset_CAS_scale_check(); //this resets all elements of the Vectors to NAN
@@ -62,7 +64,7 @@ AirspeedValidator::update_airspeed_validator(const airspeed_validator_update_dat
 				  input_data.ground_velocity, input_data.gnss_valid);
 	check_first_principle(input_data.timestamp, input_data.fixed_wing_throttle_filtered,
 			      input_data.fixed_wing_tecs_throttle_trim, input_data.tecs_timestamp, input_data.q_att,
-			      input_data.in_level_flight);
+			      input_data.in_level_flight, input_data.fixed_wing_climb_rate_max);
 	update_airspeed_valid_status(input_data.timestamp);
 }
 
@@ -289,7 +291,7 @@ AirspeedValidator::check_load_factor(float accel_z, bool ground_contact)
 
 void
 AirspeedValidator::check_first_principle(const uint64_t timestamp, const float throttle_fw, const float throttle_trim,
-		const uint64_t tecs_timestamp, const Quatf &att_q, const bool in_level_flight)
+		const uint64_t tecs_timestamp, const Quatf &att_q, const bool in_level_flight, const float climb_rate_max)
 {
 	if (! _first_principle_check_enabled) {
 		_first_principle_check_failed = false;
@@ -300,38 +302,37 @@ AirspeedValidator::check_first_principle(const uint64_t timestamp, const float t
 	const float pitch = matrix::Eulerf(att_q).theta();
 	const hrt_abstime tecs_dt = timestamp - tecs_timestamp; // return if TECS data is old (TECS not running)
 
-	if (!_in_fixed_wing_flight || !in_level_flight || tecs_dt > 500_ms || !PX4_ISFINITE(_IAS) || !PX4_ISFINITE(throttle_fw)
-	    || !PX4_ISFINITE(throttle_trim) || !PX4_ISFINITE(pitch)) {
-		// do not do anything in that case
+	if (!_in_fixed_wing_flight || !in_level_flight || tecs_dt > 500_ms || !PX4_ISFINITE(_TAS) || !PX4_ISFINITE(pitch)
+	    || !PX4_ISFINITE(throttle_fw) || !PX4_ISFINITE(throttle_trim) || throttle_fw < throttle_trim
+	    || _param_throttle_max - throttle_trim < FLT_EPSILON) {
 		return;
 	}
 
 	const float dt = static_cast<float>(timestamp - _time_last_first_principle_check) * 1e-6f;
 	_time_last_first_principle_check = timestamp;
 
-	// update filters
+	// Along the air-relative flight path: dV/dt = (T - D) / m - g * (pitch - alpha), small flight path angle,
+	// angle of attack assumed as in level flight at trim (pitch FW_PSP_OFF)
+	// (T - D) / m from the TECS throttle model above trim: zero at trim throttle, climb_rate_max at FW_THR_MAX
+	const float acc_from_throttle = CONSTANTS_ONE_G * climb_rate_max * (throttle_fw - throttle_trim)
+					/ (_param_throttle_max - throttle_trim) / math::max(_TAS, _airspeed_stall);
+
+	const float acc_from_pitch = CONSTANTS_ONE_G * (_param_psp_off - pitch);
+
 	if (dt < FLT_EPSILON || dt > 1.f) {
-		// reset if dt is too large
-		_IAS_derivative.reset(0.f);
-		_pitch_filtered.reset(pitch);
+		_fp_acc_error.reset(acc_from_throttle + acc_from_pitch);
 		_time_last_first_principle_check_passing = timestamp;
 
 	} else {
-		// update filters, with different time constant
-		_IAS_derivative.setParameters(dt, 5.f);
-		_pitch_filtered.setParameters(dt, 1.5f);
-
-		_IAS_derivative.update(_IAS);
-		_pitch_filtered.update(pitch);
+		const float acc_measured = (_TAS - _fp_TAS_prev) / dt;
+		_fp_acc_error.setParameters(dt, kFirstPrincipleFilterTimeConstant);
+		_fp_acc_error.update(acc_from_throttle + acc_from_pitch - acc_measured);
 	}
 
-	// declare high throttle if more than 5% above trim
-	const float high_throttle_threshold = math::min(throttle_trim + kHighThrottleDelta, _param_throttle_max);
-	const bool high_throttle = throttle_fw > high_throttle_threshold;
-	const bool pitching_down = _pitch_filtered.getState() < _param_psp_off;
+	_fp_TAS_prev = _TAS;
 
-	// check if the airspeed derivative is too low given the throttle and pitch
-	const bool check_failing = _IAS_derivative.getState() < kIASDerivateThreshold && high_throttle && pitching_down;
+	// a low reading sensor makes the vehicle fly faster than measured: throttle above trim, pitch below level-flight pitch
+	const bool check_failing = _fp_acc_error.getState() > _fp_acc_threshold;
 
 	if (!check_failing) {
 		_time_last_first_principle_check_passing = timestamp;

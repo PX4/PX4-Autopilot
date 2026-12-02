@@ -243,6 +243,7 @@ private:
 
 		(ParamFloat<px4::params::ASPD_WERR_THR>) _param_aspd_werr_thr,
 		(ParamFloat<px4::params::ASPD_FP_T_WINDOW>) _param_aspd_fp_t_window,
+		(ParamFloat<px4::params::ASPD_FP_ACC>) _param_aspd_fp_acc,
 
 		// external parameters
 		(ParamFloat<px4::params::FW_AIRSPD_STALL>) _param_fw_airspd_stall,
@@ -613,6 +614,7 @@ void AirspeedModule::update_params()
 		_airspeed_validator[i].set_psp_off_param(math::radians(_param_pitch_sp_offset));
 		_airspeed_validator[i].set_throttle_max_param(_param_fw_thr_max);
 		_airspeed_validator[i].set_fp_t_window(_param_aspd_fp_t_window.get());
+		_airspeed_validator[i].set_fp_acc_threshold(_param_aspd_fp_acc.get());
 	}
 }
 
@@ -907,7 +909,6 @@ void AirspeedModule::select_airspeed_and_publish()
 
 	case AirspeedSource::SYNTHETIC: {
 			airspeed_validated.throttle_filtered = _throttle_filtered.getState();
-			airspeed_validated.pitch_filtered = _airspeed_validator[0].get_pitch_filtered();
 			float synthetic_airspeed = get_synthetic_airspeed(airspeed_validated.throttle_filtered);
 			airspeed_validated.calibrated_airspeed_m_s = synthetic_airspeed;
 			airspeed_validated.indicated_airspeed_m_s = synthetic_airspeed;
@@ -923,8 +924,6 @@ void AirspeedModule::select_airspeed_and_publish()
 		airspeed_validated.true_airspeed_m_s = _airspeed_validator[valid_airspeed_index - 1].get_TAS();
 		airspeed_validated.calibrated_ground_minus_wind_m_s = _ground_minus_wind_CAS;
 		airspeed_validated.calibraded_airspeed_synth_m_s = get_synthetic_airspeed(airspeed_validated.throttle_filtered);
-		airspeed_validated.airspeed_derivative_filtered = _airspeed_validator[valid_airspeed_index - 1].get_airspeed_derivative();
-		airspeed_validated.pitch_filtered = _airspeed_validator[valid_airspeed_index - 1].get_pitch_filtered();
 		break;
 	}
 
