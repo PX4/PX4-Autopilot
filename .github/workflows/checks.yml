@@ -33,6 +33,7 @@ jobs:
           "validate_module_configs",
           "shellcheck_all",
           "module_documentation",
+          "check_mavlink_dialect",
         ]
     steps:
       - uses: runs-on/action@v2
