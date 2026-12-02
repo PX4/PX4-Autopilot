@@ -134,6 +134,7 @@ Please continue reading for [upgrade instructions](#upgrade-guide).
   A switch to Return is denied, and a failsafe with the Return action switches to Hold mode instead, centered around the current position.
   The same applies whenever Return cannot run, for example without a valid Home position or when an external Return mode reports that it cannot run.
   Without a rally point the check reports an error in flight whatever [COM_ARM_RTL_REQ](../advanced_config/parameter_reference.md#COM_ARM_RTL_REQ) says; the parameter only decides arming.
+  A rally point with an altitude relative to Home is skipped while Home is not set.
 
 ## Other changes
 
