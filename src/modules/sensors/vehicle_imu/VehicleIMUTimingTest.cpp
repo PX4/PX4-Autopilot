@@ -43,6 +43,7 @@
 
 #include <cmath>
 #include <deque>
+#include <limits>
 #include <vector>
 
 #include "VehicleIMU.hpp"
@@ -113,7 +114,8 @@ Result simulate(float gyro_interval_us, float accel_interval_us, float accel_pha
 			// accel read of the same FIFO read as the previous gyro (published right after it)
 			now = next_accel;
 			accel_queue.push_back(llround(next_accel));
-			next_accel = next_gyro;
+			// no further accel until the next gyro read re-arms it
+			next_accel = std::numeric_limits<double>::infinity();
 
 		} else if (shared_fifo) {
 			now = next_gyro;
@@ -179,6 +181,37 @@ TEST(VehicleIMUTiming, AccelCaughtUpLargeTimestamps)
 	EXPECT_FALSE(VehicleIMU::AccelCaughtUp(t - 1050, t, 1250.f)); // the next accel sample may still fall in the window
 	EXPECT_FALSE(VehicleIMU::AccelCaughtUp(t - 1250, t, 1250.f)); // shared FIFO: same-timestamp accel not published yet
 	EXPECT_TRUE(VehicleIMU::AccelCaughtUp(t + 5000, t, 1250.f)); // accel ahead of the gyro
+}
+
+TEST(VehicleIMUTiming, AccelWaitDelay)
+{
+	const hrt_abstime t = 100'000'000'000ULL; // last accel sample
+	const float interval = 1250.f;
+
+	EXPECT_EQ(VehicleIMU::AccelWaitDelay(t, interval, t + 300), 1050u);  // due in 950 us, + 100 us slack
+	EXPECT_EQ(VehicleIMU::AccelWaitDelay(t, interval, t + 1500), 100u);  // overdue: poll with the minimum delay
+	EXPECT_EQ(VehicleIMU::AccelWaitDelay(t, interval, t + 2500), 0u);    // overdue by one interval: give up
+	EXPECT_EQ(VehicleIMU::AccelWaitDelay(t, interval, t + 1'000'000), 0u);
+}
+
+TEST(VehicleIMUTiming, StoppedAccelStopsRescheduling)
+{
+	// The accel stops publishing after its sample at t while the gyro window waits for it. The gyro timestamp is
+	// frozen meanwhile, so only now advances: rescheduling must end within about one accel interval.
+	const hrt_abstime t = 100'000'000'000ULL;
+	const float interval = 1250.f;
+
+	hrt_abstime now = t + 500;
+	int runs = 0;
+
+	for (uint32_t delay = VehicleIMU::AccelWaitDelay(t, interval, now); (delay > 0) && (runs < 1000);
+	     delay = VehicleIMU::AccelWaitDelay(t, interval, now)) {
+		now += delay;
+		runs++;
+	}
+
+	EXPECT_LE(runs, 1 + static_cast<int>(interval / VehicleIMU::ACCEL_WAIT_SLACK_US) + 1);
+	EXPECT_LE(now, t + 2 * static_cast<hrt_abstime>(interval) + VehicleIMU::ACCEL_WAIT_SLACK_US);
 }
 
 TEST(VehicleIMUTiming, OldRuleStallsBmi088At800Hz)
