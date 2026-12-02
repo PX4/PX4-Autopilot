@@ -712,7 +712,7 @@ Specifically, setting a flag has the following consequences in PX4, if the condi
 - when armed and the mode is selected, the relevant failsafe is triggered (e.g. RC loss for the manual control requirement).
   Check the [safety page](../config/safety.md) for how to configure failsafe behavior.
   A failsafe is also triggered when the mode crashes or becomes unresponsive while it is selected, unless the mode registered a [fallback mode](#fallback-and-handover-modes) that can run.
-  If the mode sets a setpoint timeout (`timeout_ms` in [SetpointConfig](../msg_docs/SetpointConfig.md)), a failsafe is also triggered, regardless of a fallback mode, when it sends no setpoint for longer than that while the vehicle is armed and not landed.
+  If the mode sets a setpoint timeout (`timeout_ms` in [SetpointConfig](../msg_docs/SetpointConfig.md)), a failsafe is also triggered, unless the mode registered a fallback mode that can run, when it sends no setpoint for longer than that while the vehicle is armed and not landed.
   The mode can then only be selected again after another mode was selected or the vehicle disarmed.
   A mode that stops sending setpoints while it stays selected, for example after it completed and until the next mode takes over, has to set the timeout back to 0 first.
   On a fixed-wing vehicle this includes the rollout, as the vehicle only counts as landed after it.
@@ -767,7 +767,7 @@ This makes it independent of startup ordering in case of multiple external modes
 An external mode can define which mode PX4 switches to when it stops:
 
 - **Fallback mode**: set with the registration request ([RegisterExtComponentRequest](../msg_docs/RegisterExtComponentRequest.md) fields `enable_fallback_mode`, `fallback_mode`).
-  PX4 switches to this mode when the external mode crashes or becomes unresponsive while it is selected, instead of triggering a failsafe.
+  PX4 switches to this mode when the external mode crashes, becomes unresponsive or stops sending setpoints within its setpoint timeout while it is selected, instead of triggering a failsafe.
   If the fallback mode cannot run, the failsafe is triggered as without a fallback mode.
   A mode that [replaces an internal mode](#replacing-an-internal-mode) always falls back to the internal one and cannot register a fallback mode.
   While a failsafe action is active, the failsafe defines the mode and the fallback mode is not used.

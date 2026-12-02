@@ -41,6 +41,7 @@
 #include <uORB/topics/arming_check_reply.h>
 #include <uORB/topics/arming_check_request.h>
 #include <uORB/topics/mode_completed.h>
+#include <uORB/topics/setpoint_config.h>
 #include <uORB/topics/vehicle_rates_setpoint.h>
 
 static bool modeValid(uint8_t mode)
@@ -681,6 +682,90 @@ TEST(ModeManagementTest, FallbackWhenActiveModeBecomesUnresponsive)
 	ModeManagement::UpdateRequest next_update_request{};
 	mode_management.update(kVehicleType, kIsVtol, true, kLanded, reply.mode_id, reply.mode_id, now + kUpdateInterval, next_update_request);
 	EXPECT_FALSE(next_update_request.change_user_intended_nav_state);
+}
+
+TEST(ModeManagementTest, FallbackOnSetpointTimeout)
+{
+	// GIVEN: an active external mode with Position as fallback mode and a 100 ms setpoint timeout, which keeps
+	// answering the arming checks and sending setpoints
+	ExternalChecks external_checks;
+	ModeManagement mode_management{external_checks};
+	register_ext_component_request_s request = modeRequest("setpoint fallback mode", 1006);
+	request.enable_fallback_mode = true;
+	request.fallback_mode = vehicle_status_s::NAVIGATION_STATE_POSCTL;
+	const register_ext_component_reply_s reply = registerMode(mode_management, kStartTime, request);
+	ASSERT_TRUE(reply.success);
+	ASSERT_TRUE(modeValid(reply.mode_id));
+
+	uORB::Subscription arming_check_request_sub{ORB_ID(arming_check_request)};
+	uORB::Publication<arming_check_reply_s> arming_check_reply_pub{ORB_ID(arming_check_reply)};
+	uORB::Publication<vehicle_rates_setpoint_s> rates_setpoint_pub{ORB_ID(vehicle_rates_setpoint)};
+	uint8_t arming_check_request_id = 0;
+	hrt_abstime now = kStartTime;
+
+	auto step = [&](bool send_setpoints) {
+		now += kUpdateInterval;
+
+		if (send_setpoints) {
+			vehicle_rates_setpoint_s setpoint{};
+			setpoint.timestamp = hrt_absolute_time();
+			rates_setpoint_pub.publish(setpoint);
+		}
+
+		ModeManagement::UpdateRequest update_request{};
+		mode_management.update(kVehicleType, kIsVtol, true, kLanded, reply.mode_id, reply.mode_id, now, update_request);
+		mode_management.getSetpointType(reply.mode_id); // as Commander::updateControlMode()
+
+		// Keep the mode responsive, so only the setpoint timeout can trigger the fallback
+		arming_check_request_s arming_check_request;
+
+		if (arming_check_request_sub.update(&arming_check_request)) {
+			arming_check_request_id = arming_check_request.request_id;
+		}
+
+		arming_check_reply_s arming_check_reply{};
+		arming_check_reply.timestamp = hrt_absolute_time();
+		arming_check_reply.request_id = arming_check_request_id;
+		arming_check_reply.registration_id = reply.arming_check_id;
+		arming_check_reply.can_arm_and_run = true;
+		arming_check_reply_pub.publish(arming_check_reply);
+
+		return update_request;
+	};
+
+	setpoint_config_s setpoint_config{};
+	setpoint_config.timestamp = hrt_absolute_time();
+	setpoint_config.type = setpoint_config_s::TYPE_RATES;
+	setpoint_config.source_id = reply.mode_id;
+	setpoint_config.should_apply = true;
+	setpoint_config.timeout_ms = 100;
+	uORB::Publication<setpoint_config_s> setpoint_config_pub{ORB_ID(setpoint_config)};
+	setpoint_config_pub.publish(setpoint_config);
+
+	bool change_requested = false;
+
+	for (int i = 0; i < 50; ++i) {
+		change_requested |= step(true).change_user_intended_nav_state;
+	}
+
+	ASSERT_FALSE(change_requested);
+
+	// WHEN: the mode stops sending setpoints for longer than its timeout
+	ModeManagement::UpdateRequest update_request{};
+	static constexpr hrt_abstime kMaxWaitTime = 1_s;
+	const hrt_abstime setpoints_stopped = now;
+
+	while (!update_request.change_user_intended_nav_state && now < setpoints_stopped + kMaxWaitTime) {
+		update_request = step(false);
+	}
+
+	// THEN: a switch to the fallback mode is requested once the timeout expired, while the mode is still responsive
+	EXPECT_FALSE(external_checks.isUnresponsive(reply.arming_check_id));
+	EXPECT_TRUE(external_checks.setpointTimedOut(reply.arming_check_id));
+	EXPECT_TRUE(update_request.change_user_intended_nav_state);
+	EXPECT_TRUE(update_request.allow_change_while_armed);
+	EXPECT_EQ(update_request.user_intended_nav_state, vehicle_status_s::NAVIGATION_STATE_POSCTL);
+	EXPECT_GT(now, setpoints_stopped + 100_ms);
 }
 
 TEST(ModeManagementTest, NoFallbackDuringFailsafe)

@@ -438,7 +438,12 @@ void ModeManagement::update(uint8_t vehicle_type, bool is_vtol, bool armed, bool
 {
 	_external_checks.update(now);
 
-	// Run before the failsafe state machine sees the unresponsive mode and triggers its failsafe action
+	update_request.control_setpoint_update = checkConfigControlSetpointUpdates(vehicle_type, is_vtol);
+	checkSetpointTimeout(armed, landed, user_intended_nav_state, nav_state, now, update_request);
+
+	// After the timeout check, so a timed out mode switches to its fallback before the failsafe triggers.
+	// Before the registration handling, so the fallback switch postpones a registration's mode switch instead of
+	// overwriting it.
 	checkFallbackAndHandover(user_intended_nav_state, update_request);
 
 	bool allow_update_while_armed = _external_checks.allowUpdateWhileArmed();
@@ -481,8 +486,6 @@ void ModeManagement::update(uint8_t vehicle_type, bool is_vtol, bool armed, bool
 		checkUnregistrations(user_intended_nav_state, update_request);
 	}
 
-	update_request.control_setpoint_update = checkConfigControlSetpointUpdates(vehicle_type, is_vtol);
-	checkSetpointTimeout(armed, landed, user_intended_nav_state, nav_state, now, update_request);
 	checkConfigOverrides();
 }
 
@@ -495,19 +498,33 @@ void ModeManagement::checkFallbackAndHandover(uint8_t user_intended_nav_state, U
 		if (_modes.valid(i)) {
 			Modes::Mode &mode = _modes.mode(i);
 			const bool unresponsive = _external_checks.isUnresponsive(mode.arming_check_registration_id);
-			const bool became_unresponsive = unresponsive && !mode.was_unresponsive;
-			mode.was_unresponsive = unresponsive;
+			const bool setpoint_timed_out = _external_checks.setpointTimedOut(mode.arming_check_registration_id);
+			const bool unavailable = unresponsive || setpoint_timed_out;
+			const bool became_unavailable = unavailable && !mode.was_unavailable;
+			mode.was_unavailable = unavailable;
 
 			// During a failsafe action the failsafe defines the mode, and a mode change would count as user takeover
-			if (became_unresponsive && i == user_intended_nav_state && !_failsafe_action_active
+			if (became_unavailable && i == user_intended_nav_state && !_failsafe_action_active
 			    && mode.fallback_nav_state != Modes::Mode::NAV_STATE_NONE) {
-				/* EVENT
-				 * @description
-				 * The application running the mode might have crashed or the CPU load is too high.
-				 * The mode registered a fallback mode, which is used instead of the failsafe action.
-				 */
-				events::send(events::ID("commander_mode_fallback_registered"), events::Log::Critical,
-					     "External mode is unresponsive, switching to its fallback mode");
+				if (unresponsive) {
+					/* EVENT
+					 * @description
+					 * The application running the mode might have crashed or the CPU load is too high.
+					 * The mode registered a fallback mode, which is used instead of the failsafe action.
+					 */
+					events::send(events::ID("commander_mode_fallback_registered"), events::Log::Critical,
+						     "External mode is unresponsive, switching to its fallback mode");
+
+				} else {
+					/* EVENT
+					 * @description
+					 * The mode did not send a setpoint within the timeout it configured.
+					 * The mode registered a fallback mode, which is used instead of the failsafe action.
+					 */
+					events::send(events::ID("commander_mode_fallback_registered_setpoints"), events::Log::Critical,
+						     "External mode stopped sending setpoints, switching to its fallback mode");
+				}
+
 				new_nav_state = mode.fallback_nav_state;
 			}
 		}

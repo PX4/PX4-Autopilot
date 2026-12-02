@@ -98,7 +98,7 @@ public:
 		uint8_t replaces_nav_state{NAV_STATE_NONE};
 		bool unresponsive_reported{false};
 		bool setpoint_timeout_reported{false};
-		bool was_unresponsive{false};
+		bool was_unavailable{false};
 		uint8_t fallback_nav_state{NAV_STATE_NONE};
 		int arming_check_registration_id{-1};
 		int mode_executor_registration_id{-1};
