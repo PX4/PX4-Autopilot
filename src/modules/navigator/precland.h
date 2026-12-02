@@ -56,7 +56,7 @@
 
 enum class PrecLandState {
 	Start, // Starting state
-	DescendWithoutTarget, // Descend to SEARCH_ALT as long as target not seen.
+	DescendWithoutTarget, // Descend while the target is not seen, to PLD_SRCH_ALT if search is enabled, else to touchdown
 	Search, // Search for landing target
 	HorizontalApproach, // Positioning over landing target while maintaining altitude
 	DescendAboveTarget, // Stay over landing target while descending
