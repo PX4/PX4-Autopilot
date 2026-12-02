@@ -129,7 +129,6 @@ if(CONFIG_MODULES_VTOL_ATT_CONTROL)
 	px4_add_romfs_files(
 		# [13000, 13999] VTOL
 		13000_generic_vtol_standard
-		13005_levitum_p5
 		13100_generic_vtol_tiltrotor
 		13013_deltaquad
 		13014_vtol_babyshark
