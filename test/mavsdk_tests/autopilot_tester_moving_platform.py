@@ -5,9 +5,11 @@ the ground moves with it.
 """
 
 import math
-from typing import Tuple
+from typing import Any, Tuple
 
-from autopilot_tester import AutopilotTester
+from autopilot_tester import (AutopilotTester, MAV_CMD_NAV_TAKEOFF, MAV_CMD_NAV_WAYPOINT,
+                              MAV_FRAME_GLOBAL_RELATIVE_ALT, raw_mission_item)
+from geometry import CoordinateTransformation
 
 
 class AutopilotTesterMovingPlatform(AutopilotTester):
@@ -34,3 +36,22 @@ class AutopilotTesterMovingPlatform(AutopilotTester):
         assert self.poll_condition_with_timeout(tracking, timeout_s), \
             "Estimated velocity {} doesn't follow the platform velocity {}".format(
                 self.estimated_velocity_ne(), platform_ne)
+
+    def upload_takeoff_mission_here(self, altitude_m: float, takeoff_ne_m: Tuple[float, float],
+                                    waypoint_ne_m: Tuple[float, float]) -> None:
+        """Upload a mission with a takeoff and one waypoint, both relative to the current position."""
+        position = self._telemetry.position()
+        assert math.isfinite(position.latitude_deg) and math.isfinite(position.longitude_deg), \
+            "No global position"
+        ct = CoordinateTransformation(position.latitude_deg, position.longitude_deg)
+
+        def item(seq: int, command: int, north_m: float, east_m: float, current: int = 0) -> Any:
+            latitude_deg, longitude_deg = ct.global_from_local(north_m, east_m)
+            return raw_mission_item(seq, command, MAV_FRAME_GLOBAL_RELATIVE_ALT,
+                                    x=round(latitude_deg * 1e7), y=round(longitude_deg * 1e7),
+                                    z=altitude_m, current=current)
+
+        self.upload_mission_raw([
+            item(0, MAV_CMD_NAV_TAKEOFF, *takeoff_ne_m, current=1),
+            item(1, MAV_CMD_NAV_WAYPOINT, *waypoint_ne_m),
+        ])
