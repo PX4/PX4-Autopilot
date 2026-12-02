@@ -37,7 +37,7 @@ Below we look at the impact of the low pass filters.
 ## Filters
 
 The filtering pipeline for the controllers in PX4 is described below.
-The software gyro filters run in this order: dynamic notch filters (ESC RPM, then FFT), static notch filters, low-pass filter.
+The software gyro filters run in this order: ESC RPM notch filters, FFT notch filters, static notch filters, low-pass filter.
 
 ::: info
 Sampling and filtering is always performed at the full raw sensor rate (commonly 8kHz, depending on the IMU).
@@ -46,7 +46,8 @@ Sampling and filtering is always performed at the full raw sensor rate (commonly
 ### On-chip DLPF for the Gyro Sensor
 
 Most drivers bypass the on-chip gyro low-pass filter or set it to its widest bandwidth.
-Some IMUs keep an on-chip anti-alias filter enabled, such as the ICM-42688-P (585 Hz by default) and the ICM-45686.
+Some IMUs keep an on-chip anti-alias filter enabled, such as the ICM-42688-P and the ICM-45686.
+The ICM-42688-P default is 585 Hz.
 
 ### Notch Filters
 
