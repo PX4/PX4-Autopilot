@@ -38,8 +38,8 @@ set(APPS_DIR ${NUTTX_APPS_DIR})
 # NuttX build
 ###############################################################################
 
-# The NuttX libraries and apps are built by make invocations that ninja treats
-# as single opaque steps. Run them through a wrapper that adds parallel jobs.
+# The NuttX context, libraries and apps are built by make invocations that ninja
+# treats as single opaque steps. Run them through a wrapper that adds parallel jobs.
 set(NUTTX_MAKE ${CMAKE_CURRENT_SOURCE_DIR}/tools/px4_nuttx_make.sh)
 
 configure_file(${PX4_SOURCE_DIR}/platforms/nuttx/NuttX/Make.defs.in ${CMAKE_CURRENT_BINARY_DIR}/nuttx/Make.defs)
@@ -53,8 +53,8 @@ add_custom_command(
 	OUTPUT ${NUTTX_DIR}/include/nuttx/config.h
 	COMMAND ${CMAKE_COMMAND} -E copy_if_different ${CMAKE_CURRENT_BINARY_DIR}/nuttx/.config ${NUTTX_DIR}/.config
 	COMMAND ${CMAKE_COMMAND} -E copy_if_different ${CMAKE_CURRENT_BINARY_DIR}/nuttx/Make.defs ${NUTTX_DIR}/Make.defs
-	COMMAND make --no-print-directory --silent clean_context
-	COMMAND make --no-print-directory --silent pass1dep > ${CMAKE_CURRENT_BINARY_DIR}/nuttx_context.log
+	COMMAND ${NUTTX_MAKE} --no-print-directory --silent clean_context
+	COMMAND ${NUTTX_MAKE} --no-print-directory --silent pass1dep > ${CMAKE_CURRENT_BINARY_DIR}/nuttx_context.log
 	DEPENDS
 		${CMAKE_CURRENT_BINARY_DIR}/nuttx/Make.defs
 		${CMAKE_CURRENT_BINARY_DIR}/nuttx/.config
