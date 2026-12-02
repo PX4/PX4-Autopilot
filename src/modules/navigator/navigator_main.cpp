@@ -47,7 +47,7 @@
 #include "navigator.h"
 
 #include <float.h>
-#include <sys/stat.h>
+#include <unistd.h>
 
 #include <dataman_client/DatamanClient.hpp>
 #include <drivers/drv_hrt.h>
@@ -142,6 +142,9 @@ Navigator::Navigator() :
 #endif //CONFIG_MODE_NAVIGATOR_VTOL_TAKEOFF
 	_land(this),
 	_precland(this),
+#if defined(CONFIG_MODULES_VISION_TARGET_ESTIMATOR) && CONFIG_MODULES_VISION_TARGET_ESTIMATOR
+	_prec_takeoff(this),
+#endif // CONFIG_MODULES_VISION_TARGET_ESTIMATOR
 	_rtl(this),
 	_course(this)
 #if CONFIG_NAVIGATOR_ADSB
@@ -166,6 +169,17 @@ Navigator::Navigator() :
 			_navigation_mode_array[i]->initialize();
 		}
 	}
+
+#if CONFIG_NAVIGATOR_GEOFENCE_AVOIDANCE
+	// Node budget is fixed until reboot, as the planner buffers are allocated once here.
+	int32_t gf_avoid_nodes = 0;
+	param_get(param_find("GF_AVOID_NODES"), &gf_avoid_nodes);
+
+	if (!_geofence_avoidance_planner.init(gf_avoid_nodes)) {
+		PX4_ERR("geofence avoidance alloc failed (%" PRId32 " nodes), disabled", gf_avoid_nodes);
+	}
+
+#endif // CONFIG_NAVIGATOR_GEOFENCE_AVOIDANCE
 
 	_handle_back_trans_dec_mss = param_find("VT_B_DEC_MSS");
 
@@ -222,9 +236,7 @@ void Navigator::run()
 {
 
 	/* Try to load the geofence file if it exists. */
-	struct stat buffer;
-
-	if (stat(GEOFENCE_FILENAME, &buffer) == 0) {
+	if (access(GEOFENCE_FILENAME, F_OK) == 0) {
 		PX4_INFO("Loading geofence from %s", GEOFENCE_FILENAME);
 		_geofence.loadFromFile(GEOFENCE_FILENAME);
 	}
@@ -238,7 +250,7 @@ void Navigator::run()
 	reset_position_setpoint(_reposition_triplet.next);
 
 	/* wakeup source(s) */
-	px4_pollfd_struct_t fds[3] {};
+	px4_pollfd_struct_t fds[4] {};
 
 	/* Setup of loop */
 	fds[0].fd = _local_pos_sub;
@@ -247,15 +259,22 @@ void Navigator::run()
 	fds[1].events = POLLIN;
 	fds[2].fd = _mission_sub;
 	fds[2].events = POLLIN;
+	fds[3].fd = ORB_SUB_INVALID;
+	fds[3].events = POLLIN;
 
 	uint32_t geofence_id{0};
 	mission_s mission{};
 	bool mission_received{false};
+	hrt_abstime last_navigator_update{0};
 
-	/* rate-limit position subscription to 20 Hz / 50 ms */
-	orb_set_interval(_local_pos_sub, 50);
+	// Keep normal Navigator work at the existing 20 Hz local-position cadence.
+	static constexpr hrt_abstime kNavigatorUpdatePeriod{50_ms};
+	orb_set_interval(_local_pos_sub, static_cast<unsigned>(kNavigatorUpdatePeriod / 1_ms));
 
 	while (!should_exit()) {
+
+		// Poll Dataman only while the full-mission cache has a pending read.
+		fds[3].fd = _mission_route_cache.fullMissionResponseSubscription();
 
 		/* wait for up to 1000ms for data */
 		int pret = px4_poll(&fds[0], (sizeof(fds) / sizeof(fds[0])), 1000);
@@ -272,8 +291,17 @@ void Navigator::run()
 
 		perf_begin(_loop_perf);
 
-		orb_copy(ORB_ID(vehicle_local_position), _local_pos_sub, &_local_pos);
-		orb_copy(ORB_ID(vehicle_status), _vehicle_status_sub, &_vstatus);
+		const bool navigator_input_updated = (fds[0].revents & POLLIN)
+						     || (fds[1].revents & POLLIN)
+						     || (fds[2].revents & POLLIN);
+		const bool minimum_update_due = hrt_elapsed_time(&last_navigator_update) >= kNavigatorUpdatePeriod;
+		const bool run_navigator_update = navigator_input_updated || minimum_update_due;
+
+		if (run_navigator_update) {
+			last_navigator_update = hrt_absolute_time();
+			orb_copy(ORB_ID(vehicle_local_position), _local_pos_sub, &_local_pos);
+			orb_copy(ORB_ID(vehicle_status), _vehicle_status_sub, &_vstatus);
+		}
 
 		if (fds[2].revents & POLLIN) {
 			if (orb_copy(ORB_ID(mission), _mission_sub, &mission) == PX4_OK) {
@@ -291,9 +319,15 @@ void Navigator::run()
 			_mission_route_cache.update(mission);
 		}
 
+		// Cache-only wakeups advance the load without running Navigator at Dataman rate.
+		if (!run_navigator_update) {
+			perf_end(_loop_perf);
+			continue;
+		}
+
 		/* gps updated */
-		if (_gps_pos_sub.updated()) {
-			_gps_pos_sub.copy(&_gps_pos);
+		if (_vehicle_gnss_sub.updated()) {
+			_vehicle_gnss_sub.copy(&_vehicle_gnss);
 		}
 
 		/* global position updated */
@@ -329,6 +363,12 @@ void Navigator::run()
 		_fw_lateral_guidance_status_sub.update();
 		_takeoff_status_sub.update();
 		_home_pos_sub.update(&_home_pos);
+
+		vtol_vehicle_status_s vtol_vehicle_status{};
+
+		if (_vtol_vehicle_status_sub.update(&vtol_vehicle_status)) {
+			_front_transition_inhibited = vtol_vehicle_status.fixed_wing_system_failure;
+		}
 
 		// Handle Vehicle commands
 		int vehicle_command_updates = 0;
@@ -375,7 +415,9 @@ void Navigator::run()
 
 				position_setpoint.alt = PX4_ISFINITE(cmd.param7) ? cmd.param7 : get_global_position()->alt;
 
-				if (geofence_allows_position(position_setpoint)) {
+				const bool emergency_allows_position = geofence_emer_allows_position(position_setpoint);
+
+				if (emergency_allows_position && geofence_cont_allows_position(position_setpoint)) {
 					position_setpoint_triplet_s *rep = get_reposition_triplet();
 					position_setpoint_triplet_s *curr = get_position_setpoint_triplet();
 
@@ -512,10 +554,15 @@ void Navigator::run()
 
 					_time_loitering_after_gf_breach = 0; // a manual reposition unlatches the post-breach loiter state
 
-				} else {
-					mavlink_log_critical(&_mavlink_log_pub, "Reposition is outside geofence\t");
+				} else if (!emergency_allows_position) {
+					mavlink_log_critical(&_mavlink_log_pub, "Reposition is outside the emergency geofence\t");
 					events::send(events::ID("navigator_reposition_outside_geofence"), {events::Log::Error, events::LogInternal::Info},
-						     "Reposition is outside geofence");
+						     "Reposition is outside the emergency geofence");
+
+				} else {
+					mavlink_log_critical(&_mavlink_log_pub, "Reposition is outside the contingency geofence\t");
+					events::send(events::ID("navigator_reposition_outside_cont_geofence"), {events::Log::Error, events::LogInternal::Info},
+						     "Reposition is outside the contingency geofence");
 				}
 
 				// CMD_DO_REPOSITION is acknowledged by commander
@@ -536,13 +583,20 @@ void Navigator::run()
 					position_setpoint.lon = get_global_position()->lon;
 					position_setpoint.alt = new_alt;
 
-					if (geofence_allows_position(position_setpoint)) {
+					const bool emergency_allows_position = geofence_emer_allows_position(position_setpoint);
+
+					if (emergency_allows_position && geofence_cont_allows_position(position_setpoint)) {
 						_course.set_altitude(new_alt);
 
-					} else {
-						mavlink_log_critical(&_mavlink_log_pub, "Altitude change is outside geofence\t");
+					} else if (!emergency_allows_position) {
+						mavlink_log_critical(&_mavlink_log_pub, "Altitude change is outside the emergency geofence\t");
 						events::send(events::ID("navigator_course_change_altitude_outside_geofence"), {events::Log::Error, events::LogInternal::Info},
-							     "Altitude change is outside geofence");
+							     "Altitude change is outside the emergency geofence");
+
+					} else {
+						mavlink_log_critical(&_mavlink_log_pub, "Altitude change is outside the contingency geofence\t");
+						events::send(events::ID("navigator_course_change_altitude_outside_cont_geofence"), {events::Log::Error, events::LogInternal::Info},
+							     "Altitude change is outside the contingency geofence");
 					}
 
 					// DO_CHANGE_ALTITUDE is acknowledged by commander
@@ -562,7 +616,9 @@ void Navigator::run()
 					// Wait for vehicle_status before handling the next command, otherwise the setpoint could be overwritten
 					_wait_for_vehicle_status_timestamp = hrt_absolute_time();
 
-					if (geofence_allows_position(position_setpoint)) {
+					const bool emergency_allows_position = geofence_emer_allows_position(position_setpoint);
+
+					if (emergency_allows_position && geofence_cont_allows_position(position_setpoint)) {
 						position_setpoint_triplet_s *rep = get_reposition_triplet();
 						position_setpoint_triplet_s *curr = get_position_setpoint_triplet();
 
@@ -611,10 +667,15 @@ void Navigator::run()
 
 						_time_loitering_after_gf_breach = 0; // a manual reposition unlatches the post-breach loiter state
 
-					} else {
-						mavlink_log_critical(&_mavlink_log_pub, "Altitude change is outside geofence\t");
+					} else if (!emergency_allows_position) {
+						mavlink_log_critical(&_mavlink_log_pub, "Altitude change is outside the emergency geofence\t");
 						events::send(events::ID("navigator_change_altitude_outside_geofence"), {events::Log::Error, events::LogInternal::Info},
-							     "Altitude change is outside geofence");
+							     "Altitude change is outside the emergency geofence");
+
+					} else {
+						mavlink_log_critical(&_mavlink_log_pub, "Altitude change is outside the contingency geofence\t");
+						events::send(events::ID("navigator_change_altitude_outside_cont_geofence"), {events::Log::Error, events::LogInternal::Info},
+							     "Altitude change is outside the contingency geofence");
 					}
 
 					// DO_CHANGE_ALTITUDE is acknowledged by commander
@@ -629,15 +690,17 @@ void Navigator::run()
 				// param2: target bearing [deg, 0=north]
 				const bool control_course = (lroundf(cmd.param1) == 0);
 
-				if (_vstatus.vehicle_type == vehicle_status_s::VEHICLE_TYPE_FIXED_WING
-				    && _navigation_mode == &_course && control_course && PX4_ISFINITE(cmd.param2)) {
+				const bool course_supported = _vstatus.vehicle_type == vehicle_status_s::VEHICLE_TYPE_FIXED_WING
+							      || _vstatus.vehicle_type == vehicle_status_s::VEHICLE_TYPE_ROVER;
+
+				if (course_supported && _navigation_mode == &_course && control_course && PX4_ISFINITE(cmd.param2)) {
 					float course_rad = cmd.param2 * M_DEG_TO_RAD_F;
 
 					if (_course.set_course(course_rad)) {
 						result = vehicle_command_ack_s::VEHICLE_CMD_RESULT_ACCEPTED;
 					}
 
-					// DENIED if not FW, not in course mode, not correct heading type, or no positioning available
+					// DENIED if not FW or rover, not in course mode, not correct heading type, or no positioning available
 				}
 
 				publish_vehicle_command_ack(cmd, result);
@@ -655,7 +718,9 @@ void Navigator::run()
 				// Wait for vehicle_status before handling the next command, otherwise the setpoint could be overwritten
 				_wait_for_vehicle_status_timestamp = hrt_absolute_time();
 
-				if (geofence_allows_position(position_setpoint)) {
+				const bool emergency_allows_position = geofence_emer_allows_position(position_setpoint);
+
+				if (emergency_allows_position && geofence_cont_allows_position(position_setpoint)) {
 					position_setpoint_triplet_s *rep = get_reposition_triplet();
 					rep->current.type = position_setpoint_s::SETPOINT_TYPE_LOITER;
 					rep->current.loiter_radius = get_default_loiter_rad();
@@ -686,8 +751,11 @@ void Navigator::run()
 
 					_time_loitering_after_gf_breach = 0; // a manual reposition unlatches the post-breach loiter state
 
+				} else if (!emergency_allows_position) {
+					mavlink_log_critical(&_mavlink_log_pub, "Orbit is outside the emergency geofence");
+
 				} else {
-					mavlink_log_critical(&_mavlink_log_pub, "Orbit is outside geofence");
+					mavlink_log_critical(&_mavlink_log_pub, "Orbit is outside the contingency geofence");
 				}
 
 			} else if (cmd.command == vehicle_command_s::VEHICLE_CMD_DO_FIGUREEIGHT &&
@@ -703,7 +771,9 @@ void Navigator::run()
 				// Wait for vehicle_status before handling the next command, otherwise the setpoint could be overwritten
 				_wait_for_vehicle_status_timestamp = hrt_absolute_time();
 
-				if (geofence_allows_position(position_setpoint)) {
+				const bool emergency_allows_position = geofence_emer_allows_position(position_setpoint);
+
+				if (emergency_allows_position && geofence_cont_allows_position(position_setpoint)) {
 					position_setpoint_triplet_s *rep = get_reposition_triplet();
 					rep->current.type = position_setpoint_s::SETPOINT_TYPE_LOITER;
 					rep->current.loiter_minor_radius = fabsf(get_default_loiter_rad());
@@ -738,8 +808,11 @@ void Navigator::run()
 
 					_time_loitering_after_gf_breach = 0; // a manual reposition unlatches the post-breach loiter state
 
+				} else if (!emergency_allows_position) {
+					mavlink_log_critical(&_mavlink_log_pub, "Figure 8 is outside the emergency geofence");
+
 				} else {
-					mavlink_log_critical(&_mavlink_log_pub, "Figure 8 is outside geofence");
+					mavlink_log_critical(&_mavlink_log_pub, "Figure 8 is outside the contingency geofence");
 				}
 
 #endif // CONFIG_FIGURE_OF_EIGHT
@@ -771,12 +844,20 @@ void Navigator::run()
 				// The yaw setpoint generation is handled by FlightTaskAuto.
 				rep->current.yaw = NAN;
 
-				if (PX4_ISFINITE(cmd.param5) && PX4_ISFINITE(cmd.param6)) {
+				const bool takeoff_position_valid = PX4_ISFINITE(cmd.param5) && PX4_ISFINITE(cmd.param6)
+								    && (fabs(cmd.param5) > DBL_EPSILON || fabs(cmd.param6) > DBL_EPSILON);
+
+				// Fixed-wing: without a takeoff position, a finite yaw field is the course to continue on after the climbout.
+				// A takeoff position takes precedence, as many senders leave an unused yaw field at 0.
+				const bool hold_course = PX4_ISFINITE(cmd.param4) && !takeoff_position_valid
+							 && _vstatus.vehicle_type == vehicle_status_s::VEHICLE_TYPE_FIXED_WING;
+
+				if (takeoff_position_valid) {
 					rep->current.lat = cmd.param5;
 					rep->current.lon = cmd.param6;
 
 				} else {
-					// If one of them is non-finite set the current global position as target
+					// Use the current position for missing or zero-initialized coordinates
 					rep->current.lat = get_global_position()->lat;
 					rep->current.lon = get_global_position()->lon;
 
@@ -790,8 +871,10 @@ void Navigator::run()
 				rep->next.valid = false;
 
 				// Fixed-wing: vehicle will takeoff towards these coordinates and establish on a loiter there
-				_takeoff.setLoiterPosition(matrix::Vector2d(cmd.param5, cmd.param6));
+				_takeoff.setLoiterPosition(hold_course ? matrix::Vector2d(static_cast<double>(NAN), static_cast<double>(NAN))
+							   : matrix::Vector2d(cmd.param5, cmd.param6));
 				_takeoff.setLoiterAltitudeAmsl(cmd.param7);
+				_takeoff.setHoldCourse(hold_course ? matrix::wrap_pi(math::radians(cmd.param4)) : NAN);
 
 				// CMD_NAV_TAKEOFF is acknowledged by commander
 
@@ -801,9 +884,8 @@ void Navigator::run()
 
 				_vtol_takeoff.setTransitionAltitudeAbsolute(cmd.param7);
 
-				if (std::fabs(cmd.param2 - 3.0f) < FLT_EPSILON) { // Specified transition direction
-					_vtol_takeoff.setTransitionDirection(cmd.param4);
-				}
+				// Specified transition direction, otherwise NAN to head for the loiter location
+				_vtol_takeoff.setTransitionDirection(std::fabs(cmd.param2 - 3.0f) < FLT_EPSILON ? cmd.param4 : NAN);
 
 				// after the transition the vehicle will establish on a loiter at this position
 				_vtol_takeoff.setLoiterLocation(matrix::Vector2d(cmd.param5, cmd.param6));
@@ -1019,6 +1101,7 @@ void Navigator::run()
 		case vehicle_status_s::NAVIGATION_STATE_ACRO:
 		case vehicle_status_s::NAVIGATION_STATE_ALTCTL:
 		case vehicle_status_s::NAVIGATION_STATE_ALTITUDE_CRUISE:
+		case vehicle_status_s::NAVIGATION_STATE_MANUAL_PARKING:
 		case vehicle_status_s::NAVIGATION_STATE_POSCTL:
 		case vehicle_status_s::NAVIGATION_STATE_DESCEND:
 		case vehicle_status_s::NAVIGATION_STATE_TERMINATION:
@@ -1071,6 +1154,11 @@ void Navigator::run()
 			publish_position_setpoint_triplet();
 		}
 
+#if defined(CONFIG_MODULES_VISION_TARGET_ESTIMATOR) && CONFIG_MODULES_VISION_TARGET_ESTIMATOR
+		// Publish the triplet before the status that allows FlightTask to use it.
+		_prec_takeoff.publish_status();
+#endif // CONFIG_MODULES_VISION_TARGET_ESTIMATOR
+
 		if (_mission_result_updated) {
 			publish_mission_result();
 		}
@@ -1102,15 +1190,31 @@ void Navigator::run()
 			// Add granularity with more status values / user messages if needed.
 
 			switch (planner_status) {
+			case PlannerStatus::BudgetExceeded:
+				// Fence is valid, but larger than the node budget configured with GF_AVOID_NODES
+				mavlink_log_warning(&_mavlink_log_pub, "Geofence too large for Return avoidance (needs %d of %d nodes), Return will fly directly\t",
+						    _geofence_avoidance_planner.requiredNodes(), _geofence_avoidance_planner.maxNodes());
+				/* EVENT
+				 * @description
+				 * The geofence needs more graph nodes than configured with <param>GF_AVOID_NODES</param>.
+				 * Return will fly directly to its destination, ignoring the geofence.
+				 * Increase <param>GF_AVOID_NODES</param> to at least the required count (reboot required),
+				 * or set it to 0 to disable geofence avoidance in Return.
+				 */
+				events::send<uint16_t, uint16_t>(events::ID("rtl_avoidance_budget_exceeded"), {events::Log::Warning, events::LogInternal::Info},
+								 "Geofence too large for Return avoidance (needs {1} of {2} nodes), Return will fly directly",
+								 (uint16_t)_geofence_avoidance_planner.requiredNodes(), (uint16_t)_geofence_avoidance_planner.maxNodes());
+				break;
+
 			// Failure in building fence graph / path. Collapse to one generic user message. Add granularity if needed.
-			case PlannerStatus::BudgetExceeded: // TODO make this more specific now that it is more likely
 			case PlannerStatus::OutOfRange:
 			case PlannerStatus::Degenerate:
 			case PlannerStatus::DijkstraFailed:
-				mavlink_log_warning(&_mavlink_log_pub, "Geofence data invalid (code %d), RTL will fly directly\t",
+				mavlink_log_warning(&_mavlink_log_pub, "Geofence data invalid (code %d), Return will fly directly\t",
 						    (int) planner_status);
 				events::send<uint8_t>(events::ID("rtl_avoidance_build_failed"), {events::Log::Warning, events::LogInternal::Info},
-						      "Geofence data invalid (code {1}), RTL will fly directly", (uint8_t)planner_status);
+						      "Geofence data invalid (code {1}), Return will fly directly",
+						      (uint8_t)planner_status);
 				break;
 
 			default:
@@ -1124,21 +1228,21 @@ void Navigator::run()
 			const PlannerStatus planner_status = _geofence_avoidance_planner.status();
 
 			if (planner_status == PlannerStatus::DestinationInvalid) {
-				mavlink_log_warning(&_mavlink_log_pub, "RTL destination invalid, not updating\t");
+				mavlink_log_warning(&_mavlink_log_pub, "Return destination invalid, not updating\t");
 				events::send(
 					events::ID("rtl_destination_invalid"),
 					events::LogLevels(events::Log::Warning, events::LogInternal::Info),
-					"RTL destination invalid, not updating"
+					"Return destination invalid, not updating"
 				);
 				_geofence_avoidance_planner.resetStatus();
 			}
 
 			if (planner_status == PlannerStatus::DestinationBreachesGeofence) {
-				mavlink_log_warning(&_mavlink_log_pub, "RTL destination breaches geofence, will fly directly\t");
+				mavlink_log_warning(&_mavlink_log_pub, "Return destination breaches geofence, will fly directly\t");
 				events::send(
 					events::ID("rtl_destination_breaches"),
 					events::LogLevels(events::Log::Warning, events::LogInternal::Info),
-					"RTL destination breaches geofence, will fly directly"
+					"Return destination breaches geofence, will fly directly"
 				);
 				_geofence_avoidance_planner.resetStatus();
 			}
@@ -1162,7 +1266,6 @@ void Navigator::geofence_breach_check()
 	}
 
 	if (hrt_elapsed_time(&_last_geofence_check) > GEOFENCE_CHECK_INTERVAL_US) {
-
 		double current_latitude = _global_pos.lat;
 		double current_longitude = _global_pos.lon;
 		float current_altitude = _global_pos.alt;
@@ -1172,12 +1275,12 @@ void Navigator::geofence_breach_check()
 
 		// relying on raw gps is questionable already, but at least check the basics
 		const bool raw_gps_valid =
-			hrt_elapsed_time(&_gps_pos.timestamp) < 2_s && _gps_pos.fix_type >= 2;
+			hrt_elapsed_time(&_vehicle_gnss.timestamp) < 2_s && _vehicle_gnss.receiver.fix_type >= 2;
 
 		if (_geofence.getSource() == Geofence::GF_SOURCE_GPS) {
-			current_latitude = _gps_pos.latitude_deg;
-			current_longitude = _gps_pos.longitude_deg;
-			current_altitude = _gps_pos.altitude_msl_m;
+			current_latitude = _vehicle_gnss.receiver.latitude;
+			current_longitude = _vehicle_gnss.receiver.longitude;
+			current_altitude = _vehicle_gnss.receiver.altitude_msl;
 
 			have_valid_position_for_breach_check = raw_gps_valid;
 		}
@@ -1189,18 +1292,26 @@ void Navigator::geofence_breach_check()
 		if (_time_loitering_after_gf_breach > 0) {
 			// while loitering after a breach, only allow new triggers to be set, never cleared.
 			// Prevents the reposition center from walking outward when the vehicle hovers at the fence boundary.
-			_geofence_result.geofence_max_dist_triggered |= !_geofence.isCloserThanMaxDistToHome(current_latitude,
+			_geofence_result.geofence_emer_max_dist_triggered |= !_geofence.isCloserThanMaxDistToHome(current_latitude,
 					current_longitude, current_altitude);
-			_geofence_result.geofence_max_alt_triggered |= !_geofence.isBelowMaxAltitude(current_altitude);
-			_geofence_result.geofence_custom_fence_triggered |= !_geofence.isInsidePolygonOrCircle(current_latitude,
+			_geofence_result.geofence_emer_max_alt_triggered |= !_geofence.isBelowMaxAltitude(current_altitude);
+			_geofence_result.geofence_emer_custom_fence_triggered |= !_geofence.isInsidePolygonOrCircle(current_latitude,
 					current_longitude, current_altitude);
+			_geofence_result.geofence_cont_max_dist_triggered |= !_geofence.isCloserThanContMaxDistToHome(current_latitude,
+					current_longitude);
+			_geofence_result.geofence_cont_custom_fence_triggered |= !_geofence.isInsideContGeofence(current_latitude,
+					current_longitude);
 
 		} else {
-			_geofence_result.geofence_max_dist_triggered = !_geofence.isCloserThanMaxDistToHome(current_latitude,
+			_geofence_result.geofence_emer_max_dist_triggered = !_geofence.isCloserThanMaxDistToHome(current_latitude,
 					current_longitude, current_altitude);
-			_geofence_result.geofence_max_alt_triggered = !_geofence.isBelowMaxAltitude(current_altitude);
-			_geofence_result.geofence_custom_fence_triggered = !_geofence.isInsidePolygonOrCircle(current_latitude,
+			_geofence_result.geofence_emer_max_alt_triggered = !_geofence.isBelowMaxAltitude(current_altitude);
+			_geofence_result.geofence_emer_custom_fence_triggered = !_geofence.isInsidePolygonOrCircle(current_latitude,
 					current_longitude, current_altitude);
+			_geofence_result.geofence_cont_max_dist_triggered = !_geofence.isCloserThanContMaxDistToHome(current_latitude,
+					current_longitude);
+			_geofence_result.geofence_cont_custom_fence_triggered = !_geofence.isInsideContGeofence(current_latitude,
+					current_longitude);
 		}
 
 		const auto now = hrt_absolute_time();
@@ -1208,15 +1319,30 @@ void Navigator::geofence_breach_check()
 		_last_geofence_check = now;
 
 		_geofence_result.timestamp = now;
-		_geofence_result.geofence_action = _geofence.getGeofenceAction();
+		_geofence_result.geofence_emer_action = _geofence.getGeofenceAction();
+		_geofence_result.geofence_cont_action = _geofence.getContGeofenceAction();
 
-		const bool breach = _geofence_result.geofence_max_dist_triggered
-				    || _geofence_result.geofence_max_alt_triggered
-				    || _geofence_result.geofence_custom_fence_triggered;
+		const bool breach_emergency = _geofence_result.geofence_emer_max_dist_triggered
+					      || _geofence_result.geofence_emer_max_alt_triggered
+					      || _geofence_result.geofence_emer_custom_fence_triggered;
+		const bool breach_contingency = _geofence_result.geofence_cont_max_dist_triggered
+						|| _geofence_result.geofence_cont_custom_fence_triggered;
 
-		if (breach) {
-			if (!_geofence_reposition_sent && global_position_valid && _vstatus.arming_state == vehicle_status_s::ARMING_STATE_ARMED
-			    && _geofence.getGeofenceAction() == geofence_result_s::GF_ACTION_LOITER) {
+		// For the Hold action Navigator sets where to hold, once per breach. The emergency and the contingency
+		// geofence each ask for their own breach: a pilot who takes over after the contingency geofence Hold
+		// and flies on is held again at the emergency geofence.
+		const bool can_hold = global_position_valid && _vstatus.arming_state == vehicle_status_s::ARMING_STATE_ARMED;
+		const bool hold_emergency = breach_emergency && !_geofence_emer_reposition_sent && can_hold
+					    && _geofence_result.geofence_emer_action == geofence_result_s::GF_ACTION_LOITER;
+		const bool hold_contingency = breach_contingency && !_geofence_cont_reposition_sent && can_hold
+					      && _geofence_result.geofence_cont_action == geofence_result_s::GF_ACTION_LOITER;
+
+		if (hold_emergency || hold_contingency) {
+
+			// A vehicle that already holds after the contingency geofence breach keeps that position.
+			// Holding where it then breaches the emergency geofence would move it out, for example when
+			// it overshoots while braking or turning.
+			if (_time_loitering_after_gf_breach == 0) {
 
 				const position_setpoint_s current = get_position_setpoint_triplet()->current;
 				double loiter_center_lat = _global_pos.lat;
@@ -1242,13 +1368,13 @@ void Navigator::geofence_breach_check()
 				rep->current.acceptance_radius = get_acceptance_radius();
 				rep->current.cruising_speed = get_cruising_speed();
 
-				_geofence_reposition_sent = true;
 				_time_loitering_after_gf_breach = now;
 			}
-
-		} else {
-			_geofence_reposition_sent = false;
 		}
+
+		// Remembered until the breach ends, so that the next breach holds again.
+		_geofence_emer_reposition_sent = breach_emergency && (_geofence_emer_reposition_sent || hold_emergency);
+		_geofence_cont_reposition_sent = breach_contingency && (_geofence_cont_reposition_sent || hold_contingency);
 
 		_geofence_result_pub.publish(_geofence_result);
 	}
@@ -1266,7 +1392,7 @@ int Navigator::task_spawn(int argc, char *argv[])
 	desc.task_id = px4_task_spawn_cmd("navigator",
 					  SCHED_DEFAULT,
 					  SCHED_PRIORITY_NAVIGATION,
-					  PX4_STACK_ADJUSTED(2230),
+					  PX4_STACK_ADJUSTED(3584),
 					  (px4_main_t)&run_trampoline,
 					  (char *const *)argv);
 
@@ -1452,6 +1578,25 @@ void Navigator::check_traffic()
 	_detect_and_avoid.on_active();
 }
 #endif // CONFIG_NAVIGATOR_ADSB
+
+bool Navigator::fw_climbout_completed(float fallback_altitude_amsl)
+{
+	if (_pos_sp_triplet.current.type != position_setpoint_s::SETPOINT_TYPE_TAKEOFF) {
+		// no takeoff is being flown, for example because the mode was entered while already in air,
+		// so the mode manager does not report anything and the altitude decides as it did before
+		return _global_pos.alt >= fallback_altitude_amsl;
+	}
+
+	fixed_wing_takeoff_status_s fixed_wing_takeoff_status;
+
+	if (_fw_takeoff_status_sub.copy(&fixed_wing_takeoff_status)) {
+		// the report has to be newer than the setpoint, as it could otherwise still refer to a previous takeoff
+		return fixed_wing_takeoff_status.climbout_completed
+		       && fixed_wing_takeoff_status.timestamp > _pos_sp_triplet.timestamp;
+	}
+
+	return false;
+}
 
 bool Navigator::abort_landing()
 {
@@ -1688,7 +1833,7 @@ void Navigator::publish_vehicle_command(vehicle_command_s &vehicle_command)
 
 void Navigator::publish_distance_sensor_mode_request()
 {
-	// Send request to enable distance sensor when in the landing phase of a mission or RTL
+	// Send request to enable distance sensor when in the landing phase of a mission or Return
 	if (((_navigation_mode == &_rtl) && _rtl.isLanding()) || ((_navigation_mode == &_mission) && _mission.isLanding())) {
 
 		if (_distance_sensor_mode_change_request_pub.get().request_on_off !=
@@ -1763,13 +1908,27 @@ Navigator::stop_capturing_images()
 	}
 }
 
-bool Navigator::geofence_allows_position(const vehicle_global_position_s &pos)
+bool Navigator::geofence_emer_allows_position(const vehicle_global_position_s &pos)
 {
 	if ((_geofence.getGeofenceAction() != geofence_result_s::GF_ACTION_NONE) &&
 	    (_geofence.getGeofenceAction() != geofence_result_s::GF_ACTION_WARN)) {
 
 		if (PX4_ISFINITE(pos.lat) && PX4_ISFINITE(pos.lon) && PX4_ISFINITE(pos.alt)) {
 			return _geofence.checkPointAgainstAllGeofences(pos.lat, pos.lon, pos.alt);
+		}
+	}
+
+	return true;
+}
+
+bool Navigator::geofence_cont_allows_position(const vehicle_global_position_s &pos)
+{
+	if ((_geofence.getContGeofenceAction() != geofence_result_s::GF_ACTION_NONE) &&
+	    (_geofence.getContGeofenceAction() != geofence_result_s::GF_ACTION_WARN)) {
+
+		if (PX4_ISFINITE(pos.lat) && PX4_ISFINITE(pos.lon)) {
+			return _geofence.isCloserThanContMaxDistToHome(pos.lat, pos.lon)
+			       && _geofence.isInsideContGeofence(pos.lat, pos.lon);
 		}
 	}
 
@@ -1783,16 +1942,19 @@ float Navigator::geofence_avoidance_margin() const
 	// If re-using the enlarged polygons for a predictive geofence failsafe feature, additionally ensure
 	// that the margin is large enough to turn around / stop / carry out the desired failsafe action in time.
 
+	// Return also keeps the contingency geofence margin, so its route does not trigger GF_CONT_ACTION.
+	const float contingency_margin = _geofence.getContGeofencePlanMargin();
+
 	if (_vstatus.is_vtol || _vstatus.vehicle_type == vehicle_status_s::VEHICLE_TYPE_FIXED_WING) {
 
 		// Use FW loiter radius even for VTOL in MC -- changing the
 		// margin on transition is confusing and RTLing in MC as a VTOL
 		// is a very rare edge case
-		return get_default_loiter_rad();
+		return contingency_margin + get_default_loiter_rad();
 	}
 
 	// MC, rover, unspecified
-	return 2.0f * get_default_acceptance_radius();
+	return contingency_margin + 2.0f * get_default_acceptance_radius();
 }
 #endif // CONFIG_NAVIGATOR_GEOFENCE_AVOIDANCE
 
@@ -1883,7 +2045,7 @@ int Navigator::print_usage(const char *reason)
 		R"DESCR_STR(
 ### Description
 Module that is responsible for autonomous flight modes. This includes missions (read from dataman),
-takeoff and RTL.
+takeoff and Return.
 It is also responsible for geofence violation checking.
 
 ### Implementation

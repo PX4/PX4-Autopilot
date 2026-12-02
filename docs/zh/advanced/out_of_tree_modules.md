@@ -1,7 +1,6 @@
 # 外部模块（Out-of-Tree）
 
-外部模块为开发人员提供了一种便捷的机制，可以管理/分组他们想要添加（或更新）PX4 固件的专有模块。
-外部模块可以使用与内部模块相同的includes，并可以通过uORB与内部模块交互。
+外部模块为开发人员提供了一种便捷的机制，可以管理/分组他们想要添加（或更新）PX4 固件的专有模块。外部模块可以使用与内部模块相同的includes，并可以通过uORB与内部模块交互。
 
 本主题说明如何将外部（“out of tree”）模块添加到 PX4 编译中。
 
@@ -72,6 +71,7 @@ The uORB topic headers are generated in `<build_dir>/uORB/topics/`, and the mess
 generated in `<build_dir>/msg/topics_sources/`.
 
 The new uORB messages can be used like any other uORB message as described [here](../middleware/uorb.md#adding-a-new-topic).
+To bridge them to ROS 2, see [uXRCE-DDS: Out-of-Tree Messages](../middleware/uxrce_dds.md#out-of-tree-messages).
 
 :::warning
 The out-of-tree uORB message definitions cannot have the same name as any of the normal uORB messages.

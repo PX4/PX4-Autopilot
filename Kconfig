@@ -19,6 +19,8 @@ menu "Toolchain"
             bool "qurt"
         config PLATFORM_ROS2
             bool "ros2"
+        config PLATFORM_ZEPHYR
+            bool "zephyr"
     endchoice
 
     config BOARD_PLATFORM
@@ -27,6 +29,7 @@ menu "Toolchain"
         default "posix" if PLATFORM_POSIX
         default "qurt" if PLATFORM_QURT
         default "ros2" if PLATFORM_ROS2
+        default "zephyr" if PLATFORM_ZEPHYR
 
     config BOARD_LOCKSTEP
         bool "Force enable lockstep"
@@ -138,6 +141,15 @@ config BOARD_ETHERNET
     help
         flag to indicate that ethernet is enabled
 
+config BOARD_HAS_RID_EEPROM
+    bool "Remote ID identity EEPROM"
+    default n
+    depends on PLATFORM_NUTTX && SYSTEMCMDS_MTD
+    help
+        Enable persistent Open Drone ID Basic ID storage on boards with
+        an MTD_ID EEPROM partition. Includes the ODID_BID_SRC parameter
+        and the MAVLink/DroneCAN locked identity paths.
+
 config BOARD_CRYPTO
     bool "Crypto support"
     help
@@ -168,10 +180,27 @@ config BOARD_SECUREBOOT_KEY
         The environment variable BOARD_SECUREBOOT_KEY overrides this
         value at build time.
 
+config BOARD_MCUBOOT_IMGTOOL_ARGS
+    string "MCUboot imgtool sign arguments"
+    help
+        When set, imgtool sign runs over the built .bin and writes
+        <config>.signed.bin next to it, the image with the MCUboot
+        header and TLV trailer the on-target bootloader expects. The
+        value is passed verbatim to imgtool sign: header size, slot
+        size, alignment and padding. It must match the MCUboot build
+        on the target and the board linker script. A signing key is
+        not part of this value; set BOARD_MCUBOOT_KEY in the
+        environment when configuring the build to pass one (relative
+        paths resolve from the repo root). Requires the imgtool Python
+        package (Tools/setup/requirements.txt); without it CMake warns
+        and skips the signed image.
+
 config BOARD_PROTECTED
     bool "Memory protection"
     help
         Enable memory protection via MPU/MMU
+
+osource "boards/$(VENDOR)/$(MODEL)/Kconfig"
 
 menu "Serial ports"
 
@@ -221,8 +250,17 @@ endmenu
 menu "File paths"
 
     config BOARD_ROOT_PATH
-        string "PX4 Root file path"
+        string "PX4 storage path (writable: logs, parameters, dataman)"
         default "/fs/microsd"
+
+    config BOARD_FS_ROOT_PATH
+        string "PX4 filesystem root that MAVLink FTP serves"
+        default BOARD_ROOT_PATH
+        help
+            The directory MAVLink FTP treats as its root. Defaults to the storage path,
+            which keeps FTP confined to it. Set it to a parent of the storage path to
+            expose read-only data alongside, as NuttX does by serving / with the SD card
+            mounted under it.
 
     config BOARD_PARAM_FILE
         string "Parameter file"
@@ -256,7 +294,7 @@ source "src/templates/Kconfig"
 endmenu
 
 menu "platforms"
-depends on PLATFORM_QURT || PLATFORM_POSIX || PLATFORM_NUTTX
+depends on PLATFORM_QURT || PLATFORM_POSIX || PLATFORM_NUTTX || PLATFORM_ZEPHYR
 source "platforms/Kconfig"
 endmenu
 

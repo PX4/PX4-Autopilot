@@ -51,6 +51,7 @@
 #include <lib/adsb/AdsbConflict.h>
 #include <lib/adsb/ConflictTracker.h>
 #include <lib/adsb/DaaEncodedId.h>
+#include <lib/failure_injection/FailureInjection.hpp>
 #include <px4_platform_common/module_params.h>
 #include <px4_platform_common/time.h>
 #include <uORB/Publication.hpp>
@@ -202,6 +203,8 @@ private:
 	uORB::Subscription _traffic_sub {ORB_ID(transponder_report)};
 	AdsbConflict _adsb_conflict_detector;
 
+	failure_injection::Config _failure_config;
+
 	daa_ownship_ids_s _ownship_ids{};
 
 	void refresh_ownship_ids();
@@ -246,9 +249,9 @@ private:
 #else
 		(ParamInt<px4::params::NAV_TRAFF_AVOID>) _param_nav_traff_avoid,
 #endif // CONFIG_NAVIGATOR_ADSB_F3442
-		(ParamInt<px4::params::ADSB_ICAO_ID>) _vehicle_adsb_icao,
-		(ParamInt<px4::params::ADSB_ICAO_ID_2>) _vehicle_adsb_icao_2,
-		(ParamInt<px4::params::ADSB_CALLSIGN_1>) _vehicle_adsb_callsign_1,
-		(ParamInt<px4::params::ADSB_CALLSIGN_2>) _vehicle_adsb_callsign_2
+		(ParamInt<px4::params::ADSB_ICAO_ID>) _param_adsb_icao_id,
+		(ParamInt<px4::params::ADSB_ICAO_ID_2>) _param_adsb_icao_id_2,
+		(ParamInt<px4::params::ADSB_CALLSIGN_1>) _param_adsb_callsign_1,
+		(ParamInt<px4::params::ADSB_CALLSIGN_2>) _param_adsb_callsign_2
 	)
 };

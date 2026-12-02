@@ -33,10 +33,11 @@
 /**
  * @file mission_route_cache.cpp
  *
- * Navigator-owned cache of the dataman-backed data RTL destination selection
- * needs. It preloads the rally (safe) points and the published mission land
- * item asynchronously, so RTL can evaluate destinations without blocking
- * Navigator on dataman or SD-card reads.
+ * Dataman-backed Provider for mission-route planning. It composes the optional
+ * full-mission cache with the published mission land item and safe-point caches so
+ * the planner can scan route geometry without blocking Navigator on dataman or
+ * SD-card reads. Normal mission execution can keep using smaller sliding caches;
+ * use this cache when a caller needs access to the full route.
  *
  * @author Jonas Perolini <jonspero@me.com>
  */
@@ -47,26 +48,22 @@
 
 #include <px4_platform_common/log.h>
 
+MissionRouteCache::MissionRouteCache(orb_advert_t *mavlink_log_pub)
+	: _full_mission_cache(mavlink_log_pub)
+{
+}
+
+MissionRouteCache::~MissionRouteCache() = default;
+
 void MissionRouteCache::update(const mission_s &mission)
 {
+	_full_mission_cache.update(mission);
 	updateMissionLandItemCache(mission);
 	updateSafePointCache(mission);
 }
 
-void MissionRouteCache::invalidate()
-{
-	_mission_land = {};
-	_dataman_cache_land_item.invalidate();
-
-	resetSafePointCacheState(true);
-}
-
 bool MissionRouteCache::missionLandItemCacheFullyLoaded() const
 {
-	if (_mission_land.index < 0 || _mission_land.index >= _mission_land.count) {
-		return false;
-	}
-
 	mission_item_s land_item;
 
 	if (!_dataman_cache_land_item.loadWait(static_cast<dm_item_t>(_mission_land.dataman_id),
@@ -82,17 +79,13 @@ bool MissionRouteCache::missionLandItemCacheFullyLoaded() const
 
 bool MissionRouteCache::safePointCacheFullyLoaded() const
 {
-	// Validate against the set currently being loaded.
-	if (_safe_point.read_stats.num_items == 0) {
-		return true;
-	}
-
 	mission_item_s safe_point_item;
 
 	// A miss means async preloading did not finish cleanly.
 	for (int32_t index = 0; index < _safe_point.read_stats.num_items; ++index) {
 		if (!_dataman_cache_safepoint.loadWait(static_cast<dm_item_t>(_safe_point.read_stats.dataman_id), index,
-						       reinterpret_cast<uint8_t *>(&safe_point_item), sizeof(safe_point_item), 0)) {
+						       reinterpret_cast<uint8_t *>(&safe_point_item), sizeof(safe_point_item),
+						       kCacheOnlyLoadWait)) {
 			return false;
 		}
 	}
@@ -100,50 +93,44 @@ bool MissionRouteCache::safePointCacheFullyLoaded() const
 	return true;
 }
 
-bool MissionRouteCache::safePointCacheMatchesReadStats() const
-{
-	const SafePointState &state = _safe_point;
-
-	// Comparing the opaque id alone is not enough
-	// because it can be reused across different safe-point sets
-	return state.ready
-	       && state.cached_source_id == state.source_id
-	       && state.cached_stats.opaque_id == state.read_stats.opaque_id
-	       && state.cached_stats.num_items == state.read_stats.num_items
-	       && state.cached_stats.dataman_id == state.read_stats.dataman_id;
-}
-
-void MissionRouteCache::publishSafePointCache()
-{
-	// Only call after a successful (re)build.
-	_safe_point.cached_stats = _safe_point.read_stats;
-	_safe_point.cached_source_id = _safe_point.source_id;
-}
-
-void MissionRouteCache::resetSafePointCacheState(bool clear_source_identity)
+void MissionRouteCache::resetSafePointCacheState()
 {
 	// Drop any in-flight response before resetting the local state machine.
 	_dataman_client_safepoint.abortCurrentOperation();
 	_dataman_cache_safepoint.invalidate();
 
-	const uint32_t source_id = clear_source_identity ? 0 : _safe_point.source_id;
-	const uint8_t source_dataman_id = clear_source_identity ? static_cast<uint8_t>(DM_KEY_SAFE_POINTS_0) :
-					  _safe_point.source_dataman_id;
+	const uint32_t source_id = _safe_point.source_id;
+	const uint8_t source_dataman_id = _safe_point.source_dataman_id;
 	_safe_point = {};
 	_safe_point.source_id = source_id;
 	_safe_point.source_dataman_id = source_dataman_id;
 }
 
+bool MissionRouteCache::missionItemsReady(const mission_s &mission) const
+{
+	return _full_mission_cache.missionItemsReady(mission);
+}
+
+int MissionRouteCache::missionCount() const
+{
+	return _full_mission_cache.missionCount();
+}
+
+const mission_item_s *MissionRouteCache::missionItem(int index) const
+{
+	return _full_mission_cache.missionItem(index);
+}
+
 int MissionRouteCache::safePointCount() const
 {
-	return safePointsReady() ? _safe_point.cached_stats.num_items : 0;
+	return safePointsReady() ? _safe_point.read_stats.num_items : 0;
 }
 
 bool MissionRouteCache::loadSafePointItem(int index, mission_item_s &safe_point_item) const
 {
 	return safePointsReady()
-	       && index >= 0 && index < _safe_point.cached_stats.num_items
-	       && _dataman_cache_safepoint.loadWait(static_cast<dm_item_t>(_safe_point.cached_stats.dataman_id), index,
+	       && index >= 0 && index < _safe_point.read_stats.num_items
+	       && _dataman_cache_safepoint.loadWait(static_cast<dm_item_t>(_safe_point.read_stats.dataman_id), index,
 			       reinterpret_cast<uint8_t *>(&safe_point_item), sizeof(safe_point_item),
 			       kCacheOnlyLoadWait);
 }
@@ -171,21 +158,33 @@ bool MissionRouteCache::getMissionLandItem(int32_t &index, mission_item_s &land_
 	return true;
 }
 
+bool MissionRouteCache::loadMissionItem(const mission_s &mission, int32_t index, mission_item_s &mission_item) const
+{
+	const mission_item_s *item = missionItemsReady(mission) ? missionItem(index) : nullptr;
+
+	if (item == nullptr) {
+		return false;
+	}
+
+	mission_item = *item;
+	return true;
+}
+
+void MissionRouteCache::syncMissionItem(const mission_s &mission, int32_t index, const mission_item_s &mission_item)
+{
+	_full_mission_cache.syncMissionItem(mission, index, mission_item);
+}
+
 void MissionRouteCache::updateMissionLandItemCache(const mission_s &mission)
 {
 	MissionLandState &state = _mission_land;
 	const hrt_abstime now = hrt_absolute_time();
 	// Trust the published land_index, no mission rescanning.
-	const bool valid_dataman_id = mission.mission_dataman_id == DM_KEY_WAYPOINTS_OFFBOARD_0
-				      || mission.mission_dataman_id == DM_KEY_WAYPOINTS_OFFBOARD_1;
+	const bool valid_dataman_id = mission_route::isMissionDatamanIdValid(mission.mission_dataman_id);
 	const bool valid_land_index = mission.land_index >= 0 && mission.land_index < mission.count;
 	const int32_t land_index = (valid_dataman_id && valid_land_index) ? mission.land_index : -1;
-	const bool mission_land_changed = mission.mission_id != state.mission_id
-					  || mission.count != state.count
-					  || mission.mission_dataman_id != state.dataman_id
-					  || land_index != state.index;
 
-	if (mission_land_changed) {
+	if (!missionLandMatchesCache(mission) || land_index != state.index) {
 		state = {};
 		state.mission_id = mission.mission_id;
 		state.dataman_id = mission.mission_dataman_id;
@@ -194,15 +193,11 @@ void MissionRouteCache::updateMissionLandItemCache(const mission_s &mission)
 		_dataman_cache_land_item.invalidate();
 
 		if (valid_land_index && !valid_dataman_id) {
-			PX4_ERR("Mission land cache: invalid dataman id");
+			PX4_ERR("Land cache: bad dataman id");
 		}
 
-		if (state.index >= 0) {
-			state.validation_pending = queueMissionLandItem();
-
-			if (!state.validation_pending) {
-				state.retry.scheduleRetry(now);
-			}
+		if (state.index >= 0 && !queueMissionLandItem()) {
+			state.retry.scheduleRetry(now);
 		}
 	}
 
@@ -212,19 +207,17 @@ void MissionRouteCache::updateMissionLandItemCache(const mission_s &mission)
 		return;
 	}
 
-	if (state.validation_pending) {
+	if (!state.retry.scheduled()) {
 		if (_dataman_cache_land_item.isLoading()) {
 			return;
 		}
-
-		state.validation_pending = false;
 
 		if (missionLandItemCacheFullyLoaded()) {
 			state.ready = true;
 			state.retry.clear();
 
 		} else {
-			PX4_WARN("Mission land cache retry");
+			PX4_WARN("Land cache retry");
 			_dataman_cache_land_item.invalidate();
 			state.retry.scheduleRetry(now);
 		}
@@ -232,9 +225,7 @@ void MissionRouteCache::updateMissionLandItemCache(const mission_s &mission)
 	} else if (state.retry.due(now)) {
 		_dataman_cache_land_item.invalidate();
 
-		state.validation_pending = queueMissionLandItem();
-
-		if (state.validation_pending) {
+		if (queueMissionLandItem()) {
 			state.retry.retry_at = 0;
 
 		} else {
@@ -245,17 +236,11 @@ void MissionRouteCache::updateMissionLandItemCache(const mission_s &mission)
 
 bool MissionRouteCache::queueMissionLandItem()
 {
-	const MissionLandState &state = _mission_land;
-
-	if (state.index < 0) {
-		return false;
-	}
-
-	if (_dataman_cache_land_item.load(static_cast<dm_item_t>(state.dataman_id), state.index)) {
+	if (_dataman_cache_land_item.load(static_cast<dm_item_t>(_mission_land.dataman_id), _mission_land.index)) {
 		return true;
 	}
 
-	PX4_WARN("Mission land cache retry");
+	PX4_WARN("Land cache retry");
 	return false;
 }
 
@@ -268,13 +253,14 @@ void MissionRouteCache::updateSafePointCache(const mission_s &mission)
 		// A new safe-point source makes any in-flight read and cached items stale.
 		state.source_id = mission.safe_points_id;
 		state.source_dataman_id = mission.safepoint_dataman_id;
-		resetSafePointCacheState(false);
+		resetSafePointCacheState();
 	}
 
 	switch (state.dataman_state) {
 	case SafePointDatamanState::kUpdateRequestWait:
-		if (state.update_requested && hrt_absolute_time() >= state.retry.retry_at) {
-			state.update_requested = false;
+
+		// Only a reset clears ready, so read_stats never changes while the cache is ready.
+		if (!state.ready && hrt_absolute_time() >= state.retry.retry_at) {
 			state.dataman_state = SafePointDatamanState::kRead;
 		}
 
@@ -315,17 +301,7 @@ void MissionRouteCache::updateSafePointCache(const mission_s &mission)
 			break;
 		}
 
-		// The RAM cache already holds this exact set, skip the rebuild.
-		if (safePointCacheMatchesReadStats()) {
-			state.dataman_state = SafePointDatamanState::kUpdateRequestWait;
-			state.ready = true;
-			state.retry.clear();
-			break;
-		}
-
-		// Cache miss, rebuild the cache from the new read state.
-		state.ready = false;
-
+		// Rebuild the RAM cache from the new read state.
 		_dataman_cache_safepoint.invalidate();
 
 		if (_dataman_cache_safepoint.size() != state.read_stats.num_items) {
@@ -353,7 +329,6 @@ void MissionRouteCache::updateSafePointCache(const mission_s &mission)
 
 		} else {
 			// Zero safe points is still a valid ready state.
-			publishSafePointCache();
 			state.dataman_state = SafePointDatamanState::kUpdateRequestWait;
 			state.ready = true;
 			state.retry.clear();
@@ -369,7 +344,6 @@ void MissionRouteCache::updateSafePointCache(const mission_s &mission)
 		}
 
 		if (safePointCacheFullyLoaded()) {
-			publishSafePointCache();
 			state.dataman_state = SafePointDatamanState::kUpdateRequestWait;
 			state.ready = true;
 			state.retry.clear();
@@ -380,23 +354,22 @@ void MissionRouteCache::updateSafePointCache(const mission_s &mission)
 
 		break;
 
-	case SafePointDatamanState::kError:
-	default: {
+	case SafePointDatamanState::kError: {
 			// resetSafePointCacheState() clears the backoff, so save it first.
-			const RetryBackoff retry = state.retry;
-
-			if (state.dataman_state == SafePointDatamanState::kError) {
-				PX4_WARN("Safe point cache retry");
-
-			} else {
-				PX4_ERR("Safe point cache state invalid");
-			}
-
-			resetSafePointCacheState(false);
+			const mission_route::CacheRetryBackoff retry = state.retry;
+			PX4_WARN("Safe point cache retry");
+			resetSafePointCacheState();
 			state.retry = retry;
 			state.retry.scheduleRetry(hrt_absolute_time());
 
 			break;
 		}
 	}
+}
+
+bool MissionRouteCache::missionLandMatchesCache(const mission_s &mission) const
+{
+	return _mission_land.mission_id == mission.mission_id
+	       && _mission_land.count == mission.count
+	       && _mission_land.dataman_id == mission.mission_dataman_id;
 }
