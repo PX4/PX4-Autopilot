@@ -465,9 +465,14 @@ add_custom_command(
 	VERBATIM
 	)
 
+# Generate in a target of its own: custom commands of the library would wait for
+# everything the library depends on, e.g. the NuttX context.
+add_custom_target(uorb_sources DEPENDS ${uorb_sources} ${msg_source_out_path}/uORBTopics.cpp
+	${uorb_message_fields_cpp_file} ${uorb_message_fields_header_file})
+
 add_library(uorb_msgs ${uorb_headers} ${msg_out_path}/uORBTopics.hpp ${uorb_sources} ${msg_source_out_path}/uORBTopics.cpp ${uorb_message_fields_cpp_file})
 target_link_libraries(uorb_msgs PRIVATE m)
-add_dependencies(uorb_msgs prebuild_targets uorb_headers)
+add_dependencies(uorb_msgs prebuild_targets uorb_headers uorb_sources)
 
 if(CONFIG_LIB_CDRSTREAM)
 	set(uorb_cdr_idl)
