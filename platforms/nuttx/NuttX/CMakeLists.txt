@@ -57,7 +57,7 @@ endif()
 
 # inflate .config
 add_custom_command(
-	OUTPUT ${NUTTX_DIR}/.config
+	OUTPUT ${NUTTX_DIR}/.config ${CMAKE_CURRENT_BINARY_DIR}/nuttx/.config
 	COMMAND ${CMAKE_COMMAND} -E copy_if_different ${CMAKE_CURRENT_BINARY_DIR}/nuttx/Make.defs ${NUTTX_DIR}/Make.defs
 	COMMAND cat ${NUTTX_DEFCONFIG} ${EXTRA_NUTTX_CONFIG_FILE} > ${NUTTX_DIR}/.config
 	COMMAND ${CMAKE_COMMAND} -E copy_if_different ${NUTTX_DEFCONFIG} ${NUTTX_DIR}/defconfig
@@ -73,6 +73,9 @@ add_custom_command(
 )
 
 # context (.config -> include/nuttx/config.h, include/nuttx/version.h, dirlinks)
+# Depend on the .config of this build rather than the one in the NuttX tree:
+# generating config.h marks the latter "-dirty" in CONFIG_BASE_DEFCONFIG, which
+# would leave this step out of date and rebuild everything on every build.
 add_custom_command(
 	OUTPUT ${NUTTX_DIR}/include/nuttx/config.h ${NUTTX_DIR}/include/arch/chip
 	COMMAND ${CMAKE_COMMAND} -E copy_if_different ${CMAKE_CURRENT_BINARY_DIR}/nuttx/.config ${NUTTX_DIR}/.config
@@ -81,7 +84,7 @@ add_custom_command(
 	COMMAND make --no-print-directory --silent pass1dep > ${CMAKE_CURRENT_BINARY_DIR}/nuttx_context.log
 	DEPENDS
 		${CMAKE_CURRENT_BINARY_DIR}/nuttx/Make.defs
-		${NUTTX_DIR}/.config
+		${CMAKE_CURRENT_BINARY_DIR}/nuttx/.config
 	WORKING_DIRECTORY ${NUTTX_DIR}
 	#USES_TERMINAL
 )
