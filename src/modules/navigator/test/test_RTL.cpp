@@ -209,7 +209,6 @@ struct StopAtCurrentPositionCase {
 	const char *test_name;
 	bool is_vtol;
 	uint8_t vehicle_type;
-	bool lands;
 };
 
 } // namespace
@@ -3266,10 +3265,9 @@ class RTLStopAtCurrentPositionTest :
 {
 };
 
-// WHY: RTL_TYPE 5 without a rally point stops where the vehicle is, so the destination altitude is the
-// airborne altitude. A fixed-wing landing there would flare in the air.
-// WHAT: A pure fixed-wing circles above the stop instead of landing; the other vehicles land there.
-TEST_P(RTLStopAtCurrentPositionTest, RallyPointReturnWithoutRallyPointLandsOnlyVehiclesThatCanHover)
+// WHY: RTL_TYPE 5 without a rally point stops where the vehicle is, which is not an approved landing spot.
+// WHAT: Every vehicle type holds above the stop instead of landing, whatever RTL_LAND_DELAY is.
+TEST_P(RTLStopAtCurrentPositionTest, RallyPointReturnWithoutRallyPointHoldsEveryVehicleType)
 {
 	const StopAtCurrentPositionCase &test_case = GetParam();
 
@@ -3308,7 +3306,7 @@ TEST_P(RTLStopAtCurrentPositionTest, RallyPointReturnWithoutRallyPointLandsOnlyV
 	ASSERT_EQ(_rtl.rtlTypeForTest(), RTL::RtlType::RTL_DIRECT);
 	const position_setpoint_s &current = _navigator.get_position_setpoint_triplet()->current;
 
-	for (int cycle = 0; (cycle < 20) && (current.type != position_setpoint_s::SETPOINT_TYPE_LAND); ++cycle) {
+	for (int cycle = 0; cycle < 20; ++cycle) {
 		ASSERT_TRUE(current.valid);
 		setPosition(current.lat, current.lon, current.alt);
 
@@ -3322,32 +3320,30 @@ TEST_P(RTLStopAtCurrentPositionTest, RallyPointReturnWithoutRallyPointLandsOnlyV
 		_rtl.on_active();
 	}
 
-	// THEN: Vehicles that can hover land at the stop, a pure fixed-wing circles above it indefinitely
+	// THEN: it holds at the stop indefinitely, whatever RTL_LAND_DELAY is: a landing there would be at an
+	// unplanned spot. A fixed-wing climbs to its return altitude first and loiters RTL_DESCEND_ALT above the stop,
+	// a hovering vehicle is already at its destination and stays at its altitude.
+	float descend_alt = NAN;
+	param_get(param_find("RTL_DESCEND_ALT"), &descend_alt);
+	const bool is_fixed_wing = test_case.vehicle_type == vehicle_status_s::VEHICLE_TYPE_FIXED_WING;
+	const float hold_alt = is_fixed_wing ? stop.alt + descend_alt : stop.alt;
+	navigator_mission_item_s mission_item{};
+	uORB::Subscription{ORB_ID(navigator_mission_item)}.copy(&mission_item);
 	EXPECT_NEAR(current.lat, stop.lat, 1e-7);
 	EXPECT_NEAR(current.lon, stop.lon, 1e-7);
-
-	if (test_case.lands) {
-		EXPECT_EQ(current.type, position_setpoint_s::SETPOINT_TYPE_LAND);
-
-	} else {
-		float descend_alt = NAN;
-		param_get(param_find("RTL_DESCEND_ALT"), &descend_alt);
-		navigator_mission_item_s mission_item{};
-		uORB::Subscription{ORB_ID(navigator_mission_item)}.copy(&mission_item);
-		EXPECT_EQ(current.type, position_setpoint_s::SETPOINT_TYPE_LOITER);
-		EXPECT_FLOAT_EQ(current.alt, stop.alt + descend_alt);
-		EXPECT_EQ(mission_item.nav_cmd, NAV_CMD_LOITER_UNLIMITED);
-	}
+	EXPECT_EQ(current.type, position_setpoint_s::SETPOINT_TYPE_LOITER);
+	EXPECT_FLOAT_EQ(current.alt, hold_alt);
+	EXPECT_EQ(mission_item.nav_cmd, NAV_CMD_LOITER_UNLIMITED);
 }
 
 INSTANTIATE_TEST_SUITE_P(
 	RTL,
 	RTLStopAtCurrentPositionTest,
 	::testing::Values(
-		StopAtCurrentPositionCase{"FixedWing", false, vehicle_status_s::VEHICLE_TYPE_FIXED_WING, false},
-		StopAtCurrentPositionCase{"Multicopter", false, vehicle_status_s::VEHICLE_TYPE_ROTARY_WING, true},
-		StopAtCurrentPositionCase{"VtolFixedWing", true, vehicle_status_s::VEHICLE_TYPE_FIXED_WING, true},
-		StopAtCurrentPositionCase{"VtolRotaryWing", true, vehicle_status_s::VEHICLE_TYPE_ROTARY_WING, true}),
+		StopAtCurrentPositionCase{"FixedWing", false, vehicle_status_s::VEHICLE_TYPE_FIXED_WING},
+		StopAtCurrentPositionCase{"Multicopter", false, vehicle_status_s::VEHICLE_TYPE_ROTARY_WING},
+		StopAtCurrentPositionCase{"VtolFixedWing", true, vehicle_status_s::VEHICLE_TYPE_FIXED_WING},
+		StopAtCurrentPositionCase{"VtolRotaryWing", true, vehicle_status_s::VEHICLE_TYPE_ROTARY_WING}),
 	[](const ::testing::TestParamInfo<RTLStopAtCurrentPositionTest::ParamType> &param_info)
 {
 	return std::string(param_info.param.test_name);
@@ -3492,16 +3488,16 @@ TEST_F(RTLGeofenceAvoidanceTest, Type6UsesDirectRallyEstimateWhileHomeHasADetour
 #endif // CONFIG_NAVIGATOR_GEOFENCE_AVOIDANCE
 
 // WHY: A stop that never lands must not count a landing in the remaining time estimate.
-// WHAT: The RTL_TYPE 5 stop of a pure fixed-wing has the same estimate with RTL_LAND_DELAY 0 as with -1.
-TEST_F(RTLTest, RallyPointReturnWithoutRallyPointEstimatesNoFixedWingLanding)
+// WHAT: The RTL_TYPE 5 stop of a multicopter has the same estimate with RTL_LAND_DELAY 0 as with -1.
+TEST_F(RTLTest, RallyPointReturnWithoutRallyPointEstimatesNoLanding)
 {
-	// GIVEN: RTL_TYPE 5 with no rally point, while a pure fixed-wing flies 2 km from home
+	// GIVEN: RTL_TYPE 5 with no rally point, while a multicopter flies 2 km from home
 	int32_t rtl_type = 5; // RTL_TYPE_SAFE_POINT_DIRECT
 	param_set(param_find("RTL_TYPE"), &rtl_type);
 	loadSafePointsIntoRouteCache({});
 
 	const PositionYawSetpoint stop = makePositionYawSetpointFromOffset(kBaseLat, kBaseLon, 2000.f, 0.f, kAlt + 100.f);
-	publishVehicleStatus(false, vehicle_status_s::VEHICLE_TYPE_FIXED_WING);
+	publishVehicleStatus(false, vehicle_status_s::VEHICLE_TYPE_ROTARY_WING);
 	publishGlobalPosition(stop.lat, stop.lon, stop.alt);
 	publishLandDetected(false);
 

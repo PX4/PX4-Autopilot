@@ -188,7 +188,7 @@ private:
 	 */
 	bool geofenceAvoidanceActive() const;
 
-	/** RTL_LAND_DELAY, or indefinite where a pure fixed-wing cannot land. */
+	/** RTL_LAND_DELAY, or indefinite without a destination, where there is no approved spot to land at. */
 	float landDelay(const bool destination_is_current_position) const;
 
 	void setLoiterPosition();
