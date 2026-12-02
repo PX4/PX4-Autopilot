@@ -76,6 +76,13 @@ fi
 # External compass IST8310 on I2C1
 ist8310 -X -b 1 -R 10 start
 
+# Safety plug on PWM10, only needed when COM_SAFETY_MODE requires a physical switch.
+# This runs after the airframe defaults are applied, and before pwm_out and dshot claim the pin.
+if param compare COM_SAFETY_MODE 1 2
+then
+	safety_button start
+fi
+
 # Start an external PWM generator
 if param greater PCA9685_EN_BUS 0
 then
