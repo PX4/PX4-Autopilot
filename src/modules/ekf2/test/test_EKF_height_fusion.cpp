@@ -663,6 +663,7 @@ TEST_F(EkfHeightFusionTest, changeEkfOriginAlt)
 
 	const float alt_increment = 4478.f;
 	const float pos_z_prev = _ekf->getPosition()(2);
+	const float hagl_prev = _ekf->getHagl();
 	const uint8_t hagl_reset_count_prev = _ekf->get_hagl_reset_count();
 	_ekf->setEkfGlobalOrigin(lat, lon, alt + alt_increment);
 
@@ -672,6 +673,7 @@ TEST_F(EkfHeightFusionTest, changeEkfOriginAlt)
 	uint8_t z_reset_counter;
 	_ekf->get_posD_reset(&delta_z, &z_reset_counter);
 	EXPECT_NEAR(delta_z, _ekf->getPosition()(2) - pos_z_prev, 0.01f);
+	EXPECT_NEAR(_ekf->getHagl(), hagl_prev, 0.01f);
 	EXPECT_EQ(_ekf->get_hagl_reset_count(), hagl_reset_count_prev);
 
 	_sensor_simulator.runSeconds(10);
