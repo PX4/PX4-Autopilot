@@ -34,6 +34,7 @@
 #ifndef CONSTRAINED_FLASH
 
 #include "ModeManagement.hpp"
+#include "ModeUtil/conversions.hpp"
 #include "ModeUtil/setpoint_types.hpp"
 
 #include <px4_platform_common/events.h>
@@ -514,13 +515,19 @@ void ModeManagement::checkFallbackAndHandover(uint8_t user_intended_nav_state, U
 
 	// External Mode Handover
 	// An executor in charge decides itself what follows a completed mode
+	// During a failsafe action the failsafe defines the mode. The message is still consumed,
+	// so the handover does not happen late once the failsafe ends.
 	mode_completed_s mode_completed;
 
-	if (_mode_completed_sub.update(&mode_completed) && mode_completed.enable_handover_mode
+	if (_mode_completed_sub.update(&mode_completed) && !_failsafe_action_active && mode_completed.enable_handover_mode
 	    && mode_completed.nav_state == user_intended_nav_state && _modes.valid(user_intended_nav_state)
 	    && _mode_executor_in_charge == ModeExecutors::AUTOPILOT_EXECUTOR_ID && new_nav_state == Modes::Mode::NAV_STATE_NONE) {
 		if (mode_completed.handover_mode < vehicle_status_s::NAVIGATION_STATE_MAX) {
-			PX4_DEBUG("Mode %i completed, switching to handover mode %i", user_intended_nav_state, mode_completed.handover_mode);
+			events::send<events::px4::enums::navigation_mode_t, events::px4::enums::navigation_mode_t>(
+				events::ID("commander_mode_handover"), events::Log::Info,
+				"Mode {1} completed, switching to handover mode {2}",
+				mode_util::navigation_mode(user_intended_nav_state),
+				mode_util::navigation_mode(mode_completed.handover_mode));
 			new_nav_state = mode_completed.handover_mode;
 
 		} else {

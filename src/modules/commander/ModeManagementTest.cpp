@@ -544,6 +544,7 @@ constexpr bool kLanded = false;
 // The tests step ModeManagement on simulated time, so the arming check timeouts take no real time.
 // Starts later than the first arming check request interval, as in a running system.
 constexpr hrt_abstime kStartTime = 10_s;
+// Commander's loop rate (COMMANDER_MONITORING_INTERVAL), so the timeouts are checked as often as on a vehicle
 constexpr hrt_abstime kUpdateInterval = 10_ms;
 
 register_ext_component_reply_s registerMode(ModeManagement &mode_management, hrt_abstime now,
@@ -614,6 +615,41 @@ TEST(ModeManagementTest, HandoverOnModeCompletion)
 	EXPECT_EQ(update_request.user_intended_nav_state, vehicle_status_s::NAVIGATION_STATE_AUTO_LOITER);
 }
 
+TEST(ModeManagementTest, NoHandoverDuringFailsafe)
+{
+	// GIVEN: an active external mode, no executor in charge, and an active failsafe
+	ExternalChecks external_checks;
+	ModeManagement mode_management{external_checks};
+	const register_ext_component_reply_s reply = registerMode(mode_management, kStartTime,
+			modeRequest("failsafe handover mode", 1005));
+	ASSERT_TRUE(reply.success);
+	ASSERT_TRUE(modeValid(reply.mode_id));
+	mode_management.setFailsafeState(true);
+
+	// WHEN: the mode reports completion with Hold as handover mode, and the failsafe clears afterwards
+	mode_completed_s mode_completed{};
+	mode_completed.timestamp = hrt_absolute_time();
+	mode_completed.result = mode_completed_s::RESULT_SUCCESS;
+	mode_completed.nav_state = reply.mode_id;
+	mode_completed.enable_handover_mode = true;
+	mode_completed.handover_mode = vehicle_status_s::NAVIGATION_STATE_AUTO_LOITER;
+	uORB::Publication<mode_completed_s> mode_completed_pub{ORB_ID(mode_completed)};
+	mode_completed_pub.publish(mode_completed);
+
+	ModeManagement::UpdateRequest failsafe_update_request{};
+	mode_management.update(kVehicleType, kIsVtol, true, kLanded, reply.mode_id, reply.mode_id, kStartTime + kUpdateInterval,
+			       failsafe_update_request);
+
+	mode_management.setFailsafeState(false);
+	ModeManagement::UpdateRequest after_failsafe_update_request{};
+	mode_management.update(kVehicleType, kIsVtol, true, kLanded, reply.mode_id, reply.mode_id, kStartTime + 2 * kUpdateInterval,
+			       after_failsafe_update_request);
+
+	// THEN: no switch is requested, neither during the failsafe nor late once it cleared
+	EXPECT_FALSE(failsafe_update_request.change_user_intended_nav_state);
+	EXPECT_FALSE(after_failsafe_update_request.change_user_intended_nav_state);
+}
+
 TEST(ModeManagementTest, FallbackWhenActiveModeBecomesUnresponsive)
 {
 	// GIVEN: an active external mode registered with Position as fallback mode, which never answers arming checks
@@ -627,6 +663,7 @@ TEST(ModeManagementTest, FallbackWhenActiveModeBecomesUnresponsive)
 	ASSERT_TRUE(modeValid(reply.mode_id));
 
 	// WHEN: running armed updates until the mode is flagged unresponsive (a few seconds after registration)
+	// A new mode is flagged unresponsive after 11 missed arming check requests, 300 ms apart (~3.3 s)
 	static constexpr hrt_abstime kMaxWaitTime = 6_s;
 	hrt_abstime now = kStartTime;
 	ModeManagement::UpdateRequest update_request{};
@@ -659,6 +696,7 @@ TEST(ModeManagementTest, NoFallbackDuringFailsafe)
 	mode_management.setFailsafeState(true);
 
 	// WHEN: running armed updates until well after the mode is flagged unresponsive
+	// A new mode is flagged unresponsive after 11 missed arming check requests, 300 ms apart (~3.3 s)
 	static constexpr hrt_abstime kWaitTime = 5_s;
 	bool change_requested = false;
 

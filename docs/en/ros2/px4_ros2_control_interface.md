@@ -770,12 +770,13 @@ An external mode can define which mode PX4 switches to when it stops:
   PX4 switches to this mode when the external mode crashes or becomes unresponsive while it is selected, instead of triggering a failsafe.
   If the fallback mode cannot run, the failsafe is triggered as without a fallback mode.
   A mode that [replaces an internal mode](#replacing-an-internal-mode) always falls back to the internal one and cannot register a fallback mode.
+  While a failsafe action is active, the failsafe defines the mode and the fallback mode is not used.
 - **Handover mode**: set with the completion message ([ModeCompleted](../msg_docs/ModeCompleted.md) fields `enable_handover_mode`, `handover_mode`), so the mode can choose it depending on how it completed.
   PX4 switches to this mode when no mode executor is in charge.
   When an executor is in charge, it decides which mode comes next and the handover mode is ignored.
+  While a failsafe action is active, the failsafe defines the mode and the handover mode is not used.
 
 Both switches also happen while armed, but only if the target mode can run.
-While a failsafe action is active, the failsafe defines the mode and the fallback mode is not used.
 
 ### Replacing an Internal Mode
 
