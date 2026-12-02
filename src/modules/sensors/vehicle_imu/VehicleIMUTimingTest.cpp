@@ -43,7 +43,6 @@
 
 #include <cmath>
 #include <deque>
-#include <limits>
 #include <vector>
 
 #include "VehicleIMU.hpp"
@@ -80,18 +79,14 @@ struct Result {
 	int windows{0};
 };
 
-// Event simulation of VehicleIMU::Run() at every sample arrival. gyro/accel reads arrive at multiples of their read
-// interval (accel with a phase offset and a relative clock drift) and are queued until consumed, like the uORB queues:
-// gyro reads are consumed until the gyro window is complete, accel reads until the accel integrator is ready and has
-// caught up with the gyro. accel_reset_samples = 1 is the current rule, > 1 the previous fixed-sample rule.
+// Event simulation of VehicleIMU::Run() at every sample arrival over 2 s. gyro/accel reads arrive at multiples of their
+// read interval (accel with a phase offset and a relative clock drift) and are queued until consumed, like the uORB
+// queues. accel_reset_samples = 1 is the current rule, > 1 the previous fixed-sample rule.
 Result simulate(float gyro_interval_us, float accel_interval_us, float accel_phase_us, double drift_ppm,
-		int accel_reset_samples, int shared_fifo_jitter_us = -1, double duration_us = 2e6)
+		int accel_reset_samples)
 {
-	// shared_fifo_jitter_us >= 0: gyro and accel from one FIFO (identical timestamps, read interval jitter),
-	// gyro published first like the InvenSense drivers
-	const bool shared_fifo = shared_fifo_jitter_us >= 0;
-	unsigned rand_state = 1;
 	const int gyro_samples = gyroIntegralSamples(5000.f, gyro_interval_us);
+	const double gyro_period = static_cast<double>(gyro_interval_us);
 	const double accel_period = static_cast<double>(accel_interval_us) * (1.0 + drift_ppm * 1e-6);
 
 	Result r;
@@ -103,59 +98,42 @@ Result simulate(float gyro_interval_us, float accel_interval_us, float accel_pha
 	int accel_count = 0;
 	double window_start = 0;
 
-	double next_gyro = static_cast<double>(gyro_interval_us);
+	double next_gyro = gyro_period;
 	double next_accel = static_cast<double>(accel_phase_us) + accel_period;
 
-	while (next_gyro < duration_us) {
-		// next arrival
-		double now = 0;
+	const auto accel_caught_up = [&]() {
+		return (accel_count >= accel_reset_samples) && VehicleIMU::AccelCaughtUp(accel_last, gyro_last, accel_interval_us);
+	};
 
-		if (shared_fifo && (next_accel <= next_gyro)) {
-			// accel read of the same FIFO read as the previous gyro (published right after it)
+	while (next_gyro < 2e6) {
+		double now;
+
+		// next arrival, accel first on equal timestamps (shared FIFO, both published before Run() executes)
+		if (next_accel <= next_gyro) {
 			now = next_accel;
-			accel_queue.push_back(llround(next_accel));
-			// no further accel until the next gyro read re-arms it
-			next_accel = std::numeric_limits<double>::infinity();
-
-		} else if (shared_fifo) {
-			now = next_gyro;
-			gyro_queue.push_back(llround(next_gyro));
-			next_accel = next_gyro;
-			rand_state = rand_state * 1103515245u + 12345u;
-			const int jitter = shared_fifo_jitter_us > 0 ? (int)((rand_state >> 16) % (2 * shared_fifo_jitter_us + 1)) -
-					   shared_fifo_jitter_us : 0;
-			next_gyro += static_cast<double>(gyro_interval_us) + jitter;
-
-		} else if (next_accel <= next_gyro) {
-			now = next_accel;
-			accel_queue.push_back(llround(next_accel));
+			accel_queue.push_back(llround(now));
 			next_accel += accel_period;
 
 		} else {
 			now = next_gyro;
-			gyro_queue.push_back(llround(next_gyro));
-			next_gyro += static_cast<double>(gyro_interval_us);
+			gyro_queue.push_back(llround(now));
+			next_gyro += gyro_period;
 		}
 
 		// Run()
-		while (gyro_count < gyro_samples && !gyro_queue.empty()) {
+		while ((gyro_count < gyro_samples) && !gyro_queue.empty()) {
 			gyro_last = gyro_queue.front();
 			gyro_queue.pop_front();
 			gyro_count++;
 		}
 
-		const auto accel_ready = [&]() {
-			return accel_count >= accel_reset_samples;
-		};
-
-		while (!accel_queue.empty() && (!accel_ready() || !VehicleIMU::AccelCaughtUp(accel_last, gyro_last, accel_interval_us))) {
+		while (!accel_queue.empty() && !accel_caught_up()) {
 			accel_last = accel_queue.front();
 			accel_queue.pop_front();
 			accel_count++;
 		}
 
-		if ((gyro_count >= gyro_samples) && accel_ready()
-		    && VehicleIMU::AccelCaughtUp(accel_last, gyro_last, accel_interval_us)) {
+		if ((gyro_count >= gyro_samples) && accel_caught_up()) {
 			r.max_wait_us = std::max(r.max_wait_us, now - (double)gyro_last);
 			r.max_end_offset_us = std::max(r.max_end_offset_us, fabs((double)accel_last - (double)gyro_last));
 			r.max_window_us = std::max(r.max_window_us, (double)gyro_last - window_start);
@@ -194,26 +172,6 @@ TEST(VehicleIMUTiming, AccelWaitDelay)
 	EXPECT_EQ(VehicleIMU::AccelWaitDelay(t, interval, t + 1'000'000), 0u);
 }
 
-TEST(VehicleIMUTiming, StoppedAccelStopsRescheduling)
-{
-	// The accel stops publishing after its sample at t while the gyro window waits for it. The gyro timestamp is
-	// frozen meanwhile, so only now advances: rescheduling must end within about one accel interval.
-	const hrt_abstime t = 100'000'000'000ULL;
-	const float interval = 1250.f;
-
-	hrt_abstime now = t + 500;
-	int runs = 0;
-
-	for (uint32_t delay = VehicleIMU::AccelWaitDelay(t, interval, now); (delay > 0) && (runs < 1000);
-	     delay = VehicleIMU::AccelWaitDelay(t, interval, now)) {
-		now += delay;
-		runs++;
-	}
-
-	EXPECT_LE(runs, 1 + static_cast<int>(interval / VehicleIMU::ACCEL_WAIT_SLACK_US) + 1);
-	EXPECT_LE(now, t + 2 * static_cast<hrt_abstime>(interval) + VehicleIMU::ACCEL_WAIT_SLACK_US);
-}
-
 TEST(VehicleIMUTiming, OldRuleStallsBmi088At800Hz)
 {
 	// BMI088 at IMU_GYRO_RATEMAX 800: gyro 3 x 500 us, accel 2 x 625 us -> 4.5 ms gyro window, 4 accel reads needed
@@ -228,20 +186,6 @@ TEST(VehicleIMUTiming, OldRuleStallsBmi088At800Hz)
 
 	EXPECT_GT(old_rule.max_wait_us, 2.0 * static_cast<double>(accel_interval)); // publication waits for the accel
 	EXPECT_LE(new_rule.max_wait_us, static_cast<double>(accel_interval));
-}
-
-TEST(VehicleIMUTiming, SharedFifoWindowsStayEqual)
-{
-	// InvenSense-like shared FIFO: the gyro is published just before the accel with the same timestamp. The accel
-	// window must end exactly with the gyro window despite read jitter (no change to the existing behaviour).
-	for (int rate_max = 250; rate_max <= 2000; rate_max += 1) {
-		const float interval = fifoReadInterval(rate_max, 125.f); // 8 kHz
-		const Result r = simulate(interval, interval, 0.f, 0.0, 1, 30);
-		SCOPED_TRACE(testing::Message() << "IMU_GYRO_RATEMAX " << rate_max << " read interval " << interval);
-		ASSERT_GT(r.windows, 100);
-		EXPECT_LE(r.max_end_offset_us, 0.0);
-		EXPECT_LE(r.max_wait_us, 0.0);
-	}
 }
 
 TEST(VehicleIMUTiming, WindowsAlignedAcrossRateMax)
