@@ -647,6 +647,7 @@ void GZBridge::poseInfoCallback(const gz::msgs::Pose_V &msg)
 	for (int p = 0; p < msg.pose_size(); p++) {
 		if (msg.pose(p).name() == _model_name) {
 
+			const bool have_previous_pose = _timestamp_prev != 0;
 			const double dt = (timestamp_sample - _timestamp_prev) * 1e-6;
 			_timestamp_prev = timestamp_sample;
 
@@ -673,16 +674,20 @@ void GZBridge::poseInfoCallback(const gz::msgs::Pose_V &msg)
 			vehicle_attitude_groundtruth.timestamp = timestamp;
 			_attitude_ground_truth_pub.publish(vehicle_attitude_groundtruth);
 
-			// publish angular velocity groundtruth
-			const matrix::Eulerf euler{matrix::Quatf(vehicle_attitude_groundtruth.q)};
-			vehicle_angular_velocity_s vehicle_angular_velocity_groundtruth{};
-			vehicle_angular_velocity_groundtruth.timestamp_sample = timestamp_sample;
-			const matrix::Vector3f angular_velocity = (euler - _euler_prev) / dt;
-			_euler_prev = euler;
-			angular_velocity.copyTo(vehicle_angular_velocity_groundtruth.xyz);
+			const matrix::Quatf attitude{vehicle_attitude_groundtruth.q};
 
-			vehicle_angular_velocity_groundtruth.timestamp = timestamp;
-			_angular_velocity_ground_truth_pub.publish(vehicle_angular_velocity_groundtruth);
+			if (have_previous_pose) {
+				// Use the shortest relative rotation expressed in the FRD body frame.
+				const matrix::Quatf rotation = (_attitude_prev.inversed() * attitude).canonical();
+				const matrix::Vector3f angular_velocity = matrix::AxisAnglef(rotation) / static_cast<float>(dt);
+				vehicle_angular_velocity_s vehicle_angular_velocity_groundtruth{};
+				vehicle_angular_velocity_groundtruth.timestamp_sample = timestamp_sample;
+				vehicle_angular_velocity_groundtruth.timestamp = timestamp;
+				angular_velocity.copyTo(vehicle_angular_velocity_groundtruth.xyz);
+				_angular_velocity_ground_truth_pub.publish(vehicle_angular_velocity_groundtruth);
+			}
+
+			_attitude_prev = attitude;
 
 			vehicle_local_position_s local_position_groundtruth{};
 			local_position_groundtruth.timestamp_sample = timestamp_sample;
@@ -704,7 +709,7 @@ void GZBridge::poseInfoCallback(const gz::msgs::Pose_V &msg)
 			local_position_groundtruth.y = position(1);
 			local_position_groundtruth.z = position(2);
 
-			local_position_groundtruth.heading = euler.psi();
+			local_position_groundtruth.heading = matrix::Eulerf(attitude).psi();
 
 			if (_pos_ref.isInitialized()) {
 
