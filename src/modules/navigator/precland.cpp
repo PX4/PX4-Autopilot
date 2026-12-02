@@ -485,7 +485,7 @@ bool PrecLand::target_within(float r)
 
 bool PrecLand::search_enabled()
 {
-	return _mode == PrecLandMode::Required && _param_pld_max_srch.get() && _param_pld_srch_tout.get() > FLT_EPSILON;
+	return _mode == PrecLandMode::Required && _param_pld_srch_tout.get() > FLT_EPSILON;
 }
 
 bool PrecLand::at_land_point()
