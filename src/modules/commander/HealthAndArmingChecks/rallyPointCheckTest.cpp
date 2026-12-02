@@ -108,6 +108,7 @@ public:
 
 	bool returnCanRun() const { return (static_cast<uint32_t>(_can_run) & kReturnMode) != 0; }
 	bool returnBlockedForFailsafes() const { return (_failsafe_flags.mode_req_other & kReturnMode) != 0; }
+	bool returnNeedsHome() const { return (_failsafe_flags.mode_req_home_position & kReturnMode) != 0; }
 
 	static constexpr int32_t kRtlTypeRallyPointOnly = 5;
 	static constexpr uint8_t kNoRallyPoint = UINT8_MAX; // safe_point_index when Return found none
@@ -191,6 +192,16 @@ TEST_F(RallyPointChecksTest, ARallyPointAllowsArming)
 	EXPECT_FALSE(returnBlockedForFailsafes());
 }
 
+// WHY: this return type never flies to Home, so Home must not decide whether Return is available.
+// WHAT: the Home requirement of Return is dropped with or without a rally point.
+TEST_F(RallyPointChecksTest, RallyPointReturnDoesNotRequireHome)
+{
+	runCheck(0);
+	EXPECT_FALSE(returnNeedsHome());
+	runCheck(kNoRallyPoint);
+	EXPECT_FALSE(returnNeedsHome());
+}
+
 // WHY: an external mode that replaces Return sets the requirements of Return itself and does not use rally points.
 // WHAT: with Return replaced, a missing rally point is not reported and the requirements of Return are left alone.
 TEST_F(RallyPointChecksTest, ReplacedReturnIsLeftToTheExternalMode)
@@ -202,6 +213,7 @@ TEST_F(RallyPointChecksTest, ReplacedReturnIsLeftToTheExternalMode)
 	EXPECT_FALSE(armingWarning());
 	EXPECT_TRUE(returnCanRun());
 	EXPECT_FALSE(returnBlockedForFailsafes());
+	EXPECT_TRUE(returnNeedsHome());
 }
 
 TEST_F(RallyPointChecksTest, OnlyActiveForTheRallyPointReturnType)
@@ -213,4 +225,5 @@ TEST_F(RallyPointChecksTest, OnlyActiveForTheRallyPointReturnType)
 	EXPECT_FALSE(armingWarning());
 	EXPECT_TRUE(returnCanRun());
 	EXPECT_FALSE(returnBlockedForFailsafes());
+	EXPECT_TRUE(returnNeedsHome());
 }
