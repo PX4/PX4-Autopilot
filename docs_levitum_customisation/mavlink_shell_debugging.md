@@ -126,7 +126,7 @@ listener pcu_telemetry -n 10
 listener battery_status -n 5
 ```
 
-`pcu_telemetry` is populated by `UavcanPcuBridge` at the rate the PCU broadcasts `PcuStatus` (DTID 20200, up to 10 Hz). `battery_status` is populated from the standard `BatteryInfo` (DTID 1092, 1 Hz) that the PCU also broadcasts.
+`pcu_telemetry` is populated by `UavcanPcuBridge` at the rate the PCU broadcasts `PcuStatus` (DTID 20201, up to 10 Hz). `battery_status` is populated from the standard `BatteryInfo` (DTID 1092, 1 Hz) that the PCU also broadcasts.
 
 If `pcu_telemetry` is missing but `battery_status` is present, the bridge class is not registered or `UAVCAN_SUB_PCU` is not set. If neither appears, the CAN bus has no traffic — run `uavcan status` to check connectivity.
 
@@ -134,7 +134,7 @@ If `pcu_telemetry` is missing but `battery_status` is present, the bridge class 
 
 A DSDL signature mismatch causes silent message rejection: the node table shows the PCU as healthy, but `pcu_telemetry` receives no data. To confirm:
 
-1. Check the DSDL file `src/drivers/uavcan/dsdl/levitum/equipment/pcu/20200.PcuStatus.uavcan` is byte-identical to the PCU-side copy at `PCU/DSDL/levitum/equipment/pcu/20200.PcuStatus.uavcan`.
+1. Check the DSDL file `src/drivers/uavcan/dsdl/levitum/equipment/pcu/20201.PcuStatus.uavcan` is byte-identical to the PCU-side copy at `PCU/DSDL/levitum/equipment/pcu/20201.PcuStatus.uavcan`.
 2. Re-flash PX4 after any DSDL change — signatures are computed at compile time.
 
 ### Required parameters for DroneCAN path
