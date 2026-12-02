@@ -34,7 +34,7 @@ At time of writing (November 2026) it is present in the default firmware for the
 - [ARK FMU-v6X RT](../flight_controller/ark_v6xrt.md) (`ark_fmu-v6xrt`)
 - [ARK FPV](../flight_controller/ark_fpv.md) (`ark_fpv`)
 - [ARK Pi6X Flow](../flight_controller/ark_pi6x.md) (`ark_pi6x`)
-- [NXP MR-NAVQ95](../flight_controller/nxp_mr_navq95.md) (`nxp_mr-navq95`)
+- [NXP MR-NAVQ95](../flight_controller/nxp_mr_navq95.md) (`nxp_mr-navq95`): serial port only (see [Using Another Serial Port](#using-another-serial-port)); reboot the flight controller after the session
 - [NXP MR-VMU-RT1176](../flight_controller/nxp_mr_vmu_rt1176.md) (`px4_fmu-v6xrt`)
 - `nxp_mr-tropic`
 - [Pixhawk 6X-RT](../flight_controller/pixhawk6x-rt.md) (`px4_fmu-v6xrt`)
