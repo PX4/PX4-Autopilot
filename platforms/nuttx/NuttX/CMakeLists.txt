@@ -44,40 +44,13 @@ set(NUTTX_MAKE ${CMAKE_CURRENT_SOURCE_DIR}/tools/px4_nuttx_make.sh)
 
 configure_file(${PX4_SOURCE_DIR}/platforms/nuttx/NuttX/Make.defs.in ${CMAKE_CURRENT_BINARY_DIR}/nuttx/Make.defs)
 
-set(EXTRA_NUTTX_CONFIG_FILE ${CMAKE_CURRENT_BINARY_DIR}/extra_config_options)
-file(WRITE ${EXTRA_NUTTX_CONFIG_FILE} "")
-if(DEFINED ENV{PX4_EXTRA_NUTTX_CONFIG})
-	message(STATUS "Adding extra nuttx config: $ENV{PX4_EXTRA_NUTTX_CONFIG}")
-	# Allow to specify extra options via 'export PX4_EXTRA_NUTTX_CONFIG="CONFIG_xy=y;CONFIG_z=y"'
-	foreach(OPTION $ENV{PX4_EXTRA_NUTTX_CONFIG})
-		file(APPEND ${EXTRA_NUTTX_CONFIG_FILE} "${OPTION}\n")
-	endforeach ()
-endif()
-
-
-# inflate .config
-add_custom_command(
-	OUTPUT ${NUTTX_DIR}/.config ${CMAKE_CURRENT_BINARY_DIR}/nuttx/.config
-	COMMAND ${CMAKE_COMMAND} -E copy_if_different ${CMAKE_CURRENT_BINARY_DIR}/nuttx/Make.defs ${NUTTX_DIR}/Make.defs
-	COMMAND cat ${NUTTX_DEFCONFIG} ${EXTRA_NUTTX_CONFIG_FILE} > ${NUTTX_DIR}/.config
-	COMMAND ${CMAKE_COMMAND} -E copy_if_different ${NUTTX_DEFCONFIG} ${NUTTX_DIR}/defconfig
-	COMMAND ${NUTTX_SRC_DIR}/tools/px4_nuttx_make_olddefconfig.sh > ${CMAKE_CURRENT_BINARY_DIR}/nuttx_olddefconfig.log
-	COMMAND ${CMAKE_COMMAND} -E copy_if_different ${NUTTX_DIR}/.config ${CMAKE_CURRENT_BINARY_DIR}/nuttx/.config
-	DEPENDS
-		${NUTTX_DEFCONFIG}
-		${NUTTX_DIR}/defconfig
-		${CMAKE_CURRENT_BINARY_DIR}/nuttx/Make.defs
-		${CMAKE_CURRENT_BINARY_DIR}/../defconfig_inflate_stamp
-	WORKING_DIRECTORY ${NUTTX_DIR}
-	#USES_TERMINAL
-)
-
 # context (.config -> include/nuttx/config.h, include/nuttx/version.h, dirlinks)
+# The configuration step (init.cmake) makes the .config of this build.
 # Depend on the .config of this build rather than the one in the NuttX tree:
 # generating config.h marks the latter "-dirty" in CONFIG_BASE_DEFCONFIG, which
 # would leave this step out of date and rebuild everything on every build.
 add_custom_command(
-	OUTPUT ${NUTTX_DIR}/include/nuttx/config.h ${NUTTX_DIR}/include/arch/chip
+	OUTPUT ${NUTTX_DIR}/include/nuttx/config.h
 	COMMAND ${CMAKE_COMMAND} -E copy_if_different ${CMAKE_CURRENT_BINARY_DIR}/nuttx/.config ${NUTTX_DIR}/.config
 	COMMAND ${CMAKE_COMMAND} -E copy_if_different ${CMAKE_CURRENT_BINARY_DIR}/nuttx/Make.defs ${NUTTX_DIR}/Make.defs
 	COMMAND make --no-print-directory --silent clean_context
@@ -269,7 +242,7 @@ endif()
 # NuttX oldconfig: Update a configuration using a provided .config as base
 add_custom_target(oldconfig_nuttx
 	COMMAND make --no-print-directory --silent oldconfig
-	DEPENDS ${NUTTX_DIR}/.config
+	DEPENDS nuttx_context # puts the .config of this build into the NuttX tree
 	WORKING_DIRECTORY ${NUTTX_DIR}
 	COMMENT "Running NuttX make oldconfig for ${NUTTX_CONFIG}"
 	USES_TERMINAL
@@ -290,7 +263,7 @@ add_custom_target(oldconfig
 # NuttX olddefconfig: same as oldconfig, but additionally update deps and sets new symbols to their default value
 add_custom_target(olddefconfig_nuttx
 	COMMAND make --no-print-directory --silent olddefconfig
-	DEPENDS ${NUTTX_DIR}/.config
+	DEPENDS nuttx_context # puts the .config of this build into the NuttX tree
 	WORKING_DIRECTORY ${NUTTX_DIR}
 	COMMENT "Running NuttX make olddefconfig for ${NUTTX_CONFIG}"
 	USES_TERMINAL
@@ -311,7 +284,7 @@ add_custom_target(olddefconfig
 # NuttX menuconfig
 add_custom_target(menuconfig_nuttx
 	COMMAND make --no-print-directory --silent menuconfig
-	DEPENDS ${NUTTX_DIR}/.config
+	DEPENDS nuttx_context # puts the .config of this build into the NuttX tree
 	WORKING_DIRECTORY ${NUTTX_DIR}
 	COMMENT "Running NuttX make menuconfig for ${NUTTX_CONFIG}"
 	USES_TERMINAL
@@ -332,7 +305,7 @@ add_custom_target(menuconfig
 # NuttX qconfig
 add_custom_target(qconfig_nuttx
 	COMMAND make --no-print-directory --silent qconfig
-	DEPENDS ${NUTTX_DIR}/.config
+	DEPENDS nuttx_context # puts the .config of this build into the NuttX tree
 	WORKING_DIRECTORY ${NUTTX_DIR}
 	COMMENT "Running NuttX make qconfig for ${NUTTX_CONFIG}"
 	USES_TERMINAL
