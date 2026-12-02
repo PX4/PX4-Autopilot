@@ -75,6 +75,12 @@ QGC allows users to set some aspects of the landing behaviour, such as the time 
 
 ## Battery Failsafes
 
+::: warning
+PX4 gives no low battery warning and triggers no battery failsafe when the power supply check circuit breaker is set ([CBRK_SUPPLY_CHK](../advanced_config/parameter_reference.md#CBRK_SUPPLY_CHK) = `894281`).
+The battery level is still sent to the ground station.
+Some flight controllers set the circuit breaker in their board defaults because they cannot sense their 5V supply.
+:::
+
 ### Battery level failsafe
 
 The battery level failsafe is triggered when the battery capacity drops below battery failsafe level values.

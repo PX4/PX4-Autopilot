@@ -8,6 +8,7 @@ parameters:
         long: |-
           Setting this parameter to 894281 will disable the power valid
           checks in the commander.
+          It also disables the battery checks, warnings and failsafes.
           WARNING: ENABLING THIS CIRCUIT BREAKER IS AT OWN RISK
       category: Developer
       type: int32
