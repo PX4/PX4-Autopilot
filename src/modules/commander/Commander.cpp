@@ -1236,13 +1236,10 @@ Commander::handle_command(const vehicle_command_s &cmd)
 	case vehicle_command_s::VEHICLE_CMD_NAV_TAKEOFF: {
 			const bool local_frame_takeoff = (cmd.frame == vehicle_command_s::VEHICLE_FRAME_LOCAL_NED);
 
-			if (local_frame_takeoff && _vehicle_status.vehicle_type == vehicle_status_s::VEHICLE_TYPE_FIXED_WING) {
-				// Navigator's fixed-wing takeoff state machine (Takeoff::on_active()) never looks at
-				// frame; its climbout/loiter/course-hold logic only works off state the global branch
-				// of the takeoff command handler sets up. Reject rather than run that state machine
-				// against loiter position/altitude/course that were never populated for this command.
+			if (local_frame_takeoff && _vehicle_status.vehicle_type != vehicle_status_s::VEHICLE_TYPE_ROTARY_WING) {
+				// Local-frame takeoff is only wired up for rotary-wing
 				cmd_result = vehicle_command_ack_s::VEHICLE_CMD_RESULT_UNSUPPORTED;
-				mavlink_log_critical(&_mavlink_log_pub, "Local-frame takeoff not supported for fixed-wing\t");
+				mavlink_log_critical(&_mavlink_log_pub, "Local-frame takeoff only supported for rotary-wing\t");
 
 			} else if (_user_mode_intention.change(vehicle_status_s::NAVIGATION_STATE_AUTO_TAKEOFF, getSourceFromCommand(cmd))) {
 				// fixed-wing: course to continue on after the climbout, unless a takeoff position is set (as in Navigator)
