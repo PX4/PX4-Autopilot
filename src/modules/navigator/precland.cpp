@@ -545,6 +545,8 @@ float PrecLand::height_above_target()
 
 float PrecLand::height_above_ground()
 {
+	// Keep the source selection identical to FlightTaskAuto::_evaluateHeightAboveGround().
+
 	// MPC_LAND_GND_SRC bits, in priority order (lowest bit first)
 	enum GroundSource : int32_t {
 		DistanceSensor = (1 << 0),
@@ -570,7 +572,7 @@ float PrecLand::height_above_ground()
 	}
 
 	// the landing target and the landing waypoint are only trusted below the vehicle
-	if ((sources & LandingTarget) && target_valid() && PX4_ISFINITE(_target_pose.z_abs)
+	if ((sources & LandingTarget) && target_seen() && PX4_ISFINITE(_target_pose.z_abs)
 	    && (_target_pose.z_abs > lpos->z)) {
 		return _target_pose.z_abs - lpos->z;
 	}
