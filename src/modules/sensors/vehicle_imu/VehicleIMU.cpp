@@ -231,7 +231,7 @@ void VehicleIMU::Run()
 		while (_sensor_accel_sub.updated()
 		       && (sensor_accel_sub_updates < sensor_accel_s::ORB_QUEUE_LENGTH)
 		       && (!_accel_integrator.integral_ready() || !_intervals_configured || _data_gap
-			   || (_accel_timestamp_sample_last < (_gyro_timestamp_sample_last - 0.5f * _accel_interval_us)))
+			   || !AccelCaughtUp(_accel_timestamp_sample_last, _gyro_timestamp_sample_last, _accel_interval_us))
 		      ) {
 
 			sensor_accel_sub_updates++;
@@ -251,8 +251,10 @@ void VehicleIMU::Run()
 			continue;
 		}
 
-		// publish if both accel & gyro integrators are ready
-		if (_intervals_configured && _accel_integrator.integral_ready() && _gyro_integrator.integral_ready()) {
+		// Publish once the gyro window is complete and the accel has caught up with it, meaning no further accel
+		// sample can still land inside the gyro window.
+		if (_intervals_configured && _gyro_integrator.integral_ready() && _accel_integrator.integral_ready()
+		    && AccelCaughtUp(_accel_timestamp_sample_last, _gyro_timestamp_sample_last, _accel_interval_us)) {
 			if (Publish()) {
 				break;
 			}
@@ -262,6 +264,17 @@ void VehicleIMU::Run()
 		if (!updated) {
 			break;
 		}
+	}
+
+	// The gyro window is complete, but the accel sample that closes it hasn't arrived yet. Instead of waiting for the
+	// next gyro sample to wake us up, schedule a run for when that accel sample is due. Only do this while the accel
+	// is slightly behind, so that an accel that stopped publishing doesn't keep rescheduling us.
+	if (_intervals_configured && _gyro_integrator.integral_ready()
+	    && AccelCaughtUp(_accel_timestamp_sample_last, _gyro_timestamp_sample_last, 4.f * _accel_interval_us)) {
+		const int64_t next_accel_due_us = static_cast<int64_t>(_accel_timestamp_sample_last)
+						  + static_cast<int64_t>(_accel_interval_us) - static_cast<int64_t>(now_us);
+		ScheduleDelayed(math::constrain(next_accel_due_us + 100, static_cast<int64_t>(100),
+						static_cast<int64_t>(_accel_interval_us)));
 	}
 
 	if (_param_sens_imu_autocal.get() && !parameters_updated) {
@@ -693,15 +706,12 @@ void VehicleIMU::UpdateIntegratorConfiguration()
 			gyro_integral_samples = math::max(1, (int)roundf(_imu_integration_interval_us / gyro_interval_us / 2) * 2);
 		}
 
-		uint32_t integration_interval_us = roundf(gyro_integral_samples * gyro_interval_us);
-
-		// accel follows gyro as closely as possible
-		uint8_t accel_integral_samples = math::max(1, (int)roundf(integration_interval_us / accel_interval_us));
-
-		// let the gyro set the configuration and scheduling
-		// relaxed minimum integration time required
-		_accel_integrator.set_reset_interval(roundf((accel_integral_samples - 0.5f) * accel_interval_us));
-		_accel_integrator.set_reset_samples(accel_integral_samples);
+		// The gyro defines the integration window and the scheduling. The accel has no fixed sample count: it keeps
+		// integrating until it has caught up with the end of the gyro window (see Run()). A fixed count would stall
+		// publication whenever the two sensors' intervals don't fill the same window. Example: BMI088 at 800 Hz has a
+		// 4.5 ms gyro window (3 x 1500 us), but 4 accel samples take 5 ms (4 x 1250 us).
+		_accel_integrator.set_reset_interval(roundf(0.5f * accel_interval_us));
+		_accel_integrator.set_reset_samples(1);
 
 		_gyro_integrator.set_reset_interval(roundf((gyro_integral_samples - 0.5f) * gyro_interval_us));
 		_gyro_integrator.set_reset_samples(gyro_integral_samples);
@@ -728,9 +738,9 @@ void VehicleIMU::UpdateIntegratorConfiguration()
 				_intervals_configured = true;
 				_update_integrator_config = false;
 
-				PX4_DEBUG("accel (%" PRIu32 "), gyro (%" PRIu32 "), accel samples: %" PRIu8 ", gyro samples: %" PRIu8
+				PX4_DEBUG("accel (%" PRIu32 "), gyro (%" PRIu32 "), gyro samples: %" PRIu8
 					  ", accel interval: %.1f, gyro interval: %.1f sub samples: %d",
-					  _accel_calibration.device_id(), _gyro_calibration.device_id(), accel_integral_samples, gyro_integral_samples,
+					  _accel_calibration.device_id(), _gyro_calibration.device_id(), gyro_integral_samples,
 					  (double)accel_interval_us, (double)_gyro_interval_us, n);
 
 				_accel_interval_us = accel_interval_us;
