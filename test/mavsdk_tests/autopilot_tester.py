@@ -877,15 +877,17 @@ class AutopilotTester:
 
     def execute_mission_raw(self) -> None:
         self._mission_raw.start_mission()
+        self.wait_for_mission_raw_finished(300)
 
+    def wait_for_mission_raw_finished(self, timeout_s: float) -> None:
         def finished() -> bool:
             try:
                 return bool(self._mission_raw.is_mission_finished())
             except MissionRawError:
                 return False
 
-        assert self.poll_condition_with_timeout(finished, 300), \
-            "Mission not finished within 300 s"
+        assert self.poll_condition_with_timeout(finished, timeout_s), \
+            "Mission not finished within {} s".format(timeout_s)
 
     def send_set_current_mission_item(self, index: int) -> None:
         """Send a single MISSION_SET_CURRENT, like a one-shot operator/GCS action.

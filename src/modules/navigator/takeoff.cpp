@@ -286,7 +286,6 @@ Takeoff::set_takeoff_position()
 		}
 
 		// Set the current latitude and longitude even if they are NAN
-		// NANs are handled in FlightTaskAuto.cpp
 		pos_sp_triplet->current.lat = rep->current.lat;
 		pos_sp_triplet->current.lon = rep->current.lon;
 
