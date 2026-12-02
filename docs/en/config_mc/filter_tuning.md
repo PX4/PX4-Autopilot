@@ -25,10 +25,11 @@ The following factors affect control latency:
 - PX4 software internals: the sensor signals need to be read in the driver and then pass through the controller to the output driver.
 - The maximum gyro publication rate (configured with [IMU_GYRO_RATEMAX](../advanced_config/parameter_reference.md#IMU_GYRO_RATEMAX)).
   A higher rate reduces latency but is computationally intensive/can starve other processes.
-  4 kHz or higher is only recommended for controllers with STM32H7 processor or newer (2 kHz value is near the limit for less capable processors).
+  The default for multicopters is 800 Hz, unless the board or airframe sets a different value.
+  The maximum is 2000 Hz, which is near the limit for controllers with processors less capable than the STM32H7.
 - The IO chip (MAIN pins) adds about 5.4 ms latency compared to using the AUX pins (this does not apply to a _Pixracer_ or _Omnibus F4_, but does apply to a Pixhawk).
   To avoid the IO delay attach the motors to the AUX pins instead.
-- PWM output signal: enable [Dshot](../peripherals/dshot.md) by preference to reduce latency (or One-Shot if DShot is not supported).
+- PWM output signal: enable [DShot](../peripherals/dshot.md) by preference to reduce latency (or One-Shot if DShot is not supported).
   The protocol is selected for a group of outputs during [Actuator Configuration](../config/actuators.md).
 
 Below we look at the impact of the low pass filters.
@@ -36,6 +37,7 @@ Below we look at the impact of the low pass filters.
 ## Filters
 
 The filtering pipeline for the controllers in PX4 is described below.
+The software gyro filters run in this order: dynamic notch filters (ESC RPM, then FFT), static notch filters, low-pass filter.
 
 ::: info
 Sampling and filtering is always performed at the full raw sensor rate (commonly 8kHz, depending on the IMU).
@@ -43,7 +45,8 @@ Sampling and filtering is always performed at the full raw sensor rate (commonly
 
 ### On-chip DLPF for the Gyro Sensor
 
-This is disabled on all chips where it can be disabled (if not, cutoff frequency is set to the highest level of the chip).
+Most drivers bypass the on-chip gyro low-pass filter or set it to its widest bandwidth.
+Some IMUs keep an on-chip anti-alias filter enabled, such as the ICM-42688-P (585 Hz by default) and the ICM-45686.
 
 ### Notch Filters
 
@@ -68,21 +71,45 @@ Airframes with more than two frequency noise spikes typically clean the first tw
 #### Dynamic Notch Filters
 
 Dynamic notch filters use ESC RPM feedback and/or the onboard FFT analysis.
-The ESC RPM feedback is used to track the rotor blade pass frequency and its harmonics, while the FFT analysis can be used to track a frequency of another vibration source, such as a fuel engine.
+The ESC RPM feedback is used to track the rotation frequency of each motor and its harmonics, while the FFT analysis can be used to track a frequency of another vibration source, such as a fuel engine.
+The blade pass frequency is the harmonic equal to the number of propeller blades, so `IMU_GYRO_DNF_HMC` must be at least the number of blades to filter it.
 
-ESC RPM feedback requires ESCs capable of providing RPM feedback such as [DShot](../peripherals/dshot.md) with telemetry connected, a bidirectional DShot set up ([work in progress](https://github.com/PX4/PX4-Autopilot/pull/23863)), or [UAVCAN/DroneCAN ESCs](../dronecan/escs.md).
+ESC RPM feedback requires ESCs that report RPM, such as DShot ESCs with [bidirectional DShot](../peripherals/dshot.md#bidirectional-dshot-telemetry) or [serial telemetry](../peripherals/dshot.md#esc-telemetry), or [DroneCAN ESCs](../dronecan/escs.md).
+Use bidirectional DShot where the flight controller and ESC support it, because serial telemetry is polled one ESC at a time.
+When both are enabled on an output, the RPM comes from bidirectional DShot.
 Before enabling, make sure that the ESC RPM is correct.
-You might have to adjust the per-motor pole count (`DSHOT_MOT_POL1`–`DSHOT_MOT_POL12`).
+For DShot ESCs you might have to adjust the per-motor pole count (`DSHOT_MOT_POL1`–`DSHOT_MOT_POL12`), and for DroneCAN ESCs [UAVCAN_ESC_RPMSC](../advanced_config/parameter_reference.md#UAVCAN_ESC_RPMSC).
+
+Dynamic notch filters are not available in firmware built with `CONFIG_BOARD_CONSTRAINED_FLASH`.
+The onboard FFT also requires firmware built with `CONFIG_MODULES_GYRO_FFT=y`, which some default builds leave out, such as those for the Pixhawk 6X and 6C.
+If `IMU_GYRO_FFT_EN` is missing from the parameter list then the firmware doesn't include the FFT.
 
 The following parameters should be set to enable and configure dynamic notch filters:
 
-| Parameter                                                                                                   | Description                                                                                |
-| ----------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
-| <a id="IMU_GYRO_DNF_EN"></a>[IMU_GYRO_DNF_EN](../advanced_config/parameter_reference.md#IMU_GYRO_DNF_EN)    | Enable IMU gyro dynamic notch filtering (bitmask). Bit `0`: ESC RPM, Bit `1`: Onboard FFT. |
-| <a id="IMU_GYRO_FFT_EN"></a>[IMU_GYRO_FFT_EN](../advanced_config/parameter_reference.md#IMU_GYRO_FFT_EN)    | Enable onboard FFT (required if bit `1` of `IMU_GYRO_DNF_EN` is set).                      |
-| <a id="IMU_GYRO_DNF_MIN"></a>[IMU_GYRO_DNF_MIN](../advanced_config/parameter_reference.md#IMU_GYRO_DNF_MIN) | Minimum dynamic notch frequency in Hz.                                                     |
-| <a id="IMU_GYRO_DNF_BW"></a>[IMU_GYRO_DNF_BW](../advanced_config/parameter_reference.md#IMU_GYRO_DNF_BW)    | Bandwidth for each notch filter in Hz.                                                     |
-| <a id="IMU_GYRO_DNF_HMC"></a>[IMU_GYRO_DNF_HMC](../advanced_config/parameter_reference.md#IMU_GYRO_NF0_BW)  | Number of harmonics to filter.                                                             |
+| Parameter                                       | Description                                                                                |
+| ----------------------------------------------- | ------------------------------------------------------------------------------------------ |
+| <a id="IMU_GYRO_DNF_EN"></a>[IMU_GYRO_DNF_EN]   | Enable IMU gyro dynamic notch filtering (bitmask). Bit `0`: ESC RPM, Bit `1`: Onboard FFT. |
+| <a id="IMU_GYRO_DNF_HMC"></a>[IMU_GYRO_DNF_HMC] | ESC RPM: Number of harmonics to filter, including the rotation frequency itself.           |
+| <a id="IMU_GYRO_DNF_BW"></a>[IMU_GYRO_DNF_BW]   | ESC RPM: Bandwidth for each notch filter in Hz.                                            |
+| <a id="IMU_GYRO_DNF_MIN"></a>[IMU_GYRO_DNF_MIN] | ESC RPM: Minimum notch frequency in Hz. Notches are held near this frequency as RPM drops. |
+| <a id="IMU_GYRO_FFT_EN"></a>[IMU_GYRO_FFT_EN]   | FFT: Enable onboard FFT (required if bit `1` of `IMU_GYRO_DNF_EN` is set).                 |
+| <a id="IMU_GYRO_FFT_MIN"></a>[IMU_GYRO_FFT_MIN] | FFT: Minimum frequency to track in Hz.                                                     |
+| <a id="IMU_GYRO_FFT_MAX"></a>[IMU_GYRO_FFT_MAX] | FFT: Maximum frequency to track in Hz.                                                     |
+| <a id="IMU_GYRO_FFT_LEN"></a>[IMU_GYRO_FFT_LEN] | FFT: Number of samples. Longer gives finer frequency resolution but slower updates.        |
+| <a id="IMU_GYRO_FFT_SNR"></a>[IMU_GYRO_FFT_SNR] | FFT: Minimum signal-to-noise ratio for a new peak to be tracked.                           |
+
+[IMU_GYRO_DNF_EN]: ../advanced_config/parameter_reference.md#IMU_GYRO_DNF_EN
+[IMU_GYRO_DNF_HMC]: ../advanced_config/parameter_reference.md#IMU_GYRO_DNF_HMC
+[IMU_GYRO_DNF_BW]: ../advanced_config/parameter_reference.md#IMU_GYRO_DNF_BW
+[IMU_GYRO_DNF_MIN]: ../advanced_config/parameter_reference.md#IMU_GYRO_DNF_MIN
+[IMU_GYRO_FFT_EN]: ../advanced_config/parameter_reference.md#IMU_GYRO_FFT_EN
+[IMU_GYRO_FFT_MIN]: ../advanced_config/parameter_reference.md#IMU_GYRO_FFT_MIN
+[IMU_GYRO_FFT_MAX]: ../advanced_config/parameter_reference.md#IMU_GYRO_FFT_MAX
+[IMU_GYRO_FFT_LEN]: ../advanced_config/parameter_reference.md#IMU_GYRO_FFT_LEN
+[IMU_GYRO_FFT_SNR]: ../advanced_config/parameter_reference.md#IMU_GYRO_FFT_SNR
+
+The bandwidth of the FFT notch filters is the FFT frequency resolution, limited to between 8 and 30 Hz.
+The resolution is the gyro sample rate divided by `IMU_GYRO_FFT_LEN`.
 
 ### Low-pass Filter
 
@@ -108,6 +135,7 @@ Noise on the motors has the following consequences:
 
 The D-term is most susceptible to noise while slightly increased latency does not negatively affect performance.
 For this reason the D-term has a separately-configurable low-pass filter, [IMU_DGYRO_CUTOFF](../advanced_config/parameter_reference.md#IMU_DGYRO_CUTOFF).
+This is a first-order filter on the derivative of the filtered gyro data, so it adds to the delay from `IMU_GYRO_CUTOFF`.
 
 ### Slew-rate Filter on Motor Outputs
 
@@ -121,7 +149,7 @@ The best filter settings depend on the vehicle.
 The defaults are set conservatively — such that they work on lower-quality setups as well.
 :::
 
-First make sure to have the high-rate logging profile activated ([SDLOG_PROFILE](../advanced_config/parameter_reference.md#SDLOG_PROFILE) parameter).
+First make sure to have the high-rate logging profile activated (bit `4` of the [SDLOG_PROFILE](../advanced_config/parameter_reference.md#SDLOG_PROFILE) parameter).
 [Flight Review](../getting_started/flight_reporting.md) will then show an FFT plot for the roll, pitch and yaw controls.
 
 :::warning
@@ -169,8 +197,8 @@ The low pass filters and the notch filter can be tuned independently (i.e. you d
    FPV racers typically tune for the absolute minimal latency (as a ballpark `IMU_GYRO_CUTOFF` around 120, `IMU_DGYRO_CUTOFF` of 50 to 80).
    For bigger vehicles latency is less critical and `IMU_GYRO_CUTOFF` of around 80 might be acceptable.
 
-1. You can start tuning at higher `IMU_GYRO_CUTOFF` values (e.g. 100Hz), which might be desirable because the default tuning of `IMU_GYRO_CUTOFF` is set very low (30Hz).
+1. You can start tuning at higher `IMU_GYRO_CUTOFF` values (e.g. 100Hz), which might be desirable because the default tuning of `IMU_GYRO_CUTOFF` is set very low (40 Hz).
    The only caveat is that you must be aware of the risks:
    - Don't fly for more than 20-30 seconds
-   - Check that the motors are not getting to hot
+   - Check that the motors are not getting too hot
    - Listen for odd sounds and symptoms of excessive noise, as discussed above.
