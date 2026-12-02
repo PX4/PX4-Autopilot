@@ -7,7 +7,7 @@ The application is a _module_ that runs on a _work queue_, subscribes to a uORB 
 This is the pattern most PX4 modules follow.
 
 ::: info
-For simplicity, more advanced features like parameters and command-line arguments are omitted.
+For simplicity, features like [parameters](../advanced/parameters_and_configurations.md) and command-line arguments are omitted.
 These are covered in [Application/Module Template](../modules/module_template.md).
 :::
 
@@ -150,7 +150,7 @@ This consists of a single _C++_ file, a _cmake_ definition (which tells the tool
        The constructor selects the work queue, here the low-priority `lp_default`.
      - `task_spawn()` creates the module object, registers it with `ModuleBase` and schedules it.
        For now we schedule `Run()` just once with `ScheduleNow()`.
-     - `Run()` prints the message and then removes the module again with `exit_and_cleanup()`.
+     - `Run()` prints the message and then removes the module with `exit_and_cleanup()`.
 
      :::tip
 
