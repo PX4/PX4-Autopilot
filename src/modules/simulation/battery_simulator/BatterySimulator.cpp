@@ -49,27 +49,6 @@ BatterySimulator::BatterySimulator() :
 
 		char param_name[17]; // 16 chars for parameter name + null terminator
 
-		snprintf(param_name, sizeof(param_name), "SIM_BAT%d_I_IDLE", i + 1);
-		_i_idle_handles[i] = param_find(param_name);
-
-		if (_i_idle_handles[i] == PARAM_INVALID) {
-			PX4_ERR("Could not find parameter with name %s", param_name);
-		}
-
-		snprintf(param_name, sizeof(param_name), "SIM_BAT%d_I_MOT_A", i + 1);
-		_i_mot_a_handles[i] = param_find(param_name);
-
-		if (_i_mot_a_handles[i] == PARAM_INVALID) {
-			PX4_ERR("Could not find parameter with name %s", param_name);
-		}
-
-		snprintf(param_name, sizeof(param_name), "SIM_BAT%d_I_MOT_B", i + 1);
-		_i_mot_b_handles[i] = param_find(param_name);
-
-		if (_i_mot_b_handles[i] == PARAM_INVALID) {
-			PX4_ERR("Could not find parameter with name %s", param_name);
-		}
-
 		snprintf(param_name, sizeof(param_name), "SIM_BAT%d_MIN_PCT", i + 1);
 		_min_pct_handles[i] = param_find(param_name);
 
@@ -129,11 +108,12 @@ void BatterySimulator::Run()
 		}
 	}
 
-	updateMotorLoad();
+	updateEscCurrent();
 
 	const hrt_abstime now_us = hrt_absolute_time();
 	const bool disarmed_now = _was_armed && !_armed;
 	_was_armed = _armed;
+	const float armed_current = current(now_us);
 
 	for (int i = 0; i < battery_status_s::MAX_INSTANCES; i++) {
 		Battery &battery = *_batteries[i];
@@ -160,18 +140,16 @@ void BatterySimulator::Run()
 
 		const float percentage = (capacity > 0.f) ? math::max(1.f - battery.getDischargedMah() / capacity, min_percentage) : 1.f;
 
-		// No current while disarmed or once the floor is reached, so the coulomb count stops at SIM_BAT_MIN_PCT
-		float ibatt = 0.f;
+		// No current while disarmed or once the floor is reached, so the coulomb count stops at SIM_BAT_MIN_PCT.
+		// Without a motor current no current measurement at all.
+		float ibatt = (armed_current < 0.f) ? -1.f : 0.f;
 
 		// Open circuit voltage from the state of charge
 		const float v_open_circuit = math::interpolate(percentage, 0.f, 1.f, battery.empty_cell_voltage(),
 					     battery.full_cell_voltage()) * battery.cell_count();
 
 		if (_armed && (capacity <= 0.f || percentage > min_percentage)) {
-			// The current depends on the voltage and the voltage on the current: break the loop with the voltage of the
-			// previous iteration, the open circuit voltage before the first one
-			const float previous_voltage = (_last_voltage[i] > 0.f) ? _last_voltage[i] : v_open_circuit;
-			ibatt = current(i, now_us, previous_voltage);
+			ibatt = armed_current;
 
 			if (ibatt > 0.f && capacity <= 0.f && battery.isSourceSelected() && !_capacity_warned[i]) {
 				PX4_WARN("BAT%d_CAPACITY not set, simulated battery %d will not drain", i + 1, i + 1);
@@ -181,7 +159,6 @@ void BatterySimulator::Run()
 
 		// Minus the load drop the Battery library compensates for
 		const float vbatt = v_open_circuit - battery.internal_resistance() * battery.cell_count() * math::max(ibatt, 0.f);
-		_last_voltage[i] = vbatt;
 
 		battery.setConnected(true);
 		battery.updateVoltage(vbatt);
@@ -196,67 +173,49 @@ void BatterySimulator::updateParams()
 {
 	ModuleParams::updateParams();
 
+	_enabled_batteries = 0;
+
 	for (int i = 0; i < battery_status_s::MAX_INSTANCES; i++) {
-		if (_i_idle_handles[i] != PARAM_INVALID) {
-			param_get(_i_idle_handles[i], &_i_idle_override[i]);
-		}
-
-		if (_i_mot_a_handles[i] != PARAM_INVALID) {
-			param_get(_i_mot_a_handles[i], &_i_mot_a_override[i]);
-		}
-
-		if (_i_mot_b_handles[i] != PARAM_INVALID) {
-			param_get(_i_mot_b_handles[i], &_i_mot_b_override[i]);
+		if (_batteries[i] != nullptr && _batteries[i]->isSourceSelected()) {
+			_enabled_batteries++;
 		}
 
 		if (_min_pct_handles[i] != PARAM_INVALID) {
 			param_get(_min_pct_handles[i], &_min_pct_override[i]);
 		}
 	}
+
+	_enabled_batteries = math::max(_enabled_batteries, 1);
 }
 
-void BatterySimulator::updateMotorLoad()
+void BatterySimulator::updateEscCurrent()
 {
-	actuator_motors_s actuator_motors;
+	esc_status_s esc_status;
 
-	if (_actuator_motors_sub.update(&actuator_motors)) {
-		// The rotor speed follows the command times the voltage, ω ~ uV, and the aerodynamic power its cube,
-		// P ~ ω³ ~ u³V³, hence the current I = P/V ~ u³V². The linear term covers the losses growing with the command.
-		_motor_load_linear = 0.f;
-		_motor_load_cubic = 0.f;
+	if (_esc_status_sub.update(&esc_status)) {
+		// The simulator reports what each motor draws, so motor and ESC failures injected in it change the current
+		_esc_current = 0.f;
 
-		for (const float control : actuator_motors.control) {
-			if (PX4_ISFINITE(control)) {
-				const float u = fabsf(control);
-				_motor_load_linear += u;
-				_motor_load_cubic += u * u * u;
-			}
+		for (int i = 0; i < math::min(static_cast<int>(esc_status.esc_count), static_cast<int>(esc_status_s::CONNECTED_ESC_MAX)); i++) {
+			_esc_current += esc_status.esc[i].esc_current;
 		}
 
-		_actuator_motors_timestamp = actuator_motors.timestamp;
+		_esc_status_timestamp = esc_status.timestamp;
 	}
 }
 
-float BatterySimulator::current(int battery_index, hrt_abstime now_us, float voltage) const
+float BatterySimulator::current(hrt_abstime now_us) const
 {
-	// A negative override means: use the value shared by all batteries
-	const float i_idle = (_i_idle_override[battery_index] >= 0.f) ? _i_idle_override[battery_index] :
-			     _param_sim_bat_i_idle.get();
-
-	// Without recent motor commands, e.g. right after startup, only the idle current is drawn
-	const bool motors_valid = (_actuator_motors_timestamp != 0) && (now_us < _actuator_motors_timestamp + 500_ms);
-
-	if (!motors_valid) {
-		return i_idle;
+	// SIM_BAT_I_MOT 0: no current measurement, not even the idle current, since not all simulators report ESC currents
+	if (_param_sim_bat_i_mot.get() <= 0.f) {
+		return -1.f;
 	}
 
-	const float i_mot_a = (_i_mot_a_override[battery_index] >= 0.f) ? _i_mot_a_override[battery_index] :
-			      _param_sim_bat_i_mot_a.get();
-	const float i_mot_b = (_i_mot_b_override[battery_index] >= 0.f) ? _i_mot_b_override[battery_index] :
-			      _param_sim_bat_i_mot_b.get();
+	// Without a recent ESC status, e.g. right after startup, only the idle current is drawn
+	const bool esc_valid = (_esc_status_timestamp != 0) && (now_us < _esc_status_timestamp + 500_ms);
+	const float esc_current = esc_valid ? _esc_current : 0.f;
 
-	// I = I_idle + a·Σu + b·Σu³V²
-	return i_idle + i_mot_a * _motor_load_linear + i_mot_b * _motor_load_cubic * voltage * voltage;
+	return (_param_sim_bat_i_idle.get() + esc_current) / _enabled_batteries;
 }
 
 float BatterySimulator::minimumPercentage(int battery_index) const

@@ -43,7 +43,7 @@ class TestBatterySimulator : public BatterySimulator
 {
 public:
 	using BatterySimulator::current;
-	using BatterySimulator::updateMotorLoad;
+	using BatterySimulator::updateEscCurrent;
 	using BatterySimulator::updateParams;
 };
 
@@ -60,139 +60,107 @@ public:
 	void setParam(const char *name, const float value) { param_set(param_find(name), &value); }
 	void setParam(const char *name, const int32_t value) { param_set(param_find(name), &value); }
 
-	// Publish the given motor commands, unused motors are NaN like in the real allocation output
-	void publishMotors(std::initializer_list<float> controls, const hrt_abstime timestamp)
+	// Publish the ESC currents the simulator reports
+	void publishEscCurrents(std::initializer_list<float> currents, const hrt_abstime timestamp)
 	{
-		actuator_motors_s actuator_motors{};
+		esc_status_s esc_status{};
 
-		for (float &control : actuator_motors.control) {
-			control = NAN;
+		for (const float current : currents) {
+			esc_status.esc[esc_status.esc_count++].esc_current = current;
 		}
 
-		size_t i = 0;
-
-		for (const float control : controls) {
-			actuator_motors.control[i++] = control;
-		}
-
-		actuator_motors.timestamp = timestamp;
-		_actuator_motors_pub.publish(actuator_motors);
-		_simulator.updateMotorLoad();
+		esc_status.timestamp = timestamp;
+		_esc_status_pub.publish(esc_status);
+		_simulator.updateEscCurrent();
 	}
 
-	uORB::Publication<actuator_motors_s> _actuator_motors_pub{ORB_ID(actuator_motors)};
+	uORB::Publication<esc_status_s> _esc_status_pub{ORB_ID(esc_status)};
 	TestBatterySimulator _simulator;
 };
 
-TEST_F(BatterySimulatorTest, CurrentFollowsMotorCommands)
+TEST_F(BatterySimulatorTest, CurrentIsIdlePlusEscCurrents)
 {
-	// GIVEN: 1 A idle, a = 0.5 A, b = 0.02 A/V², and a 10 V battery
+	// GIVEN: 1 A idle current, a motor current model and a single battery
 	setParam("SIM_BAT_I_IDLE", 1.f);
-	setParam("SIM_BAT_I_MOT_A", 0.5f);
-	setParam("SIM_BAT_I_MOT_B", 0.02f);
+	setParam("SIM_BAT_I_MOT", 4.f);
 	_simulator.updateParams();
-	const float voltage = 10.f;
 
-	// WHEN: 4 motors run at 50% thrust
+	// WHEN: the simulator reports the current of 4 ESCs
 	const hrt_abstime now = hrt_absolute_time();
-	publishMotors({0.5f, 0.5f, 0.5f, 0.5f}, now);
+	publishEscCurrents({2.f, 3.f, 0.5f, 0.5f}, now);
 
-	// THEN: I = 1 + 0.5 * (4 * 0.5) + 0.02 * (4 * 0.125) * 10²
-	EXPECT_NEAR(_simulator.current(0, now, voltage), 1.f + 1.f + 1.f, 1e-4f);
+	// THEN: the battery draws their sum plus the idle current
+	EXPECT_FLOAT_EQ(_simulator.current(now), 7.f);
 
-	// WHEN: one motor goes to full throttle and another one is reversed
-	publishMotors({1.f, -0.5f, 0.5f, 0.5f}, now);
+	// WHEN: one ESC reports no current, e.g. a failed motor
+	publishEscCurrents({2.f, 0.f, 0.5f, 0.5f}, now);
 
-	// THEN: the reversed motor draws the same as forward
-	EXPECT_NEAR(_simulator.current(0, now, voltage), 1.f + 0.5f * 2.5f + 0.02f * 1.375f * 100.f, 1e-4f);
+	// THEN: the battery current drops accordingly
+	EXPECT_FLOAT_EQ(_simulator.current(now), 4.f);
 
 	// WHEN: the motors are stopped
-	publishMotors({0.f, 0.f, 0.f, 0.f}, now);
+	publishEscCurrents({0.f, 0.f, 0.f, 0.f}, now);
 
 	// THEN: only the idle current is drawn
-	EXPECT_NEAR(_simulator.current(0, now, voltage), 1.f, 1e-4f);
+	EXPECT_FLOAT_EQ(_simulator.current(now), 1.f);
 }
 
-TEST_F(BatterySimulatorTest, CubicTermScalesWithVoltageSquared)
+TEST_F(BatterySimulatorTest, IdleCurrentWithoutEscStatus)
 {
-	// GIVEN: only the cubic term
-	setParam("SIM_BAT_I_IDLE", 0.f);
-	setParam("SIM_BAT_I_MOT_A", 0.f);
-	setParam("SIM_BAT_I_MOT_B", 0.02f);
-	_simulator.updateParams();
-
-	// WHEN: a motor runs at full throttle
-	const hrt_abstime now = hrt_absolute_time();
-	publishMotors({1.f}, now);
-
-	// THEN: the current is b·V²
-	EXPECT_NEAR(_simulator.current(0, now, 10.f), 2.f, 1e-4f);
-
-	// AND: halving the voltage quarters it
-	EXPECT_NEAR(_simulator.current(0, now, 5.f), 0.5f, 1e-4f);
-
-	// AND: without voltage there is no cubic current
-	EXPECT_FLOAT_EQ(_simulator.current(0, now, 0.f), 0.f);
-}
-
-TEST_F(BatterySimulatorTest, DefaultsDrawRealisticHoverCurrent)
-{
-	// GIVEN: the default currents and a fully charged 4S battery
-	_simulator.updateParams();
-	const float voltage = 4.f * 4.2f;
-
-	// WHEN: a quadcopter hovers at 60% thrust
-	const hrt_abstime now = hrt_absolute_time();
-	publishMotors({0.6f, 0.6f, 0.6f, 0.6f}, now);
-
-	// THEN: the current is about 8 A, i.e. a 5000 mAh battery lasts close to 40 min
-	EXPECT_NEAR(_simulator.current(0, now, voltage), 8.f, 0.3f);
-}
-
-TEST_F(BatterySimulatorTest, IdleCurrentWithoutMotorCommands)
-{
-	// GIVEN: 1 A idle, a = 1 A, b = 0.04 A/V², and a 10 V battery
+	// GIVEN: 1 A idle current
 	setParam("SIM_BAT_I_IDLE", 1.f);
-	setParam("SIM_BAT_I_MOT_A", 1.f);
-	setParam("SIM_BAT_I_MOT_B", 0.04f);
+	setParam("SIM_BAT_I_MOT", 4.f);
 	_simulator.updateParams();
-	const float voltage = 10.f;
 
-	// WHEN: no motor commands were received yet
+	// WHEN: the simulator did not report any ESC status yet
 	// THEN: only the idle current is drawn
-	EXPECT_FLOAT_EQ(_simulator.current(0, hrt_absolute_time(), voltage), 1.f);
+	EXPECT_FLOAT_EQ(_simulator.current(hrt_absolute_time()), 1.f);
 
-	// WHEN: the motors run at full throttle at a given time
-	const hrt_abstime motors_time = hrt_absolute_time();
-	publishMotors({1.f, 1.f, 1.f, 1.f}, motors_time);
+	// WHEN: the simulator reports 4 ESCs drawing 5 A each at a given time
+	const hrt_abstime esc_time = hrt_absolute_time();
+	publishEscCurrents({5.f, 5.f, 5.f, 5.f}, esc_time);
 
-	// THEN: the motor current is drawn while the commands are recent: 1 + 4 * 1 + 4 * 0.04 * 10²
-	EXPECT_FLOAT_EQ(_simulator.current(0, motors_time + 100_ms, voltage), 21.f);
+	// THEN: the ESC current is drawn while the status is recent
+	EXPECT_FLOAT_EQ(_simulator.current(esc_time + 100_ms), 21.f);
 
-	// AND: only the idle current once they are stale
-	EXPECT_FLOAT_EQ(_simulator.current(0, motors_time + 1_s, voltage), 1.f);
+	// AND: only the idle current once it is stale
+	EXPECT_FLOAT_EQ(_simulator.current(esc_time + 1_s), 1.f);
 }
 
-TEST_F(BatterySimulatorTest, PerBatteryOverrides)
+TEST_F(BatterySimulatorTest, EnabledBatteriesShareTheCurrent)
 {
-	// GIVEN: shared coefficients, overridden for battery 2 only
+	// GIVEN: 1 A idle current and two batteries enabled
 	setParam("SIM_BAT_I_IDLE", 1.f);
-	setParam("SIM_BAT_I_MOT_A", 1.f);
-	setParam("SIM_BAT_I_MOT_B", 0.03f);
-	setParam("SIM_BAT2_I_IDLE", 0.f);
-	setParam("SIM_BAT2_I_MOT_A", 0.f);
-	setParam("SIM_BAT2_I_MOT_B", 0.02f);
+	setParam("SIM_BAT_I_MOT", 4.f);
+	setParam("BAT1_SOURCE", static_cast<int32_t>(battery_status_s::SOURCE_POWER_MODULE));
+	setParam("BAT2_SOURCE", static_cast<int32_t>(battery_status_s::SOURCE_POWER_MODULE));
 	_simulator.updateParams();
-	const float voltage = 10.f;
 
-	// WHEN: one motor runs at full throttle
+	// WHEN: the simulator reports 4 ESCs drawing 5 A each
 	const hrt_abstime now = hrt_absolute_time();
-	publishMotors({1.f}, now);
+	publishEscCurrents({5.f, 5.f, 5.f, 5.f}, now);
 
-	// THEN: batteries 1 and 3 use the shared coefficients
-	EXPECT_FLOAT_EQ(_simulator.current(0, now, voltage), 5.f);
-	EXPECT_FLOAT_EQ(_simulator.current(2, now, voltage), 5.f);
+	// THEN: each battery draws half of the total current
+	EXPECT_FLOAT_EQ(_simulator.current(now), 10.5f);
 
-	// AND: battery 2 uses its own, including zero idle and linear currents
-	EXPECT_FLOAT_EQ(_simulator.current(1, now, voltage), 2.f);
+	// WHEN: the second battery is disabled
+	setParam("BAT2_SOURCE", static_cast<int32_t>(-1));
+	_simulator.updateParams();
+
+	// THEN: the remaining battery draws all of it
+	EXPECT_FLOAT_EQ(_simulator.current(now), 21.f);
+}
+
+TEST_F(BatterySimulatorTest, NoCurrentWithoutMotorCurrent)
+{
+	// GIVEN: 1 A idle current but no motor current (the default)
+	setParam("SIM_BAT_I_IDLE", 1.f);
+	_simulator.updateParams();
+
+	// WHEN: the simulator reports ESC currents anyway
+	const hrt_abstime now = hrt_absolute_time();
+	publishEscCurrents({5.f, 5.f, 5.f, 5.f}, now);
+
+	// THEN: the batteries report no current measurement, not even the idle current
+	EXPECT_FLOAT_EQ(_simulator.current(now), -1.f);
 }

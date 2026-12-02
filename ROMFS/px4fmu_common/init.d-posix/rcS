@@ -272,10 +272,7 @@ then
 	failure_injection_manager start
 fi
 
-if param greater SIM_BAT_I_IDLE 0 || param greater SIM_BAT_I_MOT_A 0 || param greater SIM_BAT_I_MOT_B 0
-then
-	battery_simulator start
-fi
+battery_simulator start
 
 system_power_simulator start
 

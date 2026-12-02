@@ -205,3 +205,26 @@ TEST(GZBridge, AppliesVioFailureInjectionAtOdometryPublication)
 	EXPECT_FLOAT_EQ(recovered.position[1], 21.f);
 	EXPECT_FLOAT_EQ(recovered.position[2], -23.f);
 }
+
+TEST(GZBridge, MotorCurrentGrowsWithOutputToThePowerOf1_5)
+{
+	// GIVEN: the x500 rotor speed range and 4 A per motor at full output
+	const float min_speed = 150.f;
+	const float max_speed = 1000.f;
+	const float motor_current_max = 4.f;
+
+	// THEN: no current at or below the minimum speed, e.g. disarmed
+	EXPECT_FLOAT_EQ(GZMixingInterfaceESC::motorCurrent(min_speed, min_speed, max_speed, motor_current_max), 0.f);
+	EXPECT_FLOAT_EQ(GZMixingInterfaceESC::motorCurrent(0.f, min_speed, max_speed, motor_current_max), 0.f);
+
+	// AND: the full current at and above the maximum speed
+	EXPECT_FLOAT_EQ(GZMixingInterfaceESC::motorCurrent(max_speed, min_speed, max_speed, motor_current_max), 4.f);
+	EXPECT_FLOAT_EQ(GZMixingInterfaceESC::motorCurrent(1200.f, min_speed, max_speed, motor_current_max), 4.f);
+
+	// AND: 4 A · 0.36^1.5 at 36% output
+	EXPECT_NEAR(GZMixingInterfaceESC::motorCurrent(min_speed + 0.36f * (max_speed - min_speed), min_speed, max_speed,
+			motor_current_max), 0.864f, 1e-4f);
+
+	// AND: no current without a motor current model
+	EXPECT_FLOAT_EQ(GZMixingInterfaceESC::motorCurrent(max_speed, min_speed, max_speed, 0.f), 0.f);
+}
