@@ -52,6 +52,7 @@
 #include <lib/perf/perf_counter.h>
 #include <drivers/drv_hrt.h>
 #include <px4_platform_common/getopt.h>
+#include <px4_platform_common/i2c.h>
 #include <px4_platform_common/sem.hpp>
 #include <px4_defines.h>
 #include <uORB/Subscription.hpp>
@@ -68,7 +69,6 @@ static constexpr uint8_t MOTOR_TYPE_WITHOUT_ENCODER = 0;      // Motor without e
 static constexpr uint8_t MOTOR_TYPE_TT = 1; 		      // TT encoder motor
 static constexpr uint8_t MOTOR_TYPE_N20 = 2;                  // N20 encoder motor
 static constexpr uint8_t MOTOR_TYPE_JGB37_520_12V_110RPM = 3; // JGB37 encoder motor
-static constexpr uint8_t I2CBUS = 1;                          // I2C bus number
 static constexpr uint8_t CHANNEL_COUNT = 4;                   // Number of output channels
 
 class HiwonderEMM : public ModuleBase, public OutputModuleInterface, public device::I2C
@@ -76,7 +76,7 @@ class HiwonderEMM : public ModuleBase, public OutputModuleInterface, public devi
 public:
 	static Descriptor desc;
 
-	HiwonderEMM();
+	HiwonderEMM(int bus, uint8_t address);
 	~HiwonderEMM() override = default;
 
 	// I2C
@@ -96,6 +96,12 @@ protected:
 	int probe() override;
 
 private:
+	/**
+	 * @brief Create and initialize a driver instance on the given I2C bus.
+	 * @return PX4_OK if the EMM was found and the driver is running, PX4_ERROR otherwise.
+	 */
+	static int start_on_bus(int bus, uint8_t address);
+
 	MixingOutput _mixing_output {
 		"EMM",
 		CHANNEL_COUNT,
