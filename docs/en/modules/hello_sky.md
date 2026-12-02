@@ -3,7 +3,7 @@
 This topic explains how to create and run your first onboard application.
 It covers several of the basic concepts and APIs required for app development on PX4.
 
-The application is a _module_ that runs on a _work queue_, subscribes to a uORB topic and publishes to another one.
+The application is a _module_ that runs on a [work queue](../concept/architecture.md#runtime-environment), subscribes to a [uORB topic](../middleware/uorb.md) and publishes to another one.
 This is the pattern most PX4 modules follow.
 
 ::: info
@@ -22,7 +22,7 @@ You will require the following:
 The source code [PX4-Autopilot/src/examples/px4_simple_app](https://github.com/PX4/PX4-Autopilot/tree/main/src/examples/px4_simple_app) directory contains a completed version of this tutorial that you can review if you get stuck.
 
 ::: tip
-Rename (or delete) the **px4_simple_app** directory.
+Rename (or delete) the `px4_simple_app` directory.
 :::
 
 ## Minimal Application
@@ -30,8 +30,8 @@ Rename (or delete) the **px4_simple_app** directory.
 In this section we create a _minimal application_ that just prints out `Hello Sky!`.
 This consists of a single _C++_ file, a _cmake_ definition (which tells the toolchain how to build the application) and a _Kconfig_ definition (which allows the application to be enabled in a build).
 
-1. Create a new directory **PX4-Autopilot/src/examples/px4_simple_app**.
-2. Create a new C++ file in that directory named **px4_simple_app.cpp**:
+1. Create a new directory `PX4-Autopilot/src/examples/px4_simple_app`.
+2. Create a new C++ file in that directory named `px4_simple_app.cpp`:
    - Copy in the default header to the top of the page.
      This should be present in all contributed files!
 
@@ -160,13 +160,13 @@ This consists of a single _C++_ file, a _cmake_ definition (which tells the tool
 
      :::tip
 
-     `PX4_INFO` is the equivalent of `printf` for the PX4 shell (included from **px4_platform_common/log.h**).
+     `PX4_INFO` is the equivalent of `printf` for the PX4 shell (included from `px4_platform_common/log.h`).
      There are different log levels: `PX4_INFO`, `PX4_WARN`, `PX4_ERR`, `PX4_DEBUG`.
      Warnings and errors are additionally added to the [ULog](../dev_log/ulog_file_format.md) and shown on [Flight Review](https://logs.px4.io/).
 
      :::
 
-3. Create and open a new _cmake_ definition file named **CMakeLists.txt**.
+3. Create and open a new _cmake_ definition file named `CMakeLists.txt`.
    Copy in the text below:
 
    ```cmake
@@ -230,7 +230,7 @@ This consists of a single _C++_ file, a _cmake_ definition (which tells the tool
    You can then run your command by loading the file at runtime using the `dyn` command: `dyn ./examples__px4_simple_app.px4mod`
    :::
 
-4. Create and open a new _Kconfig_ definition file named **Kconfig** and define your symbol for naming (see [Kconfig naming convention](../hardware/porting_guide_config.md#px4-kconfig-symbol-naming-convention)).
+4. Create and open a new _Kconfig_ definition file named `Kconfig` and define your symbol for naming (see [Kconfig naming convention](../hardware/porting_guide_config.md#px4-kconfig-symbol-naming-convention)).
    Copy in the text below:
 
    ```txt
@@ -375,7 +375,7 @@ A work queue module doesn't wait for data itself.
 Instead, it subscribes with a `uORB::SubscriptionCallbackWorkItem`, which schedules `Run()` every time the topic is published.
 Between updates the module doesn't run at all and doesn't use any CPU time.
 
-Add the subscription as a member of the class, and limit how often it schedules `Run()` in the constructor:
+Add the subscription as a member of the class, and in the constructor limit how often it schedules `Run()`:
 
 ```cpp
 #include <drivers/drv_hrt.h>
@@ -434,8 +434,8 @@ void PX4SimpleApp::Run()
 }
 ```
 
-`update()` returns `true` and copies the data only if there is a new sample since the last call.
-For data that a module only needs to read now and then, without being scheduled by it, use a plain `uORB::Subscription` and call `update()` on it from `Run()` in the same way.
+`update()` returns `true` and copies the data only if a new sample has arrived since the last call.
+For data that a module only needs to read now and then, use a plain `uORB::Subscription`, which doesn't schedule the module, and call `update()` on it from `Run()` in the same way.
 
 Compile the app again by entering:
 

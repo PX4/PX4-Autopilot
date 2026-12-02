@@ -69,7 +69,7 @@ A `uORB::SubscriptionCallbackWorkItem` schedules the module every time a new val
 uORB::SubscriptionCallbackWorkItem _debug_key_value_sub{this, ORB_ID(debug_key_value)};
 ```
 
-Register the callback once when the module starts, for example in `task_spawn()`:
+Register the callback once when the module starts, in `task_spawn()` on the newly created object (`instance` in the [First Application Tutorial](../modules/hello_sky.md#subscribing-to-sensor-data)):
 
 ```cpp
 instance->_debug_key_value_sub.registerCallback();
