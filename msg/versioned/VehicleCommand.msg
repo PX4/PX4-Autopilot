@@ -219,6 +219,13 @@ int8 ARMING_ACTION_ARM = 1
 uint8 GRIPPER_ACTION_RELEASE = 0
 uint8 GRIPPER_ACTION_GRAB = 1
 
+# Used as param1 in PREFLIGHT_REBOOT_SHUTDOWN command (matches MAVLink REBOOT_SHUTDOWN_ACTION enum).
+uint8 REBOOT_SHUTDOWN_ACTION_NONE = 0 # Do nothing.
+uint8 REBOOT_SHUTDOWN_ACTION_REBOOT = 1 # Reboot.
+uint8 REBOOT_SHUTDOWN_ACTION_SHUTDOWN = 2 # Shut down.
+uint8 REBOOT_SHUTDOWN_ACTION_REBOOT_TO_BOOTLOADER = 3 # Reboot into the PX4 bootloader and stay there until upgraded.
+uint8 REBOOT_SHUTDOWN_ACTION_REBOOT_TO_ROM_BOOTLOADER = 6 # Reboot into the chip's ROM bootloader.
+
 # Used as param1 in DO_SET_SAFETY_SWITCH_STATE command (matches MAVLink SAFETY_SWITCH_STATE enum).
 uint8 SAFETY_SAFE = 0 # Activate safety (MAVLink SAFETY_SWITCH_STATE_SAFE)
 uint8 SAFETY_DANGEROUS = 1 # Deactivate safety (MAVLink SAFETY_SWITCH_STATE_DANGEROUS)
