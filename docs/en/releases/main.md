@@ -125,6 +125,7 @@ Please continue reading for [upgrade instructions](#upgrade-guide).
   A switch to Return is denied, and a failsafe with the Return action holds instead.
   The same hold applies when an external Return mode reports that it cannot run.
   The battery failsafe with a return action holds at the critical level, and lands or terminates at the emergency level as [COM_LOW_BAT_ACT](../advanced_config/parameter_reference.md#COM_LOW_BAT_ACT) sets.
+  A rally point with an altitude relative to home is skipped while home is not set.
 
 ## Other changes
 

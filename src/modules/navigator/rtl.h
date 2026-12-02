@@ -143,6 +143,9 @@ private:
 	void selectMissionPath(int32_t rtl_type, ReturnSelection &selection) const;
 	/** RTL_TYPE 5: the closest rally point, or the current position. */
 	void selectSafePoint(ReturnSelection &selection) const;
+
+	/** Home altitude for items relative to it, or NaN without a Home altitude, which skips them. */
+	float homeAltitudeForRelativeItems() const;
 	/** RTL_TYPE 6: Home if the battery reaches it, else the closest rally point. */
 	void selectHomeIfReachable(ReturnSelection &selection);
 
@@ -218,6 +221,7 @@ private:
 
 	RtlBase *_rtl_mission_type_handle{nullptr};
 	RtlType _rtl_type{RtlType::RTL_DIRECT};
+	DestinationType _destination_type{DestinationType::DESTINATION_TYPE_HOME};
 	RtlType _init_failure_reported{RtlType::NONE}; ///< Logged failing executor type, reset by a successful init or activation.
 	uint32_t _mission_land_failure_mission_id{0};
 	uint16_t _mission_land_failure_count{0};

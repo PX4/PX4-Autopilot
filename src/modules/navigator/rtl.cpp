@@ -121,7 +121,12 @@ void RTL::publishRemainingTimeEstimate(float fallback_safe_time_estimate)
 	rtl_time_estimate_s estimated_time{};
 	estimated_time.valid = false;
 
-	if (_navigator->home_global_position_valid() && global_position_recently_updated) {
+	// Home is the destination, or the mission landing is relative to it
+	const bool destination_needs_home = _rtl_type != RtlType::RTL_DIRECT
+					    || _destination_type == DestinationType::DESTINATION_TYPE_HOME
+					    || _destination_type == DestinationType::DESTINATION_TYPE_MISSION_LAND;
+
+	if ((_navigator->home_global_position_valid() || !destination_needs_home) && global_position_recently_updated) {
 		if (_rtl_type == RtlType::RTL_DIRECT) {
 			estimated_time = _rtl_direct.calc_rtl_time_estimate();
 
@@ -259,6 +264,11 @@ RTL::ReturnSelection RTL::selectReturn()
 	return selection;
 }
 
+float RTL::homeAltitudeForRelativeItems() const
+{
+	return _home_pos_sub.get().valid_alt ? _home_pos_sub.get().alt : NAN;
+}
+
 PositionYawSetpoint RTL::homeDestination() const
 {
 	PositionYawSetpoint destination;
@@ -289,7 +299,7 @@ void RTL::selectHomeIfReachable(ReturnSelection &selection)
 
 #if defined(CONFIG_MODULES_VTOL_ATT_CONTROL) && CONFIG_MODULES_VTOL_ATT_CONTROL
 	selection.home_has_land_approach = mission_route::hasVtolLandApproachesNearLocation(
-			_navigator->get_mission_route_cache(), home, _home_pos_sub.get().alt);
+			_navigator->get_mission_route_cache(), home, homeAltitudeForRelativeItems());
 #endif
 
 	const rtl_time_estimate_s time_to_home = estimateDirectReturn(home);
@@ -401,6 +411,7 @@ void RTL::applyReturn(const ReturnSelection &selection)
 				   selection.destination_type == DestinationType::DESTINATION_TYPE_CURRENT_POSITION);
 
 	_rtl_type = new_rtl_type;
+	_destination_type = selection.destination_type;
 
 #if CONFIG_NAVIGATOR_GEOFENCE_AVOIDANCE
 
@@ -499,7 +510,7 @@ PositionYawSetpoint RTL::findClosestSafePoint(float min_dist, bool skip_near_hom
 
 		mission_route::Position candidate_position{};
 
-		if (!mission_route::extractSafePointPosition(mission_safe_point, _home_pos_sub.get().alt, candidate_position)) {
+		if (!mission_route::extractSafePointPosition(mission_safe_point, homeAltitudeForRelativeItems(), candidate_position)) {
 			continue;
 		}
 
@@ -521,7 +532,7 @@ PositionYawSetpoint RTL::findClosestSafePoint(float min_dist, bool skip_near_hom
 #if defined(CONFIG_MODULES_VTOL_ATT_CONTROL) && CONFIG_MODULES_VTOL_ATT_CONTROL
 			const bool current_safe_point_has_approaches {
 				mission_route::hasVtolLandApproachesAtSafePointIndex(mission_route_cache, current_seq,
-						_home_pos_sub.get().alt)
+						homeAltitudeForRelativeItems())
 			};
 
 			has_land_approach |= current_safe_point_has_approaches;
@@ -555,7 +566,7 @@ void RTL::selectClosest(int32_t rtl_type, ReturnSelection &selection)
 				     && (_vehicle_status_sub.get().vehicle_type == vehicle_status_s::VEHICLE_TYPE_FIXED_WING);
 	selection.home_has_land_approach = mission_route::hasVtolLandApproachesNearLocation(mission_route_cache,
 					   selection.destination,
-					   _home_pos_sub.get().alt);
+					   homeAltitudeForRelativeItems());
 #endif
 
 	const bool prioritize_safe_points_over_home = ((rtl_type == RTL_TYPE_MISSION_LAND_OR_SAFE_POINT) && !vtol_in_rw_mode);
@@ -797,6 +808,6 @@ loiter_point_s RTL::selectLandingApproach(const PositionYawSetpoint &destination
 
 	const land_approaches_s vtol_land_approaches =
 		mission_route::getVtolLandApproachesNearLocation(_navigator->get_mission_route_cache(), destination,
-				_home_pos_sub.get().alt);
+				homeAltitudeForRelativeItems());
 	return mission_route::chooseBestLandingApproach(vtol_land_approaches, _wind_sub.get());
 }
