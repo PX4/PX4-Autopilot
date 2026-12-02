@@ -136,8 +136,12 @@ private:
 	// horizontal vehicle position in the local frame
 	matrix::Vector2f vehicle_xy();
 
-	// true if a landing target position was received within PLD_BTOUT and its absolute position is valid
+	// true if a landing target position was received within PLD_BTOUT, its absolute position is valid
+	// and it is expressed relative to the current local origin
 	bool target_valid();
+
+	// re-initialize _map_ref when the local origin changes and carry _aim_xy into the new frame
+	void update_map_ref();
 
 	// true if the target is valid and was seen in the past 0.5 s
 	bool target_seen();

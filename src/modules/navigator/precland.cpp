@@ -83,11 +83,7 @@ PrecLand::PrecLand(Navigator *navigator) :
 void
 PrecLand::on_activation()
 {
-	vehicle_local_position_s *vehicle_local_position = _navigator->get_local_position();
-
-	if (!_map_ref.isInitialized()) {
-		_map_ref.initReference(vehicle_local_position->ref_lat, vehicle_local_position->ref_lon, hrt_absolute_time());
-	}
+	update_map_ref();
 
 	position_setpoint_triplet_s *pos_sp_triplet = _navigator->get_position_setpoint_triplet();
 
@@ -174,6 +170,8 @@ PrecLand::on_active()
 	}
 
 #endif // CONFIG_MODULES_VISION_TARGET_ESTIMATOR
+
+	update_map_ref();
 
 	// stop if we are landed
 	if (_navigator->get_land_detected()->landed && _state != PrecLandState::Done) {
@@ -470,7 +468,38 @@ matrix::Vector2f PrecLand::vehicle_xy()
 
 bool PrecLand::target_valid()
 {
-	return _target_pose_valid && _target_pose.abs_pos_valid;
+	// a pose older than the current local origin is expressed relative to the previous one
+	const uint64_t ref_timestamp = _navigator->get_local_position()->ref_timestamp;
+	const bool target_uses_current_origin = ref_timestamp > 0 && _target_pose.timestamp >= ref_timestamp;
+
+	return _target_pose_valid && _target_pose.abs_pos_valid && target_uses_current_origin;
+}
+
+void PrecLand::update_map_ref()
+{
+	const vehicle_local_position_s *lpos = _navigator->get_local_position();
+
+	if (_map_ref.isInitialized() && _map_ref.getProjectionReferenceTimestamp() == lpos->ref_timestamp) {
+		return;
+	}
+
+	// keep the aim point on the same spot on the ground across a local origin change
+	const bool carry_aim = _map_ref.isInitialized() && _aim_xy.isAllFinite();
+	double aim_lat = NAN;
+	double aim_lon = NAN;
+
+	if (carry_aim) {
+		_map_ref.reproject(_aim_xy(0), _aim_xy(1), aim_lat, aim_lon);
+	}
+
+	_map_ref.initReference(lpos->ref_lat, lpos->ref_lon, lpos->ref_timestamp);
+
+	if (carry_aim) {
+		_aim_xy = _map_ref.project(aim_lat, aim_lon);
+	}
+
+	// re-seed the slew rate limiter in the new frame
+	_last_slewrate_time = 0;
 }
 
 bool PrecLand::target_seen()
