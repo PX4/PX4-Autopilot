@@ -1305,6 +1305,7 @@ FixedWingModeManager::control_auto_takeoff(const hrt_abstime &now, const float c
 			_ctrl_configuration_handler.setThrottleMax(max_takeoff_throttle);
 			_ctrl_configuration_handler.setClimbRateTarget(_param_fw_t_clmb_max.get());
 			_ctrl_configuration_handler.setDisableUnderspeedProtection(true);
+			_ctrl_configuration_handler.setThrottleMin(getLaunchThrottleMin());
 
 			//float yaw_body = _yaw; // yaw is not controlled, so set setpoint to current yaw
 
@@ -1458,6 +1459,7 @@ FixedWingModeManager::control_auto_takeoff_no_nav(const hrt_abstime &now, const 
 		_ctrl_configuration_handler.setThrottleMax(max_takeoff_throttle);
 		_ctrl_configuration_handler.setClimbRateTarget(_param_fw_t_clmb_max.get());
 		_ctrl_configuration_handler.setDisableUnderspeedProtection(true);
+		_ctrl_configuration_handler.setThrottleMin(getLaunchThrottleMin());
 
 		launch_detection_status_s launch_detection_status;
 		launch_detection_status.timestamp = now;
@@ -2481,6 +2483,18 @@ FixedWingModeManager::reset_takeoff_state()
 	_time_climbout_started = 0;
 
 	_takeoff_ground_alt = _current_altitude;
+}
+
+float
+FixedWingModeManager::getLaunchThrottleMin() const
+{
+	// TECS throttle follows its height-rate reference, which ramps up to FW_T_CLMB_MAX at FW_T_VERT_ACC from launch
+	// detection: hold full throttle while that ramp runs, then TECS takes over
+	const float ramp_time_s = _param_fw_t_clmb_max.get() / _param_fw_t_vert_acc.get();
+	const bool flying = _launchDetector.getLaunchDetected() == launch_detection_status_s::STATE_FLYING;
+	const bool ramping = hrt_elapsed_time(&_time_launch_detected) < ramp_time_s * 1_s;
+
+	return (flying && ramping) ? _param_fw_thr_max.get() : NAN;
 }
 
 void
