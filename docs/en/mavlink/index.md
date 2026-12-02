@@ -93,3 +93,14 @@ The XML file for which headers files are generated may be defined in the [PX4 kc
 - For other boards `CONFIG_MAVLINK_DIALECT` is not set by default, and PX4 builds the definitions in `common.xml` (these are build into the [mavlink module](../modules/modules_communication.md#mavlink) by default — search for `menuconfig MAVLINK_DIALECT` in [src/modules/mavlink/Kconfig](https://github.com/PX4/PX4-Autopilot/blob/main/src/modules/mavlink/Kconfig#L10)).
 
 The files are generated into the build directory: `/build/<build target>/mavlink/`.
+
+### Work-in-Progress Definitions
+
+MAVLink marks definitions that are still being designed as work in progress (WIP): everything in `development.xml`, and a few definitions in `common.xml`.
+Only build variants that use the `development` dialect, such as the `mavlink-dev` variants, may use them:
+
+- `development.xml` definitions don't exist in other builds, so guard code that uses them with `#if defined(MAVLINK_MSG_ID_<NAME>)`.
+- WIP messages and enum entries in `common.xml` exist in every build, so guard code that uses them with `#if PX4_MAVLINK_DEV`.
+  An unguarded use fails to build.
+- PX4 handles commands by number (`VEHICLE_CMD_*`), which the compiler can't check.
+  Guard the handling of a WIP command with `#if PX4_MAVLINK_DEV`: `make check_mavlink_wip_commands` reports unguarded uses.

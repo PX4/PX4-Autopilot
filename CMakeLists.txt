@@ -237,6 +237,20 @@ if($ENV{CLION_IDE})
 	add_definitions(-DPX4_DISABLE_GCC_POISON)
 endif()
 
+# MAVLink definitions marked WIP may only be used by build variants that opt in to them
+# with the development dialect (mavlink-dev). Elsewhere, a call to a WIP message function
+# or a use of a WIP enum entry (pymavlink diagnostic macros) fails the build: guard such
+# code with "#if PX4_MAVLINK_DEV".
+if(CONFIG_MAVLINK_DIALECT STREQUAL "development")
+	add_compile_definitions(PX4_MAVLINK_DEV=1)
+else()
+	add_compile_definitions(
+		PX4_MAVLINK_DEV=0
+		"MAVLINK_WIP=__attribute__((deprecated(\"MAVLink WIP message: only for the mavlink-dev variant, guard it with PX4_MAVLINK_DEV\")))"
+		"MAVLINK_ENUM_WIP=__attribute__((deprecated(\"MAVLink WIP enum entry: only for the mavlink-dev variant, guard it with PX4_MAVLINK_DEV\")))"
+	)
+endif()
+
 if(${PX4_PLATFORM} STREQUAL "posix")
 	if(ENABLE_LOCKSTEP_SCHEDULER)
 		add_definitions(-DENABLE_LOCKSTEP_SCHEDULER)
