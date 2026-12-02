@@ -92,47 +92,10 @@ function(px4_add_module)
 		ARGN ${ARGN})
 
 	if(UNITY_BUILD AND (${PX4_PLATFORM} MATCHES "^(nuttx|zephyr)$"))
-		# build standalone test library to catch compilation errors and provide sane output
-		add_library(${MODULE}_original STATIC EXCLUDE_FROM_ALL ${SRCS})
-		if(DEPENDS)
-			add_dependencies(${MODULE}_original ${DEPENDS})
-		endif()
-
-		if(INCLUDES)
-			target_include_directories(${MODULE}_original PRIVATE ${INCLUDES})
-		endif()
-		target_compile_definitions(${MODULE}_original PRIVATE PX4_MAIN=${MAIN}_app_main)
-		target_compile_definitions(${MODULE}_original PRIVATE MODULE_NAME="${MAIN}_original")
-
-		# unity build
-		add_custom_command(OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/${MODULE}_unity.cpp
-			COMMAND cat ${SRCS} > ${CMAKE_CURRENT_BINARY_DIR}/${MODULE}_unity.cpp
-			DEPENDS ${SRCS}
-			COMMENT "${MODULE} merging source"
-			WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
-			)
-		set_source_files_properties(${CMAKE_CURRENT_BINARY_DIR}/${MODULE}_unity.cpp PROPERTIES GENERATED true)
-
-		add_library(${MODULE} STATIC EXCLUDE_FROM_ALL ${CMAKE_CURRENT_BINARY_DIR}/${MODULE}_unity.cpp)
-		target_include_directories(${MODULE} PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
-		add_dependencies(${MODULE} ${MODULE}_original) # build standalone module first to get clean compile errors
-
-		if(COMPILE_FLAGS)
-			target_compile_options(${MODULE}_original PRIVATE ${COMPILE_FLAGS})
-		endif()
-
-		if(DEPENDS)
-			# using target_link_libraries for dependencies provides linking
-			#  as well as interface include and libraries
-			foreach(dep ${DEPENDS})
-				get_target_property(dep_type ${dep} TYPE)
-				if((${dep_type} STREQUAL "STATIC_LIBRARY") OR (${dep_type} STREQUAL "INTERFACE_LIBRARY"))
-					target_link_libraries(${MODULE}_original PRIVATE ${dep})
-				else()
-					add_dependencies(${MODULE}_original ${dep})
-				endif()
-			endforeach()
-		endif()
+		# compile all sources as a single translation unit, which saves flash
+		# The generated source includes the sources, so compile errors point to them.
+		add_library(${MODULE} STATIC EXCLUDE_FROM_ALL ${SRCS})
+		set_target_properties(${MODULE} PROPERTIES UNITY_BUILD ON UNITY_BUILD_BATCH_SIZE 0)
 
 	elseif(DYNAMIC AND (${PX4_PLATFORM} STREQUAL "zephyr"))
 		message(FATAL_ERROR "${MODULE}: dynamic modules are not supported on Zephyr yet")
