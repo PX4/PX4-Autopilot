@@ -79,7 +79,7 @@ public:
 	/**
 	 * True once no further accel sample can fall inside the gyro window, i.e. the latest accel sample is less than one
 	 * accel interval behind the latest gyro sample. A small margin absorbs timestamp jitter, so with a shared FIFO
-	 * (same timestamps) the matching accel sample is still consumed.
+	 * (same timestamps, gyro published first) we still wait for the matching accel sample.
 	 * Uses integer timestamp differences, since floats lose precision on large absolute timestamps.
 	 */
 	static bool AccelCaughtUp(hrt_abstime accel_timestamp_sample, hrt_abstime gyro_timestamp_sample, float accel_interval_us)

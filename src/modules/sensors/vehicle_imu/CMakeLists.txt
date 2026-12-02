@@ -45,4 +45,4 @@ target_compile_options(vehicle_imu
 
 target_link_libraries(vehicle_imu PRIVATE px4_work_queue sensor_calibration)
 
-px4_add_unit_gtest(SRC VehicleIMUTimingTest.cpp LINKLIBS vehicle_imu)
+px4_add_unit_gtest(SRC VehicleIMUTimingTest.cpp)
