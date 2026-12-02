@@ -43,6 +43,7 @@
 #include <px4_platform_common/module_params.h>
 #include <px4_platform_common/px4_work_queue/ScheduledWorkItem.hpp>
 #include <lib/airspeed/airspeed.h>
+#include <lib/fw_performance_model/PerformanceModel.hpp>
 #include <lib/sensor_calibration/DifferentialPressure.hpp>
 #include <lib/sensor_calibration/Utilities.hpp>
 #include <lib/systemlib/mavlink_log.h>
@@ -221,6 +222,7 @@ private:
 	float _param_fw_thr_max{0.0f};
 
 	AlphaFilter<float> _throttle_filtered{_kThrottleFilterTimeConstant};
+	PerformanceModel _performance_model;
 	uint64_t _t_last_throttle_fw{0};
 
 	DEFINE_PARAMETERS(
@@ -448,6 +450,8 @@ AirspeedModule::Run()
 		input_data.tecs_timestamp = _tecs_status.timestamp;
 		input_data.fixed_wing_throttle_filtered = _throttle_filtered.getState();
 		input_data.fixed_wing_tecs_throttle_trim = _tecs_status.throttle_trim;
+		input_data.fixed_wing_climb_rate_max = _performance_model.getMaximumClimbRate(_vehicle_air_data.rho);
+		input_data.in_level_flight = _flight_phase_estimation_sub.get().flight_phase == flight_phase_estimation_s::FLIGHT_PHASE_LEVEL;
 
 		// iterate through all airspeed sensors, poll new data from them and update their validators
 		for (int i = 0; i < _number_of_airspeed_sensors; i++) {
@@ -551,6 +555,7 @@ AirspeedModule::Run()
 void AirspeedModule::update_params()
 {
 	updateParams();
+	_performance_model.updateParameters();
 
 	if (_param_handle_pitch_sp_offset != PARAM_INVALID) {
 		param_get(_param_handle_pitch_sp_offset, &_param_pitch_sp_offset);
@@ -694,6 +699,7 @@ void AirspeedModule::poll_topics()
 	_position_setpoint_triplet_sub.update(&_position_setpoint_triplet);
 
 	_tecs_status_sub.update(&_tecs_status);
+	_flight_phase_estimation_sub.update();
 
 	if (_vehicle_attitude_sub.updated()) {
 		vehicle_attitude_s vehicle_attitude;
@@ -948,7 +954,6 @@ void AirspeedModule::select_airspeed_and_publish()
 float AirspeedModule::get_synthetic_airspeed(float throttle)
 {
 	float synthetic_airspeed;
-	_flight_phase_estimation_sub.update();
 	flight_phase_estimation_s flight_phase_estimation = _flight_phase_estimation_sub.get();
 
 	if (flight_phase_estimation.flight_phase != flight_phase_estimation_s::FLIGHT_PHASE_LEVEL

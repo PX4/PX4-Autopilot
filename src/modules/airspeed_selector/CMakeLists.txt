@@ -42,6 +42,7 @@ px4_add_module(
 	DEPENDS
 		sensor_calibration
 		wind_estimator
+		performance_model
 )
 
 px4_add_functional_gtest(SRC AirspeedValidatorTest.cpp LINKLIBS modules__airspeed_selector airspeed)

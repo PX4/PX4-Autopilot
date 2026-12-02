@@ -69,8 +69,10 @@ struct airspeed_validator_update_data {
 	float hdg_test_ratio;
 	bool in_fixed_wing_flight;
 	bool ground_contact;
+	bool in_level_flight;
 	float fixed_wing_throttle_filtered;
 	float fixed_wing_tecs_throttle_trim;
+	float fixed_wing_climb_rate_max; ///< [m/s] TECS climb rate at FW_THR_MAX, scaled for weight and air density
 	uint64_t tecs_timestamp;
 };
 
