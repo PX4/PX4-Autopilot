@@ -64,6 +64,7 @@ Please continue reading for [upgrade instructions](#upgrade-guide).
 - **`MAV_CMD_MISSION_START` is no longer supported.**
   The command is rejected with `MAV_RESULT_UNSUPPORTED` (it used to switch to [Mission mode](../flight_modes_mc/mission.md) and arm the vehicle).
   To start a mission, switch to Mission mode, optionally set the first item with `MAV_CMD_DO_SET_MISSION_CURRENT`, and arm with `MAV_CMD_COMPONENT_ARM_DISARM` (QGroundControl, MAVSDK and the PX4 ROS 2 Interface Library already do this).
+  The `VEHICLE_CMD_MISSION_START` constant is removed from the `VehicleCommand` uORB message.
   pymavlink's `set_mode_auto()` sends this command: use `set_mode('MISSION')` instead.
   `MAV_CMD_DO_LAND_START` still switches to Mission mode at the landing sequence, and no longer arms the vehicle.
 - **Multicopters stop waiting for a waypoint heading after a timeout.**

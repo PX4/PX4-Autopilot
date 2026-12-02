@@ -909,7 +909,7 @@ void Navigator::run()
 
 				} else {
 					PX4_WARN("planned mission landing not available");
-					result = vehicle_command_ack_s::VEHICLE_CMD_RESULT_CANCELLED;
+					result = vehicle_command_ack_s::VEHICLE_CMD_RESULT_FAILED;
 				}
 
 				publish_vehicle_command_ack(cmd, result);
