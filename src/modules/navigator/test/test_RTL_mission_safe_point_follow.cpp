@@ -1224,8 +1224,10 @@ struct HoldCase {
 
 class RtlRouteHoldTest : public RtlRouteReturnTest, public ::testing::WithParamInterface<HoldCase> {};
 
-// WHY: RTL plans only on a checked mission with its items, rally points and fence loaded, and retries every 2 s.
-// WHAT: Return holds while one input is missing, and flies the route at the first retry after it arrives.
+// WHY: RTL plans only on a checked mission with its items, rally points and fence loaded. Without a route it plans in
+// the cycle an upload is loaded, and every 2 s.
+// WHAT: Return holds while one input is missing. It flies the route in the cycle after the input is loaded, or at the
+// first retry after Mission accepts a mission that it had rejected.
 TEST_P(RtlRouteHoldTest, HoldResumesOnceTheRouteCanBePlanned)
 {
 	// 20 m beside the route, so the join point is not reached in the cycle that plans it.
@@ -1271,7 +1273,7 @@ TEST_P(RtlRouteHoldTest, HoldResumesOnceTheRouteCanBePlanned)
 	expectHold();
 	EXPECT_EQ(status().is_evaluation_pending, GetParam().missing == MissingInput::RallyPointsLoaded);
 
-	// WHEN: the input arrives and the retry is due
+	// WHEN: the input arrives, the retry not due
 	switch (GetParam().missing) {
 	case MissingInput::MissionCheck:
 	case MissingInput::CheckWithThisFence:
@@ -1289,16 +1291,18 @@ TEST_P(RtlRouteHoldTest, HoldResumesOnceTheRouteCanBePlanned)
 		break;
 	}
 
-	// Not before the retry is due.
+	navigator_test::EventRecorder events;
 	_rtl.startRetryIntervalForTest();
 	_rtl.run(true);
-	expectHold();
 
-	navigator_test::EventRecorder events;
-	_rtl.expireRetryIntervalForTest();
-	_rtl.run(true);
+	if (GetParam().missing == MissingInput::MissionCheck) {
+		// Nothing was loading: a rejected mission that Mission then accepts is found at the retry.
+		expectHold();
+		_rtl.expireRetryIntervalForTest();
+		_rtl.run(true);
+	}
 
-	// THEN: it flies the route to the rally point. The hold ended at its first retry, so nothing was reported.
+	// THEN: it flies the route to the rally point. The hold ended at its first plan, so nothing was reported.
 	EXPECT_EQ(status().rtl_type, rtl_status_s::RTL_STATUS_TYPE_FOLLOW_MISSION_SAFE_POINT);
 	EXPECT_EQ(status().safe_point_index, 0);
 	EXPECT_EQ(FollowerPeer::workItem(_rtl.follower()), WorkItemType::WORK_ITEM_TYPE_JOIN_ROUTE);
@@ -1449,6 +1453,30 @@ TEST_F(RtlRouteReturnTest, HoldStopsRetryingOnceLanded)
 	EXPECT_FALSE(_rtl.follower().plan().valid());
 }
 
+// WHY: Return never takes off again on its own, also not for an upload.
+// WHAT: after touchdown during the hold, an upload that is then loaded and checked is not planned.
+TEST_F(RtlRouteReturnTest, UploadLoadedAfterTouchdownIsNotPlanned)
+{
+	moveTo(200.f, 60.f, kRouteAlt);
+	mission_s mission = loadRoute(squareMission(), {rallyPoint(100.f, 230.f)}, 2);
+	_navigator.get_mission_result()->valid = false;
+	_rtl.run(true);
+
+	// GIVEN: an upload still loads when the vehicle touches down
+	mission = uploadCopy(mission, 32, DM_KEY_WAYPOINTS_OFFBOARD_1);
+	_rtl.run(true);
+	publishVehicle(true);
+
+	// WHEN: it is loaded and checked
+	loadRouteCache(mission);
+	markMissionChecked(mission);
+	_rtl.run(true);
+
+	// THEN: Return stays without a route
+	EXPECT_EQ(status().rtl_type, rtl_status_s::RTL_STATUS_TYPE_NONE);
+	EXPECT_FALSE(_rtl.follower().plan().valid());
+}
+
 namespace
 {
 
@@ -1548,6 +1576,227 @@ INSTANTIATE_TEST_SUITE_P(
 	return std::string(param_info.param.test_name);
 });
 
+class RtlRouteLoadingTest : public RtlRouteReturnTest, public ::testing::WithParamInterface<HoldCase> {};
+
+// WHY: an upload makes the route outdated at once, and is loaded and checked within moments. Return holds only for
+// that time, not until its retry 2 s later.
+// WHAT: an upload during the route with one part missing: Return holds where the vehicle is, without a message. In the
+// cycle after the part arrives, the retry not due, Return flies the new route, without a message.
+TEST_P(RtlRouteLoadingTest, UploadIsFlownOnceItIsLoaded)
+{
+	moveTo(200.f, 60.f, kRouteAlt);
+	mission_s mission = loadRoute(squareMission(), {rallyPoint(100.f, 230.f)}, 2);
+	_rtl.run(true);
+	reachStep();
+	ASSERT_EQ(FollowerPeer::workItem(_rtl.follower()), WorkItemType::WORK_ITEM_TYPE_DEFAULT);
+	ASSERT_EQ(FollowerPeer::index(_rtl.follower()), 2);
+
+	// GIVEN: 20 m beside the route, an upload with one part missing
+	moveTo(220.f, 100.f, kRouteAlt);
+
+	switch (GetParam().missing) {
+	case MissingInput::MissionCheck:
+		// Mission still names the mission before this upload.
+		mission = uploadCopy(mission, 32, DM_KEY_WAYPOINTS_OFFBOARD_1);
+		loadRouteCache(mission);
+		break;
+
+	case MissingInput::CheckWithThisFence:
+		mission.geofence_id = 5;
+		publishMission(mission);
+		break;
+
+	case MissingInput::MissionInRouteCache:
+		mission = uploadCopy(mission, 32, DM_KEY_WAYPOINTS_OFFBOARD_1);
+		markMissionChecked(mission);
+		break;
+
+	case MissingInput::RallyPointsLoaded:
+		mission = uploadRallyPoints(mission, 33);
+		_navigator.get_mission_route_cache().update(mission);
+		break;
+
+	case MissingInput::RallyPointsSeen:
+		mission = uploadRallyPoints(mission, 33);
+		break;
+
+	case MissingInput::Geofence:
+		// Mission's check already names this fence, as after an upload that is taken back, but the fence loads.
+		mission.geofence_id = 5;
+		publishMission(mission);
+		markMissionChecked(mission);
+		_navigator.get_geofence().updateFence();
+		break;
+	}
+
+	navigator_test::EventRecorder hold_events;
+	navigator_test::EventRecorder found_events;
+
+	// WHEN: RTL runs, twice
+	_rtl.run(true);
+	_rtl.run(true);
+
+	// THEN: Return holds where the vehicle is
+	expectHold();
+	float north_m = NAN;
+	float east_m = NAN;
+	offsetOf(currentSetpoint().lat, currentSetpoint().lon, north_m, east_m);
+	EXPECT_NEAR(north_m, 220.f, 0.1f);
+	EXPECT_NEAR(east_m, 100.f, 0.1f);
+
+	// WHEN: the part arrives, the retry not due
+	switch (GetParam().missing) {
+	case MissingInput::MissionCheck:
+	case MissingInput::CheckWithThisFence:
+		markMissionChecked(mission);
+		break;
+
+	case MissingInput::Geofence:
+		loadFence();
+		break;
+
+	default:
+		loadRouteCache(mission);
+		break;
+	}
+
+	_rtl.startRetryIntervalForTest();
+	_rtl.run(true);
+
+	// THEN: Return flies the new route, without a message
+	EXPECT_TRUE(_rtl.follower().plannedOn(mission));
+	EXPECT_EQ(status().rtl_type, rtl_status_s::RTL_STATUS_TYPE_FOLLOW_MISSION_SAFE_POINT);
+	EXPECT_EQ(FollowerPeer::workItem(_rtl.follower()), WorkItemType::WORK_ITEM_TYPE_JOIN_ROUTE);
+	EXPECT_FALSE(hold_events.sent(events::ID("rtl_route_unavailable")));
+	EXPECT_FALSE(found_events.sent(events::ID("rtl_route_found")));
+}
+
+INSTANTIATE_TEST_SUITE_P(
+	RTL,
+	RtlRouteLoadingTest,
+	::testing::Values(
+		HoldCase{"MissionNotChecked", MissingInput::MissionCheck},
+		HoldCase{"MissionCheckedWithOtherFence", MissingInput::CheckWithThisFence},
+		HoldCase{"MissionNotInRouteCache", MissingInput::MissionInRouteCache},
+		HoldCase{"RallyPointsLoading", MissingInput::RallyPointsLoaded},
+		HoldCase{"RallyPointsNotSeenByRouteCache", MissingInput::RallyPointsSeen},
+		HoldCase{"GeofenceLoading", MissingInput::Geofence}),
+	[](const ::testing::TestParamInfo<HoldCase> &param_info)
+{
+	return std::string(param_info.param.test_name);
+});
+
+// WHY: an upload during the hold is the usual way to give Return a route again, so it is planned once it is loaded.
+// WHAT: Return holds with a rejected mission, and its hold is reported. A new mission is uploaded: in the cycle after
+// it is loaded and checked, the retry not due, Return flies its route and says so.
+TEST_F(RtlRouteReturnTest, UploadDuringTheHoldIsFlownOnceItIsLoaded)
+{
+	moveTo(220.f, 60.f, kRouteAlt);
+	mission_s mission = loadRoute(squareMission(), {rallyPoint(100.f, 230.f)}, 2);
+	_navigator.get_mission_result()->valid = false;
+	navigator_test::EventRecorder found_events;
+
+	// GIVEN: a reported hold
+	_rtl.run(true);
+	_rtl.expireRetryIntervalForTest();
+	_rtl.run(true);
+	expectHold();
+
+	// WHEN: a mission is uploaded, and RTL runs while it loads
+	mission = uploadCopy(mission, 32, DM_KEY_WAYPOINTS_OFFBOARD_1);
+	_rtl.run(true);
+	expectHold();
+
+	// WHEN: it is loaded and checked, the retry not due
+	loadRouteCache(mission);
+	markMissionChecked(mission);
+	_rtl.startRetryIntervalForTest();
+	_rtl.run(true);
+
+	// THEN: Return flies the route and reports it
+	EXPECT_EQ(status().rtl_type, rtl_status_s::RTL_STATUS_TYPE_FOLLOW_MISSION_SAFE_POINT);
+	EXPECT_EQ(FollowerPeer::workItem(_rtl.follower()), WorkItemType::WORK_ITEM_TYPE_JOIN_ROUTE);
+	EXPECT_TRUE(_rtl.follower().plannedOn(mission));
+	EXPECT_TRUE(found_events.sent(events::ID("rtl_route_found")));
+}
+
+// WHY: a ground station uploads the mission, the geofence and the rally points one after the other. A plan can fail
+// on the first part and succeed once the last one is loaded. So a failed plan on a loaded upload changes nothing: no
+// message, the same hold point, and no status, which would postpone the retry that reports the hold.
+// WHAT: a mission upload during the route that Mission rejects once it is loaded, then a geofence upload with which
+// Mission accepts it: Return holds at the same point without a message or a status, then flies the route.
+TEST_F(RtlRouteReturnTest, FailedPlanOnALoadedUploadChangesNothing)
+{
+	moveTo(200.f, 60.f, kRouteAlt);
+	mission_s mission = loadRoute(squareMission(), {rallyPoint(100.f, 230.f)}, 2);
+	_rtl.run(true);
+	navigator_test::EventRecorder hold_events;
+	navigator_test::EventRecorder found_events;
+
+	// GIVEN: a mission upload that still loads ended the route
+	mission = uploadCopy(mission, 32, DM_KEY_WAYPOINTS_OFFBOARD_1);
+	_rtl.run(true);
+	expectHold();
+	const position_setpoint_s hold = currentSetpoint();
+
+	// WHEN: it is loaded and Mission rejects it, the vehicle 10 m further
+	loadRouteCache(mission);
+	markMissionChecked(mission);
+	_navigator.get_mission_result()->valid = false;
+	moveTo(210.f, 60.f, kRouteAlt);
+	_rtl.startRetryIntervalForTest();
+	(void)status();
+	_rtl.run(true);
+
+	// THEN: Return holds at the same point, without a status
+	EXPECT_FALSE(_rtl_status_sub.updated());
+	expectHold();
+	EXPECT_DOUBLE_EQ(currentSetpoint().lat, hold.lat);
+	EXPECT_DOUBLE_EQ(currentSetpoint().lon, hold.lon);
+
+	// WHEN: a geofence upload follows, and Mission accepts the mission with it
+	mission.geofence_id = 5;
+	publishMission(mission);
+	_rtl.run(true);
+	markMissionChecked(mission);
+	_rtl.run(true);
+
+	// THEN: Return flies the route, and the hold had no message
+	EXPECT_EQ(status().rtl_type, rtl_status_s::RTL_STATUS_TYPE_FOLLOW_MISSION_SAFE_POINT);
+	EXPECT_TRUE(_rtl.follower().plannedOn(mission));
+	EXPECT_FALSE(hold_events.sent(events::ID("rtl_route_unavailable")));
+	EXPECT_FALSE(found_events.sent(events::ID("rtl_route_found")));
+}
+
+// WHY: a failed plan on a loaded upload has no message, but it must not silence the hold: the retry still reports it.
+// WHAT: an upload during the route that Mission rejects once it is loaded: no message in that cycle, and the hold is
+// reported when the retry fails too.
+TEST_F(RtlRouteReturnTest, HoldAfterAFailedPlanOnALoadedUploadIsReported)
+{
+	moveTo(200.f, 60.f, kRouteAlt);
+	mission_s mission = loadRoute(squareMission(), {rallyPoint(100.f, 230.f)}, 2);
+	_rtl.run(true);
+	navigator_test::EventRecorder hold_events;
+
+	// GIVEN: an upload ended the route, and Mission rejected it once it was loaded
+	mission = uploadCopy(mission, 32, DM_KEY_WAYPOINTS_OFFBOARD_1);
+	_rtl.run(true);
+	loadRouteCache(mission);
+	markMissionChecked(mission);
+	_navigator.get_mission_result()->valid = false;
+	_rtl.startRetryIntervalForTest();
+	_rtl.run(true);
+	expectHold();
+	EXPECT_FALSE(hold_events.sent(events::ID("rtl_route_unavailable")));
+
+	// WHEN: the retry fails too
+	_rtl.expireRetryIntervalForTest();
+	_rtl.run(true);
+
+	// THEN: the hold is reported
+	EXPECT_TRUE(hold_events.sent(events::ID("rtl_route_unavailable")));
+}
+
 namespace
 {
 
@@ -1569,7 +1818,8 @@ struct LandingCase {
 class RtlRouteLandingTest : public RtlRouteReturnTest, public ::testing::WithParamInterface<LandingCase> {};
 
 // WHY: once the final descent has started, an upload no longer changes the Return: it lands where it planned.
-// WHAT: new rally points during the landing and the precision landing do not replan.
+// WHAT: new rally points during the landing and the precision landing do not replan, neither while they load nor
+// once they are loaded.
 TEST_P(RtlRouteLandingTest, UploadDuringTheDescentKeepsIt)
 {
 	const LandingCase &c = GetParam();
@@ -1591,6 +1841,7 @@ TEST_P(RtlRouteLandingTest, UploadDuringTheDescentKeepsIt)
 	const int32_t index = FollowerPeer::index(_rtl.follower());
 
 	mission = uploadRallyPoints(mission, 35);
+	_rtl.run(true);
 	loadRouteCache(mission);
 	_rtl.run(true);
 

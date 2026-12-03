@@ -61,11 +61,8 @@ void RtlMissionSafePointFollow::planRoute(const mission_s &mission)
 
 	const MissionRouteCache &route_cache = _navigator->get_mission_route_cache();
 
-	// Plan only on what Mission checked and the route cache holds. Example: new rally points are published
-	// before the route cache has loaded them.
-	if (!isMissionValid() || (_navigator->get_mission_result()->geofence_id != mission.geofence_id)
-	    || !route_cache.missionItemsReady(mission) || !route_cache.safePointsReady()
-	    || (route_cache.safePointsId() != mission.safe_points_id)) {
+	// Plan only on a valid mission that is loaded and checked.
+	if (!isMissionValid() || !uploadLoaded(mission)) {
 		return;
 	}
 
@@ -94,6 +91,19 @@ bool RtlMissionSafePointFollow::plannedOn(const mission_s &mission) const
 	// The ids are checksums of the uploads. The same mission uploaded again moves to the other Dataman slot.
 	return (mission.mission_id == _mission.mission_id) && (mission.mission_dataman_id == _mission.mission_dataman_id)
 	       && (mission.safe_points_id == _mission.safe_points_id) && (mission.geofence_id == _mission.geofence_id);
+}
+
+bool RtlMissionSafePointFollow::uploadLoaded(const mission_s &mission) const
+{
+	const mission_result_s &mission_result = *_navigator->get_mission_result();
+	const MissionRouteCache &route_cache = _navigator->get_mission_route_cache();
+
+	// Mission's verdict is not part of it: a rejected mission is loaded too, its plan fails at once and Return holds.
+	// Not loaded, for example: new rally points that the route cache has not read yet.
+	return (mission_result.mission_id == mission.mission_id) && (mission_result.geofence_id == mission.geofence_id)
+	       && _navigator->get_geofence().isReadyForPathChecks()
+	       && route_cache.missionItemsReady(mission) && route_cache.safePointsReady()
+	       && (route_cache.safePointsId() == mission.safe_points_id);
 }
 
 void RtlMissionSafePointFollow::on_activation()

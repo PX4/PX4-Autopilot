@@ -68,7 +68,7 @@ public:
 
 	/**
 	 * Plan the route on this mission from the vehicle position. Without a route the Return holds.
-	 * Only a mission that Mission checked against its fence, with its items and rally points in the route cache, gets one.
+	 * Only a mission that Mission accepted and that is loaded, see uploadLoaded(), gets one.
 	 */
 	void planRoute(const mission_s &mission);
 
@@ -79,6 +79,9 @@ public:
 
 	/** The route was planned on this mission, these rally points and this fence. */
 	bool plannedOn(const mission_s &mission) const;
+
+	/** Mission has checked this mission against its fence, and the fence, items and rally points are loaded. */
+	bool uploadLoaded(const mission_s &mission) const;
 
 private:
 	friend class RtlMissionSafePointFollowTestPeer;
