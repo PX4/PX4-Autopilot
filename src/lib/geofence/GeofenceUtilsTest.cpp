@@ -79,6 +79,9 @@ TEST(GeofenceUtilsTest, SegmentsCollinear)
 	EXPECT_EQ(SS::CollinearOverlap, geofence_utils::segmentsIntersect(1000, 1000, 4000, 2000, 1000, 1000, 4000, 2000));
 	// Same supporting line with a gap: no point in common.
 	EXPECT_EQ(SS::Disjoint, geofence_utils::segmentsIntersect(0, 0, 100, 0, 200, 0, 300, 0));
+	// A zero-length segment beyond the other segment, in both argument orders.
+	EXPECT_EQ(SS::Disjoint, geofence_utils::segmentsIntersect(200, 0, 200, 0, 0, 0, 100, 0));
+	EXPECT_EQ(SS::Disjoint, geofence_utils::segmentsIntersect(0, 0, 100, 0, 200, 0, 200, 0));
 }
 
 TEST(GeofenceUtilsTest, SegmentsDisjoint)
@@ -524,6 +527,26 @@ TEST(GeofenceUtilsTest, AddPolygonRejectsEdgesThatTouch)
 	// Two triangles touching at their tips, their sides on one line: edges on x + y = 10 touch end to end at (5, 5).
 	const Vector2f touching_tips[6] = {{0.f, 0.f}, {10.f, 0.f}, {5.f, 5.f}, {10.f, 10.f}, {0.f, 10.f}, {5.f, 5.f}};
 	EXPECT_EQ(polys.addPolygon(touching_tips, 6, /*is_inclusion_zone=*/true, /*margin=*/0.f), AddResult::Degenerate);
+}
+
+TEST(GeofenceUtilsTest, AddPolygonResultIndependentOfStartVertex)
+{
+	// The 4 mm edge rounds to zero length in cm and lies on one line with the edge from (2, 0) to (3, 0).
+	const Vector2f vertices[5] = {{0.f, 0.f}, {0.004f, 0.f}, {2.f, 0.f}, {3.f, 0.f}, {0.f, 2.f}};
+
+	geofence_utils::PlannerPolygons first;
+	const AddResult expected = first.addPolygon(vertices, 5, /*is_inclusion_zone=*/true, /*margin=*/0.f);
+
+	for (int start = 1; start < 5; ++start) {
+		Vector2f rotated[5];
+
+		for (int i = 0; i < 5; ++i) {
+			rotated[i] = vertices[(start + i) % 5];
+		}
+
+		geofence_utils::PlannerPolygons polys;
+		EXPECT_EQ(polys.addPolygon(rotated, 5, /*is_inclusion_zone=*/true, /*margin=*/0.f), expected) << "start " << start;
+	}
 }
 
 TEST(GeofenceUtilsTest, AddPolygonAcceptsSimpleQuad)
