@@ -36,7 +36,6 @@
 #include <cstdint>
 
 #include <lib/parameters/param.h>
-#include <px4_platform_common/defines.h>
 #include <px4_platform_common/log.h>
 #include <px4_platform_common/param.h>
 
@@ -48,13 +47,12 @@ template <typename T> constexpr param_type_t paramTypeOf();
 template <> constexpr param_type_t paramTypeOf<int32_t>() { return PARAM_TYPE_INT32; }
 template <> constexpr param_type_t paramTypeOf<float>() { return PARAM_TYPE_FLOAT; }
 
-/** NaN and infinity can be stored in a float parameter; an int32_t is always finite. */
-inline bool isFinite(int32_t) { return true; }
-inline bool isFinite(float value) { return PX4_ISFINITE(value); }
-
 /** Instance placeholder, matching the "${i}" convention used in module.yaml. */
 static constexpr char PLACEHOLDER[] = "${i}";
 static constexpr int PLACEHOLDER_LEN = sizeof(PLACEHOLDER) - 1;
+
+/** Longest parameter name the parameter generator accepts. */
+static constexpr int NAME_MAX_LEN = 16;
 
 constexpr bool isPlaceholder(const char *str)
 {
@@ -78,8 +76,11 @@ constexpr bool hasPlaceholder(const char *name_template)
 	return false;
 }
 
-/** @return true if @p name equals @p name_template with every "${i}" replaced by @p instance. */
-constexpr bool matchesInstance(const char *name, const char *name_template, int instance)
+/**
+ * Write @p name_template with every "${i}" replaced by @p instance into @p name.
+ * @return false if @p instance is negative or the result is longer than any parameter name.
+ */
+constexpr bool instanceName(const char *name_template, int instance, char (&name)[NAME_MAX_LEN + 1])
 {
 	if (instance < 0) {
 		return false;
@@ -93,40 +94,77 @@ constexpr bool matchesInstance(const char *name, const char *name_template, int 
 		instance /= 10;
 	} while (instance > 0);
 
+	int len = 0;
+
 	while (*name_template != '\0') {
 		if (isPlaceholder(name_template)) {
 			for (int k = num_digits - 1; k >= 0; k--) {
-				if (*name++ != digits[k]) {
+				if (len == NAME_MAX_LEN) {
 					return false;
 				}
+
+				name[len++] = digits[k];
 			}
 
 			name_template += PLACEHOLDER_LEN;
 
-		} else if (*name++ != *name_template++) {
-			return false;
+		} else {
+			if (len == NAME_MAX_LEN) {
+				return false;
+			}
+
+			name[len++] = *name_template++;
 		}
 	}
 
-	return *name == '\0';
+	name[len] = '\0';
+	return true;
 }
 
-/** Compile-time lookup of one instance in the generated parameter table, PARAM_INVALID if not declared. */
+/** strcmp(), usable in constant expressions. */
+constexpr int compareNames(const char *a, const char *b)
+{
+	while (*a != '\0' && *a == *b) {
+		a++;
+		b++;
+	}
+
+	return static_cast<unsigned char>(*a) - static_cast<unsigned char>(*b);
+}
+
+/** Lookup of one instance in the generated parameter table, PARAM_INVALID if not declared. */
 constexpr param_t findInstance(const char *name_template, int instance)
 {
-	constexpr param_t param_count = sizeof(px4::parameters) / sizeof(px4::parameters[0]);
+	char name[NAME_MAX_LEN + 1] {};
 
-	for (param_t handle = 0; handle < param_count; handle++) {
-		if (matchesInstance(px4::parameters[handle].name, name_template, instance)) {
-			return handle;
+	if (!instanceName(name_template, instance, name)) {
+		return PARAM_INVALID;
+	}
+
+	// The generated table is sorted by name; param_find() searches it the same way.
+	param_t low = 0;
+	param_t high = sizeof(px4::parameters) / sizeof(px4::parameters[0]);
+
+	while (low < high) {
+		const param_t middle = low + (high - low) / 2;
+		const int cmp = compareNames(px4::parameters[middle].name, name);
+
+		if (cmp == 0) {
+			return middle;
+
+		} else if (cmp < 0) {
+			low = middle + 1;
+
+		} else {
+			high = middle;
 		}
 	}
 
 	return PARAM_INVALID;
 }
 
-// Deliberately not constexpr: reaching one of these while a Family is evaluated at compile time is a
-// compile error, and the function name in that error says what is wrong.
+// Deliberately not constexpr and never defined: reaching one of these while a Family is evaluated at
+// compile time is a compile error, and the function name in that error says what is wrong.
 void name_template_has_no_placeholder();
 void parameter_instance_not_declared();
 void parameter_declared_with_other_type();
@@ -134,14 +172,38 @@ void module_yaml_declares_more_instances();
 void module_yaml_declares_earlier_instance();
 
 /**
+ * @return @p handles[instance - first], marked used like param_find() does, or PARAM_INVALID
+ * (with an error) if @p instance is outside the family. Not a template, so all families share one copy.
+ */
+inline param_t findAt(const param_t *handles, int first, int count, int instance)
+{
+	const int index = instance - first;
+
+	if (index < 0 || index >= count) {
+		// The caller's instance range and the Family size disagree: a programming error, not a
+		// configuration error.
+		PX4_ERR("instance %d outside parameter family [%d, %d]", instance, first, first + count - 1);
+		return PARAM_INVALID;
+	}
+
+	// Unused parameters are hidden from the GCS and don't trigger parameter_update.
+	param_set_used(handles[index]);
+	return handles[index];
+}
+
+/**
  * @class Family
  * @brief The instances [first_instance, first_instance + N) of a module.yaml parameter family
- *        such as "VC20_THR_CH${i}", resolved to handles at compile time.
+ *        such as "HEATER${i}_TEMP", resolved to handles at compile time.
  *
- * Declare it static constexpr; InstanceParam only accepts it as a template argument, which forces
- * the evaluation to happen at compile time. The build then fails if the template has no "${i}", if
- * any instance in the range is not declared (typo, module not built) or has a type other than T, or
- * if module.yaml declares instances outside the range (num_instances and N disagree).
+ * Declare it static constexpr. The build then fails if the template has no "${i}", if any instance
+ * in the range is not declared (typo, module not built) or has a type other than T, or if module.yaml
+ * declares instances outside the range (num_instances and N disagree).
+ *
+ * @code
+ * static constexpr instance_param::Family<float, MAX_INSTANCES> HEATER_TEMP{"HEATER${i}_TEMP", 1};
+ * _param_handles.temp = HEATER_TEMP.find(_instance);  // replaces snprintf() + param_find()
+ * @endcode
  */
 template <typename T, int N>
 struct Family {
@@ -159,9 +221,8 @@ struct Family {
 
 			if (handle == PARAM_INVALID) {
 				parameter_instance_not_declared();
-			}
 
-			if (px4::parameters_type[handle] != paramTypeOf<T>()) {
+			} else if (px4::parameters_type[handle] != paramTypeOf<T>()) {
 				parameter_declared_with_other_type();
 			}
 
@@ -177,129 +238,12 @@ struct Family {
 		}
 	}
 
+	/** Drop-in for param_find() of one instance, see findAt(). */
+	param_t find(int instance) const { return findAt(handles, first, N, instance); }
+
 	static constexpr int count = N;
 	int first;
 	param_t handles[N] {};
 };
 
-template <typename T, int N> T valueTypeOf(const Family<T, N> &);  // declaration only, for decltype
-
-/**
- * @return @p handles[instance - first], or PARAM_INVALID (with an error) if @p instance is outside the family.
- * Not a template, so all families share one copy.
- */
-inline param_t handleAt(const param_t *handles, int first, int count, int instance)
-{
-	const int index = instance - first;
-
-	if (index < 0 || index >= count) {
-		// The driver's instance range and the Family size disagree: a programming error in the
-		// driver, not a configuration error. The value stays at its default (clamped if bounded).
-		PX4_ERR("instance %d outside parameter family [%d, %d]", instance, first, first + count - 1);
-		return PARAM_INVALID;
-	}
-
-	return handles[index];
-}
-
-/**
- * The value cache and update logic of InstanceParam. Templated on the value type only, not on the
- * family, so every family of the same type shares one copy of the code.
- */
-template <typename T>
-class Value
-{
-public:
-	/** Re-read the cached value from the parameter store, clamping it if bounds were given. */
-	void update()
-	{
-		if (_handle != PARAM_INVALID) {
-			// The handle comes from the compile-time table, not param_find(), so nothing else marks the
-			// parameter used; unused parameters are hidden from the GCS and don't trigger parameter_update.
-			param_get_mark_used(_handle, &_value);
-		}
-
-		if (_clamped) {
-			// NaN fails both comparisons below, so it is caught first
-			if (!isFinite(_value)) {
-				_value = _min;
-
-			} else if (_value < _min) {
-				_value = _min;
-
-			} else if (_value > _max) {
-				_value = _max;
-			}
-		}
-	}
-
-	T get() const { return _value; }
-	operator T() const { return _value; }
-
-protected:
-	Value() = default;
-	Value(T min, T max) : _min(min), _max(max), _clamped(true) {}
-
-	void setHandle(param_t handle)
-	{
-		_handle = handle;
-		update();
-	}
-
-private:
-	param_t _handle{PARAM_INVALID};
-	T       _value{};
-	T       _min{};
-	T       _max{};
-	bool    _clamped{false};
-};
 } // namespace instance_param
-
-/**
- * @class InstanceParam
- * @brief One instance of a parameter family, selected by a runtime instance index.
- *
- * For parameters whose name is built from a runtime instance index and which therefore cannot live
- * in DEFINE_PARAMETERS. The name is checked at compile time through the Family, so there is no
- * runtime lookup that can fail. Call update() whenever a parameter_update is received.
- *
- * @code
- * static constexpr instance_param::Family<int32_t, MAX_INSTANCES> VC20_THR_CH{"VC20_THR_CH${i}"};
- * InstanceParam<VC20_THR_CH> _param_thr_channel{_driver_index, 0, actuator_motors_s::NUM_CONTROLS - 1};
- * @endcode
- */
-template <const auto &F>
-class InstanceParam : public instance_param::Value<decltype(instance_param::valueTypeOf(F))>
-{
-	// Reading F in a constant expression only compiles if F is constexpr; otherwise its lookup would
-	// run at runtime instead of failing the build.
-	static_assert(F.handles[0] != PARAM_INVALID, "declare the instance_param::Family static constexpr");
-
-public:
-	using T = decltype(instance_param::valueTypeOf(F));
-
-	/** Unbound: keeps the default value until bind() is called. */
-	InstanceParam() = default;
-
-	explicit InstanceParam(int instance)
-	{
-		bind(instance);
-	}
-
-	/**
-	 * As above, additionally clamping the value to [min, max] on construction and on every update().
-	 * The parameter store does not enforce the min/max declared in module.yaml, so a parameter
-	 * indexing a fixed-size array needs this. A non-finite float is replaced by @p min.
-	 */
-	InstanceParam(int instance, T min, T max)
-		: instance_param::Value<T>(min, max)
-	{
-		bind(instance);
-	}
-
-	/** Switch to another instance of the family (e.g. when a sensor moves to a different slot) and re-read it. */
-	void bind(int instance)
-	{
-		this->setHandle(instance_param::handleAt(F.handles, F.first, F.count, instance));
-	}
-};
