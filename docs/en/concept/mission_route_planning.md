@@ -321,10 +321,11 @@ Without a route:
 - A Return that is already flying brakes and holds where the vehicle stops, at its altitude.
   The mission is not marked finished.
   It does not land there on its own, so configure a [battery failsafe](../config/safety.md#battery-level-failsafe) that lands.
-- While airborne, Return plans again every two seconds and continues along the route once one is found.
+- While airborne, Return plans again every two seconds, and as soon as an upload is loaded and checked.
+  It continues along the route once one is found.
   A plan that fails keeps the hold point.
-- If the first of these plans finds a route, the hold has no message.
-  If it fails too, Return reports `Return: no mission route, holding`, and `Return: mission route found` once it has a route.
+- A hold that ends within two seconds has no message.
+  If Return still has no route after two seconds, it reports `Return: no mission route, holding`, and `Return: mission route found` once it has a route.
 - After touchdown Return no longer plans.
 - A Return started on the ground stays there, with or without a route, and reports itself complete, as the other return types do.
   It stays there also if the land detector then reports a takeoff, for example when the vehicle is lifted by hand.
@@ -332,13 +333,15 @@ Without a route:
 ### Uploads During Return {#route-following-uploads}
 
 An upload of a mission, rally points or a geofence makes the route outdated.
-Return plans again at once from where the vehicle is, also when it is already above the goal.
+Return drops the route at once, also when the vehicle is already above the goal: the vehicle brakes and holds as [without a route](#route-following-no-route).
+Return plans again from where the vehicle is as soon as the upload is loaded and checked.
+A short mission or a few rally points usually load in well under a second, so the vehicle only slows down.
+An upload in parts, for example a mission, then a geofence, then rally points, can brake the vehicle once for each part.
 An upload during the landing itself does not replan: the vehicle keeps landing.
 An upload during the descent to the wait height still replans.
 
-After the new plan the vehicle can fly to another goal, wait above the same goal again from the start, or hold until the upload is loaded and checked.
-That hold has no message if the plan two seconds later finds a route.
-If loading takes longer, for example with a large mission, Return reports the hold.
+After the new plan the vehicle can fly to another goal, wait above the same goal again from the start, or keep holding, for example after a mission clear.
+If loading takes longer than two seconds, for example for a geofence with many vertices, Return reports the hold.
 
 ## Geofence Checks {#geofence-checks}
 

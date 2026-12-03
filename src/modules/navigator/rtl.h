@@ -212,14 +212,15 @@ private:
 	void selectRoute(ReturnSelection &selection);
 
 	/**
-	 * While Return follows the route: plan again at once after a mission, rally point or fence upload, and every 2 s
-	 * without a route. A hold that a retry does not end is reported.
+	 * While Return follows the route: plan again at once after a mission, rally point or fence upload, and without a
+	 * route every 2 s and once an upload is loaded. A hold that a retry does not end is reported.
 	 */
 	void updateRoute();
 
 	/**
-	 * rtl_status of the route: its rally point, or no Return type without a route. Published at every evaluation.
-	 * Each status restarts the 2 s interval of updateRoute(), so no other code may publish it more often.
+	 * rtl_status of the route: its rally point, or no Return type without a route. Published at every evaluation,
+	 * except after a failed plan on a loaded upload. Each status restarts the 2 s interval of updateRoute(), so no
+	 * other code may publish it more often.
 	 */
 	void publishRouteStatus();
 #endif // CONFIG_NAVIGATOR_FULL_MISSION_CACHE_SIZE
@@ -248,6 +249,7 @@ private:
 
 #if CONFIG_NAVIGATOR_FULL_MISSION_CACHE_SIZE > 0
 	bool _route_hold_reported {false}; ///< the hold without a route was reported: report the route once it is found
+	bool _route_upload_loading{false}; ///< an upload was still loading in the last cycle: plan once it is loaded
 	RtlMissionSafePointFollow *_route_follower{nullptr}; ///< _rtl_mission_type_handle as the route follower, null for other types
 	hrt_abstime _route_status_time{0}; ///< last route status, published at every route evaluation
 #endif // CONFIG_NAVIGATOR_FULL_MISSION_CACHE_SIZE

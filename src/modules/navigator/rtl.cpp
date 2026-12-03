@@ -417,6 +417,7 @@ void RTL::applyReturn(const ReturnSelection &selection)
 		if (new_rtl_type == RtlType::RTL_MISSION_SAFE_POINT_FOLLOW) {
 			_route_follower->planRoute(_mission_sub.get());
 			_route_hold_reported = false; // the next Return reports its own hold
+			_route_upload_loading = !_route_follower->uploadLoaded(_mission_sub.get()); // plan once it is loaded
 		}
 
 #endif // CONFIG_NAVIGATOR_FULL_MISSION_CACHE_SIZE
