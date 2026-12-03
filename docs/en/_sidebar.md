@@ -192,6 +192,7 @@
         - [Cube Wiring Quickstart](/assembly/quick_start_cube.md)
       - [CyberCraft CyberX-v10](/flight_controller/cyberx_v10.md)
         - [CyberX-v10 Wiring Quickstart](/assembly/quick_start_cyberx_v10.md)
+      - [CyberCraft CyberX-Cube](/flight_controller/cyberx_cube.md)
       - [Gear Up AirBrainH743](/flight_controller/gearup_airbrainh743.md)
       - [Holybro Kakute H7v2](/flight_controller/kakuteh7v2.md)
       - [Holybro Kakute H7mini](/flight_controller/kakuteh7mini.md)
