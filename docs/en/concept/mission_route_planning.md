@@ -78,7 +78,9 @@ Without a usable rally point it follows the route to the mission landing or to t
 2. Set [RTL_TYPE] to `7`.
    `MIS_ROUTE_JOIN` does not need to be set.
 3. Upload the mission, and the rally points Return may land at, before takeoff.
-   Until Return has a route, the preflight checks show `No mission route for Return`.
+   Until Return has a route, the preflight checks show `No mission route for Return` and deny arming in every mode.
+   A route needs a global position and Home, so arming also waits for the first position fix.
+   Set [COM_ARM_RTL_REQ](../advanced_config/parameter_reference.md#COM_ARM_RTL_REQ) to `0` to only warn.
 
 #### Tune {#return-tune}
 
@@ -315,6 +317,7 @@ Without a route:
 
 - Before Return starts, the preflight checks show `No mission route for Return`.
   A switch to Return is denied, and a failsafe that would return lands instead.
+  Arming is denied too, in every mode; set [COM_ARM_RTL_REQ](../advanced_config/parameter_reference.md#COM_ARM_RTL_REQ) to `0` to only warn.
 - A Return that is already flying brakes and holds where the vehicle stops, at its altitude.
   The mission is not marked finished.
   It does not land there on its own, so configure a [battery failsafe](../config/safety.md#battery-level-failsafe) that lands.
