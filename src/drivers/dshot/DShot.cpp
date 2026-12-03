@@ -1084,8 +1084,6 @@ void DShot::mixerChanged()
 
 bool DShot::initialize_dshot()
 {
-	uint32_t dshot_timer_channels = 0;  // Channels on DShot-enabled timers
-
 	// Iterate through timers to determine DShot frequency and BDShot channels
 	for (uint8_t timer_index = 0; timer_index < MAX_IO_TIMERS; timer_index++) {
 
@@ -1129,7 +1127,7 @@ bool DShot::initialize_dshot()
 			}
 
 			_dshot_frequency = freq;
-			dshot_timer_channels |= timer_channels;
+			_dshot_timer_channels |= timer_channels;
 
 			if (is_bdshot) {
 				_bdshot_timer_channels |= timer_channels;
@@ -1137,7 +1135,7 @@ bool DShot::initialize_dshot()
 		}
 	}
 
-	if (dshot_timer_channels == 0) {
+	if (_dshot_timer_channels == 0) {
 		PX4_INFO("No channels configured");
 		return false;
 	}

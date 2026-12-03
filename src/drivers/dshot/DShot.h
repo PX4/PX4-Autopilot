@@ -112,9 +112,11 @@ private:
 	 */
 	bool init_telemetry(const char *device, bool swap_rxtx);
 
-	// Map output channel to motor index [0..DSHOT_MAX_MOTORS-1], or -1 if not a motor
+	// Map output channel to motor index [0..DSHOT_MAX_MOTORS-1], or -1 if not a motor on a DShot timer
 	int motor_index_from_output(int output_channel) const
 	{
+		if (!(_dshot_timer_channels & (1u << output_channel))) { return -1; }
+
 		if (!_mixing_output.isMotor(output_channel)) { return -1; }
 
 		int idx = (int)_mixing_output.outputFunction(output_channel) - (int)OutputFunction::Motor1;
@@ -220,6 +222,7 @@ private:
 	// Hardware initialization state
 	bool _hardware_initialized = false;
 	uint32_t _dshot_frequency = 0;
+	uint32_t _dshot_timer_channels = 0; // Channels on timers configured for DShot, the rest belong to pwm_out
 	uint32_t _bdshot_timer_channels = 0;
 
 	// Perf counters
