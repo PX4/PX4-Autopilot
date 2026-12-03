@@ -54,19 +54,38 @@ void RallyPointChecks::checkRouteReturn(const Context &context, Report &reporter
 	}
 
 	const NavModes return_mode = static_cast<NavModes>(1u << vehicle_status_s::NAVIGATION_STATE_AUTO_RTL);
+	const bool warn_only = !_param_com_arm_rtl_req.get();
 
-	// Reported in every mode, as ground stations show only the checks of the selected mode. Only Return fails.
+	// Reported in every mode, as ground stations show only the checks of the selected mode. Arming fails in every
+	// mode, or only in Return with COM_ARM_RTL_REQ 0.
 	/* EVENT
 	 * @description
-	 * Return cannot follow the mission route from here, or the mission, rally points or fence are still loading.
+	 * Return cannot follow the mission route from here, the vehicle has no position or Home yet, or the mission,
+	 * rally points or fence are still loading.
 	 * A switch to Return is denied, and a failsafe that would return lands instead.
 	 * Upload a mission the vehicle can join, with a rally point, landing or takeoff point it can reach along it,
 	 * or change <param>RTL_TYPE</param>.
+	 *
+	 * <profile name="dev">
+	 * This check is active when RTL_TYPE is set to 7 (mission route) on a multicopter.
+	 * <param>COM_ARM_RTL_REQ</param> sets whether it denies arming or only warns.
+	 * </profile>
 	 */
-	reporter.armingCheckFailure(NavModesMessageFail{NavModes::All, return_mode}, health_component_t::system,
-				    events::ID("check_rtl_route_unavailable"), events::Log::Warning, "No mission route for Return");
+	reporter.armingCheckFailure(NavModesMessageFail{NavModes::All, warn_only ? return_mode : NavModes::All},
+				    health_component_t::system, events::ID("check_rtl_route_unavailable"),
+				    warn_only ? events::Log::Warning : events::Log::Error, "No mission route for Return");
 
-	// A Return the user selected and a failsafe interrupted also holds by itself: only the warning.
+	if (reporter.mavlink_log_pub()) {
+		// In flight the route is also missing while an upload loads, so "Preflight Fail" is only sent while disarmed.
+		if (warn_only || context.isArmed()) {
+			mavlink_log_warning(reporter.mavlink_log_pub(), "No mission route for Return\t");
+
+		} else {
+			mavlink_log_critical(reporter.mavlink_log_pub(), "Preflight Fail: No mission route for Return\t");
+		}
+	}
+
+	// A Return the user selected and a failsafe interrupted also holds by itself: only the report.
 	if (context.status().nav_state_user_intention == vehicle_status_s::NAVIGATION_STATE_AUTO_RTL) {
 		return;
 	}
