@@ -11,6 +11,8 @@ Mission route planning lets a multicopter use the uploaded mission as a route:
 
 ## Quick Start {#quick-start}
 
+### Smart Mission Rejoin {#quick-start-rejoin}
+
 Smart mission rejoin changes where a multicopter continues when Mission mode starts or resumes in the air.
 Without it, the vehicle flies straight to the current mission item: the one it was flying to when it left the mission.
 With it, the vehicle flies to a point on a nearby mission leg, the _branch-in point_, and continues the mission from there.
@@ -18,7 +20,7 @@ With it, the vehicle flies to a point on a nearby mission leg, the _branch-in po
 For example, a GoTo takes the vehicle next to a later leg of the mission.
 When Mission resumes, the vehicle joins that later leg and skips the legs in between.
 
-### Enable
+#### Enable
 
 1. Check that the firmware is built with the [mission route cache](#parameters-and-build-configuration).
    SITL builds include it, but most flight controller builds do not: without it the parameters below do not exist.
@@ -27,7 +29,7 @@ When Mission resumes, the vehicle joins that later leg and skips the legs in bet
 Only multicopters rejoin, including helicopters and coaxials, which report as rotary wing.
 Other vehicles, including VTOL vehicles in hover, resume the mission as they do without smart rejoin.
 
-### Tune
+#### Tune
 
 [MIS_MC_SEG_DIST](../advanced_config/parameter_reference.md#MIS_MC_SEG_DIST) (default 30 m) sets how strongly the vehicle keeps to the leg it was flying.
 A leg is a candidate when it is at most this much farther from the vehicle than the nearest leg, and the leg the vehicle was flying wins among the candidates.
@@ -53,16 +55,56 @@ These parameters also act on the rejoin:
 [NAV_MC_ALT_RAD]: ../advanced_config/parameter_reference.md#NAV_MC_ALT_RAD
 [GF_CONT_H_MARGIN]: ../advanced_config/parameter_reference.md#GF_CONT_H_MARGIN
 
-### When to Keep It Off
+#### When to Keep It Off
 
 - Camera surveys: the rest of a paused survey leg has no images; see [Camera Surveys](#camera-surveys).
 - Missions where no command may be skipped: joining a later leg skips the items in between.
 - Flights near obstacles: the leg to the branch-in point is only checked against the geofence.
 
-### Messages
+#### Messages
 
 - `Rejoining mission route`: the vehicle flies to the branch-in point.
 - `Route rejoin unavailable`: Mission resumes as it does without smart rejoin, for example while the mission or the geofence is still loading, or when the geofence blocks the legs back to the route.
+
+### Route-Following Return {#quick-start-return}
+
+Route-following Return makes a multicopter return along the mission route instead of in a straight line.
+The vehicle joins the route as with smart rejoin, follows it, and leaves it for a [rally point](../flying/plan_safety_points.md).
+Without a usable rally point it follows the route to the mission landing or to the [takeoff point](#route-following-goals) of the mission.
+
+#### Enable {#return-enable}
+
+1. Check that the firmware is built with the [mission route cache](#parameters-and-build-configuration), as for smart rejoin.
+2. Set [RTL_TYPE] to `7`.
+   `MIS_ROUTE_JOIN` does not need to be set.
+3. Upload the mission, and the rally points Return may land at, before takeoff.
+   Until Return has a route, the preflight checks show `No mission route for Return`.
+
+#### Tune {#return-tune}
+
+| Parameter         | Effect on the Return                                                                                                                                                         |
+| ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [MIS_MC_SEG_DIST] | Which leg the vehicle joins, as for the rejoin.                                                                                                                              |
+| [RTL_RP_SEG_DIST] | Which legs the vehicle can leave for a rally point: the leg nearest to the rally point, and legs at most this much farther from the rally point.                             |
+| [RTL_DESCEND_ALT] | When the vehicle leaves the route for a rally point, it flies at least this high above the rally point. It waits at most this high above a rally point or the takeoff point. |
+| [RTL_LAND_DELAY]  | The wait above a rally point or the takeoff point before landing. A negative value holds there without landing. Not used at the mission landing.                             |
+
+[RTL_DESCEND_ALT]: ../advanced_config/parameter_reference.md#RTL_DESCEND_ALT
+[RTL_LAND_DELAY]: ../advanced_config/parameter_reference.md#RTL_LAND_DELAY
+
+#### Keep in Mind {#return-keep-in-mind}
+
+- The route sets the altitude: the vehicle does not climb to `RTL_RETURN_ALT`.
+- The legs to and from the route are only checked against the geofence, not against obstacles.
+- Without a route, a switch to Return is denied and a failsafe that would return lands instead.
+  A Return that loses its route holds, so configure a [battery failsafe](../config/safety.md#battery-level-failsafe) that lands.
+
+#### Messages {#return-messages}
+
+- `No mission route for Return`: a preflight check, shown while Return is not active and has no route.
+- `Return: no mission route, holding`: Return holds, and still has no route after two seconds.
+- `Return: mission route found`: after the message above, Return has a route again and continues.
+- `RTL_TYPE 7 not available, Return goes to the closest rally point or Home`: the vehicle is not a multicopter, or the firmware has no route cache.
 
 ### Details
 
