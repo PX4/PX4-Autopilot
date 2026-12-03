@@ -185,7 +185,6 @@ public:
 	position_setpoint_triplet_s *get_takeoff_triplet() { return &_takeoff_triplet; }
 	vehicle_global_position_s   *get_global_position() { return &_global_pos; }
 	vehicle_land_detected_s     *get_land_detected() { return &_land_detected; }
-	uint8_t                      get_takeoff_state() { return _takeoff_status_sub.get().takeoff_state; }
 	vehicle_local_position_s    *get_local_position() { return &_local_pos; }
 	vehicle_status_s            *get_vstatus() { return &_vstatus; }
 	void set_rtl_return_alt_min(bool enable) { _rtl.set_return_alt_min(enable); }
@@ -215,6 +214,12 @@ public:
 	 * Falls back to the given altitude when no takeoff is being flown.
 	 */
 	bool fw_climbout_completed(float fallback_altitude_amsl);
+
+	/**
+	 * Whether a multicopter's takeoff state machine reports flight, always true for other vehicle types.
+	 * The land detector alone can report flying as soon as a multicopter is armed on a moving platform.
+	 */
+	bool mc_takeoff_completed() const;
 
 	Geofence &get_geofence() { return _geofence; }
 
