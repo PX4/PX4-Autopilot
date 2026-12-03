@@ -1142,6 +1142,13 @@ bool DShot::initialize_dshot()
 		return false;
 	}
 
+	// The outputs on the other timers belong to pwm_out, which disables the DShot timers in turn.
+	for (int i = 0; i < DSHOT_MAXIMUM_CHANNELS; i++) {
+		if (!(dshot_timer_channels & (1u << i))) {
+			_mixing_output.disableFunction(i);
+		}
+	}
+
 	return true;
 }
 
