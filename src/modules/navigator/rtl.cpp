@@ -67,10 +67,11 @@ static constexpr int RTL_TYPE_DIRECT_WITH_MISSION_LAND = 3;
 static constexpr int RTL_TYPE_MISSION_FAST_OR_REVERSE = 4;
 static constexpr int RTL_TYPE_SAFE_POINT_DIRECT = 5;
 static constexpr int RTL_TYPE_HOME_OR_SAFE_POINT_DIRECT = 6;
-static constexpr hrt_abstime RTL_REPLAN_INTERVAL{2_s};
 #if CONFIG_NAVIGATOR_FULL_MISSION_CACHE_SIZE > 0
 static constexpr int RTL_TYPE_ROUTE_SAFE_POINT = 7;
 #endif // CONFIG_NAVIGATOR_FULL_MISSION_CACHE_SIZE
+
+static constexpr hrt_abstime RTL_REPLAN_INTERVAL{2_s};
 
 
 RTL::RTL(Navigator *navigator) :
