@@ -129,7 +129,8 @@ private:
 	bool queue_eeprom_write();
 	bool queue_edt_request();
 	bool queue_settings_request();
-	void queue_command(uint16_t command, uint16_t motor_mask, uint8_t num_repetitions);
+	void queue_command(uint16_t command, uint16_t motor_mask, uint8_t num_repetitions, bool programming = false);
+	void restart_interrupted_command();
 	void clear_edt_confirmation(int motor_index);
 	bool motors_stopped() const;
 
@@ -252,6 +253,7 @@ private:
 		uint8_t num_repetitions{0};
 		bool expect_response{false}; // the ESC answers over the telemetry UART
 		bool saves_settings{false}; // the ESC writes its settings to flash
+		bool programming{false}; // one of an EEPROM setting's enter, address, value and exit frames
 
 		bool finished() const { return num_repetitions == 0; }
 	};
@@ -283,6 +285,16 @@ private:
 			return true;
 		}
 
+		bool front(DShotCommand &command) const
+		{
+			if (_count == 0) {
+				return false;
+			}
+
+			command = _commands[_head];
+			return true;
+		}
+
 		bool empty() const { return _count == 0; }
 		int space() const { return CAPACITY - _count; }
 
@@ -295,11 +307,13 @@ private:
 
 	CommandQueue _command_queue;
 	DShotCommand _current_command{};
+	uint8_t _current_command_repetitions{0};
 
 	// The EEPROM write in progress, expanded one setting at a time as the queue drains
 	esc_eeprom_write_s _eeprom_write{};
 	uint16_t _eeprom_write_motor_mask{0};
 	int _eeprom_write_next{-1}; // index of the next setting to queue, -1 when no write is in progress
+	int _eeprom_write_setting{-1}; // index of the setting whose frames were queued last
 
 	param_t _param_pole_count_handles[DSHOT_MAX_MOTORS] {};
 	int32_t _pole_count_params[DSHOT_MAX_MOTORS] {};

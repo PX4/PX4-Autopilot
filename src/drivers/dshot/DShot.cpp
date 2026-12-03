@@ -138,6 +138,10 @@ bool DShot::updateOutputs(float *outputs, unsigned num_outputs, unsigned num_con
 	_esc_status.esc_armed_flags = esc_armed_mask(hw_outputs, num_outputs);
 	bool armed = _esc_status.esc_armed_flags != 0;
 
+	if (!_armed_prev && armed) {
+		restart_interrupted_command();
+	}
+
 	if (_armed_prev && !armed) {
 		_outputs_stopped_time = hrt_absolute_time();
 		_waiting_for_motor_stop = true;
@@ -190,6 +194,7 @@ void DShot::select_next_command()
 	}
 
 	_command_queue.pop(_current_command);
+	_current_command_repetitions = _current_command.num_repetitions;
 }
 
 bool DShot::queue_eeprom_write()
@@ -235,10 +240,11 @@ bool DShot::queue_eeprom_write()
 
 		if (_eeprom_write.write_mask[index / 32] & (1u << (index % 32))) {
 			PX4_DEBUG("ESC%u: writing setting %d = %u", _eeprom_write.index + 1, index, _eeprom_write.data[index]);
-			queue_command(DSHOT_CMD_ENTER_PROGRAMMING_MODE, _eeprom_write_motor_mask, 6);
-			queue_command(index, _eeprom_write_motor_mask, 1);
-			queue_command(_eeprom_write.data[index], _eeprom_write_motor_mask, 1);
-			queue_command(DSHOT_CMD_EXIT_PROGRAMMING_MODE, _eeprom_write_motor_mask, 1);
+			queue_command(DSHOT_CMD_ENTER_PROGRAMMING_MODE, _eeprom_write_motor_mask, 6, true);
+			queue_command(index, _eeprom_write_motor_mask, 1, true);
+			queue_command(_eeprom_write.data[index], _eeprom_write_motor_mask, 1, true);
+			queue_command(DSHOT_CMD_EXIT_PROGRAMMING_MODE, _eeprom_write_motor_mask, 1, true);
+			_eeprom_write_setting = index;
 			return true;
 		}
 	}
@@ -322,13 +328,37 @@ bool DShot::queue_settings_request()
 	return true;
 }
 
-void DShot::queue_command(uint16_t command, uint16_t motor_mask, uint8_t num_repetitions)
+void DShot::queue_command(uint16_t command, uint16_t motor_mask, uint8_t num_repetitions, bool programming)
 {
 	DShotCommand queued{};
 	queued.command = command;
 	queued.motor_mask = motor_mask;
 	queued.num_repetitions = num_repetitions;
+	queued.programming = programming;
 	_command_queue.push(queued);
+}
+
+// Throttle frames between a command's repetitions restart the ESC's count, and take an ESC out of programming mode
+// before the rest of a setting arrives. Send the interrupted command again in full, and an interrupted setting again
+// from its enter frame.
+void DShot::restart_interrupted_command()
+{
+	DShotCommand next{};
+	const bool next_continues_setting = _command_queue.front(next) && next.programming
+					    && next.command != DSHOT_CMD_ENTER_PROGRAMMING_MODE;
+
+	if ((!_current_command.finished() && _current_command.programming) || next_continues_setting) {
+		_current_command = {};
+
+		while (_command_queue.front(next) && next.programming && next.command != DSHOT_CMD_ENTER_PROGRAMMING_MODE) {
+			_command_queue.pop(next);
+		}
+
+		_eeprom_write_next = _eeprom_write_setting;
+
+	} else if (!_current_command.finished()) {
+		_current_command.num_repetitions = _current_command_repetitions;
+	}
 }
 
 void DShot::update_motor_outputs(uint16_t outputs[MAX_ACTUATORS], int num_outputs)
