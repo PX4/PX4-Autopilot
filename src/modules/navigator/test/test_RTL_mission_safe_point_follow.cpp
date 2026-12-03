@@ -131,8 +131,8 @@ public:
 	}
 
 	// The retry interval without a route starts now, or has passed.
-	void startRetryIntervalForTest() { _destination_check_time = hrt_absolute_time(); }
-	void expireRetryIntervalForTest() { _destination_check_time = hrt_absolute_time() - 3_s; }
+	void startRetryIntervalForTest() { _route_status_time = hrt_absolute_time(); }
+	void expireRetryIntervalForTest() { _route_status_time = hrt_absolute_time() - 3_s; }
 
 	RtlType rtlTypeForTest() const { return _rtl_type; }
 
@@ -1176,7 +1176,7 @@ INSTANTIATE_TEST_SUITE_P(
 // WHY: without a route Return holds and goes on once one is found. It neither flies direct, nor tells an external mode
 // executor or a ground station that Return or the mission is done.
 // WHAT: without a mission, Return brakes and holds where the vehicle stops, at its altitude also below
-// NAV_MIN_LTR_ALT, and reports why, without the mission alarm, without completing Return or the mission.
+// NAV_MIN_LTR_ALT, without a message yet, without the mission alarm, without completing Return or the mission.
 TEST_F(RtlRouteReturnTest, WithoutARouteHoldsWithoutCompletingReturn)
 {
 	setParam("NAV_MIN_LTR_ALT", 100.f);
@@ -1204,7 +1204,7 @@ TEST_F(RtlRouteReturnTest, WithoutARouteHoldsWithoutCompletingReturn)
 	EXPECT_GT(east_m, 65.f);
 	EXPECT_LT(east_m, 70.f);
 	EXPECT_NEAR(hold.alt, kRouteAlt, 0.1f);
-	EXPECT_TRUE(route_events.sent(events::ID("rtl_route_unavailable")));
+	EXPECT_FALSE(route_events.sent(events::ID("rtl_route_unavailable")));
 	EXPECT_FALSE(mission_events.sent(events::ID("mission_not_valid_loiter")));
 	EXPECT_FALSE(mode_completed_sub.update());
 	EXPECT_FALSE(_navigator.get_mission_result()->finished);
@@ -1264,6 +1264,7 @@ TEST_P(RtlRouteHoldTest, HoldResumesOnceTheRouteCanBePlanned)
 	}
 
 	// WHEN: Return starts
+	navigator_test::EventRecorder hold_events;
 	_rtl.run(true);
 
 	// THEN: it holds, and tells while rally points load
@@ -1297,11 +1298,12 @@ TEST_P(RtlRouteHoldTest, HoldResumesOnceTheRouteCanBePlanned)
 	_rtl.expireRetryIntervalForTest();
 	_rtl.run(true);
 
-	// THEN: it flies the route to the rally point
+	// THEN: it flies the route to the rally point. The hold ended at its first retry, so nothing was reported.
 	EXPECT_EQ(status().rtl_type, rtl_status_s::RTL_STATUS_TYPE_FOLLOW_MISSION_SAFE_POINT);
 	EXPECT_EQ(status().safe_point_index, 0);
 	EXPECT_EQ(FollowerPeer::workItem(_rtl.follower()), WorkItemType::WORK_ITEM_TYPE_JOIN_ROUTE);
-	EXPECT_TRUE(events.sent(events::ID("rtl_route_found")));
+	EXPECT_FALSE(events.sent(events::ID("rtl_route_found")));
+	EXPECT_FALSE(hold_events.sent(events::ID("rtl_route_unavailable")));
 }
 
 INSTANTIATE_TEST_SUITE_P(
@@ -1346,6 +1348,89 @@ TEST_F(RtlRouteReturnTest, HoldKeepsItsPointUntilARouteIsFound)
 	EXPECT_FLOAT_EQ(currentSetpoint().alt, hold.alt);
 }
 
+// WHY: an upload is usually loaded and checked within moments. A critical message for that short hold would alarm
+// the operator about something expected, so the hold is reported only if the retry 2 s later fails too.
+// WHAT: no message when the hold starts, one when the first retry fails, none at the next failed retry, and
+// "route found" once the route is back. A second hold is reported in the same way.
+TEST_F(RtlRouteReturnTest, HoldIsReportedOnceItsFirstRetryFails)
+{
+	moveTo(220.f, 60.f, kRouteAlt);
+	mission_s mission = loadRoute(squareMission(), {rallyPoint(100.f, 230.f)}, 2);
+	_navigator.get_mission_result()->valid = false;
+	navigator_test::EventRecorder hold_events;
+	navigator_test::EventRecorder found_events;
+
+	// GIVEN: Return holds without a route, the retry not due yet
+	_rtl.run(true);
+	expectHold();
+	_rtl.run(true);
+	// A status would restart the interval of the retry, so none is published before the retry is due.
+	EXPECT_FALSE(_rtl_status_sub.updated());
+	EXPECT_FALSE(hold_events.sent(events::ID("rtl_route_unavailable")));
+
+	// WHEN: the first retry fails, then the second
+	_rtl.expireRetryIntervalForTest();
+	_rtl.run(true);
+	EXPECT_TRUE(hold_events.sent(events::ID("rtl_route_unavailable")));
+	_rtl.expireRetryIntervalForTest();
+	_rtl.run(true);
+
+	// THEN: the hold is reported once
+	expectHold();
+	EXPECT_FALSE(hold_events.sent(events::ID("rtl_route_unavailable")));
+	EXPECT_FALSE(found_events.sent(events::ID("rtl_route_found")));
+
+	// WHEN: the route is found
+	markMissionChecked(mission);
+	_rtl.expireRetryIntervalForTest();
+	_rtl.run(true);
+
+	// THEN: Return says so and flies it
+	EXPECT_TRUE(found_events.sent(events::ID("rtl_route_found")));
+	EXPECT_EQ(status().rtl_type, rtl_status_s::RTL_STATUS_TYPE_FOLLOW_MISSION_SAFE_POINT);
+
+	// WHEN: a geofence upload that Mission has not checked yet ends the route again, and its retry fails
+	mission.geofence_id = 5;
+	publishMission(mission);
+	_rtl.run(true);
+	expectHold();
+	EXPECT_FALSE(hold_events.sent(events::ID("rtl_route_unavailable")));
+	_rtl.expireRetryIntervalForTest();
+	_rtl.run(true);
+
+	// THEN: the second hold is reported too, and no route is announced
+	EXPECT_TRUE(hold_events.sent(events::ID("rtl_route_unavailable")));
+	EXPECT_FALSE(found_events.sent(events::ID("rtl_route_found")));
+}
+
+// WHY: each Return reports its own hold. A hold reported by a Return that the operator then left must not silence
+// the next one.
+// WHAT: Return ends during a reported hold; the next Return without a route reports its hold again.
+TEST_F(RtlRouteReturnTest, NextReturnReportsItsOwnHold)
+{
+	moveTo(220.f, 60.f, kRouteAlt);
+	loadRoute(squareMission(), {rallyPoint(100.f, 230.f)}, 2);
+	_navigator.get_mission_result()->valid = false;
+	navigator_test::EventRecorder hold_events;
+
+	// GIVEN: a Return that reported its hold
+	_rtl.run(true);
+	_rtl.expireRetryIntervalForTest();
+	_rtl.run(true);
+	ASSERT_TRUE(hold_events.sent(events::ID("rtl_route_unavailable")));
+
+	// WHEN: Return ends and starts again, still without a route
+	_rtl.run(false);
+	_rtl.run(true);
+	expectHold();
+	EXPECT_FALSE(hold_events.sent(events::ID("rtl_route_unavailable")));
+	_rtl.expireRetryIntervalForTest();
+	_rtl.run(true);
+
+	// THEN: the new hold is reported
+	EXPECT_TRUE(hold_events.sent(events::ID("rtl_route_unavailable")));
+}
+
 // WHY: Return never takes off again on its own.
 // WHAT: after touchdown during the hold, a route that becomes available is not planned.
 TEST_F(RtlRouteReturnTest, HoldStopsRetryingOnceLanded)
@@ -1380,7 +1465,7 @@ class RtlRouteUploadTest : public RtlRouteReturnTest, public ::testing::WithPara
 
 // WHY: the route is planned on one mission, rally points and fence. A new one makes the route outdated.
 // WHAT: an upload while Return follows the route replans at once. It flies the new route, or holds while the new
-// geofence is not yet checked against the mission.
+// geofence is not yet checked against the mission, and reports that hold only when the retry 2 s later fails too.
 TEST_P(RtlRouteUploadTest, UploadDuringTheRouteReplans)
 {
 	moveTo(200.f, 60.f, kRouteAlt);
@@ -1418,8 +1503,11 @@ TEST_P(RtlRouteUploadTest, UploadDuringTheRouteReplans)
 	}
 
 	navigator_test::EventRecorder events;
+	navigator_test::EventRecorder hold_events;
+	// The last route status is older than the retry interval when the upload arrives.
+	_rtl.expireRetryIntervalForTest();
 	_rtl.run(true);
-	// "route found" only ends a hold.
+	// "route found" only ends a reported hold.
 	EXPECT_FALSE(events.sent(events::ID("rtl_route_found")));
 
 	// THEN: Return starts again on the new route, or holds where the vehicle is
@@ -1430,6 +1518,14 @@ TEST_P(RtlRouteUploadTest, UploadDuringTheRouteReplans)
 		offsetOf(currentSetpoint().lat, currentSetpoint().lon, north_m, east_m);
 		EXPECT_NEAR(north_m, 220.f, 0.1f);
 		EXPECT_NEAR(east_m, 100.f, 0.1f);
+
+		// The hold is not reported at the replan, and its retry comes a full interval later.
+		_rtl.run(true);
+		EXPECT_FALSE(hold_events.sent(events::ID("rtl_route_unavailable")));
+		_rtl.expireRetryIntervalForTest();
+		_rtl.run(true);
+		expectHold();
+		EXPECT_TRUE(hold_events.sent(events::ID("rtl_route_unavailable")));
 
 	} else {
 		EXPECT_EQ(status().rtl_type, rtl_status_s::RTL_STATUS_TYPE_FOLLOW_MISSION_SAFE_POINT);
@@ -1616,6 +1712,11 @@ TEST_P(RtlRouteGoalStepTest, MissionChangeAboveTheGoalReplansAtOnce)
 
 	// THEN: Return flies the new route from where the vehicle is, or holds there, without completing anything
 	if (c.holds) {
+		expectHold();
+		// Reported once the retry fails too, not at the replan.
+		EXPECT_FALSE(events.sent(events::ID("rtl_route_unavailable")));
+		_rtl.expireRetryIntervalForTest();
+		_rtl.run(true);
 		expectHold();
 		EXPECT_TRUE(events.sent(events::ID("rtl_route_unavailable")));
 

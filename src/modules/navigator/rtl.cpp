@@ -193,8 +193,8 @@ void RTL::on_active()
 	_wind_sub.update();
 
 #if CONFIG_NAVIGATOR_FULL_MISSION_CACHE_SIZE > 0
-	// The retry rides on the estimate interval below: it must run before that block restarts the interval.
-	updateRoute(hrt_elapsed_time(&_destination_check_time) > RTL_REPLAN_INTERVAL);
+	// Before the executors run: the follower must not advance on a mission that an upload replaced.
+	updateRoute();
 #endif // CONFIG_NAVIGATOR_FULL_MISSION_CACHE_SIZE
 
 	runExecutors();
@@ -415,6 +415,7 @@ void RTL::applyReturn(const ReturnSelection &selection)
 		// The route follower plans at every evaluation too, on the latest mission, from the current position.
 		if (new_rtl_type == RtlType::RTL_MISSION_SAFE_POINT_FOLLOW) {
 			_route_follower->planRoute(_mission_sub.get());
+			_route_hold_reported = false; // the next Return reports its own hold
 		}
 
 #endif // CONFIG_NAVIGATOR_FULL_MISSION_CACHE_SIZE

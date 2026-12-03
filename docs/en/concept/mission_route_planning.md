@@ -214,10 +214,12 @@ Return has no route when:
 - Next to the landing or takeoff point, the straight leg to it crosses the geofence.
 
 Without a route the preflight checks show `No mission route for Return`: a switch to Return is denied, and a failsafe that would return lands instead.
-A Return that is already flying brakes and holds where the vehicle stops, at its altitude, and reports `Return: no mission route, holding`.
+A Return that is already flying brakes and holds where the vehicle stops, at its altitude.
 The mission is not marked finished.
 It does not land there on its own, so configure a [battery failsafe](../config/safety.md#battery-level-failsafe) that lands.
-While airborne, Return plans again every two seconds and continues along the route once one is found, reporting `Return: mission route found`.
+While airborne, Return plans again every two seconds and continues along the route once one is found.
+If the first of these plans finds a route, the hold has no message.
+If it fails too, Return reports `Return: no mission route, holding`, and `Return: mission route found` once it has a route.
 A plan that fails keeps the hold point.
 After touchdown Return no longer plans.
 Started on the ground, Return stays there with or without a route and reports itself complete, as the other return types do.
@@ -226,7 +228,9 @@ It stays there also if the land detector then reports a takeoff, for example whe
 ### Uploads During Return
 
 An upload of a mission, rally points or a geofence makes the route outdated, and Return plans again at once from where the vehicle is, also above the goal (the move, the turn above a mission landing, the wait).
-It can fly to another goal, wait above the same goal again from the start, or hold until the upload is loaded and checked; it briefly shows the hold message then.
+It can fly to another goal, wait above the same goal again from the start, or hold until the upload is loaded and checked.
+That hold has no message if the plan two seconds later finds a route.
+If loading takes longer, for example with a large mission, Return reports the hold.
 Only the final descent keeps its landing.
 
 ## Geofence Checks {#geofence-checks}
