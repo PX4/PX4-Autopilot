@@ -31,6 +31,7 @@
  *
  ****************************************************************************/
 
+#include <lib/ekf2_timestamps/RelativeTimestamp.hpp>
 #include <px4_platform_common/events.h>
 #include "EKF2.hpp"
 
@@ -2218,8 +2219,8 @@ void EKF2::UpdateAirspeedSample(ekf2_timestamps_s &ekf2_timestamps)
 
 			_airspeed_validated_timestamp_last = airspeed_validated.timestamp;
 
-			ekf2_timestamps.airspeed_validated_timestamp_rel = (int16_t)((int64_t)airspeed_validated.timestamp / 100 -
-					(int64_t)ekf2_timestamps.timestamp / 100);
+			ekf2_timestamps.airspeed_validated_timestamp_rel = ekf2_relative_timestamp::encode(airspeed_validated.timestamp,
+					ekf2_timestamps.timestamp);
 		}
 
 	} else if (((ekf2_timestamps.timestamp - _airspeed_validated_timestamp_last) > 3_s) && _airspeed_sub.updated()) {
@@ -2243,8 +2244,8 @@ void EKF2::UpdateAirspeedSample(ekf2_timestamps_s &ekf2_timestamps)
 				_ekf.setAirspeedData(airspeed_sample);
 			}
 
-			ekf2_timestamps.airspeed_timestamp_rel = (int16_t)((int64_t)airspeed.timestamp / 100 -
-					(int64_t)ekf2_timestamps.timestamp / 100);
+			ekf2_timestamps.airspeed_timestamp_rel = ekf2_relative_timestamp::encode(airspeed.timestamp,
+					ekf2_timestamps.timestamp);
 		}
 	}
 }
@@ -2333,8 +2334,8 @@ void EKF2::UpdateBaroSample(ekf2_timestamps_s &ekf2_timestamps)
 
 		_ekf.setBaroData(baroSample{airdata.timestamp_sample, airdata.baro_alt_meter, reset});
 
-		ekf2_timestamps.vehicle_air_data_timestamp_rel = (int16_t)((int64_t)airdata.timestamp / 100 -
-				(int64_t)ekf2_timestamps.timestamp / 100);
+		ekf2_timestamps.vehicle_air_data_timestamp_rel = ekf2_relative_timestamp::encode(airdata.timestamp,
+				ekf2_timestamps.timestamp);
 	}
 }
 #endif // CONFIG_EKF2_BAROMETER
@@ -2480,8 +2481,8 @@ bool EKF2::UpdateExtVisionSample(ekf2_timestamps_s &ekf2_timestamps)
 			_ekf.setExtVisionData(ev_data);
 		}
 
-		ekf2_timestamps.visual_odometry_timestamp_rel = (int16_t)((int64_t)ev_odom.timestamp / 100 -
-				(int64_t)ekf2_timestamps.timestamp / 100);
+		ekf2_timestamps.visual_odometry_timestamp_rel = ekf2_relative_timestamp::encode(ev_odom.timestamp,
+				ekf2_timestamps.timestamp);
 	}
 
 	return new_ev_odom;
@@ -2612,8 +2613,8 @@ void EKF2::UpdateMagSample(ekf2_timestamps_s &ekf2_timestamps)
 
 		_ekf.setMagData(magSample{magnetometer.timestamp_sample, Vector3f{magnetometer.magnetometer_ga}, reset});
 
-		ekf2_timestamps.vehicle_magnetometer_timestamp_rel = (int16_t)((int64_t)magnetometer.timestamp / 100 -
-				(int64_t)ekf2_timestamps.timestamp / 100);
+		ekf2_timestamps.vehicle_magnetometer_timestamp_rel = ekf2_relative_timestamp::encode(magnetometer.timestamp,
+				ekf2_timestamps.timestamp);
 	}
 }
 #endif // CONFIG_EKF2_MAGNETOMETER
@@ -2667,8 +2668,8 @@ void EKF2::UpdateRangeSample(ekf2_timestamps_s &ekf2_timestamps)
 			_last_range_sensor_update = ekf2_timestamps.timestamp;
 		}
 
-		ekf2_timestamps.distance_sensor_timestamp_rel = (int16_t)((int64_t)distance_sensor.timestamp / 100 -
-				(int64_t)ekf2_timestamps.timestamp / 100);
+		ekf2_timestamps.distance_sensor_timestamp_rel = ekf2_relative_timestamp::encode(distance_sensor.timestamp,
+				ekf2_timestamps.timestamp);
 	}
 
 	if (_last_range_sensor_update < ekf2_timestamps.timestamp - 1_s) {
