@@ -149,6 +149,11 @@ Please continue reading for [upgrade instructions](#upgrade-guide).
   Flight controllers that can't sense their power supply now skip those checks, so they no longer set `CBRK_SUPPLY_CHK` by default.
   These flight controllers, and vehicles that set `CBRK_SUPPLY_CHK` themselves, now give battery warnings, trigger battery failsafes and refuse to arm while the battery cell count is unknown.
   Set [BAT1_N_CELLS](../advanced_config/parameter_reference.md#BAT1_N_CELLS) and check the [battery failsafe](../config/safety.md#battery-failsafes) settings before flying. ([PX4-Autopilot#30282](https://github.com/PX4/PX4-Autopilot/pull/30282))
+- **Re-check the delay of MAVLink optical flow sensors.**
+  `OPTICAL_FLOW_RAD` samples are now stamped with `time_usec` converted using timesync instead of their arrival time.
+  A [SENS_FLOW0_DELAY](../advanced_config/parameter_reference.md#SENS_FLOW0_DELAY) (migrated from `EKF2_OF_DELAY`) tuned against the arrival time also counts the transport latency, which is now compensated twice.
+  Set it to the delay between the end of the integration interval and `time_usec`, `0` if the sender stamps the end of the interval.
+  See [Optical Flow > Measurement Delay](../sensor/optical_flow.md#measurement-delay). ([PX4-Autopilot#30060](https://github.com/PX4/PX4-Autopilot/pull/30060))
 
 ## Other changes
 
@@ -279,6 +284,8 @@ Please continue reading for [upgrade instructions](#upgrade-guide).
 - MAVLink [work-in-progress definitions](../mavlink/index.md#work-in-progress-definitions) can only be used in builds that use the `development` dialect, such as the `mavlink-dev` variants. An unguarded use of a WIP message or enum entry from `common.xml` fails to build.
 - The work-in-progress [LINK_NODE_STATUS](https://mavlink.io/en/messages/common.html#LINK_NODE_STATUS) stream has been removed, as the message is deprecated in MAVLink.
   ([PX4-Autopilot#28809](https://github.com/PX4/PX4-Autopilot/pull/28809))
+- Timestamps that MAVLink messages carry (odometry, motion capture, vision position, landing target, ranging beacon, optical flow) are replaced by their arrival time when, converted with timesync, they are in the future or more than 1 s old.
+  This happens when the component answering `TIMESYNC` uses another clock than the sender. ([PX4-Autopilot#30060](https://github.com/PX4/PX4-Autopilot/pull/30060))
 
 ### RC
 
