@@ -19,7 +19,7 @@ icm45686 -s -b 1 -R 8 start
 #Magnetometer
 rm3100 -I -b 4 start
 
-# External compass on GPS1/I2C1 (the 3rd external bus): standard Holybro Pixhawk 4 or CUAV V5 GPS/compass puck (with lights, safety button, and buzzer)
+# External compass on GPS1/I2C1 (the 1st external bus): standard Holybro Pixhawk 4 or CUAV V5 GPS/compass puck (with lights, safety button, and buzzer)
 ist8310 -X -b 1 -R 10 start
 
 # Baro
