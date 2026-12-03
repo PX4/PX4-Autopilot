@@ -73,12 +73,15 @@ TEST(GeofenceUtilsTest, SegmentsEndpointOnInterior)
 
 TEST(GeofenceUtilsTest, SegmentsCollinear)
 {
-	// Identical segments and sub-intervals are reported as Collinear, not Cross.
-	EXPECT_EQ(SS::Collinear, geofence_utils::segmentsIntersect(0, 0, 2, 2, 1, 1, 2, 2));
-	EXPECT_EQ(SS::Collinear, geofence_utils::segmentsIntersect(0, 0, 300, 0, 0, 0, 300, 0));
-	EXPECT_EQ(SS::Collinear, geofence_utils::segmentsIntersect(1000, 1000, 4000, 2000, 1000, 1000, 4000, 2000));
-	// Same supporting line, non-overlapping intervals.
-	EXPECT_EQ(SS::Collinear, geofence_utils::segmentsIntersect(0, 0, 100, 0, 200, 0, 300, 0));
+	// Identical segments and sub-intervals are reported as CollinearOverlap, not Cross.
+	EXPECT_EQ(SS::CollinearOverlap, geofence_utils::segmentsIntersect(0, 0, 2, 2, 1, 1, 2, 2));
+	EXPECT_EQ(SS::CollinearOverlap, geofence_utils::segmentsIntersect(0, 0, 300, 0, 0, 0, 300, 0));
+	EXPECT_EQ(SS::CollinearOverlap, geofence_utils::segmentsIntersect(1000, 1000, 4000, 2000, 1000, 1000, 4000, 2000));
+	// Same supporting line with a gap: no point in common.
+	EXPECT_EQ(SS::Disjoint, geofence_utils::segmentsIntersect(0, 0, 100, 0, 200, 0, 300, 0));
+	// A zero-length segment beyond the other segment, in both argument orders.
+	EXPECT_EQ(SS::Disjoint, geofence_utils::segmentsIntersect(200, 0, 200, 0, 0, 0, 100, 0));
+	EXPECT_EQ(SS::Disjoint, geofence_utils::segmentsIntersect(0, 0, 100, 0, 200, 0, 200, 0));
 }
 
 TEST(GeofenceUtilsTest, SegmentsDisjoint)
@@ -484,6 +487,66 @@ TEST(GeofenceUtilsTest, AddPolygonRejectsSelfIntersecting)
 
 	geofence_utils::PlannerPolygons polys;
 	EXPECT_EQ(polys.addPolygon(figure_eight, 4, /*is_inclusion_zone=*/false, /*margin=*/0.f), AddResult::Degenerate);
+}
+
+TEST(GeofenceUtilsTest, AddPolygonAcceptsSeparateEdgesOnOneLine)
+{
+	// Square with a notch cut into its top side: the two parts of the top side lie on one line, 10 m apart.
+	//
+	// 7 ---- 6        3 ---- 2
+	// |      |  notch |      |
+	// |      5 ------ 4      |
+	// 0 -------------------- 1
+	const Vector2f notched[8] = {{0.f, 0.f}, {30.f, 0.f}, {30.f, 30.f}, {20.f, 30.f}, {20.f, 10.f}, {10.f, 10.f}, {10.f, 30.f}, {0.f, 30.f}};
+
+	geofence_utils::PlannerPolygons polys;
+	EXPECT_EQ(polys.addPolygon(notched, 8, /*is_inclusion_zone=*/true, /*margin=*/2.f), AddResult::Success);
+
+	// The notch stays outside the inclusion zone: a segment across it leaves the zone, one below it does not.
+	EXPECT_TRUE(geofence_utils::lineSegmentIntersectsPolygon({5.f, 25.f}, {25.f, 25.f}, notched, 8, true));
+	EXPECT_FALSE(geofence_utils::lineSegmentIntersectsPolygon({5.f, 5.f}, {25.f, 5.f}, notched, 8, true));
+
+	// Along the top side across the mouth of the notch also leaves the zone.
+	EXPECT_TRUE(geofence_utils::lineSegmentIntersectsPolygon({0.f, 30.f}, {20.f, 30.f}, notched, 8, true));
+}
+
+TEST(GeofenceUtilsTest, AddPolygonRejectsEdgesThatTouch)
+{
+	geofence_utils::PlannerPolygons polys;
+
+	// Two squares meeting at a corner: edges on one line touch end to end at (10, 10).
+	const Vector2f corner_to_corner[8] = {{0.f, 0.f}, {10.f, 0.f}, {10.f, 10.f}, {20.f, 10.f}, {20.f, 20.f}, {10.f, 20.f}, {10.f, 10.f}, {0.f, 10.f}};
+	EXPECT_EQ(polys.addPolygon(corner_to_corner, 8, /*is_inclusion_zone=*/true, /*margin=*/0.f), AddResult::Degenerate);
+
+	// Square with a square hole, joined by a bridge of zero width: the two bridge edges lie on top of each other.
+	const Vector2f keyhole[12] = {{15.f, 0.f}, {30.f, 0.f}, {30.f, 30.f}, {0.f, 30.f}, {0.f, 0.f}, {15.f, 0.f},
+		{15.f, 10.f}, {10.f, 10.f}, {10.f, 20.f}, {20.f, 20.f}, {20.f, 10.f}, {15.f, 10.f}
+	};
+	EXPECT_EQ(polys.addPolygon(keyhole, 12, /*is_inclusion_zone=*/true, /*margin=*/0.f), AddResult::Degenerate);
+
+	// Two triangles touching at their tips, their sides on one line: edges on x + y = 10 touch end to end at (5, 5).
+	const Vector2f touching_tips[6] = {{0.f, 0.f}, {10.f, 0.f}, {5.f, 5.f}, {10.f, 10.f}, {0.f, 10.f}, {5.f, 5.f}};
+	EXPECT_EQ(polys.addPolygon(touching_tips, 6, /*is_inclusion_zone=*/true, /*margin=*/0.f), AddResult::Degenerate);
+}
+
+TEST(GeofenceUtilsTest, AddPolygonResultIndependentOfStartVertex)
+{
+	// The 4 mm edge rounds to zero length in cm and lies on one line with the edge from (2, 0) to (3, 0).
+	const Vector2f vertices[5] = {{0.f, 0.f}, {0.004f, 0.f}, {2.f, 0.f}, {3.f, 0.f}, {0.f, 2.f}};
+
+	geofence_utils::PlannerPolygons first;
+	const AddResult expected = first.addPolygon(vertices, 5, /*is_inclusion_zone=*/true, /*margin=*/0.f);
+
+	for (int start = 1; start < 5; ++start) {
+		Vector2f rotated[5];
+
+		for (int i = 0; i < 5; ++i) {
+			rotated[i] = vertices[(start + i) % 5];
+		}
+
+		geofence_utils::PlannerPolygons polys;
+		EXPECT_EQ(polys.addPolygon(rotated, 5, /*is_inclusion_zone=*/true, /*margin=*/0.f), expected) << "start " << start;
+	}
 }
 
 TEST(GeofenceUtilsTest, AddPolygonAcceptsSimpleQuad)
