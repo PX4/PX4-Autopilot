@@ -60,7 +60,8 @@ At high level these are:
   If no rally point is defined, hold at the current position.
 - [Battery-aware home priority return](#rtl_type_6) (`RTL_TYPE=6`): Return to home if the estimated flight time is within the remaining battery time, otherwise return to the closest rally point if it is closer than home.
   Falls back to the closest safe point (home or rally) if the remaining battery time is unknown/unavailable.
-- [Route-following return](#rtl_type_7) (`RTL_TYPE=7`): A multicopter follows the uploaded mission route to the rally point it reaches with the shortest flight along the route, else to the mission landing or the takeoff point, whichever is closer along the route.
+- [Route-following return](#rtl_type_7) (`RTL_TYPE=7`): A multicopter follows the uploaded mission route to a rally point.
+  Without a usable rally point it follows the route to the mission landing or to the position of the mission `TAKEOFF` item.
 
 More detailed explanations for each of the types are provided in the following sections.
 
@@ -219,19 +220,24 @@ The [distance-aware return failsafe](../config/safety.md#distance-aware-return-f
 In this return type a multicopter uses the uploaded mission as its return path.
 The vehicle:
 
-- Joins the nearest leg of the mission route, or the leg it was flying if that is at most [MIS_MC_SEG_DIST](../advanced_config/parameter_reference.md#MIS_MC_SEG_DIST) farther.
-  If it is below the route, it first climbs in place to the route altitude.
+- Joins the mission route in the same way as [smart mission rejoin](../concept/mission_route_planning.md#smart-mission-rejoin).
+  [MIS_MC_SEG_DIST](../advanced_config/parameter_reference.md#MIS_MC_SEG_DIST) sets how strongly it keeps to the leg it was flying.
+  `MIS_ROUTE_JOIN` does not need to be set.
+  Below the route, the vehicle first climbs in place to the route altitude.
   Above the route, it descends on the way to it.
-- Follows the route, forwards or backwards, to the point where it leaves the route for the rally point it reaches with the shortest flight along the route and then off it.
-  Without a usable rally point it follows the route to the mission landing, or back to the takeoff point, whichever is closer along the route.
-- Leaves the route at the route altitude and flies level to the rally point.
-  Only if the route there is less than [RTL_DESCEND_ALT](#RTL_DESCEND_ALT) above the rally point does it climb on its last route leg, to `RTL_DESCEND_ALT` above the rally point.
-  It never descends before it is above the rally point.
-  Example with `RTL_DESCEND_ALT` 30 m and a rally point at 20 m: a route at 30 m climbs to 50 m before it leaves the route, a route at 100 m stays at 100 m until the vehicle is above the rally point.
-  A rally point the vehicle cannot reach `RTL_DESCEND_ALT` above it inside the geofence is not used.
-  It flies to the takeoff point at the altitude it had on the route.
-  Then it [lands or waits](#loiter-landing-at-destination) as the other return types do.
-  A mission landing is flown as in Mission mode, without the landing delay.
+- Follows the route, forwards or backwards, to the point where it leaves the route for a rally point.
+  It uses the rally point with the shortest flight: along the route, then from the route to the rally point.
+  Without a usable rally point, it follows the route to the mission landing or to the takeoff point, whichever is closer along the route.
+  The takeoff point is the position of the mission `TAKEOFF` item.
+  The vehicle flies there at the altitude it had on the route.
+- Leaves the route and flies level to the rally point, at the route altitude or [RTL_DESCEND_ALT](#RTL_DESCEND_ALT) above the rally point, whichever is higher.
+  It reaches that altitude along its last route leg.
+  Example with `RTL_DESCEND_ALT` 30 m and a rally point at 20 m: on a route at 30 m the vehicle climbs to 50 m before it leaves the route; on a route at 100 m it stays at 100 m until it is above the rally point.
+- [Lands or waits](#loiter-landing-at-destination) at the rally point or the takeoff point as the other return types do.
+  At the mission landing it lands as Mission mode does, without the landing delay.
+
+A rally point is not used if the geofence blocks the flight from the route to `RTL_DESCEND_ALT` above it.
+See [Goals](../concept/mission_route_planning.md#route-following-goals) for the rules.
 
 The route sets the altitude: the vehicle does not climb to [RTL_RETURN_ALT](#RTL_RETURN_ALT).
 It flies at the default cruise speed ([MPC_XY_CRUISE](../advanced_config/parameter_reference.md#MPC_XY_CRUISE)): speed changes, camera and gimbal commands of the mission are not applied again.
