@@ -67,6 +67,8 @@ private:
 	uORB::Publication <gimbal_device_attitude_status_s>	_attitude_status_pub{ORB_ID(gimbal_device_attitude_status)};
 	uORB::Publication <gimbal_device_information_s>	_device_information_pub{ORB_ID(gimbal_device_information)};
 
+	uORB::Subscription _vehicle_attitude_sub{ORB_ID(vehicle_attitude)};
+
 	bool _gimbal_output_functions_assigned{false};
 	gimbal_device_information_s _device_information{};
 };
