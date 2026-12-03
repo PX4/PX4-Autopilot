@@ -162,7 +162,7 @@ bool DShot::updateOutputs(float *outputs, unsigned num_outputs, unsigned num_con
 	const bool commands_allowed = !armed && !_waiting_for_motor_stop;
 
 	if (commands_allowed && _telemetry.telemetryResponseFinished() && _current_command.finished()
-	    && _telemetry.commandResponseFinished()) {
+	    && _telemetry.commandResponseFinished() && hrt_absolute_time() >= _command_hold_until) {
 		select_next_command();
 	}
 
@@ -435,6 +435,12 @@ void DShot::update_motor_commands(int num_outputs)
 		// The ESC writes its flash now, so hold the telemetry requests, and the cached settings are stale until re-read
 		_telemetry.invalidateSettings(_current_command.motor_mask);
 		_serial_telem_delay_until = hrt_absolute_time() + 500_ms;
+	}
+
+	const bool beep = _current_command.command == DSHOT_CMD_BEEP1 && !_current_command.programming;
+
+	if (_current_command.finished() && (beep || _current_command.saves_settings)) {
+		_command_hold_until = hrt_absolute_time() + ESC_TONE_HOLD;
 	}
 }
 

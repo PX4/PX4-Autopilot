@@ -201,6 +201,11 @@ private:
 	hrt_abstime _outputs_stopped_time{0};
 	bool _waiting_for_motor_stop{false};
 
+	// AM32 plays a blocking tone of up to 300 ms after a beep or a save, and with bidirectional DShot it decodes no
+	// frames meanwhile, so a setting sent then is lost.
+	static constexpr hrt_abstime ESC_TONE_HOLD = 400_ms;
+	hrt_abstime _command_hold_until{0};
+
 	// Array of timestamps indicating when the telemetry came online
 	hrt_abstime _serial_telem_online_timestamps[DSHOT_MAX_MOTORS] = {};
 	hrt_abstime _bdshot_telem_online_timestamps[DSHOT_MAX_MOTORS] = {};
