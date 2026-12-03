@@ -38,11 +38,11 @@
 
 #pragma once
 
-#include <algorithm>
 #include <cmath>
 #include <cstdint>
 #include <cstdlib>
 
+#include <lib/mathlib/math/Limits.hpp>
 #include <matrix/math.hpp>
 
 #include <dataman/dataman.h>
@@ -150,8 +150,8 @@ inline SegSegResult segmentsIntersect(int32_t ax, int32_t ay, int32_t bx, int32_
 
 	if (!o1 && !o2 && !o3 && !o4) {
 		// On one line, the segments share no point iff their coordinate ranges have a gap on some axis
-		const bool gap_x = std::max(ax, bx) < std::min(cx, dx) || std::max(cx, dx) < std::min(ax, bx);
-		const bool gap_y = std::max(ay, by) < std::min(cy, dy) || std::max(cy, dy) < std::min(ay, by);
+		const bool gap_x = math::max(ax, bx) < math::min(cx, dx) || math::max(cx, dx) < math::min(ax, bx);
+		const bool gap_y = math::max(ay, by) < math::min(cy, dy) || math::max(cy, dy) < math::min(ay, by);
 		return (gap_x || gap_y) ? SegSegResult::Disjoint : SegSegResult::CollinearOverlap;
 	}
 
