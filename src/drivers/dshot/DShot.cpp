@@ -884,8 +884,10 @@ void DShot::handle_configure_actuator(const vehicle_command_s &command)
 
 	if (function >= (int)OutputFunction::Motor1 && function < ((int)OutputFunction::Motor1 + DSHOT_MAXIMUM_CHANNELS)) {
 		for (int i = 0; i < DSHOT_MAXIMUM_CHANNELS; ++i) {
-			if ((int)_mixing_output.outputFunction(i) == function && _mixing_output.isMotor(i)) {
-				motor_index = (int)_mixing_output.outputFunction(i) - (int)OutputFunction::Motor1;
+			// A command for a motor this driver does not output is never sent, so it would never finish and
+			// would block every later command.
+			if ((int)_mixing_output.outputFunction(i) == function && motor_index_from_output(i) >= 0) {
+				motor_index = motor_index_from_output(i);
 			}
 		}
 	}
