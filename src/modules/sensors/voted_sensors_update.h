@@ -153,6 +153,11 @@ private:
 	bool imuEnabled(uint8_t index) const { return (_accel.priority[index] > 0) && (_gyro.priority[index] > 0); }
 
 	/**
+	 * @return the sensors_status_imu_s::HEALTH_* of a sensor that is present
+	 */
+	uint8_t sensorHealth(SensorData &sensor, uint8_t index);
+
+	/**
 	 * Calculates the magnitude in m/s/s of the largest difference between each accelerometer vector and the mean of all vectors
 	 */
 	void calcAccelInconsistency();

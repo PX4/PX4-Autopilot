@@ -450,14 +450,14 @@ void VotedSensorsUpdate::sensorsPoll(sensor_combined_s &raw)
 		if ((_accel_device_id[i] != 0) && imuEnabled(i)) {
 			status.accel_device_ids[i] = _accel_device_id[i];
 			status.accel_inconsistency_m_s_s[i] = _accel_diff[i].norm();
-			status.accel_healthy[i] = (_accel.voter.get_sensor_state(i) == DataValidator::ERROR_FLAG_NO_ERROR);
+			status.accel_health[i] = sensorHealth(_accel, i);
 			status.accel_priority[i] = _accel.voter.get_sensor_priority(i);
 		}
 
 		if ((_gyro_device_id[i] != 0) && imuEnabled(i)) {
 			status.gyro_device_ids[i] = _gyro_device_id[i];
 			status.gyro_inconsistency_rad_s[i] = _gyro_diff[i].norm();
-			status.gyro_healthy[i] = (_gyro.voter.get_sensor_state(i) == DataValidator::ERROR_FLAG_NO_ERROR);
+			status.gyro_health[i] = sensorHealth(_gyro, i);
 			status.gyro_priority[i] = _gyro.voter.get_sensor_priority(i);
 		}
 	}
@@ -469,6 +469,13 @@ void VotedSensorsUpdate::sensorsPoll(sensor_combined_s &raw)
 		// reset
 		_parameter_update = false;
 	}
+}
+
+uint8_t VotedSensorsUpdate::sensorHealth(SensorData &sensor, uint8_t index)
+{
+	const bool validator_error = (sensor.voter.get_sensor_state(index) != DataValidator::ERROR_FLAG_NO_ERROR);
+
+	return validator_error ? sensors_status_imu_s::HEALTH_FAULTY : sensors_status_imu_s::HEALTH_OK;
 }
 
 void VotedSensorsUpdate::setRelativeTimestamps(sensor_combined_s &raw)

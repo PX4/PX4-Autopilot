@@ -353,6 +353,40 @@ TEST_F(VotedSensorsUpdateTest, ADisabledImuStaysOutOfTheConsistencyCheck)
 	EXPECT_LT(status.accel_inconsistency_m_s_s[0], 0.01f);
 }
 
+TEST_F(VotedSensorsUpdateTest, StatusReportsTheHealthOfEachImu)
+{
+	setPriority(0, 75, 75);
+	setPriority(1, 50, 50);
+
+	ImuSubscriptionOwner owner;
+	VotedSensorsUpdate voter(false, owner.subs);
+
+	start(voter, [&]() {
+		publishImu(0, 9.8f);
+		publishImu(1, 9.8f);
+	});
+
+	sensors_status_imu_s status{};
+	ASSERT_TRUE(readStatus(status));
+	EXPECT_EQ(status.accel_health[0], sensors_status_imu_s::HEALTH_OK);
+	EXPECT_EQ(status.gyro_health[0], sensors_status_imu_s::HEALTH_OK);
+	EXPECT_EQ(status.accel_health[1], sensors_status_imu_s::HEALTH_OK);
+	EXPECT_EQ(status.gyro_health[1], sensors_status_imu_s::HEALTH_OK);
+	EXPECT_EQ(status.accel_health[3], sensors_status_imu_s::HEALTH_ABSENT);
+	EXPECT_EQ(status.gyro_health[3], sensors_status_imu_s::HEALTH_ABSENT);
+
+	// IMU 0 goes silent for longer than the voter timeout
+	pollFor(voter, 3 * kVoterTimeoutUs, [&]() {
+		publishImu(1, 9.8f);
+	});
+
+	ASSERT_TRUE(readStatus(status));
+	EXPECT_EQ(status.accel_health[0], sensors_status_imu_s::HEALTH_FAULTY);
+	EXPECT_EQ(status.gyro_health[0], sensors_status_imu_s::HEALTH_FAULTY);
+	EXPECT_EQ(status.accel_health[1], sensors_status_imu_s::HEALTH_OK);
+	EXPECT_EQ(status.gyro_health[1], sensors_status_imu_s::HEALTH_OK);
+}
+
 TEST_F(VotedSensorsUpdateTest, DisablingOnlyTheAccelerometerSilencesTheImuWithoutAFailover)
 {
 	setPriority(0, 75, 75);
