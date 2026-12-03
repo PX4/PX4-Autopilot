@@ -236,7 +236,7 @@ Please continue reading for [upgrade instructions](#upgrade-guide).
 - Standard VTOLs using pusher assist ([VT_FWD_THRUST_EN](../advanced_config/parameter_reference.md#VT_FWD_THRUST_EN)) now detect a pusher failure in multicopter mode, when the forward velocity stays well below its setpoint although the pusher assist throttle is above [VT_EF_THROT](../advanced_config/parameter_reference.md#VT_EF_THROT). A detected failure is handled as a [quad-chute](../config/safety.md#quad-chute-failsafe) that blocks front transitions until reboot. Setting [VT_EF_TIME](../advanced_config/parameter_reference.md#VT_EF_TIME) to 0 disables the detection and, in flight, allows front transitions again.
 - [Tailsitters](../frames_vtol/tailsitter.md) and [tiltrotors](../frames_vtol/tiltrotor.md) now restart the front transition when fixed-wing flight is requested during a [back-transition](../config_vtol/vtol_back_transition_tuning.md), as standard VTOLs already do.
   Before, they switched to fixed-wing mode at once, even after the vehicle had slowed down or a tiltrotor had tilted its rotors back.
-  A tiltrotor still switches at once while its rotors are tilted at least as far forward as [VT_TILT_TRANS](../advanced_config/parameter_reference.md#VT_TILT_TRANS). ([PX4-Autopilot#29608](https://github.com/PX4/PX4-Autopilot/pull/29608), [PX4-Autopilot#29609](https://github.com/PX4/PX4-Autopilot/pull/29609))
+  A tiltrotor continues the transition if its rotors are tilted at least as far forward as [VT_TILT_TRANS](../advanced_config/parameter_reference.md#VT_TILT_TRANS). ([PX4-Autopilot#29608](https://github.com/PX4/PX4-Autopilot/pull/29608), [PX4-Autopilot#29609](https://github.com/PX4/PX4-Autopilot/pull/29609))
 
 ### Fixed-wing
 
