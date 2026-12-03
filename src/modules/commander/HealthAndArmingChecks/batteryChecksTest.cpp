@@ -39,6 +39,7 @@
 #include "checks/batteryCheck.hpp"
 
 #include <drivers/drv_hrt.h>
+#include <lib/circuit_breaker/circuit_breaker.h>
 #include <px4_platform_common/param.h>
 #include <uORB/PublicationMulti.hpp>
 #include <uORB/Subscription.hpp>
@@ -71,9 +72,35 @@ public:
 	void SetUp() override
 	{
 		param_control_autosave(false);
+		param_reset(param_find("SYS_HAS_NUM_BAT"));
+		param_reset(param_find("CBRK_SUPPLY_CHK"));
 		_failsafe_flags = {};
 		publish(0, battery_status_s::WARNING_NONE);
 		publish(1, battery_status_s::WARNING_NONE);
+	}
+
+	void TearDown() override
+	{
+		param_reset(param_find("SYS_HAS_NUM_BAT"));
+		param_reset(param_find("CBRK_SUPPLY_CHK"));
+	}
+
+	static void setNumBatteries(int32_t num)
+	{
+		param_set(param_find("SYS_HAS_NUM_BAT"), &num);
+	}
+
+	// a battery whose last update is age old
+	static void publishAged(int index, hrt_abstime age, bool connected = true)
+	{
+		ASSERT_GT(hrt_absolute_time(), age);
+		battery_status_s battery{};
+		battery.timestamp = hrt_absolute_time() - age;
+		battery.connected = connected;
+		battery.remaining = 0.5f;
+		battery.id = 1;
+		battery.time_remaining_s = NAN;
+		_battery_pubs[index].publish(battery);
 	}
 
 	static void publish(int index, uint8_t warning, bool connected = true, float remaining = 0.5f, uint8_t cell_count = 0,
@@ -255,4 +282,97 @@ TEST_F(BatteryChecksTest, UnknownChargeIsNotReportedWhileArmed)
 	runCheck(true);
 	EXPECT_FALSE(reported(events::ID("check_battery_charge_unknown")));
 	EXPECT_EQ(_failsafe_flags.battery_warning, battery_status_s::WARNING_NONE);
+}
+
+// a connected battery that stops being updated is unhealthy, and the report names it
+TEST_F(BatteryChecksTest, StaleBatteryIsNamed)
+{
+	publishAged(1, 6_s);
+	runCheck(false);
+	EXPECT_TRUE(_failsafe_flags.battery_unhealthy);
+	EXPECT_FALSE(_can_arm);
+	EXPECT_TRUE(reported(events::ID("check_battery_stale"), 2));
+	EXPECT_FALSE(reported(events::ID("check_battery_stale"), 1));
+	EXPECT_FALSE(reported(events::ID("check_battery_unhealthy")));
+
+	publish(1, battery_status_s::WARNING_NONE);
+	runCheck(false);
+	EXPECT_FALSE(_failsafe_flags.battery_unhealthy);
+}
+
+// fewer batteries than SYS_HAS_NUM_BAT block arming, a disconnected or stale one doesn't count
+TEST_F(BatteryChecksTest, TooFewBatteriesBlockArming)
+{
+	setNumBatteries(2);
+	runCheck(false);
+	EXPECT_TRUE(_can_arm);
+	EXPECT_FALSE(reported(events::ID("check_battery_count_low")));
+
+	publish(1, battery_status_s::WARNING_NONE, false);
+	runCheck(false);
+	EXPECT_FALSE(_can_arm);
+	EXPECT_TRUE(reported(events::ID("check_battery_count_low")));
+
+	publishAged(1, 6_s);
+	runCheck(false);
+	EXPECT_FALSE(_can_arm);
+	EXPECT_TRUE(reported(events::ID("check_battery_count_low")));
+	EXPECT_TRUE(reported(events::ID("check_battery_stale"), 2));
+
+	setNumBatteries(3);
+	publish(1, battery_status_s::WARNING_NONE);
+	runCheck(false);
+	EXPECT_FALSE(_can_arm);
+	EXPECT_TRUE(reported(events::ID("check_battery_count_low")));
+}
+
+// without SYS_HAS_NUM_BAT, a missing battery is no reason not to arm
+TEST_F(BatteryChecksTest, NoBatteryCountByDefault)
+{
+	publish(1, battery_status_s::WARNING_NONE, false);
+	runCheck(false);
+	EXPECT_TRUE(_can_arm);
+	EXPECT_FALSE(reported(events::ID("check_battery_count_low")));
+}
+
+// a battery lost in flight is critical, latched even when it comes back
+TEST_F(BatteryChecksTest, BatteryLostInFlightIsCritical)
+{
+	setNumBatteries(2);
+	runCheck(false);
+	runCheck(true);
+	EXPECT_EQ(_failsafe_flags.battery_warning, battery_status_s::WARNING_NONE);
+
+	publishAged(1, 6_s);
+	runCheck(true);
+	EXPECT_EQ(_failsafe_flags.battery_warning, battery_status_s::WARNING_CRITICAL);
+	EXPECT_TRUE(reported(events::ID("check_battery_count_lost")));
+
+	publish(1, battery_status_s::WARNING_NONE);
+	runCheck(true);
+	EXPECT_EQ(_failsafe_flags.battery_warning, battery_status_s::WARNING_CRITICAL);
+	EXPECT_FALSE(reported(events::ID("check_battery_count_lost")));
+}
+
+// a vehicle that was already short of batteries at arming, which takes a forced arm, gets no in-flight failsafe
+TEST_F(BatteryChecksTest, BatteryShortAtArmingIsNotCritical)
+{
+	setNumBatteries(2);
+	publish(1, battery_status_s::WARNING_NONE, false);
+	runCheck(false);
+	runCheck(true);
+	EXPECT_EQ(_failsafe_flags.battery_warning, battery_status_s::WARNING_NONE);
+	EXPECT_FALSE(reported(events::ID("check_battery_count_lost")));
+}
+
+// the supply check circuit breaker disables the battery count check
+TEST_F(BatteryChecksTest, CircuitBreakerDisablesBatteryCount)
+{
+	setNumBatteries(2);
+	int32_t cbrk = CBRK_SUPPLY_CHK_KEY;
+	param_set(param_find("CBRK_SUPPLY_CHK"), &cbrk);
+	publish(1, battery_status_s::WARNING_NONE, false);
+	runCheck(false);
+	EXPECT_TRUE(_can_arm);
+	EXPECT_FALSE(reported(events::ID("check_battery_count_low")));
 }

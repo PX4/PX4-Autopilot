@@ -88,11 +88,11 @@ void BatteryChecks::checkAndReport(const Context &context, Report &reporter)
 	// urgent warning.
 	uint8_t worst_warning = battery_status_s::WARNING_NONE;
 	float worst_battery_remaining = 1.f;
-	// To make sure that all connected batteries are being regularly reported, we check which one has the
-	// oldest timestamp.
-	hrt_abstime oldest_update = hrt_absolute_time();
+	const hrt_abstime now = hrt_absolute_time();
+	bool battery_stale{false};
 	float worst_battery_time_s{NAN};
 	int num_connected_batteries{0};
+	int num_reporting_batteries{0}; // connected and not stale
 	bool is_required_battery_missing{false};
 
 	for (auto &battery_sub : _battery_status_subs) {
@@ -140,6 +140,11 @@ void BatteryChecks::checkAndReport(const Context &context, Report &reporter)
 
 		if (battery.connected) {
 			++num_connected_batteries;
+			const bool stale = now > battery.timestamp + STALE_TIMEOUT;
+
+			if (!stale) {
+				++num_reporting_batteries;
+			}
 
 			// charging is a state, not a severity, so it must not outrank or latch over a real warning
 			const uint8_t warning = (battery.warning == battery_status_s::WARNING_CHARGING) ?
@@ -158,8 +163,19 @@ void BatteryChecks::checkAndReport(const Context &context, Report &reporter)
 				unknownChargeCheck(reporter, battery, index);
 			}
 
-			if (battery.timestamp < oldest_update) {
-				oldest_update = battery.timestamp;
+			// make sure that all connected batteries are being regularly reported
+			if (stale) {
+				battery_stale = true;
+				/* EVENT
+				 * @description
+				 * The battery's status wasn't updated for more than 5 seconds.
+				 */
+				reporter.healthFailure<uint8_t>(NavModes::All, health_component_t::battery, events::ID("check_battery_stale"),
+								events::Log::Error, "Battery {1} timed out", index + 1);
+
+				if (reporter.mavlink_log_pub()) {
+					mavlink_log_critical(reporter.mavlink_log_pub(), "Battery %i timed out\t", index + 1);
+				}
 			}
 
 			if (battery.faults > 0) {
@@ -196,6 +212,8 @@ void BatteryChecks::checkAndReport(const Context &context, Report &reporter)
 			}
 		}
 	}
+
+	batteryCountCheck(context, reporter, num_reporting_batteries, worst_warning);
 
 	if (context.isArmed()) {
 		// if armed, only allow increase of battery warning severity
@@ -282,7 +300,7 @@ void BatteryChecks::checkAndReport(const Context &context, Report &reporter)
 
 	reporter.failsafeFlags().battery_unhealthy =
 		// All connected batteries are regularly being published
-		hrt_elapsed_time(&oldest_update) > 5_s
+		battery_stale
 		// There is a required battery that's missing
 		|| is_required_battery_missing
 		// No currently-connected batteries have any fault
@@ -290,7 +308,7 @@ void BatteryChecks::checkAndReport(const Context &context, Report &reporter)
 		|| reporter.failsafeFlags().battery_warning == battery_status_s::WARNING_FAILED;
 
 	if (reporter.failsafeFlags().battery_unhealthy
-	    && !is_required_battery_missing && !battery_has_fault) { // missing batteries and faults are reported above already
+	    && !is_required_battery_missing && !battery_has_fault && !battery_stale) { // reported above already
 		/* EVENT
 		 * @description
 		 * Make sure all batteries are operational.
@@ -308,6 +326,62 @@ void BatteryChecks::checkAndReport(const Context &context, Report &reporter)
 	}
 
 	_last_armed = context.isArmed();
+}
+
+void BatteryChecks::batteryCountCheck(const Context &context, Report &reporter, int num_reporting_batteries,
+				      uint8_t &worst_warning)
+{
+	const int num_required = _param_sys_has_num_bat.get();
+
+	if (!_last_armed && context.isArmed()) {
+		_num_batteries_at_arming = num_reporting_batteries;
+	}
+
+	if (num_reporting_batteries >= num_required) {
+		return;
+	}
+
+	if (!context.isArmed()) {
+		/* EVENT
+		 * @description
+		 * Fewer batteries are connected and reporting than the vehicle is configured to have.
+		 *
+		 * <profile name="dev">
+		 * This check can be configured via <param>SYS_HAS_NUM_BAT</param> parameter.
+		 * </profile>
+		 */
+		reporter.armingCheckFailure<uint8_t, uint8_t>(NavModes::All, health_component_t::battery,
+				events::ID("check_battery_count_low"), events::Log::Error, "{1} of {2} batteries connected",
+				num_reporting_batteries, num_required);
+
+		if (reporter.mavlink_log_pub()) {
+			mavlink_log_critical(reporter.mavlink_log_pub(), "Preflight Fail: %i of %i batteries connected\t",
+					     num_reporting_batteries, num_required);
+		}
+
+	} else if (_num_batteries_at_arming >= num_required) {
+		/* EVENT
+		 * @description
+		 * A battery was lost in flight.
+		 *
+		 * <profile name="dev">
+		 * This check can be configured via <param>SYS_HAS_NUM_BAT</param> parameter.
+		 * </profile>
+		 */
+		reporter.healthFailure<uint8_t, uint8_t>(NavModes::All, health_component_t::battery,
+				events::ID("check_battery_count_lost"), events::Log::Emergency, "{1} of {2} batteries connected",
+				num_reporting_batteries, num_required);
+
+		if (reporter.mavlink_log_pub()) {
+			mavlink_log_critical(reporter.mavlink_log_pub(), "%i of %i batteries connected\t", num_reporting_batteries,
+					     num_required);
+		}
+
+		// trigger a battery failsafe action, without hiding a worse warning
+		if (worst_warning < battery_status_s::WARNING_CRITICAL) {
+			worst_warning = battery_status_s::WARNING_CRITICAL;
+		}
+	}
 }
 
 void BatteryChecks::unknownChargeCheck(Report &reporter, const battery_status_s &battery, int index)

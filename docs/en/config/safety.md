@@ -143,6 +143,19 @@ It also never triggers with [RTL_TYPE](../advanced_config/parameter_reference.md
 The vehicle is then only protected by the [battery level failsafe](#battery-level-failsafe).
 :::
 
+### Battery Count Failsafe
+
+On a vehicle with several batteries, [SYS_HAS_NUM_BAT](../advanced_config/parameter_reference.md#SYS_HAS_NUM_BAT) sets how many batteries must be connected and reporting.
+While fewer are present, arming is blocked with "N of M batteries connected".
+If a battery is lost in flight, a critical battery warning is raised, and the [battery level failsafe action](#COM_LOW_BAT_ACT) for the critical level is taken.
+The warning stays until the vehicle is disarmed, even if the battery reports again.
+
+A battery counts if its `battery_status` is connected and was updated within the last 5 seconds.
+Every battery publisher counts, whichever driver or link it comes from, and at most 3 batteries are tracked.
+A battery that stops reporting is also named in a "Battery N timed out" message, but a battery that never reported can't be named.
+
+The check is disabled by default (`0`), and also by [CBRK_SUPPLY_CHK](../advanced_config/parameter_reference.md#CBRK_SUPPLY_CHK).
+
 ### Maximum Flight Time Failsafe
 
 The maximum flight time failsafe ([COM_FLT_TIME_MAX](#COM_FLT_TIME_MAX)) allows you to set a maximum flight time after takeoff, at which the vehicle will automatically enter Return mode (it will also "warn" at 90% of this time).
