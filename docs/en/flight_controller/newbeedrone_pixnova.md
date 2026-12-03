@@ -5,12 +5,14 @@ aside: right
 
 # NewBeeDrone PixNova
 
+<Badge type="tip" text="main (PX4 v2.0)" />
+
 ::: warning
 PX4 does not manufacture this (or any) autopilot.
-Contact [NewBeeDrone](https://newbeedrone.com/) for hardware support or compliance issues.
+Contact the [manufacturer](https://newbeedrone.com/) for hardware support or compliance issues.
 :::
 
-The NewBeeDrone PixNova is a flight controller based on the FMUv6X standard.
+The [NewBeeDrone PixNova](https://newbeedrone.com/collections/all/products/newbeedrone-pixnova-v6x-standard-kit) is a flight controller based on the [FMUv6X](https://github.com/pixhawk/Pixhawk-Standards/blob/master/DS-012%20Pixhawk%20Autopilot%20v6X%20Standard.pdf) standard.
 It uses an STM32H753 main processor, a separate STM32F103 I/O processor, three temperature-controlled IMUs, and a 100 Mbps Ethernet port.
 The I/O baseboard provides connectors for peripherals such as GPS receivers, telemetry radios, and actuators.
 
@@ -133,67 +135,93 @@ Release the button 2 seconds after power is applied to enter firmware programmin
 
 ## Power {#power}
 
+The PixNova has two power module inputs, `POWER1` and `POWER2`.
 The board automatically selects the available power source in the order `POWER1` > `POWER2` > USB.
 
-Both `POWER1` and `POWER2` expose I2C data (`SDA`) and clock (`SCL`) pins for digital power module telemetry.
+Battery monitoring is digital: both `POWER1` and `POWER2` expose I2C data (`SDA`) and clock (`SCL`) pins for digital power module telemetry.
+PX4 detects an INA226, INA228 or INA238 power monitor automatically.
+To use a specific monitor instead, set [SENS_EN_INA226](../advanced_config/parameter_reference.md#SENS_EN_INA226), [SENS_EN_INA228](../advanced_config/parameter_reference.md#SENS_EN_INA228) or [SENS_EN_INA238](../advanced_config/parameter_reference.md#SENS_EN_INA238) to 1.
+See [Battery and Power Module Setup](../config/battery.md) for configuration.
 
 `TELEM1` and `GPS2` share a 1.5 A peripheral current limit.
 The remaining expansion interfaces share a separate 1.5 A current limit.
 
+::: info
+The PWM output ports are not powered by the `POWER1` and `POWER2` ports.
+The output rail must be [separately powered](../peripherals/pwm_escs_and_servo.md) if it needs to power servos or other hardware.
+Apply the actuator supply voltage only to the PWM/servo rail power pins.
+:::
+
 ## Voltage Ratings {#voltage_ratings}
 
-| Input                | Voltage Rating             | Recommended Supply            |
-| -------------------- | -------------------------- | ----------------------------- |
-| `POWER1` / `POWER2`  | 3.8–5.8 V protection range | Regulated 5 V nominal         |
-| USB                  | 4.75–5.25 V                | 5 V nominal                   |
-| PWM/servo power rail | 0–36 V operating range     | Match the connected actuators |
+| Input                | Voltage Rating                | Recommended Supply            |
+| -------------------- | ----------------------------- | ----------------------------- |
+| `POWER1` / `POWER2`  | 3.8V to 5.8V protection range | Regulated 5V nominal          |
+| USB                  | 4.75V to 5.25V                | 5V nominal                    |
+| PWM/servo power rail | 0V to 36V operating range     | Match the connected actuators |
 
 The baseboard provides overvoltage protection at 5.85 V and undervoltage protection at 3.81 V.
 
 ::: info Servo Power Rail
-The resistive voltage divider on the PWM/servo power rail supports an input range of 0–36 V.
-Power the PWM/servo rail separately from the flight controller supply.
-Apply the actuator supply voltage only to the PWM/servo rail power pins.
+The resistive voltage divider on the PWM/servo power rail supports an input range of 0V to 36V.
 :::
 
 ## PWM Outputs {#pwm_outputs}
 
 The baseboard provides 16 PWM outputs, split into 8 FMU outputs and 8 I/O outputs.
+The I/O outputs (`IO` 1-8) are labelled `MAIN` in the actuator configuration, and the FMU outputs (`FMU` 1-8) are labelled `AUX`.
 Configure the output functions using [Actuator Configuration](../config/actuators.md).
+
+FMU outputs 1-6 support [DShot](../peripherals/dshot.md) and [Bidirectional DShot](../peripherals/dshot.md#bidirectional-dshot-telemetry).
+FMU outputs 7-8 and the I/O outputs do not support DShot.
+
+The 8 FMU outputs are in 3 groups:
+
+- Outputs 1-4 in group1 (Timer5)
+- Outputs 5-6 in group2 (Timer4)
+- Outputs 7-8 in group3 (Timer12)
+
+All outputs within the same group must use the same output protocol and rate.
+
+A ninth timer channel, `CAP1` (Timer1) on the `AD & I/O` connector, is intended for camera capture, and appears in the actuator configuration as `PWM Capture 1`.
+It can also be used as a ninth PWM or OneShot output, but not DShot (see [Camera Capture Configuration](../camera/fc_connected_camera.md#camera-capture-configuration)).
 
 ## Ethernet {#ethernet}
 
-The `ETH` connector provides a 100 Mbps Ethernet interface using two differential pairs.
+The `ETH` connector provides a 100 Mbps Ethernet interface using two differential pairs, for communicating with companion computers using MAVLink and applications such as MAVROS.
 Use [PX4 Ethernet Setup](../advanced_config/ethernet_setup.md) to configure a connection to a companion computer or ground station.
 
-The PixNova PX4 board configuration enables MAVLink over Ethernet by default.
+The PixNova PX4 board configuration enables MAVLink over Ethernet by default, on UDP port 14550.
 External devices can also connect through the telemetry, GPS, I2C, SPI, and CAN ports.
-See [DroneCAN](../dronecan/index.md) for CAN peripheral setup and [Companion Computers](../companion_computer/index.md) for companion computer integration.
+See [Companion Computers](../companion_computer/index.md) for companion computer integration.
 
 ## SD Card (Optional) {#sd_card}
 
-<!-- placeholder
-MicroSD slot: say where it is, and link ../getting_started/px4_basic_concepts.md#sd-cards-removable-memory. Parameters are stored in FRAM, so the card is optional.
-Good examples: ark_v6x.md#sd_card
--->
+The PixNova has a microSD card slot, used for [flight logging](../dev_log/logging.md).
+Parameters are stored in FRAM, so the card isn't needed to save them.
+For information about choosing and using an SD card see [SD Cards (Removable Memory)](../getting_started/px4_basic_concepts.md#sd-cards-removable-memory).
 
 ## Serial Port Mapping {#serial_port_mapping}
 
 The mapping below follows the PixNova PX4 board configuration.
 See [Serial Port Configuration](../peripherals/serial_configuration.md) to assign a peripheral to an available port.
 
-| UART   | PX4 Device   | Connection                        |
-| ------ | ------------ | --------------------------------- |
-| USART1 | `/dev/ttyS0` | `GPS1`                            |
-| USART2 | `/dev/ttyS1` | `TELEM3`                          |
-| USART3 | `/dev/ttyS2` | FMU serial console on `FMU-Debug` |
-| UART4  | `/dev/ttyS3` | `I2C3 & UART4`                    |
-| UART5  | `/dev/ttyS4` | `TELEM2`                          |
-| USART6 | `/dev/ttyS5` | Internal FMU-to-PX4IO connection  |
-| UART7  | `/dev/ttyS6` | `TELEM1`                          |
-| UART8  | `/dev/ttyS7` | `GPS2`                            |
+| UART   | Device       | Port                        | Flow Control |
+| ------ | ------------ | --------------------------- | ------------ |
+| USART1 | `/dev/ttyS0` | `GPS1`                      |              |
+| USART2 | `/dev/ttyS1` | `TELEM3`                    | Yes          |
+| USART3 | `/dev/ttyS2` | Debug Console (`FMU-Debug`) |              |
+| UART4  | `/dev/ttyS3` | `I2C3 & UART4`              |              |
+| UART5  | `/dev/ttyS4` | `TELEM2`                    | Yes          |
+| USART6 | `/dev/ttyS5` | PX4IO (internal)            |              |
+| UART7  | `/dev/ttyS6` | `TELEM1`                    | Yes          |
+| UART8  | `/dev/ttyS7` | `GPS2`                      |              |
 
 USART6 connects the FMU to the I/O processor and is not an external peripheral UART.
+
+::: info
+The PixNova bootloader enables only UART5 (`TELEM2`), so when flashing firmware over UART with [`px4_uploader.py`](https://github.com/PX4/PX4-Autopilot/blob/main/Tools/px4_uploader.py) you must connect to the `TELEM2` port.
+:::
 
 ## Assembly {#assembly}
 
@@ -205,39 +233,52 @@ USART6 connects the FMU to the I/O processor and is not an external peripheral U
 
 ### Radio Control {#radio_control}
 
-Connect a PPM receiver to `PPM RC`, or a compatible SBUS/DSM/Spektrum receiver to `DSM/SBUS`.
-CRSF receivers, including compatible ExpressLRS receivers, use a spare UART such as `UART4`.
-Follow [CRSF Telemetry](../telemetry/crsf_telemetry.md) for wiring and the required PX4 firmware configuration.
+A remote control (RC) radio system is required if you want to manually control your vehicle (PX4 does not require a radio system for autonomous flight modes).
+You will need to [select a compatible transmitter/receiver](../getting_started/rc_transmitter_receiver.md) and then bind them so that they communicate.
+
+- `DSM/SBUS`: connect a DSM/Spektrum or SBUS receiver.
+  This port goes to the PX4IO, which detects the [protocols it supports](../modules/modules_driver.md#px4io) automatically.
+  A DSM receiver takes its 3.3V supply from the `SPEKTRUM_3.3V` pin.
+  The port also has an RSSI input.
+- `PPM RC`: connect a PPM receiver.
+- CRSF receivers, including compatible ExpressLRS receivers, and GHST receivers can't be decoded by the PX4IO.
+  Connect them to a spare FMU serial port, such as `I2C3 & UART4`, and set [RC_CRSF_PRT_CFG](../advanced_config/parameter_reference.md#RC_CRSF_PRT_CFG) (or [RC_GHST_PRT_CFG](../advanced_config/parameter_reference.md#RC_GHST_PRT_CFG)) to that port (`EXT2` for `I2C3 & UART4`).
+  The default firmware includes these drivers, but none is enabled by default, and only one protocol can be enabled on a port.
+  Follow [CRSF Telemetry](../telemetry/crsf_telemetry.md) for wiring.
 
 ### GPS & Compass {#gps_compass}
 
-<!-- placeholder
-`GPS1` (10-pin): GPS on USART1, I2C1, safety switch, safety LED, buzzer. `GPS2` (6-pin): GPS on UART8, I2C2. Connector types from the manufacturer.
-Onboard BMM150 magnetometer; an IST8310 compass on `GPS1` is started by default. Say whether an external compass is recommended. Link ../assembly/mount_gps_compass.md.
-Good examples: ark_v6x.md#gps_compass, ark_v6xrt.md#gps_compass
--->
+The PixNova has two GPS ports:
+
+- `GPS1`: GPS (USART1), I2C1, safety switch, safety LED and buzzer.
+- `GPS2`: GPS (UART8) and I2C2.
+
+The PixNova has an onboard BMM150 magnetometer, and also supports an external compass on a GPS module connected to `GPS1`.
+See [Mounting a GPS/Compass](../assembly/mount_gps_compass.md) for more information.
 
 ### Telemetry Radios (Optional) {#telemetry}
 
-<!-- placeholder
-`TELEM1`, `TELEM2`, `TELEM3`: with RTS/CTS flow control. Link ../telemetry/index.md; a radio on `TELEM1` needs no further configuration.
-Good examples: ark_v6x.md#telemetry, amovlab_flycore.md#telemetry
--->
+The PixNova has three [telemetry](../telemetry/index.md) ports, `TELEM1`, `TELEM2` and `TELEM3`, each with RTS/CTS flow control.
+A telemetry radio connected to `TELEM1` needs no further configuration.
 
 ### CAN {#can}
 
-<!-- placeholder
-`CAN1` and `CAN2`. Link ../dronecan/index.md. DroneCAN is not enabled by default: set UAVCAN_ENABLE.
-Good examples: ark_v6x.md#can
--->
+The PixNova has two CAN ports, `CAN1` and `CAN2`.
+They can be used for [DroneCAN](../dronecan/index.md) peripherals, including ESCs that report RPM, voltage, and current.
+
+DroneCAN is not enabled by default: set [UAVCAN_ENABLE](../advanced_config/parameter_reference.md#UAVCAN_ENABLE) to enable it.
 
 ### OSD {#osd}
 
-<!-- placeholder
-The default firmware includes MSP OSD (msp_osd), which sends OSD data to an MSP DisplayPort VTX or goggles over a serial port. Say which port to use and link ../modules/modules_driver.md#msp-osd.
--->
+The default firmware includes [MSP OSD](../peripherals/osd.md#msp-osd), for a digital video transmitter connected to a spare serial port.
+Set [MSP_OSD_CONFIG](../advanced_config/parameter_reference.md#MSP_OSD_CONFIG) to that port to enable it.
 
 ## Building Firmware {#building_firmware}
+
+::: tip
+Most users will not need to build this firmware (from PX4 v2.0).
+It is pre-built and automatically installed by _QGroundControl_ when appropriate hardware is connected.
+:::
 
 To [build PX4](../dev_setup/building_px4.md) for this target from source:
 
@@ -252,6 +293,7 @@ You can install the resulting `.px4` file using the [custom firmware option](../
 ## Debug Port {#debug_port}
 
 The `FMU-Debug` connector exposes the [SWD interface](../debug/swd_debug.md) and the [PX4 System Console](../debug/system_console.md) on USART3.
+It follows the [Pixhawk Debug Full](../debug/swd_debug.md#pixhawk-debug-full) pinout.
 The PX4 console is configured for 57600 baud.
 The separate `IO-Debug` connector exposes SWD for the I/O processor.
 
@@ -263,3 +305,4 @@ Refer to the pinout diagram for the debug connector signal order.
 - [Basic Configuration](../config/index.md).
 - [Flight Controller Orientation](../config/flight_controller_orientation.md).
 - [Flight Logging](../dev_log/logging.md).
+- [Pixhawk Autopilot FMUv6X Standard](https://github.com/pixhawk/Pixhawk-Standards/blob/master/DS-012%20Pixhawk%20Autopilot%20v6X%20Standard.pdf)
