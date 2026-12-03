@@ -46,8 +46,6 @@
 #include "navigator.h"
 
 #include <mathlib/mathlib.h>
-#include <px4_platform_common/events.h>
-#include <systemlib/mavlink_log.h>
 
 RtlMissionSafePointFollow::RtlMissionSafePointFollow(Navigator *navigator) :
 	// The items come from the route cache, so no Dataman window.
@@ -116,16 +114,11 @@ void RtlMissionSafePointFollow::on_activation()
 
 	if (!_plan.valid()) {
 		// Hold where the vehicle stops until RTL finds a route, then go on. Not the end of the mission or of Return.
+		// RTL reports the hold if its next plan fails too.
 		setLoiterItemFromCurrentPositionWithBraking(&_mission_item);
 		_mission_item.altitude = _navigator->get_global_position()->alt;
 		mission_item_to_position_setpoint(_mission_item, &_navigator->get_position_setpoint_triplet()->current);
 		_navigator->set_position_setpoint_triplet_updated();
-
-		mavlink_log_critical(_navigator->get_mavlink_log_pub(), "Return: no mission route, holding\t");
-		events::send(events::ID("rtl_route_unavailable"), {events::Log::Critical, events::LogInternal::Warning},
-			     "Return: no mission route, holding");
-		// A FailureReason number: the names would cost flash for one console line.
-		PX4_WARN("Return route unavailable: planner failure %d (0: inputs not ready)", static_cast<int>(_plan_failure));
 		return;
 	}
 
