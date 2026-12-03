@@ -88,9 +88,9 @@ parameters:
 
       NG_SYN_MAG_MODE:
         description:
-          short: How to get the local magnetic field to use in the synthetic magnetometer.
+          short: Local magnetic field source for synthetic magnetometer
           long: Whether to use the Naviguider's magnetometer and attitude reading or the user provided NED local magnetic field as the NED components of the local magnetic field for the synthetic magnetometer.
-        type: int32 
+        type: int32
         values:
           0: Naviguider gets the NED local mag field based off of its magnetometer and attitude.
           1: NaviGuider gets the NED local mag field from provided parameters (NG_SYN_MAG_x).
