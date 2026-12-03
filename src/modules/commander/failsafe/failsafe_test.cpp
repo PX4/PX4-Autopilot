@@ -36,6 +36,10 @@
 #include "failsafe.h"
 #include "failsafe_action_modes.h"
 #include <uORB/topics/battery_status.h>
+#if CONFIG_NAVIGATOR_ADSB
+#include <uORB/topics/detect_and_avoid.h>
+#include <uORB/topics/detect_and_avoid_most_urgent.h>
+#endif // CONFIG_NAVIGATOR_ADSB
 #include <uORB/topics/vehicle_status.h>
 #include "../ModeUtil/mode_requirements.hpp"
 #include <lib/modes/ui.hpp>
@@ -1607,3 +1611,239 @@ INSTANTIATE_TEST_SUITE_P(EmergencyActions, ContGeofenceTakeoverTest, ::testing::
 				 ContGeofenceTakeoverCase{"EmergencyHold", kHold, Action::Hold, false},
 				 ContGeofenceTakeoverCase{"EmergencyWarning", kWarning, Action::Warn, true}),
 			 caseName<ContGeofenceTakeoverCase>);
+
+#if CONFIG_NAVIGATOR_ADSB
+static constexpr uint8_t kNoConflict = detect_and_avoid_s::DAA_CONFLICT_LVL_NONE;
+static constexpr uint8_t kLowConflict = detect_and_avoid_s::DAA_CONFLICT_LVL_LOW;
+static constexpr uint8_t kMediumConflict = detect_and_avoid_s::DAA_CONFLICT_LVL_MEDIUM;
+static constexpr uint8_t kHighConflict = detect_and_avoid_s::DAA_CONFLICT_LVL_HIGH;
+static constexpr uint8_t kCriticalConflict = detect_and_avoid_s::DAA_CONFLICT_LVL_CRITICAL;
+
+// An armed multicopter in a mission, where DAA requests actions for traffic conflicts. COM_FAIL_ACT_T is 5 s.
+class TrafficConflictFailsafeTest : public FailsafeTest
+{
+public:
+	void SetUp() override
+	{
+		FailsafeTest::SetUp();
+		mode_util::getModeRequirements(vehicle_status_s::VEHICLE_TYPE_ROTARY_WING, _flags);
+		_state.armed = true;
+		_state.user_intended_mode = vehicle_status_s::NAVIGATION_STATE_AUTO_MISSION;
+		_state.vehicle_type = vehicle_status_s::VEHICLE_TYPE_ROTARY_WING;
+	}
+
+	void TearDown() override
+	{
+		param_reset(param_handle(px4::params::GF_ACTION));
+		param_reset(param_handle(px4::params::COM_TRAFF_AVOID));
+	}
+
+	void request(uint8_t level, uint8_t action)
+	{
+		_state.traffic_conflict_level = level;
+		_state.traffic_conflict_action = action;
+	}
+
+	// Params are read when the Failsafe is constructed: no Hold delay, and the geofence action.
+	void setGeofenceActionWithoutDelay(int32_t gf_action)
+	{
+		const float com_fail_act_t = 0.f;
+		param_set(param_handle(px4::params::COM_FAIL_ACT_T), &com_fail_act_t);
+		param_set(param_handle(px4::params::GF_ACTION), &gf_action);
+	}
+
+	Action update(Failsafe &failsafe, bool mode_switch = false)
+	{
+		_time += 10_ms;
+		failsafe.update(_time, _state, mode_switch, false, _flags);
+		return failsafe.selectedAction();
+	}
+
+	failsafe_flags_s _flags{};
+	FailsafeBase::State _state{};
+	hrt_abstime _time{5_s};
+};
+
+// WHY: DAA used to switch the mode itself, at once, and the pilot could switch away.
+// WHAT: the requested action starts without the COM_FAIL_ACT_T Hold, and a mode switch takes over.
+TEST_F(TrafficConflictFailsafeTest, ActsAtOnceAndThePilotCanTakeOver)
+{
+	Failsafe failsafe(nullptr);
+	ASSERT_EQ(update(failsafe), Action::None);
+
+	request(kHighConflict, detect_and_avoid_most_urgent_s::ACTION_RETURN);
+	EXPECT_EQ(update(failsafe), Action::RTL);
+
+	EXPECT_EQ(update(failsafe, true), Action::Warn);
+	EXPECT_TRUE(failsafe.userTakeoverActive());
+}
+
+// WHAT: moving the sticks also takes over a traffic conflict action, with or without COM_FAIL_ACT_T.
+TEST_F(TrafficConflictFailsafeTest, ThePilotCanTakeOverWithTheSticks)
+{
+	// without the Hold delay, other failsafe actions only allow a mode switch
+	const float com_fail_act_t = 0.f;
+	param_set(param_handle(px4::params::COM_FAIL_ACT_T), &com_fail_act_t);
+	Failsafe failsafe(nullptr);
+	request(kHighConflict, detect_and_avoid_most_urgent_s::ACTION_LAND);
+	ASSERT_EQ(update(failsafe), Action::Land);
+
+	_time += 10_ms;
+	failsafe.update(_time, _state, false, true, _flags);
+	EXPECT_EQ(failsafe.selectedAction(), Action::Warn);
+	EXPECT_TRUE(failsafe.userTakeoverActive());
+}
+
+// WHY: DAA's mode switch acted at once, also while another failsafe held for COM_FAIL_ACT_T before its action.
+// WHAT: a traffic Land starts during the Hold delay of a geofence Return.
+TEST_F(TrafficConflictFailsafeTest, DoesNotWaitForTheHoldDelayOfAnotherFailsafe)
+{
+	const int32_t gf_return = 3;
+	param_set(param_handle(px4::params::GF_ACTION), &gf_return);
+	Failsafe failsafe(nullptr);
+	_flags.gf_emer_breach = true;
+	ASSERT_EQ(update(failsafe), Action::Hold); // the geofence Return waits COM_FAIL_ACT_T (5 s)
+
+	request(kHighConflict, detect_and_avoid_most_urgent_s::ACTION_LAND);
+	EXPECT_EQ(update(failsafe), Action::Land);
+}
+
+// WHAT: a traffic Return starts during the Hold delay of a geofence Return, the same action, in whatever order the
+// failsafe stores the two actions.
+TEST_F(TrafficConflictFailsafeTest, DoesNotWaitForTheHoldDelayOfTheSameAction)
+{
+	const int32_t gf_return = 3;
+	param_set(param_handle(px4::params::GF_ACTION), &gf_return);
+	const int32_t traffic_avoid_disabled = 0;
+	param_set(param_handle(px4::params::COM_TRAFF_AVOID), &traffic_avoid_disabled);
+
+	for (bool slot_held : {false, true}) {
+		SCOPED_TRACE(slot_held ? "traffic conflict stored after the geofence" : "traffic conflict stored before the geofence");
+		Failsafe failsafe(nullptr);
+		_flags = {};
+		mode_util::getModeRequirements(vehicle_status_s::VEHICLE_TYPE_ROTARY_WING, _flags);
+		request(kNoConflict, detect_and_avoid_most_urgent_s::ACTION_NONE);
+
+		// A condition without action (COM_TRAFF_AVOID disabled) holds a slot while the geofence takes the next one,
+		// then frees it for the traffic conflict.
+		_flags.traffic_avoidance_unhealthy = slot_held;
+		ASSERT_EQ(update(failsafe), Action::None);
+		_flags.gf_emer_breach = true;
+		ASSERT_EQ(update(failsafe), Action::Hold);
+		_flags.traffic_avoidance_unhealthy = false;
+		ASSERT_EQ(update(failsafe), Action::Hold);
+
+		request(kHighConflict, detect_and_avoid_most_urgent_s::ACTION_RETURN);
+		EXPECT_EQ(update(failsafe), Action::RTL);
+	}
+}
+
+// WHAT: a request that ended at touchdown does not act again after disarming and arming.
+TEST_F(TrafficConflictFailsafeTest, AnEndedRequestDoesNotActAfterRearming)
+{
+	Failsafe failsafe(nullptr);
+	request(kHighConflict, detect_and_avoid_most_urgent_s::ACTION_LAND);
+	ASSERT_EQ(update(failsafe), Action::Land);
+
+	// DAA ends the request at touchdown, the conflict level holds
+	request(kHighConflict, detect_and_avoid_most_urgent_s::ACTION_NONE);
+	ASSERT_EQ(update(failsafe), Action::Land);
+
+	_state.armed = false;
+	update(failsafe);
+	_state.armed = true;
+	EXPECT_EQ(update(failsafe), Action::None);
+}
+
+// WHY: DAA acted again at every higher conflict level, also after the pilot took over.
+// WHAT: the takeover holds while the level holds, a higher level acts again, even with the same action.
+TEST_F(TrafficConflictFailsafeTest, AHigherLevelActsAgainAfterATakeover)
+{
+	Failsafe failsafe(nullptr);
+	request(kMediumConflict, detect_and_avoid_most_urgent_s::ACTION_RETURN);
+	ASSERT_EQ(update(failsafe), Action::RTL);
+	ASSERT_EQ(update(failsafe, true), Action::Warn);
+
+	EXPECT_EQ(update(failsafe), Action::Warn);
+
+	request(kHighConflict, detect_and_avoid_most_urgent_s::ACTION_RETURN);
+	EXPECT_EQ(update(failsafe), Action::RTL);
+}
+
+// WHY: DAA compared its action with the current mode, so it skipped a Return while any landing ran.
+// WHAT: the more severe action wins: a geofence Land keeps landing when DAA requests Return.
+TEST_F(TrafficConflictFailsafeTest, ATrafficReturnDoesNotStopAGeofenceLanding)
+{
+	setGeofenceActionWithoutDelay(5); // Land
+	Failsafe failsafe(nullptr);
+	_flags.gf_emer_breach = true;
+	ASSERT_EQ(update(failsafe), Action::Land);
+
+	request(kHighConflict, detect_and_avoid_most_urgent_s::ACTION_RETURN);
+	EXPECT_EQ(update(failsafe), Action::Land);
+}
+
+// WHAT: the more severe action wins: a traffic Land replaces a geofence Hold.
+TEST_F(TrafficConflictFailsafeTest, ATrafficLandingReplacesAGeofenceHold)
+{
+	setGeofenceActionWithoutDelay(2); // Hold
+	Failsafe failsafe(nullptr);
+	_flags.gf_emer_breach = true;
+	ASSERT_EQ(update(failsafe), Action::Hold);
+
+	request(kHighConflict, detect_and_avoid_most_urgent_s::ACTION_LAND);
+	EXPECT_EQ(update(failsafe), Action::Land);
+}
+
+// WHY: the mode command DAA sent was rejected when Return could not run, and DAA did not try again at that level.
+// WHAT: a traffic Return without a home position lands instead.
+TEST_F(TrafficConflictFailsafeTest, AReturnThatCannotRunLands)
+{
+	Failsafe failsafe(nullptr);
+	_flags.home_position_invalid = true;
+
+	request(kHighConflict, detect_and_avoid_most_urgent_s::ACTION_RETURN);
+	EXPECT_EQ(update(failsafe), Action::Land);
+}
+
+// WHY: the mode DAA switched to stayed after the conflict ended, until the pilot switched mode.
+// WHAT: the action stays when the conflict drops to a lower level or ends, until a mode switch.
+TEST_F(TrafficConflictFailsafeTest, TheActionStaysUntilAModeSwitch)
+{
+	Failsafe failsafe(nullptr);
+	request(kHighConflict, detect_and_avoid_most_urgent_s::ACTION_LAND);
+	ASSERT_EQ(update(failsafe), Action::Land);
+
+	request(kLowConflict, detect_and_avoid_most_urgent_s::ACTION_NONE);
+	EXPECT_EQ(update(failsafe), Action::Land);
+
+	request(kNoConflict, detect_and_avoid_most_urgent_s::ACTION_NONE);
+	EXPECT_EQ(update(failsafe), Action::Land);
+
+	EXPECT_EQ(update(failsafe, true), Action::None);
+}
+
+// WHY: DAA switched the mode like the pilot does, which deferring failsafes does not hold back.
+// WHAT: a traffic conflict action starts while failsafes are deferred.
+TEST_F(TrafficConflictFailsafeTest, IsNotDeferred)
+{
+	Failsafe failsafe(nullptr);
+	ASSERT_EQ(update(failsafe), Action::None);
+	ASSERT_TRUE(failsafe.deferFailsafes(true, 0));
+
+	request(kHighConflict, detect_and_avoid_most_urgent_s::ACTION_RETURN);
+	EXPECT_EQ(update(failsafe), Action::RTL);
+}
+
+// WHAT: a traffic Terminate cannot be taken over and stays after the conflict ends.
+TEST_F(TrafficConflictFailsafeTest, TerminateStays)
+{
+	Failsafe failsafe(nullptr);
+	request(kCriticalConflict, detect_and_avoid_most_urgent_s::ACTION_TERMINATE);
+	ASSERT_EQ(update(failsafe), Action::Terminate);
+
+	request(kNoConflict, detect_and_avoid_most_urgent_s::ACTION_NONE);
+	EXPECT_EQ(update(failsafe, true), Action::Terminate);
+}
+
+#endif // CONFIG_NAVIGATOR_ADSB

@@ -42,11 +42,12 @@
 
 #include <px4_platform_common/log.h>
 #include <uORB/topics/detect_and_avoid.h>
+#include <uORB/topics/detect_and_avoid_most_urgent.h>
 #include <uORB/topics/vehicle_status.h>
 
 daa_action_decision_s DaaActionPolicy::decide(const uint8_t conflict_level, const uint8_t prev_conflict_level,
-		const uint8_t nav_state, const bool landed, const bool armed,
-		const DaaAction previous_action, const daa_action_params_s &params)
+		const uint8_t nav_state, const uint8_t user_intended_nav_state, const bool landed,
+		const bool armed, const DaaAction previous_action, const daa_action_params_s &params)
 {
 	daa_action_decision_s decision{};
 	const DaaAction requested_action = action_from_conflict_level(conflict_level, params);
@@ -68,8 +69,9 @@ daa_action_decision_s DaaActionPolicy::decide(const uint8_t conflict_level, cons
 
 	const bool conflict_escalated = conflict_level > prev_conflict_level;
 
-	if (conflict_escalated && action_escalates_above_nav_state(requested_action, nav_state)) {
-		decision.action_command = requested_action;
+	if (conflict_escalated && (action_escalates_above_nav_state(requested_action, nav_state)
+				   || action_escalates_above_nav_state(requested_action, user_intended_nav_state))) {
+		decision.requested_action = requested_action;
 		decision.announce_action = previous_action != requested_action
 					   || prev_conflict_level == detect_and_avoid_s::DAA_CONFLICT_LVL_NONE;
 		return decision;
@@ -259,4 +261,10 @@ uint8_t DaaActionPolicy::daa_action_to_action_param(const DaaAction action)
 	default:
 		return 0;
 	}
+}
+
+uint8_t DaaActionPolicy::action_request_value(const DaaAction action)
+{
+	// Numbered like the action parameters, Warn only requests nothing
+	return action > DaaAction::kWarnOnly ? daa_action_to_action_param(action) : detect_and_avoid_most_urgent_s::ACTION_NONE;
 }

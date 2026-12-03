@@ -75,9 +75,9 @@ struct daa_action_params_s {
 #endif // CONFIG_NAVIGATOR_ADSB_F3442
 };
 
-// A command is only requested in the air; a ground warning is only requested when landed.
+// An action is only requested in the air; a ground warning is only requested when landed.
 struct daa_action_decision_s {
-	DaaAction action_command{DaaAction::kDisabled};
+	DaaAction requested_action{DaaAction::kDisabled};
 	bool announce_action{false};
 	bool warn_on_ground{false};
 	NotifyLandedActCause ground_warning_cause{NotifyLandedActCause::kConflictAndDisarmed};
@@ -89,15 +89,16 @@ public:
 	/**
 	 * @brief Decide the automated response to a most urgent conflict level escalation.
 	 *
-	 * When landed, action-requiring conflicts request a ground warning instead of a command.
+	 * When landed, action-requiring conflicts request a ground warning instead of an action.
 	 * The caller is responsible for rate-limiting repeated warnings.
 	 *
-	 * In the air, commands are requested only on level escalation and only when stronger
-	 * than the current navigator state. Unchanged levels and de-escalations do not act.
+	 * In the air, actions are requested only on level escalation and only when stronger
+	 * than the current mode or the mode the pilot selected, which differ while a failsafe flies.
+	 * Unchanged levels and de-escalations do not act.
 	 */
 	static daa_action_decision_s decide(const uint8_t conflict_level, const uint8_t prev_conflict_level,
-					    const uint8_t nav_state, const bool landed, const bool armed,
-					    const DaaAction previous_action, const daa_action_params_s &params);
+					    const uint8_t nav_state, const uint8_t user_intended_nav_state, const bool landed,
+					    const bool armed, const DaaAction previous_action, const daa_action_params_s &params);
 
 	/**
 	 * @brief Map a conflict level to a DAA action.
@@ -118,4 +119,7 @@ public:
 
 	// Inverse of action_param_to_daa_action.
 	static uint8_t daa_action_to_action_param(const DaaAction action);
+
+	// Value of detect_and_avoid_most_urgent.requested_action (ACTION_*) that requests this action from commander.
+	static uint8_t action_request_value(const DaaAction action);
 };

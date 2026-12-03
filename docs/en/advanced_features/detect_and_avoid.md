@@ -3,7 +3,7 @@
 Detect and Avoid (DAA) runs in the [`navigator`](../modules/modules_controller.md#navigator) module.
 Its `DetectAndAvoid` component uses the `adsb` library for conflict evaluation, traffic identification, conflict tracking, and action policy (see [Implementation Structure](#implementation-structure)).
 It evaluates cooperative ("transponder-equipped") traffic, such as that from ADS-B, FLARM, or UTM integrations, that is reported through the [`transponder_report`](../msg_docs/TransponderReport.md) topic.
-DAA can warn the operator, request navigator actions, or block arming when a conflict requires an automatic response.
+DAA can warn the operator, request a failsafe action, or block arming when a conflict requires an automatic response.
 
 ::: tip
 This page is the detailed technical reference for PX4 developers and advanced integrators looking to maintain and extend the DAA implementation.
@@ -50,7 +50,7 @@ At runtime DAA can:
 - Process queued traffic reports from [`transponder_report`](../msg_docs/TransponderReport.md).
 - Keep the most important active conflicts in a fixed-size buffer.
 - Publish both per-traffic and most-urgent DAA status topics.
-- Trigger configured navigator actions when a conflict requires more than a warning.
+- Request the configured failsafe action when a conflict requires more than a warning.
 - Prevent arming if DAA is enabled and the current most urgent conflict requires an automatic action.
 
 ## How It Works
@@ -66,7 +66,8 @@ Each navigator cycle, DAA:
 3. Applies the result to the active-conflict buffer (`ConflictTracker`) and selects the most urgent conflict.
    - The tracker reports buffer changes (new, level changed, removed, ignored).
    - Publishes the most urgent conflict summary on [`detect_and_avoid_most_urgent`](../msg_docs/DetectAndAvoidMostUrgent.md).
-4. Hands the cycle's change records to the notifier (`ConflictNotifier`), which decides all operator warnings for the cycle in one place, and, if configured, requests a navigator action.
+4. Hands the cycle's change records to the notifier (`ConflictNotifier`), which decides all operator warnings for the cycle in one place.
+5. If configured, requests a failsafe action from commander (see [Automated Actions](#automated-actions)).
 
 Conflict priority is determined by:
 
@@ -361,7 +362,7 @@ $$
 ::: info
 
 Changing an action parameter does not immediately re-evaluate buffered conflicts.
-The updated setting is considered on a later change of the overall most-urgent conflict level, and automatic mode changes are only requested when that level increases.
+The updated setting is considered on a later change of the overall most-urgent conflict level, and automatic actions are only requested when that level increases.
 
 :::
 
@@ -371,38 +372,57 @@ The updated setting is considered on a later change of the overall most-urgent c
 - `F3442` maps each conflict level through its corresponding `DAA_LVL_*_ACT` parameter.
 - In `F3442`, a disabled action falls back only to levels guaranteed to have been breached: `CRITICAL -> HIGH -> MEDIUM -> LOW`, `HIGH -> LOW`, or `MEDIUM -> LOW`.
 
-#### Navigator-State Equivalence
+#### Mode Equivalence
 
-Before sending a vehicle command, PX4 maps the current navigator state into the `DAA_ACTION` severity ladder and only triggers an automatic action when the requested action is to change to "a more severe mode" than the current navigator state:
+Before requesting an action, PX4 maps both the current mode and the mode the pilot selected into the `DAA_ACTION` severity ladder, and only requests an automatic action when it is "a more severe mode" than at least one of them.
+The two modes differ while a failsafe flies the vehicle: for example, DAA still requests Land during a Return failsafe that started in Position mode, and still requests Hold during a battery failsafe Return in a mission.
+When they differ, the less severe of the two rows below decides.
+Commander then ranks the requested action with the other failsafe actions (see [Action Behavior](#action-behavior)).
 
-::: details Click here to view the full navigator-state to DAA-action mapping
+::: details Click here to view the full mode to DAA-action mapping
 
-| Current navigator state                                                                                                   | Equivalent DAA action | Practical effect                                   |
+| Mode (current or selected by the pilot)                                                                                   | Equivalent DAA action | Practical effect when both modes are in this row   |
 | ------------------------------------------------------------------------------------------------------------------------- | --------------------- | -------------------------------------------------- |
 | `AUTO_MISSION`, `AUTO_TAKEOFF`, `AUTO_FOLLOW_TARGET`, `AUTO_VTOL_TAKEOFF`, `GUIDED_COURSE`                                | `DISABLED`            | Any automatic DAA action may still escalate        |
 | `ORBIT`, `AUTO_LOITER`                                                                                                    | `POSITION_HOLD_MODE`  | Only `Return`, `Land`, or `Terminate` can escalate |
 | `AUTO_RTL`                                                                                                                | `RETURN_MODE`         | Only `Land` or `Terminate` can escalate            |
 | `AUTO_LAND`, `DESCEND`, `AUTO_PRECLAND`, `MANUAL`, `ALTCTL`, `ALTITUDE_CRUISE`, `POSCTL`, `POSITION_SLOW`, `ACRO`, `STAB` | `LAND_MODE`           | Only `Terminate` can escalate                      |
 | `TERMINATION`                                                                                                             | `TERMINATE`           | No stronger DAA action exists                      |
-| `OFFBOARD`, `EXTERNAL1` through `EXTERNAL8`, and unknown states                                                           | `MAX_ACTION_VALUE`    | PX4 will not inject an automatic DAA mode change   |
+| `OFFBOARD`, `EXTERNAL1` through `EXTERNAL8`, and unknown states                                                           | `MAX_ACTION_VALUE`    | PX4 does not request an automatic DAA action       |
 
 Manual modes are intentionally treated as `LAND_MODE`.
-That means DAA will not automatically switch a manually flown vehicle into Hold, Return, or Land; only `Terminate` is considered a stronger action than those modes.
+That means DAA does not request Hold, Return, or Land while the pilot flies the vehicle manually; only `Terminate` is considered a stronger action than those modes.
 
 :::
 
-**Action behavior:**
+#### Action Behavior
 
-- DAA only triggers an automatic action when the requested action is to change to "a more severe mode" than the current navigator state.
-- Warnings are evaluated separately from automatic mode changes.
-  A conflict configured as `Warn only` or stronger can still emit operator warnings and status messages even when DAA does not request a mode change because the current navigator state is already equivalent or more severe.
-- DAA continues to publish status updates even when no automatic action is sent.
-- Automatic actions are evaluated from changes in the overall most-urgent conflict level.
-  DAA does not retry a command while that level remains unchanged, including when a different aircraft becomes most urgent at the same level.
-- Conflict de-escalation is conservative.
+- DAA only requests an automatic action when it is more severe than the current mode or the mode the pilot selected.
+- Commander runs the requested action as a failsafe, ranked with the other failsafes: if several failsafes are triggered, the more severe action is taken.
+  For example, a battery failsafe landing keeps landing when DAA requests Return, and a DAA Land replaces a geofence Hold.
+- If the action cannot run, it falls back like any other failsafe action: for example, a Return without a home position lands.
+- The action starts at once, without a [COM_FAIL_ACT_T](../advanced_config/parameter_reference.md#COM_FAIL_ACT_T) Hold, also while a failsafe that is not more severe waits for that delay.
+  The pilot can take over by switching mode, or with the sticks on a multicopter, except after `Terminate`.
+- The action ends with a mode switch or disarm, not when the conflict clears.
   For example, DAA does not automatically resume the mission after a hold conflict is cleared.
-- `OFFBOARD` is handled conservatively: DAA does not inject an automatic mode change there, so arming and operating procedures need to account for that.
-- If the vehicle is landed, DAA warns instead of changing mode.
+- A mode switch while the conflict level holds is a takeover: the action comes back when a higher level requests an action, or when another failsafe starts and the DAA action is the more severe one.
+  Until the next mode switch, the more severe of the DAA actions requested so far runs: a higher level configured with a less severe action does not replace a lower level's action.
+- A requested action that a more severe failsafe outranks still runs when that failsafe ends without a mode switch, even if the conflict has cleared by then.
+  The DAA message names the requested action, the failsafe message names the action that runs.
+- While the action runs, the vehicle reports a failsafe like for any other failsafe action: failsafe tune and LED, `MAV_STATE_CRITICAL` in the heartbeat, and the Remote ID emergency status.
+  A DAA Hold while the ground station link is lost flies to the last data link position if [NAV_LTR_LAST_DL](../advanced_config/parameter_reference.md#NAV_LTR_LAST_DL) is enabled.
+- Like any failsafe, the action keeps the mode the pilot selected.
+  Failsafe checks that depend on the mode use that mode, for example the RC and data link loss exceptions ([COM_RCL_EXCEPT](../advanced_config/parameter_reference.md#COM_RCL_EXCEPT), [COM_DLL_EXCEPT](../advanced_config/parameter_reference.md#COM_DLL_EXCEPT)).
+  During a DAA Hold in a mission, these exceptions apply as in Mission mode, not as in Hold mode.
+  In Land mode a data link loss is ignored, but during a DAA Land [NAV_DLL_ACT](../advanced_config/parameter_reference.md#NAV_DLL_ACT) still applies.
+- Warnings are evaluated separately from automatic actions.
+  A conflict configured as `Warn only` or stronger can still emit operator warnings and status messages even when DAA does not request an action because the current mode and the mode the pilot selected are already equivalent or more severe.
+- DAA continues to publish status updates even when no automatic action is requested.
+- DAA requests an action when the overall most-urgent conflict level rises, and keeps that request until the level changes or the vehicle lands or disarms.
+  It does not request it again while that level remains unchanged, including when a different aircraft becomes most urgent at the same level.
+  A higher level is a new request, so it acts again after the pilot took over.
+- `OFFBOARD` is handled conservatively: DAA does not request an automatic action while the vehicle flies offboard, so arming and operating procedures need to account for that.
+- If the vehicle is landed, DAA warns instead of requesting an action, and a request made in the air ends at touchdown or disarm.
 
 ## Arming, Preflight, and Ground Behavior
 
@@ -416,11 +436,11 @@ Preflight behavior:
 - If DAA is enabled and the most urgent conflict requires an automatic action, arming is rejected until the conflict clears.
 - If the most urgent conflict is configured as `Warn only`, arming is not blocked.
 - Once the vehicle is armed, commander stops emitting the prearm DAA conflict warning.
-  In-flight conflict handling continues through the navigator action logic and DAA status messages.
+  In flight, conflicts are handled by the failsafe described in [Automated Actions](#automated-actions) and by DAA status messages.
 
 Ground behavior:
 
-- If the vehicle is landed and a conflict requires an action, DAA reports a ground warning instead of changing flight mode.
+- If the vehicle is landed and a conflict requires an action, DAA reports a ground warning instead of requesting an action.
 - If the vehicle is disarmed, the operator is warned not to arm.
 - If the vehicle is already armed on the ground, the operator is warned not to take off until the conflict is resolved.
 
@@ -634,7 +654,7 @@ This is the recommended way to investigate a conflict, because the logged topics
 ### What to look at
 
 - [`detect_and_avoid_most_urgent`](../msg_docs/DetectAndAvoidMostUrgent.md): the single conflict that drove the DAA status and any automatic action or prearm block.
-  Start here to find the worst moment of the encounter (highest `conflict_level`, smallest `aircraft_dist`) and whether `has_action` was set.
+  Start here to find the worst moment of the encounter (highest `conflict_level`, smallest `aircraft_dist`), whether `has_action` was set, and which `requested_action` DAA requested from commander.
 - [`detect_and_avoid`](../msg_docs/DetectAndAvoid.md): samples for traffic that creates, updates, or clears a tracked conflict, with the per-aircraft `conflict_level` and the horizontal, vertical, and time geometry.
   Use it to follow one specific aircraft over time.
 - [`transponder_report`](../msg_docs/TransponderReport.md): the raw input.
@@ -864,17 +884,19 @@ Under those assumptions, the expected operator-visible messages for each scenari
 - Example with actions defined as Hold, Return, Land, and Terminate: `DAA: Actions lvl: low: 4, med: 2, high: 3, crit: 5`:
   - `DAA New and Main: 9F3FA3 lvl UP 1. 2366 m.`
   - Hold triggered on augmented WC breach: `DAA 9F3FA3: Hold! lvl 1. 2366 m.`
+    - `[failsafe] Failsafe activated`
   - `DAA Main: 9F3FA3 lvl UP 2. 1773 m.`
   - Return triggered on augmented NMAC breach: `DAA 9F3FA3: Return! lvl 2. 1773 m.`
-    - `[commander] Switching to Return`
+    - `[failsafe] Failsafe activated`
     - `[navigator] Return: start return at 30 m above destination (519 m AMSL)`
   - `DAA Main: 9F3FA3 lvl 2. 849 m.` (the periodic most-urgent status, emitted because the level held at 2 for [DAA_NOTIF_STATE](../advanced_config/parameter_reference.md#DAA_NOTIF_STATE) since the previous `9F3FA3` message)
   - `DAA Main: 9F3FA3 lvl UP 3. 527 m.`
   - Land triggered on WC breach: `DAA 9F3FA3: Land! lvl 3. 527 m.`
-    - `[commander] Landing at current position`
+    - `[failsafe] Failsafe activated`
   - `DAA Main: 9F3FA3 lvl UP 4. 124 m.`
   - Terminate triggered on NMAC breach: `DAA 9F3FA3: Terminate! lvl 4. 124 m.`
     - `[failsafe] Failsafe activated`
+  - The ground station shows each action as a failsafe, for example `Traffic conflict: switching to Return`.
 
 :::
 
@@ -945,7 +967,7 @@ Notes:
 
 - DAA handles cooperative traffic only.
 - DAA does not generate lateral or vertical avoidance trajectories.
-- DAA selects high-level navigator actions; it does not solve conflict geometry beyond the selected conflict model.
+- DAA requests high-level failsafe actions; it does not solve conflict geometry beyond the selected conflict model.
 - Conflict handling is bounded by a fixed-size active-conflict buffer.
 - Action selection and the commander arming check are driven by the single geometrically most urgent conflict.
   A lower-priority buffered conflict does not independently drive an action or arming block, even if its configured action is stronger.
@@ -960,9 +982,9 @@ The implementation is split between a shared PX4 library and the navigator integ
 - `src/lib/adsb`: the DAA core, with no navigator dependency; uORB message structs and enums are only used for data types.
   It contains the conflict standards (`DaaCrosstrack`, `DaaF3442`, wrapped by `AdsbConflict`), the traffic identifier encoding and self-detection (`DaaEncodedId`), the active-conflict buffer (`ConflictTracker`), and the action policy (`DaaActionPolicy`).
   `ConflictTracker` owns the fixed-size conflict buffer and the priority rules: it inserts, updates, and evicts conflicts, caches the most urgent one, and reports every change that may require a user-facing message as a change record (`conflict_tracker_change_s`), without sending any notification itself.
-  `DaaActionPolicy` is a stateless decision function: given the most-urgent level transition, the navigation state, the landed/armed state, and the action parameter values, it returns which vehicle command to request and which action or ground message to send. It implements the level-to-action mapping (including the F3442 per-level action fallback described in [Automated Actions](#automated-actions)) and the navigator-state escalation gate.
+  `DaaActionPolicy` is a stateless decision function: given the most-urgent level transition, the current mode and the mode the pilot selected, the landed/armed state, and the action parameter values, it returns which action to request and which action or ground message to send. It implements the level-to-action mapping (including the F3442 per-level action fallback described in [Automated Actions](#automated-actions)) and the mode escalation gate.
 - `src/modules/navigator/DetectAndAvoid`: the navigator integration.
-  It validates and identifies incoming `transponder_report` data, runs the built standard, feeds the result to the tracker, publishes the DAA topics, and executes the policy's action decisions (vehicle commands and action messages).
+  It validates and identifies incoming `transponder_report` data, runs the built standard, feeds the result to the tracker, publishes the DAA topics, including the action requested from commander, and sends the policy's action messages.
   All operator messaging is concentrated in one class, `ConflictNotifier`: it turns the change records collected over one cycle into the messages described in [Operator Messages](#operator-messages) in a single per-cycle call (`report_cycle()`), and also owns the message formatting, severity mapping, and rate-limit timers used by the action and ground warnings.
 
 ## Adding a New Standard

@@ -41,6 +41,7 @@
 
 #include <lib/adsb/DaaActionPolicy.h>
 #include <uORB/topics/detect_and_avoid.h>
+#include <uORB/topics/detect_and_avoid_most_urgent.h>
 #include <uORB/topics/vehicle_status.h>
 
 namespace
@@ -145,23 +146,23 @@ void check_escalation_matrix(const escalation_case_s &test_case)
 
 void expect_no_response(const daa_action_decision_s &decision)
 {
-	EXPECT_EQ(decision.action_command, DaaAction::kDisabled);
+	EXPECT_EQ(decision.requested_action, DaaAction::kDisabled);
 	EXPECT_FALSE(decision.announce_action);
 	EXPECT_FALSE(decision.warn_on_ground);
 }
 
 void expect_ground_warning(const daa_action_decision_s &decision, const NotifyLandedActCause expected_cause)
 {
-	EXPECT_EQ(decision.action_command, DaaAction::kDisabled);
+	EXPECT_EQ(decision.requested_action, DaaAction::kDisabled);
 	EXPECT_FALSE(decision.announce_action);
 	EXPECT_TRUE(decision.warn_on_ground);
 	EXPECT_EQ(decision.ground_warning_cause, expected_cause);
 }
 
-void expect_command(const daa_action_decision_s &decision, const DaaAction expected_action,
+void expect_request(const daa_action_decision_s &decision, const DaaAction expected_action,
 		    const bool expected_announcement)
 {
-	EXPECT_EQ(decision.action_command, expected_action);
+	EXPECT_EQ(decision.requested_action, expected_action);
 	EXPECT_EQ(decision.announce_action, expected_announcement);
 	EXPECT_FALSE(decision.warn_on_ground);
 }
@@ -265,7 +266,7 @@ TEST(DaaActionPolicyTest, DecideNoResponseWithoutLevelChange)
 {
 	const daa_action_decision_s decision = DaaActionPolicy::decide(
 			detect_and_avoid_s::DAA_CONFLICT_LVL_CRITICAL, detect_and_avoid_s::DAA_CONFLICT_LVL_CRITICAL,
-			vehicle_status_s::NAVIGATION_STATE_AUTO_MISSION, false, true,
+			vehicle_status_s::NAVIGATION_STATE_AUTO_MISSION, vehicle_status_s::NAVIGATION_STATE_AUTO_MISSION, false, true,
 			DaaAction::kDisabled, params_for_all_levels(5));
 
 	expect_no_response(decision);
@@ -278,56 +279,90 @@ TEST(DaaActionPolicyTest, DecideWarnsOnGroundInsteadOfActing)
 	const uint8_t nav_state = vehicle_status_s::NAVIGATION_STATE_AUTO_MISSION;
 
 	// armed -> takeoff warning
-	daa_action_decision_s decision = DaaActionPolicy::decide(critical, none, nav_state, true, true,
+	daa_action_decision_s decision = DaaActionPolicy::decide(critical, none, nav_state, nav_state, true, true,
 					 DaaAction::kDisabled, params_for_all_levels(5));
 	expect_ground_warning(decision, NotifyLandedActCause::kConflictAndArmed);
 
 	// disarmed -> arming warning
-	decision = DaaActionPolicy::decide(critical, none, nav_state, true, false,
+	decision = DaaActionPolicy::decide(critical, none, nav_state, nav_state, true, false,
 					   DaaAction::kDisabled, params_for_all_levels(5));
 	expect_ground_warning(decision, NotifyLandedActCause::kConflictAndDisarmed);
 
 	// Repeated requests allow the caller to emit rate-limited ground warnings.
-	decision = DaaActionPolicy::decide(critical, critical, nav_state, true, false,
+	decision = DaaActionPolicy::decide(critical, critical, nav_state, nav_state, true, false,
 					   DaaAction::kDisabled, params_for_all_levels(5));
 	expect_ground_warning(decision, NotifyLandedActCause::kConflictAndDisarmed);
 
 	// warn-only config -> nothing
-	decision = DaaActionPolicy::decide(critical, none, nav_state, true, true,
+	decision = DaaActionPolicy::decide(critical, none, nav_state, nav_state, true, true,
 					   DaaAction::kDisabled, params_for_all_levels(1));
 	expect_no_response(decision);
 }
 
-TEST(DaaActionPolicyTest, DecideRequestsCommandOnAirborneEscalationOnly)
+TEST(DaaActionPolicyTest, DecideRequestsActionOnAirborneEscalationOnly)
 {
 	const uint8_t critical = detect_and_avoid_s::DAA_CONFLICT_LVL_CRITICAL;
 	const uint8_t low = detect_and_avoid_s::DAA_CONFLICT_LVL_LOW;
 	const daa_action_params_s land_params = params_for_all_levels(3); // Land
 
-	// escalation -> Land command, announced
+	// escalation -> Land requested, announced
 	daa_action_decision_s decision = DaaActionPolicy::decide(critical, low,
-					 vehicle_status_s::NAVIGATION_STATE_AUTO_MISSION, false, true,
+					 vehicle_status_s::NAVIGATION_STATE_AUTO_MISSION, vehicle_status_s::NAVIGATION_STATE_AUTO_MISSION, false, true,
 					 DaaAction::kDisabled, land_params);
-	expect_command(decision, DaaAction::kLandMode, true);
+	expect_request(decision, DaaAction::kLandMode, true);
 
 	// A later level escalation that maps to the same action is not re-announced.
 	decision = DaaActionPolicy::decide(critical, low, vehicle_status_s::NAVIGATION_STATE_AUTO_MISSION,
-					   false, true, DaaAction::kLandMode, land_params);
-	expect_command(decision, DaaAction::kLandMode, false);
+					   vehicle_status_s::NAVIGATION_STATE_AUTO_MISSION, false, true, DaaAction::kLandMode, land_params);
+	expect_request(decision, DaaAction::kLandMode, false);
 
 	// The first escalation after all conflicts cleared starts a new action episode.
 	decision = DaaActionPolicy::decide(critical, detect_and_avoid_s::DAA_CONFLICT_LVL_NONE,
-					   vehicle_status_s::NAVIGATION_STATE_AUTO_MISSION,
+					   vehicle_status_s::NAVIGATION_STATE_AUTO_MISSION, vehicle_status_s::NAVIGATION_STATE_AUTO_MISSION,
 					   false, true, DaaAction::kLandMode, land_params);
-	expect_command(decision, DaaAction::kLandMode, true);
+	expect_request(decision, DaaAction::kLandMode, true);
 
 	// already in a stronger mode -> nothing
 	decision = DaaActionPolicy::decide(critical, low, vehicle_status_s::NAVIGATION_STATE_TERMINATION,
-					   false, true, DaaAction::kDisabled, land_params);
+					   vehicle_status_s::NAVIGATION_STATE_TERMINATION, false, true, DaaAction::kDisabled, land_params);
 	expect_no_response(decision);
 
 	// de-escalation -> nothing
 	decision = DaaActionPolicy::decide(low, critical, vehicle_status_s::NAVIGATION_STATE_AUTO_MISSION,
-					   false, true, DaaAction::kLandMode, land_params);
+					   vehicle_status_s::NAVIGATION_STATE_AUTO_MISSION, false, true, DaaAction::kLandMode, land_params);
+	expect_no_response(decision);
+}
+
+// Commander gets the requested action numbered like the action parameters; Warn only requests nothing.
+TEST(DaaActionPolicyTest, RequestedActionMapsToMostUrgentActionValues)
+{
+	EXPECT_EQ(DaaActionPolicy::action_request_value(DaaAction::kDisabled), detect_and_avoid_most_urgent_s::ACTION_NONE);
+	EXPECT_EQ(DaaActionPolicy::action_request_value(DaaAction::kWarnOnly), detect_and_avoid_most_urgent_s::ACTION_NONE);
+	EXPECT_EQ(DaaActionPolicy::action_request_value(DaaAction::kPositionHoldMode),
+		  detect_and_avoid_most_urgent_s::ACTION_HOLD);
+	EXPECT_EQ(DaaActionPolicy::action_request_value(DaaAction::kReturnMode), detect_and_avoid_most_urgent_s::ACTION_RETURN);
+	EXPECT_EQ(DaaActionPolicy::action_request_value(DaaAction::kLandMode), detect_and_avoid_most_urgent_s::ACTION_LAND);
+	EXPECT_EQ(DaaActionPolicy::action_request_value(DaaAction::kTerminate),
+		  detect_and_avoid_most_urgent_s::ACTION_TERMINATE);
+}
+
+// While a failsafe flies, the current mode and the pilot's mode differ: an action stronger than either is requested.
+// Example: Land during a Return failsafe that started in Position mode, Hold during a battery Return in a mission.
+TEST(DaaActionPolicyTest, DecideComparesWithTheCurrentAndThePilotsMode)
+{
+	const uint8_t high = detect_and_avoid_s::DAA_CONFLICT_LVL_HIGH;
+	const uint8_t low = detect_and_avoid_s::DAA_CONFLICT_LVL_LOW;
+	const uint8_t rtl = vehicle_status_s::NAVIGATION_STATE_AUTO_RTL;
+
+	daa_action_decision_s decision = DaaActionPolicy::decide(high, low, rtl, vehicle_status_s::NAVIGATION_STATE_POSCTL,
+					 false, true, DaaAction::kDisabled, params_for_all_levels(3)); // Land
+	expect_request(decision, DaaAction::kLandMode, true);
+
+	decision = DaaActionPolicy::decide(high, low, rtl, vehicle_status_s::NAVIGATION_STATE_AUTO_MISSION,
+					   false, true, DaaAction::kDisabled, params_for_all_levels(4)); // Hold
+	expect_request(decision, DaaAction::kPositionHoldMode, true);
+
+	// both modes are at least as severe: the pilot chose Return
+	decision = DaaActionPolicy::decide(high, low, rtl, rtl, false, true, DaaAction::kDisabled, params_for_all_levels(4));
 	expect_no_response(decision);
 }

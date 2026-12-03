@@ -203,6 +203,12 @@ Please continue reading for [upgrade instructions](#upgrade-guide).
 - A missing rally point with [RTL_TYPE](../advanced_config/parameter_reference.md#RTL_TYPE) = `5` denies arming by default again.
   Set [COM_ARM_RTL_REQ](../advanced_config/parameter_reference.md#COM_ARM_RTL_REQ) to `0` to only warn, as PX4 v1.18 did.
   See the [Upgrade Guide](#upgrade-guide).
+- [Detect and Avoid](../advanced_features/detect_and_avoid.md) actions now run as commander failsafes instead of mode changes.
+  They are ranked with the other failsafes (the more severe action is taken), fall back like other failsafe actions when they cannot run (a Return without a home position lands), and are reported as a traffic conflict failsafe, with the failsafe tune, `MAV_STATE_CRITICAL` in the heartbeat and the Remote ID emergency status.
+  As before, DAA requests an action when the conflict level rises and the action is more severe than the current mode, and the pilot can take over by switching mode.
+  DAA now also requests it when only the mode the pilot selected is less severe, so commander can rank it against a running failsafe.
+  Failsafe checks that depend on the mode use the mode the pilot selected.
+  For example, a data link loss during a DAA Land is no longer ignored.
 
 ### Estimation
 

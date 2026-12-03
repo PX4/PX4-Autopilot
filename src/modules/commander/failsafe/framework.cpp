@@ -467,6 +467,7 @@ void FailsafeBase::getSelectedAction(const State &state, const failsafe_flags_s 
 	Action &selected_action = returned_state.action;
 	UserTakeoverAllowed allow_user_takeover = UserTakeoverAllowed::Always;
 	bool allow_failsafe_to_be_deferred{true};
+	bool selected_action_can_be_delayed{true};
 
 	// Select the worst action based on the current active actions
 	for (int action_idx = 0; action_idx < max_num_actions; ++action_idx) {
@@ -484,6 +485,11 @@ void FailsafeBase::getSelectedAction(const State &state, const failsafe_flags_s 
 
 			if (cur_action.action > selected_action) {
 				selected_action = cur_action.action;
+				returned_state.cause = cur_action.cause;
+				selected_action_can_be_delayed = cur_action.can_be_delayed;
+
+			} else if (cur_action.action == selected_action && !cur_action.can_be_delayed) {
+				selected_action_can_be_delayed = false;
 				returned_state.cause = cur_action.cause;
 			}
 
@@ -504,7 +510,8 @@ void FailsafeBase::getSelectedAction(const State &state, const failsafe_flags_s 
 					   selected_action != Action::Warn &&
 					   selected_action != Action::Disarm &&
 					   selected_action != Action::Terminate &&
-					   selected_action != Action::Hold;
+					   selected_action != Action::Hold &&
+					   selected_action_can_be_delayed;
 
 	if (_current_delay > 0 && !_user_takeover_active && allow_user_takeover <= UserTakeoverAllowed::AlwaysModeSwitchOnly
 	    && action_can_be_delayed) {

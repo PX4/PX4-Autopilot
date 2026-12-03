@@ -82,8 +82,6 @@ TEST_F(DetectAndAvoidTest, RuntimeCrosstrackTerminateUpdateAppliesOnNextConflict
 	sync_navigator_topics();
 	drain_detect_and_avoid_most_urgent_topic();
 
-	while (_vehicle_command_sub.update()) {}
-
 	const auto publish_crosstrack_sample = [&](const float distance) {
 		publish_traffic_and_check([&]() {
 			navigator->get_detect_and_avoid()->fake_traffic(
@@ -101,17 +99,14 @@ TEST_F(DetectAndAvoidTest, RuntimeCrosstrackTerminateUpdateAppliesOnNextConflict
 	ASSERT_TRUE(_detect_and_avoid_most_urgent_sub.update());
 	EXPECT_EQ(_detect_and_avoid_most_urgent_sub.get().conflict_level, kDaaConflictLvlHigh);
 	EXPECT_FALSE(_detect_and_avoid_most_urgent_sub.get().has_action);
-	EXPECT_FALSE(_vehicle_command_sub.update());
+	EXPECT_EQ(_detect_and_avoid_most_urgent_sub.get().requested_action, detect_and_avoid_most_urgent_s::ACTION_NONE);
 
 	param_set(param_handle(px4::params::NAV_TRAFF_AVOID), &terminate_action);
 	publish_parameter_update();
 	drain_detect_and_avoid_most_urgent_topic();
 
-	while (_vehicle_command_sub.update()) {}
-
 	navigator->check_traffic();
 	EXPECT_FALSE(_detect_and_avoid_most_urgent_sub.update());
-	EXPECT_FALSE(_vehicle_command_sub.update());
 
 	publish_crosstrack_sample(resolve_distance);
 
@@ -124,8 +119,7 @@ TEST_F(DetectAndAvoidTest, RuntimeCrosstrackTerminateUpdateAppliesOnNextConflict
 	ASSERT_TRUE(_detect_and_avoid_most_urgent_sub.update());
 	EXPECT_EQ(_detect_and_avoid_most_urgent_sub.get().conflict_level, kDaaConflictLvlHigh);
 	EXPECT_TRUE(_detect_and_avoid_most_urgent_sub.get().has_action);
-	ASSERT_TRUE(_vehicle_command_sub.update());
-	EXPECT_EQ(_vehicle_command_sub.get().command, vehicle_command_s::VEHICLE_CMD_DO_FLIGHTTERMINATION);
+	EXPECT_EQ(_detect_and_avoid_most_urgent_sub.get().requested_action, detect_and_avoid_most_urgent_s::ACTION_TERMINATE);
 }
 
 // Crosstrack mode fails closed on a NaN/Inf traffic heading even with VALID_HEADING set.
