@@ -96,7 +96,9 @@ VTOL vehicles may choose to also set [SF1XX_MODE](../advanced_config/parameter_r
 ## DroneCAN Setup {#dronecan_setup}
 
 The [LightWare DroneCAN Adapter](https://lightwarelidar.com/shop/dronecan/) connects one LightWare lidar to the CAN bus via [DroneCAN](../dronecan/index.md).
-See the [product guide](https://lightwarelidar.com/wp-content/uploads/2025/06/DroneCAN-Adapter-Product-Guide-rev-0-1.pdf) for supported models, wiring, and adapter configuration.
+Supported lidar models include: SF000/B, LW20/C, SF20/C, LW20/HA, SF20/HA, SF30/C, SF30/D, SF45/B, GRF-250, GRF-500
+
+See the [product guide](https://lightwarelidar.com/wp-content/uploads/2025/06/DroneCAN-Adapter-Product-Guide-rev-0-1.pdf) for wiring and adapter configuration.
 
 To enable it in PX4:
 
