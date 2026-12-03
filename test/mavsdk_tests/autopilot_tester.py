@@ -879,14 +879,14 @@ class AutopilotTester:
         self._mission_raw.start_mission()
         self.wait_for_mission_raw_finished(300)
 
-    def wait_for_mission_raw_finished(self, timeout_s: float) -> None:
-        def finished() -> bool:
-            try:
-                return bool(self._mission_raw.is_mission_finished())
-            except MissionRawError:
-                return False
+    def is_mission_raw_finished(self) -> bool:
+        try:
+            return bool(self._mission_raw.is_mission_finished())
+        except MissionRawError:
+            return False
 
-        assert self.poll_condition_with_timeout(finished, timeout_s), \
+    def wait_for_mission_raw_finished(self, timeout_s: float) -> None:
+        assert self.poll_condition_with_timeout(self.is_mission_raw_finished, timeout_s), \
             "Mission not finished within {} s".format(timeout_s)
 
     def send_set_current_mission_item(self, index: int) -> None:

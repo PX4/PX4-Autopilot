@@ -58,6 +58,7 @@
 #include <uORB/Subscription.hpp>
 #include <uORB/topics/home_position.h>
 #include <uORB/topics/mission.h>
+#include <uORB/topics/takeoff_status.h>
 #include <uORB/topics/vehicle_command.h>
 #include <uORB/topics/vehicle_global_position.h>
 #include <uORB/topics/vehicle_land_detected.h>
@@ -404,6 +405,8 @@ protected:
 		publishLocalPosition(0.f, 15.f, 0.f);
 		publishHomePosition(home);
 		primeNavigatorState();
+		// The multicopter takeoff state machine reports flight once airborne
+		_navigator.get_takeoff_status()->takeoff_state = takeoff_status_s::TAKEOFF_STATE_FLIGHT;
 	}
 
 	void publishArmed(bool armed)
