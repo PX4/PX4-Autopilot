@@ -165,13 +165,6 @@ void RTL::on_activation()
 			     "Return: cannot follow the mission; flying directly");
 	}
 
-	if (_rtl_type == RtlType::RTL_DIRECT) {
-		_rtl_direct.setReturnAltMin(_enforce_rtl_alt);
-
-	} else if (_rtl_mission_type_handle) {
-		_rtl_mission_type_handle->setReturnAltMin(_enforce_rtl_alt);
-	}
-
 	runExecutors();
 
 	_navigator->activate_set_gimbal_neutral_timer(hrt_absolute_time());

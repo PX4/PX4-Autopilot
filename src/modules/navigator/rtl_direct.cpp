@@ -525,7 +525,7 @@ RtlDirect::RTLState RtlDirect::getActivationState(const float return_alt)
 		// For safety reasons don't go into Return if landed.
 		activation_state = RTLState::IDLE;
 
-	} else if ((_global_pos_sub.get().alt < return_alt) || _enforce_rtl_alt) {
+	} else if (_global_pos_sub.get().alt < return_alt) {
 		activation_state = RTLState::CLIMBING;
 
 	} else if (geofenceAvoidanceActive()) {
@@ -576,7 +576,7 @@ rtl_time_estimate_s RtlDirect::estimateReturnFromState(const Target &target, con
 		switch (start_state_for_estimate) {
 		case RTLState::CLIMBING: {
 				// Climb segment is only relevant if the drone is below return altitude
-				if ((_global_pos_sub.get().alt < target.return_alt) || _enforce_rtl_alt) {
+				if (_global_pos_sub.get().alt < target.return_alt) {
 					_rtl_time_estimator.addVertDistance(target.return_alt - _global_pos_sub.get().alt);
 				}
 			}
