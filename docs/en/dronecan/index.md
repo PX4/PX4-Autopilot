@@ -375,6 +375,19 @@ The `upload_skynode.sh` script with multiple `--ext-fw` flags is used to bundle 
 Another tool then checks which files were already uploaded using a local database and extracts just the relevant files to the PX4 firmware staging area.
 :::
 
+### Bench Update
+
+`Tools/dronecan_fw_update.py` flashes nodes one after another through a flight controller on the bench.
+Connect the flight controller over USB and the node to one of its CAN ports, then pass the node's `.uavcan.bin`:
+
+```sh
+Tools/dronecan_fw_update.py cuav_can-gps-v1_default.uavcan.bin
+```
+
+The script uploads the file over MAVLink FTP, checks that every node with the file's board ID comes back with the file's image CRC, and offers to flash the next unit without a reboot.
+On exit it removes the file from the SD card, so the flight controller doesn't flash it into nodes it meets later.
+It needs PX4 v1.18 or later on the flight controller, and offers to set `UAVCAN_ENABLE` to 2 if it is lower.
+
 ## Troubleshooting
 
 **Q**: My DroneCAN devices aren't working.
