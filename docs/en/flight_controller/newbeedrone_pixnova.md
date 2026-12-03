@@ -22,73 +22,49 @@ This flight controller is [manufacturer supported](../flight_controller/autopilo
 
 ## Specifications {#specifications}
 
-### Key Design Points
-
-- STM32H753 main processor with a separate STM32F103 I/O processor.
-- Three ICM-45686 IMUs, two barometers, and a BMM150 magnetometer.
-- IMU heating resistors to maintain sensor temperature and reduce temperature-related drift.
-- Redundant power inputs with automatic source selection in the order `POWER1` > `POWER2` > USB.
-- A separately powered [PWM/servo rail](#voltage_ratings) with a 0–36 V operating range for compatible servos, including high-voltage models.
-- ESD protection on the external interfaces, with overvoltage and undervoltage protection on the baseboard.
-- A 100 Mbps Ethernet interface for communicating with companion computers using MAVLink and applications such as MAVROS.
-- Two CAN buses for DroneCAN/UAVCAN peripherals, including ESCs that report RPM, voltage, and current.
-- Two GPS ports, external I2C and SPI connections, and 16 PWM outputs.
-- A microSD card slot for [flight logging](../dev_log/logging.md).
-
 ### Processor {#processor}
 
-- FMU processor: STM32H753IIK6
-  - 32-bit Arm Cortex-M7, 480 MHz
-  - 2 MB flash memory, 1 MB RAM
-- I/O processor: STM32F103
-  - 32-bit Arm Cortex-M3
+- **Main FMU processor:** [STM32H753IIK6](https://www.st.com/en/microcontrollers-microprocessors/stm32h753ii.html) (32-bit Arm Cortex-M7, 480MHz, 2MB flash, 1MB RAM)
+- **IO processor:** STM32F103 (32-bit Arm Cortex-M3), running [PX4IO](../hardware/reference_design.md#main-io-function-breakdown) v2
 
 ### Sensors {#sensors}
 
-| Location  | Component      | Model             |
-| --------- | -------------- | ----------------- |
-| FMU board | IMU            | 1 × TDK ICM-45686 |
-| FMU board | Barometer      | ICP-20100         |
-| IMU board | Redundant IMUs | 2 × TDK ICM-45686 |
-| IMU board | Barometer      | BMP388            |
-| IMU board | Magnetometer   | BMM150            |
-
-The IMU board includes heating resistors to maintain sensor temperature in cold conditions.
+- **IMU:** 3x [TDK InvenSense ICM-45686](https://www.invensense.tdk.com/en-us/products/6-axis/icm-45686) (SPI1, SPI2, SPI3): one on the FMU board, two on the IMU board
+- **Barometer:** [TDK InvenSense ICP-20100](https://www.invensense.tdk.com/en-us/products/smartindustrial/icp-20100) (I2C2, FMU board), [Bosch BMP388](https://www.bosch-sensortec.com/products/environmental-sensors/pressure-sensors/bmp388/) (I2C4, IMU board)
+- **Magnetometer:** [Bosch BMM150](https://www.bosch-sensortec.com/media/boschsensortec/downloads/datasheets/bst-bmm150-ds001.pdf) (I2C4, IMU board)
+- **Heater:** heating resistors on the IMU board, to maintain sensor temperature and reduce temperature-related drift
 
 ### Interfaces {#interfaces}
 
-- 16 PWM outputs: 8 FMU and 8 I/O outputs
-- 3 telemetry ports with RTS/CTS hardware flow control
-- 2 GPS ports, including safety switch and buzzer signals on `GPS1`
-- 1 UART4 port sharing a connector with I2C3
-- 2 CAN buses
-- 1 Ethernet port, 100 Mbps
-- External I2C and SPI6 connections
-- PPM and DSM/SBUS receiver inputs, RSSI input, and SBUS output
-- USB Type-C and GH USB extension connectors
-- 2 power module inputs
-- Analogue and digital I/O, including ADC inputs labelled 3.3 V and 6.6 V
-- FMU and I/O debug ports
-- microSD card slot
-- [BOOT button](#boot-button) for firmware programming
+- **PWM outputs:** 8 FMU outputs, plus 8 IO outputs (see [PWM Outputs](#pwm_outputs))
+- **Serial ports:** 7 (`GPS1`, `GPS2`, `TELEM1`, `TELEM2`, `TELEM3`, `I2C3 & UART4`, Debug Console), plus the internal PX4IO link. `TELEM1`, `TELEM2` and `TELEM3` have RTS/CTS flow control.
+- **I2C buses:** 4 (I2C4 internal, the rest external)
+- **SPI buses:** 5, of which SPI6 is external with 2 chip selects and 2 data-ready lines
+- **CAN buses:** 2
+- **Ethernet:** 100Mbps
+- **USB:** Yes (USB Type-C port and GH `USB` extension connector)
+- **RC input:** Yes (`PPM RC`, and `DSM/SBUS` with an RSSI input)
+- **SBUS output:** `SBUS OUT`
+- **Analogue and digital I/O:** `AD & I/O`, including ADC inputs labelled 3.3V and 6.6V
+- **Debug ports:** FMU and IO (`FMU-Debug`, `IO-Debug`)
+- **Parameter storage:** FRAM (FM25V02A) on SPI5
+- **SD card:** MicroSD slot, for [flight logging](../dev_log/logging.md)
+- **Buttons:** [BOOT button](#boot-button) for firmware programming
 
 ### Electrical Data {#electrical_data}
 
-<!-- placeholder
-Input voltage, current draw (with the heater's share), and power monitoring (2 digital power inputs; INA226, INA228 or INA238 detected automatically).
-Good examples: ark_v6x.md#electrical_data, pixhawk6x.md#electrical-data
--->
-
-### Operating Temperature
-
-- −20 to +85 °C
+- **Input voltage:** 5V nominal, from 2 redundant power module inputs (`POWER1`, `POWER2`) or USB
+- **Current draw:** TBD
+- **Power monitoring:** 2 digital power inputs; an INA226, INA228 or INA238 is detected automatically
+- **Servo rail:** separately powered, 0V to 36V, for compatible servos including high-voltage models (see [Voltage Ratings](#voltage_ratings))
+- **Protection:** ESD protection on the external interfaces, with overvoltage and undervoltage protection on the baseboard
 
 ### Mechanical Data {#mechanical_data}
 
-- **Weight** 112 g
-- **Overall dimensions** 87.70 × 51.30 × 28.91 mm
-- **Inner mounting-hole spacing** 26.5 × 26.5 mm
-- **Outer mounting-hole spacing** 36.7 × 44.0 mm
+- **Dimensions:** 87.70 x 51.30 x 28.91mm
+- **Weight:** 112g
+- **Mounting hole spacing:** 26.5 x 26.5mm (inner), 36.7 x 44.0mm (outer)
+- **Operating temperature:** -20°C to +85°C
 
 ![NewBeeDrone PixNova dimensions and mounting-hole spacing](../../assets/flight_controller/newbeedrone_pixnova/pixnova_dimensions.jpg)
 
