@@ -81,7 +81,8 @@ struct Result {
 
 // Event simulation of VehicleIMU::Run() at every sample arrival over 2 s. gyro/accel reads arrive at multiples of their
 // read interval (accel with a phase offset and a relative clock drift) and are queued until consumed, like the uORB
-// queues. accel_reset_samples = 1 is the current rule, > 1 the previous fixed-sample rule.
+// queues. accel_reset_samples = 1 is the current rule, > 1 the previous fixed-sample rule. Like Run(), once the mean
+// publication latency exceeds the gyro interval all queued gyro reads are consumed, merging them into the window.
 Result simulate(float gyro_interval_us, float accel_interval_us, float accel_phase_us, double drift_ppm,
 		int accel_reset_samples)
 {
@@ -97,6 +98,8 @@ Result simulate(float gyro_interval_us, float accel_interval_us, float accel_pha
 	int gyro_count = 0;
 	int accel_count = 0;
 	double window_start = 0;
+	double latency_sum = 0;
+	int publications = 0;
 
 	double next_gyro = gyro_period;
 	double next_accel = static_cast<double>(accel_phase_us) + accel_period;
@@ -121,7 +124,9 @@ Result simulate(float gyro_interval_us, float accel_interval_us, float accel_pha
 		}
 
 		// Run()
-		while ((gyro_count < gyro_samples) && !gyro_queue.empty()) {
+		const bool consume_all_gyro = (publications > 2) && (latency_sum / publications > gyro_period);
+
+		while (((gyro_count < gyro_samples) || consume_all_gyro) && !gyro_queue.empty()) {
 			gyro_last = gyro_queue.front();
 			gyro_queue.pop_front();
 			gyro_count++;
@@ -138,6 +143,8 @@ Result simulate(float gyro_interval_us, float accel_interval_us, float accel_pha
 			r.max_end_offset_us = std::max(r.max_end_offset_us, fabs((double)accel_last - (double)gyro_last));
 			r.max_window_us = std::max(r.max_window_us, (double)gyro_last - window_start);
 			window_start = gyro_last;
+			latency_sum += now - (double)gyro_last;
+			publications++;
 			r.windows++;
 			gyro_count = 0;
 			accel_count = 0;
@@ -186,6 +193,10 @@ TEST(VehicleIMUTiming, OldRuleStallsBmi088At800Hz)
 
 	EXPECT_GT(old_rule.max_wait_us, 2.0 * static_cast<double>(accel_interval)); // publication waits for the accel
 	EXPECT_LE(new_rule.max_wait_us, static_cast<double>(accel_interval));
+
+	// the latency catch-up then merges gyro windows (the 9 ms sensor_combined steps instead of 4.5 ms)
+	EXPECT_GT(old_rule.max_window_us, 1.5 * 4500.0);
+	EXPECT_LE(new_rule.max_window_us, 4500.0 + 1.0);
 }
 
 TEST(VehicleIMUTiming, WindowsAlignedAcrossRateMax)
@@ -226,17 +237,18 @@ TEST(VehicleIMUTiming, WindowsAlignedAcrossRateMax)
 						EXPECT_LE(r.max_wait_us, static_cast<double>(accel_interval) + 2.0); // + integer us timestamps
 						// accel window ends within one accel read of the gyro window end
 						EXPECT_LE(r.max_end_offset_us, static_cast<double>(accel_interval) + 2.0);
+						// gyro windows never merge
+						EXPECT_LE(r.max_window_us, gyro_samples * static_cast<double>(gyro_interval) + 1.0);
 
 					} else {
 						// a window holds a single accel read (IMU_GYRO_RATEMAX < ~440 Hz): the alignment is limited by the
-						// read interval itself, the rule must not do worse than the previous fixed-sample rule
+						// read interval itself, and an accel slower than the gyro window can't close every window, so
+						// windows may merge. The rule must not do worse than the previous fixed-sample rule.
 						const Result old_rule = simulate(gyro_interval, accel_interval, phase, drift_ppm, old_accel_samples);
 						EXPECT_LE(r.max_wait_us, old_rule.max_wait_us + 1.0);
 						EXPECT_LE(r.max_end_offset_us, old_rule.max_end_offset_us + 1.0);
+						EXPECT_LE(r.max_window_us, old_rule.max_window_us + 1.0);
 					}
-
-					// gyro windows never merge (no stall doubling the window)
-					EXPECT_LE(r.max_window_us, gyro_samples * static_cast<double>(gyro_interval) + 1.0);
 				}
 			}
 		}
