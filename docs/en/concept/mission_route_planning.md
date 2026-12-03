@@ -173,10 +173,6 @@ The same rules apply to the direct flight to a landing within its acceptance rad
 The planner checks the candidates kept by [Point Projection](#point-projection), up to four, once the route has been scanned.
 A candidate that fails is removed before the search margin is applied, so it cannot hide a farther candidate among the four.
 
-This has a limit: projections beyond the four closest are never checked.
-If the four closest projections all fail, the rejoin cannot be planned, even when a farther leg has a clear path.
-If only some of them fail, the planner uses the ones left, even when a leg beyond the four would cost less.
-
 If the fence is unavailable or still loading, smart rejoin is skipped with a warning and is not retried during that activation.
 The planner does not find detours around fences.
 
@@ -249,6 +245,11 @@ The planner draws a perpendicular projection from the point onto every route seg
 After the [Geofence Checks](#geofence-checks), a candidate is kept only if its cross-track distance is within a search margin of the closest candidate left.
 The search margin is [MIS_MC_SEG_DIST](../advanced_config/parameter_reference.md#MIS_MC_SEG_DIST).
 Projections beyond the four closest are dropped, even inside the margin.
+They are never checked against the geofence either, which limits the planner in two cases:
+
+- If the four closest projections all fail the geofence check, the rejoin cannot be planned, even when a farther leg has a clear path.
+- If only some of them fail, the branch-in point is selected among the ones left.
+  A leg beyond the four closest is not considered, even when it would win the selection in Phase 2 of [Vehicle Projection](#vehicle-projection).
 
 The mission route planner supports [`DO_JUMP`](https://mavlink.io/en/messages/common.html#MAV_CMD_DO_JUMP) mission loop commands.
 The active jump segment is the segment running from the waypoint before the jump command to the first position waypoint at the jump target.
