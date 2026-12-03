@@ -3018,7 +3018,7 @@ TEST_F(RTLTest, MissionWithoutLandingNeedsAnApproachOfTheCurrentReturnType)
 		makeLandApproachItem(geometry.north.lat, geometry.north.lon, geometry.north.alt, kApproachRadius),
 	});
 
-	FeasibilityChecker checker;
+	FeasibilityChecker checker(nullptr);
 	const auto acceptsMissionWithoutLanding = [&]() {
 		mission_item_s waypoint = makeSafePointItem(kBaseLat, kBaseLon, kAlt, NAV_FRAME_GLOBAL, NAV_CMD_WAYPOINT);
 		checker.processNextItem(waypoint, 0, 1);
