@@ -300,7 +300,8 @@ param set-default NPFG_PERIOD 55.0
 param set-default NPFG_DAMPING 1.00
 param set-default NPFG_ROLL_TC 2.4
 param set-default NPFG_SW_DST_MLT 0.70
-param set-default NAV_ACC_RAD 120
+# Use the normal MC arrival tolerance before the landing descent.
+param set-default NAV_ACC_RAD 10
 param set-default NAV_FW_ALT_RAD 40
 param set-default NAV_MC_ALT_RAD 2
 param set-default NAV_LOITER_RAD 1300
