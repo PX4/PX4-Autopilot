@@ -13,7 +13,7 @@ Contact the [manufacturer](https://newbeedrone.com/) for hardware support or com
 :::
 
 The [NewBeeDrone PixNova](https://newbeedrone.com/collections/all/products/newbeedrone-pixnova-v6x-standard-kit) is a flight controller based on the [FMUv6X](https://github.com/pixhawk/Pixhawk-Standards/blob/master/DS-012%20Pixhawk%20Autopilot%20v6X%20Standard.pdf) standard.
-It uses an STM32H753 main processor, a separate STM32F103 I/O processor, three temperature-controlled IMUs, and a 100 Mbps Ethernet port.
+It uses an STM32H753 main processor, a separate STM32F103 I/O processor, three temperature-controlled IMUs, and a 100Mbps Ethernet port.
 The I/O baseboard provides connectors for peripherals such as GPS receivers, telemetry radios, and actuators.
 
 ![NewBeeDrone PixNova flight controller](../../assets/flight_controller/newbeedrone_pixnova/pixnova_product.jpg)
@@ -32,7 +32,7 @@ This flight controller is [manufacturer supported](../flight_controller/autopilo
 ### Sensors {#sensors}
 
 - **IMU:** 3x [TDK InvenSense ICM-45686](https://www.invensense.tdk.com/en-us/products/6-axis/icm-45686) (SPI1, SPI2, SPI3): one on the FMU board, two on the IMU board
-- **Barometer:** [TDK InvenSense ICP-20100](https://www.invensense.tdk.com/en-us/products/smartindustrial/icp-20100) (I2C2, FMU board), [Bosch BMP388](https://www.bosch-sensortec.com/products/environmental-sensors/pressure-sensors/bmp388/) (I2C4, IMU board)
+- **Barometer:** [TDK InvenSense ICP-20100](https://www.invensense.tdk.com/en-us/products/smartindustrial/icp-20100) (I2C2, FMU board), [Bosch BMP388](https://www.bosch-sensortec.com/media/boschsensortec/downloads/datasheets/bst-bmp388-ds001.pdf) (I2C4, IMU board)
 - **Magnetometer:** [Bosch BMM150](https://www.bosch-sensortec.com/media/boschsensortec/downloads/datasheets/bst-bmm150-ds001.pdf) (I2C4, IMU board)
 - **Heater:** heating resistors on the IMU board, to maintain sensor temperature and reduce temperature-related drift
 
@@ -82,7 +82,7 @@ The numbered connectors in the diagram correspond to the table below.
 
 | No. | Connector      | Function                                                                           |
 | --- | -------------- | ---------------------------------------------------------------------------------- |
-| 01  | `I2C3`         | External compass, optical flow, or range sensor; 5 V, SCL3, SDA3, and GND          |
+| 01  | `I2C3`         | External compass, optical flow, or range sensor; 5V, SCL3, SDA3, and GND           |
 | 02  | `TELEM1`       | Primary telemetry port on UART7, with RTS/CTS flow control                         |
 | 03  | `TELEM2`       | Secondary telemetry or companion computer port on UART5, with RTS/CTS flow control |
 | 04  | `TELEM3`       | Additional telemetry port on USART2, with RTS/CTS flow control                     |
@@ -93,7 +93,7 @@ The numbered connectors in the diagram correspond to the table below.
 | 09  | `IO-Debug`     | I/O processor SWD debug interface                                                  |
 | 10  | `ETH`          | Ethernet interface with TX+/TX− and RX+/RX− pairs                                  |
 | 11  | `PPM RC`       | PPM receiver input                                                                 |
-| 12  | `AD & I/O`     | Analogue and digital I/O, including ADC inputs labelled 3.3 V and 6.6 V            |
+| 12  | `AD & I/O`     | Analogue and digital I/O, including ADC inputs labelled 3.3V and 6.6V              |
 | 13  | `USB`          | GH USB extension connector                                                         |
 | 14  | `SPI6`         | External SPI connection for sensors or other peripherals                           |
 | 15  | `SBUS OUT`     | SBUS output connection                                                             |
@@ -143,8 +143,8 @@ PX4 detects an INA226, INA228 or INA238 power monitor automatically.
 To use a specific monitor instead, set [SENS_EN_INA226](../advanced_config/parameter_reference.md#SENS_EN_INA226), [SENS_EN_INA228](../advanced_config/parameter_reference.md#SENS_EN_INA228) or [SENS_EN_INA238](../advanced_config/parameter_reference.md#SENS_EN_INA238) to 1.
 See [Battery and Power Module Setup](../config/battery.md) for configuration.
 
-`TELEM1` and `GPS2` share a 1.5 A peripheral current limit.
-The remaining expansion interfaces share a separate 1.5 A current limit.
+`TELEM1` and `GPS2` share a 1.5A peripheral current limit.
+The remaining expansion interfaces share a separate 1.5A current limit.
 
 ::: info
 The PWM output ports are not powered by the `POWER1` and `POWER2` ports.
@@ -160,7 +160,7 @@ Apply the actuator supply voltage only to the PWM/servo rail power pins.
 | USB                  | 4.75V to 5.25V                | 5V nominal                    |
 | PWM/servo power rail | 0V to 36V operating range     | Match the connected actuators |
 
-The baseboard provides overvoltage protection at 5.85 V and undervoltage protection at 3.81 V.
+The baseboard provides overvoltage protection at 5.85V and undervoltage protection at 3.81V.
 
 ::: info Servo Power Rail
 The resistive voltage divider on the PWM/servo power rail supports an input range of 0V to 36V.
@@ -188,7 +188,7 @@ It can also be used as a ninth PWM or OneShot output, but not DShot (see [Camera
 
 ## Ethernet {#ethernet}
 
-The `ETH` connector provides a 100 Mbps Ethernet interface using two differential pairs, for communicating with companion computers using MAVLink and applications such as MAVROS.
+The `ETH` connector provides a 100Mbps Ethernet interface using two differential pairs, for communicating with companion computers using MAVLink and applications such as MAVROS.
 Use [PX4 Ethernet Setup](../advanced_config/ethernet_setup.md) to configure a connection to a companion computer or ground station.
 
 The PixNova PX4 board configuration enables MAVLink over Ethernet by default, on UDP port 14550.
@@ -305,4 +305,4 @@ Refer to the pinout diagram for the debug connector signal order.
 - [Basic Configuration](../config/index.md).
 - [Flight Controller Orientation](../config/flight_controller_orientation.md).
 - [Flight Logging](../dev_log/logging.md).
-- [Pixhawk Autopilot FMUv6X Standard](https://github.com/pixhawk/Pixhawk-Standards/blob/master/DS-012%20Pixhawk%20Autopilot%20v6X%20Standard.pdf)
+- [Pixhawk Autopilot FMUv6X Standard](https://github.com/pixhawk/Pixhawk-Standards/blob/master/DS-012%20Pixhawk%20Autopilot%20v6X%20Standard.pdf).
