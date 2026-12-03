@@ -493,7 +493,6 @@ void Naviguider::publish_baro(const hrt_abstime &timestamp, float pressure_pa, f
 }
 
 
-#if defined(CONFIG_NAVIGUIDER_AHRS)
 void Naviguider::publish_attitude(const hrt_abstime &timestamp, float qw, float qx, float qy, float qz) {
 	const hrt_abstime time_now_us = hrt_absolute_time();
 
@@ -517,7 +516,9 @@ void Naviguider::publish_attitude(const hrt_abstime &timestamp, float qw, float 
 	msg.q[3] = ned_qz / q_norm;
 
 	msg.reset_counter = 0;
+#if defined(CONFIG_NAVIGUIDER_AHRS)
 	_att_pub->publish(msg);
+#endif // CONFIG_NAVIGUIDER_AHRS
 
 	if (_param_ng_mode.get() == 1) {
 		estimator_status_s est_status{};
@@ -537,7 +538,6 @@ void Naviguider::publish_attitude(const hrt_abstime &timestamp, float qw, float 
 		_est_status_pub.publish(est_status);
 	}
 }
-#endif // CONFIG_NAVIGUIDER_AHRS
 
 /* ---- Initialization End ---- */
 
