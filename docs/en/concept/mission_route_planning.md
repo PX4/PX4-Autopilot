@@ -72,9 +72,11 @@ The rest of this page explains each rule:
 
 When Mission mode resumes a mission in flight with smart rejoin enabled, the vehicle:
 
-1. Selects a branch-in point and altitude on the route using [Vehicle Projection](#vehicle-projection).
-2. Climbs in place to the branch-in altitude if it is more than [NAV_MC_ALT_RAD](../advanced_config/parameter_reference.md#NAV_MC_ALT_RAD) below it, as Mission does before a higher mission item.
-   It climbs only to the branch-in altitude: a higher mission item after it is climbed to along the route.
+1. Selects the _branch-in point_: the point on the route where it joins, with its altitude.
+   See [Vehicle Projection](#vehicle-projection).
+2. Climbs in place to the branch-in altitude if it is more than [NAV_MC_ALT_RAD](../advanced_config/parameter_reference.md#NAV_MC_ALT_RAD) below it.
+   Without smart rejoin, Mission climbs in place the same way, to the altitude of its current mission item.
+   With smart rejoin the climb ends at the branch-in altitude: if the next mission item is higher, the vehicle climbs to it along the route.
 3. Flies straight to the branch-in point.
    From above, it descends on the way.
 4. Continues the mission from there, as described below.
@@ -123,7 +125,8 @@ The join may skip earlier mission items, even on the first start.
 Starting Mission on the ground follows the mission normally; a later airborne resume can use smart rejoin.
 
 An upload while Mission is active replaces the mission using normal mission handling; it does not immediately plan a join.
-Smart rejoin is attempted on the next airborne Mission activation, subject to route-cache availability.
+Smart rejoin is tried the next time Mission starts in the air.
+If the route cache has not loaded the new mission by then, Mission resumes without it and reports `Route rejoin unavailable`.
 
 ### Selecting an Item
 
@@ -138,9 +141,9 @@ A `MAV_CMD_DO_LAND_START` sent while Mission mode is not active can therefore fl
 
 ### Landing {#landing}
 
-When smart rejoin is eligible, the selected route target is a landing item and the vehicle is within its horizontal acceptance radius ([NAV_ACC_RAD](../advanced_config/parameter_reference.md#NAV_ACC_RAD)), Mission executes the landing directly.
+If the rejoin would continue with a landing item, and the vehicle is horizontally within [NAV_ACC_RAD](../advanced_config/parameter_reference.md#NAV_ACC_RAD) of it, Mission lands directly.
 This lets a paused descent continue without first climbing back to the approach altitude.
-After moving outside that radius, for example with GoTo during a paused descent, resuming Mission uses normal smart rejoin: the vehicle climbs in place back to the route altitude, then flies to the branch-in point.
+Outside that radius, for example after a GoTo during a paused descent, Mission rejoins as usual: the vehicle climbs in place back to the route altitude, then flies to the branch-in point.
 
 ### Camera Surveys {#camera-surveys}
 
