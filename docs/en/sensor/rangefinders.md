@@ -74,11 +74,12 @@ There may also be other DroneCAN rangefinders than those listed here.
 These adaptors allows you to connect a non-CAN rangefinder via the CAN interface.
 Note that the range depends on the connected rangefinder
 
-| Adaptor                                                 | Connections      | NDAA |
-| ------------------------------------------------------- | ---------------- | ---- |
-| **Avionics Anonymous UAVCAN Laser Altimeter Interface** | DroneCAN         | ~    |
-| [RaccoonLab Cyphal & DroneCAN Rangefinder Adapter]      | DroneCAN, Cyphal | ~    |
+| Adaptor                                            | Connections      | NDAA |
+| -------------------------------------------------- | ---------------- | ---- |
+| [LightWare DroneCAN Adapter]                       | DroneCAN         | ~    |
+| [RaccoonLab Cyphal & DroneCAN Rangefinder Adapter] | DroneCAN, Cyphal | ~    |
 
+[LightWare DroneCAN Adapter]: ../sensor/sfxx_lidar.md#dronecan_setup
 [RaccoonLab Cyphal & DroneCAN µRANGEFINDER]: #raccoonlab-cyphal-and-dronecan-μrangefinder
 [RaccoonLab Cyphal & DroneCAN Rangefinder Adapter]: #raccoonlab-cyphal-and-dronecan-rangefinder-adapter
 
@@ -168,9 +169,9 @@ It must be connected to a UART/serial bus.
 The [Smartmicro Drone Altimeter](../dronecan/smartmicro_t132.md) is a [DroneCAN](../dronecan/index.md) radar-based altimeter with a sensing range of 1m to 175m.
 It is designed for use in GNSS-denied environments.
 
-### Avionics Anonymous UAVCAN Laser Altimeter Interface
+### LightWare DroneCAN Adapter
 
-The [Avionics Anonymous UAVCAN Laser Altimeter Interface](../dronecan/avanon_laser_interface.md) allows several common rangefinders (e.g. [Lightware SF11/c, SF30/D](../sensor/sfxx_lidar.md), etc) to be connected to the [CAN](../can/index.md) bus via [DroneCAN](../dronecan/index.md), a more robust interface than I2C.
+The [LightWare DroneCAN Adapter](../sensor/sfxx_lidar.md#dronecan_setup) allows LightWare rangefinders (e.g. [SF30/D, LW20/C, GRF-250](../sensor/sfxx_lidar.md), etc) to be connected to the [CAN](../can/index.md) bus via [DroneCAN](../dronecan/index.md), a more robust interface than I2C.
 
 ### RaccoonLab Cyphal and DroneCAN Rangefinder Adapter
 
