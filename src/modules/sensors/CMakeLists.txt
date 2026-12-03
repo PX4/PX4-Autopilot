@@ -79,6 +79,7 @@ px4_add_module(
 		voted_sensors_update.cpp
 		voted_sensors_update.h
 		Integrator.hpp
+		SensorInconsistencyCusum.hpp
 	MODULE_CONFIG
 		module.yaml
 		vehicle_gps_position/module.yaml

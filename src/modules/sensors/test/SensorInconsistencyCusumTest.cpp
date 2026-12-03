@@ -37,7 +37,7 @@
 
 #include <gtest/gtest.h>
 
-#include "SensorInconsistencyCusum.hpp"
+#include "../SensorInconsistencyCusum.hpp"
 
 class SensorInconsistencyCusumTest : public ::testing::Test
 {

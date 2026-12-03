@@ -41,6 +41,7 @@
 
 #include "data_validator/DataValidator.hpp"
 #include "data_validator/DataValidatorGroup.hpp"
+#include "SensorInconsistencyCusum.hpp"
 
 #include <px4_platform_common/events.h>
 #include <px4_platform_common/module_params.h>
@@ -114,6 +115,7 @@ private:
 
 		uORB::Subscription subscription[MAX_SENSOR_COUNT]; /**< raw sensor data subscription */
 		DataValidatorGroup voter{1};
+		SensorInconsistencyCusum<MAX_SENSOR_COUNT> inconsistency_cusum;
 		unsigned int last_failover_count{0};
 		int32_t priority[MAX_SENSOR_COUNT] {};
 		int32_t priority_configured[MAX_SENSOR_COUNT] {};
@@ -155,7 +157,7 @@ private:
 	/**
 	 * @return the sensors_status_imu_s::HEALTH_* of a sensor that is present
 	 */
-	uint8_t sensorHealth(SensorData &sensor, uint8_t index);
+	uint8_t sensorHealth(SensorData &sensor, uint8_t index, uint32_t device_id);
 
 	/**
 	 * Calculates the magnitude in m/s/s of the largest difference between each accelerometer vector and the mean of all vectors
@@ -197,12 +199,21 @@ private:
 
 	uint64_t _last_accel_timestamp[MAX_SENSOR_COUNT] {};	/**< latest full timestamp */
 
+	// bounds the fault time a stalled poll can add to the accumulated inconsistency in one step
+	static constexpr float kMaxInconsistencyTimeStepS = 0.02f;
+
+	hrt_abstime _last_status_timestamp{0};
+
 	sensor_selection_s _selection {};		/**< struct containing the sensor selection to be published to the uORB */
 
 	bool _parameter_update{false};
 
 	DEFINE_PARAMETERS(
-		(ParamInt<px4::params::SENS_IMU_MODE>) _param_sens_imu_mode
+		(ParamInt<px4::params::SENS_IMU_MODE>) _param_sens_imu_mode,
+		(ParamFloat<px4::params::SENS_IMU_INC_RAT>) _param_sens_imu_inc_rat,
+		(ParamFloat<px4::params::SENS_IMU_INC_ANG>) _param_sens_imu_inc_ang,
+		(ParamFloat<px4::params::SENS_IMU_INC_ACC>) _param_sens_imu_inc_acc,
+		(ParamFloat<px4::params::SENS_IMU_INC_VEL>) _param_sens_imu_inc_vel
 	)
 
 	// SENS_IMU_MODE 0 and 3: the EKF2 selector picks the IMU instead of the sensors module
