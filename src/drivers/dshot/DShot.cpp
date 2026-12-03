@@ -138,8 +138,11 @@ bool DShot::updateOutputs(float *outputs, unsigned num_outputs, unsigned num_con
 	_esc_status.esc_armed_flags = esc_armed_mask(hw_outputs, num_outputs);
 	bool armed = _esc_status.esc_armed_flags != 0;
 
-	// Bluejay drops EDT when the motor stops, so it has to be re-enabled after every flight.
 	if (_armed_prev && !armed) {
+		_outputs_stopped_time = hrt_absolute_time();
+		_waiting_for_motor_stop = true;
+
+		// Bluejay drops EDT when the motor stops, so it has to be re-enabled after every flight.
 		for (int i = 0; i < DSHOT_MAX_MOTORS; i++) {
 			clear_edt_confirmation(i);
 		}
@@ -147,20 +150,20 @@ bool DShot::updateOutputs(float *outputs, unsigned num_outputs, unsigned num_con
 
 	_armed_prev = armed;
 
-	if (!armed) {
-		// Select next command to send (if any)
-		if (_telemetry.telemetryResponseFinished() &&
-		    _current_command.finished() && _telemetry.commandResponseFinished()) {
-			select_next_command();
-		}
+	// Latched, so telemetry flickering afterwards cannot split a command's frames with motor stops
+	if (_waiting_for_motor_stop && motors_stopped()) {
+		_waiting_for_motor_stop = false;
+	}
 
-		// Send command if available
-		if (!_current_command.finished()) {
-			update_motor_commands(num_outputs);
+	const bool commands_allowed = !armed && !_waiting_for_motor_stop;
 
-		} else {
-			update_motor_outputs(hw_outputs, num_outputs);
-		}
+	if (commands_allowed && _telemetry.telemetryResponseFinished() && _current_command.finished()
+	    && _telemetry.commandResponseFinished()) {
+		select_next_command();
+	}
+
+	if (commands_allowed && !_current_command.finished()) {
+		update_motor_commands(num_outputs);
 
 	} else {
 		update_motor_outputs(hw_outputs, num_outputs);
@@ -403,6 +406,30 @@ void DShot::update_motor_commands(int num_outputs)
 		_telemetry.invalidateSettings(_current_command.motor_mask);
 		_serial_telem_delay_until = hrt_absolute_time() + 500_ms;
 	}
+}
+
+bool DShot::motors_stopped() const
+{
+	const hrt_abstime since_stop = hrt_elapsed_time(&_outputs_stopped_time);
+
+	if (since_stop < MOTOR_STOP_MIN_WAIT) {
+		return false;
+	}
+
+	if (since_stop >= MOTOR_STOP_MAX_WAIT) {
+		return true;
+	}
+
+	for (int motor_index = 0; motor_index < DSHOT_MAX_MOTORS; motor_index++) {
+		const uint16_t motor_bit = 1u << motor_index;
+
+		if ((_motor_mask & motor_bit)
+		    && (!(_esc_status.esc_online_flags & motor_bit) || _esc_status.esc[motor_index].esc_rpm != 0)) {
+			return false;
+		}
+	}
+
+	return true;
 }
 
 void DShot::clear_edt_confirmation(int motor_index)

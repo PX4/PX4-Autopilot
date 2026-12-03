@@ -131,6 +131,7 @@ private:
 	bool queue_settings_request();
 	void queue_command(uint16_t command, uint16_t motor_mask, uint8_t num_repetitions);
 	void clear_edt_confirmation(int motor_index);
+	bool motors_stopped() const;
 
 	bool set_next_telemetry_index(); // Returns true when the telemetry index has wrapped, indicating all configured motors have been sampled.
 	bool process_serial_telemetry();
@@ -189,6 +190,15 @@ private:
 	uint8_t _bdshot_edt_attempts[DSHOT_MAX_MOTORS] = {};
 	hrt_abstime _bdshot_edt_last_request[DSHOT_MAX_MOTORS] = {};
 	bool _armed_prev = false;
+
+	// An ESC ignores commands while it still drives a motor coasting down from its last throttle (AM32 takes them
+	// only when not running), so commands wait for every motor to report zero RPM. The minimum covers telemetry
+	// not yet resampled after the stop; past the maximum, a motor without telemetry or one whose RPM never reads
+	// zero no longer holds them.
+	static constexpr hrt_abstime MOTOR_STOP_MIN_WAIT = 100_ms;
+	static constexpr hrt_abstime MOTOR_STOP_MAX_WAIT = 3_s;
+	hrt_abstime _outputs_stopped_time{0};
+	bool _waiting_for_motor_stop{false};
 
 	// Array of timestamps indicating when the telemetry came online
 	hrt_abstime _serial_telem_online_timestamps[DSHOT_MAX_MOTORS] = {};
