@@ -262,9 +262,9 @@ Vehicles switch to the next waypoint as soon as they enter the acceptance radius
 
 Plan a multicopter mission takeoff by adding a `TAKEOFF` mission item to the map (this corresponds to the [MAV_CMD_NAV_TAKEOFF](https://mavlink.io/en/messages/common.html#MAV_CMD_NAV_TAKEOFF) MAVLink command).
 
-During mission execution this will cause the vehicle to ascend vertically to the minimum takeoff altitude defined in the [MIS_TAKEOFF_ALT](../advanced_config/parameter_reference.md#MIS_TAKEOFF_ALT) parameter, then head towards the 3D position defined in the mission item.
+During mission execution this will cause the vehicle to ascend vertically at its current position to the altitude of the takeoff mission item, then fly to the position of the takeoff mission item like to a waypoint.
 
-If a mission with no takeoff mission item is started, the vehicle will ascend to the minimum takeoff altitude and then proceed to the first `Waypoint` mission item.
+If a mission with no takeoff mission item is started, the vehicle will ascend vertically to the altitude of the first `Waypoint` mission item and then fly to it.
 
 If the vehicle is already flying when the mission is started, a takeoff mission item is treated as a normal waypoint.
 
