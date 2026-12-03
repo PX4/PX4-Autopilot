@@ -50,7 +50,6 @@ void Gps::send(const uint64_t time)
 	sample.sacc = _gps_data.sacc;
 	sample.fix_type = _fix_type;
 	sample.nsats = _nsats;
-	sample.pdop = _pdop;
 
 	const auto &control_status = _ekf->control_status_flags();
 	_gps_data.usable = _checks.run(sample, control_status.armed, control_status.in_air, control_status.vehicle_at_rest);
@@ -105,11 +104,6 @@ void Gps::setFixType(const int fix_type)
 void Gps::setNumberOfSatellites(const int num_satellites)
 {
 	_nsats = num_satellites;
-}
-
-void Gps::setPdop(const float pdop)
-{
-	_pdop = pdop;
 }
 
 void Gps::setPositionRateNED(const Vector3f &rate)
