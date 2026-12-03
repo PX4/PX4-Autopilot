@@ -197,11 +197,11 @@ param set-default MPC_THR_XY_MARG 0.4
 param set-default MPC_TKO_SPEED 2.0
 param set-default MPC_TKO_RAMP_T 1.6
 param set-default MIS_TAKEOFF_ALT 50
-param set-default MPC_LAND_ALT1 8
-param set-default MPC_LAND_ALT2 3
-param set-default MPC_LAND_SPEED 0.9
+param set-default MPC_LAND_ALT1 25
+param set-default MPC_LAND_ALT2 15
+param set-default MPC_LAND_SPEED 0.7
 param set-default MPC_LAND_CRWL 0.36
-param set-default MPC_LAND_RADIUS 30
+param set-default MPC_LAND_RADIUS -1
 
 param set-default LNDMC_ALT_GND 1.5
 param set-default LNDMC_ROT_MAX 25
@@ -211,7 +211,7 @@ param set-default MPC_YAW_MODE 0
 param set-default MPC_YAWRAUTO_ACC 8
 param set-default MPC_YAWRAUTO_MAX 25
 param set-default MIS_YAW_ERR 30
-param set-default MIS_YAW_TMT 5
+param set-default MIS_YAW_TMT 10
 param set-default MC_ORBIT_YAW_MOD 1
 
 
@@ -278,8 +278,8 @@ param set-default VT_F_TRANS_THR 0.4
 param set-default VT_F_TR_OL_TM 14.0
 param set-default VT_TRANS_MIN_TM 8.0
 param set-default VT_TRANS_TIMEOUT 30
-param set-default VT_B_TRANS_DUR 15
-param set-default VT_B_DEC_MSS 1.0
+param set-default VT_B_TRANS_DUR 5
+param set-default VT_B_DEC_MSS 10
 param set-default VT_B_DEC_I 0.12
 param set-default VT_B_TRANS_RAMP 1.5
 param set-default VT_FW_MIN_ALT 10
