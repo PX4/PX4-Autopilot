@@ -363,6 +363,29 @@ TEST(GeofenceUtilsTest, LShapeSegmentTangentThroughConvexVertex)
 	expectSegmentVsPolygon(kLShape, 6, {0.f, 3.f}, {3.f, 0.f}, true, false);
 }
 
+TEST(GeofenceUtilsTest, SegmentAlongAnEdgeIntoTheZoneIntersects)
+{
+	// Exclusion zone: a bar (y 10 to 20) and a block (y -10 to 0) joined by a 10 m neck (x 100 to 110).
+	// The 5 m margin moves the bar's lower side and the block's upper side both onto y = 5, the line A to C.
+	//
+	//   7 -------------------- 6
+	//   |                      |
+	//   0 ----------------- 1  |
+	// A . . . . . . . . . B |..| . . . . C
+	//                       |  5 ----- 4
+	//                       |          |
+	//                       2 -------- 3
+	const Vector2f bar_and_block[8] = {{0.f, 10.f}, {100.f, 10.f}, {100.f, -10.f}, {120.f, -10.f}, {120.f, 0.f}, {110.f, 0.f}, {110.f, 20.f}, {0.f, 20.f}};
+	geofence_utils::PlannerPolygons polys;
+	ASSERT_EQ(polys.addPolygon(bar_and_block, 8, /*is_inclusion_zone=*/false, /*margin=*/5.f), AddResult::Success);
+
+	// A to B, along the moved lower side of the bar only: touching, allowed.
+	EXPECT_TRUE(polys.edgeVisible(Vector2f{-5.f, 5.f}, Vector2f{95.f, 5.f}));
+
+	// A to C, on along y = 5 to the block's far corner: through the neck, inside the zone.
+	EXPECT_FALSE(polys.edgeVisible(Vector2f{-5.f, 5.f}, Vector2f{125.f, 5.f}));
+}
+
 // ===========================================================================
 // addPolygon rejects input out of bounds
 // ===========================================================================
