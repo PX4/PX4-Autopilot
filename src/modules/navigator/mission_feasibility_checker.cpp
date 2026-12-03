@@ -56,9 +56,8 @@ MissionFeasibilityChecker::MissionFeasibilityChecker(Navigator *navigator, Datam
 	ModuleParams(nullptr),
 	_navigator(navigator),
 	_dataman_client(dataman_client),
-	_feasibility_checker()
+	_feasibility_checker(navigator->get_mavlink_log_pub())
 {
-	_feasibility_checker.setMavlinkLogPub(_navigator->get_mavlink_log_pub());
 }
 
 bool
