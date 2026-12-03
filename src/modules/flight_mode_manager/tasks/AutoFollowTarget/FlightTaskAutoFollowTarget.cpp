@@ -323,10 +323,9 @@ bool FlightTaskAutoFollowTarget::update()
 	// A reference change, on an estimator switch or a new origin, moves the local frame under the vehicle, and
 	// home moves with it by the change of the reference altitude. EKF2 publishes ref_alt 0 with z_global set
 	// while it has no altitude origin and keeps z where it is when the first origin arrives, so from or to that
-	// placeholder home moves by the jump the vehicle's own z makes instead. That and the delta_z of minus the
-	// origin altitude EKF2 reports at that moment are EKF2 bugs with their own fix to come, after which this
-	// fallback can go. The task holds until the estimate has restarted in the new frame, and the filtered
-	// target restarts with it.
+	// placeholder home moves by the jump the vehicle's own z makes instead. This fallback can go once EKF2 no
+	// longer publishes the placeholder. The task holds until the estimate has restarted in the new frame, and
+	// the filtered target restarts with it.
 	const vehicle_local_position_s &local_position = _sub_vehicle_local_position.get();
 	bool frame_moved = false;
 

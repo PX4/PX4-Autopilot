@@ -387,6 +387,7 @@ protected:
 	float _local_position_z_start_of_transition{0.f}; // altitude at start of transition
 
 	int _altitude_reset_counter{0};
+	float _ref_alt_prev{NAN}; // [m AMSL] last valid altitude of the local frame origin
 
 	DEFINE_PARAMETERS_CUSTOM_PARENT(ModuleParams,
 					(ParamBool<px4::params::VT_ELEV_MC_LOCK>) _param_vt_elev_mc_lock,
