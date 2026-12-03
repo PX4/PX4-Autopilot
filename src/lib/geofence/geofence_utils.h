@@ -110,7 +110,7 @@ inline bool collinearBetween(int32_t ax, int32_t ay, int32_t bx, int32_t by, int
  *   BInsideCD   b strictly between c and d
  *   CInsideAB   c strictly between a and b
  *   DInsideAB   d strictly between a and b
- *   Collinear   ab and cd lie on the same supporting line (overlap or not)
+ *   CollinearOverlap  ab and cd lie on the same supporting line and share a point
  *   Disjoint    none of the above
  *
  * Ref: SegSegInt implementation from:
@@ -122,7 +122,7 @@ enum class SegSegResult {
 	Cross,
 	AInsideCD, BInsideCD,
 	CInsideAB, DInsideAB,
-	Collinear,
+	CollinearOverlap,
 };
 
 inline SegSegResult segmentsIntersect(int32_t ax, int32_t ay, int32_t bx, int32_t by,
@@ -147,7 +147,12 @@ inline SegSegResult segmentsIntersect(int32_t ax, int32_t ay, int32_t bx, int32_
 
 	if (o1 && o2 && o3 && o4 && o1 != o2 && o3 != o4) { return SegSegResult::Cross; }
 
-	if (!o1 && !o2 && !o3 && !o4) { return SegSegResult::Collinear; }
+	if (!o1 && !o2 && !o3 && !o4) {
+		// Apart if c and d both lie beyond b, or both beyond a
+		const bool apart = (collinearBetween(ax, ay, cx, cy, bx, by) && collinearBetween(ax, ay, dx, dy, bx, by))
+				   || (collinearBetween(bx, by, cx, cy, ax, ay) && collinearBetween(bx, by, dx, dy, ax, ay));
+		return apart ? SegSegResult::Disjoint : SegSegResult::CollinearOverlap;
+	}
 
 	// Endpoint strictly on the open interior of the other segment iff:
 	//  - orient2d is zero (point on the supporting line)
@@ -170,37 +175,6 @@ inline SegSegResult segmentsIntersect(int32_t ax, int32_t ay, int32_t bx, int32_
  */
 bool segmentsIntersectInclusive(const matrix::Vector2d &a, const matrix::Vector2d &b,
 				const matrix::Vector2d &c, const matrix::Vector2d &d);
-
-/**
- * Return true if p lies in the rectangle spanned by a and b, its edges included.
- */
-inline bool inBoundingBox(int32_t ax, int32_t ay, int32_t bx, int32_t by, int32_t px, int32_t py)
-{
-	return ((ax <= px && px <= bx) || (bx <= px && px <= ax)) && ((ay <= py && py <= by) || (by <= py && py <= ay));
-}
-
-/**
- * Fixed-point version of the above, exact: true if segments ab and cd cross, touch or overlap.
- * Segments on one line with a gap between them share no point.
- */
-inline bool segmentsIntersectInclusive(int32_t ax, int32_t ay, int32_t bx, int32_t by,
-				       int32_t cx, int32_t cy, int32_t dx, int32_t dy)
-{
-	switch (segmentsIntersect(ax, ay, bx, by, cx, cy, dx, dy)) {
-	case SegSegResult::Disjoint:
-		// Also returned for segments that only share an end.
-		return (ax == cx && ay == cy) || (ax == dx && ay == dy) || (bx == cx && by == cy) || (bx == dx && by == dy);
-
-	case SegSegResult::Collinear:
-		// On one line they share a point if an end of one lies between the ends of the other.
-		return inBoundingBox(ax, ay, bx, by, cx, cy) || inBoundingBox(ax, ay, bx, by, dx, dy)
-		       || inBoundingBox(cx, cy, dx, dy, ax, ay);
-
-	default:
-		// They cross, or an end of one lies inside the other.
-		return true;
-	}
-}
 
 /**
  * Squared distance from a point to the closest point on segment ab, including its endpoints.

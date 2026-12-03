@@ -73,12 +73,12 @@ TEST(GeofenceUtilsTest, SegmentsEndpointOnInterior)
 
 TEST(GeofenceUtilsTest, SegmentsCollinear)
 {
-	// Identical segments and sub-intervals are reported as Collinear, not Cross.
-	EXPECT_EQ(SS::Collinear, geofence_utils::segmentsIntersect(0, 0, 2, 2, 1, 1, 2, 2));
-	EXPECT_EQ(SS::Collinear, geofence_utils::segmentsIntersect(0, 0, 300, 0, 0, 0, 300, 0));
-	EXPECT_EQ(SS::Collinear, geofence_utils::segmentsIntersect(1000, 1000, 4000, 2000, 1000, 1000, 4000, 2000));
-	// Same supporting line, non-overlapping intervals.
-	EXPECT_EQ(SS::Collinear, geofence_utils::segmentsIntersect(0, 0, 100, 0, 200, 0, 300, 0));
+	// Identical segments and sub-intervals are reported as CollinearOverlap, not Cross.
+	EXPECT_EQ(SS::CollinearOverlap, geofence_utils::segmentsIntersect(0, 0, 2, 2, 1, 1, 2, 2));
+	EXPECT_EQ(SS::CollinearOverlap, geofence_utils::segmentsIntersect(0, 0, 300, 0, 0, 0, 300, 0));
+	EXPECT_EQ(SS::CollinearOverlap, geofence_utils::segmentsIntersect(1000, 1000, 4000, 2000, 1000, 1000, 4000, 2000));
+	// Same supporting line with a gap: no point in common.
+	EXPECT_EQ(SS::Disjoint, geofence_utils::segmentsIntersect(0, 0, 100, 0, 200, 0, 300, 0));
 }
 
 TEST(GeofenceUtilsTest, SegmentsDisjoint)
@@ -486,16 +486,6 @@ TEST(GeofenceUtilsTest, AddPolygonRejectsSelfIntersecting)
 	EXPECT_EQ(polys.addPolygon(figure_eight, 4, /*is_inclusion_zone=*/false, /*margin=*/0.f), AddResult::Degenerate);
 }
 
-TEST(GeofenceUtilsTest, SegmentsIntersectInclusiveInFixedPoint)
-{
-	// The same cases on a grid of 1e-7, which holds the latitude/longitude cases exactly.
-	for (const SegmentIntersectionCase &c : kSegmentIntersectionCases) {
-		auto fixed = [](double v) { return static_cast<int32_t>(llround(v * 1e7)); };
-		EXPECT_EQ(geofence_utils::segmentsIntersectInclusive(fixed(c.a(0)), fixed(c.a(1)), fixed(c.b(0)), fixed(c.b(1)),
-				fixed(c.c(0)), fixed(c.c(1)), fixed(c.d(0)), fixed(c.d(1))), c.intersects) << c.name;
-	}
-}
-
 TEST(GeofenceUtilsTest, AddPolygonAcceptsSeparateEdgesOnOneLine)
 {
 	// Square with a notch cut into its top side: the two parts of the top side lie on one line, 10 m apart.
@@ -531,7 +521,7 @@ TEST(GeofenceUtilsTest, AddPolygonRejectsEdgesThatTouch)
 	};
 	EXPECT_EQ(polys.addPolygon(keyhole, 12, /*is_inclusion_zone=*/true, /*margin=*/0.f), AddResult::Degenerate);
 
-	// Two triangles touching at their tips: the polygon passes (5, 5) twice.
+	// Two triangles touching at their tips, their sides on one line: edges on x + y = 10 touch end to end at (5, 5).
 	const Vector2f touching_tips[6] = {{0.f, 0.f}, {10.f, 0.f}, {5.f, 5.f}, {10.f, 10.f}, {0.f, 10.f}, {5.f, 5.f}};
 	EXPECT_EQ(polys.addPolygon(touching_tips, 6, /*is_inclusion_zone=*/true, /*margin=*/0.f), AddResult::Degenerate);
 }
