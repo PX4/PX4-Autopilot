@@ -206,18 +206,18 @@ private:
 	/* ---- Parameters ---- */
 	void parameters_update();
 	DEFINE_PARAMETERS(
-		(ParamInt<px4::params::SENS_NG_MODE>)    _param_ng_mode,
+		(ParamInt<px4::params::SENS_NG_MODE>)    _param_sens_ng_mode,
 		(ParamInt<px4::params::NG_ROT>)          _param_ng_rot,
 		(ParamInt<px4::params::NG_RATE_ACC>)     _param_ng_rate_acc,
 		(ParamInt<px4::params::NG_RATE_GYRO>)    _param_ng_rate_gyro,
 		(ParamInt<px4::params::NG_RATE_MAG>)     _param_ng_rate_mag,
 		(ParamInt<px4::params::NG_RATE_BARO>)    _param_ng_rate_baro,
 		(ParamInt<px4::params::NG_RATE_ROTVEC>)  _param_ng_rate_rotvec,
-		(ParamInt<px4::params::NG_SYN_MAG_MODE>) _param_synth_mag_mode,
-		(ParamFloat<px4::params::NG_SYN_MAG_N>)  _param_ng_local_north_mag_field,
-		(ParamFloat<px4::params::NG_SYN_MAG_E>)  _param_ng_local_east_mag_field,
+		(ParamInt<px4::params::NG_SYN_MAG_MODE>) _param_ng_syn_mag_mode,
+		(ParamFloat<px4::params::NG_SYN_MAG_N>)  _param_ng_syn_mag_n,
+		(ParamFloat<px4::params::NG_SYN_MAG_E>)  _param_ng_syn_mag_e,
 		(ParamBool<px4::params::SENS_EN_NG>)     _param_sens_en_ng,
-		(ParamFloat<px4::params::NG_SYN_MAG_D>)  _param_ng_local_down_mag_field
+		(ParamFloat<px4::params::NG_SYN_MAG_D>)  _param_ng_syn_mag_d
 	);
 	uint32_t _param_ng_mode_initial_value;
 	uint32_t _param_ng_rot_initial_value;

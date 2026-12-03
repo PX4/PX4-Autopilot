@@ -34,13 +34,15 @@
 #include "naviguider.hpp"
 #include <parameters/param.h>
 
-extern "C" __EXPORT int naviguider_main(int argc, char *argv[]) {
+extern "C" __EXPORT int naviguider_main(int argc, char *argv[])
+{
 	//return Naviguider::main(argc, argv);
 	return ModuleBase::main(Naviguider::module_desc, argc, argv);
 }
 
 
-int Naviguider::task_spawn(int argc, char *argv[]) {
+int Naviguider::task_spawn(int argc, char *argv[])
+{
 	int32_t bus = 2;
 	int32_t addr = 0x28;
 	int32_t enabled = 1;
@@ -92,11 +94,13 @@ int Naviguider::task_spawn(int argc, char *argv[]) {
 	return PX4_OK;
 }
 
-int Naviguider::custom_command(int argc, char *argv[]) {
+int Naviguider::custom_command(int argc, char *argv[])
+{
 	return print_usage("unknown command");
 }
 
-int Naviguider::print_usage(const char *reason) {
+int Naviguider::print_usage(const char *reason)
+{
 	if (reason) {
 		PX4_WARN("%s", reason);
 	}

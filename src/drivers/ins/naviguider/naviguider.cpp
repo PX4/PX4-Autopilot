@@ -46,13 +46,15 @@ Naviguider::Naviguider(int bus, uint8_t address)
 	  _mag_count(0),
 	  _baro_count(0),
 	  _attitude_count(0),
-	  _param_ng_mode_initial_value(_param_ng_mode.get()),
-	  _param_ng_rot_initial_value(_param_ng_rot.get()) {
+	  _param_ng_mode_initial_value(_param_sens_ng_mode.get()),
+	  _param_ng_rot_initial_value(_param_ng_rot.get())
+{
 	// Seed the pseudo-random number generator
 	srand(hrt_absolute_time());
 }
 
-Naviguider::~Naviguider() {
+Naviguider::~Naviguider()
+{
 	perf_free(_sample_perf);
 	perf_free(_comms_errors);
 	perf_free(_accel_pub_interval_perf);
@@ -63,7 +65,8 @@ Naviguider::~Naviguider() {
 	ScheduleClear();
 }
 
-int Naviguider::init() {
+int Naviguider::init()
+{
 
 	parameters_update();
 
@@ -201,13 +204,15 @@ int Naviguider::init() {
 	return PX4_OK;
 }
 
-int Naviguider::print_status() {
+int Naviguider::print_status()
+{
 	PX4_INFO("Running on I2C bus %d, address 0x%02X", get_device_bus(), get_device_address());
 
 	return 0;
 }
 
-void Naviguider::Run() {
+void Naviguider::Run()
+{
 	if (should_exit()) {
 		ScheduleClear();
 		return;
@@ -230,7 +235,8 @@ void Naviguider::Run() {
 }
 
 /* ---- Data Handling Begin ---- */
-uint32_t Naviguider::read_fifo(uint8_t *buffer) {
+uint32_t Naviguider::read_fifo(uint8_t *buffer)
+{
 	// Query the device for how many bytes are available in the FIFO
 	uint16_t raw = 0;
 
@@ -293,7 +299,8 @@ uint32_t Naviguider::read_fifo(uint8_t *buffer) {
 	return to_read;
 }
 
-uint32_t Naviguider::parse_fifo(uint8_t *buffer, uint32_t len) {
+uint32_t Naviguider::parse_fifo(uint8_t *buffer, uint32_t len)
+{
 	uint32_t idx = 0;
 
 	// Parse all packets in the buffer sequentially
@@ -319,7 +326,8 @@ uint32_t Naviguider::parse_fifo(uint8_t *buffer, uint32_t len) {
 /*Parse a single sensor packet from the FIFO buffer.
 Extracts raw data, converts to physical units, and publishes to appropriate uORB topic.
 Returns number of bytes consumed (0 if incomplete packet or unknown sensor type).*/
-uint32_t Naviguider::parse_next_fifo_block(uint8_t *buf, uint32_t remaining) {
+uint32_t Naviguider::parse_next_fifo_block(uint8_t *buf, uint32_t remaining)
+{
 	if (remaining == 0) {
 		return 0;
 	}
@@ -382,7 +390,8 @@ uint32_t Naviguider::parse_next_fifo_block(uint8_t *buf, uint32_t remaining) {
 
 uint32_t Naviguider::handle_sensor_data_3axis(uint32_t remaining,
 		uint8_t sensor_id,
-		uint8_t *data_start) {
+		uint8_t *data_start)
+{
 	if (remaining < 8) {
 		return 0;
 	}
@@ -396,7 +405,7 @@ uint32_t Naviguider::handle_sensor_data_3axis(uint32_t remaining,
 	// Convert from raw integers to physical units and publish.
 	const float s = _scale[sensor_id];
 
-	// if(_param_ng_mode.get() == 1){
+	// if(_param_sens_ng_mode.get() == 1){
 	if (sensor_id == SENSOR_TYPE_ACCELEROMETER || sensor_id == SENSOR_TYPE_ACCELEROMETER_WAKE) {
 		// publish_accel(timestamp, raw.x * s, raw.y * s, raw.z * s);
 		publish_accel(timestamp, raw.y * s, raw.x * s, -raw.z * s);
@@ -417,7 +426,8 @@ uint32_t Naviguider::handle_sensor_data_3axis(uint32_t remaining,
 
 uint32_t Naviguider::handle_pressure(uint32_t remaining,
 				     uint8_t sensor_id,
-				     uint8_t *data_start) {
+				     uint8_t *data_start)
+{
 	if (remaining < 4) {
 		return 0;
 	}
@@ -439,7 +449,8 @@ uint32_t Naviguider::handle_pressure(uint32_t remaining,
 
 uint32_t Naviguider::handle_rotation_vector(uint32_t remaining,
 		uint8_t sensor_id,
-		uint8_t *data_start) {
+		uint8_t *data_start)
+{
 	if (remaining < 11) {
 		return 0;
 	}
@@ -457,17 +468,20 @@ uint32_t Naviguider::handle_rotation_vector(uint32_t remaining,
 }
 /* ---- Data Handling End ---- */
 
-void Naviguider::publish_accel(const hrt_abstime &timestamp, float x, float y, float z) {
+void Naviguider::publish_accel(const hrt_abstime &timestamp, float x, float y, float z)
+{
 	_accel_count++;
 	perf_count(_accel_pub_interval_perf);
 }
 
-void Naviguider::publish_gyro(const hrt_abstime &timestamp, float x, float y, float z) {
+void Naviguider::publish_gyro(const hrt_abstime &timestamp, float x, float y, float z)
+{
 	_gyro_count++;
 	perf_count(_gyro_pub_interval_perf);
 }
 
-void Naviguider::publish_mag(const hrt_abstime &timestamp, float x, float y, float z) {
+void Naviguider::publish_mag(const hrt_abstime &timestamp, float x, float y, float z)
+{
 	// Update the last body frame mag value for updating the NED mag field
 	this->_last_mag_body_vec[0] = x;
 	this->_last_mag_body_vec[1] = y;
@@ -477,7 +491,8 @@ void Naviguider::publish_mag(const hrt_abstime &timestamp, float x, float y, flo
 	perf_count(_mag_pub_interval_perf);
 }
 
-void Naviguider::publish_baro(const hrt_abstime &timestamp, float pressure_pa, float temperature_c) {
+void Naviguider::publish_baro(const hrt_abstime &timestamp, float pressure_pa, float temperature_c)
+{
 	_baro_count++;
 	perf_count(_baro_pub_interval_perf);
 
@@ -493,7 +508,8 @@ void Naviguider::publish_baro(const hrt_abstime &timestamp, float pressure_pa, f
 }
 
 
-void Naviguider::publish_attitude(const hrt_abstime &timestamp, float qw, float qx, float qy, float qz) {
+void Naviguider::publish_attitude(const hrt_abstime &timestamp, float qw, float qx, float qy, float qz)
+{
 	const hrt_abstime time_now_us = hrt_absolute_time();
 
 	_attitude_count++;
@@ -520,7 +536,7 @@ void Naviguider::publish_attitude(const hrt_abstime &timestamp, float qw, float 
 	_att_pub->publish(msg);
 #endif // CONFIG_NAVIGUIDER_AHRS
 
-	if (_param_ng_mode.get() == 1) {
+	if (_param_sens_ng_mode.get() == 1) {
 		estimator_status_s est_status{};
 		est_status.timestamp_sample = time_now_us;
 
@@ -542,15 +558,18 @@ void Naviguider::publish_attitude(const hrt_abstime &timestamp, float qw, float 
 /* ---- Initialization End ---- */
 
 /* ---- I2C Begin ---- */
-int Naviguider::read_reg(uint8_t reg, void *data, uint32_t len) {
+int Naviguider::read_reg(uint8_t reg, void *data, uint32_t len)
+{
 	return transfer(&reg, 1, reinterpret_cast<uint8_t *>(data), len);
 }
 
-int Naviguider::read_reg_u8(uint8_t reg, uint8_t &v) {
+int Naviguider::read_reg_u8(uint8_t reg, uint8_t &v)
+{
 	return this->read_reg(reg, &v, 1);
 }
 
-int Naviguider::write_reg(uint8_t reg, const void *data, uint32_t len) {
+int Naviguider::write_reg(uint8_t reg, const void *data, uint32_t len)
+{
 	uint8_t buf[1 + 32];
 
 	if (len > 32) {
@@ -562,14 +581,16 @@ int Naviguider::write_reg(uint8_t reg, const void *data, uint32_t len) {
 	return transfer(buf, 1 + len, nullptr, 0);
 }
 
-int Naviguider::write_reg_u8(uint8_t reg, uint8_t v) {
+int Naviguider::write_reg_u8(uint8_t reg, uint8_t v)
+{
 	return this->write_reg(reg, &v, 1);
 }
 
 /* ---- I2C End ---- */
 
 /* ---- Configuration Begin ---- */
-int Naviguider::update_sensor_rates() {
+int Naviguider::update_sensor_rates()
+{
 	// If the last set rate isn't equal to the current param rate
 	uint16_t cur_rate_acc = _param_ng_rate_acc.get();
 
@@ -631,11 +652,13 @@ int Naviguider::update_sensor_rates() {
 	return 0;
 }
 
-int Naviguider::set_sensor_rate(uint8_t sensorId, uint16_t rate) {
+int Naviguider::set_sensor_rate(uint8_t sensorId, uint16_t rate)
+{
 	return this->param_write(PARAM_PAGE_SENSOR_CONF, sensorId, &rate, sizeof(rate));
 }
 
-void Naviguider::set_scale_factors() {
+void Naviguider::set_scale_factors()
+{
 	for (unsigned i = 0; i < 128; i++) {
 		_scale[i] = 1.0f;
 	}
@@ -674,7 +697,8 @@ void Naviguider::set_scale_factors() {
 	_scale[SENSOR_TYPE_ORIENTATION_WAKE] = orient_scale;
 }
 
-void Naviguider::set_ned_frame(bool ned_not_enu) {
+void Naviguider::set_ned_frame(bool ned_not_enu)
+{
 	// Read the value of the Host Interface Control register first
 	uint8_t host_iface_ctrl;
 	this->read_reg_u8(HOST_INTERFACE_CTRL_REG, host_iface_ctrl);
@@ -703,7 +727,8 @@ void Naviguider::set_ned_frame(bool ned_not_enu) {
 /*Calculates and logs the total number of accelerometer and gyroscope measurements
  received since initialization (or last reset), along with their average sampling
  rates in Hz. Called every 1 second. */
-void Naviguider::print_sensor_counts() {
+void Naviguider::print_sensor_counts()
+{
 	const hrt_abstime now = hrt_absolute_time();
 	const float elapsed_sec = (now - _count_start_time) / 1000000.0f;
 
@@ -728,7 +753,8 @@ void Naviguider::print_sensor_counts() {
 }
 
 // Reset the counter for accel & gyro count.
-void Naviguider::reset_sensor_counts() {
+void Naviguider::reset_sensor_counts()
+{
 	this->_accel_count = 0;
 	this->_gyro_count = 0;
 	this->_baro_count = 0;
@@ -740,7 +766,8 @@ void Naviguider::reset_sensor_counts() {
 /* ---- Interval Counters End ---- */
 
 /* ---- Debug Begin ---- */
-void Naviguider::debug_pub() {
+void Naviguider::debug_pub()
+{
 	switch (this->_dbg_round_robin_sensor) {
 	case 0:
 		// Get the accel sensor info
@@ -855,7 +882,8 @@ void Naviguider::debug_pub() {
 	this->_dbg_round_robin_sensor = (this->_dbg_round_robin_sensor + 1) % 18;
 }
 
-void Naviguider::pub_last_phys_sensor_status() {
+void Naviguider::pub_last_phys_sensor_status()
+{
 	debug_array_s dbg_arr;
 
 	dbg_arr.timestamp = hrt_absolute_time();
@@ -875,7 +903,8 @@ void Naviguider::pub_last_phys_sensor_status() {
 	this->_dbg_arr_pub.publish(dbg_arr);
 }
 
-void Naviguider::pub_last_phys_sensors_present() {
+void Naviguider::pub_last_phys_sensors_present()
+{
 	debug_array_s dbg_arr;
 
 	dbg_arr.timestamp = hrt_absolute_time();
@@ -894,7 +923,8 @@ void Naviguider::pub_last_phys_sensors_present() {
 	this->_dbg_arr_pub.publish(dbg_arr);
 }
 
-void Naviguider::pub_last_sensor_info() {
+void Naviguider::pub_last_sensor_info()
+{
 	debug_array_s dbg_arr;
 
 	dbg_arr.timestamp = hrt_absolute_time();
@@ -916,7 +946,8 @@ void Naviguider::pub_last_sensor_info() {
 	this->_dbg_arr_pub.publish(dbg_arr);
 }
 
-void Naviguider::pub_last_phys_sensor_info() {
+void Naviguider::pub_last_phys_sensor_info()
+{
 	debug_array_s dbg_arr;
 
 	dbg_arr.timestamp = hrt_absolute_time();
@@ -941,7 +972,8 @@ void Naviguider::pub_last_phys_sensor_info() {
 	this->_dbg_arr_pub.publish(dbg_arr);
 }
 
-void Naviguider::pub_last_sensor_config() {
+void Naviguider::pub_last_sensor_config()
+{
 	debug_array_s dbg_arr;
 
 	dbg_arr.timestamp = hrt_absolute_time();
@@ -956,7 +988,8 @@ void Naviguider::pub_last_sensor_config() {
 	this->_dbg_arr_pub.publish(dbg_arr);
 }
 
-void Naviguider::pub_last_warm_start_cal_score() {
+void Naviguider::pub_last_warm_start_cal_score()
+{
 	debug_array_s dbg_arr;
 
 	dbg_arr.timestamp = hrt_absolute_time();
@@ -971,7 +1004,8 @@ void Naviguider::pub_last_warm_start_cal_score() {
 /* ---- Debug End ---- */
 
 /* ---- Sensor Info Begin ---- */
-int Naviguider::param_read(uint8_t page, uint8_t param_no, void *data, uint8_t size) {
+int Naviguider::param_read(uint8_t page, uint8_t param_no, void *data, uint8_t size)
+{
 	const uint8_t pageSelectValue = uint8_t(page | (size << 4));
 	const uint8_t request         = uint8_t(param_no & 0x7f);  // Clear MSB
 
@@ -1029,7 +1063,8 @@ int Naviguider::param_read(uint8_t page, uint8_t param_no, void *data, uint8_t s
 	return 0;
 }
 
-int Naviguider::param_write(uint8_t page, uint8_t param_no, const void *data, uint8_t size) {
+int Naviguider::param_write(uint8_t page, uint8_t param_no, const void *data, uint8_t size)
+{
 	const uint8_t pageSelectValue = uint8_t(page | (size << 4));
 	const uint8_t request         = uint8_t(param_no | 0x80);
 
@@ -1085,10 +1120,11 @@ int Naviguider::param_write(uint8_t page, uint8_t param_no, const void *data, ui
 	return PX4_ERROR;
 }
 
-int Naviguider::get_phys_sensor_status() {
+int Naviguider::get_phys_sensor_status()
+{
 	int ret_val = this->param_read(PARAM_PAGE_SYSTEM,
 				       PARAM_NUM_PHYS_SENSOR_STATUS,
-				       reinterpret_cast<void *> (&(this->_last_phys_sensor_status)),
+				       reinterpret_cast<void *>(&(this->_last_phys_sensor_status)),
 				       sizeof(PhysSensorStatus));
 
 	// If something went wrong, fill the struct with all 1's aside from the first two fields
@@ -1101,23 +1137,25 @@ int Naviguider::get_phys_sensor_status() {
 	return ret_val;
 }
 
-int Naviguider::get_phys_sensors_present() {
+int Naviguider::get_phys_sensors_present()
+{
 	int ret_val = this->param_read(PARAM_PAGE_SYSTEM,
 				       PARAM_NUM_PHYS_SENSORS_PRESENT,
-				       reinterpret_cast<void *> (&(this->_last_phys_sensors_present)),
+				       reinterpret_cast<void *>(&(this->_last_phys_sensors_present)),
 				       sizeof(PhysSensorsPresent));
 
 	// If something went wrong, fill the struct with all 1's aside from the first two fields
 	if (ret_val != 0) {
 		memset(&(this->_last_phys_sensors_present), 0xff, sizeof(PhysSensorsPresent));
-		this->_last_phys_sensors_present &= ((static_cast<uint64_t> (PARAM_NUM_PHYS_SENSORS_PRESENT)) << 8);
-		this->_last_phys_sensors_present &= ((static_cast<uint64_t> (ret_val)) << 16);
+		this->_last_phys_sensors_present &= ((static_cast<uint64_t>(PARAM_NUM_PHYS_SENSORS_PRESENT)) << 8);
+		this->_last_phys_sensors_present &= ((static_cast<uint64_t>(ret_val)) << 16);
 	}
 
 	return ret_val;
 }
 
-int Naviguider::get_sensor_info(uint8_t sensorId) {
+int Naviguider::get_sensor_info(uint8_t sensorId)
+{
 	int ret_val = this->param_read(PARAM_PAGE_SENSOR_INFO,
 				       sensorId,
 				       reinterpret_cast<void *>(&(this->_last_sensor_info)),
@@ -1133,10 +1171,11 @@ int Naviguider::get_sensor_info(uint8_t sensorId) {
 	return ret_val;
 }
 
-int Naviguider::get_phys_sensor_info(uint8_t sensorId) {
+int Naviguider::get_phys_sensor_info(uint8_t sensorId)
+{
 	int ret_val = this->param_read(PARAM_PAGE_SYSTEM,
 				       sensorId + 32,
-				       reinterpret_cast<void *> (&(this->_last_phys_sensor_info)),
+				       reinterpret_cast<void *>(&(this->_last_phys_sensor_info)),
 				       sizeof(PhysSensorInfo));
 
 	// If something went wrong, fill the struct with all 1's aside from the first two fields
@@ -1149,10 +1188,11 @@ int Naviguider::get_phys_sensor_info(uint8_t sensorId) {
 	return ret_val;
 }
 
-int Naviguider::get_sensor_config(uint8_t sensorId) {
+int Naviguider::get_sensor_config(uint8_t sensorId)
+{
 	int ret_val = this->param_read(PARAM_PAGE_SENSOR_CONF,
 				       sensorId,
-				       reinterpret_cast<void *> (&(this->_last_sensor_config)),
+				       reinterpret_cast<void *>(&(this->_last_sensor_config)),
 				       sizeof(SensorConfig));
 
 	this->_last_sensor_config_sensor_id = sensorId;
@@ -1170,10 +1210,11 @@ int Naviguider::get_sensor_config(uint8_t sensorId) {
 /* ---- Sensor Info End ---- */
 
 /* ---- Warm Start Begin ---- */
-int Naviguider::get_warm_start_cal_score() {
+int Naviguider::get_warm_start_cal_score()
+{
 	int ret_val = this->param_read(PARAM_PAGE_WARM_START,
 				       PARAM_WARM_START_CAL_SCORE,
-				       reinterpret_cast<void *> (&(this->_last_warm_start_cal_score)),
+				       reinterpret_cast<void *>(&(this->_last_warm_start_cal_score)),
 				       sizeof(WarmStartCalScore));
 
 	// If something went wrong, fill the struct with all 1's aside from the first two fields
@@ -1187,7 +1228,8 @@ int Naviguider::get_warm_start_cal_score() {
 /* ---- Warm Start End ---- */
 
 /* ---- Meta Events Begin ---- */
-uint32_t Naviguider::handle_meta_event(uint32_t remaining, uint8_t* data_start) {
+uint32_t Naviguider::handle_meta_event(uint32_t remaining, uint8_t *data_start)
+{
 	if (remaining < 4) {
 		return 0;
 	}
@@ -1257,7 +1299,8 @@ uint32_t Naviguider::handle_meta_event(uint32_t remaining, uint8_t* data_start) 
 	return 4;
 }
 
-void Naviguider::handle_meta_sample_rate_changed(uint8_t* data_start) {
+void Naviguider::handle_meta_sample_rate_changed(uint8_t *data_start)
+{
 	debug_array_s meta_arr;
 
 	meta_arr.timestamp = hrt_absolute_time();
@@ -1271,7 +1314,8 @@ void Naviguider::handle_meta_sample_rate_changed(uint8_t* data_start) {
 	this->_dbg_arr_pub.publish(meta_arr);
 }
 
-void Naviguider::handle_meta_power_mode_changed(uint8_t* data_start) {
+void Naviguider::handle_meta_power_mode_changed(uint8_t *data_start)
+{
 	debug_array_s meta_arr;
 
 	meta_arr.timestamp = hrt_absolute_time();
@@ -1285,7 +1329,8 @@ void Naviguider::handle_meta_power_mode_changed(uint8_t* data_start) {
 	this->_dbg_arr_pub.publish(meta_arr);
 }
 
-void Naviguider::handle_meta_magnetic_transient(uint8_t* data_start) {
+void Naviguider::handle_meta_magnetic_transient(uint8_t *data_start)
+{
 	debug_array_s meta_arr;
 	meta_arr.timestamp = hrt_absolute_time();
 
@@ -1296,7 +1341,8 @@ void Naviguider::handle_meta_magnetic_transient(uint8_t* data_start) {
 	this->_dbg_arr_pub.publish(meta_arr);
 }
 
-void Naviguider::handle_meta_cal_status_changed(uint8_t* data_start) {
+void Naviguider::handle_meta_cal_status_changed(uint8_t *data_start)
+{
 	debug_array_s meta_arr;
 	meta_arr.timestamp = hrt_absolute_time();
 
@@ -1310,7 +1356,8 @@ void Naviguider::handle_meta_cal_status_changed(uint8_t* data_start) {
 	this->_dbg_arr_pub.publish(meta_arr);
 }
 
-void Naviguider::handle_meta_calibration_stable(uint8_t* data_start) {
+void Naviguider::handle_meta_calibration_stable(uint8_t *data_start)
+{
 	debug_array_s meta_arr;
 	meta_arr.timestamp = hrt_absolute_time();
 
@@ -1322,7 +1369,8 @@ void Naviguider::handle_meta_calibration_stable(uint8_t* data_start) {
 	this->_dbg_arr_pub.publish(meta_arr);
 }
 
-void Naviguider::handle_meta_sensor_error(uint8_t* data_start) {
+void Naviguider::handle_meta_sensor_error(uint8_t *data_start)
+{
 	debug_array_s meta_arr;
 	meta_arr.timestamp = hrt_absolute_time();
 
@@ -1335,7 +1383,8 @@ void Naviguider::handle_meta_sensor_error(uint8_t* data_start) {
 	this->_dbg_arr_pub.publish(meta_arr);
 }
 
-void Naviguider::handle_meta_dynamic_range_changed(uint8_t* data_start) {
+void Naviguider::handle_meta_dynamic_range_changed(uint8_t *data_start)
+{
 	debug_array_s meta_arr;
 	meta_arr.timestamp = hrt_absolute_time();
 
@@ -1347,7 +1396,8 @@ void Naviguider::handle_meta_dynamic_range_changed(uint8_t* data_start) {
 	this->_dbg_arr_pub.publish(meta_arr);
 }
 
-void Naviguider::handle_meta_self_test_results(uint8_t* data_start) {
+void Naviguider::handle_meta_self_test_results(uint8_t *data_start)
+{
 	debug_array_s meta_arr;
 	meta_arr.timestamp = hrt_absolute_time();
 
@@ -1361,7 +1411,8 @@ void Naviguider::handle_meta_self_test_results(uint8_t* data_start) {
 	this->_dbg_arr_pub.publish(meta_arr);
 }
 
-void Naviguider::handle_meta_initialized(uint8_t* data_start) {
+void Naviguider::handle_meta_initialized(uint8_t *data_start)
+{
 	debug_array_s meta_arr;
 	meta_arr.timestamp = hrt_absolute_time();
 
@@ -1377,7 +1428,8 @@ void Naviguider::handle_meta_initialized(uint8_t* data_start) {
 /* ---- Meta Events End ---- */
 
 /* ---- Parameters Begin ---- */
-void Naviguider::parameters_update() {
+void Naviguider::parameters_update()
+{
 	if (_parameter_update_sub.updated()) {
 		parameter_update_s param_update;
 		_parameter_update_sub.copy(&param_update);
