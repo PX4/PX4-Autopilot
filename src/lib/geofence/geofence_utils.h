@@ -38,6 +38,7 @@
 
 #pragma once
 
+#include <algorithm>
 #include <cmath>
 #include <cstdint>
 #include <cstdlib>
@@ -148,10 +149,10 @@ inline SegSegResult segmentsIntersect(int32_t ax, int32_t ay, int32_t bx, int32_
 	if (o1 && o2 && o3 && o4 && o1 != o2 && o3 != o4) { return SegSegResult::Cross; }
 
 	if (!o1 && !o2 && !o3 && !o4) {
-		// Apart if c and d both lie beyond b, or both beyond a
-		const bool apart = (collinearBetween(ax, ay, cx, cy, bx, by) && collinearBetween(ax, ay, dx, dy, bx, by))
-				   || (collinearBetween(bx, by, cx, cy, ax, ay) && collinearBetween(bx, by, dx, dy, ax, ay));
-		return apart ? SegSegResult::Disjoint : SegSegResult::CollinearOverlap;
+		// On one line, the segments share no point iff their coordinate ranges have a gap on some axis
+		const bool gap_x = std::max(ax, bx) < std::min(cx, dx) || std::max(cx, dx) < std::min(ax, bx);
+		const bool gap_y = std::max(ay, by) < std::min(cy, dy) || std::max(cy, dy) < std::min(ay, by);
+		return (gap_x || gap_y) ? SegSegResult::Disjoint : SegSegResult::CollinearOverlap;
 	}
 
 	// Endpoint strictly on the open interior of the other segment iff:
