@@ -30,6 +30,9 @@ class UAVCAN_EXPORT TransferSender
     CanIOFlags flags_;
     uint8_t iface_mask_;
     bool allow_anonymous_transfers_;
+#if UAVCAN_SUPPORT_CANFD
+    bool allow_canfd_;
+#endif
 
     void registerError() const;
 
@@ -50,6 +53,9 @@ public:
         , flags_(CanIOFlags(0))
         , iface_mask_(AllIfacesMask)
         , allow_anonymous_transfers_(false)
+#if UAVCAN_SUPPORT_CANFD
+        , allow_canfd_(false)
+#endif
     {
         init(data_type, qos);
     }
@@ -62,6 +68,9 @@ public:
         , flags_(CanIOFlags(0))
         , iface_mask_(AllIfacesMask)
         , allow_anonymous_transfers_(false)
+#if UAVCAN_SUPPORT_CANFD
+        , allow_canfd_(false)
+#endif
     { }
 
     void init(const DataTypeDescriptor& dtid, CanTxQueue::Qos qos);
@@ -89,6 +98,38 @@ public:
      * to send anonymous transfers from passive mode.
      */
     void allowAnonymousTransfers() { allow_anonymous_transfers_ = true; }
+
+    /**
+     * Lets a publisher send this data type as CAN FD on the selected interfaces that run CAN FD, encoded
+     * without tail array optimization. Classic interfaces keep getting classic frames. Without CAN FD
+     * support in the build this does nothing.
+     */
+    void allowCanFd()
+    {
+#if UAVCAN_SUPPORT_CANFD
+        allow_canfd_ = true;
+#endif
+    }
+
+    /**
+     * The selected interfaces that get CAN FD frames. Zero unless allowCanFd() was called.
+     */
+    uint8_t getCanFdIfaceMask() const;
+
+    /**
+     * Takes the next transfer ID for this data type, transfer type and destination, as the send() overload
+     * with automatic transfer ID does. For a transfer that goes out in more than one send() call.
+     */
+    int allocateTransferID(MonotonicTime tx_deadline, TransferType transfer_type, NodeID dst_node_id,
+                           TransferID& out_tid) const;
+
+    /**
+     * Send with explicit Transfer ID, to the interfaces in iface_mask only, as CAN FD or classic frames.
+     * The payload must have been encoded for that frame format.
+     */
+    int send(const uint8_t* payload, unsigned payload_len, MonotonicTime tx_deadline,
+             MonotonicTime blocking_deadline, TransferType transfer_type, NodeID dst_node_id,
+             TransferID tid, uint8_t iface_mask, bool canfd) const;
 
     /**
      * Send with explicit Transfer ID.
