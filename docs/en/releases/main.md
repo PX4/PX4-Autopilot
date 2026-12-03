@@ -108,10 +108,15 @@ Please continue reading for [upgrade instructions](#upgrade-guide).
   `geofence_max_dist_triggered`, `geofence_max_alt_triggered`, `geofence_custom_fence_triggered` and `geofence_action` of [GeofenceResult](../msg_docs/GeofenceResult.md) are now `geofence_emer_max_dist_triggered`, `geofence_emer_max_alt_triggered`, `geofence_emer_custom_fence_triggered` and `geofence_emer_action`.
   They name the emergency geofence, next to the new `geofence_cont_*` fields of the contingency geofence.
   Log analysis that reads the old names must use the new ones.
-- **The EKF2 selector IMU fault thresholds now refer to the full sensor error.**
-  [EKF2_SEL_IMU_RAT](../advanced_config/parameter_reference.md#EKF2_SEL_IMU_RAT), [EKF2_SEL_IMU_ANG](../advanced_config/parameter_reference.md#EKF2_SEL_IMU_ANG), [EKF2_SEL_IMU_ACC](../advanced_config/parameter_reference.md#EKF2_SEL_IMU_ACC) and [EKF2_SEL_IMU_VEL](../advanced_config/parameter_reference.md#EKF2_SEL_IMU_VEL) now compare each IMU with the mean of the other IMUs instead of the mean of all IMUs, so the same value detects the same sensor error whatever the number of IMUs.
+- **The IMU fault thresholds moved from the EKF2 selector to the sensors module, and now refer to the full sensor error.**
+  `EKF2_SEL_IMU_RAT`, `EKF2_SEL_IMU_ANG`, `EKF2_SEL_IMU_ACC` and `EKF2_SEL_IMU_VEL` are renamed [SENS_IMU_INC_RAT](../advanced_config/parameter_reference.md#SENS_IMU_INC_RAT), [SENS_IMU_INC_ANG](../advanced_config/parameter_reference.md#SENS_IMU_INC_ANG), [SENS_IMU_INC_ACC](../advanced_config/parameter_reference.md#SENS_IMU_INC_ACC) and [SENS_IMU_INC_VEL](../advanced_config/parameter_reference.md#SENS_IMU_INC_VEL).
+  They now compare each IMU with the mean of the other IMUs instead of the mean of all IMUs, so the same value detects the same sensor error whatever the number of IMUs.
   The defaults are multiplied by 1.5, which keeps the behaviour with three IMUs.
-  Saved values are not migrated: multiply a tuned value by 2 with two IMUs, 1.5 with three and 1.33 with four to keep the previous behaviour.
+  Saved values are carried over to the new names but not rescaled: multiply a tuned value by 2 with two IMUs, 1.5 with three and 1.33 with four to keep the previous behaviour.
+- **The IMU fault status is logged in `sensors_status_imu`.**
+  `gyro_health` and `accel_health` of [SensorsStatusImu](../msg_docs/SensorsStatusImu.md) replace its `gyro_healthy` and `accel_healthy` flags, and the `gyro_fault_detected` and `accel_fault_detected` flags of [EstimatorSelectorStatus](../msg_docs/EstimatorSelectorStatus.md).
+  `gyro_accumulated_error_rad` and `accel_accumulated_error_m_s` replace `accumulated_gyro_error` and `accumulated_accel_error` of `EstimatorSelectorStatus`.
+  Log analysis that reads the old fields must use the new ones.
 - **Arming without a rally point is denied again when [RTL_TYPE](../advanced_config/parameter_reference.md#RTL_TYPE) is `5`.**
   PX4 v1.18 only warned.
   The new [COM_ARM_RTL_REQ](../advanced_config/parameter_reference.md#COM_ARM_RTL_REQ) sets the behaviour: `1` (the default) denies arming, `0` only warns as v1.18 did.

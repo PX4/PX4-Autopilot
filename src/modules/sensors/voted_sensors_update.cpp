@@ -450,19 +450,41 @@ void VotedSensorsUpdate::sensorsPoll(sensor_combined_s &raw)
 		if ((_accel_device_id[i] != 0) && imuEnabled(i)) {
 			status.accel_device_ids[i] = _accel_device_id[i];
 			status.accel_inconsistency_m_s_s[i] = _accel_diff[i].norm();
-			status.accel_health[i] = sensorHealth(_accel, i);
 			status.accel_priority[i] = _accel.voter.get_sensor_priority(i);
 		}
 
 		if ((_gyro_device_id[i] != 0) && imuEnabled(i)) {
 			status.gyro_device_ids[i] = _gyro_device_id[i];
 			status.gyro_inconsistency_rad_s[i] = _gyro_diff[i].norm();
-			status.gyro_health[i] = sensorHealth(_gyro, i);
 			status.gyro_priority[i] = _gyro.voter.get_sensor_priority(i);
 		}
 	}
 
 	status.timestamp = hrt_absolute_time();
+
+	const float time_step_s = math::constrain((status.timestamp - _last_status_timestamp) * 1e-6f, 0.f,
+				  kMaxInconsistencyTimeStepS);
+	_last_status_timestamp = status.timestamp;
+
+	_accel.inconsistency_cusum.update(status.accel_device_ids, status.accel_inconsistency_m_s_s,
+					  _param_sens_imu_inc_acc.get(), _param_sens_imu_inc_vel.get(), time_step_s);
+
+	_gyro.inconsistency_cusum.update(status.gyro_device_ids, status.gyro_inconsistency_rad_s,
+					 math::radians(_param_sens_imu_inc_rat.get()), math::radians(_param_sens_imu_inc_ang.get()), time_step_s);
+
+	for (int i = 0; i < MAX_SENSOR_COUNT; i++) {
+		status.accel_accumulated_error_m_s[i] = _accel.inconsistency_cusum.accumulatedError(i);
+		status.gyro_accumulated_error_rad[i] = _gyro.inconsistency_cusum.accumulatedError(i);
+
+		if (status.accel_device_ids[i] != 0) {
+			status.accel_health[i] = sensorHealth(_accel, i, status.accel_device_ids[i]);
+		}
+
+		if (status.gyro_device_ids[i] != 0) {
+			status.gyro_health[i] = sensorHealth(_gyro, i, status.gyro_device_ids[i]);
+		}
+	}
+
 	_sensors_status_imu_pub.publish(status);
 
 	if (_parameter_update) {
@@ -471,8 +493,20 @@ void VotedSensorsUpdate::sensorsPoll(sensor_combined_s &raw)
 	}
 }
 
-uint8_t VotedSensorsUpdate::sensorHealth(SensorData &sensor, uint8_t index)
+uint8_t VotedSensorsUpdate::sensorHealth(SensorData &sensor, uint8_t index, uint32_t device_id)
 {
+	if (sensor.inconsistency_cusum.faultDetected()) {
+		const uint32_t faulty_device_id = sensor.inconsistency_cusum.faultyDeviceId();
+
+		if (faulty_device_id == 0) {
+			return sensors_status_imu_s::HEALTH_DISAGREEMENT;
+		}
+
+		if (faulty_device_id == device_id) {
+			return sensors_status_imu_s::HEALTH_INCONSISTENT;
+		}
+	}
+
 	const bool validator_error = (sensor.voter.get_sensor_state(index) != DataValidator::ERROR_FLAG_NO_ERROR);
 
 	return validator_error ? sensors_status_imu_s::HEALTH_FAULTY : sensors_status_imu_s::HEALTH_OK;

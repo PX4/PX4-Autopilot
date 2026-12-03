@@ -58,10 +58,6 @@ static constexpr uint32_t kFaultBadAccVertical = (1u << 10);
 static constexpr uint32_t kAccelDeviceIdBase = 1000;
 static constexpr uint32_t kGyroDeviceIdBase = 2000;
 
-// far above the selector thresholds, so that a fault is flagged within a few cycles
-static constexpr float kGyroFaultInconsistency = 10.f; // rad/s
-static constexpr float kAccelFaultInconsistency = 100.f; // m/s^2
-
 // The test steps the selector itself on simulated time. No work queue is
 // started, so neither its scheduling nor its uORB callbacks run it.
 class EKF2SelectorTestable : public EKF2Selector
@@ -140,6 +136,8 @@ public:
 		for (uint8_t i = 0; i < imu_count; i++) {
 			_imu_status.accel_device_ids[i] = kAccelDeviceIdBase + i;
 			_imu_status.gyro_device_ids[i] = kGyroDeviceIdBase + i;
+			_imu_status.accel_health[i] = sensors_status_imu_s::HEALTH_OK;
+			_imu_status.gyro_health[i] = sensors_status_imu_s::HEALTH_OK;
 		}
 	}
 
@@ -310,43 +308,36 @@ TEST_F(EKF2SelectorTest, smallAdvantageIgnoredWithoutImuFault)
 	setImuCount(2);
 
 	EXPECT_FLOAT_EQ(lowestRelativeTestRatioOfSlightlyBetterInstance(), 0.f);
-	EXPECT_FALSE(selectorStatus().gyro_fault_detected);
-	EXPECT_FALSE(selectorStatus().accel_fault_detected);
 }
 
 // two gyros disagree: nothing tells which instance to leave, so any advantage counts
 TEST_F(EKF2SelectorTest, smallAdvantageCountsWithUnattributedGyroFault)
 {
 	setImuCount(2);
-	_imu_status.gyro_inconsistency_rad_s[0] = kGyroFaultInconsistency;
-	_imu_status.gyro_inconsistency_rad_s[1] = kGyroFaultInconsistency;
+	_imu_status.gyro_health[0] = sensors_status_imu_s::HEALTH_DISAGREEMENT;
+	_imu_status.gyro_health[1] = sensors_status_imu_s::HEALTH_DISAGREEMENT;
 
 	EXPECT_LT(lowestRelativeTestRatioOfSlightlyBetterInstance(), -0.5f);
-	EXPECT_TRUE(selectorStatus().gyro_fault_detected);
 }
 
 TEST_F(EKF2SelectorTest, smallAdvantageCountsWithUnattributedAccelFault)
 {
 	setImuCount(2);
-	_imu_status.accel_inconsistency_m_s_s[0] = kAccelFaultInconsistency;
-	_imu_status.accel_inconsistency_m_s_s[1] = kAccelFaultInconsistency;
+	_imu_status.accel_health[0] = sensors_status_imu_s::HEALTH_DISAGREEMENT;
+	_imu_status.accel_health[1] = sensors_status_imu_s::HEALTH_DISAGREEMENT;
 
 	EXPECT_LT(lowestRelativeTestRatioOfSlightlyBetterInstance(), -0.5f);
-	EXPECT_TRUE(selectorStatus().accel_fault_detected);
 }
 
 // the faulty gyro is known and neither instance uses it: no reason to leave the primary
 TEST_F(EKF2SelectorTest, smallAdvantageIgnoredWithFaultOnUnusedGyro)
 {
 	setImuCount(3);
-	_imu_status.gyro_inconsistency_rad_s[0] = 0.5f * kGyroFaultInconsistency;
-	_imu_status.gyro_inconsistency_rad_s[1] = 0.5f * kGyroFaultInconsistency;
-	_imu_status.gyro_inconsistency_rad_s[2] = kGyroFaultInconsistency;
+	_imu_status.gyro_health[2] = sensors_status_imu_s::HEALTH_INCONSISTENT;
 
 	EXPECT_FLOAT_EQ(lowestRelativeTestRatioOfSlightlyBetterInstance(), 0.f);
 
 	const estimator_selector_status_s status = selectorStatus();
-	EXPECT_TRUE(status.gyro_fault_detected);
 	EXPECT_TRUE(status.healthy[0]);
 	EXPECT_TRUE(status.healthy[1]);
 	EXPECT_EQ(status.primary_instance, 0);
@@ -356,12 +347,21 @@ TEST_F(EKF2SelectorTest, smallAdvantageIgnoredWithFaultOnUnusedGyro)
 TEST_F(EKF2SelectorTest, faultOnPrimaryGyroSwitchesAway)
 {
 	setImuCount(3);
-	_imu_status.gyro_inconsistency_rad_s[0] = kGyroFaultInconsistency;
-	_imu_status.gyro_inconsistency_rad_s[1] = 0.5f * kGyroFaultInconsistency;
-	_imu_status.gyro_inconsistency_rad_s[2] = 0.5f * kGyroFaultInconsistency;
+	_imu_status.gyro_health[0] = sensors_status_imu_s::HEALTH_INCONSISTENT;
 
 	const hrt_abstime switched_after = runUntilPrimary(1, 3_s, kGood, kGood);
 
 	EXPECT_EQ(primaryInstance(), 1);
-	EXPECT_LT(switched_after, 1_s);
+	EXPECT_LT(switched_after, 100_ms);
+}
+
+TEST_F(EKF2SelectorTest, faultOnPrimaryAccelSwitchesAway)
+{
+	setImuCount(3);
+	_imu_status.accel_health[0] = sensors_status_imu_s::HEALTH_INCONSISTENT;
+
+	const hrt_abstime switched_after = runUntilPrimary(1, 3_s, kGood, kGood);
+
+	EXPECT_EQ(primaryInstance(), 1);
+	EXPECT_LT(switched_after, 100_ms);
 }
