@@ -62002,7 +62002,7 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 
 ## Simulation In Hardware
 
-<div class="param-group" style="--param-count: 41">
+<div class="param-group" style="--param-count: 42">
 
 <div class="param">
 
@@ -62226,6 +62226,21 @@ and this parameter value is overridden at simulation startup.
 Reboot | minValue | maxValue | increment | default | unit | Read-Only
 --- | --- | --- | --- | --- | --- | ---
 &nbsp; | 0.0 |  |  | 2.0 | N | &nbsp;
+
+</div>
+
+<div class="param">
+
+### SIH_IMU_COUNT (`INT32`) {#SIH_IMU_COUNT}
+
+Number of simulated IMUs.
+
+Each IMU has its own noise. Failure injection instance 1 to 3 targets IMU 1 to 3.
+
+
+Reboot | minValue | maxValue | increment | default | unit | Read-Only
+--- | --- | --- | --- | --- | --- | ---
+&check; | 1 | 3 |  | 1 |  | &nbsp;
 
 </div>
 
