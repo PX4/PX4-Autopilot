@@ -48,11 +48,9 @@ void Gps::send(const uint64_t time)
 	sample.hacc = _gps_data.hacc;
 	sample.vacc = _gps_data.vacc;
 	sample.sacc = _gps_data.sacc;
-	sample.fix_type = _gps_data.fix_type;
-	sample.nsats = _gps_data.nsats;
-	sample.pdop = _gps_data.pdop;
-	sample.spoofed = _gps_data.spoofed;
-	sample.jammed = _gps_data.jammed;
+	sample.fix_type = _fix_type;
+	sample.nsats = _nsats;
+	sample.pdop = _pdop;
 
 	const auto &control_status = _ekf->control_status_flags();
 	_gps_data.usable = _checks.run(sample, control_status.armed, control_status.in_air, control_status.vehicle_at_rest);
@@ -101,17 +99,17 @@ void Gps::setVelocity(const Vector3f &vel)
 
 void Gps::setFixType(const int fix_type)
 {
-	_gps_data.fix_type = fix_type;
+	_fix_type = fix_type;
 }
 
 void Gps::setNumberOfSatellites(const int num_satellites)
 {
-	_gps_data.nsats = num_satellites;
+	_nsats = num_satellites;
 }
 
 void Gps::setPdop(const float pdop)
 {
-	_gps_data.pdop = pdop;
+	_pdop = pdop;
 }
 
 void Gps::setPositionRateNED(const Vector3f &rate)
@@ -149,13 +147,10 @@ gnssSample Gps::getDefaultGpsData()
 	gps_data.lat = 47.3566094;
 	gps_data.lon = 8.5190237;
 	gps_data.alt = 422.056f;
-	gps_data.fix_type = 3;
 	gps_data.hacc = 0.5f;
 	gps_data.vacc = 0.8f;
 	gps_data.sacc = 0.2f;
 	gps_data.vel.setZero();
-	gps_data.nsats = 16;
-	gps_data.pdop = 0.0f;
 
 	return gps_data;
 }
