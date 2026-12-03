@@ -306,7 +306,7 @@ bool Tailsitter::isFrontTransitionCompleted()
 
 	if (pitch <= PITCH_THRESHOLD_AUTO_TRANSITION_TO_FW) {
 		if (airspeed_triggers_transition) {
-			transition_to_fw = _attc->get_calibrated_airspeed() >= _param_vt_arsp_trans.get() ;
+			transition_to_fw = _attc->get_calibrated_airspeed() >= getTransitionAirspeed();
 
 		} else {
 			transition_to_fw = true;
@@ -319,10 +319,10 @@ bool Tailsitter::isFrontTransitionCompleted()
 void Tailsitter::blendThrottleAfterFrontTransition(float scale)
 {
 	// note: MC throttle is negative (as in negative z), while FW throttle is positive (positive x)
-	_v_att_sp->thrust_body[0] = scale * _v_att_sp->thrust_body[0] + (1.f - scale) * (-_last_thr_in_mc);
+	_v_att_sp->thrust_body[0] = math::lerp(-_last_thr_in_mc, _v_att_sp->thrust_body[0], scale);
 }
 
 void Tailsitter::blendThrottleBeginningBackTransition(float scale)
 {
-	_v_att_sp->thrust_body[2] = scale * _v_att_sp->thrust_body[2] + (1.f - scale) * (-_last_thr_in_fw_mode);
+	_v_att_sp->thrust_body[2] = math::lerp(-_last_thr_in_fw_mode, _v_att_sp->thrust_body[2], scale);
 }

@@ -32,6 +32,7 @@ PX4 supports Ethernet connectivity on [Pixhawk 5X-standard](https://github.com/p
 - [CUAV X25 EVO](../flight_controller/cuav_x25-evo.md)
 - [CUAV X25 SUPER](../flight_controller/cuav_x25-super.md)
 - [CUAV X25-MEGA](../flight_controller/cuav_x25-mega.md)
+- [CyberCraft CyberX-v10](../flight_controller/cyberx_v10.md)
 - [Holybro Pixhawk 5X](../flight_controller/pixhawk5x.md)
 - [Holybro Pixhawk 6X](../flight_controller/pixhawk6x.md)
 - [RaccoonLab FMUv6X Autopilot](../flight_controller/raccoonlab_fmu6x.md)
@@ -56,7 +57,8 @@ There is nothing "special" about the network configuration (other than perhaps t
 
 PX4 використовує модуль [netman](../modules/modules_system.md#netman) для застосування та оновлення налаштувань мережі.
 
-The default configuration first requests an IP address from DHCP, and if that fails will fallback to the default static address `10.41.10.2`.
+On most boards the default configuration first requests an IP address from DHCP, and if that fails will fallback to the default static address `10.41.10.2`.
+The ARK Electronics boards listed above use the static address `192.168.0.4` by default.
 You can explicitly set any static IP address (including the default address), to bypass the initial DHCP check and make the connection a little faster.
 
 :::info

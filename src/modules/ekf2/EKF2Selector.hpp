@@ -56,6 +56,8 @@
 #include <uORB/topics/vehicle_odometry.h>
 #include <uORB/topics/wind.h>
 
+#include "SensorInconsistencyCusum.hpp"
+
 #if CONSTRAINED_MEMORY
 # define EKF2_MAX_INSTANCES 2
 #else
@@ -76,6 +78,14 @@ public:
 
 	void RequestInstance(uint8_t instance) { _request_instance.store(instance); }
 
+protected:
+	/**
+	 * Run one selection cycle at the given time without rescheduling.
+	 *
+	 * @return false while no instance can be selected yet
+	 */
+	bool Update(const hrt_abstime now);
+
 private:
 	static constexpr uint8_t INVALID_INSTANCE{UINT8_MAX};
 
@@ -88,17 +98,17 @@ private:
 
 	void PrintInstanceChange(const uint8_t old_instance, uint8_t new_instance);
 
-	void PublishEstimatorSelectorStatus();
+	void PublishEstimatorSelectorStatus(const hrt_abstime now);
 	void PublishVehicleAttitude();
 	void PublishVehicleLocalPosition();
 	void PublishVehicleGlobalPosition();
 	void PublishVehicleOdometry();
 	void PublishWindEstimate();
 
-	bool SelectInstance(uint8_t instance);
+	bool SelectInstance(uint8_t instance, const hrt_abstime now);
 
 	// Update the error scores for all available instances
-	bool UpdateErrorScores();
+	bool UpdateErrorScores(const hrt_abstime now);
 
 	// Subscriptions (per estimator instance)
 	struct EstimatorInstance {
@@ -168,11 +178,9 @@ private:
 			      estimator_selector_status_s::combined_test_ratio[0]),
 		      "increase estimator_selector_status_s::combined_test_ratio size");
 
-	float _accumulated_gyro_error[IMU_STATUS_SIZE] {};
-	float _accumulated_accel_error[IMU_STATUS_SIZE] {};
+	SensorInconsistencyCusum<IMU_STATUS_SIZE> _gyro_inconsistency_cusum;
+	SensorInconsistencyCusum<IMU_STATUS_SIZE> _accel_inconsistency_cusum;
 	hrt_abstime _last_update_us{0};
-	bool _gyro_fault_detected{false};
-	bool _accel_fault_detected{false};
 
 	uint8_t _available_instances{0};
 	uint8_t _selected_instance{INVALID_INSTANCE};
