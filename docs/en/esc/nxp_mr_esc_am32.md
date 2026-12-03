@@ -59,7 +59,8 @@ Do not connect it to a 5V PWM source without a level shifter.
 
 To flash your MR-ESC-AM32, follow the steps in [Installing and configuring software tools](https://nxp-robotics.github.io/robotics-docs/platforms/mr-esc-am32-mcxa133/user-manual/installing-software-tools.html).
 
-After flashing, configure the ESC to match your motor and the input signal from the flight controller. Use any board that supports ESC passthrough.
+After flashing, configure the ESC to match your motor and the input signal from the flight controller.
+Use any board that supports ESC passthrough.
 
 ## PX4 Configuration
 
