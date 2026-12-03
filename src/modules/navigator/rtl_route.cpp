@@ -49,6 +49,11 @@
 #include <px4_platform_common/events.h>
 #include <systemlib/mavlink_log.h>
 
+using namespace time_literals;
+
+// The same interval as the evaluation before Return starts.
+static constexpr hrt_abstime ROUTE_EVALUATION_INTERVAL{2_s};
+
 void RTL::selectRoute(ReturnSelection &selection)
 {
 	const vehicle_status_s &vehicle_status = _vehicle_status_sub.get();
@@ -68,7 +73,7 @@ void RTL::selectRoute(ReturnSelection &selection)
 	selection.destination_type = DestinationType::DESTINATION_TYPE_CURRENT_POSITION;
 }
 
-void RTL::updateRoute(bool evaluation_due)
+void RTL::updateRoute()
 {
 	if (_rtl_type != RtlType::RTL_MISSION_SAFE_POINT_FOLLOW) {
 		return;
@@ -80,9 +85,10 @@ void RTL::updateRoute(bool evaluation_due)
 	// Idle on the ground, Return stays there, also if the land detector then reports a takeoff. Example: a vehicle
 	// lifted by hand.
 	const bool on_ground = _navigator->get_land_detected()->landed || follower.isIdle();
+	const bool evaluation_due = hrt_elapsed_time(&_route_status_time) > ROUTE_EVALUATION_INTERVAL;
 
 	// In the air, an upload replans at once, also above the goal, until the final descent; without a route Return
-	// plans at each evaluation. Example: new rally points while data still loads stop the vehicle until a route is found.
+	// plans every 2 s. Example: new rally points while data still loads stop the vehicle until a route is found.
 	const bool replan = had_route && !on_ground && !follower.isDescending() && !follower.plannedOn(mission);
 	const bool retry = !had_route && !on_ground && evaluation_due;
 
@@ -103,9 +109,23 @@ void RTL::updateRoute(bool evaluation_due)
 		follower.run(true);
 	}
 
-	if (retry && follower.plan().valid()) {
-		mavlink_log_info(_navigator->get_mavlink_log_pub(), "Return: mission route found\t");
-		events::send(events::ID("rtl_route_found"), events::Log::Info, "Return: mission route found");
+	// An upload is usually loaded and checked before the retry, so only a hold that the retry does not end is reported.
+	// Example: after a mission upload during Return the vehicle holds 2 s without a message, then flies the new route.
+	if (follower.plan().valid()) {
+		if (_route_hold_reported) {
+			_route_hold_reported = false;
+			mavlink_log_info(_navigator->get_mavlink_log_pub(), "Return: mission route found\t");
+			events::send(events::ID("rtl_route_found"), events::Log::Info, "Return: mission route found");
+		}
+
+	} else if (retry && !_route_hold_reported) {
+		_route_hold_reported = true;
+		mavlink_log_critical(_navigator->get_mavlink_log_pub(), "Return: no mission route, holding\t");
+		events::send(events::ID("rtl_route_unavailable"), {events::Log::Critical, events::LogInternal::Warning},
+			     "Return: no mission route, holding");
+		// A FailureReason number: the names would cost flash for one console line.
+		PX4_WARN("Return route unavailable: planner failure %d (0: inputs not ready)",
+			 static_cast<int>(follower.planFailure()));
 	}
 
 	publishRouteStatus();
@@ -127,4 +147,5 @@ void RTL::publishRouteStatus()
 				      ? static_cast<uint8_t>(plan.safe_point_index) : RTL_STATUS_NO_SAFE_POINT;
 	rtl_status.timestamp = hrt_absolute_time();
 	_rtl_status_pub.publish(rtl_status);
+	_route_status_time = rtl_status.timestamp;
 }
