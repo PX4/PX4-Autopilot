@@ -711,10 +711,10 @@ Matrix<Type, M, N> ones()
 	return m;
 }
 
-template<size_t M, size_t N>
-Matrix<float, M, N> nans()
+template<typename Type, size_t M, size_t N>
+Matrix<Type, M, N> nans()
 {
-	Matrix<float, M, N> m;
+	Matrix<Type, M, N> m;
 	m.setNaN();
 	return m;
 }
