@@ -254,7 +254,7 @@ It flies at the default cruise speed ([MPC_XY_CRUISE](../advanced_config/paramet
 
 :::
 
-See [Route-Following Return](../concept/mission_route_planning.md#route-following-return) for the details.
+See the [Quick Start](../concept/mission_route_planning.md#quick-start-return) for setup and tuning, and [Route-Following Return](../concept/mission_route_planning.md#route-following-return) for the details.
 
 ## Geofence Awareness {#geofence_awareness}
 
