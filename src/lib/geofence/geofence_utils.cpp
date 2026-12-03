@@ -384,6 +384,15 @@ bool PlannerPolygons::intersectsInsideOf(const PolygonInfo &poly,
 		case SegSegResult::Cross:
 			return true;
 
+		// The edge lies on the line of the test segment. If it ends inside the segment, check that corner too,
+		// e.g. where the segment runs along the edge and then on into the zone.
+		case SegSegResult::CollinearOverlap:
+			if (!collinearBetween(s_x, s_y, e_x, e_y, bx, by)) {
+				break;
+			}
+
+			[[fallthrough]];
+
 		// skip AInsideCD - a from this segment is b from the adjacent segment
 		case SegSegResult::BInsideCD:
 

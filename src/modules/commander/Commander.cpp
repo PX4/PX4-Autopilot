@@ -588,7 +588,7 @@ int Commander::custom_command(int argc, char *argv[])
 	if (!strcmp(argv[0], "poweroff")) {
 
 		bool ret = send_vehicle_command(vehicle_command_s::VEHICLE_CMD_PREFLIGHT_REBOOT_SHUTDOWN,
-						2.0f);
+						vehicle_command_s::REBOOT_SHUTDOWN_ACTION_SHUTDOWN);
 
 		return (ret ? 0 : 1);
 	}
@@ -1424,14 +1424,13 @@ Commander::handle_command(const vehicle_command_s &cmd)
 
 			const int param1 = cmd.param1;
 
-			if (param1 == 0) {
-				// 0: Do nothing for autopilot
+			if (param1 == vehicle_command_s::REBOOT_SHUTDOWN_ACTION_NONE) {
 				answer_command(cmd, vehicle_command_ack_s::VEHICLE_CMD_RESULT_ACCEPTED);
 
 #if defined(CONFIG_BOARDCTL_RESET)
 
-			} else if ((param1 == 1) && (!isArmed() || isTerminated()) && (px4_reboot_request(REBOOT_REQUEST, 400_ms) == 0)) {
-				// 1: Reboot autopilot
+			} else if ((param1 == vehicle_command_s::REBOOT_SHUTDOWN_ACTION_REBOOT) && (!isArmed() || isTerminated())
+				   && (px4_reboot_request(REBOOT_REQUEST, 400_ms) == 0)) {
 				answer_command(cmd, vehicle_command_ack_s::VEHICLE_CMD_RESULT_ACCEPTED);
 
 				while (1) { px4_usleep(1); }
@@ -1440,8 +1439,8 @@ Commander::handle_command(const vehicle_command_s &cmd)
 
 #if defined(BOARD_HAS_POWER_CONTROL)
 
-			} else if ((param1 == 2) && !isArmed() && (px4_shutdown_request(400_ms) == 0)) {
-				// 2: Shutdown autopilot
+			} else if ((param1 == vehicle_command_s::REBOOT_SHUTDOWN_ACTION_SHUTDOWN) && !isArmed()
+				   && (px4_shutdown_request(400_ms) == 0)) {
 				answer_command(cmd, vehicle_command_ack_s::VEHICLE_CMD_RESULT_ACCEPTED);
 
 				while (1) { px4_usleep(1); }
@@ -1450,13 +1449,25 @@ Commander::handle_command(const vehicle_command_s &cmd)
 
 #if defined(CONFIG_BOARDCTL_RESET)
 
-			} else if ((param1 == 3) && !isArmed() && (px4_reboot_request(REBOOT_TO_BOOTLOADER, 400_ms) == 0)) {
-				// 3: Reboot autopilot and keep it in the bootloader until upgraded.
+			} else if ((param1 == vehicle_command_s::REBOOT_SHUTDOWN_ACTION_REBOOT_TO_BOOTLOADER) && !isArmed()
+				   && (px4_reboot_request(REBOOT_TO_BOOTLOADER, 400_ms) == 0)) {
 				answer_command(cmd, vehicle_command_ack_s::VEHICLE_CMD_RESULT_ACCEPTED);
 
 				while (1) { px4_usleep(1); }
 
 #endif // CONFIG_BOARDCTL_RESET
+
+// The ROM bootloader writes any image, so a build that only boots signed images must not offer it.
+#if defined(CONFIG_BOARDCTL_RESET) && defined(BOARD_HAS_ISP_BOOTLOADER) && !defined(CONFIG_BOARD_SECUREBOOT)
+
+			} else if ((param1 == vehicle_command_s::REBOOT_SHUTDOWN_ACTION_REBOOT_TO_ROM_BOOTLOADER) && !isArmed()
+				   && (px4_reboot_request(REBOOT_TO_ISP, 400_ms) == 0)) {
+				// Refused while armed even with REBOOT_SHUTDOWN_CONDITIONS_FORCE, because the board drops off MAVLink until it is reset.
+				answer_command(cmd, vehicle_command_ack_s::VEHICLE_CMD_RESULT_ACCEPTED);
+
+				while (1) { px4_usleep(1); }
+
+#endif // CONFIG_BOARDCTL_RESET && BOARD_HAS_ISP_BOOTLOADER && !CONFIG_BOARD_SECUREBOOT
 
 			} else {
 				answer_command(cmd, vehicle_command_ack_s::VEHICLE_CMD_RESULT_DENIED);
@@ -2109,9 +2120,9 @@ void Commander::run()
 			_status_changed = true;
 		}
 
-		modeManagementUpdate();
-
 		const hrt_abstime now = hrt_absolute_time();
+
+		modeManagementUpdate(now);
 
 		const bool nav_state_or_failsafe_changed = handleModeIntentionAndFailsafe();
 
@@ -2673,17 +2684,23 @@ void Commander::checkAndInformReadyForTakeoff()
 #endif // CONFIG_ARCH_BOARD_PX4_SITL
 }
 
-void Commander::modeManagementUpdate()
+void Commander::modeManagementUpdate(hrt_abstime now)
 {
 	ModeManagement::UpdateRequest mode_management_update{};
-	_mode_management.update(_vehicle_status.vehicle_type, _vehicle_status.is_vtol, isArmed(),
-				_vehicle_status.nav_state_user_intention, mode_management_update);
+
+	// Without a land detector (UUV, spacecraft) vehicle_land_detected is never published and landed keeps its initial
+	// true. Such vehicles count as not landed, so the setpoint timeout of external modes applies while armed.
+	const bool landed = (_vehicle_land_detected.timestamp != 0) && _vehicle_land_detected.landed;
+
+	_mode_management.update(_vehicle_status.vehicle_type, _vehicle_status.is_vtol, isArmed(), landed,
+				_vehicle_status.nav_state_user_intention, _vehicle_status.nav_state, now, mode_management_update);
 
 	if (!isArmed() && mode_management_update.change_user_intended_nav_state) {
 		_user_mode_intention.change(mode_management_update.user_intended_nav_state);
 	}
 
-	if (mode_management_update.control_setpoint_update) {
+	// A setpoint timeout change needs the health checks to update mode_req_other right away
+	if (mode_management_update.control_setpoint_update || mode_management_update.setpoint_timeout_changed) {
 		_status_changed = true;
 	}
 }

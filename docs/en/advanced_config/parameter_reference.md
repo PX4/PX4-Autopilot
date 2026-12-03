@@ -394,7 +394,7 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 
 ## Actuator Outputs
 
-<div class="param-group" style="--param-count: 770">
+<div class="param-group" style="--param-count: 772">
 
 <div class="param">
 
@@ -1221,6 +1221,25 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 
 <div class="param">
 
+### PCA9685_CLK_FREQ (`INT32`) {#PCA9685_CLK_FREQ}
+
+<Badge type="warning" text="This parameter is only present on some boards." />
+
+Clock frequency of PCA9685.
+
+Frequency of the active clock source of the PCA9685: the internal oscillator
+or the external clock, depending on PCA9685_EXT_CLK.
+
+
+
+Reboot | minValue | maxValue | increment | default | unit | Read-Only
+--- | --- | --- | --- | --- | --- | ---
+&check; | 1000000 | 50000000 |  | 25000000 | Hz | &nbsp;
+
+</div>
+
+<div class="param">
+
 ### PCA9685_DIS1 (`INT32`) {#PCA9685_DIS1}
 
 <Badge type="warning" text="This parameter is only present on some boards." />
@@ -1596,7 +1615,32 @@ The integer refers to the I2C bus number where PCA9685 is connected.
 
 Reboot | minValue | maxValue | increment | default | unit | Read-Only
 --- | --- | --- | --- | --- | --- | ---
-&nbsp; | 0 | 10 |  | 0 |  | &nbsp;
+&check; | 0 | 10 |  | 0 |  | &nbsp;
+
+</div>
+
+<div class="param">
+
+### PCA9685_EXT_CLK (`INT32`) {#PCA9685_EXT_CLK}
+
+<Badge type="warning" text="This parameter is only present on some boards." />
+
+Use external clock for PCA9685.
+
+Use the clock on the EXTCLK pin instead of the internal oscillator.
+Without a clock on that pin there is no PWM output.
+EXTCLK is sticky: switching back to internal needs a power cycle of the PCA9685 board.
+
+
+
+**Values:**
+
+- `0`: Disabled
+- `1`: Enabled
+
+Reboot | minValue | maxValue | increment | default | unit | Read-Only
+--- | --- | --- | --- | --- | --- | ---
+&check; |  |  |  | Disabled (0) |  | &nbsp;
 
 </div>
 
@@ -28154,7 +28198,7 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 
 ## Commander
 
-<div class="param-group" style="--param-count: 76">
+<div class="param-group" style="--param-count: 77">
 
 <div class="param">
 
@@ -28472,6 +28516,26 @@ Has no effect if COM_ARMABLE is 0.
 Reboot | minValue | maxValue | increment | default | unit | Read-Only
 --- | --- | --- | --- | --- | --- | ---
 &check; |  |  |  | Disabled (0) |  | &nbsp;
+
+</div>
+
+<div class="param">
+
+### COM_ARM_RTL_REQ (`INT32`) {#COM_ARM_RTL_REQ}
+
+Require a Return destination to arm.
+
+Only used when RTL_TYPE is 5 (rally points only), where Return has no destination without a rally point. Set to 0 to only warn.
+
+
+**Values:**
+
+- `0`: Disabled
+- `1`: Enabled
+
+Reboot | minValue | maxValue | increment | default | unit | Read-Only
+--- | --- | --- | --- | --- | --- | ---
+&nbsp; |  |  |  | Enabled (1) |  | &nbsp;
 
 </div>
 
@@ -33172,12 +33236,12 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 
 Selector acceleration threshold.
 
-EKF2 selector acceleration error threshold for comparing accelerometers. Acceleration vector differences larger than this will result in accumulated velocity error.
+Acceleration difference between an accelerometer and the mean of the other accelerometers above which velocity error accumulates.
 
 
 Reboot | minValue | maxValue | increment | default | unit | Read-Only
 --- | --- | --- | --- | --- | --- | ---
-&nbsp; |  |  |  | 1.0 | m/s^2 | &nbsp;
+&nbsp; |  |  |  | 1.5 | m/s^2 | &nbsp;
 
 </div>
 
@@ -33192,7 +33256,7 @@ EKF2 selector maximum accumulated angular error threshold for comparing gyros. A
 
 Reboot | minValue | maxValue | increment | default | unit | Read-Only
 --- | --- | --- | --- | --- | --- | ---
-&nbsp; |  |  |  | 15.0 | deg | &nbsp;
+&nbsp; |  |  |  | 22.5 | deg | &nbsp;
 
 </div>
 
@@ -33202,12 +33266,12 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 
 Selector angular rate threshold.
 
-EKF2 selector angular rate error threshold for comparing gyros. Angular rate vector differences larger than this will result in accumulated angular error.
+Angular rate difference between a gyro and the mean of the other gyros above which angular error accumulates.
 
 
 Reboot | minValue | maxValue | increment | default | unit | Read-Only
 --- | --- | --- | --- | --- | --- | ---
-&nbsp; |  |  |  | 7.0 | deg/s | &nbsp;
+&nbsp; |  |  |  | 10.5 | deg/s | &nbsp;
 
 </div>
 
@@ -33215,14 +33279,14 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 
 ### EKF2_SEL_IMU_VEL (`FLOAT`) {#EKF2_SEL_IMU_VEL}
 
-Selector angular threshold.
+Selector velocity threshold.
 
 EKF2 selector maximum accumulated velocity threshold for comparing accelerometers. Accumulated velocity error larger than this will result in the sensor being declared faulty.
 
 
 Reboot | minValue | maxValue | increment | default | unit | Read-Only
 --- | --- | --- | --- | --- | --- | ---
-&nbsp; |  |  |  | 2.0 | m/s | &nbsp;
+&nbsp; |  |  |  | 3.0 | m/s | &nbsp;
 
 </div>
 
@@ -60414,15 +60478,16 @@ Models differ in range and FoV.
 
 **Values:**
 
-- `1`: TFMINI / TFMINI-S
+- `1`: TFMINI (discontinued)
 - `2`: ISTRA24
 - `3`: ISTRA24_100m
 - `4`: TFMINI Plus
+- `5`: TFMINI-S
 
 
 Reboot | minValue | maxValue | increment | default | unit | Read-Only
 --- | --- | --- | --- | --- | --- | ---
-&check; | 1 | 4 |  | 1 |  | &nbsp;
+&check; | 1 | 5 |  | 5 |  | &nbsp;
 
 </div>
 
@@ -61957,7 +62022,7 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 
 ## Simulation In Hardware
 
-<div class="param-group" style="--param-count: 41">
+<div class="param-group" style="--param-count: 42">
 
 <div class="param">
 
@@ -62181,6 +62246,21 @@ and this parameter value is overridden at simulation startup.
 Reboot | minValue | maxValue | increment | default | unit | Read-Only
 --- | --- | --- | --- | --- | --- | ---
 &nbsp; | 0.0 |  |  | 2.0 | N | &nbsp;
+
+</div>
+
+<div class="param">
+
+### SIH_IMU_COUNT (`INT32`) {#SIH_IMU_COUNT}
+
+Number of simulated IMUs.
+
+Each IMU has its own noise. Failure injection instance 1 to 3 targets IMU 1 to 3.
+
+
+Reboot | minValue | maxValue | increment | default | unit | Read-Only
+--- | --- | --- | --- | --- | --- | ---
+&check; | 1 | 3 |  | 1 |  | &nbsp;
 
 </div>
 
@@ -69874,7 +69954,7 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 
 Transition blending airspeed.
 
-Airspeed at which we can start blending both fw and mc controls. Set to 0 to disable.
+Calibrated airspeed at which we start blending down MC control in the transition to FW (FW control is always fully applied). Scaled by the square root of the weight ratio (WEIGHT_GROSS / WEIGHT_BASE), like VT_ARSP_TRANS. Set >= VT_ARSP_TRANS to keep MC control fully active up to transition airspeed. If airspeed is not measured, we assume constant acceleration from 0 m/s (start of transition) to VT_ARSP_TRANS (after VT_F_TR_OL_TM).
 
 
 Reboot | minValue | maxValue | increment | default | unit | Read-Only
@@ -69889,7 +69969,7 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 
 Transition airspeed.
 
-Airspeed at which we can switch to fw mode
+Calibrated airspeed at which the front transition can complete. Scaled by the square root of the weight ratio (WEIGHT_GROSS / WEIGHT_BASE).
 
 
 Reboot | minValue | maxValue | increment | default | unit | Read-Only
@@ -70225,9 +70305,9 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 
 ### VT_F_TRANS_DUR (`FLOAT`) {#VT_F_TRANS_DUR}
 
-Duration of a front transition.
+Front transition tilt or pitch-down duration.
 
-Time in seconds used for a transition
+Tiltrotor: time to tilt the rotors from VT_TILT_MC to VT_TILT_TRANS. Tailsitter: time to pitch down by 90 degrees. Not used by standard VTOL.
 
 
 Reboot | minValue | maxValue | increment | default | unit | Read-Only

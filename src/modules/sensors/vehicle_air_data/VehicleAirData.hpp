@@ -97,6 +97,7 @@ private:
 	void UpdateStatus();
 	bool UpdateRelativeCalibrations(hrt_abstime time_now_us);
 	bool BaroGNSSAltitudeOffset();
+	bool CalibrateToAltitude(float target_altitude);
 
 	static constexpr int MAX_SENSOR_COUNT = 4;
 
@@ -149,6 +150,7 @@ private:
 	bool _last_status_baro_fault{false};
 	bool _armed{false};
 	bool _external_altitude_set{false};
+	float _external_altitude{NAN};
 
 	bool _relative_calibration_done{false};
 	bool _baro_gnss_calibration_done{false};
