@@ -884,10 +884,8 @@ void DShot::handle_configure_actuator(const vehicle_command_s &command)
 
 	if (function >= (int)OutputFunction::Motor1 && function < ((int)OutputFunction::Motor1 + DSHOT_MAXIMUM_CHANNELS)) {
 		for (int i = 0; i < DSHOT_MAXIMUM_CHANNELS; ++i) {
-			// A command for a motor this driver does not output is never sent, so it would never finish and
-			// would block every later command.
-			if ((int)_mixing_output.outputFunction(i) == function && motor_index_from_output(i) >= 0) {
-				motor_index = motor_index_from_output(i);
+			if ((int)_mixing_output.outputFunction(i) == function && _mixing_output.isMotor(i)) {
+				motor_index = (int)_mixing_output.outputFunction(i) - (int)OutputFunction::Motor1;
 			}
 		}
 	}
@@ -1086,6 +1084,8 @@ void DShot::mixerChanged()
 
 bool DShot::initialize_dshot()
 {
+	uint32_t dshot_timer_channels = 0;  // Channels on DShot-enabled timers
+
 	// Iterate through timers to determine DShot frequency and BDShot channels
 	for (uint8_t timer_index = 0; timer_index < MAX_IO_TIMERS; timer_index++) {
 
@@ -1129,7 +1129,7 @@ bool DShot::initialize_dshot()
 			}
 
 			_dshot_frequency = freq;
-			_dshot_timer_channels |= timer_channels;
+			dshot_timer_channels |= timer_channels;
 
 			if (is_bdshot) {
 				_bdshot_timer_channels |= timer_channels;
@@ -1137,9 +1137,16 @@ bool DShot::initialize_dshot()
 		}
 	}
 
-	if (_dshot_timer_channels == 0) {
+	if (dshot_timer_channels == 0) {
 		PX4_INFO("No channels configured");
 		return false;
+	}
+
+	// The outputs on the other timers belong to pwm_out, which disables the DShot timers in turn.
+	for (int i = 0; i < DSHOT_MAXIMUM_CHANNELS; i++) {
+		if (!(dshot_timer_channels & (1u << i))) {
+			_mixing_output.disableFunction(i);
+		}
 	}
 
 	return true;
