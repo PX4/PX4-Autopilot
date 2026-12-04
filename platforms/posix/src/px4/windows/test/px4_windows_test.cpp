@@ -2546,6 +2546,22 @@ void test_files()
 	      "returned %d, errno %d", renamed_file_onto_dir, errno);
 	unlink(fresh.c_str());
 
+	write_file(from, "open");
+	const int open_from = open(from.c_str(), O_RDONLY);
+	errno = 0;
+	const int renamed_open = rename(from.c_str(), to.c_str());
+	const int renamed_open_errno = errno;
+	close(open_from);
+	KNOWN("rename() of an open file", renamed_open == 0, "fails with errno %d: Windows keeps an open file's name",
+	      renamed_open_errno);
+
+	if (renamed_open != 0) {
+		CHECK("rename() of an open file fails with EBUSY", renamed_open_errno == EBUSY, "errno %d", renamed_open_errno);
+	}
+
+	unlink(from.c_str());
+	unlink(to.c_str());
+
 	write_file(to, "new");
 	const int truncate_result = truncate(to.c_str(), 1);
 	CHECK("truncate()", truncate_result == 0 && read_file(to) == "n", "returned %d", truncate_result);

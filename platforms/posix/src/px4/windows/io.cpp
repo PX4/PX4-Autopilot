@@ -91,9 +91,14 @@ int set_errno_from_win32(DWORD error)
 		break;
 
 	case ERROR_LOCK_VIOLATION:
-	case ERROR_SHARING_VIOLATION:
 	case ERROR_IO_PENDING:
 		errno = EWOULDBLOCK;
+		break;
+
+	case ERROR_SHARING_VIOLATION:
+		// Another descriptor has the file open (POSIX allows EBUSY for a file
+		// that is in use, for example in rename() and unlink())
+		errno = EBUSY;
 		break;
 
 	case ERROR_INVALID_HANDLE:
