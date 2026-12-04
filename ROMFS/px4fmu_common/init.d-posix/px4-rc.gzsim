@@ -43,11 +43,32 @@ else
 	exit 1
 fi
 
-# Start the gz sim server in the background (gz_server_pid: its process)
-start_gz_server() {
-	${gz_command} ${gz_sub_command} --verbose=${GZ_VERBOSE:=1} -r -s "${PX4_GZ_WORLDS}/${PX4_GZ_WORLD}.sdf" &
-	gz_server_pid=$!
-}
+# The model to spawn, unless PX4 attaches to an existing one (PX4_GZ_MODEL_NAME)
+if [ -n "${PX4_SIM_MODEL#*gz_}" ] && [ -z "${PX4_GZ_MODEL_NAME}" ]; then
+	MODEL_NAME="${PX4_SIM_MODEL#*gz_}"
+	MODEL_NAME_INSTANCE="${MODEL_NAME}_${px4_instance}"
+
+	sdf_pose_str=""
+
+	if [ -n "${PX4_GZ_MODEL_POSE}" ]; then
+		pose_x=$(echo "${PX4_GZ_MODEL_POSE}" | awk -F',' '{print $1}')
+		pose_y=$(echo "${PX4_GZ_MODEL_POSE}" | awk -F',' '{print $2}')
+		pose_z=$(echo "${PX4_GZ_MODEL_POSE}" | awk -F',' '{print $3}')
+		pose_roll=$(echo "${PX4_GZ_MODEL_POSE}" | awk -F',' '{print $4}')
+		pose_pitch=$(echo "${PX4_GZ_MODEL_POSE}" | awk -F',' '{print $5}')
+		pose_yaw=$(echo "${PX4_GZ_MODEL_POSE}" | awk -F',' '{print $6}')
+
+		pose_x=${pose_x:-0}
+		pose_y=${pose_y:-0}
+		pose_z=${pose_z:-0}
+		pose_roll=${pose_roll:-0}
+		pose_pitch=${pose_pitch:-0}
+		pose_yaw=${pose_yaw:-0}
+
+		sdf_pose_str="<pose> ${pose_x} ${pose_y} ${pose_z} ${pose_roll} ${pose_pitch} ${pose_yaw} </pose>"
+		echo "INFO  [init] Gazebo model pose: ${pose_x} ${pose_y} ${pose_z} ${pose_roll} ${pose_pitch} ${pose_yaw}"
+	fi
+fi
 
 # If not standalone launch the world
 if [ -z "${PX4_GZ_STANDALONE}" ]; then
@@ -60,7 +81,27 @@ if [ -z "${PX4_GZ_STANDALONE}" ]; then
 
 		echo "INFO  [init] Starting gazebo with world: ${PX4_GZ_WORLDS}/${PX4_GZ_WORLD}.sdf"
 
-		start_gz_server
+		gz_world_file="${PX4_GZ_WORLDS}/${PX4_GZ_WORLD}.sdf"
+
+		# Windows: a model spawned into a running world makes gz-sim 8 restart
+		# its PostUpdate worker threads, which then all write to gz-common 5's
+		# console at once. That console is not thread-safe, and in the MSVC
+		# builds from conda-forge the race can crash the gz sim server. The
+		# systems of a model that is in the world file start together with the
+		# world's own, so put the model into a copy of the world file instead.
+		case "$(uname -s)" in
+		MINGW*|MSYS*)
+			if [ -n "${MODEL_NAME_INSTANCE}" ] && [ -f "${gz_world_file}" ]; then
+				gz_world_file="$(cygpath -m "${PWD}")/${PX4_GZ_WORLD}_${MODEL_NAME_INSTANCE}.sdf"
+				PX4_GZ_INCLUDE="<include> <name>${MODEL_NAME_INSTANCE}</name> <uri>file://${PX4_GZ_MODELS}/${MODEL_NAME}/model.sdf</uri> ${sdf_pose_str} </include>" \
+					awk '{ i = index($0, "</world>"); if (i > 0) { $0 = substr($0, 1, i - 1) ENVIRON["PX4_GZ_INCLUDE"] substr($0, i) } print }' \
+					"${PX4_GZ_WORLDS}/${PX4_GZ_WORLD}.sdf" > "${gz_world_file}"
+				model_in_world=1
+			fi
+			;;
+		esac
+
+		${gz_command} ${gz_sub_command} --verbose=${GZ_VERBOSE:=1} -r -s "${gz_world_file}" &
 
 		if [ -z "${HEADLESS}" ]; then
 			echo "INFO  [init] Starting gz gui"
@@ -92,38 +133,31 @@ check_scene_info() {
 	fi
 }
 
-wait_for_world() {
-	ATTEMPTS=30
-	while [ $ATTEMPTS -gt 0 ]; do
-		if check_scene_info; then
-			echo "INFO  [init] Gazebo world is ready"
-			break
-		fi
+ATTEMPTS=30
+while [ $ATTEMPTS -gt 0 ]; do
+	if check_scene_info; then
+		echo "INFO  [init] Gazebo world is ready"
+		break
+	fi
+	ATTEMPTS=$((ATTEMPTS-1))
+	if [ $ATTEMPTS -eq 0 ]; then
+		echo "ERROR [init] Timed out waiting for Gazebo world"
+		exit 1
+	fi
+	echo "INFO  [init] Waiting for Gazebo world..."
+	sleep 1
+done
+
+# Windows: wait for the world to publish its clock, i.e. to run, before a
+# model is spawned into it (gz-sim 8 from conda-forge).
+case "$(uname -s)" in
+MINGW*|MSYS*)
+	ATTEMPTS=10
+	while [ -z "${model_in_world}" ] && [ $ATTEMPTS -gt 0 ] && ! ${gz_command} topic -e -d 2 -t "/world/${PX4_GZ_WORLD}/clock" 2>/dev/null | grep -q "sim"; do
 		ATTEMPTS=$((ATTEMPTS-1))
-		if [ $ATTEMPTS -eq 0 ]; then
-			echo "ERROR [init] Timed out waiting for Gazebo world"
-			return 1
-		fi
-		echo "INFO  [init] Waiting for Gazebo world..."
-		sleep 1
 	done
-
-	# Windows: wait for the world to publish its clock, i.e. to run, before a
-	# model is spawned (gz-sim 8 from conda-forge, see the spawn below).
-	case "$(uname -s)" in
-	MINGW*|MSYS*)
-		ATTEMPTS=10
-		while [ $ATTEMPTS -gt 0 ] && ! ${gz_command} topic -e -d 2 -t "/world/${PX4_GZ_WORLD}/clock" 2>/dev/null | grep -q "sim"; do
-			ATTEMPTS=$((ATTEMPTS-1))
-		done
-		;;
-	esac
-	return 0
-}
-
-if ! wait_for_world; then
-	exit 1
-fi
+	;;
+esac
 
 # World is ready, check if custom location is provided
 if [ -n "${PX4_HOME_LAT}" ] || [ -n "${PX4_HOME_LON}" ] || [ -n "${PX4_HOME_ALT}" ]; then
@@ -142,68 +176,22 @@ fi
 
 # Start gz_bridge - either spawn a model or connect to existing one
 if [ -n "${PX4_SIM_MODEL#*gz_}" ] && [ -z "${PX4_GZ_MODEL_NAME}" ]; then
-	# Spawn a model
-	MODEL_NAME="${PX4_SIM_MODEL#*gz_}"
-	MODEL_NAME_INSTANCE="${MODEL_NAME}_${px4_instance}"
+	# Spawn a model (MODEL_NAME_INSTANCE and its pose: see above), unless it is
+	# already in the world (Windows)
+	if [ -z "${model_in_world}" ]; then
+		echo "INFO  [init] Spawning Gazebo model"
 
-	sdf_pose_str=""
+		# include the actual SDF in this one, containing the pose if given
+		sdf_str="<sdf version=\"1.6\"> <include> <uri>file://${PX4_GZ_MODELS}/${MODEL_NAME}/model.sdf</uri> ${sdf_pose_str} </include> </sdf>"
 
-	if [ -n "${PX4_GZ_MODEL_POSE}" ]; then
-		pose_x=$(echo "${PX4_GZ_MODEL_POSE}" | awk -F',' '{print $1}')
-		pose_y=$(echo "${PX4_GZ_MODEL_POSE}" | awk -F',' '{print $2}')
-		pose_z=$(echo "${PX4_GZ_MODEL_POSE}" | awk -F',' '{print $3}')
-		pose_roll=$(echo "${PX4_GZ_MODEL_POSE}" | awk -F',' '{print $4}')
-		pose_pitch=$(echo "${PX4_GZ_MODEL_POSE}" | awk -F',' '{print $5}')
-		pose_yaw=$(echo "${PX4_GZ_MODEL_POSE}" | awk -F',' '{print $6}')
-
-		pose_x=${pose_x:-0}
-		pose_y=${pose_y:-0}
-		pose_z=${pose_z:-0}
-		pose_roll=${pose_roll:-0}
-		pose_pitch=${pose_pitch:-0}
-		pose_yaw=${pose_yaw:-0}
-
-		sdf_pose_str="<pose> ${pose_x} ${pose_y} ${pose_z} ${pose_roll} ${pose_pitch} ${pose_yaw} </pose>"
-		echo "INFO  [init] Gazebo model pose: ${pose_x} ${pose_y} ${pose_z} ${pose_roll} ${pose_pitch} ${pose_yaw}"
-	fi
-
-	echo "INFO  [init] Spawning Gazebo model"
-
-	# include the actual SDF in this one, containing the pose if given
-	sdf_str="<sdf version=\"1.6\"> <include> <uri>file://${PX4_GZ_MODELS}/${MODEL_NAME}/model.sdf</uri> ${sdf_pose_str} </include> </sdf>"
-
-	spawn_model() {
+		# Spawn model
 		${gz_command} service -s "/world/${PX4_GZ_WORLD}/create" --reqtype gz.msgs.EntityFactory \
 				--reptype gz.msgs.Boolean --timeout 5000 \
 				--req "name: \"${MODEL_NAME_INSTANCE}\", allow_renaming: false, sdf: '${sdf_str}'" > /dev/null 2>&1
 
 		# Wait for model to spawn
 		sleep 1
-	}
-
-	# Spawn model
-	spawn_model
-
-	# Windows: a model with its own systems makes gz-sim restart its PostUpdate
-	# worker threads, which then all write to gz-common's console at the same
-	# time. That console is not thread-safe, and with gz-sim 8 from conda-forge
-	# the race can end the gz sim server. If it did, start it again and respawn.
-	case "$(uname -s)" in
-	MINGW*|MSYS*)
-		SPAWN_ATTEMPTS=3
-		sleep 2
-		while [ -n "${gz_server_pid}" ] && [ $SPAWN_ATTEMPTS -gt 0 ] && ! kill -0 "${gz_server_pid}" 2>/dev/null; do
-			SPAWN_ATTEMPTS=$((SPAWN_ATTEMPTS-1))
-			echo "WARN  [init] Gazebo server stopped while spawning the model, starting it again"
-			start_gz_server
-			if ! wait_for_world; then
-				exit 1
-			fi
-			spawn_model
-			sleep 2
-		done
-		;;
-	esac
+	fi
 
 	# Start gz_bridge
 	if ! gz_bridge start -w "${PX4_GZ_WORLD}" -n "${MODEL_NAME_INSTANCE}"; then
