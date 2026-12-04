@@ -394,6 +394,7 @@ void ModeManagement::checkNewRegistrations(UpdateRequest &update_request)
 				if (request.register_mode_executor && request.activate_mode_immediately && nav_mode_id != -1) {
 					update_request.change_user_intended_nav_state = true;
 					update_request.user_intended_nav_state = nav_mode_id;
+					update_request.allow_change_while_armed = false;
 				}
 			}
 		}
@@ -403,7 +404,7 @@ void ModeManagement::checkNewRegistrations(UpdateRequest &update_request)
 	}
 }
 
-void ModeManagement::checkUnregistrations(uint8_t user_intended_nav_state, UpdateRequest &update_request)
+void ModeManagement::checkUnregistrations(bool armed, uint8_t user_intended_nav_state, UpdateRequest &update_request)
 {
 	unregister_ext_component_s request;
 	int max_updates = 5;
@@ -419,15 +420,36 @@ void ModeManagement::checkUnregistrations(uint8_t user_intended_nav_state, Updat
 		}
 
 		if (request.mode_id != -1) {
+			const uint8_t fallback_nav_state = _modes.valid(request.mode_id)
+							   ? _modes.mode(request.mode_id).fallback_nav_state : Modes::Mode::NAV_STATE_NONE;
+
 			if (_modes.removeExternalMode(request.mode_id, request.name)) {
 				removeModeExecutor(request.mode_executor_id);
 				// else: if the mode was already removed (due to a timeout), the executor was also removed already
 			}
 
-			// If the removed mode is currently active, switch to Hold
+			// If the removed mode is selected:
+			// - armed with a fallback mode and no failsafe action: switch to the fallback mode
+			// - otherwise: request Hold. Commander only applies it while disarmed; while armed the failsafe reacts to
+			//   the removed mode.
 			if (user_intended_nav_state == request.mode_id) {
 				update_request.change_user_intended_nav_state = true;
-				update_request.user_intended_nav_state = vehicle_status_s::NAVIGATION_STATE_AUTO_LOITER;
+
+				if (armed && fallback_nav_state != Modes::Mode::NAV_STATE_NONE && !_failsafe_action_active) {
+					/* EVENT
+					 * @description
+					 * The application running the mode shut it down while it was selected.
+					 * The mode registered a fallback mode, which is used instead of the failsafe action.
+					 */
+					events::send(events::ID("commander_mode_fallback_unregistered"), events::Log::Warning,
+						     "External mode unregistered, switching to its fallback mode");
+					update_request.user_intended_nav_state = fallback_nav_state;
+					update_request.allow_change_while_armed = true;
+
+				} else {
+					update_request.user_intended_nav_state = vehicle_status_s::NAVIGATION_STATE_AUTO_LOITER;
+					update_request.allow_change_while_armed = false;
+				}
 			}
 		}
 	}
@@ -483,7 +505,7 @@ void ModeManagement::update(uint8_t vehicle_type, bool is_vtol, bool armed, bool
 		// As we're disarmed we can use the user intended mode, as no failsafe will be active.
 		// Note that this might not be true if COM_MODE_ARM_CHK is set
 		checkNewRegistrations(update_request);
-		checkUnregistrations(user_intended_nav_state, update_request);
+		checkUnregistrations(armed, user_intended_nav_state, update_request);
 	}
 
 	checkConfigOverrides();

@@ -22,7 +22,7 @@ bool activate_mode_immediately     # switch to the registered mode (can only be 
 bool not_user_selectable           # mode cannot be selected by the user
 bool request_offboard_setpoints    # set to true if the registered mode wants to receive offboard trajectory setpoints via MAVLink
 
-bool enable_fallback_mode          # set to true to switch to fallback_mode if the mode becomes unresponsive or stops sending setpoints within its setpoint timeout while active (instead of the failsafe action). Cannot be combined with enable_replace_internal_mode, which falls back to the replaced mode
+bool enable_fallback_mode          # set to true to switch to fallback_mode if the mode, while active, becomes unresponsive, stops sending setpoints within its setpoint timeout, or unregisters while armed (instead of the failsafe action). Cannot be combined with enable_replace_internal_mode, which falls back to the replaced mode
 uint8 fallback_mode                # vehicle_status::NAVIGATION_STATE_*
 
 uint8 ORB_QUEUE_LENGTH = 2

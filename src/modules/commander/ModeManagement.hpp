@@ -216,7 +216,7 @@ private:
 	void checkSetpointTimeout(bool armed, bool landed, uint8_t user_intended_nav_state, uint8_t nav_state,
 				  hrt_abstime now, UpdateRequest &update_request);
 	void checkNewRegistrations(UpdateRequest &update_request);
-	void checkUnregistrations(uint8_t user_intended_nav_state, UpdateRequest &update_request);
+	void checkUnregistrations(bool armed, uint8_t user_intended_nav_state, UpdateRequest &update_request);
 	void checkConfigOverrides();
 	void checkFallbackAndHandover(uint8_t user_intended_nav_state, UpdateRequest &update_request);
 

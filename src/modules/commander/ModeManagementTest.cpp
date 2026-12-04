@@ -574,6 +574,43 @@ register_ext_component_reply_s registerMode(ModeManagement &mode_management, hrt
 	return reply;
 }
 
+// Allows mode updates while armed (COM_MODE_ARM_CHK) for the lifetime of the object. Parameters outlive a test,
+// so the destructor resets it, also when an assertion ends the test early.
+class AllowModeUpdatesWhileArmed
+{
+public:
+	AllowModeUpdatesWhileArmed()
+	{
+		const int32_t allow = 1;
+		param_set(_param, &allow);
+	}
+
+	~AllowModeUpdatesWhileArmed() { param_reset(_param); }
+
+	AllowModeUpdatesWhileArmed(const AllowModeUpdatesWhileArmed &) = delete;
+	AllowModeUpdatesWhileArmed &operator=(const AllowModeUpdatesWhileArmed &) = delete;
+
+private:
+	const param_t _param{param_find("COM_MODE_ARM_CHK")};
+};
+
+ModeManagement::UpdateRequest unregisterMode(ModeManagement &mode_management, bool armed,
+		const register_ext_component_reply_s &reply, const char *name, hrt_abstime now)
+{
+	unregister_ext_component_s unregister{};
+	unregister.timestamp = hrt_absolute_time();
+	snprintf(unregister.name, sizeof(unregister.name), "%s", name);
+	unregister.arming_check_id = reply.arming_check_id;
+	unregister.mode_id = reply.mode_id;
+	unregister.mode_executor_id = -1;
+	uORB::Publication<unregister_ext_component_s> unregister_pub{ORB_ID(unregister_ext_component)};
+	unregister_pub.publish(unregister);
+
+	ModeManagement::UpdateRequest update_request{};
+	mode_management.update(kVehicleType, kIsVtol, armed, kLanded, reply.mode_id, reply.mode_id, now, update_request);
+	return update_request;
+}
+
 register_ext_component_request_s modeRequest(const char *name, uint64_t request_id)
 {
 	register_ext_component_request_s request{};
@@ -813,4 +850,49 @@ TEST(ModeManagementTest, FallbackRejectedForReplacementMode)
 	// THEN: the registration is rejected
 	EXPECT_FALSE(reply.success);
 	EXPECT_EQ(reply.mode_id, -1);
+}
+
+TEST(ModeManagementTest, FallbackOnUnregistrationWhileArmed)
+{
+	// GIVEN: mode updates allowed while armed, and an active external mode registered with Position as fallback mode
+	const AllowModeUpdatesWhileArmed allow_mode_updates_while_armed;
+	ExternalChecks external_checks;
+	ModeManagement mode_management{external_checks};
+	register_ext_component_request_s request = modeRequest("unregistered armed mode", 1010);
+	request.enable_fallback_mode = true;
+	request.fallback_mode = vehicle_status_s::NAVIGATION_STATE_POSCTL;
+	const register_ext_component_reply_s reply = registerMode(mode_management, kStartTime, request);
+	ASSERT_TRUE(reply.success);
+	ASSERT_TRUE(modeValid(reply.mode_id));
+
+	// WHEN: the application unregisters the mode while armed
+	const ModeManagement::UpdateRequest update_request = unregisterMode(mode_management, true, reply,
+			"unregistered armed mode", kStartTime + kUpdateInterval);
+
+	// THEN: a switch to the fallback mode is requested, also while armed
+	EXPECT_TRUE(update_request.change_user_intended_nav_state);
+	EXPECT_TRUE(update_request.allow_change_while_armed);
+	EXPECT_EQ(update_request.user_intended_nav_state, vehicle_status_s::NAVIGATION_STATE_POSCTL);
+}
+
+TEST(ModeManagementTest, HoldOnUnregistrationWhileDisarmed)
+{
+	// GIVEN: a selected external mode registered with Position as fallback mode, while disarmed
+	ExternalChecks external_checks;
+	ModeManagement mode_management{external_checks};
+	register_ext_component_request_s request = modeRequest("unregistered disarmed mode", 1011);
+	request.enable_fallback_mode = true;
+	request.fallback_mode = vehicle_status_s::NAVIGATION_STATE_POSCTL;
+	const register_ext_component_reply_s reply = registerMode(mode_management, kStartTime, request);
+	ASSERT_TRUE(reply.success);
+	ASSERT_TRUE(modeValid(reply.mode_id));
+
+	// WHEN: the application unregisters the mode
+	const ModeManagement::UpdateRequest update_request = unregisterMode(mode_management, false, reply,
+			"unregistered disarmed mode", kStartTime + kUpdateInterval);
+
+	// THEN: Hold is selected as before, the fallback mode only replaces the failsafe in flight
+	EXPECT_TRUE(update_request.change_user_intended_nav_state);
+	EXPECT_FALSE(update_request.allow_change_while_armed);
+	EXPECT_EQ(update_request.user_intended_nav_state, vehicle_status_s::NAVIGATION_STATE_AUTO_LOITER);
 }

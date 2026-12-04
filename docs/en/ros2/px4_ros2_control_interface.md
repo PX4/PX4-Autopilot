@@ -768,6 +768,8 @@ An external mode can define which mode PX4 switches to when it stops:
 
 - **Fallback mode**: set with the registration request ([RegisterExtComponentRequest](../msg_docs/RegisterExtComponentRequest.md) fields `enable_fallback_mode`, `fallback_mode`).
   PX4 switches to this mode when the external mode crashes, becomes unresponsive or stops sending setpoints within its setpoint timeout while it is selected, instead of triggering a failsafe.
+  It also switches to this mode when the external mode unregisters while it is selected and the vehicle is armed, which is only possible with [COM_MODE_ARM_CHK](../advanced_config/parameter_reference.md#COM_MODE_ARM_CHK) enabled.
+  While disarmed, an unregistering mode switches to [Hold mode](../flight_modes_mc/hold.md) as without a fallback mode.
   If the fallback mode cannot run, the failsafe is triggered as without a fallback mode.
   A mode that [replaces an internal mode](#replacing-an-internal-mode) always falls back to the internal one and cannot register a fallback mode.
   While a failsafe action is active, the failsafe defines the mode and the fallback mode is not used.
