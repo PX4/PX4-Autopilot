@@ -63,7 +63,7 @@ namespace mission_route
 class GeofencePathChecker final : public PathChecker
 {
 public:
-	/** Rally points are checked at the given height above them, where a Return arrives. */
+	/** Check the rally point's landing altitude and the arrival height above it. */
 	explicit GeofencePathChecker(Geofence &geofence, float safe_point_arrival_height_m = 0.f) :
 		_geofence(geofence), _safe_point_arrival_height_m(safe_point_arrival_height_m) {}
 
