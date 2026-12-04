@@ -129,6 +129,10 @@ private:
                                     uint8_t(1U << request.getIfaceIndex()) :
                                     uint8_t(TransferSender::AllIfacesMask));
 
+            // Answering in the request's format: a node that asks in CAN FD decodes CAN FD, and one that asks
+            // in classic CAN may decode nothing else, even on a CAN FD bus
+            publisher_.allowCanFd(request.isCanFd());
+
             const int res = publisher_.publish(response, TransferTypeServiceResponse, request.getSrcNodeID(),
                                                request.getTransferID());
             if (res < 0)

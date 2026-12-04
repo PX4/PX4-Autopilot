@@ -1,6 +1,6 @@
 /*
- * CAN FD transport: frame layout, multi-frame padding and CRC, decoding by frame format, and publishers that
- * send each interface the format it runs.
+ * CAN FD transport: frame layout, multi-frame padding and CRC, decoding by frame format, publishers that
+ * send each interface the format it runs, and service responses in the format of their request.
  */
 
 #include <gtest/gtest.h>
@@ -13,8 +13,11 @@
 #include <uavcan/transport/transfer_sender.hpp>
 #include <uavcan/transport/crc.hpp>
 #include <uavcan/node/publisher.hpp>
+#include <uavcan/node/service_server.hpp>
+#include <uavcan/util/method_binder.hpp>
 #include <uavcan/equipment/esc/RawCommand.hpp>
 #include <uavcan/protocol/debug/LogMessage.hpp>
+#include <root_ns_a/StringService.hpp>
 #include "transfer_test_helpers.hpp"
 #include "can/can.hpp"
 #include "../protocol/helpers.hpp"
@@ -325,6 +328,79 @@ TEST(CanFd, EachInterfaceGetsItsFormat)
     ASSERT_LE(0, pub.broadcast(raw));
     EXPECT_EQ(3U, driver.ifaces[0].tx.size());
     EXPECT_EQ(0U, driver.ifaces[1].tx.size());
+}
+
+namespace
+{
+
+struct LongAnswer
+{
+    unsigned requests = 0;
+    std::string last_request;
+
+    void handle(const uavcan::ReceivedDataStructure<root_ns_a::StringService::Request>& request,
+                root_ns_a::StringService::Response& response)
+    {
+        requests++;
+        last_request = request.string_request.c_str();
+        // The type's 64-byte maximum: two CAN FD frames with the length, ten classic frames without it
+        response.string_response = "The quick brown fox jumps over the lazy dog, then does it again.";
+    }
+
+    typedef uavcan::MethodBinder<LongAnswer*,
+        void (LongAnswer::*)(const uavcan::ReceivedDataStructure<root_ns_a::StringService::Request>&,
+                             root_ns_a::StringService::Response&)> Binder;
+};
+
+}
+
+TEST(CanFd, ServiceResponseInRequestFormat)
+{
+    InterlinkedTestNodesWithSysClock nodes;
+    nodes.can_a.canfd = true;
+    nodes.can_b.canfd = true;
+
+    uavcan::GlobalDataTypeRegistry::instance().reset();
+    uavcan::DefaultDataTypeRegistrator<root_ns_a::StringService> _reg;
+
+    LongAnswer answer;
+    uavcan::ServiceServer<root_ns_a::StringService, LongAnswer::Binder> server(nodes.b);
+    ASSERT_LE(0, server.start(LongAnswer::Binder(&answer, &LongAnswer::handle)));
+
+    // Requests the way a client sends them, in both formats from one node on a CAN FD interface
+    uavcan::GenericPublisher<root_ns_a::StringService, root_ns_a::StringService::Request>
+        requester(nodes.a, uavcan::MonotonicDuration::fromMSec(100));
+    ASSERT_LE(0, requester.init());
+    root_ns_a::StringService::Request request;
+
+    request.string_request = "in CAN FD";
+    requester.allowCanFd();
+    ASSERT_LE(0, requester.publish(request, uavcan::TransferTypeServiceRequest, nodes.b.getNodeID(),
+                                   uavcan::TransferID(0)));
+    ASSERT_LE(0, nodes.spinBoth(uavcan::MonotonicDuration::fromMSec(10)));
+
+    ASSERT_EQ(1U, answer.requests);
+    EXPECT_EQ("in CAN FD", answer.last_request);
+    ASSERT_EQ(2U, nodes.can_b.sent.size());
+    for (size_t i = 0; i < nodes.can_b.sent.size(); i++)
+    {
+        EXPECT_TRUE(nodes.can_b.sent[i].isCanFd());
+    }
+
+    request.string_request = "in classic CAN";
+    requester.allowCanFd(false);
+    nodes.can_b.sent.clear();
+    ASSERT_LE(0, requester.publish(request, uavcan::TransferTypeServiceRequest, nodes.b.getNodeID(),
+                                   uavcan::TransferID(1)));
+    ASSERT_LE(0, nodes.spinBoth(uavcan::MonotonicDuration::fromMSec(10)));
+
+    ASSERT_EQ(2U, answer.requests);
+    EXPECT_EQ("in classic CAN", answer.last_request);
+    ASSERT_EQ(10U, nodes.can_b.sent.size());
+    for (size_t i = 0; i < nodes.can_b.sent.size(); i++)
+    {
+        EXPECT_FALSE(nodes.can_b.sent[i].isCanFd());
+    }
 }
 
 #endif
