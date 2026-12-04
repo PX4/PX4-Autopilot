@@ -560,7 +560,7 @@ python_coverage:
 # static analyzers (scan-build, clang-tidy, cppcheck)
 # --------------------------------------------------------------------
 .PHONY: scan-build px4_sitl_default-clang px4_sitl_default-clang-test clang-tidy clang-tidy-fix
-.PHONY: cppcheck shellcheck_all validate_module_configs
+.PHONY: cppcheck shellcheck_all validate_module_configs check_mavlink_wip_commands
 
 scan-build:
 	@export CCC_CC=clang
@@ -631,6 +631,10 @@ validate_module_configs:
 	-not -path "$(SRC_DIR)/src/lib/crypto/libtommath/*" \
 	-not -path "$(SRC_DIR)/src/lib/tensorflow_lite_micro/*" -print0 | \
 	xargs -0 "$(SRC_DIR)"/Tools/validate_yaml.py --schema-file "$(SRC_DIR)"/validation/module_schema.yaml
+
+check_mavlink_wip_commands:
+	@"$(SRC_DIR)"/Tools/check_submodules.sh src/modules/mavlink/mavlink
+	@"$(SRC_DIR)"/Tools/ci/check_mavlink_wip_commands.py
 
 # Cleanup
 # --------------------------------------------------------------------
