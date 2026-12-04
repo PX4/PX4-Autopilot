@@ -462,19 +462,15 @@ void VotedSensorsUpdate::sensorsPoll(sensor_combined_s &raw)
 
 	status.timestamp = hrt_absolute_time();
 
-	const float time_step_s = math::constrain((status.timestamp - _last_status_timestamp) * 1e-6f, 0.f,
-				  kMaxInconsistencyTimeStepS);
-	_last_status_timestamp = status.timestamp;
-
-	_accel.inconsistency_cusum.update(status.accel_device_ids, status.accel_inconsistency_m_s_s,
-					  _param_sens_imu_inc_acc.get(), _param_sens_imu_inc_vel.get(), time_step_s);
-
-	_gyro.inconsistency_cusum.update(status.gyro_device_ids, status.gyro_inconsistency_rad_s,
-					 math::radians(_param_sens_imu_inc_rat.get()), math::radians(_param_sens_imu_inc_ang.get()), time_step_s);
+#if defined(CONFIG_SENSORS_IMU_INCONSISTENCY_CHECK)
+	updateInconsistencyCheck(status);
+#endif // CONFIG_SENSORS_IMU_INCONSISTENCY_CHECK
 
 	for (int i = 0; i < MAX_SENSOR_COUNT; i++) {
-		status.accel_accumulated_error_m_s[i] = _accel.inconsistency_cusum.accumulatedError(i);
-		status.gyro_accumulated_error_rad[i] = _gyro.inconsistency_cusum.accumulatedError(i);
+#if !defined(CONFIG_SENSORS_IMU_INCONSISTENCY_CHECK)
+		status.accel_accumulated_error_m_s[i] = NAN;
+		status.gyro_accumulated_error_rad[i] = NAN;
+#endif // !CONFIG_SENSORS_IMU_INCONSISTENCY_CHECK
 
 		if (status.accel_device_ids[i] != 0) {
 			status.accel_health[i] = sensorHealth(_accel, i, status.accel_device_ids[i]);
@@ -493,8 +489,30 @@ void VotedSensorsUpdate::sensorsPoll(sensor_combined_s &raw)
 	}
 }
 
+#if defined(CONFIG_SENSORS_IMU_INCONSISTENCY_CHECK)
+void VotedSensorsUpdate::updateInconsistencyCheck(sensors_status_imu_s &status)
+{
+	const float time_step_s = math::constrain((status.timestamp - _last_status_timestamp) * 1e-6f, 0.f,
+				  kMaxInconsistencyTimeStepS);
+	_last_status_timestamp = status.timestamp;
+
+	_accel.inconsistency_cusum.update(status.accel_device_ids, status.accel_inconsistency_m_s_s,
+					  _param_sens_imu_inc_acc.get(), _param_sens_imu_inc_vel.get(), time_step_s);
+
+	_gyro.inconsistency_cusum.update(status.gyro_device_ids, status.gyro_inconsistency_rad_s,
+					 math::radians(_param_sens_imu_inc_rat.get()), math::radians(_param_sens_imu_inc_ang.get()), time_step_s);
+
+	for (int i = 0; i < MAX_SENSOR_COUNT; i++) {
+		status.accel_accumulated_error_m_s[i] = _accel.inconsistency_cusum.accumulatedError(i);
+		status.gyro_accumulated_error_rad[i] = _gyro.inconsistency_cusum.accumulatedError(i);
+	}
+}
+#endif // CONFIG_SENSORS_IMU_INCONSISTENCY_CHECK
+
 uint8_t VotedSensorsUpdate::sensorHealth(SensorData &sensor, uint8_t index, uint32_t device_id)
 {
+#if defined(CONFIG_SENSORS_IMU_INCONSISTENCY_CHECK)
+
 	if (sensor.inconsistency_cusum.faultDetected()) {
 		const uint32_t faulty_device_id = sensor.inconsistency_cusum.faultyDeviceId();
 
@@ -506,6 +524,8 @@ uint8_t VotedSensorsUpdate::sensorHealth(SensorData &sensor, uint8_t index, uint
 			return sensors_status_imu_s::HEALTH_INCONSISTENT;
 		}
 	}
+
+#endif // CONFIG_SENSORS_IMU_INCONSISTENCY_CHECK
 
 	const bool validator_error = (sensor.voter.get_sensor_state(index) != DataValidator::ERROR_FLAG_NO_ERROR);
 

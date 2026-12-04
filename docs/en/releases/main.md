@@ -113,6 +113,7 @@ Please continue reading for [upgrade instructions](#upgrade-guide).
   They now compare each IMU with the mean of the other IMUs instead of the mean of all IMUs, so the same value detects the same sensor error whatever the number of IMUs.
   The defaults are multiplied by 1.5, which keeps the behaviour with three IMUs.
   Saved values are carried over to the new names but not rescaled: multiply a tuned value by 2 with two IMUs, 1.5 with three and 1.33 with four to keep the previous behaviour.
+  Boards with constrained flash are built without the check and its parameters, unless their configuration enables `CONFIG_SENSORS_IMU_INCONSISTENCY_CHECK`.
 - **The IMU fault status is logged in `sensors_status_imu`.**
   `gyro_health` and `accel_health` of [SensorsStatusImu](../msg_docs/SensorsStatusImu.md) replace its `gyro_healthy` and `accel_healthy` flags, and the `gyro_fault_detected` and `accel_fault_detected` flags of [EstimatorSelectorStatus](../msg_docs/EstimatorSelectorStatus.md).
   `gyro_accumulated_error_rad` and `accel_accumulated_error_m_s` replace `accumulated_gyro_error` and `accumulated_accel_error` of `EstimatorSelectorStatus`.
