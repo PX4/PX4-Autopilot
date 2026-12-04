@@ -329,12 +329,12 @@ void RtlMissionSafePointFollow::handleJoinClimb(WorkItemType &new_work_item_type
 void RtlMissionSafePointFollow::handleGoal(WorkItemType &new_work_item_type, mission_item_s next_mission_items[],
 		size_t &num_found_items)
 {
-	// A rally point is left from the branch-off point on the route, with the landing at the rally point next.
+	// After the branch-off the multicopter flies level to a point above the rally point.
 	if ((_plan.goal_type == mission_route::GoalType::kSafePoint) && !_plan.fly_direct_to_goal
 	    && (_work_item_type == WorkItemType::WORK_ITEM_TYPE_DEFAULT)) {
 		new_work_item_type = WorkItemType::WORK_ITEM_TYPE_BRANCH_OFF;
 		setWaypointMissionItem(_mission_item, _plan.branch_off_position);
-		setGoalLandItem(next_mission_items[0u]);
+		setWaypointMissionItem(next_mission_items[0u], {_plan.goal_position.lat, _plan.goal_position.lon, _plan.branch_off_position.alt});
 		num_found_items = 1u;
 		return;
 	}

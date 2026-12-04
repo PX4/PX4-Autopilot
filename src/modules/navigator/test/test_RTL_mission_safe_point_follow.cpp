@@ -551,7 +551,8 @@ TEST_P(RtlRouteStepTest, FliesTheStepsToTheGoal)
 			EXPECT_NEAR(north_m, following.north_m, 1.f);
 			EXPECT_NEAR(east_m, following.east_m, 1.f);
 
-			if ((following.step == Step::Join) || (following.step == Step::Route) || (following.step == Step::BranchOff)) {
+			if ((following.step == Step::Join) || (following.step == Step::Route) || (following.step == Step::BranchOff)
+			    || (expected.step == Step::BranchOff && following.step == Step::MoveToLand)) {
 				EXPECT_NEAR(triplet.next.alt, following.alt, 0.5f);
 			}
 		}
