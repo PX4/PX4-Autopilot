@@ -247,7 +247,6 @@ param set-default NAV_FW_ALT_RAD 25.0
 param set-default NAV_LOITER_RAD 700.0
 param set-default RTL_RETURN_ALT 150.0
 param set-default RTL_DESCEND_ALT 80.0
-param set-default RTL_MIN_DIST 50.0
 param set-default RTL_LOITER_RAD 700.0
 
 

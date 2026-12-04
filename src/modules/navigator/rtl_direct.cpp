@@ -248,11 +248,7 @@ void RtlDirect::set_rtl_item()
 {
 	position_setpoint_triplet_s *pos_sp_triplet = _navigator->get_position_setpoint_triplet();
 
-	const float destination_dist = get_distance_to_next_waypoint(_destination.lat, _destination.lon,
-				       _global_pos_sub.get().lat, _global_pos_sub.get().lon);
 	const float loiter_altitude = math::min(_land_approach.height_m, _rtl_alt);
-
-	const bool is_close_to_destination = destination_dist < _param_rtl_min_dist.get();
 
 	// On the land approach loiter force_heading is the fixed-wing exit course, a multicopter would wait for the heading
 	const bool force_exit_course = _force_heading
@@ -370,8 +366,8 @@ void RtlDirect::set_rtl_item()
 				setLoiterHoldMissionItem(_mission_item, pos_yaw_sp, 0.f, _land_approach.loiter_radius_m);
 
 			} else {
-				// already set final yaw if close to destination and weather vane is disabled
-				pos_yaw_sp.yaw = (is_close_to_destination && !_param_wv_en.get()) ? _destination.yaw : NAN;
+				// the flight task sets the yaw on the way, the destination's yaw is set once above it
+				pos_yaw_sp.yaw = NAN;
 				setMoveToPositionMissionItem(_mission_item, pos_yaw_sp);
 			}
 

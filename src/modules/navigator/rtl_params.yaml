@@ -6,8 +6,8 @@ parameters:
       description:
         short: Return mode return altitude
         long: Minimum altitude above the destination (home, rally point or landing pattern)
-          during return. The vehicle climbs to it unless already higher. Adjusted by
-          RTL_MIN_DIST and RTL_CONE_ANG.
+          during return. The vehicle climbs to it unless already higher. Lowered near the
+          destination by RTL_CONE_ANG.
       type: float
       default: 60.0
       unit: m
@@ -35,17 +35,6 @@ parameters:
       default: 0.0
       unit: s
       min: -1
-      decimal: 1
-      increment: 0.5
-    RTL_MIN_DIST:
-      description:
-        short: Min distance for return cone altitude calculation
-        long: Within this horizontal distance of the destination, the return altitude comes
-          from RTL_CONE_ANG and the yaw setpoint switches to the destination's yaw.
-      type: float
-      default: 10.0
-      unit: m
-      min: 0.5
       decimal: 1
       increment: 0.5
     RTL_TYPE:
@@ -80,8 +69,10 @@ parameters:
     RTL_CONE_ANG:
       description:
         short: Half-angle of the return mode altitude cone
-        long: Half-angle of a cone centered around the destination position.
-          Affects the altitude at which the vehicle returns.
+        long: Half-angle of a cone centered around the destination position. A multicopter
+          climbs to the cone surface, which reaches RTL_RETURN_ALT at RTL_RETURN_ALT times
+          tan(RTL_CONE_ANG) from the destination. Near the destination it climbs to at least
+          twice the distance to it, up to twice NAV_ACC_RAD.
       type: enum
       values:
         0: No cone, always climb to RTL_RETURN_ALT above destination.
@@ -89,7 +80,7 @@ parameters:
         45: 45 degrees half cone angle.
         65: 65 degrees half cone angle.
         80: 80 degrees half cone angle.
-        90: Only climb to at least RTL_DESCEND_ALT above destination.
+        90: Flat, return at the current altitude.
       default: 45
       unit: deg
       min: 0
