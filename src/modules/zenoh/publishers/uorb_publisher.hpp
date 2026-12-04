@@ -42,6 +42,7 @@
 #pragma once
 
 #include "zenoh_publisher.hpp"
+#include <math.h>
 #include <uORB/Subscription.hpp>
 #include <dds_serializer.h>
 
@@ -111,7 +112,7 @@ public:
 
 		if (rate_hz > 0.f) {
 			const float interval_ms = 1e3f / rate_hz;
-			_publish_interval_ms = interval_ms < 1.f ? 1u : static_cast<unsigned>(interval_ms + 0.5f);
+			_publish_interval_ms = interval_ms < 1.f ? 1u : static_cast<unsigned>(lroundf(interval_ms));
 		}
 
 		orb_set_interval(_uorb_sub, _publish_interval_ms);
