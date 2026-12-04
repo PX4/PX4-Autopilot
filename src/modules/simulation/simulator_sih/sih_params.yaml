@@ -347,6 +347,15 @@ parameters:
         6: Rover Differential
       default: 0
       reboot_required: true
+    SIH_IMU_COUNT:
+      description:
+        short: Number of simulated IMUs
+        long: Each IMU has its own noise. Failure injection instance 1 to 3 targets IMU 1 to 3.
+      type: int32
+      default: 1
+      min: 1
+      max: 3
+      reboot_required: true
     SIH_WIND_N:
       description:
         short: Wind velocity from north direction
@@ -453,12 +462,3 @@ parameters:
       default: 6000.0
       min: 0.1
       decimal: 1
-    SIH_IMU_COUNT:
-      description:
-        short: Number of simulated IMUs
-        long: Set to 2 together with EKF2_MULTI_IMU 2 and SENS_IMU_MODE 0 to run one estimator instance per IMU.
-      type: int32
-      default: 1
-      min: 1
-      max: 2
-      reboot_required: true

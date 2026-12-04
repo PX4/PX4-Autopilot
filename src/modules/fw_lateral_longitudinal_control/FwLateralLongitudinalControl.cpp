@@ -194,11 +194,15 @@ void FwLateralLongitudinalControl::Run()
 
 		update_control_state(now);
 
-		if (_local_pos.z_reset_counter != _z_reset_counter) {
+		const bool reference_altitude_moved = fabsf(_long_control_state.reference_altitude - _reference_altitude_prev) >
+						      FLT_EPSILON;
+
+		if ((_local_pos.z_reset_counter != _z_reset_counter) || reference_altitude_moved) {
 			// The AMSL altitude estimate jumped without the vehicle moving, either because the estimator reset
-			// its vertical position or because it moved the altitude of the local frame origin. Carry the step
-			// over to the TECS altitude reference, which is an AMSL state and would otherwise keep tracking the
-			// altitude the vehicle was at before the jump.
+			// its vertical position or because the altitude of the local frame origin moved. The first origin
+			// altitude leaves the local height where it is and so comes without a vertical position reset.
+			// Carry the step over to the TECS altitude reference, which is an AMSL state and would otherwise
+			// keep tracking the altitude the vehicle was at before the jump.
 			_tecs.handle_alt_step(_long_control_state.altitude_msl, _long_control_state.height_rate);
 		}
 
@@ -361,6 +365,7 @@ void FwLateralLongitudinalControl::Run()
 		}
 
 		_z_reset_counter = _local_pos.z_reset_counter;
+		_reference_altitude_prev = _long_control_state.reference_altitude;
 	}
 
 	perf_end(_loop_perf);
@@ -667,12 +672,14 @@ void FwLateralLongitudinalControl::updateWind(hrt_abstime now) {
 }
 
 void FwLateralLongitudinalControl::updateAltitudeAndHeightRate() {
-	float ref_alt{0.f};
 	if (_local_pos.z_global && PX4_ISFINITE(_local_pos.ref_alt)) {
-		ref_alt = _local_pos.ref_alt;
+		_long_control_state.reference_altitude = _local_pos.ref_alt;
+
+	} else {
+		_long_control_state.reference_altitude = 0.f;
 	}
 
-	_long_control_state.altitude_msl = -_local_pos.z + ref_alt; // Altitude AMSL in meters
+	_long_control_state.altitude_msl = -_local_pos.z + _long_control_state.reference_altitude; // Altitude AMSL in meters
 	_long_control_state.height_rate = -_local_pos.vz;
 
 }

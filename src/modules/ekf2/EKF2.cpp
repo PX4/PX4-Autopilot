@@ -2522,12 +2522,6 @@ void EKF2::UpdateGnssSample(ekf2_timestamps_s &ekf2_timestamps)
 			.hacc = vehicle_gnss.receiver.eph,
 			.vacc = vehicle_gnss.receiver.epv,
 			.sacc = vehicle_gnss.receiver.speed_accuracy,
-			.fix_type = vehicle_gnss.receiver.fix_type,
-			.nsats = vehicle_gnss.receiver.satellites_used,
-			.pdop = sqrtf(vehicle_gnss.receiver.hdop *vehicle_gnss.receiver.hdop
-				      + vehicle_gnss.receiver.vdop * vehicle_gnss.receiver.vdop),
-			.spoofed = vehicle_gnss.receiver.spoofing_state == sensor_gnss_s::SPOOFING_STATE_DETECTED,
-			.jammed = vehicle_gnss.receiver.jamming_state == sensor_gnss_s::JAMMING_STATE_DETECTED,
 			.pos_body = Vector3f(vehicle_gnss.antenna_offset[0],
 					     vehicle_gnss.antenna_offset[1],
 					     vehicle_gnss.antenna_offset[2]),

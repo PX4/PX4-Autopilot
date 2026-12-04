@@ -94,41 +94,41 @@ Sih::Sih() :
 
 Sih::~Sih()
 {
-	// index 0 is a member, the rest are only allocated when SIH_IMU_COUNT asks for them
-	for (uint8_t i = 1; i < IMU_COUNT; i++) {
+	perf_free(_loop_perf);
+	perf_free(_loop_interval_perf);
+
+	for (uint8_t i = 0; i < IMU_COUNT_MAX; i++) {
 		delete _px4_accel[i];
 		delete _px4_gyro[i];
 	}
 
-	perf_free(_loop_perf);
-	perf_free(_loop_interval_perf);
 	_terrain = Terrain{}; // free the DEM
 }
 
 void Sih::run()
 {
-	_imu_count = math::constrain((uint8_t)_param_sih_imu_count.get(), (uint8_t)1, IMU_COUNT);
+	// construct only the configured IMUs: each advertises on construction, and sensors starts a pipeline per advertised IMU
+	static constexpr uint32_t imu_device_ids[IMU_COUNT_MAX] {
+		1310988, // DRV_IMU_DEVTYPE_SIM, BUS: 1, ADDR: 1, TYPE: SIMULATION
+		1310996, // DRV_IMU_DEVTYPE_SIM, BUS: 2, ADDR: 1, TYPE: SIMULATION
+		1311004, // DRV_IMU_DEVTYPE_SIM, BUS: 3, ADDR: 1, TYPE: SIMULATION
+	};
 
-	for (uint8_t i = 1; i < _imu_count; i++) {
-		_px4_accel[i] = new PX4Accelerometer(IMU_DEVICE_ID[i]);
-		_px4_gyro[i] = new PX4Gyroscope(IMU_DEVICE_ID[i]);
+	const int32_t imu_count = constrain(_param_sih_imu_count.get(), static_cast<int32_t>(1),
+					    static_cast<int32_t>(IMU_COUNT_MAX));
+
+	for (int32_t i = 0; i < imu_count; i++) {
+		_px4_accel[i] = new PX4Accelerometer(imu_device_ids[i]);
+		_px4_gyro[i] = new PX4Gyroscope(imu_device_ids[i]);
 
 		if ((_px4_accel[i] == nullptr) || (_px4_gyro[i] == nullptr)) {
-			// The drivers advertise in their constructor, so a half allocated IMU would
-			// leave one orphan topic behind. Drop both and carry on with fewer IMUs.
-			delete _px4_accel[i];
-			delete _px4_gyro[i];
-			_px4_accel[i] = nullptr;
-			_px4_gyro[i] = nullptr;
-			PX4_ERR("alloc failed for IMU %d", i);
-			_imu_count = i;
+			PX4_ERR("IMU %" PRId32 " allocation failed", i + 1);
 			break;
 		}
-	}
 
-	for (uint8_t i = 0; i < _imu_count; i++) {
 		_px4_accel[i]->set_temperature(T1_C);
 		_px4_gyro[i]->set_temperature(T1_C);
+		_imu_count++;
 	}
 
 	// the vehicle type is needed by parameters_updated() to place the vehicle on the terrain
@@ -296,6 +296,7 @@ void Sih::updateFailureConfig()
 				    == failure_injection::Mode::Off);
 	_optical_flow_blocked = (_failure_config.mode(failure_injection_s::FAILURE_UNIT_SENSOR_OPTICAL_FLOW, 1)
 				 == failure_injection::Mode::Off);
+	// accel and gyro failures are applied per IMU by PX4Accelerometer and PX4Gyroscope
 
 	_stuck_motor_mask = 0;
 
@@ -1053,13 +1054,24 @@ void Sih::reconstruct_sensors_signals(const hrt_abstime &time_now_us)
 	const Vector3f specific_force_B = R_E2B * _specific_force_E;
 	const Vector3f earth_spin_rate_B = R_E2B * Vector3f(0.f, 0.f, CONSTANTS_EARTH_SPIN_RATE);
 
-	// Publish to all simulated IMUs with independent noise. Failure injection on the gyro and the
-	// accelerometer is applied per uORB instance by PX4Gyroscope and PX4Accelerometer.
+	// update every IMU every iteration, each with its own noise
 	for (uint8_t i = 0; i < _imu_count; i++) {
-		const Vector3f accel = specific_force_B + math::noiseGauss3f(0.1f, 0.1f, 0.1f);
-		const Vector3f gyro = _w_B + earth_spin_rate_B + math::noiseGauss3f(0.01f, 0.01f, 0.01f);
+		Vector3f accel_noise;
+		Vector3f gyro_noise;
 
-		// update IMU every iteration
+		if (false && _T_B.longerThan(FLT_EPSILON)) { // too much noise at least for the low update rate O.O
+			accel_noise = math::noiseGauss3f(0.5f, 1.7f, 1.4f);
+			gyro_noise = math::noiseGauss3f(0.14f, 0.07f, 0.03f);
+
+		} else {
+			// Lower noise when not armed
+			accel_noise = math::noiseGauss3f(0.1f, 0.1f, 0.1f);
+			gyro_noise = math::noiseGauss3f(0.01f, 0.01f, 0.01f);
+		}
+
+		const Vector3f accel = specific_force_B + accel_noise;
+		const Vector3f gyro = _w_B + earth_spin_rate_B + gyro_noise;
+
 		_px4_accel[i]->update(time_now_us, accel(0), accel(1), accel(2));
 		_px4_gyro[i]->update(time_now_us, gyro(0), gyro(1), gyro(2));
 	}
