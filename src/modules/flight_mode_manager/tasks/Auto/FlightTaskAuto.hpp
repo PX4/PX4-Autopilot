@@ -118,7 +118,6 @@ protected:
 	bool _followPrecisionTakeoffTarget() const;
 
 	void _prepareLandSetpoints();
-	void _evaluateHeightAboveGround(); /**< Selects the landing ground reference from the sources enabled in MPC_LAND_GND_SRC */
 	bool _highEnoughForLandingGear(); /**< Checks if gears can be lowered. */
 
 	void updateParams() override; /**< See ModuleParam class */
@@ -220,7 +219,9 @@ private:
 		kNone /**< no enabled source is valid */
 	};
 
-	LandGroundSource _land_ground_source{LandGroundSource::kNone}; /**< source of _dist_to_ground during auto landing */
+	/** Sets _dist_to_ground from the highest priority valid source enabled in MPC_LAND_GND_SRC and returns that source */
+	LandGroundSource _evaluateHeightAboveGround();
+
 	LandGroundSource _land_best_ground_source{LandGroundSource::kNone}; /**< highest priority source used during the current landing */
 	float _land_fallback_speed_limit{INFINITY}; /**< descent speed limit while a lower priority source than _land_best_ground_source is used */
 

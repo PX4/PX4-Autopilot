@@ -110,21 +110,11 @@ bool FlightTaskAuto::updateInitialize()
 	// require valid position
 	ret = ret && _position.isAllFinite() && _velocity.isAllFinite();
 
-	if (ret) {
-		_evaluateHeightAboveGround();
-	}
-
 	return ret;
 }
 
-void FlightTaskAuto::_evaluateHeightAboveGround()
+FlightTaskAuto::LandGroundSource FlightTaskAuto::_evaluateHeightAboveGround()
 {
-	_land_ground_source = LandGroundSource::kNone;
-
-	if (_type != WaypointType::land) {
-		return;
-	}
-
 	const int32_t sources = _param_mpc_land_gnd_src.get();
 	const auto enabled = [sources](LandGroundSource source) {
 		return (sources & (1 << static_cast<uint8_t>(source))) != 0;
@@ -137,8 +127,7 @@ void FlightTaskAuto::_evaluateHeightAboveGround()
 	    && (lpos->dist_bottom_sensor_bitfield & vehicle_local_position_s::DIST_BOTTOM_SENSOR_RANGE)
 	    && PX4_ISFINITE(_dist_to_bottom)) {
 		_dist_to_ground = _dist_to_bottom;
-		_land_ground_source = LandGroundSource::kDistanceSensor;
-		return;
+		return LandGroundSource::kDistanceSensor;
 	}
 
 	// the landing target is only polled when it can be used
@@ -156,8 +145,7 @@ void FlightTaskAuto::_evaluateHeightAboveGround()
 	    && (hrt_elapsed_time(&target->timestamp) < _timeout)
 	    && PX4_ISFINITE(target->z_abs) && (target->z_abs > _position(2))) {
 		_dist_to_ground = target->z_abs - _position(2);
-		_land_ground_source = LandGroundSource::kLandingTarget;
-		return;
+		return LandGroundSource::kLandingTarget;
 	}
 
 	// only a landing started by Mission or Return provides a landing altitude
@@ -168,25 +156,23 @@ void FlightTaskAuto::_evaluateHeightAboveGround()
 	if (enabled(LandGroundSource::kLandingWaypoint) && PX4_ISFINITE(landing_waypoint_z)
 	    && (landing_waypoint_z > _position(2))) {
 		_dist_to_ground = landing_waypoint_z - _position(2);
-		_land_ground_source = LandGroundSource::kLandingWaypoint;
-		return;
+		return LandGroundSource::kLandingWaypoint;
 	}
 
 	if (enabled(LandGroundSource::kHome) && home->valid_alt && PX4_ISFINITE(home->z)) {
 		_dist_to_ground = home->z - _position(2);
-		_land_ground_source = LandGroundSource::kHome;
-		return;
+		return LandGroundSource::kHome;
 	}
 
 	// the ground is at the origin of the local frame
 	if (enabled(LandGroundSource::kEkfOrigin)) {
 		_dist_to_ground = -_position(2);
-		_land_ground_source = LandGroundSource::kEkfOrigin;
-		return;
+		return LandGroundSource::kEkfOrigin;
 	}
 
-	// no enabled source is valid, _prepareLandSetpoints() descends at MPC_LAND_SPEED
+	// no enabled source is valid, descend at MPC_LAND_SPEED
 	_dist_to_ground = NAN;
+	return LandGroundSource::kNone;
 }
 
 bool FlightTaskAuto::update()
@@ -374,6 +360,9 @@ void FlightTaskAuto::_prepareLandSetpoints()
 {
 	_velocity_setpoint.setNaN(); // Don't take over any smoothed velocity setpoint
 
+	// Selected after FlightTask::update() so a height above ground reset invalidates the distance sensor in this cycle
+	const LandGroundSource ground_source = _evaluateHeightAboveGround();
+
 	// Slow down automatic descend close to ground, descend at landing speed if the height above ground is unknown
 	float vertical_speed = _param_mpc_land_speed.get();
 
@@ -383,7 +372,7 @@ void FlightTaskAuto::_prepareLandSetpoints()
 						   _param_mpc_land_speed.get(), _param_mpc_z_vel_max_dn.get());
 	}
 
-	if ((_land_ground_source == LandGroundSource::kDistanceSensor) && _dist_to_ground <= _param_mpc_land_alt3.get()) {
+	if ((ground_source == LandGroundSource::kDistanceSensor) && _dist_to_ground <= _param_mpc_land_alt3.get()) {
 		vertical_speed = _param_mpc_land_crwl.get();
 	}
 
@@ -396,8 +385,8 @@ void FlightTaskAuto::_prepareLandSetpoints()
 	// Falling back to a lower priority source never speeds up the descent: the previous source may have become
 	// invalid because the vehicle reached it (landing target or waypoint), while the next one may be far below.
 	// A source with at least the priority of the best one used during this landing sets the speed on its own.
-	if (_land_ground_source <= _land_best_ground_source) {
-		_land_best_ground_source = _land_ground_source;
+	if (ground_source <= _land_best_ground_source) {
+		_land_best_ground_source = ground_source;
 
 	} else {
 		vertical_speed = math::min(vertical_speed, _land_fallback_speed_limit);
