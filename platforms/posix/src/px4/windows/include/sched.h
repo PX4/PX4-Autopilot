@@ -36,7 +36,9 @@
  *
  * POSIX scheduling interface for Windows. The policies and the Linux
  * priority range (1..99) are accepted so that PX4's priority arithmetic
- * works unchanged; they map onto Windows thread priorities.
+ * works unchanged. They map onto Windows thread priorities: SCHED_FIFO and
+ * SCHED_RR priorities 75..99 run above normal, 25..74 normal and 1..24 below
+ * normal; SCHED_OTHER runs normal.
  */
 
 #pragma once

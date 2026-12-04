@@ -616,6 +616,29 @@ void test_sleep()
 		}
 	}
 
+	if (loaded) {
+		// PX4's control threads (SCHED_FIFO, high priority) run above normal
+		// priority, so they wake on time although every CPU is busy.
+		pthread_attr_t attr;
+		pthread_attr_init(&attr);
+		pthread_attr_setschedpolicy(&attr, SCHED_FIFO);
+		struct sched_param param {};
+		param.sched_priority = 90;
+		pthread_attr_setschedparam(&attr, &param);
+
+		for (const long long request : {1000LL, 20000LL}) {
+			SleepStats stats;
+			join(spawn([&stats, request] { stats = measure_sleep(SleepCall::usleep_call, request, request <= 1000 ? 60 : 10); },
+				   &attr));
+			char name[160];
+			snprintf(name, sizeof(name), "usleep(%lld us) of a SCHED_FIFO priority 90 thread is on time under load", request);
+			CHECK(name, stats.early == 0 && stats.mean() < 2000 && stats.max < late_us(),
+			      "%d early, mean +%lld us, max +%lld us", stats.early, stats.mean(), stats.max);
+		}
+
+		pthread_attr_destroy(&attr);
+	}
+
 	long long start = qpc_us();
 	const int zero_result = usleep(0);
 	CHECK("usleep(0) returns at once", zero_result == 0 && qpc_us() - start < 5000 + late_us(), "result %d", zero_result);
@@ -2028,6 +2051,46 @@ void test_threads()
 		CHECK("sched_get_priority_min/max(SCHED_FIFO)", sched_get_priority_min(SCHED_FIFO) == 1
 		      && sched_get_priority_max(SCHED_FIFO) == 99, "%d..%d", sched_get_priority_min(SCHED_FIFO),
 		      sched_get_priority_max(SCHED_FIFO));
+
+		// what the priorities map to
+		static const struct {
+			int policy;
+			int priority;
+			int windows;
+		} mapping[] = {
+			{SCHED_FIFO, 99, THREAD_PRIORITY_ABOVE_NORMAL},
+			{SCHED_FIFO, 75, THREAD_PRIORITY_ABOVE_NORMAL},
+			{SCHED_FIFO, 50, THREAD_PRIORITY_NORMAL},
+			{SCHED_FIFO, 10, THREAD_PRIORITY_BELOW_NORMAL},
+			{SCHED_OTHER, 0, THREAD_PRIORITY_NORMAL},
+		};
+
+		for (const auto &m : mapping) {
+			param.sched_priority = m.priority;
+			pthread_attr_setschedpolicy(&attr, m.policy);
+			pthread_attr_setschedparam(&attr, &param);
+			int windows_priority = -100;
+			join(spawn([&windows_priority] { windows_priority = GetThreadPriority(GetCurrentThread()); }, &attr));
+			char name[128];
+			snprintf(name, sizeof(name), "a thread started with %s priority %d runs at Windows priority %d",
+				 m.policy == SCHED_FIFO ? "SCHED_FIFO" : "SCHED_OTHER", m.priority, m.windows);
+			CHECK(name, windows_priority == m.windows, "runs at %d", windows_priority);
+		}
+
+		int changed = -100;
+		int reported = -1;
+		join(spawn([&changed, &reported] {
+			struct sched_param high {};
+			high.sched_priority = 90;
+			pthread_setschedparam(pthread_self(), SCHED_FIFO, &high);
+			changed = GetThreadPriority(GetCurrentThread());
+			int changed_policy = -1;
+			struct sched_param now {};
+			pthread_getschedparam(pthread_self(), &changed_policy, &now);
+			reported = changed_policy == SCHED_FIFO ? now.sched_priority : -1;
+		}, &attr));
+		CHECK("pthread_setschedparam() changes the Windows priority", changed == THREAD_PRIORITY_ABOVE_NORMAL
+		      && reported == 90, "runs at %d, reports %d", changed, reported);
 		pthread_attr_destroy(&attr);
 	}
 }

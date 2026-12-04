@@ -16,8 +16,11 @@
  *   lockstep scheduler wait once and treat every return as a signal.
  * - pthread_kill() cannot deliver signals: it wakes the thread from
  *   usleep()/nanosleep(), which is what PX4's work queues use SIGCONT for.
- * - pthread_cancel() is not supported, and priorities are recorded but not
- *   applied: lockstep SITL does not depend on them.
+ * - SCHED_FIFO and SCHED_RR priorities map onto three Windows thread
+ *   priorities (see windows_thread_priority()).
+ * - pthread_cancel() does nothing. PX4 calls it when the client of a command
+ *   goes away while the command runs (the command then runs to its end), and
+ *   in px4_task_delete(), for a task that did not stop when asked to.
  */
 
 #include "px4_windows_internal.h"
@@ -172,6 +175,35 @@ unsigned __stdcall thread_start(void *arg)
 	return 0;
 }
 
+// PX4 spreads its threads over Linux's real-time priorities, 1..99. Of the
+// thread priorities a process of normal priority class has, the three middle
+// ones are used: they run PX4's control loops before its logging, and before
+// the threads of other programs (Gazebo's included), without starving those as
+// HIGHEST or TIME_CRITICAL could.
+int windows_thread_priority(int policy, int priority)
+{
+	if (policy != SCHED_FIFO && policy != SCHED_RR) {
+		return THREAD_PRIORITY_NORMAL;
+	}
+
+	if (priority >= 75) {
+		return THREAD_PRIORITY_ABOVE_NORMAL;
+	}
+
+	return priority >= 25 ? THREAD_PRIORITY_NORMAL : THREAD_PRIORITY_BELOW_NORMAL;
+}
+
+int set_priority(Thread *thread, int policy, int priority)
+{
+	if (!SetThreadPriority(thread->handle, windows_thread_priority(policy, priority))) {
+		return EPERM;
+	}
+
+	thread->policy = policy;
+	thread->priority = priority;
+	return 0;
+}
+
 Thread *to_thread(pthread_t thread)
 {
 	return reinterpret_cast<Thread *>(thread);
@@ -234,6 +266,12 @@ int pthread_create(pthread_t *thread, const pthread_attr_t *attr, void *(*start_
 	record->arg = arg;
 
 	size_t reserve = 1024 * 1024;
+	// PX4 sets the priority in the attributes, mostly without
+	// PTHREAD_EXPLICIT_SCHED, and expects it to apply (as on NuttX): use it.
+	// Without attributes, the thread gets its creator's.
+	const Thread *creator = current();
+	int policy = creator->policy;
+	int priority = creator->priority;
 
 	if (attr) {
 		// Windows code needs more stack than PX4's Linux-sized requests: only
@@ -246,8 +284,8 @@ int pthread_create(pthread_t *thread, const pthread_attr_t *attr, void *(*start_
 			record->state = kDetached;
 		}
 
-		record->policy = attr->schedpolicy;
-		record->priority = attr->schedparam.sched_priority;
+		policy = attr->schedpolicy;
+		priority = attr->schedparam.sched_priority;
 	}
 
 	unsigned id = 0;
@@ -261,6 +299,7 @@ int pthread_create(pthread_t *thread, const pthread_attr_t *attr, void *(*start_
 
 	record->handle = reinterpret_cast<HANDLE>(handle);
 	record->id = id;
+	set_priority(record, policy, priority);
 	*thread = reinterpret_cast<pthread_t>(record);
 	ResumeThread(record->handle);
 	return 0;
@@ -434,9 +473,7 @@ int pthread_setschedparam(pthread_t thread, int policy, const struct sched_param
 		return EINVAL;
 	}
 
-	record->policy = policy;
-	record->priority = param->sched_priority;
-	return 0;
+	return set_priority(record, policy, param->sched_priority);
 }
 
 int pthread_setschedprio(pthread_t thread, int prio)
@@ -447,8 +484,7 @@ int pthread_setschedprio(pthread_t thread, int prio)
 		return ESRCH;
 	}
 
-	record->priority = prio;
-	return 0;
+	return set_priority(record, record->policy, prio);
 }
 
 // thread attributes
