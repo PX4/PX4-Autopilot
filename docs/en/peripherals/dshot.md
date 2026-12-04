@@ -92,12 +92,15 @@ With [Extended DShot Telemetry (EDT)](#extended-dshot-telemetry-edt) enabled, BD
 ### Hardware Support
 
 BDShot requires a flight controller with DMA-capable timers.
-Any FMU output on a supported timer can be used for BDShot — multiple timers are supported through sequential burst/capture.
+FMU outputs on a timer channel with capture DMA can be used for BDShot — multiple timers are supported through sequential burst/capture.
 
 Supported processors:
 
-- **STM32H7**: All FMU outputs on DMA-capable timers
+- **STM32H7**: All FMU outputs on DMA-capable timers, except timer 4 channel 4 and timer 15 channel 2, which have no capture DMA
 - **i.MXRT** (V6X-RT & Tropic): All FMU outputs
+
+Motors on an output without capture DMA still spin, but PX4 gets no RPM from them and reports their ESC as offline.
+`dshot status` shows `No DMA` for these outputs.
 
 ::: info
 The ESC must be connected to FMU outputs only.
