@@ -298,7 +298,7 @@ In this case the vehicle follows mission waypoints, which we assume are planned 
 
 The return altitude for a fixed-wing vehicle or a VTOL in fixed-wing mode is configured using the parameter [RTL_RETURN_ALT](#RTL_RETURN_ALT) (does not use the code described in the next paragraph).
 
-The return altitude for a multicopter (or VTOL vehicle in MC mode) is configured using the parameters [RTL_RETURN_ALT](#RTL_RETURN_ALT), [RTL_CONE_ANG](#RTL_CONE_ANG), and [RTL_MIN_DIST](#RTL_MIN_DIST), which together define a half cone centered around the destination (home location or safety point).
+The return altitude for a multicopter (or VTOL vehicle in MC mode) is configured using the parameters [RTL_RETURN_ALT](#RTL_RETURN_ALT) and [RTL_CONE_ANG](#RTL_CONE_ANG), which together define a half cone centered around the destination (home location or safety point).
 
 ![Return mode cone](../../assets/flying/rtl_cone.jpg)
 
@@ -307,8 +307,8 @@ The return altitude for a multicopter (or VTOL vehicle in MC mode) is configured
 If the vehicle is:
 
 - Above [RTL_RETURN_ALT](#RTL_RETURN_ALT) (1) it will return at its current altitude.
-- Outside of the radius defined [RTL_MIN_DIST](#RTL_MIN_DIST) (3) it will first climb until it reaches [RTL_RETURN_ALT](#RTL_RETURN_ALT).
-- Below the cone and within [RTL_MIN_DIST](#RTL_MIN_DIST) it will climb to return at the cone intersection altitude (2), up to [RTL_RETURN_ALT](#RTL_RETURN_ALT).
+- Outside the cone (3), more than `RTL_RETURN_ALT` × tan(`RTL_CONE_ANG`) from the destination, it will first climb until it reaches [RTL_RETURN_ALT](#RTL_RETURN_ALT).
+- Below the cone it will climb to return at the cone intersection altitude (2).
 - Inside the cone (4, 5) it will return at its current altitude.
 
 Note:
