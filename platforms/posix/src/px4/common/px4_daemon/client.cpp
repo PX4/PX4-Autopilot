@@ -211,6 +211,10 @@ Client::_listen()
 				fwrite(buffer, n_read, 1, stdout);
 				n_buffer_used = 0;
 			}
+
+			// Pass the output on as it arrives, also when stdout is a file or a
+			// pipe and the command runs for a while.
+			fflush(stdout);
 		}
 	}
 }
