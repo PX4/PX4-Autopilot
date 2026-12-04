@@ -141,8 +141,9 @@ if (gz-transport_FOUND)
 
 	# Setup the environment variables: PX4_GZ_MODELS, PX4_GZ_WORLDS, GZ_SIM_RESOURCE_PATH
 	# @ONLY disables ${VAR} substitution so that shell $VAR references in the
-	# template are passed through untouched.
-	configure_file(gz_env.sh.in ${PX4_BINARY_DIR}/gz_env.sh @ONLY)
+	# template are passed through untouched. A shell script keeps LF line endings,
+	# also on Windows, where configure_file would write CRLF.
+	configure_file(gz_env.sh.in ${PX4_BINARY_DIR}/gz_env.sh @ONLY NEWLINE_STYLE UNIX)
 
 else()
 	# Fallback targets with helpful error messages when Gazebo deps are missing.

@@ -68,9 +68,12 @@ if (gz-transport_FOUND)
     set(PX4_GZ_PLUGIN_OUTPUT_DIR "${CMAKE_CURRENT_BINARY_DIR}" CACHE PATH "Directory for all Gazebo plugin libraries")
     file(MAKE_DIRECTORY ${PX4_GZ_PLUGIN_OUTPUT_DIR})
     set(CMAKE_LIBRARY_OUTPUT_DIRECTORY ${PX4_GZ_PLUGIN_OUTPUT_DIR})
+    # On Windows a plugin DLL is a runtime artifact: keep it out of the top-level runtime directory
+    set(CMAKE_RUNTIME_OUTPUT_DIRECTORY ${PX4_GZ_PLUGIN_OUTPUT_DIR})
+    set(CMAKE_RUNTIME_OUTPUT_DIRECTORY_DEBUG ${PX4_GZ_PLUGIN_OUTPUT_DIR})
+    set(CMAKE_RUNTIME_OUTPUT_DIRECTORY_RELEASE ${PX4_GZ_PLUGIN_OUTPUT_DIR})
 
     # Add our plugins as subdirectories
-    add_subdirectory(optical_flow)
     add_subdirectory(template_plugin)
     add_subdirectory(gstreamer)
     add_subdirectory(moving_platform_controller)
@@ -80,10 +83,22 @@ if (gz-transport_FOUND)
     add_subdirectory(motor_failure)
     add_subdirectory(airspeed)
 
-    # Add an alias target for each plugin
-    if (TARGET GstCameraSystem)
-        add_custom_target(px4_gz_plugins ALL DEPENDS OpticalFlowSystem MovingPlatformController TemplatePlugin GenericMotorModelPlugin BuoyancySystemPlugin GstCameraSystem SpacecraftThrusterModelPlugin MotorFailurePlugin AirSpeedPlugin)
+    set(px4_gz_plugin_targets MovingPlatformController TemplatePlugin GenericMotorModelPlugin BuoyancySystemPlugin SpacecraftThrusterModelPlugin MotorFailurePlugin AirSpeedPlugin)
+
+    # The optical flow plugin needs OpenCV, which not every Gazebo installation
+    # brings along (the conda-forge environment for Windows does not).
+    find_package(OpenCV QUIET COMPONENTS core imgproc)
+    if (OpenCV_FOUND)
+        add_subdirectory(optical_flow)
+        list(APPEND px4_gz_plugin_targets OpticalFlowSystem)
     else()
-        add_custom_target(px4_gz_plugins ALL DEPENDS OpticalFlowSystem MovingPlatformController TemplatePlugin GenericMotorModelPlugin BuoyancySystemPlugin SpacecraftThrusterModelPlugin MotorFailurePlugin AirSpeedPlugin)
+        message(STATUS "OpenCV not found: the Gazebo optical flow plugin (OpticalFlowSystem) is not built")
     endif()
+
+    if (TARGET GstCameraSystem)
+        list(APPEND px4_gz_plugin_targets GstCameraSystem)
+    endif()
+
+    # Add an alias target for each plugin
+    add_custom_target(px4_gz_plugins ALL DEPENDS ${px4_gz_plugin_targets})
 endif()

@@ -16,8 +16,40 @@ export PX4_GZ_WORLDS=@PX4_SOURCE_DIR@/Tools/simulation/gz/worlds
 export PX4_GZ_PLUGINS=@PX4_BINARY_DIR@/src/modules/simulation/gz_plugins
 export PX4_GZ_SERVER_CONFIG=@PX4_SOURCE_DIR@/src/modules/simulation/gz_bridge/server.config
 
-export GZ_SIM_RESOURCE_PATH=$GZ_SIM_RESOURCE_PATH:$PX4_GZ_MODELS:$PX4_GZ_WORLDS
-export GZ_SIM_SYSTEM_PLUGIN_PATH=$GZ_SIM_SYSTEM_PLUGIN_PATH:$PX4_GZ_PLUGINS
+case "$(uname -s)" in
+MINGW*|MSYS*)
+	# Windows: the sh.exe of Git for Windows (or MSYS2) runs PX4's scripts,
+	# while Gazebo (Tools/setup/windows/pixi.toml) is a native program.
+	#
+	# Gazebo splits its path lists at ';' on Windows (C:/ paths contain ':').
+	# gz sim hands GZ_SIM_RESOURCE_PATH on to sdformat as SDF_PATH, which
+	# sdformat 14 still splits at ':', so that only its last entry resolves
+	# the model:// includes (as a path on the current drive): models last.
+	export GZ_SIM_RESOURCE_PATH="$GZ_SIM_RESOURCE_PATH;$PX4_GZ_WORLDS;$PX4_GZ_MODELS"
+	export GZ_SIM_SYSTEM_PLUGIN_PATH="$GZ_SIM_SYSTEM_PLUGIN_PATH;$PX4_GZ_PLUGINS"
+
+	# gz is a Ruby script. px4 turns off the MSYS path conversion for its
+	# scripts (MSYS_NO_PATHCONV), so the script's shebang would hand ruby a
+	# /c/... path that it cannot open: run it with ruby and a Windows path.
+	if [ -z "${PX4_GZ_SCRIPT}" ]; then
+		gz_script=$(command -v gz 2>/dev/null)
+		if [ -f "${gz_script}" ]; then
+			PX4_GZ_SCRIPT=$(cygpath -m "${gz_script}")
+		fi
+	fi
+
+	if [ -n "${PX4_GZ_SCRIPT}" ]; then
+		gz() {
+			ruby "${PX4_GZ_SCRIPT}" "$@"
+		}
+	fi
+	;;
+*)
+	export GZ_SIM_RESOURCE_PATH=$GZ_SIM_RESOURCE_PATH:$PX4_GZ_MODELS:$PX4_GZ_WORLDS
+	export GZ_SIM_SYSTEM_PLUGIN_PATH=$GZ_SIM_SYSTEM_PLUGIN_PATH:$PX4_GZ_PLUGINS
+	;;
+esac
+
 export GZ_SIM_SERVER_CONFIG_PATH=$PX4_GZ_SERVER_CONFIG
 
 # macOS: dyld does not search /opt/homebrew/lib by default. Many
