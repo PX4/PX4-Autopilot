@@ -83,9 +83,9 @@ public:
      * Sends on the selected interfaces that run CAN FD as CAN FD, and classic on the others.
      * See TransferSender::allowCanFd().
      */
-    void allowCanFd()
+    void allowCanFd(bool allow = true)
     {
-        sender_.allowCanFd();
+        sender_.allowCanFd(allow);
     }
 
     /**
