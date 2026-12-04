@@ -330,7 +330,15 @@ MissionBase::on_active()
 
 	/* lets check if we reached the current mission item */
 	if (_mission_type != MissionType::MISSION_TYPE_NONE && is_mission_item_reached_or_completed()) {
-		onMissionItemReached();
+		if (shouldReportMissionItemReached()) {
+			set_mission_item_reached();
+		}
+
+		if (_mission_item.autocontinue) {
+			/* switch to next waypoint if 'autocontinue' flag set */
+			advance_mission();
+			set_mission_items();
+		}
 	}
 
 	/* see if we need to update the current yaw heading */
@@ -619,18 +627,6 @@ MissionBase::set_mission_item_reached()
 	_navigator->set_mission_result_updated();
 
 	reset_mission_item_reached();
-}
-
-void MissionBase::onMissionItemReached()
-{
-	if (shouldReportMissionItemReached()) {
-		set_mission_item_reached();
-	}
-
-	if (_mission_item.autocontinue) {
-		advance_mission();
-		set_mission_items();
-	}
 }
 
 bool MissionBase::shouldReportMissionItemReached() const

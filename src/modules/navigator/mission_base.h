@@ -539,8 +539,6 @@ private:
 	bool loadTraversalItem(int32_t &mission_index, mission_item_s &mission_item,
 			       MissionTraversalType traversal_type, bool direction_backward);
 
-	void onMissionItemReached();
-
 	/**
 	 * Set a mission item as reached
 	 */
