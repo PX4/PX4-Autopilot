@@ -49,6 +49,14 @@ using math::min;
 static constexpr bool isValidTimeStep(float dt) { return (PX4_ISFINITE(dt) && dt > FLT_EPSILON);}
 static constexpr bool fastDescendFullyEngaged(float fast_descend) { return 1.f - fast_descend < FLT_EPSILON; }
 
+// altitude_rate_setpoint_direct is NAN when unused and therefore not checked
+static bool isFinite(const TECSControl::Setpoint &setpoint, const TECSControl::Input &input)
+{
+	return PX4_ISFINITE(setpoint.altitude_reference.alt) && PX4_ISFINITE(setpoint.altitude_reference.alt_rate)
+	       && PX4_ISFINITE(setpoint.tas_setpoint) && PX4_ISFINITE(input.altitude) && PX4_ISFINITE(input.altitude_rate)
+	       && PX4_ISFINITE(input.tas) && PX4_ISFINITE(input.tas_rate);
+}
+
 void TECSAirspeedFilter::initialize(const float equivalent_airspeed, const float equivalent_airspeed_trim,
 				    const bool airspeed_sensor_available)
 {
@@ -217,6 +225,13 @@ void TECSControl::initialize(const Setpoint &setpoint, const Input &input, const
 {
 	resetIntegrals();
 
+	if (!isFinite(setpoint, input)) {
+		_ste_rate_error_filter.reset(0.f);
+		_pitch_setpoint = constrain(param.level_flight_pitch, param.pitch_min, param.pitch_max);
+		_throttle_setpoint = constrain(param.throttle_trim, param.throttle_min, param.throttle_max);
+		return;
+	}
+
 	// Initialization always goes through the altitude loop, even if a direct height rate setpoint is given
 	Setpoint altitude_loop_setpoint{setpoint};
 	altitude_loop_setpoint.altitude_rate_setpoint_direct = NAN;
@@ -251,6 +266,11 @@ void TECSControl::update(const float dt, const Setpoint &setpoint, const Input &
 	// Input checking
 	if (!isValidTimeStep(dt)) {
 		// Do not update the states and output.
+		return;
+	}
+
+	// Hold states and output: filters and integrators would keep a non-finite sample for good
+	if (!isFinite(setpoint, input)) {
 		return;
 	}
 
@@ -498,11 +518,6 @@ void TECSControl::_calcPitchControlUpdate(float dt, const Input &input, const Co
 		// Calculate pitch integrator input term
 		float pitch_integ_input = _getControlError(seb_rate) * param.integrator_gain_pitch / climb_angle_to_SEB_rate;
 
-		// Guard against NaN integrator input - discard bad input sample (e.g., exiting offboard velocity mode)
-		if (!PX4_ISFINITE(pitch_integ_input)) {
-			pitch_integ_input = 0.f;
-		}
-
 		// Prevent the integrator changing in a direction that will increase pitch demand saturation
 		if (_pitch_setpoint >= param.pitch_max) {
 			pitch_integ_input = min(pitch_integ_input, 0.f);
@@ -544,13 +559,6 @@ float TECSControl::_calcPitchControlOutput(const Input &input, const ControlValu
 	// pitch, excluding the effect of pitch transients due to control action or turbulence.
 	float pitch_setpoint_unc = SEB_rate_correction / _climbAngleToSebRate(input, param) + _pitch_integ_state
 				   + param.level_flight_pitch;
-
-	// Guard against a non-finite feedforward/damping contribution (e.g. seb_rate going NaN on the energy/speed
-	// side when exiting offboard velocity mode). constrain() does not reject NaN, so fall back to the integrator
-	// state, which is kept finite by _calcPitchControlUpdate, to avoid latching a NaN pitch demand.
-	if (!PX4_ISFINITE(pitch_setpoint_unc)) {
-		pitch_setpoint_unc = _pitch_integ_state + param.level_flight_pitch;
-	}
 
 	return constrain(pitch_setpoint_unc, param.pitch_min, param.pitch_max);
 }
