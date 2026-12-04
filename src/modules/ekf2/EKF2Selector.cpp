@@ -39,6 +39,12 @@ using matrix::Vector2f;
 using math::constrain;
 using math::radians;
 
+// A jump measured from a sample that is not finite, e.g. the last one of an instance whose output went NaN,
+// is unknown. Report the reset without one: consumers add the delta to their own state.
+static float finiteOrZero(float delta) { return PX4_ISFINITE(delta) ? delta : 0.f; }
+static Vector2f finiteOrZero(const Vector2f &delta) { return delta.isAllFinite() ? delta : Vector2f{}; }
+static Quatf finiteOrZero(const Quatf &delta) { return delta.isAllFinite() ? delta : Quatf{}; } // identity: zero rotation
+
 EKF2Selector::EKF2Selector() :
 	ModuleParams(nullptr),
 	ScheduledWorkItem("ekf2_selector", px4::wq_configurations::nav_and_controllers)
@@ -318,7 +324,7 @@ void EKF2Selector::PublishVehicleAttitude()
 			} else if (instance_change || (attitude.quat_reset_counter != _attitude_last.quat_reset_counter)) {
 				// on reset compute deltas from last published data
 				++_quat_reset_counter;
-				_delta_q_reset = (Quatf(attitude.q) * Quatf(_attitude_last.q).inversed()).normalized();
+				_delta_q_reset = finiteOrZero((Quatf(attitude.q) * Quatf(_attitude_last.q).inversed()).normalized());
 			}
 
 		} else {
@@ -371,7 +377,7 @@ void EKF2Selector::PublishVehicleLocalPosition()
 
 			} else if (instance_change || (local_position.xy_reset_counter != _local_position_last.xy_reset_counter)) {
 				++_xy_reset_counter;
-				_delta_xy_reset = Vector2f{local_position.x, local_position.y} - Vector2f{_local_position_last.x, _local_position_last.y};
+				_delta_xy_reset = finiteOrZero(Vector2f{local_position.x, local_position.y} - Vector2f{_local_position_last.x, _local_position_last.y});
 			}
 
 			// Z reset
@@ -381,7 +387,7 @@ void EKF2Selector::PublishVehicleLocalPosition()
 
 			} else if (instance_change || (local_position.z_reset_counter != _local_position_last.z_reset_counter)) {
 				++_z_reset_counter;
-				_delta_z_reset = local_position.z - _local_position_last.z;
+				_delta_z_reset = finiteOrZero(local_position.z - _local_position_last.z);
 			}
 
 			// VXY reset
@@ -391,7 +397,7 @@ void EKF2Selector::PublishVehicleLocalPosition()
 
 			} else if (instance_change || (local_position.vxy_reset_counter != _local_position_last.vxy_reset_counter)) {
 				++_vxy_reset_counter;
-				_delta_vxy_reset = Vector2f{local_position.vx, local_position.vy} - Vector2f{_local_position_last.vx, _local_position_last.vy};
+				_delta_vxy_reset = finiteOrZero(Vector2f{local_position.vx, local_position.vy} - Vector2f{_local_position_last.vx, _local_position_last.vy});
 			}
 
 			// VZ reset
@@ -401,7 +407,7 @@ void EKF2Selector::PublishVehicleLocalPosition()
 
 			} else if (instance_change || (local_position.vz_reset_counter != _local_position_last.vz_reset_counter)) {
 				++_vz_reset_counter;
-				_delta_vz_reset = local_position.vz - _local_position_last.vz;
+				_delta_vz_reset = finiteOrZero(local_position.vz - _local_position_last.vz);
 			}
 
 			// heading reset
@@ -411,7 +417,7 @@ void EKF2Selector::PublishVehicleLocalPosition()
 
 			} else if (instance_change || (local_position.heading_reset_counter != _local_position_last.heading_reset_counter)) {
 				++_heading_reset_counter;
-				_delta_heading_reset = matrix::wrap_pi(local_position.heading - _local_position_last.heading);
+				_delta_heading_reset = finiteOrZero(matrix::wrap_pi(local_position.heading - _local_position_last.heading));
 			}
 
 			// HAGL (dist_bottom) reset
