@@ -32551,7 +32551,7 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 
 Multi-EKF IMUs.
 
-Maximum number of IMUs to use for Multi-EKF. Set 0 to disable. Requires SENS_IMU_MODE 0.
+Maximum number of IMUs to use for Multi-EKF. Set 0 to disable. Requires SENS_IMU_MODE 0 or 3.
 
 
 Reboot | minValue | maxValue | increment | default | unit | Read-Only
@@ -59403,6 +59403,8 @@ Sensors hub IMU mode.
 
 - `0`: Disabled
 - `1`: Publish primary IMU selection
+- `2`: Publish primary IMU selection, rate control on the median of all gyros
+- `3`: Disabled (multi-EKF selection), rate control on the median of all gyros
 
 
 Reboot | minValue | maxValue | increment | default | unit | Read-Only
