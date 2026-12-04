@@ -46,6 +46,7 @@
 #include <uORB/topics/manual_control_setpoint.h>
 #include <uORB/topics/vehicle_status.h>
 #include <uORB/topics/takeoff_status.h>
+#include <uORB/topics/landing_target_pose.h>
 #if defined(CONFIG_MODULES_VISION_TARGET_ESTIMATOR) && CONFIG_MODULES_VISION_TARGET_ESTIMATOR
 #include <uORB/topics/prec_takeoff_status.h>
 #endif // CONFIG_MODULES_VISION_TARGET_ESTIMATOR
@@ -130,6 +131,7 @@ protected:
 	uORB::SubscriptionData<home_position_s> _sub_home_position{ORB_ID(home_position)};
 	uORB::SubscriptionData<vehicle_status_s> _sub_vehicle_status{ORB_ID(vehicle_status)};
 	uORB::SubscriptionData<takeoff_status_s> _takeoff_status_sub{ORB_ID(takeoff_status)};
+	uORB::SubscriptionData<landing_target_pose_s> _landing_target_pose_sub{ORB_ID(landing_target_pose)};
 #if defined(CONFIG_MODULES_VISION_TARGET_ESTIMATOR) && CONFIG_MODULES_VISION_TARGET_ESTIMATOR
 	uORB::SubscriptionData<prec_takeoff_status_s> _prec_takeoff_status_sub {ORB_ID(prec_takeoff_status)};
 #endif // CONFIG_MODULES_VISION_TARGET_ESTIMATOR
@@ -177,6 +179,7 @@ protected:
 					(ParamFloat<px4::params::MPC_LAND_ALT1>) _param_mpc_land_alt1,
 					(ParamFloat<px4::params::MPC_LAND_ALT2>) _param_mpc_land_alt2,
 					(ParamFloat<px4::params::MPC_LAND_ALT3>) _param_mpc_land_alt3,
+					(ParamInt<px4::params::MPC_LAND_GND_SRC>) _param_mpc_land_gnd_src,
 					(ParamFloat<px4::params::MPC_Z_V_AUTO_UP>) _param_mpc_z_v_auto_up,
 					(ParamFloat<px4::params::MPC_Z_V_AUTO_DN>) _param_mpc_z_v_auto_dn,
 #if defined(CONFIG_MODULES_VISION_TARGET_ESTIMATOR) && CONFIG_MODULES_VISION_TARGET_ESTIMATOR
@@ -206,6 +209,22 @@ private:
 	WeatherVane _weathervane{this}; /**< weathervane library, used to implement a yaw control law that turns the vehicle nose into the wind */
 
 	matrix::Vector3f _initial_land_position;
+
+	/** MPC_LAND_GND_SRC bit index of each height above ground source, lowest index has the highest priority */
+	enum class LandGroundSource : uint8_t {
+		kDistanceSensor = 0,
+		kLandingTarget,
+		kLandingWaypoint,
+		kHome,
+		kEkfOrigin,
+		kNone /**< no enabled source is valid */
+	};
+
+	/** Sets _dist_to_ground from the highest priority valid source enabled in MPC_LAND_GND_SRC and returns that source */
+	LandGroundSource _evaluateHeightAboveGround();
+
+	LandGroundSource _land_best_ground_source{LandGroundSource::kNone}; /**< highest priority source used during the current landing */
+	float _land_fallback_speed_limit{INFINITY}; /**< descent speed limit while a lower priority source than _land_best_ground_source is used */
 
 	void _smoothYaw(); /**< Smoothen the yaw setpoint. */
 	bool _evaluatePositionSetpointTriplet();
