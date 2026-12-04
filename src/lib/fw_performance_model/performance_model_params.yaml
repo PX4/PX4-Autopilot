@@ -182,3 +182,43 @@ parameters:
       max: 1
       decimal: 2
       increment: 0.01
+- group: FW General
+  definitions:
+    FW_R_LIM:
+      description:
+        short: Maximum roll angle setpoint
+        long: Applies in any altitude controlled flight mode.
+      type: float
+      default: 50.0
+      unit: deg
+      min: 35.0
+      max: 75.0
+      decimal: 1
+      increment: 0.5
+    FW_THR_MAX:
+      description:
+        short: Throttle limit max
+        long: |-
+          Applies in any altitude controlled flight mode.
+          Should be set accordingly to achieve FW_T_CLMB_MAX.
+      type: float
+      default: 1.0
+      unit: norm
+      min: 0.0
+      max: 1.0
+      decimal: 2
+      increment: 0.01
+    FW_THR_MIN:
+      description:
+        short: Throttle limit min
+        long: |-
+          Applies in any altitude controlled flight mode.
+          Usually set to 0 but can be increased to prevent the motor from stopping when
+          descending, which can increase achievable descent rates.
+      type: float
+      default: 0.0
+      unit: norm
+      min: 0.0
+      max: 1.0
+      decimal: 2
+      increment: 0.01
