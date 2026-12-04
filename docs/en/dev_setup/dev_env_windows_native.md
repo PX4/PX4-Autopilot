@@ -172,8 +172,6 @@ Like `px4.exe`, these need the Gazebo libraries from the Pixi environment, so fi
 - The Gazebo `OpticalFlowSystem` and `GstCameraSystem` plugins aren't built: they need OpenCV and GStreamer.
   Gazebo reports that it failed to load them, which is harmless for models that don't use them.
 - Ending a `px4-<command>.exe` early (for example with **Ctrl+C**) doesn't stop the command in PX4: it runs on until it ends by itself.
-- Windows doesn't rename or delete a file that is open.
-  So when a ground station erases all logs, the log that PX4 is writing stays, and MAVLink FTP can't rename or remove a file that PX4 has open.
 - Serial ports are untested.
 
 ## Troubleshooting
