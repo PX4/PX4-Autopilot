@@ -167,7 +167,7 @@ In aviation it is intended over the ground, while in strict marine usage it is t
 
 PX4 deviates from both: it calls the intended direction of motion over the ground the _course setpoint_, and uses _course_ for the actual direction, the [course over ground](#course-over-ground) (see [Course Is the Actual Direction](#course-is-the-actual-direction)).
 
-Course setpoints in PX4: `fixed_wing_lateral_setpoint.course` and `position_setpoint.course`.
+Course setpoints in PX4: `fixed_wing_lateral_setpoint.course`, `position_setpoint.course` and `surface_vehicle_course_setpoint.course`.
 
 ### Course Over Ground
 
@@ -336,7 +336,7 @@ The reasons are:
 - PX4 names a quantity by its actual value and adds _setpoint_ for the commanded value, as for _heading_ and _heading setpoint_, or _velocity_ and _velocity setpoint_.
   With the aviation meaning, the course setpoint would be the setpoint of an intended value, and the actual value would need a different word.
 - It matches the _course angle_ of ground vehicle dynamics (ISO 8855) and what GNSS receivers report as course (`sensor_gnss.course`, NMEA `RMC` and `VTG`).
-- Existing fields already fit: `sensor_gnss.course` is measured, and the `course` fields of setpoint topics (`fixed_wing_lateral_setpoint.course`, `position_setpoint.course`) are setpoints.
+- Existing fields already fit: `sensor_gnss.course` is measured, and the `course` fields of setpoint topics (`fixed_wing_lateral_setpoint.course`, `position_setpoint.course`, `surface_vehicle_course_setpoint.course`) are setpoints.
 
 When you read aviation or marine sources, translate their _course_ to the PX4 _course setpoint_.
 For example, the FAA [wind correction angle](#terms-not-yet-used-in-px4) is applied to the course setpoint in PX4 terms.
@@ -406,8 +406,6 @@ Read them with the meaning given here, and use the official term in new code:
 | `position_controller_status.xtrack_error` (MAVLink `NAV_CONTROLLER_OUTPUT.xtrack_error`)                                                                                                             | Intended for the signed cross-track error. Not populated by current controllers (always 0).                                                                                                                             | Cross-track error                                       |
 | `fixed_wing_lateral_guidance_status.bearing_feas`                                                                                                                                                    | Feasibility of the course commanded by NPFG (NPFG calls it "bearing").                                                                                                                                                  | Course setpoint                                         |
 | `transponder_report.heading` (MAVLink `ADSB_VEHICLE.heading`)                                                                                                                                        | Course over ground of the other aircraft, as reported by ADS-B.                                                                                                                                                         | Course                                                  |
-| `bearing_setpoint` in the Ackermann and mecanum rover position controllers (`AckermannPosControl`, `MecanumPosControl`)                                                                              | Course setpoint, taken from the bearing to the pure pursuit lookahead point (`PurePursuit::calcTargetBearing()`, which is a bearing). Ackermann rovers use it directly as the heading (yaw) setpoint, assuming no slip. | Course setpoint (mecanum), heading setpoint (Ackermann) |
-| "Direction (bearing)" of the velocity setpoint in [Rover Velocity Tuning](../config_rover/velocity_tuning.md) and "bearing setpoints" in [Rover Position Tuning](../config_rover/position_tuning.md) | Intended direction of motion over the ground.                                                                                                                                                                           | Course setpoint                                         |
 
 ## Guidelines for Contributors
 
