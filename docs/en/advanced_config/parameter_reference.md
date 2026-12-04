@@ -44293,7 +44293,7 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 
 ## Mission
 
-<div class="param-group" style="--param-count: 24">
+<div class="param-group" style="--param-count: 26">
 
 <div class="param">
 
@@ -44354,6 +44354,24 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 
 <div class="param">
 
+### MIS_MC_SEG_DIST (`FLOAT`) {#MIS_MC_SEG_DIST}
+
+Leg search margin of the multicopter mission rejoin.
+
+Mission legs up to this much farther from the vehicle than the nearest leg
+are also considered for the rejoin (MIS_ROUTE_JOIN). Example: with the
+nearest leg 10 m away and the current leg 35 m away, 30 m rejoins the
+current leg.
+
+
+Reboot | minValue | maxValue | increment | default | unit | Read-Only
+--- | --- | --- | --- | --- | --- | ---
+&nbsp; | 0 |  | 1 | 30.0 | m | &nbsp;
+
+</div>
+
+<div class="param">
+
 ### MIS_MNT_YAW_CTL (`INT32`) {#MIS_MNT_YAW_CTL}
 
 Enable gimbal yaw control in missions and Hold.
@@ -44373,6 +44391,28 @@ If disabled, the vehicle will yaw towards the ROI in Mission and Hold mode.
 Reboot | minValue | maxValue | increment | default | unit | Read-Only
 --- | --- | --- | --- | --- | --- | ---
 &nbsp; | 0 | 1 |  | 0 |  | &nbsp;
+
+</div>
+
+<div class="param">
+
+### MIS_ROUTE_JOIN (`INT32`) {#MIS_ROUTE_JOIN}
+
+Rejoin the mission route when Mission starts or resumes in flight.
+
+A multicopter joins the route near it instead of flying to the
+current item. Skipped items do not run. Keep this off for camera
+surveys, which would miss images.
+
+
+**Values:**
+
+- `0`: Disabled
+- `1`: Enabled
+
+Reboot | minValue | maxValue | increment | default | unit | Read-Only
+--- | --- | --- | --- | --- | --- | ---
+&nbsp; |  |  |  | Disabled (0) |  | &nbsp;
 
 </div>
 
