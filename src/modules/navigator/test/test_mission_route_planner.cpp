@@ -1167,6 +1167,23 @@ TEST_F(MissionRoutePlannerTest, BranchOffIsAtLeastTheArrivalHeightAboveItsRallyP
 	}
 }
 
+TEST_F(MissionRoutePlannerTest, RejectsInvalidSafePointArrivalHeight)
+{
+	const std::vector<mission_item_s> mission{
+		makePositionItemFromOffset(kBaseLat, kBaseLon, 0.f, 0.f, kAlt),
+		makePositionItemFromOffset(kBaseLat, kBaseLon, 200.f, 0.f, kAlt, NAV_CMD_LAND),
+	};
+	TestPlanner planner(mission);
+	auto request = makeRtlRouteRequest(makePositionFromOffset(kBaseLat, kBaseLon, 20.f, 0.f, kAlt), 1);
+	mission_route::RtlRoutePlan plan{};
+
+	for (const float height : {-1.f, NAN, INFINITY}) {
+		request.safe_point_arrival_height_m = height;
+		EXPECT_EQ(planner.planRtlRoute(request, plan), mission_route::FailureReason::kInvalidRequest);
+		EXPECT_FALSE(plan.valid());
+	}
+}
+
 // RTL during the descent onto a stacked LAND with the mission landing as goal: a small drift toward
 // the approach leg must not turn the join into a climb. LAND stays the target at the current altitude.
 TEST_F(MissionRoutePlannerTest, RtlDuringStackedLandingKeepsCurrentAltitude)
