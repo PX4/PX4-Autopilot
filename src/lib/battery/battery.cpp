@@ -44,9 +44,20 @@
 #include <mathlib/mathlib.h>
 #include <cstring>
 #include <px4_platform_common/defines.h>
+#include <lib/instance_param/InstanceParam.hpp>
 
 using namespace time_literals;
 using namespace matrix;
+
+// BAT${i}_* parameters; the count matches max_num_config_instances in module.yaml
+static constexpr int MAX_BATTERIES = 3;
+static constexpr instance_param::Family<float, MAX_BATTERIES> V_EMPTY{"BAT${i}_V_EMPTY", 1};
+static constexpr instance_param::Family<float, MAX_BATTERIES> V_CHARGED{"BAT${i}_V_CHARGED", 1};
+static constexpr instance_param::Family<int32_t, MAX_BATTERIES> N_CELLS{"BAT${i}_N_CELLS", 1};
+static constexpr instance_param::Family<float, MAX_BATTERIES> CAPACITY{"BAT${i}_CAPACITY", 1};
+static constexpr instance_param::Family<float, MAX_BATTERIES> R_INTERNAL{"BAT${i}_R_INTERNAL", 1};
+static constexpr instance_param::Family<int32_t, MAX_BATTERIES> SOURCE{"BAT${i}_SOURCE", 1};
+static constexpr instance_param::Family<float, MAX_BATTERIES> I_OVERWRITE{"BAT${i}_I_OVERWRITE", 1};
 
 Battery::Battery(int index, ModuleParams *parent, const int sample_interval_us, const uint8_t source) :
 	ModuleParams(parent),
@@ -62,33 +73,13 @@ Battery::Battery(int index, ModuleParams *parent, const int sample_interval_us, 
 		PX4_ERR("Battery index must be between 1 and 9 (inclusive). Received %d. Defaulting to 1.", index);
 	}
 
-	// 16 chars for parameter name + null terminator
-	char param_name[17];
-
-	snprintf(param_name, sizeof(param_name), "BAT%d_V_EMPTY", _index);
-	_param_handles.v_empty = param_find(param_name);
-
-	if (_param_handles.v_empty == PARAM_INVALID) {
-		PX4_ERR("Could not find parameter with name %s", param_name);
-	}
-
-	snprintf(param_name, sizeof(param_name), "BAT%d_V_CHARGED", _index);
-	_param_handles.v_charged = param_find(param_name);
-
-	snprintf(param_name, sizeof(param_name), "BAT%d_N_CELLS", _index);
-	_param_handles.n_cells = param_find(param_name);
-
-	snprintf(param_name, sizeof(param_name), "BAT%d_CAPACITY", _index);
-	_param_handles.capacity = param_find(param_name);
-
-	snprintf(param_name, sizeof(param_name), "BAT%d_R_INTERNAL", _index);
-	_param_handles.r_internal = param_find(param_name);
-
-	snprintf(param_name, sizeof(param_name), "BAT%d_SOURCE", _index);
-	_param_handles.source = param_find(param_name);
-
-	snprintf(param_name, sizeof(param_name), "BAT%d_I_OVERWRITE", _index);
-	_param_handles.i_overwrite = param_find(param_name);
+	_param_handles.v_empty = V_EMPTY.find(_index);
+	_param_handles.v_charged = V_CHARGED.find(_index);
+	_param_handles.n_cells = N_CELLS.find(_index);
+	_param_handles.capacity = CAPACITY.find(_index);
+	_param_handles.r_internal = R_INTERNAL.find(_index);
+	_param_handles.source = SOURCE.find(_index);
+	_param_handles.i_overwrite = I_OVERWRITE.find(_index);
 
 	_param_handles.low_thr = param_find("BAT_LOW_THR");
 	_param_handles.crit_thr = param_find("BAT_CRIT_THR");
