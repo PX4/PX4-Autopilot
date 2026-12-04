@@ -77,6 +77,12 @@ if(WIN32)
 	# (ioctl arguments), which has 32 bits on Windows.
 	target_link_options(px4 PRIVATE LINKER:/LARGEADDRESSAWARE:NO LINKER:/HIGHENTROPYVA:NO LINKER:/BASE:0x400000)
 
+	# Embed px4.manifest, which makes UTF-8 the code page of px4 (and of its
+	# px4-<command> hard links): px4 can then run from a path that isn't ASCII.
+	set(px4_manifest ${CMAKE_CURRENT_SOURCE_DIR}/src/px4/windows/px4.manifest)
+	target_link_options(px4 PRIVATE LINKER:/MANIFEST:EMBED "LINKER:/MANIFESTINPUT:${px4_manifest}")
+	set_property(TARGET px4 APPEND PROPERTY LINK_DEPENDS ${px4_manifest})
+
 else()
 	if((NOT APPLE) AND (NOT ANDROID))
 		target_link_libraries(px4 PRIVATE rt)

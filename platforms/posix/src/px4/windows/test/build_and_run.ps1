@@ -51,10 +51,12 @@ foreach ($source in $sources) {
 	$objects += $object
 }
 
-# the link flags of px4.exe: pointers must stay below 2 GiB (see ioctl() in io.cpp)
+# the link flags of px4.exe: pointers must stay below 2 GiB (see ioctl() in io.cpp), and
+# px4.manifest makes UTF-8 the code page
 $exe = Join-Path $OutDir 'px4_windows_test.exe'
 & $clang -nostartfiles -nostdlib -fuse-ld=lld -D_DLL -D_MT -Xclang --dependent-lib=msvcrt @objects -o $exe `
 	-Xlinker /subsystem:console -Xlinker /LARGEADDRESSAWARE:NO -Xlinker /HIGHENTROPYVA:NO -Xlinker /BASE:0x400000 `
+	-Xlinker /MANIFEST:EMBED -Xlinker "/MANIFESTINPUT:$(Join-Path $layer 'px4.manifest')" `
 	-lws2_32 -liphlpapi -lwinmm -ldbghelp -lkernel32 -luser32 -ladvapi32 -lshell32 -loldnames
 if ($LASTEXITCODE -ne 0) { throw 'linking failed' }
 

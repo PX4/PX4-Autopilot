@@ -2752,6 +2752,57 @@ void test_files()
 	      "the file system keeps the name until the file is closed (POSIX deletion needs NTFS)");
 	unlink(to.c_str());
 
+	// px4.manifest makes UTF-8 the code page, so names that aren't ASCII mean
+	// the same to the C runtime (mkdir, stat, unlink) and to the layer
+	CHECK("the process code page is UTF-8 (px4.manifest)", GetACP() == CP_UTF8, "code page %u", GetACP());
+	const std::string utf8_dir = path_in_work("dir_\xc3\xab"); // e with diaeresis: in code page 1252
+	const std::string utf8_leaf = "file_\xc5\x82_\xe4\xb8\xad"; // l with stroke and a CJK character: not in it
+	const std::string utf8_name = utf8_dir + "/" + utf8_leaf;
+	const std::string utf8_renamed = utf8_dir + "/renamed_\xc5\x82";
+	const bool utf8_made = mkdir(utf8_dir.c_str(), 0755) == 0 && write_file(utf8_name, "utf8");
+	struct stat utf8_status {};
+	const bool utf8_stat = stat(utf8_name.c_str(), &utf8_status) == 0 && utf8_status.st_size == 4;
+	std::string utf8_listed;
+
+	if (DIR *utf8_listing = opendir(utf8_dir.c_str())) {
+		while (struct dirent *entry = readdir(utf8_listing)) {
+			if (entry->d_name[0] != '.') {
+				utf8_listed = entry->d_name;
+			}
+		}
+
+		closedir(utf8_listing);
+	}
+
+	char utf8_resolved[PATH_MAX] = {};
+	const bool utf8_realpath = realpath(utf8_name.c_str(), utf8_resolved) != nullptr
+				   && strstr(utf8_resolved, utf8_leaf.c_str()) != nullptr;
+	const int utf8_rename = rename(utf8_name.c_str(), utf8_renamed.c_str());
+	FILE *utf8_file = fopen(utf8_renamed.c_str(), "rb");
+	char utf8_buffer[8] = {};
+	const size_t utf8_read = utf8_file != nullptr ? fread(utf8_buffer, 1, sizeof(utf8_buffer), utf8_file) : 0;
+
+	if (utf8_file != nullptr) {
+		fclose(utf8_file);
+	}
+
+	const int utf8_unlink = unlink(utf8_renamed.c_str());
+	const int utf8_rmdir = rmdir(utf8_dir.c_str());
+	CHECK("names that aren't ASCII: mkdir(), open(), stat(), readdir(), realpath(), rename(), fopen(), unlink(), rmdir()",
+	      utf8_made && utf8_stat && utf8_listed == utf8_leaf && utf8_realpath && utf8_rename == 0 && utf8_read == 4
+	      && utf8_unlink == 0 && utf8_rmdir == 0,
+	      "made %d, stat %d, listed '%s', realpath %d, rename %d, read %zu, unlink %d, rmdir %d", utf8_made, utf8_stat,
+	      utf8_listed.c_str(), utf8_realpath, utf8_rename, utf8_read, utf8_unlink, utf8_rmdir);
+
+	// px4 puts its own folder on PATH for the startup script
+	setenv("PX4_WINDOWS_TEST_UTF8", "\xc5\x82", 1);
+	wchar_t utf8_value[8] = {};
+	const DWORD utf8_value_length = GetEnvironmentVariableW(L"PX4_WINDOWS_TEST_UTF8", utf8_value, 8);
+	unsetenv("PX4_WINDOWS_TEST_UTF8");
+	CHECK("setenv() of a value that isn't ASCII reaches the environment of child processes intact",
+	      utf8_value_length == 1 && utf8_value[0] == 0x142, "length %lu, first character 0x%x", utf8_value_length,
+	      static_cast<unsigned>(utf8_value[0]));
+
 	CHECK("unlink()", unlink(path.c_str()) == 0 && access(path.c_str(), F_OK) == -1, "errno %d", errno);
 }
 

@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<!--
+  The application manifest of px4.exe, and so of its px4-<command>.exe hard links.
+
+  UTF-8 is the process code page (Windows 10 1903 and later): the C runtime's
+  file functions, the command line, the environment and the POSIX layer then
+  all read text in UTF-8, so paths with characters that aren't ASCII work.
+-->
+<assembly xmlns="urn:schemas-microsoft-com:asm.v1" manifestVersion="1.0">
+  <application xmlns="urn:schemas-microsoft-com:asm.v3">
+    <windowsSettings>
+      <activeCodePage xmlns="http://schemas.microsoft.com/SMI/2019/WindowsSettings">UTF-8</activeCodePage>
+    </windowsSettings>
+  </application>
+</assembly>
