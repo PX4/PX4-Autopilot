@@ -51,7 +51,7 @@ During any automatic multicopter landing (Land mode, and the landing phase of [M
 - Below [MPC_LAND_ALT2](#MPC_LAND_ALT2) the vehicle descends at [MPC_LAND_SPEED](#MPC_LAND_SPEED).
 - Below [MPC_LAND_ALT3](#MPC_LAND_ALT3) the vehicle descends at [MPC_LAND_CRWL](#MPC_LAND_CRWL) (only if a distance sensor is available and enabled in [MPC_LAND_GND_SRC](#MPC_LAND_GND_SRC)).
 
-The height above ground is taken from the first valid source in the following list that is enabled in [MPC_LAND_GND_SRC](#MPC_LAND_GND_SRC) (sources 1,4,5 are enabled by default):
+The height above ground is taken from the first valid source in the following list that is enabled in [MPC_LAND_GND_SRC](#MPC_LAND_GND_SRC) (Distance sensor, home and EKF origin are enabled by default (bits 0, 3 and 4).):
 
 1. A [distance sensor](../sensor/rangefinders.md), if its measurement is valid.
    A height above ground estimated only from an [optical flow sensor](../sensor/optical_flow.md) is not used.
@@ -75,7 +75,7 @@ The height above ground is taken from the first valid source in the following li
 4. The home altitude.
 5. The altitude at which the estimator (EKF) started, i.e. the origin of the local position frame (usually the ground at power-up).
 
-If none of the enabled sources is valid, the vehicle descends at [MPC_LAND_SPEED](#MPC_LAND_SPEED) for the whole landing.
+A landing that starts without a valid source uses [MPC_LAND_SPEED](#MPC_LAND_SPEED). If a source is lost later, the fallback speed limit below applies.
 
 Without a distance sensor the vehicle assumes that the ground is at the altitude of the selected reference.
 If the actual ground is lower than that reference, the vehicle starts slowing down too early and descends slowly for longer.
