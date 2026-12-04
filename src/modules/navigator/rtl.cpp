@@ -774,11 +774,6 @@ bool RTL::initRtlMissionType(RtlType new_rtl_type)
 		// It takes its mission when it plans.
 		_route_follower = new RtlMissionSafePointFollow(_navigator);
 		_rtl_mission_type_handle = _route_follower;
-
-		if (_rtl_mission_type_handle) {
-			_rtl_mission_type_handle->initialize();
-		}
-
 		break;
 #endif // CONFIG_NAVIGATOR_FULL_MISSION_CACHE_SIZE
 
