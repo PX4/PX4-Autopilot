@@ -32,19 +32,31 @@ Builds, starts Gazebo with the default world, spawns the x500 and starts PX4
 Gazebo stops when PX4 exits.
 
 .EXAMPLE
+PS> Tools\setup\windows\px4_windows.ps1 test
+Builds, then checks that SITL works: starts gz_x500 with Gazebo headless,
+checks the simulated sensors and clock, starts a stand-in ground station on
+UDP 14550 (px4_windows_gcs.py), takes off, lands, shuts PX4 down and checks
+that Gazebo stopped too. Prints PASS or FAIL per check, exits with 1 if any
+failed and keeps the logs in build\px4_sitl_windows\test. `test sihsim_quadx`
+does the same with SIH instead of Gazebo; -Gui shows the Gazebo GUI.
+
+.EXAMPLE
 PS> . Tools\setup\windows\px4_windows.ps1 env
 Dot-sourced: loads the build environment into the current PowerShell session.
 #>
 [CmdletBinding()]
 param(
 	[Parameter(Position = 0)]
-	[ValidateSet('install', 'configure', 'build', 'run', 'env')]
+	[ValidateSet('install', 'configure', 'build', 'run', 'test', 'env')]
 	[string]$Command = 'build',
 
-	# CMake target: what to build (build) or the simulation target to run (run),
-	# e.g. px4, gz_x500, gz_x500_baylands.
+	# CMake target: what to build (build), the simulation target to run (run),
+	# e.g. px4, gz_x500, gz_x500_baylands, or to test (test: gz_x500 or sihsim_quadx).
 	[Parameter(Position = 1)]
 	[string]$Target,
+
+	# test: show the Gazebo GUI (by default the test runs Gazebo headless).
+	[switch]$Gui,
 
 	# PX4 build configuration: px4_sitl_<label>. The windows label is the default
 	# SITL configuration without the modules that do not run on Windows yet.
@@ -189,14 +201,14 @@ function Invoke-Build([string]$BuildTarget) {
 
 function New-KillOnCloseJob {
 	# A Windows job object whose processes all end when its handle is closed.
-	if (-not ('Px4Windows.KillOnCloseJob' -as [type])) {
+	if (-not ('Px4Windows.JobObject' -as [type])) {
 		Add-Type -TypeDefinition @'
 using System;
 using System.Runtime.InteropServices;
 
 namespace Px4Windows
 {
-	public static class KillOnCloseJob
+	public static class JobObject
 	{
 		[StructLayout(LayoutKind.Sequential)]
 		struct BasicLimitInformation
@@ -224,6 +236,15 @@ namespace Px4Windows
 			public UIntPtr PeakJobMemoryUsed;
 		}
 
+		[StructLayout(LayoutKind.Sequential)]
+		struct BasicProcessIdList
+		{
+			public uint NumberOfAssignedProcesses;
+			public uint NumberOfProcessIdsInList;
+			[MarshalAs(UnmanagedType.ByValArray, SizeConst = 1024)] public UIntPtr[] ProcessIdList;
+		}
+
+		const int JobObjectBasicProcessIdList = 3;
 		const int JobObjectExtendedLimitInformation = 9;
 		const uint JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE = 0x2000;
 
@@ -234,10 +255,27 @@ namespace Px4Windows
 		static extern bool SetInformationJobObject(IntPtr job, int infoClass, ref ExtendedLimitInformation info, int length);
 
 		[DllImport("kernel32.dll", SetLastError = true)]
+		static extern bool QueryInformationJobObject(IntPtr job, int infoClass, ref BasicProcessIdList info, int length, IntPtr returned);
+
+		[DllImport("kernel32.dll", SetLastError = true)]
 		public static extern bool AssignProcessToJobObject(IntPtr job, IntPtr process);
 
 		[DllImport("kernel32.dll", SetLastError = true)]
 		public static extern bool CloseHandle(IntPtr handle);
+
+		// The IDs of the processes in the job that are still running.
+		public static ulong[] ProcessIds(IntPtr job)
+		{
+			var list = new BasicProcessIdList();
+			list.ProcessIdList = new UIntPtr[1024];
+			if (!QueryInformationJobObject(job, JobObjectBasicProcessIdList, ref list, Marshal.SizeOf(list), IntPtr.Zero))
+			{
+				return new ulong[0];
+			}
+			var ids = new ulong[list.NumberOfProcessIdsInList];
+			for (int i = 0; i < ids.Length; i++) { ids[i] = list.ProcessIdList[i].ToUInt64(); }
+			return ids;
+		}
 
 		public static IntPtr Create()
 		{
@@ -256,7 +294,7 @@ namespace Px4Windows
 }
 '@
 	}
-	return [Px4Windows.KillOnCloseJob]::Create()
+	return [Px4Windows.JobObject]::Create()
 }
 
 function Invoke-Run([string]$RunTarget) {
@@ -276,15 +314,224 @@ function Invoke-Run([string]$RunTarget) {
 		}) -join ' '
 	$psi.UseShellExecute = $false # same console: PX4's shell (pxh) stays interactive
 	$p = [System.Diagnostics.Process]::Start($psi)
-	if ($job -eq [IntPtr]::Zero -or -not [Px4Windows.KillOnCloseJob]::AssignProcessToJobObject($job, $p.Handle)) {
+	if ($job -eq [IntPtr]::Zero -or -not [Px4Windows.JobObject]::AssignProcessToJobObject($job, $p.Handle)) {
 		Write-Warning 'Could not put the run in a job object: if PX4 fails to start, stop the Gazebo processes (ruby.exe) yourself.'
 	}
 	try {
 		$p.WaitForExit()
 	} finally {
-		if ($job -ne [IntPtr]::Zero) { [void][Px4Windows.KillOnCloseJob]::CloseHandle($job) }
+		if ($job -ne [IntPtr]::Zero) { [void][Px4Windows.JobObject]::CloseHandle($job) }
 	}
 	if ($p.ExitCode -ne 0) { throw "Run of '$RunTarget' failed (exit code $($p.ExitCode))" }
+}
+
+function Invoke-Px4Command([string[]]$Arguments, [int]$TimeoutSeconds = 20) {
+	# Runs a command in the running PX4 (instance 0) the way pxh would, through its
+	# client px4-<command>.exe, and returns the output lines.
+	$psi = New-Object System.Diagnostics.ProcessStartInfo
+	$psi.FileName = Join-Path $BuildDir "bin\px4-$($Arguments[0]).exe"
+	$psi.Arguments = (@('--instance', '0') + @($Arguments | Select-Object -Skip 1)) -join ' '
+	$psi.UseShellExecute = $false
+	$psi.RedirectStandardOutput = $true
+	$psi.RedirectStandardError = $true
+	$p = [System.Diagnostics.Process]::Start($psi)
+	$stdout = $p.StandardOutput.ReadToEndAsync()
+	$stderr = $p.StandardError.ReadToEndAsync()
+	if (-not $p.WaitForExit($TimeoutSeconds * 1000)) {
+		$p.Kill()
+		return @("px4-$($Arguments[0]) did not return within $TimeoutSeconds s")
+	}
+	return @(($stdout.Result + $stderr.Result) -split "`r?`n" | Where-Object { $_ })
+}
+
+function Get-Px4TopicField([string]$Topic, [string]$Field) {
+	# One field of the latest message of a uORB topic (px4-listener), or $null.
+	foreach ($line in (Invoke-Px4Command @('listener', $Topic, '-n', '1'))) {
+		if ($line -match "^\s+${Field}:\s+(\S+)") { return $Matches[1] }
+	}
+	return $null
+}
+
+function Add-TestResult([string]$Check, [string]$Result, [string]$Detail) {
+	$script:TestResults += [pscustomobject]@{ Check = $Check; Result = $Result; Detail = $Detail }
+	$color = @{ PASS = 'Green'; FAIL = 'Red'; WARN = 'Yellow'; SKIP = 'DarkGray' }[$Result]
+	Write-Host ('{0,-5}' -f $Result) -ForegroundColor $color -NoNewline
+	Write-Host (' {0}: {1}' -f $Check, $Detail)
+}
+
+function Wait-Until([int]$Seconds, [scriptblock]$Condition) {
+	# Evaluates $Condition once a second until it returns $true or $Seconds pass.
+	$deadline = (Get-Date).AddSeconds($Seconds)
+	while ($true) {
+		if (& $Condition) { return $true }
+		if ((Get-Date) -ge $deadline) { return $false }
+		Start-Sleep -Seconds 1
+	}
+}
+
+function Invoke-Test([string]$TestTarget) {
+	# Starts PX4 with a simulator like `run` does, but in the background (px4 -d,
+	# no pxh shell) and with Gazebo headless unless -Gui is given, then checks
+	# that it works: PX4 starts, the simulated sensors and lockstep run, a ground
+	# station sees PX4 over MAVLink, the vehicle takes off and lands, and px4 and
+	# everything it started exit. Sets $script:TestResults.
+	$ErrorActionPreference = 'Continue'
+	$script:TestResults = @()
+	$simEnv = switch ($TestTarget) {
+		'gz_x500' { @{ PX4_SIM_MODEL = 'gz_x500'; GZ_IP = '127.0.0.1' } }
+		'sihsim_quadx' { @{ PX4_SIM_MODEL = 'sihsim_quadx'; PX4_SIMULATOR = 'sihsim' } }
+		default { throw "test runs gz_x500 or sihsim_quadx, not '$TestTarget'" }
+	}
+	Invoke-Build 'px4' | Out-Host
+	if ($TestTarget -like 'gz_*') { Invoke-Build 'px4_gz_plugins' | Out-Host }
+
+	$logDir = Join-Path $BuildDir ('test\{0:yyyyMMdd-HHmmss}-{1}' -f (Get-Date), $TestTarget)
+	New-Item -ItemType Directory -Force -Path $logDir | Out-Null
+	$px4Log = Join-Path $logDir 'px4.log'
+	$gcsSummary = Join-Path $logDir 'gcs.json'
+	$rootfs = Join-Path $BuildDir 'rootfs'
+	New-Item -ItemType Directory -Force -Path $rootfs | Out-Null
+	$readLog = { Get-Content -Raw -ErrorAction SilentlyContinue $px4Log }
+
+	$psi = New-Object System.Diagnostics.ProcessStartInfo
+	$psi.FileName = Join-Path $env:SystemRoot 'System32\cmd.exe'
+	$psi.Arguments = '/d /s /c ""{0}" -d > "{1}" 2>&1"' -f (Join-Path $BuildDir 'bin\px4.exe'), $px4Log
+	$psi.WorkingDirectory = $rootfs
+	$psi.UseShellExecute = $false
+	foreach ($name in $simEnv.Keys) { $psi.EnvironmentVariables[$name] = $simEnv[$name] }
+	if ($Gui) { $psi.EnvironmentVariables.Remove('HEADLESS') } else { $psi.EnvironmentVariables['HEADLESS'] = '1' }
+	if (-not $psi.EnvironmentVariables.ContainsKey('GZ_PARTITION')) {
+		# Gazebo transport only talks within a partition: this keeps the test's
+		# Gazebo apart from any other Gazebo running on this computer.
+		$psi.EnvironmentVariables['GZ_PARTITION'] = 'px4_windows_test'
+	}
+
+	Write-Host "Starting PX4 with $TestTarget$(if (-not $Gui) { ' (no GUI)' }), logs in $logDir"
+	$job = New-KillOnCloseJob
+	$gcs = $null
+	$t0 = Get-Date
+	$px4 = [System.Diagnostics.Process]::Start($psi)
+	$inJob = $job -ne [IntPtr]::Zero -and [Px4Windows.JobObject]::AssignProcessToJobObject($job, $px4.Handle)
+	try {
+		$started = Wait-Until 240 {
+			$log = & $readLog
+			$px4.HasExited -or $log -match 'Startup script returned'
+		}
+		$started = $started -and ((& $readLog) -match 'Startup script returned successfully')
+		if (-not $started) {
+			Add-TestResult 'PX4 starts' FAIL 'see the last lines of px4.log below'
+			return
+		}
+		Add-TestResult 'PX4 starts' PASS ('{0:N0} s' -f ((Get-Date) - $t0).TotalSeconds)
+		if ($inJob -and @([Px4Windows.JobObject]::ProcessIds($job)).Count -lt 2) { $inJob = $false } # px4.exe started before cmd.exe joined the job
+
+		# A ground station on UDP 14550: PX4 does not arm without one.
+		$gcsScript = Join-Path $PSScriptRoot 'px4_windows_gcs.py'
+		$gcs = Start-Process -FilePath (Join-Path $env:CONDA_PREFIX 'python.exe') -NoNewWindow -PassThru `
+			-ArgumentList '-I', "`"$gcsScript`"", '--seconds', '600', '--summary-file', "`"$gcsSummary`"" `
+			-RedirectStandardOutput (Join-Path $logDir 'gcs.log') -RedirectStandardError (Join-Path $logDir 'gcs_err.log')
+		if ($job -ne [IntPtr]::Zero) { [void][Px4Windows.JobObject]::AssignProcessToJobObject($job, $gcs.Handle) }
+
+		$accelZ = Get-Px4TopicField 'sensor_accel' 'z'
+		if ($accelZ -and [double]$accelZ -lt -9.0 -and [double]$accelZ -gt -10.6) {
+			Add-TestResult 'Simulated sensors' PASS "accelerometer z = $accelZ m/s^2 (gravity)"
+		} else {
+			Add-TestResult 'Simulated sensors' FAIL "accelerometer z = $(if ($accelZ) { $accelZ } else { 'no sensor_accel data' })"
+		}
+
+		# Lockstep: how far simulation time (PX4's clock) moves per second of wall-clock time.
+		$w1 = Get-Date; $s1 = Get-Px4TopicField 'sensor_accel' 'timestamp'
+		Start-Sleep -Seconds 5
+		$w2 = Get-Date; $s2 = Get-Px4TopicField 'sensor_accel' 'timestamp'
+		if ($s1 -and $s2 -and [double]$s2 -gt [double]$s1) {
+			$rtf = (([double]$s2 - [double]$s1) / 1e6) / ($w2 - $w1).TotalSeconds
+			Add-TestResult 'Simulation clock' $(if ($rtf -ge 0.5) { 'PASS' } else { 'WARN' }) ('real-time factor {0:N2}{1}' -f $rtf, $(if ($rtf -lt 0.5) { ' (slow: the computer may be too busy)' }))
+		} else {
+			Add-TestResult 'Simulation clock' FAIL 'simulation time does not advance'
+		}
+
+		if (-not (Wait-Until 90 { (& $readLog) -match 'Ready for takeoff' })) {
+			Add-TestResult 'Ready for takeoff' FAIL 'PX4 did not report "Ready for takeoff!" within 90 s (see px4.log)'
+		} else {
+			Add-TestResult 'Ready for takeoff' PASS 'preflight checks pass'
+			$armedAndUp = $false
+			foreach ($attempt in 1..3) {
+				$reply = Invoke-Px4Command @('commander', 'takeoff')
+				$armedAndUp = Wait-Until 20 {
+					$z = Get-Px4TopicField 'vehicle_local_position' 'z'
+					(Get-Px4TopicField 'vehicle_status' 'arming_state') -eq '2' -and $z -and [double]$z -lt -1.5
+				}
+				if ($armedAndUp) { break }
+			}
+			if ($armedAndUp) {
+				# Let it finish the climb to the takeoff altitude (MIS_TAKEOFF_ALT, 2.5 m by default).
+				[void](Wait-Until 15 { [double](Get-Px4TopicField 'vehicle_local_position' 'z') -lt -2.2 })
+			}
+			$z = Get-Px4TopicField 'vehicle_local_position' 'z'
+			if ($armedAndUp) {
+				Add-TestResult 'Takeoff' PASS ('armed, {0:N1} m above the start' -f (-[double]$z))
+				[void](Invoke-Px4Command @('commander', 'land'))
+				$landed = Wait-Until 60 {
+					(Get-Px4TopicField 'vehicle_land_detected' 'landed') -eq 'True' -and
+					(Get-Px4TopicField 'vehicle_status' 'arming_state') -eq '1'
+				}
+				if ($landed) { Add-TestResult 'Landing' PASS 'landed and disarmed' }
+				else { Add-TestResult 'Landing' FAIL 'not landed and disarmed 60 s after "commander land"' }
+			} else {
+				Add-TestResult 'Takeoff' FAIL ("not armed and above 1.5 m after 3 attempts (z = $z): " + ($reply -join ' '))
+				Add-TestResult 'Landing' SKIP 'no takeoff'
+			}
+		}
+
+		if (-not $gcs.HasExited) { $gcs.Kill() } # started above
+		[void]$gcs.WaitForExit(5000)
+		$summary = $null
+		if (Test-Path $gcsSummary) { $summary = Get-Content -Raw $gcsSummary | ConvertFrom-Json }
+		if ($summary -and $summary.px4_heartbeat) {
+			Add-TestResult 'MAVLink' PASS ("{0} messages ({1} kinds) to the ground station on UDP 14550{2}" -f
+				$summary.messages, $summary.message_ids, $(if ($summary.armed_seen) { ', armed state seen' }))
+		} elseif ((Get-Content -Raw -ErrorAction SilentlyContinue (Join-Path $logDir 'gcs.log')) -match 'cannot bind') {
+			Add-TestResult 'MAVLink' SKIP 'UDP 14550 is in use (QGroundControl?): close it to run this check'
+		} else {
+			Add-TestResult 'MAVLink' FAIL 'the ground station on UDP 14550 received no PX4 heartbeat'
+		}
+
+		[void](Invoke-Px4Command @('shutdown'))
+		if ($px4.WaitForExit(30000)) {
+			Add-TestResult 'Shutdown' PASS 'px4 exited'
+		} else {
+			Add-TestResult 'Shutdown' FAIL 'px4 still running 30 s after "shutdown"'
+		}
+	} finally {
+		if ($gcs -and -not $gcs.HasExited) { $gcs.Kill() } # started above
+		if ($px4.HasExited -and $inJob) {
+			# px4.exe ends what it started (Gazebo) when it exits, so nothing of
+			# the run should be left in this script's job.
+			$state = @{ Left = @() }
+			[void](Wait-Until 10 { $state.Left = @([Px4Windows.JobObject]::ProcessIds($job)); $state.Left.Count -eq 0 })
+			if ($state.Left.Count -eq 0) {
+				Add-TestResult 'Cleanup' PASS 'nothing px4 started is still running'
+			} else {
+				$names = $state.Left | ForEach-Object { $pr = Get-Process -Id ([int]$_) -ErrorAction SilentlyContinue; if ($pr) { $pr.ProcessName } }
+				Add-TestResult 'Cleanup' FAIL "still running after px4 exited: $($names -join ', ')"
+			}
+		}
+		if ($job -ne [IntPtr]::Zero) { [void][Px4Windows.JobObject]::CloseHandle($job) } # ends whatever is left
+		$warnings = @(Select-String -Path $px4Log -Pattern 'DynamicFactory' -ErrorAction SilentlyContinue).Count
+		if ($warnings -gt 0) { Add-TestResult 'gz-msgs warnings' WARN "$warnings DynamicFactory lines in px4.log" }
+		if (@($script:TestResults | Where-Object Result -EQ 'FAIL').Count -gt 0) {
+			Write-Host "`nLast lines of $px4Log`:"
+			Get-Content -Tail 25 -ErrorAction SilentlyContinue $px4Log | Out-Host
+		}
+	}
+}
+
+function Write-TestSummary([string]$TestTarget) {
+	$failed = @($script:TestResults | Where-Object Result -EQ 'FAIL').Count
+	$passed = @($script:TestResults | Where-Object Result -EQ 'PASS').Count
+	$color = if ($failed -gt 0) { 'Red' } else { 'Green' }
+	Write-Host ("`nTest of {0}: {1}, {2} passed, {3} failed" -f $TestTarget, $(if ($failed -gt 0) { 'FAILED' } else { 'PASSED' }), $passed, $failed) -ForegroundColor $color
+	return $failed
 }
 
 switch ($Command) {
@@ -300,5 +547,11 @@ switch ($Command) {
 		if (-not $Target) { $Target = 'gz_x500' }
 		Import-BuildEnvironment
 		Invoke-Run $Target # the gz_* targets build px4 and the plugins, then start the simulation
+	}
+	'test' {
+		if (-not $Target) { $Target = 'gz_x500' }
+		Import-BuildEnvironment
+		Invoke-Test $Target
+		if ((Write-TestSummary $Target) -gt 0) { exit 1 }
 	}
 }
