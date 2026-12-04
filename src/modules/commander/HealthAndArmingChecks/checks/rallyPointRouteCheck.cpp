@@ -76,11 +76,12 @@ void RallyPointChecks::checkRouteReturn(const Context &context, Report &reporter
 				    warn_only ? events::Log::Warning : events::Log::Error, "No mission route for Return");
 
 	if (reporter.mavlink_log_pub()) {
-		// In flight the route is also missing while an upload loads, so "Preflight Fail" is only sent while disarmed.
-		if (warn_only || context.isArmed()) {
+		if (warn_only) {
 			mavlink_log_warning(reporter.mavlink_log_pub(), "No mission route for Return\t");
 
 		} else {
+			// Critical in flight too, as for RTL_TYPE 5 without a rally point: Return is not available.
+			// It also shows for up to 2 s if RTL evaluates the route while an upload still loads.
 			mavlink_log_critical(reporter.mavlink_log_pub(), "Preflight Fail: No mission route for Return\t");
 		}
 	}
