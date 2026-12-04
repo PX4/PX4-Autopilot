@@ -809,28 +809,148 @@ int pipe(int fds[2])
 
 int symlink(const char *target, const char *linkpath)
 {
-	const std::wstring wide_target = widen(target);
-	const DWORD attributes = GetFileAttributesW(wide_target.c_str());
+	if (target == nullptr || linkpath == nullptr) {
+		errno = EINVAL;
+		return -1;
+	}
+
+	// A relative target is relative to the link's directory, not to the
+	// working directory.
+	std::string resolved = target;
+	const bool absolute = target[0] == '/' || target[0] == '\\' || (target[0] != '\0' && target[1] == ':');
+
+	if (!absolute) {
+		const std::string link = linkpath;
+		const size_t slash = link.find_last_of("/\\");
+
+		if (slash != std::string::npos) {
+			resolved = link.substr(0, slash + 1) + target;
+		}
+	}
+
+	const DWORD attributes = GetFileAttributesW(widen(resolved.c_str()).c_str());
+	const bool directory = attributes != INVALID_FILE_ATTRIBUTES && (attributes & FILE_ATTRIBUTE_DIRECTORY);
 	DWORD flags = SYMBOLIC_LINK_FLAG_ALLOW_UNPRIVILEGED_CREATE;
 
-	if (attributes != INVALID_FILE_ATTRIBUTES && (attributes & FILE_ATTRIBUTE_DIRECTORY)) {
+	if (directory) {
 		flags |= SYMBOLIC_LINK_FLAG_DIRECTORY;
 	}
 
-	if (!CreateSymbolicLinkW(widen(linkpath).c_str(), wide_target.c_str(), flags)) {
-		return set_errno_from_win32(GetLastError());
+	// Windows follows a relative link only if its separators are backslashes.
+	std::wstring stored = widen(target);
+
+	for (wchar_t &c : stored) {
+		if (c == L'/') {
+			c = L'\\';
+		}
 	}
 
-	return 0;
+	if (CreateSymbolicLinkW(widen(linkpath).c_str(), stored.c_str(), flags)) {
+		return 0;
+	}
+
+	const DWORD error = GetLastError();
+
+	// Symbolic links need Developer Mode or administrator rights. A junction
+	// needs neither, and links a directory like a symbolic link does.
+	if (error == ERROR_PRIVILEGE_NOT_HELD && directory) {
+		return px4_windows_link_directory(resolved.c_str(), linkpath);
+	}
+
+	return set_errno_from_win32(error);
 }
 
 ssize_t readlink(const char *path, char *buf, size_t bufsize)
 {
-	(void)path;
-	(void)buf;
-	(void)bufsize;
-	errno = EINVAL;
-	return -1;
+	if (path == nullptr || buf == nullptr || bufsize == 0) {
+		errno = EINVAL;
+		return -1;
+	}
+
+	HANDLE handle = CreateFileW(widen(path).c_str(), FILE_READ_ATTRIBUTES,
+				    FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING,
+				    FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT, nullptr);
+
+	if (handle == INVALID_HANDLE_VALUE) {
+		return set_errno_from_win32(GetLastError());
+	}
+
+	std::vector<char> data(MAXIMUM_REPARSE_DATA_BUFFER_SIZE);
+	DWORD returned = 0;
+	const BOOL ok = DeviceIoControl(handle, FSCTL_GET_REPARSE_POINT, nullptr, 0, data.data(),
+					static_cast<DWORD>(data.size()), &returned, nullptr);
+	const DWORD error = GetLastError();
+	CloseHandle(handle);
+
+	if (!ok) {
+		if (error == ERROR_NOT_A_REPARSE_POINT) {
+			errno = EINVAL; // not a link
+			return -1;
+		}
+
+		return set_errno_from_win32(error);
+	}
+
+	// REPARSE_DATA_BUFFER: the tag, two lengths, then the offsets and lengths
+	// of the substitute name (the NT path, "\??\C:\..." for an absolute one)
+	// and of the print name, then the names. A symbolic link has 4 bytes of
+	// flags before its names, a junction (mount point) none.
+	uint32_t tag = 0;
+	memcpy(&tag, data.data(), sizeof(tag));
+	size_t names = 0;
+
+	if (tag == IO_REPARSE_TAG_SYMLINK) {
+		names = 20;
+
+	} else if (tag == IO_REPARSE_TAG_MOUNT_POINT) {
+		names = 16;
+
+	} else {
+		errno = EINVAL;
+		return -1;
+	}
+
+	auto get16 = [&data](size_t offset) {
+		uint16_t value = 0;
+		memcpy(&value, &data[offset], sizeof(value));
+		return static_cast<size_t>(value);
+	};
+
+	const bool print = get16(14) > 0;
+	const size_t offset = names + (print ? get16(12) : get16(8));
+	const size_t length = print ? get16(14) : get16(10);
+
+	if (offset + length > returned) {
+		errno = EIO;
+		return -1;
+	}
+
+	std::wstring target(length / sizeof(wchar_t), L'\0');
+	memcpy(&target[0], &data[offset], target.size() * sizeof(wchar_t));
+
+	if (!print && target.compare(0, 4, L"\\??\\") == 0) {
+		target.erase(0, 4);
+	}
+
+	for (wchar_t &c : target) {
+		if (c == L'\\') {
+			c = L'/'; // as realpath() reports paths
+		}
+	}
+
+	const int utf8_length = WideCharToMultiByte(CP_UTF8, 0, target.data(), static_cast<int>(target.size()), nullptr, 0,
+				nullptr, nullptr);
+	std::string utf8(static_cast<size_t>(utf8_length > 0 ? utf8_length : 0), '\0');
+
+	if (utf8_length > 0) {
+		WideCharToMultiByte(CP_UTF8, 0, target.data(), static_cast<int>(target.size()), &utf8[0], utf8_length, nullptr,
+				    nullptr);
+	}
+
+	// POSIX: no terminating null character, and silently truncated to bufsize.
+	const size_t copied = utf8.size() < bufsize ? utf8.size() : bufsize;
+	memcpy(buf, utf8.data(), copied);
+	return static_cast<ssize_t>(copied);
 }
 
 int link(const char *oldpath, const char *newpath)

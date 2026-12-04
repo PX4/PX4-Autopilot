@@ -2689,6 +2689,39 @@ void test_directories()
 	CHECK("px4_windows_link_directory() with a relative target",
 	      relative == 0 && read_file(dir + "/sub/inside") == "r", "returned %d", relative);
 	rmdir(path_in_work("rel_link").c_str());
+
+	// readlink()
+	char target[PATH_MAX];
+	const int relinked = px4_windows_link_directory(dir.c_str(), link.c_str());
+	const ssize_t target_length = readlink(link.c_str(), target, sizeof(target));
+	const std::string junction_target = target_length > 0 ? std::string(target, static_cast<size_t>(target_length)) : "";
+	CHECK("readlink() of a junction gives its target", relinked == 0 && _stricmp(junction_target.c_str(), dir.c_str()) == 0,
+	      "'%s'", junction_target.c_str());
+	CHECK("readlink() truncates to the buffer size, without a null character", readlink(link.c_str(), target, 3) == 3
+	      && memcmp(target, dir.c_str(), 3) == 0, "'%.3s'", target);
+	rmdir(link.c_str());
+	errno = 0;
+	const ssize_t not_link = readlink(dir.c_str(), target, sizeof(target));
+	CHECK("readlink() of a directory that is not a link fails with EINVAL", not_link == -1 && errno == EINVAL,
+	      "returned %lld, errno %d", static_cast<long long>(not_link), errno);
+	errno = 0;
+	const ssize_t missing_link = readlink(path_in_work("missing").c_str(), target, sizeof(target));
+	CHECK("readlink() of a missing path fails with ENOENT", missing_link == -1 && errno == ENOENT,
+	      "returned %lld, errno %d", static_cast<long long>(missing_link), errno);
+
+	// symlink(): a symbolic link with Developer Mode, else a junction for a directory
+	const std::string sym = path_in_work("sym_dir");
+	const int sym_created = symlink("dir", sym.c_str()); // relative to the link's directory
+	CHECK("symlink() of a directory, with a target relative to the link", sym_created == 0
+	      && read_file(sym + "/f2") == "22", "returned %d, errno %d", sym_created, errno);
+	const ssize_t sym_length = readlink(sym.c_str(), target, sizeof(target));
+	const std::string sym_target = sym_length > 0 ? std::string(target, static_cast<size_t>(sym_length)) : "";
+	CHECK("readlink() of it gives the target (as given, or the junction's full path)", sym_target == "dir"
+	      || _stricmp(sym_target.c_str(), dir.c_str()) == 0, "'%s'", sym_target.c_str());
+	CHECK("lstat() of it: S_ISLNK", lstat(sym.c_str(), &status) == 0 && S_ISLNK(status.st_mode), "mode 0x%x",
+	      status.st_mode);
+	CHECK("rmdir() removes it and keeps the target", rmdir(sym.c_str()) == 0 && access(sym.c_str(), F_OK) == -1
+	      && read_file(dir + "/f1") == "1", "errno %d", errno);
 }
 
 // ---------------------------------------------------------------- file locks

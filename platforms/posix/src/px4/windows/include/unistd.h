@@ -83,6 +83,11 @@ ssize_t pread(int fd, void *buf, size_t count, off_t offset);
 ssize_t pwrite(int fd, const void *buf, size_t count, off_t offset);
 int pipe(int fds[2]);
 
+/**
+ * symlink() creates a symbolic link where Windows allows it (Developer Mode or
+ * administrator rights) and otherwise, for a directory, a junction.
+ * readlink() reads either, and reports the target with / separators.
+ */
 int symlink(const char *target, const char *linkpath);
 ssize_t readlink(const char *path, char *buf, size_t bufsiz);
 int link(const char *oldpath, const char *newpath);
