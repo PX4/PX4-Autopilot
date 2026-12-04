@@ -54,6 +54,22 @@ The low resolution of common optical flow sensors can cause slow oscillations wh
 Reducing the optical flow scale factor can improve the situation.
 :::
 
+### Measurement Delay
+
+For MAVLink sensors, PX4 timestamps each sample with `OPTICAL_FLOW_RAD.time_usec` converted using [timesync](https://mavlink.io/en/services/timesync.html).
+It uses the arrival time instead if timesync has not converged, `time_usec` is `0`, or the converted time is in the future or more than 1 s old.
+If the sender sets `time_usec` to the end of the integration interval, set [SENS_FLOW0_DELAY](../advanced_config/parameter_reference.md#SENS_FLOW0_DELAY) to `0`.
+Otherwise, set it to the remaining delay.
+
+:::warning
+Timesync converges about 50 s after the link comes up, and starts over after a clock jump on the sender (for example an NTP correction).
+Until it converges, samples carry their arrival time, so with `SENS_FLOW0_DELAY` = `0` flow is under-compensated by the transport latency.
+When it converges, the sample time steps back and EKF2 may drop flow samples for a moment.
+
+PX4 keeps one clock offset per MAVLink instance, taken from whichever component answers its `TIMESYNC`.
+The `OPTICAL_FLOW_RAD` sender must be that component, or use the same clock.
+:::
+
 ## Flow Sensors/Cameras
 
 ### Agam FloRange

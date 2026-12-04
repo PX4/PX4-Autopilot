@@ -108,6 +108,11 @@ Please continue reading for [upgrade instructions](#upgrade-guide).
   `geofence_max_dist_triggered`, `geofence_max_alt_triggered`, `geofence_custom_fence_triggered` and `geofence_action` of [GeofenceResult](../msg_docs/GeofenceResult.md) are now `geofence_emer_max_dist_triggered`, `geofence_emer_max_alt_triggered`, `geofence_emer_custom_fence_triggered` and `geofence_emer_action`.
   They name the emergency geofence, next to the new `geofence_cont_*` fields of the contingency geofence.
   Log analysis that reads the old names must use the new ones.
+- **Re-check the delay of MAVLink optical flow sensors.**
+  `OPTICAL_FLOW_RAD` samples are now stamped with `time_usec` converted using timesync instead of their arrival time.
+  A [SENS_FLOW0_DELAY](../advanced_config/parameter_reference.md#SENS_FLOW0_DELAY) (migrated from `EKF2_OF_DELAY`) tuned against the arrival time also counts the transport latency, which is now compensated twice.
+  Set it to the delay between the end of the integration interval and `time_usec`, `0` if the sender stamps the end of the interval.
+  See [Optical Flow > Measurement Delay](../sensor/optical_flow.md#measurement-delay). ([PX4-Autopilot#30060](https://github.com/PX4/PX4-Autopilot/pull/30060))
 - **The EKF2 selector IMU fault thresholds now refer to the full sensor error.**
   [EKF2_SEL_IMU_RAT](../advanced_config/parameter_reference.md#EKF2_SEL_IMU_RAT), [EKF2_SEL_IMU_ANG](../advanced_config/parameter_reference.md#EKF2_SEL_IMU_ANG), [EKF2_SEL_IMU_ACC](../advanced_config/parameter_reference.md#EKF2_SEL_IMU_ACC) and [EKF2_SEL_IMU_VEL](../advanced_config/parameter_reference.md#EKF2_SEL_IMU_VEL) now compare each IMU with the mean of the other IMUs instead of the mean of all IMUs, so the same value detects the same sensor error whatever the number of IMUs.
   The defaults are multiplied by 1.5, which keeps the behaviour with three IMUs.
@@ -227,6 +232,8 @@ Please continue reading for [upgrade instructions](#upgrade-guide).
 - [TIME_ESTIMATE_TO_TARGET](https://mavlink.io/en/messages/common.html#TIME_ESTIMATE_TO_TARGET) reports `safe_return` as `-1` (landed or no estimate) when Return has no time estimate: before Home is set, on the ground unless Return would follow a mission landing, and with [RTL_TYPE](../advanced_config/parameter_reference.md#RTL_TYPE) = 2 or 4 and a valid mission.
   It used to send `0`, or an undefined value with `RTL_TYPE` 2 and 4.
 - The number of [MAVLink instances](../peripherals/mavlink_peripherals.md#mavlink-instances) can now be set per board, and the [Agam Autopilot v6X-RT](../flight_controller/agam_v6xrt.md) has five (`MAV_0_CONFIG` to `MAV_4_CONFIG`). ([PX4-Autopilot#29573](https://github.com/PX4/PX4-Autopilot/pull/29573))
+- Timestamps that MAVLink messages carry (odometry, motion capture, vision position, landing target, ranging beacon, optical flow) are replaced by their arrival time when, converted with timesync, they are in the future or more than 1 s old.
+  This happens when the component answering `TIMESYNC` uses another clock than the sender. ([PX4-Autopilot#30060](https://github.com/PX4/PX4-Autopilot/pull/30060))
 
 ### RC
 
