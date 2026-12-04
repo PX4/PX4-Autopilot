@@ -343,7 +343,7 @@ void px4_task_exit(int ret)
 
 	pthread_mutex_unlock(&task_mutex);
 
-	pthread_exit((void *)(unsigned long)ret);
+	pthread_exit((void *)(intptr_t)ret);
 }
 
 int px4_task_kill(px4_task_t id, int sig)

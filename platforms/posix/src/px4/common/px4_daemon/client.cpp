@@ -53,6 +53,11 @@
 #include <px4_platform_common/log.h>
 #include "client.h"
 
+#if defined(__PX4_WINDOWS)
+#include <px4_windows/winsdk.h>
+#include <io.h>
+#endif
+
 namespace px4_daemon
 {
 
@@ -66,6 +71,37 @@ Client::process_args(const int argc, const char **argv)
 {
 	std::string sock_path = get_socket_path(_instance_id);
 
+#if defined(__PX4_WINDOWS)
+	// The server's named pipe (see Server::_server_main()). All its instances
+	// can be busy for a moment, while the server creates the next one.
+	HANDLE pipe = INVALID_HANDLE_VALUE;
+	DWORD error = ERROR_SUCCESS;
+
+	for (int attempt = 0; attempt < 10; attempt++) {
+		pipe = CreateFileA(sock_path.c_str(), GENERIC_READ | GENERIC_WRITE, 0, nullptr, OPEN_EXISTING, 0, nullptr);
+		error = GetLastError();
+
+		if (pipe != INVALID_HANDLE_VALUE || error != ERROR_PIPE_BUSY) {
+			break;
+		}
+
+		WaitNamedPipeA(sock_path.c_str(), 1000);
+	}
+
+	if (pipe == INVALID_HANDLE_VALUE) {
+		PX4_ERR("error connecting to %s, error = %lu", sock_path.c_str(), error);
+		return -1;
+	}
+
+	_fd = _open_osfhandle(reinterpret_cast<intptr_t>(pipe), _O_BINARY);
+
+	if (_fd < 0) {
+		CloseHandle(pipe);
+		PX4_ERR("error connecting to %s: %s", sock_path.c_str(), strerror(errno));
+		return -1;
+	}
+
+#else
 	_fd = socket(AF_UNIX, SOCK_STREAM, 0);
 
 	if (_fd < 0) {
@@ -81,6 +117,8 @@ Client::process_args(const int argc, const char **argv)
 		PX4_ERR("error connecting to socket: %s", strerror(errno));
 		return -1;
 	}
+
+#endif
 
 	int ret = _send_cmds(argc, argv);
 
@@ -107,8 +145,8 @@ Client::_send_cmds(const int argc, const char **argv)
 		}
 	}
 
-	// Last byte is 'isatty'.
-	cmd_buf.push_back(isatty(STDOUT_FILENO));
+	// Last byte is 'isatty' (0 or 1: the C runtime on Windows returns any non-zero value).
+	cmd_buf.push_back(isatty(STDOUT_FILENO) ? 1 : 0);
 
 	size_t n = cmd_buf.size();
 	const char *buf = cmd_buf.data();

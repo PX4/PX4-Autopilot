@@ -203,7 +203,14 @@ void Pxh::run_remote_pxh(int remote_in_fd, int remote_out_fd)
 	// Any data from remote_in_fd will be process as shell commands when an '\n' is received
 	while (!_should_exit) {
 
-		struct pollfd fds[3] { {pipe_stderr, POLLIN}, {pipe_stdout, POLLIN}, {remote_in_fd, POLLIN}};
+		// (members assigned one by one: on Windows the descriptor is a SOCKET, not an int)
+		struct pollfd fds[3] {};
+		fds[0].fd = pipe_stderr;
+		fds[0].events = POLLIN;
+		fds[1].fd = pipe_stdout;
+		fds[1].events = POLLIN;
+		fds[2].fd = remote_in_fd;
+		fds[2].events = POLLIN;
 
 		if (poll(fds, 3, -1) == -1) {
 			perror("Mavlink Shell Poll Error");
@@ -313,11 +320,31 @@ void Pxh::run_pxh()
 
 	_print_prompt();
 
+#if defined(__PX4_WINDOWS)
+	bool after_carriage_return = false;
+#endif
+
 	while (!_should_exit) {
 
 		int c = getchar();
 		std::string add_string; // string to add at current cursor position
 		bool update_prompt = true;
+
+#if defined(__PX4_WINDOWS)
+
+		// Enter is '\r' on a Windows console, and a line from a pipe can end in "\r\n"
+		if (c == '\n' && after_carriage_return) {
+			after_carriage_return = false;
+			continue;
+		}
+
+		after_carriage_return = (c == '\r');
+
+		if (c == '\r') {
+			c = '\n';
+		}
+
+#endif
 
 		switch (c) {
 		case EOF:
@@ -327,6 +354,7 @@ void Pxh::run_pxh()
 			_tab_completion(mystr);
 			break;
 
+		case 8:		// backspace (Windows console)
 		case 127:	// backslash
 			if ((int)mystr.length() - cursor_position > 0) {
 				mystr.erase(mystr.length() - cursor_position - 1, 1);

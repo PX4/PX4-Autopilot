@@ -66,6 +66,11 @@
 #if (_POSIX_MEMLOCK > 0)
 #include <sys/mman.h>
 #endif
+#if defined(__PX4_WINDOWS)
+#include <px4_windows/px4_windows.h>
+#include <px4_windows/winsdk.h>
+#include <process.h>
+#endif
 
 #include <px4_platform_common/time.h>
 #include <px4_platform_common/log.h>
@@ -82,7 +87,9 @@
 
 #define MODULE_NAME "px4"
 
+#if !defined(__PX4_WINDOWS) // Windows: a named mutex, see server_mutex_name()
 static const char *LOCK_FILE_PATH = "/tmp/px4_lock";
+#endif
 
 #ifndef PATH_MAX
 #define PATH_MAX 1024
@@ -137,6 +144,10 @@ int main(int argc, char **argv)
 	int ret = PX4_OK;
 	int instance = 0;
 
+#if defined(__PX4_WINDOWS)
+	px4_windows_init();
+#endif
+
 	if (argc > 0) {
 		/* The executed binary name could start with a path, so strip it away */
 		const std::string full_binary_name = argv[0];
@@ -178,6 +189,16 @@ int main(int argc, char **argv)
 
 		/* Remove the path and prefix. */
 		argv[0] += path_length + strlen(prefix);
+
+#if defined(__PX4_WINDOWS)
+		/* and the extension of the px4-<module>.exe link */
+		const size_t command_length = strlen(argv[0]);
+
+		if (command_length > 4 && _stricmp(argv[0] + command_length - 4, ".exe") == 0) {
+			argv[0][command_length - 4] = '\0';
+		}
+
+#endif
 
 		px4_daemon::Client client(instance);
 		return client.process_args(argc, (const char **)argv);
@@ -352,7 +373,11 @@ int main(int argc, char **argv)
 			const std::string required_test_data_path = "./test_data";
 
 			if (!dir_exists(required_test_data_path)) {
+#if defined(__PX4_WINDOWS)
+				ret = px4_windows_link_directory(test_data_path.c_str(), required_test_data_path.c_str());
+#else
 				ret = symlink(test_data_path.c_str(), required_test_data_path.c_str());
+#endif
 
 				if (ret != PX4_OK) {
 					return ret;
@@ -405,6 +430,7 @@ int main(int argc, char **argv)
 			}
 		}
 
+#if !defined(__PX4_WINDOWS) // the lock is a mutex there, released with the process
 		// delete lock
 		const std::string file_lock_path = std::string(LOCK_FILE_PATH) + '-' + std::to_string(instance);
 		int fd_flock = open(file_lock_path.c_str(), O_RDWR, 0666);
@@ -414,6 +440,8 @@ int main(int argc, char **argv)
 			flock(fd_flock, LOCK_UN);
 			close(fd_flock);
 		}
+
+#endif
 
 		if (ret != 0) {
 			return PX4_ERROR;
@@ -455,7 +483,11 @@ int create_symlinks_if_needed(std::string &data_path)
 	if (lstat(dest_path.c_str(), &info) == 0) {
 		if (S_ISLNK(info.st_mode)) {
 			// recreate the symlink, as it might point to some other location than what we want now
+#if defined(__PX4_WINDOWS)
+			rmdir(dest_path.c_str()); // removes the junction, not what it points to
+#else
 			unlink(dest_path.c_str());
+#endif
 
 		} else if (S_ISDIR(info.st_mode)) {
 			return PX4_OK;
@@ -466,7 +498,11 @@ int create_symlinks_if_needed(std::string &data_path)
 	PX4_DEBUG("Creating symlink %s -> %s\n", src_path.c_str(), dest_path.c_str());
 
 	// create sym-link
+#if defined(__PX4_WINDOWS)
+	int ret = px4_windows_link_directory(src_path.c_str(), dest_path.c_str());
+#else
 	int ret = symlink(src_path.c_str(), dest_path.c_str());
+#endif
 
 	if (ret != 0) {
 		PX4_ERR("Error creating symlink %s -> %s", src_path.c_str(), dest_path.c_str());
@@ -558,6 +594,20 @@ void set_cpu_scaling()
 
 std::string get_absolute_binary_path(const std::string &argv0)
 {
+#if defined(__PX4_WINDOWS)
+	(void)argv0;
+	wchar_t module_path[MAX_PATH];
+	char utf8_path[MAX_PATH * 3];
+	const DWORD length = GetModuleFileNameW(nullptr, module_path, MAX_PATH);
+
+	if (length > 0 && length < MAX_PATH
+	    && WideCharToMultiByte(CP_UTF8, 0, module_path, -1, utf8_path, sizeof(utf8_path), nullptr, nullptr) > 0) {
+		std::string path = utf8_path;
+		return path.substr(0, path.find_last_of("\\/"));
+	}
+
+	return pwd();
+#else
 	// On Linux we could also use readlink("/proc/self/exe", buf, bufsize) to get the absolute path
 
 	std::size_t last_slash = argv0.find_last_of('/');
@@ -576,8 +626,59 @@ std::string get_absolute_binary_path(const std::string &argv0)
 
 	// relative path
 	return pwd() + "/" + base;
+#endif
 }
 
+#if defined(__PX4_WINDOWS)
+int run_startup_script(const std::string &commands_file, const std::string &absolute_binary_path,
+		       int instance)
+{
+	// The startup scripts need a POSIX shell: the sh.exe of Git for Windows
+	// (or MSYS2), given by PX4_SH, otherwise the first one on PATH.
+	const char *px4_sh = getenv("PX4_SH");
+	const std::string shell = (px4_sh && *px4_sh) ? px4_sh : "sh.exe";
+
+	// PATH: the px4 commands first, then the shell's own tools (its sort and
+	// find, rather than those of System32).
+	std::string updated_path = absolute_binary_path;
+	const size_t shell_dir_end = shell.find_last_of("\\/");
+
+	if (shell_dir_end != std::string::npos) {
+		updated_path += ";" + shell.substr(0, shell_dir_end);
+	}
+
+	const char *path = getenv("PATH");
+
+	if (path) {
+		updated_path += std::string(";") + path;
+	}
+
+	setenv("PATH", updated_path.c_str(), 1);
+
+	// Arguments of the px4 commands are not paths to translate (e.g. /dev/ttyS1)
+	setenv("MSYS_NO_PATHCONV", "1", 1);
+	setenv("MSYS2_ARG_CONV_EXCL", "*", 1);
+
+	const std::string quoted_file = "\"" + commands_file + "\"";
+	const std::string instance_arg = std::to_string(instance);
+	PX4_INFO("startup script: %s %s %s", shell.c_str(), commands_file.c_str(), instance_arg.c_str());
+
+	fflush(stdout);
+	const intptr_t ret = _spawnl(_P_WAIT, shell.c_str(), "sh", quoted_file.c_str(), instance_arg.c_str(), nullptr);
+
+	if (ret == 0) {
+		PX4_INFO("Startup script returned successfully");
+
+	} else if (ret < 0) {
+		PX4_ERR("Could not run %s (%s): set PX4_SH to the sh.exe of Git for Windows", shell.c_str(), strerror(errno));
+
+	} else {
+		PX4_ERR("Startup script returned with return value: %d", static_cast<int>(ret));
+	}
+
+	return static_cast<int>(ret);
+}
+#else
 int run_startup_script(const std::string &commands_file, const std::string &absolute_binary_path,
 		       int instance)
 {
@@ -641,6 +742,7 @@ int run_startup_script(const std::string &commands_file, const std::string &abso
 
 	return ret;
 }
+#endif // __PX4_WINDOWS
 
 void wait_to_exit()
 {
@@ -670,6 +772,39 @@ void print_usage()
 	printf("        e.g.: px4-commander status\n");
 }
 
+#if defined(__PX4_WINDOWS)
+// A named mutex marks a running server: it exists while the server process
+// holds a handle to it, which Windows releases when the process ends.
+static std::wstring server_mutex_name(int instance)
+{
+	return L"Local\\px4_lock-" + std::to_wstring(instance);
+}
+
+int get_server_running(int instance, bool *is_server_running)
+{
+	HANDLE mutex = OpenMutexW(SYNCHRONIZE, FALSE, server_mutex_name(instance).c_str());
+	*is_server_running = mutex != nullptr;
+
+	if (mutex) {
+		CloseHandle(mutex);
+	}
+
+	return PX4_OK;
+}
+
+int set_server_running(int instance)
+{
+	// the handle stays open, on purpose, until the process terminates
+	HANDLE mutex = CreateMutexW(nullptr, FALSE, server_mutex_name(instance).c_str());
+
+	if (mutex == nullptr) {
+		PX4_ERR("%s: failed to create the server mutex (%lu)", __func__, GetLastError());
+		return PX4_ERROR;
+	}
+
+	return PX4_OK;
+}
+#else
 int get_server_running(int instance, bool *is_server_running)
 {
 	const std::string file_lock_path = std::string(LOCK_FILE_PATH) + '-' + std::to_string(instance);
@@ -738,6 +873,7 @@ int set_server_running(int instance)
 
 	return status;
 }
+#endif // __PX4_WINDOWS
 
 bool file_exists(const std::string &name)
 {
@@ -750,7 +886,11 @@ static std::string file_basename(std::string const &pathname)
 	struct MatchPathSeparator {
 		bool operator()(char ch) const
 		{
+#if defined(__PX4_WINDOWS)
+			return ch == '/' || ch == '\\';
+#else
 			return ch == '/';
+#endif
 		}
 	};
 	return std::string(std::find_if(pathname.rbegin(), pathname.rend(),
@@ -786,7 +926,8 @@ static int mkdir_p(const std::string &path)
 		if (tmp[i] == '/') {
 			tmp[i] = '\0';
 
-			if (mkdir(tmp.c_str(), S_IRWXU | S_IRWXG | S_IRWXO) != 0 && errno != EEXIST) {
+			// (a drive such as "C:" cannot be created and exists)
+			if (mkdir(tmp.c_str(), S_IRWXU | S_IRWXG | S_IRWXO) != 0 && errno != EEXIST && !dir_exists(tmp.c_str())) {
 				return -1;
 			}
 

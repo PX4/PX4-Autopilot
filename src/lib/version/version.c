@@ -49,6 +49,10 @@
 #include <zephyr/version.h>
 #endif
 
+#if defined(__PX4_WINDOWS)
+#include <px4_windows/winsdk.h>
+#endif
+
 // dev >= 0
 // alpha >= 64
 // beta >= 128
@@ -328,6 +332,21 @@ uint32_t px4_os_version(void)
 	return version_tag_to_number(NUTTX_GIT_TAG_STR);
 #elif defined(__PX4_ZEPHYR)
 	return version_tag_to_number(KERNEL_VERSION_STRING);
+#elif defined(__PX4_WINDOWS)
+	// GetVersionEx() reports the version named in the application's manifest, RtlGetVersion() the real one
+	typedef LONG(WINAPI * rtl_get_version_t)(OSVERSIONINFOW *);
+	const rtl_get_version_t rtl_get_version = (rtl_get_version_t)(void *)GetProcAddress(GetModuleHandleW(L"ntdll.dll"),
+			"RtlGetVersion");
+	OSVERSIONINFOW info;
+	memset(&info, 0, sizeof(info));
+	info.dwOSVersionInfoSize = sizeof(info);
+
+	if (rtl_get_version == NULL || rtl_get_version(&info) != 0) {
+		return 0;
+	}
+
+	// major.minor only: a build number (such as 26100) does not fit the patch byte
+	return ((info.dwMajorVersion & 0xff) << 8 * 3) | ((info.dwMinorVersion & 0xff) << 8 * 2) | FIRMWARE_TYPE_RELEASE;
 #else
 # error "px4_os_version not implemented for current OS"
 #endif
@@ -358,6 +377,8 @@ const char *px4_os_name(void)
 	return "Cygwin";
 #elif defined(__PX4_ZEPHYR)
 	return "Zephyr";
+#elif defined(__PX4_WINDOWS)
+	return "Windows";
 #else
 # error "px4_os_name not implemented for current OS"
 #endif

@@ -154,8 +154,8 @@ public:
 	 */
 	virtual int	ioctl(unsigned operation, unsigned &arg) { return -ENODEV; }
 
-	/** Device bus types for DEVID */
-	enum DeviceBusType {
+	/** Device bus types for DEVID (uint8_t: an unsigned 3-bit field packed with the next ones on every ABI) */
+	enum DeviceBusType : uint8_t {
 		DeviceBusType_UNKNOWN = 0,
 		DeviceBusType_I2C     = 1,
 		DeviceBusType_SPI     = 2,

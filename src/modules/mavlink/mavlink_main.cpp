@@ -71,6 +71,12 @@
 #include <sys/time.h>
 #endif
 
+#if defined(MAVLINK_UDP) && defined(__PX4_WINDOWS)
+#include <px4_windows/winsdk.h>
+#include <iphlpapi.h>
+#include <vector>
+#endif
+
 // Guard against MAVLink misconfiguration
 #ifndef MAVLINK_CRC_EXTRA
 #error MAVLINK_CRC_EXTRA has to be defined on PX4 systems
@@ -1033,6 +1039,92 @@ void Mavlink::find_broadcast_address()
 	if (!_broadcast_address_not_found_warned) {
 		PX4_WARN("no broadcast address");
 		_broadcast_address_not_found_warned = true;
+	}
+}
+#elif defined(__PX4_WINDOWS)
+void Mavlink::find_broadcast_address()
+{
+	// Windows has no SIOCGIFCONF: list the IPv4 addresses of the network adapters instead
+	ULONG size = 16 * 1024;
+	std::vector<uint8_t> buffer;
+	ULONG ret = ERROR_BUFFER_OVERFLOW;
+
+	for (int attempt = 0; attempt < 3 && ret == ERROR_BUFFER_OVERFLOW; attempt++) {
+		buffer.resize(size);
+		ret = GetAdaptersAddresses(AF_INET, GAA_FLAG_SKIP_ANYCAST | GAA_FLAG_SKIP_MULTICAST | GAA_FLAG_SKIP_DNS_SERVER,
+					   nullptr, reinterpret_cast<IP_ADAPTER_ADDRESSES *>(buffer.data()), &size);
+	}
+
+	if (ret != NO_ERROR) {
+		PX4_WARN("getting network config failed");
+		return;
+	}
+
+	for (const IP_ADAPTER_ADDRESSES *adapter = reinterpret_cast<const IP_ADAPTER_ADDRESSES *>(buffer.data());
+	     adapter != nullptr; adapter = adapter->Next) {
+
+		// ignore loopback networks and adapters that are down
+		if (adapter->IfType == IF_TYPE_SOFTWARE_LOOPBACK || adapter->OperStatus != IfOperStatusUp) {
+			continue;
+		}
+
+		char name[256] {};
+		WideCharToMultiByte(CP_UTF8, 0, adapter->FriendlyName, -1, name, sizeof(name) - 1, nullptr, nullptr);
+
+		for (const IP_ADAPTER_UNICAST_ADDRESS *address = adapter->FirstUnicastAddress; address != nullptr;
+		     address = address->Next) {
+
+			const struct in_addr sin_addr = reinterpret_cast<const struct sockaddr_in *>(address->Address.lpSockaddr)->sin_addr;
+
+			// Accept network interfaces to local network only. This means it's an IP starting with:
+			// 192./172./10.
+			// Also see https://tools.ietf.org/html/rfc1918#section-3
+			const uint8_t first_byte = sin_addr.s_addr & 0xFF;
+
+			if (first_byte != 192 && first_byte != 172 && first_byte != 10) {
+				continue;
+			}
+
+			if (!_broadcast_address_found) {
+				if (_interface_name && strstr(name, _interface_name) == nullptr) {
+					continue;
+				}
+
+				in_addr netmask_addr{};
+				ConvertLengthToIpv4Mask(address->OnLinkPrefixLength, &netmask_addr.s_addr);
+				const struct in_addr broadcast_addr = compute_broadcast_addr(sin_addr, netmask_addr);
+
+				PX4_INFO("using network interface %s, IP: %s", name, inet_ntoa(sin_addr));
+				PX4_INFO("with netmask: %s", inet_ntoa(netmask_addr));
+				PX4_INFO("and broadcast IP: %s", inet_ntoa(broadcast_addr));
+
+				_bcast_addr.sin_family = AF_INET;
+				_bcast_addr.sin_addr = broadcast_addr;
+
+				_broadcast_address_found = true;
+
+			} else {
+				PX4_DEBUG("ignoring additional network interface %s, IP:  %s", name, inet_ntoa(sin_addr));
+			}
+		}
+	}
+
+	if (_broadcast_address_found) {
+		_bcast_addr.sin_port = htons(_remote_port);
+
+		int broadcast_opt = 1;
+
+		if (setsockopt(_socket_fd, SOL_SOCKET, SO_BROADCAST, &broadcast_opt, sizeof(broadcast_opt)) < 0) {
+			PX4_WARN("setting broadcast permission failed");
+		}
+
+		_broadcast_address_not_found_warned = false;
+
+	} else {
+		if (!_broadcast_address_not_found_warned) {
+			PX4_WARN("no broadcasting address found");
+			_broadcast_address_not_found_warned = true;
+		}
 	}
 }
 #else
@@ -3084,7 +3176,11 @@ Mavlink::task_main(int argc, char *argv[])
 	}
 
 	if (_socket_fd >= 0) {
+#if defined(__PX4_WINDOWS)
+		closesocket(_socket_fd); // a Winsock socket is not a C runtime descriptor
+#else
 		close(_socket_fd);
+#endif
 		_socket_fd = -1;
 	}
 

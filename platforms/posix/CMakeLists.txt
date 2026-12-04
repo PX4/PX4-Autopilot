@@ -65,16 +65,26 @@ endif()
 target_link_libraries(px4
 	PRIVATE
 		${module_libraries}
-		m
+		$<$<NOT:$<PLATFORM_ID:Windows>>:m>
 		parameters
 )
 
-if((NOT APPLE) AND (NOT ANDROID))
-	target_link_libraries(px4 PRIVATE rt)
-endif()
+if(WIN32)
+	# the C runtime and the Win32 API stand in for libm, librt and libpthread
+	target_link_libraries(px4 PRIVATE ws2_32 iphlpapi winmm dbghelp)
 
-if(NOT ANDROID)
-	target_link_libraries(px4 PRIVATE pthread)
+	# Keep every address below 2 GB: PX4 passes pointers through unsigned long
+	# (ioctl arguments), which has 32 bits on Windows.
+	target_link_options(px4 PRIVATE LINKER:/LARGEADDRESSAWARE:NO LINKER:/HIGHENTROPYVA:NO LINKER:/BASE:0x400000)
+
+else()
+	if((NOT APPLE) AND (NOT ANDROID))
+		target_link_libraries(px4 PRIVATE rt)
+	endif()
+
+	if(NOT ANDROID)
+		target_link_libraries(px4 PRIVATE pthread)
+	endif()
 endif()
 
 target_link_libraries(px4 PRIVATE uORB)

@@ -258,6 +258,17 @@ endif()
 #=============================================================================
 # project definition
 #
+if(CMAKE_HOST_WIN32 AND (${PX4_PLATFORM} STREQUAL "posix"))
+	# Native Windows SITL loads Gazebo's conda-forge libraries, which use the
+	# release DLL C runtime: use it in every build type. project() would also
+	# default the build type to Debug before PX4 picks its default below.
+	cmake_policy(SET CMP0091 NEW)
+	set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreadedDLL" CACHE STRING "MSVC C runtime library")
+	if(NOT CMAKE_BUILD_TYPE AND NOT PX4_SUBPROJECT)
+		set(CMAKE_BUILD_TYPE "RelWithDebInfo" CACHE STRING "Build type")
+	endif()
+endif()
+
 project(px4 CXX C ASM)
 
 # Silence Apple ranlib "has no symbols" warnings. Several PX4 sources are

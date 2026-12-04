@@ -57,8 +57,32 @@
 #include "pxh.h"
 #include "server.h"
 
+#if defined(__PX4_WINDOWS)
+#include <px4_windows/winsdk.h>
+#include <io.h>
+#endif
+
 namespace px4_daemon
 {
+
+#if defined(__PX4_WINDOWS)
+namespace
+{
+
+/**
+ * Windows has no UNIX domain socket that the C runtime can give a FILE *, so
+ * clients connect to a named pipe instead: one pipe instance per connection.
+ */
+HANDLE create_pipe_instance(const std::string &path, bool first)
+{
+	return CreateNamedPipeA(path.c_str(),
+				PIPE_ACCESS_DUPLEX | (first ? FILE_FLAG_FIRST_PIPE_INSTANCE : 0),
+				PIPE_TYPE_BYTE | PIPE_READMODE_BYTE | PIPE_WAIT | PIPE_REJECT_REMOTE_CLIENTS,
+				PIPE_UNLIMITED_INSTANCES, 4096, 4096, 0, nullptr);
+}
+
+} // namespace
+#endif
 
 Server *Server::_instance = nullptr;
 
@@ -96,6 +120,17 @@ Server::start()
 
 	std::string sock_path = get_socket_path(_instance_id);
 
+#if defined(__PX4_WINDOWS)
+	// The first pipe instance exists before this returns, so the startup
+	// script's commands can connect right away.
+	_pipe = create_pipe_instance(sock_path, true);
+
+	if (_pipe == INVALID_HANDLE_VALUE) {
+		PX4_ERR("error creating pipe %s, error = %lu", sock_path.c_str(), GetLastError());
+		return -1;
+	}
+
+#else
 	// Delete socket in case it exists already.
 	unlink(sock_path.c_str());
 
@@ -120,6 +155,8 @@ Server::start()
 		return -1;
 	}
 
+#endif
+
 	if (0 != pthread_create(&_server_main_pthread,
 				nullptr,
 				_server_main_trampoline,
@@ -143,6 +180,75 @@ void Server::_pthread_key_destructor(void *arg)
 	delete ((CmdThreadSpecificData *)arg);
 }
 
+#if defined(__PX4_WINDOWS)
+void
+Server::_server_main()
+{
+	const std::string pipe_path = get_socket_path(_instance_id);
+	HANDLE pipe = _pipe;
+
+	while (pipe != INVALID_HANDLE_VALUE) {
+		const bool connected = ConnectNamedPipe(pipe, nullptr) || GetLastError() == ERROR_PIPE_CONNECTED;
+		const DWORD connect_error = GetLastError();
+
+		// Create the next instance before handing this one over: while every
+		// instance is busy, a connecting client waits instead of failing.
+		HANDLE next = create_pipe_instance(pipe_path, false);
+
+		if (next == INVALID_HANDLE_VALUE) {
+			PX4_ERR("error creating pipe %s, error = %lu", pipe_path.c_str(), GetLastError());
+		}
+
+		FILE *thread_stdout = nullptr;
+
+		if (connected) {
+			const int client = _open_osfhandle(reinterpret_cast<intptr_t>(pipe), _O_BINARY);
+
+			if (client < 0) {
+				CloseHandle(pipe);
+
+			} else {
+				thread_stdout = _fdopen(client, "wb");
+
+				if (thread_stdout == nullptr) {
+					_close(client);
+				}
+			}
+
+			if (thread_stdout == nullptr) {
+				PX4_ERR("could not open stdout for new thread");
+			}
+
+		} else {
+			PX4_ERR("failed to accept client, error = %lu", connect_error);
+			CloseHandle(pipe);
+		}
+
+		if (thread_stdout != nullptr) {
+			// The C runtime has no line buffering (_IOLBF buffers fully), so the
+			// stream is unbuffered: output reaches the client as it is written.
+			setvbuf(thread_stdout, nullptr, _IONBF, 0);
+
+			pthread_t thread;
+			int ret = pthread_create(&thread, nullptr, Server::_handle_client, thread_stdout);
+
+			if (ret != 0) {
+				PX4_ERR("could not start pthread (%i)", ret);
+				fclose(thread_stdout);
+
+			} else {
+				// We won't join the thread, so detach to automatically release resources at its end
+				pthread_detach(thread);
+			}
+		}
+
+		pipe = next;
+	}
+
+	_pipe = nullptr;
+}
+
+#else
 void
 Server::_server_main()
 {
@@ -241,6 +347,7 @@ Server::_server_main()
 	unlink(sock_path.c_str());
 	close(_fd);
 }
+#endif
 
 void
 *Server::_handle_client(void *arg)
@@ -257,7 +364,7 @@ void
 		ssize_t n_read = read(fd, &cmd[n], cmd.size() - n);
 
 		if (n_read <= 0) {
-			_cleanup(fd);
+			_cleanup(out);
 			return nullptr;
 		}
 
@@ -270,7 +377,7 @@ void
 	}
 
 	if (cmd.size() < 2) {
-		_cleanup(fd);
+		_cleanup(out);
 		return nullptr;
 	}
 
@@ -302,13 +409,22 @@ void
 	// Flush the FILE*'s buffer before we shut down the connection.
 	fflush(out);
 
-	_cleanup(fd);
+	_cleanup(out);
 	return nullptr;
 }
 
 void
-Server::_cleanup(int fd)
+Server::_cleanup(FILE *out)
 {
+#if defined(__PX4_WINDOWS)
+	// Nothing polls the pipe, so it is closed right here: once the client has
+	// read everything, which then reads the end of the stream.
+	fflush(out);
+	FlushFileBuffers(reinterpret_cast<HANDLE>(_get_osfhandle(fileno(out))));
+	fclose(out);
+#else
+	const int fd = fileno(out);
+
 	_instance->_lock();
 	_instance->_fd_to_thread.erase(fd);
 	_instance->_unlock();
@@ -320,6 +436,7 @@ Server::_cleanup(int fd)
 	// We already removed this thread from _fd_to_thread, so there is no risk
 	// of the main thread trying to cancel this thread after it already exited.
 	shutdown(fd, SHUT_RDWR);
+#endif
 }
 
 } //namespace px4_daemon
