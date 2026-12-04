@@ -888,6 +888,10 @@ void CanIface::handleTxInterrupt(const uavcan::uint64_t utc_usec)
 		}
 	}
 
+	// A transfer longer than the TX FIFO waits in libuavcan's queue for a free slot; without this wakeup the
+	// thread only refills the FIFO on its next receive or timeout, so the rest of the transfer trickles out
+	update_event_.signalFromInterrupt();
+
 	pollErrorFlagsFromISR();
 }
 
