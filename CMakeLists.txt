@@ -495,6 +495,17 @@ if(EXISTS "${PX4_BOARD_DIR}/CMakeLists.txt")
 	add_subdirectory(${PX4_BOARD_DIR})
 endif()
 
+# Ninja starts the jobs it ranks equally in the order of build.ninja, which
+# follows the order the directories are added in. Add the modules with the
+# longest compiles first, so that they start early instead of finishing last.
+foreach(module drivers/uavcan modules/mavlink modules/ekf2)
+	list(FIND config_module_list ${module} index)
+	if(index GREATER -1)
+		list(REMOVE_AT config_module_list ${index})
+		list(INSERT config_module_list 0 ${module})
+	endif()
+endforeach()
+
 foreach(module ${config_module_list})
 	add_subdirectory(src/${module})
 endforeach()
