@@ -127,6 +127,8 @@ public:
 		_mission.current_seq = current_seq;
 	}
 
+	void setActiveNavCommand(uint16_t nav_cmd) { _mission_item.nav_cmd = nav_cmd; }
+
 	int32_t currentSequence() const
 	{
 		return _mission.current_seq;
@@ -1519,6 +1521,125 @@ TEST_F(MissionBasePastBoundsTraversalTest, GetNonJumpItemReturnsErrorPastMission
 	EXPECT_EQ(ret, PX4_ERROR);
 	EXPECT_EQ(mission_index, 0);
 	EXPECT_FALSE(storageErrorPublished());
+}
+
+static mission_item_s makeItem(uint16_t nav_cmd)
+{
+	mission_item_s item = makePositionItem(kBaseLat, kBaseLon, kAlt);
+	item.nav_cmd = nav_cmd;
+	return item;
+}
+
+// While isLanding() is true, Navigator keeps Mission when Return is engaged.
+class MissionBaseIsLandingTest : public NavigatorDatamanTestBase
+{
+protected:
+	// Starts the mission with the land indices the upload sets (both on the first land item without DO_LAND_START)
+	void startMission(const std::vector<mission_item_s> &items, int32_t land_start_index, int32_t land_index)
+	{
+		mission_s mission{};
+		mission.timestamp = hrt_absolute_time();
+		mission.mission_dataman_id = DM_KEY_WAYPOINTS_OFFBOARD_0;
+		mission.land_start_index = land_start_index;
+		mission.land_index = land_index;
+		_mission_base.loadTestMission(items, mission);
+		_navigator.get_mission_result()->valid = true;
+		_mission_base.run(true);
+	}
+
+	// A land item flies other commands before its descent, and the idle command once the mission ended on it landed
+	bool isLandingOn(int32_t index, uint16_t nav_cmd)
+	{
+		_mission_base.setCurrentSequence(index);
+		_mission_base.setActiveNavCommand(nav_cmd);
+		return _mission_base.isLanding();
+	}
+
+	Navigator _navigator{};
+	MissionBaseTestPeer _mission_base{&_navigator};
+};
+
+// WHY: Without DO_LAND_START the upload sets the land start index to the land item itself, so the landing portion never
+// counted it.
+// WHAT: The final land item counts on its land command, not on the move to the land point.
+TEST_F(MissionBaseIsLandingTest, LandItemWithoutLandStartIsLandingOnItsLandCommand)
+{
+	startMission({makeItem(NAV_CMD_WAYPOINT), makeItem(NAV_CMD_LAND)}, 1, 1);
+
+	EXPECT_FALSE(isLandingOn(1, NAV_CMD_WAYPOINT));
+	EXPECT_TRUE(isLandingOn(1, NAV_CMD_LAND));
+}
+
+// WHY: With DO_LAND_START right before the land item, the landing portion never reached the land item either.
+// WHAT: The land command counts as without the marker.
+TEST_F(MissionBaseIsLandingTest, LandStartRightBeforeTheLandItemIsLandingOnItsLandCommand)
+{
+	startMission({makeItem(NAV_CMD_WAYPOINT), makeItem(NAV_CMD_DO_LAND_START), makeItem(NAV_CMD_LAND)}, 1, 2);
+
+	EXPECT_TRUE(isLandingOn(2, NAV_CMD_LAND));
+}
+
+// WHY: A Return engaged during the final landing would otherwise start on the ground right after the touchdown, where
+// the mission ends on its land item with the idle command.
+// WHAT: The final land item still counts after the touchdown.
+TEST_F(MissionBaseIsLandingTest, FinalLandItemIsLandingAfterTheTouchdown)
+{
+	startMission({makeItem(NAV_CMD_WAYPOINT), makeItem(NAV_CMD_LAND)}, 1, 1);
+
+	EXPECT_TRUE(isLandingOn(1, NAV_CMD_IDLE));
+}
+
+// WHY: The upload sets the land index to the first land item, and the mission flies on after an intermediate landing.
+// WHAT: Only the final of two land items counts.
+TEST_F(MissionBaseIsLandingTest, OnlyTheFinalOfTwoLandingsIsLanding)
+{
+	startMission({
+		makeItem(NAV_CMD_WAYPOINT), // idx 0
+		makeItem(NAV_CMD_LAND), // idx 1
+		makeItem(NAV_CMD_WAYPOINT), // idx 2
+		makeItem(NAV_CMD_LAND), // idx 3
+	}, 1, 1);
+
+	EXPECT_FALSE(isLandingOn(1, NAV_CMD_LAND));
+	EXPECT_TRUE(isLandingOn(3, NAV_CMD_LAND));
+}
+
+// WHY: At the touchdown the mission goes on to a command after the land item, a payload release for example.
+// WHAT: A land item followed by a command does not count, though no position item follows it.
+TEST_F(MissionBaseIsLandingTest, LandItemFollowedByACommandIsNotLanding)
+{
+	startMission({makeItem(NAV_CMD_WAYPOINT), makeItem(NAV_CMD_LAND), makeItem(NAV_CMD_DO_SET_ACTUATOR)}, 1, 1);
+
+	EXPECT_FALSE(isLandingOn(1, NAV_CMD_LAND));
+}
+
+// WHY: A looping mission flies on from a DO_JUMP after its land item while a repeat is left.
+// WHAT: A land item followed by a DO_JUMP with a repeat left does not count.
+TEST_F(MissionBaseIsLandingTest, LandItemFollowedByADoJumpWithARepeatLeftIsNotLanding)
+{
+	startMission({makeItem(NAV_CMD_WAYPOINT), makeItem(NAV_CMD_LAND), makeDoJump(0, 1)}, 1, 1);
+
+	EXPECT_FALSE(isLandingOn(1, NAV_CMD_LAND));
+}
+
+// WHY: A DO_JUMP whose repeats are used up is not taken, so the mission ends on the land item before it.
+// WHAT: A land item followed only by a used-up DO_JUMP counts.
+TEST_F(MissionBaseIsLandingTest, LandItemFollowedByAUsedUpDoJumpIsLanding)
+{
+	startMission({makeItem(NAV_CMD_WAYPOINT), makeItem(NAV_CMD_LAND), makeDoJump(0, 1, 1)}, 1, 1);
+
+	EXPECT_TRUE(isLandingOn(1, NAV_CMD_LAND));
+}
+
+// WHY: A failed read says nothing about the end of the mission, and the mission goes on to the item if it can read it
+// at the touchdown.
+// WHAT: A land item whose next item can't be read does not count.
+TEST_F(MissionBaseIsLandingTest, LandItemWithAnUnreadableNextItemIsNotLanding)
+{
+	startMission({makeItem(NAV_CMD_WAYPOINT), makeItem(NAV_CMD_LAND), makeItem(NAV_CMD_WAYPOINT)}, 1, 1);
+	_mission_base.setLoadFailureIndices({2});
+
+	EXPECT_FALSE(isLandingOn(1, NAV_CMD_LAND));
 }
 
 // WHY: Geometry-only position traversal must skip non-position mission items.
