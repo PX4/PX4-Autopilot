@@ -67,7 +67,8 @@ parameters:
         long: |-
           The first valid enabled source, in bit order, gives the
           height above ground for the landing slowdown.
-          If none is valid, the vehicle descends at MPC_LAND_SPEED.
+          A landing that starts without a valid source uses MPC_LAND_SPEED.
+          If a source is lost later, the fallback speed limit applies.
       type: bitmask
       bit:
         0: Distance sensor
