@@ -58,6 +58,8 @@ bool GZMixingInterfaceESC::init(const std::string &model_name)
 
 	pthread_mutex_init(&_node_mutex, nullptr);
 
+	updateParams();
+
 	ScheduleNow();
 
 	return true;
@@ -107,6 +109,27 @@ bool GZMixingInterfaceESC::updateOutputs(float outputs[MAX_ACTUATORS], unsigned 
 	return false;
 }
 
+void GZMixingInterfaceESC::updateParams()
+{
+	OutputModuleInterface::updateParams();
+
+	// Motor current at full output from the battery simulator, no current without it
+	float motor_current_max = 0.f;
+	param_get(param_find("SIM_BAT_I_MOT"), &motor_current_max);
+
+	pthread_mutex_lock(&_node_mutex);
+	_motor_current_max = motor_current_max;
+	pthread_mutex_unlock(&_node_mutex);
+}
+
+float GZMixingInterfaceESC::motorCurrent(float speed, float min_speed, float max_speed, float motor_current_max)
+{
+	// Momentum theory: the rotor power, and so the current at constant voltage, grows with the thrust to the power of
+	// 1.5, and the control allocation commands a thrust proportional to the motor output
+	const float u = math::interpolate(speed, min_speed, max_speed, 0.f, 1.f);
+	return motor_current_max * u * sqrtf(u);
+}
+
 void GZMixingInterfaceESC::Run()
 {
 	pthread_mutex_lock(&_node_mutex);
@@ -133,6 +156,11 @@ void GZMixingInterfaceESC::motorSpeedCallback(const gz::msgs::Actuators &actuato
 		esc_status.esc[i].esc_temperature = 50.f; // arbitrary, fixed ESC temperature
 		esc_status.esc_online_flags |= 1 << i;
 		esc_status.esc[i].actuator_function = (uint8_t)_mixing_output.outputFunction(i);
+
+		if (_mixing_output.isMotor(i)) {
+			esc_status.esc[i].esc_current = motorCurrent(static_cast<float>(actuators.velocity(i)), _mixing_output.minValue(i),
+							_mixing_output.maxValue(i), _motor_current_max);
+		}
 
 		// This is a race condition with the failure detector, for smaller models it always resolves before
 		// the failure detector runs, but for larger models (with more than 8 ESCs) the failure detector
