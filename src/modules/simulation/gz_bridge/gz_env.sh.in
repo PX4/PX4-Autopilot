@@ -38,9 +38,20 @@ MINGW*|MSYS*)
 		fi
 	fi
 
+	# Gazebo runs inside the Ruby that runs gz. ruby.exe reads paths in the
+	# ANSI code page, while px4 and these scripts use UTF-8: the build makes
+	# a copy of ruby.exe that uses UTF-8 as well (gz_plugins/CMakeLists.txt),
+	# so that Gazebo also opens files in a path that isn't ASCII.
+	if [ -z "${PX4_GZ_RUBY}" ]; then
+		PX4_GZ_RUBY=ruby
+		if [ -f "@PX4_BINARY_DIR@/gz_ruby/ruby.exe" ]; then
+			PX4_GZ_RUBY="@PX4_BINARY_DIR@/gz_ruby/ruby.exe"
+		fi
+	fi
+
 	if [ -n "${PX4_GZ_SCRIPT}" ]; then
 		gz() {
-			ruby "${PX4_GZ_SCRIPT}" "$@"
+			"${PX4_GZ_RUBY}" "${PX4_GZ_SCRIPT}" "$@"
 		}
 	fi
 	;;

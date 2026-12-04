@@ -1,6 +1,8 @@
 <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <!--
   The application manifest of px4.exe, and so of its px4-<command>.exe hard links.
+  The build also merges it into a copy of ruby.exe that runs Gazebo
+  (src/modules/simulation/gz_plugins/CMakeLists.txt).
 
   UTF-8 is the process code page (Windows 10 1903 and later): the C runtime's
   file functions, the command line, the environment and the POSIX layer then
