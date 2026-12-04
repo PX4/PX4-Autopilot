@@ -37,17 +37,6 @@ parameters:
       min: -1
       decimal: 1
       increment: 0.5
-    RTL_MIN_DIST:
-      description:
-        short: Return mode yaw switch distance
-        long: Within this horizontal distance of the destination, the yaw setpoint switches
-          to the destination's yaw.
-      type: float
-      default: 10.0
-      unit: m
-      min: 0.5
-      decimal: 1
-      increment: 0.5
     RTL_TYPE:
       description:
         short: Return type
