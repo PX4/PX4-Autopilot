@@ -211,12 +211,12 @@ TEST_F(MissionRouteGeofenceTest, DirectShortcutMustClearTheFenceIndependently)
 	EXPECT_TRUE(clear);
 }
 
-// A safe point below the loaded altitude band keeps no candidates.
+// The arrival is inside the altitude band, but the descent would cross the floor.
 TEST_F(MissionRouteGeofenceTest, SafePointBelowAltitudeBandKeepsNoCandidates)
 {
 	ASSERT_TRUE(loadFence(exclusionSquare()));
 	GeofenceTestPeer::setAltitudeBand(_fence, 450.f, 550.f);
-	GeofencePathChecker checker{_fence};
+	GeofencePathChecker checker{_fence, 60.f};
 	ProjectionReferenceBatch batch{};
 	batch.count = 1;
 	batch.items[0].position = routePosition(0.f, 100.f, 400.f);

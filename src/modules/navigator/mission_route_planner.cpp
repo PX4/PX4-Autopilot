@@ -102,6 +102,7 @@ bool validJoinRequest(const MissionResumeRequest &request)
 bool validRtlRequest(const RtlRouteRequest &request)
 {
 	return validJoinRequest(request) && validDistance(request.safe_point_projection_search_distance_m)
+	       && validDistance(request.safe_point_arrival_height_m)
 	       && validDistance(request.direct_goal_acceptance_radius_m) && validDistance(request.altitude_acceptance_radius_m);
 }
 
