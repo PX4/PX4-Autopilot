@@ -65,9 +65,14 @@ TEST(CanTxQueue, TxQueue)
     using uavcan::CanTxQueue;
     using uavcan::CanFrame;
 
+#if UAVCAN_SUPPORT_CANFD
+    static const unsigned BlockSize = uavcan::MemPoolBlockSize;     // An entry holds a 64-byte frame
+#else
+    static const unsigned BlockSize = 40;
     ASSERT_GE(40, sizeof(CanTxQueue::Entry)); // should be true for any platforms, though not required
+#endif
 
-    uavcan::PoolAllocator<40 * 4, 40> pool;
+    uavcan::PoolAllocator<BlockSize * 4, BlockSize> pool;
 
     SystemClockMock clockmock;
 
