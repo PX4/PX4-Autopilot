@@ -99,6 +99,9 @@ public:
 			setPriority(i, 0);
 			setParamFloat(kOffsetParams[i], 0.f);
 		}
+
+		// a new subscriber reads the last published command, which must not be the external altitude of another test
+		_vehicle_command_pub.publish(vehicle_command_s{});
 	}
 
 	static void setParam(const char *name, int32_t value)
@@ -414,10 +417,36 @@ TEST_F(VehicleAirDataTest, GnssBaroCalibrationTracksBaroDriftUntilArmed)
 
 TEST_F(VehicleAirDataTest, GnssBaroCalibrationStopsTrackingAfterExternalAltitude)
 {
-	// an externally set altitude stops the tracking, the calibration stays on 15 m
+	// an externally set altitude stops the tracking, the calibration moves to its 30 m and stays there
 	const float offset = runGnssCalibration({
 		{60, 15., 0},
 		{300, 25., 0, false, true, false, 30.f},
+	});
+
+	EXPECT_GT(offset, 340.f);
+	EXPECT_LT(offset, 380.f);
+}
+
+TEST_F(VehicleAirDataTest, ExternalAltitudeIgnoredInAir)
+{
+	// set in flight, the altitude is dropped and not applied after landing either
+	const float offset = runGnssCalibration({
+		{60, 15., 0},
+		{20, 15., 0, true, true, true, 30.f},
+		{20, 15., 0},
+	});
+
+	EXPECT_GT(offset, 150.f);
+	EXPECT_LT(offset, 210.f);
+}
+
+TEST_F(VehicleAirDataTest, ExternalAltitudeIgnoredWhileArmed)
+{
+	// as above, armed on the ground
+	const float offset = runGnssCalibration({
+		{60, 15., 0},
+		{20, 15., 0, false, true, true, 30.f},
+		{20, 15., 0},
 	});
 
 	EXPECT_GT(offset, 150.f);

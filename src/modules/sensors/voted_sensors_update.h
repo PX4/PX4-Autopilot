@@ -41,8 +41,10 @@
 
 #include "data_validator/DataValidator.hpp"
 #include "data_validator/DataValidatorGroup.hpp"
+#include "SensorInconsistencyCusum.hpp"
 
 #include <px4_platform_common/events.h>
+#include <px4_platform_common/px4_config.h>
 #include <px4_platform_common/module_params.h>
 #include <drivers/drv_hrt.h>
 #include <mathlib/mathlib.h>
@@ -120,6 +122,10 @@ private:
 		uint8_t last_best_vote{0}; /**< index of the latest best vote */
 		uint8_t subscription_count{0};
 		bool advertised[MAX_SENSOR_COUNT] {};
+
+#if defined(CONFIG_SENSORS_IMU_INCONSISTENCY_CHECK)
+		SensorInconsistencyCusum<MAX_SENSOR_COUNT> inconsistency_cusum;
+#endif // CONFIG_SENSORS_IMU_INCONSISTENCY_CHECK
 	};
 
 	void initSensorClass(SensorData &sensor_data, uint8_t sensor_count_max);
@@ -151,6 +157,15 @@ private:
 	// VehicleIMU publishes an IMU only while both of its sensors are enabled, so disabling
 	// either one takes the whole IMU out of the vote
 	bool imuEnabled(uint8_t index) const { return (_accel.priority[index] > 0) && (_gyro.priority[index] > 0); }
+
+	/**
+	 * @return the sensors_status_imu_s::HEALTH_* of a sensor that is present
+	 */
+	uint8_t sensorHealth(SensorData &sensor, uint8_t index, uint32_t device_id);
+
+#if defined(CONFIG_SENSORS_IMU_INCONSISTENCY_CHECK)
+	void updateInconsistencyCheck(sensors_status_imu_s &status);
+#endif // CONFIG_SENSORS_IMU_INCONSISTENCY_CHECK
 
 	/**
 	 * Calculates the magnitude in m/s/s of the largest difference between each accelerometer vector and the mean of all vectors
@@ -192,13 +207,32 @@ private:
 
 	uint64_t _last_accel_timestamp[MAX_SENSOR_COUNT] {};	/**< latest full timestamp */
 
+#if defined(CONFIG_SENSORS_IMU_INCONSISTENCY_CHECK)
+	// bounds the fault time a stalled poll can add to the accumulated inconsistency in one step
+	static constexpr float kMaxInconsistencyTimeStepS = 0.02f;
+
+	hrt_abstime _last_status_timestamp{0};
+#endif // CONFIG_SENSORS_IMU_INCONSISTENCY_CHECK
+
 	sensor_selection_s _selection {};		/**< struct containing the sensor selection to be published to the uORB */
 
 	bool _parameter_update{false};
 
 	DEFINE_PARAMETERS(
-		(ParamBool<px4::params::SENS_IMU_MODE>) _param_sens_imu_mode
+#if defined(CONFIG_SENSORS_IMU_INCONSISTENCY_CHECK)
+		(ParamFloat<px4::params::SENS_IMU_INC_RAT>) _param_sens_imu_inc_rat,
+		(ParamFloat<px4::params::SENS_IMU_INC_ANG>) _param_sens_imu_inc_ang,
+		(ParamFloat<px4::params::SENS_IMU_INC_ACC>) _param_sens_imu_inc_acc,
+		(ParamFloat<px4::params::SENS_IMU_INC_VEL>) _param_sens_imu_inc_vel,
+#endif // CONFIG_SENSORS_IMU_INCONSISTENCY_CHECK
+		(ParamInt<px4::params::SENS_IMU_MODE>) _param_sens_imu_mode
 	)
+
+	// SENS_IMU_MODE 0 and 3: the EKF2 selector picks the IMU instead of the sensors module
+	bool ekfSelectsImu() const { return (_param_sens_imu_mode.get() == 0) || (_param_sens_imu_mode.get() == 3); }
+
+	// SENS_IMU_MODE 2 and 3: the rate controller flies on the median of all gyros
+	bool gyroMedianEnabled() const { return (_param_sens_imu_mode.get() == 2) || (_param_sens_imu_mode.get() == 3); }
 };
 
 } /* namespace sensors */

@@ -588,7 +588,7 @@ int Commander::custom_command(int argc, char *argv[])
 	if (!strcmp(argv[0], "poweroff")) {
 
 		bool ret = send_vehicle_command(vehicle_command_s::VEHICLE_CMD_PREFLIGHT_REBOOT_SHUTDOWN,
-						2.0f);
+						vehicle_command_s::REBOOT_SHUTDOWN_ACTION_SHUTDOWN);
 
 		return (ret ? 0 : 1);
 	}
@@ -1424,14 +1424,13 @@ Commander::handle_command(const vehicle_command_s &cmd)
 
 			const int param1 = cmd.param1;
 
-			if (param1 == 0) {
-				// 0: Do nothing for autopilot
+			if (param1 == vehicle_command_s::REBOOT_SHUTDOWN_ACTION_NONE) {
 				answer_command(cmd, vehicle_command_ack_s::VEHICLE_CMD_RESULT_ACCEPTED);
 
 #if defined(CONFIG_BOARDCTL_RESET)
 
-			} else if ((param1 == 1) && (!isArmed() || isTerminated()) && (px4_reboot_request(REBOOT_REQUEST, 400_ms) == 0)) {
-				// 1: Reboot autopilot
+			} else if ((param1 == vehicle_command_s::REBOOT_SHUTDOWN_ACTION_REBOOT) && (!isArmed() || isTerminated())
+				   && (px4_reboot_request(REBOOT_REQUEST, 400_ms) == 0)) {
 				answer_command(cmd, vehicle_command_ack_s::VEHICLE_CMD_RESULT_ACCEPTED);
 
 				while (1) { px4_usleep(1); }
@@ -1440,8 +1439,8 @@ Commander::handle_command(const vehicle_command_s &cmd)
 
 #if defined(BOARD_HAS_POWER_CONTROL)
 
-			} else if ((param1 == 2) && !isArmed() && (px4_shutdown_request(400_ms) == 0)) {
-				// 2: Shutdown autopilot
+			} else if ((param1 == vehicle_command_s::REBOOT_SHUTDOWN_ACTION_SHUTDOWN) && !isArmed()
+				   && (px4_shutdown_request(400_ms) == 0)) {
 				answer_command(cmd, vehicle_command_ack_s::VEHICLE_CMD_RESULT_ACCEPTED);
 
 				while (1) { px4_usleep(1); }
@@ -1450,13 +1449,25 @@ Commander::handle_command(const vehicle_command_s &cmd)
 
 #if defined(CONFIG_BOARDCTL_RESET)
 
-			} else if ((param1 == 3) && !isArmed() && (px4_reboot_request(REBOOT_TO_BOOTLOADER, 400_ms) == 0)) {
-				// 3: Reboot autopilot and keep it in the bootloader until upgraded.
+			} else if ((param1 == vehicle_command_s::REBOOT_SHUTDOWN_ACTION_REBOOT_TO_BOOTLOADER) && !isArmed()
+				   && (px4_reboot_request(REBOOT_TO_BOOTLOADER, 400_ms) == 0)) {
 				answer_command(cmd, vehicle_command_ack_s::VEHICLE_CMD_RESULT_ACCEPTED);
 
 				while (1) { px4_usleep(1); }
 
 #endif // CONFIG_BOARDCTL_RESET
+
+// The ROM bootloader writes any image, so a build that only boots signed images must not offer it.
+#if defined(CONFIG_BOARDCTL_RESET) && defined(BOARD_HAS_ISP_BOOTLOADER) && !defined(CONFIG_BOARD_SECUREBOOT)
+
+			} else if ((param1 == vehicle_command_s::REBOOT_SHUTDOWN_ACTION_REBOOT_TO_ROM_BOOTLOADER) && !isArmed()
+				   && (px4_reboot_request(REBOOT_TO_ISP, 400_ms) == 0)) {
+				// Refused while armed even with REBOOT_SHUTDOWN_CONDITIONS_FORCE, because the board drops off MAVLink until it is reset.
+				answer_command(cmd, vehicle_command_ack_s::VEHICLE_CMD_RESULT_ACCEPTED);
+
+				while (1) { px4_usleep(1); }
+
+#endif // CONFIG_BOARDCTL_RESET && BOARD_HAS_ISP_BOOTLOADER && !CONFIG_BOARD_SECUREBOOT
 
 			} else {
 				answer_command(cmd, vehicle_command_ack_s::VEHICLE_CMD_RESULT_DENIED);

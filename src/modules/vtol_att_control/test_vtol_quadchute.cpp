@@ -279,3 +279,91 @@ TEST_F(VtolPusherFailureTest, PusherAssistBelowThresholdIsNoPusherFailure)
 	fly(attc, standard, 300_ms);
 	EXPECT_FALSE(attc.is_fixed_wing_system_failure());
 }
+
+// The quad-chute altitude loss check follows jumps of the altitude (AMSL) the vehicle doesn't fly.
+class VtolUncommandedDescentTest : public ::testing::Test
+{
+protected:
+	void SetUp() override
+	{
+		param_control_autosave(false);
+
+		const float alt_loss = 20.f;
+		param_set(param_find("VT_QC_ALT_LOSS"), &alt_loss);
+	}
+
+	void TearDown() override
+	{
+		param_reset(param_find("VT_QC_ALT_LOSS"));
+		param_control_autosave(true);
+	}
+
+	// Fixed-wing flight in an altitude controlled mode, 80 m above the origin and 30 m below the TECS reference
+	void setFixedWingFlight(VtolAttitudeControl &attc, float ref_alt)
+	{
+		attc.get_control_mode()->flag_armed = true;
+		attc.get_control_mode()->flag_control_altitude_enabled = true;
+		Quatf().copyTo(attc.get_att()->q);
+		attc.get_local_pos()->z_valid = true;
+		attc.get_local_pos()->z_global = true;
+		attc.get_local_pos()->z = -80.f;
+		attc.get_local_pos()->ref_alt = ref_alt;
+		attc.get_tecs_status()->altitude_reference = ref_alt + 110.f;
+	}
+
+	void runCycle(VtolAttitudeControl &attc, Standard &standard)
+	{
+		attc.get_tecs_status()->timestamp = hrt_absolute_time();
+		standard.handleEkfResets();
+		standard.update_fw_state();
+	}
+};
+
+TEST_F(VtolUncommandedDescentTest, AltitudeLossIsDetected)
+{
+	VtolAttitudeControl attc;
+	Standard standard(&attc);
+	setFixedWingFlight(attc, 0.f);
+	runCycle(attc, standard);
+	ASSERT_FALSE(attc.is_quadchute_active());
+
+	attc.get_local_pos()->z += 25.f;
+	runCycle(attc, standard);
+	EXPECT_TRUE(attc.is_fixed_wing_system_failure());
+}
+
+TEST_F(VtolUncommandedDescentTest, FirstOriginAltitudeIsNoAltitudeLoss)
+{
+	VtolAttitudeControl attc;
+	Standard standard(&attc);
+	setFixedWingFlight(attc, 0.f);
+	runCycle(attc, standard);
+	ASSERT_FALSE(attc.is_quadchute_active());
+
+	// z doesn't move and TECS didn't publish its new reference yet
+	attc.get_local_pos()->ref_alt = -400.f;
+	runCycle(attc, standard);
+	EXPECT_FALSE(attc.is_quadchute_active());
+
+	// an altitude loss is still measured from the altitude before the origin moved
+	attc.get_local_pos()->z += 25.f;
+	runCycle(attc, standard);
+	EXPECT_TRUE(attc.is_fixed_wing_system_failure());
+}
+
+TEST_F(VtolUncommandedDescentTest, MovedOriginIsNoAltitudeLoss)
+{
+	VtolAttitudeControl attc;
+	Standard standard(&attc);
+	setFixedWingFlight(attc, 500.f);
+	runCycle(attc, standard);
+	ASSERT_FALSE(attc.is_quadchute_active());
+
+	// z moves by the same amount and is reported as a reset, so the altitude stays
+	attc.get_local_pos()->ref_alt -= 100.f;
+	attc.get_local_pos()->z -= 100.f;
+	attc.get_local_pos()->delta_z = -100.f;
+	attc.get_local_pos()->z_reset_counter++;
+	runCycle(attc, standard);
+	EXPECT_FALSE(attc.is_quadchute_active());
+}
