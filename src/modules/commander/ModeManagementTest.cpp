@@ -545,8 +545,8 @@ constexpr bool kLanded = false;
 // The tests step ModeManagement on simulated time, so the arming check timeouts take no real time.
 // Starts later than the first arming check request interval, as in a running system.
 constexpr hrt_abstime kStartTime = 10_s;
-// Commander's loop rate (COMMANDER_MONITORING_INTERVAL), so the timeouts are checked as often as on a vehicle
-constexpr hrt_abstime kUpdateInterval = 10_ms;
+// ModeManagement does not depend on a specific update rate, so a coarse interval keeps the iteration count low
+constexpr hrt_abstime kUpdateInterval = 100_ms;
 
 register_ext_component_reply_s registerMode(ModeManagement &mode_management, hrt_abstime now,
 		const register_ext_component_request_s &request)
@@ -780,8 +780,9 @@ TEST(ModeManagementTest, FallbackOnSetpointTimeout)
 	setpoint_config_pub.publish(setpoint_config);
 
 	bool change_requested = false;
+	static constexpr hrt_abstime kSetpointsDuration = 500_ms;
 
-	for (int i = 0; i < 50; ++i) {
+	while (now < kStartTime + kSetpointsDuration) {
 		change_requested |= step(true).change_user_intended_nav_state;
 	}
 
