@@ -69,6 +69,10 @@ if(CONFIG_SENSORS_VEHICLE_GNSS_HEADING)
 	set(GNSS_HEADING_PARAMS vehicle_gps_position/params_heading.yaml)
 endif()
 
+if(CONFIG_SENSORS_IMU_INCONSISTENCY_CHECK)
+	set(IMU_INCONSISTENCY_PARAMS sensor_params_imu_inconsistency.yaml)
+endif()
+
 px4_add_module(
 	MODULE modules__sensors
 	MAIN sensors
@@ -85,6 +89,7 @@ px4_add_module(
 		vehicle_gps_position/module.yaml
 		${GNSS_HEADING_PARAMS}
 		sensor_params.yaml
+		${IMU_INCONSISTENCY_PARAMS}
 		sensor_params_flow.yaml
 		sensor_params_mag.yaml
 	DEPENDS

@@ -196,35 +196,3 @@ parameters:
         3: Disabled (multi-EKF selection), rate control on the median of all gyros
       default: 1
       reboot_required: true
-    SENS_IMU_INC_RAT:
-      description:
-        short: IMU inconsistency angular rate threshold
-        long: Angular rate difference between a gyro and the mean of the other gyros
-          above which angular error accumulates.
-      type: float
-      default: 10.5
-      unit: deg/s
-    SENS_IMU_INC_ANG:
-      description:
-        short: IMU inconsistency angle limit
-        long: Accumulated angular error above which a gyro is reported inconsistent.
-          The EKF2 selector then leaves the instances that use it.
-      type: float
-      default: 22.5
-      unit: deg
-    SENS_IMU_INC_ACC:
-      description:
-        short: IMU inconsistency acceleration threshold
-        long: Acceleration difference between an accelerometer and the mean of the
-          other accelerometers above which velocity error accumulates.
-      type: float
-      default: 1.5
-      unit: m/s^2
-    SENS_IMU_INC_VEL:
-      description:
-        short: IMU inconsistency velocity limit
-        long: Accumulated velocity error above which an accelerometer is reported
-          inconsistent. The EKF2 selector then leaves the instances that use it.
-      type: float
-      default: 3.0
-      unit: m/s
