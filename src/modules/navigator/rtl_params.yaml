@@ -80,7 +80,7 @@ parameters:
         45: 45 degrees half cone angle.
         65: 65 degrees half cone angle.
         80: 80 degrees half cone angle.
-        90: 90 degrees half cone angle.
+        90: Flat, return at the current altitude.
       default: 45
       unit: deg
       min: 0
