@@ -199,16 +199,17 @@ TEST(TECSControlTest, PitchIntegratorResetsCorruptedState)
 	}
 }
 
-// Repeated non-finite input across many consecutive frames must never brick the controller:
-// every cycle has to keep both the integrator state and the pitch setpoint finite.
-TEST(TECSControlTest, PitchIntegratorSurvivesSustainedNonFiniteInput)
+// Sustained non-finite input must hold pitch and throttle at their last values.
+TEST(TECSControlTest, HoldsOutputsOnSustainedNonFiniteInput)
 {
 	TECSControl control;
-	TECSControl::Param param = makeParam();
+	const TECSControl::Param param = makeParam();
 	const TECSControl::Flag flag = makeFlag();
 	const TECSControl::Input input = makeInput();
 
 	control.initialize(makeSetpoint(), input, param, flag);
+	const float pitch_before = control.getPitchSetpoint();
+	const float throttle_before = control.getThrottleSetpoint();
 
 	TECSControl::Setpoint bad_setpoint = makeSetpoint();
 	bad_setpoint.tas_setpoint = NAN;
@@ -216,8 +217,8 @@ TEST(TECSControlTest, PitchIntegratorSurvivesSustainedNonFiniteInput)
 
 	for (int i = 0; i < 100; i++) {
 		control.update(dt, bad_setpoint, input, param, flag);
-		EXPECT_TRUE(PX4_ISFINITE(control.getDebugOutput().pitch_integrator));
-		EXPECT_TRUE(PX4_ISFINITE(control.getPitchSetpoint()));
+		EXPECT_FLOAT_EQ(control.getPitchSetpoint(), pitch_before) << "update " << i;
+		EXPECT_FLOAT_EQ(control.getThrottleSetpoint(), throttle_before) << "update " << i;
 	}
 }
 
