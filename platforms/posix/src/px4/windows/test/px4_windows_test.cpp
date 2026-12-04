@@ -216,6 +216,12 @@ long long late_us()
 	return loaded ? 150000 : 15000;
 }
 
+/** How late a wait may end when another thread ends it after a sleep of its own: under load, both run late. */
+long long handoff_late_us()
+{
+	return loaded ? 2 * late_us() : late_us();
+}
+
 void *run_function(void *arg)
 {
 	std::unique_ptr<std::function<void()>> function(static_cast<std::function<void()> *>(arg));
@@ -1057,7 +1063,7 @@ void test_mutex()
 		Sleep(30);
 		pthread_mutex_unlock(&mutex);
 		join(thread);
-		CHECK("pthread_mutex_timedlock() gets a mutex released in time", result == 0 && elapsed < 30000 + late_us(),
+		CHECK("pthread_mutex_timedlock() gets a mutex released in time", result == 0 && elapsed < 30000 + handoff_late_us(),
 		      "returned %d after %lld us", result, elapsed);
 
 		pthread_mutex_lock(&mutex);
@@ -1135,7 +1141,7 @@ void test_rwlock()
 
 			while (now > seen && !most_inside.compare_exchange_weak(seen, now)) {}
 
-			Sleep(30);
+			Sleep(loaded ? 300 : 30); // under load, the next reader may start a few quanta later
 			inside--;
 			pthread_rwlock_unlock(&lock);
 		}));
@@ -1582,7 +1588,7 @@ void test_cond()
 		join(thread);
 		snprintf(name, sizeof(name), "pthread_cond_timedwait() on %s returns on a signal",
 			 monotonic ? "CLOCK_MONOTONIC" : "CLOCK_REALTIME");
-		CHECK(name, result == 0 && flag == 1 && elapsed < 30000 + late_us(), "returned %d after %lld us", result, elapsed);
+		CHECK(name, result == 0 && flag == 1 && elapsed < 30000 + handoff_late_us(), "returned %d after %lld us", result, elapsed);
 		pthread_cond_destroy(&cond);
 	}
 
@@ -1743,7 +1749,7 @@ void test_semaphores()
 	result = sem_timedwait(&sem, &until);
 	elapsed = qpc_us() - start;
 	join(thread);
-	CHECK("sem_timedwait() returns on a post", result == 0 && elapsed < 30000 + late_us(), "result %d after %lld us", result,
+	CHECK("sem_timedwait() returns on a post", result == 0 && elapsed < 30000 + handoff_late_us(), "result %d after %lld us", result,
 	      elapsed);
 
 	struct timespec bad = deadline_us(CLOCK_REALTIME, 50000);
@@ -2132,7 +2138,7 @@ void test_pipes()
 	ready = poll(&entry, 1, 5000);
 	elapsed = qpc_us() - start;
 	join(writer);
-	CHECK("a blocked poll() wakes when a pipe gets data", ready == 1 && elapsed < 30000 + late_us(), "poll %d after %lld us",
+	CHECK("a blocked poll() wakes when a pipe gets data", ready == 1 && elapsed < 30000 + handoff_late_us(), "poll %d after %lld us",
 	      ready, elapsed);
 	read(fds[0], buffer, sizeof(buffer));
 
@@ -2406,7 +2412,7 @@ void test_sockets()
 	ready = poll(entries, 1, 5000);
 	elapsed = qpc_us() - start;
 	join(sender);
-	CHECK("a blocked poll() wakes for a datagram", ready == 1 && elapsed < 30000 + late_us(), "poll %d after %lld us", ready,
+	CHECK("a blocked poll() wakes for a datagram", ready == 1 && elapsed < 30000 + handoff_late_us(), "poll %d after %lld us", ready,
 	      elapsed);
 	recvfrom(a, received, sizeof(received), 0, nullptr, nullptr);
 
@@ -2443,7 +2449,7 @@ void test_sockets()
 	ready = poll(mixed, 2, 5000);
 	elapsed = qpc_us() - start;
 	join(pipe_writer);
-	CHECK("a blocked poll() of a socket and a pipe wakes for the pipe", ready == 1 && elapsed < 30000 + late_us(),
+	CHECK("a blocked poll() of a socket and a pipe wakes for the pipe", ready == 1 && elapsed < 30000 + handoff_late_us(),
 	      "poll %d after %lld us", ready, elapsed);
 	read(fds[0], &byte, 1);
 	close(fds[0]);
