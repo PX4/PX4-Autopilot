@@ -3488,12 +3488,14 @@ TEST_F(RTLGeofenceAvoidanceTest, Type6UsesDirectRallyEstimateWhileHomeHasADetour
 #endif // CONFIG_NAVIGATOR_GEOFENCE_AVOIDANCE
 
 // WHY: A stop that never lands must not count a landing in the remaining time estimate.
-// WHAT: The RTL_TYPE 5 stop of a multicopter has the same estimate with RTL_LAND_DELAY 0 as with -1.
+// WHAT: The RTL_TYPE 5 stop of a multicopter with RTL_CONE_ANG 0 has the same estimate with RTL_LAND_DELAY 0 as with -1.
 TEST_F(RTLTest, RallyPointReturnWithoutRallyPointEstimatesNoLanding)
 {
 	// GIVEN: RTL_TYPE 5 with no rally point, while a multicopter flies 2 km from home
 	int32_t rtl_type = 5; // RTL_TYPE_SAFE_POINT_DIRECT
 	param_set(param_find("RTL_TYPE"), &rtl_type);
+	int32_t cone_angle = 0; // with the default cone the stop has no climb, no descent and no landing to count
+	param_set(param_find("RTL_CONE_ANG"), &cone_angle);
 	loadSafePointsIntoRouteCache({});
 
 	const PositionYawSetpoint stop = makePositionYawSetpointFromOffset(kBaseLat, kBaseLon, 2000.f, 0.f, kAlt + 100.f);
