@@ -70,8 +70,9 @@ parameters:
       description:
         short: Half-angle of the return mode altitude cone
         long: Half-angle of a cone centered around the destination position. A multicopter
-          climbs only to the cone surface, which reaches RTL_RETURN_ALT at RTL_RETURN_ALT
-          times tan(RTL_CONE_ANG) from the destination.
+          climbs to the cone surface, which reaches RTL_RETURN_ALT at RTL_RETURN_ALT times
+          tan(RTL_CONE_ANG) from the destination. Near the destination it climbs to at least
+          twice the distance to it, up to twice NAV_ACC_RAD.
       type: enum
       values:
         0: No cone, always climb to RTL_RETURN_ALT above destination.
@@ -79,7 +80,7 @@ parameters:
         45: 45 degrees half cone angle.
         65: 65 degrees half cone angle.
         80: 80 degrees half cone angle.
-        90: Only climb to at least twice NAV_ACC_RAD above destination.
+        90: 90 degrees half cone angle.
       default: 45
       unit: deg
       min: 0
