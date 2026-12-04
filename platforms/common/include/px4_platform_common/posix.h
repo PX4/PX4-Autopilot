@@ -100,6 +100,15 @@ typedef struct {
 	void   *priv;     	/* For use by drivers */
 } px4_pollfd_struct_t;
 
+#if defined(__PX4_WINDOWS)
+// <winsock2.h> defines POLLIN as below, and code that includes it (for sockets or poll()) gets that value.
+// Define it the same way for code that doesn't, so px4_poll() events match in every translation unit
+// (with the same spelling, the definitions in <winsock2.h> are identical redefinitions).
+#define POLLRDNORM  0x0100
+#define POLLRDBAND  0x0200
+#define POLLIN      (POLLRDNORM | POLLRDBAND)
+#endif
+
 #ifndef POLLIN
 #define POLLIN       (0x01)
 #endif
