@@ -90,6 +90,14 @@ function Invoke-Pixi([string[]]$Arguments, [switch]$Capture) {
 			if ($_ -match '[\s"]') { '"' + ($_ -replace '"', '\"') + '"' } else { $_ }
 		}) -join ' '
 	$psi.UseShellExecute = $false
+	foreach ($name in 'SSL_CERT_DIR', 'SSL_CERT_FILE') {
+		# Set for the environment's programs by an earlier activation in this
+		# session; pixi has certificates of its own and warns about these.
+		$value = [Environment]::GetEnvironmentVariable($name)
+		if ($value -and $value.StartsWith((Join-Path $PSScriptRoot '.pixi'), [StringComparison]::OrdinalIgnoreCase)) {
+			$psi.EnvironmentVariables.Remove($name)
+		}
+	}
 	if ($null -eq [Environment]::GetEnvironmentVariable('CONDA_OVERRIDE_CUDA')) {
 		# conda-forge's ffmpeg (needed by gz-common) declares __cuda >=12.8, and
 		# pixi then refuses machines whose NVIDIA driver reports an older CUDA.
