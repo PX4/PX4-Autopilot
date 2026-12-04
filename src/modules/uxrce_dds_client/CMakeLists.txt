@@ -82,12 +82,31 @@ else()
 		set(uclient_profile_udp ON)
 	endif()
 
+	# On Windows the library uses its own Winsock platform, which it picks from
+	# CMAKE_SYSTEM_NAME. It has no serial transport there (see
+	# UXRCE_DDS_CLIENT_SERIAL in uxrce_dds_client.h).
+	# The library's superbuild configures the client in its own build directory
+	# while it builds there. With Ninja, that configure rewrites the .ninja_log
+	# that the running ninja holds open, which Windows refuses: use NMake, which
+	# the Visual Studio environment that the build needs provides.
+	if(WIN32)
+		set(uclient_platform_posix OFF)
+		set(microxrceddsclient_generator CMAKE_GENERATOR "NMake Makefiles")
+	else()
+		set(uclient_platform_posix ON)
+		set(microxrceddsclient_generator)
+	endif()
+
+	set(microxrceddsclient_lib ${CMAKE_CURRENT_BINARY_DIR}/${lib_dir}/${CMAKE_STATIC_LIBRARY_PREFIX}microxrcedds_client${CMAKE_STATIC_LIBRARY_SUFFIX})
+	set(microcdr_lib ${CMAKE_CURRENT_BINARY_DIR}/${lib_dir}/${CMAKE_STATIC_LIBRARY_PREFIX}microcdr${CMAKE_STATIC_LIBRARY_SUFFIX})
+
 	include(ExternalProject)
 	ExternalProject_Add(
 		libmicroxrceddsclient_project
 		PREFIX      ${microxrceddsclient_build_dir}
 		SOURCE_DIR  ${microxrceddsclient_src_dir}
 		INSTALL_DIR ${CMAKE_CURRENT_BINARY_DIR}
+		${microxrceddsclient_generator}
 		CMAKE_CACHE_ARGS
 			-DCMAKE_CXX_COMPILER:FILEPATH=${CMAKE_CXX_COMPILER}
 			-DCMAKE_C_COMPILER:FILEPATH=${CMAKE_C_COMPILER}
@@ -104,13 +123,13 @@ else()
 			-DUCLIENT_PROFILE_CUSTOM_TRANSPORT:BOOL=OFF
 			-DUCLIENT_PROFILE_MULTITHREAD:BOOL=OFF
 			-DUCLIENT_PROFILE_SHARED_MEMORY:BOOL=OFF
-			-DUCLIENT_PLATFORM_POSIX:BOOL=ON
+			-DUCLIENT_PLATFORM_POSIX:BOOL=${uclient_platform_posix}
 			-DUCLIENT_BUILD_MICROCDR:BOOL=ON
 			-DCMAKE_INSTALL_PREFIX:PATH=${CMAKE_CURRENT_BINARY_DIR}
 			-DCMAKE_PREFIX_PATH:PATH=${CMAKE_CURRENT_BINARY_DIR}
 			-DCMAKE_TOOLCHAIN_FILE:STRING=${microxrceddsclient_toolchain}
-		BUILD_BYPRODUCTS ${CMAKE_CURRENT_BINARY_DIR}/${lib_dir}/libmicroxrcedds_client.a
-		BUILD_BYPRODUCTS ${CMAKE_CURRENT_BINARY_DIR}/${lib_dir}/libmicrocdr.a
+		BUILD_BYPRODUCTS ${microxrceddsclient_lib}
+		BUILD_BYPRODUCTS ${microcdr_lib}
 		DEPENDS prebuild_targets git_micro_xrce_dds_client
 		LOG_CONFIGURE true
 		LOG_BUILD true
@@ -120,12 +139,12 @@ else()
 
 	add_library(libmicroxrceddsclient STATIC IMPORTED GLOBAL)
 	set_target_properties(libmicroxrceddsclient
-		PROPERTIES IMPORTED_LOCATION ${CMAKE_CURRENT_BINARY_DIR}/${lib_dir}/libmicroxrcedds_client.a
+		PROPERTIES IMPORTED_LOCATION ${microxrceddsclient_lib}
 	)
 
 	add_library(libmicrocdr STATIC IMPORTED GLOBAL)
 	set_target_properties(libmicrocdr
-		PROPERTIES IMPORTED_LOCATION ${CMAKE_CURRENT_BINARY_DIR}/${lib_dir}/libmicrocdr.a
+		PROPERTIES IMPORTED_LOCATION ${microcdr_lib}
 	)
 
 	add_library(microxrceddsclient INTERFACE)
