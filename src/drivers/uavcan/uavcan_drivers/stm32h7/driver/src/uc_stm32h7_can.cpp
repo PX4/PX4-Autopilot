@@ -558,7 +558,7 @@ uavcan::int16_t CanIface::send(const uavcan::CanFrame &frame, uavcan::MonotonicT
 	// Store the data bytes, little-endian within each word
 	const uint8_t data_len = frame.getDataLength();
 
-	for (uint8_t word = 0; word < (data_len + 3) / 4; word++) {
+	for (unsigned word = 0; word < (data_len + 3U) / 4U; word++) {
 		uavcan::uint32_t value = 0;
 
 		for (uint8_t byte = 0; byte < 4; byte++) {
