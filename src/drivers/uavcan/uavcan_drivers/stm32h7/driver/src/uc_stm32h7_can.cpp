@@ -472,7 +472,7 @@ int CanIface::checkDataBitRate(const uavcan::uint32_t bitrate, const uavcan::uin
 		return -ErrInvalidDataBitRate;
 	}
 
-	return (data_bitrate == bitrate) ? 0 : computeDataTimings(data_bitrate, timings);
+	return computeDataTimings(data_bitrate, timings);
 }
 #endif
 
@@ -547,12 +547,9 @@ uavcan::int16_t CanIface::send(const uavcan::CanFrame &frame, uavcan::MonotonicT
 #if UAVCAN_SUPPORT_CANFD
 
 	if (frame.isCanFd()) {
-		txbuf[1] |= (1 << fdcan::T1_FDF_Pos);
-
-		if (brs_) {
-			txbuf[1] |= (1 << fdcan::T1_BRS_Pos);
-		}
-
+		// Bit rate switching even when the data rate equals the arbitration rate: a node that matches the
+		// host's data rate, such as an ESC on automatic, only learns it from frames with BRS set
+		txbuf[1] |= (1 << fdcan::T1_FDF_Pos) | (1 << fdcan::T1_BRS_Pos);
 		fd_tx_frames_++;
 	}
 
@@ -829,16 +826,15 @@ int CanIface::init(const uavcan::uint32_t bitrate, const OperatingMode mode, con
 	}
 
 #if UAVCAN_SUPPORT_CANFD
-	// Without bit rate switching the data phase runs at the arbitration rate and DBTP goes unused
 	Timings data_timings = timings;
-	const bool brs = data_bitrate > bitrate;
+	const bool canfd = data_bitrate != 0;
 
 	if ((data_bitrate != 0) && (data_bitrate < bitrate)) {
 		can_->CCCR &= ~FDCAN_CCCR_INIT;
 		return -ErrInvalidDataBitRate;
 	}
 
-	if (brs) {
+	if (canfd) {
 		const int data_timings_res = computeDataTimings(data_bitrate, data_timings);
 
 		if (data_timings_res < 0) {
@@ -848,8 +844,7 @@ int CanIface::init(const uavcan::uint32_t bitrate, const OperatingMode mode, con
 	}
 
 	data_bitrate_ = data_bitrate;
-	brs_ = brs;
-	element_words_ = (data_bitrate != 0) ? FD_FIFO_ELEMENT_SIZE : FIFO_ELEMENT_SIZE;
+	element_words_ = canfd ? FD_FIFO_ELEMENT_SIZE : FIFO_ELEMENT_SIZE;
 	fd_rx_frames_ = 0;
 	fd_tx_frames_ = 0;
 #endif
@@ -868,7 +863,7 @@ int CanIface::init(const uavcan::uint32_t bitrate, const OperatingMode mode, con
 
 #if UAVCAN_SUPPORT_CANFD
 
-	if (brs) {
+	if (canfd) {
 		can_->DBTP = ((data_timings.sjw << FDCAN_DBTP_DSJW_Pos)   |
 			      (data_timings.bs1 << FDCAN_DBTP_DTSEG1_Pos) |
 			      (data_timings.bs2 << FDCAN_DBTP_DTSEG2_Pos)  |
@@ -894,16 +889,12 @@ int CanIface::init(const uavcan::uint32_t bitrate, const OperatingMode mode, con
 	 * Operation Configuration
 	 */
 
-	// ISO CAN FD; bit rate switching only when the data phase is faster
+	// ISO CAN FD
 	can_->CCCR &= ~(FDCAN_CCCR_FDOE | FDCAN_CCCR_BRSE | FDCAN_CCCR_NISO);
 #if UAVCAN_SUPPORT_CANFD
 
-	if (data_bitrate != 0) {
-		can_->CCCR |= FDCAN_CCCR_FDOE;
-
-		if (brs) {
-			can_->CCCR |= FDCAN_CCCR_BRSE;
-		}
+	if (canfd) {
+		can_->CCCR |= FDCAN_CCCR_FDOE | FDCAN_CCCR_BRSE;
 	}
 
 #endif

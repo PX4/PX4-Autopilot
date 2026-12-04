@@ -131,7 +131,6 @@ class CanIface : public uavcan::ICanIface, uavcan::Noncopyable
 	bool had_activity_;
 #if UAVCAN_SUPPORT_CANFD
 	uavcan::uint32_t data_bitrate_;     ///< 0 on a classic interface
-	bool brs_;                          ///< The data phase runs faster than arbitration
 	uavcan::uint8_t element_words_;     ///< Size of a message RAM FIFO element
 	uavcan::uint32_t fd_rx_frames_;
 	uavcan::uint32_t fd_tx_frames_;
@@ -184,7 +183,6 @@ public:
 		, had_activity_(false)
 #if UAVCAN_SUPPORT_CANFD
 		, data_bitrate_(0)
-		, brs_(false)
 		, element_words_(4)
 		, fd_rx_frames_(0)
 		, fd_tx_frames_(0)
