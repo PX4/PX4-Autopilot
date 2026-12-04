@@ -64,7 +64,7 @@ void RTL::selectRoute(ReturnSelection &selection)
 		return;
 	}
 
-	// The follower plans its own route. Only if it cannot be created, Return lands here as RTL_TYPE 5 does
+	// The follower plans its own route. Only if it cannot be created, Return holds here as RTL_TYPE 5 does
 	// without a rally point.
 	selection.executor = RtlType::RTL_MISSION_SAFE_POINT_FOLLOW;
 	selection.destination.lat = _global_pos_sub.get().lat;
