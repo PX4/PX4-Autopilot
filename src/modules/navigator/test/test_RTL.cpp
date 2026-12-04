@@ -1596,8 +1596,9 @@ TEST_F(RTLTest, MissionLandingReturnClimbsToTheLatestReturnAltitude)
 	publishLandDetected(false);
 	publishHomePosition(makePositionYawSetpointFromOffset(kBaseLat, kBaseLon, -300.f, 0.f, kAlt));
 
-	// GIVEN: a mission landing 100 m away, closer than Home, which created the mission-landing executor
-	const PositionYawSetpoint land = makePositionYawSetpointFromOffset(kBaseLat, kBaseLon, 100.f, 0.f, kAlt);
+	// GIVEN: a mission landing 200 m away, closer than Home and outside the default cone, which created the
+	// mission-landing executor
+	const PositionYawSetpoint land = makePositionYawSetpointFromOffset(kBaseLat, kBaseLon, 200.f, 0.f, kAlt);
 	mission_item_s land_start = makeSafePointItem(0., 0., 0.f, NAV_FRAME_GLOBAL, NAV_CMD_DO_LAND_START);
 	mission_item_s land_item = makeSafePointItem(land.lat, land.lon, kAlt, NAV_FRAME_GLOBAL, NAV_CMD_LAND);
 	land_start.autocontinue = true;
@@ -1644,6 +1645,73 @@ TEST_F(RTLTest, MissionLandingReturnClimbsToTheLatestReturnAltitude)
 	// the dataman is shared by every case in this binary
 	EXPECT_TRUE(_dataman_client.clearSync(DM_KEY_WAYPOINTS_OFFBOARD_0));
 }
+
+struct ConeReturnAltitudeCase {
+	const char *name;
+	int32_t cone_angle_deg;
+	float distance_m;
+	float expected_height_m; // above Home
+};
+
+class RTLConeReturnAltitudeTest : public RTLTest, public ::testing::WithParamInterface<ConeReturnAltitudeCase> {};
+
+// WHY: the cone stopped at RTL_MIN_DIST, so a multicopter just beyond it climbed from the cone height to RTL_RETURN_ALT.
+// WHAT: a multicopter's return altitude follows the cone at any distance, up to RTL_RETURN_ALT.
+TEST_P(RTLConeReturnAltitudeTest, ReturnAltitudeFollowsTheConeUpToReturnAltitude)
+{
+	const ConeReturnAltitudeCase &test_case = GetParam();
+	int32_t rtl_type = 0; // Home
+	int32_t cone_angle = test_case.cone_angle_deg;
+	float return_alt = 60.f;
+	float min_dist = 20.f;
+	float acceptance_radius = 10.f;
+	ASSERT_EQ(param_set(param_find("RTL_TYPE"), &rtl_type), PX4_OK);
+	ASSERT_EQ(param_set(param_find("RTL_CONE_ANG"), &cone_angle), PX4_OK);
+	ASSERT_EQ(param_set(param_find("RTL_RETURN_ALT"), &return_alt), PX4_OK);
+	ASSERT_EQ(param_set(param_find("RTL_MIN_DIST"), &min_dist), PX4_OK);
+	ASSERT_EQ(param_set(param_find("NAV_ACC_RAD"), &acceptance_radius), PX4_OK);
+	_rtl.updateParamsForTest();
+
+	// GIVEN: a multicopter flying 1 m above Home's altitude, the given distance north of Home
+	const PositionYawSetpoint position = makePositionYawSetpointFromOffset(kBaseLat, kBaseLon, test_case.distance_m, 0.f,
+					     kAlt + 1.f);
+	publishVehicleStatus(false, vehicle_status_s::VEHICLE_TYPE_ROTARY_WING, vehicle_status_s::NAVIGATION_STATE_AUTO_RTL);
+	_navigator.get_vstatus()->vehicle_type = vehicle_status_s::VEHICLE_TYPE_ROTARY_WING;
+	publishLandDetected(false);
+	_navigator.get_land_detected()->landed = false;
+	publishGlobalPosition(position);
+	_navigator.get_global_position()->lat = position.lat;
+	_navigator.get_global_position()->lon = position.lon;
+	_navigator.get_global_position()->alt = position.alt;
+
+	// WHEN: Return starts
+	_rtl.on_activation();
+	ASSERT_EQ(_rtl.rtlTypeForTest(), RTL::RtlType::RTL_DIRECT);
+	// the climb starts at the current altitude and takes the return altitude in the next cycle
+	_rtl.on_active();
+
+	// THEN: it climbs to the cone height at that distance, capped at RTL_RETURN_ALT
+	const position_setpoint_s &current = _navigator.get_position_setpoint_triplet()->current;
+	ASSERT_TRUE(current.valid);
+	EXPECT_NEAR(current.alt, kAlt + test_case.expected_height_m, 0.1f);
+}
+
+INSTANTIATE_TEST_SUITE_P(
+	Distances, RTLConeReturnAltitudeTest,
+	::testing::Values(
+		// within NAV_ACC_RAD: twice the distance
+		ConeReturnAltitudeCase{"WithinAcceptanceRadius", 45, 5.f, 10.f},
+		// beyond NAV_ACC_RAD: at least twice NAV_ACC_RAD
+		ConeReturnAltitudeCase{"BelowTheFloor", 45, 15.f, 20.f},
+		ConeReturnAltitudeCase{"JustBeyondMinDist", 45, 21.f, 21.f},
+		ConeReturnAltitudeCase{"WellBeyondMinDist", 45, 40.f, 40.f},
+		ConeReturnAltitudeCase{"NarrowCone", 25, 25.f, 25.f / tanf(math::radians(25.f))},
+		// the cone reaches RTL_RETURN_ALT at RTL_RETURN_ALT times tan(RTL_CONE_ANG), 60 m at 45 degrees
+		ConeReturnAltitudeCase{"BeyondTheCone", 45, 100.f, 60.f}),
+	[](const ::testing::TestParamInfo<RTLConeReturnAltitudeTest::ParamType> &param_info)
+{
+	return std::string(param_info.param.name);
+});
 
 TEST_F(RTLTest, MissionFastKeepsVtolInMulticopterMode)
 {

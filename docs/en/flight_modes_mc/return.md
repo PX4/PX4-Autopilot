@@ -61,13 +61,13 @@ The following requirements must be met to arm in this mode, or to switch to this
 
 By default the _minimum return altitude_ is set using [RTL_RETURN_ALT](#RTL_RETURN_ALT), and the vehicle will just return at the higher of `RTL_RETURN_ALT` or the initial vehicle altitude.
 
-The minimum return altitude can be further configured using [RTL_CONE_ANG](#RTL_CONE_ANG) and [RTL_MIN_DIST](#RTL_MIN_DIST), which together with [RTL_RETURN_ALT](#RTL_RETURN_ALT) define a half cone centered around the destination landing point.
-Within `RTL_MIN_DIST` of the destination, the return altitude is calculated from the cone geometry rather than set directly to `RTL_RETURN_ALT`, allowing a lower minimum return altitude when close to the destination.
+The minimum return altitude can be further configured using [RTL_CONE_ANG](#RTL_CONE_ANG), which together with [RTL_RETURN_ALT](#RTL_RETURN_ALT) defines a half cone centered around the destination landing point.
+The return altitude is calculated from the cone geometry rather than set directly to `RTL_RETURN_ALT`, allowing a lower minimum return altitude when close to the destination.
 This is useful when there are few obstacles near the destination, as it may reduce the height the vehicle needs to ascend before landing, and hence power consumption and time to land.
 
 ![Return mode cone](../../assets/flying/rtl_cone.jpg)
 
-The cone affects the minimum return altitude if return mode is triggered within the cylinder defined by the maximum cone radius ([RTL_MIN_DIST](#RTL_MIN_DIST)) and `RTL_RETURN_ALT`: outside this cylinder `RTL_RETURN_ALT` is used.
+The cone affects the minimum return altitude if return mode is triggered within the cylinder defined by the maximum cone radius (`RTL_RETURN_ALT` × tan(`RTL_CONE_ANG`)) and `RTL_RETURN_ALT`: outside this cylinder `RTL_RETURN_ALT` is used.
 Inside the cone, the vehicle returns at an altitude calculated from the cone geometry, up to `RTL_RETURN_ALT`.
 After reaching the destination, it lands directly with the default `RTL_LAND_DELAY` of 0.
 Otherwise it first descends to `RTL_DESCEND_ALT` (if above that altitude) to wait or loiter.
