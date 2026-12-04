@@ -130,6 +130,12 @@ function Import-PixiEnvironment {
 	# PX4's code generators read and write UTF-8 files without naming the
 	# encoding, which on Windows would otherwise be the ANSI code page.
 	$env:PYTHONUTF8 = '1'
+	# gz-msgs reads the descriptor set it installs (share\gz\protos) in text mode,
+	# which on Windows ends at its first Ctrl-Z byte, so every process that loads
+	# gz-msgs prints "DynamicFactory(): Unable to parse descriptor set". The set
+	# never loads on Windows and nothing here needs it: point gz-msgs at a prefix
+	# without it (px4.exe does the same for the processes it starts).
+	if (-not $env:GZ_MSGS_INSTALL_PREFIX) { $env:GZ_MSGS_INSTALL_PREFIX = $PSScriptRoot }
 }
 
 function Find-PosixShell {

@@ -669,6 +669,16 @@ int run_startup_script(const std::string &commands_file, const std::string &abso
 	setenv("MSYS_NO_PATHCONV", "1", 1);
 	setenv("MSYS2_ARG_CONV_EXCL", "*", 1);
 
+	// gz-msgs (loaded by every px4 process, for gz_bridge) reads the descriptor
+	// set it installs in <prefix>/share/gz/protos in text mode, which on Windows
+	// ends at the first Ctrl-Z byte. It then fails to parse it and prints
+	// "DynamicFactory(): Unable to parse descriptor set" in each process: in
+	// every px4 command the script runs, and in Gazebo. The set never loads on
+	// Windows and nothing here needs it, so point gz-msgs at a prefix without it.
+	if (getenv("GZ_MSGS_INSTALL_PREFIX") == nullptr) {
+		setenv("GZ_MSGS_INSTALL_PREFIX", absolute_binary_path.c_str(), 1);
+	}
+
 	const std::string quoted_file = "\"" + commands_file + "\"";
 	const std::string instance_arg = std::to_string(instance);
 	PX4_INFO("startup script: %s %s %s", shell.c_str(), commands_file.c_str(), instance_arg.c_str());
