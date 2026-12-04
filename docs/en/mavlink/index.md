@@ -74,7 +74,7 @@ The receiving end of the communication will discard any packet for which the mes
 ## PX4 and MAVLink
 
 PX4 releases build `common.xml` MAVLink definitions by default, for the greatest compatibility with MAVLink ground stations, libraries, and external components such as MAVLink cameras.
-In the `main` branch, these are included from `development.xml` on SITL, and `common.xml` for other boards.
+The `mavlink-dev` build variants, such as `px4_sitl_mavlink-dev` and `px4_fmu-v6x_mavlink-dev`, build `development.xml` instead.
 
 ::: info
 To be part of a PX4 release, any MAVLink definitions that you use must be in `common.xml` (or included files such as `standard.xml` and `minimal.xml`).
@@ -88,8 +88,11 @@ This contains XML definition files in [/mavlink/messages/1.0/](https://github.co
 The build toolchain generates the MAVLink 2 C header files at build time.
 The XML file for which headers files are generated may be defined in the [PX4 kconfig board configuration](../hardware/porting_guide_config.md#px4-board-configuration-kconfig) on a per-board basis, using the variable `CONFIG_MAVLINK_DIALECT`:
 
-- For SITL `CONFIG_MAVLINK_DIALECT` is set to `development` in [boards/px4/sitl/default.px4board](https://github.com/PX4/PX4-Autopilot/blob/main/boards/px4/sitl/default.px4board#L36).
-  You can change this to any other definition file, but the file must include `common.xml`.
-- For other boards `CONFIG_MAVLINK_DIALECT` is not set by default, and PX4 builds the definitions in `common.xml` (these are build into the [mavlink module](../modules/modules_communication.md#mavlink) by default — search for `menuconfig MAVLINK_DIALECT` in [src/modules/mavlink/Kconfig](https://github.com/PX4/PX4-Autopilot/blob/main/src/modules/mavlink/Kconfig#L10)).
+- By default `CONFIG_MAVLINK_DIALECT` is not set, and PX4 builds the definitions in `common.xml` (these are build into the [mavlink module](../modules/modules_communication.md#mavlink) by default — search for `menuconfig MAVLINK_DIALECT` in [src/modules/mavlink/Kconfig](https://github.com/PX4/PX4-Autopilot/blob/main/src/modules/mavlink/Kconfig#L10)).
+- The `mavlink-dev` build variants set `CONFIG_MAVLINK_DIALECT` to `development`, for example in [boards/px4/sitl/mavlink-dev.px4board](https://github.com/PX4/PX4-Autopilot/blob/main/boards/px4/sitl/mavlink-dev.px4board).
+  Other variants that need definitions from `development.xml`, such as the [vision target estimator](../advanced_features/vision_target_estimator.md) builds, set it too.
+  Default variants must not use `development`; CI checks this.
+
+You can set `CONFIG_MAVLINK_DIALECT` to any other definition file, but the file must include `common.xml`.
 
 The files are generated into the build directory: `/build/<build target>/mavlink/`.
