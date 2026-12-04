@@ -70,6 +70,24 @@ Set-ExecutionPolicy -Scope CurrentUser RemoteSigned
 This configures and builds `build\px4_sitl_windows`.
 The result is `build\px4_sitl_windows\bin\px4.exe`, plus a `px4-<command>.exe` hardlink to it for each PX4 command.
 
+## Check That It Works
+
+```powershell
+.\Tools\setup\windows\px4_windows.ps1 test
+```
+
+This builds PX4 if needed, starts it with Gazebo (without the Gazebo window), and flies the x500.
+It checks that PX4 starts, that the simulated sensors and clock run, that a ground station receives PX4's MAVLink messages, that the vehicle takes off and lands, and that PX4 and Gazebo exit afterwards.
+It takes about a minute, prints `PASS` or `FAIL` for each check, and keeps the logs in `build\px4_sitl_windows\test`.
+
+- `test sihsim_quadx` runs the same checks with SIH instead of Gazebo.
+- `-Gui` shows the Gazebo window during the test.
+
+:::tip
+Close _QGroundControl_ before the test.
+The test brings its own stand-in ground station, which needs UDP port 14550.
+:::
+
 ## Run PX4 with Gazebo
 
 1. Start _QGroundControl_.
@@ -103,9 +121,11 @@ SIH simulates the vehicle inside PX4, without Gazebo:
 
 ## Send Commands from Another Terminal
 
-While PX4 runs, each `px4-<command>.exe` sends its command to it, for example:
+While PX4 runs, each `px4-<command>.exe` sends its command to it.
+Like `px4.exe`, these need the Gazebo libraries from the Pixi environment, so first load the environment into the terminal (note the leading `.`):
 
 ```powershell
+. .\Tools\setup\windows\px4_windows.ps1 env
 .\build\px4_sitl_windows\bin\px4-listener.exe vehicle_status
 ```
 
@@ -115,17 +135,19 @@ While PX4 runs, each `px4-<command>.exe` sends its command to it, for example:
   The startup script reports "command not found" for them, which is harmless.
 - The Gazebo `OpticalFlowSystem` and `GstCameraSystem` plugins aren't built: they need OpenCV and GStreamer.
   Gazebo reports that it failed to load them, which is harmless for models that don't use them.
-- Each PX4 process prints `DynamicFactory(): Unable to parse descriptor set`.
-  This comes from Gazebo's gz-msgs library on Windows and is harmless.
 - Serial ports and the MAVLink shell are untested.
 
 ## Troubleshooting
 
-| Message | Fix |
-| ------- | --- |
-| `Visual Studio 2022 (or Build Tools) with the "Desktop development with C++" workload is required.` | Install that workload with the Visual Studio Installer. |
-| `Git for Windows (sh.exe) was not found.` | Install Git for Windows, or set `PX4_SH` to the full path of a POSIX `sh.exe`. |
-| `pixi was not found.` | Install Pixi, or set `PIXI_EXE` to the full path of `pixi.exe`. |
-| A build error about a path that can't be found | Move the source to a shorter path, such as `C:\px4`. |
+| Message                                                                                             | Fix                                                                                                                           |
+| --------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| `Visual Studio 2022 (or Build Tools) with the "Desktop development with C++" workload is required.` | Install that workload with the Visual Studio Installer.                                                                       |
+| `Git for Windows (sh.exe) was not found.`                                                           | Install Git for Windows, or set `PX4_SH` to the full path of a POSIX `sh.exe`.                                                |
+| `pixi was not found.`                                                                               | Install Pixi, or set `PIXI_EXE` to the full path of `pixi.exe`.                                                               |
+| A build error about a path that can't be found                                                      | Move the source to a shorter path, such as `C:\px4`.                                                                          |
+| A dialog saying that `gz-transport13.dll` (or another DLL) was not found                            | Load the environment first: `. .\Tools\setup\windows\px4_windows.ps1 env`.                                                    |
+| `DynamicFactory(): Unable to parse descriptor set`                                                  | Harmless: Gazebo's gz-msgs library prints it on Windows unless `GZ_MSGS_INSTALL_PREFIX` is set, which `px4_windows.ps1` does. |
+| The `MAVLink` check of `test` is skipped                                                            | Another program, usually _QGroundControl_, uses UDP port 14550: close it.                                                     |
 
 When reporting a problem, include the Windows version, the command you ran, and its complete output.
+For `test`, also attach the folder whose path it printed (`build\px4_sitl_windows\test\<date>-<target>`).
