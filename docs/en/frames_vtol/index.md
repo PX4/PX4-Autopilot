@@ -84,6 +84,23 @@ The flight modes for VTOL vehicles are the same as for [multicopter](../flight_m
 
 The transition between modes is initiated either by the pilot using an RC switch or automatically by PX4 when needed in missions or other auto modes.
 
+### Aborting a Transition
+
+A transition can be aborted while it is in progress, for example with the [transition switch](../config/flight_mode.md#what-flight-modes-and-switches-should-i-set) or a [MAV_CMD_DO_VTOL_TRANSITION](https://mavlink.io/en/messages/common.html#MAV_CMD_DO_VTOL_TRANSITION) command.
+All VTOL types handle this in the same way, apart from the tiltrotor and tailsitter cases below.
+
+A multicopter request during a front transition (from multicopter to fixed-wing) switches the vehicle to multicopter mode immediately, without a back-transition.
+Switching to [Return mode](../flight_modes/return.md) during a front transition aborts it in the same way.
+
+A fixed-wing request during a [back-transition](../config_vtol/vtol_back_transition_tuning.md) starts a new front transition.
+The vehicle switches to fixed-wing mode once this front transition completes.
+A [tiltrotor](../frames_vtol/tiltrotor.md) whose rotors are still tilted at least as far forward as [VT_TILT_TRANS](../advanced_config/parameter_reference.md#VT_TILT_TRANS) switches straight back to fixed-wing mode instead.
+
+A [tailsitter](../frames_vtol/tailsitter.md) completes the new front transition immediately if its nose is still within 30 degrees of level and its airspeed is at or above the transition airspeed ([VT_ARSP_TRANS](../advanced_config/parameter_reference.md#VT_ARSP_TRANS)).
+Without airspeed feedback, the nose angle is the only condition.
+
+A [quad-chute](../config/safety.md#quad-chute-failsafe) switches the vehicle to multicopter mode immediately, from fixed-wing flight or from either transition.
+
 ## Assembly
 
 ::: info
