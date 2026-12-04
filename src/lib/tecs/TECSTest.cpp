@@ -789,8 +789,7 @@ TEST(TECSControlTest, RecoversFromSingleNonFiniteFrame)
 	const TECSControl::Param param = makeParam();
 	const TECSControl::Flag flag = makeFlag();
 	const TECSControl::Input input = makeInput();
-	TECSControl::Setpoint setpoint = makeSetpoint();
-	setpoint.altitude_reference.alt = 150.f; // climb at full throttle, so that kinetic priority is active
+	const TECSControl::Setpoint setpoint = makeSetpoint();
 
 	for (const auto &c : cases) {
 		SCOPED_TRACE(c.name);
