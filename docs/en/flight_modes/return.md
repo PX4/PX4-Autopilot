@@ -187,8 +187,10 @@ In this return type, the vehicle ignores home and mission landing patterns entir
 - Lands or waits at the rally point destination.
 
 ::: info
-If no rally points are defined the vehicle holds at its current position instead of returning to home, whatever [RTL_LAND_DELAY](#RTL_LAND_DELAY) is, because there is no approved spot to land at.
-The pilot can take over, or the battery failsafe lands the vehicle.
+If no rally points are defined the vehicle holds above its current position instead of returning to home, whatever [RTL_LAND_DELAY](#RTL_LAND_DELAY) is, because there is no approved spot to land at.
+A fixed-wing, and a multicopter with [RTL_CONE_ANG](#RTL_CONE_ANG) `0`, first climbs to [RTL_RETURN_ALT](#RTL_RETURN_ALT) above that position and then holds [RTL_DESCEND_ALT](#RTL_DESCEND_ALT) above it; a multicopter with the default cone holds at its current altitude.
+The pilot can take over.
+The battery failsafe lands the vehicle only if [COM_LOW_BAT_ACT](../advanced_config/parameter_reference.md#COM_LOW_BAT_ACT) is set to an action that lands; the default only warns.
 A pre-flight check denies arming without any rally point if this `RTL_TYPE` is selected; set [COM_ARM_RTL_REQ](../advanced_config/parameter_reference.md#COM_ARM_RTL_REQ) to `0` to only warn instead.
 This type is intended for use cases where only pre-approved rally points are acceptable landing destinations.
 :::
