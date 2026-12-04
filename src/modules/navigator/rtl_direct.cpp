@@ -183,7 +183,7 @@ bool RtlDirect::geofenceAvoidanceActive() const
 void RtlDirect::_updateRtlState()
 {
 	// RTL_LAND_DELAY > 0 -> wait seconds, < 0 wait indefinitely
-	const bool wait_at_rtl_descend_alt = fabsf(_param_rtl_land_delay.get()) > FLT_EPSILON;
+	const bool wait_at_rtl_descend_alt = fabsf(landDelay(_destination_is_current_position)) > FLT_EPSILON;
 	const bool is_multicopter = (_vehicle_status_sub.get().vehicle_type == vehicle_status_s::VEHICLE_TYPE_ROTARY_WING);
 
 	RTLState new_state{RTLState::IDLE};
@@ -709,10 +709,9 @@ void RtlDirect::parameters_update()
 
 float RtlDirect::landDelay(const bool destination_is_current_position) const
 {
-	// The current airborne altitude is not a landing altitude. MC and VTOL can descend until touchdown,
-	// but a fixed-wing landing would use this altitude to trigger the flare and idle the throttle in flight.
-	if (destination_is_current_position && !_vehicle_status_sub.get().is_vtol
-	    && _vehicle_status_sub.get().vehicle_type == vehicle_status_s::VEHICLE_TYPE_FIXED_WING) {
+	// Without a destination there is no approved spot to land at: hold, and leave the landing to the
+	// operator or the battery failsafe
+	if (destination_is_current_position) {
 		return -1.f;
 	}
 
