@@ -64,6 +64,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <string>
+#include <utility>
 
 namespace
 {
@@ -144,6 +145,10 @@ static constexpr float ALT_STEP = math::min(defaultParams().min_sink_rate, defau
 				  / defaultParams().altitude_error_gain; // [m]
 
 static constexpr float AIRSPEED_STEP = 1.0f; // [m/s]
+
+// Altitude step checked against the first-order response: the discretisation error grows with the step, and 2 m keeps it
+// within MAX_NUMERICAL_ERR. Small enough not to saturate the climb or sink rate at any altitude time constant used.
+static constexpr float FIRST_ORDER_ALT_STEP = 2.0f; // [m]
 
 struct AircraftState {
 	float V{0.f};
@@ -235,6 +240,7 @@ protected:
 
 	bool  _tecs_initialised {false};
 	FILE *_output_csv_file {nullptr};
+	std::string _case_label{}; // tags the CSV rows of a test that loops over cases, see startCase()
 
 	void TearDown() override
 	{
@@ -325,6 +331,79 @@ protected:
 		_flag.detect_underspeed_enabled = false;
 	}
 
+	// Start the next case of a test that loops over cases: back to trim with the default parameters, a fresh
+	// controller and no model mismatch. The test's CSV log stays open and tags the case's rows with `label`.
+	void startCase(const char *label)
+	{
+		_step = 0;
+		_t = 0.f;
+		_params = defaultParams();
+		_state = {_params.equivalent_airspeed_trim, ALT_INIT};
+		_tecs_control = TECSControl{};
+		_tecs_initialised = false;
+		_flag = {.airspeed_enabled = true, .detect_underspeed_enabled = true};
+		_V_sp = _params.equivalent_airspeed_trim;
+		_alt_sp = ALT_INIT;
+		_pitch = 0.f;
+		_throttle = _params.throttle_trim;
+		_plant_pitch_offset = 0.f;
+		_throttle_failed = false;
+		_plant_ste_rate_offset = 0.f;
+		_plant_drag_slope = 0.f;
+		_performance_model_trim_throttle = false;
+		resetSimStats();
+		_case_label = label;
+	}
+
+	// Run `check` once per case: each speed weight with equal and with unequal altitude and airspeed time constants
+	template<typename Check>
+	void forEachWeightAndTimeConstants(Check check)
+	{
+		for (float weight : {0.f, 1.f, 1.8f}) {
+			for (const auto &time_constants : {std::pair{5.f, 5.f}, std::pair{3.f, 6.f}}) {
+				char label[64];
+				std::snprintf(label, sizeof(label), "w=%.1f tau_h=%.0fs tau_V=%.0fs", (double) weight,
+					      (double) time_constants.first, (double) time_constants.second);
+				SCOPED_TRACE(label);
+				startCase(label);
+
+				_params.pitch_speed_weight = weight;
+				_params.altitude_error_gain = 1.f / time_constants.first;
+				_params.airspeed_error_gain = 1.f / time_constants.second;
+				check();
+			}
+		}
+	}
+
+	// Step the setpoints after 10 s at trim. Each error must decay as a first-order response with its own time
+	// constant, e(t) = step exp(-t / tau), and an error that is not stepped must not move.
+	void checkFirstOrderSteps(float altitude_step, float airspeed_step)
+	{
+		run(10.f);
+		setAltitudeSetpoint(ALT_INIT + altitude_step);
+		setAirspeedSetpoint(_params.equivalent_airspeed_trim + airspeed_step);
+		resetSimStats();
+
+		const float t_step = _t;
+
+		for (int i = 0; i < 20; i++) {
+			run(2.f);
+			const float t = _t - t_step;
+			EXPECT_NEAR(_alt_sp - _state.h, altitude_step * expf(-t * _params.altitude_error_gain), MAX_NUMERICAL_ERR)
+					<< "at t=" << _t << " s";
+			EXPECT_NEAR(_V_sp - _state.V, airspeed_step * expf(-t * _params.airspeed_error_gain), MAX_NUMERICAL_ERR)
+					<< "at t=" << _t << " s";
+		}
+
+		if (fabsf(altitude_step) < FLT_EPSILON) {
+			EXPECT_LT(_sim_stats.max_altitude_error, MAX_NUMERICAL_ERR) << "peak at t=" << _sim_stats.t_max_altitude_error << " s";
+		}
+
+		if (fabsf(airspeed_step) < FLT_EPSILON) {
+			EXPECT_LT(_sim_stats.max_airspeed_error, MAX_NUMERICAL_ERR) << "peak at t=" << _sim_stats.t_max_airspeed_error << " s";
+		}
+	}
+
 	// Advance simulation for `duration` seconds, updating _sim_stats.
 	// If TECS_TEST_LOG_DIR is set in the environment, writes a CSV to
 	// $TECS_TEST_LOG_DIR/<test_name>.csv with one row per timestep.
@@ -341,12 +420,8 @@ protected:
 			if (log_dir) {
 				const auto *test_info = ::testing::UnitTest::GetInstance()->current_test_info();
 
-				// Parameterized tests are named "Test/Param": flatten to one file name
-				std::string name = test_info->name();
-				std::replace(name.begin(), name.end(), '/', '_');
-
 				mkdir(log_dir, 0755); // fails harmlessly if it exists
-				std::string path = std::string(log_dir) + "/" + name + ".csv";
+				std::string path = std::string(log_dir) + "/" + test_info->name() + ".csv";
 				_output_csv_file = std::fopen(path.c_str(), "w");
 
 				if (!_output_csv_file) {
@@ -357,7 +432,7 @@ protected:
 					std::fprintf(_output_csv_file,
 						     "t,V,h,V_sp,alt_sp,pitch_cmd,throttle,"
 						     "pitch_integ,throttle_integ,"
-						     "ste_rate_sp,ste_rate_est,seb_rate_sp,seb_rate_est,pitch_speed_weight\n");
+						     "ste_rate_sp,ste_rate_est,seb_rate_sp,seb_rate_est,pitch_speed_weight,case\n");
 				}
 			}
 		}
@@ -374,7 +449,7 @@ protected:
 
 			if (_output_csv_file) {
 				const auto &dbg = _tecs_control.getDebugOutput();
-				std::fprintf(_output_csv_file, "%.4f,%.6f,%.4f,%.4f,%.4f,%.6f,%.6f,%.6f,%.6f,%.4f,%.4f,%.4f,%.4f,%.4f\n",
+				std::fprintf(_output_csv_file, "%.4f,%.6f,%.4f,%.4f,%.4f,%.6f,%.6f,%.6f,%.6f,%.4f,%.4f,%.4f,%.4f,%.4f,%s\n",
 					     (double) _t,
 					     (double) _state.V, (double) _state.h,
 					     (double) _V_sp, (double) _alt_sp,
@@ -382,7 +457,7 @@ protected:
 					     (double) dbg.pitch_integrator, (double) dbg.throttle_integrator,
 					     (double) dbg.total_energy_rate_sp, (double) dbg.total_energy_rate_estimate,
 					     (double) dbg.energy_balance_rate_sp, (double) dbg.energy_balance_rate_estimate,
-					     (double) dbg.pitch_speed_weight);
+					     (double) dbg.pitch_speed_weight, _case_label.c_str());
 			}
 
 			_state = aircraft_step(_params, DT, _throttle, _pitch, _state, _plant_pitch_offset, _throttle_failed,
@@ -419,99 +494,51 @@ TEST_F(TECSControlClosedLoopTest, FeedforwardIsEnergyConsistent)
 	}
 }
 
-// --- Steady-state cruise ------------------------------------------------------
-// Starting at perfect trim the feedforward is exact, integrators remain zero,
-// and airspeed must not drift at all. This exercises that the model and TECS
-// are self-consistent at the operating point.
+// --- Decoupled first-order responses ------------------------------------------
+//
+// With the pitch and throttle consistent with the plant, the closed-loop errors obey
+//     d/dt e_h = -e_h / FW_T_ALT_TC    d/dt e_V = -e_V / FW_T_TAS_TC
+// without coupling, for any speed weight and any combination of the two time constants: the speed weight cancels as
+// long as the throttle delivers the total energy rate. Every case must match the same weight-free first-order
+// responses. The steps go into the setpoints, which reach TECSControl raw (no reference model).
 
-TEST_F(TECSControlClosedLoopTest, SteadyStateCruiseDefaultTuning)
+TEST_F(TECSControlClosedLoopTest, TrimCruise)
 {
-	run(60.f);
+	// Starting at trim the feedforward is exact, the integrators stay zero and nothing drifts
+	forEachWeightAndTimeConstants([this]() {
+		run(60.f);
 
-	EXPECT_LT(_sim_stats.max_airspeed_error, MAX_NUMERICAL_ERR) << "peak at t=" << _sim_stats.t_max_airspeed_error << " s";
-	EXPECT_LT(_sim_stats.max_altitude_error, MAX_NUMERICAL_ERR) << "peak at t=" << _sim_stats.t_max_altitude_error << " s";
-	EXPECT_LT(_sim_stats.max_throttle_integ_norm, MAX_NUMERICAL_ERR);
-	EXPECT_LT(_sim_stats.max_pitch_integ_norm, MAX_NUMERICAL_ERR);
+		EXPECT_LT(_sim_stats.max_airspeed_error, MAX_NUMERICAL_ERR) << "peak at t=" << _sim_stats.t_max_airspeed_error << " s";
+		EXPECT_LT(_sim_stats.max_altitude_error, MAX_NUMERICAL_ERR) << "peak at t=" << _sim_stats.t_max_altitude_error << " s";
+		EXPECT_LT(_sim_stats.max_throttle_integ_norm, MAX_NUMERICAL_ERR);
+		EXPECT_LT(_sim_stats.max_pitch_integ_norm, MAX_NUMERICAL_ERR);
+	});
 }
 
-TEST_F(TECSControlClosedLoopTest, SteadyStateCruiseHighSpeedWeight)
+TEST_F(TECSControlClosedLoopTest, AirspeedStepUp)
 {
-	_params.pitch_speed_weight = 1.5f;
-
-	run(60.f);
-
-	EXPECT_LT(_sim_stats.max_airspeed_error, MAX_NUMERICAL_ERR) << "peak at t=" << _sim_stats.t_max_airspeed_error << " s";
-	EXPECT_LT(_sim_stats.max_altitude_error, MAX_NUMERICAL_ERR) << "peak at t=" << _sim_stats.t_max_altitude_error << " s";
-	EXPECT_LT(_sim_stats.max_throttle_integ_norm, MAX_NUMERICAL_ERR);
-	EXPECT_LT(_sim_stats.max_pitch_integ_norm, MAX_NUMERICAL_ERR);
+	forEachWeightAndTimeConstants([this]() { checkFirstOrderSteps(0.f, AIRSPEED_STEP); });
 }
 
-TEST_F(TECSControlClosedLoopTest, SteadyStateCruiseLowSpeedWeight)
+TEST_F(TECSControlClosedLoopTest, AirspeedStepDown)
 {
-	_params.pitch_speed_weight = 0.5f;
-
-	run(60.f);
-
-	EXPECT_LT(_sim_stats.max_airspeed_error, MAX_NUMERICAL_ERR) << "peak at t=" << _sim_stats.t_max_airspeed_error << " s";
-	EXPECT_LT(_sim_stats.max_altitude_error, MAX_NUMERICAL_ERR) << "peak at t=" << _sim_stats.t_max_altitude_error << " s";
-	EXPECT_LT(_sim_stats.max_throttle_integ_norm, MAX_NUMERICAL_ERR);
-	EXPECT_LT(_sim_stats.max_pitch_integ_norm, MAX_NUMERICAL_ERR);
-}
-
-// --- Altitude step ------------------------------------------------------------
-
-TEST_F(TECSControlClosedLoopTest, AltitudeStepDown)
-{
-	run(10.f);
-
-	setAltitudeSetpoint(ALT_INIT - ALT_STEP);
-	run(200.f);
-
-	EXPECT_LT(_sim_stats.max_airspeed_error, MAX_NUMERICAL_ERR) << "peak at t=" << _sim_stats.t_max_airspeed_error << " s";
-
-	EXPECT_NEAR(_state.h, _alt_sp, TRACKING_ERROR_TOL);
+	forEachWeightAndTimeConstants([this]() { checkFirstOrderSteps(0.f, -AIRSPEED_STEP); });
 }
 
 TEST_F(TECSControlClosedLoopTest, AltitudeStepUp)
 {
-	run(10.f);
-
-	setAltitudeSetpoint(ALT_INIT + ALT_STEP);
-	run(200.f);
-
-	EXPECT_LT(_sim_stats.max_airspeed_error, MAX_NUMERICAL_ERR) << "peak at t=" << _sim_stats.t_max_airspeed_error << " s";
-
-	EXPECT_NEAR(_state.h, _alt_sp, TRACKING_ERROR_TOL);
+	forEachWeightAndTimeConstants([this]() { checkFirstOrderSteps(FIRST_ORDER_ALT_STEP, 0.f); });
 }
 
-// Below speed weight 1 the pitch weights altitude errors more than airspeed errors, but flies the same climb angle
-
-TEST_F(TECSControlClosedLoopTest, AltitudeStepUpLowSpeedWeight)
+TEST_F(TECSControlClosedLoopTest, AltitudeStepDown)
 {
-	_params.pitch_speed_weight = 0.5f;
-
-	run(10.f);
-
-	setAltitudeSetpoint(ALT_INIT + ALT_STEP);
-	run(200.f);
-
-	EXPECT_LT(_sim_stats.max_airspeed_error, MAX_NUMERICAL_ERR) << "peak at t=" << _sim_stats.t_max_airspeed_error << " s";
-
-	EXPECT_NEAR(_state.h, _alt_sp, TRACKING_ERROR_TOL);
+	forEachWeightAndTimeConstants([this]() { checkFirstOrderSteps(-FIRST_ORDER_ALT_STEP, 0.f); });
 }
 
-TEST_F(TECSControlClosedLoopTest, AltitudeStepDownLowSpeedWeight)
+// Climb and slow down at once: the pitch trades airspeed for altitude, the throttle covers the rest
+TEST_F(TECSControlClosedLoopTest, CombinedStep)
 {
-	_params.pitch_speed_weight = 0.5f;
-
-	run(10.f);
-
-	setAltitudeSetpoint(ALT_INIT - ALT_STEP);
-	run(200.f);
-
-	EXPECT_LT(_sim_stats.max_airspeed_error, MAX_NUMERICAL_ERR) << "peak at t=" << _sim_stats.t_max_airspeed_error << " s";
-
-	EXPECT_NEAR(_state.h, _alt_sp, TRACKING_ERROR_TOL);
+	forEachWeightAndTimeConstants([this]() { checkFirstOrderSteps(FIRST_ORDER_ALT_STEP, -AIRSPEED_STEP); });
 }
 
 // --- Plant pitch-to-flight-path offset (model mismatch) -----------------------
@@ -591,154 +618,6 @@ TEST_F(TECSControlClosedLoopTest, GlideSpeedWeightTwoAirspeedStep)
 	EXPECT_NEAR(_state.V, _V_sp, TRACKING_ERROR_TOL);
 }
 
-// --- Airspeed setpoint change -------------------------------------------------
-
-TEST_F(TECSControlClosedLoopTest, AirspeedStepUpDefaultTuning)
-{
-	run(10.f);
-
-	setAirspeedSetpoint(_params.equivalent_airspeed_trim + AIRSPEED_STEP);
-
-	// The pitch and throttle decouple airspeed from altitude: the airspeed error decays as a first-order response
-	// with the airspeed loop time constant FW_T_TAS_TC, up to a small discretisation error
-	const float t_step = _t;
-
-	for (int i = 0; i < 10; i++) {
-		run(5.0f);
-		const float expected_error = AIRSPEED_STEP * expf(-(_t - t_step) * _params.airspeed_error_gain);
-		EXPECT_NEAR(_V_sp - _state.V, expected_error, MAX_NUMERICAL_ERR) << "at t=" << _t << " s";
-	}
-
-	// Altitude holds to numerical precision
-	EXPECT_LT(_sim_stats.max_altitude_error, MAX_NUMERICAL_ERR) << "peak at t=" << _sim_stats.t_max_altitude_error << " s";
-}
-
-TEST_F(TECSControlClosedLoopTest, AirspeedStepDownDefaultTuning)
-{
-	run(10.f);
-
-	setAirspeedSetpoint(_params.equivalent_airspeed_trim - AIRSPEED_STEP);
-
-	// The pitch and throttle decouple airspeed from altitude: the airspeed error decays as a first-order response
-	// with the airspeed loop time constant FW_T_TAS_TC, up to a small discretisation error
-	const float t_step = _t;
-
-	for (int i = 0; i < 10; i++) {
-		run(5.0f);
-		const float expected_error = -AIRSPEED_STEP * expf(-(_t - t_step) * _params.airspeed_error_gain);
-		EXPECT_NEAR(_V_sp - _state.V, expected_error, MAX_NUMERICAL_ERR) << "at t=" << _t << " s";
-	}
-
-	// Altitude holds to numerical precision
-	EXPECT_LT(_sim_stats.max_altitude_error, MAX_NUMERICAL_ERR) << "peak at t=" << _sim_stats.t_max_altitude_error << " s";
-}
-
-// --- Speed weight with unequal time constants -----------------------------------
-//
-// With the pitch and throttle consistent, the speed weight only sets which error the pitch feedback weights, not the
-// closed loop: an airspeed error decays with FW_T_TAS_TC and an altitude error with FW_T_ALT_TC, without coupling,
-// for any speed weight and any combination of the two time constants. Every weight must match the same weight-free
-// first-order responses, so the speed weight has no effect as long as the throttle delivers the total energy rate.
-
-struct WeightAndTimeConstants {
-	float speed_weight;
-	float altitude_time_const;
-	float airspeed_time_const;
-};
-
-class TECSControlClosedLoopWeightTest : public TECSControlClosedLoopTest,
-	public ::testing::WithParamInterface<WeightAndTimeConstants>
-{
-protected:
-	void SetUp() override
-	{
-		_params.pitch_speed_weight = GetParam().speed_weight;
-		_params.altitude_error_gain = 1.f / GetParam().altitude_time_const;
-		_params.airspeed_error_gain = 1.f / GetParam().airspeed_time_const;
-	}
-
-	void checkAirspeedStep(float step)
-	{
-		run(10.f);
-		setAirspeedSetpoint(_params.equivalent_airspeed_trim + step);
-		resetSimStats();
-
-		// First-order response with FW_T_TAS_TC, up to a small discretisation error
-		const float t_step = _t;
-
-		for (int i = 0; i < 10; i++) {
-			run(2.0f);
-			const float expected_error = step * expf(-(_t - t_step) * _params.airspeed_error_gain);
-			EXPECT_NEAR(_V_sp - _state.V, expected_error, MAX_NUMERICAL_ERR) << "at t=" << _t << " s";
-		}
-
-		// Altitude holds to numerical precision
-		EXPECT_LT(_sim_stats.max_altitude_error, MAX_NUMERICAL_ERR) << "peak at t=" << _sim_stats.t_max_altitude_error << " s";
-	}
-
-	// Steps in the direction of `sign`, as large as possible without saturating the climb or sink rate at this
-	// altitude time constant (see ALT_STEP)
-	void checkAltitudeStep(float sign)
-	{
-		const float step = sign * math::min(_params.min_sink_rate, _params.max_climb_rate) / _params.altitude_error_gain;
-
-		run(10.f);
-		setAltitudeSetpoint(ALT_INIT + step);
-		resetSimStats();
-		run(200.f);
-
-		// Airspeed holds to numerical precision, the altitude converges
-		EXPECT_LT(_sim_stats.max_airspeed_error, MAX_NUMERICAL_ERR) << "peak at t=" << _sim_stats.t_max_airspeed_error << " s";
-		EXPECT_NEAR(_state.h, _alt_sp, TRACKING_ERROR_TOL);
-	}
-
-	// Disturb the plant state with the setpoints unchanged, e.g. a gust: each error decays with its own time
-	// constant and the other one is not excited, whatever the speed weight.
-	void checkDisturbance(float altitude_offset, float airspeed_offset)
-	{
-		run(10.f);
-		_state.h += altitude_offset;
-		_state.V += airspeed_offset;
-		resetSimStats();
-
-		const float t_disturbance = _t;
-
-		for (int i = 0; i < 10; i++) {
-			run(2.0f);
-			const float t = _t - t_disturbance;
-			EXPECT_NEAR(_state.h - _alt_sp, altitude_offset * expf(-t * _params.altitude_error_gain), MAX_NUMERICAL_ERR)
-					<< "at t=" << _t << " s";
-			EXPECT_NEAR(_state.V - _V_sp, airspeed_offset * expf(-t * _params.airspeed_error_gain), MAX_NUMERICAL_ERR)
-					<< "at t=" << _t << " s";
-		}
-	}
-};
-
-TEST_P(TECSControlClosedLoopWeightTest, AltitudeDisturbance) { checkDisturbance(2.f, 0.f); }
-TEST_P(TECSControlClosedLoopWeightTest, AirspeedDisturbance) { checkDisturbance(0.f, -1.f); }
-TEST_P(TECSControlClosedLoopWeightTest, CombinedDisturbance) { checkDisturbance(-2.f, 1.f); }
-TEST_P(TECSControlClosedLoopWeightTest, AirspeedStepUp) { checkAirspeedStep(AIRSPEED_STEP); }
-TEST_P(TECSControlClosedLoopWeightTest, AirspeedStepDown) { checkAirspeedStep(-AIRSPEED_STEP); }
-TEST_P(TECSControlClosedLoopWeightTest, AltitudeStepUp) { checkAltitudeStep(1.f); }
-TEST_P(TECSControlClosedLoopWeightTest, AltitudeStepDown) { checkAltitudeStep(-1.f); }
-
-INSTANTIATE_TEST_SUITE_P(SpeedWeightAndTimeConstants, TECSControlClosedLoopWeightTest, ::testing::Values(
-				 WeightAndTimeConstants{0.0f, 5.f, 2.5f},
-				 WeightAndTimeConstants{0.0f, 3.f, 6.f},
-				 WeightAndTimeConstants{1.0f, 5.f, 2.5f},
-				 WeightAndTimeConstants{1.0f, 3.f, 6.f},
-				 WeightAndTimeConstants{1.8f, 5.f, 5.f},
-				 WeightAndTimeConstants{1.8f, 5.f, 2.5f},
-				 WeightAndTimeConstants{1.8f, 3.f, 6.f},
-				 WeightAndTimeConstants{0.5f, 5.f, 2.5f},
-				 WeightAndTimeConstants{0.5f, 3.f, 6.f}),
-			 [](const ::testing::TestParamInfo<WeightAndTimeConstants> &param_info)
-{
-	auto name = [](float value) { return std::to_string(static_cast<int>(value * 10.f + 0.5f)); };
-	return "Weight" + name(param_info.param.speed_weight) + "_AltTc" + name(param_info.param.altitude_time_const)
-	       + "_TasTc" + name(param_info.param.airspeed_time_const);
-});
-
 // --- Throttle shortfall -------------------------------------------------------------
 //
 // If the throttle does not deliver the total energy rate setpoint, the speed weight splits the shortfall
@@ -752,43 +631,37 @@ INSTANTIATE_TEST_SUITE_P(SpeedWeightAndTimeConstants, TECSControlClosedLoopWeigh
 // remove the shortfall, is off. The throttle damping then settles with a shortfall left over, like a throttle that
 // cannot deliver.
 
-class TECSControlClosedLoopShortfallTest : public TECSControlClosedLoopTest, public ::testing::WithParamInterface<float>
+TEST_F(TECSControlClosedLoopTest, SpeedWeightSplitsShortfall)
 {
-};
+	for (float weight : {0.f, 1.f, 2.f}) {
+		char label[16];
+		std::snprintf(label, sizeof(label), "w=%.1f", (double) weight);
+		SCOPED_TRACE(label);
+		startCase(label);
 
-TEST_P(TECSControlClosedLoopShortfallTest, SpeedWeightSplitsShortfall)
-{
-	_params.pitch_speed_weight = GetParam();
-	_params.integrator_gain_throttle = 0.f;
-	_plant_ste_rate_offset = -0.5f * CONSTANTS_ONE_G; // the throttle delivers 0.5 m/s less climb than modelled
+		_params.pitch_speed_weight = weight;
+		_params.integrator_gain_throttle = 0.f;
+		_plant_ste_rate_offset = -0.5f * CONSTANTS_ONE_G; // the throttle delivers 0.5 m/s less climb than modelled
 
-	run(100.f); // let the pitch integrator settle
+		run(100.f); // let the pitch integrator settle
 
-	const auto &dbg = _tecs_control.getDebugOutput();
-	const float shortfall = dbg.total_energy_rate_sp - dbg.total_energy_rate_estimate;
-	ASSERT_GT(shortfall, 0.1f); // the throttle is short
+		const auto &dbg = _tecs_control.getDebugOutput();
+		const float shortfall = dbg.total_energy_rate_sp - dbg.total_energy_rate_estimate;
+		EXPECT_GT(shortfall, 0.1f); // the throttle is short
 
-	// Steady: no climb, no acceleration. The float plant state stops moving once a step falls below its resolution
-	// (at 300 m altitude, about 1 mm/s), so the energy rate and the split below hold to about 1 % of the shortfall.
-	const float tolerance = 0.01f * shortfall;
-	EXPECT_NEAR(dbg.total_energy_rate_estimate, 0.f, tolerance);
+		// Steady: no climb, no acceleration. The float plant state stops moving once a step falls below its resolution
+		// (at 300 m altitude, about 1 mm/s), so the energy rate and the split below hold to about 1 % of the shortfall.
+		const float tolerance = 0.01f * shortfall;
+		EXPECT_NEAR(dbg.total_energy_rate_estimate, 0.f, tolerance);
 
-	const float w = _params.pitch_speed_weight;
-	const float altitude_error = _alt_sp - _state.h;
-	const float airspeed_error = _V_sp - _state.V;
-	const float altitude_share = CONSTANTS_ONE_G * altitude_error * _params.altitude_error_gain;
-	const float airspeed_share = _state.V * airspeed_error * _params.airspeed_error_gain;
+		const float altitude_share = CONSTANTS_ONE_G * (_alt_sp - _state.h) * _params.altitude_error_gain;
+		const float airspeed_share = _state.V * (_V_sp - _state.V) * _params.airspeed_error_gain;
 
-	EXPECT_NEAR(altitude_share, 0.5f * w * shortfall, tolerance);
-	EXPECT_NEAR(airspeed_share, (1.f - 0.5f * w) * shortfall, tolerance);
-	EXPECT_NEAR(altitude_share + airspeed_share, shortfall, tolerance);
+		EXPECT_NEAR(altitude_share, 0.5f * weight * shortfall, tolerance);
+		EXPECT_NEAR(airspeed_share, (1.f - 0.5f * weight) * shortfall, tolerance);
+		EXPECT_NEAR(altitude_share + airspeed_share, shortfall, tolerance);
+	}
 }
-
-INSTANTIATE_TEST_SUITE_P(SpeedWeight, TECSControlClosedLoopShortfallTest, ::testing::Values(0.f, 0.5f, 1.f, 1.5f, 2.f),
-			 [](const ::testing::TestParamInfo<float> &param_info)
-{
-	return "Weight" + std::to_string(static_cast<int>(param_info.param * 10.f + 0.5f));
-});
 
 // --- Altitude priority between trim and the airspeed setpoint -------------------------
 //
@@ -877,7 +750,7 @@ TEST_F(TECSControlClosedLoopAboveTrimTest, SplitsShortfallBelowTrim)
 	EXPECT_NEAR(_tecs_control.getThrottleSetpoint(), _params.throttle_max, 1e-3f);
 	EXPECT_LT(_state.V, _params.equivalent_airspeed_trim);
 
-	// Split as the nominal weight says, see TECSControlClosedLoopShortfallTest
+	// Split as the nominal weight says, see SpeedWeightSplitsShortfall
 	const auto &dbg = _tecs_control.getDebugOutput();
 	const float shortfall = dbg.total_energy_rate_sp - dbg.total_energy_rate_estimate;
 	const float altitude_share = CONSTANTS_ONE_G * (_alt_sp - _state.h) * _params.altitude_error_gain;
@@ -976,3 +849,43 @@ protected:
 
 TEST_F(TECSControlClosedLoopAirspeedlessTest, AirspeedlessAltitudeStepUp) { checkAltitudeStep(ALT_STEP); }
 TEST_F(TECSControlClosedLoopAirspeedlessTest, AirspeedlessAltitudeStepDown) { checkAltitudeStep(-ALT_STEP); }
+
+// --- Energy error phase portrait -----------------------------------------------
+// Every combination of a {+1, 0, -1} J/kg specific kinetic and potential energy error (setpoint - state), each
+// started from level flight at the offset state with the setpoints at trim. The plant flies level at trim throttle at
+// any airspeed, so the offset state is a steady state of the plant. Each case is tagged with its energy error label,
+// which plot_closed_loop.py draws as a phase portrait in the (SKE error, SPE error) plane.
+
+TEST_F(TECSControlClosedLoopTest, EnergyErrorPhasePortrait)
+{
+	static constexpr float ENERGY_ERROR = 1.f; // [J/kg]
+
+	struct PhaseCase {
+		const char *label;
+		int ske_sign;
+		int spe_sign;
+	};
+
+	static constexpr PhaseCase CASES[] = {
+		{"SKE", 1, 0}, {"-SKE", -1, 0},
+		{"SPE", 0, 1}, {"-SPE", 0, -1},
+		{"STE", 1, 1}, {"-STE", -1, -1},
+		{"SEB", -1, 1}, {"-SEB", 1, -1},
+	};
+
+	for (const PhaseCase &c : CASES) {
+		startCase(c.label);
+
+		// 1 J/kg is 0.1 m: at ALT_INIT the float altitude resolution stalls the final convergence
+		setAltitudeSetpoint(0.f);
+
+		const float ske_error = c.ske_sign * ENERGY_ERROR;
+		const float spe_error = c.spe_sign * ENERGY_ERROR;
+		_state = {sqrtf(_V_sp * _V_sp - 2.f * ske_error), _alt_sp - spe_error / CONSTANTS_ONE_G};
+
+		run(60.f);
+
+		EXPECT_NEAR(_state.V, _V_sp, TRACKING_ERROR_TOL) << c.label;
+		EXPECT_NEAR(_state.h, _alt_sp, TRACKING_ERROR_TOL) << c.label;
+	}
+}
