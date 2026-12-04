@@ -272,6 +272,11 @@ private:
 	int                     _can_init_error{0};		///< last CAN driver init error reported
 	const uavcan::NodeID	_node_id;			///< node ID, validated by uavcan_main()
 	const uint32_t		_bitrate;			///< CAN bit rate in bit/s
+#if UAVCAN_SUPPORT_CANFD
+	uint32_t		_fd_data_bitrates[UAVCAN_NUM_IFACES] {};	///< CAN FD data bit rate per interface, 0 for classic
+
+	void loadCanFdDataBitRates();
+#endif
 	uavcan::Node<>			_node;				///< library instance
 	pthread_mutex_t			_node_mutex;
 
