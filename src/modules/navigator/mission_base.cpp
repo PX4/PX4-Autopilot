@@ -330,15 +330,7 @@ MissionBase::on_active()
 
 	/* lets check if we reached the current mission item */
 	if (_mission_type != MissionType::MISSION_TYPE_NONE && is_mission_item_reached_or_completed()) {
-		if (shouldReportMissionItemReached()) {
-			set_mission_item_reached();
-		}
-
-		if (_mission_item.autocontinue) {
-			/* switch to next waypoint if 'autocontinue' flag set */
-			advance_mission();
-			set_mission_items();
-		}
+		onMissionItemReached();
 	}
 
 	/* see if we need to update the current yaw heading */
@@ -485,9 +477,7 @@ MissionBase::advance_mission()
 		if (!_is_current_planned_mission_item_valid) {
 			// Mission ended
 			if (_land_detected_sub.get().landed) {
-				mavlink_log_info(_navigator->get_mavlink_log_pub(), "Mission finished, landed\t");
-
-				events::send(events::ID("mission_finished"), events::Log::Info, "Mission finished, landed");
+				reportMissionFinishedLanded();
 
 			} else {
 				/* https://en.wikipedia.org/wiki/Loiter_(aeronautics) */
@@ -587,7 +577,7 @@ bool MissionBase::loadCurrentMissionItem()
 	return true;
 }
 
-void MissionBase::setEndOfMissionItems()
+void MissionBase::setEndOfMissionItems(bool mark_mission_finished)
 {
 	position_setpoint_triplet_s *pos_sp_triplet = _navigator->get_position_setpoint_triplet();
 
@@ -610,14 +600,21 @@ void MissionBase::setEndOfMissionItems()
 	mission_item_to_position_setpoint(_mission_item, &pos_sp_triplet->current);
 	pos_sp_triplet->next.valid = false;
 
-	// set mission finished
-	_navigator->get_mission_result()->finished = true;
-	_navigator->set_mission_result_updated();
+	if (mark_mission_finished) {
+		_navigator->get_mission_result()->finished = true;
+		_navigator->set_mission_result_updated();
+	}
 
 	publish_navigator_mission_item(); // for logging
 	_navigator->set_position_setpoint_triplet_updated();
 
 	_mission_type = MissionType::MISSION_TYPE_NONE;
+}
+
+void MissionBase::reportMissionFinishedLanded()
+{
+	mavlink_log_info(_navigator->get_mavlink_log_pub(), "Mission finished, landed\t");
+	events::send(events::ID("mission_finished"), events::Log::Info, "Mission finished, landed");
 }
 
 void
@@ -629,19 +626,24 @@ MissionBase::set_mission_item_reached()
 	reset_mission_item_reached();
 }
 
-bool MissionBase::shouldReportMissionItemReached() const
+void MissionBase::onMissionItemReached()
 {
-	switch (_work_item_type) {
-	case WorkItemType::WORK_ITEM_TYPE_CLIMB:
+	bool report_reached = _work_item_type != WorkItemType::WORK_ITEM_TYPE_CLIMB;
 #if CONFIG_NAVIGATOR_FULL_MISSION_CACHE_SIZE > 0
-	case WorkItemType::WORK_ITEM_TYPE_JOIN_ROUTE:
-	case WorkItemType::WORK_ITEM_TYPE_BRANCH_OFF:
-	case WorkItemType::WORK_ITEM_TYPE_LAND_DELAY:
+	report_reached &= _work_item_type != WorkItemType::WORK_ITEM_TYPE_JOIN_ROUTE;
 #endif // CONFIG_NAVIGATOR_FULL_MISSION_CACHE_SIZE
-		return false;
+	finishReachedItem(report_reached);
+}
 
-	default:
-		return true;
+void MissionBase::finishReachedItem(bool report_reached)
+{
+	if (report_reached) {
+		set_mission_item_reached();
+	}
+
+	if (_mission_item.autocontinue) {
+		advance_mission();
+		set_mission_items();
 	}
 }
 
