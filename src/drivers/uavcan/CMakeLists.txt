@@ -144,7 +144,7 @@ if(CONFIG_UAVCAN_REMOTEID_CONTROLLER)
 endif()
 
 set(uavcan_module_config module.yaml uavcan_params.yaml)
-if(CONFIG_UAVCAN_CANFD)
+if(UAVCAN_SUPPORT_CANFD)
 	list(APPEND uavcan_module_config uavcan_canfd_params.yaml)
 endif()
 
