@@ -279,4 +279,4 @@ This is done by fusing the target's velocity as a measurement of the negative ve
 
 This image shows the [landing phases](#landing-phases) as a flow diagram.
 
-![Flow diagram of the precision landing phases: start, descent without target and search while the target is not visible; horizontal approach and descent over target while it is visible; then final approach or fallback, and landed](../../assets/precision_land/precland_flow_diagram.svg)
+![Flow diagram of the precision landing phases: start, descent without target and search while the target is not visible; horizontal approach and descent over target while it is visible; then final approach or fallback, and landed](../../assets/precision_land/precland_flow_diagram.jpg)
