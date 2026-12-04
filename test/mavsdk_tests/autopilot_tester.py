@@ -49,6 +49,7 @@ MAV_CMD_DO_JUMP = 177
 MAV_CMD_DO_SET_ACTUATOR = 187
 MAV_CMD_COMPONENT_ARM_DISARM = 400
 MAV_CMD_REQUEST_MESSAGE = 512
+MAV_CMD_EXTERNAL_WIND_ESTIMATE = 43004
 MAV_FRAME_GLOBAL_INT = 5
 MAV_FRAME_GLOBAL_RELATIVE_ALT = 3
 MAV_FRAME_MISSION = 2
@@ -56,6 +57,8 @@ MAV_MISSION_TYPE_MISSION = 0
 MAV_COMP_ID_AUTOPILOT1 = 1
 MAVLINK_MSG_ID_HOME_POSITION = 242
 MAV_RESULT_ACCEPTED = 0
+MAV_RESULT_TEMPORARILY_REJECTED = 1
+MAV_RESULT_DENIED = 2
 MAV_RESULT_IN_PROGRESS = 5
 
 # MAVLink "int32 param not used" value for the x/y fields.
@@ -895,15 +898,19 @@ class AutopilotTester:
     def send_command_long(self, command: int, param1: float = 0.0, param2: float = 0.0,
                           param3: float = 0.0, param4: float = 0.0, param5: float = 0.0,
                           param6: float = 0.0, param7: float = 0.0,
-                          expected_result: int = MAV_RESULT_ACCEPTED) -> None:
-        """Send a COMMAND_LONG and check its COMMAND_ACK."""
+                          expected_result: int = MAV_RESULT_ACCEPTED,
+                          check_single_ack: bool = False) -> None:
+        """Send a COMMAND_LONG and check its COMMAND_ACK.
+
+        With check_single_ack, also fail if more than one ACK arrives per command sent.
+        """
         self._send_command("COMMAND_LONG", {
             "target_system": self._target_system_id(),
             "target_component": MAV_COMP_ID_AUTOPILOT1,
             "command": command, "confirmation": 0,
             "param1": param1, "param2": param2, "param3": param3, "param4": param4,
             "param5": param5, "param6": param6, "param7": param7,
-        }, expected_result)
+        }, expected_result, check_single_ack)
 
     def send_command_int(self, command: int, param1: float = 0.0, param2: float = 0.0,
                          param3: float = 0.0, param4: float = 0.0, x: int = 0, y: int = 0,
@@ -919,11 +926,12 @@ class AutopilotTester:
         }, expected_result)
 
     def _send_command(self, message_name: str, fields: Dict[str, Any],
-                      expected_result: int) -> None:
+                      expected_result: int, check_single_ack: bool = False) -> None:
         """Send a command until it is acked, then check the result."""
         command = fields["command"]
         results: List[int] = []
         acked = threading.Event()
+        attempts_sent = 0
 
         def on_ack(message: Any, _user_data: Any) -> None:
             ack = json.loads(message.fields_json)
@@ -937,8 +945,12 @@ class AutopilotTester:
                 if message_name == "COMMAND_LONG":
                     fields["confirmation"] = attempt
                 self.send_mavlink_message(message_name, fields)
+                attempts_sent += 1
                 if acked.wait(COMMAND_ACK_TIMEOUT_S):
                     break
+            if check_single_ack:
+                # Leave time for a second ACK from another module to arrive.
+                time.sleep(COMMAND_ACK_TIMEOUT_S)
         finally:
             self._mavlink_direct.unsubscribe_message(handle)
 
@@ -946,6 +958,10 @@ class AutopilotTester:
             command, COMMAND_ATTEMPTS)
         assert results[0] == expected_result, \
             "Command {} result {}, expected {}".format(command, results[0], expected_result)
+        if check_single_ack:
+            assert len(results) <= attempts_sent, \
+                "Command {} got {} ACKs ({}) for {} sent".format(
+                    command, len(results), results, attempts_sent)
 
     # ------------------------------------------------------------------
     # Position monitors

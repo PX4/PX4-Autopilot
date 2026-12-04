@@ -234,6 +234,9 @@ Please continue reading for [upgrade instructions](#upgrade-guide).
 - [TIME_ESTIMATE_TO_TARGET](https://mavlink.io/en/messages/common.html#TIME_ESTIMATE_TO_TARGET) reports `safe_return` as `-1` (landed or no estimate) when Return has no time estimate: before Home is set, on the ground unless Return would follow a mission landing, and with [RTL_TYPE](../advanced_config/parameter_reference.md#RTL_TYPE) = 2 or 4 and a valid mission.
   It used to send `0`, or an undefined value with `RTL_TYPE` 2 and 4.
 - The number of [MAVLink instances](../peripherals/mavlink_peripherals.md#mavlink-instances) can now be set per board, and the [Agam Autopilot v6X-RT](../flight_controller/agam_v6xrt.md) has five (`MAV_0_CONFIG` to `MAV_4_CONFIG`). ([PX4-Autopilot#29573](https://github.com/PX4/PX4-Autopilot/pull/29573))
+- [MAV_CMD_EXTERNAL_WIND_ESTIMATE](https://mavlink.io/en/messages/common.html#MAV_CMD_EXTERNAL_WIND_ESTIMATE) is now ACKed once: `TEMPORARILY_REJECTED` when not landed (the estimate is only applied on the ground), and `DENIED` for a non-finite or negative speed, a direction outside 0–360°, or a negative accuracy.
+  With multiple EKF instances, it and [MAV_CMD_EXTERNAL_POSITION_ESTIMATE](https://mavlink.io/en/messages/common.html#MAV_CMD_EXTERNAL_POSITION_ESTIMATE) are ACKed by the primary instance only.
+  ([PX4-Autopilot#28638](https://github.com/PX4/PX4-Autopilot/pull/28638))
 
 ### RC
 
