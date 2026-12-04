@@ -81,7 +81,7 @@ void RallyPointChecks::checkRouteReturn(const Context &context, Report &reporter
 
 		} else {
 			// Critical in flight too, as for RTL_TYPE 5 without a rally point: Return is not available.
-			// It also shows for up to 2 s if RTL evaluates the route while an upload still loads.
+			// It also shows for 2 s or more if RTL evaluates the route while an upload still loads.
 			mavlink_log_critical(reporter.mavlink_log_pub(), "Preflight Fail: No mission route for Return\t");
 		}
 	}
