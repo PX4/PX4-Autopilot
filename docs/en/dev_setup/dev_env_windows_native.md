@@ -165,9 +165,10 @@ Like `px4.exe`, these need the Gazebo libraries from the Pixi environment, so fi
   On Windows, this can crash the Gazebo server when a vehicle is spawned into a running simulation.
   PX4 therefore starts Gazebo with its vehicle already in the world, and [several vehicles](#run-several-vehicles) need a world file that contains all of them.
   A vehicle that PX4 spawns into a Gazebo you started yourself (`PX4_GZ_STANDALONE`) is affected too.
-- Modules that don't build on Windows yet are disabled in `boards/px4/sitl/windows.px4board`: `uxrce_dds_client` (ROS 2), `zenoh`, `dyn` and `dyn_hello`.
-  The startup script reports "command not found" for them, and `Parameter UXRCE_DDS_KEY not found` (and similar) for the parameters of `uxrce_dds_client`.
-  Both are harmless.
+- Modules that don't build on Windows yet are disabled in `boards/px4/sitl/windows.px4board`: `zenoh`, `dyn` and `dyn_hello`.
+  For ROS 2, use uXRCE-DDS, which PX4 starts by default.
+- The uXRCE-DDS client (`uxrce_dds_client`) has no serial transport on Windows.
+  It connects to the agent over UDP, as in simulation on Linux.
 - The Gazebo `OpticalFlowSystem` and `GstCameraSystem` plugins aren't built: they need OpenCV and GStreamer.
   Gazebo reports that it failed to load them, which is harmless for models that don't use them.
 - Ending a `px4-<command>.exe` early (for example with **Ctrl+C**) doesn't stop the command in PX4: it runs on until it ends by itself.
