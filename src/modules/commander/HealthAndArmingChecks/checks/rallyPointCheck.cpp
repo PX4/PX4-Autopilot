@@ -46,36 +46,55 @@ void RallyPointChecks::checkAndReport(const Context &context, Report &reporter)
 		return;
 	}
 
+	// A Return replaced by an external mode has that mode's requirements and destination
+	if (reporter.replacedByExternalMode(vehicle_status_s::NAVIGATION_STATE_AUTO_RTL)) {
+		return;
+	}
+
+	const NavModes return_mode = static_cast<NavModes>(1u << vehicle_status_s::NAVIGATION_STATE_AUTO_RTL);
+
 	if (!_rtl_status_sub.advertised()) {
 		return;
 	}
 
 	rtl_status_s rtl_status;
 
-	if (!_rtl_status_sub.copy(&rtl_status) || rtl_status.safe_point_index == UINT8_MAX) {
-		const bool warn_only = !_param_com_arm_rtl_req.get();
+	if (_rtl_status_sub.copy(&rtl_status) && rtl_status.safe_point_index != UINT8_MAX) {
+		return;
+	}
 
-		/* EVENT
-		 * @description
-		 * Return mode falls back to the current position without a rally point.
-		 * Upload at least one rally point, or change <param>RTL_TYPE</param>.
-		 *
-		 * <profile name="dev">
-		 * This check is active when RTL_TYPE is set to 5 (rally points only).
-		 * <param>COM_ARM_RTL_REQ</param> sets whether it denies arming or only warns.
-		 * </profile>
-		 */
-		reporter.armingCheckFailure(warn_only ? NavModes::None : NavModes::All, health_component_t::system,
-					    events::ID("check_rally_point_missing"),
-					    warn_only ? events::Log::Warning : events::Log::Error, "No rally point configured");
+	const bool warn_only = !_param_com_arm_rtl_req.get();
 
-		if (reporter.mavlink_log_pub()) {
-			if (warn_only) {
-				mavlink_log_warning(reporter.mavlink_log_pub(), "No rally point configured\t");
+	/* EVENT
+	 * @description
+	 * Return mode is not available without a rally point: a switch to Return is denied, and a failsafe
+	 * with the Return action holds instead.
+	 * Upload at least one rally point, or change <param>RTL_TYPE</param>.
+	 *
+	 * <profile name="dev">
+	 * This check is active when RTL_TYPE is set to 5 (rally points only).
+	 * <param>COM_ARM_RTL_REQ</param> sets whether it denies arming or only warns.
+	 * </profile>
+	 */
+	reporter.armingCheckFailure(NavModesMessageFail{NavModes::All, warn_only ? return_mode : NavModes::All},
+				    health_component_t::system, events::ID("check_rally_point_missing"),
+				    warn_only ? events::Log::Warning : events::Log::Error, "No rally point configured");
 
-			} else {
-				mavlink_log_critical(reporter.mavlink_log_pub(), "Preflight Fail: No rally point configured\t");
-			}
+	if (reporter.mavlink_log_pub()) {
+		if (warn_only) {
+			mavlink_log_warning(reporter.mavlink_log_pub(), "No rally point configured\t");
+
+		} else {
+			mavlink_log_critical(reporter.mavlink_log_pub(), "Preflight Fail: No rally point configured\t");
 		}
 	}
+
+	// A Return already running holds where it is on its own; blocking it would end that hold
+	if (context.status().nav_state == vehicle_status_s::NAVIGATION_STATE_AUTO_RTL) {
+		return;
+	}
+
+	// Deny a switch to RTL, and let a failsafe with the RTL action hold instead
+	reporter.clearCanRunBits(return_mode);
+	reporter.failsafeFlags().mode_req_other |= static_cast<uint32_t>(return_mode);
 }

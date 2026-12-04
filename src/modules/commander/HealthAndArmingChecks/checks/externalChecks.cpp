@@ -195,6 +195,7 @@ void ExternalChecks::checkAndReport(const Context &context, Report &reporter)
 
 				if (replaces_nav_state != -1) {
 					modes = modes | reporter.getModeGroup(replaces_nav_state);
+					reporter.setReplacedByExternalMode(replaces_nav_state);
 					// Also clear the arming bits for the replaced mode, as the user intention is always set to the
 					// replaced mode.
 					// We only have to clear the bits, as for the internal/replaced mode, the bits are not cleared yet.

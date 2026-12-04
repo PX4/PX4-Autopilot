@@ -191,7 +191,10 @@ If no rally points are defined the vehicle holds above its current position inst
 A fixed-wing, and a multicopter with [RTL_CONE_ANG](#RTL_CONE_ANG) `0`, first climbs to [RTL_RETURN_ALT](#RTL_RETURN_ALT) above that position and then holds [RTL_DESCEND_ALT](#RTL_DESCEND_ALT) above it; a multicopter with the default cone holds at its current altitude.
 The pilot can take over.
 The battery failsafe lands the vehicle only if [COM_LOW_BAT_ACT](../advanced_config/parameter_reference.md#COM_LOW_BAT_ACT) is set to an action that lands; the default only warns.
+With a return action, `3` to `6`, it holds at the critical level instead of returning.
+The emergency level then lands with `3` or `5` and terminates with `4` or `6`.
 A pre-flight check denies arming without any rally point if this `RTL_TYPE` is selected; set [COM_ARM_RTL_REQ](../advanced_config/parameter_reference.md#COM_ARM_RTL_REQ) to `0` to only warn instead.
+In flight, Return is not available without a rally point: a switch to Return is denied, and a failsafe with the Return action holds instead.
 This type is intended for use cases where only pre-approved rally points are acceptable landing destinations.
 :::
 

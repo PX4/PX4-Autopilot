@@ -34,6 +34,7 @@
 #include <gtest/gtest.h>
 
 #include "checks/rallyPointCheck.hpp"
+#include "../ModeUtil/mode_requirements.hpp"
 
 #include <drivers/drv_hrt.h>
 #include <px4_platform_common/param.h>
@@ -63,23 +64,35 @@ public:
 	}
 
 	// Publish the rally point Return selected, run the check and keep its results for the assertions.
-	void runCheck(uint8_t safe_point_index)
+	void runCheck(uint8_t safe_point_index, uint8_t nav_state = vehicle_status_s::NAVIGATION_STATE_MANUAL,
+		      uint8_t user_intention = vehicle_status_s::NAVIGATION_STATE_MANUAL)
 	{
 		rtl_status_s rtl_status{};
 		rtl_status.timestamp = hrt_absolute_time();
 		rtl_status.safe_point_index = safe_point_index;
 		_rtl_status_pub.publish(rtl_status);
-		runCheck();
+		runCheckWithoutStatus(nav_state, user_intention);
 	}
 
-	void runCheck()
+	void runCheckWithoutStatus(uint8_t nav_state = vehicle_status_s::NAVIGATION_STATE_MANUAL,
+				   uint8_t user_intention = vehicle_status_s::NAVIGATION_STATE_MANUAL)
 	{
 		vehicle_status_s status{};
+		status.nav_state = nav_state;
+		status.nav_state_user_intention = user_intention;
 		Context context{status};
 		_check.updateParams();
 		Report reporter{_failsafe_flags, 0};
+
+		if (_return_replaced) {
+			reporter.setReplacedByExternalMode(vehicle_status_s::NAVIGATION_STATE_AUTO_RTL);
+		}
+
+		// What Report::prepare() does before the checks run
+		mode_util::getModeRequirements(vehicle_status_s::VEHICLE_TYPE_ROTARY_WING, _failsafe_flags);
 		_check.checkAndReport(context, reporter);
 		_can_arm = reporter.armingCheckResults().can_arm;
+		_can_run = reporter.armingCheckResults().can_run;
 		reporter.getHealthReport(_report);
 	}
 
@@ -93,12 +106,18 @@ public:
 		return _report.arming_check_warning_flags & (uint64_t)health_component_t::system;
 	}
 
+	bool returnCanRun() const { return (static_cast<uint32_t>(_can_run) & kReturnMode) != 0; }
+	bool returnBlockedForFailsafes() const { return (_failsafe_flags.mode_req_other & kReturnMode) != 0; }
+
 	static constexpr int32_t kRtlTypeRallyPointOnly = 5;
 	static constexpr uint8_t kNoRallyPoint = UINT8_MAX; // safe_point_index when Return found none
+	static constexpr uint32_t kReturnMode = 1u << vehicle_status_s::NAVIGATION_STATE_AUTO_RTL;
 
+	bool _return_replaced{false}; // an external mode replaces Return
 	failsafe_flags_s _failsafe_flags{};
 	health_report_s _report{};
 	NavModes _can_arm{NavModes::None};
+	NavModes _can_run{NavModes::None};
 	RallyPointChecks _check;
 	uORB::Publication<rtl_status_s> _rtl_status_pub{ORB_ID(rtl_status)};
 };
@@ -106,10 +125,11 @@ public:
 // rtl_status stays advertised for the rest of the process, so this case runs before any that publishes it.
 TEST_F(RallyPointChecksTest, WaitsForReturnToReport)
 {
-	runCheck();
+	runCheckWithoutStatus();
 	EXPECT_EQ(_can_arm, NavModes::All);
 	EXPECT_FALSE(armingError());
 	EXPECT_FALSE(armingWarning());
+	EXPECT_TRUE(returnCanRun());
 }
 
 TEST_F(RallyPointChecksTest, MissingRallyPointDeniesArmingByDefault)
@@ -124,9 +144,41 @@ TEST_F(RallyPointChecksTest, MissingRallyPointOnlyWarnsWhenConfigured)
 {
 	setParam("COM_ARM_RTL_REQ", 0);
 	runCheck(kNoRallyPoint);
-	EXPECT_EQ(_can_arm, NavModes::All);
+	// Arming is only denied in Return itself, which names the reason when Return is selected
+	EXPECT_EQ(static_cast<uint32_t>(_can_arm), static_cast<uint32_t>(NavModes::All) & ~kReturnMode);
 	EXPECT_FALSE(armingError());
 	EXPECT_TRUE(armingWarning());
+}
+
+// WHY: without a rally point this return type has nowhere to go, whatever the arming configuration.
+// WHAT: Return cannot be selected, and the failsafe framework sees Return blocked by an other requirement.
+TEST_F(RallyPointChecksTest, MissingRallyPointBlocksReturnInEveryConfiguration)
+{
+	for (int32_t deny_arming : {1, 0}) {
+		setParam("COM_ARM_RTL_REQ", deny_arming);
+		runCheck(kNoRallyPoint);
+		EXPECT_FALSE(returnCanRun()) << "COM_ARM_RTL_REQ " << deny_arming;
+		EXPECT_TRUE(returnBlockedForFailsafes()) << "COM_ARM_RTL_REQ " << deny_arming;
+	}
+}
+
+// WHY: a Return already running holds where it is on its own; blocking it would end that hold.
+// WHAT: Return stays runnable while it is the active mode, and the warning remains.
+TEST_F(RallyPointChecksTest, ActiveReturnKeepsRunningWithoutRallyPoint)
+{
+	runCheck(kNoRallyPoint, vehicle_status_s::NAVIGATION_STATE_AUTO_RTL);
+	EXPECT_TRUE(returnCanRun());
+	EXPECT_FALSE(returnBlockedForFailsafes());
+	EXPECT_TRUE(armingError());
+}
+
+// WHY: a Return interrupted by a failsafe must not resume without a rally point; blocked, it resumes as Hold.
+// WHAT: Return is blocked while it is only the pilot's intention.
+TEST_F(RallyPointChecksTest, InterruptedReturnIsBlockedWithoutRallyPoint)
+{
+	runCheck(kNoRallyPoint, vehicle_status_s::NAVIGATION_STATE_AUTO_LOITER, vehicle_status_s::NAVIGATION_STATE_AUTO_RTL);
+	EXPECT_FALSE(returnCanRun());
+	EXPECT_TRUE(returnBlockedForFailsafes());
 }
 
 TEST_F(RallyPointChecksTest, ARallyPointAllowsArming)
@@ -135,6 +187,21 @@ TEST_F(RallyPointChecksTest, ARallyPointAllowsArming)
 	EXPECT_EQ(_can_arm, NavModes::All);
 	EXPECT_FALSE(armingError());
 	EXPECT_FALSE(armingWarning());
+	EXPECT_TRUE(returnCanRun());
+	EXPECT_FALSE(returnBlockedForFailsafes());
+}
+
+// WHY: an external mode that replaces Return sets the requirements of Return itself and does not use rally points.
+// WHAT: with Return replaced, a missing rally point is not reported and the requirements of Return are left alone.
+TEST_F(RallyPointChecksTest, ReplacedReturnIsLeftToTheExternalMode)
+{
+	_return_replaced = true;
+	runCheck(kNoRallyPoint);
+	EXPECT_EQ(_can_arm, NavModes::All);
+	EXPECT_FALSE(armingError());
+	EXPECT_FALSE(armingWarning());
+	EXPECT_TRUE(returnCanRun());
+	EXPECT_FALSE(returnBlockedForFailsafes());
 }
 
 TEST_F(RallyPointChecksTest, OnlyActiveForTheRallyPointReturnType)
@@ -144,4 +211,6 @@ TEST_F(RallyPointChecksTest, OnlyActiveForTheRallyPointReturnType)
 	EXPECT_EQ(_can_arm, NavModes::All);
 	EXPECT_FALSE(armingError());
 	EXPECT_FALSE(armingWarning());
+	EXPECT_TRUE(returnCanRun());
+	EXPECT_FALSE(returnBlockedForFailsafes());
 }

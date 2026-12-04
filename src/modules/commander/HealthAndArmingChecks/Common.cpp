@@ -209,6 +209,7 @@ void Report::reset()
 
 void Report::prepare(uint8_t vehicle_type)
 {
+	_replaced_nav_states = 0;
 	// Get mode requirements before running any checks (in particular the mode checks require them)
 	mode_util::getModeRequirements(vehicle_type, _failsafe_flags);
 }
