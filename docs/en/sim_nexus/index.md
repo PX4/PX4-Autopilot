@@ -60,7 +60,8 @@ Nexus does not claim to accurately mimic the flight dynamics of the Astro Max.
 
 You need a Linux (x86-64) machine with [Docker](https://docs.docker.com/engine/install/) and [uv](https://docs.astral.sh/uv/getting-started/installation/) installed.
 A CUDA-capable NVIDIA GPU is recommended for significantly better performance.
-It is required for RTX sensors and Isaac Sim.
+Without one, nexus runs on the CPU, where a PX4 flight can be slower than real time.
+A GPU is required for RTX sensors and Isaac Sim.
 
 Install the nexus package from [PyPI](https://pypi.org/project/nexus-uav/) into a new environment:
 
