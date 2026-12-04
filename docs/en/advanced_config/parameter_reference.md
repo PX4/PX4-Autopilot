@@ -30991,7 +30991,7 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 
 ## EKF2
 
-<div class="param-group" style="--param-count: 157">
+<div class="param-group" style="--param-count: 153">
 
 <div class="param">
 
@@ -33227,66 +33227,6 @@ EKF2 instances have to be better than the selected by at least this amount befor
 Reboot | minValue | maxValue | increment | default | unit | Read-Only
 --- | --- | --- | --- | --- | --- | ---
 &nbsp; |  |  |  | 0.2 |  | &nbsp;
-
-</div>
-
-<div class="param">
-
-### EKF2_SEL_IMU_ACC (`FLOAT`) {#EKF2_SEL_IMU_ACC}
-
-Selector acceleration threshold.
-
-Acceleration difference between an accelerometer and the mean of the other accelerometers above which velocity error accumulates.
-
-
-Reboot | minValue | maxValue | increment | default | unit | Read-Only
---- | --- | --- | --- | --- | --- | ---
-&nbsp; |  |  |  | 1.5 | m/s^2 | &nbsp;
-
-</div>
-
-<div class="param">
-
-### EKF2_SEL_IMU_ANG (`FLOAT`) {#EKF2_SEL_IMU_ANG}
-
-Selector angular threshold.
-
-EKF2 selector maximum accumulated angular error threshold for comparing gyros. Accumulated angular error larger than this will result in the sensor being declared faulty.
-
-
-Reboot | minValue | maxValue | increment | default | unit | Read-Only
---- | --- | --- | --- | --- | --- | ---
-&nbsp; |  |  |  | 22.5 | deg | &nbsp;
-
-</div>
-
-<div class="param">
-
-### EKF2_SEL_IMU_RAT (`FLOAT`) {#EKF2_SEL_IMU_RAT}
-
-Selector angular rate threshold.
-
-Angular rate difference between a gyro and the mean of the other gyros above which angular error accumulates.
-
-
-Reboot | minValue | maxValue | increment | default | unit | Read-Only
---- | --- | --- | --- | --- | --- | ---
-&nbsp; |  |  |  | 10.5 | deg/s | &nbsp;
-
-</div>
-
-<div class="param">
-
-### EKF2_SEL_IMU_VEL (`FLOAT`) {#EKF2_SEL_IMU_VEL}
-
-Selector velocity threshold.
-
-EKF2 selector maximum accumulated velocity threshold for comparing accelerometers. Accumulated velocity error larger than this will result in the sensor being declared faulty.
-
-
-Reboot | minValue | maxValue | increment | default | unit | Read-Only
---- | --- | --- | --- | --- | --- | ---
-&nbsp; |  |  |  | 3.0 | m/s | &nbsp;
 
 </div>
 
@@ -55305,7 +55245,7 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 
 ## Sensors
 
-<div class="param-group" style="--param-count: 271">
+<div class="param-group" style="--param-count: 275">
 
 <div class="param">
 
@@ -59430,6 +59370,66 @@ Notify the user if the IMU is clipping
 Reboot | minValue | maxValue | increment | default | unit | Read-Only
 --- | --- | --- | --- | --- | --- | ---
 &nbsp; |  |  |  | Enabled (1) |  | &nbsp;
+
+</div>
+
+<div class="param">
+
+### SENS_IMU_INC_ACC (`FLOAT`) {#SENS_IMU_INC_ACC}
+
+IMU inconsistency acceleration threshold.
+
+Acceleration difference between an accelerometer and the mean of the other accelerometers above which velocity error accumulates.
+
+
+Reboot | minValue | maxValue | increment | default | unit | Read-Only
+--- | --- | --- | --- | --- | --- | ---
+&nbsp; |  |  |  | 1.5 | m/s^2 | &nbsp;
+
+</div>
+
+<div class="param">
+
+### SENS_IMU_INC_ANG (`FLOAT`) {#SENS_IMU_INC_ANG}
+
+IMU inconsistency angle limit.
+
+Accumulated angular error above which a gyro is reported inconsistent. The EKF2 selector then leaves the instances that use it.
+
+
+Reboot | minValue | maxValue | increment | default | unit | Read-Only
+--- | --- | --- | --- | --- | --- | ---
+&nbsp; |  |  |  | 22.5 | deg | &nbsp;
+
+</div>
+
+<div class="param">
+
+### SENS_IMU_INC_RAT (`FLOAT`) {#SENS_IMU_INC_RAT}
+
+IMU inconsistency angular rate threshold.
+
+Angular rate difference between a gyro and the mean of the other gyros above which angular error accumulates.
+
+
+Reboot | minValue | maxValue | increment | default | unit | Read-Only
+--- | --- | --- | --- | --- | --- | ---
+&nbsp; |  |  |  | 10.5 | deg/s | &nbsp;
+
+</div>
+
+<div class="param">
+
+### SENS_IMU_INC_VEL (`FLOAT`) {#SENS_IMU_INC_VEL}
+
+IMU inconsistency velocity limit.
+
+Accumulated velocity error above which an accelerometer is reported inconsistent. The EKF2 selector then leaves the instances that use it.
+
+
+Reboot | minValue | maxValue | increment | default | unit | Read-Only
+--- | --- | --- | --- | --- | --- | ---
+&nbsp; |  |  |  | 3.0 | m/s | &nbsp;
 
 </div>
 
