@@ -67,14 +67,15 @@ else()
 	set(UAVCAN_IMPLEMENT_PLACEMENT_NEW 1)
 endif()
 
-# A pool block holds a TX queue entry, which holds a whole frame
-if(CONFIG_UAVCAN_CANFD)
-	if(NOT "${UAVCAN_DRIVER}" STREQUAL "stm32h7")
-		message(FATAL_ERROR "UAVCAN_CANFD needs the stm32h7 UAVCAN driver, this board uses ${UAVCAN_DRIVER}")
-	endif()
+# A pool block holds a TX queue entry, which holds a whole frame. Only the stm32h7 driver runs CAN FD, so other
+# drivers build classic, allyes builds included.
+if(CONFIG_UAVCAN_CANFD AND "${UAVCAN_DRIVER}" STREQUAL "stm32h7")
 	set(UAVCAN_SUPPORT_CANFD 1)
 	set(UAVCAN_MEM_POOL_BLOCK_SIZE 96)
 else()
+	if(CONFIG_UAVCAN_CANFD)
+		message(WARNING "UAVCAN_CANFD: the ${UAVCAN_DRIVER} UAVCAN driver has no CAN FD, building classic")
+	endif()
 	set(UAVCAN_SUPPORT_CANFD 0)
 	set(UAVCAN_MEM_POOL_BLOCK_SIZE 48)
 endif()

@@ -95,8 +95,9 @@ if DRIVERS_UAVCAN
         bool "CAN FD"
         default n
         ---help---
-            CAN FD frames in the DroneCAN stack. STM32H7 boards only. Frames,
-            TX queue entries and memory pool blocks grow to hold 64 data bytes.
+            CAN FD frames in the DroneCAN stack. Only the STM32H7 driver runs
+            CAN FD; other boards build classic. Frames, TX queue entries and
+            memory pool blocks grow to hold 64 data bytes.
 
 endif #DRIVERS_UAVCAN
 
