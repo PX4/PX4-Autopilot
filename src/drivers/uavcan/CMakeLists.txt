@@ -143,6 +143,11 @@ if(CONFIG_UAVCAN_REMOTEID_CONTROLLER)
 	set(remoteid_srcs remoteid.cpp remoteid.hpp)
 endif()
 
+set(uavcan_module_config module.yaml uavcan_params.yaml)
+if(CONFIG_UAVCAN_CANFD)
+	list(APPEND uavcan_module_config uavcan_canfd_params.yaml)
+endif()
+
 px4_add_module(
 	MODULE drivers__uavcan
 	MAIN uavcan
@@ -195,8 +200,7 @@ px4_add_module(
 		sensors/hygrometer.cpp
 		sensors/safety_button.cpp
 	MODULE_CONFIG
-		module.yaml
-		uavcan_params.yaml
+		${uavcan_module_config}
 	DEPENDS
 		px4_uavcan_dsdlc
 

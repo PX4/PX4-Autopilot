@@ -27,6 +27,7 @@ static const uavcan::int16_t ErrBitRateNotDetected      = 1007; ///< Auto bit ra
 static const uavcan::int16_t ErrFilterNumConfigs        = 1008; ///< Number of filters is more than supported
 static const uavcan::int16_t ErrCCCrINITNotSet          = 1000; ///< INIT bit of the CCCR register is not 1
 static const uavcan::int16_t ErrCCCrINITNotCleared      = 1010; ///< INIT bit of the CCCR register is not 0
+static const uavcan::int16_t ErrInvalidDataBitRate      = 1011; ///< CAN FD data bit rate not supported
 
 /**
  * RX queue item.
@@ -128,8 +129,27 @@ class CanIface : public uavcan::ICanIface, uavcan::Noncopyable
 	uavcan::uint8_t peak_tx_mailbox_index_;
 	const uavcan::uint8_t self_index_;
 	bool had_activity_;
+#if UAVCAN_SUPPORT_CANFD
+	uavcan::uint32_t data_bitrate_;     ///< 0 on a classic interface
+	bool brs_;                          ///< The data phase runs faster than arbitration
+	uavcan::uint8_t element_words_;     ///< Size of a message RAM FIFO element
+	uavcan::uint32_t fd_rx_frames_;
+	uavcan::uint32_t fd_tx_frames_;
+#endif
 
-	int computeTimings(uavcan::uint32_t target_bitrate, Timings &out_timings);
+	static int computeTimings(uavcan::uint32_t target_bitrate, Timings &out_timings);
+#if UAVCAN_SUPPORT_CANFD
+	static int computeDataTimings(uavcan::uint32_t target_bitrate, Timings &out_timings);
+#endif
+
+	uavcan::uint8_t elementWords() const
+	{
+#if UAVCAN_SUPPORT_CANFD
+		return element_words_;
+#else
+		return 4;
+#endif
+	}
 
 	virtual uavcan::int16_t send(const uavcan::CanFrame &frame, uavcan::MonotonicTime tx_deadline,
 				     uavcan::CanIOFlags flags);
@@ -162,18 +182,39 @@ public:
 		, peak_tx_mailbox_index_(0)
 		, self_index_(self_index)
 		, had_activity_(false)
+#if UAVCAN_SUPPORT_CANFD
+		, data_bitrate_(0)
+		, brs_(false)
+		, element_words_(4)
+		, fd_rx_frames_(0)
+		, fd_tx_frames_(0)
+#endif
 	{
 		UAVCAN_ASSERT(self_index_ < UAVCAN_STM32H7_NUM_IFACES);
 	}
 
 	/**
 	 * Initializes the hardware CAN controller.
+	 * A nonzero data_bitrate runs the interface as CAN FD, with bitrate for arbitration and data_bitrate for
+	 * the data phase of CAN FD frames.
 	 * Assumes:
 	 *   - Iface clock is enabled
 	 *   - Iface has been resetted via RCC
 	 *   - Caller will configure NVIC by itself
 	 */
-	int init(const uavcan::uint32_t bitrate, const OperatingMode mode);
+	int init(const uavcan::uint32_t bitrate, const OperatingMode mode, const uavcan::uint32_t data_bitrate = 0);
+
+#if UAVCAN_SUPPORT_CANFD
+	/**
+	 * Zero if the CAN clock can make data_bitrate for CAN FD on top of bitrate, else a negative error.
+	 */
+	static int checkDataBitRate(uavcan::uint32_t bitrate, uavcan::uint32_t data_bitrate);
+
+	bool isCanFd() const override { return data_bitrate_ != 0; }
+	uavcan::uint32_t getDataBitRate() const { return data_bitrate_; }
+	uavcan::uint32_t getFdRxFrames() const { return fd_rx_frames_; }
+	uavcan::uint32_t getFdTxFrames() const { return fd_tx_frames_; }
+#endif
 
 	/**
 	 * Failure injection: take this interface off the CAN bus / bring it back.
@@ -298,7 +339,8 @@ public:
 	 * Returns zero if OK.
 	 * Returns negative value if failed (e.g. invalid bitrate).
 	 */
-	int init(const uavcan::uint32_t bitrate, const CanIface::OperatingMode mode, const uavcan::uint32_t EnabledInterfaces);
+	int init(const uavcan::uint32_t bitrate, const CanIface::OperatingMode mode, const uavcan::uint32_t EnabledInterfaces,
+		 const uavcan::uint32_t *data_bitrates = UAVCAN_NULLPTR);
 
 	virtual CanIface *getIface(uavcan::uint8_t iface_index);
 
@@ -344,6 +386,16 @@ public:
 	{
 		return driver.init(bitrate, CanIface::NormalMode, enabledInterfaces_);
 	}
+
+#if UAVCAN_SUPPORT_CANFD
+	/**
+	 * As init(bitrate), with a CAN FD data bit rate per interface; 0 keeps that interface classic.
+	 */
+	int init(uavcan::uint32_t bitrate, const uavcan::uint32_t (&data_bitrates)[UAVCAN_STM32H7_NUM_IFACES])
+	{
+		return driver.init(bitrate, CanIface::NormalMode, enabledInterfaces_, data_bitrates);
+	}
+#endif
 
 	/**
 	 * This function can either initialize the driver at a fixed bit rate, or it can perform
