@@ -146,12 +146,12 @@ TEST(TECSControlTest, PitchIntegratorRejectsNonFiniteInput)
 	const float integrator_before = control.getDebugOutput().pitch_integrator;
 	ASSERT_TRUE(PX4_ISFINITE(integrator_before));
 
-	// Inject a single non-finite setpoint, the kind of one-frame glitch seen on mode exit.
+	// Inject a single non-finite setpoint, the kind of one-sample glitch seen on mode exit.
 	TECSControl::Setpoint bad_setpoint = setpoint;
 	bad_setpoint.tas_setpoint = NAN;
 	control.update(dt, bad_setpoint, input, param, flag);
 
-	// The bad frame must not propagate into the integrator or the pitch demand.
+	// The bad sample must not propagate into the integrator or the pitch demand.
 	EXPECT_TRUE(PX4_ISFINITE(control.getDebugOutput().pitch_integrator));
 	EXPECT_TRUE(PX4_ISFINITE(control.getPitchSetpoint()));
 
@@ -199,7 +199,7 @@ TEST(TECSControlTest, PitchIntegratorResetsCorruptedState)
 	}
 }
 
-// Repeated non-finite input across many consecutive frames must never brick the controller:
+// Repeated non-finite input across many consecutive samples must never brick the controller:
 // every cycle has to keep both the integrator state and the pitch setpoint finite.
 TEST(TECSControlTest, PitchIntegratorSurvivesSustainedNonFiniteInput)
 {
@@ -768,10 +768,10 @@ TEST(TECSControlTest, NonFiniteDemandFallsBackToLevelFlightPitch)
 	EXPECT_FLOAT_EQ(control.getPitchSetpoint(), param.level_flight_pitch);
 }
 
-// A single non-finite frame must not stay in the filtered states: once the inputs are finite again, pitch and
-// throttle return to those of a controller that never saw the bad frame, instead of a non-finite throttle and a pitch
+// A single non-finite sample must not stay in the filtered states: once the inputs are finite again, pitch and
+// throttle return to those of a controller that never saw the bad sample, instead of a non-finite throttle and a pitch
 // stuck on its non-finite fallback until the controller is reinitialised.
-TEST(TECSControlTest, RecoversFromSingleNonFiniteFrame)
+TEST(TECSControlTest, RecoversFromSingleNonFiniteSample)
 {
 	using Corrupt = void (*)(TECSControl::Setpoint &, TECSControl::Input &);
 	const struct {
@@ -804,7 +804,7 @@ TEST(TECSControlTest, RecoversFromSingleNonFiniteFrame)
 			control.update(kDt, setpoint, input, param, flag);
 		}
 
-		// WHEN a single frame is non-finite
+		// WHEN a single sample is non-finite
 		TECSControl::Setpoint bad_setpoint = setpoint;
 		TECSControl::Input bad_input = input;
 		c.corrupt(bad_setpoint, bad_input);
