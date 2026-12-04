@@ -64,7 +64,8 @@ struct RouteCheckCase {
 	bool route_reported; ///< "No mission route for Return": arming in Return fails
 	bool arming_denied; ///< arming fails in every mode
 	bool return_denied; ///< no switch to Return, a failsafe falls back
-	bool unavailable_warning; ///< "RTL_TYPE 7 not available": a warning only
+	bool unavailable_warning; ///< "RTL_TYPE 7 unavailable": a warning only
+	bool armed{true};
 };
 
 } // namespace
@@ -96,6 +97,7 @@ public:
 		_rtl_status_pub.publish(rtl_status);
 
 		vehicle_status_s status{};
+		status.arming_state = c.armed ? vehicle_status_s::ARMING_STATE_ARMED : vehicle_status_s::ARMING_STATE_DISARMED;
 		status.vehicle_type = c.vehicle_type;
 		status.is_vtol = c.is_vtol;
 		status.nav_state = c.nav_state;
@@ -156,6 +158,8 @@ static const RouteCheckCase kRouteCheckCases[] = {
 	RouteCheckCase{"WithOldRouteStatus", kMulticopter, false, RouteStatus::Stale, kPosition, kPosition, 1, true, true, true, false},
 	RouteCheckCase{"WithOldRouteStatusWarnOnly", kMulticopter, false, RouteStatus::Stale, kPosition, kPosition, 0, true, false, true, false},
 	RouteCheckCase{"InReturn", kMulticopter, false, RouteStatus::NoRoute, kReturnMode, kReturnMode, 1, false, false, false, false},
+	RouteCheckCase{"InFailsafeReturn", kMulticopter, false, RouteStatus::NoRoute, kReturnMode, kPosition, 1, false, false, false, false},
+	RouteCheckCase{"DisarmedInReturn", kMulticopter, false, RouteStatus::NoRoute, kReturnMode, kReturnMode, 1, true, true, true, false, false},
 	RouteCheckCase{"FailsafeDuringASelectedReturn", kMulticopter, false, RouteStatus::NoRoute, vehicle_status_s::NAVIGATION_STATE_AUTO_LAND, kReturnMode, 1, true, true, false, false},
 	RouteCheckCase{"FailsafeDuringASelectedReturnWarnOnly", kMulticopter, false, RouteStatus::NoRoute, vehicle_status_s::NAVIGATION_STATE_AUTO_LAND, kReturnMode, 0, true, false, false, false},
 	RouteCheckCase{"FixedWing", vehicle_status_s::VEHICLE_TYPE_FIXED_WING, false, RouteStatus::NoRoute, kPosition, kPosition, 1, false, false, false, true},

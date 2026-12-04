@@ -106,7 +106,7 @@ Without a usable rally point it follows the route to the mission landing or to t
 - `No mission route for Return`: a preflight check, shown while Return is not active and has no route.
 - `Return: no mission route, holding`: Return holds, and still has no route after two seconds.
 - `Return: mission route found`: after the message above, Return has a route again and continues.
-- `RTL_TYPE 7 not available, Return goes to the closest rally point or Home`: the vehicle is not a multicopter, or the firmware has no route cache.
+- `RTL_TYPE 7 unavailable, using direct Return`: the vehicle is not a multicopter, or the firmware has no route cache.
 
 ### Details
 
