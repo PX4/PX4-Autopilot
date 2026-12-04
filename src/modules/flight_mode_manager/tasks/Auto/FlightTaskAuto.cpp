@@ -159,7 +159,7 @@ FlightTaskAuto::LandGroundSource FlightTaskAuto::_evaluateHeightAboveGround()
 		return LandGroundSource::kLandingWaypoint;
 	}
 
-	if (enabled(LandGroundSource::kHome) && home->valid_alt && PX4_ISFINITE(home->z)) {
+	if (enabled(LandGroundSource::kHome) && home->valid_lpos && PX4_ISFINITE(home->z)) {
 		_dist_to_ground = home->z - _position(2);
 		return LandGroundSource::kHome;
 	}
