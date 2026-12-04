@@ -5,7 +5,7 @@ Run all test cases and plot them into build/px4_sitl_test/tecs_closed_loop/png:
 
     make px4_sitl_test tecs_closed_loop_plots
 
-The tests in TECSControlClosedLoopTest.cpp write one CSV per test case when
+The tests in TECSControlClosedLoopTest.cpp write one CSV per test when
 TECS_TEST_LOG_DIR is set, which also works through make tests:
 
     TECS_TEST_LOG_DIR=/tmp/tecs make tests TESTFILTER=TECSControlClosedLoop
@@ -15,7 +15,9 @@ TECS_TEST_LOG_DIR is set, which also works through make tests:
 Each CSV becomes one figure with eight panels on a shared time axis:
 altitude, airspeed, pitch, throttle, total energy rate, energy balance rate,
 altitude rate and airspeed rate. The measured rates are finite differences of
-the logged states.
+the logged states. A test that loops over cases (speed weights, time
+constants) tags its rows with the optional `case` column; its cases are drawn
+over each other, one colour per case.
 Only numpy and matplotlib are required.
 """
 
@@ -26,6 +28,7 @@ from pathlib import Path
 
 import matplotlib
 import matplotlib.pyplot as plt
+from matplotlib.lines import Line2D
 import numpy as np
 
 # Colours by role (fixed assignment, never cycled).
@@ -33,6 +36,9 @@ C_MEAS = "#2a78d6"    # measured / estimated state
 C_SP = "#eb6834"      # setpoint / reference
 C_INTEG = "#6250d6"   # integrator contribution
 C_GRID = "#d8d7d2"
+
+# One colour per case, assigned in this fixed order (categorical slots 1-8)
+C_CASES = ["#257de0", "#f47230", "#00b894", "#f2a600", "#ee7fac", "#008a17", "#8a5cf5", "#d03b3b"]
 C_TEXT = "#52514e"
 
 REQUIRED = ["t", "V", "h", "V_sp", "alt_sp", "pitch_cmd", "throttle",
@@ -41,18 +47,32 @@ REQUIRED = ["t", "V", "h", "V_sp", "alt_sp", "pitch_cmd", "throttle",
 
 
 def load(path):
+    """Return a list of (case label, columns) in the order the cases were logged."""
     with open(path, newline="") as f:
         reader = csv.reader(f)
         header = next(reader)
-        rows = [[float(x) for x in r] for r in reader if r]
+        rows = [r for r in reader if r]
 
     missing = [c for c in REQUIRED if c not in header]
 
     if missing:
         raise ValueError(f"{path}: missing columns {missing} in header {header}")
 
-    data = np.asarray(rows)
-    return {name: data[:, i] for i, name in enumerate(header)}
+    case_col = header.index("case") if "case" in header else None
+    cases = {}
+
+    for r in rows:
+        label = r[case_col] if case_col is not None else ""
+        cases.setdefault(label, []).append([float(x) for i, x in enumerate(r) if i != case_col])
+
+    names = [n for i, n in enumerate(header) if i != case_col]
+    out = []
+
+    for label, case_rows in cases.items():
+        data = np.asarray(case_rows)
+        out.append((label, {name: data[:, i] for i, name in enumerate(names)}))
+
+    return out
 
 
 def style_axis(ax, ylabel):
@@ -80,7 +100,11 @@ def robust_ylim(ax, *series, skip=1):
     ax.set_ylim(lo - pad, hi + pad)
 
 
-def plot(d, title):
+def plot(cases, title):
+    if len(cases) > 1:
+        return plot_cases(cases, title)
+
+    d = cases[0][1]
     t = d["t"]
     fig, axes = plt.subplots(4, 2, figsize=(13, 11), sharex=True)
     fig.suptitle(title, fontsize=13, color="#0b0b0b")
@@ -130,6 +154,70 @@ def plot(d, title):
 
     ax_h.set_xlim(t[0], t[-1])
     fig.tight_layout(rect=(0, 0, 1, 0.97))
+    return fig
+
+
+def plot_cases(cases, title):
+    """Draw the cases of one test over each other: colour is the case, line style the role."""
+    if len(cases) > len(C_CASES):
+        raise ValueError(f"{title}: {len(cases)} cases, at most {len(C_CASES)} can be told apart")
+
+    fig, axes = plt.subplots(4, 2, figsize=(13, 11), sharex=True)
+    fig.suptitle(title, fontsize=13, color="#0b0b0b")
+    (ax_h, ax_v), (ax_p, ax_thr), (ax_ste, ax_seb), (ax_hr, ax_vr) = axes
+    limits = {ax: [] for ax in (ax_ste, ax_seb, ax_hr, ax_vr)}
+
+    for (label, d), color in zip(cases, C_CASES):
+        t = d["t"]
+        meas = dict(color=color, lw=1.6)
+        sp = dict(color=color, lw=1.0, ls="--")
+        integ = dict(color=color, lw=1.0, ls=":")
+
+        ax_h.plot(t, d["alt_sp"], **sp)
+        ax_h.plot(t, d["h"], label=label, **meas)
+        ax_v.plot(t, d["V_sp"], **sp)
+        ax_v.plot(t, d["V"], **meas)
+        ax_p.plot(t, np.degrees(d["pitch_cmd"]), **meas)
+        ax_p.plot(t, np.degrees(d["pitch_integ"]), **integ)
+        ax_thr.plot(t, d["throttle"], **meas)
+        ax_thr.plot(t, d["throttle_integ"], **integ)
+        ax_ste.plot(t, d["ste_rate_sp"], **sp)
+        ax_ste.plot(t, d["ste_rate_est"], **meas)
+        ax_seb.plot(t, d["seb_rate_sp"], **sp)
+        ax_seb.plot(t, d["seb_rate_est"], **meas)
+
+        h_rate = np.gradient(d["h"], t)
+        v_rate = np.gradient(d["V"], t)
+        ax_hr.plot(t, h_rate, **meas)
+        ax_vr.plot(t, v_rate, **meas)
+
+        limits[ax_ste] += [d["ste_rate_sp"][1:], d["ste_rate_est"][1:]]
+        limits[ax_seb] += [d["seb_rate_sp"][1:], d["seb_rate_est"][1:]]
+        limits[ax_hr].append(h_rate[1:])
+        limits[ax_vr].append(v_rate[1:])
+
+    for ax, ylabel in ((ax_h, "altitude [m]"), (ax_v, "airspeed [m/s]"), (ax_p, "pitch [deg]"),
+                       (ax_thr, "throttle [-]"), (ax_ste, "total energy rate [m²/s³]"),
+                       (ax_seb, "energy balance rate [m²/s³]"), (ax_hr, "altitude rate [m/s]"),
+                       (ax_vr, "airspeed rate [m/s²]")):
+        style_axis(ax, ylabel)
+
+    for ax, series in limits.items():
+        robust_ylim(ax, *series, skip=0)
+
+    for ax in axes[-1]:
+        ax.set_xlabel("time [s]", color=C_TEXT)
+
+    # One legend for the figure: the cases by colour, the roles by line style
+    handles, labels = ax_h.get_legend_handles_labels()
+    roles = [Line2D([], [], color=C_TEXT, lw=1.6, label="measured"),
+             Line2D([], [], color=C_TEXT, lw=1.0, ls="--", label="setpoint"),
+             Line2D([], [], color=C_TEXT, lw=1.0, ls=":", label="integrator")]
+    fig.legend(handles + roles, labels + [r.get_label() for r in roles], loc="lower center",
+               ncol=min(len(handles) + len(roles), 5), fontsize=8, frameon=False, labelcolor=C_TEXT)
+
+    ax_h.set_xlim(min(d["t"][0] for _, d in cases), max(d["t"][-1] for _, d in cases))
+    fig.tight_layout(rect=(0, 0.05, 1, 0.97))
     return fig
 
 
