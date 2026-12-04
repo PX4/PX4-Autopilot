@@ -376,7 +376,12 @@ if(${PX4_PLATFORM} STREQUAL "posix")
 	# This makes it possible to dynamically load code which depends on symbols
 	# inside the px4 executable.
 	set(CMAKE_POSITION_INDEPENDENT_CODE ON)
-	set(CMAKE_ENABLE_EXPORTS ON)
+	if(NOT WIN32)
+		# On Windows an executable exports only what is marked dllexport, so
+		# px4.exe has no import library for CMake to expect (the windows board
+		# leaves out dynamic modules); expecting one relinks px4 on every build.
+		set(CMAKE_ENABLE_EXPORTS ON)
+	endif()
 
 	if(CMAKE_BUILD_TYPE MATCHES "Coverage")
 		include(coverage)
