@@ -320,3 +320,32 @@ TEST_F(GeoTest, getDistanceToArcNegativeSweep)
 	// THEN: it is NOT treated as on the arc (the old negative-sweep sector math returned ~zero here)
 	EXPECT_GT(err.distance, radius);
 }
+
+TEST_F(GeoTest, add_vector_to_global_position_scales_east_by_latitude)
+{
+	const double lon_start = 8.5;
+	const float offset = 10.f;
+
+	for (const double lat_start : {0.0, 47.397742, 60.0, -75.0}) {
+		double lat_res = 0;
+		double lon_res = 0;
+
+		// WHEN: moving 10 m east
+		add_vector_to_global_position(lat_start, lon_start, 0.f, offset, &lat_res, &lon_res);
+
+		// THEN: latitude is unchanged and the great-circle distance is 10 m at any latitude
+		EXPECT_NEAR(lat_res, lat_start, 1e-12);
+		EXPECT_NEAR(get_distance_to_next_waypoint(lat_start, lon_start, lat_res, lon_res), offset, 1e-3f);
+
+		// AND: the longitude change is the equator value scaled by 1/cos(latitude)
+		const double dlon_equator = math::degrees((double)offset / CONSTANTS_RADIUS_OF_EARTH);
+		EXPECT_NEAR(lon_res - lon_start, dlon_equator / cos(math::radians(lat_start)), 1e-12);
+
+		// WHEN: moving 10 m north
+		add_vector_to_global_position(lat_start, lon_start, offset, 0.f, &lat_res, &lon_res);
+
+		// THEN: longitude is unchanged and the distance is 10 m
+		EXPECT_NEAR(lon_res, lon_start, 1e-12);
+		EXPECT_NEAR(get_distance_to_next_waypoint(lat_start, lon_start, lat_res, lon_res), offset, 1e-3f);
+	}
+}
