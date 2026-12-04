@@ -88,6 +88,8 @@ private:
 
 	bool setNextMissionItem() override;
 	void setActiveMissionItems() override;
+	void onMissionItemReached() override;
+	bool matchesMissionSource(const mission_s &mission) const;
 
 	/** RTL hands over the mission when it plans: an upload does not change the route being flown. */
 	void updateMavlinkMission() override {}
