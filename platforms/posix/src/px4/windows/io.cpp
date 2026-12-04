@@ -104,6 +104,14 @@ int set_errno_from_win32(DWORD error)
 		errno = ENOTSUP;
 		break;
 
+	case ERROR_DIR_NOT_EMPTY:
+		errno = ENOTEMPTY;
+		break;
+
+	case ERROR_NOT_SAME_DEVICE:
+		errno = EXDEV;
+		break;
+
 	default:
 		errno = EIO;
 		break;
@@ -833,6 +841,68 @@ int link(const char *oldpath, const char *newpath)
 
 	return 0;
 }
+
+namespace
+{
+
+// rename() with POSIX semantics: an existing file at newpath is replaced, and
+// so is an empty directory when oldpath is a directory. The C runtime's
+// rename() fails with EACCES when newpath exists.
+int posix_rename(const char *oldpath, const char *newpath)
+{
+	if (oldpath == nullptr || newpath == nullptr) {
+		errno = EINVAL;
+		return -1;
+	}
+
+	const std::wstring from = widen(oldpath);
+	const std::wstring to = widen(newpath);
+
+	if (MoveFileExW(from.c_str(), to.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_COPY_ALLOWED)) {
+		return 0;
+	}
+
+	DWORD error = GetLastError();
+	const DWORD from_attributes = GetFileAttributesW(from.c_str());
+	const DWORD to_attributes = GetFileAttributesW(to.c_str());
+	const bool from_is_directory = from_attributes != INVALID_FILE_ATTRIBUTES
+				       && (from_attributes & FILE_ATTRIBUTE_DIRECTORY);
+	const bool to_is_directory = to_attributes != INVALID_FILE_ATTRIBUTES && (to_attributes & FILE_ATTRIBUTE_DIRECTORY);
+
+	if (from_is_directory && to_is_directory) {
+		// MoveFileEx does not replace directories: remove the target, which
+		// fails unless it is empty, as POSIX requires
+		if (!RemoveDirectoryW(to.c_str())) {
+			return set_errno_from_win32(GetLastError());
+		}
+
+		if (MoveFileExW(from.c_str(), to.c_str(), 0)) {
+			return 0;
+		}
+
+		error = GetLastError();
+
+	} else if (!from_is_directory && to_is_directory && from_attributes != INVALID_FILE_ATTRIBUTES) {
+		errno = EISDIR;
+		return -1;
+
+	} else if (from_is_directory && to_attributes != INVALID_FILE_ATTRIBUTES) {
+		errno = ENOTDIR;
+		return -1;
+	}
+
+	return set_errno_from_win32(error);
+}
+
+} // namespace
+
+// <stdio.h> declares the C runtime's rename() dllimport, so every caller in the
+// program calls it through its import address table entry, __imp_rename. This
+// definition takes the place of the one in the C runtime's import library, so
+// those calls, PX4's included (mavlink_ftp.cpp, mavlink_log_handler.cpp), get
+// the POSIX semantics above without a rename macro, which would also rename
+// std::filesystem::rename.
+extern "C" int (*__imp_rename)(const char *, const char *) = posix_rename;
 
 int lstat(const char *path, struct stat *buf)
 {

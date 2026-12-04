@@ -2509,11 +2509,42 @@ void test_files()
 	write_file(to, "old");
 	const int renamed = rename(from.c_str(), to.c_str());
 	const int renamed_errno = errno;
-	// rename() is the C runtime's, which the layer does not replace: its callers in PX4 need
-	// to remove the target first (see notes/forkD.md)
-	KNOWN("rename() replaces an existing file", renamed == 0 && read_file(to) == "new" && access(from.c_str(), F_OK) == -1,
-	      "rename %d, errno %d (the C runtime does not replace a file), target holds '%s'", renamed, renamed_errno,
-	      read_file(to).c_str());
+	// the layer replaces the C runtime's rename(), which fails when the target exists
+	CHECK("rename() replaces an existing file", renamed == 0 && read_file(to) == "new" && access(from.c_str(), F_OK) == -1,
+	      "rename %d, errno %d, target holds '%s'", renamed, renamed_errno, read_file(to).c_str());
+
+	const std::string fresh = path_in_work("rename_fresh");
+	const int renamed_fresh = rename(to.c_str(), fresh.c_str());
+	CHECK("rename() to a new name", renamed_fresh == 0 && read_file(fresh) == "new" && access(to.c_str(), F_OK) == -1,
+	      "returned %d, errno %d", renamed_fresh, errno);
+
+	errno = 0;
+	const int renamed_missing = rename(to.c_str(), fresh.c_str());
+	CHECK("rename() of a missing file fails with ENOENT", renamed_missing == -1 && errno == ENOENT,
+	      "returned %d, errno %d", renamed_missing, errno);
+
+	const std::string dir_from = path_in_work("rename_dir_from");
+	const std::string dir_to = path_in_work("rename_dir_to");
+	mkdir(dir_from.c_str(), 0755);
+	mkdir(dir_to.c_str(), 0755);
+	write_file(dir_from + "/inside", "x");
+	const int renamed_dir = rename(dir_from.c_str(), dir_to.c_str());
+	CHECK("rename() of a directory replaces an empty directory",
+	      renamed_dir == 0 && read_file(dir_to + "/inside") == "x" && access(dir_from.c_str(), F_OK) == -1,
+	      "returned %d, errno %d", renamed_dir, errno);
+
+	mkdir(dir_from.c_str(), 0755);
+	errno = 0;
+	const int renamed_onto_full = rename(dir_from.c_str(), dir_to.c_str());
+	CHECK("rename() of a directory onto a non-empty one fails with ENOTEMPTY",
+	      renamed_onto_full == -1 && errno == ENOTEMPTY && read_file(dir_to + "/inside") == "x",
+	      "returned %d, errno %d", renamed_onto_full, errno);
+
+	errno = 0;
+	const int renamed_file_onto_dir = rename(fresh.c_str(), dir_to.c_str());
+	CHECK("rename() of a file onto a directory fails with EISDIR", renamed_file_onto_dir == -1 && errno == EISDIR,
+	      "returned %d, errno %d", renamed_file_onto_dir, errno);
+	unlink(fresh.c_str());
 
 	write_file(to, "new");
 	const int truncate_result = truncate(to.c_str(), 1);
