@@ -427,7 +427,19 @@ function Invoke-Test([string]$TestTarget) {
 		}
 		$started = $started -and ((& $readLog) -match 'Startup script returned successfully')
 		if (-not $started) {
-			Add-TestResult 'PX4 starts' FAIL 'see the last lines of px4.log below'
+			$detail = 'see the last lines of px4.log below'
+			if ($job -ne [IntPtr]::Zero) {
+				# What px4 started and is still running shows where the startup stopped.
+				$processes = @(foreach ($id in [Px4Windows.JobObject]::ProcessIds($job)) {
+						$p = Get-CimInstance Win32_Process -Filter "ProcessId=$id" -ErrorAction SilentlyContinue
+						if ($p) { '{0} (parent {1}) {2}: {3}' -f $p.ProcessId, $p.ParentProcessId, $p.Name, $p.CommandLine }
+					})
+				if ($processes.Count -gt 0) {
+					$processes | Set-Content -Encoding utf8 (Join-Path $logDir 'processes.txt')
+					$detail += ', and processes.txt for what was still running'
+				}
+			}
+			Add-TestResult 'PX4 starts' FAIL $detail
 			return
 		}
 		Add-TestResult 'PX4 starts' PASS ('{0:N0} s' -f ((Get-Date) - $t0).TotalSeconds)
