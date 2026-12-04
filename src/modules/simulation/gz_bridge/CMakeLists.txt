@@ -77,6 +77,7 @@ if (gz-transport_FOUND)
 			drivers_rangefinder
 			drivers_barometer
 			failure_injection
+			geo
 			mixer_module
 			px4_work_queue
 			${GZ_TRANSPORT_TARGET}

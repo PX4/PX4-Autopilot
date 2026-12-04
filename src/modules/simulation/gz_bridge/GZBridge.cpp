@@ -811,8 +811,8 @@ void GZBridge::addGpsNoise(double &latitude, double &longitude, double &altitude
 					    _pos_random_walk * math::generate_wgn() * _pos_noise_amplitude * 1.5f -
 					    0.02f * _gnss_pos_noise_d[instance_index];
 
-	latitude += math::degrees((double)_gnss_pos_noise_n[instance_index] / CONSTANTS_RADIUS_OF_EARTH);
-	longitude += math::degrees((double)_gnss_pos_noise_e[instance_index] / CONSTANTS_RADIUS_OF_EARTH);
+	add_vector_to_global_position(latitude, longitude, _gnss_pos_noise_n[instance_index],
+				      _gnss_pos_noise_e[instance_index], &latitude, &longitude);
 	altitude += (double)_gnss_pos_noise_d[instance_index];
 
 	_gnss_vel_noise_n[instance_index] = _vel_markov_time * _gnss_vel_noise_n[instance_index] +
