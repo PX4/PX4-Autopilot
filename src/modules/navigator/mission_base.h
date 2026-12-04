@@ -126,8 +126,16 @@ protected:
 	mission_route::ActiveJumpAnchor _active_jump_anchor{};
 #endif // CONFIG_NAVIGATOR_FULL_MISSION_CACHE_SIZE
 
-	/** The climb and the branch-in waypoint do not report a mission item reached. */
-	bool shouldReportMissionItemReached() const;
+	/** Complete the current work item. Route Return has its own terminal landing. */
+#if CONFIG_NAVIGATOR_FULL_MISSION_CACHE_SIZE > 0
+	virtual void onMissionItemReached();
+#else
+	void onMissionItemReached();
+#endif // CONFIG_NAVIGATOR_FULL_MISSION_CACHE_SIZE
+
+	void finishReachedItem(bool report_reached);
+	void set_mission_item_reached();
+	void reportMissionFinishedLanded();
 
 	/**
 	 * @brief Get the previous mission position items using this mode's traversal policy.
@@ -387,7 +395,7 @@ protected:
 	 * @brief Set action at the end of the mission
 	 *
 	 */
-	void setEndOfMissionItems();
+	void setEndOfMissionItems(bool mark_mission_finished = true);
 	/**
 	 * @brief Publish navigator mission item
 	 *
@@ -552,11 +560,6 @@ private:
 	 */
 	bool loadTraversalItem(int32_t &mission_index, mission_item_s &mission_item,
 			       MissionTraversalType traversal_type, bool direction_backward);
-
-	/**
-	 * Set a mission item as reached
-	 */
-	void set_mission_item_reached();
 
 	/**
 	 * Updates the heading of the vehicle. Rotary wings only.

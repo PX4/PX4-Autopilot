@@ -592,8 +592,8 @@ static const RouteCase kRouteCases[] = {
 			{Step::Join, 200.f, 60.f, kRouteAlt, 2, false},
 			{Step::Route, 200.f, 200.f, kRouteAlt, 2, true},
 			{Step::BranchOff, 100.f, 200.f, kRouteAlt, 3, false},
-			{Step::MoveToLand, 100.f, 230.f, kRouteAlt, 3, true},
-			{Step::Land, 100.f, 230.f, kHomeAlt, 3, true},
+			{Step::MoveToLand, 100.f, 230.f, kRouteAlt, 3, false},
+			{Step::Land, 100.f, 230.f, kHomeAlt, 3, false},
 		}
 	},
 	{
@@ -601,9 +601,9 @@ static const RouteCase kRouteCases[] = {
 			{Step::Join, 200.f, 60.f, kRouteAlt, 2, false},
 			{Step::Route, 200.f, 200.f, kRouteAlt, 2, true},
 			{Step::BranchOff, 100.f, 200.f, kRouteAlt, 3, false},
-			{Step::MoveToLand, 100.f, 230.f, kRouteAlt, 3, true},
+			{Step::MoveToLand, 100.f, 230.f, kRouteAlt, 3, false},
 			{Step::Wait, 100.f, 230.f, kHomeAlt + 30.f, 3, false},
-			{Step::Land, 100.f, 230.f, kHomeAlt, 3, true},
+			{Step::Land, 100.f, 230.f, kHomeAlt, 3, false},
 		}
 	},
 	// RTL_DESCEND_ALT above the route: it climbs to that height above the rally point before it leaves the route, and
@@ -613,7 +613,7 @@ static const RouteCase kRouteCases[] = {
 			{Step::Join, 200.f, 60.f, kRouteAlt, 2, false},
 			{Step::Route, 200.f, 200.f, kRouteAlt, 2, true},
 			{Step::BranchOff, 100.f, 200.f, kHomeAlt + 100.f, 3, false},
-			{Step::MoveToLand, 100.f, 230.f, kHomeAlt + 100.f, 3, true},
+			{Step::MoveToLand, 100.f, 230.f, kHomeAlt + 100.f, 3, false},
 			{Step::Wait, 100.f, 230.f, kHomeAlt + 100.f, 3, false},
 		}
 	},
@@ -621,7 +621,7 @@ static const RouteCase kRouteCases[] = {
 	{
 		"WaitsBelowTheDescentHeight", 101.f, 226.f, kRouteAlt, 3, {rallyPoint(100.f, 230.f)}, 5.f, 100.f, {
 			{Step::Wait, 100.f, 230.f, kRouteAlt, 3, false},
-			{Step::Land, 100.f, 230.f, kHomeAlt, 3, true},
+			{Step::Land, 100.f, 230.f, kHomeAlt, 3, false},
 		}
 	},
 	// A rally point 20 m above the route: Return climbs to RTL_DESCEND_ALT above it on the way to the branch-off point.
@@ -630,9 +630,9 @@ static const RouteCase kRouteCases[] = {
 			{Step::Join, 200.f, 60.f, kRouteAlt, 2, false},
 			{Step::Route, 200.f, 200.f, kRouteAlt, 2, true},
 			{Step::BranchOff, 100.f, 200.f, kRouteAlt + 50.f, 3, false},
-			{Step::MoveToLand, 100.f, 230.f, kRouteAlt + 50.f, 3, true},
+			{Step::MoveToLand, 100.f, 230.f, kRouteAlt + 50.f, 3, false},
 			{Step::Wait, 100.f, 230.f, kRouteAlt + 50.f, 3, false},
-			{Step::Land, 100.f, 230.f, kRouteAlt + 20.f, 3, true},
+			{Step::Land, 100.f, 230.f, kRouteAlt + 20.f, 3, false},
 		}
 	},
 	// A route far above its rally point keeps its altitude to above the rally point: no early descent.
@@ -641,9 +641,9 @@ static const RouteCase kRouteCases[] = {
 			{Step::Join, 200.f, 60.f, kRouteAlt, 2, false},
 			{Step::Route, 200.f, 200.f, kRouteAlt, 2, true},
 			{Step::BranchOff, 100.f, 200.f, kRouteAlt, 3, false},
-			{Step::MoveToLand, 100.f, 230.f, kRouteAlt, 3, true},
+			{Step::MoveToLand, 100.f, 230.f, kRouteAlt, 3, false},
 			{Step::Wait, 100.f, 230.f, kHomeAlt + 10.f, 3, false},
-			{Step::Land, 100.f, 230.f, kHomeAlt, 3, true},
+			{Step::Land, 100.f, 230.f, kHomeAlt, 3, false},
 		}
 	},
 	// A route only 10 m above its rally point: it climbs to RTL_DESCEND_ALT above the rally point on its last leg.
@@ -652,9 +652,9 @@ static const RouteCase kRouteCases[] = {
 			{Step::Join, 200.f, 60.f, kRouteAlt, 2, false},
 			{Step::Route, 200.f, 200.f, kRouteAlt, 2, true},
 			{Step::BranchOff, 100.f, 200.f, kRouteAlt + 20.f, 3, false},
-			{Step::MoveToLand, 100.f, 230.f, kRouteAlt + 20.f, 3, true},
+			{Step::MoveToLand, 100.f, 230.f, kRouteAlt + 20.f, 3, false},
 			{Step::Wait, 100.f, 230.f, kRouteAlt + 20.f, 3, false},
-			{Step::Land, 100.f, 230.f, kRouteAlt - 10.f, 3, true},
+			{Step::Land, 100.f, 230.f, kRouteAlt - 10.f, 3, false},
 		}
 	},
 	// On the leg to a rally point 20 m above the route, at the route altitude: no shortcut, it joins the route and climbs
@@ -663,15 +663,15 @@ static const RouteCase kRouteCases[] = {
 		"BranchOffLegBelowARallyPointAboveTheRoute", 101.f, 215.f, kRouteAlt, 3, {rallyPoint(100.f, 230.f, kRouteAlt + 20.f)}, 0.f, 30.f, {
 			{Step::Join, 101.f, 200.f, kRouteAlt, 3, false},
 			{Step::BranchOff, 100.f, 200.f, kRouteAlt + 50.f, 3, false},
-			{Step::MoveToLand, 100.f, 230.f, kRouteAlt + 50.f, 3, true},
-			{Step::Land, 100.f, 230.f, kRouteAlt + 20.f, 3, true},
+			{Step::MoveToLand, 100.f, 230.f, kRouteAlt + 50.f, 3, false},
+			{Step::Land, 100.f, 230.f, kRouteAlt + 20.f, 3, false},
 		}
 	},
 	// The same leg at the height the leg is flown: straight to the rally point.
 	{
 		"BranchOffLegAtARallyPointAboveTheRoute", 101.f, 215.f, kRouteAlt + 50.f, 3, {rallyPoint(100.f, 230.f, kRouteAlt + 20.f)}, 0.f, 30.f, {
-			{Step::MoveToLand, 100.f, 230.f, kRouteAlt + 50.f, 3, true},
-			{Step::Land, 100.f, 230.f, kRouteAlt + 20.f, 3, true},
+			{Step::MoveToLand, 100.f, 230.f, kRouteAlt + 50.f, 3, false},
+			{Step::Land, 100.f, 230.f, kRouteAlt + 20.f, 3, false},
 		}
 	},
 	// Joined on the leg where Return leaves the route: from the branch-in point on toward the branch-off point.
@@ -679,8 +679,8 @@ static const RouteCase kRouteCases[] = {
 		"JoinOnTheBranchOffLeg", 180.f, 190.f, kRouteAlt, 3, {rallyPoint(100.f, 230.f)}, 0.f, 30.f, {
 			{Step::Join, 180.f, 200.f, kRouteAlt, 3, false},
 			{Step::BranchOff, 100.f, 200.f, kRouteAlt, 3, false},
-			{Step::MoveToLand, 100.f, 230.f, kRouteAlt, 3, true},
-			{Step::Land, 100.f, 230.f, kHomeAlt, 3, true},
+			{Step::MoveToLand, 100.f, 230.f, kRouteAlt, 3, false},
+			{Step::Land, 100.f, 230.f, kHomeAlt, 3, false},
 		}
 	},
 	// Beside the third leg: back along the route to the rally point beside the first leg, left at item 0.
@@ -690,8 +690,8 @@ static const RouteCase kRouteCases[] = {
 			{Step::Route, 200.f, 200.f, kRouteAlt, 2, true},
 			{Step::Route, 200.f, 0.f, kRouteAlt, 1, true},
 			{Step::BranchOff, 100.f, 0.f, kRouteAlt, 0, false},
-			{Step::MoveToLand, 100.f, -30.f, kRouteAlt, 0, true},
-			{Step::Land, 100.f, -30.f, kHomeAlt, 0, true},
+			{Step::MoveToLand, 100.f, -30.f, kRouteAlt, 0, false},
+			{Step::Land, 100.f, -30.f, kHomeAlt, 0, false},
 		}
 	},
 	// 20 m below the first leg without rally points: a climb in place, then back to the takeoff point at Home.
@@ -699,9 +699,9 @@ static const RouteCase kRouteCases[] = {
 		"ReverseToTakeoffFromBelow", 60.f, 10.f, kRouteAlt - 20.f, 1, {}, 5.f, 30.f, {
 			{Step::Climb, 60.f, 10.f, kRouteAlt, 0, false},
 			{Step::Join, 60.f, 0.f, kRouteAlt, 0, false},
-			{Step::MoveToLand, 0.f, 0.f, kRouteAlt, 0, true},
+			{Step::MoveToLand, 0.f, 0.f, kRouteAlt, 0, false},
 			{Step::Wait, 0.f, 0.f, kHomeAlt + 30.f, 0, false},
-			{Step::Land, 0.f, 0.f, kHomeAlt, 0, true},
+			{Step::Land, 0.f, 0.f, kHomeAlt, 0, false},
 		}
 	},
 	// Beside the third leg without rally points: on to the mission landing, which lands without the delay.
@@ -709,39 +709,38 @@ static const RouteCase kRouteCases[] = {
 		"MissionLanding", 50.f, 210.f, kRouteAlt, 3, {}, 5.f, 30.f, {
 			{Step::Join, 50.f, 200.f, kRouteAlt, 3, false},
 			{Step::Route, 0.f, 200.f, kRouteAlt, 3, true},
-			{Step::MoveToLand, 0.f, 100.f, kRouteAlt, 4, true},
+			{Step::MoveToLand, 0.f, 100.f, kRouteAlt, 4, false},
 			{Step::Land, 0.f, 100.f, kHomeAlt, 4, true},
 		}
 	},
 	// On the leg from the branch-off point to the rally point: straight to it. The plan still names item 3.
 	{
 		"DirectToRallyPoint", 101.f, 215.f, kRouteAlt, 3, {rallyPoint(100.f, 230.f)}, 5.f, 30.f, {
-			{Step::MoveToLand, 100.f, 230.f, kRouteAlt, 3, true},
+			{Step::MoveToLand, 100.f, 230.f, kRouteAlt, 3, false},
 			{Step::Wait, 100.f, 230.f, kHomeAlt + 30.f, 3, false},
-			{Step::Land, 100.f, 230.f, kHomeAlt, 3, true},
+			{Step::Land, 100.f, 230.f, kHomeAlt, 3, false},
 		}
 	},
 	// Within NAV_ACC_RAD of a rally point beside the corner at item 2: it lands there, although its own leg ends at 2
 	// and the rally point leaves the route from the next leg.
 	{
 		"DirectToRallyPointFromAnotherLeg", 201.f, 198.f, kRouteAlt, 2, {rallyPoint(195.f, 205.f)}, 0.f, 30.f, {
-			{Step::Land, 195.f, 205.f, kHomeAlt, 2, true},
+			{Step::Land, 195.f, 205.f, kHomeAlt, 2, false},
 		}
 	},
 	// Already above the rally point: it waits there at once, without reporting an item reached.
 	{
 		"WaitsAtOnceAboveRallyPoint", 101.f, 226.f, kRouteAlt, 3, {rallyPoint(100.f, 230.f)}, 5.f, 30.f, {
 			{Step::Wait, 100.f, 230.f, kHomeAlt + 30.f, 3, false},
-			{Step::Land, 100.f, 230.f, kHomeAlt, 3, true},
+			{Step::Land, 100.f, 230.f, kHomeAlt, 3, false},
 		}
 	},
 	// With RTL_PLD_MD a precision landing follows the wait. Its touchdown completes Return, it does not wait again.
 	{
 		"PrecisionLandAfterTheWait", 101.f, 215.f, kRouteAlt, 3, {rallyPoint(100.f, 230.f)}, 5.f, 30.f, {
-			{Step::MoveToLand, 100.f, 230.f, kRouteAlt, 3, true},
+			{Step::MoveToLand, 100.f, 230.f, kRouteAlt, 3, false},
 			{Step::Wait, 100.f, 230.f, kHomeAlt + 30.f, 3, false},
-			{Step::PrecisionLand, 100.f, 230.f, kHomeAlt, 3, true},
-			{Step::Land, 100.f, 230.f, kHomeAlt, 3, true},
+			{Step::PrecisionLand, 100.f, 230.f, kHomeAlt, 3, false},
 		}, 1
 	},
 	// Above the mission landing, during its descent: lands there at once.
@@ -825,9 +824,9 @@ TEST_F(RtlRouteTest, StepIgnoresTheMissionTopic)
 // WHAT: after the last item of a loop it goes on to the item after the DO_JUMP, which keeps its repeat count.
 TEST_F(RtlRouteTest, RouteSkipsLoopsWithoutCountingThem)
 {
-	// The square mission with a DO_JUMP after item 2 back to item 1, once.
+	// The square mission with a DO_JUMP after item 2 back to item 1, one repeat already used.
 	std::vector<mission_item_s> items = squareMission();
-	items.insert(items.begin() + 3, makeDoJump(1, 1, 0));
+	items.insert(items.begin() + 3, makeDoJump(1, 2, 1));
 	RtlMissionSafePointFollow follower{&_navigator};
 	moveTo(200.f, 180.f, kRouteAlt);
 	const mission_s mission = loadRoute(items, {}, 2);
@@ -842,7 +841,37 @@ TEST_F(RtlRouteTest, RouteSkipsLoopsWithoutCountingThem)
 	EXPECT_EQ(FollowerPeer::index(follower), 4);
 	const mission_item_s *jump = _navigator.get_mission_route_cache().missionItem(3);
 	ASSERT_NE(jump, nullptr);
-	EXPECT_EQ(jump->do_jump_current_count, 0);
+	EXPECT_EQ(jump->do_jump_current_count, 1);
+
+	// A Return to the last mission item also leaves consumed repeats intact when it lands.
+	for (int step = 0; step < 5 && FollowerPeer::missionItem(follower).nav_cmd != NAV_CMD_IDLE; ++step) {
+		reachStep(follower);
+	}
+
+	ASSERT_EQ(FollowerPeer::missionItem(follower).nav_cmd, NAV_CMD_IDLE);
+	EXPECT_EQ(jump->do_jump_current_count, 1);
+	mission_item_s stored{};
+	ASSERT_TRUE(_dataman_client.readSync(DM_KEY_WAYPOINTS_OFFBOARD_0, 3, reinterpret_cast<uint8_t *>(&stored),
+					     sizeof(stored)));
+	EXPECT_EQ(stored.do_jump_current_count, 1);
+}
+
+TEST_F(RtlRouteTest, UploadedLandingWithAutocontinueDisabledCompletesReturn)
+{
+	auto items = squareMission();
+	items.back().autocontinue = false;
+	items.back().land_precision = 1;
+	moveTo(0.f, 100.f, kHomeAlt + 20.f);
+	RtlMissionSafePointFollow follower{&_navigator};
+	start(follower, loadRoute(items, {}, 4));
+
+	ASSERT_EQ(FollowerPeer::workItem(follower), WorkItemType::WORK_ITEM_TYPE_PRECISION_LAND);
+	uORB::SubscriptionData<mode_completed_s> completed{ORB_ID(mode_completed)};
+	reachStep(follower);
+
+	EXPECT_EQ(FollowerPeer::missionItem(follower).nav_cmd, NAV_CMD_IDLE);
+	ASSERT_TRUE(completed.update());
+	EXPECT_EQ(completed.get().nav_state, vehicle_status_s::NAVIGATION_STATE_AUTO_RTL);
 }
 
 namespace
@@ -1863,6 +1892,39 @@ INSTANTIATE_TEST_SUITE_P(
 	return std::string(param_info.param.test_name);
 });
 
+class RtlRouteLandingUploadTest : public RtlRouteReturnTest, public ::testing::WithParamInterface<bool> {};
+
+TEST_P(RtlRouteLandingUploadTest, TouchdownPreservesTheReplacementMission)
+{
+	moveTo(0.f, 100.f, kHomeAlt + 20.f);
+	auto items = squareMission();
+	items.back().land_precision = 1;
+	loadRoute(items, {}, 4);
+	_rtl.run(true);
+	ASSERT_TRUE(_rtl.follower().isDescending());
+	ASSERT_TRUE(_navigator.get_precland()->is_activated());
+
+	// A MAVLink upload starts its own cursor, including when its checksum matches the completed landing's mission.
+	const bool same_items = GetParam();
+
+	if (!same_items) {
+		items.resize(2);
+	}
+
+	const mission_s mission = loadRoute(items, {}, 0, same_items ? 31 : 32, DM_KEY_WAYPOINTS_OFFBOARD_1);
+	mission_result_s &result = *_navigator.get_mission_result();
+	result.seq_reached = -1;
+	reachStep();
+
+	EXPECT_EQ(FollowerPeer::missionItem(_rtl.follower()).nav_cmd, NAV_CMD_IDLE);
+	EXPECT_EQ(result.mission_id, mission.mission_id);
+	EXPECT_EQ(result.seq_reached, -1);
+	EXPECT_FALSE(result.finished);
+	EXPECT_FALSE(_navigator.get_precland()->is_activated());
+}
+
+INSTANTIATE_TEST_SUITE_P(DifferentAndIdenticalContents, RtlRouteLandingUploadTest, ::testing::Bool());
+
 // WHY: a Return that has its route keeps it. Replanning it every 2 s would start each time with a new join.
 // WHAT: without an upload, the retry interval passing does not restart the route; it publishes the route status again.
 TEST_F(RtlRouteReturnTest, RouteIsNotReplannedWithoutAnUpload)
@@ -1985,7 +2047,7 @@ INSTANTIATE_TEST_SUITE_P(
 	RTL,
 	RtlRouteGoalStepTest,
 	::testing::Values(
-		GoalStepCase{"MissionUploadDuringTheMove", 101.f, 215.f, 3, {rallyPoint(100.f, 230.f)}, NAN, 0.f, FollowerPeer::WorkItemType::WORK_ITEM_TYPE_MOVE_TO_LAND, MissionChange::Upload, {Step::MoveToLand, 100.f, 230.f, kRouteAlt, 3, true}, false},
+		GoalStepCase{"MissionUploadDuringTheMove", 101.f, 215.f, 3, {rallyPoint(100.f, 230.f)}, NAN, 0.f, FollowerPeer::WorkItemType::WORK_ITEM_TYPE_MOVE_TO_LAND, MissionChange::Upload, {Step::MoveToLand, 100.f, 230.f, kRouteAlt, 3, false}, false},
 		// The turn to the heading of a mission landing; the uploaded landing has none.
 		GoalStepCase{"MissionUploadDuringTheTurn", 50.f, 210.f, 3, {}, 1.5f, 0.f, FollowerPeer::WorkItemType::WORK_ITEM_TYPE_ALIGN_TO_LAND, MissionChange::Upload, {Step::Land, 0.f, 100.f, kHomeAlt, 4, true}, false},
 		GoalStepCase{"MissionUploadDuringTheWait", 101.f, 215.f, 3, {rallyPoint(100.f, 230.f)}, NAN, 5.f, FollowerPeer::WorkItemType::WORK_ITEM_TYPE_LAND_DELAY, MissionChange::Upload, {Step::Wait, 100.f, 230.f, kHomeAlt + 30.f, 3, false}, false},

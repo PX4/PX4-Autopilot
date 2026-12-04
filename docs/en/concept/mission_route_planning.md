@@ -286,8 +286,8 @@ It uses the precision landing setting of that item and does not wait `RTL_LAND_D
 - Return ignores `DO_JUMP` items: after the last item of a loop it flies on to the item after the jump, and the repeat counts do not change.
 - Speed changes, camera and gimbal commands of the mission are not applied again: Return flies at the default cruise speed, [MPC_XY_CRUISE](../advanced_config/parameter_reference.md#MPC_XY_CRUISE), which its time estimate also assumes.
 - The current mission item moves along with the route, so a later Mission resume continues from the last route item of the Return.
-  The branch-off point and the wait above the goal are not reported as reached items.
-  The move above a rally point and its landing report the route item the vehicle was flying toward when it left the route, although it did not fly there.
+  Return reports reached items for positions it flies on the route and for touchdown at the uploaded mission landing.
+  Touchdown completes Return even when the landing item has auto-continue disabled.
 - Selecting a mission item while Return is active does not change the route.
   The next route item Return reaches replaces the selection.
 

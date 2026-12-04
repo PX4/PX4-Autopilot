@@ -86,11 +86,16 @@ void RtlMissionSafePointFollow::planRoute(const mission_s &mission)
 	_plan_failure = planner.planRtlRoute(request, _plan);
 }
 
+bool RtlMissionSafePointFollow::matchesMissionSource(const mission_s &mission) const
+{
+	// The same mission uploaded again has the same checksum but moves to the other Dataman slot.
+	return mission.mission_id == _mission.mission_id && mission.mission_dataman_id == _mission.mission_dataman_id;
+}
+
 bool RtlMissionSafePointFollow::plannedOn(const mission_s &mission) const
 {
-	// The ids are checksums of the uploads. The same mission uploaded again moves to the other Dataman slot.
-	return (mission.mission_id == _mission.mission_id) && (mission.mission_dataman_id == _mission.mission_dataman_id)
-	       && (mission.safe_points_id == _mission.safe_points_id) && (mission.geofence_id == _mission.geofence_id);
+	return matchesMissionSource(mission) && mission.safe_points_id == _mission.safe_points_id
+	       && mission.geofence_id == _mission.geofence_id;
 }
 
 bool RtlMissionSafePointFollow::uploadLoaded(const mission_s &mission) const
@@ -150,6 +155,35 @@ void RtlMissionSafePointFollow::on_activation()
 bool RtlMissionSafePointFollow::isDescending() const
 {
 	return (_mission_type == MissionType::MISSION_TYPE_MISSION) && mission_route::isLandingCmd(_mission_item.nav_cmd);
+}
+
+void RtlMissionSafePointFollow::onMissionItemReached()
+{
+	if (!_land_detected_sub.get().landed) {
+		// A newer airborne report can arrive after Navigator's touchdown sample. Keep its landing in that case.
+		if (!isDescending()) {
+			finishReachedItem(_work_item_type == WorkItemType::WORK_ITEM_TYPE_DEFAULT);
+		}
+
+		return;
+	}
+
+	// LAND is reached on touchdown. Complete Return without advancing the mission cursor or resetting its jumps.
+	// A mission uploaded during the descent has its own progress, including an identical upload in the other slot.
+	mission_s uploaded{};
+	const bool same_mission = _mission_sub.copy(&uploaded) && matchesMissionSource(uploaded);
+
+	if (same_mission) {
+		if (_plan.goal_type == mission_route::GoalType::kMissionLand && isDescending()) {
+			set_mission_item_reached();
+		}
+
+		reportMissionFinishedLanded();
+	}
+
+	_work_item_type = WorkItemType::WORK_ITEM_TYPE_DEFAULT;
+	setEndOfMissionItems(same_mission);
+	_navigator->mode_completed(getNavigatorStateId());
 }
 
 bool RtlMissionSafePointFollow::isLanding()
@@ -227,8 +261,7 @@ bool RtlMissionSafePointFollow::setNextMissionItem()
 {
 	int32_t next_index{-1};
 
-	// Touchdown at the goal ends the Return, as the end of a mission.
-	if (_land_detected_sub.get().landed || !findAdjacentRouteIndex(_mission.current_seq, next_index)) {
+	if (!findAdjacentRouteIndex(_mission.current_seq, next_index)) {
 		return false;
 	}
 
