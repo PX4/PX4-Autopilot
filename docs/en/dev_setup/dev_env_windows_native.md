@@ -31,7 +31,7 @@ Other targets may build, but have not been tested.
 
 ## Get the Source Code
 
-Clone the repository into a short path with only ASCII characters, such as `C:\px4`:
+Clone the repository into a short path, such as `C:\px4`:
 
 ```powershell
 git clone https://github.com/PX4/PX4-Autopilot.git C:\px4
@@ -39,7 +39,7 @@ cd C:\px4
 ```
 
 The build creates paths of up to about 175 characters below the source folder, and many Windows tools fail on paths longer than 260 characters.
-Gazebo doesn't start from a path with other characters, such as `ë` or `ł` (see [Known Limitations](#known-limitations)).
+A path with characters that aren't ASCII, such as `ë` or `ł`, needs Windows 10 version 1903 or later.
 
 The build fetches the Git submodules it needs by itself.
 Cloning with `--recursive` also works, but downloads much more.
@@ -166,9 +166,9 @@ Like `px4.exe`, these need the Gazebo libraries from the Pixi environment, so fi
   On Windows, this can crash the Gazebo server when a vehicle is spawned into a running simulation.
   PX4 therefore starts Gazebo with its vehicle already in the world, and [several vehicles](#run-several-vehicles) need a world file that contains all of them.
   A vehicle that PX4 spawns into a Gazebo you started yourself (`PX4_GZ_STANDALONE`) is affected too.
-- Gazebo reads file paths in the Windows ANSI code page, while PX4 and its startup scripts pass them on in UTF-8.
-  From a source folder whose path contains characters that aren't ASCII, Gazebo therefore doesn't find its world file, or stops at startup.
-  PX4 itself handles such paths on Windows 10 version 1903 or later.
+- PX4 and the Gazebo it starts use UTF-8 as their code page, which Windows supports from Windows 10 version 1903.
+  On older versions, the path of the source folder must contain only ASCII characters.
+  A Gazebo that you start yourself with `gz sim` runs in the environment's own Ruby, which reads paths in the Windows ANSI code page.
 - Modules that don't build on Windows yet are disabled in `boards/px4/sitl/windows.px4board`: `zenoh`, `dyn` and `dyn_hello`.
   For ROS 2, use uXRCE-DDS, which PX4 starts by default.
 - The uXRCE-DDS client (`uxrce_dds_client`) has no serial transport on Windows.
@@ -186,7 +186,7 @@ Like `px4.exe`, these need the Gazebo libraries from the Pixi environment, so fi
 | `Git for Windows (sh.exe) was not found.`                                                                       | Install Git for Windows, or set `PX4_SH` to the full path of a POSIX `sh.exe`.                                                 |
 | `pixi was not found.`                                                                                           | Install Pixi, or set `PIXI_EXE` to the full path of `pixi.exe`.                                                                |
 | A build error about a path that can't be found                                                                  | Clone the source again into a shorter path, such as `C:\px4`.                                                                  |
-| `Timed out waiting for Gazebo world`, after `Could not resolve file` or a stack trace through `gz::common::cwd` | The path of the source folder contains characters that aren't ASCII: clone the source again into a path such as `C:\px4`.      |
+| `Timed out waiting for Gazebo world`, after `Could not resolve file` or a stack trace through `gz::common::cwd` | The source path has characters that aren't ASCII, which need Windows 10 version 1903 or later: clone it again into `C:\px4`.   |
 | A dialog saying that `gz-transport13.dll` (or another DLL) was not found                                        | Load the environment first: `. .\Tools\setup\windows\px4_windows.ps1 env`.                                                     |
 | `DynamicFactory(): Unable to parse descriptor set`                                                              | Harmless: Gazebo's gz-msgs library prints it on Windows unless `GZ_MSGS_INSTALL_PREFIX` is set, which `px4_windows.ps1` does.  |
 | The `MAVLink` check of `test` is skipped                                                                        | Another program, usually _QGroundControl_, uses UDP port 14550: close it.                                                      |
