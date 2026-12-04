@@ -19,6 +19,7 @@
 #include <dirent.h>
 #include <fcntl.h>
 #include <libgen.h>
+#include <locale.h>
 #include <poll.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -51,17 +52,28 @@ HANDLE os_handle(int fd)
 	return reinterpret_cast<HANDLE>(_get_osfhandle(fd));
 }
 
-std::wstring widen(const char *utf8)
+std::wstring widen(const char *text, UINT code_page = CP_UTF8)
 {
-	const int length = MultiByteToWideChar(CP_UTF8, 0, utf8, -1, nullptr, 0);
+	const int length = MultiByteToWideChar(code_page, 0, text, -1, nullptr, 0);
 
 	if (length <= 0) {
 		return std::wstring();
 	}
 
 	std::wstring wide(static_cast<size_t>(length - 1), L'\0');
-	MultiByteToWideChar(CP_UTF8, 0, utf8, -1, &wide[0], length);
+	MultiByteToWideChar(code_page, 0, text, -1, &wide[0], length);
 	return wide;
+}
+
+// The code page in which the C runtime reads file names: UTF-8 with a UTF-8
+// locale, else the ANSI (or OEM) code page.
+UINT crt_file_name_code_page()
+{
+	if (___lc_codepage_func() == CP_UTF8) {
+		return CP_UTF8;
+	}
+
+	return AreFileApisANSI() ? CP_ACP : CP_OEMCP;
 }
 
 void narrow(const wchar_t *wide, char *out, size_t out_size)
@@ -77,6 +89,9 @@ int set_errno_from_win32(DWORD error)
 	case ERROR_FILE_NOT_FOUND:
 	case ERROR_PATH_NOT_FOUND:
 	case ERROR_INVALID_NAME:
+	case ERROR_INVALID_DRIVE:
+	case ERROR_BAD_NETPATH:
+	case ERROR_BAD_NET_NAME:
 		errno = ENOENT;
 		break;
 
@@ -96,9 +111,36 @@ int set_errno_from_win32(DWORD error)
 		break;
 
 	case ERROR_SHARING_VIOLATION:
-		// Another descriptor has the file open (POSIX allows EBUSY for a file
-		// that is in use, for example in rename() and unlink())
+		// Another program has the file open without sharing that access (the
+		// layer's open() shares all of it). POSIX allows EBUSY for a file
+		// that is in use, for example in rename() and unlink().
 		errno = EBUSY;
+		break;
+
+	case ERROR_TOO_MANY_OPEN_FILES:
+		errno = EMFILE;
+		break;
+
+	case ERROR_DISK_FULL:
+	case ERROR_HANDLE_DISK_FULL:
+		errno = ENOSPC;
+		break;
+
+	case ERROR_FILENAME_EXCED_RANGE:
+		errno = ENAMETOOLONG;
+		break;
+
+	case ERROR_INVALID_PARAMETER:
+		errno = EINVAL;
+		break;
+
+	case ERROR_NOT_ENOUGH_MEMORY:
+	case ERROR_OUTOFMEMORY:
+		errno = ENOMEM;
+		break;
+
+	case ERROR_WRITE_PROTECT:
+		errno = EROFS;
 		break;
 
 	case ERROR_INVALID_HANDLE:
@@ -746,6 +788,244 @@ int flock(int fd, int operation)
 
 // files
 
+namespace
+{
+
+// open() as the C runtime's, but sharing deletion as well as reading and
+// writing (FILE_SHARE_DELETE): the C runtime shares only those two, so while
+// PX4 had a file open, nothing could rename or delete it, which POSIX allows.
+// Current Windows then deletes such a file with POSIX semantics on NTFS: the
+// name goes at once, and descriptors that have the file open keep it. Flags
+// that PX4 does not use (Unicode text, temporary files, access hints) are left
+// to the C runtime.
+int open_file(const char *path, int flags, int mode)
+{
+	if (path == nullptr) {
+		errno = EINVAL;
+		return -1;
+	}
+
+	constexpr int crt_flags = _O_WTEXT | _O_U16TEXT | _O_U8TEXT | _O_TEMPORARY | _O_SHORT_LIVED | _O_OBTAIN_DIR
+				  | _O_SEQUENTIAL | _O_RANDOM;
+
+	if (flags & crt_flags) {
+		int fd = -1;
+		_sopen_s(&fd, path, flags, _SH_DENYNO, mode & (_S_IREAD | _S_IWRITE));
+		return fd;
+	}
+
+	DWORD access = GENERIC_READ;
+
+	switch (flags & (_O_RDONLY | _O_WRONLY | _O_RDWR)) {
+	case _O_RDONLY:
+		access = GENERIC_READ;
+		break;
+
+	case _O_WRONLY:
+		access = GENERIC_WRITE;
+		break;
+
+	case _O_RDWR:
+		access = GENERIC_READ | GENERIC_WRITE;
+		break;
+
+	default:
+		errno = EINVAL;
+		return -1;
+	}
+
+	// as in the C runtime, _O_EXCL without _O_CREAT is ignored
+	DWORD disposition = OPEN_EXISTING;
+
+	switch (flags & (_O_CREAT | _O_EXCL | _O_TRUNC)) {
+	case _O_CREAT:
+		disposition = OPEN_ALWAYS;
+		break;
+
+	case _O_CREAT | _O_EXCL:
+	case _O_CREAT | _O_EXCL | _O_TRUNC:
+		disposition = CREATE_NEW;
+		break;
+
+	case _O_TRUNC:
+	case _O_TRUNC | _O_EXCL:
+		disposition = TRUNCATE_EXISTING;
+		break;
+
+	case _O_CREAT | _O_TRUNC:
+		disposition = CREATE_ALWAYS;
+		break;
+
+	default:
+		break;
+	}
+
+	// a new file that the mode lets nobody write is read-only (PX4 sets no umask)
+	const DWORD attributes = (flags & _O_CREAT) && !(mode & _S_IWRITE) ? FILE_ATTRIBUTE_READONLY : FILE_ATTRIBUTE_NORMAL;
+	SECURITY_ATTRIBUTES security{sizeof(security), nullptr, (flags & _O_NOINHERIT) ? FALSE : TRUE};
+	HANDLE handle = CreateFileW(widen(path, crt_file_name_code_page()).c_str(), access,
+				    FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, &security, disposition, attributes, nullptr);
+
+	if (handle == INVALID_HANDLE_VALUE) {
+		return set_errno_from_win32(GetLastError());
+	}
+
+	// binary, unless text is asked for or is the default (process.cpp makes binary the default)
+	int text = flags & _O_TEXT;
+
+	if (!(flags & (_O_TEXT | _O_BINARY))) {
+		int default_mode = _O_BINARY;
+		_get_fmode(&default_mode);
+		text = default_mode == _O_BINARY ? 0 : _O_TEXT;
+	}
+
+	const int fd = _open_osfhandle(reinterpret_cast<intptr_t>(handle), (flags & (_O_APPEND | _O_NOINHERIT)) | text);
+
+	if (fd < 0) {
+		const int error = errno;
+		CloseHandle(handle);
+		errno = error;
+	}
+
+	return fd;
+}
+
+// open() and _open() in C, and open() in C++ (oldnames.lib makes open() an alias of _open())
+int open_variadic(const char *path, int flags, ...)
+{
+	int mode = 0;
+
+	if (flags & _O_CREAT) {
+		va_list args;
+		va_start(args, flags);
+		mode = va_arg(args, int);
+		va_end(args);
+	}
+
+	return open_file(path, flags, mode);
+}
+
+// _open() and _sopen() in C++: <io.h> defines them inline, on _sopen_dispatch()
+errno_t sopen_dispatch(const char *path, int flags, int share, int mode, int *fd, int secure)
+{
+	(void)secure; // 0 from <io.h>: the mode is not checked
+
+	if (fd == nullptr) {
+		errno = EINVAL;
+		return EINVAL;
+	}
+
+	if (share != _SH_DENYNO) {
+		// a sharing mode that denies access is the C runtime's to apply
+		return _sopen_s(fd, path, flags, share, mode & (_S_IREAD | _S_IWRITE));
+	}
+
+	*fd = open_file(path, flags, mode);
+	return *fd < 0 ? errno : 0;
+}
+
+// fopen() on open_file(), so that streams share deletion too. Modes other than
+// r, w or a, with +, b, t, x and e (glibc's: not inherited), are the C runtime's.
+FILE *open_stream(const char *path, const char *mode)
+{
+	if (path == nullptr || mode == nullptr) {
+		errno = EINVAL;
+		return nullptr;
+	}
+
+	int flags = 0;
+
+	switch (mode[0]) {
+	case 'r':
+		flags = _O_RDONLY;
+		break;
+
+	case 'w':
+		flags = _O_WRONLY | _O_CREAT | _O_TRUNC;
+		break;
+
+	case 'a':
+		flags = _O_WRONLY | _O_CREAT | _O_APPEND;
+		break;
+
+	default:
+		errno = EINVAL;
+		return nullptr;
+	}
+
+	bool update = false;
+	char translation = '\0';
+
+	for (const char *c = mode + 1; *c != '\0'; c++) {
+		switch (*c) {
+		case '+':
+			update = true;
+			break;
+
+		case 'b':
+			flags |= _O_BINARY;
+			translation = 'b';
+			break;
+
+		case 't':
+			flags |= _O_TEXT;
+			translation = 't';
+			break;
+
+		case 'x':
+			flags |= _O_EXCL;
+			break;
+
+		case 'e':
+			flags |= _O_NOINHERIT;
+			break;
+
+		default:
+			return _fsopen(path, mode, _SH_DENYNO);
+		}
+	}
+
+	// the mode that _fdopen() takes: r, w or a, then + and b or t
+	char stream_mode[4] = {mode[0]};
+	size_t length = 1;
+
+	if (update) {
+		flags = (flags & ~_O_WRONLY) | _O_RDWR;
+		stream_mode[length++] = '+';
+	}
+
+	if (translation != '\0') {
+		stream_mode[length++] = translation;
+	}
+
+	const int fd = open_file(path, flags, _S_IREAD | _S_IWRITE);
+
+	if (fd < 0) {
+		return nullptr;
+	}
+
+	FILE *stream = _fdopen(fd, stream_mode);
+
+	if (stream == nullptr) {
+		const int error = errno;
+		_close(fd);
+		errno = error;
+	}
+
+	return stream;
+}
+
+} // namespace
+
+// The C runtime's open() and fopen() open files without FILE_SHARE_DELETE. As
+// with __imp_rename below, these definitions take the place of the entries of
+// the C runtime's import library, so that every caller in the program opens
+// files with open_file(): open() and _open(), the inline _open() and _sopen()
+// of C++, and fopen().
+extern "C" int (*__imp__open)(const char *, int, ...) = open_variadic;
+extern "C" errno_t (*__imp__sopen_dispatch)(const char *, int, int, int, int *, int) = sopen_dispatch;
+extern "C" FILE *(*__imp_fopen)(const char *, const char *) = open_stream;
+
 int fsync(int fd)
 {
 	return _commit(fd);
@@ -770,7 +1050,7 @@ int ftruncate(int fd, off_t length)
 
 int truncate(const char *path, off_t length)
 {
-	const int fd = _open(path, _O_RDWR | _O_BINARY);
+	const int fd = open_file(path, _O_RDWR | _O_BINARY, 0);
 
 	if (fd < 0) {
 		return -1;
@@ -970,9 +1250,56 @@ int link(const char *oldpath, const char *newpath)
 namespace
 {
 
-// rename() with POSIX semantics: an existing file at newpath is replaced, and
-// so is an empty directory when oldpath is a directory. The C runtime's
-// rename() fails with EACCES when newpath exists.
+// FileRenameInfoEx (Windows 10 1607), which <minwinbase.h> declares only for
+// NTDDI_VERSION >= NTDDI_WIN10_RS1
+constexpr FILE_INFO_BY_HANDLE_CLASS file_rename_info_ex = static_cast<FILE_INFO_BY_HANDLE_CLASS>(22);
+
+// A rename with POSIX semantics (NTFS, Windows 10 1607 and later), which
+// replaces newpath even while it is open: descriptors that have it open keep
+// the file they opened.
+bool rename_posix_semantics(const std::wstring &from, const std::wstring &to)
+{
+	// the new name as a full path, since the rename is relative to no directory
+	const DWORD size = GetFullPathNameW(to.c_str(), 0, nullptr, nullptr);
+
+	if (size == 0) {
+		return false;
+	}
+
+	std::wstring target(size, L'\0');
+	const DWORD length = GetFullPathNameW(to.c_str(), size, &target[0], nullptr);
+
+	if (length == 0 || length >= size) {
+		return false;
+	}
+
+	target.resize(length);
+
+	HANDLE handle = CreateFileW(from.c_str(), DELETE | SYNCHRONIZE, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+				    nullptr, OPEN_EXISTING, FILE_FLAG_OPEN_REPARSE_POINT | FILE_FLAG_BACKUP_SEMANTICS, nullptr);
+
+	if (handle == INVALID_HANDLE_VALUE) {
+		return false;
+	}
+
+	// FILE_RENAME_INFO ends in the new name, of FileNameLength bytes
+	const DWORD name_bytes = static_cast<DWORD>(target.size() * sizeof(wchar_t));
+	std::vector<std::uint64_t> storage((sizeof(FILE_RENAME_INFO) + name_bytes + 7) / 8);
+	FILE_RENAME_INFO *info = reinterpret_cast<FILE_RENAME_INFO *>(storage.data());
+	info->Flags = FILE_RENAME_FLAG_REPLACE_IF_EXISTS | FILE_RENAME_FLAG_POSIX_SEMANTICS;
+	info->RootDirectory = nullptr;
+	info->FileNameLength = name_bytes;
+	memcpy(info->FileName, target.data(), name_bytes);
+	const bool renamed = SetFileInformationByHandle(handle, file_rename_info_ex, info,
+			     static_cast<DWORD>(storage.size() * sizeof(std::uint64_t))) != FALSE;
+	CloseHandle(handle);
+	return renamed;
+}
+
+// rename() with POSIX semantics: an existing file at newpath is replaced, also
+// while it is open, and so is an empty directory when oldpath is a directory.
+// The C runtime's rename() fails with EACCES when newpath exists. As
+// open_file(), it reads names as the C runtime does.
 int posix_rename(const char *oldpath, const char *newpath)
 {
 	if (oldpath == nullptr || newpath == nullptr) {
@@ -980,8 +1307,8 @@ int posix_rename(const char *oldpath, const char *newpath)
 		return -1;
 	}
 
-	const std::wstring from = widen(oldpath);
-	const std::wstring to = widen(newpath);
+	const std::wstring from = widen(oldpath, crt_file_name_code_page());
+	const std::wstring to = widen(newpath, crt_file_name_code_page());
 
 	if (MoveFileExW(from.c_str(), to.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_COPY_ALLOWED)) {
 		return 0;
@@ -1014,6 +1341,13 @@ int posix_rename(const char *oldpath, const char *newpath)
 	} else if (from_is_directory && to_attributes != INVALID_FILE_ATTRIBUTES) {
 		errno = ENOTDIR;
 		return -1;
+
+	} else if (error == ERROR_ACCESS_DENIED && from_attributes != INVALID_FILE_ATTRIBUTES
+		   && to_attributes != INVALID_FILE_ATTRIBUTES) {
+		// MoveFileEx does not replace a file that is open
+		if (rename_posix_semantics(from, to)) {
+			return 0;
+		}
 	}
 
 	return set_errno_from_win32(error);
@@ -1128,7 +1462,7 @@ int mkstemp(char *template_name)
 			bits /= 36;
 		}
 
-		const int fd = _open(template_name, _O_CREAT | _O_EXCL | _O_RDWR | _O_BINARY, _S_IREAD | _S_IWRITE);
+		const int fd = open_file(template_name, _O_CREAT | _O_EXCL | _O_RDWR | _O_BINARY, _S_IREAD | _S_IWRITE);
 
 		if (fd >= 0 || errno != EEXIST) {
 			return fd;

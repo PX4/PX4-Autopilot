@@ -2572,6 +2572,62 @@ void test_files()
 	stat(fopen_path.c_str(), &status);
 	CHECK("fopen(\"w\") is binary: no newline translation", status.st_size == 4, "size %ld", static_cast<long>(status.st_size));
 
+	file = fopen(fopen_path.c_str(), "a");
+	fputs("c", file);
+	fclose(file);
+	CHECK("fopen(\"a\") appends", read_file(fopen_path) == "a\nb\nc", "holds '%s'", read_file(fopen_path).c_str());
+
+	file = fopen(fopen_path.c_str(), "r+b");
+	char first[2] = {};
+	const bool updated = file != nullptr && fread(first, 1, 1, file) == 1 && fseek(file, 0, SEEK_SET) == 0
+			     && fputc('A', file) == 'A';
+
+	if (file != nullptr) {
+		fclose(file);
+	}
+
+	CHECK("fopen(\"r+b\") reads and writes", updated && first[0] == 'a' && read_file(fopen_path) == "A\nb\nc", "holds '%s'",
+	      read_file(fopen_path).c_str());
+
+	const std::string text_path = path_in_work("text.txt");
+	file = fopen(text_path.c_str(), "wt");
+	fputs("a\n", file);
+	fclose(file);
+	CHECK("fopen(\"wt\") translates newlines", read_file(text_path) == "a\r\n", "holds %zu bytes",
+	      read_file(text_path).size());
+	unlink(text_path.c_str());
+
+	errno = 0;
+	file = fopen(fopen_path.c_str(), "wx");
+	CHECK("fopen(\"wx\") of an existing file fails with EEXIST", file == nullptr && errno == EEXIST, "errno %d", errno);
+
+	errno = 0;
+	file = fopen(path_in_work("missing").c_str(), "r");
+	CHECK("fopen(\"r\") of a missing file fails with ENOENT", file == nullptr && errno == ENOENT, "errno %d", errno);
+
+	errno = 0;
+	const int missing_fd = open(path_in_work("missing").c_str(), O_RDONLY);
+	CHECK("open() of a missing file fails with ENOENT", missing_fd == -1 && errno == ENOENT, "returned %d, errno %d",
+	      missing_fd, errno);
+
+	const int emptied = open(fopen_path.c_str(), O_WRONLY | O_TRUNC);
+	fstat(emptied, &status);
+	close(emptied);
+	CHECK("open(O_TRUNC) empties the file", emptied >= 0 && status.st_size == 0, "size %ld",
+	      static_cast<long>(status.st_size));
+
+	const std::string read_only = path_in_work("read_only");
+	const int read_only_fd = open(read_only.c_str(), O_WRONLY | O_CREAT | O_EXCL, 0444);
+	const int read_only_written = write(read_only_fd, "r", 1);
+	close(read_only_fd);
+	errno = 0;
+	const int writable = access(read_only.c_str(), W_OK);
+	CHECK("open(O_CREAT) with mode 0444 makes a read-only file, which the new descriptor writes",
+	      read_only_fd >= 0 && read_only_written == 1 && writable == -1 && errno == EACCES && read_file(read_only) == "r",
+	      "returned %d, wrote %d, access %d", read_only_fd, read_only_written, writable);
+	chmod(read_only.c_str(), 0644);
+	unlink(read_only.c_str());
+
 	const std::string from = path_in_work("rename_from");
 	const std::string to = path_in_work("rename_to");
 	write_file(from, "new");
@@ -2615,19 +2671,64 @@ void test_files()
 	      "returned %d, errno %d", renamed_file_onto_dir, errno);
 	unlink(fresh.c_str());
 
+	// the layer opens files sharing deletion: a file can be renamed, replaced
+	// and unlinked while it is open, and the descriptors keep the file
 	write_file(from, "open");
 	const int open_from = open(from.c_str(), O_RDONLY);
-	errno = 0;
 	const int renamed_open = rename(from.c_str(), to.c_str());
 	const int renamed_open_errno = errno;
+	char open_buffer[8] = {};
+	const int open_read = read(open_from, open_buffer, sizeof(open_buffer));
 	close(open_from);
-	KNOWN("rename() of an open file", renamed_open == 0, "fails with errno %d: Windows keeps an open file's name",
-	      renamed_open_errno);
+	CHECK("rename() of an open file", renamed_open == 0 && read_file(to) == "open" && access(from.c_str(), F_OK) == -1
+	      && open_read == 4 && memcmp(open_buffer, "open", 4) == 0, "returned %d, errno %d, read %d", renamed_open,
+	      renamed_open_errno, open_read);
 
-	if (renamed_open != 0) {
-		CHECK("rename() of an open file fails with EBUSY", renamed_open_errno == EBUSY, "errno %d", renamed_open_errno);
-	}
+	write_file(from, "new");
+	const int open_target = open(to.c_str(), O_RDONLY);
+	const int replaced_open = rename(from.c_str(), to.c_str());
+	const int replaced_open_errno = errno;
+	char target_buffer[8] = {};
+	const int target_read = read(open_target, target_buffer, sizeof(target_buffer));
+	close(open_target);
+	CHECK("rename() onto an open file replaces it, and the descriptor keeps the old file",
+	      replaced_open == 0 && read_file(to) == "new" && target_read == 4 && memcmp(target_buffer, "open", 4) == 0,
+	      "returned %d, errno %d, read %d", replaced_open, replaced_open_errno, target_read);
 
+	FILE *stream = fopen(from.c_str(), "w");
+	const bool stream_written = stream != nullptr && fputs("stream", stream) >= 0 && fflush(stream) == 0;
+	const int stream_renamed = rename(from.c_str(), to.c_str());
+	const int stream_unlinked = unlink(to.c_str());
+	const int stream_errno = errno;
+	const bool stream_closed = stream != nullptr && fputs(" on", stream) >= 0 && fclose(stream) == 0;
+	CHECK("a file open with fopen() can be renamed and unlinked", stream_written && stream_renamed == 0
+	      && stream_unlinked == 0 && stream_closed && access(to.c_str(), F_OK) == -1, "rename %d, unlink %d, errno %d",
+	      stream_renamed, stream_unlinked, stream_errno);
+
+	write_file(from, "crt");
+	const int crt_fd = _open(from.c_str(), _O_RDONLY | _O_BINARY);
+	const int crt_renamed = rename(from.c_str(), to.c_str());
+	const int crt_errno = errno;
+	close(crt_fd);
+	CHECK("a file open with _open() can be renamed", crt_fd >= 0 && crt_renamed == 0 && read_file(to) == "crt",
+	      "returned %d, rename %d, errno %d", crt_fd, crt_renamed, crt_errno);
+
+	// another program's handle that does not share deletion keeps the name
+	write_file(from, "held");
+	HANDLE held = CreateFileW(widen(from).c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_EXISTING,
+				  FILE_ATTRIBUTE_NORMAL, nullptr);
+	errno = 0;
+	const int renamed_held = rename(from.c_str(), to.c_str());
+	const int renamed_held_errno = errno;
+	errno = 0;
+	const int unlinked_held = unlink(from.c_str());
+	const int unlinked_held_errno = errno;
+	CloseHandle(held);
+	CHECK("rename() of a file that another program holds without sharing deletion fails with EBUSY",
+	      held != INVALID_HANDLE_VALUE && renamed_held == -1 && renamed_held_errno == EBUSY, "returned %d, errno %d",
+	      renamed_held, renamed_held_errno);
+	CHECK("unlink() of it fails", unlinked_held == -1 && access(from.c_str(), F_OK) == 0, "returned %d, errno %d",
+	      unlinked_held, unlinked_held_errno);
 	unlink(from.c_str());
 	unlink(to.c_str());
 
@@ -2639,13 +2740,17 @@ void test_files()
 	errno = 0;
 	const int unlinked_open = unlink(to.c_str());
 	const int unlink_errno = errno;
+	const bool name_gone = access(to.c_str(), F_OK) == -1;
+	// with POSIX semantics, a new file can take the name at once
+	const bool name_reused = name_gone && write_file(to, "other") && read_file(to) == "other";
+	char unlinked_buffer[8] = {};
+	const int unlinked_read = read(open_fd, unlinked_buffer, sizeof(unlinked_buffer));
 	close(open_fd);
-	KNOWN("unlink() of an open file", unlinked_open == 0, "fails with errno %d: Windows keeps an open file's name",
-	      unlink_errno);
-
-	if (unlinked_open != 0) {
-		unlink(to.c_str());
-	}
+	CHECK("unlink() of an open file, whose descriptor keeps the file", unlinked_open == 0 && unlinked_read == 1
+	      && unlinked_buffer[0] == 'n', "returned %d, errno %d, read %d", unlinked_open, unlink_errno, unlinked_read);
+	KNOWN("unlink() of an open file frees its name at once", name_reused,
+	      "the file system keeps the name until the file is closed (POSIX deletion needs NTFS)");
+	unlink(to.c_str());
 
 	CHECK("unlink()", unlink(path.c_str()) == 0 && access(path.c_str(), F_OK) == -1, "errno %d", errno);
 }
