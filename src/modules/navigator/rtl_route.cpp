@@ -49,11 +49,6 @@
 #include <px4_platform_common/events.h>
 #include <systemlib/mavlink_log.h>
 
-using namespace time_literals;
-
-// The same interval as the evaluation before Return starts.
-static constexpr hrt_abstime ROUTE_EVALUATION_INTERVAL{2_s};
-
 void RTL::selectRoute(ReturnSelection &selection)
 {
 	const vehicle_status_s &vehicle_status = _vehicle_status_sub.get();
@@ -85,7 +80,7 @@ void RTL::updateRoute()
 	// Idle on the ground, Return stays there, also if the land detector then reports a takeoff. Example: a vehicle
 	// lifted by hand.
 	const bool on_ground = _navigator->get_land_detected()->landed || follower.isIdle();
-	const bool evaluation_due = hrt_elapsed_time(&_route_status_time) > ROUTE_EVALUATION_INTERVAL;
+	const bool evaluation_due = hrt_elapsed_time(&_route_status_time) > RTL_REPLAN_INTERVAL;
 
 	// In the air, an upload replans at once, also above the goal, until the final descent. While the upload still
 	// loads, that plan fails and Return holds: the vehicle does not fly on along a replaced route.

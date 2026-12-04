@@ -118,6 +118,8 @@ private:
 	 */
 	bool reverseIsFurther() const;
 
+	static constexpr hrt_abstime RTL_REPLAN_INTERVAL{2_s};
+
 	/** rtl_status.safe_point_index if no rally point was chosen */
 	static constexpr uint8_t RTL_STATUS_NO_SAFE_POINT{UINT8_MAX};
 	static_assert(DM_KEY_SAFE_POINTS_MAX < RTL_STATUS_NO_SAFE_POINT,

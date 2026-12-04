@@ -71,8 +71,6 @@ static constexpr int RTL_TYPE_HOME_OR_SAFE_POINT_DIRECT = 6;
 static constexpr int RTL_TYPE_ROUTE_SAFE_POINT = 7;
 #endif // CONFIG_NAVIGATOR_FULL_MISSION_CACHE_SIZE
 
-static constexpr hrt_abstime RTL_REPLAN_INTERVAL{2_s};
-
 
 RTL::RTL(Navigator *navigator) :
 	NavigatorMode(navigator, vehicle_status_s::NAVIGATION_STATE_AUTO_RTL),
