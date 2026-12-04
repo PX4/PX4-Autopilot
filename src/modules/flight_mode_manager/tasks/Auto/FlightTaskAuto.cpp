@@ -137,8 +137,8 @@ FlightTaskAuto::LandGroundSource FlightTaskAuto::_evaluateHeightAboveGround()
 
 	const landing_target_pose_s *target = &_landing_target_pose_sub.get();
 
-	// a pose older than the current local origin is expressed relative to the previous one
-	const bool target_uses_current_origin = (lpos->ref_timestamp > 0) && (target->timestamp >= lpos->ref_timestamp);
+	// a pose older than the current global origin may be relative to a previous one, without origin (0) any pose is local
+	const bool target_uses_current_origin = (target->timestamp >= lpos->ref_timestamp);
 
 	// the landing target and the landing waypoint are only trusted below the vehicle
 	if (enabled(LandGroundSource::kLandingTarget) && target->abs_pos_valid && target_uses_current_origin
