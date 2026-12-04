@@ -97,7 +97,7 @@ The test brings its own stand-in ground station, which needs UDP port 14550.
    .\Tools\setup\windows\px4_windows.ps1 run gz_x500
    ```
 
-   This builds PX4 and the Gazebo plugins if needed, starts Gazebo with the default world, spawns the x500 quadcopter, and starts PX4 with its shell (`pxh>`).
+   This builds PX4 and the Gazebo plugins if needed, starts Gazebo with the default world and the x500 quadcopter, and starts PX4 with its shell (`pxh>`).
 
 1. At the `pxh>` prompt, enter `commander takeoff`.
    The vehicle climbs to 2.5 m and hovers.
@@ -119,6 +119,36 @@ SIH simulates the vehicle inside PX4, without Gazebo:
 .\Tools\setup\windows\px4_windows.ps1 run sihsim_quadx
 ```
 
+## Run Several Vehicles
+
+On Linux, each additional PX4 instance spawns its vehicle into the running Gazebo (see [Multi-Vehicle Simulation](../sim_gazebo_gz/multi_vehicle_simulation.md)).
+On Windows, a vehicle spawned into a running Gazebo often crashes Gazebo (see [Known Limitations](#known-limitations)).
+Instead, put all the vehicles into the world file, and start each PX4 instance so that it attaches to its vehicle:
+
+1. Copy `Tools\simulation\gz\worlds\default.sdf` to a new file in the same folder, such as `two_x500.sdf`.
+1. In the copy, give the world the name of the file: `<world name="two_x500">`.
+1. Just before `</world>`, add the vehicles, each with its own name and position:
+
+   ```xml
+   <include><name>x500_0</name><uri>model://x500</uri><pose>0 0 0 0 0 0</pose></include>
+   <include><name>x500_1</name><uri>model://x500</uri><pose>0 1 0 0 0 0</pose></include>
+   ```
+
+1. In a terminal, start the first instance, which also starts Gazebo:
+
+   ```powershell
+   . .\Tools\setup\windows\px4_windows.ps1 env
+   $env:GZ_IP = '127.0.0.1'
+   $env:PX4_SYS_AUTOSTART = 4001
+   $env:PX4_GZ_WORLD = 'two_x500'
+   $env:PX4_GZ_MODEL_NAME = 'x500_0'
+   .\build\px4_sitl_windows\bin\px4.exe -i 0
+   ```
+
+1. In a second terminal, start the second instance the same way, but with `$env:PX4_GZ_MODEL_NAME = 'x500_1'` and `-i 1`.
+
+As on Linux, each instance has its own MAVLink system ID (the instance number plus one) and its own UDP ports.
+
 ## Send Commands from Another Terminal
 
 While PX4 runs, each `px4-<command>.exe` sends its command to it.
@@ -131,23 +161,33 @@ Like `px4.exe`, these need the Gazebo libraries from the Pixi environment, so fi
 
 ## Known Limitations
 
+- Gazebo's console logging (in gz-common 5) is not thread-safe.
+  On Windows, this can crash the Gazebo server when a vehicle is spawned into a running simulation.
+  PX4 therefore starts Gazebo with its vehicle already in the world, and [several vehicles](#run-several-vehicles) need a world file that contains all of them.
+  A vehicle that PX4 spawns into a Gazebo you started yourself (`PX4_GZ_STANDALONE`) is affected too.
 - Modules that don't build on Windows yet are disabled in `boards/px4/sitl/windows.px4board`: `uxrce_dds_client` (ROS 2), `zenoh`, `dyn` and `dyn_hello`.
-  The startup script reports "command not found" for them, which is harmless.
+  The startup script reports "command not found" for them, and `Parameter UXRCE_DDS_KEY not found` (and similar) for the parameters of `uxrce_dds_client`.
+  Both are harmless.
 - The Gazebo `OpticalFlowSystem` and `GstCameraSystem` plugins aren't built: they need OpenCV and GStreamer.
   Gazebo reports that it failed to load them, which is harmless for models that don't use them.
-- Serial ports and the MAVLink shell are untested.
+- Ending a `px4-<command>.exe` early (for example with **Ctrl+C**) doesn't stop the command in PX4: it runs on until it ends by itself.
+- Windows doesn't rename or delete a file that is open.
+  So when a ground station erases all logs, the log that PX4 is writing stays, and MAVLink FTP can't rename or remove a file that PX4 has open.
+- Serial ports are untested.
 
 ## Troubleshooting
 
-| Message                                                                                             | Fix                                                                                                                           |
-| --------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
-| `Visual Studio 2022 (or Build Tools) with the "Desktop development with C++" workload is required.` | Install that workload with the Visual Studio Installer.                                                                       |
-| `Git for Windows (sh.exe) was not found.`                                                           | Install Git for Windows, or set `PX4_SH` to the full path of a POSIX `sh.exe`.                                                |
-| `pixi was not found.`                                                                               | Install Pixi, or set `PIXI_EXE` to the full path of `pixi.exe`.                                                               |
-| A build error about a path that can't be found                                                      | Move the source to a shorter path, such as `C:\px4`.                                                                          |
-| A dialog saying that `gz-transport13.dll` (or another DLL) was not found                            | Load the environment first: `. .\Tools\setup\windows\px4_windows.ps1 env`.                                                    |
-| `DynamicFactory(): Unable to parse descriptor set`                                                  | Harmless: Gazebo's gz-msgs library prints it on Windows unless `GZ_MSGS_INSTALL_PREFIX` is set, which `px4_windows.ps1` does. |
-| The `MAVLink` check of `test` is skipped                                                            | Another program, usually _QGroundControl_, uses UDP port 14550: close it.                                                     |
+| Message                                                                                             | Fix                                                                                                                            |
+| --------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| `Visual Studio 2022 (or Build Tools) with the "Desktop development with C++" workload is required.` | Install that workload with the Visual Studio Installer.                                                                        |
+| `Git for Windows (sh.exe) was not found.`                                                           | Install Git for Windows, or set `PX4_SH` to the full path of a POSIX `sh.exe`.                                                 |
+| `pixi was not found.`                                                                               | Install Pixi, or set `PIXI_EXE` to the full path of `pixi.exe`.                                                                |
+| A build error about a path that can't be found                                                      | Move the source to a shorter path, such as `C:\px4`.                                                                           |
+| A dialog saying that `gz-transport13.dll` (or another DLL) was not found                            | Load the environment first: `. .\Tools\setup\windows\px4_windows.ps1 env`.                                                     |
+| `DynamicFactory(): Unable to parse descriptor set`                                                  | Harmless: Gazebo's gz-msgs library prints it on Windows unless `GZ_MSGS_INSTALL_PREFIX` is set, which `px4_windows.ps1` does.  |
+| The `MAVLink` check of `test` is skipped                                                            | Another program, usually _QGroundControl_, uses UDP port 14550: close it.                                                      |
+| `Error opening log file: ...\server_console.log`                                                    | Harmless: the name of Gazebo's log folder contains `:`, which Windows doesn't allow, so Gazebo writes no log file.             |
+| `timed out waiting for the clock of Gazebo world`                                                   | The Gazebo server stopped, or doesn't run that world. For several vehicles, see [Run Several Vehicles](#run-several-vehicles). |
 
 When reporting a problem, include the Windows version, the command you ran, and its complete output.
 For `test`, also attach the folder whose path it printed (`build\px4_sitl_windows\test\<date>-<target>`).
