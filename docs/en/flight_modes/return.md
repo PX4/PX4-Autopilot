@@ -315,7 +315,7 @@ Note:
 
 - If [RTL_CONE_ANG](#RTL_CONE_ANG) is 0 degrees there is no "cone":
   - the vehicle returns at `RTL_RETURN_ALT` (or above).
-- If [RTL_CONE_ANG](#RTL_CONE_ANG) is 90 degrees the vehicle will generally return at its current altitude when close to the destination. The return altitude may still be constrained to avoid flying too low while approaching the destination.
+- If [RTL_CONE_ANG](#RTL_CONE_ANG) is 90 degrees the vehicle will generally return at its current altitude. The return altitude may still be constrained to avoid flying too low while approaching the destination.
 
 ## Loiter/Landing at Destination
 

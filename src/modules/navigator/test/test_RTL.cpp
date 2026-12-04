@@ -1706,7 +1706,9 @@ INSTANTIATE_TEST_SUITE_P(
 		ConeReturnAltitudeCase{"OnTheCone", 45, 40.f, 40.f},
 		ConeReturnAltitudeCase{"NarrowCone", 25, 25.f, 25.f / tanf(math::radians(25.f))},
 		// the cone reaches RTL_RETURN_ALT at RTL_RETURN_ALT times tan(RTL_CONE_ANG), 60 m at 45 degrees
-		ConeReturnAltitudeCase{"BeyondTheCone", 45, 100.f, 60.f}),
+		ConeReturnAltitudeCase{"BeyondTheCone", 45, 100.f, 60.f},
+		// 90 degrees is flat: no climb beyond the minimum, however far away
+		ConeReturnAltitudeCase{"FlatCone", 90, 2000.f, 20.f}),
 	[](const ::testing::TestParamInfo<RTLConeReturnAltitudeTest::ParamType> &param_info)
 {
 	return std::string(param_info.param.name);
