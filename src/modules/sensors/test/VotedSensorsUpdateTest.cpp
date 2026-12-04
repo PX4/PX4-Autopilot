@@ -204,7 +204,7 @@ public:
 
 	// run the voter at the rate the sensors module polls it, feeding it the given samples
 	template<typename Feed>
-	static void pollFor(VotedSensorsUpdate &voter, hrt_abstime duration, Feed feed)
+	static sensor_combined_s pollFor(VotedSensorsUpdate &voter, hrt_abstime duration, Feed feed)
 	{
 		const hrt_abstime start = hrt_absolute_time();
 		sensor_combined_s raw{};
@@ -214,6 +214,8 @@ public:
 			voter.sensorsPoll(raw);
 			px4_usleep(10_ms);
 		} while (hrt_absolute_time() < start + duration);
+
+		return raw;
 	}
 
 	// the voter reads the calibration priorities against the device ids it has seen, so it
@@ -627,4 +629,68 @@ TEST_F(VotedSensorsUpdateTest, ReEnablingAnImuWhileArmedWaitsForDisarm)
 
 	ASSERT_TRUE(readStatus(status));
 	EXPECT_EQ(status.accel_device_ids[0], kAccelIds[0]);
+}
+
+TEST_F(VotedSensorsUpdateTest, ImuMode2KeepsTheSelectedImuForTheEstimator)
+{
+	setParam("SENS_IMU_MODE", 2);
+	setPriority(0, 75, 75);
+	setPriority(1, 60, 60);
+	setPriority(3, 50, 50);
+
+	ImuSubscriptionOwner owner;
+	VotedSensorsUpdate voter(false, owner.subs);
+
+	// the primary gyro reads 1 rad/s off, the two others agree: only the rate controller outvotes it
+	auto feed = [&]() {
+		publishImu(0, 9.8f, 1.f);
+		publishImu(1, 9.8f);
+		publishImu(3, 9.8f);
+	};
+
+	start(voter, feed);
+	const sensor_combined_s raw = pollFor(voter, 300_ms, feed);
+
+	sensor_selection_s selection{};
+	ASSERT_TRUE(readSelection(selection));
+	EXPECT_EQ(selection.gyro_device_id, kGyroIds[0]);
+	EXPECT_NEAR(raw.gyro_rad[0], 1.f, 0.01f) << "EKF2 gets the selected IMU, not the median";
+	EXPECT_EQ(Peer::gyroFailoverCount(voter), 0u);
+}
+
+TEST_F(VotedSensorsUpdateTest, ImuMode3FollowsTheEkfSelector)
+{
+	setParam("SENS_IMU_MODE", 3);
+	setPriority(0, 75, 75);
+	setPriority(1, 60, 60);
+	setPriority(3, 50, 50);
+
+	ImuSubscriptionOwner owner;
+	VotedSensorsUpdate voter(false, owner.subs);
+
+	// IMU 1 reads 0.5 rad/s so that the output shows which IMU is used
+	auto feed = [&]() {
+		publishImu(0, 9.8f);
+		publishImu(1, 9.8f, 0.5f);
+		publishImu(3, 9.8f);
+	};
+
+	start(voter, feed);
+
+	// the EKF2 selector picks IMU 1 although the voter ranks IMU 0 first
+	sensor_selection_s ekf_selection{};
+	ekf_selection.timestamp = hrt_absolute_time();
+	ekf_selection.accel_device_id = kAccelIds[1];
+	ekf_selection.gyro_device_id = kGyroIds[1];
+	uORB::Publication<sensor_selection_s> ekf_selection_pub{ORB_ID(sensor_selection)};
+	ekf_selection_pub.publish(ekf_selection);
+
+	const sensor_combined_s raw = pollFor(voter, 300_ms, feed);
+
+	sensor_selection_s selection{};
+	ASSERT_TRUE(readSelection(selection));
+	EXPECT_EQ(selection.timestamp, ekf_selection.timestamp) << "only the EKF2 selector publishes the selection";
+	EXPECT_EQ(selection.gyro_device_id, kGyroIds[1]);
+	EXPECT_NEAR(raw.gyro_rad[0], 0.5f, 0.01f);
+	EXPECT_EQ(Peer::gyroFailoverCount(voter), 0u);
 }

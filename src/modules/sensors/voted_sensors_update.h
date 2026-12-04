@@ -197,8 +197,14 @@ private:
 	bool _parameter_update{false};
 
 	DEFINE_PARAMETERS(
-		(ParamBool<px4::params::SENS_IMU_MODE>) _param_sens_imu_mode
+		(ParamInt<px4::params::SENS_IMU_MODE>) _param_sens_imu_mode
 	)
+
+	// SENS_IMU_MODE 0 and 3: the EKF2 selector picks the IMU instead of the sensors module
+	bool ekfSelectsImu() const { return (_param_sens_imu_mode.get() == 0) || (_param_sens_imu_mode.get() == 3); }
+
+	// SENS_IMU_MODE 2 and 3: the rate controller flies on the median of all gyros
+	bool gyroMedianEnabled() const { return (_param_sens_imu_mode.get() == 2) || (_param_sens_imu_mode.get() == 3); }
 };
 
 } /* namespace sensors */

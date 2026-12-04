@@ -67,7 +67,7 @@ void EstimatorChecks::checkAndReport(const Context &context, Report &reporter)
 	const NavModes required_groups = (NavModes)reporter.failsafeFlags().mode_req_attitude;
 
 	// Change topics to primary estimator instance
-	if (_param_sens_imu_mode.get() == 0) { // multi-ekf
+	if ((_param_sens_imu_mode.get() == 0) || (_param_sens_imu_mode.get() == 3)) { // multi-ekf
 		estimator_selector_status_s estimator_selector_status;
 
 		if (_estimator_selector_status_sub.copy(&estimator_selector_status)) {
