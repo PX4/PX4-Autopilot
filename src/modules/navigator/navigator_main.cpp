@@ -1586,6 +1586,13 @@ void Navigator::check_traffic()
 }
 #endif // CONFIG_NAVIGATOR_ADSB
 
+bool Navigator::mc_takeoff_completed() const
+{
+	// The takeoff state machine only exists on multicopters
+	return (_vstatus.vehicle_type != vehicle_status_s::VEHICLE_TYPE_ROTARY_WING)
+	       || (_takeoff_status_sub.get().takeoff_state == takeoff_status_s::TAKEOFF_STATE_FLIGHT);
+}
+
 bool Navigator::fw_climbout_completed(float fallback_altitude_amsl)
 {
 	if (_pos_sp_triplet.current.type != position_setpoint_s::SETPOINT_TYPE_TAKEOFF) {

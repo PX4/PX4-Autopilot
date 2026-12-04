@@ -62,6 +62,9 @@ public:
 
 	bool enabled() const { return _param_mis_tko_prec.get(); }
 
+	/** Whether a valid target adjusted the current takeoff setpoint */
+	bool setpoint_adjusted() const { return _setpoint_adjusted; }
+
 	/**
 	 * Call every cycle while a vertical takeoff setpoint is active.
 	 * Moves the setpoint onto the target when a fresh estimate is available.
