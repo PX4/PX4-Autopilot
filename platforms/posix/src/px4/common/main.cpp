@@ -417,6 +417,16 @@ int main(int argc, char **argv)
 			return ret;
 		}
 
+#if defined(__PX4_WINDOWS)
+
+		// What the startup script starts in the background (the Gazebo server
+		// and GUI) then stops when px4 exits, as it does on Linux with Ctrl+C.
+		if (px4_windows_contain_child_processes() != 0) {
+			PX4_WARN("Processes the startup script starts will keep running after px4 exits");
+		}
+
+#endif
+
 		ret = run_startup_script(commands_file, absolute_binary_path, instance);
 
 		if (ret == 0) {

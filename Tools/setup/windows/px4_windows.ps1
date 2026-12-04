@@ -255,10 +255,11 @@ namespace Px4Windows
 
 function Invoke-Run([string]$RunTarget) {
 	# Like Invoke-Build, but the target (it builds PX4 and the Gazebo plugins,
-	# then runs PX4) runs in a job object: px4-rc.gzsim starts the Gazebo server
-	# and GUI in the background, and closing the job when PX4 exits ends them
-	# rather than leaving them behind (on Linux, Ctrl+C reaches the whole process
-	# group instead).
+	# then runs PX4) runs in a job object that is closed when the run ends.
+	# px4.exe already ends what its startup script started in the background
+	# (the Gazebo server and GUI) when it exits; this job also covers a run that
+	# fails before px4.exe gets that far (on Linux, Ctrl+C reaches the whole
+	# process group instead).
 	$ErrorActionPreference = 'Continue'
 	Invoke-Configure
 	$job = New-KillOnCloseJob
@@ -270,7 +271,7 @@ function Invoke-Run([string]$RunTarget) {
 	$psi.UseShellExecute = $false # same console: PX4's shell (pxh) stays interactive
 	$p = [System.Diagnostics.Process]::Start($psi)
 	if ($job -eq [IntPtr]::Zero -or -not [Px4Windows.KillOnCloseJob]::AssignProcessToJobObject($job, $p.Handle)) {
-		Write-Warning 'Could not put the run in a job object: stop the Gazebo processes (ruby.exe) yourself after PX4 exits.'
+		Write-Warning 'Could not put the run in a job object: if PX4 fails to start, stop the Gazebo processes (ruby.exe) yourself.'
 	}
 	try {
 		$p.WaitForExit()

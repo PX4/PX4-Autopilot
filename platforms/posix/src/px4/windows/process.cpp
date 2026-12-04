@@ -206,6 +206,40 @@ void px4_windows_init(void)
 	InitOnceExecuteOnce(&once, init_once, nullptr, nullptr);
 }
 
+int px4_windows_contain_child_processes(void)
+{
+	// Never closed: the system closes it when this process exits, and the job
+	// then ends its remaining processes.
+	static HANDLE job = nullptr;
+
+	if (job) {
+		return 0;
+	}
+
+	HANDLE created = CreateJobObjectW(nullptr, nullptr);
+
+	if (created == nullptr) {
+		errno = ENOMEM;
+		return -1;
+	}
+
+	JOBOBJECT_EXTENDED_LIMIT_INFORMATION limits{};
+	limits.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+
+	// Since Windows 8 a process can be in nested jobs, so this works when
+	// px4 already runs in one (px4_windows.ps1 run, a terminal or an IDE),
+	// unless that job forbids it.
+	if (!SetInformationJobObject(created, JobObjectExtendedLimitInformation, &limits, sizeof(limits))
+	    || !AssignProcessToJobObject(created, GetCurrentProcess())) {
+		CloseHandle(created);
+		errno = EPERM;
+		return -1;
+	}
+
+	job = created;
+	return 0;
+}
+
 // signals
 
 int sigaction(int sig, const struct sigaction *act, struct sigaction *oldact)

@@ -31,6 +31,16 @@ void px4_windows_init(void);
  */
 int px4_windows_link_directory(const char *target, const char *link_path);
 
+/**
+ * Puts this process in a job object that ends all its processes when this
+ * process exits. Child processes are created in the job too, so what the
+ * startup script starts in the background (the Gazebo server and GUI) stops
+ * with px4, as Ctrl+C stops the whole process group on Linux.
+ * Calling it again does nothing.
+ * @return 0, or -1 with errno set (then the children outlive this process)
+ */
+int px4_windows_contain_child_processes(void);
+
 #ifdef __cplusplus
 }
 #endif
