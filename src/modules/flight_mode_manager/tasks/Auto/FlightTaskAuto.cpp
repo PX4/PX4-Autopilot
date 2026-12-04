@@ -119,8 +119,6 @@ bool FlightTaskAuto::updateInitialize()
 
 void FlightTaskAuto::_evaluateHeightAboveGround()
 {
-	// Keep the source selection identical to PrecLand::height_above_ground().
-
 	_land_ground_source = LandGroundSource::kNone;
 
 	if (_type != WaypointType::land) {
