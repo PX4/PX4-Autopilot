@@ -121,6 +121,10 @@ Please continue reading for [upgrade instructions](#upgrade-guide).
 - **Arming without a rally point is denied again when [RTL_TYPE](../advanced_config/parameter_reference.md#RTL_TYPE) is `5`.**
   PX4 v1.18 only warned.
   The new [COM_ARM_RTL_REQ](../advanced_config/parameter_reference.md#COM_ARM_RTL_REQ) sets the behaviour: `1` (the default) denies arming, `0` only warns as v1.18 did.
+- **Return mode is not available with [RTL_TYPE](../advanced_config/parameter_reference.md#RTL_TYPE) `5` and no rally point.**
+  A switch to Return is denied, and a failsafe with the Return action holds instead.
+  The same hold applies when an external Return mode reports that it cannot run.
+  The battery failsafe with a return action holds at the critical level, and lands or terminates at the emergency level as [COM_LOW_BAT_ACT](../advanced_config/parameter_reference.md#COM_LOW_BAT_ACT) sets.
 
 ## Other changes
 

@@ -162,6 +162,87 @@ TEST_F(FailsafeTest, General)
 	ASSERT_EQ(failsafe.selectedAction(), FailsafeBase::Action::None);
 }
 
+// WHY: a Return without a destination (RTL_TYPE 5 without a rally point) must not land wherever the vehicle is.
+// WHAT: with RTL blocked by the other-requirement bit, a failsafe with the RTL action holds, and lands only
+// when Hold cannot run either. Return blocked by the vehicle state, here a missing Home, still lands.
+TEST_F(FailsafeTest, ReturnWithoutDestinationHoldsInsteadOfLanding)
+{
+	FailsafeTester failsafe(nullptr);
+	failsafe_flags_s flags{};
+	mode_util::getModeRequirements(vehicle_status_s::VEHICLE_TYPE_ROTARY_WING, flags);
+	FailsafeBase::State state{};
+	state.armed = true;
+	state.user_intended_mode = vehicle_status_s::NAVIGATION_STATE_POSCTL;
+	state.vehicle_type = vehicle_status_s::VEHICLE_TYPE_ROTARY_WING;
+	failsafe.update(5_s, state, false, false, flags);
+
+	// GIVEN: the rally point check blocked Return for lack of a destination, WHEN: manual control is lost
+	flags.mode_req_other |= 1u << vehicle_status_s::NAVIGATION_STATE_AUTO_RTL;
+	flags.manual_control_signal_lost = true;
+	failsafe.update(6_s, state, false, false, flags);
+	EXPECT_EQ(failsafe.selectedAction(), FailsafeBase::Action::Hold);
+
+	// THEN: it keeps holding after the failsafe delay instead of landing
+	failsafe.update(12_s, state, false, false, flags);
+	EXPECT_EQ(failsafe.selectedAction(), FailsafeBase::Action::Hold);
+
+	// WHEN: Hold cannot run either, THEN: it lands as before
+	flags.global_position_invalid = true;
+	failsafe.update(13_s, state, false, false, flags);
+	EXPECT_EQ(failsafe.selectedAction(), FailsafeBase::Action::Land);
+
+	// WHEN: Return is blocked by the vehicle state instead, THEN: it lands
+	flags.global_position_invalid = false;
+	flags.mode_req_other = 0;
+	flags.home_position_invalid = true;
+	failsafe.update(14_s, state, false, false, flags);
+	EXPECT_EQ(failsafe.selectedAction(), FailsafeBase::Action::Land);
+
+	// WHEN: Return is available again, THEN: it returns
+	flags.home_position_invalid = false;
+	failsafe.update(15_s, state, false, false, flags);
+	EXPECT_EQ(failsafe.selectedAction(), FailsafeBase::Action::RTL);
+}
+
+// WHY: a Return the pilot selected can be interrupted by a failsafe and lose its rally point meanwhile.
+// WHAT: Return selected again after the failsafe becomes a Hold, and runs again once a rally point is back.
+TEST_F(FailsafeTest, InterruptedReturnWithoutDestinationResumesAsHold)
+{
+	int32_t wind_act = 2; // Hold
+	param_set(param_handle(px4::params::COM_WIND_MAX_ACT), &wind_act);
+
+	Failsafe failsafe(nullptr);
+	failsafe_flags_s flags{};
+	mode_util::getModeRequirements(vehicle_status_s::VEHICLE_TYPE_ROTARY_WING, flags);
+	FailsafeBase::State state{};
+	state.user_intended_mode = vehicle_status_s::NAVIGATION_STATE_AUTO_RTL;
+	state.vehicle_type = vehicle_status_s::VEHICLE_TYPE_ROTARY_WING;
+	failsafe.update(5_s, state, false, false, flags);
+	state.armed = true;
+	failsafe.update(5_s + 10_ms, state, false, false, flags);
+	ASSERT_EQ(failsafe.selectedAction(), FailsafeBase::Action::None);
+
+	// GIVEN: a wind failsafe holds the Return, and the rally point check blocks Return meanwhile
+	flags.wind_limit_exceeded = true;
+	failsafe.update(6_s, state, false, false, flags);
+	ASSERT_EQ(failsafe.selectedAction(), FailsafeBase::Action::Hold);
+	flags.mode_req_other |= 1u << vehicle_status_s::NAVIGATION_STATE_AUTO_RTL;
+	failsafe.update(7_s, state, false, false, flags);
+	ASSERT_EQ(failsafe.selectedAction(), FailsafeBase::Action::Hold);
+
+	// WHEN: the wind drops and the pilot selects Return again, THEN: the vehicle holds instead of returning
+	flags.wind_limit_exceeded = false;
+	failsafe.update(8_s, state, true, false, flags);
+	EXPECT_EQ(failsafe.selectedAction(), FailsafeBase::Action::Hold);
+	failsafe.update(14_s, state, false, false, flags);
+	EXPECT_EQ(failsafe.selectedAction(), FailsafeBase::Action::Hold);
+
+	// WHEN: a rally point is back, THEN: Return runs
+	flags.mode_req_other = 0;
+	failsafe.update(15_s, state, false, false, flags);
+	EXPECT_EQ(failsafe.selectedAction(), FailsafeBase::Action::None);
+}
+
 TEST_F(FailsafeTest, Takeover)
 {
 	FailsafeTester failsafe(nullptr);
