@@ -39,8 +39,8 @@ using namespace time_literals;
 
 void RallyPointChecks::checkRouteReturn(const Context &context, Report &reporter)
 {
-	// An active Return holds by itself without a route.
-	if (context.status().nav_state == vehicle_status_s::NAVIGATION_STATE_AUTO_RTL) {
+	// An active Return holds by itself without a route. Navigator runs no modes while disarmed.
+	if (context.isArmed() && context.status().nav_state == vehicle_status_s::NAVIGATION_STATE_AUTO_RTL) {
 		return;
 	}
 
@@ -87,7 +87,7 @@ void RallyPointChecks::checkRouteReturn(const Context &context, Report &reporter
 	}
 
 	// A Return the user selected and a failsafe interrupted also holds by itself: only the report.
-	if (context.status().nav_state_user_intention == vehicle_status_s::NAVIGATION_STATE_AUTO_RTL) {
+	if (context.isArmed() && context.status().nav_state_user_intention == vehicle_status_s::NAVIGATION_STATE_AUTO_RTL) {
 		return;
 	}
 
