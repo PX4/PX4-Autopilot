@@ -78,11 +78,12 @@ Please continue reading for [upgrade instructions](#upgrade-guide).
   - VTOL vehicles in multicopter mode now always skip headings that the mission does not require, even with `MIS_YAW_TMT` set to `-1`.
   - `MIS_YAW_TMT` set to `0` used to wait indefinitely, like `-1`. It now means not to wait.
   - Set `MIS_YAW_TMT` to `-1` to keep waiting indefinitely for headings that are awaited.
-- **The multicopter Return altitude cone no longer ends at `RTL_MIN_DIST`.**
+- **The multicopter Return altitude cone no longer ends at `RTL_MIN_DIST`, and `RTL_MIN_DIST` has been removed.**
   The return altitude follows the [RTL_CONE_ANG](../advanced_config/parameter_reference.md#RTL_CONE_ANG) cone at any distance, up to [RTL_RETURN_ALT](../advanced_config/parameter_reference.md#RTL_RETURN_ALT), which it reaches at `RTL_RETURN_ALT` × tan(`RTL_CONE_ANG`) from the destination.
-  Before, a multicopter just beyond [RTL_MIN_DIST](../advanced_config/parameter_reference.md#RTL_MIN_DIST) climbed from the cone height to `RTL_RETURN_ALT`.
+  Before, a multicopter just beyond `RTL_MIN_DIST` climbed from the cone height to `RTL_RETURN_ALT`.
   A multicopter that starts Return within that radius now returns lower: set `RTL_CONE_ANG` to a smaller angle, or to `0` for no cone, if it needs more clearance near the destination.
-  `RTL_MIN_DIST` now only sets where the yaw setpoint switches to the destination's yaw.
+  `RTL_MIN_DIST` also made a Return started close to the destination hold the destination's yaw on the way there.
+  The yaw on the way is now always set by [MPC_YAW_MODE](../advanced_config/parameter_reference.md#MPC_YAW_MODE), and the destination's yaw is taken once above it, so there is no replacement parameter.
 
   See [Mission Mode > Waypoint Heading Timeout](../flight_modes_mc/mission.md#waypoint-heading-timeout).
 
