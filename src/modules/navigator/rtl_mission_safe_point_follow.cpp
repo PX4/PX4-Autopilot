@@ -121,6 +121,7 @@ void RtlMissionSafePointFollow::on_activation()
 	// Activation runs without the on_inactive() or on_active() of its cycle, which read the land detector.
 	// Example: the cycle after a landed report, a vehicle in the air would still count as landed and get idle thrust.
 	_land_detected_sub.update();
+	_global_pos_sub.update();
 	const bool landed = _land_detected_sub.get().landed;
 
 	if (landed) {
