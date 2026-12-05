@@ -433,6 +433,11 @@ void RtlMissionSafePointFollow::addRemainingLegsToTimeEstimate()
 		}
 
 		for (int steps = 0; !isGoal(index, item); ++steps) {
+			if (item.nav_cmd == NAV_CMD_LOITER_TO_ALT) {
+				// Approach at the entry altitude before changing altitude in the loiter.
+				add_leg(item.lat, item.lon, alt);
+			}
+
 			add_leg(item.lat, item.lon, get_absolute_altitude_for_item(item));
 
 			if ((steps >= _mission.count) || !findAdjacentRouteIndex(index, index) || !loadMissionItemFromCache(index, item)) {
