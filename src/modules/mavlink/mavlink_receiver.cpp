@@ -986,17 +986,17 @@ uint8_t MavlinkReceiver::handle_request_message_command(uint16_t message_id, flo
 	// request_message() invokes the stream's send() synchronously, which goes
 	// through the MAVLink helpers and touches the shared per-channel
 	// mavlink_status_t. Hold the channel send lock so we don't race with the
-	// sender thread's own stream sends. Don't hold this across
-	// configure_stream_threadsafe() — that busy-waits for the main Mavlink
-	// thread, which also wants the send lock (would deadlock).
-	for (const auto &stream : _mavlink.get_streams()) {
-		if (stream->get_id() == message_id) {
-			stream_found = true;
-			_mavlink.lock_send();
-			message_sent = stream->request_message(param2, param3, param4, param5, param6, param7);
-			_mavlink.unlock_send();
-			break;
-		}
+	// sender thread's own stream sends. The stream reference keeps the object
+	// alive while request_message() runs without _streams_mutex, so a slow
+	// implementation (e.g. AVAILABLE_MODES) cannot block configure_stream().
+	MavlinkStream *stream = _mavlink.acquire_stream(message_id);
+
+	if (stream != nullptr) {
+		stream_found = true;
+		_mavlink.lock_send();
+		message_sent = stream->request_message(param2, param3, param4, param5, param6, param7);
+		_mavlink.unlock_send();
+		_mavlink.release_stream(stream);
 	}
 
 	if (!stream_found) {
@@ -1007,13 +1007,14 @@ uint8_t MavlinkReceiver::handle_request_message_command(uint16_t message_id, flo
 			_mavlink.configure_stream_threadsafe(stream_name, 0.0f);
 
 			// Now we try again to send it.
-			for (const auto &stream : _mavlink.get_streams()) {
-				if (stream->get_id() == message_id) {
-					_mavlink.lock_send();
-					message_sent = stream->request_message(param2, param3, param4, param5, param6, param7);
-					_mavlink.unlock_send();
-					break;
-				}
+			stream = _mavlink.acquire_stream(message_id);
+
+			if (stream != nullptr) {
+				stream_found = true;
+				_mavlink.lock_send();
+				message_sent = stream->request_message(param2, param3, param4, param5, param6, param7);
+				_mavlink.unlock_send();
+				_mavlink.release_stream(stream);
 			}
 		}
 	}
@@ -2800,10 +2801,14 @@ MavlinkReceiver::get_message_interval(int msgId)
 {
 	int interval = -1;
 
-	for (const auto &stream : _mavlink.get_streams()) {
-		if (stream->get_id() == msgId) {
-			interval = stream->get_interval();
-			break;
+	{
+		const LockGuard lg{_mavlink.get_streams_mutex()};
+
+		for (const auto &stream : _mavlink.get_streams()) {
+			if (stream->get_id() == msgId) {
+				interval = stream->get_interval();
+				break;
+			}
 		}
 	}
 

@@ -209,6 +209,11 @@ Mavlink::Mavlink() :
 	ModuleParams(nullptr),
 	_receiver(*this)
 {
+	// _streams is also used by the receiver thread and by the status command,
+	// both of which can outlive task_main(). Tie the mutex lifetime to the
+	// object, not to the task.
+	pthread_mutex_init(&_streams_mutex, nullptr);
+
 	// initialise parameter cache
 	mavlink_update_parameters();
 
@@ -301,6 +306,8 @@ Mavlink::~Mavlink()
 	perf_free(_loop_interval_perf);
 	perf_free(_send_byte_error_perf);
 	perf_free(_forwarding_error_perf);
+
+	pthread_mutex_destroy(&_streams_mutex);
 }
 
 void
@@ -1458,44 +1465,112 @@ Mavlink::configure_stream(const char *stream_name, const float rate)
 		interval = -1;
 	}
 
-	for (const auto &stream : _streams) {
-		if (strcmp(stream_name, stream->get_name()) == 0) {
-			_streams_changed = true;
+	bool found = false;
+	MavlinkStream *stream_to_delete = nullptr;
+	int ret = OK;
 
-			if (interval != 0) {
-				/* set new interval */
+	{
+		// The receiver thread traverses _streams for GET_MESSAGE_INTERVAL /
+		// REQUEST_MESSAGE while this function adds and deletes stream objects.
+		const LockGuard lg{_streams_mutex};
+
+		for (const auto &stream : _streams) {
+			if (strcmp(stream_name, stream->get_name()) == 0) {
+				_streams_changed = true;
+				found = true;
+
+				if (interval != 0) {
+					/* set new interval */
+					stream->set_interval(interval);
+
+				} else {
+					/* remove the stream; the last request_message() reference deletes it if still in use */
+					if (_streams.remove(stream)) {
+						if (stream->_request_ref_count == 0) {
+							stream_to_delete = stream;
+
+						} else {
+							stream->_removed = true;
+						}
+					}
+				}
+
+				break;
+			}
+		}
+
+		// search for stream with specified name in supported streams list
+		// create new instance if found
+		if (!found) {
+			MavlinkStream *stream = create_mavlink_stream(stream_name, this);
+
+			if (stream != nullptr) {
 				stream->set_interval(interval);
+				_streams.add(stream);
+				_streams_changed = true;
+				found = true;
 
 			} else {
-				/* delete stream */
-				_streams.deleteNode(stream);
-				return OK; // must finish with loop after node is deleted
+				// flash constrained target's don't include all streams
+#if defined(CONSTRAINED_FLASH)
+				ret = PX4_OK;
+#else
+				ret = PX4_ERROR;
+#endif
 			}
-
-			return OK;
 		}
 	}
 
-	// search for stream with specified name in supported streams list
-	// create new instance if found
-	MavlinkStream *stream = create_mavlink_stream(stream_name, this);
-
-	if (stream != nullptr) {
-		stream->set_interval(interval);
-		_streams.add(stream);
-		_streams_changed = true;
-
-		return OK;
+	// Destructors may call into perf/allocator code; keep that outside the lock.
+	if (stream_to_delete != nullptr) {
+		delete stream_to_delete;
 	}
 
-	// if we reach here, the stream list does not contain the stream.
-	// flash constrained target's don't include all streams
-#if defined(CONSTRAINED_FLASH)
-	return PX4_OK;
-#else
-	PX4_WARN("stream %s not found", stream_name);
-	return PX4_ERROR;
+#if !defined(CONSTRAINED_FLASH)
+	if (!found && ret == PX4_ERROR) {
+		PX4_WARN("stream %s not found", stream_name);
+	}
 #endif
+
+	return ret;
+}
+
+MavlinkStream *
+Mavlink::acquire_stream(uint16_t message_id)
+{
+	const LockGuard lg{_streams_mutex};
+
+	for (const auto &stream : _streams) {
+		if (stream->get_id() == message_id) {
+			stream->_request_ref_count++;
+			return stream;
+		}
+	}
+
+	return nullptr;
+}
+
+void
+Mavlink::release_stream(MavlinkStream *stream)
+{
+	if (stream == nullptr) {
+		return;
+	}
+
+	bool delete_stream = false;
+
+	{
+		const LockGuard lg{_streams_mutex};
+
+		if (--stream->_request_ref_count == 0 && stream->_removed) {
+			delete_stream = true;
+		}
+	}
+
+	// Destructors may call into perf/allocator code; keep that outside the lock.
+	if (delete_stream) {
+		delete stream;
+	}
 }
 
 void
@@ -1705,10 +1780,11 @@ Mavlink::update_rate_mult()
 	}
 
 	/* pick the minimum from bandwidth mult and hardware mult as limit */
-	_rate_mult = fminf(bandwidth_mult, hardware_mult);
+	float rate_mult = fminf(bandwidth_mult, hardware_mult);
 
 	/* ensure the rate multiplier never drops below 5% so that something is always sent */
-	_rate_mult = math::constrain(_rate_mult, 0.05f, 1.0f);
+	rate_mult = math::constrain(rate_mult, 0.05f, 1.0f);
+	_rate_mult.store(rate_mult);
 }
 
 bool
@@ -3074,7 +3150,11 @@ Mavlink::task_main(int argc, char *argv[])
 	_subscribe_to_stream.store(nullptr);
 
 	/* delete streams */
-	_streams.clear();
+	{
+		const LockGuard lg{_streams_mutex};
+		// The receiver has stopped, so no request_message() reference can remain.
+		_streams.clear();
+	}
 
 	if (_uart_fd >= 0) {
 		/* discard all pending data, as close() might block otherwise on NuttX with flow control enabled */
@@ -3437,7 +3517,7 @@ void Mavlink::publish_telemetry_status()
 
 	_tstatus.mode = _mode;
 	_tstatus.data_rate = _datarate;
-	_tstatus.rate_multiplier = _rate_mult;
+	_tstatus.rate_multiplier = _rate_mult.load();
 	_tstatus.flow_control = get_flow_control_enabled();
 	_tstatus.ftp = ftp_enabled();
 	_tstatus.forwarding = get_forwarding_on();
@@ -3660,7 +3740,7 @@ Mavlink::display_status()
 	printf("\trates:\n");
 	printf("\t  tx: %.1f B/s\n", (double)_tstatus.tx_rate_avg);
 	printf("\t  txerr: %.1f B/s\n", (double)_tstatus.tx_error_rate_avg);
-	printf("\t  tx rate mult: %.3f\n", (double)_rate_mult);
+	printf("\t  tx rate mult: %.3f\n", (double)_rate_mult.load());
 	printf("\t  tx rate max: %i B/s\n", _datarate);
 	printf("\t  rx: %.1f B/s\n", (double)_tstatus.rx_rate_avg);
 	printf("\t  rx loss: %.1f%%\n", (double)_tstatus.rx_message_lost_rate * 100.0);
@@ -3730,11 +3810,36 @@ Mavlink::display_status_streams()
 {
 	printf("\t%-20s%-16s %s\n", "Name", "Rate Config (current) [Hz]", "Message Size (if active) [B]");
 
-	const float rate_mult = _rate_mult;
+	const float rate_mult = _rate_mult.load();
 
-	for (const auto &stream : _streams) {
-		const int interval = stream->get_interval();
-		const unsigned size = stream->get_size();
+	// Copy one row at a time: printf() can block on a full shell output pipe, so it
+	// must not be called while holding _streams_mutex. A concurrent stream change
+	// may skip or repeat a row; that is acceptable for diagnostic output.
+	for (unsigned index = 0; ; index++) {
+		const char *name = nullptr;
+		int interval = 0;
+		unsigned size = 0;
+		bool const_rate = false;
+
+		{
+			const LockGuard lg{_streams_mutex};
+			unsigned i = 0;
+
+			for (const auto &stream : _streams) {
+				if (i++ == index) {
+					name = stream->get_name(); // static string, outlives the stream
+					interval = stream->get_interval();
+					size = stream->get_size();
+					const_rate = stream->const_rate();
+					break;
+				}
+			}
+		}
+
+		if (name == nullptr) {
+			break;
+		}
+
 		char rate_str[20];
 
 		if (interval < 0) {
@@ -3744,11 +3849,11 @@ Mavlink::display_status_streams()
 			float rate = 1000000.0f / (float)interval;
 			// Note that the actual current rate can be lower if the associated uORB topic updates at a
 			// lower rate.
-			float rate_current = stream->const_rate() ? rate : rate * rate_mult;
+			float rate_current = const_rate ? rate : rate * rate_mult;
 			snprintf(rate_str, sizeof(rate_str), "%6.2f (%.3f)", (double)rate, (double)rate_current);
 		}
 
-		printf("\t%-30s%-16s", stream->get_name(), rate_str);
+		printf("\t%-30s%-16s", name, rate_str);
 
 		if (size > 0) {
 			printf(" %3u\n", size);
