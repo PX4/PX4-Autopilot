@@ -417,15 +417,15 @@ protected:
 				<< "the route cache did not load";
 	}
 
-	void publishHomePosition(const PositionYawSetpoint &position, uint32_t update_count = 0)
+	void publishHomePosition(const PositionYawSetpoint &position, uint32_t update_count = 0, bool valid = true)
 	{
 		home_position_s home{};
 		home.timestamp = hrt_absolute_time();
 		home.lat = position.lat;
 		home.lon = position.lon;
 		home.alt = position.alt;
-		home.valid_hpos = true;
-		home.valid_alt = true;
+		home.valid_hpos = valid;
+		home.valid_alt = valid;
 		home.update_count = update_count;
 
 		if (_home_pub == nullptr) {
@@ -537,6 +537,14 @@ protected:
 	void setHome(uint32_t update_count, float alt)
 	{
 		publishHomePosition(makePositionYawSetpointFromOffset(kBaseLat, kBaseLon, 0.f, 0.f, alt), update_count);
+		uORB::Subscription home_sub{ORB_ID(home_position)};
+		home_sub.copy(_navigator.get_home_position());
+	}
+
+	// A Home that was never set, as before the first position fix
+	void publishInvalidHome()
+	{
+		publishHomePosition(makePositionYawSetpointFromOffset(kBaseLat, kBaseLon, 0.f, 0.f, 0.f), 0, false);
 		uORB::Subscription home_sub{ORB_ID(home_position)};
 		home_sub.copy(_navigator.get_home_position());
 	}
@@ -977,6 +985,44 @@ TEST_F(RTLTest, Types5And6ReportTheApproachAtTheRallyPoint)
 	orb_unadvertise(battery_pub);
 }
 #endif
+
+// WHY: a rally point Return never flies to Home, but a rally point relative to Home has no altitude without one.
+// WHAT: without a Home altitude, RTL_TYPE 5 skips the relative rally point for the absolute one and still
+// estimates the return; with only the relative one it reports no rally point, which blocks Return.
+TEST_F(RTLTest, RallyPointReturnWithoutHomeTakesOnlyAbsoluteRallyPoints)
+{
+	int32_t rtl_type = 5;
+	ASSERT_EQ(param_set(param_find("RTL_TYPE"), &rtl_type), PX4_OK);
+	_rtl.updateParamsForTest();
+	publishVehicleStatus(false, vehicle_status_s::VEHICLE_TYPE_ROTARY_WING);
+	publishGlobalPosition(kBaseLat, kBaseLon, kAlt + 100.f);
+	publishLandDetected(false);
+	publishInvalidHome();
+
+	// GIVEN: a rally point 100 m north relative to Home and one 300 m north at an absolute altitude
+	const PositionYawSetpoint relative = makePositionYawSetpointFromOffset(kBaseLat, kBaseLon, 100.f, 0.f, 50.f);
+	const PositionYawSetpoint absolute = makePositionYawSetpointFromOffset(kBaseLat, kBaseLon, 300.f, 0.f, kAlt);
+	const mission_item_s relative_item = makeSafePointItem(relative.lat, relative.lon, 50.f, NAV_FRAME_GLOBAL_RELATIVE_ALT);
+	const mission_item_s absolute_item = makeSafePointItem(absolute.lat, absolute.lon, kAlt, NAV_FRAME_GLOBAL);
+	ASSERT_NO_FATAL_FAILURE(loadSafePointsIntoRouteCache({relative_item, absolute_item}));
+
+	// WHEN: Return evaluates while inactive
+	uORB::SubscriptionData<rtl_status_s> rtl_status_sub{ORB_ID(rtl_status)};
+	uORB::SubscriptionData<rtl_time_estimate_s> estimate_sub{ORB_ID(rtl_time_estimate)};
+	_rtl.run(false);
+
+	// THEN: it takes the absolute rally point and estimates the return without a Home
+	ASSERT_TRUE(rtl_status_sub.update());
+	EXPECT_EQ(rtl_status_sub.get().safe_point_index, 1);
+	ASSERT_TRUE(estimate_sub.update());
+	EXPECT_TRUE(estimate_sub.get().valid);
+
+	// WHEN: only the relative rally point is left, THEN: there is no rally point to return to
+	ASSERT_NO_FATAL_FAILURE(loadSafePointsIntoRouteCache({relative_item}));
+	_rtl.decideRtlTypeForTest();
+	ASSERT_TRUE(rtl_status_sub.update());
+	EXPECT_EQ(rtl_status_sub.get().safe_point_index, UINT8_MAX);
+}
 
 class RTLClimbUpdateTest : public RTLTest, public ::testing::WithParamInterface<std::tuple<bool, uint8_t>> {};
 
