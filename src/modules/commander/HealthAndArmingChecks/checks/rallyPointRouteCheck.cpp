@@ -91,7 +91,6 @@ void RallyPointChecks::checkRouteReturn(const Context &context, Report &reporter
 		return;
 	}
 
-	// No switch to Return, and a failsafe that would return falls back, as for any unmet mode requirement.
-	reporter.clearCanRunBits(return_mode);
+	// ModeChecks and the failsafe both use this requirement to rule out Return.
 	reporter.failsafeFlags().mode_req_other |= static_cast<uint32_t>(return_mode);
 }

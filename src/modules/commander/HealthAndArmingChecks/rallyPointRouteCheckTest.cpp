@@ -32,6 +32,7 @@
 
 #include <gtest/gtest.h>
 
+#include "checks/modeCheck.hpp"
 #include "checks/rallyPointCheck.hpp"
 
 #include <drivers/drv_hrt.h>
@@ -105,6 +106,8 @@ public:
 		Context context{status};
 		Report reporter{_failsafe_flags, 0};
 		_check.checkAndReport(context, reporter);
+		ModeChecks mode_checks;
+		mode_checks.checkAndReport(context, reporter);
 		_return_can_arm = (reporter.armingCheckResults().can_arm & kReturn) != NavModes::None;
 		_position_can_arm = (reporter.armingCheckResults().can_arm & kPositionMode) != NavModes::None;
 		_return_can_run = (reporter.armingCheckResults().can_run & kReturn) != NavModes::None;

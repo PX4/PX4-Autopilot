@@ -19,7 +19,7 @@ uint32 mode_req_home_position
 uint32 mode_req_wind_and_flight_time_compliance # if set, mode cannot be entered if wind or flight time limit exceeded
 uint32 mode_req_prevent_arming    # if set, cannot arm while in this mode
 uint32 mode_req_manual_control
-uint32 mode_req_other             # other requirements, not covered above (for external modes)
+uint32 mode_req_other             # other requirements, not covered above (external modes, Return route check)
 uint32 mode_not_supported			# if set, mode is not supported by the current vehicle architecture
 
 # Mode requirements
