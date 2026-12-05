@@ -41,7 +41,6 @@
  */
 
 #include "rtl.h"
-#include "mission_route_cache.h"
 #include "navigator.h"
 #include "rtl_mission_safe_point_follow.h"
 
@@ -137,19 +136,14 @@ void RTL::updateRoute()
 
 void RTL::publishRouteStatus()
 {
-	const MissionRouteCache &mission_route_cache = _navigator->get_mission_route_cache();
 	const mission_route::RtlRoutePlan &plan = _route_follower->plan();
 
-	rtl_status_s rtl_status{};
-	rtl_status.safe_points_id = mission_route_cache.safePointsId();
-	rtl_status.is_evaluation_pending = !mission_route_cache.safePointsReady()
-					   || mission_route_cache.missionLandItemUpdatePending();
 	// Without a route there is no Return type: Return holds.
-	rtl_status.rtl_type = plan.valid() ? rtl_status_s::RTL_STATUS_TYPE_FOLLOW_MISSION_SAFE_POINT
-			      : rtl_status_s::RTL_STATUS_TYPE_NONE;
-	rtl_status.safe_point_index = (plan.goal_type == mission_route::GoalType::kSafePoint)
-				      ? static_cast<uint8_t>(plan.safe_point_index) : RTL_STATUS_NO_SAFE_POINT;
-	rtl_status.timestamp = hrt_absolute_time();
-	_rtl_status_pub.publish(rtl_status);
-	_route_status_time = rtl_status.timestamp;
+	const uint8_t rtl_type = plan.valid() ? rtl_status_s::RTL_STATUS_TYPE_FOLLOW_MISSION_SAFE_POINT
+				 : rtl_status_s::RTL_STATUS_TYPE_NONE;
+	const uint8_t safe_point_index = (plan.goal_type == mission_route::GoalType::kSafePoint)
+					 ? static_cast<uint8_t>(plan.safe_point_index) : RTL_STATUS_NO_SAFE_POINT;
+
+	// This status starts the 2 s interval of updateRoute().
+	_route_status_time = publishStatus(rtl_type, safe_point_index, /*has_vtol_approach=*/false);
 }
