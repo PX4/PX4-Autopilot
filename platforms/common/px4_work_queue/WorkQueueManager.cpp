@@ -46,6 +46,7 @@
 #include <lib/drivers/device/Device.hpp>
 #include <lib/mathlib/mathlib.h>
 
+#include <fcntl.h>
 #include <limits.h>
 #include <string.h>
 
@@ -286,6 +287,27 @@ WorkQueueRunner(int argc, char *argv[])
 static int
 WorkQueueManagerRun(int, char **)
 {
+#if defined(__PX4_NUTTX)
+
+	// The manager is started from board init (px4_platform_init), before NSH opens stdin and stderr,
+	// so on boards without a console its file table (shared by all work queue threads) holds only
+	// stdout. Files opened by work items would then take fd 0 and fd 2, where any code that assumes
+	// stdin/stderr reads or writes them, and tasks spawned from a work item inherit them as stdio.
+	// Example: the console buffer used to echo to fd 2 and wrote console text into the parameter file.
+	// Occupy any missing standard descriptor with /dev/null.
+	for (int fd = 0; fd <= 2; fd++) {
+		if (fcntl(fd, F_GETFD) < 0) {
+			const int null_fd = open("/dev/null", O_RDWR);
+
+			if (null_fd >= 0 && null_fd != fd) {
+				dup2(null_fd, fd);
+				close(null_fd);
+			}
+		}
+	}
+
+#endif // __PX4_NUTTX
+
 	_wq_manager_wqs_list = new BlockingList<WorkQueue *>();
 	_wq_manager_create_queue = new BlockingQueue<const wq_config_t *, 1>();
 	_wq_manager_running.store(true);
