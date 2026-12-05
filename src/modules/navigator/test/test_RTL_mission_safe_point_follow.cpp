@@ -1037,6 +1037,29 @@ TEST_F(RtlRouteTest, EstimateWalksFromTheCurrentRouteItem)
 	EXPECT_NEAR(follower.calc_rtl_time_estimate().time_estimate, remaining_s, 0.1f);
 }
 
+TEST_F(RtlRouteTest, EstimateApproachesLoiterBeforeChangingAltitude)
+{
+	setParam("RTL_LAND_DELAY", 0.f);
+	auto items = squareMission();
+	items[2].nav_cmd = NAV_CMD_LOITER_TO_ALT;
+	items[2].altitude += 60.f;
+
+	// Join 30% along the leg to the loiter, 18 m above its start and 140 m from its end.
+	moveTo(200.f, 60.f, kRouteAlt + 18.f);
+	const mission_s mission = loadRoute(items, {rallyPoint(100.f, 230.f)}, 2);
+	RtlMissionSafePointFollow follower{&_navigator};
+	follower.run(false);
+	follower.planRoute(mission);
+	ASSERT_TRUE(follower.plan().valid());
+
+	const float branch_alt = follower.plan().branch_off_position.alt;
+	const float expected_s = expectedTime({{140.f, 0.f, 0.f}, {0.f, 42.f, 0.f},
+		{100.f, branch_alt - items[2].altitude, 0.f}, {30.f, 0.f, 0.f}, {0.f, kHomeAlt - branch_alt, 0.f}});
+	const rtl_time_estimate_s estimate = follower.calc_rtl_time_estimate();
+	ASSERT_TRUE(estimate.valid);
+	EXPECT_NEAR(estimate.time_estimate, expected_s, 0.1f);
+}
+
 // WHY: Return flies at the default cruise speed, which its time estimate assumes, and does not restart a survey camera.
 // WHAT: a speed change and a camera trigger before the first route item are not sent again, also not past that item,
 // and the first setpoint already has the default speed.
