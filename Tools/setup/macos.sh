@@ -62,7 +62,7 @@ fi
 # explicitly here before `brew install`.
 #
 # - osx-cross/arm: arm-gcc-bin@13 (ARM cross-compiler)
-# - PX4/px4:       fastdds, genromfs, kconfig-frontends (PX4-specific)
+# - PX4/px4:       genromfs, kconfig-frontends (PX4-specific)
 #
 # Homebrew 6.0+ refuses to load formulae from third-party taps unless they
 # are explicitly trusted ("Refusing to load formula ... from untrusted tap"),
@@ -87,7 +87,6 @@ PX4_BREW_PACKAGES=(
 	bash-completion
 	ccache
 	cmake
-	fastdds
 	genromfs
 	kconfig-frontends
 	ncurses
