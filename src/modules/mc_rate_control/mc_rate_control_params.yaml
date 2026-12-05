@@ -213,6 +213,20 @@ parameters:
       max: 5.0
       decimal: 4
       increment: 0.0005
+    MC_PRECESS_GAIN:
+      description:
+        short: Gyroscopic torque compensation gain
+        long: |-
+          Cancels the gyroscopic torque that the angular momentum of the rotors exerts on the body
+          when it rotates. Dominant on single-rotor vehicles; on multirotors it only matters
+          when the CW and CCW rotors spin at different speeds.
+
+          Set to 0 to disable.
+      type: float
+      default: 0.0
+      min: 0.0
+      max: 1.0
+      decimal: 8
     MC_BAT_SCALE_EN:
       description:
         short: Battery power level scaler

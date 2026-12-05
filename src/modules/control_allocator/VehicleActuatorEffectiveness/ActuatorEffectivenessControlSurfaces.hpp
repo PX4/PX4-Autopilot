@@ -91,6 +91,12 @@ public:
 	void applyFlaps(float flaps_control, int first_actuator_idx, float dt, ActuatorVector &actuator_sp);
 	void applySpoilers(float spoilers_control, int first_actuator_idx, float dt, ActuatorVector &actuator_sp);
 	void applyLaunchLock(int first_actuator_idx, ActuatorVector &actuator_sp);
+	/**
+	 * Divide the deflections about trim by the ratio of the current to the configured surface effectiveness,
+	 * so that the produced torque stays the allocated one.
+	 */
+	void applyEffectivenessScale(float scale, int first_actuator_idx, ActuatorVector &actuator_sp,
+				     ActuatorVector &applied_effectiveness_scale) const;
 
 private:
 	void updateParams() override;

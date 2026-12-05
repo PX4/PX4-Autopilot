@@ -54,6 +54,12 @@ MulticopterRateControl::MulticopterRateControl(bool vtol) :
 {
 	_vehicle_status.vehicle_type = vehicle_status_s::VEHICLE_TYPE_ROTARY_WING;
 
+	for (int i = 0; i < MAX_NUM_ROTORS; i++) {
+		char param_name[17];
+		snprintf(param_name, sizeof(param_name), "CA_ROTOR%u_KM", i);
+		_param_handle_rotor_km[i] = param_find(param_name);
+	}
+
 	parameters_updated();
 	_controller_status_pub.advertise();
 }
@@ -102,6 +108,57 @@ MulticopterRateControl::parameters_updated()
 				  radians(_param_mc_acro_y_max.get()));
 
 	_output_lpf_yaw.setCutoffFreq(_param_mc_yaw_tq_cutoff.get());
+
+	for (int i = 0; i < MAX_NUM_ROTORS; i++) {
+		float km = 0.f;
+
+		if (_param_handle_rotor_km[i] != PARAM_INVALID) {
+			param_get(_param_handle_rotor_km[i], &km);
+		}
+
+		// A CCW rotor (KM >= 0) seen from above has its angular momentum pointing up, along -z in FRD
+		_rotor_momentum_direction_z[i] = (km < 0.f) ? 1.f : -1.f;
+	}
+}
+
+void
+MulticopterRateControl::updateRotorAngularMomentum(const hrt_abstime now)
+{
+	esc_status_s esc_status;
+
+	if (_esc_status_sub.update(&esc_status)) {
+		float signed_rotor_speed_sum = 0.f;
+
+		for (int esc = 0; esc < math::min((int)esc_status.esc_count, MAX_NUM_ESCS); esc++) {
+			const esc_report_s &esc_report = esc_status.esc[esc];
+			const bool esc_connected = (esc_status.esc_online_flags & (1 << esc)) || (esc_report.esc_rpm != 0);
+
+			if (!esc_connected || (now > esc_report.timestamp + kEscTimeout)) {
+				continue;
+			}
+
+			int rotor = esc;
+
+			if ((esc_report.actuator_function >= esc_report_s::ACTUATOR_FUNCTION_MOTOR1)
+			    && (esc_report.actuator_function <= esc_report_s::ACTUATOR_FUNCTION_MOTOR_MAX)) {
+				rotor = esc_report.actuator_function - esc_report_s::ACTUATOR_FUNCTION_MOTOR1;
+			}
+
+			if (rotor < MAX_NUM_ROTORS) {
+				// The spin direction comes from the geometry: some ESCs report a signed speed, others always a positive one
+				signed_rotor_speed_sum += _rotor_momentum_direction_z[rotor] * fabsf(static_cast<float>(esc_report.esc_rpm));
+			}
+		}
+
+		_signed_rotor_speed_sum = signed_rotor_speed_sum;
+		_esc_status_timestamp = esc_status.timestamp;
+	}
+
+	if (now > _esc_status_timestamp + kEscTimeout) {
+		_signed_rotor_speed_sum = 0.f;
+	}
+
+	_rate_control.setRotorAngularMomentum(_param_mc_precess_gain.get() * _signed_rotor_speed_sum);
 }
 
 void
@@ -188,6 +245,8 @@ MulticopterRateControl::Run()
 			_thrust_setpoint = Vector3f(vehicle_rates_setpoint.thrust_body);
 		}
 
+		updateRotorAngularMomentum(now);
+
 		// run the rate controller
 		if (_vehicle_control_mode.flag_control_rates_enabled) {
 
@@ -231,6 +290,9 @@ MulticopterRateControl::Run()
 			// reduce the loop gain when an oscillation is detected on the controller output
 			torque_setpoint = _gain_compression.getGains().emult(torque_setpoint);
 			_gain_compression.update(torque_setpoint, dt);
+
+			// added after the gain compression as it cancels a plant term instead of shaping the loop
+			torque_setpoint += _rate_control.gyroscopicTorqueCompensation(rates);
 
 			// apply low-pass filtering on yaw axis to reduce high frequency torque caused by rotor acceleration
 			torque_setpoint(2) = _output_lpf_yaw.update(torque_setpoint(2), dt);

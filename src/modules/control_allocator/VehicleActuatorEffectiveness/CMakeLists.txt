@@ -31,6 +31,14 @@ px4_add_library(VehicleActuatorEffectiveness
 	RpmControl.cpp
 )
 
+if(CONFIG_CONTROL_ALLOCATOR_THRUST_VECTORING)
+	target_sources(VehicleActuatorEffectiveness
+		PRIVATE
+			ActuatorEffectivenessThrustVectoring.cpp
+			ActuatorEffectivenessThrustVectoring.hpp
+	)
+endif()
+
 target_compile_options(VehicleActuatorEffectiveness PRIVATE ${MAX_CUSTOM_OPT_LEVEL})
 target_include_directories(VehicleActuatorEffectiveness PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(VehicleActuatorEffectiveness

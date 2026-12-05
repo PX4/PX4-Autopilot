@@ -149,7 +149,7 @@ public:
 		// Covert back to zero to represent physical thrust.
 		ActuatorVector actuator_sp{_actuator_sp};
 		actuator_sp.nanToZero();
-		return (_effectiveness * (actuator_sp - _actuator_trim)).emult(_control_allocation_scale);
+		return (_effectiveness * (actuator_sp - _actuator_trim).emult(_actuator_effectiveness_scale)).emult(_control_allocation_scale);
 	}
 
 	/**
@@ -158,6 +158,8 @@ public:
 	 * @return Effectiveness matrix
 	 */
 	const matrix::Matrix<float, NUM_AXES, NUM_ACTUATORS> &getEffectivenessMatrix() const { return _effectiveness; }
+
+	void setActuatorEffectivenessScale(const ActuatorVector &scale) { _actuator_effectiveness_scale = scale; }
 
 	/**
 	 * Set the minimum actuator values
@@ -268,6 +270,7 @@ protected:
 	ActuatorVector _actuator_slew_rate_limit; 	///< Slew rate limit
 	ActuatorVector _prev_actuator_sp;  	///< Previous actuator setpoint
 	ActuatorVector _actuator_sp;  	///< Actuator setpoint
+	ActuatorVector _actuator_effectiveness_scale{matrix::ones<float, NUM_ACTUATORS, 1>()}; ///< Effectiveness at the operating point relative to _effectiveness
 	matrix::Vector<float, NUM_AXES> _control_sp;   		///< Control setpoint
 	matrix::Vector<float, NUM_AXES> _control_trim; 		///< Control at trim actuator values
 	int _num_actuators{0};

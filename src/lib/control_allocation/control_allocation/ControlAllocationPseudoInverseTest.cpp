@@ -243,3 +243,25 @@ TEST(ControlAllocationPseudoInverseTest, DroppedAxisIsUnallocatedOthersExact)
 		EXPECT_LT(fabsf(method.getActuatorSetpoint()(i)), 0.01f) << "actuator " << i;
 	}
 }
+
+TEST(ControlAllocationPseudoInverseTest, AllocatedControlAccountsForEffectivenessScale)
+{
+	ControlAllocationPseudoInverse method;
+	matrix::Matrix<float, 6, 16> effectiveness;
+	effectiveness(ControlAllocation::ROLL, 0) = 1.f;
+	Vector<float, 16> actuator_trim;
+	actuator_trim(0) = 0.1f;
+	const Vector<float, 16> linearization_point;
+	method.setEffectivenessMatrix(effectiveness, actuator_trim, linearization_point, 1, false);
+
+	// the surface is half as effective as configured, so its deflection about trim is doubled
+	Vector<float, 16> effectiveness_scale = matrix::ones<float, 16, 1>();
+	effectiveness_scale(0) = 0.5f;
+	method.setActuatorEffectivenessScale(effectiveness_scale);
+
+	Vector<float, 16> actuator_sp;
+	actuator_sp(0) = 0.1f + 2.f * 0.2f;
+	method.setActuatorSetpoint(actuator_sp);
+
+	EXPECT_FLOAT_EQ(method.getAllocatedControl()(ControlAllocation::ROLL), 0.2f);
+}
