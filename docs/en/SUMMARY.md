@@ -204,6 +204,7 @@
       - [MicoAir H743 Lite](flight_controller/micoair743-lite.md)
       - [ModalAI VOXL 2](flight_controller/modalai_voxl_2.md)
       - [mRo Control Zero F7](flight_controller/mro_control_zero_f7.md)
+      - [NewBeeDrone PixNova](flight_controller/newbeedrone_pixnova.md)
       - [NWBlue Pro H757](flight_controller/nwblue_pro-h757.md)
       - [NXP MR-NavQ95](flight_controller/nxp_mr_navq95.md)
       - [NXP MR-VMU-TROPIC](flight_controller/nxp_mr_tropic.md)
