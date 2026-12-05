@@ -370,7 +370,6 @@ void RTL::applyReturn(const ReturnSelection &selection)
 {
 	RtlType new_rtl_type = selection.executor;
 	const PositionYawSetpoint &destination = selection.destination;
-	const MissionRouteCache &mission_route_cache = _navigator->get_mission_route_cache();
 
 	const float rtl_alt = computeReturnAltitude(destination);
 
@@ -465,16 +464,24 @@ void RTL::applyReturn(const ReturnSelection &selection)
 
 #endif // CONFIG_NAVIGATOR_FULL_MISSION_CACHE_SIZE
 
-	// Publish rtl status
+	publishStatus(static_cast<uint8_t>(_rtl_type), selection.safe_point_index,
+		      selection.home_has_land_approach || selection.rally_point_has_land_approach);
+}
+
+hrt_abstime RTL::publishStatus(uint8_t rtl_type, uint8_t safe_point_index, bool has_vtol_approach)
+{
+	const MissionRouteCache &mission_route_cache = _navigator->get_mission_route_cache();
+
 	rtl_status_s rtl_status{};
 	rtl_status.safe_points_id = mission_route_cache.safePointsId();
 	rtl_status.is_evaluation_pending = !mission_route_cache.safePointsReady()
 					   || mission_route_cache.missionLandItemUpdatePending();
-	rtl_status.has_vtol_approach = selection.home_has_land_approach || selection.rally_point_has_land_approach;
-	rtl_status.rtl_type = static_cast<uint8_t>(_rtl_type);
-	rtl_status.safe_point_index = selection.safe_point_index;
+	rtl_status.has_vtol_approach = has_vtol_approach;
+	rtl_status.rtl_type = rtl_type;
+	rtl_status.safe_point_index = safe_point_index;
 	rtl_status.timestamp = hrt_absolute_time();
 	_rtl_status_pub.publish(rtl_status);
+	return rtl_status.timestamp;
 }
 
 // Keep out of selectHomeIfReachable(): inlined, the battery_status_s copy would stay
