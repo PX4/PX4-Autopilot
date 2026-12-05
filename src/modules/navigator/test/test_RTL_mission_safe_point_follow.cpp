@@ -1489,13 +1489,16 @@ TEST_F(RtlRouteReturnTest, NextReturnReportsItsOwnHold)
 }
 
 // WHY: Return never takes off again on its own.
-// WHAT: after touchdown during the hold, a route that becomes available is not planned.
+// WHAT: touchdown ends the hold: idle, completion reported once, mission progress kept. A later airborne report
+// does not plan a route that became available.
 TEST_F(RtlRouteReturnTest, HoldStopsRetryingOnceLanded)
 {
 	moveTo(200.f, 60.f, kRouteAlt);
 	const mission_s mission = loadRoute(squareMission(), {rallyPoint(100.f, 230.f)}, 2);
 	_navigator.get_mission_result()->valid = false;
 	_rtl.run(true);
+	expectHold();
+	uORB::SubscriptionData<mode_completed_s> completed_sub{ORB_ID(mode_completed)};
 
 	publishVehicle(true);
 	markMissionChecked(mission);
@@ -1503,7 +1506,19 @@ TEST_F(RtlRouteReturnTest, HoldStopsRetryingOnceLanded)
 	_rtl.run(true);
 
 	EXPECT_EQ(status().rtl_type, rtl_status_s::RTL_STATUS_TYPE_NONE);
+	EXPECT_TRUE(_rtl.follower().isIdle());
+	EXPECT_FALSE(currentSetpoint().valid && currentSetpoint().type == position_setpoint_s::SETPOINT_TYPE_LOITER);
+	EXPECT_TRUE(completed_sub.update());
+	EXPECT_EQ(completed_sub.get().nav_state, vehicle_status_s::NAVIGATION_STATE_AUTO_RTL);
+	EXPECT_FALSE(_navigator.get_mission_result()->finished);
+
+	publishVehicle(false);
+	_rtl.expireRetryIntervalForTest();
+	_rtl.run(true);
+
 	EXPECT_FALSE(_rtl.follower().plan().valid());
+	EXPECT_TRUE(_rtl.follower().isIdle());
+	EXPECT_FALSE(completed_sub.update());
 }
 
 // WHY: Return never takes off again on its own, also not for an upload.
