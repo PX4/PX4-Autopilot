@@ -232,7 +232,8 @@ void TECSControl::initialize(const Setpoint &setpoint, const Input &input, const
 	_pitch_setpoint = _calcPitchControlOutput(input, seb_rate, param);
 
 	ControlValues ste_rate{_calcThrottleControlSteRate(limit, specific_energy_rate, param)};
-	_ste_rate_error_filter.reset(_getControlError(ste_rate));
+	const float ste_rate_error = _getControlError(ste_rate);
+	_ste_rate_error_filter.reset(PX4_ISFINITE(ste_rate_error) ? ste_rate_error : 0.f);
 
 	_throttle_setpoint = _calcThrottleControlOutput(limit, ste_rate, param, flag);
 
@@ -560,8 +561,13 @@ void TECSControl::_calcThrottleControl(float dt, const STERateLimit &limit,
 {
 	ControlValues ste_rate{_calcThrottleControlSteRate(limit, specific_energy_rates, param)};
 
-	_ste_rate_error_filter.setParameters(dt, param.ste_rate_time_const);
-	_ste_rate_error_filter.update(_getControlError(ste_rate));
+	// AlphaFilter would keep a non-finite sample in its state for good
+	const float ste_rate_error = _getControlError(ste_rate);
+
+	if (PX4_ISFINITE(ste_rate_error)) {
+		_ste_rate_error_filter.setParameters(dt, param.ste_rate_time_const);
+		_ste_rate_error_filter.update(ste_rate_error);
+	}
 
 	// During fast descend, we control airspeed over the pitch control loop. Give minimal thrust as soon as we are descending
 	float throttle_setpoint{param.throttle_min};
