@@ -306,6 +306,7 @@ void loadSafePointBatch(const Provider &provider,
 			ProjectionReferenceBatch &batch)
 {
 	batch.count = 0;
+	batch.safe_point_arrival_height_m = request.safe_point_arrival_height_m;
 
 	const int safe_point_item_count = provider.safePointCount();
 
