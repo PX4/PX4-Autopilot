@@ -1534,16 +1534,8 @@ FixedWingModeManager::control_auto_landing_straight(const hrt_abstime &now, cons
 				    _param_fw_lnd_para_sink.get());
 	}
 
-	float altitude_setpoint;
-
-	if (_current_altitude > glide_slope_reference_alt + glide_slope_rel_alt) {
-		// descend to the glide slope
-		altitude_setpoint = glide_slope_reference_alt + glide_slope_rel_alt;
-
-	} else {
-		// continue horizontally
-		altitude_setpoint = _current_altitude;
-	}
+	// track the glide slope altitude, above and below it
+	float altitude_setpoint = glide_slope_reference_alt + glide_slope_rel_alt;
 
 	if (parachute_landing_active) {
 		// follow the normal landing approach down to the release altitude, then continue level
