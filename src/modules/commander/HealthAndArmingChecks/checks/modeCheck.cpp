@@ -190,7 +190,7 @@ void ModeChecks::checkAndReport(const Context &context, Report &reporter)
 	}
 
 	if (reporter.failsafeFlags().mode_req_other != 0) {
-		// Here we expect there is already an event reported for the failing check (this is for external modes)
+		// The check that set the requirement already reported its failure.
 		reporter.clearCanRunBits((NavModes)reporter.failsafeFlags().mode_req_other);
 	}
 
