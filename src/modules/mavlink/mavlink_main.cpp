@@ -1611,6 +1611,32 @@ Mavlink::close_shell()
 }
 
 void
+Mavlink::stop_ulog_streaming()
+{
+	pthread_mutex_lock(&_ulog_mutex);
+	MavlinkULog *ulog = _mavlink_ulog.load();
+	_mavlink_ulog.store(nullptr);
+	pthread_mutex_unlock(&_ulog_mutex);
+
+	if (ulog) {
+		ulog->stop();
+	}
+}
+
+void
+Mavlink::handle_ulog_ack(const mavlink_logging_ack_t &ack)
+{
+	pthread_mutex_lock(&_ulog_mutex);
+	MavlinkULog *ulog = _mavlink_ulog.load();
+
+	if (ulog) {
+		ulog->handle_ack(ack);
+	}
+
+	pthread_mutex_unlock(&_ulog_mutex);
+}
+
+void
 Mavlink::update_rate_mult()
 {
 	/* The theoretical bandwidth of the streams changes with the stream set and intervals, and,
@@ -1640,8 +1666,8 @@ Mavlink::update_rate_mult()
 
 	float mavlink_ulog_streaming_rate_inv = 1.0f;
 
-	if (_mavlink_ulog) {
-		mavlink_ulog_streaming_rate_inv = 1.0f - _mavlink_ulog->current_data_rate();
+	if (MavlinkULog *ulog = _mavlink_ulog.load()) {
+		mavlink_ulog_streaming_rate_inv = 1.0f - ulog->current_data_rate();
 	}
 
 	/* Reserve the bulk share whenever a paced bulk transfer is running, so
@@ -2428,6 +2454,7 @@ Mavlink::task_main(int argc, char *argv[])
 	pthread_mutex_init(&_radio_status_mutex, nullptr);
 	pthread_mutex_init(&_message_buffer_mutex, nullptr);
 	pthread_mutex_init(&_mavlink_shell_mutex, nullptr);
+	pthread_mutex_init(&_ulog_mutex, nullptr);
 
 	int ch;
 	_baudrate = 57600;
@@ -2976,16 +3003,15 @@ Mavlink::task_main(int argc, char *argv[])
 		}
 
 		/* check for ulog streaming messages */
-		if (_mavlink_ulog) {
-			const int ret = _mavlink_ulog->handle_update(get_channel());
+		if (MavlinkULog *ulog = _mavlink_ulog.load()) {
+			const int ret = ulog->handle_update(get_channel());
 
 			if (ret < 0) { // abort the streaming on error
 				if (ret != -1) {
 					PX4_WARN("mavlink ulog stream update failed, stopping (%i)", ret);
 				}
 
-				_mavlink_ulog->stop();
-				_mavlink_ulog = nullptr;
+				stop_ulog_streaming();
 			}
 		}
 
@@ -3088,12 +3114,10 @@ Mavlink::task_main(int argc, char *argv[])
 		_socket_fd = -1;
 	}
 
-	if (_mavlink_ulog) {
-		_mavlink_ulog->stop();
-		_mavlink_ulog = nullptr;
-	}
+	stop_ulog_streaming();
 
 	pthread_mutex_destroy(&_mavlink_shell_mutex);
+	pthread_mutex_destroy(&_ulog_mutex);
 	pthread_mutex_destroy(&_radio_status_mutex);
 	pthread_mutex_destroy(&_message_buffer_mutex);
 	pthread_mutex_destroy(&_tstatus_mutex);
@@ -3315,16 +3339,13 @@ void Mavlink::handleAndGetCurrentCommandAck()
 
 					// Handle logging acks before sending out the mavlink message to prevent a race condition
 					if (command_ack.command == vehicle_command_s::VEHICLE_CMD_LOGGING_START) {
-						if (_mavlink_ulog) {
-							_mavlink_ulog->start_ack_received();
+						if (MavlinkULog *ulog = _mavlink_ulog.load()) {
+							ulog->start_ack_received();
 						}
 
 					} else if (command_ack.command == vehicle_command_s::VEHICLE_CMD_LOGGING_STOP
 						   && command_ack.result == vehicle_command_ack_s::VEHICLE_CMD_RESULT_ACCEPTED) {
-						if (_mavlink_ulog) {
-							_mavlink_ulog->stop();
-							_mavlink_ulog = nullptr;
-						}
+						stop_ulog_streaming();
 					}
 
 					if (_mode == MAVLINK_MODE_IRIDIUM) {
@@ -3672,9 +3693,9 @@ Mavlink::display_status()
 	_receiver.print_detailed_rx_stats();
 #endif // !CONSTRAINED_FLASH
 
-	if (_mavlink_ulog) {
-		printf("\tULog rate: %.1f%% of max %.1f%%\n", (double)_mavlink_ulog->current_data_rate() * 100.,
-		       (double)_mavlink_ulog->maximum_data_rate() * 100.);
+	if (MavlinkULog *ulog = _mavlink_ulog.load()) {
+		printf("\tULog rate: %.1f%% of max %.1f%%\n", (double)ulog->current_data_rate() * 100.,
+		       (double)ulog->maximum_data_rate() * 100.);
 	}
 
 	printf("\tFTP enabled: %s, TX enabled: %s\n",
