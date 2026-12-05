@@ -136,6 +136,7 @@ private:
 
 	bool set_next_telemetry_index(); // Returns true when the telemetry index has wrapped, indicating all configured motors have been sampled.
 	bool process_serial_telemetry();
+	void serial_telemetry_failed(int motor_index);
 	bool process_bdshot_telemetry();
 
 	void consume_esc_data(const EscData &data);
@@ -212,7 +213,8 @@ private:
 	hrt_abstime _bdshot_telem_online_timestamps[DSHOT_MAX_MOTORS] = {};
 
 	// Serial telemetry adaptive skip: stop polling motors that never respond
-	static constexpr int SERIAL_TELEM_SKIP_THRESHOLD = 10; // consecutive timeouts before skipping
+	static constexpr int SERIAL_TELEM_OFFLINE_THRESHOLD = 3; // consecutive failures before the ESC is offline and zeroed
+	static constexpr int SERIAL_TELEM_SKIP_THRESHOLD = 10; // consecutive failures before skipping
 	static constexpr hrt_abstime SERIAL_TELEM_RETRY_INTERVAL = 3_s; // disarmed retry period
 	uint16_t _serial_telem_skip_mask = 0; // motors to skip in round-robin
 	uint8_t _serial_telem_consecutive_timeouts[DSHOT_MAX_MOTORS] = {};
