@@ -106,8 +106,8 @@ void RTL::updateRoute()
 
 	// Start again on the new route, or hold where the vehicle is. A failed plan without a route keeps the hold.
 	if (replan || follower.plan().valid()) {
+		// runExecutors() activates the follower on the new plan later in this cycle.
 		follower.run(false);
-		follower.run(true);
 	}
 
 	// An upload is usually loaded and checked before the retry, so only a hold that the retry does not end is reported.
