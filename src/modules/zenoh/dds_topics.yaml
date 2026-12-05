@@ -6,6 +6,7 @@
 #
 #   - topic: /fmu/out/example
 #     type: px4_msgs::msg::Example
+#     rate_limit: 500      # (optional) publication rate limit (Hz). Defaults to 100Hz.
 #     options:
 #       cc: block          # congestion_control: drop | block
 #       express: true      # is_express: true | false
@@ -27,6 +28,7 @@ publications:
 
   - topic: /fmu/out/arming_check_request
     type: px4_msgs::msg::ArmingCheckRequest
+    rate_limit: 5.0
     options:
       cc: block
       rel: reliable
@@ -48,30 +50,36 @@ publications:
 
   - topic: /fmu/out/battery_status
     type: px4_msgs::msg::BatteryStatus
+    rate_limit: 1.0
 
   - topic: /fmu/out/collision_constraints
     type: px4_msgs::msg::CollisionConstraints
 
   - topic: /fmu/out/estimator_status_flags
     type: px4_msgs::msg::EstimatorStatusFlags
+    rate_limit: 5.0
 
   - topic: /fmu/out/failsafe_flags
     type: px4_msgs::msg::FailsafeFlags
+    rate_limit: 5.0
 
   - topic: /fmu/out/manual_control_setpoint
     type: px4_msgs::msg::ManualControlSetpoint
+    rate_limit: 25.0
 
   - topic: /fmu/out/message_format_response
     type: px4_msgs::msg::MessageFormatResponse
 
   - topic: /fmu/out/position_setpoint_triplet
     type: px4_msgs::msg::PositionSetpointTriplet
+    rate_limit: 5.0
 
   - topic: /fmu/out/sensor_combined
     type: px4_msgs::msg::SensorCombined
 
   - topic: /fmu/out/timesync_status
     type: px4_msgs::msg::TimesyncStatus
+    rate_limit: 10.0
 
   - topic: /fmu/out/transponder_report
     type: px4_msgs::msg::TransponderReport
@@ -91,6 +99,7 @@ publications:
 
   - topic: /fmu/out/vehicle_control_mode
     type: px4_msgs::msg::VehicleControlMode
+    rate_limit: 50.0
 
   - topic: /fmu/out/vehicle_command_ack
     type: px4_msgs::msg::VehicleCommandAck
@@ -101,6 +110,7 @@ publications:
 
   - topic: /fmu/out/vehicle_global_position
     type: px4_msgs::msg::VehicleGlobalPosition
+    rate_limit: 50.0
     options:
       cc: drop
       rel: best_effort
@@ -115,6 +125,7 @@ publications:
 
   - topic: /fmu/out/vehicle_local_position
     type: px4_msgs::msg::VehicleLocalPosition
+    rate_limit: 50.0
     options:
       cc: drop
       rel: best_effort
@@ -129,9 +140,11 @@ publications:
 
   - topic: /fmu/out/vehicle_status
     type: px4_msgs::msg::VehicleStatus
+    rate_limit: 5.0
 
   - topic: /fmu/out/airspeed_validated
     type: px4_msgs::msg::AirspeedValidated
+    rate_limit: 50.0
 
   - topic: /fmu/out/vtol_vehicle_status
     type: px4_msgs::msg::VtolVehicleStatus
@@ -144,6 +157,7 @@ publications:
 
   - topic: /fmu/out/gimbal_device_attitude_status
     type: px4_msgs::msg::GimbalDeviceAttitudeStatus
+    rate_limit: 20.0
 
   - topic: /fmu/out/config_overrides_confirm
     type: px4_msgs::msg::ConfigOverrides
