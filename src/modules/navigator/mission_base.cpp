@@ -533,6 +533,32 @@ MissionBase::set_mission_items()
 	}
 }
 
+void MissionBase::updatePreviousSetpointIfChanged(const position_setpoint_s &old_current)
+{
+	position_setpoint_triplet_s *triplet = _navigator->get_position_setpoint_triplet();
+
+	// Keep the landing approach's previous setpoint as we leave either of these work items.
+	if ((_work_item_type != WorkItemType::WORK_ITEM_TYPE_MOVE_TO_LAND) &&
+	    (_work_item_type != WorkItemType::WORK_ITEM_TYPE_ALIGN_TO_LAND) &&
+	    !position_setpoint_equal(&triplet->current, &old_current)) {
+		triplet->previous = old_current;
+	}
+}
+
+void MissionBase::activateWorkItem(WorkItemType work_item_type)
+{
+	issue_command(_mission_item);
+	_work_item_type = work_item_type;
+	reset_mission_item_reached();
+
+	if (_mission_type == MissionType::MISSION_TYPE_MISSION) {
+		set_mission_result();
+	}
+
+	publish_navigator_mission_item();
+	_navigator->set_position_setpoint_triplet_updated();
+}
+
 bool MissionBase::loadCurrentMissionItem()
 {
 	// _mission.current_seq may point directly at a DO_JUMP item: it can be set verbatim by an

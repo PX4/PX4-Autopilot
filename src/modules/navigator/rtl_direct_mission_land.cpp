@@ -284,12 +284,7 @@ void RtlDirectMissionLand::setActiveMissionItems()
 
 		mission_item_to_position_setpoint(_mission_item, &pos_sp_triplet->current);
 
-		// Only set the previous position item if the current one really changed
-		if ((_work_item_type != WorkItemType::WORK_ITEM_TYPE_MOVE_TO_LAND) &&
-		    (_work_item_type != WorkItemType::WORK_ITEM_TYPE_ALIGN_TO_LAND) &&
-		    !position_setpoint_equal(&pos_sp_triplet->current, &current_setpoint_copy)) {
-			pos_sp_triplet->previous = current_setpoint_copy;
-		}
+		updatePreviousSetpointIfChanged(current_setpoint_copy);
 
 		// prevent lateral guidance from loitering at a waypoint as part of a mission landing if the altitude
 		// is not achieved.
@@ -306,22 +301,10 @@ void RtlDirectMissionLand::setActiveMissionItems()
 		}
 	}
 
-	issue_command(_mission_item);
-
-	/* set current work item type */
-	_work_item_type = new_work_item_type;
+	activateWorkItem(new_work_item_type);
 
 	// Keep the climb pending across mission updates until it completes.
 	_needs_climbing = _work_item_type == WorkItemType::WORK_ITEM_TYPE_CLIMB;
-
-	reset_mission_item_reached();
-
-	if (_mission_type == MissionType::MISSION_TYPE_MISSION) {
-		set_mission_result();
-	}
-
-	publish_navigator_mission_item(); // for logging
-	_navigator->set_position_setpoint_triplet_updated();
 }
 
 rtl_time_estimate_s RtlDirectMissionLand::calc_rtl_time_estimate()

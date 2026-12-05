@@ -718,34 +718,22 @@ bool RTL::initRtlMissionType(RtlType new_rtl_type)
 	switch (new_rtl_type) {
 	case RtlType::RTL_DIRECT_MISSION_LAND:
 		_rtl_mission_type_handle = new RtlDirectMissionLand(_navigator, new_mission);
-
-		if (_rtl_mission_type_handle) {
-			_rtl_mission_type_handle->initialize();
-		}
-
-		// Return type is either direct or mission land have to set it later.
 		break;
 
 	case RtlType::RTL_MISSION_FAST:
 		_rtl_mission_type_handle = new RtlMissionFast(_navigator, new_mission);
-
-		if (_rtl_mission_type_handle) {
-			_rtl_mission_type_handle->initialize();
-		}
-
 		break;
 
 	case RtlType::RTL_MISSION_FAST_REVERSE:
 		_rtl_mission_type_handle = new RtlMissionFastReverse(_navigator, new_mission);
-
-		if (_rtl_mission_type_handle) {
-			_rtl_mission_type_handle->initialize();
-		}
-
 		break;
 
 	default:
 		break;
+	}
+
+	if (_rtl_mission_type_handle) {
+		_rtl_mission_type_handle->initialize();
 	}
 
 	return _rtl_mission_type_handle != nullptr;
