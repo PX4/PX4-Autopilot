@@ -89,6 +89,7 @@ struct ProjectionReference {
 /** @brief Fixed-size batch of reference points evaluated during a single scan pass. */
 struct ProjectionReferenceBatch {
 	uint8_t count{0};
+	float safe_point_arrival_height_m{0.f}; /**< Height checked above rally points. Unused for the vehicle. */
 	ProjectionReference items[kMaxSafePointBatch] {};
 };
 

@@ -130,7 +130,7 @@ bool GeofencePathChecker::pruneCandidates(ProjectionReferenceBatch &batch) const
 			}
 
 		} else if (!_geofence.isWithinAltitudeBand(anchor.alt)
-			   || !_geofence.checkPointAgainstAllGeofences(anchor.lat, anchor.lon, anchor.alt + _safe_point_arrival_height_m)
+			   || !_geofence.checkPointAgainstAllGeofences(anchor.lat, anchor.lon, anchor.alt + batch.safe_point_arrival_height_m)
 			   || !_geofence.isCloserThanContMaxDistToHome(anchor.lat, anchor.lon)) {
 			// The descent must stay inside the altitude band down to touchdown. Its horizontal position
 			// must also be allowed: a segment wholly inside an exclusion area crosses no boundary.

@@ -216,8 +216,9 @@ TEST_F(MissionRouteGeofenceTest, SafePointBelowAltitudeBandKeepsNoCandidates)
 {
 	ASSERT_TRUE(loadFence(exclusionSquare()));
 	GeofenceTestPeer::setAltitudeBand(_fence, 450.f, 550.f);
-	GeofencePathChecker checker{_fence, 60.f};
+	GeofencePathChecker checker{_fence};
 	ProjectionReferenceBatch batch{};
+	batch.safe_point_arrival_height_m = 60.f;
 	batch.count = 1;
 	batch.items[0].position = routePosition(0.f, 100.f, 400.f);
 	batch.items[0].source_index = 0;
@@ -535,11 +536,17 @@ TEST_F(MissionRouteGeofenceTest, SafePointOutsideLimitsIsNotSelected)
 	MissionRoutePlanner planner{provider, &checker};
 	mission_route::RtlRoutePlan plan{};
 
-	const mission_route::FailureReason status = planner.planRtlRoute(rtlRequest(vehicle, 1), plan);
+	auto request = rtlRequest(vehicle, 1);
+	const mission_route::FailureReason status = planner.planRtlRoute(request, plan);
 
 	ASSERT_EQ(status, mission_route::FailureReason::kNone) << mission_route::failureReasonString(status);
 	EXPECT_EQ(plan.goal_type, mission_route::GoalType::kSafePoint);
 	EXPECT_EQ(plan.safe_point_index, 1);
+
+	// The lower rally point is 100 m above Home. Arriving 60 m above it also exceeds the 150 m limit.
+	request.safe_point_arrival_height_m = 60.f;
+	EXPECT_NE(planner.planRtlRoute(request, plan), mission_route::FailureReason::kNone);
+	EXPECT_FALSE(plan.valid());
 }
 
 // The closest leg is blocked, and a leg 30 m away passes. The window comes from that leg, so it reaches the leg
