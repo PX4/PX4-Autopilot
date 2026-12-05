@@ -1320,6 +1320,8 @@ void EKF2::PublishEventFlags(const hrt_abstime &timestamp)
 		event_flags.reset_hgt_to_gps                    = _ekf.information_event_flags().reset_hgt_to_gps;
 		event_flags.reset_hgt_to_rng                    = _ekf.information_event_flags().reset_hgt_to_rng;
 		event_flags.reset_hgt_to_ev                     = _ekf.information_event_flags().reset_hgt_to_ev;
+		event_flags.reset_pos_to_ext_obs                = _ekf.information_event_flags().reset_pos_to_ext_obs;
+		event_flags.reset_wind_to_ext_obs               = _ekf.information_event_flags().reset_wind_to_ext_obs;
 
 		event_flags.timestamp = _replay_mode ? timestamp : hrt_absolute_time();
 		_estimator_event_flags_pub.update(event_flags);
