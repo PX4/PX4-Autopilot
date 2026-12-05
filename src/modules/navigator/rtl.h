@@ -155,6 +155,9 @@ private:
 	/** Creates and configures the executor, updates the avoidance planner and publishes rtl_status. */
 	void applyReturn(const ReturnSelection &selection);
 
+	/** Publishes rtl_status, with the rally point state from the route cache. @return the status timestamp */
+	hrt_abstime publishStatus(uint8_t rtl_type, uint8_t safe_point_index, bool has_vtol_approach);
+
 	PositionYawSetpoint homeDestination() const;
 
 	/** Estimates a direct Return to the destination */
