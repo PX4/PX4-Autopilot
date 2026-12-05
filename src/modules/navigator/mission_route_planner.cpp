@@ -102,6 +102,7 @@ bool validJoinRequest(const MissionResumeRequest &request)
 bool validRtlRequest(const RtlRouteRequest &request)
 {
 	return validJoinRequest(request) && validDistance(request.safe_point_projection_search_distance_m)
+	       && validDistance(request.safe_point_arrival_height_m)
 	       && validDistance(request.direct_goal_acceptance_radius_m) && validDistance(request.altitude_acceptance_radius_m);
 }
 
@@ -305,6 +306,7 @@ void loadSafePointBatch(const Provider &provider,
 			ProjectionReferenceBatch &batch)
 {
 	batch.count = 0;
+	batch.safe_point_arrival_height_m = request.safe_point_arrival_height_m;
 
 	const int safe_point_item_count = provider.safePointCount();
 
@@ -383,6 +385,10 @@ void selectLowestCostSafePoint(const RtlRouteRequest &request, const ProjectionC
 				plan.goal_position = reference.position;
 				plan.safe_point_index = reference.source_index;
 				plan.branch_off_position = branch_off.projection;
+				// The leg to the rally point is flown level, at least the arrival height above it. Example: a rally
+				// point on a hill above the route.
+				plan.branch_off_position.alt = math::max(branch_off.projection.alt,
+							       reference.position.alt + request.safe_point_arrival_height_m);
 				// The branch-off point replaces the item flown toward on its segment.
 				plan.branch_off_mission_item_index = path.direction_reversed ? branch_off.segment.start.idx
 								     : branch_off.segment.end.idx;
