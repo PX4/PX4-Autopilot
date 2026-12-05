@@ -40,12 +40,15 @@
 /**
  * @brief State of the altitude first order hold (FOH), persisted across calls.
  *
- * A ramp is (re)started whenever the target (current waypoint) altitude changes. It always starts from the
- * current (measured) altitude at the vehicle's current horizontal distance to the target, hence the ramp
- * anchor fields have to survive between calls.
+ * A ramp is (re)started whenever the target changes: its altitude, or its position by more than the completion
+ * radius (a new waypoint, not a nudge of the same one). It always starts from the current (measured) altitude at
+ * the vehicle's current horizontal distance to the target, hence the ramp anchor fields have to survive between
+ * calls.
  */
 struct FirstOrderHoldAltitudeState {
 	float target_altitude{NAN};        ///< altitude setpoint currently ramped toward [m AMSL]
+	double target_lat{static_cast<double>(NAN)}; ///< target latitude the current ramp was started for [deg]
+	double target_lon{static_cast<double>(NAN)}; ///< target longitude the current ramp was started for [deg]
 	float ramp_start_altitude{NAN};    ///< altitude the current ramp started from [m AMSL]
 	float ramp_start_distance{NAN};    ///< horizontal distance to the target when the ramp started [m]
 	float min_distance{FLT_MAX};       ///< closest horizontal approach to the target during this ramp [m]

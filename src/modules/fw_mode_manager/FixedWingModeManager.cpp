@@ -813,6 +813,7 @@ FixedWingModeManager::control_auto_position(const float control_interval, const 
 	const float target_airspeed = pos_sp_curr.cruising_speed > FLT_EPSILON ? pos_sp_curr.cruising_speed : NAN;
 
 	// waypoint is a plain navigation waypoint
+	restartAltitudeFohOnSetpointKind(false);
 	_foh_altitude_active = true;
 	const float position_sp_alt = calculateFirstOrderHoldAltitude(pos_sp_curr.lat, pos_sp_curr.lon, pos_sp_curr.alt,
 				      _current_latitude, _current_longitude, _current_altitude, acc_rad, _foh_altitude_state);
@@ -899,6 +900,15 @@ FixedWingModeManager::control_auto_velocity(const float control_interval, const 
 }
 
 void
+FixedWingModeManager::restartAltitudeFohOnSetpointKind(bool loiter)
+{
+	if (loiter != _foh_altitude_loiter) {
+		_foh_altitude_state = FirstOrderHoldAltitudeState{};
+		_foh_altitude_loiter = loiter;
+	}
+}
+
+void
 FixedWingModeManager::control_auto_loiter(const float control_interval, const Vector2d &curr_pos,
 		const Vector2f &ground_speed, const position_setpoint_s &pos_sp_curr,
 		const position_setpoint_s &pos_sp_next)
@@ -917,6 +927,7 @@ FixedWingModeManager::control_auto_loiter(const float control_interval, const Ve
 	// Smoothly ramp the altitude setpoint from the current altitude such that the loiter altitude is reached
 	// by the time the vehicle arrives at the loiter circle.
 	const float acc_rad = _directional_guidance.switchDistance(500.0f) + loiter_radius;
+	restartAltitudeFohOnSetpointKind(true);
 	_foh_altitude_active = true;
 	const float position_sp_alt = calculateFirstOrderHoldAltitude(pos_sp_curr.lat, pos_sp_curr.lon, pos_sp_curr.alt,
 				      _current_latitude, _current_longitude, _current_altitude, acc_rad, _foh_altitude_state);
