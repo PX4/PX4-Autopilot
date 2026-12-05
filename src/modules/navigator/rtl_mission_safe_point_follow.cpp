@@ -81,7 +81,7 @@ void RtlMissionSafePointFollow::planRoute(const mission_s &mission)
 	request.home_altitude_amsl = home_position.valid_alt ? home_position.alt : NAN;
 
 	// A rally point the vehicle cannot wait above inside the fence is not used.
-	const mission_route::GeofencePathChecker path_checker{_navigator->get_geofence(), request.safe_point_arrival_height_m};
+	const mission_route::GeofencePathChecker path_checker{_navigator->get_geofence()};
 	const MissionRoutePlanner planner{route_cache, &path_checker};
 	_plan_failure = planner.planRtlRoute(request, _plan);
 }
