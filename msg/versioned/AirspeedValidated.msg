@@ -3,7 +3,7 @@
 # Provides information about airspeed (indicated, true, calibrated) and the source of the data.
 # Used by controllers, estimators and for airspeed reporting to operator.
 
-uint32 MESSAGE_VERSION = 1
+uint32 MESSAGE_VERSION = 2
 
 uint64 timestamp # [us] Time since system start
 
@@ -23,4 +23,4 @@ float32 calibrated_ground_minus_wind_m_s # [m/s] [@invalid NaN] CAS calculated f
 float32 calibraded_airspeed_synth_m_s # [m/s] [@invalid NaN] Synthetic airspeed
 float32 airspeed_derivative_filtered # [m/s^2] Filtered indicated airspeed derivative
 float32 throttle_filtered # [-] Filtered fixed-wing throttle
-float32 pitch_filtered # [rad] Filtered absolute pitch angle of the fixed-wing body x-axis above the horizon
+float32 first_principle_acc_error # [m/s^2] [@invalid NaN] First principle check: filtered expected minus measured acceleration along the flight path
