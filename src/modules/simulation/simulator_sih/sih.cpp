@@ -97,9 +97,8 @@ Sih::~Sih()
 	perf_free(_loop_perf);
 	perf_free(_loop_interval_perf);
 
-	for (uint8_t i = 0; i < IMU_COUNT_MAX; i++) {
-		delete _px4_accel[i];
-		delete _px4_gyro[i];
+	for (uint8_t i = 0; i < SihImu::MAX_INSTANCES; i++) {
+		delete _imu[i];
 	}
 
 	_terrain = Terrain{}; // free the DEM
@@ -108,26 +107,17 @@ Sih::~Sih()
 void Sih::run()
 {
 	// construct only the configured IMUs: each advertises on construction, and sensors starts a pipeline per advertised IMU
-	static constexpr uint32_t imu_device_ids[IMU_COUNT_MAX] {
-		1310988, // DRV_IMU_DEVTYPE_SIM, BUS: 1, ADDR: 1, TYPE: SIMULATION
-		1310996, // DRV_IMU_DEVTYPE_SIM, BUS: 2, ADDR: 1, TYPE: SIMULATION
-		1311004, // DRV_IMU_DEVTYPE_SIM, BUS: 3, ADDR: 1, TYPE: SIMULATION
-	};
-
 	const int32_t imu_count = constrain(_param_sih_imu_count.get(), static_cast<int32_t>(1),
-					    static_cast<int32_t>(IMU_COUNT_MAX));
+					    static_cast<int32_t>(SihImu::MAX_INSTANCES));
 
 	for (int32_t i = 0; i < imu_count; i++) {
-		_px4_accel[i] = new PX4Accelerometer(imu_device_ids[i]);
-		_px4_gyro[i] = new PX4Gyroscope(imu_device_ids[i]);
+		_imu[i] = new SihImu(static_cast<uint8_t>(i), T1_C);
 
-		if ((_px4_accel[i] == nullptr) || (_px4_gyro[i] == nullptr)) {
+		if (_imu[i] == nullptr) {
 			PX4_ERR("IMU %" PRId32 " allocation failed", i + 1);
 			break;
 		}
 
-		_px4_accel[i]->set_temperature(T1_C);
-		_px4_gyro[i]->set_temperature(T1_C);
 		_imu_count++;
 	}
 
@@ -346,7 +336,7 @@ void Sih::sensor_step()
 	equations_of_motion(dt);
 #endif // __PX4_POSIX
 
-	reconstruct_sensors_signals(now);
+	reconstruct_sensors_signals(now, dt);
 
 	if ((_vehicle == VehicleType::FixedWing
 	     || _vehicle == VehicleType::TailsitterVTOL
@@ -481,6 +471,10 @@ void Sih::parameters_updated()
 	_T_TAU = _param_sih_t_tau.get();
 
 	_v_wind_N = Vector3f(_param_sih_wind_n.get(), _param_sih_wind_e.get(), 0.f);
+
+	for (uint8_t i = 0; i < _imu_count; i++) {
+		_imu[i]->update_parameters();
+	}
 }
 
 void Sih::read_motors(const float dt)
@@ -1043,37 +1037,15 @@ void Sih::ecefToNed()
 	_q.normalize();
 }
 
-void Sih::reconstruct_sensors_signals(const hrt_abstime &time_now_us)
+void Sih::reconstruct_sensors_signals(const hrt_abstime &time_now_us, const float dt)
 {
-	// The sensor signals reconstruction and noise levels are from [1]
-	// [1] Bulka, Eitan, and Meyer Nahon. "Autonomous fixed-wing aerobatics: from theory to flight."
-	//     In 2018 IEEE International Conference on Robotics and Automation (ICRA), pp. 6573-6580. IEEE, 2018.
-
-	// IMU
+	// IMU: every IMU measures the same motion, each with its own errors
 	const Dcmf R_E2B(_q_E.inversed());
 	const Vector3f specific_force_B = R_E2B * _specific_force_E;
-	const Vector3f earth_spin_rate_B = R_E2B * Vector3f(0.f, 0.f, CONSTANTS_EARTH_SPIN_RATE);
+	const Vector3f angular_rate_B = _w_B + R_E2B * Vector3f(0.f, 0.f, CONSTANTS_EARTH_SPIN_RATE);
 
-	// update every IMU every iteration, each with its own noise
 	for (uint8_t i = 0; i < _imu_count; i++) {
-		Vector3f accel_noise;
-		Vector3f gyro_noise;
-
-		if (false && _T_B.longerThan(FLT_EPSILON)) { // too much noise at least for the low update rate O.O
-			accel_noise = math::noiseGauss3f(0.5f, 1.7f, 1.4f);
-			gyro_noise = math::noiseGauss3f(0.14f, 0.07f, 0.03f);
-
-		} else {
-			// Lower noise when not armed
-			accel_noise = math::noiseGauss3f(0.1f, 0.1f, 0.1f);
-			gyro_noise = math::noiseGauss3f(0.01f, 0.01f, 0.01f);
-		}
-
-		const Vector3f accel = specific_force_B + accel_noise;
-		const Vector3f gyro = _w_B + earth_spin_rate_B + gyro_noise;
-
-		_px4_accel[i]->update(time_now_us, accel(0), accel(1), accel(2));
-		_px4_gyro[i]->update(time_now_us, gyro(0), gyro(1), gyro(2));
+		_imu[i]->update(time_now_us, dt, specific_force_B, angular_rate_B);
 	}
 }
 
@@ -1581,6 +1553,9 @@ signals given by the control allocation module.
 
 This simulator publishes the sensors signals corrupted with realistic noise
 in order to incorporate the state estimator in the loop.
+Built with CONFIG_SIMULATOR_SIH_IMU_ERROR_MODEL (default on POSIX), the IMU signals carry
+white noise and a drifting bias independent of the loop rate, configured per IMU with the
+SIH_ACC<i>_* and SIH_GYR<i>_* parameters.
 
 ### Implementation
 The simulator implements the equations of motion using matrix algebra.
