@@ -42,6 +42,11 @@
  *   bits 0–3: params 1–4  (bit 0 = param1, …, bit 3 = param4)
  *   bits 4–6: params 5–7  (bit 4 = param5, bit 5 = param6, bit 6 = param7)
  *
+ * A MAV_CMD that PX4 supports only as a mission item, or only as a command, has
+ * NOT_SUPPORTED in the other mask. Its params are then not validated in that
+ * context, so the sender gets MAV_MISSION_UNSUPPORTED from mission upload, or
+ * MAV_RESULT_UNSUPPORTED from Commander.
+ *
  * For global-frame MISSION_ITEM_INT, check_params_int_for_vehicle() is used so
  * that p5/p6 are validated as int32 (INT32_MAX or INT32_MIN = not used) and p7
  * as float.
@@ -71,6 +76,13 @@ struct Entry {
 	uint8_t  command; // bits 0-3: params 1-4; bits 4-6: params 5-7 (COMMAND_LONG/INT)
 };
 
+// Mask for a context (mission item or command) in which PX4 does not support the MAV_CMD.
+// Validating its params would answer a set param with MAV_MISSION_INVALID_PARAMn or
+// MAV_RESULT_DENIED ("supported, but invalid params"). Skipping validation lets the
+// command reach the code that reports it as unsupported.
+// Bit 7 is not a param bit, so this cannot clash with a real mask.
+static constexpr uint8_t NOT_SUPPORTED = 0x80;
+
 // Keep sorted by cmd value. Update when adding new supported commands or params.
 // Symbolic names are listed in comments; raw integers are used so this header
 // remains self-contained (aside from vehicle_status.h for VEHICLE_TYPE_* constants).
@@ -80,21 +92,20 @@ struct Entry {
 //   and   params5_7_mask has bit N = param N+5 for N in 0..2.
 static constexpr Entry SupportedCommandParams[] = {
 	//  cmd  mission command
-	{   16, 0x7B, 0x7B }, // NAV_WAYPOINT:               p1:hold,p2:accept_r,p4:yaw; p5-7:lat/lon/alt
-	{   17, 0x7C, 0x7C }, // NAV_LOITER_UNLIM:            p3:radius,p4:yaw; p5-7:lat/lon/alt
-	{   19, 0x7F, 0x7F }, // NAV_LOITER_TIME:             p1-p4 all used; p5-7:lat/lon/alt
+	{   16, 0x7B, NOT_SUPPORTED }, // NAV_WAYPOINT:       p1:hold,p2:accept_r,p4:yaw; p5-7:lat/lon/alt
+	{   17, 0x7C, NOT_SUPPORTED }, // NAV_LOITER_UNLIM:    p3:radius,p4:yaw; p5-7:lat/lon/alt
+	{   19, 0x7F, NOT_SUPPORTED }, // NAV_LOITER_TIME:     p1-p4 all used; p5-7:lat/lon/alt
 	{   20, 0x00, 0x00 }, // NAV_RETURN_TO_LAUNCH:         no params
 	{   21, 0x7B, 0x7B }, // NAV_LAND:                    p1:abort_alt,p2:precision,p4:yaw; p5-7:lat/lon/alt
 	{   22, 0x78, 0x78 }, // NAV_TAKEOFF:                 p4:yaw; p5-7:lat/lon/alt (FW/VTOL also get p1 via override)
-	{   31, 0x7B, 0x7B }, // NAV_LOITER_TO_ALT:           p1:hdg,p2:radius,p4:xtrack; p5-7:lat/lon/alt
+	{   31, 0x7B, NOT_SUPPORTED }, // NAV_LOITER_TO_ALT:   p1:hdg,p2:radius,p4:xtrack; p5-7:lat/lon/alt
 	{   80, 0x77, 0x77 }, // NAV_ROI:                     p1:mode,p2:wp_idx,p3:roi_idx; p5-7:lat/lon/alt
 	{   84, 0x78, 0x7B }, // NAV_VTOL_TAKEOFF:            mission:p4:yaw only (p3 unused by mission_block); cmd:p1:loiter_height,p2:transition_dir_flag,p4:yaw (p3 unused); p5-7:lat/lon/alt
-	{   85, 0x7C, 0x7F }, // NAV_VTOL_LAND:               mission:p3:approach_alt (QGC sets it; unused by mission_block),p4:yaw; cmd:p1:options,p2:approach_hdg,p3:loiter_r,p4:yaw; p5-7:lat/lon/alt
-	{   93, 0x0F, 0x0F }, // NAV_DELAY:                   p1:delay,p2:hour,p3:min,p4:sec
-	{  112, 0x01, 0x01 }, // CONDITION_DELAY:             p1:seconds
-	{  114, 0x01, 0x01 }, // CONDITION_DISTANCE:          p1:distance
-	{  176, 0x07, 0x07 }, // DO_SET_MODE:                 p1:mode,p2:custom,p3:submode
-	{  177, 0x03, 0x03 }, // DO_JUMP:                     p1:index,p2:count
+	{   85, 0x7C, NOT_SUPPORTED }, // NAV_VTOL_LAND:       p3:approach_alt (QGC sets it; unused by mission_block),p4:yaw; p5-7:lat/lon/alt
+	{   93, 0x0F, NOT_SUPPORTED }, // NAV_DELAY:           p1:delay,p2:hour,p3:min,p4:sec
+	{  112, 0x01, NOT_SUPPORTED }, // CONDITION_DELAY:     p1:seconds
+	{  176, NOT_SUPPORTED, 0x07 }, // DO_SET_MODE:        p1:mode,p2:custom,p3:submode
+	{  177, 0x03, NOT_SUPPORTED }, // DO_JUMP:             p1:index,p2:count
 	{  178, 0x07, 0x07 }, // DO_CHANGE_SPEED:             p1:type,p2:speed,p3:throttle
 	{  179, 0x7F, 0x7F }, // DO_SET_HOME:                 p1:use_current,p2:roll,p3:pitch,p4:yaw; p5-7:lat/lon/alt
 	{  189, 0x70, 0x70 }, // DO_LAND_START:               p5-7:lat/lon/alt (optional marker position per spec; QGC sets it)
@@ -106,26 +117,26 @@ static constexpr Entry SupportedCommandParams[] = {
 	{  211, 0x03, 0x03 }, // DO_GRIPPER:                  p1:id,p2:action
 	{  212, 0x03, 0x03 }, // DO_AUTOTUNE_ENABLE:          p1:enable,p2:axis
 	{  214, 0x07, 0x07 }, // DO_SET_CAM_TRIGG_INTERVAL:  p1:cycle,p2:shutter,p3:camera_id
-	{  224, 0x00, 0x03 }, // DO_SET_MISSION_CURRENT:      cmd:p1:seq,p2:reset_jump_counters
+	{  224, NOT_SUPPORTED, 0x03 }, // DO_SET_MISSION_CURRENT: p1:seq,p2:reset_jump_counters
 	{  400, 0x03, 0x03 }, // COMPONENT_ARM_DISARM:        p1:arm,p2:force
-	{  420, 0x0F, 0x0F }, // INJECT_FAILURE:              p1:unit,p2:type,p3:instance,p4:instance bitmask
+	{  420, NOT_SUPPORTED, 0x0F }, // INJECT_FAILURE:     p1:unit,p2:type,p3:instance,p4:instance bitmask
 	{  530, 0x03, 0x03 }, // SET_CAMERA_MODE:             p1:camera_id,p2:mode
 	{  532, 0x07, 0x07 }, // SET_CAMERA_FOCUS:            p1:focus_type,p2:value,p3:camera_id
 	{  534, 0x07, 0x07 }, // SET_CAMERA_SOURCE:           p1:camera_id,p2:primary,p3:secondary
-	{  611, 0x00, 0x70 }, // DO_SET_GLOBAL_ORIGIN:        cmd:p5-7:lat/lon/alt (not a mission item)
+	{  611, NOT_SUPPORTED, 0x70 }, // DO_SET_GLOBAL_ORIGIN: p5-7:lat/lon/alt
 	{ 2000, 0x0F, 0x0F }, // IMAGE_START_CAPTURE:         p1:camera_id,p2:interval,p3:total,p4:seq
 	{ 2001, 0x01, 0x01 }, // IMAGE_STOP_CAPTURE:          p1:camera_id
 	{ 2003, 0x0F, 0x0F }, // DO_TRIGGER_CONTROL:          p1:enable,p2:reset,p3:pause,p4:camera_id
 	{ 2500, 0x07, 0x07 }, // VIDEO_START_CAPTURE:         p1:stream_id,p2:status_freq,p3:camera_id
 	{ 2501, 0x03, 0x03 }, // VIDEO_STOP_CAPTURE:          p1:stream_id,p2:camera_id
 	{ 3000, 0x03, 0x03 }, // DO_VTOL_TRANSITION:          p1:state,p2:force_immediate
-	{ 4501, 0x73, 0x00 }, // CONDITION_GATE:              p1:geometry,p2:use_altitude; p5-7:lat/lon/alt
-	{ 5000, 0x70, 0x00 }, // NAV_FENCE_RETURN_POINT:      mission:p5-7:lat/lon/alt; cmd:none
-	{ 5001, 0x31, 0x01 }, // NAV_FENCE_POLYGON_VERTEX_INCLUSION: p1:vertex_count; mission:p5-6:lat/lon
-	{ 5002, 0x31, 0x01 }, // NAV_FENCE_POLYGON_VERTEX_EXCLUSION: p1:vertex_count; mission:p5-6:lat/lon
-	{ 5003, 0x31, 0x01 }, // NAV_FENCE_CIRCLE_INCLUSION:  p1:radius; mission:p5-6:lat/lon
-	{ 5004, 0x31, 0x01 }, // NAV_FENCE_CIRCLE_EXCLUSION:  p1:radius; mission:p5-6:lat/lon
-	{ 5100, 0x70, 0x00 }, // NAV_RALLY_POINT:             mission:p5-7:lat/lon/alt; cmd:none
+	{ 4501, 0x73, NOT_SUPPORTED }, // CONDITION_GATE:      p1:geometry,p2:use_altitude; p5-7:lat/lon/alt
+	{ 5000, 0x70, NOT_SUPPORTED }, // NAV_FENCE_RETURN_POINT: p5-7:lat/lon/alt
+	{ 5001, 0x31, NOT_SUPPORTED }, // NAV_FENCE_POLYGON_VERTEX_INCLUSION: p1:vertex_count; p5-6:lat/lon
+	{ 5002, 0x31, NOT_SUPPORTED }, // NAV_FENCE_POLYGON_VERTEX_EXCLUSION: p1:vertex_count; p5-6:lat/lon
+	{ 5003, 0x31, NOT_SUPPORTED }, // NAV_FENCE_CIRCLE_INCLUSION: p1:radius; p5-6:lat/lon
+	{ 5004, 0x31, NOT_SUPPORTED }, // NAV_FENCE_CIRCLE_EXCLUSION: p1:radius; p5-6:lat/lon
+	{ 5100, 0x70, NOT_SUPPORTED }, // NAV_RALLY_POINT:     p5-7:lat/lon/alt
 	{42600, 0x0F, 0x0F }, // DO_WINCH:                    p1-p4 all used
 };
 
@@ -208,7 +219,8 @@ static constexpr VehicleOverride VehicleParamOverrides[] = {
 	{ 22, VEHICLE_FW | VEHICLE_VTOL | VEHICLE_MC, 0x01, 0x01 },
 };
 
-// Binary search + vehicle override lookup. Returns the adjusted mask, or -1 if cmd not in table.
+// Binary search + vehicle override lookup. Returns the adjusted mask, or -1 if cmd is
+// not in the table or its mask for this context is NOT_SUPPORTED.
 static int _find_mask(uint16_t cmd, bool for_mission, uint8_t vehicle_type)
 {
 	size_t lo = 0;
@@ -221,6 +233,8 @@ static int _find_mask(uint16_t cmd, bool for_mission, uint8_t vehicle_type)
 			uint8_t mask = for_mission
 				       ? SupportedCommandParams[mid].mission
 				       : SupportedCommandParams[mid].command;
+
+			if (mask == NOT_SUPPORTED) { return -1; }
 
 			for (const auto &ov : VehicleParamOverrides) {
 				if (ov.cmd == cmd && (ov.vehicle_mask & vehicle_type)) {
@@ -267,7 +281,7 @@ static int _scan_params(uint8_t mask, const float *ps, int count, uint8_t *zero_
  * @param vehicle_type  bitmask from vehicle_type_bitmask() — VEHICLE_FW / VEHICLE_MC / VEHICLE_VTOL
  * @return  0   all unsupported params are unset
  *          1–7 1-based index of the first offending param
- *          -1  command not in table (no validation applied)
+ *          -1  command not in table, or NOT_SUPPORTED in this context (no validation applied)
  */
 [[maybe_unused]] static int check_params_for_vehicle(uint16_t cmd, bool for_mission, uint8_t vehicle_type,
 		float p1, float p2, float p3, float p4,
