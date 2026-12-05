@@ -56,8 +56,6 @@ public:
 
 	virtual rtl_time_estimate_s calc_rtl_time_estimate() = 0;
 
-	virtual void setReturnAltMin(bool min) { (void)min;};
-
 	virtual void setRtlAlt(float alt) { (void)alt;};
 
 	/** Refresh the cached mission before RTL selects the destination and activates this mode. */
