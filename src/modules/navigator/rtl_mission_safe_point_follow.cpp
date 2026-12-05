@@ -246,14 +246,20 @@ bool RtlMissionSafePointFollow::loadNextRouteItem(mission_item_s &mission_item)
 		return false;
 	}
 
-	useBranchOffPoint(next_index, mission_item);
+	prepareRouteLookahead(next_index, mission_item);
 	return true;
 }
 
-void RtlMissionSafePointFollow::useBranchOffPoint(int32_t index, mission_item_s &mission_item) const
+void RtlMissionSafePointFollow::prepareRouteLookahead(int32_t index, mission_item_s &item) const
 {
-	if ((_plan.goal_type == mission_route::GoalType::kSafePoint) && (index == _plan.branch_off_mission_item_index)) {
-		setWaypointMissionItem(mission_item, _plan.branch_off_position);
+	if (!isGoal(index, item)) {
+		makeRtlPositionItem(item);
+
+	} else if (_plan.goal_type == mission_route::GoalType::kSafePoint) {
+		setWaypointMissionItem(item, _plan.branch_off_position);
+
+	} else {
+		setWaypointMissionItem(item, {_plan.goal_position.lat, _plan.goal_position.lon, get_absolute_altitude_for_item(_mission_item)});
 	}
 }
 
@@ -282,7 +288,7 @@ void RtlMissionSafePointFollow::setActiveMissionItems()
 
 	if (new_work_item_type == WorkItemType::WORK_ITEM_TYPE_JOIN_ROUTE) {
 		// Joined on the leg where Return leaves the route, it flies on toward the branch-off point.
-		useBranchOffPoint(_mission.current_seq, next_mission_items[0u]);
+		prepareRouteLookahead(_mission.current_seq, next_mission_items[0u]);
 		handleJoinClimb(new_work_item_type, next_mission_items, num_found_items);
 
 	} else if (isGoal(_mission.current_seq, _mission_item)) {

@@ -106,8 +106,8 @@ private:
 	/** The route item after the current one, or the branch-off point in place of its item. */
 	bool loadNextRouteItem(mission_item_s &mission_item);
 
-	/** The branch-off point in place of the route item at this index, if Return leaves the route there for a rally point. */
-	void useBranchOffPoint(int32_t index, mission_item_s &mission_item) const;
+	/** Set the lookahead to the route waypoint or the level approach that Return will actually fly. */
+	void prepareRouteLookahead(int32_t index, mission_item_s &item) const;
 
 	/** A climb in place to the branch-in altitude before the join, as Mission climbs before a higher item. */
 	void handleJoinClimb(WorkItemType &new_work_item_type, mission_item_s next_mission_items[], size_t &num_found_items);
