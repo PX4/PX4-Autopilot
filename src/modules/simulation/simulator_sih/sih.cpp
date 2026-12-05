@@ -1553,9 +1553,9 @@ signals given by the control allocation module.
 
 This simulator publishes the sensors signals corrupted with realistic noise
 in order to incorporate the state estimator in the loop.
-Built with CONFIG_SIMULATOR_SIH_IMU_ERROR_MODEL (default on POSIX), the IMU signals carry
+Built with `CONFIG_SIMULATOR_SIH_IMU_ERROR_MODEL` (default on POSIX), the IMU signals carry
 white noise and a drifting bias independent of the loop rate, configured per IMU with the
-SIH_ACC<i>_* and SIH_GYR<i>_* parameters.
+`SIH_ACC<i>_*` and `SIH_GYR<i>_*` parameters.
 
 ### Implementation
 The simulator implements the equations of motion using matrix algebra.
