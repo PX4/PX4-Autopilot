@@ -62,11 +62,10 @@
 #include <px4_platform_common/posix.h>
 
 #include <matrix/matrix/math.hpp>   // matrix, vectors, dcm, quaterions
+#include "imu/SihImu.hpp"
 #include <conversion/rotation.h>    // math::radians,
 #include <lib/atmosphere/atmosphere.h>        // to get the physical constants
 #include <drivers/drv_hrt.h>        // to get the real time
-#include <lib/drivers/accelerometer/PX4Accelerometer.hpp>
-#include <lib/drivers/gyroscope/PX4Gyroscope.hpp>
 #include <lib/drivers/rangefinder/PX4Rangefinder.hpp>
 #include <lib/geo/geo.h>
 #include <lib/lat_lon_alt/lat_lon_alt.hpp>
@@ -136,9 +135,7 @@ private:
 	void updateFailureConfig();
 
 	// simulated sensors
-	static constexpr uint8_t IMU_COUNT_MAX = 3;
-	PX4Accelerometer *_px4_accel[IMU_COUNT_MAX] {}; // only SIH_IMU_COUNT constructed, see run()
-	PX4Gyroscope     *_px4_gyro[IMU_COUNT_MAX] {};
+	SihImu *_imu[SihImu::MAX_INSTANCES] {}; // only SIH_IMU_COUNT constructed, see run()
 	uint8_t _imu_count{0};
 	PX4Rangefinder   _px4_rangefinder{10092548}; // 10092548: DRV_DIST_DEVTYPE_SIM, BUS: 0, ADDR: 0, TYPE: SIMULATION
 	uORB::Publication<airspeed_s>            _airspeed_pub{ORB_ID(airspeed)};
@@ -221,7 +218,7 @@ private:
 	void equations_of_motion(const float dt);
 
 	// reconstruct the noisy sensor signals
-	void reconstruct_sensors_signals(const hrt_abstime &time_now_us);
+	void reconstruct_sensors_signals(const hrt_abstime &time_now_us, const float dt);
 	void send_airspeed(const hrt_abstime &time_now_us);
 	void send_dist_snsr(const hrt_abstime &time_now_us);
 	void accumulate_optical_flow(const float dt);

@@ -90,6 +90,11 @@ Some boards (e.g., `px4_fmu-v6x_default`, `cubepilot_cubeorange_default`) do not
 You can add SIH to any board -- see [Check if SIH is in Firmware](#check-if-sih-is-in-firmware).
 :::
 
+::: info
+To save flash, NuttX builds simulate the IMUs with a fixed white noise by default.
+Add `CONFIG_SIMULATOR_SIH_IMU_ERROR_MODEL=y` to the board configuration to use the configurable [IMU noise and bias model](../sim_sih/imu_noise.md) on hardware too.
+:::
+
 ## Requirements
 
 - A flight controller with SIH module included in firmware (see [Firmware Builds with SIH](#firmware-builds-with-sih)).
