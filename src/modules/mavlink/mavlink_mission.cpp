@@ -78,6 +78,10 @@ int32_t actuator_set_param_to_int(double value)
 	return static_cast<int32_t>(round(value * ACTUATOR_SET_INT_SCALE));
 }
 
+// The MAV_FENCE_ACTION values (mavlink/mavlink#2698) that PX4 supports in MAV_CMD_NAV_SET_FENCE_ACTION.
+constexpr uint8_t kFenceActionDefault = 0; // GF_ACTION: emergency geofence
+constexpr uint8_t kFenceActionContingency = 9; // GF_CONT_ACTION: contingency geofence
+
 } // namespace
 
 dm_item_t MavlinkMissionManager::_mission_dataman_id = DM_KEY_WAYPOINTS_OFFBOARD_0;
@@ -384,7 +388,7 @@ MavlinkMissionManager::send_mission_item(uint32_t sysid, uint8_t compid, uint16_
 		break;
 
 	case MAV_MISSION_TYPE_FENCE: { // Read a geofence point
-			mission_fence_point_s mission_fence_point;
+			mission_fence_point_s mission_fence_point{};
 			read_success = _dataman_client.readSync(_fence_dataman_id, seq,
 								reinterpret_cast<uint8_t *>(&mission_fence_point), sizeof(mission_fence_point_s));
 
@@ -397,6 +401,11 @@ MavlinkMissionManager::send_mission_item(uint32_t sysid, uint8_t compid, uint16_
 			if (mission_fence_point.nav_cmd == MAV_CMD_NAV_FENCE_POLYGON_VERTEX_INCLUSION ||
 			    mission_fence_point.nav_cmd == MAV_CMD_NAV_FENCE_POLYGON_VERTEX_EXCLUSION) {
 				mission_item.vertex_count = mission_fence_point.vertex_count;
+
+			} else if (mission_fence_point.nav_cmd == NAV_CMD_SET_FENCE_ACTION) {
+				// No fallback actions: params 2 and 3 stay MAV_FENCE_ACTION_DEFAULT.
+				mission_item.params[0] = mission_fence_point.fence_level == FenceLevel::Contingency ? kFenceActionContingency :
+							 kFenceActionDefault;
 
 			} else {
 				mission_item.circle_radius = mission_fence_point.circle_radius;
@@ -1044,6 +1053,7 @@ MavlinkMissionManager::handle_mission_count(const mavlink_message_t *msg)
 		_state = MAVLINK_WPM_STATE_GETLIST;
 		_transfer_seq = 0;
 		_fence_polygon = {};
+		_fence_area_expected = false;
 		_transfer_count = wpc.count;
 		_transfer_current_seq = -1;
 		_transfer_land_start_marker = -1;
@@ -1180,6 +1190,11 @@ MavlinkMissionManager::handle_mission_item(const mavlink_message_t *msg)
 
 	struct mission_item_s mission_item = {};
 
+	// The fence action item has no location, but e.g. QGroundControl sends it in MAV_FRAME_GLOBAL with lat/lon/alt 0.
+	if (wp.command == NAV_CMD_SET_FENCE_ACTION) {
+		wp.frame = MAV_FRAME_MISSION;
+	}
+
 	int ret = parse_mavlink_mission_item(&wp, &mission_item);
 
 	if (ret != PX4_OK) {
@@ -1220,6 +1235,7 @@ MavlinkMissionManager::handle_mission_item(const mavlink_message_t *msg)
 			    mission_item.nav_cmd == MAV_CMD_NAV_FENCE_POLYGON_VERTEX_EXCLUSION ||
 			    mission_item.nav_cmd == MAV_CMD_NAV_FENCE_CIRCLE_INCLUSION ||
 			    mission_item.nav_cmd == MAV_CMD_NAV_FENCE_CIRCLE_EXCLUSION ||
+			    mission_item.nav_cmd == NAV_CMD_SET_FENCE_ACTION ||
 			    mission_item.nav_cmd == MAV_CMD_NAV_RALLY_POINT) {
 				check_failed = true;
 
@@ -1255,7 +1271,7 @@ MavlinkMissionManager::handle_mission_item(const mavlink_message_t *msg)
 		break;
 
 	case MAV_MISSION_TYPE_FENCE: { // Write a geofence point
-			mission_fence_point_s mission_fence_point;
+			mission_fence_point_s mission_fence_point{};
 			mission_fence_point.nav_cmd = mission_item.nav_cmd;
 			mission_fence_point.lat = mission_item.lat;
 			mission_fence_point.lon = mission_item.lon;
@@ -1266,6 +1282,12 @@ MavlinkMissionManager::handle_mission_item(const mavlink_message_t *msg)
 			if (mission_item.nav_cmd == MAV_CMD_NAV_FENCE_POLYGON_VERTEX_INCLUSION ||
 			    mission_item.nav_cmd == MAV_CMD_NAV_FENCE_POLYGON_VERTEX_EXCLUSION) {
 				mission_fence_point.vertex_count = mission_item.vertex_count;
+
+			} else if (mission_item.nav_cmd == NAV_CMD_SET_FENCE_ACTION) {
+				// The level applies to the next area, see Geofence::_updateFence(). Parsing only lets
+				// MAV_FENCE_ACTION_DEFAULT (0 or NaN) and MAV_FENCE_ACTION_CONTINGENCY through.
+				mission_fence_point.fence_level = mavlink_cmd_params::param_is_unset(mission_item.params[0]) ? FenceLevel::Emergency :
+								  FenceLevel::Contingency;
 
 			} else {
 				mission_fence_point.circle_radius = mission_item.circle_radius;
@@ -1392,7 +1414,8 @@ MavlinkMissionManager::check_fence_item(const mission_item_s &mission_item, uint
 	const bool is_circle = mission_item.nav_cmd == MAV_CMD_NAV_FENCE_CIRCLE_INCLUSION
 			       || mission_item.nav_cmd == MAV_CMD_NAV_FENCE_CIRCLE_EXCLUSION;
 
-	if (!is_polygon && !is_circle && mission_item.nav_cmd != MAV_CMD_NAV_FENCE_RETURN_POINT) {
+	if (!is_polygon && !is_circle && mission_item.nav_cmd != NAV_CMD_SET_FENCE_ACTION
+	    && mission_item.nav_cmd != MAV_CMD_NAV_FENCE_RETURN_POINT) {
 		return MAV_MISSION_UNSUPPORTED;
 	}
 
@@ -1434,6 +1457,15 @@ MavlinkMissionManager::check_fence_item(const mission_item_s &mission_item, uint
 		_fence_polygon.command = mission_item.nav_cmd;
 	}
 
+	// A fence action item must be directly followed by its polygon or circle (mavlink/mavlink#2698).
+	const bool is_action_item = mission_item.nav_cmd == NAV_CMD_SET_FENCE_ACTION;
+	const bool is_last_item = seq + 1 == _transfer_count;
+
+	if ((_fence_area_expected && !is_polygon && !is_circle) || (is_action_item && is_last_item)) {
+		return MAV_MISSION_ERROR;
+	}
+
+	_fence_area_expected = is_action_item;
 	return MAV_MISSION_ACCEPTED;
 }
 
@@ -1794,6 +1826,18 @@ MavlinkMissionManager::parse_mavlink_mission_item(const mavlink_mission_item_int
 						  mavlink_mission_item->y / ACTUATOR_SET_INT_SCALE;
 			break;
 
+		case NAV_CMD_SET_FENCE_ACTION:
+
+			// Param 1: MAV_FENCE_ACTION_DEFAULT (0 or NaN) or MAV_FENCE_ACTION_CONTINGENCY.
+			// The param table rejects fallback actions (params 2 and 3) other than MAV_FENCE_ACTION_DEFAULT.
+			if (!(mavlink_cmd_params::param_is_unset(mavlink_mission_item->param1)
+			      || fabsf(mavlink_mission_item->param1 - kFenceActionContingency) < FLT_EPSILON)) {
+				return MAV_MISSION_INVALID_PARAM1;
+			}
+
+			mission_item->nav_cmd = NAV_CMD_SET_FENCE_ACTION;
+			break;
+
 		case MAV_CMD_CONDITION_DELAY:
 			// PX4 has no dedicated condition-delay execution; treat it as a NAV_DELAY,
 			// which holds for param1 (stored in params[0], aliasing time_inside) seconds.
@@ -1880,6 +1924,7 @@ MavlinkMissionManager::format_mavlink_mission_item(const struct mission_item_s *
 		case NAV_CMD_SET_CAMERA_ZOOM:
 		case NAV_CMD_SET_CAMERA_FOCUS:
 		case NAV_CMD_DO_VTOL_TRANSITION:
+		case NAV_CMD_SET_FENCE_ACTION:
 			break;
 
 		default:
