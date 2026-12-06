@@ -5,10 +5,12 @@
 # @type Standard VTOL
 #
 # Control surfaces / FW / VTOL params are taken from the real P4.1 (log_256_2026-11-14-13-32-12.ulg):
-#   canard surfaces (servo_0/1) = pitch, main-wing surfaces (servo_2/3) = roll + pitch.
 #   SIM_GZ_SV_REV 3 makes a positive canard command move the trailing edge down (nose up).
+# Rotors follow p4_1.params at PX4_Parameters 5032d52 (2026-12-06): motors numbered clockwise
+#   from front right, all hover spins reversed, 5 deg tilt on the four outer mounts. The model's
+#   rotor_k links match CA_ROTORk. Wing surfaces (servo_2/3) are pure ailerons; canards pitch.
 # NOT yet copied from the real aircraft (pending hover sim-to-real work):
-#   MC_* / MPC_* gains, rotor spin directions (CA_ROTORx_KM, rotors 0/1/3/5 differ), CA_SV_CSx_TRIM.
+#   MC_* / MPC_* gains, MPC_THR_HOVER (estimated in flight), CA_SV_CSx_TRIM.
 #
 
 . ${R}etc/init.d/rc.vtol_defaults
@@ -33,26 +35,26 @@ param set-default CA_AIRFRAME 2
 param set-default COM_PREARM_MODE 2
 
 param set-default CA_ROTOR_COUNT 7
-param set-default CA_ROTOR0_PX -0.203
-param set-default CA_ROTOR0_PY 0.436
+param set-default CA_ROTOR0_PX 0.57
+param set-default CA_ROTOR0_PY 0.64
 param set-default CA_ROTOR0_KM 0.05
-param set-default CA_ROTOR1_PX -0.203
-param set-default CA_ROTOR1_PY -0.436
+param set-default CA_ROTOR1_PX -0.2
+param set-default CA_ROTOR1_PY 0.44
 param set-default CA_ROTOR1_KM -0.05
-param set-default CA_ROTOR2_PX 0.571
-param set-default CA_ROTOR2_PY -0.640
+param set-default CA_ROTOR2_PX -0.68
+param set-default CA_ROTOR2_PY 0.44
 param set-default CA_ROTOR2_KM 0.05
-param set-default CA_ROTOR3_PX -0.683
-param set-default CA_ROTOR3_PY 0.436
+param set-default CA_ROTOR3_PX -0.68
+param set-default CA_ROTOR3_PY -0.44
 param set-default CA_ROTOR3_KM -0.05
-param set-default CA_ROTOR4_PX 0.571
-param set-default CA_ROTOR4_PY 0.640
-param set-default CA_ROTOR4_KM -0.05
-param set-default CA_ROTOR5_PX -0.683
-param set-default CA_ROTOR5_PY -0.436
-param set-default CA_ROTOR5_KM 0.05
-param set-default CA_ROTOR6_AX 1.0
-param set-default CA_ROTOR6_AZ 0.0
+param set-default CA_ROTOR4_PX -0.2
+param set-default CA_ROTOR4_PY -0.44
+param set-default CA_ROTOR4_KM 0.05
+param set-default CA_ROTOR5_PX 0.57
+param set-default CA_ROTOR5_PY -0.64
+param set-default CA_ROTOR5_KM -0.05
+param set-default CA_ROTOR6_AX 1
+param set-default CA_ROTOR6_AZ 0
 param set-default CA_ROTOR6_PX -0.7
 
 param set-default SIM_GZ_EC_FUNC1 101
@@ -90,10 +92,10 @@ param set-default CA_SV_CS0_TYPE 3
 param set-default CA_SV_CS0_TRQ_R 0.0
 param set-default CA_SV_CS1_TYPE 3
 param set-default CA_SV_CS1_TRQ_R 0.0
-param set-default CA_SV_CS2_TYPE 5
-param set-default CA_SV_CS2_TRQ_P 0.5
-param set-default CA_SV_CS3_TYPE 6
-param set-default CA_SV_CS3_TRQ_P 0.5
+param set-default CA_SV_CS2_TYPE 1
+param set-default CA_SV_CS2_TRQ_P 0
+param set-default CA_SV_CS3_TYPE 2
+param set-default CA_SV_CS3_TRQ_P 0
 
 # param set-default FW_L1_PERIOD 12
 # TODO: configure fixedwing
@@ -148,8 +150,8 @@ param set-default FD_ESCS_EN 0
 # --- Values below copied from the real P4.1 (log_256, 2026-11-14) ---
 param set-default CA_SV_CS0_TRQ_P 1.0
 param set-default CA_SV_CS1_TRQ_P 1.0
-param set-default CA_SV_CS2_TRQ_R -1.0
-param set-default CA_SV_CS3_TRQ_R 1.0
+param set-default CA_SV_CS2_TRQ_R -1
+param set-default CA_SV_CS3_TRQ_R 1
 param set-default FW_AIRSPD_MAX 25
 param set-default FW_AIRSPD_MIN 14
 param set-default FW_AIRSPD_STALL 14
@@ -166,8 +168,44 @@ param set-default FW_T_SPD_STD 0.2
 param set-default FW_T_SPD_DEV_STD 0.05
 param set-default FW_WING_SPAN 1.8
 param set-default VT_ARSP_BLEND 10
-param set-default VT_FWD_THRUST_SC 0.7
+param set-default VT_FWD_THRUST_SC 2.6
 param set-default VT_F_TR_OL_TM 30
 param set-default VT_TRANS_TIMEOUT 30
 param set-default VT_ELEV_MC_LOCK 1
-param set-default VT_PITCH_MIN -5
+param set-default VT_PITCH_MIN -2
+
+# --- Rotor geometry, aileron mixing and VTOL values from p4_1.params (PX4_Parameters 5032d52, 2026-12-06) ---
+param set-default CA_ROTOR0_PZ 0
+param set-default CA_ROTOR0_AX 0
+param set-default CA_ROTOR0_AY 0.08716
+param set-default CA_ROTOR0_AZ -0.9962
+param set-default CA_ROTOR1_PZ 0
+param set-default CA_ROTOR1_AX 0
+param set-default CA_ROTOR1_AY 0
+param set-default CA_ROTOR1_AZ -1
+param set-default CA_ROTOR2_PZ 0
+param set-default CA_ROTOR2_AX 0
+param set-default CA_ROTOR2_AY -0.08716
+param set-default CA_ROTOR2_AZ -0.9962
+param set-default CA_ROTOR3_PZ 0
+param set-default CA_ROTOR3_AX 0
+param set-default CA_ROTOR3_AY 0.08716
+param set-default CA_ROTOR3_AZ -0.9962
+param set-default CA_ROTOR4_PZ 0
+param set-default CA_ROTOR4_AX 0
+param set-default CA_ROTOR4_AY 0
+param set-default CA_ROTOR4_AZ -1
+param set-default CA_ROTOR5_PZ 0
+param set-default CA_ROTOR5_AX 0
+param set-default CA_ROTOR5_AY -0.08716
+param set-default CA_ROTOR5_AZ -0.9962
+param set-default CA_ROTOR6_PY 0
+param set-default CA_ROTOR6_PZ 0
+param set-default CA_ROTOR6_AY 0
+param set-default CA_ROTOR6_KM 0.05
+param set-default THR_MDL_FAC 0.75
+param set-default VT_TRANS_MIN_TM 18
+param set-default VT_QC_T_ALT_LOSS 5
+param set-default VT_FW_QC_P 60
+param set-default VT_FW_QC_R 60
+param set-default VT_FW_QC_HMAX 120
