@@ -87,8 +87,7 @@ bool MavlinkMissionManager::_dataman_init = false;
 uint16_t MavlinkMissionManager::_count[3] = { 0, 0, 0 };
 uint32_t MavlinkMissionManager::_crc32[3] = { 0, 0, 0 };
 int32_t MavlinkMissionManager::_current_seq = 0;
-bool MavlinkMissionManager::_transfer_in_progress = false;
-MavlinkMissionManager *MavlinkMissionManager::_transfer_owner = nullptr;
+px4::atomic<MavlinkMissionManager *> MavlinkMissionManager::_transfer_owner{nullptr};
 
 // Non-recursive: the count updaters that already hold it use update_active_mission_locked().
 // Statically initialized so no runtime init (and no non-portable recursive initializer) is needed.
@@ -526,29 +525,39 @@ MavlinkMissionManager::send_mission_item_reached(uint16_t seq)
 bool
 MavlinkMissionManager::try_claim_transfer()
 {
-	pthread_mutex_lock(&_shared_state_mutex);
-	const bool claimed = !_transfer_in_progress;
+	MavlinkMissionManager *expected = nullptr;
 
-	if (claimed) {
-		_transfer_in_progress = true;
-		_transfer_owner = this;
-	}
-
-	pthread_mutex_unlock(&_shared_state_mutex);
-	return claimed;
+	// The guard is a single pointer, so a CAS is sufficient and keeps claim and
+	// release independent of _shared_state_mutex. That mutex can be held across
+	// dataman I/O for seconds, and teardown must not block mavlink stop on it.
+	return _transfer_owner.compare_exchange(&expected, this);
 }
 
 void
 MavlinkMissionManager::release_transfer()
 {
-	pthread_mutex_lock(&_shared_state_mutex);
+	// Only the owner can release the guard; a foreign instance must not clear
+	// another instance's claim.
+	MavlinkMissionManager *expected = this;
+	_transfer_owner.compare_exchange(&expected, nullptr);
+}
 
-	if (_transfer_owner == this) {
-		_transfer_in_progress = false;
-		_transfer_owner = nullptr;
+bool
+MavlinkMissionManager::check_transfer_timeout()
+{
+	if (_state == MAVLINK_WPM_STATE_IDLE || _time_last_recv == 0
+	    || hrt_elapsed_time(&_time_last_recv) <= MAVLINK_MISSION_PROTOCOL_TIMEOUT_DEFAULT) {
+		return false;
 	}
 
-	pthread_mutex_unlock(&_shared_state_mutex);
+	PX4_DEBUG("WPM: Last operation (state=%d) timed out, changing state to MAVLINK_WPM_STATE_IDLE", _state);
+
+	switch_to_idle_state();
+
+	// release_transfer() is lock-free, so it is safe here even though send()
+	// holds _shared_state_mutex.
+	release_transfer();
+	return true;
 }
 
 void
@@ -556,6 +565,14 @@ MavlinkMissionManager::send()
 {
 	// do not send anything over high latency communication
 	if (_mavlink.get_mode() == Mavlink::MAVLINK_MODE_IRIDIUM) {
+		// An upload can stall here: its state machine advances from
+		// handle_message(), so send() would otherwise never reach the timeout
+		// check below and the global guard would stay claimed forever. Only reap
+		// uploads; leave downloads alone and put no telemetry on the link.
+		if (_state == MAVLINK_WPM_STATE_GETLIST) {
+			(void)check_transfer_timeout();
+		}
+
 		return;
 	}
 
@@ -642,22 +659,10 @@ MavlinkMissionManager::send()
 		PX4_DEBUG("WPM: SENDLIST complete but MISSION_ACK missing, switch to state IDLE");
 		switch_to_idle_state();
 
-	} else if (_state != MAVLINK_WPM_STATE_IDLE && (_time_last_recv > 0)
-		   && hrt_elapsed_time(&_time_last_recv) > MAVLINK_MISSION_PROTOCOL_TIMEOUT_DEFAULT) {
-
+	} else if (check_transfer_timeout()) {
 		_mavlink.send_statustext_critical("Mission sync timeout\t");
 		events::send(events::ID("mavlink_mission_sync_timeout"), events::Log::Error,
 			     "Mission sync timeout, aborting transfer");
-
-		PX4_DEBUG("WPM: Last operation (state=%d) timed out, changing state to MAVLINK_WPM_STATE_IDLE", _state);
-
-		switch_to_idle_state();
-
-		// since we are giving up, reset this state also, so another request can be started.
-		if (_transfer_owner == this) {
-			_transfer_in_progress = false;
-			_transfer_owner = nullptr;
-		}
 
 	} else if (_state == MAVLINK_WPM_STATE_GETLIST && (_time_last_sent > 0)
 		   && hrt_elapsed_time(&_time_last_sent) > MAVLINK_MISSION_RETRY_TIMEOUT_DEFAULT) {

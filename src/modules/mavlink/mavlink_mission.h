@@ -46,6 +46,7 @@
 #pragma once
 
 #include <dataman_client/DatamanClient.hpp>
+#include <px4_platform_common/atomic.h>
 #include <uORB/Publication.hpp>
 #include <uORB/Subscription.hpp>
 #include <uORB/topics/mission_result.h>
@@ -95,6 +96,9 @@ public:
 	 */
 	void send();
 
+	/** Release the global transfer guard if this instance owns it. */
+	void release_transfer();
+
 	void handle_message(const mavlink_message_t *msg);
 
 	void check_active_mission(void);
@@ -113,8 +117,9 @@ private:
 
 	/** Claim the global transfer guard for this instance. Returns false if another instance owns it. */
 	bool try_claim_transfer();
-	/** Release the global transfer guard if this instance owns it. */
-	void release_transfer();
+
+	/** Returns true if a transfer timed out and was reset. Called from the receiver thread. */
+	bool check_transfer_timeout();
 
 	uint64_t		_time_last_recv{0};
 	uint64_t		_time_last_sent{0};
@@ -165,8 +170,7 @@ private:
 	int32_t 		_transfer_land_start_marker{-1}; 	///< index of land start mission item in current transmission (if unavailable, index of land mission item, -1 otherwise)
 	int32_t 		_transfer_land_marker{-1}; 		///< index of land mission item in current transmission (-1 if unavailable)
 
-	static bool		_transfer_in_progress;			///< Global variable checking for current transmission
-	static MavlinkMissionManager	*_transfer_owner;	///< Instance that owns the global transfer guard
+	static px4::atomic<MavlinkMissionManager *>	_transfer_owner;	///< Instance that owns the global transfer guard, nullptr if idle
 
 	uORB::SubscriptionData<mission_result_s>	_mission_result_sub{ORB_ID(mission_result)};
 	uORB::SubscriptionData<mission_s> 	_mission_sub{ORB_ID(mission)};

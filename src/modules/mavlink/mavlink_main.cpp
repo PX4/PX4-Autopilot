@@ -3086,6 +3086,13 @@ Mavlink::task_main(int argc, char *argv[])
 
 	_receiver.stop();
 
+	// The receiver owns mission transfers. If it stopped in the middle of one,
+	// release the global guard once its thread is joined. Do not leave this to
+	// the destructor: the guard is a pointer to this instance and must not
+	// outlive it, or a new instance allocated at the same address would match
+	// the stale owner.
+	_receiver.release_mission_transfer();
+
 	// the receiver, which opens the shell, has stopped: free the shell for the next instance
 	{
 		const LockGuard lg{_mavlink_shell_mutex};
