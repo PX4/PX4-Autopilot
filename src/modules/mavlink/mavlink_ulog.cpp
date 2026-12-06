@@ -99,7 +99,12 @@ int MavlinkULog::handle_update(mavlink_channel_t channel)
 	if (_last_sent_time) {
 		bool check_for_updates = false;
 
-		if (_ack_received) {
+		bool ack_received = false;
+		lock();
+		ack_received = _ack_received;
+		unlock();
+
+		if (ack_received) {
 			_last_sent_time = 0;
 			check_for_updates = true;
 
@@ -251,6 +256,25 @@ void MavlinkULog::handle_ack(MavlinkULog *stream, const mavlink_logging_ack_t &a
 	if (stream && stream == _instance && stream->_wait_for_ack_sequence == ack.sequence) {
 		stream->_ack_received = true;
 		stream->publish_ack(ack.sequence);
+	}
+
+	unlock();
+}
+
+MavlinkULog *MavlinkULog::get_live_instance(const MavlinkULog *stream)
+{
+	lock();
+	MavlinkULog *ret = (stream != nullptr && stream == _instance) ? _instance : nullptr;
+	unlock();
+	return ret;
+}
+
+void MavlinkULog::start_ack(MavlinkULog *stream)
+{
+	lock();
+
+	if (stream != nullptr && stream == _instance) {
+		stream->start_ack_received();
 	}
 
 	unlock();
