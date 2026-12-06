@@ -168,6 +168,17 @@ BOOL CALLBACK init_once(PINIT_ONCE once, PVOID parameter, PVOID *context)
 
 	timeBeginPeriod(1);
 
+	// Windows 11 stops honouring timeBeginPeriod() a few seconds after the start of a process
+	// without a visible window, such as px4 started in the background or headless: Win32 waits
+	// then end on the 15.6 ms system tick (Sleep(30) took 46 ms in 3 to 5 % of the sleeps).
+	// This asks for the 1 ms resolution to be honoured always. It fails on Windows 10 before
+	// version 1709, which honours timeBeginPeriod() anyway.
+	PROCESS_POWER_THROTTLING_STATE throttling{};
+	throttling.Version = PROCESS_POWER_THROTTLING_CURRENT_VERSION;
+	throttling.ControlMask = PROCESS_POWER_THROTTLING_IGNORE_TIMER_RESOLUTION;
+	throttling.StateMask = 0;
+	SetProcessInformation(GetCurrentProcess(), ProcessPowerThrottling, &throttling, sizeof(throttling));
+
 	_set_invalid_parameter_handler(invalid_parameter_handler);
 	_set_abort_behavior(0, _WRITE_ABORT_MSG | _CALL_REPORTFAULT);
 	SetErrorMode(SEM_FAILCRITICALERRORS | SEM_NOGPFAULTERRORBOX);

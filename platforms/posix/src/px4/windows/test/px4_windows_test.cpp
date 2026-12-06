@@ -690,6 +690,23 @@ void test_sleep()
 		const long long elapsed = qpc_us() - start;
 		CHECK("sleep(1)", remaining == 0 && elapsed >= 999000 && elapsed < 1000000 + late_us(), "returned %u after %lld us",
 		      remaining, elapsed);
+
+		// The layer asks for a 1 ms timer resolution (timeBeginPeriod()), and for Windows 11 to
+		// keep honouring it when no window of the process is visible: otherwise Windows stops
+		// a few seconds after the start, and Win32 waits end on the 15.6 ms system tick.
+		PROCESS_POWER_THROTTLING_STATE throttling{};
+		throttling.Version = PROCESS_POWER_THROTTLING_CURRENT_VERSION;
+
+		if (GetProcessInformation(GetCurrentProcess(), ProcessPowerThrottling, &throttling, sizeof(throttling))) {
+			CHECK("Windows keeps honouring the 1 ms timer resolution",
+			      (throttling.ControlMask & PROCESS_POWER_THROTTLING_IGNORE_TIMER_RESOLUTION)
+			      && !(throttling.StateMask & PROCESS_POWER_THROTTLING_IGNORE_TIMER_RESOLUTION),
+			      "power throttling control mask 0x%lx, state mask 0x%lx", throttling.ControlMask, throttling.StateMask);
+
+		} else {
+			SKIP("Windows keeps honouring the 1 ms timer resolution", "no power throttling on this Windows (error %lu)",
+			     GetLastError());
+		}
 	}
 }
 
