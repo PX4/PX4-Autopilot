@@ -947,7 +947,7 @@ static int mkdir_p(const std::string &path)
 			tmp[i] = '\0';
 
 			// (a drive such as "C:" cannot be created and exists)
-			if (mkdir(tmp.c_str(), S_IRWXU | S_IRWXG | S_IRWXO) != 0 && errno != EEXIST && !dir_exists(tmp.c_str())) {
+			if (mkdir(tmp.c_str(), S_IRWXU | S_IRWXG | S_IRWXO) != 0 && errno != EEXIST && !dir_exists(tmp)) {
 				return -1;
 			}
 
