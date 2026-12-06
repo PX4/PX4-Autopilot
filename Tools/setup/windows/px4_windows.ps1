@@ -41,6 +41,12 @@ failed and keeps the logs in build\px4_sitl_windows\test. `test sihsim_quadx`
 does the same with SIH instead of Gazebo; -Gui shows the Gazebo GUI.
 
 .EXAMPLE
+PS> Tools\setup\windows\px4_windows.ps1 test sihsim_quadx -SpeedFactor 10
+The same test with the simulation running ten times as fast as real time
+(PX4_SIM_SPEED_FACTOR); the clock check then compares with that speed.
+-SpeedFactor works with run too.
+
+.EXAMPLE
 PS> . Tools\setup\windows\px4_windows.ps1 env
 Dot-sourced: loads the build environment into the current PowerShell session.
 #>
@@ -57,6 +63,11 @@ param(
 
 	# test: show the Gazebo GUI (by default the test runs Gazebo headless).
 	[switch]$Gui,
+
+	# run and test: how fast the simulation runs compared with real time
+	# (PX4_SIM_SPEED_FACTOR), e.g. 5 for five times as fast. 0: real time, or the
+	# PX4_SIM_SPEED_FACTOR already set.
+	[double]$SpeedFactor = 0,
 
 	# PX4 build configuration: px4_sitl_<label>. The windows label is the default
 	# SITL configuration without the modules that do not run on Windows yet.
@@ -321,6 +332,7 @@ function Invoke-Run([string]$RunTarget) {
 			if ($_ -match '[\s"]') { '"' + ($_ -replace '"', '\"') + '"' } else { $_ }
 		}) -join ' '
 	$psi.UseShellExecute = $false # same console: PX4's shell (pxh) stays interactive
+	if ($SpeedFactor -gt 0) { $psi.EnvironmentVariables['PX4_SIM_SPEED_FACTOR'] = $SpeedFactor.ToString([cultureinfo]::InvariantCulture) }
 	$p = [System.Diagnostics.Process]::Start($psi)
 	if ($job -eq [IntPtr]::Zero -or -not [Px4Windows.JobObject]::AssignProcessToJobObject($job, $p.Handle)) {
 		Write-Warning 'Could not put the run in a job object: if PX4 fails to start, stop the Gazebo processes (ruby.exe) yourself.'
@@ -413,8 +425,18 @@ function Invoke-Test([string]$TestTarget) {
 		# Gazebo apart from any other Gazebo running on this computer.
 		$psi.EnvironmentVariables['GZ_PARTITION'] = 'px4_windows_test'
 	}
+	if ($SpeedFactor -gt 0) { $psi.EnvironmentVariables['PX4_SIM_SPEED_FACTOR'] = $SpeedFactor.ToString([cultureinfo]::InvariantCulture) }
+	$speed = 1.0
+	if ($psi.EnvironmentVariables.ContainsKey('PX4_SIM_SPEED_FACTOR') -and
+		-not [double]::TryParse($psi.EnvironmentVariables['PX4_SIM_SPEED_FACTOR'], [Globalization.NumberStyles]::Float,
+			[cultureinfo]::InvariantCulture, [ref]$speed) -or $speed -le 0) { $speed = 1.0 }
+	# Waits are in wall-clock time: a simulation slower than real time needs longer.
+	$stretch = [math]::Max(1.0, 1.0 / $speed)
 
-	Write-Host "Starting PX4 with $TestTarget$(if (-not $Gui) { ' (no GUI)' }), logs in $logDir"
+	$notes = @()
+	if (-not $Gui) { $notes += 'no GUI' }
+	if ($speed -ne 1.0) { $notes += '{0}x real time' -f $speed }
+	Write-Host "Starting PX4 with $TestTarget$(if ($notes) { ' (' + ($notes -join ', ') + ')' }), logs in $logDir"
 	$job = New-KillOnCloseJob
 	$gcs = $null
 	$t0 = Get-Date
@@ -465,19 +487,22 @@ function Invoke-Test([string]$TestTarget) {
 		$w2 = Get-Date; $s2 = Get-Px4TopicField 'sensor_accel' 'timestamp'
 		if ($s1 -and $s2 -and [double]$s2 -gt [double]$s1) {
 			$rtf = (([double]$s2 - [double]$s1) / 1e6) / ($w2 - $w1).TotalSeconds
-			Add-TestResult 'Simulation clock' $(if ($rtf -ge 0.5) { 'PASS' } else { 'WARN' }) ('real-time factor {0:N2}{1}' -f $rtf, $(if ($rtf -lt 0.5) { ' (slow: the computer may be too busy)' }))
+			$slow = $rtf -lt 0.5 * $speed
+			Add-TestResult 'Simulation clock' $(if ($slow) { 'WARN' } else { 'PASS' }) ('real-time factor {0:N2}{1}{2}' -f $rtf,
+				$(if ($speed -ne 1.0) { " of $speed requested" }), $(if ($slow) { ' (slow: the computer may be too busy)' }))
 		} else {
 			Add-TestResult 'Simulation clock' FAIL 'simulation time does not advance'
 		}
 
-		if (-not (Wait-Until 90 { (& $readLog) -match 'Ready for takeoff' })) {
-			Add-TestResult 'Ready for takeoff' FAIL 'PX4 did not report "Ready for takeoff!" within 90 s (see px4.log)'
+		$readyWait = [int](90 * $stretch)
+		if (-not (Wait-Until $readyWait { (& $readLog) -match 'Ready for takeoff' })) {
+			Add-TestResult 'Ready for takeoff' FAIL "PX4 did not report `"Ready for takeoff!`" within $readyWait s (see px4.log)"
 		} else {
 			Add-TestResult 'Ready for takeoff' PASS 'preflight checks pass'
 			$armedAndUp = $false
 			foreach ($attempt in 1..3) {
 				$reply = Invoke-Px4Command @('commander', 'takeoff')
-				$armedAndUp = Wait-Until 20 {
+				$armedAndUp = Wait-Until (20 * $stretch) {
 					$z = Get-Px4TopicField 'vehicle_local_position' 'z'
 					(Get-Px4TopicField 'vehicle_status' 'arming_state') -eq '2' -and $z -and [double]$z -lt -1.5
 				}
@@ -485,18 +510,19 @@ function Invoke-Test([string]$TestTarget) {
 			}
 			if ($armedAndUp) {
 				# Let it finish the climb to the takeoff altitude (MIS_TAKEOFF_ALT, 2.5 m by default).
-				[void](Wait-Until 15 { [double](Get-Px4TopicField 'vehicle_local_position' 'z') -lt -2.2 })
+				[void](Wait-Until (15 * $stretch) { [double](Get-Px4TopicField 'vehicle_local_position' 'z') -lt -2.2 })
 			}
 			$z = Get-Px4TopicField 'vehicle_local_position' 'z'
 			if ($armedAndUp) {
 				Add-TestResult 'Takeoff' PASS ('armed, {0:N1} m above the start' -f (-[double]$z))
 				[void](Invoke-Px4Command @('commander', 'land'))
-				$landed = Wait-Until 60 {
+				$landWait = [int](60 * $stretch)
+				$landed = Wait-Until $landWait {
 					(Get-Px4TopicField 'vehicle_land_detected' 'landed') -eq 'True' -and
 					(Get-Px4TopicField 'vehicle_status' 'arming_state') -eq '1'
 				}
 				if ($landed) { Add-TestResult 'Landing' PASS 'landed and disarmed' }
-				else { Add-TestResult 'Landing' FAIL 'not landed and disarmed 60 s after "commander land"' }
+				else { Add-TestResult 'Landing' FAIL "not landed and disarmed $landWait s after `"commander land`"" }
 			} else {
 				Add-TestResult 'Takeoff' FAIL ("not armed and above 1.5 m after 3 attempts (z = $z): " + ($reply -join ' '))
 				Add-TestResult 'Landing' SKIP 'no takeoff'
