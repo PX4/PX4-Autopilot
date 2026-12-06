@@ -78,6 +78,17 @@ static void on_time(uxrSession *session, int64_t current_time, int64_t client_tr
 {
 	if (args) {
 		Timesync *timesync = static_cast<Timesync *>(args);
+
+#if defined(__PX4_WINDOWS)
+		// The client library's clock, uxr_nanos(), is hrt_absolute_time() on the other
+		// platforms, but the system clock on Windows, where its WIN32 branch comes first.
+		// Move the client's timestamps onto hrt, so that the offset converts hrt to the
+		// agent's time as elsewhere; otherwise the timestamps sent to the agent are wrong.
+		const int64_t hrt_now_ns = static_cast<int64_t>(hrt_absolute_time()) * 1000;
+		originate_timestamp += hrt_now_ns - current_time;
+		current_time = hrt_now_ns;
+#endif
+
 		timesync->update(current_time / 1000, agent_receive_timestamp, originate_timestamp);
 
 		session->time_offset = -timesync->offset() * 1000; // us -> ns
