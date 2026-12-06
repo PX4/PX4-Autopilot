@@ -50,7 +50,7 @@ public:
 class TestFeasibilityChecker : public FeasibilityChecker
 {
 public:
-	TestFeasibilityChecker() : FeasibilityChecker() {}
+	TestFeasibilityChecker() : FeasibilityChecker(nullptr) {}
 	void paramsChanged() {FeasibilityChecker::updateParamsImpl();}
 
 	void publishHomePosition(double lat, double lon, float alt)
@@ -106,7 +106,7 @@ public:
 
 TEST_F(FeasibilityCheckerTest, instantiation)
 {
-	FeasibilityChecker checker;
+	FeasibilityChecker checker(nullptr);
 }
 
 TEST_F(FeasibilityCheckerTest, mission_item_validity)

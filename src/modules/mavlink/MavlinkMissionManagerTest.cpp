@@ -1,0 +1,395 @@
+/****************************************************************************
+ *
+ *   Copyright (c) 2026 PX4 Development Team. All rights reserved.
+ *
+ * Redistribution and use in source and binary forms, with or without
+ * modification, are permitted provided that the following conditions
+ * are met:
+ *
+ * 1. Redistributions of source code must retain the above copyright
+ *    notice, this list of conditions and the following disclaimer.
+ * 2. Redistributions in binary form must reproduce the above copyright
+ *    notice, this list of conditions and the following disclaimer in
+ *    the documentation and/or other materials provided with the
+ *    distribution.
+ * 3. Neither the name PX4 nor the names of its contributors may be
+ *    used to endorse or promote products derived from this software
+ *    without specific prior written permission.
+ *
+ * THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+ * "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+ * LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS
+ * FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE
+ * COPYRIGHT OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT,
+ * INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING,
+ * BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS
+ * OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED
+ * AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT
+ * LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN
+ * ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
+ * POSSIBILITY OF SUCH DAMAGE.
+ *
+ ****************************************************************************/
+
+/**
+ * Tests how MavlinkMissionManager instances keep the shared active-mission
+ * state in sync through the `mission` topic.
+ *
+ * All Mavlink instances share one static copy of the active mission, and each
+ * instance adopts `mission` publications that differ from it in
+ * check_active_mission(). If an instance can copy a publication that is older
+ * than the shared state (e.g. while another instance has stored a new upload
+ * but not yet published it), it rolls the new mission back to the previous one.
+ *
+ * MavlinkMissionFenceUploadTest checks the items of a geofence upload before they are stored.
+ */
+
+#include <gtest/gtest.h>
+
+#include <atomic>
+#include <cmath>
+#include <thread>
+
+#include <drivers/drv_hrt.h>
+#include <uORB/Publication.hpp>
+#include <uORB/topics/mission.h>
+
+#include "mavlink_main.h"
+#include "mavlink_mission.h"
+
+static constexpr uint32_t OLD_MISSION_ID = 0;
+static constexpr uint32_t NEW_MISSION_ID = 3846942581;
+
+class MavlinkMissionManagerTest : public ::testing::Test
+{
+protected:
+	static void SetUpTestSuite()
+	{
+		// Skip the one-time dataman load in the constructor: no dataman runs here.
+		MavlinkMissionManager::_dataman_init = true;
+
+		// Normally created by Mavlink::start(); the Mavlink constructor needs it.
+		if (!Mavlink::_event_buffer) {
+			Mavlink::_event_buffer = new events::EventBuffer();
+			ASSERT_EQ(Mavlink::_event_buffer->init(), 0);
+		}
+
+		_mavlink = new Mavlink();
+	}
+
+	static void TearDownTestSuite()
+	{
+		delete _mavlink;
+		_mavlink = nullptr;
+		delete Mavlink::_event_buffer;
+		Mavlink::_event_buffer = nullptr;
+	}
+
+	void SetUp() override
+	{
+		_instance_a = new MavlinkMissionManager(*_mavlink);
+		_instance_b = new MavlinkMissionManager(*_mavlink);
+
+		// Start both instances from an agreed state: the old (empty) mission.
+		storeMission(*_instance_a, OLD_MISSION_ID, 0);
+		_instance_a->check_active_mission();
+		_instance_b->check_active_mission();
+	}
+
+	void TearDown() override
+	{
+		delete _instance_a;
+		delete _instance_b;
+	}
+
+	// Store a mission upload the way handle_mission_item() does once all items arrived.
+	static void storeMission(MavlinkMissionManager &instance, uint32_t mission_id, uint16_t count)
+	{
+		instance.update_active_mission(DM_KEY_WAYPOINTS_OFFBOARD_0, count, 0, mission_id, false);
+	}
+
+	static uint32_t sharedMissionId()
+	{
+		pthread_mutex_lock(&MavlinkMissionManager::_shared_state_mutex);
+		const uint32_t mission_id = MavlinkMissionManager::_crc32[MAV_MISSION_TYPE_MISSION];
+		pthread_mutex_unlock(&MavlinkMissionManager::_shared_state_mutex);
+		return mission_id;
+	}
+
+	static uint16_t sharedMissionCount()
+	{
+		pthread_mutex_lock(&MavlinkMissionManager::_shared_state_mutex);
+		const uint16_t count = MavlinkMissionManager::_count[MAV_MISSION_TYPE_MISSION];
+		pthread_mutex_unlock(&MavlinkMissionManager::_shared_state_mutex);
+		return count;
+	}
+
+	// A `mission` message matching the shared state, except for the mission itself.
+	static mission_s missionMessage(uint32_t mission_id, uint16_t count)
+	{
+		mission_s mission{};
+		mission.timestamp = hrt_absolute_time();
+		mission.mission_dataman_id = MavlinkMissionManager::_mission_dataman_id;
+		mission.fence_dataman_id = MavlinkMissionManager::_fence_dataman_id;
+		mission.safepoint_dataman_id = MavlinkMissionManager::_safepoint_dataman_id;
+		mission.geofence_id = MavlinkMissionManager::_crc32[MAV_MISSION_TYPE_FENCE];
+		mission.safe_points_id = MavlinkMissionManager::_crc32[MAV_MISSION_TYPE_RALLY];
+		mission.mission_id = mission_id;
+		mission.count = count;
+		return mission;
+	}
+
+	// Helpers for MavlinkMissionFenceUploadTest. They are here because only this class is a friend.
+
+	// Start a fence upload of `count` items, as handle_mission_count() does.
+	static void startFenceUpload(uint16_t count)
+	{
+		_fence_instance->_transfer_count = count;
+		_fence_instance->_fence_polygon = {};
+	}
+
+	// Check item `seq` of the fence upload, as handle_mission_item() does before storing it. The item is at `lat`,
+	// `lon` in degrees, and a circle has a radius of `circle_radius` meters.
+	static uint8_t checkFenceItem(uint16_t nav_cmd, uint16_t seq, uint16_t vertex_count = 0, double lat = 0.0,
+				      double lon = 0.0, float circle_radius = 10.f)
+	{
+		mission_item_s item{};
+		item.nav_cmd = nav_cmd;
+		item.vertex_count = vertex_count;
+		item.lat = lat;
+		item.lon = lon;
+		item.circle_radius = circle_radius;
+		return _fence_instance->check_fence_item(item, seq);
+	}
+
+	// Parse a polygon vertex whose param1 says the polygon has `vertex_count` vertices.
+	static int parseFenceVertex(float vertex_count, mission_item_s &item)
+	{
+		mavlink_mission_item_int_t mavlink_item{};
+		mavlink_item.frame = MAV_FRAME_GLOBAL;
+		mavlink_item.command = MAV_CMD_NAV_FENCE_POLYGON_VERTEX_INCLUSION;
+		mavlink_item.param1 = vertex_count;
+		return _fence_instance->parse_mavlink_mission_item(&mavlink_item, &item);
+	}
+
+	static Mavlink *_mavlink;
+	static MavlinkMissionManager *_fence_instance;
+	MavlinkMissionManager *_instance_a{nullptr};
+	MavlinkMissionManager *_instance_b{nullptr};
+};
+
+Mavlink *MavlinkMissionManagerTest::_mavlink = nullptr;
+MavlinkMissionManager *MavlinkMissionManagerTest::_fence_instance = nullptr;
+
+TEST_F(MavlinkMissionManagerTest, ConcurrentCheckDoesNotRollBackStoredMission)
+{
+	// GIVEN: instance B checks for mission changes continuously on its own
+	// thread, like a second Mavlink receiver
+	std::atomic<bool> done{false};
+	std::thread instance_b_receiver([&]() {
+		while (!done.load()) {
+			_instance_b->check_active_mission();
+		}
+	});
+
+	// WHEN: instance A stores a sequence of new uploads
+	static constexpr uint32_t UPLOADS = 20000;
+	uint32_t rollbacks = 0;
+
+	for (uint32_t mission_id = 1; mission_id <= UPLOADS; mission_id++) {
+		storeMission(*_instance_a, mission_id, 1);
+
+		// THEN: instance B never rolls the shared state back to an older upload.
+		// Only instance A stores missions, so anything but the latest upload is
+		// an outdated value that B adopted.
+		if (sharedMissionId() != mission_id) {
+			rollbacks++;
+		}
+	}
+
+	done.store(true);
+	instance_b_receiver.join();
+
+	EXPECT_EQ(rollbacks, 0u);
+	EXPECT_EQ(sharedMissionId(), UPLOADS);
+}
+
+TEST_F(MavlinkMissionManagerTest, MissionPublishedByAnotherModuleIsAdopted)
+{
+	// GIVEN: the shared state holds the old mission
+	ASSERT_EQ(sharedMissionId(), OLD_MISSION_ID);
+
+	// WHEN: another module (e.g. navigator) publishes a different mission
+	uORB::Publication<mission_s> mission_pub{ORB_ID(mission)};
+	mission_pub.publish(missionMessage(NEW_MISSION_ID, 1));
+	_instance_b->check_active_mission();
+
+	// THEN: it is adopted
+	EXPECT_EQ(sharedMissionId(), NEW_MISSION_ID);
+	EXPECT_EQ(sharedMissionCount(), 1);
+}
+
+// The tests share one instance: a new one waits 1 s for dataman, which does not run here.
+class MavlinkMissionFenceUploadTest : public MavlinkMissionManagerTest
+{
+protected:
+	static void SetUpTestSuite()
+	{
+		MavlinkMissionManagerTest::SetUpTestSuite();
+		_fence_instance = new MavlinkMissionManager(*_mavlink);
+	}
+
+	static void TearDownTestSuite()
+	{
+		delete _fence_instance;
+		_fence_instance = nullptr;
+		MavlinkMissionManagerTest::TearDownTestSuite();
+	}
+
+	// No per-test instances.
+	void SetUp() override {}
+	void TearDown() override {}
+};
+
+TEST_F(MavlinkMissionFenceUploadTest, AcceptsCirclesReturnPointAndPolygons)
+{
+	// GIVEN: an upload of two circles, a return point and two triangles, the second one ending the upload
+	startFenceUpload(9);
+
+	// THEN: every item is accepted
+	EXPECT_EQ(checkFenceItem(NAV_CMD_FENCE_CIRCLE_INCLUSION, 0), MAV_MISSION_ACCEPTED);
+	EXPECT_EQ(checkFenceItem(NAV_CMD_FENCE_CIRCLE_EXCLUSION, 1), MAV_MISSION_ACCEPTED);
+	EXPECT_EQ(checkFenceItem(NAV_CMD_FENCE_RETURN_POINT, 2), MAV_MISSION_ACCEPTED);
+
+	for (uint16_t seq = 3; seq < 6; seq++) {
+		EXPECT_EQ(checkFenceItem(NAV_CMD_FENCE_POLYGON_VERTEX_INCLUSION, seq, 3), MAV_MISSION_ACCEPTED);
+	}
+
+	for (uint16_t seq = 6; seq < 9; seq++) {
+		EXPECT_EQ(checkFenceItem(NAV_CMD_FENCE_POLYGON_VERTEX_EXCLUSION, seq, 3), MAV_MISSION_ACCEPTED);
+	}
+}
+
+TEST_F(MavlinkMissionFenceUploadTest, RejectsMissionItems)
+{
+	// GIVEN: an upload of one item
+	startFenceUpload(1);
+
+	// THEN: a waypoint is rejected
+	EXPECT_EQ(checkFenceItem(NAV_CMD_WAYPOINT, 0), MAV_MISSION_UNSUPPORTED);
+}
+
+TEST_F(MavlinkMissionFenceUploadTest, RejectsVertexOfAnotherPolygonType)
+{
+	// GIVEN: an upload that starts with an inclusion triangle
+	startFenceUpload(3);
+	ASSERT_EQ(checkFenceItem(NAV_CMD_FENCE_POLYGON_VERTEX_INCLUSION, 0, 3), MAV_MISSION_ACCEPTED);
+
+	// THEN: an exclusion vertex before the triangle ends is rejected
+	EXPECT_EQ(checkFenceItem(NAV_CMD_FENCE_POLYGON_VERTEX_EXCLUSION, 1, 3), MAV_MISSION_INVALID);
+}
+
+TEST_F(MavlinkMissionFenceUploadTest, RejectsCircleInsideAPolygon)
+{
+	// GIVEN: an upload that starts with a triangle
+	startFenceUpload(3);
+	ASSERT_EQ(checkFenceItem(NAV_CMD_FENCE_POLYGON_VERTEX_INCLUSION, 0, 3), MAV_MISSION_ACCEPTED);
+
+	// THEN: a circle before the triangle ends is rejected
+	EXPECT_EQ(checkFenceItem(NAV_CMD_FENCE_CIRCLE_INCLUSION, 1), MAV_MISSION_INVALID);
+}
+
+TEST_F(MavlinkMissionFenceUploadTest, RejectsVertexWithAnotherVertexCount)
+{
+	// GIVEN: an upload of 5 items that starts with a triangle
+	startFenceUpload(5);
+	ASSERT_EQ(checkFenceItem(NAV_CMD_FENCE_POLYGON_VERTEX_INCLUSION, 0, 3), MAV_MISSION_ACCEPTED);
+
+	// THEN: a vertex that says 4 vertices before the triangle ends is rejected
+	EXPECT_EQ(checkFenceItem(NAV_CMD_FENCE_POLYGON_VERTEX_INCLUSION, 1, 4), MAV_MISSION_INVALID_PARAM1);
+}
+
+TEST_F(MavlinkMissionFenceUploadTest, RejectsPolygonLongerThanTheRestOfTheUpload)
+{
+	// GIVEN: an upload of 3 items that starts with a circle
+	startFenceUpload(3);
+	ASSERT_EQ(checkFenceItem(NAV_CMD_FENCE_CIRCLE_INCLUSION, 0), MAV_MISSION_ACCEPTED);
+
+	// THEN: a triangle that starts at the second item is rejected
+	EXPECT_EQ(checkFenceItem(NAV_CMD_FENCE_POLYGON_VERTEX_INCLUSION, 1, 3), MAV_MISSION_INVALID_PARAM1);
+}
+
+TEST_F(MavlinkMissionFenceUploadTest, RejectsCircleWithoutRadiusAboveZero)
+{
+	const uint16_t circle_commands[] = {NAV_CMD_FENCE_CIRCLE_INCLUSION, NAV_CMD_FENCE_CIRCLE_EXCLUSION};
+
+	for (const uint16_t nav_cmd : circle_commands) {
+		// GIVEN: an upload of one circle
+		startFenceUpload(1);
+
+		// THEN: a radius of 0, below 0, NaN or infinite is rejected, and a small radius above 0 is accepted
+		for (const float radius : {0.f, -1.f, NAN, INFINITY}) {
+			EXPECT_EQ(checkFenceItem(nav_cmd, 0, 0, 0.0, 0.0, radius), MAV_MISSION_INVALID_PARAM1) << nav_cmd << " " << radius;
+		}
+
+		EXPECT_EQ(checkFenceItem(nav_cmd, 0, 0, 0.0, 0.0, 0.1f), MAV_MISSION_ACCEPTED) << nav_cmd;
+	}
+}
+
+TEST_F(MavlinkMissionFenceUploadTest, RejectsVertexOrCircleCenterOutsideTheLatLonRange)
+{
+	const uint16_t area_commands[] = {
+		NAV_CMD_FENCE_POLYGON_VERTEX_INCLUSION, NAV_CMD_FENCE_POLYGON_VERTEX_EXCLUSION,
+		NAV_CMD_FENCE_CIRCLE_INCLUSION, NAV_CMD_FENCE_CIRCLE_EXCLUSION
+	};
+
+	for (const uint16_t nav_cmd : area_commands) {
+		// GIVEN: an upload of a triangle or a circle, and its first item at `lat`, `lon`
+		const auto check_first_item_at = [nav_cmd](double lat, double lon) {
+			startFenceUpload(3);
+			return checkFenceItem(nav_cmd, 0, 3, lat, lon);
+		};
+
+		// THEN: the limits of the range are accepted
+		EXPECT_EQ(check_first_item_at(90.0, 180.0), MAV_MISSION_ACCEPTED) << nav_cmd;
+		EXPECT_EQ(check_first_item_at(-90.0, -180.0), MAV_MISSION_ACCEPTED) << nav_cmd;
+
+		// THEN: 1e-7 degrees past a limit is rejected
+		EXPECT_EQ(check_first_item_at(90.0000001, 0.0), MAV_MISSION_INVALID_PARAM5_X) << nav_cmd;
+		EXPECT_EQ(check_first_item_at(-90.0000001, 0.0), MAV_MISSION_INVALID_PARAM5_X) << nav_cmd;
+		EXPECT_EQ(check_first_item_at(0.0, 180.0000001), MAV_MISSION_INVALID_PARAM6_Y) << nav_cmd;
+		EXPECT_EQ(check_first_item_at(0.0, -180.0000001), MAV_MISSION_INVALID_PARAM6_Y) << nav_cmd;
+	}
+}
+
+TEST_F(MavlinkMissionFenceUploadTest, RejectsLaterVertexOutsideTheLatLonRange)
+{
+	// GIVEN: an upload that starts with a vertex of a triangle
+	startFenceUpload(3);
+	ASSERT_EQ(checkFenceItem(NAV_CMD_FENCE_POLYGON_VERTEX_INCLUSION, 0, 3), MAV_MISSION_ACCEPTED);
+
+	// THEN: its second vertex past the longitude range is rejected
+	EXPECT_EQ(checkFenceItem(NAV_CMD_FENCE_POLYGON_VERTEX_INCLUSION, 1, 3, 0.0, 180.0000001), MAV_MISSION_INVALID_PARAM6_Y);
+}
+
+TEST_F(MavlinkMissionFenceUploadTest, VertexCountInRangeIsRounded)
+{
+	mission_item_s item{};
+
+	// THEN: the smallest and the largest count are accepted: 3 vertices and the size of the fence storage
+	ASSERT_EQ(parseFenceVertex(2.5f, item), MAV_MISSION_ACCEPTED);
+	EXPECT_EQ(item.vertex_count, 3);
+
+	ASSERT_EQ(parseFenceVertex(static_cast<float>(DM_KEY_FENCE_POINTS_MAX) + 0.4f, item), MAV_MISSION_ACCEPTED);
+	EXPECT_EQ(item.vertex_count, DM_KEY_FENCE_POINTS_MAX);
+}
+
+TEST_F(MavlinkMissionFenceUploadTest, VertexCountOutOfRangeIsRejected)
+{
+	mission_item_s item{};
+
+	// THEN: a count below 3 or above the size of the fence storage after rounding is rejected, and so is NaN
+	for (const float vertex_count : {2.4f, static_cast<float>(DM_KEY_FENCE_POINTS_MAX) + 0.5f, NAN}) {
+		EXPECT_EQ(parseFenceVertex(vertex_count, item), MAV_MISSION_INVALID_PARAM1) << vertex_count;
+	}
+}

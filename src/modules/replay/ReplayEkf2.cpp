@@ -37,6 +37,7 @@
 #include <px4_platform_common/defines.h>
 #include <px4_platform_common/posix.h>
 
+#include <lib/ekf2_timestamps/RelativeTimestamp.hpp>
 #include <lib/parameters/param.h>
 
 // for ekf2 replay
@@ -220,9 +221,9 @@ ReplayEkf2::publishEkf2Topics(const ekf2_timestamps_s &ekf2_timestamps, std::ifs
 {
 	auto handle_sensor_publication = [&](int16_t timestamp_relative, uint16_t msg_id) {
 		if (timestamp_relative != ekf2_timestamps_s::RELATIVE_TIMESTAMP_INVALID) {
-			// timestamp_relative is given in 0.1 ms
-			uint64_t t = timestamp_relative * 100 + ekf2_timestamps.timestamp;
-			findTimestampAndPublish(t, msg_id, replay_file);
+			const uint64_t latest_sample_timestamp = ekf2_relative_timestamp::latestSampleTimestamp(ekf2_timestamps.timestamp,
+					timestamp_relative);
+			findTimestampAndPublish(latest_sample_timestamp, msg_id, replay_file);
 		}
 	};
 
@@ -235,20 +236,20 @@ ReplayEkf2::publishEkf2Topics(const ekf2_timestamps_s &ekf2_timestamps, std::ifs
 	handle_sensor_publication(ekf2_timestamps.airspeed_timestamp_rel, _airspeed_msg_id);
 	handle_sensor_publication(ekf2_timestamps.airspeed_validated_timestamp_rel, _airspeed_validated_msg_id);
 	handle_multi_sensor_publication(ekf2_timestamps.distance_sensor_timestamp_rel, _distance_sensor_msg_ids);
-	handle_multi_sensor_publication(ekf2_timestamps.optical_flow_timestamp_rel, _optical_flow_msg_ids);
 	handle_sensor_publication(ekf2_timestamps.vehicle_air_data_timestamp_rel, _vehicle_air_data_msg_id);
 	handle_sensor_publication(ekf2_timestamps.vehicle_magnetometer_timestamp_rel, _vehicle_magnetometer_msg_id);
 	handle_sensor_publication(ekf2_timestamps.visual_odometry_timestamp_rel, _vehicle_visual_odometry_msg_id);
-	handle_multi_sensor_publication(0, _aux_global_position_msg_ids);
-	handle_sensor_publication(0, _ranging_beacon_msg_id);
-	handle_sensor_publication(0, _vehicle_local_position_groundtruth_msg_id);
-	handle_sensor_publication(0, _vehicle_global_position_groundtruth_msg_id);
-	handle_sensor_publication(0, _vehicle_attitude_groundtruth_msg_id);
 
 	// These have no relative timestamp in ekf2_timestamps, so reproduce what the original run saw:
 	// everything published up to the current ekf2 update. Publishing them here rather than from the
 	// main loop keeps them inside the lockstep barrier, which is what makes the cycle they land in
 	// reproducible.
+	findTimestampAndPublish(ekf2_timestamps.timestamp, _optical_flow_msg_ids, replay_file);
+	findTimestampAndPublish(ekf2_timestamps.timestamp, _aux_global_position_msg_ids, replay_file);
+	findTimestampAndPublish(ekf2_timestamps.timestamp, _ranging_beacon_msg_id, replay_file);
+	findTimestampAndPublish(ekf2_timestamps.timestamp, _vehicle_local_position_groundtruth_msg_id, replay_file);
+	findTimestampAndPublish(ekf2_timestamps.timestamp, _vehicle_global_position_groundtruth_msg_id, replay_file);
+	findTimestampAndPublish(ekf2_timestamps.timestamp, _vehicle_attitude_groundtruth_msg_id, replay_file);
 	findTimestampAndPublish(ekf2_timestamps.timestamp, _vehicle_gnss_msg_id, replay_file);
 	findTimestampAndPublish(ekf2_timestamps.timestamp, _vehicle_gnss_heading_msg_id, replay_file);
 	findTimestampAndPublish(ekf2_timestamps.timestamp, _vehicle_land_detected_msg_id, replay_file);
@@ -315,7 +316,7 @@ ReplayEkf2::findTimestampAndPublish(uint64_t timestamp, uint16_t msg_id, std::if
 	bool topic_published = false;
 
 	while (sub.next_timestamp <= timestamp && sub.orb_meta) {
-		if (sub.next_timestamp != timestamp) {
+		if (timestamp - sub.next_timestamp >= ekf2_relative_timestamp::kResolutionUs) {
 			// Not the exact sample, publish but notify error
 			PX4_DEBUG("No timestamp match found for topic %s (%" PRIu64 ", %" PRIu64 ")\n", sub.orb_meta->o_name,
 				  sub.next_timestamp,

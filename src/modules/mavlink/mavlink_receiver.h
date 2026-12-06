@@ -50,6 +50,7 @@
 #include "MavlinkStatustextHandler.hpp"
 #include "mavlink_timesync.h"
 #include "tune_publisher.h"
+#include "mavlink_extension_handlers.h"
 
 #include <lib/gnss/rtcm.h>
 #include <geo/geo.h>
@@ -296,7 +297,8 @@ private:
 		Ok,           ///< valid, handle and forward
 		ForwardOnly,  ///< not in our dialect, can't be handled but can be forwarded
 		BadSignature, ///< signature missing or not valid with our key, drop
-		Invalid,      ///< bad CRC, drop
+		BadCrc,       ///< known message with a bad CRC, drop
+		Invalid,      ///< unknown MAVLink 1 message, drop
 	};
 
 	FrameCheck check_frame(uint8_t framing, const mavlink_message_t &message);
@@ -307,6 +309,7 @@ private:
 	void reset_parser_after_rejected_frame(uint8_t c);
 
 	void publish_hil_battery();
+	void publish_battery_status(uint8_t component_id, battery_status_s &battery);
 	void publish_rtcm_corrections(const uint8_t *data, size_t len);
 
 	px4::atomic_bool 	_should_exit{false};
@@ -324,6 +327,12 @@ private:
 	MavlinkParametersManager	_parameters_manager;
 	MavlinkTimesync			_mavlink_timesync;
 	MavlinkStatustextHandler	_mavlink_statustext_handler;
+
+	// The message handlers other modules add with px4_add_mavlink_extension(), one of each per instance.
+	// They are named by index, as a class name can carry a namespace.
+#define MAVLINK_EXTENSION_HANDLER_MEMBER(handler, index) handler _extension_handler_##index{_mavlink};
+	MAVLINK_EXTENSION_HANDLERS(MAVLINK_EXTENSION_HANDLER_MEMBER)
+#undef MAVLINK_EXTENSION_HANDLER_MEMBER
 
 	mavlink_status_t		_status{}; ///< receiver status, used for mavlink_parse_char()
 
@@ -360,6 +369,7 @@ private:
 	uint64_t _total_lost_counter{0};                                ///< Total messages lost during transmission.
 	uint32_t _unknown_message_counter{0};                           ///< Messages not in our dialect
 	uint32_t _bad_signature_counter{0};                             ///< Messages with missing or invalid signature
+	uint32_t _bad_crc_counter{0};                                   ///< Known messages dropped for a bad CRC
 
 	uint8_t _mavlink_status_last_buffer_overrun{0};
 	uint8_t _mavlink_status_last_parse_error{0};
@@ -367,7 +377,6 @@ private:
 
 	// ORB publications
 	uORB::Publication<airspeed_s>				_airspeed_pub{ORB_ID(airspeed)};
-	uORB::Publication<battery_status_s>			_battery_pub{ORB_ID(battery_status)};
 	uORB::Publication<camera_status_s>			_camera_status_pub{ORB_ID(camera_status)};
 	uORB::Publication<cellular_status_s>			_cellular_status_pub{ORB_ID(cellular_status)};
 	uORB::Publication<differential_pressure_s>		_differential_pressure_pub{ORB_ID(differential_pressure)};
@@ -509,9 +518,9 @@ private:
 		(ParamFloat<px4::params::BAT_CRIT_THR>)     _param_bat_crit_thr,
 		(ParamFloat<px4::params::BAT_EMERGEN_THR>)  _param_bat_emergen_thr,
 		(ParamFloat<px4::params::BAT_LOW_THR>)      _param_bat_low_thr,
-		(ParamInt<px4::params::BAT1_N_CELLS>)       _param_bat_cells_count,
-		(ParamFloat<px4::params::BAT1_V_CHARGED>)   _param_bat_v_charged,
-		(ParamFloat<px4::params::BAT1_V_EMPTY>)     _param_bat_v_empty
+		(ParamInt<px4::params::BAT1_N_CELLS>)       _param_bat1_n_cells,
+		(ParamFloat<px4::params::BAT1_V_CHARGED>)   _param_bat1_v_charged,
+		(ParamFloat<px4::params::BAT1_V_EMPTY>)     _param_bat1_v_empty
 	);
 
 #if defined(CONFIG_BOARD_HAS_RID_EEPROM)

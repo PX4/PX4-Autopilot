@@ -82,9 +82,12 @@ public:
 
 	struct RequestedSubscription {
 		uint16_t interval_ms;
-		uint8_t instance;
 		ORB_ID id{ORB_ID::INVALID};
+		uint8_t instance;
+		bool use_selected_imu_instance{false}; ///< ignore instance: at log start, use the instance of the selected IMU (set by the FIFO logging profile)
 	};
+	static_assert(sizeof(RequestedSubscription) == 6, "RequestedSubscription has unwanted padding");
+
 	struct RequestedSubscriptionArray {
 		RequestedSubscription sub[MAX_TOPICS_NUM];
 		int count{0};

@@ -43,5 +43,6 @@ px4_add_module(
 	DEPENDS
 		mathlib
 		failure_injection
+		geo
 		px4_work_queue
 	)

@@ -110,7 +110,10 @@ private:
 	float _gps_vel_noise_e{0.0f};
 	float _gps_vel_noise_d{0.0f};
 
-	// Gauss-Markov noise parameters, rate-corrected from GZBridge (30 Hz) to SIH (8 Hz)
+	// Gauss-Markov GNSS error, rate-corrected from GZBridge (30 Hz) to SIH (8 Hz). The position error settles at
+	// about 2.5 cm horizontal and 3.7 cm vertical standard deviation with a 0.46 s correlation time, and the
+	// velocity error at about 0.02 m/s. It is kept that small so SITL stays repeatable, and eph/epv only match
+	// it while RTK corrections flow.
 	static constexpr float _pos_noise_amplitude{0.8f};
 	static constexpr float _pos_random_walk{0.02f};
 	static constexpr float _pos_markov_time{0.76f};
@@ -119,8 +122,8 @@ private:
 	static constexpr float _vel_markov_time{0.54f};
 
 	DEFINE_PARAMETERS(
-		(ParamInt<px4::params::SIM_GPS_USED>)      _sim_gps_used,
-		(ParamFloat<px4::params::SENS_GNSS1_OFFX>) _param_gnss1_offx,
-		(ParamFloat<px4::params::SENS_GNSS1_OFFY>) _param_gnss1_offy
+		(ParamInt<px4::params::SIM_GPS_USED>)      _param_sim_gps_used,
+		(ParamFloat<px4::params::SENS_GNSS1_OFFX>) _param_sens_gnss1_offx,
+		(ParamFloat<px4::params::SENS_GNSS1_OFFY>) _param_sens_gnss1_offy
 	)
 };

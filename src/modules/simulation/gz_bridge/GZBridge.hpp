@@ -188,6 +188,7 @@ private:
 	failure_injection::Config _failure_config;
 	failure_injection::Stuck<sensor_gnss_s> _gnss_stuck[_MAX_GNSS_SENSORS];
 	failure_injection::Stuck<vehicle_odometry_s> _visual_odometry_stuck{};
+	failure_injection::AirspeedState _airspeed_failure;
 
 	GZMixingInterfaceESC   _mixing_interface_esc{_node};
 	GZMixingInterfaceServo _mixing_interface_servo{_node};
@@ -219,22 +220,27 @@ private:
 	float _gnss_vel_noise_n[_MAX_GNSS_SENSORS] {0.0f, 0.0f};
 	float _gnss_vel_noise_e[_MAX_GNSS_SENSORS] {0.0f, 0.0f};
 	float _gnss_vel_noise_d[_MAX_GNSS_SENSORS] {0.0f, 0.0f};
-	const float _pos_noise_amplitude = 0.8f;    // Position noise amplitude [m]
-	const float _pos_random_walk = 0.01f;       // Position random walk coefficient
-	const float _pos_markov_time = 0.95f;       // Position Markov process coefficient
-	const float _vel_noise_amplitude = 0.05f;   // Velocity noise amplitude [m/s]
-	const float _vel_noise_density = 0.2f;      // Velocity noise process density
-	const float _vel_markov_time = 0.85f;       // Velocity Markov process coefficient
+
+	// Gauss-Markov GNSS error, stepped at the 30 Hz NavSat rate. The position error settles at about 2.2 cm
+	// horizontal and 3.3 cm vertical standard deviation with a 0.46 s correlation time, and the velocity error
+	// at about 0.02 m/s. It is kept that small so SITL stays repeatable, while eph/epv report a standalone
+	// receiver so EKF2 weights GNSS as it would in the field.
+	const float _pos_noise_amplitude = 0.8f;
+	const float _pos_random_walk = 0.01f;
+	const float _pos_markov_time = 0.95f;
+	const float _vel_noise_amplitude = 0.05f;
+	const float _vel_noise_density = 0.2f;
+	const float _vel_markov_time = 0.85f;
 
 	DEFINE_PARAMETERS(
-		(ParamInt<px4::params::SIM_GPS_USED>) _sim_gps_used,
-		(ParamInt<px4::params::SIM_GZ_EN_LIDAR>) _sim_gz_en_lidar,
-		(ParamInt<px4::params::SIM_GZ_EN_FLOW>) _sim_gz_en_flow,
-		(ParamInt<px4::params::SIM_GZ_EN_ASPD>) _sim_gz_en_aspd,
-		(ParamInt<px4::params::SIM_GZ_EN_BARO>) _sim_gz_en_baro,
-		(ParamInt<px4::params::SIM_GZ_EN_ODOM>) _sim_gz_en_odom,
-		(ParamInt<px4::params::SIM_GZ_EN_GPS>) _sim_gz_en_gps,
-		(ParamInt<px4::params::SIM_GZ_EN_IMU>) _sim_gz_en_imu,
-		(ParamInt<px4::params::SIM_GZ_EN_MAG>) _sim_gz_en_mag
+		(ParamInt<px4::params::SIM_GPS_USED>) _param_sim_gps_used,
+		(ParamInt<px4::params::SIM_GZ_EN_LIDAR>) _param_sim_gz_en_lidar,
+		(ParamInt<px4::params::SIM_GZ_EN_FLOW>) _param_sim_gz_en_flow,
+		(ParamInt<px4::params::SIM_GZ_EN_ASPD>) _param_sim_gz_en_aspd,
+		(ParamInt<px4::params::SIM_GZ_EN_BARO>) _param_sim_gz_en_baro,
+		(ParamInt<px4::params::SIM_GZ_EN_ODOM>) _param_sim_gz_en_odom,
+		(ParamInt<px4::params::SIM_GZ_EN_GPS>) _param_sim_gz_en_gps,
+		(ParamInt<px4::params::SIM_GZ_EN_IMU>) _param_sim_gz_en_imu,
+		(ParamInt<px4::params::SIM_GZ_EN_MAG>) _param_sim_gz_en_mag
 	)
 };

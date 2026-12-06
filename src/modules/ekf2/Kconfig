@@ -19,6 +19,7 @@ depends on MODULES_EKF2
         default y
 	depends on !BOARD_CONSTRAINED_MEMORY
 	depends on !BOARD_CONSTRAINED_FLASH
+	select SENSORS_IMU_INCONSISTENCY_CHECK if MODULES_SENSORS
 	---help---
 		EKF2 support multiple instances and selector.
 

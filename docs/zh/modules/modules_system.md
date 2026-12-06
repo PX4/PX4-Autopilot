@@ -1,5 +1,10 @@
 # 模块参考：系统
 
+:::info
+**This page is [auto-generated](https://github.com/PX4/PX4-Autopilot/blob/main/Tools/px4moduledoc/markdownout.py) from the source code** using the build command: `make module_documentation`.
+Do not edit it directly; fix the module documentation in the [PX4-Autopilot](https://github.com/PX4/PX4-Autopilot) source instead.
+:::
+
 ## battery_simulator
 
 Source: [modules/simulation/battery_simulator](https://github.com/PX4/PX4-Autopilot/tree/main/src/modules/simulation/battery_simulator)
@@ -277,6 +282,8 @@ Failures can be triggered through:
 - the `failure` console command
 - an RC switch: `SYS_FAIL_RC_SRC` selects the aux input, and `SYS_FAIL_RC_UNIT` /
   `SYS_FAIL_RC_MODE` / `SYS_FAIL_RC_INST` define the failure applied while it is on
+
+Any change of the RC switch selected by `SYS_FAIL_RC_RST` clears all active failures.
 
 Requires `SYS_FAILURE_EN` to be set; the startup script only starts this module when it is.
 

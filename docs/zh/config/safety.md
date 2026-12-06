@@ -128,6 +128,9 @@ PX4 compares:
 - The time needed to return, estimated along the current Return mode path (including climb, descent and landing), with the safety margin set by [RTL_TIME_FACTOR](../advanced_config/parameter_reference.md#RTL_TIME_FACTOR) and [RTL_TIME_MARGIN](../advanced_config/parameter_reference.md#RTL_TIME_MARGIN).
 - The remaining flight time of the battery with the least time left, if more than one is connected.
 
+With the [battery-aware home priority return type](../flight_modes/return.md#rtl_type_6) (`RTL_TYPE=6`), PX4 uses the lower of the available return time estimates for home and the closest eligible rally point.
+The failsafe engages when the remaining battery time reaches that estimate or falls below it.
+
 Once Return mode has been triggered, it is not cancelled if the estimate improves again on the way back.
 
 The remaining flight time comes from the battery:
@@ -142,6 +145,7 @@ The remaining flight time comes from the battery:
 Without a remaining flight time estimate, the distance-aware return failsafe never triggers, and there is no warning either.
 This is the case if `BATn_CAPACITY` is not set (the default is `-1`), if a DroneCAN battery sends only `BatteryInfo`, or if a MAVLink battery does not fill in `time_remaining`.
 This also applies when there is no valid home position or global position estimate.
+It also never triggers with [RTL_TYPE](../advanced_config/parameter_reference.md#RTL_TYPE) = 2 or 4 while a valid mission is loaded: these Return types do not estimate the time to follow the mission.
 The vehicle is then only protected by the [battery level failsafe](#battery-level-failsafe).
 :::
 
@@ -209,13 +213,8 @@ In its simplest form, the perimeter is set up as a cylinder centered around the 
 If the vehicle moves outside the radius or above the altitude the specified _Failsafe Action_ will trigger.
 
 Note that the failsafe action will only trigger once the vehicle has already breached the geofence.
-If you have a strict no-fly zone for safety or legal reasons, set [GF_ACTION](../advanced_config/parameter_reference.md#GF_ACTION) to `Hold` and include a safety margin in your geofences.
-The margin should be at least:
-
-- **Fixed-Wing**: The loiter radius [NAV_LOITER_RAD](../advanced_config/parameter_reference.md#NAV_LOITER_RAD).
-- **Multicopter**: The stopping distance (`v^2 / 2a` with `v`=[MPC_XY_VEL_MAX](../advanced_config/parameter_reference.md#MPC_XY_VEL_MAX) and `a`=[MPC_ACC_HOR_MAX](../advanced_config/parameter_reference.md#MPC_ACC_HOR_MAX)).
-
-Use a margin above those nominal values to account for possible tailwind, position uncertainty, attitude tracking delay, etc.
+If a horizontal boundary must not be crossed, for safety or legal reasons, configure a [Contingency Geofence](#contingency-geofence).
+It triggers its own action, for example `Hold`, before the vehicle reaches the geofence.
 
 ![Safety - Geofence (QGC)](../../assets/qgc/setup/safety/safety_geofence.png)
 
@@ -232,7 +231,7 @@ The settings and underlying [geofence parameters](../advanced_config/parameter_r
 | 最大高度       | [GF_MAX_VER_DIST](../advanced_config/parameter_reference.md#GF_MAX_VER_DIST) | 地理围栏圆柱体的高度。如果为 0，则禁用地理围栏。                                               |
 
 :::info
-Setting `GF_ACTION` to terminate will kill the vehicle on violation of the fence.
+Setting `GF_ACTION` to terminate will kill the vehicle on a breach of the fence.
 Due to the inherent danger of this, this function is disabled using [CBRK_FLIGHTTERM](#CBRK_FLIGHTTERM), which needs to be reset to 0 to really shut down the system.
 :::
 
@@ -242,6 +241,88 @@ The following settings also apply, but are not displayed in the QGC UI.
 | ------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------- | --------------------------- |
 | <a id="GF_SOURCE"></a>Geofence source                              | [GF_SOURCE](../advanced_config/parameter_reference.md#GF_SOURCE)             | 设置定位是来自全局位置估计还是直接来自 GPS 设备。 |
 | <a id="CBRK_FLIGHTTERM"></a>Circuit breaker for flight termination | [CBRK_FLIGHTTERM](../advanced_config/parameter_reference.md#CBRK_FLIGHTTERM) | 启用/禁用飞行终止操作（默认禁用）。          |
+
+### Contingency Geofence
+
+<Badge type="tip" text="main (PX4 v2.0)" />
+
+A contingency geofence is a second boundary at a horizontal margin inside the geofence, with its own failsafe action.
+The vehicle reaches it first, so it can for example hold at the contingency geofence, and only terminate if it still crosses the geofence.
+
+The two geofences are named after the volumes of the [SORA](http://jarus-rpas.org/wp-content/uploads/2024/06/SORA-v2.5-Main-Body-Release-JAR_doc_25.pdf) framework, which many countries use to approve complex operations:
+
+- The **contingency geofence** is the horizontal boundary of the flight geography.
+  A vehicle that leaves it carries out a contingency procedure, for example it holds or returns.
+- The **emergency geofence** is the geofence described above, with the action `GF_ACTION`.
+  It is the outer boundary of the contingency volume: a vehicle that leaves it carries out an emergency procedure, typically flight termination.
+
+Use a contingency geofence where the emergency geofence must not be crossed, or where its action has to be severe.
+
+#### Contingency Geofence Setup
+
+The contingency geofence is off while the margin is 0 (the default).
+
+| 设置                          | Parameter                                                                                                                                     | 描述                                                                                                |
+| --------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
+| Contingency geofence action | [GF_CONT_ACTION](../advanced_config/parameter_reference.md#GF_CONT_ACTION)                          | None, Warning, Hold mode (default), Return mode, or Land mode. |
+| Contingency geofence margin | [GF_CONT_H_MARGIN](../advanced_config/parameter_reference.md#GF_CONT_H_MARGIN) | Horizontal distance from the emergency geofence. Disabled if 0.   |
+
+The margin applies to the maximum distance from Home ([GF_MAX_HOR_DIST](../advanced_config/parameter_reference.md#GF_MAX_HOR_DIST)) and to every inclusion and exclusion area of the [Geofence Plan](../flying/geofence.md#geofence-plan): the vehicle breaches the contingency geofence once it comes closer to one of them than `GF_CONT_H_MARGIN`.
+The maximum altitude ([GF_MAX_VER_DIST](../advanced_config/parameter_reference.md#GF_MAX_VER_DIST)) has no contingency geofence.
+
+`GF_CONT_H_MARGIN` is only available on flight controllers that [check the mission flight path](#mission-feasibility-checks) against the geofence (not on `px4_fmu-v2`, for example).
+The others have no contingency geofence.
+
+![Top view of an emergency geofence with the contingency geofence at the distance GF_CONT_H_MARGIN inside it: a fixed-wing vehicle that comes closer to the emergency geofence than the margin holds and loiters there, instead of flying on and breaching it](../../assets/config/safety/contingency_geofence_margin.svg)
+
+The margin has to leave the vehicle enough room to stop or turn around before the emergency geofence.
+It should be at least:
+
+- Fixed-wing: The loiter radius ([NAV_LOITER_RAD](../advanced_config/parameter_reference.md#NAV_LOITER_RAD)).
+- Multicopter: The nominal stopping distance (`v^2 / 2a` with `v`=[MPC_XY_VEL_MAX](../advanced_config/parameter_reference.md#MPC_XY_VEL_MAX) and `a`=[MPC_ACC_HOR](../advanced_config/parameter_reference.md#MPC_ACC_HOR)).
+  Allow additional distance for the acceleration ramp ([MPC_JERK_AUTO](../advanced_config/parameter_reference.md#MPC_JERK_AUTO)).
+
+Use a margin above these nominal values to account for possible tailwind, position uncertainty, attitude tracking delay, etc.
+
+:::info
+PX4 does not check the setup:
+
+- The contingency geofence action should be the milder of the two.
+  It has no `Terminate`, which is left to the emergency geofence.
+- If the margin leaves no room inside `GF_MAX_HOR_DIST` or inside an inclusion area, the contingency geofence is breached everywhere.
+- As for the emergency geofence, a mission that is already uploaded is not checked again when these parameters change, also not while it is being flown.
+  It is checked again when Mission mode is activated, or when the mission or the Geofence Plan is uploaded.
+- A geofence plan is not rejected because of the contingency geofence, for example when Home or the vehicle lies within the margin.
+  If the vehicle is already outside the contingency geofence when the plan is uploaded or a parameter changes, the action is triggered at once.
+- As for the emergency geofence, rally points are not checked against the contingency geofence.
+  Keep them inside it: a vehicle that returns to a rally point within the margin triggers the contingency geofence action on the way there.
+
+:::
+
+#### Contingency Geofence Behaviour
+
+When the vehicle breaches the contingency geofence:
+
+- The contingency geofence action is triggered, in all flight modes.
+  With `None` nothing is triggered and arming is not denied, as with `GF_ACTION` set to `None`.
+  With `Hold` the vehicle holds where it breached the contingency geofence, in the same way as after an emergency geofence breach (a fixed-wing vehicle loiters around that position).
+  A vehicle that was already loitering when it breached keeps its loiter centre.
+  Switch to another mode to take over.
+  The action is triggered again the next time the vehicle breaches the contingency geofence.
+- Arming is denied.
+- If the vehicle breaches the emergency geofence as well, the more severe of the two actions is taken, as for other failsafes.
+  This also applies after you have taken over.
+  If both actions are `Hold`, a vehicle that is still holding after the contingency geofence breach keeps that hold position.
+  Example: a fixed-wing vehicle loiters where it breached the contingency geofence, and its loiter circle crosses the emergency geofence.
+  Holding again where it crosses would only move the loiter circle further out.
+
+PX4 also keeps planned flight inside the contingency geofence:
+
+- A mission is rejected if one of its positions, a leg between positions or a fixed-wing loiter circle comes closer to the emergency geofence than the margin.
+- The target of a _Go to location_ ([reposition](https://mavlink.io/en/messages/common.html#MAV_CMD_DO_REPOSITION)) or of an altitude change, and the centre of a fixed-wing orbit or figure-eight, is refused if it lies outside the contingency geofence (unless the action is `None` or `Warning`).
+  As for the emergency geofence, only the target is checked, not the path to it or the loiter circle around it.
+  An altitude change keeps the vehicle's position, so it is refused while the vehicle is outside the contingency geofence: send the vehicle back inside first.
+- [Return mode](../flight_modes/return.md#geofence_awareness) plans its route around the Geofence Plan with the margin added.
 
 ## Position Estimation Failsafes
 
@@ -309,8 +390,10 @@ Note that if there is no horizontal aiding source anymore, the position estimate
 Triggers on either of:
 
 - **Count drop**: receivers with a 3D fix drop below [SYS_HAS_NUM_GNSS](#SYS_HAS_NUM_GNSS). No failsafe action when `SYS_HAS_NUM_GNSS=0` (default).
-- **Position divergence**: two receivers disagree beyond their expected separation (configured via [SENS_GNSS0_OFFX/Y](../advanced_config/parameter_reference.md#SENS_GNSS0_OFFX), [SENS_GNSS1_OFFX/Y](../advanced_config/parameter_reference.md#SENS_GNSS1_OFFX)) plus reported accuracy. Only triggers a failsafe action if `SYS_HAS_NUM_GNSS=2`.
-  Receivers might report an optimistic accuracy, so the reported accuracy of each receiver is floored with [EKF2_GPS_P_NOISE](../advanced_config/parameter_reference.md#EKF2_GPS_P_NOISE).
+- **Position divergence**: a receiver disagrees with the selected one by more than [COM_GNSS_H_MAX](#COM_GNSS_H_MAX) horizontally or [COM_GNSS_V_MAX](#COM_GNSS_V_MAX) vertically, after their antenna positions ([SENS_GNSS0_OFFX/Y/Z](../advanced_config/parameter_reference.md#SENS_GNSS0_OFFX), [SENS_GNSS1_OFFX/Y/Z](../advanced_config/parameter_reference.md#SENS_GNSS1_OFFX)). Only triggers a failsafe action if `SYS_HAS_NUM_GNSS=2`.
+  Swapped antennas are detected with a limit below twice the antenna separation and a heading that doesn't come from these two receivers.
+  Until the heading is aligned, a limit that low also reports a divergence.
+  Before arming a divergence is reported at once and clears after 2 s of agreement. In flight it has to persist for 2 s.
 
 At least a warning is emitted, additional failsafe actions can be configured using [COM_GNSSLOSS_ACT](#COM_GNSSLOSS_ACT).
 Loss of a single GPS when none are required is handled by other GPS health checks.
@@ -318,11 +401,15 @@ Loss of a single GPS when none are required is handled by other GPS health check
 When `COM_GNSSLOSS_ACT` is set to `Warning`, both triggers produce a warning only and never block arming.
 When set to `Warning, block arming`, both triggers block arming and only produce a warning in flight.
 When set to `Return`, `Land`, or `Terminate`, both triggers block arming and fire the configured in-flight failsafe action (subject to the `SYS_HAS_NUM_GNSS` condition above).
+If the failure clears during the [COM_FAIL_ACT_T](#COM_FAIL_ACT_T) Hold, `Return` and `Land` are skipped and the vehicle continues in its previous mode (e.g. the mission resumes).
+Once `Return` or `Land` has started, it continues even if the GNSS failure clears.
 
 | Parameter                                                                                                                                                                  | 描述                                                                                                                                                                                                                                                                                                                                           |
 | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | <a id="SYS_HAS_NUM_GNSS"></a>[SYS_HAS_NUM_GNSS](../advanced_config/parameter_reference.md#SYS_HAS_NUM_GNSS) | Number of usable GNSS receivers required. If two are required then they also need to be consistent.                                                                                                                                                                                                          |
 | <a id="COM_GNSSLOSS_ACT"></a>[COM_GNSSLOSS_ACT](../advanced_config/parameter_reference.md#COM_GNSSLOSS_ACT)                      | Failsafe action when a GNSS failure is detected. `0`: Warning only (default), `1`: Return, `2`: Land, `3`: Terminate, `4`: Warning, block arming. Values above Warning also block arming. |
+| <a id="COM_GNSS_H_MAX"></a>[COM_GNSS_H_MAX](../advanced_config/parameter_reference.md#COM_GNSS_H_MAX)       | Horizontal disagreement between two receivers above which they diverge (default 5 m).                                                                                                                                                                                                                     |
+| <a id="COM_GNSS_V_MAX"></a>[COM_GNSS_V_MAX](../advanced_config/parameter_reference.md#COM_GNSS_V_MAX)       | Vertical disagreement between two receivers above which they diverge (default 10 m).                                                                                                                                                                                                                      |
 
 ## Offboard 中断故障保护
 
@@ -381,8 +468,12 @@ The parachute health failsafe is triggered when a [MAVLink parachute](../periphe
 Failsafe for when a VTOL vehicle can no longer fly in fixed-wing mode, perhaps due to the failure of a pusher motor, airspeed sensor, or control surface.
 If the failsafe is triggered, the vehicle will immediately switch to multicopter mode and execute the action defined in parameter [COM_QC_ACT](#COM_QC_ACT).
 
+After a quad-chute, Mission and VTOL Takeoff mode no longer command forward transitions, as the next one would likely fail too: they skip them and fly on in multicopter mode, which has much less range.
+A forward transition commanded by the pilot or ground station allows them again; otherwise this lasts until the vehicle is rebooted.
+
 :::info
 The quad-chute can also be triggered by sending a MAVLINK [MAV_CMD_DO_VTOL_TRANSITION](https://mavlink.io/en/messages/common.html#MAV_CMD_DO_VTOL_TRANSITION) message with `param2` set to `1`.
+As this is not caused by a failure, it only switches to multicopter mode, without executing [COM_QC_ACT](#COM_QC_ACT) or requiring a reboot before the next arming.
 :::
 
 The parameters that control when the quad-chute will trigger are listed in the table below.
@@ -396,6 +487,31 @@ The parameters that control when the quad-chute will trigger are listed in the t
 | <a id="VT_FW_MIN_ALT"></a>[VT_FW_MIN_ALT](../advanced_config/parameter_reference.md#VT_FW_MIN_ALT)                               | Minimum altitude above Home for fixed-wing flight. When the altitude drops below this value in fixed-wing flight the vehicle a quad-chute is triggered.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 | <a id="VT_FW_QC_R"></a>[VT_FW_QC_R](../advanced_config/parameter_reference.md#VT_FW_QC_R)                                        | Absolute roll threshold for quad-chute triggering in FW mode.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
 | <a id="VT_FW_QC_P"></a>[VT_FW_QC_P](../advanced_config/parameter_reference.md#VT_FW_QC_P)                                        | Absolute pitch threshold for quad-chute triggering in FW mode.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| <a id="VT_EF_TIME"></a>[VT_EF_TIME](../advanced_config/parameter_reference.md#VT_EF_TIME)                                                             | Pusher failure detection time for standard VTOLs using pusher assist ([VT\_FWD\_THRUST\_EN][VT_FWD_THRUST_EN]). In multicopter mode, the failure detection triggers if, for this time, the pusher assist throttle is above [VT\_EF\_THROT][VT_EF_THROT] but the forward velocity stays more than [VT\_EF\_VEL\_ERR][VT_EF_VEL_ERR] below its setpoint. It blocks front transitions until reboot. A working pusher that cannot keep up, as in a strong headwind, may be reported too. A failure is only detected once pusher assist is needed. Prior to detection, a front transition will still be executed but fail. Set to 0 to disable; in flight this allows front transitions again.                                                                                                                               |
+
+[VT_FWD_THRUST_EN]: ../advanced_config/parameter_reference.md#VT_FWD_THRUST_EN
+[VT_EF_THROT]: ../advanced_config/parameter_reference.md#VT_EF_THROT
+[VT_EF_VEL_ERR]: ../advanced_config/parameter_reference.md#VT_EF_VEL_ERR
+
+### Pusher Failure Detection Tuning
+
+First estimates for the pusher failure detection parameters:
+
+- [VT\_EF\_THROT][VT_EF_THROT]: about 80% of the highest pusher assist throttle, `VT_FWD_THRUST_SC * (sin(VT_PITCH_MIN) + sin(MPC_TILTMAX_AIR))` (at most 0.9).
+  With the defaults this is `0.7 * (sin(0°) + sin(45°)) = 0.49`, which gives the default of 0.4.
+- [VT\_EF\_VEL\_ERR][VT_EF_VEL_ERR]: below the speed of your multicopter legs, as a failed pusher leaves the vehicle far below its velocity setpoint.
+- [VT_EF_TIME](#VT_EF_TIME): longer than the gusts and accelerations of normal flight.
+
+To check them in flight:
+
+1. Set [SYS_FAILURE_EN](../advanced_config/parameter_reference.md#SYS_FAILURE_EN) and [CA_FAILURE_MODE](../advanced_config/parameter_reference.md#CA_FAILURE_MODE) to 1 for the test (motor failure injection requires both), and back to 0 afterwards.
+2. Fly a multicopter leg with pusher assist at your usual speed and at a safe altitude, for example in a mission.
+3. Stop the pusher with `failure motor wrong -i <n>` (see [System Failure Injection](../debug/failure_injection.md)), where `<n>` is the motor number of the pusher in the [actuator configuration](../config/actuators.md).
+   A pusher failure should be reported `VT_EF_TIME` after the vehicle has slowed down.
+4. In the [flight log](../log/flight_log_analysis.md), check that after the failure the pusher assist throttle (`vehicle_thrust_setpoint` instance 0, `xyz[0]`) rises above `VT_EF_THROT`, and the forward velocity (along the heading) falls more than `VT_EF_VEL_ERR` below its setpoint (`vx` and `vy` of `vehicle_local_position` and `vehicle_local_position_setpoint`).
+   The position controller does not always demand the full `MPC_TILTMAX_AIR` tilt, especially when it is large, so the pusher assist throttle can stay below the estimate.
+
+In the logs of normal flights, including flights in the strongest wind you fly in, both conditions should only hold together for much less than `VT_EF_TIME`.
 
 ## High Wind Failsafe
 
@@ -444,17 +560,19 @@ The reference altitude depends on what the vehicle is commanded to do:
 
 ### 姿态触发器
 
-The failure detector can be configured to trigger if the vehicle attitude exceeds predefined pitch and roll values for longer than a specified time.
+The failure detector can be configured to trigger if the vehicle tilt deviates from the attitude setpoint by more than a predefined angle, in any direction, for longer than a specified time.
+Without a recent attitude setpoint, for example on rovers, the tilt away from level is checked instead.
+Before arming the attitude setpoint is level, so a vehicle lying on its side or upside down cannot arm.
+The check only runs in modes that control attitude, so it is not active in [Acro mode](../flight_modes_mc/acro.md).
+It is paused for the first 5 seconds after a VTOL switches to multicopter mode without back-transition, i.e. a [quad-chute](#quad-chute-failsafe) or an aborted front transition, while the vehicle recovers from fixed-wing flight.
 
 The relevant parameters are shown below:
 
-| Parameter                                                                                                                                                            | 描述                                                                                                                                                                        |
-| -------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| <a id="CBRK_FLIGHTTERM"></a>[CBRK_FLIGHTTERM](../advanced_config/parameter_reference.md#CBRK_FLIGHTTERM)                                        | 飞行终止断路器。从 121212（默认）取消设置，以启用由于故障检测器或 FMU 丢失而导致的飞行终止。                                                                                                                      |
-| <a id="FD_FAIL_P"></a>[FD_FAIL_P](../advanced_config/parameter_reference.md#FD_FAIL_P)                                     | 最大允许俯仰角（角度制）。                                                                                                                                                             |
-| <a id="FD_FAIL_R"></a>[FD_FAIL_R](../advanced_config/parameter_reference.md#FD_FAIL_R)                                     | 最大允许横滚角（角度制）。                                                                                                                                                             |
-| <a id="FD_FAIL_P_TTRI"></a>[FD_FAIL_P_TTRI](../advanced_config/parameter_reference.md#FD_FAIL_P_TTRI) | Time to exceed [FD_FAIL_P](#FD_FAIL_P) for failure detection (default 0.3s). |
-| <a id="FD_FAIL_R_TTRI"></a>[FD_FAIL_R_TTRI](../advanced_config/parameter_reference.md#FD_FAIL_R_TTRI) | Time to exceed [FD_FAIL_R](#FD_FAIL_R) for failure detection (default 0.3s). |
+| Parameter                                                                                                                                                               | 描述                                                                                                                                                              |
+| ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| <a id="CBRK_FLIGHTTERM"></a>[CBRK_FLIGHTTERM](../advanced_config/parameter_reference.md#CBRK_FLIGHTTERM)                                           | 飞行终止断路器。从 121212（默认）取消设置，以启用由于故障检测器或 FMU 丢失而导致的飞行终止。                                                                                                            |
+| <a id="FD_TILT_ERROR"></a>[FD_TILT_ERROR](../advanced_config/parameter_reference.md#FD_TILT_ERROR)                            | Maximum allowed tilt error (in degrees).                                                                                     |
+| <a id="FD_TILT_ERROR_T"></a>[FD_TILT_ERROR_T](../advanced_config/parameter_reference.md#FD_TILT_ERROR_T) | Time to exceed [FD_TILT_ERROR](#FD_TILT_ERROR) for failure detection (default 1s). |
 
 ### Motor Failure Trigger
 

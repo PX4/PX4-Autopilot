@@ -45,6 +45,7 @@
 #include "mission.h"
 #include "mission_base.h"
 #include "navigator.h"
+#include "vtol_takeoff.h"
 #include "support/geofence_test_helpers.h"
 #include "support/mission_route_cache_test_peer.h"
 #include "support/navigator_dataman_test.h"
@@ -54,13 +55,17 @@
 #include <vector>
 
 #include <cstring>
+#include <drivers/drv_hrt.h>
 #include <px4_platform_common/posix.h>
 #include <uORB/Publication.hpp>
 #include <uORB/Subscription.hpp>
 #include <uORB/topics/home_position.h>
 #include <uORB/topics/mavlink_log.h>
+#include <uORB/topics/vehicle_command.h>
 #include <uORB/topics/vehicle_global_position.h>
 #include <uORB/topics/vehicle_land_detected.h>
+#include <uORB/topics/vehicle_status.h>
+#include <uORB/topics/vtol_vehicle_status.h>
 
 class MissionBaseTestPeer : public MissionBase
 {
@@ -135,11 +140,72 @@ public:
 
 	bool missionChecked() const { return _mission_check_state == MissionCheckState::Complete; }
 
+#if CONFIG_NAVIGATOR_FULL_MISSION_CACHE_SIZE > 0
+	void setMulticopterStatus()
+	{
+		vehicle_status_s status{};
+		status.vehicle_type = vehicle_status_s::VEHICLE_TYPE_ROTARY_WING;
+		status.timestamp = hrt_absolute_time();
+		_vehicle_status_pub.publish(status);
+		_vehicle_status_sub.update();
+
+		if (_navigator) {
+			*_navigator->get_vstatus() = status;
+		}
+	}
+
+	const mission_route::ActiveJumpAnchor &jumpAnchor() const { return _active_jump_anchor; }
+	void setJumpAnchor(const mission_route::ActiveJumpAnchor &anchor) { _active_jump_anchor = anchor; }
+
+	void setDisarmedSinceActivation()
+	{
+		_mission_has_been_activated = true;
+		_system_disarmed_while_inactive = true;
+	}
+
+	// Publish the mission again with new contents or a new current item, as MAVLink does, and read it.
+	void processMissionSourceChange(bool items_changed = true)
+	{
+		mission_s mission = _mission;
+		mission.timestamp = hrt_absolute_time();
+
+		if (items_changed) {
+			++mission.mission_id;
+
+		} else {
+			++mission.current_seq;
+		}
+
+		_mission_pub.publish(mission);
+		updateMavlinkMission();
+	}
+
+	// A pending join whose branch-in waypoint is being flown.
+	void flyJoinRoute(const mission_route::Position &join_position)
+	{
+		_route_join_position = join_position;
+		_work_item_type = WorkItemType::WORK_ITEM_TYPE_JOIN_ROUTE;
+	}
+
+	bool joinWorkItemActive() const
+	{
+		return _work_item_type == WorkItemType::WORK_ITEM_TYPE_JOIN_ROUTE;
+	}
+
+	const mission_route::Position &joinPosition() const
+	{
+		return _route_join_position;
+	}
+
+	using MissionBase::checkMissionRestart;
+#endif // CONFIG_NAVIGATOR_FULL_MISSION_CACHE_SIZE
+
 	using MissionBase::findNextPositionIndex;
 	using MissionBase::findPreviousPositionIndex;
 	using MissionBase::getNonJumpItem;
 	using MissionBase::getNextPositionItems;
 	using MissionBase::getPreviousPositionItems;
+	using MissionBase::goToNextItem;
 	using MissionBase::goToNextPositionItem;
 	using MissionBase::goToPreviousPositionItem;
 	using MissionBase::MissionTraversalType;
@@ -147,6 +213,9 @@ public:
 
 private:
 	navigator_test::VectorMissionItemStore _mission_store{};
+#if CONFIG_NAVIGATOR_FULL_MISSION_CACHE_SIZE > 0
+	uORB::Publication<vehicle_status_s> _vehicle_status_pub {ORB_ID(vehicle_status)};
+#endif // CONFIG_NAVIGATOR_FULL_MISSION_CACHE_SIZE
 };
 
 class IgnoreDoJumpMissionBaseTestPeer : public MissionBaseTestPeer
@@ -206,6 +275,7 @@ class MissionBaseTestNavigator : public Navigator
 {
 public:
 	using Navigator::updateParams;
+	void setFrontTransitionInhibited(bool inhibited) { _front_transition_inhibited = inhibited; }
 };
 
 class MissionBaseFeasibilityTest : public NavigatorDatamanTestBase
@@ -649,6 +719,161 @@ INSTANTIATE_TEST_SUITE_P(ReplacementSetpoints, MissionReplacementFeasibilityTest
 			 [](const ::testing::TestParamInfo<MissionReplacementCase> &test_info)
 {
 	return test_info.param.name;
+});
+
+// WHY: After a quadchute the next front transition would likely fail too, and its command would clear the quadchute.
+// WHAT: With the quadchute latched (true), navigator neither aligns for nor commands a front transition and goes on
+// in multicopter mode. Without it (false), the same steps command the transition.
+class QuadchuteFrontTransitionTest : public MissionBaseFeasibilityTest, public ::testing::WithParamInterface<bool>
+{
+protected:
+	void SetUp() override
+	{
+		MissionBaseFeasibilityTest::SetUp();
+
+		// a VTOL hovering above home at mission altitude, facing north
+		_navigator.get_vstatus()->is_vtol = true;
+		_status_pub.publish(*_navigator.get_vstatus());
+		_navigator.get_global_position()->timestamp = hrt_absolute_time(); // VTOL Takeoff needs a recent position
+		_navigator.get_global_position()->alt = kAlt;
+		_global_position_pub.publish(*_navigator.get_global_position());
+		_navigator.get_land_detected()->landed = false;
+		_land_detected_pub.publish(*_navigator.get_land_detected());
+		_navigator.get_local_position()->heading = 0.f;
+		_navigator.get_local_position()->heading_good_for_control = true;
+
+		_navigator.setFrontTransitionInhibited(GetParam());
+		transitionCommanded(); // drop commands of earlier tests
+	}
+
+	void TearDown() override
+	{
+		_navigator.get_land_detected()->landed = true;
+		_land_detected_pub.publish(*_navigator.get_land_detected());
+		MissionBaseFeasibilityTest::TearDown();
+	}
+
+	static mission_item_s waypointNorth(float north_m)
+	{
+		mission_item_s item = makePositionItem(kBaseLat, kBaseLon, kAlt);
+		add_vector_to_global_position(kBaseLat, kBaseLon, north_m, 0.f, &item.lat, &item.lon);
+		item.yaw = NAN;
+		return item;
+	}
+
+	void uploadMission(std::vector<mission_item_s> items)
+	{
+		for (size_t index = 0; index < items.size(); ++index) {
+			items[index].autocontinue = true;
+			ASSERT_TRUE(_dataman_client.writeSync(DM_KEY_WAYPOINTS_OFFBOARD_0, index,
+							      reinterpret_cast<uint8_t *>(&items[index]), sizeof(mission_item_s)));
+		}
+
+		mission_s mission{};
+		mission.timestamp = hrt_absolute_time();
+		mission.mission_id = 2;
+		mission.geofence_id = 1; // the fence of MissionBaseFeasibilityTest
+		mission.mission_dataman_id = DM_KEY_WAYPOINTS_OFFBOARD_0;
+		mission.count = items.size();
+		_mission_pub.publish(mission);
+	}
+
+	bool transitionCommanded()
+	{
+		bool commanded = false;
+		vehicle_command_s vehicle_command{};
+
+		while (_vehicle_command_sub.update(&vehicle_command)) {
+			commanded |= vehicle_command.command == vehicle_command_s::VEHICLE_CMD_DO_VTOL_TRANSITION
+				     && static_cast<int>(vehicle_command.param1) == vtol_vehicle_status_s::VEHICLE_VTOL_STATE_FW;
+		}
+
+		return commanded;
+	}
+
+	uORB::Publication<vehicle_global_position_s> _global_position_pub{ORB_ID(vehicle_global_position)};
+	uORB::Publication<vehicle_land_detected_s> _land_detected_pub{ORB_ID(vehicle_land_detected)};
+	uORB::Subscription _vehicle_command_sub{ORB_ID(vehicle_command)};
+};
+
+TEST_P(QuadchuteFrontTransitionTest, MissionSkipsFrontTransitionItem)
+{
+	// close to home, so that the loiter circle of the last waypoint stays inside the 100 m fence
+	const mission_item_s next_waypoint = waypointNorth(15.f);
+	uploadMission({waypointNorth(0.f), makeVtolTransitionItem(vtol_vehicle_status_s::VEHICLE_VTOL_STATE_FW), next_waypoint});
+	Mission mission{&_navigator};
+	mission.run(false);
+	mission.run(true);
+
+	mission.run(true); // on the first waypoint, the transition item comes next
+	const position_setpoint_s &current = _navigator.get_position_setpoint_triplet()->current;
+	EXPECT_EQ(PX4_ISFINITE(current.yaw), !GetParam()); // the alignment towards the next waypoint
+
+	mission.run(true);
+	mission.run(true);
+	EXPECT_EQ(transitionCommanded(), !GetParam());
+
+	if (!GetParam()) {
+		_navigator.setFrontTransitionInhibited(true); // during the commanded transition
+		mission.run(true);
+	}
+
+	EXPECT_DOUBLE_EQ(current.lat, next_waypoint.lat); // on as a multicopter
+}
+
+TEST_P(QuadchuteFrontTransitionTest, MissionVtolTakeoffInTheAirSkipsTransition)
+{
+	mission_item_s vtol_takeoff = waypointNorth(10.f);
+	vtol_takeoff.nav_cmd = NAV_CMD_VTOL_TAKEOFF;
+	uploadMission({vtol_takeoff, waypointNorth(15.f)});
+	Mission mission{&_navigator};
+	mission.run(false);
+	mission.run(true);
+
+	mission.run(true); // already at the takeoff altitude
+	const position_setpoint_s &current = _navigator.get_position_setpoint_triplet()->current;
+
+	if (GetParam()) {
+		// on to the takeoff waypoint as a multicopter
+		EXPECT_EQ(current.type, position_setpoint_s::SETPOINT_TYPE_POSITION);
+		EXPECT_DOUBLE_EQ(current.lat, vtol_takeoff.lat);
+
+	} else {
+		EXPECT_DOUBLE_EQ(current.lat, kBaseLat); // aligns in place towards the takeoff waypoint
+	}
+
+	mission.run(true);
+	EXPECT_EQ(transitionCommanded(), !GetParam());
+}
+
+TEST_P(QuadchuteFrontTransitionTest, VtolTakeoffSkipsTransition)
+{
+	const mission_item_s loiter = waypointNorth(200.f);
+	VtolTakeoff takeoff{&_navigator};
+	takeoff.setTransitionAltitudeAbsolute(kAlt);
+	takeoff.setTransitionDirection(GetParam() ? 90.f : 0.f); // after a quad-chute no alignment holds it back
+	takeoff.setLoiterLocation(matrix::Vector2d(loiter.lat, loiter.lon));
+	takeoff.setLoiterHeight(20.f);
+	takeoff.on_activation();
+
+	for (int cycle = 0; cycle < 4; ++cycle) {
+		takeoff.on_active();
+	}
+
+	EXPECT_EQ(transitionCommanded(), !GetParam());
+
+	if (GetParam()) {
+		// on to its loiter as a multicopter
+		const position_setpoint_s &current = _navigator.get_position_setpoint_triplet()->current;
+		EXPECT_EQ(current.type, position_setpoint_s::SETPOINT_TYPE_LOITER);
+		EXPECT_DOUBLE_EQ(current.lat, loiter.lat);
+	}
+}
+
+INSTANTIATE_TEST_SUITE_P(Quadchute, QuadchuteFrontTransitionTest, ::testing::Bool(),
+			 [](const ::testing::TestParamInfo<bool> &test_info)
+{
+	return test_info.param ? "AfterQuadchute" : "Nominal";
 });
 
 enum class MissionFeasibilityInput { Mission, Geofence, Home };
@@ -1112,8 +1337,8 @@ protected:
 		while (_mavlink_log_sub.update(&report)) {}
 	}
 
-	// [WP0, WP1, DO_JUMP->0 with two repeats left, WP3]
-	void loadJumpMission()
+	// [WP0, WP1, DO_JUMP->0 with two repeats, WP3], the jump taken current_count times
+	void loadJumpMission(uint16_t current_count = 0)
 	{
 		mission_s mission{};
 		mission.timestamp = hrt_absolute_time();
@@ -1124,7 +1349,7 @@ protected:
 		mission_base.loadTestMission({
 			makePositionItem(kBaseLat, kBaseLon, kAlt), // idx 0
 			makePositionItem(kBaseLat + 0.001, kBaseLon, kAlt), // idx 1
-			makeDoJump(0, 2, 0), // idx 2
+			makeDoJump(0, 2, current_count), // idx 2
 			makePositionItem(kBaseLat + 0.002, kBaseLon, kAlt), // idx 3
 		}, mission);
 	}
@@ -1706,3 +1931,89 @@ TEST_F(IgnoreDoJumpMissionBaseTraversalTest, ConfiguredTraversalSkipsDoJumpForGo
 	EXPECT_EQ(ret, PX4_OK);
 	EXPECT_EQ(mission_base.currentSequence(), 1);
 }
+
+#if CONFIG_NAVIGATOR_FULL_MISSION_CACHE_SIZE > 0
+// MissionBase logic of the route join.
+class MissionBaseRouteTest : public NavigatorDatamanTestBase
+{
+protected:
+	// Publishes a multicopter in the air for every test, whatever a previous test left on these topics.
+	void SetUp() override
+	{
+		mission_base.setMulticopterStatus();
+		vehicle_land_detected_s land_detected{};
+		land_detected.timestamp = hrt_absolute_time();
+		_land_detected_pub.publish(land_detected);
+	}
+
+	MissionBaseTestPeer mission_base{};
+	uORB::Publication<vehicle_land_detected_s> _land_detected_pub{ORB_ID(vehicle_land_detected)};
+};
+
+// A replacement mission and an external sequence change both drop the join.
+TEST_F(MissionBaseRouteTest, MissionUpdateClearsJoin)
+{
+	for (const bool items_changed : {true, false}) {
+		SCOPED_TRACE(items_changed);
+		Navigator navigator{};
+		MissionBaseTestPeer mission_base_with_nav{&navigator};
+		mission_base_with_nav.loadTestMission({makePositionItem(kBaseLat, kBaseLon, kAlt)});
+		mission_base_with_nav.flyJoinRoute({kBaseLat, kBaseLon, kAlt});
+		ASSERT_TRUE(mission_base_with_nav.joinWorkItemActive());
+
+		mission_base_with_nav.processMissionSourceChange(items_changed);
+
+		EXPECT_FALSE(mission_base_with_nav.joinWorkItemActive());
+		EXPECT_FALSE(mission_base_with_nav.joinPosition().valid());
+	}
+}
+
+// An advance records the jump it takes as the edge the vehicle flies. It does not record a jump it steps over:
+// one without repeats left, or one whose counter cannot be stored.
+TEST_F(MissionBaseJumpCounterWriteTest, AdvanceRecordsTheJumpItTakes)
+{
+	struct Row {
+		uint16_t current_count;
+		bool write_fails;
+		bool taken;
+	};
+
+	for (const Row &row : {Row{0, false, true}, Row{2, false, false}, Row{0, true, false}}) {
+		SCOPED_TRACE(::testing::Message() << "current_count=" << row.current_count << ", write_fails=" << row.write_fails);
+		loadJumpMission(row.current_count);
+		mission_base.setJumpAnchor({});
+
+		if (row.write_fails) {
+			mission_base.setWriteFailureIndices({2});
+		}
+
+		mission_base.setCurrentSequence(1);
+
+		ASSERT_EQ(mission_base.goToNextItem(), PX4_OK);
+
+		EXPECT_EQ(mission_base.currentSequence(), row.taken ? 0 : 3);
+		EXPECT_EQ(mission_base.jumpAnchor().jump_item_index, row.taken ? 2 : -1);
+	}
+}
+
+// A restart after a disarm also leaves the jump edge, so a join plans the restarted mission from its start.
+TEST_F(MissionBaseRouteTest, RestartLeavesTheJumpEdge)
+{
+	Navigator navigator{};
+	MissionBaseTestPeer mission_base_with_nav{&navigator};
+	mission_base_with_nav.loadTestMission({
+		makePositionItem(kBaseLat, kBaseLon, kAlt),
+		makePositionItem(kBaseLat + 0.001, kBaseLon, kAlt),
+		makeDoJump(0, 3, 1),
+		makePositionItem(kBaseLat + 0.002, kBaseLon, kAlt),
+	});
+	mission_base_with_nav.setCurrentSequence(3);
+	mission_base_with_nav.setJumpAnchor({2});
+	mission_base_with_nav.setDisarmedSinceActivation();
+
+	mission_base_with_nav.checkMissionRestart();
+
+	EXPECT_EQ(mission_base_with_nav.currentSequence(), 0);
+	EXPECT_TRUE(mission_base_with_nav.jumpAnchor().empty());
+}
+#endif // CONFIG_NAVIGATOR_FULL_MISSION_CACHE_SIZE
