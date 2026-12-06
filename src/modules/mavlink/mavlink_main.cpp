@@ -1652,13 +1652,8 @@ Mavlink::update_rate_mult()
 
 	float mavlink_ulog_streaming_rate_inv = 1.0f;
 
-	{
-		float current_data_rate = 0.f;
-		float maximum_data_rate = 0.f;
-
-		if (MavlinkULog::get_data_rates(_mavlink_ulog.load(), current_data_rate, maximum_data_rate)) {
-			mavlink_ulog_streaming_rate_inv = 1.0f - current_data_rate;
-		}
+	if (MavlinkULog *ulog = _mavlink_ulog.load()) {
+		mavlink_ulog_streaming_rate_inv = 1.0f - ulog->current_data_rate();
 	}
 
 	/* Reserve the bulk share whenever a paced bulk transfer is running, so
@@ -2989,7 +2984,7 @@ Mavlink::task_main(int argc, char *argv[])
 		}
 
 		/* check for ulog streaming messages */
-		if (MavlinkULog *ulog = MavlinkULog::get_live_instance(_mavlink_ulog.load())) {
+		if (MavlinkULog *ulog = _mavlink_ulog.load()) {
 			const int ret = ulog->handle_update(get_channel());
 
 			if (ret < 0) { // abort the streaming on error
@@ -3324,7 +3319,11 @@ void Mavlink::handleAndGetCurrentCommandAck()
 
 					// Handle logging acks before sending out the mavlink message to prevent a race condition
 					if (command_ack.command == vehicle_command_s::VEHICLE_CMD_LOGGING_START) {
-						MavlinkULog::start_ack(_mavlink_ulog.load());
+						MavlinkULog *ulog = _mavlink_ulog.load();
+
+						if (ulog) {
+							ulog->start_ack_received();
+						}
 
 					} else if (command_ack.command == vehicle_command_s::VEHICLE_CMD_LOGGING_STOP
 						   && command_ack.result == vehicle_command_ack_s::VEHICLE_CMD_RESULT_ACCEPTED) {

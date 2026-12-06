@@ -261,25 +261,6 @@ void MavlinkULog::handle_ack(MavlinkULog *stream, const mavlink_logging_ack_t &a
 	unlock();
 }
 
-MavlinkULog *MavlinkULog::get_live_instance(const MavlinkULog *stream)
-{
-	lock();
-	MavlinkULog *ret = (stream != nullptr && stream == _instance) ? _instance : nullptr;
-	unlock();
-	return ret;
-}
-
-void MavlinkULog::start_ack(MavlinkULog *stream)
-{
-	lock();
-
-	if (stream != nullptr && stream == _instance) {
-		stream->start_ack_received();
-	}
-
-	unlock();
-}
-
 bool MavlinkULog::get_data_rates(const MavlinkULog *stream, float &current_data_rate, float &maximum_data_rate)
 {
 	lock();

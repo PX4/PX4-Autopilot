@@ -105,16 +105,6 @@ public:
 	 */
 	static bool get_data_rates(const MavlinkULog *stream, float &current_data_rate, float &maximum_data_rate);
 
-	/**
-	 * Return stream if it is still the live singleton, or nullptr.
-	 * Acquiring _lock synchronizes with try_start(), so the returned object is
-	 * fully constructed. Only the owning mavlink main thread deletes it.
-	 */
-	static MavlinkULog *get_live_instance(const MavlinkULog *stream);
-
-	/** Run start_ack_received() only if stream is still the live singleton. */
-	static void start_ack(MavlinkULog *stream);
-
 	/** this is called when we got an vehicle_command_ack from the logger */
 	void start_ack_received();
 
