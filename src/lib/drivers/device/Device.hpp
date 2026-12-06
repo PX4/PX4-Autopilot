@@ -154,8 +154,15 @@ public:
 	 */
 	virtual int	ioctl(unsigned operation, unsigned &arg) { return -ENODEV; }
 
-	/** Device bus types for DEVID (uint8_t: an unsigned 3-bit field packed with the next ones on every ABI) */
+	/** Device bus types for DEVID */
+#if defined(__PX4_WINDOWS)
+	// MSVC ABI: a bitfield shares its storage unit with the next one only if
+	// both have the same type, so bus_type needs uint8_t like bus to keep the
+	// same DEVID layout as elsewhere.
 	enum DeviceBusType : uint8_t {
+#else
+	enum DeviceBusType {
+#endif
 		DeviceBusType_UNKNOWN = 0,
 		DeviceBusType_I2C     = 1,
 		DeviceBusType_SPI     = 2,
