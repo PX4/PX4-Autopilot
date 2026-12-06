@@ -359,7 +359,7 @@ private:
 :::tip
 The other setpoint types are currently experimental, and can be found in: [px4_ros2/control/setpoint_types/experimental](https://github.com/Auterion/px4-ros2-interface-lib/tree/main/px4_ros2_cpp/include/px4_ros2/control/setpoint_types/experimental).
 
-Ви можете додати свої власні типи установок, додавши клас, який успадковується від px4_ros2::SetpointBase, встановлює прапорці конфігурації відповідно до того, що вимагає установка, а потім публікує будь-яку тему, що містить установку
+You can also add your own setpoint types, as described in [Adding a Setpoint Type](#adding-a-setpoint-type).
 :::
 
 #### Go-to Setpoint (MulticopterGotoSetpointType)
@@ -600,6 +600,26 @@ The `SurfaceVehicle*SetpointType` names are only available in later PX4 versions
 
 An example of a rover-specific drive mode using the `SurfaceVehicleSpeedRateSetpointType` is provided [here](https://github.com/Auterion/px4-ros2-interface-lib/tree/main/examples/cpp/modes/rover_velocity).
 
+#### Adding a Setpoint Type
+
+A new setpoint type has to be added in PX4 and in the library.
+
+In PX4:
+
+1. Add a message file with the setpoint definition, as described in [Adding a New Topic](../middleware/uorb.md#adding-a-new-topic).
+   This is not needed if the setpoint type uses topics that already exist.
+2. Add a `TYPE_` constant for it to [SetpointConfig](../msg_docs/SetpointConfig.md) (`msg/versioned/SetpointConfig.msg`).
+3. Add it to the `SetpointType` enum in [setpoint_types.hpp](https://github.com/PX4/PX4-Autopilot/blob/main/src/modules/commander/ModeUtil/setpoint_types.hpp), and handle it in these functions in [setpoint_types.cpp](https://github.com/PX4/PX4-Autopilot/blob/main/src/modules/commander/ModeUtil/setpoint_types.cpp):
+   - `getControlMode()` sets the control mode flags.
+     They define which controllers run, and the position, altitude, attitude and angular velocity requirements of the mode follow from them.
+   - `isSetpointTypeValid()` defines the vehicle types that the setpoint type can be used on.
+   - `getSetpointTopics()` lists the topics that a mode publishes for the setpoint type.
+     PX4 watches these topics if the mode sets a [setpoint timeout](#failsafes-and-mode-requirements).
+4. Make sure the setpoint topics are in the `subscriptions` of [dds_topics.yaml](https://github.com/PX4/PX4-Autopilot/blob/main/src/modules/uxrce_dds_client/dds_topics.yaml), so that PX4 receives them from ROS 2.
+
+In the library, add a class that inherits from `px4_ros2::SetpointBase`, returns the new type from `getSetpointType()` and publishes the setpoint topics.
+The existing [setpoint types](https://github.com/Auterion/px4-ros2-interface-lib/tree/main/px4_ros2_cpp/include/px4_ros2/control/setpoint_types) show how.
+
 ### Controlling a VTOL
 
 <Badge type="tip" text="PX4 v1.17" /> <Badge type="warning" text="Experimental" />
@@ -697,6 +717,12 @@ _manual_control_input = std::make_shared<px4_ros2::ManualControlInput>(*this);
 - коли озброєний і обраний режим, відповідний аварійний режим спрацьовує (наприклад, втрата RC для вимоги до керування вручну).
   Перевірте [сторінку безпеки](../config/safety.md), щоб налаштувати безпечну поведінку.
   Аварійний режим також спрацьовує, коли режим аварійно завершується або стає несприйнятливим, коли він обраний.
+  If the mode sets a setpoint timeout (`timeout_ms` in [SetpointConfig](../msg_docs/SetpointConfig.md)), the same happens when it sends no setpoint for longer than that while the vehicle is armed and not landed.
+  The mode can then only be selected again after another mode was selected or the vehicle disarmed.
+  A mode that stops sending setpoints while it stays selected, for example after it completed and until the next mode takes over, has to set the timeout back to 0 first.
+  On a fixed-wing vehicle this includes the rollout, as the vehicle only counts as landed after it.
+  The timeout comes with the setpoint configuration the mode sends once it is active, so a mode that is already stuck when it gets selected is not caught by it.
+  Choose a timeout of several setpoint periods, as the link to the companion computer adds jitter.
 
 Ось відповідна блок-схема для прапорця керування вручну:
 
@@ -743,7 +769,7 @@ This makes it independent of startup ordering in case of multiple external modes
 
 An external mode can replace an existing internal mode, such as [Return](../flight_modes/return.md) mode.
 By doing so, whenever it gets selected (through the user or a failsafe situation), the external mode is used instead of the internal one.
-Внутрішній режим використовується лише як резервний випадок, коли зовнішній стає недоступним або відмовляє.
+The internal one is only used as a fallback when the external one becomes unresponsive or crashes, or stops sending setpoints within its setpoint timeout.
 
 Замінений режим можна встановити в налаштуваннях конструктора ModeBase:
 
