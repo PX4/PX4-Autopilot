@@ -8,8 +8,10 @@
  *
  * POSIX clocks and sleeps on Win32. CLOCK_MONOTONIC is the performance
  * counter and CLOCK_REALTIME the precise system time. Sleeps use a high
- * resolution waitable timer, so usleep() below a millisecond works, and
- * pthread_kill() interrupts them with EINTR.
+ * resolution waitable timer and end with a short spin on the performance
+ * counter, so usleep() below a millisecond works and sleeps end on time
+ * (see sleep_interruptible() in pthread.cpp), and pthread_kill() interrupts
+ * them with EINTR.
  */
 
 #include "px4_windows_internal.h"

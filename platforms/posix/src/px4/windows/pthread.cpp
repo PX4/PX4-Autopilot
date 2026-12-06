@@ -42,6 +42,14 @@ namespace
 constexpr unsigned kDetached = 1;
 constexpr unsigned kExited = 2;
 
+// Sleeps (sleep_interruptible()): the high resolution timer wakes a thread a few hundred
+// microseconds after its due time, so it is set this much early, and the sleep spins on the
+// performance counter for the rest. Each thread learns its margin from how late its timer wakes.
+constexpr long long kSleepMarginInitialNs = 500000;
+constexpr long long kSleepMarginMinNs = 50000;
+constexpr long long kSleepMarginMaxNs = 2000000;
+constexpr long long kSleepMarginSlackNs = 100000;
+
 struct Thread {
 	HANDLE handle{nullptr};
 	DWORD id{0};
@@ -51,6 +59,7 @@ struct Thread {
 	std::atomic<unsigned> state{0};
 	HANDLE wake_event{nullptr}; ///< set by pthread_kill(): interrupts sleeps
 	HANDLE timer{nullptr}; ///< for sleeps shorter than the scheduler tick
+	long long sleep_margin_ns{kSleepMarginInitialNs}; ///< how early the timer wakes this thread's sleeps
 	bool foreign{false};
 	int policy{SCHED_OTHER};
 	int priority{0};
@@ -228,24 +237,52 @@ bool sleep_interruptible(long long duration_100ns)
 		return WaitForSingleObject(thread->wake_event, 0) != WAIT_OBJECT_0;
 	}
 
-	if (thread->timer) {
-		LARGE_INTEGER due;
-		due.QuadPart = -duration_100ns; // relative
+	// Without the spin at the end, sleeps ran about 0.4 ms long (Windows 11, Core i5-12500H):
+	// SIH, which paces its loop with usleep(), then ran 10 % slower than real time, and only
+	// reached about 7 times real time when asked for 20 (PX4_SIM_SPEED_FACTOR).
+	const long long start = clock_ns(CLOCK_MONOTONIC);
+	const long long deadline = start + duration_100ns * 100;
+	const long long timed_ns = duration_100ns * 100 - thread->sleep_margin_ns;
 
-		if (SetWaitableTimer(thread->timer, &due, 0, nullptr, nullptr, FALSE)) {
-			HANDLE handles[2] {thread->wake_event, thread->timer};
+	if (timed_ns > 0) {
+		bool waited = false;
 
-			if (WaitForMultipleObjects(2, handles, FALSE, INFINITE) == WAIT_OBJECT_0) {
-				CancelWaitableTimer(thread->timer);
-				return false;
+		if (thread->timer) {
+			LARGE_INTEGER due;
+			due.QuadPart = -((timed_ns + 99) / 100); // relative, in 100 ns
+
+			if (SetWaitableTimer(thread->timer, &due, 0, nullptr, nullptr, FALSE)) {
+				HANDLE handles[2] {thread->wake_event, thread->timer};
+
+				if (WaitForMultipleObjects(2, handles, FALSE, INFINITE) == WAIT_OBJECT_0) {
+					CancelWaitableTimer(thread->timer);
+					return false;
+				}
+
+				waited = true;
 			}
-
-			return true;
 		}
+
+		if (!waited && WaitForSingleObject(thread->wake_event, static_cast<DWORD>((timed_ns + 999999) / 1000000)) == WAIT_OBJECT_0) {
+			return false;
+		}
+
+		// how late the timer woke this thread, as a moving average, plus some slack for jitter
+		const long long late = clock_ns(CLOCK_MONOTONIC) - (start + timed_ns);
+		const long long target = (late > 0 ? late : 0) + kSleepMarginSlackNs;
+		const long long margin = thread->sleep_margin_ns + (target - thread->sleep_margin_ns) / 8;
+		thread->sleep_margin_ns = margin < kSleepMarginMinNs ? kSleepMarginMinNs : (margin > kSleepMarginMaxNs ? kSleepMarginMaxNs : margin);
 	}
 
-	const DWORD ms = static_cast<DWORD>((duration_100ns + 9999) / 10000);
-	return WaitForSingleObject(thread->wake_event, ms) != WAIT_OBJECT_0;
+	for (unsigned i = 1; clock_ns(CLOCK_MONOTONIC) < deadline; i++) {
+		if ((i % 64) == 0 && WaitForSingleObject(thread->wake_event, 0) == WAIT_OBJECT_0) {
+			return false;
+		}
+
+		YieldProcessor();
+	}
+
+	return true;
 }
 
 } // namespace px4_windows
