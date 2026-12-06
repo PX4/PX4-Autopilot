@@ -39,7 +39,6 @@
 
 #include <drivers/drv_hrt.h>
 #include <px4_platform_common/log.h>
-#include <px4_platform_common/tasks.h>
 #include <limits.h>
 
 LockstepComponents::LockstepComponents(bool no_cleanup_on_destroy)
