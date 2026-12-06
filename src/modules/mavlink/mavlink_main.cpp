@@ -1602,27 +1602,24 @@ Mavlink::close_shell()
 void
 Mavlink::stop_ulog_streaming()
 {
-	pthread_mutex_lock(&_ulog_mutex);
+	// The pointer is atomic; clearing it first means no other thread can use
+	// this stream after stop(). MavlinkULog::stop() validates the pointer
+	// against the live singleton under its static lock.
 	MavlinkULog *ulog = _mavlink_ulog.load();
-	_mavlink_ulog.store(nullptr);
-	pthread_mutex_unlock(&_ulog_mutex);
 
 	if (ulog) {
-		ulog->stop();
+		_mavlink_ulog.store(nullptr);
+		MavlinkULog::stop(ulog);
 	}
 }
 
 void
 Mavlink::handle_ulog_ack(const mavlink_logging_ack_t &ack)
 {
-	pthread_mutex_lock(&_ulog_mutex);
-	MavlinkULog *ulog = _mavlink_ulog.load();
-
-	if (ulog) {
-		ulog->handle_ack(ack);
-	}
-
-	pthread_mutex_unlock(&_ulog_mutex);
+	// The receiver thread can hold a pointer that stop() deleted in the
+	// meantime. The static helper validates it against the live singleton
+	// under MavlinkULog::_lock before dereferencing it.
+	MavlinkULog::handle_ack(_mavlink_ulog.load(), ack);
 }
 
 void
@@ -2439,7 +2436,6 @@ Mavlink::task_main(int argc, char *argv[])
 	pthread_mutex_init(&_radio_status_mutex, nullptr);
 	pthread_mutex_init(&_message_buffer_mutex, nullptr);
 	pthread_mutex_init(&_mavlink_shell_mutex, nullptr);
-	pthread_mutex_init(&_ulog_mutex, nullptr);
 
 	int ch;
 	_baudrate = 57600;
@@ -3102,7 +3098,6 @@ Mavlink::task_main(int argc, char *argv[])
 	stop_ulog_streaming();
 
 	pthread_mutex_destroy(&_mavlink_shell_mutex);
-	pthread_mutex_destroy(&_ulog_mutex);
 	pthread_mutex_destroy(&_radio_status_mutex);
 	pthread_mutex_destroy(&_message_buffer_mutex);
 	pthread_mutex_destroy(&_tstatus_mutex);
@@ -3678,9 +3673,14 @@ Mavlink::display_status()
 	_receiver.print_detailed_rx_stats();
 #endif // !CONSTRAINED_FLASH
 
-	if (MavlinkULog *ulog = _mavlink_ulog.load()) {
-		printf("\tULog rate: %.1f%% of max %.1f%%\n", (double)ulog->current_data_rate() * 100.,
-		       (double)ulog->maximum_data_rate() * 100.);
+	{
+		float current_data_rate = 0.f;
+		float maximum_data_rate = 0.f;
+
+		if (MavlinkULog::get_data_rates(_mavlink_ulog.load(), current_data_rate, maximum_data_rate)) {
+			printf("\tULog rate: %.1f%% of max %.1f%%\n", (double)current_data_rate * 100.,
+			       (double)maximum_data_rate * 100.);
+		}
 	}
 
 	printf("\tFTP enabled: %s, TX enabled: %s\n",

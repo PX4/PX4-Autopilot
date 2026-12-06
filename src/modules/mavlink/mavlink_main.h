@@ -663,8 +663,7 @@ private:
 
 	px4::atomic<MavlinkShell *>	_mavlink_shell{nullptr}; ///< written under _mavlink_shell_mutex, by the receiver thread and, once it has stopped, by the task; atomic for the unlocked fast check in handleMavlinkShellOutput()
 	pthread_mutex_t		_mavlink_shell_mutex{};
-	px4::atomic<MavlinkULog *> _mavlink_ulog{nullptr};
-	pthread_mutex_t		_ulog_mutex {};
+	px4::atomic<MavlinkULog *> _mavlink_ulog{nullptr}; ///< per-instance stream; lifetime guarded by MavlinkULog::_lock
 	static events::EventBuffer	*_event_buffer;
 	events::SendProtocol		_events{*_event_buffer, *this};
 
