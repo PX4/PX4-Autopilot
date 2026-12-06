@@ -81,7 +81,8 @@ EKF 实例的总数是 [EKF2_MULTI_IMU](../advanced_config/parameter_reference.m
 多 EKF 实例的设置由以下参数控制：
 
 - [SENS_IMU_MODE](../advanced_config/parameter_reference.md#SENS_IMU_MODE):
-  如果是以 IMU 传感器多样性运行多个 EKF 实例，即 [EKF2_MULTI_IMU](../advanced_config/parameter_reference.md#EKF2_MULTI_IMU) > 1，则设置为 0。
+  Set to 0 if running multiple EKF instances with IMU sensor diversity, ie [EKF2_MULTI_IMU](../advanced_config/parameter_reference.md#EKF2_MULTI_IMU) > 1.
+  Set to 3 to also fly the rate controller on the median of all gyros.
 
   当设置为 1（单个 EKF 的默认值）时，传感器模块选择 EKF 使用的 IMU 数据。这提供了针对传感器数据丢失的保护，但不提供针对错误传感器数据的保护。当设置为 0 时，传感器模块不进行选择。
 
