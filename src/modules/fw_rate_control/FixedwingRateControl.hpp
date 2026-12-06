@@ -207,15 +207,15 @@ private:
 		(ParamFloat<px4::params::FW_RR_FF>) _param_fw_rr_ff,
 		(ParamFloat<px4::params::FW_RR_I>) _param_fw_rr_i,
 		(ParamFloat<px4::params::FW_RR_IMAX>) _param_fw_rr_imax,
+		(ParamFloat<px4::params::FW_RR_P>) _param_fw_rr_p,
+		(ParamFloat<px4::params::FW_RR_D>) _param_fw_rr_d,
+
 		(ParamFloat<px4::params::FW_HOV_P_P>) _param_fw_hov_p_p,
 		(ParamFloat<px4::params::FW_HOV_P_D>) _param_fw_hov_p_d,
 		(ParamFloat<px4::params::FW_HOV_P_FF>) _param_fw_hov_p_ff,
 		(ParamFloat<px4::params::FW_HOV_Y_P>) _param_fw_hov_y_p,
 		(ParamFloat<px4::params::FW_HOV_Y_D>) _param_fw_hov_y_d,
 		(ParamFloat<px4::params::FW_HOV_Y_FF>) _param_fw_hov_y_ff,
-
-		(ParamFloat<px4::params::FW_RR_P>) _param_fw_rr_p,
-		(ParamFloat<px4::params::FW_RR_D>) _param_fw_rr_d,
 
 		(ParamFloat<px4::params::FW_YR_FF>) _param_fw_yr_ff,
 		(ParamFloat<px4::params::FW_YR_I>) _param_fw_yr_i,
