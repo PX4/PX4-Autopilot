@@ -173,6 +173,83 @@ Like `px4.exe`, these need the Gazebo libraries from the Pixi environment, so fi
 .\build\px4_sitl_windows\bin\px4-listener.exe vehicle_status
 ```
 
+## Use ROS 2
+
+PX4 starts the [uXRCE-DDS](../middleware/uxrce_dds.md) client by default, which connects over UDP to a Micro XRCE-DDS Agent on port 8888 of the same computer.
+The agent and ROS 2 can run natively on Windows too.
+This was tested with ROS 2 Jazzy from [RoboStack](https://robostack.github.io/), which installs with Pixi, and the agent v2.4.3 built against the Fast DDS that comes with it:
+
+1. In a new folder, such as `C:\ros2`, create a file named `pixi.toml` with this content:
+
+   ```toml
+   [workspace]
+   name = "ros2"
+   channels = ["robostack-jazzy", "conda-forge"]
+   platforms = ["win-64"]
+
+   [dependencies]
+   ros-jazzy-ros-core = "*"
+   colcon-common-extensions = "*"
+   cmake = "*"
+   ninja = "*"
+   vs2022_win-64 = "*"
+   ```
+
+1. In that folder, install ROS 2 and build the agent:
+
+   ```powershell
+   pixi install
+   git clone -b v2.4.3 https://github.com/eProsima/Micro-XRCE-DDS-Agent.git agent
+   (Get-Content agent/include/uxr/agent/utils/Time.hpp) -replace 'high_resolution_clock', 'system_clock' | Set-Content agent/include/uxr/agent/utils/Time.hpp
+   $env:CXXFLAGS = '/DNOMINMAX'
+   pixi run cmake -S agent -B agent/build -G Ninja -DCMAKE_BUILD_TYPE=Release -DUAGENT_SUPERBUILD=OFF -DUAGENT_USE_SYSTEM_FASTDDS=ON -DUAGENT_USE_SYSTEM_FASTCDR=ON -DUAGENT_P2P_PROFILE=OFF -DUAGENT_LOGGER_PROFILE=OFF
+   pixi run cmake --build agent/build
+   ```
+
+   The third line makes the agent use the system clock, as it does on Linux.
+   The clock it uses otherwise counts from the start of Windows, so the timestamps of PX4's messages in ROS 2 wouldn't match ROS 2's time.
+   The build leaves out two parts of the agent.
+   PX4 doesn't use its P2P profile (`UAGENT_P2P_PROFILE=OFF`), which would need the XRCE-DDS client library.
+   Its logging doesn't compile against the newer `fmt` library of RoboStack (`UAGENT_LOGGER_PROFILE=OFF`), so the agent prints nothing.
+
+1. Build `px4_msgs` with the messages of your PX4 source (here `C:\px4`):
+
+   ```powershell
+   git clone --depth 1 https://github.com/PX4/px4_msgs.git ws/src/px4_msgs
+   Remove-Item ws/src/px4_msgs/msg/*.msg, ws/src/px4_msgs/srv/*.srv
+   Copy-Item C:\px4\msg\*.msg, C:\px4\msg\versioned\*.msg ws/src/px4_msgs/msg
+   Copy-Item C:\px4\srv\*.srv ws/src/px4_msgs/srv
+   pixi run colcon build --base-paths ws/src --build-base ws/build --install-base ws/install --merge-install --cmake-args -G Ninja -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=OFF
+   ```
+
+1. Add these lines to the end of `pixi.toml`, so that `pixi run` and `pixi shell` also load `px4_msgs`:
+
+   ```toml
+   [activation]
+   scripts = ["ws/install/setup.bat"]
+   ```
+
+1. Start PX4, for example with `run sihsim_quadx`.
+   In another terminal, start the agent:
+
+   ```powershell
+   cd C:\ros2
+   pixi run agent/build/MicroXRCEAgent.exe udp4 -p 8888
+   ```
+
+   PX4 prints `synchronized with time offset` and then each topic that it creates.
+
+1. In a third terminal, list PX4's topics and show a message from one of them:
+
+   ```powershell
+   cd C:\ros2
+   pixi run ros2 topic list
+   pixi run ros2 topic echo --once /fmu/out/sensor_combined
+   ```
+
+Run ROS 2 commands and nodes in this folder with `pixi run`, as in the last step, or in the shell that `pixi shell` opens.
+ROS 2 nodes then work with PX4 as the [ROS 2 User Guide](../ros2/user_guide.md) describes.
+
 ## Known Limitations
 
 - Gazebo's console logging (in gz-common 5) is not thread-safe.
