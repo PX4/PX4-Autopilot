@@ -344,7 +344,8 @@ TEST_F(MissionVtolTransitionTest, VtolTakeoffKeepsItsWaypointOnlyWhenMovementRem
 	for (bool movement_remains : {false, true}) {
 		SCOPED_TRACE(movement_remains);
 		// Starts away from the takeoff waypoint and drifts onto it while aligning, or the reverse.
-		auto takeoff = waypointAt(0.f, movement_remains ? 0.f : 100.f);
+		// The reverse starts 5 m off, as the bearing from a point to itself is 0 on x64 but pi on arm64.
+		auto takeoff = waypointAt(0.f, movement_remains ? 5.f : 100.f);
 		takeoff.nav_cmd = NAV_CMD_VTOL_TAKEOFF;
 		const auto next = waypointAt(300.f, 0.f);
 		setAirborneVehicle(position, vehicle_status_s::VEHICLE_TYPE_ROTARY_WING, M_PI_F);
