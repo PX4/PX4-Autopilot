@@ -5,7 +5,7 @@ No WSL, virtual machine or Cygwin is involved.
 
 :::warning
 This toolchain is experimental.
-It has been tested on Windows 11 with the Gazebo `gz_x500` model and with SIH (`sihsim_quadx`).
+It has been tested on Windows 11 with the Gazebo `gz_x500` model and with SIH (`sihsim_quadx`), and CI tests both on Windows Server 2022.
 Other targets may build, but have not been tested.
 :::
 
