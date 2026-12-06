@@ -83,6 +83,7 @@ It takes about a minute, prints `PASS` or `FAIL` for each check, and keeps the l
 
 - `test sihsim_quadx` runs the same checks with SIH instead of Gazebo.
 - `-Gui` shows the Gazebo window during the test.
+- `-SpeedFactor <n>` runs the test [faster than real time](#run-faster-than-real-time).
 
 :::tip
 Close _QGroundControl_ before the test.
@@ -119,6 +120,18 @@ SIH simulates the vehicle inside PX4, without Gazebo:
 ```powershell
 .\Tools\setup\windows\px4_windows.ps1 run sihsim_quadx
 ```
+
+## Run Faster than Real Time
+
+As on Linux, the simulation can run faster (or slower) than real time: set `PX4_SIM_SPEED_FACTOR` (see [Run Simulation Faster than Realtime](../simulation/index.md#simulation_speed)), or give `-SpeedFactor` to `run` or `test`:
+
+```powershell
+.\Tools\setup\windows\px4_windows.ps1 run sihsim_quadx -SpeedFactor 10
+```
+
+How fast it can run depends on the computer.
+On a laptop with an Intel Core i5-12500H, SIH passed `test` at 20 times real time.
+Gazebo (`gz_x500`) passed at 10 times, but its clock reached only about 8 times real time.
 
 ## Run Several Vehicles
 
