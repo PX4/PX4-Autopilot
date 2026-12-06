@@ -32,6 +32,7 @@
  ****************************************************************************/
 
 #include "FixedwingRateControl.hpp"
+#include "TailsitterHoverGains.hpp"
 
 using namespace time_literals;
 using namespace matrix;
@@ -76,11 +77,7 @@ FixedwingRateControl::init()
 int
 FixedwingRateControl::parameters_update()
 {
-	const Vector3f rate_p = Vector3f(_param_fw_rr_p.get(), _param_fw_pr_p.get(), _param_fw_yr_p.get());
-	const Vector3f rate_i = Vector3f(_param_fw_rr_i.get(), _param_fw_pr_i.get(), _param_fw_yr_i.get());
-	const Vector3f rate_d = Vector3f(_param_fw_rr_d.get(), _param_fw_pr_d.get(), _param_fw_yr_d.get());
-
-	_rate_control.setPidGains(rate_p, rate_i, rate_d);
+	updateRateGains();
 
 	_rate_control.setIntegratorLimit(
 		Vector3f(_param_fw_rr_imax.get(), _param_fw_pr_imax.get(), _param_fw_yr_imax.get()));
@@ -94,6 +91,22 @@ FixedwingRateControl::parameters_update()
 
 
 	return PX4_OK;
+}
+
+void FixedwingRateControl::updateRateGains()
+{
+	const Vector3f rate_p = tailsitter_hover::selectGains(
+		Vector3f(_param_fw_rr_p.get(), _param_fw_pr_p.get(), _param_fw_yr_p.get()),
+		_tailsitter_hover, _param_fw_hov_y_p.get(), _param_fw_hov_p_p.get(), 0.f);
+	const Vector3f rate_d = tailsitter_hover::selectGains(
+		Vector3f(_param_fw_rr_d.get(), _param_fw_pr_d.get(), _param_fw_yr_d.get()),
+		_tailsitter_hover, _param_fw_hov_y_d.get(), _param_fw_hov_p_d.get(), 0.f);
+	const Vector3f rate_i(_param_fw_rr_i.get(), _param_fw_pr_i.get(), _param_fw_yr_i.get());
+	_rate_control.setPidGains(rate_p, rate_i, rate_d);
+
+	_rate_ff = tailsitter_hover::selectGains(
+		Vector3f(_param_fw_rr_ff.get(), _param_fw_pr_ff.get(), _param_fw_yr_ff.get()),
+		_tailsitter_hover, _param_fw_hov_y_ff.get(), _param_fw_hov_p_ff.get(), -10.f);
 }
 
 void
@@ -271,6 +284,14 @@ void FixedwingRateControl::Run()
 
 		// vehicle status update must be before the vehicle_control_mode poll, otherwise rate sp are not published during whole transition
 		_vehicle_status_sub.update(&_vehicle_status);
+		const bool tailsitter_hover = _vehicle_status.is_vtol_tailsitter && !_vehicle_status.in_transition_mode
+					     && _vehicle_status.vehicle_type == vehicle_status_s::VEHICLE_TYPE_ROTARY_WING;
+
+		if (tailsitter_hover != _tailsitter_hover) {
+			_tailsitter_hover = tailsitter_hover;
+			updateRateGains();
+		}
+
 		const bool is_in_transition_except_tailsitter = _vehicle_status.in_transition_mode
 				&& !_vehicle_status.is_vtol_tailsitter;
 		const bool is_fixed_wing = _vehicle_status.vehicle_type == vehicle_status_s::VEHICLE_TYPE_FIXED_WING;
@@ -386,15 +407,13 @@ void FixedwingRateControl::Run()
 					body_rates_setpoint = Vector3f(-_rates_sp.yaw, _rates_sp.pitch, _rates_sp.roll);
 				}
 
-				const Vector3f gain_ff(_param_fw_rr_ff.get(), _param_fw_pr_ff.get(), _param_fw_yr_ff.get());
-
 				// Positive feedforward compensates aerodynamic damping and is scaled linearly with airspeed.
 				// Negative feedforward instead weights down the setpoint acting on the P gain (turning the
 				// controller into a 2-DOF controller).
 				Vector3f scaled_gain_ff;
 
 				for (int i = 0; i < 3; i++) {
-					scaled_gain_ff(i) = (gain_ff(i) >= 0.f) ? gain_ff(i) / _airspeed_scaling : gain_ff(i);
+					scaled_gain_ff(i) = (_rate_ff(i) >= 0.f) ? _rate_ff(i) / _airspeed_scaling : _rate_ff(i);
 				}
 
 				_rate_control.setFeedForwardGain(scaled_gain_ff);

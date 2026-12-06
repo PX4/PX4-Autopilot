@@ -173,6 +173,86 @@ parameters:
       max: 10.0
       decimal: 2
       increment: 0.05
+    FW_HOV_P_P:
+      description:
+        short: Tailsitter hover pitch rate proportional gain
+        long: |
+          Control surface gain in rotary-wing mode outside transitions.
+          Values below 0 inherit FW_PR_P. Zero disables this term.
+      type: float
+      default: -1.0
+      unit: '%/rad/s'
+      min: -1.0
+      max: 10.0
+      decimal: 3
+      increment: 0.005
+    FW_HOV_P_D:
+      description:
+        short: Tailsitter hover pitch rate derivative gain
+        long: |
+          Control surface gain in rotary-wing mode outside transitions.
+          Values below 0 inherit FW_PR_D. Zero disables this term.
+      type: float
+      default: -1.0
+      unit: '%/rad/s'
+      min: -1.0
+      max: 10.0
+      decimal: 3
+      increment: 0.005
+    FW_HOV_P_FF:
+      description:
+        short: Tailsitter hover pitch rate feedforward gain
+        long: |
+          Control surface gain in rotary-wing mode outside transitions.
+          Values below -10 inherit FW_PR_FF. Zero disables this term.
+          Negative gains down to -10 reduce setpoint weighting.
+      type: float
+      default: -11.0
+      unit: '%/rad/s'
+      min: -11.0
+      max: 10.0
+      decimal: 2
+      increment: 0.05
+    FW_HOV_Y_P:
+      description:
+        short: Tailsitter hover yaw rate proportional gain
+        long: |
+          Control surface gain in rotary-wing mode outside transitions.
+          Values below 0 inherit FW_RR_P. Zero disables this term.
+      type: float
+      default: -1.0
+      unit: '%/rad/s'
+      min: -1.0
+      max: 10.0
+      decimal: 3
+      increment: 0.005
+    FW_HOV_Y_D:
+      description:
+        short: Tailsitter hover yaw rate derivative gain
+        long: |
+          Control surface gain in rotary-wing mode outside transitions.
+          Values below 0 inherit FW_RR_D. Zero disables this term.
+      type: float
+      default: -1.0
+      unit: '%/rad/s'
+      min: -1.0
+      max: 10.0
+      decimal: 3
+      increment: 0.005
+    FW_HOV_Y_FF:
+      description:
+        short: Tailsitter hover yaw rate feedforward gain
+        long: |
+          Control surface gain in rotary-wing mode outside transitions.
+          Values below -10 inherit FW_RR_FF. Zero disables this term.
+          Negative gains down to -10 reduce setpoint weighting.
+      type: float
+      default: -11.0
+      unit: '%/rad/s'
+      min: -11.0
+      max: 10.0
+      decimal: 2
+      increment: 0.05
     FW_ACRO_X_MAX:
       description:
         short: Acro body roll max rate setpoint
