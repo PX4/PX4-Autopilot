@@ -305,7 +305,6 @@ It uses the precision landing setting of that item and does not wait `RTL_LAND_D
 - Speed changes, camera and gimbal commands of the mission are not applied again: Return flies at the default cruise speed, [MPC_XY_CRUISE](../advanced_config/parameter_reference.md#MPC_XY_CRUISE), which its time estimate also assumes.
 - The current mission item moves along with the route, so a later Mission resume continues from the last route item of the Return.
   Return reports reached items for positions it flies on the route and for touchdown at the uploaded mission landing.
-  Touchdown completes Return even when the landing item has auto-continue disabled.
 - Selecting a mission item while Return is active does not change the plan.
   The next route item Return reaches replaces the selection.
 
