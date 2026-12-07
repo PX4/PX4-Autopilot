@@ -210,6 +210,7 @@ TEST_F(FailsafeTest, InterruptedReturnWithoutDestinationResumesAsHold)
 	int32_t wind_act = 2; // Hold
 	param_set(param_handle(px4::params::COM_WIND_MAX_ACT), &wind_act);
 
+	// The real class: FailsafeTester stubs checkModeFallback, which is what re-selects Return here
 	Failsafe failsafe(nullptr);
 	failsafe_flags_s flags{};
 	mode_util::getModeRequirements(vehicle_status_s::VEHICLE_TYPE_ROTARY_WING, flags);

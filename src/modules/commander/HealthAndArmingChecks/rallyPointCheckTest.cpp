@@ -178,7 +178,7 @@ TEST_F(RallyPointChecksTest, MissingRallyPointBlocksReturnInEveryConfiguration)
 }
 
 // WHY: a Return already running holds where it is on its own; blocking it would end that hold.
-// WHAT: Return stays runnable while it is the active mode, and the warning remains.
+// WHAT: Return stays runnable while it is the active mode, and the report remains.
 TEST_F(RallyPointChecksTest, ActiveReturnKeepsRunningWithoutRallyPoint)
 {
 	runCheck(kNoRallyPoint, vehicle_status_s::NAVIGATION_STATE_AUTO_RTL);
