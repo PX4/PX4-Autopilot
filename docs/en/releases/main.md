@@ -123,7 +123,7 @@ Please continue reading for [upgrade instructions](#upgrade-guide).
   The new [COM_ARM_RTL_REQ](../advanced_config/parameter_reference.md#COM_ARM_RTL_REQ) sets the behaviour: `1` (the default) denies arming, `0` only warns as v1.18 did.
 - **Return mode is not available with [RTL_TYPE](../advanced_config/parameter_reference.md#RTL_TYPE) `5` and no rally point.**
   A switch to Return is denied, and a failsafe with the Return action switches to Hold mode instead, centered around the current position.
-  The same applies when an external Return mode reports that it cannot run.
+  The same applies whenever Return cannot run, for example without a valid Home position or when an external Return mode reports that it cannot run; it used to land where it was.
   The battery failsafe with a return action will instead switch to Hold mode at the critical level, and lands or terminates at the emergency level as [COM_LOW_BAT_ACT](../advanced_config/parameter_reference.md#COM_LOW_BAT_ACT) sets.
   Return with this type no longer requires a valid Home position.
   A rally point with an altitude relative to home is skipped while home is not set.

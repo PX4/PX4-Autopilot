@@ -593,10 +593,8 @@ void FailsafeBase::getSelectedAction(const State &state, const failsafe_flags_s 
 			break;
 		}
 
-		// The other-requirement bit blocks Return for a reason outside the vehicle state: no rally point
-		// for RTL_TYPE 5, or an external Return that cannot run. Hold rather than land wherever the vehicle is.
-		if ((status_flags.mode_req_other & (1u << vehicle_status_s::NAVIGATION_STATE_AUTO_RTL))
-		    && modeCanRun(status_flags, vehicle_status_s::NAVIGATION_STATE_AUTO_LOITER)) {
+		// Return cannot run, for example without Home or without a rally point: Hold rather than land wherever the vehicle is
+		if (modeCanRun(status_flags, vehicle_status_s::NAVIGATION_STATE_AUTO_LOITER)) {
 			selected_action = Action::Hold;
 			break;
 		}

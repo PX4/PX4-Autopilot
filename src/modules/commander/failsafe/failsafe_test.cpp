@@ -162,9 +162,8 @@ TEST_F(FailsafeTest, General)
 	ASSERT_EQ(failsafe.selectedAction(), FailsafeBase::Action::None);
 }
 
-// WHY: a Return without a destination (RTL_TYPE 5 without a rally point) must not land wherever the vehicle is.
-// WHAT: with Return blocked by the other-requirement bit, a failsafe with the Return action holds, and lands only
-// when Hold cannot run either. Return blocked by the vehicle state, here a missing Home, still lands.
+// WHY: a Return that cannot run, without a rally point or without Home, must not land wherever the vehicle is.
+// WHAT: a failsafe with the Return action holds whenever Return cannot run, and lands only when Hold cannot run either.
 TEST_F(FailsafeTest, ReturnWithoutDestinationHoldsInsteadOfLanding)
 {
 	FailsafeTester failsafe(nullptr);
@@ -191,12 +190,12 @@ TEST_F(FailsafeTest, ReturnWithoutDestinationHoldsInsteadOfLanding)
 	failsafe.update(13_s, state, false, false, flags);
 	EXPECT_EQ(failsafe.selectedAction(), FailsafeBase::Action::Land);
 
-	// WHEN: Return is blocked by the vehicle state instead, THEN: it lands
+	// WHEN: Return is blocked by a missing Home instead, THEN: it holds as well
 	flags.global_position_invalid = false;
 	flags.mode_req_other = 0;
 	flags.home_position_invalid = true;
 	failsafe.update(14_s, state, false, false, flags);
-	EXPECT_EQ(failsafe.selectedAction(), FailsafeBase::Action::Land);
+	EXPECT_EQ(failsafe.selectedAction(), FailsafeBase::Action::Hold);
 
 	// WHEN: Return is available again, THEN: it returns
 	flags.home_position_invalid = false;
