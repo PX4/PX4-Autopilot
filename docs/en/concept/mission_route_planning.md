@@ -204,20 +204,17 @@ Keep smart rejoin off for camera surveys.
 
 ## Route-Following Return {#route-following-return}
 
-With `RTL_TYPE=7`, Return uses the mission route as its return path: the vehicle joins the route, follows it, and leaves it for a [rally point](../flying/plan_safety_points.md).
-Without a usable rally point it follows the route to the mission landing, or back to the start of the route and then to Home.
-
-The _plan_ is what Return makes on the route from where the vehicle is: where the vehicle joins the route, which part of the route it follows, and the goal.
-
+With `RTL_TYPE=7`, Return uses the mission route as its return path.
 Like smart rejoin, it needs firmware built with the [mission route cache](#parameters-and-build-configuration) and supports multicopters only.
 With `RTL_TYPE=7` other vehicles return to the closest rally point or Home, as with `RTL_TYPE=0`.
 One VTOL case differs; see [Return Mode](../flight_modes/return.md#rtl_type_7).
 
+The _plan_ is what Return makes on the route from where the vehicle is: where the vehicle joins the route, which part of the route it follows, and the goal.
 Return makes the plan (steps 1 to 3), then flies it (steps 4 to 7):
 
 1. It selects the _branch-in point_, where the vehicle joins the route.
    This is the same selection as for [smart mission rejoin](#smart-mission-rejoin).
-2. For each rally point, it finds candidate _branch-off points_: points on the route where the vehicle could leave it to fly to that rally point.
+2. For each [rally point](../flying/plan_safety_points.md), it finds candidate _branch-off points_: points on the route where the vehicle could leave it to fly to that rally point.
    See [Safe-Point Scoring](#safe-point-scoring).
 3. It selects the rally point and branch-off point with the shortest flight from the branch-in point: along the route to the branch-off point, then from there to the rally point.
    That rally point is the _goal_.
@@ -318,7 +315,6 @@ Return has no plan when:
 - The geofence is loading or unavailable.
 - No goal can be reached through the route, for example because every leg to the route crosses the geofence.
 - No rally point is usable, the mission has no landing, and Home is not used; see [Goals](#route-following-goals).
-- Next to the landing, the straight leg to it crosses the geofence.
 
 Without a plan:
 
@@ -328,7 +324,7 @@ Without a plan:
 - A Return that is already flying brakes and holds where the vehicle stops, at its altitude.
   The mission is not marked finished.
   It does not land there on its own, so configure a [battery failsafe](../config/safety.md#battery-level-failsafe) that lands.
-- While airborne, Return plans again every two seconds, and as soon as an upload is loaded and checked.
+- While airborne, Return plans again every two seconds, and after each [upload](#route-following-uploads).
   It continues once it has a plan.
   A failed attempt keeps the hold point.
 - A hold that ends within two seconds has no message.
@@ -342,7 +338,7 @@ Without a plan:
 An upload of a mission, rally points or a geofence makes the plan outdated.
 Return drops the plan at once, also when the vehicle is already above the goal: the vehicle brakes and holds as [without a plan](#route-following-no-route).
 Return plans again from where the vehicle is as soon as the upload is loaded and checked.
-A short mission or a few rally points usually load in well under a second, so the vehicle only slows down.
+A short mission or a few rally points usually load in well under a second, so the vehicle only slows down; a geofence with many vertices can take longer.
 An upload in parts, for example a mission, then a geofence, then rally points, can brake the vehicle once for each part.
 An upload during the landing itself does not replan: the vehicle keeps landing.
 An upload during the descent to the wait height still replans.
@@ -352,7 +348,6 @@ A change of the Home altitude alone does not, for example when PX4 corrects it a
 
 With the new plan the vehicle can fly to another goal, or wait above the same goal again from the start.
 After a mission clear it has no plan and keeps holding.
-If loading takes longer than two seconds, for example for a geofence with many vertices, Return reports the hold.
 
 ## Geofence Checks {#geofence-checks}
 
@@ -433,10 +428,8 @@ The other candidate, projected onto the south segment, wins because its total di
 - Linear interpolation: by default the altitude is interpolated between the start and end waypoint altitudes of the segment (for example, rejoining on segment 2-3 interpolates between waypoint 2 and waypoint 3).
 - Special case (land): if the branch-in point falls on a land segment, the previous waypoint altitude is used.
 - Special case (vertical segments): if both waypoints of the segment share the same latitude and longitude ([stacked waypoints](#stacked-waypoints)), the segment end waypoint altitude is used.
-- Special case (landing): when the first item to fly is `LAND` and the vehicle is already inside its horizontal acceptance radius, the join keeps the vehicle's current altitude.
-  `LAND` sits at ground level, and without this rule a vehicle already descending onto it would first be sent back up to the approach altitude.
-  Outside the acceptance radius the rules above apply as usual.
-- Special case (`TAKEOFF` flown backwards): when Return flies the route backwards and the first item to fly is `TAKEOFF`, the same rule keeps the vehicle's current altitude.
+- Special case (landing): if the join would continue with a landing item, and the vehicle is within `NAV_ACC_RAD` of it, the join keeps the vehicle's current altitude; see [Landing](#landing).
+- Special case (`TAKEOFF` flown backwards): if Return flies the route backwards and would continue with the `TAKEOFF` item, the same rule keeps the vehicle's current altitude.
   Example: a Return during the climb above `TAKEOFF` does not first climb to the next stacked waypoint.
 
 **`DO_JUMP` loop segments:** the vehicle can also branch-in on a loop edge.
@@ -453,7 +446,6 @@ Branch-off segments must pass the [Geofence Checks](#geofence-checks).
 
 The planner scores each candidate by the distance along the route from the branch-in point to the branch-off point, plus the distance from the branch-off point to the rally point.
 The candidate with the lowest score wins, and the vehicle follows the route in the direction of the shorter path.
-The mission landing and Home are goals only without a usable rally point; see [Goals](#route-following-goals).
 
 A rally point projected onto a `DO_JUMP` loop edge is only usable when the vehicle joins the route on that same loop edge.
 This keeps a Return from entering a loop just to reach a branch-off point.
