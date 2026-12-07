@@ -86,8 +86,10 @@ bool RtlRoutePlan::valid() const
 	case GoalType::kSafePoint:
 		return safe_point_index >= 0 && branch_off_position.valid() && branch_off_mission_item_index >= 0;
 
+	case GoalType::kHome:
+		return safe_point_index < 0 && branch_off_position.valid() && branch_off_mission_item_index >= 0;
+
 	case GoalType::kMissionLand:
-	case GoalType::kMissionTakeoff:
 		return safe_point_index < 0 && !branch_off_position.valid() && branch_off_mission_item_index < 0;
 	}
 
@@ -270,8 +272,8 @@ const char *goalTypeString(GoalType goal_type)
 	case GoalType::kMissionLand:
 		return "mission_land";
 
-	case GoalType::kMissionTakeoff:
-		return "mission_takeoff";
+	case GoalType::kHome:
+		return "home";
 
 	case GoalType::kNone:
 	default:

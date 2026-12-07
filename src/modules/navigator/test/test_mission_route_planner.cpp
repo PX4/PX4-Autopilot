@@ -129,6 +129,15 @@ static mission_route::RtlRouteRequest makeRtlRouteRequest(const mission_route::P
 	return request;
 }
 
+// Home at an offset from the base position. A request without it has no Home position, so Home is no goal.
+static void setHome(mission_route::RtlRouteRequest &request, float north_m, float east_m, float altitude)
+{
+	const mission_route::Position home = makePositionFromOffset(kBaseLat, kBaseLon, north_m, east_m, altitude);
+	request.home_lat = home.lat;
+	request.home_lon = home.lon;
+	request.home_altitude_amsl = home.alt;
+}
+
 // Injects one mission read failure after a chosen safe-point record is loaded.
 class OneShotSafePointScanFailureProvider : public mission_route::Provider
 {
@@ -896,32 +905,233 @@ TEST_F(MissionRoutePlannerTest, ApproachRecordsDoNotConsumeSafePointBatchCapacit
 	EXPECT_LE(provider.missionLoadCount(), 4 * static_cast<int>(mission.size()));
 }
 
-// ---- LAND and mission endpoint fallback ----
+// ---- Home and mission landing fallback ----
 
-// Returning to TAKEOFF uses home altitude, never the takeoff item's climb altitude.
-TEST_F(MissionRoutePlannerTest, MissionTakeoffFallbackRequiresHomeAltitude)
+// WHY: Mission climbs where the vehicle stands and then flies to the first position item, so a TAKEOFF item can be far
+// from Home and is no place to land. Return to Home flies that leg back, as RTL_TYPE 2 and 4 do.
+// WHAT: Home 300 m east of the first position item, a TAKEOFF or a waypoint: back along the route to the item at its
+// altitude, then to Home.
+TEST_F(MissionRoutePlannerTest, HomeIsReachedThroughTheFirstPositionItem)
+{
+	for (const uint16_t first_cmd : {NAV_CMD_TAKEOFF, NAV_CMD_WAYPOINT}) {
+		for (const bool preceding_command : {false, true}) {
+			SCOPED_TRACE(::testing::Message() << "first item " << first_cmd << ", preceding command " << preceding_command);
+			std::vector<mission_item_s> mission{
+				makePositionItemFromOffset(kBaseLat, kBaseLon, 0.f, 0.f, kAlt, first_cmd),
+				makePositionItemFromOffset(kBaseLat, kBaseLon, 200.f, 0.f, kAlt),
+			};
+
+			if (preceding_command) {
+				mission_item_s speed_change{};
+				speed_change.nav_cmd = NAV_CMD_DO_CHANGE_SPEED;
+				mission.insert(mission.begin(), speed_change);
+			}
+
+			const int32_t first_index = preceding_command ? 1 : 0;
+			TestPlanner planner(mission);
+			mission_route::RtlRouteRequest request = makeRtlRouteRequest(makePositionFromOffset(kBaseLat, kBaseLon, 50.f, 0.f,
+					kAlt), first_index + 1);
+			setHome(request, 0.f, 300.f, kAlt - 100.f);
+			mission_route::RtlRoutePlan plan{};
+
+			ASSERT_EQ(planner.planRtlRoute(request, plan), mission_route::FailureReason::kNone);
+			ASSERT_TRUE(plan.valid());
+			EXPECT_EQ(plan.goal_type, mission_route::GoalType::kHome);
+			EXPECT_EQ(plan.safe_point_index, -1);
+			EXPECT_NEAR(plan.goal_position.lat, request.home_lat, kLatLonToleranceDeg);
+			EXPECT_NEAR(plan.goal_position.lon, request.home_lon, kLatLonToleranceDeg);
+			EXPECT_FLOAT_EQ(plan.goal_position.alt, request.home_altitude_amsl);
+			EXPECT_TRUE(plan.direction_reversed);
+			EXPECT_FALSE(plan.fly_direct_to_goal);
+			EXPECT_EQ(plan.first_mission_item_index, first_index);
+			EXPECT_EQ(plan.branch_off_mission_item_index, first_index);
+			EXPECT_NEAR(plan.branch_off_position.lat, mission[first_index].lat, kLatLonToleranceDeg);
+			EXPECT_NEAR(plan.branch_off_position.lon, mission[first_index].lon, kLatLonToleranceDeg);
+			EXPECT_FLOAT_EQ(plan.branch_off_position.alt, kAlt);
+		}
+	}
+}
+
+// WHY: the leg from the first position item to Home is flown level. From an item at or below Home's altitude it would
+// end in the ground, for example from a first waypoint in a valley below Home.
+// WHAT: Home is a goal only with a position, an altitude, and a first position item above it.
+TEST_F(MissionRoutePlannerTest, HomeIsAGoalOnlyBelowTheFirstPositionItem)
+{
+	const std::vector<mission_item_s> mission{
+		makePositionItemFromOffset(kBaseLat, kBaseLon, 0.f, 0.f, kAlt),
+		makePositionItemFromOffset(kBaseLat, kBaseLon, 200.f, 0.f, kAlt),
+	};
+	TestPlanner planner(mission);
+	mission_route::RtlRouteRequest request = makeRtlRouteRequest(makePositionFromOffset(kBaseLat, kBaseLon, 50.f, 0.f,
+			kAlt), 1);
+	mission_route::RtlRoutePlan plan{};
+
+	// GIVEN: no Home position
+	request.home_altitude_amsl = kAlt - 100.f;
+	EXPECT_EQ(planner.planRtlRoute(request, plan), mission_route::FailureReason::kNoValidSafePoints);
+	EXPECT_FALSE(plan.valid());
+
+	// GIVEN: Home without an altitude, above the item, at its altitude and 1 m below it
+	for (const float home_alt : {NAN, kAlt + 1.f, kAlt, kAlt - 1.f}) {
+		SCOPED_TRACE(::testing::Message() << "Home altitude " << home_alt);
+		setHome(request, 0.f, 300.f, home_alt);
+		const bool home_is_goal = home_alt < kAlt;
+
+		EXPECT_EQ(planner.planRtlRoute(request, plan), home_is_goal ? mission_route::FailureReason::kNone
+			  : mission_route::FailureReason::kNoValidSafePoints);
+		EXPECT_EQ(plan.goal_type, home_is_goal ? mission_route::GoalType::kHome : mission_route::GoalType::kNone);
+
+		if (home_is_goal) {
+			EXPECT_FLOAT_EQ(plan.branch_off_position.alt, kAlt);
+		}
+	}
+}
+
+// WHY: the flight to Home does not end at the first position item: the leg from there to Home counts too.
+// WHAT: Home 300 m east of the first item of a 400 m route to a landing. 150 m along the route the landing is the
+// shorter flight (250 m against 450 m); 20 m along it Home is (320 m against 380 m).
+TEST_F(MissionRoutePlannerTest, HomeAndMissionLandingCompareTheWholeFlight)
+{
+	const std::vector<mission_item_s> mission{
+		makeTakeoffItemFromOffset(kBaseLat, kBaseLon, 0.f, 0.f, kAlt),
+		makePositionItemFromOffset(kBaseLat, kBaseLon, 200.f, 0.f, kAlt),
+		makeLandItemFromOffset(kBaseLat, kBaseLon, 400.f, 0.f, kAlt - 100.f),
+	};
+	TestPlanner planner(mission);
+
+	for (const float north_m : {150.f, 20.f}) {
+		SCOPED_TRACE(::testing::Message() << north_m << " m along the route");
+		mission_route::RtlRouteRequest request = makeRtlRouteRequest(makePositionFromOffset(kBaseLat, kBaseLon, north_m, 0.f,
+				kAlt), 1);
+		setHome(request, 0.f, 300.f, kAlt - 100.f);
+		mission_route::RtlRoutePlan plan{};
+		const bool home_is_shorter = north_m < 100.f;
+
+		ASSERT_EQ(planner.planRtlRoute(request, plan), mission_route::FailureReason::kNone);
+		ASSERT_TRUE(plan.valid());
+		EXPECT_EQ(plan.goal_type, home_is_shorter ? mission_route::GoalType::kHome : mission_route::GoalType::kMissionLand);
+		EXPECT_EQ(plan.direction_reversed, home_is_shorter);
+		EXPECT_EQ(plan.branch_off_mission_item_index, home_is_shorter ? 0 : -1);
+	}
+}
+
+// WHY: no mission leg runs from the first position item to Home, so only Return can check that leg against the
+// geofence. It is flown level, so the point above Home is at the altitude of the item.
+// WHAT: the leg is checked as the leg to a rally point is. Blocked, Return has no route or lands at the mission
+// landing; with the geofence unavailable it has no route.
+TEST_F(MissionRoutePlannerTest, GeofenceChecksTheLegToHome)
 {
 	std::vector<mission_item_s> mission{
 		makeTakeoffItemFromOffset(kBaseLat, kBaseLon, 0.f, 0.f, kAlt),
 		makePositionItemFromOffset(kBaseLat, kBaseLon, 200.f, 0.f, kAlt),
 	};
-	TestPlanner planner(mission);
-	mission_route::RtlRouteRequest request = makeRtlRouteRequest(vehicleOnFirstSegment(), 1);
-	request.home_altitude_amsl = kAlt - 100.f;
+	VectorProvider provider = makeRouteProvider(mission);
+	RecordingPathChecker checker;
+	MissionRoutePlanner planner{provider, &checker};
+	mission_route::RtlRouteRequest request = makeRtlRouteRequest(makePositionFromOffset(kBaseLat, kBaseLon, 50.f, 0.f,
+			kAlt), 1);
+	request.safe_point_arrival_height_m = 30.f;
+	setHome(request, 0.f, 300.f, kAlt - 100.f);
 	mission_route::RtlRoutePlan plan{};
 
-	ASSERT_EQ(planner.planRtlRoute(request, plan), mission_route::FailureReason::kNone);
-	ASSERT_TRUE(plan.valid());
-	EXPECT_EQ(plan.goal_type, mission_route::GoalType::kMissionTakeoff);
-	EXPECT_FLOAT_EQ(plan.goal_position.alt, request.home_altitude_amsl);
+	// Without rally points, Home is the only reference that is not the vehicle.
+	mission_route::Position checked_home{};
+	mission_route::Position checked_leg_start{};
+	float checked_height{NAN};
+	bool leg_clear{true};
+	bool leg_check_available{true};
+	checker.candidate_clear = [&](const auto & reference, const auto & candidate) {
+		if (reference.source_index < 0) {
+			return true;
+		}
 
-	request.home_altitude_amsl = NAN;
+		checked_home = reference.position;
+		checked_leg_start = candidate.projection;
+		return leg_clear;
+	};
+	checker.batch_available = [&](const auto & batch) {
+		if (batch.items[0].source_index < 0) {
+			return true;
+		}
+
+		checked_height = batch.safe_point_arrival_height_m;
+		return leg_check_available;
+	};
+
+	// WHEN: the leg is clear
+	ASSERT_EQ(planner.planRtlRoute(request, plan), mission_route::FailureReason::kNone);
+
+	// THEN: Home is the goal, checked from the item to Home with the point above Home at the item's altitude
+	EXPECT_EQ(plan.goal_type, mission_route::GoalType::kHome);
+	EXPECT_NEAR(checked_home.lat, request.home_lat, kLatLonToleranceDeg);
+	EXPECT_NEAR(checked_home.lon, request.home_lon, kLatLonToleranceDeg);
+	EXPECT_FLOAT_EQ(checked_home.alt, request.home_altitude_amsl);
+	EXPECT_NEAR(checked_leg_start.lat, mission[0].lat, kLatLonToleranceDeg);
+	EXPECT_NEAR(checked_leg_start.lon, mission[0].lon, kLatLonToleranceDeg);
+	EXPECT_FLOAT_EQ(checked_height, 100.f);
+
+	// WHEN: the leg is blocked, without and with a mission landing
+	leg_clear = false;
 	EXPECT_EQ(planner.planRtlRoute(request, plan), mission_route::FailureReason::kNoValidSafePoints);
 	EXPECT_FALSE(plan.valid());
-	EXPECT_EQ(plan.goal_type, mission_route::GoalType::kNone);
+
+	mission.push_back(makeLandItemFromOffset(kBaseLat, kBaseLon, 400.f, 0.f, kAlt - 100.f));
+	provider.setMissionItems(mission);
+	ASSERT_EQ(planner.planRtlRoute(request, plan), mission_route::FailureReason::kNone);
+	EXPECT_EQ(plan.goal_type, mission_route::GoalType::kMissionLand);
+
+	// WHEN: the leg cannot be checked
+	leg_check_available = false;
+	EXPECT_EQ(planner.planRtlRoute(request, plan), mission_route::FailureReason::kGeofenceUnavailable);
+	EXPECT_FALSE(plan.valid());
 }
 
-// Without home altitude, an absolute-altitude LAND still works even when TAKEOFF is closer.
+// WHY: next to Home, or on the leg between Home and the first position item, flying back to the route first is a
+// detour. Example: Return on the way from Home to a TAKEOFF item 300 m away.
+// WHAT: the shortcuts of a rally point apply to Home, and a shortcut that the geofence blocks keeps the route.
+TEST_F(MissionRoutePlannerTest, HomeNearbyIsFlownDirectly)
+{
+	// Home 300 m south of the TAKEOFF item and 100 m below it.
+	const std::vector<mission_item_s> mission{
+		makeTakeoffItemFromOffset(kBaseLat, kBaseLon, 300.f, 0.f, kAlt),
+		makePositionItemFromOffset(kBaseLat, kBaseLon, 500.f, 0.f, kAlt),
+	};
+	VectorProvider provider = makeRouteProvider(mission);
+	RecordingPathChecker checker;
+	MissionRoutePlanner planner{provider, &checker};
+
+	const struct {
+		const char *vehicle;
+		float north_m;
+		float alt;
+		bool direct;
+	} cases[] {
+		{"climbing above Home", 2.f, kAlt - 90.f, true},
+		{"on the leg to the TAKEOFF item", 150.f, kAlt, true},
+		{"30 m below that leg", 150.f, kAlt - 30.f, false},
+	};
+
+	for (const auto &c : cases) {
+		SCOPED_TRACE(c.vehicle);
+		mission_route::RtlRouteRequest request = makeRtlRouteRequest(makePositionFromOffset(kBaseLat, kBaseLon, c.north_m,
+				0.f, c.alt), 0);
+		setHome(request, 0.f, 0.f, kAlt - 100.f);
+		mission_route::RtlRoutePlan plan{};
+
+		checker.path_clear = true;
+		ASSERT_EQ(planner.planRtlRoute(request, plan), mission_route::FailureReason::kNone);
+		EXPECT_EQ(plan.goal_type, mission_route::GoalType::kHome);
+		EXPECT_EQ(plan.fly_direct_to_goal, c.direct);
+
+		checker.path_clear = false;
+		ASSERT_EQ(planner.planRtlRoute(request, plan), mission_route::FailureReason::kNone);
+		EXPECT_EQ(plan.goal_type, mission_route::GoalType::kHome);
+		EXPECT_FALSE(plan.fly_direct_to_goal);
+		EXPECT_EQ(plan.branch_off_mission_item_index, 0);
+	}
+}
+
+// Without the Home altitude Home is no goal. An absolute-altitude LAND is, also when the route start is closer.
 TEST_F(MissionRoutePlannerTest, MissingHomeAltitudeKeepsAbsoluteMissionLandFallback)
 {
 	std::vector<mission_item_s> mission{
@@ -931,7 +1141,7 @@ TEST_F(MissionRoutePlannerTest, MissingHomeAltitudeKeepsAbsoluteMissionLandFallb
 	};
 	TestPlanner planner(mission);
 	mission_route::RtlRouteRequest request = makeRtlRouteRequest(vehicleOnFirstSegment(), 1);
-	request.home_altitude_amsl = NAN;
+	setHome(request, 0.f, 0.f, NAN);
 	mission_route::RtlRoutePlan plan{};
 
 	const mission_route::FailureReason status = planner.planRtlRoute(request, plan);
@@ -994,8 +1204,8 @@ TEST_F(MissionRoutePlannerTest, MissionEndpointFallbackUsesLandRouteDistance)
 	EXPECT_FALSE(plan.direction_reversed);
 	EXPECT_NEAR(plan.goal_position.lat, mission[land_index].lat, kLatLonToleranceDeg);
 	EXPECT_NEAR(plan.goal_position.lon, mission[land_index].lon, kLatLonToleranceDeg);
-	// One route scan, the branch-in segment's two items and the two endpoint lookups.
-	EXPECT_LE(provider.missionLoadCount(), 8);
+	// One route scan, the branch-in segment's two items and the landing lookup.
+	EXPECT_LE(provider.missionLoadCount(), 7);
 }
 
 // LAND as the first position leaves no route segment to plan.
@@ -1213,8 +1423,8 @@ TEST_F(MissionRoutePlannerTest, RtlDuringStackedLandingKeepsCurrentAltitude)
 }
 
 // While TAKEOFF is the current item no segment contains its index, since nothing precedes it.
-// Inward drift must still return to TAKEOFF at the current altitude instead of climbing first.
-TEST_F(MissionRoutePlannerTest, RtlDuringInitialStackedTakeoffKeepsCurrentAltitude)
+// Inward drift above Home must still fly straight to Home instead of joining the route first.
+TEST_F(MissionRoutePlannerTest, RtlDuringInitialStackedTakeoffFliesStraightToHome)
 {
 	for (const bool preceding_command : {false, true}) {
 		std::vector<mission_item_s> mission{
@@ -1237,11 +1447,12 @@ TEST_F(MissionRoutePlannerTest, RtlDuringInitialStackedTakeoffKeepsCurrentAltitu
 		for (const float east_m : {0.f, 0.5f}) {
 			SCOPED_TRACE(::testing::Message() << "TAKEOFF index=" << takeoff_index << ", east=" << east_m);
 			const auto vehicle_position = makePositionFromOffset(kBaseLat, kBaseLon, 2.f, east_m, kAlt + 10.f);
-			const auto request = makeRtlRouteRequest(vehicle_position, takeoff_index);
+			auto request = makeRtlRouteRequest(vehicle_position, takeoff_index);
+			setHome(request, 0.f, 0.f, kAlt);
 			mission_route::RtlRoutePlan plan{};
 			ASSERT_EQ(planner.planRtlRoute(request, plan), mission_route::FailureReason::kNone);
 			ASSERT_TRUE(plan.valid());
-			EXPECT_EQ(plan.goal_type, mission_route::GoalType::kMissionTakeoff);
+			EXPECT_EQ(plan.goal_type, mission_route::GoalType::kHome);
 			EXPECT_EQ(plan.first_mission_item_index, takeoff_index);
 			EXPECT_TRUE(plan.direction_reversed);
 			EXPECT_TRUE(plan.use_current_altitude);
@@ -1251,9 +1462,9 @@ TEST_F(MissionRoutePlannerTest, RtlDuringInitialStackedTakeoffKeepsCurrentAltitu
 	}
 }
 
-// RTL during the climb above TAKEOFF with the takeoff location as goal: the vehicle returns at its
-// current altitude instead of first climbing to the top of the stack.
-TEST_F(MissionRoutePlannerTest, RtlDuringStackedTakeoffClimbKeepsCurrentAltitude)
+// RTL during the climb above TAKEOFF with Home below it as goal: the vehicle flies straight to Home
+// instead of first climbing to the top of the stack.
+TEST_F(MissionRoutePlannerTest, RtlDuringStackedTakeoffClimbFliesStraightToHome)
 {
 	std::vector<mission_item_s> mission{
 		makeTakeoffItemFromOffset(kBaseLat, kBaseLon, 0.f, 0.f, kAlt),
@@ -1264,18 +1475,49 @@ TEST_F(MissionRoutePlannerTest, RtlDuringStackedTakeoffClimbKeepsCurrentAltitude
 	TestPlanner planner(mission);
 	const mission_route::Position vehicle_position =
 		makePositionFromOffset(kBaseLat, kBaseLon, 2.f, 0.5f, kAlt + 20.f);
-	const mission_route::RtlRouteRequest request = makeRtlRouteRequest(vehicle_position, 1);
+	mission_route::RtlRouteRequest request = makeRtlRouteRequest(vehicle_position, 1);
+	setHome(request, 0.f, 0.f, kAlt - 10.f);
 	mission_route::RtlRoutePlan plan{};
 
 	const mission_route::FailureReason status = planner.planRtlRoute(request, plan);
 
 	ASSERT_EQ(status, mission_route::FailureReason::kNone) << mission_route::failureReasonString(status);
 	ASSERT_TRUE(plan.valid());
-	EXPECT_EQ(plan.goal_type, mission_route::GoalType::kMissionTakeoff);
+	EXPECT_EQ(plan.goal_type, mission_route::GoalType::kHome);
 	EXPECT_EQ(plan.first_mission_item_index, 0);
 	EXPECT_TRUE(plan.direction_reversed);
 	EXPECT_TRUE(plan.use_current_altitude);
 	EXPECT_TRUE(plan.fly_direct_to_goal);
+	EXPECT_FLOAT_EQ(plan.join_position.alt, vehicle_position.alt);
+}
+
+// Home far from the stack: Return in the climb above TAKEOFF keeps its altitude to the TAKEOFF item, then flies to
+// Home. It does not climb to the stack top first.
+TEST_F(MissionRoutePlannerTest, RtlDuringStackedTakeoffClimbToFarHomeKeepsCurrentAltitude)
+{
+	std::vector<mission_item_s> mission{
+		makeTakeoffItemFromOffset(kBaseLat, kBaseLon, 0.f, 0.f, kAlt),
+		makePositionItemFromOffset(kBaseLat, kBaseLon, 0.f, 0.f, kAlt + 50.f),
+		makePositionItemFromOffset(kBaseLat, kBaseLon, 0.f, 0.f, kAlt + 75.f),
+		makePositionItemFromOffset(kBaseLat, kBaseLon, 100.f, 0.f, kAlt + 75.f),
+	};
+	TestPlanner planner(mission);
+	const mission_route::Position vehicle_position =
+		makePositionFromOffset(kBaseLat, kBaseLon, 2.f, 0.5f, kAlt + 20.f);
+	mission_route::RtlRouteRequest request = makeRtlRouteRequest(vehicle_position, 1);
+	setHome(request, -300.f, 0.f, kAlt - 10.f);
+	mission_route::RtlRoutePlan plan{};
+
+	const mission_route::FailureReason status = planner.planRtlRoute(request, plan);
+
+	ASSERT_EQ(status, mission_route::FailureReason::kNone) << mission_route::failureReasonString(status);
+	ASSERT_TRUE(plan.valid());
+	EXPECT_EQ(plan.goal_type, mission_route::GoalType::kHome);
+	EXPECT_EQ(plan.first_mission_item_index, 0);
+	EXPECT_EQ(plan.branch_off_mission_item_index, 0);
+	EXPECT_TRUE(plan.direction_reversed);
+	EXPECT_FALSE(plan.fly_direct_to_goal);
+	EXPECT_TRUE(plan.use_current_altitude);
 	EXPECT_FLOAT_EQ(plan.join_position.alt, vehicle_position.alt);
 }
 
@@ -1498,7 +1740,7 @@ TEST_F(MissionRoutePlannerTest, RejectsInvalidActiveJumpAnchorsAndClearsPlans)
 		mission_route::RtlRoutePlan route_plan{};
 		route_plan.join_position = vehicle_position;
 		route_plan.first_mission_item_index = 1;
-		route_plan.goal_type = mission_route::GoalType::kMissionTakeoff;
+		route_plan.goal_type = mission_route::GoalType::kMissionLand;
 		route_plan.goal_position = vehicle_position;
 		ASSERT_TRUE(route_plan.valid());
 
@@ -1540,7 +1782,7 @@ TEST_F(MissionRoutePlannerTest, RejectsStaleJumpAnchorAfterCommandChanges)
 	mission_route::RtlRoutePlan route_plan{};
 	route_plan.join_position = vehicle_position;
 	route_plan.first_mission_item_index = 1;
-	route_plan.goal_type = mission_route::GoalType::kMissionTakeoff;
+	route_plan.goal_type = mission_route::GoalType::kMissionLand;
 	route_plan.goal_position = vehicle_position;
 	ASSERT_TRUE(route_plan.valid());
 

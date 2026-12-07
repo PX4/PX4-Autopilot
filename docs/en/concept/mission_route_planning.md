@@ -6,7 +6,7 @@ Mission route planning lets a multicopter use the uploaded mission as a route:
 
 - [Smart mission rejoin](#smart-mission-rejoin): rejoin the mission after leaving it, for example after manual repositioning or a GoTo.
   Enable it with [MIS_ROUTE_JOIN](../advanced_config/parameter_reference.md#MIS_ROUTE_JOIN) (off by default).
-- [Route-following Return](#route-following-return): follow the mission route to a [rally point](../flying/plan_safety_points.md), or to the mission landing or takeoff point.
+- [Route-following Return](#route-following-return): follow the mission route to a [rally point](../flying/plan_safety_points.md), to the mission landing, or back to Home.
   Select it with [RTL_TYPE=7](../flight_modes/return.md#rtl_type_7).
 
 ## Quick Start {#quick-start}
@@ -70,7 +70,7 @@ These parameters also act on the rejoin:
 
 Route-following Return makes a multicopter return along the mission route instead of in a straight line.
 The vehicle joins the route as with smart rejoin, follows it, and leaves it for a [rally point](../flying/plan_safety_points.md).
-Without a usable rally point it follows the route to the mission landing or to the [takeoff point](#route-following-goals) of the mission.
+Without a usable rally point it follows the route to the mission landing, or back to the start of the route and then to [Home](#route-following-goals).
 
 #### Enable {#return-enable}
 
@@ -84,12 +84,12 @@ Without a usable rally point it follows the route to the mission landing or to t
 
 #### Tune {#return-tune}
 
-| Parameter         | Effect on the Return                                                                                                                                                         |
-| ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| [MIS_MC_SEG_DIST] | Which leg the vehicle joins, as for the rejoin.                                                                                                                              |
-| [RTL_RP_SEG_DIST] | Which legs the vehicle can leave for a rally point: the leg nearest to the rally point, and legs at most this much farther from the rally point.                             |
-| [RTL_DESCEND_ALT] | When the vehicle leaves the route for a rally point, it flies at least this high above the rally point. It waits at most this high above a rally point or the takeoff point. |
-| [RTL_LAND_DELAY]  | The wait above a rally point or the takeoff point before landing. A negative value holds there without landing. Not used at the mission landing.                             |
+| Parameter         | Effect on the Return                                                                                                                                            |
+| ----------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [MIS_MC_SEG_DIST] | Which leg the vehicle joins, as for the rejoin.                                                                                                                 |
+| [RTL_RP_SEG_DIST] | Which legs the vehicle can leave for a rally point: the leg nearest to the rally point, and legs at most this much farther from the rally point.                |
+| [RTL_DESCEND_ALT] | When the vehicle leaves the route for a rally point, it flies at least this high above the rally point. It waits at most this high above a rally point or Home. |
+| [RTL_LAND_DELAY]  | The wait above a rally point or Home before landing. A negative value holds there without landing. Not used at the mission landing.                             |
 
 [RTL_DESCEND_ALT]: ../advanced_config/parameter_reference.md#RTL_DESCEND_ALT
 [RTL_LAND_DELAY]: ../advanced_config/parameter_reference.md#RTL_LAND_DELAY
@@ -204,7 +204,7 @@ Keep smart rejoin off for camera surveys.
 ## Route-Following Return {#route-following-return}
 
 With `RTL_TYPE=7`, Return uses the mission route as its return path: the vehicle joins the route, follows it, and leaves it for a [rally point](../flying/plan_safety_points.md).
-Without a usable rally point it follows the route to the mission landing or to the takeoff point.
+Without a usable rally point it follows the route to the mission landing, or back to the start of the route and then to Home.
 
 Like smart rejoin, it needs firmware built with the [mission route cache](#parameters-and-build-configuration) and supports multicopters only.
 With `RTL_TYPE=7` other vehicles return to the closest rally point or Home, as with `RTL_TYPE=0`.
@@ -218,16 +218,16 @@ Return plans the route from where the vehicle is (steps 1 to 3), then flies it (
    See [Safe-Point Scoring](#safe-point-scoring).
 3. It selects the rally point and branch-off point with the shortest flight from the branch-in point: along the route to the branch-off point, then from there to the rally point.
    That rally point is the _goal_.
-   Without a usable rally point, the goal is the mission landing or the takeoff point.
+   Without a usable rally point, the goal is the mission landing or Home.
    See [Goals](#route-following-goals).
 4. The vehicle climbs in place if it is more than [NAV_MC_ALT_RAD](../advanced_config/parameter_reference.md#NAV_MC_ALT_RAD) below the branch-in point, then flies to the branch-in point.
-5. It follows the route, forwards or backwards, to the branch-off point, or to the landing or takeoff item.
-6. If the goal is a rally point, it flies from the branch-off point to the rally point.
+5. It follows the route, forwards or backwards, to the branch-off point, or to the landing item.
+6. If the goal is a rally point or Home, it flies from the branch-off point to the goal.
    See [Altitude](#route-following-altitude).
 7. It lands at the goal, or holds above it.
    See [Landing](#route-following-landing).
 
-If the vehicle is already next to the goal, or on the leg from the branch-off point to the rally point, it flies straight to the goal; see [Route-Skip Shortcuts](#route-skip-shortcuts).
+If the vehicle is already next to the goal, or on the leg from the branch-off point to the goal, it flies straight to the goal; see [Route-Skip Shortcuts](#route-skip-shortcuts).
 
 The legs that Return adds to the route are checked against the loaded geofence, not against obstacles.
 A vehicle outside the geofence gets back in by the same rules as for smart rejoin.
@@ -235,7 +235,7 @@ See [Geofence Checks](#geofence-checks).
 
 ### Goals {#route-following-goals}
 
-A usable rally point always wins over the mission landing and the takeoff point, even when one of them is closer.
+A usable rally point always wins over the mission landing and Home, even when one of them is closer.
 Rally points are the places planned for a Return.
 For example, a mission ends with a landing on a tight spot, and a rally point nearby is the alternative if that landing does not go well.
 Return then goes to the rally point, not to the tight spot.
@@ -247,11 +247,20 @@ A rally point is not used if:
 - [GF_MAX_HOR_DIST](../advanced_config/parameter_reference.md#GF_MAX_HOR_DIST) is set (not 0), and the rally point is farther from Home than that distance minus [GF_CONT_H_MARGIN].
 - Every leg from the route to it fails the [Geofence Checks](#geofence-checks).
 
-Without a usable rally point, the goal is the mission landing or the takeoff point, whichever is closer along the route from the branch-in point.
+Without a usable rally point, the goal is the mission landing or Home, whichever is the shorter flight from the branch-in point.
 
-The takeoff point is the position of the mission `TAKEOFF` item, at Home altitude.
-This is not always where the vehicle took off.
-It is a goal only when that item is the first position item of the mission, and only with a valid Home altitude.
+The route starts at the first position item of the mission, usually the `TAKEOFF` item.
+To Home, the vehicle follows the route back to that item and leaves the route there.
+This is the same path as with `RTL_TYPE=2` and `4`.
+Mission climbs where the vehicle took off and then flies to the `TAKEOFF` item, so that item can be far from Home, for example over water.
+The flight to Home includes the leg from the first position item to Home.
+
+Home is not used if:
+
+- The vehicle has no valid Home position.
+- The first position item is not above Home, for example a first waypoint in a valley below Home.
+- Home, or the point above Home at the altitude of the first position item, is outside the geofence.
+- The leg from the first position item to Home fails the [Geofence Checks](#geofence-checks).
 
 ### Altitude {#route-following-altitude}
 
@@ -265,11 +274,11 @@ To a rally point:
 
 Example with `RTL_DESCEND_ALT` 30 m and a rally point at 20 m: on a route at 30 m the vehicle climbs to 50 m before it leaves the route; on a route at 100 m it stays at 100 m until it is above the rally point.
 
-The vehicle flies to the takeoff point at the altitude it had on the route.
+To Home, the vehicle flies level from the first position item to Home, at the altitude of that item, and descends only above Home.
 
 ### Landing {#route-following-landing}
 
-At a rally point or the takeoff point:
+At a rally point or Home:
 
 - The vehicle waits [RTL_LAND_DELAY](../advanced_config/parameter_reference.md#RTL_LAND_DELAY) above the goal, then lands.
   It waits at most `RTL_DESCEND_ALT` above the goal.
@@ -310,8 +319,8 @@ Return has no route when:
 - The mission or the rally points are still loading into the route cache, or the mission does not fit in the cache.
 - The geofence is loading or unavailable.
 - No goal can be reached through the route, for example because every leg to the route crosses the geofence.
-- The mission has no landing, its first position item is not a `TAKEOFF`, and no rally point is usable.
-- Next to the landing or takeoff point, the straight leg to it crosses the geofence.
+- No rally point is usable, the mission has no landing, and Home is not used; see [Goals](#route-following-goals).
+- Next to the landing, the straight leg to it crosses the geofence.
 
 Without a route:
 
@@ -346,11 +355,11 @@ If loading takes longer than two seconds, for example for a geofence with many v
 ## Geofence Checks {#geofence-checks}
 
 Before selecting a branch-in point, the planner checks the leg from the vehicle to that point against the polygons and circles of the loaded geofence.
-For Return it also checks the segment from each branch-off point to its rally point, and the direct segment of a [route-skip shortcut](#route-skip-shortcuts).
+For Return it also checks the segment from each branch-off point to its rally point, the segment from the first position item to Home, and the direct segment of a [route-skip shortcut](#route-skip-shortcuts).
 A leg that touches or crosses a fence boundary is rejected.
 With a [contingency geofence](../config/safety.md#contingency-geofence), the leg must also stay [GF_CONT_H_MARGIN](../advanced_config/parameter_reference.md#GF_CONT_H_MARGIN) away from these boundaries, like a mission leg.
 Mission legs passed the altitude and distance-from-home limits in the mission check, so points on them are not checked against those limits again.
-Rally points are checked against every limit.
+Rally points and Home are checked against every limit.
 
 The check depends on where the vehicle is, relative to these polygons and circles:
 
@@ -362,7 +371,7 @@ The check depends on where the vehicle is, relative to these polygons and circle
 
 A vehicle that only breaches `GF_MAX_HOR_DIST` or `GF_MAX_VER_DIST` gets no exemption: its leg is checked as in the first two rows.
 With `GF_CONT_H_MARGIN` at 0 (the default), the leg must only not touch a boundary.
-Segments that start at a rally point always keep `GF_CONT_H_MARGIN`, also while the vehicle flies back in.
+Segments that start at a rally point or Home always keep `GF_CONT_H_MARGIN`, also while the vehicle flies back in.
 The same rules apply to the direct flight to a landing within its acceptance radius (see [Landing](#landing)).
 
 The planner checks the candidates kept by [Point Projection](#point-projection), up to four, once the route has been scanned.
@@ -425,6 +434,8 @@ The other candidate, projected onto the south segment, wins because its total di
 - Special case (landing): when the first item to fly is `LAND` and the vehicle is already inside its horizontal acceptance radius, the join keeps the vehicle's current altitude.
   `LAND` sits at ground level, and without this rule a vehicle already descending onto it would first be sent back up to the approach altitude.
   Outside the acceptance radius the rules above apply as usual.
+- Special case (`TAKEOFF` flown backwards): when Return flies the route backwards and the first item to fly is `TAKEOFF`, the same rule keeps the vehicle's current altitude.
+  Example: a Return during the climb above `TAKEOFF` does not first climb to the next stacked waypoint.
 
 **`DO_JUMP` loop segments:** the vehicle can also branch-in on a loop edge.
 A loop edge is projected and scored like any other segment, so it competes as an ordinary candidate.
@@ -440,7 +451,7 @@ Branch-off segments must pass the [Geofence Checks](#geofence-checks).
 
 The planner scores each candidate by the distance along the route from the branch-in point to the branch-off point, plus the distance from the branch-off point to the rally point.
 The candidate with the lowest score wins, and the vehicle follows the route in the direction of the shorter path.
-The mission landing and the takeoff point are goals only without a usable rally point; see [Goals](#route-following-goals).
+The mission landing and Home are goals only without a usable rally point; see [Goals](#route-following-goals).
 
 A rally point projected onto a `DO_JUMP` loop edge is only usable when the vehicle joins the route on that same loop edge.
 This keeps a Return from entering a loop just to reach a branch-off point.
@@ -449,14 +460,16 @@ This keeps a Return from entering a loop just to reach a branch-off point.
 
 Once the goal is selected, the vehicle skips the route in these cases:
 
-- **Next to the rally point**: within [NAV_ACC_RAD](../advanced_config/parameter_reference.md#NAV_ACC_RAD) of it, the vehicle flies straight to it.
-- **On the branch-off leg**: within NAV_ACC_RAD of the leg from the branch-off point to the rally point and at the branch-off altitude, the vehicle continues straight to the rally point.
-- **Above the landing or takeoff item**: within NAV_ACC_RAD of the first item to fly, when it is the landing (or the takeoff point flown backwards), the vehicle flies straight to it at its current altitude.
+- **Next to the rally point or Home**: within [NAV_ACC_RAD](../advanced_config/parameter_reference.md#NAV_ACC_RAD) of it, the vehicle flies straight to it.
+  Example: with Home as the goal, a Return during the takeoff climb lands at Home.
+- **On the branch-off leg**: within NAV_ACC_RAD of the leg from the branch-off point to the goal and at the branch-off altitude, the vehicle continues straight to the goal.
+  Example: with Home as the goal, a Return on the way from Home to a distant `TAKEOFF` item turns back to Home.
+- **Above the landing item**: within NAV_ACC_RAD of the landing, when it is the first item to fly, the vehicle flies straight to it at its current altitude.
   A landing that was paused during its descent continues there.
 
 The shortcuts never change which goal wins.
-The direct segment must pass the [Geofence Checks](#geofence-checks); if it fails next to a rally point, the vehicle follows the route instead.
-Next to the landing or takeoff point, Return then has no route.
+The direct segment must pass the [Geofence Checks](#geofence-checks); if it fails next to a rally point or Home, the vehicle follows the route instead.
+Next to the landing, Return then has no route.
 
 ## Point Projection
 

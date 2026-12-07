@@ -35,7 +35,7 @@
  * @file rtl_mission_safe_point_follow.h
  *
  * Return along the uploaded mission route (RTL_TYPE 7, multicopters). It joins the route, follows it to where it
- * branches off to a rally point, or to the mission landing or takeoff point, and lands there.
+ * branches off to a rally point or to Home, or to the mission landing, and lands there.
  * Built only with the mission route cache.
  *
  * @author Jonas Perolini <jonspero@me.com>
@@ -106,7 +106,7 @@ private:
 	/** Read the planned mission from the route cache. Once it is replaced, its items no longer load. */
 	bool loadMissionItemFromCache(int32_t index, mission_item_s &mission_item) override;
 
-	/** The route item where the goal steps start: the branch-off item, the landing or takeoff item, or any item of a direct plan. */
+	/** The route item where the goal steps start: the branch-off item, the landing item, or any item of a direct plan. */
 	bool isGoal(int32_t index, const mission_item_s &mission_item) const;
 
 	/** The next position item in the direction of the plan, DO_JUMP items ignored. */
@@ -124,7 +124,7 @@ private:
 	/** The steps at the goal: the branch-off point, the move above the goal, RTL_LAND_DELAY and the landing. */
 	void handleGoal(WorkItemType &new_work_item_type, mission_item_s next_mission_items[], size_t &num_found_items);
 
-	/** The landing at a rally point or at the takeoff point. */
+	/** The landing at a rally point or at Home. */
 	void setGoalLandItem(mission_item_s &mission_item) const;
 
 	void addRemainingLegsToTimeEstimate();

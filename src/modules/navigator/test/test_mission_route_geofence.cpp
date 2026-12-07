@@ -622,6 +622,30 @@ TEST_F(MissionRouteGeofenceTest, FourBlockedClosestLegsHideClearLeg)
 	EXPECT_EQ(planner.planRtlRoute(rtlRequest(vehicle, 1), plan), mission_route::FailureReason::kNoValidCandidateFound);
 }
 
+// WHY: no mission leg runs from the first position item to Home, so the mission check does not cover that leg.
+// WHAT: Home 100 m west of the first item: a goal with a clear leg, none with a wall across it.
+TEST_F(MissionRouteGeofenceTest, LegFromTheFirstItemToHomeIsChecked)
+{
+	const std::vector<mission_item_s> mission{routeItem(0.f, 100.f, NAV_CMD_TAKEOFF), routeItem(600.f, 100.f)};
+	const auto provider = makeRouteProvider(mission, {});
+	const GeofencePathChecker checker{_fence};
+	MissionRoutePlanner planner{provider, &checker};
+	mission_route::RtlRouteRequest request = rtlRequest(routePosition(300.f, 100.f), 1);
+	const Position home = routePosition(0.f, 0.f, kAltitude - 100.f);
+	request.home_lat = home.lat;
+	request.home_lon = home.lon;
+	mission_route::RtlRoutePlan plan{};
+
+	const mission_route::FailureReason status = planner.planRtlRoute(request, plan);
+	ASSERT_EQ(status, mission_route::FailureReason::kNone) << mission_route::failureReasonString(status);
+	EXPECT_EQ(plan.goal_type, mission_route::GoalType::kHome);
+	EXPECT_EQ(plan.branch_off_mission_item_index, 0);
+
+	ASSERT_TRUE(loadFence(polygon(false, {{-10.f, 49.f}, {10.f, 49.f}, {10.f, 51.f}, {-10.f, 51.f}})));
+	EXPECT_EQ(planner.planRtlRoute(request, plan), mission_route::FailureReason::kNoValidSafePoints);
+	EXPECT_FALSE(plan.valid());
+}
+
 // Within the acceptance radius of LAND, the vehicle keeps its altitude and may fly straight to it. That hop crosses
 // a wall that no pruned segment touches, so neither Return nor the mission join may use it.
 TEST_F(MissionRouteGeofenceTest, CurrentAltitudeHopToLandingIsChecked)

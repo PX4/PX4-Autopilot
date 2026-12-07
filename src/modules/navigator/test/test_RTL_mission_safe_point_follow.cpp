@@ -509,6 +509,7 @@ struct RouteCase {
 	float descend_alt;
 	std::vector<ExpectedStep> steps;
 	int32_t precision_land{0};
+	float home_east_m{0.f}; ///< Home east of the TAKEOFF item
 };
 
 class RtlRouteStepTest : public RtlRouteTest, public ::testing::WithParamInterface<RouteCase> {};
@@ -522,6 +523,7 @@ TEST_P(RtlRouteStepTest, FliesTheStepsToTheGoal)
 	setParam("RTL_DESCEND_ALT", c.descend_alt);
 	setParam("RTL_PLD_MD", c.precision_land);
 	RtlMissionSafePointFollow follower{&_navigator};
+	publishHomePosition(makePositionFromOffset(kBaseLat, kBaseLon, 0.f, c.home_east_m, kHomeAlt));
 	moveTo(c.vehicle_north_m, c.vehicle_east_m, c.vehicle_alt);
 	const mission_s mission = loadRoute(squareMission(), c.rally_points, c.current_seq);
 	uORB::SubscriptionData<mode_completed_s> mode_completed_sub{ORB_ID(mode_completed)};
@@ -695,13 +697,31 @@ static const RouteCase kRouteCases[] = {
 			{Step::Land, 100.f, -30.f, kHomeAlt, 0, false},
 		}
 	},
-	// 20 m below the first leg without rally points: a climb in place, then back to the takeoff point at Home.
+	// 20 m below the first leg without rally points: a climb in place, then back to the TAKEOFF item above Home.
 	{
-		"ReverseToTakeoffFromBelow", 60.f, 10.f, kRouteAlt - 20.f, 1, {}, 5.f, 30.f, {
+		"ReverseToHomeFromBelow", 60.f, 10.f, kRouteAlt - 20.f, 1, {}, 5.f, 30.f, {
 			{Step::Climb, 60.f, 10.f, kRouteAlt, 0, false},
 			{Step::Join, 60.f, 0.f, kRouteAlt, 0, false},
-			{Step::MoveToLand, 0.f, 0.f, kRouteAlt, 0, false},
+			{Step::BranchOff, 0.f, 0.f, kRouteAlt, 0, false},
 			{Step::Wait, 0.f, 0.f, kHomeAlt + 30.f, 0, false},
+			{Step::Land, 0.f, 0.f, kHomeAlt, 0, false},
+		}
+	},
+	// Home 50 m west of the TAKEOFF item: back to the item at its altitude, level to Home, and the landing at Home.
+	{
+		"ReverseToHomeBesideTheRoute", 60.f, 10.f, kRouteAlt - 20.f, 1, {}, 5.f, 30.f, {
+			{Step::Climb, 60.f, 10.f, kRouteAlt, 0, false},
+			{Step::Join, 60.f, 0.f, kRouteAlt, 0, false},
+			{Step::BranchOff, 0.f, 0.f, kRouteAlt, 0, false},
+			{Step::MoveToLand, 0.f, -50.f, kRouteAlt, 0, false},
+			{Step::Wait, 0.f, -50.f, kHomeAlt + 30.f, 0, false},
+			{Step::Land, 0.f, -50.f, kHomeAlt, 0, false},
+		}, 0, -50.f
+	},
+	// In the takeoff climb, 10 m above Home: it waits there and lands, without a climb to the route.
+	{
+		"DirectToHomeInTheTakeoffClimb", 2.f, 1.f, kHomeAlt + 10.f, 0, {}, 5.f, 30.f, {
+			{Step::Wait, 0.f, 0.f, kHomeAlt + 10.f, 0, false},
 			{Step::Land, 0.f, 0.f, kHomeAlt, 0, false},
 		}
 	},
@@ -894,6 +914,7 @@ struct EstimateCase {
 	float land_delay;
 	std::vector<Leg> legs;
 	float descend_alt{30.f};
+	float home_east_m{0.f}; ///< Home east of the TAKEOFF item
 };
 
 } // namespace
@@ -928,6 +949,7 @@ TEST_P(RtlRouteEstimateTest, EstimatesThePlannedReturn)
 	setParam("RTL_LAND_DELAY", c.land_delay);
 	setParam("RTL_DESCEND_ALT", c.descend_alt);
 	RtlMissionSafePointFollow follower{&_navigator};
+	publishHomePosition(makePositionFromOffset(kBaseLat, kBaseLon, 0.f, c.home_east_m, kHomeAlt));
 	moveTo(c.vehicle_north_m, c.vehicle_east_m, c.vehicle_alt);
 	const mission_s mission = loadRoute(squareMission(), c.rally_points, c.current_seq);
 	follower.run(false);
@@ -947,7 +969,9 @@ static const EstimateCase kEstimateCases[] = {
 	EstimateCase{"ForwardToRallyPointHolds", 200.f, 60.f, kRouteAlt, 2, {rallyPoint(100.f, 230.f)}, -1.f, {{140.f, 0.f, 0.f}, {100.f, 0.f, 0.f}, {30.f, 0.f, 0.f}, {0.f, -30.f, 0.f}}},
 	// With RTL_DESCEND_ALT above the route, it climbs to that height on the way to the branch-off point and waits there.
 	EstimateCase{"ForwardToRallyPointWaitsAtArrival", 200.f, 60.f, kRouteAlt, 2, {rallyPoint(100.f, 230.f)}, 5.f, {{140.f, 0.f, 0.f}, {100.f, 40.f, 0.f}, {30.f, 0.f, 5.f}, {0.f, -100.f, 0.f}}, 100.f},
-	EstimateCase{"ReverseToTakeoffFromBelow", 60.f, 10.f, kRouteAlt - 20.f, 1, {}, 5.f, {{0.f, 20.f, 0.f}, {10.f, 0.f, 0.f}, {60.f, 0.f, 0.f}, {0.f, -30.f, 5.f}, {0.f, -30.f, 0.f}}},
+	EstimateCase{"ReverseToHomeFromBelow", 60.f, 10.f, kRouteAlt - 20.f, 1, {}, 5.f, {{0.f, 20.f, 0.f}, {10.f, 0.f, 0.f}, {60.f, 0.f, 0.f}, {0.f, -30.f, 5.f}, {0.f, -30.f, 0.f}}},
+	// Home 50 m west of the TAKEOFF item: the leg from the item to Home counts too.
+	EstimateCase{"ReverseToHomeBesideTheRoute", 60.f, 10.f, kRouteAlt - 20.f, 1, {}, 5.f, {{0.f, 20.f, 0.f}, {10.f, 0.f, 0.f}, {60.f, 0.f, 0.f}, {50.f, 0.f, 0.f}, {0.f, -30.f, 5.f}, {0.f, -30.f, 0.f}}, 30.f, -50.f},
 	EstimateCase{"MissionLanding", 50.f, 210.f, kRouteAlt, 3, {}, 5.f, {{10.f, 0.f, 0.f}, {50.f, 0.f, 0.f}, {100.f, 0.f, 0.f}, {0.f, -60.f, 0.f}}},
 	EstimateCase{"DirectToRallyPoint", 101.f, 215.f, kRouteAlt, 3, {rallyPoint(100.f, 230.f)}, 5.f, {{15.03f, 0.f, 0.f}, {0.f, -30.f, 5.f}, {0.f, -30.f, 0.f}}},
 	// Above the route: the join leg descends on the way, no separate descent.
@@ -1015,6 +1039,25 @@ TEST_F(RtlRouteTest, RallyPointNeedsRoomBelowTheFenceCeiling)
 
 		ASSERT_TRUE(follower.plan().valid());
 		EXPECT_EQ(follower.plan().goal_type == mission_route::GoalType::kSafePoint, descend_alt < 20.f);
+	}
+}
+
+// WHY: Home is a goal only with a valid Home position.
+// WHAT: near the start of the route Home is the shorter flight. Without a valid Home position the landing is the goal.
+TEST_F(RtlRouteTest, HomeWithoutAValidPositionIsNoGoal)
+{
+	moveTo(60.f, 0.f, kRouteAlt);
+	const mission_s mission = loadRoute(squareMission(), {}, 1);
+
+	for (const bool valid_hpos : {true, false}) {
+		SCOPED_TRACE(::testing::Message() << "valid_hpos " << valid_hpos);
+		_navigator.get_home_position()->valid_hpos = valid_hpos;
+		RtlMissionSafePointFollow follower{&_navigator};
+		follower.planRoute(mission);
+
+		ASSERT_TRUE(follower.plan().valid());
+		EXPECT_EQ(follower.plan().goal_type,
+			  valid_hpos ? mission_route::GoalType::kHome : mission_route::GoalType::kMissionLand);
 	}
 }
 
