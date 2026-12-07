@@ -50,8 +50,23 @@ class VehicleCommandSrv : public SrvBase
 private:
 	uORB::Publication<vehicle_command_s> vehicle_command_pub_{ORB_ID(vehicle_command)};
 	uORB::Subscription vehicle_command_ack_sub_{ORB_ID(vehicle_command_ack)};
-	uint32_t last_command_sent_{0};
-	hrt_abstime last_command_sent_timestamp_{0};
+	struct PendingRequest {
+		SampleIdentity sample_id{};
+		uint32_t command{};
+		uint32_t source_system{};
+		uint16_t source_component{};
+		hrt_abstime sent_timestamp{};
+		vehicle_command_ack_s reply{};
+		bool reply_ready{false};
+	};
+
+	static constexpr hrt_abstime REQUEST_TIMEOUT = 5'000'000; // us
+	PendingRequest pending_requests_[vehicle_command_ack_s::ORB_QUEUE_LENGTH] {};
+	unsigned pending_count_{0};
+
+	void remove_pending_request(unsigned index);
+	void remove_expired_requests(hrt_abstime now);
+	bool send_reply(const SampleIdentity &sample_id, const vehicle_command_ack_s &ack);
 public:
 	/**
 	 * @brief Constructor.
@@ -66,8 +81,9 @@ public:
 	~VehicleCommandSrv();
 
 	/** @see SrvBase */
-	bool process_request(ucdrBuffer *ub, const int64_t time_offset_us);
+	bool process_request(ucdrBuffer *ub, const int64_t time_offset_us, const SampleIdentity *sample_id,
+			     size_t length) override;
 
 	/** @see SrvBase */
-	bool process_reply();
+	bool process_reply() override;
 };
