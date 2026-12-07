@@ -124,7 +124,7 @@ Please continue reading for [upgrade instructions](#upgrade-guide).
 - **Return mode is not available with [RTL_TYPE](../advanced_config/parameter_reference.md#RTL_TYPE) `5` and no rally point.**
   A switch to Return is denied, and a failsafe with the Return action switches to Hold mode instead, centered around the current position.
   The same applies whenever Return cannot run, for example without a valid Home position or when an external Return mode reports that it cannot run.
-  The battery failsafe with a return action therefore holds at the critical level and still lands or terminates at the emergency level as [COM_LOW_BAT_ACT](../advanced_config/parameter_reference.md#COM_LOW_BAT_ACT) sets.
+  Without a rally point the check reports an error in flight whatever [COM_ARM_RTL_REQ](../advanced_config/parameter_reference.md#COM_ARM_RTL_REQ) says; the parameter only decides arming.
   `RTL_TYPE` 5 no longer requires a Home position; a rally point with an altitude relative to Home is skipped while Home is not set.
 
 ## Other changes

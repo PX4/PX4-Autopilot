@@ -42,7 +42,6 @@ If multiple failsafes are triggered, the more severe action is taken.
 For example if both RC and GPS are lost, and manual control loss is set to [Return mode](#act_return) and GCS link loss to [Land](#act_land), Land is executed.
 
 If the action is Return but Return cannot run, for example without a valid Home position or with [RTL_TYPE](../advanced_config/parameter_reference.md#RTL_TYPE) `5` and no rally point, the vehicle switches to Hold mode instead, centered around current position.
-The battery failsafe with a return action then holds at the critical level; its emergency level still lands with [COM_LOW_BAT_ACT](#COM_LOW_BAT_ACT) `3` or `5` and terminates with `4` or `6`.
 
 :::tip
 The exact behavior when different failsafes are triggered can be tested with the [Failsafe State Machine Simulation](safety_simulation.md).
