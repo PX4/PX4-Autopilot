@@ -127,6 +127,9 @@ Then reboot the vehicle.
 You will now find a new parameter called [SER_TEL2_BAUD](../advanced_config/parameter_reference.md#SER_TEL2_BAUD).
 The required baud rate depends on the remote ID used (for Cube ID it must be set to 57600).
 
+Once PX4 receives the Remote ID's `HEARTBEAT` on the port, it sends [OPEN_DRONE_ID_LOCATION](https://mavlink.io/en/messages/common.html#OPEN_DRONE_ID_LOCATION) and [OPEN_DRONE_ID_SYSTEM](https://mavlink.io/en/messages/common.html#OPEN_DRONE_ID_SYSTEM) to it once a second whatever `MAV_1_RATE` allows, and sends the other messages on the port less often instead.
+Together with the `HEARTBEAT` these messages need about 160 bytes per second, which the port must be able to carry (at 57600 baud it carries about 5760).
+
 <!-- In theory, a Remote ID (or other MAVLink peripheral) that supports WiFi or wired Ethernet network could also be connected over those links. -->
 
 ### DroneCAN Configuration
@@ -174,15 +177,25 @@ The following message can be streamed on request (using [MAV_CMD_SET_MESSAGE_INT
 
 PX4 can prevent arming and/or trigger an in-flight failsafe based on Remote ID health via the [COM_ARM_ODID](../advanced_config/parameter_reference.md#COM_ARM_ODID) parameter.
 The UAV will then require `HEARTBEAT` messages from the Remote ID as a precondition for arming the UAV.
+A MAVLink Remote ID that sends [OPEN_DRONE_ID_ARM_STATUS](https://mavlink.io/en/messages/common.html#OPEN_DRONE_ID_ARM_STATUS) is healthy while its last arm status reports that it is ready (`MAV_ODID_ARM_STATUS_GOOD_TO_ARM`), whatever its `HEARTBEAT` reports.
+It is unhealthy when its arm status reports a failure, or when it has sent no arm status for more than 5.5 seconds.
+A Remote ID that does not send `OPEN_DRONE_ID_ARM_STATUS` is healthy while its `HEARTBEAT` reports `MAV_STATE_STANDBY` or `MAV_STATE_ACTIVE`.
 You can also set the parameter to `1` to warn but still allow arming when Remote ID `HEARTBEAT` messages are not detected.
+
+::: warning
+The BlueMark and Holybro modules listed above run [ArduRemoteID](https://github.com/ArduPilot/ArduRemoteID) firmware.
+It only reports that it is ready when a Basic ID is stored on the module and it has received the operator's [OPEN_DRONE_ID_SELF_ID](https://mavlink.io/en/messages/common.html#OPEN_DRONE_ID_SELF_ID) and [OPEN_DRONE_ID_OPERATOR_ID](https://mavlink.io/en/messages/common.html#OPEN_DRONE_ID_OPERATOR_ID) in the last 22 seconds.
+PX4 does not send these two messages to a MAVLink Remote ID (it only passes them on to a DroneCAN Remote ID).
+_QGroundControl_ does not send them with its default settings, and when they are enabled it addresses them to the autopilot, which keeps them.
+On a MAVLink port such a module therefore keeps reporting a failure when _QGroundControl_ (or no ground station) is used, and arming is refused when `COM_ARM_ODID` is `2` or higher.
+A ground station that sends these messages to all components, or to the module, does reach it through MAVLink forwarding, if forwarding is enabled on both the ground station port and the Remote ID port.
+:::
 
 The following Open Drone ID MAVLink messages are not supported in PX4 v1.14 (to be added by [PX4#21647](https://github.com/PX4/PX4-Autopilot/pull/21647)):
 
 - [OPEN_DRONE_ID_AUTHENTICATION](https://mavlink.io/en/messages/common.html#OPEN_DRONE_ID_AUTHENTICATION) - Provides authentication data for the UAV.
 - [OPEN_DRONE_ID_SELF_ID](https://mavlink.io/en/messages/common.html#OPEN_DRONE_ID_SELF_ID) - Operator identity (plain text).
 - [OPEN_DRONE_ID_OPERATOR_ID](https://mavlink.io/en/messages/common.html#OPEN_DRONE_ID_OPERATOR_ID) - Operator identity.
-- [OPEN_DRONE_ID_ARM_STATUS](https://mavlink.io/en/messages/common.html#OPEN_DRONE_ID_ARM_STATUS) - Status of Remote ID hardware.
-  Use as condition for vehicle arming, and for Remote ID health check.
 - [OPEN_DRONE_ID_SYSTEM_UPDATE](https://mavlink.io/en/messages/common.html#OPEN_DRONE_ID_SYSTEM_UPDATE) - Subset of `OPEN_DRONE_ID_SYSTEM` that can be sent with information at higher rate.
 
 ## Compliance
@@ -193,10 +206,11 @@ A working group has been established to evaluate the gaps.
 Some known issues are:
 
 - Vehicles must arm conditional on receiving the Remote ID [OPEN_DRONE_ID_ARM_STATUS](https://mavlink.io/en/messages/common.html#OPEN_DRONE_ID_ARM_STATUS) message, with a status that indicates the Remote ID hardware is ready to broadcast.
-  - PX4 v1.14 does not process `OPEN_DRONE_ID_ARM_STATUS`, and arming is only conditional on the Remote ID device `HEARTBEAT`.
+  - PX4 uses the `OPEN_DRONE_ID_ARM_STATUS` of a MAVLink Remote ID as an arming condition (see [Implementation](#implementation)).
+    The arm status of a DroneCAN Remote ID is not used.
 - Health of the Remote ID depends on both receiving a `HEARTBEAT` and the `OPEN_DRONE_ID_ARM_STATUS`.
   When flying, a non-armed status for the Remote ID must be published in [OPEN_DRONE_ID_LOCATION.status](https://mavlink.io/en/messages/common.html#OPEN_DRONE_ID_LOCATION) as a Remote ID malfunction.
-  - PX4 v1.14 does not yet receive `OPEN_DRONE_ID_ARM_STATUS`.
+  - PX4 does not set the malfunction status (`MAV_ODID_STATUS_REMOTE_ID_SYSTEM_FAILURE`) in `OPEN_DRONE_ID_LOCATION`.
 - `OPEN_DRONE_ID_ARM_STATUS` must be forwarded to the GCS, if present for additional error reporting.
 - [OPEN_DRONE_ID_BASIC_ID](https://mavlink.io/en/messages/common.html#OPEN_DRONE_ID_BASIC_ID) specifies a serial number in an invalid format (not ANSI/CTA-2063 format).
 - The vehicle ID is expected to be tamper resistant.
