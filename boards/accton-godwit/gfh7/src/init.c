@@ -48,6 +48,7 @@
 
 #include <px4_platform_common/px4_config.h>
 #include <px4_platform_common/init.h>
+#include <px4_platform_common/log.h>
 #include <px4_platform/gpio.h>
 #include <px4_platform/board_dma_alloc.h>
 #include <px4_arch/io_timer.h>
@@ -74,7 +75,8 @@ __BEGIN_DECLS
 extern void led_init(void);
 extern void led_on(int led);
 extern void led_off(int led);
-extern void board_clock_outputs_initialize(void);
+extern void board_imu_clkin_start(void);
+extern bool board_spi4_imu_is_st(void);
 __END_DECLS
 
 __EXPORT int board_app_initialize(uintptr_t arg);
@@ -129,8 +131,6 @@ __EXPORT void stm32_boardinitialize(void)
 	const uint32_t gpio[] = PX4_GPIO_INIT_LIST;
 	px4_gpio_init(gpio, arraySize(gpio));
 
-	board_clock_outputs_initialize();
-
 	/* USB OTG_FS. VBUS is not sensed on this board, see board_config.h. */
 	stm32_usbinitialize();
 }
@@ -149,6 +149,17 @@ __EXPORT int board_app_initialize(uintptr_t arg)
 	/* DMA allocator pool (required for SPI / UART DMA buffers on H7) */
 	if (board_dma_alloc_init() < 0) {
 		syslog(LOG_ERR, "[boot] DMA alloc FAILED\n");
+	}
+
+	/* The SPI4 IMU footprint holds an ICM-42688-P or an LSM6DSK320X. Drive the
+	 * ICM-42688-P CLKIN only when no ST part answers, because pin 9 is an
+	 * output (INT2) on the LSM6DSK320X. */
+	if (board_spi4_imu_is_st()) {
+		PX4_INFO_RAW("[boot] SPI4 IMU: ST part, CLKIN off\n");
+
+	} else {
+		board_imu_clkin_start();
+		PX4_INFO_RAW("[boot] SPI4 IMU: no ST part, CLKIN 32 kHz on\n");
 	}
 
 #if defined(SERIAL_HAVE_RXDMA)
