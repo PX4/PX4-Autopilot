@@ -127,7 +127,7 @@ int Zenoh_Config::AddPubSub(char *topic, char *datatype, int instance_no, const 
 			if (fp) {
 				fprintf(fp, "%s;%s;%d", topic, datatype, instance_no);
 
-				if (rate_limit > 0.f) {
+				if (rate_limit >= 0.f) {
 					fprintf(fp, ";%.3f", (double)rate_limit);
 				}
 
@@ -311,7 +311,7 @@ int Zenoh_Config::cli(int argc, char *argv[])
 		if (strcmp(argv[1], "add") == 0) {
 			if (strcmp(argv[2], "publisher") == 0) {
 				int instance = 0;
-				float rate_limit = 0.f;
+				float rate_limit = ZENOH_RATE_LIMIT_DEFAULT;
 				const char *options_str = nullptr;
 				int argi = 5;
 
@@ -330,18 +330,16 @@ int Zenoh_Config::cli(int argc, char *argv[])
 						argi++;
 
 						if (argc > argi) {
-							rate_limit = strtof(argv[argi], &end);
+							const float parsed_rate = strtof(argv[argi], &end);
 
 							if (end != argv[argi] && *end == '\0') {
-								if (!(rate_limit >= 0.f)) {
-									printf("Invalid rate limit %s (must be a positive rate in Hz, 0 for the default)\n", argv[argi]);
+								if (!(parsed_rate >= 0.f)) {
+									printf("Invalid rate limit %s (must be a positive rate in Hz, 0 for unlimited)\n", argv[argi]);
 									return 0;
 								}
 
+								rate_limit = parsed_rate;
 								argi++;
-
-							} else {
-								rate_limit = 0.f;
 							}
 						}
 					}
@@ -369,6 +367,9 @@ int Zenoh_Config::cli(int argc, char *argv[])
 
 					if (rate_limit > 0.f) {
 						printf(", rate limit %.3f Hz", (double)rate_limit);
+
+					} else if (!(rate_limit < 0.f)) {
+						printf(", unlimited rate");
 					}
 
 					if (options_str) {
@@ -684,7 +685,7 @@ int Zenoh_Config::getPubSubMapping(char *topic, char *type, int *instance, const
 					int next_field = 3;
 
 					if (rate_limit) {
-						*rate_limit = 0.f;
+						*rate_limit = ZENOH_RATE_LIMIT_DEFAULT;
 					}
 
 					if (nfields > next_field) {
@@ -693,7 +694,7 @@ int Zenoh_Config::getPubSubMapping(char *topic, char *type, int *instance, const
 
 						if (end != fields[next_field] && *end == '\0') {
 							if (!(parsed_rate >= 0.f)) {
-								PX4_WARN("Malformed zenoh config rate limit %s (rate limit field should be a positive rate in Hz following the instance)\n",
+								PX4_WARN("Malformed zenoh config rate limit %s (rate limit field should be a positive rate in Hz, or 0 for unlimited, following the instance)\n",
 									 fields[next_field]);
 								return -1;
 							}
@@ -788,8 +789,11 @@ void Zenoh_Config::dump_config()
 			if (rate_limit > 0.f) {
 				printf("Rate limit: %.3f Hz\n", (double)rate_limit);
 
-			} else {
+			} else if (rate_limit < 0.f) {
 				printf("Rate limit: default (%d Hz)\n", 1000 / ZENOH_DEFAULT_PUBLISH_INTERVAL_MS);
+
+			} else {
+				printf("Rate limit: unlimited\n");
 			}
 
 #ifdef CONFIG_ZENOH_PUB_OPTION_OVERRIDE

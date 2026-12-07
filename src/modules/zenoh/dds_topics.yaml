@@ -6,7 +6,7 @@
 #
 #   - topic: /fmu/out/example
 #     type: px4_msgs::msg::Example
-#     rate_limit: 500      # (optional) publication rate limit (Hz). Defaults to 100Hz.
+#     rate_limit: 500      # (optional) publication rate limit (Hz), 0 or 'unlimited' to disable. Defaults to 250Hz.
 #     options:
 #       cc: block          # congestion_control: drop | block
 #       express: true      # is_express: true | false
