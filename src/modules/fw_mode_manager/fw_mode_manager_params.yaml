@@ -426,12 +426,9 @@ parameters:
       increment: 0.01
     FW_T_SPDWEIGHT:
       description:
-        short: Speed <--> Altitude weight
-        long: |-
-          Adjusts the amount of weighting that the pitch control
-          applies to speed vs height errors.
-          0 -> control height only
-          2 -> control speed only (gliders)
+        short: Split of a throttle shortfall between altitude and airspeed
+        long: 0 puts all of it into airspeed, 2 all into altitude (gliders, with
+          FW_THR_MAX equal to FW_THR_MIN).
       type: float
       default: 1.0
       min: 0.0

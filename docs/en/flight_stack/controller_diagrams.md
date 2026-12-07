@@ -177,14 +177,15 @@ It only converts the energy balance rate to its normalised form, an equivalent f
 
 #### Speed and Altitude Weighting
 
-[FW_T_SPDWEIGHT](../advanced_config/parameter_reference.md#FW_T_SPDWEIGHT) sets how the pitch loop weights speed errors against height errors in the energy balance.
-A value of 0 controls height only, which is also used when flying without an airspeed sensor.
-A value of 2 controls speed only, which is intended for gliders.
-The default of 1 weights both equally.
+[FW_T_SPDWEIGHT](../advanced_config/parameter_reference.md#FW_T_SPDWEIGHT) sets how pitch splits a total energy rate shortfall that the throttle cannot remove, for example when it saturates at [FW_THR_MAX](../advanced_config/parameter_reference.md#FW_THR_MAX) or [FW_THR_MIN](../advanced_config/parameter_reference.md#FW_THR_MIN).
+A value of 0 puts all of it into airspeed, which is also used when flying without an airspeed sensor.
+A value of 2 puts all of it into altitude, which is intended for gliders.
+Pitch then corrects only airspeed errors, but it still flies the climb or descent rate demanded by the altitude setpoint unless the throttle has no range (see below).
+The default of 1 puts half into each: if the throttle saturates at its maximum while accelerating, the vehicle also descends below the altitude setpoint.
 
 As long as the throttle delivers the demanded total energy rate, the weight does not change the response: an airspeed error decays with [FW_T_TAS_TC](../advanced_config/parameter_reference.md#FW_T_TAS_TC) and a height error with [FW_T_ALT_TC](../advanced_config/parameter_reference.md#FW_T_ALT_TC), for any airspeed setpoint.
-The weight only decides how a shortfall is shared when the throttle saturates: with a weight of 1, half of it shows up as a height error and half as an airspeed error.
-If the throttle saturates at [FW_THR_MAX](../advanced_config/parameter_reference.md#FW_THR_MAX) while accelerating, the vehicle therefore also descends below the altitude setpoint.
+Between trim airspeed and a higher airspeed setpoint, pitch holds altitude as with a weight of 0, so the vehicle does not descend to gain airspeed there.
+This altitude priority fades out as the weight goes from 1 to 2.
 
 Gliders, which have no throttle to accelerate with, should use `FW_T_SPDWEIGHT` = 2.
 Gliders should also set [FW_THR_MAX](../advanced_config/parameter_reference.md#FW_THR_MAX) equal to [FW_THR_MIN](../advanced_config/parameter_reference.md#FW_THR_MIN): with a speed weight of 2 and no throttle range, pitch assumes the vehicle glides at the minimum sink rate ([FW_T_SINK_MIN](../advanced_config/parameter_reference.md#FW_T_SINK_MIN)) instead of flying the climb or descent rate demanded by the altitude setpoint.
