@@ -80,7 +80,12 @@ void RtlMissionSafePointFollow::planRoute(const mission_s &mission)
 	request.altitude_acceptance_radius_m = _navigator->get_altitude_acceptance_radius();
 	request.home_altitude_amsl = home_position.valid_alt ? home_position.alt : NAN;
 
-	// A rally point the vehicle cannot wait above inside the fence is not used.
+	if (home_position.valid_hpos) {
+		request.home_lat = home_position.lat;
+		request.home_lon = home_position.lon;
+	}
+
+	// A rally point or Home that the vehicle cannot reach or wait above inside the fence is not used.
 	const mission_route::GeofencePathChecker path_checker{_navigator->get_geofence()};
 	const MissionRoutePlanner planner{route_cache, &path_checker};
 	_plan_failure = planner.planRtlRoute(request, _plan);
@@ -234,13 +239,11 @@ bool RtlMissionSafePointFollow::isGoal(int32_t index, const mission_item_s &miss
 
 	switch (_plan.goal_type) {
 	case mission_route::GoalType::kSafePoint:
+	case mission_route::GoalType::kHome:
 		return index == _plan.branch_off_mission_item_index;
 
 	case mission_route::GoalType::kMissionLand:
 		return mission_route::isLandingCmd(mission_item.nav_cmd);
-
-	case mission_route::GoalType::kMissionTakeoff:
-		return mission_route::isTakeoffCmd(mission_item.nav_cmd);
 
 	default:
 		return false;
@@ -272,7 +275,7 @@ void RtlMissionSafePointFollow::prepareRouteLookahead(int32_t index, mission_ite
 	if (!isGoal(index, item)) {
 		makeRtlPositionItem(item);
 
-	} else if (_plan.goal_type == mission_route::GoalType::kSafePoint) {
+	} else if (_plan.branchesOff()) {
 		setWaypointMissionItem(item, _plan.branch_off_position);
 
 	} else {
@@ -352,8 +355,8 @@ void RtlMissionSafePointFollow::handleJoinClimb(WorkItemType &new_work_item_type
 void RtlMissionSafePointFollow::handleGoal(WorkItemType &new_work_item_type, mission_item_s next_mission_items[],
 		size_t &num_found_items)
 {
-	// After the branch-off the multicopter flies level to a point above the rally point.
-	if ((_plan.goal_type == mission_route::GoalType::kSafePoint) && !_plan.fly_direct_to_goal
+	// After the branch-off the multicopter flies level to a point above the rally point or Home.
+	if (_plan.branchesOff() && !_plan.fly_direct_to_goal
 	    && (_work_item_type == WorkItemType::WORK_ITEM_TYPE_DEFAULT)) {
 		new_work_item_type = WorkItemType::WORK_ITEM_TYPE_BRANCH_OFF;
 		setWaypointMissionItem(_mission_item, _plan.branch_off_position);
@@ -362,9 +365,9 @@ void RtlMissionSafePointFollow::handleGoal(WorkItemType &new_work_item_type, mis
 		return;
 	}
 
-	// The mission landing lands as in Mission. Above a rally point or the takeoff point, the vehicle first
+	// The mission landing lands as in Mission. Above a rally point or Home, the vehicle first
 	// waits RTL_LAND_DELAY, at most RTL_DESCEND_ALT above it. Example: arriving 20 m above it with 30 m, it waits there.
-	if (_plan.goal_type != mission_route::GoalType::kMissionLand) {
+	if (_plan.branchesOff()) {
 		setGoalLandItem(_mission_item);
 
 		const bool wait = (fabsf(_param_rtl_land_delay.get()) > FLT_EPSILON)
@@ -470,10 +473,10 @@ void RtlMissionSafePointFollow::addRemainingLegsToTimeEstimate()
 		return;
 	}
 
+	// A rally point or Home is left to fly.
 	const mission_route::Position &goal = _plan.goal_position;
 	const bool to_branch_off = !_plan.fly_direct_to_goal
-				   && ((step == WorkItemType::WORK_ITEM_TYPE_BRANCH_OFF) || !goal_steps)
-				   && (_plan.goal_type == mission_route::GoalType::kSafePoint);
+				   && ((step == WorkItemType::WORK_ITEM_TYPE_BRANCH_OFF) || !goal_steps);
 
 	if (to_branch_off) {
 		add_leg(_plan.branch_off_position.lat, _plan.branch_off_position.lon, _plan.branch_off_position.alt);

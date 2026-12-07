@@ -58,7 +58,7 @@ enum class GoalType : uint8_t {
 	kNone = 0,
 	kSafePoint,
 	kMissionLand,
-	kMissionTakeoff
+	kHome
 };
 
 /** @brief Transition needed before the vehicle joins the route. */
@@ -105,7 +105,7 @@ struct MissionResumeRequest {
 	int32_t mission_index{-1};
 	bool current_route_direction_reversed{false}; /**< Route direction being flown before replanning. */
 	ActiveJumpAnchor active_jump_anchor{};
-	/** May be NAN for absolute-altitude items; required for a mission-takeoff RTL goal. */
+	/** May be NAN for absolute-altitude items; required for Home as an RTL goal. */
 	float home_altitude_amsl{NAN};
 	float projection_search_distance_m{0.f};
 	float acceptance_radius_m{0.f};
@@ -124,6 +124,9 @@ struct RtlRouteRequest : MissionResumeRequest {
 	float direct_goal_acceptance_radius_m{0.f};
 	float altitude_acceptance_radius_m{0.f};
 	bool require_vtol_approach{false};
+	/** With home_altitude_amsl: Home, a goal only without a usable safe point. NAN without a Home position. */
+	double home_lat{static_cast<double>(NAN)};
+	double home_lon{static_cast<double>(NAN)};
 };
 
 /** @brief Mission join plan produced by the planner. */
@@ -131,7 +134,7 @@ struct MissionResumePlan {
 	Position join_position{};
 	int32_t first_mission_item_index{-1};
 	bool direction_reversed{false};
-	bool use_current_altitude{false}; /**< Keep current altitude at branch-in near a landing/takeoff endpoint. */
+	bool use_current_altitude{false}; /**< Keep current altitude at branch-in near a landing. */
 	ActiveJumpAnchor active_jump_anchor{};
 	VtolTransitionAction vtol_transition_action{VtolTransitionAction::kNone}; /**< Transition to command when joining the route. */
 
@@ -143,10 +146,14 @@ struct RtlRoutePlan : MissionResumePlan {
 	GoalType goal_type{GoalType::kNone};
 	Position goal_position{};
 	int32_t safe_point_index{-1}; /**< Set only when goal_type is kSafePoint. */
-	Position branch_off_position{}; /**< Set only when goal_type is kSafePoint. */
+	/** Where the vehicle leaves the route for a safe point or Home. For Home: the first position item of the route. */
+	Position branch_off_position{};
 	/** Mission item replaced by branch_off_position: segment end nominally, segment start in reverse. */
 	int32_t branch_off_mission_item_index{-1};
-	bool fly_direct_to_goal{false}; /**< Bypass route following for either a safe point or endpoint goal. */
+	bool fly_direct_to_goal{false}; /**< Bypass route following, for any goal. */
+
+	/** The goal is beside the route: the vehicle leaves the route at branch_off_position and flies level to it. */
+	bool branchesOff() const { return goal_type == GoalType::kSafePoint || goal_type == GoalType::kHome; }
 
 	bool valid() const;
 };

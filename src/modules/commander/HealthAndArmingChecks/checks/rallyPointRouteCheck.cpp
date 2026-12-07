@@ -63,7 +63,7 @@ void RallyPointChecks::checkRouteReturn(const Context &context, Report &reporter
 	 * Return cannot follow the mission route from here, the vehicle has no position or Home yet, or the mission,
 	 * rally points or fence are still loading.
 	 * A switch to Return is denied, and a failsafe that would return lands instead.
-	 * Upload a mission the vehicle can join, with a rally point, landing or takeoff point it can reach along it,
+	 * Upload a mission the vehicle can join, with a rally point, landing or Home it can reach along it,
 	 * or change <param>RTL_TYPE</param>.
 	 *
 	 * <profile name="dev">

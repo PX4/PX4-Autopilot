@@ -81,7 +81,7 @@ struct CandidateSearchState {
 
 struct ProjectionReference {
 	Position position{};
-	int32_t source_index{-1};
+	int32_t source_index{-1}; /**< The rally point index, -1 for the vehicle. Home uses 0. */
 	ProjectionCandidateBuffer candidate_buffer{};
 	CandidateSearchState search_state{}; /**< Scratch used by findProjectionCandidates, no meaning after the scan. */
 };
@@ -89,7 +89,7 @@ struct ProjectionReference {
 /** @brief Fixed-size batch of reference points evaluated during a single scan pass. */
 struct ProjectionReferenceBatch {
 	uint8_t count{0};
-	float safe_point_arrival_height_m{0.f}; /**< Height checked above rally points. Unused for the vehicle. */
+	float safe_point_arrival_height_m{0.f}; /**< Height checked above rally points or Home. Unused for the vehicle. */
 	ProjectionReference items[kMaxSafePointBatch] {};
 };
 
