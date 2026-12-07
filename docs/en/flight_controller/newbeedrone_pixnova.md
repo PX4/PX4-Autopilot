@@ -56,7 +56,7 @@ This flight controller is [manufacturer supported](../flight_controller/autopilo
 ### Electrical Data {#electrical_data}
 
 - **Input voltage:** 5V nominal, from 2 redundant power module inputs (`POWER1`, `POWER2`) or USB
-- **Current draw:** TBD
+- **Current draw:** At 5.2V input and 27.5°C ambient, mean input current was 308.6mA with the IMU heater off (307–311mA observed) and 505.0mA with it on (504–506mA observed), based on 30 readings per condition.
 - **Power monitoring:** 2 digital power inputs; an INA226, INA228 or INA238 is detected automatically
 - **Servo rail:** separately powered, 0V to 36V, for compatible servos including high-voltage models (see [Voltage Ratings](#voltage_ratings))
 - **Protection:** ESD protection on the external interfaces, with overvoltage and undervoltage protection on the baseboard
