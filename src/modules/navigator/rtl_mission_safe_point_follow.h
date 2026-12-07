@@ -93,8 +93,8 @@ private:
 
 	/**
 	 * Go idle on the ground and report Return complete. The mission is marked finished when Return starts on the
-	 * ground, as the other Return types do, or lands on the mission that is still uploaded. A touchdown during the
-	 * no-route hold keeps the mission's progress.
+	 * ground, as the mission-based Return types do, or lands on the mission that is still uploaded. A touchdown
+	 * during the no-route hold keeps the mission's progress.
 	 */
 	void completeLandedReturn(bool mark_mission_finished);
 
