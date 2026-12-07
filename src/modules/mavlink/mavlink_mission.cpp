@@ -63,6 +63,23 @@
 
 using matrix::wrap_2pi;
 
+namespace
+{
+
+// DO_SET_ACTUATOR param5/param6 (actuator 5 and 6, -1..1) are scaled by 1e7 in the int32 x/y fields.
+constexpr double ACTUATOR_SET_INT_SCALE = 1e7;
+
+int32_t actuator_set_param_to_int(double value)
+{
+	if (!PX4_ISFINITE(value)) {
+		return INT32_MAX; // "param not used"
+	}
+
+	return static_cast<int32_t>(round(value * ACTUATOR_SET_INT_SCALE));
+}
+
+} // namespace
+
 dm_item_t MavlinkMissionManager::_mission_dataman_id = DM_KEY_WAYPOINTS_OFFBOARD_0;
 dm_item_t MavlinkMissionManager::_safepoint_dataman_id = DM_KEY_SAFE_POINTS_0;
 dm_item_t MavlinkMissionManager::_fence_dataman_id = DM_KEY_FENCE_POINTS_0;
@@ -196,8 +213,9 @@ MavlinkMissionManager::update_active_mission(dm_item_t mission_dataman_id, uint1
 {
 	pthread_mutex_lock(&_shared_state_mutex);
 	mission_s mission = update_active_mission_locked(mission_dataman_id, count, seq, crc32);
-	pthread_mutex_unlock(&_shared_state_mutex);
 
+	// Persist before publishing: once published, navigator may reject the mission
+	// and persist the previous one, which a later write here would overwrite.
 	if (write_to_dataman) {
 		bool success = _dataman_client.writeSync(DM_KEY_MISSION_STATE, 0, reinterpret_cast<uint8_t *>(&mission),
 				sizeof(mission_s));
@@ -207,7 +225,10 @@ MavlinkMissionManager::update_active_mission(dm_item_t mission_dataman_id, uint1
 		}
 	}
 
+	// Publish under the lock so check_active_mission() never sees the shared
+	// state ahead of the topic and rolls it back to the previous mission.
 	_offboard_mission_pub.publish(mission);
+	pthread_mutex_unlock(&_shared_state_mutex);
 }
 
 int
@@ -244,9 +265,9 @@ MavlinkMissionManager::update_geofence_count(dm_item_t fence_dataman_id, unsigne
 
 	mission_s mission = update_active_mission_locked(_mission_dataman_id, _count[MAV_MISSION_TYPE_MISSION], _current_seq,
 			    _crc32[MAV_MISSION_TYPE_MISSION]);
+	_offboard_mission_pub.publish(mission);
 	pthread_mutex_unlock(&_shared_state_mutex);
 
-	_offboard_mission_pub.publish(mission);
 	return PX4_OK;
 }
 
@@ -284,9 +305,9 @@ MavlinkMissionManager::update_safepoint_count(dm_item_t safepoint_dataman_id, un
 
 	mission_s mission = update_active_mission_locked(_mission_dataman_id, _count[MAV_MISSION_TYPE_MISSION], _current_seq,
 			    _crc32[MAV_MISSION_TYPE_MISSION]);
+	_offboard_mission_pub.publish(mission);
 	pthread_mutex_unlock(&_shared_state_mutex);
 
-	_offboard_mission_pub.publish(mission);
 	return PX4_OK;
 }
 
@@ -584,8 +605,16 @@ MavlinkMissionManager::send()
 	}
 
 	/* check for timed-out operations */
-	if (_state != MAVLINK_WPM_STATE_IDLE && (_time_last_recv > 0)
+	if (_state == MAVLINK_WPM_STATE_SENDLIST && _transfer_seq == _transfer_count && (_time_last_recv > 0)
 	    && hrt_elapsed_time(&_time_last_recv) > MAVLINK_MISSION_PROTOCOL_TIMEOUT_DEFAULT) {
+
+		// The partner has every item and only its final MISSION_ACK is missing. A lost ACK before a following
+		// MISSION_REQUEST_LIST is already tolerated, so don't warn when no request follows (e.g. after rally points).
+		PX4_DEBUG("WPM: SENDLIST complete but MISSION_ACK missing, switch to state IDLE");
+		switch_to_idle_state();
+
+	} else if (_state != MAVLINK_WPM_STATE_IDLE && (_time_last_recv > 0)
+		   && hrt_elapsed_time(&_time_last_recv) > MAVLINK_MISSION_PROTOCOL_TIMEOUT_DEFAULT) {
 
 		_mavlink.send_statustext_critical("Mission sync timeout\t");
 		events::send(events::ID("mavlink_mission_sync_timeout"), events::Log::Error,
@@ -1014,20 +1043,21 @@ MavlinkMissionManager::handle_mission_count(const mavlink_message_t *msg)
 
 		_state = MAVLINK_WPM_STATE_GETLIST;
 		_transfer_seq = 0;
+		_fence_polygon = {};
 		_transfer_count = wpc.count;
 		_transfer_current_seq = -1;
 		_transfer_land_start_marker = -1;
 		_transfer_land_marker = -1;
 
 	} else if (_state == MAVLINK_WPM_STATE_GETLIST) {
-		_time_last_recv = hrt_absolute_time();
-
 		if (msg->sysid != _transfer_partner_sysid || msg->compid != _transfer_partner_compid) {
 			PX4_DEBUG("WPM: Request from another partner while receiveing. Ignore");
 
 			send_mission_ack(msg->sysid, msg->compid, MAV_MISSION_ERROR);
 			return;
 		}
+
+		_time_last_recv = hrt_absolute_time();
 
 		if (_transfer_seq == 0) {
 			/* looks like our MISSION_REQUEST was lost, try again */
@@ -1230,15 +1260,12 @@ MavlinkMissionManager::handle_mission_item(const mavlink_message_t *msg)
 			mission_fence_point.lat = mission_item.lat;
 			mission_fence_point.lon = mission_item.lon;
 			mission_fence_point.alt = mission_item.altitude;
+			ret = check_fence_item(mission_item, wp.seq);
+			check_failed = ret != MAV_MISSION_ACCEPTED;
 
 			if (mission_item.nav_cmd == MAV_CMD_NAV_FENCE_POLYGON_VERTEX_INCLUSION ||
 			    mission_item.nav_cmd == MAV_CMD_NAV_FENCE_POLYGON_VERTEX_EXCLUSION) {
 				mission_fence_point.vertex_count = mission_item.vertex_count;
-
-				if (mission_item.vertex_count < 3) { // feasibility check
-					PX4_ERR("Fence: too few vertices");
-					check_failed = true;
-				}
 
 			} else {
 				mission_fence_point.circle_radius = mission_item.circle_radius;
@@ -1270,7 +1297,8 @@ MavlinkMissionManager::handle_mission_item(const mavlink_message_t *msg)
 	if (write_failed || check_failed) {
 		PX4_DEBUG("WPM: MISSION_ITEM ERROR: error writing seq %u to dataman ID %i", wp.seq, _transfer_dataman_id);
 
-		send_mission_ack(_transfer_partner_sysid, _transfer_partner_compid, MAV_MISSION_ERROR);
+		send_mission_ack(_transfer_partner_sysid, _transfer_partner_compid,
+				 ret != MAV_MISSION_ACCEPTED ? ret : MAV_MISSION_ERROR);
 
 		if (write_failed) {
 			_mavlink.send_statustext_critical("Unable to write on micro SD\t");
@@ -1354,6 +1382,59 @@ MavlinkMissionManager::handle_mission_item(const mavlink_message_t *msg)
 		/* request next item */
 		send_mission_request(_transfer_partner_sysid, _transfer_partner_compid, _transfer_seq);
 	}
+}
+
+uint8_t
+MavlinkMissionManager::check_fence_item(const mission_item_s &mission_item, uint16_t seq)
+{
+	const bool is_polygon = mission_item.nav_cmd == MAV_CMD_NAV_FENCE_POLYGON_VERTEX_INCLUSION
+				|| mission_item.nav_cmd == MAV_CMD_NAV_FENCE_POLYGON_VERTEX_EXCLUSION;
+	const bool is_circle = mission_item.nav_cmd == MAV_CMD_NAV_FENCE_CIRCLE_INCLUSION
+			       || mission_item.nav_cmd == MAV_CMD_NAV_FENCE_CIRCLE_EXCLUSION;
+
+	if (!is_polygon && !is_circle && mission_item.nav_cmd != MAV_CMD_NAV_FENCE_RETURN_POINT) {
+		return MAV_MISSION_UNSUPPORTED;
+	}
+
+	// Navigator drops the whole fence for a vertex or circle center outside the lat/lon range (e.g. latitude 95)
+	// or a circle radius that is not above 0 (e.g. 0 or NaN), see Geofence::_validateFenceArea().
+	if ((is_polygon || is_circle) && fabs(mission_item.lat) > 90.0) {
+		return MAV_MISSION_INVALID_PARAM5_X;
+	}
+
+	if ((is_polygon || is_circle) && fabs(mission_item.lon) > 180.0) {
+		return MAV_MISSION_INVALID_PARAM6_Y;
+	}
+
+	if (is_circle && !(PX4_ISFINITE(mission_item.circle_radius) && mission_item.circle_radius > 0.f)) {
+		return MAV_MISSION_INVALID_PARAM1;
+	}
+
+	// Each vertex of a polygon has the command and the vertex count of its first vertex.
+	if (_fence_polygon.remaining > 0) {
+		if (mission_item.nav_cmd != _fence_polygon.command) {
+			return MAV_MISSION_INVALID;
+		}
+
+		if (mission_item.vertex_count != _fence_polygon.vertex_count) {
+			return MAV_MISSION_INVALID_PARAM1;
+		}
+
+		--_fence_polygon.remaining;
+
+	} else if (is_polygon) {
+		// The polygon must fit in the rest of the upload. Fewer than kMinFencePolygonVertices vertices are already
+		// rejected by parse_mavlink_mission_item().
+		if (mission_item.vertex_count > _transfer_count - seq) {
+			return MAV_MISSION_INVALID_PARAM1;
+		}
+
+		_fence_polygon.remaining = mission_item.vertex_count - 1;
+		_fence_polygon.vertex_count = mission_item.vertex_count;
+		_fence_polygon.command = mission_item.nav_cmd;
+	}
+
+	return MAV_MISSION_ACCEPTED;
 }
 
 
@@ -1554,9 +1635,18 @@ MavlinkMissionManager::parse_mavlink_mission_item(const mavlink_mission_item_int
 			break;
 
 		case MAV_CMD_NAV_FENCE_POLYGON_VERTEX_INCLUSION:
-		case MAV_CMD_NAV_FENCE_POLYGON_VERTEX_EXCLUSION:
-			mission_item->nav_cmd = (NAV_CMD)mavlink_mission_item->command;
-			mission_item->vertex_count = (uint16_t)(mavlink_mission_item->param1 + 0.5f);
+		case MAV_CMD_NAV_FENCE_POLYGON_VERTEX_EXCLUSION: {
+				// Preserve rounding, but validate before converting an untrusted float to an integer.
+				const float vertex_count = mavlink_mission_item->param1 + 0.5f;
+
+				if (!PX4_ISFINITE(vertex_count) || vertex_count < kMinFencePolygonVertices
+				    || vertex_count >= static_cast<float>(DM_KEY_FENCE_POINTS_MAX) + 1.f) {
+					return MAV_MISSION_INVALID_PARAM1;
+				}
+
+				mission_item->nav_cmd = (NAV_CMD)mavlink_mission_item->command;
+				mission_item->vertex_count = static_cast<uint16_t>(vertex_count);
+			}
 			break;
 
 		case MAV_CMD_NAV_FENCE_CIRCLE_INCLUSION:
@@ -1689,10 +1779,19 @@ MavlinkMissionManager::parse_mavlink_mission_item(const mavlink_mission_item_int
 		case MAV_CMD_NAV_RETURN_TO_LAUNCH:
 		case MAV_CMD_DO_SET_ROI_WPNEXT_OFFSET:
 		case MAV_CMD_DO_SET_ROI_NONE:
-		case MAV_CMD_DO_SET_ACTUATOR:
 		case MAV_CMD_DO_AUTOTUNE_ENABLE:
 		case MAV_CMD_COMPONENT_ARM_DISARM:
 			mission_item->nav_cmd = (NAV_CMD)mavlink_mission_item->command;
+			break;
+
+		case MAV_CMD_DO_SET_ACTUATOR:
+			mission_item->nav_cmd = (NAV_CMD)mavlink_mission_item->command;
+			// Actuator 5 and 6 are floats (-1..1) carried in the int32 x/y fields, scaled by 1e7
+			// (same as COMMAND_INT). An unset value becomes NaN, which leaves the actuator unchanged.
+			mission_item->params[4] = mavlink_cmd_params::int_param_is_unset(mavlink_mission_item->x) ? (double)NAN :
+						  mavlink_mission_item->x / ACTUATOR_SET_INT_SCALE;
+			mission_item->params[5] = mavlink_cmd_params::int_param_is_unset(mavlink_mission_item->y) ? (double)NAN :
+						  mavlink_mission_item->y / ACTUATOR_SET_INT_SCALE;
 			break;
 
 		case MAV_CMD_CONDITION_DELAY:
@@ -1741,8 +1840,15 @@ MavlinkMissionManager::format_mavlink_mission_item(const struct mission_item_s *
 		mavlink_mission_item->param3 = mission_item->params[2];
 		mavlink_mission_item->param4 = mission_item->params[3];
 
-		mavlink_mission_item->x = round(mission_item->params[4]);
-		mavlink_mission_item->y = round(mission_item->params[5]);
+		if (mission_item->nav_cmd == NAV_CMD_DO_SET_ACTUATOR) {
+			mavlink_mission_item->x = actuator_set_param_to_int(static_cast<double>(mission_item->params[4]));
+			mavlink_mission_item->y = actuator_set_param_to_int(static_cast<double>(mission_item->params[5]));
+
+		} else {
+			mavlink_mission_item->x = round(mission_item->params[4]);
+			mavlink_mission_item->y = round(mission_item->params[5]);
+		}
+
 		mavlink_mission_item->z = mission_item->params[6];
 
 		switch (mavlink_mission_item->command) {
@@ -1853,6 +1959,14 @@ MavlinkMissionManager::format_mavlink_mission_item(const struct mission_item_s *
 		case MAV_CMD_NAV_RALLY_POINT:
 			break;
 
+		case NAV_CMD_COMPONENT_ARM_DISARM:
+			mavlink_mission_item->param1 = mission_item->params[0];
+			break;
+
+		case NAV_CMD_DO_AUTOTUNE_ENABLE:
+			mavlink_mission_item->param1 = mission_item->params[0];
+			mavlink_mission_item->param2 = mission_item->params[1];
+			break;
 
 		default:
 			return PX4_ERROR;
@@ -1907,12 +2021,13 @@ void MavlinkMissionManager::check_active_mission()
 		return;
 	}
 
-	_mission_sub.update();
-
 	// Hold _shared_state_mutex around the check-then-update on _crc32[],
 	// _count[], _mission_dataman_id etc. Multiple receiver threads call
 	// this concurrently and would race on these shared statics.
+	// Copy the snapshot under the lock too: writers publish under it, so
+	// the copy can't be older than the shared state it is compared with.
 	pthread_mutex_lock(&_shared_state_mutex);
+	_mission_sub.update();
 
 	if ((_mission_sub.get().geofence_id != _crc32[MAV_MISSION_TYPE_FENCE])
 	    || (_my_fence_dataman_id != (dm_item_t) _mission_sub.get().fence_dataman_id)) {

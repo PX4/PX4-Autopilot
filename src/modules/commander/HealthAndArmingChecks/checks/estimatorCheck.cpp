@@ -67,7 +67,7 @@ void EstimatorChecks::checkAndReport(const Context &context, Report &reporter)
 	const NavModes required_groups = (NavModes)reporter.failsafeFlags().mode_req_attitude;
 
 	// Change topics to primary estimator instance
-	if (_param_sens_imu_mode.get() == 0) { // multi-ekf
+	if ((_param_sens_imu_mode.get() == 0) || (_param_sens_imu_mode.get() == 3)) { // multi-ekf
 		estimator_selector_status_s estimator_selector_status;
 
 		if (_estimator_selector_status_sub.copy(&estimator_selector_status)) {
@@ -515,6 +515,20 @@ void EstimatorChecks::reportFailedGnssCheckPreflight(Report &reporter, const est
 					    events::ID("check_estimator_gps_jammed"),
 					    log_level, "GPS signal jammed");
 
+	} else if (estimator_status.gps_check_fail_flags & (1 << estimator_status_s::GPS_CHECK_FAIL_HKIN)) {
+		message = "Preflight%s: GPS position inconsistent with velocity";
+		/* EVENT
+		 * @description
+		 * The change of the reported horizontal position does not match the reported velocity, as with multipath.
+		 *
+		 * <profile name="dev">
+		 * Can be configured with <param>GNSS_REQ_HKIN</param>, <param>GNSS_CHECK</param> and <param>COM_ARM_WO_GPS</param>.
+		 * </profile>
+		 */
+		reporter.armingCheckFailure(required_modes, health_component_t::gps,
+					    events::ID("check_estimator_gps_hkin"),
+					    log_level, "GPS position inconsistent with velocity");
+
 	} else if (!gnss_fused) {
 		// Likely cause unknown
 		message = "Preflight%s: Estimator not using GPS";
@@ -755,7 +769,7 @@ void EstimatorChecks::lowPositionAccuracy(const Context &context, Report &report
 	     && !reporter.failsafeFlags().global_position_invalid_relaxed) ||
 	    (reporter.failsafeFlags().mode_req_local_position && !reporter.failsafeFlags().local_position_invalid)) {
 
-		position_valid_but_low_accuracy = (_param_com_low_eph.get() > FLT_EPSILON && lpos.eph > _param_com_low_eph.get());
+		position_valid_but_low_accuracy = (_param_com_pos_low_eph.get() > FLT_EPSILON && lpos.eph > _param_com_pos_low_eph.get());
 	}
 
 	if (position_valid_but_low_accuracy && _param_com_pos_low_act.get()) {

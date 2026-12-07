@@ -103,7 +103,7 @@ Then configure the actuators:
 
 3. Now ensure that both motors are spinning in the same direction.
    If that is not the case check the `Rev Range` box on one of the motors.
-4. Arm the rover in [Manual Mode](../flight_modes_rover/manual.md#manual-mode) and use the trottle stick to drive forwards.
+4. Arm the rover in [Manual Mode](../flight_modes_rover/manual.md#manual-mode) and use the throttle stick to drive forwards.
    If the rover drives backwards instead, invert the `Rev Range` checkboxes on **both** motors.
 5. To configure the servo motor, assign the populated PWM channel to `Steering`.
    Set the minimum value to `800`, the maximum to `2200` and the disarm value to `1500`.

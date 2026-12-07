@@ -6,7 +6,7 @@ parameters:
       description:
         short: Multi-EKF IMUs
         long: Maximum number of IMUs to use for Multi-EKF. Set 0 to disable. Requires
-          SENS_IMU_MODE 0.
+          SENS_IMU_MODE 0 or 3.
       type: int32
       default: 0
       reboot_required: true

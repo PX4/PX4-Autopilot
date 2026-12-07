@@ -48,6 +48,7 @@
 #include <uORB/topics/launch_detection_status.h>
 #include <uORB/topics/vehicle_attitude.h>
 
+#include "GroundImpactDetector.hpp"
 #include "LandDetector.h"
 
 using namespace time_literals;
@@ -64,6 +65,7 @@ public:
 protected:
 
 	bool _get_landed_state() override;
+	bool _get_ground_contact_state() override;
 
 private:
 	uORB::Subscription _airspeed_validated_sub{ORB_ID(airspeed_validated)};
@@ -77,10 +79,14 @@ private:
 	float _xy_accel_filtered{0.0f};
 	float _velocity_rot_filtered{0.0f};
 
+	bool _airspeed_invalid{true}; ///< airspeed is not usable for the land detection
+
+	GroundImpactDetector _ground_impact_detector;
+
 	DEFINE_PARAMETERS_CUSTOM_PARENT(
 		LandDetector,
-		(ParamFloat<px4::params::LNDFW_XYACC_MAX>)  _param_lndfw_xyaccel_max,
-		(ParamFloat<px4::params::LNDFW_AIRSPD_MAX>) _param_lndfw_airspd,
+		(ParamFloat<px4::params::LNDFW_XYACC_MAX>)  _param_lndfw_xyacc_max,
+		(ParamFloat<px4::params::LNDFW_AIRSPD_MAX>) _param_lndfw_airspd_max,
 		(ParamFloat<px4::params::LNDFW_VEL_XY_MAX>) _param_lndfw_vel_xy_max,
 		(ParamFloat<px4::params::LNDFW_VEL_Z_MAX>)  _param_lndfw_vel_z_max,
 		(ParamFloat<px4::params::LNDFW_ROT_MAX>)    _param_lndfw_rot_max,

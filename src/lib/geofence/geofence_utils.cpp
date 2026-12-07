@@ -270,7 +270,7 @@ PlannerPolygons::AddResult PlannerPolygons::addApproxCircle(const matrix::Vector
 	//  - under-approximation of circle shrunk by margin, if inclusion
 	const float k_gon_radius = is_inclusion_zone
 				   ? circle_radius - margin
-				   : circle_radius / cosf(M_PI_F / kCircleApproxVertices) + margin;
+				   : (circle_radius + margin) / cosf(M_PI_F / kCircleApproxVertices);
 
 	if (k_gon_radius <= FLT_EPSILON) { // Negative radius - circle empty
 		return AddResult::Degenerate;
@@ -383,6 +383,15 @@ bool PlannerPolygons::intersectsInsideOf(const PolygonInfo &poly,
 		switch (segmentsIntersect(ax, ay, bx, by, s_x, s_y, e_x, e_y)) {
 		case SegSegResult::Cross:
 			return true;
+
+		// The edge lies on the line of the test segment. If it ends inside the segment, check that corner too,
+		// e.g. where the segment runs along the edge and then on into the zone.
+		case SegSegResult::CollinearOverlap:
+			if (!collinearBetween(s_x, s_y, e_x, e_y, bx, by)) {
+				break;
+			}
+
+			[[fallthrough]];
 
 		// skip AInsideCD - a from this segment is b from the adjacent segment
 		case SegSegResult::BInsideCD:

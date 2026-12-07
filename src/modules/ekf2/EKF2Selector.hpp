@@ -76,6 +76,14 @@ public:
 
 	void RequestInstance(uint8_t instance) { _request_instance.store(instance); }
 
+protected:
+	/**
+	 * Run one selection cycle at the given time without rescheduling.
+	 *
+	 * @return false while no instance can be selected yet
+	 */
+	bool Update(const hrt_abstime now);
+
 private:
 	static constexpr uint8_t INVALID_INSTANCE{UINT8_MAX};
 
@@ -88,17 +96,17 @@ private:
 
 	void PrintInstanceChange(const uint8_t old_instance, uint8_t new_instance);
 
-	void PublishEstimatorSelectorStatus();
+	void PublishEstimatorSelectorStatus(const hrt_abstime now);
 	void PublishVehicleAttitude();
 	void PublishVehicleLocalPosition();
 	void PublishVehicleGlobalPosition();
 	void PublishVehicleOdometry();
 	void PublishWindEstimate();
 
-	bool SelectInstance(uint8_t instance);
+	bool SelectInstance(uint8_t instance, const hrt_abstime now);
 
 	// Update the error scores for all available instances
-	bool UpdateErrorScores();
+	bool UpdateErrorScores(const hrt_abstime now);
 
 	// Subscriptions (per estimator instance)
 	struct EstimatorInstance {
@@ -156,23 +164,21 @@ private:
 #endif
 	};
 
-	static constexpr uint8_t IMU_STATUS_SIZE = (sizeof(sensors_status_imu_s::gyro_inconsistency_rad_s) / sizeof(
-				sensors_status_imu_s::gyro_inconsistency_rad_s[0]));
-	static_assert(IMU_STATUS_SIZE == sizeof(estimator_selector_status_s::accumulated_gyro_error) / sizeof(
-			      estimator_selector_status_s::accumulated_gyro_error[0]),
-		      "increase estimator_selector_status_s::accumulated_gyro_error size");
-	static_assert(IMU_STATUS_SIZE == sizeof(estimator_selector_status_s::accumulated_accel_error) / sizeof(
-			      estimator_selector_status_s::accumulated_accel_error[0]),
-		      "increase estimator_selector_status_s::accumulated_accel_error size");
+	static constexpr uint8_t IMU_STATUS_SIZE = (sizeof(sensors_status_imu_s::gyro_health) / sizeof(
+				sensors_status_imu_s::gyro_health[0]));
 	static_assert(EKF2_MAX_INSTANCES <= sizeof(estimator_selector_status_s::combined_test_ratio) / sizeof(
 			      estimator_selector_status_s::combined_test_ratio[0]),
 		      "increase estimator_selector_status_s::combined_test_ratio size");
 
-	float _accumulated_gyro_error[IMU_STATUS_SIZE] {};
-	float _accumulated_accel_error[IMU_STATUS_SIZE] {};
-	hrt_abstime _last_update_us{0};
-	bool _gyro_fault_detected{false};
-	bool _accel_fault_detected{false};
+	struct ImuFault {
+		bool detected{false};
+		uint32_t faulty_device_id{0};	///< 0 when there is no fault or when the faulty sensor cannot be identified
+	};
+
+	static ImuFault imuFault(const uint32_t device_ids[IMU_STATUS_SIZE], const uint8_t health[IMU_STATUS_SIZE]);
+
+	ImuFault _gyro_fault{};
+	ImuFault _accel_fault{};
 
 	uint8_t _available_instances{0};
 	uint8_t _selected_instance{INVALID_INSTANCE};
@@ -242,11 +248,7 @@ private:
 	uORB::Publication<wind_s>             _wind_pub{ORB_ID(wind)};
 
 	DEFINE_PARAMETERS(
-		(ParamFloat<px4::params::EKF2_SEL_ERR_RED>) _param_ekf2_sel_err_red,
-		(ParamFloat<px4::params::EKF2_SEL_IMU_RAT>) _param_ekf2_sel_imu_angle_rate,
-		(ParamFloat<px4::params::EKF2_SEL_IMU_ANG>) _param_ekf2_sel_imu_angle,
-		(ParamFloat<px4::params::EKF2_SEL_IMU_ACC>) _param_ekf2_sel_imu_accel,
-		(ParamFloat<px4::params::EKF2_SEL_IMU_VEL>) _param_ekf2_sel_imu_velocity
+		(ParamFloat<px4::params::EKF2_SEL_ERR_RED>) _param_ekf2_sel_err_red
 	)
 };
 #endif // !EKF2SELECTOR_HPP
