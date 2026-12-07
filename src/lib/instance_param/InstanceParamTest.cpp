@@ -38,16 +38,17 @@
 
 #include <lib/instance_param/InstanceParam.hpp>
 
-// The families below are real module.yaml parameters (sensors module, 4 instances each), because a
-// Family only compiles against parameters that exist in the build. The failure cases (missing
+// The families below are real module.yaml parameters (sensors module, 4 instances from 0; battery
+// library, 3 instances from 1), because a Family only compiles against parameters that exist in the build. The failure cases (missing
 // "${i}", undeclared instance, wrong type, instance count disagreeing with module.yaml) are compile
 // errors by design and so cannot be expressed as tests here.
 
 using instance_param::Family;
-using instance_param::findInstance;
+using instance_param::detail::findInstance;
 
 static constexpr Family<int32_t, 4> CAL_ACC_PRIO{"CAL_ACC${i}_PRIO"};
 static constexpr Family<float, 4> CAL_ACC_XOFF{"CAL_ACC${i}_XOFF"};
+static constexpr Family<float, 3, 1> BAT_V_EMPTY{"BAT${i}_V_EMPTY"};
 
 static constexpr bool nameIs(const char *name_template, int instance, const char *expected)
 {
@@ -105,11 +106,29 @@ TEST(InstanceParamFamilyTest, resolvesEveryInstanceAtCompileTime)
 	}
 }
 
+TEST(InstanceParamFamilyTest, resolvesFamilyStartingAtOne)
+{
+	static_assert(BAT_V_EMPTY.count == 3 && BAT_V_EMPTY.first == 1);
+	static_assert(sizeof(BAT_V_EMPTY) == 3 * sizeof(param_t)); // only the handles take flash
+
+	for (int i = 1; i <= 3; i++) {
+		char name[17];
+		snprintf(name, sizeof(name), "BAT%d_V_EMPTY", i);
+		EXPECT_EQ(param_find_no_notification(name), BAT_V_EMPTY.handles[i - 1]) << name;
+		EXPECT_EQ(BAT_V_EMPTY.handles[i - 1], BAT_V_EMPTY.find(i)) << name;
+	}
+
+	EXPECT_EQ(PARAM_INVALID, BAT_V_EMPTY.find(0));
+	EXPECT_EQ(PARAM_INVALID, BAT_V_EMPTY.find(4));
+}
+
 TEST(InstanceParamFamilyTest, findMarksParameterUsed)
 {
-	// GIVEN: an instance never looked up by name, so nothing has marked it used yet
+	// GIVEN: an instance never looked up by name, so nothing has marked it used yet. Nothing can
+	// unmark it either, so this is checked on the first pass only (--gtest_repeat).
 	const param_t handle = CAL_ACC_XOFF.handles[3];
-	ASSERT_FALSE(param_used(handle));
+	static const bool used_before_first_pass = param_used(handle);
+	ASSERT_FALSE(used_before_first_pass);
 
 	// WHEN: it is found through the family
 	EXPECT_EQ(handle, CAL_ACC_XOFF.find(3));

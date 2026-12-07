@@ -34,7 +34,6 @@
 #pragma once
 
 #include <containers/Bitset.hpp>
-#include <lib/instance_param/InstanceParam.hpp>
 #include <lib/sensor_calibration/Gyroscope.hpp>
 #include <lib/mathlib/math/Limits.hpp>
 #include <lib/matrix/matrix/math.hpp>

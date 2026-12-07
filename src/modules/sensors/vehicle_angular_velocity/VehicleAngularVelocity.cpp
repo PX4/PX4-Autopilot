@@ -33,6 +33,7 @@
 
 #include "VehicleAngularVelocity.hpp"
 
+#include <lib/instance_param/InstanceParam.hpp>
 #include <px4_platform_common/log.h>
 
 #include <uORB/topics/vehicle_imu_status.h>

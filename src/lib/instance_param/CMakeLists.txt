@@ -31,7 +31,10 @@
 #
 ############################################################################
 
-add_library(InstanceParam INTERFACE)
-target_include_directories(InstanceParam INTERFACE ${CMAKE_CURRENT_SOURCE_DIR})
+px4_add_library(InstanceParam
+	InstanceParam.cpp
+	InstanceParam.hpp
+)
+target_link_libraries(InstanceParam PRIVATE parameters)
 
 px4_add_functional_gtest(SRC InstanceParamTest.cpp LINKLIBS InstanceParam parameters)

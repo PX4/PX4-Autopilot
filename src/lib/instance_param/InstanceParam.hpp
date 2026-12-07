@@ -36,7 +36,6 @@
 #include <cstdint>
 
 #include <lib/parameters/param.h>
-#include <px4_platform_common/log.h>
 #include <px4_platform_common/param.h>
 
 namespace instance_param
@@ -132,7 +131,14 @@ constexpr int compareNames(const char *a, const char *b)
 	return static_cast<unsigned char>(*a) - static_cast<unsigned char>(*b);
 }
 
-/** Lookup of one instance in the generated parameter table, PARAM_INVALID if not declared. */
+namespace detail
+{
+
+/**
+ * Lookup of one instance in the generated parameter table, PARAM_INVALID if not declared.
+ * Compile time only: the table is static in every file, so a runtime call puts a copy of the whole
+ * table into that file's flash. At runtime use param_find().
+ */
 constexpr param_t findInstance(const char *name_template, int instance)
 {
 	char name[NAME_MAX_LEN + 1] {};
@@ -163,6 +169,15 @@ constexpr param_t findInstance(const char *name_template, int instance)
 	return PARAM_INVALID;
 }
 
+/**
+ * @return @p handles[instance - first], marked used like param_find() does, or PARAM_INVALID
+ * (with an error naming the family) if @p instance is outside the family. Defined out of line, so
+ * all families share one copy and the error is logged under this library's name.
+ */
+param_t findAt(const param_t *handles, int first, int count, int instance);
+
+} // namespace detail
+
 // Deliberately not constexpr and never defined: reaching one of these while a Family is evaluated at
 // compile time is a compile error, and the function name in that error says what is wrong.
 void name_template_has_no_placeholder();
@@ -172,28 +187,8 @@ void module_yaml_declares_more_instances();
 void module_yaml_declares_earlier_instance();
 
 /**
- * @return @p handles[instance - first], marked used like param_find() does, or PARAM_INVALID
- * (with an error) if @p instance is outside the family. Not a template, so all families share one copy.
- */
-inline param_t findAt(const param_t *handles, int first, int count, int instance)
-{
-	const int index = instance - first;
-
-	if (index < 0 || index >= count) {
-		// The caller's instance range and the Family size disagree: a programming error, not a
-		// configuration error.
-		PX4_ERR("instance %d outside parameter family [%d, %d]", instance, first, first + count - 1);
-		return PARAM_INVALID;
-	}
-
-	// Unused parameters are hidden from the GCS and don't trigger parameter_update.
-	param_set_used(handles[index]);
-	return handles[index];
-}
-
-/**
  * @class Family
- * @brief The instances [first_instance, first_instance + N) of a module.yaml parameter family
+ * @brief The instances [FIRST, FIRST + N) of a module.yaml parameter family
  *        such as "HEATER${i}_TEMP", resolved to handles at compile time.
  *
  * Declare it static constexpr. The build then fails if the template has no "${i}", if any instance
@@ -201,23 +196,22 @@ inline param_t findAt(const param_t *handles, int first, int count, int instance
  * declares instances outside the range (num_instances and N disagree).
  *
  * @code
- * static constexpr instance_param::Family<float, MAX_INSTANCES> HEATER_TEMP{"HEATER${i}_TEMP", 1};
+ * static constexpr instance_param::Family<float, MAX_INSTANCES, 1> HEATER_TEMP{"HEATER${i}_TEMP"};
  * _param_handles.temp = HEATER_TEMP.find(_instance);  // replaces snprintf() + param_find()
  * @endcode
  */
-template <typename T, int N>
+template <typename T, int N, int FIRST = 0>
 struct Family {
 	static_assert(N > 0, "a parameter family needs at least one instance");
 
-	constexpr explicit Family(const char *name_template, int first_instance = 0)
-		: first(first_instance)
+	constexpr explicit Family(const char *name_template)
 	{
 		if (!hasPlaceholder(name_template)) {
 			name_template_has_no_placeholder();
 		}
 
 		for (int i = 0; i < N; i++) {
-			const param_t handle = findInstance(name_template, first + i);
+			const param_t handle = detail::findInstance(name_template, first + i);
 
 			if (handle == PARAM_INVALID) {
 				parameter_instance_not_declared();
@@ -229,20 +223,20 @@ struct Family {
 			handles[i] = handle;
 		}
 
-		if (findInstance(name_template, first + N) != PARAM_INVALID) {
+		if (detail::findInstance(name_template, first + N) != PARAM_INVALID) {
 			module_yaml_declares_more_instances();
 		}
 
-		if (findInstance(name_template, first - 1) != PARAM_INVALID) {
+		if (detail::findInstance(name_template, first - 1) != PARAM_INVALID) {
 			module_yaml_declares_earlier_instance();
 		}
 	}
 
-	/** Drop-in for param_find() of one instance, see findAt(). */
-	param_t find(int instance) const { return findAt(handles, first, N, instance); }
+	/** Drop-in for param_find() of one instance, see detail::findAt(). */
+	param_t find(int instance) const { return detail::findAt(handles, first, N, instance); }
 
 	static constexpr int count = N;
-	int first;
+	static constexpr int first = FIRST;
 	param_t handles[N] {};
 };
 
