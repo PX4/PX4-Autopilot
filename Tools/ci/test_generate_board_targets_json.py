@@ -28,7 +28,7 @@ MATRIX_KEYS = {'container', 'runner', 'group', 'targets', 'slots',
 def generate(*args):
     # the generator resolves boards/ relative to the repo root, as in CI
     output = subprocess.run([sys.executable, str(GENERATOR), *args], cwd=ROOT,
-                            check=True, capture_output=True, text=True).stdout
+                            check=True, stdout=subprocess.PIPE, text=True).stdout
     return json.loads(output)['include']
 
 
