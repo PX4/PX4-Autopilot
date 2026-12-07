@@ -138,10 +138,15 @@ protected:
 		return timed_out;
 	}
 
+	static void markTimedOutInState(MavlinkMissionManager &instance, MAVLINK_WPM_STATES state)
+	{
+		instance._state = state;
+		instance._time_last_recv = hrt_absolute_time() - (MAVLINK_MISSION_PROTOCOL_TIMEOUT_DEFAULT + 1);
+	}
+
 	static void markTimedOut(MavlinkMissionManager &instance)
 	{
-		instance._state = MAVLINK_WPM_STATE_GETLIST;
-		instance._time_last_recv = hrt_absolute_time() - (MAVLINK_MISSION_PROTOCOL_TIMEOUT_DEFAULT + 1);
+		markTimedOutInState(instance, MAVLINK_WPM_STATE_GETLIST);
 	}
 
 	static uint32_t sharedMissionId()
@@ -458,6 +463,36 @@ TEST_F(MavlinkMissionManagerTest, TimeoutOnOtherInstanceDoesNotClearOwner)
 	// THEN: B's timeout only clears B, never A's claim
 	EXPECT_EQ(transferOwner(), _instance_a);
 	EXPECT_FALSE(tryClaim(*_instance_b));
+}
+
+TEST_F(MavlinkMissionManagerTest, DownloadTimeoutOnOtherInstanceDoesNotClearOwner)
+{
+	// GIVEN: instance A owns the transfer guard (an upload in progress)
+	ASSERT_TRUE(tryClaim(*_instance_a));
+
+	// AND: instance B is in a download (SENDLIST), which is the reported trigger
+	markTimedOutInState(*_instance_b, MAVLINK_WPM_STATE_SENDLIST);
+
+	// WHEN: B's download times out
+	EXPECT_TRUE(checkTimeout(*_instance_b));
+
+	// THEN: B's timeout must not clear A's guard
+	EXPECT_EQ(transferOwner(), _instance_a);
+	EXPECT_FALSE(tryClaim(*_instance_b));
+}
+
+TEST_F(MavlinkMissionManagerTest, OwnerTimeoutReleasesGuard)
+{
+	// GIVEN: instance A owns the transfer guard
+	ASSERT_TRUE(tryClaim(*_instance_a));
+
+	// WHEN: A itself times out
+	markTimedOut(*_instance_a);
+	EXPECT_TRUE(checkTimeout(*_instance_a));
+
+	// THEN: the guard is released and another instance can claim it
+	EXPECT_EQ(transferOwner(), nullptr);
+	EXPECT_TRUE(tryClaim(*_instance_b));
 }
 
 TEST_F(MavlinkMissionManagerTest, GuardCanBeClaimedAfterOwnerCleanup)
