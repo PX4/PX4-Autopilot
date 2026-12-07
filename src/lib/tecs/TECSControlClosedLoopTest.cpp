@@ -174,17 +174,17 @@ float altitude_rate(float pitch_cmd, AircraftState s, float pitch_offset = 0.f)
 // Continuous-time airspeed rate of the plant at the given commands: the energy rate the throttle delivers that
 // the climb does not absorb. ste_rate_offset is added to what the throttle delivers, unknown to TECS.
 float airspeed_rate(const TECSControl::Param &p, float throttle, float pitch_cmd, AircraftState s,
-		    float pitch_offset = 0.f, bool throttle_failed = false, float ste_rate_offset = 0.f)
+		    float pitch_offset = 0.f, float ste_rate_offset = 0.f)
 {
-	const float ste_rate = ste_rate_modelled(p, throttle_failed ? 0.0f : throttle) + ste_rate_offset;
+	const float ste_rate = ste_rate_modelled(p, throttle) + ste_rate_offset;
 	const float ske_rate = ste_rate - CONSTANTS_ONE_G * altitude_rate(pitch_cmd, s, pitch_offset);
 	return (s.V > 0.1f) ? ske_rate / s.V : 0.f; // If V < 0.1 we have long stalled...
 }
 
 AircraftState aircraft_step(const TECSControl::Param &p, float dt, float throttle, float pitch_cmd, AircraftState s,
-			    float pitch_offset = 0.f, bool throttle_failed = false, float ste_rate_offset = 0.f)
+			    float pitch_offset = 0.f, float ste_rate_offset = 0.f)
 {
-	return {s.V + dt * airspeed_rate(p, throttle, pitch_cmd, s, pitch_offset, throttle_failed, ste_rate_offset),
+	return {s.V + dt * airspeed_rate(p, throttle, pitch_cmd, s, pitch_offset, ste_rate_offset),
 		s.h + dt * altitude_rate(pitch_cmd, s, pitch_offset)};
 }
 
@@ -210,7 +210,6 @@ protected:
 
 	// Options to re-introduce some basic model mismatch
 	float _plant_pitch_offset {0.f};  // pitch-to-flight-path offset of the plant, unknown to TECS
-	bool _throttle_failed {false};    // simulate failed throttle (giving min total energy rate)
 	float _plant_ste_rate_offset {0.f}; // total energy rate the plant adds to the throttle's, unknown to TECS [m^2/s^3]
 	float _plant_drag_slope {0.f};      // total energy rate the plant loses per airspeed above trim, unknown to TECS [m^2/s^3 / (m/s)]
 
@@ -301,7 +300,7 @@ protected:
 			.altitude      = _state.h,
 			.altitude_rate = plantAltitudeRate(),
 			.tas           = airspeed ? _state.V : _params.equivalent_airspeed_trim,
-			.tas_rate      = airspeed ? airspeed_rate(_params, _throttle, _pitch, _state, _plant_pitch_offset, _throttle_failed,
+			.tas_rate      = airspeed ? airspeed_rate(_params, _throttle, _pitch, _state, _plant_pitch_offset,
 					plantSteRateOffset()) : 0.f,
 		};
 	}
@@ -347,7 +346,6 @@ protected:
 		_pitch = 0.f;
 		_throttle = _params.throttle_trim;
 		_plant_pitch_offset = 0.f;
-		_throttle_failed = false;
 		_plant_ste_rate_offset = 0.f;
 		_plant_drag_slope = 0.f;
 		_performance_model_trim_throttle = false;
@@ -460,8 +458,7 @@ protected:
 					     (double) dbg.pitch_speed_weight, _case_label.c_str());
 			}
 
-			_state = aircraft_step(_params, DT, _throttle, _pitch, _state, _plant_pitch_offset, _throttle_failed,
-					       plantSteRateOffset());
+			_state = aircraft_step(_params, DT, _throttle, _pitch, _state, _plant_pitch_offset, plantSteRateOffset());
 
 			_step++;
 			_t = _step * DT;
