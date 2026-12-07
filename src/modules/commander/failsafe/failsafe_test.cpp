@@ -163,7 +163,7 @@ TEST_F(FailsafeTest, General)
 }
 
 // WHY: a Return without a destination (RTL_TYPE 5 without a rally point) must not land wherever the vehicle is.
-// WHAT: with RTL blocked by the other-requirement bit, a failsafe with the RTL action holds, and lands only
+// WHAT: with Return blocked by the other-requirement bit, a failsafe with the Return action holds, and lands only
 // when Hold cannot run either. Return blocked by the vehicle state, here a missing Home, still lands.
 TEST_F(FailsafeTest, ReturnWithoutDestinationHoldsInsteadOfLanding)
 {

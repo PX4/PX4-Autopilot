@@ -71,7 +71,7 @@ void RallyPointChecks::checkAndReport(const Context &context, Report &reporter)
 	/* EVENT
 	 * @description
 	 * Return mode is not available without a rally point: a switch to Return is denied, and a failsafe
-	 * with the Return action holds instead.
+	 * with the Return action switches to Hold instead.
 	 * Upload at least one rally point, or change <param>RTL_TYPE</param>.
 	 *
 	 * <profile name="dev">
@@ -97,7 +97,7 @@ void RallyPointChecks::checkAndReport(const Context &context, Report &reporter)
 		return;
 	}
 
-	// Deny a switch to RTL, and let a failsafe with the RTL action hold instead
+	// Deny a switch to Return, and let a failsafe with the Return action Hold instead
 	reporter.clearCanRunBits(return_mode);
 	reporter.failsafeFlags().mode_req_other |= static_cast<uint32_t>(return_mode);
 }
