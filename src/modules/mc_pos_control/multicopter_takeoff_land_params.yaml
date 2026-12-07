@@ -72,7 +72,7 @@ parameters:
       type: bitmask
       bit:
         0: Distance sensor
-        1: Landing target (not IR-LOCK)
+        1: Landing target (Vision Target Estimator only)
         2: Landing waypoint (Mission, Return)
         3: Home
         4: EKF origin
