@@ -121,12 +121,10 @@ void RTL::publishRemainingTimeEstimate(float fallback_safe_time_estimate)
 	rtl_time_estimate_s estimated_time{};
 	estimated_time.valid = false;
 
-	// Home is the destination, or the mission landing is relative to it
-	const bool destination_needs_home = _rtl_type != RtlType::RTL_DIRECT
-					    || _destination_type == DestinationType::DESTINATION_TYPE_HOME
-					    || _destination_type == DestinationType::DESTINATION_TYPE_MISSION_LAND;
+	// Every type but 5 returns to Home or to a mission landing relative to it
+	const bool return_needs_home = _param_rtl_type.get() != RTL_TYPE_SAFE_POINT_DIRECT;
 
-	if ((_navigator->home_global_position_valid() || !destination_needs_home) && global_position_recently_updated) {
+	if ((_navigator->home_global_position_valid() || !return_needs_home) && global_position_recently_updated) {
 		if (_rtl_type == RtlType::RTL_DIRECT) {
 			estimated_time = _rtl_direct.calc_rtl_time_estimate();
 
@@ -411,7 +409,6 @@ void RTL::applyReturn(const ReturnSelection &selection)
 				   selection.destination_type == DestinationType::DESTINATION_TYPE_CURRENT_POSITION);
 
 	_rtl_type = new_rtl_type;
-	_destination_type = selection.destination_type;
 
 #if CONFIG_NAVIGATOR_GEOFENCE_AVOIDANCE
 
