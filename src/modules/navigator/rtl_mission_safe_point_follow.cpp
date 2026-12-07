@@ -55,7 +55,9 @@ RtlMissionSafePointFollow::RtlMissionSafePointFollow(Navigator *navigator) :
 
 void RtlMissionSafePointFollow::planRoute(const mission_s &mission)
 {
+	const home_position_s &home_position = *_navigator->get_home_position();
 	_mission = mission;
+	_planned_home_lat_lon = matrix::Vector2d{home_position.lat, home_position.lon};
 	_plan = {};
 	_plan_failure = mission_route::FailureReason::kNone;
 
@@ -67,7 +69,6 @@ void RtlMissionSafePointFollow::planRoute(const mission_s &mission)
 	}
 
 	const vehicle_global_position_s &global_position = *_navigator->get_global_position();
-	const home_position_s &home_position = *_navigator->get_home_position();
 
 	mission_route::RtlRouteRequest request{};
 	request.vehicle_position = {global_position.lat, global_position.lon, global_position.alt};
@@ -99,8 +100,13 @@ bool RtlMissionSafePointFollow::matchesMissionSource(const mission_s &mission) c
 
 bool RtlMissionSafePointFollow::plannedOn(const mission_s &mission) const
 {
+	// A new Home position outdates the plan, a corrected Home altitude does not. Example: commander corrects it after
+	// takeoff, and a replan would stop the vehicle to climb the difference on a relative-altitude mission.
+	const home_position_s &home = *_navigator->get_home_position();
+	const bool same_home = matrix::isEqual(matrix::Vector2d{home.lat, home.lon}, _planned_home_lat_lon, DBL_EPSILON);
+
 	return matchesMissionSource(mission) && mission.safe_points_id == _mission.safe_points_id
-	       && mission.geofence_id == _mission.geofence_id;
+	       && mission.geofence_id == _mission.geofence_id && same_home;
 }
 
 bool RtlMissionSafePointFollow::uploadLoaded(const mission_s &mission) const
