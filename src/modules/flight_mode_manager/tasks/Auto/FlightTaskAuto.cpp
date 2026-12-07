@@ -300,20 +300,29 @@ void FlightTaskAuto::_prepareLandSetpoints()
 {
 	_velocity_setpoint.setNaN(); // Don't take over any smoothed velocity setpoint
 
+	if (_type_previous != WaypointType::land) {
+		_stick_acceleration_xy.resetPosition(Vector2f(_triplet_current));
+		_initial_land_position = Vector3f(_triplet_current(0), _triplet_current(1), NAN);
+		_land_speed_limit = NAN;
+	}
+
 	// Slow down automatic descend close to ground
 	float vertical_speed = math::interpolate(_dist_to_ground,
 			       _param_mpc_land_alt2.get(), _param_mpc_land_alt1.get(),
 			       _param_mpc_land_speed.get(), _param_mpc_z_vel_max_dn.get());
 
+	// The distance to ground can jump up when its source changes, e.g. altitude above home to
+	// distance sensor. Never speed the descent up again within one landing.
+	if (PX4_ISFINITE(_land_speed_limit)) {
+		vertical_speed = math::min(vertical_speed, _land_speed_limit);
+	}
+
+	_land_speed_limit = vertical_speed;
+
 	bool range_dist_available = PX4_ISFINITE(_dist_to_bottom);
 
 	if (range_dist_available && _dist_to_bottom <= _param_mpc_land_alt3.get()) {
 		vertical_speed = _param_mpc_land_crwl.get();
-	}
-
-	if (_type_previous != WaypointType::land) {
-		_stick_acceleration_xy.resetPosition(Vector2f(_triplet_current));
-		_initial_land_position = Vector3f(_triplet_current(0), _triplet_current(1), NAN);
 	}
 
 	// Update xy-position in case of landing position changes (etc. precision landing)

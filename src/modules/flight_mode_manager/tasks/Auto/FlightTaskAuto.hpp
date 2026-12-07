@@ -206,6 +206,7 @@ private:
 	WeatherVane _weathervane{this}; /**< weathervane library, used to implement a yaw control law that turns the vehicle nose into the wind */
 
 	matrix::Vector3f _initial_land_position;
+	float _land_speed_limit{NAN}; ///< lowest automatic descent speed of the current landing, never increased again
 
 	void _smoothYaw(); /**< Smoothen the yaw setpoint. */
 	bool _evaluatePositionSetpointTriplet();
