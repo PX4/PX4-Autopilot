@@ -229,6 +229,11 @@ Return plans the route from where the vehicle is (steps 1 to 3), then flies it (
 
 If the vehicle is already next to the goal, or on the leg from the branch-off point to the goal, it flies straight to the goal; see [Route-Skip Shortcuts](#route-skip-shortcuts).
 
+Before Return starts, it plans every two seconds, also on the ground: the preflight checks and the [distance-aware return failsafe](../config/safety.md#distance-aware-return-failsafe) use that route and its time estimate.
+When Return starts, also after a pause, it plans again from where the vehicle is.
+During Return it plans again only after an [upload or a new Home](#route-following-uploads), and every two seconds while it has [no route](#route-following-no-route).
+The time estimate during Return counts only the legs that are left.
+
 The legs that Return adds to the route are checked against the loaded geofence, not against obstacles.
 A vehicle outside the geofence gets back in by the same rules as for smart rejoin.
 See [Geofence Checks](#geofence-checks).
@@ -284,6 +289,7 @@ At a rally point or Home:
   It waits at most `RTL_DESCEND_ALT` above the goal.
   If it arrives higher, it first descends to that height.
 - A negative delay holds above the goal without landing.
+- After a pause during the wait, the vehicle waits the whole delay again when Return continues.
 - The landing uses [RTL_PLD_MD](../advanced_config/parameter_reference.md#RTL_PLD_MD) for precision landing.
 
 If the goal is the mission landing, Return flies the landing item as Mission mode does.
@@ -299,16 +305,6 @@ It uses the precision landing setting of that item and does not wait `RTL_LAND_D
   Touchdown completes Return even when the landing item has auto-continue disabled.
 - Selecting a mission item while Return is active does not change the route.
   The next route item Return reaches replaces the selection.
-
-### When the Route Is Planned
-
-- Before Return starts: every two seconds, from the current position and mission item, also on the ground.
-  The preflight checks and the [distance-aware return failsafe](../config/safety.md#distance-aware-return-failsafe) use this plan and its time estimate.
-- When Return starts, also after a pause: from where the vehicle is.
-  If Return is paused during the wait above the goal, the vehicle waits the whole delay again.
-- During Return: only after an [upload](#route-following-uploads) or a new Home, and every two seconds [without a route](#route-following-no-route).
-
-During Return the time estimate counts the legs that are left.
 
 ### No Route Available {#route-following-no-route}
 
