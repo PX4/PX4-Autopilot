@@ -66,7 +66,9 @@ void RallyPointChecks::checkAndReport(const Context &context, Report &reporter)
 		return;
 	}
 
-	const bool warn_only = !_param_com_arm_rtl_req.get();
+	const bool deny_arming = _param_com_arm_rtl_req.get();
+	// In flight Return is refused whatever the parameter says, so report an error
+	const bool report_error = deny_arming || context.isArmed();
 
 	/* EVENT
 	 * @description
@@ -76,19 +78,19 @@ void RallyPointChecks::checkAndReport(const Context &context, Report &reporter)
 	 *
 	 * <profile name="dev">
 	 * This check is active when RTL_TYPE is set to 5 (rally points only).
-	 * <param>COM_ARM_RTL_REQ</param> sets whether it denies arming or only warns.
+	 * <param>COM_ARM_RTL_REQ</param> sets whether it denies arming or only warns; in flight it is an error either way.
 	 * </profile>
 	 */
-	reporter.armingCheckFailure(NavModesMessageFail{NavModes::All, warn_only ? return_mode : NavModes::All},
+	reporter.armingCheckFailure(NavModesMessageFail{NavModes::All, deny_arming ? NavModes::All : return_mode},
 				    health_component_t::system, events::ID("check_rally_point_missing"),
-				    warn_only ? events::Log::Warning : events::Log::Error, "No rally point configured");
+				    report_error ? events::Log::Error : events::Log::Warning, "No rally point configured");
 
 	if (reporter.mavlink_log_pub()) {
-		if (warn_only) {
-			mavlink_log_warning(reporter.mavlink_log_pub(), "No rally point configured\t");
+		if (report_error) {
+			mavlink_log_critical(reporter.mavlink_log_pub(), "Preflight Fail: No rally point configured\t");
 
 		} else {
-			mavlink_log_critical(reporter.mavlink_log_pub(), "Preflight Fail: No rally point configured\t");
+			mavlink_log_warning(reporter.mavlink_log_pub(), "No rally point configured\t");
 		}
 	}
 

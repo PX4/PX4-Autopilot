@@ -307,7 +307,7 @@ parameters:
     COM_ARM_RTL_REQ:
       description:
         short: Require a Return destination to arm
-        long: Only used when RTL_TYPE is 5 (rally points only), where Return has no destination without a rally point. Set to 0 to only warn.
+        long: Only used when RTL_TYPE is 5 (rally points only), where Return has no destination without a rally point. Set to 0 to only warn when arming.
       type: boolean
       default: 1
     COM_ARM_AUTH_REQ:

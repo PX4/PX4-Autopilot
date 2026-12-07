@@ -78,6 +78,7 @@ public:
 				   uint8_t user_intention = vehicle_status_s::NAVIGATION_STATE_MANUAL)
 	{
 		vehicle_status_s status{};
+		status.arming_state = _armed ? vehicle_status_s::ARMING_STATE_ARMED : vehicle_status_s::ARMING_STATE_DISARMED;
 		status.nav_state = nav_state;
 		status.nav_state_user_intention = user_intention;
 		Context context{status};
@@ -114,6 +115,7 @@ public:
 	static constexpr uint8_t kNoRallyPoint = UINT8_MAX; // safe_point_index when Return found none
 	static constexpr uint32_t kReturnMode = 1u << vehicle_status_s::NAVIGATION_STATE_AUTO_RTL;
 
+	bool _armed{false};
 	bool _return_replaced{false}; // an external mode replaces Return
 	failsafe_flags_s _failsafe_flags{};
 	health_report_s _report{};
@@ -149,6 +151,18 @@ TEST_F(RallyPointChecksTest, MissingRallyPointOnlyWarnsWhenConfigured)
 	EXPECT_EQ(static_cast<uint32_t>(_can_arm), static_cast<uint32_t>(NavModes::All) & ~kReturnMode);
 	EXPECT_FALSE(armingError());
 	EXPECT_TRUE(armingWarning());
+}
+
+// WHY: in flight Return is refused whatever COM_ARM_RTL_REQ says, so the pilot must see it as an error.
+// WHAT: with the warn-only configuration the report is an error once armed, and the arming set is unchanged.
+TEST_F(RallyPointChecksTest, MissingRallyPointIsAnErrorInFlightWhenOnlyWarning)
+{
+	setParam("COM_ARM_RTL_REQ", 0);
+	_armed = true;
+	runCheck(kNoRallyPoint);
+	EXPECT_TRUE(armingError());
+	EXPECT_FALSE(armingWarning());
+	EXPECT_EQ(static_cast<uint32_t>(_can_arm), static_cast<uint32_t>(NavModes::All) & ~kReturnMode);
 }
 
 // WHY: without a rally point this return type has nowhere to go, whatever the arming configuration.
