@@ -476,8 +476,13 @@ VtolAttitudeControl::Run()
 		_vehicle_torque_setpoint0_pub.publish(_torque_setpoint_0);
 		_vehicle_torque_setpoint1_pub.publish(_torque_setpoint_1);
 
-		// Advertise/publish vtol vehicle status -- immediately if changed, otherwise at 1 Hz
+		// Prevent race condition: after a quadchute, a vehicle is necessarily in MC state
+		if (is_quadchute_active()) {
+			_vtol_vehicle_status.vehicle_vtol_state = vtol_vehicle_status_s::VEHICLE_VTOL_STATE_MC;
+		}
 		_vtol_vehicle_status.fixed_wing_system_failure = is_fixed_wing_system_failure();
+
+		// Advertise/publish vtol vehicle status -- immediately if changed, otherwise at 1 Hz
 		const bool vtol_vehicle_status_changed =
 			(_vtol_vehicle_status.vehicle_vtol_state != _prev_published_vtol_vehicle_status.vehicle_vtol_state) ||
 			(_vtol_vehicle_status.fixed_wing_system_failure != _prev_published_vtol_vehicle_status.fixed_wing_system_failure);
