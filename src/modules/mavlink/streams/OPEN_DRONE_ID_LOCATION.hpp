@@ -52,6 +52,9 @@ public:
 	const char *get_name() const override { return get_name_static(); }
 	uint16_t get_id() override { return get_id_static(); }
 
+	// A Remote ID on this link needs this at the set rate, so it is not slowed down with the other streams
+	bool const_rate() override { return _mavlink->is_open_drone_id_connected(); }
+
 	unsigned get_size() override
 	{
 		return MAVLINK_MSG_ID_OPEN_DRONE_ID_LOCATION_LEN + MAVLINK_NUM_NON_PAYLOAD_BYTES;

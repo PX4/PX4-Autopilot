@@ -266,6 +266,8 @@ public:
 
 	bool			is_gcs_connected() { lock_telemetry_status(); bool r = _tstatus.heartbeat_type_gcs; unlock_telemetry_status(); return r; }
 
+	bool			is_open_drone_id_connected() { lock_telemetry_status(); bool r = _tstatus.heartbeat_type_open_drone_id; unlock_telemetry_status(); return r; }
+
 #if defined(MAVLINK_UDP)
 	static Mavlink 		*get_instance_for_network_port(unsigned long port);
 
