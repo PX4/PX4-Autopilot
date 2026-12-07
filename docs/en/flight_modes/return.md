@@ -248,10 +248,10 @@ It flies at the default cruise speed ([MPC_XY_CRUISE](../advanced_config/paramet
 - This type needs firmware built with the [mission route cache](../advanced/mission_route_cache.md): SITL builds include it, most flight controller builds do not.
   Other vehicles, and multicopters on firmware without the cache, return to the closest rally point or Home, as with `RTL_TYPE=0`, and the preflight checks warn `RTL_TYPE 7 unavailable, using direct Return`.
   One difference from `RTL_TYPE=0`: a VTOL in fixed-wing flight that must use a land approach ([RTL_APPR_FORCE](#RTL_APPR_FORCE)), while Home has none, goes to the mission landing if that is closer than every rally point with a land approach.
-- Without a route, for example without a mission or while an upload is still loading, the checks show `No mission route for Return`: a switch to Return is denied, and a failsafe that would return, such as RC or data link loss, lands instead.
+- If Return cannot plan along the route, for example without a mission or while an upload is still loading, the checks show `No mission route for Return`: a switch to Return is denied, and a failsafe that would return, such as RC or data link loss, lands instead.
   Arming is denied too, in every mode and also before the first position fix; set [COM_ARM_RTL_REQ](../advanced_config/parameter_reference.md#COM_ARM_RTL_REQ) to `0` to only warn.
-- A Return that is already flying when its route goes missing holds where the vehicle stops, then goes on once a route is found.
-  It reports `Return: no mission route, holding` if it still has no route two seconds later.
+- A Return already in flight that can no longer plan holds where the vehicle stops, then goes on once it can plan again.
+  It reports `Return: no mission route, holding` if it still cannot plan two seconds later.
   It does not land on its own there: configure a [battery failsafe](../config/safety.md#battery-level-failsafe) that lands.
 
 :::
@@ -296,7 +296,7 @@ The following table shows which return types currently support geofence awarenes
 | 6 (battery-aware home) | Yes                |
 | 7 (mission route)      | Partial            |
 
-Route-following return (`RTL_TYPE=7`) rejects a route whose legs off the mission cross the geofence, but it does not fly around the geofence.
+Route-following return (`RTL_TYPE=7`) rejects legs off the mission that cross the geofence, but it does not plan a way around the geofence.
 
 ### Shortest-Path Calculation
 

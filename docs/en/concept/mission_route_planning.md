@@ -2,7 +2,8 @@
 
 <Badge type="tip" text="main (PX4 v2.0)" />
 
-Mission route planning lets a multicopter use the uploaded mission as a route:
+Mission route planning lets a multicopter use the uploaded mission as a _route_: the path through the position items of the mission, up to the first landing item.
+Two features use the route:
 
 - [Smart mission rejoin](#smart-mission-rejoin): rejoin the mission after leaving it, for example after manual repositioning or a GoTo.
   Enable it with [MIS_ROUTE_JOIN](../advanced_config/parameter_reference.md#MIS_ROUTE_JOIN) (off by default).
@@ -78,8 +79,8 @@ Without a usable rally point it follows the route to the mission landing, or bac
 2. Set [RTL_TYPE] to `7`.
    `MIS_ROUTE_JOIN` does not need to be set.
 3. Upload the mission, and the rally points Return may land at, before takeoff.
-   Until Return has a route, the preflight checks show `No mission route for Return` and deny arming in every mode.
-   A route needs a global position and Home, so arming also waits for the first position fix.
+   Until Return has a [plan](#route-following-return), the preflight checks show `No mission route for Return` and deny arming in every mode.
+   A plan needs a global position and Home, so arming also waits for the first position fix.
    Set [COM_ARM_RTL_REQ](../advanced_config/parameter_reference.md#COM_ARM_RTL_REQ) to `0` to only warn.
 
 #### Tune {#return-tune}
@@ -98,14 +99,14 @@ Without a usable rally point it follows the route to the mission landing, or bac
 
 - The route sets the altitude: the vehicle does not climb to `RTL_RETURN_ALT`.
 - The legs to and from the route are only checked against the geofence, not against obstacles.
-- Without a route, a switch to Return is denied and a failsafe that would return lands instead.
-  A Return that loses its route holds, so configure a [battery failsafe](../config/safety.md#battery-level-failsafe) that lands.
+- Without a plan, a switch to Return is denied and a failsafe that would return lands instead.
+  A Return that loses its plan holds, so configure a [battery failsafe](../config/safety.md#battery-level-failsafe) that lands.
 
 #### Messages {#return-messages}
 
-- `No mission route for Return`: a preflight check, shown while Return is not active and has no route.
-- `Return: no mission route, holding`: Return holds, and still has no route after two seconds.
-- `Return: mission route found`: after the message above, Return has a route again and continues.
+- `No mission route for Return`: a preflight check, shown while Return is not active and has no plan.
+- `Return: no mission route, holding`: Return holds, and still has no plan after two seconds.
+- `Return: mission route found`: after the message above, Return has a plan again and continues.
 - `RTL_TYPE 7 unavailable, using direct Return`: the vehicle is not a multicopter, or the firmware has no route cache.
 
 ### Details
@@ -206,11 +207,13 @@ Keep smart rejoin off for camera surveys.
 With `RTL_TYPE=7`, Return uses the mission route as its return path: the vehicle joins the route, follows it, and leaves it for a [rally point](../flying/plan_safety_points.md).
 Without a usable rally point it follows the route to the mission landing, or back to the start of the route and then to Home.
 
+The _plan_ is what Return makes on the route from where the vehicle is: where the vehicle joins the route, which part of the route it follows, and the goal.
+
 Like smart rejoin, it needs firmware built with the [mission route cache](#parameters-and-build-configuration) and supports multicopters only.
 With `RTL_TYPE=7` other vehicles return to the closest rally point or Home, as with `RTL_TYPE=0`.
 One VTOL case differs; see [Return Mode](../flight_modes/return.md#rtl_type_7).
 
-Return plans the route from where the vehicle is (steps 1 to 3), then flies it (steps 4 to 7):
+Return makes the plan (steps 1 to 3), then flies it (steps 4 to 7):
 
 1. It selects the _branch-in point_, where the vehicle joins the route.
    This is the same selection as for [smart mission rejoin](#smart-mission-rejoin).
@@ -229,9 +232,9 @@ Return plans the route from where the vehicle is (steps 1 to 3), then flies it (
 
 If the vehicle is already next to the goal, or on the leg from the branch-off point to the goal, it flies straight to the goal; see [Route-Skip Shortcuts](#route-skip-shortcuts).
 
-Before Return starts, it plans every two seconds, also on the ground: the preflight checks and the [distance-aware return failsafe](../config/safety.md#distance-aware-return-failsafe) use that route and its time estimate.
+Before Return starts, it plans every two seconds, also on the ground: the preflight checks and the [distance-aware return failsafe](../config/safety.md#distance-aware-return-failsafe) use that plan and its time estimate.
 When Return starts, also after a pause, it plans again from where the vehicle is.
-During Return it plans again only after an [upload or a new Home](#route-following-uploads), and every two seconds while it has [no route](#route-following-no-route).
+During Return it plans again only after an [upload or a new Home](#route-following-uploads), and every two seconds while it has [no plan](#route-following-no-route).
 The time estimate during Return counts only the legs that are left.
 
 The legs that Return adds to the route are checked against the loaded geofence, not against obstacles.
@@ -241,7 +244,7 @@ See [Geofence Checks](#geofence-checks).
 ### Goals {#route-following-goals}
 
 A usable rally point always wins over the mission landing and Home, even when one of them is closer.
-Rally points are the places planned for a Return.
+Rally points are the places set up for a Return.
 For example, a mission ends with a landing on a tight spot, and a rally point nearby is the alternative if that landing does not go well.
 Return then goes to the rally point, not to the tight spot.
 
@@ -303,12 +306,12 @@ It uses the precision landing setting of that item and does not wait `RTL_LAND_D
 - The current mission item moves along with the route, so a later Mission resume continues from the last route item of the Return.
   Return reports reached items for positions it flies on the route and for touchdown at the uploaded mission landing.
   Touchdown completes Return even when the landing item has auto-continue disabled.
-- Selecting a mission item while Return is active does not change the route.
+- Selecting a mission item while Return is active does not change the plan.
   The next route item Return reaches replaces the selection.
 
-### No Route Available {#route-following-no-route}
+### Without a Plan {#route-following-no-route}
 
-Return has no route when:
+Return has no plan when:
 
 - The vehicle has no global position or no Home position yet: Mission checks the mission only once it has both.
 - No mission is uploaded, or Mission has not checked it against the current geofence yet, or rejected it.
@@ -318,7 +321,7 @@ Return has no route when:
 - No rally point is usable, the mission has no landing, and Home is not used; see [Goals](#route-following-goals).
 - Next to the landing, the straight leg to it crosses the geofence.
 
-Without a route:
+Without a plan:
 
 - Before Return starts, the preflight checks show `No mission route for Return`.
   A switch to Return is denied, and a failsafe that would return lands instead.
@@ -327,28 +330,29 @@ Without a route:
   The mission is not marked finished.
   It does not land there on its own, so configure a [battery failsafe](../config/safety.md#battery-level-failsafe) that lands.
 - While airborne, Return plans again every two seconds, and as soon as an upload is loaded and checked.
-  It continues along the route once one is found.
-  A plan that fails keeps the hold point.
+  It continues once it has a plan.
+  A failed attempt keeps the hold point.
 - A hold that ends within two seconds has no message.
-  If Return still has no route after two seconds, it reports `Return: no mission route, holding`, and `Return: mission route found` once it has a route.
+  If Return still has no plan after two seconds, it reports `Return: no mission route, holding`, and `Return: mission route found` once it has a plan again.
 - After touchdown Return no longer plans.
-- A Return started on the ground stays there, with or without a route, and reports itself complete, as the other return types do.
+- A Return started on the ground stays there, with or without a plan, and reports itself complete, as the other return types do.
   It stays there also if the land detector then reports a takeoff, for example when the vehicle is lifted by hand.
 
 ### Uploads During Return {#route-following-uploads}
 
-An upload of a mission, rally points or a geofence makes the route outdated.
-Return drops the route at once, also when the vehicle is already above the goal: the vehicle brakes and holds as [without a route](#route-following-no-route).
+An upload of a mission, rally points or a geofence makes the plan outdated.
+Return drops the plan at once, also when the vehicle is already above the goal: the vehicle brakes and holds as [without a plan](#route-following-no-route).
 Return plans again from where the vehicle is as soon as the upload is loaded and checked.
 A short mission or a few rally points usually load in well under a second, so the vehicle only slows down.
 An upload in parts, for example a mission, then a geofence, then rally points, can brake the vehicle once for each part.
 An upload during the landing itself does not replan: the vehicle keeps landing.
 An upload during the descent to the wait height still replans.
-A new Home position, for example from `MAV_CMD_DO_SET_HOME`, makes the route outdated in the same way.
+A new Home position, for example from `MAV_CMD_DO_SET_HOME`, makes the plan outdated in the same way.
 There is nothing to load, so Return plans again at once.
 A change of the Home altitude alone does not, for example when PX4 corrects it after takeoff.
 
-After the new plan the vehicle can fly to another goal, wait above the same goal again from the start, or keep holding, for example after a mission clear.
+With the new plan the vehicle can fly to another goal, or wait above the same goal again from the start.
+After a mission clear it has no plan and keeps holding.
 If loading takes longer than two seconds, for example for a geofence with many vertices, Return reports the hold.
 
 ## Geofence Checks {#geofence-checks}
@@ -376,7 +380,7 @@ The same rules apply to the direct flight to a landing within its acceptance rad
 The planner checks the candidates kept by [Point Projection](#point-projection), up to four, once the route has been scanned.
 A candidate that fails is removed before the search margin is applied, so it cannot hide a farther candidate among the four.
 
-If the fence is unavailable or still loading, smart rejoin is skipped with a warning and is not retried during that activation, and Return has [no route](#route-following-no-route) until the fence is ready.
+If the fence is unavailable or still loading, smart rejoin is skipped with a warning and is not retried during that activation, and Return has [no plan](#route-following-no-route) until the fence is ready.
 The planner does not find detours around fences.
 
 ## Vehicle Projection
@@ -468,7 +472,7 @@ Once the goal is selected, the vehicle skips the route in these cases:
 
 The shortcuts never change which goal wins.
 The direct segment must pass the [Geofence Checks](#geofence-checks); if it fails next to a rally point or Home, the vehicle follows the route instead.
-Next to the landing, Return then has no route.
+Next to the landing, Return then has no plan.
 
 ## Point Projection
 
