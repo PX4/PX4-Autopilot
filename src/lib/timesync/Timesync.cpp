@@ -110,18 +110,13 @@ void Timesync::update(const uint64_t now_us, const int64_t remote_timestamp_ns, 
 
 uint64_t Timesync::sync_stamp(uint64_t usec)
 {
-	const hrt_abstime now = hrt_absolute_time();
-
 	// Only return synchronised stamp if we have converged to a good value
 	if (usec != 0 && sync_converged()) {
-		const int64_t stamp = (int64_t)usec + offset();
+		return usec + offset();
 
-		if ((stamp > 0) && ((uint64_t)stamp <= now) && (now - (uint64_t)stamp <= MAX_SYNC_STAMP_AGE)) {
-			return stamp;
-		}
+	} else {
+		return hrt_absolute_time();
 	}
-
-	return now;
 }
 
 /*

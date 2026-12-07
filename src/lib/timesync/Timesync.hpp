@@ -79,7 +79,6 @@ static constexpr uint64_t MAX_RTT_SAMPLE = 10_ms;
 static constexpr uint64_t MAX_DEVIATION_SAMPLE = 100_ms;
 static constexpr uint32_t MAX_CONSECUTIVE_HIGH_RTT = 10;
 static constexpr uint32_t MAX_CONSECUTIVE_HIGH_DEVIATION = 10;
-static constexpr uint64_t MAX_SYNC_STAMP_AGE = 1_s;
 
 class Timesync
 {
@@ -91,8 +90,7 @@ public:
 
 	/**
 	 * Convert remote timestamp to local hrt time (usec)
-	 * Use synchronised time if available, usec is non-zero and the result is neither in the
-	 * future nor older than MAX_SYNC_STAMP_AGE, monotonic boot time otherwise
+	 * Use synchronised time if available and usec is non-zero, monotonic boot time otherwise
 	 */
 	uint64_t sync_stamp(uint64_t usec);
 
