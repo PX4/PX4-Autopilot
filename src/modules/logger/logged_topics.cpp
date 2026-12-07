@@ -34,6 +34,7 @@
 #include "logged_topics.h"
 #include "messages.h"
 
+#include <lib/mathlib/mathlib.h>
 #include <parameters/param.h>
 #include <px4_platform_common/log.h>
 #include <px4_platform_common/px4_config.h>
@@ -45,6 +46,7 @@ using namespace px4::logger;
 
 static constexpr uint8_t kMaxOpticalFlowInstances = 2; // VehicleOpticalFlow::MAX_FLOW_INSTANCES
 static constexpr uint8_t kMaxAuxGlobalPositionInstances = 4; // AuxGlobalPosition::MAX_AGP_IDS
+static constexpr int32_t kMaxEkf2Imus = 4; // EKF2::MAX_NUM_IMUS
 
 void LoggedTopics::add_default_topics()
 {
@@ -352,8 +354,14 @@ void LoggedTopics::add_debug_topics()
 
 void LoggedTopics::add_estimator_replay_topics()
 {
+	const uint8_t ekf2_imu_instances = configured_ekf2_imu_instances();
+
 	// for estimator replay (need to be at full rate)
-	add_topic("ekf2_timestamps");
+	add_topic_multi("ekf2_timestamps", 0, ekf2_imu_instances);
+
+	if (ekf2_imu_instances > 1) {
+		add_topic_multi("vehicle_imu", 0, ekf2_imu_instances);
+	}
 
 	// current EKF2 subscriptions
 	add_topic("airspeed");
@@ -371,7 +379,23 @@ void LoggedTopics::add_estimator_replay_topics()
 	add_topic("ranging_beacon");
 	add_topic_multi("aux_global_position", 0, kMaxAuxGlobalPositionInstances);
 	add_topic_multi("distance_sensor", 0, 4);
-	add_topic("estimator_fusion_control", 200);
+	add_topic_multi("estimator_fusion_control", 200, ekf2_imu_instances);
+}
+
+uint8_t LoggedTopics::configured_ekf2_imu_instances()
+{
+	int32_t sens_imu_mode = 1;
+	param_get(param_find("SENS_IMU_MODE"), &sens_imu_mode);
+
+	// modes in which ekf2 runs one instance per IMU
+	if (sens_imu_mode != 0 && sens_imu_mode != 3) {
+		return 1;
+	}
+
+	int32_t ekf2_multi_imu = 1;
+	param_get(param_find("EKF2_MULTI_IMU"), &ekf2_multi_imu);
+
+	return math::constrain(ekf2_multi_imu, (int32_t)1, kMaxEkf2Imus);
 }
 
 void LoggedTopics::add_thermal_calibration_topics()
