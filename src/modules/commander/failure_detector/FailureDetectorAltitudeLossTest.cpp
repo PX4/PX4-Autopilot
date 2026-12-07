@@ -94,7 +94,7 @@ public:
 		control_mode.flag_control_attitude_enabled = true;
 		control_mode.flag_control_altitude_enabled = true;
 
-		_fd.update(status, control_mode);
+		_fd.update(status, control_mode, vehicle_land_detected_s{});
 
 		return _fd.getStatus().flags.alt;
 	}

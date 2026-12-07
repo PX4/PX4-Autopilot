@@ -104,7 +104,7 @@ public:
 		vehicle_control_mode_s control_mode{};
 		control_mode.flag_control_attitude_enabled = attitude_control;
 
-		_fd.update(_status, control_mode);
+		_fd.update(_status, control_mode, vehicle_land_detected_s{});
 		return _fd.getStatus().flags.tilt;
 	}
 

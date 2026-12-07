@@ -91,7 +91,8 @@ public:
 	FailureDetector(ModuleParams *parent);
 	~FailureDetector() = default;
 
-	bool update(const vehicle_status_s &vehicle_status, const vehicle_control_mode_s &vehicle_control_mode);
+	bool update(const vehicle_status_s &vehicle_status, const vehicle_control_mode_s &vehicle_control_mode,
+		    const vehicle_land_detected_s &vehicle_land_detected);
 	const failure_detector_status_u &getStatus() const { return _failure_detector_status; }
 
 	void publishStatus(bool esc_arm_status, uint16_t motor_failure_mask);
@@ -100,7 +101,7 @@ private:
 	void updateAttitudeStatus(const vehicle_status_s &vehicle_status);
 	void updateAltitudeStatus(const vehicle_status_s &vehicle_status,
 				  const vehicle_control_mode_s &vehicle_control_mode);
-	void updateRateTrackingStatus(const vehicle_status_s &vehicle_status);
+	void updateRateTrackingStatus(const vehicle_status_s &vehicle_status, const vehicle_land_detected_s &vehicle_land_detected);
 	void updateExternalAtsStatus();
 	void updateImbalancedPropStatus();
 
@@ -112,7 +113,8 @@ private:
 	hrt_abstime _vtol_skipped_back_transition_timestamp{0}; // last switch to multicopter without back-transition, e.g. quad-chute
 	systemlib::Hysteresis _alt_loss_hysteresis{false};
 	systemlib::Hysteresis _rate_failure_hysteresis{false};
-	float _rate_tracking_error{0.f}; // [rad/s]
+
+	float _rate_tracking_error{0.f}; // [rad/s] roll and pitch rate error of the rate tracking check
 	systemlib::Hysteresis _ext_ats_failure_hysteresis{false};
 
 	float _alt_loss_ref_z{NAN}; // ratcheting NED-z reference for altitude loss detection
@@ -120,8 +122,6 @@ private:
 	hrt_abstime _alt_loss_timestamp_prev{0}; // used to integrate the commanded vertical velocity
 	static constexpr hrt_abstime kAltLossSetpointTimeout{500_ms}; // commanded descent is ignored when older
 	static constexpr float kAltLossDescentRateMargin{2.f}; // [m/s] tolerated descent faster than commanded
-
-	static constexpr hrt_abstime kRateSetpointTimeout{100_ms}; // rate tracking is not checked against an older setpoint
 
 	static constexpr hrt_abstime _imbalanced_prop_lpf_time_constant{5_s};
 	AlphaFilter<float> _imbalanced_prop_lpf{};
@@ -135,7 +135,6 @@ private:
 	uORB::Subscription _vehicle_local_position_setpoint_sub{ORB_ID(vehicle_local_position_setpoint)};
 	uORB::Subscription _vehicle_rates_setpoint_sub{ORB_ID(vehicle_rates_setpoint)};
 	uORB::Subscription _vehicle_angular_velocity_sub{ORB_ID(vehicle_angular_velocity)};
-	uORB::Subscription _vehicle_land_detected_sub{ORB_ID(vehicle_land_detected)};
 	uORB::Subscription _pwm_input_sub{ORB_ID(pwm_input)};
 	uORB::Subscription _sensor_selection_sub{ORB_ID(sensor_selection)};
 	uORB::Subscription _vehicle_imu_status_sub{ORB_ID(vehicle_imu_status)};
