@@ -230,7 +230,7 @@ Return makes the plan (steps 1 to 3), then flies it (steps 4 to 7):
 7. It lands at the goal, or holds above it.
    See [Landing](#route-following-landing).
 
-If the vehicle is already next to the goal, or on the leg from the branch-off point to the goal, it flies straight to the goal; see [Route-Skip Shortcuts](#route-skip-shortcuts).
+If the vehicle is already next to the goal, or on the leg from the branch-off point to it, it can fly straight to the goal; see [Route-Skip Shortcuts](#route-skip-shortcuts).
 
 Before Return starts, it plans every two seconds, also on the ground: the preflight checks and the [distance-aware return failsafe](../config/safety.md#distance-aware-return-failsafe) use that plan and its time estimate.
 When Return starts, also after a pause, it plans again from where the vehicle is.
@@ -258,7 +258,7 @@ A rally point is not used if:
 Without a usable rally point, the goal is the mission landing or Home, whichever is the shorter flight from the branch-in point.
 
 The route starts at the first position item of the mission, usually the `TAKEOFF` item.
-To Home, the vehicle follows the route back to that item and leaves the route there.
+To Home, the vehicle follows the route back to that item and leaves the route there: that item is the branch-off point for Home.
 This is the same path as with `RTL_TYPE=2` and `4`.
 Mission climbs where the vehicle took off and then flies to the `TAKEOFF` item, so that item can be far from Home, for example over water.
 The flight to Home includes the leg from the first position item to Home.
@@ -461,18 +461,36 @@ This keeps a Return from entering a loop just to reach a branch-off point.
 
 ## Route-Skip Shortcuts {#route-skip-shortcuts}
 
-Once the goal is selected, the vehicle skips the route in these cases:
+Following the route can take the vehicle away from a goal that it has almost reached, and then back.
+A shortcut avoids that: the vehicle flies straight to the goal from where it is, at its current altitude.
+A shortcut only changes how the vehicle gets to the goal, not which goal Return selects.
 
-- **Next to the rally point or Home**: within [NAV_ACC_RAD](../advanced_config/parameter_reference.md#NAV_ACC_RAD) of it, the vehicle flies straight to it.
-  Example: with Home as the goal, a Return during the takeoff climb lands at Home.
-- **On the branch-off leg**: within NAV_ACC_RAD of the leg from the branch-off point to the goal and at the branch-off altitude, the vehicle continues straight to the goal.
-  Example: with Home as the goal, a Return on the way from Home to a distant `TAKEOFF` item turns back to Home.
-- **Above the landing item**: within NAV_ACC_RAD of the landing, when it is the first item to fly, the vehicle flies straight to it at its current altitude.
-  A landing that was paused during its descent continues there.
+When Return plans, it first selects the goal.
+Then it takes a shortcut in three cases:
 
-The shortcuts never change which goal wins.
-The direct segment must pass the [Geofence Checks](#geofence-checks); if it fails next to a rally point or Home, the vehicle follows the route instead.
-Next to the landing, Return then has no plan.
+- **Next to a rally point or Home**: the goal is a rally point or Home, and the vehicle is within [NAV_ACC_RAD](../advanced_config/parameter_reference.md#NAV_ACC_RAD) of it, at any altitude.
+  Example with Home as the goal: a Return during the takeoff climb above Home lands at Home, without first flying to the altitude of the `TAKEOFF` item.
+- **On the leg to a rally point or Home**: the goal is a rally point or Home, the vehicle is within `NAV_ACC_RAD` of the leg from the branch-off point to the goal, and within [NAV_MC_ALT_RAD](../advanced_config/parameter_reference.md#NAV_MC_ALT_RAD) of the altitude of that leg.
+  Example with Home as the goal: a Return on the way from Home to a distant `TAKEOFF` item turns back to Home, without flying to the item first.
+- **Next to the mission landing**: the goal is the mission landing, Return would continue with the landing item, and the vehicle is within `NAV_ACC_RAD` of it, at any altitude.
+  Example with the mission landing as the goal: a Return during the descent onto the landing item continues the descent, without climbing back to the approach altitude.
+
+Return looks for a shortcut only when it plans, not while it flies the plan.
+Example with Home as the goal: the vehicle does not stop where the route back to the `TAKEOFF` item passes over Home.
+
+Only the leg shortcut checks the altitude:
+
+- Next to the goal, the vehicle does not climb back to the route: it descends, or waits at its altitude; see [Landing](#route-following-landing).
+  Example: after landing at a rally point, the vehicle takes off again and climbs above it.
+  A Return that selects that rally point again lands there without first climbing back to the route.
+- On the leg, the shortcut flies level at the vehicle's altitude.
+  That altitude must already be the one planned for the leg; see [Altitude](#route-following-altitude).
+  Otherwise the vehicle follows the route.
+  Example: the leg to a rally point on a hill is flown `RTL_DESCEND_ALT` above the rally point, and a vehicle lower on that leg could hit the hill.
+
+The direct flight must pass the [Geofence Checks](#geofence-checks).
+If it fails next to a rally point or Home, or on the leg, the vehicle follows the route instead.
+Next to the mission landing the direct flight is the only way to it, so Return then has no plan.
 
 ## Point Projection
 
