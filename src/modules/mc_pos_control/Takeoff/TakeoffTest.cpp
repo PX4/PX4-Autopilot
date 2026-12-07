@@ -77,3 +77,31 @@ TEST(TakeoffTest, RegularTakeoffRamp)
 	takeoff.updateTakeoffState(true, false, true, 1.f, false, 6500_ms);
 	EXPECT_EQ(takeoff.getTakeoffState(), TakeoffState::flight);
 }
+
+TEST(TakeoffTest, SpoolupHonoredAfterArmingInManualMode)
+{
+	TakeoffHandling takeoff;
+	takeoff.setSpoolupTime(1.f);
+	takeoff.setTakeoffRampTime(2.f);
+	takeoff.generateInitialRampValue(CONSTANTS_ONE_G / 0.5f);
+
+	// disarmed, landed (skip_takeoff = !landed = false)
+	takeoff.updateTakeoffState(false, true, false, 1.f, false, 0);
+	EXPECT_EQ(takeoff.getTakeoffState(), TakeoffState::disarmed);
+
+	// armed in a manual mode while landed: must enter spoolup, NOT jump straight to flight
+	takeoff.updateTakeoffState(true, true, false, 1.f, false, 100_ms);
+	EXPECT_EQ(takeoff.getTakeoffState(), TakeoffState::spoolup);
+
+	// still in the manual mode on the ground, before the spoolup time elapsed
+	takeoff.updateTakeoffState(true, true, false, 1.f, false, 600_ms);
+	EXPECT_EQ(takeoff.getTakeoffState(), TakeoffState::spoolup);
+
+	// auto takeoff commanded (want_takeoff) before the spoolup time passed: stays in spoolup
+	takeoff.updateTakeoffState(true, true, true, 1.f, false, 700_ms);
+	EXPECT_EQ(takeoff.getTakeoffState(), TakeoffState::spoolup);
+
+	// spoolup time passed: now the ramp is allowed to start
+	takeoff.updateTakeoffState(true, true, true, 1.f, false, 1200_ms);
+	EXPECT_EQ(takeoff.getTakeoffState(), TakeoffState::rampup);
+}
