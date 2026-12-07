@@ -39,7 +39,7 @@ namespace tailsitter_hover
 {
 
 inline matrix::Vector3f selectGains(matrix::Vector3f fixed_wing, bool hover, float hover_yaw, float hover_pitch,
-                                    float minimum_gain)
+				    float minimum_gain)
 {
 	if (hover) {
 		// The controller operates in airplane axes. Hover yaw maps to airplane roll.

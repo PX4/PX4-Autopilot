@@ -96,17 +96,17 @@ FixedwingRateControl::parameters_update()
 void FixedwingRateControl::updateRateGains()
 {
 	const Vector3f rate_p = tailsitter_hover::selectGains(
-		Vector3f(_param_fw_rr_p.get(), _param_fw_pr_p.get(), _param_fw_yr_p.get()),
-		_tailsitter_hover, _param_fw_hov_y_p.get(), _param_fw_hov_p_p.get(), 0.f);
+					Vector3f(_param_fw_rr_p.get(), _param_fw_pr_p.get(), _param_fw_yr_p.get()),
+					_tailsitter_hover, _param_fw_hov_y_p.get(), _param_fw_hov_p_p.get(), 0.f);
 	const Vector3f rate_d = tailsitter_hover::selectGains(
-		Vector3f(_param_fw_rr_d.get(), _param_fw_pr_d.get(), _param_fw_yr_d.get()),
-		_tailsitter_hover, _param_fw_hov_y_d.get(), _param_fw_hov_p_d.get(), 0.f);
+					Vector3f(_param_fw_rr_d.get(), _param_fw_pr_d.get(), _param_fw_yr_d.get()),
+					_tailsitter_hover, _param_fw_hov_y_d.get(), _param_fw_hov_p_d.get(), 0.f);
 	const Vector3f rate_i(_param_fw_rr_i.get(), _param_fw_pr_i.get(), _param_fw_yr_i.get());
 	_rate_control.setPidGains(rate_p, rate_i, rate_d);
 
 	_rate_ff = tailsitter_hover::selectGains(
-		Vector3f(_param_fw_rr_ff.get(), _param_fw_pr_ff.get(), _param_fw_yr_ff.get()),
-		_tailsitter_hover, _param_fw_hov_y_ff.get(), _param_fw_hov_p_ff.get(), -10.f);
+			   Vector3f(_param_fw_rr_ff.get(), _param_fw_pr_ff.get(), _param_fw_yr_ff.get()),
+			   _tailsitter_hover, _param_fw_hov_y_ff.get(), _param_fw_hov_p_ff.get(), -10.f);
 }
 
 void
@@ -285,7 +285,7 @@ void FixedwingRateControl::Run()
 		// vehicle status update must be before the vehicle_control_mode poll, otherwise rate sp are not published during whole transition
 		_vehicle_status_sub.update(&_vehicle_status);
 		const bool tailsitter_hover = _vehicle_status.is_vtol_tailsitter && !_vehicle_status.in_transition_mode
-					     && _vehicle_status.vehicle_type == vehicle_status_s::VEHICLE_TYPE_ROTARY_WING;
+					      && _vehicle_status.vehicle_type == vehicle_status_s::VEHICLE_TYPE_ROTARY_WING;
 
 		if (tailsitter_hover != _tailsitter_hover) {
 			_tailsitter_hover = tailsitter_hover;
