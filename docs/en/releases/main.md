@@ -248,6 +248,10 @@ Please continue reading for [upgrade instructions](#upgrade-guide).
 - Added smart mission rejoin for multicopters ([MIS_ROUTE_JOIN](../advanced_config/parameter_reference.md#MIS_ROUTE_JOIN), off by default): starting or resuming Mission in flight joins the uploaded route near the vehicle instead of flying back to the current mission item.
   It needs firmware built with the mission route cache; SITL builds include it.
   See [Smart Mission Rejoin](../flight_modes_mc/mission.md#smart-mission-rejoin).
+- During an automatic landing ([Land](../flight_modes_mc/land.md) mode, and the landing of Return and Mission) the descent speed now only decreases.
+  The slowdown between [MPC_LAND_ALT1](../advanced_config/parameter_reference.md#MPC_LAND_ALT1) and [MPC_LAND_ALT2](../advanced_config/parameter_reference.md#MPC_LAND_ALT2) uses the distance sensor when it is valid and the altitude above Home otherwise.
+  When the two disagreed, the descent sped up again whenever the source changed: when the distance sensor came into range below a Home that was higher than the landing spot, or when the distance sensor dropped out close to the ground above a Home that was lower.
+  The limit resets when a new landing starts, and stick nudging can still change the descent speed. ([PX4-Autopilot#30213](https://github.com/PX4/PX4-Autopilot/pull/30213))
 
 ### VTOL
 
