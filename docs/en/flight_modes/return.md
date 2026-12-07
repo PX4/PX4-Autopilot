@@ -316,8 +316,8 @@ If a [contingency geofence margin](../config/safety.md#contingency-geofence) is 
 - The size of geofence that can be handled is limited by [GF_AVOID_NODES](../advanced_config/parameter_reference.md#GF_AVOID_NODES) (default 100, maximum 200, reboot required).
   Each circle counts as 8 nodes, and each polygon counts as its number of vertices plus extra nodes for sharp corners.
   If the geofence needs more nodes than configured, the autopilot falls back to a direct path as described above.
-  Setting the parameter to 0 disables shortest-path avoidance.
-  [Route-following return](#rtl_type_7) checks its legs against the geofence independently of this setting.
+  Setting the parameter to 0 disables geofence awareness in Return entirely.
+  The exception is [route-following return](#rtl_type_7), which checks its legs against the geofence independently of this setting.
 - The autopilot does not check at upload time whether every part of the allowed area is still reachable once the [safety margin](#shortest-path-calculation) has been applied.
   A region can be "cut off" by the margin — for example where several exclusion zones overlap — without any error being reported when the geofence is uploaded.
   The error is only reported when a return is triggered and no feasible path can be found, at which point the vehicle falls back to flying directly to the destination.
@@ -345,7 +345,7 @@ For most [return types](#return_types) a vehicle will ascend to a _minimum safe 
 ::: info
 One exception is when executing a [mission path return](#rtl_type_2) from _within a mission_.
 In this case the vehicle follows mission waypoints, which we assume are planned to avoid any obstacles.
-Another is [route-following return](#rtl_type_7): a multicopter flies at the altitude of the mission route, also when Return starts outside Mission mode.
+Another is [route-following return](#rtl_type_7): the mission route sets the altitude, also when Return starts outside Mission mode.
 :::
 
 The return altitude for a fixed-wing vehicle or a VTOL in fixed-wing mode is configured using the parameter [RTL_RETURN_ALT](#RTL_RETURN_ALT) (does not use the code described in the next paragraph).
