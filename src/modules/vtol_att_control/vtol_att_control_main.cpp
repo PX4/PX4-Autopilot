@@ -425,18 +425,8 @@ VtolAttitudeControl::Run()
 		// check in which mode we are in and call mode specific functions
 		switch (_vtol_type->get_mode()) {
 		case mode::TRANSITION_TO_FW:
-
-			// vehicle is doing a transition to FW
-			if (mc_att_sp_updated || fw_att_sp_updated) {
-				_vtol_type->update_transition_state();
-				_vehicle_attitude_sp_pub.publish(_vehicle_attitude_sp);
-			}
-
-			break;
-
 		case mode::TRANSITION_TO_MC:
 
-			// vehicle is doing a transition to MC
 			if (mc_att_sp_updated || fw_att_sp_updated) {
 				_vtol_type->update_transition_state();
 				_vehicle_attitude_sp_pub.publish(_vehicle_attitude_sp);
@@ -446,7 +436,6 @@ VtolAttitudeControl::Run()
 
 		case mode::ROTARY_WING:
 
-			// vehicle is in rotary wing mode
 			if (mc_att_sp_updated) {
 				_vtol_type->update_mc_state();
 				_vehicle_attitude_sp_pub.publish(_vehicle_attitude_sp);
@@ -456,7 +445,6 @@ VtolAttitudeControl::Run()
 
 		case mode::FIXED_WING:
 
-			// vehicle is in fw mode
 			if (fw_att_sp_updated) {
 				_vtol_type->update_fw_state();
 				_vehicle_attitude_sp_pub.publish(_vehicle_attitude_sp);
