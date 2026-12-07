@@ -48,7 +48,8 @@ FailureDetector::FailureDetector(ModuleParams *parent) :
 {
 }
 
-bool FailureDetector::update(const vehicle_status_s &vehicle_status, const vehicle_control_mode_s &vehicle_control_mode)
+bool FailureDetector::update(const vehicle_status_s &vehicle_status, const vehicle_control_mode_s &vehicle_control_mode,
+			     const vehicle_land_detected_s &vehicle_land_detected)
 {
 	if (_failure_injection_config.update()) {
 		_injected_motor_masks = failure_injection::process_motor(_failure_injection_config);
@@ -59,7 +60,7 @@ bool FailureDetector::update(const vehicle_status_s &vehicle_status, const vehic
 	if (vehicle_control_mode.flag_control_attitude_enabled) {
 		updateAttitudeStatus(vehicle_status);
 		updateAltitudeStatus(vehicle_status, vehicle_control_mode);
-		updateRateTrackingStatus(vehicle_status);
+		updateRateTrackingStatus(vehicle_status, vehicle_land_detected);
 
 		if (_param_fd_ext_ats_en.get()) {
 			updateExternalAtsStatus();
@@ -242,18 +243,16 @@ void FailureDetector::updateAltitudeStatus(const vehicle_status_s &vehicle_statu
 	_failure_detector_status.flags.alt = _alt_loss_hysteresis.get_state();
 }
 
-void FailureDetector::updateRateTrackingStatus(const vehicle_status_s &vehicle_status)
+void FailureDetector::updateRateTrackingStatus(const vehicle_status_s &vehicle_status, const vehicle_land_detected_s &vehicle_land_detected)
 {
 	const float threshold = math::radians(_param_fd_rate_err.get());
 	const hrt_abstime now = hrt_absolute_time();
 	vehicle_angular_velocity_s angular_velocity;
-	vehicle_land_detected_s land_detected{};
-	_vehicle_land_detected_sub.copy(&land_detected);
 
 	// Not checked on the ground, where the vehicle is not expected to follow e.g. stick input, and not in a
 	// VTOL transition, where the rate setpoint comes from the fixed-wing controller.
 	if (threshold < FLT_EPSILON || vehicle_status.vehicle_type != vehicle_status_s::VEHICLE_TYPE_ROTARY_WING
-	    || vehicle_status.in_transition_mode || land_detected.landed) {
+	    || vehicle_status.in_transition_mode || vehicle_land_detected.landed) {
 		_rate_failure_hysteresis.set_state_and_update(false, now);
 		_rate_tracking_error = 0.f;
 
@@ -264,11 +263,11 @@ void FailureDetector::updateRateTrackingStatus(const vehicle_status_s &vehicle_s
 		// roll and pitch only: yaw has the least control authority and is given up first, e.g. after a motor failure
 		_rate_tracking_error = matrix::Vector2f(rates_setpoint.roll - angular_velocity.xyz[0],
 							rates_setpoint.pitch - angular_velocity.xyz[1]).norm();
-		const bool setpoint_fresh = now < rates_setpoint.timestamp + kRateSetpointTimeout;
+		const bool setpoint_fresh = now < rates_setpoint.timestamp + 100_ms;
+		const bool rate_failure = setpoint_fresh && PX4_ISFINITE(_rate_tracking_error) && (_rate_tracking_error > threshold);
 
 		_rate_failure_hysteresis.set_hysteresis_time_from(false, (hrt_abstime)(1_s * _param_fd_rate_err_t.get()));
-		_rate_failure_hysteresis.set_state_and_update(setpoint_fresh && PX4_ISFINITE(_rate_tracking_error)
-				&& _rate_tracking_error > threshold, now);
+		_rate_failure_hysteresis.set_state_and_update(rate_failure, now);
 	}
 
 	_failure_detector_status.flags.rate = _rate_failure_hysteresis.get_state();

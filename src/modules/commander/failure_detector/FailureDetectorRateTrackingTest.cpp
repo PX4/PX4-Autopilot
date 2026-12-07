@@ -92,9 +92,7 @@ public:
 		}
 
 		vehicle_land_detected_s land_detected{};
-		land_detected.timestamp = hrt_absolute_time();
 		land_detected.landed = _landed;
-		_land_detected_pub.publish(land_detected);
 
 		vehicle_status_s status{};
 		status.vehicle_type = vehicle_type;
@@ -103,7 +101,7 @@ public:
 		vehicle_control_mode_s control_mode{};
 		control_mode.flag_control_attitude_enabled = attitude_enabled;
 
-		_fd->update(status, control_mode);
+		_fd->update(status, control_mode, land_detected);
 
 		_ever_triggered |= _fd->getStatus().flags.rate;
 
@@ -144,7 +142,6 @@ private:
 
 	uORB::Publication<vehicle_rates_setpoint_s> _rates_sp_pub{ORB_ID(vehicle_rates_setpoint)};
 	uORB::Publication<vehicle_angular_velocity_s> _angular_velocity_pub{ORB_ID(vehicle_angular_velocity)};
-	uORB::Publication<vehicle_land_detected_s> _land_detected_pub{ORB_ID(vehicle_land_detected)};
 	uORB::Subscription _status_sub{ORB_ID(failure_detector_status)};
 };
 
