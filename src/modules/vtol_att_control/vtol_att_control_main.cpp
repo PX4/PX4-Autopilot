@@ -425,9 +425,8 @@ VtolAttitudeControl::Run()
 		// check in which mode we are in and call mode specific functions
 		switch (_vtol_type->get_mode()) {
 		case mode::TRANSITION_TO_FW:
-			// vehicle is doing a transition to FW
-			_vtol_vehicle_status.vehicle_vtol_state = vtol_vehicle_status_s::VEHICLE_VTOL_STATE_TRANSITION_TO_FW;
 
+			// vehicle is doing a transition to FW
 			if (mc_att_sp_updated || fw_att_sp_updated) {
 				_vtol_type->update_transition_state();
 				_vehicle_attitude_sp_pub.publish(_vehicle_attitude_sp);
@@ -436,9 +435,8 @@ VtolAttitudeControl::Run()
 			break;
 
 		case mode::TRANSITION_TO_MC:
-			// vehicle is doing a transition to MC
-			_vtol_vehicle_status.vehicle_vtol_state = vtol_vehicle_status_s::VEHICLE_VTOL_STATE_TRANSITION_TO_MC;
 
+			// vehicle is doing a transition to MC
 			if (mc_att_sp_updated || fw_att_sp_updated) {
 				_vtol_type->update_transition_state();
 				_vehicle_attitude_sp_pub.publish(_vehicle_attitude_sp);
@@ -447,9 +445,8 @@ VtolAttitudeControl::Run()
 			break;
 
 		case mode::ROTARY_WING:
-			// vehicle is in rotary wing mode
-			_vtol_vehicle_status.vehicle_vtol_state = vtol_vehicle_status_s::VEHICLE_VTOL_STATE_MC;
 
+			// vehicle is in rotary wing mode
 			if (mc_att_sp_updated) {
 				_vtol_type->update_mc_state();
 				_vehicle_attitude_sp_pub.publish(_vehicle_attitude_sp);
@@ -458,9 +455,8 @@ VtolAttitudeControl::Run()
 			break;
 
 		case mode::FIXED_WING:
-			// vehicle is in fw mode
-			_vtol_vehicle_status.vehicle_vtol_state = vtol_vehicle_status_s::VEHICLE_VTOL_STATE_FW;
 
+			// vehicle is in fw mode
 			if (fw_att_sp_updated) {
 				_vtol_type->update_fw_state();
 				_vehicle_attitude_sp_pub.publish(_vehicle_attitude_sp);
@@ -476,13 +472,11 @@ VtolAttitudeControl::Run()
 		_vehicle_torque_setpoint0_pub.publish(_torque_setpoint_0);
 		_vehicle_torque_setpoint1_pub.publish(_torque_setpoint_1);
 
-		// Prevent race condition: after a quadchute, a vehicle is necessarily in MC state
-		if (is_quadchute_active()) {
-			_vtol_vehicle_status.vehicle_vtol_state = vtol_vehicle_status_s::VEHICLE_VTOL_STATE_MC;
-		}
-		_vtol_vehicle_status.fixed_wing_system_failure = is_fixed_wing_system_failure();
-
 		// Advertise/publish vtol vehicle status -- immediately if changed, otherwise at 1 Hz
+		_vtol_vehicle_status.fixed_wing_system_failure = is_fixed_wing_system_failure();
+		_vtol_vehicle_status.vehicle_vtol_state = is_quadchute_active() ?
+				vtol_vehicle_status_s::VEHICLE_VTOL_STATE_MC : static_cast<uint8_t>(_vtol_type->get_mode());
+
 		const bool vtol_vehicle_status_changed =
 			(_vtol_vehicle_status.vehicle_vtol_state != _prev_published_vtol_vehicle_status.vehicle_vtol_state) ||
 			(_vtol_vehicle_status.fixed_wing_system_failure != _prev_published_vtol_vehicle_status.fixed_wing_system_failure);
