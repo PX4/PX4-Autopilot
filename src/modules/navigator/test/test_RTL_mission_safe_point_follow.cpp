@@ -1687,6 +1687,73 @@ INSTANTIATE_TEST_SUITE_P(
 	return std::string(param_info.param.test_name);
 });
 
+// WHY: Home can be a goal, and it can move during Return. Example: MAV_CMD_DO_SET_HOME.
+// WHAT: a new Home replans at once, like an upload, and Return flies to the new Home.
+TEST_F(RtlRouteReturnTest, NewHomeDuringTheRouteReplans)
+{
+	moveTo(60.f, 0.f, kRouteAlt);
+	const mission_s mission = loadRoute(squareMission(), {}, 1);
+	_rtl.run(true);
+	reachStep();
+	ASSERT_EQ(_rtl.follower().plan().goal_type, mission_route::GoalType::kHome);
+	ASSERT_EQ(FollowerPeer::workItem(_rtl.follower()), WorkItemType::WORK_ITEM_TYPE_BRANCH_OFF);
+
+	// WHEN: Home moves 50 m west, published as commander does
+	const mission_route::Position new_home = makePositionFromOffset(kBaseLat, kBaseLon, 0.f, -50.f, kHomeAlt);
+	home_position_s home = *_navigator.get_home_position();
+	home.lat = new_home.lat;
+	home.lon = new_home.lon;
+	home.update_count++;
+	_home_pub.publish(home);
+	*_navigator.get_home_position() = home;
+	_rtl.run(true);
+
+	// THEN: Return starts again, to the new Home
+	const mission_route::RtlRoutePlan &plan = _rtl.follower().plan();
+	ASSERT_TRUE(plan.valid());
+	EXPECT_EQ(plan.goal_type, mission_route::GoalType::kHome);
+	EXPECT_NEAR(plan.goal_position.lat, new_home.lat, 1e-7);
+	EXPECT_NEAR(plan.goal_position.lon, new_home.lon, 1e-7);
+	EXPECT_EQ(FollowerPeer::workItem(_rtl.follower()), WorkItemType::WORK_ITEM_TYPE_JOIN_ROUTE);
+	EXPECT_TRUE(_rtl.follower().plannedOn(mission));
+}
+
+// WHY: commander corrects the Home altitude after takeoff and keeps its position. On a relative-altitude mission a
+// replan would put the leg 1.5 m above the vehicle: it would climb and fly back to the route.
+// WHAT: an altitude-only Home update on the leg to Home keeps the plan, and the vehicle flies on to Home.
+TEST_F(RtlRouteReturnTest, HomeAltitudeCorrectionKeepsThePlan)
+{
+	std::vector<mission_item_s> items = squareMission();
+
+	for (mission_item_s &item : items) {
+		item.altitude -= kHomeAlt;
+		item.altitude_is_relative = true;
+		item.frame = NAV_FRAME_GLOBAL_RELATIVE_ALT;
+	}
+
+	publishHomePosition(makePositionFromOffset(kBaseLat, kBaseLon, 0.f, -100.f, kHomeAlt));
+	moveTo(60.f, 0.f, kRouteAlt);
+	const mission_s mission = loadRoute(items, {}, 1);
+	_rtl.run(true);
+	reachStep();
+	reachStep();
+	ASSERT_EQ(FollowerPeer::workItem(_rtl.follower()), WorkItemType::WORK_ITEM_TYPE_MOVE_TO_LAND);
+	moveTo(0.f, -50.f, kRouteAlt);
+	_rtl.run(true);
+
+	// WHEN: commander corrects the Home altitude by 1.5 m
+	home_position_s home = *_navigator.get_home_position();
+	home.alt += 1.5f;
+	home.update_count++;
+	_home_pub.publish(home);
+	*_navigator.get_home_position() = home;
+	_rtl.run(true);
+
+	// THEN: no replan, the vehicle flies on to Home
+	EXPECT_EQ(FollowerPeer::workItem(_rtl.follower()), WorkItemType::WORK_ITEM_TYPE_MOVE_TO_LAND);
+	EXPECT_TRUE(_rtl.follower().plannedOn(mission));
+}
+
 class RtlRouteLoadingTest : public RtlRouteReturnTest, public ::testing::WithParamInterface<HoldCase> {};
 
 // WHY: an upload makes the route outdated at once, and is loaded and checked within moments. Return holds only for

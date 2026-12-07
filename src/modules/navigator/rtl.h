@@ -215,8 +215,8 @@ private:
 	void selectRoute(ReturnSelection &selection);
 
 	/**
-	 * While Return follows the route: plan again at once after a mission, rally point or fence upload, and without a
-	 * route every 2 s and once an upload is loaded. A hold that a retry does not end is reported.
+	 * While Return follows the route: plan again at once after a mission, rally point or fence upload or a new Home,
+	 * and without a route every 2 s and once an upload is loaded. A hold that a retry does not end is reported.
 	 */
 	void updateRoute();
 

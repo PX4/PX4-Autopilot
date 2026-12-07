@@ -78,7 +78,7 @@ public:
 	/** Why the last planRoute() found no route. kNone without a plan: an input was not ready. */
 	mission_route::FailureReason planFailure() const { return _plan_failure; }
 
-	/** The route was planned on this mission, these rally points and this fence. */
+	/** The route was planned on this mission, these rally points, this fence and this Home position. */
 	bool plannedOn(const mission_s &mission) const;
 
 	/** Mission has checked this mission against its fence, and the fence, items and rally points are loaded. */
@@ -131,6 +131,8 @@ private:
 
 	mission_route::RtlRoutePlan _plan{};
 	mission_route::FailureReason _plan_failure{mission_route::FailureReason::kNone};
+	matrix::Vector2d _planned_home_lat_lon{}; ///< Home at the plan, in degrees. Example: DO_SET_HOME elsewhere outdates it.
+
 	RtlTimeEstimator _rtl_time_estimator;
 
 	DEFINE_PARAMETERS_CUSTOM_PARENT(

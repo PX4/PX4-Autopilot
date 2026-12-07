@@ -306,7 +306,7 @@ It uses the precision landing setting of that item and does not wait `RTL_LAND_D
   The preflight checks and the [distance-aware return failsafe](../config/safety.md#distance-aware-return-failsafe) use this plan and its time estimate.
 - When Return starts, also after a pause: from where the vehicle is.
   If Return is paused during the wait above the goal, the vehicle waits the whole delay again.
-- During Return: only after an [upload](#route-following-uploads), and every two seconds [without a route](#route-following-no-route).
+- During Return: only after an [upload](#route-following-uploads) or a new Home, and every two seconds [without a route](#route-following-no-route).
 
 During Return the time estimate counts the legs that are left.
 
@@ -348,6 +348,9 @@ A short mission or a few rally points usually load in well under a second, so th
 An upload in parts, for example a mission, then a geofence, then rally points, can brake the vehicle once for each part.
 An upload during the landing itself does not replan: the vehicle keeps landing.
 An upload during the descent to the wait height still replans.
+A new Home position, for example from `MAV_CMD_DO_SET_HOME`, makes the route outdated in the same way.
+There is nothing to load, so Return plans again at once.
+A change of the Home altitude alone does not, for example when PX4 corrects it after takeoff.
 
 After the new plan the vehicle can fly to another goal, wait above the same goal again from the start, or keep holding, for example after a mission clear.
 If loading takes longer than two seconds, for example for a geofence with many vertices, Return reports the hold.
