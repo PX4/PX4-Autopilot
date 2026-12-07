@@ -25,20 +25,8 @@ footers. Disclose AI assistance as the last line of the PR body, italicized:
 4. PR **title:** `type(scope): description` — under 72 chars, covers the
    overall change across all commits. If a maintainer squash-merges the PR,
    this becomes the commit message.
-5. PR **body:** as short as it can be while still landing the point — a
-   reviewer should take it in at a glance, and a long description is one
-   nobody reads. Sections, in order: `## Summary`, `## Problem`,
-   `## Solution`, a sentence or two each. Do not restate the diff (no
-   file-changed lists, no code snippets), do not mention CI, and do not repeat
-   what the title already says. If the PR closes an issue, the first line of
-   `## Summary` is `fixes #<N>`, then a blank line, then the summary. No
-   boilerplate.
-6. Optional `## Testing` section after `## Solution`, only for substantial
-   testing: SITL scenarios, synthetic or replayed data, hardware-in-the-loop,
-   bench or flight tests. Building and unit tests are not testing; never
-   mention them. State what was run and what it showed, as tersely as the
-   other sections. Never report testing that did not happen: ask the user
-   what they actually ran.
-7. Push with `-u` if needed, then `gh pr create`. Default base is `main`
+5. PR **body:** Follow the template in `.github/PULL_REQUEST_TEMPLATE.md`. Only
+   report testing that actually happened.
+6. Push with `-u` if needed, then `gh pr create`. Default base is `main`
    unless user says otherwise.
-8. Return the PR URL.
+7. Return the PR URL.
