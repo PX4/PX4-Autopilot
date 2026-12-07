@@ -289,7 +289,9 @@ ReplayEkf2::publishMatchingSensorCombined(uint64_t timestamp, std::ifstream &rep
 
 	++_sensor_combined_missing;
 
-	if (_last_sensor_combined.timestamp == 0 || timestamp <= _last_sensor_combined.timestamp) {
+	const bool stream_ended = !sub.orb_meta;
+
+	if (stream_ended || _last_sensor_combined.timestamp == 0 || timestamp <= _last_sensor_combined.timestamp) {
 		return false;
 	}
 
