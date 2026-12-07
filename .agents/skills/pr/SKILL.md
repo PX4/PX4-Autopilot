@@ -26,7 +26,7 @@ footers. Disclose AI assistance as the last line of the PR body, italicized:
    overall change across all commits. If a maintainer squash-merges the PR,
    this becomes the commit message.
 5. PR **body:** Follow the template in `.github/PULL_REQUEST_TEMPLATE.md`. Only
-   report testing that actually happened.
+   report testing that actually happened: ask the user what they ran.
 6. Push with `-u` if needed, then `gh pr create`. Default base is `main`
    unless user says otherwise.
 7. Return the PR URL.

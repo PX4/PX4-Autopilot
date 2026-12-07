@@ -1,11 +1,10 @@
 <!--
 General tips:
- - Make it as short as possible while conveying the main point. It should be possible to very
-   quickly understand the change at a high level.
+ - Most PRs need under ~100 words outside Testing. Problem and Solution: 1-3 sentences each.
+ - Write prose. Use a list only for several independent changes.
  - Include optional sections only if they add value.
- - If long sections are needed, use `###` subheadings to make them easier to read.
- - Do not restate the diff, list all commits, provide a list of changed files, or provide other
-   information already readily available outside the PR description.
+ - Do not repeat the title, restate the diff, list commits or changed files, or add other
+   information already available outside the PR description.
 -->
 
 ## Summary
@@ -33,13 +32,10 @@ involved.
 
 ## Testing
 
-Optional, but recommended for nontrivial PRs. Passing build/CI are not worth mentioning.
+Optional, but recommended for nontrivial PRs. Passing build/CI is not worth mentioning.
 
-Provide enough results to show the change works as intended. Include all preconditions, sim target,
-non-default parameters, user inputs etc required to reproduce, but aim for the simplest possible
-setup.
-
-Testing results may include:
+State setup and result in a few lines: sim target or vehicle, non-default parameters, what was
+done, what it showed. Use the simplest setup that shows the change works, and link details:
 
  - Simulation or real flight logs (png plots or https://review.px4.io/)
  - Console output
