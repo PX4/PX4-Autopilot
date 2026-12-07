@@ -34,11 +34,14 @@
 #include <gtest/gtest.h>
 #include "ModeManagement.hpp"
 
+#include <drivers/drv_hrt.h>
 #include <uORB/Publication.hpp>
 #include <uORB/Subscription.hpp>
 #include <uORB/topics/actuator_servos.h>
 #include <uORB/topics/arming_check_reply.h>
 #include <uORB/topics/arming_check_request.h>
+#include <uORB/topics/mode_completed.h>
+#include <uORB/topics/setpoint_config.h>
 #include <uORB/topics/vehicle_rates_setpoint.h>
 
 static bool modeValid(uint8_t mode)
@@ -199,7 +202,7 @@ TEST(ModeManagementTest, SetpointTimeout)
 		snprintf(request.name, sizeof(request.name), "%s", name);
 		request.register_arming_check = true;
 		request.register_mode = true;
-		request.enable_replace_internal_mode = replaced_nav_state != Modes::Mode::REPLACES_NAV_STATE_NONE;
+		request.enable_replace_internal_mode = replaced_nav_state != Modes::Mode::NAV_STATE_NONE;
 		request.replace_internal_mode = replaced_nav_state;
 		register_request_pub.publish(request);
 		run(10_ms, false, vehicle_status_s::NAVIGATION_STATE_POSCTL, vehicle_status_s::NAVIGATION_STATE_POSCTL, false);
@@ -245,7 +248,7 @@ TEST(ModeManagementTest, SetpointTimeout)
 	const uint8_t posctl = vehicle_status_s::NAVIGATION_STATE_POSCTL;
 	const uint8_t rtl = vehicle_status_s::NAVIGATION_STATE_AUTO_RTL;
 
-	const uint8_t mode = registerMode(1, "setpoint timeout", Modes::Mode::REPLACES_NAV_STATE_NONE);
+	const uint8_t mode = registerMode(1, "setpoint timeout", Modes::Mode::NAV_STATE_NONE);
 	ASSERT_TRUE(modeValid(mode));
 	run(20_ms, false, mode, mode, false); // answer the first arming check request
 	EXPECT_FALSE(modeReqOther(mode));
@@ -490,7 +493,7 @@ TEST(ModeManagementTest, SetpointTimeout)
 
 	// A flagged mode that unregisters in the first update after the disarm leaves the flag in its freed arming check
 	// registration. The next mode that gets this registration must not be flagged.
-	const uint8_t removed = registerMode(5, "setpoint timeout removed", Modes::Mode::REPLACES_NAV_STATE_NONE);
+	const uint8_t removed = registerMode(5, "setpoint timeout removed", Modes::Mode::NAV_STATE_NONE);
 	ASSERT_TRUE(modeValid(removed));
 	int8_t nav_mode_id = -1;
 	const int registration_id = external_checks.findByRequestId(5, nav_mode_id);
@@ -508,7 +511,7 @@ TEST(ModeManagementTest, SetpointTimeout)
 	unregister_pub.publish(unregister);
 	run(10_ms, false, removed, removed, false);
 
-	const uint8_t next = registerMode(6, "setpoint timeout next", Modes::Mode::REPLACES_NAV_STATE_NONE);
+	const uint8_t next = registerMode(6, "setpoint timeout next", Modes::Mode::NAV_STATE_NONE);
 	ASSERT_TRUE(modeValid(next));
 	EXPECT_EQ(external_checks.findByRequestId(6, nav_mode_id), registration_id);
 	run(20_ms, false, next, next, false); // answer the first arming check request
@@ -519,7 +522,7 @@ TEST(ModeManagementTest, SetpointTimeout)
 	// once active, which starts the timeout anyway; here the second mode is configured while the first one is active
 	// (PX4 applies a configuration for any registered mode), so it has a timeout at its activation without a new
 	// configuration in that update.
-	const uint8_t second = registerMode(4, "setpoint timeout second", Modes::Mode::REPLACES_NAV_STATE_NONE);
+	const uint8_t second = registerMode(4, "setpoint timeout second", Modes::Mode::NAV_STATE_NONE);
 	ASSERT_TRUE(modeValid(second));
 	landed = false;
 	configureSetpoints(mode, setpoint_config_s::TYPE_RATES, 100);
@@ -531,4 +534,366 @@ TEST(ModeManagementTest, SetpointTimeout)
 	EXPECT_FALSE(modeReqOther(second));
 	EXPECT_FALSE(modeReqOther(mode));
 	run(10_ms, false, posctl, posctl, false);
+}
+
+namespace
+{
+constexpr uint8_t kVehicleType = vehicle_status_s::VEHICLE_TYPE_ROTARY_WING;
+constexpr bool kIsVtol = false;
+constexpr bool kLanded = false;
+
+// The tests step ModeManagement on simulated time, so the arming check timeouts take no real time.
+// Starts later than the first arming check request interval, as in a running system.
+constexpr hrt_abstime kStartTime = 10_s;
+// ModeManagement does not depend on a specific update rate, so a coarse interval keeps the iteration count low
+constexpr hrt_abstime kUpdateInterval = 100_ms;
+
+register_ext_component_reply_s registerMode(ModeManagement &mode_management, hrt_abstime now,
+		const register_ext_component_request_s &request)
+{
+	uORB::Subscription reply_sub{ORB_ID(register_ext_component_reply)};
+	uORB::Publication<register_ext_component_request_s> request_pub{ORB_ID(register_ext_component_request)};
+	request_pub.publish(request);
+
+	ModeManagement::UpdateRequest update_request{};
+	mode_management.update(kVehicleType, kIsVtol, false, kLanded, vehicle_status_s::NAVIGATION_STATE_POSCTL,
+			       vehicle_status_s::NAVIGATION_STATE_POSCTL, now, update_request);
+
+	// Skip replies to requests published by other tests (uORB topics persist across tests)
+	register_ext_component_reply_s reply{};
+
+	while (reply_sub.update(&reply)) {
+		if (reply.request_id == request.request_id) {
+			return reply;
+		}
+	}
+
+	reply = {};
+	reply.success = false;
+	reply.mode_id = -1;
+	return reply;
+}
+
+// Allows mode updates while armed (COM_MODE_ARM_CHK) for the lifetime of the object. Parameters outlive a test,
+// so the destructor resets it, also when an assertion ends the test early.
+class AllowModeUpdatesWhileArmed
+{
+public:
+	AllowModeUpdatesWhileArmed()
+	{
+		const int32_t allow = 1;
+		param_set(_param, &allow);
+	}
+
+	~AllowModeUpdatesWhileArmed() { param_reset(_param); }
+
+	AllowModeUpdatesWhileArmed(const AllowModeUpdatesWhileArmed &) = delete;
+	AllowModeUpdatesWhileArmed &operator=(const AllowModeUpdatesWhileArmed &) = delete;
+
+private:
+	const param_t _param{param_find("COM_MODE_ARM_CHK")};
+};
+
+ModeManagement::UpdateRequest unregisterMode(ModeManagement &mode_management, bool armed,
+		const register_ext_component_reply_s &reply, const char *name, hrt_abstime now)
+{
+	unregister_ext_component_s unregister{};
+	unregister.timestamp = hrt_absolute_time();
+	snprintf(unregister.name, sizeof(unregister.name), "%s", name);
+	unregister.arming_check_id = reply.arming_check_id;
+	unregister.mode_id = reply.mode_id;
+	unregister.mode_executor_id = -1;
+	uORB::Publication<unregister_ext_component_s> unregister_pub{ORB_ID(unregister_ext_component)};
+	unregister_pub.publish(unregister);
+
+	ModeManagement::UpdateRequest update_request{};
+	mode_management.update(kVehicleType, kIsVtol, armed, kLanded, reply.mode_id, reply.mode_id, now, update_request);
+	return update_request;
+}
+
+register_ext_component_request_s modeRequest(const char *name, uint64_t request_id)
+{
+	register_ext_component_request_s request{};
+	request.timestamp = hrt_absolute_time();
+	request.request_id = request_id;
+	strncpy(request.name, name, sizeof(request.name) - 1);
+	request.px4_ros2_api_version = register_ext_component_request_s::LATEST_PX4_ROS2_API_VERSION;
+	request.register_arming_check = true;
+	request.register_mode = true;
+	return request;
+}
+} // namespace
+
+TEST(ModeManagementTest, HandoverOnModeCompletion)
+{
+	// GIVEN: an active external mode, no executor in charge
+	ExternalChecks external_checks;
+	ModeManagement mode_management{external_checks};
+	const register_ext_component_reply_s reply = registerMode(mode_management, kStartTime,
+			modeRequest("handover mode", 1001));
+	ASSERT_TRUE(reply.success);
+	ASSERT_TRUE(modeValid(reply.mode_id));
+
+	// WHEN: the mode reports completion with Hold as handover mode while armed
+	mode_completed_s mode_completed{};
+	mode_completed.timestamp = hrt_absolute_time();
+	mode_completed.result = mode_completed_s::RESULT_SUCCESS;
+	mode_completed.nav_state = reply.mode_id;
+	mode_completed.enable_handover_mode = true;
+	mode_completed.handover_mode = vehicle_status_s::NAVIGATION_STATE_AUTO_LOITER;
+	uORB::Publication<mode_completed_s> mode_completed_pub{ORB_ID(mode_completed)};
+	mode_completed_pub.publish(mode_completed);
+
+	ModeManagement::UpdateRequest update_request{};
+	mode_management.update(kVehicleType, kIsVtol, true, kLanded, reply.mode_id, reply.mode_id, kStartTime + kUpdateInterval, update_request);
+
+	// THEN: a switch to the handover mode is requested, also while armed
+	EXPECT_TRUE(update_request.change_user_intended_nav_state);
+	EXPECT_TRUE(update_request.allow_change_while_armed);
+	EXPECT_EQ(update_request.user_intended_nav_state, vehicle_status_s::NAVIGATION_STATE_AUTO_LOITER);
+}
+
+TEST(ModeManagementTest, NoHandoverDuringFailsafe)
+{
+	// GIVEN: an active external mode, no executor in charge, and an active failsafe
+	ExternalChecks external_checks;
+	ModeManagement mode_management{external_checks};
+	const register_ext_component_reply_s reply = registerMode(mode_management, kStartTime,
+			modeRequest("failsafe handover mode", 1005));
+	ASSERT_TRUE(reply.success);
+	ASSERT_TRUE(modeValid(reply.mode_id));
+	mode_management.setFailsafeState(true);
+
+	// WHEN: the mode reports completion with Hold as handover mode, and the failsafe clears afterwards
+	mode_completed_s mode_completed{};
+	mode_completed.timestamp = hrt_absolute_time();
+	mode_completed.result = mode_completed_s::RESULT_SUCCESS;
+	mode_completed.nav_state = reply.mode_id;
+	mode_completed.enable_handover_mode = true;
+	mode_completed.handover_mode = vehicle_status_s::NAVIGATION_STATE_AUTO_LOITER;
+	uORB::Publication<mode_completed_s> mode_completed_pub{ORB_ID(mode_completed)};
+	mode_completed_pub.publish(mode_completed);
+
+	ModeManagement::UpdateRequest failsafe_update_request{};
+	mode_management.update(kVehicleType, kIsVtol, true, kLanded, reply.mode_id, reply.mode_id, kStartTime + kUpdateInterval,
+			       failsafe_update_request);
+
+	mode_management.setFailsafeState(false);
+	ModeManagement::UpdateRequest after_failsafe_update_request{};
+	mode_management.update(kVehicleType, kIsVtol, true, kLanded, reply.mode_id, reply.mode_id, kStartTime + 2 * kUpdateInterval,
+			       after_failsafe_update_request);
+
+	// THEN: no switch is requested, neither during the failsafe nor late once it cleared
+	EXPECT_FALSE(failsafe_update_request.change_user_intended_nav_state);
+	EXPECT_FALSE(after_failsafe_update_request.change_user_intended_nav_state);
+}
+
+TEST(ModeManagementTest, FallbackWhenActiveModeBecomesUnresponsive)
+{
+	// GIVEN: an active external mode registered with Position as fallback mode, which never answers arming checks
+	ExternalChecks external_checks;
+	ModeManagement mode_management{external_checks};
+	register_ext_component_request_s request = modeRequest("fallback mode", 1002);
+	request.enable_fallback_mode = true;
+	request.fallback_mode = vehicle_status_s::NAVIGATION_STATE_POSCTL;
+	const register_ext_component_reply_s reply = registerMode(mode_management, kStartTime, request);
+	ASSERT_TRUE(reply.success);
+	ASSERT_TRUE(modeValid(reply.mode_id));
+
+	// WHEN: running armed updates until the mode is flagged unresponsive (a few seconds after registration)
+	// A new mode is flagged unresponsive after 11 missed arming check requests, 300 ms apart (~3.3 s)
+	static constexpr hrt_abstime kMaxWaitTime = 6_s;
+	hrt_abstime now = kStartTime;
+	ModeManagement::UpdateRequest update_request{};
+
+	while (!update_request.change_user_intended_nav_state && now < kStartTime + kMaxWaitTime) {
+		now += kUpdateInterval;
+		mode_management.update(kVehicleType, kIsVtol, true, kLanded, reply.mode_id, reply.mode_id, now, update_request);
+	}
+
+	// THEN: a single switch to the fallback mode is requested, also while armed
+	EXPECT_TRUE(update_request.change_user_intended_nav_state);
+	EXPECT_TRUE(update_request.allow_change_while_armed);
+	EXPECT_EQ(update_request.user_intended_nav_state, vehicle_status_s::NAVIGATION_STATE_POSCTL);
+
+	ModeManagement::UpdateRequest next_update_request{};
+	mode_management.update(kVehicleType, kIsVtol, true, kLanded, reply.mode_id, reply.mode_id, now + kUpdateInterval, next_update_request);
+	EXPECT_FALSE(next_update_request.change_user_intended_nav_state);
+}
+
+TEST(ModeManagementTest, FallbackOnSetpointTimeout)
+{
+	// GIVEN: an active external mode with Position as fallback mode and a 100 ms setpoint timeout, which keeps
+	// answering the arming checks and sending setpoints
+	ExternalChecks external_checks;
+	ModeManagement mode_management{external_checks};
+	register_ext_component_request_s request = modeRequest("setpoint fallback mode", 1006);
+	request.enable_fallback_mode = true;
+	request.fallback_mode = vehicle_status_s::NAVIGATION_STATE_POSCTL;
+	const register_ext_component_reply_s reply = registerMode(mode_management, kStartTime, request);
+	ASSERT_TRUE(reply.success);
+	ASSERT_TRUE(modeValid(reply.mode_id));
+
+	uORB::Subscription arming_check_request_sub{ORB_ID(arming_check_request)};
+	uORB::Publication<arming_check_reply_s> arming_check_reply_pub{ORB_ID(arming_check_reply)};
+	uORB::Publication<vehicle_rates_setpoint_s> rates_setpoint_pub{ORB_ID(vehicle_rates_setpoint)};
+	uint8_t arming_check_request_id = 0;
+	hrt_abstime now = kStartTime;
+
+	auto step = [&](bool send_setpoints) {
+		now += kUpdateInterval;
+
+		if (send_setpoints) {
+			vehicle_rates_setpoint_s setpoint{};
+			setpoint.timestamp = hrt_absolute_time();
+			rates_setpoint_pub.publish(setpoint);
+		}
+
+		ModeManagement::UpdateRequest update_request{};
+		mode_management.update(kVehicleType, kIsVtol, true, kLanded, reply.mode_id, reply.mode_id, now, update_request);
+		mode_management.getSetpointType(reply.mode_id); // as Commander::updateControlMode()
+
+		// Keep the mode responsive, so only the setpoint timeout can trigger the fallback
+		arming_check_request_s arming_check_request;
+
+		if (arming_check_request_sub.update(&arming_check_request)) {
+			arming_check_request_id = arming_check_request.request_id;
+		}
+
+		arming_check_reply_s arming_check_reply{};
+		arming_check_reply.timestamp = hrt_absolute_time();
+		arming_check_reply.request_id = arming_check_request_id;
+		arming_check_reply.registration_id = reply.arming_check_id;
+		arming_check_reply.can_arm_and_run = true;
+		arming_check_reply_pub.publish(arming_check_reply);
+
+		return update_request;
+	};
+
+	setpoint_config_s setpoint_config{};
+	setpoint_config.timestamp = hrt_absolute_time();
+	setpoint_config.type = setpoint_config_s::TYPE_RATES;
+	setpoint_config.source_id = reply.mode_id;
+	setpoint_config.should_apply = true;
+	setpoint_config.timeout_ms = 100;
+	uORB::Publication<setpoint_config_s> setpoint_config_pub{ORB_ID(setpoint_config)};
+	setpoint_config_pub.publish(setpoint_config);
+
+	bool change_requested = false;
+	static constexpr hrt_abstime kSetpointsDuration = 500_ms;
+
+	while (now < kStartTime + kSetpointsDuration) {
+		change_requested |= step(true).change_user_intended_nav_state;
+	}
+
+	ASSERT_FALSE(change_requested);
+
+	// WHEN: the mode stops sending setpoints for longer than its timeout
+	ModeManagement::UpdateRequest update_request{};
+	static constexpr hrt_abstime kMaxWaitTime = 1_s;
+	const hrt_abstime setpoints_stopped = now;
+
+	while (!update_request.change_user_intended_nav_state && now < setpoints_stopped + kMaxWaitTime) {
+		update_request = step(false);
+	}
+
+	// THEN: a switch to the fallback mode is requested once the timeout expired, while the mode is still responsive
+	EXPECT_FALSE(external_checks.isUnresponsive(reply.arming_check_id));
+	EXPECT_TRUE(external_checks.setpointTimedOut(reply.arming_check_id));
+	EXPECT_TRUE(update_request.change_user_intended_nav_state);
+	EXPECT_TRUE(update_request.allow_change_while_armed);
+	EXPECT_EQ(update_request.user_intended_nav_state, vehicle_status_s::NAVIGATION_STATE_POSCTL);
+	EXPECT_GT(now, setpoints_stopped + 100_ms);
+}
+
+TEST(ModeManagementTest, NoFallbackDuringFailsafe)
+{
+	// GIVEN: an active external mode with a fallback mode, which never answers arming checks, and an active failsafe
+	ExternalChecks external_checks;
+	ModeManagement mode_management{external_checks};
+	register_ext_component_request_s request = modeRequest("failsafe mode", 1004);
+	request.enable_fallback_mode = true;
+	request.fallback_mode = vehicle_status_s::NAVIGATION_STATE_POSCTL;
+	const register_ext_component_reply_s reply = registerMode(mode_management, kStartTime, request);
+	ASSERT_TRUE(reply.success);
+	mode_management.setFailsafeState(true);
+
+	// WHEN: running armed updates until well after the mode is flagged unresponsive
+	// A new mode is flagged unresponsive after 11 missed arming check requests, 300 ms apart (~3.3 s)
+	static constexpr hrt_abstime kWaitTime = 5_s;
+	bool change_requested = false;
+
+	for (hrt_abstime now = kStartTime + kUpdateInterval; now < kStartTime + kWaitTime; now += kUpdateInterval) {
+		ModeManagement::UpdateRequest update_request{};
+		mode_management.update(kVehicleType, kIsVtol, true, kLanded, reply.mode_id, reply.mode_id, now, update_request);
+		change_requested |= update_request.change_user_intended_nav_state;
+	}
+
+	// THEN: no switch to the fallback mode is requested, the failsafe defines the mode
+	EXPECT_TRUE(external_checks.isUnresponsive(reply.arming_check_id));
+	EXPECT_FALSE(change_requested);
+}
+
+TEST(ModeManagementTest, FallbackRejectedForReplacementMode)
+{
+	// GIVEN: a mode replacing an internal mode, which already falls back to the replaced mode
+	ExternalChecks external_checks;
+	ModeManagement mode_management{external_checks};
+	register_ext_component_request_s request = modeRequest("replacement mode", 1003);
+	request.enable_replace_internal_mode = true;
+	request.replace_internal_mode = vehicle_status_s::NAVIGATION_STATE_AUTO_RTL;
+	request.enable_fallback_mode = true;
+	request.fallback_mode = vehicle_status_s::NAVIGATION_STATE_AUTO_LOITER;
+
+	// WHEN: registering it with a fallback mode
+	const register_ext_component_reply_s reply = registerMode(mode_management, kStartTime, request);
+
+	// THEN: the registration is rejected
+	EXPECT_FALSE(reply.success);
+	EXPECT_EQ(reply.mode_id, -1);
+}
+
+TEST(ModeManagementTest, FallbackOnUnregistrationWhileArmed)
+{
+	// GIVEN: mode updates allowed while armed, and an active external mode registered with Position as fallback mode
+	const AllowModeUpdatesWhileArmed allow_mode_updates_while_armed;
+	ExternalChecks external_checks;
+	ModeManagement mode_management{external_checks};
+	register_ext_component_request_s request = modeRequest("unregistered armed mode", 1010);
+	request.enable_fallback_mode = true;
+	request.fallback_mode = vehicle_status_s::NAVIGATION_STATE_POSCTL;
+	const register_ext_component_reply_s reply = registerMode(mode_management, kStartTime, request);
+	ASSERT_TRUE(reply.success);
+	ASSERT_TRUE(modeValid(reply.mode_id));
+
+	// WHEN: the application unregisters the mode while armed
+	const ModeManagement::UpdateRequest update_request = unregisterMode(mode_management, true, reply,
+			"unregistered armed mode", kStartTime + kUpdateInterval);
+
+	// THEN: a switch to the fallback mode is requested, also while armed
+	EXPECT_TRUE(update_request.change_user_intended_nav_state);
+	EXPECT_TRUE(update_request.allow_change_while_armed);
+	EXPECT_EQ(update_request.user_intended_nav_state, vehicle_status_s::NAVIGATION_STATE_POSCTL);
+}
+
+TEST(ModeManagementTest, HoldOnUnregistrationWhileDisarmed)
+{
+	// GIVEN: a selected external mode registered with Position as fallback mode, while disarmed
+	ExternalChecks external_checks;
+	ModeManagement mode_management{external_checks};
+	register_ext_component_request_s request = modeRequest("unregistered disarmed mode", 1011);
+	request.enable_fallback_mode = true;
+	request.fallback_mode = vehicle_status_s::NAVIGATION_STATE_POSCTL;
+	const register_ext_component_reply_s reply = registerMode(mode_management, kStartTime, request);
+	ASSERT_TRUE(reply.success);
+	ASSERT_TRUE(modeValid(reply.mode_id));
+
+	// WHEN: the application unregisters the mode
+	const ModeManagement::UpdateRequest update_request = unregisterMode(mode_management, false, reply,
+			"unregistered disarmed mode", kStartTime + kUpdateInterval);
+
+	// THEN: Hold is selected as before, the fallback mode only replaces the failsafe in flight
+	EXPECT_TRUE(update_request.change_user_intended_nav_state);
+	EXPECT_FALSE(update_request.allow_change_while_armed);
+	EXPECT_EQ(update_request.user_intended_nav_state, vehicle_status_s::NAVIGATION_STATE_AUTO_LOITER);
 }
