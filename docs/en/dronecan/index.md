@@ -239,8 +239,9 @@ With a u-blox receiver this logs the RF spectrum (UBX-MON-SPAN), the interferenc
 
 | Device | Parameter | Value |
 | --- | --- | --- |
-| GPS node | [GPS_DUMP_COMM](../advanced_config/parameter_reference.md#GPS_DUMP_COMM) | `3` (DroneCAN tunnel) |
-| GPS node | [GPS_SAT_INFO](../advanced_config/parameter_reference.md#GPS_SAT_INFO) | `1` (u-blox NAV-SAT and NAV-SIG) |
+| GPS node | [GPS_PUB_TUN](../advanced_config/parameter_reference.md#GPS_PUB_TUN) | `1` |
+| GPS node | [CANNODE_PUB_TUN](../advanced_config/parameter_reference.md#CANNODE_PUB_TUN) | `1` |
+| GPS node | [GPS_SAT_INFO](../advanced_config/parameter_reference.md#GPS_SAT_INFO) | `3` (per satellite and per signal) |
 | GPS node | [GPS_UBX_SPECTRUM](../advanced_config/parameter_reference.md#GPS_UBX_SPECTRUM) | `1` (u-blox MON-SPAN) |
 | Flight controller | [UAVCAN_SUB_TUN](../advanced_config/parameter_reference.md#UAVCAN_SUB_TUN) | `1` (default) |
 
@@ -248,8 +249,9 @@ The data is logged as [DronecanTunnel](../msg_docs/DronecanTunnel.md) (`dronecan
 `Tools/gnss/dronecan_tunnel_extract.py <log.ulg>` writes it to a `.ubx` or `.sbf` file for u-center or RTKLIB, and reports any data lost on the way.
 `Tools/gnss/ubx_analyzer.py <log.ulg>` checks a u-blox stream and plots its spectrum, interference monitor and C/N0 per band and per satellite.
 
-The node sends the stream at the lowest CAN priority, limited to [CANNODE_TUN_RATE](../advanced_config/parameter_reference.md#CANNODE_TUN_RATE) bytes per second.
-An ARK X20 with all of the above produces about 5 kB/s, which takes about 11 % of a 1 Mbit/s bus.
+The node sends the stream at the lowest CAN priority, as fast as the bus allows.
+An ARK X20 with all of the above produces about 6 kB/s, which takes about 12 % of a 1 Mbit/s bus.
+The flight controller warns once if the bus load stays above 80 %.
 
 #### Barometer
 
