@@ -37,6 +37,8 @@ px4_add_module(
 		airspeed_selector_main.cpp
 		AirspeedValidator.cpp
 		AirspeedValidator.hpp
+		KinematicAirspeed.cpp
+		KinematicAirspeed.hpp
 	MODULE_CONFIG
 		airspeed_selector_params.yaml
 	DEPENDS
@@ -45,3 +47,4 @@ px4_add_module(
 )
 
 px4_add_functional_gtest(SRC AirspeedValidatorTest.cpp LINKLIBS modules__airspeed_selector airspeed)
+px4_add_functional_gtest(SRC KinematicAirspeedTest.cpp LINKLIBS modules__airspeed_selector)

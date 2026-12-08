@@ -32,6 +32,7 @@
  ****************************************************************************/
 
 #include "AirspeedValidator.hpp"
+#include "KinematicAirspeed.hpp"
 
 #include <drivers/drv_hrt.h>
 #include <lib/wind_estimator/WindEstimator.hpp>
@@ -71,6 +72,8 @@
 #include <uORB/topics/vehicle_rates_setpoint.h>
 #include <uORB/topics/airspeed_wind.h>
 #include <uORB/topics/flight_phase_estimation.h>
+#include <uORB/topics/kinematic_airspeed.h>
+#include <uORB/topics/vehicle_angular_velocity.h>
 
 using namespace time_literals;
 
@@ -117,6 +120,7 @@ private:
 	};
 
 	uORB::Publication<airspeed_validated_s> _airspeed_validated_pub {ORB_ID(airspeed_validated)};			/**< airspeed validated topic*/
+	uORB::Publication<kinematic_airspeed_s> _kinematic_airspeed_pub{ORB_ID(kinematic_airspeed)};
 	uORB::PublicationMulti<airspeed_wind_s> _wind_est_pub[MAX_NUM_AIRSPEED_SENSORS + 1] {{ORB_ID(airspeed_wind)}, {ORB_ID(airspeed_wind)}, {ORB_ID(airspeed_wind)}, {ORB_ID(airspeed_wind)}}; /**< wind estimate topic (for each airspeed validator + purely sideslip fusion) */
 	orb_advert_t 	_mavlink_log_pub {nullptr}; 						/**< mavlink log topic*/
 
@@ -127,6 +131,7 @@ private:
 	uORB::Subscription _estimator_status_sub{ORB_ID(estimator_status)};
 	uORB::Subscription _vehicle_acceleration_sub{ORB_ID(vehicle_acceleration)};
 	uORB::Subscription _vehicle_air_data_sub{ORB_ID(vehicle_air_data)};
+	uORB::Subscription _vehicle_angular_velocity_sub{ORB_ID(vehicle_angular_velocity)};
 	uORB::Subscription _vehicle_attitude_sub{ORB_ID(vehicle_attitude)};
 	uORB::Subscription _vehicle_land_detected_sub{ORB_ID(vehicle_land_detected)};
 	uORB::Subscription _vehicle_local_position_sub{ORB_ID(vehicle_local_position)};
@@ -141,6 +146,7 @@ private:
 	tecs_status_s _tecs_status {};
 	estimator_status_s _estimator_status {};
 	vehicle_acceleration_s _accel {};
+	vehicle_angular_velocity_s _angular_velocity{};
 	vehicle_air_data_s _vehicle_air_data {};
 	vehicle_land_detected_s _vehicle_land_detected {};
 	vehicle_local_position_s _vehicle_local_position {};
@@ -162,6 +168,7 @@ private:
 	bool _gnss_lpos_valid{false}; /**< local position (from GNSS) valid */
 	bool _in_takeoff_situation{true}; /**< in takeoff situation (defined as not yet stall speed reached) */
 	float _ground_minus_wind_TAS{NAN}; /**< true airspeed from groundspeed minus windspeed */
+	KinematicAirspeed _kinematic_airspeed;
 	float _ground_minus_wind_CAS{NAN}; /**< calibrated airspeed from groundspeed minus windspeed */
 	bool _armed_prev{false};
 
@@ -258,6 +265,7 @@ private:
 	void poll_topics(); /**< poll all topics required beside airspeed (e.g. current temperature) */
 	void update_wind_estimator_sideslip(); /**< update the wind estimator instance only fusing sideslip */
 	void update_ground_minus_wind_airspeed(); /**< update airspeed estimate based on groundspeed minus windspeed */
+	void update_kinematic_airspeed(); /**< update and publish the airspeed estimate from turn rate and specific force */
 	void select_airspeed_and_publish(); /**< select airspeed sensor (or groundspeed-windspeed) */
 	float get_synthetic_airspeed(float throttle);
 	void update_throttle_filter(hrt_abstime t_now);
@@ -419,6 +427,7 @@ AirspeedModule::Run()
 	poll_topics();
 	update_wind_estimator_sideslip();
 	update_ground_minus_wind_airspeed();
+	update_kinematic_airspeed();
 	update_throttle_filter(_time_now_usec);
 
 	if (_number_of_airspeed_sensors > 0) {
@@ -687,6 +696,7 @@ void AirspeedModule::poll_topics()
 
 	_estimator_status_sub.update(&_estimator_status);
 	_vehicle_acceleration_sub.update(&_accel);
+	_vehicle_angular_velocity_sub.update(&_angular_velocity);
 	_vehicle_air_data_sub.update(&_vehicle_air_data);
 	_vehicle_land_detected_sub.update(&_vehicle_land_detected);
 	_vehicle_status_sub.update(&_vehicle_status);
@@ -943,6 +953,31 @@ void AirspeedModule::select_airspeed_and_publish()
 		_wind_est_pub[i + 1].publish(wind_est);
 	}
 
+}
+
+void AirspeedModule::update_kinematic_airspeed()
+{
+	const bool in_fixed_wing_flight = _vehicle_status.vehicle_type == vehicle_status_s::VEHICLE_TYPE_FIXED_WING
+					  && !_vehicle_status.in_transition_mode && !_vehicle_land_detected.landed
+					  && _time_now_usec - _angular_velocity.timestamp < 100_ms && _time_now_usec - _accel.timestamp < 100_ms;
+
+	Vector3f angular_velocity(_angular_velocity.xyz);
+	Vector3f specific_force(_accel.xyz);
+
+	if (_vehicle_status.is_vtol_tailsitter) {
+		// same frame as _q_att
+		const Dcmf body_to_airspeed_frame{matrix::Eulerf(0.f, M_PI_2_F, 0.f)};
+		angular_velocity = body_to_airspeed_frame.transpose() * angular_velocity;
+		specific_force = body_to_airspeed_frame.transpose() * specific_force;
+	}
+
+	_kinematic_airspeed.update(_time_now_usec, angular_velocity, specific_force, _q_att, in_fixed_wing_flight);
+
+	kinematic_airspeed_s kinematic_airspeed{};
+	kinematic_airspeed.timestamp = _time_now_usec;
+	kinematic_airspeed.true_airspeed_m_s = _kinematic_airspeed.getTrueAirspeed();
+	kinematic_airspeed.true_airspeed_std_m_s = _kinematic_airspeed.getTrueAirspeedStd();
+	_kinematic_airspeed_pub.publish(kinematic_airspeed);
 }
 
 float AirspeedModule::get_synthetic_airspeed(float throttle)
