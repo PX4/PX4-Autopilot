@@ -77,7 +77,7 @@ parameters:
         short: DroneCAN tunnel rate limit
         long: Maximum data rate of the tunnel output, e.g. raw GNSS receiver output (GPS_DUMP_COMM). Data beyond it is queued, then dropped. Set to 0 to disable.
       type: int32
-      default: 8000
+      default: 12000
       min: 0
       max: 50000
       unit: B/s
