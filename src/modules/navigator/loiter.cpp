@@ -209,6 +209,8 @@ Loiter::reposition()
 		pos_sp_triplet->previous.lat = _navigator->get_global_position()->lat;
 		pos_sp_triplet->previous.lon = _navigator->get_global_position()->lon;
 		set_setpoint_altitude_amsl(pos_sp_triplet->previous, _navigator->get_global_position()->alt);
+		// the current position is a valid start of the leg to the reposition target
+		pos_sp_triplet->previous.valid = true;
 		memcpy(&pos_sp_triplet->current, &rep->current, sizeof(rep->current));
 		pos_sp_triplet->next.valid = false;
 
