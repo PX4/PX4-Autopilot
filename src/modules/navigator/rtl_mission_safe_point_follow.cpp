@@ -164,17 +164,6 @@ void RtlMissionSafePointFollow::on_activation()
 	set_mission_items();
 }
 
-void RtlMissionSafePointFollow::on_active()
-{
-	MissionBase::on_active();
-
-	if (!_plan.valid() && !isIdle() && _land_detected_sub.get().landed) {
-		// Touchdown ends the hold even if the land detector later reports airborne.
-		_navigator->reset_triplets();
-		completeLandedReturn(false);
-	}
-}
-
 void RtlMissionSafePointFollow::completeLandedReturn(bool mark_mission_finished)
 {
 	_work_item_type = WorkItemType::WORK_ITEM_TYPE_DEFAULT;

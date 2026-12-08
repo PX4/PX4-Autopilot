@@ -1531,40 +1531,34 @@ TEST_F(RtlRouteReturnTest, NextReturnReportsItsOwnHold)
 	EXPECT_TRUE(hold_events.sent(events::ID("rtl_route_unavailable")));
 }
 
-// WHY: Return never takes off again on its own.
-// WHAT: touchdown ends the hold: idle, completion reported once, mission progress kept. A later airborne report
-// does not plan a route that became available.
-TEST_F(RtlRouteReturnTest, HoldStopsRetryingOnceLanded)
+// WHY: Return does not start a route on the ground. A landed report keeps the hold, as Hold mode keeps its point.
+// WHAT: while landed during the hold, a route that becomes available is not planned, and the hold point stays.
+TEST_F(RtlRouteReturnTest, HoldDoesNotPlanWhileLanded)
 {
 	moveTo(200.f, 60.f, kRouteAlt);
 	const mission_s mission = loadRoute(squareMission(), {rallyPoint(100.f, 230.f)}, 2);
 	_navigator.get_mission_result()->valid = false;
 	_rtl.run(true);
-	expectHold();
-	uORB::SubscriptionData<mode_completed_s> completed_sub{ORB_ID(mode_completed)};
+	const position_setpoint_s hold = currentSetpoint();
 
+	// GIVEN: the vehicle is on the ground under the hold point
+	moveTo(200.f, 60.f, kHomeAlt);
 	publishVehicle(true);
+
+	// WHEN: a route becomes available and the retry is due
 	markMissionChecked(mission);
 	_rtl.expireRetryIntervalForTest();
 	_rtl.run(true);
 
-	EXPECT_EQ(status().rtl_type, rtl_status_s::RTL_STATUS_TYPE_NONE);
-	EXPECT_TRUE(_rtl.follower().isIdle());
-	EXPECT_FALSE(currentSetpoint().valid && currentSetpoint().type == position_setpoint_s::SETPOINT_TYPE_LOITER);
-	EXPECT_TRUE(completed_sub.update());
-	EXPECT_EQ(completed_sub.get().nav_state, vehicle_status_s::NAVIGATION_STATE_AUTO_RTL);
-	EXPECT_FALSE(_navigator.get_mission_result()->finished);
-
-	publishVehicle(false);
-	_rtl.expireRetryIntervalForTest();
-	_rtl.run(true);
-
+	// THEN: no plan, and the hold point stays
 	EXPECT_FALSE(_rtl.follower().plan().valid());
-	EXPECT_TRUE(_rtl.follower().isIdle());
-	EXPECT_FALSE(completed_sub.update());
+	expectHold();
+	EXPECT_DOUBLE_EQ(currentSetpoint().lat, hold.lat);
+	EXPECT_DOUBLE_EQ(currentSetpoint().lon, hold.lon);
+	EXPECT_FLOAT_EQ(currentSetpoint().alt, hold.alt);
 }
 
-// WHY: Return never takes off again on its own, also not for an upload.
+// WHY: Return does not plan on the ground, also not for an upload.
 // WHAT: after touchdown during the hold, an upload that is then loaded and checked is not planned.
 TEST_F(RtlRouteReturnTest, UploadLoadedAfterTouchdownIsNotPlanned)
 {
