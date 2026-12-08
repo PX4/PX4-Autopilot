@@ -177,6 +177,15 @@
 #endif
 
 /**
+ * Refill the driver from the TX queue until it refuses a frame on every receive() call, instead of one frame per
+ * interface. For drivers that can't signal transmit completion, which otherwise send at most one queued frame per
+ * interface per spin.
+ */
+#ifndef UAVCAN_TX_DRAIN_UNTIL_REFUSED
+# define UAVCAN_TX_DRAIN_UNTIL_REFUSED 0
+#endif
+
+/**
  * Run time checks.
  * Resolves to the standard assert() by default.
  * Disabled completely if UAVCAN_NO_ASSERTIONS is defined.
