@@ -44,47 +44,40 @@ the SD card, so the flight controller doesn't flash nodes it meets later.
 The flight controller needs PX4 v1.18 or later, an SD card and UAVCAN_ENABLE
 2 or 3 (the script offers to set it). Downgrades work like upgrades.
 
-Requires pymavlink.
+Requires MAVSDK 4 or later, the Python package without mavsdk_server.
 
 Examples:
-    Tools/dronecan_fw_update.py build/ark_can-gps_default/ark_can-gps_default.uavcan.bin
+    Tools/dronecan_fw_update.py build/ark_can-gps_default/81-1.18.*.uavcan.bin
     Tools/dronecan_fw_update.py --port /dev/ttyACM0 cuav_can-gps-v1_default.uavcan.bin
 """
 
 import argparse
-import fnmatch
+import glob
 import os
-import random
+import queue
 import re
 import struct
 import sys
+import tempfile
+import threading
 import time
-import zlib
-
-os.environ.setdefault("MAVLINK20", "1")
 
 try:
-    from pymavlink import mavutil
+    from mavsdk import Autopilot, ComponentType, Configuration, ConnectionResult, LogLevel, Mavsdk, MavsdkError, \
+        log_subscribe
+    from mavsdk.plugins.action import Action, ActionError, ActionResult
+    from mavsdk.plugins.ftp import FilesystemEntry, Ftp, FtpError, FtpResult
+    from mavsdk.plugins.info import Info, InfoError, InfoResult
+    from mavsdk.plugins.param import Param
+    from mavsdk.plugins.shell import Device, Shell
+    from mavsdk.plugins.telemetry import Telemetry
 except ImportError as e:
-    print("Failed to import pymavlink: " + str(e))
+    print("Failed to import MAVSDK: " + str(e))
     print("")
-    print("You may need to install it with:")
-    print("    pip3 install --user pymavlink")
+    print("This script needs MAVSDK 4 or later. You may need to install it with:")
+    print('    pip3 install --user --upgrade "mavsdk>=4"')
     print("")
     sys.exit(2)
-
-# pymavlink: add_message() can TypeError on instanced telemetry (BATTERY_STATUS, ...).
-_orig_add_message = mavutil.add_message
-
-
-def _safe_add_message(messages, mtype, msg):
-    try:
-        _orig_add_message(messages, mtype, msg)
-    except TypeError:
-        messages[mtype] = msg
-
-
-mavutil.add_message = _safe_add_message
 
 UFW_DIR = "/fs/microsd/ufw"
 ROMFS_FW_DIR = "/etc/uavcan/fw"
@@ -156,278 +149,261 @@ def version_from_device_information(version_string):
         return version_string
 
 
-def nuttx_crc32(data):
-    # PX4 answers CalcFileCRC32 with NuttX crc32part(): the CRC-32 table, seed 0, no final inversion
-    return zlib.crc32(data, 0xFFFFFFFF) ^ 0xFFFFFFFF
+def describe(error):
+    """MAVSDK's result code, as words."""
+    return error.result.name.lower().replace("_", " ")
 
 
-class FtpError(ToolError):
-    NAMES = {1: "failed", 2: "failed (errno {errno})", 3: "invalid data size", 4: "invalid session",
-             5: "no sessions available", 6: "end of file", 7: "unknown command", 8: "file exists",
-             9: "file protected", 10: "file not found"}
+class FtpClient:
+    """MAVLink FTP for the operations this tool needs."""
 
-    def __init__(self, what, data):
-        self.code = data[0] if data else 1
-        errno = data[1] if len(data) > 1 else 0
-        super().__init__(f"{what}: " + self.NAMES.get(self.code, f"error {self.code}").format(errno=errno))
-
-
-class Ftp:
-    """Minimal synchronous MAVLink FTP client for the operations this tool needs."""
-
-    TERMINATE_SESSION, RESET_SESSIONS, LIST_DIRECTORY = 1, 2, 3
-    CREATE_FILE, WRITE_FILE, REMOVE_FILE, RENAME, CALC_FILE_CRC32 = 6, 7, 8, 13, 14
-    ACK, NAK = 128, 129
-    ERR_EOF, ERR_FILE_NOT_FOUND = 6, 10
-    HEADER = struct.Struct("<HBBBBBxI")
-    MAX_DATA = 239
-
-    def __init__(self, link):
-        self._link = link
-        # PX4 repeats its last reply to a request whose sequence number follows it, so a fixed start could
-        # collect a reply left over from an earlier run
-        self._seq = random.randint(0, 0xFFFF)
-
-    def _request(self, opcode, data=b"", offset=0, session=0, what="", timeout=1.0, retries=5):
-        mav = self._link.mav
-        self._seq = (self._seq + 1) & 0xFFFF
-        payload = self.HEADER.pack(self._seq, session, opcode, len(data), 0, 0, offset) + data
-        payload += bytes(251 - len(payload))
-        expected_seq = (self._seq + 1) & 0xFFFF
-
-        for _ in range(retries):
-            mav.mav.file_transfer_protocol_send(0, mav.target_system, mav.target_component, payload)
-            deadline = time.monotonic() + timeout
-
-            while (remaining := deadline - time.monotonic()) > 0:
-                msg = mav.recv_match(type="FILE_TRANSFER_PROTOCOL", blocking=True, timeout=remaining)
-
-                if msg is None:
-                    break
-
-                reply = bytes(msg.payload)
-                seq, _, reply_opcode, size, req_opcode, _, _ = self.HEADER.unpack_from(reply)
-
-                if seq != expected_seq or req_opcode != opcode:
-                    continue
-
-                reply_data = reply[self.HEADER.size:self.HEADER.size + size]
-
-                if reply_opcode == self.NAK:
-                    raise FtpError(what, reply_data)
-
-                return reply_data
-
-        raise ToolError(f"{what}: no FTP reply from the flight controller")
-
-    def reset_sessions(self):
-        self._request(self.RESET_SESSIONS, what="reset FTP sessions")
+    def __init__(self, system):
+        self._ftp = Ftp(system)
 
     def list_dir(self, path):
         """Returns {name: size} for files and {name: None} for directories, or None if path doesn't exist.
 
         Names are lower case: the SD card is FAT, which lists a short name like 89.bin as 89.BIN.
         """
-        entries = {}
-        index = 0
+        try:
+            entries = self._ftp.list_directory(path).entries
 
+        except FtpError as e:
+            if e.result == FtpResult.FILE_DOES_NOT_EXIST:
+                return None
+
+            raise ToolError(f"list {path}: {describe(e)}") from None
+
+        return {entry.name.lower(): entry.size_bytes if entry.entry_type == FilesystemEntry.EntryType.FILE else None
+                for entry in entries}
+
+    def upload(self, local_path, remote_dir, progress=None):
+        """Uploads local_path into remote_dir, under the same name."""
+        done = threading.Event()
+        state = {"result": None, "interrupted": None}
+
+        def on_progress(result, data, _):
+            if result != FtpResult.NEXT:
+                state["result"] = result
+                done.set()
+
+            elif progress and not state["interrupted"]:
+                progress(data.bytes_transferred, data.total_bytes)
+
+        self._ftp.upload_async(local_path, remote_dir, on_progress)
+
+        # MAVSDK can't cancel an upload, and closes the file on the flight controller only once it's done
         while True:
             try:
-                data = self._request(self.LIST_DIRECTORY, path.encode(), offset=index, what=f"list {path}")
+                while not done.wait(0.2):
+                    pass
 
-            except FtpError as e:
-                if e.code == self.ERR_EOF:
-                    return entries
+                break
 
-                if e.code == self.ERR_FILE_NOT_FOUND:
-                    return None
+            except KeyboardInterrupt as e:
+                if not state["interrupted"]:
+                    print("\nFinishing the upload, so the flight controller closes the file")
 
-                raise
+                state["interrupted"] = e
 
-            batch = [entry for entry in data.split(b"\0") if entry]
+        if state["interrupted"]:
+            raise state["interrupted"]
 
-            if not batch:
-                return entries
+        if state["result"] != FtpResult.SUCCESS:
+            raise ToolError(f"upload {os.path.basename(local_path)}: {state['result'].name.lower().replace('_', ' ')}")
 
-            for entry in batch:
-                index += 1
-                kind, text = entry[:1], entry[1:].decode(errors="replace").lower()
-
-                if kind == b"F":
-                    name, _, size = text.partition("\t")
-                    entries[name] = int(size or 0)
-
-                elif kind == b"D":
-                    entries[text] = None
-
-    def upload(self, data, path, progress=None):
-        self.reset_sessions()
-        self._request(self.CREATE_FILE, path.encode(), what=f"create {path}")
-
+    def identical(self, local_path, remote_path):
+        """Whether the remote file has the local file's CRC."""
         try:
-            for offset in range(0, len(data), self.MAX_DATA):
-                self._request(self.WRITE_FILE, data[offset:offset + self.MAX_DATA], offset=offset,
-                              what=f"write {path}")
+            return self._ftp.are_files_identical(local_path, remote_path)
 
-                if progress:
-                    progress(min(offset + self.MAX_DATA, len(data)), len(data))
-
-        finally:
-            self._request(self.TERMINATE_SESSION, what="close FTP session")
-
-    def crc32(self, path):
-        return struct.unpack("<I", self._request(self.CALC_FILE_CRC32, path.encode(), what=f"CRC of {path}",
-                                                 timeout=5.0)[:4])[0]
+        except FtpError as e:
+            raise ToolError(f"CRC of {remote_path}: {describe(e)}") from None
 
     def remove(self, path):
-        self._request(self.REMOVE_FILE, path.encode(), what=f"remove {path}")
+        try:
+            self._ftp.remove_file(path)
+
+        except FtpError as e:
+            raise ToolError(f"remove {path}: {describe(e)}") from None
 
     def rename(self, old, new):
-        self._request(self.RENAME, old.encode() + b"\0" + new.encode(), what=f"rename {old}")
+        try:
+            self._ftp.rename(old, new)
+
+        except FtpError as e:
+            raise ToolError(f"rename {old}: {describe(e)}") from None
 
 
-class Shell:
+class Nsh:
     """NSH over MAVLink SERIAL_CONTROL."""
 
-    PROMPT = "nsh> "
+    PROMPT = "nsh>"
 
-    def __init__(self, link):
-        self._link = link
-        self.run("", timeout=5)
+    def __init__(self, system):
+        self._system = system
+        self._shell = Shell(system)
+        self._output = queue.Queue()
+        # MAVSDK asks PX4 for the shell's output only while something subscribes to it
+        self._handle = self._shell.subscribe_receive(lambda receive, _: self._output.put(receive.data))
 
-    def _write(self, text, flags):
-        data = text.encode()
+        # MAVSDK 4.4 applies the subscription a moment later, so the first request can go out without asking for a
+        # reply. PX4 then closes the shell and the request is lost.
+        try:
+            self.run("", timeout=3)
 
-        for i in range(0, max(len(data), 1), 70):
-            chunk = list(data[i:i + 70])
-            self._link.mav.mav.serial_control_send(mavutil.mavlink.SERIAL_CONTROL_DEV_SHELL, flags, 0, 0, len(chunk),
-                                                   chunk + [0] * (70 - len(chunk)))
+        except ToolError:
+            self.run("", timeout=3)
 
     def run(self, command, timeout=10):
         """Runs command and returns its output, without the echo and prompt."""
-        mav = self._link.mav
+        while not self._output.empty():
+            self._output.get_nowait()
 
-        while mav.recv_match(type="SERIAL_CONTROL", blocking=False):
-            pass
-
-        self._write(command + "\n", mavutil.mavlink.SERIAL_CONTROL_FLAG_EXCLUSIVE |
-                    mavutil.mavlink.SERIAL_CONTROL_FLAG_RESPOND)
-        raw = b""
+        self._shell.send(command + "\n", Device.SHELL)
+        raw = ""
         deadline = time.monotonic() + timeout
 
         while (remaining := deadline - time.monotonic()) > 0:
-            msg = mav.recv_match(type="SERIAL_CONTROL", blocking=True, timeout=min(remaining, 0.5))
+            try:
+                raw += self._output.get(timeout=min(remaining, 0.5))
 
-            if msg is not None and msg.count:
-                raw += bytes(msg.data[:msg.count])
-                text = ANSI_ESCAPE.sub("", raw.decode(errors="replace")).replace("\r", "")
+            except queue.Empty:
+                continue
 
-                if text.endswith(self.PROMPT):
-                    output = text[:-len(self.PROMPT)]
-                    # drop the echoed command line
-                    return output.split("\n", 1)[1] if command and "\n" in output else output
+            # MAVSDK drops a " \x1b[K" from each message, which can take the space after the prompt with it
+            text = ANSI_ESCAPE.sub("", raw).replace("\r", "").rstrip(" ")
+
+            if text.endswith(self.PROMPT):
+                output = text[:-len(self.PROMPT)]
+                # drop the echoed command line
+                return output.split("\n", 1)[1] if command and "\n" in output else output
+
+        if not self._system.is_connected():
+            raise ToolError("lost the flight controller")
 
         raise ToolError(f"no reply from the flight controller's shell to '{command}'")
 
     def close(self):
-        self._write("", 0)
+        self._shell.unsubscribe_receive(self._handle)
+        # PX4 closes the shell on a message that asks for no response
+        self._shell.send("", Device.SHELL)
 
 
 class Link:
     """The MAVLink connection to the flight controller's autopilot."""
 
-    def __init__(self, port, baudrate):
-        self.port = port
-        self.baudrate = baudrate
-        self.mav = None
+    def __init__(self, url):
+        self.url = url
+        self._mavsdk = None
         self.connect()
 
     def connect(self, timeout=10):
         deadline = time.monotonic() + timeout
+        self._mavsdk = Mavsdk(Configuration.create_with_component_type(ComponentType.GROUND_STATION))
+        device = self.url[len("serial://"):].rpartition(":")[0] if self.url.startswith("serial://") else ""
 
-        while time.monotonic() < deadline:
-            try:
-                self.mav = mavutil.mavlink_connection(self.port, baud=self.baudrate, autoreconnect=True)
-                break
+        # the USB port is gone while the flight controller reboots, and MAVSDK logs each failed open
+        while device.startswith("/") and not os.path.exists(device) and time.monotonic() < deadline:
+            time.sleep(0.5)
 
-            except OSError:
-                time.sleep(0.5)
+        while (result := self._mavsdk.add_any_connection(self.url)) != ConnectionResult.SUCCESS:
+            if time.monotonic() > deadline:
+                raise ToolError(f"can't open {self.url}: {result.name.lower().replace('_', ' ')}")
 
-        else:
-            raise ToolError(f"can't open {self.port}")
+            time.sleep(0.5)
 
-        while (remaining := deadline - time.monotonic()) > 0:
-            hb = self.mav.recv_match(type="HEARTBEAT", blocking=True, timeout=remaining)
+        self.system = self._mavsdk.first_autopilot(max(deadline - time.monotonic(), 1.0))
 
-            if hb is not None and hb.get_srcComponent() == mavutil.mavlink.MAV_COMP_ID_AUTOPILOT1 \
-               and hb.autopilot != mavutil.mavlink.MAV_AUTOPILOT_INVALID:
-                self.mav.target_system = hb.get_srcSystem()
-                self.mav.target_component = hb.get_srcComponent()
-                self.heartbeat = hb
-                return
+        if self.system is None:
+            raise ToolError(f"no heartbeat from a flight controller on {self.url}")
 
-        raise ToolError(f"no heartbeat from a flight controller on {self.port}")
+        self.param = Param(self.system)
+        self.telemetry = Telemetry(self.system)
 
     def close(self):
-        if self.mav is not None:
-            self.mav.close()
-            self.mav = None
+        if self._mavsdk is not None:
+            self._mavsdk.destroy()
+            self._mavsdk = None
 
     def armed(self):
-        hb = self.mav.recv_match(type="HEARTBEAT", blocking=True, timeout=2) or self.heartbeat
-        return bool(hb.base_mode & mavutil.mavlink.MAV_MODE_FLAG_SAFETY_ARMED)
+        states = queue.Queue()
+        handle = self.telemetry.subscribe_armed(lambda armed, _: states.put(armed))
+
+        try:
+            # Telemetry reports disarmed until its first heartbeat
+            return states.get(timeout=3)
+
+        except queue.Empty:
+            raise ToolError("no heartbeat from the flight controller") from None
+
+        finally:
+            self.telemetry.unsubscribe_armed(handle)
 
     def px4_version(self):
-        self.mav.mav.command_long_send(self.mav.target_system, self.mav.target_component,
-                                       mavutil.mavlink.MAV_CMD_REQUEST_MESSAGE, 0,
-                                       mavutil.mavlink.MAVLINK_MSG_ID_AUTOPILOT_VERSION, 0, 0, 0, 0, 0, 0)
-        msg = self.mav.recv_match(type="AUTOPILOT_VERSION", blocking=True, timeout=5)
-
-        if msg is None:
-            raise ToolError("the flight controller didn't send AUTOPILOT_VERSION")
-
-        v = msg.flight_sw_version
-        return (v >> 24) & 0xFF, (v >> 16) & 0xFF, (v >> 8) & 0xFF
-
-    def param_int(self, name):
-        self.mav.mav.param_request_read_send(self.mav.target_system, self.mav.target_component, name.encode(), -1)
+        info = Info(self.system)
         deadline = time.monotonic() + 5
 
-        while (remaining := deadline - time.monotonic()) > 0:
-            msg = self.mav.recv_match(type="PARAM_VALUE", blocking=True, timeout=remaining)
+        while True:
+            try:
+                version = info.get_version()
+                return version.flight_sw_major, version.flight_sw_minor, version.flight_sw_patch
 
-            if msg is not None and msg.param_id == name:
-                # PX4 sends integer parameters bit-cast into the float field
-                return struct.unpack("<i", struct.pack("<f", msg.param_value))[0]
+            except InfoError as e:
+                if e.result != InfoResult.INFORMATION_NOT_RECEIVED_YET or time.monotonic() > deadline:
+                    raise ToolError("the flight controller didn't send AUTOPILOT_VERSION") from None
 
-        raise ToolError(f"the flight controller didn't send {name}")
+                time.sleep(0.2)
+
+    def param_int(self, name):
+        try:
+            return self.param.get_param_int(name)
+
+        except MavsdkError as e:
+            raise ToolError(f"read {name}: {describe(e)}") from None
+
+    def set_param_int(self, name, value):
+        try:
+            self.param.set_param_int(name, value)
+
+        except MavsdkError as e:
+            raise ToolError(f"set {name}: {describe(e)}") from None
 
     def reboot(self):
-        self.mav.mav.command_long_send(self.mav.target_system, self.mav.target_component,
-                                       mavutil.mavlink.MAV_CMD_PREFLIGHT_REBOOT_SHUTDOWN, 0, 1, 0, 0, 0, 0, 0, 0)
-        time.sleep(1)
+        try:
+            Action(self.system).reboot()
+
+        except ActionError as e:
+            # the USB port can go away before the acknowledgement arrives
+            if e.result == ActionResult.COMMAND_DENIED:
+                raise ToolError("the flight controller refused to reboot") from None
+
         self.close()
         # the USB port goes away while the bootloader runs
         time.sleep(5)
         self.connect(timeout=30)
 
 
+def connection_url(port, baudrate):
+    """The MAVSDK connection URL for --port: a serial device, or a URL as it is."""
+    return port if "://" in port else f"serial://{port}:{baudrate}"
+
+
 def find_port():
-    patterns = ["*PX4*", "*FMU*", "*Pixhawk*", "*Cube*", "*usbmodem*"]
-    ports = [p.device for p in mavutil.auto_detect_serial(preferred_list=patterns)
-             if any(fnmatch.fnmatch(p.device, pat) or fnmatch.fnmatch(p.description or "", pat) for pat in patterns)]
-    ports = [p for p in ports if not re.search(r"BL[_ ]|bootloader", p, re.IGNORECASE)]
+    """The flight controller's USB serial port."""
+    if sys.platform.startswith("linux"):
+        # PX4 is a USB CDC ACM device. The /dev/serial/by-id name carries the USB product string and survives a reboot.
+        ports = [p for p in glob.glob("/dev/serial/by-id/*") if "ttyACM" in os.path.realpath(p)]
 
-    # the same device appears as /dev/ttyACMx and under /dev/serial/by-id, which survives a reboot
-    by_id = {}
+    elif sys.platform == "darwin":
+        ports = glob.glob("/dev/cu.usbmodem*")
 
-    for p in ports:
-        by_id.setdefault(os.path.realpath(p), p)
+    else:
+        raise ToolError("pass the flight controller's serial port with --port")
 
-        if "/by-id/" in p:
-            by_id[os.path.realpath(p)] = p
-
-    ports = sorted(set(by_id.values()))
+    # a flight controller's bootloader, and debug probes, are USB serial ports too
+    ports = sorted(p for p in ports if not re.search(r"BL[_ ]|bootloader|ST-?LINK|J-?Link|Black_?Magic",
+                                                     os.path.basename(p), re.IGNORECASE))
 
     if len(ports) == 1:
         return ports[0]
@@ -711,9 +687,7 @@ def ensure_uavcan_servers(link):
     if not ask("Set UAVCAN_ENABLE to 2 and reboot the flight controller?", default=True):
         raise ToolError("UAVCAN_ENABLE must be 2 or 3")
 
-    link.mav.mav.param_set_send(link.mav.target_system, link.mav.target_component, b"UAVCAN_ENABLE",
-                                struct.unpack("<f", struct.pack("<i", 2))[0],
-                                mavutil.mavlink.MAV_PARAM_TYPE_INT32)
+    link.set_param_int("UAVCAN_ENABLE", 2)
 
     if link.param_int("UAVCAN_ENABLE") != 2:
         raise ToolError("couldn't set UAVCAN_ENABLE")
@@ -722,7 +696,7 @@ def ensure_uavcan_servers(link):
     link.reboot()
 
 
-def stage_firmware(ftp, fw, target):
+def stage_firmware(ftp, fw, local_staging, target):
     """Uploads the image next to target and renames it into place, so PX4 never reads a partial file."""
     if ftp.list_dir(UFW_DIR) is None:
         raise ToolError(f"{UFW_DIR} doesn't exist: check the flight controller's SD card")
@@ -733,11 +707,11 @@ def stage_firmware(ftp, fw, target):
         print(f"Note: the flight controller's ROMFS has {ROMFS_FW_DIR}/{fw.board_id}.bin. Once this script removes "
               f"its file from the SD card, PX4 flashes that image into board ID {fw.board_id} nodes again.")
 
-    staging = target + ".part"
+    staging = f"{UFW_DIR}/{os.path.basename(local_staging)}"
     t0 = time.monotonic()
-    ftp.upload(fw.data, staging, progress=show_progress)
+    ftp.upload(local_staging, UFW_DIR, progress=show_progress)
 
-    if ftp.crc32(staging) != nuttx_crc32(fw.data):
+    if not ftp.identical(local_staging, staging):
         raise ToolError("the file on the SD card doesn't match the local file")
 
     if os.path.basename(target) in (ftp.list_dir(UFW_DIR) or {}):
@@ -763,10 +737,23 @@ def remove_firmware(ftp, target):
     print(f"Removed {target} from the SD card")
 
 
+MAVSDK_ERRORS = set()
+
+
+def mavsdk_log(level, message, file, line):
+    # MAVSDK's errors explain a lost connection, and it repeats them for every message it fails to send. Its other
+    # messages are about its internals.
+    if level >= LogLevel.ERROR and message not in MAVSDK_ERRORS:
+        MAVSDK_ERRORS.add(message)
+        print(f"MAVSDK: {message}")
+
+    return True
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("firmware", help="node firmware with a PX4 app descriptor (.uavcan.bin)")
-    parser.add_argument("--port", "-p", help="MAVLink connection: serial device, udp:IP:PORT or tcp:IP:PORT "
+    parser.add_argument("--port", "-p", help="serial device or MAVSDK connection URL, such as udpin://0.0.0.0:14550 "
                         "(default: the flight controller found on USB)")
     parser.add_argument("--baudrate", "-b", type=int, default=57600, help="serial baud rate (default: %(default)s)")
     args = parser.parse_args()
@@ -779,6 +766,7 @@ def main():
         return 1
 
     print(f"{fw.name}: board ID {fw.board_id}, version {fw.version}, image CRC {fw.image_crc:016x}")
+    log_subscribe(mavsdk_log)
 
     link = None
     shell = None
@@ -787,13 +775,19 @@ def main():
     staged = False
     failed = False
     updater = None
+    # MAVSDK uploads a local file under its own name, and checks a remote file's CRC against a local file
+    local_dir = tempfile.TemporaryDirectory(prefix="dronecan_fw_update_")
+    local_staging = os.path.join(local_dir.name, os.path.basename(target) + ".part")
 
     try:
+        with open(local_staging, "wb") as f:
+            f.write(fw.data)
+
         port = args.port or find_port()
         print(f"Connecting to {port}")
-        link = Link(port, args.baudrate)
+        link = Link(connection_url(port, args.baudrate))
 
-        if link.heartbeat.autopilot != mavutil.mavlink.MAV_AUTOPILOT_PX4:
+        if link.system.autopilot_type() != Autopilot.PX4:
             raise ToolError("the flight controller doesn't run PX4")
 
         version = link.px4_version()
@@ -806,12 +800,12 @@ def main():
             raise ToolError("the flight controller is armed: PX4 doesn't flash nodes while armed")
 
         ensure_uavcan_servers(link)
-        shell = Shell(link)
-        ftp = Ftp(link)
+        shell = Nsh(link.system)
+        ftp = FtpClient(link.system)
 
         existing = (ftp.list_dir(UFW_DIR) or {}).get(f"{fw.board_id}.bin")
 
-        if existing is not None and ftp.crc32(target) != nuttx_crc32(fw.data):
+        if existing is not None and not ftp.identical(local_staging, target):
             print(f"{target} already holds a different image ({existing} bytes). This script replaces it and "
                   f"removes it when done.")
 
@@ -819,7 +813,7 @@ def main():
                 return 1
 
         staged = True
-        stage_firmware(ftp, fw, target)
+        stage_firmware(ftp, fw, local_staging, target)
         # PX4 rereads every node's info and flashes those whose image CRC differs
         shell.run("uavcan update")
         updater = Updater(link, shell, fw)
@@ -844,21 +838,24 @@ def main():
         for unit in updater.flashing() if updater else []:
             print(f"{unit.label()} was interrupted mid-flash and stays in its bootloader until it's flashed again")
 
-    except ToolError as e:
+    except (ToolError, MavsdkError, OSError) as e:
         print(f"Error: {e}")
-        failed = True
-
-    except OSError as e:
-        print(f"Error: lost the flight controller: {e}")
         failed = True
 
     finally:
         if staged:
-            try:
-                remove_firmware(ftp, target)
+            # without the flight controller, removing the file only runs into MAVSDK's FTP timeouts
+            left = not link.system.is_connected()
 
-            except (ToolError, OSError) as e:
+            try:
+                if not left:
+                    remove_firmware(ftp, target)
+
+            except (ToolError, MavsdkError) as e:
                 print(f"Error: {e}")
+                left = True
+
+            if left:
                 print(f"Delete {target} from the SD card, or the flight controller flashes it into every board ID "
                       f"{fw.board_id} node it meets.")
                 failed = True
@@ -867,11 +864,13 @@ def main():
             if shell is not None:
                 shell.close()
 
-            if link is not None:
-                link.close()
-
-        except OSError:
+        except MavsdkError:
             pass
+
+        if link is not None:
+            link.close()
+
+        local_dir.cleanup()
 
     return 1 if failed else 0
 
