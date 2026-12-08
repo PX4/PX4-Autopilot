@@ -157,6 +157,17 @@ parameters:
       default: 0
       min: 0
       max: 2
+    SYS_HAS_NUM_BAT:
+      description:
+        short: Control how many batteries are required
+        long: Set to 0 to disable. Arming requires this many batteries that are connected
+          and reported within the last 5 s. If the count drops below this value in flight and was met at arming,
+          a critical battery warning is raised until disarm (action per COM_LOW_BAT_ACT).
+          Not checked while CBRK_SUPPLY_CHK is set.
+      type: int32
+      default: 0
+      min: 0
+      max: 3
     SYS_HAS_MAG:
       description:
         short: Control if and how many magnetometers are expected

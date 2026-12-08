@@ -49,6 +49,10 @@ public:
 	void checkAndReport(const Context &context, Report &reporter) override;
 
 private:
+	// a connected battery whose status is older has timed out
+	static constexpr hrt_abstime STALE_TIMEOUT{5_s};
+
+	void batteryCountCheck(const Context &context, Report &reporter, int num_reporting_batteries, uint8_t &worst_warning);
 	void rtlEstimateCheck(const Context &context, Report &reporter, float worst_battery_time_s);
 	void unknownChargeCheck(Report &reporter, const battery_status_s &battery, int index);
 
@@ -56,9 +60,12 @@ private:
 	uORB::Subscription					_rtl_time_estimate_sub{ORB_ID(rtl_time_estimate)};
 	bool _last_armed{false};
 	bool _battery_connected_at_arming[battery_status_s::MAX_INSTANCES] {};
+	int _num_batteries_at_arming{0};
+	bool _num_batteries_disarmed_valid{false}; ///< _num_batteries_at_arming is from a disarmed check
 
 	DEFINE_PARAMETERS_CUSTOM_PARENT(HealthAndArmingCheckBase,
 					(ParamFloat<px4::params::COM_ARM_BAT_MIN>) _param_com_arm_bat_min,
-					(ParamInt<px4::params::CBRK_SUPPLY_CHK>) _param_cbrk_supply_chk
+					(ParamInt<px4::params::CBRK_SUPPLY_CHK>) _param_cbrk_supply_chk,
+					(ParamInt<px4::params::SYS_HAS_NUM_BAT>) _param_sys_has_num_bat
 				       )
 };
