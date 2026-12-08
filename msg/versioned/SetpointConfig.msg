@@ -30,4 +30,4 @@ uint8 source_id # nav_state of the mode
 
 bool should_apply # if true: apply as current setpoint configuration (mode should be active). If false: setpoint configuration is not changed (can be used to check if a setpoint can be used with the current vehicle configuration).
 
-uint16 timeout_ms # Configure setpoint timeout. If no setpoint received for this time, PX4 triggers a failsafe. 0 disables the timeout (unresponsive modes still trigger a timeout through arming checks).
+uint16 timeout_ms # Configure setpoint timeout. If no setpoint received for this time, PX4 switches to the registered fallback mode, or triggers a failsafe. 0 disables the timeout (unresponsive modes still trigger a timeout through arming checks).

@@ -232,6 +232,11 @@ Setting `GF_ACTION` to terminate will kill the vehicle on a breach of the fence.
 Due to the inherent danger of this, this function is disabled using [CBRK_FLIGHTTERM](#CBRK_FLIGHTTERM), which needs to be reset to 0 to really shut down the system.
 :::
 
+When a breach ends, for example because the vehicle is back inside, PX4 reports `Emergency geofence breach ended`.
+Nothing is reported with `GF_ACTION` set to `None`, or while the vehicle is disarmed.
+While the vehicle holds after a geofence breach, the breach stays active, even if a fixed-wing loiter circle crosses back inside on every orbit.
+It ends once the vehicle is inside after you have switched to another mode or sent it a new target, for example with _Go to location_.
+
 The following settings also apply, but are not displayed in the QGC UI.
 
 | Setting                                                            | Parameter                                                                    | Description                                                                             |
@@ -307,6 +312,7 @@ When the vehicle breaches the contingency geofence:
   Switch to another mode to take over.
   The action is triggered again the next time the vehicle breaches the contingency geofence.
 - Arming is denied.
+- When the breach ends, PX4 reports `Contingency geofence breach ended`, in the same way as for the emergency geofence.
 - If the vehicle breaches the emergency geofence as well, the more severe of the two actions is taken, as for other failsafes.
   This also applies after you have taken over.
   If both actions are `Hold`, a vehicle that is still holding after the contingency geofence breach keeps that hold position.
