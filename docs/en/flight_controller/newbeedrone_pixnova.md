@@ -111,10 +111,7 @@ The board also has the following unnumbered interfaces.
 
 ## Block Diagram {#block_diagram}
 
-<!-- placeholder
-Block diagram or schematic of the main components (FMU board, IMU board, IO baseboard, sensors, power supply), as an image under ../../assets/flight_controller/newbeedrone_pixnova/ or a link to a public NewBeeDrone document.
-The board support guide requires one.
--->
+![NewBeeDrone PixNova hardware block diagram](../../assets/flight_controller/newbeedrone_pixnova/pixnova_block_diagram.svg)
 
 ## LEDs and Buttons
 
