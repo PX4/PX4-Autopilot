@@ -71,6 +71,9 @@
 #endif
 #include <lib/failure_injection/FailureInjection.hpp>
 #include <lib/gnss/correction_injector.h>
+#if defined(CONFIG_UAVCANNODE_TUNNEL)
+#include <lib/dronecan_tunnel/DronecanTunnelWriter.hpp>
+#endif
 #include <systemlib/system_time_source.h>
 
 #include "devices/src/gps_helper.h"
@@ -141,7 +144,8 @@ static constexpr gps_driver_mode_t kAutoDetectModes[] = {
 enum class gps_dump_comm_mode_t : int32_t {
 	Disabled = 0,
 	Full, ///< dump full RX and TX data for all devices
-	RTCM ///< dump received RTCM from Main GPS
+	RTCM, ///< dump received RTCM from Main GPS
+	Tunnel ///< send the receiver output over the DroneCAN tunnel
 };
 
 /* struct for dynamic allocation of satellite info data */
@@ -280,6 +284,9 @@ private:
 	gps_dump_s			     *_dump_to_device{nullptr};
 	gps_dump_s			     *_dump_from_device{nullptr};
 	gps_dump_comm_mode_t                 _dump_communication_mode{gps_dump_comm_mode_t::Disabled};
+#if defined(CONFIG_UAVCANNODE_TUNNEL)
+	DronecanTunnelWriter		     *_tunnel_writer {nullptr};
+#endif
 
 	// For the second gps we want to make sure that it gets instance 1 and thus we wait until the first one publishes at least one message.
 	static px4::atomic_bool _is_gps_main_advertised;
@@ -363,6 +370,7 @@ private:
 
 	void initializeCommunicationDump();
 
+	static constexpr size_t kReadMinBytes{32};			///< a UART read waits for at least this many bytes
 	static constexpr int SET_CLOCK_DRIFT_TIME_S{5};			///< RTC drift time when time synchronization is needed (in seconds)
 };
 
@@ -484,6 +492,9 @@ GPS::~GPS()
 	delete _sat_info;
 	delete _dump_to_device;
 	delete _dump_from_device;
+#if defined(CONFIG_UAVCANNODE_TUNNEL)
+	delete _tunnel_writer;
+#endif
 	delete _helper;
 }
 
@@ -509,6 +520,21 @@ int GPS::callback(GPSCallbackType type, void *data1, int data2, void *user)
 			if (num_read > 0) {
 				gps->dumpGpsData((uint8_t *)data1, (size_t)num_read, gps_dump_comm_mode_t::Full, false);
 			}
+
+#if defined(CONFIG_UAVCANNODE_TUNNEL)
+
+			if (gps->_tunnel_writer) {
+				if (num_read > 0) {
+					gps->_tunnel_writer->write((uint8_t *)data1, (size_t)num_read);
+				}
+
+				// a short read means the receiver went quiet, so the rest of its output goes out now
+				if (num_read < (int)kReadMinBytes) {
+					gps->_tunnel_writer->flush();
+				}
+			}
+
+#endif
 
 			return num_read;
 		}
@@ -593,7 +619,7 @@ int GPS::callback(GPSCallbackType type, void *data1, int data2, void *user)
 int GPS::pollOrRead(uint8_t *buf, size_t buf_length, int timeout)
 {
 	int ret = 0;
-	const size_t character_count = 32; // minimum bytes that we want to read
+	const size_t character_count = kReadMinBytes;
 	const int max_timeout = 50;
 	int timeout_adjusted = math::min(max_timeout, timeout);
 
@@ -705,6 +731,20 @@ void GPS::initializeCommunicationDump()
 	int32_t param_dump_comm;
 
 	if (gps_dump_comm_ph == PARAM_INVALID || param_get(gps_dump_comm_ph, &param_dump_comm) != 0) {
+		return;
+	}
+
+	if (param_dump_comm == (int32_t)gps_dump_comm_mode_t::Tunnel) {
+#if defined(CONFIG_UAVCANNODE_TUNNEL)
+		_tunnel_writer = new DronecanTunnelWriter(dronecan_tunnel_s::PROTOCOL_GPS_GENERIC, (uint8_t)_instance);
+
+		if (_tunnel_writer) {
+			_dump_communication_mode = gps_dump_comm_mode_t::Tunnel;
+		}
+
+#else
+		PX4_WARN("GPS_DUMP_COMM 3 needs a DroneCAN node build");
+#endif
 		return;
 	}
 
@@ -1401,6 +1441,9 @@ GPS::print_status()
 
 	PX4_INFO("status: %s, port: %s, baudrate: %d", _healthy ? "OK" : "NOT OK", _port, _baudrate);
 	PX4_INFO("sat info: %s", (_p_report_sat_info != nullptr) ? "enabled" : "disabled");
+#if defined(CONFIG_UAVCANNODE_TUNNEL)
+	PX4_INFO("DroneCAN tunnel: %s", (_tunnel_writer != nullptr) ? "enabled" : "disabled");
+#endif
 	// Fixed-width labels so values stay aligned
 	PX4_INFO("rate reading:        %6i B/s", _rate_reading);
 

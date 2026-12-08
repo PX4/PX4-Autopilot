@@ -11,14 +11,17 @@ parameters:
 
           If this is set to 2, the main GPS is configured to output RTCM data,
           which is then logged as gps_dump and can be used for PPK.
+
+          If this is set to 3 on a DroneCAN node, the receiver output is sent over the DroneCAN tunnel and the flight controller logs it as dronecan_tunnel_rx.
       type: enum
       values:
         0: Disable
         1: Full communication
         2: RTCM output (PPK)
+        3: DroneCAN tunnel
       default: 0
       min: 0
-      max: 2
+      max: 3
     GPS_UBX_DYNMODEL:
       description:
         short: u-blox GPS dynamic platform model
