@@ -72,15 +72,12 @@ parameters:
       max: 1
       reboot_required: true
 
-    CANNODE_TUN_RATE:
+    CANNODE_PUB_TUN:
       description:
-        short: DroneCAN tunnel rate limit
-        long: Maximum data rate of the tunnel output, e.g. raw GNSS receiver output (GPS_DUMP_COMM). Data beyond it is queued, then dropped. Set to 0 to disable.
-      type: int32
-      default: 12000
-      min: 0
-      max: 50000
-      unit: B/s
+        short: Enable DroneCAN tunnel publication
+        long: Sends what the node's drivers put in the tunnel, e.g. the raw GNSS receiver output (GPS_PUB_TUN), at the lowest priority and as fast as the bus allows.
+      type: boolean
+      default: 0
       reboot_required: true
 
     CANNODE_PT_SENS:

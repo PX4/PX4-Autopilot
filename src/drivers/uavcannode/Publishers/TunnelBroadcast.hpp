@@ -46,8 +46,8 @@ namespace uavcannode
 {
 
 /**
- * Sends dronecan_tunnel_tx as uavcan.tunnel.Broadcast at the lowest priority, paced to a byte rate and only while the
- * CAN TX queue has room, so the stream never crowds out other traffic. The uORB queue holds the backlog.
+ * Sends dronecan_tunnel_tx as uavcan.tunnel.Broadcast at the lowest priority and only while the CAN TX queue has room,
+ * so the node's other frames never queue behind the stream. The uORB queue holds the backlog.
  *
  * Every chunk gets its own transfer ID, sent or not, so a chunk lost here shows up at the receiver as a
  * transfer ID gap, the same as one lost on the bus.
@@ -57,11 +57,10 @@ class TunnelBroadcast :
 	private uavcan::Publisher<uavcan::tunnel::Broadcast>
 {
 public:
-	TunnelBroadcast(uavcan::INode &node, int32_t max_rate_bytes_per_s) :
+	explicit TunnelBroadcast(uavcan::INode &node) :
 		UavcanPublisherBase(uavcan::tunnel::Broadcast::DefaultDataTypeID),
 		uavcan::Publisher<uavcan::tunnel::Broadcast>(node),
-		_node(node),
-		_max_rate(math::max(max_rate_bytes_per_s, static_cast<int32_t>(0)))
+		_node(node)
 	{
 		this->setPriority(uavcan::TransferPriority::Lowest);
 	}
@@ -71,8 +70,7 @@ public:
 		if (_sub.advertised()) {
 			printf("\t%s -> %s:%d\n", _sub.get_topic()->o_name, uavcan::tunnel::Broadcast::getDataTypeFullName(),
 			       uavcan::tunnel::Broadcast::DefaultDataTypeID);
-			printf("\t\tsent: %lu transfers, %lu bytes, rate limit %ld B/s\n", (unsigned long)_sent_transfers,
-			       (unsigned long)_sent_bytes, (long)_max_rate);
+			printf("\t\tsent: %lu transfers, %lu bytes\n", (unsigned long)_sent_transfers, (unsigned long)_sent_bytes);
 			printf("\t\tlost: %lu queue overflow, %lu send failed\n", (unsigned long)_lost_overflow,
 			       (unsigned long)_lost_send_failed);
 			printf("\t\tbacklog peak: %u of %u\n", _backlog_peak, (unsigned)dronecan_tunnel_s::ORB_QUEUE_LENGTH);
@@ -81,14 +79,6 @@ public:
 
 	void BroadcastAnyUpdates() override
 	{
-		const hrt_abstime now = hrt_absolute_time();
-
-		if (_last_refill != 0) {
-			_tokens = math::min(_tokens + _max_rate * 1e-6f * (now - _last_refill), kBucketDepth);
-		}
-
-		_last_refill = now;
-
 		const unsigned backlog = _sub.backlog() + (_have_pending ? 1 : 0);
 
 		if (backlog > _backlog_peak) {
@@ -115,7 +105,7 @@ public:
 				_have_pending = true;
 			}
 
-			if ((_tokens < _pending.len) || !txQueueHasRoom()) {
+			if (!txQueueHasRoom()) {
 				break;
 			}
 
@@ -137,7 +127,6 @@ public:
 			}
 
 			_transfer_id = (_transfer_id + 1) % kTransferIdCount;
-			_tokens -= len;
 			_have_pending = false;
 		}
 	}
@@ -181,19 +170,12 @@ private:
 	// The tunnel may fill a quarter of the TX queue; the rest stays free for everything else the node sends.
 	static constexpr uint16_t kTxQueueShareDivisor = 4;
 
-	// Allows two full transfers back to back after an idle period, no more.
-	static constexpr float kBucketDepth = 2.f * sizeof(dronecan_tunnel_s::data);
-
 	static constexpr unsigned kMaxTransfersPerCycle = 4;
 
 	static constexpr unsigned kTransferIdCount = uavcan::TransferID::Max + 1;
 
 	uavcan::INode &_node;
 	BacklogSubscription _sub{ORB_ID(dronecan_tunnel_tx)};
-
-	const int32_t _max_rate;
-	float _tokens{0.f};
-	hrt_abstime _last_refill{0};
 
 	dronecan_tunnel_s _pending{};
 	bool _have_pending{false};
