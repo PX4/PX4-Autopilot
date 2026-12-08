@@ -229,7 +229,7 @@ The vehicle:
   It uses the rally point with the shortest flight: along the route, then from the route to the rally point.
   Without a usable rally point, it flies to the mission landing or to Home, whichever is the shorter flight.
   To Home it takes the same path as `RTL_TYPE=2` and `4`.
-  It follows the route back to the first position item of the mission, usually the `TAKEOFF` item, then flies level to Home at the altitude of that item.
+  It follows the route back to the first position item of the mission, then flies level to Home at the altitude of that item.
 - Leaves the route and flies level to the rally point, at the route altitude or [RTL_DESCEND_ALT](#RTL_DESCEND_ALT) above the rally point, whichever is higher.
   It reaches that altitude along its last route leg.
   Example with `RTL_DESCEND_ALT` 30 m and a rally point at 20 m: on a route at 30 m the vehicle climbs to 50 m before it leaves the route; on a route at 100 m it stays at 100 m until it is above the rally point.
