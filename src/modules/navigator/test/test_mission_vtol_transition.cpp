@@ -470,3 +470,29 @@ TEST_F(MissionVtolTransitionTest, FrontTransitionDuringTakeoffKeepsTheTakeoffWay
 		EXPECT_DOUBLE_EQ(_navigator.get_position_setpoint_triplet()->current.lat, takeoff.lat);
 	}
 }
+
+TEST_F(MissionVtolTransitionTest, VtolTakeoffInFixedWingCompletesAtItsWaypoint)
+{
+	// A front transition from the ground station or RC can end in fixed-wing flight before the takeoff climb or
+	// alignment is done. The takeoff then flies to its waypoint instead of completing at once.
+	MissionTestPeer mission(&_navigator);
+	const auto position = makePositionFromOffset(kBaseLat, kBaseLon, 0.f, 0.f, kAlt);
+	auto takeoff = waypointAt(100.f, 0.f);
+	takeoff.nav_cmd = NAV_CMD_VTOL_TAKEOFF;
+
+	using WorkItemType = MissionTestPeer::WorkItemType;
+
+	for (const auto work : {WorkItemType::WORK_ITEM_TYPE_CLIMB, WorkItemType::WORK_ITEM_TYPE_ALIGN_HEADING}) {
+		SCOPED_TRACE(static_cast<int>(work));
+		setAirborneVehicle(position, vehicle_status_s::VEHICLE_TYPE_FIXED_WING);
+		prepareExecution(mission, {takeoff, waypointAt(300.f, 0.f)}, work);
+
+		mission.on_active();
+		EXPECT_EQ(mission.currentSequenceForTest(), 0);
+		EXPECT_DOUBLE_EQ(_navigator.get_position_setpoint_triplet()->current.lat, takeoff.lat);
+
+		publishGlobalPosition(makePositionFromOffset(takeoff.lat, takeoff.lon, 0.f, 0.f, kAlt));
+		mission.on_active();
+		EXPECT_EQ(mission.currentSequenceForTest(), 1);
+	}
+}
