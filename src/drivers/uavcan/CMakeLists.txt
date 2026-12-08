@@ -207,6 +207,7 @@ px4_add_module(
 		sensors/ice_status.cpp
 		sensors/hygrometer.cpp
 		sensors/safety_button.cpp
+		sensors/tunnel.cpp
 	MODULE_CONFIG
 		${uavcan_module_config}
 	DEPENDS

@@ -100,6 +100,10 @@ if DRIVERS_UAVCAN
             boards build classic. Frames, TX queue entries and memory pool
             blocks grow to hold 64 data bytes.
 
+    config UAVCAN_TUNNEL
+        bool "Subscribe to Tunnel:                      uavcan::tunnel::Broadcast"
+        default y
+
 endif #DRIVERS_UAVCAN
 
 
