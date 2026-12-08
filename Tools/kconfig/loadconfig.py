@@ -61,16 +61,30 @@ def ensure_env():
     os.environ['ZENOH_KCONFIG_TOPICS'] = os.path.join(out_dir, 'Kconfig.topics')
 
 
-def load_kconfig(suppress_warnings=False):
+def load_kconfig(suppress_warnings=False, vendor=None, model=None):
     """Load the PX4 Kconfig tree.
 
     Must run with the PX4 source root as working directory: relative
     `source` statements resolve against it.
+
+    The tree sources boards/$(VENDOR)/$(MODEL)/Kconfig. Pass vendor and
+    model to include the symbols that board defines for itself, as the
+    build does (cmake/kconfig.cmake).
     """
     ensure_env()
     if not os.path.isfile('Kconfig'):
         sys.exit('loadconfig: run from the PX4 source root (no Kconfig in {})'.format(os.getcwd()))
-    kconf = kconfiglib.Kconfig()
+    board_env = {'VENDOR': vendor, 'MODEL': model} if vendor and model else {}
+    saved_env = {name: os.environ.get(name) for name in board_env}
+    os.environ.update(board_env)
+    try:
+        kconf = kconfiglib.Kconfig()
+    finally:
+        for name, value in saved_env.items():
+            if value is None:
+                os.environ.pop(name, None)
+            else:
+                os.environ[name] = value
     if suppress_warnings:
         kconf.warn_assign_undef = False
         kconf.warn_assign_override = False
