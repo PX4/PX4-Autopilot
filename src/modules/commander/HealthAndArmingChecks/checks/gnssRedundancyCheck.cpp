@@ -122,12 +122,13 @@ void GnssRedundancyChecks::checkAndReport(const Context &context, Report &report
 		_divergence_v_m = divergence_v_m;
 	}
 
-	const bool below_required = (_param_sys_has_num_gnss.get() > 0) && (healthy_count < _param_sys_has_num_gnss.get());
+	const int required_gnss = math::constrain<int>(_param_sys_has_num_gnss.get(), 0, GPS_MAX_INSTANCES);
+	const bool below_required = (required_gnss > 0) && (healthy_count < required_gnss);
 	const bool dropped_below_peak = (_peak_healthy_count > 1) && (healthy_count < _peak_healthy_count);
 
 	// Divergence triggers the failsafe only when the operator explicitly expects two
 	// receivers (SYS_HAS_NUM_GNSS >= 2); otherwise it remains a warning.
-	const bool divergence_triggers_failsafe = _divergence_hysteresis.get_state() && (_param_sys_has_num_gnss.get() >= 2);
+	const bool divergence_triggers_failsafe = _divergence_hysteresis.get_state() && (required_gnss >= 2);
 
 	reporter.failsafeFlags().gnss_lost = below_required || divergence_triggers_failsafe;
 	const bool block_arming = reporter.failsafeFlags().gnss_lost && (_param_com_gnssloss_act.get() > 0);
@@ -135,7 +136,7 @@ void GnssRedundancyChecks::checkAndReport(const Context &context, Report &report
 	const events::Log log_level = block_arming ? events::Log::Error : events::Log::Warning;
 
 	if (below_required || dropped_below_peak) {
-		const int expected = below_required ? _param_sys_has_num_gnss.get() : _peak_healthy_count;
+		const int expected = math::min<int>(below_required ? required_gnss : _peak_healthy_count, GPS_MAX_INSTANCES);
 
 		for (int i = 0; i < expected; i++) {
 			if (!gps_online[i]) {
