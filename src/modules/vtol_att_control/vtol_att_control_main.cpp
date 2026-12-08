@@ -299,17 +299,6 @@ VtolAttitudeControl::Run()
 
 	const hrt_abstime now = hrt_absolute_time();
 
-#if !defined(ENABLE_LOCKSTEP_SCHEDULER)
-
-	// prevent excessive scheduling (> 500 Hz)
-	if (now < _last_run_timestamp + 2_ms) {
-		return;
-	}
-
-	_last_run_timestamp = now;
-
-#endif // !ENABLE_LOCKSTEP_SCHEDULER
-
 	if (_vtol_type == nullptr) {
 		PX4_ERR("vtol type unavailable");
 		exit_and_cleanup(desc);
