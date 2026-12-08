@@ -67,9 +67,9 @@ else()
 	set(UAVCAN_IMPLEMENT_PLACEMENT_NEW 1)
 endif()
 
-# A pool block holds a TX queue entry, which holds a whole frame. Only the stm32h7 driver runs CAN FD, so other
-# drivers build classic, allyes builds included.
-if(CONFIG_UAVCAN_CANFD AND "${UAVCAN_DRIVER}" STREQUAL "stm32h7")
+# A pool block holds a TX queue entry, which holds a whole frame. The stm32h7 driver and SocketCAN on a NuttX built
+# with CAN FD run CAN FD, so other drivers build classic, allyes builds included.
+if(CONFIG_UAVCAN_CANFD AND ("${UAVCAN_DRIVER}" STREQUAL "stm32h7" OR ("${UAVCAN_DRIVER}" STREQUAL "socketcan" AND CONFIG_NET_CAN_CANFD)))
 	set(UAVCAN_SUPPORT_CANFD 1)
 	set(UAVCAN_MEM_POOL_BLOCK_SIZE 96)
 else()

@@ -70,9 +70,17 @@ public:
 	};
 
 private:
+	// The STM32H7 driver's data-phase sample point, so both chips time CAN FD the same way
+	static constexpr uint32_t DataSamplePointPercent = 75;
+
 	int               _fd{-1};
 	uint32_t          _index{0};
-	bool              _can_fd{false};
+	bool              _can_fd{false};             ///< the socket takes CAN FD frames (CAN_RAW_FD_FRAMES)
+	uint32_t          _requested_data_bitrate{0}; ///< UAVCAN_FD_RATEn, 0 for classic
+	uint32_t          _data_bitrate{0};           ///< data rate the controller runs, 0 while the port is classic
+	uint32_t          _data_samplep{0};           ///< data-phase sample point the controller applied, percent
+	uint32_t          _fd_rx_frames{0};
+	uint32_t          _fd_tx_frames{0};
 
 	mutable BusErrors _bus_errors;
 	mutable bool      _bus_errors_valid{false};
@@ -111,7 +119,11 @@ private:
 	void pushLoopback(const uavcan::CanFrame &frame);
 
 public:
-	uavcan::uint32_t socketInit(uint32_t index);
+	/**
+	 * Open and bind the socket for can<index>. A nonzero data_bitrate asks
+	 * for CAN FD on this port, which setBitRate() then programs.
+	 */
+	uavcan::uint32_t socketInit(uint32_t index, uint32_t data_bitrate = 0);
 	void socketClose();
 
 	uavcan::int16_t send(const uavcan::CanFrame &frame,
@@ -127,6 +139,23 @@ public:
 					 uavcan::uint16_t num_configs) override;
 
 	uavcan::uint64_t getErrorCount() const override;
+
+#if UAVCAN_SUPPORT_CANFD
+	bool isCanFd() const override { return _data_bitrate != 0; }
+#endif
+	uavcan::uint32_t getDataBitRate() const { return _data_bitrate; }
+	uavcan::uint32_t getDataSamplePoint() const { return _data_samplep; }
+	uavcan::uint32_t getFdRxFrames() const { return _fd_rx_frames; }
+	uavcan::uint32_t getFdTxFrames() const { return _fd_tx_frames; }
+
+	/**
+	 * The NuttX driver works out the bit timing, and setBitRate() falls back
+	 * to classic when it refuses a rate, so only the ordering is checked here.
+	 */
+	static int checkDataBitRate(uavcan::uint32_t bitrate, uavcan::uint32_t data_bitrate)
+	{
+		return (data_bitrate >= bitrate) ? 0 : -1;
+	}
 
 	uavcan::uint16_t getNumFilters() const override;
 
@@ -157,7 +186,9 @@ public:
 
 	/**
 	 * Program the controller's nominal bit rate if it differs from what is
-	 * running. Returns 0 on success or when the ioctl is unavailable,
+	 * running, and on a CAN FD port the data rate too. A data rate the
+	 * controller refuses leaves the port classic.
+	 * Returns 0 on success or when the ioctl is unavailable,
 	 * negative if the controller rejected the rate.
 	 */
 	int setBitRate(uint32_t bitrate);
@@ -179,13 +210,13 @@ public:
 	CanDriver() : update_event_(*this)
 	{}
 
-	uavcan::int32_t initIface(uint32_t index)
+	uavcan::int32_t initIface(uint32_t index, uint32_t data_bitrate = 0)
 	{
 		if (index > (UAVCAN_SOCKETCAN_NUM_IFACES - 1)) {
 			return -1;
 		}
 
-		return if_[index].socketInit(index);
+		return if_[index].socketInit(index, data_bitrate);
 	}
 
 	void closeIfaces()
@@ -260,6 +291,18 @@ public:
 	{
 		for (int i = 0; i < UAVCAN_SOCKETCAN_NUM_IFACES; i++) {
 			driver.initIface(i);
+		}
+
+		return driver.init(bitrate);
+	}
+
+	/**
+	 * Same, with a CAN FD data bit rate per interface; 0 keeps that interface classic.
+	 */
+	int init(uavcan::uint32_t bitrate, const uavcan::uint32_t (&data_bitrates)[UAVCAN_SOCKETCAN_NUM_IFACES])
+	{
+		for (int i = 0; i < UAVCAN_SOCKETCAN_NUM_IFACES; i++) {
+			driver.initIface(i, data_bitrates[i]);
 		}
 
 		return driver.init(bitrate);

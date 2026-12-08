@@ -79,16 +79,15 @@ void CanIface::socketClose()
 	}
 }
 
-uavcan::uint32_t CanIface::socketInit(uint32_t index)
+uavcan::uint32_t CanIface::socketInit(uint32_t index, uint32_t data_bitrate)
 {
 
 	struct sockaddr_can addr;
 	struct ifreq ifr;
 
-	//FIXME Change this when we update to DroneCAN with CAN FD support
-	bool can_fd = 0;
-
-	_can_fd = can_fd;
+	_can_fd = UAVCAN_SUPPORT_CANFD && (data_bitrate != 0);
+	_requested_data_bitrate = _can_fd ? data_bitrate : 0;
+	_data_bitrate = 0;
 	_index = index;
 
 	// a failed driver init is retried and opens the interface again; the old socket
@@ -135,12 +134,10 @@ uavcan::uint32_t CanIface::socketInit(uint32_t index)
 		return -1;
 	}
 
-	if (can_fd) {
-		if (setsockopt(_fd, SOL_CAN_RAW, CAN_RAW_FD_FRAMES, &on, sizeof(on)) < 0) {
-			PX4_ERR("no CAN FD support");
-			socketClose();
-			return -1;
-		}
+	if (_can_fd && setsockopt(_fd, SOL_CAN_RAW, CAN_RAW_FD_FRAMES, &on, sizeof(on)) < 0) {
+		PX4_ERR("can%" PRIu32 ": no CAN FD frames on this NuttX build, staying classic", index);
+		_can_fd = false;
+		_requested_data_bitrate = 0;
 	}
 
 	if (bind(_fd, (struct sockaddr *)&addr, sizeof(addr)) < 0) {
@@ -149,15 +146,9 @@ uavcan::uint32_t CanIface::socketInit(uint32_t index)
 		return -1;
 	}
 
-	// Setup TX msg
+	// Setup TX msg; send() sets the length per frame
 	_send_iov.iov_base = &_send_frame;
-
-	if (_can_fd) {
-		_send_iov.iov_len = sizeof(struct canfd_frame);
-
-	} else {
-		_send_iov.iov_len = sizeof(struct can_frame);
-	}
+	_send_iov.iov_len = CAN_MTU;
 
 	memset(&_send_control, 0x00, sizeof(_send_control));
 
@@ -172,15 +163,9 @@ uavcan::uint32_t CanIface::socketInit(uint32_t index)
 	_send_cmsg->cmsg_len = sizeof(struct timeval);
 	_send_tv = (struct timeval *)CMSG_DATA(_send_cmsg);
 
-	// Setup RX msg
+	// Setup RX msg; a CAN FD socket returns CANFD_MTU for a CAN FD frame and CAN_MTU for a classic one
 	_recv_iov.iov_base = &_recv_frame;
-
-	if (can_fd) {
-		_recv_iov.iov_len = sizeof(struct canfd_frame);
-
-	} else {
-		_recv_iov.iov_len = sizeof(struct can_frame);
-	}
+	_recv_iov.iov_len = _can_fd ? CANFD_MTU : CAN_MTU;
 
 	memset(_recv_control, 0x00, sizeof(_recv_control));
 
@@ -198,17 +183,26 @@ uavcan::int16_t CanIface::send(const uavcan::CanFrame &frame, uavcan::MonotonicT
 {
 	int res = -1;
 
-	/* Copy CanardFrame to can_frame/canfd_frame */
-	if (_can_fd) {
+	if (frame.isCanFd()) {
+		// libuavcan sends CAN FD only to interfaces that report isCanFd()
+		if (!_can_fd || _data_bitrate == 0) {
+			return -1;
+		}
+
 		_send_frame.can_id = frame.id | CAN_EFF_FLAG;
-		_send_frame.len = frame.dlc;
-		memcpy(&_send_frame.data, frame.data, frame.dlc);
+		_send_frame.len = frame.getDataLength();
+		// Bit rate switching on every CAN FD frame: a node that follows the host's data rate, such as
+		// ARK32 on automatic, learns it only from frames that switch
+		_send_frame.flags = CANFD_BRS;
+		memcpy(&_send_frame.data, frame.data, _send_frame.len);
+		_send_iov.iov_len = CANFD_MTU;
 
 	} else {
 		struct can_frame *net_frame = (struct can_frame *)&_send_frame;
 		net_frame->can_id = frame.id | CAN_EFF_FLAG;
-		net_frame->can_dlc = frame.dlc;
-		memcpy(&net_frame->data, frame.data, frame.dlc);
+		net_frame->can_dlc = frame.getDataLength();
+		memcpy(&net_frame->data, frame.data, net_frame->can_dlc);
+		_send_iov.iov_len = CAN_MTU;
 	}
 
 	/* Set CAN_RAW_TX_DEADLINE timestamp  */
@@ -218,6 +212,10 @@ uavcan::int16_t CanIface::send(const uavcan::CanFrame &frame, uavcan::MonotonicT
 	res = sendmsg(_fd, &_send_msg, MSG_DONTWAIT);
 
 	if (res > 0) {
+		if (frame.isCanFd()) {
+			_fd_tx_frames++;
+		}
+
 		if (flags & uavcan::CanIOFlagLoopback) {
 			pushLoopback(frame);
 		}
@@ -287,25 +285,33 @@ uavcan::int16_t CanIface::receive(uavcan::CanFrame &out_frame, uavcan::Monotonic
 
 	/* Copy SocketCAN frame to CanardFrame */
 
-	if (_can_fd) {
-		struct canfd_frame *recv_frame = (struct canfd_frame *)&_recv_frame;
-		out_frame.id = recv_frame->can_id;
+	if (result == (int32_t)CANFD_MTU) {
+#if UAVCAN_SUPPORT_CANFD
 
-		if (recv_frame->len > CANFD_MAX_DLEN) {
+		if (_recv_frame.len > CANFD_MAX_DLEN) {
 			return -EFAULT;
 		}
 
-		out_frame.dlc = recv_frame->len;
-		memcpy(out_frame.data, &recv_frame->data, recv_frame->len);
+		out_frame.id = _recv_frame.can_id;
+		out_frame.canfd = true;
+		out_frame.dlc = uavcan::CanFrame::dataLengthToDlc(_recv_frame.len);
+		memcpy(out_frame.data, &_recv_frame.data, _recv_frame.len);
+		_fd_rx_frames++;
+#else
+		return 0;
+#endif
 
 	} else {
 		struct can_frame *recv_frame = (struct can_frame *)&_recv_frame;
-		out_frame.id = recv_frame->can_id;
 
 		if (recv_frame->can_dlc > CAN_MAX_DLEN) {
 			return -EFAULT;
 		}
 
+		out_frame.id = recv_frame->can_id;
+#if UAVCAN_SUPPORT_CANFD
+		out_frame.canfd = false;
+#endif
 		out_frame.dlc = recv_frame->can_dlc;
 		memcpy(out_frame.data, &recv_frame->data, recv_frame->can_dlc);
 	}
@@ -396,26 +402,42 @@ int CanIface::setBitRate(uint32_t bitrate)
 	}
 
 	const uint32_t configured = ifr.ifr_ifru.ifru_can_data.arbi_bitrate;
+	const bool want_fd = _requested_data_bitrate != 0;
 
-	if (configured == bitrate) {
+	if (configured == bitrate && !want_fd) {
 		return 0;
 	}
 
 #ifndef SIOCGCANERRORS
+
 	/* Before the PX4/NuttX change that added SIOCGCANERRORS, SIOCSCANBITRATE
 	 * restarted a running controller from inside the driver, which on FlexCAN
-	 * with ECC RAM initialisation is a bus fault. Keep the configured rate.
+	 * with ECC RAM initialisation is a bus fault. Keep the configured rates.
 	 */
-	PX4_WARN("can%" PRIu32 ": UAVCAN_BITRATE %" PRIu32 " bit/s needs a newer NuttX, staying at %" PRIu32 " bit/s",
-		 _index, bitrate, configured);
+	if (want_fd) {
+		PX4_WARN("can%" PRIu32 ": CAN FD needs a newer NuttX, staying classic", _index);
+		_requested_data_bitrate = 0;
+	}
+
+	if (configured != bitrate) {
+		PX4_WARN("can%" PRIu32 ": UAVCAN_BITRATE %" PRIu32 " bit/s needs a newer NuttX, staying at %" PRIu32 " bit/s",
+			 _index, bitrate, configured);
+	}
+
 	return 0;
 #else
-	/* Only the nominal rate changes; the data phase keeps the driver's
-	 * settings so an FD-capable controller is never told data_bitrate 0.
-	 * The driver applies the timing at the next ifup, so the interface is
-	 * taken down around the request and brought back up whatever happens.
+	/* A classic port changes only the nominal rate; the data phase keeps the
+	 * driver's settings so an FD-capable controller is never told
+	 * data_bitrate 0. The driver applies the timing at the next ifup, so the
+	 * interface is taken down around the request and brought back up
+	 * whatever happens.
 	 */
 	ifr.ifr_ifru.ifru_can_data.arbi_bitrate = bitrate;
+
+	if (want_fd) {
+		ifr.ifr_ifru.ifru_can_data.data_bitrate = _requested_data_bitrate;
+		ifr.ifr_ifru.ifru_can_data.data_samplep = DataSamplePointPercent;
+	}
 
 	struct ifreq flags {};
 
@@ -453,12 +475,37 @@ int CanIface::setBitRate(uint32_t bitrate)
 	}
 
 	if (res < 0) {
-		/* The interface is back up at the rate the driver was configured with.
+		/* The interface is back up at the rates the driver was configured with.
 		 * Running DroneCAN at that rate beats not running it at all, which is
 		 * what CanDriver::init() does with a negative return.
 		 */
-		PX4_ERR("can%" PRIu32 ": %" PRIu32 " bit/s rejected (%d), staying at %" PRIu32 " bit/s",
-			_index, bitrate, set_errno, configured);
+		if (want_fd) {
+			PX4_ERR("can%" PRIu32 ": CAN FD at %" PRIu32 " bit/s data on %" PRIu32 " bit/s rejected (%d), staying classic at %"
+				PRIu32 " bit/s", _index, _requested_data_bitrate, bitrate, set_errno, configured);
+
+		} else {
+			PX4_ERR("can%" PRIu32 ": %" PRIu32 " bit/s rejected (%d), staying at %" PRIu32 " bit/s",
+				_index, bitrate, set_errno, configured);
+		}
+
+		return 0;
+	}
+
+	if (want_fd) {
+		// The driver rounds the sample point to what its time quanta allow, so report what it applied
+		struct ifreq applied {};
+		snprintf(applied.ifr_name, IFNAMSIZ, "can%" PRIu32, _index);
+
+		if (ioctl(_fd, SIOCGCANBITRATE, &applied) == 0
+		    && applied.ifr_ifru.ifru_can_data.data_bitrate == _requested_data_bitrate) {
+			_data_bitrate = applied.ifr_ifru.ifru_can_data.data_bitrate;
+			_data_samplep = applied.ifr_ifru.ifru_can_data.data_samplep;
+			PX4_INFO("can%" PRIu32 ": CAN FD, %" PRIu32 " bit/s data, sample point %" PRIu32 " %%",
+				 _index, _data_bitrate, _data_samplep);
+
+		} else {
+			PX4_ERR("can%" PRIu32 ": CAN FD data rate not applied, staying classic", _index);
+		}
 	}
 
 	return 0;
