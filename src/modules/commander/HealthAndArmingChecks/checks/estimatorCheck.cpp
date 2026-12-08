@@ -66,6 +66,8 @@ void EstimatorChecks::checkAndReport(const Context &context, Report &reporter)
 	bool missing_data = false;
 	const NavModes required_groups = (NavModes)reporter.failsafeFlags().mode_req_attitude;
 
+#if defined(CONFIG_EKF2_MULTI_INSTANCE)
+
 	// Change topics to primary estimator instance
 	if ((_param_sens_imu_mode.get() == 0) || (_param_sens_imu_mode.get() == 3)) { // multi-ekf
 		estimator_selector_status_s estimator_selector_status;
@@ -83,6 +85,8 @@ void EstimatorChecks::checkAndReport(const Context &context, Report &reporter)
 			missing_data = true;
 		}
 	}
+
+#endif // CONFIG_EKF2_MULTI_INSTANCE
 
 	if (!missing_data) {
 		estimator_status_s estimator_status;
