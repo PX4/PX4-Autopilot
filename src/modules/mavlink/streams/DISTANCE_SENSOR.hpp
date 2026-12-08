@@ -103,8 +103,8 @@ private:
 
 				// unknown variance is 0 in uORB but UINT8_MAX in MAVLink, which known values must not reach
 				if (dist_sensor.variance > 0.f) {
-					// m^2 to cm^2
-					msg.covariance = math::constrain(dist_sensor.variance * 1e4f, 0.f, (float)(UINT8_MAX - 1));
+					// m^2 to cm^2, rounded since float error would truncate a relayed 3 cm^2 to 2
+					msg.covariance = math::constrain(roundf(dist_sensor.variance * 1e4f), 0.f, (float)(UINT8_MAX - 1));
 
 				} else {
 					msg.covariance = UINT8_MAX;
