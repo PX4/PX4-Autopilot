@@ -646,17 +646,14 @@ TEST_F(TECSControlClosedLoopTest, SpeedWeightSplitsShortfall)
 		const float shortfall = dbg.total_energy_rate_sp - dbg.total_energy_rate_estimate;
 		EXPECT_GT(shortfall, 0.1f); // the throttle is short
 
-		// Steady: no climb, no acceleration. The float plant state stops moving once a step falls below its resolution
-		// (at 300 m altitude, about 1 mm/s), so the energy rate and the split below hold to about 1 % of the shortfall.
-		const float tolerance = 0.01f * shortfall;
-		EXPECT_NEAR(dbg.total_energy_rate_estimate, 0.f, tolerance);
+		EXPECT_NEAR(dbg.total_energy_rate_estimate, 0.f, MAX_NUMERICAL_ERR);
 
 		const float altitude_share = CONSTANTS_ONE_G * (_alt_sp - _state.h) * _params.altitude_error_gain;
 		const float airspeed_share = _state.V * (_V_sp - _state.V) * _params.airspeed_error_gain;
 
-		EXPECT_NEAR(altitude_share, 0.5f * weight * shortfall, tolerance);
-		EXPECT_NEAR(airspeed_share, (1.f - 0.5f * weight) * shortfall, tolerance);
-		EXPECT_NEAR(altitude_share + airspeed_share, shortfall, tolerance);
+		EXPECT_NEAR(altitude_share, 0.5f * weight * shortfall, MAX_NUMERICAL_ERR);
+		EXPECT_NEAR(airspeed_share, (1.f - 0.5f * weight) * shortfall, MAX_NUMERICAL_ERR);
+		EXPECT_NEAR(altitude_share + airspeed_share, shortfall, MAX_NUMERICAL_ERR);
 	}
 }
 
