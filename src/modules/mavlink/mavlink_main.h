@@ -105,6 +105,10 @@ enum class Protocol {
 #endif // MAVLINK_UDP
 };
 
+#if !defined(CONSTRAINED_FLASH)
+class MavlinkTxStats;
+#endif
+
 using namespace time_literals;
 
 class Mavlink final : public ModuleParams
@@ -129,6 +133,9 @@ public:
 
 	static int stop_command(int argc, char *argv[]);
 	static int stream_command(int argc, char *argv[]);
+#if !defined(CONSTRAINED_FLASH)
+	static int txstats_command(int argc, char *argv[]);
+#endif
 
 	static int instance_count();
 	static Mavlink *new_instance();
@@ -605,6 +612,9 @@ public:
 
 
 private:
+	// Caller holds mavlink_module_mutex.
+	static Mavlink *find_instance_locked(const char *device_name, unsigned long network_port);
+
 	friend class MavlinkMissionManagerTest;
 
 	MavlinkReceiver 	_receiver;
@@ -728,6 +738,11 @@ private:
 	px4::atomic<unsigned>	_tx_message_count{0};
 	px4::atomic<unsigned>	_tx_buffer_overruns{0};
 	hrt_abstime		_bytes_timestamp{0};
+
+#if !defined(CONSTRAINED_FLASH)
+	// Accessed under the channel send lock. Allocated only while collecting.
+	MavlinkTxStats		*_tx_stats{nullptr};
+#endif
 
 #if defined(MAVLINK_UDP)
 	BROADCAST_MODE		_mav_broadcast {BROADCAST_MODE_OFF};
