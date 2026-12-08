@@ -38,6 +38,7 @@
 
 #include <uavcan/tunnel/Broadcast.hpp>
 
+#include <drivers/drv_hrt.h>
 #include <uORB/Publication.hpp>
 #include <uORB/topics/dronecan_tunnel.h>
 
@@ -68,6 +69,7 @@ private:
 		TunnelCbBinder;
 
 	struct Source {
+		hrt_abstime last_receive{0};
 		uint32_t transfers{0};
 		uint32_t bytes{0};
 		uint32_t transfers_lost{0};
@@ -77,6 +79,10 @@ private:
 	};
 
 	static constexpr int kMaxSources = 8;
+
+	// libuavcan restarts transfer ID tracking after this long without a transfer (a node reboot, for one), so a
+	// jump in the ID after a pause that long is not a loss
+	static constexpr hrt_abstime kTransferIdTimeout = 1'000'000;
 
 	Source *find_source(uint8_t node_id);
 

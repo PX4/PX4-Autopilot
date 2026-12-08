@@ -90,14 +90,16 @@ void UavcanTunnelBridge::tunnel_sub_cb(const uavcan::ReceivedDataStructure<uavca
 	memcpy(tunnel.data, msg.buffer.begin(), tunnel.len);
 
 	Source *source = find_source(node_id);
+	const hrt_abstime now = hrt_absolute_time();
 
 	if (source) {
-		if (source->transfers > 0) {
+		if ((source->transfers > 0) && (now - source->last_receive < kTransferIdTimeout)) {
 			// the transfer ID is 5 bits, so a gap of 32 or more transfers is undercounted
 			tunnel.transfers_lost = (transfer_id - source->last_transfer_id - 1) & uavcan::TransferID::Max;
 		}
 
 		tunnel.sequence = source->sequence++;
+		source->last_receive = now;
 		source->last_transfer_id = transfer_id;
 		source->transfers++;
 		source->bytes += tunnel.len;
@@ -107,7 +109,7 @@ void UavcanTunnelBridge::tunnel_sub_cb(const uavcan::ReceivedDataStructure<uavca
 		_untracked_transfers++;
 	}
 
-	tunnel.timestamp = hrt_absolute_time();
+	tunnel.timestamp = now;
 	_tunnel_pub.publish(tunnel);
 }
 
