@@ -53,6 +53,20 @@ px4_add_module(
 if(${PX4_BOARD_VENDOR}_${PX4_BOARD_MODEL} STREQUAL "px4_sitl")
 	find_package(TIFF QUIET)
 	find_package(PROJ CONFIG QUIET)
+
+	if(NOT PROJ_FOUND)
+		# PROJ < 9 from distribution packages (e.g. Ubuntu 22.04) ships no CMake config, only pkg-config
+		find_package(PkgConfig QUIET)
+
+		if(PKG_CONFIG_FOUND)
+			pkg_check_modules(PROJ_PC QUIET IMPORTED_TARGET GLOBAL proj)
+
+			if(PROJ_PC_FOUND AND NOT TARGET PROJ::proj)
+				add_library(PROJ::proj ALIAS PkgConfig::PROJ_PC)
+				set(PROJ_FOUND TRUE)
+			endif()
+		endif()
+	endif()
 	find_path(GEOTIFF_INCLUDE_DIR geotiff.h PATH_SUFFIXES geotiff libgeotiff)
 	find_library(GEOTIFF_LIBRARY NAMES geotiff geotiff_i)
 
