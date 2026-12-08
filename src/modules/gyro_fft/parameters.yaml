@@ -42,5 +42,5 @@ parameters:
         long: Minimum signal-to-noise ratio to start tracking a new peak, as 10 log10 of the peak magnitude over the mean magnitude of the other FFT bins.
       type: float
       default: 7.0
-      min: 1
+      min: -2
       max: 30
