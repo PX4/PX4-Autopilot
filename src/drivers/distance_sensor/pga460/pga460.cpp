@@ -180,16 +180,15 @@ uint32_t PGA460::collect_results()
 	int total_bytes = 0;
 
 	do {
-		int ret = ::read(_fd, buf_rx + total_bytes, sizeof(buf_rx));
+		int ret = ::read(_fd, buf_rx + total_bytes, bytes_available);
 
-		total_bytes += ret;
-
-		if (ret < 0) {
+		if (ret <= 0) {
 			tcflush(_fd, TCIFLUSH);
 			PX4_ERR("read err3: %d", ret);
-			return ret;
+			return PX4_ERROR;
 		}
 
+		total_bytes += ret;
 		bytes_available -= ret;
 
 		px4_usleep(1000);
@@ -248,6 +247,8 @@ int PGA460::flash_eeprom()
 
 float PGA460::get_temperature()
 {
+	static constexpr float invalid_temperature = MIN_DETECTABLE_TEMPERATURE - 1.0f;
+
 	uint8_t buf_tx[4] = {SYNCBYTE, TNLM, 0x00, 0xFF};
 	uint8_t checksum = calc_checksum(&buf_tx[0], 3);
 	buf_tx[3] = checksum;
@@ -255,7 +256,7 @@ float PGA460::get_temperature()
 	int ret = ::write(_fd, &buf_tx[0], sizeof(buf_tx));
 
 	if (!ret) {
-		return PX4_ERROR;
+		return invalid_temperature;
 	}
 
 	// The pga460 requires a 2ms delay per the datasheet.
@@ -265,7 +266,7 @@ float PGA460::get_temperature()
 	ret = ::write(_fd, &buf_tx[0], sizeof(buf_tx) - 2);
 
 	if (!ret) {
-		return PX4_ERROR;
+		return invalid_temperature;
 	}
 
 	px4_usleep(10000);
@@ -275,16 +276,15 @@ float PGA460::get_temperature()
 	int total_bytes = 0;
 
 	do {
-		ret = ::read(_fd, buf_rx + total_bytes, sizeof(buf_rx));
+		ret = ::read(_fd, buf_rx + total_bytes, bytes_available);
 
-		total_bytes += ret;
-
-		if (ret < 0) {
+		if (ret <= 0) {
 			tcflush(_fd, TCIFLUSH);
 			PX4_ERR("read err1: %d", ret);
-			return ret;
+			return invalid_temperature;
 		}
 
+		total_bytes += ret;
 		bytes_available -= ret;
 
 		px4_usleep(1000);
@@ -539,16 +539,15 @@ int PGA460::read_eeprom()
 	int total_bytes = 0;
 
 	do {
-		ret = ::read(_fd, buf_rx + total_bytes, sizeof(buf_rx));
+		ret = ::read(_fd, buf_rx + total_bytes, bytes_available);
 
-		total_bytes += ret;
-
-		if(ret < 0) {
+		if (ret <= 0) {
 			tcflush(_fd, TCIFLUSH);
 			PX4_ERR("read err2: %d", ret);
-			return ret;
+			return PX4_ERROR;
 		}
 
+		total_bytes += ret;
 		bytes_available -= ret;
 
 		px4_usleep(1000);
@@ -592,16 +591,15 @@ uint8_t PGA460::read_register(const uint8_t reg)
 	int total_bytes = 0;
 
 	do {
-		ret = ::read(_fd, buf_rx + total_bytes, sizeof(buf_rx));
+		ret = ::read(_fd, buf_rx + total_bytes, bytes_available);
 
-		total_bytes += ret;
-
-		if(ret < 0) {
+		if (ret <= 0) {
 			tcflush(_fd, TCIFLUSH);
 			PX4_ERR("read err3: %d", ret);
-			return ret;
+			return PX4_ERROR;
 		}
 
+		total_bytes += ret;
 		bytes_available -= ret;
 
 		px4_usleep(1000);
@@ -640,16 +638,15 @@ int PGA460::read_threshold_registers()
 	int total_bytes = 0;
 
 	do {
-		ret = ::read(_fd, buf_rx + total_bytes, sizeof(buf_rx));
+		ret = ::read(_fd, buf_rx + total_bytes, bytes_available);
 
-		total_bytes += ret;
-
-		if(ret < 0) {
+		if (ret <= 0) {
 			tcflush(_fd, TCIFLUSH);
 			PX4_ERR("read err3: %d", ret);
-			return ret;
+			return PX4_ERROR;
 		}
 
+		total_bytes += ret;
 		bytes_available -= ret;
 
 		px4_usleep(1000);
