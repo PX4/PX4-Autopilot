@@ -16,6 +16,7 @@
 #include <uavcan/node/service_server.hpp>
 #include <uavcan/util/method_binder.hpp>
 #include <uavcan/equipment/esc/RawCommand.hpp>
+#include <uavcan/equipment/actuator/ArrayCommand.hpp>
 #include <uavcan/protocol/debug/LogMessage.hpp>
 #include <root_ns_a/StringService.hpp>
 #include "transfer_test_helpers.hpp"
@@ -328,6 +329,36 @@ TEST(CanFd, EachInterfaceGetsItsFormat)
     ASSERT_LE(0, pub.broadcast(raw));
     EXPECT_EQ(3U, driver.ifaces[0].tx.size());
     EXPECT_EQ(0U, driver.ifaces[1].tx.size());
+}
+
+TEST(CanFd, FifteenServosTakeOneFrame)
+{
+    // The servo controller's ArrayCommand at its 15-actuator maximum
+    SystemClockDriver clock;
+    CanDriverMock driver(2, clock);
+    driver.ifaces[1].canfd = true;
+    TestNode node(driver, clock, 1);
+
+    uavcan::GlobalDataTypeRegistry::instance().reset();
+    uavcan::DefaultDataTypeRegistrator<uavcan::equipment::actuator::ArrayCommand> _reg;
+
+    uavcan::Publisher<uavcan::equipment::actuator::ArrayCommand> pub(node);
+    pub.allowCanFd();
+
+    uavcan::equipment::actuator::ArrayCommand msg;
+    for (int i = 0; i < 15; i++)
+    {
+        uavcan::equipment::actuator::Command cmd;
+        cmd.actuator_id = uint8_t(i);
+        cmd.command_type = uavcan::equipment::actuator::Command::COMMAND_TYPE_UNITLESS;
+        cmd.command_value = float(i) / 15.F;
+        msg.commands.push_back(cmd);
+    }
+
+    ASSERT_LE(0, pub.broadcast(msg));
+    EXPECT_EQ(9U, driver.ifaces[0].tx.size());
+    ASSERT_EQ(1U, driver.ifaces[1].tx.size());
+    EXPECT_TRUE(driver.ifaces[1].tx.front().frame.isCanFd());
 }
 
 namespace
