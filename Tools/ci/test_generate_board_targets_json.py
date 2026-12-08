@@ -8,8 +8,10 @@ the way the workflow does and check its output against the board tree.
 """
 
 import json
+import os
 import subprocess
 import sys
+import tempfile
 import unittest
 from collections import Counter
 from pathlib import Path
@@ -20,6 +22,9 @@ ROOT = Path(__file__).resolve().parents[2]
 GENERATOR = ROOT / 'Tools' / 'ci' / 'generate_board_targets_json.py'
 BOARDS = ROOT / 'boards'
 
+sys.path.insert(0, str(ROOT / 'Tools' / 'kconfig'))
+import loadconfig  # noqa: E402
+
 # Workflow expressions read these keys from every build matrix entry.
 MATRIX_KEYS = {'container', 'runner', 'group', 'targets', 'slots',
                'cache_prefix', 'cache_size'}
@@ -28,7 +33,7 @@ MATRIX_KEYS = {'container', 'runner', 'group', 'targets', 'slots',
 def generate(*args):
     # the generator resolves boards/ relative to the repo root, as in CI
     output = subprocess.run([sys.executable, str(GENERATOR), *args], cwd=ROOT,
-                            check=True, capture_output=True, text=True).stdout
+                            check=True, stdout=subprocess.PIPE, text=True).stdout
     return json.loads(output)['include']
 
 
@@ -91,6 +96,28 @@ class BuildMatrixTest(unittest.TestCase):
                 continue
             with self.subTest(group=g['group']):
                 self.assertIn(g['cache_prefix'], seeded)
+
+
+class BoardKconfigTest(unittest.TestCase):
+    """A board file may assign the symbols its own boards/<vendor>/<model>/Kconfig defines."""
+
+    def setUp(self):
+        # relative `source` statements in Kconfig resolve against the repo root
+        cwd = os.getcwd()
+        os.chdir(ROOT)
+        self.addCleanup(os.chdir, cwd)
+
+    def test_board_symbol_is_accepted(self):
+        kconf = loadconfig.load_kconfig(suppress_warnings=True, vendor='nxp', model='mr-navq95')
+        with tempfile.TemporaryDirectory() as tmp:
+            board_file = Path(tmp) / 'default.px4board'
+            board_file.write_text((BOARDS / 'nxp' / 'mr-navq95' / 'default.px4board').read_text() +
+                                  'CONFIG_BOARD_NAVQ95_LPUART2_CONSOLE=y\n')
+            loadconfig.load_target_config(kconf, str(board_file))
+        self.assertEqual(kconf.syms['BOARD_NAVQ95_LPUART2_CONSOLE'].str_value, 'y')
+
+    def test_board_symbol_needs_the_board_tree(self):
+        self.assertNotIn('BOARD_NAVQ95_LPUART2_CONSOLE', loadconfig.load_kconfig(suppress_warnings=True).syms)
 
 
 if __name__ == '__main__':

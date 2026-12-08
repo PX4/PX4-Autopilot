@@ -143,7 +143,6 @@
 
 /* Timer allocation:
  *   TIM1/2/3/4  PWM/DShot outputs (see timer_config.cpp)
- *   TIM6        uavcan clock (CONFIG_BOARD_UAVCAN_TIMER_OVERRIDE)
  *   TIM8        tone alarm
  *   TIM12       HRT time-base, no GPIO export
  */

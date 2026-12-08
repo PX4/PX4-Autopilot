@@ -11,6 +11,21 @@ import loadconfig
 
 kconf = loadconfig.load_kconfig(suppress_warnings=True)
 
+# boards/<vendor>/<model>/Kconfig is only sourced when VENDOR and MODEL name
+# that board, so a board with its own Kconfig file gets its own tree.
+board_kconfs = {}
+
+def board_kconfig(manufacturer_name, board_dir_name):
+    """Kconfig tree that includes the symbols the board defines for itself."""
+    if not manufacturer_name or not board_dir_name or not os.path.isfile(
+            os.path.join(loadconfig.BOARDS_DIR, manufacturer_name, board_dir_name, 'Kconfig')):
+        return kconf
+    key = (manufacturer_name, board_dir_name)
+    if key not in board_kconfs:
+        board_kconfs[key] = loadconfig.load_kconfig(suppress_warnings=True,
+                                                    vendor=manufacturer_name, model=board_dir_name)
+    return board_kconfs[key]
+
 parser = argparse.ArgumentParser(description='Generate build targets')
 
 parser.add_argument('-v', '--verbose', dest='verbose', action='store_true',
@@ -98,13 +113,14 @@ def process_target(px4board_file, target_name, manufacturer_name=None, board_dir
     toolchain = None
     group = None
 
-    loadconfig.load_target_config(kconf, px4board_file)
+    target_kconf = board_kconfig(manufacturer_name, board_dir_name)
+    loadconfig.load_target_config(target_kconf, px4board_file)
 
-    if "BOARD_TOOLCHAIN" in kconf.syms:
-        toolchain = kconf.syms["BOARD_TOOLCHAIN"].str_value
+    if "BOARD_TOOLCHAIN" in target_kconf.syms:
+        toolchain = target_kconf.syms["BOARD_TOOLCHAIN"].str_value
 
-    if "BOARD_PLATFORM" in kconf.syms:
-        platform = kconf.syms["BOARD_PLATFORM"].str_value
+    if "BOARD_PLATFORM" in target_kconf.syms:
+        platform = target_kconf.syms["BOARD_PLATFORM"].str_value
 
     assert platform, f"PLATFORM not found in {px4board_file}"
 
