@@ -4,7 +4,8 @@ Extract the DroneCAN tunnel streams (dronecan_tunnel_rx) from a ULog.
 
 Writes one file per stream (sender node, protocol, channel) with the bytes in order, named by the content it
 detects (.ubx, .sbf, .rtcm3, else .bin), and prints per-stream integrity: transfers lost on the way to the flight
-controller (transfer ID gaps) and messages lost after it (sequence gaps).
+controller (transfer ID gaps), messages lost after it (sequence gaps), and the frames in the stream whose checksum
+holds (UBX, SBF, RTCM3, NMEA) against the bytes that belong to none.
 
     python3 Tools/dronecan_tunnel_extract.py log.ulg -o out/
 """
@@ -18,6 +19,112 @@ from pyulog import ULog
 
 TOPIC = 'dronecan_tunnel_rx'
 PROTOCOL_NAMES = {0: 'mavlink', 1: 'mavlink2', 2: 'gps', 255: 'undefined'}
+
+
+def _crc_table(poly, width):
+    top = 1 << (width - 1)
+    mask = (1 << width) - 1
+    table = []
+
+    for i in range(256):
+        crc = i << (width - 8)
+
+        for _ in range(8):
+            crc = ((crc << 1) ^ poly) if crc & top else (crc << 1)
+
+        table.append(crc & mask)
+
+    return table
+
+
+CRC16_CCITT = _crc_table(0x1021, 16)  # SBF
+CRC24Q = _crc_table(0x864CFB, 24)  # RTCM3
+
+
+def _crc(table, width, data):
+    crc = 0
+    shift = width - 8
+    mask = (1 << width) - 1
+
+    for b in data:
+        crc = ((crc << 8) & mask) ^ table[(crc >> shift) ^ b]
+
+    return crc
+
+
+def frame_length(data, i):
+    """(protocol, length) of a frame with a good checksum starting at i, else (None, 0)."""
+    n = len(data)
+    b = data[i]
+
+    if b == 0xB5 and i + 8 <= n and data[i + 1] == 0x62:
+        end = i + 8 + (data[i + 4] | (data[i + 5] << 8))
+
+        if end <= n:
+            ck_a = ck_b = 0
+
+            for x in data[i + 2:end - 2]:
+                ck_a = (ck_a + x) & 0xFF
+                ck_b = (ck_b + ck_a) & 0xFF
+
+            if ck_a == data[end - 2] and ck_b == data[end - 1]:
+                return 'UBX', end - i
+
+    elif b == 0x24 and i + 8 <= n and data[i + 1] == 0x40:
+        length = data[i + 6] | (data[i + 7] << 8)
+
+        if length >= 8 and length % 4 == 0 and i + length <= n:
+            if _crc(CRC16_CCITT, 16, data[i + 4:i + length]) == (data[i + 2] | (data[i + 3] << 8)):
+                return 'SBF', length
+
+    elif b == 0xD3 and i + 6 <= n and (data[i + 1] & 0xFC) == 0:
+        end = i + 6 + (((data[i + 1] & 0x03) << 8) | data[i + 2])
+
+        if end <= n and _crc(CRC24Q, 24, data[i:end - 3]) == int.from_bytes(data[end - 3:end], 'big'):
+            return 'RTCM3', end - i
+
+    elif b == 0x24 and i + 1 < n and data[i + 1] in b'GPB':
+        end = data.find(b'\r\n', i, i + 100)
+        star = data.rfind(b'*', i, end) if end > 0 else -1
+
+        if star > i and end - star == 3:
+            cs = 0
+
+            for x in data[i + 1:star]:
+                cs ^= x
+
+            if data[star + 1:end].upper() == '{:02X}'.format(cs).encode():
+                return 'NMEA', end + 2 - i
+
+    return None, 0
+
+
+def check_frames(data):
+    """Count good frames per protocol and the bytes outside them, split into the edges and the middle."""
+    counts = {}
+    loose = []
+    i = 0
+
+    while i < len(data):
+        protocol, length = frame_length(data, i)
+
+        if protocol:
+            counts[protocol] = counts.get(protocol, 0) + 1
+            i += length
+
+        else:
+            loose.append(i)
+            i += 1
+
+    leading = 0
+
+    for k, p in enumerate(loose):
+        if p != k:
+            break
+
+        leading += 1
+
+    return counts, leading, len(loose) - leading
 
 
 class Stream:
@@ -97,6 +204,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('ulog', help='ULog file')
     parser.add_argument('-o', '--output', default='.', help='output directory (default: current)')
+    parser.add_argument('-c', '--check', action='store_true', help='check the UBX, SBF, RTCM3 and NMEA framing')
     args = parser.parse_args()
 
     _, streams = read_streams(args.ulog)
@@ -120,6 +228,11 @@ def main():
                                                                             duration, rate))
         print('  node {}: {} transfers lost before the flight controller, {} messages lost after it'.format(
             s.node_id, s.transfers_lost, s.sequence_gaps))
+
+        if args.check:
+            counts, leading, loose = check_frames(s.data)
+            print('  frames with a good checksum: {}; {} bytes in none, plus {} before the first'.format(
+                ', '.join('{} {}'.format(k, v) for k, v in sorted(counts.items())) or 'none', loose, leading))
         print('  -> {}'.format(path))
 
     return 0
