@@ -1142,6 +1142,57 @@ TEST_F(FailsafeTest, RoverUnsupportedDescendToDisarm)
 	ASSERT_EQ(failsafe.selectedAction(), FailsafeBase::Action::Disarm);
 }
 
+TEST_F(FailsafeTest, RoverHoldKeepsRunningWithoutEstimates)
+{
+	// GIVEN: an armed rover in Hold with its own mode requirements
+	Failsafe failsafe(nullptr);
+	failsafe_flags_s failsafe_flags{};
+	mode_util::getModeRequirements(vehicle_status_s::VEHICLE_TYPE_ROVER, failsafe_flags);
+	FailsafeBase::State state{};
+	state.armed = true;
+	state.user_intended_mode = vehicle_status_s::NAVIGATION_STATE_AUTO_LOITER;
+	state.vehicle_type = vehicle_status_s::VEHICLE_TYPE_ROVER;
+	hrt_abstime time = 5_s;
+	failsafe.update(time, state, false, false, failsafe_flags);
+
+	// WHEN: all estimates become invalid
+	failsafe_flags.angular_velocity_invalid = true;
+	failsafe_flags.attitude_invalid = true;
+	failsafe_flags.local_position_invalid = true;
+	failsafe_flags.local_position_invalid_relaxed = true;
+	failsafe_flags.global_position_invalid = true;
+	failsafe_flags.global_position_invalid_relaxed = true;
+	failsafe_flags.local_altitude_invalid = true;
+	time += 10_ms;
+	failsafe.update(time, state, false, false, failsafe_flags);
+
+	// THEN: the rover stays in Hold, braking to a stop needs no estimates
+	EXPECT_EQ(failsafe.selectedAction(), FailsafeBase::Action::None);
+}
+
+TEST_F(FailsafeTest, MulticopterHoldStillNeedsPosition)
+{
+	// GIVEN: an armed multicopter in Hold with its own mode requirements
+	Failsafe failsafe(nullptr);
+	failsafe_flags_s failsafe_flags{};
+	mode_util::getModeRequirements(vehicle_status_s::VEHICLE_TYPE_ROTARY_WING, failsafe_flags);
+	FailsafeBase::State state{};
+	state.armed = true;
+	state.user_intended_mode = vehicle_status_s::NAVIGATION_STATE_AUTO_LOITER;
+	state.vehicle_type = vehicle_status_s::VEHICLE_TYPE_ROTARY_WING;
+	hrt_abstime time = 5_s;
+	failsafe.update(time, state, false, false, failsafe_flags);
+
+	// WHEN: the position estimate becomes invalid
+	failsafe_flags.local_position_invalid = true;
+	failsafe_flags.global_position_invalid = true;
+	time += 10_ms;
+	failsafe.update(time, state, false, false, failsafe_flags);
+
+	// THEN: Hold can't run anymore and a failsafe takes over
+	EXPECT_NE(failsafe.selectedAction(), FailsafeBase::Action::None);
+}
+
 TEST_F(FailsafeTest, FixedWingCannotRunFollowTargetOrOrbit)
 {
 	// Follow Target and Orbit only exist as multicopter flight tasks, and both clear

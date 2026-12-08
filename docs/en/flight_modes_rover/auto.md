@@ -27,6 +27,12 @@ The following commands can be used in missions at time of writing (PX4 v1.16):
 [MAV_CMD_DO_SET_HOME]: https://mavlink.io/en/messages/common.html#MAV_CMD_DO_SET_HOME
 [MAV_CMD_DO_JUMP]: https://mavlink.io/en/messages/common.html#MAV_CMD_DO_JUMP
 
+## Hold Mode
+
+_Hold mode_ brakes the rover to a stop with the wheels straight and keeps it there.
+If [RO_DECEL_LIM](../advanced_config/parameter_reference.md#RO_DECEL_LIM) is set, the throttle is ramped down within it.
+Hold needs no position estimate, so it also works after GNSS is lost.
+
 ## Guided Course Mode
 
 _Guided Course mode_ makes the rover drive in a fixed direction at a fixed speed without any manual stick input, like the [Fixed-Wing Guided Course mode](../flight_modes_fw/guided_course.md).
