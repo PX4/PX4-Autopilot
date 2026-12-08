@@ -435,6 +435,9 @@ void Navigator::run()
 				    || (terrain_alt_requested && !PX4_ISFINITE(terrain_alt))) {
 					// The altitude reference is not available: commander temporarily rejects the command and reports it
 
+				} else if (terrain_alt_requested && !(cmd.param7 > 0.f)) {
+					// At or below the terrain: commander denies the command and reports it
+
 				} else if (emergency_allows_position && geofence_cont_allows_position(position_setpoint)) {
 					position_setpoint_triplet_s *rep = get_reposition_triplet();
 					position_setpoint_triplet_s *curr = get_position_setpoint_triplet();
