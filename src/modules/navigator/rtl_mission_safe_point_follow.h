@@ -54,12 +54,11 @@ public:
 	explicit RtlMissionSafePointFollow(Navigator *navigator);
 
 	void on_activation() override;
-	void on_active() override;
 
 	/** From the move to the landing point on. */
 	bool isLanding() override;
 
-	/** Idle on the ground: Return started there or touched down. */
+	/** Idle on the ground: Return started there or landed at its goal. */
 	bool isIdle() const { return _mission_item.nav_cmd == NAV_CMD_IDLE; }
 
 	/** The final descent onto the goal, also a precision landing. */
@@ -93,8 +92,7 @@ private:
 
 	/**
 	 * Go idle on the ground and report Return complete. The mission is marked finished when Return starts on the
-	 * ground, as the mission-based Return types do, or lands on the mission that is still uploaded. A touchdown
-	 * during the no-route hold keeps the mission's progress.
+	 * ground, as the mission-based Return types do, or lands on the mission that is still uploaded.
 	 */
 	void completeLandedReturn(bool mark_mission_finished);
 

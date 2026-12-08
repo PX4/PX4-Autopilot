@@ -318,7 +318,8 @@ Without a plan:
   A failed attempt keeps the hold point.
 - A hold that ends within two seconds has no message.
   If Return still has no plan after two seconds, it reports `Return: no mission route, holding`, and `Return: mission route found` once it has a plan again.
-- After touchdown Return no longer plans.
+- A touchdown does not end the hold, as in Hold mode.
+  If [COM_DISARM_LAND](../advanced_config/parameter_reference.md#COM_DISARM_LAND) is above 0 (default 2 s), the vehicle disarms after that time on the ground.
 - A Return started on the ground stays there, with or without a plan, and reports itself complete, as the other return types do.
   It stays there also if the land detector then reports a takeoff, for example when the vehicle is lifted by hand.
 
