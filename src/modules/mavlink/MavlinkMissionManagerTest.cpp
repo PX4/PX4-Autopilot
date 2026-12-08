@@ -138,6 +138,11 @@ protected:
 		return timed_out;
 	}
 
+	static bool transferTimedOut(MAVLINK_WPM_STATES state, uint64_t time_last_recv, uint64_t timeout_us)
+	{
+		return MavlinkMissionManager::transfer_timed_out(state, time_last_recv, timeout_us);
+	}
+
 	static void markTimedOutInState(MavlinkMissionManager &instance, MAVLINK_WPM_STATES state)
 	{
 		instance._state = state;
@@ -493,6 +498,24 @@ TEST_F(MavlinkMissionManagerTest, OwnerTimeoutReleasesGuard)
 	// THEN: the guard is released and another instance can claim it
 	EXPECT_EQ(transferOwner(), nullptr);
 	EXPECT_TRUE(tryClaim(*_instance_b));
+}
+
+TEST_F(MavlinkMissionManagerTest, IridiumTimeoutToleratesSatcomRoundTrip)
+{
+	// Iridium SBD round trips are documented at 10-15 s, longer than the
+	// default protocol timeout. A 20 s gap must not abort an Iridium upload.
+	const uint64_t now = hrt_absolute_time();
+
+	EXPECT_TRUE(transferTimedOut(MAVLINK_WPM_STATE_GETLIST, now - 20000000,
+				     mission_protocol_timeout_us(false)));
+	EXPECT_FALSE(transferTimedOut(MAVLINK_WPM_STATE_GETLIST, now - 20000000,
+				      mission_protocol_timeout_us(true)));
+
+	// Guard the Iridium bound itself: just inside must survive, just outside must abort.
+	EXPECT_FALSE(transferTimedOut(MAVLINK_WPM_STATE_GETLIST, now - 179000000,
+				      mission_protocol_timeout_us(true)));
+	EXPECT_TRUE(transferTimedOut(MAVLINK_WPM_STATE_GETLIST, now - 181000000,
+				     mission_protocol_timeout_us(true)));
 }
 
 TEST_F(MavlinkMissionManagerTest, GuardCanBeClaimedAfterOwnerCleanup)

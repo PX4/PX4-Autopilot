@@ -543,10 +543,18 @@ MavlinkMissionManager::release_transfer()
 }
 
 bool
+MavlinkMissionManager::transfer_timed_out(MAVLINK_WPM_STATES state, uint64_t time_last_recv, uint64_t timeout_us)
+{
+	return state != MAVLINK_WPM_STATE_IDLE && time_last_recv != 0
+	       && hrt_elapsed_time(&time_last_recv) > timeout_us;
+}
+
+bool
 MavlinkMissionManager::check_transfer_timeout()
 {
-	if (_state == MAVLINK_WPM_STATE_IDLE || _time_last_recv == 0
-	    || hrt_elapsed_time(&_time_last_recv) <= MAVLINK_MISSION_PROTOCOL_TIMEOUT_DEFAULT) {
+	const uint64_t timeout = mission_protocol_timeout_us(_mavlink.get_mode() == Mavlink::MAVLINK_MODE_IRIDIUM);
+
+	if (!transfer_timed_out(_state, _time_last_recv, timeout)) {
 		return false;
 	}
 
@@ -563,14 +571,22 @@ MavlinkMissionManager::check_transfer_timeout()
 void
 MavlinkMissionManager::send()
 {
-	// do not send anything over high latency communication
+	// do not send periodic telemetry over high latency communication
 	if (_mavlink.get_mode() == Mavlink::MAVLINK_MODE_IRIDIUM) {
 		// An upload can stall here: its state machine advances from
 		// handle_message(), so send() would otherwise never reach the timeout
 		// check below and the global guard would stay claimed forever. Only reap
-		// uploads; leave downloads alone and put no telemetry on the link.
+		// uploads; leave downloads alone. The only message this branch may emit is
+		// the cancellation ACK below.
 		if (_state == MAVLINK_WPM_STATE_GETLIST) {
-			(void)check_transfer_timeout();
+			if (check_transfer_timeout()) {
+				// The uploader is waiting for the next request; tell it explicitly
+				// instead of letting it hang until its own timeout.
+				send_mission_ack(_transfer_partner_sysid, _transfer_partner_compid,
+						 MAV_MISSION_OPERATION_CANCELLED);
+				events::send(events::ID("mavlink_mission_iridium_timeout"), events::Log::Warning,
+					     "Mission upload over Iridium timed out, aborting transfer");
+			}
 		}
 
 		return;

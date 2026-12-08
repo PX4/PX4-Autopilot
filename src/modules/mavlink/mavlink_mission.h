@@ -79,7 +79,15 @@ enum MAVLINK_WPM_CODES {
 };
 
 static constexpr uint64_t MAVLINK_MISSION_PROTOCOL_TIMEOUT_DEFAULT = 5000000; ///< Protocol action timeout in us
+// 3 min: two SBD sessions (ISBD_SBD_TIMEOUT default 60 s) plus margin. This assumes the default
+// session timeout; a larger ISBD_SBD_TIMEOUT is not accounted for and can still cut a transfer short.
+static constexpr uint64_t MAVLINK_MISSION_PROTOCOL_TIMEOUT_IRIDIUM = 180000000;
 static constexpr uint64_t MAVLINK_MISSION_RETRY_TIMEOUT_DEFAULT = 250000; ///< Protocol retry timeout in us
+
+static constexpr uint64_t mission_protocol_timeout_us(bool high_latency)
+{
+	return high_latency ? MAVLINK_MISSION_PROTOCOL_TIMEOUT_IRIDIUM : MAVLINK_MISSION_PROTOCOL_TIMEOUT_DEFAULT;
+}
 
 class Mavlink;
 
@@ -120,6 +128,8 @@ private:
 
 	/** Returns true if a transfer timed out and was reset. Called from the receiver thread. */
 	bool check_transfer_timeout();
+
+	static bool transfer_timed_out(MAVLINK_WPM_STATES state, uint64_t time_last_recv, uint64_t timeout_us);
 
 	uint64_t		_time_last_recv{0};
 	uint64_t		_time_last_sent{0};
