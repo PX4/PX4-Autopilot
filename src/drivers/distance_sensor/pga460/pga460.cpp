@@ -180,16 +180,15 @@ uint32_t PGA460::collect_results()
 	int total_bytes = 0;
 
 	do {
-		int ret = ::read(_fd, buf_rx + total_bytes, sizeof(buf_rx));
+		int ret = ::read(_fd, buf_rx + total_bytes, bytes_available);
 
-		total_bytes += ret;
-
-		if (ret < 0) {
+		if (ret <= 0) {
 			tcflush(_fd, TCIFLUSH);
 			PX4_ERR("read err3: %d", ret);
-			return ret;
+			return PX4_ERROR;
 		}
 
+		total_bytes += ret;
 		bytes_available -= ret;
 
 		px4_usleep(1000);
@@ -275,16 +274,15 @@ float PGA460::get_temperature()
 	int total_bytes = 0;
 
 	do {
-		ret = ::read(_fd, buf_rx + total_bytes, sizeof(buf_rx));
+		ret = ::read(_fd, buf_rx + total_bytes, bytes_available);
 
-		total_bytes += ret;
-
-		if (ret < 0) {
+		if (ret <= 0) {
 			tcflush(_fd, TCIFLUSH);
 			PX4_ERR("read err1: %d", ret);
-			return ret;
+			return PX4_ERROR;
 		}
 
+		total_bytes += ret;
 		bytes_available -= ret;
 
 		px4_usleep(1000);
@@ -539,16 +537,15 @@ int PGA460::read_eeprom()
 	int total_bytes = 0;
 
 	do {
-		ret = ::read(_fd, buf_rx + total_bytes, sizeof(buf_rx));
+		ret = ::read(_fd, buf_rx + total_bytes, bytes_available);
 
-		total_bytes += ret;
-
-		if(ret < 0) {
+		if (ret <= 0) {
 			tcflush(_fd, TCIFLUSH);
 			PX4_ERR("read err2: %d", ret);
-			return ret;
+			return PX4_ERROR;
 		}
 
+		total_bytes += ret;
 		bytes_available -= ret;
 
 		px4_usleep(1000);
@@ -592,16 +589,15 @@ uint8_t PGA460::read_register(const uint8_t reg)
 	int total_bytes = 0;
 
 	do {
-		ret = ::read(_fd, buf_rx + total_bytes, sizeof(buf_rx));
+		ret = ::read(_fd, buf_rx + total_bytes, bytes_available);
 
-		total_bytes += ret;
-
-		if(ret < 0) {
+		if (ret <= 0) {
 			tcflush(_fd, TCIFLUSH);
 			PX4_ERR("read err3: %d", ret);
-			return ret;
+			return PX4_ERROR;
 		}
 
+		total_bytes += ret;
 		bytes_available -= ret;
 
 		px4_usleep(1000);
@@ -640,16 +636,15 @@ int PGA460::read_threshold_registers()
 	int total_bytes = 0;
 
 	do {
-		ret = ::read(_fd, buf_rx + total_bytes, sizeof(buf_rx));
+		ret = ::read(_fd, buf_rx + total_bytes, bytes_available);
 
-		total_bytes += ret;
-
-		if(ret < 0) {
+		if (ret <= 0) {
 			tcflush(_fd, TCIFLUSH);
 			PX4_ERR("read err3: %d", ret);
-			return ret;
+			return PX4_ERROR;
 		}
 
+		total_bytes += ret;
 		bytes_available -= ret;
 
 		px4_usleep(1000);
