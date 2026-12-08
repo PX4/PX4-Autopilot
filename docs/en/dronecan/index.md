@@ -232,6 +232,24 @@ These parameters can be [set on moving base and rover RTK CAN nodes](#qgc-cannod
 On the autopilot, set [SENS_GNSSn_HDG](../advanced_config/parameter_reference.md#SENS_GNSS0_HDG) to `Moving base rover` for the rover's slot (matched by [SENS_GNSSn_ID](../advanced_config/parameter_reference.md#SENS_GNSS0_ID)) and the antenna offsets of both nodes (see [heading baseline](../gps_compass/rtk_gps.md#configuring-gps-as-yaw-heading-source)).
 A node running older firmware subtracts its own `GPS_YAW_OFFSET`; leave that at 0.
 
+#### Logging the Receiver Output
+
+A GPS node can forward everything its receiver outputs to the flight controller log, over the DroneCAN tunnel ([tunnel.Broadcast](https://dronecan.github.io/Specification/7._List_of_standard_data_types/#broadcast)), while it keeps publishing the position as usual.
+With a u-blox receiver this logs the RF spectrum (UBX-MON-SPAN), the interference monitor (UBX-MON-RF) and the C/N0 of every satellite and signal (UBX-NAV-SAT, UBX-NAV-SIG).
+
+| Device | Parameter | Value |
+| --- | --- | --- |
+| GPS node | [GPS_DUMP_COMM](../advanced_config/parameter_reference.md#GPS_DUMP_COMM) | `3` (DroneCAN tunnel) |
+| GPS node | [GPS_SAT_INFO](../advanced_config/parameter_reference.md#GPS_SAT_INFO) | `1` (u-blox NAV-SAT and NAV-SIG) |
+| GPS node | [GPS_UBX_SPECTRUM](../advanced_config/parameter_reference.md#GPS_UBX_SPECTRUM) | `1` (u-blox MON-SPAN) |
+| Flight controller | [UAVCAN_SUB_TUN](../advanced_config/parameter_reference.md#UAVCAN_SUB_TUN) | `1` (default) |
+
+The data is logged as [DronecanTunnel](../msg_docs/DronecanTunnel.md) (`dronecan_tunnel_rx`).
+`Tools/dronecan_tunnel_extract.py <log.ulg>` writes it to a `.ubx` or `.sbf` file for u-center or RTKLIB, and reports any data lost on the way.
+
+The node sends the stream at the lowest CAN priority, limited to [CANNODE_TUN_RATE](../advanced_config/parameter_reference.md#CANNODE_TUN_RATE) bytes per second.
+An ARK X20 with all of the above produces about 5 kB/s, which takes about 11 % of a 1 Mbit/s bus.
+
 #### Barometer
 
 PX4 DroneCAN parameters:
