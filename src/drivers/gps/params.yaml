@@ -11,17 +11,14 @@ parameters:
 
           If this is set to 2, the main GPS is configured to output RTCM data,
           which is then logged as gps_dump and can be used for PPK.
-
-          If this is set to 3 on a DroneCAN node, the receiver output is sent over the DroneCAN tunnel and the flight controller logs it as dronecan_tunnel_rx.
       type: enum
       values:
         0: Disable
         1: Full communication
         2: RTCM output (PPK)
-        3: DroneCAN tunnel
       default: 0
       min: 0
-      max: 3
+      max: 2
     GPS_UBX_DYNMODEL:
       description:
         short: u-blox GPS dynamic platform model
@@ -96,9 +93,15 @@ parameters:
       reboot_required: true
     GPS_SAT_INFO:
       description:
-        short: Enable sat info (if available)
-      type: boolean
+        short: Satellite info (if available)
+        long: Per signal is only output for logging the raw receiver data, e.g. with GPS_DUMP_COMM or GPS_PUB_TUN.
+      type: bitmask
+      bit:
+        0: Per satellite (u-blox NAV-SAT)
+        1: Per signal (u-blox NAV-SIG)
       default: 0
+      min: 0
+      max: 3
       reboot_required: true
     GPS_UBX_SPECTRUM:
       description:
