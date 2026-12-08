@@ -43,6 +43,7 @@
 
 #pragma once
 
+#include "mavlink_command_rules.hpp"
 #include "mavlink_ftp.h"
 #include "mavlink_log_handler.h"
 #include "mavlink_mission.h"
@@ -177,13 +178,23 @@ private:
 	static void *start_trampoline(void *context);
 	void run();
 
-	void acknowledge(uint32_t sysid, uint8_t compid, uint16_t command, uint8_t result, uint8_t progress = 0);
+	void acknowledge(uint32_t sysid, uint8_t compid, uint16_t command, uint8_t result, uint8_t progress = 0,
+			 int32_t result_param2 = 0);
 
 	/**
 	 * Common method to handle both mavlink command types, operating on the
 	 * already-normalized vehicle command.
 	 */
-	void handle_message_command_both(mavlink_message_t *msg, const vehicle_command_s &vehicle_command);
+	void handle_message_command_both(mavlink_message_t *msg, const vehicle_command_s &vehicle_command,
+					 mavlink_command_rules::Transport transport, uint8_t frame);
+
+	/**
+	 * Check a command against the rules the module that handles it declares.
+	 * On failure, acknowledge it with the reason and tell the user.
+	 * @return true if the command passed
+	 */
+	bool check_command_rules(mavlink_message_t *msg, const vehicle_command_s &vehicle_command,
+				 const mavlink_command_rules::CommandRules &rules, mavlink_command_rules::Transport transport, uint8_t frame);
 
 	uint8_t handle_request_message_command(uint16_t message_id, float param2 = 0.0f, float param3 = 0.0f,
 					       float param4 = 0.0f, float param5 = 0.0f, float param6 = 0.0f, float param7 = 0.0f);

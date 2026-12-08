@@ -60,6 +60,7 @@
 
 #include "mavlink_command_sender.h"
 #include "mavlink_command_params.hpp"
+#include "mavlink_declared_commands.hpp"
 #include "mavlink_main.h"
 #include "mavlink_receiver.h"
 
@@ -129,7 +130,8 @@ MavlinkReceiver::MavlinkReceiver(Mavlink &parent) :
 }
 
 void
-MavlinkReceiver::acknowledge(uint32_t sysid, uint8_t compid, uint16_t command, uint8_t result, uint8_t progress)
+MavlinkReceiver::acknowledge(uint32_t sysid, uint8_t compid, uint16_t command, uint8_t result, uint8_t progress,
+			     int32_t result_param2)
 {
 	vehicle_command_ack_s command_ack{};
 
@@ -139,6 +141,7 @@ MavlinkReceiver::acknowledge(uint32_t sysid, uint8_t compid, uint16_t command, u
 	command_ack.target_system = sysid;
 	command_ack.target_component = compid;
 	command_ack.result_param1 = progress;
+	command_ack.result_param2 = result_param2;
 
 	_cmd_ack_pub.publish(command_ack);
 }
@@ -594,7 +597,7 @@ MavlinkReceiver::handle_message_command_long(mavlink_message_t *msg)
 	vcmd.confirmation = cmd_mavlink.confirmation;
 	vcmd.from_external = true;
 
-	handle_message_command_both(msg, vcmd);
+	handle_message_command_both(msg, vcmd, mavlink_command_rules::Transport::CommandLong, MAV_FRAME_GLOBAL);
 }
 
 bool
@@ -752,10 +755,70 @@ MavlinkReceiver::handle_message_command_int(mavlink_message_t *msg)
 		}
 	}
 
-	handle_message_command_both(msg, vcmd);
+	handle_message_command_both(msg, vcmd, mavlink_command_rules::Transport::CommandInt, cmd_mavlink.frame);
 }
 
-void MavlinkReceiver::handle_message_command_both(mavlink_message_t *msg, const vehicle_command_s &vehicle_command)
+bool MavlinkReceiver::check_command_rules(mavlink_message_t *msg, const vehicle_command_s &vehicle_command,
+		const mavlink_command_rules::CommandRules &rules, mavlink_command_rules::Transport transport, uint8_t frame)
+{
+	using namespace mavlink_command_rules;
+
+	Input input{};
+	input.transport = transport;
+	input.frame = frame;
+	input.params[0] = static_cast<double>(vehicle_command.param1);
+	input.params[1] = static_cast<double>(vehicle_command.param2);
+	input.params[2] = static_cast<double>(vehicle_command.param3);
+	input.params[3] = static_cast<double>(vehicle_command.param4);
+	input.params[4] = vehicle_command.param5;
+	input.params[5] = vehicle_command.param6;
+	input.params[6] = static_cast<double>(vehicle_command.param7);
+
+	const Result result = validate(rules, input);
+	const uint16_t command = vehicle_command.command;
+
+	switch (result.outcome) {
+	case Outcome::Ok:
+		return true;
+
+	case Outcome::NotAsCommand:
+	case Outcome::NotAsMissionItem:
+		acknowledge(msg->sysid, msg->compid, command, vehicle_command_ack_s::VEHICLE_CMD_RESULT_UNSUPPORTED);
+		mavlink_log_critical(&_mavlink_log_pub, "Command %" PRIu16 " rejected: only valid in a mission\t", command);
+		events::send<uint16_t>(events::ID("mavlink_rcv_cmd_mission_only"), events::Log::Error,
+				       "Command {1} rejected: only valid in a mission", command);
+		break;
+
+	case Outcome::NeedsCommandInt:
+		acknowledge(msg->sysid, msg->compid, command, vehicle_command_ack_s::VEHICLE_CMD_RESULT_COMMAND_INT_ONLY);
+		mavlink_log_critical(&_mavlink_log_pub, "Command %" PRIu16 " rejected: send it as COMMAND_INT\t", command);
+		events::send<uint16_t>(events::ID("mavlink_rcv_cmd_int_only"), events::Log::Error,
+				       "Command {1} rejected: send it as COMMAND_INT", command);
+		break;
+
+	case Outcome::UnsupportedFrame:
+		acknowledge(msg->sysid, msg->compid, command, vehicle_command_ack_s::VEHICLE_CMD_RESULT_UNSUPPORTED_MAV_FRAME);
+		mavlink_log_critical(&_mavlink_log_pub, "Command %" PRIu16 " rejected: frame %" PRIu8 " not supported\t",
+				     command, frame);
+		events::send<uint16_t, uint8_t>(events::ID("mavlink_rcv_cmd_unsupported_frame"), events::Log::Error,
+						"Command {1} rejected: frame {2} not supported", command, frame);
+		break;
+
+	case Outcome::InvalidParam:
+		// result_param2 tells the sender which param, as for mission items
+		acknowledge(msg->sysid, msg->compid, command, vehicle_command_ack_s::VEHICLE_CMD_RESULT_DENIED, 0, result.param);
+		mavlink_log_critical(&_mavlink_log_pub, "Command %" PRIu16 " rejected: param %" PRIu8 " %s\t",
+				     command, result.param, describe(result.problem));
+		events::send<uint16_t, uint8_t>(events::ID("mavlink_rcv_cmd_invalid_param"), events::Log::Error,
+						"Command {1} rejected: param {2} invalid", command, result.param);
+		break;
+	}
+
+	return false;
+}
+
+void MavlinkReceiver::handle_message_command_both(mavlink_message_t *msg, const vehicle_command_s &vehicle_command,
+		mavlink_command_rules::Transport transport, uint8_t frame)
 {
 	bool target_ok = evaluate_target_ok(vehicle_command.command, vehicle_command.target_system, vehicle_command.target_component);
 	bool send_ack = true;
@@ -773,22 +836,33 @@ void MavlinkReceiver::handle_message_command_both(mavlink_message_t *msg, const 
 		return;
 	}
 
-	uint8_t zero_mask = 0;
-	const int command_invalid = mavlink_cmd_params::check_params_for_vehicle(vehicle_command.command, false, _vehicle_type_bitmask,
-				    vehicle_command.param1, vehicle_command.param2,
-				    vehicle_command.param3, vehicle_command.param4,
-				    vehicle_command.param5, vehicle_command.param6, vehicle_command.param7,
-				    &zero_mask);
+	const mavlink_command_rules::CommandRules *rules = mavlink_command_rules::declaredRules(vehicle_command.command);
 
-	if (command_invalid > 0) {
-		acknowledge(msg->sysid, msg->compid, vehicle_command.command,
-			    vehicle_command_ack_s::VEHICLE_CMD_RESULT_DENIED);
-		return;
+	if (rules) {
+		if (!check_command_rules(msg, vehicle_command, *rules, transport, frame)) {
+			return;
+		}
+
+	} else {
+		// Commands no module declares rules for yet are checked against the old table
+		uint8_t zero_mask = 0;
+		const int command_invalid = mavlink_cmd_params::check_params_for_vehicle(vehicle_command.command, false,
+					    _vehicle_type_bitmask,
+					    vehicle_command.param1, vehicle_command.param2,
+					    vehicle_command.param3, vehicle_command.param4,
+					    vehicle_command.param5, vehicle_command.param6, vehicle_command.param7,
+					    &zero_mask);
+
+		if (command_invalid > 0) {
+			acknowledge(msg->sysid, msg->compid, vehicle_command.command,
+				    vehicle_command_ack_s::VEHICLE_CMD_RESULT_DENIED);
+			return;
+		}
+
+		if (command_invalid < 0) { PX4_DEBUG("MAV_CMD %u not in param validation table; add entry to mavlink_command_params.hpp", (unsigned)vehicle_command.command); }
+
+		if (zero_mask) { PX4_DEBUG("MAV_CMD %u: unsupported params with 0.0 sentinel (use NaN) mask=0x%02x", (unsigned)vehicle_command.command, zero_mask); }
 	}
-
-	if (command_invalid < 0) { PX4_DEBUG("MAV_CMD %u not in param validation table; add entry to mavlink_command_params.hpp", (unsigned)vehicle_command.command); }
-
-	if (zero_mask) { PX4_DEBUG("MAV_CMD %u: unsupported params with 0.0 sentinel (use NaN) mask=0x%02x", (unsigned)vehicle_command.command, zero_mask); }
 
 	if (vehicle_command.command == MAV_CMD_SET_MESSAGE_INTERVAL) {
 		if (set_message_interval(

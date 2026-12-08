@@ -42,12 +42,16 @@
  * frames it accepts, and a rule for each param it uses. Params without a
  * rule are unused and must be unset (NaN or 0).
  *
- * Example:
+ * A module lists its commands in a file given as MAVLINK_COMMANDS to
+ * px4_add_module(), one MAVLINK_COMMAND() each, for example:
  *
- *	Command(MAV_CMD_DO_REPOSITION).commandOnly()
- *	.frames({MAV_FRAME_GLOBAL, MAV_FRAME_GLOBAL_RELATIVE_ALT, MAV_FRAME_GLOBAL_TERRAIN_ALT})
- *	.param(1, Number().optional().min(-1.f))
- *	.param(7, Number().optional().greaterThan(0.f, MAV_FRAME_GLOBAL_TERRAIN_ALT))
+ *	MAVLINK_COMMAND(Command(MAV_CMD_DO_REPOSITION).commandOnly()
+ *			.frames(MAV_FRAME_GLOBAL, MAV_FRAME_GLOBAL_RELATIVE_ALT, MAV_FRAME_GLOBAL_TERRAIN_ALT)
+ *			.param(1, Number().optional().min(-1.f))
+ *			.param(7, Number().optional().greaterThan(0.f, MAV_FRAME_GLOBAL_TERRAIN_ALT)))
+ *
+ * The build collects the files of all modules in the build into one table,
+ * declared_commands(), that mavlink checks every command against.
  *
  * Checks that depend on the vehicle state (home set, terrain estimate, ...)
  * stay in the module that executes the command.
@@ -58,6 +62,7 @@
 #include "mavlink_bridge_header.h"
 
 #include <cmath>
+#include <cstddef>
 #include <cstdint>
 
 namespace mavlink_command_rules
@@ -79,6 +84,7 @@ enum class Transport : uint8_t {
 /** Rule for the value of one param. Build it with Number() and the methods below. */
 struct ParamRule {
 	bool is_used{false};
+	bool is_ignored{false};      ///< any value is accepted, and none is acted on
 	bool is_optional{false};     ///< NaN is allowed, and means "default" or "unchanged"
 	bool is_integer{false};
 	float min_value{-kInfinity}; ///< inclusive
@@ -115,6 +121,14 @@ constexpr ParamRule Number()
 {
 	ParamRule r{};
 	r.is_used = true;
+	return r;
+}
+
+/** A param PX4 does not act on, but accepts any value for, because clients set it. */
+constexpr ParamRule Ignored()
+{
+	ParamRule r = Number();
+	r.is_ignored = true;
 	return r;
 }
 
@@ -209,16 +223,36 @@ struct Result {
 	bool ok() const { return outcome == Outcome::Ok; }
 };
 
+// Only std::isnan and std::isfinite: NuttX has no double versions of the other <cmath> functions
+
 /** Unset: NaN or ±0, the value ground stations send for unused params. */
 inline bool isUnset(double value)
 {
-	return std::isnan(value) || std::fabs(value) <= 0.0;
+	return std::isnan(value) || (value <= 0.0 && value >= 0.0);
+}
+
+/** For a finite value. */
+inline bool isWholeNumber(double value)
+{
+	// from 2^53 on, every double is a whole number, and an int64_t holds all below
+	constexpr double kAllWhole = 9007199254740992.0;
+
+	if (value >= kAllWhole || value <= -kAllWhole) {
+		return true;
+	}
+
+	const double whole = static_cast<double>(static_cast<int64_t>(value));
+	return value <= whole && value >= whole;
 }
 
 inline ParamProblem checkParam(const ParamRule &rule, double value, uint8_t frame)
 {
 	if (!rule.is_used) {
 		return isUnset(value) ? ParamProblem::None : ParamProblem::NotUnused;
+	}
+
+	if (rule.is_ignored) {
+		return ParamProblem::None;
 	}
 
 	if (std::isnan(value)) {
@@ -229,7 +263,7 @@ inline ParamProblem checkParam(const ParamRule &rule, double value, uint8_t fram
 		return ParamProblem::NotFinite;
 	}
 
-	if (rule.is_integer && std::fabs(value - std::round(value)) > 0.0) {
+	if (rule.is_integer && !isWholeNumber(value)) {
 		return ParamProblem::NotInteger;
 	}
 
@@ -297,6 +331,34 @@ inline Result validate(const CommandRules &rules, const Input &input)
 	}
 
 	return result;
+}
+
+/** The rules of command in table, or nullptr if it has none. */
+template<size_t N>
+const CommandRules *findRules(const CommandRules(&table)[N], uint16_t command)
+{
+	for (const CommandRules &rules : table) {
+		if (rules.command == command) {
+			return &rules;
+		}
+	}
+
+	return nullptr;
+}
+
+/** True if two modules declare the same command. */
+template<size_t N>
+constexpr bool hasDuplicates(const CommandRules(&table)[N])
+{
+	for (size_t i = 0; i < N; ++i) {
+		for (size_t j = i + 1; j < N; ++j) {
+			if (table[i].command == table[j].command) {
+				return true;
+			}
+		}
+	}
+
+	return false;
 }
 
 /** Short text for a param problem, for the message to the user. */

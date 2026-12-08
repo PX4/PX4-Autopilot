@@ -193,3 +193,38 @@ TEST(MavlinkCommandRulesTest, CommandIntOnly)
 	EXPECT_EQ(validate(vtol_takeoff, commandLong(0., 0., 0., 0., 47.39, 8.54, 20.)).outcome, Outcome::NeedsCommandInt);
 	EXPECT_TRUE(validate(vtol_takeoff, commandInt(MAV_FRAME_GLOBAL, 0., 0., 0., 0., 47.39, 8.54, 20.)).ok());
 }
+
+TEST(MavlinkCommandRulesTest, IgnoredParam)
+{
+	constexpr CommandRules rules = Command(MAV_CMD_DO_REPOSITION).param(3, Ignored());
+
+	for (const double value : {0., 80., -1., kNan, static_cast<double>(INFINITY)}) {
+		EXPECT_TRUE(validate(rules, commandInt(MAV_FRAME_GLOBAL, 0., 0., value, 0., 0., 0., 0.)).ok());
+	}
+}
+
+TEST(MavlinkCommandRulesTest, WholeNumbers)
+{
+	constexpr CommandRules rules = Command(MAV_CMD_DO_SET_MODE).param(1, Number().integer());
+
+	for (const double value : {0., -3., 1e9, 1e300, -1e300}) {
+		EXPECT_TRUE(validate(rules, commandLong(value, 0., 0., 0., 0., 0., 0.)).ok()) << value;
+	}
+
+	for (const double value : {0.5, -2.25, 1e9 + 0.5}) {
+		EXPECT_EQ(validate(rules, commandLong(value, 0., 0., 0., 0., 0., 0.)).problem, ParamProblem::NotInteger) << value;
+	}
+}
+
+TEST(MavlinkCommandRulesTest, FindRules)
+{
+	static constexpr CommandRules table[] = {kReposition, Command(MAV_CMD_DO_SET_MODE)};
+	static_assert(!hasDuplicates(table), "");
+
+	static constexpr CommandRules duplicates[] = {kReposition, Command(MAV_CMD_DO_SET_MODE), Command(MAV_CMD_DO_REPOSITION)};
+	static_assert(hasDuplicates(duplicates), "");
+
+	EXPECT_EQ(findRules(table, MAV_CMD_DO_REPOSITION), &table[0]);
+	EXPECT_EQ(findRules(table, MAV_CMD_DO_SET_MODE), &table[1]);
+	EXPECT_EQ(findRules(table, MAV_CMD_NAV_TAKEOFF), nullptr);
+}

@@ -247,6 +247,7 @@ if(${PX4_PLATFORM} STREQUAL "posix")
 endif()
 
 set_property(GLOBAL PROPERTY PX4_MODULE_CONFIG_FILES)
+set_property(GLOBAL PROPERTY PX4_MAVLINK_COMMAND_FILES)
 
 include(platforms/${PX4_PLATFORM}/cmake/px4_impl_os.cmake)
 set(CMAKE_MODULE_PATH ${PX4_SOURCE_DIR}/platforms/${PX4_PLATFORM}/cmake ${CMAKE_MODULE_PATH})
@@ -498,6 +499,13 @@ endif()
 foreach(module ${config_module_list})
 	add_subdirectory(src/${module})
 endforeach()
+
+# mavlink checks commands against the rules of all modules, so the table is generated once all are known
+if(TARGET modules__mavlink)
+	include(px4_mavlink_command_rules)
+	get_target_property(mavlink_binary_dir modules__mavlink BINARY_DIR)
+	px4_generate_mavlink_command_rules(OUTPUT ${mavlink_binary_dir}/mavlink_declared_commands.hpp)
+endif()
 
 # add events lib after modules and libs as it needs to know all source files (PX4_SRC_FILES)
 add_subdirectory(src/lib/events EXCLUDE_FROM_ALL)
