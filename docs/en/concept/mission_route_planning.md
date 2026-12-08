@@ -207,7 +207,6 @@ Keep smart rejoin off for camera surveys.
 With `RTL_TYPE=7`, Return uses the mission route as its return path.
 Like smart rejoin, it needs firmware built with the [mission route cache](#parameters-and-build-configuration) and supports multicopters only.
 With `RTL_TYPE=7` other vehicles return to the closest rally point or Home, as with `RTL_TYPE=0`.
-One VTOL case differs; see [Return Mode](../flight_modes/return.md#rtl_type_7).
 
 The _plan_ is what Return makes on the route from where the vehicle is: where the vehicle joins the route, which part of the route it follows, and the goal.
 Return makes the plan (steps 1 to 3), then flies it (steps 4 to 7):
@@ -254,18 +253,8 @@ A rally point is not used if:
 
 Without a usable rally point, the goal is the mission landing or Home, whichever is the shorter flight from the branch-in point.
 
-The route starts at the first position item of the mission, usually the `TAKEOFF` item.
-To Home, the vehicle follows the route back to that item and leaves the route there: that item is the branch-off point for Home.
+To Home, the vehicle follows the route back to the first position item, leaves the route there and flies to Home.
 This is the same path as with `RTL_TYPE=2` and `4`.
-Mission climbs where the vehicle took off and then flies to the `TAKEOFF` item, so that item can be far from Home, for example over water.
-The flight to Home includes the leg from the first position item to Home.
-
-Home is not used if:
-
-- The vehicle has no valid Home position.
-- The first position item is not above Home, for example a first waypoint in a valley below Home.
-- Home, or the point above Home at the altitude of the first position item, is outside the geofence.
-- The leg from the first position item to Home fails the [Geofence Checks](#geofence-checks).
 
 ### Altitude {#route-following-altitude}
 
@@ -314,7 +303,7 @@ Return has no plan when:
 - The mission or the rally points are still loading into the route cache, or the mission does not fit in the cache.
 - The geofence is loading or unavailable.
 - No goal can be reached through the route, for example because every leg to the route crosses the geofence.
-- No rally point is usable, the mission has no landing, and Home is not used; see [Goals](#route-following-goals).
+- No rally point is usable, the mission has no landing, and Home is not used, for example because the first position item is not higher than Home.
 
 Without a plan:
 
@@ -462,12 +451,13 @@ Then it takes a shortcut in three cases:
 - **Next to a rally point or Home**: the goal is a rally point or Home, and the vehicle is within [NAV_ACC_RAD](../advanced_config/parameter_reference.md#NAV_ACC_RAD) of it, at any altitude.
   Example with Home as the goal: a Return during the takeoff climb above Home lands at Home, without first flying to the altitude of the `TAKEOFF` item.
 - **On the leg to a rally point or Home**: the goal is a rally point or Home, the vehicle is within `NAV_ACC_RAD` of the leg from the branch-off point to the goal, and within [NAV_MC_ALT_RAD](../advanced_config/parameter_reference.md#NAV_MC_ALT_RAD) of the altitude of that leg.
-  Example with Home as the goal: a Return on the way from Home to a distant `TAKEOFF` item turns back to Home, without flying to the item first.
+  Example with Home as the goal: the mission starts with a `TAKEOFF` item 300 m from Home.
+  A Return on the way from Home to that item turns back to Home, without flying to the item first.
 - **Next to the mission landing**: the goal is the mission landing, Return would continue with the landing item, and the vehicle is within `NAV_ACC_RAD` of it, at any altitude.
   Example with the mission landing as the goal: a Return during the descent onto the landing item continues the descent, without climbing back to the approach altitude.
 
 Return looks for a shortcut only when it plans, not while it flies the plan.
-Example with Home as the goal: the vehicle does not stop where the route back to the `TAKEOFF` item passes over Home.
+Example with Home as the goal: the vehicle does not stop where the route back to the first position item passes over Home.
 
 Only the leg shortcut checks the altitude:
 
