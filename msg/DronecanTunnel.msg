@@ -15,7 +15,7 @@ uint8 PROTOCOL_UNDEFINED = 255 # Undefined
 
 uint8 channel_id # [-] Stream of the sender within the protocol (GNSS receiver instance for PROTOCOL_GPS_GENERIC)
 
-uint8 transfers_lost # [-] Transfers from this sender lost before this one, modulo 32
+uint8 transfers_lost # [-] Transfers from this sender lost before this one, at least (0 means none)
 uint16 sequence # [-] Message count for this sender, gaps are messages lost after reception
 
 uint8 len # [-] Number of valid bytes in data

@@ -108,7 +108,7 @@ public:
 
 				if (_have_read && (lost > 0)) {
 					_lost_overflow += lost;
-					_transfer_id = (_transfer_id + lost) & uavcan::TransferID::Max;
+					skipTransferIds(lost);
 				}
 
 				_have_read = true;
@@ -136,7 +136,7 @@ public:
 				_sent_bytes += len;
 			}
 
-			_transfer_id = (_transfer_id + 1) & uavcan::TransferID::Max;
+			_transfer_id = (_transfer_id + 1) % kTransferIdCount;
 			_tokens -= len;
 			_have_pending = false;
 		}
@@ -150,6 +150,15 @@ private:
 
 		unsigned backlog() { return subscribe() ? uORB::Manager::updates_available(_node, _last_generation) : 0; }
 	};
+
+	// The transfer ID wraps at 32, so a skip of 32 would look like no gap at all and a skip of 31 would make the
+	// next transfer look like a repeat of the last one, which the receiver drops. Any loss skips 1 to 30 IDs, so
+	// the receiver always sees a gap, at most as large as the loss.
+	void skipTransferIds(unsigned lost)
+	{
+		static constexpr unsigned kMaxSkip = kTransferIdCount - 2;
+		_transfer_id = (_transfer_id + 1 + (lost - 1) % kMaxSkip) % kTransferIdCount;
+	}
 
 	bool txQueueHasRoom()
 	{
@@ -176,6 +185,8 @@ private:
 	static constexpr float kBucketDepth = 2.f * sizeof(dronecan_tunnel_s::data);
 
 	static constexpr unsigned kMaxTransfersPerCycle = 4;
+
+	static constexpr unsigned kTransferIdCount = uavcan::TransferID::Max + 1;
 
 	uavcan::INode &_node;
 	BacklogSubscription _sub{ORB_ID(dronecan_tunnel_tx)};
