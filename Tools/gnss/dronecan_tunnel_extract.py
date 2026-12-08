@@ -7,7 +7,7 @@ detects (.ubx, .sbf, .rtcm3, else .bin), and prints per-stream integrity: transf
 controller (transfer ID gaps), messages lost after it (sequence gaps), and the frames in the stream whose checksum
 holds (UBX, SBF, RTCM3, NMEA) against the bytes that belong to none.
 
-    python3 Tools/dronecan_tunnel_extract.py log.ulg -o out/
+    python3 Tools/gnss/dronecan_tunnel_extract.py log.ulg -o out/ [-c]
 """
 
 import argparse
@@ -135,8 +135,9 @@ class Stream:
         self.timestamps = None
         self.lengths = None
         self.data = b''
-        self.transfers_lost = 0
-        self.sequence_gaps = 0
+        self.transfers_lost = 0  # for the sender node, all its streams
+        self.sequence_gaps = 0  # for the sender node, all its streams
+        self.lost_before = None  # transfers lost before each message
         self.messages = 0
 
     @property
@@ -156,8 +157,9 @@ class Stream:
         return kind if counts[kind] > 0 else 'bin'
 
 
-def read_streams(ulog_file):
-    ulog = ULog(ulog_file, [TOPIC])
+def read_streams(ulog_file, other_topics=()):
+    """Return (ulog, streams); other_topics are loaded into the ULog as well."""
+    ulog = ULog(ulog_file, [TOPIC] + list(other_topics))
     datasets = [d for d in ulog.data_list if d.name == TOPIC]
 
     if not datasets:
@@ -191,6 +193,7 @@ def read_streams(ulog_file):
         s = Stream(int(key[0]), int(key[1]), int(key[2]))
         s.timestamps = d['timestamp'][rows]
         s.lengths = d['len'][rows]
+        s.lost_before = d['transfers_lost'][rows]
         s.messages = int(rows.sum())
         chunks = payload[rows]
         s.data = b''.join(bytes(chunk[:length]) for chunk, length in zip(chunks, s.lengths))
