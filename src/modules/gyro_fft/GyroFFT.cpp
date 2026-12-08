@@ -441,30 +441,39 @@ void GyroFFT::Update(const hrt_abstime &timestamp_sample, int16_t *input[], uint
 	}
 }
 
+static inline float BinMagnitude(const q15_t fft[], int bin_index)
+{
+	// FFT output buffer is ordered [real[0], imag[0], real[1], imag[1], real[2], imag[2] ... real[(N/2)-1], imag[(N/2)-1]
+	const float real = fft[2 * bin_index];
+	const float imag = fft[2 * bin_index + 1];
+
+	return sqrtf(real * real + imag * imag);
+}
+
 void GyroFFT::FindPeaks(const hrt_abstime &timestamp_sample, int axis, q15_t *fft_outupt_buffer)
 {
 	const float resolution_hz = _gyro_sample_rate_hz / _imu_gyro_fft_len;
 
-	// sum total energy across all used buckets for SNR
+	const int num_bins = _imu_gyro_fft_len / 2;
+
+	// the SNR noise floor only uses bins in the configured range, so vehicle motion and noise outside it don't move it
 	float bin_mag_sum = 0;
+	int bin_count = 0;
 
-	// FFT output buffer is ordered [real[0], imag[0], real[1], imag[1], real[2], imag[2] ... real[(N/2)-1], imag[(N/2)-1]
-	for (size_t fft_index = 2; fft_index < static_cast<size_t>(_imu_gyro_fft_len); fft_index += 2) {
-
-		const float real = fft_outupt_buffer[fft_index];
-		const float imag = fft_outupt_buffer[fft_index + 1];
-
-		const float fft_magnitude = sqrtf(real * real + imag * imag);
-
-		size_t bin_index = fft_index / 2;
-
+	for (int bin_index = 1; bin_index < num_bins; bin_index++) {
+		const float fft_magnitude = BinMagnitude(fft_outupt_buffer, bin_index);
 		_peak_magnitudes_all[bin_index] = fft_magnitude;
-		bin_mag_sum += fft_magnitude;
+
+		const float freq_hz = bin_index * resolution_hz;
+
+		if ((freq_hz >= _param_imu_gyro_fft_min.get()) && (freq_hz <= _param_imu_gyro_fft_max.get())) {
+			bin_mag_sum += fft_magnitude;
+			bin_count++;
+		}
 	}
 
 
 	// find raw peaks
-	const int num_bins = _imu_gyro_fft_len / 2;
 	uint16_t raw_peak_index[MAX_NUM_PEAKS] {};
 	float peak_magnitude[MAX_NUM_PEAKS] {};
 
@@ -503,7 +512,7 @@ void GyroFFT::FindPeaks(const hrt_abstime &timestamp_sample, int axis, q15_t *ff
 	// keep if peak has been previously seen and SNR > MIN_SNR
 	//   or
 	// peak has SNR > IMU_GYRO_FFT_SNR
-	// MIN_SNR keeps a tracked peak down to 0.63 times the mean magnitude of the other bins
+	// MIN_SNR keeps a tracked peak down to 0.63 times the noise floor
 	static constexpr float MIN_SNR = -2.f; // TODO: configurable?
 
 	int num_peaks_found = 0;
@@ -526,9 +535,25 @@ void GyroFFT::FindPeaks(const hrt_abstime &timestamp_sample, int axis, q15_t *ff
 			if (PX4_ISFINITE(adjusted_bin)) {
 				const float freq_adjusted = resolution_hz * adjusted_bin;
 
-				// peak magnitude over the mean magnitude of the other bins below Nyquist
-				const float snr = 10.f * log10f((num_bins - 2) * peak_magnitude[peak_new] /
-								(bin_mag_sum - peak_magnitude[peak_new]));
+				// the noise floor leaves out the peak and its side bins, the Hann window's main lobe, which would
+				// otherwise make up most of a narrow range
+				float noise_sum = bin_mag_sum;
+				int noise_count = bin_count;
+
+				for (int bin_index = raw_peak_index[peak_new] - 1; bin_index <= raw_peak_index[peak_new] + 1; bin_index++) {
+					const float freq_hz = bin_index * resolution_hz;
+
+					if ((bin_index < num_bins)
+					    && (freq_hz >= _param_imu_gyro_fft_min.get())
+					    && (freq_hz <= _param_imu_gyro_fft_max.get())) {
+
+						noise_sum -= BinMagnitude(fft_outupt_buffer, bin_index);
+						noise_count--;
+					}
+				}
+
+				const float noise_floor = (noise_count > 0) ? noise_sum / noise_count : 0.f;
+				const float snr = (noise_floor > 0.f) ? 10.f * log10f(peak_magnitude[peak_new] / noise_floor) : NAN;
 
 				if (PX4_ISFINITE(freq_adjusted)
 				    && (snr > MIN_SNR)
