@@ -435,6 +435,7 @@ int CanIface::setBitRate(uint32_t bitrate)
 	ifr.ifr_ifru.ifru_can_data.arbi_bitrate = bitrate;
 
 	if (want_fd) {
+		ifr.ifr_ifru.ifru_can_data.arbi_samplep = CanFdNominalSamplePointPercent;
 		ifr.ifr_ifru.ifru_can_data.data_bitrate = _requested_data_bitrate;
 		ifr.ifr_ifru.ifru_can_data.data_samplep = DataSamplePointPercent;
 	}
@@ -500,8 +501,9 @@ int CanIface::setBitRate(uint32_t bitrate)
 		    && applied.ifr_ifru.ifru_can_data.data_bitrate == _requested_data_bitrate) {
 			_data_bitrate = applied.ifr_ifru.ifru_can_data.data_bitrate;
 			_data_samplep = applied.ifr_ifru.ifru_can_data.data_samplep;
-			PX4_INFO("can%" PRIu32 ": CAN FD, %" PRIu32 " bit/s data, sample point %" PRIu32 " %%",
-				 _index, _data_bitrate, _data_samplep);
+			_arbi_samplep = applied.ifr_ifru.ifru_can_data.arbi_samplep;
+			PX4_INFO("can%" PRIu32 ": CAN FD, %" PRIu32 " bit/s data, sample points %" PRIu32 " %% nominal, %" PRIu32 " %% data",
+				 _index, _data_bitrate, _arbi_samplep, _data_samplep);
 
 		} else {
 			PX4_ERR("can%" PRIu32 ": CAN FD data rate not applied, staying classic", _index);

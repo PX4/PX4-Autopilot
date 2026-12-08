@@ -73,12 +73,19 @@ private:
 	// The STM32H7 driver's data-phase sample point, so both chips time CAN FD the same way
 	static constexpr uint32_t DataSamplePointPercent = 75;
 
+	// Every node switches to the data phase at its own nominal sample point, so nodes whose nominal sample points
+	// differ disagree on where each data bit starts. NuttX's FlexCAN default of 80 % against ARK32's 90 % failed at
+	// 4 Mbit/s data. FlexCAN at 1 Mbit/s rounds this request to 85 %, which ran 4 and 5 Mbit/s cleanly; the STM32H7
+	// driver uses 87.5 %.
+	static constexpr uint32_t CanFdNominalSamplePointPercent = 90;
+
 	int               _fd{-1};
 	uint32_t          _index{0};
 	bool              _can_fd{false};             ///< the socket takes CAN FD frames (CAN_RAW_FD_FRAMES)
 	uint32_t          _requested_data_bitrate{0}; ///< UAVCAN_FD_RATEn, 0 for classic
 	uint32_t          _data_bitrate{0};           ///< data rate the controller runs, 0 while the port is classic
 	uint32_t          _data_samplep{0};           ///< data-phase sample point the controller applied, percent
+	uint32_t          _arbi_samplep{0};           ///< nominal sample point the controller applied, percent
 	uint32_t          _fd_rx_frames{0};
 	uint32_t          _fd_tx_frames{0};
 
