@@ -73,7 +73,7 @@ const struct {
 	{"microbench_uorb",	test_microbench_uorb,	0},
 	{"microbench_perf",	test_microbench_perf,	0},
 
-	{"null",			nullptr, 		0}
+	{nullptr,			nullptr, 		0}
 };
 
 #define NMICROBENCHMARKS (sizeof(microbenchmarks) / sizeof(microbenchmarks[0]))
@@ -100,7 +100,7 @@ static int microbench_runner(unsigned option)
 	char *args[2] = {"all", nullptr};
 	unsigned int failcount = 0;
 	unsigned int testcount = 0;
-	unsigned int passed[NMICROBENCHMARKS];
+	unsigned int passed[NMICROBENCHMARKS] {};
 
 	printf("\nRunning all microbenchmarks...\n\n");
 
@@ -137,7 +137,7 @@ static int microbench_runner(unsigned option)
 	}
 
 	for (size_t k = 0; k < i; k++) {
-		if (!passed[k] && !(microbenchmarks[k].options & option)) {
+		if (microbenchmarks[k].name && !passed[k] && !(microbenchmarks[k].options & option)) {
 			printf(" [%s] to obtain details, please re-run with\n\t nsh> microbench %s\n\n", microbenchmarks[k].name,
 			       microbenchmarks[k].name);
 		}
