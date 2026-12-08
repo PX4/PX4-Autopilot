@@ -1,14 +1,7 @@
 #!/bin/sh
 
-# SPI4 IMU footprint: ICM-42688-P, or the pin-compatible LSM6DSK320X.
-# board_app_initialize() starts the 32 kHz CLKIN on PD14 only when no ST part
-# answers, because pin 9 is INT2 (an output) on the LSM6DSK320X.
-# The ST part is tried first: the lsm6dsv probe only reads, but the icm42688p
-# probe writes REG_BANK_SEL (0x76), a reserved register on the LSM6DSK320X.
-# Rotation 6 = ROTATION_YAW_270 for both parts.  This footprint sits rotated
-# 90 degrees in yaw relative to the SPI2 IMU.  Both drivers already flip y & z,
-# and px4_fmu-v6c uses -R 6 for both parts on one footprint, so only the
-# mounting rotation belongs here.
+# SPI4 IMU: ICM-42688-P or LSM6DSK320X. Try the ST part first: the icm42688p
+# probe writes a reserved register on it. Rotation 6 = ROTATION_YAW_270 for both.
 if ! lsm6dsv -R 6 -s -b 4 -q start
 then
 	icm42688p -R 6 -C 32000 -s -b 4 start
