@@ -56,9 +56,13 @@ bool MavlinkStatustextHandler::should_publish_current(const mavlink_statustext_t
 	if (msg_statustext.id > 0) {
 		// Multi statustext message.
 		if (_last_log_id != msg_statustext.id) {
-			// On the first one arriving, we save the timestamp and severity.
+			// On the first one arriving, we save the timestamp and severity,
+			// and drop what is left of the previous message, so that it
+			// does not end up in this one if the first chunk went missing.
 			_log_msg.timestamp = now;
 			_log_msg.severity = msg_statustext.severity;
+			memset(_log_msg.text, 0, sizeof(_log_msg.text));
+			_last_log_chunk_seq = -1;
 		}
 
 		if (msg_statustext.chunk_seq == 0) {
@@ -72,7 +76,7 @@ bool MavlinkStatustextHandler::should_publish_current(const mavlink_statustext_t
 				const size_t offset = strlen(_log_msg.text);
 				strncpy(_log_msg.text + offset, "[ missing ... ]",
 					sizeof(_log_msg.text) - offset);
-				_log_msg.text[sizeof(_log_msg.text) - offset - 1] = '\0';
+				_log_msg.text[sizeof(_log_msg.text) - 1] = '\0';
 			}
 
 			// We add a consecutive chunk.
@@ -112,7 +116,7 @@ bool MavlinkStatustextHandler::should_publish_current(const mavlink_statustext_t
 
 		// We need to 0-terminate after the copied text which does not have to be
 		// 0-terminated on the wire.
-		_log_msg.text[sizeof(msg_statustext.text) - 1] = '\0';
+		_log_msg.text[sizeof(msg_statustext.text)] = '\0';
 
 		_last_log_id = 0;
 		return true;
