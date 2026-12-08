@@ -360,6 +360,13 @@ protected:
 	 *
 	 */
 	virtual void setActiveMissionItems() = 0;
+
+	/** Update the previous setpoint before activating the next work item. */
+	void updatePreviousSetpointIfChanged(const position_setpoint_s &old_current);
+
+	/** Start the prepared work item and publish its mission progress and setpoints. */
+	void activateWorkItem(WorkItemType work_item_type);
+
 	/**
 	 * @brief Set the Next Mission Item after old mission item has been completed
 	 *

@@ -72,15 +72,17 @@ The forward transition pusher/puller slew rate is the amount of time in seconds 
 
 Parameter: [VT_ARSP_BLEND](../advanced_config/parameter_reference.md#VT_ARSP_BLEND)
 
-За замовчуванням, коли швидкість повітря наближається до швидкості переходу, керування орієнтацією багатокоптера буде зменшуватися, а керування фіксованим крилом почне безперервно збільшуватися до того моменту, поки не відбудеться перехід.
+By default, as the airspeed gets close to the transition speed, multirotor attitude control will be reduced linearly between `VT_ARSP_BLEND` and `VT_ARSP_TRANS`.
+The value is a calibrated airspeed and is scaled by the square root of the weight ratio (`WEIGHT_GROSS` / `WEIGHT_BASE`), like the transition airspeed.
 
-Вимкніть змішування, встановивши цей параметр на 0, що збереже повне керування багатокоптером і нульове керування фіксованим крилом до моменту переходу.
+Set equal or above [VT_ARSP_TRANS](../advanced_config/parameter_reference.md#VT_ARSP_TRANS) to keep MC control fully active up to transition airspeed.
 
 #### Швидкість переходу
 
 Parameter: [VT_ARSP_TRANS](../advanced_config/parameter_reference.md#VT_ARSP_TRANS)
 
-Це швидкість повітря, яка, коли досягнута, спричинить перехід з режиму багатокоптера в режим фіксованого крила.
+This is the calibrated airspeed which, when reached, will trigger the transition out of multirotor mode into fixed-wing mode.
+It is scaled by the square root of the weight ratio (`WEIGHT_GROSS` / `WEIGHT_BASE`).
 Дуже важливо правильно калібрувати ваш датчик швидкості повітря.
 It is also important that you pick an airspeed that is comfortably above your airframes stall speed (check `FW_AIRSPD_MIN`) as this is currently not checked.
 
@@ -89,7 +91,10 @@ It is also important that you pick an airspeed that is comfortably above your ai
 Parameter: [VT_F_TR_OL_TM](../advanced_config/parameter_reference.md#VT_F_TR_OL_TM)
 
 This specifies the duration of the front transition in seconds when no airspeed feedback is available (e.g. no airspeed sensor present).
-It should be set to a value which ensures that the vehicle reaches a high enough airspeed to complete the transition, e.g. airspeed should exceed [VT_ARSP_TRANS](../advanced_config/parameter_reference.md#VT_ARSP_TRANS).
+It should be set to the time needed to reach [VT_ARSP_TRANS](../advanced_config/parameter_reference.md#VT_ARSP_TRANS).
+Depending on your tolerance for overspeed and underspeed you may choose to set it a bit higher or lower.
+
+When airspeed is measured, the transition will be aborted by a quadchute if by this time the airspeed is below [VT_ARSP_BLEND](../advanced_config/parameter_reference.md#VT_ARSP_BLEND).
 
 #### Transition Timeout
 
@@ -126,7 +131,7 @@ Additionally, if an airspeed sensor is present, the transition will also be abor
 Він повинен відбуватися на відстані від 50 до 100 метрів.
 Якщо цього не відбувається, або він не летить стабільно, перервіть перехід (див. нижче) і сідайте або повертайтеся у вихідне положення та сідайте.
 Try increasing the [transition throttle](#transition-throttle) (`VT_F_TRANS_THR`) value.
-Also consider reducing the transition duration (`VT_F_TRANS_DUR`) if you are not using an airspeed sensor.
+Also consider reducing the open-loop transition time ([VT_F_TR_OL_TM](../advanced_config/parameter_reference.md#VT_F_TR_OL_TM)) if you are not using an airspeed sensor.
 Якщо ви використовуєте датчик швидкості повітря, розгляньте зниження швидкості переходу, але залиште її значно вище мінімальної швидкості стрибка.
 
 Як тільки ви помітите, що відбувається перехід, будьте готові взяти під контроль втрату висоти, яка може включати швидке збільшення обертів.

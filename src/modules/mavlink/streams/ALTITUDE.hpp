@@ -111,7 +111,7 @@ private:
 				}
 
 				if (local_pos.dist_bottom_valid) {
-					msg.altitude_terrain = -local_pos.z - local_pos.dist_bottom;
+					msg.altitude_terrain = local_pos.dist_bottom;
 					msg.bottom_clearance = local_pos.dist_bottom;
 				}
 			}

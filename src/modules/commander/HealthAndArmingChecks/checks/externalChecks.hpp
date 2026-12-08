@@ -62,7 +62,7 @@ public:
 	int addRegistration(int8_t nav_mode_id, int8_t replaces_nav_state, uint64_t request_id = 0);
 	bool removeRegistration(int registration_id, int8_t nav_mode_id);
 	int findByRequestId(uint64_t request_id, int8_t &out_nav_mode_id) const;
-	void update();
+	void update(hrt_abstime now);
 
 	bool isUnresponsive(int registration_id);
 

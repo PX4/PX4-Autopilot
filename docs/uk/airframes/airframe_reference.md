@@ -104,11 +104,11 @@ div.frame_variant td, div.frame_variant th {
  </thead>
 <tbody>
 <tr id="autogyro_autogyro_thunderfly_auto-g2">
- <td><a href="https://github.com/ThunderFly-aerospace/Auto-G2/">ThunderFly Auto-G2</a></td>
+ <td><a href="https://github.com/ThunderFly-aerospace/Auto-G2/" target="_self">ThunderFly Auto-G2</a></td>
  <td>Підтримувач: ThunderFly s.r.o., Roman Dvorak &lt;dvorakroman@thunderfly.cz&gt;<p><code>SYS_AUTOSTART</code> = 17002</p><br><b>Specific Outputs:</b><ul><li><b>Servo3</b>: ліфт</li><li><b>Servo4</b>: кермо</li><li><b>Servo5</b>: кермо (друге, опційно)</li><li><b>Servo6</b>: колесо</li></ul></td>
 </tr>
 <tr id="autogyro_autogyro_thunderfly_tf-g2">
- <td><a href="https://github.com/ThunderFly-aerospace/TF-G2/">ThunderFly TF-G2</a></td>
+ <td><a href="https://github.com/ThunderFly-aerospace/TF-G2/" target="_self">ThunderFly TF-G2</a></td>
  <td>Підтримувач: ThunderFly s.r.o., Roman Dvorak &lt;dvorakroman@thunderfly.cz&gt;<p><code>SYS_AUTOSTART</code> = 17003</p><br><b>Specific Outputs:</b><ul><li><b>Servo3</b>: кермо</li></ul></td>
 </tr>
 </tbody>
@@ -130,7 +130,7 @@ div.frame_variant td, div.frame_variant th {
  </thead>
 <tbody>
 <tr id="balloon_balloon_thunderfly_balloon_tf-b1">
- <td><a href="https://github.com/ThunderFly-aerospace/TF-B1/">ThunderFly balloon TF-B1</a></td>
+ <td><a href="https://github.com/ThunderFly-aerospace/TF-B1/" target="_self">ThunderFly balloon TF-B1</a></td>
  <td>Підтримувач: ThunderFly s.r.o.<p><code>SYS_AUTOSTART</code> = 18001</p></td>
 </tr>
 </tbody>
@@ -406,7 +406,7 @@ div.frame_variant td, div.frame_variant th {
  <td>Підтримувач: Lorenz Meier &lt;lorenz@px4.io&gt;<p><code>SYS_AUTOSTART</code> = 4050</p></td>
 </tr>
 <tr id="copter_quadrotor_x_holybro_qav250">
- <td><a href="https://docs.px4.io/main/en/frames_multicopter/holybro_qav250_pixhawk4_mini">HolyBro QAV250</a></td>
+ <td><a href="https://docs.px4.io/main/en/frames_multicopter/holybro_qav250_pixhawk4_mini" target="_self">HolyBro QAV250</a></td>
  <td>Супроводжувач: Beat Kueng &lt;beat-kueng@gmx.net&gt;<p><code>SYS_AUTOSTART</code> = 4050</p></td>
 </tr>
 <tr id="copter_quadrotor_x_holybro_kopis_2">
@@ -612,11 +612,11 @@ div.frame_variant td, div.frame_variant th {
  <td>Підтримувач: John Doe &lt;john@example.com&gt;<p><code>SYS_AUTOSTART</code> = 50000</p></td>
 </tr>
 <tr id="rover_rover_aion_robotics_r1_ugv">
- <td><a href="https://docs.px4.io/main/en/complete_vehicles_rover/aion_r1">Aion Robotics R1 UGV</a></td>
+ <td><a href="https://docs.px4.io/main/en/complete_vehicles_rover/aion_r1" target="_self">Aion Robotics R1 UGV</a></td>
  <td>Підтримувач: John Doe &lt;john@example.com&gt;<p><code>SYS_AUTOSTART</code> = 50001</p></td>
 </tr>
 <tr id="rover_rover_hiwonder_tracked">
- <td><a href="https://www.hiwonder.com/products/suspended-shock-absorbing-tracked-chassis?variant=40378709835863">Hiwonder Tracked</a></td>
+ <td><a href="https://www.hiwonder.com/products/suspended-shock-absorbing-tracked-chassis?variant=40378709835863" target="_self">Hiwonder Tracked</a></td>
  <td>Підтримувач: John Doe &lt;john@example.com&gt;<p><code>SYS_AUTOSTART</code> = 50002</p></td>
 </tr>
 <tr id="rover_rover_generic_rover_ackermann">
@@ -624,7 +624,7 @@ div.frame_variant td, div.frame_variant th {
  <td>Підтримувач: John Doe &lt;john@example.com&gt;<p><code>SYS_AUTOSTART</code> = 51000</p></td>
 </tr>
 <tr id="rover_rover_axial_scx10_2_trail_honcho">
- <td><a href="https://www.axialadventure.com/product/axial-1-10-scx10-ii-trail-honcho-4wd-rock-crawler-brushed-rtr/AXID9059.html">Axial SCX10 2 Trail Honcho</a></td>
+ <td><a href="https://www.axialadventure.com/product/axial-1-10-scx10-ii-trail-honcho-4wd-rock-crawler-brushed-rtr/AXID9059.html" target="_self">Axial SCX10 2 Trail Honcho</a></td>
  <td>Підтримувач: John Doe &lt;john@example.com&gt;<p><code>SYS_AUTOSTART</code> = 51001</p></td>
 </tr>
 <tr id="rover_rover_nxp_b3rb_rover_ackermann">
@@ -632,7 +632,7 @@ div.frame_variant td, div.frame_variant th {
  <td>Підтримувач: John Doe &lt;john@example.com&gt;<p><code>SYS_AUTOSTART</code> = 51002</p></td>
 </tr>
 <tr id="rover_rover_hiwonder_ackermann">
- <td><a href="https://www.hiwonder.com/products/ackermann-steering-chassis?variant=40382428348503">Hiwonder Ackermann</a></td>
+ <td><a href="https://www.hiwonder.com/products/ackermann-steering-chassis?variant=40382428348503" target="_self">Hiwonder Ackermann</a></td>
  <td>Підтримувач: John Doe &lt;john@example.com&gt;<p><code>SYS_AUTOSTART</code> = 51003</p></td>
 </tr>
 <tr id="rover_rover_generic_rover_mecanum">
@@ -640,7 +640,7 @@ div.frame_variant td, div.frame_variant th {
  <td>Підтримувач: John Doe &lt;john@example.com&gt;<p><code>SYS_AUTOSTART</code> = 52000</p></td>
 </tr>
 <tr id="rover_rover_hiwonder_mecanum">
- <td><a href="https://www.hiwonder.com/products/large-metal-4wd-vehicle-chassis-green">Hiwonder Mecanum</a></td>
+ <td><a href="https://www.hiwonder.com/products/large-metal-4wd-vehicle-chassis-green" target="_self">Hiwonder Mecanum</a></td>
  <td>Підтримувач: John Doe &lt;john@example.com&gt;<p><code>SYS_AUTOSTART</code> = 52001</p></td>
 </tr>
 </tbody>
@@ -671,11 +671,11 @@ div.frame_variant td, div.frame_variant th {
  </thead>
 <tbody>
 <tr id="spacecraft_free-flyer_kth-atmos">
- <td><a href="https://atmos.discower.io">KTH-ATMOS</a></td>
+ <td><a href="https://atmos.discower.io" target="_self">KTH-ATMOS</a></td>
  <td>Maintainer: DISCOWER<p><code>SYS_AUTOSTART</code> = 70000</p></td>
 </tr>
 <tr id="spacecraft_free-flyer_kth-atmos-dual">
- <td><a href="https://atmos.discower.io">KTH-ATMOS-DUAL</a></td>
+ <td><a href="https://atmos.discower.io" target="_self">KTH-ATMOS-DUAL</a></td>
  <td>Maintainer: DISCOWER<p><code>SYS_AUTOSTART</code> = 70001</p><br><b>Specific Outputs:</b><ul><li><b>UAVCAN1</b>: propeller 1, -x thrust</li><li><b>UAVCAN2</b>: propeller 2, +x thrust</li><li><b>UAVCAN3</b>: propeller 3, -y thrust</li><li><b>UAVCAN4</b>: propeller 4, +y thrust</li></ul></td>
 </tr>
 </tbody>
