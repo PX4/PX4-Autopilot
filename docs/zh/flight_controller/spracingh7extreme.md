@@ -69,7 +69,7 @@ This flight controller is [manufacturer supported](../flight_controller/autopilo
   - Also runs Betaflight 4.x+, Cleanflight 4.x+.
   - Designed by Dominic Clifton, the guy that created Cleanflight
 - 尺寸
-  - 36x36mm with 30.5\*30.5 mouting pattern, M4 holes.
+  - 36x36mm with 30.5\*30.5 mounting pattern, M4 holes.
   - Soft-mount M4 to M3 grommets supplied.
 
 ## Where to Buy {#store}
