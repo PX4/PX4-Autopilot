@@ -39,7 +39,8 @@ parameters:
     IMU_GYRO_FFT_SNR:
       description:
         short: IMU gyro FFT SNR
+        long: Minimum signal-to-noise ratio to start tracking a new peak, as 10 log10 of the peak magnitude over the mean magnitude of the other FFT bins.
       type: float
-      default: 10.0
+      default: 7.0
       min: 1
       max: 30
