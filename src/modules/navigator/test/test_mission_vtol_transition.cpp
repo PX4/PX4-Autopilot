@@ -463,11 +463,17 @@ TEST_F(MissionVtolTransitionTest, FrontTransitionDuringTakeoffKeepsTheTakeoffWay
 
 		EXPECT_EQ(mission.workItemTypeForTest(), MissionTestPeer::WorkItemType::WORK_ITEM_TYPE_TRANSITION_AFTER_TAKEOFF);
 
+		// Even when the transition ends before the next check, the takeoff flies to its waypoint.
 		publishVehicleStatus(vehicle_status_s::VEHICLE_TYPE_FIXED_WING);
 		mission.on_active();
 		EXPECT_EQ(mission.currentSequenceForTest(), 0);
-		EXPECT_EQ(mission.currentMissionItemForTest().nav_cmd, NAV_CMD_WAYPOINT);
 		EXPECT_DOUBLE_EQ(_navigator.get_position_setpoint_triplet()->current.lat, takeoff.lat);
+
+		// Only reaching the takeoff waypoint completes the takeoff.
+		publishGlobalPosition(makePositionFromOffset(takeoff.lat, takeoff.lon, 0.f, 0.f, kAlt));
+		mission.on_active();
+		mission.on_active();
+		EXPECT_EQ(mission.currentSequenceForTest(), 1);
 	}
 }
 
