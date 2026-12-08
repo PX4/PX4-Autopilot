@@ -136,7 +136,7 @@ void GnssRedundancyChecks::checkAndReport(const Context &context, Report &report
 	const events::Log log_level = block_arming ? events::Log::Error : events::Log::Warning;
 
 	if (below_required || dropped_below_peak) {
-		const int expected = math::min<int>(below_required ? required_gnss : _peak_healthy_count, GPS_MAX_INSTANCES);
+		const int expected = below_required ? required_gnss : _peak_healthy_count;
 
 		for (int i = 0; i < expected; i++) {
 			if (!gps_online[i]) {
