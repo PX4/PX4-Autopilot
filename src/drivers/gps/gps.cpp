@@ -495,6 +495,13 @@ int GPS::callback(GPSCallbackType type, void *data1, int data2, void *user)
 
 	switch (type) {
 	case GPSCallbackType::readDeviceData: {
+			if (gps->should_exit()) {
+				// A configuration sequence can outlast the module stop timeout, which then
+				// deletes this object under the running task. End it at the next read instead.
+				gps->_helper->abort();
+				return -1;
+			}
+
 			int timeout;
 			memcpy(&timeout, data1, sizeof(timeout));
 			int num_read = gps->pollOrRead((uint8_t *)data1, data2, timeout);
@@ -1298,6 +1305,10 @@ GPS::run()
 			::close(_spi_fd);
 			_spi_fd = -1;
 #endif
+		}
+
+		if (should_exit()) {
+			break;
 		}
 
 		// Dropping out of the receive loop normally means the protocol guess was
