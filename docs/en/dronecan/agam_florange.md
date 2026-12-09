@@ -129,10 +129,12 @@ Use it only as an additional safety measure.
 Agam FloRange reports the mounting orientation of its distance sensor to the flight controller, as set on the module by [SENS_AFBR_ROT](#SENS_AFBR_ROT) (downward facing by default).
 A module mounted facing horizontally can therefore be used for [Collision Prevention](../computer_vision/collision_prevention.md), alongside a downward-facing module used for optical flow and height:
 
-- On the horizontal module, set [SENS_AFBR_ROT](#SENS_AFBR_ROT) to its yaw rotation, for example `0` (`No rotation`) when facing forward, and reboot the module.
+- All modules face down by default and look the same in _QGroundControl_, so connect them one at a time.
+  Connect one module, note the node ID it is given, and set its orientation (see [QGC CANNODE Parameter Configuration](index.md#qgc-cannode-parameter-configuration)).
+  Then connect the next module and repeat.
+- On each horizontal module, set [SENS_AFBR_ROT](#SENS_AFBR_ROT) to its yaw rotation, for example `0` (`No rotation`) when facing forward, `2` (`Yaw 90°`) when facing right, or `6` (`Yaw 270°`) when facing left, and reboot the module.
   Optical flow is disabled on a module that is not facing down.
 - Leave the downward-facing module at its default.
-- To tell identical modules apart and configure each one, see [Node ID Allocation](index.md#node-id-allocation) and [QGC CANNODE Parameter Configuration](index.md#qgc-cannode-parameter-configuration).
 - On the flight controller, enable collision prevention with [CP_DIST](../computer_vision/collision_prevention.md#CP_DIST) and set [CP_GO_NO_DATA](../computer_vision/collision_prevention.md#CP_GO_NO_DATA) to `1` so the vehicle can move in directions the modules don't cover.
 
 ## Agam FloRange Configuration
