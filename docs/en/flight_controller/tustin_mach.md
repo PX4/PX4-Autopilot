@@ -43,7 +43,7 @@ This flight controller is [manufacturer supported](../flight_controller/autopilo
 
 ### Electrical Data {#electrical_data}
 
-- **Input voltage:** 12–40V DC on `VBAT` (ESC headers), or standard 5V USB bus power
+- **Input voltage:** DC on `VBAT` (ESC headers), or standard 5V USB bus power (see [Voltage Ratings](#voltage_ratings))
 - **Operating temperature:** -10°C to +85°C
 - **Power monitoring:** 1 analogue input (voltage, and current from `CUR` on the ESC headers)
 
@@ -52,10 +52,6 @@ This flight controller is [manufacturer supported](../flight_controller/autopilo
 - **Dimensions:** 36 x 36 x 8mm
 - **Weight:** 10g
 - **Mounting hole spacing:** 30.5 x 30.5mm, 4mm holes
-
-## Block Diagram
-
-![Tustin MACH processor buses, onboard sensors and storage, external interfaces, and connector supply voltages](../../assets/flight_controller/tustin_mach/block_diagram.svg)
 
 ## Where to Buy {#store}
 
@@ -111,7 +107,7 @@ The table lists its signals from top to bottom (pin 4 to pin 1).
 
 ## Power {#power}
 
-The ESC headers accept 12–40V DC on `VBAT`.
+Connect battery power to `VBAT` and `GND` on an ESC header.
 USB can power the flight controller for setup and firmware installation.
 
 ::: warning
@@ -126,8 +122,12 @@ Set the battery cell count and calibrate voltage/current measurement for the con
 
 ## Voltage Ratings {#voltage_ratings}
 
-The `VBAT` operating input range is 12–40V DC.
-The USB Type-C port uses standard 5V USB bus power.
+| Input | Absolute Maximum Input Voltage |
+| ----- | ------------------------------ |
+| `VBAT` (ESC headers) | 36V DC |
+| USB Type-C (VBUS) | 5.2V DC |
+
+The nominal USB bus voltage is 5V.
 
 ## PWM Outputs {#pwm_outputs}
 
