@@ -19,9 +19,12 @@ jobs:
     name: PR Title
     runs-on: ubuntu-latest
     steps:
+      # The base branch's script, not the PR's copy, so this check agrees with
+      # the comment that commit_checks_comments.yml posts from main.
       - name: Checkout
         uses: actions/checkout@v6
         with:
+          ref: ${{ github.event.pull_request.base.ref }}
           sparse-checkout: Tools/ci
           fetch-depth: 1
 
