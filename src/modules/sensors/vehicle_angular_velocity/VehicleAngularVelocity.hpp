@@ -45,8 +45,10 @@
 #include <px4_platform_common/px4_config.h>
 #include <px4_platform_common/px4_work_queue/ScheduledWorkItem.hpp>
 #include <uORB/Publication.hpp>
+#include <uORB/PublicationMulti.hpp>
 #include <uORB/Subscription.hpp>
 #include <uORB/SubscriptionCallback.hpp>
+#include <uORB/SubscriptionMultiArray.hpp>
 #include <uORB/topics/esc_status.h>
 #include <uORB/topics/estimator_selector_status.h>
 #include <uORB/topics/estimator_sensor_bias.h>
@@ -65,7 +67,11 @@ namespace sensors
 class VehicleAngularVelocity : public ModuleParams, public px4::ScheduledWorkItem
 {
 public:
-	VehicleAngularVelocity();
+	/**
+	 * @param imu_instance	-1 to filter the gyro in sensor_selection, otherwise the sensor_gyro instance to always filter,
+	 *			publishing vehicle_angular_velocity as the median of all IMUs while that gyro is selected
+	 */
+	explicit VehicleAngularVelocity(int8_t imu_instance = -1);
 	~VehicleAngularVelocity() override;
 
 	void PrintStatus();
@@ -77,6 +83,11 @@ private:
 
 	bool CalibrateAndPublish(const hrt_abstime &timestamp_sample, const matrix::Vector3f &angular_velocity_uncalibrated,
 				 const matrix::Vector3f &angular_acceleration_uncalibrated);
+
+	// replace the angular velocity and acceleration by their per-axis median with two other recent IMUs, if there are
+	void ApplyImuMedian(vehicle_angular_velocity_s &angular_velocity);
+
+	static float median3(float a, float b, float c) { return math::max(math::min(a, b), math::min(math::max(a, b), c)); }
 
 	inline float FilterAngularVelocity(int axis, float data[], int N = 1);
 	inline float FilterAngularAcceleration(int axis, float inverse_dt_s, float data[], int N = 1);
@@ -98,10 +109,17 @@ private:
 
 	static constexpr int MAX_SENSOR_COUNT = 4;
 
+	// an IMU takes part in the median while its latest sample is at most this much older than the selected one,
+	// a few sample periods at the slowest IMU publication rate
+	static constexpr hrt_abstime IMU_MEDIAN_SAMPLE_TIMEOUT_US = 20'000;
+
 	uORB::Publication<vehicle_angular_velocity_s>     _vehicle_angular_velocity_pub{ORB_ID(vehicle_angular_velocity)};
+	uORB::PublicationMulti<vehicle_angular_velocity_s> _vehicle_angular_velocity_imu_pub{ORB_ID(vehicle_angular_velocity_imu)};
+
+	uORB::SubscriptionMultiArray<vehicle_angular_velocity_s, MAX_SENSOR_COUNT> _vehicle_angular_velocity_imu_subs{ORB_ID::vehicle_angular_velocity_imu};
 
 	uORB::Subscription _estimator_selector_status_sub{ORB_ID(estimator_selector_status)};
-	uORB::Subscription _estimator_sensor_bias_sub{ORB_ID(estimator_sensor_bias)};
+	uORB::SubscriptionMultiArray<estimator_sensor_bias_s> _estimator_sensor_bias_subs{ORB_ID::estimator_sensor_bias};
 #if !defined(CONSTRAINED_FLASH)
 	uORB::Subscription _esc_status_sub {ORB_ID(esc_status)};
 	uORB::Subscription _sensor_gyro_fft_sub {ORB_ID(sensor_gyro_fft)};
@@ -176,7 +194,12 @@ private:
 	// angular acceleration filter
 	AlphaFilter<float> _lp_filter_acceleration[3] {};
 
+	const int8_t _imu_instance;
+
 	uint32_t _selected_sensor_device_id{0};
+	uint32_t _sensor_selection_gyro_device_id{0};
+
+	uint8_t _estimator_primary_instance{0};
 
 	bool _reset_filters{true};
 	bool _fifo_available{false};
@@ -197,71 +220,6 @@ private:
 		(ParamInt<px4::params::IMU_GYRO_RATEMAX>) _param_imu_gyro_ratemax,
 		(ParamFloat<px4::params::IMU_DGYRO_CUTOFF>) _param_imu_dgyro_cutoff
 	)
-};
-
-/*
- * Compile time parameter lookup helpers
- *
- * Instanced parameters like IMU_GYRO_NF${i}_FRQ are generated from imu_gyro_parameters.yaml and can't be listed in
- * DEFINE_PARAMETERS() by index. These helpers search the generated px4::parameters list by name at compile time to get
- * the parameter handles and allow static_asserts that the number of instances in the yaml matches NUM_NOTCH_FILTERS.
- * Nothing of this is evaluated at runtime.
- */
-
-// returns the remainder of str after prefix, nullptr if str doesn't start with prefix
-constexpr const char *skipPrefix(const char *str, const char *prefix)
-{
-	while (*prefix != '\0') {
-		if (*str++ != *prefix++) {
-			return nullptr;
-		}
-	}
-
-	return str;
-}
-
-// compile time lookup of the float parameter <prefix><instance><suffix> (single digit instance), PARAM_INVALID if it doesn't exist
-constexpr param_t findFloatParamInstance(const char *prefix, int instance, const char *suffix)
-{
-	constexpr param_t param_count = sizeof(px4::parameters) / sizeof(px4::parameters[0]);
-
-	for (param_t handle = 0; handle < param_count; handle++) {
-		const char *rest = skipPrefix(px4::parameters[handle].name, prefix);
-
-		if ((instance >= 0) && (instance <= 9) && rest && (*rest == '0' + instance)) {
-			rest = skipPrefix(rest + 1, suffix);
-
-			if (rest && (*rest == '\0') && (px4::parameters_type[handle] == PARAM_TYPE_FLOAT)) {
-				return handle;
-			}
-		}
-	}
-
-	return PARAM_INVALID;
-}
-
-// handles of the float parameters <prefix>0<suffix> .. <prefix>N-1<suffix>, looked up at compile time
-template<int N>
-struct FloatParamInstances {
-	constexpr FloatParamInstances(const char *prefix, const char *suffix)
-	{
-		for (int i = 0; i < N; i++) {
-			handle[i] = findFloatParamInstance(prefix, i, suffix);
-		}
-	}
-
-	constexpr bool allFound() const
-	{
-		for (int i = 0; i < N; i++) {
-			if (handle[i] == PARAM_INVALID) {
-				return false;
-			}
-		}
-
-		return true;
-	}
-
-	param_t handle[N] {};
 };
 
 } // namespace sensors

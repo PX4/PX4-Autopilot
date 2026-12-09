@@ -276,7 +276,7 @@ int INA226::probe()
 		return PX4_ERROR;
 	}
 
-	if (registerRead(Register::DIE_ID, value) != PX4_OK || value != DIEID) {
+	if (registerRead(Register::DIE_ID, value) != PX4_OK || (value != DIEID && value != DIEID2)) {
 		PX4_DEBUG("probe die id %d", value);
 		return PX4_ERROR;
 	}

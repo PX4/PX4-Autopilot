@@ -188,7 +188,6 @@ public:
 	uint8_t                      get_takeoff_state() { return _takeoff_status_sub.get().takeoff_state; }
 	vehicle_local_position_s    *get_local_position() { return &_local_pos; }
 	vehicle_status_s            *get_vstatus() { return &_vstatus; }
-	void set_rtl_return_alt_min(bool enable) { _rtl.set_return_alt_min(enable); }
 	MissionRouteCache           &get_mission_route_cache() { return _mission_route_cache; }
 
 	PrecLand *get_precland() { return &_precland; } /**< allow others, e.g. Mission, to use the precision land block */
@@ -430,6 +429,8 @@ private:
 	hrt_abstime _last_geofence_check{0};
 	bool _geofence_emer_reposition_sent{false};	/**< reposition triplet sent for the current emergency geofence breach */
 	bool _geofence_cont_reposition_sent{false};	/**< reposition triplet sent for the current contingency geofence breach */
+	bool _geofence_emer_breach_reported{false};	/**< the last check found a reported emergency geofence breach */
+	bool _geofence_cont_breach_reported{false};	/**< the last check found a reported contingency geofence breach */
 	hrt_abstime _time_loitering_after_gf_breach{0};	/**< latches breach state while loitering, prevents reposition center walking */
 #if CONFIG_NAVIGATOR_GEOFENCE_AVOIDANCE
 	GeofenceAvoidancePlanner _geofence_avoidance_planner; /**< Return path planner that routes around fences (visibility graph + Dijkstra) */

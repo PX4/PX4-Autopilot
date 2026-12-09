@@ -68,7 +68,7 @@ DroneCAN 以前称为 UAVCAN v0（或简称 UAVCAN）。该名称于 2022 年更
 - 距离传感器
   - [ARK Dist](ark_dist.md)
   - [Ark Dist MR](ark_dist_mr.md)
-  - [Avionics Anonymous 激光高度计 UAVCAN 接口](../dronecan/avanon_laser_interface.md)
+  - [LightWare DroneCAN Adapter](../sensor/sfxx_lidar.md#dronecan_setup)
   - [RaccoonLab uRangefidner 和测距仪适配器](https://docs.raccoonlab.co/guide/rangefinder/)
   - [Smartmicro 无人机高度计](smartmicro_t132.md)
 

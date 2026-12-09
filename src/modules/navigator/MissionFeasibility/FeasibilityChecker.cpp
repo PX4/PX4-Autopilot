@@ -39,8 +39,9 @@
 #include <lib/mathlib/mathlib.h>
 #include <lib/geo/geo.h>
 
-FeasibilityChecker::FeasibilityChecker() :
-	ModuleParams(nullptr)
+FeasibilityChecker::FeasibilityChecker(orb_advert_t *mavlink_log_pub) :
+	ModuleParams(nullptr),
+	_mavlink_log_pub(mavlink_log_pub)
 {
 }
 

@@ -232,6 +232,11 @@ Setting `GF_ACTION` to terminate will kill the vehicle on a breach of the fence.
 Due to the inherent danger of this, this function is disabled using [CBRK_FLIGHTTERM](#CBRK_FLIGHTTERM), which needs to be reset to 0 to really shut down the system.
 :::
 
+When a breach ends, for example because the vehicle is back inside, PX4 reports `Emergency geofence breach ended`.
+Nothing is reported with `GF_ACTION` set to `None`, or while the vehicle is disarmed.
+While the vehicle holds after a geofence breach, the breach stays active, even if a fixed-wing loiter circle crosses back inside on every orbit.
+It ends once the vehicle is inside after you have switched to another mode or sent it a new target, for example with _Go to location_.
+
 The following settings also apply, but are not displayed in the QGC UI.
 
 | Setting                                                            | Parameter                                                                    | Description                                                                             |
@@ -307,6 +312,7 @@ When the vehicle breaches the contingency geofence:
   Switch to another mode to take over.
   The action is triggered again the next time the vehicle breaches the contingency geofence.
 - Arming is denied.
+- When the breach ends, PX4 reports `Contingency geofence breach ended`, in the same way as for the emergency geofence.
 - If the vehicle breaches the emergency geofence as well, the more severe of the two actions is taken, as for other failsafes.
   This also applies after you have taken over.
   If both actions are `Hold`, a vehicle that is still holding after the contingency geofence breach keeps that hold position.
@@ -724,6 +730,7 @@ These parameters can be used to set conditions that prevent arming.
 | <a id="COM_ARM_BAT_MIN"></a>[COM_ARM_BAT_MIN](../advanced_config/parameter_reference.md#COM_ARM_BAT_MIN)    | Minimum battery level for arming. A negative value (default `-1`) uses `BAT_CRIT_THR`, so arming is blocked at the "Failsafe" (critical) level. `0`: Disabled. Values: `-1`-`0.9`,                         |
 | <a id="COM_ARM_WO_GPS"></a>[COM_ARM_WO_GPS](../advanced_config/parameter_reference.md#COM_ARM_WO_GPS)       | Enable arming without GPS. `0`: Disabled, `1`: Enabled (default).                                                                                                                                          |
 | <a id="COM_ARM_MIS_REQ"></a>[COM_ARM_MIS_REQ](../advanced_config/parameter_reference.md#COM_ARM_MIS_REQ)    | Require valid mission to arm. `0`: Disabled (default), `1`: Enabled .                                                                                                                                      |
+| <a id="COM_ARM_RTL_REQ"></a>[COM_ARM_RTL_REQ](../advanced_config/parameter_reference.md#COM_ARM_RTL_REQ)    | Require a Return destination to arm. Currently only `RTL_TYPE` `5` without a rally point. `0`: Warning only, `1`: Deny arming (default).                                                                   |
 | <a id="COM_ARM_AUTH_REQ"></a>[COM_ARM_AUTH_REQ](../advanced_config/parameter_reference.md#COM_ARM_AUTH_REQ) | Requires arm authorisation from an external (MAVLink) system. Flag to allow arming (at all). `1`: Enabled, `0`: Disabled (default). Associated configuration parameters are prefixed with `COM_ARM_AUTH_`. |
 | <a id="COM_ARM_ODID"></a>[COM_ARM_ODID](../advanced_config/parameter_reference.md#COM_ARM_ODID)             | Remote ID arming check and in-flight failsafe. `0`: Disabled (default), `1`: Warning only, `2`: Error only, `3`: Return, `4`: Land, `5`: Terminate. See [Remote ID Failsafe](#remote-id-failsafe).         |
 

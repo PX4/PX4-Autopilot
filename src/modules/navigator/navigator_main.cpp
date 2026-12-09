@@ -1328,6 +1328,25 @@ void Navigator::geofence_breach_check()
 		const bool breach_contingency = _geofence_result.geofence_cont_max_dist_triggered
 						|| _geofence_result.geofence_cont_custom_fence_triggered;
 
+		// Tell when a breach that Commander reports (action not None) ends while armed. A breach stays set while
+		// holding after it, so a loiter circle that crosses back inside sends nothing.
+		const bool armed = _vstatus.arming_state == vehicle_status_s::ARMING_STATE_ARMED;
+		const bool report_emergency = armed && _geofence_result.geofence_emer_action != geofence_result_s::GF_ACTION_NONE;
+		const bool report_contingency = armed && _geofence_result.geofence_cont_action != geofence_result_s::GF_ACTION_NONE;
+
+		if (report_emergency && _geofence_emer_breach_reported && !breach_emergency) {
+			mavlink_log_info(&_mavlink_log_pub, "Emergency geofence breach ended\t");
+			events::send(events::ID("navigator_gf_emer_breach_ended"), events::Log::Info, "Emergency geofence breach ended");
+		}
+
+		if (report_contingency && _geofence_cont_breach_reported && !breach_contingency) {
+			mavlink_log_info(&_mavlink_log_pub, "Contingency geofence breach ended\t");
+			events::send(events::ID("navigator_gf_cont_breach_ended"), events::Log::Info, "Contingency geofence breach ended");
+		}
+
+		_geofence_emer_breach_reported = report_emergency && breach_emergency;
+		_geofence_cont_breach_reported = report_contingency && breach_contingency;
+
 		// For the Hold action Navigator sets where to hold, once per breach. The emergency and the contingency
 		// geofence each ask for their own breach: a pilot who takes over after the contingency geofence Hold
 		// and flies on is held again at the emergency geofence.
@@ -1389,10 +1408,17 @@ int Navigator::run_trampoline(int argc, char *argv[])
 
 int Navigator::task_spawn(int argc, char *argv[])
 {
+#if CONFIG_NAVIGATOR_FULL_MISSION_CACHE_SIZE > 0
+	// Route planning runs on this task.
+	static constexpr int kStackSize = 6000;
+#else
+	static constexpr int kStackSize = 3584;
+#endif // CONFIG_NAVIGATOR_FULL_MISSION_CACHE_SIZE
+
 	desc.task_id = px4_task_spawn_cmd("navigator",
 					  SCHED_DEFAULT,
 					  SCHED_PRIORITY_NAVIGATION,
-					  PX4_STACK_ADJUSTED(3584),
+					  PX4_STACK_ADJUSTED(kStackSize),
 					  (px4_main_t)&run_trampoline,
 					  (char *const *)argv);
 

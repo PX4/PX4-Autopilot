@@ -1,0 +1,83 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="820" height="430" viewBox="0 0 820 430" font-family="Roboto, Helvetica, Arial, sans-serif">
+<title>Smart mission rejoin on a DO_JUMP loop edge</title>
+<defs>
+<marker id="arrow-path" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="3.6" markerHeight="3.6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#1a73e8"/></marker>
+<marker id="arrow-route" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#9aa0a6"/></marker>
+</defs>
+<rect x="0.5" y="0.5" width="819" height="429" rx="8" fill="#ffffff" stroke="#dadce0"/>
+<line x1="410.0" y1="20" x2="410.0" y2="370" stroke="#e8eaed" stroke-width="1.5"/>
+<g transform="translate(0,0)">
+<text x="20.0" y="34.0" font-size="16" fill="#202124" font-weight="bold" text-anchor="start">Repeats left</text>
+<text x="20.0" y="56.0" font-size="13" fill="#5f6368" font-weight="normal" text-anchor="start">The loop is flown again</text>
+<line x1="60.0" y1="270.0" x2="60.0" y2="120.0" stroke="#9aa0a6" stroke-width="2.5" stroke-linecap="round" />
+<line x1="70.0" y1="110.0" x2="205.0" y2="110.0" stroke="#9aa0a6" stroke-width="2.5" stroke-linecap="round" />
+<line x1="215.0" y1="120.0" x2="215.0" y2="195.0" stroke="#9aa0a6" stroke-width="2.5" stroke-linecap="round" />
+<line x1="225.0" y1="205.0" x2="325.0" y2="205.0" stroke="#9aa0a6" stroke-width="2.5" stroke-linecap="round" />
+<line x1="273.0" y1="205.0" x2="275.0" y2="205.0" stroke="#9aa0a6" stroke-width="2.5" stroke-linecap="round" marker-end="url(#arrow-route)"/>
+<line x1="335.0" y1="195.0" x2="335.0" y2="120.0" stroke="#9aa0a6" stroke-width="2.5" stroke-linecap="round" />
+<line x1="335.0" y1="159.5" x2="335.0" y2="157.5" stroke="#9aa0a6" stroke-width="2.5" stroke-linecap="round" marker-end="url(#arrow-route)"/>
+<line x1="206.0" y1="209.4" x2="69.0" y2="275.6" stroke="#9aa0a6" stroke-width="2.5" stroke-linecap="round" stroke-dasharray="8 6"/>
+<line x1="185.8" y1="219.1" x2="184.0" y2="220.0" stroke="#9aa0a6" stroke-width="2.5" stroke-linecap="round" marker-end="url(#arrow-route)"/>
+<line x1="168.2" y1="274.3" x2="153.8" y2="244.6" stroke="#1a73e8" stroke-width="4.5" stroke-linecap="round" marker-end="url(#arrow-path)"/>
+<line x1="143.6" y1="239.5" x2="73.5" y2="273.5" stroke="#1a73e8" stroke-width="4.5" stroke-linecap="round" marker-end="url(#arrow-path)"/>
+<line x1="60.0" y1="267.0" x2="60.0" y2="125.0" stroke="#1a73e8" stroke-width="4.5" stroke-linecap="round" marker-end="url(#arrow-path)"/>
+<line x1="73.0" y1="110.0" x2="200.0" y2="110.0" stroke="#1a73e8" stroke-width="4.5" stroke-linecap="round" marker-end="url(#arrow-path)"/>
+<line x1="215.0" y1="123.0" x2="215.0" y2="190.0" stroke="#1a73e8" stroke-width="4.5" stroke-linecap="round" marker-end="url(#arrow-path)"/>
+<circle cx="60" cy="280" r="10" fill="#ffffff" stroke="#5f6368" stroke-width="2"/><text x="60.0" y="284.5" font-size="12" fill="#202124" font-weight="bold" text-anchor="middle">1</text>
+<circle cx="60" cy="110" r="10" fill="#ffffff" stroke="#5f6368" stroke-width="2"/><text x="60.0" y="114.5" font-size="12" fill="#202124" font-weight="bold" text-anchor="middle">2</text>
+<circle cx="215" cy="110" r="10" fill="#ffffff" stroke="#5f6368" stroke-width="2"/><text x="215.0" y="114.5" font-size="12" fill="#202124" font-weight="bold" text-anchor="middle">3</text>
+<circle cx="215" cy="205" r="10" fill="#ffffff" stroke="#5f6368" stroke-width="2"/><text x="215.0" y="209.5" font-size="12" fill="#202124" font-weight="bold" text-anchor="middle">4</text>
+<circle cx="335" cy="205" r="10" fill="#ffffff" stroke="#5f6368" stroke-width="2"/><text x="335.0" y="209.5" font-size="12" fill="#202124" font-weight="bold" text-anchor="middle">6</text>
+<circle cx="335" cy="110" r="10" fill="#ffffff" stroke="#5f6368" stroke-width="2"/><text x="335.0" y="114.5" font-size="12" fill="#202124" font-weight="bold" text-anchor="middle">7</text>
+<text x="229.0" y="189.0" font-size="12" fill="#5f6368" font-weight="normal" text-anchor="start">5: DO_JUMP to 1</text>
+<text x="349.0" y="114.0" font-size="12" fill="#5f6368" font-weight="normal" text-anchor="start">end</text>
+<circle cx="149.9" cy="236.5" r="6.5" fill="#1e8e3e" stroke="#ffffff" stroke-width="2"/>
+<text x="135.9" y="224.5" font-size="13" fill="#1e8e3e" font-weight="bold" text-anchor="middle">P</text>
+<circle cx="172.5" cy="283.3" r="8" fill="#d93025" stroke="#ffffff" stroke-width="2"/>
+<text x="186.5" y="288.3" font-size="13" fill="#d93025" font-weight="bold" text-anchor="start">V</text>
+<text x="20.0" y="330.0" font-size="13" fill="#202124" font-weight="normal" text-anchor="start">V → P → 1 → 2 → 3 → 4 → DO_JUMP to 1</text>
+<text x="20.0" y="349.0" font-size="13" fill="#5f6368" font-weight="normal" text-anchor="start">Forward along the jump edge to the jump target.</text>
+</g>
+<g transform="translate(410.0,0)">
+<text x="20.0" y="34.0" font-size="16" fill="#202124" font-weight="bold" text-anchor="start">No repeats left</text>
+<text x="20.0" y="56.0" font-size="13" fill="#5f6368" font-weight="normal" text-anchor="start">The loop is not flown again</text>
+<line x1="60.0" y1="270.0" x2="60.0" y2="120.0" stroke="#9aa0a6" stroke-width="2.5" stroke-linecap="round" />
+<line x1="60.0" y1="197.0" x2="60.0" y2="195.0" stroke="#9aa0a6" stroke-width="2.5" stroke-linecap="round" marker-end="url(#arrow-route)"/>
+<line x1="70.0" y1="110.0" x2="205.0" y2="110.0" stroke="#9aa0a6" stroke-width="2.5" stroke-linecap="round" />
+<line x1="135.5" y1="110.0" x2="137.5" y2="110.0" stroke="#9aa0a6" stroke-width="2.5" stroke-linecap="round" marker-end="url(#arrow-route)"/>
+<line x1="215.0" y1="120.0" x2="215.0" y2="195.0" stroke="#9aa0a6" stroke-width="2.5" stroke-linecap="round" />
+<line x1="215.0" y1="155.5" x2="215.0" y2="157.5" stroke="#9aa0a6" stroke-width="2.5" stroke-linecap="round" marker-end="url(#arrow-route)"/>
+<line x1="225.0" y1="205.0" x2="325.0" y2="205.0" stroke="#9aa0a6" stroke-width="2.5" stroke-linecap="round" />
+<line x1="335.0" y1="195.0" x2="335.0" y2="120.0" stroke="#9aa0a6" stroke-width="2.5" stroke-linecap="round" />
+<line x1="206.0" y1="209.4" x2="69.0" y2="275.6" stroke="#9aa0a6" stroke-width="2.5" stroke-linecap="round" stroke-dasharray="8 6"/>
+<line x1="105.2" y1="258.1" x2="103.4" y2="259.0" stroke="#9aa0a6" stroke-width="2.5" stroke-linecap="round" marker-end="url(#arrow-route)"/>
+<line x1="168.2" y1="274.3" x2="153.8" y2="244.6" stroke="#1a73e8" stroke-width="4.5" stroke-linecap="round" marker-end="url(#arrow-path)"/>
+<line x1="156.2" y1="233.5" x2="201.5" y2="211.5" stroke="#1a73e8" stroke-width="4.5" stroke-linecap="round" marker-end="url(#arrow-path)"/>
+<line x1="228.0" y1="205.0" x2="320.0" y2="205.0" stroke="#1a73e8" stroke-width="4.5" stroke-linecap="round" marker-end="url(#arrow-path)"/>
+<line x1="335.0" y1="192.0" x2="335.0" y2="125.0" stroke="#1a73e8" stroke-width="4.5" stroke-linecap="round" marker-end="url(#arrow-path)"/>
+<circle cx="60" cy="280" r="10" fill="#ffffff" stroke="#5f6368" stroke-width="2"/><text x="60.0" y="284.5" font-size="12" fill="#202124" font-weight="bold" text-anchor="middle">1</text>
+<circle cx="60" cy="110" r="10" fill="#ffffff" stroke="#5f6368" stroke-width="2"/><text x="60.0" y="114.5" font-size="12" fill="#202124" font-weight="bold" text-anchor="middle">2</text>
+<circle cx="215" cy="110" r="10" fill="#ffffff" stroke="#5f6368" stroke-width="2"/><text x="215.0" y="114.5" font-size="12" fill="#202124" font-weight="bold" text-anchor="middle">3</text>
+<circle cx="215" cy="205" r="10" fill="#ffffff" stroke="#5f6368" stroke-width="2"/><text x="215.0" y="209.5" font-size="12" fill="#202124" font-weight="bold" text-anchor="middle">4</text>
+<circle cx="335" cy="205" r="10" fill="#ffffff" stroke="#5f6368" stroke-width="2"/><text x="335.0" y="209.5" font-size="12" fill="#202124" font-weight="bold" text-anchor="middle">6</text>
+<circle cx="335" cy="110" r="10" fill="#ffffff" stroke="#5f6368" stroke-width="2"/><text x="335.0" y="114.5" font-size="12" fill="#202124" font-weight="bold" text-anchor="middle">7</text>
+<text x="229.0" y="189.0" font-size="12" fill="#5f6368" font-weight="normal" text-anchor="start">5: DO_JUMP to 1</text>
+<text x="349.0" y="114.0" font-size="12" fill="#5f6368" font-weight="normal" text-anchor="start">end</text>
+<circle cx="149.9" cy="236.5" r="6.5" fill="#1e8e3e" stroke="#ffffff" stroke-width="2"/>
+<text x="135.9" y="224.5" font-size="13" fill="#1e8e3e" font-weight="bold" text-anchor="middle">P</text>
+<circle cx="172.5" cy="283.3" r="8" fill="#d93025" stroke="#ffffff" stroke-width="2"/>
+<text x="186.5" y="288.3" font-size="13" fill="#d93025" font-weight="bold" text-anchor="start">V</text>
+<text x="20.0" y="330.0" font-size="13" fill="#202124" font-weight="normal" text-anchor="start">V → P → 4 → 6 → 7</text>
+<text x="20.0" y="349.0" font-size="13" fill="#5f6368" font-weight="normal" text-anchor="start">Back along the jump edge to the waypoint before the jump.</text>
+</g>
+<line x1="24.0" y1="398.0" x2="54.0" y2="398.0" stroke="#9aa0a6" stroke-width="2.5" stroke-linecap="round" />
+<text x="62.0" y="402.5" font-size="12" fill="#5f6368" font-weight="normal" text-anchor="start">mission route</text>
+<line x1="170.0" y1="398.0" x2="200.0" y2="398.0" stroke="#9aa0a6" stroke-width="2.5" stroke-linecap="round" stroke-dasharray="8 6"/>
+<text x="208.0" y="402.5" font-size="12" fill="#5f6368" font-weight="normal" text-anchor="start">jump edge (4 to 1)</text>
+<line x1="340.0" y1="398.0" x2="370.0" y2="398.0" stroke="#1a73e8" stroke-width="4.5" stroke-linecap="round" />
+<text x="378.0" y="402.5" font-size="12" fill="#5f6368" font-weight="normal" text-anchor="start">resumed path</text>
+<circle cx="490" cy="398" r="6.5" fill="#1e8e3e" stroke="#ffffff" stroke-width="2"/>
+<text x="502.0" y="402.5" font-size="12" fill="#5f6368" font-weight="normal" text-anchor="start">P: branch-in point</text>
+<circle cx="640" cy="398" r="8" fill="#d93025" stroke="#ffffff" stroke-width="2"/>
+<text x="654.0" y="402.5" font-size="12" fill="#5f6368" font-weight="normal" text-anchor="start">V: vehicle</text>
+</svg>

@@ -37,7 +37,6 @@ using namespace time_literals;
 using matrix::Quatf;
 using matrix::Vector2f;
 using math::constrain;
-using math::radians;
 
 EKF2Selector::EKF2Selector() :
 	ModuleParams(nullptr),
@@ -89,10 +88,10 @@ void EKF2Selector::PrintInstanceChange(const uint8_t old_instance, uint8_t new_i
 	} else if (_instance[old_instance].timeout) {
 		old_reason = " (timeout)";
 
-	} else if (_gyro_inconsistency_cusum.faultDetected()) {
+	} else if (_gyro_fault.detected) {
 		old_reason = " (gyro fault)";
 
-	} else if (_accel_inconsistency_cusum.faultDetected()) {
+	} else if (_accel_fault.detected) {
 		old_reason = " (accel fault)";
 
 	} else if (!_instance[_selected_instance].healthy.get_state() && (_instance[_selected_instance].healthy_count > 0)) {
@@ -157,27 +156,35 @@ bool EKF2Selector::SelectInstance(uint8_t ekf_instance, const hrt_abstime now)
 	return false;
 }
 
-bool EKF2Selector::UpdateErrorScores(const hrt_abstime now)
+EKF2Selector::ImuFault EKF2Selector::imuFault(const uint32_t device_ids[IMU_STATUS_SIZE],
+		const uint8_t health[IMU_STATUS_SIZE])
 {
-	// first check imu inconsistencies
-	if (_sensors_status_imu.updated()) {
-		sensors_status_imu_s sensors_status_imu;
+	ImuFault fault{};
 
-		if (_sensors_status_imu.copy(&sensors_status_imu)) {
+	for (uint8_t i = 0; i < IMU_STATUS_SIZE; i++) {
+		if (health[i] == sensors_status_imu_s::HEALTH_INCONSISTENT) {
+			fault.detected = true;
+			fault.faulty_device_id = device_ids[i];
 
-			const float time_step_s = constrain((sensors_status_imu.timestamp - _last_update_us) * 1e-6f, 0.f, 0.02f);
-			_last_update_us = sensors_status_imu.timestamp;
-
-			_gyro_inconsistency_cusum.update(sensors_status_imu.gyro_device_ids, sensors_status_imu.gyro_inconsistency_rad_s,
-							 radians(_param_ekf2_sel_imu_rat.get()), radians(_param_ekf2_sel_imu_ang.get()), time_step_s);
-
-			_accel_inconsistency_cusum.update(sensors_status_imu.accel_device_ids, sensors_status_imu.accel_inconsistency_m_s_s,
-							  _param_ekf2_sel_imu_acc.get(), _param_ekf2_sel_imu_vel.get(), time_step_s);
+		} else if (health[i] == sensors_status_imu_s::HEALTH_DISAGREEMENT) {
+			fault.detected = true;
 		}
 	}
 
-	const uint32_t faulty_gyro_id = _gyro_inconsistency_cusum.faultyDeviceId();
-	const uint32_t faulty_accel_id = _accel_inconsistency_cusum.faultyDeviceId();
+	return fault;
+}
+
+bool EKF2Selector::UpdateErrorScores(const hrt_abstime now)
+{
+	sensors_status_imu_s sensors_status_imu;
+
+	if (_sensors_status_imu.update(&sensors_status_imu)) {
+		_gyro_fault = imuFault(sensors_status_imu.gyro_device_ids, sensors_status_imu.gyro_health);
+		_accel_fault = imuFault(sensors_status_imu.accel_device_ids, sensors_status_imu.accel_health);
+	}
+
+	const uint32_t faulty_gyro_id = _gyro_fault.faulty_device_id;
+	const uint32_t faulty_accel_id = _accel_fault.faulty_device_id;
 
 	bool updated = false;
 	bool primary_updated = false;
@@ -268,13 +275,17 @@ bool EKF2Selector::UpdateErrorScores(const hrt_abstime now)
 
 	// update relative test ratios if primary has updated
 	if (primary_updated) {
+		// without knowing which IMU is off, the innovations are all that is left to tell the instances apart
+		const bool unattributed_imu_fault = (_gyro_fault.detected && (faulty_gyro_id == 0))
+						    || (_accel_fault.detected && (faulty_accel_id == 0));
+
 		for (uint8_t i = 0; i < _available_instances; i++) {
 			if (i != _selected_instance) {
 
 				const float error_delta = _instance[i].combined_test_ratio - _instance[_selected_instance].combined_test_ratio;
 
 				// reduce error only if its better than the primary instance by at least EKF2_SEL_ERR_RED to prevent unnecessary selection changes
-				const float threshold = _gyro_inconsistency_cusum.faultDetected() ? 0.0f : fmaxf(_param_ekf2_sel_err_red.get(), 0.05f);
+				const float threshold = unattributed_imu_fault ? 0.0f : fmaxf(_param_ekf2_sel_err_red.get(), 0.05f);
 
 				if (error_delta > 0 || error_delta < -threshold) {
 					_instance[i].relative_test_ratio += error_delta;
@@ -794,8 +805,7 @@ bool EKF2Selector::Update(const hrt_abstime now)
 		    || (available_instances_prev != _available_instances)
 		    || (selected_instance_prev != _selected_instance)
 		    || (instance_changed_count_prev != _instance_changed_count)
-		    || (last_instance_change_prev != _last_instance_change)
-		    || _accel_inconsistency_cusum.faultDetected() || _gyro_inconsistency_cusum.faultDetected()) {
+		    || (last_instance_change_prev != _last_instance_change)) {
 
 			PublishEstimatorSelectorStatus(now);
 			_selector_status_publish = false;
@@ -823,18 +833,11 @@ void EKF2Selector::PublishEstimatorSelectorStatus(const hrt_abstime now)
 	selector_status.baro_device_id = _instance[_selected_instance].baro_device_id;
 	selector_status.gyro_device_id = _instance[_selected_instance].gyro_device_id;
 	selector_status.mag_device_id = _instance[_selected_instance].mag_device_id;
-	selector_status.gyro_fault_detected = _gyro_inconsistency_cusum.faultDetected();
-	selector_status.accel_fault_detected = _accel_inconsistency_cusum.faultDetected();
 
 	for (int i = 0; i < EKF2_MAX_INSTANCES; i++) {
 		selector_status.combined_test_ratio[i] = _instance[i].combined_test_ratio;
 		selector_status.relative_test_ratio[i] = _instance[i].relative_test_ratio;
 		selector_status.healthy[i] = _instance[i].healthy.get_state();
-	}
-
-	for (int i = 0; i < IMU_STATUS_SIZE; i++) {
-		selector_status.accumulated_gyro_error[i] = _gyro_inconsistency_cusum.accumulatedError(i);
-		selector_status.accumulated_accel_error[i] = _accel_inconsistency_cusum.accumulatedError(i);
 	}
 
 	selector_status.timestamp = now;

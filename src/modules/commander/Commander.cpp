@@ -2695,7 +2695,8 @@ void Commander::modeManagementUpdate(hrt_abstime now)
 	_mode_management.update(_vehicle_status.vehicle_type, _vehicle_status.is_vtol, isArmed(), landed,
 				_vehicle_status.nav_state_user_intention, _vehicle_status.nav_state, now, mode_management_update);
 
-	if (!isArmed() && mode_management_update.change_user_intended_nav_state) {
+	if (mode_management_update.change_user_intended_nav_state
+	    && (!isArmed() || mode_management_update.allow_change_while_armed)) {
 		_user_mode_intention.change(mode_management_update.user_intended_nav_state);
 	}
 

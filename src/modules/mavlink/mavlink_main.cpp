@@ -1645,6 +1645,29 @@ Mavlink::close_shell()
 }
 
 void
+Mavlink::stop_ulog_streaming()
+{
+	// The pointer is atomic; clearing it first means no other thread can use
+	// this stream after stop(). MavlinkULog::stop() validates the pointer
+	// against the live singleton under its static lock.
+	MavlinkULog *ulog = _mavlink_ulog.load();
+
+	if (ulog) {
+		_mavlink_ulog.store(nullptr);
+		MavlinkULog::stop(ulog);
+	}
+}
+
+void
+Mavlink::handle_ulog_ack(const mavlink_logging_ack_t &ack)
+{
+	// The receiver thread can hold a pointer that stop() deleted in the
+	// meantime. The static helper validates it against the live singleton
+	// under MavlinkULog::_lock before dereferencing it.
+	MavlinkULog::handle_ack(_mavlink_ulog.load(), ack);
+}
+
+void
 Mavlink::update_rate_mult()
 {
 	/* The theoretical bandwidth of the streams changes with the stream set and intervals, and,
@@ -1674,8 +1697,8 @@ Mavlink::update_rate_mult()
 
 	float mavlink_ulog_streaming_rate_inv = 1.0f;
 
-	if (_mavlink_ulog) {
-		mavlink_ulog_streaming_rate_inv = 1.0f - _mavlink_ulog->current_data_rate();
+	if (MavlinkULog *ulog = _mavlink_ulog.load()) {
+		mavlink_ulog_streaming_rate_inv = 1.0f - ulog->current_data_rate();
 	}
 
 	/* Reserve the bulk share whenever a paced bulk transfer is running, so
@@ -3018,16 +3041,15 @@ Mavlink::task_main(int argc, char *argv[])
 		}
 
 		/* check for ulog streaming messages */
-		if (_mavlink_ulog) {
-			const int ret = _mavlink_ulog->handle_update(get_channel());
+		if (MavlinkULog *ulog = _mavlink_ulog.load()) {
+			const int ret = ulog->handle_update(get_channel());
 
 			if (ret < 0) { // abort the streaming on error
 				if (ret != -1) {
 					PX4_WARN("mavlink ulog stream update failed, stopping (%i)", ret);
 				}
 
-				_mavlink_ulog->stop();
-				_mavlink_ulog = nullptr;
+				stop_ulog_streaming();
 			}
 		}
 
@@ -3106,6 +3128,13 @@ Mavlink::task_main(int argc, char *argv[])
 
 	_receiver.stop();
 
+	// The receiver owns mission transfers. If it stopped in the middle of one,
+	// release the global guard once its thread is joined. Do not leave this to
+	// the destructor: the guard is a pointer to this instance and must not
+	// outlive it, or a new instance allocated at the same address would match
+	// the stale owner.
+	_receiver.release_mission_transfer();
+
 	// the receiver, which opens the shell, has stopped: free the shell for the next instance
 	{
 		const LockGuard lg{_mavlink_shell_mutex};
@@ -3130,10 +3159,7 @@ Mavlink::task_main(int argc, char *argv[])
 		_socket_fd = -1;
 	}
 
-	if (_mavlink_ulog) {
-		_mavlink_ulog->stop();
-		_mavlink_ulog = nullptr;
-	}
+	stop_ulog_streaming();
 
 	pthread_mutex_destroy(&_mavlink_shell_mutex);
 	pthread_mutex_destroy(&_radio_status_mutex);
@@ -3357,16 +3383,15 @@ void Mavlink::handleAndGetCurrentCommandAck()
 
 					// Handle logging acks before sending out the mavlink message to prevent a race condition
 					if (command_ack.command == vehicle_command_s::VEHICLE_CMD_LOGGING_START) {
-						if (_mavlink_ulog) {
-							_mavlink_ulog->start_ack_received();
+						MavlinkULog *ulog = _mavlink_ulog.load();
+
+						if (ulog) {
+							ulog->start_ack_received();
 						}
 
 					} else if (command_ack.command == vehicle_command_s::VEHICLE_CMD_LOGGING_STOP
 						   && command_ack.result == vehicle_command_ack_s::VEHICLE_CMD_RESULT_ACCEPTED) {
-						if (_mavlink_ulog) {
-							_mavlink_ulog->stop();
-							_mavlink_ulog = nullptr;
-						}
+						stop_ulog_streaming();
 					}
 
 					if (_mode == MAVLINK_MODE_IRIDIUM) {
@@ -3714,9 +3739,14 @@ Mavlink::display_status()
 	_receiver.print_detailed_rx_stats();
 #endif // !CONSTRAINED_FLASH
 
-	if (_mavlink_ulog) {
-		printf("\tULog rate: %.1f%% of max %.1f%%\n", (double)_mavlink_ulog->current_data_rate() * 100.,
-		       (double)_mavlink_ulog->maximum_data_rate() * 100.);
+	{
+		float current_data_rate = 0.f;
+		float maximum_data_rate = 0.f;
+
+		if (MavlinkULog::get_data_rates(_mavlink_ulog.load(), current_data_rate, maximum_data_rate)) {
+			printf("\tULog rate: %.1f%% of max %.1f%%\n", (double)current_data_rate * 100.,
+			       (double)maximum_data_rate * 100.);
+		}
 	}
 
 	printf("\tFTP enabled: %s, TX enabled: %s\n",

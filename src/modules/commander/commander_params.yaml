@@ -304,6 +304,12 @@ parameters:
         long: The default allows to arm the vehicle without a valid mission.
       type: boolean
       default: 0
+    COM_ARM_RTL_REQ:
+      description:
+        short: Require a Return destination to arm
+        long: Only used when RTL_TYPE is 5 (rally points only), where Return has no destination without a rally point. Set to 0 to only warn.
+      type: boolean
+      default: 1
     COM_ARM_AUTH_REQ:
       description:
         short: Require arm authorization to arm

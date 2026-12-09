@@ -126,10 +126,17 @@ private:
 	void update_motor_outputs(uint16_t *outputs, int num_outputs);
 	void update_motor_commands(int num_outputs);
 	void select_next_command();
+	bool queue_eeprom_write();
+	bool queue_edt_request();
+	bool queue_settings_request();
+	void queue_command(uint16_t command, uint16_t motor_mask, uint8_t num_repetitions, bool programming = false);
+	void restart_interrupted_command();
 	void clear_edt_confirmation(int motor_index);
+	bool motors_stopped() const;
 
 	bool set_next_telemetry_index(); // Returns true when the telemetry index has wrapped, indicating all configured motors have been sampled.
 	bool process_serial_telemetry();
+	void serial_telemetry_failed(int motor_index);
 	bool process_bdshot_telemetry();
 
 	void consume_esc_data(const EscData &data);
@@ -155,6 +162,7 @@ private:
 	// Actuator-order masks (indexed by output channel)
 	uint32_t _output_mask{0};
 	uint32_t _bdshot_output_mask{0};
+	uint32_t _claimed_mask{0};	///< channels claimed by up_dshot_init(), released on destruction
 
 	// Motor-order masks (indexed by motor number: Motor1=0, Motor2=1, etc.)
 	uint32_t _motor_mask{0};
@@ -186,12 +194,27 @@ private:
 	hrt_abstime _bdshot_edt_last_request[DSHOT_MAX_MOTORS] = {};
 	bool _armed_prev = false;
 
+	// An ESC ignores commands while it still drives a motor coasting down from its last throttle (AM32 takes them
+	// only when not running), so commands wait for every motor to report zero RPM. The minimum covers telemetry
+	// not yet resampled after the stop; past the maximum, a motor without telemetry or one whose RPM never reads
+	// zero no longer holds them.
+	static constexpr hrt_abstime MOTOR_STOP_MIN_WAIT = 100_ms;
+	static constexpr hrt_abstime MOTOR_STOP_MAX_WAIT = 3_s;
+	hrt_abstime _outputs_stopped_time{0};
+	bool _waiting_for_motor_stop{false};
+
+	// AM32 plays a blocking tone of up to 300 ms after a beep or a save, and with bidirectional DShot it decodes no
+	// frames meanwhile, so a setting sent then is lost.
+	static constexpr hrt_abstime ESC_TONE_HOLD = 400_ms;
+	hrt_abstime _command_hold_until{0};
+
 	// Array of timestamps indicating when the telemetry came online
 	hrt_abstime _serial_telem_online_timestamps[DSHOT_MAX_MOTORS] = {};
 	hrt_abstime _bdshot_telem_online_timestamps[DSHOT_MAX_MOTORS] = {};
 
 	// Serial telemetry adaptive skip: stop polling motors that never respond
-	static constexpr int SERIAL_TELEM_SKIP_THRESHOLD = 10; // consecutive timeouts before skipping
+	static constexpr int SERIAL_TELEM_OFFLINE_THRESHOLD = 3; // consecutive failures before the ESC is offline and zeroed
+	static constexpr int SERIAL_TELEM_SKIP_THRESHOLD = 10; // consecutive failures before skipping
 	static constexpr hrt_abstime SERIAL_TELEM_RETRY_INTERVAL = 3_s; // disarmed retry period
 	uint16_t _serial_telem_skip_mask = 0; // motors to skip in round-robin
 	uint8_t _serial_telem_consecutive_timeouts[DSHOT_MAX_MOTORS] = {};
@@ -231,46 +254,74 @@ private:
 	perf_counter_t	_serial_telem_timeout_perf{perf_alloc(PC_COUNT, MODULE_NAME": serial telem timeout")};
 	perf_counter_t	_serial_telem_allsampled_perf{perf_alloc(PC_COUNT, MODULE_NAME": serial telem all sampled")};
 
-	// Commands
+	// One DShot command, repeated for a number of frames to a set of motors
 	struct DShotCommand {
-		uint16_t command{};
-		int num_repetitions{0};
-		uint16_t motor_mask{(1u << DSHOT_MAXIMUM_CHANNELS) - 1};
-		bool save{false};
-		bool is_save{false}; // programming address and value frames can also carry DSHOT_CMD_SAVE_SETTINGS
-		bool expect_response{false};
+		uint16_t command{DSHOT_CMD_MOTOR_STOP};
+		uint16_t motor_mask{0};
+		uint8_t num_repetitions{0};
+		bool expect_response{false}; // the ESC answers over the telemetry UART
+		bool saves_settings{false}; // the ESC writes its settings to flash
+		bool programming{false}; // one of an EEPROM setting's enter, address, value and exit frames
 
 		bool finished() const { return num_repetitions == 0; }
-		void clear()
+	};
+
+	// Commands go out one at a time while the motors are stopped. A sequence nothing may interrupt (one EEPROM
+	// setting as enter, address, value and exit; an actuator command with its save) is queued whole.
+	class CommandQueue
+	{
+	public:
+		bool push(const DShotCommand &command)
 		{
-			command = 0;
-			num_repetitions = 0;
-			motor_mask = 0;
-			save = false;
-			is_save = false;
-			expect_response = false;
+			if (_count == CAPACITY) {
+				return false;
+			}
+
+			_commands[(_head + _count++) % CAPACITY] = command;
+			return true;
 		}
+
+		bool pop(DShotCommand &command)
+		{
+			if (_count == 0) {
+				return false;
+			}
+
+			command = _commands[_head];
+			_head = (_head + 1) % CAPACITY;
+			_count--;
+			return true;
+		}
+
+		bool front(DShotCommand &command) const
+		{
+			if (_count == 0) {
+				return false;
+			}
+
+			command = _commands[_head];
+			return true;
+		}
+
+		bool empty() const { return _count == 0; }
+		int space() const { return CAPACITY - _count; }
+
+	private:
+		static constexpr int CAPACITY = 8;
+		DShotCommand _commands[CAPACITY] {};
+		int _head{0};
+		int _count{0};
 	};
 
+	CommandQueue _command_queue;
 	DShotCommand _current_command{};
+	uint8_t _current_command_repetitions{0};
 
-	// DShot Programming Mode
-	enum class ProgrammingState {
-		Idle,
-		EnterMode,
-		SendAddress,
-		SendValue,
-		ExitMode
-	};
-
-	esc_eeprom_write_s _esc_eeprom_write{};
-	bool _dshot_programming_active = {false};
-	uint32_t _settings_written_mask[2] = {};
-
-	ProgrammingState _programming_state{ProgrammingState::Idle};
-
-	uint16_t _programming_address{};
-	uint16_t _programming_value{};
+	// The EEPROM write in progress, expanded one setting at a time as the queue drains
+	esc_eeprom_write_s _eeprom_write{};
+	uint16_t _eeprom_write_motor_mask{0};
+	int _eeprom_write_next{-1}; // index of the next setting to queue, -1 when no write is in progress
+	int _eeprom_write_setting{-1}; // index of the setting whose frames were queued last
 
 	param_t _param_pole_count_handles[DSHOT_MAX_MOTORS] {};
 	int32_t _pole_count_params[DSHOT_MAX_MOTORS] {};
