@@ -386,6 +386,7 @@
     - [Power Modules/PDB](power_module/index.md)
       - [Agam DPM01 Digital Power Module](power_module/agam_dpm01_powermodule.md)
       - [Agam DPM01 Pro Digital Power Module](power_module/agam_dpm01_pro_powermodule.md)
+      - [Agam DPM02 Digital Power Module](power_module/agam_dpm02_powermodule.md)
       - [ARK PAB Power Module](power_module/ark_pab_power_module.md)
       - [ARK 12S PAB Power Module](power_module/ark_12s_pab_power_module.md)
       - [ARK 12S Payload Power Module](power_module/ark_12s_payload_power_module.md)
