@@ -58,7 +58,7 @@ jobs:
         id: ccache
         with:
           cache-key-prefix: ccache-mavsdk-tests-${{ matrix.config.build_type }}
-          max-size: 350M
+          max-size: 1G
 
       - name: Build PX4 SITL
         shell: bash
