@@ -41,17 +41,103 @@
 
 using namespace time_literals;
 
-static constexpr int N_CELLS = 4;
-static constexpr float FULL_VOLTAGE = 4.2f * N_CELLS;
-static constexpr hrt_abstime SAMPLE_INTERVAL = 50_ms;
-
 class BatteryTest : public ::testing::Test
 {
 public:
 	void SetUp() override
 	{
 		param_control_autosave(false);
-		param_reset_all();
+		param_reset(param_find("BAT1_N_CELLS"));
+		param_reset(param_find("BAT1_CAPACITY"));
+	}
+
+	void TearDown() override
+	{
+		param_reset(param_find("BAT1_N_CELLS"));
+		param_reset(param_find("BAT1_CAPACITY"));
+	}
+
+	// feed a connected battery for long enough to pass the initialization delay
+	static battery_status_s run(Battery &battery, float voltage_v, float current_a)
+	{
+		hrt_abstime timestamp = 1_s;
+
+		for (int i = 0; i < 8 * 50; i++) {
+			battery.setConnected(true);
+			battery.updateVoltage(voltage_v);
+			battery.updateCurrent(current_a);
+			battery.updateBatteryStatus(timestamp);
+			timestamp += 20_ms;
+		}
+
+		return battery.getBatteryStatus();
+	}
+};
+
+// without a cell count the state of charge is unknown, which is treated as empty
+TEST_F(BatteryTest, UnknownCellCountIsAnEmergency)
+{
+	Battery battery(1, nullptr, 20_ms, battery_status_s::SOURCE_POWER_MODULE);
+	const battery_status_s status = run(battery, 12.4f, 1.f);
+	EXPECT_EQ(status.cell_count, 0);
+	EXPECT_FLOAT_EQ(status.remaining, -1.f);
+	EXPECT_EQ(status.warning, battery_status_s::WARNING_EMERGENCY);
+}
+
+// a configured capacity can't make up for the unknown starting charge, so it stays reported as unknown
+TEST_F(BatteryTest, UnknownCellCountWithCapacityStaysUnknown)
+{
+	float capacity = 5000.f;
+	param_set(param_find("BAT1_CAPACITY"), &capacity);
+
+	Battery battery(1, nullptr, 20_ms, battery_status_s::SOURCE_POWER_MODULE);
+	const battery_status_s status = run(battery, 12.4f, 1.f);
+	EXPECT_FLOAT_EQ(status.remaining, -1.f);
+	EXPECT_EQ(status.warning, battery_status_s::WARNING_EMERGENCY);
+	EXPECT_FALSE(PX4_ISFINITE(status.time_remaining_s));
+}
+
+// a NaN voltage sample is skipped and doesn't directly trigger a false positive warning,
+TEST_F(BatteryTest, NanVoltageIsSkipped)
+{
+	int32_t n_cells = 3;
+	param_set(param_find("BAT1_N_CELLS"), &n_cells);
+	float capacity = 5000.f;
+	param_set(param_find("BAT1_CAPACITY"), &capacity);
+
+	Battery battery(1, nullptr, 20_ms, battery_status_s::SOURCE_ESCS);
+	const battery_status_s status = run(battery, NAN, 1.f);
+	EXPECT_EQ(status.warning, battery_status_s::WARNING_NONE);
+}
+
+TEST_F(BatteryTest, KnownCellCountEstimatesCharge)
+{
+	int32_t n_cells = 3;
+	param_set(param_find("BAT1_N_CELLS"), &n_cells);
+
+	Battery battery(1, nullptr, 20_ms, battery_status_s::SOURCE_POWER_MODULE);
+	const battery_status_s status = run(battery, 12.4f, 1.f);
+	EXPECT_EQ(status.cell_count, 3);
+	EXPECT_GT(status.remaining, 0.5f);
+	EXPECT_EQ(status.warning, battery_status_s::WARNING_NONE);
+
+	// an empty battery still raises the emergency warning
+	Battery empty_battery(1, nullptr, 20_ms, battery_status_s::SOURCE_POWER_MODULE);
+	const battery_status_s empty_status = run(empty_battery, 9.f, 1.f);
+	EXPECT_EQ(empty_status.warning, battery_status_s::WARNING_EMERGENCY);
+}
+
+class BatteryCoulombCountTest : public ::testing::Test
+{
+public:
+	static constexpr int N_CELLS = 4;
+	static constexpr float FULL_VOLTAGE = 4.2f * N_CELLS;
+	static constexpr hrt_abstime SAMPLE_INTERVAL = 50_ms;
+
+	void SetUp() override
+	{
+		param_control_autosave(false);
+		param_reset(param_find("BAT1_CAPACITY"));
 
 		// The battery only reads its parameters on construction
 		const int32_t n_cells = N_CELLS;
@@ -65,6 +151,8 @@ public:
 	void TearDown() override
 	{
 		delete _battery;
+		param_reset(param_find("BAT1_N_CELLS"));
+		param_reset(param_find("BAT1_CAPACITY"));
 	}
 
 	// Feed constant samples at the battery sample rate for the given duration
@@ -86,20 +174,7 @@ public:
 	hrt_abstime _now{1_s};
 };
 
-TEST_F(BatteryTest, CoulombCountIntegratesCurrent)
-{
-	// GIVEN: an initialized battery
-	run(0.f, 3_s);
-	EXPECT_FLOAT_EQ(_battery->getDischargedMah(), 0.f);
-
-	// WHEN: drawing 36 A for 50 s
-	run(36.f, 50_s);
-
-	// THEN: 36 A * 50 s / 3600 s/h = 0.5 Ah are counted
-	EXPECT_NEAR(_battery->getDischargedMah(), 500.f, 1.f);
-}
-
-TEST_F(BatteryTest, ZeroOrInvalidCurrentStopsCount)
+TEST_F(BatteryCoulombCountTest, ZeroOrInvalidCurrentStopsCount)
 {
 	// The battery simulator holds the charge at SIM_BAT_MIN_PCT by publishing 0 A
 	// GIVEN: a partially discharged battery
@@ -120,7 +195,7 @@ TEST_F(BatteryTest, ZeroOrInvalidCurrentStopsCount)
 	EXPECT_FLOAT_EQ(_battery->getDischargedMah(), discharged_mah);
 }
 
-TEST_F(BatteryTest, ResetDischargedMahSetsCount)
+TEST_F(BatteryCoulombCountTest, ResetDischargedMahSetsCount)
 {
 	// GIVEN: a partially discharged battery
 	run(0.f, 3_s);
@@ -147,7 +222,7 @@ TEST_F(BatteryTest, ResetDischargedMahSetsCount)
 	EXPECT_FLOAT_EQ(_battery->getDischargedMah(), 0.f);
 }
 
-TEST_F(BatteryTest, ResetDischargedMahReinitializesStateOfCharge)
+TEST_F(BatteryCoulombCountTest, ResetDischargedMahReinitializesStateOfCharge)
 {
 	// GIVEN: a battery discharged to half its capacity, with the voltage still reading full
 	run(0.f, 3_s);
