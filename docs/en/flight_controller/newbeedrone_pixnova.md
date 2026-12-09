@@ -13,7 +13,7 @@ Contact the [manufacturer](https://newbeedrone.com/) for hardware support or com
 :::
 
 The [NewBeeDrone PixNova](https://newbeedrone.com/collections/all/products/newbeedrone-pixnova-v6x-standard-kit) is a flight controller based on the [FMUv6X](https://github.com/pixhawk/Pixhawk-Standards/blob/master/DS-012%20Pixhawk%20Autopilot%20v6X%20Standard.pdf) standard.
-It uses an STM32H753 main processor, a separate STM32F103 I/O processor, three temperature-controlled IMUs, and a 100Mbps Ethernet port.
+It uses an STM32H753 main processor, a separate STM32F103 I/O processor, three IMUs, and a 100Mbps Ethernet port.
 The I/O baseboard provides connectors for peripherals such as GPS receivers, telemetry radios, and actuators.
 
 ![NewBeeDrone PixNova flight controller](../../assets/flight_controller/newbeedrone_pixnova/pixnova_product.jpg)
@@ -31,7 +31,8 @@ This flight controller is [manufacturer supported](../flight_controller/autopilo
 
 ### Sensors {#sensors}
 
-- **IMU:** 3x [TDK InvenSense ICM-45686](https://www.invensense.tdk.com/en-us/products/6-axis/icm-45686) (SPI1, SPI2, SPI3): one on the FMU board, two on the IMU board
+- **IMU:** 3x [TDK InvenSense ICM-45686](https://www.invensense.tdk.com/en-us/products/6-axis/icm-45686) IMUs.
+  One is on the FMU board (SPI1) and two are on the IMU board (SPI2 and SPI3).
 - **Barometer:** [TDK InvenSense ICP-20100](https://www.invensense.tdk.com/en-us/products/smartindustrial/icp-20100) (I2C2, FMU board), [Bosch BMP388](https://www.bosch-sensortec.com/media/boschsensortec/downloads/datasheets/bst-bmp388-ds001.pdf) (I2C4, IMU board)
 - **Magnetometer:** [Bosch BMM150](https://www.bosch-sensortec.com/media/boschsensortec/downloads/datasheets/bst-bmm150-ds001.pdf) (I2C4, IMU board)
 - **Heater:** heating resistors on the IMU board, to maintain sensor temperature and reduce temperature-related drift
