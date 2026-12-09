@@ -164,7 +164,7 @@ Apply the actuator supply voltage only to the PWM/servo rail power pins.
 | Input                | Recommended Supply          | Absolute Maximum |
 | -------------------- | --------------------------- | ---------------- |
 | `POWER1` / `POWER2`  | 5.1V to 5.4V                | 5.85V            |
-| USB                  | 4.75V to 5.25V (5V nominal) | —                |
+| USB                  | 4.75V to 5.25V (5V nominal) | 5.25V            |
 | PWM/servo power rail | 0V to 36V                   | 36V              |
 
 The baseboard switches away from a power module input below 3.81V or above 5.85V.
