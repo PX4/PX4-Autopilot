@@ -73,6 +73,10 @@ unset BOARD_RC_ADDITIONAL_INIT
 rgbled start -X -q
 rgbled_ncp5623c start -X -q
 
+# Before the sensors: uavcannode pets the hardware watchdog, which a sensor probe stuck in I2C
+# timeouts would otherwise outlast, resetting the node on every boot.
+uavcannode start
+
 #
 # board sensors: rc.sensors
 #
@@ -98,6 +102,4 @@ fi
 param set-default SENS_MAG_RATE 100
 
 sensors start
-
-uavcannode start
 unset R
