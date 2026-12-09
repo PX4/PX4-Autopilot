@@ -82,9 +82,9 @@ public:
 	bool runSanityChecks();
 
 	/**
-	 * @brief Reset speed controller.
+	 * @brief Reset speed controller and drop pending setpoints.
 	 */
-	void reset() {_pid_speed.resetIntegral(); _speed_setpoint = NAN; _adjusted_speed_setpoint.setForcedValue(0.f);};
+	void reset();
 
 protected:
 	/**

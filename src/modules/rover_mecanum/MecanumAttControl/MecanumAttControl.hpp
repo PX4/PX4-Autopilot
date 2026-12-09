@@ -75,9 +75,9 @@ public:
 	void updateAttControl();
 
 	/**
-	 * @brief Reset attitude controller.
+	 * @brief Reset attitude controller and drop pending setpoints.
 	 */
-	void reset() {_pid_yaw.resetIntegral(); _yaw_setpoint = NAN;};
+	void reset();
 
 	/**
 	 * @brief Check if the necessary parameters are set.
