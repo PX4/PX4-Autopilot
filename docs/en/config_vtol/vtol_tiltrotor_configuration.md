@@ -24,18 +24,24 @@ Tiltrotor geometry and outputs are set up in [Actuator Configuration](../config/
 
 - [Motor Geometry: VTOL Tiltrotor](../config/actuators.md#motor-geometry-vtol-tiltrotor): sets which tilt servo tilts each motor (`Tilted by`).
   Motors that have no tilt servo turn off in fixed-wing flight.
-- [Motor Tilt Servo Geometry](../config/actuators.md#motor-tilt-servo-geometry): sets the tilt range and direction of each servo, and whether it is [used for yaw or pitch control](../config/actuators.md#tilt-servos-for-yaw-pitch-control).
+- [Motor Tilt Servo Geometry](../config/actuators.md#motor-tilt-servo-geometry): sets the tilt range and direction of each servo, and whether it is [used for yaw control](../config/actuators.md#tilt-servos-for-yaw-pitch-control).
+  Tiltrotors ignore the `Pitch` option of `Use for Control`.
 - [Tilt Servo Setup](../config/actuators.md#tilt-servo-setup): sets the servo outputs, and checks the servo direction with the actuator test sliders.
 
 ### Tilt Servo Calibration
 
 The tilt parameters ([VT_TILT_MC](../advanced_config/parameter_reference.md#VT_TILT_MC), [VT_TILT_TRANS](../advanced_config/parameter_reference.md#VT_TILT_TRANS) and [VT_TILT_FW](../advanced_config/parameter_reference.md#VT_TILT_FW)) are normalised: `0` is the servo's `Angle at min tilt` and `1` is its `Angle at max tilt`.
 
+In hover, the tilt servos stay at their `Disarmed` value until the vehicle has been armed for [COM_SPOOLUP_TIME](../advanced_config/parameter_reference.md#COM_SPOOLUP_TIME).
+Steps 1 and 2 can be done disarmed with the actuator test sliders, and step 4 can be done disarmed if [COM_PREARM_MODE](../advanced_config/parameter_reference.md#COM_PREARM_MODE) is `Always`.
+Otherwise, remove the propellers and arm the vehicle.
+
 To calibrate the tilt servos:
 
 1. In [Manual mode](../flight_modes_mc/manual_stabilized.md), check that the rotors point upwards.
    If they point forwards, reverse the tilt servos.
-1. Adjust the servo range so that the rotors can tilt backwards past vertical, which is needed for yaw control in multicopter mode.
+1. If the tilt servos are used for yaw control, you can set the servo range so that the rotors can tilt backwards past vertical.
+   Otherwise, yaw comes only from the rotors that tilt forward.
 1. Adjust `VT_TILT_MC` so that the rotors point straight up in multicopter mode.
 1. Enter `commander transition` in the [MAVLink Shell](../debug/mavlink_shell.md), and check that the rotors point straight forward.
    If they do not, adjust the servo range or `VT_TILT_FW`.
@@ -77,11 +83,11 @@ A fixed-wing request during a back transition switches the vehicle to fixed-wing
 
 ## Hover and Fixed-wing Flight
 
-- [VT_FWD_THRUST_EN](../advanced_config/parameter_reference.md#VT_FWD_THRUST_EN): in hover, tilts the rotors forward to accelerate when the demanded pitch is below [VT_PITCH_MIN](../advanced_config/parameter_reference.md#VT_PITCH_MIN).
+- [VT_FWD_THRUST_EN](../advanced_config/parameter_reference.md#VT_FWD_THRUST_EN): in hover, tilts the rotors forward to accelerate when the demanded pitch is below [VT_PITCH_MIN](../advanced_config/parameter_reference.md#VT_PITCH_MIN), except in [Manual/Stabilized](../flight_modes_mc/manual_stabilized.md) and [Acro](../flight_modes_mc/acro.md) mode.
   [VT_FWD_THRUST_SC](../advanced_config/parameter_reference.md#VT_FWD_THRUST_SC) sets how strongly.
 - [VT_ELEV_MC_LOCK](../advanced_config/parameter_reference.md#VT_ELEV_MC_LOCK): locks the control surfaces at their disarmed position in multicopter mode.
-- [VT_FW_DIFTHR_EN](../advanced_config/parameter_reference.md#VT_FW_DIFTHR_EN): enables differential motor thrust for yaw in fixed-wing mode, scaled by [VT_FW_DIFTHR_S_Y](../advanced_config/parameter_reference.md#VT_FW_DIFTHR_S_Y).
-  Tiltrotors use only the yaw bit of this parameter.
+- [VT_FW_DIFTHR_EN](../advanced_config/parameter_reference.md#VT_FW_DIFTHR_EN) does not give tiltrotors differential thrust in fixed-wing mode: all motors get the same thrust ([PX4-Autopilot#21141](https://github.com/PX4/PX4-Autopilot/issues/21141)).
+  If the tilt servos are used for yaw control, the yaw bit moves the tilt servos instead.
 
 ## See Also
 
