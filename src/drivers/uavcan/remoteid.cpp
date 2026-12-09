@@ -318,12 +318,25 @@ void UavcanRemoteIDController::send_system()
 	} else {
 		// And otherwise, send our home/takeoff location.
 
-		vehicle_gnss_s vehicle_gnss;
+		vehicle_gnss_s vehicle_gnss{};
 		home_position_s home_position;
 
-		if (_vehicle_gnss_sub.copy(&vehicle_gnss) && _home_position_sub.copy(&home_position)) {
-			if (vehicle_gnss.receiver.fix_type >= 3
-			    && home_position.valid_alt && home_position.valid_hpos) {
+		// Only the home position is required. GNSS converts its altitude to the geodetic frame
+		// and provides UTC time while it is current, as for the Location message.
+		if (!_vehicle_gnss_sub.copy(&vehicle_gnss) || hrt_elapsed_time(&vehicle_gnss.timestamp) >= 10_s) {
+			vehicle_gnss = {};
+		}
+
+		if (_home_position_sub.copy(&home_position)) {
+			if (home_position.valid_alt && home_position.valid_hpos) {
+
+				// The geoid separation belongs to the home position: take it when home changes,
+				// or with the first 3D fix after that
+				if (vehicle_gnss.receiver.fix_type >= 3
+				    && (home_position.update_count != _geoid_separation_update_count || !PX4_ISFINITE(_geoid_separation))) {
+					_geoid_separation = vehicle_gnss.receiver.altitude_ellipsoid - vehicle_gnss.receiver.altitude_msl;
+					_geoid_separation_update_count = home_position.update_count;
+				}
 
 				dronecan::remoteid::System msg {};
 
@@ -338,12 +351,17 @@ void UavcanRemoteIDController::send_system()
 				msg.area_floor = -1000;
 				msg.category_eu = MAV_ODID_CATEGORY_EU_UNDECLARED;
 				msg.class_eu = MAV_ODID_CLASS_EU_UNDECLARED;
-				float wgs84_amsl_offset = vehicle_gnss.receiver.altitude_ellipsoid - vehicle_gnss.receiver.altitude_msl;
-				msg.operator_altitude_geo = home_position.alt + wgs84_amsl_offset;
+				// operator_altitude_geo: If unknown: -1000 m
+				msg.operator_altitude_geo = PX4_ISFINITE(_geoid_separation) ? home_position.alt + _geoid_separation : -1000.f;
 
 				// timestamp: 32 bit Unix Timestamp in seconds since 00:00:00 01/01/2019.
-				static uint64_t utc_offset_s = 1'546'300'800; // UTC seconds since 00:00:00 01/01/2019
-				msg.timestamp = vehicle_gnss.receiver.time_utc_usec / 1e6 - utc_offset_s;
+				// Timestamp not available is indicated by 0.
+				static constexpr uint64_t utc_offset_us = 1'546'300'800ULL * 1'000'000ULL;
+
+				if (vehicle_gnss.receiver.time_utc_usec >= utc_offset_us) {
+					const uint64_t timestamp_s = (vehicle_gnss.receiver.time_utc_usec - utc_offset_us) / 1'000'000ULL;
+					msg.timestamp = static_cast<uint32_t>(timestamp_s);
+				}
 
 				_uavcan_pub_remoteid_system.broadcast(msg);
 			}
