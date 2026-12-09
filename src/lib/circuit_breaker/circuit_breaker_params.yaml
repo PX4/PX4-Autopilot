@@ -4,16 +4,30 @@ parameters:
   definitions:
     CBRK_SUPPLY_CHK:
       description:
-        short: Circuit breaker for power supply check
+        short: Circuit breaker for power supply checks
         long: |-
-          Setting this parameter to 894281 will disable the power valid
-          checks in the commander.
+          Setting this parameter to 894281 disables the flight controller power supply
+          checks in the commander: 5V rail voltage, 5V overcurrent, power module connected
+          and COM_POWER_COUNT. The battery checks are disabled with CBRK_BAT_CHK.
           WARNING: ENABLING THIS CIRCUIT BREAKER IS AT OWN RISK
       category: Developer
       type: int32
       default: 0
       min: 0
       max: 894281
+    CBRK_BAT_CHK:
+      description:
+        short: Circuit breaker for battery checks
+        long: |-
+          Setting this parameter to 284953 disables the battery checks in the commander:
+          no battery warnings, no battery arming checks and no battery failsafes.
+          The battery status is still sent to the ground station.
+          WARNING: ENABLING THIS CIRCUIT BREAKER IS AT OWN RISK
+      category: Developer
+      type: int32
+      default: 0
+      min: 0
+      max: 284953
     CBRK_FLIGHTTERM:
       description:
         short: Circuit breaker for flight termination
