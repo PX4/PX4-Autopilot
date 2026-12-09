@@ -71,7 +71,7 @@ jobs:
         id: ccache
         with:
           cache-key-prefix: ccache-sitl
-          max-size: 300M
+          max-size: 600M
 
       - name: Build and run unit tests
         env:
@@ -128,7 +128,7 @@ jobs:
         id: ccache
         with:
           cache-key-prefix: ccache-unittests-coverage
-          max-size: 300M
+          max-size: 600M
 
       - name: Build and run unit tests with coverage
         env:
