@@ -70146,7 +70146,7 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 
 Lock control surfaces in hover.
 
-If set to 1 the control surfaces are locked at the disarmed value in multicopter mode.
+If set to 1 the control surfaces are locked at their trim position in multicopter mode.
 
 
 **Values:**
