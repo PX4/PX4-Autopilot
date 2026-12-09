@@ -53,6 +53,10 @@ This flight controller is [manufacturer supported](../flight_controller/autopilo
 - **Weight:** 10g
 - **Mounting hole spacing:** 30.5 x 30.5mm, 4mm holes
 
+## Block Diagram
+
+![Tustin MACH processor connections to sensors, storage and peripheral ports, with board input and connector voltages](../../assets/flight_controller/tustin_mach/block_diagram.svg)
+
 ## Where to Buy {#store}
 
 Order from the manufacturer's [Taobao listing](https://item.taobao.com/item.htm?id=1084736032551).
