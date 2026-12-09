@@ -56158,14 +56158,7 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 
 Cutoff frequency for angular acceleration (D-Term filter).
 
-The cutoff frequency for the 2nd order butterworth filter used on
-the time derivative of the measured angular velocity, also known as
-the D-term filter in the rate controller. The D-term uses the derivative of
-the rate and thus is the most susceptible to noise. Therefore, using
-a D-term filter allows to increase IMU_GYRO_CUTOFF, which
-leads to reduced control latency and permits to increase the P gains.
-
-A value of 0 disables the filter.
+The cutoff frequency for the 1st order low pass filter on the time derivative of the measured angular velocity (the D-term filter in the rate controller). The D-term is the most noise-sensitive part of the rate controller, so filtering it lets IMU_GYRO_CUTOFF be raised, which reduces control latency and allows higher P gains. A value of 0 disables the filter.
 
 
 Reboot | minValue | maxValue | increment | default | unit | Read-Only
@@ -56343,9 +56336,12 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 
 IMU gyro FFT SNR.
 
+Minimum signal-to-noise ratio to start tracking a new peak, as 10 log10 of the peak magnitude over the mean magnitude of the other FFT bins.
+
+
 Reboot | minValue | maxValue | increment | default | unit | Read-Only
 --- | --- | --- | --- | --- | --- | ---
-&nbsp; | 1 | 30 |  | 10.0 |  | &nbsp;
+&nbsp; | -2 | 30 |  | 7.0 |  | &nbsp;
 
 </div>
 
