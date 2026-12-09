@@ -29,6 +29,10 @@ PX4 由两个主要层组成： 基于主机操作系统（NuttX、Linux 或任�
 
 参见[NuttX 板移植指南](porting_guide_nuttx.md)。
 
+### Zephyr
+
+See [Zephyr Board Porting Guide](porting_guide_zephyr.md).
+
 ### Linux
 
 基于 Linux 的飞控板不包含任何 操作系统和内核的配置。这些功能已由该开发板可用的Linux镜像提供（该镜像需开箱即支持惯性传感器）。

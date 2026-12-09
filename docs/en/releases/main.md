@@ -59,15 +59,16 @@ Please continue reading for [upgrade instructions](#upgrade-guide).
   `COM_FLTT_LOW_ACT` is not migrated: if you use `COM_LOW_BAT_ACT` `3` or `4` and do not want distance-aware return, change it to `5` or `6`.
   Distance-aware return is not available together with `COM_LOW_BAT_ACT` `0` (Warning) or `2` (Land), and the warning can no longer be disabled (previously `COM_FLTT_LOW_ACT=0`). ([PX4-Autopilot#26955](https://github.com/PX4/PX4-Autopilot/pull/26955))
 - **`DO_JUMP` can only loop back to a waypoint and its repeat count must fit.**
-  A mission is now rejected if a `DO_JUMP` targets itself or a later mission item, or if scanning forward from its target reaches a `DO_JUMP` before a waypoint, including the original jump.
-  These target rules apply even if the repeat count is 0.
+  A mission is now rejected unless each `DO_JUMP` targets an earlier item from which a waypoint (or takeoff, land or loiter item) is reached before any `DO_JUMP`, including the jump itself.
+  This applies even if the repeat count is 0: a jump can no longer target itself, a later item or another jump, or loop over commands with no waypoint.
   A mission is also rejected if the repeat count is negative, above 65535 or not a number (it is no longer narrowed to a different count).
   Missions stored on the vehicle with such jumps must be edited and uploaded again.
-- **`MAV_CMD_MISSION_START` no longer arms the vehicle.**
-  The command switches to [Mission mode](../flight_modes_mc/mission.md) at the requested item, and the mission starts once the vehicle is armed.
-  This also applies to `MAV_CMD_DO_LAND_START`, which uses it internally.
-  Ground stations and scripts that relied on the command to arm must send `MAV_CMD_COMPONENT_ARM_DISARM` separately (QGroundControl, MAVSDK and the PX4 ROS 2 Interface Library already do).
-  See the [MAVLink spec clarification](https://github.com/mavlink/mavlink/pull/2648).
+- **`MAV_CMD_MISSION_START` is no longer supported.**
+  The command is rejected with `MAV_RESULT_UNSUPPORTED` (it used to switch to [Mission mode](../flight_modes_mc/mission.md) and arm the vehicle).
+  To start a mission, switch to Mission mode, optionally set the first item with `MAV_CMD_DO_SET_MISSION_CURRENT`, and arm with `MAV_CMD_COMPONENT_ARM_DISARM` (QGroundControl, MAVSDK and the PX4 ROS 2 Interface Library already do this).
+  The `VEHICLE_CMD_MISSION_START` constant is removed from the `VehicleCommand` uORB message.
+  pymavlink's `set_mode_auto()` sends this command: use `set_mode('MISSION')` instead.
+  `MAV_CMD_DO_LAND_START` still switches to Mission mode at the landing sequence, and no longer arms the vehicle.
 - **Multicopters stop waiting for a waypoint heading after a timeout.**
   [MIS_YAW_TMT](../advanced_config/parameter_reference.md#MIS_YAW_TMT) now defaults to `10` instead of `-1` and is counted from when the heading is commanded instead of from when the waypoint is reached.
   A multicopter that cannot reach a waypoint heading in time, in a mission or in Return mode, continues without it instead of hovering indefinitely.
@@ -140,6 +141,7 @@ Please continue reading for [upgrade instructions](#upgrade-guide).
 ### Hardware Support
 
 - [Accton Godwit G-FH7](../flight_controller/accton-godwit_gfh7.md): compact STM32H753 flight controller with dual IMUs (ICM-42688-P, LSM6DSK320X), a DPS368 barometer, an IST8310 magnetometer, 8 bidirectional DShot outputs, and an analog OSD. ([PX4-Autopilot#28817](https://github.com/PX4/PX4-Autopilot/pull/28817))
+- [Agam MegH7](../flight_controller/agam_megh7.md): STM32H743 flight controller in a 30.5 x 30.5 mm format (ICM-45686 IMU, BMP390 barometer, AT7456E analog OSD, CAN, 8 DShot outputs). ([PX4-Autopilot#28757](https://github.com/PX4/PX4-Autopilot/pull/28757))
 - [AIFoundry Erbium](../flight_controller/aifoundry_erbium.md): new experimental target for the AIFoundry Erbium RISC-V (ET-Minion) chip, which runs the SIH quadcopter on the `erbium_emu` emulator until silicon is available. ([PX4-Autopilot#29094](https://github.com/PX4/PX4-Autopilot/pull/29094))
 - [CyberCraft CyberX-v10](../flight_controller/cyberx_v10.md): STM32H743 autopilot with PX4IO, triple IMUs (ICM-20689, BMI088, ICM-42688-P), dual barometers (BMP581, ICP-20100), an IST8310 magnetometer, and 100 Mbps Ethernet. ([PX4-Autopilot#28797](https://github.com/PX4/PX4-Autopilot/pull/28797))
 - [DroneCAN ESCs](../dronecan/escs.md) no longer need to set `UAVCAN_PUB_ARM` as `ArmingStatus` is published automatically whenever `UAVCAN_ENABLE` is `3` (ESC output enabled). ([PX4-Autopilot#28364](https://github.com/PX4/PX4-Autopilot/pull/28364))
@@ -234,6 +236,7 @@ Please continue reading for [upgrade instructions](#upgrade-guide).
 - [TIME_ESTIMATE_TO_TARGET](https://mavlink.io/en/messages/common.html#TIME_ESTIMATE_TO_TARGET) reports `safe_return` as `-1` (landed or no estimate) when Return has no time estimate: before Home is set, on the ground unless Return would follow a mission landing, and with [RTL_TYPE](../advanced_config/parameter_reference.md#RTL_TYPE) = 2 or 4 and a valid mission.
   It used to send `0`, or an undefined value with `RTL_TYPE` 2 and 4.
 - The number of [MAVLink instances](../peripherals/mavlink_peripherals.md#mavlink-instances) can now be set per board, and the [Agam Autopilot v6X-RT](../flight_controller/agam_v6xrt.md) has five (`MAV_0_CONFIG` to `MAV_4_CONFIG`). ([PX4-Autopilot#29573](https://github.com/PX4/PX4-Autopilot/pull/29573))
+- Camera commands in missions are now all sent to the camera component set in the mission item's target camera ID parameter, falling back to `MAV_COMP_ID_CAMERA` (100) if it is not set. `MAV_CMD_SET_CAMERA_ZOOM` can now be uploaded in missions. See [Camera Commands in Missions](../camera/mavlink_v2_camera.md#camera-commands-in-missions). ([PX4-Autopilot#28945](https://github.com/PX4/PX4-Autopilot/pull/28945))
 
 ### RC
 

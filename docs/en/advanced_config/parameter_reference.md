@@ -44119,7 +44119,9 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 Enable online mag bias calibration.
 
 This enables continuous calibration of the magnetometers
-before takeoff using gyro data.
+before takeoff using gyro data. Rotate the vehicle by hand while
+disarmed, away from metal objects, vehicles and electronics that
+disturb the magnetic field.
 
 
 **Values:**
@@ -70144,7 +70146,7 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 
 Lock control surfaces in hover.
 
-If set to 1 the control surfaces are locked at the disarmed value in multicopter mode.
+If set to 1 the control surfaces are locked at their trim position in multicopter mode.
 
 
 **Values:**

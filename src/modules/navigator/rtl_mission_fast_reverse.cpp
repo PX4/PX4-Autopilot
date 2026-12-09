@@ -167,19 +167,7 @@ void RtlMissionFastReverse::setActiveMissionItems()
 		}
 	}
 
-	issue_command(_mission_item);
-
-	/* set current work item type */
-	_work_item_type = new_work_item_type;
-
-	reset_mission_item_reached();
-
-	if (_mission_type == MissionType::MISSION_TYPE_MISSION) {
-		set_mission_result();
-	}
-
-	publish_navigator_mission_item(); // for logging
-	_navigator->set_position_setpoint_triplet_updated();
+	activateWorkItem(new_work_item_type);
 }
 
 void RtlMissionFastReverse::handleLanding(WorkItemType &new_work_item_type)

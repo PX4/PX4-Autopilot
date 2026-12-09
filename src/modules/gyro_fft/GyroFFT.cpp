@@ -464,6 +464,7 @@ void GyroFFT::FindPeaks(const hrt_abstime &timestamp_sample, int axis, q15_t *ff
 
 
 	// find raw peaks
+	const int num_bins = _imu_gyro_fft_len / 2;
 	uint16_t raw_peak_index[MAX_NUM_PEAKS] {};
 	float peak_magnitude[MAX_NUM_PEAKS] {};
 
@@ -472,7 +473,7 @@ void GyroFFT::FindPeaks(const hrt_abstime &timestamp_sample, int axis, q15_t *ff
 		float largest_peak = 0;
 		int largest_peak_index = 0;
 
-		for (int bin_index = 1; bin_index < _imu_gyro_fft_len; bin_index++) {
+		for (int bin_index = 1; bin_index < num_bins; bin_index++) {
 
 			const float freq_hz = bin_index * resolution_hz;
 
@@ -492,7 +493,10 @@ void GyroFFT::FindPeaks(const hrt_abstime &timestamp_sample, int axis, q15_t *ff
 			// remove peak + sides (included in frequency estimate later)
 			_peak_magnitudes_all[largest_peak_index - 1] = 0;
 			_peak_magnitudes_all[largest_peak_index]     = 0;
-			_peak_magnitudes_all[largest_peak_index + 1] = 0;
+
+			if (largest_peak_index + 1 < num_bins) {
+				_peak_magnitudes_all[largest_peak_index + 1] = 0;
+			}
 		}
 	}
 
