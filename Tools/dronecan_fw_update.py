@@ -249,6 +249,7 @@ class Nsh:
 
         # MAVSDK 4.4 applies the subscription a moment later, so the first request can go out without asking for a
         # reply. PX4 then closes the shell and the request is lost.
+        # TODO: drop the retry once the script requires a MAVSDK release that applies subscriptions right away.
         try:
             self.run("", timeout=3)
 
