@@ -166,6 +166,8 @@ The mapping above applies to the running PX4 firmware.
 The bootloader enables only LPUART8 (`TELEM2`), so when flashing firmware over UART with [`px4_uploader.py`](https://github.com/PX4/PX4-Autopilot/blob/main/Tools/px4_uploader.py) you must connect to the `TELEM2` port.
 :::
 
+The board has five [MAVLink instances](../peripherals/mavlink_peripherals.md#mavlink-instances) (`MAV_0_CONFIG` to `MAV_4_CONFIG`) rather than the usual three.
+
 ## Assembly {#assembly}
 
 Agam Autopilot v6X-RT is based on the NXP FMUv6X-RT reference design, and differs from it only in enclosure.
@@ -219,7 +221,7 @@ Connect the air unit to a free serial port and set [MSP_OSD_CONFIG](../advanced_
 ## Building Firmware {#building_firmware}
 
 ::: tip
-From PX4 v2.0, most users will not need to build this firmware!
+Most users will not need to build this firmware (from PX4 v2.0).
 It is pre-built and automatically installed by _QGroundControl_ when appropriate hardware is connected.
 :::
 
