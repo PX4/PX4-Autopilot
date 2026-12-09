@@ -1138,7 +1138,7 @@ void UavcanNode::schedule_tx_respin()
 	// Frames that found every mailbox busy otherwise wait for the next interval, and a multi-frame transfer then
 	// moves one mailbox batch per interval. Come back sooner while a port keeps taking frames. A port nothing
 	// acknowledges goes error passive and still takes a frame whenever a deadline frees a mailbox, so it is left to
-	// the interval.
+	// the interval, as is a port whose driver doesn't report its bus state.
 	uavcan::CanIOManager &io = _node.getDispatcher().getCanIOManager();
 	const uint8_t pending = io.makePendingTxMask();
 
@@ -1158,7 +1158,7 @@ void UavcanNode::schedule_tx_respin()
 		const UAVCAN_DRIVER::CanIface *iface = static_cast<UAVCAN_DRIVER::CanIface *>(io.getCanDriver().getIface(i));
 		UAVCAN_DRIVER::CanIface::BusErrors bus;
 
-		if (iface->lastErrors(bus) && bus.state >= UAVCAN_DRIVER::CanIface::BusErrors::Passive) {
+		if (!iface->lastErrors(bus) || bus.state >= UAVCAN_DRIVER::CanIface::BusErrors::Passive) {
 			continue;
 		}
 
