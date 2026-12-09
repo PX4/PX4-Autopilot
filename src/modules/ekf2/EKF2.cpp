@@ -1338,7 +1338,7 @@ void EKF2::PublishEventFlags(const hrt_abstime &timestamp)
 
 void EKF2::PublishGlobalPosition(const hrt_abstime &timestamp, const LatLonAlt &lla)
 {
-	if (_ekf.global_origin_valid() && _ekf.control_status().flags.yaw_align) {
+	if (_ekf.global_origin_valid()) {
 		// generate and publish global position data
 		vehicle_global_position_s global_pos{};
 		global_pos.timestamp_sample = timestamp;
@@ -1346,7 +1346,8 @@ void EKF2::PublishGlobalPosition(const hrt_abstime &timestamp, const LatLonAlt &
 		// Position GPS / WGS84 frame
 		global_pos.lat = lla.latitude_deg();
 		global_pos.lon = lla.longitude_deg();
-		global_pos.lat_lon_valid = _ekf.isGlobalHorizontalPositionValid();
+		// Without yaw alignment motion is integrated in a frame of unknown heading
+		global_pos.lat_lon_valid = _ekf.isGlobalHorizontalPositionValid() && _ekf.control_status_flags().yaw_align;
 
 		global_pos.alt = lla.altitude();
 		global_pos.alt_valid = _ekf.isGlobalVerticalPositionValid();
