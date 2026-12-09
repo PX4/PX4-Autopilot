@@ -411,7 +411,7 @@ The output is assigned a [function](#output-functions) as usual, but instead of 
 To configure an output as GPIO:
 
 1. Select the **Advanced** checkbox.
-2. Make sure the timer group of the output is set to a PWM rate or OneShot.
+2. Make sure the timer group of the output (the drop-down next to the group name, such as `MAIN 1-4`) is set to a PWM rate or OneShot.
    The **GPIO Output** column is hidden for timer groups set to DShot.
 3. Select the checkbox for the output in the **GPIO Output** column of the PWM tab.
    This sets the bitmask parameter [PWM_MAIN_GPIO_EN](../advanced_config/parameter_reference.md#PWM_MAIN_GPIO_EN) or [PWM_AUX_GPIO_EN](../advanced_config/parameter_reference.md#PWM_AUX_GPIO_EN), depending on which tab shows the FMU outputs on your flight controller (PWM AUX on boards with an I/O board).
@@ -424,8 +424,8 @@ To configure an output as GPIO:
 The selected outputs are skipped by `pwm_out` and `dshot`, and driven by the `gpio_out` driver instead.
 The remaining outputs of the same timer group can still be used as PWM or OneShot outputs.
 
-Until `gpio_out` starts, the pin is in the state set by the board (nearly all boards drive the pin on boot low), and it can be floating briefly during power-up and reset.
-Use an external pull-down or pull-up resistor if the level matters then.
+Until `gpio_out` starts, the pin is in the state set by the board (nearly all boards drive it low at boot), and it can float briefly during power-up and reset.
+Use an external pull-down or pull-up resistor if the level matters during this time.
 `gpio_out` then sets the pin to the level of its disarmed value.
 
 ::: info
