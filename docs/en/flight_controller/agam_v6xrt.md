@@ -25,7 +25,7 @@ This flight controller is [manufacturer supported](../flight_controller/autopilo
 
 - **Main FMU processor:** [NXP i.MX RT1176 (MIMXRT1176DVMAA)](https://www.nxp.com/products/i.MX-RT1170) (Arm® Cortex®-M7 at 996 MHz, 2 MB RAM). The second Cortex®-M4 core (400 MHz) is unused by PX4.
 - **Code store:** no internal flash. Code executes in place from a 64 MB external octal SPI flash, of which PX4 uses the first 4 MB.
-- **Secure element:** [NXP EdgeLock SE051](https://www.nxp.com/products/SE051), field-updatable, certified to CC EAL 6+
+- **Secure element:** [NXP EdgeLock SE050C1](https://www.nxp.com/products/SE050) on both the FMU module and the baseboard, certified to CC EAL 6+
 
 ### Sensors {#sensors}
 
@@ -36,7 +36,9 @@ Each sensor domain has its own power control.
 - **IMU:**
   - Sensor Set 1: [InvenSense ICM-42686-P](https://www.invensense.tdk.com/en-us/products/6-axis/icm-42686-p) (SPI1), [InvenSense ICM-42688-P](https://www.invensense.tdk.com/en-us/products/6-axis/icm-42688-p) (SPI2), [Bosch BMI088](https://www.bosch-sensortec.com/en/products/motion-sensors/imus/bmi088/) (SPI3)
   - Sensor Set 3: 2× [InvenSense ICM-45686](https://www.invensense.tdk.com/en-us/products/6-axis/icm-45686) (SPI1, SPI2), [Bosch BMI088](https://www.bosch-sensortec.com/en/products/motion-sensors/imus/bmi088/) (SPI3)
-- **Barometer:** 2× Bosch BMP388 (Sensor Set 1) or 2× [Bosch BMP390](https://www.bosch-sensortec.com/en/products/environmental-sensors/pressure-sensors/bmp390/) (Sensor Set 3) (I2C3, I2C2)
+- **Barometer:** 2 (I2C3, I2C2)
+  - Sensor Set 1: Bosch BMP388 (first production batch) or Bosch BMP390L (second production batch)
+  - Sensor Set 3: [Bosch BMP390](https://www.bosch-sensortec.com/en/products/environmental-sensors/pressure-sensors/bmp390/)
 - **Magnetometer:** [Bosch BMM150](https://www.bosch-sensortec.com/media/boschsensortec/downloads/datasheets/bst-bmm150-ds001.pdf) (Sensor Set 1) or [Bosch BMM350](https://www.bosch-sensortec.com/en/products/motion-sensors/magnetometers/bmm350) (Sensor Set 3) (I2C3)
 - **Heater:** on the sensor board; not supported by the default firmware
 
@@ -50,27 +52,28 @@ See [Agam's IMU triple redundancy notes](https://agamrobotics.gitbook.io/docs/au
 
 - **PWM outputs:** 12 FMU outputs, 8 of which support DShot
 - **Serial ports:** 8 (`GPS1`, `GPS2`, `TELEM1`, `TELEM2`, `TELEM3`, `UART&I2C`, `RC IN`/`DSM RC`, Debug Console)
-- **I2C buses:** 4 (I2C3 internal; I2C2 shared between the internal barometer, `POWER2` and `GPS2`; I2C1 and I2C6 external)
+- **I2C buses:** 4 (I2C3 internal; I2C2 shared between the internal barometer, `POWER2` and `GPS2`; I2C1 (`GPS1`) and I2C6 (`UART&I2C`) external)
 - **SPI buses:** 4, of which SPI6 is external with 2 chip selects, 2 data-ready lines, a sync line and a reset line
 - **CAN buses:** 3 (CAN-FD)
 - **Ethernet:** 100BASE-T1 (2-wire)
 - **USB:** Yes (USB 2.0)
 - **RC input:** Yes (`RC IN` and a dedicated Spektrum/DSM `DSM RC` port)
-- **NFC:** antenna port, connected to the SE051 secure element
+- **NFC:** antenna port, connected to an SE050C1 secure element
 - **Parameter storage:** FRAM (FM25V02A, 256 Kbit) on FlexSPI2
-- **SD card:** MicroSD slot
+- **SD card:** MicroSD slot (on the FMU module)
 
 ### Electrical Data {#electrical_data}
 
 - **Input voltage:** 4.9 V to 5.5 V on `POWER1` and `POWER2`; 4.75 V to 5.25 V on USB
 - **Servo rail input:** 0 V to 36 V
 - **Output current limits:** 1.5 A on `TELEM1`; 1.5 A for all other ports combined
+- **Current draw:** 240 mA at 5 V; up to 440 mA with the sensor heater on
 - **Power monitoring:** 2 digital power inputs; INA226, INA228 or INA238, detected automatically
 
 ### Mechanical Data {#mechanical_data}
 
 - **Dimensions:** flight controller module 39 × 32 × 16 mm; baseboard 95 × 50 × 19 mm
-- **Weight:** 90 g
+- **Weight:** 90 g (FMU module, sensor board and baseboard)
 - **Operating temperature:** -40 °C to 85 °C
 
 ## Where to Buy {#store}
@@ -133,7 +136,7 @@ Each output has its own FlexPWM submodule, so there are no output groups: protoc
 
 ## Ethernet {#ethernet}
 
-The board has a 100BASE-T1 (2-wire) Ethernet port, `ETH`.
+The board has a 100BASE-T1 (2-wire) Ethernet port, `ETH` (2-pin JST-GH).
 Connecting a device with a standard Ethernet port needs a 100BASE-T1 media converter.
 
 The board requests its IP address using DHCP.
@@ -142,7 +145,7 @@ See [PX4 Ethernet Setup](../advanced_config/ethernet_setup.md) for how to config
 
 ## SD Card (Optional) {#sd_card}
 
-The board has a MicroSD card slot.
+The board has a MicroSD card slot on the FMU module.
 For information about choosing and using an SD card see [SD Cards (Removable Memory)](../getting_started/px4_basic_concepts.md#sd-cards-removable-memory).
 
 ## Serial Port Mapping {#serial_port_mapping}
@@ -176,7 +179,8 @@ This board has no PX4IO and no `I/O PWM OUT` port: motors and servos connect to 
 An RC radio system is required if you want to manually control your vehicle (PX4 does not require a radio system for autonomous flight modes).
 You will need to [select a compatible transmitter/receiver](../getting_started/rc_transmitter_receiver.md) and then bind them so that they communicate (read the instructions that come with your specific transmitter/receiver).
 
-Connect the receiver to the `RC IN` port, or a Spektrum/DSM receiver to the `DSM RC` port, which supplies the receiver's 3.3 V on pin 1 (`VDD_3V3_SPEKTRUM`).
+Connect the receiver to the `RC IN` port (a 2.54 mm 3-row header next to `FMU PWM OUT`), or a Spektrum/DSM receiver to the `DSM RC` port (3-pin JST-ZH, 1.5 mm pitch).
+`DSM RC` supplies the receiver's 3.3 V on pin 1 (`VDD_3V3_SPEKTRUM`).
 Both go to the FMU (LPUART6, `/dev/ttyS4`).
 
 The firmware includes the [CRSF](../telemetry/crsf_telemetry.md), DSM, GHST and S.BUS drivers (see [PX4-Compatible Receivers](../getting_started/rc_transmitter_receiver.md#compatible_receivers)), but none is enabled by default.
@@ -188,8 +192,8 @@ PPM is not supported by the default firmware, so PPM receivers (and PWM receiver
 
 The board has two GPS ports:
 
-- `GPS1` (LPUART3): GPS, I2C (I2C1) for a compass, safety switch and buzzer.
-- `GPS2` (LPUART5): GPS and I2C (I2C2).
+- `GPS1` (10-pin JST-GH, LPUART3): GPS, I2C (I2C1) for a compass, safety switch, safety LED and buzzer.
+- `GPS2` (6-pin JST-GH, LPUART5): GPS and I2C (I2C2).
 
 An external compass on `GPS1` is detected automatically.
 The board has an onboard compass (see [Sensors](#sensors)), but an [external compass](../gps_compass/magnetometer.md) on the GPS module is recommended.
@@ -197,12 +201,12 @@ See [Mounting a GPS/Compass](../assembly/mount_gps_compass.md) for more informat
 
 ### Telemetry Radios (Optional) {#telemetry}
 
-The board has three [telemetry](../telemetry/index.md) ports, `TELEM1`, `TELEM2` and `TELEM3`, each with flow control.
+The board has three [telemetry](../telemetry/index.md) ports, `TELEM1`, `TELEM2` and `TELEM3` (6-pin JST-GH), each with flow control.
 A telemetry radio connected to `TELEM1` needs no further configuration.
 
 ### CAN {#can}
 
-The board has three CAN-FD ports, `CAN1`, `CAN2` and `CAN3`.
+The board has three CAN-FD ports, `CAN1`, `CAN2` and `CAN3` (4-pin JST-GH).
 They can be used for [DroneCAN](../dronecan/index.md) peripherals, such as GPS modules, [ESCs](../peripherals/esc_motors.md) and power modules.
 
 DroneCAN is not enabled by default: set [UAVCAN_ENABLE](../advanced_config/parameter_reference.md#UAVCAN_ENABLE) to enable it.
