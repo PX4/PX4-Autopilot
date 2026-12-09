@@ -34,6 +34,8 @@ This section provides information about a number of power modules and power dist
   - [ARK 12S Payload Power Module](../power_module/ark_12s_payload_power_module.md)
   - [Holybro PM02D](../power_module/holybro_pm02d.md)
   - [Holybro PM03D](../power_module/holybro_pm03d.md)
+- Power distribution boards (no power monitor):
+  - [Agam PDB01](../power_module/agam_pdb01_powermodule.md)
 - [DroneCAN](../dronecan/index.md) power modules
   - [CUAV CAN PMU](../dronecan/cuav_can_pmu.md)
   - [Pomegranate Systems Power Module](../dronecan/pomegranate_systems_pm.md)

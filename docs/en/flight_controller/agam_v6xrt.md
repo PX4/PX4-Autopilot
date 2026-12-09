@@ -284,6 +284,7 @@ For information about using this port see:
 - [Agam DPM01 Pro Power Module](../power_module/agam_dpm01_pro_powermodule.md)
 - [Agam DPM02 Power Module](../power_module/agam_dpm02_powermodule.md)
 - [Agam DPM04 Power Module](../power_module/agam_dpm04_powermodule.md)
+- [Agam PDB01 Power Distribution Board](../power_module/agam_pdb01_powermodule.md)
 - [Agam Analog Power Module (APM)](https://agamrobotics.gitbook.io/docs/analog-power-modules-apm/generic)
 - [Announcing the Pixhawk FMUv6X-RT](https://dronecode.org/announcing-the-pixhawk-fmuv6x-rt/) (Dronecode Foundation)
 - [Pixhawk FMUv6X-RT open standard](https://github.com/pixhawk/Pixhawk-Standards/blob/master/DS-020%20Pixhawk%20Autopilot%20v6X-RT%20Standard.pdf)
