@@ -108,6 +108,34 @@ void PositionControl::setInputSetpoint(const trajectory_setpoint_s &setpoint)
 	_yawspeed_sp = setpoint.yawspeed;
 }
 
+trajectory_setpoint_s PositionControl::extrapolateHorizontalSetpoint(const trajectory_setpoint_s &setpoint,
+		uint64_t timestamp)
+{
+	if (setpoint.timestamp == 0 || timestamp <= setpoint.timestamp) {
+		return setpoint;
+	}
+
+	// Allow for the 20 ms flight-mode-manager interval and scheduling jitter, but keep
+	// the prediction bounded if the planner stops publishing.
+	constexpr uint64_t max_extrapolation_us = 40'000;
+	const float dt = static_cast<float>(math::min(timestamp - setpoint.timestamp, max_extrapolation_us)) * 1e-6f;
+	trajectory_setpoint_s extrapolated = setpoint;
+
+	for (int axis = 0; axis < 2; ++axis) {
+		if (PX4_ISFINITE(setpoint.position[axis]) && PX4_ISFINITE(setpoint.velocity[axis])) {
+			extrapolated.position[axis] += setpoint.velocity[axis] * dt;
+
+			if (PX4_ISFINITE(setpoint.acceleration[axis])) {
+				const float delta_velocity = setpoint.acceleration[axis] * dt;
+				extrapolated.position[axis] += 0.5f * delta_velocity * dt;
+				extrapolated.velocity[axis] += delta_velocity;
+			}
+		}
+	}
+
+	return extrapolated;
+}
+
 bool PositionControl::update(const float dt)
 {
 	bool valid = _inputValid();
