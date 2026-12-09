@@ -193,20 +193,26 @@ def main():
     for k, v in sorted(params.items()):
         print(f'{k} = {v}')
 
-    if driver_corrected:
-        print(f'NOTE: timestamp_sample is corrected by the driver or PPS (median {np.median(offset) / 1e3:.0f} ms before '
-              'publication),\n      so SENS_GNSSx_DELAY is not used. The estimate is the remaining error of that '
-              'timestamp and should be close to 0.')
-
-    elif np.median(offset) > 0:
+    if not driver_corrected and np.median(offset) > 0:
         print(f'delay applied in log: {np.median(offset) / 1e3:.0f} ms')
 
     print()
-    print(f'estimate N: {best(cost[:, 0]):.0f} ms  E: {best(cost[:, 1]):.0f} ms  D: {best(cost[:, 2]):.0f} ms')
-    print(f'estimate horizontal (use this): {d_h:.0f} ms')
-    print(f'per flight chunk: {", ".join(f"{c:.0f}" for c in chunks)} ms  (spread {np.ptp(chunks):.0f} ms, large = low confidence)')
+    axes = f'N: {best(cost[:, 0]):.0f} ms  E: {best(cost[:, 1]):.0f} ms  D: {best(cost[:, 2]):.0f} ms'
+    chunk_line = f'per flight chunk: {", ".join(f"{c:.0f}" for c in chunks)} ms  (spread {np.ptp(chunks):.0f} ms, large = low confidence)'
 
-    if not driver_corrected:
+    if driver_corrected:
+        print(f'remaining timestamp error {axes}')
+        print(f'remaining timestamp error (horizontal): {d_h:.0f} ms  (close to 0 = timestamp_sample is correct)')
+        print(chunk_line)
+        print()
+        print(f'timestamp_sample is corrected by the driver or PPS, {np.median(offset) / 1e3:.0f} ms before publication '
+              f'(5-95 %: {np.percentile(offset, 5) / 1e3:.0f}-{np.percentile(offset, 95) / 1e3:.0f} ms).')
+        print('SENS_GNSSx_DELAY is only a fallback for when that correction is unavailable, keep it at the default.')
+
+    else:
+        print(f'estimate {axes}')
+        print(f'estimate horizontal (use this): {d_h:.0f} ms')
+        print(chunk_line)
         print(f'cost improvement vs zero delay: {100 * contrast:.0f} %')
 
     if a.plot:
