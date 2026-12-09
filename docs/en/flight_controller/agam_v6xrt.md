@@ -50,7 +50,7 @@ See [Agam's IMU triple redundancy notes](https://agamrobotics.gitbook.io/docs/au
 
 - **PWM outputs:** 12 FMU outputs, 8 of which support DShot
 - **Serial ports:** 8 (`GPS1`, `GPS2`, `TELEM1`, `TELEM2`, `TELEM3`, `UART&I2C`, `RC IN`/`DSM RC`, Debug Console)
-- **I2C buses:** 4 (I2C3 internal, I2C2 shared between the internal barometer and `POWER2`, I2C1 and I2C6 external)
+- **I2C buses:** 4 (I2C3 internal; I2C2 shared between the internal barometer, `POWER2` and `GPS2`; I2C1 and I2C6 external)
 - **SPI buses:** 4, of which SPI6 is external with 2 chip selects, 2 data-ready lines, a sync line and a reset line
 - **CAN buses:** 3 (CAN-FD)
 - **Ethernet:** 100BASE-T1 (2-wire)
@@ -62,7 +62,7 @@ See [Agam's IMU triple redundancy notes](https://agamrobotics.gitbook.io/docs/au
 
 ### Electrical Data {#electrical_data}
 
-- **Input voltage:** 4.9 V to 5.5 V on `POWER1` and `POWER2` (6 V maximum); 4.75 V to 5.25 V on USB
+- **Input voltage:** 4.9 V to 5.5 V on `POWER1` and `POWER2`; 4.75 V to 5.25 V on USB
 - **Servo rail input:** 0 V to 36 V
 - **Output current limits:** 1.5 A on `TELEM1`; 1.5 A for all other ports combined
 - **Power monitoring:** 2 digital power inputs; INA226, INA228 or INA238, detected automatically
@@ -189,7 +189,7 @@ PPM is not supported by the default firmware, so PPM receivers (and PWM receiver
 The board has two GPS ports:
 
 - `GPS1` (LPUART3): GPS, I2C (I2C1) for a compass, safety switch and buzzer.
-- `GPS2` (LPUART5): GPS.
+- `GPS2` (LPUART5): GPS and I2C (I2C2).
 
 An external compass on `GPS1` is detected automatically.
 The board has an onboard compass (see [Sensors](#sensors)), but an [external compass](../gps_compass/magnetometer.md) on the GPS module is recommended.
