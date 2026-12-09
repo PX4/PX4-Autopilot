@@ -147,6 +147,18 @@ void VehicleAirData::Run()
 	estimator_status_flags_s estimator_status_flags;
 	const bool estimator_status_flags_updated = _estimator_status_flags_sub.update(&estimator_status_flags);
 
+	vehicle_status_s vehicle_status;
+
+	if (_vehicle_status_sub.update(&vehicle_status)) {
+		_armed = (vehicle_status.arming_state == vehicle_status_s::ARMING_STATE_ARMED);
+		_armed_time = _armed ? vehicle_status.armed_time : 0;
+	}
+
+	// latched with the takeoff pressure, so a change while armed doesn't step the altitude
+	if (!_armed) {
+		_outside_air_temperature = (_param_sens_oat_src.get() == 1) ? _param_sens_baro_oat.get() : NAN;
+	}
+
 	bool updated[MAX_SENSOR_COUNT] {};
 
 	for (int uorb_index = 0; uorb_index < MAX_SENSOR_COUNT; uorb_index++) {
@@ -223,6 +235,11 @@ void VehicleAirData::Run()
 
 				_last_data[uorb_index] = pressure_corrected;
 
+				// samples from before arming only, so pressure disturbed by the armed vehicle doesn't shift the reference
+				if ((_armed_time == 0) || (report.timestamp_sample < _armed_time) || (_pressure_takeoff[uorb_index] <= 0.f)) {
+					_pressure_takeoff[uorb_index] = pressure_corrected;
+				}
+
 				updated[uorb_index] = true;
 			}
 		}
@@ -260,12 +277,6 @@ void VehicleAirData::Run()
 		if (_selected_sensor_sub_index >= 0) {
 			_sensor_sub[_selected_sensor_sub_index].registerCallback();
 		}
-	}
-
-	vehicle_status_s vehicle_status;
-
-	if (_vehicle_status_sub.update(&vehicle_status)) {
-		_armed = (vehicle_status.arming_state == vehicle_status_s::ARMING_STATE_ARMED);
 	}
 
 	estimator_status_flags_s latest_estimator_status_flags;
@@ -348,7 +359,17 @@ void VehicleAirData::Run()
 						const float ambient_temperature = AirTemperatureUpdate(temperature_baro, temperature_source, time_now_us);
 
 						const float pressure_sealevel_pa = _param_sens_baro_qnh.get() * 100.f;
-						const float altitude = getAltitudeFromPressure(pressure_pa, pressure_sealevel_pa);
+						float altitude = getAltitudeFromPressure(pressure_pa, pressure_sealevel_pa);
+
+						// barometric formula referenced to the takeoff pressure and outside air temperature
+						if (PX4_ISFINITE(_outside_air_temperature) && (_pressure_takeoff[instance] > 0.f)) {
+							const float temperature_takeoff = _outside_air_temperature - kAbsoluteNullCelsius;
+							// ratio of measured pressures, the calibration offset would scale it
+							const float offset = _calibration[instance].offset();
+							const float pressure_ratio = (pressure_pa + offset) / (_pressure_takeoff[instance] + offset);
+							altitude = getAltitudeFromPressure(_pressure_takeoff[instance], pressure_sealevel_pa)
+								   + temperature_takeoff / kTempGradient * (powf(pressure_ratio, -kTempGradient * kAirGasConstant / CONSTANTS_ONE_G) - 1.f);
+						}
 
 						// calculate air density
 						const float air_density = getDensityFromPressureAndTemp(pressure_pa, ambient_temperature);
@@ -670,6 +691,7 @@ bool VehicleAirData::CalibrateToAltitude(float target_altitude)
 			// apply to samples accumulated with the old offset
 			_data_sum[instance] -= offset * _data_sum_count[instance];
 			_last_data[instance] -= offset;
+			_pressure_takeoff[instance] -= offset;
 		}
 	}
 
