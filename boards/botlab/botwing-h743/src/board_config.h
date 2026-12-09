@@ -93,25 +93,25 @@
  * GPIO Init List
  * ========================================================= */
 #define PX4_GPIO_INIT_LIST {   \
-           PX4_ADC_GPIO,           \
-          GPIO_SPI1_CS_ICM42688P, \
-          GPIO_SPI4_CS_ICM42605,  \
-          GPIO_SPI2_CS_OSD,       \
-          GPIO_SPI3_CS_FLASH,     \
-          GPIO_9V_EN,             \
-          GPIO_PINIO2,            \
-          GPIO_CAM_C,             \
-          GPIO_TONE_ALARM_IDLE,   \
-          GPIO_USART1_TX,  GPIO_USART1_RX,  \
-          GPIO_USART2_TX,  GPIO_USART2_RX,  \
-          GPIO_USART3_TX,  GPIO_USART3_RX,  \
-          GPIO_UART4_TX,   GPIO_UART4_RX,   \
-          GPIO_USART6_TX,  GPIO_USART6_RX,  \
-          GPIO_UART7_TX,   GPIO_UART7_RX,   \
-          GPIO_UART8_TX,   GPIO_UART8_RX,   \
-          GPIO_CAN1_RX,        \
-          GPIO_CAN1_TX,        \
-}
+		PX4_ADC_GPIO,           \
+		GPIO_SPI1_CS_ICM42688P, \
+		GPIO_SPI4_CS_ICM42605,  \
+		GPIO_SPI2_CS_OSD,       \
+		GPIO_SPI3_CS_FLASH,     \
+		GPIO_9V_EN,             \
+		GPIO_PINIO2,            \
+		GPIO_CAM_C,             \
+		GPIO_TONE_ALARM_IDLE,   \
+		GPIO_USART1_TX,  GPIO_USART1_RX,  \
+		GPIO_USART2_TX,  GPIO_USART2_RX,  \
+		GPIO_USART3_TX,  GPIO_USART3_RX,  \
+		GPIO_UART4_TX,   GPIO_UART4_RX,   \
+		GPIO_USART6_TX,  GPIO_USART6_RX,  \
+		GPIO_UART7_TX,   GPIO_UART7_RX,   \
+		GPIO_UART8_TX,   GPIO_UART8_RX,   \
+		GPIO_CAN1_RX,        \
+		GPIO_CAN1_TX,        \
+	}
 /* =========================================================
  * TELEMETRY1 (USART1)
  * ========================================================= */
