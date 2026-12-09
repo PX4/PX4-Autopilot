@@ -97,7 +97,7 @@ The numbered connectors in the diagram correspond to the table below.
 | 08  | `FMU-Debug`  | 10-pin JST SH         | FMU SWD debug interface and USART3 serial console                                  |
 | 09  | `IO-Debug`   | 10-pin JST SH         | I/O processor SWD debug interface                                                  |
 | 10  | `ETH`        | 4-pin JST GH          | Ethernet interface with TX+/TX− and RX+/RX− pairs                                  |
-| 11  | `PPM RC`     | 3-pin JST GH          | PPM receiver input                                                                 |
+| 11  | `PPM RC`     | 3-pin JST GH          | PPM receiver input to PX4IO                                                        |
 | 12  | `AD&IO`      | 8-pin JST GH          | Analogue and digital I/O, including ADC inputs labelled 3.3V and 6.6V              |
 | 13  | `USB`        | 4-pin JST GH          | USB extension connector                                                            |
 | 14  | `SPI6`       | 11-pin JST GH         | External SPI connection for sensors or other peripherals                           |
@@ -242,7 +242,7 @@ You will need to [select a compatible transmitter/receiver](../getting_started/r
   This port goes to the PX4IO, which detects the [protocols it supports](../modules/modules_driver.md#px4io) automatically.
   A DSM receiver takes its 3.3V supply from the `SPEKTRUM_3.3V` pin.
   The port also has an RSSI input.
-- `PPM RC`: connect a PPM receiver.
+- `PPM RC`: connect a PPM receiver to this PX4IO input.
 - CRSF receivers, including compatible ExpressLRS receivers, and GHST receivers can't be decoded by the PX4IO.
   Connect them to a spare FMU serial port, such as `I2C3&UART4`, and set [RC_CRSF_PRT_CFG](../advanced_config/parameter_reference.md#RC_CRSF_PRT_CFG) (or [RC_GHST_PRT_CFG](../advanced_config/parameter_reference.md#RC_GHST_PRT_CFG)) to that port (`EXT2` for `I2C3&UART4`).
   The default firmware includes these drivers, but none is enabled by default, and only one protocol can be enabled on a port.
