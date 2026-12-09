@@ -296,7 +296,7 @@ You can install the resulting `.px4` file using the [custom firmware option](../
 ## Debug Port {#debug_port}
 
 The `FMU-Debug` connector exposes the [SWD interface](../debug/swd_debug.md) and the [PX4 System Console](../debug/system_console.md) on USART3.
-It follows the [Pixhawk Debug Full](../debug/swd_debug.md#pixhawk-debug-full) pinout.
+It is a 10-pin JST SH connector with the [Pixhawk Debug Full](../debug/swd_debug.md#pixhawk-debug-full) pinout.
 The PX4 console is configured for 57600 baud.
 The separate `IO-Debug` connector exposes SWD for the I/O processor.
 
