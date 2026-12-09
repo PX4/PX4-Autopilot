@@ -206,6 +206,17 @@ void FlightTask::_evaluateDistanceToGround()
 	}
 }
 
+void FlightTask::_fillUnknownSetpoints(matrix::Vector3f &acceleration, matrix::Vector3f &velocity, matrix::Vector3f &position) const
+{
+	for (int i = 0; i < 3; i++) {
+		if (!PX4_ISFINITE(acceleration(i))) { acceleration(i) = 0.f; }
+
+		if (!PX4_ISFINITE(velocity(i))) { velocity(i) = _velocity(i); }
+
+		if (!PX4_ISFINITE(position(i))) { position(i) = _position(i); }
+	}
+}
+
 void FlightTask::_setDefaultConstraints()
 {
 	_constraints.speed_up = _param_mpc_z_vel_max_up.get();
