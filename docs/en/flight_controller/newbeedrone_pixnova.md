@@ -43,7 +43,7 @@ This flight controller is [manufacturer supported](../flight_controller/autopilo
 ### Interfaces {#interfaces}
 
 - **PWM outputs:** 8 FMU outputs, plus 8 IO outputs (see [PWM Outputs](#pwm_outputs))
-- **Serial ports:** 7 (`GPS1`, `GPS2`, `TELEM1`, `TELEM2`, `TELEM3`, `I2C3 & UART4`, Debug Console), plus the internal PX4IO link. `TELEM1`, `TELEM2` and `TELEM3` have RTS/CTS flow control.
+- **Serial ports:** 7 (`GPS1`, `GPS2`, `TELEM1`, `TELEM2`, `TELEM3`, `I2C3&UART4`, Debug Console), plus the internal PX4IO link. `TELEM1`, `TELEM2` and `TELEM3` have RTS/CTS flow control.
 - **I2C buses:** I2C1, I2C2 and I2C3 are available on external connectors.
   I2C4 is internal.
 - **SPI buses:** 5, of which SPI6 is external with 2 chip selects and 2 data-ready lines
@@ -52,7 +52,7 @@ This flight controller is [manufacturer supported](../flight_controller/autopilo
 - **USB:** Yes (USB Type-C port and GH `USB` extension connector)
 - **RC input:** Yes (`PPM RC`, and `DSM/SBUS` with an RSSI input)
 - **SBUS output:** `SBUS OUT`
-- **Analogue and digital I/O:** `AD & I/O`, including ADC inputs labelled 3.3V and 6.6V
+- **Analogue and digital I/O:** `AD&IO`, including ADC inputs labelled 3.3V and 6.6V
 - **Debug ports:** FMU and IO (`FMU-Debug`, `IO-Debug`)
 - **Parameter storage:** FRAM (FM25V02A) on SPI5
 - **SD card:** MicroSD slot, for [flight logging](../dev_log/logging.md)
@@ -91,14 +91,14 @@ The numbered connectors in the diagram correspond to the table below.
 | 02  | `TELEM1`       | Primary telemetry port on UART7, with RTS/CTS flow control                         |
 | 03  | `TELEM2`       | Secondary telemetry or companion computer port on UART5, with RTS/CTS flow control |
 | 04  | `TELEM3`       | Additional telemetry port on USART2, with RTS/CTS flow control                     |
-| 05  | `I2C3 & UART4` | Shared connector exposing I2C3 and UART4 for external sensors or a serial receiver |
+| 05  | `I2C3&UART4  ` | Shared connector exposing I2C3 and UART4 for external sensors or a serial receiver |
 | 06  | `GPS2`         | Secondary GPS port with UART8 and I2C2                                             |
 | 07  | `GPS1`         | Primary GPS port with USART1, I2C1, safety switch, and buzzer signals              |
 | 08  | `FMU-Debug`    | FMU SWD debug interface and USART3 serial console                                  |
 | 09  | `IO-Debug`     | I/O processor SWD debug interface                                                  |
 | 10  | `ETH`          | Ethernet interface with TX+/TX− and RX+/RX− pairs                                  |
 | 11  | `PPM RC`       | PPM receiver input                                                                 |
-| 12  | `AD & I/O`     | Analogue and digital I/O, including ADC inputs labelled 3.3V and 6.6V              |
+| 12  | `AD&IO   `     | Analogue and digital I/O, including ADC inputs labelled 3.3V and 6.6V              |
 | 13  | `USB`          | GH USB extension connector                                                         |
 | 14  | `SPI6`         | External SPI connection for sensors or other peripherals                           |
 | 15  | `SBUS OUT`     | SBUS output connection                                                             |
@@ -184,7 +184,7 @@ The 8 FMU outputs are in 3 groups:
 
 All outputs within the same group must use the same output protocol and rate.
 
-A ninth timer channel, `CAP1` (Timer1) on the `AD & I/O` connector, is intended for camera capture, and appears in the actuator configuration as `PWM Capture 1`.
+A ninth timer channel, `CAP1` (Timer1) on the `AD&IO` connector, is intended for camera capture, and appears in the actuator configuration as `PWM Capture 1`.
 It can also be used as a ninth PWM or OneShot output, but not DShot (see [Camera Capture Configuration](../camera/fc_connected_camera.md#camera-capture-configuration)).
 
 ## Ethernet {#ethernet}
@@ -212,7 +212,7 @@ See [Serial Port Configuration](../peripherals/serial_configuration.md) to assig
 | USART1 | `/dev/ttyS0` | `GPS1`                      |              |
 | USART2 | `/dev/ttyS1` | `TELEM3`                    | Yes          |
 | USART3 | `/dev/ttyS2` | Debug Console (`FMU-Debug`) |              |
-| UART4  | `/dev/ttyS3` | `I2C3 & UART4`              |              |
+| UART4  | `/dev/ttyS3` | `I2C3&UART4`                |              |
 | UART5  | `/dev/ttyS4` | `TELEM2`                    | Yes          |
 | USART6 | `/dev/ttyS5` | PX4IO (internal)            |              |
 | UART7  | `/dev/ttyS6` | `TELEM1`                    | Yes          |
@@ -243,7 +243,7 @@ You will need to [select a compatible transmitter/receiver](../getting_started/r
   The port also has an RSSI input.
 - `PPM RC`: connect a PPM receiver.
 - CRSF receivers, including compatible ExpressLRS receivers, and GHST receivers can't be decoded by the PX4IO.
-  Connect them to a spare FMU serial port, such as `I2C3 & UART4`, and set [RC_CRSF_PRT_CFG](../advanced_config/parameter_reference.md#RC_CRSF_PRT_CFG) (or [RC_GHST_PRT_CFG](../advanced_config/parameter_reference.md#RC_GHST_PRT_CFG)) to that port (`EXT2` for `I2C3 & UART4`).
+  Connect them to a spare FMU serial port, such as `I2C3&UART4`, and set [RC_CRSF_PRT_CFG](../advanced_config/parameter_reference.md#RC_CRSF_PRT_CFG) (or [RC_GHST_PRT_CFG](../advanced_config/parameter_reference.md#RC_GHST_PRT_CFG)) to that port (`EXT2` for `I2C3&UART4`).
   The default firmware includes these drivers, but none is enabled by default, and only one protocol can be enabled on a port.
   Follow [CRSF Telemetry](../telemetry/crsf_telemetry.md) for wiring.
 
