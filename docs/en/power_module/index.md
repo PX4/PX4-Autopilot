@@ -26,6 +26,7 @@ This section provides information about a number of power modules and power dist
   - [Sky-Drones SmartAP PDB](../power_module/sky-drones_smartap-pdb.md)
 - Digital (I2C) voltage and current power modules (for Pixhawk FMUv6X and FMUv5X derived controllers):
   - [Agam DPM01 Digital Power Module](../power_module/agam_dpm01_powermodule.md)
+  - [Agam DPM01 Pro Digital Power Module](../power_module/agam_dpm01_pro_powermodule.md)
   - [ARK PAB Power Module](../power_module/ark_pab_power_module.md)
   - [ARK 12S PAB Power Module](../power_module/ark_12s_pab_power_module.md)
   - [ARK 12S Payload Power Module](../power_module/ark_12s_payload_power_module.md)
