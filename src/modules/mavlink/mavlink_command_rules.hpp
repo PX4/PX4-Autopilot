@@ -40,6 +40,14 @@
  * A command has exactly one module that acknowledges it, so it has one
  * declaration: two are a build error. Where that module leaves the command
  * to others, e.g. by switching to a mode, the rules cover what those read.
+ * As a mission item, navigator executes it. A DO_* item navigator passes on
+ * as a vehicle_command to the module that acknowledges it, so that module's
+ * declaration covers both. A NAV_* item means something different in a
+ * mission, so it has a second declaration, missionOnly(), from navigator.
+ *
+ * The rules only reject what PX4 would misread. What depends on the vehicle
+ * or its state, e.g. the vehicle type, is checked where the command is applied,
+ * or for a mission by the feasibility check.
  *
  * A module declares, for each command it acknowledges: where the command may
  * appear (command and/or mission item), whether it needs COMMAND_INT, which
@@ -354,12 +362,13 @@ inline Result validate(const CommandRules &rules, const Input &input)
 	return result;
 }
 
-/** The rules of command in table, or nullptr if it has none. */
+/** The rules of command in table that apply to how it arrived, or nullptr if there are none. */
 template<size_t N>
-const CommandRules *findRules(const CommandRules(&table)[N], uint16_t command)
+const CommandRules *findRules(const CommandRules(&table)[N], uint16_t command, Transport transport)
 {
 	for (const CommandRules &rules : table) {
-		if (rules.command == command) {
+		if (rules.command == command
+		    && (transport == Transport::MissionItem ? rules.as_mission_item : rules.as_command)) {
 			return &rules;
 		}
 	}
@@ -367,13 +376,18 @@ const CommandRules *findRules(const CommandRules(&table)[N], uint16_t command)
 	return nullptr;
 }
 
-/** True if two modules declare the same command. */
+/**
+ * True if two declarations of a command both apply to commands, or both to mission items.
+ * A command may have one declaration for each, e.g. from commander and navigator.
+ */
 template<size_t N>
 constexpr bool hasDuplicates(const CommandRules(&table)[N])
 {
 	for (size_t i = 0; i < N; ++i) {
 		for (size_t j = i + 1; j < N; ++j) {
-			if (table[i].command == table[j].command) {
+			if (table[i].command == table[j].command
+			    && ((table[i].as_command && table[j].as_command)
+				|| (table[i].as_mission_item && table[j].as_mission_item))) {
 				return true;
 			}
 		}

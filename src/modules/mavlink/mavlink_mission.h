@@ -186,6 +186,7 @@ private:
 	uORB::SubscriptionData<mission_s> 	_mission_sub{ORB_ID(mission)};
 	uORB::Subscription	_vehicle_status_sub{ORB_ID(vehicle_status)};	///< vehicle status subscription
 	uint8_t			_vehicle_type_bitmask{0}; ///< cached from vehicle_status; vehicle type requires reboot to change
+	bool			_rejection_reported{false}; ///< the user was told why the last item was rejected
 
 	uORB::Publication<mission_s>	_offboard_mission_pub{ORB_ID(mission)};
 
@@ -302,6 +303,15 @@ private:
 	 */
 	int parse_mavlink_mission_item(const mavlink_mission_item_int_t *mavlink_mission_item,
 				       struct mission_item_s *mission_item);
+
+	/**
+	 * Check a mission item against the rules declared for it, if there are any.
+	 * On failure, tell the user why.
+	 *
+	 * @param global_frame x and y are latitude and longitude in 1e7 degrees
+	 * @return -1 if no rules are declared, else MAV_MISSION_ACCEPTED or the error to reply with
+	 */
+	int check_declared_rules(const mavlink_mission_item_int_t *mavlink_mission_item, bool global_frame);
 
 	/**
 	 * Format mission_item_s as mavlink MISSION_ITEM_INT message.

@@ -836,7 +836,8 @@ void MavlinkReceiver::handle_message_command_both(mavlink_message_t *msg, const 
 		return;
 	}
 
-	const mavlink_command_rules::CommandRules *rules = mavlink_command_rules::declaredRules(vehicle_command.command);
+	const mavlink_command_rules::CommandRules *rules = mavlink_command_rules::declaredRules(vehicle_command.command,
+			transport);
 
 	if (rules) {
 		if (!check_command_rules(msg, vehicle_command, *rules, transport, frame)) {

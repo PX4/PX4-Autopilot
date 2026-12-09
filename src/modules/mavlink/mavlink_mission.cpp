@@ -43,6 +43,7 @@
 #include "mavlink_mission.h"
 #include "mavlink_main.h"
 #include "mavlink_command_params.hpp"
+#include "mavlink_declared_commands.hpp"
 
 #include <lib/geo/geo.h>
 #include <systemlib/err.h>
@@ -1239,8 +1240,11 @@ MavlinkMissionManager::handle_mission_item(const mavlink_message_t *msg)
 
 		// A DO_JUMP is refused for its target (INVALID_PARAM1) or its repeat count (INVALID_PARAM2);
 		// both are reported with the one message.
-		if (wp.command == MAV_CMD_DO_JUMP
-		    && (ret == MAV_MISSION_INVALID_PARAM1 || ret == MAV_MISSION_INVALID_PARAM2)) {
+		if (_rejection_reported) {
+			// the user was already told why
+
+		} else if (wp.command == MAV_CMD_DO_JUMP
+			   && (ret == MAV_MISSION_INVALID_PARAM1 || ret == MAV_MISSION_INVALID_PARAM2)) {
 			_mavlink.send_statustext_critical("Mission rejected: invalid DO_JUMP\t");
 			events::send<uint16_t>(events::ID("mavlink_mission_jump_invalid"), events::Log::Error,
 					       "Mission rejected: DO_JUMP {1} must target an earlier item and repeat at most 65535 times",
@@ -1560,9 +1564,67 @@ MavlinkMissionManager::handle_mission_clear_all(const mavlink_message_t *msg)
 }
 
 int
+MavlinkMissionManager::check_declared_rules(const mavlink_mission_item_int_t *mavlink_mission_item, bool global_frame)
+{
+	using namespace mavlink_command_rules;
+
+	const CommandRules *rules = declaredRules(mavlink_mission_item->command, Transport::MissionItem);
+
+	if (rules == nullptr) {
+		return -1;
+	}
+
+	const double xy_scale = global_frame ? 1e-7 : 1.;
+
+	Input input{};
+	input.transport = Transport::MissionItem;
+	input.frame = mavlink_mission_item->frame;
+	input.params[0] = static_cast<double>(mavlink_mission_item->param1);
+	input.params[1] = static_cast<double>(mavlink_mission_item->param2);
+	input.params[2] = static_cast<double>(mavlink_mission_item->param3);
+	input.params[3] = static_cast<double>(mavlink_mission_item->param4);
+	input.params[4] = mavlink_cmd_params::int_param_is_unset(mavlink_mission_item->x) ? static_cast<double>(NAN)
+			  : mavlink_mission_item->x * xy_scale;
+	input.params[5] = mavlink_cmd_params::int_param_is_unset(mavlink_mission_item->y) ? static_cast<double>(NAN)
+			  : mavlink_mission_item->y * xy_scale;
+	input.params[6] = static_cast<double>(mavlink_mission_item->z);
+
+	const Result result = validate(*rules, input);
+	const uint16_t seq = mavlink_mission_item->seq;
+	const uint16_t command = mavlink_mission_item->command;
+
+	switch (result.outcome) {
+	case Outcome::Ok:
+		return MAV_MISSION_ACCEPTED;
+
+	case Outcome::UnsupportedFrame:
+		mavlink_log_critical(_mavlink.get_mavlink_log_pub(), "Mission item %" PRIu16 " rejected: frame %" PRIu8
+				     " not supported\t", seq, mavlink_mission_item->frame);
+		events::send<uint16_t, uint16_t, uint8_t>(events::ID("mavlink_mission_item_unsupported_frame"), events::Log::Error,
+				"Mission item {1} rejected: command {2} does not support frame {3}", seq, command, mavlink_mission_item->frame);
+		_rejection_reported = true;
+		return MAV_MISSION_UNSUPPORTED_FRAME;
+
+	case Outcome::InvalidParam:
+		mavlink_log_critical(_mavlink.get_mavlink_log_pub(), "Mission item %" PRIu16 " rejected: param %" PRIu8 " %s\t",
+				     seq, result.param, describe(result.problem));
+		events::send<uint16_t, uint16_t, uint8_t>(events::ID("mavlink_mission_item_invalid_param"), events::Log::Error,
+				"Mission item {1} rejected: command {2} param {3} invalid", seq, command, result.param);
+		_rejection_reported = true;
+		return MAV_MISSION_INVALID_PARAM1 + (result.param - 1);
+
+	default:
+		// a command declared for commands only does not reach here: findRules() only returns mission item rules
+		return MAV_MISSION_UNSUPPORTED;
+	}
+}
+
+int
 MavlinkMissionManager::parse_mavlink_mission_item(const mavlink_mission_item_int_t *mavlink_mission_item,
 		struct mission_item_s *mission_item)
 {
+	_rejection_reported = false;
+
 	if (mavlink_mission_item->frame == MAV_FRAME_GLOBAL ||
 	    mavlink_mission_item->frame == MAV_FRAME_GLOBAL_RELATIVE_ALT ||
 	    mavlink_mission_item->frame == MAV_FRAME_GLOBAL_INT ||
@@ -1581,7 +1643,13 @@ MavlinkMissionManager::parse_mavlink_mission_item(const mavlink_mission_item_int
 			mission_item->altitude_is_relative = true;
 		}
 
-		{
+		const int declared = check_declared_rules(mavlink_mission_item, true);
+
+		if (declared > 0) {
+			return declared;
+
+		} else if (declared < 0) {
+			// Commands no module declares rules for yet are checked against the old table
 			uint8_t zero_mask = 0;
 			const int bad = mavlink_cmd_params::check_params_int_for_vehicle(mavlink_mission_item->command, true,
 					_vehicle_type_bitmask,
@@ -1735,7 +1803,13 @@ MavlinkMissionManager::parse_mavlink_mission_item(const mavlink_mission_item_int
 
 		// This is a mission item with no coordinates
 
-		{
+		const int declared = check_declared_rules(mavlink_mission_item, false);
+
+		if (declared > 0) {
+			return declared;
+
+		} else if (declared < 0) {
+			// Commands no module declares rules for yet are checked against the old table
 			uint8_t zero_mask = 0;
 			// x/y are p5/p6 generic params (not lat/lon) for non-position frames.
 			// Turn both int values that mean "param not used" (INT32_MAX per the

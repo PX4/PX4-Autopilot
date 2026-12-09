@@ -224,9 +224,25 @@ TEST(MavlinkCommandRulesTest, FindRules)
 	static constexpr CommandRules duplicates[] = {kReposition, Command(MAV_CMD_DO_SET_MODE), Command(MAV_CMD_DO_REPOSITION)};
 	static_assert(hasDuplicates(duplicates), "");
 
-	EXPECT_EQ(findRules(table, MAV_CMD_DO_REPOSITION), &table[0]);
-	EXPECT_EQ(findRules(table, MAV_CMD_DO_SET_MODE), &table[1]);
-	EXPECT_EQ(findRules(table, MAV_CMD_NAV_TAKEOFF), nullptr);
+	EXPECT_EQ(findRules(table, MAV_CMD_DO_REPOSITION, Transport::CommandInt), &table[0]);
+	EXPECT_EQ(findRules(table, MAV_CMD_DO_REPOSITION, Transport::MissionItem), nullptr); // command only
+	EXPECT_EQ(findRules(table, MAV_CMD_DO_SET_MODE, Transport::CommandLong), &table[1]);
+	EXPECT_EQ(findRules(table, MAV_CMD_DO_SET_MODE, Transport::MissionItem), &table[1]);
+	EXPECT_EQ(findRules(table, MAV_CMD_NAV_TAKEOFF, Transport::CommandLong), nullptr);
+
+	// one declaration for commands and one for mission items is fine
+	static constexpr CommandRules takeoff[] = {Command(MAV_CMD_NAV_TAKEOFF).commandOnly(),
+						   Command(MAV_CMD_NAV_TAKEOFF).missionOnly()
+						  };
+	static_assert(!hasDuplicates(takeoff), "");
+	EXPECT_EQ(findRules(takeoff, MAV_CMD_NAV_TAKEOFF, Transport::CommandInt), &takeoff[0]);
+	EXPECT_EQ(findRules(takeoff, MAV_CMD_NAV_TAKEOFF, Transport::MissionItem), &takeoff[1]);
+
+	// but not two that both apply to mission items
+	static constexpr CommandRules takeoff_twice[] = {Command(MAV_CMD_NAV_TAKEOFF),
+						Command(MAV_CMD_NAV_TAKEOFF).missionOnly()
+						};
+	static_assert(hasDuplicates(takeoff_twice), "");
 }
 
 TEST(MavlinkCommandRulesTest, OneOf)
