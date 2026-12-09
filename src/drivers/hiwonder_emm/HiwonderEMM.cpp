@@ -39,9 +39,9 @@ ModuleBase::Descriptor HiwonderEMM::desc{
 	HiwonderEMM::print_usage,
 };
 
-HiwonderEMM::HiwonderEMM(int bus, uint8_t address) :
+HiwonderEMM::HiwonderEMM(int bus) :
 	OutputModuleInterface(MODULE_NAME, px4::wq_configurations::hp_default), I2C(DRV_MOTOR_DEVTYPE_HIWONDER_EMM,
-			MODULE_NAME, bus, address, 400000)
+			MODULE_NAME, bus, I2C_ADDR, 400000)
 {
 	_mixing_output.setAllMinValues(0);
 	_mixing_output.setAllMaxValues(255);
@@ -206,8 +206,8 @@ int HiwonderEMM::print_usage(const char *reason)
 
 I2C driver for the Hiwonder 4-Channel Encoder Motor Module (EMM), a small motor controller that drives up to
 four brushed DC motors with on-board encoder feedback. By default the driver probes every external I2C bus
-of the board (at address 0x34) and uses the first bus on which the EMM responds. Use `-b` to pin a specific
-bus and `-a` to override the address.
+of the board (at the fixed address 0x34) and uses the first bus on which the EMM responds. Use `-b` to pin a
+specific bus.
 
 To use this driver, the board configuration must include `CONFIG_DRIVERS_HIWONDER_EMM=y` so the driver is
 compiled into the firmware. At runtime, the driver is enabled by setting the `HIWONDER_EMM_EN` parameter to
@@ -220,7 +220,6 @@ The command to start this driver manually is: `$ hiwonder_emm start`
 	PRINT_MODULE_USAGE_NAME("hiwonder_emm", "driver");
 	PRINT_MODULE_USAGE_COMMAND_DESCR("start", "Start the task");
 	PRINT_MODULE_USAGE_PARAM_INT('b', -1, 1, 255, "I2C bus (default: scan all external buses)", true);
-	PRINT_MODULE_USAGE_PARAM_INT('a', 0x34, 0, 0x7f, "I2C address", true);
 	PRINT_MODULE_USAGE_DEFAULT_COMMANDS();
 
 	return 0;
@@ -244,20 +243,15 @@ int HiwonderEMM::custom_command(int argc, char **argv)
 int HiwonderEMM::task_spawn(int argc, char **argv)
 {
 	int bus = -1;
-	uint8_t address = I2C_ADDR;
 
 	int ch;
 	int myoptind = 1;
 	const char *myoptarg = nullptr;
 
-	while ((ch = px4_getopt(argc, argv, "b:a:", &myoptind, &myoptarg)) != EOF) {
+	while ((ch = px4_getopt(argc, argv, "b:", &myoptind, &myoptarg)) != EOF) {
 		switch (ch) {
 		case 'b':
 			bus = atoi(myoptarg);
-			break;
-
-		case 'a':
-			address = (uint8_t)strtol(myoptarg, nullptr, 0);
 			break;
 
 		default:
@@ -267,11 +261,11 @@ int HiwonderEMM::task_spawn(int argc, char **argv)
 	}
 
 	if (bus != -1) {
-		if (start_on_bus(bus, address) == PX4_OK) {
+		if (start_on_bus(bus) == PX4_OK) {
 			return PX4_OK;
 		}
 
-		PX4_ERR("no Hiwonder EMM found on I2C bus %d address 0x%.2x", bus, address);
+		PX4_ERR("no Hiwonder EMM found on I2C bus %d", bus);
 		return PX4_ERROR;
 	}
 
@@ -279,18 +273,18 @@ int HiwonderEMM::task_spawn(int argc, char **argv)
 	I2CBusIterator iterator(I2CBusIterator::FilterType::ExternalBus);
 
 	while (iterator.next()) {
-		if (start_on_bus(iterator.bus().bus, address) == PX4_OK) {
+		if (start_on_bus(iterator.bus().bus) == PX4_OK) {
 			return PX4_OK;
 		}
 	}
 
-	PX4_ERR("no Hiwonder EMM found on any external I2C bus (address 0x%.2x)", address);
+	PX4_ERR("no Hiwonder EMM found on any external I2C bus");
 	return PX4_ERROR;
 }
 
-int HiwonderEMM::start_on_bus(int bus, uint8_t address)
+int HiwonderEMM::start_on_bus(int bus)
 {
-	auto *instance = new HiwonderEMM(bus, address);
+	auto *instance = new HiwonderEMM(bus);
 
 	if (instance == nullptr) {
 		PX4_ERR("alloc failed");

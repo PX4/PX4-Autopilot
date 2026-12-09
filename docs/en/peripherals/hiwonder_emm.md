@@ -22,8 +22,8 @@ PX4 supports the board via the [`hiwonder_emm`](../modules/modules_driver#hiwond
 
 Connect the four motors (with their encoder leads) to channels `M1`–`M4` on the EMM and supply the motor driver from a battery suitable for the motors used.
 Wire the EMM's I2C bus (`SDA`, `SCL`, `GND`) to any external I2C port on the flight controller (for example `I2C A` on Pixhawk 4).
-On startup the driver probes all external I2C buses of the board at address `0x34` (the board default) and uses the first one on which the EMM responds.
-To pin a specific bus or address, start the driver manually with `hiwonder_emm start -b <bus> -a <address>`.
+On startup the driver probes all external I2C buses of the board at address `0x34` (fixed on the board) and uses the first one on which the EMM responds.
+To pin a specific bus, start the driver manually with `hiwonder_emm start -b <bus>`.
 
 ::: info
 The driver auto-detects the four channels but the motor type is selected in firmware.

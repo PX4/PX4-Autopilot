@@ -453,8 +453,8 @@ Source: [drivers/hiwonder_emm](https://github.com/PX4/PX4-Autopilot/tree/main/sr
 
 I2C driver for the Hiwonder 4-Channel Encoder Motor Module (EMM), a small motor controller that drives up to
 four brushed DC motors with on-board encoder feedback. By default the driver probes every external I2C bus
-of the board (at address 0x34) and uses the first bus on which the EMM responds. Use `-b` to pin a specific
-bus and `-a` to override the address.
+of the board (at the fixed address 0x34) and uses the first bus on which the EMM responds. Use `-b` to pin a
+specific bus.
 
 To use this driver, the board configuration must include `CONFIG_DRIVERS_HIWONDER_EMM=y` so the driver is
 compiled into the firmware. At runtime, the driver is enabled by setting the `HIWONDER_EMM_EN` parameter to
@@ -471,8 +471,6 @@ hiwonder_emm <command> [arguments...]
    start         Start the task
      [-b <val>]  I2C bus (default: scan all external buses)
                  default: -1
-     [-a <val>]  I2C address
-                 default: 52
 
    stop
 

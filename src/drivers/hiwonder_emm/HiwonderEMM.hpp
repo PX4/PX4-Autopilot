@@ -76,7 +76,7 @@ class HiwonderEMM : public ModuleBase, public OutputModuleInterface, public devi
 public:
 	static Descriptor desc;
 
-	HiwonderEMM(int bus, uint8_t address);
+	explicit HiwonderEMM(int bus);
 	~HiwonderEMM() override = default;
 
 	// I2C
@@ -100,7 +100,7 @@ private:
 	 * @brief Create and initialize a driver instance on the given I2C bus.
 	 * @return PX4_OK if the EMM was found and the driver is running, PX4_ERROR otherwise.
 	 */
-	static int start_on_bus(int bus, uint8_t address);
+	static int start_on_bus(int bus);
 
 	MixingOutput _mixing_output {
 		"EMM",
