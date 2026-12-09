@@ -77,7 +77,7 @@ public:
 		param_reset(param_find("FD_ACT_EN"));
 		param_reset(param_find("COM_SPOOLUP_TIME"));
 		param_reset(param_find("MOTFAIL_UND_TIME"));
-		param_reset(param_find("CBRK_SUPPLY_CHK"));
+		param_reset(param_find("CBRK_BAT_CHK"));
 
 		_battery_status_pub.publish(battery_status_s{}); // the topic outlives the test: leave no required battery behind
 	}
@@ -524,11 +524,11 @@ TEST_F(EscChecksTest, MotorStuckClearedDisarmedWithRequiredBatteryMissing)
 	EXPECT_FALSE(_failsafe_flags.fd_motor_stuck_failure);
 }
 
-// CBRK_SUPPLY_CHK stops the battery check from reporting the missing battery, so the ESC checks must still block arming
-TEST_F(EscChecksTest, EscOfflineReportedWithSupplyCheckBreaker)
+// CBRK_BAT_CHK stops the battery check from reporting the missing battery, so the ESC checks must still block arming
+TEST_F(EscChecksTest, EscOfflineReportedWithBatteryCheckBreaker)
 {
-	const int32_t cbrk_supply_chk = CBRK_SUPPLY_CHK_KEY;
-	param_set_no_notification(param_find("CBRK_SUPPLY_CHK"), &cbrk_supply_chk);
+	const int32_t cbrk_bat_chk = CBRK_BAT_CHK_KEY;
+	param_set_no_notification(param_find("CBRK_BAT_CHK"), &cbrk_bat_chk);
 	publishBattery(true, false);
 	publishWithStaleEsc(2, EscChecks::ESC_OFFLINE_TIMEOUT_US + 50_ms);
 	runCheck();
