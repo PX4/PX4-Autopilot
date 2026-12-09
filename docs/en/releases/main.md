@@ -127,6 +127,11 @@ Please continue reading for [upgrade instructions](#upgrade-guide).
 - **Arming without a rally point is denied again when [RTL_TYPE](../advanced_config/parameter_reference.md#RTL_TYPE) is `5`.**
   PX4 v1.18 only warned.
   The new [COM_ARM_RTL_REQ](../advanced_config/parameter_reference.md#COM_ARM_RTL_REQ) sets the behaviour: `1` (the default) denies arming, `0` only warns as v1.18 did.
+- **Battery checks have their own circuit breaker.**
+  [CBRK_SUPPLY_CHK](../advanced_config/parameter_reference.md#CBRK_SUPPLY_CHK) now disables only the flight controller power supply checks, and the new [CBRK_BAT_CHK](../advanced_config/parameter_reference.md#CBRK_BAT_CHK) disables the battery warnings, arming checks and failsafes.
+  If you set `CBRK_SUPPLY_CHK` to arm with a missing or faulty battery, set `CBRK_BAT_CHK` to `284953` instead.
+  Flight controllers that can't sense their power supply now skip those checks, so they no longer set `CBRK_SUPPLY_CHK` by default and now give battery warnings and trigger battery failsafes.
+  On these flight controllers, check the [battery setup](../config/battery.md) and [battery failsafe](../config/safety.md#battery-failsafes) settings before flying. ([PX4-Autopilot#30282](https://github.com/PX4/PX4-Autopilot/pull/30282))
 
 ## Other changes
 
