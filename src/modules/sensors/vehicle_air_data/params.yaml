@@ -26,8 +26,8 @@ parameters:
         short: Outside air temperature source
         long: |-
           Source of the outside air temperature that scales baro altitude changes from the takeoff
-          level. The source must measure the outside air. A reading warmer than the outside air
-          makes the baro over-read climbs.
+          level and sets the air density. The source must measure the outside air. A reading
+          warmer than the outside air makes the baro over-read climbs.
       type: enum
       values:
         0: Disabled

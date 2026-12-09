@@ -356,7 +356,7 @@ void VehicleAirData::Run()
 						const float temperature_baro = _temperature_sum[instance] / _data_sum_count[instance];
 						TemperatureSource temperature_source = _calibration[instance].external() ? TemperatureSource::EXTERNAL_BARO :
 										       TemperatureSource::DEFAULT_TEMP;
-						const float ambient_temperature = AirTemperatureUpdate(temperature_baro, temperature_source, time_now_us);
+						float ambient_temperature = AirTemperatureUpdate(temperature_baro, temperature_source, time_now_us);
 
 						const float pressure_sealevel_pa = _param_sens_baro_qnh.get() * 100.f;
 						float altitude = getAltitudeFromPressure(pressure_pa, pressure_sealevel_pa);
@@ -367,8 +367,14 @@ void VehicleAirData::Run()
 							// ratio of measured pressures, the calibration offset would scale it
 							const float offset = _calibration[instance].offset();
 							const float pressure_ratio = (pressure_pa + offset) / (_pressure_takeoff[instance] + offset);
-							altitude = getAltitudeFromPressure(_pressure_takeoff[instance], pressure_sealevel_pa)
-								   + temperature_takeoff / kTempGradient * (powf(pressure_ratio, -kTempGradient * kAirGasConstant / CONSTANTS_ONE_G) - 1.f);
+							const float height_above_takeoff = temperature_takeoff / kTempGradient
+											   * (powf(pressure_ratio, -kTempGradient * kAirGasConstant / CONSTANTS_ONE_G) - 1.f);
+							altitude = getAltitudeFromPressure(_pressure_takeoff[instance], pressure_sealevel_pa) + height_above_takeoff;
+
+							// the same air column also gives the air density
+							ambient_temperature = math::constrain(_outside_air_temperature + kTempGradient * height_above_takeoff,
+											      TEMPERATURE_MIN_CELSIUS, TEMPERATURE_MAX_CELSIUS);
+							temperature_source = TemperatureSource::OUTSIDE_AIR;
 						}
 
 						// calculate air density
