@@ -38,7 +38,7 @@ The vehicle setup consists of:
   - [Raspberry Pi camera](https://www.raspberrypi.org/products/camera-module-v2/) connected via CSI.
   - [Logitech camera C920](https://support.logi.com/hc/en-us/articles/360024326953-Getting-started-HD-Pro-Webcam-C920) connected via USB
 
-- WiFi module [ALPHA AWUS036ACH](https://www.alfa.com.tw/products/awus036ach_1?variant=40319795789896) or any other **RTL8812au** card.
+- WiFi module [Alfa AWUS036ACH](https://www.alfa.com.tw/products/awus036ach_1?variant=40319795789896) or any other **RTL8812au** card.
 
 ### Ground Station
 
@@ -47,12 +47,12 @@ The vehicle setup consists of:
   - Any Linux computer with a USB port (tested on Ubuntu 18.04 x86-64)
   - A computer with any OS running QGround control and Raspberry PI connected via Ethernet (RPi provides the wifi connection).
 
-- WiFi module [ALPHA AWUS036ACH](https://www.alfa.com.tw/products/awus036ach_1?variant=40319795789896) or any other **RTL8812au** card.
+- WiFi module [Alfa AWUS036ACH](https://www.alfa.com.tw/products/awus036ach_1?variant=40319795789896) or any other **RTL8812au** card.
   See [WFB-ng wiki > WiFi hardware](https://github.com/svpcom/wfb-ng/wiki/WiFi-hardware) for more information on supported modules.
 
 ## Hardware Modification
 
-Alpha AWUS036ACH is a medium power card that uses a lot of current while transmitting.
+Alfa AWUS036ACH is a medium power card that uses a lot of current while transmitting.
 If you power it from ordinary USB2 it will reset the port on most **ARM boards**.
 If you connect it to **USB3** port via **native USB3 cable** to a **Linux laptop** you can use it without modification.
 
@@ -160,7 +160,7 @@ But to get RTP stream you need a video encoder (which encodes raw data from came
   It supports h264 and h265 but you need to setup it yourself according to [Setup HOWTO](https://github.com/svpcom/wfb-ng/wiki/Setup-HOWTO)
 - IP camera boards running [OpenIPC](https://github.com/OpenIPC/firmware) FPV firmware.
   These include WFB-ng and a hardware h264/h265 encoder, so no separate companion computer is needed on the vehicle.
-  See the [OpenIPC WFB-ng quick start](https://docs.openipc.org/use-cases/fpv/wfb-ng/quick-start/) and [mavfwd](https://docs.openipc.org/use-cases/fpv/wfb-ng/mavfwd/) for forwarding MAVLink from the flight controller UART over the same link.
+  See the [OpenIPC WFB-ng quick start](https://docs.openipc.org/use-cases/fpv/wfb-ng/quick-start/) for setup, and [mavfwd](https://docs.openipc.org/use-cases/fpv/wfb-ng/mavfwd/) for forwarding MAVLink from the flight controller UART over the same link.
 
 You can use any other Linux ARM board, but you need to use an Ethernet or USB camera with built-in hardware video codecs (such as Logitech C920).
 
