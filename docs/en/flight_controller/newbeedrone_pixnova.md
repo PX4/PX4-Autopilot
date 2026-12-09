@@ -198,7 +198,8 @@ See [Companion Computers](../companion_computer/index.md) for companion computer
 
 ## SD Card (Optional) {#sd_card}
 
-The PixNova has a microSD card slot, used for [flight logging](../dev_log/logging.md).
+The microSD card slot is on the side of the FMU module above the `PPM RC` and `AD&IO` connectors (see [Pinouts](#pinouts)).
+It is used for [flight logging](../dev_log/logging.md).
 Parameters are stored in FRAM, so the card isn't needed to save them.
 For information about choosing and using an SD card see [SD Cards (Removable Memory)](../getting_started/px4_basic_concepts.md#sd-cards-removable-memory).
 
