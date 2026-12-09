@@ -61,7 +61,7 @@ This flight controller is [manufacturer supported](../flight_controller/autopilo
 
 ### Electrical Data {#electrical_data}
 
-- **Input voltage:** 5V nominal, from 2 redundant power module inputs (`POWER1`, `POWER2`) or USB
+- **Input voltage:** 5.1V to 5.4V recommended at `POWER1` and `POWER2`, or 5V nominal via USB
 - **Current draw:** 505mA at 5.2V (309mA main system, 196mA heater)
 - **Power monitoring:** 2 digital power inputs; an INA226, INA228 or INA238 is detected automatically
 - **Servo rail:** requires a separate actuator supply (see [Voltage Ratings](#voltage_ratings))
@@ -161,13 +161,16 @@ Apply the actuator supply voltage only to the PWM/servo rail power pins.
 
 ## Voltage Ratings {#voltage_ratings}
 
-| Input                | Normal Supply                                 |
-| -------------------- | --------------------------------------------- |
-| `POWER1` / `POWER2`  | Regulated 5V nominal                          |
-| USB                  | 4.75V to 5.25V (5V nominal)                   |
-| PWM/servo power rail | Separate supply rated for the rail and servos |
+| Input                | Recommended Supply          | Absolute Maximum |
+| -------------------- | --------------------------- | ---------------- |
+| `POWER1` / `POWER2`  | 5.1V to 5.4V                | 5.85V            |
+| USB                  | 4.75V to 5.25V (5V nominal) | —                |
+| PWM/servo power rail | 0V to 36V                   | 36V              |
 
 The baseboard switches away from a power module input below 3.81V or above 5.85V.
+
+The PWM/servo rail rating applies to the baseboard.
+Choose a separate supply within the voltage ratings of all servos and other devices connected to the rail.
 
 The 100kΩ/10kΩ resistive divider has a 0V to 36V sensing range on the PWM/servo rail.
 The standard PX4IO v2 firmware scales the ADC reading to a full-scale value of about 9.9V, so its telemetry cannot be used to verify the actual rail voltage on this board.
