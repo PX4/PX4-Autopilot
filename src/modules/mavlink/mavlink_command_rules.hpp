@@ -54,16 +54,22 @@
  * frames it accepts, and a rule for each param it uses. Params without a
  * rule are unused and must be unset (NaN or 0).
  *
- * A module lists its commands in a file given as MAVLINK_COMMANDS to
- * px4_add_module(), one MAVLINK_COMMAND() each, for example:
+ * A module lists its commands in a header given as MAVLINK_COMMANDS to
+ * px4_add_module(), in the namespace named like the module's MAIN, e.g.:
  *
- *	MAVLINK_COMMAND(Command(MAV_CMD_DO_REPOSITION).commandOnly()
- *			.frames(MAV_FRAME_GLOBAL, MAV_FRAME_GLOBAL_RELATIVE_ALT, MAV_FRAME_GLOBAL_TERRAIN_ALT)
- *			.param(1, Number().optional().min(-1.f))
- *			.param(7, Number().optional().greaterThan(0.f, MAV_FRAME_GLOBAL_TERRAIN_ALT)))
+ *	namespace mavlink_command_rules::navigator
+ *	{
+ *	inline constexpr CommandRules kCommands[] = {
+ *		Command(MAV_CMD_DO_REPOSITION).commandOnly()
+ *		.frames(MAV_FRAME_GLOBAL, MAV_FRAME_GLOBAL_RELATIVE_ALT, MAV_FRAME_GLOBAL_TERRAIN_ALT)
+ *		.param(1, Number().optional().min(-1.f))
+ *		.param(7, Number().optional().greaterThan(0.f, MAV_FRAME_GLOBAL_TERRAIN_ALT)),
+ *	};
+ *	}
  *
- * The build collects the files of all modules in the build into one table,
- * declared_commands(), that mavlink checks every command against.
+ * Only mavlink includes it, so the module does not depend on the MAVLink
+ * headers. The build collects the headers of the modules in the build into
+ * declaredRules(), that mavlink checks every command against.
  *
  * Checks that depend on the vehicle state (home set, terrain estimate, ...)
  * stay in the module that executes the command.
@@ -362,38 +368,79 @@ inline Result validate(const CommandRules &rules, const Input &input)
 	return result;
 }
 
-/** The rules of command in table that apply to how it arrived, or nullptr if there are none. */
+/** The rules one module declares. */
+struct DeclaredCommands {
+	const CommandRules *rules;
+	size_t count;
+};
+
 template<size_t N>
-const CommandRules *findRules(const CommandRules(&table)[N], uint16_t command, Transport transport)
+constexpr DeclaredCommands declared(const CommandRules(&rules)[N])
 {
-	for (const CommandRules &rules : table) {
-		if (rules.command == command
-		    && (transport == Transport::MissionItem ? rules.as_mission_item : rules.as_command)) {
-			return &rules;
+	return DeclaredCommands{rules, N};
+}
+
+constexpr bool appliesTo(const CommandRules &rules, Transport transport)
+{
+	return transport == Transport::MissionItem ? rules.as_mission_item : rules.as_command;
+}
+
+/** The rules of command that apply to how it arrived, or nullptr if there are none. */
+template<size_t M>
+const CommandRules *findRules(const DeclaredCommands(&modules)[M], uint16_t command, Transport transport)
+{
+	for (const DeclaredCommands &module : modules) {
+		for (size_t i = 0; i < module.count; ++i) {
+			if (module.rules[i].command == command && appliesTo(module.rules[i], transport)) {
+				return &module.rules[i];
+			}
 		}
 	}
 
 	return nullptr;
 }
 
+template<size_t N>
+const CommandRules *findRules(const CommandRules(&rules)[N], uint16_t command, Transport transport)
+{
+	const DeclaredCommands modules[] {declared(rules)};
+	return findRules(modules, command, transport);
+}
+
+constexpr bool overlap(const CommandRules &a, const CommandRules &b)
+{
+	return a.command == b.command
+	       && ((a.as_command && b.as_command) || (a.as_mission_item && b.as_mission_item));
+}
+
 /**
  * True if two declarations of a command both apply to commands, or both to mission items.
  * A command may have one declaration for each, e.g. from commander and navigator.
  */
-template<size_t N>
-constexpr bool hasDuplicates(const CommandRules(&table)[N])
+template<size_t M>
+constexpr bool hasDuplicates(const DeclaredCommands(&modules)[M])
 {
-	for (size_t i = 0; i < N; ++i) {
-		for (size_t j = i + 1; j < N; ++j) {
-			if (table[i].command == table[j].command
-			    && ((table[i].as_command && table[j].as_command)
-				|| (table[i].as_mission_item && table[j].as_mission_item))) {
-				return true;
+	for (size_t m = 0; m < M; ++m) {
+		for (size_t i = 0; i < modules[m].count; ++i) {
+			// against the rest of this module and all later modules
+			for (size_t n = m; n < M; ++n) {
+				for (size_t j = (n == m) ? i + 1 : 0; j < modules[n].count; ++j) {
+					if (overlap(modules[m].rules[i], modules[n].rules[j])) {
+						return true;
+					}
+				}
 			}
 		}
 	}
 
 	return false;
+}
+
+template<size_t N>
+constexpr bool hasDuplicates(const CommandRules(&rules)[N])
+{
+	const DeclaredCommands modules[] {declared(rules)};
+	return hasDuplicates(modules);
 }
 
 /** Short text for a param problem, for the message to the user. */

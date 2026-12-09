@@ -260,3 +260,24 @@ TEST(MavlinkCommandRulesTest, OneOf)
 
 	EXPECT_EQ(validate(rules, commandLong(0., 5.5, 0., 0., 0., 0., 0.)).problem, ParamProblem::NotInteger);
 }
+
+namespace
+{
+constexpr CommandRules kModuleA[] = {Command(MAV_CMD_DO_SET_MODE).commandOnly(), Command(MAV_CMD_NAV_TAKEOFF).commandOnly()};
+constexpr CommandRules kModuleB[] = {Command(MAV_CMD_NAV_TAKEOFF).missionOnly()};
+constexpr CommandRules kModuleC[] = {Command(MAV_CMD_DO_GRIPPER), Command(MAV_CMD_DO_SET_MODE)};
+} // namespace
+
+TEST(MavlinkCommandRulesTest, DeclaredByModules)
+{
+	static constexpr DeclaredCommands modules[] = {declared(kModuleA), declared(kModuleB)};
+	static_assert(!hasDuplicates(modules), "");
+
+	// DO_SET_MODE for commands in two modules
+	static constexpr DeclaredCommands clash[] = {declared(kModuleA), declared(kModuleB), declared(kModuleC)};
+	static_assert(hasDuplicates(clash), "");
+
+	EXPECT_EQ(findRules(modules, MAV_CMD_NAV_TAKEOFF, Transport::CommandLong), &kModuleA[1]);
+	EXPECT_EQ(findRules(modules, MAV_CMD_NAV_TAKEOFF, Transport::MissionItem), &kModuleB[0]);
+	EXPECT_EQ(findRules(modules, MAV_CMD_DO_GRIPPER, Transport::MissionItem), nullptr);
+}

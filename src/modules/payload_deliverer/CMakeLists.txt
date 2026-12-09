@@ -39,7 +39,7 @@ px4_add_module(
 	MODULE_CONFIG
 		module.yaml
 	MAVLINK_COMMANDS
-		mavlink_commands.inc
+		mavlink_commands.hpp
 	COMPILE_FLAGS
 		#-DDEBUG_BUILD
 	DEPENDS

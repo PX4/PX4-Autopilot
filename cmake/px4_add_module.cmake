@@ -48,7 +48,7 @@ include(px4_list_make_absolute)
 #			[ DEPENDS <string> ]
 #			[ SRCS <list> ]
 #			[ MODULE_CONFIG <list> ]
-#			[ MAVLINK_COMMANDS <list> ]
+#			[ MAVLINK_COMMANDS <header> ]
 #			[ EXTERNAL ]
 #			[ DYNAMIC ]
 #			)
@@ -63,7 +63,8 @@ include(px4_list_make_absolute)
 #		LINK_FLAGS		: link flags
 #		SRCS			: source files
 #		MODULE_CONFIG		: yaml config file(s)
-#		MAVLINK_COMMANDS	: MAV_CMD rules the module declares for mavlink to check (see mavlink_command_rules.hpp)
+#		MAVLINK_COMMANDS	: header with the MAV_CMD rules the module declares for mavlink to check,
+#					  as mavlink_command_rules::<MAIN>::kCommands (see mavlink_command_rules.hpp)
 #		INCLUDES		: include directories
 #		DEPENDS			: targets which this module depends on
 #		EXTERNAL		: flag to indicate that this module is out-of-tree
@@ -87,8 +88,8 @@ function(px4_add_module)
 
 	px4_parse_function_args(
 		NAME px4_add_module
-		ONE_VALUE MODULE MAIN STACK_MAIN STACK_MAX PRIORITY
-		MULTI_VALUE COMPILE_FLAGS LINK_FLAGS SRCS INCLUDES DEPENDS MODULE_CONFIG MAVLINK_COMMANDS
+		ONE_VALUE MODULE MAIN STACK_MAIN STACK_MAX PRIORITY MAVLINK_COMMANDS
+		MULTI_VALUE COMPILE_FLAGS LINK_FLAGS SRCS INCLUDES DEPENDS MODULE_CONFIG
 		OPTIONS EXTERNAL DYNAMIC UNITY_BUILD
 		REQUIRED MODULE MAIN
 		ARGN ${ARGN})
@@ -259,7 +260,8 @@ function(px4_add_module)
 		endforeach()
 	endif()
 
-	foreach(mavlink_commands ${MAVLINK_COMMANDS})
-		set_property(GLOBAL APPEND PROPERTY PX4_MAVLINK_COMMAND_FILES ${CMAKE_CURRENT_SOURCE_DIR}/${mavlink_commands})
-	endforeach()
+	if(MAVLINK_COMMANDS)
+		set_property(GLOBAL APPEND PROPERTY PX4_MAVLINK_COMMAND_FILES ${CMAKE_CURRENT_SOURCE_DIR}/${MAVLINK_COMMANDS})
+		set_property(GLOBAL APPEND PROPERTY PX4_MAVLINK_COMMAND_MODULES ${MAIN})
+	endif()
 endfunction()

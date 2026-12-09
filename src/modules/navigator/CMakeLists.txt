@@ -138,7 +138,7 @@ px4_add_module(
 	MODULE_CONFIG
 		${NAVIGATOR_MODULE_CONFIG}
 	MAVLINK_COMMANDS
-		mavlink_commands.inc
+		mavlink_commands.hpp
 	DEPENDS
 		${NAVIGATOR_DEPENDS}
 	)
