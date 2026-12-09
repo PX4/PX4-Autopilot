@@ -716,9 +716,9 @@ TEST_F(MulticopterPositionControlTest, SpoolupIsHonoredWhenTakeoffFollowsArmingI
 	EXPECT_EQ(run_cycle(armed_at + spoolup_time), takeoff_status_s::TAKEOFF_STATE_RAMPUP);
 }
 
-// The motors are locked until the throw, so a throw launch has no spoolup to wait out and the
-// takeoff handling only follows the land detector.
-TEST_F(MulticopterPositionControlTest, ThrowLaunchFliesOnceAirborneWithoutSpoolup)
+// A throw usually comes soon after arming, so once the land detector reports the vehicle
+// airborne the takeoff handling goes to flight without waiting out the spoolup.
+TEST_F(MulticopterPositionControlTest, ThrowLaunchFliesOnceAirborneBeforeSpoolupEnds)
 {
 	uORB::Publication<vehicle_control_mode_s> control_mode_pub{ORB_ID(vehicle_control_mode)};
 	uORB::Publication<vehicle_land_detected_s> land_detected_pub{ORB_ID(vehicle_land_detected)};
@@ -766,8 +766,8 @@ TEST_F(MulticopterPositionControlTest, ThrowLaunchFliesOnceAirborneWithoutSpoolu
 	land_detected.landed = true;
 	land_detected_pub.publish(land_detected);
 
-	// THEN: no spoolup, but no thrust either until the throw
-	EXPECT_EQ(run_cycle(armed_at), takeoff_status_s::TAKEOFF_STATE_READY_FOR_TAKEOFF);
+	// THEN: no thrust until the throw
+	EXPECT_EQ(run_cycle(armed_at), takeoff_status_s::TAKEOFF_STATE_SPOOLUP);
 
 	// WHEN: thrown, the land detector reports airborne
 	land_detected.timestamp = armed_at + 100_ms;
@@ -779,4 +779,91 @@ TEST_F(MulticopterPositionControlTest, ThrowLaunchFliesOnceAirborneWithoutSpoolu
 
 	int32_t throw_disabled = 0;
 	param_set(throw_param, &throw_disabled);
+}
+
+// Lifting off in Acro before the spoolup time passed and then switching to an altitude-controlled
+// mode with a centered stick must keep flying. Holding the state in spoolup would replace the
+// setpoint with the no-thrust command, and with want_takeoff false it would stay there after the
+// spoolup time passed too.
+TEST_F(MulticopterPositionControlTest, AcroLiftoffBeforeSpoolupKeepsFlyingInAltitudeControl)
+{
+	uORB::Publication<vehicle_control_mode_s> control_mode_pub{ORB_ID(vehicle_control_mode)};
+	uORB::Publication<vehicle_land_detected_s> land_detected_pub{ORB_ID(vehicle_land_detected)};
+	uORB::Publication<vehicle_local_position_s> local_position_pub{ORB_ID(vehicle_local_position)};
+	uORB::Publication<trajectory_setpoint_s> setpoint_pub{ORB_ID(trajectory_setpoint)};
+	uORB::Publication<vehicle_constraints_s> constraints_pub{ORB_ID(vehicle_constraints)};
+	uORB::Subscription takeoff_status_sub{ORB_ID(takeoff_status)};
+
+	param_control_autosave(false);
+	const param_t throw_param = param_find("COM_THROW_EN");
+	ASSERT_NE(throw_param, PARAM_INVALID);
+	int32_t throw_disabled = 0;
+	ASSERT_EQ(param_set(throw_param, &throw_disabled), PX4_OK);
+
+	float spoolup_time_s = 0.f;
+	ASSERT_EQ(param_get(param_find("COM_SPOOLUP_TIME"), &spoolup_time_s), PX4_OK);
+	ASSERT_GT(spoolup_time_s, 0.5f);
+	const hrt_abstime spoolup_time = static_cast<hrt_abstime>(spoolup_time_s * 1e6f);
+
+	const hrt_abstime armed_at = hrt_absolute_time();
+
+	const auto run_cycle = [&](hrt_abstime sample_time) {
+		vehicle_local_position_s local_position = makeFlyingLocalPosition();
+		local_position.timestamp = sample_time;
+		local_position.timestamp_sample = sample_time;
+		local_position_pub.publish(local_position);
+		MulticopterPositionControlTestPeer::runOnce(*_controller);
+
+		takeoff_status_s takeoff_status{};
+		takeoff_status_sub.copy(&takeoff_status);
+		return takeoff_status.takeoff_state;
+	};
+
+	// GIVEN: armed on the ground in Acro
+	vehicle_land_detected_s land_detected{};
+	land_detected.timestamp = armed_at;
+	land_detected.landed = true;
+	land_detected_pub.publish(land_detected);
+
+	vehicle_control_mode_s control_mode{};
+	control_mode.timestamp = armed_at;
+	control_mode.flag_armed = true;
+	control_mode.flag_control_rates_enabled = true;
+	control_mode_pub.publish(control_mode);
+
+	EXPECT_EQ(run_cycle(armed_at), takeoff_status_s::TAKEOFF_STATE_SPOOLUP);
+
+	// WHEN: it lifts off before the spoolup time passed
+	const hrt_abstime liftoff_at = armed_at + spoolup_time / 4;
+	land_detected.timestamp = liftoff_at;
+	land_detected.landed = false;
+	land_detected_pub.publish(land_detected);
+
+	EXPECT_EQ(run_cycle(liftoff_at), takeoff_status_s::TAKEOFF_STATE_FLIGHT);
+
+	// AND: switches to an altitude-controlled mode with a centered stick, still within the spoolup time
+	const hrt_abstime switch_at = armed_at + spoolup_time / 2;
+
+	control_mode.timestamp = switch_at;
+	control_mode.flag_multicopter_position_control_enabled = true;
+	control_mode.flag_control_altitude_enabled = true;
+	control_mode.flag_control_climb_rate_enabled = true;
+	control_mode.flag_control_attitude_enabled = true;
+	control_mode_pub.publish(control_mode);
+
+	vehicle_constraints_s constraints{};
+	constraints.timestamp = switch_at;
+	constraints.speed_up = 1.f;
+	constraints.speed_down = 1.f;
+	constraints.want_takeoff = false;
+	constraints_pub.publish(constraints);
+
+	trajectory_setpoint_s setpoint = PositionControl::empty_trajectory_setpoint;
+	setpoint.timestamp = switch_at;
+	setpoint.velocity[2] = 0.f;
+	setpoint_pub.publish(setpoint);
+
+	// THEN: it keeps flying, also after the spoolup time passed
+	EXPECT_EQ(run_cycle(switch_at), takeoff_status_s::TAKEOFF_STATE_FLIGHT);
+	EXPECT_EQ(run_cycle(armed_at + spoolup_time + 100_ms), takeoff_status_s::TAKEOFF_STATE_FLIGHT);
 }

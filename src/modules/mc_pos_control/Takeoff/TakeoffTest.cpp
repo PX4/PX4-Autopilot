@@ -106,33 +106,21 @@ TEST(TakeoffTest, SkipTakeoffWaitsForSpoolupAndSkipsRampOnceAirborne)
 	EXPECT_EQ(takeoff.getTakeoffState(), TakeoffState::ready_for_takeoff);
 }
 
-TEST(TakeoffTest, SkipTakeoffDoesNotSkipSpoolupWhenAirborne)
+TEST(TakeoffTest, SkipTakeoffSkipsSpoolupOnceAirborne)
 {
 	TakeoffHandling takeoff;
 	takeoff.setSpoolupTime(1.f);
 	takeoff.setTakeoffRampTime(2.f);
 
-	// airborne before the spoolup time passed, e.g. throttle up right after arming in manual
-	takeoff.updateTakeoffState(true, false, false, 1.f, true, 0);
-	EXPECT_EQ(takeoff.getTakeoffState(), TakeoffState::spoolup);
-
-	takeoff.updateTakeoffState(true, false, false, 1.f, true, 500_ms);
-	EXPECT_EQ(takeoff.getTakeoffState(), TakeoffState::spoolup);
-
-	takeoff.updateTakeoffState(true, false, false, 1.f, true, 1_s);
-	EXPECT_EQ(takeoff.getTakeoffState(), TakeoffState::flight);
-}
-
-TEST(TakeoffTest, SkipTakeoffWithoutSpoolupTimeFliesOnceAirborne)
-{
-	// throw launch: no spoolup time, the land detector decides
-	TakeoffHandling takeoff;
-	takeoff.setSpoolupTime(0.f);
-	takeoff.setTakeoffRampTime(2.f);
-
+	// armed and landed: spooling up
 	takeoff.updateTakeoffState(true, true, false, 1.f, true, 0);
-	EXPECT_EQ(takeoff.getTakeoffState(), TakeoffState::ready_for_takeoff);
+	EXPECT_EQ(takeoff.getTakeoffState(), TakeoffState::spoolup);
 
-	takeoff.updateTakeoffState(true, false, false, 1.f, true, 10_ms);
+	// airborne before the spoolup time passed, e.g. throttle up right after arming in Acro
+	takeoff.updateTakeoffState(true, false, false, 1.f, true, 500_ms);
+	EXPECT_EQ(takeoff.getTakeoffState(), TakeoffState::flight);
+
+	// and it stays in flight once the spoolup time passed
+	takeoff.updateTakeoffState(true, false, false, 1.f, true, 1500_ms);
 	EXPECT_EQ(takeoff.getTakeoffState(), TakeoffState::flight);
 }

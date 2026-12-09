@@ -61,7 +61,7 @@ void TakeoffHandling::updateTakeoffState(const bool armed, const bool landed, co
 
 	// FALLTHROUGH
 	case TakeoffState::spoolup:
-		if (_spoolup_time_hysteresis.get_state()) {
+		if (_spoolup_time_hysteresis.get_state() || (skip_takeoff && !landed)) {
 			_takeoff_state = TakeoffState::ready_for_takeoff;
 
 		} else {
