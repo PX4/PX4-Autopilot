@@ -73,7 +73,7 @@ Airframes with more than two frequency noise spikes typically clean the first tw
 
 Dynamic notch filters use ESC RPM feedback and/or the onboard FFT analysis.
 The ESC RPM feedback is used to track the rotation frequency of each motor and its harmonics, while the FFT analysis can be used to track a frequency of another vibration source, such as a fuel engine.
-The blade pass frequency is the harmonic equal to the number of propeller blades, so `IMU_GYRO_DNF_HMC` must be at least the number of blades to filter it.
+The blade pass frequency is the Nth harmonic for an N-blade propeller, so `IMU_GYRO_DNF_HMC` must be at least N to filter it.
 
 ESC RPM feedback requires ESCs that report RPM, such as DShot ESCs with [bidirectional DShot](../peripherals/dshot.md#bidirectional-dshot-telemetry) or [serial telemetry](../peripherals/dshot.md#esc-telemetry), or [DroneCAN ESCs](../dronecan/escs.md).
 Use bidirectional DShot where the flight controller and ESC support it, because serial telemetry is polled one ESC at a time.
