@@ -90,6 +90,7 @@ struct ParamRule {
 	float min_value{-kInfinity}; ///< inclusive
 	float max_value{kInfinity};  ///< inclusive
 	uint32_t allowed_bits{0};    ///< if not 0: an integer with only these bits set
+	uint32_t allowed_values{0};  ///< if not 0: bit n set means the value n is allowed (n < 32)
 	float greater_than_value{-kInfinity};      ///< exclusive lower bound, applied in greater_than_frame only
 	uint8_t greater_than_frame{kAnyFrame};
 
@@ -103,6 +104,15 @@ struct ParamRule {
 	{
 		ParamRule r = integer();
 		r.allowed_bits = bits;
+		return r;
+	}
+
+	/** One of the given values, each below 32, e.g. an enum. */
+	template<typename... Values>
+	constexpr ParamRule oneOf(Values... values) const
+	{
+		ParamRule r = integer();
+		r.allowed_values |= ((1u << static_cast<uint32_t>(values)) | ...);
 		return r;
 	}
 
@@ -212,6 +222,7 @@ enum class ParamProblem : uint8_t {
 	BelowMin,
 	AboveMax,
 	InvalidBits,
+	NotAllowed,    ///< not one of the allowed values
 	NotGreaterThan,
 };
 
@@ -279,6 +290,12 @@ inline ParamProblem checkParam(const ParamRule &rule, double value, uint8_t fram
 		if (value < 0.0 || value > static_cast<double>(UINT32_MAX)
 		    || (static_cast<uint32_t>(value) & ~rule.allowed_bits) != 0) {
 			return ParamProblem::InvalidBits;
+		}
+	}
+
+	if (rule.allowed_values != 0) {
+		if (value < 0.0 || value >= 32.0 || (rule.allowed_values & (1u << static_cast<uint32_t>(value))) == 0) {
+			return ParamProblem::NotAllowed;
 		}
 	}
 
@@ -380,6 +397,8 @@ inline const char *describe(ParamProblem problem)
 	case ParamProblem::AboveMax: return "is too large";
 
 	case ParamProblem::InvalidBits: return "has invalid flags";
+
+	case ParamProblem::NotAllowed: return "has an unsupported value";
 
 	case ParamProblem::NotGreaterThan: return "is too small for this frame";
 	}

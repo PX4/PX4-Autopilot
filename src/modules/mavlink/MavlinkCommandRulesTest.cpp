@@ -228,3 +228,19 @@ TEST(MavlinkCommandRulesTest, FindRules)
 	EXPECT_EQ(findRules(table, MAV_CMD_DO_SET_MODE), &table[1]);
 	EXPECT_EQ(findRules(table, MAV_CMD_NAV_TAKEOFF), nullptr);
 }
+
+TEST(MavlinkCommandRulesTest, OneOf)
+{
+	constexpr CommandRules rules = Command(MAV_CMD_DO_CHANGE_ALTITUDE)
+				       .param(2, Number().oneOf(MAV_FRAME_GLOBAL, MAV_FRAME_GLOBAL_INT));
+
+	for (const double value : {0., 5.}) {
+		EXPECT_TRUE(validate(rules, commandLong(0., value, 0., 0., 0., 0., 0.)).ok()) << value;
+	}
+
+	for (const double value : {3., 6., -1., 32., 1e9}) {
+		EXPECT_EQ(validate(rules, commandLong(0., value, 0., 0., 0., 0., 0.)).problem, ParamProblem::NotAllowed) << value;
+	}
+
+	EXPECT_EQ(validate(rules, commandLong(0., 5.5, 0., 0., 0., 0., 0.)).problem, ParamProblem::NotInteger);
+}
