@@ -643,8 +643,10 @@ void MulticopterPositionControl::Run()
 			_vehicle_attitude_setpoint_pub.publish(attitude_setpoint);
 
 		} else {
-			// an update is necessary here because otherwise the takeoff state doesn't get skipped with non-altitude-controlled modes,
-			// but only skip once airborne so spoolup is still honored when switching to an altitude-controlled mode on the ground
+			// Run the takeoff state machine in modes without altitude control too. Once airborne it is forced
+			// to flight, so switching to an altitude-controlled mode mid-air doesn't restart the takeoff and
+			// cut thrust. While landed it keeps tracking spoolup, so a takeoff requested soon after arming
+			// still waits out COM_SPOOLUP_TIME.
 			_takeoff.updateTakeoffState(_vehicle_control_mode.flag_armed, _vehicle_land_detected.landed, false, 10.f,
 						    !_vehicle_land_detected.landed, vehicle_local_position.timestamp_sample);
 			_control.resetIntegral();
