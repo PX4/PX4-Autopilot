@@ -74,6 +74,8 @@ public:
 	/**
 	 * Update the state for the takeoff.
 	 * Has to be called also when not flying altitude controlled to skip the takeoff and not do it in flight when switching mode.
+	 * @param skip_takeoff skip the takeoff ramp, the spoolup is still waited out and the state stays
+	 *                     ready_for_takeoff while landed
 	 */
 	void updateTakeoffState(const bool armed, const bool landed, const bool want_takeoff,
 				const float takeoff_desired_vz, const bool skip_takeoff, const hrt_abstime &now_us);

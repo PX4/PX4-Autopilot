@@ -296,7 +296,8 @@ void MulticopterPositionControl::parameters_update(bool force)
 		_param_mpc_tko_speed.set(math::min(_param_mpc_tko_speed.get(), _param_mpc_z_vel_max_up.get()));
 		_param_mpc_land_speed.set(math::min(_param_mpc_land_speed.get(), _param_mpc_z_vel_max_dn.get()));
 
-		_takeoff.setSpoolupTime(_param_com_spoolup_time.get());
+		// The motors are locked until the throw, so there's nothing to spool up before
+		_takeoff.setSpoolupTime(_param_com_throw_en.get() ? 0.f : _param_com_spoolup_time.get());
 		_takeoff.setTakeoffRampTime(_param_mpc_tko_ramp_t.get());
 		_takeoff.generateInitialRampValue(_param_mpc_z_vel_p_acc.get());
 	}
@@ -643,12 +644,12 @@ void MulticopterPositionControl::Run()
 			_vehicle_attitude_setpoint_pub.publish(attitude_setpoint);
 
 		} else {
-			// Run the takeoff state machine in modes without altitude control too. Once airborne it is forced
+			// Run the takeoff state machine in modes without altitude control too. Once airborne it skips
 			// to flight, so switching to an altitude-controlled mode mid-air doesn't restart the takeoff and
-			// cut thrust. While landed it keeps tracking spoolup, so a takeoff requested soon after arming
-			// still waits out COM_SPOOLUP_TIME.
+			// cut thrust. It still tracks spoolup, so a takeoff requested soon after arming waits out
+			// COM_SPOOLUP_TIME.
 			_takeoff.updateTakeoffState(_vehicle_control_mode.flag_armed, _vehicle_land_detected.landed, false, 10.f,
-						    !_vehicle_land_detected.landed, vehicle_local_position.timestamp_sample);
+						    true, vehicle_local_position.timestamp_sample);
 			_control.resetIntegral();
 		}
 

@@ -715,3 +715,68 @@ TEST_F(MulticopterPositionControlTest, SpoolupIsHonoredWhenTakeoffFollowsArmingI
 	// and only then starts the takeoff ramp
 	EXPECT_EQ(run_cycle(armed_at + spoolup_time), takeoff_status_s::TAKEOFF_STATE_RAMPUP);
 }
+
+// The motors are locked until the throw, so a throw launch has no spoolup to wait out and the
+// takeoff handling only follows the land detector.
+TEST_F(MulticopterPositionControlTest, ThrowLaunchFliesOnceAirborneWithoutSpoolup)
+{
+	uORB::Publication<vehicle_control_mode_s> control_mode_pub{ORB_ID(vehicle_control_mode)};
+	uORB::Publication<vehicle_land_detected_s> land_detected_pub{ORB_ID(vehicle_land_detected)};
+	uORB::Publication<vehicle_local_position_s> local_position_pub{ORB_ID(vehicle_local_position)};
+	uORB::Publication<trajectory_setpoint_s> setpoint_pub{ORB_ID(trajectory_setpoint)};
+	uORB::Subscription takeoff_status_sub{ORB_ID(takeoff_status)};
+
+	param_control_autosave(false);
+	const param_t throw_param = param_find("COM_THROW_EN");
+	ASSERT_NE(throw_param, PARAM_INVALID);
+	int32_t throw_enabled = 1;
+	ASSERT_EQ(param_set(throw_param, &throw_enabled), PX4_OK);
+
+	const hrt_abstime armed_at = hrt_absolute_time();
+
+	const auto run_cycle = [&](hrt_abstime sample_time) {
+		vehicle_local_position_s local_position = makeFlyingLocalPosition();
+		local_position.timestamp = sample_time;
+		local_position.timestamp_sample = sample_time;
+		local_position_pub.publish(local_position);
+		MulticopterPositionControlTestPeer::runOnce(*_controller);
+
+		takeoff_status_s takeoff_status{};
+		takeoff_status_sub.copy(&takeoff_status);
+		return takeoff_status.takeoff_state;
+	};
+
+	vehicle_control_mode_s control_mode{};
+	control_mode.timestamp = armed_at;
+	control_mode.flag_armed = true;
+	control_mode.flag_multicopter_position_control_enabled = true;
+	control_mode.flag_control_position_enabled = true;
+	control_mode.flag_control_velocity_enabled = true;
+	control_mode.flag_control_altitude_enabled = true;
+	control_mode.flag_control_climb_rate_enabled = true;
+	control_mode_pub.publish(control_mode);
+
+	trajectory_setpoint_s setpoint = makeSetpoint();
+	setpoint.timestamp = armed_at;
+	setpoint_pub.publish(setpoint);
+
+	// GIVEN: armed for a throw launch, held still so the land detector reports landed
+	vehicle_land_detected_s land_detected{};
+	land_detected.timestamp = armed_at;
+	land_detected.landed = true;
+	land_detected_pub.publish(land_detected);
+
+	// THEN: no spoolup, but no thrust either until the throw
+	EXPECT_EQ(run_cycle(armed_at), takeoff_status_s::TAKEOFF_STATE_READY_FOR_TAKEOFF);
+
+	// WHEN: thrown, the land detector reports airborne
+	land_detected.timestamp = armed_at + 100_ms;
+	land_detected.landed = false;
+	land_detected_pub.publish(land_detected);
+
+	// THEN: straight to flight, well within the spoolup time
+	EXPECT_EQ(run_cycle(armed_at + 100_ms), takeoff_status_s::TAKEOFF_STATE_FLIGHT);
+
+	int32_t throw_disabled = 0;
+	param_set(throw_param, &throw_disabled);
+}
