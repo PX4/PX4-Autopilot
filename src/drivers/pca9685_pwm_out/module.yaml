@@ -68,12 +68,12 @@ parameters:
         description:
           short: Put the selected channels into Duty-Cycle output mode
           long: |
-            The driver will output standard pulse-width encoded signal without this bit set.
+            The driver will output a standard pulse-width encoded signal without this bit set.
             To make PCA9685 output in duty-cycle fashion, please enable the corresponding
-            channel bit here and adjusting standard params to suit your need.
-            The driver will have 12bits resolution for duty-cycle output. That means to achieve 0% to 100%
+            channel bit here and adjust the standard params to suit your need.
+            The driver will have 12-bit resolution for duty-cycle output. That means to achieve 0% to 100%
             output range on one channel, the corresponding params MIN and MAX for the channel should be set
-            to 0 and 4096. Other standard params follows the same rule.
+            to 0 and 4096. Other standard params follow the same rule.
         type: bitmask
         bit:
           0: Put CH1 to Duty-Cycle mode
