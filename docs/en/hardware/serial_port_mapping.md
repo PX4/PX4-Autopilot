@@ -46,6 +46,14 @@ Alternatively you can launch boardconfig using `make px4_fmu-v5 boardconfig` and
         ()  TEL5 tty port
 ```
 
+Ports that are printed with a UART number on the flight controller (for example `UART3`, or `T3`/`R3`) rather than a function should use the matching generic name, `URT1` to `URT9`.
+These are shown in _QGroundControl_ as `UART 1` to `UART 9`.
+For example, the port printed `UART3` on `/dev/ttyS2` would be configured as:
+
+```
+CONFIG_BOARD_SERIAL_URT3="/dev/ttyS2"
+```
+
 ### nsh/defconfig
 
 The _nsh/defconfig_ allows you to determine which ports are defined, whether they are UART or USARTs, and the mapping between USART/UART and device.
