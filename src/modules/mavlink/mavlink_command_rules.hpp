@@ -34,10 +34,14 @@
 /**
  * @file mavlink_command_rules.hpp
  *
- * Rules for a MAV_CMD, declared by the module that handles it, and the one
- * generic check that enforces them on every command and mission item.
+ * Rules for a MAV_CMD, declared by the module that acknowledges it, and the
+ * one generic check that enforces them on every command and mission item.
  *
- * A module declares, for each command it handles: where the command may
+ * A command has exactly one module that acknowledges it, so it has one
+ * declaration: two are a build error. Where that module leaves the command
+ * to others, e.g. by switching to a mode, the rules cover what those read.
+ *
+ * A module declares, for each command it acknowledges: where the command may
  * appear (command and/or mission item), whether it needs COMMAND_INT, which
  * frames it accepts, and a rule for each param it uses. Params without a
  * rule are unused and must be unset (NaN or 0).
