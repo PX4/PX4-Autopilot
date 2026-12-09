@@ -53,10 +53,22 @@ void KinematicAirspeed::resetFilters(const Vector3f &angular_velocity, const Vec
 	_yaw_rate_lpf.reset(angular_velocity(2));
 	_accel_y_lpf.reset(acceleration(1));
 	_pitch_rate_lagged.reset(angular_velocity(1));
-	_sum_rate_sq = 0.f;
-	_sum_rate_accel = 0.f;
-	_sum_accel_sq = 0.f;
-	_sum_count = 0.f;
+	_state = 0.f;
+	_state_var = kInitialAirspeedStd * kInitialAirspeedStd;
+	_pitch_residual_var = kInitialPitchResidualStd * kInitialPitchResidualStd;
+	_yaw_residual_var = kInitialYawResidualStd * kInitialYawResidualStd;
+}
+
+void KinematicAirspeed::fuse(float rate, float accel, float samples_per_independent, float &residual_var)
+{
+	const float measurement_var = residual_var * samples_per_independent;
+	const float gain = _state_var * rate / (rate * rate * _state_var + measurement_var);
+	_state += gain * (accel - rate * _state);
+	_state_var *= 1.f - gain * rate;
+
+	const float residual = accel - rate * _state;
+	const float alpha = 1.f / (kResidualTime * kSampleFrequency + 1.f);
+	residual_var += alpha * (residual * residual - residual_var);
 }
 
 void KinematicAirspeed::update(uint64_t timestamp_us, const Vector3f &angular_velocity, const Vector3f &specific_force,
@@ -73,10 +85,10 @@ void KinematicAirspeed::update(uint64_t timestamp_us, const Vector3f &angular_ve
 	// inertial acceleration in the body frame
 	const Vector3f acceleration = specific_force + Dcmf(q_att).transpose() * Vector3f(0.f, 0.f, CONSTANTS_ONE_G);
 
-	// the filters assume a fixed sample rate
+	// the filters assume a fixed sample rate: restart after a gap, but tolerate scheduling jitter
 	const float nominal_dt = 1.f / kSampleFrequency;
 
-	if (!_running || dt < 0.5f * nominal_dt || dt > 2.f * nominal_dt) {
+	if (!_running || dt > 2.f * nominal_dt) {
 		resetFilters(angular_velocity, acceleration);
 		_time_start_us = timestamp_us;
 		_running = true;
@@ -90,23 +102,18 @@ void KinematicAirspeed::update(uint64_t timestamp_us, const Vector3f &angular_ve
 	const float yaw_rate = _yaw_rate_lpf.apply(angular_velocity(2));
 	const float accel_y = _accel_y_lpf.apply(acceleration(1));
 
-	const float forgetting_factor = expf(-nominal_dt / kForgettingTime);
-	_sum_rate_sq = forgetting_factor * _sum_rate_sq + pitch_rate * pitch_rate + yaw_rate * yaw_rate;
-	_sum_rate_accel = forgetting_factor * _sum_rate_accel + pitch_rate * accel_z + yaw_rate * accel_y;
-	_sum_accel_sq = forgetting_factor * _sum_accel_sq + accel_z * accel_z + accel_y * accel_y;
-	_sum_count = forgetting_factor * _sum_count + 2.f;
+	_state_var += kAirspeedProcessNoise * kAirspeedProcessNoise * nominal_dt;
 
-	if ((timestamp_us - _time_start_us) * 1e-6f < kWarmupTime || _sum_rate_sq < FLT_EPSILON) {
+	// low-passed residuals are correlated over about half a period of the cutoff
+	fuse(pitch_rate, accel_z, math::max(1.f, kSampleFrequency / (2.f * kPitchCutoff)), _pitch_residual_var);
+	fuse(yaw_rate, accel_y, math::max(1.f, kSampleFrequency / (2.f * kYawCutoff)), _yaw_residual_var);
+
+	if ((timestamp_us - _time_start_us) * 1e-6f < kWarmupTime || _state <= 0.f) {
 		_true_airspeed = NAN;
 		_true_airspeed_std = NAN;
 		return;
 	}
 
-	_true_airspeed = _sum_rate_accel / _sum_rate_sq;
-
-	// low-passed samples are correlated: about one independent sample per half period of the pitch cutoff
-	const float samples_per_independent = math::max(1.f, kSampleFrequency / (2.f * kPitchCutoff));
-	const float residual_sq = math::max(_sum_accel_sq - _sum_rate_accel * _true_airspeed, 0.f);
-	const float residual_var = residual_sq / math::max(_sum_count - 1.f, 1.f);
-	_true_airspeed_std = sqrtf(residual_var / _sum_rate_sq * samples_per_independent);
+	_true_airspeed = _state;
+	_true_airspeed_std = sqrtf(_state_var);
 }

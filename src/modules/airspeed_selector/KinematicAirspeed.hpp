@@ -40,7 +40,8 @@
  *   pitch plane:  -(f_z + g_z) = TAS * q
  *   yaw plane:      f_y + g_y  = TAS * r
  * Pitch rate turns the flight path only after the incidence lag, so q is lagged in the pitch plane.
- * TAS is the least squares slope over both planes with exponential forgetting.
+ * A scalar Kalman filter estimates TAS as a random walk, fusing both planes as measurements
+ * with residual variances estimated online.
  */
 
 #pragma once
@@ -52,9 +53,6 @@
 class KinematicAirspeed
 {
 public:
-	KinematicAirspeed() = default;
-	~KinematicAirspeed() = default;
-
 	/**
 	 * @param timestamp_us sample time
 	 * @param angular_velocity [rad/s] body frame
@@ -81,10 +79,21 @@ private:
 	static constexpr float kPitchCutoff = 0.8f; ///< [Hz] above this, gusts and the short period dominate f_z
 	static constexpr float kYawCutoff = 0.1f; ///< [Hz] above this, sideslip and roll errors dominate f_y
 	static constexpr float kIncidenceLag = 0.25f; ///< [s] lag of the flight path rate behind the pitch rate
-	static constexpr float kForgettingTime = 10.f; ///< [s]
-	static constexpr float kWarmupTime = 10.f; ///< [s] no output until the filters and sums have settled
+	static constexpr float kAirspeedProcessNoise = 0.5f; ///< [m/s/sqrt(s)] random walk of TAS
+	static constexpr float kInitialAirspeedStd = 100.f; ///< [m/s]
+	static constexpr float kResidualTime = 10.f; ///< [s] time constant of the residual variance estimates
+	static constexpr float kInitialPitchResidualStd = 0.3f; ///< [m/s^2]
+	static constexpr float kInitialYawResidualStd = 0.1f; ///< [m/s^2]
+	static constexpr float kWarmupTime = 10.f; ///< [s] no output until the filters and the residual variances have settled
 
 	void resetFilters(const matrix::Vector3f &angular_velocity, const matrix::Vector3f &acceleration);
+
+	/**
+	 * Fuse accel = TAS * rate
+	 * @param samples_per_independent the low-passed residuals are correlated, inflate their variance accordingly
+	 * @param residual_var running estimate of the residual variance of this channel, updated
+	 */
+	void fuse(float rate, float accel, float samples_per_independent, float &residual_var);
 
 	math::LowPassFilter2p<float> _pitch_rate_lpf{kSampleFrequency, kPitchCutoff};
 	math::LowPassFilter2p<float> _accel_z_lpf{kSampleFrequency, kPitchCutoff};
@@ -92,11 +101,11 @@ private:
 	math::LowPassFilter2p<float> _accel_y_lpf{kSampleFrequency, kYawCutoff};
 	AlphaFilter<float> _pitch_rate_lagged{1.f / kSampleFrequency, kIncidenceLag};
 
-	// exponentially forgotten sums of the least squares fit acceleration = TAS * rate
-	float _sum_rate_sq{0.f};
-	float _sum_rate_accel{0.f};
-	float _sum_accel_sq{0.f};
-	float _sum_count{0.f};
+	// Kalman filter state
+	float _state{0.f}; ///< [m/s] TAS
+	float _state_var{0.f}; ///< [(m/s)^2]
+	float _pitch_residual_var{0.f}; ///< [(m/s^2)^2]
+	float _yaw_residual_var{0.f}; ///< [(m/s^2)^2]
 
 	uint64_t _time_start_us{0};
 	uint64_t _time_last_update_us{0};

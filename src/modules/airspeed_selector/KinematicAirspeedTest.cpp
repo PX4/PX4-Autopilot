@@ -71,10 +71,8 @@ TEST(KinematicAirspeedTest, CoordinatedTurn)
 		heading += CONSTANTS_ONE_G * tanf(bank) / airspeed * kDtUs * 1e-6f;
 		t += kDtUs;
 
-		if (i < 50) {
-			// warm-up
-			EXPECT_FALSE(PX4_ISFINITE(estimator.getTrueAirspeed()));
-		}
+		// the first sample initializes, then 10 s warm-up
+		EXPECT_EQ(PX4_ISFINITE(estimator.getTrueAirspeed()), i >= 100) << i;
 	}
 
 	EXPECT_NEAR(estimator.getTrueAirspeed(), airspeed, 0.01f * airspeed);
@@ -126,4 +124,58 @@ TEST(KinematicAirspeedTest, ResetOutsideFixedWingFlight)
 	estimator.update(t, Vector3f(), Vector3f(0.f, 0.f, -CONSTANTS_ONE_G), Quatf(), false);
 	EXPECT_FALSE(PX4_ISFINITE(estimator.getTrueAirspeed()));
 	EXPECT_FALSE(PX4_ISFINITE(estimator.getTrueAirspeedStd()));
+}
+
+TEST(KinematicAirspeedTest, JitterKeepsEstimateGapResets)
+{
+	KinematicAirspeed estimator;
+	uint64_t t = 1000000;
+	Vector3f angular_velocity, specific_force;
+	Quatf q;
+	coordinatedTurn(16.f, math::radians(30.f), 0.f, angular_velocity, specific_force, q);
+
+	for (int i = 0; i < 200; i++) {
+		estimator.update(t, angular_velocity, specific_force, q, true);
+		t += kDtUs;
+	}
+
+	// one cycle 60 ms late, the next one on schedule
+	t += 60000;
+	estimator.update(t, angular_velocity, specific_force, q, true);
+	t += kDtUs - 60000;
+	estimator.update(t, angular_velocity, specific_force, q, true);
+	EXPECT_TRUE(PX4_ISFINITE(estimator.getTrueAirspeed()));
+
+	t += 5 * kDtUs;
+	estimator.update(t, angular_velocity, specific_force, q, true);
+	EXPECT_FALSE(PX4_ISFINITE(estimator.getTrueAirspeed()));
+}
+
+TEST(KinematicAirspeedTest, HoldsEstimateAfterTurn)
+{
+	KinematicAirspeed estimator;
+	const float airspeed = 20.f;
+	uint64_t t = 1000000;
+	float heading = 0.f;
+
+	for (int i = 0; i < 300; i++) {
+		Vector3f angular_velocity, specific_force;
+		Quatf q;
+		coordinatedTurn(airspeed, math::radians(25.f), heading, angular_velocity, specific_force, q);
+		estimator.update(t, angular_velocity, specific_force, q, true);
+		heading += CONSTANTS_ONE_G * tanf(math::radians(25.f)) / airspeed * kDtUs * 1e-6f;
+		t += kDtUs;
+	}
+
+	const float std_turn = estimator.getTrueAirspeedStd();
+
+	// 30 s straight and level: no information, the estimate holds and its uncertainty grows
+	for (int i = 0; i < 300; i++) {
+		const Quatf q(Eulerf(0.f, 0.f, heading));
+		estimator.update(t, Vector3f(), -(Dcmf(q).transpose() * Vector3f(0.f, 0.f, CONSTANTS_ONE_G)), q, true);
+		t += kDtUs;
+	}
+
+	EXPECT_NEAR(estimator.getTrueAirspeed(), airspeed, 0.1f);
+	EXPECT_GT(estimator.getTrueAirspeedStd(), std_turn);
 }
