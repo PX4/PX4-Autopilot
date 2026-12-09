@@ -114,6 +114,10 @@ Please continue reading for [upgrade instructions](#upgrade-guide).
   `geofence_max_dist_triggered`, `geofence_max_alt_triggered`, `geofence_custom_fence_triggered` and `geofence_action` of [GeofenceResult](../msg_docs/GeofenceResult.md) are now `geofence_emer_max_dist_triggered`, `geofence_emer_max_alt_triggered`, `geofence_emer_custom_fence_triggered` and `geofence_emer_action`.
   They name the emergency geofence, next to the new `geofence_cont_*` fields of the contingency geofence.
   Log analysis that reads the old names must use the new ones.
+- **Re-assign `UART 6` on boards where it is now `UART 7` or `UART 8`.**
+  On the CORVON 743v1 and 743v2, MicoAir H743, H743-AIO, H743-Lite and H743-v2, Tustin Mach and X-MAV AP-H743v3, the port that QGroundControl listed as `UART 6` is the MCU's UART7 and is now listed as `UART 7`; on the ZenFC H743 it is UART8 and now listed as `UART 8`.
+  Anything assigned to `UART 6` on these boards (for example [DSHOT_TEL_CFG](../advanced_config/parameter_reference.md#DSHOT_TEL_CFG), `MAV_n_CONFIG` or `GPS_n_CONFIG`) must be set to the new port after upgrading, and a non-default `SER_URT6_BAUD` must be set again as `SER_URT7_BAUD` or `SER_URT8_BAUD`.
+  ([PX4-Autopilot#30290](https://github.com/PX4/PX4-Autopilot/pull/30290))
 - **The IMU fault thresholds moved from the EKF2 selector to the sensors module, and now refer to the full sensor error.**
   `EKF2_SEL_IMU_RAT`, `EKF2_SEL_IMU_ANG`, `EKF2_SEL_IMU_ACC` and `EKF2_SEL_IMU_VEL` are renamed [SENS_IMU_INC_RAT](../advanced_config/parameter_reference.md#SENS_IMU_INC_RAT), [SENS_IMU_INC_ANG](../advanced_config/parameter_reference.md#SENS_IMU_INC_ANG), [SENS_IMU_INC_ACC](../advanced_config/parameter_reference.md#SENS_IMU_INC_ACC) and [SENS_IMU_INC_VEL](../advanced_config/parameter_reference.md#SENS_IMU_INC_VEL).
   They now compare each IMU with the mean of the other IMUs instead of the mean of all IMUs, so the same value detects the same sensor error whatever the number of IMUs.
