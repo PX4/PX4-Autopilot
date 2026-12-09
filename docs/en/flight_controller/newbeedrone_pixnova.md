@@ -141,6 +141,10 @@ Release the button 2 seconds after power is applied to enter firmware programmin
 The PixNova has two power module inputs, `POWER1` and `POWER2`.
 The board automatically selects the available power source in the order `POWER1` > `POWER2` > USB.
 
+On Rev B, the baseboard ID resistors (R43 and R44) are unpopulated.
+PX4 reads this as baseboard ID `0x000` and enables `CAN2` and `POWER2` monitoring without a programmed EEPROM ID.
+Run `ver hw` in the [PX4 System Console](../debug/system_console.md) to check the detected `HW BASE ID` and `HW FMUM ID`.
+
 Battery monitoring is digital: both `POWER1` and `POWER2` expose I2C data (`SDA`) and clock (`SCL`) pins for digital power module telemetry.
 PX4 detects an INA226, INA228 or INA238 power monitor automatically.
 To use a specific monitor instead, set [SENS_EN_INA226](../advanced_config/parameter_reference.md#SENS_EN_INA226), [SENS_EN_INA228](../advanced_config/parameter_reference.md#SENS_EN_INA228) or [SENS_EN_INA238](../advanced_config/parameter_reference.md#SENS_EN_INA238) to 1.
