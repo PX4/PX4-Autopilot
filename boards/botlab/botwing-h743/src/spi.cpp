@@ -49,25 +49,25 @@
 
 constexpr px4_spi_bus_t px4_spi_buses[SPI_BUS_MAX_BUS_ITEMS] = {
 
-    // SPI1 - IMU1
-    initSPIBus(SPI::Bus::SPI1, {
-        initSPIDevice(DRV_IMU_DEVTYPE_ICM42688P, SPI::CS{GPIO::PortA, GPIO::Pin4}),
-    }),
+	// SPI1 - IMU1
+	initSPIBus(SPI::Bus::SPI1, {
+		initSPIDevice(DRV_IMU_DEVTYPE_ICM42688P, SPI::CS{GPIO::PortA, GPIO::Pin4}),
+	}),
 
-    // SPI2 - OSD
-    initSPIBus(SPI::Bus::SPI2, {
-        initSPIDevice(DRV_OSD_DEVTYPE_ATXXXX, SPI::CS{GPIO::PortB, GPIO::Pin12}),
-    }),
+	// SPI2 - OSD
+	initSPIBus(SPI::Bus::SPI2, {
+		initSPIDevice(DRV_OSD_DEVTYPE_ATXXXX, SPI::CS{GPIO::PortB, GPIO::Pin12}),
+	}),
 
-    // SPI3 - Flash W25N (see note)
-    initSPIBus(SPI::Bus::SPI3, {
-        initSPIDevice(SPIDEV_FLASH(0), SPI::CS{GPIO::PortC, GPIO::Pin15}),
-    }),
+	// SPI3 - Flash W25N
+	initSPIBus(SPI::Bus::SPI3, {
+		initSPIDevice(SPIDEV_FLASH(0), SPI::CS{GPIO::PortC, GPIO::Pin15}),
+	}),
 
-    // SPI4 - IMU2
-    initSPIBus(SPI::Bus::SPI4, {
-        initSPIDevice(DRV_IMU_DEVTYPE_ICM42605, SPI::CS{GPIO::PortC, GPIO::Pin13}),
-    }),
+	// SPI4 - IMU2
+	initSPIBus(SPI::Bus::SPI4, {
+		initSPIDevice(DRV_IMU_DEVTYPE_ICM42605, SPI::CS{GPIO::PortC, GPIO::Pin13}),
+	}),
 };
 
 static constexpr bool unused = validateSPIConfig(px4_spi_buses);

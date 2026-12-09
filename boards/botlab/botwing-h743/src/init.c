@@ -105,7 +105,7 @@ __EXPORT void stm32_boardinitialize(void)
 __EXPORT int board_app_initialize(uintptr_t arg)
 
 {
-   int ret = OK;
+	int ret = OK;
 	/* Initialize platform first */
 	px4_platform_init();
 
@@ -137,6 +137,7 @@ __EXPORT int board_app_initialize(uintptr_t arg)
 		syslog(LOG_ERR, "[boot] FAILED to init params in FLASH %d\n", flash_result);
 		led_on(LED_BLUE);
 	}
+
 #endif
 
 	/* Initialize I2C1 (external compass) and I2C2 (baro) */
@@ -144,11 +145,12 @@ __EXPORT int board_app_initialize(uintptr_t arg)
 	px4_i2cbus_initialize(2);
 
 #ifdef CONFIG_MMCSD
-	 ret = stm32_sdio_initialize();
+	ret = stm32_sdio_initialize();
 
 	if (ret != OK) {
 		syslog(LOG_ERR, "[boot] Failed to initialize SD slot: %d\n", ret);
 	}
+
 #endif
 
 	return OK;
