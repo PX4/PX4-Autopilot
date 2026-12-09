@@ -31,7 +31,7 @@
 #
 ############################################################################
 
-if (DEFINED PX4_CRYPTO)
+if (DEFINED PX4_CRYPTO OR CONFIG_TRUST_ROOT_BACKEND)
 
 px4_add_git_submodule(TARGET git_monocypher PATH "monocypher")
 px4_add_git_submodule(TARGET git_libtomcrypt PATH "libtomcrypt")
@@ -73,6 +73,19 @@ libtomcrypt_wrappers.c
 	libtomcrypt/src/misc/crypt/crypt_prng_is_valid.c
 	libtomcrypt/src/misc/zeromem.c
 )
+
+# The descriptor tables are in libtomcrypt_wrappers.c: find_hash() and find_prng() read them
+if(CONFIG_TRUST_ROOT_BACKEND)
+	target_sources(libtomcrypt PRIVATE
+		libtomcrypt/src/hashes/sha2/sha384.c
+		libtomcrypt/src/hashes/sha2/sha512.c
+		libtomcrypt/src/misc/crypt/crypt_find_hash.c
+		libtomcrypt/src/misc/crypt/crypt_find_prng.c
+	)
+	target_compile_definitions(libtomcrypt PRIVATE PX4_LTC_SHA384)
+	target_compile_options(libtommath PRIVATE -Wno-unused-but-set-variable)
+	target_compile_options(libtomcrypt PRIVATE -Wno-unused-but-set-variable)
+endif()
 
 target_include_directories(libtomcrypt
 	PRIVATE

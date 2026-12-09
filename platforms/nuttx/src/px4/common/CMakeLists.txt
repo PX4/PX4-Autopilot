@@ -80,7 +80,7 @@ add_subdirectory(gpio)
 add_subdirectory(srgbled)
 
 # Build px4_random
-if (DEFINED PX4_CRYPTO)
+if (DEFINED PX4_CRYPTO OR CONFIG_TRUST_ROOT_BACKEND)
 	add_library(px4_random nuttx_random.c)
 	target_link_libraries(px4_random PRIVATE nuttx_crypto)
 endif()
