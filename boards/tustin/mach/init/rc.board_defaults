@@ -22,4 +22,3 @@ param set-default MSP_OSD_CONFIG 202
 param set-default OSD_ATXXXX_CFG 1
 param set-default CA_AIRFRAME 0
 param set-default CA_ROTOR_COUNT 4
-param set-default CBRK_SUPPLY_CHK 894281

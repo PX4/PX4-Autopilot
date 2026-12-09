@@ -8,7 +8,8 @@ parameters:
         long: |-
           Setting this parameter to 894281 disables the flight controller power supply
           checks in the commander: 5V rail voltage, 5V overcurrent, power module connected
-          and COM_POWER_COUNT. The battery checks are disabled with CBRK_BAT_CHK.
+          and COM_POWER_COUNT. Boards that can't sense their supply skip these checks
+          without it. The battery checks are disabled with CBRK_BAT_CHK.
           WARNING: ENABLING THIS CIRCUIT BREAKER IS AT OWN RISK
       category: Developer
       type: int32
