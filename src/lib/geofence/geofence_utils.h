@@ -42,6 +42,7 @@
 #include <cstdint>
 #include <cstdlib>
 
+#include <lib/mathlib/math/Limits.hpp>
 #include <matrix/math.hpp>
 
 #include <dataman/dataman.h>
@@ -110,7 +111,7 @@ inline bool collinearBetween(int32_t ax, int32_t ay, int32_t bx, int32_t by, int
  *   BInsideCD   b strictly between c and d
  *   CInsideAB   c strictly between a and b
  *   DInsideAB   d strictly between a and b
- *   Collinear   ab and cd lie on the same supporting line (overlap or not)
+ *   CollinearOverlap  ab and cd lie on the same supporting line and share a point
  *   Disjoint    none of the above
  *
  * Ref: SegSegInt implementation from:
@@ -122,7 +123,7 @@ enum class SegSegResult {
 	Cross,
 	AInsideCD, BInsideCD,
 	CInsideAB, DInsideAB,
-	Collinear,
+	CollinearOverlap,
 };
 
 inline SegSegResult segmentsIntersect(int32_t ax, int32_t ay, int32_t bx, int32_t by,
@@ -147,7 +148,12 @@ inline SegSegResult segmentsIntersect(int32_t ax, int32_t ay, int32_t bx, int32_
 
 	if (o1 && o2 && o3 && o4 && o1 != o2 && o3 != o4) { return SegSegResult::Cross; }
 
-	if (!o1 && !o2 && !o3 && !o4) { return SegSegResult::Collinear; }
+	if (!o1 && !o2 && !o3 && !o4) {
+		// On one line, the segments share no point iff their coordinate ranges have a gap on some axis
+		const bool gap_x = math::max(ax, bx) < math::min(cx, dx) || math::max(cx, dx) < math::min(ax, bx);
+		const bool gap_y = math::max(ay, by) < math::min(cy, dy) || math::max(cy, dy) < math::min(ay, by);
+		return (gap_x || gap_y) ? SegSegResult::Disjoint : SegSegResult::CollinearOverlap;
+	}
 
 	// Endpoint strictly on the open interior of the other segment iff:
 	//  - orient2d is zero (point on the supporting line)

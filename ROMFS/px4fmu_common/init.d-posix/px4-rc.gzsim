@@ -11,6 +11,10 @@
       . ../../gz_env.sh
   fi
 
+# The gz_bridge GNSS has no latency, so no receiver delay is applied
+param set-default SENS_GNSS0_DELAY 0
+param set-default SENS_GNSS1_DELAY 0
+
 # Enforce minimum gz version as Harmonic (gz-sim8)
 MIN_GZ_VERSION="8.0.0"
 GZ_SIM_VERSION=$(gz sim --versions 2>/dev/null | head -n 1 | tr -d ' ')

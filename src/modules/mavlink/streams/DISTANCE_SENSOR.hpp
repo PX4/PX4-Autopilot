@@ -94,13 +94,21 @@ private:
 				msg.max_distance     = math::constrain(dist_sensor.max_distance * 1e2f, 0.f, (float)UINT16_MAX);     // m to cm
 				msg.min_distance     = math::constrain(dist_sensor.min_distance * 1e2f, 0.f, (float)UINT16_MAX);     // m to cm
 				msg.orientation      = dist_sensor.orientation;
-				msg.covariance       = math::constrain(dist_sensor.variance * 1e4f, 0.f, (float)UINT8_MAX);         // m^2 to cm^2
 				msg.horizontal_fov   = dist_sensor.h_fov;
 				msg.vertical_fov     = dist_sensor.v_fov;
 				msg.quaternion[0]    = dist_sensor.q[0];
 				msg.quaternion[1]    = dist_sensor.q[1];
 				msg.quaternion[2]    = dist_sensor.q[2];
 				msg.quaternion[3]    = dist_sensor.q[3];
+
+				// unknown variance is 0 in uORB but UINT8_MAX in MAVLink, which known values must not reach
+				if (dist_sensor.variance > 0.f) {
+					// m^2 to cm^2, rounded since float error would truncate a relayed 3 cm^2 to 2
+					msg.covariance = math::constrain(roundf(dist_sensor.variance * 1e4f), 0.f, (float)(UINT8_MAX - 1));
+
+				} else {
+					msg.covariance = UINT8_MAX;
+				}
 
 				if (dist_sensor.signal_quality < 0) {
 					msg.signal_quality = 0;

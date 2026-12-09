@@ -33,6 +33,7 @@
 
 #include "VehicleOpticalFlow.hpp"
 
+#include <lib/instance_param/InstanceParam.hpp>
 #include <px4_platform_common/log.h>
 
 namespace sensors
@@ -113,37 +114,27 @@ bool VehicleOpticalFlow::UpdateParamSlot(uint32_t device_id)
 
 	_param_slot = slot;
 
-	char param_name[20] {};
+	static constexpr instance_param::Family<int32_t, MAX_FLOW_INSTANCES> ROT{"SENS_FLOW${i}_ROT"};
+	static constexpr instance_param::Family<float, MAX_FLOW_INSTANCES> SCALE{"SENS_FLOW${i}_SCALE"};
+	static constexpr instance_param::Family<float, MAX_FLOW_INSTANCES> HMIN{"SENS_FLOW${i}_HMIN"};
+	static constexpr instance_param::Family<float, MAX_FLOW_INSTANCES> HMAX{"SENS_FLOW${i}_HMAX"};
+	static constexpr instance_param::Family<float, MAX_FLOW_INSTANCES> MAXR{"SENS_FLOW${i}_MAXR"};
+	static constexpr instance_param::Family<float, MAX_FLOW_INSTANCES> RATE{"SENS_FLOW${i}_RATE"};
+	static constexpr instance_param::Family<float, MAX_FLOW_INSTANCES> DELAY{"SENS_FLOW${i}_DELAY"};
+	static constexpr instance_param::Family<float, MAX_FLOW_INSTANCES> POS_X{"SENS_FLOW${i}_POS_X"};
+	static constexpr instance_param::Family<float, MAX_FLOW_INSTANCES> POS_Y{"SENS_FLOW${i}_POS_Y"};
+	static constexpr instance_param::Family<float, MAX_FLOW_INSTANCES> POS_Z{"SENS_FLOW${i}_POS_Z"};
 
-	snprintf(param_name, sizeof(param_name), "SENS_FLOW%d_ROT", slot);
-	_param_handles.rot = param_find(param_name);
-
-	snprintf(param_name, sizeof(param_name), "SENS_FLOW%d_SCALE", slot);
-	_param_handles.scale = param_find(param_name);
-
-	snprintf(param_name, sizeof(param_name), "SENS_FLOW%d_HMIN", slot);
-	_param_handles.hmin = param_find(param_name);
-
-	snprintf(param_name, sizeof(param_name), "SENS_FLOW%d_HMAX", slot);
-	_param_handles.hmax = param_find(param_name);
-
-	snprintf(param_name, sizeof(param_name), "SENS_FLOW%d_MAXR", slot);
-	_param_handles.maxr = param_find(param_name);
-
-	snprintf(param_name, sizeof(param_name), "SENS_FLOW%d_RATE", slot);
-	_param_handles.rate = param_find(param_name);
-
-	snprintf(param_name, sizeof(param_name), "SENS_FLOW%d_DELAY", slot);
-	_param_handles.delay = param_find(param_name);
-
-	snprintf(param_name, sizeof(param_name), "SENS_FLOW%d_POS_X", slot);
-	_param_handles.pos_x = param_find(param_name);
-
-	snprintf(param_name, sizeof(param_name), "SENS_FLOW%d_POS_Y", slot);
-	_param_handles.pos_y = param_find(param_name);
-
-	snprintf(param_name, sizeof(param_name), "SENS_FLOW%d_POS_Z", slot);
-	_param_handles.pos_z = param_find(param_name);
+	_param_handles.rot = ROT.find(slot);
+	_param_handles.scale = SCALE.find(slot);
+	_param_handles.hmin = HMIN.find(slot);
+	_param_handles.hmax = HMAX.find(slot);
+	_param_handles.maxr = MAXR.find(slot);
+	_param_handles.rate = RATE.find(slot);
+	_param_handles.delay = DELAY.find(slot);
+	_param_handles.pos_x = POS_X.find(slot);
+	_param_handles.pos_y = POS_Y.find(slot);
+	_param_handles.pos_z = POS_Z.find(slot);
 
 	UpdateParameters();
 

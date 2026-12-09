@@ -197,11 +197,6 @@ struct gnssSample {
 	float       hacc{};       ///< 1-std horizontal position error (m)
 	float       vacc{};       ///< 1-std vertical position error (m)
 	float       sacc{};       ///< 1-std speed error (m/sec)
-	uint8_t     fix_type{};   ///< 0-1: no fix, 2: 2D fix, 3: 3D fix, 4: RTCM code differential, 5: Real-Time
-	uint8_t     nsats{};      ///< number of satellites used
-	float       pdop{};       ///< position dilution of precision
-	bool        spoofed{};    ///< true if GNSS data is spoofed
-	bool        jammed{};     ///< true if GNSS data is jammed
 	Vector3f    pos_body{};   ///< position of GPS antenna in body frame (m)
 	bool        usable{};     ///< the sample passes the GNSS checks of the sensors module
 	bool        sacc_passes_strict{}; ///< the speed accuracy passes the strict check (GNSS_REQ_SACC), also in flight, or that check is disabled

@@ -228,6 +228,44 @@ dshot <command> [arguments...]
    status        print status info
 ```
 
+## esc_4way
+
+Source: [drivers/esc_4way](https://github.com/PX4/PX4-Autopilot/tree/main/src/drivers/esc_4way)
+
+### Description
+
+ESC configuration server for the BLHeli/AM32 ESC configurators (am32.ca, esc-configurator.com).
+
+It answers MSP and the 4way interface on a serial device and runs the ESC bootloader protocol
+on the outputs assigned to motors. At the first valid request it stops the dshot and pwm_out drivers; the
+session ends with a reboot when the configurator disconnects, the USB host closes the port or
+the serial device goes away. Requests are ignored while armed.
+
+Started by cdcacm_autostart on the USB port when `SYS_USB_AUTO` is 1 and an ESC configurator
+connects first, or manually on any serial port.
+
+### Examples
+
+```
+esc_4way start -d /dev/ttyACM0
+```
+
+### Usage {#esc_4way_usage}
+
+```
+esc_4way <command> [arguments...]
+ Commands:
+   start
+     -d <val>    Serial device
+                 values: <file:dev>
+     [-r <val>]  Request bytes already read from the device, answered first
+                 values: <hex>
+
+   stop
+
+   status        print status info
+```
+
 ## fake_gps
 
 Source: [examples/fake_gps](https://github.com/PX4/PX4-Autopilot/tree/main/src/examples/fake_gps)

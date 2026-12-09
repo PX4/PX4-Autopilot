@@ -334,7 +334,7 @@ private:
 :::tip
 其他设置点类型目前是实验性的，可在以下网址找到：[px4_ros2/control/setpoint_types/experimental](https://github.com/Auterion/px4-ros2-interface-lib/tree/main/px4_ros2_cpp/include/px4_ros2/control/setpoint_types/experimental)。
 
-您可以通过添加一个从 `px4_ros2::SetpointBase` 继承的类来添加您自己的 setpoint 类型， 根据设置点的要求设置配置标志，然后发布任何包含设置点的主题。
+You can also add your own setpoint types, as described in [Adding a Setpoint Type](#adding-a-setpoint-type).
 :::
 
 #### 转到设置点 (MulticopterGotoSetpointType)
@@ -556,6 +556,26 @@ The `SurfaceVehicle*SetpointType` names are only available in later PX4 versions
 
 An example of a rover-specific drive mode using the `SurfaceVehicleSpeedRateSetpointType` is provided [here](https://github.com/Auterion/px4-ros2-interface-lib/tree/main/examples/cpp/modes/rover_velocity).
 
+#### Adding a Setpoint Type
+
+A new setpoint type has to be added in PX4 and in the library.
+
+In PX4:
+
+1. Add a message file with the setpoint definition, as described in [Adding a New Topic](../middleware/uorb.md#adding-a-new-topic).
+   This is not needed if the setpoint type uses topics that already exist.
+2. Add a `TYPE_` constant for it to [SetpointConfig](../msg_docs/SetpointConfig.md) (`msg/versioned/SetpointConfig.msg`).
+3. Add it to the `SetpointType` enum in [setpoint_types.hpp](https://github.com/PX4/PX4-Autopilot/blob/main/src/modules/commander/ModeUtil/setpoint_types.hpp), and handle it in these functions in [setpoint_types.cpp](https://github.com/PX4/PX4-Autopilot/blob/main/src/modules/commander/ModeUtil/setpoint_types.cpp):
+   - `getControlMode()` sets the control mode flags.
+     They define which controllers run, and the position, altitude, attitude and angular velocity requirements of the mode follow from them.
+   - `isSetpointTypeValid()` defines the vehicle types that the setpoint type can be used on.
+   - `getSetpointTopics()` lists the topics that a mode publishes for the setpoint type.
+     PX4 watches these topics if the mode sets a [setpoint timeout](#failsafes-and-mode-requirements).
+4. Make sure the setpoint topics are in the `subscriptions` of [dds_topics.yaml](https://github.com/PX4/PX4-Autopilot/blob/main/src/modules/uxrce_dds_client/dds_topics.yaml), so that PX4 receives them from ROS 2.
+
+In the library, add a class that inherits from `px4_ros2::SetpointBase`, returns the new type from `getSetpointType()` and publishes the setpoint topics.
+The existing [setpoint types](https://github.com/Auterion/px4-ros2-interface-lib/tree/main/px4_ros2_cpp/include/px4_ros2/control/setpoint_types) show how.
+
 ### 控制VTOL
 
 <Badge type="tip" text="PX4 v1.17" /> <Badge type="warning" text="Experimental" />
@@ -645,6 +665,12 @@ _manual_control_input = std::make_shared<px4_ros2::ManualControlInput>(*this);
 - 在选定模式时不允许进行解锁操作
 - 当已处于武装状态时，该模式无法被选择。
 - 当载具已解锁且该模式被选中时，相关的故障保护机制会被触发（例如，针对手动控制需求的遥控器信号丢失故障保护）。检查  [safety page] (../config/safety.md) 如何配置故障安全行为。当某模式已被选中，且该模式发生崩溃或失去响应时，也会触发故障保护机制。
+  If the mode sets a setpoint timeout (`timeout_ms` in [SetpointConfig](../msg_docs/SetpointConfig.md)), the same happens when it sends no setpoint for longer than that while the vehicle is armed and not landed.
+  The mode can then only be selected again after another mode was selected or the vehicle disarmed.
+  A mode that stops sending setpoints while it stays selected, for example after it completed and until the next mode takes over, has to set the timeout back to 0 first.
+  On a fixed-wing vehicle this includes the rollout, as the vehicle only counts as landed after it.
+  The timeout comes with the setpoint configuration the mode sends once it is active, so a mode that is already stuck when it gets selected is not caught by it.
+  Choose a timeout of several setpoint periods, as the link to the companion computer adds jitter.
 
 这是手动控制标志对应的流程图：
 
@@ -689,7 +715,7 @@ PX4通过存储模式名称的散列确保指定模式始终分配到同一索�
 
 An external mode can replace an existing internal mode, such as [Return](../flight_modes/return.md) mode.
 By doing so, whenever it gets selected (through the user or a failsafe situation), the external mode is used instead of the internal one.
-当外部模式失去响应或发生崩溃时，内部模式仅用作备用模式。
+The internal one is only used as a fallback when the external one becomes unresponsive or crashes, or stops sending setpoints within its setpoint timeout.
 
 替换模式可在' ModeBase '构造函数的设置中进行配置：
 

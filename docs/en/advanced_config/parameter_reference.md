@@ -28198,7 +28198,7 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 
 ## Commander
 
-<div class="param-group" style="--param-count: 76">
+<div class="param-group" style="--param-count: 77">
 
 <div class="param">
 
@@ -28516,6 +28516,26 @@ Has no effect if COM_ARMABLE is 0.
 Reboot | minValue | maxValue | increment | default | unit | Read-Only
 --- | --- | --- | --- | --- | --- | ---
 &check; |  |  |  | Disabled (0) |  | &nbsp;
+
+</div>
+
+<div class="param">
+
+### COM_ARM_RTL_REQ (`INT32`) {#COM_ARM_RTL_REQ}
+
+Require a Return destination to arm.
+
+Only used when RTL_TYPE is 5 (rally points only), where Return has no destination without a rally point. Set to 0 to only warn.
+
+
+**Values:**
+
+- `0`: Disabled
+- `1`: Enabled
+
+Reboot | minValue | maxValue | increment | default | unit | Read-Only
+--- | --- | --- | --- | --- | --- | ---
+&nbsp; |  |  |  | Enabled (1) |  | &nbsp;
 
 </div>
 
@@ -30971,7 +30991,7 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 
 ## EKF2
 
-<div class="param-group" style="--param-count: 157">
+<div class="param-group" style="--param-count: 153">
 
 <div class="param">
 
@@ -32531,7 +32551,7 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 
 Multi-EKF IMUs.
 
-Maximum number of IMUs to use for Multi-EKF. Set 0 to disable. Requires SENS_IMU_MODE 0.
+Maximum number of IMUs to use for Multi-EKF. Set 0 to disable. Requires SENS_IMU_MODE 0 or 3.
 
 
 Reboot | minValue | maxValue | increment | default | unit | Read-Only
@@ -33207,66 +33227,6 @@ EKF2 instances have to be better than the selected by at least this amount befor
 Reboot | minValue | maxValue | increment | default | unit | Read-Only
 --- | --- | --- | --- | --- | --- | ---
 &nbsp; |  |  |  | 0.2 |  | &nbsp;
-
-</div>
-
-<div class="param">
-
-### EKF2_SEL_IMU_ACC (`FLOAT`) {#EKF2_SEL_IMU_ACC}
-
-Selector acceleration threshold.
-
-Acceleration difference between an accelerometer and the mean of the other accelerometers above which velocity error accumulates.
-
-
-Reboot | minValue | maxValue | increment | default | unit | Read-Only
---- | --- | --- | --- | --- | --- | ---
-&nbsp; |  |  |  | 1.5 | m/s^2 | &nbsp;
-
-</div>
-
-<div class="param">
-
-### EKF2_SEL_IMU_ANG (`FLOAT`) {#EKF2_SEL_IMU_ANG}
-
-Selector angular threshold.
-
-EKF2 selector maximum accumulated angular error threshold for comparing gyros. Accumulated angular error larger than this will result in the sensor being declared faulty.
-
-
-Reboot | minValue | maxValue | increment | default | unit | Read-Only
---- | --- | --- | --- | --- | --- | ---
-&nbsp; |  |  |  | 22.5 | deg | &nbsp;
-
-</div>
-
-<div class="param">
-
-### EKF2_SEL_IMU_RAT (`FLOAT`) {#EKF2_SEL_IMU_RAT}
-
-Selector angular rate threshold.
-
-Angular rate difference between a gyro and the mean of the other gyros above which angular error accumulates.
-
-
-Reboot | minValue | maxValue | increment | default | unit | Read-Only
---- | --- | --- | --- | --- | --- | ---
-&nbsp; |  |  |  | 10.5 | deg/s | &nbsp;
-
-</div>
-
-<div class="param">
-
-### EKF2_SEL_IMU_VEL (`FLOAT`) {#EKF2_SEL_IMU_VEL}
-
-Selector velocity threshold.
-
-EKF2 selector maximum accumulated velocity threshold for comparing accelerometers. Accumulated velocity error larger than this will result in the sensor being declared faulty.
-
-
-Reboot | minValue | maxValue | increment | default | unit | Read-Only
---- | --- | --- | --- | --- | --- | ---
-&nbsp; |  |  |  | 3.0 | m/s | &nbsp;
 
 </div>
 
@@ -44159,7 +44119,9 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 Enable online mag bias calibration.
 
 This enables continuous calibration of the magnetometers
-before takeoff using gyro data.
+before takeoff using gyro data. Rotate the vehicle by hand while
+disarmed, away from metal objects, vehicles and electronics that
+disturb the magnetic field.
 
 
 **Values:**
@@ -44273,7 +44235,7 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 
 ## Mission
 
-<div class="param-group" style="--param-count: 24">
+<div class="param-group" style="--param-count: 26">
 
 <div class="param">
 
@@ -44334,6 +44296,24 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 
 <div class="param">
 
+### MIS_MC_SEG_DIST (`FLOAT`) {#MIS_MC_SEG_DIST}
+
+Leg search margin of the multicopter mission rejoin.
+
+Mission legs up to this much farther from the vehicle than the nearest leg
+are also considered for the rejoin (MIS_ROUTE_JOIN). Example: with the
+nearest leg 10 m away and the current leg 35 m away, 30 m rejoins the
+current leg.
+
+
+Reboot | minValue | maxValue | increment | default | unit | Read-Only
+--- | --- | --- | --- | --- | --- | ---
+&nbsp; | 0 |  | 1 | 30.0 | m | &nbsp;
+
+</div>
+
+<div class="param">
+
 ### MIS_MNT_YAW_CTL (`INT32`) {#MIS_MNT_YAW_CTL}
 
 Enable gimbal yaw control in missions and Hold.
@@ -44353,6 +44333,28 @@ If disabled, the vehicle will yaw towards the ROI in Mission and Hold mode.
 Reboot | minValue | maxValue | increment | default | unit | Read-Only
 --- | --- | --- | --- | --- | --- | ---
 &nbsp; | 0 | 1 |  | 0 |  | &nbsp;
+
+</div>
+
+<div class="param">
+
+### MIS_ROUTE_JOIN (`INT32`) {#MIS_ROUTE_JOIN}
+
+Rejoin the mission route when Mission starts or resumes in flight.
+
+A multicopter joins the route near it instead of flying to the
+current item. Skipped items do not run. Keep this off for camera
+surveys, which would miss images.
+
+
+**Values:**
+
+- `0`: Disabled
+- `1`: Enabled
+
+Reboot | minValue | maxValue | increment | default | unit | Read-Only
+--- | --- | --- | --- | --- | --- | ---
+&nbsp; |  |  |  | Disabled (0) |  | &nbsp;
 
 </div>
 
@@ -55245,7 +55247,7 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 
 ## Sensors
 
-<div class="param-group" style="--param-count: 271">
+<div class="param-group" style="--param-count: 275">
 
 <div class="param">
 
@@ -59375,6 +59377,66 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 
 <div class="param">
 
+### SENS_IMU_INC_ACC (`FLOAT`) {#SENS_IMU_INC_ACC}
+
+IMU inconsistency acceleration threshold.
+
+Acceleration difference between an accelerometer and the mean of the other accelerometers above which velocity error accumulates.
+
+
+Reboot | minValue | maxValue | increment | default | unit | Read-Only
+--- | --- | --- | --- | --- | --- | ---
+&nbsp; |  |  |  | 1.5 | m/s^2 | &nbsp;
+
+</div>
+
+<div class="param">
+
+### SENS_IMU_INC_ANG (`FLOAT`) {#SENS_IMU_INC_ANG}
+
+IMU inconsistency angle limit.
+
+Accumulated angular error above which a gyro is reported inconsistent. The EKF2 selector then leaves the instances that use it.
+
+
+Reboot | minValue | maxValue | increment | default | unit | Read-Only
+--- | --- | --- | --- | --- | --- | ---
+&nbsp; |  |  |  | 22.5 | deg | &nbsp;
+
+</div>
+
+<div class="param">
+
+### SENS_IMU_INC_RAT (`FLOAT`) {#SENS_IMU_INC_RAT}
+
+IMU inconsistency angular rate threshold.
+
+Angular rate difference between a gyro and the mean of the other gyros above which angular error accumulates.
+
+
+Reboot | minValue | maxValue | increment | default | unit | Read-Only
+--- | --- | --- | --- | --- | --- | ---
+&nbsp; |  |  |  | 10.5 | deg/s | &nbsp;
+
+</div>
+
+<div class="param">
+
+### SENS_IMU_INC_VEL (`FLOAT`) {#SENS_IMU_INC_VEL}
+
+IMU inconsistency velocity limit.
+
+Accumulated velocity error above which an accelerometer is reported inconsistent. The EKF2 selector then leaves the instances that use it.
+
+
+Reboot | minValue | maxValue | increment | default | unit | Read-Only
+--- | --- | --- | --- | --- | --- | ---
+&nbsp; |  |  |  | 3.0 | m/s | &nbsp;
+
+</div>
+
+<div class="param">
+
 ### SENS_IMU_MODE (`INT32`) {#SENS_IMU_MODE}
 
 Sensors hub IMU mode.
@@ -59383,6 +59445,8 @@ Sensors hub IMU mode.
 
 - `0`: Disabled
 - `1`: Publish primary IMU selection
+- `2`: Publish primary IMU selection, rate control on the median of all gyros
+- `3`: Disabled (multi-EKF selection), rate control on the median of all gyros
 
 
 Reboot | minValue | maxValue | increment | default | unit | Read-Only
@@ -62002,7 +62066,7 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 
 ## Simulation In Hardware
 
-<div class="param-group" style="--param-count: 41">
+<div class="param-group" style="--param-count: 42">
 
 <div class="param">
 
@@ -62226,6 +62290,21 @@ and this parameter value is overridden at simulation startup.
 Reboot | minValue | maxValue | increment | default | unit | Read-Only
 --- | --- | --- | --- | --- | --- | ---
 &nbsp; | 0.0 |  |  | 2.0 | N | &nbsp;
+
+</div>
+
+<div class="param">
+
+### SIH_IMU_COUNT (`INT32`) {#SIH_IMU_COUNT}
+
+Number of simulated IMUs.
+
+Each IMU has its own noise. Failure injection instance 1 to 3 targets IMU 1 to 3.
+
+
+Reboot | minValue | maxValue | increment | default | unit | Read-Only
+--- | --- | --- | --- | --- | --- | ---
+&check; | 1 | 3 |  | 1 |  | &nbsp;
 
 </div>
 
@@ -70067,7 +70146,7 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 
 Lock control surfaces in hover.
 
-If set to 1 the control surfaces are locked at the disarmed value in multicopter mode.
+If set to 1 the control surfaces are locked at their trim position in multicopter mode.
 
 
 **Values:**

@@ -66,7 +66,6 @@ public:
 	void setVelocity(const Vector3f &vel);
 	void setFixType(const int fix_type);
 	void setNumberOfSatellites(const int num_satellites);
-	void setPdop(const float pdop);
 
 	gnssSample getDefaultGpsData();
 	const gnssSample &getData() const { return _gps_data; }
@@ -77,6 +76,8 @@ private:
 	static constexpr uint64_t kGpsDelayUs{110000};
 
 	gnssSample _gps_data{};
+	uint8_t _fix_type{3};
+	uint8_t _nsats{16};
 	Vector3f _gps_pos_rate{};
 
 	// The sensors module's checks, which set usable on every sample

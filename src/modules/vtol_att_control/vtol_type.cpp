@@ -376,15 +376,27 @@ bool VtolType::isFrontTransitionAltitudeLoss()
 
 void VtolType::handleEkfResets()
 {
+	float altitude_step = 0.f; // of the altitude (AMSL)
+
 	// check if there is a reset in the z-direction, and if so, shift the transition start z as well
 	if (_local_pos->z_reset_counter != _altitude_reset_counter) {
 		_local_position_z_start_of_transition += _local_pos->delta_z;
 		_altitude_reset_counter = _local_pos->z_reset_counter;
+		altitude_step -= _local_pos->delta_z;
+	}
 
-		if (PX4_ISFINITE(_quadchute_ref_alt)) {
-			_quadchute_ref_alt -= _local_pos->delta_z;
+	// The altitude also moves with the local frame origin. The first origin altitude leaves z where it is and so
+	// comes without a z reset, later ones move z by the same amount and leave the altitude where it is.
+	if (_local_pos->z_global && PX4_ISFINITE(_local_pos->ref_alt)) {
+		if (PX4_ISFINITE(_ref_alt_prev)) {
+			altitude_step += _local_pos->ref_alt - _ref_alt_prev;
 		}
 
+		_ref_alt_prev = _local_pos->ref_alt;
+	}
+
+	if (PX4_ISFINITE(_quadchute_ref_alt)) {
+		_quadchute_ref_alt += altitude_step;
 	}
 }
 

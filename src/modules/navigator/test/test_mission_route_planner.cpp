@@ -542,6 +542,56 @@ TEST_F(MissionRoutePlannerTest, ExhaustedJumpKeepsIdentityWithoutForcingRepeat)
 	EXPECT_FALSE(plan.direction_reversed);
 }
 
+// Paused during a release at 1, on leg 1-3: the join runs it at 1 only from a branch-in point within the acceptance
+// radius (10 m) of 1. Farther along the leg it continues to 3 and skips the release, instead of flying back.
+TEST_F(MissionRoutePlannerTest, CurrentCommandRunsOnlyWithoutFlyingBack)
+{
+	mission_item_s release{};
+	release.nav_cmd = NAV_CMD_DO_GRIPPER;
+	const std::vector<mission_item_s> mission{
+		makePositionItemFromOffset(kBaseLat, kBaseLon, 0.f, 0.f, kAlt),
+		makePositionItemFromOffset(kBaseLat, kBaseLon, 200.f, 0.f, kAlt),
+		release,
+		makePositionItemFromOffset(kBaseLat, kBaseLon, 200.f, 200.f, kAlt),
+	};
+	TestPlanner planner(mission);
+
+	struct Row {
+		float along_m;
+		int32_t first_item;
+	};
+
+	for (const Row &row : {Row{1.f, 1}, Row{9.f, 1}, Row{11.f, 3}, Row{100.f, 3}}) {
+		SCOPED_TRACE(row.along_m);
+		// 5 m off leg 1-3.
+		const auto vehicle = makePositionFromOffset(kBaseLat, kBaseLon, 205.f, row.along_m, kAlt);
+		mission_route::MissionResumePlan plan{};
+		ASSERT_EQ(planner.planMissionResumeJoin(makeMissionResumeRequest(vehicle, 2), plan),
+			  mission_route::FailureReason::kNone);
+		EXPECT_EQ(plan.first_mission_item_index, row.first_item);
+	}
+}
+
+// Paused during the descent onto a stacked LAND, 2 m aside: the join lands from the current altitude, without a climb.
+TEST_F(MissionRoutePlannerTest, JoinDuringStackedLandingKeepsCurrentAltitude)
+{
+	const std::vector<mission_item_s> mission{
+		makePositionItemFromOffset(kBaseLat, kBaseLon, 0.f, 0.f, kAlt),
+		makePositionItemFromOffset(kBaseLat, kBaseLon, 100.f, 0.f, kAlt + 50.f),
+		makePositionItemFromOffset(kBaseLat, kBaseLon, 100.f, 0.f, kAlt + 75.f),
+		makeLandItemFromOffset(kBaseLat, kBaseLon, 100.f, 0.f, kAlt - 50.f),
+	};
+	TestPlanner planner(mission);
+	const auto vehicle = makePositionFromOffset(kBaseLat, kBaseLon, 98.f, 0.5f, kAlt + 10.f);
+	mission_route::MissionResumePlan plan{};
+
+	ASSERT_EQ(planner.planMissionResumeJoin(makeMissionResumeRequest(vehicle, 3), plan),
+		  mission_route::FailureReason::kNone);
+	EXPECT_EQ(plan.first_mission_item_index, 3);
+	EXPECT_TRUE(plan.use_current_altitude);
+	EXPECT_FLOAT_EQ(plan.join_position.alt, vehicle.alt);
+}
+
 // ---- Safe-point cost selection ----
 
 // Cost includes the branch-off leg, so the near-route safe point beats the near-along one.
