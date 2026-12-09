@@ -34,16 +34,16 @@ The tilt parameters ([VT_TILT_MC](../advanced_config/parameter_reference.md#VT_T
 
 In hover, the tilt servos stay at their `Disarmed` value until the vehicle has been armed for [COM_SPOOLUP_TIME](../advanced_config/parameter_reference.md#COM_SPOOLUP_TIME).
 Steps 1 and 2 can be done disarmed with the actuator test sliders, and step 4 can be done disarmed if [COM_PREARM_MODE](../advanced_config/parameter_reference.md#COM_PREARM_MODE) is `Always`.
-Otherwise, remove the propellers and arm the vehicle.
+In all other cases, remove the propellers and arm the vehicle.
 
 To calibrate the tilt servos:
 
 1. In [Manual mode](../flight_modes_mc/manual_stabilized.md), check that the rotors point upwards.
    If they point forwards, reverse the tilt servos.
-1. If the tilt servos are used for yaw control, you can set the servo range so that the rotors can tilt backwards past vertical.
+2. If the tilt servos are used for yaw control, you can set the servo range so that the rotors can tilt backwards past vertical.
    Otherwise, yaw comes only from the rotors that tilt forward.
-1. Adjust `VT_TILT_MC` so that the rotors point straight up in multicopter mode.
-1. Enter `commander transition` in the [MAVLink Shell](../debug/mavlink_shell.md), and check that the rotors point straight forward.
+3. Adjust `VT_TILT_MC` so that the rotors point straight up in multicopter mode.
+4. Enter `commander transition` in the [MAVLink Shell](../debug/mavlink_shell.md), and check that the rotors point straight forward.
    If they do not, adjust the servo range or `VT_TILT_FW`.
 
 The [OMP Hobby ZMO FPV](../frames_vtol/vtol_tiltrotor_omp_hobby_zmo_fpv.md#actuator-setup) build shows these steps for a particular vehicle.
@@ -57,8 +57,9 @@ The front transition (multicopter to fixed-wing) has two phases:
 1. All rotors run, and the rotors tilt from `VT_TILT_MC` to `VT_TILT_TRANS` over [VT_F_TRANS_DUR](../advanced_config/parameter_reference.md#VT_F_TRANS_DUR) while the vehicle accelerates.
    The multicopter controller hands roll control to the fixed-wing controller as the airspeed rises from [VT_ARSP_BLEND](../advanced_config/parameter_reference.md#VT_ARSP_BLEND) to [VT_ARSP_TRANS](../advanced_config/parameter_reference.md#VT_ARSP_TRANS).
    The phase ends when the rotors have reached `VT_TILT_TRANS` and the airspeed has reached `VT_ARSP_TRANS`, after at least [VT_TRANS_MIN_TM](../advanced_config/parameter_reference.md#VT_TRANS_MIN_TM).
-   Without an airspeed sensor, the airspeed condition is replaced by [VT_F_TR_OL_TM](../advanced_config/parameter_reference.md#VT_F_TR_OL_TM) having elapsed.
-1. The rotors tilt the rest of the way to `VT_TILT_FW` over [VT_TRANS_P2_DUR](../advanced_config/parameter_reference.md#VT_TRANS_P2_DUR), and the vehicle is then in fixed-wing mode.
+   Without an airspeed sensor, the airspeed condition is replaced by [VT_F_TR_OL_TM](../advanced_config/parameter_reference.md#VT_F_TR_OL_TM) having elapsed, and the roll handover assumes the airspeed rises linearly to `VT_ARSP_TRANS` over that time.
+   On the ground (landed or disarmed), phase 1 is skipped.
+2. The rotors tilt the rest of the way to `VT_TILT_FW` over [VT_TRANS_P2_DUR](../advanced_config/parameter_reference.md#VT_TRANS_P2_DUR), and the vehicle is then in fixed-wing mode.
 
 The [VT_TRANS_TIMEOUT](../advanced_config/parameter_reference.md#VT_TRANS_TIMEOUT) and airspeed checks that abort a slow transition work the same way as for a QuadPlane.
 See [QuadPlane Configuration > Transition Tuning](../config_vtol/vtol_quad_configuration.md#transition-tuning) for the airspeed and timing parameters, except for `VT_F_TRANS_THR` and `VT_PSHER_SLEW`, which tiltrotors do not use.
@@ -68,8 +69,8 @@ See [QuadPlane Configuration > Transition Tuning](../config_vtol/vtol_quad_confi
 In the back transition (fixed-wing to multicopter):
 
 1. The throttle ramps down to zero over 0.5 seconds.
-1. The rotors tilt from `VT_TILT_FW` to `VT_TILT_MC` over [VT_BT_TILT_DUR](../advanced_config/parameter_reference.md#VT_BT_TILT_DUR), with the motors at idle.
-1. The multicopter throttle ramps up over 0.5 seconds.
+2. The rotors tilt from `VT_TILT_FW` to `VT_TILT_MC` over [VT_BT_TILT_DUR](../advanced_config/parameter_reference.md#VT_BT_TILT_DUR), with the motors at idle.
+3. If the back transition has not yet ended, the multicopter throttle ramps up over 0.5 seconds.
 
 The back transition ends when the rotors have reached `VT_TILT_MC` and either the forward speed has dropped below [MPC_XY_CRUISE](../advanced_config/parameter_reference.md#MPC_XY_CRUISE) or [VT_B_TRANS_DUR](../advanced_config/parameter_reference.md#VT_B_TRANS_DUR) has elapsed.
 
@@ -83,11 +84,11 @@ A fixed-wing request during a back transition switches the vehicle to fixed-wing
 
 ## Hover and Fixed-wing Flight
 
-- [VT_FWD_THRUST_EN](../advanced_config/parameter_reference.md#VT_FWD_THRUST_EN): in hover, tilts the rotors forward to accelerate when the demanded pitch is below [VT_PITCH_MIN](../advanced_config/parameter_reference.md#VT_PITCH_MIN), except in [Manual/Stabilized](../flight_modes_mc/manual_stabilized.md) and [Acro](../flight_modes_mc/acro.md) mode.
-  [VT_FWD_THRUST_SC](../advanced_config/parameter_reference.md#VT_FWD_THRUST_SC) sets how strongly.
-- [VT_ELEV_MC_LOCK](../advanced_config/parameter_reference.md#VT_ELEV_MC_LOCK): locks the control surfaces at their disarmed position in multicopter mode.
+- [VT_FWD_THRUST_EN](../advanced_config/parameter_reference.md#VT_FWD_THRUST_EN): in hover, tilts the rotors forward to accelerate when the demanded pitch is below [VT_PITCH_MIN](../advanced_config/parameter_reference.md#VT_PITCH_MIN), except in [Manual/Stabilized](../flight_modes_mc/manual_stabilized.md) and [Acro](../flight_modes_mc/acro.md) modes.
+  [VT_FWD_THRUST_SC](../advanced_config/parameter_reference.md#VT_FWD_THRUST_SC) scales the forward tilt (relative to `VT_TILT_MC`).
+- [VT_ELEV_MC_LOCK](../advanced_config/parameter_reference.md#VT_ELEV_MC_LOCK): locks the control surfaces at their trim position in multicopter mode.
 - [VT_FW_DIFTHR_EN](../advanced_config/parameter_reference.md#VT_FW_DIFTHR_EN) does not give tiltrotors differential thrust in fixed-wing mode: all motors get the same thrust ([PX4-Autopilot#21141](https://github.com/PX4/PX4-Autopilot/issues/21141)).
-  If the tilt servos are used for yaw control, the yaw bit moves the tilt servos instead.
+  If the tilt servos are used for yaw control, setting its yaw bit moves the tilt servos instead.
 
 ## See Also
 
