@@ -38,6 +38,8 @@ px4_add_module(
 		gripper.cpp
 	MODULE_CONFIG
 		module.yaml
+	MAVLINK_COMMANDS
+		mavlink_commands.inc
 	COMPILE_FLAGS
 		#-DDEBUG_BUILD
 	DEPENDS

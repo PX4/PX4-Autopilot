@@ -46,9 +46,8 @@
  * that p5/p6 are validated as int32 (INT32_MAX or INT32_MIN = not used) and p7
  * as float.
  *
- * A secondary VehicleParamOverrides table holds per-airframe additions (e.g.
- * NAV_TAKEOFF pitch angle on FW); use check_params_for_vehicle() for callers
- * that know the vehicle type.
+ * Commands are being moved to the rules the modules declare, see
+ * mavlink_command_rules.hpp. A command declared there is not checked here.
  *
  * The table must remain sorted ascending by cmd for binary search.
  * The static_assert below enforces this at compile time.
@@ -85,7 +84,6 @@ static constexpr Entry SupportedCommandParams[] = {
 	{   19, 0x7F, 0x7F }, // NAV_LOITER_TIME:             p1-p4 all used; p5-7:lat/lon/alt
 	{   20, 0x00, 0x00 }, // NAV_RETURN_TO_LAUNCH:         no params
 	{   21, 0x7B, 0x7B }, // NAV_LAND:                    p1:abort_alt,p2:precision,p4:yaw; p5-7:lat/lon/alt
-	{   22, 0x78, 0x78 }, // NAV_TAKEOFF:                 p4:yaw; p5-7:lat/lon/alt (FW/VTOL also get p1 via override)
 	{   31, 0x7B, 0x7B }, // NAV_LOITER_TO_ALT:           p1:hdg,p2:radius,p4:xtrack; p5-7:lat/lon/alt
 	{   80, 0x77, 0x77 }, // NAV_ROI:                     p1:mode,p2:wp_idx,p3:roi_idx; p5-7:lat/lon/alt
 	{   84, 0x78, 0x7B }, // NAV_VTOL_TAKEOFF:            mission:p4:yaw only (p3 unused by mission_block); cmd:p1:loiter_height,p2:transition_dir_flag,p4:yaw (p3 unused); p5-7:lat/lon/alt
@@ -102,7 +100,6 @@ static constexpr Entry SupportedCommandParams[] = {
 	{  197, 0x01, 0x01 }, // DO_SET_ROI_NONE:             p1:gimbal_id
 	{  201, 0x07, 0x07 }, // DO_SET_ROI:                  p1:mode,p2:wp_idx,p3:roi_idx
 	{  206, 0x0F, 0x0F }, // DO_SET_CAM_TRIGG_DIST:       p1:dist,p2:shutter,p3:trigger,p4:camera_id
-	{  211, 0x03, 0x03 }, // DO_GRIPPER:                  p1:id,p2:action
 	{  212, 0x03, 0x03 }, // DO_AUTOTUNE_ENABLE:          p1:enable,p2:axis
 	{  214, 0x07, 0x07 }, // DO_SET_CAM_TRIGG_INTERVAL:  p1:cycle,p2:shutter,p3:camera_id
 	{  400, 0x03, 0x03 }, // COMPONENT_ARM_DISARM:        p1:arm,p2:force
@@ -190,22 +187,6 @@ static inline uint8_t vehicle_type_bitmask(bool is_vtol, uint8_t vehicle_type)
 	return 0;
 }
 
-// Extends the base table for vehicle-specific params that differ across airframe types.
-// Each entry's masks are OR'd with the base Entry masks when the vehicle_mask matches.
-struct VehicleOverride {
-	uint16_t cmd;
-	uint8_t  vehicle_mask; // bitmask of VehicleType values this entry applies to
-	uint8_t  mission;      // additional allowed param bits (bits 0-3 = p1-p4, bits 4-6 = p5-p7)
-	uint8_t  command;      // additional allowed param bits (bits 0-3 = p1-p4, bits 4-6 = p5-p7)
-};
-
-// When adding vehicle-specific param differences, add entries here.
-static constexpr VehicleOverride VehicleParamOverrides[] = {
-	// NAV_TAKEOFF: p1 (minimum pitch angle) is used by FW and VTOL-FW; MC ignores it, but
-	// GCS (e.g. QGC) send p1=-1 on MC takeoff, so accept p1 for MC too instead of denying.
-	{ 22, VEHICLE_FW | VEHICLE_VTOL | VEHICLE_MC, 0x01, 0x01 },
-};
-
 // Binary search + vehicle override lookup. Returns the adjusted mask, or -1 if cmd not in table.
 static int _find_mask(uint16_t cmd, bool for_mission, uint8_t vehicle_type)
 {
@@ -216,17 +197,9 @@ static int _find_mask(uint16_t cmd, bool for_mission, uint8_t vehicle_type)
 		const size_t mid = lo + (hi - lo) / 2;
 
 		if (SupportedCommandParams[mid].cmd == cmd) {
-			uint8_t mask = for_mission
-				       ? SupportedCommandParams[mid].mission
-				       : SupportedCommandParams[mid].command;
-
-			for (const auto &ov : VehicleParamOverrides) {
-				if (ov.cmd == cmd && (ov.vehicle_mask & vehicle_type)) {
-					mask |= for_mission ? ov.mission : ov.command;
-				}
-			}
-
-			return mask;
+			// vehicle_type is no longer used: a param a vehicle type does not use is
+			// accepted, and checked where the command is applied
+			return for_mission ? SupportedCommandParams[mid].mission : SupportedCommandParams[mid].command;
 
 		} else if (SupportedCommandParams[mid].cmd < cmd) {
 			lo = mid + 1;
@@ -259,10 +232,9 @@ static int _scan_params(uint8_t mask, const float *ps, int count, uint8_t *zero_
 }
 
 /**
- * Check params 1–7 of an incoming mission item or command against the base table,
- * then OR-extend the allowed mask with any matching VehicleParamOverrides entry.
+ * Check params 1–7 of an incoming mission item or command against the table.
  *
- * @param vehicle_type  bitmask from vehicle_type_bitmask() — VEHICLE_FW / VEHICLE_MC / VEHICLE_VTOL
+ * @param vehicle_type  not used anymore
  * @return  0   all unsupported params are unset
  *          1–7 1-based index of the first offending param
  *          -1  command not in table (no validation applied)

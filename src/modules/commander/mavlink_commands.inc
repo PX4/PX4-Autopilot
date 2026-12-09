@@ -38,3 +38,12 @@ MAVLINK_COMMAND(Command(MAV_CMD_DO_ORBIT).commandOnly()
 		.param(5, Latitude().optional()) // NaN: the current position
 		.param(6, Longitude().optional())
 		.param(7, Number().optional()))  // NaN: the current altitude
+
+// Applied by navigator. The altitude is taken as AMSL. As a mission item, navigator declares it.
+MAVLINK_COMMAND(Command(MAV_CMD_NAV_TAKEOFF).commandOnly()
+		.frames(MAV_FRAME_GLOBAL)
+		.param(1, Ignored())             // minimum pitch, not used; QGC sends -1 for multicopters
+		.param(4, Number().optional())   // yaw in degrees, the course after the climbout for fixed-wing
+		.param(5, Latitude().optional()) // NaN or 0: the current position
+		.param(6, Longitude().optional())
+		.param(7, Number().optional()))
