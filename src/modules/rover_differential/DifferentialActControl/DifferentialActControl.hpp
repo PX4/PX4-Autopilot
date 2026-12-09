@@ -79,6 +79,14 @@ public:
 	 */
 	void reset();
 
+	/**
+	 * @brief Stop the vehicle on every trigger instead of following the setpoints, e.g. while disarmed.
+	 *
+	 * The controller publishes the stop outputs itself, so they keep coming at the rate of its trigger
+	 * whatever the rate of the module that decides to stop.
+	 */
+	void setStopped(bool stopped) { _stopped = stopped; }
+
 protected:
 	/**
 	 * @brief Update the parameters of the module.
@@ -86,7 +94,7 @@ protected:
 	void updateParams() override;
 
 private:
-	void runController() override { updateActControl(); }
+	void runController() override { _stopped ? stopVehicle() : updateActControl(); }
 	void onEnable() override { _timestamp = hrt_absolute_time(); } // The first dt after (re-)enabling must not span the time spent disabled
 
 	/**
@@ -107,6 +115,7 @@ private:
 
 	// Variables
 	hrt_abstime _timestamp{0};
+	bool _stopped{true};
 	float _throttle_setpoint{NAN};
 	float _speed_diff_setpoint{NAN};
 

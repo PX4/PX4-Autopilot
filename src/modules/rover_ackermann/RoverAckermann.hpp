@@ -48,7 +48,6 @@
 #include <uORB/SubscriptionCallback.hpp>
 #include <uORB/Publication.hpp>
 #include <uORB/topics/parameter_update.h>
-#include <uORB/topics/vehicle_angular_velocity.h>
 #include <uORB/topics/vehicle_command.h>
 #include <uORB/topics/vehicle_control_mode.h>
 #include <uORB/topics/vehicle_status.h>
@@ -111,10 +110,11 @@ private:
 	 *
 	 * Each controller runs on its own trigger topic, see the controller classes, and only the enabled ones are woken by it.
 	 * They share this module's work queue, so enabling and resetting them here never overlaps with their Run().
+	 * When not driving, only the actuator controller stays enabled, to publish the stop outputs.
 	 *
-	 * @param enabled false disables all controllers
+	 * @param driving false disables all controllers but the actuator controller
 	 */
-	void enableControllers(bool enabled);
+	void enableControllers(bool driving);
 
 	/**
 	 * @brief Check proper parameter setup for the controllers
@@ -141,7 +141,6 @@ private:
 	void reset();
 
 	// uORB subscriptions
-	uORB::SubscriptionCallbackWorkItem _vehicle_angular_velocity_sub{this, ORB_ID(vehicle_angular_velocity)};
 	uORB::Subscription _parameter_update_sub{ORB_ID(parameter_update)};
 	uORB::Subscription _vehicle_status_sub{ORB_ID(vehicle_status)};
 	uORB::Subscription _vehicle_command_sub{ORB_ID(vehicle_command)};
@@ -157,6 +156,10 @@ private:
 	AckermannAutoMode	     _auto_mode{this};
 	AckermannManualMode 	     _manual_mode{this};
 	AckermannOffboardMode 	     _offboard_mode{this};
+
+	// The modes only turn sticks and navigation setpoints into controller setpoints, the controllers run on their own
+	// trigger topics. 50 Hz is about the rate of stick input.
+	static constexpr hrt_abstime SCHEDULE_INTERVAL_US{20000};
 
 	// Variables
 	bool _sanity_checks_passed{true}; // True if checks for all active controllers pass
