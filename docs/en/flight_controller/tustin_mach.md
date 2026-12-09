@@ -43,7 +43,7 @@ This flight controller is [manufacturer supported](../flight_controller/autopilo
 
 ### Electrical Data {#electrical_data}
 
-- **Input voltage:** DC on `VBAT` (ESC headers), or standard 5V USB bus power (see [Voltage Ratings](#voltage_ratings))
+- **Input voltage:** 3S–8S battery on `VBAT` (ESC headers), or standard 5V USB bus power (see [Voltage Ratings](#voltage_ratings))
 - **Operating temperature:** -10°C to +85°C
 - **Power monitoring:** 1 analogue input (voltage, and current from `CUR` on the ESC headers)
 
