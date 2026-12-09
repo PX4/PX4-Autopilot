@@ -103,12 +103,12 @@ __EXPORT void stm32_boardinitialize(void)
 }
 
 __EXPORT int board_app_initialize(uintptr_t arg)
-   
+
 {
    int ret = OK;
 	/* Initialize platform first */
 	px4_platform_init();
-	
+
 
 	/* Configure the DMA allocator */
 	if (board_dma_alloc_init() < 0) {
@@ -142,7 +142,7 @@ __EXPORT int board_app_initialize(uintptr_t arg)
 	/* Initialize I2C1 (external compass) and I2C2 (baro) */
 	px4_i2cbus_initialize(1);
 	px4_i2cbus_initialize(2);
-	
+
 #ifdef CONFIG_MMCSD
 	 ret = stm32_sdio_initialize();
 
@@ -153,4 +153,4 @@ __EXPORT int board_app_initialize(uintptr_t arg)
 
 	return OK;
 }
-	
+
