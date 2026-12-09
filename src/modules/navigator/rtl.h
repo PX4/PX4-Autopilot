@@ -88,8 +88,6 @@ public:
 
 	void initialize() override {};
 
-	void set_return_alt_min(bool min) { _enforce_rtl_alt = min; }
-
 	bool isLanding();
 
 private:
@@ -226,8 +224,6 @@ private:
 	bool _mission_land_failure_reported{false};
 
 	RtlDirect _rtl_direct;
-
-	bool _enforce_rtl_alt{false};
 
 	DEFINE_PARAMETERS(
 		(ParamInt<px4::params::RTL_TYPE>)          _param_rtl_type,
