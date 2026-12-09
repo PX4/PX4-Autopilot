@@ -121,7 +121,6 @@ FlightTaskAuto::LandGroundSource FlightTaskAuto::_evaluateHeightAboveGround()
 	};
 
 	const vehicle_local_position_s *lpos = &_sub_vehicle_local_position.get();
-	const home_position_s *home = &_sub_home_position.get();
 
 	if (enabled(LandGroundSource::kDistanceSensor)
 	    && (lpos->dist_bottom_sensor_bitfield & vehicle_local_position_s::DIST_BOTTOM_SENSOR_RANGE)
@@ -133,35 +132,40 @@ FlightTaskAuto::LandGroundSource FlightTaskAuto::_evaluateHeightAboveGround()
 	// the landing target is only polled when it can be used
 	if (enabled(LandGroundSource::kLandingTarget)) {
 		_landing_target_pose_sub.update();
+
+		const landing_target_pose_s *target = &_landing_target_pose_sub.get();
+
+		// a pose older than the current global origin may be relative to a previous one, without origin (0) any pose is local
+		const bool target_uses_current_origin = (target->timestamp >= lpos->ref_timestamp);
+
+		// the landing target and the landing waypoint are only trusted below the vehicle
+		if (target->abs_pos_valid && target_uses_current_origin
+		&& (hrt_elapsed_time(&target->timestamp) < _timeout)
+		&& PX4_ISFINITE(target->z_abs) && (target->z_abs > _position(2))) {
+			_dist_to_ground = target->z_abs - _position(2);
+			return LandGroundSource::kLandingTarget;
+		}
 	}
 
-	const landing_target_pose_s *target = &_landing_target_pose_sub.get();
+	if (enabled(LandGroundSource::kLandingWaypoint)) {
+		// only a landing started by Mission or Return provides a landing altitude
+		const uint8_t nav_state = _sub_vehicle_status.get().nav_state;
+		const float landing_waypoint_z = ((nav_state == vehicle_status_s::NAVIGATION_STATE_AUTO_MISSION) || (nav_state == vehicle_status_s::NAVIGATION_STATE_AUTO_RTL)) ? _triplet_current(2) : NAN;
 
-	// a pose older than the current global origin may be relative to a previous one, without origin (0) any pose is local
-	const bool target_uses_current_origin = (target->timestamp >= lpos->ref_timestamp);
-
-	// the landing target and the landing waypoint are only trusted below the vehicle
-	if (enabled(LandGroundSource::kLandingTarget) && target->abs_pos_valid && target_uses_current_origin
-	    && (hrt_elapsed_time(&target->timestamp) < _timeout)
-	    && PX4_ISFINITE(target->z_abs) && (target->z_abs > _position(2))) {
-		_dist_to_ground = target->z_abs - _position(2);
-		return LandGroundSource::kLandingTarget;
+		if (PX4_ISFINITE(landing_waypoint_z) && (landing_waypoint_z > _position(2))) {
+			_dist_to_ground = landing_waypoint_z - _position(2);
+			return LandGroundSource::kLandingWaypoint;
+		}
 	}
 
-	// only a landing started by Mission or Return provides a landing altitude
-	const uint8_t nav_state = _sub_vehicle_status.get().nav_state;
-	const float landing_waypoint_z = ((nav_state == vehicle_status_s::NAVIGATION_STATE_AUTO_MISSION)
-					  || (nav_state == vehicle_status_s::NAVIGATION_STATE_AUTO_RTL)) ? _triplet_current(2) : NAN;
+	if (enabled(LandGroundSource::kHome)) {
+		const home_position_s *home = &_sub_home_position.get();
 
-	if (enabled(LandGroundSource::kLandingWaypoint) && PX4_ISFINITE(landing_waypoint_z)
-	    && (landing_waypoint_z > _position(2))) {
-		_dist_to_ground = landing_waypoint_z - _position(2);
-		return LandGroundSource::kLandingWaypoint;
-	}
+		if (home->valid_lpos && PX4_ISFINITE(home->z)) {
+			_dist_to_ground = home->z - _position(2);
+			return LandGroundSource::kHome;
+		}
 
-	if (enabled(LandGroundSource::kHome) && home->valid_lpos && PX4_ISFINITE(home->z)) {
-		_dist_to_ground = home->z - _position(2);
-		return LandGroundSource::kHome;
 	}
 
 	// the ground is at the origin of the local frame
