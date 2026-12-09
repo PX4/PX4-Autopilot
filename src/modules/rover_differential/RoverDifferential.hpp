@@ -164,6 +164,5 @@ private:
 	bool _sanity_checks_passed{true}; // True if checks for all active controllers pass
 	uint8_t _nav_state{vehicle_status_s::NAVIGATION_STATE_MAX}; // Active mode, to detect mode changes
 	bool _unsupported_nav_state_logged{false}; // Warn once per entry into an unsupported mode
-	bool _was_driving{false}; // True if the vehicle drove since the last reset
 	bool _controller_registration_failed{false}; // True while a controller trigger callback is not registered
 };

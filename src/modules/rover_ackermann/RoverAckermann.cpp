@@ -77,12 +77,10 @@ void RoverAckermann::Run()
 
 	const bool driving = _vehicle_control_mode.flag_armed && _sanity_checks_passed && generateSetpoints();
 
-	if (driving) {
-		_was_driving = true;
-
-	} else if (_was_driving) { // Disarmed or unsupported mode: reset all controllers, the actuator controller stops the vehicle
+	if (!driving) {
+		// The controllers are disabled and the actuator controller stops the vehicle. Keep them reset, so they start
+		// fresh whenever driving resumes, also after an unsupported mode or failed sanity checks while armed.
 		reset();
-		_was_driving = false;
 	}
 
 	_ackermann_act_control.setStopped(!driving);
