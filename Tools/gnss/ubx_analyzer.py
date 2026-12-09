@@ -78,7 +78,7 @@ UBX_NAMES = {
 
 def read_tunnel(ulog_file, node=None):
     """The GNSS stream of one node (the first, by default) and the ULog it came from."""
-    ulog, streams = read_streams(ulog_file, ['sensor_gnss'])
+    ulog, streams = read_streams(ulog_file, ['sensor_gnss', 'vehicle_gnss'])
     streams = [s for s in streams if s.protocol == PROTOCOL_GPS_GENERIC]
 
     if not streams:
@@ -116,6 +116,27 @@ def topic(ulog, name, instance=0):
             return d.data
 
     return None
+
+
+def fix2_arrivals(ulog):
+    """Fix2 arrival time and receiver UTC per logged sample, from whichever of sensor_gnss and vehicle_gnss is logged
+    at the higher rate.
+
+    A 1 Hz log of an 8 Hz receiver can lock onto the epochs that also carry the 1 Hz messages, whose Fix2 arrives
+    later than the rest, so a decimated topic can misplace the receiver clock by tens of milliseconds.
+    """
+    candidates = []
+    sensor = topic(ulog, 'sensor_gnss')
+
+    if sensor is not None:
+        candidates.append({'timestamp': sensor['timestamp'], 'time_utc_usec': sensor['time_utc_usec']})
+
+    vehicle = topic(ulog, 'vehicle_gnss')
+
+    if vehicle is not None and 'receiver.time_utc_usec' in vehicle:
+        candidates.append({'timestamp': vehicle['timestamp'], 'time_utc_usec': vehicle['receiver.time_utc_usec']})
+
+    return max(candidates, key=lambda c: len(c['timestamp'])) if candidates else None
 
 
 # ----------------------------------------------------------------------------------------------------------------------
@@ -611,8 +632,7 @@ def fig_stream(tun, dec, ulog, t0, path, title):
     # arrival of each epoch's NAV-PVT through the tunnel against the Fix2 for the same epoch
     ax = axes[2]
     style(ax, 'epochs')
-    gnss = topic(ulog, 'sensor_gnss')
-    lag, itow = latency_vs_fix2(dec, gnss)
+    lag, itow = latency_vs_fix2(dec, fix2_arrivals(ulog))
 
     if lag is not None and len(lag):
         ax.hist(lag, bins=np.arange(np.floor(lag.min()) - 1, np.ceil(lag.max()) + 2, 2), color=SERIES[0])
@@ -631,8 +651,8 @@ def fig_stream(tun, dec, ulog, t0, path, title):
 def latency_vs_fix2(dec, gnss):
     """Per epoch: NAV-PVT arrival through the tunnel minus the typical Fix2 arrival for that epoch [ms].
 
-    The logged sensor_gnss (often decimated) maps receiver UTC onto the flight controller clock: the median of
-    Fix2 arrival minus epoch time. Returns (lag, itow) for every NAV-PVT with valid time.
+    The logged Fix2 arrivals map receiver UTC onto the flight controller clock: the median of Fix2 arrival minus
+    epoch time. Returns (lag, itow) for every NAV-PVT with valid time.
     """
     if gnss is None or not dec['pvt'] or 'time_utc_usec' not in gnss:
         return None, None
@@ -754,7 +774,7 @@ def main():
         p('SEC-SIG: jamming state {}, spoofing state {}'.format(dict(Counter(a[:, 1].tolist())),
                                                                dict(Counter(a[:, 2].tolist()))))
 
-    lag, itow = latency_vs_fix2(dec, topic(ulog, 'sensor_gnss'))
+    lag, itow = latency_vs_fix2(dec, fix2_arrivals(ulog))
 
     if lag is not None and len(lag):
         p('')
