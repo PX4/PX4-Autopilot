@@ -123,6 +123,8 @@ private:
 	unsigned     _loopback_head{0};
 	unsigned     _loopback_count{0};
 
+	uint32_t     _frames_sent{0};
+
 	void pushLoopback(const uavcan::CanFrame &frame);
 
 public:
@@ -169,6 +171,9 @@ public:
 	int getFD();
 
 	bool hasLoopbackPending() const { return _loopback_count > 0; }
+
+	/// Frames NuttX has taken into a mailbox
+	uint32_t framesSent() const { return _frames_sent; }
 
 
 	/**

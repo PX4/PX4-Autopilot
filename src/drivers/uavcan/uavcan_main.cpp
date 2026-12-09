@@ -1095,6 +1095,10 @@ UavcanNode::Run()
 	_arming_status_controller.setActuatorTestRunning(_mixing_interface_esc.isActuatorTestRunning());
 #endif
 
+#if defined(UAVCAN_SOCKETCAN_NUTTX)
+	schedule_tx_respin();
+#endif
+
 	perf_end(_cycle_perf);
 
 	pthread_mutex_unlock(&_node_mutex);
@@ -1102,6 +1106,8 @@ UavcanNode::Run()
 	if (_task_should_exit.load()) {
 
 #if defined(UAVCAN_SOCKETCAN_NUTTX)
+		hrt_cancel(&_tx_respin_call);
+
 		// Left bound, the sockets keep queueing received frames into the IOB pool the IP stack
 		// shares. They belong to the work queue's task group, so the shell cannot close them.
 		can->driver.closeIfaces();
@@ -1120,6 +1126,57 @@ UavcanNode::Run()
 		ScheduleClear();
 	}
 }
+
+#if defined(UAVCAN_SOCKETCAN_NUTTX)
+void UavcanNode::tx_respin_trampoline(void *arg)
+{
+	static_cast<UavcanNode *>(arg)->ScheduleNow();
+}
+
+void UavcanNode::schedule_tx_respin()
+{
+	// Frames that found every mailbox busy otherwise wait for the next interval, and a multi-frame transfer then
+	// moves one mailbox batch per interval. Come back sooner while a port keeps taking frames. A port nothing
+	// acknowledges goes error passive and still takes a frame whenever a deadline frees a mailbox, so it is left to
+	// the interval.
+	uavcan::CanIOManager &io = _node.getDispatcher().getCanIOManager();
+	const uint8_t pending = io.makePendingTxMask();
+
+	if (pending == 0) {
+		return;
+	}
+
+	const hrt_abstime now = hrt_absolute_time();
+	bool respin = false;
+
+	for (uint8_t i = 0; i < io.getNumIfaces() && i < UAVCAN_NUM_IFACES; i++) {
+		if ((pending & (1U << i)) == 0) {
+			continue;
+		}
+
+		// The bus state publish_can_interface_statuses() last polled, at most 100 ms old
+		const UAVCAN_DRIVER::CanIface *iface = static_cast<UAVCAN_DRIVER::CanIface *>(io.getCanDriver().getIface(i));
+		UAVCAN_DRIVER::CanIface::BusErrors bus;
+
+		if (iface->lastErrors(bus) && bus.state >= UAVCAN_DRIVER::CanIface::BusErrors::Passive) {
+			continue;
+		}
+
+		if (iface->framesSent() != _tx_respin_frames[i]) {
+			_tx_respin_frames[i] = iface->framesSent();
+			_tx_respin_progress[i] = now;
+		}
+
+		if (now - _tx_respin_progress[i] < ScheduleIntervalMs * 1000) {
+			respin = true;
+		}
+	}
+
+	if (respin) {
+		hrt_call_after(&_tx_respin_call, TxRespinIntervalUs, &UavcanNode::tx_respin_trampoline, this);
+	}
+}
+#endif
 
 void UavcanNode::apply_can_failure_injection()
 {
