@@ -177,7 +177,7 @@ There is no onboard current shunt.
 To measure current, connect an external sensor to the current sense pin on the `Motors` connector and set [BAT1_A_PER_V](../advanced_config/parameter_reference.md#BAT1_A_PER_V), which defaults to `0` (see [Amps per volt](../config/battery.md#current_divider)).
 See [Battery and Power Module Setup](../config/battery.md) for configuration.
 
-The board can't sense its 5 V rail or detect USB VBUS, so the arming power-supply check is disabled ([CBRK_SUPPLY_CHK](../advanced_config/parameter_reference.md#CBRK_SUPPLY_CHK) defaults to `894281`).
+The board can't sense its 5 V rail or detect USB VBUS, so PX4 skips the power supply checks on it.
 
 ## Voltage Ratings {#voltage_ratings}
 

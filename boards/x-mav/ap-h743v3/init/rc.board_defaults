@@ -21,6 +21,5 @@ param set-default MC_YAWRATE_MAX 360
 param set-default MAV_TYPE 2
 param set-default CA_AIRFRAME 0
 param set-default CA_ROTOR_COUNT 4
-param set-default CBRK_SUPPLY_CHK 894281
 
 param set-default USB_MAV_MODE 5
