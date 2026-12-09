@@ -364,6 +364,12 @@ void FlightTaskAuto::_prepareLandSetpoints()
 {
 	_velocity_setpoint.setNaN(); // Don't take over any smoothed velocity setpoint
 
+	if (_type_previous != WaypointType::land) {
+		_stick_acceleration_xy.resetPosition(Vector2f(_triplet_current));
+		_initial_land_position = Vector3f(_triplet_current(0), _triplet_current(1), NAN);
+		_land_best_ground_source = LandGroundSource::kNone;
+	}
+
 	// Selected after FlightTask::update() so a height above ground reset invalidates the distance sensor in this cycle
 	const LandGroundSource ground_source = _evaluateHeightAboveGround();
 
@@ -378,12 +384,6 @@ void FlightTaskAuto::_prepareLandSetpoints()
 
 	if ((ground_source == LandGroundSource::kDistanceSensor) && _dist_to_ground <= _param_mpc_land_alt3.get()) {
 		vertical_speed = _param_mpc_land_crwl.get();
-	}
-
-	if (_type_previous != WaypointType::land) {
-		_stick_acceleration_xy.resetPosition(Vector2f(_triplet_current));
-		_initial_land_position = Vector3f(_triplet_current(0), _triplet_current(1), NAN);
-		_land_best_ground_source = LandGroundSource::kNone;
 	}
 
 	// Falling back to a lower priority source never speeds up the descent: the previous source may have become
