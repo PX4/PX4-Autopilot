@@ -7,7 +7,7 @@ PX4 does not manufacture this (or any) autopilot.
 Contact the [manufacturer](https://allocor.tech) for hardware support or compliance issues.
 :::
 
-The USA-built Atlas Flight Computer is a low-cost, ruggedised flight computer based on the [Pixhawk FMUv6X open source standard](https://github.com/pixhawk/Pixhawk-Standards/blob/master/DS-012%20Pixhawk%20Autopilot%20v6X%20Standard.pdf).
+The [Atlas Flight Computer](https://www.allocor.tech/atlas-product-page) is a USA-built, low-cost, ruggedised flight computer manufactured by Allocortech, based on the [Pixhawk FMUv6X open source standard](https://github.com/pixhawk/Pixhawk-Standards/blob/master/DS-012%20Pixhawk%20Autopilot%20v6X%20Standard.pdf).
 In addition to the flight management unit (FMU), it integrates a Linux mission computer, air data sensors, a 5-port Ethernet switch, and an internal GPS in a single enclosure.
 
 It offers a wide variety of interfaces including RS-232, RS-422, CAN, Ethernet and PWM, allowing it to handle both flight and payload management.
@@ -29,12 +29,10 @@ This flight controller is [manufacturer supported](../flight_controller/autopilo
 
 ### Sensors {#sensors}
 
-- [Bosch BMI088](https://www.bosch-sensortec.com/en/products/motion-sensors/imus/bmi088/) IMU
-- [InvenSense IIM-42652](https://invensense.tdk.com/products/motion-tracking/6-axis/iim-42652/) industrial IMU
-- [InvenSense ICM-42688-P](https://invensense.tdk.com/products/motion-tracking/6-axis/icm-42688-p/) IMU
-- [Bosch BMM350](https://www.bosch-sensortec.com/en/products/motion-sensors/magnetometers/bmm350) magnetometer
-- Amphenol [AUAV-L30D](https://www.allsensors.com/hubfs/Product-Data-Sheets/DS-432.pdf) barometer and differential pressure sensor (static and pitot ports), on the [Wasp](#wasp_configuration) over DroneCAN
-- Internal u-blox MAX-M10S GPS
+- **IMU:** [Bosch BMI088](https://www.bosch-sensortec.com/en/products/motion-sensors/imus/bmi088/) (SPI3), [InvenSense ICM-42688-P](https://invensense.tdk.com/products/motion-tracking/6-axis/icm-42688-p/) (SPI2), [InvenSense IIM-42652](https://invensense.tdk.com/products/motion-tracking/6-axis/iim-42652/) industrial IMU (SPI4)
+- **Magnetometer:** [Bosch BMM350](https://www.bosch-sensortec.com/en/products/motion-sensors/magnetometers/bmm350) (I2C4)
+- **Barometer and differential pressure:** Amphenol [AUAV-L30D](https://www.allsensors.com/hubfs/Product-Data-Sheets/DS-432.pdf) (static and pitot ports), on the [Wasp](#wasp_configuration) over DroneCAN
+- **GPS:** internal u-blox MAX-M10S
 
 The three IMUs are on separate SPI buses for sensor redundancy.
 
@@ -95,6 +93,7 @@ They are connected by an internal Ethernet switch and share a common power suppl
 
 - Input voltage: 9-36V (28V nominal)
 - Power consumption: <20W, varies with configuration
+- **Power monitoring:** none reported to PX4 (see [Power](#power))
 
 | Parameter                             | Min   | Nom  | Max    | Unit |
 | ------------------------------------- | ----- | ---- | ------ | ---- |
