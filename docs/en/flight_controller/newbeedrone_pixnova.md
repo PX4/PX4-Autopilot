@@ -255,7 +255,8 @@ The PixNova has two GPS ports:
 - `GPS1`: GPS (USART1), I2C1, safety switch, safety LED and buzzer.
 - `GPS2`: GPS (UART8) and I2C2.
 
-The PixNova has an onboard BMM150 magnetometer, and also supports an external compass on a GPS module connected to `GPS1`.
+The PixNova has an onboard BMM150 magnetometer.
+If the flight controller is close to motors or high-current wiring, use a GPS/compass on `GPS1` and mount it away from those sources of magnetic interference.
 See [Mounting a GPS/Compass](../assembly/mount_gps_compass.md) for more information.
 
 ### Telemetry Radios (Optional) {#telemetry}
