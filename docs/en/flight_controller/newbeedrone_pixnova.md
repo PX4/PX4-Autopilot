@@ -36,7 +36,9 @@ This flight controller is [manufacturer supported](../flight_controller/autopilo
 - **Barometer:** [TDK InvenSense ICP-20100](https://www.invensense.tdk.com/en-us/products/smartindustrial/icp-20100) (FMU board, I2C2, address `0x63`), [Bosch BMP388](https://www.bosch-sensortec.com/media/boschsensortec/downloads/datasheets/bst-bmp388-ds001.pdf) (I2C4, IMU board).
   The onboard ICP-20100 shares I2C2 with the `GPS2` and `POWER2` connectors.
 - **Magnetometer:** [Bosch BMM150](https://www.bosch-sensortec.com/media/boschsensortec/downloads/datasheets/bst-bmm150-ds001.pdf) (I2C4, IMU board)
-- **Heater:** heating resistors on the IMU board, to maintain sensor temperature and reduce temperature-related drift
+- **Heater:** The heater warms only the SPI2 and SPI3 IMUs.
+  It is off by default.
+  To enable it, set [SENS_EN_THERMAL](../advanced_config/parameter_reference.md#SENS_EN_THERMAL) to 1 and restart the flight controller.
 
 ### Interfaces {#interfaces}
 
