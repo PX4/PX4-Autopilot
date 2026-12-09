@@ -78,25 +78,7 @@ void RoverAckermann::Run()
 	vehicle_angular_velocity_s angular_velocity;
 	_vehicle_angular_velocity_sub.update(&angular_velocity);
 
-	if (_parameter_update_sub.updated()) {
-		parameter_update_s param_update{};
-		_parameter_update_sub.copy(&param_update);
-		updateParams();
-		runSanityChecks();
-	}
-
-	if (_vehicle_control_mode_sub.updated()) {
-		vehicle_control_mode_s vehicle_control_mode{};
-		_vehicle_control_mode_sub.copy(&vehicle_control_mode);
-
-		// The topic is republished periodically at 2 Hz, so only act on actual changes
-		const bool changed = resetToggledControllers(_vehicle_control_mode, vehicle_control_mode);
-		_vehicle_control_mode = vehicle_control_mode;
-
-		if (changed) {
-			runSanityChecks();
-		}
-	}
+	updateSubscriptions();
 
 	if (_vehicle_control_mode.flag_armed && _sanity_checks_passed && generateSetpoints()) {
 		_was_driving = true;
@@ -117,20 +99,44 @@ void RoverAckermann::Run()
 	ScheduleDelayed(100_ms);
 }
 
-bool RoverAckermann::generateSetpoints()
+void RoverAckermann::updateSubscriptions()
 {
-	vehicle_status_s vehicle_status{};
-	_vehicle_status_sub.copy(&vehicle_status);
-
-	// Each mode starts fresh, e.g. each entry into Guided Course takes the speed the rover is driving at
-	const bool nav_state_changed = vehicle_status.nav_state != _nav_state;
-
-	if (nav_state_changed) {
-		_nav_state = vehicle_status.nav_state;
-		_manual_mode.reset();
-		_auto_mode.reset();
+	if (_parameter_update_sub.updated()) {
+		parameter_update_s param_update{};
+		_parameter_update_sub.copy(&param_update);
+		updateParams();
+		runSanityChecks();
 	}
 
+	if (_vehicle_status_sub.updated()) {
+		vehicle_status_s vehicle_status{};
+		_vehicle_status_sub.copy(&vehicle_status);
+
+		// Each mode starts fresh, e.g. each entry into Guided Course takes the speed the rover is driving at
+		if (vehicle_status.nav_state != _nav_state) {
+			_nav_state = vehicle_status.nav_state;
+			_manual_mode.reset();
+			_auto_mode.reset();
+			_unsupported_nav_state_logged = false;
+		}
+	}
+
+	if (_vehicle_control_mode_sub.updated()) {
+		vehicle_control_mode_s vehicle_control_mode{};
+		_vehicle_control_mode_sub.copy(&vehicle_control_mode);
+
+		// The topic is republished periodically at 2 Hz, so only act on actual changes
+		const bool changed = resetToggledControllers(_vehicle_control_mode, vehicle_control_mode);
+		_vehicle_control_mode = vehicle_control_mode;
+
+		if (changed) {
+			runSanityChecks();
+		}
+	}
+}
+
+bool RoverAckermann::generateSetpoints()
+{
 	// Navigator stores and acks the speed, Guided Course applies it right away
 	vehicle_command_s vehicle_command{};
 
@@ -143,7 +149,7 @@ bool RoverAckermann::generateSetpoints()
 		}
 	}
 
-	switch (vehicle_status.nav_state) {
+	switch (_nav_state) {
 	case vehicle_status_s::NAVIGATION_STATE_AUTO_MISSION:
 	case vehicle_status_s::NAVIGATION_STATE_AUTO_LOITER:
 	case vehicle_status_s::NAVIGATION_STATE_AUTO_RTL:
@@ -194,8 +200,9 @@ bool RoverAckermann::generateSetpoints()
 	default:
 
 		// Neither keep the last setpoints nor leave the rover to setpoints no mode is responsible for
-		if (nav_state_changed) {
+		if (!_unsupported_nav_state_logged) {
 			PX4_WARN("unsupported navigation state %d, stopping", static_cast<int>(_nav_state));
+			_unsupported_nav_state_logged = true;
 		}
 
 		return false;
