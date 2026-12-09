@@ -85,28 +85,28 @@ The numbered connectors in the diagram correspond to the table below.
 
 ![NewBeeDrone PixNova connector layout and pin assignments](../../assets/flight_controller/newbeedrone_pixnova/pixnova_pinout.jpg)
 
-| No. | Connector      | Function                                                                           |
-| --- | -------------- | ---------------------------------------------------------------------------------- |
-| 01  | `I2C3`         | External compass, optical flow, or range sensor; 5V, SCL3, SDA3, and GND           |
-| 02  | `TELEM1`       | Primary telemetry port on UART7, with RTS/CTS flow control                         |
-| 03  | `TELEM2`       | Secondary telemetry or companion computer port on UART5, with RTS/CTS flow control |
-| 04  | `TELEM3`       | Additional telemetry port on USART2, with RTS/CTS flow control                     |
-| 05  | `I2C3&UART4  ` | Shared connector exposing I2C3 and UART4 for external sensors or a serial receiver |
-| 06  | `GPS2`         | Secondary GPS port with UART8 and I2C2                                             |
-| 07  | `GPS1`         | Primary GPS port with USART1, I2C1, safety switch, and buzzer signals              |
-| 08  | `FMU-Debug`    | FMU SWD debug interface and USART3 serial console                                  |
-| 09  | `IO-Debug`     | I/O processor SWD debug interface                                                  |
-| 10  | `ETH`          | Ethernet interface with TX+/TX− and RX+/RX− pairs                                  |
-| 11  | `PPM RC`       | PPM receiver input                                                                 |
-| 12  | `AD&IO   `     | Analogue and digital I/O, including ADC inputs labelled 3.3V and 6.6V              |
-| 13  | `USB`          | GH USB extension connector                                                         |
-| 14  | `SPI6`         | External SPI connection for sensors or other peripherals                           |
-| 15  | `SBUS OUT`     | SBUS output connection                                                             |
-| 16  | `DSM/SBUS`     | DSM/Spektrum or SBUS receiver input, with RSSI input                               |
-| 17  | `CAN2`         | Second DroneCAN/UAVCAN bus                                                         |
-| 18  | `CAN1`         | First DroneCAN/UAVCAN bus                                                          |
-| 19  | `POWER1`       | Primary power module input                                                         |
-| 20  | `POWER2`       | Backup power module input                                                          |
+| No. | Connector    | Connector Type        | Function                                                                           |
+| --- | ------------ | --------------------- | ---------------------------------------------------------------------------------- |
+| 01  | `I2C3`       | 4-pin JST GH          | External compass, optical flow, or range sensor; 5V, SCL3, SDA3, and GND           |
+| 02  | `TELEM1`     | 6-pin JST GH          | Primary telemetry port on UART7, with RTS/CTS flow control                         |
+| 03  | `TELEM2`     | 6-pin JST GH          | Secondary telemetry or companion computer port on UART5, with RTS/CTS flow control |
+| 04  | `TELEM3`     | 6-pin JST GH          | Additional telemetry port on USART2, with RTS/CTS flow control                     |
+| 05  | `I2C3&UART4` | 7-pin JST GH          | Shared connector exposing I2C3 and UART4 for external sensors or a serial receiver |
+| 06  | `GPS2`       | 6-pin JST GH          | Secondary GPS port with UART8 and I2C2                                             |
+| 07  | `GPS1`       | 10-pin JST GH         | Primary GPS port with USART1, I2C1, safety switch, and buzzer signals              |
+| 08  | `FMU-Debug`  | 10-pin JST SH         | FMU SWD debug interface and USART3 serial console                                  |
+| 09  | `IO-Debug`   | 10-pin JST SH         | I/O processor SWD debug interface                                                  |
+| 10  | `ETH`        | 4-pin JST GH          | Ethernet interface with TX+/TX− and RX+/RX− pairs                                  |
+| 11  | `PPM RC`     | 3-pin JST GH          | PPM receiver input                                                                 |
+| 12  | `AD&IO`      | 8-pin JST GH          | Analogue and digital I/O, including ADC inputs labelled 3.3V and 6.6V              |
+| 13  | `USB`        | 4-pin JST GH          | USB extension connector                                                            |
+| 14  | `SPI6`       | 11-pin JST GH         | External SPI connection for sensors or other peripherals                           |
+| 15  | `SBUS OUT`   | 3-pin JST GH          | SBUS output connection                                                             |
+| 16  | `DSM/SBUS`   | 5-pin JST GH          | DSM/Spektrum or SBUS receiver input, with RSSI input                               |
+| 17  | `CAN2`       | 4-pin JST GH          | Second DroneCAN/UAVCAN bus                                                         |
+| 18  | `CAN1`       | 4-pin JST GH          | First DroneCAN/UAVCAN bus                                                          |
+| 19  | `POWER1`     | 6-pin Molex CLIK-Mate | Primary power module input                                                         |
+| 20  | `POWER2`     | 6-pin Molex CLIK-Mate | Backup power module input                                                          |
 
 The board also has the following unnumbered interfaces.
 
