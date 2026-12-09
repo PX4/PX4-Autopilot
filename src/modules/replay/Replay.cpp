@@ -650,7 +650,11 @@ Replay::readAndHandleAdditionalMessages(std::ifstream &file, std::streampos end_
 bool
 Replay::readAndApplyParameter(std::ifstream &file, uint16_t msg_size)
 {
-	_read_buffer.reserve(msg_size);
+	if (msg_size < 1) {
+		return false;
+	}
+
+	_read_buffer.resize(msg_size);
 	uint8_t *message = (uint8_t *)_read_buffer.data();
 	file.read((char *)message, msg_size);
 
@@ -658,7 +662,12 @@ Replay::readAndApplyParameter(std::ifstream &file, uint16_t msg_size)
 		return false;
 	}
 
-	uint8_t key_len = message[0];
+	const uint8_t key_len = message[0];
+
+	if (static_cast<size_t>(key_len) + 1 > msg_size) {
+		return false;
+	}
+
 	string key((char *)message + 1, key_len);
 
 	size_t pos = key.find(' ');
@@ -676,9 +685,21 @@ Replay::readAndApplyParameter(std::ifstream &file, uint16_t msg_size)
 		return true;
 	}
 
-	if (type != "int32_t" && type != "float") {
+	size_t value_size = 0;
+
+	if (type == "int32_t") {
+		value_size = sizeof(int32_t);
+
+	} else if (type == "float") {
+		value_size = sizeof(float);
+
+	} else {
 		PX4_WARN("unknown parameter type %s, name %s (ignoring it)", type.c_str(), param_name.c_str());
 		return true;
+	}
+
+	if (static_cast<size_t>(1) + key_len + value_size > msg_size) {
+		return false;
 	}
 
 	param_t handle = param_find(param_name.c_str());
