@@ -135,7 +135,6 @@ if [[ $INSTALL_SIM == "--sim-tools" ]]; then
 	# package, so the lock keeps installing the same gz, protobuf and
 	# abseil binaries. See macos/pixi.toml.
 	PX4_SIM_BREW_PACKAGES=(
-		glog
 		graphviz
 		libgeotiff # SIH terrain elevation (GeoTIFF DEM), pulls libtiff and proj
 		pixi
