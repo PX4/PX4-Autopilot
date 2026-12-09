@@ -43,8 +43,8 @@ This flight controller is [manufacturer supported](../flight_controller/autopilo
 
 ### Electrical Data {#electrical_data}
 
-- **Input voltage:** 12–40 V DC on `VBAT` (ESC headers), or standard 5 V USB bus power
-- **Operating temperature:** −10 °C to +85 °C
+- **Input voltage:** 12–40V DC on `VBAT` (ESC headers), or standard 5V USB bus power
+- **Operating temperature:** -10°C to +85°C
 - **Power monitoring:** 1 analogue input (voltage, and current from `CUR` on the ESC headers)
 
 ### Mechanical Data {#mechanical_data}
@@ -107,7 +107,7 @@ The table lists its signals from top to bottom (pin 4 to pin 1).
 
 ## Power {#power}
 
-The ESC headers accept 12–40 V DC on `VBAT`.
+The ESC headers accept 12–40V DC on `VBAT`.
 USB can power the flight controller for setup and firmware installation.
 
 ::: warning
@@ -122,8 +122,8 @@ Set the battery cell count and calibrate voltage/current measurement for the con
 
 ## Voltage Ratings {#voltage_ratings}
 
-The `VBAT` operating input range is 12–40 V DC.
-The USB Type-C port uses standard 5 V USB bus power.
+The `VBAT` operating input range is 12–40V DC.
+The USB Type-C port uses standard 5V USB bus power.
 
 ## PWM Outputs {#pwm_outputs}
 
@@ -177,7 +177,8 @@ You will need to [select a compatible transmitter/receiver](../getting_started/r
 Connect the receiver to the 4-pin `UART6` connector, a full-duplex FMU serial port (USART6, `/dev/ttyS5`).
 `RX6` is also on the `DJI` connector, so connect only one receiver.
 
-- MACH ships with a CRSF receiver. [RC_CRSF_PRT_CFG](../advanced_config/parameter_reference.md#RC_CRSF_PRT_CFG) defaults to `Radio Controller`.
+- MACH ships with a CRSF receiver.
+  [RC_CRSF_PRT_CFG](../advanced_config/parameter_reference.md#RC_CRSF_PRT_CFG) defaults to `Radio Controller`.
 - To use a different protocol, set `RC_CRSF_PRT_CFG` to `Disabled`, set the corresponding [RC_DSM_PRT_CFG](../advanced_config/parameter_reference.md#RC_DSM_PRT_CFG), [RC_GHST_PRT_CFG](../advanced_config/parameter_reference.md#RC_GHST_PRT_CFG) or [RC_SBUS_PRT_CFG](../advanced_config/parameter_reference.md#RC_SBUS_PRT_CFG) to `Radio Controller`, then reboot.
   Only one protocol can be active on a port.
 - PPM, SUMD and ST24 receivers are not supported by the default firmware, so PWM receivers can't be connected through a PPM encoder either.
@@ -232,7 +233,7 @@ To check readings from an external I2C MS4525DO sensor:
 ## Building Firmware {#building_firmware}
 
 ::: tip
-From PX4 v2.0, most users will not need to build this firmware!
+Most users will not need to build this firmware (from PX4 v2.0).
 It is pre-built and automatically installed by _QGroundControl_ when appropriate hardware is connected.
 :::
 
