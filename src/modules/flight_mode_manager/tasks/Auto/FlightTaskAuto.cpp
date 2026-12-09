@@ -59,17 +59,7 @@ bool FlightTaskAuto::activate(const trajectory_setpoint_s &last_setpoint)
 	Vector3f pos_prev{last_setpoint.position};
 	Vector3f accel_prev{last_setpoint.acceleration};
 
-	for (int i = 0; i < 3; i++) {
-		// If the position setpoint is unknown, set to the current position
-		if (!PX4_ISFINITE(pos_prev(i))) { pos_prev(i) = _position(i); }
-
-		// If the velocity setpoint is unknown, set to the current velocity
-		if (!PX4_ISFINITE(vel_prev(i))) { vel_prev(i) = _velocity(i); }
-
-		// If previous acceleration is unknown, start without acceleration
-		if (!PX4_ISFINITE(accel_prev(i))) { accel_prev(i) = 0.f; }
-	}
-
+	_fillUnknownSetpoints(accel_prev, vel_prev, pos_prev);
 	_position_smoothing.reset(accel_prev, vel_prev, pos_prev);
 
 	_yaw_setpoint_previous = last_setpoint.yaw;
