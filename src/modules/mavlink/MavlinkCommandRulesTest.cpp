@@ -240,8 +240,8 @@ TEST(MavlinkCommandRulesTest, FindRules)
 
 	// but not two that both apply to mission items
 	static constexpr CommandRules takeoff_twice[] = {Command(MAV_CMD_NAV_TAKEOFF),
-						Command(MAV_CMD_NAV_TAKEOFF).missionOnly()
-						};
+							 Command(MAV_CMD_NAV_TAKEOFF).missionOnly()
+							};
 	static_assert(hasDuplicates(takeoff_twice), "");
 }
 
