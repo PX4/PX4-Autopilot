@@ -52,7 +52,7 @@ int HiwonderEMM::init()
 	int ret = I2C::init();
 
 	if (ret != PX4_OK) {
-		PX4_DEBUG("I2C init failed on bus %d. Error: %d", get_device_bus(), ret);
+		DEVICE_DEBUG("I2C init failed on bus %d. Error: %d", get_device_bus(), ret);
 		return ret;
 	}
 
@@ -120,7 +120,7 @@ int HiwonderEMM::probe()
 	int ret = I2C::probe();
 
 	if (ret != PX4_OK) {
-		PX4_DEBUG("I2C probe failed on bus %d. Error: %d", get_device_bus(), ret);
+		DEVICE_DEBUG("I2C probe failed on bus %d. Error: %d", get_device_bus(), ret);
 		return ret;
 	}
 
@@ -128,7 +128,7 @@ int HiwonderEMM::probe()
 	ret = read_adc(adc_value);
 
 	if (ret != PX4_OK) {
-		PX4_DEBUG("No Hiwonder EMM found on bus %d. Error: %d", get_device_bus(), ret);
+		DEVICE_DEBUG("No Hiwonder EMM found on bus %d. Error: %d", get_device_bus(), ret);
 		return ret;
 	}
 
@@ -142,7 +142,7 @@ int HiwonderEMM::read_adc(int &adc_value)
 	const int ret = transfer(&cmd, sizeof(cmd), buf, sizeof(buf));
 
 	if (ret != PX4_OK) {
-		PX4_DEBUG("Failed to read ADC. Error: %d", ret);
+		DEVICE_DEBUG("Failed to read ADC. Error: %d", ret);
 		adc_value = 0;
 		return ret;
 	}
