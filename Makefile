@@ -501,9 +501,10 @@ tests_nocache:
 	$(call cmake-build,px4_sitl_test-nocache)
 
 # The default px4_sitl_test board builds without crypto, so its logs are not encrypted.
-# This target builds the software crypto backend and runs the encrypted log tests.
+# This target builds the software crypto backend and the software trust root backend,
+# and runs the encrypted log tests and the trust root tests.
 tests_crypto:
-	$(eval override CMAKE_ARGS += -DTESTFILTER="$(if $(TESTFILTER),$(TESTFILTER),LogWriterFileCrypto)")
+	$(eval override CMAKE_ARGS += -DTESTFILTER="$(if $(TESTFILTER),$(TESTFILTER),LogWriterFileCrypto|TrustRoot)")
 	$(eval override CMAKE_ARGS += -DCMAKE_TESTING=ON)
 	$(eval ARGS += test_results)
 	$(eval ASAN_OPTIONS += color=always:check_initialization_order=1:detect_stack_use_after_return=1)
