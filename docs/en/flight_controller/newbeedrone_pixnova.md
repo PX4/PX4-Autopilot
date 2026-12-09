@@ -33,7 +33,8 @@ This flight controller is [manufacturer supported](../flight_controller/autopilo
 
 - **IMU:** 3x [TDK InvenSense ICM-45686](https://www.invensense.tdk.com/en-us/products/6-axis/icm-45686) IMUs.
   One is on the FMU board (SPI1) and two are on the IMU board (SPI2 and SPI3).
-- **Barometer:** [TDK InvenSense ICP-20100](https://www.invensense.tdk.com/en-us/products/smartindustrial/icp-20100) (I2C2, FMU board), [Bosch BMP388](https://www.bosch-sensortec.com/media/boschsensortec/downloads/datasheets/bst-bmp388-ds001.pdf) (I2C4, IMU board)
+- **Barometer:** [TDK InvenSense ICP-20100](https://www.invensense.tdk.com/en-us/products/smartindustrial/icp-20100) (FMU board, I2C2, address `0x63`), [Bosch BMP388](https://www.bosch-sensortec.com/media/boschsensortec/downloads/datasheets/bst-bmp388-ds001.pdf) (I2C4, IMU board).
+  The onboard ICP-20100 shares I2C2 with the `GPS2` and `POWER2` connectors.
 - **Magnetometer:** [Bosch BMM150](https://www.bosch-sensortec.com/media/boschsensortec/downloads/datasheets/bst-bmm150-ds001.pdf) (I2C4, IMU board)
 - **Heater:** heating resistors on the IMU board, to maintain sensor temperature and reduce temperature-related drift
 
@@ -41,7 +42,8 @@ This flight controller is [manufacturer supported](../flight_controller/autopilo
 
 - **PWM outputs:** 8 FMU outputs, plus 8 IO outputs (see [PWM Outputs](#pwm_outputs))
 - **Serial ports:** 7 (`GPS1`, `GPS2`, `TELEM1`, `TELEM2`, `TELEM3`, `I2C3 & UART4`, Debug Console), plus the internal PX4IO link. `TELEM1`, `TELEM2` and `TELEM3` have RTS/CTS flow control.
-- **I2C buses:** 4 (I2C4 internal, the rest external)
+- **I2C buses:** I2C1, I2C2 and I2C3 are available on external connectors.
+  I2C4 is internal.
 - **SPI buses:** 5, of which SPI6 is external with 2 chip selects and 2 data-ready lines
 - **CAN buses:** 2
 - **Ethernet:** 100Mbps
