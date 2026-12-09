@@ -73,6 +73,8 @@ px4_add_module(
 	MODULE_CONFIG
 		module.yaml
 		commander_params.yaml
+	MAVLINK_COMMANDS
+		mavlink_commands.inc
 	DEPENDS
 		ArmAuthorization
 		circuit_breaker
