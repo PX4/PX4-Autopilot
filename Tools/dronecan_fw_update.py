@@ -40,6 +40,11 @@ SD card over MAVLink FTP, lets PX4 flash every node on the bus with the
 file's board ID, and checks that each node comes back with the file's image
 CRC. It then offers to flash another unit. On exit it removes the file from
 the SD card, so the flight controller doesn't flash nodes it meets later.
+With --keep it leaves the file, and the flight controller flashes it into
+every node with the file's board ID it meets.
+
+It replaces or removes the file only while no node is flashing, since that
+breaks the node's transfer.
 
 The flight controller needs PX4 v1.18 or later, an SD card and UAVCAN_ENABLE
 2 or 3 (the script offers to set it). Downgrades work like upgrades.
@@ -89,6 +94,7 @@ OFFLINE_TIMEOUT = 30  # s, a flashing node can drop off the bus while it reboots
 SETTLE_TIME = 10  # s, with no new flash after PX4 rereads the node's info, so its image CRC matches the file
 MAX_FLASHES = 3  # per unit and round; more means PX4 keeps finding a CRC mismatch
 NODE_OFFLINE_DETECT = 4  # s, PX4 lists a node for 3 s after its last NodeStatus
+FLASH_WAIT_TIMEOUT = 120  # s, for flashing nodes to finish before the file changes; a flash takes under a minute
 
 ANSI_ESCAPE = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]")
 
@@ -435,6 +441,47 @@ def parse_online_nodes(status_output):
     return nodes
 
 
+def node_list(node_ids):
+    return ("node " if len(node_ids) == 1 else "nodes ") + ", ".join(str(node_id) for node_id in node_ids)
+
+
+def node_modes(shell):
+    """{node_id: mode} for the nodes PX4 lists."""
+    for _ in range(3):
+        output = shell.run("uavcan status")
+
+        # A command still running from before Ctrl-C can swallow this one's input, or answer in its place
+        if "Online nodes" in output:
+            return parse_online_nodes(output)
+
+    raise ToolError("'uavcan status' didn't list the nodes")
+
+
+def flashing_nodes(shell):
+    """The nodes reading a firmware file: PX4's bootloader reports software update mode only while it does."""
+    return sorted(node_id for node_id, mode in node_modes(shell).items() if mode == "SW_UPD")
+
+
+def wait_for_flashes(shell, action, hint=""):
+    """Waits until no node is flashing, before the script replaces or removes the firmware file.
+
+    PX4 keeps the file open while a node reads it, and NuttX's FAT driver frees an open file's clusters when the
+    file is removed, which breaks the transfer. A bootloader reports no board ID, so every flashing node counts.
+    """
+    deadline = time.monotonic() + FLASH_WAIT_TIMEOUT
+    announced = False
+
+    while nodes := flashing_nodes(shell):
+        if time.monotonic() > deadline:
+            raise ToolError(f"{node_list(nodes)} still flashing after {FLASH_WAIT_TIMEOUT} s")
+
+        if not announced:
+            print(f"Waiting for {node_list(nodes)} to finish flashing before {action}" + (f". {hint}" if hint else ""))
+            announced = True
+
+        time.sleep(1)
+
+
 def parse_device_information(listener_output):
     """{node_id: fields} for the DroneCAN nodes in 'listener device_information' output."""
     nodes = {}
@@ -488,11 +535,8 @@ class Updater:
         self.units = []
         self.verified = set()  # serials
 
-    def flashing(self):
-        return [unit for unit in self.units if unit.result is None and unit.flashes]
-
     def _poll(self):
-        modes = parse_online_nodes(self._shell.run("uavcan status"))
+        modes = node_modes(self._shell)
         # PX4 publishes one entry a second, round-robin over every node's sensors
         self._info.update(parse_device_information(self._shell.run("listener device_information -n 2")))
         return modes
@@ -697,17 +741,8 @@ def ensure_uavcan_servers(link):
     link.reboot()
 
 
-def stage_firmware(ftp, fw, local_staging, target):
+def stage_firmware(ftp, shell, fw, local_staging, target):
     """Uploads the image next to target and renames it into place, so PX4 never reads a partial file."""
-    if ftp.list_dir(UFW_DIR) is None:
-        raise ToolError(f"{UFW_DIR} doesn't exist: check the flight controller's SD card")
-
-    romfs = ftp.list_dir(ROMFS_FW_DIR) or {}
-
-    if f"{fw.board_id}.bin" in romfs:
-        print(f"Note: the flight controller's ROMFS has {ROMFS_FW_DIR}/{fw.board_id}.bin. Once this script removes "
-              f"its file from the SD card, PX4 flashes that image into board ID {fw.board_id} nodes again.")
-
     staging = f"{UFW_DIR}/{os.path.basename(local_staging)}"
     t0 = time.monotonic()
     ftp.upload(local_staging, UFW_DIR, progress=show_progress)
@@ -716,26 +751,39 @@ def stage_firmware(ftp, fw, local_staging, target):
         raise ToolError("the file on the SD card doesn't match the local file")
 
     if os.path.basename(target) in (ftp.list_dir(UFW_DIR) or {}):
+        wait_for_flashes(shell, f"replacing {target}")
         ftp.remove(target)
 
     ftp.rename(staging, target)
     print(f"Uploaded {len(fw.data)} bytes to {target} in {time.monotonic() - t0:.0f} s, CRC verified")
 
 
-def remove_firmware(ftp, target):
+def clean_up_sd_card(ftp, shell, target, remove_target, interrupted):
+    """Removes the staging file, and target unless it stays on the SD card."""
     name = os.path.basename(target)
+    files = ftp.list_dir(UFW_DIR) or {}
 
     # PX4 logs an error for each file it fails to unlink, so only remove what's there
-    for path in (target + ".part", target):
-        if os.path.basename(path) in (ftp.list_dir(UFW_DIR) or {}):
-            ftp.remove(path)
+    if name + ".part" in files:
+        ftp.remove(target + ".part")
 
-    left = ftp.list_dir(UFW_DIR) or {}
+    if remove_target and name in files:
+        try:
+            wait_for_flashes(shell, f"removing {target}", f"Press Ctrl-C{' again' if interrupted else ''} to remove it "
+                             "now and leave the node in its bootloader until it's flashed again.")
 
-    if name in left or name + ".part" in left:
+        except KeyboardInterrupt:
+            print(f"\nRemoving {target} now")
+
+        ftp.remove(target)
+
+    files = ftp.list_dir(UFW_DIR) or {}
+
+    if name + ".part" in files or (remove_target and name in files):
         raise ToolError(f"{target} is still on the SD card")
 
-    print(f"Removed {target} from the SD card")
+    if remove_target:
+        print(f"Removed {target} from the SD card")
 
 
 MAVSDK_ERRORS = set()
@@ -757,6 +805,8 @@ def main():
     parser.add_argument("--port", "-p", help="serial device or MAVSDK connection URL, such as udpin://0.0.0.0:14550 "
                         "(default: the flight controller found on USB)")
     parser.add_argument("--baudrate", "-b", type=int, default=57600, help="serial baud rate (default: %(default)s)")
+    parser.add_argument("--keep", action="store_true", help="leave the file on the SD card, so the flight controller "
+                        "flashes it into every node with its board ID it meets")
     args = parser.parse_args()
 
     try:
@@ -773,9 +823,10 @@ def main():
     shell = None
     ftp = None
     target = f"{UFW_DIR}/{fw.board_id}.bin"
-    staged = False
+    uploading = False
+    placed = False  # the SD card holds the image as target
+    interrupted = False
     failed = False
-    updater = None
     # MAVSDK uploads a local file under its own name, and checks a remote file's CRC against a local file
     local_dir = tempfile.TemporaryDirectory(prefix="dronecan_fw_update_")
     local_staging = os.path.join(local_dir.name, os.path.basename(target) + ".part")
@@ -804,17 +855,40 @@ def main():
         shell = Nsh(link.system)
         ftp = FtpClient(link.system)
 
-        existing = (ftp.list_dir(UFW_DIR) or {}).get(f"{fw.board_id}.bin")
+        files = ftp.list_dir(UFW_DIR)
 
-        if existing is not None and not ftp.identical(local_staging, target):
-            print(f"{target} already holds a different image ({existing} bytes). This script replaces it and "
-                  f"removes it when done.")
+        if files is None:
+            raise ToolError(f"{UFW_DIR} doesn't exist: check the flight controller's SD card")
+
+        existing = files.get(os.path.basename(target))
+        identical = existing is not None and ftp.identical(local_staging, target)
+
+        if identical and args.keep:
+            print(f"{target} already holds this image")
+
+        elif existing is not None:
+            if identical:
+                print(f"{target} already holds this image. This script removes it when done (--keep leaves it).")
+
+            elif args.keep:
+                print(f"{target} already holds a different image ({existing} bytes). This script replaces it.")
+
+            else:
+                print(f"{target} already holds a different image ({existing} bytes). This script replaces it and "
+                      f"removes it when done (--keep leaves it).")
 
             if not ask("Continue?"):
                 return 1
 
-        staged = True
-        stage_firmware(ftp, fw, local_staging, target)
+        if not args.keep and f"{fw.board_id}.bin" in (ftp.list_dir(ROMFS_FW_DIR) or {}):
+            print(f"Note: the flight controller's ROMFS has {ROMFS_FW_DIR}/{fw.board_id}.bin. Once this script removes "
+                  f"its file from the SD card, PX4 flashes that image into board ID {fw.board_id} nodes again.")
+
+        if not identical:
+            uploading = True
+            stage_firmware(ftp, shell, fw, local_staging, target)
+
+        placed = True
         # PX4 rereads every node's info and flashes those whose image CRC differs
         shell.run("uavcan update")
         updater = Updater(link, shell, fw)
@@ -834,32 +908,44 @@ def main():
 
     except KeyboardInterrupt:
         print("\nAborted")
+        interrupted = True
         failed = True
-
-        for unit in updater.flashing() if updater else []:
-            print(f"{unit.label()} was interrupted mid-flash and stays in its bootloader until it's flashed again")
 
     except (ToolError, MavsdkError, OSError) as e:
         print(f"Error: {e}")
         failed = True
 
     finally:
-        if staged:
+        if uploading or placed:
+            remove_target = placed and not args.keep
             # without the flight controller, removing the file only runs into MAVSDK's FTP timeouts
             left = not link.system.is_connected()
 
             try:
                 if not left:
-                    remove_firmware(ftp, target)
+                    clean_up_sd_card(ftp, shell, target, remove_target, interrupted)
+
+                if not left and not remove_target and placed:
+                    print(f"Left {target} on the SD card: the flight controller flashes it into every board ID "
+                          f"{fw.board_id} node it meets")
+
+                    if nodes := flashing_nodes(shell):
+                        print(f"{node_list(nodes)} still flashing from it: leave it powered until it's done")
 
             except (ToolError, MavsdkError) as e:
                 print(f"Error: {e}")
                 left = True
 
+            except KeyboardInterrupt:
+                print("\nAborted")
+                left = True
+
             if left:
-                print(f"Delete {target} from the SD card, or the flight controller flashes it into every board ID "
-                      f"{fw.board_id} node it meets.")
                 failed = True
+
+                if remove_target:
+                    print(f"Delete {target} from the SD card, or the flight controller flashes it into every board ID "
+                          f"{fw.board_id} node it meets.")
 
         try:
             if shell is not None:
