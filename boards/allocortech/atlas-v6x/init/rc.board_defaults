@@ -3,11 +3,6 @@
 # Atlas v6x board specific defaults
 #------------------------------------------------------------------------------
 
-# Disable all INA modules, not used on atlas
-param set-default SENS_EN_INA238 0
-param set-default SENS_EN_INA228 0
-param set-default SENS_EN_INA226 0
-
 # Use the onboard ADS1115 ADC
 param set-default ADC_ADS1115_EN 1
 
