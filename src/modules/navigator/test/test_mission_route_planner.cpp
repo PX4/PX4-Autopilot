@@ -739,7 +739,7 @@ TEST_F(MissionRoutePlannerTest, SelectedRallyLegShortcutRequiresHorizontalProxim
 		     < request.direct_goal_acceptance_radius_m);
 	EXPECT_FALSE(off_leg_plan.skipsRoute());
 
-	// From above the leg, keep the current altitude all the way to the rally point.
+	// From above the leg, descend towards its planned altitude on the way to the rally point.
 	mission_route::Position high_position = vehicle_position;
 	high_position.alt += 5.f * request.altitude_acceptance_radius_m;
 	request.vehicle_position = high_position;
@@ -748,10 +748,10 @@ TEST_F(MissionRoutePlannerTest, SelectedRallyLegShortcutRequiresHorizontalProxim
 	ASSERT_EQ(high_status, mission_route::FailureReason::kNone)
 			<< mission_route::failureReasonString(high_status);
 	ASSERT_EQ(high_plan.goal_type, mission_route::GoalType::kSafePoint);
-	EXPECT_EQ(high_plan.shortcut, RouteShortcut::kDirect);
+	EXPECT_EQ(high_plan.shortcut, RouteShortcut::kDirectToLegAltitude);
 }
 
-// On the rally leg, climb from below or fly level at the branch-off altitude. Near the goal, land from any altitude.
+// On the rally leg, approach at the branch-off altitude. Near the goal, land from any altitude.
 TEST_F(MissionRoutePlannerTest, BranchLegShortcutUsesBranchOffAltitude)
 {
 	std::vector<mission_item_s> mission{
@@ -775,7 +775,7 @@ TEST_F(MissionRoutePlannerTest, BranchLegShortcutUsesBranchOffAltitude)
 	mission_route::RtlRoutePlan plan{};
 	ASSERT_EQ(planner.planRtlRoute(request, plan), mission_route::FailureReason::kNone);
 	ASSERT_EQ(plan.goal_type, mission_route::GoalType::kSafePoint);
-	EXPECT_EQ(plan.shortcut, RouteShortcut::kDirect);
+	EXPECT_EQ(plan.shortcut, RouteShortcut::kDirectToLegAltitude);
 
 	// Below the level leg, climb in place before taking the shortcut.
 	request.vehicle_position.alt = kAlt - 25.f;
@@ -1101,8 +1101,7 @@ TEST_F(MissionRoutePlannerTest, GeofenceChecksTheLegToHome)
 
 // WHY: next to Home, or on the leg between Home and the first position item, flying back to the route first is a
 // detour. Example: Return on the way from Home to a TAKEOFF item 300 m away.
-// WHAT: close to Home or within the leg's altitude band, Return can fly directly if the geofence allows it.
-TEST_F(MissionRoutePlannerTest, HomeNearbyIsFlownDirectly)
+TEST_F(MissionRoutePlannerTest, ShortcutToHomeUsesTheFinalLeg)
 {
 	// Home 300 m south of the TAKEOFF item and 100 m below it.
 	const std::vector<mission_item_s> mission{
@@ -1117,12 +1116,20 @@ TEST_F(MissionRoutePlannerTest, HomeNearbyIsFlownDirectly)
 		const char *vehicle;
 		float north_m;
 		float alt;
-		bool direct;
+		bool altitude_within_geofence;
+		RouteShortcut expected;
 	} cases[] {
-		{"climbing above Home", 2.f, kAlt - 90.f, true},
-		{"on the leg to the TAKEOFF item", 150.f, kAlt, true},
-		{"30 m below that leg", 150.f, kAlt - 30.f, false},
-		{"30 m above that leg", 150.f, kAlt + 30.f, false},
+		{"climbing above Home", 2.f, kAlt - 90.f, true, RouteShortcut::kDirect},
+		{"near Home and 19 m below the leg", 2.f, kAlt - 19.f, true, RouteShortcut::kDirect},
+		{"near Home and 30 m above the leg", 2.f, kAlt + 30.f, true, RouteShortcut::kDirect},
+		{"on the leg to Home", 150.f, kAlt, true, RouteShortcut::kDirectToLegAltitude},
+		{"19 m below the leg", 150.f, kAlt - 19.f, true, RouteShortcut::kDirectToLegAltitude},
+		{"20 m below the leg", 150.f, kAlt - 20.f, true, RouteShortcut::kDirectToLegAltitude},
+		{"21 m below the leg", 150.f, kAlt - 21.f, true, RouteShortcut::kClimbThenDirect},
+		{"inside the altitude band but below the geofence floor", 150.f, kAlt - 19.f, false, RouteShortcut::kNone},
+		{"30 m above the leg", 150.f, kAlt + 30.f, true, RouteShortcut::kDirectToLegAltitude},
+		{"above the leg and the geofence ceiling", 150.f, kAlt + 30.f, false, RouteShortcut::kNone},
+		{"inside the altitude band but above the ceiling", 150.f, kAlt + 2.f, false, RouteShortcut::kNone},
 	};
 
 	for (const auto &c : cases) {
@@ -1130,12 +1137,14 @@ TEST_F(MissionRoutePlannerTest, HomeNearbyIsFlownDirectly)
 		mission_route::RtlRouteRequest request = makeRtlRouteRequest(makePositionFromOffset(kBaseLat, kBaseLon, c.north_m,
 				0.f, c.alt), 0);
 		setHome(request, 0.f, 0.f, kAlt - 100.f);
+		request.altitude_acceptance_radius_m = 20.f;
+		request.vehicle_altitude_within_geofence = c.altitude_within_geofence;
 		mission_route::RtlRoutePlan plan{};
 
 		checker.path_clear = true;
 		ASSERT_EQ(planner.planRtlRoute(request, plan), mission_route::FailureReason::kNone);
 		EXPECT_EQ(plan.goal_type, mission_route::GoalType::kHome);
-		EXPECT_EQ(plan.skipsRoute(), c.direct);
+		EXPECT_EQ(plan.shortcut, c.expected);
 
 		checker.path_clear = false;
 		ASSERT_EQ(planner.planRtlRoute(request, plan), mission_route::FailureReason::kNone);
@@ -1505,9 +1514,8 @@ TEST_F(MissionRoutePlannerTest, RtlDuringStackedTakeoffClimbFliesStraightToHome)
 	EXPECT_FLOAT_EQ(plan.join_position.alt, vehicle_position.alt);
 }
 
-// With Home away from the stack, Return joins at its current altitude, then reaches the TAKEOFF item's altitude
-// to fly level to Home. The higher waypoint above TAKEOFF is skipped.
-TEST_F(MissionRoutePlannerTest, RtlDuringStackedTakeoffClimbToFarHomeKeepsCurrentAltitude)
+// Above the TAKEOFF end of the Home leg, Return descends towards that leg's altitude on the way to Home.
+TEST_F(MissionRoutePlannerTest, RtlDuringStackedTakeoffClimbToFarHomeTargetsLegAltitude)
 {
 	std::vector<mission_item_s> mission{
 		makeTakeoffItemFromOffset(kBaseLat, kBaseLon, 0.f, 0.f, kAlt),
@@ -1530,7 +1538,7 @@ TEST_F(MissionRoutePlannerTest, RtlDuringStackedTakeoffClimbToFarHomeKeepsCurren
 	EXPECT_EQ(plan.first_mission_item_index, 0);
 	EXPECT_EQ(plan.branch_off_mission_item_index, 0);
 	EXPECT_TRUE(plan.direction_reversed);
-	EXPECT_FALSE(plan.skipsRoute());
+	EXPECT_EQ(plan.shortcut, RouteShortcut::kDirectToLegAltitude);
 	EXPECT_TRUE(plan.use_current_altitude);
 	EXPECT_FLOAT_EQ(plan.join_position.alt, vehicle_position.alt);
 	EXPECT_FLOAT_EQ(plan.branch_off_position.alt, mission[0].altitude);

@@ -389,6 +389,12 @@ void RtlMissionSafePointFollow::handleGoal(WorkItemType &new_work_item_type, mis
 	}
 
 	handleLanding(new_work_item_type, next_mission_items, num_found_items);
+
+	if (new_work_item_type == WorkItemType::WORK_ITEM_TYPE_MOVE_TO_LAND
+	    && _plan.shortcut == mission_route::RouteShortcut::kDirectToLegAltitude) {
+		// Approach the planned altitude while moving towards the goal, as on a branch-in.
+		_mission_item.altitude = _plan.branch_off_position.alt;
+	}
 }
 
 void RtlMissionSafePointFollow::setGoalLandItem(mission_item_s &mission_item) const
@@ -493,7 +499,16 @@ void RtlMissionSafePointFollow::addRemainingLegsToTimeEstimate()
 		add_leg(_plan.branch_off_position.lat, _plan.branch_off_position.lon, _plan.branch_off_position.alt);
 	}
 
-	add_leg(goal.lat, goal.lon, alt);
+	float arrival_alt = alt;
+
+	if (step == WorkItemType::WORK_ITEM_TYPE_MOVE_TO_LAND) {
+		arrival_alt = get_absolute_altitude_for_item(_mission_item);
+
+	} else if (!goal_steps && _plan.shortcut == mission_route::RouteShortcut::kDirectToLegAltitude) {
+		arrival_alt = _plan.branch_off_position.alt;
+	}
+
+	add_leg(goal.lat, goal.lon, arrival_alt);
 
 	const float land_delay = _param_rtl_land_delay.get();
 

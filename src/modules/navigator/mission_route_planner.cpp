@@ -633,19 +633,14 @@ RouteShortcut shortcutOnBranchOffSegment(const RtlRouteRequest &request, const R
 		return RouteShortcut::kNone;
 	}
 
-	if (plan.goal_type == GoalType::kSafePoint) {
-		if (climb_m > 0.f && climb_m >= request.altitude_acceptance_radius_m) {
-			// The climb ends at the rally leg's already checked altitude.
-			// planRtlRoute() still checks the horizontal path from the vehicle to the rally point.
-			return RouteShortcut::kClimbThenDirect;
-		}
-
-		// Fly level at the vehicle's current altitude, which can be above the checked rally leg.
-		return request.vehicle_altitude_within_geofence ? RouteShortcut::kDirect : RouteShortcut::kNone;
+	if (climb_m > request.altitude_acceptance_radius_m) {
+		// The initial climb targets the final leg's already checked altitude, as on a branch-in.
+		// planRtlRoute() still checks the horizontal path from the vehicle to the goal.
+		return RouteShortcut::kClimbThenDirect;
 	}
 
-	// The leg to Home uses the altitude of the first mission position item.
-	return fabsf(climb_m) < request.altitude_acceptance_radius_m ? RouteShortcut::kDirect : RouteShortcut::kNone;
+	// Horizontal flight starts at the vehicle's altitude. The planned leg altitude has already been checked.
+	return request.vehicle_altitude_within_geofence ? RouteShortcut::kDirectToLegAltitude : RouteShortcut::kNone;
 }
 
 RouteShortcut shortcutToSelectedGoal(const RtlRouteRequest &request, const RtlRoutePlan &plan,
