@@ -311,9 +311,9 @@ void RtlMissionSafePointFollow::setActiveMissionItems()
 		   && _work_item_type == WorkItemType::WORK_ITEM_TYPE_DEFAULT) {
 		// More than the altitude acceptance radius below the final leg: climb in place to the leg altitude,
 		// with the point above the goal as the next waypoint. After the climb, handleGoal() flies there.
-		const float leg_alt = _plan.branch_off_position.alt;
-		setWaypointMissionItem(_mission_item, {_plan.goal_position.lat, _plan.goal_position.lon, leg_alt});
-		_mission_init_climb_altitude_amsl = leg_alt;
+		const mission_route::Position approach = _plan.finalApproachPosition();
+		setWaypointMissionItem(_mission_item, approach);
+		_mission_init_climb_altitude_amsl = approach.alt;
 		handleInitialClimb(new_work_item_type, next_mission_items, num_found_items);
 
 	} else if (isGoal(_mission.current_seq, _mission_item)) {
@@ -365,7 +365,7 @@ void RtlMissionSafePointFollow::handleGoal(WorkItemType &new_work_item_type, mis
 	    && (_work_item_type == WorkItemType::WORK_ITEM_TYPE_DEFAULT)) {
 		new_work_item_type = WorkItemType::WORK_ITEM_TYPE_BRANCH_OFF;
 		setWaypointMissionItem(_mission_item, _plan.branch_off_position);
-		setWaypointMissionItem(next_mission_items[0u], {_plan.goal_position.lat, _plan.goal_position.lon, _plan.branch_off_position.alt});
+		setWaypointMissionItem(next_mission_items[0u], _plan.finalApproachPosition());
 		num_found_items = 1u;
 		return;
 	}
@@ -380,8 +380,7 @@ void RtlMissionSafePointFollow::handleGoal(WorkItemType &new_work_item_type, mis
 				  && !do_need_move_to_item() && !_land_detected_sub.get().landed;
 
 		if (wait) {
-			const float wait_alt = math::min(_plan.goal_position.alt + _param_rtl_descend_alt.get(),
-							 _navigator->get_global_position()->alt);
+			const float wait_alt = waitAltitude(_navigator->get_global_position()->alt);
 
 			new_work_item_type = WorkItemType::WORK_ITEM_TYPE_LAND_DELAY;
 			setLoiterHoldMissionItem(_mission_item, {_plan.goal_position.lat, _plan.goal_position.lon, wait_alt, NAN},
@@ -392,10 +391,9 @@ void RtlMissionSafePointFollow::handleGoal(WorkItemType &new_work_item_type, mis
 
 	handleLanding(new_work_item_type, next_mission_items, num_found_items);
 
-	if (new_work_item_type == WorkItemType::WORK_ITEM_TYPE_MOVE_TO_LAND
-	    && _plan.shortcut == mission_route::RouteShortcut::kDirectToLegAltitude) {
-		// Approach the planned altitude while moving towards the goal, as on a branch-in.
-		_mission_item.altitude = _plan.branch_off_position.alt;
+	if (new_work_item_type == WorkItemType::WORK_ITEM_TYPE_MOVE_TO_LAND && _plan.usesFinalLegShortcut()) {
+		// Approach the planned leg altitude while flying towards the goal, as on a branch-in.
+		_mission_item.altitude = _plan.finalApproachPosition().alt;
 	}
 }
 
@@ -404,6 +402,11 @@ void RtlMissionSafePointFollow::setGoalLandItem(mission_item_s &mission_item) co
 	mission_item = {};
 	setLandMissionItem(mission_item, {_plan.goal_position.lat, _plan.goal_position.lon, _plan.goal_position.alt, NAN});
 	mission_item.land_precision = _param_rtl_pld_md.get();
+}
+
+float RtlMissionSafePointFollow::waitAltitude(float arrival_altitude) const
+{
+	return math::min(_plan.goal_position.alt + _param_rtl_descend_alt.get(), arrival_altitude);
 }
 
 rtl_time_estimate_s RtlMissionSafePointFollow::calc_rtl_time_estimate()
@@ -441,6 +444,7 @@ void RtlMissionSafePointFollow::addRemainingLegsToTimeEstimate()
 	const bool waiting = step == WorkItemType::WORK_ITEM_TYPE_LAND_DELAY;
 	const bool goal_steps = landing || waiting || (step == WorkItemType::WORK_ITEM_TYPE_BRANCH_OFF)
 				|| (step == WorkItemType::WORK_ITEM_TYPE_MOVE_TO_LAND) || (step == WorkItemType::WORK_ITEM_TYPE_ALIGN_TO_LAND);
+	const float final_leg_alt = _plan.finalApproachPosition().alt;
 	int32_t index = active ? _mission.current_seq : _plan.first_mission_item_index;
 	mission_item_s item{};
 
@@ -465,9 +469,9 @@ void RtlMissionSafePointFollow::addRemainingLegsToTimeEstimate()
 
 			add_leg(join.lat, join.lon, join.alt);
 
-		} else if (_plan.shortcut == mission_route::RouteShortcut::kClimbThenDirect && _plan.branch_off_position.alt > alt) {
-			_rtl_time_estimator.addVertDistance(_plan.branch_off_position.alt - alt);
-			alt = _plan.branch_off_position.alt;
+		} else if (_plan.shortcut == mission_route::RouteShortcut::kClimbThenDirect && final_leg_alt > alt) {
+			_rtl_time_estimator.addVertDistance(final_leg_alt - alt);
+			alt = final_leg_alt;
 		}
 
 		for (int steps = 0; !isGoal(index, item); ++steps) {
@@ -507,7 +511,7 @@ void RtlMissionSafePointFollow::addRemainingLegsToTimeEstimate()
 		arrival_alt = get_absolute_altitude_for_item(_mission_item);
 
 	} else if (!goal_steps && _plan.shortcut == mission_route::RouteShortcut::kDirectToLegAltitude) {
-		arrival_alt = _plan.branch_off_position.alt;
+		arrival_alt = final_leg_alt;
 	}
 
 	add_leg(goal.lat, goal.lon, arrival_alt);
@@ -515,7 +519,7 @@ void RtlMissionSafePointFollow::addRemainingLegsToTimeEstimate()
 	const float land_delay = _param_rtl_land_delay.get();
 
 	if (!landing && (fabsf(land_delay) > FLT_EPSILON)) {
-		const float wait_alt = math::min(goal.alt + _param_rtl_descend_alt.get(), alt);
+		const float wait_alt = waitAltitude(alt);
 		float wait_s = land_delay;
 
 		if (waiting && (_time_wp_reached != 0)) {

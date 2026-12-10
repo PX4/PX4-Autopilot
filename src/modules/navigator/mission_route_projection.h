@@ -68,6 +68,7 @@ struct ProjectionScanRequest {
 struct RouteDistanceSummary {
 	SegmentDistanceAlong current_segment_bounds{};
 	float route_length{0.f};
+	int32_t route_start_index{-1}; /**< First position item, after any leading mission commands. */
 	int32_t route_end_index{-1};
 	int32_t flown_jump_item_index{-1}; /**< The anchored DO_JUMP, or -1 for none or an ignored anchor. */
 };
@@ -132,6 +133,8 @@ public:
 
 	/** @brief Along-route distance walked so far; the route length once the walk is over. */
 	float routeLength() const { return _dist_along_route_m; }
+
+	int32_t firstPositionIndex() const { return _first_position_index; }
 
 	/** @brief Current nominal position; route end after a successful walk. */
 	int32_t nominalPositionIndex() const { return _segment.start.idx; }

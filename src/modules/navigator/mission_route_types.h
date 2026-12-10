@@ -161,14 +161,28 @@ struct RtlRoutePlan : MissionResumePlan {
 
 	bool skipsRoute() const { return shortcut != RouteShortcut::kNone; }
 
+	bool usesFinalLegShortcut() const
+	{
+		return shortcut == RouteShortcut::kDirectToLegAltitude || shortcut == RouteShortcut::kClimbThenDirect;
+	}
+
 	/** The goal is beside the route: the vehicle leaves the route at branch_off_position and flies level to it. */
 	bool branchesOff() const { return goal_type == GoalType::kSafePoint || goal_type == GoalType::kHome; }
+
+	/** End of the final leg above the rally point or Home, before any wait or landing descent. */
+	Position finalApproachPosition() const { return {goal_position.lat, goal_position.lon, branch_off_position.alt}; }
 
 	bool valid() const;
 };
 
 bool isLandingCmd(uint16_t nav_cmd);
 bool isTakeoffCmd(uint16_t nav_cmd);
+
+/** True when the vehicle must climb in place before flying towards the branch-in or final-leg target. */
+inline bool requiresInitialClimb(float height_above_vehicle_m, float altitude_acceptance_radius_m)
+{
+	return height_above_vehicle_m > altitude_acceptance_radius_m;
+}
 
 /** @brief Transition a VTOL needs to reach target_vtol_state; kNone when it matches or is unknown. */
 VtolTransitionAction vtolTransitionActionForState(uint8_t target_vtol_state, bool fw_like);
