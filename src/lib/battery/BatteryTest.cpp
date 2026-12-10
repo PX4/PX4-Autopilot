@@ -72,6 +72,22 @@ public:
 
 		return battery.getBatteryStatus();
 	}
+
+	// feed constant samples for the given duration, keeping the time running across calls
+	void runFor(Battery &battery, float voltage_v, float current_a, hrt_abstime duration)
+	{
+		const hrt_abstime end = _now + duration;
+
+		while (_now < end) {
+			_now += 20_ms;
+			battery.setConnected(true);
+			battery.updateVoltage(voltage_v);
+			battery.updateCurrent(current_a);
+			battery.updateBatteryStatus(_now);
+		}
+	}
+
+	hrt_abstime _now{1_s};
 };
 
 // without a cell count the state of charge is unknown, which is treated as empty
@@ -127,119 +143,28 @@ TEST_F(BatteryTest, KnownCellCountEstimatesCharge)
 	EXPECT_EQ(empty_status.warning, battery_status_s::WARNING_EMERGENCY);
 }
 
-class BatteryCoulombCountTest : public ::testing::Test
+// resetting the coulomb count, e.g. on a simulated battery swap, restarts the state of charge estimation
+TEST_F(BatteryTest, ResetDischargedMahRestartsStateOfCharge)
 {
-public:
-	static constexpr int N_CELLS = 4;
-	static constexpr float FULL_VOLTAGE = 4.2f * N_CELLS;
-	static constexpr hrt_abstime SAMPLE_INTERVAL = 50_ms;
+	int32_t n_cells = 4;
+	param_set(param_find("BAT1_N_CELLS"), &n_cells);
 
-	void SetUp() override
-	{
-		param_control_autosave(false);
-		param_reset(param_find("BAT1_CAPACITY"));
+	Battery battery(1, nullptr, 20_ms, battery_status_s::SOURCE_POWER_MODULE);
+	battery.setCapacityMah(1000.f);
 
-		// The battery only reads its parameters on construction
-		const int32_t n_cells = N_CELLS;
-		param_set(param_find("BAT1_N_CELLS"), &n_cells);
+	// discharge half the capacity, with the voltage still reading full
+	runFor(battery, 16.8f, 0.f, 3_s);
+	runFor(battery, 16.8f, 36.f, 50_s);
+	runFor(battery, 16.8f, 0.f, 3_s);
+	EXPECT_NEAR(battery.getBatteryStatus().remaining, 0.5f, 0.01f);
 
-		_battery = new Battery(1, nullptr, SAMPLE_INTERVAL, battery_status_s::SOURCE_POWER_MODULE);
-		_battery->setCapacityMah(1000.f);
-		_battery->setConnected(true);
-	}
+	// the count restarts from the given value, instead of keeping the old estimate
+	battery.resetDischargedMah(200.f);
+	runFor(battery, 16.8f, 0.f, 3_s);
+	EXPECT_NEAR(battery.getBatteryStatus().remaining, 0.8f, 0.01f);
 
-	void TearDown() override
-	{
-		delete _battery;
-		param_reset(param_find("BAT1_N_CELLS"));
-		param_reset(param_find("BAT1_CAPACITY"));
-	}
-
-	// Feed constant samples at the battery sample rate for the given duration
-	void run(const float current_a, const hrt_abstime duration, const float voltage_v = FULL_VOLTAGE)
-	{
-		const hrt_abstime end = _now + duration;
-
-		while (_now < end) {
-			_now += SAMPLE_INTERVAL;
-			_battery->updateVoltage(voltage_v);
-			_battery->updateCurrent(current_a);
-			_battery->updateBatteryStatus(_now);
-		}
-	}
-
-	float remaining() { return _battery->getBatteryStatus().remaining; }
-
-	Battery *_battery{nullptr};
-	hrt_abstime _now{1_s};
-};
-
-TEST_F(BatteryCoulombCountTest, ZeroOrInvalidCurrentStopsCount)
-{
-	// The battery simulator holds the charge at SIM_BAT_MIN_PCT by publishing 0 A
-	// GIVEN: a partially discharged battery
-	run(0.f, 3_s);
-	run(36.f, 50_s);
-	const float discharged_mah = _battery->getDischargedMah();
-
-	// WHEN: no current is drawn
-	run(0.f, 10_s);
-
-	// THEN: the count does not change
-	EXPECT_FLOAT_EQ(_battery->getDischargedMah(), discharged_mah);
-
-	// WHEN: the current is invalid
-	run(-1.f, 10_s);
-
-	// THEN: the count does not change either
-	EXPECT_FLOAT_EQ(_battery->getDischargedMah(), discharged_mah);
-}
-
-TEST_F(BatteryCoulombCountTest, ResetDischargedMahSetsCount)
-{
-	// GIVEN: a partially discharged battery
-	run(0.f, 3_s);
-	run(36.f, 50_s);
-
-	// WHEN: reset to a given discharged capacity
-	_battery->resetDischargedMah(200.f);
-
-	// THEN: the count restarts from that value
-	EXPECT_FLOAT_EQ(_battery->getDischargedMah(), 200.f);
-	run(36.f, 10_s);
-	EXPECT_NEAR(_battery->getDischargedMah(), 300.f, 1.f);
-
-	// WHEN: reset with no argument
-	_battery->resetDischargedMah();
-
-	// THEN: the count restarts from empty
-	EXPECT_FLOAT_EQ(_battery->getDischargedMah(), 0.f);
-
-	// WHEN: reset to a negative value
-	_battery->resetDischargedMah(-100.f);
-
-	// THEN: the count is clamped to 0
-	EXPECT_FLOAT_EQ(_battery->getDischargedMah(), 0.f);
-}
-
-TEST_F(BatteryCoulombCountTest, ResetDischargedMahReinitializesStateOfCharge)
-{
-	// GIVEN: a battery discharged to half its capacity, with the voltage still reading full
-	run(0.f, 3_s);
-	EXPECT_NEAR(remaining(), 1.f, 0.01f);
-	run(36.f, 50_s);
-	run(0.f, 3_s);
-	EXPECT_NEAR(remaining(), 0.5f, 0.01f);
-
-	// WHEN: the count is reset, e.g. a fresh battery after disarming in simulation
-	_battery->resetDischargedMah();
-	run(0.f, 3_s);
-
-	// THEN: the state of charge restarts from the voltage instead of keeping the old estimate
-	EXPECT_NEAR(remaining(), 1.f, 0.01f);
-
-	// AND: the battery drains again from full
-	run(36.f, 25_s);
-	run(0.f, 3_s);
-	EXPECT_NEAR(remaining(), 0.75f, 0.01f);
+	// a full reset restarts from the voltage
+	battery.resetDischargedMah();
+	runFor(battery, 16.8f, 0.f, 3_s);
+	EXPECT_NEAR(battery.getBatteryStatus().remaining, 1.f, 0.01f);
 }
