@@ -37,6 +37,7 @@
 #include "sensor_bridge.hpp"
 
 #include <uavcan/tunnel/Broadcast.hpp>
+#include <uavcan/transport/transfer_receiver.hpp>
 
 #include <drivers/drv_hrt.h>
 #include <uORB/Publication.hpp>
@@ -82,7 +83,7 @@ private:
 
 	// libuavcan restarts transfer ID tracking after this long without a transfer (a node reboot, for one), so a
 	// jump in the ID after a pause that long is not a loss
-	static constexpr hrt_abstime kTransferIdTimeout = 1'000'000;
+	static constexpr hrt_abstime kTransferIdTimeout = uavcan::TransferReceiver::DefaultTidTimeoutMSec * 1000ULL;
 
 	Source *find_source(uint8_t node_id, hrt_abstime now);
 
