@@ -22,9 +22,9 @@ This flight controller is [manufacturer supported](../flight_controller/autopilo
 
 ### Processor {#processor}
 
-- FMU processor: STM32H753II (Arm Cortex-M7, 480MHz, 2MB flash, 1MB RAM)
-- I/O processor: STM32F103
-- Mission computer: [Toradex Verdin](https://www.toradex.com/computer-on-modules/verdin-arm-family) System on Module running Linux
+- **Main FMU processor:** STM32H753II (Arm Cortex-M7, 480MHz, 2MB flash, 1MB RAM)
+- **IO processor:** STM32F103
+- **Mission computer:** [Toradex Verdin](https://www.toradex.com/computer-on-modules/verdin-arm-family) System on Module running Linux
   - Verdin AM62, 2GB RAM, 16GB eMMC
 
 ### Sensors {#sensors}
@@ -42,6 +42,7 @@ The three IMUs are on separate SPI buses for sensor redundancy.
 - Two redundant, prioritised power inputs
 - E-fused power outputs
 - Sensor heater
+- Internal buzzer
 
 ::: warning
 The Atlas does not have heater over-temperature protection, and the heater can overheat the FMU.
@@ -68,8 +69,10 @@ They are connected by an internal Ethernet switch and share a common power suppl
 
 ### Interfaces {#interfaces}
 
-- **RS-232:** 4
+- **RS-232:** 4 (`GPS1`, `TELEM3`, `TELEM4` (labelled `FREE-232`), and the mission computer's `TORADEX-232`)
 - **RS-422:** 2 (`TELEM1` and `GPS2`, both terminated)
+- **I2C:** internal only: I2C3 (ADS1115 ADC) and I2C4 (magnetometer). There is no external I2C port.
+- **SPI:** internal only: SPI2-4 (IMUs) and SPI5 (FRAM)
 - **CAN:** 2
 - **PWM out:** 12
   - `PWM_OUT_1`-`8`: I/O processor (PX4 `MAIN` outputs)
@@ -84,15 +87,15 @@ They are connected by an internal Ethernet switch and share a common power suppl
 - **PX4IO/RC control signals:** 7
 - **RC input:** through the I/O processor (see [Radio Control](#radio_control))
 - **GPS 1PPS in:** 1
-- **Debug USB:** 2
+- **USB:** 2 (FMU and mission computer, on `J2`)
 - **Storage (FMU):** 32GB eMMC
 - **Storage (Mission computer):** 128GB eMMC
 - **Parameter storage:** FM25V02A FRAM
 
 ### Electrical Data {#electrical_data}
 
-- Input voltage: 9-36V (28V nominal)
-- Power consumption: <20W, varies with configuration
+- **Input voltage:** 9-36V (28V nominal)
+- **Power consumption:** <20W, varies with configuration
 - **Power monitoring:** none reported to PX4 (see [Power](#power))
 
 | Parameter                             | Min   | Nom  | Max    | Unit |
@@ -125,10 +128,11 @@ Do not exceed the rated limit.
 
 ### Mechanical Data {#mechanical_data}
 
-- Dimensions: 6.5 x 3.82 x 1.47in (165 x 97 x 37mm)
-- Mass: approx. 386g (with enclosure)
-- Operating temperature: -20°C to 71°C
-- Storage temperature: -40°C to 85°C
+- **Dimensions:** 6.5 x 3.82 x 1.47in (165 x 97 x 37mm), including the mounting flanges and the `J3` SMA connector
+- **Mounting hole spacing:** 6.10 x 2.95in (155 x 75mm), 4 x Ø0.17in (4.3mm) through holes
+- **Weight:** approx. 386g (with enclosure)
+- **Operating temperature:** -20°C to 71°C
+- **Storage temperature:** -40°C to 85°C
 
 ![Atlas dimensions in inches (6.50 x 3.82 x 1.47)](../../assets/flight_controller/allocortech_atlas/atlas_dimensions.png)
 
@@ -150,101 +154,101 @@ Contact [Allocortech](https://www.allocor.tech/contact) (US).
 
 ### J1: GPIO and Serial Comms
 
-| Pin   | Name              | Origin           | Notes                              |
-| ----- | ----------------- | ---------------- | ---------------------------------- |
-| 1-8   | `PWM_OUT_1`-`8`   | I/O processor    | PX4 `MAIN` 1-8                     |
-| 9-12  | `PWM_OUT_9`-`12`  | FMU              | PX4 `AUX` 1-4                      |
-| 13-16 | `GPO_1`-`4`       | FMU              | PX4 `AUX` 5-8 (PWM capable)        |
-| 17-18 | `GPO_5`-`6`       | Mission computer |                                    |
-| 19    | `FREE-232-TX`     | FMU              | `TELEM4` in PX4                    |
-| 20    | `FREE-232-RX`     | FMU              | `TELEM4` in PX4                    |
-| 21-39 | `GND`             |                  |                                    |
-| 40-45 | `GPI_1`-`6`       | Mission computer |                                    |
-| 46    | `TELEM3-232-TX`   | FMU              |                                    |
-| 47    | `TELEM3-232-RX`   | FMU              |                                    |
-| 48    | `GPS1-232-TX`     | FMU              |                                    |
-| 49    | `GPS1-232-RX`     | FMU              |                                    |
-| 50    | `TORADEX-232-TX`  | Mission computer |                                    |
-| 51    | `TORADEX-232-RX`  | Mission computer |                                    |
-| 52    | `TELEM1-422-TX_P` | FMU              |                                    |
-| 53    | `TELEM1-422-TX_N` | FMU              |                                    |
-| 54    | `TELEM1-422-RX_P` | FMU              |                                    |
-| 55    | `TELEM1-422-RX_N` | FMU              |                                    |
-| 56    | `GPS2-422-TX_P`   | FMU              |                                    |
-| 57    | `GPS2-422-TX_N`   | FMU              |                                    |
-| 58    | `GPS2-422-RX_P`   | FMU              |                                    |
-| 59    | `GPS2-422-RX_N`   | FMU              |                                    |
-| 60-66 | `GND`             |                  |                                    |
-| 67    | `H_MCU_Recovery`  | Wasp             |                                    |
-| 68    | `GND`             |                  |                                    |
-| 69    | `H_EEPROM_1WIRE`  | Wasp             |                                    |
-| 70    | `GND`             |                  |                                    |
-| 71    | RFU               |                  | Reserved for future use            |
-| 72    | `GND`             |                  |                                    |
-| 73-75 | RFU               |                  | Reserved for future use            |
-| 76    | `GPS_PPS_P`       |                  | 1PPS input from external GPS, LVDS |
-| 77    | `GPS_PPS_N`       |                  | 1PPS input from external GPS, LVDS |
-| 78    | `GND`             |                  |                                    |
+| Pin   | Name              | Origin           | Voltage | Notes                              |
+| ----- | ----------------- | ---------------- | ------- | ---------------------------------- |
+| 1-8   | `PWM_OUT_1`-`8`   | I/O processor    | 0-5V    | PX4 `MAIN` 1-8                     |
+| 9-12  | `PWM_OUT_9`-`12`  | FMU              | 0-5V    | PX4 `AUX` 1-4                      |
+| 13-16 | `GPO_1`-`4`       | FMU              | 0-5V    | PX4 `AUX` 5-8 (PWM capable)        |
+| 17-18 | `GPO_5`-`6`       | Mission computer | 0-5V    |                                    |
+| 19    | `FREE-232-TX`     | FMU              | RS-232  | `TELEM4` in PX4                    |
+| 20    | `FREE-232-RX`     | FMU              | RS-232  | `TELEM4` in PX4                    |
+| 21-39 | `GND`             |                  |         |                                    |
+| 40-45 | `GPI_1`-`6`       | Mission computer | 0-50V   |                                    |
+| 46    | `TELEM3-232-TX`   | FMU              | RS-232  |                                    |
+| 47    | `TELEM3-232-RX`   | FMU              | RS-232  |                                    |
+| 48    | `GPS1-232-TX`     | FMU              | RS-232  |                                    |
+| 49    | `GPS1-232-RX`     | FMU              | RS-232  |                                    |
+| 50    | `TORADEX-232-TX`  | Mission computer | RS-232  |                                    |
+| 51    | `TORADEX-232-RX`  | Mission computer | RS-232  |                                    |
+| 52    | `TELEM1-422-TX_P` | FMU              | RS-422  |                                    |
+| 53    | `TELEM1-422-TX_N` | FMU              | RS-422  |                                    |
+| 54    | `TELEM1-422-RX_P` | FMU              | RS-422  |                                    |
+| 55    | `TELEM1-422-RX_N` | FMU              | RS-422  |                                    |
+| 56    | `GPS2-422-TX_P`   | FMU              | RS-422  |                                    |
+| 57    | `GPS2-422-TX_N`   | FMU              | RS-422  |                                    |
+| 58    | `GPS2-422-RX_P`   | FMU              | RS-422  |                                    |
+| 59    | `GPS2-422-RX_N`   | FMU              | RS-422  |                                    |
+| 60-66 | `GND`             |                  |         |                                    |
+| 67    | `H_MCU_Recovery`  | Wasp             |         | Reserved for factory use           |
+| 68    | `GND`             |                  |         |                                    |
+| 69    | `H_EEPROM_1WIRE`  | Wasp             |         | Reserved for factory use           |
+| 70    | `GND`             |                  |         |                                    |
+| 71    | RFU               |                  |         | Reserved for future use            |
+| 72    | `GND`             |                  |         |                                    |
+| 73-75 | RFU               |                  |         | Reserved for future use            |
+| 76    | `GPS_PPS_P`       |                  | LVDS    | 1PPS input from external GPS, LVDS |
+| 77    | `GPS_PPS_N`       |                  | LVDS    | 1PPS input from external GPS, LVDS |
+| 78    | `GND`             |                  |         |                                    |
 
 ### J2: Power, Ethernet, CAN
 
-| Pin   | Name                 | Origin           | Notes                               |
-| ----- | -------------------- | ---------------- | ----------------------------------- |
-| 1     | `ETH1_A_P`           | Ethernet switch  | 1Gb/s port                          |
-| 2     | `ETH1_A_N`           | Ethernet switch  |                                     |
-| 3     | `ETH1_B_P`           | Ethernet switch  |                                     |
-| 4     | `ETH1_B_N`           | Ethernet switch  |                                     |
-| 5     | `ETH1_C_P`           | Ethernet switch  |                                     |
-| 6     | `ETH1_C_N`           | Ethernet switch  |                                     |
-| 7     | `ETH1_D_N`           | Ethernet switch  |                                     |
-| 8     | `ETH1_D_P`           | Ethernet switch  |                                     |
-| 9     | `ETH2_TX_P`          | Ethernet switch  | 10/100Mb/s port                     |
-| 10    | `ETH2_TX_N`          | Ethernet switch  |                                     |
-| 11    | `ETH2_RX_N`          | Ethernet switch  |                                     |
-| 12    | `ETH2_RX_P`          | Ethernet switch  |                                     |
-| 13    | `ETH3_RX_N`          | Ethernet switch  | 10/100Mb/s port                     |
-| 14    | `ETH3_RX_P`          | Ethernet switch  |                                     |
-| 15    | `ETH3_TX_N`          | Ethernet switch  |                                     |
-| 16    | `ETH3_TX_P`          | Ethernet switch  |                                     |
-| 17    | `GND`                |                  |                                     |
-| 18    | `CAN1_N`             |                  |                                     |
-| 19    | `CAN1_P`             |                  |                                     |
-| 20    | `GND`                |                  |                                     |
-| 21    | `+5V_OUT-A`          |                  | 500mA max recommended, 750mA E-fuse |
-| 22    | `GND`                |                  |                                     |
-| 23    | `+5V_OUT-B`          |                  | 500mA max recommended, 750mA E-fuse |
-| 24    | `GND`                |                  |                                     |
-| 25    | `+28V_OUT-A`         |                  | 2A max recommended, 3A E-fuse       |
-| 26    | `GND`                |                  |                                     |
-| 27    | `+28V_OUT-B`         |                  | 2A max recommended, 3A E-fuse       |
-| 28    | `GND`                |                  |                                     |
-| 29    | `F_USB_P`            | FMU              |                                     |
-| 30    | `F_USB_N`            | FMU              |                                     |
-| 31    | `F_VBUS_SENSE`       | FMU              |                                     |
-| 32    | `GND`                |                  |                                     |
-| 33    | `T_USB1_VBUS`        | Mission computer |                                     |
-| 34    | `T_USB1_ID`          | Mission computer |                                     |
-| 35    | `T_USB1_D_P`         | Mission computer |                                     |
-| 36    | `T_USB1_D_N`         | Mission computer |                                     |
-| 37-39 | `GND`                |                  |                                     |
-| 40-43 | `VIN-A`              |                  | Primary power input                 |
-| 44-47 | `GND`                |                  | Input power ground                  |
-| 48-51 | `VIN-B`              |                  | Backup power input                  |
-| 52    | `GND`                |                  |                                     |
-| 53    | `F_FMU_SAFETY_IN`    | FMU              |                                     |
-| 54    | `F_FMU_nSAFETY_LED`  | FMU              |                                     |
-| 55    | `F_IO_VDD_SERVO1`    | FMU              |                                     |
-| 56    | `F_DSM_INPUT`        | I/O processor    |                                     |
-| 57    | `F_RC_INPUT`         | I/O processor    |                                     |
-| 58    | `F_SBUS_OUT_RSSI_IN` | I/O processor    |                                     |
-| 59    | `F_nARMED`           | FMU              |                                     |
-| 60-63 | `VIN-A`              |                  | Primary power input                 |
-| 64-67 | `GND`                |                  | Input power ground                  |
-| 68-71 | `VIN-B`              |                  | Backup power input                  |
-| 72    | `GND`                |                  |                                     |
-| 73    | `CAN2_N`             |                  | Shared with the Wasp                |
-| 74    | `CAN2_P`             |                  | Shared with the Wasp                |
-| 75-78 | `ADC_IN0`-`3`        | FMU              | 0-5V                                |
+| Pin   | Name                 | Origin           | Voltage  | Notes                                                    |
+| ----- | -------------------- | ---------------- | -------- | -------------------------------------------------------- |
+| 1     | `ETH1_A_P`           | Ethernet switch  | Ethernet | 1Gb/s port                                               |
+| 2     | `ETH1_A_N`           | Ethernet switch  | Ethernet |                                                          |
+| 3     | `ETH1_B_P`           | Ethernet switch  | Ethernet |                                                          |
+| 4     | `ETH1_B_N`           | Ethernet switch  | Ethernet |                                                          |
+| 5     | `ETH1_C_P`           | Ethernet switch  | Ethernet |                                                          |
+| 6     | `ETH1_C_N`           | Ethernet switch  | Ethernet |                                                          |
+| 7     | `ETH1_D_N`           | Ethernet switch  | Ethernet |                                                          |
+| 8     | `ETH1_D_P`           | Ethernet switch  | Ethernet |                                                          |
+| 9     | `ETH2_TX_P`          | Ethernet switch  | Ethernet | 10/100Mb/s port                                          |
+| 10    | `ETH2_TX_N`          | Ethernet switch  | Ethernet |                                                          |
+| 11    | `ETH2_RX_N`          | Ethernet switch  | Ethernet |                                                          |
+| 12    | `ETH2_RX_P`          | Ethernet switch  | Ethernet |                                                          |
+| 13    | `ETH3_RX_N`          | Ethernet switch  | Ethernet | 10/100Mb/s port                                          |
+| 14    | `ETH3_RX_P`          | Ethernet switch  | Ethernet |                                                          |
+| 15    | `ETH3_TX_N`          | Ethernet switch  | Ethernet |                                                          |
+| 16    | `ETH3_TX_P`          | Ethernet switch  | Ethernet |                                                          |
+| 17    | `GND`                |                  |          |                                                          |
+| 18    | `CAN1_N`             |                  | CAN      |                                                          |
+| 19    | `CAN1_P`             |                  | CAN      |                                                          |
+| 20    | `GND`                |                  |          |                                                          |
+| 21    | `+5V_OUT-A`          |                  | 5V       | 500mA max recommended, 750mA E-fuse                      |
+| 22    | `GND`                |                  |          |                                                          |
+| 23    | `+5V_OUT-B`          |                  | 5V       | 500mA max recommended, 750mA E-fuse                      |
+| 24    | `GND`                |                  |          |                                                          |
+| 25    | `+28V_OUT-A`         |                  | 9-36V    | 2A max recommended, 3A E-fuse                            |
+| 26    | `GND`                |                  |          |                                                          |
+| 27    | `+28V_OUT-B`         |                  | 9-36V    | 2A max recommended, 3A E-fuse                            |
+| 28    | `GND`                |                  |          |                                                          |
+| 29    | `F_USB_P`            | FMU              | USB      |                                                          |
+| 30    | `F_USB_N`            | FMU              | USB      |                                                          |
+| 31    | `F_USB_VBUS`         | FMU              | 5V       | USB power for all processors (`F_VBUS_SENSE` in the ICD) |
+| 32    | `GND`                |                  |          |                                                          |
+| 33    | `T_USB1_VBUS`        | Mission computer | 5V       |                                                          |
+| 34    | `T_USB1_ID`          | Mission computer |          |                                                          |
+| 35    | `T_USB1_D_P`         | Mission computer | USB      |                                                          |
+| 36    | `T_USB1_D_N`         | Mission computer | USB      |                                                          |
+| 37-39 | `GND`                |                  |          |                                                          |
+| 40-43 | `VIN-A`              |                  | 9-36V    | Primary power input                                      |
+| 44-47 | `GND`                |                  |          | Input power ground                                       |
+| 48-51 | `VIN-B`              |                  | 9-36V    | Backup power input                                       |
+| 52    | `GND`                |                  |          |                                                          |
+| 53    | `F_FMU_SAFETY_IN`    | FMU              |          |                                                          |
+| 54    | `F_FMU_nSAFETY_LED`  | FMU              |          |                                                          |
+| 55    | `F_IO_VDD_SERVO1`    | I/O processor    | 0-9.9V   | Servo rail voltage sense input                           |
+| 56    | `F_DSM_INPUT`        | I/O processor    |          |                                                          |
+| 57    | `F_RC_INPUT`         | I/O processor    |          |                                                          |
+| 58    | `F_SBUS_OUT_RSSI_IN` | I/O processor    |          |                                                          |
+| 59    | `F_nARMED`           | FMU              |          |                                                          |
+| 60-63 | `VIN-A`              |                  | 9-36V    | Primary power input                                      |
+| 64-67 | `GND`                |                  |          | Input power ground                                       |
+| 68-71 | `VIN-B`              |                  | 9-36V    | Backup power input                                       |
+| 72    | `GND`                |                  |          |                                                          |
+| 73    | `CAN2_N`             |                  | CAN      | Shared with the Wasp                                     |
+| 74    | `CAN2_P`             |                  | CAN      | Shared with the Wasp                                     |
+| 75-78 | `ADC_IN0`-`3`        | FMU              | 0-5V     |                                                          |
 
 ### J3: GPS Antenna
 
@@ -272,9 +276,34 @@ See [Battery and Power Module Setup](../config/battery.md) for more information.
 
 ## Voltage Ratings {#voltage_ratings}
 
-`VIN-A` and `VIN-B` each accept 9V to 36V (28V nominal).
+**Normal Operation Maximum Ratings**
+
+Under these conditions all power sources will be used in this order to power the system:
+
+1. `VIN-A` input (9V to 36V, 28V nominal)
+2. `VIN-B` input (9V to 36V, 28V nominal)
+3. `F_USB_VBUS` USB input (4.75V to 5.25V), which powers all of the processors
+
+**Absolute Maximum Ratings**
+
+1. `VIN-A` and `VIN-B` inputs: 36V
+2. `F_USB_VBUS` USB input (`J2` pin 31): 0V to 6V undamaged
+3. `F_IO_VDD_SERVO1` servo rail sense input (`J2` pin 55): 0V to 9.9V measurement range, 0V to 12V undamaged
+
+::: warning
+The absolute maximum input voltage is the same as the normal operation maximum.
+Do not exceed 36V on `VIN-A` or `VIN-B`.
+:::
 
 The PWM and general purpose outputs are 5V signals: the Atlas does not supply power to servos through them.
+
+`F_IO_VDD_SERVO1` (`J2` pin 55) is a servo rail voltage sense input, not a power input or output.
+It measures 0V to 9.9V, and the I/O processor reports the measurement to PX4.
+
+::: warning
+Do not connect `VIN-A`, `VIN-B` or a `+28V_OUT` output to `F_IO_VDD_SERVO1`.
+Anything above 12V on this pin can damage the I/O processor.
+:::
 
 ## PWM Outputs {#pwm_outputs}
 
@@ -343,7 +372,8 @@ Each input is spread over several `J2` pins to carry the full input current, and
 ### Connecting to QGroundControl {#connecting_to_qgroundcontrol}
 
 The Atlas does not have a USB connector on the enclosure.
-To connect _QGroundControl_ over USB (for example to [load firmware](../config/firmware.md)), the harness must bring out the FMU USB signals `F_USB_P`, `F_USB_N` and `F_VBUS_SENSE` (`J2` pins 29-31).
+To connect _QGroundControl_ over USB (for example to [load firmware](../config/firmware.md)), the harness must bring out the FMU USB signals `F_USB_P`, `F_USB_N` and `F_USB_VBUS` (`J2` pins 29-31).
+USB powers all of the processors (the FMU, the I/O processor, the mission computer and the Wasp), so firmware can be loaded without connecting `VIN-A` or `VIN-B`.
 
 Alternatively, connect over Ethernet: give the ground station computer a static IP address on the `10.41.10.x` network that is not already in use, and _QGroundControl_ will connect automatically to the MAVLink stream that the FMU broadcasts on UDP port `14550` (see [Ethernet](#ethernet)).
 
@@ -356,6 +386,8 @@ The I/O processor decodes the RC signal and passes it to PX4 over the PX4IO link
 Connect the receiver to `F_RC_INPUT` (PPM, S.Bus) or `F_DSM_INPUT` (Spektrum DSM) on `J2`.
 The I/O processor detects the [protocols it supports](../modules/modules_driver.md#px4io) automatically, so no configuration is needed.
 A PWM receiver needs a [PPM encoder](../getting_started/rc_transmitter_receiver.md#connecting-receivers).
+
+Bind DSM receivers before connecting them: `J2` has no switched receiver supply, so they can't be bound from _QGroundControl_.
 
 The I/O processor doesn't decode CRSF or GHST, and the default firmware doesn't include the FMU RC drivers, so CRSF and GHST receivers are not supported by the default firmware.
 
@@ -372,6 +404,10 @@ An external 1PPS signal (LVDS) can be connected to `GPS_PPS_P`/`N` on `J1`.
 
 The BMM350 magnetometer is inside the Atlas, on the FMU.
 The Atlas has no external I2C port, so external compasses must be [DroneCAN](../dronecan/index.md) devices.
+
+The GPS ports carry only serial data: the safety switch connects to `J2` (see [Safety Switch](#safety_switch)), and the buzzer is inside the Atlas.
+The buzzer can be heard with the enclosure closed, and plays the standard [PX4 tunes](../getting_started/tunes.md).
+The [status LEDs](../getting_started/led_meanings.md) are inside the enclosure and can't be seen.
 
 For general mounting guidance, see [Mounting a GPS/Compass](../assembly/mount_gps_compass.md).
 
@@ -415,12 +451,34 @@ make allocortech_atlas-v6x_default
 
 ## Debug Port {#debug_port}
 
-The [PX4 System Console](../debug/system_console.md) runs on USART3 (`/dev/ttyS2`) at 57600 baud.
+The debug connectors are on the circuit board, inside the enclosure.
+They are not brought out to `J1` or `J2`, so they can only be reached by opening the Atlas.
+Contact [Allocortech](https://www.allocor.tech/contact) if you need debug access.
 
-<!-- placeholder
-Which connectors carry the PX4 System Console and SWD (FMU and IO), whether they follow Pixhawk Debug Full or Mini, and, if not, the connector, pinout and cable.
-Good examples: agam_v6xrt.md#debug_port, ark_v6xrt.md#debug_port, cuav_pixhawk_v6x.md#debug_port
--->
+The FMU has two debug connectors:
+
+- **Pixhawk debug connector:** the [PX4 System Console](../debug/system_console.md) and [SWD interface](../debug/swd_debug.md).
+  The pinout and connector comply with the [Pixhawk Debug Full](../debug/swd_debug.md#pixhawk-debug-full) interface defined in the [Pixhawk Connector Standard](https://github.com/pixhawk/Pixhawk-Standards/blob/master/DS-009%20Pixhawk%20Connector%20Standard.pdf) (JST SM10B-SRSS-TB connector).
+- **STDC14 connector:** the System Console and SWD/JTAG, for an [STLINK-V3](../debug/probe_stlink.md) probe.
+  The probe's virtual COM port gives access to the console.
+
+Both connectors carry the same System Console, on USART3 (`/dev/ttyS2`) at 57600 baud.
+
+The I/O processor has its own debug connector (JST BM10B-SRSS-TB).
+It uses the [Pixhawk Debug Full](../debug/swd_debug.md#pixhawk-debug-full) pinout, except that console RX (pin 3) is not connected: the I/O processor's USART1 RX is used for the DSM receiver input, so its debug console is output only.
+
+| Pin | Signal           | Volt  |
+| --- | ---------------- | ----- |
+| 1   | `Vtref`          | +3.3V |
+| 2   | Console TX (OUT) | +3.3V |
+| 3   | Not connected    |       |
+| 4   | `SWDIO`          | +3.3V |
+| 5   | `SWCLK`          | +3.3V |
+| 6   | `SWO`            | +3.3V |
+| 7   | Spare GPIO 1     | +3.3V |
+| 8   | Spare GPIO 2     | +3.3V |
+| 9   | nRST             | +3.3V |
+| 10  | `GND`            | GND   |
 
 ## Wasp Configuration {#wasp_configuration}
 
