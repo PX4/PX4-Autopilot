@@ -103,11 +103,6 @@ enum NAV_CMD {
 	NAV_CMD_INVALID = UINT16_MAX /* ensure that casting a large number results in a specific error */
 };
 
-enum ORIGIN {
-	ORIGIN_MAVLINK = 0,
-	ORIGIN_ONBOARD
-};
-
 #if (__GNUC__ >= 5) || __clang__
 //  Disabled in GCC 4.X as the warning doesn't seem to "pop" correctly
 #pragma GCC diagnostic push

@@ -180,7 +180,7 @@ void RtlDirectMissionLand::setActiveMissionItems()
 		_mission_item.acceptance_radius = _navigator->get_acceptance_radius();
 		_mission_item.time_inside = 0.0f;
 		_mission_item.autocontinue = true;
-		_mission_item.origin = ORIGIN_ONBOARD;
+		_mission_item.origin = navigator_mission_item_s::ORIGIN_ONBOARD;
 
 		mavlink_log_info(_navigator->get_mavlink_log_pub(), "Return mission landing: climb to %d m AMSL\t",
 				 (int)ceilf(_rtl_alt));
@@ -232,7 +232,7 @@ void RtlDirectMissionLand::setActiveMissionItems()
 		_mission_item.acceptance_radius = _navigator->get_acceptance_radius();
 		_mission_item.time_inside = 0.0f;
 		_mission_item.autocontinue = true;
-		_mission_item.origin = ORIGIN_ONBOARD;
+		_mission_item.origin = navigator_mission_item_s::ORIGIN_ONBOARD;
 		_mission_item.loiter_radius = _navigator->get_default_loiter_rad();
 
 		mission_item_to_position_setpoint(_mission_item, &pos_sp_triplet->current);

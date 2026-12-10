@@ -852,7 +852,7 @@ void MissionBase::setWaypointMissionItem(mission_item_s &mission_item, const mis
 	mission_item.acceptance_radius = _navigator->get_acceptance_radius();
 	mission_item.yaw = NAN;
 	mission_item.autocontinue = true;
-	mission_item.origin = ORIGIN_ONBOARD;
+	mission_item.origin = navigator_mission_item_s::ORIGIN_ONBOARD;
 }
 #endif // CONFIG_NAVIGATOR_FULL_MISSION_CACHE_SIZE
 
@@ -1057,7 +1057,7 @@ MissionBase::do_abort_landing()
 	_mission_item.loiter_radius = _navigator->get_default_loiter_rad();
 	_mission_item.acceptance_radius = _navigator->get_acceptance_radius();
 	_mission_item.autocontinue = false;
-	_mission_item.origin = ORIGIN_ONBOARD;
+	_mission_item.origin = navigator_mission_item_s::ORIGIN_ONBOARD;
 
 	mission_item_to_position_setpoint(_mission_item, &_navigator->get_position_setpoint_triplet()->current);
 
