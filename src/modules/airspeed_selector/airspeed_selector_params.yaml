@@ -86,7 +86,7 @@ parameters:
         1: Data stuck (triggers if data is exactly constant for 2s in FW mode)
         2: Innovation check (see ASPD_FS_INNOV)
         3: Load factor check (triggers if measurement is below stall speed)
-        4: First principle check (airspeed change vs. throttle and pitch)
+        4: First principle check (TECS integrators, see ASPD_FP_THR)
       default: 7
       min: 0
       max: 31
@@ -158,17 +158,24 @@ parameters:
       min: 0.01
       max: 5
       decimal: 2
-    ASPD_FP_T_WINDOW:
+    ASPD_FP_THR:
       description:
-        short: First principle airspeed check time window
+        short: First principle check, throttle integrator limit
         long: |-
-          Window for comparing airspeed change to throttle and pitch change.
-          Triggers when the airspeed change within this window is negative while throttle increases
-          and the vehicle pitches down.
-          Is meant to catch degrading airspeed blockages as can happen when flying through icing conditions.
-          Relies on  FW_THR_TRIM being set accurately.
+          The first principle check fails while throttle_integ / ASPD_FP_THR + pitch_integ / ASPD_FP_PTCH > 1, using the TECS integrators after 60 s of level flight on the selected airspeed sensor. Once the airspeed is declared invalid, a failure persists until the check is disabled. 0 ignores the throttle integrator; both 0 disable the check.
       type: float
-      default: 2.0
-      unit: s
-      min: 0
-      decimal: 1
+      default: 0.0
+      min: 0.0
+      max: 1.0
+      decimal: 3
+    ASPD_FP_PTCH:
+      description:
+        short: First principle check, pitch integrator limit
+        long: |-
+          0 ignores the pitch integrator. See ASPD_FP_THR.
+      type: float
+      default: 0.0
+      unit: rad
+      min: -1.0
+      max: 0.0
+      decimal: 3

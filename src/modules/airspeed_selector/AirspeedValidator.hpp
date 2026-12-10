@@ -41,8 +41,7 @@
 #include <airspeed/airspeed.h>
 #include <lib/wind_estimator/WindEstimator.hpp>
 #include <uORB/topics/airspeed_wind.h>
-#include <lib/mathlib/math/filter/AlphaFilter.hpp>
-#include <lib/mathlib/math/filter/FilteredDerivative.hpp>
+#include <lib/hysteresis/hysteresis.h>
 
 
 using matrix::Dcmf;
@@ -69,9 +68,9 @@ struct airspeed_validator_update_data {
 	float hdg_test_ratio;
 	bool in_fixed_wing_flight;
 	bool ground_contact;
-	float fixed_wing_throttle_filtered;
-	float fixed_wing_tecs_throttle_trim;
-	uint64_t tecs_timestamp;
+	bool level_flight_and_sensor_used;
+	float tecs_throttle_integ;
+	float tecs_pitch_integ;
 };
 
 class AirspeedValidator
@@ -89,8 +88,6 @@ public:
 	float get_TAS() { return _TAS; }
 	bool get_airspeed_valid() { return _airspeed_valid; }
 	float get_CAS_scale_validated() {return _CAS_scale_validated;}
-	float get_airspeed_derivative() { return _IAS_derivative.getState(); }
-	float get_pitch_filtered() { return _pitch_filtered.getState(); }
 
 	airspeed_wind_s get_wind_estimator_states(uint64_t timestamp);
 
@@ -120,9 +117,7 @@ public:
 	void set_enable_innovation_check(bool enable) { _innovation_check_enabled = enable; }
 	void set_enable_load_factor_check(bool enable) { _load_factor_check_enabled = enable; }
 	void set_enable_first_principle_check(bool enable) { _first_principle_check_enabled = enable; }
-	void set_psp_off_param(float psp_off_param) { _param_psp_off = psp_off_param; }
-	void set_throttle_max_param(float throttle_max_param) { _param_throttle_max = throttle_max_param; }
-	void set_fp_t_window(float t_window) { _aspd_fp_t_window = t_window; }
+	void set_fp_intercepts(float throttle_integ, float pitch_integ);
 
 private:
 
@@ -136,12 +131,6 @@ private:
 
 	// airspeed scale validity check
 	static constexpr int SCALE_CHECK_SAMPLES = 12; ///< take samples from 12 segments (every 360/12=30°)
-
-	static constexpr float kHighThrottleDelta =
-		0.05f; ///<  throttle delta above trim throttle required to consider throttle high
-	static constexpr float kIASDerivateThreshold =
-		0.1f; ///< threshold for IAS derivative to detect airspeed failure. Failure is
-	// detected if in a high throttle and low pitch situation and the filtered IAS derivative is below this threshold
 
 	// general states
 	bool _in_fixed_wing_flight{false}; ///< variable to bypass innovation and load factor checks
@@ -173,13 +162,9 @@ private:
 
 	// first principle check
 	bool _first_principle_check_failed{false}; ///< first principle check has detected failure
-	float _aspd_fp_t_window{0.f}; ///< time window for first principle check
-	FilteredDerivative<float> _IAS_derivative; ///< indicated airspeed derivative for first principle check
-	AlphaFilter<float> _pitch_filtered; ///< filtered pitch for first principle check
-	hrt_abstime _time_last_first_principle_check{0}; ///< time airspeed first principle was last checked (uSec)
-	hrt_abstime _time_last_first_principle_check_passing{0}; ///< time airspeed first principle was last passing (uSec)
-	float _param_psp_off{0.0f}; ///< parameter pitch in level flight [rad]
-	float _param_throttle_max{0.0f}; ///< parameter maximum throttle value
+	matrix::Vector2f _fp_inverse_intercepts{}; ///< (throttle, pitch) integrator weights, failing if their weighted sum > 1
+	systemlib::Hysteresis _fp_integrators_settled{false};
+	static constexpr hrt_abstime kFpSettleTime{60_s}; ///< level flight time before the integrators are checked
 
 	// states of airspeed valid declaration
 	bool _airspeed_valid{true}; ///< airspeed valid (pitot or groundspeed-windspeed)
@@ -208,8 +193,8 @@ private:
 	void check_airspeed_innovation(uint64_t timestamp, float estimator_status_vel_test_ratio,
 				       float estimator_status_hdg_test_ratio, const matrix::Vector3f &vI, bool gnss_valid);
 	void check_load_factor(float accel_z, bool ground_contact);
-	void check_first_principle(const uint64_t timestamp, const float throttle, const float throttle_trim,
-				   const uint64_t tecs_timestamp, const Quatf &att_q);
+	void check_first_principle(uint64_t timestamp, bool level_flight_and_sensor_used, float tecs_throttle_integ,
+				   float tecs_pitch_integ);
 	void update_airspeed_valid_status(const uint64_t timestamp);
 	void reset();
 	void reset_CAS_scale_check();
