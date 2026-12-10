@@ -36,7 +36,15 @@ Please continue reading for [upgrade instructions](#upgrade-guide).
   ([PX4-Autopilot#29093](https://github.com/PX4/PX4-Autopilot/pull/29093))
 - **The default of `SENS_TFMINI_HW` has changed from `1` to `5`.** Value `5` selects the TFmini-S with its datasheet minimum of 0.1m; value `1` now selects the discontinued TFmini only. If you run a discontinued TFmini, set [SENS_TFMINI_HW](../advanced_config/parameter_reference.md#SENS_TFMINI_HW) to `1` after upgrading.
 - **Flight controller firmware no longer embeds CAN node firmware.** The `px4_fmu-v5_uavcanv0periph` build, which carried CUAV CAN GPS v1 firmware in its ROMFS so the flight controller could update the GPS over DroneCAN, and the `CONFIG_BOARD_UAVCAN_PERIPHERALS` board option behind it have been removed. Use the standard `px4_fmu-v5_default` firmware and update the GPS from the SD card with `cuav_can-gps-v1_default.uavcan.bin` from the release instead; see [DroneCAN Firmware Update](../dronecan/index.md#firmware-update). ([PX4-Autopilot#28870](https://github.com/PX4/PX4-Autopilot/pull/28870))
+- **`px4_sitl_default` builds the MAVLink `common.xml` dialect.**
+  The v1.18 release notes said this changed in [PX4-Autopilot#25834](https://github.com/PX4/PX4-Autopilot/pull/25834), but SITL still built `development.xml`.
+  Use `px4_sitl_mavlink-dev` for `development.xml` messages, such as the `TARGET_RELATIVE` and `TARGET_ABSOLUTE` input of the [vision target estimator](../advanced_features/vision_target_estimator.md), and the `ESC_EEPROM`, `GNSS_INTEGRITY` and `ESTIMATOR_SENSOR_FUSION_STATUS` streams.
 - **jMAVSim has been removed.** `make px4_sitl jmavsim` and the `10017_jmavsim_iris` airframe (`SYS_AUTOSTART=10017`) no longer exist, and the setup scripts no longer install Java or `ant`. Use [SIH](../sim_sih/index.md) with the [Hawkeye](../sim_hawkeye/index.md) visualizer instead (`make px4_sitl_sih sihsim_quadx`), or [Gazebo](../sim_gazebo_gz/index.md).
+- **The gyro FFT SNR is now 3 dB lower for the same peak.**
+  It was computed against the bin count of the full mirrored spectrum while averaging only half of it.
+  The [IMU_GYRO_FFT_SNR](../advanced_config/parameter_reference.md#IMU_GYRO_FFT_SNR) default changed from `10` to `7`, so the default detection is unchanged.
+  If you set `IMU_GYRO_FFT_SNR` yourself, lower it by 3.
+  The `peak_snr` fields of `sensor_gyro_fft` read 3 lower than in earlier logs.
 - **Re-check motor failure handling on hexarotors.** [CA_FAILURE_MODE](../advanced_config/parameter_reference.md#CA_FAILURE_MODE) = `1` now also stops the motor opposite the failed one on a hexarotor (previously only the failed motor was removed from the allocation). Other airframes are unaffected, and `CA_FAILURE_MODE=0` (the default) is unchanged. See [Motor Failure Recovery](../config/motor_failure_recovery.md). ([PX4-Autopilot#28078](https://github.com/PX4/PX4-Autopilot/pull/28078))
 - **Dual-antenna GNSS heading must be reconfigured.** `GPS_YAW_OFFSET`, `SEP_YAW_OFFS`, `SEP_PITCH_OFFS` and `EKF2_GPS_YAW_OFF` are removed, including on DroneCAN GNSS nodes, and are not migrated: GNSS yaw is not used until [SENS_GNSSn_HDG](../advanced_config/parameter_reference.md#SENS_GNSS0_HDG) is set on the autopilot for the receiver reporting the heading. Until then, a warning names what is missing: `SENS_GNSSn_HDG` or the antenna positions. The baseline comes from the antenna positions (`SENS_GNSSn_OFFX/Y/Z` of both receivers for a moving base, plus `SENS_GNSSn_AUXX/Y/Z` for the second antenna of a dual-antenna receiver), and headings whose reported baseline is more than 20% off it are rejected. See [GPS as Yaw/Heading Source](../gps_compass/rtk_gps.md#configuring-gps-as-yaw-heading-source). A DroneCAN node running older firmware still subtracts its own `GPS_YAW_OFFSET`; set that to 0. Heading is taken only from `sensor_gnss_relative` (u-blox, Unicore UM982, Septentrio, DroneCAN `RelPosHeading`): the Trimble MB-Two, Femtomes, NMEA `HDT`, SBG and MicroStrain headings and the heading in DroneCAN `Fix2` are no longer used, and the `heading`, `heading_offset` and `heading_accuracy` fields of `sensor_gps` are removed. ([PX4-Autopilot#27102](https://github.com/PX4/PX4-Autopilot/pull/27102))
 - **GNSS topics, messages and parameters are renamed.**
@@ -63,11 +71,12 @@ Please continue reading for [upgrade instructions](#upgrade-guide).
   This applies even if the repeat count is 0: a jump can no longer target itself, a later item or another jump, or loop over commands with no waypoint.
   A mission is also rejected if the repeat count is negative, above 65535 or not a number (it is no longer narrowed to a different count).
   Missions stored on the vehicle with such jumps must be edited and uploaded again.
-- **`MAV_CMD_MISSION_START` no longer arms the vehicle.**
-  The command switches to [Mission mode](../flight_modes_mc/mission.md) at the requested item, and the mission starts once the vehicle is armed.
-  This also applies to `MAV_CMD_DO_LAND_START`, which uses it internally.
-  Ground stations and scripts that relied on the command to arm must send `MAV_CMD_COMPONENT_ARM_DISARM` separately (QGroundControl, MAVSDK and the PX4 ROS 2 Interface Library already do).
-  See the [MAVLink spec clarification](https://github.com/mavlink/mavlink/pull/2648).
+- **`MAV_CMD_MISSION_START` is no longer supported.**
+  The command is rejected with `MAV_RESULT_UNSUPPORTED` (it used to switch to [Mission mode](../flight_modes_mc/mission.md) and arm the vehicle).
+  To start a mission, switch to Mission mode, optionally set the first item with `MAV_CMD_DO_SET_MISSION_CURRENT`, and arm with `MAV_CMD_COMPONENT_ARM_DISARM` (QGroundControl, MAVSDK and the PX4 ROS 2 Interface Library already do this).
+  The `VEHICLE_CMD_MISSION_START` constant is removed from the `VehicleCommand` uORB message.
+  pymavlink's `set_mode_auto()` sends this command: use `set_mode('MISSION')` instead.
+  `MAV_CMD_DO_LAND_START` still switches to Mission mode at the landing sequence, and no longer arms the vehicle.
 - **Multicopters stop waiting for a waypoint heading after a timeout.**
   [MIS_YAW_TMT](../advanced_config/parameter_reference.md#MIS_YAW_TMT) now defaults to `10` instead of `-1` and is counted from when the heading is commanded instead of from when the waypoint is reached.
   A multicopter that cannot reach a waypoint heading in time, in a mission or in Return mode, continues without it instead of hovering indefinitely.
@@ -239,6 +248,7 @@ Please continue reading for [upgrade instructions](#upgrade-guide).
 - [MAV_CMD_EXTERNAL_WIND_ESTIMATE](https://mavlink.io/en/messages/common.html#MAV_CMD_EXTERNAL_WIND_ESTIMATE) is now ACKed once: `TEMPORARILY_REJECTED` when not landed (the estimate is only applied on the ground), and `DENIED` for a non-finite or negative speed, a direction outside 0–360°, or a negative accuracy.
   With multiple EKF instances, it and [MAV_CMD_EXTERNAL_POSITION_ESTIMATE](https://mavlink.io/en/messages/common.html#MAV_CMD_EXTERNAL_POSITION_ESTIMATE) are ACKed by the primary instance only.
   ([PX4-Autopilot#28638](https://github.com/PX4/PX4-Autopilot/pull/28638))
+- MAVLink [work-in-progress definitions](../mavlink/index.md#work-in-progress-definitions) can only be used in builds that use the `development` dialect, such as the `mavlink-dev` variants. An unguarded use of a WIP message or enum entry from `common.xml` fails to build.
 
 ### RC
 

@@ -48,7 +48,7 @@ static int start(const char *port, uint8_t rotation)
 		return -1;
 	}
 
-	if (port == nullptr) {
+	if (port == nullptr || port[0] == '\0') {
 		PX4_ERR("serial port required");
 		return -1;
 	}

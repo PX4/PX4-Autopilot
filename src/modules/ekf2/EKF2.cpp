@@ -257,6 +257,7 @@ void EKF2::AdvertiseTopics()
 	_estimator_sensor_bias_pub.advertise();
 	_estimator_status_pub.advertise();
 	_estimator_status_flags_pub.advertise();
+	_ekf2_timestamps_pub.advertise();
 
 	if (!_replay_mode) {
 		_estimator_fc_pub.advertise();
@@ -417,7 +418,8 @@ bool EKF2::multi_init(int imu, int mag)
 	if ((status_instance >= 0) && changed_instance
 	    && (_attitude_pub.get_instance() == status_instance)
 	    && (_local_position_pub.get_instance() == status_instance)
-	    && (_global_position_pub.get_instance() == status_instance)) {
+	    && (_global_position_pub.get_instance() == status_instance)
+	    && (_ekf2_timestamps_pub.get_instance() == status_instance)) {
 
 		_instance = status_instance;
 
