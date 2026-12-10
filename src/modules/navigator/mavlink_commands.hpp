@@ -48,7 +48,7 @@ namespace mavlink_command_rules::navigator
 
 inline constexpr CommandRules kCommands[] = {
 	Command(MAV_CMD_DO_SET_MISSION_CURRENT).commandOnly()
-	.param(1, Number().integer().min(-1.f))                   // -1: keep the current item
+	.param(1, Number().integer().min(-1))                   // -1: keep the current item
 	.param(2, Number().oneOf(MAV_BOOL_FALSE, MAV_BOOL_TRUE)), // reset the jump counters
 
 	Command(MAV_CMD_NAV_TAKEOFF).missionOnly()

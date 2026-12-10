@@ -44,18 +44,18 @@ namespace
 constexpr CommandRules kReposition =
 	Command(MAV_CMD_DO_REPOSITION).commandOnly()
 	.frames(MAV_FRAME_GLOBAL, MAV_FRAME_GLOBAL_RELATIVE_ALT, MAV_FRAME_GLOBAL_TERRAIN_ALT)
-	.param(1, Number().optional().min(-1.f)) // ground speed, -1: default
+	.param(1, Number().optional().min(-1)) // ground speed, -1: default
 	.param(2, Number().bitmask(MAV_DO_REPOSITION_FLAGS_CHANGE_MODE))
 	.param(4, Number().optional()) // yaw, NaN: unchanged
 	.param(5, Latitude().optional())
 	.param(6, Longitude().optional())
-	.param(7, Number().optional().greaterThan(0.f, MAV_FRAME_GLOBAL_TERRAIN_ALT));
+	.param(7, Number().optional().greaterThan(0, MAV_FRAME_GLOBAL_TERRAIN_ALT));
 
 // The rules are plain data, built at compile time
 static_assert(kReposition.command == MAV_CMD_DO_REPOSITION, "");
-static_assert(!kReposition.as_mission_item, "");
-static_assert(kReposition.params[6].greater_than_frame == MAV_FRAME_GLOBAL_TERRAIN_ALT, "");
-static_assert(!kReposition.params[2].is_used, "");
+static_assert(!kReposition.has(CommandRules::kAsMissionItem), "");
+static_assert(kReposition.params[6].min_frame == MAV_FRAME_GLOBAL_TERRAIN_ALT, "");
+static_assert(!kReposition.params[2].has(ParamRule::kUsed), "");
 
 constexpr double kNan = static_cast<double>(NAN);
 
@@ -180,7 +180,7 @@ TEST(MavlinkCommandRulesTest, CommandOrMissionItem)
 	EXPECT_EQ(validate(kReposition, mission_item).outcome, Outcome::NotAsMissionItem);
 
 	constexpr CommandRules fence_vertex = Command(MAV_CMD_NAV_FENCE_POLYGON_VERTEX_INCLUSION).missionOnly()
-					      .param(1, Number().integer().min(3.f));
+					      .param(1, Number().integer().min(3));
 	EXPECT_EQ(validate(fence_vertex, commandLong(4., 0., 0., 0., 0., 0., 0.)).outcome, Outcome::NotAsCommand);
 }
 

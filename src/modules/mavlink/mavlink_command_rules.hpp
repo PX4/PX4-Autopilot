@@ -62,8 +62,8 @@
  *	inline constexpr CommandRules kCommands[] = {
  *		Command(MAV_CMD_DO_REPOSITION).commandOnly()
  *		.frames(MAV_FRAME_GLOBAL, MAV_FRAME_GLOBAL_RELATIVE_ALT, MAV_FRAME_GLOBAL_TERRAIN_ALT)
- *		.param(1, Number().optional().min(-1.f))
- *		.param(7, Number().optional().greaterThan(0.f, MAV_FRAME_GLOBAL_TERRAIN_ALT)),
+ *		.param(1, Number().optional().min(-1))
+ *		.param(7, Number().optional().greaterThan(0, MAV_FRAME_GLOBAL_TERRAIN_ALT)),
  *	};
  *	}
  *
@@ -87,10 +87,13 @@ namespace mavlink_command_rules
 {
 
 static constexpr int kParamCount = 7;
-static constexpr float kInfinity = INFINITY;
 
 /** A frame value that matches any frame, for rules that apply in every frame. */
 static constexpr uint8_t kAnyFrame = UINT8_MAX;
+
+/** Bounds are whole numbers in an int16_t, to keep the rules small. These two mean "no bound". */
+static constexpr int16_t kNoMin = INT16_MIN;
+static constexpr int16_t kNoMax = INT16_MAX;
 
 /** How the command or mission item arrived. COMMAND_LONG has no frame field. */
 enum class Transport : uint8_t {
@@ -99,100 +102,168 @@ enum class Transport : uint8_t {
 	MissionItem,
 };
 
-/** Rule for the value of one param. Build it with Number() and the methods below. */
+/**
+ * Not constexpr: calling it while building a rule makes the declaration fail
+ * to compile, with this function named in the error.
+ */
+inline void invalid_rule_declaration() {}
+
+/**
+ * Rule for the value of one param. Build it with Number() and the methods below.
+ *
+ * Packed to 12 bytes, as every command stores seven of them.
+ */
 struct ParamRule {
-	bool is_used{false};
-	bool is_ignored{false};      ///< any value is accepted, and none is acted on
-	bool is_optional{false};     ///< NaN is allowed, and means "default" or "unchanged"
-	bool is_integer{false};
-	float min_value{-kInfinity}; ///< inclusive
-	float max_value{kInfinity};  ///< inclusive
-	uint32_t allowed_bits{0};    ///< if not 0: an integer with only these bits set
-	uint32_t allowed_values{0};  ///< if not 0: bit n set means the value n is allowed (n < 32)
-	float greater_than_value{-kInfinity};      ///< exclusive lower bound, applied in greater_than_frame only
-	uint8_t greater_than_frame{kAnyFrame};
+	enum Flag : uint8_t {
+		kUsed          = 1 << 0,
+		kIgnored       = 1 << 1, ///< any value is accepted, and none is acted on
+		kOptional      = 1 << 2, ///< NaN is allowed, and means "default" or "unchanged"
+		kInteger       = 1 << 3,
+		kMinExclusive  = 1 << 4, ///< the lower bound is exclusive
+		kAllowedBits   = 1 << 5, ///< allowed: an integer with only these bits set
+		kAllowedValues = 1 << 6, ///< allowed: bit n set means the value n is allowed (n < 32)
+	};
 
-	constexpr ParamRule optional() const { ParamRule r = *this; r.is_optional = true; return r; }
-	constexpr ParamRule integer() const { ParamRule r = *this; r.is_integer = true; return r; }
-	constexpr ParamRule min(float value) const { ParamRule r = *this; r.min_value = value; return r; }
-	constexpr ParamRule max(float value) const { ParamRule r = *this; r.max_value = value; return r; }
-	constexpr ParamRule range(float min_v, float max_v) const { return min(min_v).max(max_v); }
+	uint8_t flags{0};
+	uint8_t min_frame{kAnyFrame}; ///< the frame the lower bound applies in
+	int16_t min_value{kNoMin};    ///< inclusive, unless kMinExclusive
+	int16_t max_value{kNoMax};    ///< inclusive
+	uint32_t allowed{0};          ///< see kAllowedBits and kAllowedValues
 
-	constexpr ParamRule bitmask(uint32_t bits) const
+	constexpr bool has(Flag flag) const { return (flags & flag) != 0; }
+
+	constexpr ParamRule with(Flag flag) const { ParamRule r = *this; r.flags |= flag; return r; }
+
+	constexpr ParamRule optional() const { return with(kOptional); }
+	constexpr ParamRule integer() const { return with(kInteger); }
+
+	constexpr ParamRule min(int value) const { return lowerBound(value, kAnyFrame, false); }
+
+	constexpr ParamRule max(int value) const
 	{
-		ParamRule r = integer();
-		r.allowed_bits = bits;
+		if (max_value != kNoMax || !fitsBound(value)) {
+			invalid_rule_declaration();
+		}
+
+		ParamRule r = *this;
+		r.max_value = static_cast<int16_t>(value);
 		return r;
 	}
+
+	constexpr ParamRule range(int min_v, int max_v) const { return min(min_v).max(max_v); }
+
+	// Bounds are whole numbers. A fractional one would be truncated, so it does not compile.
+	ParamRule min(float) const = delete;
+	ParamRule min(double) const = delete;
+	ParamRule max(float) const = delete;
+	ParamRule max(double) const = delete;
+	ParamRule range(float, float) const = delete;
+	ParamRule range(double, double) const = delete;
+
+	constexpr ParamRule bitmask(uint32_t bits) const { return allow(kAllowedBits, bits); }
 
 	/** One of the given values, each below 32, e.g. an enum. */
 	template<typename... Values>
 	constexpr ParamRule oneOf(Values... values) const
 	{
-		ParamRule r = integer();
-		r.allowed_values |= ((1u << static_cast<uint32_t>(values)) | ...);
-		return r;
+		if (((static_cast<uint32_t>(values) >= 32) || ...)) {
+			invalid_rule_declaration();
+		}
+
+		return allow(kAllowedValues, ((1u << static_cast<uint32_t>(values)) | ...));
 	}
 
 	/** The value must be strictly greater than value, in the given frame only (or in every frame). */
-	constexpr ParamRule greaterThan(float value, uint8_t frame = kAnyFrame) const
+	constexpr ParamRule greaterThan(int value, uint8_t frame = kAnyFrame) const { return lowerBound(value, frame, true); }
+
+	ParamRule greaterThan(float, uint8_t = kAnyFrame) const = delete;
+	ParamRule greaterThan(double, uint8_t = kAnyFrame) const = delete;
+
+private:
+	/** kNoMin and kNoMax are taken, so a bound is within them. */
+	static constexpr bool fitsBound(int value) { return value > kNoMin && value < kNoMax; }
+
+	/** One lower bound per param: min() and greaterThan() share it. */
+	constexpr ParamRule lowerBound(int value, uint8_t frame, bool exclusive) const
 	{
+		if (min_value != kNoMin || !fitsBound(value)) {
+			invalid_rule_declaration();
+		}
+
 		ParamRule r = *this;
-		r.greater_than_value = value;
-		r.greater_than_frame = frame;
+		r.min_value = static_cast<int16_t>(value);
+		r.min_frame = frame;
+		return exclusive ? r.with(kMinExclusive) : r;
+	}
+
+	/** One set of allowed values per param: bitmask() or oneOf(). */
+	constexpr ParamRule allow(Flag kind, uint32_t set) const
+	{
+		if (has(kAllowedBits) || has(kAllowedValues) || set == 0) {
+			invalid_rule_declaration();
+		}
+
+		ParamRule r = integer().with(kind);
+		r.allowed = set;
 		return r;
 	}
 };
 
 /** A used param that must be a finite number. */
-constexpr ParamRule Number()
-{
-	ParamRule r{};
-	r.is_used = true;
-	return r;
-}
+constexpr ParamRule Number() { return ParamRule{}.with(ParamRule::kUsed); }
 
 /** A param PX4 does not act on, but accepts any value for, because clients set it. */
-constexpr ParamRule Ignored()
-{
-	ParamRule r = Number();
-	r.is_ignored = true;
-	return r;
-}
+constexpr ParamRule Ignored() { return Number().with(ParamRule::kIgnored); }
 
-constexpr ParamRule Latitude() { return Number().range(-90.f, 90.f); }
-constexpr ParamRule Longitude() { return Number().range(-180.f, 180.f); }
+constexpr ParamRule Latitude() { return Number().range(-90, 90); }
+constexpr ParamRule Longitude() { return Number().range(-180, 180); }
 
 /** Rules for one MAV_CMD. Build it with Command() and the methods below. */
 struct CommandRules {
+	enum Flag : uint8_t {
+		kAsCommand      = 1 << 0,
+		kAsMissionItem  = 1 << 1,
+		kCommandIntOnly = 1 << 2,
+	};
+
 	uint16_t command{0};
-	bool as_command{true};
-	bool as_mission_item{true};
-	bool command_int_only{false};
+	uint8_t flags{kAsCommand | kAsMissionItem};
 	uint32_t frame_mask{0}; ///< bit n set: MAV_FRAME n is accepted. 0: the frame is not checked.
 	ParamRule params[kParamCount] {};
 
-	constexpr CommandRules commandOnly() const { CommandRules c = *this; c.as_mission_item = false; return c; }
-	constexpr CommandRules missionOnly() const { CommandRules c = *this; c.as_command = false; return c; }
-	constexpr CommandRules commandIntOnly() const { CommandRules c = *this; c.command_int_only = true; return c; }
+	constexpr bool has(Flag flag) const { return (flags & flag) != 0; }
+
+	constexpr CommandRules commandOnly() const { CommandRules c = *this; c.flags &= ~kAsMissionItem; return c; }
+	constexpr CommandRules missionOnly() const { CommandRules c = *this; c.flags &= ~kAsCommand; return c; }
+	constexpr CommandRules commandIntOnly() const { CommandRules c = *this; c.flags |= kCommandIntOnly; return c; }
 
 	/** Accepted frames. Give the base frames: the deprecated _INT variants map to them. */
 	template<typename... Frames>
 	constexpr CommandRules frames(Frames... accepted) const
 	{
+		if (((static_cast<uint32_t>(accepted) >= 32) || ...)) {
+			invalid_rule_declaration();
+		}
+
 		CommandRules c = *this;
-		c.frame_mask |= ((1u << static_cast<uint8_t>(accepted)) | ...);
+		c.frame_mask |= ((1u << static_cast<uint32_t>(accepted)) | ...);
 		return c;
 	}
 
 	/** Rule for param index (1-7). */
 	constexpr CommandRules param(int index, ParamRule rule) const
 	{
+		if (index < 1 || index > kParamCount || params[index - 1].has(ParamRule::kUsed)) {
+			invalid_rule_declaration();
+		}
+
 		CommandRules c = *this;
 		c.params[index - 1] = rule;
 		return c;
 	}
 };
+
+static_assert(sizeof(ParamRule) == 12, "ParamRule is stored seven times per command, keep it small");
 
 constexpr CommandRules Command(uint16_t command)
 {
@@ -276,50 +347,54 @@ inline bool isWholeNumber(double value)
 
 inline ParamProblem checkParam(const ParamRule &rule, double value, uint8_t frame)
 {
-	if (!rule.is_used) {
+	if (!rule.has(ParamRule::kUsed)) {
 		return isUnset(value) ? ParamProblem::None : ParamProblem::NotUnused;
 	}
 
-	if (rule.is_ignored) {
+	if (rule.has(ParamRule::kIgnored)) {
 		return ParamProblem::None;
 	}
 
 	if (std::isnan(value)) {
-		return rule.is_optional ? ParamProblem::None : ParamProblem::Missing;
+		return rule.has(ParamRule::kOptional) ? ParamProblem::None : ParamProblem::Missing;
 	}
 
 	if (!std::isfinite(value)) {
 		return ParamProblem::NotFinite;
 	}
 
-	if (rule.is_integer && !isWholeNumber(value)) {
+	if (rule.has(ParamRule::kInteger) && !isWholeNumber(value)) {
 		return ParamProblem::NotInteger;
 	}
 
-	if (value < static_cast<double>(rule.min_value)) {
-		return ParamProblem::BelowMin;
+	if (rule.min_value != kNoMin && (rule.min_frame == kAnyFrame || rule.min_frame == frame)) {
+		const double min_value = static_cast<double>(rule.min_value);
+
+		if (rule.has(ParamRule::kMinExclusive)) {
+			if (!(value > min_value)) {
+				return ParamProblem::NotGreaterThan;
+			}
+
+		} else if (value < min_value) {
+			return ParamProblem::BelowMin;
+		}
 	}
 
-	if (value > static_cast<double>(rule.max_value)) {
+	if (rule.max_value != kNoMax && value > static_cast<double>(rule.max_value)) {
 		return ParamProblem::AboveMax;
 	}
 
-	if (rule.allowed_bits != 0) {
+	if (rule.has(ParamRule::kAllowedBits)) {
 		if (value < 0.0 || value > static_cast<double>(UINT32_MAX)
-		    || (static_cast<uint32_t>(value) & ~rule.allowed_bits) != 0) {
+		    || (static_cast<uint32_t>(value) & ~rule.allowed) != 0) {
 			return ParamProblem::InvalidBits;
 		}
 	}
 
-	if (rule.allowed_values != 0) {
-		if (value < 0.0 || value >= 32.0 || (rule.allowed_values & (1u << static_cast<uint32_t>(value))) == 0) {
+	if (rule.has(ParamRule::kAllowedValues)) {
+		if (value < 0.0 || value >= 32.0 || (rule.allowed & (1u << static_cast<uint32_t>(value))) == 0) {
 			return ParamProblem::NotAllowed;
 		}
-	}
-
-	if ((rule.greater_than_frame == kAnyFrame || rule.greater_than_frame == frame)
-	    && !(value > static_cast<double>(rule.greater_than_value))) {
-		return ParamProblem::NotGreaterThan;
 	}
 
 	return ParamProblem::None;
@@ -331,17 +406,17 @@ inline Result validate(const CommandRules &rules, const Input &input)
 	Result result{};
 
 	if (input.transport == Transport::MissionItem) {
-		if (!rules.as_mission_item) {
+		if (!rules.has(CommandRules::kAsMissionItem)) {
 			result.outcome = Outcome::NotAsMissionItem;
 			return result;
 		}
 
-	} else if (!rules.as_command) {
+	} else if (!rules.has(CommandRules::kAsCommand)) {
 		result.outcome = Outcome::NotAsCommand;
 		return result;
 	}
 
-	if (input.transport == Transport::CommandLong && rules.command_int_only) {
+	if (input.transport == Transport::CommandLong && rules.has(CommandRules::kCommandIntOnly)) {
 		result.outcome = Outcome::NeedsCommandInt;
 		return result;
 	}
@@ -382,7 +457,7 @@ constexpr DeclaredCommands declared(const CommandRules(&rules)[N])
 
 constexpr bool appliesTo(const CommandRules &rules, Transport transport)
 {
-	return transport == Transport::MissionItem ? rules.as_mission_item : rules.as_command;
+	return rules.has(transport == Transport::MissionItem ? CommandRules::kAsMissionItem : CommandRules::kAsCommand);
 }
 
 /** The rules of command that apply to how it arrived, or nullptr if there are none. */
@@ -410,7 +485,7 @@ const CommandRules *findRules(const CommandRules(&rules)[N], uint16_t command, T
 constexpr bool overlap(const CommandRules &a, const CommandRules &b)
 {
 	return a.command == b.command
-	       && ((a.as_command && b.as_command) || (a.as_mission_item && b.as_mission_item));
+	       && (a.flags & b.flags & (CommandRules::kAsCommand | CommandRules::kAsMissionItem)) != 0;
 }
 
 /**
