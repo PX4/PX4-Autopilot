@@ -162,11 +162,24 @@ void RTL::on_activation()
 	_init_failure_reported = RtlType::NONE;
 	setRtlTypeAndDestination();
 
-	if (_init_failure_reported != RtlType::NONE) {
-		// The executor allocation failed: tell the pilot this Return flies directly.
+	switch (_init_failure_reported) {
+	case RtlType::NONE:
+		break;
+
+#if CONFIG_NAVIGATOR_FULL_MISSION_CACHE_SIZE > 0
+
+	case RtlType::RTL_MISSION_SAFE_POINT_FOLLOW:
+		mavlink_log_critical(_navigator->get_mavlink_log_pub(), "Return: out of memory for mission route, holding\t");
+		events::send(events::ID("rtl_route_executor_failed"), {events::Log::Critical, events::LogInternal::Error},
+			     "Return: out of memory for mission route, holding");
+		break;
+#endif // CONFIG_NAVIGATOR_FULL_MISSION_CACHE_SIZE
+
+	default:
 		mavlink_log_critical(_navigator->get_mavlink_log_pub(), "Return: cannot follow the mission; flying directly\t");
 		events::send(events::ID("rtl_mission_executor_failed"), {events::Log::Critical, events::LogInternal::Error},
 			     "Return: cannot follow the mission; flying directly");
+		break;
 	}
 
 	runExecutors();

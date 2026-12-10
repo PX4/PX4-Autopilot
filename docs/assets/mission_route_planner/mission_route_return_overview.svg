@@ -2,7 +2,7 @@
 <title id="title">Joining and leaving the mission route</title>
 <desc id="desc">The vehicle V joins leg 1-2 at the branch-in point P. It leaves the same leg at the branch-off point Q for the rally point R. The projection of R onto leg 3-4 is nearer to R, but leaving there means flying around waypoints 2 and 3.</desc>
 <defs>
-<marker id="arrow-path" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="3.6" markerHeight="3.6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#1a73e8"/></marker>
+<marker id="arrow-path" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="3.6" markerHeight="3.6" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#1a73e8"/></marker>
 <marker id="arrow-route" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#9aa0a6"/></marker>
 </defs>
 <rect x="0.5" y="0.5" width="819" height="304" rx="8" fill="#ffffff" stroke="#dadce0"/>

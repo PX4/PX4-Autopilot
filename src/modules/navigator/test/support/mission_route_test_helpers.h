@@ -52,6 +52,52 @@
 
 #include <vector>
 
+namespace mission_route
+{
+
+inline const char *failureReasonString(FailureReason failure_reason)
+{
+	switch (failure_reason) {
+	case FailureReason::kNone:
+		return "None";
+
+	case FailureReason::kNoValidGlobalPos:
+		return "NoValidGlobalPos";
+
+	case FailureReason::kInvalidRequest:
+		return "InvalidRequest";
+
+	case FailureReason::kNoValidWaypoints:
+		return "NoValidWaypoints";
+
+	case FailureReason::kNoValidSafePoints:
+		return "NoValidSafePoints";
+
+	case FailureReason::kNoValidPath:
+		return "NoValidPath";
+
+	case FailureReason::kInternalError:
+		return "InternalError";
+
+	case FailureReason::kLoadFailed:
+		return "LoadFailed";
+
+	case FailureReason::kPositionItemInvalid:
+		return "PositionItemInvalid";
+
+	case FailureReason::kNoValidCandidateFound:
+		return "NoValidCandidateFound";
+
+	case FailureReason::kGeofenceUnavailable:
+		return "GeofenceUnavailable";
+
+	default:
+		return "Unknown";
+	}
+}
+
+} // namespace mission_route
+
 namespace navigator_test
 {
 

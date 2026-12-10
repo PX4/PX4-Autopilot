@@ -43,7 +43,6 @@
 #include "mission_route_planner.h"
 
 #include "mission_item_utils.h"
-#include "mission_route_land_approaches.h"
 #include "mission_route_path_checker.h"
 #include "mission_route_projection.h"
 #include "mission_route_provider.h"
@@ -324,12 +323,6 @@ void loadSafePointBatch(const Provider &provider,
 
 		if (!extractSafePointPosition(safe_point_item, request.home_altitude_amsl, safe_point_position)) {
 			PX4_DEBUG("Route safe point %d skipped, invalid position or frame", safe_point_index);
-			continue;
-		}
-
-		if (request.require_vtol_approach
-		    && !hasVtolLandApproachesAtSafePointIndex(provider, safe_point_index, request.home_altitude_amsl)) {
-			PX4_DEBUG("Route safe point %d skipped, no VTOL approach", safe_point_index);
 			continue;
 		}
 

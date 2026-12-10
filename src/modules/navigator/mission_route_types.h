@@ -132,7 +132,6 @@ struct RtlRouteRequest : MissionResumeRequest {
 	float direct_goal_acceptance_radius_m{0.f};
 	float altitude_acceptance_radius_m{0.f};
 	bool vehicle_altitude_within_geofence{true}; /**< Whether the final-leg shortcut may start moving horizontally at this altitude. */
-	bool require_vtol_approach{false};
 	/** With home_altitude_amsl: Home, a goal only without a usable safe point. NAN without a Home position. */
 	double home_lat{static_cast<double>(NAN)};
 	double home_lon{static_cast<double>(NAN)};
@@ -191,7 +190,5 @@ bool extractSafePointPosition(const mission_item_s &safe_point_item, float home_
 
 /** @brief Convert one LOITER_TO_ALT safe-point item into a concrete landing-approach point. */
 loiter_point_s makeVtolLandApproachPoint(const mission_item_s &mission_item, float home_altitude_amsl);
-
-const char *failureReasonString(FailureReason failure_reason);
 
 } // namespace mission_route
