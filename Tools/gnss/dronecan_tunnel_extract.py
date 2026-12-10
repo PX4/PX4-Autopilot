@@ -4,8 +4,9 @@ Extract the DroneCAN tunnel streams (dronecan_tunnel_rx) from a ULog.
 
 Writes one file per stream (sender node, protocol, channel) with the bytes in order, named by the content it
 detects (.ubx, .sbf, .rtcm3, else .bin), and prints per-stream integrity: transfers lost on the way to the flight
-controller (transfer ID gaps), messages lost after it (sequence gaps), and the frames in the stream whose checksum
-holds (UBX, SBF, RTCM3, NMEA) against the bytes that belong to none.
+controller (transfer ID gaps), silences long enough that the flight controller stops counting those, messages lost
+after it (sequence gaps), and the frames in the stream whose checksum holds (UBX, SBF, RTCM3, NMEA) against the bytes
+that belong to none.
 
     python3 Tools/gnss/dronecan_tunnel_extract.py log.ulg -o out/ [-c]
 """
@@ -18,6 +19,10 @@ import numpy as np
 from pyulog import ULog
 
 TOPIC = 'dronecan_tunnel_rx'
+
+# The flight controller counts no transfer ID gap across a silence this long (a node reboot looks the same), so
+# whatever was lost during one shows only as the silence.
+TRANSFER_ID_TIMEOUT_US = 1_000_000
 PROTOCOL_NAMES = {0: 'mavlink', 1: 'mavlink2', 2: 'gps', 255: 'undefined'}
 
 
@@ -137,6 +142,8 @@ class Stream:
         self.data = b''
         self.transfers_lost = 0  # for the sender node, all its streams
         self.sequence_gaps = 0  # for the sender node, all its streams
+        self.silences = 0  # for the sender node: gaps over TRANSFER_ID_TIMEOUT_US
+        self.longest_silence = 0.0  # [s]
         self.lost_before = None  # transfers lost before each message
         self.messages = 0
 
@@ -180,11 +187,18 @@ def read_streams(ulog_file, other_topics=()):
     # sequence and transfers_lost are counted per sender node, whatever protocol or channel it uses
     node_gaps = {}
 
+    node_silences = {}
+
     for node in np.unique(d['node_id']):
         rows = d['node_id'] == node
         seq = d['sequence'][rows].astype(np.int64)
         gaps = (np.diff(seq) - 1) % 65536
+        # the sequence starts over at 0 when the flight controller tracks the sender anew
+        gaps[seq[1:] == 0] = 0
         node_gaps[int(node)] = (int(gaps.sum()), int(d['transfers_lost'][rows][1:].sum()))
+        dt = np.diff(d['timestamp'][rows].astype(np.int64))
+        silent = dt[dt > TRANSFER_ID_TIMEOUT_US]
+        node_silences[int(node)] = (len(silent), float(silent.max()) / 1e6 if len(silent) else 0.0)
 
     streams = []
 
@@ -198,6 +212,7 @@ def read_streams(ulog_file, other_topics=()):
         chunks = payload[rows]
         s.data = b''.join(bytes(chunk[:length]) for chunk, length in zip(chunks, s.lengths))
         s.sequence_gaps, s.transfers_lost = node_gaps[s.node_id]
+        s.silences, s.longest_silence = node_silences[s.node_id]
         streams.append(s)
 
     return ulog, streams
@@ -231,6 +246,10 @@ def main():
                                                                             duration, rate))
         print('  node {}: {} transfers lost before the flight controller, {} messages lost after it'.format(
             s.node_id, s.transfers_lost, s.sequence_gaps))
+
+        if s.silences:
+            print('  node {}: {} silences over {:.0f} s (longest {:.1f} s), transfers lost during them are not '
+                  'counted'.format(s.node_id, s.silences, TRANSFER_ID_TIMEOUT_US / 1e6, s.longest_silence))
 
         if args.check:
             counts, leading, loose = check_frames(s.data)

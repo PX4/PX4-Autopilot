@@ -27,7 +27,7 @@ import matplotlib.pyplot as plt  # noqa: E402
 from matplotlib.colors import LinearSegmentedColormap  # noqa: E402
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from dronecan_tunnel_extract import read_streams  # noqa: E402
+from dronecan_tunnel_extract import TRANSFER_ID_TIMEOUT_US, read_streams  # noqa: E402
 
 PROTOCOL_GPS_GENERIC = 2
 
@@ -107,6 +107,8 @@ def read_tunnel(ulog_file, node=None):
         'stream': s.data,
         'transfers_lost': s.lost_before,
         'sequence_gaps': s.sequence_gaps,
+        'silences': s.silences,
+        'longest_silence': s.longest_silence,
     }
 
 
@@ -242,8 +244,19 @@ def parse_ubx(stream):
         end = j + 8 + length
 
         if end > n:
-            truncated += n - j
-            break
+            if stream.find(b'\xb5\x62', j + 2) < 0:
+                truncated += n - j
+                break
+
+            # a sync inside lost data can carry any length; the frames after it still count
+            if frames:
+                skipped += 2
+
+            else:
+                skipped_leading += 2
+
+            i = j + 2
+            continue
 
         body = buf[j + 2:j + 6 + length].astype(np.uint32)
         ck_a = int(body.sum()) & 0xff
@@ -423,7 +436,7 @@ def fig_overview(dec, t0, path, title):
         ax.legend(loc='lower left', fontsize=8, frameon=False, ncol=len(bands))
 
     else:
-        ax.text(0.5, 0.5, 'no NAV-SIG in the stream (needs GPS_SAT_INFO 1)', transform=ax.transAxes, ha='center',
+        ax.text(0.5, 0.5, 'no NAV-SIG in the stream (needs GPS_SAT_INFO 2 or 3)', transform=ax.transAxes, ha='center',
                 fontsize=9, color=TEXT_2)
 
     blocks = sorted(set(r[1] for r in rf))
@@ -625,7 +638,9 @@ def fig_stream(tun, dec, ulog, t0, path, title):
     ax = axes[1]
     style(ax, 'transfers')
     dt = np.diff(ts) / 1e3
-    ax.hist(dt, bins=np.arange(0, max(60, np.percentile(dt, 99.9) + 2), 0.5), color=SERIES[0])
+
+    if len(dt):
+        ax.hist(dt, bins=np.arange(0, max(60, np.percentile(dt, 99.9) + 2), 0.5), color=SERIES[0])
     ax.set_yscale('log')
     ax.set_xlabel('time between transfers at the flight controller [ms]', color=TEXT, fontsize=9)
 
@@ -710,6 +725,10 @@ def main():
     p('integrity')
     p('  transfers lost before the flight controller: {}'.format(int(tun['transfers_lost'][1:].sum())))
     p('  messages lost after it (logger): {}'.format(tun['sequence_gaps']))
+
+    if tun['silences']:
+        p('  silences over {:.0f} s: {} (longest {:.1f} s), transfers lost during them are not counted'.format(
+            TRANSFER_ID_TIMEOUT_US / 1e6, tun['silences'], tun['longest_silence']))
     p('  UBX frames: {} good, {} bad checksum, {} bytes between frames that are neither UBX nor RTCM3'.format(
         len(frames), stats['bad_checksum'], stats['skipped_bytes']))
 
@@ -787,16 +806,16 @@ def main():
                                np.median(lag[~whole]) if (~whole).any() else float('nan'),
                                lag[~whole].max() if (~whole).any() else float('nan')))
 
+    with open(os.path.join(out, 'summary.txt'), 'w') as f:
+        f.write('\n'.join(lines) + '\n')
+
+    print('\n'.join(lines))
+
     title = '{} - node {}'.format(os.path.basename(args.ulog), tun['node'])
     fig_overview(dec, t0, os.path.join(out, 'overview.png'), title)
     fig_spectrum(dec, t0, os.path.join(out, 'spectrum.png'), title + ' - MON-SPAN')
     fig_satellites(dec, t0, os.path.join(out, 'satellites.png'), title + ' - satellites')
     fig_stream(tun, dec, ulog, t0, os.path.join(out, 'stream.png'), title + ' - tunnel')
-
-    with open(os.path.join(out, 'summary.txt'), 'w') as f:
-        f.write('\n'.join(lines) + '\n')
-
-    print('\n'.join(lines))
     print('\nwritten to {}'.format(out))
     return 0
 
