@@ -72,12 +72,9 @@ public:
 protected:
 	void updateParams() override;
 
-	// Read the ESC currents reported by the simulator
-	void updateEscCurrent();
-
 	// Current in A drawn from each enabled battery: SIM_BAT_I_IDLE plus the ESC currents, shared evenly.
 	// -1 (no current measurement) with SIM_BAT_I_MOT 0.
-	float current(hrt_abstime now_us) const;
+	float current(hrt_abstime now_us);
 
 private:
 	void Run() override;
@@ -96,12 +93,12 @@ private:
 	// Allocated once in the constructor: Battery is not copyable and older compilers (GCC < 9) do not elide the copy
 	// when constructing an array of them in place.
 	Battery *_batteries[battery_status_s::MAX_INSTANCES] {};
+	bool _battery_enabled[battery_status_s::MAX_INSTANCES] {};
+	int _enabled_batteries{0}; // Batteries with BAT<N>_SOURCE "Power Module", which share the current
 
 	// Per-battery overrides of SIM_BAT_MIN_PCT, negative when unset
 	param_t _min_pct_handles[battery_status_s::MAX_INSTANCES] {};
 	float _min_pct_override[battery_status_s::MAX_INSTANCES] {};
-
-	int _enabled_batteries{1}; // Batteries with BAT<N>_SOURCE "Power Module", which share the current
 
 	float _esc_current{0.f}; // Sum of the ESC currents reported by the simulator in A
 	hrt_abstime _esc_status_timestamp{0};

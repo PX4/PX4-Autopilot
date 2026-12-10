@@ -88,11 +88,6 @@ public:
 	 */
 	float full_cell_voltage() { return _params.v_charged; }
 
-	/**
-	 * Get the internal resistance per cell: BAT${i}_R_INTERNAL if set, otherwise the default initial estimate
-	 */
-	float internal_resistance() const { return _params.r_internal >= 0.f ? _params.r_internal : R_DEFAULT; }
-
 	void setPriority(const uint8_t priority) { _priority = priority; }
 	void setConnected(const bool connected) { _connected = connected; }
 	void setStateOfCharge(const float soc) { _state_of_charge = math::constrain(soc, 0.f, 1.f); _external_state_of_charge = true; }
@@ -113,6 +108,7 @@ public:
 	float getCapacity() const {return _capacity_mah;}
 	bool isSourceSelected() const { return _source == _params.source; }
 	float getDischargedMah() const { return _discharged_mah; }
+	float getInternalResistance() const { return _params.r_internal >= 0.f ? _params.r_internal : R_DEFAULT; }
 
 	/**
 	 * Restart coulomb counting from a given discharged capacity, e.g. after a battery swap.

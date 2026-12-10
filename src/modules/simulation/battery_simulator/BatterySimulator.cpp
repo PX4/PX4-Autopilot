@@ -108,57 +108,44 @@ void BatterySimulator::Run()
 		}
 	}
 
-	updateEscCurrent();
-
 	const hrt_abstime now_us = hrt_absolute_time();
 	const bool disarmed_now = _was_armed && !_armed;
 	_was_armed = _armed;
-	const float armed_current = current(now_us);
+	const float per_battery_current = _armed ? current(now_us) : 0.0f;
 
 	for (int i = 0; i < battery_status_s::MAX_INSTANCES; i++) {
+		if (!_battery_enabled[i]) {
+			continue;
+		}
+
 		Battery &battery = *_batteries[i];
 
-		// The Battery library does the coulomb counting on the published current, its discharged capacity is the
-		// simulated state. Without a capacity the battery cannot drain.
-		const float capacity = battery.getCapacity();
+		const float capacity = battery.getCapacity(); // capacity = 0 is gated by _battery_enabled
 		const float min_percentage = minimumPercentage(i) / 100.f;
 		const bool min_percentage_raised = min_percentage > _last_min_percentage[i];
 		_last_min_percentage[i] = min_percentage;
 
-		if (capacity > 0.f) {
-			const float min_percentage_discharged_mah = (1.f - min_percentage) * capacity;
+		const float min_percentage_discharged_mah = (1.f - min_percentage) * capacity;
 
-			if (disarmed_now) {
-				// Fresh battery for the next flight
-				battery.resetDischargedMah();
+		if (disarmed_now) {
+			// Fresh battery for the next flight
+			battery.resetDischargedMah();
 
-			} else if (min_percentage_raised && battery.getDischargedMah() > min_percentage_discharged_mah) {
-				// Regain capacity, e.g. to simulate inaccurate state estimation or in-air charging
-				battery.resetDischargedMah(min_percentage_discharged_mah);
-			}
+		} else if (min_percentage_raised && battery.getDischargedMah() > min_percentage_discharged_mah) {
+			// Regain capacity
+			battery.resetDischargedMah(min_percentage_discharged_mah);
 		}
 
-		const float percentage = (capacity > 0.f) ? math::max(1.f - battery.getDischargedMah() / capacity, min_percentage) : 1.f;
+		const float percentage = math::max(1.f - battery.getDischargedMah() / capacity, min_percentage);
 
-		// No current while disarmed or once the floor is reached, so the coulomb count stops at SIM_BAT_MIN_PCT.
-		// Without a motor current no current measurement at all.
-		float ibatt = (armed_current < 0.f) ? -1.f : 0.f;
+		float ibatt = (percentage > min_percentage) ? per_battery_current : (per_battery_current < 0.0f) ? -1.0f : 0.0f;
 
 		// Open circuit voltage from the state of charge
-		const float v_open_circuit = math::interpolate(percentage, 0.f, 1.f, battery.empty_cell_voltage(),
+		float vbatt = math::interpolate(percentage, 0.f, 1.f, battery.empty_cell_voltage(),
 					     battery.full_cell_voltage()) * battery.cell_count();
 
-		if (_armed && (capacity <= 0.f || percentage > min_percentage)) {
-			ibatt = armed_current;
-
-			if (ibatt > 0.f && capacity <= 0.f && battery.isSourceSelected() && !_capacity_warned[i]) {
-				PX4_WARN("BAT%d_CAPACITY not set, simulated battery %d will not drain", i + 1, i + 1);
-				_capacity_warned[i] = true;
-			}
-		}
-
 		// Minus the load drop the Battery library compensates for
-		const float vbatt = v_open_circuit - battery.internal_resistance() * battery.cell_count() * math::max(ibatt, 0.f);
+		vbatt -= battery.getInternalResistance() * battery.cell_count() * math::max(ibatt, 0.f);
 
 		battery.setConnected(true);
 		battery.updateVoltage(vbatt);
@@ -176,24 +163,40 @@ void BatterySimulator::updateParams()
 	_enabled_batteries = 0;
 
 	for (int i = 0; i < battery_status_s::MAX_INSTANCES; i++) {
+
+		// Update battery status
 		if (_batteries[i] != nullptr && _batteries[i]->isSourceSelected()) {
-			_enabled_batteries++;
+			Battery &battery = *_batteries[i];
+			const float capacity = battery.getCapacity();
+			if (capacity > 0) {
+				_enabled_batteries++;
+				_capacity_warned[i] = false;
+				_battery_enabled[i] = true;
+			} else if (!_capacity_warned[i]) {
+				PX4_WARN("BAT%d_CAPACITY not set, simulated battery %d will not drain", i + 1, i + 1);
+				_capacity_warned[i] = true;
+				_battery_enabled[i] = false;
+			}
+
+		} else {
+			_battery_enabled[i] = false;
 		}
 
 		if (_min_pct_handles[i] != PARAM_INVALID) {
 			param_get(_min_pct_handles[i], &_min_pct_override[i]);
 		}
 	}
-
-	_enabled_batteries = math::max(_enabled_batteries, 1);
 }
 
-void BatterySimulator::updateEscCurrent()
+float BatterySimulator::current(hrt_abstime now_us)
 {
+	if (_enabled_batteries < 1 || _param_sim_bat_i_mot.get() <= 0.f) {
+		return -1.0f; // no batteries simulated or no current drain simulated
+	}
+
 	esc_status_s esc_status;
 
 	if (_esc_status_sub.update(&esc_status)) {
-		// The simulator reports what each motor draws, so motor and ESC failures injected in it change the current
 		_esc_current = 0.f;
 
 		for (int i = 0; i < math::min(static_cast<int>(esc_status.esc_count), static_cast<int>(esc_status_s::CONNECTED_ESC_MAX)); i++) {
@@ -201,14 +204,6 @@ void BatterySimulator::updateEscCurrent()
 		}
 
 		_esc_status_timestamp = esc_status.timestamp;
-	}
-}
-
-float BatterySimulator::current(hrt_abstime now_us) const
-{
-	// SIM_BAT_I_MOT 0: no current measurement, not even the idle current, since not all simulators report ESC currents
-	if (_param_sim_bat_i_mot.get() <= 0.f) {
-		return -1.f;
 	}
 
 	// Without a recent ESC status, e.g. right after startup, only the idle current is drawn
