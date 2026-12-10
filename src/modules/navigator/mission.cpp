@@ -442,7 +442,7 @@ void Mission::handleTakeoff(WorkItemType &new_work_item_type, mission_item_s nex
 	/* if we just did a normal takeoff, or a VTOL takeoff without transition after a quadchute, navigate to the actual waypoint now */
 	if ((_mission_item.nav_cmd == NAV_CMD_TAKEOFF
 	     || (_mission_item.nav_cmd == NAV_CMD_VTOL_TAKEOFF && _navigator->front_transition_inhibited()))
-	    && _work_item_type == WorkItemType::WORK_ITEM_TYPE_CLIMB) {
+	    && (_work_item_type == WorkItemType::WORK_ITEM_TYPE_CLIMB || _work_item_type == WorkItemType::WORK_ITEM_TYPE_ALIGN_HEADING)) {
 
 		if (_mission_item.nav_cmd == NAV_CMD_VTOL_TAKEOFF) {
 			send_front_transition_skipped();
@@ -476,18 +476,32 @@ void Mission::handleTakeoff(WorkItemType &new_work_item_type, mission_item_s nex
 void Mission::handleVtolTransition(WorkItemType &new_work_item_type, mission_item_s next_mission_items[],
 				   size_t &num_found_items)
 {
+	// Only front transitions need special handling. Back transitions are handled via the normal issue_command() logic
+	const bool vtol_takeoff = _mission_item.nav_cmd == NAV_CMD_VTOL_TAKEOFF;
+	const bool front_transition = vtol_takeoff || (_mission_item.nav_cmd == NAV_CMD_DO_VTOL_TRANSITION
+				      && int(_mission_item.params[0]) == vtol_vehicle_status_s::VEHICLE_VTOL_STATE_FW);
+
+	if (!front_transition || _navigator->front_transition_inhibited() || _land_detected_sub.get().landed) {
+		return;
+	}
+
+	// If the vehicle is already executing a front transition or already in FW, there's nothing to do.
+	if (_vehicle_status_sub.get().in_transition_to_fw || _vehicle_status_sub.get().vehicle_type == vehicle_status_s::VEHICLE_TYPE_FIXED_WING) {
+		if (vtol_takeoff && do_need_move_to_takeoff()) {
+			new_work_item_type = WorkItemType::WORK_ITEM_TYPE_TRANSITION_AFTER_TAKEOFF;
+		}
+
+		_mission_item.yaw = NAN;
+		_mission_item.force_heading = false;
+		return;
+	}
+
 	position_setpoint_triplet_s *pos_sp_triplet = _navigator->get_position_setpoint_triplet();
 
 	// A VTOL takeoff turns towards its own waypoint, a DO_VTOL_TRANSITION item towards the next one.
 	// Once turned, the work item is ALIGN_HEADING and the reloaded item sends the transition.
-	const bool vtol_takeoff = _mission_item.nav_cmd == NAV_CMD_VTOL_TAKEOFF;
-
 	if (_work_item_type != WorkItemType::WORK_ITEM_TYPE_ALIGN_HEADING) {
-		/* turn towards the waypoint before MC to FW transition, unless it is skipped after a quadchute */
-		if (_vehicle_status_sub.get().vehicle_type == vehicle_status_s::VEHICLE_TYPE_ROTARY_WING
-		    && !_land_detected_sub.get().landed
-		    && (vtol_takeoff || num_found_items > 0u)
-		    && !_navigator->front_transition_inhibited()) {
+		if (vtol_takeoff || num_found_items > 0u) {
 
 			new_work_item_type = WorkItemType::WORK_ITEM_TYPE_ALIGN_HEADING;
 
