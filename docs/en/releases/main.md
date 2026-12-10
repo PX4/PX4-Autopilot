@@ -275,6 +275,7 @@ Please continue reading for [upgrade instructions](#upgrade-guide).
   Before, they switched to fixed-wing mode at once, even after the vehicle had slowed down or a tiltrotor had tilted its rotors back.
   A tiltrotor still switches at once while its rotors are tilted at least as far forward as [VT_TILT_TRANS](../advanced_config/parameter_reference.md#VT_TILT_TRANS). ([PX4-Autopilot#29608](https://github.com/PX4/PX4-Autopilot/pull/29608), [PX4-Autopilot#29609](https://github.com/PX4/PX4-Autopilot/pull/29609))
 - Mission mode: a VTOL transition item reached during a front transition, for example one commanded from the ground station or RC, is now sent at once instead of first holding position to align the heading, and a back transition item reached in multicopter mode no longer turns towards the next waypoint first. In Mission and VTOL Takeoff mode, the heading alignment before a front transition now ends once a front transition runs: one commanded during a mission VTOL takeoff no longer makes the mission skip the takeoff waypoint.
+- Mission mode: before a VTOL front transition item the vehicle no longer stops to turn towards the next waypoint. It keeps flying towards that waypoint while it turns, without descending, and the transition starts once the heading is within [MIS_YAW_ERR](../advanced_config/parameter_reference.md#MIS_YAW_ERR).
 
 ### Fixed-wing
 
