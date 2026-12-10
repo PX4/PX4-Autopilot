@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="820" height="259" viewBox="0 0 820 259" font-family="Roboto, Helvetica, Arial, sans-serif" role="img" aria-labelledby="title desc">
+<svg xmlns="http://www.w3.org/2000/svg" width="820" height="289" viewBox="0 0 820 289" font-family="Roboto, Helvetica, Arial, sans-serif" role="img" aria-labelledby="title desc">
 <title id="title">Joining and leaving the mission route</title>
 <desc id="desc">The vehicle joins leg 1–2. It leaves the same leg for the rally point. The projection onto leg 3–4 is closer to the rally point but requires flying around waypoints 2 and 3.</desc>
 <defs>
@@ -6,7 +6,7 @@
     <path d="M0 0 L10 5 L0 10 Z" fill="#1a73e8"/>
   </marker>
 </defs>
-<rect x="0.5" y="0.5" width="819" height="258" rx="8" fill="white" stroke="#dadce0"/>
+<rect x="0.5" y="0.5" width="819" height="288" rx="8" fill="white" stroke="#dadce0"/>
 <path d="M75 95 H720 V215 H75" fill="none" stroke="#9aa0a6" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
 <path d="M215 35 V95 H360 V175" fill="none" stroke="#1a73e8" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/>
 <path d="M215 44 V73" fill="none" stroke="#1a73e8" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow)"/>
@@ -32,4 +32,16 @@
 <text x="720" y="219.5" font-size="12" fill="#202124" text-anchor="middle" font-weight="bold">3</text>
 <circle cx="75" cy="215" r="10" fill="white" stroke="#5f6368" stroke-width="2"/>
 <text x="75" y="219.5" font-size="12" fill="#202124" text-anchor="middle" font-weight="bold">4</text>
+<g transform="translate(0 268)" fill="#5f6368" font-size="14">
+  <path d="M20 -18 H800" stroke="#e8eaed" stroke-width="1.5"/>
+  <circle cx="34" cy="0" r="8" fill="#d93025" stroke="white" stroke-width="2"/>
+  <text x="50" y="5">Vehicle</text>
+  <path d="M176 0 h32" stroke="#9aa0a6" stroke-width="2.5" stroke-linecap="round"/>
+  <text x="219" y="5">Mission route</text>
+  <path d="M378 0 h28" stroke="#1a73e8" stroke-width="4.5" stroke-linecap="round" marker-end="url(#arrow)"/>
+  <text x="422" y="5">Return path</text>
+  <path d="M574 0 h29" stroke="#1e8e3e" stroke-width="2.5" stroke-dasharray="5 4" stroke-linecap="round"/>
+  <circle cx="606" cy="0" r="6" fill="white" stroke="#1e8e3e" stroke-width="2"/>
+  <text x="621" y="5">Other projection</text>
+</g>
 </svg>

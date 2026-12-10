@@ -396,6 +396,11 @@ The default landing configuration is vehicle dependent:
 A mission landing pattern is a landing pattern defined as part of a mission plan.
 This consists of a [MAV_CMD_DO_LAND_START](https://mavlink.io/en/messages/common.html#MAV_CMD_DO_LAND_START), one or more position waypoints, and a [MAV_CMD_NAV_LAND](https://mavlink.io/en/messages/common.html#MAV_CMD_NAV_LAND) (or [MAV_CMD_NAV_VTOL_LAND](https://mavlink.io/en/messages/common.html#MAV_CMD_NAV_VTOL_LAND) for a VTOL Vehicle).
 
+For every return type, selecting Return while Mission is already executing a recognised landing pattern lets Mission finish the approach.
+For example, if Mission has passed the first position waypoint after `DO_LAND_START` and is flying to `LAND`, the vehicle continues to touchdown and stays there.
+If the vehicle leaves the recognised pattern while still airborne and Return is still selected, Navigator starts Return at that point.
+Selecting Return before Mission reaches the recognised part of the pattern starts Return immediately.
+
 Landing patterns defined in missions are the safest way to automatically land a _fixed-wing_ vehicle on PX4.
 For this reason fixed-wing vehicles are configured to use [Mission landing/really point return](#rtl_type_1) by default.
 

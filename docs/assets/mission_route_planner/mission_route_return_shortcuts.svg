@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="820" height="462" viewBox="0 0 820 462" font-family="Roboto, Helvetica, Arial, sans-serif" role="img" aria-labelledby="title desc">
+<svg xmlns="http://www.w3.org/2000/svg" width="820" height="497" viewBox="0 0 820 497" font-family="Roboto, Helvetica, Arial, sans-serif" role="img" aria-labelledby="title desc">
 <title id="title">Return near the goal and on the final leg</title>
 <desc id="desc">Near a rally point, Home, or a next landing item, the vehicle can fly directly to the goal at any altitude. On the final leg it can fly level within the planned altitude band. Starting below the band and below the route in the lower example, the vehicle climbs in place, flies back to branch-in, follows the route around waypoint 2 to branch-off, and flies level over its earlier position to the rally point.</desc>
 <defs>
@@ -6,7 +6,7 @@
     <path d="M0 0 L10 5 L0 10 Z" fill="#1a73e8"/>
   </marker>
 </defs>
-<rect x="0.5" y="0.5" width="819" height="461" rx="8" fill="white" stroke="#dadce0"/>
+<rect x="0.5" y="0.5" width="819" height="496" rx="8" fill="white" stroke="#dadce0"/>
 <path d="M367 15 V165 M20 180 H800" fill="none" stroke="#e8eaed" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
 <text x="20" y="31" font-size="17" fill="#202124" text-anchor="start" font-weight="bold">Near the goal · any altitude</text>
 <circle cx="99" cy="104" r="45" fill="#f29900" fill-opacity="0.08" stroke="#f29900" stroke-width="1.8" stroke-dasharray="6 5"/>
@@ -56,5 +56,17 @@
 <text x="470" y="236" font-size="15" fill="#1a73e8" text-anchor="start" font-weight="bold">Climb</text>
 <text x="470" y="264" font-size="15" fill="#d93025" text-anchor="start" font-weight="bold">Vehicle</text>
 <text x="736" y="266" font-size="15" fill="#202124" text-anchor="start" font-weight="bold">Rally</text>
+</g>
+<g transform="translate(0 476)" fill="#5f6368" font-size="14">
+  <path d="M20 -18 H800" stroke="#e8eaed" stroke-width="1.5"/>
+  <circle cx="34" cy="0" r="8" fill="#d93025" stroke="white" stroke-width="2"/>
+  <text x="50" y="5">Vehicle</text>
+  <circle cx="186" cy="0" r="10" fill="white" stroke="#202124" stroke-width="2"/>
+  <text x="186" y="4.5" font-size="12" font-weight="bold" text-anchor="middle" fill="#202124">R</text>
+  <text x="207" y="5">Rally point</text>
+  <path d="M378 0 h28" stroke="#1a73e8" stroke-width="4.5" stroke-linecap="round" marker-end="url(#arrow)"/>
+  <text x="422" y="5">Return path</text>
+  <rect x="574" y="-6" width="30" height="12" fill="#f29900" fill-opacity="0.08" stroke="#f29900" stroke-width="1.5" stroke-dasharray="5 4"/>
+  <text x="621" y="5">Acceptance radius / band</text>
 </g>
 </svg>
