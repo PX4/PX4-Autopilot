@@ -84,11 +84,12 @@ private:
 	// jump in the ID after a pause that long is not a loss
 	static constexpr hrt_abstime kTransferIdTimeout = 1'000'000;
 
-	Source &find_source(uint8_t node_id);
+	Source *find_source(uint8_t node_id, hrt_abstime now);
 
 	uavcan::Subscriber<uavcan::tunnel::Broadcast, TunnelCbBinder> _sub_tunnel;
 	uORB::Publication<dronecan_tunnel_s> _tunnel_pub{ORB_ID(dronecan_tunnel_rx)};
 
 	Source _sources[kMaxSources] {};
 	uint32_t _reused_sources{0};
+	uint32_t _untracked_transfers{0};
 };
