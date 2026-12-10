@@ -68,11 +68,11 @@ parameters:
       bit:
         0: Default set (general log analysis)
         1: Estimator replay (EKF2, full rate)
-        2: Thermal calibration (raw IMU, baro and magnetometer)
+        2: Thermal calibration (low-rate raw IMU, baro and mag)
         3: System identification (high-rate actuator and IMU)
         4: High rate (RC, attitude, rates and actuators)
         5: Debug (debug_*.msg topics)
-        6: Sensor comparison (raw IMU, baro and magnetometer)
+        6: Sensor comparison (low-rate raw IMU, baro and mag)
         7: Computer Vision and Avoidance
         8: Raw FIFO high-rate IMU (Gyro)
         9: Raw FIFO high-rate IMU (Accel)
@@ -112,8 +112,7 @@ parameters:
       description:
         short: Maximum number of log directories to keep
         long: At log start, the oldest log directories are deleted to stay within this count.
-          This cleanup is independent of SDLOG_ROTATE and SDLOG_MAX_SIZE, e.g. to cap logs
-          by count in SITL.
+          This cleanup is independent of SDLOG_ROTATE and SDLOG_MAX_SIZE.
           Set to 0 to disable.
       type: int32
       default: 0
