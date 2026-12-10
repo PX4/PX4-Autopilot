@@ -1232,12 +1232,12 @@ void UavcanNode::publish_can_interface_statuses()
 			}
 
 			auto iface_perf_cnt = _node.getDispatcher().getCanIOManager().getIfacePerfCounters(i);
-			check_bus_load(i, iface_perf_cnt.frames_tx + iface_perf_cnt.frames_rx, now);
 			can_interface_status_s status{
 				.timestamp = now,
 				.io_errors = iface_perf_cnt.errors,
 				.frames_tx = iface_perf_cnt.frames_tx,
 				.frames_rx = iface_perf_cnt.frames_rx,
+				.bus_load = check_bus_load(i, iface_perf_cnt.frames_tx + iface_perf_cnt.frames_rx, now),
 				.interface = static_cast<uint8_t>(i),
 			};
 
@@ -1251,7 +1251,7 @@ void UavcanNode::publish_can_interface_statuses()
 	}
 }
 
-void UavcanNode::check_bus_load(uint8_t iface, uint64_t frames, hrt_abstime now)
+float UavcanNode::check_bus_load(uint8_t iface, uint64_t frames, hrt_abstime now)
 {
 	// No acceptance filters are set, so the frames received plus the frames sent are every frame on the bus. An
 	// extended frame with 8 data bytes is about 135 bits with typical bit stuffing; shorter frames make this an
@@ -1278,6 +1278,7 @@ void UavcanNode::check_bus_load(uint8_t iface, uint64_t frames, hrt_abstime now)
 
 	bus.frames = frames;
 	bus.last_update = now;
+	return bus.load;
 }
 
 void UavcanNode::publish_node_statuses()

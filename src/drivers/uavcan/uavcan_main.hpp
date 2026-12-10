@@ -252,8 +252,9 @@ private:
 
 	/**
 	 * Estimates the bus load of an interface from its frame counters and warns once when it stays high.
+	 * @return the filtered estimate, a fraction of the bitrate
 	 */
-	void check_bus_load(uint8_t iface, uint64_t frames, hrt_abstime now);
+	float check_bus_load(uint8_t iface, uint64_t frames, hrt_abstime now);
 	void publish_node_statuses();
 
 	void apply_can_failure_injection();
