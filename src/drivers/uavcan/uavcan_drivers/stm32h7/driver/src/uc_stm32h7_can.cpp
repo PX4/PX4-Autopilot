@@ -59,9 +59,10 @@
 #endif
 
 #define WORD_LENGTH 4U
-#define FIFO_ELEMENT_SIZE 4U // size in words of a FIFO element in message RAM
+#define FIFO_ELEMENT_SIZE 4U // size in words of a classic FIFO element in message RAM: header and 8 data bytes
+#define FD_FIFO_ELEMENT_SIZE 18U // a CAN FD element: header and 64 data bytes
 
-// Rx FIFO element definition for classic CAN frame
+// Rx FIFO element definition for classic CAN frame; a CAN FD element has the same header and more data words
 // RM0433 page 2536
 typedef struct __attribute__((__packed__))
 {
@@ -403,12 +404,92 @@ int CanIface::computeTimings(const uavcan::uint32_t target_bitrate, Timings &out
 	return 0;
 }
 
+#if UAVCAN_SUPPORT_CANFD
+int CanIface::computeDataTimings(const uavcan::uint32_t target_bitrate, Timings &out_timings)
+{
+	if (target_bitrate < 1) {
+		return -ErrInvalidDataBitRate;
+	}
+
+#ifdef STM32_FDCANCLK
+	const uavcan::uint32_t pclk = STM32_FDCANCLK;
+#else
+	const uavcan::uint32_t pclk = STM32_HSE_FREQUENCY;
+#endif
+
+	// DBTP fields hold DTSEG1 1..32 and DTSEG2 1..16. Below 4 time quanta per bit the sample point cannot sit
+	// near 75 %. Transmitter delay compensation needs a data prescaler of 1 or 2 (RM0433 FDCAN_TDCR), so the
+	// smallest prescaler that divides evenly wins, which also gives the most quanta per bit.
+	static const uavcan::uint32_t MinQuantaPerBit = 4;
+	static const uavcan::uint32_t MaxQuantaPerBit = 1 + 32 + 16;
+
+	for (uavcan::uint32_t prescaler = 1; prescaler <= 2; prescaler++) {
+		if ((pclk % (prescaler * target_bitrate)) != 0) {
+			continue;
+		}
+
+		const uavcan::uint32_t quanta = pclk / (prescaler * target_bitrate);
+
+		if ((quanta < MinQuantaPerBit) || (quanta > MaxQuantaPerBit)) {
+			continue;
+		}
+
+		// Sample point at 75 %, rounded to the nearest quantum: SYNC_SEG + DTSEG1 = 3/4 of the bit
+		uavcan::uint32_t tseg1 = (3 * quanta + 2) / 4 - 1;
+		uavcan::uint32_t tseg2 = quanta - 1 - tseg1;
+
+		if (tseg2 > 16) {
+			tseg2 = 16;
+			tseg1 = quanta - 1 - tseg2;
+		}
+
+		if ((tseg1 < 1) || (tseg1 > 32) || (tseg2 < 1)) {
+			continue;
+		}
+
+		out_timings.prescaler = uavcan::uint16_t(prescaler - 1U);
+		out_timings.bs1 = uavcan::uint8_t(tseg1 - 1);
+		out_timings.bs2 = uavcan::uint8_t(tseg2 - 1);
+		out_timings.sjw = uavcan::uint8_t(tseg2 - 1);       // The widest resynchronization the phase allows
+
+		UAVCAN_STM32H7_LOG("Data timings: quanta/bit: %u, sample point location: %u%%",
+				   unsigned(quanta), unsigned(100 * (1 + tseg1) / quanta));
+		return 0;
+	}
+
+	return -ErrInvalidDataBitRate;
+}
+
+int CanIface::checkDataBitRate(const uavcan::uint32_t bitrate, const uavcan::uint32_t data_bitrate)
+{
+	Timings timings;
+
+	if (data_bitrate == 0) {
+		return 0;
+	}
+
+	if ((data_bitrate < bitrate) || (computeTimings(bitrate, timings) < 0)) {
+		return -ErrInvalidDataBitRate;
+	}
+
+	return computeDataTimings(data_bitrate, timings);
+}
+#endif
+
 uavcan::int16_t CanIface::send(const uavcan::CanFrame &frame, uavcan::MonotonicTime tx_deadline,
 			       uavcan::CanIOFlags flags)
 {
-	if (frame.isErrorFrame() || frame.dlc > 8) {
+	if (frame.isErrorFrame() || (!frame.isCanFd() && (frame.dlc > 8))) {
 		return -ErrUnsupportedFrame;
 	}
+
+#if UAVCAN_SUPPORT_CANFD
+
+	if (frame.isCanFd() && !isCanFd()) {
+		return -ErrUnsupportedFrame;
+	}
+
+#endif
 
 	/*
 	 * Normally we should perform the same check as in @ref canAcceptNewTxFrame(), because
@@ -437,7 +518,7 @@ uavcan::int16_t CanIface::send(const uavcan::CanFrame &frame, uavcan::MonotonicT
 	const uint8_t index = (can_->TXFQS & FDCAN_TXFQS_TFQPI) >> FDCAN_TXFQS_TFQPI_Pos;
 
 	// Now, we can copy the CAN frame to the FIFO (in message RAM)
-	uint32_t *txbuf  = (uint32_t *)(message_ram_.TxFIFOSA + (index * FIFO_ELEMENT_SIZE * WORD_LENGTH));
+	uint32_t *txbuf  = (uint32_t *)(message_ram_.TxFIFOSA + (index * elementWords() * WORD_LENGTH));
 
 	// Copy the ID; special case for standard ID frames
 	if (frame.isExtended()) {
@@ -463,15 +544,30 @@ uavcan::int16_t CanIface::send(const uavcan::CanFrame &frame, uavcan::MonotonicT
 	txbuf[1] &= ~(1 << fdcan::T1_EFC_Pos);   // Don't store Tx events
 	txbuf[1] |= (index << fdcan::T1_MM_Pos); // Marker for our use; just give it the FIFO index
 
-	// Store the data bytes
-	txbuf[2] = (uavcan::uint32_t(frame.data[3]) << 24) |
-		   (uavcan::uint32_t(frame.data[2]) << 16) |
-		   (uavcan::uint32_t(frame.data[1]) << 8)  |
-		   (uavcan::uint32_t(frame.data[0]) << 0);
-	txbuf[3] = (uavcan::uint32_t(frame.data[7]) << 24) |
-		   (uavcan::uint32_t(frame.data[6]) << 16) |
-		   (uavcan::uint32_t(frame.data[5]) << 8)  |
-		   (uavcan::uint32_t(frame.data[4]) << 0);
+#if UAVCAN_SUPPORT_CANFD
+
+	if (frame.isCanFd()) {
+		// Bit rate switching even when the data rate equals the arbitration rate: a node that matches the
+		// host's data rate, such as an ESC on automatic, only learns it from frames with BRS set
+		txbuf[1] |= (1 << fdcan::T1_FDF_Pos) | (1 << fdcan::T1_BRS_Pos);
+		fd_tx_frames_++;
+	}
+
+#endif
+
+	// Store the data bytes, little-endian within each word
+	const uint8_t data_len = frame.getDataLength();
+
+	for (unsigned word = 0; word < (data_len + 3U) / 4U; word++) {
+		uavcan::uint32_t value = 0;
+
+		for (uint8_t byte = 0; byte < 4; byte++) {
+			const uint8_t i = uint8_t(word * 4 + byte);
+			value |= uavcan::uint32_t((i < data_len) ? frame.data[i] : 0) << (8 * byte);
+		}
+
+		txbuf[2 + word] = value;
+	}
 
 	// Submit the transmission request for this element
 	can_->TXBAR = 1 << index;
@@ -665,8 +761,16 @@ bool CanIface::waitCCCRBitStateChange(uint32_t mask, bool target_state)
 	return false;
 }
 
-int CanIface::init(const uavcan::uint32_t bitrate, const OperatingMode mode)
+int CanIface::init(const uavcan::uint32_t bitrate, const OperatingMode mode, const uavcan::uint32_t data_bitrate)
 {
+#if !UAVCAN_SUPPORT_CANFD
+
+	if (data_bitrate != 0) {
+		return -ErrInvalidDataBitRate;
+	}
+
+#endif
+
 	/*
 	 * Wake up the device and enable configuration changes
 	 */
@@ -721,6 +825,30 @@ int CanIface::init(const uavcan::uint32_t bitrate, const OperatingMode mode)
 		return timings_res;
 	}
 
+#if UAVCAN_SUPPORT_CANFD
+	Timings data_timings = timings;
+	const bool canfd = data_bitrate != 0;
+
+	if ((data_bitrate != 0) && (data_bitrate < bitrate)) {
+		can_->CCCR &= ~FDCAN_CCCR_INIT;
+		return -ErrInvalidDataBitRate;
+	}
+
+	if (canfd) {
+		const int data_timings_res = computeDataTimings(data_bitrate, data_timings);
+
+		if (data_timings_res < 0) {
+			can_->CCCR &= ~FDCAN_CCCR_INIT;
+			return data_timings_res;
+		}
+	}
+
+	data_bitrate_ = data_bitrate;
+	element_words_ = canfd ? FD_FIFO_ELEMENT_SIZE : FIFO_ELEMENT_SIZE;
+	fd_rx_frames_ = 0;
+	fd_tx_frames_ = 0;
+#endif
+
 	UAVCAN_STM32H7_LOG("Timings: presc=%u sjw=%u bs1=%u bs2=%u",
 			   unsigned(timings.prescaler), unsigned(timings.sjw), unsigned(timings.bs1), unsigned(timings.bs2));
 
@@ -728,23 +856,48 @@ int CanIface::init(const uavcan::uint32_t bitrate, const OperatingMode mode)
 	 * Set bit timings and prescalers (Nominal and Data bitrates)
 	 */
 
-	//  We're not using CAN-FD, so set same timings for both
 	can_->NBTP = ((timings.sjw << FDCAN_NBTP_NSJW_Pos)   |
 		      (timings.bs1 << FDCAN_NBTP_NTSEG1_Pos) |
 		      (timings.bs2 << FDCAN_NBTP_TSEG2_Pos)  |
 		      (timings.prescaler << FDCAN_NBTP_NBRP_Pos));
 
-	can_->DBTP = ((timings.sjw << FDCAN_DBTP_DSJW_Pos)   |
-		      (timings.bs1 << FDCAN_DBTP_DTSEG1_Pos) |
-		      (timings.bs2 << FDCAN_DBTP_DTSEG2_Pos)  |
-		      (timings.prescaler << FDCAN_DBTP_DBRP_Pos));
+#if UAVCAN_SUPPORT_CANFD
+
+	if (canfd) {
+		can_->DBTP = ((data_timings.sjw << FDCAN_DBTP_DSJW_Pos)   |
+			      (data_timings.bs1 << FDCAN_DBTP_DTSEG1_Pos) |
+			      (data_timings.bs2 << FDCAN_DBTP_DTSEG2_Pos)  |
+			      (data_timings.prescaler << FDCAN_DBTP_DBRP_Pos) |
+			      FDCAN_DBTP_TDC);
+
+		// The secondary sample point sits at the data sample point, counted in FDCAN clock periods from the
+		// start of the bit as the transceiver echoes it back: (1 + DTSEG1) * DBRP
+		const uavcan::uint32_t tdco = (uavcan::uint32_t(data_timings.bs1) + 2U) * (uavcan::uint32_t(data_timings.prescaler) + 1U);
+		can_->TDCR = (tdco << FDCAN_TDCR_TDCO_Pos) & FDCAN_TDCR_TDCO;
+
+	} else
+#endif
+	{
+		// No bit rate switching, so set same timings for both
+		can_->DBTP = ((timings.sjw << FDCAN_DBTP_DSJW_Pos)   |
+			      (timings.bs1 << FDCAN_DBTP_DTSEG1_Pos) |
+			      (timings.bs2 << FDCAN_DBTP_DTSEG2_Pos)  |
+			      (timings.prescaler << FDCAN_DBTP_DBRP_Pos));
+	}
 
 	/*
 	 * Operation Configuration
 	 */
 
-	// Disable CAN-FD communications ("classic" CAN only)
-	can_->CCCR &= ~FDCAN_CCCR_FDOE;
+	// ISO CAN FD
+	can_->CCCR &= ~(FDCAN_CCCR_FDOE | FDCAN_CCCR_BRSE | FDCAN_CCCR_NISO);
+#if UAVCAN_SUPPORT_CANFD
+
+	if (canfd) {
+		can_->CCCR |= FDCAN_CCCR_FDOE | FDCAN_CCCR_BRSE;
+	}
+
+#endif
 
 	// Disable Time Triggered (TT) operation -- TODO (must use TTCAN_TypeDef)
 	//ttcan_->TTOCF &= ~FDCAN_TTOCF_OM
@@ -821,20 +974,24 @@ int CanIface::init(const uavcan::uint32_t bitrate, const OperatingMode mode)
 	memset((void *)message_ram_.ExtIdFilterSA, 0, (2 * WORD_LENGTH) * n_extid); // make sure filters are disabled
 	ram_offset += 2 * n_extid;
 
-	// Set size of each element in the Rx/Tx buffers and FIFOs
-	can_->RXESC = 0; // 8 byte space for every element (Rx buffer, FIFO1, FIFO0)
-	can_->TXESC = 0; // 8 byte space for every element (Tx buffer)
+	// Set size of each element in the Rx/Tx buffers and FIFOs: 8 data bytes, or 64 (code 7) for CAN FD.
+	// CAN FD elements take 18 words, so fewer fit in this interface's half of the message RAM: 256 words of
+	// filters, then 40 RX and 16 TX elements in 1008 of the remaining 1024.
+	const bool fd_elements = elementWords() == FD_FIFO_ELEMENT_SIZE;
+	can_->RXESC = fd_elements ? ((7U << FDCAN_RXESC_F0DS_Pos) | (7U << FDCAN_RXESC_F1DS_Pos) | (7U << FDCAN_RXESC_RBDS_Pos)) : 0;
+	can_->TXESC = fd_elements ? (7U << FDCAN_TXESC_TBDS_Pos) : 0;
 
 	// Rx FIFO0 (64 elements max)
-	const uint8_t n_fifo0 = 64;
+	const uint8_t n_fifo0 = fd_elements ? 40 : 64;
 	message_ram_.RxFIFO0SA = gl_ram_base + ram_offset * WORD_LENGTH;
 	can_->RXF0C = ram_offset << FDCAN_RXF0C_F0SA_Pos;
 	can_->RXF0C |= n_fifo0 << FDCAN_RXF0C_F0S_Pos;
-	ram_offset += n_fifo0 * FIFO_ELEMENT_SIZE;
+	ram_offset += n_fifo0 * elementWords();
 
 	// Set Tx FIFO size (32 elements max)
+	const uavcan::uint32_t n_tx = fd_elements ? 16U : 32U;
 	message_ram_.TxFIFOSA = gl_ram_base + ram_offset * WORD_LENGTH;
-	can_->TXBC = 32U << FDCAN_TXBC_TFQS_Pos;
+	can_->TXBC = n_tx << FDCAN_TXBC_TFQS_Pos;
 	can_->TXBC &= ~FDCAN_TXBC_TFQM; // Use FIFO
 	can_->TXBC |= ram_offset << FDCAN_TXBC_TBSA_Pos;
 
@@ -960,7 +1117,8 @@ void CanIface::handleRxInterrupt(uavcan::uint8_t fifo_index)
 
 		const uint8_t index = (*RXFnS & FDCAN_RXFnS_FnGI) >> FDCAN_RXFnS_FnGI_Pos;
 
-		RxFifoElement *rx = (RxFifoElement *)(message_ram_.RxFIFO0SA + (index * FIFO_ELEMENT_SIZE * WORD_LENGTH));
+		const uint32_t *const element = (const uint32_t *)(message_ram_.RxFIFO0SA + (index * elementWords() * WORD_LENGTH));
+		const RxFifoElement *rx = (const RxFifoElement *)element;
 
 		// Note that we must shift Standard IDs to the lowest bit range of ID
 		if (rx->XTD) {
@@ -980,9 +1138,20 @@ void CanIface::handleRxInterrupt(uavcan::uint8_t fifo_index)
 		}
 
 		frame.dlc = rx->DLC;
+#if UAVCAN_SUPPORT_CANFD
+		frame.canfd = rx->FDF;
 
-		for (uint8_t i = 0; i < 8; i++) {
-			frame.data[i] = rx->data[i];
+		if (frame.canfd) {
+			fd_rx_frames_++;
+		}
+
+#endif
+
+		// A classic frame takes 8 data bytes whatever its DLC says beyond 8
+		const uint8_t data_len = frame.getDataLength();
+
+		for (uint8_t i = 0; i < data_len; i++) {
+			frame.data[i] = uint8_t(element[2 + i / 4] >> (8 * (i % 4)));
 		}
 
 		// Acknowledge receipt of this FIFO element
@@ -1187,7 +1356,7 @@ void CanDriver::initOnce()
 }
 
 int CanDriver::init(const uavcan::uint32_t bitrate, const CanIface::OperatingMode mode,
-		    const uavcan::uint32_t enabledInterfaces)
+		    const uavcan::uint32_t enabledInterfaces, const uavcan::uint32_t *data_bitrates)
 {
 	int res = 0;
 
@@ -1210,7 +1379,7 @@ int CanDriver::init(const uavcan::uint32_t bitrate, const CanIface::OperatingMod
 		num_ifaces_ = 1;
 		UAVCAN_STM32H7_LOG("Initing iface 0...");
 		ifaces[0] = &if0_;                          // This link must be initialized first,
-		res = if0_.init(bitrate, mode);             // otherwise an IRQ may fire while the interface is not linked yet;
+		res = if0_.init(bitrate, mode, data_bitrates ? data_bitrates[0] : 0); // otherwise an IRQ may fire while the interface is not linked yet;
 
 		if (res < 0) {                              // a typical race condition.
 			UAVCAN_STM32H7_LOG("Iface 0 init failed %i", res);
@@ -1228,7 +1397,7 @@ int CanDriver::init(const uavcan::uint32_t bitrate, const CanIface::OperatingMod
 		num_ifaces_ = 2;
 		UAVCAN_STM32H7_LOG("Initing iface 1...");
 		ifaces[1] = &if1_;                          // Same thing here.
-		res = if1_.init(bitrate, mode);
+		res = if1_.init(bitrate, mode, data_bitrates ? data_bitrates[1] : 0);
 
 		if (res < 0) {
 			UAVCAN_STM32H7_LOG("Iface 1 init failed %i", res);

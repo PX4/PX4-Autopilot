@@ -420,6 +420,33 @@ UavcanNode::update_params()
 #endif
 }
 
+#if UAVCAN_SUPPORT_CANFD
+void
+UavcanNode::loadCanFdDataBitRates()
+{
+	for (unsigned i = 0; i < UAVCAN_NUM_IFACES; i++) {
+		char name[17];
+		snprintf(name, sizeof(name), "UAVCAN_FD_RATE%u", i + 1);
+		int32_t data_bitrate = 0;
+		param_get(param_find(name), &data_bitrate);
+
+		if (data_bitrate <= 0) {
+			continue;
+		}
+
+		// A port the CAN clock can't serve stays classic, so that its classic nodes keep working
+		if (UAVCAN_DRIVER::CanIface::checkDataBitRate(_bitrate, uint32_t(data_bitrate)) < 0) {
+			PX4_ERR("CAN%u: no CAN FD at %" PRIi32 " bit/s on %" PRIu32 " bit/s arbitration with this CAN clock, staying classic",
+				i + 1, data_bitrate, _bitrate);
+			continue;
+		}
+
+		_fd_data_bitrates[i] = uint32_t(data_bitrate);
+		PX4_INFO("CAN%u: CAN FD, %" PRIi32 " bit/s data", i + 1, data_bitrate);
+	}
+}
+#endif
+
 int
 UavcanNode::start(uavcan::NodeID node_id, uint32_t bitrate)
 {
@@ -448,6 +475,10 @@ UavcanNode::start(uavcan::NodeID node_id, uint32_t bitrate)
 		PX4_ERR("Out of memory");
 		return -1;
 	}
+
+#if UAVCAN_SUPPORT_CANFD
+	_instance->loadCanFdDataBitRates();
+#endif
 
 	_instance->ScheduleOnInterval(ScheduleIntervalMs * 1000);
 
@@ -736,7 +767,11 @@ UavcanNode::Run()
 		 * Note that we instantiate and initialize CanInitHelper only once, because the STM32's bxCAN driver
 		 * shipped with libuavcan does not support deinitialization.
 		 */
+#if UAVCAN_SUPPORT_CANFD
+		const int can_init_res = can->init(_bitrate, _fd_data_bitrates);
+#else
 		const int can_init_res = can->init(_bitrate);
+#endif
 
 		if (can_init_res < 0) {
 			// retried every cycle, so report each error once
@@ -1341,6 +1376,16 @@ UavcanNode::print_info()
 
 			} else {
 				printf("\tBus state: unavailable\n");
+			}
+
+#endif
+#if UAVCAN_SUPPORT_CANFD
+			const auto *fd_iface = static_cast<const UAVCAN_DRIVER::CanIface *>(iface);
+			printf("\tCAN FD data rate: %" PRIu32 " bit/s\n", fd_iface->getDataBitRate());
+
+			if (fd_iface->isCanFd()) {
+				printf("\tCAN FD RX frames: %" PRIu32 "\n", fd_iface->getFdRxFrames());
+				printf("\tCAN FD TX frames: %" PRIu32 "\n", fd_iface->getFdTxFrames());
 			}
 
 #endif
