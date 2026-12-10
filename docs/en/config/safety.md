@@ -420,23 +420,24 @@ The relevant parameters are shown below:
 
 ### Impact Trigger {#impact-trigger}
 
-<Badge type="tip" text="MC only" />
+<Badge type="tip" text="main (PX4 v2.0)" /> <Badge type="tip" text="MC, VTOL only" />
 
-The failure detector can be configured to trigger if a multicopter hits the ground or an obstacle while airborne.
-An impact is detected when the specific force measured by the IMU, low-pass filtered with a 20 ms time constant, exceeds [FD_IMPACT_THR](#FD_IMPACT_THR).
-This is a larger force than the rotors can produce, so it can only come from a collision.
+The failure detector can be configured to trigger if a rotary-wing vehicle hits the ground or an obstacle while airborne.
+An impact is detected when the specific force measured by the IMU, low-pass filtered with a 20ms time constant, exceeds [FD_IMPACT_THR](#FD_IMPACT_THR).
+Set the threshold above the largest specific force the rotors can produce, so that it can only be exceeded by a collision.
 
 An impact is handled like the [attitude trigger](#attitude-trigger):
 
 - In flight it triggers [flight termination](../advanced_config/flight_termination.md) (if enabled with [CBRK_FLIGHTTERM=0](#CBRK_FLIGHTTERM)), which sets the outputs to their failsafe values.
+  Otherwise only a warning is raised.
 - During takeoff it triggers the [disarm action](#act_disarm), irrespective of `CBRK_FLIGHTTERM`.
   This kills the motors but does not set the outputs to their failsafe values.
 
 The impact flag stays set until the vehicle disarms.
 
-| Parameter                                                                                          | Description                                                                              |
-| -------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
-| <a id="FD_IMPACT_THR"></a>[FD_IMPACT_THR](../advanced_config/parameter_reference.md#FD_IMPACT_THR) | Specific force threshold (m/s^2) above which an impact is detected. Set to 0 to disable. |
+| Parameter                                                                                          | Description                                                                                        |
+| -------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
+| <a id="FD_IMPACT_THR"></a>[FD_IMPACT_THR](../advanced_config/parameter_reference.md#FD_IMPACT_THR) | Specific force threshold (m/s^2) above which an impact is detected. Set to 0 to disable (default). |
 
 ### Motor Failure Trigger
 
@@ -469,7 +470,7 @@ One example of an ATS device is the [FruityChutes Sentinel Automatic Trigger Sys
 | Parameter                                                                                                | Description                                                                                                                                      |
 | -------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
 | <a id="FD_EXT_ATS_EN"></a>[FD_EXT_ATS_EN](../advanced_config/parameter_reference.md#FD_EXT_ATS_EN)       | Enable PWM input on AUX5 or MAIN5 (depending on board) for engaging failsafe from an external automatic trigger system (ATS). Default: Disabled. |
-| <a id="FD_EXT_ATS_TRIG"></a>[FD_EXT_ATS_TRIG](../advanced_config/parameter_reference.md#FD_EXT_ATS_TRIG) | The PWM threshold from external automatic trigger system for engaging failsafe. Default: 1900 ms.                                                |
+| <a id="FD_EXT_ATS_TRIG"></a>[FD_EXT_ATS_TRIG](../advanced_config/parameter_reference.md#FD_EXT_ATS_TRIG) | The PWM threshold from external automatic trigger system for engaging failsafe. Default: 1900us.                                                 |
 
 ## Mission Feasibility Checks
 
