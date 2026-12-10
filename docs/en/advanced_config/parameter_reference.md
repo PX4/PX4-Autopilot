@@ -68239,7 +68239,7 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 
 ## UAVCAN
 
-<div class="param-group" style="--param-count: 51">
+<div class="param-group" style="--param-count: 53">
 
 <div class="param">
 
@@ -68622,6 +68622,58 @@ Maximum UAVCAN ESC output rate.
 Reboot | minValue | maxValue | increment | default | unit | Read-Only
 --- | --- | --- | --- | --- | --- | ---
 &check; | 1 | 1000 |  | 400 | Hz | &nbsp;
+
+</div>
+
+<div class="param">
+
+### UAVCAN_FD_RATE1 (`INT32`) {#UAVCAN_FD_RATE1}
+
+CAN1 CAN FD data bit rate.
+
+0 runs CAN1 as classic CAN. A rate runs it as CAN FD, with UAVCAN_BITRATE for arbitration and this rate for the data phase; every node on that bus has to support CAN FD. A rate the board's CAN clock can't make, such as 5 or 8 Mbit/s on a 16 MHz clock, leaves the port classic and logs an error at boot.
+
+
+
+**Values:**
+
+- `0`: Classic CAN
+- `1000000`: 1 Mbit/s
+- `2000000`: 2 Mbit/s
+- `4000000`: 4 Mbit/s
+- `5000000`: 5 Mbit/s
+- `8000000`: 8 Mbit/s
+
+
+Reboot | minValue | maxValue | increment | default | unit | Read-Only
+--- | --- | --- | --- | --- | --- | ---
+&check; |  |  |  | 0 |  | &nbsp;
+
+</div>
+
+<div class="param">
+
+### UAVCAN_FD_RATE2 (`INT32`) {#UAVCAN_FD_RATE2}
+
+CAN2 CAN FD data bit rate.
+
+0 runs CAN2 as classic CAN. A rate runs it as CAN FD, with UAVCAN_BITRATE for arbitration and this rate for the data phase; every node on that bus has to support CAN FD. A rate the board's CAN clock can't make, such as 5 or 8 Mbit/s on a 16 MHz clock, leaves the port classic and logs an error at boot.
+
+
+
+**Values:**
+
+- `0`: Classic CAN
+- `1000000`: 1 Mbit/s
+- `2000000`: 2 Mbit/s
+- `4000000`: 4 Mbit/s
+- `5000000`: 5 Mbit/s
+- `8000000`: 8 Mbit/s
+
+
+Reboot | minValue | maxValue | increment | default | unit | Read-Only
+--- | --- | --- | --- | --- | --- | ---
+&check; |  |  |  | 0 |  | &nbsp;
 
 </div>
 
