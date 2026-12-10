@@ -188,7 +188,7 @@ void RtlMissionSafePointFollow::onMissionItemReached()
 	}
 
 	// LAND is reached on touchdown. Complete Return without advancing the mission cursor or resetting its jumps.
-	// A mission uploaded during the descent has its own progress, including an identical upload in the other slot.
+	// An upload received at touchdown has its own progress, including an identical mission in the other slot.
 	mission_s uploaded{};
 	const bool reached_mission_landing = _plan.goal_type == mission_route::GoalType::kMissionLand && isDescending()
 					     && _mission_sub.copy(&uploaded) && matchesMissionSource(uploaded);
@@ -427,7 +427,7 @@ void RtlMissionSafePointFollow::addRemainingLegsToTimeEstimate()
 	mission_item_s item{};
 
 	if (landing) {
-		// A replacement upload can evict the route while Return finishes its current landing.
+		// Use the active landing command even if an upload has replaced the cache since the last RTL update.
 		item = _mission_item;
 
 	} else if (!loadMissionItemFromCache(index, item)) {
