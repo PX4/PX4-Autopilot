@@ -340,7 +340,7 @@ Without a plan:
 
 ### Uploads During Return {#route-following-uploads}
 
-Until the final landing descent starts, Return responds to two kinds of change, including while descending to the wait height or waiting above the goal.
+While the vehicle is airborne, Return responds to two kinds of change, including during the final descent or a precision landing.
 
 - Uploading a mission, rally points or a geofence invalidates the plan.
   The vehicle brakes and [holds](#route-following-no-route) while the upload loads and is checked, then replans from its current position.
@@ -351,8 +351,8 @@ Until the final landing descent starts, Return responds to two kinds of change, 
 
 Return scores the goals again from its current position using the updated data.
 If Return was waiting above a rally point or Home and selects it again, the full wait starts again on arrival.
-Once Return commands the final landing descent, including precision landing, it continues to the selected site even if an upload arrives or Home moves horizontally.
-This lets the vehicle finish touching down without braking into a hold or climbing away to rejoin the route in response to an update.
+For example, moving Home during the descent can send the vehicle to the new Home if that goal wins again.
+Once the vehicle touches down, an update does not start another flight.
 
 ## Geofence Checks {#geofence-checks}
 

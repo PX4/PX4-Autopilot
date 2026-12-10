@@ -73,9 +73,8 @@ void RTL::updateRoute()
 	const bool on_ground = _navigator->get_land_detected()->landed || follower.isIdle();
 	const bool evaluation_due = hrt_elapsed_time(&_route_status_time) > RTL_REPLAN_INTERVAL;
 
-	// In the air, an upload or a new Home replans at once, also above the goal, until the final descent. While the
-	// upload still loads, that plan fails and Return holds: the vehicle does not fly on along a replaced route.
-	const bool replan = had_route && !on_ground && !follower.isDescending() && !follower.plannedOn(mission);
+	// Replan in flight, including during the final descent. Hold while an upload is still loading.
+	const bool replan = had_route && !on_ground && !follower.plannedOn(mission);
 
 	// Without a route Return plans every 2 s, and in the cycle an upload is loaded.
 	// Example: new rally points stop the vehicle only for the few cycles they take to load.

@@ -1975,62 +1975,58 @@ namespace
 
 struct LandingCase {
 	const char *test_name;
-	float vehicle_north_m;
-	float vehicle_east_m;
-	int32_t current_seq;
 	std::vector<mission_item_s> rally_points;
-	float land_delay;
 	int32_t precision_land;
-	float landing_yaw;
-	FollowerPeer::WorkItemType step;
-	uint16_t nav_cmd;
 };
 
 } // namespace
 
 class RtlRouteLandingTest : public RtlRouteReturnTest, public ::testing::WithParamInterface<LandingCase> {};
 
-// WHY: once the final descent has started, an upload no longer changes the Return: it lands where it planned.
-// WHAT: new rally points during the landing and the precision landing do not replan, neither while they load nor
-// once they are loaded.
-TEST_P(RtlRouteLandingTest, UploadDuringTheDescentKeepsIt)
+TEST_P(RtlRouteLandingTest, RallyUploadDuringDescentHoldsThenFliesToTheNewSite)
 {
 	const LandingCase &c = GetParam();
-	setParam("RTL_LAND_DELAY", c.land_delay);
+	setParam("RTL_LAND_DELAY", 0.f);
 	setParam("RTL_PLD_MD", c.precision_land);
-	std::vector<mission_item_s> items = squareMission();
-	items[4].yaw = c.landing_yaw;
-	moveTo(c.vehicle_north_m, c.vehicle_east_m, kRouteAlt);
-	mission_s mission = loadRoute(items, c.rally_points, c.current_seq);
+	// Start directly above the landing site, 10 m above touchdown.
+	moveTo(0.f, 100.f, kHomeAlt + 10.f);
+	mission_s mission = loadRoute(squareMission(), c.rally_points, 4);
 	_rtl.run(true);
-
-	for (int step = 0; (step < 10) && !((FollowerPeer::workItem(_rtl.follower()) == c.step)
-					    && (FollowerPeer::missionItem(_rtl.follower()).nav_cmd == c.nav_cmd)); ++step) {
-		reachStep();
-	}
-
-	ASSERT_EQ(FollowerPeer::workItem(_rtl.follower()), c.step);
-	ASSERT_EQ(FollowerPeer::missionItem(_rtl.follower()).nav_cmd, c.nav_cmd);
-	const int32_t index = FollowerPeer::index(_rtl.follower());
+	ASSERT_TRUE(_rtl.follower().isDescending());
+	ASSERT_EQ(_navigator.get_precland()->is_activated(), c.precision_land != 0);
 
 	mission = uploadRallyPoints(mission, 35);
 	_rtl.run(true);
+	expectHold();
+	EXPECT_FALSE(_navigator.get_precland()->is_activated());
+
 	loadRouteCache(mission);
 	_rtl.run(true);
 
-	EXPECT_EQ(FollowerPeer::workItem(_rtl.follower()), c.step);
-	EXPECT_EQ(FollowerPeer::missionItem(_rtl.follower()).nav_cmd, c.nav_cmd);
-	EXPECT_EQ(FollowerPeer::index(_rtl.follower()), index);
-	EXPECT_FALSE(_rtl.follower().plannedOn(mission));
+	const auto &plan = _rtl.follower().plan();
+	ASSERT_TRUE(plan.valid());
+	EXPECT_EQ(plan.goal_type, mission_route::GoalType::kSafePoint);
+	EXPECT_TRUE(_rtl.follower().plannedOn(mission));
+	ASSERT_FALSE(_rtl.follower().isDescending());
+
+	for (int step = 0; step < 10 && !_rtl.follower().isDescending(); ++step) {
+		reachStep();
+	}
+
+	ASSERT_TRUE(_rtl.follower().isDescending());
+	const mission_item_s new_site = rallyPoint(100.f, 230.f);
+	EXPECT_DOUBLE_EQ(FollowerPeer::missionItem(_rtl.follower()).lat, new_site.lat);
+	EXPECT_DOUBLE_EQ(FollowerPeer::missionItem(_rtl.follower()).lon, new_site.lon);
+	EXPECT_FALSE(_navigator.get_mission_result()->finished);
 }
 
 INSTANTIATE_TEST_SUITE_P(
 	RTL,
 	RtlRouteLandingTest,
 	::testing::Values(
-		LandingCase{"LandAtRallyPoint", 200.f, 60.f, 2, {rallyPoint(100.f, 230.f)}, 0.f, 0, NAN, FollowerPeer::WorkItemType::WORK_ITEM_TYPE_DEFAULT, NAV_CMD_LAND},
-		LandingCase{"PrecisionLandAtRallyPoint", 200.f, 60.f, 2, {rallyPoint(100.f, 230.f)}, 0.f, 1, NAN, FollowerPeer::WorkItemType::WORK_ITEM_TYPE_PRECISION_LAND, NAV_CMD_LAND},
-		LandingCase{"LandAtMissionLanding", 50.f, 210.f, 3, {}, 0.f, 0, NAN, FollowerPeer::WorkItemType::WORK_ITEM_TYPE_DEFAULT, NAV_CMD_LAND}),
+		LandingCase{"LandAtRallyPoint", {rallyPoint(0.f, 100.f)}, 0},
+		LandingCase{"PrecisionLandAtRallyPoint", {rallyPoint(0.f, 100.f)}, 1},
+		LandingCase{"LandAtMissionLanding", {}, 0}),
 	[](const ::testing::TestParamInfo<LandingCase> &param_info)
 {
 	return std::string(param_info.param.test_name);
@@ -2038,7 +2034,7 @@ INSTANTIATE_TEST_SUITE_P(
 
 class RtlRouteLandingUploadTest : public RtlRouteReturnTest, public ::testing::WithParamInterface<bool> {};
 
-TEST_P(RtlRouteLandingUploadTest, TouchdownPreservesTheReplacementMission)
+TEST_P(RtlRouteLandingUploadTest, UploadAndTouchdownInTheSameCyclePreserveTheReplacementMission)
 {
 	moveTo(0.f, 100.f, kHomeAlt + 20.f);
 	auto items = squareMission();
@@ -2074,7 +2070,7 @@ TEST_P(RtlRouteLandingUploadTest, TouchdownPreservesTheReplacementMission)
 
 INSTANTIATE_TEST_SUITE_P(DifferentAndIdenticalContents, RtlRouteLandingUploadTest, ::testing::Bool());
 
-TEST_F(RtlRouteReturnTest, MovingHomeDuringTheFinalDescentKeepsTheOriginalLandingSite)
+TEST_F(RtlRouteReturnTest, MovingHomeDuringTheFinalDescentReplansToTheNewHome)
 {
 	setParam("RTL_LAND_DELAY", 0.f);
 	moveTo(0.f, 0.f, kHomeAlt + 10.f);
@@ -2082,15 +2078,17 @@ TEST_F(RtlRouteReturnTest, MovingHomeDuringTheFinalDescentKeepsTheOriginalLandin
 	_rtl.run(true);
 	ASSERT_EQ(_rtl.follower().plan().goal_type, mission_route::GoalType::kHome);
 	ASSERT_TRUE(_rtl.follower().isDescending());
-	const position_setpoint_s landing = currentSetpoint();
-
-	publishHomePosition(makePositionFromOffset(kBaseLat, kBaseLon, 0.f, -100.f, kHomeAlt));
+	const auto new_home = makePositionFromOffset(kBaseLat, kBaseLon, 0.f, -100.f, kHomeAlt);
+	publishHomePosition(new_home);
 	_rtl.run(true);
 
-	EXPECT_FALSE(_rtl.follower().plannedOn(mission));
-	EXPECT_TRUE(_rtl.follower().isDescending());
-	EXPECT_DOUBLE_EQ(currentSetpoint().lat, landing.lat);
-	EXPECT_DOUBLE_EQ(currentSetpoint().lon, landing.lon);
+	const auto &plan = _rtl.follower().plan();
+	ASSERT_TRUE(plan.valid());
+	EXPECT_EQ(plan.goal_type, mission_route::GoalType::kHome);
+	EXPECT_DOUBLE_EQ(plan.goal_position.lat, new_home.lat);
+	EXPECT_DOUBLE_EQ(plan.goal_position.lon, new_home.lon);
+	EXPECT_TRUE(_rtl.follower().plannedOn(mission));
+	EXPECT_FALSE(_rtl.follower().isDescending());
 }
 
 // WHY: a Return that has its route keeps it. Replanning it every 2 s would start each time with a new join.
