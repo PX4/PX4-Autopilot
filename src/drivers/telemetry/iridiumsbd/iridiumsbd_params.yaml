@@ -2,6 +2,16 @@ module_name: iridiumsbd
 parameters:
 - group: Iridium SBD
   definitions:
+    ISBD_BAUD:
+      description:
+        short: Iridium SBD modem baud rate
+        long: Must match the baud rate set on the modem.
+      type: enum
+      values:
+        19200: '19200 (modem default)'
+        115200: '115200'
+      default: 115200
+      reboot_required: true
     ISBD_READ_INT:
       description:
         short: Iridium SBD read interval

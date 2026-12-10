@@ -92,6 +92,7 @@ typedef enum {
 #define SATCOM_RX_MSG_BUF_LEN			(270 + 2 + 2 + 2 + 4 + 1)
 #define SATCOM_RX_COMMAND_BUF_LEN		50		// RX buffer size for other commands
 #define SATCOM_SIGNAL_REFRESH_DELAY		20000000 // update signal quality every 20s
+#define SATCOM_SBD_WRITE_TIMEOUT_MS		500		// reply wait after writing a message: a full one takes 178 ms to send at 19200 baud
 
 /**
  * The driver for the Rockblock 9602 and 9603 RockBlock module for satellite communication over the Iridium satellite system.
@@ -247,7 +248,7 @@ private:
 	/*
 	 * Open and configure the given UART port
 	 */
-	satcom_uart_status open_uart(char *uart_name);
+	satcom_uart_status open_uart(char *uart_name, int32_t baudrate);
 
 	/*
 	 * Checks if the modem responds to the "AT" command
