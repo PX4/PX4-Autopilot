@@ -268,7 +268,9 @@ private:
 	static bool load_terrain(int argc, char *argv[]);
 #endif
 
-	static inline Terrain _terrain{}; // loaded by task_spawn(), the SIH task stack is too small for the terrain libraries
+	// created and loaded by task_spawn(), the SIH task stack is too small for the terrain libraries
+	// heap allocated and deleted by ~Sih(): a static object would be destroyed by exit() while the SIH task still runs
+	static inline Terrain *_terrain{nullptr};
 
 #if defined(ENABLE_LOCKSTEP_SCHEDULER)
 	void lockstep_loop();
