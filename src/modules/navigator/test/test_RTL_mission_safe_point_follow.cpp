@@ -1031,6 +1031,33 @@ TEST_F(RtlRouteTest, EstimateCountsOnlyTheRemainingSteps)
 	EXPECT_NEAR(follower.calc_rtl_time_estimate().time_estimate, expectedTime({{0.f, -30.f, 0.f}}), 0.1f);
 }
 
+TEST_F(RtlRouteTest, BranchInEstimateCountsTheClimbOnTheWay)
+{
+	setParam("NAV_MC_ALT_RAD", 20.f);
+	setParam("RTL_LAND_DELAY", 0.f);
+	_navigator.updateParams();
+	RtlMissionSafePointFollow follower{&_navigator};
+	moveTo(60.f, 40.f, kRouteAlt - 19.f);
+	const mission_s mission = loadRoute(squareMission(), {}, 1);
+	follower.run(false);
+	follower.planRoute(mission);
+	ASSERT_TRUE(follower.plan().valid());
+
+	// Gain 19 m on the 40 m leg to the branch-in, then fly 60 m along the route to Home and land.
+	const float expected_s = expectedTime({{40.f, 19.f, 0.f}, {60.f, 0.f, 0.f}, {0.f, -60.f, 0.f}});
+	EXPECT_NEAR(follower.calc_rtl_time_estimate().time_estimate, expected_s, 0.1f);
+	follower.run(true);
+	expectStep({Step::Join, 60.f, 0.f, kRouteAlt, 0, false}, follower);
+	EXPECT_NEAR(follower.calc_rtl_time_estimate().time_estimate, expected_s, 0.1f);
+
+	// Losing height during the approach keeps the same waypoint and increases the climb on the remaining leg.
+	moveTo(60.f, 30.f, kRouteAlt - 25.f);
+	follower.run(true);
+	expectStep({Step::Join, 60.f, 0.f, kRouteAlt, 0, false}, follower);
+	const float remaining_s = expectedTime({{30.f, 25.f, 0.f}, {60.f, 0.f, 0.f}, {0.f, -60.f, 0.f}});
+	EXPECT_NEAR(follower.calc_rtl_time_estimate().time_estimate, remaining_s, 0.1f);
+}
+
 TEST_F(RtlRouteTest, ShortcutEstimateCountsOnlyTheRemainingClimb)
 {
 	setParam("RTL_LAND_DELAY", 0.f);
