@@ -39,12 +39,12 @@ using namespace time_literals;
 
 void RallyPointChecks::checkRouteReturn(const Context &context, Report &reporter)
 {
-	// An active Return holds by itself without a route. Navigator runs no modes while disarmed.
+	// During an armed Return, Navigator reports a hold only if its first timed retry fails (about 2 s).
 	if (context.isArmed() && context.status().nav_state == vehicle_status_s::NAVIGATION_STATE_AUTO_RTL) {
 		return;
 	}
 
-	// Navigator publishes the route status every 2 s, also during Return.
+	// Check the latest status immediately. While Return is inactive, Navigator evaluates the route every 2 s.
 	static constexpr hrt_abstime kRouteStatusTimeout{5_s};
 	rtl_status_s rtl_status;
 
@@ -80,8 +80,6 @@ void RallyPointChecks::checkRouteReturn(const Context &context, Report &reporter
 			mavlink_log_warning(reporter.mavlink_log_pub(), "No mission route for Return\t");
 
 		} else {
-			// Critical in flight too, as for RTL_TYPE 5 without a rally point: Return is not available.
-			// It also shows for 2 s or more if RTL evaluates the route while an upload still loads.
 			mavlink_log_critical(reporter.mavlink_log_pub(), "Preflight Fail: No mission route for Return\t");
 		}
 	}

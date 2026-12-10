@@ -254,6 +254,8 @@ RTL::ReturnSelection RTL::selectReturn()
 
 	case RTL_TYPE_ROUTE_SAFE_POINT:
 #if CONFIG_NAVIGATOR_FULL_MISSION_CACHE_SIZE > 0
+
+		// A VTOL also reports ROTARY_WING in hover and in both transitions.
 		if (!_vehicle_status_sub.get().is_vtol
 		    && _vehicle_status_sub.get().vehicle_type == vehicle_status_s::VEHICLE_TYPE_ROTARY_WING) {
 			selectRoute(selection);
