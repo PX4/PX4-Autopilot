@@ -93,8 +93,8 @@ private:
 	// Allocated once in the constructor: Battery is not copyable and older compilers (GCC < 9) do not elide the copy
 	// when constructing an array of them in place.
 	Battery *_batteries[battery_status_s::MAX_INSTANCES] {};
-	bool _battery_enabled[battery_status_s::MAX_INSTANCES] {};
-	int _enabled_batteries{0}; // Batteries with BAT<N>_SOURCE "Power Module", which share the current
+	bool _battery_enabled[battery_status_s::MAX_INSTANCES] {}; // Drains: BAT<N>_SOURCE "Power Module" and a capacity
+	int _enabled_batteries{0}; // Draining batteries, which share the current
 
 	// Per-battery overrides of SIM_BAT_MIN_PCT, negative when unset
 	param_t _min_pct_handles[battery_status_s::MAX_INSTANCES] {};

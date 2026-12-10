@@ -114,31 +114,34 @@ void BatterySimulator::Run()
 	const float per_battery_current = _armed ? current(now_us) : 0.0f;
 
 	for (int i = 0; i < battery_status_s::MAX_INSTANCES; i++) {
-		if (!_battery_enabled[i]) {
-			continue;
-		}
-
 		Battery &battery = *_batteries[i];
 
-		const float capacity = battery.getCapacity(); // capacity = 0 is gated by _battery_enabled
-		const float min_percentage = minimumPercentage(i) / 100.f;
-		const bool min_percentage_raised = min_percentage > _last_min_percentage[i];
-		_last_min_percentage[i] = min_percentage;
+		// Without a capacity the battery stays full and has no current measurement. It keeps publishing,
+		// otherwise its last status, e.g. with a remaining time from a previous capacity, would remain.
+		float percentage = 1.f;
+		float ibatt = -1.f;
 
-		const float min_percentage_discharged_mah = (1.f - min_percentage) * capacity;
+		if (_battery_enabled[i]) {
+			const float capacity = battery.getCapacity(); // capacity = 0 is gated by _battery_enabled
+			const float min_percentage = minimumPercentage(i) / 100.f;
+			const bool min_percentage_raised = min_percentage > _last_min_percentage[i];
+			_last_min_percentage[i] = min_percentage;
 
-		if (disarmed_now) {
-			// Fresh battery for the next flight
-			battery.resetDischargedMah();
+			const float min_percentage_discharged_mah = (1.f - min_percentage) * capacity;
 
-		} else if (min_percentage_raised && battery.getDischargedMah() > min_percentage_discharged_mah) {
-			// Regain capacity
-			battery.resetDischargedMah(min_percentage_discharged_mah);
+			if (disarmed_now) {
+				// Fresh battery for the next flight
+				battery.resetDischargedMah();
+
+			} else if (min_percentage_raised && battery.getDischargedMah() > min_percentage_discharged_mah) {
+				// Regain capacity
+				battery.resetDischargedMah(min_percentage_discharged_mah);
+			}
+
+			percentage = math::max(1.f - battery.getDischargedMah() / capacity, min_percentage);
+
+			ibatt = (percentage > min_percentage) ? per_battery_current : (per_battery_current < 0.0f) ? -1.0f : 0.0f;
 		}
-
-		const float percentage = math::max(1.f - battery.getDischargedMah() / capacity, min_percentage);
-
-		float ibatt = (percentage > min_percentage) ? per_battery_current : (per_battery_current < 0.0f) ? -1.0f : 0.0f;
 
 		// Open circuit voltage from the state of charge
 		float vbatt = math::interpolate(percentage, 0.f, 1.f, battery.empty_cell_voltage(),
