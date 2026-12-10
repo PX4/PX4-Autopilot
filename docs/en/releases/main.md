@@ -268,7 +268,10 @@ Please continue reading for [upgrade instructions](#upgrade-guide).
 
 ### Rover
 
-- TBD
+- In a mode the rover modules don't support, such as Follow Me or Precision Land, the rover now stops and PX4 logs a warning.
+  Before, it kept driving with the last setpoints of the previous mode. ([PX4-Autopilot#30276](https://github.com/PX4/PX4-Autopilot/pull/30276))
+- [External modes](../flight_modes_rover/index.md#external-modes) can switch between the [rover setpoint types](../ros2/px4_ros2_control_interface.md#rover-setpoints) while active.
+  PX4 resets only the controllers that start or stop being used, and a controller that starts being used ignores setpoints left over from an earlier mode. ([PX4-Autopilot#30276](https://github.com/PX4/PX4-Autopilot/pull/30276))
 
 ### ROS 2
 

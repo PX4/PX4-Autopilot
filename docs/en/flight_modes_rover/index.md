@@ -7,7 +7,7 @@ This section outlines all supported drive modes for [Rovers](../frames_rover/ind
 For information on mapping RC control switches to specific modes see: [Basic Configuration > Flight Modes](../config/flight_mode.md).
 
 ::: warning
-Selecting any other mode than those listed below will either stop the rover or can lead to undefined behaviour.
+In a mode the rover modules don't support, such as Follow Me or Precision Land, the rover stops and PX4 logs a warning.
 :::
 
 ## Manual Modes
@@ -26,6 +26,11 @@ Selecting any other mode than those listed below will either stop the rover or c
 | ------------------------------- | ----------------------------------------------------------------------- |
 | [Mission](auto.md#mission-mode) | Automatic mode that causes the vehicle to execute a predefined mission. |
 | [Return](auto.md#return-mode)   | Automatic mode that returns the vehicle to the launch position.         |
+
+## External Modes
+
+Rovers also support external modes, which run on a companion computer and are registered with the [PX4 ROS 2 Interface Library](../ros2/px4_ros2_interface_lib.md).
+See [Apps & API](api.md) for how to drive a rover from ROS 2.
 
 ## Failsafe Fallback Sequence
 
