@@ -329,7 +329,7 @@ TEST_F(PrecTakeoffIntegrationTest, MissionTakeoffCorrectionPreservesPlannedDesti
 
 	mission_item_s planned_takeoff{};
 	planned_takeoff.nav_cmd = NAV_CMD_VTOL_TAKEOFF;
-	planned_takeoff.frame = NAV_FRAME_GLOBAL;
+	planned_takeoff.frame = navigator_mission_item_s::FRAME_GLOBAL;
 	planned_takeoff.altitude = kTakeoffAltitude;
 	planned_takeoff.autocontinue = true;
 	planned_takeoff.yaw = NAN;

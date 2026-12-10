@@ -845,7 +845,7 @@ TEST_F(MissionRoutePlannerTest, RequiredVtolApproachScansTheWholeRallyBlock)
 	};
 
 	mission_item_s invalid_relative_approach = makeVtolApproachFromOffset(45.f, 15.f, 20.f);
-	invalid_relative_approach.frame = NAV_FRAME_GLOBAL_RELATIVE_ALT;
+	invalid_relative_approach.frame = navigator_mission_item_s::FRAME_GLOBAL_RELATIVE_ALT;
 	std::vector<mission_item_s> safe_points{
 		makeSafePointFromOffset(kBaseLat, kBaseLon, 30.f, 15.f, kAlt),
 		invalid_relative_approach,
@@ -1400,7 +1400,7 @@ TEST_F(MissionRoutePlannerTest, RelativeAltitudeSafePointUsesHomeAltitude)
 	};
 
 	std::vector<mission_item_s> safe_points{
-		makeSafePointFromOffset(kBaseLat, kBaseLon, 90.f, 15.f, 40.f, NAV_FRAME_GLOBAL_RELATIVE_ALT),
+		makeSafePointFromOffset(kBaseLat, kBaseLon, 90.f, 15.f, 40.f, navigator_mission_item_s::FRAME_GLOBAL_RELATIVE_ALT),
 	};
 
 	TestPlanner planner(mission, safe_points);
