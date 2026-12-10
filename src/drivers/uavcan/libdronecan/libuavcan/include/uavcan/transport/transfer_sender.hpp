@@ -101,13 +101,15 @@ public:
 
     /**
      * Lets a publisher send this data type as CAN FD on the selected interfaces that run CAN FD, encoded
-     * without tail array optimization. Classic interfaces keep getting classic frames. Without CAN FD
-     * support in the build this does nothing.
+     * without tail array optimization. Classic interfaces keep getting classic frames, and allowCanFd(false)
+     * goes back to classic everywhere. Without CAN FD support in the build this does nothing.
      */
-    void allowCanFd()
+    void allowCanFd(bool allow = true)
     {
 #if UAVCAN_SUPPORT_CANFD
-        allow_canfd_ = true;
+        allow_canfd_ = allow;
+#else
+        (void)allow;
 #endif
     }
 

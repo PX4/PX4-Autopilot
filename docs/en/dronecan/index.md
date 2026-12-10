@@ -302,6 +302,7 @@ Set that port's `UAVCAN_FD_RATEn` (for example [UAVCAN_FD_RATE1](../advanced_con
 [UAVCAN_BITRATE](../advanced_config/parameter_reference.md#UAVCAN_BITRATE) stays the arbitration rate, and `0` keeps the port on classic CAN.
 
 On a CAN FD port PX4 sends ESC commands (`uavcan.equipment.esc.RawCommand`) as CAN FD frames, which fit 8 ESCs in one frame.
+It answers each request in the format the request came in, so a node that asks in CAN FD, such as an ESC bootloader reading its firmware during an update, gets CAN FD answers.
 Everything else PX4 sends stays classic, and it receives both formats.
 
 Every node on a CAN FD bus must support CAN FD.
