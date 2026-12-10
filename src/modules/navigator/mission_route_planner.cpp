@@ -643,14 +643,12 @@ RouteShortcut shortcutOnBranchOffSegment(const RtlRouteRequest &request, const R
 	return request.vehicle_altitude_within_geofence ? RouteShortcut::kDirectToLegAltitude : RouteShortcut::kNone;
 }
 
-RouteShortcut shortcutToSelectedGoal(const RtlRouteRequest &request, const RtlRoutePlan &plan,
-				     const RoutePath &goal_path)
+RouteShortcut shortcutToSelectedGoal(const RtlRouteRequest &request, const RtlRoutePlan &plan)
 {
 	const Position &vehicle_position = request.vehicle_position;
 
 	if (!plan.branchesOff()) {
-		return canUseCurrentAltitudeForJoinTarget(goal_path, vehicle_position, request.acceptance_radius_m)
-		       ? RouteShortcut::kDirect : RouteShortcut::kNone;
+		return plan.use_current_altitude ? RouteShortcut::kDirect : RouteShortcut::kNone;
 	}
 
 	// Already over a rally point or Home, start the landing sequence from the current altitude.
@@ -787,7 +785,8 @@ FailureReason MissionRoutePlanner::planRtlRoute(const RtlRouteRequest &request,
 		return selection_status;
 	}
 
-	candidate.shortcut = shortcutToSelectedGoal(request, candidate, goal_path);
+	fillRouteJoinPlan(candidate, request, projection_context, goal_path);
+	candidate.shortcut = shortcutToSelectedGoal(request, candidate);
 
 	if (_path_checker && candidate.skipsRoute()) {
 		// Pruning checked the vehicle-to-branch-in and branch-off-to-goal segments, not this one.
@@ -804,8 +803,6 @@ FailureReason MissionRoutePlanner::planRtlRoute(const RtlRouteRequest &request,
 			candidate.shortcut = RouteShortcut::kNone;
 		}
 	}
-
-	fillRouteJoinPlan(candidate, request, projection_context, goal_path);
 
 	if (!candidate.valid()) {
 		return FailureReason::kNoValidPath;

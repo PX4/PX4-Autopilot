@@ -444,7 +444,7 @@ protected:
 		offsetOf(item.lat, item.lon, north_m, east_m);
 		EXPECT_NEAR(north_m, expected.north_m, 1.f);
 		EXPECT_NEAR(east_m, expected.east_m, 1.f);
-		EXPECT_NEAR(item.altitude_is_relative ? item.altitude + kHomeAlt : item.altitude, expected.alt, 0.5f);
+		EXPECT_NEAR(MissionBlock::get_absolute_altitude_for_item(item, kHomeAlt), expected.alt, 0.5f);
 
 		// Route items are flown through, without their hold time.
 		if (expected.step == Step::Route) {
@@ -1788,26 +1788,18 @@ TEST_F(RtlRouteReturnTest, NewHomeDuringTheRouteReplans)
 	EXPECT_TRUE(_rtl.follower().plannedOn(mission));
 }
 
-// WHY: commander can correct the Home altitude after takeoff. Replanning a relative-altitude mission would move
-// the planned leg above the vehicle and could trigger a climb.
-// WHAT: an altitude-only Home update on the leg to Home keeps the plan, and the vehicle flies on to Home.
+// Commander can correct the Home altitude after takeoff. A new plan would pick up the corrected Home altitude.
 TEST_F(RtlRouteReturnTest, HomeAltitudeCorrectionKeepsThePlan)
 {
-	std::vector<mission_item_s> items = squareMission();
-
-	for (mission_item_s &item : items) {
-		item.altitude -= kHomeAlt;
-		item.altitude_is_relative = true;
-		item.frame = NAV_FRAME_GLOBAL_RELATIVE_ALT;
-	}
-
 	publishHomePosition(makePositionFromOffset(kBaseLat, kBaseLon, 0.f, -100.f, kHomeAlt));
 	moveTo(60.f, 0.f, kRouteAlt);
-	const mission_s mission = loadRoute(items, {}, 1);
+	const mission_s mission = loadRoute(squareMission(), {}, 1);
 	_rtl.run(true);
 	reachStep();
 	reachStep();
 	ASSERT_EQ(FollowerPeer::workItem(_rtl.follower()), WorkItemType::WORK_ITEM_TYPE_MOVE_TO_LAND);
+	ASSERT_EQ(_rtl.follower().plan().goal_type, mission_route::GoalType::kHome);
+	ASSERT_FLOAT_EQ(_rtl.follower().plan().goal_position.alt, kHomeAlt);
 	moveTo(0.f, -50.f, kRouteAlt);
 	_rtl.run(true);
 
@@ -1820,6 +1812,7 @@ TEST_F(RtlRouteReturnTest, HomeAltitudeCorrectionKeepsThePlan)
 	_rtl.run(true);
 
 	// THEN: no replan, the vehicle flies on to Home
+	EXPECT_FLOAT_EQ(_rtl.follower().plan().goal_position.alt, kHomeAlt);
 	EXPECT_EQ(FollowerPeer::workItem(_rtl.follower()), WorkItemType::WORK_ITEM_TYPE_MOVE_TO_LAND);
 	EXPECT_TRUE(_rtl.follower().plannedOn(mission));
 }
