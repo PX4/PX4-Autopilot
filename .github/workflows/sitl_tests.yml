@@ -102,7 +102,25 @@ jobs:
           PX4_HOME_LAT: ${{matrix.config.latitude}}
           PX4_HOME_LON: ${{matrix.config.longitude}}
           PX4_HOME_ALT: ${{matrix.config.altitude}}
-        run: test/mavsdk_tests/mavsdk_test_runner.py --speed-factor 10 --abort-early --model ${{matrix.config.model}} --build-dir build/${PX4_SITL_TARGET}/ test/mavsdk_tests/configs/${PX4_TEST_CONFIG} --verbose --force-color
+        shell: bash
+        # One PX4 instance per shard: PX4 with SIH needs about two cores at speed factor 10
+        run: |
+          shards=4
+          for i in $(seq 0 $((shards - 1))); do
+            test/mavsdk_tests/mavsdk_test_runner.py --speed-factor 10 --abort-early \
+              --model ${{matrix.config.model}} --shard $i/$shards \
+              --build-dir build/${PX4_SITL_TARGET}/ \
+              test/mavsdk_tests/configs/${PX4_TEST_CONFIG} --verbose --force-color > shard_$i.log 2>&1 &
+            pids[$i]=$!
+          done
+          result=0
+          for i in $(seq 0 $((shards - 1))); do
+            wait ${pids[$i]} || result=1
+            echo "::group::Shard $i"
+            cat shard_$i.log
+            echo "::endgroup::"
+          done
+          exit $result
         timeout-minutes: 45
 
       - name: Upload failed logs
@@ -113,7 +131,7 @@ jobs:
           path: |
             logs/**/**/**/*.log
             logs/**/**/**/*.ulg
-            build/${{ env.PX4_SITL_TARGET }}/tmp_mavsdk_tests/rootfs/fs/log/**/*.ulg
+            build/${{ env.PX4_SITL_TARGET }}/tmp_mavsdk_tests*/rootfs/fs/log/**/*.ulg
 
       - name: Look at Core files
         if: failure() && ${{ hashFiles('px4.core') != '' }}
