@@ -31,6 +31,9 @@ from dronecan_tunnel_extract import TRANSFER_ID_TIMEOUT_US, read_streams  # noqa
 
 PROTOCOL_GPS_GENERIC = 2
 
+# A DroneCAN GNSS receiver's device ID: bus type UAVCAN in bits 0-2, the node ID in bits 8-15
+DEVICE_BUS_TYPE_UAVCAN = 3
+
 # categorical slots in fixed order, and a one-hue sequential ramp (light -> dark)
 SERIES = ['#257de0', '#f47230', '#00b894', '#f2a600', '#ee7fac', '#008a17', '#6a4ce2', '#ec4647']
 TEXT = '#191919'
@@ -76,8 +79,8 @@ UBX_NAMES = {
 # ULog
 # ----------------------------------------------------------------------------------------------------------------------
 
-def read_tunnel(ulog_file, node=None):
-    """The GNSS stream of one node (the first, by default) and the ULog it came from."""
+def read_tunnel(ulog_file, node=None, channel=None):
+    """The GNSS stream of one node and channel (the first of each, by default) and the ULog it came from."""
     ulog, streams = read_streams(ulog_file, ['sensor_gnss', 'vehicle_gnss'])
     streams = [s for s in streams if s.protocol == PROTOCOL_GPS_GENERIC]
 
@@ -97,10 +100,25 @@ def read_tunnel(ulog_file, node=None):
     if not streams:
         raise SystemExit('node {} sends no GNSS tunnel data, nodes that do: {}'.format(node, nodes))
 
+    channels = sorted(set(s.channel_id for s in streams))
+
+    if channel is None:
+        if len(channels) > 1:
+            print('node {} streams several receivers: channels {}, using {} (--channel to pick)'.format(
+                node, channels, channels[0]))
+
+        channel = channels[0]
+
+    streams = [s for s in streams if s.channel_id == channel]
+
+    if not streams:
+        raise SystemExit('node {} sends nothing on channel {}, channels it uses: {}'.format(node, channel, channels))
+
     s = streams[0]
     lengths = s.lengths.astype(np.int64)
     return ulog, {
         'node': node,
+        'channel': channel,
         'timestamps': s.timestamps.astype(np.int64),
         'lengths': lengths,
         'end_offsets': np.cumsum(lengths),
@@ -112,31 +130,35 @@ def read_tunnel(ulog_file, node=None):
     }
 
 
-def topic(ulog, name, instance=0):
-    for d in ulog.data_list:
-        if d.name == name and d.multi_id == instance:
-            return d.data
-
-    return None
+def from_node(device_id, node):
+    """Which samples, by device ID, come from the DroneCAN node."""
+    d = np.asarray(device_id).astype(np.int64)
+    return ((d & 0x7) == DEVICE_BUS_TYPE_UAVCAN) & (((d >> 8) & 0xFF) == node)
 
 
-def fix2_arrivals(ulog):
-    """Fix2 arrival time and receiver UTC per logged sample, from whichever of sensor_gnss and vehicle_gnss is logged
-    at the higher rate.
+def fix2_arrivals(ulog, node):
+    """The node's Fix2 arrival time and receiver UTC per logged sample, from whichever sensor_gnss instance or
+    vehicle_gnss (while it selects the node) logs it at the higher rate.
 
     A 1 Hz log of an 8 Hz receiver can lock onto the epochs that also carry the 1 Hz messages, whose Fix2 arrives
     later than the rest, so a decimated topic can misplace the receiver clock by tens of milliseconds.
     """
     candidates = []
-    sensor = topic(ulog, 'sensor_gnss')
 
-    if sensor is not None:
-        candidates.append({'timestamp': sensor['timestamp'], 'time_utc_usec': sensor['time_utc_usec']})
+    for d in ulog.data_list:
+        if d.name == 'sensor_gnss':
+            device_id, utc = d.data['device_id'], d.data['time_utc_usec']
 
-    vehicle = topic(ulog, 'vehicle_gnss')
+        elif d.name == 'vehicle_gnss' and 'receiver.device_id' in d.data:
+            device_id, utc = d.data['receiver.device_id'], d.data['receiver.time_utc_usec']
 
-    if vehicle is not None and 'receiver.time_utc_usec' in vehicle:
-        candidates.append({'timestamp': vehicle['timestamp'], 'time_utc_usec': vehicle['receiver.time_utc_usec']})
+        else:
+            continue
+
+        rows = from_node(device_id, node)
+
+        if rows.any():
+            candidates.append({'timestamp': d.data['timestamp'][rows], 'time_utc_usec': utc[rows]})
 
     return max(candidates, key=lambda c: len(c['timestamp'])) if candidates else None
 
@@ -536,7 +558,7 @@ def fig_satellites(dec, t0, path, title):
 
         k = np.searchsorted(sat_itows, itow, side='right') - 1
 
-        if k >= 0 and (gnss, sv) and (sat_itows[k], gnss, sv) in elev:
+        if k >= 0 and (sat_itows[k], gnss, sv) in elev:
             per_band[band].append((elev[(sat_itows[k], gnss, sv)], cno))
 
     present = [b for b in BANDS if b in per_band]
@@ -647,7 +669,7 @@ def fig_stream(tun, dec, ulog, t0, path, title):
     # arrival of each epoch's NAV-PVT through the tunnel against the Fix2 for the same epoch
     ax = axes[2]
     style(ax, 'epochs')
-    lag, itow = latency_vs_fix2(dec, fix2_arrivals(ulog))
+    lag, itow = latency_vs_fix2(dec, fix2_arrivals(ulog, tun['node']))
 
     if lag is not None and len(lag):
         ax.hist(lag, bins=np.arange(np.floor(lag.min()) - 1, np.ceil(lag.max()) + 2, 2), color=SERIES[0])
@@ -695,11 +717,13 @@ def main():
     parser.add_argument('ulog')
     parser.add_argument('-o', '--output', default=None, help='output directory (default: <log>_ubx next to the log)')
     parser.add_argument('--node', type=int, default=None, help='node ID of the GNSS node (default: the first)')
+    parser.add_argument('--channel', type=int, default=None,
+                        help='receiver of the node, its tunnel channel (default: the first)')
     args = parser.parse_args()
 
     out = args.output or os.path.splitext(args.ulog)[0] + '_ubx'
     os.makedirs(out, exist_ok=True)
-    ulog, tun = read_tunnel(args.ulog, args.node)
+    ulog, tun = read_tunnel(args.ulog, args.node, args.channel)
     t0 = ulog.start_timestamp
 
     with open(os.path.join(out, 'stream.ubx'), 'wb') as f:
@@ -793,7 +817,7 @@ def main():
         p('SEC-SIG: jamming state {}, spoofing state {}'.format(dict(Counter(a[:, 1].tolist())),
                                                                dict(Counter(a[:, 2].tolist()))))
 
-    lag, itow = latency_vs_fix2(dec, fix2_arrivals(ulog))
+    lag, itow = latency_vs_fix2(dec, fix2_arrivals(ulog, tun['node']))
 
     if lag is not None and len(lag):
         p('')
