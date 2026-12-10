@@ -142,7 +142,7 @@ void BatterySimulator::Run()
 
 		// Open circuit voltage from the state of charge
 		float vbatt = math::interpolate(percentage, 0.f, 1.f, battery.empty_cell_voltage(),
-					     battery.full_cell_voltage()) * battery.cell_count();
+						battery.full_cell_voltage()) * battery.cell_count();
 
 		// Minus the load drop the Battery library compensates for
 		vbatt -= battery.getInternalResistance() * battery.cell_count() * math::max(ibatt, 0.f);
@@ -168,10 +168,12 @@ void BatterySimulator::updateParams()
 		if (_batteries[i] != nullptr && _batteries[i]->isSourceSelected()) {
 			Battery &battery = *_batteries[i];
 			const float capacity = battery.getCapacity();
+
 			if (capacity > 0) {
 				_enabled_batteries++;
 				_capacity_warned[i] = false;
 				_battery_enabled[i] = true;
+
 			} else if (!_capacity_warned[i]) {
 				PX4_WARN("BAT%d_CAPACITY not set, simulated battery %d will not drain", i + 1, i + 1);
 				_capacity_warned[i] = true;
