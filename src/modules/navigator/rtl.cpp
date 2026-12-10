@@ -677,18 +677,15 @@ float RTL::computeReturnAltitude(const PositionYawSetpoint &rtl_position) const
 			return_altitude_amsl = rtl_position.alt + 2.0f * destination_dist;
 
 		} else {
-			if (destination_dist <= _param_rtl_min_dist.get()) {
+			// angle of the cone surface above the horizontal: 0 for a 90 degree (flat) cone
+			const float cone_elevation_rad = radians(90.f - constrain((float)_param_rtl_cone_ang.get(), 1.f, 90.f));
 
-				// constrain cone half angle to meaningful values. All other cases are already handled above.
-				const float cone_half_angle_rad = radians(constrain((float)_param_rtl_cone_ang.get(), 1.0f, 89.0f));
+			// minimum altitude we need in order to be within the user defined cone, which reaches
+			// RTL_RETURN_ALT at RTL_RETURN_ALT * tan(RTL_CONE_ANG) from the destination
+			const float cone_intersection_altitude_amsl = destination_dist * tanf(cone_elevation_rad) + rtl_position.alt;
 
-				// minimum altitude we need in order to be within the user defined cone
-				const float cone_intersection_altitude_amsl = destination_dist / tanf(cone_half_angle_rad) + rtl_position.alt;
-
-				return_altitude_amsl = min(cone_intersection_altitude_amsl, return_altitude_amsl);
-			}
-
-			return_altitude_amsl = max(return_altitude_amsl, return_altitude_min_outside_acceptance_rad_amsl);
+			return_altitude_amsl = max(min(cone_intersection_altitude_amsl, return_altitude_amsl),
+						   return_altitude_min_outside_acceptance_rad_amsl);
 		}
 
 		return constrain(return_altitude_amsl, _global_pos_sub.get().alt, max_return_altitude);

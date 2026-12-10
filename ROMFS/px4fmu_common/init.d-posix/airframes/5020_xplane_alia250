@@ -427,7 +427,6 @@ param set-default NAV_FW_ALT_RAD 50.0
 # Return to Launch
 param set-default RTL_RETURN_ALT 100
 param set-default RTL_DESCEND_ALT 80
-param set-default RTL_MIN_DIST 50.0
 param set-default RTL_LOITER_RAD 2000.0
 
 
