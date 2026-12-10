@@ -248,7 +248,7 @@ void IUavcanSensorBridge::make_all(uavcan::INode &node, List<IUavcanSensorBridge
 #endif
 
 #if defined(CONFIG_UAVCAN_TUNNEL)
-	int32_t uavcan_sub_tunnel = 1;
+	int32_t uavcan_sub_tunnel = 0;
 	param_get(param_find("UAVCAN_SUB_TUN"), &uavcan_sub_tunnel);
 
 	if (uavcan_sub_tunnel != 0) {

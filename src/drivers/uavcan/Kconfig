@@ -102,7 +102,9 @@ if DRIVERS_UAVCAN
 
     config UAVCAN_TUNNEL
         bool "Subscribe to Tunnel:                      uavcan::tunnel::Broadcast"
-        default y
+        default n
+        ---help---
+            Logs the data CAN nodes send over the DroneCAN tunnel as dronecan_tunnel_rx, when UAVCAN_SUB_TUN is set.
 
 endif #DRIVERS_UAVCAN
 
