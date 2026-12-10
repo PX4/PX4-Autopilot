@@ -809,7 +809,7 @@ UavcanNode::Run()
 	if (_actuator_armed_sub.updated() && _servers != nullptr) {
 		actuator_armed_s actuator_armed{};
 		_actuator_armed_sub.copy(&actuator_armed);
-		_servers->setArmed(actuator_armed.armed || actuator_armed.prearmed);
+		_servers->setArmed(actuator_armed.armed);
 	}
 
 	if (_servers != nullptr) {
@@ -1315,13 +1315,6 @@ UavcanNode::print_info()
 	printf("\tAllocated: %" PRIu16 " blocks\n", _pool_allocator.getNumAllocatedBlocks());
 
 	printf("\n");
-
-#if !defined(UAVCAN_SOCKETCAN_NUTTX)
-	// See https://github.com/PX4/PX4-Autopilot/issues/22871
-	printf("WARNING: CAN error counter values below may increase during this function call due to internal counter reading implementation.\n");
-	printf("Do not fully trust these counters until this issue is fixed.\n");
-	printf("\n");
-#endif
 
 	// UAVCAN node perfcounters
 	printf("UAVCAN node status:\n");

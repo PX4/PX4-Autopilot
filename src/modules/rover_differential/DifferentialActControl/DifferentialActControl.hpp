@@ -74,6 +74,11 @@ public:
 	 */
 	void stopVehicle();
 
+	/**
+	 * @brief Forget the setpoints and drop pending ones, the vehicle stops until new setpoints arrive.
+	 */
+	void reset();
+
 protected:
 	/**
 	 * @brief Update the parameters of the module.

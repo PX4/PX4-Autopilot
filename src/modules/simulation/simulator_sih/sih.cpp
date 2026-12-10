@@ -102,7 +102,8 @@ Sih::~Sih()
 		delete _px4_gyro[i];
 	}
 
-	_terrain = Terrain{}; // free the DEM
+	delete _terrain; // free the DEM
+	_terrain = nullptr;
 }
 
 void Sih::run()
@@ -435,14 +436,14 @@ void Sih::parameters_updated()
 	if (!_lpos_ref.isInitialized()
 	    || (fabsf(static_cast<float>(_lpos_ref.getProjectionReferenceLat()) - _param_sih_loc_lat0.get()) > FLT_EPSILON)
 	    || (fabsf(static_cast<float>(_lpos_ref.getProjectionReferenceLon()) - _param_sih_loc_lon0.get()) > FLT_EPSILON)
-	    || (fabsf(_terrain.defaultAltitude() - _param_sih_loc_h0.get()) > FLT_EPSILON)) {
+	    || (fabsf(_terrain->defaultAltitude() - _param_sih_loc_h0.get()) > FLT_EPSILON)) {
 		const double lat0 = static_cast<double>(_param_sih_loc_lat0.get());
 		const double lon0 = static_cast<double>(_param_sih_loc_lon0.get());
 		_lpos_ref.initReference(lat0, lon0);
 
 		// start on the ground: flat at SIH_LOC_H0, or on the terrain model
-		_terrain.setDefaultAltitude(_param_sih_loc_h0.get());
-		_lpos_ref_alt = _terrain.vehicleGroundAltitude(lat0, lon0);
+		_terrain->setDefaultAltitude(_param_sih_loc_h0.get());
+		_lpos_ref_alt = _terrain->vehicleGroundAltitude(lat0, lon0);
 		_ground_alt = _lpos_ref_alt;
 
 		// Reset earth position, velocity and attitude
@@ -889,7 +890,7 @@ void Sih::equations_of_motion(const float dt)
 	ecefToNed();
 
 	// ground below the new position, for the next contact check and the sensors
-	_ground_alt = _terrain.vehicleGroundAltitude(_lla.latitude_deg(), _lla.longitude_deg());
+	_ground_alt = _terrain->vehicleGroundAltitude(_lla.latitude_deg(), _lla.longitude_deg());
 
 	// the ground force only stops the vertical motion, keep the vehicle from sinking into rising terrain
 	static constexpr float MAX_PENETRATION = 0.05f; // [m]
@@ -1025,7 +1026,7 @@ void Sih::orient_step(const hrt_abstime &now, const float dt)
 
 float Sih::ground_distance(float max_distance) const
 {
-	return _terrain.rayDistance(_lla.latitude_deg(), _lla.longitude_deg(), _lla.altitude(), _q.dcm_z(), max_distance);
+	return _terrain->rayDistance(_lla.latitude_deg(), _lla.longitude_deg(), _lla.altitude(), _q.dcm_z(), max_distance);
 }
 
 void Sih::ecefToNed()
@@ -1395,7 +1396,7 @@ int Sih::print_status()
 		PX4_INFO("Rover Differential");
 	}
 
-	_terrain.printStatus();
+	_terrain->printStatus();
 
 	PX4_INFO("ground altitude: %.2f m", (double)_ground_alt);
 	PX4_INFO("vehicle landed: %d", _grounded);
@@ -1441,8 +1442,6 @@ int Sih::run_trampoline(int argc, char *argv[])
 #if defined(__PX4_POSIX)
 bool Sih::load_terrain(int argc, char *argv[])
 {
-	_terrain = Terrain{};
-
 	int myoptind = 1;
 	int ch;
 	const char *myoptarg = nullptr;
@@ -1477,15 +1476,25 @@ bool Sih::load_terrain(int argc, char *argv[])
 		return false;
 	}
 
-	return _terrain.load(terrain_path);
+	return _terrain->load(terrain_path);
 }
 #endif // __PX4_POSIX
 
 int Sih::task_spawn(int argc, char *argv[])
 {
+	delete _terrain;
+	_terrain = new Terrain{};
+
+	if (_terrain == nullptr) {
+		PX4_ERR("terrain alloc failed");
+		return -ENOMEM;
+	}
+
 #if defined(__PX4_POSIX)
 
 	if (!load_terrain(argc, argv)) {
+		delete _terrain;
+		_terrain = nullptr;
 		return -1;
 	}
 

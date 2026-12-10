@@ -175,17 +175,17 @@ void RtlDirectMissionLand::setActiveMissionItems()
 		}
 
 		_mission_item.altitude = _rtl_alt;
-		_mission_item.altitude_is_relative = false;
+		_mission_item.frame = navigator_mission_item_s::FRAME_GLOBAL;
 
 		_mission_item.acceptance_radius = _navigator->get_acceptance_radius();
 		_mission_item.time_inside = 0.0f;
 		_mission_item.autocontinue = true;
-		_mission_item.origin = ORIGIN_ONBOARD;
+		_mission_item.origin = navigator_mission_item_s::ORIGIN_ONBOARD;
 
-		mavlink_log_info(_navigator->get_mavlink_log_pub(), "Return mission landing: climb to %d m\t",
+		mavlink_log_info(_navigator->get_mavlink_log_pub(), "Return mission landing: climb to %d m AMSL\t",
 				 (int)ceilf(_rtl_alt));
 		events::send<int32_t>(events::ID("rtl_mission_land_climb"), events::Log::Info,
-				      "Return mission landing: climb to {1m_v}",
+				      "Return mission landing: climb to {1m_v} AMSL",
 				      (int32_t)ceilf(_rtl_alt));
 
 		mission_item_to_position_setpoint(_mission_item, &pos_sp_triplet->current);
@@ -228,11 +228,11 @@ void RtlDirectMissionLand::setActiveMissionItems()
 		_mission_item.lon = point(1);
 		_mission_item.nav_cmd = NAV_CMD_WAYPOINT;
 		_mission_item.altitude = _rtl_alt;
-		_mission_item.altitude_is_relative = false;
+		_mission_item.frame = navigator_mission_item_s::FRAME_GLOBAL;
 		_mission_item.acceptance_radius = _navigator->get_acceptance_radius();
 		_mission_item.time_inside = 0.0f;
 		_mission_item.autocontinue = true;
-		_mission_item.origin = ORIGIN_ONBOARD;
+		_mission_item.origin = navigator_mission_item_s::ORIGIN_ONBOARD;
 		_mission_item.loiter_radius = _navigator->get_default_loiter_rad();
 
 		mission_item_to_position_setpoint(_mission_item, &pos_sp_triplet->current);
