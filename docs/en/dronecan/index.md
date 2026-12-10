@@ -245,6 +245,8 @@ With a u-blox receiver this logs the RF spectrum (UBX-MON-SPAN), the interferenc
 | GPS node | [GPS_UBX_SPECTRUM](../advanced_config/parameter_reference.md#GPS_UBX_SPECTRUM) | `1` (u-blox MON-SPAN) |
 | Flight controller | [UAVCAN_SUB_TUN](../advanced_config/parameter_reference.md#UAVCAN_SUB_TUN) | `1` (default) |
 
+The node parameters exist only in node firmware built with `CONFIG_UAVCANNODE_TUNNEL` (ARK X20 and ARK GPS), and `GPS_UBX_SPECTRUM` also needs `CONFIG_GPS_UBX_SPAN`.
+
 The data is logged as [DronecanTunnel](../msg_docs/DronecanTunnel.md) (`dronecan_tunnel_rx`).
 `Tools/gnss/dronecan_tunnel_extract.py <log.ulg>` writes it to a `.ubx` or `.sbf` file for u-center or RTKLIB, and reports any data lost on the way.
 `Tools/gnss/ubx_analyzer.py <log.ulg>` checks a u-blox stream and plots its spectrum, interference monitor and C/N0 per band and per satellite.
