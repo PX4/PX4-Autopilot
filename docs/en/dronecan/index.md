@@ -297,7 +297,7 @@ Note that DroneCAN ESCs should be on their own dedicated CAN interface(s) becaus
 
 ### CAN FD
 
-Boards built with `CONFIG_UAVCAN_CANFD`, such as the ARK FPV and ARK FMU-v6X, can run a CAN port as CAN FD.
+Boards built with `CONFIG_UAVCAN_CANFD`, such as the ARK FPV, ARK FMU-v6X and ARK FMU-v6XRT, can run a CAN port as CAN FD.
 Set that port's `UAVCAN_FD_RATEn` (for example [UAVCAN_FD_RATE1](../advanced_config/parameter_reference.md#UAVCAN_FD_RATE1) for CAN1) to the data bit rate.
 [UAVCAN_BITRATE](../advanced_config/parameter_reference.md#UAVCAN_BITRATE) stays the arbitration rate, and `0` keeps the port on classic CAN.
 
@@ -306,7 +306,8 @@ It answers each request in the format the request came in, so a node that asks i
 Everything else PX4 sends stays classic, and it receives both formats.
 
 Every node on a CAN FD bus must support CAN FD.
-A data rate the board's CAN clock can't make leaves the port on classic CAN and logs an error; on the 16 MHz clock of the ARK boards that is 5 and 8 Mbit/s.
+A data rate the board's CAN clock can't make leaves the port on classic CAN and logs an error; on the 16 MHz CAN clock of the ARK FPV and ARK FMU-v6X that is 5 and 8 Mbit/s.
+On the ARK FMU-v6XRT we recommend 4 Mbit/s or less.
 `uavcan status` shows each port's data rate and the CAN FD frames it sent and received.
 
 ### Lights
