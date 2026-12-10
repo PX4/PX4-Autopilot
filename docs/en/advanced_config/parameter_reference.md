@@ -27181,7 +27181,7 @@ Battery 1 monitoring source.
 
 Power Module / Analog: board ADC inputs (onboard or external analog power module) or an I2C power monitor (e.g. INA226).
 External: MAVLink or CAN battery status messages, or an external driver.
-ESCs: esc_status from ESC telemetry; requires voltage and current.
+ESCs: esc_status from ESC telemetry, which must report voltage and current.
 
 
 **Values:**
@@ -27417,7 +27417,7 @@ Battery 2 monitoring source.
 
 Power Module / Analog: board ADC inputs (onboard or external analog power module) or an I2C power monitor (e.g. INA226).
 External: MAVLink or CAN battery status messages, or an external driver.
-ESCs: esc_status from ESC telemetry; requires voltage and current.
+ESCs: esc_status from ESC telemetry, which must report voltage and current.
 
 
 **Values:**
@@ -27617,7 +27617,7 @@ Battery 3 monitoring source.
 
 Power Module / Analog: board ADC inputs (onboard or external analog power module) or an I2C power monitor (e.g. INA226).
 External: MAVLink or CAN battery status messages, or an external driver.
-ESCs: esc_status from ESC telemetry; requires voltage and current.
+ESCs: esc_status from ESC telemetry, which must report voltage and current.
 
 
 **Values:**
@@ -29684,7 +29684,7 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 
 Manual control input source configuration.
 
-RC receiver or MAVLink joystick (MANUAL_CONTROL). Priority modes switch to a higher-priority source as soon as it becomes valid. MAVL 1 is the lower MAVLink instance.
+RC receiver or MAVLink joystick (MANUAL_CONTROL message). Priority modes switch to a higher-priority source as soon as it becomes valid. MAVL 1 is the lower MAVLink instance.
 
 
 **Values:**
@@ -31643,7 +31643,7 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 
 X-axis ballistic coefficient used for multi-rotor wind estimation.
 
-Bluff body drag along the forward/reverse axis, which scales with speed squared. Rotor drag is set by EKF2_MCOEF. Only used when EKF2_DRAG_CTRL is enabled. Set to 0 to disable for this axis.
+Bluff body drag along the forward/reverse axis, which scales with speed squared. Rotor drag is set by EKF2_MCOEF. Only used when EKF2_DRAG_CTRL is enabled. Set to 1 or less to disable for this axis.
 
 
 Reboot | minValue | maxValue | increment | default | unit | Read-Only
@@ -31658,7 +31658,7 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 
 Y-axis ballistic coefficient used for multi-rotor wind estimation.
 
-Bluff body drag along the right/left axis, which scales with speed squared. Rotor drag is set by EKF2_MCOEF. Only used when EKF2_DRAG_CTRL is enabled. Set to 0 to disable for this axis.
+Bluff body drag along the right/left axis, which scales with speed squared. Rotor drag is set by EKF2_MCOEF. Only used when EKF2_DRAG_CTRL is enabled. Set to 1 or less to disable for this axis.
 
 
 Reboot | minValue | maxValue | increment | default | unit | Read-Only
@@ -33051,7 +33051,7 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 
 Range sensor height aiding.
 
-WARNING: range finders are less reliable and can have unexpected errors. For accurate height above ground, use MPC_ALT_MODE instead, unless baro errors cause problems at takeoff and landing. Fuses range as an additional height source. Conditional mode only fuses it below EKF2_RNG_A_VMAX speed and EKF2_RNG_A_HMAX height, where rotor wash corrupts the baro; for vertical takeoff and landing with no horizontal flight below EKF2_RNG_A_HMAX.
+WARNING: range finders are less reliable and can have unexpected errors. For accurate height above ground, use MPC_ALT_MODE instead, unless baro errors cause problems at takeoff and landing. Conditional mode fuses range only below EKF2_RNG_A_VMAX speed and EKF2_RNG_A_HMAX height, where rotor wash corrupts the baro. Conditional mode is intended for vertical takeoff and landing with no horizontal flight below EKF2_RNG_A_HMAX.
 
 
 **Values:**
@@ -51826,7 +51826,7 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 
 Maximum number of log directories to keep.
 
-At log start, oldest log directories are deleted to stay within this count. Independent of SDLOG_ROTATE and SDLOG_MAX_SIZE, e.g. to cap logs by count in SITL. Set to 0 to disable.
+At log start, the oldest log directories are deleted to stay within this count. This cleanup is independent of SDLOG_ROTATE and SDLOG_MAX_SIZE. Set to 0 to disable.
 
 
 Reboot | minValue | maxValue | increment | default | unit | Read-Only
@@ -51939,7 +51939,7 @@ Each additional set increases bandwidth and log size.
 
 - `0`: Default set (general log analysis)
 - `1`: Estimator replay (EKF2, full rate)
-- `2`: Thermal calibration (high-rate raw IMU and baro)
+- `2`: Thermal calibration (low-rate raw IMU, baro and mag)
 - `3`: System identification (high-rate actuator and IMU)
 - `4`: High rate (RC, attitude, rates and actuators)
 - `5`: Debug (debug_*.msg topics)
@@ -51963,7 +51963,7 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 
 Maximum disk usage percentage.
 
-The limit includes the log being written. Oldest logs are deleted at log start (not boot), leaving room for a file of up to SDLOG_MAX_SIZE, so logs can be downloaded before deletion. 100 lets logs fill the disk. Set to 0 to disable.
+The limit includes the log being written. The oldest logs are deleted at log start, not boot, so logs can be downloaded first; room is left for a file of up to SDLOG_MAX_SIZE. 100 lets logs fill the disk. Set to 0 to disable.
 
 
 Reboot | minValue | maxValue | increment | default | unit | Read-Only
