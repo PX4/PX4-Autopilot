@@ -90,6 +90,7 @@ PX4 represents the course setpoint using:
 
 - [`position_setpoint.course`](../msg_docs/PositionSetpoint.md#fld_course) (course to hold, set by the navigator).
 - [`fixed_wing_lateral_setpoint.course`](../msg_docs/FixedWingLateralSetpoint.md#fld_course) (course commanded by the fixed-wing guidance).
+- [`surface_vehicle_course_setpoint.course`](../msg_docs/SurfaceVehicleCourseSetpoint.md#fld_course) (course commanded to the rover course controllers).
 
 ::: warning PX4 differs from aviation and marine navigation
 In aviation and marine navigation, bare _course_ means the _intended_ direction, and the actual direction is the _course over ground_ or _track angle_.
@@ -180,7 +181,6 @@ $$
 
 Some names you see when tuning, flying or reading logs predate this terminology and don't match it:
 
-- "Bearing" in [Rover Velocity Tuning](../config_rover/velocity_tuning.md) and [Rover Position Tuning](../config_rover/position_tuning.md) means the [course setpoint](#course-setpoint).
 - MAVLink [`NAV_CONTROLLER_OUTPUT.nav_bearing`](https://mavlink.io/en/messages/common.html#NAV_CONTROLLER_OUTPUT) and `NAV_CONTROLLER_OUTPUT.xtrack_error` are always 0 in current PX4.
 - The ADS-B traffic "heading" ([`transponder_report.heading`](../msg_docs/TransponderReport.md), MAVLink [`ADSB_VEHICLE.heading`](https://mavlink.io/en/messages/common.html#ADSB_VEHICLE)) is the other aircraft's [course](#course).
 
