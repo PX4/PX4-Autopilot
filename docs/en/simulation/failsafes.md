@@ -48,18 +48,9 @@ The current drawn from the battery is then the sum of the ESC currents reported 
 $$I = I_{idle} + \sum_i I_{esc,i}$$
 
 where $I_{idle}$ is [SIM_BAT_I_IDLE](../advanced_config/parameter_reference.md#SIM_BAT_I_IDLE), the current of everything other than the motors, such as avionics and payload.
-[Gazebo](../sim_gazebo_gz/index.md) reports the current of each motor as
-
-$$I_{esc,i} = I_{mot} u_i^{1.5}$$
-
-where $u_i$ is the output of motor $i$ between 0 and 1 and $I_{mot}$ is `SIM_BAT_I_MOT`.
-By momentum theory, the rotor power, and so the current at constant voltage, grows with the thrust to the power of 1.5, and the control allocation commands a thrust proportional to the motor output.
-This applies to all vehicle types, including VTOL in either mode, so aggressive manoeuvres and climbs drain the battery faster than hovering or cruising.
 Since the current comes from the ESC status, motor and ESC failures injected in the simulator change it.
 
 Simulators without an ESC current model report no ESC current, and only the idle current is drawn, as it is until the simulator reports an ESC status.
-[Gazebo Classic](../sim_gazebo_classic/index.md) reports the ESC current of its own model.
-The battery drains according to the drawn current and its capacity [BAT1_CAPACITY](../advanced_config/parameter_reference.md#BAT1_CAPACITY) (5000 mAh by default in SITL, for all battery instances), and is recharged when the vehicle disarms.
 
 :::note
 No current is drawn while disarmed, unless [BAT1_I_OVERWRITE](../advanced_config/parameter_reference.md#BAT1_I_OVERWRITE) (or `BATx_I_OVERWRITE` for other batteries) is greater than 0.
