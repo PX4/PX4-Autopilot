@@ -1374,6 +1374,15 @@ GPS::run()
 		}
 	}
 
+#if defined(CONFIG_UAVCANNODE_TUNNEL)
+
+	// a stop can come between flushes; the receiver's last bytes still go out
+	if (_tunnel_writer) {
+		_tunnel_writer->flush();
+	}
+
+#endif
+
 	PX4_INFO("exiting");
 }
 
