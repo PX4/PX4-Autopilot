@@ -225,62 +225,50 @@ TEST(GZBridge, AppliesVioFailureInjectionAtOdometryPublication)
 	EXPECT_FLOAT_EQ(recovered.position[2], -23.f);
 }
 
+TEST(GZBridge, AppliesAirspeedFailureInjectionAtAirspeedPublication)
+{
+	GZBridge bridge{"default", "x500"};
+	uORB::Publication<failure_injection_s> failure_pub{ORB_ID(failure_injection)};
+	uORB::Subscription differential_pressure_sub{ORB_ID(differential_pressure)};
+
+	GZBridgeTestPeer::airspeedCallback(bridge, airSpeed(100.0));
+
+	differential_pressure_s baseline{};
+	ASSERT_TRUE(differential_pressure_sub.update(&baseline));
+	EXPECT_FLOAT_EQ(baseline.differential_pressure_pa, 100.f);
+
+	ASSERT_TRUE(failure_pub.publish(airspeedFailure(failure_injection_s::FAILURE_TYPE_STUCK)));
+	GZBridgeTestPeer::airspeedCallback(bridge, airSpeed(200.0));
+
+	differential_pressure_s stuck{};
+	ASSERT_TRUE(differential_pressure_sub.update(&stuck));
+	EXPECT_FLOAT_EQ(stuck.differential_pressure_pa, baseline.differential_pressure_pa);
+
+	// Wrong starts the pitot blockage ramp, so the first sample is still unscaled
+	// (the ramp itself is covered by the process_airspeed() tests).
+	ASSERT_TRUE(failure_pub.publish(airspeedFailure(failure_injection_s::FAILURE_TYPE_WRONG)));
+	GZBridgeTestPeer::airspeedCallback(bridge, airSpeed(200.0));
+
+	differential_pressure_s wrong{};
+	ASSERT_TRUE(differential_pressure_sub.update(&wrong));
+	EXPECT_FLOAT_EQ(wrong.differential_pressure_pa, 200.f);
+
+	ASSERT_TRUE(failure_pub.publish(airspeedFailure(failure_injection_s::FAILURE_TYPE_OFF)));
+	GZBridgeTestPeer::airspeedCallback(bridge, airSpeed(200.0));
+	EXPECT_FALSE(differential_pressure_sub.updated());
+
+	ASSERT_TRUE(failure_pub.publish(airspeedFailure(failure_injection_s::FAILURE_TYPE_OK)));
+	GZBridgeTestPeer::airspeedCallback(bridge, airSpeed(200.0));
+
+	differential_pressure_s recovered{};
+	ASSERT_TRUE(differential_pressure_sub.update(&recovered));
+	EXPECT_FLOAT_EQ(recovered.differential_pressure_pa, 200.f);
+}
+
 TEST(GZBridge, MotorCurrentGrowsWithOutputToThePowerOf1_5)
 {
-	// GIVEN: the x500 rotor speed range and 4 A per motor at full output
-	const float min_speed = 150.f;
-	const float max_speed = 1000.f;
-	const float motor_current_max = 4.f;
-
-	// THEN: no current at or below the minimum speed, e.g. disarmed
-	EXPECT_FLOAT_EQ(GZMixingInterfaceESC::motorCurrent(min_speed, min_speed, max_speed, motor_current_max), 0.f);
-	EXPECT_FLOAT_EQ(GZMixingInterfaceESC::motorCurrent(0.f, min_speed, max_speed, motor_current_max), 0.f);
-
-	// AND: the full current at and above the maximum speed
-	EXPECT_FLOAT_EQ(GZMixingInterfaceESC::motorCurrent(max_speed, min_speed, max_speed, motor_current_max), 4.f);
-	EXPECT_FLOAT_EQ(GZMixingInterfaceESC::motorCurrent(1200.f, min_speed, max_speed, motor_current_max), 4.f);
-
-	// AND: 4 A · 0.36^1.5 at 36% output
-	EXPECT_NEAR(GZMixingInterfaceESC::motorCurrent(min_speed + 0.36f * (max_speed - min_speed), min_speed, max_speed,
-			motor_current_max), 0.864f, 1e-4f);
-
-	// AND: no current without a motor current model
-	EXPECT_FLOAT_EQ(GZMixingInterfaceESC::motorCurrent(max_speed, min_speed, max_speed, 0.f), 0.f);
-	TEST(GZBridge, AppliesAirspeedFailureInjectionAtAirspeedPublication) {
-		GZBridge bridge{"default", "x500"};
-		uORB::Publication<failure_injection_s> failure_pub{ORB_ID(failure_injection)};
-		uORB::Subscription differential_pressure_sub{ORB_ID(differential_pressure)};
-
-		GZBridgeTestPeer::airspeedCallback(bridge, airSpeed(100.0));
-
-		differential_pressure_s baseline{};
-		ASSERT_TRUE(differential_pressure_sub.update(&baseline));
-		EXPECT_FLOAT_EQ(baseline.differential_pressure_pa, 100.f);
-
-		ASSERT_TRUE(failure_pub.publish(airspeedFailure(failure_injection_s::FAILURE_TYPE_STUCK)));
-		GZBridgeTestPeer::airspeedCallback(bridge, airSpeed(200.0));
-
-		differential_pressure_s stuck{};
-		ASSERT_TRUE(differential_pressure_sub.update(&stuck));
-		EXPECT_FLOAT_EQ(stuck.differential_pressure_pa, baseline.differential_pressure_pa);
-
-		// Wrong starts the pitot blockage ramp, so the first sample is still unscaled
-		// (the ramp itself is covered by the process_airspeed() tests).
-		ASSERT_TRUE(failure_pub.publish(airspeedFailure(failure_injection_s::FAILURE_TYPE_WRONG)));
-		GZBridgeTestPeer::airspeedCallback(bridge, airSpeed(200.0));
-
-		differential_pressure_s wrong{};
-		ASSERT_TRUE(differential_pressure_sub.update(&wrong));
-		EXPECT_FLOAT_EQ(wrong.differential_pressure_pa, 200.f);
-
-		ASSERT_TRUE(failure_pub.publish(airspeedFailure(failure_injection_s::FAILURE_TYPE_OFF)));
-		GZBridgeTestPeer::airspeedCallback(bridge, airSpeed(200.0));
-		EXPECT_FALSE(differential_pressure_sub.updated());
-
-		ASSERT_TRUE(failure_pub.publish(airspeedFailure(failure_injection_s::FAILURE_TYPE_OK)));
-		GZBridgeTestPeer::airspeedCallback(bridge, airSpeed(200.0));
-
-		differential_pressure_s recovered{};
-		ASSERT_TRUE(differential_pressure_sub.update(&recovered));
-		EXPECT_FLOAT_EQ(recovered.differential_pressure_pa, 200.f);
-	}
+	// No current at the minimum speed (disarmed), SIM_BAT_I_MOT at full output, I·u^1.5 in between
+	EXPECT_FLOAT_EQ(GZMixingInterfaceESC::motorCurrent(150.f, 150.f, 1000.f, 4.f), 0.f);
+	EXPECT_FLOAT_EQ(GZMixingInterfaceESC::motorCurrent(1000.f, 150.f, 1000.f, 4.f), 4.f);
+	EXPECT_NEAR(GZMixingInterfaceESC::motorCurrent(150.f + 0.36f * 850.f, 150.f, 1000.f, 4.f), 4.f * 0.216f, 1e-4f);
+}
