@@ -466,6 +466,31 @@ TEST_F(MissionRoutePlannerTest, GeofenceChecksMissionLandingShortcutAtCurrentAlt
 	EXPECT_FALSE(plan.valid());
 }
 
+TEST_F(MissionRoutePlannerTest, OverflyingTheLandingSiteKeepsTheWaypointAhead)
+{
+	// The outbound leg passes over LAND and continues 100 m before turning back.
+	const std::vector<mission_item_s> mission{
+		makePositionItemFromOffset(kBaseLat, kBaseLon, 0.f, 0.f, kAlt),
+		makePositionItemFromOffset(kBaseLat, kBaseLon, 200.f, 0.f, kAlt),
+		makeLandItemFromOffset(kBaseLat, kBaseLon, 100.f, 0.f, kAlt - 50.f),
+	};
+	TestPlanner planner(mission);
+	auto request = makeRtlRouteRequest(makePositionFromOffset(kBaseLat, kBaseLon, 100.f, 0.f, kAlt), 1);
+	setHome(request, -500.f, 0.f, kAlt - 50.f);
+	mission_route::RtlRoutePlan plan{};
+	ASSERT_EQ(planner.planRtlRoute(request, plan), mission_route::FailureReason::kNone);
+	EXPECT_EQ(plan.goal_type, mission_route::GoalType::kMissionLand);
+	EXPECT_EQ(plan.first_mission_item_index, 1);
+	EXPECT_FALSE(plan.skipsRoute());
+
+	// At the same position on the inbound leg, LAND is next and Return can land immediately.
+	request.mission_index = 2;
+	ASSERT_EQ(planner.planRtlRoute(request, plan), mission_route::FailureReason::kNone);
+	EXPECT_EQ(plan.goal_type, mission_route::GoalType::kMissionLand);
+	EXPECT_EQ(plan.first_mission_item_index, 2);
+	EXPECT_EQ(plan.shortcut, RouteShortcut::kDirect);
+}
+
 TEST_F(MissionRoutePlannerTest, BlockedDirectLandingCannotFallBackToAnAlreadyReachedRouteJoin)
 {
 	const std::vector<mission_item_s> mission{
