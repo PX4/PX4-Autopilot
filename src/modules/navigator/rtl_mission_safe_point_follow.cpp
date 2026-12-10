@@ -58,10 +58,11 @@ void RtlMissionSafePointFollow::planRoute(const mission_s &mission)
 	const home_position_s &home_position = *_navigator->get_home_position();
 	_mission = mission;
 	_planned_home_lat_lon = matrix::Vector2d{home_position.lat, home_position.lon};
+
+	// Drop the old plan before the early return: without a plan Return holds.
+	// Example: an upload that is still loading must not keep the route of the mission it replaced.
 	_plan = {};
 	_plan_failure = mission_route::FailureReason::kNone;
-
-	const MissionRouteCache &route_cache = _navigator->get_mission_route_cache();
 
 	// Plan only on a valid mission that is loaded and checked.
 	if (!isMissionValid() || !uploadLoaded(mission)) {
@@ -91,7 +92,7 @@ void RtlMissionSafePointFollow::planRoute(const mission_s &mission)
 
 	// A rally point or Home that the vehicle cannot reach or wait above inside the fence is not used.
 	const mission_route::GeofencePathChecker path_checker{geofence};
-	const MissionRoutePlanner planner{route_cache, &path_checker};
+	const MissionRoutePlanner planner{_navigator->get_mission_route_cache(), &path_checker};
 	_plan_failure = planner.planRtlRoute(request, _plan);
 }
 
@@ -182,7 +183,8 @@ bool RtlMissionSafePointFollow::isDescending() const
 void RtlMissionSafePointFollow::onMissionItemReached()
 {
 	if (!_land_detected_sub.get().landed) {
-		// A newer airborne report can arrive after Navigator's touchdown sample. Keep its landing in that case.
+		// LAND counts as reached on Navigator's landed sample. The sample read here can be newer: if it is
+		// airborne again, the landing goes on.
 		if (!isDescending()) {
 			finishReachedItem(_work_item_type == WorkItemType::WORK_ITEM_TYPE_DEFAULT);
 		}
@@ -191,7 +193,8 @@ void RtlMissionSafePointFollow::onMissionItemReached()
 	}
 
 	// LAND is reached on touchdown. Complete Return without advancing the mission cursor or resetting its jumps.
-	// An upload received at touchdown has its own progress, including an identical mission in the other slot.
+	// A mission uploaded at touchdown has not been flown and is not reported as finished, also when it is the
+	// same mission in the other Dataman slot.
 	mission_s uploaded{};
 	const bool reached_mission_landing = _plan.goal_type == mission_route::GoalType::kMissionLand && isDescending()
 					     && _mission_sub.copy(&uploaded) && matchesMissionSource(uploaded);
@@ -309,6 +312,8 @@ void RtlMissionSafePointFollow::setActiveMissionItems()
 
 	} else if (_plan.shortcut == mission_route::RouteShortcut::kClimbThenDirect
 		   && _work_item_type == WorkItemType::WORK_ITEM_TYPE_DEFAULT) {
+		// More than the altitude acceptance radius below the final leg: climb in place to the leg altitude,
+		// with the point above the goal as the next waypoint. After the climb, handleGoal() flies there.
 		const float leg_alt = _plan.branch_off_position.alt;
 		setWaypointMissionItem(_mission_item, {_plan.goal_position.lat, _plan.goal_position.lon, leg_alt});
 		_mission_init_climb_altitude_amsl = leg_alt;

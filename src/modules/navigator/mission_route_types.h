@@ -61,8 +61,9 @@ enum class GoalType : uint8_t {
 	kHome
 };
 
+/** @brief How the vehicle skips the route when it is near the goal or on the final leg to it. */
 enum class RouteShortcut : uint8_t {
-	kNone,
+	kNone, /**< No shortcut: Return follows the route. */
 	kDirect, /**< Start the landing sequence from the current altitude when already near the goal. */
 	kDirectToLegAltitude, /**< Fly straight to the point above the goal at branch_off_position.alt. */
 	kClimbThenDirect /**< Climb in place until within tolerance, then approach the goal at branch_off_position.alt. */

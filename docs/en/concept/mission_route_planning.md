@@ -401,7 +401,7 @@ The best candidate is chosen with a priority system:
 
 - Priority 1: a candidate is selected immediately if it lies on the segment the vehicle is expected to be flying.
   Return takes this leg from the order of items in the uploaded mission.
-  For example, with waypoints 4, 5 and 6 and waypoint 5 as the current target, Return gives leg 4–5 priority even when it was flying from 6 towards 5 before replanning.
+  For example, with waypoints 4, 5 and 6 and waypoint 5 as the current target, Return gives leg 4-5 priority even when it was flying from 6 towards 5 before replanning.
   Smart mission rejoin can also identify the `DO_JUMP` segment Mission was flying.
   This includes the vertical segment being flown at takeoff or landing (see [Stacked Waypoints](#stacked-waypoints)).
 - Priority 2: if no candidate matches Priority 1, the planner scores each candidate by summing the following distances, and keeps the lowest:
@@ -454,7 +454,7 @@ Branch-off segments must pass the [Geofence Checks](#geofence-checks).
 The planner scores each candidate by the distance along the route from the branch-in point to the branch-off point, plus the distance from the branch-off point to the rally point.
 The candidate with the lowest score wins, and the vehicle follows the route in the direction of the shorter path.
 
-![Two projections qualify. Leaving the upper leg costs 60 m along the route plus 40 m to the rally point. Leaving the lower leg costs 480 m plus 20 m. The 100 m route wins.](../../assets/mission_route_planner/mission_route_return_scoring.svg)
+![Two projections qualify. Leaving the upper leg costs 60 m along the route plus 40 m to the rally point. Leaving the lower leg costs 300 m plus 20 m. The 100 m route wins.](../../assets/mission_route_planner/mission_route_return_scoring.svg)
 
 A rally point projected onto a `DO_JUMP` loop edge is only usable when the vehicle joins the route on that same loop edge.
 This keeps a Return from entering a loop just to reach a branch-off point.
@@ -476,7 +476,7 @@ Within [NAV_ACC_RAD](../advanced_config/parameter_reference.md#NAV_ACC_RAD) hori
 - At a mission landing, start landing if the landing item is next on the planned route, as when resuming a descent after switching to Hold.
   If an earlier leg passes over the site, fly the remaining waypoints first.
 
-![Two positions on the final leg to Home, viewed from above. Inside the circle around Home, Return can start the wait or landing from any altitude. Outside the circle, the final-leg shortcut targets the planned altitude above Home.](../../assets/mission_route_planner/mission_route_return_shortcuts.svg)
+![The final leg from the first position item to Home, viewed from above. Within NAV_ACC_RAD of Home, Return starts the wait or landing from any altitude. Farther away but within NAV_ACC_RAD of the leg, it flies to the point above Home at the planned leg altitude.](../../assets/mission_route_planner/mission_route_return_shortcuts.svg)
 
 ### On the Final Leg to a Rally Point or Home
 

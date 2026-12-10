@@ -1,47 +1,50 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="820" height="289" viewBox="0 0 820 289" font-family="Roboto, Helvetica, Arial, sans-serif" role="img" aria-labelledby="title desc">
+<svg xmlns="http://www.w3.org/2000/svg" width="820" height="305" viewBox="0 0 820 305" font-family="Roboto, Helvetica, Arial, sans-serif" role="img" aria-labelledby="title desc">
 <title id="title">Joining and leaving the mission route</title>
-<desc id="desc">The vehicle joins leg 1–2. It leaves the same leg for the rally point. The projection onto leg 3–4 is closer to the rally point but requires flying around waypoints 2 and 3.</desc>
+<desc id="desc">The vehicle V joins leg 1-2 at the branch-in point P. It leaves the same leg at the branch-off point Q for the rally point R. The projection of R onto leg 3-4 is nearer to R, but leaving there means flying around waypoints 2 and 3.</desc>
 <defs>
-  <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="3.2" markerHeight="3.2" orient="auto">
-    <path d="M0 0 L10 5 L0 10 Z" fill="#1a73e8"/>
-  </marker>
+<marker id="arrow-path" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="3.6" markerHeight="3.6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#1a73e8"/></marker>
+<marker id="arrow-route" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#9aa0a6"/></marker>
 </defs>
-<rect x="0.5" y="0.5" width="819" height="288" rx="8" fill="white" stroke="#dadce0"/>
-<path d="M75 95 H720 V215 H75" fill="none" stroke="#9aa0a6" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
-<path d="M215 35 V95 H360 V175" fill="none" stroke="#1a73e8" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/>
-<path d="M215 44 V73" fill="none" stroke="#1a73e8" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow)"/>
-<path d="M247 95 H300" fill="none" stroke="#1a73e8" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow)"/>
-<path d="M360 108 V151" fill="none" stroke="#1a73e8" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow)"/>
-<path d="M360 187 V215" fill="none" stroke="#1e8e3e" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="5 4"/>
-<circle cx="360" cy="215" r="6" fill="white" stroke="#1e8e3e" stroke-width="2"/>
-<circle cx="215" cy="95" r="6.5" fill="#1e8e3e" stroke="white" stroke-width="2"/>
-<circle cx="360" cy="95" r="6.5" fill="#1e8e3e" stroke="white" stroke-width="2"/>
-<circle cx="215" cy="35" r="8" fill="#d93025" stroke="white" stroke-width="2"/>
-<text x="231" y="40" font-size="16" fill="#d93025" text-anchor="start" font-weight="bold">Vehicle</text>
-<text x="202" y="80" font-size="16" fill="#1e8e3e" text-anchor="end" font-weight="bold">Branch-in</text>
-<text x="371" y="80" font-size="16" fill="#1e8e3e" text-anchor="start" font-weight="bold">Branch-off</text>
-<circle cx="360" cy="175" r="11" fill="white" stroke="#202124" stroke-width="2"/>
-<text x="360" y="179.5" font-size="13" fill="#202124" text-anchor="middle" font-weight="bold">R</text>
-<text x="379" y="180" font-size="16" fill="#202124" text-anchor="start" font-weight="bold">Rally point</text>
-<text x="371" y="236" font-size="15" fill="#5f6368" text-anchor="start">Nearest projection</text>
-<circle cx="75" cy="95" r="10" fill="white" stroke="#5f6368" stroke-width="2"/>
-<text x="75" y="99.5" font-size="12" fill="#202124" text-anchor="middle" font-weight="bold">1</text>
-<circle cx="720" cy="95" r="10" fill="white" stroke="#5f6368" stroke-width="2"/>
-<text x="720" y="99.5" font-size="12" fill="#202124" text-anchor="middle" font-weight="bold">2</text>
-<circle cx="720" cy="215" r="10" fill="white" stroke="#5f6368" stroke-width="2"/>
-<text x="720" y="219.5" font-size="12" fill="#202124" text-anchor="middle" font-weight="bold">3</text>
-<circle cx="75" cy="215" r="10" fill="white" stroke="#5f6368" stroke-width="2"/>
-<text x="75" y="219.5" font-size="12" fill="#202124" text-anchor="middle" font-weight="bold">4</text>
-<g transform="translate(0 268)" fill="#5f6368" font-size="14">
-  <path d="M20 -18 H800" stroke="#e8eaed" stroke-width="1.5"/>
-  <circle cx="34" cy="0" r="8" fill="#d93025" stroke="white" stroke-width="2"/>
-  <text x="50" y="5">Vehicle</text>
-  <path d="M176 0 h32" stroke="#9aa0a6" stroke-width="2.5" stroke-linecap="round"/>
-  <text x="219" y="5">Mission route</text>
-  <path d="M378 0 h28" stroke="#1a73e8" stroke-width="4.5" stroke-linecap="round" marker-end="url(#arrow)"/>
-  <text x="422" y="5">Return path</text>
-  <path d="M574 0 h29" stroke="#1e8e3e" stroke-width="2.5" stroke-dasharray="5 4" stroke-linecap="round"/>
-  <circle cx="606" cy="0" r="6" fill="white" stroke="#1e8e3e" stroke-width="2"/>
-  <text x="621" y="5">Other projection</text>
-</g>
+<rect x="0.5" y="0.5" width="819" height="304" rx="8" fill="#ffffff" stroke="#dadce0"/>
+<line x1="97" y1="110" x2="722" y2="110" stroke="#9aa0a6" stroke-width="2.5" stroke-linecap="round"/>
+<line x1="546" y1="110" x2="548" y2="110" stroke="#9aa0a6" stroke-width="2.5" stroke-linecap="round" marker-end="url(#arrow-route)"/>
+<line x1="732" y1="120" x2="732" y2="220" stroke="#9aa0a6" stroke-width="2.5" stroke-linecap="round"/>
+<line x1="732" y1="169" x2="732" y2="171" stroke="#9aa0a6" stroke-width="2.5" stroke-linecap="round" marker-end="url(#arrow-route)"/>
+<line x1="722" y1="230" x2="97" y2="230" stroke="#9aa0a6" stroke-width="2.5" stroke-linecap="round"/>
+<line x1="598" y1="230" x2="596" y2="230" stroke="#9aa0a6" stroke-width="2.5" stroke-linecap="round" marker-end="url(#arrow-route)"/>
+<line x1="372" y1="202" x2="372" y2="223" stroke="#1e8e3e" stroke-width="2.5" stroke-linecap="round" stroke-dasharray="5 4"/>
+<circle cx="372" cy="230" r="6" fill="#ffffff" stroke="#1e8e3e" stroke-width="2"/>
+<text x="384" y="251" font-size="12" fill="#5f6368" font-weight="normal" text-anchor="start">nearest projection of R, not used</text>
+<line x1="227" y1="45" x2="227" y2="98.5" stroke="#1a73e8" stroke-width="4.5" stroke-linecap="round" marker-end="url(#arrow-path)"/>
+<line x1="234" y1="110" x2="360.5" y2="110" stroke="#1a73e8" stroke-width="4.5" stroke-linecap="round" marker-end="url(#arrow-path)"/>
+<line x1="372" y1="117" x2="372" y2="174" stroke="#1a73e8" stroke-width="4.5" stroke-linecap="round" marker-end="url(#arrow-path)"/>
+<circle cx="87" cy="110" r="10" fill="#ffffff" stroke="#5f6368" stroke-width="2"/>
+<text x="87" y="114.5" font-size="12" fill="#202124" font-weight="bold" text-anchor="middle">1</text>
+<circle cx="732" cy="110" r="10" fill="#ffffff" stroke="#5f6368" stroke-width="2"/>
+<text x="732" y="114.5" font-size="12" fill="#202124" font-weight="bold" text-anchor="middle">2</text>
+<circle cx="732" cy="230" r="10" fill="#ffffff" stroke="#5f6368" stroke-width="2"/>
+<text x="732" y="234.5" font-size="12" fill="#202124" font-weight="bold" text-anchor="middle">3</text>
+<circle cx="87" cy="230" r="10" fill="#ffffff" stroke="#5f6368" stroke-width="2"/>
+<text x="87" y="234.5" font-size="12" fill="#202124" font-weight="bold" text-anchor="middle">4</text>
+<circle cx="372" cy="190" r="11" fill="#ffffff" stroke="#202124" stroke-width="2"/>
+<text x="372" y="194.5" font-size="12" fill="#202124" font-weight="bold" text-anchor="middle">R</text>
+<circle cx="227" cy="110" r="6.5" fill="#1e8e3e" stroke="#ffffff" stroke-width="2"/>
+<text x="214" y="130" font-size="13" fill="#1e8e3e" font-weight="bold" text-anchor="middle">P</text>
+<circle cx="372" cy="110" r="6.5" fill="#1e8e3e" stroke="#ffffff" stroke-width="2"/>
+<text x="386" y="98" font-size="13" fill="#1e8e3e" font-weight="bold" text-anchor="middle">Q</text>
+<circle cx="227" cy="35" r="8" fill="#d93025" stroke="#ffffff" stroke-width="2"/>
+<text x="241" y="40" font-size="13" fill="#d93025" font-weight="bold" text-anchor="start">V</text>
+<line x1="24" y1="277" x2="52" y2="277" stroke="#9aa0a6" stroke-width="2.5" stroke-linecap="round"/>
+<text x="60" y="281.5" font-size="12" fill="#5f6368" font-weight="normal" text-anchor="start">mission route</text>
+<line x1="163.4" y1="277" x2="191.4" y2="277" stroke="#1a73e8" stroke-width="4.5" stroke-linecap="round"/>
+<text x="201.4" y="281.5" font-size="12" fill="#5f6368" font-weight="normal" text-anchor="start">return path</text>
+<circle cx="299.4" cy="277" r="8" fill="#d93025" stroke="#ffffff" stroke-width="2"/>
+<text x="313.4" y="281.5" font-size="12" fill="#5f6368" font-weight="normal" text-anchor="start">V: vehicle</text>
+<circle cx="403.5" cy="277" r="6.5" fill="#1e8e3e" stroke="#ffffff" stroke-width="2"/>
+<text x="416" y="281.5" font-size="12" fill="#5f6368" font-weight="normal" text-anchor="start">P: branch-in point</text>
+<circle cx="548.5" cy="277" r="6.5" fill="#1e8e3e" stroke="#ffffff" stroke-width="2"/>
+<text x="561" y="281.5" font-size="12" fill="#5f6368" font-weight="normal" text-anchor="start">Q: branch-off point</text>
+<circle cx="703.1" cy="277" r="11" fill="#ffffff" stroke="#202124" stroke-width="2"/>
+<text x="703.1" y="281.5" font-size="12" fill="#202124" font-weight="bold" text-anchor="middle">R</text>
+<text x="721.1" y="281.5" font-size="12" fill="#5f6368" font-weight="normal" text-anchor="start">rally point</text>
 </svg>

@@ -39,12 +39,13 @@ using namespace time_literals;
 
 void RallyPointChecks::checkRouteReturn(const Context &context, Report &reporter)
 {
-	// During an armed Return, Navigator reports a hold only if its first timed retry fails (about 2 s).
+	// An active Return holds by itself without a route. Navigator reports the hold if its retry 2 s later
+	// fails too. Disarmed, no Navigator mode is active, so the check also applies with Return selected.
 	if (context.isArmed() && context.status().nav_state == vehicle_status_s::NAVIGATION_STATE_AUTO_RTL) {
 		return;
 	}
 
-	// Check the latest status immediately. While Return is inactive, Navigator evaluates the route every 2 s.
+	// Navigator publishes the route status every 2 s, also during Return. Older than 5 s, it counts as no route.
 	static constexpr hrt_abstime kRouteStatusTimeout{5_s};
 	rtl_status_s rtl_status;
 
