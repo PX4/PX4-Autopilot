@@ -235,6 +235,9 @@ The vehicle:
 - Leaves the route and flies level to the rally point, at the route altitude or [RTL_DESCEND_ALT](#RTL_DESCEND_ALT) above the rally point, whichever is higher.
   It reaches that altitude along its last route leg.
   Example with `RTL_DESCEND_ALT` 30 m and a rally point at 20 m: on a route at 30 m the vehicle climbs to 50 m before it leaves the route; on a route at 100 m it stays at 100 m until it is above the rally point.
+  A vehicle already on the final leg can [fly straight to the rally point](../concept/mission_route_planning.md#route-skip-shortcuts).
+  Below the planned altitude band it climbs in place first.
+  Within or above the band it flies level at its current altitude.
 - [Lands or waits](#loiter-landing-at-destination) at the rally point or Home as the other return types do.
   At the mission landing it lands as Mission mode does, without the landing delay.
 

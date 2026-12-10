@@ -1,13 +1,13 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="820" height="497" viewBox="0 0 820 497" font-family="Roboto, Helvetica, Arial, sans-serif" role="img" aria-labelledby="title desc">
+<svg xmlns="http://www.w3.org/2000/svg" width="820" height="410" viewBox="0 0 820 410" font-family="Roboto, Helvetica, Arial, sans-serif" role="img" aria-labelledby="title desc">
 <title id="title">Return near the goal and on the final leg</title>
-<desc id="desc">Near a rally point, Home, or a next landing item, the vehicle can fly directly to the goal at any altitude. On the final leg it can fly level within the planned altitude band. Starting below the band and below the route in the lower example, the vehicle climbs in place, flies back to branch-in, follows the route around waypoint 2 to branch-off, and flies level over its earlier position to the rally point.</desc>
+<desc id="desc">Near a rally point, Home, or the next landing item, the vehicle can fly directly to the goal at any altitude. On the final leg to a rally point or Home, it flies level within the altitude band. On a rally leg it also flies level from above the band. From below the rally leg, it climbs in place to the planned altitude first.</desc>
 <defs>
   <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="3.2" markerHeight="3.2" orient="auto">
     <path d="M0 0 L10 5 L0 10 Z" fill="#1a73e8"/>
   </marker>
 </defs>
-<rect x="0.5" y="0.5" width="819" height="496" rx="8" fill="white" stroke="#dadce0"/>
-<path d="M367 15 V165 M20 180 H800" fill="none" stroke="#e8eaed" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="0.5" y="0.5" width="819" height="409" rx="8" fill="white" stroke="#dadce0"/>
+<path d="M367 15 V165 M20 180 H800 M367 195 V355" fill="none" stroke="#e8eaed" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
 <text x="20" y="31" font-size="17" fill="#202124" text-anchor="start" font-weight="bold">Near the goal · any altitude</text>
 <circle cx="99" cy="104" r="45" fill="#f29900" fill-opacity="0.08" stroke="#f29900" stroke-width="1.8" stroke-dasharray="6 5"/>
 <path d="M101 102 L130 73" fill="none" stroke="#b06000" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
@@ -17,7 +17,7 @@
 <circle cx="99" cy="104" r="6" fill="white" stroke="#202124" stroke-width="2"/>
 <text x="150" y="116" font-size="15" fill="#202124" text-anchor="start" font-weight="bold">Rally point / Home</text>
 <text x="150" y="138" font-size="15" fill="#202124" text-anchor="start" font-weight="bold">or next LAND</text>
-<text x="387" y="31" font-size="17" fill="#202124" text-anchor="start" font-weight="bold">On the final leg · within the altitude band</text>
+<text x="387" y="31" font-size="17" fill="#202124" text-anchor="start" font-weight="bold">Within the band · rally point or Home</text>
 <rect x="401" y="84" width="366" height="24" fill="#f29900" fill-opacity="0.08"/>
 <path d="M401 84 h366 M401 108 h366" fill="none" stroke="#f29900" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="6 5"/>
 <path d="M401 96 H767" fill="none" stroke="#9aa0a6" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
@@ -29,35 +29,31 @@
 <path d="M767 100 V136" fill="none" stroke="#9aa0a6" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="3 4"/>
 <circle cx="767" cy="147" r="11" fill="white" stroke="#202124" stroke-width="2"/>
 <text x="767" y="151.5" font-size="13" fill="#202124" text-anchor="middle" font-weight="bold">R</text>
-<text x="20" y="211" font-size="17" fill="#202124" text-anchor="start" font-weight="bold">Below the band · follow the route</text>
-<g transform="translate(0 177)">
-<path d="M14 65 H685 L744 231 H73 Z" fill="#f7f9fc" stroke="#e4e8ee" stroke-width="1"/>
-<text x="670" y="88" font-size="14" fill="#5f6368" text-anchor="end">Route altitude</text>
-<rect x="190" y="163" width="525" height="24" fill="#f29900" fill-opacity="0.08"/>
-<path d="M190 163 h525 M190 187 h525" fill="none" stroke="#f29900" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="6 5"/>
-<path d="M66 219 L160 91 L210 231" fill="none" stroke="#9aa0a6" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
-<path d="M715 175 V250" fill="none" stroke="#9aa0a6" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="3 4"/>
-<circle cx="715" cy="261" r="11" fill="white" stroke="#202124" stroke-width="2"/>
-<text x="715" y="265.5" font-size="13" fill="#202124" text-anchor="middle" font-weight="bold">R</text>
-<path d="M453 259 V175 L136 123 L160 91 L190 175 H715" fill="none" stroke="#1a73e8" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/>
-<path d="M453 240 V203" fill="none" stroke="#1a73e8" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow)"/>
-<path d="M369 161 L283 147" fill="none" stroke="#1a73e8" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow)"/>
-<path d="M138 120 L152 102" fill="none" stroke="#1a73e8" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow)"/>
-<path d="M176 136 L183 156" fill="none" stroke="#1a73e8" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow)"/>
-<path d="M251 175 H338" fill="none" stroke="#1a73e8" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow)"/>
-<path d="M535 175 H611" fill="none" stroke="#1a73e8" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow)"/>
-<circle cx="160" cy="91" r="10" fill="white" stroke="#5f6368" stroke-width="2"/>
-<text x="160" y="95.5" font-size="12" fill="#202124" text-anchor="middle" font-weight="bold">2</text>
-<circle cx="136" cy="123" r="6.5" fill="#1e8e3e" stroke="white" stroke-width="2"/>
-<text x="123" y="119" font-size="15" fill="#1e8e3e" text-anchor="end" font-weight="bold">Branch-in</text>
-<circle cx="190" cy="175" r="6.5" fill="#1e8e3e" stroke="white" stroke-width="2"/>
-<text x="208" y="207" font-size="15" fill="#1e8e3e" text-anchor="start" font-weight="bold">Branch-off</text>
-<circle cx="453" cy="259" r="8" fill="#d93025" stroke="white" stroke-width="2"/>
-<text x="470" y="236" font-size="15" fill="#1a73e8" text-anchor="start" font-weight="bold">Climb</text>
-<text x="470" y="264" font-size="15" fill="#d93025" text-anchor="start" font-weight="bold">Vehicle</text>
-<text x="736" y="266" font-size="15" fill="#202124" text-anchor="start" font-weight="bold">Rally</text>
-</g>
-<g transform="translate(0 476)" fill="#5f6368" font-size="14">
+<text x="20" y="211" font-size="17" fill="#202124" font-weight="bold">Below the band · rally point</text>
+<rect x="42" y="264" width="276" height="24" fill="#f29900" fill-opacity="0.08"/>
+<path d="M42 264 H318 M42 288 H318" fill="none" stroke="#f29900" stroke-width="1.5" stroke-dasharray="6 5"/>
+<path d="M42 276 H318" stroke="#9aa0a6" stroke-width="2.5"/>
+<circle cx="42" cy="276" r="6" fill="#1e8e3e" stroke="white" stroke-width="2"/>
+<path d="M318 280 V329" stroke="#9aa0a6" stroke-width="1.5" stroke-dasharray="3 4"/>
+<circle cx="318" cy="340" r="11" fill="white" stroke="#202124" stroke-width="2"/>
+<text x="318" y="344.5" font-size="13" fill="#202124" text-anchor="middle" font-weight="bold">R</text>
+<path d="M115 340 V276 H313" fill="none" stroke="#1a73e8" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow)"/>
+<path d="M115 318 V303" stroke="#1a73e8" stroke-width="4.5" marker-end="url(#arrow)"/>
+<circle cx="115" cy="340" r="7" fill="#d93025" stroke="white" stroke-width="2"/>
+<text x="129" y="318" font-size="15" fill="#1a73e8" font-weight="bold">Climb in place</text>
+<text x="208" y="251" font-size="15" fill="#1a73e8" font-weight="bold">Fly level</text>
+<text x="387" y="211" font-size="17" fill="#202124" font-weight="bold">Above the band · rally point</text>
+<rect x="401" y="264" width="366" height="24" fill="#f29900" fill-opacity="0.08"/>
+<path d="M401 264 H767 M401 288 H767" fill="none" stroke="#f29900" stroke-width="1.5" stroke-dasharray="6 5"/>
+<path d="M401 276 H767" stroke="#9aa0a6" stroke-width="2.5"/>
+<circle cx="401" cy="276" r="6" fill="#1e8e3e" stroke="white" stroke-width="2"/>
+<path d="M767 248 V329" stroke="#9aa0a6" stroke-width="1.5" stroke-dasharray="3 4"/>
+<circle cx="767" cy="340" r="11" fill="white" stroke="#202124" stroke-width="2"/>
+<text x="767" y="344.5" font-size="13" fill="#202124" text-anchor="middle" font-weight="bold">R</text>
+<path d="M488 244 H761" stroke="#1a73e8" stroke-width="4.5" stroke-linecap="round" marker-end="url(#arrow)"/>
+<circle cx="488" cy="244" r="7" fill="#d93025" stroke="white" stroke-width="2"/>
+<text x="613" y="235" font-size="15" fill="#1a73e8" text-anchor="middle" font-weight="bold">Fly level</text>
+<g transform="translate(0 389)" fill="#5f6368" font-size="14">
   <path d="M20 -18 H800" stroke="#e8eaed" stroke-width="1.5"/>
   <circle cx="34" cy="0" r="8" fill="#d93025" stroke="white" stroke-width="2"/>
   <text x="50" y="5">Vehicle</text>

@@ -45,6 +45,7 @@
 
 #include <functional>
 
+using mission_route::RouteShortcut;
 using navigator_test::route_test_reference::kAlt;
 using navigator_test::route_test_reference::kBaseLat;
 using navigator_test::route_test_reference::kBaseLon;
@@ -407,7 +408,7 @@ TEST_F(MissionRoutePlannerTest, GeofenceChecksDirectShortcutFromVehicleToSelecte
 	const auto request = makeRtlRouteRequest(vehicleOnFirstSegment(), 1);
 	mission_route::RtlRoutePlan plan{};
 	ASSERT_EQ(planner.planRtlRoute(request, plan), mission_route::FailureReason::kNone);
-	ASSERT_TRUE(plan.fly_direct_to_goal);
+	ASSERT_TRUE(plan.skipsRoute());
 	ASSERT_EQ(checker.path_checks, 1u);
 	EXPECT_DOUBLE_EQ(checker.checked_start.lat, request.vehicle_position.lat);
 	EXPECT_DOUBLE_EQ(checker.checked_start.lon, request.vehicle_position.lon);
@@ -420,7 +421,7 @@ TEST_F(MissionRoutePlannerTest, GeofenceChecksDirectShortcutFromVehicleToSelecte
 	ASSERT_EQ(planner.planRtlRoute(request, plan), mission_route::FailureReason::kNone);
 	EXPECT_TRUE(plan.valid());
 	EXPECT_EQ(plan.goal_type, mission_route::GoalType::kSafePoint);
-	EXPECT_FALSE(plan.fly_direct_to_goal);
+	EXPECT_FALSE(plan.skipsRoute());
 
 	checker.path_available = false;
 	EXPECT_EQ(planner.planRtlRoute(request, plan), mission_route::FailureReason::kGeofenceUnavailable);
@@ -476,7 +477,7 @@ TEST_F(MissionRoutePlannerTest, BlockedDirectLandingCannotFallBackToAnAlreadyRea
 	auto request = makeRtlRouteRequest(vehicle, 1);
 	mission_route::RtlRoutePlan plan{};
 	ASSERT_EQ(MissionRoutePlanner{provider}.planRtlRoute(request, plan), mission_route::FailureReason::kNone);
-	ASSERT_TRUE(plan.fly_direct_to_goal);
+	ASSERT_TRUE(plan.skipsRoute());
 	ASSERT_TRUE(plan.use_current_altitude);
 	ASSERT_EQ(plan.goal_type, mission_route::GoalType::kMissionLand);
 
@@ -654,7 +655,7 @@ TEST_F(MissionRoutePlannerTest, DirectShortcutUsesSelectedSafePointNotUploadOrde
 
 	ASSERT_EQ(status, mission_route::FailureReason::kNone) << mission_route::failureReasonString(status);
 	EXPECT_EQ(plan.goal_type, mission_route::GoalType::kSafePoint);
-	EXPECT_TRUE(plan.fly_direct_to_goal);
+	EXPECT_TRUE(plan.skipsRoute());
 	EXPECT_EQ(plan.safe_point_index, 1);
 }
 
@@ -693,9 +694,7 @@ TEST_F(MissionRoutePlannerTest, LowerCostSafePointInLaterBatchWins)
 	EXPECT_EQ(plan.safe_point_index, best_index);
 }
 
-// Route following is skipped only when the vehicle is close to the selected branch leg
-// in both cross-track and altitude.
-TEST_F(MissionRoutePlannerTest, SelectedBranchLegShortcutRequiresCrosstrackAndAltitudeProximity)
+TEST_F(MissionRoutePlannerTest, SelectedRallyLegShortcutRequiresHorizontalProximity)
 {
 	std::vector<mission_item_s> mission{
 		makePositionItemFromOffset(kBaseLat, kBaseLon, 0.f, 0.f, kAlt),
@@ -724,7 +723,7 @@ TEST_F(MissionRoutePlannerTest, SelectedBranchLegShortcutRequiresCrosstrackAndAl
 	EXPECT_FALSE(get_distance_to_next_waypoint(vehicle_position.lat, vehicle_position.lon,
 			close_plan.goal_position.lat, close_plan.goal_position.lon)
 		     < request.direct_goal_acceptance_radius_m);
-	EXPECT_TRUE(close_plan.fly_direct_to_goal);
+	EXPECT_TRUE(close_plan.skipsRoute());
 
 	// At the correct altitude but outside the cross-track tolerance, no skip.
 	const mission_route::Position off_leg_position =
@@ -738,9 +737,9 @@ TEST_F(MissionRoutePlannerTest, SelectedBranchLegShortcutRequiresCrosstrackAndAl
 	EXPECT_FALSE(get_distance_to_next_waypoint(off_leg_position.lat, off_leg_position.lon,
 			off_leg_plan.goal_position.lat, off_leg_plan.goal_position.lon)
 		     < request.direct_goal_acceptance_radius_m);
-	EXPECT_FALSE(off_leg_plan.fly_direct_to_goal);
+	EXPECT_FALSE(off_leg_plan.skipsRoute());
 
-	// On the branch leg but outside the altitude tolerance, no skip.
+	// From above the leg, keep the current altitude all the way to the rally point.
 	mission_route::Position high_position = vehicle_position;
 	high_position.alt += 5.f * request.altitude_acceptance_radius_m;
 	request.vehicle_position = high_position;
@@ -749,11 +748,10 @@ TEST_F(MissionRoutePlannerTest, SelectedBranchLegShortcutRequiresCrosstrackAndAl
 	ASSERT_EQ(high_status, mission_route::FailureReason::kNone)
 			<< mission_route::failureReasonString(high_status);
 	ASSERT_EQ(high_plan.goal_type, mission_route::GoalType::kSafePoint);
-	EXPECT_FALSE(high_plan.fly_direct_to_goal);
+	EXPECT_EQ(high_plan.shortcut, RouteShortcut::kDirect);
 }
 
-// The follower flies the branch-off leg level and descends at the rally point, so the shortcut
-// expects the branch-off altitude anywhere on the leg.
+// On the rally leg, climb from below or fly level at the branch-off altitude. Near the goal, land from any altitude.
 TEST_F(MissionRoutePlannerTest, BranchLegShortcutUsesBranchOffAltitude)
 {
 	std::vector<mission_item_s> mission{
@@ -765,7 +763,9 @@ TEST_F(MissionRoutePlannerTest, BranchLegShortcutUsesBranchOffAltitude)
 		makeSafePointFromOffset(kBaseLat, kBaseLon, 300.f, 50.f, kAlt - 50.f),
 	};
 
-	TestPlanner planner(mission, safe_points);
+	VectorProvider provider = makeRouteProvider(mission, safe_points);
+	RecordingPathChecker checker;
+	MissionRoutePlanner planner{provider, &checker};
 
 	// Halfway along the leg at the branch-off altitude.
 	mission_route::RtlRouteRequest request = makeRtlRouteRequest(
@@ -775,13 +775,24 @@ TEST_F(MissionRoutePlannerTest, BranchLegShortcutUsesBranchOffAltitude)
 	mission_route::RtlRoutePlan plan{};
 	ASSERT_EQ(planner.planRtlRoute(request, plan), mission_route::FailureReason::kNone);
 	ASSERT_EQ(plan.goal_type, mission_route::GoalType::kSafePoint);
-	EXPECT_TRUE(plan.fly_direct_to_goal);
+	EXPECT_EQ(plan.shortcut, RouteShortcut::kDirect);
 
-	// Halfway down a straight line to the rally point is not on the flown leg.
+	// Below the level leg, climb in place before taking the shortcut.
 	request.vehicle_position.alt = kAlt - 25.f;
 	ASSERT_EQ(planner.planRtlRoute(request, plan), mission_route::FailureReason::kNone);
 	ASSERT_EQ(plan.goal_type, mission_route::GoalType::kSafePoint);
-	EXPECT_FALSE(plan.fly_direct_to_goal);
+	EXPECT_EQ(plan.shortcut, RouteShortcut::kClimbThenDirect);
+	EXPECT_FLOAT_EQ(plan.branch_off_position.alt, kAlt);
+
+	// A fence blocking the direct path keeps the original route.
+	checker.path_clear = false;
+	ASSERT_EQ(planner.planRtlRoute(request, plan), mission_route::FailureReason::kNone);
+	EXPECT_EQ(plan.shortcut, RouteShortcut::kNone);
+
+	checker.path_clear = true;
+	request.vehicle_position = makePositionFromOffset(kBaseLat, kBaseLon, 300.f, 49.f, kAlt - 25.f);
+	ASSERT_EQ(planner.planRtlRoute(request, plan), mission_route::FailureReason::kNone);
+	EXPECT_EQ(plan.shortcut, RouteShortcut::kDirect);
 }
 
 // ---- VTOL approach requirements ----
@@ -942,7 +953,7 @@ TEST_F(MissionRoutePlannerTest, HomeIsReachedThroughTheFirstPositionItem)
 			EXPECT_NEAR(plan.goal_position.lon, request.home_lon, kLatLonToleranceDeg);
 			EXPECT_FLOAT_EQ(plan.goal_position.alt, request.home_altitude_amsl);
 			EXPECT_TRUE(plan.direction_reversed);
-			EXPECT_FALSE(plan.fly_direct_to_goal);
+			EXPECT_FALSE(plan.skipsRoute());
 			EXPECT_EQ(plan.first_mission_item_index, first_index);
 			EXPECT_EQ(plan.branch_off_mission_item_index, first_index);
 			EXPECT_NEAR(plan.branch_off_position.lat, mission[first_index].lat, kLatLonToleranceDeg);
@@ -1090,7 +1101,7 @@ TEST_F(MissionRoutePlannerTest, GeofenceChecksTheLegToHome)
 
 // WHY: next to Home, or on the leg between Home and the first position item, flying back to the route first is a
 // detour. Example: Return on the way from Home to a TAKEOFF item 300 m away.
-// WHAT: the shortcuts of a rally point apply to Home, and a shortcut that the geofence blocks keeps the route.
+// WHAT: close to Home or within the leg's altitude band, Return can fly directly if the geofence allows it.
 TEST_F(MissionRoutePlannerTest, HomeNearbyIsFlownDirectly)
 {
 	// Home 300 m south of the TAKEOFF item and 100 m below it.
@@ -1111,6 +1122,7 @@ TEST_F(MissionRoutePlannerTest, HomeNearbyIsFlownDirectly)
 		{"climbing above Home", 2.f, kAlt - 90.f, true},
 		{"on the leg to the TAKEOFF item", 150.f, kAlt, true},
 		{"30 m below that leg", 150.f, kAlt - 30.f, false},
+		{"30 m above that leg", 150.f, kAlt + 30.f, false},
 	};
 
 	for (const auto &c : cases) {
@@ -1123,12 +1135,12 @@ TEST_F(MissionRoutePlannerTest, HomeNearbyIsFlownDirectly)
 		checker.path_clear = true;
 		ASSERT_EQ(planner.planRtlRoute(request, plan), mission_route::FailureReason::kNone);
 		EXPECT_EQ(plan.goal_type, mission_route::GoalType::kHome);
-		EXPECT_EQ(plan.fly_direct_to_goal, c.direct);
+		EXPECT_EQ(plan.skipsRoute(), c.direct);
 
 		checker.path_clear = false;
 		ASSERT_EQ(planner.planRtlRoute(request, plan), mission_route::FailureReason::kNone);
 		EXPECT_EQ(plan.goal_type, mission_route::GoalType::kHome);
-		EXPECT_FALSE(plan.fly_direct_to_goal);
+		EXPECT_FALSE(plan.skipsRoute());
 		EXPECT_EQ(plan.branch_off_mission_item_index, 0);
 	}
 }
@@ -1300,7 +1312,7 @@ TEST_F(MissionRoutePlannerTest, StackedLandKeepsInteriorSafePointBranchOff)
 	ASSERT_TRUE(plan.valid());
 	EXPECT_EQ(plan.goal_type, mission_route::GoalType::kSafePoint);
 	EXPECT_EQ(plan.safe_point_index, 0);
-	EXPECT_FALSE(plan.fly_direct_to_goal);
+	EXPECT_FALSE(plan.skipsRoute());
 	EXPECT_TRUE(plan.direction_reversed);
 	// In reverse, Q replaces the target A (index 0) on the A -> B segment.
 	EXPECT_EQ(plan.branch_off_mission_item_index, 0);
@@ -1343,7 +1355,7 @@ TEST_F(MissionRoutePlannerTest, StackedTakeoffKeepsInteriorSafePointBranchOff)
 	ASSERT_TRUE(plan.valid());
 	EXPECT_EQ(plan.goal_type, mission_route::GoalType::kSafePoint);
 	EXPECT_EQ(plan.safe_point_index, 0);
-	EXPECT_FALSE(plan.fly_direct_to_goal);
+	EXPECT_FALSE(plan.skipsRoute());
 	EXPECT_FALSE(plan.direction_reversed);
 	// In nominal direction, Q replaces the target C (index 3) on the T2 -> C segment.
 	EXPECT_EQ(plan.branch_off_mission_item_index, 3);
@@ -1374,7 +1386,7 @@ TEST_F(MissionRoutePlannerTest, BranchOffIsAtLeastTheArrivalHeightAboveItsRallyP
 
 		ASSERT_EQ(planner.planRtlRoute(request, plan), mission_route::FailureReason::kNone);
 		ASSERT_EQ(plan.goal_type, mission_route::GoalType::kSafePoint);
-		EXPECT_FALSE(plan.fly_direct_to_goal);
+		EXPECT_FALSE(plan.skipsRoute());
 		EXPECT_NEAR(plan.branch_off_position.alt, math::max(kAlt + 50.f, rally_alt + 30.f), 0.01f);
 	}
 }
@@ -1420,7 +1432,7 @@ TEST_F(MissionRoutePlannerTest, RtlDuringStackedLandingKeepsCurrentAltitude)
 	EXPECT_EQ(plan.first_mission_item_index, 3);
 	EXPECT_FALSE(plan.direction_reversed);
 	EXPECT_TRUE(plan.use_current_altitude);
-	EXPECT_TRUE(plan.fly_direct_to_goal);
+	EXPECT_TRUE(plan.skipsRoute());
 	EXPECT_FLOAT_EQ(plan.join_position.alt, vehicle_position.alt);
 }
 
@@ -1458,7 +1470,7 @@ TEST_F(MissionRoutePlannerTest, RtlDuringInitialStackedTakeoffFliesStraightToHom
 			EXPECT_EQ(plan.first_mission_item_index, takeoff_index);
 			EXPECT_TRUE(plan.direction_reversed);
 			EXPECT_TRUE(plan.use_current_altitude);
-			EXPECT_TRUE(plan.fly_direct_to_goal);
+			EXPECT_TRUE(plan.skipsRoute());
 			EXPECT_FLOAT_EQ(plan.join_position.alt, vehicle_position.alt);
 		}
 	}
@@ -1489,7 +1501,7 @@ TEST_F(MissionRoutePlannerTest, RtlDuringStackedTakeoffClimbFliesStraightToHome)
 	EXPECT_EQ(plan.first_mission_item_index, 0);
 	EXPECT_TRUE(plan.direction_reversed);
 	EXPECT_TRUE(plan.use_current_altitude);
-	EXPECT_TRUE(plan.fly_direct_to_goal);
+	EXPECT_TRUE(plan.skipsRoute());
 	EXPECT_FLOAT_EQ(plan.join_position.alt, vehicle_position.alt);
 }
 
@@ -1518,7 +1530,7 @@ TEST_F(MissionRoutePlannerTest, RtlDuringStackedTakeoffClimbToFarHomeKeepsCurren
 	EXPECT_EQ(plan.first_mission_item_index, 0);
 	EXPECT_EQ(plan.branch_off_mission_item_index, 0);
 	EXPECT_TRUE(plan.direction_reversed);
-	EXPECT_FALSE(plan.fly_direct_to_goal);
+	EXPECT_FALSE(plan.skipsRoute());
 	EXPECT_TRUE(plan.use_current_altitude);
 	EXPECT_FLOAT_EQ(plan.join_position.alt, vehicle_position.alt);
 	EXPECT_FLOAT_EQ(plan.branch_off_position.alt, mission[0].altitude);
@@ -2293,7 +2305,7 @@ TEST_F(MissionRoutePlannerTest, MissionAndRtlJoinInferModeBeforeFirstTransition)
 
 		ASSERT_EQ(planner.planRtlRoute(rtl_request, rtl_plan), mission_route::FailureReason::kNone);
 		ASSERT_TRUE(rtl_plan.valid());
-		EXPECT_FALSE(rtl_plan.fly_direct_to_goal);
+		EXPECT_FALSE(rtl_plan.skipsRoute());
 		EXPECT_EQ(rtl_plan.first_mission_item_index, 1);
 		EXPECT_EQ(rtl_plan.vtol_transition_action, expected_action);
 	}

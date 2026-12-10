@@ -661,12 +661,10 @@ static const RouteCase kRouteCases[] = {
 			{Step::Land, 100.f, 230.f, kRouteAlt - 10.f, 3, false},
 		}
 	},
-	// On the leg to a rally point 20 m above the route, at the route altitude: no shortcut, it joins the route and climbs
-	// to RTL_DESCEND_ALT above the rally point at the branch-off point.
+	// Already on the final leg but below its altitude: climb here and fly level straight to the rally point.
 	{
 		"BranchOffLegBelowARallyPointAboveTheRoute", 101.f, 215.f, kRouteAlt, 3, {rallyPoint(100.f, 230.f, kRouteAlt + 20.f)}, 0.f, 30.f, {
-			{Step::Join, 101.f, 200.f, kRouteAlt, 3, false},
-			{Step::BranchOff, 100.f, 200.f, kRouteAlt + 50.f, 3, false},
+			{Step::Climb, 101.f, 215.f, kRouteAlt + 50.f, 3, false},
 			{Step::MoveToLand, 100.f, 230.f, kRouteAlt + 50.f, 3, false},
 			{Step::Land, 100.f, 230.f, kRouteAlt + 20.f, 3, false},
 		}
@@ -975,6 +973,7 @@ static const EstimateCase kEstimateCases[] = {
 	EstimateCase{"ReverseToHomeBesideTheRoute", 60.f, 10.f, kRouteAlt - 20.f, 1, {}, 5.f, {{0.f, 20.f, 0.f}, {10.f, 0.f, 0.f}, {60.f, 0.f, 0.f}, {50.f, 0.f, 0.f}, {0.f, -30.f, 5.f}, {0.f, -30.f, 0.f}}, 30.f, -50.f},
 	EstimateCase{"MissionLanding", 50.f, 210.f, kRouteAlt, 3, {}, 5.f, {{10.f, 0.f, 0.f}, {50.f, 0.f, 0.f}, {100.f, 0.f, 0.f}, {0.f, -60.f, 0.f}}},
 	EstimateCase{"DirectToRallyPoint", 101.f, 215.f, kRouteAlt, 3, {rallyPoint(100.f, 230.f)}, 5.f, {{15.03f, 0.f, 0.f}, {0.f, -30.f, 5.f}, {0.f, -30.f, 0.f}}},
+	EstimateCase{"ClimbToRallyLeg", 101.f, 215.f, kRouteAlt, 3, {rallyPoint(100.f, 230.f, kRouteAlt + 20.f)}, 0.f, {{0.f, 50.f, 0.f}, {15.03f, 0.f, 0.f}, {0.f, -30.f, 0.f}}},
 	// Above the route: the join leg descends on the way, no separate descent.
 	EstimateCase{"JoinFromAbove", 220.f, 60.f, kRouteAlt + 20.f, 2, {rallyPoint(100.f, 230.f)}, 0.f, {{20.f, -20.f, 0.f}, {140.f, 0.f, 0.f}, {100.f, 0.f, 0.f}, {30.f, 0.f, 0.f}, {0.f, -60.f, 0.f}}},
 	// A rally point 20 m above the route: the climb to RTL_DESCEND_ALT above it on the way to the branch-off point.
@@ -1022,6 +1021,25 @@ TEST_F(RtlRouteTest, EstimateCountsOnlyTheRemainingSteps)
 	EXPECT_NEAR(follower.calc_rtl_time_estimate().time_estimate, expectedTime({{0.f, -30.f, 0.f}}), 0.1f);
 }
 
+TEST_F(RtlRouteTest, ShortcutEstimateCountsOnlyTheRemainingClimb)
+{
+	setParam("RTL_LAND_DELAY", 0.f);
+	setParam("RTL_DESCEND_ALT", 30.f);
+	RtlMissionSafePointFollow follower{&_navigator};
+	moveTo(101.f, 215.f, kRouteAlt);
+	start(follower, loadRoute(squareMission(), {rallyPoint(100.f, 230.f, kRouteAlt + 20.f)}, 3));
+	ASSERT_EQ(FollowerPeer::workItem(follower), WorkItemType::WORK_ITEM_TYPE_CLIMB);
+
+	moveTo(101.f, 215.f, kRouteAlt + 20.f);
+	follower.run(true);
+	EXPECT_NEAR(follower.calc_rtl_time_estimate().time_estimate,
+	expectedTime({{0.f, 30.f, 0.f}, {15.03f, 0.f, 0.f}, {0.f, -30.f, 0.f}}), 0.1f);
+
+	reachStep(follower);
+	ASSERT_EQ(FollowerPeer::workItem(follower), WorkItemType::WORK_ITEM_TYPE_MOVE_TO_LAND);
+	EXPECT_NEAR(follower.calc_rtl_time_estimate().time_estimate, expectedTime({{15.03f, 0.f, 0.f}, {0.f, -30.f, 0.f}}), 0.1f);
+}
+
 // WHY: Return waits RTL_DESCEND_ALT above a rally point. A rally point it cannot wait above inside the fence ceiling is
 // not a goal.
 // WHAT: a rally point 50 m above Home under a 70 m ceiling: used with RTL_DESCEND_ALT 10 m, not with 30 m.
@@ -1041,6 +1059,29 @@ TEST_F(RtlRouteTest, RallyPointNeedsRoomBelowTheFenceCeiling)
 		ASSERT_TRUE(follower.plan().valid());
 		EXPECT_EQ(follower.plan().goal_type == mission_route::GoalType::kSafePoint, descend_alt < 20.f);
 	}
+}
+
+TEST_F(RtlRouteTest, AboveLegFlightRespectsTheFenceCeiling)
+{
+	setParam("GF_MAX_VER_DIST", 70.f);
+	setParam("RTL_LAND_DELAY", 0.f);
+	_navigator.updateParams();
+	const mission_s mission = loadRoute(squareMission(), {rallyPoint(100.f, 230.f)}, 3);
+	RtlMissionSafePointFollow follower{&_navigator};
+
+	// The leg is 60 m above Home and the fence ceiling is 70 m above Home.
+	moveTo(101.f, 215.f, kHomeAlt + 65.f);
+	start(follower, mission);
+	expectStep({Step::MoveToLand, 100.f, 230.f, kHomeAlt + 65.f, 3, false}, follower);
+
+	moveTo(101.f, 215.f, kHomeAlt + 75.f);
+	start(follower, mission);
+	expectStep({Step::Join, 101.f, 200.f, kRouteAlt, 3, false}, follower);
+
+	// Already over the rally point, Return can descend directly back inside the fence.
+	moveTo(100.f, 230.f, kHomeAlt + 75.f);
+	start(follower, mission);
+	expectStep({Step::Land, 100.f, 230.f, kHomeAlt, 3, false}, follower);
 }
 
 // WHY: Home is a goal only with a valid Home position.
@@ -2402,6 +2443,31 @@ TEST_F(RtlRouteReturnTest, ResumeAfterAPauseJoinsTheRouteAgain)
 	_rtl.run(true);
 
 	expectStep({Step::Join, 200.f, 120.f, kRouteAlt, 2, false}, _rtl.follower());
+}
+
+TEST_F(RtlRouteReturnTest, ResumeAboveTheRallyLegFliesLevelUntilAboveTheRallyPoint)
+{
+	setParam("RTL_LAND_DELAY", 5.f);
+	setParam("RTL_DESCEND_ALT", 30.f);
+	moveTo(180.f, 190.f, kRouteAlt);
+	loadRoute(squareMission(), {rallyPoint(100.f, 230.f)}, 3);
+	_rtl.run(true);
+	reachStep();
+	ASSERT_EQ(FollowerPeer::workItem(_rtl.follower()), WorkItemType::WORK_ITEM_TYPE_BRANCH_OFF);
+	reachStep();
+	expectStep({Step::MoveToLand, 100.f, 230.f, kRouteAlt, 3, false}, _rtl.follower());
+
+	// Hold halfway along the final leg and use GoTo to climb 20 m before selecting Return again.
+	moveTo(101.f, 215.f, kRouteAlt);
+	_rtl.run(false);
+	moveTo(101.f, 215.f, kRouteAlt + 20.f);
+	_rtl.run(true);
+
+	expectStep({Step::MoveToLand, 100.f, 230.f, kRouteAlt + 20.f, 3, false}, _rtl.follower());
+	const float remaining_s = expectedTime({{15.03f, 0.f, 0.f}, {0.f, -50.f, 5.f}, {0.f, -30.f, 0.f}});
+	EXPECT_NEAR(_rtl.follower().calc_rtl_time_estimate().time_estimate, remaining_s, 0.1f);
+	reachStep();
+	expectStep({Step::Wait, 100.f, 230.f, kHomeAlt + 30.f, 3, false}, _rtl.follower(), 5.f);
 }
 
 // WHY: a pause ends the wait. Return plans again from above the goal when it continues (a documented limit).
