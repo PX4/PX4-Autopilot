@@ -114,7 +114,7 @@ static inline mission_item_s makePositionItem(double lat, double lon, float alt,
 	item.lon = lon;
 	item.altitude = alt;
 	item.nav_cmd = nav_cmd;
-	item.frame = NAV_FRAME_GLOBAL;
+	item.frame = navigator_mission_item_s::FRAME_GLOBAL;
 	item.autocontinue = true;
 	return item;
 }
@@ -181,14 +181,15 @@ static inline mission_item_s makeVtolTransitionItem(uint8_t target_state)
 }
 
 static inline mission_item_s makeSafePointFromOffset(double base_lat, double base_lon,
-		float north_m, float east_m, float alt, uint8_t frame = NAV_FRAME_GLOBAL)
+		float north_m, float east_m, float alt, uint8_t frame = navigator_mission_item_s::FRAME_GLOBAL)
 {
 	mission_item_s item = makePositionItemFromOffset(base_lat, base_lon, north_m, east_m, alt, NAV_CMD_RALLY_POINT);
 	item.frame = frame;
 	return item;
 }
 
-static inline mission_item_s makeSafePointAbsolute(double lat, double lon, float alt, uint8_t frame = NAV_FRAME_GLOBAL)
+static inline mission_item_s makeSafePointAbsolute(double lat, double lon, float alt,
+		uint8_t frame = navigator_mission_item_s::FRAME_GLOBAL)
 {
 	mission_item_s item = makePositionItem(lat, lon, alt, NAV_CMD_RALLY_POINT);
 	item.frame = frame;

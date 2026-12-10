@@ -46,6 +46,8 @@
 #include <stdint.h>
 #include <stdbool.h>
 
+#include <uORB/topics/navigator_mission_item.h>
+
 /* compatible to mavlink MAV_CMD */
 enum NAV_CMD {
 	NAV_CMD_IDLE = 0,
@@ -104,22 +106,6 @@ enum NAV_CMD {
 enum ORIGIN {
 	ORIGIN_MAVLINK = 0,
 	ORIGIN_ONBOARD
-};
-
-/* compatible to mavlink MAV_FRAME */
-enum NAV_FRAME {
-	NAV_FRAME_GLOBAL = 0,
-	NAV_FRAME_LOCAL_NED = 1,
-	NAV_FRAME_MISSION = 2,
-	NAV_FRAME_GLOBAL_RELATIVE_ALT = 3,
-	NAV_FRAME_LOCAL_ENU = 4,
-	NAV_FRAME_GLOBAL_INT = 5,
-	NAV_FRAME_GLOBAL_RELATIVE_ALT_INT = 6,
-	NAV_FRAME_LOCAL_OFFSET_NED = 7,
-	NAV_FRAME_BODY_NED = 8,
-	NAV_FRAME_BODY_OFFSET_NED = 9,
-	NAV_FRAME_GLOBAL_TERRAIN_ALT = 10,
-	NAV_FRAME_GLOBAL_TERRAIN_ALT_INT = 11
 };
 
 #if (__GNUC__ >= 5) || __clang__
@@ -196,7 +182,8 @@ struct mission_item_s {
 inline bool mission_item_altitude_is_relative(const mission_item_s &item)
 {
 	// MAV_FRAME_GLOBAL_RELATIVE_ALT_INT is a deprecated MAVLink synonym, still stored as uploaded
-	return item.frame == NAV_FRAME_GLOBAL_RELATIVE_ALT || item.frame == NAV_FRAME_GLOBAL_RELATIVE_ALT_INT;
+	return item.frame == navigator_mission_item_s::FRAME_GLOBAL_RELATIVE_ALT
+	       || item.frame == navigator_mission_item_s::FRAME_GLOBAL_RELATIVE_ALT_INT;
 }
 
 /**

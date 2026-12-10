@@ -136,7 +136,7 @@ TEST_F(FeasibilityCheckerTest, mission_item_validity)
 	checker.reset();
 	checker.publishInvalidHome();
 	mission_item.nav_cmd = NAV_CMD_TAKEOFF;
-	mission_item.frame = NAV_FRAME_GLOBAL_RELATIVE_ALT;
+	mission_item.frame = navigator_mission_item_s::FRAME_GLOBAL_RELATIVE_ALT;
 	ret = checker.processNextItem(mission_item, 0, 5);
 
 	// home alt is not valid but we have a relative mission item, should fail immediately
@@ -210,7 +210,7 @@ TEST_F(FeasibilityCheckerTest, do_jump_requires_earlier_target)
 TEST_F(FeasibilityCheckerTest, relative_altitude_int_frame_requires_home)
 {
 	// the deprecated _INT synonym is stored as uploaded and is relative to home as well
-	for (const uint8_t frame : {NAV_FRAME_GLOBAL_RELATIVE_ALT, NAV_FRAME_GLOBAL_RELATIVE_ALT_INT}) {
+	for (const uint8_t frame : {navigator_mission_item_s::FRAME_GLOBAL_RELATIVE_ALT, navigator_mission_item_s::FRAME_GLOBAL_RELATIVE_ALT_INT}) {
 		TestFeasibilityChecker checker;
 		checker.publishLanded(true);
 		checker.publishInvalidHome();
@@ -278,7 +278,7 @@ TEST_F(FeasibilityCheckerTest, check_below_home)
 	mission_item_s mission_item = {};
 	mission_item.nav_cmd = NAV_CMD_WAYPOINT;
 	mission_item.altitude = 50;
-	mission_item.frame = NAV_FRAME_GLOBAL_RELATIVE_ALT;
+	mission_item.frame = navigator_mission_item_s::FRAME_GLOBAL_RELATIVE_ALT;
 
 	checker.processNextItem(mission_item, 0, 1);
 
@@ -303,7 +303,7 @@ TEST_F(FeasibilityCheckerTest, check_takeoff)
 	mission_item_s mission_item = {};
 	mission_item.nav_cmd = NAV_CMD_TAKEOFF;
 	mission_item.altitude = -5.0f;
-	mission_item.frame = NAV_FRAME_GLOBAL_RELATIVE_ALT;
+	mission_item.frame = navigator_mission_item_s::FRAME_GLOBAL_RELATIVE_ALT;
 
 	checker.processNextItem(mission_item, 0, 1);
 
@@ -347,7 +347,7 @@ TEST_F(FeasibilityCheckerTest, fixed_wing_land_approach)
 	mission_item_s mission_item = {};
 	mission_item.nav_cmd = NAV_CMD_WAYPOINT;
 	mission_item.altitude = 50;
-	mission_item.frame = NAV_FRAME_GLOBAL_RELATIVE_ALT;
+	mission_item.frame = navigator_mission_item_s::FRAME_GLOBAL_RELATIVE_ALT;
 
 	checker.processNextItem(mission_item, 0, 2);
 
@@ -484,7 +484,7 @@ TEST_F(FeasibilityCheckerTest, fixed_wing_landing)
 	checker.publishVehicleType(vehicle_status_s::VEHICLE_TYPE_FIXED_WING);
 	mission_item.nav_cmd = NAV_CMD_WAYPOINT;
 	mission_item.altitude = 10;
-	mission_item.frame = NAV_FRAME_GLOBAL_RELATIVE_ALT;
+	mission_item.frame = navigator_mission_item_s::FRAME_GLOBAL_RELATIVE_ALT;
 	checker.processNextItem(mission_item, 0, 3);
 
 	mission_item.nav_cmd = NAV_CMD_LAND;
