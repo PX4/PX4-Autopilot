@@ -626,14 +626,9 @@ RouteShortcut shortcutOnBranchOffSegment(const RtlRouteRequest &request, const R
 		return RouteShortcut::kNone;
 	}
 
-	if (climb_m > request.altitude_acceptance_radius_m) {
-		// The initial climb targets the final leg's already checked altitude, as on a branch-in.
-		// planRtlRoute() still checks the horizontal path from the vehicle to the goal.
-		return RouteShortcut::kClimbThenDirect;
-	}
-
-	// Horizontal flight starts at the vehicle's altitude. The planned leg altitude has already been checked.
-	return request.vehicle_altitude_within_geofence ? RouteShortcut::kDirectToLegAltitude : RouteShortcut::kNone;
+	// Both approaches target the checked leg altitude. planRtlRoute() checks the path from the vehicle to the goal.
+	return climb_m > request.altitude_acceptance_radius_m
+	       ? RouteShortcut::kClimbThenDirect : RouteShortcut::kDirectToLegAltitude;
 }
 
 RouteShortcut shortcutToSelectedGoal(const RtlRouteRequest &request, const RtlRoutePlan &plan)

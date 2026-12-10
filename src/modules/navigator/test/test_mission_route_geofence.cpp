@@ -211,6 +211,30 @@ TEST_F(MissionRouteGeofenceTest, DirectShortcutMustClearTheFenceIndependently)
 	EXPECT_TRUE(clear);
 }
 
+TEST_F(MissionRouteGeofenceTest, FinalLegShortcutFromBelowTheFloorStillChecksPolygons)
+{
+	// The final leg runs due east from (300, 0) to the rally at (300, 100).
+	// A small exclusion beside that leg blocks the shortcut from 8 m north of it.
+	ASSERT_TRUE(loadFence(polygon(false, {{303.f, 64.f}, {306.f, 64.f}, {306.f, 67.f}, {303.f, 67.f}})));
+	GeofenceTestPeer::setAltitudeBand(_fence, kAltitude - 5.f, kAltitude + 20.f);
+	const auto provider = makeRouteProvider({routeItem(0.f, 0.f), routeItem(600.f, 0.f)}, {safePointItem(300.f, 100.f)});
+	const GeofencePathChecker checker{_fence};
+	MissionRoutePlanner planner{provider, &checker};
+	auto request = rtlRequest(routePosition(300.f, 40.f, kAltitude - 8.f), 1);
+	ASSERT_FALSE(_fence.isWithinAltitudeBand(request.vehicle_position.alt));
+	mission_route::RtlRoutePlan plan{};
+
+	ASSERT_EQ(planner.planRtlRoute(request, plan), mission_route::FailureReason::kNone);
+	ASSERT_EQ(plan.goal_type, mission_route::GoalType::kSafePoint);
+	EXPECT_EQ(plan.shortcut, mission_route::RouteShortcut::kDirectToLegAltitude);
+	EXPECT_FLOAT_EQ(plan.branch_off_position.alt, kAltitude);
+
+	request.vehicle_position = routePosition(308.f, 40.f, kAltitude - 8.f);
+	ASSERT_EQ(planner.planRtlRoute(request, plan), mission_route::FailureReason::kNone);
+	EXPECT_EQ(plan.goal_type, mission_route::GoalType::kSafePoint);
+	EXPECT_EQ(plan.shortcut, mission_route::RouteShortcut::kNone);
+}
+
 // The arrival is inside the altitude band, but the descent would cross the floor.
 TEST_F(MissionRouteGeofenceTest, SafePointBelowAltitudeBandKeepsNoCandidates)
 {

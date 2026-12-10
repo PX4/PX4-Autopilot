@@ -131,7 +131,6 @@ struct RtlRouteRequest : MissionResumeRequest {
 	float safe_point_arrival_height_m{0.f}; /**< The leg to a rally point is flown at least this high above it. */
 	float direct_goal_acceptance_radius_m{0.f};
 	float altitude_acceptance_radius_m{0.f};
-	bool vehicle_altitude_within_geofence{true}; /**< Whether the final-leg shortcut may start moving horizontally at this altitude. */
 	/** With home_altitude_amsl: Home, a goal only without a usable safe point. NAN without a Home position. */
 	double home_lat{static_cast<double>(NAN)};
 	double home_lon{static_cast<double>(NAN)};

@@ -70,7 +70,6 @@ void RtlMissionSafePointFollow::planRoute(const mission_s &mission)
 	}
 
 	const vehicle_global_position_s &global_position = *_navigator->get_global_position();
-	Geofence &geofence = _navigator->get_geofence();
 
 	mission_route::RtlRouteRequest request{};
 	request.vehicle_position = {global_position.lat, global_position.lon, global_position.alt};
@@ -81,8 +80,6 @@ void RtlMissionSafePointFollow::planRoute(const mission_s &mission)
 	request.acceptance_radius_m = _navigator->get_acceptance_radius();
 	request.direct_goal_acceptance_radius_m = _navigator->get_default_acceptance_radius();
 	request.altitude_acceptance_radius_m = _navigator->get_altitude_acceptance_radius();
-	request.vehicle_altitude_within_geofence = geofence.isBelowMaxAltitude(global_position.alt)
-			&& geofence.isWithinAltitudeBand(global_position.alt);
 	request.home_altitude_amsl = home_position.valid_alt ? home_position.alt : NAN;
 
 	if (home_position.valid_hpos) {
@@ -91,7 +88,7 @@ void RtlMissionSafePointFollow::planRoute(const mission_s &mission)
 	}
 
 	// A rally point or Home that the vehicle cannot reach or wait above inside the fence is not used.
-	const mission_route::GeofencePathChecker path_checker{geofence};
+	const mission_route::GeofencePathChecker path_checker{_navigator->get_geofence()};
 	const MissionRoutePlanner planner{_navigator->get_mission_route_cache(), &path_checker};
 	_plan_failure = planner.planRtlRoute(request, _plan);
 }

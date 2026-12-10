@@ -471,7 +471,7 @@ A blocked direct flight to the mission landing leaves Return [without a plan](#r
 
 Within [NAV_ACC_RAD](../advanced_config/parameter_reference.md#NAV_ACC_RAD) horizontally of the selected goal, the following rules take priority at any altitude.
 
-- At a rally point or Home, start the configured [wait or landing](#route-following-landing).
+- At a rally point or Home, start the configured [wait or landing](#route-following-landing) regardless of which mission item is next.
   For example, Return can land back at Home during the takeoff climb above it.
 - At a mission landing, start landing if the landing item is next on the planned route, as when resuming a descent after switching to Hold.
   If an earlier leg passes over the site, fly the remaining waypoints first.
@@ -483,10 +483,10 @@ Within [NAV_ACC_RAD](../advanced_config/parameter_reference.md#NAV_ACC_RAD) hori
 The final leg runs from the branch-off point to the rally point, or from the mission's first position item to Home.
 Outside the goal radius, a vehicle within `NAV_ACC_RAD` horizontally of that segment can aim directly for the point above the goal at the [planned leg altitude](#route-following-altitude).
 The approach uses the [Smart Mission Rejoin](#smart-mission-rejoin) altitude rules.
+These rules and the usual [horizontal geofence checks](#geofence-checks) also apply above the geofence ceiling or below its floor.
 
 - More than [NAV_MC_ALT_RAD](../advanced_config/parameter_reference.md#NAV_MC_ALT_RAD) below the target, climb in place until within tolerance, then gain the remaining height on the way.
 - Otherwise, fly towards the target immediately, climbing, descending or flying level as needed.
-  The starting altitude must be within the geofence limits for this immediate approach.
 
 For example, `TAKEOFF` is 200 m from Home and 50 m above it, and `NAV_MC_ALT_RAD` is 20 m.
 Halfway Home, the pilot switches to Hold, changes altitude with GoTo and selects Return again with Home still the goal.

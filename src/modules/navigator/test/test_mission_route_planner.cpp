@@ -1079,20 +1079,16 @@ TEST_F(MissionRoutePlannerTest, ShortcutToHomeUsesTheFinalLeg)
 		const char *vehicle;
 		float north_m;
 		float alt;
-		bool altitude_within_geofence;
 		RouteShortcut expected;
 	} cases[] {
-		{"climbing above Home", 2.f, kAlt - 90.f, true, RouteShortcut::kDirect},
-		{"near Home and 19 m below the leg", 2.f, kAlt - 19.f, true, RouteShortcut::kDirect},
-		{"near Home and 30 m above the leg", 2.f, kAlt + 30.f, true, RouteShortcut::kDirect},
-		{"on the leg to Home", 150.f, kAlt, true, RouteShortcut::kDirectToLegAltitude},
-		{"19 m below the leg", 150.f, kAlt - 19.f, true, RouteShortcut::kDirectToLegAltitude},
-		{"20 m below the leg", 150.f, kAlt - 20.f, true, RouteShortcut::kDirectToLegAltitude},
-		{"21 m below the leg", 150.f, kAlt - 21.f, true, RouteShortcut::kClimbThenDirect},
-		{"inside the altitude band but below the geofence floor", 150.f, kAlt - 19.f, false, RouteShortcut::kNone},
-		{"30 m above the leg", 150.f, kAlt + 30.f, true, RouteShortcut::kDirectToLegAltitude},
-		{"above the leg and the geofence ceiling", 150.f, kAlt + 30.f, false, RouteShortcut::kNone},
-		{"inside the altitude band but above the ceiling", 150.f, kAlt + 2.f, false, RouteShortcut::kNone},
+		{"climbing above Home", 2.f, kAlt - 90.f, RouteShortcut::kDirect},
+		{"near Home and 19 m below the leg", 2.f, kAlt - 19.f, RouteShortcut::kDirect},
+		{"near Home and 30 m above the leg", 2.f, kAlt + 30.f, RouteShortcut::kDirect},
+		{"on the leg to Home", 150.f, kAlt, RouteShortcut::kDirectToLegAltitude},
+		{"19 m below the leg", 150.f, kAlt - 19.f, RouteShortcut::kDirectToLegAltitude},
+		{"20 m below the leg", 150.f, kAlt - 20.f, RouteShortcut::kDirectToLegAltitude},
+		{"21 m below the leg", 150.f, kAlt - 21.f, RouteShortcut::kClimbThenDirect},
+		{"30 m above the leg", 150.f, kAlt + 30.f, RouteShortcut::kDirectToLegAltitude},
 	};
 
 	for (const auto &c : cases) {
@@ -1101,7 +1097,6 @@ TEST_F(MissionRoutePlannerTest, ShortcutToHomeUsesTheFinalLeg)
 				0.f, c.alt), 0);
 		setHome(request, 0.f, 0.f, kAlt - 100.f);
 		request.altitude_acceptance_radius_m = 20.f;
-		request.vehicle_altitude_within_geofence = c.altitude_within_geofence;
 		mission_route::RtlRoutePlan plan{};
 
 		checker.path_clear = true;
