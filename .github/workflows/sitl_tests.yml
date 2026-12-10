@@ -147,6 +147,8 @@ jobs:
       - name: Generate Coverage Report
         if: matrix.config.build_type == 'Coverage'
         run: |
+            # lcov is several times slower with the pure Perl JSON module it falls back to
+            apt-get update && apt-get install -y --no-install-recommends libjson-xs-perl
             mkdir -p coverage
             lcov --directory build/px4_sitl_default --base-directory build/px4_sitl_default --gcov-tool gcov --capture -o coverage/lcov.info --ignore-errors negative
 

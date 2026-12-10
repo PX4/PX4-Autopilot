@@ -90,6 +90,7 @@ sudo DEBIAN_FRONTEND=noninteractive apt-get -y --quiet --no-install-recommends i
 	git \
 	lcov \
 	libgeotiff-dev \
+	libjson-xs-perl \
 	libproj-dev \
 	libssl-dev \
 	libtiff-dev \

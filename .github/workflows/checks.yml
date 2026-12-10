@@ -130,6 +130,10 @@ jobs:
           cache-key-prefix: ccache-unittests-coverage
           max-size: 600M
 
+      # lcov is several times slower with the pure Perl JSON module it falls back to
+      - name: Install the fast JSON module for lcov
+        run: apt-get update && apt-get install -y --no-install-recommends libjson-xs-perl
+
       - name: Build and run unit tests with coverage
         env:
           PX4_SBOM_DISABLE: 1
