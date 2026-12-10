@@ -130,14 +130,16 @@ void MecanumManualMode::stab()
 	surface_vehicle_thrust_setpoint.y = sticks.lateral;
 	_surface_vehicle_thrust_setpoint_pub.publish(surface_vehicle_thrust_setpoint);
 
-	if (fabsf(sticks.yaw) > FLT_EPSILON) {
+	const float yaw_stick = math::deadzone(sticks.yaw, _param_ro_yaw_stick_dz.get());
+
+	if (fabsf(yaw_stick) > FLT_EPSILON) {
 		_stab_yaw_setpoint = NAN;
 
 		// Rate control
 		surface_vehicle_rate_setpoint_s surface_vehicle_rate_setpoint{};
 		surface_vehicle_rate_setpoint.timestamp = hrt_absolute_time();
-		surface_vehicle_rate_setpoint.yaw_rate_setpoint = _max_yaw_rate * math::superexpo<float>(math::deadzone(
-					sticks.yaw, _param_ro_yaw_stick_dz.get()), _param_ro_yaw_expo.get(), _param_ro_yaw_supexpo.get());
+		surface_vehicle_rate_setpoint.yaw_rate_setpoint = _max_yaw_rate * math::superexpo<float>(yaw_stick, _param_ro_yaw_expo.get(),
+				_param_ro_yaw_supexpo.get());
 		_surface_vehicle_rate_setpoint_pub.publish(surface_vehicle_rate_setpoint);
 
 		// Set uncontrolled setpoint invalid
@@ -185,7 +187,9 @@ void MecanumManualMode::position()
 				    -1.f, 1.f, -_param_ro_speed_lim.get(), _param_ro_speed_lim.get());
 	velocity_setpoint_body(2) = 0.f;
 
-	if (fabsf(sticks.yaw) > FLT_EPSILON || velocity_setpoint_body.norm() < FLT_EPSILON) {
+	const float yaw_stick = math::deadzone(sticks.yaw, _param_ro_yaw_stick_dz.get());
+
+	if (fabsf(yaw_stick) > FLT_EPSILON || velocity_setpoint_body.norm() < FLT_EPSILON) {
 		_pos_ctl_yaw_setpoint = NAN;
 
 		// Speed control
@@ -198,8 +202,8 @@ void MecanumManualMode::position()
 		// Rate control
 		surface_vehicle_rate_setpoint_s surface_vehicle_rate_setpoint{};
 		surface_vehicle_rate_setpoint.timestamp = hrt_absolute_time();
-		surface_vehicle_rate_setpoint.yaw_rate_setpoint = _max_yaw_rate * math::superexpo<float>(math::deadzone(
-					sticks.yaw, _param_ro_yaw_stick_dz.get()), _param_ro_yaw_expo.get(), _param_ro_yaw_supexpo.get());
+		surface_vehicle_rate_setpoint.yaw_rate_setpoint = _max_yaw_rate * math::superexpo<float>(yaw_stick, _param_ro_yaw_expo.get(),
+				_param_ro_yaw_supexpo.get());
 		_surface_vehicle_rate_setpoint_pub.publish(surface_vehicle_rate_setpoint);
 
 		// Set uncontrolled setpoints invalid
