@@ -263,22 +263,4 @@ const char *failureReasonString(FailureReason failure_reason)
 	}
 }
 
-const char *goalTypeString(GoalType goal_type)
-{
-	switch (goal_type) {
-	case GoalType::kSafePoint:
-		return "safe_point";
-
-	case GoalType::kMissionLand:
-		return "mission_land";
-
-	case GoalType::kHome:
-		return "home";
-
-	case GoalType::kNone:
-	default:
-		return "none";
-	}
-}
-
 } // namespace mission_route

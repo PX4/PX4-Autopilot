@@ -584,6 +584,7 @@ TEST_P(RtlRouteStepTest, FliesTheStepsToTheGoal)
 	// Touchdown completes Return, with nothing left to estimate.
 	EXPECT_EQ(FollowerPeer::missionItem(follower).nav_cmd, NAV_CMD_IDLE);
 	EXPECT_FALSE(follower.calc_rtl_time_estimate().valid);
+	EXPECT_EQ(_navigator.get_mission_result()->finished, follower.plan().goal_type == mission_route::GoalType::kMissionLand);
 	ASSERT_TRUE(mode_completed_sub.update());
 	EXPECT_EQ(mode_completed_sub.get().nav_state, vehicle_status_s::NAVIGATION_STATE_AUTO_RTL);
 }
@@ -2046,6 +2047,8 @@ TEST_P(RtlRouteLandingUploadTest, TouchdownPreservesTheReplacementMission)
 	_rtl.run(true);
 	ASSERT_TRUE(_rtl.follower().isDescending());
 	ASSERT_TRUE(_navigator.get_precland()->is_activated());
+	const rtl_time_estimate_s before_upload = _rtl.follower().calc_rtl_time_estimate();
+	ASSERT_TRUE(before_upload.valid);
 
 	// A MAVLink upload starts its own cursor, including when its checksum matches the completed landing's mission.
 	const bool same_items = GetParam();
@@ -2055,6 +2058,9 @@ TEST_P(RtlRouteLandingUploadTest, TouchdownPreservesTheReplacementMission)
 	}
 
 	const mission_s mission = loadRoute(items, {}, 0, same_items ? 31 : 32, DM_KEY_WAYPOINTS_OFFBOARD_1);
+	const rtl_time_estimate_s after_upload = _rtl.follower().calc_rtl_time_estimate();
+	EXPECT_TRUE(after_upload.valid);
+	EXPECT_FLOAT_EQ(after_upload.time_estimate, before_upload.time_estimate);
 	mission_result_s &result = *_navigator.get_mission_result();
 	result.seq_reached = -1;
 	reachStep();
@@ -2067,6 +2073,25 @@ TEST_P(RtlRouteLandingUploadTest, TouchdownPreservesTheReplacementMission)
 }
 
 INSTANTIATE_TEST_SUITE_P(DifferentAndIdenticalContents, RtlRouteLandingUploadTest, ::testing::Bool());
+
+TEST_F(RtlRouteReturnTest, MovingHomeDuringTheFinalDescentKeepsTheOriginalLandingSite)
+{
+	setParam("RTL_LAND_DELAY", 0.f);
+	moveTo(0.f, 0.f, kHomeAlt + 10.f);
+	const mission_s mission = loadRoute(squareMission(), {}, 0);
+	_rtl.run(true);
+	ASSERT_EQ(_rtl.follower().plan().goal_type, mission_route::GoalType::kHome);
+	ASSERT_TRUE(_rtl.follower().isDescending());
+	const position_setpoint_s landing = currentSetpoint();
+
+	publishHomePosition(makePositionFromOffset(kBaseLat, kBaseLon, 0.f, -100.f, kHomeAlt));
+	_rtl.run(true);
+
+	EXPECT_FALSE(_rtl.follower().plannedOn(mission));
+	EXPECT_TRUE(_rtl.follower().isDescending());
+	EXPECT_DOUBLE_EQ(currentSetpoint().lat, landing.lat);
+	EXPECT_DOUBLE_EQ(currentSetpoint().lon, landing.lon);
+}
 
 // WHY: a Return that has its route keeps it. Replanning it every 2 s would start each time with a new join.
 // WHAT: without an upload, the retry interval passing does not restart the route; it publishes the route status again.
@@ -2277,6 +2302,7 @@ TEST_P(RtlRouteGroundTest, IdleOnTheGroundStaysThere)
 
 	// THEN: idle, Return completed once, without a message
 	ASSERT_EQ(FollowerPeer::missionItem(_rtl.follower()).nav_cmd, NAV_CMD_IDLE);
+	EXPECT_FALSE(_navigator.get_mission_result()->finished);
 	ASSERT_TRUE(mode_completed_sub.update());
 	EXPECT_EQ(mode_completed_sub.get().nav_state, vehicle_status_s::NAVIGATION_STATE_AUTO_RTL);
 	EXPECT_FALSE(refuse_events.sent(events::ID("mission_not_valid_refuse")));
@@ -2417,7 +2443,7 @@ struct VehicleCase {
 
 class RtlRouteVehicleTest : public RtlRouteReturnTest, public ::testing::WithParamInterface<VehicleCase> {};
 
-// WHY: the route Return is for multicopters only. Other vehicles keep the selection of main for an unknown type.
+// WHY: route-following Return is for multicopters only. Other vehicles use the type 0 destination rules.
 // WHAT: RTL_TYPE 7 selects as RTL_TYPE 0: here the closer rally point, flown directly.
 TEST_P(RtlRouteVehicleTest, OtherVehiclesReturnAsWithType0)
 {

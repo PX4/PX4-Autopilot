@@ -67,9 +67,7 @@ static constexpr int RTL_TYPE_DIRECT_WITH_MISSION_LAND = 3;
 static constexpr int RTL_TYPE_MISSION_FAST_OR_REVERSE = 4;
 static constexpr int RTL_TYPE_SAFE_POINT_DIRECT = 5;
 static constexpr int RTL_TYPE_HOME_OR_SAFE_POINT_DIRECT = 6;
-#if CONFIG_NAVIGATOR_FULL_MISSION_CACHE_SIZE > 0
 static constexpr int RTL_TYPE_ROUTE_SAFE_POINT = 7;
-#endif // CONFIG_NAVIGATOR_FULL_MISSION_CACHE_SIZE
 
 
 RTL::RTL(Navigator *navigator) :
@@ -254,12 +252,17 @@ RTL::ReturnSelection RTL::selectReturn()
 		selectHomeIfReachable(selection);
 		break;
 
-#if CONFIG_NAVIGATOR_FULL_MISSION_CACHE_SIZE > 0
-
 	case RTL_TYPE_ROUTE_SAFE_POINT:
-		selectRoute(selection);
-		break;
+#if CONFIG_NAVIGATOR_FULL_MISSION_CACHE_SIZE > 0
+		if (!_vehicle_status_sub.get().is_vtol
+		    && _vehicle_status_sub.get().vehicle_type == vehicle_status_s::VEHICLE_TYPE_ROTARY_WING) {
+			selectRoute(selection);
+			break;
+		}
+
 #endif // CONFIG_NAVIGATOR_FULL_MISSION_CACHE_SIZE
+		selectClosest(RTL_TYPE_CLOSEST_HOME_OR_SAFE_POINT, selection);
+		break;
 
 	default:
 		// 0, 1 and 3, and any other value

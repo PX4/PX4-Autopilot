@@ -57,10 +57,26 @@ void RallyPointChecks::checkAndReport(const Context &context, Report &reporter)
 
 #endif // CONFIG_NAVIGATOR_FULL_MISSION_CACHE_SIZE
 
+		if (!context.isArmed() && _param_com_arm_rtl_req.get()) {
+			/* EVENT
+			 * @description
+			 * Choose a supported <param>RTL_TYPE</param> or set <param>COM_ARM_RTL_REQ</param> to 0 to allow
+			 * arming with direct Return.
+			 */
+			reporter.armingCheckFailure(NavModes::All, health_component_t::system, events::ID("check_rtl_type_7_required"),
+						    events::Log::Error, "RTL_TYPE 7 requires a multicopter with route cache");
+
+			if (reporter.mavlink_log_pub()) {
+				mavlink_log_critical(reporter.mavlink_log_pub(), "Preflight Fail: RTL_TYPE 7 unavailable\t");
+			}
+
+			return;
+		}
+
 		/* EVENT
 		 * @description
 		 * The Return along the mission route needs a multicopter and firmware built with the mission route cache.
-		 * Return flies directly to its destination. A VTOL requiring a landing approach may use the mission landing.
+		 * Return uses the destinations and flight path of <param>RTL_TYPE</param> 0.
 		 */
 		reporter.armingCheckFailure(NavModes::None, health_component_t::system, events::ID("check_rtl_type_7_unavailable"),
 					    events::Log::Warning, "RTL_TYPE 7 unavailable, using direct Return");

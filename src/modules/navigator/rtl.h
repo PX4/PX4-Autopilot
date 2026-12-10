@@ -211,7 +211,7 @@ private:
 	void runExecutors();
 
 #if CONFIG_NAVIGATOR_FULL_MISSION_CACHE_SIZE > 0
-	/** RTL_TYPE 7: a multicopter follows the mission route, other vehicles return as for type 0. */
+	/** RTL_TYPE 7 on a multicopter with the mission route cache. */
 	void selectRoute(ReturnSelection &selection);
 
 	/**

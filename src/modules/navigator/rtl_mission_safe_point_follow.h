@@ -90,15 +90,12 @@ private:
 	void setActiveMissionItems() override;
 	void onMissionItemReached() override;
 
-	/**
-	 * Go idle on the ground and report Return complete. The mission is marked finished when Return starts on the
-	 * ground, as the mission-based Return types do, or lands on the mission that is still uploaded.
-	 */
+	/** Report Return complete. Only touchdown at the uploaded mission landing also finishes the mission. */
 	void completeLandedReturn(bool mark_mission_finished);
 
 	bool matchesMissionSource(const mission_s &mission) const;
 
-	/** RTL hands over the mission when it plans: an upload does not change the route being flown. */
+	/** RTL supplies the mission when it replans, including after an upload. */
 	void updateMavlinkMission() override {}
 
 	/** Read the planned mission from the route cache. Once it is replaced, its items no longer load. */

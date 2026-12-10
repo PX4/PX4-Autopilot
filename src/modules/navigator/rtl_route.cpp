@@ -50,14 +50,6 @@
 
 void RTL::selectRoute(ReturnSelection &selection)
 {
-	const vehicle_status_s &vehicle_status = _vehicle_status_sub.get();
-
-	// Multicopters only. A VTOL reports ROTARY_WING in hover and in both transitions.
-	if (vehicle_status.is_vtol || (vehicle_status.vehicle_type != vehicle_status_s::VEHICLE_TYPE_ROTARY_WING)) {
-		selectClosest(_param_rtl_type.get(), selection);
-		return;
-	}
-
 	// The follower plans its own route. Only if it cannot be created, Return holds here as RTL_TYPE 5 does
 	// without a rally point.
 	selection.executor = RtlType::RTL_MISSION_SAFE_POINT_FOLLOW;

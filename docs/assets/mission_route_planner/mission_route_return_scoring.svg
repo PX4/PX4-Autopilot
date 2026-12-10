@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="820" height="205" viewBox="0 0 820 205" font-family="Roboto, Helvetica, Arial, sans-serif" role="img" aria-labelledby="title desc">
+<title id="title">Scoring two branch-off candidates</title>
+<desc id="desc">For the same rally point, A costs 60 m along the route plus 40 m off the route. B costs 480 m along the route plus 20 m off it. A wins with 100 m.</desc>
+<defs>
+  <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="3.2" markerHeight="3.2" orient="auto">
+    <path d="M0 0 L10 5 L0 10 Z" fill="#1a73e8"/>
+  </marker>
+</defs>
+<rect x="0.5" y="0.5" width="819" height="204" rx="8" fill="white" stroke="#dadce0"/>
+<path d="M410 16 V193" fill="none" stroke="#e8eaed" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<g transform="translate(0 0)">
+<path d="M35 56 H341 V116 H35" fill="none" stroke="#9aa0a6" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M101 56 H161 V96" fill="none" stroke="#1a73e8" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M113 56 H143" fill="none" stroke="#1a73e8" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow)"/>
+<path d="M161 65 V80" fill="none" stroke="#1a73e8" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow)"/>
+<circle cx="101" cy="56" r="6.5" fill="#1e8e3e" stroke="white" stroke-width="2"/>
+<text x="92" y="40" font-size="14" fill="#1e8e3e" text-anchor="middle" font-weight="bold">Branch-in</text>
+<circle cx="161" cy="56" r="6.5" fill="#1e8e3e" stroke="white" stroke-width="2"/>
+<text x="165" y="40" font-size="15" fill="#1e8e3e" text-anchor="middle" font-weight="bold">A</text>
+<circle cx="161" cy="96" r="11" fill="white" stroke="#202124" stroke-width="2"/>
+<text x="161" y="100.5" font-size="13" fill="#202124" text-anchor="middle" font-weight="bold">R</text>
+<text x="24" y="177" font-size="19" fill="#1a73e8" text-anchor="start" font-weight="bold">60 + 40 = 100 m</text>
+<text x="185" y="177" font-size="15" fill="#1a73e8" text-anchor="start" font-weight="bold">Selected</text>
+</g>
+<g transform="translate(410 0)">
+<path d="M35 56 H341 V116 H35" fill="none" stroke="#9aa0a6" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M101 56 H341 V116 H161 V96" fill="none" stroke="#1a73e8" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M165 56 H228" fill="none" stroke="#1a73e8" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow)"/>
+<path d="M341 72 V95" fill="none" stroke="#1a73e8" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow)"/>
+<path d="M265 116 H220" fill="none" stroke="#1a73e8" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow)"/>
+<circle cx="101" cy="56" r="6.5" fill="#1e8e3e" stroke="white" stroke-width="2"/>
+<text x="92" y="40" font-size="14" fill="#1e8e3e" text-anchor="middle" font-weight="bold">Branch-in</text>
+<circle cx="161" cy="116" r="6.5" fill="#1e8e3e" stroke="white" stroke-width="2"/>
+<text x="165" y="140" font-size="15" fill="#1e8e3e" text-anchor="middle" font-weight="bold">B</text>
+<circle cx="161" cy="96" r="11" fill="white" stroke="#202124" stroke-width="2"/>
+<text x="161" y="100.5" font-size="13" fill="#202124" text-anchor="middle" font-weight="bold">R</text>
+<text x="24" y="177" font-size="19" fill="#5f6368" text-anchor="start" font-weight="bold">480 + 20 = 500 m</text>
+</g>
+</svg>
