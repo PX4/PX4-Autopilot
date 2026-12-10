@@ -313,7 +313,7 @@ protected:
 		     }) {
 			mission_fence_point_s point{};
 			point.nav_cmd = NAV_CMD_FENCE_POLYGON_VERTEX_INCLUSION;
-			point.frame = NAV_FRAME_GLOBAL;
+			point.frame = navigator_mission_item_s::FRAME_GLOBAL;
 			point.lat = vertex(0);
 			point.lon = vertex(1);
 			point.vertex_count = 4;

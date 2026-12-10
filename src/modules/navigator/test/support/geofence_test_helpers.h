@@ -155,7 +155,7 @@ protected:
 			const auto coordinate = position(vertex(0), vertex(1));
 			mission_fence_point_s point{};
 			point.nav_cmd = inclusion ? NAV_CMD_FENCE_POLYGON_VERTEX_INCLUSION : NAV_CMD_FENCE_POLYGON_VERTEX_EXCLUSION;
-			point.frame = NAV_FRAME_GLOBAL;
+			point.frame = navigator_mission_item_s::FRAME_GLOBAL;
 			point.lat = coordinate(0);
 			point.lon = coordinate(1);
 			point.vertex_count = static_cast<uint16_t>(vertices.size());
@@ -176,7 +176,7 @@ protected:
 		const auto coordinate = position(centre(0), centre(1));
 		mission_fence_point_s point{};
 		point.nav_cmd = inclusion ? NAV_CMD_FENCE_CIRCLE_INCLUSION : NAV_CMD_FENCE_CIRCLE_EXCLUSION;
-		point.frame = NAV_FRAME_GLOBAL;
+		point.frame = navigator_mission_item_s::FRAME_GLOBAL;
 		point.lat = coordinate(0);
 		point.lon = coordinate(1);
 		point.circle_radius = radius;

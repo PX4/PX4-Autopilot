@@ -311,7 +311,7 @@ protected:
 
 		mission_fence_point_s circle{};
 		circle.nav_cmd = NAV_CMD_FENCE_CIRCLE_INCLUSION;
-		circle.frame = NAV_FRAME_GLOBAL;
+		circle.frame = navigator_mission_item_s::FRAME_GLOBAL;
 		circle.lat = kBaseLat;
 		circle.lon = kBaseLon;
 		circle.circle_radius = 100.f;

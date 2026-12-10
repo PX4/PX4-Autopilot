@@ -1567,19 +1567,11 @@ MavlinkMissionManager::parse_mavlink_mission_item(const mavlink_mission_item_int
 	    mavlink_mission_item->frame == MAV_FRAME_GLOBAL_RELATIVE_ALT ||
 	    mavlink_mission_item->frame == MAV_FRAME_GLOBAL_INT ||
 	    mavlink_mission_item->frame == MAV_FRAME_GLOBAL_RELATIVE_ALT_INT) {
-		// This is a mission item with a global coordinate
+		// This is a mission item with a global coordinate. How the altitude is referenced is
+		// carried by the frame, stored in mission_item->frame below.
 		mission_item->lat = ((double)mavlink_mission_item->x) * 1e-7;
 		mission_item->lon = ((double)mavlink_mission_item->y) * 1e-7;
 		mission_item->altitude = mavlink_mission_item->z;
-
-		if (mavlink_mission_item->frame == MAV_FRAME_GLOBAL ||
-		    mavlink_mission_item->frame == MAV_FRAME_GLOBAL_INT) {
-			mission_item->altitude_is_relative = false;
-
-		} else if (mavlink_mission_item->frame == MAV_FRAME_GLOBAL_RELATIVE_ALT ||
-			   mavlink_mission_item->frame == MAV_FRAME_GLOBAL_RELATIVE_ALT_INT) {
-			mission_item->altitude_is_relative = true;
-		}
 
 		{
 			uint8_t zero_mask = 0;
@@ -1872,7 +1864,7 @@ MavlinkMissionManager::parse_mavlink_mission_item(const mavlink_mission_item_int
 	mission_item->autocontinue = mavlink_mission_item->autocontinue;
 	// mission_item->index = mavlink_mission_item->seq;
 
-	mission_item->origin = ORIGIN_MAVLINK;
+	mission_item->origin = navigator_mission_item_s::ORIGIN_MAVLINK;
 
 	return MAV_MISSION_ACCEPTED;
 }
@@ -1949,7 +1941,7 @@ MavlinkMissionManager::format_mavlink_mission_item(const struct mission_item_s *
 		mavlink_mission_item->y = round(mission_item->lon * 1e7);
 		mavlink_mission_item->z = mission_item->altitude;
 
-		if (mission_item->altitude_is_relative) {
+		if (mission_item_altitude_is_relative(*mission_item)) {
 			mavlink_mission_item->frame = MAV_FRAME_GLOBAL_RELATIVE_ALT_INT;
 
 		} else {
