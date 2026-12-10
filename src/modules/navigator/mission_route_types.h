@@ -63,8 +63,9 @@ enum class GoalType : uint8_t {
 
 enum class RouteShortcut : uint8_t {
 	kNone,
-	kDirect,
-	kClimbThenDirect /**< Climb in place to branch_off_position.alt before flying to the rally point. */
+	kDirect, /**< Start the landing sequence from the current altitude when already near the goal. */
+	kDirectToLegAltitude, /**< Fly straight to the point above the goal at branch_off_position.alt. */
+	kClimbThenDirect /**< Climb in place until within tolerance, then approach the goal at branch_off_position.alt. */
 };
 
 /** @brief Transition needed before the vehicle joins the route. */
@@ -129,7 +130,7 @@ struct RtlRouteRequest : MissionResumeRequest {
 	float safe_point_arrival_height_m{0.f}; /**< The leg to a rally point is flown at least this high above it. */
 	float direct_goal_acceptance_radius_m{0.f};
 	float altitude_acceptance_radius_m{0.f};
-	bool vehicle_altitude_within_geofence{true}; /**< Whether the vehicle may fly level at its current altitude. */
+	bool vehicle_altitude_within_geofence{true}; /**< Whether the final-leg shortcut may start moving horizontally at this altitude. */
 	bool require_vtol_approach{false};
 	/** With home_altitude_amsl: Home, a goal only without a usable safe point. NAN without a Home position. */
 	double home_lat{static_cast<double>(NAN)};

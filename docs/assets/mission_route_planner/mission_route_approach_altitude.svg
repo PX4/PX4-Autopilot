@@ -1,0 +1,56 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="820" height="366" viewBox="0 0 820 366" font-family="Roboto, Helvetica, Arial, sans-serif" role="img" aria-labelledby="title desc">
+  <title id="title">Approach to the target altitude, in side view</title>
+  <desc id="desc">The green target is the branch-in point or the point above Home or a rally point. Far below it, the vehicle climbs in place until within altitude tolerance, then climbs towards the target. Within tolerance from below, it climbs towards the target immediately. From above it descends on the way, and at the target altitude it flies level.</desc>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="3.2" markerHeight="3.2" orient="auto">
+      <path d="M0 0 L10 5 L0 10 Z" fill="#1a73e8"/>
+    </marker>
+    <g id="profile">
+      <rect x="28" y="75" width="336" height="30" fill="#f29900" fill-opacity=".08"/>
+      <path d="M28 105 H364" stroke="#f29900" stroke-width="1.5" stroke-dasharray="6 5"/>
+      <path d="M28 75 H364" stroke="#9aa0a6" stroke-width="2"/>
+      <circle cx="364" cy="75" r="6.5" fill="#1e8e3e" stroke="white" stroke-width="2"/>
+    </g>
+    <circle id="vehicle" r="7.5" fill="#d93025" stroke="white" stroke-width="2"/>
+  </defs>
+  <rect x=".5" y=".5" width="819" height="365" rx="8" fill="white" stroke="#dadce0"/>
+  <path d="M410 15 V146 M20 156 H800 M410 168 V292 M20 309 H800" fill="none" stroke="#e8eaed" stroke-width="1.5"/>
+  <g font-size="17" font-weight="bold" fill="#202124">
+    <text x="20" y="29">Below the altitude tolerance</text>
+    <text x="430" y="29">Within tolerance from below</text>
+    <text x="20" y="187">Above the target altitude</text>
+    <text x="430" y="187">At the target altitude</text>
+  </g>
+  <g fill="none" stroke="#1a73e8" stroke-width="4.5" stroke-linejoin="round" stroke-linecap="round">
+    <g>
+      <use xlink:href="#profile" stroke="none"/>
+      <path d="M60 139 V105 L350 76.5" marker-end="url(#arrow)"/>
+      <use xlink:href="#vehicle" x="60" y="139"/>
+    </g>
+    <g transform="translate(410 0)">
+      <use xlink:href="#profile" stroke="none"/>
+      <path d="M60 99 L350 76" marker-end="url(#arrow)"/>
+      <use xlink:href="#vehicle" x="60" y="99"/>
+    </g>
+    <g transform="translate(0 164)">
+      <use xlink:href="#profile" stroke="none"/>
+      <path d="M60 38 L350 73.5" marker-end="url(#arrow)"/>
+      <use xlink:href="#vehicle" x="60" y="38"/>
+    </g>
+    <g transform="translate(410 164)">
+      <use xlink:href="#profile" stroke="none"/>
+      <path d="M60 75 H350" marker-end="url(#arrow)"/>
+      <use xlink:href="#vehicle" x="60" y="75"/>
+    </g>
+  </g>
+  <g transform="translate(0 336)" fill="#5f6368" font-size="14">
+    <use xlink:href="#vehicle" x="33"/>
+    <text x="49" y="5">Vehicle</text>
+    <circle cx="153" cy="0" r="6.5" fill="#1e8e3e" stroke="white" stroke-width="2"/>
+    <text x="169" y="5">Target point</text>
+    <path d="M306 0 h26" stroke="#1a73e8" stroke-width="4.5" marker-end="url(#arrow)"/>
+    <text x="349" y="5">Flight path</text>
+    <rect x="480" y="-6" width="27" height="12" fill="#f29900" fill-opacity=".08" stroke="#f29900" stroke-width="1.5" stroke-dasharray="5 4"/>
+    <text x="518" y="5">Up to NAV_MC_ALT_RAD below the point</text>
+  </g>
+</svg>

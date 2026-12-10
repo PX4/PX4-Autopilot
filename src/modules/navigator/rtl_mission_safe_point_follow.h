@@ -113,7 +113,7 @@ private:
 	/** Set the lookahead to the route waypoint or the level approach that Return will actually fly. */
 	void prepareRouteLookahead(int32_t index, mission_item_s &item) const;
 
-	/** A climb in place before flying to the branch-in waypoint or directly to a rally point. */
+	/** A climb in place before flying to the branch-in waypoint or directly to a rally point or Home. */
 	void handleInitialClimb(WorkItemType &new_work_item_type, mission_item_s next_mission_items[], size_t &num_found_items);
 
 	/** The steps at the goal: the branch-off point, the move above the goal, RTL_LAND_DELAY and the landing. */
