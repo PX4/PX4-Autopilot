@@ -159,9 +159,13 @@ private:
 	{
 		auto &io = _node.getDispatcher().getCanIOManager();
 		const hrt_abstime now = hrt_absolute_time();
+		const uint8_t num_ifaces = math::min(io.getNumIfaces(), static_cast<uint8_t>(uavcan::MaxCanIfaces));
+		uavcan::CanTxQueuePerfCounters txq[uavcan::MaxCanIfaces];
+		bool stalled[uavcan::MaxCanIfaces] {};
+		bool any_live = false;
 
-		for (uint8_t i = 0; (i < io.getNumIfaces()) && (i < uavcan::MaxCanIfaces); i++) {
-			const uavcan::CanTxQueuePerfCounters txq = io.getTxQueuePerfCounters(i);
+		for (uint8_t i = 0; i < num_ifaces; i++) {
+			txq[i] = io.getTxQueuePerfCounters(i);
 			const uint64_t frames_tx = io.getIfacePerfCounters(i).frames_tx;
 			IfaceTx &iface = _iface_tx[i];
 
@@ -172,9 +176,15 @@ private:
 
 			// An interface with frames waiting that sent none for this long has no bus (unplugged, or bus off) and
 			// only drops them at their deadline. Waiting for it would stop the stream on the working ones.
-			const bool stalled = (txq.used_blocks > 0) && (now - iface.last_sent > kStalledTimeout);
+			stalled[i] = (txq[i].used_blocks > 0) && (now - iface.last_sent > kStalledTimeout);
+			any_live |= !stalled[i];
+		}
 
-			if (!stalled && (txq.used_blocks + kFramesPerTransfer > txq.block_limit / kTxQueueShareDivisor)) {
+		for (uint8_t i = 0; i < num_ifaces; i++) {
+			// with no interface sending, the gate holds the stream back as usual
+			const bool gated = !stalled[i] || !any_live;
+
+			if (gated && (txq[i].used_blocks + kFramesPerTransfer > txq[i].block_limit / kTxQueueShareDivisor)) {
 				return false;
 			}
 		}
