@@ -173,7 +173,6 @@ CameraCapture::publish_trigger()
 			_last_exposure_time = _trigger.hrt_edge_time - _last_trig_begin_time;
 			_last_trig_time = trigger.timestamp;
 			publish = true;
-			_capture_seq++;
 		}
 
 	} else { // Get timestamp of mid-exposure (active low)
