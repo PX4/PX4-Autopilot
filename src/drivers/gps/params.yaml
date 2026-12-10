@@ -97,7 +97,7 @@ parameters:
         long: Per signal is only output for logging the raw receiver data, e.g. with GPS_DUMP_COMM or GPS_PUB_TUN.
       type: bitmask
       bit:
-        0: Per satellite (u-blox NAV-SAT)
+        0: Per satellite
         1: Per signal (u-blox NAV-SIG)
       default: 0
       min: 0
