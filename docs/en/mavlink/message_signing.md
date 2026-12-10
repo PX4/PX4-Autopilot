@@ -74,6 +74,9 @@ The secret key and timestamp are stored on the SD card at:
 /mavlink/mavlink-signing-key.bin
 ```
 
+This is the path on the card, which the vehicle mounts at `/fs/microsd`.
+Boards without an SD card keep the file in the `mavlink` folder of their storage path, for example `/data/px4/mavlink/mavlink-signing-key.bin` on VOXL 2.
+
 The file is a 40-byte binary file:
 
 | Offset | Size     | Content                               |
@@ -84,11 +87,12 @@ The file is a 40-byte binary file:
 The file is created with mode `0600` (owner read/write only), and the containing `/mavlink/` directory is created with mode `0700` (owner only).
 
 On startup, PX4 reads the key from this file.
-If the file exists and contains a non-zero key or timestamp, signing is activated automatically.
+If the file exists and contains a key that is not all zero, signing is activated automatically.
+A file with an all-zero key is ignored, whatever its timestamp, because such a key authenticates nothing.
 
 ::: info
 The timestamp in the file is set when `SETUP_SIGNING` is received.
-A graceful shutdown also writes the current timestamp back, but in practice most vehicles are powered off by pulling the battery, so the on-disk timestamp will typically remain at the value from the last key provisioning.
+PX4 does not write the file at any other time, so the on-disk timestamp remains at the value from the last key provisioning.
 :::
 
 ::: info
@@ -103,7 +107,7 @@ Note that this requires physical access to the vehicle.
 1. The MAVLink module calls `MavlinkSignControl::start()` during startup.
 2. The `/mavlink/` directory is created if it doesn't exist.
 3. The `mavlink-signing-key.bin` file is opened if it exists.
-4. If a valid key is found (non-zero key or timestamp), signing is activated: the signing struct is wired into the MAVLink library and outgoing messages are signed.
+4. If a valid key is found (a key that is not all zero), signing is activated: the signing struct is wired into the MAVLink library and outgoing messages are signed.
 5. If no valid key is found, the signing struct is left disconnected, and the MAVLink library operates with zero signing overhead.
 
 ### Outgoing Messages
@@ -161,6 +165,12 @@ This prevents the signing configuration from being changed during flight, whethe
 
 ### Lost key recovery
 
+A ground station that does not have the key can still show the vehicle and its telemetry.
+_QGroundControl_, for example, accepts signed messages without checking them when it has no key.
+Other ground stations may drop the signed messages and show no vehicle at all.
+In both cases PX4 rejects everything that ground station sends apart from the [allowlisted messages](#unsigned-message-allowlist), so its requests get no answer and, for example, the parameter download never completes.
+To connect, give the ground station the key, or delete the key file as described below.
+
 If the signing key is lost on the GCS side and no device has the current key:
 
 - **Remove the SD card** and delete `/mavlink/mavlink-signing-key.bin`, then reboot.
@@ -182,7 +192,7 @@ Physical access to the SD card or debug port is required.
   Ensure physical security of the vehicle if signing is used as a security control.
 - **Replay protection**: The MAVLink signing protocol includes a timestamp that prevents replay attacks.
   The on-disk timestamp is updated when a new key is provisioned via `SETUP_SIGNING`.
-  A graceful shutdown also persists the current timestamp, but since most vehicles are powered off by pulling the battery, the on-disk timestamp will typically remain at the value from the last key provisioning on reboot.
+  It is not written at any other time, so after a reboot it is the value from the last key provisioning.
 - **No encryption**: Message signing provides **authentication and integrity only**.
   Messages are still sent in plaintext.
   An eavesdropper can read all message contents (telemetry, commands, parameters, missions) but cannot forge or modify them without the key.
