@@ -213,15 +213,12 @@ With `RTL_TYPE=7`, Return uses the mission route as its return path.
 Like smart rejoin, it needs firmware built with the [mission route cache](#parameters-and-build-configuration) and supports multicopters only.
 On other configurations, [the preflight check](#return-messages) reports that type 7 is unavailable.
 
-When the pilot selects Return from Mission mode, Navigator first checks whether a [mission landing pattern](../flight_modes/return.md#mission-landing-pattern) is already underway.
-For example, if Mission has passed the first position item after `DO_LAND_START` and is flying to `LAND`, Navigator keeps Mission in control to finish the approach.
-This handover rule applies to all return types.
-The goal and shortcut selection below apply when Navigator hands control to route-following Return.
+The _plan_ describes where the vehicle joins the route from its current position, which part of the route it follows, and where it lands or waits.
 
 ![The vehicle joins at the branch-in point and leaves at the selected branch-off. The other projection is closer to the rally point but requires following two more mission legs.](../../assets/mission_route_planner/mission_route_return_overview.svg)
 
 In the figure, leaving on the upper leg gives the shorter total flight even though the lower leg passes closer to the rally point.
-Return plans and flies that path as follows.
+Return makes the plan in steps 1 to 3, then flies it in steps 4 to 7.
 
 1. It selects the _branch-in point_, where the vehicle joins the route.
    It uses [vehicle projection](#vehicle-projection) with the current mission item as its reference.
@@ -298,6 +295,7 @@ To Home, the vehicle flies level from the first position item to Home, at the al
 
 Return flies the landing item as Mission mode does, using that item's precision landing setting.
 The landing starts without an `RTL_LAND_DELAY` wait.
+If Return is selected while Mission is already flying a [recognised landing pattern](../flight_modes/return.md#mission-landing-pattern), Mission continues the landing.
 
 ### Along the Route
 
@@ -440,9 +438,10 @@ The other candidate, projected onto the south segment, wins because its total di
 - Special case (vertical segments): if both waypoints of the segment share the same latitude and longitude ([stacked waypoints](#stacked-waypoints)), the segment end waypoint altitude is used.
 - Special case (landing): if the join would continue with a landing item, and the vehicle is within `NAV_ACC_RAD` of it, the join keeps the vehicle's current altitude; see [Landing](#landing).
 - If the first item after joining in reverse is `TAKEOFF` and the vehicle is within its horizontal acceptance radius, the branch-in uses the vehicle's current altitude.
-  Suppose Home is the goal, `TAKEOFF` is 200 m from Home at 50 m above Home, and the vehicle is at 30 m directly over the item's coordinates, measured from the same Home altitude.
-  With the default acceptance radii, Return joins at 30 m, climbs to the item's 50 m altitude, then flies level to Home.
-  It skips any higher waypoint stacked above `TAKEOFF`.
+  For example, the multicopter takes off at Home, climbs there to 50 m above Home, then flies level to the `TAKEOFF` item 200 m away.
+  The pilot switches to Hold and uses GoTo to descend there to 30 m above Home, 20 m below the `TAKEOFF` item.
+  At 30 m the vehicle is too low for the final-leg shortcut with the default acceptance radii.
+  If Return selects Home, it joins at 30 m, climbs back to 50 m at `TAKEOFF`, then flies level for the 200 m back to Home.
   If the vehicle is already over Home at 30 m, the [near-goal shortcut](#route-skip-shortcuts) lets it wait or land there from that height.
 
 **`DO_JUMP` loop segments:** the vehicle can also branch-in on a loop edge.
