@@ -94,6 +94,7 @@ public:
 	static const mission_item_s &missionItem(const RtlMissionSafePointFollow &follower) { return follower._mission_item; }
 	static int32_t index(const RtlMissionSafePointFollow &follower) { return follower._mission.current_seq; }
 	static uint32_t missionId(const RtlMissionSafePointFollow &follower) { return follower._mission.mission_id; }
+	static bool isDescending(const RtlMissionSafePointFollow &follower) { return follower.isDescending(); }
 
 	// LAND_DELAY counts real time once its point is reached.
 	static void ageWaypointReached(RtlMissionSafePointFollow &follower, float seconds)
@@ -2060,7 +2061,7 @@ TEST_P(RtlRouteLandingTest, RallyUploadDuringDescentHoldsThenFliesToTheNewSite)
 	moveTo(0.f, 100.f, kHomeAlt + 10.f);
 	mission_s mission = loadRoute(squareMission(), c.rally_points, 4);
 	_rtl.run(true);
-	ASSERT_TRUE(_rtl.follower().isDescending());
+	ASSERT_TRUE(FollowerPeer::isDescending(_rtl.follower()));
 	ASSERT_EQ(_navigator.get_precland()->is_activated(), c.precision_land != 0);
 
 	mission = uploadRallyPoints(mission, 35);
@@ -2075,13 +2076,13 @@ TEST_P(RtlRouteLandingTest, RallyUploadDuringDescentHoldsThenFliesToTheNewSite)
 	ASSERT_TRUE(plan.valid());
 	EXPECT_EQ(plan.goal_type, mission_route::GoalType::kSafePoint);
 	EXPECT_TRUE(_rtl.follower().plannedOn(mission));
-	ASSERT_FALSE(_rtl.follower().isDescending());
+	ASSERT_FALSE(FollowerPeer::isDescending(_rtl.follower()));
 
-	for (int step = 0; step < 10 && !_rtl.follower().isDescending(); ++step) {
+	for (int step = 0; step < 10 && !FollowerPeer::isDescending(_rtl.follower()); ++step) {
 		reachStep();
 	}
 
-	ASSERT_TRUE(_rtl.follower().isDescending());
+	ASSERT_TRUE(FollowerPeer::isDescending(_rtl.follower()));
 	const mission_item_s new_site = rallyPoint(100.f, 230.f);
 	EXPECT_DOUBLE_EQ(FollowerPeer::missionItem(_rtl.follower()).lat, new_site.lat);
 	EXPECT_DOUBLE_EQ(FollowerPeer::missionItem(_rtl.follower()).lon, new_site.lon);
@@ -2109,7 +2110,7 @@ TEST_P(RtlRouteLandingUploadTest, UploadAndTouchdownInTheSameCyclePreserveTheRep
 	items.back().land_precision = 1;
 	loadRoute(items, {}, 4);
 	_rtl.run(true);
-	ASSERT_TRUE(_rtl.follower().isDescending());
+	ASSERT_TRUE(FollowerPeer::isDescending(_rtl.follower()));
 	ASSERT_TRUE(_navigator.get_precland()->is_activated());
 	const rtl_time_estimate_s before_upload = _rtl.follower().calc_rtl_time_estimate();
 	ASSERT_TRUE(before_upload.valid);
@@ -2145,7 +2146,7 @@ TEST_F(RtlRouteReturnTest, MovingHomeDuringTheFinalDescentReplansToTheNewHome)
 	const mission_s mission = loadRoute(squareMission(), {}, 0);
 	_rtl.run(true);
 	ASSERT_EQ(_rtl.follower().plan().goal_type, mission_route::GoalType::kHome);
-	ASSERT_TRUE(_rtl.follower().isDescending());
+	ASSERT_TRUE(FollowerPeer::isDescending(_rtl.follower()));
 	const auto new_home = makePositionFromOffset(kBaseLat, kBaseLon, 0.f, -100.f, kHomeAlt);
 	publishHomePosition(new_home);
 	_rtl.run(true);
@@ -2156,7 +2157,7 @@ TEST_F(RtlRouteReturnTest, MovingHomeDuringTheFinalDescentReplansToTheNewHome)
 	EXPECT_DOUBLE_EQ(plan.goal_position.lat, new_home.lat);
 	EXPECT_DOUBLE_EQ(plan.goal_position.lon, new_home.lon);
 	EXPECT_TRUE(_rtl.follower().plannedOn(mission));
-	EXPECT_FALSE(_rtl.follower().isDescending());
+	EXPECT_FALSE(FollowerPeer::isDescending(_rtl.follower()));
 }
 
 // WHY: a Return that has its route keeps it. Replanning it every 2 s would start each time with a new join.

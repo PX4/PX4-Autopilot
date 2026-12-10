@@ -61,9 +61,6 @@ public:
 	/** Idle on the ground: Return started there or landed at its goal. */
 	bool isIdle() const { return _mission_item.nav_cmd == NAV_CMD_IDLE; }
 
-	/** The final descent onto the goal, also a precision landing. */
-	bool isDescending() const;
-
 	rtl_time_estimate_s calc_rtl_time_estimate() override;
 
 	/**
@@ -90,6 +87,9 @@ private:
 	void setActiveMissionItems() override;
 	void onMissionItemReached() override;
 
+	/** The final descent onto the goal, also a precision landing. */
+	bool isDescending() const;
+
 	/** Report Return complete. Only touchdown at the uploaded mission landing also finishes the mission. */
 	void completeLandedReturn(bool mark_mission_finished);
 
@@ -101,7 +101,10 @@ private:
 	/** Read the planned mission from the route cache. Once it is replaced, its items no longer load. */
 	bool loadMissionItemFromCache(int32_t index, mission_item_s &mission_item) override;
 
-	/** The route item where the goal steps start: the branch-off item, the landing item, or any item of a direct plan. */
+	/**
+	 * The route item where the goal steps start: the branch-off item, the landing item, or any item when a
+	 * shortcut skips the route.
+	 */
 	bool isGoal(int32_t index, const mission_item_s &mission_item) const;
 
 	/** The next position item in the direction of the plan, DO_JUMP items ignored. */

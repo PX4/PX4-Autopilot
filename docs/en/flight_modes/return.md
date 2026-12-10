@@ -82,7 +82,7 @@ In this return type the vehicle:
   A VTOL in FW mode aligns its heading to the destination point, transitions to MC mode, and then lands.
 
 ::: info
-With no rally points or mission landing, the vehicle returns Home.
+Without rally points, the vehicle returns Home, except in the VTOL case above.
 :::
 
 ### Mission Landing/Rally Point Return Type (RTL_TYPE=1) {#rtl_type_1}
