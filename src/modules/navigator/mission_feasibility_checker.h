@@ -104,4 +104,13 @@ public:
 	 * Returns true if mission is feasible and false otherwise
 	 */
 	bool checkMissionFeasible(const mission_s &mission);
+
+	/**
+	 * Check that no rally point, nor its loiter circle plus the contingency margin, breaches the geofence.
+	 * Reports the first offending rally point to the user.
+	 * @param dataman_id dataman storage holding the rally points
+	 * @param count number of rally points stored
+	 * @return false if a rally point breaches the geofence or cannot be checked, true otherwise
+	 */
+	bool checkSafePointsFeasible(uint8_t dataman_id, uint16_t count);
 };
