@@ -152,6 +152,45 @@ bool SerialImpl::close()
 	return true;
 }
 
+bool SerialImpl::attach()
+{
+	if (!isDetached()) {
+		errno = EBUSY;
+		return false;
+	}
+
+	if (!isOpen()) {
+		errno = EBADF;
+		return false;
+	}
+
+	_attached_fd = _serial_fd;
+	return true;
+}
+
+bool SerialImpl::detach()
+{
+	_attached_fd = -1;
+	return true;
+}
+
+ssize_t SerialImpl::writeAttached(const void *buffer, size_t buffer_size)
+{
+	if (isDetached()) {
+		errno = EBADF;
+		return -1;
+	}
+
+	return qurt_uart_write(_attached_fd, static_cast<const char *>(buffer), buffer_size);
+}
+
+ssize_t SerialImpl::txSpaceAvailableAttached()
+{
+	// QuRT doesn't have a direct equivalent to NuttX's FIONSPACE.
+	errno = isDetached() ? EBADF : ENOSYS;
+	return -1;
+}
+
 ssize_t SerialImpl::bytesAvailable()
 {
 	if (!_open) {

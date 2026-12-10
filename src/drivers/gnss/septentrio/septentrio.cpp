@@ -152,7 +152,7 @@ orb_advert_t SeptentrioDriver::k_mavlink_log_pub {nullptr};
 
 SeptentrioDriver::SeptentrioDriver(const char *device_path, Instance instance, uint32_t baud_rate) :
 	Device(MODULE_NAME),
-	_injector(MODULE_NAME, device_path),
+	_injector(MODULE_NAME, device_path, _uart),
 	_instance(instance),
 	_chosen_baud_rate(baud_rate)
 {
