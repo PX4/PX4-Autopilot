@@ -462,8 +462,12 @@ void RtlMissionSafePointFollow::addRemainingLegsToTimeEstimate()
 
 		// The climb in place below the branch-in point, then the leg to it.
 		if (active ? _route_join_position.valid() : !_plan.skipsRoute()) {
-			if (join.alt > alt) {
-				_rtl_time_estimator.addVertDistance(join.alt - alt);
+			const float climb_m = join.alt - alt;
+			const bool climb_in_place = active ? step == WorkItemType::WORK_ITEM_TYPE_CLIMB
+						    : mission_route::requiresInitialClimb(climb_m, _navigator->get_altitude_acceptance_radius());
+
+			if (climb_in_place && climb_m > 0.f) {
+				_rtl_time_estimator.addVertDistance(climb_m);
 				alt = join.alt;
 			}
 
@@ -510,7 +514,7 @@ void RtlMissionSafePointFollow::addRemainingLegsToTimeEstimate()
 	if (step == WorkItemType::WORK_ITEM_TYPE_MOVE_TO_LAND) {
 		arrival_alt = get_absolute_altitude_for_item(_mission_item);
 
-	} else if (!goal_steps && _plan.shortcut == mission_route::RouteShortcut::kDirectToLegAltitude) {
+	} else if (!goal_steps && _plan.usesFinalLegShortcut()) {
 		arrival_alt = final_leg_alt;
 	}
 
