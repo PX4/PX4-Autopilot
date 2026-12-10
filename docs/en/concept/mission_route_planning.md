@@ -228,7 +228,7 @@ Return makes the plan in steps 1 to 3, then flies it in steps 4 to 7.
    That rally point is the _goal_.
    Without a usable rally point, the goal is the mission landing or Home.
    See [Goals](#route-following-goals).
-   If a [shortcut](#route-skip-shortcuts) is available for the selected goal, the vehicle flies directly to it and continues at step 7.
+   If a [shortcut](#route-skip-shortcuts) is available, the vehicle skips the route and continues at step 7 after reaching the goal.
 4. The vehicle climbs in place if it is more than [NAV_MC_ALT_RAD](../advanced_config/parameter_reference.md#NAV_MC_ALT_RAD) below the branch-in point, then flies to the branch-in point.
 5. It follows the route, forwards or backwards, to the branch-off point, or to the landing item.
 6. If the goal is a rally point or Home, it flies from the branch-off point to the goal.
@@ -473,14 +473,20 @@ Each time Return plans, it selects the goal first and checks whether it can skip
 - Near the mission landing, the same horizontal radius applies if the landing item would be the first item after joining.
   For example, the pilot switches from Return to Hold during the descent, then selects Return again.
   If the new plan selects that landing and the vehicle is still within the radius, it can resume landing from its current altitude without climbing back to the approach altitude.
-- On the final leg to a rally point or Home, the vehicle can fly level directly to the goal if it is within `NAV_ACC_RAD` of the segment horizontally and within [NAV_MC_ALT_RAD](../advanced_config/parameter_reference.md#NAV_MC_ALT_RAD) of its [planned altitude](#route-following-altitude).
+- On the final leg to a rally point, the vehicle can take a shortcut when it is within `NAV_ACC_RAD` of the leg horizontally.
+  Below the [planned altitude](#route-following-altitude) by at least [NAV_MC_ALT_RAD](../advanced_config/parameter_reference.md#NAV_MC_ALT_RAD), it climbs in place to that altitude, then flies level to the rally point.
+  Within or above the altitude band, it flies level at its current altitude until it is over the rally point.
+  For example, the leg is planned at 50 m above Home.
+  After branch-off, the pilot switches to Hold and uses GoTo to climb to 70 m at the same horizontal position.
+  If Return selects the same leg again, it flies to the rally point at 70 m.
+  From 30 m at the same position, it first climbs to 50 m.
+- On the final leg to Home, the shortcut requires the vehicle to be within `NAV_ACC_RAD` of the leg horizontally and within `NAV_MC_ALT_RAD` of its planned altitude.
   For example, on the way out to a distant `TAKEOFF` item at that altitude, the vehicle can turn back to Home.
-  In the below-band example, the vehicle is below both the final leg and the branch-in altitude.
-  It climbs in place, flies to the branch-in, follows the route to the branch-off, then flies level to the rally point.
 
-![Near-goal and on-leg shortcuts. Below the altitude band, the arrows trace the climb, the return to the mission route, and the final level flight to the rally point.](../../assets/mission_route_planner/mission_route_return_shortcuts.svg)
+![Final rally leg shortcuts. A vehicle below the band climbs before flying to the rally point. A vehicle within or above the band flies there at its current altitude.](../../assets/mission_route_planner/mission_route_return_shortcuts.svg)
 
 The direct flight must pass the [geofence checks](#geofence-checks).
+For level flight to a rally point, the current altitude must also be within the geofence altitude limits.
 If it is blocked, Return follows the route to a rally point or Home.
 A blocked direct flight to the mission landing leaves Return [without a plan](#route-following-no-route).
 Once flying a plan, the vehicle can pass over Home on its way to the first mission item without taking a new shortcut.

@@ -69,6 +69,7 @@ void RtlMissionSafePointFollow::planRoute(const mission_s &mission)
 	}
 
 	const vehicle_global_position_s &global_position = *_navigator->get_global_position();
+	Geofence &geofence = _navigator->get_geofence();
 
 	mission_route::RtlRouteRequest request{};
 	request.vehicle_position = {global_position.lat, global_position.lon, global_position.alt};
@@ -79,6 +80,8 @@ void RtlMissionSafePointFollow::planRoute(const mission_s &mission)
 	request.acceptance_radius_m = _navigator->get_acceptance_radius();
 	request.direct_goal_acceptance_radius_m = _navigator->get_default_acceptance_radius();
 	request.altitude_acceptance_radius_m = _navigator->get_altitude_acceptance_radius();
+	request.vehicle_altitude_within_geofence = geofence.isBelowMaxAltitude(global_position.alt)
+			&& geofence.isWithinAltitudeBand(global_position.alt);
 	request.home_altitude_amsl = home_position.valid_alt ? home_position.alt : NAN;
 
 	if (home_position.valid_hpos) {
@@ -87,7 +90,7 @@ void RtlMissionSafePointFollow::planRoute(const mission_s &mission)
 	}
 
 	// A rally point or Home that the vehicle cannot reach or wait above inside the fence is not used.
-	const mission_route::GeofencePathChecker path_checker{_navigator->get_geofence()};
+	const mission_route::GeofencePathChecker path_checker{geofence};
 	const MissionRoutePlanner planner{route_cache, &path_checker};
 	_plan_failure = planner.planRtlRoute(request, _plan);
 }
@@ -155,7 +158,7 @@ void RtlMissionSafePointFollow::on_activation()
 	setMissionIndex(_plan.first_mission_item_index);
 	_is_current_planned_mission_item_valid = true;
 
-	if (!_plan.fly_direct_to_goal) {
+	if (!_plan.skipsRoute()) {
 		_route_join_position = _plan.join_position;
 	}
 
@@ -226,7 +229,7 @@ bool RtlMissionSafePointFollow::loadMissionItemFromCache(int32_t index, mission_
 
 bool RtlMissionSafePointFollow::isGoal(int32_t index, const mission_item_s &mission_item) const
 {
-	if (_plan.fly_direct_to_goal) {
+	if (_plan.skipsRoute()) {
 		return true;
 	}
 
@@ -302,7 +305,14 @@ void RtlMissionSafePointFollow::setActiveMissionItems()
 	if (new_work_item_type == WorkItemType::WORK_ITEM_TYPE_JOIN_ROUTE) {
 		// Joined on the leg where Return leaves the route, it flies on toward the branch-off point.
 		prepareRouteLookahead(_mission.current_seq, next_mission_items[0u]);
-		handleJoinClimb(new_work_item_type, next_mission_items, num_found_items);
+		handleInitialClimb(new_work_item_type, next_mission_items, num_found_items);
+
+	} else if (_plan.shortcut == mission_route::RouteShortcut::kClimbThenDirect
+		   && _work_item_type == WorkItemType::WORK_ITEM_TYPE_DEFAULT) {
+		const float leg_alt = _plan.branch_off_position.alt;
+		setWaypointMissionItem(_mission_item, {_plan.goal_position.lat, _plan.goal_position.lon, leg_alt});
+		_mission_init_climb_altitude_amsl = leg_alt;
+		handleInitialClimb(new_work_item_type, next_mission_items, num_found_items);
 
 	} else if (isGoal(_mission.current_seq, _mission_item)) {
 		handleGoal(new_work_item_type, next_mission_items, num_found_items);
@@ -327,10 +337,10 @@ void RtlMissionSafePointFollow::setActiveMissionItems()
 	activateWorkItem(new_work_item_type);
 }
 
-void RtlMissionSafePointFollow::handleJoinClimb(WorkItemType &new_work_item_type, mission_item_s next_mission_items[],
+void RtlMissionSafePointFollow::handleInitialClimb(WorkItemType &new_work_item_type, mission_item_s next_mission_items[],
 		size_t &num_found_items)
 {
-	// MissionBase::checkClimbRequired() sets the altitude when the vehicle is below the branch-in point.
+	// Keep the next waypoint as lookahead while climbing in place to the start of its leg.
 	if (!PX4_ISFINITE(_mission_init_climb_altitude_amsl)) {
 		return;
 	}
@@ -349,7 +359,7 @@ void RtlMissionSafePointFollow::handleGoal(WorkItemType &new_work_item_type, mis
 		size_t &num_found_items)
 {
 	// After the branch-off the multicopter flies level to a point above the rally point or Home.
-	if (_plan.branchesOff() && !_plan.fly_direct_to_goal
+	if (_plan.branchesOff() && !_plan.skipsRoute()
 	    && (_work_item_type == WorkItemType::WORK_ITEM_TYPE_DEFAULT)) {
 		new_work_item_type = WorkItemType::WORK_ITEM_TYPE_BRANCH_OFF;
 		setWaypointMissionItem(_mission_item, _plan.branch_off_position);
@@ -439,13 +449,17 @@ void RtlMissionSafePointFollow::addRemainingLegsToTimeEstimate()
 		const mission_route::Position &join = _plan.join_position;
 
 		// The climb in place below the branch-in point, then the leg to it.
-		if (active ? _route_join_position.valid() : !_plan.fly_direct_to_goal) {
+		if (active ? _route_join_position.valid() : !_plan.skipsRoute()) {
 			if (join.alt > alt) {
 				_rtl_time_estimator.addVertDistance(join.alt - alt);
 				alt = join.alt;
 			}
 
 			add_leg(join.lat, join.lon, join.alt);
+
+		} else if (_plan.shortcut == mission_route::RouteShortcut::kClimbThenDirect && _plan.branch_off_position.alt > alt) {
+			_rtl_time_estimator.addVertDistance(_plan.branch_off_position.alt - alt);
+			alt = _plan.branch_off_position.alt;
 		}
 
 		for (int steps = 0; !isGoal(index, item); ++steps) {
@@ -472,7 +486,7 @@ void RtlMissionSafePointFollow::addRemainingLegsToTimeEstimate()
 
 	// A rally point or Home is left to fly.
 	const mission_route::Position &goal = _plan.goal_position;
-	const bool to_branch_off = !_plan.fly_direct_to_goal
+	const bool to_branch_off = !_plan.skipsRoute()
 				   && ((step == WorkItemType::WORK_ITEM_TYPE_BRANCH_OFF) || !goal_steps);
 
 	if (to_branch_off) {

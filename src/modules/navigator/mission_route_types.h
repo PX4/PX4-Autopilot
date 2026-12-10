@@ -61,6 +61,12 @@ enum class GoalType : uint8_t {
 	kHome
 };
 
+enum class RouteShortcut : uint8_t {
+	kNone,
+	kDirect,
+	kClimbThenDirect /**< Climb in place to branch_off_position.alt before flying to the rally point. */
+};
+
 /** @brief Transition needed before the vehicle joins the route. */
 enum class VtolTransitionAction : uint8_t {
 	kNone = 0,
@@ -123,6 +129,7 @@ struct RtlRouteRequest : MissionResumeRequest {
 	float safe_point_arrival_height_m{0.f}; /**< The leg to a rally point is flown at least this high above it. */
 	float direct_goal_acceptance_radius_m{0.f};
 	float altitude_acceptance_radius_m{0.f};
+	bool vehicle_altitude_within_geofence{true}; /**< Whether the vehicle may fly level at its current altitude. */
 	bool require_vtol_approach{false};
 	/** With home_altitude_amsl: Home, a goal only without a usable safe point. NAN without a Home position. */
 	double home_lat{static_cast<double>(NAN)};
@@ -150,7 +157,9 @@ struct RtlRoutePlan : MissionResumePlan {
 	Position branch_off_position{};
 	/** Mission item replaced by branch_off_position: segment end nominally, segment start in reverse. */
 	int32_t branch_off_mission_item_index{-1};
-	bool fly_direct_to_goal{false}; /**< Bypass route following, for any goal. */
+	RouteShortcut shortcut{RouteShortcut::kNone};
+
+	bool skipsRoute() const { return shortcut != RouteShortcut::kNone; }
 
 	/** The goal is beside the route: the vehicle leaves the route at branch_off_position and flies level to it. */
 	bool branchesOff() const { return goal_type == GoalType::kSafePoint || goal_type == GoalType::kHome; }
