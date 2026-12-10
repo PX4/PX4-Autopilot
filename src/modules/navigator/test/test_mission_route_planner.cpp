@@ -61,6 +61,7 @@ public:
 	candidate_clear = [](const auto &, const auto &) { return true; };
 	std::function<bool(const mission_route::ProjectionReferenceBatch &)>
 	batch_available = [](const auto &) { return true; };
+	std::function<bool(const mission_route::Position &)> endpoint_clear = [](const auto &) { return true; };
 	bool path_available{true};
 	bool path_clear{true};
 	mutable std::vector<unsigned> batch_sizes;
@@ -98,7 +99,7 @@ public:
 		++path_checks;
 		checked_start = start;
 		checked_end = end;
-		clear = path_available && path_clear;
+		clear = path_available && path_clear && endpoint_clear(end);
 		return path_available;
 	}
 };
@@ -426,6 +427,45 @@ TEST_F(MissionRoutePlannerTest, GeofenceChecksDirectShortcutFromVehicleToSelecte
 	checker.path_available = false;
 	EXPECT_EQ(planner.planRtlRoute(request, plan), mission_route::FailureReason::kGeofenceUnavailable);
 	EXPECT_FALSE(plan.valid());
+}
+
+TEST_F(MissionRoutePlannerTest, BlockedShortcutToHomeChecksTheJoinToTakeoff)
+{
+	const std::vector<mission_item_s> mission{
+		makeTakeoffItemFromOffset(kBaseLat, kBaseLon, 0.f, 0.f, kAlt),
+		makePositionItemFromOffset(kBaseLat, kBaseLon, 200.f, 0.f, kAlt),
+	};
+	const auto provider = makeRouteProvider(mission);
+	RecordingPathChecker checker;
+	MissionRoutePlanner planner{provider, &checker};
+	// Within 10 m of both TAKEOFF and its final leg to Home, 300 m east.
+	auto request = makeRtlRouteRequest(makePositionFromOffset(kBaseLat, kBaseLon, 3.f, 4.f, kAlt + 20.f), 1);
+	setHome(request, 0.f, 300.f, kAlt - 50.f);
+	mission_route::RtlRoutePlan plan{};
+
+	// A clear shortcut to Home never checks the unused join to TAKEOFF.
+	checker.endpoint_clear = [&](const auto & end) { return fabs(end.lon - request.home_lon) < kLatLonToleranceDeg; };
+	ASSERT_EQ(planner.planRtlRoute(request, plan), mission_route::FailureReason::kNone);
+	ASSERT_EQ(plan.goal_type, mission_route::GoalType::kHome);
+	EXPECT_EQ(plan.shortcut, RouteShortcut::kDirectToLegAltitude);
+	EXPECT_EQ(checker.path_checks, 1u);
+
+	// A blocked shortcut can still reach Home by joining the route at TAKEOFF.
+	checker.path_checks = 0;
+	checker.endpoint_clear = [&](const auto & end) { return fabs(end.lon - mission[0].lon) < kLatLonToleranceDeg; };
+	ASSERT_EQ(planner.planRtlRoute(request, plan), mission_route::FailureReason::kNone);
+	EXPECT_EQ(plan.goal_type, mission_route::GoalType::kHome);
+	EXPECT_EQ(plan.shortcut, RouteShortcut::kNone);
+	EXPECT_EQ(plan.first_mission_item_index, 0);
+	EXPECT_TRUE(plan.use_current_altitude);
+	EXPECT_EQ(checker.path_checks, 2u);
+	EXPECT_DOUBLE_EQ(checker.checked_end.lon, mission[0].lon);
+
+	checker.path_checks = 0;
+	checker.path_clear = false;
+	EXPECT_EQ(planner.planRtlRoute(request, plan), mission_route::FailureReason::kNoValidPath);
+	EXPECT_FALSE(plan.valid());
+	EXPECT_EQ(checker.path_checks, 2u);
 }
 
 // Near LAND the join keeps the live altitude and flies to the landing item. That segment gets its own fence check,

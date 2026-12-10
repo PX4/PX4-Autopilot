@@ -1667,7 +1667,7 @@ void MissionBase::checkClimbRequired(int32_t mission_item_index)
 	// Not to the item's altitude: the leg to the item starts at the branch-in point.
 	if (_route_join_position.valid()) {
 		const float below_branch_in_m = _route_join_position.alt - _navigator->get_global_position()->alt;
-		_mission_init_climb_altitude_amsl = (below_branch_in_m > _navigator->get_altitude_acceptance_radius())
+		_mission_init_climb_altitude_amsl = mission_route::requiresInitialClimb(below_branch_in_m, _navigator->get_altitude_acceptance_radius())
 						    ? _route_join_position.alt : NAN;
 		return;
 	}

@@ -125,6 +125,9 @@ private:
 	/** The landing at a rally point or at Home. */
 	void setGoalLandItem(mission_item_s &mission_item) const;
 
+	/** Wait at the lower of the arrival altitude and RTL_DESCEND_ALT above the goal. */
+	float waitAltitude(float arrival_altitude) const;
+
 	void addRemainingLegsToTimeEstimate();
 
 	mission_route::RtlRoutePlan _plan{};
