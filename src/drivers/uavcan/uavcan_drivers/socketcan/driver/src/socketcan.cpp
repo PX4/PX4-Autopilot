@@ -212,6 +212,8 @@ uavcan::int16_t CanIface::send(const uavcan::CanFrame &frame, uavcan::MonotonicT
 	res = sendmsg(_fd, &_send_msg, MSG_DONTWAIT);
 
 	if (res > 0) {
+		_frames_sent++;
+
 		if (frame.isCanFd()) {
 			_fd_tx_frames++;
 		}

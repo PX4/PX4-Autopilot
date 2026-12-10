@@ -361,6 +361,17 @@ private:
 	hrt_abstime _last_can_status_pub{0};
 	hrt_abstime _last_node_status_pub{0};
 
+#if defined(UAVCAN_SOCKETCAN_NUTTX)
+	// SocketCAN has no transmit-complete event, so while frames wait for a mailbox the node also runs on this timer
+	static constexpr uint32_t TxRespinIntervalUs = 250;
+	struct hrt_call _tx_respin_call {};
+	uint32_t _tx_respin_frames[UAVCAN_NUM_IFACES] {};
+	hrt_abstime _tx_respin_progress[UAVCAN_NUM_IFACES] {};
+
+	void schedule_tx_respin();
+	static void tx_respin_trampoline(void *arg);
+#endif
+
 	/*
 	 * The MAVLink parameter bridge needs to know the maximum parameter index
 	 * of each node so that clients can determine when parameter listings have
