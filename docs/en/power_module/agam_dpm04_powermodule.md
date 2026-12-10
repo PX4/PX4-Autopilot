@@ -33,7 +33,7 @@ Order this module from:
 - **Connections**
   - Battery input: brass inserts
   - 10 XT90 female outputs on the bottom side (not all fitted on every unit)
-  - 4 vertical XT60 male outputs on the bottom side
+  - 4 vertical XT60 male outputs on the top side
   - Shipped with AWG8 wires terminated with AS150 connectors, or with loose wires, or without wires
 
 - **Additional Information**
