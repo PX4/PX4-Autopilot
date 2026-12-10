@@ -140,12 +140,13 @@ private:
 		unsigned backlog() { return subscribe() ? uORB::Manager::updates_available(_node, _last_generation) : 0; }
 	};
 
-	// The transfer ID wraps at 32, so a skip of 32 would look like no gap at all and a skip of 31 would make the
-	// next transfer look like a repeat of the last one, which the receiver drops. Any loss skips 1 to 30 IDs, so
-	// the receiver always sees a gap, at most as large as the loss.
+	// The transfer ID wraps at 32. A skip that lands on the receiver's next ID hides the gap, and one that lands on
+	// its last ID makes the transfer look like a repeat, which the receiver drops. Transfers lost on the bus put the
+	// receiver behind this counter, so any loss skips 1 to 15 IDs: a gap only goes unseen after 16 transfers in a
+	// row were lost on the bus as well. The receiver sees at most as many as were lost.
 	void skipTransferIds(unsigned lost)
 	{
-		static constexpr unsigned kMaxSkip = kTransferIdCount - 2;
+		static constexpr unsigned kMaxSkip = kTransferIdCount / 2 - 1;
 		_transfer_id = (_transfer_id + 1 + (lost - 1) % kMaxSkip) % kTransferIdCount;
 	}
 
