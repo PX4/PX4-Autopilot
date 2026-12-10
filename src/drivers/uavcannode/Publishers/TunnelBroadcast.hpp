@@ -37,6 +37,7 @@
 
 #include <uavcan/tunnel/Broadcast.hpp>
 
+#include <drivers/drv_hrt.h>
 #include <lib/mathlib/math/Limits.hpp>
 #include <uORB/Subscription.hpp>
 #include <uORB/uORBManager.hpp>
@@ -157,17 +158,36 @@ private:
 	bool txQueueHasRoom()
 	{
 		auto &io = _node.getDispatcher().getCanIOManager();
+		const hrt_abstime now = hrt_absolute_time();
 
-		for (uint8_t i = 0; i < io.getNumIfaces(); i++) {
+		for (uint8_t i = 0; (i < io.getNumIfaces()) && (i < uavcan::MaxCanIfaces); i++) {
 			const uavcan::CanTxQueuePerfCounters txq = io.getTxQueuePerfCounters(i);
+			const uint64_t frames_tx = io.getIfacePerfCounters(i).frames_tx;
+			IfaceTx &iface = _iface_tx[i];
 
-			if (txq.used_blocks + kFramesPerTransfer > txq.block_limit / kTxQueueShareDivisor) {
+			if ((frames_tx != iface.frames_tx) || (iface.last_sent == 0)) {
+				iface.frames_tx = frames_tx;
+				iface.last_sent = now;
+			}
+
+			// An interface with frames waiting that sent none for this long has no bus (unplugged, or bus off) and
+			// only drops them at their deadline. Waiting for it would stop the stream on the working ones.
+			const bool stalled = (txq.used_blocks > 0) && (now - iface.last_sent > kStalledTimeout);
+
+			if (!stalled && (txq.used_blocks + kFramesPerTransfer > txq.block_limit / kTxQueueShareDivisor)) {
 				return false;
 			}
 		}
 
 		return true;
 	}
+
+	struct IfaceTx {
+		uint64_t frames_tx{0};
+		hrt_abstime last_sent{0};
+	};
+
+	static constexpr hrt_abstime kStalledTimeout = 2'000'000;
 
 	// A full transfer is at most 10 classic CAN frames, each taking one TX queue block.
 	static constexpr uint16_t kFramesPerTransfer = 10;
@@ -186,6 +206,8 @@ private:
 	bool _have_pending{false};
 	bool _have_read{false};
 	uint8_t _transfer_id{0};
+
+	IfaceTx _iface_tx[uavcan::MaxCanIfaces] {};
 
 	uint32_t _sent_transfers{0};
 	uint32_t _sent_bytes{0};
