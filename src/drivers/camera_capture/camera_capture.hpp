@@ -47,15 +47,12 @@
 #include <px4_platform_common/module.h>
 #include <px4_platform_common/tasks.h>
 #include <px4_platform_common/workqueue.h>
-#include <px4_platform_common/px4_work_queue/ScheduledWorkItem.hpp>
 #include <uORB/Publication.hpp>
 #include <uORB/Subscription.hpp>
 #include <uORB/topics/camera_trigger.h>
 #include <uORB/topics/pps_capture.h>
-#include <uORB/topics/vehicle_command.h>
-#include <uORB/topics/vehicle_command_ack.h>
 
-class CameraCapture : public px4::ScheduledWorkItem
+class CameraCapture
 {
 public:
 	/**
@@ -80,9 +77,6 @@ public:
 
 	void 			status();
 
-	// Low-rate command handling loop
-	void			Run() override;
-
 	static void		capture_trampoline(void *context, uint32_t chan_index, hrt_abstime edge_time, uint32_t edge_state,
 			uint32_t overflow);
 
@@ -99,11 +93,10 @@ private:
 	int _capture_channel{-1};
 
 	// Publishers
-	uORB::Publication<vehicle_command_ack_s>	_command_ack_pub{ORB_ID(vehicle_command_ack)};
 	uORB::Publication<camera_trigger_s>		_trigger_pub{ORB_ID(camera_trigger)};
 
 	// Subscribers
-	uORB::Subscription				_command_sub{ORB_ID(vehicle_command)};
+	uORB::Subscription				_camera_trigger_sub{ORB_ID(camera_trigger)}; ///< camera_trigger's triggers
 	uORB::Subscription				_pps_capture_sub{ORB_ID(pps_capture)};
 
 	// Trigger Buffer
@@ -127,6 +120,8 @@ private:
 
 	// Signal capture statistics
 	uint32_t		_capture_seq{0};
+	uint32_t		_last_trigger_seq{0};  ///< of camera_trigger, to detect a reset of its sequence
+	bool			_trigger_seen{false};
 	hrt_abstime		_last_trig_begin_time{0};
 	hrt_abstime		_last_exposure_time{0};
 	hrt_abstime		_last_trig_time{0};
@@ -147,5 +142,8 @@ private:
 
 	// Signal capture publish
 	static void		publish_trigger_trampoline(void *arg);
+
+	// Sequence number for the next captured frame
+	uint32_t		next_capture_seq();
 
 };
