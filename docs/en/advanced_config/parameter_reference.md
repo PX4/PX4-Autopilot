@@ -44278,7 +44278,7 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 
 Manual control override speed threshold.
 
-Stick velocity above which the pilot regains control by switching to Position mode (or Altitude if position is unavailable). Unit: normalized stick travel per second — at 1.0, moving a stick half its range in ~0.5s triggers it. A negative value disables the feature. Only applies to multicopters and VTOLs in MC mode.
+Stick velocity above which the pilot regains control by switching to Position mode (or Altitude if position is unavailable). Unit: normalized stick travel per second — at 1.0, moving a stick half its range in ~0.5s triggers it. A negative value disables the feature. Applies to Auto, Offboard, and registered external modes that do not require manual control, on multicopters and VTOLs in MC mode.
 
 
 Reboot | minValue | maxValue | increment | default | unit | Read-Only
@@ -47499,6 +47499,9 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 ### MC_NN_MANL_CTRL (`INT32`) {#MC_NN_MANL_CTRL}
 
 Enable or disable setting the trajectory setpoint with manual control.
+
+When enabled, the mode requires manual control input to arm or to be selected. When disabled, moving the sticks switches out of the mode (see MAN_OVERRIDE_SPD).
+
 
 **Values:**
 
