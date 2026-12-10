@@ -38,6 +38,7 @@
 #include <uORB/topics/battery_status.h>
 #include <uORB/topics/vehicle_status.h>
 #include "../ModeUtil/mode_requirements.hpp"
+#include <lib/modes/ui.hpp>
 
 // to run: make tests TESTFILTER=failsafe_test
 
@@ -1094,6 +1095,32 @@ TEST_F(FailsafeTest, FixedWingCannotRunFollowTargetOrOrbit)
 	// The user intention stays on Follow Target, but the mode actually flown is RTL
 	EXPECT_EQ(FailsafeBase::modeFromAction(failsafe.selectedAction(), updated_user_intended_mode),
 		  vehicle_status_s::NAVIGATION_STATE_AUTO_RTL);
+}
+
+TEST_F(FailsafeTest, RoverSupportsOnlyTheModesTheRoverModulesHandle)
+{
+	// GIVEN: the modes the rover modules generate setpoints for (generateSetpoints() of rover_ackermann,
+	// rover_differential and rover_mecanum), plus Termination, which commander handles itself.
+	// External modes are handled outside getModeRequirements().
+	const uint32_t rover_modes = (1u << vehicle_status_s::NAVIGATION_STATE_MANUAL)
+				     | (1u << vehicle_status_s::NAVIGATION_STATE_MANUAL_PARKING)
+				     | (1u << vehicle_status_s::NAVIGATION_STATE_ACRO)
+				     | (1u << vehicle_status_s::NAVIGATION_STATE_STAB)
+				     | (1u << vehicle_status_s::NAVIGATION_STATE_POSCTL)
+				     | (1u << vehicle_status_s::NAVIGATION_STATE_AUTO_MISSION)
+				     | (1u << vehicle_status_s::NAVIGATION_STATE_AUTO_LOITER)
+				     | (1u << vehicle_status_s::NAVIGATION_STATE_AUTO_RTL)
+				     | (1u << vehicle_status_s::NAVIGATION_STATE_AUTO_LAND)
+				     | (1u << vehicle_status_s::NAVIGATION_STATE_GUIDED_COURSE)
+				     | (1u << vehicle_status_s::NAVIGATION_STATE_OFFBOARD)
+				     | (1u << vehicle_status_s::NAVIGATION_STATE_TERMINATION);
+
+	// WHEN: the mode requirements are set up for a rover
+	failsafe_flags_s rover_flags{};
+	mode_util::getModeRequirements(vehicle_status_s::VEHICLE_TYPE_ROVER, rover_flags);
+
+	// THEN: exactly these modes are offered, every other one is marked as not supported
+	EXPECT_EQ(mode_util::getValidNavStates(rover_flags.mode_not_supported), rover_modes);
 }
 
 TEST_F(FailsafeTest, FixedWingMissionTakeoffWithoutPosition)
