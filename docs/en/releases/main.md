@@ -246,6 +246,9 @@ Please continue reading for [upgrade instructions](#upgrade-guide).
 - The number of [MAVLink instances](../peripherals/mavlink_peripherals.md#mavlink-instances) can now be set per board, and the [Agam Autopilot v6X-RT](../flight_controller/agam_v6xrt.md) has five (`MAV_0_CONFIG` to `MAV_4_CONFIG`). ([PX4-Autopilot#29573](https://github.com/PX4/PX4-Autopilot/pull/29573))
 - Camera commands in missions are now all sent to the camera component set in the mission item's target camera ID parameter, falling back to `MAV_COMP_ID_CAMERA` (100) if it is not set. `MAV_CMD_SET_CAMERA_ZOOM` can now be uploaded in missions. See [Camera Commands in Missions](../camera/mavlink_v2_camera.md#camera-commands-in-missions). ([PX4-Autopilot#28945](https://github.com/PX4/PX4-Autopilot/pull/28945))
 - MAVLink [work-in-progress definitions](../mavlink/index.md#work-in-progress-definitions) can only be used in builds that use the `development` dialect, such as the `mavlink-dev` variants. An unguarded use of a WIP message or enum entry from `common.xml` fails to build.
+- [MAV_CMD_DO_MOUNT_CONTROL_QUAT](https://mavlink.io/en/messages/common.html#MAV_CMD_DO_MOUNT_CONTROL_QUAT) is now rejected with `MAV_RESULT_UNSUPPORTED` instead of being ignored with no response.
+  PX4 has never implemented it: use [MAV_CMD_DO_GIMBAL_MANAGER_PITCHYAW](https://mavlink.io/en/messages/common.html#MAV_CMD_DO_GIMBAL_MANAGER_PITCHYAW) instead.
+  ([PX4-Autopilot#28237](https://github.com/PX4/PX4-Autopilot/pull/28237))
 
 ### RC
 
