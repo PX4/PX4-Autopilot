@@ -1864,7 +1864,7 @@ MavlinkMissionManager::parse_mavlink_mission_item(const mavlink_mission_item_int
 	mission_item->autocontinue = mavlink_mission_item->autocontinue;
 	// mission_item->index = mavlink_mission_item->seq;
 
-	mission_item->origin = ORIGIN_MAVLINK;
+	mission_item->origin = navigator_mission_item_s::ORIGIN_MAVLINK;
 
 	return MAV_MISSION_ACCEPTED;
 }

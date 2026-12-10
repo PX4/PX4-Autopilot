@@ -798,7 +798,7 @@ MissionBlock::setLoiterItemCommonFields(struct mission_item_s *item)
 	item->yaw = NAN;
 	item->time_inside = 0.0f;
 	item->autocontinue = false;
-	item->origin = ORIGIN_ONBOARD;
+	item->origin = navigator_mission_item_s::ORIGIN_ONBOARD;
 }
 
 void
@@ -830,7 +830,7 @@ MissionBlock::set_takeoff_item(struct mission_item_s *item, float abs_altitude)
 	item->acceptance_radius = _navigator->get_acceptance_radius();
 	item->loiter_radius = _navigator->get_default_loiter_rad();
 	item->autocontinue = false;
-	item->origin = ORIGIN_ONBOARD;
+	item->origin = navigator_mission_item_s::ORIGIN_ONBOARD;
 }
 
 void
@@ -904,7 +904,7 @@ MissionBlock::set_land_item(struct mission_item_s *item)
 	item->acceptance_radius = _navigator->get_acceptance_radius();
 	item->time_inside = 0.0f;
 	item->autocontinue = true;
-	item->origin = ORIGIN_ONBOARD;
+	item->origin = navigator_mission_item_s::ORIGIN_ONBOARD;
 }
 
 void
@@ -920,7 +920,7 @@ MissionBlock::set_idle_item(struct mission_item_s *item)
 	item->acceptance_radius = _navigator->get_acceptance_radius();
 	item->time_inside = 0.0f;
 	item->autocontinue = true;
-	item->origin = ORIGIN_ONBOARD;
+	item->origin = navigator_mission_item_s::ORIGIN_ONBOARD;
 }
 
 void
@@ -992,7 +992,7 @@ MissionBlock::initialize()
 	_mission_item.acceptance_radius = _navigator->get_acceptance_radius();
 	_mission_item.time_inside = 0.0f;
 	_mission_item.autocontinue = true;
-	_mission_item.origin = ORIGIN_ONBOARD;
+	_mission_item.origin = navigator_mission_item_s::ORIGIN_ONBOARD;
 }
 
 void MissionBlock::setLoiterToAltMissionItem(mission_item_s &item, const PositionYawSetpoint &pos_yaw_sp,
@@ -1008,7 +1008,7 @@ void MissionBlock::setLoiterToAltMissionItem(mission_item_s &item, const Positio
 	item.acceptance_radius = _navigator->get_acceptance_radius();
 	item.time_inside = 0.0f;
 	item.autocontinue = true;
-	item.origin = ORIGIN_ONBOARD;
+	item.origin = navigator_mission_item_s::ORIGIN_ONBOARD;
 	item.loiter_radius = loiter_radius;
 }
 
@@ -1034,7 +1034,7 @@ void MissionBlock::setLoiterHoldMissionItem(mission_item_s &item, const Position
 	item.acceptance_radius = _navigator->get_acceptance_radius();
 	item.time_inside = math::max(loiter_time, 0.0f);
 	item.autocontinue = autocontinue;
-	item.origin = ORIGIN_ONBOARD;
+	item.origin = navigator_mission_item_s::ORIGIN_ONBOARD;
 	item.loiter_radius = loiter_radius;
 }
 
@@ -1049,7 +1049,7 @@ void MissionBlock::setMoveToPositionMissionItem(mission_item_s &item, const Posi
 	item.autocontinue = true;
 	item.acceptance_radius = _navigator->get_acceptance_radius();
 	item.time_inside = 0.f;
-	item.origin = ORIGIN_ONBOARD;
+	item.origin = navigator_mission_item_s::ORIGIN_ONBOARD;
 
 	item.yaw = pos_yaw_sp.yaw;
 }
@@ -1064,7 +1064,7 @@ void MissionBlock::setLandMissionItem(mission_item_s &item, const PositionYawSet
 	item.acceptance_radius = _navigator->get_acceptance_radius();
 	item.time_inside = 0.0f;
 	item.autocontinue = true;
-	item.origin = ORIGIN_ONBOARD;
+	item.origin = navigator_mission_item_s::ORIGIN_ONBOARD;
 }
 
 void MissionBlock::startPrecLand(uint16_t land_precision)
