@@ -1096,7 +1096,7 @@ TEST_F(RtlRouteTest, RallyPointNeedsRoomBelowTheFenceCeiling)
 	}
 }
 
-TEST_F(RtlRouteTest, AboveLegFlightRespectsTheFenceCeiling)
+TEST_F(RtlRouteTest, AboveTheCeilingDescendsTowardsTheRallyPoint)
 {
 	setParam("GF_MAX_VER_DIST", 70.f);
 	setParam("RTL_LAND_DELAY", 0.f);
@@ -1111,7 +1111,7 @@ TEST_F(RtlRouteTest, AboveLegFlightRespectsTheFenceCeiling)
 
 	moveTo(101.f, 215.f, kHomeAlt + 75.f);
 	start(follower, mission);
-	expectStep({Step::Join, 101.f, 200.f, kRouteAlt, 3, false}, follower);
+	expectStep({Step::MoveToLand, 100.f, 230.f, kRouteAlt, 3, false}, follower);
 
 	// Already over the rally point, Return can descend directly back inside the fence.
 	moveTo(100.f, 230.f, kHomeAlt + 75.f);
