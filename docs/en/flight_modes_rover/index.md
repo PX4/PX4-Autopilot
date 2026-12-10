@@ -7,7 +7,8 @@ This section outlines all supported drive modes for [Rovers](../frames_rover/ind
 For information on mapping RC control switches to specific modes see: [Basic Configuration > Flight Modes](../config/flight_mode.md).
 
 ::: warning
-In a mode the rover modules don't support, such as Follow Me or Precision Land, the rover stops and PX4 logs a warning.
+Modes that rovers don't support, such as Orbit, Follow Me or Precision Land, are rejected while armed, and arming is denied in them.
+If a rover still ends up in such a mode, it stops and PX4 logs a warning.
 :::
 
 ## Manual Modes
