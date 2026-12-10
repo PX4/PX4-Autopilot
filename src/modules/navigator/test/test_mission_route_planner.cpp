@@ -820,68 +820,7 @@ TEST_F(MissionRoutePlannerTest, BranchLegShortcutUsesBranchOffAltitude)
 	EXPECT_EQ(plan.shortcut, RouteShortcut::kDirect);
 }
 
-// ---- VTOL approach requirements ----
-
-// An approach block belongs to the rally right before it in the file. Rally 0 is closer to the
-// vehicle but has no approach of its own, so with require_vtol_approach rally 1 must win.
-TEST_F(MissionRoutePlannerTest, RequiredVtolApproachSelectsFartherEligibleSafePoint)
-{
-	std::vector<mission_item_s> mission{
-		makePositionItemFromOffset(kBaseLat, kBaseLon, 0.f, 0.f, kAlt),
-		makePositionItemFromOffset(kBaseLat, kBaseLon, 100.f, 0.f, kAlt),
-		makePositionItemFromOffset(kBaseLat, kBaseLon, 200.f, 0.f, kAlt),
-	};
-	std::vector<mission_item_s> safe_points{
-		makeSafePointFromOffset(kBaseLat, kBaseLon, 30.f, 15.f, kAlt), // closer rally, no approach
-		makeSafePointFromOffset(kBaseLat, kBaseLon, 80.f, 20.f, kAlt), // farther rally, owns the approach below
-		makeVtolApproachFromOffset(95.f, 20.f, kAlt + 20.f),
-	};
-
-	TestPlanner planner(mission, safe_points);
-	const mission_route::Position vehicle_position = vehicleOnFirstSegment();
-	mission_route::RtlRouteRequest request = makeRtlRouteRequest(vehicle_position, 1);
-	request.require_vtol_approach = true;
-	mission_route::RtlRoutePlan plan{};
-
-	const mission_route::FailureReason status = planner.planRtlRoute(request, plan);
-
-	ASSERT_EQ(status, mission_route::FailureReason::kNone) << mission_route::failureReasonString(status);
-	EXPECT_EQ(plan.goal_type, mission_route::GoalType::kSafePoint);
-	EXPECT_EQ(plan.safe_point_index, 1);
-}
-
-// If no rally has the required approach, normal endpoint fallback remains available.
-TEST_F(MissionRoutePlannerTest, RequiredVtolApproachFallsBackToMissionEndpoint)
-{
-	std::vector<mission_item_s> mission{
-		makeTakeoffItemFromOffset(kBaseLat, kBaseLon, 0.f, 0.f, kAlt),
-		makePositionItemFromOffset(kBaseLat, kBaseLon, 200.f, 0.f, kAlt),
-		makeLandItemFromOffset(kBaseLat, kBaseLon, 400.f, 0.f, kAlt - 10.f),
-	};
-	std::vector<mission_item_s> safe_points{
-		makeSafePointFromOffset(kBaseLat, kBaseLon, 250.f, 15.f, kAlt),
-		makeSafePointFromOffset(kBaseLat, kBaseLon, 320.f, 20.f, kAlt),
-	};
-	const int32_t land_index = 2;
-
-	TestPlanner planner(mission, safe_points);
-	const mission_route::Position vehicle_position =
-		makePositionFromOffset(kBaseLat, kBaseLon, 350.f, 0.f, kAlt);
-	mission_route::RtlRouteRequest request = makeRtlRouteRequest(vehicle_position, 1);
-	request.require_vtol_approach = true;
-	mission_route::RtlRoutePlan plan{};
-
-	const mission_route::FailureReason status = planner.planRtlRoute(request, plan);
-
-	ASSERT_EQ(status, mission_route::FailureReason::kNone) << mission_route::failureReasonString(status);
-	EXPECT_TRUE(plan.valid());
-	EXPECT_EQ(plan.goal_type, mission_route::GoalType::kMissionLand);
-	EXPECT_NEAR(plan.goal_position.lat, mission[land_index].lat, kLatLonToleranceDeg);
-	EXPECT_NEAR(plan.goal_position.lon, mission[land_index].lon, kLatLonToleranceDeg);
-}
-
-// Invalid approach records do not end a rally block when a valid approach follows.
-TEST_F(MissionRoutePlannerTest, RequiredVtolApproachScansTheWholeRallyBlock)
+TEST_F(MissionRoutePlannerTest, CloserRallyPointWinsWithoutALandingApproach)
 {
 	std::vector<mission_item_s> mission{
 		makePositionItemFromOffset(kBaseLat, kBaseLon, 0.f, 0.f, kAlt),
@@ -892,23 +831,23 @@ TEST_F(MissionRoutePlannerTest, RequiredVtolApproachScansTheWholeRallyBlock)
 	mission_item_s invalid_relative_approach = makeVtolApproachFromOffset(45.f, 15.f, 20.f);
 	invalid_relative_approach.frame = navigator_mission_item_s::FRAME_GLOBAL_RELATIVE_ALT;
 	std::vector<mission_item_s> safe_points{
-		makeSafePointFromOffset(kBaseLat, kBaseLon, 30.f, 15.f, kAlt),
+		makeSafePointFromOffset(kBaseLat, kBaseLon, 120.f, 10.f, kAlt),
 		invalid_relative_approach,
 		makeVtolApproachFromOffset(55.f, 20.f, kAlt + 20.f),
-		makeSafePointFromOffset(kBaseLat, kBaseLon, 120.f, 10.f, kAlt),
+		makeSafePointFromOffset(kBaseLat, kBaseLon, 30.f, 15.f, kAlt),
 	};
 
 	TestPlanner planner(mission, safe_points);
 	const mission_route::Position vehicle_position = vehicleOnFirstSegment();
 	mission_route::RtlRouteRequest request = makeRtlRouteRequest(vehicle_position, 1);
-	request.require_vtol_approach = true;
 	request.home_altitude_amsl = NAN;
 	mission_route::RtlRoutePlan plan{};
 
 	const mission_route::FailureReason status = planner.planRtlRoute(request, plan);
 
 	ASSERT_EQ(status, mission_route::FailureReason::kNone) << mission_route::failureReasonString(status);
-	EXPECT_EQ(plan.safe_point_index, 0);
+	ASSERT_EQ(plan.goal_type, mission_route::GoalType::kSafePoint);
+	EXPECT_EQ(plan.safe_point_index, 3); // The closer rally has no approach records.
 }
 
 // Approach records do not consume rally-point slots in a projection batch.
@@ -931,7 +870,6 @@ TEST_F(MissionRoutePlannerTest, ApproachRecordsDoNotConsumeSafePointBatchCapacit
 	MissionRoutePlanner planner{provider};
 	const mission_route::Position vehicle_position = vehicleOnFirstSegment();
 	mission_route::RtlRouteRequest request = makeRtlRouteRequest(vehicle_position, 1);
-	request.require_vtol_approach = true;
 	mission_route::RtlRoutePlan plan{};
 
 	const mission_route::FailureReason status = planner.planRtlRoute(request, plan);

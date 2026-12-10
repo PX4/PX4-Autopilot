@@ -2,7 +2,7 @@
 <title id="title">Scoring two branch-off candidates</title>
 <desc id="desc">For the same rally point R, leaving the route on the upper leg costs 60 m along the route plus 40 m to R. Leaving on the lower leg costs 300 m along the route plus 20 m. The upper leg wins with 100 m.</desc>
 <defs>
-<marker id="arrow-path" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="3.6" markerHeight="3.6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#1a73e8"/></marker>
+<marker id="arrow-path" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="3.6" markerHeight="3.6" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#1a73e8"/></marker>
 <marker id="arrow-candidate" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#1e8e3e"/></marker>
 </defs>
 <rect x="0.5" y="0.5" width="819" height="329" rx="8" fill="#ffffff" stroke="#dadce0"/>

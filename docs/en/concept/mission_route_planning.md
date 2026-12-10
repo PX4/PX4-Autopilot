@@ -109,10 +109,10 @@ Without a usable rally point it follows the route to the mission landing, or bac
 - `Return: no mission route, holding` comes from Navigator during an active Return.
   The vehicle brakes and holds immediately, and reports the hold only if its first timed retry fails about two seconds later.
 - `Return: mission route found`: after the message above, Return has a plan again and continues.
-- `RTL_TYPE 7 requires a multicopter with route cache` means type 7 is configured on another vehicle or on firmware without the route cache.
-  With the default `COM_ARM_RTL_REQ=1`, this check blocks arming in every mode.
-- `RTL_TYPE 7 unavailable, using direct Return` is the warning for the same configuration with `COM_ARM_RTL_REQ=0` or when the vehicle is already armed.
-  If Return activates, PX4 uses the [type 0 destination rules](../flight_modes/return.md#rtl_type_0).
+- `Return: out of memory for mission route, holding` means Return could not allocate its route follower on activation and holds at the current position.
+- `RTL_TYPE 7 unavailable` means the vehicle is not a multicopter or its firmware lacks the mission route cache.
+  With the default `COM_ARM_RTL_REQ=1`, this blocks arming in every mode.
+  With `COM_ARM_RTL_REQ=0` or once armed, the check only warns and Return uses the [type 0 destination rules](../flight_modes/return.md#rtl_type_0).
 
 ### Details
 

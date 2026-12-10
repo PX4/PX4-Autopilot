@@ -57,29 +57,27 @@ void RallyPointChecks::checkAndReport(const Context &context, Report &reporter)
 
 #endif // CONFIG_NAVIGATOR_FULL_MISSION_CACHE_SIZE
 
-		if (!context.isArmed() && _param_com_arm_rtl_req.get()) {
-			/* EVENT
-			 * @description
-			 * Choose a supported <param>RTL_TYPE</param> or set <param>COM_ARM_RTL_REQ</param> to 0 to allow
-			 * arming with direct Return.
-			 */
-			reporter.armingCheckFailure(NavModes::All, health_component_t::system, events::ID("check_rtl_type_7_required"),
-						    events::Log::Error, "RTL_TYPE 7 requires a multicopter with route cache");
-
-			if (reporter.mavlink_log_pub()) {
-				mavlink_log_critical(reporter.mavlink_log_pub(), "Preflight Fail: RTL_TYPE 7 unavailable\t");
-			}
-
-			return;
-		}
+		const bool warn_only = context.isArmed() || !_param_com_arm_rtl_req.get();
 
 		/* EVENT
 		 * @description
-		 * The Return along the mission route needs a multicopter and firmware built with the mission route cache.
-		 * Return uses the destinations and flight path of <param>RTL_TYPE</param> 0.
+		 * Route-following Return requires a multicopter and firmware with the mission route cache.
+		 * Choose another <param>RTL_TYPE</param> or set <param>COM_ARM_RTL_REQ</param> to 0 to allow arming.
+		 * If activated, Return uses the destinations and flight path of <param>RTL_TYPE</param> 0.
 		 */
-		reporter.armingCheckFailure(NavModes::None, health_component_t::system, events::ID("check_rtl_type_7_unavailable"),
-					    events::Log::Warning, "RTL_TYPE 7 unavailable, using direct Return");
+		reporter.armingCheckFailure(warn_only ? NavModes::None : NavModes::All, health_component_t::system,
+					    events::ID("check_rtl_type_7_unavailable"),
+					    warn_only ? events::Log::Warning : events::Log::Error, "RTL_TYPE 7 unavailable");
+
+		if (reporter.mavlink_log_pub()) {
+			if (warn_only) {
+				mavlink_log_warning(reporter.mavlink_log_pub(), "RTL_TYPE 7 unavailable\t");
+
+			} else {
+				mavlink_log_critical(reporter.mavlink_log_pub(), "Preflight Fail: RTL_TYPE 7 unavailable\t");
+			}
+		}
+
 		return;
 	}
 

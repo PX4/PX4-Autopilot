@@ -244,9 +244,8 @@ It flies at the default cruise speed ([MPC_XY_CRUISE](../advanced_config/paramet
 
 - Route following requires a multicopter and firmware built with the [mission route cache](../advanced/mission_route_cache.md).
   SITL builds include the cache, while most flight controller builds omit it.
-  On other configurations the preflight checks deny arming by default and report `RTL_TYPE 7 requires a multicopter with route cache`.
-  With [COM_ARM_RTL_REQ](../advanced_config/parameter_reference.md#COM_ARM_RTL_REQ) set to `0`, or if the vehicle is already armed, the checks warn `RTL_TYPE 7 unavailable, using direct Return`.
-  When Return activates it uses the [Home/rally point rules (`RTL_TYPE=0`)](#rtl_type_0).
+  On other configurations the preflight checks report `RTL_TYPE 7 unavailable` and deny arming by default.
+  With [COM_ARM_RTL_REQ](../advanced_config/parameter_reference.md#COM_ARM_RTL_REQ) set to `0`, or once armed, the checks only warn and Return uses the [Home/rally point rules (`RTL_TYPE=0`)](#rtl_type_0).
 - On a multicopter with the cache, the checks report `No mission route for Return` when PX4 cannot plan along the route, for example before the first position fix or while a mission upload is loading.
   By default this denies arming in every mode.
   Set `COM_ARM_RTL_REQ` to `0` to allow arming in another mode despite the missing plan.
