@@ -89,6 +89,7 @@ jobs:
         run: |
           source /opt/px4_ros2_ci/install/setup.bash
           test/ros_test_runner.py --verbose --model quadx --force-color \
+            --speed-factor 5 \
             --config-file ${{ matrix.config }} \
             --build-dir build/px4_sitl_sih \
             --px4-ros2-interface-lib-build-dir /opt/px4_ros2_ci/build/px4_ros2_cpp \
