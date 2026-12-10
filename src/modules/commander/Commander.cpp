@@ -3197,9 +3197,15 @@ void Commander::manualControlCheck()
 
 		if (isArmed()) {
 			// Hand control back to the pilot when they override with the sticks (see MAN_OVERRIDE_SPD).
-			// Only applies to multicopters (incl. VTOLs in MC mode) in auto/offboard modes.
+			// Only applies to multicopters (incl. VTOLs in MC mode).
+			// External modes flown with sticks are excluded.
 			const bool rotary_wing = (_vehicle_status.vehicle_type == vehicle_status_s::VEHICLE_TYPE_ROTARY_WING);
-			const bool overridable_mode = _vehicle_control_mode.flag_control_auto_enabled || _vehicle_control_mode.flag_control_offboard_enabled;
+			const bool flown_with_sticks = _failsafe_flags.mode_req_manual_control & (1u << _vehicle_status.nav_state);
+			const bool external_mode = _vehicle_status.nav_state >= Modes::FIRST_EXTERNAL_NAV_STATE
+						   && _vehicle_status.nav_state <= Modes::LAST_EXTERNAL_NAV_STATE
+						   && !flown_with_sticks;
+			const bool overridable_mode = _vehicle_control_mode.flag_control_auto_enabled
+						      || _vehicle_control_mode.flag_control_offboard_enabled || external_mode;
 
 			if (manual_control_setpoint.sticks_moving && rotary_wing && overridable_mode) {
 				// If no failsafe is active, directly change the mode, otherwise pass the request to the failsafe state machine
