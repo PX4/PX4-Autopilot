@@ -58,6 +58,18 @@ inline constexpr CommandRules kCommands[] = {
 	.param(5, Latitude().optional())
 	.param(6, Longitude().optional())
 	.param(7, Number().optional()),
+
+	Command(MAV_CMD_NAV_LAND).missionOnly()
+	.frames(MAV_FRAME_GLOBAL, MAV_FRAME_GLOBAL_RELATIVE_ALT)
+	.param(1, Number().optional()) // minimum abort altitude, <= 0 or NaN: MIS_LND_ABRT_ALT
+	.param(2, Number().optional().oneOf(PRECISION_LAND_MODE_DISABLED, PRECISION_LAND_MODE_OPPORTUNISTIC,
+					    PRECISION_LAND_MODE_REQUIRED))
+	.param(4, Number().optional())   // yaw in degrees
+	.param(5, Latitude().optional())
+	.param(6, Longitude().optional())
+	.param(7, Number().optional()),
+
+	Command(MAV_CMD_NAV_RETURN_TO_LAUNCH).missionOnly(),
 };
 
 } // namespace mavlink_command_rules::navigator

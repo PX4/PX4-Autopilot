@@ -92,6 +92,22 @@ inline constexpr CommandRules kCommands[] = {
 	.param(5, Latitude().optional()) // NaN or 0: the current position
 	.param(6, Longitude().optional())
 	.param(7, Number().optional()),
+
+	// Applied by navigator. Lands at the current position, without precision landing: a location (params 5, 6)
+	// or a precision landing mode (param 2) would be ignored, so they must be unset.
+	// As a mission item, navigator declares it.
+	Command(MAV_CMD_NAV_LAND).commandOnly()
+	.param(1, Ignored())  // minimum abort altitude, not used
+	.param(4, Ignored())  // yaw, not used: the current yaw is kept
+	.param(7, Ignored()), // landing altitude, not used: the vehicle descends until it detects the ground
+
+	// Applied by navigator. As a mission item, navigator declares it.
+	Command(MAV_CMD_NAV_RETURN_TO_LAUNCH).commandOnly(),
+
+	// Also as a mission item, which navigator passes on.
+	Command(MAV_CMD_COMPONENT_ARM_DISARM)
+	.param(1, Number().oneOf(MAV_BOOL_FALSE, MAV_BOOL_TRUE)) // 0: disarm, 1: arm
+	.param(2, Number().optional()),                          // 21196: force, any other value: not forced
 };
 
 } // namespace mavlink_command_rules::commander
