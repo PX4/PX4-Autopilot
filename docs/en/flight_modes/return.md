@@ -73,6 +73,8 @@ In this return type the vehicle:
 
 - Ascends to a safe [minimum return altitude](#minimum-return-altitude) (above any expected obstacles).
 - Flies to the home position or a rally point (whichever is closest), preferring a [geofence-aware](#geofence_awareness) horizontal path over a direct path where possible.
+  If a VTOL in fixed-wing flight requires a landing approach ([RTL_APPR_FORCE](#RTL_APPR_FORCE)) and Home has none, it prefers a rally point with an approach.
+  It uses a mission landing if available and no rally point has the required approach.
 - On [arrival](#loiter-landing-at-destination) descends to "descent altitude" and waits for a configurable time (a multicopter with the default time of 0 lands directly).
   This time may be used to deploy landing gear.
 - Lands or waits (this depends on landing parameters),
@@ -80,7 +82,7 @@ In this return type the vehicle:
   A VTOL in FW mode aligns its heading to the destination point, transitions to MC mode, and then lands.
 
 ::: info
-If no rally points are defined, this is the same as a _Return to Launch_ (RTL)/_Return to Home_ (RTH).
+With no rally points or mission landing, the vehicle returns Home.
 :::
 
 ### Mission Landing/Rally Point Return Type (RTL_TYPE=1) {#rtl_type_1}
@@ -217,10 +219,10 @@ The [distance-aware return failsafe](../config/safety.md#distance-aware-return-f
 
 <Badge type="tip" text="main (PX4 v2.0)" />
 
-In this return type a multicopter uses the uploaded mission as its return path.
+In [route-following Return](../concept/mission_route_planning.md#route-following-return), a multicopter uses the uploaded mission as its return path.
 The vehicle:
 
-- Joins the mission route in the same way as [smart mission rejoin](../concept/mission_route_planning.md#smart-mission-rejoin).
+- Joins the mission route using [vehicle projection](../concept/mission_route_planning.md#vehicle-projection).
   [MIS_MC_SEG_DIST](../advanced_config/parameter_reference.md#MIS_MC_SEG_DIST) sets how strongly it keeps to the leg it was flying.
   `MIS_ROUTE_JOIN` does not need to be set.
   Below the route, the vehicle first climbs in place to the route altitude.
@@ -245,18 +247,23 @@ It flies at the default cruise speed ([MPC_XY_CRUISE](../advanced_config/paramet
 
 ::: warning
 
-- This type needs firmware built with the [mission route cache](../advanced/mission_route_cache.md): SITL builds include it, most flight controller builds do not.
-  Other vehicles, and multicopters on firmware without the cache, return to the closest rally point or Home, as with `RTL_TYPE=0`, and the preflight checks warn `RTL_TYPE 7 unavailable, using direct Return`.
-  One difference from `RTL_TYPE=0`: a VTOL in fixed-wing flight that must use a land approach ([RTL_APPR_FORCE](#RTL_APPR_FORCE)), while Home has none, goes to the mission landing if that is closer than every rally point with a land approach.
-- If Return cannot plan along the route, for example without a mission or while an upload is still loading, the checks show `No mission route for Return`: a switch to Return is denied, and a failsafe that would return, such as RC or data link loss, lands instead.
-  Arming is denied too, in every mode and also before the first position fix; set [COM_ARM_RTL_REQ](../advanced_config/parameter_reference.md#COM_ARM_RTL_REQ) to `0` to only warn.
+- Route following requires a multicopter and firmware built with the [mission route cache](../advanced/mission_route_cache.md).
+  SITL builds include the cache, while most flight controller builds omit it.
+  On other configurations the preflight checks deny arming by default and report `RTL_TYPE 7 requires a multicopter with route cache`.
+  With [COM_ARM_RTL_REQ](../advanced_config/parameter_reference.md#COM_ARM_RTL_REQ) set to `0`, or if the vehicle is already armed, the checks warn `RTL_TYPE 7 unavailable, using direct Return`.
+  When Return activates it uses the [Home/rally point rules (`RTL_TYPE=0`)](#rtl_type_0).
+- On a multicopter with the cache, the checks report `No mission route for Return` when PX4 cannot plan along the route, for example before the first position fix or while a mission upload is loading.
+  By default this denies arming in every mode.
+  Set `COM_ARM_RTL_REQ` to `0` to allow arming in another mode despite the missing plan.
+  With either setting, Commander denies a switch to Return while Navigator's latest [route status](../concept/mission_route_planning.md#route-following-no-route) is missing, stale or reports no plan.
+  A failsafe that would start Return, such as RC or data link loss, lands instead.
 - A Return already in flight that can no longer plan holds where the vehicle stops, then goes on once it can plan again.
   It reports `Return: no mission route, holding` if it still cannot plan two seconds later.
   It does not land on its own there: configure a [battery failsafe](../config/safety.md#battery-level-failsafe) that lands.
 
 :::
 
-See the [Quick Start](../concept/mission_route_planning.md#quick-start-return) for setup and tuning, and [Route-Following Return](../concept/mission_route_planning.md#route-following-return) for the details.
+See the [Quick Start](../concept/mission_route_planning.md#quick-start-return) for setup and tuning.
 
 ## Geofence Awareness {#geofence_awareness}
 

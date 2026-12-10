@@ -10,6 +10,11 @@ Two features use the route:
 - [Route-following Return](#route-following-return): follow the mission route to a [rally point](../flying/plan_safety_points.md), to the mission landing, or back to Home.
   Select it with [RTL_TYPE=7](../flight_modes/return.md#rtl_type_7).
 
+In the Return example below, the vehicle joins the route at the _branch-in_ point and leaves at the _branch-off_ point.
+Leaving on the upper leg gives the shorter total flight, even though the lower leg passes closer to the rally point.
+
+![The vehicle joins at the branch-in point and leaves at the selected branch-off. The other projection is closer to the rally point but requires following two more mission legs.](../../assets/mission_route_planner/mission_route_return_overview.svg)
+
 ## Quick Start {#quick-start}
 
 ### Smart Mission Rejoin {#quick-start-rejoin}
@@ -79,9 +84,9 @@ Without a usable rally point it follows the route to the mission landing, or bac
 2. Set [RTL_TYPE] to `7`.
    `MIS_ROUTE_JOIN` does not need to be set.
 3. Upload the mission, and the rally points Return may land at, before takeoff.
-   Until Return has a [plan](#route-following-return), the preflight checks show `No mission route for Return` and deny arming in every mode.
+   Until Navigator reports a usable [plan](#route-following-return), the preflight checks show `No mission route for Return` and deny arming in every mode by default.
    A plan needs a global position and Home, so arming also waits for the first position fix.
-   Set [COM_ARM_RTL_REQ](../advanced_config/parameter_reference.md#COM_ARM_RTL_REQ) to `0` to only warn.
+   Setting [COM_ARM_RTL_REQ](../advanced_config/parameter_reference.md#COM_ARM_RTL_REQ) to `0` allows arming in another mode while the plan is unavailable.
 
 #### Tune {#return-tune}
 
@@ -107,7 +112,10 @@ Without a usable rally point it follows the route to the mission landing, or bac
 - `No mission route for Return`: a preflight check, shown while Return is not active and has no plan.
 - `Return: no mission route, holding`: Return holds, and still has no plan after two seconds.
 - `Return: mission route found`: after the message above, Return has a plan again and continues.
-- `RTL_TYPE 7 unavailable, using direct Return`: the vehicle is not a multicopter, or the firmware has no route cache.
+- `RTL_TYPE 7 requires a multicopter with route cache` means type 7 is configured on another vehicle or on firmware without the route cache.
+  With the default `COM_ARM_RTL_REQ=1`, this check blocks arming in every mode.
+- `RTL_TYPE 7 unavailable, using direct Return` is the warning for the same configuration with `COM_ARM_RTL_REQ=0` or when the vehicle is already armed.
+  If Return activates, PX4 uses the [type 0 destination rules](../flight_modes/return.md#rtl_type_0).
 
 ### Details
 
@@ -206,13 +214,13 @@ Keep smart rejoin off for camera surveys.
 
 With `RTL_TYPE=7`, Return uses the mission route as its return path.
 Like smart rejoin, it needs firmware built with the [mission route cache](#parameters-and-build-configuration) and supports multicopters only.
-With `RTL_TYPE=7` other vehicles return to the closest rally point or Home, as with `RTL_TYPE=0`.
+On other configurations, [the preflight check](#return-messages) reports that type 7 is unavailable.
 
 The _plan_ is what Return makes on the route from where the vehicle is: where the vehicle joins the route, which part of the route it follows, and the goal.
 Return makes the plan (steps 1 to 3), then flies it (steps 4 to 7):
 
 1. It selects the _branch-in point_, where the vehicle joins the route.
-   This is the same selection as for [smart mission rejoin](#smart-mission-rejoin).
+   It uses [vehicle projection](#vehicle-projection) with the current mission item as its reference.
 2. For each [rally point](../flying/plan_safety_points.md), it finds candidate _branch-off points_: points on the route where the vehicle could leave it to fly to that rally point.
    See [Safe-Point Scoring](#safe-point-scoring).
 3. It selects the rally point and branch-off point with the shortest flight from the branch-in point: along the route to the branch-off point, then from there to the rally point.
@@ -228,8 +236,10 @@ Return makes the plan (steps 1 to 3), then flies it (steps 4 to 7):
 
 If the vehicle is already next to the goal, or on the leg from the branch-off point to it, it can fly straight to the goal; see [Route-Skip Shortcuts](#route-skip-shortcuts).
 
-Before Return starts, it plans every two seconds, also on the ground: the preflight checks and the [distance-aware return failsafe](../config/safety.md#distance-aware-return-failsafe) use that plan and its time estimate.
-When Return starts, also after a pause, it plans again from where the vehicle is.
+Before Return starts, Navigator plans every two seconds, including on the ground.
+The preflight checks use its latest report, and the [distance-aware return failsafe](../config/safety.md#distance-aware-return-failsafe) uses its time estimate.
+Immediately after an upload or mission clear, the checks can still reflect the previous plan.
+Each time Return starts, it plans again from the current position.
 During Return it plans again only after an [upload or a new Home](#route-following-uploads), and every two seconds while it has [no plan](#route-following-no-route).
 The time estimate during Return counts only the legs that are left.
 
@@ -239,10 +249,9 @@ See [Geofence Checks](#geofence-checks).
 
 ### Goals {#route-following-goals}
 
-A usable rally point always wins over the mission landing and Home, even when one of them is closer.
-Rally points are the places set up for a Return.
-For example, a mission ends with a landing on a tight spot, and a rally point nearby is the alternative if that landing does not go well.
-Return then goes to the rally point, not to the tight spot.
+When the route planner selects a goal, a usable rally point always wins over the mission landing and Home, even if one of them is closer.
+For example, selecting Return on the way to a tight mission landing site can send the vehicle to a rally point with more room.
+If Mission mode is already executing a recognised [mission landing pattern](../flight_modes/return.md#mission-landing-pattern), selecting Return lets Mission continue that pattern.
 
 A rally point is not used if:
 
@@ -253,8 +262,9 @@ A rally point is not used if:
 
 Without a usable rally point, the goal is the mission landing or Home, whichever is the shorter flight from the branch-in point.
 
-To Home, the vehicle follows the route back to the first position item, leaves the route there and flies to Home.
-This is the same path as with `RTL_TYPE=2` and `4`.
+The distance to Home includes both the route back to the first position item (often `TAKEOFF`) and the horizontal leg from that item to Home.
+For example, if the first item is 150 m back along the route and Home is another 300 m from it, a mission landing 250 m ahead wins.
+The mission landing also wins a tie.
 
 ### Altitude {#route-following-altitude}
 
@@ -272,17 +282,20 @@ To Home, the vehicle flies level from the first position item to Home, at the al
 
 ### Landing {#route-following-landing}
 
-At a rally point or Home:
+#### At a Rally Point or Home
 
 - The vehicle waits [RTL_LAND_DELAY](../advanced_config/parameter_reference.md#RTL_LAND_DELAY) above the goal, then lands.
   It waits at most `RTL_DESCEND_ALT` above the goal.
   If it arrives higher, it first descends to that height.
 - A negative delay holds above the goal without landing.
-- After a pause during the wait, the vehicle waits the whole delay again when Return continues.
+- Switching to another mode, such as [Hold](../flight_modes_mc/hold.md), cancels the wait.
+  If the pilot switches back to Return and it selects the same goal, the full delay starts again when the vehicle reaches the wait point.
 - The landing uses [RTL_PLD_MD](../advanced_config/parameter_reference.md#RTL_PLD_MD) for precision landing.
 
-If the goal is the mission landing, Return flies the landing item as Mission mode does.
-It uses the precision landing setting of that item and does not wait `RTL_LAND_DELAY`.
+#### At a Mission Landing
+
+Return flies the landing item as Mission mode does, using that item's precision landing setting.
+The landing starts without an `RTL_LAND_DELAY` wait.
 
 ### Along the Route
 
@@ -291,6 +304,7 @@ It uses the precision landing setting of that item and does not wait `RTL_LAND_D
 - Speed changes, camera and gimbal commands of the mission are not applied again: Return flies at the default cruise speed, [MPC_XY_CRUISE](../advanced_config/parameter_reference.md#MPC_XY_CRUISE), which its time estimate also assumes.
 - The current mission item moves along with the route, so a later Mission resume continues from the last route item of the Return.
   Return reports reached items for positions it flies on the route and for touchdown at the uploaded mission landing.
+  Landing at a rally point or Home completes Return and preserves mission progress.
 - Selecting a mission item while Return is active does not change the plan.
   The next route item Return reaches replaces the selection.
 
@@ -307,9 +321,10 @@ Return has no plan when:
 
 Without a plan:
 
-- Before Return starts, the preflight checks show `No mission route for Return`.
+- Before Return starts, the preflight checks show `No mission route for Return` when Navigator reports no plan or its last report is at least five seconds old.
   A switch to Return is denied, and a failsafe that would return lands instead.
-  Arming is denied too, in every mode; set [COM_ARM_RTL_REQ](../advanced_config/parameter_reference.md#COM_ARM_RTL_REQ) to `0` to only warn.
+  By default arming is denied in every mode.
+  Setting [COM_ARM_RTL_REQ](../advanced_config/parameter_reference.md#COM_ARM_RTL_REQ) to `0` allows arming in another mode.
 - A Return that is already flying brakes and holds where the vehicle stops, at its altitude.
   The mission is not marked finished.
   It does not land there on its own, so configure a [battery failsafe](../config/safety.md#battery-level-failsafe) that lands.
@@ -325,19 +340,17 @@ Without a plan:
 
 ### Uploads During Return {#route-following-uploads}
 
-An upload of a mission, rally points or a geofence makes the plan outdated.
-Return drops the plan at once, also when the vehicle is already above the goal: the vehicle brakes and holds as [without a plan](#route-following-no-route).
-Return plans again from where the vehicle is as soon as the upload is loaded and checked.
-A short mission or a few rally points usually load in well under a second, so the vehicle only slows down; a geofence with many vertices can take longer.
-An upload in parts, for example a mission, then a geofence, then rally points, can brake the vehicle once for each part.
-An upload during the landing itself does not replan: the vehicle keeps landing.
-An upload during the descent to the wait height still replans.
-A new Home position, for example from `MAV_CMD_DO_SET_HOME`, makes the plan outdated in the same way.
-There is nothing to load, so Return plans again at once.
-A change of the Home altitude alone does not, for example when PX4 corrects it after takeoff.
+Until the final landing descent starts, Return responds to two kinds of change, including while descending to the wait height or waiting above the goal.
 
-With the new plan the vehicle can fly to another goal, or wait above the same goal again from the start.
-After a mission clear it has no plan and keeps holding.
+- Uploading a mission, rally points or a geofence invalidates the plan.
+  The vehicle brakes and [holds](#route-following-no-route) while the upload loads and is checked, then replans from its current position.
+  Uploading in parts can interrupt flight once per part.
+  Clearing the mission leaves the vehicle holding.
+- Moving Home horizontally, for example with `MAV_CMD_DO_SET_HOME`, triggers an immediate replan.
+  An altitude-only correction to Home, such as the one PX4 can make after takeoff, preserves the plan.
+
+Replanning can select a different goal or restart the wait at the same goal.
+Once Return commands the final landing descent, including precision landing, it continues to the selected site even if an upload arrives or Home moves horizontally.
 
 ## Geofence Checks {#geofence-checks}
 
@@ -383,7 +396,9 @@ Candidates must pass the [Geofence Checks](#geofence-checks) before selection.
 
 The best candidate is chosen with a priority system:
 
-- Priority 1: a candidate is selected immediately if it lies on the segment the vehicle is currently expected to be flying (the last targeted waypoint index, or the last flown `DO_JUMP` segment when known).
+- Priority 1: a candidate is selected immediately if it lies on the segment the vehicle is expected to be flying.
+  Return uses the nominal leg leading to the current mission item, including when replanning after flying backwards.
+  Smart mission rejoin can also identify the `DO_JUMP` segment Mission was flying.
   This includes the vertical segment being flown at takeoff or landing (see [Stacked Waypoints](#stacked-waypoints)).
 - Priority 2: if no candidate matches Priority 1, the planner scores each candidate by summing the following distances, and keeps the lowest:
   - Cross-track distance: from the vehicle to the projection on the route.
@@ -419,8 +434,9 @@ The other candidate, projected onto the south segment, wins because its total di
 - Special case (land): if the branch-in point falls on a land segment, the previous waypoint altitude is used.
 - Special case (vertical segments): if both waypoints of the segment share the same latitude and longitude ([stacked waypoints](#stacked-waypoints)), the segment end waypoint altitude is used.
 - Special case (landing): if the join would continue with a landing item, and the vehicle is within `NAV_ACC_RAD` of it, the join keeps the vehicle's current altitude; see [Landing](#landing).
-- Special case (`TAKEOFF` flown backwards): if Return flies the route backwards and would continue with the `TAKEOFF` item, the same rule keeps the vehicle's current altitude.
-  Example: a Return during the climb above `TAKEOFF` does not first climb to the next stacked waypoint.
+- If the first item after joining in reverse is `TAKEOFF` and the vehicle is within its horizontal acceptance radius, Return joins at its current altitude.
+  For example, during a climb above a `TAKEOFF` item 300 m from Home, it can skip the higher waypoint stacked above `TAKEOFF`, reach the altitude of the `TAKEOFF` item, then fly level to Home.
+  A vehicle already over Home can [skip the route entirely](#route-skip-shortcuts) when Home is the goal.
 
 **`DO_JUMP` loop segments:** the vehicle can also branch-in on a loop edge.
 A loop edge is projected and scored like any other segment, so it competes as an ordinary candidate.
@@ -437,42 +453,30 @@ Branch-off segments must pass the [Geofence Checks](#geofence-checks).
 The planner scores each candidate by the distance along the route from the branch-in point to the branch-off point, plus the distance from the branch-off point to the rally point.
 The candidate with the lowest score wins, and the vehicle follows the route in the direction of the shorter path.
 
+![Two projections qualify. Leaving the upper leg costs 60 m along the route plus 40 m to the rally point. Leaving the lower leg costs 480 m plus 20 m. The 100 m route wins.](../../assets/mission_route_planner/mission_route_return_scoring.svg)
+
 A rally point projected onto a `DO_JUMP` loop edge is only usable when the vehicle joins the route on that same loop edge.
 This keeps a Return from entering a loop just to reach a branch-off point.
 
 ## Route-Skip Shortcuts {#route-skip-shortcuts}
 
-Following the route can take the vehicle away from a goal that it has almost reached, and then back.
-A shortcut avoids that: the vehicle flies straight to the goal from where it is, at its current altitude.
-A shortcut only changes how the vehicle gets to the goal, not which goal Return selects.
+Each time Return plans, it selects the goal first and checks whether it can skip the route to reach it directly.
 
-When Return plans, it first selects the goal.
-Then it takes a shortcut in three cases:
+- Near a rally point or Home, the vehicle can start its [wait or landing](#route-following-landing) from any altitude within [NAV_ACC_RAD](../advanced_config/parameter_reference.md#NAV_ACC_RAD) horizontally.
+  For example, Return during the takeoff climb above Home can land back at Home without climbing to the `TAKEOFF` altitude.
+- Near the mission landing, the same horizontal radius applies if the landing item would be the first item after joining.
+  A vehicle already descending there can continue to land from its current altitude.
+- On the final leg to a rally point or Home, the vehicle can fly level directly to the goal if it is within `NAV_ACC_RAD` of the segment horizontally and within [NAV_MC_ALT_RAD](../advanced_config/parameter_reference.md#NAV_MC_ALT_RAD) of its [planned altitude](#route-following-altitude).
+  For example, on the way out to a distant `TAKEOFF` item at that altitude, the vehicle can turn back to Home.
+  In the below-band example, the vehicle is below both the final leg and the branch-in altitude.
+  It climbs in place, flies to the branch-in, follows the route to the branch-off, then flies level to the rally point.
 
-- **Next to a rally point or Home**: the goal is a rally point or Home, and the vehicle is within [NAV_ACC_RAD](../advanced_config/parameter_reference.md#NAV_ACC_RAD) of it, at any altitude.
-  Example with Home as the goal: a Return during the takeoff climb above Home lands at Home, without first flying to the altitude of the `TAKEOFF` item.
-- **On the leg to a rally point or Home**: the goal is a rally point or Home, the vehicle is within `NAV_ACC_RAD` of the leg from the branch-off point to the goal, and within [NAV_MC_ALT_RAD](../advanced_config/parameter_reference.md#NAV_MC_ALT_RAD) of the altitude of that leg.
-  Example with Home as the goal: the mission starts with a `TAKEOFF` item 300 m from Home.
-  A Return on the way from Home to that item turns back to Home, without flying to the item first.
-- **Next to the mission landing**: the goal is the mission landing, Return would continue with the landing item, and the vehicle is within `NAV_ACC_RAD` of it, at any altitude.
-  Example with the mission landing as the goal: a Return during the descent onto the landing item continues the descent, without climbing back to the approach altitude.
+![Near-goal and on-leg shortcuts. Below the altitude band, the arrows trace the climb, the return to the mission route, and the final level flight to the rally point.](../../assets/mission_route_planner/mission_route_return_shortcuts.svg)
 
-Return looks for a shortcut only when it plans, not while it flies the plan.
-Example with Home as the goal: the vehicle does not stop where the route back to the first position item passes over Home.
-
-Only the leg shortcut checks the altitude:
-
-- Next to the goal, the vehicle does not climb back to the route: it descends, or waits at its altitude; see [Landing](#route-following-landing).
-  Example: after landing at a rally point, the vehicle takes off again and climbs above it.
-  A Return that selects that rally point again lands there without first climbing back to the route.
-- On the leg, the shortcut flies level at the vehicle's altitude.
-  That altitude must already be the one planned for the leg; see [Altitude](#route-following-altitude).
-  Otherwise the vehicle follows the route.
-  Example: the leg to a rally point on a hill is flown `RTL_DESCEND_ALT` above the rally point, and a vehicle lower on that leg could hit the hill.
-
-The direct flight must pass the [Geofence Checks](#geofence-checks).
-If it fails next to a rally point or Home, or on the leg, the vehicle follows the route instead.
-Next to the mission landing the direct flight is the only way to it, so Return then has no plan.
+The direct flight must pass the [geofence checks](#geofence-checks).
+If it is blocked, Return follows the route to a rally point or Home.
+A blocked direct flight to the mission landing leaves Return without a plan.
+Once flying a plan, the vehicle can pass over Home on its way to the first mission item without taking a new shortcut.
 
 ## Point Projection
 

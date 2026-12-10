@@ -134,7 +134,7 @@ struct MissionResumePlan {
 	Position join_position{};
 	int32_t first_mission_item_index{-1};
 	bool direction_reversed{false};
-	bool use_current_altitude{false}; /**< Keep current altitude at branch-in near a landing. */
+	bool use_current_altitude{false}; /**< Join at current altitude near LAND or a TAKEOFF approached in reverse. */
 	ActiveJumpAnchor active_jump_anchor{};
 	VtolTransitionAction vtol_transition_action{VtolTransitionAction::kNone}; /**< Transition to command when joining the route. */
 
@@ -182,6 +182,5 @@ bool extractSafePointPosition(const mission_item_s &safe_point_item, float home_
 loiter_point_s makeVtolLandApproachPoint(const mission_item_s &mission_item, float home_altitude_amsl);
 
 const char *failureReasonString(FailureReason failure_reason);
-const char *goalTypeString(GoalType goal_type);
 
 } // namespace mission_route

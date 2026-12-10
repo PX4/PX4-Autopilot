@@ -138,7 +138,7 @@ void RtlMissionSafePointFollow::on_activation()
 
 	if (landed) {
 		// Idle on the ground: Return is done at once, as the other Return types report it.
-		completeLandedReturn(true);
+		completeLandedReturn(false);
 		return;
 	}
 
@@ -190,17 +190,15 @@ void RtlMissionSafePointFollow::onMissionItemReached()
 	// LAND is reached on touchdown. Complete Return without advancing the mission cursor or resetting its jumps.
 	// A mission uploaded during the descent has its own progress, including an identical upload in the other slot.
 	mission_s uploaded{};
-	const bool same_mission = _mission_sub.copy(&uploaded) && matchesMissionSource(uploaded);
+	const bool reached_mission_landing = _plan.goal_type == mission_route::GoalType::kMissionLand && isDescending()
+					     && _mission_sub.copy(&uploaded) && matchesMissionSource(uploaded);
 
-	if (same_mission) {
-		if (_plan.goal_type == mission_route::GoalType::kMissionLand && isDescending()) {
-			set_mission_item_reached();
-		}
-
+	if (reached_mission_landing) {
+		set_mission_item_reached();
 		reportMissionFinishedLanded();
 	}
 
-	completeLandedReturn(same_mission);
+	completeLandedReturn(reached_mission_landing);
 }
 
 bool RtlMissionSafePointFollow::isLanding()
@@ -428,7 +426,11 @@ void RtlMissionSafePointFollow::addRemainingLegsToTimeEstimate()
 	int32_t index = active ? _mission.current_seq : _plan.first_mission_item_index;
 	mission_item_s item{};
 
-	if (!loadMissionItemFromCache(index, item)) {
+	if (landing) {
+		// A replacement upload can evict the route while Return finishes its current landing.
+		item = _mission_item;
+
+	} else if (!loadMissionItemFromCache(index, item)) {
 		_rtl_time_estimator.reset();
 		return;
 	}

@@ -62,7 +62,7 @@ struct RouteCheckCase {
 	uint8_t nav_state;
 	uint8_t user_intention;
 	int32_t arm_rtl_req; ///< COM_ARM_RTL_REQ
-	bool route_reported; ///< "No mission route for Return": arming in Return fails
+	bool route_reported; ///< "No mission route for Return"
 	bool arming_denied; ///< arming fails in every mode
 	bool return_denied; ///< no switch to Return, a failsafe falls back
 	bool unavailable_warning; ///< "RTL_TYPE 7 unavailable": a warning only
@@ -132,7 +132,8 @@ public:
 
 // WHY: with RTL_TYPE 7 a Return without a route holds. A switch to Return then is denied and a failsafe lands instead,
 // while a Return that already runs keeps holding. Arming without a route is denied unless COM_ARM_RTL_REQ is 0, as
-// with RTL_TYPE 5 without a rally point. Where type 7 is not available, the operator learns what Return does.
+// with RTL_TYPE 5 without a rally point. On unsupported configurations the same parameter gates arming while
+// direct Return stays available in flight.
 // WHAT: the check for each vehicle and route status, in and out of Return, with COM_ARM_RTL_REQ 1 and 0.
 TEST_P(RallyPointRouteCheckTest, ReturnNeedsARouteWithType7)
 {
@@ -143,7 +144,7 @@ TEST_P(RallyPointRouteCheckTest, ReturnNeedsARouteWithType7)
 	// An error where arming is denied, else a warning.
 	EXPECT_EQ(_error, c.arming_denied);
 	EXPECT_EQ(_warning, (c.route_reported && !c.arming_denied) || c.unavailable_warning);
-	EXPECT_EQ(_return_can_arm, !c.route_reported);
+	EXPECT_EQ(_return_can_arm, !c.route_reported && !c.arming_denied);
 	EXPECT_EQ(_position_can_arm, !c.arming_denied);
 	EXPECT_EQ(_return_can_run, !c.return_denied);
 	EXPECT_EQ((_failsafe_flags.mode_req_other & static_cast<uint32_t>(kReturn)) != 0, c.return_denied);
@@ -167,9 +168,13 @@ static const RouteCheckCase kRouteCheckCases[] = {
 	RouteCheckCase{"FailsafeDuringASelectedReturnWarnOnly", kMulticopter, false, RouteStatus::NoRoute, vehicle_status_s::NAVIGATION_STATE_AUTO_LAND, kReturnMode, 0, true, false, false, false},
 	RouteCheckCase{"FixedWing", vehicle_status_s::VEHICLE_TYPE_FIXED_WING, false, RouteStatus::NoRoute, kPosition, kPosition, 1, false, false, false, true},
 	RouteCheckCase{"VtolInHover", kMulticopter, true, RouteStatus::NoRoute, kPosition, kPosition, 1, false, false, false, true},
+	RouteCheckCase{"VtolDisarmed", kMulticopter, true, RouteStatus::Fresh, kPosition, kPosition, 1, false, true, false, false, false},
+	RouteCheckCase{"VtolDisarmedWarnOnly", kMulticopter, true, RouteStatus::Fresh, kPosition, kPosition, 0, false, false, false, true, false},
 #else
 	// Without the mission route cache, type 7 is not available on any vehicle.
 	RouteCheckCase{"WithoutRouteCache", kMulticopter, false, RouteStatus::Fresh, kPosition, kPosition, 1, false, false, false, true},
+	RouteCheckCase{"WithoutRouteCacheDisarmed", kMulticopter, false, RouteStatus::Fresh, kPosition, kPosition, 1, false, true, false, false, false},
+	RouteCheckCase{"WithoutRouteCacheDisarmedWarnOnly", kMulticopter, false, RouteStatus::Fresh, kPosition, kPosition, 0, false, false, false, true, false},
 #endif // CONFIG_NAVIGATOR_FULL_MISSION_CACHE_SIZE
 };
 

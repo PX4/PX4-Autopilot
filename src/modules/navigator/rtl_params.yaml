@@ -68,7 +68,7 @@ parameters:
 
           - 6 (Home if battery allows, else rally point): Return to home if time estimate to home is less than battery remaining estimate. Otherwise, or if battery remaining estimate is not available, return to the closest safe point (home or rally point).
 
-          - 7 (Mission route to rally point, landing or home): On multicopters with the mission route cache, follow the route to a rally point or the mission landing, or back to its start and then to home. Other configurations use direct Return.
+          - 7 (Mission route to rally point, landing or home): On multicopters with the mission route cache, follow the route to a rally point. Without a usable rally point, follow the route to the mission landing or back to its start and then to home. Other configurations use type 0.
       type: enum
       values:
         0: Direct to home or rally point

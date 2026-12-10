@@ -992,20 +992,22 @@ TEST_F(MissionRoutePlannerTest, HomeIsAGoalOnlyBelowTheFirstPositionItem)
 // shorter flight (250 m against 450 m); 20 m along it Home is (320 m against 380 m).
 TEST_F(MissionRoutePlannerTest, HomeAndMissionLandingCompareTheWholeFlight)
 {
+	constexpr float land_north_m = 400.f;
+	constexpr float home_east_m = 300.f;
 	const std::vector<mission_item_s> mission{
 		makeTakeoffItemFromOffset(kBaseLat, kBaseLon, 0.f, 0.f, kAlt),
 		makePositionItemFromOffset(kBaseLat, kBaseLon, 200.f, 0.f, kAlt),
-		makeLandItemFromOffset(kBaseLat, kBaseLon, 400.f, 0.f, kAlt - 100.f),
+		makeLandItemFromOffset(kBaseLat, kBaseLon, land_north_m, 0.f, kAlt - 100.f),
 	};
 	TestPlanner planner(mission);
 
-	for (const float north_m : {150.f, 20.f}) {
+	for (const float north_m : {20.f, 75.f, 150.f}) {
 		SCOPED_TRACE(::testing::Message() << north_m << " m along the route");
 		mission_route::RtlRouteRequest request = makeRtlRouteRequest(makePositionFromOffset(kBaseLat, kBaseLon, north_m, 0.f,
 				kAlt), 1);
-		setHome(request, 0.f, 300.f, kAlt - 100.f);
+		setHome(request, 0.f, home_east_m, kAlt - 100.f);
 		mission_route::RtlRoutePlan plan{};
-		const bool home_is_shorter = north_m < 100.f;
+		const bool home_is_shorter = north_m + home_east_m < land_north_m - north_m;
 
 		ASSERT_EQ(planner.planRtlRoute(request, plan), mission_route::FailureReason::kNone);
 		ASSERT_TRUE(plan.valid());
@@ -1491,8 +1493,8 @@ TEST_F(MissionRoutePlannerTest, RtlDuringStackedTakeoffClimbFliesStraightToHome)
 	EXPECT_FLOAT_EQ(plan.join_position.alt, vehicle_position.alt);
 }
 
-// Home far from the stack: Return in the climb above TAKEOFF keeps its altitude to the TAKEOFF item, then flies to
-// Home. It does not climb to the stack top first.
+// With Home away from the stack, Return joins at its current altitude, then reaches the TAKEOFF item's altitude
+// to fly level to Home. The higher waypoint above TAKEOFF is skipped.
 TEST_F(MissionRoutePlannerTest, RtlDuringStackedTakeoffClimbToFarHomeKeepsCurrentAltitude)
 {
 	std::vector<mission_item_s> mission{
@@ -1519,6 +1521,7 @@ TEST_F(MissionRoutePlannerTest, RtlDuringStackedTakeoffClimbToFarHomeKeepsCurren
 	EXPECT_FALSE(plan.fly_direct_to_goal);
 	EXPECT_TRUE(plan.use_current_altitude);
 	EXPECT_FLOAT_EQ(plan.join_position.alt, vehicle_position.alt);
+	EXPECT_FLOAT_EQ(plan.branch_off_position.alt, mission[0].altitude);
 }
 
 // All safe points have an invalid frame and no mission endpoint is available as a fallback.

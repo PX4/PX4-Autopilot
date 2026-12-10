@@ -8,7 +8,7 @@ bool has_vtol_approach 		      # flag if approaches are defined for current RTL_
 uint8 rtl_type	      		      # Selected Return type
 uint8 safe_point_index 		      # index of the chosen safe point, UINT8_MAX if no rally point was chosen
 
-uint8 RTL_STATUS_TYPE_NONE=0       		# pending if evaluation can't pe performed currently e.g. when it is still loading the safe points, or RTL_TYPE 7 without a route
+uint8 RTL_STATUS_TYPE_NONE=0       		# Evaluation pending (e.g. rally points loading), or RTL_TYPE 7 has no route
 uint8 RTL_STATUS_TYPE_DIRECT_SAFE_POINT=1 	# chosen to directly go to a safe point or home position
 uint8 RTL_STATUS_TYPE_DIRECT_MISSION_LAND=2 	# going straight to the beginning of the mission landing
 uint8 RTL_STATUS_TYPE_FOLLOW_MISSION=3 		# Following the mission from start index to mission landing. Start index is current WP if in Mission mode, and closest WP otherwise.
