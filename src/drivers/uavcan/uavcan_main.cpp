@@ -809,7 +809,7 @@ UavcanNode::Run()
 	if (_actuator_armed_sub.updated() && _servers != nullptr) {
 		actuator_armed_s actuator_armed{};
 		_actuator_armed_sub.copy(&actuator_armed);
-		_servers->setArmed(actuator_armed.armed || actuator_armed.prearmed);
+		_servers->setArmed(actuator_armed.armed);
 	}
 
 	if (_servers != nullptr) {
