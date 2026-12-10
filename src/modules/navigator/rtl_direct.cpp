@@ -92,12 +92,12 @@ void RtlDirect::on_activation()
 
 	set_rtl_item();
 
-	// Report the altitude relative to home, like the rest of the user-facing altitudes
-	const int32_t rtl_alt_above_home = (int32_t)ceilf(_rtl_alt - _navigator->get_home_position()->alt);
-	mavlink_log_info(_navigator->get_mavlink_log_pub(), "Return: start return at %d m above home\t",
-			 (int)rtl_alt_above_home);
-	events::send<int32_t>(events::ID("rtl_return_at_above_home"), events::Log::Info,
-			      "Return: start return at {1m_v} above home", rtl_alt_above_home);
+	// Relative altitude first, so it is what ground stations read out first
+	mavlink_log_info(_navigator->get_mavlink_log_pub(), "Return: start return at %d m above destination (%d m AMSL)\t",
+			 (int)ceilf(_rtl_alt - _destination.alt), (int)ceilf(_rtl_alt));
+	events::send<int32_t, int32_t>(events::ID("rtl_return_at_above_dest"), events::Log::Info,
+				       "Return: start return at {1m_v} above destination ({2m_v} AMSL)",
+				       (int32_t)ceilf(_rtl_alt - _destination.alt), (int32_t)ceilf(_rtl_alt));
 
 #if CONFIG_NAVIGATOR_GEOFENCE_AVOIDANCE
 

@@ -182,11 +182,11 @@ void RtlDirectMissionLand::setActiveMissionItems()
 		_mission_item.autocontinue = true;
 		_mission_item.origin = ORIGIN_ONBOARD;
 
-		const int32_t rtl_alt_above_home = (int32_t)ceilf(_rtl_alt - _navigator->get_home_position()->alt);
-		mavlink_log_info(_navigator->get_mavlink_log_pub(), "Return mission landing: climb to %d m above home\t",
-				 (int)rtl_alt_above_home);
-		events::send<int32_t>(events::ID("rtl_mission_land_climb_above_home"), events::Log::Info,
-				      "Return mission landing: climb to {1m_v} above home", rtl_alt_above_home);
+		mavlink_log_info(_navigator->get_mavlink_log_pub(), "Return mission landing: climb to %d m AMSL\t",
+				 (int)ceilf(_rtl_alt));
+		events::send<int32_t>(events::ID("rtl_mission_land_climb"), events::Log::Info,
+				      "Return mission landing: climb to {1m_v} AMSL",
+				      (int32_t)ceilf(_rtl_alt));
 
 		mission_item_to_position_setpoint(_mission_item, &pos_sp_triplet->current);
 
