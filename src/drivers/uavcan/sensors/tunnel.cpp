@@ -59,22 +59,29 @@ int UavcanTunnelBridge::init()
 	return 0;
 }
 
-UavcanTunnelBridge::Source *UavcanTunnelBridge::find_source(uint8_t node_id)
+UavcanTunnelBridge::Source &UavcanTunnelBridge::find_source(uint8_t node_id)
 {
+	Source *stalest = &_sources[0];
+
 	for (Source &source : _sources) {
 		if (source.node_id == node_id) {
-			return &source;
+			return source;
+		}
+
+		// an unused slot has never received, so it counts as the stalest
+		if (source.last_receive < stalest->last_receive) {
+			stalest = &source;
 		}
 	}
 
-	for (Source &source : _sources) {
-		if (source.node_id == 0) {
-			source.node_id = node_id;
-			return &source;
-		}
+	// a new sender takes an unused slot, or the one that has been quiet longest, and its sequence starts over
+	if (stalest->node_id != 0) {
+		_reused_sources++;
 	}
 
-	return nullptr;
+	*stalest = Source{};
+	stalest->node_id = node_id;
+	return *stalest;
 }
 
 void UavcanTunnelBridge::tunnel_sub_cb(const uavcan::ReceivedDataStructure<uavcan::tunnel::Broadcast> &msg)
@@ -89,25 +96,20 @@ void UavcanTunnelBridge::tunnel_sub_cb(const uavcan::ReceivedDataStructure<uavca
 	tunnel.len = math::min(static_cast<size_t>(msg.buffer.size()), sizeof(tunnel.data));
 	memcpy(tunnel.data, msg.buffer.begin(), tunnel.len);
 
-	Source *source = find_source(node_id);
+	Source &source = find_source(node_id);
 	const hrt_abstime now = hrt_absolute_time();
 
-	if (source) {
-		if ((source->transfers > 0) && (now - source->last_receive < kTransferIdTimeout)) {
-			// the transfer ID is 5 bits, so a gap of 32 or more transfers is undercounted
-			tunnel.transfers_lost = (transfer_id - source->last_transfer_id - 1) & uavcan::TransferID::Max;
-		}
-
-		tunnel.sequence = source->sequence++;
-		source->last_receive = now;
-		source->last_transfer_id = transfer_id;
-		source->transfers++;
-		source->bytes += tunnel.len;
-		source->transfers_lost += tunnel.transfers_lost;
-
-	} else {
-		_untracked_transfers++;
+	if ((source.transfers > 0) && (now - source.last_receive < kTransferIdTimeout)) {
+		// the transfer ID is 5 bits, so a gap of 32 or more transfers is undercounted
+		tunnel.transfers_lost = (transfer_id - source.last_transfer_id - 1) & uavcan::TransferID::Max;
 	}
+
+	tunnel.sequence = source.sequence++;
+	source.last_receive = now;
+	source.last_transfer_id = transfer_id;
+	source.transfers++;
+	source.bytes += tunnel.len;
+	source.transfers_lost += tunnel.transfers_lost;
 
 	tunnel.timestamp = now;
 	_tunnel_pub.publish(tunnel);
@@ -122,7 +124,7 @@ void UavcanTunnelBridge::print_status() const
 		}
 	}
 
-	if (_untracked_transfers > 0) {
-		PX4_INFO("%lu transfers from untracked nodes", (unsigned long)_untracked_transfers);
+	if (_reused_sources > 0) {
+		PX4_INFO("%lu times a new node took a quiet node's slot", (unsigned long)_reused_sources);
 	}
 }
