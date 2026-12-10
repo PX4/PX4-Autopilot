@@ -72,14 +72,6 @@ parameters:
       max: 1
       reboot_required: true
 
-    CANNODE_PUB_TUN:
-      description:
-        short: Enable DroneCAN tunnel publication
-        long: Sends what the node's drivers put in the tunnel, e.g. the raw GNSS receiver output (GPS_PUB_TUN), at the lowest priority and as fast as the bus allows.
-      type: boolean
-      default: 0
-      reboot_required: true
-
     CANNODE_PT_SENS:
       description:
         short: Temperature sensor device ID for pitot temperature
