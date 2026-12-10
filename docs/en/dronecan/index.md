@@ -240,12 +240,12 @@ With a u-blox receiver this logs the RF spectrum (UBX-MON-SPAN), the interferenc
 | Device | Parameter | Value |
 | --- | --- | --- |
 | GPS node | [GPS_PUB_TUN](../advanced_config/parameter_reference.md#GPS_PUB_TUN) | `1` |
-| GPS node | [CANNODE_PUB_TUN](../advanced_config/parameter_reference.md#CANNODE_PUB_TUN) | `1` |
 | GPS node | [GPS_SAT_INFO](../advanced_config/parameter_reference.md#GPS_SAT_INFO) | `3` (per satellite and per signal) |
 | GPS node | [GPS_UBX_SPECTRUM](../advanced_config/parameter_reference.md#GPS_UBX_SPECTRUM) | `1` (u-blox MON-SPAN) |
-| Flight controller | [UAVCAN_SUB_TUN](../advanced_config/parameter_reference.md#UAVCAN_SUB_TUN) | `1` (default) |
+| Flight controller | [UAVCAN_SUB_TUN](../advanced_config/parameter_reference.md#UAVCAN_SUB_TUN) | `1` |
 
-The node parameters exist only in node firmware built with `CONFIG_UAVCANNODE_TUNNEL` (ARK X20 and ARK GPS), and `GPS_UBX_SPECTRUM` also needs `CONFIG_GPS_UBX_SPAN`.
+`GPS_PUB_TUN` exists only in node firmware built with `CONFIG_UAVCANNODE_TUNNEL` (ARK X20 and ARK GPS), and `GPS_UBX_SPECTRUM` also needs `CONFIG_GPS_UBX_SPAN`.
+`UAVCAN_SUB_TUN` exists only in flight controller firmware built with `CONFIG_UAVCAN_TUNNEL` (ARK flight controllers).
 
 The data is logged as [DronecanTunnel](../msg_docs/DronecanTunnel.md) (`dronecan_tunnel_rx`).
 `Tools/gnss/dronecan_tunnel_extract.py <log.ulg>` writes it to a `.ubx` or `.sbf` file for u-center or RTKLIB, and reports any data lost on the way.
@@ -253,7 +253,7 @@ The data is logged as [DronecanTunnel](../msg_docs/DronecanTunnel.md) (`dronecan
 
 The node sends the stream at the lowest CAN priority, as fast as the bus allows.
 An ARK X20 with all of the above produces about 6 kB/s, which takes about 12 % of a 1 Mbit/s bus.
-The flight controller warns once if the bus load stays above 80 %.
+The flight controller logs its estimate of each bus's load in `can_interface_status` and warns once if it stays above 80 %.
 
 #### Barometer
 
