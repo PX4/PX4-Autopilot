@@ -63,6 +63,10 @@ public:
 		_node(node)
 	{
 		this->setPriority(uavcan::TransferPriority::Lowest);
+
+		// The TX gate keeps the stream to its share of the queue, and at the lowest priority it delays no other frame,
+		// so a chunk can wait out a bus stall instead of expiring after the default 100 ms.
+		this->setTxTimeout(uavcan::MonotonicDuration::fromMSec(1000));
 	}
 
 	void PrintInfo() override
