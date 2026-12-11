@@ -34,8 +34,10 @@ This flight controller is [manufacturer supported](../flight_controller/autopilo
     The Extended Range needs PX4 v1.14 or later.
   - ARKV6X-32X: 3× [ST LSM6DSV32X](https://www.st.com/en/mems-and-sensors/lsm6dsv32x.html) (SPI1, SPI2, SPI3), with the same 4000 dps gyroscope and 32 g accelerometer range as the Extended Range.
     The ARKV6X-32X needs PX4 v1.18 or later.
+  - ARKV6X Pro: [Analog Devices ADIS16607](https://www.analog.com/en/products/adis16607.html) (SPI1), 2× [ST LSM6DSV32X](https://www.st.com/en/mems-and-sensors/lsm6dsv32x.html) (SPI2, SPI3).
+    The ARKV6X Pro needs PX4 v2.0 or later.
 - **Barometer:** [Bosch BMP390](https://www.bosch-sensortec.com/en/products/environmental-sensors/pressure-sensors/bmp390/) (I2C4)
-- **Magnetometer:** [Bosch BMM150](https://www.bosch-sensortec.com/media/boschsensortec/downloads/datasheets/bst-bmm150-ds001.pdf) (I2C4)
+- **Magnetometer:** [Bosch BMM150](https://www.bosch-sensortec.com/media/boschsensortec/downloads/datasheets/bst-bmm150-ds001.pdf) (I2C4); [ST IIS2MDC](https://www.st.com/en/mems-and-sensors/iis2mdc.html) (I2C4) on the ARKV6X Pro
 - **Heater:** 1 W, keeps the sensors warm in extreme conditions. It regulates on the temperature of the IMU on SPI1.
 
 ### Interfaces {#interfaces}
