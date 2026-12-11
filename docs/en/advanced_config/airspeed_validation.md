@@ -106,8 +106,8 @@ A limit of `0` ignores that integrator.
 The integrators only reflect the airspeed sensor TECS uses and need time to settle, so the check only runs after 60 seconds of level flight on the selected airspeed sensor with [FW_USE_AIRSPD](#fw_use_airspd_table) enabled.
 This makes it suited to slowly developing faults, such as a gradual pitot tube blockage, which it may take minutes to detect.
 
-Once the airspeed is declared invalid, the integrators carry no information about the sensor anymore, so the failure persists until the check is disabled.
-To use the sensor again in flight, set [ASPD_FS_T_START](#aspd_fs_t_start_table) to a positive value and clear bit 4 of [ASPD_DO_CHECKS](#aspd_do_checks_table), keeping at least one other check enabled.
+Once the sensor is not used anymore, the integrators carry no information about it, so a failure persists until the check is disabled.
+To use the sensor again in flight, clear bit 4 of [ASPD_DO_CHECKS](#aspd_do_checks_table).
 
 To tune the limits:
 

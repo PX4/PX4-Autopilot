@@ -86,7 +86,7 @@ public:
 	float get_IAS() { return _IAS; }
 	float get_CAS() { return _CAS; }
 	float get_TAS() { return _TAS; }
-	bool get_airspeed_valid() { return _airspeed_valid; }
+	bool get_airspeed_valid() { return _airspeed_valid && !_first_principle_check_failed; }
 	float get_CAS_scale_validated() {return _CAS_scale_validated;}
 
 	airspeed_wind_s get_wind_estimator_states(uint64_t timestamp);
@@ -164,6 +164,7 @@ private:
 	bool _first_principle_check_failed{false}; ///< first principle check has detected failure
 	matrix::Vector2f _fp_inverse_intercepts{}; ///< (throttle, pitch) integrator weights, failing if their weighted sum > 1
 	systemlib::Hysteresis _fp_integrators_settled{false};
+	hrt_abstime _time_fp_check_passed{0};
 	static constexpr hrt_abstime kFpSettleTime{60_s}; ///< level flight time before the integrators are checked
 
 	// states of airspeed valid declaration

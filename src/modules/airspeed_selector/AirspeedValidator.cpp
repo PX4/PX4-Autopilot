@@ -296,15 +296,19 @@ AirspeedValidator::check_first_principle(uint64_t timestamp, bool level_flight_a
 	// both limits zero disable the check
 	if (!_first_principle_check_enabled || !_fp_inverse_intercepts.longerThan(0.f)) {
 		_first_principle_check_failed = false;
+		_time_fp_check_passed = timestamp;
 		return;
 	}
 
 	const matrix::Vector2f integrators(tecs_throttle_integ, tecs_pitch_integ);
-	const bool failing = _fp_integrators_settled.get_state() && integrators.isAllFinite()
-			     && integrators.dot(_fp_inverse_intercepts) > 1.f;
 
-	// latched once airspeed is invalid: then the integrators carry no information about the sensor
-	_first_principle_check_failed = failing || (_first_principle_check_failed && !_airspeed_valid);
+	if (!(_fp_integrators_settled.get_state() && integrators.isAllFinite()
+	      && integrators.dot(_fp_inverse_intercepts) > 1.f)) {
+		_time_fp_check_passed = timestamp;
+	}
+
+	// latched: once the sensor is not used anymore, the integrators carry no information about it
+	_first_principle_check_failed |= timestamp - _time_fp_check_passed > _checks_fail_delay * 1_s;
 }
 
 void
@@ -318,14 +322,12 @@ AirspeedValidator::set_fp_intercepts(float throttle_integ, float pitch_integ)
 void
 AirspeedValidator::update_airspeed_valid_status(const uint64_t timestamp)
 {
-	if (_data_stuck_test_failed || _innovations_check_failed || _load_factor_check_failed
-	    || _first_principle_check_failed) {
-		// at least one check failed, so record timestamp
+	if (_data_stuck_test_failed || _innovations_check_failed || _load_factor_check_failed) {
+		// at least one check (data stuck, innovation or load factor) failed, so record timestamp
 		_time_checks_failed = timestamp;
 
-	} else if (! _data_stuck_test_failed && !_innovations_check_failed
-		   && !_load_factor_check_failed && !_first_principle_check_failed) {
-		// all checks must pass to declare airspeed good
+	} else if (! _data_stuck_test_failed && !_innovations_check_failed && !_load_factor_check_failed) {
+		// all checks(data stuck, innovation and load factor) must pass to declare airspeed good
 		_time_checks_passed = timestamp;
 	}
 

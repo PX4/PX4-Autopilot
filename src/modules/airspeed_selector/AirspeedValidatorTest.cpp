@@ -279,13 +279,12 @@ TEST_F(AirspeedValidatorFirstPrincipleTest, exceedanceShorterThanFailDelayPasses
 
 TEST_F(AirspeedValidatorFirstPrincipleTest, failureLatchedUntilDisabled)
 {
-	_validator.set_checks_clear_delay(1.f);
 	fly(65.f, 0.06f, -0.06f);
 	fly(30.f, 0.f, 0.f, false);
 	EXPECT_FALSE(_validator.get_airspeed_valid());
 
 	_validator.set_enable_first_principle_check(false);
-	fly(5.f, 0.f, 0.f);
+	fly(0.1f, 0.f, 0.f);
 	EXPECT_TRUE(_validator.get_airspeed_valid());
 
 	_validator.set_enable_first_principle_check(true);
@@ -294,6 +293,6 @@ TEST_F(AirspeedValidatorFirstPrincipleTest, failureLatchedUntilDisabled)
 	EXPECT_FALSE(_validator.get_airspeed_valid());
 
 	_validator.set_fp_intercepts(0.f, 0.f);
-	fly(5.f, 0.f, 0.f);
+	fly(0.1f, 0.f, 0.f);
 	EXPECT_TRUE(_validator.get_airspeed_valid());
 }
