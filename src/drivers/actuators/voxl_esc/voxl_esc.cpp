@@ -525,21 +525,13 @@ int VoxlEsc::parse_response(uint8_t *buf, uint8_t len, bool print_feedback)
 					_esc_status.esc[id].esc_state    = fb.id_state & 0x0F;
 					_esc_status.esc[id].esc_voltage  = _esc_chans[id].voltage;
 					_esc_status.esc[id].esc_current  = _esc_chans[id].current;
+					_esc_status.esc[id].esc_temperature = _esc_chans[id].temperature;
 					_esc_status.esc[id].failures     = 0; //not implemented
 
 					// this is hacky, but we need to set all 4 to online/armed otherwise commander times out on arming
 					_esc_status.esc_online_flags = (1 << _esc_status.esc_count) - 1;
 					// this is hacky, but we need to set all 4 to armed otherwise commander times out on arming
 					_esc_status.esc_armed_flags = (1 << _esc_status.esc_count) - 1;
-
-
-					int32_t t = fb.temperature / 100;  //divide by 100 to get deg C and cap for int8
-
-					if (t < -127) { t = -127; }
-
-					if (t > +127) { t = +127; }
-
-					_esc_status.esc[id].esc_temperature = t;
 
 					_esc_status.timestamp = _esc_status.esc[id].timestamp;
 					_esc_status.counter++;
