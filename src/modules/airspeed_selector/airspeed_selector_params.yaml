@@ -79,7 +79,7 @@ parameters:
         long: |-
           Controls which checks are run to check airspeed data for validity. Only applied if ASPD_PRIMARY > 0.
 
-          Note: The missing data check (bit 0) is implicitly always enabled when ASPD_DO_CHECKS > 0, even if bit 0 is not explicitly set.
+          Note: The missing data check (bit 0) is always enabled, even if bit 0 is not set.
       type: bitmask
       bit:
         0: Only data missing check (triggers if more than 1s no data)

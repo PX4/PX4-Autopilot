@@ -28,7 +28,7 @@ The following overview summarizes each check, common failure causes, and relevan
 ### Missing Data Check
 
 ::: info
-This check is independent of the other validation checks.
+This check is independent of the other validation checks and always enabled.
 It must pass for any of the other checks to run.
 :::
 

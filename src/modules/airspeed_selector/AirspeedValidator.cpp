@@ -345,6 +345,10 @@ AirspeedValidator::update_airspeed_valid_status(const uint64_t timestamp)
 			_airspeed_valid = false;
 		}
 
+	} else if (!(_data_stuck_check_enabled || _innovation_check_enabled || _load_factor_check_enabled)) {
+		// only missing data invalidates the airspeed
+		_airspeed_valid = true;
+
 	} else if (_checks_clear_delay > 0.f && (timestamp - _time_checks_failed) > _checks_clear_delay * 1_s) {
 		// re-enabling is only possible if the clear delay is positive
 		_airspeed_valid = true;

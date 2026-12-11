@@ -296,3 +296,28 @@ TEST_F(AirspeedValidatorFirstPrincipleTest, failureLatchedUntilDisabled)
 	fly(0.1f, 0.f, 0.f);
 	EXPECT_TRUE(_validator.get_airspeed_valid());
 }
+
+TEST_F(AirspeedValidatorLoadFactorTest, disablingAllChecksRevalidates)
+{
+	// GIVEN: the load factor check invalidated the airspeed
+	for (int i = 0; i < 30; i++) {
+		update(0.f, 1.f, true);
+	}
+
+	ASSERT_FALSE(_validator.get_airspeed_valid());
+
+	// WHEN: all checks are disabled
+	_validator.set_enable_load_factor_check(false);
+	update(0.f, 1.f, true);
+
+	// THEN: the airspeed is valid again
+	EXPECT_TRUE(_validator.get_airspeed_valid());
+
+	// WHEN: data is missing
+	_validator.reset_airspeed_to_invalid(_timestamp);
+
+	// THEN: the airspeed is invalid until new data arrives
+	EXPECT_FALSE(_validator.get_airspeed_valid());
+	update(0.f, 1.f, true);
+	EXPECT_TRUE(_validator.get_airspeed_valid());
+}

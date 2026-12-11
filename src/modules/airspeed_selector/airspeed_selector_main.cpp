@@ -769,8 +769,7 @@ void AirspeedModule::select_airspeed_and_publish()
 	}
 
 	const bool airspeed_sensor_switching_allowed = _number_of_airspeed_sensors > 0 &&
-			_param_aspd_primary.get() > static_cast<int>(AirspeedSource::GROUND_MINUS_WIND)
-			&& _param_aspd_do_checks.get();
+			_param_aspd_primary.get() > static_cast<int>(AirspeedSource::GROUND_MINUS_WIND);
 
 	const bool airspeed_sensor_added = _prev_number_of_airspeed_sensors < _number_of_airspeed_sensors;
 
