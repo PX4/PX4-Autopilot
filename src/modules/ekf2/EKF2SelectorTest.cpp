@@ -247,6 +247,48 @@ TEST_F(EKF2SelectorTest, staysOnHealthyInstance)
 	EXPECT_EQ(instanceChangedCount(), switches);
 }
 
+TEST_F(EKF2SelectorTest, reportsHeightAboveGroundResetAcrossInstanceSwitch)
+{
+	uORB::PublicationMulti<vehicle_local_position_s> position_pub[2] {
+		{ORB_ID(estimator_local_position)},
+		{ORB_ID(estimator_local_position)},
+	};
+	uORB::Subscription position_sub{ORB_ID(vehicle_local_position)};
+	vehicle_local_position_s output{};
+
+	const auto updatePosition = [&](int instance, float distance, uint8_t reset_counter, float delta) {
+		vehicle_local_position_s position{};
+		position.timestamp_sample = _now + kStep;
+		position.dist_bottom_valid = true;
+		position.dist_bottom = distance;
+		position.dist_bottom_reset_counter = reset_counter;
+		position.delta_dist_bottom = delta;
+		position.timestamp = hrt_absolute_time();
+		position_pub[instance].publish(position);
+		step(kGood, kGood);
+		return position_sub.update(&output);
+	};
+
+	ASSERT_TRUE(updatePosition(0, 3.f, 7, 0.f));
+	EXPECT_EQ(output.dist_bottom_reset_counter, 7);
+	EXPECT_FLOAT_EQ(output.delta_dist_bottom, 0.f);
+
+	_selector.RequestInstance(1);
+	ASSERT_TRUE(updatePosition(1, 5.f, 7, 0.f));
+	ASSERT_EQ(primaryInstance(), 1);
+	EXPECT_EQ(output.dist_bottom_reset_counter, 8);
+	EXPECT_FLOAT_EQ(output.delta_dist_bottom, 2.f);
+
+	// Keep the switch delta until the selected estimator reports a reset.
+	ASSERT_TRUE(updatePosition(1, 5.1f, 7, 0.f));
+	EXPECT_EQ(output.dist_bottom_reset_counter, 8);
+	EXPECT_FLOAT_EQ(output.delta_dist_bottom, 2.f);
+
+	ASSERT_TRUE(updatePosition(1, 6.f, 8, 0.5f));
+	EXPECT_EQ(output.dist_bottom_reset_counter, 9);
+	EXPECT_FLOAT_EQ(output.delta_dist_bottom, 0.5f);
+}
+
 // a hard fault on the primary fails over immediately to a clean alternative
 TEST_F(EKF2SelectorTest, cleanFallbackIsImmediate)
 {
