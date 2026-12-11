@@ -111,7 +111,8 @@ void BatterySimulator::Run()
 	const hrt_abstime now_us = hrt_absolute_time();
 	const bool disarmed_now = _was_armed && !_armed;
 	_was_armed = _armed;
-	const float per_battery_current = _armed ? current(now_us) : 0.0f;
+	const float c = current(now_us);
+	const float per_battery_current = (_armed || c < 0.f) ? c : 0.f;
 
 	for (int i = 0; i < battery_status_s::MAX_INSTANCES; i++) {
 		Battery &battery = *_batteries[i];
