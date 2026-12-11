@@ -46,10 +46,8 @@ RoverAckermann::RoverAckermann() :
 
 bool RoverAckermann::init()
 {
-	// The module registers its gyro callback first and keeps it, so the setpoints it generates reach the controllers in the same cycle.
 	// The controllers only check their trigger here, they register it while enabled, see enableControllers().
-	if (!_vehicle_angular_velocity_sub.registerCallback()
-	    || !_ackermann_pos_control.init()
+	if (!_ackermann_pos_control.init()
 	    || !_ackermann_speed_control.init()
 	    || !_ackermann_att_control.init()
 	    || !_ackermann_rate_control.init()
@@ -58,6 +56,7 @@ bool RoverAckermann::init()
 		return false;
 	}
 
+	ScheduleOnInterval(SCHEDULE_INTERVAL_US);
 	return true;
 }
 
@@ -69,34 +68,23 @@ void RoverAckermann::updateParams()
 void RoverAckermann::Run()
 {
 	if (should_exit()) {
-		_vehicle_angular_velocity_sub.unregisterCallback();
+		ScheduleClear();
 		exit_and_cleanup(desc);
 		return;
 	}
 
-	// Drain the trigger. The gyro paces the setpoint generation; its value is not used here.
-	vehicle_angular_velocity_s angular_velocity;
-	_vehicle_angular_velocity_sub.update(&angular_velocity);
-
 	updateSubscriptions();
 
-	if (_vehicle_control_mode.flag_armed && _sanity_checks_passed && generateSetpoints()) {
-		_was_driving = true;
-		enableControllers(true);
+	const bool driving = _vehicle_control_mode.flag_armed && _sanity_checks_passed && generateSetpoints();
 
-	} else if (_was_driving) { // Disarmed or unsupported mode: reset all controllers and stop the vehicle
-		enableControllers(false);
+	if (!driving) {
+		// The controllers are disabled and the actuator controller stops the vehicle. Keep them reset, so they start
+		// fresh whenever driving resumes, also after an unsupported mode or failed sanity checks while armed.
 		reset();
-		_ackermann_act_control.stopVehicle();
-		_was_driving = false;
-
-	} else {
-		enableControllers(false);
-		_ackermann_act_control.stopVehicle();
 	}
 
-	// reschedule backup
-	ScheduleDelayed(100_ms);
+	_ackermann_act_control.setStopped(!driving);
+	enableControllers(driving);
 }
 
 void RoverAckermann::updateSubscriptions()
@@ -211,7 +199,7 @@ bool RoverAckermann::generateSetpoints()
 	return true;
 }
 
-void RoverAckermann::enableControllers(const bool enabled)
+void RoverAckermann::enableControllers(const bool driving)
 {
 	const bool pos_was_enabled = _ackermann_pos_control.enabled();
 	const bool speed_was_enabled = _ackermann_speed_control.enabled();
@@ -219,11 +207,11 @@ void RoverAckermann::enableControllers(const bool enabled)
 	const bool act_was_enabled = _ackermann_act_control.enabled();
 
 	// Enable top-down, so newly enabled controllers run in cascade order in this cycle
-	bool registered = _ackermann_pos_control.setEnabled(enabled && _vehicle_control_mode.flag_control_position_enabled);
-	registered = _ackermann_speed_control.setEnabled(enabled && _vehicle_control_mode.flag_control_velocity_enabled) && registered;
-	registered = _ackermann_att_control.setEnabled(enabled && _vehicle_control_mode.flag_control_attitude_enabled) && registered;
-	registered = _ackermann_rate_control.setEnabled(enabled && _vehicle_control_mode.flag_control_rates_enabled) && registered;
-	registered = _ackermann_act_control.setEnabled(enabled && _vehicle_control_mode.flag_control_allocation_enabled) && registered;
+	bool registered = _ackermann_pos_control.setEnabled(driving && _vehicle_control_mode.flag_control_position_enabled);
+	registered = _ackermann_speed_control.setEnabled(driving && _vehicle_control_mode.flag_control_velocity_enabled) && registered;
+	registered = _ackermann_att_control.setEnabled(driving && _vehicle_control_mode.flag_control_attitude_enabled) && registered;
+	registered = _ackermann_rate_control.setEnabled(driving && _vehicle_control_mode.flag_control_rates_enabled) && registered;
+	registered = _ackermann_act_control.setEnabled(!driving || _vehicle_control_mode.flag_control_allocation_enabled) && registered;
 
 	// Callbacks sharing a trigger topic run in registration order: keep the position controller ahead of the speed
 	// controller (vehicle_local_position) and the rate controller ahead of the actuator controller (vehicle_angular_velocity)

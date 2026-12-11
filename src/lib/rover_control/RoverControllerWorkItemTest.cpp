@@ -200,8 +200,25 @@ TEST_F(RoverControllerWorkItemTest, ControllersSharingTheTriggerRunInRegistratio
 	// Re-registering the lower controller moves it behind the upper one, as the modules do to keep the cascade order
 	EXPECT_TRUE(_lower->reregisterTrigger());
 	EXPECT_TRUE(_lower->enabled());
+	settle(); // A trigger before the run right after re-registering would still find the lower controller queued first
 	publishTrigger();
 	EXPECT_LT(_upper->last_run_sequence, _lower->last_run_sequence);
+}
+
+TEST_F(RoverControllerWorkItemTest, ReregisteringRunsOnceRightAway)
+{
+	EXPECT_TRUE(_lower->setEnabled(true));
+	settle();
+	const int runs = _lower->runs;
+
+	// A caller that does not run on the trigger topic can re-register between two triggers, so a trigger published
+	// while the callback was unregistered must not be lost
+	EXPECT_TRUE(_lower->reregisterTrigger());
+	settle();
+	EXPECT_EQ(_lower->runs, runs + 1);
+
+	publishTrigger();
+	EXPECT_EQ(_lower->runs, runs + 2);
 }
 
 TEST_F(RoverControllerWorkItemTest, ReregisteringADisabledControllerKeepsItDisabled)
