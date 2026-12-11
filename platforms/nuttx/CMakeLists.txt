@@ -416,6 +416,7 @@ else()
 		-Wl,-Map=${PX4_CONFIG}.map
 		-Wl,--warn-common
 		-Wl,--gc-sections
+		-Wl,--sort-section=alignment # less alignment padding between input sections
 
 		-Wl,--start-group
 			${NUTTX_HEAD_OBJS}
