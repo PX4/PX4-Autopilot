@@ -62,10 +62,13 @@
 #define GPIO_nLED_GREEN         /* PD11 */  (GPIO_OUTPUT|GPIO_PUSHPULL|GPIO_SPEED_50MHz|GPIO_OUTPUT_SET|GPIO_PORTD|GPIO_PIN11)
 #define GPIO_nLED_RED           /* PA8  */  (GPIO_OUTPUT|GPIO_PUSHPULL|GPIO_SPEED_50MHz|GPIO_OUTPUT_SET|GPIO_PORTA|GPIO_PIN8 )
 
-/* Only the blue LED (PD10, silkscreen FC) is fitted: PD11 and PA8 are unpopulated */
+/* Only the blue LED (PD10, silkscreen FC) is fitted: PD11 and PA8 are unpopulated.
+ * Both status roles share it. The armed role uses a virtual index that led.c maps
+ * onto the blue LED and only ever switches on, so the commander's per-cycle
+ * "armed LED off" does not cut the disarmed blink short. */
 #define BOARD_HAS_CONTROL_STATUS_LEDS   1
-#define BOARD_ARMED_LED                 0 // Blue LED: solid when armed
 #define BOARD_ARMED_STATE_LED           0 // Blue LED: blinks when disarmed
+#define BOARD_ARMED_LED                 4 // Virtual, blue LED: solid when armed
 
 /*
  * ADC channels

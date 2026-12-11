@@ -81,7 +81,7 @@ __EXPORT void led_init(void)
 static void phy_set_led(int led, bool state)
 {
 	/* Drive Low to switch on */
-	if (g_ledmap[led] != 0) {
+	if (led >= 0 && led < (int)(sizeof(g_ledmap) / sizeof(g_ledmap[0])) && g_ledmap[led] != 0) {
 		stm32_gpiowrite(g_ledmap[led], !state);
 	}
 }
@@ -89,7 +89,7 @@ static void phy_set_led(int led, bool state)
 static bool phy_get_led(int led)
 {
 	/* If Low it is on */
-	if (g_ledmap[led] != 0) {
+	if (led >= 0 && led < (int)(sizeof(g_ledmap) / sizeof(g_ledmap[0])) && g_ledmap[led] != 0) {
 		return !stm32_gpioread(g_ledmap[led]);
 	}
 
@@ -98,15 +98,28 @@ static bool phy_get_led(int led)
 
 __EXPORT void led_on(int led)
 {
+	if (led == BOARD_ARMED_LED) {
+		led = BOARD_ARMED_STATE_LED;
+	}
+
 	phy_set_led(xlat(led), true);
 }
 
 __EXPORT void led_off(int led)
 {
+	/* The armed role shares the blue LED with the arming-state blink, which owns switching it off */
+	if (led == BOARD_ARMED_LED) {
+		return;
+	}
+
 	phy_set_led(xlat(led), false);
 }
 
 __EXPORT void led_toggle(int led)
 {
+	if (led == BOARD_ARMED_LED) {
+		led = BOARD_ARMED_STATE_LED;
+	}
+
 	phy_set_led(xlat(led), !phy_get_led(xlat(led)));
 }
