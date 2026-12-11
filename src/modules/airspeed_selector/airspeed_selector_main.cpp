@@ -135,7 +135,7 @@ private:
 	uORB::Subscription _position_setpoint_triplet_sub{ORB_ID(position_setpoint_triplet)};
 	uORB::Subscription _launch_detection_status_sub{ORB_ID(launch_detection_status)};
 	uORB::SubscriptionMultiArray<airspeed_s, MAX_NUM_AIRSPEED_SENSORS> _airspeed_subs{ORB_ID::airspeed};
-	uORB::SubscriptionData<flight_phase_estimation_s> _flight_phase_estimation_sub{ORB_ID(flight_phase_estimation)};
+	uORB::Subscription _flight_phase_estimation_sub{ORB_ID(flight_phase_estimation)};
 
 
 	tecs_status_s _tecs_status {};
@@ -164,6 +164,7 @@ private:
 	float _ground_minus_wind_TAS{NAN}; /**< true airspeed from groundspeed minus windspeed */
 	float _ground_minus_wind_CAS{NAN}; /**< calibrated airspeed from groundspeed minus windspeed */
 	bool _armed_prev{false};
+	bool _level_flight{false};
 
 	hrt_abstime _time_last_airspeed_update[MAX_NUM_AIRSPEED_SENSORS] {};
 
@@ -440,10 +441,6 @@ AirspeedModule::Run()
 		input_data.vel_test_ratio = _estimator_status.vel_test_ratio;
 		input_data.hdg_test_ratio = _estimator_status.hdg_test_ratio;
 
-		_flight_phase_estimation_sub.update();
-		const bool level_flight = _flight_phase_estimation_sub.get().flight_phase == flight_phase_estimation_s::FLIGHT_PHASE_LEVEL
-					  && _time_now_usec < _flight_phase_estimation_sub.get().timestamp + 1_s;
-
 		const bool tecs_running = _time_now_usec < _tecs_status.timestamp + 500_ms;
 		input_data.tecs_throttle_integ = _tecs_status.throttle_integ;
 		input_data.tecs_pitch_integ = _tecs_status.pitch_integ;
@@ -486,7 +483,7 @@ AirspeedModule::Run()
 
 				input_data.in_fixed_wing_flight = (in_air_fixed_wing && !_in_takeoff_situation);
 				// the TECS integrators only reflect the sensor TECS uses, and need time to settle after a switch
-				input_data.fp_conditions_met = input_data.in_fixed_wing_flight && level_flight && tecs_running
+				input_data.fp_conditions_met = input_data.in_fixed_wing_flight && _level_flight && tecs_running
 							       && _param_fw_use_airspd.get() && _valid_airspeed_src == static_cast<AirspeedSource>(i + 1);
 
 				// push input data into airspeed validator
@@ -686,6 +683,11 @@ void AirspeedModule::poll_topics()
 	_position_setpoint_triplet_sub.update(&_position_setpoint_triplet);
 
 	_tecs_status_sub.update(&_tecs_status);
+
+	flight_phase_estimation_s flight_phase_estimation{};
+	_flight_phase_estimation_sub.copy(&flight_phase_estimation);
+	_level_flight = flight_phase_estimation.flight_phase == flight_phase_estimation_s::FLIGHT_PHASE_LEVEL
+			&& _time_now_usec < flight_phase_estimation.timestamp + 2_s;
 
 	if (_vehicle_attitude_sub.updated()) {
 		vehicle_attitude_s vehicle_attitude;
@@ -933,11 +935,8 @@ float AirspeedModule::get_synthetic_airspeed()
 {
 	const float throttle = _throttle_filtered.getState();
 	float synthetic_airspeed;
-	_flight_phase_estimation_sub.update();
-	flight_phase_estimation_s flight_phase_estimation = _flight_phase_estimation_sub.get();
 
-	if (flight_phase_estimation.flight_phase != flight_phase_estimation_s::FLIGHT_PHASE_LEVEL
-	    || _time_now_usec > flight_phase_estimation.timestamp + 1_s) {
+	if (!_level_flight) {
 		synthetic_airspeed = _param_fw_airspd_trim.get();
 
 	} else if (throttle < _param_fw_thr_trim.get() && _param_fw_thr_aspd_min.get() > 0.f) {
