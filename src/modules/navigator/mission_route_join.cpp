@@ -59,7 +59,7 @@ bool Mission::routeJoinEnabled() const
 
 bool Mission::prepareRouteJoin()
 {
-	const bool waiting = _work_item_type == WorkItemType::WORK_ITEM_TYPE_WAIT_FOR_ROUTE;
+	const bool waiting = waitingForRoute();
 	const bool checked = _mission_check_state == MissionCheckState::Complete;
 	const bool can_join = checked && isMissionValid() && _is_current_planned_mission_item_valid;
 

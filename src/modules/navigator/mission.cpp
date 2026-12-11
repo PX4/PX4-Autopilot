@@ -130,15 +130,12 @@ Mission::on_active()
 	_land_detected_sub.update();
 	recheckAfterHomeUpdateOnGround();
 
-#if CONFIG_NAVIGATOR_FULL_MISSION_CACHE_SIZE > 0
-
-	if (_work_item_type == WorkItemType::WORK_ITEM_TYPE_WAIT_FOR_ROUTE) {
+	if (waitingForRoute()) {
 		retryRouteJoin();
-		return;
-	}
 
-#endif // CONFIG_NAVIGATOR_FULL_MISSION_CACHE_SIZE
-	MissionBase::on_active();
+	} else {
+		MissionBase::on_active();
+	}
 }
 
 void

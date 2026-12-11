@@ -128,13 +128,17 @@ protected:
 
 	/** Command a braking loiter at the current altitude after resetting the triplet. */
 	void holdForRoute();
+
+	bool waitingForRoute() const { return _work_item_type == WorkItemType::WORK_ITEM_TYPE_WAIT_FOR_ROUTE; }
+#else
+	static constexpr bool waitingForRoute() { return false; }
 #endif // CONFIG_NAVIGATOR_FULL_MISSION_CACHE_SIZE
 
 	/** Read mission inputs and refresh a pending feasibility check without advancing the mission. */
 	void updateMissionInputs();
 
 	/** May an upload or item selection issue flight setpoints immediately? */
-	bool missionItemsActive();
+	bool missionItemsActive() { return isActive() && !waitingForRoute(); }
 
 	/** Handle a reached work item. Virtual so that the route Return can complete at touchdown instead. */
 #if CONFIG_NAVIGATOR_FULL_MISSION_CACHE_SIZE > 0

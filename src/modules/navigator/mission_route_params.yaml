@@ -5,7 +5,9 @@ parameters:
     MIS_ROUTE_JOIN:
       description:
         short: Rejoin the mission route when Mission starts or resumes in flight
-        long: A multicopter joins the route near it instead of flying to the current item. If it cannot join, it holds and retries. Skipped items do not run. Keep this off for camera surveys, which would miss images.
+        long: A multicopter joins the route near it instead of flying to the current item.
+          If it cannot join, it holds and retries. Skipped items do not run.
+          Keep this off for camera surveys, which would miss images.
       type: boolean
       default: 0
     MIS_MC_SEG_DIST:
