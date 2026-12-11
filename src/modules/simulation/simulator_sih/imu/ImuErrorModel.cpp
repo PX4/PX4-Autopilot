@@ -46,8 +46,9 @@ namespace
 {
 
 /**
- * 1 - exp(-x) for x >= 0, also accurate for x close to 0 where 1 - expf(-x) loses its digits
- * (and expm1f does not help: NuttX implements it as expf(x) - 1).
+ * 1 - exp(-x) for x >= 0.
+ * For small x it uses Taylor series of exp(x) truncated at the third factor
+ * to compensate for the loss of precision introduced by `expf`.
  */
 float one_minus_exp_neg(float x)
 {
