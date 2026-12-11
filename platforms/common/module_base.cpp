@@ -43,11 +43,47 @@
 #endif
 
 #include <px4_platform_common/module.h>
+#include <px4_command_modules.h>
 
 #include <pthread.h>
 #include <cstring>
 
 extern pthread_mutex_t px4_modules_mutex;
+
+namespace
+{
+
+/**
+ * The descriptors of the modules in kCommandModules, found by the name main()
+ * is called with. Whether one is running is then its task_id, so nothing is
+ * kept here that can go stale.
+ */
+px4::atomic<ModuleBase::Descriptor *> command_module_descs[kCommandModuleCount > 0 ? kCommandModuleCount : 1];
+
+int command_module_index(const char *name)
+{
+	for (size_t i = 0; i < kCommandModuleCount; ++i) {
+		if (strcmp(kCommandModules[i], name) == 0) {
+			return static_cast<int>(i);
+		}
+	}
+
+	return -1;
+}
+
+} // namespace
+
+bool ModuleBase::is_running(const char *name)
+{
+	const int index = command_module_index(name);
+
+	if (index < 0) {
+		return false;
+	}
+
+	const Descriptor *desc = command_module_descs[index].load();
+	return desc != nullptr && is_running(*desc);
+}
 
 int ModuleBase::print_status()
 {
@@ -57,6 +93,13 @@ int ModuleBase::print_status()
 
 int ModuleBase::main(Descriptor &desc, int argc, char *argv[])
 {
+	// argv[0] is the name the module is called by, its MAIN
+	const int command_module = (argc > 0) ? command_module_index(argv[0]) : -1;
+
+	if (command_module >= 0) {
+		command_module_descs[command_module].store(&desc);
+	}
+
 	if (argc <= 1 ||
 	    strcmp(argv[1], "-h")    == 0 ||
 	    strcmp(argv[1], "help")  == 0 ||

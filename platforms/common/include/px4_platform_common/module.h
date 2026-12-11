@@ -127,6 +127,13 @@ public:
 	static bool is_running(const Descriptor &desc) { return desc.task_id != -1; }
 
 	/**
+	 * @brief Check if the module with this name (its MAIN) is running, from anywhere.
+	 *        Known for the modules that declare MAVLink commands
+	 *        (MAVLINK_COMMANDS in px4_add_module()), false for others.
+	 */
+	static bool is_running(const char *name);
+
+	/**
 	 * @brief Wait until the object is initialized (called from task_spawn).
 	 */
 	static int wait_until_running(Descriptor &desc, int timeout_ms = 1000);

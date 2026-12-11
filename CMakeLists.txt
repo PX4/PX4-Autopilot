@@ -502,8 +502,11 @@ foreach(module ${config_module_list})
 endforeach()
 
 # mavlink checks commands against the rules of all modules, so the table is generated once all are known
+include(px4_mavlink_command_rules)
+# ModuleBase::is_running(name) knows the modules that declare commands
+px4_generate_command_modules(OUTPUT ${PX4_BINARY_DIR}/px4_command_modules.h)
+
 if(TARGET modules__mavlink)
-	include(px4_mavlink_command_rules)
 	get_target_property(mavlink_binary_dir modules__mavlink BINARY_DIR)
 	px4_generate_mavlink_command_rules(OUTPUT ${mavlink_binary_dir}/mavlink_declared_commands.hpp)
 endif()
