@@ -42,7 +42,7 @@ This enables testing of battery indication in GCS UIs without triggering low bat
 To change this minimal battery percentage value use the parameter [SIM_BAT_MIN_PCT](../advanced_config/parameter_reference.md#SIM_BAT_MIN_PCT).
 
 By default the simulated battery reports no current and does not drain, since not all simulators report the ESC currents.
-Set [SIM_BAT_I_MOT](../advanced_config/parameter_reference.md#SIM_BAT_I_MOT) to the current of a motor at full output for it to drain.
+Set [SIM_BAT_I_MOT](../advanced_config/parameter_reference.md#SIM_BAT_I_MOT) to the current of a motor at full output and [BAT1_CAPACITY](../advanced_config/parameter_reference.md#BAT1_CAPACITY) to the battery capacity for it to drain.
 The current drawn from the battery is then the sum of the ESC currents reported by the simulator plus an idle current:
 
 $$I = I_{idle} + \sum_i I_{esc,i}$$
@@ -66,7 +66,7 @@ If you provide an external battery simulation, for example via MAVLink, set `BAT
 
 :::warning
 `SIM_BAT_DRAIN` has been replaced by `SIM_BAT_I_IDLE` and `SIM_BAT_I_MOT`, and by default the simulated battery no longer drains.
-Set `SIM_BAT_I_MOT` for it to drain.
+Set `SIM_BAT_I_MOT` and `BAT1_CAPACITY` for it to drain.
 Setups that disabled the simulated battery with `SIM_BAT_DRAIN` set to 0 must now set `BAT1_SOURCE` to `External` instead.
 :::
 
@@ -75,8 +75,8 @@ Setups that disabled the simulated battery with `SIM_BAT_DRAIN` set to 0 must no
 By default only one battery is simulated.
 Additional batteries are simulated by enabling them like on a real vehicle: set the source of the battery to `Power Module` and configure it, e.g. [BAT2_SOURCE](../advanced_config/parameter_reference.md#BAT2_SOURCE) and [BAT2_N_CELLS](../advanced_config/parameter_reference.md#BAT2_N_CELLS) for a second battery.
 Each simulated battery is published as its own `battery_status` instance.
-Each battery drains according to its own capacity, e.g. [BAT2_CAPACITY](../advanced_config/parameter_reference.md#BAT2_CAPACITY), which also defaults to 5000 mAh in SITL.
-A battery whose capacity is not set (`-1`) does not drain: it stays at 100% and a warning is printed.
+Each battery drains according to its own capacity, e.g. [BAT2_CAPACITY](../advanced_config/parameter_reference.md#BAT2_CAPACITY).
+A battery whose capacity is not set (`-1`) does not drain: it stays at 100%, and a warning is printed if `SIM_BAT_I_MOT` is set.
 
 The enabled batteries share the current evenly.
 All batteries deplete down to [SIM_BAT_MIN_PCT](../advanced_config/parameter_reference.md#SIM_BAT_MIN_PCT) unless overridden for an individual battery with [SIM_BATx_MIN_PCT](../advanced_config/parameter_reference.md#SIM_BAT1_MIN_PCT).

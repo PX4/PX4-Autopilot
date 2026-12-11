@@ -13,7 +13,7 @@ parameters:
     SIM_BAT_I_MOT:
       description:
         short: Simulated motor current at full output
-        long: Current a simulated motor draws at full output. The enabled simulated batteries share the sum of the ESC currents and SIM_BAT_I_IDLE evenly. Set to 0 for no current measurement.
+        long: Current a simulated motor draws at full output. The enabled simulated batteries share the sum of the ESC currents and SIM_BAT_I_IDLE evenly. The battery capacity, e.g. BAT1_CAPACITY, must also be set for the battery to drain. Set to 0 for no current measurement.
       type: float
       default: 0.0
       min: 0.0

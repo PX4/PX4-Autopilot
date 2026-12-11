@@ -169,18 +169,16 @@ void BatterySimulator::updateParams()
 
 		// Update battery status
 		if (_batteries[i] != nullptr && _batteries[i]->isSourceSelected()) {
-			Battery &battery = *_batteries[i];
-			const float capacity = battery.getCapacity();
+			_battery_enabled[i] = _batteries[i]->getCapacity() > 0.f;
 
-			if (capacity > 0) {
+			if (_battery_enabled[i]) {
 				_enabled_batteries++;
 				_capacity_warned[i] = false;
-				_battery_enabled[i] = true;
 
-			} else if (!_capacity_warned[i]) {
+			} else if (_param_sim_bat_i_mot.get() > 0.f && !_capacity_warned[i]) {
+				// Only a problem when a current is simulated, without it no battery drains
 				PX4_WARN("BAT%d_CAPACITY not set, simulated battery %d will not drain", i + 1, i + 1);
 				_capacity_warned[i] = true;
-				_battery_enabled[i] = false;
 			}
 
 		} else {
