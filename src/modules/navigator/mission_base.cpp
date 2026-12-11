@@ -377,38 +377,37 @@ bool
 MissionBase::isLanding()
 {
 	// The selected item can be in the landing pattern while the vehicle is still holding outside it.
-	if (!waitingForRoute() && hasMissionLandStart() && (_mission.current_seq > _mission.land_start_index)
-	    && (_mission.current_seq <= _mission.land_index)) {
-		static constexpr size_t max_num_next_items{1u};
-		int32_t next_mission_items_index[max_num_next_items];
-		size_t num_found_items;
-
-		getNextPositionItems(_mission.land_start_index + 1, next_mission_items_index, num_found_items, max_num_next_items);
-
-		// vehicle is currently landing if
-		//  mission valid, still flying, and in the landing portion of mission (past land start marker)
-		bool on_landing_stage = (num_found_items > 0U) &&  _mission.current_seq > next_mission_items_index[0U];
-
-		// special case: if the land start index is at a LOITER_TO_ALT WP, then we're in the landing sequence already when the
-		// distance to the WP is below the loiter radius + acceptance.
-		if ((num_found_items > 0U) && _mission.current_seq == next_mission_items_index[0U]
-		    && _mission_item.nav_cmd == NAV_CMD_LOITER_TO_ALT) {
-			const float d_current = get_distance_to_next_waypoint(_mission_item.lat, _mission_item.lon,
-						_navigator->get_global_position()->lat, _navigator->get_global_position()->lon);
-
-			// consider mission_item.loiter_radius invalid if NAN or 0, use default value in this case.
-			const float mission_item_loiter_radius_abs = (PX4_ISFINITE(_mission_item.loiter_radius)
-					&& fabsf(_mission_item.loiter_radius) > FLT_EPSILON) ? fabsf(_mission_item.loiter_radius) :
-					_navigator->get_default_loiter_rad();
-
-			on_landing_stage = d_current <= (_navigator->get_acceptance_radius() + mission_item_loiter_radius_abs);
-		}
-
-		return _navigator->get_mission_result()->valid && on_landing_stage;
-
-	} else {
+	if (waitingForRoute() || !hasMissionLandStart() || (_mission.current_seq <= _mission.land_start_index)
+	    || (_mission.current_seq > _mission.land_index)) {
 		return false;
 	}
+
+	static constexpr size_t max_num_next_items{1u};
+	int32_t next_mission_items_index[max_num_next_items];
+	size_t num_found_items;
+
+	getNextPositionItems(_mission.land_start_index + 1, next_mission_items_index, num_found_items, max_num_next_items);
+
+	// vehicle is currently landing if
+	//  mission valid, still flying, and in the landing portion of mission (past land start marker)
+	bool on_landing_stage = (num_found_items > 0U) && _mission.current_seq > next_mission_items_index[0U];
+
+	// special case: if the land start index is at a LOITER_TO_ALT WP, then we're in the landing sequence already when the
+	// distance to the WP is below the loiter radius + acceptance.
+	if ((num_found_items > 0U) && _mission.current_seq == next_mission_items_index[0U]
+	    && _mission_item.nav_cmd == NAV_CMD_LOITER_TO_ALT) {
+		const float d_current = get_distance_to_next_waypoint(_mission_item.lat, _mission_item.lon,
+					_navigator->get_global_position()->lat, _navigator->get_global_position()->lon);
+
+		// consider mission_item.loiter_radius invalid if NAN or 0, use default value in this case.
+		const float mission_item_loiter_radius_abs = (PX4_ISFINITE(_mission_item.loiter_radius)
+				&& fabsf(_mission_item.loiter_radius) > FLT_EPSILON) ? fabsf(_mission_item.loiter_radius) :
+				_navigator->get_default_loiter_rad();
+
+		on_landing_stage = d_current <= (_navigator->get_acceptance_radius() + mission_item_loiter_radius_abs);
+	}
+
+	return _navigator->get_mission_result()->valid && on_landing_stage;
 }
 
 void MissionBase::update_mission()
