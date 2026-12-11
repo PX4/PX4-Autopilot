@@ -223,7 +223,6 @@ Please continue reading for [upgrade instructions](#upgrade-guide).
 - [Precision landing](../advanced_features/precland.md) has been reworked. ([PX4-Autopilot#30053](https://github.com/PX4/PX4-Autopilot/pull/30053))
   The vehicle now descends normally above the landing point and, in required mode, only stops to search once it is below the search altitude, instead of climbing to it first.
   Opportunistic precision landings no longer give up when the target is not visible at the start; they use it if it becomes visible during the descent.
-  A target visible above the search altitude is descended towards; the vehicle only stops to centre over it below the search altitude.
   A lost target now restarts the descent from the current position, searching again in required mode.
   The new `PREC_LAND_STATE_DESCEND_WO_TARGET` state of [PrecLandStatus](../msg_docs/PrecLandStatus.md) reports the descent without target.
 - Precision landing can stop descending and return to the horizontal approach when the vehicle drifts away from the target, set with the new [PLD_DRIFT_RAD](../advanced_config/parameter_reference.md#PLD_DRIFT_RAD) (disabled by default). ([PX4-Autopilot#30053](https://github.com/PX4/PX4-Autopilot/pull/30053))
