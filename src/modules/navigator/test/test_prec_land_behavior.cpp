@@ -409,7 +409,7 @@ TEST_F(PrecLandBehaviorTest, FliesToTheLandPointBeforeDescending)
 	EXPECT_LT((last().vehicle_xy - land_xy).norm(), kAccRadius);
 }
 
-// A visible target is landed on
+// A visible target is approached right away, even above the search altitude, and landed on
 TEST_F(PrecLandBehaviorTest, VisibleTargetIsLandedOn)
 {
 	// GIVEN: A target 1 m from the land point, visible all the time
@@ -420,7 +420,8 @@ TEST_F(PrecLandBehaviorTest, VisibleTargetIsLandedOn)
 	// WHEN: It runs until landed
 	ASSERT_TRUE(runUntilState(Status::PREC_LAND_STATE_DONE, 10_s)) << stateSequence();
 
-	// THEN: It touched down on the target
+	// THEN: It centred without a blind descent first, and touched down on the target
+	EXPECT_EQ(stateSequence(), "HORIZONTAL > DESCEND > FINAL > DONE");
 	EXPECT_TRUE(_landed);
 	EXPECT_LT((last().vehicle_xy - target_xy).norm(), kHaccRad);
 }
