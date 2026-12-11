@@ -35,6 +35,10 @@ PX4 supports the following MAVLink commands for FC-connected cameras, in both mi
 The supported behaviour is listed below (these do not precisely match the MAVLink specification).
 A command or mission item with a param out of its range, or set when PX4 does not use it, is rejected.
 
+The trigger is camera 1 on the flight controller.
+It acts on a command that has a target camera ID (`param4` of `MAV_CMD_DO_TRIGGER_CONTROL` and `MAV_CMD_DO_SET_CAM_TRIGG_DIST`, `param3` of `MAV_CMD_DO_SET_CAM_TRIGG_INTERVAL`) only if the ID is `0` (all cameras) or `1`.
+A command for another camera is left to that camera, which also acknowledges it.
+
 ### MAV_CMD_DO_TRIGGER_CONTROL
 
 [MAV_CMD_DO_TRIGGER_CONTROL](https://mavlink.io/en/messages/common.html#MAV_CMD_DO_TRIGGER_CONTROL) - Accepted in "command controlled" mode (`TRIG_MODE` 1).
@@ -44,6 +48,7 @@ A command or mission item with a param out of its range, or set when PX4 does no
 | Param #1          | Trigger enable/disable. `1`: enable (start), `0`: disable.                                         |
 | Param #2          | Reset trigger sequence. `1`: reset, any other value does nothing.                                  |
 | Param #3          | Pause triggering, but without switching the camera off or retracting it. `1`: pause, `0`: restart. |
+| Param #4          | Target camera ID. `0`: all cameras, `1`: this trigger.                                             |
 
 <!-- https://github.com/PX4/PX4-Autopilot/blob/main/src/drivers/camera_trigger/camera_trigger.cpp#L549 -->
 

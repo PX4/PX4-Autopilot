@@ -90,6 +90,32 @@ typedef enum : int32_t {
 
 #define commandParamToInt(n) static_cast<int>((n) >= 0 ? (n) + 0.5f : (n) - 0.5f)
 
+/**
+ * Whether a command is for this trigger, by its target camera ID: 0 is all
+ * cameras, 1 to 6 the cameras on the autopilot, 7 to 255 MAVLink camera
+ * components. This trigger is the autopilot's camera 1.
+ */
+static bool isForThisCamera(const vehicle_command_s &cmd)
+{
+	float camera_id;
+
+	switch (cmd.command) {
+	case vehicle_command_s::VEHICLE_CMD_DO_TRIGGER_CONTROL:
+	case vehicle_command_s::VEHICLE_CMD_DO_SET_CAM_TRIGG_DIST:
+		camera_id = cmd.param4;
+		break;
+
+	case vehicle_command_s::VEHICLE_CMD_DO_SET_CAM_TRIGG_INTERVAL:
+		camera_id = cmd.param3;
+		break;
+
+	default:
+		return true;
+	}
+
+	return !PX4_ISFINITE(camera_id) || commandParamToInt(camera_id) == 0 || commandParamToInt(camera_id) == 1;
+}
+
 class CameraTrigger final : public px4::ScheduledWorkItem
 {
 public:
@@ -519,7 +545,8 @@ CameraTrigger::Run()
 	bool previous_trigger_state = _trigger_enabled;
 	bool previous_trigger_paused = _trigger_paused;
 
-	bool updated = _command_sub.update(&cmd);
+	// A command for another camera is left to that camera, also to acknowledge
+	bool updated = _command_sub.update(&cmd) && isForThisCamera(cmd);
 
 	// Command handling
 	if (updated) {
