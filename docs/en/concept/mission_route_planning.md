@@ -146,6 +146,7 @@ If a valid mission has no reachable branch-in point, the vehicle brakes and hold
 This can happen while the route or geofence is loading, or when the geofence blocks every candidate leg to the route.
 A mission with a single waypoint also has no leg to join.
 Mission checks for a join on airborne entry, then every two seconds while holding.
+If it is waiting for the mission or its geofence to load, it also retries as soon as both are ready and the mission has passed its feasibility check.
 It continues automatically when it finds a join.
 A finished mission is not rejoined: Mission mode holds, as it does without smart rejoin.
 
