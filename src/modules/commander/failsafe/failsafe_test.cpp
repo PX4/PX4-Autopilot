@@ -163,8 +163,7 @@ TEST_F(FailsafeTest, General)
 	ASSERT_EQ(failsafe.selectedAction(), FailsafeBase::Action::None);
 }
 
-// WHY: RTL_TYPE 7 without a mission route marks Return unavailable (a mode requirement). A failsafe that would
-// return must then land, and return again once a route exists.
+// Return requires Home. A failsafe that would return must land until Home becomes valid.
 TEST_F(FailsafeTest, UnavailableReturnFallsBackToLand)
 {
 	FailsafeTester failsafe(nullptr);
@@ -176,14 +175,14 @@ TEST_F(FailsafeTest, UnavailableReturnFallsBackToLand)
 	state.vehicle_type = vehicle_status_s::VEHICLE_TYPE_ROTARY_WING;
 	failsafe.update(5_s, state, false, false, flags);
 
-	flags.mode_req_other |= 1u << vehicle_status_s::NAVIGATION_STATE_AUTO_RTL;
+	flags.home_position_invalid = true;
 	flags.manual_control_signal_lost = true;
 	failsafe.update(6_s, state, false, false, flags);
 	EXPECT_EQ(failsafe.selectedAction(), FailsafeBase::Action::Hold);
 	failsafe.update(12_s, state, false, false, flags);
 	EXPECT_EQ(failsafe.selectedAction(), FailsafeBase::Action::Land);
 
-	flags.mode_req_other = 0;
+	flags.home_position_invalid = false;
 	failsafe.update(13_s, state, false, false, flags);
 	EXPECT_EQ(failsafe.selectedAction(), FailsafeBase::Action::RTL);
 }

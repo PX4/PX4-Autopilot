@@ -57,28 +57,67 @@ bool Mission::routeJoinEnabled() const
 	       && status.vehicle_type == vehicle_status_s::VEHICLE_TYPE_ROTARY_WING && !status.is_vtol;
 }
 
-void Mission::trySetRouteJoinOnActivation()
+bool Mission::prepareRouteJoin()
 {
-	// A finished mission holds as without the join, so the planned item must still be valid.
-	if (!isMissionValid()
-	    || !_is_current_planned_mission_item_valid
-	    || _land_detected_sub.get().landed
-	    || (_mission.count < 2)) {
+	const bool waiting = _work_item_type == WorkItemType::WORK_ITEM_TYPE_WAIT_FOR_ROUTE;
+	const bool checked = _mission_check_state == MissionCheckState::Complete;
+	const bool can_join = checked && isMissionValid() && _is_current_planned_mission_item_valid;
+
+	// On entry, ground starts and missions with no executable item use normal Mission handling.
+	if (!waiting && (_land_detected_sub.get().landed || !_is_current_planned_mission_item_valid || (checked && !can_join))) {
+		return true;
+	}
+
+	// A pending fence check may still carry the previous valid verdict.
+	if (can_join && planRouteJoin()) {
+		return true;
+	}
+
+	_last_route_join_attempt = hrt_absolute_time();
+
+	if (!waiting) {
+		_navigator->reset_triplets();
+		holdForRoute();
+		_work_item_type = WorkItemType::WORK_ITEM_TYPE_WAIT_FOR_ROUTE;
+		mavlink_log_warning(_navigator->get_mavlink_log_pub(), "Route rejoin unavailable, holding\t");
+		events::send(events::ID("mission_route_rejoin_unavailable"), events::Log::Warning, "Route rejoin unavailable, holding");
+	}
+
+	return false;
+}
+
+void Mission::retryRouteJoin()
+{
+	updateMissionInputs();
+	position_setpoint_s &current = _navigator->get_position_setpoint_triplet()->current;
+
+	if (_land_detected_sub.get().landed) {
+		if (current.type != position_setpoint_s::SETPOINT_TYPE_IDLE) {
+			current.type = position_setpoint_s::SETPOINT_TYPE_IDLE;
+			current.timestamp = hrt_absolute_time();
+			_navigator->set_position_setpoint_triplet_updated();
+		}
+
 		return;
 	}
 
-	// Mission continues as without MIS_ROUTE_JOIN; tell the operator the join was skipped.
-	const auto report_unavailable = [this]() {
-		mavlink_log_warning(_navigator->get_mavlink_log_pub(), "Route rejoin unavailable\t");
-		events::send(events::ID("mission_route_rejoin_unavailable"), events::Log::Warning, "Route rejoin unavailable");
-	};
+	if (current.type == position_setpoint_s::SETPOINT_TYPE_IDLE) {
+		// Airborne again after a landed sample, even if the next attempt still has no route.
+		holdForRoute();
+	}
 
+	if (hrt_elapsed_time(&_last_route_join_attempt) >= 2_s && (!routeJoinEnabled() || prepareRouteJoin())) {
+		_work_item_type = WorkItemType::WORK_ITEM_TYPE_DEFAULT;
+		MissionBase::on_activation();
+	}
+}
+
+bool Mission::planRouteJoin()
+{
 	const MissionRouteCache &mission_route_cache = _navigator->get_mission_route_cache();
 
 	if (!mission_route_cache.missionItemsReady(_mission)) {
-		PX4_WARN("Mission route rejoin unavailable: route cache not ready");
-		report_unavailable();
-		return;
+		return false;
 	}
 
 	const vehicle_global_position_s &global_position = _global_pos_sub.get();
@@ -99,9 +138,8 @@ void Mission::trySetRouteJoinOnActivation()
 
 	if (failure_reason != mission_route::FailureReason::kNone) {
 		// A FailureReason number: the names would cost flash for one console line.
-		PX4_WARN("Mission route rejoin unavailable: planner failure %d", static_cast<int>(failure_reason));
-		report_unavailable();
-		return;
+		PX4_DEBUG("Mission route rejoin unavailable: planner failure %d", static_cast<int>(failure_reason));
+		return false;
 	}
 
 	_active_jump_anchor = join_plan.active_jump_anchor;
@@ -111,7 +149,7 @@ void Mission::trySetRouteJoinOnActivation()
 
 	// The selected landing is within the acceptance radius: land directly instead of flying a join waypoint.
 	if (join_plan.use_current_altitude) {
-		return;
+		return true;
 	}
 
 	// Pending until setActiveMissionItems() flies it as a work item.
@@ -121,4 +159,5 @@ void Mission::trySetRouteJoinOnActivation()
 
 	mavlink_log_info(_navigator->get_mavlink_log_pub(), "Rejoining mission route\t");
 	events::send(events::ID("mission_route_rejoin"), events::Log::Info, "Rejoining mission route");
+	return true;
 }

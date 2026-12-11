@@ -65,7 +65,8 @@ These parameters also act on the rejoin:
 #### Messages
 
 - `Rejoining mission route`: the vehicle flies to the branch-in point.
-- `Route rejoin unavailable`: Mission resumes as it does without smart rejoin, for example while the mission or the geofence is still loading, or when the geofence blocks the legs back to the route.
+- `Route rejoin unavailable, holding`: the vehicle brakes and holds in Mission mode.
+  The message appears once when the hold begins.
 
 ### Route-Following Return {#quick-start-return}
 
@@ -99,13 +100,12 @@ Without a usable rally point it follows the route to the mission landing, or bac
 
 - The route sets the altitude: the vehicle does not climb to `RTL_RETURN_ALT`.
 - The legs to and from the route are only checked against the geofence, not against obstacles.
-- Without a plan, a switch to Return is denied and a failsafe that would return lands instead.
-  A Return that loses its plan holds, so configure a [battery failsafe](../config/safety.md#battery-level-failsafe) that lands.
+- In flight, both a pilot request and a failsafe can start Return even if the last plan failed.
+  If Return cannot find a plan from the current position, the vehicle [holds in Return and retries](#route-following-no-route).
 
 #### Messages {#return-messages}
 
-- `No mission route for Return` is a Commander check.
-  Before Return starts, it uses Navigator's latest route report, including during an upload.
+- `No mission route for Return` is a preflight check based on Navigator's latest route report.
 - `Return: no mission route, holding` comes from Navigator during an active Return.
   The vehicle brakes and holds immediately, and reports the hold only if its first timed retry fails about two seconds later.
 - `Return: mission route found`: after the message above, Return has a plan again and continues.
@@ -142,8 +142,11 @@ When Mission mode resumes a mission in flight with smart rejoin enabled, the veh
 
 Without smart rejoin, Mission applies the same climb-in-place rule using the altitude of its current mission item.
 
-If a rejoin cannot be planned, Mission mode resumes without smart rejoin and reports a warning.
-This can happen while the mission is still loading into the route cache, or while the geofence is loading.
+If a valid mission has no reachable branch-in point, the vehicle brakes and holds in Mission mode.
+This can happen while the route or geofence is loading, or when the geofence blocks every candidate leg to the route.
+A mission with a single waypoint also has no leg to join.
+Mission checks for a join on airborne entry, then every two seconds while holding.
+It continues automatically when it finds a join.
 A finished mission is not rejoined: Mission mode holds, as it does without smart rejoin.
 
 ### Where the Mission Continues
@@ -185,20 +188,20 @@ With smart rejoin enabled, starting or continuing Mission while airborne attempt
 The join may skip earlier mission items, even on the first start.
 Starting Mission on the ground follows the mission normally; a later airborne resume can use smart rejoin.
 
-An upload while Mission is active replaces the mission using normal mission handling; it does not immediately plan a join.
-Smart rejoin is tried the next time Mission starts in the air.
-If the route cache has not loaded the new mission by then, Mission resumes without it and reports `Route rejoin unavailable`.
+Uploading a new mission while the vehicle is following the existing one replaces it using normal mission handling.
+If the vehicle is holding for a rejoin, the next attempt uses the latest mission and selected item.
 
 ### Selecting an Item
 
 Selecting a mission item while Mission mode is paused makes it the current item of the next resume, like any other current item.
 This includes `MAV_CMD_MISSION_START` with a first item, sent while Mission mode is not active.
 The rejoin then flies the leg to that item if the leg is within the search margin; otherwise it may branch in before or after the item.
-Selecting another item while Mission mode is active flies to it directly, as without smart rejoin.
-Resetting the jump counters while Mission mode is active also ends a join in progress: the vehicle flies to the current item.
+Selecting another item while Mission is following the route flies to it directly, as without smart rejoin.
+Resetting the jump counters while the vehicle is flying to its branch-in point ends that join and sends the vehicle to the current item.
 
 The rejoin branches in on a leg near the vehicle, and Mission continues the mission in order from there, also when the current item is in the landing sequence (from the `DO_LAND_START` item, or the landing item if there is none).
-A `MAV_CMD_DO_LAND_START` sent while Mission mode is not active can therefore fly earlier mission legs before the landing; sent while Mission mode is active, it flies to the landing directly.
+If `MAV_CMD_DO_LAND_START` is sent before entering Mission or while holding for a join, the vehicle may therefore rejoin an earlier leg before landing.
+Once the vehicle is following the mission, the same command sends it directly to the landing sequence.
 
 ### Landing {#landing}
 
@@ -324,11 +327,12 @@ Return has no plan when:
 
 Without a plan:
 
-- Before Return starts, the preflight checks show `No mission route for Return` when Navigator reports no plan or its last report is at least five seconds old.
-  A switch to Return is denied, and a failsafe that would return lands instead.
+- Before arming, the preflight checks show `No mission route for Return` when Navigator has yet to report a plan, reports no plan, or its last report is at least five seconds old.
   By default arming is denied in every mode.
   Setting [COM_ARM_RTL_REQ](../advanced_config/parameter_reference.md#COM_ARM_RTL_REQ) to `0` allows arming in another mode.
-- A Return that is already flying brakes and holds where the vehicle stops, at its altitude.
+- In flight, a pilot or failsafe can start Return regardless of the previous route report, provided the [usual Return requirements](../flight_modes/return.md) are met, including a global position and Home.
+  Return plans from the current position on entry.
+  If it cannot find a plan on entry or loses its plan later, the vehicle brakes and holds where it stops, at its altitude.
   The mission is not marked finished.
   It does not land there on its own, so configure a [battery failsafe](../config/safety.md#battery-level-failsafe) that lands.
 - While airborne, Return plans again every two seconds, and after each [upload](#route-following-uploads).
@@ -385,7 +389,8 @@ The same rules apply to the direct flight to a landing within its acceptance rad
 The planner checks the candidates kept by [Point Projection](#point-projection), up to four, once the route has been scanned.
 A candidate that fails is removed before the search margin is applied, so it cannot hide a farther candidate among the four.
 
-If the fence is unavailable or still loading, smart rejoin is skipped with a warning and is not retried during that activation, and Return has [no plan](#route-following-no-route) until the fence is ready.
+While the fence is loading, [Smart Mission Rejoin](#smart-mission-rejoin) and [route-following Return](#route-following-no-route) hold and retry.
+Mission mode still requires a valid mission.
 The planner does not find detours around fences.
 
 ## Vehicle Projection
@@ -592,4 +597,5 @@ Builds with the cache also raise the Navigator task stack, and the route planner
 CONFIG_NAVIGATOR_FULL_MISSION_CACHE_SIZE=300
 ```
 
-An oversized mission can still be flown in Mission mode, but smart rejoin and route-following Return cannot use it.
+Mission can fly an oversized mission with smart rejoin disabled.
+A vehicle attempting a smart rejoin or route-following Return in flight holds if the mission exceeds the cache capacity.

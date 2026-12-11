@@ -93,6 +93,7 @@ protected:
 		WORK_ITEM_TYPE_DEFAULT,		/**< default mission item */
 		WORK_ITEM_TYPE_CLIMB,		/**< takeoff before moving to waypoint */
 #if CONFIG_NAVIGATOR_FULL_MISSION_CACHE_SIZE > 0
+		WORK_ITEM_TYPE_WAIT_FOR_ROUTE,	/**< brake and hold until Mission can join the route */
 		WORK_ITEM_TYPE_JOIN_ROUTE,	/**< fly a virtual branch-in waypoint before resuming the route */
 		WORK_ITEM_TYPE_BRANCH_OFF,	/**< fly the virtual waypoint where Return leaves the route */
 		WORK_ITEM_TYPE_LAND_DELAY,	/**< wait above the Return destination before landing */
@@ -124,7 +125,16 @@ protected:
 
 	/** DO_JUMP edge being flown, so a rejoin stays on an active loop. */
 	mission_route::ActiveJumpAnchor _active_jump_anchor{};
+
+	/** Command a braking loiter at the current altitude after resetting the triplet. */
+	void holdForRoute();
 #endif // CONFIG_NAVIGATOR_FULL_MISSION_CACHE_SIZE
+
+	/** Read mission inputs and refresh a pending feasibility check without advancing the mission. */
+	void updateMissionInputs();
+
+	/** May an upload or item selection issue flight setpoints immediately? */
+	bool missionItemsActive();
 
 	/** Complete the current work item. Route Return has its own terminal landing. */
 #if CONFIG_NAVIGATOR_FULL_MISSION_CACHE_SIZE > 0
@@ -313,8 +323,7 @@ protected:
 
 	/**
 	 * Update the verdict in mission_result.valid and advance _mission_check_state.
-	 * Unless forced, the checks wait for Home, position and the mission's fence.
-	 * A pending fence load defers the check (even if forced).
+	 * Checks wait for the mission's fence. Unless forced, they also wait for Home and position.
 	 * @param[in] forced Check now even with unchanged inputs or without Home or position.
 	 */
 	void check_mission_valid(bool forced = false);
@@ -510,7 +519,7 @@ protected:
 	bool findPreviousPositionIndex(int32_t start_index, int32_t &previous_index,
 				       MissionTraversalType traversal_type);
 
-	bool _is_current_planned_mission_item_valid{false};	/**< Flag indicating if the currently loaded mission item is valid*/
+	bool _is_current_planned_mission_item_valid{false};	/**< The mission cursor has an item to execute. Feasibility is checked separately. */
 	bool _mission_has_been_activated{false};		/**< Flag indicating if the mission has been activated*/
 	MissionCheckState _mission_check_state{MissionCheckState::Unchecked};
 	bool _system_disarmed_while_inactive{false};		/**< Flag indicating if the system has been disarmed while mission is inactive*/

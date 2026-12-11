@@ -1398,6 +1398,22 @@ TEST_F(RtlRouteTest, RestartDropsThePreviousFollowersPlan)
 	EXPECT_FLOAT_EQ(currentSetpoint().alt, kRouteAlt);
 }
 
+TEST_F(RtlRouteReturnTest, ActivationReplansAfterAnUnsuccessfulInactiveEvaluation)
+{
+	moveTo(220.f, 60.f, kRouteAlt);
+	loadRoute(squareMission(), {rallyPoint(100.f, 230.f)}, 2);
+	_navigator.get_geofence().updateFence();
+	_rtl.evaluateForTest();
+	ASSERT_EQ(status().rtl_type, rtl_status_s::RTL_STATUS_TYPE_NONE);
+
+	// The fence finishes loading after the last status and before the pilot or failsafe selects Return.
+	loadFence();
+	_rtl.run(true);
+
+	EXPECT_EQ(status().rtl_type, rtl_status_s::RTL_STATUS_TYPE_FOLLOW_MISSION_SAFE_POINT);
+	expectStep({Step::Join, 200.f, 60.f, kRouteAlt, 2, false}, _rtl.follower());
+}
+
 // WHY: without a route Return holds and goes on once one is found. It neither flies direct, nor tells an external mode
 // executor or a ground station that Return or the mission is done.
 // WHAT: without a mission, Return brakes and holds where the vehicle stops, at its altitude also below

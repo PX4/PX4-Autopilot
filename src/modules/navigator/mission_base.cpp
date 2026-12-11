@@ -97,18 +97,17 @@ void MissionBase::updateMavlinkMission()
 	mission_s new_mission;
 	_mission_sub.update(&new_mission);
 
-	const bool mission_items_changed = (new_mission.mission_id != _mission.mission_id);
+	const bool mission_items_changed = (new_mission.mission_id != _mission.mission_id) || (new_mission.count != _mission.count);
 	const bool geofence_changed = (new_mission.geofence_id != _mission.geofence_id);
-	// count and land indices only change together with the mission ID.
-	const bool mission_data_changed = mission_items_changed
-					  || (new_mission.mission_dataman_id != _mission.mission_dataman_id)
-					  || (new_mission.current_seq != _mission.current_seq);
 
 	if (new_mission.current_seq < 0) {
 		new_mission.current_seq = math::constrain(_mission.current_seq, int32_t{0},
 					  static_cast<int32_t>(new_mission.count) - 1);
 	}
 
+	const bool mission_data_changed = mission_items_changed
+					  || (new_mission.mission_dataman_id != _mission.mission_dataman_id)
+					  || (new_mission.current_seq != _mission.current_seq);
 	_mission = new_mission;
 
 	if (mission_items_changed) {
@@ -126,13 +125,15 @@ void MissionBase::updateMavlinkMission()
 
 	/* Relevant mission items updated externally*/
 	if (mission_data_changed) {
+		// A new mission or selection provides a cursor. A fence update cannot restart a finished mission.
+		_is_current_planned_mission_item_valid = _mission.current_seq >= 0 && _mission.current_seq < _mission.count;
 #if CONFIG_NAVIGATOR_FULL_MISSION_CACHE_SIZE > 0
 		// A replacement mission or an external sequence change invalidates the join and the flown jump edge.
 		resetJoinRouteState();
 		_active_jump_anchor = {};
 #endif // CONFIG_NAVIGATOR_FULL_MISSION_CACHE_SIZE
 
-		if (isActive()) {
+		if (missionItemsActive()) {
 			_mission_has_been_activated = true;
 			_navigator->reset_triplets();
 			update_mission();
@@ -145,12 +146,21 @@ void MissionBase::updateMavlinkMission()
 		// reset as when we update mission we don't want to proceed at previous index
 		_inactivation_index = -1;
 	}
-
-	_is_current_planned_mission_item_valid = isMissionValid();
 }
 
-void
-MissionBase::on_inactive()
+bool MissionBase::missionItemsActive()
+{
+#if CONFIG_NAVIGATOR_FULL_MISSION_CACHE_SIZE > 0
+
+	if (_work_item_type == WorkItemType::WORK_ITEM_TYPE_WAIT_FOR_ROUTE) {
+		return false;
+	}
+
+#endif // CONFIG_NAVIGATOR_FULL_MISSION_CACHE_SIZE
+	return isActive();
+}
+
+void MissionBase::updateMissionInputs()
 {
 	_land_detected_sub.update();
 	_vehicle_status_sub.update();
@@ -163,8 +173,13 @@ MissionBase::on_inactive()
 	/* Check the mission */
 	if (_mission_check_state != MissionCheckState::Complete) {
 		check_mission_valid();
-		_is_current_planned_mission_item_valid = isMissionValid();
 	}
+}
+
+void
+MissionBase::on_inactive()
+{
+	updateMissionInputs();
 
 	if (_vehicle_status_sub.get().arming_state != vehicle_status_s::ARMING_STATE_ARMED) {
 		_system_disarmed_while_inactive = true;
@@ -275,7 +290,6 @@ MissionBase::on_active()
 	/* Check the mission */
 	if (_mission_check_state != MissionCheckState::Complete) {
 		check_mission_valid();
-		_is_current_planned_mission_item_valid = isMissionValid();
 
 		if (_mission_check_state == MissionCheckState::Complete) {
 			update_mission();
@@ -373,6 +387,15 @@ MissionBase::on_active()
 bool
 MissionBase::isLanding()
 {
+#if CONFIG_NAVIGATOR_FULL_MISSION_CACHE_SIZE > 0
+
+	// The cursor can be in the landing pattern while Mission is still holding outside it.
+	if (_work_item_type == WorkItemType::WORK_ITEM_TYPE_WAIT_FOR_ROUTE) {
+		return false;
+	}
+
+#endif // CONFIG_NAVIGATOR_FULL_MISSION_CACHE_SIZE
+
 	if (hasMissionLandStart() && (_mission.current_seq > _mission.land_start_index)
 	    && (_mission.current_seq <= _mission.land_index)) {
 		static constexpr size_t max_num_next_items{1u};
@@ -819,6 +842,14 @@ bool MissionBase::position_setpoint_equal(const position_setpoint_s *p1, const p
 }
 
 #if CONFIG_NAVIGATOR_FULL_MISSION_CACHE_SIZE > 0
+void MissionBase::holdForRoute()
+{
+	setLoiterItemFromCurrentPositionWithBraking(&_mission_item);
+	_mission_item.altitude = _navigator->get_global_position()->alt;
+	mission_item_to_position_setpoint(_mission_item, &_navigator->get_position_setpoint_triplet()->current);
+	_navigator->set_position_setpoint_triplet_updated();
+}
+
 void MissionBase::resetJoinRouteState()
 {
 	_route_join_position = {};
@@ -882,7 +913,7 @@ MissionBase::checkMissionRestart()
 	    && ((_mission.current_seq + 1) == _mission.count)) {
 		setMissionIndex(0);
 		_inactivation_index = -1; // reset
-		_is_current_planned_mission_item_valid = isMissionValid();
+		_is_current_planned_mission_item_valid = true;
 		resetMissionJumpCounter();
 		_navigator->reset_cruising_speed();
 		_navigator->reset_vroi();
@@ -906,7 +937,14 @@ MissionBase::check_mission_valid(bool forced)
 		_navigator->set_mission_result_updated();
 	}
 
-	if (geofence.isFenceUpdatePending()) {
+	const bool fence_ready = geofence.isReadyForPathChecks();
+	_geofence_status_sub.update();
+	const geofence_status_s &fence_status = _geofence_status_sub.get();
+	// The mission topic can announce an upload before Navigator starts loading the new fence.
+	const bool fence_mismatch = fence_ready && (fence_status.geofence_id != _mission.geofence_id
+				    || fence_status.status != geofence_status_s::GF_STATUS_READY);
+
+	if (geofence.isFenceUpdatePending() || fence_mismatch) {
 		// Keep the last verdict and recheck once the fence is loaded: an invalid mission now
 		// would make Commander treat it as missing and fail over out of Mission mode.
 		// Only a forced request must run again with matching inputs.
@@ -917,20 +955,8 @@ MissionBase::check_mission_valid(bool forced)
 		return;
 	}
 
-	const bool fence_ready = geofence.isReadyForPathChecks();
-
-	if (!forced) {
-		_geofence_status_sub.update();
-		const geofence_status_s &fence_status = _geofence_status_sub.get();
-		const bool navigation_ready = _navigator->home_global_position_valid()
-					      && (_navigator->get_global_position()->timestamp != 0);
-		// A failed fence load is final: skip the match and let the checker reject the mission.
-		const bool fence_mismatch = fence_ready && ((fence_status.geofence_id != _mission.geofence_id)
-					    || (fence_status.status != geofence_status_s::GF_STATUS_READY));
-
-		if (!navigation_ready || fence_mismatch) {
-			return; // keep the pending request
-		}
+	if (!forced && (!_navigator->home_global_position_valid() || _navigator->get_global_position()->timestamp == 0)) {
+		return;
 	}
 
 	const bool inputs_changed = mission_changed
