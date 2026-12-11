@@ -43,11 +43,12 @@ To change this minimal battery percentage value use the parameter [SIM_BAT_MIN_P
 
 By default the simulated battery reports no current and does not drain, since not all simulators report the ESC currents.
 Set [SIM_BAT_I_MOT](../advanced_config/parameter_reference.md#SIM_BAT_I_MOT) to the current of a motor at full output and [BAT1_CAPACITY](../advanced_config/parameter_reference.md#BAT1_CAPACITY) to the battery capacity for it to drain.
-The current drawn from the battery is then the sum of the ESC currents reported by the simulator plus an idle current:
+The current drawn from the battery is then the sum of the motor ESC currents reported by the simulator plus an idle current:
 
 $$I = I_{idle} + \sum_i I_{esc,i}$$
 
-where $I_{idle}$ is [SIM_BAT_I_IDLE](../advanced_config/parameter_reference.md#SIM_BAT_I_IDLE), the current of everything other than the motors, such as avionics and payload.
+where $I_{idle}$ is [SIM_BAT_I_IDLE](../advanced_config/parameter_reference.md#SIM_BAT_I_IDLE), the current of everything other than the motors, such as avionics, servos and payload.
+Gazebo Classic reports its own ESC currents and does not use the value of `SIM_BAT_I_MOT`, it only needs to be above 0.
 Since the current comes from the ESC status, motor and ESC failures injected in the simulator change it.
 
 Simulators without an ESC current model report no ESC current, and only the idle current is drawn, as it is until the simulator reports an ESC status.

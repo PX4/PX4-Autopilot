@@ -204,7 +204,11 @@ float BatterySimulator::current(hrt_abstime now_us)
 		_esc_current = 0.f;
 
 		for (int i = 0; i < math::min(static_cast<int>(esc_status.esc_count), static_cast<int>(esc_status_s::CONNECTED_ESC_MAX)); i++) {
-			_esc_current += esc_status.esc[i].esc_current;
+			// Only motors, servos and other outputs are part of SIM_BAT_I_IDLE
+			if (math::isInRange(esc_status.esc[i].actuator_function, esc_report_s::ACTUATOR_FUNCTION_MOTOR1,
+					    esc_report_s::ACTUATOR_FUNCTION_MOTOR_MAX)) {
+				_esc_current += esc_status.esc[i].esc_current;
+			}
 		}
 
 		_esc_status_timestamp = esc_status.timestamp;

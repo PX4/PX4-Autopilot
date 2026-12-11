@@ -33,6 +33,7 @@
 
 #include <gtest/gtest.h>
 #include <uORB/Publication.hpp>
+#include <uORB/topics/actuator_test.h>
 #include "BatterySimulator.hpp"
 
 // to run: make tests TESTFILTER=BatterySimulator
@@ -64,6 +65,7 @@ public:
 		esc_status_s esc_status{};
 
 		for (float current : currents) {
+			esc_status.esc[esc_status.esc_count].actuator_function = esc_report_s::ACTUATOR_FUNCTION_MOTOR1 + esc_status.esc_count;
 			esc_status.esc[esc_status.esc_count++].esc_current = current;
 		}
 
@@ -85,6 +87,25 @@ TEST_F(BatterySimulatorTest, CurrentIsIdlePlusEscCurrents)
 
 	// stale ESC status: idle current only
 	EXPECT_FLOAT_EQ(_simulator.current(now + 1_s), 1.f);
+}
+
+TEST_F(BatterySimulatorTest, NonMotorOutputsAreInIdleCurrent)
+{
+	_simulator.updateParams();
+	const hrt_abstime now = hrt_absolute_time();
+
+	// a motor and a servo, as Gazebo Classic reports a current for every output
+	esc_status_s esc_status{};
+	esc_status.esc_count = 2;
+	esc_status.esc[0].actuator_function = esc_report_s::ACTUATOR_FUNCTION_MOTOR1;
+	esc_status.esc[0].esc_current = 2.f;
+	esc_status.esc[1].actuator_function = actuator_test_s::FUNCTION_SERVO1;
+	esc_status.esc[1].esc_current = 3.f;
+	esc_status.timestamp = now;
+	_esc_status_pub.publish(esc_status);
+
+	// idle plus the motor current only
+	EXPECT_FLOAT_EQ(_simulator.current(now), 3.f);
 }
 
 TEST_F(BatterySimulatorTest, EnabledBatteriesShareTheCurrent)
