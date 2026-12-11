@@ -1,9 +1,8 @@
 # Collision Prevention
 
 _Collision Prevention_ may be used to automatically slow and stop a vehicle before it can crash into an obstacle.
-It can be enabled for multicopter vehicles when using acceleration-based [Position mode](../flight_modes_mc/position.md) (or VTOL vehicles in MC mode).
 
-It can be enabled for multicopter vehicles in [Position mode](../flight_modes_mc/position.md) (with [MPC_POS_MODE](#MPC_POS_MODE) set to `Acceleration based`), and can use sensor data from an offboard companion computer, offboard rangefinders over MAVLink, a rangefinder attached to the flight controller, or any combination of the above.
+It can be enabled for multicopter vehicles (or VTOL vehicles in MC mode) in [Position mode](../flight_modes_mc/position.md) (with [MPC_POS_MODE](#MPC_POS_MODE) set to `Acceleration based`), and can use sensor data from an offboard companion computer, offboard rangefinders over MAVLink, a rangefinder attached to the flight controller, or any combination of the above.
 
 Collision prevention may restrict vehicle maximum speed if the sensor range isn't large enough!
 It also prevents motion in directions where no sensor data is available (i.e. if you have no rear-sensor data, you will not be able to fly backwards).
@@ -22,7 +21,8 @@ The vehicle restricts the current velocity in order to slow down as it gets clos
 In order to move away from (or parallel to) an obstacle, the user must command the vehicle to move toward a setpoint that does not bring the vehicle closer to the obstacle.
 The algorithm will make minor adjustments to the setpoint direction if it is determined that a “better” setpoint exists within a fixed margin on either side of the requested setpoint.
 
-Users are notified through _QGroundControl_ while _Collision Prevention_ is actively controlling velocity setpoints.
+When _Collision Prevention_ starts cutting the commanded motion by more than half, _QGroundControl_ shows the distance and bearing of the closest obstacle within 45° of the commanded direction.
+No message is shown if motion is blocked because there is no range data in that direction, or on flash-constrained boards.
 
 PX4 software setup is covered in the next section.
 If you are using a distance sensor attached to your flight controller for collision prevention, it will need to be attached and configured as described in [PX4 Distance Sensor](#rangefinder).
@@ -50,6 +50,14 @@ The AS-DT1 covers a forward horizontal field of view of about 35 degrees.
 Only the covered sectors are populated; other directions remain no-data unless covered by another sensor.
 Configure the sensor as described in the [Sony AS-DT1](../sensor/sony_asdt1.md) guide, then enable collision prevention with [CP_DIST](#CP_DIST).
 
+### Agam FloRange
+
+<Badge type="tip" text="main (PX4 v2.0)" />
+
+[Agam FloRange](../dronecan/agam_florange.md) DroneCAN modules can be mounted horizontally, with each module's orientation set by its own [SENS_AFBR_ROT](../advanced_config/parameter_reference.md#SENS_AFBR_ROT) parameter.
+The distance sensor measures along a single beam about 2° wide, so use the modules as an additional safety measure rather than as the main collision prevention sensor.
+Set up the modules as described in [Agam FloRange > Collision Prevention](../dronecan/agam_florange.md#collision-prevention), then enable collision prevention with [CP_DIST](#CP_DIST).
+
 ### Other Rangefinders
 
 Other sensors may be enabled, but this requires modification of driver code to set the sensor orientation and field of view.
@@ -73,28 +81,48 @@ Configure collision prevention by [setting the following parameters](../advanced
 
 ## Algorithm Description
 
-The data from all sensors are fused into an internal representation of 36 sectors around the vehicle, each containing either the sensor data and information about when it was last observed, or an indication that no data for the sector was available.
-When the vehicle is commanded to move in a particular direction, all sectors in the hemisphere of that direction are checked to see if the movement will bring the vehicle closer to any obstacles.
-If so, the vehicle velocity is restricted.
+The data from all sensors are fused into an internal representation of 72 sectors of 5° around the vehicle, each containing either the sensor data and information about when it was last observed, or an indication that no data for the sector was available.
 
-This velocity restriction takes into account both the inner velocity loop tuned by [MPC_XY_P](../advanced_config/parameter_reference.md#MPC_XY_P), as well as the [jerk-optimal velocity controller](../config_mc/mc_jerk_limited_type_trajectory.md) via [MPC_JERK_MAX](../advanced_config/parameter_reference.md#MPC_JERK_MAX) and [MPC_ACC_HOR](../advanced_config/parameter_reference.md#MPC_ACC_HOR).
-The velocity is restricted such that the vehicle will stop in time to maintain the distance specified in [CP_DIST](#CP_DIST).
-The range of the sensors for each sector is also taken into account, limiting the velocity via the same mechanism.
+The algorithm has two parts: constraining the acceleration setpoint commanded by the operator, and compensating for the current velocity of the vehicle.
+The vehicle is pushed back if it is closer to an obstacle than [CP_DIST](#CP_DIST).
 
-::: info
-If there is no sensor data in a particular direction, velocity in that direction is restricted to 0 (preventing the vehicle from crashing into unseen objects).
+### Acceleration Constraining
+
+The commanded acceleration is split into a component towards the closest obstacle and a component perpendicular to it.
+Each component is scaled down based on the obstacle distance in its direction, according to the figure below.
+This lets the vehicle slide along a wall while it approaches the wall more slowly.
+The acceleration is only scaled if the command has a component towards the closest obstacle.
+
+![Plot of the acceleration scale factor against the distance to the obstacle](../../assets/computer_vision/collision_prevention/scalefactor.png)
+
+<!-- the code for this figure is at the end of this file -->
+
+The scaling starts at [CP_DIST](#CP_DIST) plus [MPC_VEL_MANUAL](../advanced_config/parameter_reference.md#MPC_VEL_MANUAL) / [MPC_XY_P](../advanced_config/parameter_reference.md#MPC_XY_P) from the obstacle, which is about 10.5 m beyond `CP_DIST` with default parameters.
+It increases quadratically as the vehicle gets closer, so with default parameters the commanded acceleration towards an obstacle is already halved about 7.4 m before `CP_DIST`.
+
+### Velocity Compensation
+
+For every sector with an obstacle, PX4 calculates the maximum velocity at which the vehicle can still stop before [CP_DIST](#CP_DIST), using [MPC_JERK_MAX](../advanced_config/parameter_reference.md#MPC_JERK_MAX), [MPC_ACC_HOR](../advanced_config/parameter_reference.md#MPC_ACC_HOR), [CP_DELAY](#CP_DELAY) and the age of the sensor data.
+If the current velocity towards the sector is higher, a braking acceleration proportional to the excess velocity is added, using the gain [MPC_XY_VEL_P_ACC](../advanced_config/parameter_reference.md#MPC_XY_VEL_P_ACC).
+The [range of the sensors](#rangefinder) for each sector is also taken into account, so a sensor with a short range limits the maximum velocity.
+
+[CP_DELAY](#CP_DELAY) conservatively estimates the delay in tracking velocity setpoints and in receiving sensor data from external sources.
+It should be [tuned](#delay_tuning) to the specific vehicle.
+
+### Sectors Without Data
+
+If there is no sensor data in a particular direction, movement in that direction is restricted to 0 (preventing the vehicle from crashing into unseen objects).
 If you wish to move freely into directions without sensor coverage, this can be enabled by setting [CP_GO_NO_DATA](#CP_GO_NO_DATA) to 1.
-:::
+This only applies to directions that no sensor has covered since the vehicle last entered Position mode: a sector that has had data and then lost it stays blocked.
 
-Delay, both in the vehicle tracking velocity setpoints and in receiving sensor data from external sources, is conservatively estimated via the [CP_DELAY](#CP_DELAY) parameter.
-This should be [tuned](#delay_tuning) to the specific vehicle.
+### Guidance
 
 If the sectors adjacent to the commanded sectors are 'better' by a significant margin, the direction of the requested input can be modified by up to the angle specified in [CP_GUIDE_ANG](#CP_GUIDE_ANG).
 This helps to fine-tune user input to 'guide' the vehicle around obstacles rather than getting stuck against them.
 
 ### Range Data Loss
 
-If the autopilot does not receive range data from any sensor for longer than 0.5s, it will output a warning _No range data received, no movement allowed_.
+If the autopilot does not receive range data from any sensor for longer than 0.5s, it will not allow any movement.
 This will force the velocity setpoints in xy to zero.
 After 5 seconds of not receiving any data, the vehicle will switch into [HOLD mode](../flight_modes_mc/hold.md).
 If you want the vehicle to be able to move again, you will need to disable Collision Prevention by either setting the parameter [CP_DIST](#CP_DIST) to a negative value, or switching to a mode other than [Position mode](../flight_modes_mc/position.md) (e.g. to _Altitude mode_ or _Stabilized mode_).
@@ -104,7 +132,8 @@ The data of the faulty sensor will expire and the region covered by this sensor 
 
 :::warning
 Be careful when enabling [CP_GO_NO_DATA=1](#CP_GO_NO_DATA), which allows the vehicle to fly outside the area with sensor coverage.
-If you lose connection to one of multiple sensors, the area covered by the faulty sensor is also treated as uncovered and you will be able to move there without constraint.
+If a sensor stops reporting, the area it covered stays blocked until the vehicle leaves Position mode.
+If the vehicle then re-enters Position mode without that sensor, its area is treated as never covered, and you will be able to move there without constraint.
 :::
 
 ### CP_DELAY Delay Tuning {#delay_tuning}
@@ -137,36 +166,6 @@ From testing, 30 degrees is a good balance, although different vehicles may have
 The guidance feature will never direct the vehicle in a direction without sensor data.
 If the vehicle feels stuck with only a single distance sensor pointing forwards, this is probably because the guidance cannot safely adapt the direction due to lack of information.
 :::
-
-## Algorithm Description
-
-The data from all sensors are fused into an internal representation of 72 sectors around the vehicle, each containing either the sensor data and information about when it was last observed, or an indication that no data for the sector was available.
-When the vehicle is commanded to move in a particular direction, all sectors in the hemisphere of that direction are checked to see if the movement will bring the vehicle closer than allowed to any obstacles. If so, the vehicle velocity is restricted.
-
-The Algorithm then can be split into two parts, the constraining of the acceleration setpoint coming from the operator, and the compensation of the current velocity of the vehicle.
-
-::: info
-If there is no sensor data in a particular direction, movement in that direction is restricted to 0 (preventing the vehicle from crashing into unseen objects).
-If you wish to move freely into directions without sensor coverage, this can be enabled by setting [CP_GO_NO_DATA](#CP_GO_NO_DATA) to 1.
-:::
-
-### Acceleration Constraining
-
-For this we split out the acceleration setpoint into two components, one parallel to the closest distance to the obstacle and one normal to it. Then we scale each of these components according to the figure below.
-
-![Scalefactor](../../assets/computer_vision/collision_prevention/scalefactor.png)
-
- <!-- the code for this figure is at the end of this file -->
-
-### Velocity compensation
-
-This velocity restriction takes into account the [jerk-optimal velocity controller](../config_mc/mc_jerk_limited_type_trajectory.md) via [MPC_JERK_MAX](../advanced_config/parameter_reference.md#MPC_JERK_MAX) and [MPC_ACC_HOR](../advanced_config/parameter_reference.md#MPC_ACC_HOR). Whereby <!--this is only partially valid anymore... check -->
-The current velocity is compared with the maximum allowed velocity so that we are still able to break based on the maximal allowed jerk, acceleration and delay. from this we are able to use the proportional gain of the acceleration controller([MPC_XY_VEL_P_ACC](../advanced_config/parameter_reference.md#MPC_XY_VEL_P_ACC)) to transform it into an acceleration.
-
-### Delay
-
-The delay associated with collision prevention, both in the vehicle tracking velocity setpoints and in receiving sensor data from external sources, is conservatively estimated via the [CP_DELAY](#CP_DELAY) parameter.
-This should be [tuned](#delay_tuning) to the specific vehicle.
 
 ## Companion Setup {#companion}
 
