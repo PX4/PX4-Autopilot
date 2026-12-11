@@ -41,12 +41,10 @@ A precision landing has the following phases:
 
 1. **Start:** The vehicle flies to the landing point at its current altitude.
    The landing point is the land waypoint of a mission or Return, or the current position when the _Precision Land_ mode is entered.
-   If the target is already visible, the vehicle starts the descent right away.
 
 1. **Descent without target:** The vehicle descends normally above the landing point.
    In [Required Mode](#required-mode) it starts searching once it is below the search altitude ([PLD_SRCH_ALT](../advanced_config/parameter_reference.md#PLD_SRCH_ALT)).
    Otherwise it lands at the landing point.
-   If the target is visible while the vehicle is above the search altitude, the vehicle descends towards it without stopping, and the last seen target position becomes the landing point.
 
 1. **Search:** Only in [Required Mode](#required-mode).
    The vehicle holds above the landing point at the search altitude, climbing back to it if needed.
@@ -63,7 +61,7 @@ A precision landing has the following phases:
 1. **Final approach:** When the vehicle is less than [PLD_FAPPR_ALT](../advanced_config/parameter_reference.md#PLD_FAPPR_ALT) above the target, it lands on the last target position without further horizontal corrections.
    The landing continues even if the target is lost, as it is often too close to be seen.
 
-The vehicle switches to the horizontal approach as soon as the target is visible during the search, or during the descent without target once it is below the search altitude.
+The vehicle switches to the horizontal approach as soon as the target is visible during the start, the descent without target or the search.
 If it is already less than `PLD_FAPPR_ALT` above the target, it goes straight on to the final approach.
 The landing ends when touchdown is detected, in any phase.
 
@@ -75,8 +73,6 @@ When the target is lost, the landing point moves to the current vehicle position
 This happens at most [PLD_MAX_SRCH](../advanced_config/parameter_reference.md#PLD_MAX_SRCH) times per landing.
 The next time the target is lost, the vehicle does a normal landing at its current position (fallback), without using the target.
 With `PLD_MAX_SRCH` set to `0` the vehicle falls back the first time the target is lost.
-
-A target lost during the descent without target, while the vehicle is still above the search altitude, does not count: the vehicle keeps descending towards the last seen target position.
 
 ### Ground Height
 
@@ -226,7 +222,7 @@ Some of the most useful ones are listed below.
 | <a id="PLD_MOVING_T_MAX"></a>[PLD_MOVING_T_MAX](../advanced_config/parameter_reference.md#PLD_MOVING_T_MAX) | Maximum moving-target prediction time for the precision landing setpoint.                                              |
 | <a id="PLD_BTOUT"></a>[PLD_BTOUT](../advanced_config/parameter_reference.md#PLD_BTOUT)                      | Landing Target Timeout, after which the target is assumed lost. Default is 5 seconds.                                  |
 | <a id="PLD_FAPPR_ALT"></a>[PLD_FAPPR_ALT](../advanced_config/parameter_reference.md#PLD_FAPPR_ALT)          | Final approach altitude, above the target. Default is 0.1 metres.                          |
-| <a id="PLD_SRCH_ALT"></a>[PLD_SRCH_ALT](../advanced_config/parameter_reference.md#PLD_SRCH_ALT)             | Search altitude, above the [ground](#ground-height). Below it the vehicle searches for the target, or centres over it when it is visible. Default is 10 metres. |
+| <a id="PLD_SRCH_ALT"></a>[PLD_SRCH_ALT](../advanced_config/parameter_reference.md#PLD_SRCH_ALT)             | Search altitude, above the [ground](#ground-height). Default is 10 metres.                                                            |
 | <a id="PLD_SRCH_TOUT"></a>[PLD_SRCH_TOUT](../advanced_config/parameter_reference.md#PLD_SRCH_TOUT)          | Search timeout, after which the vehicle lands without the target. `0` disables the search. Default is 10 seconds.                     |
 | <a id="PLD_MAX_SRCH"></a>[PLD_MAX_SRCH](../advanced_config/parameter_reference.md#PLD_MAX_SRCH)             | Maximum number of times the vehicle searches again after losing the target.                                                           |
 | <a id="MPC_LAND_GND_SRC"></a>[MPC_LAND_GND_SRC](../advanced_config/parameter_reference.md#MPC_LAND_GND_SRC) | Sources of the [ground height](#ground-height) for the search altitude. Default is `25` (distance sensor, home, EKF origin).          |
@@ -283,4 +279,4 @@ This is done by fusing the target's velocity as a measurement of the negative ve
 
 This image shows the [landing phases](#landing-phases) as a flow diagram.
 
-![Flow diagram of the precision landing phases: start, descent without target and search while the target is not visible; horizontal approach once the target is visible below the search altitude, then descent over target; a lost target returns to the descent without target while searches are left, otherwise to fallback; then final approach and landed](../../assets/precision_land/precland_flow_diagram.jpg)
+![Flow diagram of the precision landing phases: start, descent without target and search while the target is not visible; horizontal approach and descent over target while it is visible; then final approach or fallback, and landed](../../assets/precision_land/precland_flow_diagram.jpg)
