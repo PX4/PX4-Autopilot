@@ -211,6 +211,7 @@ Please continue reading for [upgrade instructions](#upgrade-guide).
   Once a DAA action starts, it continues after the traffic clears.
   Failsafe checks that depend on the mode use the mode the pilot selected.
   For example, a data link loss during a DAA Land is no longer ignored.
+  That mode also stays selected after landing, so after a DAA Hold the next arming is no longer in Hold.
 
 ### Estimation
 

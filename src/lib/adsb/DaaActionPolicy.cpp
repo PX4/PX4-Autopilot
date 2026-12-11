@@ -79,6 +79,10 @@ daa_action_decision_s DaaActionPolicy::decide(const uint8_t conflict_level, cons
 
 	if (!conflict_escalated) {
 		PX4_DEBUG("DAA: De-escalation, prev act %d, nav state %d, ", static_cast<int>(previous_action), nav_state);
+
+	} else {
+		PX4_DEBUG("DAA: action %d not above nav state %d or the pilot's mode %d, no action published",
+			  static_cast<int>(requested_action), nav_state, user_intended_nav_state);
 	}
 
 	return decision;
@@ -141,21 +145,13 @@ DaaAction DaaActionPolicy::action_from_conflict_level(const uint8_t conflict_lev
 bool DaaActionPolicy::action_escalates_above_nav_state(const DaaAction requested_action, const uint8_t nav_state)
 {
 	if (requested_action <= DaaAction::kWarnOnly) {
-		PX4_DEBUG("DAA: Escalation to Warn, no action published");
 		return false;
 	}
 
 	const DaaAction current_nav_state_action = nav_state_to_equivalent_daa_action(nav_state);
 
 	// Only publish command if requested command is more critical than current navigator state.
-	if (requested_action <= current_nav_state_action) {
-		PX4_DEBUG("DAA: Requested action: %d less critical than current nav state: %d, no action published",
-			  (int)requested_action,
-			  (int)nav_state);
-		return false;
-	}
-
-	return true;
+	return requested_action > current_nav_state_action;
 }
 
 DaaAction DaaActionPolicy::nav_state_to_equivalent_daa_action(const uint8_t nav_state)

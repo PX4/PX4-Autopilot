@@ -1638,6 +1638,7 @@ public:
 		param_reset(param_handle(px4::params::COM_TRAFF_AVOID));
 		param_reset(param_handle(px4::params::COM_POS_LOW_ACT));
 		param_reset(param_handle(px4::params::COM_GNSSLOSS_ACT));
+		param_reset(param_handle(px4::params::COM_LOW_BAT_ACT));
 	}
 
 	void request(uint8_t level, uint8_t action)
@@ -1694,6 +1695,32 @@ TEST_F(TrafficConflictFailsafeTest, ThePilotCanTakeOverWithTheSticks)
 	failsafe.update(_time, _state, false, true, _flags);
 	EXPECT_EQ(failsafe.selectedAction(), Action::Warn);
 	EXPECT_TRUE(failsafe.userTakeoverActive());
+}
+
+// WHY: during the Hold delay of a battery Land the mode was Hold, so a DAA Return replaced the Land.
+// WHAT: a traffic Return does not cut the Hold delay of a more severe battery Land, which starts on time.
+TEST_F(TrafficConflictFailsafeTest, ALessSevereRequestKeepsTheHoldDelayOfAnotherFailsafe)
+{
+	const int32_t low_bat_land = 2;
+	param_set(param_handle(px4::params::COM_LOW_BAT_ACT), &low_bat_land);
+	Failsafe failsafe(nullptr);
+	int notifications = 0;
+	failsafe.setOnNotifyUserCallback(&countNotification, &notifications);
+	ASSERT_EQ(update(failsafe), Action::None);
+	_flags.battery_warning = battery_status_s::WARNING_CRITICAL;
+	ASSERT_EQ(update(failsafe), Action::Hold); // the battery Land waits COM_FAIL_ACT_T (5 s)
+	ASSERT_EQ(notifications, 1);
+
+	_time += 1_s;
+	request(kHighConflict, detect_and_avoid_most_urgent_s::ACTION_RETURN);
+	EXPECT_EQ(update(failsafe), Action::Hold);
+	EXPECT_EQ(notifications, 2); // the Return request counts: it is announced, then waits behind the Land
+
+	_time += 3800_ms; // 4.82 s after the battery warning
+	EXPECT_EQ(update(failsafe), Action::Hold);
+
+	_time += 200_ms;
+	EXPECT_EQ(update(failsafe), Action::Land);
 }
 
 // WHY: DAA's mode switch acted at once, also while another failsafe held for COM_FAIL_ACT_T before its action.

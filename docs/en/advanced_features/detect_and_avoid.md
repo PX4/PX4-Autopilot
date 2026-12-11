@@ -401,6 +401,7 @@ That means DAA does not request Hold, Return, or Land while the pilot flies the 
 - Commander runs the requested action as a failsafe, ranked with the other failsafes: if several failsafes are triggered, the more severe action is taken.
   For example, a battery failsafe landing keeps landing when DAA requests Return, and a DAA Land replaces a geofence Hold.
 - If the action cannot run, it falls back like any other failsafe action: for example, a Return without a home position lands.
+  If a home position is set during that landing, the vehicle switches to Return, also when the conflict has cleared.
 - The action starts at once, without a [COM_FAIL_ACT_T](../advanced_config/parameter_reference.md#COM_FAIL_ACT_T) Hold, also while a failsafe that is not more severe waits for that delay.
   The pilot can take over by switching mode, or with the sticks on a multicopter, except after `Terminate`.
 - A DAA request that a more severe failsafe holds back expires if the conflict level changes or navigator withdraws the request before the action starts.
@@ -415,6 +416,7 @@ That means DAA does not request Hold, Return, or Land while the pilot flies the 
 - While the action runs, the vehicle reports a failsafe like for any other failsafe action: failsafe tune and LED, `MAV_STATE_CRITICAL` in the heartbeat, and the Remote ID emergency status.
   A DAA Hold while the ground station link is lost flies to the last data link position if [NAV_LTR_LAST_DL](../advanced_config/parameter_reference.md#NAV_LTR_LAST_DL) is enabled.
 - Like any failsafe, the action keeps the mode the pilot selected.
+  That mode also stays selected after landing and disarming, for the next arming: for example Mission after a DAA Hold in a mission.
   Failsafe checks that depend on the mode use that mode, for example the RC and data link loss exceptions ([COM_RCL_EXCEPT](../advanced_config/parameter_reference.md#COM_RCL_EXCEPT), [COM_DLL_EXCEPT](../advanced_config/parameter_reference.md#COM_DLL_EXCEPT)).
   During a DAA Hold in a mission, these exceptions apply as in Mission mode, not as in Hold mode.
   In Land mode a data link loss is ignored, but during a DAA Land [NAV_DLL_ACT](../advanced_config/parameter_reference.md#NAV_DLL_ACT) still applies.
