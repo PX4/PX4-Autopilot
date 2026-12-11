@@ -36,7 +36,7 @@ All parameters in SITL including this one get reset when you do `make clean`.
 
 ## Low Battery
 
-The simulated battery is implemented to never run out of energy, and by default only depletes to 50% of its capacity and hence reported voltage.
+The simulated battery is implemented to never run out of energy: when draining is enabled (see below), it by default only depletes to 50% of its capacity and hence reported voltage.
 This enables testing of battery indication in GCS UIs without triggering low battery reactions that might interrupt other testing.
 
 To change this minimal battery percentage value use the parameter [SIM_BAT_MIN_PCT](../advanced_config/parameter_reference.md#SIM_BAT_MIN_PCT).
