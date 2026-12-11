@@ -168,3 +168,30 @@ TEST_F(BatteryTest, ResetDischargedMahRestartsStateOfCharge)
 	runFor(battery, 16.8f, 0.f, 3_s);
 	EXPECT_NEAR(battery.getBatteryStatus().remaining, 1.f, 0.01f);
 }
+
+// capping the coulomb count, as the battery simulator does at its minimum charge, holds the state of charge under load
+TEST_F(BatteryTest, LimitDischargedMahHoldsStateOfCharge)
+{
+	int32_t n_cells = 4;
+	param_set(param_find("BAT1_N_CELLS"), &n_cells);
+
+	Battery battery(1, nullptr, 20_ms, battery_status_s::SOURCE_POWER_MODULE);
+	battery.setCapacityMah(1000.f);
+
+	// discharge half the capacity, with the voltage still reading full so that it does not pull the estimate
+	runFor(battery, 16.8f, 0.f, 3_s);
+	runFor(battery, 16.8f, 36.f, 50_s);
+
+	// keep drawing the current for a minute, which would empty the battery, while capping the count at half
+	const hrt_abstime end = _now + 60_s;
+
+	while (_now < end) {
+		battery.limitDischargedMah(500.f);
+		runFor(battery, 16.8f, 36.f, 20_ms);
+	}
+
+	const battery_status_s status = battery.getBatteryStatus();
+	EXPECT_NEAR(status.remaining, 0.5f, 0.01f);
+	EXPECT_NEAR(status.discharged_mah, 500.f, 1.f);
+	EXPECT_FLOAT_EQ(status.current_a, 36.f);
+}

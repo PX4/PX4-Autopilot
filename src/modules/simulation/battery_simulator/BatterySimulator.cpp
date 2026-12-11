@@ -137,11 +137,15 @@ void BatterySimulator::Run()
 			} else if (min_percentage_raised && battery.getDischargedMah() > min_percentage_discharged_mah) {
 				// Regain capacity
 				battery.resetDischargedMah(min_percentage_discharged_mah);
+
+			} else {
+				// Hold at the minimum charge: the current is still reported, but the count stops there
+				battery.limitDischargedMah(min_percentage_discharged_mah);
 			}
 
 			percentage = math::max(1.f - battery.getDischargedMah() / capacity, min_percentage);
 
-			ibatt = (percentage > min_percentage) ? per_battery_current : (per_battery_current < 0.0f) ? -1.0f : 0.0f;
+			ibatt = per_battery_current;
 		}
 
 		// Open circuit voltage from the state of charge

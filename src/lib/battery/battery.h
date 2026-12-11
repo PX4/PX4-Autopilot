@@ -115,6 +115,12 @@ public:
 	 * The state of charge estimation reinitializes as on reconnection.
 	 */
 	void resetDischargedMah(const float discharged_mah = 0.f);
+
+	/**
+	 * Cap the coulomb count, e.g. to hold a simulated battery at its minimum charge while current keeps being drawn.
+	 * The charge over the cap counts as not drawn, also in the state of charge estimate, which is not reinitialized.
+	 */
+	void limitDischargedMah(const float max_discharged_mah);
 	void publishBatteryStatus(const battery_status_s &battery_status);
 
 	/**
