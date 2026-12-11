@@ -915,7 +915,7 @@ void EstimatorChecks::warnOfImminentPositionFailure(Report &reporter, const hrt_
 	// only with recent estimator status flags (less than 5 seconds old)
 	estimator_status_flags_s estimator_status_flags;
 
-	if (!_estimator_status_flags_sub.copy(&estimator_status_flags) || (now - estimator_status_flags.timestamp >= 5_s)) {
+	if (!_estimator_status_flags_sub.copy(&estimator_status_flags) || (now >= estimator_status_flags.timestamp + 5_s)) {
 		return;
 	}
 
