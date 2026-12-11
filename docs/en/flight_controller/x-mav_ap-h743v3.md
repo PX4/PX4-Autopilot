@@ -128,7 +128,7 @@ For information about choosing and using an SD card see [SD Cards (Removable Mem
 
 ::: info
 `UART7` has no function assigned by default, and its TX pin is not connected.
-To read ESC telemetry on `RX7`, set [DSHOT_TEL_CFG](../advanced_config/parameter_reference.md#DSHOT_TEL_CFG) to `UART 6`, PX4's name for this port.
+To read ESC telemetry on `RX7`, set [DSHOT_TEL_CFG](../advanced_config/parameter_reference.md#DSHOT_TEL_CFG) to `UART 7`.
 :::
 
 ## Assembly {#assembly}

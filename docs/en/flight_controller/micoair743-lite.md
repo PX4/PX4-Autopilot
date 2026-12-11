@@ -85,7 +85,7 @@ Pinouts definition can be found in the [MicoAir743-Lite_pinout.xlsx](https://raw
 | UART4  | /dev/ttyS3 | TELEM2 |
 | UART5  | /dev/ttyS4 | TELEM3 |
 | USART6 | /dev/ttyS5 | RC     |
-| UART7  | /dev/ttyS6 | UART6  |
+| UART7  | /dev/ttyS6 | UART7  |
 | UART8  | /dev/ttyS7 | TELEM4 |
 
 ## Interfaces Diagram
