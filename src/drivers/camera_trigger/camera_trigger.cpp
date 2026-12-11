@@ -116,18 +116,26 @@ static bool isForThisCamera(const vehicle_command_s &cmd)
 	return !PX4_ISFINITE(camera_id) || commandParamToInt(camera_id) == 0 || commandParamToInt(camera_id) == 1;
 }
 
-class CameraTrigger final : public px4::ScheduledWorkItem
+class CameraTrigger final : public ModuleBase, public px4::ScheduledWorkItem
 {
 public:
+	static Descriptor desc;
+
 	/**
 	 * Constructor
 	 */
 	CameraTrigger();
 
 	/**
-	 * Destructor, also kills task.
+	 * Destructor, also stops the trigger calls.
 	 */
 	~CameraTrigger() override;
+
+	static int task_spawn(int argc, char *argv[]);
+	static int custom_command(int argc, char *argv[]);
+	static int print_usage(const char *reason = nullptr);
+
+	int print_status() override;
 
 	/**
 	 * Run intervalometer update
@@ -158,16 +166,6 @@ public:
 	 * Start the task.
 	 */
 	bool		start();
-
-	/**
-	 * Stop the task.
-	 */
-	void		stop();
-
-	/**
-	 * Display status.
-	 */
-	void		status();
 
 	/**
 	 * Trigger one image
@@ -270,10 +268,7 @@ private:
 
 };
 
-namespace camera_trigger
-{
-CameraTrigger	*g_camera_trigger;
-}
+ModuleBase::Descriptor CameraTrigger::desc{task_spawn, custom_command, print_usage};
 
 CameraTrigger::CameraTrigger() :
 	ScheduledWorkItem(MODULE_NAME, px4::wq_configurations::lp_default)
@@ -346,11 +341,16 @@ CameraTrigger::CameraTrigger() :
 
 CameraTrigger::~CameraTrigger()
 {
-	if (_camera_interface != nullptr) {
-		delete (_camera_interface);
-	}
+	ScheduleClear();
 
-	camera_trigger::g_camera_trigger = nullptr;
+	hrt_cancel(&_engagecall);
+	hrt_cancel(&_disengagecall);
+	hrt_cancel(&_engage_turn_on_off_call);
+	hrt_cancel(&_disengage_turn_on_off_call);
+	hrt_cancel(&_keepalivecall_up);
+	hrt_cancel(&_keepalivecall_down);
+
+	delete _camera_interface;
 }
 
 void
@@ -457,12 +457,6 @@ bool
 CameraTrigger::start()
 {
 	if (_camera_interface == nullptr) {
-		if (camera_trigger::g_camera_trigger != nullptr) {
-			delete (camera_trigger::g_camera_trigger);
-			camera_trigger::g_camera_trigger = nullptr;
-
-		}
-
 		return false;
 	}
 
@@ -497,24 +491,6 @@ CameraTrigger::start()
 }
 
 void
-CameraTrigger::stop()
-{
-	ScheduleClear();
-
-	hrt_cancel(&_engagecall);
-	hrt_cancel(&_disengagecall);
-	hrt_cancel(&_engage_turn_on_off_call);
-	hrt_cancel(&_disengage_turn_on_off_call);
-	hrt_cancel(&_keepalivecall_up);
-	hrt_cancel(&_keepalivecall_down);
-
-	if (camera_trigger::g_camera_trigger != nullptr) {
-		delete (camera_trigger::g_camera_trigger);
-		camera_trigger::g_camera_trigger = nullptr;
-	}
-}
-
-void
 CameraTrigger::test()
 {
 	vehicle_command_s vcmd{};
@@ -531,6 +507,11 @@ CameraTrigger::test()
 void
 CameraTrigger::Run()
 {
+	if (should_exit()) {
+		exit_and_cleanup(desc);
+		return;
+	}
+
 	// default loop polling interval
 	int poll_interval_usec = 50000;
 
@@ -926,8 +907,8 @@ CameraTrigger::keep_alive_down(void *arg)
 	trig->_camera_interface->send_keep_alive(false);
 }
 
-void
-CameraTrigger::status()
+int
+CameraTrigger::print_status()
 {
 	PX4_INFO("trigger enabled : %s", _trigger_enabled ? "enabled" : "disabled");
 	PX4_INFO("trigger paused : %s", _trigger_paused ? "paused" : "active");
@@ -948,10 +929,63 @@ CameraTrigger::status()
 
 	PX4_INFO("activation time : %.2f [ms]", (double)_activation_time);
 	_camera_interface->info();
+	return 0;
 }
 
-static int usage()
+int
+CameraTrigger::task_spawn(int argc, char *argv[])
 {
+	CameraTrigger *instance = new CameraTrigger();
+
+	if (instance == nullptr) {
+		PX4_ERR("alloc failed");
+		return PX4_ERROR;
+	}
+
+	desc.object.store(instance);
+	desc.task_id = task_id_is_work_queue;
+
+	if (instance->start()) {
+		return PX4_OK;
+	}
+
+	PX4_ERR("failed to start camera trigger");
+	delete instance;
+	desc.object.store(nullptr);
+	desc.task_id = -1;
+	return PX4_ERROR;
+}
+
+int
+CameraTrigger::custom_command(int argc, char *argv[])
+{
+	if (!is_running(desc)) {
+		PX4_WARN("not running");
+		return 1;
+	}
+
+	CameraTrigger *instance = get_instance<CameraTrigger>(desc);
+
+	if (!strcmp(argv[0], "test")) {
+		instance->test();
+		return 0;
+	}
+
+	if (!strcmp(argv[0], "test_power")) {
+		instance->toggle_power();
+		return 0;
+	}
+
+	return print_usage("unknown command");
+}
+
+int
+CameraTrigger::print_usage(const char *reason)
+{
+	if (reason) {
+		PX4_WARN("%s\n", reason);
+	}
+
 	PRINT_MODULE_DESCRIPTION(
 		R"DESCR_STR(
 ### Description
@@ -996,51 +1030,5 @@ In particular:
 
 extern "C" __EXPORT int camera_trigger_main(int argc, char *argv[])
 {
-	if (argc < 2) {
-		return usage();
-	}
-
-	if (!strcmp(argv[1], "start")) {
-
-		if (camera_trigger::g_camera_trigger != nullptr) {
-			PX4_WARN("already running");
-			return 0;
-		}
-
-		camera_trigger::g_camera_trigger = new CameraTrigger();
-
-		if (camera_trigger::g_camera_trigger == nullptr) {
-			PX4_WARN("alloc failed");
-			return 1;
-		}
-
-		if (!camera_trigger::g_camera_trigger->start()) {
-			PX4_WARN("failed to start camera trigger");
-			return 1;
-		}
-
-		return 0;
-	}
-
-	if (camera_trigger::g_camera_trigger == nullptr) {
-		PX4_WARN("not running");
-		return 1;
-
-	} else if (!strcmp(argv[1], "stop")) {
-		camera_trigger::g_camera_trigger->stop();
-
-	} else if (!strcmp(argv[1], "status")) {
-		camera_trigger::g_camera_trigger->status();
-
-	} else if (!strcmp(argv[1], "test")) {
-		camera_trigger::g_camera_trigger->test();
-
-	} else if (!strcmp(argv[1], "test_power")) {
-		camera_trigger::g_camera_trigger->toggle_power();
-
-	} else {
-		return usage();
-	}
-
-	return 0;
+	return ModuleBase::main(CameraTrigger::desc, argc, argv);
 }
