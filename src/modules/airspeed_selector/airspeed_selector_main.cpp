@@ -244,7 +244,8 @@ private:
 		(ParamFloat<px4::params::FW_AIRSPD_MAX>) _param_fw_airspd_max,
 		(ParamFloat<px4::params::FW_THR_ASPD_MIN>) _param_fw_thr_aspd_min,
 		(ParamFloat<px4::params::FW_THR_TRIM>) _param_fw_thr_trim,
-		(ParamFloat<px4::params::FW_THR_ASPD_MAX>) _param_fw_thr_aspd_max
+		(ParamFloat<px4::params::FW_THR_ASPD_MAX>) _param_fw_thr_aspd_max,
+		(ParamBool<px4::params::FW_USE_AIRSPD>) _param_fw_use_airspd
 	)
 
 	void init(); 	/**< initialization of the airspeed validator instances */
@@ -484,8 +485,8 @@ AirspeedModule::Run()
 				}
 
 				input_data.in_fixed_wing_flight = (in_air_fixed_wing && !_in_takeoff_situation);
-				// the TECS integrators only reflect the selected sensor, and need time to settle after a switch
-				input_data.level_flight_and_sensor_used = level_flight
+				// the TECS integrators only reflect the sensor TECS uses, and need time to settle after a switch
+				input_data.level_flight_and_sensor_used = level_flight && _param_fw_use_airspd.get()
 						&& _valid_airspeed_src == static_cast<AirspeedSource>(i + 1);
 
 				// push input data into airspeed validator

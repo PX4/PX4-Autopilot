@@ -162,7 +162,7 @@ parameters:
       description:
         short: First principle check, throttle integrator limit
         long: |-
-          The first principle check fails while throttle_integ / ASPD_FP_THR + pitch_integ / ASPD_FP_PTCH > 1, using the TECS integrators after 60 s of level flight on the selected airspeed sensor. Once the airspeed is declared invalid, a failure persists until the check is disabled. 0 ignores the throttle integrator; both 0 disable the check.
+          The first principle check fails while throttle_integ / ASPD_FP_THR + pitch_integ / ASPD_FP_PTCH > 1, using the TECS integrators after 60 s of level flight on the selected airspeed sensor with FW_USE_AIRSPD enabled. Once the airspeed is declared invalid, a failure persists until the check is disabled. 0 ignores the throttle integrator; both 0 disable the check.
       type: float
       default: 0.0
       min: 0.0
