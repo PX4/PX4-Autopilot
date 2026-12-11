@@ -113,6 +113,16 @@ The default scaling is [BAT1_V_DIV](../advanced_config/parameter_reference.md#BA
 The battery input takes a 3S–12S LiPo, and USB a standard 5V supply.
 Absolute maximum ratings for these inputs are not published.
 
+## LEDs {#leds}
+
+The board has three status LEDs, used as described in [LED Meanings](../getting_started/led_meanings.md#status_led):
+
+| LED   | MCU pin | Bootloader                     | PX4 firmware                                                                            |
+| ----- | ------- | ------------------------------ | --------------------------------------------------------------------------------------- |
+| Blue  | PD10    | Flickers while receiving data  | Solid when armed                                                                        |
+| Green | PD11    | Not used                       | Blinks while disarmed (10 Hz not ready to arm, 1 Hz ready); 4 Hz when armed in failsafe |
+| Red   | PA8     | Blinks while in the bootloader | Flickers on CPU overload                                                                |
+
 ## PWM Outputs {#pwm_outputs}
 
 All outputs within the same group must use the same output protocol and rate.

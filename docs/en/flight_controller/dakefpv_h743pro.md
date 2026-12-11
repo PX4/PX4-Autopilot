@@ -125,6 +125,20 @@ The default scaling is [BAT1_V_DIV](../advanced_config/parameter_reference.md#BA
 The battery input takes a 4S–12S LiPo, and USB a standard 5V supply.
 Absolute maximum ratings for these inputs are not published.
 
+## LEDs {#leds}
+
+The board has one status LED that PX4 controls and three power LEDs:
+
+| LED   | Colour | Meaning                                                                                                                   |
+| ----- | ------ | ------------------------------------------------------------------------------------------------------------------------- |
+| `FC`  | Blue   | Status LED (PD10): blinks in the bootloader; blinks while disarmed (10 Hz not ready to arm, 1 Hz ready); solid when armed |
+| `3V`  | Red    | 3.3V supply present (lit on USB power alone)                                                                              |
+| `5V`  | Red    | 5V BEC output present (lit only with a battery connected)                                                                 |
+| `12V` | Red    | 12V BEC output present (lit only with a battery connected)                                                                |
+
+While armed, a 4 Hz blink of the `FC` LED indicates a failsafe.
+The board has no separate error or activity LED, so the `FC` LED covers the [Status LED](../getting_started/led_meanings.md#status_led) roles that the board can show.
+
 ## PWM Outputs {#pwm_outputs}
 
 All outputs within the same group must use the same output protocol and rate.
