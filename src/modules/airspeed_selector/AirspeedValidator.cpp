@@ -42,6 +42,7 @@
 AirspeedValidator::AirspeedValidator()
 {
 	reset_CAS_scale_check(); //this resets all elements of the Vectors to NAN
+	_fp_integrators_settled.set_hysteresis_time_from(false, kFpSettleTime);
 }
 
 void
@@ -60,8 +61,8 @@ AirspeedValidator::update_airspeed_validator(const airspeed_validator_update_dat
 	check_load_factor(input_data.accel_z, input_data.ground_contact);
 	check_airspeed_innovation(input_data.timestamp, input_data.vel_test_ratio, input_data.hdg_test_ratio,
 				  input_data.ground_velocity, input_data.gnss_valid);
-	check_first_principle(input_data.timestamp, input_data.fixed_wing_throttle_filtered,
-			      input_data.fixed_wing_tecs_throttle_trim, input_data.tecs_timestamp, input_data.q_att);
+	check_first_principle(input_data.timestamp, input_data.level_flight_and_sensor_used, input_data.tecs_throttle_integ,
+			      input_data.tecs_pitch_integ);
 	update_airspeed_valid_status(input_data.timestamp);
 }
 
@@ -287,72 +288,45 @@ AirspeedValidator::check_load_factor(float accel_z, bool ground_contact)
 }
 
 void
-AirspeedValidator::check_first_principle(const uint64_t timestamp, const float throttle_fw, const float throttle_trim,
-		const uint64_t tecs_timestamp, const Quatf &att_q)
+AirspeedValidator::check_first_principle(uint64_t timestamp, bool level_flight_and_sensor_used,
+		float tecs_throttle_integ, float tecs_pitch_integ)
 {
-	if (! _first_principle_check_enabled) {
+	_fp_integrators_settled.set_state_and_update(level_flight_and_sensor_used && _in_fixed_wing_flight, timestamp);
+
+	// both limits zero disable the check
+	if (!_first_principle_check_enabled || !_fp_inverse_intercepts.longerThan(0.f)) {
 		_first_principle_check_failed = false;
-		_time_last_first_principle_check_passing = timestamp;
+		_time_fp_check_passed = timestamp;
 		return;
 	}
 
-	const float pitch = matrix::Eulerf(att_q).theta();
-	const hrt_abstime tecs_dt = timestamp - tecs_timestamp; // return if TECS data is old (TECS not running)
+	const matrix::Vector2f integrators(tecs_throttle_integ, tecs_pitch_integ);
 
-	if (!_in_fixed_wing_flight || tecs_dt > 500_ms || !PX4_ISFINITE(_IAS) || !PX4_ISFINITE(throttle_fw)
-	    || !PX4_ISFINITE(throttle_trim) || !PX4_ISFINITE(pitch)) {
-		// do not do anything in that case
-		return;
+	if (!(_fp_integrators_settled.get_state() && integrators.isAllFinite()
+	      && integrators.dot(_fp_inverse_intercepts) > 1.f)) {
+		_time_fp_check_passed = timestamp;
 	}
 
-	const float dt = static_cast<float>(timestamp - _time_last_first_principle_check) * 1e-6f;
-	_time_last_first_principle_check = timestamp;
+	// latched: once the sensor is not used anymore, the integrators carry no information about it
+	_first_principle_check_failed |= timestamp - _time_fp_check_passed > _checks_fail_delay * 1_s;
+}
 
-	// update filters
-	if (dt < FLT_EPSILON || dt > 1.f) {
-		// reset if dt is too large
-		_IAS_derivative.reset(0.f);
-		_pitch_filtered.reset(pitch);
-		_time_last_first_principle_check_passing = timestamp;
-
-	} else {
-		// update filters, with different time constant
-		_IAS_derivative.setParameters(dt, 5.f);
-		_pitch_filtered.setParameters(dt, 1.5f);
-
-		_IAS_derivative.update(_IAS);
-		_pitch_filtered.update(pitch);
-	}
-
-	// declare high throttle if more than 5% above trim
-	const float high_throttle_threshold = math::min(throttle_trim + kHighThrottleDelta, _param_throttle_max);
-	const bool high_throttle = throttle_fw > high_throttle_threshold;
-	const bool pitching_down = _pitch_filtered.getState() < _param_psp_off;
-
-	// check if the airspeed derivative is too low given the throttle and pitch
-	const bool check_failing = _IAS_derivative.getState() < kIASDerivateThreshold && high_throttle && pitching_down;
-
-	if (!check_failing) {
-		_time_last_first_principle_check_passing = timestamp;
-		_first_principle_check_failed = false;
-	}
-
-	if (timestamp - _time_last_first_principle_check_passing > _aspd_fp_t_window * 1_s) {
-		// only update the test_failed flag once the timeout since first principle check failing is over
-		_first_principle_check_failed = check_failing;
-	}
+void
+AirspeedValidator::set_fp_intercepts(float throttle_integ, float pitch_integ)
+{
+	// a zero intercept ignores that integrator
+	_fp_inverse_intercepts(0) = fabsf(throttle_integ) > FLT_EPSILON ? 1.f / throttle_integ : 0.f;
+	_fp_inverse_intercepts(1) = fabsf(pitch_integ) > FLT_EPSILON ? 1.f / pitch_integ : 0.f;
 }
 
 void
 AirspeedValidator::update_airspeed_valid_status(const uint64_t timestamp)
 {
-	if (_data_stuck_test_failed || _innovations_check_failed || _load_factor_check_failed
-	    || _first_principle_check_failed) {
+	if (_data_stuck_test_failed || _innovations_check_failed || _load_factor_check_failed) {
 		// at least one check (data stuck, innovation or load factor) failed, so record timestamp
 		_time_checks_failed = timestamp;
 
-	} else if (! _data_stuck_test_failed && !_innovations_check_failed
-		   && !_load_factor_check_failed && !_first_principle_check_failed) {
+	} else if (! _data_stuck_test_failed && !_innovations_check_failed && !_load_factor_check_failed) {
 		// all checks(data stuck, innovation and load factor) must pass to declare airspeed good
 		_time_checks_passed = timestamp;
 	}
@@ -370,6 +344,10 @@ AirspeedValidator::update_airspeed_valid_status(const uint64_t timestamp)
 
 			_airspeed_valid = false;
 		}
+
+	} else if (!(_data_stuck_check_enabled || _innovation_check_enabled || _load_factor_check_enabled)) {
+		// only missing data invalidates the airspeed
+		_airspeed_valid = true;
 
 	} else if (_checks_clear_delay > 0.f && (timestamp - _time_checks_failed) > _checks_clear_delay * 1_s) {
 		// re-enabling is only possible if the clear delay is positive

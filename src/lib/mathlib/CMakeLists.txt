@@ -35,7 +35,6 @@ px4_add_library(mathlib
 	math/test/test.cpp
 	math/WhiteGaussianNoise.cpp
 	math/WhiteGaussianNoise.hpp
-	math/filter/FilteredDerivative.hpp
 	math/filter/LowPassFilter2p.hpp
 	math/filter/MedianFilter.hpp
 	math/filter/NotchFilter.hpp

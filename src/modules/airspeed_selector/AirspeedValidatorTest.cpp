@@ -163,3 +163,161 @@ TEST_F(AirspeedValidatorLoadFactorTest, checkResumesAfterGroundContact)
 	// THEN: the load factor check is active again and invalidates the airspeed
 	EXPECT_FALSE(_validator.get_airspeed_valid());
 }
+
+class AirspeedValidatorFirstPrincipleTest : public ::testing::Test
+{
+public:
+	void SetUp() override
+	{
+		_validator.set_checks_fail_delay(kChecksFailDelay);
+		_validator.set_enable_first_principle_check(true);
+		_validator.set_fp_intercepts(0.1f, -0.1f);
+	}
+
+	// fly for duration [s] with the given TECS integrators
+	void fly(float duration, float throttle_integ, float pitch_integ, bool level_flight = true)
+	{
+		for (long i = 0; i < lroundf(duration * 10.f); i++) {
+			_timestamp += 100_ms;
+
+			airspeed_validator_update_data input_data{};
+			input_data.timestamp = _timestamp;
+			input_data.airspeed_indicated_raw = 20.f;
+			input_data.airspeed_true_raw = 20.f;
+			input_data.airspeed_timestamp = _timestamp;
+			input_data.q_att = matrix::Quatf();
+			input_data.air_pressure_pa = 101325.f;
+			input_data.air_temperature_celsius = 15.f;
+			input_data.accel_z = -CONSTANTS_ONE_G;
+			input_data.in_fixed_wing_flight = true;
+			input_data.level_flight_and_sensor_used = level_flight;
+			input_data.tecs_throttle_integ = throttle_integ;
+			input_data.tecs_pitch_integ = pitch_integ;
+
+			_validator.update_airspeed_validator(input_data);
+		}
+	}
+
+	static constexpr float kChecksFailDelay = 1.f;
+
+	AirspeedValidator _validator;
+	uint64_t _timestamp{1_s};
+};
+
+TEST_F(AirspeedValidatorFirstPrincipleTest, failsBeyondBoundaryAfterLevelFlightTime)
+{
+	// GIVEN: integrators beyond the boundary (0.6 + 0.6 > 1)
+	// WHEN: level flight is shorter than the required level flight time
+	fly(30.f, 0.06f, -0.06f);
+
+	// THEN: the check is not active yet
+	EXPECT_TRUE(_validator.get_airspeed_valid());
+
+	// WHEN: level flight continues past it
+	fly(35.f, 0.06f, -0.06f);
+
+	// THEN: the airspeed is invalidated
+	EXPECT_FALSE(_validator.get_airspeed_valid());
+}
+
+TEST_F(AirspeedValidatorFirstPrincipleTest, passesInsideBoundaryAndOutsideLevelFlight)
+{
+	// GIVEN: integrators far from the origin, but inside the boundary (3.45 - 2.55 < 1)
+	fly(90.f, 0.345f, 0.255f);
+	EXPECT_TRUE(_validator.get_airspeed_valid());
+
+	// GIVEN: integrators beyond the boundary, but no level flight
+	fly(90.f, 0.2f, -0.2f, false);
+	EXPECT_TRUE(_validator.get_airspeed_valid());
+
+	// GIVEN: TECS not running
+	fly(90.f, NAN, NAN);
+	EXPECT_TRUE(_validator.get_airspeed_valid());
+}
+
+TEST_F(AirspeedValidatorFirstPrincipleTest, zeroInterceptIgnoresIntegrator)
+{
+	// GIVEN: only a throttle integrator limit
+	_validator.set_fp_intercepts(0.1f, 0.f);
+
+	// WHEN: the pitch integrator is large, the throttle integrator below its limit
+	fly(90.f, 0.09f, -1.f);
+
+	// THEN: the check passes
+	EXPECT_TRUE(_validator.get_airspeed_valid());
+
+	// WHEN: the throttle integrator exceeds its limit
+	fly(5.f, 0.11f, 1.f);
+
+	// THEN: the check fails
+	EXPECT_FALSE(_validator.get_airspeed_valid());
+}
+
+TEST_F(AirspeedValidatorFirstPrincipleTest, zeroInterceptsDisableCheck)
+{
+	_validator.set_fp_intercepts(0.f, 0.f);
+	fly(90.f, 1.f, -1.f);
+	EXPECT_TRUE(_validator.get_airspeed_valid());
+}
+
+TEST_F(AirspeedValidatorFirstPrincipleTest, levelFlightTimeRestartsAfterInterruption)
+{
+	// level flight (or sensor use) interrupted for one sample, then integrators beyond the boundary for 50 s
+	fly(65.f, 0.f, 0.f);
+	fly(0.1f, 0.f, 0.f, false);
+	fly(50.f, 0.06f, -0.06f);
+	EXPECT_TRUE(_validator.get_airspeed_valid());
+}
+
+TEST_F(AirspeedValidatorFirstPrincipleTest, exceedanceShorterThanFailDelayPasses)
+{
+	fly(65.f, 0.f, 0.f);
+	fly(kChecksFailDelay / 2.f, 0.06f, -0.06f);
+	fly(30.f, 0.f, 0.f);
+	EXPECT_TRUE(_validator.get_airspeed_valid());
+}
+
+TEST_F(AirspeedValidatorFirstPrincipleTest, failureLatchedUntilDisabled)
+{
+	fly(65.f, 0.06f, -0.06f);
+	fly(30.f, 0.f, 0.f, false);
+	EXPECT_FALSE(_validator.get_airspeed_valid());
+
+	_validator.set_enable_first_principle_check(false);
+	fly(0.1f, 0.f, 0.f);
+	EXPECT_TRUE(_validator.get_airspeed_valid());
+
+	_validator.set_enable_first_principle_check(true);
+	fly(65.f, 0.06f, -0.06f);
+	fly(30.f, 0.f, 0.f, false);
+	EXPECT_FALSE(_validator.get_airspeed_valid());
+
+	_validator.set_fp_intercepts(0.f, 0.f);
+	fly(0.1f, 0.f, 0.f);
+	EXPECT_TRUE(_validator.get_airspeed_valid());
+}
+
+TEST_F(AirspeedValidatorLoadFactorTest, disablingAllChecksRevalidates)
+{
+	// GIVEN: the load factor check invalidated the airspeed
+	for (int i = 0; i < 30; i++) {
+		update(0.f, 1.f, true);
+	}
+
+	ASSERT_FALSE(_validator.get_airspeed_valid());
+
+	// WHEN: all checks are disabled
+	_validator.set_enable_load_factor_check(false);
+	update(0.f, 1.f, true);
+
+	// THEN: the airspeed is valid again
+	EXPECT_TRUE(_validator.get_airspeed_valid());
+
+	// WHEN: data is missing
+	_validator.reset_airspeed_to_invalid(_timestamp);
+
+	// THEN: the airspeed is invalid until new data arrives
+	EXPECT_FALSE(_validator.get_airspeed_valid());
+	update(0.f, 1.f, true);
+	EXPECT_TRUE(_validator.get_airspeed_valid());
+}

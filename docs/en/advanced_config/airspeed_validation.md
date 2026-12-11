@@ -28,7 +28,7 @@ The following overview summarizes each check, common failure causes, and relevan
 ### Missing Data Check
 
 ::: info
-This check is independent of the other validation checks.
+This check is independent of the other validation checks and always enabled.
 It must pass for any of the other checks to run.
 :::
 
@@ -86,21 +86,44 @@ Relevant parameters: [FW_AIRSPD_STALL](#fw_airspd_stall_table)
 
 ### First Principle Check
 
-Validates whether the measured indicated airspeed (IAS) behaviour matches expected aircraft response based on throttle and pitch inputs.
+::: info
+This check is disabled by default ([ASPD_FP_THR](#aspd_fp_thr_table) and [ASPD_FP_PTCH](#aspd_fp_ptch_table) both `0`), because its limits depend on the airframe and its TECS tuning.
+:::
 
-Specifically, when throttle is above trim by at least 5% and the aircraft is pitched downward (below [FW_PSP_OFF](#fw_psp_off_table)), the rate of change of the IAS should be consistent with the aircraft behaviour.
+Checks whether the throttle and pitch integrators of the altitude and airspeed controller (TECS) are consistent with the measured airspeed.
+In steady level flight, the integrators settle at values set by the airframe.
+If the airspeed sensor reads too low, TECS adds throttle and lowers the pitch to speed up, so the throttle integrator increases and the pitch integrator decreases.
+Up- and downdrafts instead move both integrators in the same direction.
 
-If the airspeed readings increase too slowly, this may indicate that the sensor is not responding correctly to dynamic pressure changes — for example, due to pitot tube icing or (partial) blockage.
+The check fails while the integrators are beyond a line given by its axis intercepts:
+
+```txt
+tecs_status.throttle_integ / ASPD_FP_THR + tecs_status.pitch_integ / ASPD_FP_PTCH > 1
+```
+
+A limit of `0` ignores that integrator.
+
+The integrators only reflect the airspeed sensor TECS uses and need time to settle, so the check only runs after 60 seconds of level flight on the selected airspeed sensor with [FW_USE_AIRSPD](#fw_use_airspd_table) enabled.
+This makes it suited to slowly developing faults, such as a gradual pitot tube blockage, which it may take minutes to detect.
+
+Once the sensor is not used anymore, the integrators carry no information about it, so a failure persists until the check is disabled.
+To use the sensor again in flight, clear bit 4 of [ASPD_DO_CHECKS](#aspd_do_checks_table).
+
+To tune the limits:
+
+1. Plot `tecs_status.pitch_integ` against `tecs_status.throttle_integ` from logs of healthy flights of the airframe, using samples after 60 seconds of level flight.
+1. Draw a line with all healthy samples on the same side as the origin, with some margin.
+   `ASPD_FP_THR` is where it crosses the throttle axis (positive), and `ASPD_FP_PTCH` where it crosses the pitch axis (negative).
+1. If available, check that flights with airspeed sensor faults end up beyond the line.
+   A fault can be emulated by reducing [ASPD_SCALE_n](#aspd_scale_n_table), for example in simulation.
 
 Common failure causes:
 
-- Faulty or blocked airspeed sensor (_sensor fault_)
-- Pitot tube icing (_sensor fault_)
-- Excessive drag (e.g. flaps down, landing gear deployed, payload) (_flight condition_)
-- Throttle not producing expected thrust (_mechanical issue_)
-- Incorrect trim or max throttle setting (_configuration issue_)
+- Faulty, blocked or iced airspeed sensor (_sensor fault_)
+- Changed drag or thrust, for example from a payload or a damaged propeller (_flight condition_, _mechanical issue_)
+- Changed trim parameters such as [FW_THR_TRIM](#fw_thr_trim_table) or [FW_PSP_OFF](#fw_psp_off_table) after tuning the limits (_configuration issue_)
 
-Relevant parameters: [ASPD_FP_T_WINDOW](#aspd_fp_t_window_table), [FW_PSP_OFF](#fw_psp_off_table), [FW_THR_TRIM](#fw_thr_trim_table), [FW_THR_MAX](#fw_thr_max_table)
+Relevant parameters: [ASPD_FP_THR](#aspd_fp_thr_table), [ASPD_FP_PTCH](#aspd_fp_ptch_table), [FW_USE_AIRSPD](#fw_use_airspd_table)
 
 ## Additional Configuration
 
@@ -144,40 +167,6 @@ When the airspeed suddenly dropped, the check would have triggered (4), as the m
 
 ![Example 1: Rain Blockage (Load Factor Check)](../../assets/advanced_config/airspeed_validation/rain_3.png)
 
-### Flight 2: Pitot Tube Icing
-
-This example involves a vehicle that experienced pitot tube icing during flight.
-The configuration was:
-
-[ASPD_DO_CHECKS](#aspd_do_checks_table) = 23 ([missing data check](#missing-data-check), [innovation check](#innovation-check) and [first principle check](#first-principle-check) enabled) \
-[FW_PSP_OFF](#fw_psp_off_table) = 4 (degrees) \
-[FW_THR_TRIM](#fw_thr_trim_table) = 0.6 \
-[ASPD_FP_T_WINDOW](#aspd_fp_t_window_table) =2 \
-[ASPD_FS_T_STOP](#aspd_fs_t_stop_table) = 2
-
-The figure below shows the incoming airspeed data, and the moment it was flagged invalid (1):
-
-![Example 2: Pitot Tube Icing](../../assets/advanced_config/airspeed_validation/ice_1.png)
-
-In this scenario, the airspeed sensor was flagged as invalid by the first principle check.
-This check requires four consecutive seconds of invalid airspeed:
-
-- two seconds of inconsistent behaviour (as defined by `ASPD_FP_T_WINDOW`)
-- two seconds to satisfy the failure hold time (`ASPD_FS_T_STOP`)
-
-The check triggers if the aircraft is nose-down (2), the throttle is 5% above trim (3), but the measured airspeed is not increasing (4) for at least four seconds.
-
-![Example 2: Pitot Tube Icing (First Principle Check)](../../assets/advanced_config/airspeed_validation/ice_2.png)
-
-We can check when the innovation check would have triggered.
-The red line (5) marks the point when the airspeed was flagged as invalid by the first principle check.
-The green line (6) marks the point when the innovation check would have triggered: more than a minute later.
-The middle plot shows an increase in the TAS scale estimation after the failure occurred to try and compensate for the difference between the GNSS based speed and the measured airspeed.
-As a result, the innovation metric stayed within limits for some time.
-Only when the measured airspeed began decreasing very quickly would the innovation check have failed.
-
-![Example 2: Pitot Tube Icing (Innovation Check)](../../assets/advanced_config/airspeed_validation/ice_3.png)
-
 ## Parameters
 
 Listed below are all the relevant parameters.
@@ -188,10 +177,11 @@ Listed below are all the relevant parameters.
 | <a id="aspd_fs_innov_table"></a>[ASPD_FS_INNOV](../advanced_config/parameter_reference.md#ASPD_FS_INNOV)          | Innovation threshold between estimated and predicted TAS.                                                | [Innovation Check](#innovation-check)            |
 | <a id="aspd_fs_integ_table"></a>[ASPD_FS_INTEG](../advanced_config/parameter_reference.md#ASPD_FS_INTEG)          | Threshold the integral of the innovation must exceed before triggering failure.                          | [Innovation Check](#innovation-check)            |
 | <a id="fw_airspd_stall_table"></a>[FW_AIRSPD_STALL](../advanced_config/parameter_reference.md#FW_AIRSPD_STALL)    | Estimated stall speed of vehicle. If misconfigured, the load factor check may trigger.                   | [Load Factor Check](#load-factor-check)          |
-| <a id="fw_psp_off_table"></a>[FW_PSP_OFF](../advanced_config/parameter_reference.md#FW_PSP_OFF)                   | Pitch at level flight. If misconfigured, the first principle check may trigger.                          | [First Principle Check](#first-principle-check)  |
-| <a id="fw_thr_trim_table"></a>[FW_THR_TRIM](../advanced_config/parameter_reference.md#FW_THR_TRIM)                | Throttle trim value. If misconfigured, the first principle check may trigger.                            | [First Principle Check](#first-principle-check)  |
-| <a id="fw_thr_max_table"></a>[FW_THR_MAX](../advanced_config/parameter_reference.md#FW_THR_MAX)                   | Throttle limit max.                                                                                      | [First Principle Check](#first-principle-check)  |
-| <a id="aspd_fp_t_window_table"></a>[ASPD_FP_T_WINDOW](../advanced_config/parameter_reference.md#ASPD_FP_T_WINDOW) | Time window for evaluating airspeed trend in First Principle Check.                                      | [First Principle Check](#first-principle-check)  |
+| <a id="aspd_fp_thr_table"></a>[ASPD_FP_THR](../advanced_config/parameter_reference.md#ASPD_FP_THR)                | Throttle integrator limit of the first principle check.                                                  | [First Principle Check](#first-principle-check)  |
+| <a id="aspd_fp_ptch_table"></a>[ASPD_FP_PTCH](../advanced_config/parameter_reference.md#ASPD_FP_PTCH)             | Pitch integrator limit of the first principle check.                                                     | [First Principle Check](#first-principle-check)  |
+| <a id="fw_use_airspd_table"></a>[FW_USE_AIRSPD](../advanced_config/parameter_reference.md#FW_USE_AIRSPD)          | Use airspeed for control. The first principle check only runs while enabled.                             | [First Principle Check](#first-principle-check)  |
+| <a id="fw_thr_trim_table"></a>[FW_THR_TRIM](../advanced_config/parameter_reference.md#FW_THR_TRIM)                | Throttle trim. Changes shift the throttle integrator in level flight.                                    | [First Principle Check](#first-principle-check)  |
+| <a id="fw_psp_off_table"></a>[FW_PSP_OFF](../advanced_config/parameter_reference.md#FW_PSP_OFF)                   | Pitch at level flight. Changes shift the pitch integrator in level flight.                               | [First Principle Check](#first-principle-check)  |
 | <a id="aspd_fs_t_start_table"></a>[ASPD_FS_T_START](../advanced_config/parameter_reference.md#ASPD_FS_T_START)    | Delay after passing validation before using sensor data. Affects how soon a recovered sensor is trusted. | All Checks                                       |
 | <a id="aspd_fs_t_stop_table"></a>[ASPD_FS_T_STOP](../advanced_config/parameter_reference.md#ASPD_FS_T_STOP)       | Delay after failure before declaring data invalid. Affects how quickly faults lead to rejection.         | All Checks                                       |
 | <a id="aspd_fallback_table"></a>[ASPD_FALLBACK](../advanced_config/parameter_reference.md#ASPD_FALLBACK)          | Fallback mode when airspeed data is lost or invalid.                                                     | System behavior (post-check)                     |
