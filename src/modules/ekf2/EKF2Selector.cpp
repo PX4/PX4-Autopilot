@@ -476,6 +476,7 @@ void EKF2Selector::PublishVehicleLocalPosition()
 			_delta_vxy_reset.copyTo(local_position.delta_vxy);
 			local_position.delta_vz = _delta_vz_reset;
 			local_position.delta_heading = _delta_heading_reset;
+			local_position.delta_dist_bottom = _delta_hagl_reset;
 
 			local_position.timestamp = hrt_absolute_time();
 			_vehicle_local_position_pub.publish(local_position);
