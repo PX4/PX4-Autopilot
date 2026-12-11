@@ -21,8 +21,8 @@ float32 vz # [m/s] [@frame NED] Velocity setpoint along the down axis
 
 float64 lat # [deg] Latitude
 float64 lon # [deg] Longitude
-float32 alt # [m] Altitude AMSL. If agl_alt is finite, only an estimate of the AMSL altitude of agl_alt
-float32 agl_alt # [m] [@invalid NaN If unused] Altitude above the terrain below the vehicle. If finite, it is the altitude setpoint instead of alt
+float32 alt # [m] Altitude AMSL. If alt_agl is finite, only an estimate of the AMSL altitude of alt_agl
+float32 alt_agl # [m] [@invalid NaN If unused] Altitude above the terrain below the vehicle. If finite, it is the altitude setpoint instead of alt
 float32 yaw # [rad] [@range -pi, pi] [@invalid NaN Leave to flight task] Heading setpoint, only used in hover
 
 float32 loiter_radius # [m] [@range 0, INF] Loiter major axis radius

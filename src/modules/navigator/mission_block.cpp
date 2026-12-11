@@ -659,7 +659,7 @@ MissionBlock::mission_item_to_position_setpoint(const mission_item_s &item, posi
 	sp->lat = item.lat;
 	sp->lon = item.lon;
 	sp->alt = get_absolute_altitude_for_item(item);
-	sp->agl_alt = mission_item_altitude_is_terrain(item) ? item.altitude : NAN;
+	sp->alt_agl = mission_item_altitude_is_terrain(item) ? item.altitude : NAN;
 	sp->yaw = item.yaw;
 	sp->course = NAN; // mission items never command a course, only Course mode sets it
 	sp->loiter_radius = (fabsf(item.loiter_radius) > FLT_EPSILON) ? fabsf(item.loiter_radius) :
@@ -753,9 +753,9 @@ MissionBlock::setLoiterItemFromCurrentPositionSetpoint(struct mission_item_s &it
 	item.lat = reference_setpoint.lat;
 	item.lon = reference_setpoint.lon;
 
-	if (keep_terrain_frame && PX4_ISFINITE(reference_setpoint.agl_alt)) {
+	if (keep_terrain_frame && PX4_ISFINITE(reference_setpoint.alt_agl)) {
 		// keep following the terrain, the loiter supports terrain-relative altitude
-		item.altitude = reference_setpoint.agl_alt;
+		item.altitude = reference_setpoint.alt_agl;
 		item.frame = navigator_mission_item_s::FRAME_GLOBAL_TERRAIN_ALT;
 
 	} else {
@@ -978,7 +978,7 @@ MissionBlock::get_absolute_altitude_for_item(const mission_item_s &mission_item,
 float
 MissionBlock::get_setpoint_altitude_amsl(const position_setpoint_s &setpoint) const
 {
-	if (!PX4_ISFINITE(setpoint.agl_alt)) {
+	if (!PX4_ISFINITE(setpoint.alt_agl)) {
 		return setpoint.alt;
 	}
 
@@ -987,7 +987,7 @@ MissionBlock::get_setpoint_altitude_amsl(const position_setpoint_s &setpoint) co
 	const vehicle_global_position_s &global_pos = *_navigator->get_global_position();
 
 	if (global_pos.terrain_alt_valid && PX4_ISFINITE(global_pos.terrain_alt)) {
-		return global_pos.terrain_alt + setpoint.agl_alt;
+		return global_pos.terrain_alt + setpoint.alt_agl;
 	}
 
 	return global_pos.alt;
@@ -1178,8 +1178,8 @@ void MissionBlock::updateMaxHaglFailsafe()
 	// height of the target above the terrain: given directly by a terrain-relative setpoint
 	float target_hagl = NAN;
 
-	if (PX4_ISFINITE(current_sp.agl_alt)) {
-		target_hagl = current_sp.agl_alt;
+	if (PX4_ISFINITE(current_sp.alt_agl)) {
+		target_hagl = current_sp.alt_agl;
 
 	} else if (terrain_alt_valid) {
 		target_hagl = current_sp.alt - terrain_alt;

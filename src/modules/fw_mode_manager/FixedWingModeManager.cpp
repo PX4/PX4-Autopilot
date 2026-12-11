@@ -2206,9 +2206,9 @@ FixedWingModeManager::Run()
 			if (_trajectory_setpoint_sub.update(&trajectory_setpoint)) {
 				bool valid_setpoint = false;
 				_pos_sp_triplet = {}; // clear any existing
-				_pos_sp_triplet.previous.agl_alt = NAN;
-				_pos_sp_triplet.current.agl_alt = NAN;
-				_pos_sp_triplet.next.agl_alt = NAN;
+				_pos_sp_triplet.previous.alt_agl = NAN;
+				_pos_sp_triplet.current.alt_agl = NAN;
+				_pos_sp_triplet.next.alt_agl = NAN;
 				_pos_sp_triplet.timestamp = trajectory_setpoint.timestamp;
 				_pos_sp_triplet.current.timestamp = trajectory_setpoint.timestamp;
 				_pos_sp_triplet.current.cruising_speed = NAN; // ignored
@@ -2365,7 +2365,7 @@ FixedWingModeManager::Run()
 
 		switch (_control_mode_current) {
 		case FW_POSCTRL_MODE_AUTO: {
-				if (_pos_sp_triplet.current.valid && PX4_ISFINITE(_pos_sp_triplet.current.agl_alt)) {
+				if (_pos_sp_triplet.current.valid && PX4_ISFINITE(_pos_sp_triplet.current.alt_agl)) {
 					_ctrl_configuration_handler.setClimbRateTarget(_param_fw_t_clmb_max.get());
 					_ctrl_configuration_handler.setSinkRateTarget(_param_fw_t_sink_max.get());
 				}
@@ -2697,11 +2697,11 @@ FixedWingModeManager::calculateLandingApproachVector() const
 
 void FixedWingModeManager::updateTerrainRelativeSetpoints()
 {
-	// Terrain-relative setpoints (agl_alt) follow the terrain below the vehicle: convert them on every update with the
-	// latest terrain altitude. agl_alt is kept, so converting a converted setpoint again gives the same result.
+	// Terrain-relative setpoints (alt_agl) follow the terrain below the vehicle: convert them on every update with the
+	// latest terrain altitude. alt_agl is kept, so converting a converted setpoint again gives the same result.
 	_terrain_altitude.convertTriplet(_pos_sp_triplet);
 
-	const bool terrain_relative = _pos_sp_triplet.current.valid && PX4_ISFINITE(_pos_sp_triplet.current.agl_alt);
+	const bool terrain_relative = _pos_sp_triplet.current.valid && PX4_ISFINITE(_pos_sp_triplet.current.alt_agl);
 
 	if (terrain_relative && _terrain_altitude.isLatched() && !_terrain_altitude_lost_reported) {
 		events::send(events::ID("fixedwing_position_control_terrain_alt_lost"), events::Log::Warning,
@@ -2722,8 +2722,8 @@ float FixedWingModeManager::firstOrderHoldAltitude(const position_setpoint_s &po
 	float target_altitude = pos_sp.alt;
 	float terrain_altitude = 0.f;
 
-	if (pos_sp.valid && PX4_ISFINITE(pos_sp.agl_alt) && PX4_ISFINITE(_terrain_altitude.get())) {
-		target_altitude = pos_sp.agl_alt;
+	if (pos_sp.valid && PX4_ISFINITE(pos_sp.alt_agl) && PX4_ISFINITE(_terrain_altitude.get())) {
+		target_altitude = pos_sp.alt_agl;
 		terrain_altitude = _terrain_altitude.get();
 	}
 

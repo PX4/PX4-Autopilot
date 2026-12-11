@@ -82,9 +82,9 @@ private:
 				msg.lon_int = pos_sp_triplet.current.lon * 1e7;
 
 				// a terrain-relative setpoint is reported as such, its alt is only an AMSL estimate
-				if (PX4_ISFINITE(pos_sp_triplet.current.agl_alt)) {
+				if (PX4_ISFINITE(pos_sp_triplet.current.alt_agl)) {
 					msg.coordinate_frame = MAV_FRAME_GLOBAL_TERRAIN_ALT;
-					msg.alt = pos_sp_triplet.current.agl_alt;
+					msg.alt = pos_sp_triplet.current.alt_agl;
 
 				} else {
 					msg.coordinate_frame = MAV_FRAME_GLOBAL;

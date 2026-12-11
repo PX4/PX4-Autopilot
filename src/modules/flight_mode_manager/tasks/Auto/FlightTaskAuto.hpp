@@ -129,7 +129,7 @@ protected:
 
 	uORB::SubscriptionData<position_setpoint_triplet_s> _position_setpoint_triplet_sub{ORB_ID(position_setpoint_triplet)};
 
-	TerrainAltitudeLatch _terrain_altitude; ///< terrain below the vehicle, for terrain-relative setpoints (agl_alt)
+	TerrainAltitudeLatch _terrain_altitude; ///< terrain below the vehicle, for terrain-relative setpoints (alt_agl)
 	bool _terrain_altitude_lost_reported{false};
 	bool _terrain_relative_target{false}; ///< the current setpoint has a terrain-relative altitude
 	uORB::SubscriptionData<home_position_s> _sub_home_position{ORB_ID(home_position)};

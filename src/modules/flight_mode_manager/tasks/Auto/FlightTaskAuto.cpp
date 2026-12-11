@@ -421,7 +421,7 @@ bool FlightTaskAuto::_evaluatePositionSetpointTriplet()
 	_terrain_altitude.convertTriplet(position_setpoint_triplet);
 
 	const bool terrain_relative = position_setpoint_triplet.current.valid
-				      && PX4_ISFINITE(position_setpoint_triplet.current.agl_alt);
+				      && PX4_ISFINITE(position_setpoint_triplet.current.alt_agl);
 	_terrain_relative_target = terrain_relative;
 
 	if (terrain_relative && _terrain_altitude.isLatched() && !_terrain_altitude_lost_reported) {
