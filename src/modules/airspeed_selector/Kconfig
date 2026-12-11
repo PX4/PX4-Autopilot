@@ -1,6 +1,7 @@
 menuconfig MODULES_AIRSPEED_SELECTOR
 	bool "airspeed_selector"
 	default n
+	depends on MODULES_FW_RATE_CONTROL
 	---help---
 		Enable support for airspeed_selector
 
