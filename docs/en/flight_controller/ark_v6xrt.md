@@ -45,7 +45,7 @@ Order from [ARK Electronics](https://arkelectron.com/product/arkv6xrt) (US).
   - **Serial ports:** 8 (`GPS1`, `GPS2`, `TELEM1`, `TELEM2`, `TELEM3`, `TELEM4`, PX4IO/`RC`, Debug Console)
   - **I2C buses:** 4 (I2C3 internal, the rest external)
   - **SPI buses:** 4, of which SPI6 is external with 2 chip selects and 2 data-ready lines
-  - **CAN buses:** 2 enabled by default, both [CAN FD](../dronecan/index.md#can-fd) capable. PAB pins out a third; no ARK carrier breaks it out.
+  - **CAN buses:** 2 enabled by default, both [CAN FD](../dronecan/index.md#can-fd) capable. PAB pins out a third but no ARK carrier breaks it out.
   - **Ethernet:** 100BASE-T (ENET2)
   - **USB:** Yes
   - **RC input:** Yes

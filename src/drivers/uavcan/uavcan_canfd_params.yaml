@@ -5,7 +5,7 @@ parameters:
     UAVCAN_FD_RATE${i}:
       description:
         short: CAN${i} CAN FD data bit rate
-        long: UAVCAN_BITRATE sets the arbitration rate. Every node on the bus must support CAN FD. A rate the board's CAN clock can't make, e.g. 5 or 8 Mbit/s on a 16 MHz clock, leaves the port classic and logs an error.
+        long: UAVCAN_BITRATE sets the arbitration rate. Every node on the bus must support CAN FD. A rate the board's CAN clock can't make leaves the port classic and logs an error.
       type: enum
       values:
         0: Classic CAN

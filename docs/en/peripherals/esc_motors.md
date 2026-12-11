@@ -11,7 +11,7 @@ The following list is non-exhaustive.
 
 | ESC Device                     | Protocols                            | Firmwares                | Notes                                                 |
 | ------------------------------ | ------------------------------------ | ------------------------ | ----------------------------------------------------- |
-| [ARK 12S CAN ESC]              | [DroneCAN], [Dshot], [PWM]           | ARK32 ([AM32] fork)      | CAN FD                                                |
+| [ARK 12S CAN ESC]              | [DroneCAN], [Dshot], [PWM]           | ARK32                    | CAN FD                                                |
 | [ARK 4IN1 ESC]                 | [Dshot], [PWM]                       | [AM32]                   | Has versions with/without connectors                  |
 | [Hiwonder 4Ch Encoder Motor]   | I2C                                  |                          | Brushed-DC, 4 channels with encoder feedback (rovers) |
 | [Holybro Kotleta 20]           | [DroneCAN], [PWM]                    | [PX4 Sapog ESC Firmware] |                                                       |
