@@ -405,6 +405,26 @@ With Valid GNSS Data:
 - **Alternative Sources**: Dead-reckoning mode provides enhanced protection by requiring absence of alternative navigation sources before allowing resets.
 - **Boot Vulnerability**: Initial faulty GNSS data cannot be detected automatically; requires operator intervention and manual position correction.
 
+#### GNSS Position Step Compensation
+
+An RTK receiver's position can step by decimetres to metres in a single sample when it resolves or loses its carrier phase ambiguities, even while it reports RTK fixed.
+EKF2 normally follows such a step, and a vehicle holding position moves by it.
+Setting [EKF2_GPS_STP_EN](../advanced_config/parameter_reference.md#EKF2_GPS_STP_EN) enables three mechanisms, all limited to flight:
+
+- **Step compensation:** A change in position that the receiver's Doppler velocity does not account for is treated as a step.
+  It is removed from the GNSS observations as an offset, so the estimate does not follow it.
+  Steps larger than [EKF2_GPS_OFF_MAX](../advanced_config/parameter_reference.md#EKF2_GPS_OFF_MAX) are left to the normal reset.
+- **Accuracy hold:** While the reported accuracy is worse than [EKF2_GPS_EPH_MAX](../advanced_config/parameter_reference.md#EKF2_GPS_EPH_MAX) or [EKF2_GPS_EPV_MAX](../advanced_config/parameter_reference.md#EKF2_GPS_EPV_MAX), GNSS position or height fusion is stopped, while GNSS velocity is still fused.
+  When the accuracy recovers, fusion resumes with an offset that keeps the estimate where it is.
+  [EKF2_GPS_HOLDMAX](../advanced_config/parameter_reference.md#EKF2_GPS_HOLDMAX) limits the total time held.
+- **Drain:** [EKF2_GPS_OFFRATE](../advanced_config/parameter_reference.md#EKF2_GPS_OFFRATE) reduces the offsets at a fixed rate while the solution is accurate, so the estimate returns to the receiver's solution slowly instead of in a step.
+  At 0 (default) the offsets are kept, which gives the fewest movements but keeps any error the estimate had when the offset was set.
+
+Offsets are cleared when GNSS is lost, the receiver changes or the vehicle lands, and are logged in `estimator_gnss_pos_offset`.
+
+Only steps larger than [EKF2_GPS_P_NOISE](../advanced_config/parameter_reference.md#EKF2_GPS_P_NOISE) × [EKF2_GPS_P_GATE](../advanced_config/parameter_reference.md#EKF2_GPS_P_GATE) are compensated, as smaller steps pass the innovation gate.
+For an RTK receiver, a starting point is `EKF2_GPS_P_NOISE` 0.1 m, `EKF2_GPS_EPH_MAX` 0.1 m and `EKF2_GPS_EPV_MAX` 0.15 m.
+
 #### Ground Position Lock
 
 When a vehicle equipped with dead-reckoning sensors (e.g. airspeed for fixed-wing, or optical flow) is sitting on the ground before takeoff, those sensors provide little to no aiding — airspeed and optical flow measurements are unreliable at rest. In this case, the EKF relies on _constant position fusion_ (fusing a synthetic position measurement at the last known position) to prevent the estimate from drifting. However, this is only active when the vehicle is detected as stationary, so handling the vehicle or starting the engine can interrupt it.
