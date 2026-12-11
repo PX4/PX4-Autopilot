@@ -438,7 +438,7 @@ void MulticopterPositionControl::Run()
 						  && !_trajectory_setpoint_sub.updated();
 
 		if (_goto_control.checkForSetpoint(vehicle_local_position.timestamp_sample, goto_setpoint_enable)) {
-			_goto_control.update(dt, states.position, states.velocity, states.acceleration, states.yaw);
+			_goto_control.update(dt, states.position, states.velocity, states.yaw);
 		}
 
 		_trajectory_setpoint_sub.update(&_setpoint);
@@ -514,9 +514,10 @@ void MulticopterPositionControl::Run()
 				_control.setHoverThrust(_param_mpc_thr_hover.get());
 			}
 
-			// make sure takeoff ramp is not amended by acceleration feed-forward
-			if (_takeoff.getTakeoffState() == TakeoffState::rampup && PX4_ISFINITE(_setpoint.velocity[2])) {
-				_setpoint.acceleration[2] = NAN;
+			// Fade in the vertical acceleration feed-forward with the takeoff ramp, so it doesn't amend the
+			// start of the thrust ramp and isn't applied as a step when the ramp ends
+			if (PX4_ISFINITE(_setpoint.velocity[2])) {
+				_setpoint.acceleration[2] *= _takeoff.getRampProgress();
 			}
 
 			if (not_taken_off || flying_but_ground_contact) {

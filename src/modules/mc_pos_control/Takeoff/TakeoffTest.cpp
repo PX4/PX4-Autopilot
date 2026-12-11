@@ -62,18 +62,40 @@ TEST(TakeoffTest, RegularTakeoffRamp)
 	EXPECT_EQ(takeoff.getTakeoffState(), TakeoffState::ready_for_takeoff);
 
 	// armed, not landed, want takeoff
+	EXPECT_FLOAT_EQ(takeoff.getRampProgress(), 0.f);
 	takeoff.updateTakeoffState(true, false, true, 1.f, false, 3_s);
 	EXPECT_EQ(takeoff.getTakeoffState(), TakeoffState::rampup);
+	EXPECT_FLOAT_EQ(takeoff.getRampProgress(), 0.f);
 
 	// armed, not landed, want takeoff, ramping up
 	takeoff.updateTakeoffState(true, false, true, 1.f, false, 4_s);
 	EXPECT_FLOAT_EQ(takeoff.updateRamp(.5f, 1.5f), 0.f);
+	EXPECT_FLOAT_EQ(takeoff.getRampProgress(), .25f);
 	EXPECT_FLOAT_EQ(takeoff.updateRamp(.5f, 1.5f), .5f);
+	EXPECT_FLOAT_EQ(takeoff.getRampProgress(), .5f);
 	EXPECT_FLOAT_EQ(takeoff.updateRamp(.5f, 1.5f), 1.f);
 	EXPECT_FLOAT_EQ(takeoff.updateRamp(.5f, 1.5f), 1.5f);
+	EXPECT_FLOAT_EQ(takeoff.getRampProgress(), 1.f);
 	EXPECT_FLOAT_EQ(takeoff.updateRamp(.5f, 1.5f), 1.5f);
 
 	// armed, not landed, want takeoff, rampup time passed
 	takeoff.updateTakeoffState(true, false, true, 1.f, false, 6500_ms);
 	EXPECT_EQ(takeoff.getTakeoffState(), TakeoffState::flight);
+	EXPECT_FLOAT_EQ(takeoff.getRampProgress(), 1.f);
+}
+
+TEST(TakeoffTest, SkippedTakeoffHasCompletedRamp)
+{
+	TakeoffHandling takeoff;
+	EXPECT_FLOAT_EQ(takeoff.getRampProgress(), 0.f);
+
+	// armed, not landed, skip takeoff e.g. when switching into an altitude controlled mode in the air
+	takeoff.updateTakeoffState(true, false, false, 1.f, true, 0);
+	EXPECT_EQ(takeoff.getTakeoffState(), TakeoffState::flight);
+	EXPECT_FLOAT_EQ(takeoff.getRampProgress(), 1.f);
+
+	// disarmed again, the next takeoff starts with a new ramp
+	takeoff.updateTakeoffState(false, true, false, 1.f, false, 1_s);
+	EXPECT_EQ(takeoff.getTakeoffState(), TakeoffState::disarmed);
+	EXPECT_FLOAT_EQ(takeoff.getRampProgress(), 0.f);
 }

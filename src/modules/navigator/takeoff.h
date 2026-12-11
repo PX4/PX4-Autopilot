@@ -67,6 +67,10 @@ private:
 	} _fw_takeoff_state;
 
 	void set_takeoff_position();
+
+	/** Whether the takeoff command came with a position to go to after the climb */
+	bool hasLoiterPosition() const;
+
 	matrix::Vector2d _loiter_position_lat_lon{static_cast<double>(NAN), static_cast<double>(NAN)};
 	float _loiter_altitude_msl{NAN};
 	float _hold_course{NAN};	///< [rad] course to hold after the climbout instead of loitering, NaN = loiter

@@ -154,17 +154,6 @@ void FlightTask::_evaluateVehicleLocalPosition()
 			_velocity(2) = _sub_vehicle_local_position.get().vz;
 		}
 
-		// acceleration is calculated as the velocity derivative in EKF2,
-		// if velocity is available acceleration values are available
-		if (_sub_vehicle_local_position.get().v_xy_valid) {
-			_acceleration(0) = _sub_vehicle_local_position.get().ax;
-			_acceleration(1) = _sub_vehicle_local_position.get().ay;
-		}
-
-		if (_sub_vehicle_local_position.get().v_z_valid) {
-			_acceleration(2) = _sub_vehicle_local_position.get().az;
-		}
-
 		// distance to bottom
 		if (_sub_vehicle_local_position.get().dist_bottom_valid
 		    && PX4_ISFINITE(_sub_vehicle_local_position.get().dist_bottom)) {
@@ -214,6 +203,17 @@ void FlightTask::_evaluateDistanceToGround()
 	} else {
 		_dist_to_ground = -_position(2);
 
+	}
+}
+
+void FlightTask::_fillUnknownSetpoints(matrix::Vector3f &acceleration, matrix::Vector3f &velocity, matrix::Vector3f &position) const
+{
+	for (int i = 0; i < 3; i++) {
+		if (!PX4_ISFINITE(acceleration(i))) { acceleration(i) = 0.f; }
+
+		if (!PX4_ISFINITE(velocity(i))) { velocity(i) = _velocity(i); }
+
+		if (!PX4_ISFINITE(position(i))) { position(i) = _position(i); }
 	}
 }
 
