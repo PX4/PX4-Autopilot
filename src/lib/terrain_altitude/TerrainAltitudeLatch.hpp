@@ -36,7 +36,7 @@
  * @file TerrainAltitudeLatch.hpp
  *
  * Terrain altitude below the vehicle, kept at its last valid value when the estimate is lost,
- * and the AMSL altitude of terrain-relative position setpoints (agl_alt) it gives.
+ * and the AMSL altitude of terrain-relative position setpoints (alt_agl) it gives.
  */
 
 #pragma once
@@ -77,13 +77,13 @@ public:
 	bool isLatched() const { return !_valid && PX4_ISFINITE(_terrain_alt); }
 
 	/**
-	 * @return [m AMSL] Altitude setpoint: the terrain altitude plus agl_alt for a valid terrain-relative setpoint,
+	 * @return [m AMSL] Altitude setpoint: the terrain altitude plus alt_agl for a valid terrain-relative setpoint,
 	 *         else (or without any terrain estimate yet) alt
 	 */
 	float setpointAltitude(const position_setpoint_s &setpoint) const
 	{
-		if (setpoint.valid && PX4_ISFINITE(setpoint.agl_alt) && PX4_ISFINITE(_terrain_alt)) {
-			return _terrain_alt + setpoint.agl_alt;
+		if (setpoint.valid && PX4_ISFINITE(setpoint.alt_agl) && PX4_ISFINITE(_terrain_alt)) {
+			return _terrain_alt + setpoint.alt_agl;
 		}
 
 		return setpoint.alt;

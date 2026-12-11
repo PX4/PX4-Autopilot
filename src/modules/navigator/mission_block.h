@@ -58,12 +58,12 @@
 /**
  * Set the AMSL altitude of a setpoint, which is then not terrain-relative anymore
  *
- * Use it instead of setting alt directly: a finite agl_alt has precedence over alt.
+ * Use it instead of setting alt directly: a finite alt_agl has precedence over alt.
  */
 inline void set_setpoint_altitude_amsl(position_setpoint_s &setpoint, float altitude_amsl)
 {
 	setpoint.alt = altitude_amsl;
-	setpoint.agl_alt = NAN;
+	setpoint.alt_agl = NAN;
 }
 
 // cosine of maximal course error to exit loiter if exit course is enforced (fixed-wing only)
@@ -255,7 +255,7 @@ protected:
 	/**
 	 * [m AMSL] Altitude of a setpoint, for items that need an AMSL altitude
 	 *
-	 * For a terrain-relative setpoint, alt is a stale estimate: use the terrain below the vehicle now plus agl_alt,
+	 * For a terrain-relative setpoint, alt is a stale estimate: use the terrain below the vehicle now plus alt_agl,
 	 * or the vehicle altitude without a terrain estimate.
 	 */
 	float get_setpoint_altitude_amsl(const position_setpoint_s &setpoint) const;

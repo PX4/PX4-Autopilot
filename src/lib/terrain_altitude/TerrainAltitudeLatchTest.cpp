@@ -47,12 +47,12 @@ static vehicle_local_position_s localPosition(bool dist_bottom_valid, float dist
 	return local_pos;
 }
 
-static position_setpoint_s setpoint(float alt, float agl_alt)
+static position_setpoint_s setpoint(float alt, float alt_agl)
 {
 	position_setpoint_s sp{};
 	sp.valid = true;
 	sp.alt = alt;
-	sp.agl_alt = agl_alt;
+	sp.alt_agl = alt_agl;
 	return sp;
 }
 
@@ -117,7 +117,7 @@ TEST(TerrainAltitudeLatchTest, ConvertTriplet)
 	EXPECT_FLOAT_EQ(triplet.previous.alt, 500.f);
 	EXPECT_FLOAT_EQ(triplet.current.alt, 460.f);
 	EXPECT_FLOAT_EQ(triplet.next.alt, 470.f);
-	EXPECT_FLOAT_EQ(triplet.current.agl_alt, 30.f);
+	EXPECT_FLOAT_EQ(triplet.current.alt_agl, 30.f);
 }
 
 TEST(TerrainAltitudeLatchTest, InvalidSetpointNotConverted)
@@ -125,7 +125,7 @@ TEST(TerrainAltitudeLatchTest, InvalidSetpointNotConverted)
 	TerrainAltitudeLatch latch;
 	latch.update(localPosition(true, 20.f));
 
-	// a zero-initialized setpoint has a finite agl_alt of 0, it must not become a setpoint on the terrain
+	// a zero-initialized setpoint has a finite alt_agl of 0, it must not become a setpoint on the terrain
 	position_setpoint_s sp{};
 	sp.alt = 480.f;
 	EXPECT_FLOAT_EQ(latch.setpointAltitude(sp), 480.f);
