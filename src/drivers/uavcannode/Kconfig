@@ -94,4 +94,10 @@ if DRIVERS_UAVCANNODE
         bool "Include static temperature"
         default n
 
+    config UAVCANNODE_TUNNEL
+        bool "Include DroneCAN tunnel output"
+        default n
+        ---help---
+            Sends dronecan_tunnel_tx (e.g. raw GNSS receiver output) as uavcan.tunnel.Broadcast.
+
 endif #DRIVERS_UAVCANNODE

@@ -68,6 +68,7 @@ set(msg_files
 	DistanceSensor.msg
 	DistanceSensorModeChangeRequest.msg
 	DronecanNodeStatus.msg
+	DronecanTunnel.msg
 	Ekf2Timestamps.msg
 	EscEepromRead.msg
 	EscEepromWrite.msg

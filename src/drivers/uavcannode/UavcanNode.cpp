@@ -100,6 +100,10 @@ extern "C" __attribute__((weak)) const char *board_get_uavcan_hw_name(void)
 #include "Publishers/SafetyButton.hpp"
 #endif // CONFIG_UAVCANNODE_SAFETY_BUTTON
 
+#if defined(CONFIG_UAVCANNODE_TUNNEL)
+#include "Publishers/TunnelBroadcast.hpp"
+#endif // CONFIG_UAVCANNODE_TUNNEL
+
 #if defined(CONFIG_UAVCANNODE_STATIC_PRESSURE)
 #include "Publishers/StaticPressure.hpp"
 #endif // CONFIG_UAVCANNODE_STATIC_PRESSURE
@@ -575,6 +579,11 @@ int UavcanNode::init(uavcan::NodeID node_id, UAVCAN_DRIVER::BusEvent &bus_events
 
 #endif // CONFIG_UAVCANNODE_STATIC_TEMPERATURE
 
+#if defined(CONFIG_UAVCANNODE_TUNNEL)
+	// sends only what a driver puts in the tunnel
+	_publisher_list.add(new TunnelBroadcast(_node));
+#endif // CONFIG_UAVCANNODE_TUNNEL
+
 #if defined(CONFIG_UAVCANNODE_ARMING_STATUS)
 	_subscriber_list.add(new ArmingStatus(_node));
 #endif // CONFIG_UAVCANNODE_ARMING_STATUS
@@ -880,6 +889,7 @@ void UavcanNode::PrintInfo()
 	struct IfaceStatus {
 		uint64_t hw_errors;
 		uavcan::CanIfacePerfCounters perf;
+		uavcan::CanTxQueuePerfCounters txq;
 	};
 
 	pthread_mutex_lock(&_node_mutex);
@@ -915,6 +925,7 @@ void UavcanNode::PrintInfo()
 	for (unsigned i = 0; i < num_ifaces; i++) {
 		ifaces[i].hw_errors = _node.getDispatcher().getCanIOManager().getCanDriver().getIface(i)->getErrorCount();
 		ifaces[i].perf = _node.getDispatcher().getCanIOManager().getIfacePerfCounters(i);
+		ifaces[i].txq = _node.getDispatcher().getCanIOManager().getTxQueuePerfCounters(i);
 	}
 
 	pthread_mutex_unlock(&_node_mutex);
@@ -963,6 +974,9 @@ void UavcanNode::PrintInfo()
 		printf("\tIO errors: %llu\n", ifaces[i].perf.errors);
 		printf("\tRX frames: %llu\n", ifaces[i].perf.frames_rx);
 		printf("\tTX frames: %llu\n", ifaces[i].perf.frames_tx);
+		printf("\tTX queue peak: %u/%u blocks\n", (unsigned)ifaces[i].txq.peak_used_blocks, (unsigned)ifaces[i].txq.block_limit);
+		printf("\tTX rejected:   %lu frames (%lu expired, %lu no memory)\n", (unsigned long)ifaces[i].txq.rejected_frames,
+		       (unsigned long)ifaces[i].txq.expired_frames, (unsigned long)ifaces[i].txq.out_of_memory_frames);
 	}
 
 	// The publishers and subscribers print their topics and their own counters, nothing libuavcan holds, and the
