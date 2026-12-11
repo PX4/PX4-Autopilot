@@ -163,6 +163,7 @@ void LoggedTopics::add_default_topics()
 	add_topic("vehicle_status");
 	add_topic("vtx");
 	add_optional_topic("vtol_vehicle_status", 200);
+	add_topic("wheel_encoders", 10);
 	add_topic("wind", 1000);
 	add_topic("fixed_wing_lateral_setpoint");
 	add_topic("fixed_wing_longitudinal_setpoint");

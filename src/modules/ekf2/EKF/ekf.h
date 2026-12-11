@@ -455,6 +455,10 @@ public:
 	const auto &aid_src_ranging_beacon() const { return _aid_src_ranging_beacon; }
 #endif // CONFIG_EKF2_RANGING_BEACON
 
+#if defined(CONFIG_EKF2_WHEEL_ENCODERS)
+	const auto &aid_src_wheel_encoders() const { return _aid_src_wheel_encoders; }
+#endif // CONFIG_EKF2_WHEEL_ENCODERS
+
 	bool resetGlobalPosToExternalObservation(double latitude, double longitude, float altitude, float eph, float epv,
 			uint64_t timestamp_observation);
 
@@ -550,6 +554,8 @@ private:
 	uint64_t _time_last_hor_vel_fuse{0};	///< time the last fusion of horizontal velocity measurements was performed (uSec)
 	uint64_t _time_last_ver_vel_fuse{0};	///< time the last fusion of verticalvelocity measurements was performed (uSec)
 	uint64_t _time_last_heading_fuse{0};
+	uint64_t _time_last_wheel_ready{0};	///< time the last wheel encoder measurement was ready (uSec)
+	uint64_t _time_last_heading_fusion_start{0};	///< start of the current uninterrupted period of heading observation fusion, while yaw was set manually (uSec)
 	uint64_t _time_last_terrain_fuse{0};
 
 	LatLonAlt _last_known_gpos{};
@@ -638,6 +644,10 @@ private:
 #if defined(CONFIG_EKF2_RANGING_BEACON)
 	estimator_aid_source1d_s _aid_src_ranging_beacon {};
 #endif // CONFIG_EKF2_RANGING_BEACON
+
+#if defined(CONFIG_EKF2_WHEEL_ENCODERS)
+	estimator_aid_source2d_s _aid_src_wheel_encoders {};
+#endif // CONFIG_EKF2_WHEEL_ENCODERS
 
 #if defined(CONFIG_EKF2_GRAVITY_FUSION)
 	estimator_aid_source3d_s _aid_src_gravity {};
@@ -771,6 +781,7 @@ private:
 #endif // CONFIG_EKF2_DRAG_FUSION
 
 	void resetVelocityTo(const Vector3f &vel, const Vector3f &new_vel_var);
+	void resetVelocityTo2D(const Vector2f &vel, const Vector2f &new_vel_var);
 
 	void resetHorizontalVelocityTo(const Vector2f &new_horz_vel, const Vector2f &new_horz_vel_var);
 	void resetHorizontalVelocityTo(const Vector2f &new_horz_vel, float vel_var) { resetHorizontalVelocityTo(new_horz_vel, Vector2f(vel_var, vel_var)); }
@@ -973,6 +984,13 @@ private:
 	void fuseRangingBeacon(const rangingBeaconSample &sample);
 	void stopRangingBeaconFusion();
 #endif // CONFIG_EKF2_RANGING_BEACON
+
+#if defined(CONFIG_EKF2_WHEEL_ENCODERS)
+	void controlWheelEncoderFusion(const imuSample &imu_delayed);
+	void fuseWheelEncoders(const wheelEncoderSample &sample, const imuSample &imu_delayed, const bool force_reset);
+	void stopWheelEncoderFusion();
+	void resetVelocityToWheelEnc(estimator_aid_source2d_s &aid_src);
+#endif // CONFIG_EKF2_WHEEL_ENCODERS
 
 #if defined(CONFIG_EKF2_MAGNETOMETER)
 	// control fusion of magnetometer observations
