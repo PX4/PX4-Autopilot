@@ -265,7 +265,10 @@ PrecLand::updateParams()
 void
 PrecLand::run_state_start()
 {
-	if (target_seen() || at_land_point()) {
+	if (target_seen()) {
+		switch_to_state(PrecLandState::HorizontalApproach);
+
+	} else if (at_land_point()) {
 		switch_to_state(PrecLandState::DescendWithoutTarget);
 
 	} else {
@@ -282,10 +285,6 @@ PrecLand::run_state_descend_without_target()
 
 	if (target_seen()) {
 		switch_to_state(PrecLandState::HorizontalApproach);
-
-	} else if (target_seen()) {
-		_aim_xy = target_xy();
-		land_at(target_xy(), true);
 
 	} else if (search_enabled() && at_or_below_search_alt) {
 		switch_to_state(PrecLandState::Search);
