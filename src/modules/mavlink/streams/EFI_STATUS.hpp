@@ -34,6 +34,7 @@
 #ifndef EFI_STATUS_HPP
 #define EFI_STATUS_HPP
 
+#include <lib/atmosphere/atmosphere.h>
 #include <uORB/topics/internal_combustion_engine_status.h>
 
 class MavlinkStreamEfiStatus : public MavlinkStream
@@ -75,12 +76,17 @@ private:
 			msg.spark_dwell_time = internal_combustion_engine_status.spark_dwell_time_ms;
 			msg.barometric_pressure = internal_combustion_engine_status.atmospheric_pressure_kpa;
 			msg.intake_manifold_pressure = internal_combustion_engine_status.intake_manifold_pressure_kpa;
-			msg.intake_manifold_temperature = internal_combustion_engine_status.intake_manifold_temperature;
 
-			msg.cylinder_head_temperature = internal_combustion_engine_status.cylinder_head_temperature;
+			// internal_combustion_engine_status temperatures are in Kelvin, EFI_STATUS temperatures in degrees Celsius
+			msg.intake_manifold_temperature = internal_combustion_engine_status.intake_manifold_temperature
+							  + atmosphere::kAbsoluteNullCelsius;
+			msg.cylinder_head_temperature = internal_combustion_engine_status.cylinder_head_temperature
+							+ atmosphere::kAbsoluteNullCelsius;
+			msg.exhaust_gas_temperature = internal_combustion_engine_status.exhaust_gas_temperature
+						      + atmosphere::kAbsoluteNullCelsius;
+
 			msg.ignition_timing = internal_combustion_engine_status.ignition_timing_deg;
 			msg.injection_time = internal_combustion_engine_status.injection_time_ms;
-			msg.exhaust_gas_temperature = internal_combustion_engine_status.exhaust_gas_temperature;
 			msg.throttle_out = internal_combustion_engine_status.throttle_position_percent;
 			msg.pt_compensation = internal_combustion_engine_status.lambda_coefficient;
 
