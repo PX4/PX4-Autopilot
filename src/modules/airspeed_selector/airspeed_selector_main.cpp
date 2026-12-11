@@ -441,7 +441,7 @@ AirspeedModule::Run()
 
 		_flight_phase_estimation_sub.update();
 		const bool level_flight = _flight_phase_estimation_sub.get().flight_phase == flight_phase_estimation_s::FLIGHT_PHASE_LEVEL
-					  && _time_now_usec < _flight_phase_estimation_sub.get().timestamp + 1_s;
+					  && _time_now_usec < _flight_phase_estimation_sub.get().timestamp + 2_s;
 
 		const bool tecs_running = _time_now_usec < _tecs_status.timestamp + 500_ms;
 		input_data.tecs_throttle_integ = tecs_running ? _tecs_status.throttle_integ : NAN;
@@ -940,7 +940,7 @@ float AirspeedModule::get_synthetic_airspeed(float throttle)
 	flight_phase_estimation_s flight_phase_estimation = _flight_phase_estimation_sub.get();
 
 	if (flight_phase_estimation.flight_phase != flight_phase_estimation_s::FLIGHT_PHASE_LEVEL
-	    || _time_now_usec - flight_phase_estimation.timestamp > 1_s) {
+	    || _time_now_usec - flight_phase_estimation.timestamp > 2_s) {
 		synthetic_airspeed = _param_fw_airspd_trim.get();
 
 	} else if (throttle < _param_fw_thr_trim.get() && _param_fw_thr_aspd_min.get() > 0.f) {
