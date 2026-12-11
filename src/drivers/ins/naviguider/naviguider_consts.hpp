@@ -31,6 +31,10 @@
  *
  ****************************************************************************/
 
+#pragma once
+
+#include <cstdint>
+
 // Raw FIFO payload layouts (must match device FIFO packing)
 #ifndef DRV_INS_DEVTYPE_NAVIGUIDER
 # define DRV_INS_DEVTYPE_NAVIGUIDER 0xF0

@@ -31,6 +31,10 @@
  *
  ****************************************************************************/
 
+#pragma once
+
+#include <cstdint>
+
 // Raw FIFO payload layouts (must match device FIFO packing)
 
 #pragma pack(push, 1)
