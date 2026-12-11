@@ -27,11 +27,11 @@ if version_file is not None:
 
 
 def save_compressed(filename):
-    #create lzma compressed version
-    xz_filename=filename+'.xz'
-    with lzma.open(xz_filename, 'wt', preset=9) as f:
-        with open(filename, 'r') as content_file:
-            f.write(content_file.read())
+    # the .xz file is stored in flash: minify the JSON and compress as much as possible
+    with open(filename, 'r') as content_file:
+        data = json.load(content_file)
+    with lzma.open(filename + '.xz', 'wt', preset=9 | lzma.PRESET_EXTREME) as f:
+        json.dump(data, f, separators=(',', ':'))
 
 component_general = {}
 component_general['version'] = 1
