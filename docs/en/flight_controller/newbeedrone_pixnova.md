@@ -14,7 +14,8 @@ Contact the [manufacturer](https://newbeedrone.com/) for hardware support or com
 
 The [NewBeeDrone PixNova](https://newbeedrone.com/collections/all/products/newbeedrone-pixnova-v6x-standard-kit) is a flight controller based on the [FMUv6X](https://github.com/pixhawk/Pixhawk-Standards/blob/master/DS-012%20Pixhawk%20Autopilot%20v6X%20Standard.pdf) standard.
 It uses an STM32H753 main processor, a separate STM32F103 I/O processor, three IMUs, and a 100Mbps Ethernet port.
-This page covers Rev B (PX4 hardware type `PixNova001`), which ships with PX4 firmware installed.
+This page covers Rev B, the only production revision, which ships with PX4 firmware installed.
+On Rev B, `ver hw` in the [PX4 System Console](../debug/system_console.md) reports `HW FMUM ID: 0x001`.
 The I/O baseboard provides connectors for peripherals such as GPS receivers, telemetry radios, and actuators.
 
 ![NewBeeDrone PixNova flight controller](../../assets/flight_controller/newbeedrone_pixnova/pixnova_product.jpg)
