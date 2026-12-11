@@ -127,7 +127,7 @@ void FlightTask::_evaluateVehicleLocalPosition()
 	_dist_to_bottom = NAN;
 
 	// Only use vehicle-local-position topic fields if the topic is received within a certain timestamp
-	if ((_time_stamp_current - _sub_vehicle_local_position.get().timestamp) < _timeout) {
+	if (_time_stamp_current < _sub_vehicle_local_position.get().timestamp + _timeout) {
 
 		// yaw
 		_yaw = _sub_vehicle_local_position.get().heading;
@@ -191,7 +191,7 @@ void FlightTask::_evaluateVehicleLocalPositionSetpoint()
 
 	// Only use data that is received within a certain timestamp
 	if (_vehicle_local_position_setpoint_sub.copy(&vehicle_local_position_setpoint)
-	    && (_time_stamp_current - vehicle_local_position_setpoint.timestamp) < _timeout) {
+	    && _time_stamp_current < vehicle_local_position_setpoint.timestamp + _timeout) {
 		// Inform about the input and output of the velocity controller
 		// This is used to properly initialize the velocity setpoint when onpening the position loop (position unlock)
 		_velocity_setpoint_feedback = matrix::Vector3f(vehicle_local_position_setpoint.vx, vehicle_local_position_setpoint.vy,
