@@ -437,7 +437,7 @@ FailsafeBase::ActionOptions Failsafe::fromTrafficConflictAction(uint8_t traffic_
 	// Starts at once, even during another failsafe's Hold delay, and the pilot takes over by switching mode or with the sticks
 	ActionOptions options{};
 	options.allow_user_takeover = UserTakeoverAllowed::Always;
-	options.clear_condition = ClearCondition::OnModeChangeOrDisarm;
+	options.clear_condition = ClearCondition::OnModeChangeOrDisarmOnceStarted;
 	options.cause = Cause::TrafficConflict;
 	options.can_be_deferred = false;
 	options.can_be_delayed = false;

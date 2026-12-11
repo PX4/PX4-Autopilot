@@ -86,6 +86,15 @@ uint8_t FailsafeBase::update(const hrt_abstime &time_us, const State &state, boo
 	SelectedActionState action_state{};
 	getSelectedAction(state, status_flags, user_intended_mode_updated, rc_sticks_takeover_request, action_state);
 
+	if (action_state.started_request != Action::None) {
+		for (ActionOptions &action : _actions) {
+			if (action.valid() && action.clear_condition == ClearCondition::OnModeChangeOrDisarmOnceStarted
+			    && action.action == action_state.started_request) {
+				action.clear_condition = ClearCondition::OnModeChangeOrDisarm;
+			}
+		}
+	}
+
 	updateStartDelay(time_us - _last_update, action_state.delayed_action != Action::None);
 	updateFailsafeDeferState(time_us, action_state.failsafe_deferred);
 
@@ -409,7 +418,9 @@ void FailsafeBase::removeAction(ActionOptions &action) const
 	const bool remove_during_delay = action.clear_during_delay && _current_delay > 0
 					 && _selected_action <= Action::Hold;
 
-	if (action.clear_condition == ClearCondition::WhenConditionClears || remove_while_deferring || remove_during_delay) {
+	if (action.clear_condition == ClearCondition::WhenConditionClears
+	    || action.clear_condition == ClearCondition::OnModeChangeOrDisarmOnceStarted
+	    || remove_while_deferring || remove_during_delay) {
 		// Remove action
 		PX4_DEBUG("Caller %i: state changed to valid, removing action", action.id);
 		action.setInvalid();
@@ -504,6 +515,9 @@ void FailsafeBase::getSelectedAction(const State &state, const failsafe_flags_s 
 		returned_state.action = Action::None;
 		return;
 	}
+
+	// A fallback can start the winning request in a different mode (e.g. Return without home lands).
+	const Action winning_request = selected_action;
 
 	// Check if we should enter delayed Hold
 	const bool action_can_be_delayed = selected_action != Action::None &&
@@ -671,6 +685,10 @@ void FailsafeBase::getSelectedAction(const State &state, const failsafe_flags_s 
 			selected_action = Action::Warn;
 			returned_state.delayed_action = Action::None;
 		}
+	}
+
+	if (selected_action >= Action::Hold && returned_state.delayed_action == Action::None && !returned_state.user_takeover) {
+		returned_state.started_request = winning_request;
 	}
 }
 

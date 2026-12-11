@@ -207,6 +207,8 @@ Please continue reading for [upgrade instructions](#upgrade-guide).
   They are ranked with the other failsafes (the more severe action is taken), fall back like other failsafe actions when they cannot run (a Return without a home position lands), and are reported as a traffic conflict failsafe, with the failsafe tune, `MAV_STATE_CRITICAL` in the heartbeat and the Remote ID emergency status.
   As before, DAA requests an action when the conflict level rises and the action is more severe than the current mode, and the pilot can take over by switching mode.
   DAA now also requests it when only the mode the pilot selected is less severe, so commander can rank it against a running failsafe.
+  A DAA request held back by a more severe failsafe expires if the conflict level changes or navigator withdraws the request before the action starts.
+  Once a DAA action starts, it continues after the traffic clears.
   Failsafe checks that depend on the mode use the mode the pilot selected.
   For example, a data link loss during a DAA Land is no longer ignored.
 

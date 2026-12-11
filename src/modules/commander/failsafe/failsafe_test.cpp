@@ -1636,6 +1636,8 @@ public:
 	{
 		param_reset(param_handle(px4::params::GF_ACTION));
 		param_reset(param_handle(px4::params::COM_TRAFF_AVOID));
+		param_reset(param_handle(px4::params::COM_POS_LOW_ACT));
+		param_reset(param_handle(px4::params::COM_GNSSLOSS_ACT));
 	}
 
 	void request(uint8_t level, uint8_t action)
@@ -1783,6 +1785,76 @@ TEST_F(TrafficConflictFailsafeTest, ATrafficReturnDoesNotStopAGeofenceLanding)
 	EXPECT_EQ(update(failsafe), Action::Land);
 }
 
+// A DAA Return is pending while low position accuracy causes a Land in Mission.
+TEST_F(TrafficConflictFailsafeTest, PendingReturnExpiresWhenTrafficClearsBeforePositionRecovers)
+{
+	const int32_t pos_low_land = 5;
+	param_set(param_handle(px4::params::COM_POS_LOW_ACT), &pos_low_land);
+	Failsafe failsafe(nullptr);
+	_flags.position_accuracy_low = true;
+	ASSERT_EQ(update(failsafe), Action::Land);
+
+	request(kHighConflict, detect_and_avoid_most_urgent_s::ACTION_RETURN);
+	ASSERT_EQ(update(failsafe), Action::Land);
+	request(kNoConflict, detect_and_avoid_most_urgent_s::ACTION_NONE);
+	ASSERT_EQ(update(failsafe), Action::Land);
+
+	_flags.position_accuracy_low = false;
+	EXPECT_EQ(update(failsafe), Action::None);
+}
+
+TEST_F(TrafficConflictFailsafeTest, PendingReturnStartsWhenPositionRecoversAndStaysAfterTrafficClears)
+{
+	const int32_t pos_low_land = 5;
+	param_set(param_handle(px4::params::COM_POS_LOW_ACT), &pos_low_land);
+	Failsafe failsafe(nullptr);
+	_flags.position_accuracy_low = true;
+	ASSERT_EQ(update(failsafe), Action::Land);
+
+	request(kHighConflict, detect_and_avoid_most_urgent_s::ACTION_RETURN);
+	ASSERT_EQ(update(failsafe), Action::Land);
+	_flags.position_accuracy_low = false;
+	ASSERT_EQ(update(failsafe), Action::RTL);
+
+	request(kNoConflict, detect_and_avoid_most_urgent_s::ACTION_NONE);
+	EXPECT_EQ(update(failsafe), Action::RTL);
+	EXPECT_EQ(update(failsafe, true), Action::None);
+}
+
+TEST_F(TrafficConflictFailsafeTest, PendingHoldExpiresDuringTheDelayOfAGnssLossLand)
+{
+	const int32_t gnss_loss_land = 2;
+	param_set(param_handle(px4::params::COM_GNSSLOSS_ACT), &gnss_loss_land);
+	Failsafe failsafe(nullptr);
+	_flags.gnss_lost = true;
+	ASSERT_EQ(update(failsafe), Action::Hold); // COM_FAIL_ACT_T delay before Land
+
+	request(kHighConflict, detect_and_avoid_most_urgent_s::ACTION_HOLD);
+	ASSERT_EQ(update(failsafe), Action::Hold);
+	request(kNoConflict, detect_and_avoid_most_urgent_s::ACTION_NONE);
+	ASSERT_EQ(update(failsafe), Action::Hold);
+
+	_flags.gnss_lost = false; // GNSS recovered during the delay
+	EXPECT_EQ(update(failsafe), Action::None);
+}
+
+TEST_F(TrafficConflictFailsafeTest, EqualTrafficReturnStaysAfterBothConditionsClear)
+{
+	const int32_t pos_low_return = 3;
+	param_set(param_handle(px4::params::COM_POS_LOW_ACT), &pos_low_return);
+	Failsafe failsafe(nullptr);
+	_flags.position_accuracy_low = true;
+	ASSERT_EQ(update(failsafe), Action::RTL);
+
+	request(kHighConflict, detect_and_avoid_most_urgent_s::ACTION_RETURN);
+	ASSERT_EQ(update(failsafe), Action::RTL);
+	request(kNoConflict, detect_and_avoid_most_urgent_s::ACTION_NONE);
+	ASSERT_EQ(update(failsafe), Action::RTL);
+
+	_flags.position_accuracy_low = false;
+	EXPECT_EQ(update(failsafe), Action::RTL);
+}
+
 // WHAT: the more severe action wins: a traffic Land replaces a geofence Hold.
 TEST_F(TrafficConflictFailsafeTest, ATrafficLandingReplacesAGeofenceHold)
 {
@@ -1804,6 +1876,11 @@ TEST_F(TrafficConflictFailsafeTest, AReturnThatCannotRunLands)
 
 	request(kHighConflict, detect_and_avoid_most_urgent_s::ACTION_RETURN);
 	EXPECT_EQ(update(failsafe), Action::Land);
+
+	request(kNoConflict, detect_and_avoid_most_urgent_s::ACTION_NONE);
+	EXPECT_EQ(update(failsafe), Action::Land);
+	_flags.home_position_invalid = false;
+	EXPECT_EQ(update(failsafe), Action::RTL);
 }
 
 // WHY: the mode DAA switched to stayed after the conflict ended, until the pilot switched mode.

@@ -71,6 +71,7 @@ public:
 
 	enum class ClearCondition : uint8_t {
 		WhenConditionClears,  ///< Disable action when condition that triggered it cleared
+		OnModeChangeOrDisarmOnceStarted, ///< Clear with the condition until selected, then use OnModeChangeOrDisarm
 		OnModeChangeOrDisarm, ///< Disable after condition cleared AND (mode switch OR disarm happens)
 		OnDisarm,             ///< Disable after condition cleared AND disarm happens
 		Never,                ///< Never clear the condition, require reboot to clear
@@ -208,6 +209,7 @@ protected:
 
 	struct SelectedActionState {
 		Action action{Action::None};
+		Action started_request{Action::None}; ///< Winning request that began executing, possibly through a fallback
 		Action delayed_action{Action::None};
 		Cause cause{Cause::Generic};
 		uint8_t updated_user_intended_mode{};

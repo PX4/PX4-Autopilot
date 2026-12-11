@@ -403,12 +403,15 @@ That means DAA does not request Hold, Return, or Land while the pilot flies the 
 - If the action cannot run, it falls back like any other failsafe action: for example, a Return without a home position lands.
 - The action starts at once, without a [COM_FAIL_ACT_T](../advanced_config/parameter_reference.md#COM_FAIL_ACT_T) Hold, also while a failsafe that is not more severe waits for that delay.
   The pilot can take over by switching mode, or with the sticks on a multicopter, except after `Terminate`.
-- The action ends with a mode switch or disarm, not when the conflict clears.
-  For example, DAA does not automatically resume the mission after a hold conflict is cleared.
+- A DAA request that a more severe failsafe holds back expires if the conflict level changes or navigator withdraws the request before the action starts.
+  For example, suppose low position accuracy triggers Land during a mission and DAA requests Return.
+  If the traffic clears first, the vehicle resumes the mission when position accuracy recovers.
+  If position accuracy recovers first, Return starts and continues after the traffic clears.
+- Once commander starts a DAA action, it keeps that action until a mode switch or disarm, even if the conflict clears.
+  Terminate remains active until reboot.
 - A mode switch while the conflict level holds is a takeover: the action comes back when a higher level requests an action, or when another failsafe starts and the DAA action is the more severe one.
-  Until the next mode switch, the more severe of the DAA actions requested so far runs: a higher level configured with a less severe action does not replace a lower level's action.
-- A requested action that a more severe failsafe outranks still runs when that failsafe ends without a mode switch, even if the conflict has cleared by then.
-  The DAA message names the requested action, the failsafe message names the action that runs.
+  If a higher conflict level requests a less severe action, commander continues the more severe DAA action already in progress.
+- The DAA message names the requested action even when a more severe failsafe is flying the vehicle.
 - While the action runs, the vehicle reports a failsafe like for any other failsafe action: failsafe tune and LED, `MAV_STATE_CRITICAL` in the heartbeat, and the Remote ID emergency status.
   A DAA Hold while the ground station link is lost flies to the last data link position if [NAV_LTR_LAST_DL](../advanced_config/parameter_reference.md#NAV_LTR_LAST_DL) is enabled.
 - Like any failsafe, the action keeps the mode the pilot selected.
