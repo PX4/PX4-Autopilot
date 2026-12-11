@@ -125,7 +125,8 @@ void MissionBase::updateMavlinkMission()
 
 	/* Relevant mission items updated externally*/
 	if (mission_data_changed) {
-		// A new mission or selection provides a cursor. A fence update cannot restart a finished mission.
+		// An upload or selection gives Mission an item to execute if its index is in range.
+		// The last index stays in range after completion, so a fence-only update must preserve the finished state.
 		_is_current_planned_mission_item_valid = _mission.current_seq >= 0 && _mission.current_seq < _mission.count;
 #if CONFIG_NAVIGATOR_FULL_MISSION_CACHE_SIZE > 0
 		// A replacement mission or an external sequence change invalidates the join and the flown jump edge.
@@ -146,18 +147,6 @@ void MissionBase::updateMavlinkMission()
 		// reset as when we update mission we don't want to proceed at previous index
 		_inactivation_index = -1;
 	}
-}
-
-bool MissionBase::missionItemsActive()
-{
-#if CONFIG_NAVIGATOR_FULL_MISSION_CACHE_SIZE > 0
-
-	if (_work_item_type == WorkItemType::WORK_ITEM_TYPE_WAIT_FOR_ROUTE) {
-		return false;
-	}
-
-#endif // CONFIG_NAVIGATOR_FULL_MISSION_CACHE_SIZE
-	return isActive();
 }
 
 void MissionBase::updateMissionInputs()
@@ -387,16 +376,8 @@ MissionBase::on_active()
 bool
 MissionBase::isLanding()
 {
-#if CONFIG_NAVIGATOR_FULL_MISSION_CACHE_SIZE > 0
-
-	// The cursor can be in the landing pattern while Mission is still holding outside it.
-	if (_work_item_type == WorkItemType::WORK_ITEM_TYPE_WAIT_FOR_ROUTE) {
-		return false;
-	}
-
-#endif // CONFIG_NAVIGATOR_FULL_MISSION_CACHE_SIZE
-
-	if (hasMissionLandStart() && (_mission.current_seq > _mission.land_start_index)
+	// The selected item can be in the landing pattern while the vehicle is still holding outside it.
+	if (!waitingForRoute() && hasMissionLandStart() && (_mission.current_seq > _mission.land_start_index)
 	    && (_mission.current_seq <= _mission.land_index)) {
 		static constexpr size_t max_num_next_items{1u};
 		int32_t next_mission_items_index[max_num_next_items];

@@ -130,15 +130,12 @@ Mission::on_active()
 	_land_detected_sub.update();
 	recheckAfterHomeUpdateOnGround();
 
-#if CONFIG_NAVIGATOR_FULL_MISSION_CACHE_SIZE > 0
-
-	if (_work_item_type == WorkItemType::WORK_ITEM_TYPE_WAIT_FOR_ROUTE) {
+	if (waitingForRoute()) {
 		retryRouteJoin();
-		return;
-	}
 
-#endif // CONFIG_NAVIGATOR_FULL_MISSION_CACHE_SIZE
-	MissionBase::on_active();
+	} else {
+		MissionBase::on_active();
+	}
 }
 
 void
@@ -180,8 +177,7 @@ Mission::set_current_mission_index(int32_t index, bool reset_jump_counters)
 #endif // CONFIG_NAVIGATOR_FULL_MISSION_CACHE_SIZE
 			resetMissionJumpCounter();
 
-			// A reset can bring a finished mission back to a resumable state (mirrors
-			// checkMissionRestart()'s use of the same assignment).
+			// Resetting the jump counters also lets the selected item run again after mission completion.
 			_is_current_planned_mission_item_valid = isMissionValid();
 
 			if (missionItemsActive()) {
