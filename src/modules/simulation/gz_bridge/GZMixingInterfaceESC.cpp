@@ -122,12 +122,16 @@ void GZMixingInterfaceESC::updateParams()
 	pthread_mutex_unlock(&_node_mutex);
 }
 
-float GZMixingInterfaceESC::motorCurrent(float speed, float min_speed, float max_speed, float motor_current_max)
+float GZMixingInterfaceESC::motorCurrent(float speed, float max_speed, float motor_current_max)
 {
-	// Momentum theory: the rotor power, and so the current at constant voltage, grows with the thrust to the power of
-	// 1.5, and the control allocation commands a thrust proportional to the motor output
-	const float u = math::interpolate(speed, min_speed, max_speed, 0.f, 1.f);
-	return motor_current_max * u * sqrtf(u);
+	// The gz motor model gives a thrust growing with the rotor speed squared and a drag torque proportional to the thrust,
+	// so the shaft power, and the current at constant voltage, grows with the rotor speed cubed
+	if (max_speed <= 0.f) {
+		return 0.f;
+	}
+
+	const float speed_ratio = math::constrain(speed / max_speed, 0.f, 1.f);
+	return motor_current_max * speed_ratio * speed_ratio * speed_ratio;
 }
 
 void GZMixingInterfaceESC::Run()
@@ -158,8 +162,8 @@ void GZMixingInterfaceESC::motorSpeedCallback(const gz::msgs::Actuators &actuato
 		esc_status.esc[i].actuator_function = (uint8_t)_mixing_output.outputFunction(i);
 
 		if (_mixing_output.isMotor(i)) {
-			esc_status.esc[i].esc_current = motorCurrent(static_cast<float>(actuators.velocity(i)), _mixing_output.minValue(i),
-							_mixing_output.maxValue(i), _motor_current_max);
+			esc_status.esc[i].esc_current = motorCurrent(static_cast<float>(actuators.velocity(i)), _mixing_output.maxValue(i),
+							_motor_current_max);
 		}
 
 		// This is a race condition with the failure detector, for smaller models it always resolves before

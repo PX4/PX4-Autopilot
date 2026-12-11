@@ -69,10 +69,10 @@ public:
 	void updateParams() override;
 
 	/**
-	 * Current in A a motor draws at the given rotor speed: SIM_BAT_I_MOT·u^1.5, u being the motor output in [0, 1]
-	 * the mixer maps between the min and max speed
+	 * Current in A a motor draws at the given rotor speed: SIM_BAT_I_MOT·(speed/max_speed)³, the speed ratio
+	 * clamped to [0, 1]
 	 */
-	static float motorCurrent(float speed, float min_speed, float max_speed, float motor_current_max);
+	static float motorCurrent(float speed, float max_speed, float motor_current_max);
 
 	void stop()
 	{
