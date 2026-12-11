@@ -49,7 +49,8 @@ $$I = I_{idle} + \sum_i I_{esc,i}$$
 
 where $I_{idle}$ is [SIM_BAT_I_IDLE](../advanced_config/parameter_reference.md#SIM_BAT_I_IDLE), the current of everything other than the motors, such as avionics, servos and payload.
 Gazebo Classic reports its own ESC currents and does not use the value of `SIM_BAT_I_MOT`, it only needs to be above 0.
-Since the current comes from the ESC status, motor and ESC failures injected in the simulator change it.
+Since the current comes from the ESC status, an injected motor failure (`failure motor off`) stops the motor and removes its current.
+An injected ESC failure (`failure esc off` or `failure esc wrong`) only corrupts the ESC telemetry while the motor keeps running, so the battery then under-counts that motor's current: none with `off`, 10% of it with `wrong`.
 
 Simulators without an ESC current model report no ESC current, and only the idle current is drawn, as it is until the simulator reports an ESC status.
 
