@@ -48,7 +48,7 @@ public:
 
 private:
 #if CONFIG_NAVIGATOR_FULL_MISSION_CACHE_SIZE > 0
-	/** RTL_TYPE 7 on a multicopter: Return needs a recent route, and so does arming with COM_ARM_RTL_REQ. */
+	/** Check route availability before arming a multicopter with RTL_TYPE 7. */
 	void checkRouteReturn(const Context &context, Report &reporter);
 #endif // CONFIG_NAVIGATOR_FULL_MISSION_CACHE_SIZE
 
