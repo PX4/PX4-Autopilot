@@ -280,7 +280,7 @@ PrecLand::run_state_descend_without_target()
 	const float hagl = height_above_ground();
 	const bool at_or_below_search_alt = PX4_ISFINITE(hagl) && hagl < _param_pld_srch_alt.get();
 
-	if (target_seen() && at_or_below_search_alt) {
+	if (target_seen()) {
 		switch_to_state(PrecLandState::HorizontalApproach);
 
 	} else if (target_seen()) {
