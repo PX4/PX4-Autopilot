@@ -21,6 +21,6 @@ uint16 sequence # [-] Message count for this sender, gaps are messages lost afte
 uint8 len # [-] Number of valid bytes in data
 uint8[60] data # [-] Tunneled bytes
 
-uint8 ORB_QUEUE_LENGTH = 128
+uint8 ORB_QUEUE_LENGTH = 64
 
 # TOPICS dronecan_tunnel_tx dronecan_tunnel_rx
