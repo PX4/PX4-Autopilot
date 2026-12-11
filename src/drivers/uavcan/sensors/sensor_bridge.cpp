@@ -81,6 +81,9 @@
 #if defined(CONFIG_UAVCAN_SENSOR_SAFETY_BUTTON)
 #include "safety_button.hpp"
 #endif
+#if defined(CONFIG_UAVCAN_TUNNEL)
+#include "tunnel.hpp"
+#endif
 
 /*
  * IUavcanSensorBridge
@@ -240,6 +243,16 @@ void IUavcanSensorBridge::make_all(uavcan::INode &node, List<IUavcanSensorBridge
 
 	if (uavcan_sub_button != 0) {
 		list.add(new UavcanSafetyButtonBridge(node));
+	}
+
+#endif
+
+#if defined(CONFIG_UAVCAN_TUNNEL)
+	int32_t uavcan_sub_tunnel = 0;
+	param_get(param_find("UAVCAN_SUB_TUN"), &uavcan_sub_tunnel);
+
+	if (uavcan_sub_tunnel != 0) {
+		list.add(new UavcanTunnelBridge(node));
 	}
 
 #endif
