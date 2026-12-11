@@ -122,6 +122,7 @@ private:
 	void retryRouteJoin();
 
 	hrt_abstime _last_route_join_attempt{0};
+	bool _route_join_inputs_ready{false};
 
 	DEFINE_PARAMETERS_CUSTOM_PARENT(
 		MissionBase,

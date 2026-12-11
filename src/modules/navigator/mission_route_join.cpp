@@ -68,8 +68,17 @@ bool Mission::prepareRouteJoin()
 		return true;
 	}
 
-	// A pending fence check may still carry the previous valid verdict.
-	if (can_join && planRouteJoin()) {
+	const bool inputs_ready = can_join && _navigator->get_mission_route_cache().missionItemsReady(_mission)
+				  && _navigator->get_geofence().isReadyForPathChecks();
+	const bool load_finished = inputs_ready && !_route_join_inputs_ready;
+	_route_join_inputs_ready = inputs_ready;
+
+	// Retry once when the cache and matching fence are ready. A blocked path still uses the timed retry.
+	if (waiting && !load_finished && hrt_elapsed_time(&_last_route_join_attempt) < 2_s) {
+		return false;
+	}
+
+	if ((waiting && !routeJoinEnabled()) || (inputs_ready && planRouteJoin())) {
 		return true;
 	}
 
@@ -106,7 +115,7 @@ void Mission::retryRouteJoin()
 		holdForRoute();
 	}
 
-	if (hrt_elapsed_time(&_last_route_join_attempt) >= 2_s && (!routeJoinEnabled() || prepareRouteJoin())) {
+	if (prepareRouteJoin()) {
 		_work_item_type = WorkItemType::WORK_ITEM_TYPE_DEFAULT;
 		MissionBase::on_activation();
 	}
@@ -114,12 +123,6 @@ void Mission::retryRouteJoin()
 
 bool Mission::planRouteJoin()
 {
-	const MissionRouteCache &mission_route_cache = _navigator->get_mission_route_cache();
-
-	if (!mission_route_cache.missionItemsReady(_mission)) {
-		return false;
-	}
-
 	const vehicle_global_position_s &global_position = _global_pos_sub.get();
 
 	mission_route::MissionResumeRequest request{};
@@ -132,7 +135,7 @@ bool Mission::planRouteJoin()
 				     ? _navigator->get_home_position()->alt : NAN;
 
 	const mission_route::GeofencePathChecker path_checker{_navigator->get_geofence()};
-	MissionRoutePlanner planner{mission_route_cache, &path_checker};
+	MissionRoutePlanner planner{_navigator->get_mission_route_cache(), &path_checker};
 	mission_route::MissionResumePlan join_plan{};
 	const mission_route::FailureReason failure_reason = planner.planMissionResumeJoin(request, join_plan);
 

@@ -558,7 +558,7 @@ TEST_F(MissionRouteJoinTest, HoldsUntilTheCurrentMissionAndFenceAreReady)
 	EXPECT_FALSE(events.sent(events::ID("mission_route_rejoin_unavailable")));
 
 	updateRouteCacheUntilReady(mission_state);
-	waitForJoin(mission);
+	mission.run(true); // The first cycle with the cached mission can already join.
 	EXPECT_FALSE(events.sent(events::ID("mission_route_rejoin_unavailable")));
 	EXPECT_EQ(mission.currentSequenceForTest(), 2);
 	EXPECT_EQ(mission.workItemTypeForTest(), MissionTestPeer::WorkItemType::WORK_ITEM_TYPE_JOIN_ROUTE);
@@ -615,7 +615,7 @@ TEST_F(MissionRouteJoinTest, HoldsUntilTheCurrentMissionAndFenceAreReady)
 	EXPECT_EQ(mission.currentSequenceForTest(), 0);
 
 	loadStoredFence(0, new_fence.geofence_id);
-	waitForJoin(mission);
+	mission.run(true); // The matching fence and feasibility verdict are now available.
 	EXPECT_EQ(_navigator.get_mission_result()->geofence_id, new_fence.geofence_id);
 	EXPECT_EQ(mission.currentSequenceForTest(), 2);
 	EXPECT_EQ(mission.workItemTypeForTest(), MissionTestPeer::WorkItemType::WORK_ITEM_TYPE_JOIN_ROUTE);
@@ -664,9 +664,18 @@ TEST_F(MissionRouteJoinTest, BlockedJoinHoldsUntilTheVehicleHasAClearPath)
 	// Return must be able to take over: the cursor is on LAND, but Mission is holding outside the landing pattern.
 	EXPECT_FALSE(mission.isLanding());
 
+	// A reloaded fence is ready for path checks, but its exclusion circle still blocks this join.
+	_navigator.get_geofence().updateFence();
+	mission.run(true);
+	waitForFence();
+	mission.run(true);
+	EXPECT_FALSE(mission.joinPositionForTest().valid());
+
 	// The same mission and fence allow a join from the other side of the circle on the next retry.
 	publishGlobalPosition(position(20.f, 180.f));
 	primeNavigatorState();
+	mission.run(true);
+	EXPECT_EQ(triplet.current.type, position_setpoint_s::SETPOINT_TYPE_LOITER);
 	waitForJoin(mission);
 	EXPECT_EQ(mission.currentSequenceForTest(), 2);
 	EXPECT_EQ(mission.workItemTypeForTest(), MissionTestPeer::WorkItemType::WORK_ITEM_TYPE_JOIN_ROUTE);
