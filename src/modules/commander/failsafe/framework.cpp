@@ -360,16 +360,11 @@ bool FailsafeBase::checkFailsafe(int caller_id, bool last_state_failure, bool cu
 				_actions[free_idx].activated = true;
 
 				if (options.allow_user_takeover == UserTakeoverAllowed::Auto) {
-					if (_param_com_fail_act_t.get() > 0.1f) {
-						if (options.action != Action::Warn && _current_delay == 0) {
-							_current_delay = _current_start_delay;
-						}
-
-						_actions[free_idx].allow_user_takeover = UserTakeoverAllowed::Always;
-
-					} else {
-						_actions[free_idx].allow_user_takeover = UserTakeoverAllowed::AlwaysModeSwitchOnly;
+					if (options.action != Action::Warn && _current_delay == 0) {
+						_current_delay = _current_start_delay;
 					}
+
+					_actions[free_idx].allow_user_takeover = UserTakeoverAllowed::Always;
 				}
 
 				if (options.action != Action::None) { // If not disabled
