@@ -306,7 +306,7 @@ It answers each request in the format the request came in, so a node that asks i
 Everything else PX4 sends stays classic, and it receives both formats.
 
 Every node on a CAN FD bus must support CAN FD.
-A data rate the board's CAN clock can't make leaves the port on classic CAN and logs an error; on the 16 MHz CAN clock of the ARK FPV and ARK FMU-v6X that is 5 and 8 Mbit/s.
+A data rate the board's CAN clock can't make leaves the port on classic CAN and logs an error.
 On the ARK FMU-v6XRT we recommend 4 Mbit/s or less.
 `uavcan status` shows each port's data rate and the CAN FD frames it sent and received.
 
