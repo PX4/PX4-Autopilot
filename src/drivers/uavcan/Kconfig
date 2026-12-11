@@ -91,6 +91,15 @@ if DRIVERS_UAVCAN
         bool "Subscribe to Safety Button:               ardupilot::indication::Button"
         default y
 
+    config UAVCAN_CANFD
+        bool "CAN FD"
+        default n
+        ---help---
+            CAN FD frames in the DroneCAN stack. The STM32H7 driver and
+            SocketCAN on a NuttX built with NET_CAN_CANFD run CAN FD; other
+            boards build classic. Frames, TX queue entries and memory pool
+            blocks grow to hold 64 data bytes.
+
 endif #DRIVERS_UAVCAN
 
 

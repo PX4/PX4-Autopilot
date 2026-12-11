@@ -41,6 +41,9 @@ parameters:
     MC_NN_MANL_CTRL:
       description:
         short: Enable or disable setting the trajectory setpoint with manual control
+        long: When enabled, the mode requires manual control input to arm or to be
+          selected. When disabled, moving the sticks switches out of the mode (see
+          MAN_OVERRIDE_SPD).
       type: boolean
       default: 1
       reboot_required: true

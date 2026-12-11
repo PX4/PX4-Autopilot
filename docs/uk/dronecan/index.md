@@ -73,7 +73,7 @@ DroneCAN was previously known as UAVCAN v0 (or just UAVCAN).
 - Датчики відстані
   - [ARK Dist](ark_dist.md)
   - [Ark Dist MR](ark_dist_mr.md)
-  - [Avionics Anonymous Laser Altimeter UAVCAN Interface](../dronecan/avanon_laser_interface.md)
+  - [LightWare DroneCAN Adapter](../sensor/sfxx_lidar.md#dronecan_setup)
   - [RaccoonLab uRangefidner and Rangefinders Adapter](https://docs.raccoonlab.co/guide/rangefinder/)
   - [Smartmicro Drone Altimeter](smartmicro_t132.md)
 

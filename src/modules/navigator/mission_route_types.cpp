@@ -152,7 +152,7 @@ bool updateVtolStateFromMissionItem(const mission_item_s &mission_item, uint8_t 
 
 float getAbsoluteAltitudeForMissionItem(const mission_item_s &mission_item, float home_altitude_amsl)
 {
-	if (mission_item.altitude_is_relative) {
+	if (mission_item_altitude_is_relative(mission_item)) {
 		return PX4_ISFINITE(home_altitude_amsl) ? mission_item.altitude + home_altitude_amsl : NAN;
 	}
 
@@ -179,13 +179,13 @@ bool extractSafePointPosition(const mission_item_s &safe_point_item, float home_
 
 	// Rally-point safe points are expected in global AMSL or global-relative-altitude frames.
 	switch (safe_point_item.frame) {
-	case NAV_FRAME_GLOBAL:
-	case NAV_FRAME_GLOBAL_INT:
+	case navigator_mission_item_s::FRAME_GLOBAL:
+	case navigator_mission_item_s::FRAME_GLOBAL_INT:
 		position.alt = safe_point_item.altitude;
 		break;
 
-	case NAV_FRAME_GLOBAL_RELATIVE_ALT:
-	case NAV_FRAME_GLOBAL_RELATIVE_ALT_INT:
+	case navigator_mission_item_s::FRAME_GLOBAL_RELATIVE_ALT:
+	case navigator_mission_item_s::FRAME_GLOBAL_RELATIVE_ALT_INT:
 		if (!PX4_ISFINITE(home_altitude_amsl)) {
 			return false;
 		}

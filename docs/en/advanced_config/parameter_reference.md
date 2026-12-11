@@ -27181,7 +27181,7 @@ Battery 1 monitoring source.
 
 Power Module / Analog: board ADC inputs (onboard or external analog power module) or an I2C power monitor (e.g. INA226).
 External: MAVLink or CAN battery status messages, or an external driver.
-ESCs: esc_status from ESC telemetry; requires voltage and current.
+ESCs: esc_status from ESC telemetry, which must report voltage and current.
 
 
 **Values:**
@@ -27417,7 +27417,7 @@ Battery 2 monitoring source.
 
 Power Module / Analog: board ADC inputs (onboard or external analog power module) or an I2C power monitor (e.g. INA226).
 External: MAVLink or CAN battery status messages, or an external driver.
-ESCs: esc_status from ESC telemetry; requires voltage and current.
+ESCs: esc_status from ESC telemetry, which must report voltage and current.
 
 
 **Values:**
@@ -27617,7 +27617,7 @@ Battery 3 monitoring source.
 
 Power Module / Analog: board ADC inputs (onboard or external analog power module) or an I2C power monitor (e.g. INA226).
 External: MAVLink or CAN battery status messages, or an external driver.
-ESCs: esc_status from ESC telemetry; requires voltage and current.
+ESCs: esc_status from ESC telemetry, which must report voltage and current.
 
 
 **Values:**
@@ -29684,7 +29684,7 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 
 Manual control input source configuration.
 
-RC receiver or MAVLink joystick (MANUAL_CONTROL). Priority modes switch to a higher-priority source as soon as it becomes valid. MAVL 1 is the lower MAVLink instance.
+RC receiver or MAVLink joystick (MANUAL_CONTROL message). Priority modes switch to a higher-priority source as soon as it becomes valid. MAVL 1 is the lower MAVLink instance.
 
 
 **Values:**
@@ -30676,7 +30676,15 @@ Configure on which serial port to run DShot Driver.
 **Values:**
 
 - `0`: Disabled
+- `1`: UART 1
+- `2`: UART 2
+- `3`: UART 3
+- `4`: UART 4
+- `5`: UART 5
 - `6`: UART 6
+- `7`: UART 7
+- `8`: UART 8
+- `9`: UART 9
 - `101`: TELEM 1
 - `102`: TELEM 2
 - `103`: TELEM 3
@@ -31635,7 +31643,7 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 
 X-axis ballistic coefficient used for multi-rotor wind estimation.
 
-Bluff body drag along the forward/reverse axis, which scales with speed squared. Rotor drag is set by EKF2_MCOEF. Only used when EKF2_DRAG_CTRL is enabled. Set to 0 to disable for this axis.
+Bluff body drag along the forward/reverse axis, which scales with speed squared. Rotor drag is set by EKF2_MCOEF. Only used when EKF2_DRAG_CTRL is enabled. Set to 1 or less to disable for this axis.
 
 
 Reboot | minValue | maxValue | increment | default | unit | Read-Only
@@ -31650,7 +31658,7 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 
 Y-axis ballistic coefficient used for multi-rotor wind estimation.
 
-Bluff body drag along the right/left axis, which scales with speed squared. Rotor drag is set by EKF2_MCOEF. Only used when EKF2_DRAG_CTRL is enabled. Set to 0 to disable for this axis.
+Bluff body drag along the right/left axis, which scales with speed squared. Rotor drag is set by EKF2_MCOEF. Only used when EKF2_DRAG_CTRL is enabled. Set to 1 or less to disable for this axis.
 
 
 Reboot | minValue | maxValue | increment | default | unit | Read-Only
@@ -33043,7 +33051,7 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 
 Range sensor height aiding.
 
-WARNING: range finders are less reliable and can have unexpected errors. For accurate height above ground, use MPC_ALT_MODE instead, unless baro errors cause problems at takeoff and landing. Fuses range as an additional height source. Conditional mode only fuses it below EKF2_RNG_A_VMAX speed and EKF2_RNG_A_HMAX height, where rotor wash corrupts the baro; for vertical takeoff and landing with no horizontal flight below EKF2_RNG_A_HMAX.
+WARNING: range finders are less reliable and can have unexpected errors. For accurate height above ground, use MPC_ALT_MODE instead, unless baro errors cause problems at takeoff and landing. Conditional mode fuses range only below EKF2_RNG_A_VMAX speed and EKF2_RNG_A_HMAX height, where rotor wash corrupts the baro. Conditional mode is intended for vertical takeoff and landing with no horizontal flight below EKF2_RNG_A_HMAX.
 
 
 **Values:**
@@ -36405,7 +36413,15 @@ Configure on which serial port to run Main GPS.
 **Values:**
 
 - `0`: Disabled
+- `1`: UART 1
+- `2`: UART 2
+- `3`: UART 3
+- `4`: UART 4
+- `5`: UART 5
 - `6`: UART 6
+- `7`: UART 7
+- `8`: UART 8
+- `9`: UART 9
 - `101`: TELEM 1
 - `102`: TELEM 2
 - `103`: TELEM 3
@@ -36504,7 +36520,15 @@ Configure on which serial port to run Secondary GPS.
 **Values:**
 
 - `0`: Disabled
+- `1`: UART 1
+- `2`: UART 2
+- `3`: UART 3
+- `4`: UART 4
+- `5`: UART 5
 - `6`: UART 6
+- `7`: UART 7
+- `8`: UART 8
+- `9`: UART 9
 - `101`: TELEM 1
 - `102`: TELEM 2
 - `103`: TELEM 3
@@ -41972,7 +41996,15 @@ Configure on which serial port to run Iridium (with MAVLink).
 **Values:**
 
 - `0`: Disabled
+- `1`: UART 1
+- `2`: UART 2
+- `3`: UART 3
+- `4`: UART 4
+- `5`: UART 5
 - `6`: UART 6
+- `7`: UART 7
+- `8`: UART 8
+- `9`: UART 9
 - `101`: TELEM 1
 - `102`: TELEM 2
 - `103`: TELEM 3
@@ -43013,7 +43045,15 @@ Configure on which serial port to run MAVLink.
 **Values:**
 
 - `0`: Disabled
+- `1`: UART 1
+- `2`: UART 2
+- `3`: UART 3
+- `4`: UART 4
+- `5`: UART 5
 - `6`: UART 6
+- `7`: UART 7
+- `8`: UART 8
+- `9`: UART 9
 - `101`: TELEM 1
 - `102`: TELEM 2
 - `103`: TELEM 3
@@ -43281,7 +43321,15 @@ Configure on which serial port to run MAVLink.
 **Values:**
 
 - `0`: Disabled
+- `1`: UART 1
+- `2`: UART 2
+- `3`: UART 3
+- `4`: UART 4
+- `5`: UART 5
 - `6`: UART 6
+- `7`: UART 7
+- `8`: UART 8
+- `9`: UART 9
 - `101`: TELEM 1
 - `102`: TELEM 2
 - `103`: TELEM 3
@@ -43549,7 +43597,15 @@ Configure on which serial port to run MAVLink.
 **Values:**
 
 - `0`: Disabled
+- `1`: UART 1
+- `2`: UART 2
+- `3`: UART 3
+- `4`: UART 4
+- `5`: UART 5
 - `6`: UART 6
+- `7`: UART 7
+- `8`: UART 8
+- `9`: UART 9
 - `101`: TELEM 1
 - `102`: TELEM 2
 - `103`: TELEM 3
@@ -44119,7 +44175,9 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 Enable online mag bias calibration.
 
 This enables continuous calibration of the magnetometers
-before takeoff using gyro data.
+before takeoff using gyro data. Rotate the vehicle by hand while
+disarmed, away from metal objects, vehicles and electronics that
+disturb the magnetic field.
 
 
 **Values:**
@@ -44220,7 +44278,7 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 
 Manual control override speed threshold.
 
-Stick velocity above which the pilot regains control by switching to Position mode (or Altitude if position is unavailable). Unit: normalized stick travel per second — at 1.0, moving a stick half its range in ~0.5s triggers it. A negative value disables the feature. Only applies to multicopters and VTOLs in MC mode.
+Stick velocity above which the pilot regains control by switching to Position mode (or Altitude if position is unavailable). Unit: normalized stick travel per second — at 1.0, moving a stick half its range in ~0.5s triggers it. A negative value disables the feature. Applies to Auto, Offboard, and registered external modes that do not require manual control, on multicopters and VTOLs in MC mode.
 
 
 Reboot | minValue | maxValue | increment | default | unit | Read-Only
@@ -47442,6 +47500,9 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 
 Enable or disable setting the trajectory setpoint with manual control.
 
+When enabled, the mode requires manual control input to arm or to be selected. When disabled, moving the sticks switches out of the mode (see MAN_OVERRIDE_SPD).
+
+
 **Values:**
 
 - `0`: Disabled
@@ -47518,7 +47579,15 @@ Configure on which serial port to run MSP OSD.
 **Values:**
 
 - `0`: Disabled
+- `1`: UART 1
+- `2`: UART 2
+- `3`: UART 3
+- `4`: UART 4
+- `5`: UART 5
 - `6`: UART 6
+- `7`: UART 7
+- `8`: UART 8
+- `9`: UART 9
 - `101`: TELEM 1
 - `102`: TELEM 2
 - `103`: TELEM 3
@@ -50844,7 +50913,15 @@ Configure on which serial port to run Roboclaw Driver.
 **Values:**
 
 - `0`: Disabled
+- `1`: UART 1
+- `2`: UART 2
+- `3`: UART 3
+- `4`: UART 4
+- `5`: UART 5
 - `6`: UART 6
+- `7`: UART 7
+- `8`: UART 8
+- `9`: UART 9
 - `101`: TELEM 1
 - `102`: TELEM 2
 - `103`: TELEM 3
@@ -51752,7 +51829,7 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 
 Maximum number of log directories to keep.
 
-At log start, oldest log directories are deleted to stay within this count. Independent of SDLOG_ROTATE and SDLOG_MAX_SIZE, e.g. to cap logs by count in SITL. Set to 0 to disable.
+At log start, the oldest log directories are deleted to stay within this count. This cleanup is independent of SDLOG_ROTATE and SDLOG_MAX_SIZE. Set to 0 to disable.
 
 
 Reboot | minValue | maxValue | increment | default | unit | Read-Only
@@ -51865,7 +51942,7 @@ Each additional set increases bandwidth and log size.
 
 - `0`: Default set (general log analysis)
 - `1`: Estimator replay (EKF2, full rate)
-- `2`: Thermal calibration (high-rate raw IMU and baro)
+- `2`: Thermal calibration (low-rate raw IMU, baro and mag)
 - `3`: System identification (high-rate actuator and IMU)
 - `4`: High rate (RC, attitude, rates and actuators)
 - `5`: Debug (debug_*.msg topics)
@@ -51889,7 +51966,7 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 
 Maximum disk usage percentage.
 
-The limit includes the log being written. Oldest logs are deleted at log start (not boot), leaving room for a file of up to SDLOG_MAX_SIZE, so logs can be downloaded before deletion. 100 lets logs fill the disk. Set to 0 to disable.
+The limit includes the log being written. The oldest logs are deleted at log start, not boot, so logs can be downloaded first; room is left for a file of up to SDLOG_MAX_SIZE. 100 lets logs fill the disk. Set to 0 to disable.
 
 
 Reboot | minValue | maxValue | increment | default | unit | Read-Only
@@ -56156,14 +56233,7 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 
 Cutoff frequency for angular acceleration (D-Term filter).
 
-The cutoff frequency for the 2nd order butterworth filter used on
-the time derivative of the measured angular velocity, also known as
-the D-term filter in the rate controller. The D-term uses the derivative of
-the rate and thus is the most susceptible to noise. Therefore, using
-a D-term filter allows to increase IMU_GYRO_CUTOFF, which
-leads to reduced control latency and permits to increase the P gains.
-
-A value of 0 disables the filter.
+The cutoff frequency for the 1st order low pass filter on the time derivative of the measured angular velocity (the D-term filter in the rate controller). The D-term is the most noise-sensitive part of the rate controller, so filtering it lets IMU_GYRO_CUTOFF be raised, which reduces control latency and allows higher P gains. A value of 0 disables the filter.
 
 
 Reboot | minValue | maxValue | increment | default | unit | Read-Only
@@ -56341,9 +56411,12 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 
 IMU gyro FFT SNR.
 
+Minimum signal-to-noise ratio to start tracking a new peak, as 10 log10 of the peak magnitude over the mean magnitude of the other FFT bins.
+
+
 Reboot | minValue | maxValue | increment | default | unit | Read-Only
 --- | --- | --- | --- | --- | --- | ---
-&nbsp; | 1 | 30 |  | 10.0 |  | &nbsp;
+&nbsp; | -2 | 30 |  | 7.0 |  | &nbsp;
 
 </div>
 
@@ -57576,7 +57649,15 @@ Configure on which serial port to run Sony AS-DT1 Rangefinder.
 **Values:**
 
 - `0`: Disabled
+- `1`: UART 1
+- `2`: UART 2
+- `3`: UART 3
+- `4`: UART 4
+- `5`: UART 5
 - `6`: UART 6
+- `7`: UART 7
+- `8`: UART 8
+- `9`: UART 9
 - `101`: TELEM 1
 - `102`: TELEM 2
 - `103`: TELEM 3
@@ -57653,7 +57734,15 @@ Configure on which serial port to run EULER-NAV BAHRS.
 **Values:**
 
 - `0`: Disabled
+- `1`: UART 1
+- `2`: UART 2
+- `3`: UART 3
+- `4`: UART 4
+- `5`: UART 5
 - `6`: UART 6
+- `7`: UART 7
+- `8`: UART 8
+- `9`: UART 9
 - `101`: TELEM 1
 - `102`: TELEM 2
 - `103`: TELEM 3
@@ -57845,7 +57934,15 @@ Configure on which serial port to run Lanbao PSK-CM8JL65-CC5.
 **Values:**
 
 - `0`: Disabled
+- `1`: UART 1
+- `2`: UART 2
+- `3`: UART 3
+- `4`: UART 4
+- `5`: UART 5
 - `6`: UART 6
+- `7`: UART 7
+- `8`: UART 8
+- `9`: UART 9
 - `101`: TELEM 1
 - `102`: TELEM 2
 - `103`: TELEM 3
@@ -58121,7 +58218,15 @@ Configure on which serial port to run Lightware GRF Rangefinder (serial).
 **Values:**
 
 - `0`: Disabled
+- `1`: UART 1
+- `2`: UART 2
+- `3`: UART 3
+- `4`: UART 4
+- `5`: UART 5
 - `6`: UART 6
+- `7`: UART 7
+- `8`: UART 8
+- `9`: UART 9
 - `101`: TELEM 1
 - `102`: TELEM 2
 - `103`: TELEM 3
@@ -58582,7 +58687,15 @@ Configure on which serial port to run Lightware SF45 Rangefinder (serial).
 **Values:**
 
 - `0`: Disabled
+- `1`: UART 1
+- `2`: UART 2
+- `3`: UART 3
+- `4`: UART 4
+- `5`: UART 5
 - `6`: UART 6
+- `7`: UART 7
+- `8`: UART 8
+- `9`: UART 9
 - `101`: TELEM 1
 - `102`: TELEM 2
 - `103`: TELEM 3
@@ -58928,7 +59041,15 @@ Configure on which serial port to run FT Technologies Digital Wind Sensor (seria
 **Values:**
 
 - `0`: Disabled
+- `1`: UART 1
+- `2`: UART 2
+- `3`: UART 3
+- `4`: UART 4
+- `5`: UART 5
 - `6`: UART 6
+- `7`: UART 7
+- `8`: UART 8
+- `9`: UART 9
 - `101`: TELEM 1
 - `102`: TELEM 2
 - `103`: TELEM 3
@@ -59314,7 +59435,15 @@ Configure on which serial port to run InertialLabs.
 **Values:**
 
 - `0`: Disabled
+- `1`: UART 1
+- `2`: UART 2
+- `3`: UART 3
+- `4`: UART 4
+- `5`: UART 5
 - `6`: UART 6
+- `7`: UART 7
+- `8`: UART 8
+- `9`: UART 9
 - `101`: TELEM 1
 - `102`: TELEM 2
 - `103`: TELEM 3
@@ -59467,7 +59596,15 @@ Configure on which serial port to run LeddarOne Rangefinder.
 **Values:**
 
 - `0`: Disabled
+- `1`: UART 1
+- `2`: UART 2
+- `3`: UART 3
+- `4`: UART 4
+- `5`: UART 5
 - `6`: UART 6
+- `7`: UART 7
+- `8`: UART 8
+- `9`: UART 9
 - `101`: TELEM 1
 - `102`: TELEM 2
 - `103`: TELEM 3
@@ -60282,7 +60419,15 @@ Configure on which serial port to run MICROSTRAIN.
 **Values:**
 
 - `0`: Disabled
+- `1`: UART 1
+- `2`: UART 2
+- `3`: UART 3
+- `4`: UART 4
+- `5`: UART 5
 - `6`: UART 6
+- `7`: UART 7
+- `8`: UART 8
+- `9`: UART 9
 - `101`: TELEM 1
 - `102`: TELEM 2
 - `103`: TELEM 3
@@ -60333,7 +60478,15 @@ Configure on which serial port to run JRT PTGL-100 Rangefinder.
 **Values:**
 
 - `0`: Disabled
+- `1`: UART 1
+- `2`: UART 2
+- `3`: UART 3
+- `4`: UART 4
+- `5`: UART 5
 - `6`: UART 6
+- `7`: UART 7
+- `8`: UART 8
+- `9`: UART 9
 - `101`: TELEM 1
 - `102`: TELEM 2
 - `103`: TELEM 3
@@ -60391,7 +60544,15 @@ Configure on which serial port to run sbgECom.
 **Values:**
 
 - `0`: Disabled
+- `1`: UART 1
+- `2`: UART 2
+- `3`: UART 3
+- `4`: UART 4
+- `5`: UART 5
 - `6`: UART 6
+- `7`: UART 7
+- `8`: UART 8
+- `9`: UART 9
 - `101`: TELEM 1
 - `102`: TELEM 2
 - `103`: TELEM 3
@@ -60424,7 +60585,15 @@ Configure on which serial port to run Lightware Laser Rangefinder (serial).
 **Values:**
 
 - `0`: Disabled
+- `1`: UART 1
+- `2`: UART 2
+- `3`: UART 3
+- `4`: UART 4
+- `5`: UART 5
 - `6`: UART 6
+- `7`: UART 7
+- `8`: UART 8
+- `9`: UART 9
 - `101`: TELEM 1
 - `102`: TELEM 2
 - `103`: TELEM 3
@@ -60457,7 +60626,15 @@ Configure on which serial port to run ThoneFlow-3901U optical flow sensor.
 **Values:**
 
 - `0`: Disabled
+- `1`: UART 1
+- `2`: UART 2
+- `3`: UART 3
+- `4`: UART 4
+- `5`: UART 5
 - `6`: UART 6
+- `7`: UART 7
+- `8`: UART 8
+- `9`: UART 9
 - `101`: TELEM 1
 - `102`: TELEM 2
 - `103`: TELEM 3
@@ -60490,7 +60667,15 @@ Configure on which serial port to run Benewake TFmini Rangefinder.
 **Values:**
 
 - `0`: Disabled
+- `1`: UART 1
+- `2`: UART 2
+- `3`: UART 3
+- `4`: UART 4
+- `5`: UART 5
 - `6`: UART 6
+- `7`: UART 7
+- `8`: UART 8
+- `9`: UART 9
 - `101`: TELEM 1
 - `102`: TELEM 2
 - `103`: TELEM 3
@@ -60547,7 +60732,15 @@ Configure on which serial port to run uLanding Radar.
 **Values:**
 
 - `0`: Disabled
+- `1`: UART 1
+- `2`: UART 2
+- `3`: UART 3
+- `4`: UART 4
+- `5`: UART 5
 - `6`: UART 6
+- `7`: UART 7
+- `8`: UART 8
+- `9`: UART 9
 - `101`: TELEM 1
 - `102`: TELEM 2
 - `103`: TELEM 3
@@ -60580,7 +60773,15 @@ Configure on which serial port to run VectorNav (VN-100, VN-200, VN-300).
 **Values:**
 
 - `0`: Disabled
+- `1`: UART 1
+- `2`: UART 2
+- `3`: UART 3
+- `4`: UART 4
+- `5`: UART 5
 - `6`: UART 6
+- `7`: UART 7
+- `8`: UART 8
+- `9`: UART 9
 - `101`: TELEM 1
 - `102`: TELEM 2
 - `103`: TELEM 3
@@ -61014,7 +61215,15 @@ Configure on which serial port to run GPS Port.
 **Values:**
 
 - `0`: Disabled
+- `1`: UART 1
+- `2`: UART 2
+- `3`: UART 3
+- `4`: UART 4
+- `5`: UART 5
 - `6`: UART 6
+- `7`: UART 7
+- `8`: UART 8
+- `9`: UART 9
 - `101`: TELEM 1
 - `102`: TELEM 2
 - `103`: TELEM 3
@@ -61047,7 +61256,15 @@ Configure on which serial port to run Secondary GPS port.
 **Values:**
 
 - `0`: Disabled
+- `1`: UART 1
+- `2`: UART 2
+- `3`: UART 3
+- `4`: UART 4
+- `5`: UART 5
 - `6`: UART 6
+- `7`: UART 7
+- `8`: UART 8
+- `9`: UART 9
 - `101`: TELEM 1
 - `102`: TELEM 2
 - `103`: TELEM 3
@@ -61127,7 +61344,7 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 
 ## Serial
 
-<div class="param-group" style="--param-count: 17">
+<div class="param-group" style="--param-count: 25">
 
 <div class="param">
 
@@ -61143,7 +61360,15 @@ Crossfire RC (CRSF) driver.
 **Values:**
 
 - `0`: Disabled
+- `1`: UART 1
+- `2`: UART 2
+- `3`: UART 3
+- `4`: UART 4
+- `5`: UART 5
 - `6`: UART 6
+- `7`: UART 7
+- `8`: UART 8
+- `9`: UART 9
 - `101`: TELEM 1
 - `102`: TELEM 2
 - `103`: TELEM 3
@@ -61176,7 +61401,15 @@ DSM RC (Spektrum) driver.
 **Values:**
 
 - `0`: Disabled
+- `1`: UART 1
+- `2`: UART 2
+- `3`: UART 3
+- `4`: UART 4
+- `5`: UART 5
 - `6`: UART 6
+- `7`: UART 7
+- `8`: UART 8
+- `9`: UART 9
 - `101`: TELEM 1
 - `102`: TELEM 2
 - `103`: TELEM 3
@@ -61209,7 +61442,15 @@ Ghost (GHST) RC driver.
 **Values:**
 
 - `0`: Disabled
+- `1`: UART 1
+- `2`: UART 2
+- `3`: UART 3
+- `4`: UART 4
+- `5`: UART 5
 - `6`: UART 6
+- `7`: UART 7
+- `8`: UART 8
+- `9`: UART 9
 - `101`: TELEM 1
 - `102`: TELEM 2
 - `103`: TELEM 3
@@ -61242,7 +61483,15 @@ Setting this to 'Disabled' will use a board-specific default port for RC input.
 **Values:**
 
 - `0`: Disabled
+- `1`: UART 1
+- `2`: UART 2
+- `3`: UART 3
+- `4`: UART 4
+- `5`: UART 5
 - `6`: UART 6
+- `7`: UART 7
+- `8`: UART 8
+- `9`: UART 9
 - `101`: TELEM 1
 - `102`: TELEM 2
 - `103`: TELEM 3
@@ -61275,7 +61524,15 @@ SBUS RC driver.
 **Values:**
 
 - `0`: Disabled
+- `1`: UART 1
+- `2`: UART 2
+- `3`: UART 3
+- `4`: UART 4
+- `5`: UART 5
 - `6`: UART 6
+- `7`: UART 7
+- `8`: UART 8
+- `9`: UART 9
 - `101`: TELEM 1
 - `102`: TELEM 2
 - `103`: TELEM 3
@@ -61749,11 +62006,387 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 
 <div class="param">
 
+### SER_URT1_BAUD (`INT32`) {#SER_URT1_BAUD}
+
+Baudrate for the UART 1 Serial Port.
+
+Configure the Baudrate for the UART 1 Serial Port.
+
+Note: certain drivers such as the GPS can determine the Baudrate automatically.
+
+
+**Values:**
+
+- `0`: Auto
+- `50`: 50 8N1
+- `75`: 75 8N1
+- `110`: 110 8N1
+- `134`: 134 8N1
+- `150`: 150 8N1
+- `200`: 200 8N1
+- `300`: 300 8N1
+- `600`: 600 8N1
+- `1200`: 1200 8N1
+- `1800`: 1800 8N1
+- `2400`: 2400 8N1
+- `4800`: 4800 8N1
+- `9600`: 9600 8N1
+- `19200`: 19200 8N1
+- `38400`: 38400 8N1
+- `57600`: 57600 8N1
+- `115200`: 115200 8N1
+- `230400`: 230400 8N1
+- `460800`: 460800 8N1
+- `500000`: 500000 8N1
+- `921600`: 921600 8N1
+- `1000000`: 1000000 8N1
+- `1500000`: 1500000 8N1
+- `2000000`: 2000000 8N1
+- `3000000`: 3000000 8N1
+
+
+Reboot | minValue | maxValue | increment | default | unit | Read-Only
+--- | --- | --- | --- | --- | --- | ---
+&check; |  |  |  | 57600 |  | &nbsp;
+
+</div>
+
+<div class="param">
+
+### SER_URT2_BAUD (`INT32`) {#SER_URT2_BAUD}
+
+Baudrate for the UART 2 Serial Port.
+
+Configure the Baudrate for the UART 2 Serial Port.
+
+Note: certain drivers such as the GPS can determine the Baudrate automatically.
+
+
+**Values:**
+
+- `0`: Auto
+- `50`: 50 8N1
+- `75`: 75 8N1
+- `110`: 110 8N1
+- `134`: 134 8N1
+- `150`: 150 8N1
+- `200`: 200 8N1
+- `300`: 300 8N1
+- `600`: 600 8N1
+- `1200`: 1200 8N1
+- `1800`: 1800 8N1
+- `2400`: 2400 8N1
+- `4800`: 4800 8N1
+- `9600`: 9600 8N1
+- `19200`: 19200 8N1
+- `38400`: 38400 8N1
+- `57600`: 57600 8N1
+- `115200`: 115200 8N1
+- `230400`: 230400 8N1
+- `460800`: 460800 8N1
+- `500000`: 500000 8N1
+- `921600`: 921600 8N1
+- `1000000`: 1000000 8N1
+- `1500000`: 1500000 8N1
+- `2000000`: 2000000 8N1
+- `3000000`: 3000000 8N1
+
+
+Reboot | minValue | maxValue | increment | default | unit | Read-Only
+--- | --- | --- | --- | --- | --- | ---
+&check; |  |  |  | 57600 |  | &nbsp;
+
+</div>
+
+<div class="param">
+
+### SER_URT3_BAUD (`INT32`) {#SER_URT3_BAUD}
+
+Baudrate for the UART 3 Serial Port.
+
+Configure the Baudrate for the UART 3 Serial Port.
+
+Note: certain drivers such as the GPS can determine the Baudrate automatically.
+
+
+**Values:**
+
+- `0`: Auto
+- `50`: 50 8N1
+- `75`: 75 8N1
+- `110`: 110 8N1
+- `134`: 134 8N1
+- `150`: 150 8N1
+- `200`: 200 8N1
+- `300`: 300 8N1
+- `600`: 600 8N1
+- `1200`: 1200 8N1
+- `1800`: 1800 8N1
+- `2400`: 2400 8N1
+- `4800`: 4800 8N1
+- `9600`: 9600 8N1
+- `19200`: 19200 8N1
+- `38400`: 38400 8N1
+- `57600`: 57600 8N1
+- `115200`: 115200 8N1
+- `230400`: 230400 8N1
+- `460800`: 460800 8N1
+- `500000`: 500000 8N1
+- `921600`: 921600 8N1
+- `1000000`: 1000000 8N1
+- `1500000`: 1500000 8N1
+- `2000000`: 2000000 8N1
+- `3000000`: 3000000 8N1
+
+
+Reboot | minValue | maxValue | increment | default | unit | Read-Only
+--- | --- | --- | --- | --- | --- | ---
+&check; |  |  |  | 57600 |  | &nbsp;
+
+</div>
+
+<div class="param">
+
+### SER_URT4_BAUD (`INT32`) {#SER_URT4_BAUD}
+
+Baudrate for the UART 4 Serial Port.
+
+Configure the Baudrate for the UART 4 Serial Port.
+
+Note: certain drivers such as the GPS can determine the Baudrate automatically.
+
+
+**Values:**
+
+- `0`: Auto
+- `50`: 50 8N1
+- `75`: 75 8N1
+- `110`: 110 8N1
+- `134`: 134 8N1
+- `150`: 150 8N1
+- `200`: 200 8N1
+- `300`: 300 8N1
+- `600`: 600 8N1
+- `1200`: 1200 8N1
+- `1800`: 1800 8N1
+- `2400`: 2400 8N1
+- `4800`: 4800 8N1
+- `9600`: 9600 8N1
+- `19200`: 19200 8N1
+- `38400`: 38400 8N1
+- `57600`: 57600 8N1
+- `115200`: 115200 8N1
+- `230400`: 230400 8N1
+- `460800`: 460800 8N1
+- `500000`: 500000 8N1
+- `921600`: 921600 8N1
+- `1000000`: 1000000 8N1
+- `1500000`: 1500000 8N1
+- `2000000`: 2000000 8N1
+- `3000000`: 3000000 8N1
+
+
+Reboot | minValue | maxValue | increment | default | unit | Read-Only
+--- | --- | --- | --- | --- | --- | ---
+&check; |  |  |  | 57600 |  | &nbsp;
+
+</div>
+
+<div class="param">
+
+### SER_URT5_BAUD (`INT32`) {#SER_URT5_BAUD}
+
+Baudrate for the UART 5 Serial Port.
+
+Configure the Baudrate for the UART 5 Serial Port.
+
+Note: certain drivers such as the GPS can determine the Baudrate automatically.
+
+
+**Values:**
+
+- `0`: Auto
+- `50`: 50 8N1
+- `75`: 75 8N1
+- `110`: 110 8N1
+- `134`: 134 8N1
+- `150`: 150 8N1
+- `200`: 200 8N1
+- `300`: 300 8N1
+- `600`: 600 8N1
+- `1200`: 1200 8N1
+- `1800`: 1800 8N1
+- `2400`: 2400 8N1
+- `4800`: 4800 8N1
+- `9600`: 9600 8N1
+- `19200`: 19200 8N1
+- `38400`: 38400 8N1
+- `57600`: 57600 8N1
+- `115200`: 115200 8N1
+- `230400`: 230400 8N1
+- `460800`: 460800 8N1
+- `500000`: 500000 8N1
+- `921600`: 921600 8N1
+- `1000000`: 1000000 8N1
+- `1500000`: 1500000 8N1
+- `2000000`: 2000000 8N1
+- `3000000`: 3000000 8N1
+
+
+Reboot | minValue | maxValue | increment | default | unit | Read-Only
+--- | --- | --- | --- | --- | --- | ---
+&check; |  |  |  | 57600 |  | &nbsp;
+
+</div>
+
+<div class="param">
+
 ### SER_URT6_BAUD (`INT32`) {#SER_URT6_BAUD}
 
 Baudrate for the UART 6 Serial Port.
 
 Configure the Baudrate for the UART 6 Serial Port.
+
+Note: certain drivers such as the GPS can determine the Baudrate automatically.
+
+
+**Values:**
+
+- `0`: Auto
+- `50`: 50 8N1
+- `75`: 75 8N1
+- `110`: 110 8N1
+- `134`: 134 8N1
+- `150`: 150 8N1
+- `200`: 200 8N1
+- `300`: 300 8N1
+- `600`: 600 8N1
+- `1200`: 1200 8N1
+- `1800`: 1800 8N1
+- `2400`: 2400 8N1
+- `4800`: 4800 8N1
+- `9600`: 9600 8N1
+- `19200`: 19200 8N1
+- `38400`: 38400 8N1
+- `57600`: 57600 8N1
+- `115200`: 115200 8N1
+- `230400`: 230400 8N1
+- `460800`: 460800 8N1
+- `500000`: 500000 8N1
+- `921600`: 921600 8N1
+- `1000000`: 1000000 8N1
+- `1500000`: 1500000 8N1
+- `2000000`: 2000000 8N1
+- `3000000`: 3000000 8N1
+
+
+Reboot | minValue | maxValue | increment | default | unit | Read-Only
+--- | --- | --- | --- | --- | --- | ---
+&check; |  |  |  | 57600 |  | &nbsp;
+
+</div>
+
+<div class="param">
+
+### SER_URT7_BAUD (`INT32`) {#SER_URT7_BAUD}
+
+Baudrate for the UART 7 Serial Port.
+
+Configure the Baudrate for the UART 7 Serial Port.
+
+Note: certain drivers such as the GPS can determine the Baudrate automatically.
+
+
+**Values:**
+
+- `0`: Auto
+- `50`: 50 8N1
+- `75`: 75 8N1
+- `110`: 110 8N1
+- `134`: 134 8N1
+- `150`: 150 8N1
+- `200`: 200 8N1
+- `300`: 300 8N1
+- `600`: 600 8N1
+- `1200`: 1200 8N1
+- `1800`: 1800 8N1
+- `2400`: 2400 8N1
+- `4800`: 4800 8N1
+- `9600`: 9600 8N1
+- `19200`: 19200 8N1
+- `38400`: 38400 8N1
+- `57600`: 57600 8N1
+- `115200`: 115200 8N1
+- `230400`: 230400 8N1
+- `460800`: 460800 8N1
+- `500000`: 500000 8N1
+- `921600`: 921600 8N1
+- `1000000`: 1000000 8N1
+- `1500000`: 1500000 8N1
+- `2000000`: 2000000 8N1
+- `3000000`: 3000000 8N1
+
+
+Reboot | minValue | maxValue | increment | default | unit | Read-Only
+--- | --- | --- | --- | --- | --- | ---
+&check; |  |  |  | 57600 |  | &nbsp;
+
+</div>
+
+<div class="param">
+
+### SER_URT8_BAUD (`INT32`) {#SER_URT8_BAUD}
+
+Baudrate for the UART 8 Serial Port.
+
+Configure the Baudrate for the UART 8 Serial Port.
+
+Note: certain drivers such as the GPS can determine the Baudrate automatically.
+
+
+**Values:**
+
+- `0`: Auto
+- `50`: 50 8N1
+- `75`: 75 8N1
+- `110`: 110 8N1
+- `134`: 134 8N1
+- `150`: 150 8N1
+- `200`: 200 8N1
+- `300`: 300 8N1
+- `600`: 600 8N1
+- `1200`: 1200 8N1
+- `1800`: 1800 8N1
+- `2400`: 2400 8N1
+- `4800`: 4800 8N1
+- `9600`: 9600 8N1
+- `19200`: 19200 8N1
+- `38400`: 38400 8N1
+- `57600`: 57600 8N1
+- `115200`: 115200 8N1
+- `230400`: 230400 8N1
+- `460800`: 460800 8N1
+- `500000`: 500000 8N1
+- `921600`: 921600 8N1
+- `1000000`: 1000000 8N1
+- `1500000`: 1500000 8N1
+- `2000000`: 2000000 8N1
+- `3000000`: 3000000 8N1
+
+
+Reboot | minValue | maxValue | increment | default | unit | Read-Only
+--- | --- | --- | --- | --- | --- | ---
+&check; |  |  |  | 57600 |  | &nbsp;
+
+</div>
+
+<div class="param">
+
+### SER_URT9_BAUD (`INT32`) {#SER_URT9_BAUD}
+
+Baudrate for the UART 9 Serial Port.
+
+Configure the Baudrate for the UART 9 Serial Port.
 
 Note: certain drivers such as the GPS can determine the Baudrate automatically.
 
@@ -64342,7 +64975,15 @@ Configure on which serial port to run FrSky Telemetry.
 **Values:**
 
 - `0`: Disabled
+- `1`: UART 1
+- `2`: UART 2
+- `3`: UART 3
+- `4`: UART 4
+- `5`: UART 5
 - `6`: UART 6
+- `7`: UART 7
+- `8`: UART 8
+- `9`: UART 9
 - `101`: TELEM 1
 - `102`: TELEM 2
 - `103`: TELEM 3
@@ -64375,7 +65016,15 @@ Configure on which serial port to run HoTT Telemetry.
 **Values:**
 
 - `0`: Disabled
+- `1`: UART 1
+- `2`: UART 2
+- `3`: UART 3
+- `4`: UART 4
+- `5`: UART 5
 - `6`: UART 6
+- `7`: UART 7
+- `8`: UART 8
+- `9`: UART 9
 - `101`: TELEM 1
 - `102`: TELEM 2
 - `103`: TELEM 3
@@ -67537,7 +68186,15 @@ Configure on which serial port to run Sagetech MXS Serial Port.
 **Values:**
 
 - `0`: Disabled
+- `1`: UART 1
+- `2`: UART 2
+- `3`: UART 3
+- `4`: UART 4
+- `5`: UART 5
 - `6`: UART 6
+- `7`: UART 7
+- `8`: UART 8
+- `9`: UART 9
 - `101`: TELEM 1
 - `102`: TELEM 2
 - `103`: TELEM 3
@@ -67582,7 +68239,7 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 
 ## UAVCAN
 
-<div class="param-group" style="--param-count: 51">
+<div class="param-group" style="--param-count: 53">
 
 <div class="param">
 
@@ -67965,6 +68622,58 @@ Maximum UAVCAN ESC output rate.
 Reboot | minValue | maxValue | increment | default | unit | Read-Only
 --- | --- | --- | --- | --- | --- | ---
 &check; | 1 | 1000 |  | 400 | Hz | &nbsp;
+
+</div>
+
+<div class="param">
+
+### UAVCAN_FD_RATE1 (`INT32`) {#UAVCAN_FD_RATE1}
+
+CAN1 CAN FD data bit rate.
+
+0 runs CAN1 as classic CAN. A rate runs it as CAN FD, with UAVCAN_BITRATE for arbitration and this rate for the data phase; every node on that bus has to support CAN FD. A rate the board's CAN clock can't make, such as 5 or 8 Mbit/s on a 16 MHz clock, leaves the port classic and logs an error at boot.
+
+
+
+**Values:**
+
+- `0`: Classic CAN
+- `1000000`: 1 Mbit/s
+- `2000000`: 2 Mbit/s
+- `4000000`: 4 Mbit/s
+- `5000000`: 5 Mbit/s
+- `8000000`: 8 Mbit/s
+
+
+Reboot | minValue | maxValue | increment | default | unit | Read-Only
+--- | --- | --- | --- | --- | --- | ---
+&check; |  |  |  | 0 |  | &nbsp;
+
+</div>
+
+<div class="param">
+
+### UAVCAN_FD_RATE2 (`INT32`) {#UAVCAN_FD_RATE2}
+
+CAN2 CAN FD data bit rate.
+
+0 runs CAN2 as classic CAN. A rate runs it as CAN FD, with UAVCAN_BITRATE for arbitration and this rate for the data phase; every node on that bus has to support CAN FD. A rate the board's CAN clock can't make, such as 5 or 8 Mbit/s on a 16 MHz clock, leaves the port classic and logs an error at boot.
+
+
+
+**Values:**
+
+- `0`: Classic CAN
+- `1000000`: 1 Mbit/s
+- `2000000`: 2 Mbit/s
+- `4000000`: 4 Mbit/s
+- `5000000`: 5 Mbit/s
+- `8000000`: 8 Mbit/s
+
+
+Reboot | minValue | maxValue | increment | default | unit | Read-Only
+--- | --- | --- | --- | --- | --- | ---
+&check; |  |  |  | 0 |  | &nbsp;
 
 </div>
 
@@ -69174,7 +69883,15 @@ Configure on which serial port to run Ultrawideband position sensor driver.
 **Values:**
 
 - `0`: Disabled
+- `1`: UART 1
+- `2`: UART 2
+- `3`: UART 3
+- `4`: UART 4
+- `5`: UART 5
 - `6`: UART 6
+- `7`: UART 7
+- `8`: UART 8
+- `9`: UART 9
 - `101`: TELEM 1
 - `102`: TELEM 2
 - `103`: TELEM 3
@@ -69293,7 +70010,15 @@ Configure on which serial port to run UXRCE-DDS Client.
 **Values:**
 
 - `0`: Disabled
+- `1`: UART 1
+- `2`: UART 2
+- `3`: UART 3
+- `4`: UART 4
+- `5`: UART 5
 - `6`: UART 6
+- `7`: UART 7
+- `8`: UART 8
+- `9`: UART 9
 - `101`: TELEM 1
 - `102`: TELEM 2
 - `103`: TELEM 3
@@ -70144,7 +70869,7 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 
 Lock control surfaces in hover.
 
-If set to 1 the control surfaces are locked at the disarmed value in multicopter mode.
+If set to 1 the control surfaces are locked at their trim position in multicopter mode.
 
 
 **Values:**
@@ -70872,7 +71597,15 @@ Configure on which serial port to run VTX Serial Port.
 **Values:**
 
 - `0`: Disabled
+- `1`: UART 1
+- `2`: UART 2
+- `3`: UART 3
+- `4`: UART 4
+- `5`: UART 5
 - `6`: UART 6
+- `7`: UART 7
+- `8`: UART 8
+- `9`: UART 9
 - `101`: TELEM 1
 - `102`: TELEM 2
 - `103`: TELEM 3
@@ -70911,7 +71644,15 @@ Configure on which serial port to run Vertiq IO.
 **Values:**
 
 - `0`: Disabled
+- `1`: UART 1
+- `2`: UART 2
+- `3`: UART 3
+- `4`: UART 4
+- `5`: UART 5
 - `6`: UART 6
+- `7`: UART 7
+- `8`: UART 8
+- `9`: UART 9
 - `101`: TELEM 1
 - `102`: TELEM 2
 - `103`: TELEM 3

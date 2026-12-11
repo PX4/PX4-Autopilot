@@ -420,6 +420,33 @@ UavcanNode::update_params()
 #endif
 }
 
+#if UAVCAN_SUPPORT_CANFD
+void
+UavcanNode::loadCanFdDataBitRates()
+{
+	for (unsigned i = 0; i < UAVCAN_NUM_IFACES; i++) {
+		char name[17];
+		snprintf(name, sizeof(name), "UAVCAN_FD_RATE%u", i + 1);
+		int32_t data_bitrate = 0;
+		param_get(param_find(name), &data_bitrate);
+
+		if (data_bitrate <= 0) {
+			continue;
+		}
+
+		// A port the CAN clock can't serve stays classic, so that its classic nodes keep working
+		if (UAVCAN_DRIVER::CanIface::checkDataBitRate(_bitrate, uint32_t(data_bitrate)) < 0) {
+			PX4_ERR("CAN%u: no CAN FD at %" PRIi32 " bit/s on %" PRIu32 " bit/s arbitration with this CAN clock, staying classic",
+				i + 1, data_bitrate, _bitrate);
+			continue;
+		}
+
+		_fd_data_bitrates[i] = uint32_t(data_bitrate);
+		PX4_INFO("CAN%u: CAN FD, %" PRIi32 " bit/s data", i + 1, data_bitrate);
+	}
+}
+#endif
+
 int
 UavcanNode::start(uavcan::NodeID node_id, uint32_t bitrate)
 {
@@ -448,6 +475,10 @@ UavcanNode::start(uavcan::NodeID node_id, uint32_t bitrate)
 		PX4_ERR("Out of memory");
 		return -1;
 	}
+
+#if UAVCAN_SUPPORT_CANFD
+	_instance->loadCanFdDataBitRates();
+#endif
 
 	_instance->ScheduleOnInterval(ScheduleIntervalMs * 1000);
 
@@ -736,7 +767,11 @@ UavcanNode::Run()
 		 * Note that we instantiate and initialize CanInitHelper only once, because the STM32's bxCAN driver
 		 * shipped with libuavcan does not support deinitialization.
 		 */
+#if UAVCAN_SUPPORT_CANFD
+		const int can_init_res = can->init(_bitrate, _fd_data_bitrates);
+#else
 		const int can_init_res = can->init(_bitrate);
+#endif
 
 		if (can_init_res < 0) {
 			// retried every cycle, so report each error once
@@ -809,7 +844,7 @@ UavcanNode::Run()
 	if (_actuator_armed_sub.updated() && _servers != nullptr) {
 		actuator_armed_s actuator_armed{};
 		_actuator_armed_sub.copy(&actuator_armed);
-		_servers->setArmed(actuator_armed.armed || actuator_armed.prearmed);
+		_servers->setArmed(actuator_armed.armed);
 	}
 
 	if (_servers != nullptr) {
@@ -1060,6 +1095,10 @@ UavcanNode::Run()
 	_arming_status_controller.setActuatorTestRunning(_mixing_interface_esc.isActuatorTestRunning());
 #endif
 
+#if defined(UAVCAN_SOCKETCAN_NUTTX)
+	schedule_tx_respin();
+#endif
+
 	perf_end(_cycle_perf);
 
 	pthread_mutex_unlock(&_node_mutex);
@@ -1067,6 +1106,8 @@ UavcanNode::Run()
 	if (_task_should_exit.load()) {
 
 #if defined(UAVCAN_SOCKETCAN_NUTTX)
+		hrt_cancel(&_tx_respin_call);
+
 		// Left bound, the sockets keep queueing received frames into the IOB pool the IP stack
 		// shares. They belong to the work queue's task group, so the shell cannot close them.
 		can->driver.closeIfaces();
@@ -1085,6 +1126,57 @@ UavcanNode::Run()
 		ScheduleClear();
 	}
 }
+
+#if defined(UAVCAN_SOCKETCAN_NUTTX)
+void UavcanNode::tx_respin_trampoline(void *arg)
+{
+	static_cast<UavcanNode *>(arg)->ScheduleNow();
+}
+
+void UavcanNode::schedule_tx_respin()
+{
+	// Frames that found every mailbox busy otherwise wait for the next interval, and a multi-frame transfer then
+	// moves one mailbox batch per interval. Come back sooner while a port keeps taking frames. A port nothing
+	// acknowledges goes error passive and still takes a frame whenever a deadline frees a mailbox, so it is left to
+	// the interval, as is a port whose driver doesn't report its bus state.
+	uavcan::CanIOManager &io = _node.getDispatcher().getCanIOManager();
+	const uint8_t pending = io.makePendingTxMask();
+
+	if (pending == 0) {
+		return;
+	}
+
+	const hrt_abstime now = hrt_absolute_time();
+	bool respin = false;
+
+	for (uint8_t i = 0; i < io.getNumIfaces() && i < UAVCAN_NUM_IFACES; i++) {
+		if ((pending & (1U << i)) == 0) {
+			continue;
+		}
+
+		// The bus state publish_can_interface_statuses() last polled, at most 100 ms old
+		const UAVCAN_DRIVER::CanIface *iface = static_cast<UAVCAN_DRIVER::CanIface *>(io.getCanDriver().getIface(i));
+		UAVCAN_DRIVER::CanIface::BusErrors bus;
+
+		if (!iface->lastErrors(bus) || bus.state >= UAVCAN_DRIVER::CanIface::BusErrors::Passive) {
+			continue;
+		}
+
+		if (iface->framesSent() != _tx_respin_frames[i]) {
+			_tx_respin_frames[i] = iface->framesSent();
+			_tx_respin_progress[i] = now;
+		}
+
+		if (now - _tx_respin_progress[i] < ScheduleIntervalMs * 1000) {
+			respin = true;
+		}
+	}
+
+	if (respin) {
+		hrt_call_after(&_tx_respin_call, TxRespinIntervalUs, &UavcanNode::tx_respin_trampoline, this);
+	}
+}
+#endif
 
 void UavcanNode::apply_can_failure_injection()
 {
@@ -1316,13 +1408,6 @@ UavcanNode::print_info()
 
 	printf("\n");
 
-#if !defined(UAVCAN_SOCKETCAN_NUTTX)
-	// See https://github.com/PX4/PX4-Autopilot/issues/22871
-	printf("WARNING: CAN error counter values below may increase during this function call due to internal counter reading implementation.\n");
-	printf("Do not fully trust these counters until this issue is fixed.\n");
-	printf("\n");
-#endif
-
 	// UAVCAN node perfcounters
 	printf("UAVCAN node status:\n");
 	printf("\tInternal failures: %" PRIu64 "\n", _node.getInternalFailureCount());
@@ -1348,6 +1433,16 @@ UavcanNode::print_info()
 
 			} else {
 				printf("\tBus state: unavailable\n");
+			}
+
+#endif
+#if UAVCAN_SUPPORT_CANFD
+			const auto *fd_iface = static_cast<const UAVCAN_DRIVER::CanIface *>(iface);
+			printf("\tCAN FD data rate: %" PRIu32 " bit/s\n", fd_iface->getDataBitRate());
+
+			if (fd_iface->isCanFd()) {
+				printf("\tCAN FD RX frames: %" PRIu32 "\n", fd_iface->getFdRxFrames());
+				printf("\tCAN FD TX frames: %" PRIu32 "\n", fd_iface->getFdTxFrames());
 			}
 
 #endif

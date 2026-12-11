@@ -165,13 +165,6 @@ void RTL::on_activation()
 			     "Return: cannot follow the mission; flying directly");
 	}
 
-	if (_rtl_type == RtlType::RTL_DIRECT) {
-		_rtl_direct.setReturnAltMin(_enforce_rtl_alt);
-
-	} else if (_rtl_mission_type_handle) {
-		_rtl_mission_type_handle->setReturnAltMin(_enforce_rtl_alt);
-	}
-
 	runExecutors();
 
 	_navigator->activate_set_gimbal_neutral_timer(hrt_absolute_time());
@@ -658,7 +651,7 @@ void RTL::selectSafePoint(ReturnSelection &selection) const
 
 void RTL::setLandPosAsDestination(PositionYawSetpoint &rtl_position, mission_item_s &land_mission_item) const
 {
-	rtl_position.alt = land_mission_item.altitude_is_relative ?	land_mission_item.altitude +
+	rtl_position.alt = mission_item_altitude_is_relative(land_mission_item) ?	land_mission_item.altitude +
 			   _home_pos_sub.get().alt : land_mission_item.altitude;
 	rtl_position.lat = land_mission_item.lat;
 	rtl_position.lon = land_mission_item.lon;

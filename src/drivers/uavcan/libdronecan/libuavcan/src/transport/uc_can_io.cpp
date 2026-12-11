@@ -506,7 +506,12 @@ int CanIOManager::receive(CanRxFrame& out_frame, MonotonicTime blocking_deadline
         {
             if (masks.write & (1 << i))
             {
+#if UAVCAN_TX_DRAIN_UNTIL_REFUSED
+                // A driver with no TX-complete event gets polled only this often, so fill every free mailbox
+                while (sendFromTxQueue(i) > 0) { }
+#else
                 (void)sendFromTxQueue(i);  // It may fail, we don't care. Requested operation was receive, not send.
+#endif
             }
         }
 

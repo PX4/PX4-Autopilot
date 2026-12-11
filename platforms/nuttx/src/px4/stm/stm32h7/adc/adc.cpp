@@ -101,6 +101,20 @@
 
 
 /****************************************************************************
+ * Name: adc_has_rev_v_clocking
+ *
+ * Description:
+ *   Rev V (REV_ID 0x2003) and later dies have the rev V ADC clocking: a
+ *   fixed /2 divider after the prescaler and the 2-bit BOOST field. Later
+ *   dies include REV_ID 0x2007 (marking 6, T, 4 or 5, ES0392 Rev 16 Table 2).
+ ****************************************************************************/
+
+static bool adc_has_rev_v_clocking()
+{
+	return (getreg32(STM32_DEBUGMCU_BASE) & DBGMCU_IDCODE_REVID_MASK) >= STM32_IDCODE_REVID_V;
+}
+
+/****************************************************************************
  * Name: adc_getclocks
  ****************************************************************************/
 
@@ -122,8 +136,7 @@ static int adc_getclocks(uint32_t *prescaler, uint32_t *boost)
 	 * up to 36MHz.
 	 */
 
-	if ((getreg32(STM32_DEBUGMCU_BASE) & DBGMCU_IDCODE_REVID_MASK) ==
-	    STM32_IDCODE_REVID_V) {
+	if (adc_has_rev_v_clocking()) {
 		/* The max fadc is 50MHz, but there is an always-present /2 divider
 		 * after the configurable prescaler.  Therefore, the max clock out of
 		 * the prescaler block is 2*50=100MHz
@@ -184,8 +197,7 @@ static int adc_getclocks(uint32_t *prescaler, uint32_t *boost)
 		rv = -1;
 	}
 
-	if ((getreg32(STM32_DEBUGMCU_BASE) & DBGMCU_IDCODE_REVID_MASK) ==
-	    STM32_IDCODE_REVID_V) {
+	if (adc_has_rev_v_clocking()) {
 		if (adc_clock >= 25000000) {
 			*boost = ADC_CR_BOOST_50_MHZ;
 

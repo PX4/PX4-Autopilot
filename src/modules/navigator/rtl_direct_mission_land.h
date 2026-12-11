@@ -63,7 +63,6 @@ public:
 
 	rtl_time_estimate_s calc_rtl_time_estimate() override;
 
-	void setReturnAltMin(bool min) override { _enforce_rtl_alt = min; };
 	void setRtlAlt(float alt) override {_rtl_alt = alt;};
 
 #if CONFIG_NAVIGATOR_GEOFENCE_AVOIDANCE
@@ -81,7 +80,6 @@ private:
 	bool checkNeedsToClimb();
 
 	bool _needs_climbing{false}; 	//< Flag if climbing is required at the start
-	bool _enforce_rtl_alt{false};
 	float _rtl_alt{0.0f};	///< AMSL altitude at which the vehicle should return to the land position
 	position_setpoint_s _setpoint_on_activation{}; ///< snapshot of the current setpoint taken before reset on activation, used to continue an established loiter through the climb
 

@@ -67,6 +67,26 @@ else()
 	set(UAVCAN_IMPLEMENT_PLACEMENT_NEW 1)
 endif()
 
+# A pool block holds a TX queue entry, which holds a whole frame. The stm32h7 driver and SocketCAN on a NuttX built
+# with CAN FD run CAN FD, so other drivers build classic, allyes builds included.
+if(CONFIG_UAVCAN_CANFD AND ("${UAVCAN_DRIVER}" STREQUAL "stm32h7" OR ("${UAVCAN_DRIVER}" STREQUAL "socketcan" AND CONFIG_NET_CAN_CANFD)))
+	set(UAVCAN_SUPPORT_CANFD 1)
+	set(UAVCAN_MEM_POOL_BLOCK_SIZE 96)
+else()
+	if(CONFIG_UAVCAN_CANFD)
+		message(WARNING "UAVCAN_CANFD: the ${UAVCAN_DRIVER} UAVCAN driver has no CAN FD, building classic")
+	endif()
+	set(UAVCAN_SUPPORT_CANFD 0)
+	set(UAVCAN_MEM_POOL_BLOCK_SIZE 48)
+endif()
+
+# SocketCAN can't signal transmit completion, so libuavcan refills the mailboxes only when PX4 spins it
+if("${UAVCAN_DRIVER}" STREQUAL "socketcan")
+	set(UAVCAN_TX_DRAIN_UNTIL_REFUSED 1)
+else()
+	set(UAVCAN_TX_DRAIN_UNTIL_REFUSED 0)
+endif()
+
 string(TOUPPER "${PX4_PLATFORM}" OS_UPPER)
 string(TOUPPER "${UAVCAN_DRIVER}" UAVCAN_DRIVER_UPPER)
 add_definitions(
@@ -76,7 +96,9 @@ add_definitions(
 	-DUAVCAN_CPP_VERSION=UAVCAN_CPP03
 	-DUAVCAN_DRIVER=uavcan_${UAVCAN_DRIVER}
 	-DUAVCAN_IMPLEMENT_PLACEMENT_NEW=${UAVCAN_IMPLEMENT_PLACEMENT_NEW}
-	-DUAVCAN_MEM_POOL_BLOCK_SIZE=48
+	-DUAVCAN_MEM_POOL_BLOCK_SIZE=${UAVCAN_MEM_POOL_BLOCK_SIZE}
+	-DUAVCAN_SUPPORT_CANFD=${UAVCAN_SUPPORT_CANFD}
+	-DUAVCAN_TX_DRAIN_UNTIL_REFUSED=${UAVCAN_TX_DRAIN_UNTIL_REFUSED}
 	-DUAVCAN_NO_ASSERTIONS
 	-DUAVCAN_PLATFORM=${UAVCAN_PLATFORM}
 )
@@ -127,6 +149,11 @@ add_custom_target(px4_uavcan_dsdlc DEPENDS px4_uavcan_dsdlc_run.stamp)
 if(CONFIG_UAVCAN_REMOTEID_CONTROLLER)
 	# uses the Open Drone ID translations of MAVLink
 	set(remoteid_srcs remoteid.cpp remoteid.hpp)
+endif()
+
+set(uavcan_module_config module.yaml uavcan_params.yaml)
+if(UAVCAN_SUPPORT_CANFD)
+	list(APPEND uavcan_module_config uavcan_canfd_params.yaml)
 endif()
 
 px4_add_module(
@@ -181,8 +208,7 @@ px4_add_module(
 		sensors/hygrometer.cpp
 		sensors/safety_button.cpp
 	MODULE_CONFIG
-		module.yaml
-		uavcan_params.yaml
+		${uavcan_module_config}
 	DEPENDS
 		px4_uavcan_dsdlc
 

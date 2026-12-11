@@ -36,7 +36,15 @@ Please continue reading for [upgrade instructions](#upgrade-guide).
   ([PX4-Autopilot#29093](https://github.com/PX4/PX4-Autopilot/pull/29093))
 - **The default of `SENS_TFMINI_HW` has changed from `1` to `5`.** Value `5` selects the TFmini-S with its datasheet minimum of 0.1m; value `1` now selects the discontinued TFmini only. If you run a discontinued TFmini, set [SENS_TFMINI_HW](../advanced_config/parameter_reference.md#SENS_TFMINI_HW) to `1` after upgrading.
 - **Flight controller firmware no longer embeds CAN node firmware.** The `px4_fmu-v5_uavcanv0periph` build, which carried CUAV CAN GPS v1 firmware in its ROMFS so the flight controller could update the GPS over DroneCAN, and the `CONFIG_BOARD_UAVCAN_PERIPHERALS` board option behind it have been removed. Use the standard `px4_fmu-v5_default` firmware and update the GPS from the SD card with `cuav_can-gps-v1_default.uavcan.bin` from the release instead; see [DroneCAN Firmware Update](../dronecan/index.md#firmware-update). ([PX4-Autopilot#28870](https://github.com/PX4/PX4-Autopilot/pull/28870))
+- **`px4_sitl_default` builds the MAVLink `common.xml` dialect.**
+  The v1.18 release notes said this changed in [PX4-Autopilot#25834](https://github.com/PX4/PX4-Autopilot/pull/25834), but SITL still built `development.xml`.
+  Use `px4_sitl_mavlink-dev` for `development.xml` messages, such as the `TARGET_RELATIVE` and `TARGET_ABSOLUTE` input of the [vision target estimator](../advanced_features/vision_target_estimator.md), and the `ESC_EEPROM`, `GNSS_INTEGRITY` and `ESTIMATOR_SENSOR_FUSION_STATUS` streams.
 - **jMAVSim has been removed.** `make px4_sitl jmavsim` and the `10017_jmavsim_iris` airframe (`SYS_AUTOSTART=10017`) no longer exist, and the setup scripts no longer install Java or `ant`. Use [SIH](../sim_sih/index.md) with the [Hawkeye](../sim_hawkeye/index.md) visualizer instead (`make px4_sitl_sih sihsim_quadx`), or [Gazebo](../sim_gazebo_gz/index.md).
+- **The gyro FFT SNR is now 3 dB lower for the same peak.**
+  It was computed against the bin count of the full mirrored spectrum while averaging only half of it.
+  The [IMU_GYRO_FFT_SNR](../advanced_config/parameter_reference.md#IMU_GYRO_FFT_SNR) default changed from `10` to `7`, so the default detection is unchanged.
+  If you set `IMU_GYRO_FFT_SNR` yourself, lower it by 3.
+  The `peak_snr` fields of `sensor_gyro_fft` read 3 lower than in earlier logs.
 - **Re-check motor failure handling on hexarotors.** [CA_FAILURE_MODE](../advanced_config/parameter_reference.md#CA_FAILURE_MODE) = `1` now also stops the motor opposite the failed one on a hexarotor (previously only the failed motor was removed from the allocation). Other airframes are unaffected, and `CA_FAILURE_MODE=0` (the default) is unchanged. See [Motor Failure Recovery](../config/motor_failure_recovery.md). ([PX4-Autopilot#28078](https://github.com/PX4/PX4-Autopilot/pull/28078))
 - **Dual-antenna GNSS heading must be reconfigured.** `GPS_YAW_OFFSET`, `SEP_YAW_OFFS`, `SEP_PITCH_OFFS` and `EKF2_GPS_YAW_OFF` are removed, including on DroneCAN GNSS nodes, and are not migrated: GNSS yaw is not used until [SENS_GNSSn_HDG](../advanced_config/parameter_reference.md#SENS_GNSS0_HDG) is set on the autopilot for the receiver reporting the heading. Until then, a warning names what is missing: `SENS_GNSSn_HDG` or the antenna positions. The baseline comes from the antenna positions (`SENS_GNSSn_OFFX/Y/Z` of both receivers for a moving base, plus `SENS_GNSSn_AUXX/Y/Z` for the second antenna of a dual-antenna receiver), and headings whose reported baseline is more than 20% off it are rejected. See [GPS as Yaw/Heading Source](../gps_compass/rtk_gps.md#configuring-gps-as-yaw-heading-source). A DroneCAN node running older firmware still subtracts its own `GPS_YAW_OFFSET`; set that to 0. Heading is taken only from `sensor_gnss_relative` (u-blox, Unicore UM982, Septentrio, DroneCAN `RelPosHeading`): the Trimble MB-Two, Femtomes, NMEA `HDT`, SBG and MicroStrain headings and the heading in DroneCAN `Fix2` are no longer used, and the `heading`, `heading_offset` and `heading_accuracy` fields of `sensor_gps` are removed. ([PX4-Autopilot#27102](https://github.com/PX4/PX4-Autopilot/pull/27102))
 - **GNSS topics, messages and parameters are renamed.**
@@ -59,15 +67,16 @@ Please continue reading for [upgrade instructions](#upgrade-guide).
   `COM_FLTT_LOW_ACT` is not migrated: if you use `COM_LOW_BAT_ACT` `3` or `4` and do not want distance-aware return, change it to `5` or `6`.
   Distance-aware return is not available together with `COM_LOW_BAT_ACT` `0` (Warning) or `2` (Land), and the warning can no longer be disabled (previously `COM_FLTT_LOW_ACT=0`). ([PX4-Autopilot#26955](https://github.com/PX4/PX4-Autopilot/pull/26955))
 - **`DO_JUMP` can only loop back to a waypoint and its repeat count must fit.**
-  A mission is now rejected if a `DO_JUMP` targets itself or a later mission item, or if scanning forward from its target reaches a `DO_JUMP` before a waypoint, including the original jump.
-  These target rules apply even if the repeat count is 0.
+  A mission is now rejected unless each `DO_JUMP` targets an earlier item from which a waypoint (or takeoff, land or loiter item) is reached before any `DO_JUMP`, including the jump itself.
+  This applies even if the repeat count is 0: a jump can no longer target itself, a later item or another jump, or loop over commands with no waypoint.
   A mission is also rejected if the repeat count is negative, above 65535 or not a number (it is no longer narrowed to a different count).
   Missions stored on the vehicle with such jumps must be edited and uploaded again.
-- **`MAV_CMD_MISSION_START` no longer arms the vehicle.**
-  The command switches to [Mission mode](../flight_modes_mc/mission.md) at the requested item, and the mission starts once the vehicle is armed.
-  This also applies to `MAV_CMD_DO_LAND_START`, which uses it internally.
-  Ground stations and scripts that relied on the command to arm must send `MAV_CMD_COMPONENT_ARM_DISARM` separately (QGroundControl, MAVSDK and the PX4 ROS 2 Interface Library already do).
-  See the [MAVLink spec clarification](https://github.com/mavlink/mavlink/pull/2648).
+- **`MAV_CMD_MISSION_START` is no longer supported.**
+  The command is rejected with `MAV_RESULT_UNSUPPORTED` (it used to switch to [Mission mode](../flight_modes_mc/mission.md) and arm the vehicle).
+  To start a mission, switch to Mission mode, optionally set the first item with `MAV_CMD_DO_SET_MISSION_CURRENT`, and arm with `MAV_CMD_COMPONENT_ARM_DISARM` (QGroundControl, MAVSDK and the PX4 ROS 2 Interface Library already do this).
+  The `VEHICLE_CMD_MISSION_START` constant is removed from the `VehicleCommand` uORB message.
+  pymavlink's `set_mode_auto()` sends this command: use `set_mode('MISSION')` instead.
+  `MAV_CMD_DO_LAND_START` still switches to Mission mode at the landing sequence, and no longer arms the vehicle.
 - **Multicopters stop waiting for a waypoint heading after a timeout.**
   [MIS_YAW_TMT](../advanced_config/parameter_reference.md#MIS_YAW_TMT) now defaults to `10` instead of `-1` and is counted from when the heading is commanded instead of from when the waypoint is reached.
   A multicopter that cannot reach a waypoint heading in time, in a mission or in Return mode, continues without it instead of hovering indefinitely.
@@ -140,6 +149,7 @@ Please continue reading for [upgrade instructions](#upgrade-guide).
 ### Hardware Support
 
 - [Accton Godwit G-FH7](../flight_controller/accton-godwit_gfh7.md): compact STM32H753 flight controller with dual IMUs (ICM-42688-P, LSM6DSK320X), a DPS368 barometer, an IST8310 magnetometer, 8 bidirectional DShot outputs, and an analog OSD. ([PX4-Autopilot#28817](https://github.com/PX4/PX4-Autopilot/pull/28817))
+- [Agam MegH7](../flight_controller/agam_megh7.md): STM32H743 flight controller in a 30.5 x 30.5 mm format (ICM-45686 IMU, BMP390 barometer, AT7456E analog OSD, CAN, 8 DShot outputs). ([PX4-Autopilot#28757](https://github.com/PX4/PX4-Autopilot/pull/28757))
 - [AIFoundry Erbium](../flight_controller/aifoundry_erbium.md): new experimental target for the AIFoundry Erbium RISC-V (ET-Minion) chip, which runs the SIH quadcopter on the `erbium_emu` emulator until silicon is available. ([PX4-Autopilot#29094](https://github.com/PX4/PX4-Autopilot/pull/29094))
 - [CyberCraft CyberX-v10](../flight_controller/cyberx_v10.md): STM32H743 autopilot with PX4IO, triple IMUs (ICM-20689, BMI088, ICM-42688-P), dual barometers (BMP581, ICP-20100), an IST8310 magnetometer, and 100 Mbps Ethernet. ([PX4-Autopilot#28797](https://github.com/PX4/PX4-Autopilot/pull/28797))
 - [DroneCAN ESCs](../dronecan/escs.md) no longer need to set `UAVCAN_PUB_ARM` as `ArmingStatus` is published automatically whenever `UAVCAN_ENABLE` is `3` (ESC output enabled). ([PX4-Autopilot#28364](https://github.com/PX4/PX4-Autopilot/pull/28364))
@@ -234,6 +244,13 @@ Please continue reading for [upgrade instructions](#upgrade-guide).
 - [TIME_ESTIMATE_TO_TARGET](https://mavlink.io/en/messages/common.html#TIME_ESTIMATE_TO_TARGET) reports `safe_return` as `-1` (landed or no estimate) when Return has no time estimate: before Home is set, on the ground unless Return would follow a mission landing, and with [RTL_TYPE](../advanced_config/parameter_reference.md#RTL_TYPE) = 2 or 4 and a valid mission.
   It used to send `0`, or an undefined value with `RTL_TYPE` 2 and 4.
 - The number of [MAVLink instances](../peripherals/mavlink_peripherals.md#mavlink-instances) can now be set per board, and the [Agam Autopilot v6X-RT](../flight_controller/agam_v6xrt.md) has five (`MAV_0_CONFIG` to `MAV_4_CONFIG`). ([PX4-Autopilot#29573](https://github.com/PX4/PX4-Autopilot/pull/29573))
+- Camera commands in missions are now all sent to the camera component set in the mission item's target camera ID parameter, falling back to `MAV_COMP_ID_CAMERA` (100) if it is not set. `MAV_CMD_SET_CAMERA_ZOOM` can now be uploaded in missions. See [Camera Commands in Missions](../camera/mavlink_v2_camera.md#camera-commands-in-missions). ([PX4-Autopilot#28945](https://github.com/PX4/PX4-Autopilot/pull/28945))
+- [MAV_CMD_EXTERNAL_WIND_ESTIMATE](https://mavlink.io/en/messages/common.html#MAV_CMD_EXTERNAL_WIND_ESTIMATE) is now ACKed once: `TEMPORARILY_REJECTED` when not landed (the estimate is only applied on the ground), and `DENIED` for a non-finite or negative speed, a direction outside 0–360°, or a negative accuracy.
+  With multiple EKF instances, it and [MAV_CMD_EXTERNAL_POSITION_ESTIMATE](https://mavlink.io/en/messages/common.html#MAV_CMD_EXTERNAL_POSITION_ESTIMATE) are ACKed by the primary instance only.
+  ([PX4-Autopilot#28638](https://github.com/PX4/PX4-Autopilot/pull/28638))
+- MAVLink [work-in-progress definitions](../mavlink/index.md#work-in-progress-definitions) can only be used in builds that use the `development` dialect, such as the `mavlink-dev` variants. An unguarded use of a WIP message or enum entry from `common.xml` fails to build.
+- The work-in-progress [LINK_NODE_STATUS](https://mavlink.io/en/messages/common.html#LINK_NODE_STATUS) stream has been removed, as the message is deprecated in MAVLink.
+  ([PX4-Autopilot#28809](https://github.com/PX4/PX4-Autopilot/pull/28809))
 
 ### RC
 
@@ -265,7 +282,11 @@ Please continue reading for [upgrade instructions](#upgrade-guide).
 
 ### Rover
 
-- TBD
+- Modes that rovers don't support, such as Position Slow, Takeoff, Orbit, Follow Me or Precision Land, are now marked as not supported: PX4 rejects them while armed and denies arming in them.
+  If a rover still ends up in such a mode, it stops and PX4 logs a warning.
+  Before, it kept driving with the last setpoints of the previous mode. ([PX4-Autopilot#30276](https://github.com/PX4/PX4-Autopilot/pull/30276))
+- [External modes](../flight_modes_rover/index.md#external-modes) can switch between the [rover setpoint types](../ros2/px4_ros2_control_interface.md#rover-setpoints) while active.
+  PX4 resets only the controllers that start or stop being used, and a controller that starts being used ignores setpoints left over from an earlier mode. ([PX4-Autopilot#30276](https://github.com/PX4/PX4-Autopilot/pull/30276))
 
 ### ROS 2
 

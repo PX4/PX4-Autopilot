@@ -1303,36 +1303,6 @@ Commander::handle_command(const vehicle_command_s &cmd)
 		}
 		break;
 
-	case vehicle_command_s::VEHICLE_CMD_MISSION_START: {
-
-			cmd_result = vehicle_command_ack_s::VEHICLE_CMD_RESULT_DENIED;
-
-			// check if current mission and first item are valid
-			if (!_failsafe_flags.auto_mission_missing) {
-
-				// requested first mission item valid
-				if (PX4_ISFINITE(cmd.param1) && (cmd.param1 >= -1) && (cmd.param1 < _mission_result_sub.get().seq_total)) {
-
-					// Switch to AUTO_MISSION but don't arm: arming is a separate command.
-					// If disarmed, the mission starts once the vehicle is armed.
-					if (_user_mode_intention.change(vehicle_status_s::NAVIGATION_STATE_AUTO_MISSION, getSourceFromCommand(cmd))) {
-
-						cmd_result = vehicle_command_ack_s::VEHICLE_CMD_RESULT_ACCEPTED;
-
-					} else {
-						printRejectMode(vehicle_status_s::NAVIGATION_STATE_AUTO_MISSION);
-						cmd_result = vehicle_command_ack_s::VEHICLE_CMD_RESULT_TEMPORARILY_REJECTED;
-					}
-				}
-
-			} else {
-				mavlink_log_critical(&_mavlink_log_pub, "Mission start denied! No valid mission\t");
-				events::send(events::ID("commander_mission_start_denied_no_mission"), {events::Log::Critical, events::LogInternal::Info},
-					     "Mission start denied! No valid mission");
-			}
-		}
-		break;
-
 	case vehicle_command_s::VEHICLE_CMD_CONTROL_HIGH_LATENCY: {
 			// if no high latency telemetry exists send a failed acknowledge
 			if (_high_latency_datalink_timestamp < _boot_timestamp) {
@@ -1803,6 +1773,7 @@ Commander::handle_command(const vehicle_command_s &cmd)
 	case vehicle_command_s::VEHICLE_CMD_EXTERNAL_POSITION_ESTIMATE:
 	case vehicle_command_s::VEHICLE_CMD_REQUEST_CAMERA_INFORMATION:
 	case vehicle_command_s::VEHICLE_CMD_EXTERNAL_ATTITUDE_ESTIMATE:
+	case vehicle_command_s::VEHICLE_CMD_EXTERNAL_WIND_ESTIMATE:
 	case vehicle_command_s::VEHICLE_CMD_DO_AUTOTUNE_ENABLE:
 	case vehicle_command_s::VEHICLE_CMD_ESTIMATOR_SENSOR_ENABLE:
 	case vehicle_command_s::VEHICLE_CMD_ACTUATOR_GROUP_TEST:
@@ -2695,7 +2666,8 @@ void Commander::modeManagementUpdate(hrt_abstime now)
 	_mode_management.update(_vehicle_status.vehicle_type, _vehicle_status.is_vtol, isArmed(), landed,
 				_vehicle_status.nav_state_user_intention, _vehicle_status.nav_state, now, mode_management_update);
 
-	if (!isArmed() && mode_management_update.change_user_intended_nav_state) {
+	if (mode_management_update.change_user_intended_nav_state
+	    && (!isArmed() || mode_management_update.allow_change_while_armed)) {
 		_user_mode_intention.change(mode_management_update.user_intended_nav_state);
 	}
 
@@ -3225,9 +3197,15 @@ void Commander::manualControlCheck()
 
 		if (isArmed()) {
 			// Hand control back to the pilot when they override with the sticks (see MAN_OVERRIDE_SPD).
-			// Only applies to multicopters (incl. VTOLs in MC mode) in auto/offboard modes.
+			// Only applies to multicopters (incl. VTOLs in MC mode).
+			// External modes flown with sticks are excluded.
 			const bool rotary_wing = (_vehicle_status.vehicle_type == vehicle_status_s::VEHICLE_TYPE_ROTARY_WING);
-			const bool overridable_mode = _vehicle_control_mode.flag_control_auto_enabled || _vehicle_control_mode.flag_control_offboard_enabled;
+			const bool flown_with_sticks = _failsafe_flags.mode_req_manual_control & (1u << _vehicle_status.nav_state);
+			const bool external_mode = _vehicle_status.nav_state >= Modes::FIRST_EXTERNAL_NAV_STATE
+						   && _vehicle_status.nav_state <= Modes::LAST_EXTERNAL_NAV_STATE
+						   && !flown_with_sticks;
+			const bool overridable_mode = _vehicle_control_mode.flag_control_auto_enabled
+						      || _vehicle_control_mode.flag_control_offboard_enabled || external_mode;
 
 			if (manual_control_setpoint.sticks_moving && rotary_wing && overridable_mode) {
 				// If no failsafe is active, directly change the mode, otherwise pass the request to the failsafe state machine

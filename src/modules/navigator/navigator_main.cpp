@@ -67,6 +67,31 @@ namespace navigator
 Navigator *g_navigator;
 }
 
+namespace
+{
+constexpr uint8_t COMPONENT_ID_ALL = 0; // MAV_COMP_ID_ALL
+constexpr uint8_t COMPONENT_ID_CAMERA = 100; // MAV_COMP_ID_CAMERA
+
+/**
+ * Target component for a camera command from the camera id param of a mission item.
+ *
+ * @param camera_id Camera id param (1 to 255)
+ * @param fallback Component id used if the camera id is not set
+ */
+uint8_t camera_target_component(float camera_id, uint8_t fallback)
+{
+	if (PX4_ISFINITE(camera_id)) {
+		const long id = lroundf(camera_id);
+
+		if (id > 0 && id <= UINT8_MAX) {
+			return static_cast<uint8_t>(id);
+		}
+	}
+
+	return fallback;
+}
+} // namespace
+
 #if CONFIG_NAVIGATOR_ADSB_FAKE_TRAFFIC
 namespace
 {
@@ -896,19 +921,20 @@ void Navigator::run()
 
 			} else if (cmd.command == vehicle_command_s::VEHICLE_CMD_DO_LAND_START) {
 
-				// find NAV_CMD_DO_LAND_START in the mission and
-				// use MAV_CMD_MISSION_START to start the mission from the next item containing a position setpoint
+				// find NAV_CMD_DO_LAND_START in the mission, set it as the current item
+				// and switch to Mission mode (this does not arm the vehicle)
 				uint8_t result{vehicle_command_ack_s::VEHICLE_CMD_RESULT_ACCEPTED};
 
-				if (_mission.get_land_start_available()) {
+				if (_mission.get_land_start_available()
+				    && _mission.set_current_mission_index(_mission.get_land_start_index())) {
 					vehicle_command_s vehicle_command{};
-					vehicle_command.command = vehicle_command_s::VEHICLE_CMD_MISSION_START;
-					vehicle_command.param1 = _mission.get_land_start_index();
+					vehicle_command.command = vehicle_command_s::VEHICLE_CMD_SET_NAV_STATE;
+					vehicle_command.param1 = vehicle_status_s::NAVIGATION_STATE_AUTO_MISSION;
 					publish_vehicle_command(vehicle_command);
 
 				} else {
 					PX4_WARN("planned mission landing not available");
-					result = vehicle_command_ack_s::VEHICLE_CMD_RESULT_CANCELLED;
+					result = vehicle_command_ack_s::VEHICLE_CMD_RESULT_FAILED;
 				}
 
 				publish_vehicle_command_ack(cmd, result);
@@ -934,15 +960,6 @@ void Navigator::run()
 				}
 
 				publish_vehicle_command_ack(cmd, result);
-
-			} else if (cmd.command == vehicle_command_s::VEHICLE_CMD_MISSION_START) {
-				if (_mission_result.valid && PX4_ISFINITE(cmd.param1) && (cmd.param1 >= 0)) {
-					if (!_mission.set_current_mission_index(cmd.param1)) {
-						PX4_WARN("CMD_MISSION_START failed");
-					}
-				}
-
-				// CMD_MISSION_START is acknowledged by commander
 
 			} else if (cmd.command == vehicle_command_s::VEHICLE_CMD_DO_CHANGE_SPEED) {
 				if (cmd.param2 > FLT_EPSILON) {
@@ -1327,6 +1344,25 @@ void Navigator::geofence_breach_check()
 					      || _geofence_result.geofence_emer_custom_fence_triggered;
 		const bool breach_contingency = _geofence_result.geofence_cont_max_dist_triggered
 						|| _geofence_result.geofence_cont_custom_fence_triggered;
+
+		// Tell when a breach that Commander reports (action not None) ends while armed. A breach stays set while
+		// holding after it, so a loiter circle that crosses back inside sends nothing.
+		const bool armed = _vstatus.arming_state == vehicle_status_s::ARMING_STATE_ARMED;
+		const bool report_emergency = armed && _geofence_result.geofence_emer_action != geofence_result_s::GF_ACTION_NONE;
+		const bool report_contingency = armed && _geofence_result.geofence_cont_action != geofence_result_s::GF_ACTION_NONE;
+
+		if (report_emergency && _geofence_emer_breach_reported && !breach_emergency) {
+			mavlink_log_info(&_mavlink_log_pub, "Emergency geofence breach ended\t");
+			events::send(events::ID("navigator_gf_emer_breach_ended"), events::Log::Info, "Emergency geofence breach ended");
+		}
+
+		if (report_contingency && _geofence_cont_breach_reported && !breach_contingency) {
+			mavlink_log_info(&_mavlink_log_pub, "Contingency geofence breach ended\t");
+			events::send(events::ID("navigator_gf_cont_breach_ended"), events::Log::Info, "Contingency geofence breach ended");
+		}
+
+		_geofence_emer_breach_reported = report_emergency && breach_emergency;
+		_geofence_cont_breach_reported = report_contingency && breach_contingency;
 
 		// For the Hold action Navigator sets where to hold, once per breach. The emergency and the contingency
 		// geofence each ask for their own breach: a pilot who takes over after the contingency geofence Hold
@@ -1753,12 +1789,13 @@ void Navigator::publish_vehicle_command(vehicle_command_s &vehicle_command)
 	vehicle_command.confirmation = false;
 	vehicle_command.from_external = false;
 
-	int target_camera_component_id;
-
 	// The camera commands are not processed on the autopilot but will be
 	// sent to the mavlink links to other components.
+	// The target component is the camera id set in the mission item, if any.
 	switch (vehicle_command.command) {
 	case NAV_CMD_IMAGE_START_CAPTURE:
+		// Target id from param 1 (read before the params are overwritten below)
+		vehicle_command.target_component = camera_target_component(vehicle_command.param1, COMPONENT_ID_CAMERA);
 
 		if (static_cast<int>(vehicle_command.param3) == 1) {
 			// When sending a single capture we need to include the sequence number, thus camera_trigger needs to handle this command
@@ -1775,63 +1812,49 @@ void Navigator::publish_vehicle_command(vehicle_command_s &vehicle_command)
 			// We are only capturing multiple if param3 is 0 or > 1.
 			// For multiple pictures the sequence number does not need to be included, thus there is no need to go through camera_trigger
 			_is_capturing_images = true;
-		}
-
-		target_camera_component_id = static_cast<int>(vehicle_command.param1); // Target id from param 1
-
-		if (target_camera_component_id > 0 && target_camera_component_id < 256) {
-			vehicle_command.target_component = target_camera_component_id;
-
-		} else {
-			vehicle_command.target_component = 100; // MAV_COMP_ID_CAMERA
+			_capturing_camera_component_id = vehicle_command.target_component;
 		}
 
 		break;
 
 	case NAV_CMD_IMAGE_STOP_CAPTURE:
 		_is_capturing_images = false;
-		target_camera_component_id = static_cast<int>(vehicle_command.param1); // Target id from param 1
-
-		if (target_camera_component_id > 0 && target_camera_component_id < 256) {
-			vehicle_command.target_component = target_camera_component_id;
-
-		} else {
-			vehicle_command.target_component = 100; // MAV_COMP_ID_CAMERA
-		}
-
+		vehicle_command.target_component = camera_target_component(vehicle_command.param1, COMPONENT_ID_CAMERA);
 		break;
 
 	case NAV_CMD_SET_CAMERA_MODE:
-		target_camera_component_id = static_cast<int>(vehicle_command.param1); // Target id from param 1
-
-		if (target_camera_component_id > 0 && target_camera_component_id < 256) {
-			vehicle_command.target_component = target_camera_component_id;
-
-		} else {
-			vehicle_command.target_component = 100; // MAV_COMP_ID_CAMERA
-		}
-
+	case NAV_CMD_SET_CAMERA_SOURCE:
+		// Target id from param 1
+		vehicle_command.target_component = camera_target_component(vehicle_command.param1, COMPONENT_ID_CAMERA);
 		break;
 
-	case NAV_CMD_SET_CAMERA_SOURCE:
-		target_camera_component_id = static_cast<int>(vehicle_command.param1); // Target id from param 1
-
-		if (target_camera_component_id > 0 && target_camera_component_id < 256) {
-			vehicle_command.target_component = target_camera_component_id;
-
-		} else {
-			vehicle_command.target_component = 100; // MAV_COMP_ID_CAMERA
-		}
-
+	case NAV_CMD_VIDEO_STOP_CAPTURE:
+		// Target id from param 2
+		vehicle_command.target_component = camera_target_component(vehicle_command.param2, COMPONENT_ID_CAMERA);
 		break;
 
 	case NAV_CMD_VIDEO_START_CAPTURE:
-	case NAV_CMD_VIDEO_STOP_CAPTURE:
-		vehicle_command.target_component = 100; // MAV_COMP_ID_CAMERA
+	case NAV_CMD_SET_CAMERA_ZOOM:
+	case NAV_CMD_SET_CAMERA_FOCUS:
+		// Target id from param 3
+		vehicle_command.target_component = camera_target_component(vehicle_command.param3, COMPONENT_ID_CAMERA);
+		break;
+
+	// The trigger commands are also handled by camera_trigger on the autopilot,
+	// so they are broadcast unless a camera id is set.
+	case NAV_CMD_DO_SET_CAM_TRIGG_INTERVAL:
+		// Target id from param 3
+		vehicle_command.target_component = camera_target_component(vehicle_command.param3, COMPONENT_ID_ALL);
+		break;
+
+	case NAV_CMD_DO_SET_CAM_TRIGG_DIST:
+	case NAV_CMD_DO_TRIGGER_CONTROL:
+		// Target id from param 4
+		vehicle_command.target_component = camera_target_component(vehicle_command.param4, COMPONENT_ID_ALL);
 		break;
 
 	default:
-		vehicle_command.target_component = 0;
+		vehicle_command.target_component = COMPONENT_ID_ALL;
 		break;
 	}
 
@@ -1908,7 +1931,7 @@ Navigator::stop_capturing_images()
 	if (_is_capturing_images) {
 		vehicle_command_s vehicle_command{};
 		vehicle_command.command = NAV_CMD_IMAGE_STOP_CAPTURE;
-		vehicle_command.param1 = 0.f;
+		vehicle_command.param1 = _capturing_camera_component_id; // Camera that was started
 		publish_vehicle_command(vehicle_command);
 
 		// _is_capturing_images is reset inside publish_vehicle_command.

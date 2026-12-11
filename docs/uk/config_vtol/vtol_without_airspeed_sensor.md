@@ -42,7 +42,7 @@ Plot the altitude (`GPOS.Alt`), thrust (`ATC1.Thrust`), groundspeed (Expression:
 Початковим значенням для використання в якості крейсерської швидкості має бути найвища тяга, застосована під час крену або підйому, тяга під час горизонтального польоту повинна вважатися мінімальним значенням, якщо ви вирішите надалі зменшити свою швидкість.
 
 Також зверніть увагу на час, який знадобився для завершення переднього переходу.
-Це буде використано для встановлення мінімального часу переходу.
+This will be used to set the open-loop transition time.
 З міркувань безпеки вам слід додати до цього часу +- 30%.
 
 Нарешті, зверніть увагу на швидкість руху під час крейсерського польоту.
@@ -60,7 +60,8 @@ Note that QGC scales this from `1..100` and the thrust value from the log is sca
 Таким чином, значення тяги 0.65 слід ввести як 65.
 З міркувань безпеки рекомендується додати +- 10% газу до визначеного значення для тестування першого польоту.
 
-Set the minimum front transition time ([VT_TRANS_MIN_TM](../advanced_config/parameter_reference.md#VT_TRANS_MIN_TM)) to the number of seconds determined from the reference flight and add +- 30% for safety.
+Set the open-loop front transition time ([VT_F_TR_OL_TM](../advanced_config/parameter_reference.md#VT_F_TR_OL_TM)) to the number of seconds needed to reach [VT_ARSP_TRANS](../advanced_config/parameter_reference.md#VT_ARSP_TRANS) in the reference flight.
+Towards the end of the transition, the multicopter motors are ramped down. This starts when airspeed surpasses [VT_ARSP_BLEND](../advanced_config/parameter_reference.md#VT_ARSP_BLEND) -- as airspeed is not measured, a proxy is used which starts at 0 and increases linearly to reach [VT_ARSP_TRANS](../advanced_config/parameter_reference.md#VT_ARSP_TRANS) at ([VT_F_TR_OL_TM](../advanced_config/parameter_reference.md#VT_F_TR_OL_TM)) after starting the transition.
 
 ### Додаткові рекомендовані параметри
 
@@ -100,5 +101,5 @@ The values apply to a position controlled flight (like [Hold mode](../flight_mod
 - [SYS_HAS_NUM_ASPD](../advanced_config/parameter_reference.md#SYS_HAS_NUM_ASPD)
 - [EKF2_EN](../advanced_config/parameter_reference.md#EKF2_EN) (1), [ATT_EN](../advanced_config/parameter_reference.md#ATT_EN) (0), [LPE_EN](../advanced_config/parameter_reference.md#LPE_EN) (0)
 - [FW_THR_TRIM](../advanced_config/parameter_reference.md#FW_THR_TRIM): determined (e.g. 70%)
-- [VT_TRANS_MIN_TM](../advanced_config/parameter_reference.md#VT_TRANS_MIN_TM): determined (e.g. 10 seconds)
+- [VT_F_TR_OL_TM](../advanced_config/parameter_reference.md#VT_F_TR_OL_TM): determined (e.g. 10 seconds)
 - [VT_FW_MIN_ALT](../advanced_config/parameter_reference.md#VT_FW_MIN_ALT): 15
