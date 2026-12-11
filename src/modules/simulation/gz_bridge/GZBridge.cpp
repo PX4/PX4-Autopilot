@@ -919,6 +919,32 @@ void GZBridge::navSatCallback(const gz::msgs::NavSat &msg, uint8_t instance_inde
 	sensor_gnss.vel_ned_valid = true;
 	sensor_gnss.satellites_used = _param_sim_gps_used.get();
 
+	// Receiver status set by a Gazebo plugin (e.g. a GNSS jammer) overrides the defaults above
+	for (const auto &entry : msg.header().data()) {
+		if (entry.value_size() == 0) {
+			continue;
+		}
+
+		const std::string &key = entry.key();
+		const char *value = entry.value(0).c_str();
+
+		if (key == "jamming_state") {
+			sensor_gnss.jamming_state = atoi(value);
+
+		} else if (key == "jamming_indicator") {
+			sensor_gnss.jamming_indicator = atoi(value);
+
+		} else if (key == "fix_type") {
+			sensor_gnss.fix_type = atoi(value);
+
+		} else if (key == "eph") {
+			sensor_gnss.eph = strtof(value, nullptr);
+
+		} else if (key == "epv") {
+			sensor_gnss.epv = strtof(value, nullptr);
+		}
+	}
+
 	if (failure_injection::process_gnss(_failure_config, instance_index, sensor_gnss, _gnss_stuck[instance_index])) {
 		_sensor_gnss_pub[instance_index].publish(sensor_gnss);
 	}
