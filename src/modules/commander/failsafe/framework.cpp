@@ -36,6 +36,7 @@
 #include "../px4_custom_mode.h"
 
 #include <uORB/topics/vehicle_status.h>
+#include <mathlib/math/Limits.hpp>
 #include <px4_platform_common/events.h>
 #include <px4_platform_common/log.h>
 #include <systemlib/mavlink_log.h>
@@ -47,7 +48,13 @@ using namespace time_literals;
 
 FailsafeBase::FailsafeBase(ModuleParams *parent) : ModuleParams(parent)
 {
-	_current_start_delay = _param_com_fail_act_t.get() * 1_s;
+	_current_start_delay = configuredDelay();
+}
+
+hrt_abstime FailsafeBase::configuredDelay() const
+{
+	// A negative float converted to hrt_abstime is undefined
+	return math::max(_param_com_fail_act_t.get(), 0.f) * 1_s;
 }
 
 uint8_t FailsafeBase::update(const hrt_abstime &time_us, const State &state, bool user_intended_mode_updated,
@@ -136,7 +143,7 @@ void FailsafeBase::updateStartDelay(const hrt_abstime &dt, bool delay_active)
 
 	} else {
 		_current_start_delay += dt / 4;
-		hrt_abstime configured_delay = _param_com_fail_act_t.get() * 1_s;
+		const hrt_abstime configured_delay = configuredDelay();
 
 		if (_current_start_delay > configured_delay) {
 			_current_start_delay = configured_delay;
@@ -147,7 +154,7 @@ void FailsafeBase::updateStartDelay(const hrt_abstime &dt, bool delay_active)
 void FailsafeBase::updateParams()
 {
 	ModuleParams::updateParams();
-	_current_start_delay = _param_com_fail_act_t.get() * 1_s;
+	_current_start_delay = configuredDelay();
 }
 
 void FailsafeBase::updateDelay(const hrt_abstime &elapsed_us)
