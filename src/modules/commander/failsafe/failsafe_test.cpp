@@ -220,6 +220,35 @@ TEST_F(FailsafeTest, Takeover)
 	ASSERT_FALSE(failsafe.userTakeoverActive());
 }
 
+TEST_F(FailsafeTest, TakeoverWithoutDelay)
+{
+	const float hold_delay = 0.f;
+	param_set(param_handle(px4::params::COM_FAIL_ACT_T), &hold_delay);
+	FailsafeTester failsafe(nullptr);
+
+	failsafe_flags_s failsafe_flags{};
+	FailsafeBase::State state{};
+	state.armed = true;
+	state.user_intended_mode = vehicle_status_s::NAVIGATION_STATE_AUTO_MISSION;
+	state.vehicle_type = vehicle_status_s::VEHICLE_TYPE_ROTARY_WING;
+	hrt_abstime time = 3847124342;
+
+	failsafe.update(time, state, false, false, failsafe_flags);
+
+	// Manual control loss -> Return without Hold
+	time += 10_ms;
+	failsafe_flags.manual_control_signal_lost = true;
+	failsafe.update(time, state, false, false, failsafe_flags);
+	ASSERT_EQ(failsafe.selectedAction(), FailsafeBase::Action::RTL);
+
+	// Move sticks -> user takeover active
+	time += 10_ms;
+	const uint8_t updated_user_intended_mode = failsafe.update(time, state, false, true, failsafe_flags);
+	EXPECT_EQ(updated_user_intended_mode, vehicle_status_s::NAVIGATION_STATE_POSCTL);
+	EXPECT_EQ(failsafe.selectedAction(), FailsafeBase::Action::Warn);
+	EXPECT_TRUE(failsafe.userTakeoverActive());
+}
+
 TEST_F(FailsafeTest, TakeoverDenied)
 {
 	FailsafeTester failsafe(nullptr);
@@ -1454,10 +1483,6 @@ TEST_P(GeofenceActionTest, TakeoverClearsOnReentryAndANewBreachActsAgain)
 	bool &breached = c.contingency ? _flags.gf_cont_breach : _flags.gf_emer_breach;
 	breached = true;
 	ASSERT_EQ(update(failsafe), c.action);
-
-	// Without a Hold delay, stick movement does not take over.
-	EXPECT_EQ(update(failsafe, false, true), c.action);
-	EXPECT_FALSE(failsafe.userTakeoverActive());
 
 	// Clearing the breach alone must not cancel an established action.
 	breached = false;
