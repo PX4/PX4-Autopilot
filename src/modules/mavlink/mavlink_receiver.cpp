@@ -839,6 +839,16 @@ void MavlinkReceiver::handle_message_command_both(mavlink_message_t *msg, const 
 	const mavlink_command_rules::CommandRules *rules = mavlink_command_rules::declaredRules(vehicle_command.command,
 			transport);
 
+	// A command whose module is built but not started gets no reply from it. Until boot completes
+	// it may not have been started yet, so commands pass as before then.
+	const char *module = mavlink_command_rules::declaringModule(vehicle_command.command, transport);
+
+	if (module && _mavlink.boot_complete() && !ModuleBase::is_running(module)) {
+		PX4_DEBUG("command %" PRIu32 " unsupported: %s not running", vehicle_command.command, module);
+		acknowledge(msg->sysid, msg->compid, vehicle_command.command, vehicle_command_ack_s::VEHICLE_CMD_RESULT_UNSUPPORTED);
+		return;
+	}
+
 	if (rules) {
 		if (!check_command_rules(msg, vehicle_command, *rules, transport, frame)) {
 			return;

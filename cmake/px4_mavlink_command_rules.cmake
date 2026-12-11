@@ -68,15 +68,17 @@ function(px4_generate_mavlink_command_rules)
 		string(APPEND content "static constexpr DeclaredCommands kDeclaredCommands[] = {\n")
 
 		foreach(module ${command_modules})
-			string(APPEND content "\tdeclared(${module}::kCommands),\n")
+			string(APPEND content "\tdeclared(${module}::kCommands, \"${module}\"),\n")
 		endforeach()
 
 		string(APPEND content "};\n\n")
 		string(APPEND content "static_assert(!hasDuplicates(kDeclaredCommands), \"a MAV_CMD is declared twice for commands or for mission items\");\n\n")
 		string(APPEND content "inline const CommandRules *declaredRules(uint16_t command, Transport transport) { return findRules(kDeclaredCommands, command, transport); }\n")
+		string(APPEND content "inline const char *declaringModule(uint16_t command, Transport transport) { return findModule(kDeclaredCommands, command, transport); }\n")
 
 	else()
 		string(APPEND content "inline const CommandRules *declaredRules(uint16_t, Transport) { return nullptr; }\n")
+		string(APPEND content "inline const char *declaringModule(uint16_t, Transport) { return nullptr; }\n")
 	endif()
 
 	string(APPEND content "\n} // namespace mavlink_command_rules\n")

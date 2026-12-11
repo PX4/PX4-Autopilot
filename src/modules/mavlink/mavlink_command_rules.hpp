@@ -447,12 +447,13 @@ inline Result validate(const CommandRules &rules, const Input &input)
 struct DeclaredCommands {
 	const CommandRules *rules;
 	size_t count;
+	const char *module; ///< MAIN of the module, for ModuleBase::is_running()
 };
 
 template<size_t N>
-constexpr DeclaredCommands declared(const CommandRules(&rules)[N])
+constexpr DeclaredCommands declared(const CommandRules(&rules)[N], const char *module = nullptr)
 {
-	return DeclaredCommands{rules, N};
+	return DeclaredCommands{rules, N, module};
 }
 
 constexpr bool appliesTo(const CommandRules &rules, Transport transport)
@@ -468,6 +469,21 @@ const CommandRules *findRules(const DeclaredCommands(&modules)[M], uint16_t comm
 		for (size_t i = 0; i < module.count; ++i) {
 			if (module.rules[i].command == command && appliesTo(module.rules[i], transport)) {
 				return &module.rules[i];
+			}
+		}
+	}
+
+	return nullptr;
+}
+
+/** The module that declares the rules of command that apply to how it arrived, or nullptr if none does. */
+template<size_t M>
+const char *findModule(const DeclaredCommands(&modules)[M], uint16_t command, Transport transport)
+{
+	for (const DeclaredCommands &module : modules) {
+		for (size_t i = 0; i < module.count; ++i) {
+			if (module.rules[i].command == command && appliesTo(module.rules[i], transport)) {
+				return module.module;
 			}
 		}
 	}

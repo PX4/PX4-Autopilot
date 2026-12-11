@@ -270,7 +270,7 @@ constexpr CommandRules kModuleC[] = {Command(MAV_CMD_DO_GRIPPER), Command(MAV_CM
 
 TEST(MavlinkCommandRulesTest, DeclaredByModules)
 {
-	static constexpr DeclaredCommands modules[] = {declared(kModuleA), declared(kModuleB)};
+	static constexpr DeclaredCommands modules[] = {declared(kModuleA, "a"), declared(kModuleB, "b")};
 	static_assert(!hasDuplicates(modules), "");
 
 	// DO_SET_MODE for commands in two modules
@@ -280,4 +280,9 @@ TEST(MavlinkCommandRulesTest, DeclaredByModules)
 	EXPECT_EQ(findRules(modules, MAV_CMD_NAV_TAKEOFF, Transport::CommandLong), &kModuleA[1]);
 	EXPECT_EQ(findRules(modules, MAV_CMD_NAV_TAKEOFF, Transport::MissionItem), &kModuleB[0]);
 	EXPECT_EQ(findRules(modules, MAV_CMD_DO_GRIPPER, Transport::MissionItem), nullptr);
+
+	// the module that acknowledges it, which differs for a NAV_* item in a mission
+	EXPECT_STREQ(findModule(modules, MAV_CMD_NAV_TAKEOFF, Transport::CommandLong), "a");
+	EXPECT_STREQ(findModule(modules, MAV_CMD_NAV_TAKEOFF, Transport::MissionItem), "b");
+	EXPECT_EQ(findModule(modules, MAV_CMD_DO_GRIPPER, Transport::CommandLong), nullptr);
 }
