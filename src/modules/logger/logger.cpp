@@ -807,12 +807,15 @@ void Logger::run()
 					// PX4_INFO("topic: %s, size = %zu, out_size = %zu", sub.get_topic()->o_name, sub.get_topic()->o_size, msg_size);
 
 					// full log
-					if (write_message(LogType::Full, _msg_buffer, msg_size)) {
+					const bool written = write_message(LogType::Full, _msg_buffer, msg_size);
 
 #ifdef DBGPRINT
+
+					if (written) {
 						total_bytes += msg_size;
-#endif /* DBGPRINT */
 					}
+
+#endif /* DBGPRINT */
 
 					// mission log
 					if (sub_idx < _num_mission_subs) {
@@ -827,6 +830,12 @@ void Logger::run()
 								write_message(LogType::Mission, _msg_buffer, msg_size);
 							}
 						}
+					}
+
+					// The write buffer is full: the rest of the queue waits for the next loop instead of being
+					// copied out and lost
+					if (!written) {
+						break;
 					}
 				}
 			}
