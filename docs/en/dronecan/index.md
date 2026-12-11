@@ -297,6 +297,8 @@ Note that DroneCAN ESCs should be on their own dedicated CAN interface(s) becaus
 
 ### CAN FD
 
+<Badge type="tip" text="main (PX4 v2.0)" />
+
 Boards built with `CONFIG_UAVCAN_CANFD`, such as the ARK FPV, ARK FMU-v6X and ARK FMU-v6XRT, can run a CAN port as CAN FD.
 Set that port's `UAVCAN_FD_RATEn` (for example [UAVCAN_FD_RATE1](../advanced_config/parameter_reference.md#UAVCAN_FD_RATE1) for CAN1) to the data bit rate.
 [UAVCAN_BITRATE](../advanced_config/parameter_reference.md#UAVCAN_BITRATE) stays the arbitration rate, and `0` keeps the port on classic CAN.
