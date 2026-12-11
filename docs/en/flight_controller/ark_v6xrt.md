@@ -36,10 +36,12 @@ Order from [ARK Electronics](https://arkelectron.com/product/arkv6xrt) (US).
   - **Code store:** no internal flash. Code executes in place from a 64 MB external octal NOR on FlexSPI1, of which PX4 uses the first 4 MB.
   - **IO processor:** PX4IO v2, on carriers that fit one.
 - **Sensors**
-  - **IMU:** [InvenSense ICM-45686](https://www.invensense.tdk.com/en-us/products/6-axis/icm-45686) (SPI1), [InvenSense IIM-20670](https://www.invensense.tdk.com/en-us/products/motion-tracking/6-axis/iim-20670) (SPI2), [ST LSM6DSV80X](https://www.st.com/en/mems-and-sensors/lsm6dsv80x.html) (SPI3)
-  - **Barometer:** [Bosch BMP390](https://www.bosch-sensortec.com/en/products/environmental-sensors/pressure-sensors/bmp390/) (I2C2)
+  - **IMU:**
+    - Rev 2.0: 3× [ST LSM6DSV32X](https://www.st.com/en/mems-and-sensors/lsm6dsv32x.html) (SPI1, SPI2, SPI3)
+    - Rev 1.0: [InvenSense ICM-45686](https://www.invensense.tdk.com/en-us/products/6-axis/icm-45686) (SPI1), [InvenSense IIM-20670](https://www.invensense.tdk.com/en-us/products/motion-tracking/6-axis/iim-20670) (SPI2), [ST LSM6DSV80X](https://www.st.com/en/mems-and-sensors/lsm6dsv80x.html) (SPI3)
+  - **Barometer:** [Bosch BMP390](https://www.bosch-sensortec.com/en/products/environmental-sensors/pressure-sensors/bmp390/) (I2C3 on Rev 2.0, I2C2 on Rev 1.0)
   - **Magnetometer:** [ST IIS2MDC](https://www.st.com/en/mems-and-sensors/iis2mdc.html) (I2C3)
-  - **Heater:** closed loop on the ICM-45686 die temperature
+  - **Heater:** closed loop on the die temperature of the SPI1 IMU
 - **Interfaces**
   - **PWM outputs:** 12 FMU outputs, plus 8 more from PX4IO on carriers that fit one
   - **Serial ports:** 8 (`GPS1`, `GPS2`, `TELEM1`, `TELEM2`, `TELEM3`, `TELEM4`, PX4IO/`RC`, Debug Console)
@@ -62,7 +64,12 @@ Order from [ARK Electronics](https://arkelectron.com/product/arkv6xrt) (US).
 
 ## IMUs {#imus}
 
-Each IMU sits on its own SPI bus with an independent power rail and data-ready line:
+Each IMU sits on its own SPI bus with an independent power rail and data-ready line.
+
+Rev 2.0 fits an LSM6DSV32X (±32 g / ±4000 dps) on each of SPI1, SPI2 and SPI3.
+The SPI1 part is the primary, and [HEATER1_SENS_ID](../advanced_config/parameter_reference.md#HEATER1_SENS_ID) defaults to it.
+
+Rev 1.0:
 
 | IMU        | Bus  | Full scale          | Publish rate |
 | ---------- | ---- | ------------------- | ------------ |
