@@ -415,7 +415,7 @@ private:
 	hrt_abstime _time_in_fixed_bank_loiter{0}; // [us]
 	FirstOrderHoldAltitudeState _foh_altitude_state{};
 
-	TerrainAltitudeLatch _terrain_altitude; ///< terrain below the vehicle, for terrain-relative setpoints (agl_alt)
+	TerrainAltitudeLatch _terrain_altitude; ///< terrain below the vehicle, for terrain-relative setpoints (alt_agl)
 	bool _terrain_altitude_lost_reported{false};
 	bool _foh_altitude_active{false}; ///< whether the altitude FOH ran on the current cycle (else its state is reset)
 
