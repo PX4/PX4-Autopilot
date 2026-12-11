@@ -102,7 +102,7 @@ private:
 	void handleInjectDataTopic();
 	void drainRtcmCorrections();
 	void drainMovingBaseline();
-	bool PublishRTCMStream(const uint8_t *data, size_t data_len);
+	bool txQueueHasRoom();
 	bool PublishMovingBaselineData(const uint8_t *data, size_t data_len);
 
 	typedef uavcan::MethodBinder < UavcanGnssBridge *,
@@ -145,6 +145,23 @@ private:
 	uORB::Subscription _rtcm_moving_baseline_sub{ORB_ID(rtcm_moving_baseline)};
 	hrt_abstime		_last_rtcm_injection_time{0};	///< time of last rtcm injection
 	uint8_t			_selected_rtcm_instance{0};	///< uorb instance that is being used for RTCM corrections
+
+	rtcm_data_s		_rtcm_pending{};		///< message being sent, from _rtcm_pending_offset on
+	size_t			_rtcm_pending_offset{0};
+	bool			_rtcm_pending_valid{false};
+	hrt_abstime		_rtcm_next_send{0};
+
+	struct IfaceRx {
+		uint64_t frames{0};
+		hrt_abstime last_change{0};
+	};
+
+	IfaceRx _iface_rx[uavcan::MaxCanIfaces] {};
+
+	static constexpr hrt_abstime kRtcmTransferInterval{20_ms};
+
+	// Every DroneCAN node sends NodeStatus at least once a second
+	static constexpr hrt_abstime kNoNodeTimeout{2_s};
 
 	uORB::Publication<gps_dump_s> _gps_dump_pub{ORB_ID(gps_dump)}; // For PPK
 
