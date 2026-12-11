@@ -388,7 +388,7 @@ The script uploads the file over MAVLink FTP, checks that every node with the fi
 On exit it removes the file from the SD card, even one that was there before, so the flight controller doesn't flash it into nodes it meets later.
 With `--keep` it leaves the file, and the flight controller flashes it into every node with that board ID it meets.
 It needs PX4 v1.18 or later on the flight controller, and offers to set `UAVCAN_ENABLE` to 2 if it is lower.
-On the computer it needs MAVSDK 4 or later (`pip install --upgrade "mavsdk>=4"`).
+On the computer it needs MAVSDK 4.5 or later (`pip install --upgrade "mavsdk>=4.5"`).
 
 ## Troubleshooting
 

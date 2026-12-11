@@ -49,7 +49,7 @@ breaks the node's transfer.
 The flight controller needs PX4 v1.18 or later, an SD card and UAVCAN_ENABLE
 2 or 3 (the script offers to set it). Downgrades work like upgrades.
 
-Requires MAVSDK 4 or later, the Python package without mavsdk_server.
+Requires MAVSDK 4.5 or later, the Python package without mavsdk_server.
 
 Examples:
     Tools/dronecan_fw_update.py build/ark_can-gps_default/81-1.18.*.uavcan.bin
@@ -76,11 +76,16 @@ try:
     from mavsdk.plugins.param import Param
     from mavsdk.plugins.shell import Device, Shell
     from mavsdk.plugins.telemetry import Telemetry
+
+    # 4.5 also fixed the shell losing its first command
+    if not hasattr(Ftp, "cancel_upload"):
+        raise ImportError("MAVSDK is older than 4.5")
+
 except ImportError as e:
     print("Failed to import MAVSDK: " + str(e))
     print("")
-    print("This script needs MAVSDK 4 or later. You may need to install it with:")
-    print('    pip3 install --user --upgrade "mavsdk>=4"')
+    print("This script needs MAVSDK 4.5 or later. You may need to install it with:")
+    print('    pip3 install --user --upgrade "mavsdk>=4.5"')
     print("")
     sys.exit(2)
 
@@ -198,7 +203,7 @@ class FtpClient:
 
         self._ftp.upload_async(local_path, remote_dir, on_progress)
 
-        # MAVSDK can't cancel an upload, and closes the file on the flight controller only once it's done
+        # A cancelled upload ends once the flight controller has closed the file, so that the file can be removed
         while True:
             try:
                 while not done.wait(0.2):
@@ -208,7 +213,7 @@ class FtpClient:
 
             except KeyboardInterrupt as e:
                 if not state["interrupted"]:
-                    print("\nFinishing the upload, so the flight controller closes the file")
+                    self._ftp.cancel_upload()
 
                 state["interrupted"] = e
 
@@ -252,15 +257,7 @@ class Nsh:
         self._output = queue.Queue()
         # MAVSDK asks PX4 for the shell's output only while something subscribes to it
         self._handle = self._shell.subscribe_receive(lambda receive, _: self._output.put(receive.data))
-
-        # MAVSDK 4.4 applies the subscription a moment later, so the first request can go out without asking for a
-        # reply. PX4 then closes the shell and the request is lost.
-        # TODO: drop the retry once the script requires a MAVSDK release that applies subscriptions right away.
-        try:
-            self.run("", timeout=3)
-
-        except ToolError:
-            self.run("", timeout=3)
+        self.run("", timeout=3)
 
     def run(self, command, timeout=10):
         """Runs command and returns its output, without the echo and prompt."""
