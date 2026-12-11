@@ -56,6 +56,97 @@ parameters:
       min: 1.0
       unit: SD
       decimal: 1
+    EKF2_GPS_STP_EN:
+      description:
+        short: GNSS position step compensation
+        long: A GNSS position change that the reported Doppler velocity does not account
+          for, such as an RTK ambiguity resolution step, is removed from the GNSS
+          observations as an offset, in flight only. Only steps larger than
+          EKF2_GPS_P_NOISE * EKF2_GPS_P_GATE (at least 0.05 m) are compensated, so
+          EKF2_GPS_P_NOISE needs to match the receiver, e.g. 0.1 for RTK.
+      type: boolean
+      default: 0
+      reboot_required: true
+    EKF2_GPS_OFF_MAX:
+      description:
+        short: Maximum GNSS step offset
+        long: A larger step is not compensated and is left to the innovation gate and
+          reset logic. Only used when EKF2_GPS_STP_EN is enabled.
+      type: float
+      default: 5.0
+      min: 0.1
+      max: 20.0
+      unit: m
+      decimal: 1
+    EKF2_GPS_OFFRATE:
+      description:
+        short: GNSS step offset drain rate
+        long: At 0 an offset is kept until GNSS fusion is lost, the receiver changes or
+          the vehicle lands, so a step never moves the vehicle but the estimate keeps
+          the error it had when the offset was set. Above 0 an offset shrinks at this
+          rate while the solution is within EKF2_GPS_EPH_MAX (horizontal) or
+          EKF2_GPS_EPV_MAX (vertical), so the estimate converges onto the solution;
+          an axis without its limit is not drained. Only used when EKF2_GPS_STP_EN is
+          enabled.
+      type: float
+      default: 0.0
+      min: 0.0
+      max: 1.0
+      unit: m/s
+      decimal: 2
+    EKF2_GPS_STPGATE:
+      description:
+        short: Gate size for the GNSS position step detector
+        long: Sets the number of standard deviations by which the position change must
+          disagree with the Doppler velocity to be a step. Only used when
+          EKF2_GPS_STP_EN is enabled.
+      type: float
+      default: 5.0
+      min: 1.0
+      max: 20.0
+      unit: SD
+      decimal: 1
+    EKF2_GPS_EPH_MAX:
+      description:
+        short: Horizontal accuracy limit for GNSS position fusion in flight
+        long: While the reported horizontal accuracy is worse, GNSS position fusion is
+          stopped as long as GNSS velocity is fused. On resumption the offset is set so
+          that the GNSS position agrees with the estimate, keeping the error the
+          estimate built up meanwhile, within EKF2_GPS_OFF_MAX. Setting this or
+          EKF2_GPS_EPV_MAX also sets every compensated step's offset from the estimate.
+          0 to disable. Only used when EKF2_GPS_STP_EN is enabled.
+      type: float
+      default: 0.0
+      min: 0.0
+      max: 10.0
+      unit: m
+      decimal: 3
+    EKF2_GPS_EPV_MAX:
+      description:
+        short: Vertical accuracy limit for GNSS height fusion in flight
+        long: As EKF2_GPS_EPH_MAX, for GNSS height fusion. The offset is only set from
+          the estimate with GNSS as the height reference. Without another height source,
+          the altitude becomes invalid after EKF2_NOAID_TOUT. 0 to disable. Only used
+          when EKF2_GPS_STP_EN is enabled.
+      type: float
+      default: 0.0
+      min: 0.0
+      max: 10.0
+      unit: m
+      decimal: 3
+    EKF2_GPS_HOLDMAX:
+      description:
+        short: Maximum GNSS accuracy hold time
+        long: A hold ends once the accuracy has been within its limit for 1 s. When the
+          holds since GNSS was last fused without an offset add up to more than this,
+          the solution is fused again without setting the offset from the estimate.
+          Only used when EKF2_GPS_STP_EN is enabled.
+      type: float
+      default: 120.0
+      min: 1.0
+      max: 600.0
+      unit: s
+      decimal: 0
     EKF2_GPS_V_NOISE:
       description:
         short: Measurement noise for GNSS velocity

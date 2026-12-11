@@ -219,6 +219,7 @@ private:
 	float altAmslToEllipsoid(float amsl_alt) const;
 
 	void PublishGnssHgtBias(const hrt_abstime &timestamp);
+	void PublishGnssPosOffset(const hrt_abstime &timestamp);
 	void PublishYawEstimatorStatus(const hrt_abstime &timestamp);
 	void UpdateGnssSample(ekf2_timestamps_s &ekf2_timestamps);
 # if defined(CONFIG_EKF2_GNSS_YAW)
@@ -481,6 +482,8 @@ private:
 	uORB::Subscription _vehicle_gnss_sub{ORB_ID(vehicle_gnss)};
 
 	uORB::PublicationMulti<estimator_bias_s> _estimator_gnss_hgt_bias_pub{ORB_ID(estimator_gnss_hgt_bias)};
+	uORB::PublicationMulti<estimator_bias3d_s> _estimator_gnss_pos_offset_pub{ORB_ID(estimator_gnss_pos_offset)};
+	matrix::Vector3f _last_gnss_pos_offset_published{};
 	uORB::PublicationMulti<estimator_aid_source1d_s> _estimator_aid_src_gnss_hgt_pub{ORB_ID(estimator_aid_src_gnss_hgt)};
 	uORB::PublicationMulti<estimator_aid_source2d_s> _estimator_aid_src_gnss_pos_pub{ORB_ID(estimator_aid_src_gnss_pos)};
 	uORB::PublicationMulti<estimator_aid_source3d_s> _estimator_aid_src_gnss_vel_pub{ORB_ID(estimator_aid_src_gnss_vel)};
@@ -547,6 +550,15 @@ private:
 		(ParamExtFloat<px4::params::EKF2_GPS_V_GATE>) _param_ekf2_gps_v_gate,
 
 		(ParamFloat<px4::params::EKF2_GPS_YAW_RST>) _param_ekf2_gps_yaw_rst,
+
+		// GNSS position step compensation
+		(ParamExtInt<px4::params::EKF2_GPS_STP_EN>) _param_ekf2_gps_stp_en,
+		(ParamExtFloat<px4::params::EKF2_GPS_OFF_MAX>) _param_ekf2_gps_off_max,
+		(ParamExtFloat<px4::params::EKF2_GPS_STPGATE>) _param_ekf2_gps_stpgate,
+		(ParamExtFloat<px4::params::EKF2_GPS_EPH_MAX>) _param_ekf2_gps_eph_max,
+		(ParamExtFloat<px4::params::EKF2_GPS_EPV_MAX>) _param_ekf2_gps_epv_max,
+		(ParamExtFloat<px4::params::EKF2_GPS_HOLDMAX>) _param_ekf2_gps_holdmax,
+		(ParamExtFloat<px4::params::EKF2_GPS_OFFRATE>) _param_ekf2_gps_offrate,
 
 		// Used by EKF-GSF experimental yaw estimator
 		(ParamExtFloat<px4::params::EKF2_GSF_TAS>) _param_ekf2_gsf_tas,

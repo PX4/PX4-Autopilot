@@ -379,6 +379,15 @@ struct parameters {
 	float ekf2_gps_v_gate{5.0f};            ///< GPS velocity innovation consistency gate size (STD)
 
 
+	// GNSS position step compensation
+	int32_t ekf2_gps_stp_en{0};             ///< 1 to compensate GNSS position steps
+	float ekf2_gps_off_max{5.0f};           ///< maximum position/height offset that can be attributed to solution steps (m)
+	float ekf2_gps_stpgate{5.0f};           ///< gate size for the GNSS position step detector (STD)
+	float ekf2_gps_eph_max{0.0f};           ///< in flight, GNSS position is held while the reported horizontal accuracy exceeds this, 0 to disable (m)
+	float ekf2_gps_epv_max{0.0f};           ///< in flight, GNSS height is held while the reported vertical accuracy exceeds this, 0 to disable (m)
+	float ekf2_gps_holdmax{120.0f};         ///< longest accuracy hold before the solution is used regardless (s)
+	float ekf2_gps_offrate{0.0f};           ///< rate at which the offsets drain onto a solution within the accuracy limits, 0 to hold them (m/s)
+
 # if defined(CONFIG_EKF2_GNSS_YAW)
 	// GNSS heading fusion
 	float gnss_heading_noise{0.1f};         ///< measurement noise standard deviation used for GNSS heading fusion (rad)

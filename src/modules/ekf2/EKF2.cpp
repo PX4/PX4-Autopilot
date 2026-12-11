@@ -122,6 +122,13 @@ EKF2::EKF2(bool multi_mode, const px4::wq_config_t &config, bool replay_mode):
 	_param_ekf2_gps_p_noise(_params->ekf2_gps_p_noise),
 	_param_ekf2_gps_p_gate(_params->ekf2_gps_p_gate),
 	_param_ekf2_gps_v_gate(_params->ekf2_gps_v_gate),
+	_param_ekf2_gps_stp_en(_params->ekf2_gps_stp_en),
+	_param_ekf2_gps_off_max(_params->ekf2_gps_off_max),
+	_param_ekf2_gps_stpgate(_params->ekf2_gps_stpgate),
+	_param_ekf2_gps_eph_max(_params->ekf2_gps_eph_max),
+	_param_ekf2_gps_epv_max(_params->ekf2_gps_epv_max),
+	_param_ekf2_gps_holdmax(_params->ekf2_gps_holdmax),
+	_param_ekf2_gps_offrate(_params->ekf2_gps_offrate),
 	_param_ekf2_gsf_tas(_params->ekf2_gsf_tas),
 #endif // CONFIG_EKF2_GNSS
 #if defined(CONFIG_EKF2_BAROMETER)
@@ -271,6 +278,11 @@ void EKF2::AdvertiseTopics()
 
 	if (_param_ekf2_gps_ctrl.get()) {
 		_yaw_est_pub.advertise();
+	}
+
+	// published on change, advertised so that the logger subscribes before the first step
+	if (_param_ekf2_gps_stp_en.get()) {
+		_estimator_gnss_pos_offset_pub.advertise();
 	}
 
 #endif // CONFIG_EKF2_GNSS
@@ -897,6 +909,10 @@ void EKF2::Run()
 			PublishStatusFlags(now);
 			PublishFusionControl(now);
 
+#if defined(CONFIG_EKF2_GNSS)
+			PublishGnssPosOffset(now);
+#endif // CONFIG_EKF2_GNSS
+
 			if (_param_ekf2_log_verbose.get()) {
 				PublishAidSourceStatus(now);
 				PublishInnovations(now);
@@ -1266,6 +1282,24 @@ void EKF2::PublishBaroBias(const hrt_abstime &timestamp)
 #endif // CONFIG_EKF2_BAROMETER
 
 #if defined(CONFIG_EKF2_GNSS)
+void EKF2::PublishGnssPosOffset(const hrt_abstime &timestamp)
+{
+	// the offsets change only when a step is compensated, fusion resumes or they drain, so a latched
+	// step shows in the log without publishing every update
+	const Vector3f offset_ned(_ekf.gnssPosOffset()(0), _ekf.gnssPosOffset()(1), -_ekf.gnssHgtOffset());
+
+	if ((offset_ned - _last_gnss_pos_offset_published).longerThan(0.01f)
+	    || ((offset_ned.norm_squared() <= 0.f) && (_last_gnss_pos_offset_published.norm_squared() > 0.f))) {
+		estimator_bias3d_s offset{};
+		offset_ned.copyTo(offset.bias);
+		offset.timestamp_sample = _ekf.aid_src_gnss_pos().timestamp_sample;
+		offset.timestamp = _replay_mode ? timestamp : hrt_absolute_time();
+		_estimator_gnss_pos_offset_pub.publish(offset);
+
+		_last_gnss_pos_offset_published = offset_ned;
+	}
+}
+
 void EKF2::PublishGnssHgtBias(const hrt_abstime &timestamp)
 {
 	if (_ekf.get_gps_sample_delayed().time_us != 0) {
