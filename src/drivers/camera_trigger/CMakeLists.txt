@@ -50,6 +50,8 @@ px4_add_module(
 		interfaces/src/gpio.cpp
 	MODULE_CONFIG
 		camera_trigger_params.yaml
+	MAVLINK_COMMANDS
+		mavlink_commands.hpp
 	DEPENDS
 		px4_work_queue
 	)

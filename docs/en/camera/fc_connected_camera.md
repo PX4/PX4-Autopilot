@@ -33,6 +33,7 @@ PX4 supports the following MAVLink commands for FC-connected cameras, in both mi
 - [MAV_CMD_DO_DIGICAM_CONTROL](#mav-cmd-do-digicam-control) — test-shoot the camera from the GCS.
 
 The supported behaviour is listed below (these do not precisely match the MAVLink specification).
+A command or mission item with a param out of its range, or set when PX4 does not use it, is rejected.
 
 ### MAV_CMD_DO_TRIGGER_CONTROL
 
@@ -56,6 +57,7 @@ The trigger driver does not support all camera control parameters defined by the
 | Command Parameter | Description                                                          |
 | ----------------- | -------------------------------------------------------------------- |
 | Param #5          | Trigger one-shot command (set to 1 to trigger a single image frame). |
+| Param #7          | Test shot (set to 1 to not count it and not geotag it).              |
 
 ### MAV_CMD_DO_SET_CAM_TRIGG_DIST
 
