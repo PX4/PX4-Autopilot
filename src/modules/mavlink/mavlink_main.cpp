@@ -63,6 +63,10 @@
 #include "mavlink_parameters.h"
 #include "mavlink_ftp.h"
 
+#if !defined(CONSTRAINED_FLASH)
+#include "MavlinkTxStats.hpp"
+#endif
+
 #ifdef CONFIG_DRIVERS_SERIALPASSTHROUGH
 #include <drivers/serialpassthrough/serialpassthrough.hpp>
 #endif
@@ -284,6 +288,11 @@ Mavlink::~Mavlink()
 	}
 
 
+#if !defined(CONSTRAINED_FLASH)
+	delete _tx_stats;
+	_tx_stats = nullptr;
+#endif
+
 	// if this instance was responsible for checking events then select a new mavlink instance
 	if (check_events()) {
 		check_events_disable();
@@ -465,11 +474,27 @@ Mavlink *
 Mavlink::get_instance_for_device(const char *device_name)
 {
 	LockGuard lg{mavlink_module_mutex};
+	return find_instance_locked(device_name, 0);
+}
+
+Mavlink *
+Mavlink::find_instance_locked(const char *device_name, unsigned long network_port)
+{
+	(void)network_port;
 
 	for (Mavlink *inst : mavlink_module_instances) {
-		if (inst && (inst->_protocol == Protocol::SERIAL) && (strcmp(inst->_device_name, device_name) == 0)) {
+		if (inst && device_name && inst->_protocol == Protocol::SERIAL
+		    && strcmp(inst->_device_name, device_name) == 0) {
 			return inst;
 		}
+
+#if defined(MAVLINK_UDP)
+
+		if (inst && !device_name && inst->_protocol == Protocol::UDP && inst->_network_port == network_port) {
+			return inst;
+		}
+
+#endif
 	}
 
 	return nullptr;
@@ -480,14 +505,7 @@ Mavlink *
 Mavlink::get_instance_for_network_port(unsigned long port)
 {
 	LockGuard lg{mavlink_module_mutex};
-
-	for (Mavlink *inst : mavlink_module_instances) {
-		if (inst && (inst->_protocol == Protocol::UDP) && (inst->_network_port == port)) {
-			return inst;
-		}
-	}
-
-	return nullptr;
+	return find_instance_locked(nullptr, port);
 }
 #endif // MAVLINK_UDP
 
@@ -950,6 +968,9 @@ void Mavlink::send_finish()
 	}
 
 	int ret = -1;
+#if !defined(CONSTRAINED_FLASH)
+	bool broadcast_sent = false;
+#endif
 
 	// send message to UART
 	if (get_protocol() == Protocol::SERIAL) {
@@ -981,6 +1002,10 @@ void Mavlink::send_finish()
 
 				int bret = sendto(_socket_fd, _buf, _buf_fill, 0, (struct sockaddr *)&_bcast_addr, sizeof(_bcast_addr));
 
+#if !defined(CONSTRAINED_FLASH)
+				broadcast_sent = bret == (int)_buf_fill;
+#endif
+
 				if (bret <= 0) {
 					if (!_broadcast_failed_warned) {
 						PX4_ERR("sending broadcast failed, errno: %d: %s", errno, strerror(errno));
@@ -1004,6 +1029,15 @@ void Mavlink::send_finish()
 	} else {
 		count_txerrbytes(_buf_fill);
 	}
+
+#if !defined(CONSTRAINED_FLASH)
+
+	// A frame delivered to both UDP destinations counts once.
+	if (_tx_stats && (ret == (int)_buf_fill || broadcast_sent)) {
+		_tx_stats->record(_buf, _buf_fill);
+	}
+
+#endif
 
 	_buf_fill = 0;
 
@@ -2968,6 +3002,14 @@ Mavlink::task_main(int argc, char *argv[])
 		// other lock_send() callers inside the send path is safe.
 		lock_send();
 
+#if !defined(CONSTRAINED_FLASH)
+
+		if (_tx_stats) {
+			_tx_stats->update(hrt_absolute_time());
+		}
+
+#endif
+
 		const int64_t stream_margin = (get_main_loop_delay() / 10) * 3;
 
 		for (const auto &stream : _streams) {
@@ -3781,6 +3823,124 @@ Mavlink::display_status_streams()
 	}
 }
 
+#if !defined(CONSTRAINED_FLASH)
+int
+Mavlink::txstats_command(int argc, char *argv[])
+{
+	if (argc != 5) {
+		PX4_ERR("usage: mavlink txstats {start|status|stop} {-d device|-u local_port}");
+		return PX4_ERROR;
+	}
+
+	const bool start = strcmp(argv[2], "start") == 0;
+	const bool stop = strcmp(argv[2], "stop") == 0;
+
+	if (!start && !stop && strcmp(argv[2], "status") != 0) {
+		PX4_ERR("unknown txstats action");
+		return PX4_ERROR;
+	}
+
+	const char *device_name = nullptr;
+	unsigned long network_port = 0;
+
+	if (strcmp(argv[3], "-d") == 0 && argv[4][0] != '\0') {
+		device_name = argv[4];
+
+#if defined(MAVLINK_UDP)
+
+	} else if (strcmp(argv[3], "-u") == 0) {
+		char *end;
+		network_port = strtoul(argv[4], &end, 10);
+
+		if (argv[4][0] < '0' || argv[4][0] > '9' || *end != '\0'
+		    || network_port == 0 || network_port > UINT16_MAX) {
+			PX4_ERR("invalid local UDP port");
+			return PX4_ERROR;
+		}
+
+#endif
+
+	} else {
+		PX4_ERR("select a MAVLink instance by device or local UDP port");
+		return PX4_ERROR;
+	}
+
+	MavlinkTxStats::Snapshot snapshot{};
+	const char *error = nullptr;
+
+	{
+		// Use the same lock order as instance removal.
+		LockGuard instance_lock{mavlink_module_mutex};
+		Mavlink *inst = find_instance_locked(device_name, network_port);
+
+		if (!inst || !inst->running() || inst->should_exit()) {
+			error = "MAVLink instance is not running";
+
+		} else {
+			LockGuard send_lock{mavlink_channel_send_mutexes[inst->_instance_id]};
+
+			if (start) {
+				if (!inst->_tx_stats) {
+					inst->_tx_stats = new MavlinkTxStats(hrt_absolute_time());
+				}
+
+				if (!inst->_tx_stats) {
+					error = "could not allocate MAVLink TX statistics";
+				}
+
+			} else if (stop) {
+				delete inst->_tx_stats;
+				inst->_tx_stats = nullptr;
+
+			} else if (inst->_tx_stats) {
+				snapshot = inst->_tx_stats->latest();
+
+			} else {
+				error = "MAVLink TX statistics are disabled";
+			}
+		}
+	}
+
+	if (error) {
+		PX4_ERR("%s", error);
+		return PX4_ERROR;
+	}
+
+	if (start || stop) {
+		PX4_INFO("MAVLink TX statistics %s", start ? "enabled" : "disabled");
+		return PX4_OK;
+	}
+
+	if (snapshot.duration == 0) {
+		PX4_INFO("Waiting for the first MAVLink TX statistics window");
+		return PX4_OK;
+	}
+
+	const double duration_s = snapshot.duration * 1e-6;
+	PX4_INFO_RAW("MAVLink TX statistics (%.6f s, PX4 time %" PRIu64 "..%" PRIu64 " us)\n",
+		     duration_s, snapshot.start, snapshot.start + snapshot.duration);
+	PX4_INFO_RAW("%-25s %8s %10s %15s\n", "Message", "ID", "Tx [Hz]", "MAVLink [B/s]");
+
+	for (unsigned i = 0; i < snapshot.count; ++i) {
+		const MavlinkTxStats::Row &row = snapshot.rows[i];
+		const char *name = row.id <= UINT16_MAX ? get_stream_name(static_cast<uint16_t>(row.id)) : nullptr;
+		char unknown_name[16];
+
+		if (!name) {
+			snprintf(unknown_name, sizeof(unknown_name), "MSG_%" PRIu32, row.id);
+			name = unknown_name;
+		}
+
+		PX4_INFO_RAW("%-25s %8" PRIu32 " %10.2f %15.2f\n",
+			     name, row.id, row.counts.frames / duration_s, row.counts.bytes / duration_s);
+	}
+
+	PX4_INFO_RAW("%-25s %8s %10.2f %15.2f\n", "OTHER", "-", snapshot.other.frames / duration_s,
+		     snapshot.other.bytes / duration_s);
+	return PX4_OK;
+}
+#endif // !CONSTRAINED_FLASH
+
 int
 Mavlink::stop_command(int argc, char *argv[])
 {
@@ -4109,6 +4269,14 @@ $ mavlink stream -u 14556 -s HIGHRES_IMU -r 50
 
 	PRINT_MODULE_USAGE_COMMAND_DESCR("status", "Print status for all instances");
 	PRINT_MODULE_USAGE_ARG("streams", "Print all enabled streams", true);
+#if !defined(CONSTRAINED_FLASH)
+	PRINT_MODULE_USAGE_COMMAND_DESCR("txstats", "Measure successful MAVLink TX frames by message ID");
+	PRINT_MODULE_USAGE_ARG("start|status|stop", "Control or inspect the TX statistics", false);
+#if defined(MAVLINK_UDP)
+	PRINT_MODULE_USAGE_PARAM_INT('u', -1, 1, 65535, "Select MAVLink instance by local UDP port", true);
+#endif
+	PRINT_MODULE_USAGE_PARAM_STRING('d', nullptr, "<file:dev>", "Select MAVLink instance by serial device", true);
+#endif
 
 	PRINT_MODULE_USAGE_COMMAND_DESCR("stream", "Configure the sending rate of a stream for a running instance");
 #if defined(CONFIG_NET) || defined(__PX4_POSIX)
@@ -4139,6 +4307,12 @@ extern "C" __EXPORT int mavlink_main(int argc, char *argv[])
 	} else if (!strcmp(argv[1], "status")) {
 		bool show_streams_status = argc > 2 && strcmp(argv[2], "streams") == 0;
 		return Mavlink::get_status_all_instances(show_streams_status);
+
+#if !defined(CONSTRAINED_FLASH)
+
+	} else if (!strcmp(argv[1], "txstats")) {
+		return Mavlink::txstats_command(argc, argv);
+#endif
 
 	} else if (!strcmp(argv[1], "stop")) {
 		return Mavlink::stop_command(argc, argv);
