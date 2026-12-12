@@ -181,8 +181,8 @@ Mission::recheckAfterHomeUpdate()
 			return;
 		}
 
+		// The waypoint can become reachable again if Home moves back.
 		result.warning = true;
-		_is_current_planned_mission_item_valid = false;
 	}
 
 	_mission_check_state = MissionCheckState::Unchecked;

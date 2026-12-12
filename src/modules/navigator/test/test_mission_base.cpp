@@ -1169,13 +1169,28 @@ TEST_F(MissionHomeUpdateTest, MovingDistanceFenceOnMissionExitUpdatesVerdictBefo
 	ASSERT_TRUE(writeWaypoint(80.f));
 	publishStatus(vehicle_status_s::ARMING_STATE_ARMED, hrt_absolute_time());
 	setLanded(false);
+	_navigator.get_global_position()->alt = kAlt;
+	_global_position_pub.publish(*_navigator.get_global_position());
+	_mission.run(false);
 	_mission.run(true);
 	ASSERT_TRUE(_navigator.get_mission_result()->valid);
+	ASSERT_EQ(_navigator.get_position_setpoint_triplet()->current.type, position_setpoint_s::SETPOINT_TYPE_POSITION);
 	auto &home = *_navigator.get_home_position();
 	add_vector_to_global_position(kBaseLat, kBaseLon, -40.f, 0.f, &home.lat, &home.lon);
 	moveHome(0.f);
 	_mission.run(false);
 	EXPECT_FALSE(_navigator.get_mission_result()->valid);
+
+	// Moving Home back before re-entry makes the same waypoint reachable again.
+	home.lat = kBaseLat;
+	home.lon = kBaseLon;
+	moveHome(0.f);
+	_mission.run(true);
+	ASSERT_TRUE(_navigator.get_mission_result()->valid);
+	EXPECT_FALSE(_navigator.get_mission_result()->finished);
+	const auto &target = _navigator.get_position_setpoint_triplet()->current;
+	EXPECT_EQ(target.type, position_setpoint_s::SETPOINT_TYPE_POSITION);
+	EXPECT_NEAR(get_distance_to_next_waypoint(kBaseLat, kBaseLon, target.lat, target.lon), 80.f, 0.1f);
 }
 
 // Without a moving distance fence, retain the verdict after takeoff and before disarm.
