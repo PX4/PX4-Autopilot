@@ -492,7 +492,7 @@ void RTL::applyReturn(const ReturnSelection &selection)
 
 	if (gpos_recent) {
 		using PathUpdate = GeofenceAvoidancePlanner::PathUpdate;
-		planner.updateStartAndFillPath({gpos.lat, gpos.lon}, follow_route ? PathUpdate::Defer : PathUpdate::Fill);
+		planner.updateStartAndFillPath({gpos.lat, gpos.lon}, follow_route ? PathUpdate::kDefer : PathUpdate::kFill);
 	}
 
 #endif // CONFIG_NAVIGATOR_GEOFENCE_AVOIDANCE

@@ -107,7 +107,7 @@ public:
 	 */
 	bool needsStraightLineFallback() const { return _straight_line_fallback; }
 
-	enum class PathUpdate { Fill, Defer };
+	enum class PathUpdate { kFill, kDefer };
 
 	/**
 	 * Fill the path from `start` to the destination. If `start` is
@@ -124,7 +124,7 @@ public:
 	 * position current without looking up a detour on every evaluation.
 	 * @return Number of waypoints in the path. Only used in tests.
 	 */
-	int updateStartAndFillPath(matrix::Vector2d start, PathUpdate update = PathUpdate::Fill);
+	int updateStartAndFillPath(matrix::Vector2d start, PathUpdate update = PathUpdate::kFill);
 
 	/** Materialize the previous evaluation's path if needed before the next start update. */
 	void fillDeferredPath();
@@ -236,6 +236,6 @@ private:
 	 *         the destination is directly reachable or unreachable.
 	 */
 	int findBestStartingNode(const matrix::Vector2f &start_local, bool &destination_directly_reachable,
-				 PathUpdate update = PathUpdate::Fill) const;
+				 PathUpdate update = PathUpdate::kFill) const;
 
 };

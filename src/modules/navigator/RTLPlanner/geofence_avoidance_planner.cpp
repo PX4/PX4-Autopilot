@@ -341,7 +341,7 @@ int GeofenceAvoidancePlanner::findBestStartingNode(const matrix::Vector2f &start
 		const float cost = (start_local - _polygons.node(node_idx)).norm() + _best_distance[node_idx];
 
 		if (cost < best_cost) {
-			if (update == PathUpdate::Defer) {
+			if (update == PathUpdate::kDefer) {
 				return node_idx;
 			}
 
@@ -398,7 +398,7 @@ int GeofenceAvoidancePlanner::updateStartAndFillPath(matrix::Vector2d start, Pat
 
 		// A reachable start is all we need to reconstruct this path. On a
 		// breach keep the usual recovery path, including the saved anchor.
-		if (update == PathUpdate::Defer) {
+		if (update == PathUpdate::kDefer) {
 			_path_deferred = !direct_path_feasible;
 			_straight_line_fallback = false;
 			perf_end(_lookup_path_perf);
