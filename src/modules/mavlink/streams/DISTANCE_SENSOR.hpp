@@ -114,14 +114,14 @@ private:
 					msg.covariance = UINT8_MAX;
 				}
 
+				// uORB quality is 0 (invalid) to 100 with -1 for unknown, MAVLink 1 (invalid) to 100
+				// with 0 for unknown. Shifting by one keeps a valid quality of 1 from being sent as
+				// invalid, and the receiver maps it back exactly, except that 99 and 100 both become 100.
 				if (dist_sensor.signal_quality < 0) {
 					msg.signal_quality = 0;
 
-				} else if (dist_sensor.signal_quality == 0) {
-					msg.signal_quality = 1;
-
 				} else {
-					msg.signal_quality = dist_sensor.signal_quality;
+					msg.signal_quality = math::min(dist_sensor.signal_quality + 1, 100);
 				}
 
 				mavlink_msg_distance_sensor_send_struct(_mavlink->get_channel(), &msg);
