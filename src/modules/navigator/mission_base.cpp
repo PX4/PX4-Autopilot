@@ -784,7 +784,7 @@ void MissionBase::handleLanding(WorkItemType &new_work_item_type, mission_item_s
 			if (_mission_item.land_precision > 0 && _mission_item.land_precision < 3) {
 				new_work_item_type = WorkItemType::WORK_ITEM_TYPE_PRECISION_LAND;
 
-				startPrecLand(_mission_item.land_precision);
+				startPrecLand();
 			}
 		}
 	}
