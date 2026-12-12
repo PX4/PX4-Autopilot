@@ -123,7 +123,7 @@ private:
 	bool advanceCursor(RouteCursor &cursor, mission_item_s &item);
 
 	/** The next position item in the direction of the plan, DO_JUMP items ignored. */
-	bool findAdjacentRouteIndex(int32_t from_index, int32_t &adjacent_index);
+	bool findAdjacentRouteIndex(int32_t from_index, int32_t &adjacent_index, mission_item_s *item = nullptr);
 
 	/** MissionBase controls the landing approach, alignment and descent. Only rally points and Home can add a wait. */
 	void handleGoal(Leg leg, WorkItemType &new_work_item_type, mission_item_s next_mission_items[], size_t &num_found_items);

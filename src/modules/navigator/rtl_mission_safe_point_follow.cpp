@@ -326,8 +326,7 @@ mission_route::Position RtlMissionSafePointFollow::legTarget(Leg leg, const miss
 
 bool RtlMissionSafePointFollow::advanceCursor(RouteCursor &cursor, mission_item_s &item)
 {
-	if (cursor.leg == Leg::kRoute
-	    && (!findAdjacentRouteIndex(cursor.index, cursor.index) || !loadMissionItemFromCache(cursor.index, item))) {
+	if (cursor.leg == Leg::kRoute && !findAdjacentRouteIndex(cursor.index, cursor.index, &item)) {
 		return false;
 	}
 
@@ -335,12 +334,12 @@ bool RtlMissionSafePointFollow::advanceCursor(RouteCursor &cursor, mission_item_
 	return true;
 }
 
-bool RtlMissionSafePointFollow::findAdjacentRouteIndex(int32_t from_index, int32_t &adjacent_index)
+bool RtlMissionSafePointFollow::findAdjacentRouteIndex(int32_t from_index, int32_t &adjacent_index, mission_item_s *item)
 {
 	// findPreviousPositionIndex() starts one before from_index, findNextPositionIndex() at its start index.
 	return _plan.direction_reversed
-	       ? findPreviousPositionIndex(from_index, adjacent_index, MissionTraversalType::IgnoreDoJump)
-	       : findNextPositionIndex(from_index + 1, adjacent_index, MissionTraversalType::IgnoreDoJump);
+	       ? findPreviousPositionIndex(from_index, adjacent_index, MissionTraversalType::IgnoreDoJump, item)
+	       : findNextPositionIndex(from_index + 1, adjacent_index, MissionTraversalType::IgnoreDoJump, item);
 }
 
 bool RtlMissionSafePointFollow::setNextMissionItem()
