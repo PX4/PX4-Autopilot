@@ -242,6 +242,10 @@ private:
 	// The writer encrypts whole blocks while a log runs. The buffer sizes are a multiple of it,
 	// so the data up to the end of a buffer is whole blocks as well.
 	size_t _min_blocksize{1};
+
+	// The last partial block of a log is encrypted here: the backend can pad it up to a whole block.
+	uint8_t *_last_block{nullptr};
+	size_t _last_block_size{0};
 	px4_crypto_algorithm_t _algorithm;
 	uint8_t _key_idx;
 	uint8_t _exchange_key_idx;

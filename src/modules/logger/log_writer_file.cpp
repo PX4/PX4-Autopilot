@@ -87,6 +87,10 @@ bool LogWriterFile::init()
 
 LogWriterFile::~LogWriterFile()
 {
+#if defined(PX4_CRYPTO)
+	free(_last_block);
+#endif
+
 	pthread_mutex_destroy(&_mtx);
 	pthread_cond_destroy(&_cv);
 }
@@ -107,6 +111,17 @@ bool LogWriterFile::open_logfile_encryption()
 
 	// Get the minimum block size for which the encryption can be performed
 	_min_blocksize = math::max(_crypto.get_min_blocksize(_key_idx), (size_t)1);
+
+	if (_min_blocksize > 1 && _last_block_size < _min_blocksize) {
+		free(_last_block);
+		_last_block = (uint8_t *)malloc(_min_blocksize);
+		_last_block_size = _last_block ? _min_blocksize : 0;
+
+		if (_last_block == nullptr) {
+			PX4_ERR("Can't allocate the last block buffer");
+			return false;
+		}
+	}
 
 	return true;
 }
@@ -412,10 +427,13 @@ void LogWriterFile::run()
 				size_t available = buffer.get_read_ptr(&read_ptr, &is_part);
 
 #if defined(PX4_CRYPTO)
+				// Encrypt whole blocks. Only the last piece of a stopped log can end in a partial block,
+				// and that is encrypted on its own once all whole blocks are written.
+				const size_t whole_blocks = available / _min_blocksize * _min_blocksize;
+				const bool last_block = whole_blocks == 0 && available > 0 && !is_part && !buffer._should_run.load();
 
-				// Encrypt whole cipher blocks. The last write of a log takes the partial block too.
-				if (buffer._should_run.load() || is_part) {
-					available = (available / _min_blocksize) * _min_blocksize;
+				if (!last_block) {
+					available = whole_blocks;
 				}
 
 #endif // PX4_CRYPTO
@@ -424,18 +442,29 @@ void LogWriterFile::run()
 				if (available >= min_available[i] || is_part || (!buffer._should_run.load() && available > 0)) {
 					pthread_mutex_unlock(&_mtx);
 
+					const void *write_ptr = read_ptr;
+					size_t write_size = available;
+
 #if defined(PX4_CRYPTO)
-					/* This makes the following assumptions:
-					 * - the chipher size is always the
-					     same as the input size
-					 * - the encryption can be done in
-					     place. This is always taken care
-					     by the px4 crypto interfaces
+					/* Whole blocks are encrypted in place, and the cipher has the size of the input.
+					 * See crypto_get_min_blocksize() in crypto_backend.h.
 					 */
 
 					size_t out = available;
 
-					if (_algorithm != CRYPTO_NONE) {
+					if (_algorithm != CRYPTO_NONE && last_block) {
+						// The backend can pad the partial block, so the output can be longer than the input
+						memcpy(_last_block, read_ptr, available);
+						out = _last_block_size;
+
+						if (!_crypto.encrypt_data(_key_idx, _last_block, available, _last_block, &out) || out < available) {
+							PX4_ERR("Encryption of the last block failed, logfile corrupted");
+						}
+
+						write_ptr = _last_block;
+						write_size = out;
+
+					} else if (_algorithm != CRYPTO_NONE) {
 						_crypto.encrypt_data(
 							_key_idx,
 							(uint8_t *)read_ptr,
@@ -450,23 +479,24 @@ void LogWriterFile::run()
 
 #endif // PX4_CRYPTO
 
-					int written = buffer.write_to_file(read_ptr, available, call_fsync);
+					int written = buffer.write_to_file(write_ptr, write_size, call_fsync);
 
 					if (written < 0) {
 						// retry once
 						PX4_ERR("write failed errno:%i (%s), retrying", errno, strerror(errno));
 						px4_usleep(10000); // 10 milliseconds
-						written = buffer.write_to_file(read_ptr, available, call_fsync);
+						written = buffer.write_to_file(write_ptr, write_size, call_fsync);
 					}
 
 					/* buffer.mark_read() requires _mtx to be locked */
 					pthread_mutex_lock(&_mtx);
 
 					if (written >= 0) {
-						/* subtract bytes written from number in buffer (count -= written) */
-						buffer.mark_read(written);
+						/* subtract bytes written from number in buffer (count -= written).
+						 * A padded last block takes more bytes in the file than in the buffer. */
+						buffer.mark_read(math::min((size_t)written, available));
 
-						if (!buffer._should_run.load() && written == static_cast<int>(available) && !is_part) {
+						if (!buffer._should_run.load() && buffer.count() == 0) {
 							/* Stop only when all data written */
 							pthread_mutex_unlock(&_mtx);
 							buffer.close_file();
@@ -489,7 +519,7 @@ void LogWriterFile::run()
 					buffer.fsync();
 					pthread_mutex_lock(&_mtx);
 
-				} else if (available == 0 && !buffer._should_run.load()) {
+				} else if (buffer.count() == 0 && !buffer._should_run.load()) {
 					pthread_mutex_unlock(&_mtx);
 					buffer.close_file();
 					pthread_mutex_lock(&_mtx);
