@@ -143,6 +143,7 @@ px4_add_module(
 		mavlink_events.cpp
 		mavlink_ftp.cpp
 		mavlink_ftp_param.cpp
+		mavlink_ftp_path.cpp
 		mavlink_log_handler.cpp
 		mavlink_main.cpp
 		mavlink_messages.cpp
@@ -213,6 +214,7 @@ px4_add_unit_gtest(SRC MavlinkStatustextHandlerTest.cpp
 	)
 
 px4_add_unit_gtest(SRC MavlinkFtpParamTest.cpp EXTRA_SRCS mavlink_ftp_param.cpp)
+px4_add_unit_gtest(SRC MavlinkFtpPathTest.cpp EXTRA_SRCS mavlink_ftp_path.cpp)
 
 px4_add_functional_gtest(SRC MavlinkAltitudeTest.cpp
 	EXTRA_SRCS mavlink_stream.cpp
