@@ -222,9 +222,7 @@ private:
 	void updateRoute();
 
 	/**
-	 * rtl_status of the route: its rally point, or no Return type without a route. Published at every evaluation,
-	 * except after a failed plan on a loaded upload. Each status restarts the 2 s interval of updateRoute(), so no
-	 * other code may publish it more often.
+	 * Publish the route and rally point, or no Return type while holding. This never reschedules a retry.
 	 */
 	void publishRouteStatus();
 #endif // CONFIG_NAVIGATOR_FULL_MISSION_CACHE_SIZE
@@ -252,10 +250,11 @@ private:
 	bool _mission_land_failure_reported{false};
 
 #if CONFIG_NAVIGATOR_FULL_MISSION_CACHE_SIZE > 0
-	bool _route_hold_reported {false}; ///< the hold without a route was reported: report the route once it is found
-	bool _route_upload_loading{false}; ///< an upload was still loading in the last cycle: plan once it is loaded
-	RtlMissionSafePointFollow *_route_follower{nullptr}; ///< _rtl_mission_type_handle as the route follower, null for other types
-	hrt_abstime _route_status_time{0}; ///< last route status, published at every route evaluation
+	RtlMissionSafePointFollow *_route_follower {nullptr}; ///< _rtl_mission_type_handle as the route follower, null for other types
+	bool _route_upload_loading{false}; ///< Retry once when the outstanding upload finishes loading.
+	bool _route_hold_reported {false}; ///< Report recovery once after a reported hold.
+	hrt_abstime _route_status_time{0}; ///< Latest route status publication.
+	hrt_abstime _route_retry_at{0}; ///< Next periodic attempt while holding, independent of upload completion.
 #endif // CONFIG_NAVIGATOR_FULL_MISSION_CACHE_SIZE
 
 	RtlDirect _rtl_direct;

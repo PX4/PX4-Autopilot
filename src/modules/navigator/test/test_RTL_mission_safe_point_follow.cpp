@@ -131,9 +131,10 @@ public:
 		setRtlTypeAndDestination();
 	}
 
-	// The retry interval without a route starts now, or has passed.
-	void startRetryIntervalForTest() { _route_status_time = hrt_absolute_time(); }
-	void expireRetryIntervalForTest() { _route_status_time = hrt_absolute_time() - 3_s; }
+	void startRetryIntervalForTest() { _route_retry_at = hrt_absolute_time() + RTL_REPLAN_INTERVAL; }
+	void expireRetryIntervalForTest() { _route_retry_at = 0; }
+	void expireStatusIntervalForTest() { _route_status_time = hrt_absolute_time() - 3_s; }
+	void publishRouteStatusForTest() { publishRouteStatus(); }
 
 	RtlType rtlTypeForTest() const { return _rtl_type; }
 
@@ -1361,6 +1362,7 @@ protected:
 
 	void expectHold()
 	{
+		EXPECT_FALSE(_rtl.follower().plan().valid());
 		EXPECT_EQ(status().rtl_type, rtl_status_s::RTL_STATUS_TYPE_NONE);
 		EXPECT_EQ(status().safe_point_index, UINT8_MAX);
 		EXPECT_EQ(FollowerPeer::missionItem(_rtl.follower()).nav_cmd, NAV_CMD_LOITER_UNLIMITED);
@@ -1623,6 +1625,28 @@ INSTANTIATE_TEST_SUITE_P(
 	return std::string(param_info.param.test_name);
 });
 
+TEST_F(RtlRouteReturnTest, CompletedPlanWithoutAGoalWaitsForTheRetry)
+{
+	moveTo(220.f, 60.f, kRouteAlt);
+	auto items = squareMission();
+	items.pop_back(); // No landing, rally point or valid Home.
+	loadRoute(items, {}, 2);
+	_navigator.get_home_position()->valid_hpos = false;
+	_rtl.run(true);
+	expectHold();
+	EXPECT_NE(_rtl.follower().planFailure(), mission_route::FailureReason::kNone);
+
+	// Home becomes usable without a new upload. The periodic retry picks it up.
+	_navigator.get_home_position()->valid_hpos = true;
+	_rtl.startRetryIntervalForTest();
+	_rtl.run(true);
+	expectHold();
+	_rtl.expireRetryIntervalForTest();
+	_rtl.run(true);
+	EXPECT_EQ(status().rtl_type, rtl_status_s::RTL_STATUS_TYPE_FOLLOW_MISSION_SAFE_POINT);
+	EXPECT_EQ(_rtl.follower().plan().goal_type, mission_route::GoalType::kHome);
+}
+
 // WHY: a hold that moved at each failed plan would drift with the vehicle.
 // WHAT: neither a failed retry nor an upload that brings no route moves the hold point.
 TEST_F(RtlRouteReturnTest, HoldKeepsItsPointUntilARouteIsFound)
@@ -1666,7 +1690,7 @@ TEST_F(RtlRouteReturnTest, HoldIsReportedOnceItsFirstRetryFails)
 	_rtl.run(true);
 	expectHold();
 	_rtl.run(true);
-	// A status would restart the interval of the retry, so none is published before the retry is due.
+	// No inputs have changed and neither timer is due.
 	EXPECT_FALSE(_rtl_status_sub.updated());
 	EXPECT_FALSE(hold_events.sent(events::ID("rtl_route_unavailable")));
 
@@ -1703,6 +1727,31 @@ TEST_F(RtlRouteReturnTest, HoldIsReportedOnceItsFirstRetryFails)
 	// THEN: the second hold is reported too, and no route is announced
 	EXPECT_TRUE(hold_events.sent(events::ID("rtl_route_unavailable")));
 	EXPECT_FALSE(found_events.sent(events::ID("rtl_route_found")));
+}
+
+TEST_F(RtlRouteReturnTest, StatusUpdatesNeitherTriggerNorPostponeTheRetry)
+{
+	moveTo(220.f, 60.f, kRouteAlt);
+	const mission_s mission = loadRoute(squareMission(), {rallyPoint(100.f, 230.f)}, 2);
+	_navigator.get_mission_result()->valid = false;
+	_rtl.run(true);
+	expectHold();
+	markMissionChecked(mission);
+
+	// A periodic status is due first. It must report the current hold without attempting the now valid route.
+	_rtl.startRetryIntervalForTest();
+	_rtl.expireStatusIntervalForTest();
+	_rtl.run(true);
+	ASSERT_TRUE(_rtl_status_sub.updated());
+	expectHold();
+
+	// An extra publication just as the retry falls due must leave that retry due.
+	_rtl.expireRetryIntervalForTest();
+	_rtl.publishRouteStatusForTest();
+	expectHold();
+	_rtl.run(true);
+	EXPECT_EQ(status().rtl_type, rtl_status_s::RTL_STATUS_TYPE_FOLLOW_MISSION_SAFE_POINT);
+	EXPECT_EQ(FollowerPeer::workItem(_rtl.follower()), WorkItemType::WORK_ITEM_TYPE_JOIN_ROUTE);
 }
 
 // WHY: each Return reports its own hold. A hold reported by a Return that the operator then left must not silence
@@ -1753,7 +1802,6 @@ TEST_F(RtlRouteReturnTest, HoldDoesNotPlanWhileLanded)
 	_rtl.run(true);
 
 	// THEN: no plan, and the hold point stays
-	EXPECT_FALSE(_rtl.follower().plan().valid());
 	expectHold();
 	EXPECT_DOUBLE_EQ(currentSetpoint().lat, hold.lat);
 	EXPECT_DOUBLE_EQ(currentSetpoint().lon, hold.lon);
@@ -1839,7 +1887,8 @@ TEST_P(RtlRouteUploadTest, UploadDuringTheRouteReplans)
 
 	navigator_test::EventRecorder events;
 	navigator_test::EventRecorder hold_events;
-	// The last route status is older than the retry interval when the upload arrives.
+	// Both timers have expired when the upload arrives. Losing the route starts a fresh retry interval.
+	_rtl.expireStatusIntervalForTest();
 	_rtl.expireRetryIntervalForTest();
 	_rtl.run(true);
 	// "route found" only ends a reported hold.
@@ -2089,7 +2138,7 @@ TEST_F(RtlRouteReturnTest, UploadDuringTheHoldIsFlownOnceItIsLoaded)
 
 // WHY: a ground station uploads the mission, the geofence and the rally points one after the other. A plan can fail
 // on the first part and succeed once the last one is loaded. So a failed plan on a loaded upload changes nothing: no
-// message, the same hold point, and no status, which would postpone the retry that reports the hold.
+// message, the same hold point, no status and the same retry deadline.
 // WHAT: a mission upload during the route that Mission rejects once it is loaded, then a geofence upload with which
 // Mission accepts it: Return holds at the same point without a message or a status, then flies the route.
 TEST_F(RtlRouteReturnTest, FailedPlanOnALoadedUploadChangesNothing)
@@ -2286,7 +2335,7 @@ TEST_F(RtlRouteReturnTest, MovingHomeDuringTheFinalDescentReplansToTheNewHome)
 }
 
 // WHY: a Return that has its route keeps it. Replanning it every 2 s would start each time with a new join.
-// WHAT: without an upload, the retry interval passing does not restart the route; it publishes the route status again.
+// WHAT: without an upload, the status interval passing republishes the route status and keeps the current step.
 TEST_F(RtlRouteReturnTest, RouteIsNotReplannedWithoutAnUpload)
 {
 	moveTo(220.f, 60.f, kRouteAlt);
@@ -2299,7 +2348,7 @@ TEST_F(RtlRouteReturnTest, RouteIsNotReplannedWithoutAnUpload)
 	// Only a status published after this one counts below.
 	(void)status();
 
-	_rtl.expireRetryIntervalForTest();
+	_rtl.expireStatusIntervalForTest();
 	_rtl.run(true);
 
 	EXPECT_EQ(FollowerPeer::workItem(_rtl.follower()), WorkItemType::WORK_ITEM_TYPE_DEFAULT);
@@ -2435,7 +2484,7 @@ TEST_F(RtlRouteReturnTest, UploadAfterTouchdownDoesNotReplan)
 	ASSERT_NE(mission.timestamp, planned_timestamp);
 	loadRouteCache(mission);
 	markMissionChecked(mission);
-	_rtl.expireRetryIntervalForTest();
+	_rtl.expireStatusIntervalForTest();
 	_rtl.run(true);
 
 	// A periodic report still belongs to the old plan until the next inactive evaluation.

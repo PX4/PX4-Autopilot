@@ -79,6 +79,25 @@ bool checkBatch(Geofence &geofence, PathBatch &batch)
 	return true;
 }
 
+// Check the arrival and descent once per goal. The horizontal leg must keep the full contingency
+// margin even when a vehicle joining the mission is allowed to recover through the margin.
+bool prepareGoalPath(Geofence &geofence, const Position &goal, float arrival_altitude, float &margin)
+{
+	if (!geofence.isWithinAltitudeBand(goal.alt)
+	    || !geofence.checkPointAgainstAllGeofences(goal.lat, goal.lon, arrival_altitude)
+	    || !geofence.isCloserThanContMaxDistToHome(goal.lat, goal.lon)) {
+		return false;
+	}
+
+	margin = geofence.getContGeofencePlanMargin();
+	return true;
+}
+
+Geofence::PathCheck projectionPath(const Position &anchor, const Position &projection, float margin)
+{
+	return {{anchor.lat, anchor.lon}, {projection.lat, projection.lon}, 0.f, margin};
+}
+
 } // namespace
 
 bool GeofencePathChecker::vehiclePathNeedsCheck(const Position &vehicle, float &margin) const
@@ -91,6 +110,24 @@ bool GeofencePathChecker::vehiclePathNeedsCheck(const Position &vehicle, float &
 	// Inside the emergency fence but already within its contingency margin, the path may use that margin.
 	margin = _geofence.isInsideContGeofence(vehicle.lat, vehicle.lon) ? _geofence.getContGeofencePlanMargin() : 0.f;
 	return true;
+}
+
+bool GeofencePathChecker::checkHomeLeg(const Position &route_start, const Position &home, bool &clear) const
+{
+	clear = false;
+
+	if (!_geofence.isReadyForPathChecks()) {
+		return false;
+	}
+
+	float margin{0.f};
+
+	if (!route_start.valid() || !home.valid() || !prepareGoalPath(_geofence, home, route_start.alt, margin)) {
+		return true;
+	}
+
+	const Geofence::PathCheck path = projectionPath(home, route_start, margin);
+	return _geofence.checkPathBatch(&path, 1, &clear);
 }
 
 bool GeofencePathChecker::pruneCandidates(ProjectionReferenceBatch &batch) const
@@ -125,16 +162,8 @@ bool GeofencePathChecker::pruneCandidates(ProjectionReferenceBatch &batch) const
 				continue;
 			}
 
-		} else {
-			// The descent must stay inside the altitude band down to touchdown. Its horizontal position
-			// must also be allowed: a segment wholly inside an exclusion area crosses no boundary.
-			if (!_geofence.isWithinAltitudeBand(anchor.alt)
-			    || !_geofence.checkPointAgainstAllGeofences(anchor.lat, anchor.lon, anchor.alt + batch.safe_point_arrival_height_m)
-			    || !_geofence.isCloserThanContMaxDistToHome(anchor.lat, anchor.lon)) {
-				continue;
-			}
-
-			margin = _geofence.getContGeofencePlanMargin();
+		} else if (!prepareGoalPath(_geofence, anchor, anchor.alt + batch.safe_point_arrival_height_m, margin)) {
+			continue;
 		}
 
 		for (uint8_t j = 0; j < reference.candidate_buffer.count; ++j) {
@@ -144,7 +173,7 @@ bool GeofencePathChecker::pruneCandidates(ProjectionReferenceBatch &batch) const
 				continue;
 			}
 
-			shared_paths.paths[shared_paths.count] = {{anchor.lat, anchor.lon}, {projection.lat, projection.lon}, 0.f, margin};
+			shared_paths.paths[shared_paths.count] = projectionPath(anchor, projection, margin);
 			shared_paths.reference_indices[shared_paths.count] = i;
 			shared_paths.candidate_indices[shared_paths.count] = j;
 			++shared_paths.count;

@@ -71,21 +71,26 @@ void RTL::updateRoute()
 	// Idle on the ground, Return stays there, also if the land detector then reports a takeoff. Example: a vehicle
 	// lifted by hand.
 	const bool on_ground = _navigator->get_land_detected()->landed || follower.isIdle();
-	const bool evaluation_due = hrt_elapsed_time(&_route_status_time) > RTL_REPLAN_INTERVAL;
+	const hrt_abstime now = hrt_absolute_time();
 
 	// Replan in flight, including during the final descent. Hold while an upload is still loading.
 	const bool replan = had_route && !on_ground && !follower.plannedOn(mission);
 
 	// Without a route Return plans every 2 s, and in the cycle an upload is loaded.
 	// Example: new rally points stop the vehicle only for the few cycles they take to load.
-	const bool retry = !had_route && !on_ground && evaluation_due;
-	const bool loaded = follower.uploadLoaded(mission);
-	const bool load_finished = !had_route && !on_ground && loaded && _route_upload_loading;
-	_route_upload_loading = !loaded;
+	const bool holding = !had_route && !on_ground;
+	const bool retry = holding && now > _route_retry_at;
+	bool load_finished = false;
+
+	if (holding || replan) {
+		const bool loaded = follower.uploadLoaded(mission);
+		load_finished = _route_upload_loading && loaded;
+		_route_upload_loading = !loaded;
+	}
 
 	if (!replan && !retry && !load_finished) {
 		// The status every 2 s also during Return, so the arming check finds it fresh right after Return ends.
-		if (evaluation_due) {
+		if (now - _route_status_time > RTL_REPLAN_INTERVAL) {
 			publishRouteStatus();
 		}
 
@@ -93,16 +98,17 @@ void RTL::updateRoute()
 	}
 
 	follower.planRoute(mission);
+	const bool ready = follower.plan().valid();
 
 	// Start again on the new route, or hold where the vehicle is. A failed plan without a route keeps the hold.
-	if (replan || follower.plan().valid()) {
+	if (replan || ready) {
 		// runExecutors() activates the follower on the new plan later in this cycle.
 		follower.run(false);
 	}
 
 	// An upload is usually loaded and checked before the retry, so only a hold that the retry does not end is reported.
 	// Example: after a mission upload during Return the vehicle slows down without a message, then flies the new route.
-	if (follower.plan().valid()) {
+	if (ready) {
 		if (_route_hold_reported) {
 			_route_hold_reported = false;
 			mavlink_log_info(_navigator->get_mavlink_log_pub(), "Return: mission route found\t");
@@ -119,8 +125,12 @@ void RTL::updateRoute()
 			 static_cast<int>(follower.planFailure()));
 	}
 
-	// A failed plan on a loaded upload publishes no status: the retry stays due 2 s after the route was lost.
-	if (replan || retry || follower.plan().valid()) {
+	// A failed attempt on upload completion keeps the original hold deadline and sends no new status.
+	if (!ready && (replan || retry)) {
+		_route_retry_at = hrt_absolute_time() + RTL_REPLAN_INTERVAL;
+	}
+
+	if (replan || retry || ready) {
 		publishRouteStatus();
 	}
 }
@@ -135,7 +145,6 @@ void RTL::publishRouteStatus()
 	const uint8_t safe_point_index = (plan.goal_type == mission_route::GoalType::kSafePoint)
 					 ? static_cast<uint8_t>(plan.safe_point_index) : RTL_STATUS_NO_SAFE_POINT;
 
-	// This status starts the 2 s interval of updateRoute().
 	_route_status_time = publishStatus(rtl_type, safe_point_index, /*has_vtol_approach=*/false,
 					   _route_follower->plannedMissionTimestamp());
 }
