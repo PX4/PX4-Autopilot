@@ -49,10 +49,9 @@
 MissionBase::MissionBase(Navigator *navigator, int32_t dataman_cache_size_signed, uint8_t navigator_state_id) :
 	MissionBlock(navigator, navigator_state_id),
 	ModuleParams(navigator),
-	_dataman_cache_size_signed(dataman_cache_size_signed)
+	_dataman_cache_size_signed(dataman_cache_size_signed),
+	_dataman_cache("mission_dm_cache_miss", abs(dataman_cache_size_signed))
 {
-	_dataman_cache.resize(abs(dataman_cache_size_signed));
-
 	// Reset _mission here, and listen on changes on the uorb topic instead of initialize from dataman.
 	_mission.mission_dataman_id = DM_KEY_WAYPOINTS_OFFBOARD_0;
 	_mission.fence_dataman_id = DM_KEY_FENCE_POINTS_0;
