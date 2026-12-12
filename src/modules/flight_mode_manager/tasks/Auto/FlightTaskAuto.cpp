@@ -640,7 +640,10 @@ bool FlightTaskAuto::_evaluateGlobalReference()
 {
 	// Without a global origin the reference is the local origin, which doesn't move. With one, refresh on
 	// every cycle: EKF2 can move the altitude reference without a new ref_timestamp.
-	if (_sub_vehicle_local_position.get().ref_timestamp == 0 && PX4_ISFINITE(_reference_altitude)) {
+	const bool has_global_origin = _sub_vehicle_local_position.get().xy_global
+				       || _sub_vehicle_local_position.get().z_global;
+
+	if (!has_global_origin && PX4_ISFINITE(_reference_altitude)) {
 		return true;
 	}
 

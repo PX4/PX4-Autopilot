@@ -153,7 +153,7 @@ class Px4Runner(Runner):
     def __init__(self, workspace_dir: str, log_dir: str,
                  model: str, case: str, speed_factor: float,
                  debugger: str, verbose: bool, build_dir: str,
-                 rootfs_base_dirname: str):
+                 rootfs_base_dirname: str, instance: int = 0):
         super().__init__(log_dir, model, case, verbose)
         self.name = "px4"
         self.cwd = os.path.join(workspace_dir, build_dir,
@@ -169,6 +169,8 @@ class Px4Runner(Runner):
                 os.path.join(workspace_dir, "test_data"),
                 "-d"
             ]
+        if instance != 0:
+            self.args += ["-i", str(instance)]
         self.env["PX4_SIM_MODEL"] = model
         self.env["PX4_SIM_SPEED_FACTOR"] = str(speed_factor)
         self.debugger = debugger
@@ -364,7 +366,8 @@ class TestRunnerMavsdk(Runner):
                  mavlink_connection: str,
                  speed_factor: float,
                  verbose: bool,
-                 build_dir: str):
+                 build_dir: str,
+                 px4_instance: int = 0):
         super().__init__(log_dir, model, case, verbose)
         self.name = "mavsdk_tests"
         # pytest picks up pytest.ini and conftest.py from here, and the
@@ -378,6 +381,7 @@ class TestRunnerMavsdk(Runner):
                      "-s",
                      "--url", mavlink_connection,
                      "--speed-factor", str(speed_factor),
+                     "--px4-instance", str(px4_instance),
                      case]
         self.env["PYTHONUNBUFFERED"] = "1"
 

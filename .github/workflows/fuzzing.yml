@@ -32,7 +32,7 @@ jobs:
       - uses: ./.github/actions/setup-ccache
         id: ccache
         with:
-          cache-key-prefix: ccache-sitl
+          cache-key-prefix: ccache-fuzzing-clang
           max-size: 300M
 
       - name: Build and Run Fuzz Tests

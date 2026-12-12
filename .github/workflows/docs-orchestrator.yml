@@ -48,6 +48,7 @@ jobs:
     outputs:
       source_changed: ${{ steps.changes.outputs.source }}
       docs_changed: ${{ steps.changes.outputs.docs }}
+      translations_changed: ${{ steps.changes.outputs.translations }}
     steps:
       - uses: actions/checkout@v6
       - uses: dorny/paths-filter@v4
@@ -61,6 +62,10 @@ jobs:
               - 'Tools/module_config/**'
             docs:
               - 'docs/**'
+            translations:
+              - 'docs/ko/**'
+              - 'docs/zh/**'
+              - 'docs/uk/**'
 
   # =============================================================================
   # PR Metadata Regen (conditional - only when PR touches source files)
@@ -346,6 +351,8 @@ jobs:
         working-directory: ./docs
         env:
           BRANCH_NAME: ${{ steps.set-version.outputs.releaseversion }}
+          # PR builds are not deployed: skip the translations unless the PR changes them
+          DOCS_EN_ONLY: ${{ github.event_name == 'pull_request' && needs.detect-changes.outputs.translations_changed != 'true' && '1' || '' }}
         run: |
           npm run docs:build_ubuntu
           touch .vitepress/dist/.nojekyll

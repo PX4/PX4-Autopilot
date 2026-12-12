@@ -57,6 +57,17 @@ test/mavsdk_tests/mavsdk_test_runner.py test/mavsdk_tests/configs/sih-sitl.json 
 This will list all the tests and then run them sequentially.
 Each test case is run against a freshly started PX4 instance.
 
+To run the tests in parallel, start one runner per shard.
+`--shard I/N` runs every N-th test case, starting at case I, on PX4 instance I.
+For example, with 4 shards:
+
+```sh
+for i in 0 1 2 3; do
+  test/mavsdk_tests/mavsdk_test_runner.py test/mavsdk_tests/configs/sih-sitl.json --speed-factor 10 --shard $i/4 > shard_$i.log 2>&1 &
+done
+wait
+```
+
 Tests that use messages from the MAVLink [development dialect](../mavlink/index.md#px4-and-mavlink), such as the vision target tests, are defined in [sih-sitl-mavlink-dev.json](https://github.com/PX4/PX4-Autopilot/blob/main/test/mavsdk_tests/configs/sih-sitl-mavlink-dev.json).
 They run against the `px4_sitl_mavlink-dev` build:
 
@@ -72,7 +83,7 @@ test/mavsdk_tests/mavsdk_test_runner.py -h
 
 usage: mavsdk_test_runner.py [-h] [--log-dir LOG_DIR] [--speed-factor SPEED_FACTOR] [--iterations ITERATIONS] [--abort-early]
                              [--gui] [--model MODEL] [--case CASE] [--debugger DEBUGGER] [--upload] [--force-color]
-                             [--verbose] [--build-dir BUILD_DIR]
+                             [--verbose] [--shard I/N] [--build-dir BUILD_DIR]
 
 positional arguments:
   config_file           JSON config file to use
@@ -92,6 +103,8 @@ options:
   --upload              Upload logs to logs.px4.io
   --force-color         Force colorized output
   --verbose             enable more verbose output
+  --shard I/N           only run every N-th case, starting at case I, on PX4 instance I. Start one runner for each I < N to
+                        run the cases in parallel
   --build-dir BUILD_DIR
                         relative path where the built files are stored
 ```

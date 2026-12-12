@@ -23,6 +23,8 @@ export default defineConfig({
     //"zh/**/*.md",
     //"uk/**/*.md",
     "**/_*.md", //Remove source docs that start with "_" (included/not rendered)
+    // Translations are generated from en, so PR checks only need to build en
+    ...(process.env.DOCS_EN_ONLY ? ["ko/**/*.md", "zh/**/*.md", "uk/**/*.md"] : []),
   ],
   ignoreDeadLinks: true,
   markdown: {

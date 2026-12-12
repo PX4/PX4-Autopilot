@@ -24,6 +24,8 @@ T = TypeVar("T", bound=AutopilotTester)
 def pytest_addoption(parser: pytest.Parser) -> None:
     parser.addoption("--url", default="udpin://0.0.0.0:14540",
                      help="MAVLink connection URL of the vehicle")
+    parser.addoption("--px4-instance", type=int, default=0,
+                     help="PX4 instance number of the vehicle")
     parser.addoption("--speed-factor", type=float, default=None,
                      help="simulation speed factor, for information only")
 

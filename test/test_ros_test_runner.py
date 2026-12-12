@@ -44,6 +44,10 @@ class RosTestRunnerArgumentsTest(unittest.TestCase):
         self.assertEqual(args.build_dir, "/tmp/custom-sih")
         self.assertEqual(args.config_file, "test/ros_tests/config-sih.json")
 
+    def test_speed_factor_defaults_to_real_time(self):
+        self.assertEqual(self.parser.parse_args([]).speed_factor, 1)
+        self.assertEqual(self.parser.parse_args(["--speed-factor", "5"]).speed_factor, 5)
+
     def test_middleware_defaults_to_uxrce_dds(self):
         args = self.parser.parse_args([])
         self.assertEqual(args.middleware, "uxrce_dds")
