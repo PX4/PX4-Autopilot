@@ -178,7 +178,7 @@ private:
 		~LogFileBuffer();
 
 		/**
-		 * @param alignment the buffer size is made a multiple of this, see LogWriterFile::_min_blocksize
+		 * @param alignment the buffer size is made a multiple of this, see LogEncryption::min_blocksize
 		 */
 		bool start_log(const char *filename, size_t alignment);
 
@@ -235,17 +235,28 @@ private:
 	pthread_t _thread = 0;
 
 #if defined(PX4_CRYPTO)
-	bool open_logfile_encryption();
+	bool open_logfile_encryption(const LogType type);
 	bool init_logfile_encryption(const LogType type);
-	PX4Crypto _crypto;
 
-	// The writer encrypts whole blocks while a log runs. The buffer sizes are a multiple of it,
-	// so the data up to the end of a buffer is whole blocks as well.
-	size_t _min_blocksize{1};
+	// Encryption of one log. Both logs can run at the same time: each has its own session, so its own nonce
+	// and stream position, and keeps the parameters it started with.
+	struct LogEncryption {
+		PX4Crypto crypto;
+		px4_crypto_algorithm_t algorithm{CRYPTO_NONE};
+		uint8_t key_idx{0};
 
-	// The last partial block of a log is encrypted here: the backend can pad it up to a whole block.
-	uint8_t *_last_block{nullptr};
-	size_t _last_block_size{0};
+		// The writer encrypts whole blocks while a log runs. The buffer sizes are a multiple of it,
+		// so the data up to the end of a buffer is whole blocks as well.
+		size_t min_blocksize{1};
+
+		// The last partial block of a log is encrypted here: the backend can pad it up to a whole block.
+		uint8_t *last_block{nullptr};
+		size_t last_block_size{0};
+	};
+
+	LogEncryption _encryption[(int)LogType::Count];
+
+	// Parameters for the next log that starts
 	px4_crypto_algorithm_t _algorithm;
 	uint8_t _key_idx;
 	uint8_t _exchange_key_idx;

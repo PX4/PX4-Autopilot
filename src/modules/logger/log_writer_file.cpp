@@ -88,7 +88,11 @@ bool LogWriterFile::init()
 LogWriterFile::~LogWriterFile()
 {
 #if defined(PX4_CRYPTO)
-	free(_last_block);
+
+	for (LogEncryption &encryption : _encryption) {
+		free(encryption.last_block);
+	}
+
 #endif
 
 	pthread_mutex_destroy(&_mtx);
@@ -96,28 +100,31 @@ LogWriterFile::~LogWriterFile()
 }
 
 #if defined(PX4_CRYPTO)
-bool LogWriterFile::open_logfile_encryption()
+bool LogWriterFile::open_logfile_encryption(const LogType type)
 {
-	_min_blocksize = 1;
+	LogEncryption &encryption = _encryption[(int)type];
+	encryption.algorithm = _algorithm;
+	encryption.key_idx = _key_idx;
+	encryption.min_blocksize = 1;
 
-	if (_algorithm == CRYPTO_NONE) {
+	if (encryption.algorithm == CRYPTO_NONE) {
 		return true;
 	}
 
-	// open a crypto session
-	if (!_crypto.open(_algorithm)) {
+	// open a crypto session: this log gets its own nonce
+	if (!encryption.crypto.open(encryption.algorithm)) {
 		return false;
 	}
 
 	// Get the minimum block size for which the encryption can be performed
-	_min_blocksize = math::max(_crypto.get_min_blocksize(_key_idx), (size_t)1);
+	encryption.min_blocksize = math::max(encryption.crypto.get_min_blocksize(encryption.key_idx), (size_t)1);
 
-	if (_min_blocksize > 1 && _last_block_size < _min_blocksize) {
-		free(_last_block);
-		_last_block = (uint8_t *)malloc(_min_blocksize);
-		_last_block_size = _last_block ? _min_blocksize : 0;
+	if (encryption.min_blocksize > 1 && encryption.last_block_size < encryption.min_blocksize) {
+		free(encryption.last_block);
+		encryption.last_block = (uint8_t *)malloc(encryption.min_blocksize);
+		encryption.last_block_size = encryption.last_block ? encryption.min_blocksize : 0;
 
-		if (_last_block == nullptr) {
+		if (encryption.last_block == nullptr) {
 			PX4_ERR("Can't allocate the last block buffer");
 			return false;
 		}
@@ -128,13 +135,21 @@ bool LogWriterFile::open_logfile_encryption()
 
 bool LogWriterFile::init_logfile_encryption(const LogType type)
 {
-	if (_algorithm == CRYPTO_NONE) {
+	LogEncryption &encryption = _encryption[(int)type];
+
+	if (encryption.algorithm == CRYPTO_NONE) {
 		return true;
 	}
 
-	// Generate a crypto key and store it to the keystore.
+	// Generate a crypto key and store it to the keystore. When the other log encrypts with the key in the
+	// same slot, keep that key instead: a new one would change the key under the other log's data.
+	// The two logs then share the key, each with its own nonce.
+	const LogType other_type = type == LogType::Full ? LogType::Mission : LogType::Full;
+	const LogEncryption &other = _encryption[(int)other_type];
+	const bool other_uses_key = _buffers[(int)other_type].fd() >= 0 && other.algorithm != CRYPTO_NONE
+				    && other.key_idx == encryption.key_idx;
 
-	if (!_crypto.generate_key(_key_idx, false)) {
+	if (!other_uses_key && !encryption.crypto.generate_key(encryption.key_idx, false)) {
 		PX4_ERR("Can't generate crypto key");
 		return false;
 	}
@@ -151,11 +166,11 @@ bool LogWriterFile::init_logfile_encryption(const LogType type)
 	size_t key_size;
 	size_t nonce_size;
 
-	if (!rsa_crypto.get_encrypted_key(_key_idx,
+	if (!rsa_crypto.get_encrypted_key(encryption.key_idx,
 					  NULL,
 					  &key_size,
 					  _exchange_key_idx) ||
-	    !_crypto.get_nonce(NULL, &nonce_size) ||
+	    !encryption.crypto.get_nonce(NULL, &nonce_size) ||
 	    key_size == 0) {
 		rsa_crypto.close();
 		return false;
@@ -166,11 +181,11 @@ bool LogWriterFile::init_logfile_encryption(const LogType type)
 
 	if (!key ||
 	    !rsa_crypto.get_encrypted_key(
-		    _key_idx,
+		    encryption.key_idx,
 		    key,
 		    &key_size,
 		    _exchange_key_idx) ||
-	    !_crypto.get_nonce(
+	    !encryption.crypto.get_nonce(
 		    key + key_size, &nonce_size)) {
 		PX4_ERR("Can't get & encrypt the key");
 		free(key);
@@ -251,13 +266,13 @@ bool LogWriterFile::start_log(LogType type, const char *filename)
 
 #if PX4_CRYPTO
 
-		if (!open_logfile_encryption()) {
+		if (!open_logfile_encryption(type)) {
 			PX4_ERR("Failed to start encrypted logging");
-			_crypto.close();
+			_encryption[(int)type].crypto.close();
 			return false;
 		}
 
-		alignment = _min_blocksize;
+		alignment = _encryption[(int)type].min_blocksize;
 #endif
 
 		if (!_buffers[(int)type].start_log(filename, alignment)) {
@@ -269,7 +284,7 @@ bool LogWriterFile::start_log(LogType type, const char *filename)
 
 		if (!enc_init) {
 			PX4_ERR("Failed to start encrypted logging");
-			_crypto.close();
+			_encryption[(int)type].crypto.close();
 			_buffers[(int)type]._should_run.store(false);
 			_buffers[(int)type].close_file();
 			_buffers[(int)type].reset();
@@ -430,9 +445,11 @@ void LogWriterFile::run()
 				const bool should_run = buffer._should_run.load();
 
 #if defined(PX4_CRYPTO)
+				LogEncryption &encryption = _encryption[i];
+
 				// Encrypt whole blocks. Only the last piece of a stopped log can end in a partial block,
 				// and that is encrypted on its own once all whole blocks are written.
-				const size_t whole_blocks = available / _min_blocksize * _min_blocksize;
+				const size_t whole_blocks = available / encryption.min_blocksize * encryption.min_blocksize;
 				const bool last_block = whole_blocks == 0 && available > 0 && !is_part && !should_run;
 
 				if (!last_block) {
@@ -455,21 +472,22 @@ void LogWriterFile::run()
 
 					size_t out = available;
 
-					if (_algorithm != CRYPTO_NONE && last_block) {
+					if (encryption.algorithm != CRYPTO_NONE && last_block) {
 						// The backend can pad the partial block, so the output can be longer than the input
-						memcpy(_last_block, read_ptr, available);
-						out = _last_block_size;
+						memcpy(encryption.last_block, read_ptr, available);
+						out = encryption.last_block_size;
 
-						if (!_crypto.encrypt_data(_key_idx, _last_block, available, _last_block, &out) || out < available) {
+						if (!encryption.crypto.encrypt_data(encryption.key_idx, encryption.last_block, available,
+										    encryption.last_block, &out) || out < available) {
 							PX4_ERR("Encryption of the last block failed, logfile corrupted");
 						}
 
-						write_ptr = _last_block;
+						write_ptr = encryption.last_block;
 						write_size = out;
 
-					} else if (_algorithm != CRYPTO_NONE) {
-						_crypto.encrypt_data(
-							_key_idx,
+					} else if (encryption.algorithm != CRYPTO_NONE) {
+						encryption.crypto.encrypt_data(
+							encryption.key_idx,
 							(uint8_t *)read_ptr,
 							available,
 							(uint8_t *)read_ptr,
@@ -539,9 +557,12 @@ void LogWriterFile::run()
 			if (_buffers[0].fd() < 0 && _buffers[1].fd() < 0) {
 				// stop when both files are closed
 #if defined(PX4_CRYPTO)
-				/* close the crypto session */
+				/* close the crypto sessions */
 
-				_crypto.close();
+				for (LogEncryption &encryption : _encryption) {
+					encryption.crypto.close();
+				}
+
 #endif // PX4_CRYPTO
 
 				break;

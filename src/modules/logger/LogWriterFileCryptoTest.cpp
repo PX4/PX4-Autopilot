@@ -321,3 +321,22 @@ TEST_F(LogWriterFileCryptoTest, MissionLogWrapsInWholeBlocks)
 
 	check_log(payload, LogType::Mission);
 }
+
+// Both logs encrypted at the same time. Each file must decrypt on its own, with the key and nonce in its header.
+// All writes are whole cipher blocks, so the partial block handling plays no part here.
+TEST_F(LogWriterFileCryptoTest, FullAndMissionLogsEachDecrypt)
+{
+	constexpr size_t kMissionChunk = 64;
+	const std::vector<uint8_t> full = pattern(2 * kFirstChunk);
+	const std::vector<uint8_t> mission = pattern(kMissionChunk);
+
+	ASSERT_NO_FATAL_FAILURE(start("log_writer_file_crypto_both_full", LogType::Full));
+	ASSERT_NO_FATAL_FAILURE(write_and_drain(full, 0, kFirstChunk, LogType::Full));
+	ASSERT_NO_FATAL_FAILURE(start("log_writer_file_crypto_both_mission", LogType::Mission));
+	ASSERT_NO_FATAL_FAILURE(write_and_drain(full, kFirstChunk, 2 * kFirstChunk, LogType::Full));
+	ASSERT_NO_FATAL_FAILURE(write_and_drain(mission, 0, kMissionChunk, LogType::Mission));
+	stop();
+
+	check_log(full, LogType::Full);
+	check_log(mission, LogType::Mission);
+}
