@@ -258,6 +258,7 @@
       - [Ainstein US-D1 Standard Radar Altimeter](sensor/ulanding_radar.md)
       - [ARK DIST SR (CAN/UART)](dronecan/ark_dist.md)
       - [ARK DIST MR (CAN/UART)](dronecan/ark_dist_mr.md)
+      - [Benewake TF02 Pro LiDAR](sensor/tf02pro.md)
       - [Benewake TFmini LiDAR](sensor/tfmini.md)
       - [JRT PTGL-100 Laser Rangefinder](sensor/ptgl100.md)
       - [LeddarOne Lidar](sensor/leddar_one.md)

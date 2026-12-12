@@ -36,10 +36,16 @@ px4_add_module(
 	SRCS
 		TF02PRO.cpp
 		TF02PRO.hpp
+		TF02PRO_UART.cpp
+		TF02PRO_UART.hpp
 		tf02pro_main.cpp
+		tf02pro_parser.cpp
+		tf02pro_parser.h
 	MODULE_CONFIG
-		parameters.yaml
+		module.yaml
 	DEPENDS
 		drivers_rangefinder
 		px4_work_queue
 	)
+
+px4_add_unit_gtest(SRC tf02pro_parser_test.cpp EXTRA_SRCS tf02pro_parser.cpp)
