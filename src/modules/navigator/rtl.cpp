@@ -756,7 +756,7 @@ bool RTL::hasMissionLandStart() const
 
 bool RTL::hasValidMission() const
 {
-	// Home is not compared: Mission rechecks with the Home set at arming, and in flight a Home update keeps the verdict.
+	// Mission checks the arming Home and moves of the distance fence before Return runs.
 	const mission_result_s &mission_result = *_navigator->get_mission_result();
 	return mission_result.valid
 	       && mission_result.mission_id == _mission_sub.get().mission_id

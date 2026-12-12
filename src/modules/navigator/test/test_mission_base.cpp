@@ -1125,10 +1125,60 @@ TEST_F(MissionHomeUpdateTest, MissionIsRecheckedOncePerHomeUpdate)
 	EXPECT_EQ(_navigator.get_position_setpoint_triplet()->current.timestamp, setpoint_timestamp);
 }
 
-// WHY: in flight a recheck with the new Home can reject the mission being flown, and Commander would then fail
-// over out of Mission.
-// WHAT: Home updates after takeoff keep the verdict, also before vehicle_status carries the takeoff time and after
-// a landing.
+TEST_F(MissionHomeUpdateTest, MovingDistanceFenceInFlightRechecksTheMission)
+{
+	const float limit = 100.f;
+	ASSERT_EQ(param_set(param_find("GF_MAX_HOR_DIST"), &limit), PX4_OK);
+	_navigator.updateParams();
+	ASSERT_TRUE(writeWaypoint(80.f));
+	publishStatus(vehicle_status_s::ARMING_STATE_ARMED, hrt_absolute_time());
+	setLanded(false);
+	_mission.run(true);
+	ASSERT_TRUE(_navigator.get_mission_result()->valid);
+
+	// An altitude correction leaves the horizontal limit unchanged.
+	moveHome(1.f);
+	_mission.run(true);
+	EXPECT_FALSE(checkedWithCurrentHome());
+
+	// A small horizontal move keeps the mission inside. Do not restart its active item.
+	auto &home = *_navigator.get_home_position();
+	const hrt_abstime target_time = _navigator.get_position_setpoint_triplet()->current.timestamp;
+	add_vector_to_global_position(kBaseLat, kBaseLon, -5.f, 0.f, &home.lat, &home.lon);
+	moveHome(0.f);
+	_mission.run(true);
+	EXPECT_TRUE(checkedWithCurrentHome());
+	ASSERT_TRUE(_navigator.get_mission_result()->valid);
+	EXPECT_EQ(_navigator.get_position_setpoint_triplet()->current.timestamp, target_time);
+
+	// The vehicle remains inside, but the waypoint is now 120 m from Home.
+	add_vector_to_global_position(kBaseLat, kBaseLon, -40.f, 0.f, &home.lat, &home.lon);
+	moveHome(0.f);
+	_mission.run(true);
+	EXPECT_TRUE(checkedWithCurrentHome());
+	EXPECT_FALSE(_navigator.get_mission_result()->valid);
+	EXPECT_TRUE(_navigator.get_mission_result()->finished);
+	EXPECT_DOUBLE_EQ(_navigator.get_position_setpoint_triplet()->current.lat, kBaseLat);
+}
+
+TEST_F(MissionHomeUpdateTest, MovingDistanceFenceOnMissionExitUpdatesVerdictBeforeReturn)
+{
+	const float limit = 100.f;
+	ASSERT_EQ(param_set(param_find("GF_MAX_HOR_DIST"), &limit), PX4_OK);
+	_navigator.updateParams();
+	ASSERT_TRUE(writeWaypoint(80.f));
+	publishStatus(vehicle_status_s::ARMING_STATE_ARMED, hrt_absolute_time());
+	setLanded(false);
+	_mission.run(true);
+	ASSERT_TRUE(_navigator.get_mission_result()->valid);
+	auto &home = *_navigator.get_home_position();
+	add_vector_to_global_position(kBaseLat, kBaseLon, -40.f, 0.f, &home.lat, &home.lon);
+	moveHome(0.f);
+	_mission.run(false);
+	EXPECT_FALSE(_navigator.get_mission_result()->valid);
+}
+
+// Without a moving distance fence, retain the verdict after takeoff and before disarm.
 TEST_F(MissionHomeUpdateTest, HomeUpdatesAfterTakeoffKeepTheVerdict)
 {
 	// GIVEN: armed on the ground

@@ -76,7 +76,7 @@ Mission::on_inactive()
 {
 	_vehicle_status_sub.update();
 	_land_detected_sub.update();
-	recheckAfterHomeUpdateOnGround();
+	recheckAfterHomeUpdate();
 
 	if (_need_mission_save && _vehicle_status_sub.get().arming_state != vehicle_status_s::ARMING_STATE_ARMED) {
 		save_mission_state();
@@ -106,6 +106,8 @@ Mission::on_activation()
 #endif // CONFIG_NAVIGATOR_FULL_MISSION_CACHE_SIZE
 
 	check_mission_valid(true);
+	const home_position_s &home = *_navigator->get_home_position();
+	_last_home = matrix::Vector2d{home.lat, home.lon};
 
 #if CONFIG_NAVIGATOR_FULL_MISSION_CACHE_SIZE > 0
 
@@ -122,31 +124,68 @@ Mission::on_activation()
 }
 
 void
+Mission::on_inactivation()
+{
+	// A switch to Return can coincide with a Home move. Return runs later in this cycle.
+	_vehicle_status_sub.update();
+	_land_detected_sub.update();
+	recheckAfterHomeUpdate();
+	MissionBase::on_inactivation();
+}
+
+void
 Mission::on_active()
 {
 	_vehicle_status_sub.update();
 	_land_detected_sub.update();
-	recheckAfterHomeUpdateOnGround();
+	recheckAfterHomeUpdate();
 
 	MissionBase::on_active();
 }
 
 void
-Mission::recheckAfterHomeUpdateOnGround()
+Mission::recheckAfterHomeUpdate()
 {
-	// takeoff_time is cleared only at disarm, and the land detector reports the takeoff
-	// before Commander sets Home for it, so Home updates in flight keep the verdict.
+	const home_position_s &home = *_navigator->get_home_position();
+	const matrix::Vector2d centre{home.lat, home.lon};
+	const bool moved = home.valid_hpos && _last_home.isAllFinite() && !matrix::isEqual(centre, _last_home, DBL_EPSILON);
+
+	if (home.valid_hpos) {
+		_last_home = centre;
+	}
+
 	const vehicle_status_s &status = _vehicle_status_sub.get();
 
 	// At takeoff Navigator sees 1. landed = false 2. the takeoff Home 3. takeoff_time in vehicle_status.
 	// landed covers the gap between 2 and 3, takeoff_time covers a landing (it stays set until disarm).
 	const bool on_ground_before_first_takeoff = (status.takeoff_time == 0) && _land_detected_sub.get().landed;
 
-	if ((status.arming_state == vehicle_status_s::ARMING_STATE_ARMED) && on_ground_before_first_takeoff
-	    && (_mission_check_state == MissionCheckState::Complete)
-	    && (_navigator->get_mission_result()->home_position_counter != _navigator->get_home_position()->update_count)) {
-		_mission_check_state = MissionCheckState::Unchecked;
+	// A horizontal move recentres the distance fence for every mission leg. An altitude correction
+	// alone must not restart the active item or invalidate the mission in flight.
+	const bool moved_distance_fence = moved && _navigator->get_geofence().getMaxHorDistanceHome() > FLT_EPSILON;
+
+	mission_result_s &result = *_navigator->get_mission_result();
+
+	if (status.arming_state != vehicle_status_s::ARMING_STATE_ARMED || _mission_check_state != MissionCheckState::Complete
+	    || result.home_position_counter == home.update_count || !(on_ground_before_first_takeoff || moved_distance_fence)) {
+		return;
 	}
+
+	if (!on_ground_before_first_takeoff && result.valid && !_navigator->get_geofence().isFenceUpdatePending()) {
+		// Keep the current item and its timers on success. Reissuing it could repeat a command.
+		result.home_position_counter = home.update_count;
+		result.valid = _mission_feasibility_checker.checkMissionAgainstGeofence(_mission, home.alt, _navigator->home_global_position_valid());
+		_navigator->set_mission_result_updated();
+
+		if (result.valid) {
+			return;
+		}
+
+		result.warning = true;
+		_is_current_planned_mission_item_valid = false;
+	}
+
+	_mission_check_state = MissionCheckState::Unchecked;
 }
 
 
