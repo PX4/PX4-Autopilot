@@ -51,6 +51,7 @@
 #include <fstream>
 #include <future>
 #include <iterator>
+#include <memory>
 #include <string>
 #include <thread>
 #include <vector>
@@ -104,66 +105,98 @@ bool pump_until(LogWriterFile &writer, Predicate done)
 class LogWriterFileCryptoTest : public ::testing::Test
 {
 protected:
+	explicit LogWriterFileCryptoTest(size_t buffer_size = kWriterBufferSize) :
+		_writer{std::make_unique<LogWriterFile>(buffer_size)} {}
+
 	static void SetUpTestSuite() { PX4Crypto::px4_crypto_init(); }
 
 	void TearDown() override
 	{
-		if (_running) {
+		if (_thread_running) {
 			stop();
 		}
 
-		std::remove(_path.c_str());
+		for (const std::string &path : _paths) {
+			if (!path.empty()) {
+				std::remove(path.c_str());
+			}
+		}
 	}
 
-	void start(const std::string &name)
+	void start(const std::string &name, LogType type = LogType::Full)
 	{
-		_path = ::testing::TempDir() + name + ".ulge";
-		ASSERT_TRUE(_writer.init());
-		ASSERT_EQ(_writer.thread_start(), 0);
-		_running = true;
-		_writer.set_encryption_parameters(CRYPTO_XCHACHA20, kKeyIdx, kExchangeKeyIdx);
-		ASSERT_TRUE(_writer.start_log(LogType::Full, _path.c_str()));
+		if (!_thread_running) {
+			ASSERT_TRUE(_writer->init());
+			ASSERT_EQ(_writer->thread_start(), 0);
+			_thread_running = true;
+			_writer->set_encryption_parameters(CRYPTO_XCHACHA20, kKeyIdx, kExchangeKeyIdx);
+		}
+
+		std::string &path = _paths[(int)type];
+		path = ::testing::TempDir() + name + ".ulge";
+		ASSERT_TRUE(_writer->start_log(type, path.c_str()));
+
+		// The header of this file holds the key that start_log() just generated.
+		ASSERT_NO_FATAL_FAILURE(current_key(_keys[(int)type]));
 	}
 
 	// Puts payload[begin, end) into the ring buffer without a notify.
-	void write(const std::vector<uint8_t> &payload, size_t begin, size_t end)
+	void write(const std::vector<uint8_t> &payload, size_t begin, size_t end, LogType type = LogType::Full)
 	{
 		std::vector<uint8_t> chunk(payload.begin() + begin, payload.begin() + end);
-		_writer.lock();
-		const int ret = _writer.write_message(LogType::Full, chunk.data(), chunk.size());
-		_writer.unlock();
+		_writer->lock();
+		const int ret = _writer->write_message(type, chunk.data(), chunk.size());
+		_writer->unlock();
 		ASSERT_EQ(ret, 0);
 	}
 
 	// end must be a multiple of the cipher block: the running writer keeps a partial block.
-	void write_and_drain(const std::vector<uint8_t> &payload, size_t begin, size_t end)
+	void write_and_drain(const std::vector<uint8_t> &payload, size_t begin, size_t end, LogType type = LogType::Full)
 	{
-		ASSERT_NO_FATAL_FAILURE(write(payload, begin, end));
-		ASSERT_TRUE(pump_until(_writer, [&] { return _writer.get_total_written(LogType::Full) == end; }));
+		ASSERT_NO_FATAL_FAILURE(write(payload, begin, end, type));
+		ASSERT_TRUE(pump_until(*_writer, [&] { return _writer->get_total_written(type) == end; }));
 	}
 
+	// Stops both logs and the writer thread.
 	void stop()
 	{
-		_running = false;
-		_writer.stop_log(LogType::Full);
+		_thread_running = false;
+		_writer->stop_log(LogType::Full);
+		_writer->stop_log(LogType::Mission);
 
-		std::promise<void> stopped;
-		std::future<void> stopped_future = stopped.get_future();
-		std::thread stopper([&] { _writer.thread_stop(); stopped.set_value(); });
+		LogWriterFile *writer = _writer.get();
+		auto stopped = std::make_shared<std::promise<void>>();
+		std::future<void> stopped_future = stopped->get_future();
+		std::thread stopper([writer, stopped] { writer->thread_stop(); stopped->set_value(); });
 
-		if (!pump_until(_writer, [&] { return stopped_future.wait_for(std::chrono::seconds(0)) == std::future_status::ready; })) {
-			// The writer thread uses the writer object: do not destroy it.
+		if (!pump_until(*writer, [&] { return stopped_future.wait_for(std::chrono::seconds(0)) == std::future_status::ready; })) {
+			// The writer thread still uses the writer object: leak it so the other tests can run.
 			ADD_FAILURE() << "log writer thread did not stop";
-			fflush(stdout);
-			std::_Exit(EXIT_FAILURE);
+			stopper.detach();
+			(void)_writer.release();
+			_writer_leaked = true;
+			return;
 		}
 
 		stopper.join();
 	}
 
-	void check_log(const std::vector<uint8_t> &payload)
+	// A CRYPTO_NONE session gives the current symmetric key without the RSA wrap.
+	void current_key(std::vector<uint8_t> &key)
 	{
-		std::ifstream file(_path, std::ios::binary);
+		PX4Crypto plain;
+		ASSERT_TRUE(plain.open(CRYPTO_NONE));
+		key.resize(kSymmetricKeySize);
+		size_t key_size = key.size();
+		ASSERT_TRUE(plain.get_encrypted_key(kKeyIdx, key.data(), &key_size, kKeyIdx));
+		ASSERT_EQ(key_size, kSymmetricKeySize);
+	}
+
+	void check_log(const std::vector<uint8_t> &payload, LogType type = LogType::Full)
+	{
+		ASSERT_FALSE(_writer_leaked) << "the log file is incomplete";
+
+		std::ifstream file(_paths[(int)type], std::ios::binary);
 		ASSERT_TRUE(file.good());
 		const std::vector<uint8_t> contents{std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>()};
 
@@ -179,23 +212,20 @@ protected:
 		ASSERT_EQ(header.key_size, kWrappedKeySize);
 		ASSERT_EQ(header.initdata_size, kNonceSize);
 
-		// A CRYPTO_NONE session gives the generated symmetric key without the RSA wrap.
-		PX4Crypto plain;
-		ASSERT_TRUE(plain.open(CRYPTO_NONE));
-		uint8_t key[kSymmetricKeySize];
-		size_t key_size = sizeof(key);
-		ASSERT_TRUE(plain.get_encrypted_key(kKeyIdx, key, &key_size, kKeyIdx));
-		ASSERT_EQ(key_size, kSymmetricKeySize);
+		const std::vector<uint8_t> &key = _keys[(int)type];
+		ASSERT_EQ(key.size(), kSymmetricKeySize);
 
 		const uint8_t *nonce = contents.data() + sizeof(header) + kWrappedKeySize;
 		std::vector<uint8_t> decrypted(payload.size());
-		crypto_xchacha20_ctr(decrypted.data(), contents.data() + data_offset, decrypted.size(), key, nonce, 0);
+		crypto_xchacha20_ctr(decrypted.data(), contents.data() + data_offset, decrypted.size(), key.data(), nonce, 0);
 		EXPECT_EQ(decrypted, payload);
 	}
 
-	LogWriterFile _writer{kWriterBufferSize};
-	bool _running{false};
-	std::string _path;
+	std::unique_ptr<LogWriterFile> _writer;
+	bool _thread_running{false};
+	bool _writer_leaked{false};
+	std::string _paths[(int)LogType::Count];
+	std::vector<uint8_t> _keys[(int)LogType::Count];
 };
 
 class LogWriterFileCryptoTailTest : public LogWriterFileCryptoTest, public ::testing::WithParamInterface<size_t>
@@ -227,14 +257,14 @@ TEST_F(LogWriterFileCryptoTest, StopWritesTailThatWraps)
 	const std::vector<uint8_t> payload = pattern(kWriterBufferSize + kTailAfterWrap);
 
 	ASSERT_NO_FATAL_FAILURE(start("log_writer_file_crypto_wrap"));
-	ASSERT_EQ(_writer.get_buffer_size(LogType::Full), kWriterBufferSize);
+	ASSERT_EQ(_writer->get_buffer_size(LogType::Full), kWriterBufferSize);
 	ASSERT_NO_FATAL_FAILURE(write_and_drain(payload, 0, kFirstChunk));
 	ASSERT_NO_FATAL_FAILURE(write_and_drain(payload, kFirstChunk, 2 * kFirstChunk));
 	ASSERT_NO_FATAL_FAILURE(write_and_drain(payload, 2 * kFirstChunk, kHead));
 
-	_writer.lock();
-	const size_t fill_count = _writer.get_buffer_fill_count(LogType::Full);
-	_writer.unlock();
+	_writer->lock();
+	const size_t fill_count = _writer->get_buffer_fill_count(LogType::Full);
+	_writer->unlock();
 	ASSERT_EQ(fill_count, 0u);
 
 	ASSERT_NO_FATAL_FAILURE(write(payload, kHead, payload.size()));
