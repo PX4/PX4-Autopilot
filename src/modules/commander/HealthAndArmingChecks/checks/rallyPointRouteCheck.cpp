@@ -45,11 +45,15 @@ void RallyPointChecks::checkRouteReturn(const Context &context, Report &reporter
 	}
 
 	// Navigator publishes the route status every 2 s, also during Return. Older than 5 s, it counts as no route.
+	// A clear or upload invalidates even a fresh report until Navigator evaluates the new mission publication.
 	static constexpr hrt_abstime kRouteStatusTimeout{5_s};
 	rtl_status_s rtl_status;
+	mission_s mission;
 
 	if (_rtl_status_sub.copy(&rtl_status) && (hrt_elapsed_time(&rtl_status.timestamp) < kRouteStatusTimeout)
-	    && (rtl_status.rtl_type == rtl_status_s::RTL_STATUS_TYPE_FOLLOW_MISSION_SAFE_POINT)) {
+	    && (rtl_status.rtl_type == rtl_status_s::RTL_STATUS_TYPE_FOLLOW_MISSION_SAFE_POINT)
+	    && _mission_sub.copy(&mission) && mission.count > 0 && mission.timestamp != 0
+	    && (rtl_status.mission_timestamp == mission.timestamp)) {
 		return;
 	}
 

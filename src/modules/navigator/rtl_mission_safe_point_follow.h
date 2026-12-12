@@ -69,6 +69,7 @@ public:
 	void planRoute(const mission_s &mission);
 
 	const mission_route::RtlRoutePlan &plan() const { return _plan; }
+	hrt_abstime plannedMissionTimestamp() const { return _planned_mission_timestamp; }
 
 	/** Why the last planRoute() found no route; kNone if it did not plan: the mission is not accepted or not loaded. */
 	mission_route::FailureReason planFailure() const { return _plan_failure; }
@@ -133,6 +134,7 @@ private:
 	void addRemainingLegsToTimeEstimate();
 
 	mission_route::RtlRoutePlan _plan{};
+	hrt_abstime _planned_mission_timestamp{0};
 	mission_route::FailureReason _plan_failure{mission_route::FailureReason::kNone};
 	matrix::Vector2d _planned_home_lat_lon{}; ///< Home position the route was planned with [deg]
 
