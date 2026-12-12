@@ -93,6 +93,7 @@ void GeofenceAvoidancePlanner::freeBuffers()
 	_path_length = 0;
 	_path_cursor = 0;
 	_straight_line_fallback = false;
+	_path_deferred = false;
 }
 
 static matrix::Vector2f get_vertex_local_position(int poly_index, int vertex_idx,
@@ -125,6 +126,10 @@ void GeofenceAvoidancePlanner::planPath()
 
 void GeofenceAvoidancePlanner::updateGraphFromGeofence(GeofenceInterface &geofence, float margin)
 {
+	// Type 6 can still read the last evaluation before the next start update. Finish its path
+	// while the graph it used is still available, just as for a non-deferred evaluation.
+	fillDeferredPath();
+
 	// Polygons are about to change; any previously latched fallback start may no longer be valid.
 	_saved_valid_start = matrix::Vector2<double> {(double)NAN, (double)NAN};
 
@@ -317,7 +322,7 @@ void GeofenceAvoidancePlanner::updateDestination(const matrix::Vector2d &destina
 }
 
 int GeofenceAvoidancePlanner::findBestStartingNode(const matrix::Vector2f &start_local,
-		bool &destination_directly_reachable) const
+		bool &destination_directly_reachable, PathUpdate update) const
 {
 	destination_directly_reachable = false;
 	float best_cost = INFINITY;
@@ -330,12 +335,16 @@ int GeofenceAvoidancePlanner::findBestStartingNode(const matrix::Vector2f &start
 
 		if (node_idx == _polygons.destIndex()) {
 			destination_directly_reachable = true;
-			continue;
+			return -1;
 		}
 
 		const float cost = (start_local - _polygons.node(node_idx)).norm() + _best_distance[node_idx];
 
 		if (cost < best_cost) {
+			if (update == PathUpdate::Defer) {
+				return node_idx;
+			}
+
 			best_cost = cost;
 			best_index = node_idx;
 		}
@@ -344,7 +353,14 @@ int GeofenceAvoidancePlanner::findBestStartingNode(const matrix::Vector2f &start
 	return best_index;
 }
 
-int GeofenceAvoidancePlanner::updateStartAndFillPath(matrix::Vector2d start)
+void GeofenceAvoidancePlanner::fillDeferredPath()
+{
+	if (_path_deferred) {
+		updateStartAndFillPath(_saved_valid_start);
+	}
+}
+
+int GeofenceAvoidancePlanner::updateStartAndFillPath(matrix::Vector2d start, PathUpdate update)
 {
 	// Populate _path so consumers can blindly follow it:
 	//  - append the saved valid start (anchor) if the current `start` is outside the fence
@@ -355,10 +371,11 @@ int GeofenceAvoidancePlanner::updateStartAndFillPath(matrix::Vector2d start)
 	// Con: introduces a lot of new edge cases (safe anchoring / replanning conflict somewhat)
 
 	int path_index = 0;  // points to the first empty slot, increment after writing
+	_path_deferred = false;
+	_path_length = 0;
+	_path_cursor = 0;
 
 	if (!_polygons_healthy || !_destination_healthy) {
-		_path_length = 0;
-		_path_cursor = 0;
 		// Without any fence (or planner) there is nothing to avoid, so flying directly is not a fallback.
 		_straight_line_fallback = enabled() && (_status != Status::NoFence);
 		return 0;
@@ -372,12 +389,21 @@ int GeofenceAvoidancePlanner::updateStartAndFillPath(matrix::Vector2d start)
 
 	// Default: plan from given start
 	bool direct_path_feasible = false;
-	int best_starting_index = findBestStartingNode(start_local, direct_path_feasible);
+	int best_starting_index = findBestStartingNode(start_local, direct_path_feasible, update);
 	const bool path_feasible = best_starting_index >= 0 || direct_path_feasible;
 
 	// Save for future fallback
 	if (path_feasible) {
 		_saved_valid_start = start;
+
+		// A reachable start is all we need to reconstruct this path. On a
+		// breach keep the usual recovery path, including the saved anchor.
+		if (update == PathUpdate::Defer) {
+			_path_deferred = !direct_path_feasible;
+			_straight_line_fallback = false;
+			perf_end(_lookup_path_perf);
+			return 0;
+		}
 	}
 
 	// If planning failed, use previous fallback
@@ -419,7 +445,6 @@ int GeofenceAvoidancePlanner::updateStartAndFillPath(matrix::Vector2d start)
 	}
 
 	_path_length = path_index;
-	_path_cursor = 0;
 
 	// No path from current position or saved anchor, and destination not
 	// directly reachable from either. Fall back to flying directly

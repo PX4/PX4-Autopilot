@@ -237,8 +237,14 @@ public:
 		return hasValidMission();
 	}
 
-	// parameters are read on a parameter update notification, which the tests do not publish
+	// Most tests set parameters without waiting for the subscription interval.
 	void updateParamsForTest() { updateParams(); }
+
+	void expireEvaluationForTest()
+	{
+		_destination_check_time = hrt_absolute_time() - RTL_REPLAN_INTERVAL - 1;
+		_parameter_update_sub.set_interval_us(0);
+	}
 
 	// the return type is re-decided every few seconds of inactive time, which a test does not have
 	void decideRtlTypeForTest()
@@ -634,6 +640,32 @@ protected:
 	uint32_t _safe_points_id{0};
 	uint32_t _safe_points_opaque_id{0};
 };
+
+TEST_F(RTLTest, ParameterUpdateAndPeriodicEstimateShareOneEvaluation)
+{
+	publishVehicleStatus(false, vehicle_status_s::VEHICLE_TYPE_ROTARY_WING);
+	publishGlobalPosition(kBaseLat, kBaseLon, kAlt + 100.f);
+	publishLandDetected(false);
+	primeNavigatorState();
+	_rtl.evaluateReturnTypeForTest(0);
+	uORB::SubscriptionData<rtl_status_s> status{ORB_ID(rtl_status)};
+	uORB::SubscriptionData<rtl_time_estimate_s> estimate{ORB_ID(rtl_time_estimate)};
+	const unsigned before = status.get_last_generation();
+
+	_rtl.expireEvaluationForTest();
+	param_notify_changes();
+	_rtl.on_inactive();
+	ASSERT_TRUE(status.update());
+	EXPECT_EQ(status.get_last_generation(), before + 1);
+	EXPECT_TRUE(estimate.update());
+
+	// A parameter update alone still re-evaluates immediately, without advancing the estimate timer.
+	param_notify_changes();
+	_rtl.on_inactive();
+	ASSERT_TRUE(status.update());
+	EXPECT_EQ(status.get_last_generation(), before + 2);
+	EXPECT_FALSE(estimate.update());
+}
 
 TEST_F(RTLTest, MissionValidityMatchesMissionAndFence)
 {
@@ -2897,7 +2929,7 @@ TEST_F(RTLTest, QuickReturnReentryFliesToTheNewDestination)
 }
 
 // WHY: a mission-fast Return continues from the item Mission was flying to, which its executor records while inactive.
-// WHAT: Return selected again right after it was left starts at the item closest to the vehicle, not from that record.
+// WHAT: Changing RTL_TYPE one cycle before Return records the target. Only an immediate re-entry uses the closest item.
 TEST_F(RTLTest, QuickReturnReentryFollowsTheMissionFromTheClosestItem)
 {
 	// five waypoints 100 m apart to the north, then the mission landing
@@ -2926,8 +2958,8 @@ TEST_F(RTLTest, QuickReturnReentryFollowsTheMissionFromTheClosestItem)
 		float return_north;
 		size_t closest_item;
 	} cases[] {
-		{2, RTL::RtlType::RTL_MISSION_FAST, 1, 150.f, 3, 330.f, 2},
-		{4, RTL::RtlType::RTL_MISSION_FAST_REVERSE, 2, 250.f, 0, 120.f, 0},
+		{2, RTL::RtlType::RTL_MISSION_FAST, 1, 110.f, 3, 330.f, 2},
+		{4, RTL::RtlType::RTL_MISSION_FAST_REVERSE, 2, 290.f, 0, 120.f, 0},
 	};
 
 	const position_setpoint_s &current = _navigator.get_position_setpoint_triplet()->current;
@@ -2936,7 +2968,6 @@ TEST_F(RTLTest, QuickReturnReentryFollowsTheMissionFromTheClosestItem)
 		SCOPED_TRACE(::testing::Message() << "RTL_TYPE=" << c.rtl_type);
 		int32_t rtl_type = c.rtl_type;
 		ASSERT_EQ(param_set(param_find("RTL_TYPE"), &rtl_type), PX4_OK);
-		_rtl.updateParamsForTest();
 
 		mission_s mission = makeMissionHeader(21, c.mission_seq, static_cast<uint16_t>(items.size()));
 		mission.mission_dataman_id = DM_KEY_WAYPOINTS_OFFBOARD_0;
@@ -2950,13 +2981,16 @@ TEST_F(RTLTest, QuickReturnReentryFollowsTheMissionFromTheClosestItem)
 		publishGlobalPosition(makePositionYawSetpointFromOffset(kBaseLat, kBaseLon, c.mission_north, 0.f, kAlt));
 		publishLandDetected(false);
 		primeNavigatorState();
-		_rtl.evaluateReturnTypeForTest(c.rtl_type);
-		ASSERT_EQ(_rtl.rtlTypeForTest(), c.executor);
+		_rtl.expireEvaluationForTest();
+		param_notify_changes();
 		_rtl.run(false);
+		ASSERT_EQ(_rtl.rtlTypeForTest(), c.executor);
 
 		publishVehicleStatus(false, vehicle_status_s::VEHICLE_TYPE_ROTARY_WING, vehicle_status_s::NAVIGATION_STATE_AUTO_RTL);
 		primeNavigatorState();
 		_rtl.run(true);
+		// Both executors should target item 1 here, even though item 0 or 2 is closer.
+		ASSERT_NEAR(current.lat, items[1].lat, 1e-7);
 		mission.current_seq = c.return_seq;
 		mission.timestamp = hrt_absolute_time();
 		publishMission(mission);
@@ -3456,6 +3490,46 @@ TEST_F(RTLGeofenceAvoidanceTest, DirectEstimateCoversTheWayAroundTheGeofence)
 	ASSERT_TRUE(direct.valid && around.valid);
 	EXPECT_NEAR(around.time_estimate - direct.time_estimate, (around_m - direct_m) / cruise_speed, 0.1f);
 }
+
+#if CONFIG_NAVIGATOR_FULL_MISSION_CACHE_SIZE > 0
+TEST_F(RTLGeofenceAvoidanceTest, RouteDefersDetourButKeepsRecoveryPositionForDirectReturn)
+{
+	publishVehicleStatus(false, vehicle_status_s::VEHICLE_TYPE_ROTARY_WING);
+	publishLandDetected(false);
+	publishGlobalPosition(makePositionYawSetpointFromOffset(kBaseLat, kBaseLon, 50.f, 0.f, kAlt + 100.f));
+	primeNavigatorState();
+	ASSERT_NO_FATAL_FAILURE(loadExclusionZone({{80.f, -400.f}, {120.f, -400.f}, {120.f, 400.f}, {80.f, 400.f}}));
+	_rtl.evaluateReturnTypeForTest(0);
+	GeofenceAvoidancePlanner &planner = _navigator.get_geofence_avoidance_planner();
+	ASSERT_FALSE(planner.hasMore());
+
+	// The route follower does not consume the direct detour to Home.
+	const auto far_side = makePositionYawSetpointFromOffset(kBaseLat, kBaseLon, 200.f, 0.f, kAlt + 100.f);
+	publishGlobalPosition(far_side);
+	primeNavigatorState();
+	_rtl.evaluateReturnTypeForTest(7);
+	ASSERT_EQ(_rtl.rtlTypeForTest(), RTL::RtlType::RTL_MISSION_SAFE_POINT_FOLLOW);
+	EXPECT_FALSE(planner.hasMore());
+	planner.fillDeferredPath();
+	ASSERT_TRUE(planner.hasMore());
+	_rtl.evaluateReturnTypeForTest(7);
+	EXPECT_FALSE(planner.hasMore());
+
+	// Switch back inside the exclusion zone. Recovery must start at the latest reachable position.
+	publishGlobalPosition(makePositionYawSetpointFromOffset(kBaseLat, kBaseLon, 100.f, 0.f, kAlt + 100.f));
+	_rtl.evaluateReturnTypeForTest(0);
+	ASSERT_GT(planner.get_num_waypoints(), 1);
+	EXPECT_NEAR(planner.getCurrentWaypoint()(0), far_side.lat, 1e-7);
+	EXPECT_NEAR(planner.getCurrentWaypoint()(1), far_side.lon, 1e-7);
+
+	// A margin change rebuilds the graph. The previous evaluation must remain available to type 6.
+	publishGlobalPosition(far_side);
+	_rtl.evaluateReturnTypeForTest(7);
+	ASSERT_FALSE(planner.hasMore());
+	planner.updateGraphFromGeofence(_navigator.get_geofence(), 11.f);
+	EXPECT_TRUE(planner.hasMore());
+}
+#endif // CONFIG_NAVIGATOR_FULL_MISSION_CACHE_SIZE
 
 TEST_F(RTLGeofenceAvoidanceTest, Type6UsesDirectRallyEstimateWhileHomeHasADetour)
 {

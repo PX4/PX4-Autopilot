@@ -86,7 +86,13 @@ void RTL::on_inactive()
 	_home_pos_sub.update();
 	_wind_sub.update();
 
-	parameters_update();
+	const bool parameters_changed = updateParameters();
+
+	// On a type change the new mission executor needs this inactive cycle to remember Mission's
+	// current target, even if Return activates on the very next cycle.
+	if (parameters_changed) {
+		setRtlTypeAndDestination();
+	}
 
 	if (_rtl_mission_type_handle) {
 		_rtl_mission_type_handle->run(false);
@@ -94,16 +100,22 @@ void RTL::on_inactive()
 
 	_rtl_direct.run(false);
 
-	// Limit inactive calculation to 0.5Hz
-	hrt_abstime now{hrt_absolute_time()};
+	const hrt_abstime now = hrt_absolute_time();
 
-	if ((now - _destination_check_time) > RTL_REPLAN_INTERVAL) {
+	if (now - _destination_check_time > RTL_REPLAN_INTERVAL) {
 		_destination_check_time = now;
-		const ReturnSelection selection = selectReturn();
-		applyReturn(selection);
-		publishRemainingTimeEstimate(selection.fallback_safe_time_estimate);
-	}
+		float fallback_safe_time_estimate = NAN;
 
+		// Reuse the parameter evaluation. Only type 6 computes a fallback and needs to recheck
+		// Home's reachability with the updated avoidance path and vehicle state.
+		if (!parameters_changed || _param_rtl_type.get() == RTL_TYPE_HOME_OR_SAFE_POINT_DIRECT) {
+			const ReturnSelection selection = selectReturn();
+			applyReturn(selection);
+			fallback_safe_time_estimate = selection.fallback_safe_time_estimate;
+		}
+
+		publishRemainingTimeEstimate(fallback_safe_time_estimate);
+	}
 }
 
 void RTL::on_inactivation()
@@ -316,6 +328,11 @@ void RTL::selectHomeIfReachable(ReturnSelection &selection)
 {
 	const PositionYawSetpoint home = selection.destination;
 
+#if CONFIG_NAVIGATOR_GEOFENCE_AVOIDANCE
+	// Type 6 reads the previous avoidance path before applyReturn() sets the new destination.
+	_navigator->get_geofence_avoidance_planner().fillDeferredPath();
+#endif
+
 #if defined(CONFIG_MODULES_VTOL_ATT_CONTROL) && CONFIG_MODULES_VTOL_ATT_CONTROL
 	selection.home_has_land_approach = mission_route::hasVtolLandApproachesNearLocation(
 			_navigator->get_mission_route_cache(), home, _home_pos_sub.get().alt);
@@ -460,16 +477,22 @@ void RTL::applyReturn(const ReturnSelection &selection)
 		planner_destination = _rtl_mission_type_handle->getRtlPlannerDestination();
 	}
 
+	const vehicle_global_position_s &gpos = _global_pos_sub.get();
+	const bool gpos_recent = gpos.timestamp > 0 && hrt_elapsed_time(&gpos.timestamp) < 10_s;
+	const bool follow_route = new_rtl_type == RtlType::RTL_MISSION_SAFE_POINT_FOLLOW;
+
+	if (!gpos_recent && !follow_route) {
+		// No fresh start to replace the previous path when switching back to direct Return.
+		planner.fillDeferredPath();
+	}
+
 	if (planner_destination.isAllFinite()) {
 		planner.updateDestination(planner_destination);
 	}
 
-	const vehicle_global_position_s &gpos = _global_pos_sub.get();
-
-	const bool gpos_recent = gpos.timestamp > 0 && hrt_elapsed_time(&gpos.timestamp) < 10_s;
-
 	if (gpos_recent) {
-		planner.updateStartAndFillPath(matrix::Vector2d(_global_pos_sub.get().lat, _global_pos_sub.get().lon));
+		using PathUpdate = GeofenceAvoidancePlanner::PathUpdate;
+		planner.updateStartAndFillPath({gpos.lat, gpos.lon}, follow_route ? PathUpdate::Defer : PathUpdate::Fill);
 	}
 
 #endif // CONFIG_NAVIGATOR_GEOFENCE_AVOIDANCE
@@ -814,20 +837,16 @@ bool RTL::initRtlMissionType(RtlType new_rtl_type)
 	return _rtl_mission_type_handle != nullptr;
 }
 
-void RTL::parameters_update()
+bool RTL::updateParameters()
 {
-	if (_parameter_update_sub.updated()) {
-		parameter_update_s param_update;
-		_parameter_update_sub.copy(&param_update);
+	parameter_update_s param_update;
 
-		// If any parameter updated, call updateParams() to check if
-		// this class attributes need updating (and do so).
-		updateParams();
-
-		if (!isActive()) {
-			setRtlTypeAndDestination();
-		}
+	if (!_parameter_update_sub.update(&param_update)) {
+		return false;
 	}
+
+	updateParams();
+	return true;
 }
 
 bool RTL::hasMissionLandStart() const
