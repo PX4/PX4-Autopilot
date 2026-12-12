@@ -882,6 +882,8 @@ private:
 	// control fusion of external vision observations
 	void controlExternalVisionFusion(const imuSample &imu_sample);
 	void updateEvAttitudeErrorFilter(extVisionSample &ev_sample, bool ev_reset);
+	Vector3f evMeasurementVariance(const Matrix3f &R_ev_to_ekf, const Vector3f &measurement_earth,
+				       const Vector3f &variance_ev, const Vector3f &orientation_var_body) const;
 	void controlEvHeightFusion(const imuSample &imu_sample, const extVisionSample &ev_sample,
 				   const bool common_starting_conditions_passing, const bool ev_reset, const bool quality_sufficient,
 				   estimator_aid_source1d_s &aid_src);
