@@ -38,13 +38,19 @@ fetch_missing='
 		git submodule --quiet sync --recursive -- $missing &&
 		git submodule --quiet update --init --recursive --jobs 8 -- $missing
 	}'
-eval "$fetch_missing" && git submodule --quiet foreach --recursive "$fetch_missing" || {
-	echo -e "\033[31mError: could not fetch submodules\033[0m"
-	exit 1
-}
+# Walking every submodule with foreach is slow, so only do it when the
+# recursive status lists a missing submodule ('-') at any depth.
+status=$(git submodule status --recursive $submodule_paths)
+if printf '%s\n' "$status" | grep -q '^-'; then
+	eval "$fetch_missing" && git submodule --quiet foreach --recursive "$fetch_missing" || {
+		echo -e "\033[31mError: could not fetch submodules\033[0m"
+		exit 1
+	}
+	status=$(git submodule status --recursive $submodule_paths)
+fi
 
 # '+' at another commit, 'U' merge conflict
-changed=$(git submodule status --recursive $submodule_paths | sed -n "s/^[+U][0-9a-f]* \([^ ]*\).*/   \1/p")
+changed=$(printf '%s\n' "$status" | sed -n "s/^[+U][0-9a-f]* \([^ ]*\).*/   \1/p")
 if [ -n "$changed" ]; then
 	if [ "$CI" = "true" ]; then
 		echo -e "\033[31mError: submodules not at the commit PX4 records:\033[0m"
