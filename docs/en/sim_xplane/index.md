@@ -22,14 +22,15 @@ PX4 includes X-Plane SITL airframes for the following vehicles:
 | Alia-250       | VTOL quadplane  | `make px4_sitl_default xplane_alia250`     |
 | QuadTailsitter | VTOL tailsitter | `make px4_sitl_default xplane_qtailsitter` |
 
-The matching X-Plane aircraft files and bridge configuration are distributed by the px4xplane project.
+Use the matching X-Plane aircraft and plugin mapping.
+For QuadTailsitter, check the [model guide](https://github.com/alireza787b/px4xplane/blob/master/docs/compact-qtailsitter.md) before switching profiles.
 Additional X-Plane aircraft or vehicle models can also be integrated when PX4 has a matching SITL-capable control path and px4xplane can map the required actuator outputs to writable X-Plane datarefs.
 
 ## Installation
 
 1. Install the [PX4 development environment](../dev_setup/dev_env.md) on the machine, container, or WSL2 environment that will run PX4 SITL.
 2. Install X-Plane 11 or X-Plane 12.
-3. Download the latest OS-specific px4xplane release package from the [px4xplane releases page](https://github.com/alireza787b/px4xplane/releases).
+3. Download the px4xplane package for your OS from the [latest stable release](https://github.com/alireza787b/px4xplane/releases/latest).
 4. The release package is an archive, not an installer.
    Extract it and copy the complete `px4xplane` plugin folder into:
 
@@ -37,7 +38,7 @@ Additional X-Plane aircraft or vehicle models can also be integrated when PX4 ha
    X-Plane/Resources/plugins/px4xplane
    ```
 
-5. Copy the matching X-Plane aircraft folders from the same extracted package into an X-Plane aircraft directory.
+5. Install the matching aircraft separately if it is not already available in X-Plane.
    Keep the packaged `64/config.ini` with the `px4xplane` plugin unless the release notes say otherwise.
 
 The [px4xplane build and installation guide](https://github.com/alireza787b/px4xplane/blob/master/docs/BUILD.md#installation) has more detail on the plugin folder layout.
@@ -62,7 +63,7 @@ Make sure inbound TCP port `4560` is allowed by the firewall on the X-Plane host
 ## Running SITL
 
 1. Start X-Plane and load the aircraft that matches the PX4 target.
-2. Confirm the px4xplane plugin is loaded in the X-Plane plugin menu.
+2. Select the matching mapping under **Plugins > PX4 X-Plane > Airframes**, then choose **Connect to SITL**.
 3. Start PX4 SITL. For example:
 
    ```sh
@@ -73,6 +74,7 @@ Make sure inbound TCP port `4560` is allowed by the firewall on the X-Plane host
 4. Connect QGroundControl to PX4 as usual.
 
 PX4 prints `Simulator connected on TCP port 4560` when the bridge is connected.
+If the plugin stops waiting during the first PX4 build, choose **Connect to SITL** again once PX4 is waiting for the simulator.
 
 ## Custom Aircraft
 
