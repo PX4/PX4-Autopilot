@@ -381,6 +381,39 @@ MissionBase::on_active()
 bool
 MissionBase::isLanding()
 {
+	// The land item the mission ends with (no item after it) counts while the running mission flies its land command.
+	// That is the descent of a multicopter or a VTOL and the whole approach of a fixed-wing. The move to the land
+	// point, the yaw alignment and a VTOL back-transition fly other commands. After the touchdown the mission ends
+	// on that item with the idle item, which it sets only when landed, and that counts until the disarm, as the
+	// landing portion below does. This covers missions without a DO_LAND_START marker, or with the marker right
+	// before the land item, which the landing portion below never reaches. A land item with another item after it
+	// does not count, because the mission goes on to that item after the touchdown.
+	const bool flying_land_command = (_mission_item.nav_cmd == NAV_CMD_LAND)
+					 || (_mission_item.nav_cmd == NAV_CMD_VTOL_LAND);
+	const bool ended_after_touchdown = (_mission_item.nav_cmd == NAV_CMD_IDLE);
+
+	if (isActive() && (flying_land_command || ended_after_touchdown) && hasMissionLandStart()) {
+		mission_item_s item{};
+
+		if (loadMissionItemFromCache(_mission.current_seq, item)
+		    && ((item.nav_cmd == NAV_CMD_LAND) || (item.nav_cmd == NAV_CMD_VTOL_LAND))) {
+			// Skip the DO_JUMPs this mode doesn't take, so only the end of the mission means no item after it. An item
+			// that can't be read counts as an item after it.
+			int32_t next_index = _mission.current_seq + 1;
+
+			while ((next_index < _mission.count) && loadMissionItemFromCache(next_index, item)
+			       && (item.nav_cmd == NAV_CMD_DO_JUMP)
+			       && ((item.do_jump_current_count >= item.do_jump_repeat_count)
+				   || (traversalType() != MissionTraversalType::FollowMissionControlFlow))) {
+				next_index++;
+			}
+
+			if (next_index >= _mission.count) {
+				return true;
+			}
+		}
+	}
+
 	if (hasMissionLandStart() && (_mission.current_seq > _mission.land_start_index)
 	    && (_mission.current_seq <= _mission.land_index)) {
 		static constexpr size_t max_num_next_items{1u};
