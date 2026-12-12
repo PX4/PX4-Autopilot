@@ -252,7 +252,7 @@ private:
 #if CONFIG_NAVIGATOR_FULL_MISSION_CACHE_SIZE > 0
 	RtlMissionSafePointFollow *_route_follower {nullptr}; ///< _rtl_mission_type_handle as the route follower, null for other types
 	using RouteState = RtlMissionSafePointFollow::PlanState;
-	RouteState _route_state{RouteState::Loading};
+	RouteState _route_state{RouteState::kLoading};
 	bool _route_hold_reported {false}; ///< Report recovery once after a reported hold.
 	hrt_abstime _route_status_time{0}; ///< Latest route status publication.
 	hrt_abstime _route_retry_at{0}; ///< Next periodic attempt while holding, independent of upload completion.

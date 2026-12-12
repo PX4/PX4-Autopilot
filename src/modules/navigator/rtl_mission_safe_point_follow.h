@@ -63,7 +63,7 @@ public:
 
 	rtl_time_estimate_s calc_rtl_time_estimate() override;
 
-	enum class PlanState : uint8_t { Loading, Failed, Ready };
+	enum class PlanState : uint8_t { kLoading, kFailed, kReady };
 
 	/**
 	 * Plan the route on this mission from the vehicle position. Without a route the Return holds.
