@@ -272,3 +272,52 @@ TEST_F(LogWriterFileCryptoTest, StopWritesTailThatWraps)
 
 	check_log(payload);
 }
+
+constexpr size_t kCipherBlock = 64;  // XChaCha20
+
+// A buffer smaller than the minimum is raised to it: 4096 + 300 bytes, which is not a multiple of the cipher block.
+// This is what `logger start -b 4` or a low-memory NuttX board ends up with.
+class LogWriterFileCryptoMinBufferTest : public LogWriterFileCryptoTest
+{
+protected:
+	static constexpr size_t kRequestedBufferSize = 4096;
+	static constexpr size_t kMinBufferSize = kFirstChunk + 300;  // LogWriterFile::_min_write_chunk + 300
+	static constexpr size_t kAlignedBufferSize = 4416;           // rounded up to the cipher block
+
+	LogWriterFileCryptoMinBufferTest() : LogWriterFileCryptoTest(kRequestedBufferSize) {}
+};
+
+// The minimum buffer size is rounded up to whole cipher blocks, so a write that wraps is read in two parts
+// of whole blocks.
+TEST_F(LogWriterFileCryptoMinBufferTest, WrapsInWholeBlocks)
+{
+	constexpr size_t kWrappingWrite = 500;  // 320 to the end of the buffer, 180 from its start
+	const std::vector<uint8_t> payload = pattern(kFirstChunk + kWrappingWrite);
+
+	static_assert(kMinBufferSize % kCipherBlock != 0, "the minimum must not be a whole number of blocks");
+	ASSERT_NO_FATAL_FAILURE(start("log_writer_file_crypto_min_buffer"));
+	ASSERT_EQ(_writer->get_buffer_size(LogType::Full), kAlignedBufferSize);
+	ASSERT_NO_FATAL_FAILURE(write_and_drain(payload, 0, kFirstChunk));
+	ASSERT_NO_FATAL_FAILURE(write(payload, kFirstChunk, payload.size()));
+	stop();
+
+	check_log(payload);
+}
+
+// The mission log buffer is 300 bytes, which is not a multiple of the cipher block. It is rounded up to whole
+// blocks, so a write that wraps is read in two parts of whole blocks.
+TEST_F(LogWriterFileCryptoTest, MissionLogWrapsInWholeBlocks)
+{
+	constexpr size_t kAlignedMissionBufferSize = 320;  // 300 rounded up to the cipher block
+	constexpr size_t kFirst = 256;
+	constexpr size_t kWrappingWrite = 100;  // 64 to the end of the buffer, 36 from its start
+	const std::vector<uint8_t> payload = pattern(kFirst + kWrappingWrite);
+
+	ASSERT_NO_FATAL_FAILURE(start("log_writer_file_crypto_mission", LogType::Mission));
+	ASSERT_EQ(_writer->get_buffer_size(LogType::Mission), kAlignedMissionBufferSize);
+	ASSERT_NO_FATAL_FAILURE(write_and_drain(payload, 0, kFirst, LogType::Mission));
+	ASSERT_NO_FATAL_FAILURE(write(payload, kFirst, payload.size(), LogType::Mission));
+	stop();
+
+	check_log(payload, LogType::Mission);
+}

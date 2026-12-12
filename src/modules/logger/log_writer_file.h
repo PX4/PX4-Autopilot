@@ -177,7 +177,10 @@ private:
 
 		~LogFileBuffer();
 
-		bool start_log(const char *filename);
+		/**
+		 * @param alignment the buffer size is made a multiple of this, see LogWriterFile::_min_blocksize
+		 */
+		bool start_log(const char *filename, size_t alignment);
 
 		void close_file();
 
@@ -232,9 +235,13 @@ private:
 	pthread_t _thread = 0;
 
 #if defined(PX4_CRYPTO)
+	bool open_logfile_encryption();
 	bool init_logfile_encryption(const LogType type);
 	PX4Crypto _crypto;
-	int _min_blocksize;
+
+	// The writer encrypts whole blocks while a log runs. The buffer sizes are a multiple of it,
+	// so the data up to the end of a buffer is whole blocks as well.
+	size_t _min_blocksize{1};
 	px4_crypto_algorithm_t _algorithm;
 	uint8_t _key_idx;
 	uint8_t _exchange_key_idx;

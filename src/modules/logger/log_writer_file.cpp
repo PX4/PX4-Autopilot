@@ -92,10 +92,11 @@ LogWriterFile::~LogWriterFile()
 }
 
 #if defined(PX4_CRYPTO)
-bool LogWriterFile::init_logfile_encryption(const LogType type)
+bool LogWriterFile::open_logfile_encryption()
 {
+	_min_blocksize = 1;
+
 	if (_algorithm == CRYPTO_NONE) {
-		_min_blocksize = 1;
 		return true;
 	}
 
@@ -105,7 +106,16 @@ bool LogWriterFile::init_logfile_encryption(const LogType type)
 	}
 
 	// Get the minimum block size for which the encryption can be performed
-	_min_blocksize = _crypto.get_min_blocksize(_key_idx);
+	_min_blocksize = math::max(_crypto.get_min_blocksize(_key_idx), (size_t)1);
+
+	return true;
+}
+
+bool LogWriterFile::init_logfile_encryption(const LogType type)
+{
+	if (_algorithm == CRYPTO_NONE) {
+		return true;
+	}
 
 	// Generate a crypto key and store it to the keystore.
 
@@ -222,7 +232,20 @@ bool LogWriterFile::start_log(LogType type, const char *filename)
 		// The writer thread may already run for the other log type and reads the buffer state under the lock
 		LockGuard lg{_mtx};
 
-		if (!_buffers[(int)type].start_log(filename)) {
+		size_t alignment = 1;
+
+#if PX4_CRYPTO
+
+		if (!open_logfile_encryption()) {
+			PX4_ERR("Failed to start encrypted logging");
+			_crypto.close();
+			return false;
+		}
+
+		alignment = _min_blocksize;
+#endif
+
+		if (!_buffers[(int)type].start_log(filename, alignment)) {
 			return false;
 		}
 
@@ -650,7 +673,7 @@ size_t LogWriterFile::LogFileBuffer::get_read_ptr(void **ptr, bool *is_part)
 	}
 }
 
-bool LogWriterFile::LogFileBuffer::start_log(const char *filename)
+bool LogWriterFile::LogFileBuffer::start_log(const char *filename, size_t alignment)
 {
 	_fd = ::open(filename, O_CREAT | O_WRONLY, PX4_O_MODE_666);
 	_had_write_error.store(false);
@@ -660,16 +683,25 @@ bool LogWriterFile::LogFileBuffer::start_log(const char *filename)
 		return false;
 	}
 
+	// The buffer is kept between logs: allocate it again if the block size of a new log does not fit it
+	if (_buffer != nullptr && _buffer_size % alignment != 0) {
+		free(_buffer);
+		_buffer = nullptr;
+	}
+
 	if (_buffer == nullptr) {
-		_buffer_size = math::max(_buffer_size, _buffer_size_min);
+		// A multiple of the alignment, so the data up to the end of the buffer is whole cipher blocks
+		const size_t min_size = (_buffer_size_min + alignment - 1) / alignment * alignment;
+		_buffer_size = (math::max(_buffer_size, min_size) + alignment - 1) / alignment * alignment;
 
 #if defined(__PX4_NUTTX)
 		struct mallinfo alloc_info = mallinfo();
 
 		// reduced to largest available free chunk, but leave at least 1 kB available
 		static constexpr ssize_t one_kb = 1024;
-		const ssize_t reduced_buffer_size = math::max((alloc_info.mxordblk - one_kb) / one_kb * one_kb,
-						    (ssize_t)_buffer_size_min);
+		const ssize_t free_size = (alloc_info.mxordblk - one_kb) / one_kb * one_kb;
+		const ssize_t reduced_buffer_size = math::max(free_size / (ssize_t)alignment * (ssize_t)alignment,
+						    (ssize_t)min_size);
 
 		if ((reduced_buffer_size > 0) && ((ssize_t)_buffer_size > reduced_buffer_size)) {
 			PX4_WARN("requested buffer size %zuB limited to available %zdB (available plus 1 kB margin)",
