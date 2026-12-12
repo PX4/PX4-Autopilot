@@ -84,7 +84,7 @@ private:
 	bool setNextMissionItem() override;
 
 	void recheckAfterHomeUpdate();
-	matrix::Vector2d _last_home{NAN, NAN};
+	matrix::Vector2d _last_home{static_cast<double>(NAN), static_cast<double>(NAN)};
 
 	/**
 	 * Returns true if we need to move to waypoint location after vtol takeoff
