@@ -77,3 +77,50 @@ TEST(TakeoffTest, RegularTakeoffRamp)
 	takeoff.updateTakeoffState(true, false, true, 1.f, false, 6500_ms);
 	EXPECT_EQ(takeoff.getTakeoffState(), TakeoffState::flight);
 }
+
+TEST(TakeoffTest, SkipTakeoffWaitsForSpoolupAndSkipsRampOnceAirborne)
+{
+	TakeoffHandling takeoff;
+	takeoff.setSpoolupTime(1.f);
+	takeoff.setTakeoffRampTime(2.f);
+	takeoff.generateInitialRampValue(CONSTANTS_ONE_G / 0.5f);
+
+	// armed, landed, skip takeoff: spoolup is still waited out
+	takeoff.updateTakeoffState(true, true, false, 1.f, true, 0);
+	EXPECT_EQ(takeoff.getTakeoffState(), TakeoffState::spoolup);
+
+	takeoff.updateTakeoffState(true, true, false, 1.f, true, 500_ms);
+	EXPECT_EQ(takeoff.getTakeoffState(), TakeoffState::spoolup);
+
+	// spoolup time passed, still landed: ready for takeoff, not flight
+	takeoff.updateTakeoffState(true, true, false, 1.f, true, 1_s);
+	EXPECT_EQ(takeoff.getTakeoffState(), TakeoffState::ready_for_takeoff);
+
+	// airborne: flight without a ramp
+	takeoff.updateTakeoffState(true, false, false, 1.f, true, 2_s);
+	EXPECT_EQ(takeoff.getTakeoffState(), TakeoffState::flight);
+	EXPECT_FLOAT_EQ(takeoff.updateRamp(.5f, 1.5f), 1.5f);
+
+	// landed again: back to ready for takeoff
+	takeoff.updateTakeoffState(true, true, false, 1.f, true, 3_s);
+	EXPECT_EQ(takeoff.getTakeoffState(), TakeoffState::ready_for_takeoff);
+}
+
+TEST(TakeoffTest, SkipTakeoffSkipsSpoolupOnceAirborne)
+{
+	TakeoffHandling takeoff;
+	takeoff.setSpoolupTime(1.f);
+	takeoff.setTakeoffRampTime(2.f);
+
+	// armed and landed: spooling up
+	takeoff.updateTakeoffState(true, true, false, 1.f, true, 0);
+	EXPECT_EQ(takeoff.getTakeoffState(), TakeoffState::spoolup);
+
+	// airborne before the spoolup time passed, e.g. throttle up right after arming in Acro
+	takeoff.updateTakeoffState(true, false, false, 1.f, true, 500_ms);
+	EXPECT_EQ(takeoff.getTakeoffState(), TakeoffState::flight);
+
+	// and it stays in flight once the spoolup time passed
+	takeoff.updateTakeoffState(true, false, false, 1.f, true, 1500_ms);
+	EXPECT_EQ(takeoff.getTakeoffState(), TakeoffState::flight);
+}
