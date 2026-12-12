@@ -86,7 +86,7 @@ void RTL::on_inactive()
 	_home_pos_sub.update();
 	_wind_sub.update();
 
-	const bool parameters_changed = updateParameters();
+	const bool parameters_changed = parameters_update();
 
 	// On a type change the new mission executor needs this inactive cycle to remember Mission's
 	// current target, even if Return activates on the very next cycle.
@@ -837,7 +837,8 @@ bool RTL::initRtlMissionType(RtlType new_rtl_type)
 	return _rtl_mission_type_handle != nullptr;
 }
 
-bool RTL::updateParameters()
+// The ITCM linker scripts select this function by its C++ symbol.
+__attribute__((noinline)) bool RTL::parameters_update()
 {
 	parameter_update_s param_update;
 
