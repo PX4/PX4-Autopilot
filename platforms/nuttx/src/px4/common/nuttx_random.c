@@ -31,14 +31,28 @@
  *
  ****************************************************************************/
 
-#include <nuttx/random.h>
+#include <px4_random.h>
 
-#if defined(CONFIG_CRYPTO_RANDOM_POOL)
-size_t px4_get_secure_random(uint8_t *out,
-			     size_t outlen)
+#include <sys/random.h>
+
+#if defined(CONFIG_DEV_RANDOM)
+/* /dev/random is the chip TRNG. arc4random_buf() is not used: without a
+ * random device it returns a hash of the tick counter.
+ */
+size_t px4_get_secure_random(uint8_t *out, size_t outlen)
 {
-	/* TODO: can getrandom fail?? */
-	arc4random_buf(out, outlen);
-	return outlen;
+	size_t done = 0;
+
+	while (done < outlen) {
+		ssize_t ret = getrandom(out + done, outlen - done, GRND_RANDOM);
+
+		if (ret <= 0) {
+			break;
+		}
+
+		done += ret;
+	}
+
+	return done;
 }
 #endif
