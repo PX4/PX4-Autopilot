@@ -497,10 +497,16 @@ void MulticopterPositionControl::Run()
 			}
 
 			bool skip_takeoff = _param_com_throw_en.get();
+			const bool was_flying = (_takeoff.getTakeoffState() == TakeoffState::flight);
 			// handle smooth takeoff
 			_takeoff.updateTakeoffState(_vehicle_control_mode.flag_armed, _vehicle_land_detected.landed,
 						    _vehicle_constraints.want_takeoff,
 						    _vehicle_constraints.speed_up, skip_takeoff, vehicle_local_position.timestamp_sample);
+
+			if (was_flying && (_takeoff.getTakeoffState() == TakeoffState::ready_for_takeoff)) {
+				// just landed, drop the request FlightModeManager worked out before it saw ready for takeoff
+				_vehicle_constraints.want_takeoff = false;
+			}
 
 			const bool not_taken_off             = (_takeoff.getTakeoffState() < TakeoffState::rampup);
 			const bool flying                    = (_takeoff.getTakeoffState() >= TakeoffState::flight);

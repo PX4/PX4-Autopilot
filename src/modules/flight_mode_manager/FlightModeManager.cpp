@@ -340,12 +340,6 @@ void FlightModeManager::generateTrajectorySetpoint(const float dt,
 	trajectory_setpoint_s setpoint = FlightTask::empty_trajectory_setpoint;
 	vehicle_constraints_s constraints = FlightTask::empty_constraints;
 
-	if (_current_task.task->updateInitialize() && _current_task.task->update()) {
-		// setpoints and constraints for the position controller from flighttask
-		setpoint = _current_task.task->getTrajectorySetpoint();
-		constraints = _current_task.task->getConstraints();
-	}
-
 	if (_takeoff_status_sub.updated()) {
 		takeoff_status_s takeoff_status;
 
@@ -354,11 +348,19 @@ void FlightModeManager::generateTrajectorySetpoint(const float dt,
 		}
 	}
 
+	const bool initialized = _current_task.task->updateInitialize();
+
 	if (_takeoff_state < takeoff_status_s::TAKEOFF_STATE_RAMPUP) {
 		// reactivate the task which will reset the setpoint to current state
+		// before the update so the first cycle on the ground doesn't use the setpoint left from flight
 		_current_task.task->reActivate();
 	}
 
+	if (initialized && _current_task.task->update()) {
+		// setpoints and constraints for the position controller from flighttask
+		setpoint = _current_task.task->getTrajectorySetpoint();
+		constraints = _current_task.task->getConstraints();
+	}
 
 	setpoint.timestamp = hrt_absolute_time();
 	_trajectory_setpoint_pub.publish(setpoint);
