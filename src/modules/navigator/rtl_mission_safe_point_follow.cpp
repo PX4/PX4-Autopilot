@@ -525,8 +525,8 @@ void RtlMissionSafePointFollow::addRemainingLegsToTimeEstimate()
 			}
 
 		} else {
-			if (current && cursor.leg == Leg::kApproach && _plan.branchesOff()
-			    && _work_item_type == WorkItemType::WORK_ITEM_TYPE_MOVE_TO_LAND) {
+			// The preceding waypoint can be accepted before the vehicle reaches the commanded approach altitude.
+			if (current && cursor.leg == Leg::kApproach) {
 				target.alt = get_absolute_altitude_for_item(_mission_item);
 			}
 

@@ -1048,6 +1048,24 @@ TEST_F(RtlRouteTest, EstimateCountsOnlyTheRemainingSteps)
 	EXPECT_NEAR(follower.calc_rtl_time_estimate().time_estimate, expectedTime({{0.f, -30.f, 0.f}}), 0.1f);
 }
 
+TEST_F(RtlRouteTest, MissionLandingEstimateUsesTheCommandedApproachAltitude)
+{
+	setParam("NAV_MC_ALT_RAD", 20.f);
+	_navigator.updateParams();
+	RtlMissionSafePointFollow follower{&_navigator};
+	moveTo(50.f, 210.f, kRouteAlt);
+	start(follower, loadRoute(squareMission(), {}, 3));
+	reachStep(follower);
+	expectStep({Step::Route, 0.f, 200.f, kRouteAlt, 3, true}, follower);
+
+	// Item 3 is accepted 19 m low. The 100 m approach still targets 60 m above the landing.
+	moveTo(0.f, 200.f, kRouteAlt - 19.f);
+	follower.run(true);
+	expectStep({Step::MoveToLand, 0.f, 100.f, kRouteAlt, 4, false}, follower);
+	const float remaining_s = expectedTime({{100.f, 19.f, 0.f}, {0.f, -60.f, 0.f}});
+	EXPECT_NEAR(follower.calc_rtl_time_estimate().time_estimate, remaining_s, 0.1f);
+}
+
 TEST_F(RtlRouteTest, BranchInEstimateCountsTheClimbOnTheWay)
 {
 	setParam("NAV_MC_ALT_RAD", 20.f);
