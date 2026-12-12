@@ -140,6 +140,12 @@ public:
 
 	bool missionChecked() const { return _mission_check_state == MissionCheckState::Complete; }
 
+	void finishLanded()
+	{
+		_land_detected_sub.update();
+		setEndOfMissionItems();
+	}
+
 	bool reached(const mission_item_s &item)
 	{
 		_mission_item = item;
@@ -980,6 +986,21 @@ TEST_F(MissionBaseFeasibilityTest, LoiterToAltNeedsTheCentreForMulticopters)
 	add_vector_to_global_position(kBaseLat, kBaseLon, 50.f, 0.f, &position.lat, &position.lon);
 	_navigator.get_vstatus()->vehicle_type = vehicle_status_s::VEHICLE_TYPE_FIXED_WING;
 	EXPECT_TRUE(fixed_wing.reached(item));
+}
+
+TEST_F(MissionBaseFeasibilityTest, LandedEndReplacesTheLandingSetpointWithIdle)
+{
+	uORB::Publication<vehicle_land_detected_s> land_pub{ORB_ID(vehicle_land_detected)};
+	_navigator.get_land_detected()->timestamp = hrt_absolute_time();
+	land_pub.publish(*_navigator.get_land_detected());
+	auto &current = _navigator.get_position_setpoint_triplet()->current;
+	current.type = position_setpoint_s::SETPOINT_TYPE_LAND;
+	current.valid = true;
+	current.alt = NAN;
+	_mission_base.finishLanded();
+	EXPECT_EQ(current.type, position_setpoint_s::SETPOINT_TYPE_IDLE);
+	EXPECT_TRUE(current.valid);
+	EXPECT_TRUE(PX4_ISFINITE(current.alt));
 }
 
 // A mission checked on the ground while disarmed, and the Home updates Commander makes around takeoff
