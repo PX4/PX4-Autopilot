@@ -53,7 +53,7 @@ using namespace time_literals;
 namespace
 {
 
-enum class RouteStatus : uint8_t { Fresh, Stale, NoRoute, MissionCleared, MissionReplaced, MissingTimestamp };
+enum class RouteStatus : uint8_t { kFresh, kStale, kNoRoute, kMissionCleared, kMissionReplaced, kMissingTimestamp };
 
 struct RouteCheckCase {
 	const char *test_name;
@@ -90,24 +90,24 @@ public:
 		_check.updateParams();
 
 		mission_s mission{};
-		mission.timestamp = c.route_status == RouteStatus::MissingTimestamp ? 0 : hrt_absolute_time();
+		mission.timestamp = c.route_status == RouteStatus::kMissingTimestamp ? 0 : hrt_absolute_time();
 		mission.count = 2;
 		mission.mission_id = 31;
 		_mission_pub.publish(mission);
 
 		rtl_status_s rtl_status{};
 		rtl_status.mission_timestamp = mission.timestamp;
-		rtl_status.timestamp = (c.route_status == RouteStatus::Stale) ? hrt_absolute_time() - 6_s : hrt_absolute_time();
-		rtl_status.rtl_type = (c.route_status == RouteStatus::NoRoute) ? rtl_status_s::RTL_STATUS_TYPE_NONE
+		rtl_status.timestamp = (c.route_status == RouteStatus::kStale) ? hrt_absolute_time() - 6_s : hrt_absolute_time();
+		rtl_status.rtl_type = (c.route_status == RouteStatus::kNoRoute) ? rtl_status_s::RTL_STATUS_TYPE_NONE
 				      : rtl_status_s::RTL_STATUS_TYPE_FOLLOW_MISSION_SAFE_POINT;
 		_rtl_status_pub.publish(rtl_status);
 
 		// The previous route is still fresh. An identical upload in the other slot keeps the checksum.
-		if (c.route_status == RouteStatus::MissionCleared || c.route_status == RouteStatus::MissionReplaced) {
+		if (c.route_status == RouteStatus::kMissionCleared || c.route_status == RouteStatus::kMissionReplaced) {
 			++mission.timestamp;
 			mission.mission_dataman_id = 1;
 
-			if (c.route_status == RouteStatus::MissionCleared) {
+			if (c.route_status == RouteStatus::kMissionCleared) {
 				mission.count = 0;
 				mission.mission_id = 0;
 			}
@@ -169,28 +169,28 @@ static constexpr uint8_t kMulticopter = vehicle_status_s::VEHICLE_TYPE_ROTARY_WI
 
 static const RouteCheckCase kRouteCheckCases[] = {
 #if CONFIG_NAVIGATOR_FULL_MISSION_CACHE_SIZE > 0
-	RouteCheckCase{"WithRoute", kMulticopter, false, RouteStatus::Fresh, false, 1, false, false, false},
-	RouteCheckCase{"MissionCleared", kMulticopter, false, RouteStatus::MissionCleared, false, 1, true, true, false},
-	RouteCheckCase{"MissionReplaced", kMulticopter, false, RouteStatus::MissionReplaced, false, 1, true, true, false},
-	RouteCheckCase{"MissionReplacedWarnOnly", kMulticopter, false, RouteStatus::MissionReplaced, false, 0, true, false, false},
-	RouteCheckCase{"MissingTimestamp", kMulticopter, false, RouteStatus::MissingTimestamp, false, 1, true, true, false},
-	RouteCheckCase{"ArmedAfterClear", kMulticopter, false, RouteStatus::MissionCleared, true, 1, false, false, false},
-	RouteCheckCase{"WithoutRoute", kMulticopter, false, RouteStatus::NoRoute, false, 1, true, true, false},
-	RouteCheckCase{"WithoutRouteWarnOnly", kMulticopter, false, RouteStatus::NoRoute, false, 0, true, false, false},
-	RouteCheckCase{"WithOldRouteStatus", kMulticopter, false, RouteStatus::Stale, false, 1, true, true, false},
-	RouteCheckCase{"WithOldRouteStatusWarnOnly", kMulticopter, false, RouteStatus::Stale, false, 0, true, false, false},
-	RouteCheckCase{"ArmedWithoutRoute", kMulticopter, false, RouteStatus::NoRoute, true, 1, false, false, false},
-	RouteCheckCase{"ArmedWithoutRouteWarnOnly", kMulticopter, false, RouteStatus::NoRoute, true, 0, false, false, false},
-	RouteCheckCase{"ArmedWithOldRouteStatus", kMulticopter, false, RouteStatus::Stale, true, 1, false, false, false},
-	RouteCheckCase{"FixedWing", vehicle_status_s::VEHICLE_TYPE_FIXED_WING, false, RouteStatus::NoRoute, true, 1, false, false, true},
-	RouteCheckCase{"VtolInHover", kMulticopter, true, RouteStatus::NoRoute, true, 1, false, false, true},
-	RouteCheckCase{"VtolDisarmed", kMulticopter, true, RouteStatus::Fresh, false, 1, false, true, false},
-	RouteCheckCase{"VtolDisarmedWarnOnly", kMulticopter, true, RouteStatus::Fresh, false, 0, false, false, true},
+	RouteCheckCase{"WithRoute", kMulticopter, false, RouteStatus::kFresh, false, 1, false, false, false},
+	RouteCheckCase{"MissionCleared", kMulticopter, false, RouteStatus::kMissionCleared, false, 1, true, true, false},
+	RouteCheckCase{"MissionReplaced", kMulticopter, false, RouteStatus::kMissionReplaced, false, 1, true, true, false},
+	RouteCheckCase{"MissionReplacedWarnOnly", kMulticopter, false, RouteStatus::kMissionReplaced, false, 0, true, false, false},
+	RouteCheckCase{"MissingTimestamp", kMulticopter, false, RouteStatus::kMissingTimestamp, false, 1, true, true, false},
+	RouteCheckCase{"ArmedAfterClear", kMulticopter, false, RouteStatus::kMissionCleared, true, 1, false, false, false},
+	RouteCheckCase{"WithoutRoute", kMulticopter, false, RouteStatus::kNoRoute, false, 1, true, true, false},
+	RouteCheckCase{"WithoutRouteWarnOnly", kMulticopter, false, RouteStatus::kNoRoute, false, 0, true, false, false},
+	RouteCheckCase{"WithOldRouteStatus", kMulticopter, false, RouteStatus::kStale, false, 1, true, true, false},
+	RouteCheckCase{"WithOldRouteStatusWarnOnly", kMulticopter, false, RouteStatus::kStale, false, 0, true, false, false},
+	RouteCheckCase{"ArmedWithoutRoute", kMulticopter, false, RouteStatus::kNoRoute, true, 1, false, false, false},
+	RouteCheckCase{"ArmedWithoutRouteWarnOnly", kMulticopter, false, RouteStatus::kNoRoute, true, 0, false, false, false},
+	RouteCheckCase{"ArmedWithOldRouteStatus", kMulticopter, false, RouteStatus::kStale, true, 1, false, false, false},
+	RouteCheckCase{"FixedWing", vehicle_status_s::VEHICLE_TYPE_FIXED_WING, false, RouteStatus::kNoRoute, true, 1, false, false, true},
+	RouteCheckCase{"VtolInHover", kMulticopter, true, RouteStatus::kNoRoute, true, 1, false, false, true},
+	RouteCheckCase{"VtolDisarmed", kMulticopter, true, RouteStatus::kFresh, false, 1, false, true, false},
+	RouteCheckCase{"VtolDisarmedWarnOnly", kMulticopter, true, RouteStatus::kFresh, false, 0, false, false, true},
 #else
 	// Without the mission route cache, type 7 is not available on any vehicle.
-	RouteCheckCase{"WithoutRouteCache", kMulticopter, false, RouteStatus::Fresh, true, 1, false, false, true},
-	RouteCheckCase{"WithoutRouteCacheDisarmed", kMulticopter, false, RouteStatus::Fresh, false, 1, false, true, false},
-	RouteCheckCase{"WithoutRouteCacheDisarmedWarnOnly", kMulticopter, false, RouteStatus::Fresh, false, 0, false, false, true},
+	RouteCheckCase{"WithoutRouteCache", kMulticopter, false, RouteStatus::kFresh, true, 1, false, false, true},
+	RouteCheckCase{"WithoutRouteCacheDisarmed", kMulticopter, false, RouteStatus::kFresh, false, 1, false, true, false},
+	RouteCheckCase{"WithoutRouteCacheDisarmedWarnOnly", kMulticopter, false, RouteStatus::kFresh, false, 0, false, false, true},
 #endif // CONFIG_NAVIGATOR_FULL_MISSION_CACHE_SIZE
 };
 
