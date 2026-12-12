@@ -156,6 +156,20 @@ The feature is disabled by default.
 | ---------------------------------------------------------------- | ------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------- |
 | <a id="COM_FLT_TIME_MAX"></a> Maximum flight time failsafe level | [COM_FLT_TIME_MAX](../advanced_config/parameter_reference.md#COM_FLT_TIME_MAX) | Maximum allowed flight time before Return mode will be engaged, in seconds. `-1`: Disabled (default). |
 
+### Battery Check Circuit Breaker
+
+Setting [CBRK_BAT_CHK](../advanced_config/parameter_reference.md#CBRK_BAT_CHK) to `284953` disables the battery checks.
+When it is set:
+
+- The battery level is still sent to the ground station.
+- PX4 gives no low battery warning, tune or LED indication.
+- Arming isn't blocked by a low, missing or faulty battery, or by one with unknown charge.
+- The [battery level](#battery-level-failsafe) and [distance-aware return](#distance-aware-return-failsafe) failsafes never trigger.
+  The [maximum flight time failsafe](#COM_FLT_TIME_MAX) still works.
+
+Only set it for bench testing without a battery or with a faulty battery monitor.
+The HITL and SIH airframes set it by default.
+
 ## Manual Control Loss Failsafe
 
 A [Manual Control Loss Failsafe](../config/safety.md#manual-control-loss-failsafe) is triggered after a [manual control loss timeout](#COM_RC_LOSS_T) in which none of the configured [Manual Controllers](../config/manual_control.md) are available.
@@ -733,6 +747,8 @@ These parameters can be used to set conditions that prevent arming.
 | <a id="COM_ARM_RTL_REQ"></a>[COM_ARM_RTL_REQ](../advanced_config/parameter_reference.md#COM_ARM_RTL_REQ)    | Require a Return destination to arm. Currently only `RTL_TYPE` `5` without a rally point. `0`: Warning only, `1`: Deny arming (default).                                                                   |
 | <a id="COM_ARM_AUTH_REQ"></a>[COM_ARM_AUTH_REQ](../advanced_config/parameter_reference.md#COM_ARM_AUTH_REQ) | Requires arm authorisation from an external (MAVLink) system. Flag to allow arming (at all). `1`: Enabled, `0`: Disabled (default). Associated configuration parameters are prefixed with `COM_ARM_AUTH_`. |
 | <a id="COM_ARM_ODID"></a>[COM_ARM_ODID](../advanced_config/parameter_reference.md#COM_ARM_ODID)             | Remote ID arming check and in-flight failsafe. `0`: Disabled (default), `1`: Warning only, `2`: Error only, `3`: Return, `4`: Land, `5`: Terminate. See [Remote ID Failsafe](#remote-id-failsafe).         |
+| <a id="CBRK_SUPPLY_CHK"></a>[CBRK_SUPPLY_CHK](../advanced_config/parameter_reference.md#CBRK_SUPPLY_CHK)    | Disables flight controller power supply checks (5V rail, power module, [COM_POWER_COUNT](../advanced_config/parameter_reference.md#COM_POWER_COUNT)). Only set for bench testing.                          |
+| <a id="CBRK_BAT_CHK"></a>[CBRK_BAT_CHK](../advanced_config/parameter_reference.md#CBRK_BAT_CHK)             | Disables the battery checks and failsafes. See [Battery Check Circuit Breaker](#battery-check-circuit-breaker).                                                                                            |
 
 In addition there are a number of parameters that configure system and sensor limits that make prevent arming if exceeded: [COM_CPU_MAX](../advanced_config/parameter_reference.md#COM_CPU_MAX), [COM_ARM_IMU_ACC](../advanced_config/parameter_reference.md#COM_ARM_IMU_ACC), [COM_ARM_IMU_GYR](../advanced_config/parameter_reference.md#COM_ARM_IMU_GYR), [COM_ARM_MAG_ANG](../advanced_config/parameter_reference.md#COM_ARM_MAG_ANG), [COM_ARM_MAG_STR](../advanced_config/parameter_reference.md#COM_ARM_MAG_STR).
 
