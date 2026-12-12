@@ -35,12 +35,16 @@
 #include "correction_injector.h"
 
 #include <errno.h>
-#include <fcntl.h>
 #include <string.h>
+
+#if defined(__PX4_LINUX)
+#include <fcntl.h>
 #include <sys/ioctl.h>
 #include <unistd.h>
+#endif
 
 #include <mathlib/mathlib.h>
+#include <px4_platform_common/Serial.hpp>
 #include <px4_platform_common/log.h>
 #include <px4_platform_common/posix.h>
 #include <px4_platform_common/time.h>
@@ -59,24 +63,43 @@ static constexpr uint32_t kBitsPerByteOnTheWire = 10;
 // A full TX buffer is retried no sooner than this, and this late when the baudrate is unknown
 static constexpr uint32_t kMinRetryDelayUs = 1_ms;
 static constexpr uint32_t kFallbackRetryDelayUs = 10_ms;
+// Wait briefly for the work queue to close the port, as with the original descriptor-based injector.
+static constexpr hrt_abstime kCloseTimeout = 100_ms;
+static constexpr uint32_t kClosePollIntervalUs = 5_ms;
 
-CorrectionInjector::CorrectionInjector(const char *name, const char *port) :
-	ScheduledWorkItem(name, px4::serial_port_to_wq(port))
+// If the close wait expires during destruction, this work item can close the UART after the injector is gone.
+// It stays attached to the same work queue and holds no reference to the injector.
+class CorrectionInjector::SerialPort : public px4::WorkItem
+{
+public:
+	explicit SerialPort(const px4::WorkItem &owner) : WorkItem("gnss_uart_close", owner) {}
+
+	device::Serial serial;
+
+private:
+	void Run() override { delete this; }
+};
+
+CorrectionInjector::CorrectionInjector(const char *name, const char *port, Interface interface) :
+	ScheduledWorkItem(name, px4::serial_port_to_wq(port)),
+	_interface(interface)
 {
 	strncpy(_port, port, sizeof(_port) - 1);
 }
 
 CorrectionInjector::~CorrectionInjector()
 {
-	_moving_baseline_sub.unregisterCallback();
-
-	for (auto &sub : _corrections_sub) {
-		sub.unregisterCallback();
-	}
+	stop();
 
 	// Cancels a pending retry, then waits for a Run() in progress, which uses the members destroyed after this body
 	ScheduleClear();
 	Deinit();
+
+	if (_uart != nullptr) {
+		// stop() timed out. Keep cleanup on the work queue without waiting for it or retaining this injector.
+		_uart->ScheduleNow();
+		_uart = nullptr;
+	}
 
 	perf_free(_injected);
 	perf_free(_tx_buffer_full);
@@ -116,6 +139,7 @@ void CorrectionInjector::stop()
 	// Returns only after a write in progress, so the owner's next command can't land inside an RTCM frame
 	pthread_mutex_lock(&_mutex);
 	_active = false;
+	_close_requested = true;
 	pthread_mutex_unlock(&_mutex);
 
 	// Chunks still queue up until start(), which drains them
@@ -125,20 +149,24 @@ void CorrectionInjector::stop()
 		sub.unregisterCallback();
 	}
 
-	// The descriptor is closed where it was opened. Bounded: a starved work queue leaks it rather than blocking the owner.
+	// Request closure where the port was opened. A busy queue can finish it after the wait expires.
 	ScheduleNow();
+	const hrt_abstime close_started = hrt_absolute_time();
 
-	for (int i = 0; i < 20; i++) {
-		pthread_mutex_lock(&_mutex);
-		const bool closed = (_fd < 0);
-		pthread_mutex_unlock(&_mutex);
+	while (hrt_elapsed_time(&close_started) < kCloseTimeout) {
+		if (pthread_mutex_trylock(&_mutex) == 0) {
+			const bool closed = !port_is_open();
+			pthread_mutex_unlock(&_mutex);
 
-		if (closed) {
-			break;
+			if (closed) {
+				return;
+			}
 		}
 
-		px4_usleep(5_ms);
+		px4_usleep(kClosePollIntervalUs);
 	}
+
+	PX4_WARN("%s injection close timed out", _port);
 }
 
 float CorrectionInjector::injection_rate_hz()
@@ -159,23 +187,19 @@ void CorrectionInjector::Run()
 {
 	pthread_mutex_lock(&_mutex);
 
-	if (!_active) {
-		if (_fd >= 0) {
-			::close(_fd);
-			_fd = -1;
+	// Honor a timed-out stop even if start() was called again before this run.
+	if (_close_requested || !_active) {
+		close_port();
+		_close_requested = false;
+	}
+
+	if (_active) {
+		if (!port_is_open() && !open_port() && !_write_error_reported) {
+			PX4_ERR("%s open for injection failed: %d", _port, errno);
+			_write_error_reported = true;
 		}
 
-	} else {
-		if (_fd < 0) {
-			_fd = ::open(_port, O_WRONLY | O_NONBLOCK | O_NOCTTY);
-
-			if (_fd < 0 && !_write_error_reported) {
-				PX4_ERR("%s open for injection failed: %d", _port, errno);
-				_write_error_reported = true;
-			}
-		}
-
-		if (_fd >= 0) {
+		if (port_is_open()) {
 			if (_config.stream == Stream::MovingBaseline) {
 				drain_moving_baseline();
 
@@ -271,14 +295,16 @@ void CorrectionInjector::inject_frames()
 
 		const ssize_t tx_space = tx_space_available();
 
-		// Unknown on POSIX, where the write itself is the check
+		// If TX space is unavailable, rely on write().
 		if (tx_space >= 0 && tx_space < (ssize_t)frame_len) {
 			perf_count(_tx_buffer_full);
 			ScheduleDelayed(drain_time_us(frame_len - tx_space));
 			break;
 		}
 
-		const ssize_t written = ::write(_fd, frame, frame_len);
+		// Some platform write implementations return an error without setting errno.
+		errno = 0;
+		const ssize_t written = write_frame(frame, frame_len);
 
 		if (written < 0 && errno == EAGAIN) {
 			// The buffer filled between the check and the write: the frame stays for the retry
@@ -301,12 +327,99 @@ void CorrectionInjector::inject_frames()
 	}
 }
 
+bool CorrectionInjector::port_is_open() const
+{
+#if defined(__PX4_LINUX)
+
+	if (_interface == Interface::SPI) {
+		return _spi_fd >= 0;
+	}
+
+#endif
+	return _uart != nullptr && _uart->serial.isOpen();
+}
+
+bool CorrectionInjector::open_port()
+{
+#if defined(__PX4_LINUX)
+
+	if (_interface == Interface::SPI) {
+		_spi_fd = ::open(_port, O_WRONLY | O_NONBLOCK | O_NOCTTY);
+		return _spi_fd >= 0;
+	}
+
+#endif
+
+	// Never configure an already-running receiver with a guessed baudrate.
+	if (_interface != Interface::UART || _config.baudrate == 0) {
+		errno = EINVAL;
+		return false;
+	}
+
+	_uart = new SerialPort(*this);
+
+	if (_uart == nullptr) {
+		errno = ENOMEM;
+		return false;
+	}
+
+	if (!_uart->serial.setPort(_port) || !_uart->serial.setBaudrate(_config.baudrate)) {
+		close_port();
+		errno = EINVAL;
+		return false;
+	}
+
+	if (!_uart->serial.open()) {
+		// open() can acquire a descriptor and then fail configuration while isOpen() is still false.
+		const int open_errno = errno;
+		close_port();
+		errno = open_errno;
+		return false;
+	}
+
+	return true;
+}
+
+void CorrectionInjector::close_port()
+{
+	if (_uart != nullptr) {
+		_uart->serial.close();
+		delete _uart;
+		_uart = nullptr;
+	}
+
+#if defined(__PX4_LINUX)
+
+	if (_spi_fd >= 0) {
+		::close(_spi_fd);
+		_spi_fd = -1;
+	}
+
+#endif
+}
+
+ssize_t CorrectionInjector::write_frame(const uint8_t *frame, size_t frame_len)
+{
+#if defined(__PX4_LINUX)
+
+	if (_interface == Interface::SPI) {
+		return ::write(_spi_fd, frame, frame_len);
+	}
+
+#endif
+	return _uart->serial.write(frame, frame_len);
+}
+
 ssize_t CorrectionInjector::tx_space_available() const
 {
-#if defined(FIONSPACE)
+	if (_interface == Interface::UART) {
+		return _uart->serial.txSpaceAvailable();
+	}
+
+#if defined(__PX4_LINUX) && defined(FIONSPACE)
 	int space = 0;
 
-	if (::ioctl(_fd, FIONSPACE, &space) == 0) {
+	if (::ioctl(_spi_fd, FIONSPACE, &space) == 0) {
 		return space;
 	}
 
