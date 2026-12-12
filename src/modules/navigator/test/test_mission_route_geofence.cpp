@@ -460,6 +460,33 @@ TEST_F(MissionRouteGeofenceTest, BlockedClosestLegDoesNotHideClearSafePointBranc
 	}
 }
 
+// A disabled jump counts in the window, but its diagonal was never checked on upload.
+TEST_F(MissionRouteGeofenceTest, DisabledJumpMustBeClearBeforeJoining)
+{
+	const auto provider = makeRouteProvider({routeItem(0.f, 0.f), routeItem(0.f, 200.f), routeItem(200.f, 200.f),
+						makeDoJump(0, 0)}, {safePointItem(0.f, -50.f)});
+	const GeofencePathChecker checker{_fence};
+	MissionRoutePlanner planner{provider, &checker};
+	auto request = rtlRequest(routePosition(120.f, 120.f), 1);
+	mission_route::MissionResumePlan join{};
+	mission_route::RtlRoutePlan rtl{};
+
+	ASSERT_EQ(planner.planMissionResumeJoin(request, join), mission_route::FailureReason::kNone);
+	EXPECT_EQ(join.active_jump_anchor.jump_item_index, 3);
+	ASSERT_EQ(planner.planRtlRoute(request, rtl), mission_route::FailureReason::kNone);
+	EXPECT_EQ(rtl.active_jump_anchor.jump_item_index, 3);
+
+	// The join itself is clear. The exit towards the first waypoint crosses the circle.
+	ASSERT_TRUE(loadFence(circle(false, {70.f, 70.f}, 10.f)));
+	EXPECT_EQ(planner.planMissionResumeJoin(request, join), mission_route::FailureReason::kNoValidCandidateFound);
+	EXPECT_EQ(planner.planRtlRoute(request, rtl), mission_route::FailureReason::kNoValidCandidateFound);
+
+	// Widening the window admits a clear ordinary leg.
+	request.projection_search_distance_m = 130.f;
+	ASSERT_EQ(planner.planMissionResumeJoin(request, join), mission_route::FailureReason::kNone);
+	EXPECT_TRUE(join.active_jump_anchor.empty());
+}
+
 // After a GoTo, the vehicle's closest leg is C-D behind the box. It must not narrow the window and hide leg A-B,
 // clear 150 m away: smart rejoin and Return both had no route.
 TEST_F(MissionRouteGeofenceTest, BlockedClosestLegDoesNotHideClearBranchIn)

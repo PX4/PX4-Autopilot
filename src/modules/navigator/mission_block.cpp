@@ -257,6 +257,11 @@ MissionBlock::is_mission_item_reached_or_completed()
 			}
 
 		} else if (_mission_item.nav_cmd == NAV_CMD_LOITER_TO_ALT) {
+			// A multicopter flies to the centre. Only an orbiting vehicle can change altitude
+			// or complete this item while still a loiter radius away.
+			const bool rotary_wing = _navigator->get_vstatus()->vehicle_type == vehicle_status_s::VEHICLE_TYPE_ROTARY_WING;
+			const float entry_radius = _navigator->get_acceptance_radius() + (rotary_wing ? 0.f : mission_item_loiter_radius_abs);
+
 			// NAV_CMD_LOITER_TO_ALT only uses mission item altitude once it's in the loiter.
 			// First check if the altitude setpoint is the mission setpoint (that means that the loiter is not yet reached)
 			struct position_setpoint_s *curr_sp = &_navigator->get_position_setpoint_triplet()->current;
@@ -272,7 +277,7 @@ MissionBlock::is_mission_item_reached_or_completed()
 						&dist_xy, &dist_z);
 
 				// check if within loiter radius around wp, if yes then set altitude sp to mission item
-				if (dist >= 0.0f && dist_xy <= (_navigator->get_acceptance_radius() + mission_item_loiter_radius_abs)
+				if (dist >= 0.0f && dist_xy <= entry_radius
 				    && dist_z <= _navigator->get_altitude_acceptance_radius()) {
 
 					curr_sp->alt = mission_item_altitude_amsl;
@@ -280,7 +285,7 @@ MissionBlock::is_mission_item_reached_or_completed()
 					_navigator->set_position_setpoint_triplet_updated();
 				}
 
-			} else if (dist >= 0.f && dist_xy <= (_navigator->get_acceptance_radius() + mission_item_loiter_radius_abs)
+			} else if (dist >= 0.f && dist_xy <= entry_radius
 				   && dist_z <= _navigator->get_altitude_acceptance_radius()) {
 				// loitering, check if new altitude is reached, while still also having check on position
 
@@ -642,6 +647,21 @@ MissionBlock::item_contains_marker(const mission_item_s &item)
 bool
 MissionBlock::mission_item_to_position_setpoint(const mission_item_s &item, position_setpoint_s *sp)
 {
+	// IDLE is an onboard setpoint, never a position on the uploaded route.
+	if (item.nav_cmd == NAV_CMD_IDLE) {
+		const auto &position = *_navigator->get_global_position();
+		*sp = {};
+		sp->type = position_setpoint_s::SETPOINT_TYPE_IDLE;
+		sp->timestamp = hrt_absolute_time();
+		sp->lat = position.lat;
+		sp->lon = position.lon;
+		sp->alt = PX4_ISFINITE(position.alt) ? position.alt : 0.f;
+		sp->yaw = NAN;
+		sp->course = NAN;
+		sp->valid = true;
+		return true;
+	}
+
 	// Don't change the setpoint for non-position items
 	if (!mission_item_contains_position(item)) {
 		return false;
@@ -676,10 +696,6 @@ MissionBlock::mission_item_to_position_setpoint(const mission_item_s &item, posi
 	sp->gliding_enabled = (_navigator->get_cruising_throttle() < FLT_EPSILON);
 
 	switch (item.nav_cmd) {
-	case NAV_CMD_IDLE:
-		sp->type = position_setpoint_s::SETPOINT_TYPE_IDLE;
-		break;
-
 	case NAV_CMD_TAKEOFF:
 	case NAV_CMD_VTOL_TAKEOFF: {
 

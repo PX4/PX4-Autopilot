@@ -67,6 +67,7 @@ public:
 
 	bool pruneCandidates(ProjectionReferenceBatch &batch) const override;
 	bool checkPath(const Position &vehicle, const Position &end, bool &clear) const override;
+	bool checkRouteLeg(const Position &start, const Position &end, bool &clear) const override;
 
 private:
 	bool recovering(const Position &vehicle) const;

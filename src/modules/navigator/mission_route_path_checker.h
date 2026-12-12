@@ -58,6 +58,9 @@ public:
 	 * Never pass another start point: a vehicle in breach may pass unchecked so it can recover.
 	 */
 	virtual bool checkPath(const Position &vehicle, const Position &end, bool &clear) const = 0;
+
+	/** Check a leg between mission positions with the planning margin, even during recovery. */
+	virtual bool checkRouteLeg(const Position &start, const Position &end, bool &clear) const = 0;
 };
 
 } // namespace mission_route

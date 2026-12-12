@@ -61,6 +61,7 @@ public:
 
 	virtual void on_inactive() override;
 	virtual void on_activation() override;
+	void on_inactivation() override;
 	virtual void on_active() override;
 
 	/**
@@ -82,10 +83,8 @@ private:
 
 	bool setNextMissionItem() override;
 
-	/**
-	 * Recheck the mission after a Home update while armed on the ground, before takeoff
-	 */
-	void recheckAfterHomeUpdateOnGround();
+	void recheckAfterHomeUpdate();
+	matrix::Vector2d _last_home{static_cast<double>(NAN), static_cast<double>(NAN)};
 
 	/**
 	 * Returns true if we need to move to waypoint location after vtol takeoff

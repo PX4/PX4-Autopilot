@@ -140,6 +140,18 @@ public:
 
 	bool missionChecked() const { return _mission_check_state == MissionCheckState::Complete; }
 
+	void finishLanded()
+	{
+		_land_detected_sub.update();
+		setEndOfMissionItems();
+	}
+
+	bool reached(const mission_item_s &item)
+	{
+		_mission_item = item;
+		return is_mission_item_reached_or_completed();
+	}
+
 #if CONFIG_NAVIGATOR_FULL_MISSION_CACHE_SIZE > 0
 	void setMulticopterStatus()
 	{
@@ -950,6 +962,47 @@ INSTANTIATE_TEST_SUITE_P(ChangedInputs, MissionBaseChangedInputTest, ::testing::
 	return test_info.param.name;
 });
 
+TEST_F(MissionBaseFeasibilityTest, LoiterToAltNeedsTheCentreForMulticopters)
+{
+	_navigator.get_land_detected()->landed = false;
+	mission_item_s item = makePositionItem(kBaseLat, kBaseLon, kAlt);
+	item.nav_cmd = NAV_CMD_LOITER_TO_ALT;
+	item.loiter_radius = 80.f;
+	auto &current = _navigator.get_position_setpoint_triplet()->current;
+	auto &position = *_navigator.get_global_position();
+	add_vector_to_global_position(kBaseLat, kBaseLon, 50.f, 0.f, &position.lat, &position.lon);
+	current.alt = position.alt;
+	EXPECT_FALSE(_mission_base.reached(item));
+	EXPECT_FLOAT_EQ(current.alt, position.alt);
+
+	current.alt = position.alt = kAlt;
+	EXPECT_FALSE(_mission_base.reached(item));
+	position.lat = kBaseLat;
+	position.lon = kBaseLon;
+	EXPECT_TRUE(_mission_base.reached(item));
+
+	// Fixed-wing reaches the orbit without having to cross the centre.
+	MissionBaseTestPeer fixed_wing{&_navigator};
+	add_vector_to_global_position(kBaseLat, kBaseLon, 50.f, 0.f, &position.lat, &position.lon);
+	_navigator.get_vstatus()->vehicle_type = vehicle_status_s::VEHICLE_TYPE_FIXED_WING;
+	EXPECT_TRUE(fixed_wing.reached(item));
+}
+
+TEST_F(MissionBaseFeasibilityTest, LandedEndReplacesTheLandingSetpointWithIdle)
+{
+	uORB::Publication<vehicle_land_detected_s> land_pub{ORB_ID(vehicle_land_detected)};
+	_navigator.get_land_detected()->timestamp = hrt_absolute_time();
+	land_pub.publish(*_navigator.get_land_detected());
+	auto &current = _navigator.get_position_setpoint_triplet()->current;
+	current.type = position_setpoint_s::SETPOINT_TYPE_LAND;
+	current.valid = true;
+	current.alt = NAN;
+	_mission_base.finishLanded();
+	EXPECT_EQ(current.type, position_setpoint_s::SETPOINT_TYPE_IDLE);
+	EXPECT_TRUE(current.valid);
+	EXPECT_TRUE(PX4_ISFINITE(current.alt));
+}
+
 // A mission checked on the ground while disarmed, and the Home updates Commander makes around takeoff
 class MissionHomeUpdateTest : public MissionBaseFeasibilityTest
 {
@@ -1072,10 +1125,75 @@ TEST_F(MissionHomeUpdateTest, MissionIsRecheckedOncePerHomeUpdate)
 	EXPECT_EQ(_navigator.get_position_setpoint_triplet()->current.timestamp, setpoint_timestamp);
 }
 
-// WHY: in flight a recheck with the new Home can reject the mission being flown, and Commander would then fail
-// over out of Mission.
-// WHAT: Home updates after takeoff keep the verdict, also before vehicle_status carries the takeoff time and after
-// a landing.
+TEST_F(MissionHomeUpdateTest, MovingDistanceFenceInFlightRechecksTheMission)
+{
+	const float limit = 100.f;
+	ASSERT_EQ(param_set(param_find("GF_MAX_HOR_DIST"), &limit), PX4_OK);
+	_navigator.updateParams();
+	ASSERT_TRUE(writeWaypoint(80.f));
+	publishStatus(vehicle_status_s::ARMING_STATE_ARMED, hrt_absolute_time());
+	setLanded(false);
+	_mission.run(true);
+	ASSERT_TRUE(_navigator.get_mission_result()->valid);
+
+	// An altitude correction leaves the horizontal limit unchanged.
+	moveHome(1.f);
+	_mission.run(true);
+	EXPECT_FALSE(checkedWithCurrentHome());
+
+	// A small horizontal move keeps the mission inside. Do not restart its active item.
+	auto &home = *_navigator.get_home_position();
+	const hrt_abstime target_time = _navigator.get_position_setpoint_triplet()->current.timestamp;
+	add_vector_to_global_position(kBaseLat, kBaseLon, -5.f, 0.f, &home.lat, &home.lon);
+	moveHome(0.f);
+	_mission.run(true);
+	EXPECT_TRUE(checkedWithCurrentHome());
+	ASSERT_TRUE(_navigator.get_mission_result()->valid);
+	EXPECT_EQ(_navigator.get_position_setpoint_triplet()->current.timestamp, target_time);
+
+	// The vehicle remains inside, but the waypoint is now 120 m from Home.
+	add_vector_to_global_position(kBaseLat, kBaseLon, -40.f, 0.f, &home.lat, &home.lon);
+	moveHome(0.f);
+	_mission.run(true);
+	EXPECT_TRUE(checkedWithCurrentHome());
+	EXPECT_FALSE(_navigator.get_mission_result()->valid);
+	EXPECT_TRUE(_navigator.get_mission_result()->finished);
+	EXPECT_DOUBLE_EQ(_navigator.get_position_setpoint_triplet()->current.lat, kBaseLat);
+}
+
+TEST_F(MissionHomeUpdateTest, MovingDistanceFenceOnMissionExitUpdatesVerdictBeforeReturn)
+{
+	const float limit = 100.f;
+	ASSERT_EQ(param_set(param_find("GF_MAX_HOR_DIST"), &limit), PX4_OK);
+	_navigator.updateParams();
+	ASSERT_TRUE(writeWaypoint(80.f));
+	publishStatus(vehicle_status_s::ARMING_STATE_ARMED, hrt_absolute_time());
+	setLanded(false);
+	_navigator.get_global_position()->alt = kAlt;
+	_global_position_pub.publish(*_navigator.get_global_position());
+	_mission.run(false);
+	_mission.run(true);
+	ASSERT_TRUE(_navigator.get_mission_result()->valid);
+	ASSERT_EQ(_navigator.get_position_setpoint_triplet()->current.type, position_setpoint_s::SETPOINT_TYPE_POSITION);
+	auto &home = *_navigator.get_home_position();
+	add_vector_to_global_position(kBaseLat, kBaseLon, -40.f, 0.f, &home.lat, &home.lon);
+	moveHome(0.f);
+	_mission.run(false);
+	EXPECT_FALSE(_navigator.get_mission_result()->valid);
+
+	// Moving Home back before re-entry makes the same waypoint reachable again.
+	home.lat = kBaseLat;
+	home.lon = kBaseLon;
+	moveHome(0.f);
+	_mission.run(true);
+	ASSERT_TRUE(_navigator.get_mission_result()->valid);
+	EXPECT_FALSE(_navigator.get_mission_result()->finished);
+	const auto &target = _navigator.get_position_setpoint_triplet()->current;
+	EXPECT_EQ(target.type, position_setpoint_s::SETPOINT_TYPE_POSITION);
+	EXPECT_NEAR(get_distance_to_next_waypoint(kBaseLat, kBaseLon, target.lat, target.lon), 80.f, 0.1f);
+}
+
+// Without a moving distance fence, retain the verdict after takeoff and before disarm.
 TEST_F(MissionHomeUpdateTest, HomeUpdatesAfterTakeoffKeepTheVerdict)
 {
 	// GIVEN: armed on the ground

@@ -82,7 +82,6 @@ private:
 	JumpTarget findJumpTarget(const mission_s &mission, int32_t target_index, size_t jump_index, size_t &index,
 				  mission_item_s &item);
 	bool checkJumpTarget(const mission_s &mission, const mission_item_s &jump_item, size_t jump_index);
-	bool checkMissionAgainstGeofence(const mission_s &mission, float home_alt, bool home_valid);
 #if defined(CONFIG_NAVIGATOR_GEOFENCE_PATH_CHECKS)
 	bool addGeofencePath(GeofencePathBatch &batch, const matrix::Vector2d &start, const matrix::Vector2d &end,
 			     size_t mission_index, float end_radius = 0.f, bool is_jump = false);
@@ -104,4 +103,6 @@ public:
 	 * Returns true if mission is feasible and false otherwise
 	 */
 	bool checkMissionFeasible(const mission_s &mission);
+	/** Recheck the loaded fence without resetting a running mission's progress. */
+	bool checkMissionAgainstGeofence(const mission_s &mission, float home_alt, bool home_valid);
 };

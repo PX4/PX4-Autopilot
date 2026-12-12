@@ -62,6 +62,12 @@ public:
 	batch_available = [](const auto &) { return true; };
 	bool path_available{true};
 	bool path_clear{true};
+	bool checkRouteLeg(const mission_route::Position &, const mission_route::Position &, bool &clear) const override
+	{
+		clear = true;
+		return true;
+	}
+
 	mutable std::vector<unsigned> batch_sizes;
 	mutable unsigned path_checks{0};
 	mutable mission_route::Position checked_start{};
