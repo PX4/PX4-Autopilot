@@ -69,8 +69,8 @@ public:
 	bool checkPath(const Position &vehicle, const Position &end, bool &clear) const override;
 
 private:
-	bool recovering(const Position &vehicle) const;
-	bool vehicleOutsideContGeofence(const Position &vehicle) const;
+	/** Writes the required horizontal margin only when the vehicle's path needs checking (returns true). */
+	bool vehiclePathNeedsCheck(const Position &vehicle, float &margin) const;
 
 	Geofence &_geofence;
 };

@@ -211,13 +211,38 @@ TEST_F(MissionRouteGeofenceTest, DirectShortcutMustClearTheFenceIndependently)
 	EXPECT_TRUE(clear);
 }
 
-// A safe point below the loaded altitude band keeps no candidates.
+TEST_F(MissionRouteGeofenceTest, FinalLegShortcutFromBelowTheFloorStillChecksPolygons)
+{
+	// The final leg runs due east from (300, 0) to the rally at (300, 100).
+	// A small exclusion beside that leg blocks the shortcut from 8 m north of it.
+	ASSERT_TRUE(loadFence(polygon(false, {{303.f, 64.f}, {306.f, 64.f}, {306.f, 67.f}, {303.f, 67.f}})));
+	GeofenceTestPeer::setAltitudeBand(_fence, kAltitude - 5.f, kAltitude + 20.f);
+	const auto provider = makeRouteProvider({routeItem(0.f, 0.f), routeItem(600.f, 0.f)}, {safePointItem(300.f, 100.f)});
+	const GeofencePathChecker checker{_fence};
+	MissionRoutePlanner planner{provider, &checker};
+	auto request = rtlRequest(routePosition(300.f, 40.f, kAltitude - 8.f), 1);
+	ASSERT_FALSE(_fence.isWithinAltitudeBand(request.vehicle_position.alt));
+	mission_route::RtlRoutePlan plan{};
+
+	ASSERT_EQ(planner.planRtlRoute(request, plan), mission_route::FailureReason::kNone);
+	ASSERT_EQ(plan.goal_type, mission_route::GoalType::kSafePoint);
+	EXPECT_EQ(plan.shortcut, mission_route::RouteShortcut::kDirectToLegAltitude);
+	EXPECT_FLOAT_EQ(plan.branch_off_position.alt, kAltitude);
+
+	request.vehicle_position = routePosition(308.f, 40.f, kAltitude - 8.f);
+	ASSERT_EQ(planner.planRtlRoute(request, plan), mission_route::FailureReason::kNone);
+	EXPECT_EQ(plan.goal_type, mission_route::GoalType::kSafePoint);
+	EXPECT_EQ(plan.shortcut, mission_route::RouteShortcut::kNone);
+}
+
+// The arrival is inside the altitude band, but the descent would cross the floor.
 TEST_F(MissionRouteGeofenceTest, SafePointBelowAltitudeBandKeepsNoCandidates)
 {
 	ASSERT_TRUE(loadFence(exclusionSquare()));
 	GeofenceTestPeer::setAltitudeBand(_fence, 450.f, 550.f);
 	GeofencePathChecker checker{_fence};
 	ProjectionReferenceBatch batch{};
+	batch.safe_point_arrival_height_m = 60.f;
 	batch.count = 1;
 	batch.items[0].position = routePosition(0.f, 100.f, 400.f);
 	batch.items[0].source_index = 0;
@@ -535,11 +560,17 @@ TEST_F(MissionRouteGeofenceTest, SafePointOutsideLimitsIsNotSelected)
 	MissionRoutePlanner planner{provider, &checker};
 	mission_route::RtlRoutePlan plan{};
 
-	const mission_route::FailureReason status = planner.planRtlRoute(rtlRequest(vehicle, 1), plan);
+	auto request = rtlRequest(vehicle, 1);
+	const mission_route::FailureReason status = planner.planRtlRoute(request, plan);
 
 	ASSERT_EQ(status, mission_route::FailureReason::kNone) << mission_route::failureReasonString(status);
 	EXPECT_EQ(plan.goal_type, mission_route::GoalType::kSafePoint);
 	EXPECT_EQ(plan.safe_point_index, 1);
+
+	// The lower rally point is 100 m above Home. Arriving 60 m above it also exceeds the 150 m limit.
+	request.safe_point_arrival_height_m = 60.f;
+	EXPECT_NE(planner.planRtlRoute(request, plan), mission_route::FailureReason::kNone);
+	EXPECT_FALSE(plan.valid());
 }
 
 // The closest leg is blocked, and a leg 30 m away passes. The window comes from that leg, so it reaches the leg
@@ -613,6 +644,30 @@ TEST_F(MissionRouteGeofenceTest, FourBlockedClosestLegsHideClearLeg)
 	mission_route::RtlRoutePlan plan{};
 
 	EXPECT_EQ(planner.planRtlRoute(rtlRequest(vehicle, 1), plan), mission_route::FailureReason::kNoValidCandidateFound);
+}
+
+// WHY: no mission leg runs from the first position item to Home, so the mission check does not cover that leg.
+// WHAT: Home 100 m west of the first item: a goal with a clear leg, none with a wall across it.
+TEST_F(MissionRouteGeofenceTest, LegFromTheFirstItemToHomeIsChecked)
+{
+	const std::vector<mission_item_s> mission{routeItem(0.f, 100.f, NAV_CMD_TAKEOFF), routeItem(600.f, 100.f)};
+	const auto provider = makeRouteProvider(mission, {});
+	const GeofencePathChecker checker{_fence};
+	MissionRoutePlanner planner{provider, &checker};
+	mission_route::RtlRouteRequest request = rtlRequest(routePosition(300.f, 100.f), 1);
+	const Position home = routePosition(0.f, 0.f, kAltitude - 100.f);
+	request.home_lat = home.lat;
+	request.home_lon = home.lon;
+	mission_route::RtlRoutePlan plan{};
+
+	const mission_route::FailureReason status = planner.planRtlRoute(request, plan);
+	ASSERT_EQ(status, mission_route::FailureReason::kNone) << mission_route::failureReasonString(status);
+	EXPECT_EQ(plan.goal_type, mission_route::GoalType::kHome);
+	EXPECT_EQ(plan.branch_off_mission_item_index, 0);
+
+	ASSERT_TRUE(loadFence(polygon(false, {{-10.f, 49.f}, {10.f, 49.f}, {10.f, 51.f}, {-10.f, 51.f}})));
+	EXPECT_EQ(planner.planRtlRoute(request, plan), mission_route::FailureReason::kNoValidSafePoints);
+	EXPECT_FALSE(plan.valid());
 }
 
 // Within the acceptance radius of LAND, the vehicle keeps its altitude and may fly straight to it. That hop crosses

@@ -86,8 +86,10 @@ bool RtlRoutePlan::valid() const
 	case GoalType::kSafePoint:
 		return safe_point_index >= 0 && branch_off_position.valid() && branch_off_mission_item_index >= 0;
 
+	case GoalType::kHome:
+		return safe_point_index < 0 && branch_off_position.valid() && branch_off_mission_item_index >= 0;
+
 	case GoalType::kMissionLand:
-	case GoalType::kMissionTakeoff:
 		return safe_point_index < 0 && !branch_off_position.valid() && branch_off_mission_item_index < 0;
 	}
 
@@ -218,65 +220,6 @@ loiter_point_s makeVtolLandApproachPoint(const mission_item_s &mission_item, flo
 	approach.height_m = position.alt;
 	approach.loiter_radius_m = mission_item.loiter_radius;
 	return approach;
-}
-
-const char *failureReasonString(FailureReason failure_reason)
-{
-	switch (failure_reason) {
-	case FailureReason::kNone:
-		return "None";
-
-	case FailureReason::kNoValidGlobalPos:
-		return "NoValidGlobalPos";
-
-	case FailureReason::kInvalidRequest:
-		return "InvalidRequest";
-
-	case FailureReason::kNoValidWaypoints:
-		return "NoValidWaypoints";
-
-	case FailureReason::kNoValidSafePoints:
-		return "NoValidSafePoints";
-
-	case FailureReason::kNoValidPath:
-		return "NoValidPath";
-
-	case FailureReason::kInternalError:
-		return "InternalError";
-
-	case FailureReason::kLoadFailed:
-		return "LoadFailed";
-
-	case FailureReason::kPositionItemInvalid:
-		return "PositionItemInvalid";
-
-	case FailureReason::kNoValidCandidateFound:
-		return "NoValidCandidateFound";
-
-	case FailureReason::kGeofenceUnavailable:
-		return "GeofenceUnavailable";
-
-	default:
-		return "Unknown";
-	}
-}
-
-const char *goalTypeString(GoalType goal_type)
-{
-	switch (goal_type) {
-	case GoalType::kSafePoint:
-		return "safe_point";
-
-	case GoalType::kMissionLand:
-		return "mission_land";
-
-	case GoalType::kMissionTakeoff:
-		return "mission_takeoff";
-
-	case GoalType::kNone:
-	default:
-		return "none";
-	}
 }
 
 } // namespace mission_route

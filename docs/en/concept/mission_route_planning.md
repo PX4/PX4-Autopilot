@@ -2,9 +2,17 @@
 
 <Badge type="tip" text="main (PX4 v2.0)" />
 
-Mission route planning lets a multicopter rejoin the uploaded mission after leaving it, for example after manual repositioning or a GoTo: [smart mission rejoin](#smart-mission-rejoin).
+Mission route planning lets a multicopter use the uploaded mission as a _route_: the path through the position items of the mission, up to the first landing item.
+Two features use the route:
+
+- [Smart mission rejoin](#smart-mission-rejoin): rejoin the mission after leaving it, for example after manual repositioning or a GoTo.
+  Enable it with [MIS_ROUTE_JOIN](../advanced_config/parameter_reference.md#MIS_ROUTE_JOIN) (off by default).
+- [Route-following Return](#route-following-return): follow the mission route to a [rally point](../flying/plan_safety_points.md), to the mission landing, or back to Home.
+  Select it with [RTL_TYPE=7](../flight_modes/return.md#rtl_type_7).
 
 ## Quick Start {#quick-start}
+
+### Smart Mission Rejoin {#quick-start-rejoin}
 
 Smart mission rejoin changes where a multicopter continues when Mission mode starts or resumes in the air.
 Without it, the vehicle flies straight to the current mission item: the one it was flying to when it left the mission.
@@ -13,7 +21,7 @@ With it, the vehicle flies to a point on a nearby mission leg, the _branch-in po
 For example, a GoTo takes the vehicle next to a later leg of the mission.
 When Mission resumes, the vehicle joins that later leg and skips the legs in between.
 
-### Enable
+#### Enable
 
 1. Check that the firmware is built with the [mission route cache](#parameters-and-build-configuration).
    SITL builds include it, but most flight controller builds do not: without it the parameters below do not exist.
@@ -22,7 +30,7 @@ When Mission resumes, the vehicle joins that later leg and skips the legs in bet
 Only multicopters rejoin, including helicopters and coaxials, which report as rotary wing.
 Other vehicles, including VTOL vehicles in hover, resume the mission as they do without smart rejoin.
 
-### Tune
+#### Tune
 
 [MIS_MC_SEG_DIST](../advanced_config/parameter_reference.md#MIS_MC_SEG_DIST) (default 30 m) sets how strongly the vehicle keeps to the leg it was flying.
 A leg is a candidate when it is at most this much farther from the vehicle than the nearest leg, and the leg the vehicle was flying wins among the candidates.
@@ -48,16 +56,64 @@ These parameters also act on the rejoin:
 [NAV_MC_ALT_RAD]: ../advanced_config/parameter_reference.md#NAV_MC_ALT_RAD
 [GF_CONT_H_MARGIN]: ../advanced_config/parameter_reference.md#GF_CONT_H_MARGIN
 
-### When to Keep It Off
+#### When to Keep It Off
 
 - Camera surveys: the rest of a paused survey leg has no images; see [Camera Surveys](#camera-surveys).
 - Missions where no command may be skipped: joining a later leg skips the items in between.
 - Flights near obstacles: the leg to the branch-in point is only checked against the geofence.
 
-### Messages
+#### Messages
 
 - `Rejoining mission route`: the vehicle flies to the branch-in point.
 - `Route rejoin unavailable`: Mission resumes as it does without smart rejoin, for example while the mission or the geofence is still loading, or when the geofence blocks the legs back to the route.
+
+### Route-Following Return {#quick-start-return}
+
+Route-following Return makes a multicopter return along the mission route instead of in a straight line.
+The vehicle joins the route as with smart rejoin, follows it, and leaves it for a [rally point](../flying/plan_safety_points.md).
+Without a usable rally point it follows the route to the mission landing, or back to the start of the route and then to [Home](#route-following-goals).
+
+#### Enable {#return-enable}
+
+1. Check that the firmware is built with the [mission route cache](#parameters-and-build-configuration), as for smart rejoin.
+2. Set [RTL_TYPE] to `7`.
+   `MIS_ROUTE_JOIN` does not need to be set.
+3. Upload the mission, and the rally points Return may land at, before takeoff.
+   Until Navigator reports a usable [plan](#route-following-return), the preflight checks show `No mission route for Return` and deny arming in every mode by default.
+   A plan needs a global position and Home, so arming also waits for the first position fix.
+   Setting [COM_ARM_RTL_REQ](../advanced_config/parameter_reference.md#COM_ARM_RTL_REQ) to `0` allows arming in another mode while the plan is unavailable.
+
+#### Tune {#return-tune}
+
+| Parameter         | Effect on the Return                                                                                                                                            |
+| ----------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [MIS_MC_SEG_DIST] | Which leg the vehicle joins, as for the rejoin.                                                                                                                 |
+| [RTL_RP_SEG_DIST] | Which legs the vehicle can leave for a rally point: the leg nearest to the rally point, and legs at most this much farther from the rally point.                |
+| [RTL_DESCEND_ALT] | When the vehicle leaves the route for a rally point, it flies at least this high above the rally point. It waits at most this high above a rally point or Home. |
+| [RTL_LAND_DELAY]  | The wait above a rally point or Home before landing. A negative value holds there without landing. Not used at the mission landing.                             |
+
+[RTL_DESCEND_ALT]: ../advanced_config/parameter_reference.md#RTL_DESCEND_ALT
+[RTL_LAND_DELAY]: ../advanced_config/parameter_reference.md#RTL_LAND_DELAY
+
+#### Keep in Mind {#return-keep-in-mind}
+
+- The route sets the altitude: the vehicle does not climb to `RTL_RETURN_ALT`.
+- The legs to and from the route are only checked against the geofence, not against obstacles.
+- Without a plan, a switch to Return is denied and a failsafe that would return lands instead.
+  A Return that loses its plan holds, so configure a [battery failsafe](../config/safety.md#battery-level-failsafe) that lands.
+
+#### Messages {#return-messages}
+
+- `No mission route for Return` is a Commander check.
+  Before Return starts, it uses Navigator's latest route report, including during an upload.
+- `Return: no mission route, holding` comes from Navigator during an active Return.
+  The vehicle brakes and holds immediately, and reports the hold only if its first timed retry fails about two seconds later.
+- `Return: mission route found`: after the message above, Return has a plan again and continues.
+- `Return: out of memory for mission route, holding` means Return could not allocate its route follower on activation.
+  It uses the current position as the direct Return destination and may climb before holding there if `RTL_CONE_ANG` is zero.
+- `RTL_TYPE 7 unavailable` means the vehicle is not a multicopter or its firmware lacks the mission route cache.
+  With the default `COM_ARM_RTL_REQ=1`, this blocks arming in every mode.
+  With `COM_ARM_RTL_REQ=0` or once armed, the check only warns and Return uses the [type 0 destination rules](../flight_modes/return.md#rtl_type_0).
 
 ### Details
 
@@ -66,6 +122,7 @@ The rest of this page explains each rule:
 - [Smart Mission Rejoin](#smart-mission-rejoin): what the vehicle flies, where the mission continues, `DO_JUMP` loops, selections and landings.
 - [Geofence Checks](#geofence-checks): which legs are checked, and how a vehicle outside the geofence gets back in.
 - [Vehicle Projection](#vehicle-projection) and [Point Projection](#point-projection): how the branch-in point is chosen.
+- [Route-Following Return](#route-following-return), [Safe-Point Scoring](#safe-point-scoring) and [Route-Skip Shortcuts](#route-skip-shortcuts): the Return along the mission route (`RTL_TYPE=7`).
 - [Parameters and Build Configuration](#parameters-and-build-configuration): adding the route cache to a flight controller build.
 
 ## Smart Mission Rejoin {#smart-mission-rejoin}
@@ -74,12 +131,16 @@ When Mission mode resumes a mission in flight with smart rejoin enabled, the veh
 
 1. Selects the _branch-in point_: the point on the route where it joins, with its altitude.
    See [Vehicle Projection](#vehicle-projection).
-2. Climbs in place to the branch-in altitude if it is more than [NAV_MC_ALT_RAD](../advanced_config/parameter_reference.md#NAV_MC_ALT_RAD) below it.
-   Without smart rejoin, Mission climbs in place the same way, to the altitude of its current mission item.
-   With smart rejoin the climb ends at the branch-in altitude: if the next mission item is higher, the vehicle climbs to it along the route.
-3. Flies straight to the branch-in point.
+2. If it is more than [NAV_MC_ALT_RAD](../advanced_config/parameter_reference.md#NAV_MC_ALT_RAD) below the branch-in altitude, it first climbs in place until it is within that distance.
+3. Flies towards the branch-in point.
+   From below, it gains the remaining height on the way.
    From above, it descends on the way.
-4. Continues the mission from there, as described below.
+   At the branch-in altitude, it flies level.
+4. Continues along the mission leg, climbing or descending to the next item's altitude as needed.
+
+![Side views of the approach to the branch-in point. Far below it, the vehicle climbs in place first. Within tolerance from below it climbs on the way, from above it descends on the way, and at the same altitude it flies level.](../../assets/mission_route_planner/mission_route_approach_altitude.svg)
+
+Without smart rejoin, Mission applies the same climb-in-place rule using the altitude of its current mission item.
 
 If a rejoin cannot be planned, Mission mode resumes without smart rejoin and reports a warning.
 This can happen while the mission is still loading into the route cache, or while the geofence is loading.
@@ -143,7 +204,7 @@ A `MAV_CMD_DO_LAND_START` sent while Mission mode is not active can therefore fl
 
 If the rejoin would continue with a landing item, and the vehicle is horizontally within [NAV_ACC_RAD](../advanced_config/parameter_reference.md#NAV_ACC_RAD) of it, Mission lands directly.
 This lets a paused descent continue without first climbing back to the approach altitude.
-Outside that radius, for example after a GoTo during a paused descent, Mission rejoins as usual: the vehicle climbs in place back to the route altitude, then flies to the branch-in point.
+Outside that radius, for example after a GoTo during a paused descent, Mission [rejoins at the planned branch-in altitude](#smart-mission-rejoin).
 
 ### Camera Surveys {#camera-surveys}
 
@@ -151,12 +212,162 @@ A camera survey paused while triggering is joined too: the vehicle does not fly 
 The camera restarts only when the vehicle reaches the joined mission item, so the rest of the paused survey leg has no images.
 Keep smart rejoin off for camera surveys.
 
+## Route-Following Return {#route-following-return}
+
+With `RTL_TYPE=7`, Return uses the mission route as its return path.
+Like smart rejoin, it needs firmware built with the [mission route cache](#parameters-and-build-configuration) and supports multicopters only.
+On other configurations, [the preflight check](#return-messages) reports that type 7 is unavailable.
+
+The _plan_ describes where the vehicle joins the route from its current position, which part of the route it follows, and where it lands or waits.
+
+![The vehicle joins at the branch-in point and leaves at the selected branch-off. The other projection is closer to the rally point but requires following two more mission legs.](../../assets/mission_route_planner/mission_route_return_overview.svg)
+
+In the figure, leaving on the upper leg gives the shorter total flight even though the lower leg passes closer to the rally point.
+Return makes the plan in steps 1 to 3, then flies it in steps 4 to 7.
+
+1. It selects the _branch-in point_, where the vehicle joins the route.
+   It uses [vehicle projection](#vehicle-projection) with the current mission item as its reference.
+2. For each [rally point](../flying/plan_safety_points.md), it finds candidate _branch-off points_: points on the route where the vehicle could leave it to fly to that rally point.
+   See [Safe-Point Scoring](#safe-point-scoring).
+3. It selects the rally point and branch-off point with the shortest flight from the branch-in point: along the route to the branch-off point, then from there to the rally point.
+   That rally point is the _goal_.
+   Without a usable rally point, the goal is the mission landing or Home.
+   See [Goals](#route-following-goals).
+   If a [shortcut](#route-skip-shortcuts) is available, the vehicle skips the route and continues at step 7 after reaching the goal.
+4. The vehicle flies to the branch-in point as in [Smart Mission Rejoin](#smart-mission-rejoin).
+5. It follows the route, forwards or backwards, to the branch-off point, or to the landing item.
+6. For a rally point or Home, it flies the [final leg](#route-following-altitude) to the goal.
+7. It lands at the goal, or holds above it.
+   See [Landing](#route-following-landing).
+
+Before Return starts, Navigator plans every two seconds, including on the ground.
+The preflight checks use its latest report, and the [distance-aware return failsafe](../config/safety.md#distance-aware-return-failsafe) uses its time estimate.
+Immediately after an upload or mission clear, the checks can still reflect the previous plan.
+Each time Return starts, it plans again from the current position.
+During Return it plans again only after an [upload or a new Home](#route-following-uploads), and every two seconds while it has [no plan](#route-following-no-route).
+The time estimate during Return counts only the legs that are left.
+
+The legs that Return adds to the route are checked against the loaded geofence, not against obstacles.
+A vehicle outside the geofence gets back in by the same rules as for smart rejoin.
+See [Geofence Checks](#geofence-checks).
+
+### Goals {#route-following-goals}
+
+When the route planner selects a goal, a usable rally point always wins over the mission landing and Home, even if one of them is closer.
+For example, selecting Return on the way to a tight mission landing site can send the vehicle to a rally point with more room.
+
+A rally point is not used if:
+
+- It is outside the geofence.
+- The point [RTL_DESCEND_ALT](../advanced_config/parameter_reference.md#RTL_DESCEND_ALT) above it is outside the geofence, for example more than [GF_MAX_VER_DIST](../advanced_config/parameter_reference.md#GF_MAX_VER_DIST) above Home.
+- [GF_MAX_HOR_DIST](../advanced_config/parameter_reference.md#GF_MAX_HOR_DIST) is set (not 0), and the rally point is farther from Home than that distance minus [GF_CONT_H_MARGIN].
+- Every leg from the route to it fails the [Geofence Checks](#geofence-checks).
+
+Without a usable rally point, the goal is the mission landing or Home, whichever is the shorter flight from the branch-in point.
+
+The distance to Home includes both the route back to the first position item (often `TAKEOFF`) and the horizontal leg from that item to Home.
+For example, if the first item is 150 m back along the route and Home is another 300 m from it, a mission landing 250 m ahead wins.
+The mission landing also wins a tie.
+
+### Altitude {#route-following-altitude}
+
+When following the mission route to a rally point or Home, Return flies the final leg level and descends above the goal.
+The route sets the altitude independently of [RTL_RETURN_ALT](../advanced_config/parameter_reference.md#RTL_RETURN_ALT).
+
+- For a rally point, use the higher of the route altitude at the branch-off point and `RTL_DESCEND_ALT` above the rally point.
+  The vehicle reaches that altitude before leaving the route.
+- For Home, use the altitude of the mission's first position item, the last route item before Home when flying in reverse.
+
+For example, a rally point 20 m above Home with `RTL_DESCEND_ALT` set to 30 m requires an arrival at least 50 m above Home.
+Return climbs to 50 m before leaving a 30 m route and stays level on a 100 m route.
+
+### Landing {#route-following-landing}
+
+#### At a Rally Point or Home
+
+- The vehicle waits [RTL_LAND_DELAY](../advanced_config/parameter_reference.md#RTL_LAND_DELAY) above the goal, then lands.
+  It waits at most `RTL_DESCEND_ALT` above the goal.
+  If it arrives higher, it first descends to that height.
+- A negative delay holds above the goal without landing.
+- Switching to another mode, such as [Hold](../flight_modes_mc/hold.md), cancels the wait.
+  If the pilot switches back to Return and it selects the same goal, the full delay starts again when the vehicle reaches the wait point.
+- The landing uses [RTL_PLD_MD](../advanced_config/parameter_reference.md#RTL_PLD_MD) for precision landing.
+
+#### At a Mission Landing
+
+Return flies the landing item as Mission mode does, using that item's precision landing setting.
+The landing starts without an `RTL_LAND_DELAY` wait.
+If Return is selected while Mission is already flying a [recognised landing pattern](../flight_modes/return.md#mission-landing-pattern), Mission continues the landing.
+
+### Along the Route
+
+- Waypoint hold times and loiter times are skipped; a `LOITER_TO_ALT` item still changes altitude.
+- Return ignores `DO_JUMP` items: after the last item of a loop it flies on to the item after the jump, and the repeat counts do not change.
+- Speed changes, camera and gimbal commands of the mission are not applied again: Return flies at the default cruise speed, [MPC_XY_CRUISE](../advanced_config/parameter_reference.md#MPC_XY_CRUISE), which its time estimate also assumes.
+- The current mission item moves along with the route.
+  Return reports reached items for positions it flies on the route and for touchdown at the uploaded mission landing.
+  Landing at a rally point or Home completes Return and leaves the current item and jump counts unchanged at touchdown.
+  After disarming, a previously active mission can restart from the beginning if its final item was current.
+- Selecting a mission item while Return is active does not change the plan.
+  The next route item Return reaches replaces the selection.
+
+### Without a Plan {#route-following-no-route}
+
+Return has no plan when:
+
+- The vehicle has no global position or no Home position yet: Mission checks the mission only once it has both.
+- No mission is uploaded, or Mission has not checked it against the current geofence yet, or rejected it.
+- The mission or the rally points are still loading into the route cache, or the mission does not fit in the cache.
+- The geofence is loading or unavailable.
+- No goal can be reached through the route, for example because every leg to the route crosses the geofence.
+- No rally point is usable, the mission has no landing, and Home is not used, for example because the first position item is not higher than Home.
+
+Without a plan:
+
+- Before Return starts, the preflight checks show `No mission route for Return` when Navigator reports no plan or its last report is at least five seconds old.
+  A switch to Return is denied, and a failsafe that would return lands instead.
+  By default arming is denied in every mode.
+  Setting [COM_ARM_RTL_REQ](../advanced_config/parameter_reference.md#COM_ARM_RTL_REQ) to `0` allows arming in another mode.
+- A Return that is already flying brakes and holds where the vehicle stops, at its altitude.
+  The mission is not marked finished.
+  It does not land there on its own, so configure a [battery failsafe](../config/safety.md#battery-level-failsafe) that lands.
+- While airborne, Return plans again every two seconds, and after each [upload](#route-following-uploads).
+  It continues once it has a plan.
+  A failed attempt keeps the hold point.
+- A hold that ends within two seconds has no message.
+  If Return still has no plan after two seconds, it reports `Return: no mission route, holding`, and `Return: mission route found` once it has a plan again.
+- A touchdown does not end the hold, as in Hold mode.
+  If [COM_DISARM_LAND](../advanced_config/parameter_reference.md#COM_DISARM_LAND) is above 0 (default 2 s), the vehicle disarms after that time on the ground.
+- A Return started on the ground stays there, with or without a plan, and reports itself complete, as the other return types do.
+  It stays there also if the land detector then reports a takeoff, for example when the vehicle is lifted by hand.
+
+### Uploads During Return {#route-following-uploads}
+
+While the vehicle is airborne, Return responds to two kinds of change, including during the final descent or a precision landing.
+
+- Uploading a mission, rally points or a geofence invalidates the plan.
+  The vehicle brakes and [holds](#route-following-no-route) while the upload loads and is checked, then replans from its current position.
+  Uploading in parts can interrupt flight once per part.
+  Clearing the mission leaves the vehicle holding.
+- Moving Home horizontally, for example with `MAV_CMD_DO_SET_HOME`, triggers an immediate replan.
+  An altitude-only correction to Home, such as the one PX4 can make after takeoff, preserves the plan.
+
+Return scores the goals again from its current position using the updated data.
+If Return was waiting above a rally point or Home and selects it again, the full wait starts again on arrival.
+For example, moving Home during the descent can send the vehicle to the new Home if that goal wins again.
+Once the vehicle touches down, an update does not start another flight.
+
 ## Geofence Checks {#geofence-checks}
 
 Before selecting a branch-in point, the planner checks the leg from the vehicle to that point against the polygons and circles of the loaded geofence.
+For Return it also checks the segment from each branch-off point to its rally point, the segment from the first position item to Home, and the direct segment of a [route-skip shortcut](#route-skip-shortcuts).
 A leg that touches or crosses a fence boundary is rejected.
 With a [contingency geofence](../config/safety.md#contingency-geofence), the leg must also stay [GF_CONT_H_MARGIN](../advanced_config/parameter_reference.md#GF_CONT_H_MARGIN) away from these boundaries, like a mission leg.
 Mission legs passed the altitude and distance-from-home limits in the mission check, so points on them are not checked against those limits again.
+Rally points and Home are checked against every limit.
+
+These checks cover straight segments.
+Leave clearance around exclusion zones because the vehicle can start turning within the waypoint acceptance radius.
 
 The check depends on where the vehicle is, relative to these polygons and circles:
 
@@ -168,12 +379,13 @@ The check depends on where the vehicle is, relative to these polygons and circle
 
 A vehicle that only breaches `GF_MAX_HOR_DIST` or `GF_MAX_VER_DIST` gets no exemption: its leg is checked as in the first two rows.
 With `GF_CONT_H_MARGIN` at 0 (the default), the leg must only not touch a boundary.
+Segments that start at a rally point or Home always keep `GF_CONT_H_MARGIN`, also while the vehicle flies back in.
 The same rules apply to the direct flight to a landing within its acceptance radius (see [Landing](#landing)).
 
 The planner checks the candidates kept by [Point Projection](#point-projection), up to four, once the route has been scanned.
 A candidate that fails is removed before the search margin is applied, so it cannot hide a farther candidate among the four.
 
-If the fence is unavailable or still loading, smart rejoin is skipped with a warning and is not retried during that activation.
+If the fence is unavailable or still loading, smart rejoin is skipped with a warning and is not retried during that activation, and Return has [no plan](#route-following-no-route) until the fence is ready.
 The planner does not find detours around fences.
 
 ## Vehicle Projection
@@ -192,7 +404,10 @@ Candidates must pass the [Geofence Checks](#geofence-checks) before selection.
 
 The best candidate is chosen with a priority system:
 
-- Priority 1: a candidate is selected immediately if it lies on the segment the vehicle is currently expected to be flying (the last targeted waypoint index, or the last flown `DO_JUMP` segment when known).
+- Priority 1: a candidate is selected immediately if it lies on the segment the vehicle is expected to be flying.
+  Return takes this leg from the order of items in the uploaded mission.
+  For example, with waypoints 4, 5 and 6 and waypoint 5 as the current target, Return gives leg 4-5 priority even when it was flying from 6 towards 5 before replanning.
+  Smart mission rejoin can also identify the `DO_JUMP` segment Mission was flying.
   This includes the vertical segment being flown at takeoff or landing (see [Stacked Waypoints](#stacked-waypoints)).
 - Priority 2: if no candidate matches Priority 1, the planner scores each candidate by summing the following distances, and keeps the lowest:
   - Cross-track distance: from the vehicle to the projection on the route.
@@ -227,9 +442,7 @@ The other candidate, projected onto the south segment, wins because its total di
 - Linear interpolation: by default the altitude is interpolated between the start and end waypoint altitudes of the segment (for example, rejoining on segment 2-3 interpolates between waypoint 2 and waypoint 3).
 - Special case (land): if the branch-in point falls on a land segment, the previous waypoint altitude is used.
 - Special case (vertical segments): if both waypoints of the segment share the same latitude and longitude ([stacked waypoints](#stacked-waypoints)), the segment end waypoint altitude is used.
-- Special case (landing): when the first item to fly is `LAND` and the vehicle is already inside its horizontal acceptance radius, the join keeps the vehicle's current altitude.
-  `LAND` sits at ground level, and without this rule a vehicle already descending onto it would first be sent back up to the approach altitude.
-  Outside the acceptance radius the rules above apply as usual.
+- If the next position item is a [landing](#landing) or a `TAKEOFF` approached in reverse, the branch-in uses the vehicle's current altitude when it is within `NAV_ACC_RAD` horizontally of that item.
 
 **`DO_JUMP` loop segments:** the vehicle can also branch-in on a loop edge.
 A loop edge is projected and scored like any other segment, so it competes as an ordinary candidate.
@@ -237,13 +450,62 @@ This matters because the loop edge might be the only valid candidate, for exampl
 
 What happens after joining a loop is described in [DO_JUMP Loops](#do-jump-loops).
 
+## Safe-Point Scoring {#safe-point-scoring}
+
+For route-following Return, the planner projects each rally point onto the route as described in [Point Projection](#point-projection), with the margin [RTL_RP_SEG_DIST](../advanced_config/parameter_reference.md#RTL_RP_SEG_DIST).
+Each projection is a candidate branch-off point, where the vehicle would leave the route for that rally point.
+Branch-off segments must pass the [Geofence Checks](#geofence-checks).
+
+The planner scores each candidate by the distance along the route from the branch-in point to the branch-off point, plus the distance from the branch-off point to the rally point.
+The candidate with the lowest score wins, and the vehicle follows the route in the direction of the shorter path.
+
+![Two projections qualify. Leaving the upper leg costs 60 m along the route plus 40 m to the rally point. Leaving the lower leg costs 300 m plus 20 m. The 100 m route wins.](../../assets/mission_route_planner/mission_route_return_scoring.svg)
+
+A rally point projected onto a `DO_JUMP` loop edge is only usable when the vehicle joins the route on that same loop edge.
+This keeps a Return from entering a loop just to reach a branch-off point.
+
+## Route-Skip Shortcuts {#route-skip-shortcuts}
+
+Each time Return plans, it checks for a shortcut only to the goal it has selected.
+It keeps flying that plan even if the vehicle later passes over Home.
+Every shortcut must pass the [geofence checks](#geofence-checks).
+If the direct flight to a rally point or Home is blocked, Return follows the route to it.
+A blocked direct flight to the mission landing leaves Return [without a plan](#route-following-no-route).
+
+### Near the Goal
+
+Within [NAV_ACC_RAD](../advanced_config/parameter_reference.md#NAV_ACC_RAD) horizontally of the selected goal, the following rules take priority at any altitude.
+
+- At a rally point or Home, start the configured [wait or landing](#route-following-landing) regardless of which mission item is next.
+  For example, Return can land back at Home during the takeoff climb above it.
+- At a mission landing, start landing if the landing item is next on the planned route, as when resuming a descent after switching to Hold.
+  If an earlier leg passes over the site, fly the remaining waypoints first.
+
+![The final leg from the first position item to Home, viewed from above. Within NAV_ACC_RAD of Home, Return starts the wait or landing from any altitude. Farther away but within NAV_ACC_RAD of the leg, it flies to the point above Home at the planned leg altitude.](../../assets/mission_route_planner/mission_route_return_shortcuts.svg)
+
+### On the Final Leg to a Rally Point or Home
+
+The final leg runs from the branch-off point to the rally point, or from the mission's first position item to Home.
+Outside the goal radius, a vehicle within `NAV_ACC_RAD` horizontally of that segment can aim directly for the point above the goal at the [planned leg altitude](#route-following-altitude).
+Return follows the [branch-in altitude rules](#smart-mission-rejoin), even above the geofence ceiling or below its floor.
+The [horizontal geofence checks](#geofence-checks) still apply.
+
+For example, `TAKEOFF` is 200 m from Home and 50 m above it, and `NAV_MC_ALT_RAD` is 20 m.
+Halfway Home, the pilot switches to Hold, changes altitude with GoTo and selects Return again with Home still the goal.
+
+- From 80 m above Home, the vehicle descends towards 50 m as it flies the remaining 100 m.
+- From 20 m above Home, the vehicle is 30 m below the leg and first climbs in place.
+  At 30 m above Home it is within tolerance and can start flying towards Home while climbing towards 50 m.
+
+![Side views of the approach to the point above Home or the rally point. Far below the planned leg altitude, Return climbs in place first. Within tolerance from below it climbs on the way, from above it descends on the way, and at the same altitude it flies level.](../../assets/mission_route_planner/mission_route_approach_altitude.svg)
+
 ## Point Projection
 
-This is the projection step of the [Vehicle Projection](#vehicle-projection) above.
+This is the projection step of the [Vehicle Projection](#vehicle-projection) and the [Safe-Point Scoring](#safe-point-scoring) above.
 
 The planner draws a perpendicular projection from the point onto every route segment and keeps the four closest as candidates.
 After the [Geofence Checks](#geofence-checks), a candidate is kept only if its cross-track distance is within a search margin of the closest candidate left.
-The search margin is [MIS_MC_SEG_DIST](../advanced_config/parameter_reference.md#MIS_MC_SEG_DIST).
+The search margin is [MIS_MC_SEG_DIST](../advanced_config/parameter_reference.md#MIS_MC_SEG_DIST) for the vehicle and [RTL_RP_SEG_DIST](../advanced_config/parameter_reference.md#RTL_RP_SEG_DIST) for rally points.
 Projections beyond the four closest are dropped, even inside the margin.
 They are never checked against the geofence either, which limits the planner in two cases:
 
@@ -279,7 +541,7 @@ This is why some projections in the images below land on a waypoint instead of p
 
 The example below uses a large margin.
 The mission route is drawn in white and projections in green.
-The images also show rally points (`R`) and their projections; smart rejoin does not use them.
+The images also show rally points (`R`) and their projections, which route-following Return uses.
 
 ![Point projection with a large search margin](../../assets/mission_route_planner/mission_route_planner_large_search_margin.png)
 
@@ -311,19 +573,23 @@ It flies that path at the approach altitude.
 | Setting           | Purpose                                                       | Default |
 | ----------------- | ------------------------------------------------------------- | ------- |
 | [MIS_ROUTE_JOIN]  | Enable smart rejoin when Mission resumes a mission in flight. | `0`     |
-| [MIS_MC_SEG_DIST] | Search margin for the leg to rejoin.                          | 30 m    |
+| [MIS_MC_SEG_DIST] | Search margin for the leg to rejoin, also for Return.         | 30 m    |
+| [RTL_TYPE]        | `7` selects route-following Return.                           | `0`     |
+| [RTL_RP_SEG_DIST] | Search margin for the leg next to each rally point.           | 30 m    |
 
 [MIS_ROUTE_JOIN]: ../advanced_config/parameter_reference.md#MIS_ROUTE_JOIN
 [MIS_MC_SEG_DIST]: ../advanced_config/parameter_reference.md#MIS_MC_SEG_DIST
+[RTL_TYPE]: ../advanced_config/parameter_reference.md#RTL_TYPE
+[RTL_RP_SEG_DIST]: ../advanced_config/parameter_reference.md#RTL_RP_SEG_DIST
 
 `CONFIG_NAVIGATOR_FULL_MISSION_CACHE_SIZE` must be greater than zero and large enough for the entire uploaded mission.
-The parameters above only exist in firmware built with a non-zero cache size.
+The parameters above, except `RTL_TYPE`, only exist in firmware built with a non-zero cache size.
 POSIX builds (SITL and Linux boards) default to 500 mission items and other boards to 0; `px4_fmu-v6c_visionTargetEstStatic` sets 300.
 To use smart rejoin on a NuttX board, set the cache size in the board configuration and check that the RAM fits; see the [mission route cache](../advanced/mission_route_cache.md) for its memory use.
-Builds with the cache also raise the Navigator task stack, and the route planner reserves 312 bytes of static RAM per slot of `CONFIG_NAVIGATOR_SAFE_POINT_BATCH_SIZE` (16 by default; `px4_fmu-v6c_visionTargetEstStatic` sets 32, about 10 KB, of which smart rejoin uses one):
+Builds with the cache also raise the Navigator task stack, and the route planner reserves 312 bytes of static RAM per slot of `CONFIG_NAVIGATOR_SAFE_POINT_BATCH_SIZE` (16 by default; `px4_fmu-v6c_visionTargetEstStatic` sets 32, about 10 KB; smart rejoin uses one slot, route-following Return all of them for the rally points):
 
 ```ini
 CONFIG_NAVIGATOR_FULL_MISSION_CACHE_SIZE=300
 ```
 
-An oversized mission can still be flown in Mission mode, but smart rejoin cannot use it.
+An oversized mission can still be flown in Mission mode, but smart rejoin and route-following Return cannot use it.

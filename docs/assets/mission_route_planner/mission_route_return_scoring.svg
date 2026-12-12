@@ -1,0 +1,73 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="820" height="330" viewBox="0 0 820 330" font-family="Roboto, Helvetica, Arial, sans-serif" role="img" aria-labelledby="title desc">
+<title id="title">Scoring two branch-off candidates</title>
+<desc id="desc">For the same rally point R, leaving the route on the upper leg costs 60 m along the route plus 40 m to R. Leaving on the lower leg costs 300 m along the route plus 20 m. The upper leg wins with 100 m.</desc>
+<defs>
+<marker id="arrow-path" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="3.6" markerHeight="3.6" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#1a73e8"/></marker>
+<marker id="arrow-candidate" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#1e8e3e"/></marker>
+</defs>
+<rect x="0.5" y="0.5" width="819" height="329" rx="8" fill="#ffffff" stroke="#dadce0"/>
+<text x="20" y="34" font-size="16" fill="#202124" font-weight="bold" text-anchor="start">Leaving on the upper leg</text>
+<text x="20" y="56" font-size="13" fill="#5f6368" font-weight="normal" text-anchor="start">Lowest total: selected</text>
+<line x1="40" y1="100" x2="370" y2="100" stroke="#9aa0a6" stroke-width="2.5" stroke-linecap="round"/>
+<line x1="380" y1="110" x2="380" y2="210" stroke="#9aa0a6" stroke-width="2.5" stroke-linecap="round"/>
+<line x1="370" y1="220" x2="40" y2="220" stroke="#9aa0a6" stroke-width="2.5" stroke-linecap="round"/>
+<line x1="87" y1="100" x2="188.5" y2="100" stroke="#1a73e8" stroke-width="4.5" stroke-linecap="round" marker-end="url(#arrow-path)"/>
+<line x1="200" y1="107" x2="200" y2="164" stroke="#1a73e8" stroke-width="4.5" stroke-linecap="round" marker-end="url(#arrow-path)"/>
+<circle cx="30" cy="100" r="10" fill="#ffffff" stroke="#5f6368" stroke-width="2"/>
+<text x="30" y="104.5" font-size="12" fill="#202124" font-weight="bold" text-anchor="middle">1</text>
+<circle cx="380" cy="100" r="10" fill="#ffffff" stroke="#5f6368" stroke-width="2"/>
+<text x="380" y="104.5" font-size="12" fill="#202124" font-weight="bold" text-anchor="middle">2</text>
+<circle cx="380" cy="220" r="10" fill="#ffffff" stroke="#5f6368" stroke-width="2"/>
+<text x="380" y="224.5" font-size="12" fill="#202124" font-weight="bold" text-anchor="middle">3</text>
+<circle cx="30" cy="220" r="10" fill="#ffffff" stroke="#5f6368" stroke-width="2"/>
+<text x="30" y="224.5" font-size="12" fill="#202124" font-weight="bold" text-anchor="middle">4</text>
+<circle cx="200" cy="180" r="11" fill="#ffffff" stroke="#202124" stroke-width="2"/>
+<text x="200" y="184.5" font-size="12" fill="#202124" font-weight="bold" text-anchor="middle">R</text>
+<circle cx="80" cy="100" r="6.5" fill="#1e8e3e" stroke="#ffffff" stroke-width="2"/>
+<text x="80" y="87" font-size="13" fill="#1e8e3e" font-weight="bold" text-anchor="middle">P</text>
+<circle cx="200" cy="100" r="6.5" fill="#1e8e3e" stroke="#ffffff" stroke-width="2"/>
+<text x="200" y="87" font-size="13" fill="#1e8e3e" font-weight="bold" text-anchor="middle">Q</text>
+<text x="140" y="87" font-size="12" fill="#202124" font-weight="bold" text-anchor="middle">60 m</text>
+<text x="210" y="134.4" font-size="12" fill="#202124" font-weight="bold" text-anchor="start">40 m</text>
+<text x="20" y="264" font-size="13" fill="#1a73e8" font-weight="bold" text-anchor="start">60 + 40 = 100 m</text>
+<text x="430" y="34" font-size="16" fill="#202124" font-weight="bold" text-anchor="start">Leaving on the lower leg</text>
+<text x="430" y="56" font-size="13" fill="#5f6368" font-weight="normal" text-anchor="start">Nearer to the rally point, longer flight</text>
+<line x1="450" y1="100" x2="780" y2="100" stroke="#9aa0a6" stroke-width="2.5" stroke-linecap="round"/>
+<line x1="790" y1="110" x2="790" y2="210" stroke="#9aa0a6" stroke-width="2.5" stroke-linecap="round"/>
+<line x1="780" y1="220" x2="450" y2="220" stroke="#9aa0a6" stroke-width="2.5" stroke-linecap="round"/>
+<path d="M610,192 L610,210 L780,210 L780,110 L496,110" fill="none" stroke="#1e8e3e" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="5 4"/>
+<line x1="637" y1="110" x2="639" y2="110" stroke="#1e8e3e" stroke-width="2.5" stroke-linecap="round" marker-end="url(#arrow-candidate)"/>
+<line x1="780" y1="159" x2="780" y2="161" stroke="#1e8e3e" stroke-width="2.5" stroke-linecap="round" marker-end="url(#arrow-candidate)"/>
+<line x1="696" y1="210" x2="694" y2="210" stroke="#1e8e3e" stroke-width="2.5" stroke-linecap="round" marker-end="url(#arrow-candidate)"/>
+<circle cx="440" cy="100" r="10" fill="#ffffff" stroke="#5f6368" stroke-width="2"/>
+<text x="440" y="104.5" font-size="12" fill="#202124" font-weight="bold" text-anchor="middle">1</text>
+<circle cx="790" cy="100" r="10" fill="#ffffff" stroke="#5f6368" stroke-width="2"/>
+<text x="790" y="104.5" font-size="12" fill="#202124" font-weight="bold" text-anchor="middle">2</text>
+<circle cx="790" cy="220" r="10" fill="#ffffff" stroke="#5f6368" stroke-width="2"/>
+<text x="790" y="224.5" font-size="12" fill="#202124" font-weight="bold" text-anchor="middle">3</text>
+<circle cx="440" cy="220" r="10" fill="#ffffff" stroke="#5f6368" stroke-width="2"/>
+<text x="440" y="224.5" font-size="12" fill="#202124" font-weight="bold" text-anchor="middle">4</text>
+<circle cx="610" cy="180" r="11" fill="#ffffff" stroke="#202124" stroke-width="2"/>
+<text x="610" y="184.5" font-size="12" fill="#202124" font-weight="bold" text-anchor="middle">R</text>
+<circle cx="490" cy="100" r="6.5" fill="#1e8e3e" stroke="#ffffff" stroke-width="2"/>
+<text x="490" y="87" font-size="13" fill="#1e8e3e" font-weight="bold" text-anchor="middle">P</text>
+<circle cx="610" cy="220" r="6.5" fill="#1e8e3e" stroke="#ffffff" stroke-width="2"/>
+<text x="610" y="241" font-size="13" fill="#1e8e3e" font-weight="bold" text-anchor="middle">Q</text>
+<text x="761.8" y="164" font-size="12" fill="#202124" font-weight="bold" text-anchor="end">300 m along the route</text>
+<text x="599" y="206.6" font-size="12" fill="#202124" font-weight="bold" text-anchor="end">20 m</text>
+<text x="430" y="264" font-size="13" fill="#5f6368" font-weight="bold" text-anchor="start">300 + 20 = 320 m</text>
+<line x1="410" y1="20" x2="410" y2="278" stroke="#e8eaed" stroke-width="1.5" stroke-linecap="round"/>
+<line x1="24" y1="302" x2="52" y2="302" stroke="#9aa0a6" stroke-width="2.5" stroke-linecap="round"/>
+<text x="60" y="306.5" font-size="12" fill="#5f6368" font-weight="normal" text-anchor="start">mission route</text>
+<line x1="156.4" y1="302" x2="184.4" y2="302" stroke="#1a73e8" stroke-width="4.5" stroke-linecap="round"/>
+<text x="194.4" y="306.5" font-size="12" fill="#5f6368" font-weight="normal" text-anchor="start">selected path</text>
+<line x1="290.7" y1="302" x2="318.7" y2="302" stroke="#1e8e3e" stroke-width="2.5" stroke-linecap="round" stroke-dasharray="5 4"/>
+<text x="326.7" y="306.5" font-size="12" fill="#5f6368" font-weight="normal" text-anchor="start">alternative path</text>
+<circle cx="440.2" cy="302" r="6.5" fill="#1e8e3e" stroke="#ffffff" stroke-width="2"/>
+<text x="452.8" y="306.5" font-size="12" fill="#5f6368" font-weight="normal" text-anchor="start">P: branch-in point</text>
+<circle cx="578.3" cy="302" r="6.5" fill="#1e8e3e" stroke="#ffffff" stroke-width="2"/>
+<text x="590.8" y="306.5" font-size="12" fill="#5f6368" font-weight="normal" text-anchor="start">Q: branch-off point</text>
+<circle cx="725.9" cy="302" r="11" fill="#ffffff" stroke="#202124" stroke-width="2"/>
+<text x="725.9" y="306.5" font-size="12" fill="#202124" font-weight="bold" text-anchor="middle">R</text>
+<text x="743.9" y="306.5" font-size="12" fill="#5f6368" font-weight="normal" text-anchor="start">rally point</text>
+</svg>

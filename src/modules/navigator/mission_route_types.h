@@ -58,7 +58,15 @@ enum class GoalType : uint8_t {
 	kNone = 0,
 	kSafePoint,
 	kMissionLand,
-	kMissionTakeoff
+	kHome
+};
+
+/** @brief How the vehicle skips the route when it is near the goal or on the final leg to it. */
+enum class RouteShortcut : uint8_t {
+	kNone, /**< No shortcut: Return follows the route. */
+	kDirect, /**< Start the landing sequence from the current altitude when already near the goal. */
+	kDirectToLegAltitude, /**< Fly straight to the point above the goal at branch_off_position.alt. */
+	kClimbThenDirect /**< Climb in place until within tolerance, then approach the goal at branch_off_position.alt. */
 };
 
 /** @brief Transition needed before the vehicle joins the route. */
@@ -105,7 +113,7 @@ struct MissionResumeRequest {
 	int32_t mission_index{-1};
 	bool current_route_direction_reversed{false}; /**< Route direction being flown before replanning. */
 	ActiveJumpAnchor active_jump_anchor{};
-	/** May be NAN for absolute-altitude items; required for a mission-takeoff RTL goal. */
+	/** May be NAN for absolute-altitude items; required for Home as an RTL goal. */
 	float home_altitude_amsl{NAN};
 	float projection_search_distance_m{0.f};
 	float acceptance_radius_m{0.f};
@@ -120,9 +128,12 @@ struct MissionResumeRequest {
 /** @brief Inputs for the RTL route-following return: the join inputs plus goal selection. */
 struct RtlRouteRequest : MissionResumeRequest {
 	float safe_point_projection_search_distance_m{0.f};
+	float safe_point_arrival_height_m{0.f}; /**< The leg to a rally point is flown at least this high above it. */
 	float direct_goal_acceptance_radius_m{0.f};
 	float altitude_acceptance_radius_m{0.f};
-	bool require_vtol_approach{false};
+	/** With home_altitude_amsl: Home, a goal only without a usable safe point. NAN without a Home position. */
+	double home_lat{static_cast<double>(NAN)};
+	double home_lon{static_cast<double>(NAN)};
 };
 
 /** @brief Mission join plan produced by the planner. */
@@ -130,7 +141,7 @@ struct MissionResumePlan {
 	Position join_position{};
 	int32_t first_mission_item_index{-1};
 	bool direction_reversed{false};
-	bool use_current_altitude{false}; /**< Keep current altitude at branch-in near a landing/takeoff endpoint. */
+	bool use_current_altitude{false}; /**< Join at current altitude near LAND or a TAKEOFF approached in reverse. */
 	ActiveJumpAnchor active_jump_anchor{};
 	VtolTransitionAction vtol_transition_action{VtolTransitionAction::kNone}; /**< Transition to command when joining the route. */
 
@@ -142,16 +153,36 @@ struct RtlRoutePlan : MissionResumePlan {
 	GoalType goal_type{GoalType::kNone};
 	Position goal_position{};
 	int32_t safe_point_index{-1}; /**< Set only when goal_type is kSafePoint. */
-	Position branch_off_position{}; /**< Set only when goal_type is kSafePoint. */
+	/** Where the vehicle leaves the route for a safe point or Home. For Home: the first position item of the route. */
+	Position branch_off_position{};
 	/** Mission item replaced by branch_off_position: segment end nominally, segment start in reverse. */
 	int32_t branch_off_mission_item_index{-1};
-	bool fly_direct_to_goal{false}; /**< Bypass route following for either a safe point or endpoint goal. */
+	RouteShortcut shortcut{RouteShortcut::kNone};
+
+	bool skipsRoute() const { return shortcut != RouteShortcut::kNone; }
+
+	bool usesFinalLegShortcut() const
+	{
+		return shortcut == RouteShortcut::kDirectToLegAltitude || shortcut == RouteShortcut::kClimbThenDirect;
+	}
+
+	/** The goal is beside the route: the vehicle leaves the route at branch_off_position and flies level to it. */
+	bool branchesOff() const { return goal_type == GoalType::kSafePoint || goal_type == GoalType::kHome; }
+
+	/** End of the final leg above the rally point or Home, before any wait or landing descent. */
+	Position finalApproachPosition() const { return {goal_position.lat, goal_position.lon, branch_off_position.alt}; }
 
 	bool valid() const;
 };
 
 bool isLandingCmd(uint16_t nav_cmd);
 bool isTakeoffCmd(uint16_t nav_cmd);
+
+/** True when the vehicle must climb in place before flying towards the branch-in or final-leg target. */
+inline bool requiresInitialClimb(float height_above_vehicle_m, float altitude_acceptance_radius_m)
+{
+	return height_above_vehicle_m > altitude_acceptance_radius_m;
+}
 
 /** @brief Transition a VTOL needs to reach target_vtol_state; kNone when it matches or is unknown. */
 VtolTransitionAction vtolTransitionActionForState(uint8_t target_vtol_state, bool fw_like);
@@ -172,8 +203,5 @@ bool extractSafePointPosition(const mission_item_s &safe_point_item, float home_
 
 /** @brief Convert one LOITER_TO_ALT safe-point item into a concrete landing-approach point. */
 loiter_point_s makeVtolLandApproachPoint(const mission_item_s &mission_item, float home_altitude_amsl);
-
-const char *failureReasonString(FailureReason failure_reason);
-const char *goalTypeString(GoalType goal_type);
 
 } // namespace mission_route

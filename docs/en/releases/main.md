@@ -137,7 +137,7 @@ Please continue reading for [upgrade instructions](#upgrade-guide).
 - A mission Return mode ([RTL_TYPE](../advanced_config/parameter_reference.md#RTL_TYPE) = 1, 2, 3 or 4) now reads the current mission on the cycle that activates it, so a mission uploaded or changed right as Return starts is used for the return type, the geofence avoidance destination and the starting item. The fast variants also discard the item index they recorded from an earlier mission when a different one is current. ([PX4-Autopilot#28748](https://github.com/PX4/PX4-Autopilot/pull/28748))
 - A `DO_JUMP` whose counter cannot be written to storage, for example on a failing SD card, is now skipped with a message to the operator. Previously the jump was taken again on every pass, repeating the same mission segment until a failsafe stopped the mission. ([PX4-Autopilot#28752](https://github.com/PX4/PX4-Autopilot/pull/28752))
 - Return mode now stops in the cycle it is left, not one cycle later. Before, a precision landing selected right after Return was partly reset, and Return selected again after one cycle of Hold hovered in place instead of returning. ([PX4-Autopilot#29444](https://github.com/PX4/PX4-Autopilot/pull/29444))
-- If a mission-based Return cannot allocate its executor, it now flies directly to its destination, the mission landing point or Home, and tells the pilot "Return: cannot follow the mission; flying directly". Before, Return did nothing. ([PX4-Autopilot#29444](https://github.com/PX4/PX4-Autopilot/pull/29444))
+- If Return selects the mission landing or Home and cannot allocate its mission executor, it now flies directly there and tells the pilot "Return: cannot follow the mission; flying directly". Before, Return did nothing. ([PX4-Autopilot#29444](https://github.com/PX4/PX4-Autopilot/pull/29444))
 - Return no longer reports a stale VTOL landing approach in `rtl_status`, for example one found before an [RTL_TYPE](../advanced_config/parameter_reference.md#RTL_TYPE) change. With [MIS_TKO_LAND_REQ](../advanced_config/parameter_reference.md#MIS_TKO_LAND_REQ) = 5, a mission without a landing, uploaded or started in the air, can therefore now be rejected where it passed before. ([PX4-Autopilot#29444](https://github.com/PX4/PX4-Autopilot/pull/29444))
 - With [RTL_TYPE](../advanced_config/parameter_reference.md#RTL_TYPE) = 5 and no rally point, Return now holds where it started, whatever [RTL_LAND_DELAY](../advanced_config/parameter_reference.md#RTL_LAND_DELAY) is, for every vehicle type.
   It used to land there when `RTL_LAND_DELAY` was not -1, which is not an approved landing spot for this return type.
@@ -266,6 +266,14 @@ Please continue reading for [upgrade instructions](#upgrade-guide).
 - Added smart mission rejoin for multicopters ([MIS_ROUTE_JOIN](../advanced_config/parameter_reference.md#MIS_ROUTE_JOIN), off by default): starting or resuming Mission in flight joins the uploaded route near the vehicle instead of flying back to the current mission item.
   It needs firmware built with the mission route cache; SITL builds include it.
   See [Smart Mission Rejoin](../flight_modes_mc/mission.md#smart-mission-rejoin).
+- Added `RTL_TYPE=7` for multicopters with the mission route cache.
+  Return follows the uploaded route to the rally point with the shortest flight, or, without a usable rally point, to the mission landing or back to Home.
+  If PX4 cannot plan a route on a supported multicopter, it denies a switch to Return and a failsafe that would start Return lands instead.
+  A Return already flying holds until it can plan again.
+  By default arming requires a supported vehicle, firmware with the cache and a usable route.
+  Set [COM_ARM_RTL_REQ](../advanced_config/parameter_reference.md#COM_ARM_RTL_REQ) to `0` to only warn.
+  When the vehicle or firmware lacks support, an activated Return uses the `RTL_TYPE=0` destination rules.
+  See [Route-Following Return](../flight_modes/return.md#rtl_type_7).
 
 ### VTOL
 

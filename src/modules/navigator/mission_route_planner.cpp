@@ -42,8 +42,6 @@
 
 #include "mission_route_planner.h"
 
-#include "mission_item_utils.h"
-#include "mission_route_land_approaches.h"
 #include "mission_route_path_checker.h"
 #include "mission_route_projection.h"
 #include "mission_route_provider.h"
@@ -66,7 +64,7 @@ namespace
 enum class PathDirectionMode : uint8_t {
 	kAuto = 0, // used when the goal is a safe point that can be in front or behind
 	kForceNominal, // used when the goal is land
-	kForceReverse, // used when the goal is takeoff
+	kForceReverse, // used when the goal is Home, reached through the route start
 	kResume // Mission resume: nominal, and keeps a loop with repeats left
 };
 
@@ -102,6 +100,7 @@ bool validJoinRequest(const MissionResumeRequest &request)
 bool validRtlRequest(const RtlRouteRequest &request)
 {
 	return validJoinRequest(request) && validDistance(request.safe_point_projection_search_distance_m)
+	       && validDistance(request.safe_point_arrival_height_m)
 	       && validDistance(request.direct_goal_acceptance_radius_m) && validDistance(request.altitude_acceptance_radius_m);
 }
 
@@ -305,6 +304,7 @@ void loadSafePointBatch(const Provider &provider,
 			ProjectionReferenceBatch &batch)
 {
 	batch.count = 0;
+	batch.safe_point_arrival_height_m = request.safe_point_arrival_height_m;
 
 	const int safe_point_item_count = provider.safePointCount();
 
@@ -322,12 +322,6 @@ void loadSafePointBatch(const Provider &provider,
 
 		if (!extractSafePointPosition(safe_point_item, request.home_altitude_amsl, safe_point_position)) {
 			PX4_DEBUG("Route safe point %d skipped, invalid position or frame", safe_point_index);
-			continue;
-		}
-
-		if (request.require_vtol_approach
-		    && !hasVtolLandApproachesAtSafePointIndex(provider, safe_point_index, request.home_altitude_amsl)) {
-			PX4_DEBUG("Route safe point %d skipped, no VTOL approach", safe_point_index);
 			continue;
 		}
 
@@ -383,6 +377,10 @@ void selectLowestCostSafePoint(const RtlRouteRequest &request, const ProjectionC
 				plan.goal_position = reference.position;
 				plan.safe_point_index = reference.source_index;
 				plan.branch_off_position = branch_off.projection;
+				// The leg to the rally point is flown level, at least the arrival height above it. Example: a rally
+				// point on a hill above the route.
+				plan.branch_off_position.alt = math::max(branch_off.projection.alt,
+							       reference.position.alt + request.safe_point_arrival_height_m);
 				// The branch-off point replaces the item flown toward on its segment.
 				plan.branch_off_mission_item_index = path.direction_reversed ? branch_off.segment.start.idx
 								     : branch_off.segment.end.idx;
@@ -442,42 +440,62 @@ FailureReason selectSafePoint(const Provider &provider,
 	return plan.goal_type != GoalType::kNone ? FailureReason::kNone : scan_failure_reason;
 }
 
-// The takeoff endpoint is the first position item, if it is a takeoff.
-bool findMissionTakeoffPosition(const Provider &provider, float home_altitude_amsl, Position &position)
+// The leg from the route start to Home, under the fence rules of a leg to a rally point. It is flown level, so the
+// point checked above Home is at the altitude of the route start. Returns false if the checks are unavailable.
+bool checkHomeLeg(const PathChecker &path_checker, ProjectionReferenceBatch &batch, const Position &route_start,
+		  const Position &home, bool &clear)
 {
-	for (int i = 0; i < provider.missionCount(); ++i) {
-		const mission_item_s *item = provider.missionItem(i);
+	ProjectionReference &reference = batch.items[0];
+	batch.count = 1;
+	batch.safe_point_arrival_height_m = route_start.alt - home.alt;
+	reference.position = home;
+	reference.source_index = 0; // Any index: only the vehicle has none.
+	reference.candidate_buffer.candidates[0].projection = route_start;
+	reference.candidate_buffer.count = 1;
 
-		if (item == nullptr) {
-			return false;
-		}
-
-		if (mission_item_contains_position(*item)) {
-			return isTakeoffCmd(item->nav_cmd) && extractMissionPosition(*item, home_altitude_amsl, position);
-		}
+	if (!path_checker.pruneCandidates(batch)) {
+		return false;
 	}
 
-	return false;
+	clear = reference.candidate_buffer.count == 1;
+	return true;
 }
 
-// Fill the empty plan with the mission takeoff or landing, whichever costs less along the route.
-void selectMissionEndpointFallback(const Provider &provider,
-				   const RtlRouteRequest &request,
-				   const ProjectionContext &projection_context,
-				   RtlRoutePlan &plan,
-				   RoutePath &goal_path)
+// Fill the empty plan with Home or the mission landing, whichever is the shorter flight.
+// Returns kGeofenceUnavailable when the leg to Home cannot be checked.
+FailureReason selectHomeOrMissionLanding(const Provider &provider,
+		const PathChecker *path_checker,
+		const RtlRouteRequest &request,
+		const ProjectionContext &projection_context,
+		ProjectionReferenceBatch &batch,
+		RtlRoutePlan &plan,
+		RoutePath &goal_path)
 {
 	const float home_altitude_amsl = request.home_altitude_amsl;
-	Position takeoff_position{};
+	const Position home{request.home_lat, request.home_lon, home_altitude_amsl};
+	Position route_start{};
+	const mission_item_s *start_item = home.valid() ? provider.missionItem(projection_context.route_start_index) : nullptr;
 
-	// Takeoff carries the climb altitude, so its location is only a usable return goal
-	// when the caller also supplies the home altitude for the destination.
-	if (PX4_ISFINITE(home_altitude_amsl) && findMissionTakeoffPosition(provider, home_altitude_amsl, takeoff_position)) {
-		takeoff_position.alt = home_altitude_amsl;
-		plan.goal_type = GoalType::kMissionTakeoff;
-		plan.goal_position = takeoff_position;
-		goal_path = findShortestPathAlongRoute(0.f, request, projection_context, PathDirectionMode::kForceReverse,
-						       GoalProjectionLocation::kOutsideActiveLoopJump);
+	// Home is reached as RTL_TYPE 2 and 4 reach it: back along the route to its first position item, then level to Home.
+	// Example: a TAKEOFF item 300 m from Home is a waypoint in the air, not the place the vehicle took off from.
+	// The level leg must be above Home. Example: a first waypoint in a valley below Home is no way back to it.
+	if (start_item != nullptr && extractMissionPosition(*start_item, home_altitude_amsl, route_start)
+	    && (route_start.alt > home.alt)) {
+		bool leg_clear = true;
+
+		if (path_checker && !checkHomeLeg(*path_checker, batch, route_start, home, leg_clear)) {
+			return FailureReason::kGeofenceUnavailable;
+		}
+
+		if (leg_clear) {
+			plan.goal_type = GoalType::kHome;
+			plan.goal_position = home;
+			plan.branch_off_position = route_start;
+			plan.branch_off_mission_item_index = projection_context.route_start_index;
+			goal_path = findShortestPathAlongRoute(0.f, request, projection_context, PathDirectionMode::kForceReverse,
+							       GoalProjectionLocation::kOutsideActiveLoopJump);
+			goal_path.total_cost_m += get_distance_to_next_waypoint(route_start.lat, route_start.lon, home.lat, home.lon);
+		}
 	}
 
 	const mission_item_s *land_item = provider.missionItem(projection_context.route_end_index);
@@ -495,14 +513,19 @@ void selectMissionEndpointFallback(const Provider &provider,
 		if (plan.goal_type == GoalType::kNone || path_to_land.total_cost_m <= goal_path.total_cost_m) {
 			plan.goal_type = GoalType::kMissionLand;
 			plan.goal_position = land_position;
+			plan.branch_off_position = {};
+			plan.branch_off_mission_item_index = -1;
 			goal_path = path_to_land;
 		}
 	}
+
+	return FailureReason::kNone;
 }
 
-// Lowest-cost safe point, else the cheaper mission endpoint.
+// Lowest-cost safe point, else Home or the mission landing.
 FailureReason selectBestGoal(const Provider &provider,
 			     const MissionRouteProjection &projection,
+			     const PathChecker *path_checker,
 			     const RtlRouteRequest &request,
 			     const ProjectionContext &projection_context,
 			     ProjectionReferenceBatch &batch,
@@ -516,12 +539,18 @@ FailureReason selectBestGoal(const Provider &provider,
 		return safe_point_status;
 	}
 
-	selectMissionEndpointFallback(provider, request, projection_context, plan, goal_path);
+	const FailureReason fallback_status = selectHomeOrMissionLanding(provider, path_checker, request, projection_context,
+					      batch, plan, goal_path);
+
+	if (fallback_status != FailureReason::kNone) {
+		return fallback_status;
+	}
+
 	return plan.goal_type != GoalType::kNone ? FailureReason::kNone : safe_point_status;
 }
 
-// Landing items, and takeoff items flown in reverse, sit at ground level: keep the vehicle
-// altitude when it is already inside the item's acceptance radius.
+// A landing item, and a TAKEOFF item flown in reverse, end the route: keep the vehicle altitude when it is already
+// inside the item's acceptance radius. Example: Return in a climb stacked above the TAKEOFF item.
 bool canUseCurrentAltitudeForJoinTarget(const RoutePath &path, const Position &vehicle_position,
 					float acceptance_radius_m)
 {
@@ -547,18 +576,17 @@ FailureReason checkDirectPath(const PathChecker &path_checker, const Position &s
 	return clear ? FailureReason::kNone : FailureReason::kNoValidPath;
 }
 
-bool closeToBranchOffSegment(const Position &position,
-			     const RtlRoutePlan &plan,
-			     float acceptance_radius_m,
-			     float altitude_acceptance_radius_m)
+RouteShortcut shortcutOnBranchOffSegment(const RtlRouteRequest &request, const RtlRoutePlan &plan)
 {
+	const Position &position = request.vehicle_position;
 	const Position &branch_off_projection = plan.branch_off_position;
+	const Position approach = plan.finalApproachPosition();
 
 	// Compare the vehicle and branch-off leg in the same local north/east frame.
-	matrix::Vector2f branch_vector{};   // branch-off projection -> goal (safe point)
+	matrix::Vector2f branch_vector{};   // branch-off projection -> goal (safe point or Home)
 	matrix::Vector2f position_vector{}; // branch-off projection -> vehicle position
 	get_vector_to_next_waypoint(branch_off_projection.lat, branch_off_projection.lon,
-				    plan.goal_position.lat, plan.goal_position.lon,
+				    approach.lat, approach.lon,
 				    &branch_vector(0), &branch_vector(1));
 	get_vector_to_next_waypoint(branch_off_projection.lat, branch_off_projection.lon,
 				    position.lat, position.lon,
@@ -571,35 +599,34 @@ bool closeToBranchOffSegment(const Position &position,
 			: 0.f;
 	const float xtrack_m = static_cast<matrix::Vector2f>(position_vector - branch_vector * t).norm();
 
-	if (!PX4_ISFINITE(xtrack_m) || xtrack_m >= acceptance_radius_m) {
-		return false;
+	const float climb_m = approach.alt - position.alt;
+
+	if (!PX4_ISFINITE(xtrack_m) || xtrack_m >= request.acceptance_radius_m || !PX4_ISFINITE(climb_m)) {
+		return RouteShortcut::kNone;
 	}
 
-	// Callers must fly the branch-off leg level at the branch-off altitude. A vehicle at another
-	// altitude must rejoin the route before taking this shortcut.
-	const float alt_error = fabsf(position.alt - branch_off_projection.alt);
-
-	return PX4_ISFINITE(alt_error) && alt_error < altitude_acceptance_radius_m;
+	// Both approaches target the checked leg altitude. planRtlRoute() checks the path from the vehicle to the goal.
+	return requiresInitialClimb(climb_m, request.altitude_acceptance_radius_m)
+	       ? RouteShortcut::kClimbThenDirect : RouteShortcut::kDirectToLegAltitude;
 }
 
-bool canSkipRouteFollowToSelectedGoal(const RtlRouteRequest &request, const RtlRoutePlan &plan,
-				      const RoutePath &goal_path)
+RouteShortcut shortcutToSelectedGoal(const RtlRouteRequest &request, const RtlRoutePlan &plan)
 {
 	const Position &vehicle_position = request.vehicle_position;
 
-	if (plan.goal_type != GoalType::kSafePoint) {
-		return canUseCurrentAltitudeForJoinTarget(goal_path, vehicle_position, request.acceptance_radius_m);
+	if (!plan.branchesOff()) {
+		return plan.use_current_altitude ? RouteShortcut::kDirect : RouteShortcut::kNone;
 	}
 
-	// Safe-point goals only skip when the selected destination or branch-off leg is already close.
+	// Already over a rally point or Home, start the landing sequence from the current altitude.
 	const float dist_to_goal_m = get_distance_to_next_waypoint(vehicle_position.lat, vehicle_position.lon,
 				     plan.goal_position.lat, plan.goal_position.lon);
-	const bool close_to_safe_point_direct = PX4_ISFINITE(dist_to_goal_m)
-						&& dist_to_goal_m < request.direct_goal_acceptance_radius_m;
 
-	return close_to_safe_point_direct
-	       || closeToBranchOffSegment(vehicle_position, plan, request.acceptance_radius_m,
-					  request.altitude_acceptance_radius_m);
+	if (PX4_ISFINITE(dist_to_goal_m) && dist_to_goal_m < request.direct_goal_acceptance_radius_m) {
+		return RouteShortcut::kDirect;
+	}
+
+	return shortcutOnBranchOffSegment(request, plan);
 }
 
 void fillRouteJoinPlan(MissionResumePlan &plan, const MissionResumeRequest &request,
@@ -620,6 +647,17 @@ void fillRouteJoinPlan(MissionResumePlan &plan, const MissionResumeRequest &requ
 	if (plan.use_current_altitude) {
 		plan.join_position.alt = request.vehicle_position.alt;
 	}
+}
+
+// A current-altitude join can skip the branch-in and fly straight to the first item.
+FailureReason checkJoinShortcut(const PathChecker *path_checker, const MissionResumePlan &plan,
+				const Position &vehicle_position, const RoutePath &path)
+{
+	if (path_checker && plan.use_current_altitude) {
+		return checkDirectPath(*path_checker, vehicle_position, path.first_item.position);
+	}
+
+	return FailureReason::kNone;
 }
 
 // First stage of both plans: project the vehicle, resolve the segment's VTOL state and the u-turn costs.
@@ -681,19 +719,13 @@ FailureReason MissionRoutePlanner::planMissionResumeJoin(const MissionResumeRequ
 		return FailureReason::kNoValidPath;
 	}
 
-	// With use_current_altitude, callers may skip the branch-in point and fly level to the first item. Pruning only
-	// checked the segment to the branch-in point, so check this one, up to the item at the landing leg's altitude.
-	if (_path_checker && candidate.use_current_altitude) {
-		const FailureReason join_status = checkDirectPath(*_path_checker, request.vehicle_position,
-						  path.first_item.position);
+	const FailureReason status = checkJoinShortcut(_path_checker, candidate, request.vehicle_position, path);
 
-		if (join_status != FailureReason::kNone) {
-			return join_status;
-		}
+	if (status == FailureReason::kNone) {
+		plan = candidate;
 	}
 
-	plan = candidate;
-	return FailureReason::kNone;
+	return status;
 }
 
 FailureReason MissionRoutePlanner::planRtlRoute(const RtlRouteRequest &request,
@@ -714,51 +746,42 @@ FailureReason MissionRoutePlanner::planRtlRoute(const RtlRouteRequest &request,
 		return projection_status;
 	}
 
-	// Find the lowest-cost safe point, falling back to mission endpoints if none is usable.
+	// Find the lowest-cost safe point, falling back to Home or the mission landing if none is usable.
 	const MissionRouteProjection projection{_provider, _path_checker};
 	RtlRoutePlan candidate{};
 	RoutePath goal_path{};
-	const FailureReason selection_status = selectBestGoal(_provider, projection, request, projection_context,
-					       reference_batch, candidate, goal_path);
+	const FailureReason selection_status = selectBestGoal(_provider, projection, _path_checker, request,
+					       projection_context, reference_batch, candidate, goal_path);
 
 	if (selection_status != FailureReason::kNone) {
 		return selection_status;
 	}
 
-	bool fly_direct_to_goal = canSkipRouteFollowToSelectedGoal(request, candidate, goal_path);
-
-	if (_path_checker && fly_direct_to_goal) {
-		// Pruning checked vehicle-to-branch-in and branch-off-to-safe-point segments, not this one.
-		const FailureReason direct_status = checkDirectPath(*_path_checker, request.vehicle_position,
-						    candidate.goal_position);
-
-		// Near a landing or takeoff endpoint the branch-in point is already reached, so following the
-		// route would skip straight to it too. A blocked safe point shortcut keeps the checked route.
-		if (direct_status == FailureReason::kGeofenceUnavailable
-		    || (direct_status != FailureReason::kNone && candidate.goal_type != GoalType::kSafePoint)) {
-			return direct_status;
-		}
-
-		fly_direct_to_goal = direct_status == FailureReason::kNone;
-	}
-
 	fillRouteJoinPlan(candidate, request, projection_context, goal_path);
-	candidate.fly_direct_to_goal = fly_direct_to_goal;
 
 	if (!candidate.valid()) {
 		return FailureReason::kNoValidPath;
 	}
 
-	// The same hop as in planMissionResumeJoin(). A direct flight to the goal was checked above.
-	if (_path_checker && candidate.use_current_altitude && !candidate.fly_direct_to_goal) {
-		const FailureReason join_status = checkDirectPath(*_path_checker, request.vehicle_position,
-						  goal_path.first_item.position);
+	candidate.shortcut = shortcutToSelectedGoal(request, candidate);
+	FailureReason status = FailureReason::kNone;
 
-		if (join_status != FailureReason::kNone) {
-			return join_status;
+	if (_path_checker && candidate.skipsRoute()) {
+		status = checkDirectPath(*_path_checker, request.vehicle_position, candidate.goal_position);
+
+		// A blocked shortcut to Home or a rally point can still use the route to reach that goal.
+		if (status == FailureReason::kNoValidPath && candidate.branchesOff()) {
+			candidate.shortcut = RouteShortcut::kNone;
 		}
 	}
 
-	plan = candidate;
-	return FailureReason::kNone;
+	if (!candidate.skipsRoute()) {
+		status = checkJoinShortcut(_path_checker, candidate, request.vehicle_position, goal_path);
+	}
+
+	if (status == FailureReason::kNone) {
+		plan = candidate;
+	}
+
+	return status;
 }

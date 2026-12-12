@@ -941,6 +941,7 @@ FailureReason MissionRouteProjection::findProjectionCandidates(const ProjectionS
 	if (any_candidate_found) {
 		distance_summary.current_segment_bounds = current_segment_bounds;
 		distance_summary.route_length = cursor.routeLength();
+		distance_summary.route_start_index = cursor.firstPositionIndex();
 		distance_summary.route_end_index = cursor.nominalPositionIndex();
 		distance_summary.flown_jump_item_index = active_jump.jump_item_index;
 		return FailureReason::kNone;
@@ -1056,6 +1057,7 @@ FailureReason MissionRouteProjection::collectVehicleProjection(const MissionResu
 
 	projection_context.route_projection = candidate_buffer.candidates[branch_in_index];
 	projection_context.route_length = distance_summary.route_length;
+	projection_context.route_start_index = distance_summary.route_start_index;
 	projection_context.route_end_index = distance_summary.route_end_index;
 
 	const FailureReason positions_status = loadSegmentPositions(_provider, request.home_altitude_amsl,

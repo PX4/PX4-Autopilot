@@ -81,20 +81,16 @@ bool checkBatch(Geofence &geofence, PathBatch &batch)
 
 } // namespace
 
-// The vehicle breaches a polygon or circle of the emergency geofence, for example 20 m outside an inclusion polygon.
-// Every way back in crosses that boundary, so segments from the vehicle are accepted without a fence check.
-// Too high, too far from Home or outside the contingency geofence is no recovery: those segments are checked.
-bool GeofencePathChecker::recovering(const Position &vehicle) const
+bool GeofencePathChecker::vehiclePathNeedsCheck(const Position &vehicle, float &margin) const
 {
-	return !_geofence.isInsideHorizontalFences(vehicle.lat, vehicle.lon, vehicle.alt);
-}
+	// A vehicle outside an inclusion area or inside an exclusion area must cross its boundary to recover.
+	if (!_geofence.isInsideHorizontalFences(vehicle.lat, vehicle.lon, vehicle.alt)) {
+		return false;
+	}
 
-// A vehicle that is already outside the contingency geofence cannot keep it: it is closer to the emergency geofence
-// than GF_CONT_H_MARGIN. Its segments are checked against the emergency geofence only.
-// Example: the Return that GF_CONT_ACTION starts there may fly back through the margin, but not across the fence.
-bool GeofencePathChecker::vehicleOutsideContGeofence(const Position &vehicle) const
-{
-	return !_geofence.isInsideContGeofence(vehicle.lat, vehicle.lon);
+	// Inside the emergency fence but already within its contingency margin, the path may use that margin.
+	margin = _geofence.isInsideContGeofence(vehicle.lat, vehicle.lon) ? _geofence.getContGeofencePlanMargin() : 0.f;
+	return true;
 }
 
 bool GeofencePathChecker::pruneCandidates(ProjectionReferenceBatch &batch) const
@@ -119,26 +115,27 @@ bool GeofencePathChecker::pruneCandidates(ProjectionReferenceBatch &batch) const
 			continue;
 		}
 
-		// The reference is the vehicle (no source index) or a safe point.
-		const bool is_vehicle = reference.source_index < 0;
+		float margin{0.f};
 
-		if (is_vehicle) {
+		// The reference is the vehicle (no source index) or a safe point.
+		if (reference.source_index < 0) {
 			// A vehicle in recovery keeps all its candidates unchecked: set bits 0 to count - 1.
-			if (recovering(anchor)) {
+			if (!vehiclePathNeedsCheck(anchor, margin)) {
 				shared_paths.valid_masks[i] = static_cast<uint8_t>((1U << reference.candidate_buffer.count) - 1U);
 				continue;
 			}
 
-		} else if (!_geofence.checkPointAgainstAllGeofences(anchor.lat, anchor.lon, anchor.alt)
-			   || !_geofence.isCloserThanContMaxDistToHome(anchor.lat, anchor.lon)) {
-			// A safe point outside the allowed area keeps no candidates: a segment entirely inside an exclusion
-			// area would cross no boundary. Neither does one closer to GF_MAX_HOR_DIST than the margin.
-			continue;
-		}
+		} else {
+			// The descent must stay inside the altitude band down to touchdown. Its horizontal position
+			// must also be allowed: a segment wholly inside an exclusion area crosses no boundary.
+			if (!_geofence.isWithinAltitudeBand(anchor.alt)
+			    || !_geofence.checkPointAgainstAllGeofences(anchor.lat, anchor.lon, anchor.alt + batch.safe_point_arrival_height_m)
+			    || !_geofence.isCloserThanContMaxDistToHome(anchor.lat, anchor.lon)) {
+				continue;
+			}
 
-		// Segments keep GF_CONT_H_MARGIN from the polygons and circles, like the legs of a mission.
-		const bool emergency_only = is_vehicle && vehicleOutsideContGeofence(anchor);
-		const float margin = emergency_only ? 0.f : _geofence.getContGeofencePlanMargin();
+			margin = _geofence.getContGeofencePlanMargin();
+		}
 
 		for (uint8_t j = 0; j < reference.candidate_buffer.count; ++j) {
 			const Position &projection = reference.candidate_buffer.candidates[j].projection;
@@ -192,14 +189,13 @@ bool GeofencePathChecker::checkPath(const Position &vehicle, const Position &end
 		return true;
 	}
 
-	// The same rules as for one vehicle candidate in pruneCandidates().
-	if (recovering(vehicle)) {
+	float margin{0.f};
+
+	if (!vehiclePathNeedsCheck(vehicle, margin)) {
 		clear = true;
 		return true;
 	}
 
-	const bool emergency_only = vehicleOutsideContGeofence(vehicle);
-	const float margin = emergency_only ? 0.f : _geofence.getContGeofencePlanMargin();
 	const Geofence::PathCheck path{{vehicle.lat, vehicle.lon}, {end.lat, end.lon}, 0.f, margin};
 	return _geofence.checkPathBatch(&path, 1, &clear);
 }
