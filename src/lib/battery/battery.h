@@ -135,8 +135,9 @@ public:
 	uint8_t determineWarning(float state_of_charge);
 	void updateDt(const hrt_abstime &timestamp);
 
-protected:
 	static constexpr float LITHIUM_BATTERY_RECOGNITION_VOLTAGE = 2.1f;
+
+protected:
 
 	struct {
 		param_t v_empty;
