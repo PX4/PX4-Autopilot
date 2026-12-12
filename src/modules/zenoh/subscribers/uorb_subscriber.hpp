@@ -97,6 +97,11 @@ public:
 		if (z_bytes_get_contiguous_view(payload, &view) == Z_OK) {
 			const uint8_t *ptr = z_slice_data(z_loan(view));
 
+			if (!normalize_payload(ptr + 4, len - 4)) {
+				perf_count(_payload_drop_perf);
+				return;
+			}
+
 			dds_istream_t is = {.m_buffer = (unsigned char *)(ptr + 4), .m_size = static_cast<int>(len - 4),
 					    .m_index = 0, .m_xcdr_version = DDSI_RTPS_CDR_ENC_VERSION_1
 					   };
@@ -108,6 +113,11 @@ public:
 			unsigned char reassembled_payload[len];
 			z_bytes_reader_t reader = z_bytes_get_reader(payload);
 			z_bytes_reader_read(&reader, reassembled_payload, len);
+
+			if (!normalize_payload(reassembled_payload + 4, len - 4)) {
+				perf_count(_payload_drop_perf);
+				return;
+			}
 
 			dds_istream_t is = {.m_buffer = &reassembled_payload[4], .m_size = static_cast<int>(len - 4),
 					    .m_index = 0, .m_xcdr_version = DDSI_RTPS_CDR_ENC_VERSION_1
@@ -139,6 +149,20 @@ public:
 	}
 
 protected:
+	// The vendored CDR deserializer's only bounds are asserts, which release
+	// builds compile out (NDEBUG). Upstream therefore requires a normalize
+	// pass before any read to validate that the ops tree fits the payload;
+	// without it a truncated packet is read out of bounds. Returns false for
+	// payloads too short for the topic's ops.
+	bool normalize_payload(const unsigned char *body, size_t len) const
+	{
+		uint32_t off = 0;
+
+		return dds_stream_normalize_data(reinterpret_cast<char *>(const_cast<unsigned char *>(body)),
+						 &off, static_cast<uint32_t>(len), false, DDSI_RTPS_CDR_ENC_VERSION_1,
+						 _cdr_ops) != nullptr;
+	}
+
 	// Default payload-size function -- can specialize in derived class
 	size_t get_payload_size()
 	{

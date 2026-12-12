@@ -51,3 +51,18 @@ if(CONFIG_LIB_CDRSTREAM)
 		       ${CMAKE_CURRENT_LIST_DIR}/cyclonedds/src/ddsrt/src/bswap.c)
 	target_include_directories(cdr PUBLIC ${CMAKE_CURRENT_LIST_DIR})
 endif()
+
+if(TARGET cdr AND BUILD_TESTING)
+	# cdr is built when CONFIG_LIB_CDRSTREAM is enabled (zenoh). Standalone
+	# test for the CDR normalization entry point the zenoh subscriber relies
+	# on: the vendored deserializer's only bounds are asserts, which release
+	# builds compile out, so reads on unvalidated (truncated) payloads run
+	# out of bounds.
+	add_executable(cdrstream_normalize_test
+		tests/CdrstreamNormalizeTest.cpp)
+	target_link_libraries(cdrstream_normalize_test PRIVATE cdr)
+	add_dependencies(test_results cdrstream_normalize_test)
+	add_test(NAME cdrstream_normalize_test
+		 COMMAND cdrstream_normalize_test
+		 WORKING_DIRECTORY ${PX4_BINARY_DIR})
+endif()
