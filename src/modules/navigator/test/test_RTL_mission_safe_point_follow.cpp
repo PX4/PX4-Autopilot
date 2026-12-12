@@ -981,6 +981,7 @@ static const EstimateCase kEstimateCases[] = {
 	// Home 50 m west of the TAKEOFF item: the leg from the item to Home counts too.
 	EstimateCase{"ReverseToHomeBesideTheRoute", 60.f, 10.f, kRouteAlt - 20.f, 1, {}, 5.f, {{0.f, 20.f, 0.f}, {10.f, 0.f, 0.f}, {60.f, 0.f, 0.f}, {50.f, 0.f, 0.f}, {0.f, -30.f, 5.f}, {0.f, -30.f, 0.f}}, 30.f, -50.f},
 	EstimateCase{"MissionLanding", 50.f, 210.f, kRouteAlt, 3, {}, 5.f, {{10.f, 0.f, 0.f}, {50.f, 0.f, 0.f}, {100.f, 0.f, 0.f}, {0.f, -60.f, 0.f}}},
+	EstimateCase{"BelowMissionLanding", 0.f, 105.f, kHomeAlt - 10.f, 4, {}, 0.f, {{5.f, 0.f, 0.f}}},
 	EstimateCase{"DirectToRallyPoint", 101.f, 215.f, kRouteAlt, 3, {rallyPoint(100.f, 230.f)}, 5.f, {{15.03f, 0.f, 0.f}, {0.f, -30.f, 5.f}, {0.f, -30.f, 0.f}}},
 	EstimateCase{"DescendToRallyLeg", 101.f, 215.f, kRouteAlt + 20.f, 3, {rallyPoint(100.f, 230.f)}, 5.f, {{15.03f, -20.f, 0.f}, {0.f, -30.f, 5.f}, {0.f, -30.f, 0.f}}},
 	EstimateCase{"ClimbToRallyLeg", 101.f, 215.f, kRouteAlt, 3, {rallyPoint(100.f, 230.f, kRouteAlt + 20.f)}, 0.f, {{0.f, 50.f, 0.f}, {15.03f, 0.f, 0.f}, {0.f, -30.f, 0.f}}},
@@ -1372,6 +1373,30 @@ INSTANTIATE_TEST_SUITE_P(
 {
 	return std::string(param_info.param.test_name);
 });
+
+TEST_F(RtlRouteTest, RestartDropsThePreviousFollowersPlan)
+{
+	setParam("RTL_TYPE", int32_t{7});
+	moveTo(200.f, 60.f, kRouteAlt);
+	loadRoute(squareMission(), {rallyPoint(100.f, 230.f)}, 2);
+
+	{
+		RTLTestPeer first{&_navigator};
+		first.run(true);
+		ASSERT_EQ(first.rtlTypeForTest(), RTL::RtlType::RTL_MISSION_SAFE_POINT_FOLLOW);
+		ASSERT_TRUE(first.follower().plan().valid());
+		first.run(false);
+	}
+
+	// The new upload has not loaded yet. Return must hold instead of following the previous plan.
+	writeRoute(squareMission(), {}, 2, 32, DM_KEY_WAYPOINTS_OFFBOARD_1);
+	RTLTestPeer restarted{&_navigator};
+	restarted.run(true);
+	ASSERT_EQ(restarted.rtlTypeForTest(), RTL::RtlType::RTL_MISSION_SAFE_POINT_FOLLOW);
+	EXPECT_FALSE(restarted.follower().plan().valid());
+	EXPECT_EQ(FollowerPeer::missionItem(restarted.follower()).nav_cmd, NAV_CMD_LOITER_UNLIMITED);
+	EXPECT_FLOAT_EQ(currentSetpoint().alt, kRouteAlt);
+}
 
 // WHY: without a route Return holds and goes on once one is found. It neither flies direct, nor tells an external mode
 // executor or a ground station that Return or the mission is done.

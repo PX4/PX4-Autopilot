@@ -496,7 +496,7 @@ void RtlMissionSafePointFollow::addRemainingLegsToTimeEstimate()
 	if (_plan.goal_type == mission_route::GoalType::kMissionLand) {
 		// The move above the mission landing at the current altitude, then the descent.
 		add_leg(item.lat, item.lon, alt);
-		add_leg(item.lat, item.lon, get_absolute_altitude_for_item(item));
+		add_leg(item.lat, item.lon, math::min(get_absolute_altitude_for_item(item), alt));
 		return;
 	}
 
