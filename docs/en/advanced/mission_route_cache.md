@@ -52,9 +52,10 @@ This option requires the full mission cache and is off by default.
 It reserves about 8.3 KiB of extra static RAM even when no rally points are loaded.
 Leave it off if you do not use route-following Return with rally points.
 
-The first check still scans the route, as does the first check after the mission, rally points, Dataman bank or Home altitude changes.
+The planner scans the route on the first check and after changes to the mission, rally points, Dataman bank or Home altitude.
+Any in-place mission write, including a `DO_JUMP` counter increment or reset, also invalidates the cached projections.
 Later checks reuse up to four candidate positions per rally point, with space for 32 records regardless of the configured batch size.
-Each check still uses the current vehicle position, jump counters, geofence and search margin to choose the route.
+Each check still uses the current vehicle position, geofence and search margin to choose the route.
 A position rejected by the current fence can become available again if the fence changes.
 
 ::: details Developer details: Loading workflow

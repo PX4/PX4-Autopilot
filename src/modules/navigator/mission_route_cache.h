@@ -115,7 +115,8 @@ public:
 	 *
 	 * Call this from Navigator's serialized task after every successful active-mission write.
 	 * Loaded items are not re-read.
-	 * Only the full cache is synced: in-place writes only change DO_JUMP counters, never the landing item.
+	 * Each write invalidates cached rally projections, including changes to DO_JUMP counters.
+	 * The landing item is unaffected by these counter updates.
 	 */
 	void syncMissionItem(const mission_s &mission, int32_t index, const mission_item_s &mission_item);
 

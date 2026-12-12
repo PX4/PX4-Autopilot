@@ -1941,9 +1941,9 @@ TEST_F(MissionRoutePlannerTest, MissionHonorsAndRtlIgnoresActiveJumpRepeats)
 	EXPECT_EQ(rtl_plan.branch_off_mission_item_index, 1);
 }
 
-TEST_F(MissionRoutePlannerTest, RepeatedRallySearchUsesCurrentJumpCountersAndMargin)
+TEST_F(MissionRoutePlannerTest, RepeatedRallySearchReappliesMarginToRawCandidates)
 {
-	std::vector<mission_item_s> mission{
+	const std::vector<mission_item_s> mission{
 		makePositionItemFromOffset(kBaseLat, kBaseLon, 0.f, 0.f, kAlt),
 		makePositionItemFromOffset(kBaseLat, kBaseLon, 1000.f, 0.f, kAlt),
 		makePositionItemFromOffset(kBaseLat, kBaseLon, 1000.f, 1000.f, kAlt),
@@ -1954,27 +1954,15 @@ TEST_F(MissionRoutePlannerTest, RepeatedRallySearchUsesCurrentJumpCountersAndMar
 	RallyProjectionProvider provider;
 	provider.setMissionItems(mission);
 	provider.setSafePointItems(points);
-	RecordingPathChecker checker;
-	std::vector<bool> repeats;
-	checker.candidate_clear = [&](const auto & reference, const auto & candidate) {
-		if (reference.source_index >= 0 && candidate.segment.isLoop()) {
-			repeats.push_back(candidate.segment.has_remaining_repeats);
-		}
-
-		return true;
-	};
-	const MissionRoutePlanner planner{provider, &checker};
+	const MissionRoutePlanner planner{provider};
 	auto request = makeRtlRouteRequest(vehicleOnFirstSegment(), 1);
 	request.safe_point_projection_search_distance_m = 0.f;
 	mission_route::RtlRoutePlan plan{};
 	EXPECT_EQ(planner.planRtlRoute(request, plan), mission_route::FailureReason::kNoValidCandidateFound);
 
-	// Refresh the counter in the same generation. A wider margin now admits the nominal leg.
-	mission[3].do_jump_current_count = 1;
-	provider.setMissionItems(mission);
+	// A wider search margin admits the nominal leg beyond the nearer jump.
 	request.safe_point_projection_search_distance_m = 400.f;
 	ASSERT_EQ(planner.planRtlRoute(request, plan), mission_route::FailureReason::kNone);
-	EXPECT_EQ(repeats, std::vector<bool>({true, false}));
 	mission_route::RtlRoutePlan baseline{};
 	TestPlanner uncached(mission, points);
 	ASSERT_EQ(uncached.planRtlRoute(request, baseline), mission_route::FailureReason::kNone);

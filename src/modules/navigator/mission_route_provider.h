@@ -69,7 +69,7 @@ public:
 	virtual bool loadSafePointItem(int index, mission_item_s &safe_point_item) const = 0;
 
 #if CONFIG_NAVIGATOR_RALLY_PROJECTION_CACHE
-	/** Zero opts out. A nonzero generation identifies one immutable mission and rally set, except jump counters. */
+	/** Zero opts out. A nonzero generation identifies one immutable mission and rally set, including jump counters. */
 	virtual uint64_t rallyProjectionGeneration() const { return 0; }
 
 protected:

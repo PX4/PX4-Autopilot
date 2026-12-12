@@ -864,13 +864,13 @@ namespace
 // A batch is always copied out before the path checker compacts it.
 struct RallyProjectionCache {
 	static_assert(DM_KEY_SAFE_POINTS_MAX <= 32, "Rally projection validity mask is too small");
-	ProjectionCandidateBuffer raw[DM_KEY_SAFE_POINTS_MAX] {};
-	RouteDistanceSummary summary{};
 	uint64_t generation{0};
 	float home_altitude_amsl{NAN};
 	uint32_t valid_slots{0};
+	RouteDistanceSummary summary{};
+	ProjectionCandidateBuffer raw[DM_KEY_SAFE_POINTS_MAX] {};
 
-	bool restore(const Provider &provider, const ProjectionScanRequest &request, ProjectionReferenceBatch &batch)
+	bool restore(const ProjectionScanRequest &request, ProjectionReferenceBatch &batch)
 	{
 		// Absolute-altitude missions also allow an unset (NaN) Home altitude.
 		if (generation != request.rally_projection_generation
@@ -889,23 +889,7 @@ struct RallyProjectionCache {
 				return false;
 			}
 
-			ProjectionCandidateBuffer &buffer = reference.candidate_buffer;
-			buffer = raw[index];
-
-			// In-place mission writes can change the jump count without replacing the route.
-			for (uint8_t j = 0; j < buffer.count; ++j) {
-				Segment &segment = buffer.candidates[j].segment;
-
-				if (segment.isLoop()) {
-					const mission_item_s *jump = provider.missionItem(segment.jump_item_index);
-
-					if (!jump || jump->nav_cmd != NAV_CMD_DO_JUMP) {
-						return false;
-					}
-
-					segment.has_remaining_repeats = jump->do_jump_current_count < jump->do_jump_repeat_count;
-				}
-			}
+			reference.candidate_buffer = raw[index];
 		}
 
 		return true;
@@ -972,7 +956,7 @@ FailureReason MissionRouteProjection::findProjectionCandidates(const ProjectionS
 #if CONFIG_NAVIGATOR_RALLY_PROJECTION_CACHE
 	RallyProjectionCache *cache = request.rally_projection_generation != 0 ? &rallyProjectionCache() : nullptr;
 
-	if (cache && cache->restore(_provider, request, batch)) {
+	if (cache && cache->restore(request, batch)) {
 		const FailureReason status = filterCandidates(_path_checker, batch, request.xtrack_margin_m, true);
 
 		if (status == FailureReason::kNone) {

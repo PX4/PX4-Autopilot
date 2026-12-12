@@ -205,13 +205,19 @@ TEST_F(MissionRouteCacheTest, RallyProjectionGenerationTracksLoadedSourcesAndBan
 	auto jump = items[2];
 	jump.do_jump_current_count = 1;
 	_cache.syncMissionItem(mission, 2, jump);
+	EXPECT_NE(_cache.rallyProjectionGeneration(), initial);
+	_cache.update(mission);
+	const uint64_t after_jump = _cache.rallyProjectionGeneration();
+	EXPECT_NE(after_jump, 0u);
+	EXPECT_NE(after_jump, initial);
+
 	++mission.geofence_id;
 	_cache.update(mission);
-	EXPECT_EQ(_cache.rallyProjectionGeneration(), initial);
+	EXPECT_EQ(_cache.rallyProjectionGeneration(), after_jump);
 
 	++mission.mission_id;
 	const uint64_t replaced_mission = reload();
-	EXPECT_NE(replaced_mission, initial);
+	EXPECT_NE(replaced_mission, after_jump);
 	mission.mission_dataman_id = DM_KEY_WAYPOINTS_OFFBOARD_1;
 	writeMissionItems(items, DM_KEY_WAYPOINTS_OFFBOARD_1);
 	const uint64_t mission_bank = reload();
