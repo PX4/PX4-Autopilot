@@ -533,10 +533,19 @@ TEST_P(RtlRouteStepTest, FliesTheStepsToTheGoal)
 	// WHEN: Return starts and the vehicle reaches each step
 	start(follower, mission);
 	int32_t reported = _navigator.get_mission_result()->seq_reached;
+	uORB::SubscriptionData<mission_s> mission_sub{ORB_ID(mission)};
 
 	for (size_t i = 0; i < c.steps.size(); ++i) {
 		const ExpectedStep &expected = c.steps[i];
 		SCOPED_TRACE(::testing::Message() << "step " << i << ": " << stepName(expected.step));
+
+		// Walking the remaining route twice must leave the active item, lookahead and reported progress alone.
+		(void)mission_sub.update();
+		const rtl_time_estimate_s remaining = follower.calc_rtl_time_estimate();
+		ASSERT_TRUE(remaining.valid);
+		EXPECT_FLOAT_EQ(follower.calc_rtl_time_estimate().time_estimate, remaining.time_estimate);
+		EXPECT_FALSE(mission_sub.update());
+		EXPECT_EQ(_navigator.get_mission_result()->seq_reached, reported);
 
 		// THEN: it flies the step, and reports the uploaded item reached only where one was reached
 		expectStep(expected, follower, c.land_delay);
@@ -863,7 +872,8 @@ TEST_F(RtlRouteTest, RouteSkipsLoopsWithoutCountingThem)
 	reachStep(follower);
 	ASSERT_EQ(FollowerPeer::index(follower), 2);
 
-	// WHEN: the vehicle reaches the last item of the loop
+	// WHEN: the estimate traverses the loop and the vehicle reaches its last item
+	ASSERT_TRUE(follower.calc_rtl_time_estimate().valid);
 	reachStep(follower);
 
 	// THEN: it flies to the item after the jump, without counting a repeat
@@ -968,6 +978,12 @@ TEST_P(RtlRouteEstimateTest, EstimatesThePlannedReturn)
 
 	ASSERT_TRUE(estimate.valid);
 	EXPECT_NEAR(estimate.time_estimate, expectedTime(c.legs), 0.1f);
+
+	// Starting the follower at the same position leaves exactly the planned legs to fly.
+	follower.run(true);
+	const rtl_time_estimate_s active = follower.calc_rtl_time_estimate();
+	ASSERT_TRUE(active.valid);
+	EXPECT_NEAR(active.time_estimate, estimate.time_estimate, 0.1f);
 }
 
 // The plans of the step table, with the legs flown from the vehicle: {horizontal, vertical, wait}.
@@ -1183,6 +1199,27 @@ TEST_F(RtlRouteTest, EstimateWalksFromTheCurrentRouteItem)
 
 	const float remaining_s = expectedTime({{100.f, 0.f, 0.f}, {100.f, 0.f, 0.f}, {30.f, 0.f, 0.f}, {0.f, -60.f, 0.f}});
 	EXPECT_NEAR(follower.calc_rtl_time_estimate().time_estimate, remaining_s, 0.1f);
+}
+
+TEST_F(RtlRouteTest, MissingLandingInvalidatesTheEntireEstimate)
+{
+	RtlMissionSafePointFollow follower{&_navigator};
+	moveTo(50.f, 210.f, kRouteAlt);
+	const auto items = squareMission();
+	const mission_s mission = loadRoute(items, {}, 3);
+	start(follower, mission);
+	ASSERT_EQ(follower.plan().goal_type, mission_route::GoalType::kMissionLand);
+	const rtl_time_estimate_s estimate = follower.calc_rtl_time_estimate();
+	ASSERT_TRUE(estimate.valid);
+
+	// Force an inconsistent cache. The walk reaches the end after counting the join and the waypoints.
+	MissionRouteCache &cache = _navigator.get_mission_route_cache();
+	cache.syncMissionItem(mission, mission.land_index, items[3]);
+	EXPECT_FALSE(follower.calc_rtl_time_estimate().valid);
+	expectStep({Step::Join, 50.f, 200.f, kRouteAlt, 3, false}, follower);
+
+	cache.syncMissionItem(mission, mission.land_index, items.back());
+	EXPECT_FLOAT_EQ(follower.calc_rtl_time_estimate().time_estimate, estimate.time_estimate);
 }
 
 TEST_F(RtlRouteTest, EstimateApproachesLoiterBeforeChangingAltitude)

@@ -102,26 +102,33 @@ private:
 	/** Read the planned mission from the route cache. Once it is replaced, its items no longer load. */
 	bool loadMissionItemFromCache(int32_t index, mission_item_s &mission_item) override;
 
-	/**
-	 * The route item where the goal steps start: the branch-off item, the landing item, or any item when a
-	 * shortcut skips the route.
-	 */
-	bool isGoal(int32_t index, const mission_item_s &mission_item) const;
+	/** A virtual leg leaves the mission index unchanged. Only a route leg advances to another position item. */
+	enum class Leg : uint8_t { Climb, Join, Route, BranchOff, Approach, Wait, Descent };
+
+	struct RouteCursor {
+		int32_t index;
+		Leg leg;
+	};
+
+	RouteCursor firstCursor() const;
+
+	/** Decode the work item alone. On reload the old command has already been replaced by the uploaded item. */
+	RouteCursor workItemCursor() const;
+
+	/** Resolve the next leg once its mission item has been loaded. */
+	Leg nextLeg(const RouteCursor &cursor, const mission_item_s &item) const;
+	mission_route::Position legTarget(Leg leg, const mission_item_s &item, float entry_alt) const;
+
+	/** Advance a private copy for lookahead or estimation, without publishing mission progress. */
+	bool advanceCursor(RouteCursor &cursor, mission_item_s &item);
 
 	/** The next position item in the direction of the plan, DO_JUMP items ignored. */
 	bool findAdjacentRouteIndex(int32_t from_index, int32_t &adjacent_index);
 
-	/** The route item after the current one, or the branch-off point in place of its item. */
-	bool loadNextRouteItem(mission_item_s &mission_item);
+	/** MissionBase controls the landing approach, alignment and descent. Only rally points and Home can add a wait. */
+	void handleGoal(Leg leg, WorkItemType &new_work_item_type, mission_item_s next_mission_items[], size_t &num_found_items);
 
-	/** Set the lookahead to the route waypoint or the level approach that Return will actually fly. */
-	void prepareRouteLookahead(int32_t index, mission_item_s &item) const;
-
-	/** A climb in place before flying to the branch-in waypoint or directly to a rally point or Home. */
-	void handleInitialClimb(WorkItemType &new_work_item_type, mission_item_s next_mission_items[], size_t &num_found_items);
-
-	/** The steps at the goal: the branch-off point, the move above the goal, RTL_LAND_DELAY and the landing. */
-	void handleGoal(WorkItemType &new_work_item_type, mission_item_s next_mission_items[], size_t &num_found_items);
+	bool waitsAtGoal() const;
 
 	/** The landing at a rally point or at Home. */
 	void setGoalLandItem(mission_item_s &mission_item) const;
