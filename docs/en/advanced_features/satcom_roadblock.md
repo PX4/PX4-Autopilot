@@ -51,28 +51,17 @@ The module can either use the internal antenna or an external one connected to t
 To [switch between the two antennas modes](https://docs.groundcontrol.com/iot/rockblock/user-manual/9603-atenna-mode) the position of a small RF link cable needs to changed.
 If an external antenna is used always make sure that the antenna is connected to the module before powering it up to avoid damage to the module.
 
-The default baud rate of the module is 19200. However, the PX4 _iridiumsbd_ driver requires a baud rate of 115200 so it needs to be changed using the [AT commands](https://docs.groundcontrol.com/iot/rockblock/user-manual/at-commands).
-
-1. Connect to the module with using a 19200/8-N-1 setting and check if the communication is working using the command: `AT`.
-   The response should be: `OK`.
-2. Change the baud rate:
-
-   ```sh
-   AT+IPR=9
-   ```
-
-3. Reconnect to the model now with a 115200/8-N-1 setting and save the configuration using:
-
-   ```sh
-   AT&W0
-   ```
-
-The module is now ready to be used with PX4.
+The default baud rate of the module is 19200.
+The [RockBlock AT command reference](https://docs.groundcontrol.com/iot/rockblock/user-manual/at-commands) says to keep this default.
 
 ### Software
 
 [Configure the serial port](../peripherals/serial_configuration.md) on which the RockBlock module will run using [ISBD_CONFIG](../advanced_config/parameter_reference.md#ISBD_CONFIG).
-There is no need to set the baud rate for the port, as this is configured by the driver.
+
+Set [ISBD_BAUD](../advanced_config/parameter_reference.md#ISBD_BAUD) to the baud rate of the module.
+For a module with its default settings this is 19200.
+The parameter defaults to 115200 because older PX4 versions required the module to be changed to this rate.
+The driver sets the port to this rate, so there is no need to set the baud rate of the port.
 
 ::: info
 If the configuration parameter is not available in _QGroundControl_ then you may need to [add the driver to the firmware](../peripherals/serial_configuration.md#parameter_not_in_firmware):
@@ -259,7 +248,8 @@ If in the terminal where the `udp2rabbit.py` script is running within a couple o
 - The IridiumSBD driver does not start:
   - Reboot the vehicle.
     If that helps increase the sleep time in the `extras.txt` before the driver is started.
-    If that does not help make sure that the Pixhawk and the module have the same ground level. Confirm also that the baudrate of the module is set to 115200.
+    If that does not help make sure that the Pixhawk and the module have the same ground level.
+    Confirm also that [ISBD_BAUD](../advanced_config/parameter_reference.md#ISBD_BAUD) matches the baud rate of the module.
 
 - A first message is received on the ground but as soon as the vehicle is flying no message can be transmitted or the latency is significantly larger (in the order of minutes)
   - Check the signal quality after the flight.
