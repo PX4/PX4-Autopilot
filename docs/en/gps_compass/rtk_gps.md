@@ -235,6 +235,8 @@ To ensure MAVLink2 is used:
 You may also need to tune some parameters as the default parameters are tuned assuming a GPS accuracy in the order of meters, not centimeters.
 For example, you can decrease [EKF2_GPS_V_NOISE](../advanced_config/parameter_reference.md#EKF2_GPS_V_NOISE) and [EKF2_GPS_P_NOISE](../advanced_config/parameter_reference.md#EKF2_GPS_P_NOISE) to 0.2.
 
+To stop the vehicle moving when the RTK solution steps, see [GNSS Position Step Compensation](../advanced_config/tuning_the_ecl_ekf.md#gnss-position-step-compensation).
+
 #### Dual Receivers
 
 A second GPS receiver can be used as a backup (either RTK or non RTK).

@@ -530,3 +530,690 @@ TEST_F(EkfGpsTest, velocityAtLimitIsNotSkipped)
 	EXPECT_TRUE(_ekf_wrapper.isIntendingGpsFusion());
 	EXPECT_GT(_ekf->aid_src_gnss_vel().time_last_fuse, time_last_vel_fuse);
 }
+
+class EkfGnssStepTest : public EkfGpsTest
+{
+public:
+	// Fly with a tightly tuned RTK fixed solution, the regime in which an ambiguity resolution step
+	// falls outside the innovation gate
+	void flyWithRtkFixed(bool compensate_steps)
+	{
+		parameters *params = _ekf->getParamHandle();
+		params->ekf2_gps_stp_en = compensate_steps ? 1 : 0;
+		params->ekf2_gps_p_noise = 0.02f;
+
+		_sensor_simulator._gps.setFixType(6);
+		gnssSample gps_data = _sensor_simulator._gps.getData();
+		gps_data.hacc = 0.02f;
+		gps_data.vacc = 0.03f;
+		gps_data.sacc = 0.05f;
+		_sensor_simulator._gps.setData(gps_data);
+
+		_ekf->set_in_air_status(true);
+		_ekf->set_vehicle_at_rest(false);
+		_sensor_simulator.runSeconds(5);
+	}
+
+	// An RTK fixed to float transition that steps the reported position
+	void degradeToRtkFloatWithStep(const Vector2f &step_ne)
+	{
+		_sensor_simulator._gps.setFixType(5);
+		_sensor_simulator._gps.stepHorizontalPositionByMeters(step_ne);
+		_sensor_simulator.runSeconds(1);
+	}
+
+	void useGnssHeight()
+	{
+		_ekf_wrapper.setGpsHeightRef();
+		_ekf_wrapper.enableGpsHeightFusion();
+	}
+};
+
+TEST_F(EkfGnssStepTest, disabledByDefault)
+{
+	// GIVEN: an airborne vehicle fusing an RTK fixed solution with the compensation disabled
+	flyWithRtkFixed(false);
+
+	// WHEN: the reported position steps
+	_sensor_simulator._gps.stepHorizontalPositionByMeters(Vector2f(0.6f, 0.f));
+	_sensor_simulator.runSeconds(1);
+
+	// THEN: no offset is latched and the sample is rejected as before
+	EXPECT_FLOAT_EQ(_ekf->gnssPosOffset()(0), 0.f);
+	EXPECT_TRUE(_ekf->aid_src_gnss_pos().innovation_rejected);
+}
+
+TEST_F(EkfGnssStepTest, stepWithoutFixTypeChangeIsCompensated)
+{
+	// GIVEN: an airborne vehicle with step compensation enabled
+	flyWithRtkFixed(true);
+	const Vector3f position_before = _ekf->getPosition();
+	ResetLoggingChecker reset_logging_checker(_ekf);
+	reset_logging_checker.capturePreResetState();
+
+	// WHEN: the reported position steps without the fix type changing
+	const float step_m = 0.6f;
+	_sensor_simulator._gps.stepHorizontalPositionByMeters(Vector2f(step_m, 0.f));
+	_sensor_simulator.runSeconds(1);
+
+	// THEN: the Doppler velocity disagreement identifies the step and it is latched as an offset
+	EXPECT_NEAR(_ekf->gnssPosOffset()(0), step_m, 0.1f);
+	EXPECT_FALSE(_ekf->aid_src_gnss_pos().innovation_rejected);
+
+	// AND: the estimated position does not follow the step, without needing a reset
+	EXPECT_NEAR(_ekf->getPosition()(0), position_before(0), 0.1f);
+	reset_logging_checker.capturePostResetState();
+	EXPECT_TRUE(reset_logging_checker.isHorizontalPositionResetCounterIncreasedBy(0));
+
+	// AND: the GNSS keeps aiding afterwards
+	_sensor_simulator.runSeconds(10);
+	EXPECT_TRUE(_ekf_wrapper.isIntendingGpsFusion());
+	EXPECT_NEAR(_ekf->getPosition()(0), position_before(0), 0.1f);
+}
+
+TEST_F(EkfGnssStepTest, heightStepIsCompensated)
+{
+	// GIVEN: an airborne vehicle also fusing the RTK fixed height
+	useGnssHeight();
+	flyWithRtkFixed(true);
+	EXPECT_TRUE(_ekf_wrapper.isIntendingGpsHeightFusion());
+	const float altitude_before = _ekf->getPosition()(2);
+
+	// WHEN: the reported altitude steps
+	const float step_m = 1.f;
+	_sensor_simulator._gps.stepHeightByMeters(step_m);
+	_sensor_simulator.runSeconds(1);
+
+	// THEN: the step is latched as a height offset and the estimated height does not follow it
+	EXPECT_NEAR(_ekf->gnssHgtOffset(), step_m, 0.2f);
+	EXPECT_FALSE(_ekf->aid_src_gnss_hgt().innovation_rejected);
+	EXPECT_NEAR(_ekf->getPosition()(2), altitude_before, 0.2f);
+}
+
+TEST_F(EkfGnssStepTest, stepOntoAFixFromALooseSolutionIsCompensated)
+{
+	// GIVEN: an airborne vehicle with step compensation on an RTK float solution
+	flyWithRtkFixed(true);
+	_sensor_simulator._gps.setFixType(5);
+	gnssSample gps_data = _sensor_simulator._gps.getData();
+	gps_data.hacc = 0.3f;
+	_sensor_simulator._gps.setData(gps_data);
+	_sensor_simulator.runSeconds(2);
+	const Vector3f position_before = _ekf->getPosition();
+
+	// WHEN: the solution fixes and steps, while the previous sample still reports the float accuracy
+	_sensor_simulator._gps.setFixType(6);
+	gps_data = _sensor_simulator._gps.getData();
+	gps_data.hacc = 0.02f;
+	_sensor_simulator._gps.setData(gps_data);
+	_sensor_simulator._gps.stepHorizontalPositionByMeters(Vector2f(0.6f, 0.f));
+	_sensor_simulator.runSeconds(1);
+
+	// THEN: the step is compensated, the reported accuracy does not describe the change from one
+	// sample to the next
+	EXPECT_NEAR(_ekf->gnssPosOffset()(0), 0.6f, 0.1f);
+	EXPECT_NEAR(_ekf->getPosition()(0), position_before(0), 0.1f);
+}
+
+TEST_F(EkfGnssStepTest, heightOffsetIsKeptOverAShortGnssGap)
+{
+	// GIVEN: an airborne vehicle using the GNSS height that holds a height offset
+	useGnssHeight();
+	flyWithRtkFixed(true);
+	_sensor_simulator._gps.stepHeightByMeters(1.f);
+	_sensor_simulator.runSeconds(1);
+	EXPECT_NEAR(_ekf->gnssHgtOffset(), 1.f, 0.1f);
+	const float altitude_before = _ekf->getPosition()(2);
+
+	// WHEN: the GNSS data stops for long enough to stop the height fusion, but not the GNSS fusion
+	_sensor_simulator.stopGps();
+	_sensor_simulator.runSeconds(2);
+	EXPECT_FALSE(_ekf_wrapper.isIntendingGpsHeightFusion());
+	_sensor_simulator.startGps();
+	_sensor_simulator.runSeconds(2);
+
+	// THEN: the height fusion restarts with the offset instead of resetting onto the stepped height
+	EXPECT_TRUE(_ekf_wrapper.isIntendingGpsHeightFusion());
+	EXPECT_NEAR(_ekf->gnssHgtOffset(), 1.f, 0.1f);
+	EXPECT_NEAR(_ekf->getPosition()(2), altitude_before, 0.2f);
+}
+
+TEST_F(EkfGnssStepTest, motionTheVelocityExplainsIsNotAStep)
+{
+	// GIVEN: an airborne vehicle with step compensation enabled
+	flyWithRtkFixed(true);
+
+	// WHEN: the vehicle accelerates and the reported position moves at a rate the reported velocity
+	// accounts for
+	for (float speed = 0.5f; speed <= 3.f; speed += 0.5f) {
+		const Vector3f velocity(speed, 0.f, 0.f);
+		_sensor_simulator._gps.setVelocity(velocity);
+		_sensor_simulator._gps.setPositionRateNED(velocity);
+		_sensor_simulator.runSeconds(0.4f);
+	}
+
+	_sensor_simulator.runSeconds(5);
+
+	// THEN: real motion is not mistaken for a solution step
+	EXPECT_FLOAT_EQ(_ekf->gnssPosOffset()(0), 0.f);
+	EXPECT_FLOAT_EQ(_ekf->gnssHgtOffset(), 0.f);
+}
+
+TEST_F(EkfGnssStepTest, aStepOntoABetterFixAccumulatesIntoTheOffset)
+{
+	// GIVEN: an airborne vehicle holding an offset
+	flyWithRtkFixed(true);
+	degradeToRtkFloatWithStep(Vector2f(0.6f, 0.f));
+	const Vector3f position_before = _ekf->getPosition();
+
+	// WHEN: the fix type improves again, with another step
+	_sensor_simulator._gps.setFixType(6);
+	_sensor_simulator._gps.stepHorizontalPositionByMeters(Vector2f(-0.4f, 0.f));
+	_sensor_simulator.runSeconds(1);
+
+	// THEN: the steps accumulate into the offset and the estimate stays put
+	EXPECT_NEAR(_ekf->gnssPosOffset()(0), 0.2f, 0.1f);
+	EXPECT_NEAR(_ekf->getPosition()(0), position_before(0), 0.1f);
+}
+
+TEST_F(EkfGnssStepTest, accumulatedOffsetIsLimited)
+{
+	// GIVEN: an airborne vehicle that has already stepped most of the way to the offset limit
+	flyWithRtkFixed(true);
+	_sensor_simulator._gps.stepHorizontalPositionByMeters(Vector2f(4.f, 0.f));
+	_sensor_simulator.runSeconds(1);
+	EXPECT_NEAR(_ekf->gnssPosOffset()(0), 4.f, 0.1f);
+
+	// WHEN: another step would take the accumulated offset past EKF2_GPS_OFF_MAX
+	_sensor_simulator._gps.stepHorizontalPositionByMeters(Vector2f(2.f, 0.f));
+	_sensor_simulator.runSeconds(1);
+
+	// THEN: it is treated as a fault and left to the normal innovation gate
+	EXPECT_NEAR(_ekf->gnssPosOffset()(0), 4.f, 0.1f);
+	EXPECT_TRUE(_ekf->aid_src_gnss_pos().innovation_rejected);
+}
+
+TEST_F(EkfGnssStepTest, aReceiverThatKeepsSteppingStillReachesTheAidingTimeout)
+{
+	// GIVEN: an airborne vehicle with step compensation enabled
+	flyWithRtkFixed(true);
+	ResetLoggingChecker reset_logging_checker(_ekf);
+	reset_logging_checker.capturePreResetState();
+
+	// WHEN: the receiver walks away in repeated steps, past the offset limit
+	for (int i = 0; i < 8; i++) {
+		_sensor_simulator._gps.stepHorizontalPositionByMeters(Vector2f(1.f, 0.f));
+		_sensor_simulator.runSeconds(1);
+	}
+
+	// THEN: compensation stops at the limit rather than following the receiver indefinitely
+	EXPECT_LE(_ekf->gnssPosOffset().norm(), 5.f);
+
+	// AND: the existing aiding timeout and reset still recover, this feature only ever defers to it
+	_sensor_simulator.runSeconds(20);
+	reset_logging_checker.capturePostResetState();
+	EXPECT_TRUE(reset_logging_checker.isHorizontalPositionResetCounterIncreasedBy(1));
+}
+
+TEST_F(EkfGnssStepTest, receiverChangeIsNotAStep)
+{
+	// GIVEN: an airborne vehicle with step compensation enabled
+	flyWithRtkFixed(true);
+	ResetLoggingChecker reset_logging_checker(_ekf);
+	reset_logging_checker.capturePreResetState();
+
+	// WHEN: another receiver is selected, which reports an offset position
+	gnssSample gps_data = _sensor_simulator._gps.getData();
+	gps_data.selection_count++;
+	_sensor_simulator._gps.setData(gps_data);
+	_sensor_simulator._gps.stepHorizontalPositionByMeters(Vector2f(0.6f, 0.f));
+	_sensor_simulator.runSeconds(1);
+
+	// THEN: the position control's receiver change reset handles it, nothing is latched as a step
+	EXPECT_FLOAT_EQ(_ekf->gnssPosOffset()(0), 0.f);
+	reset_logging_checker.capturePostResetState();
+	EXPECT_TRUE(reset_logging_checker.isHorizontalPositionResetCounterIncreasedBy(1));
+}
+
+TEST_F(EkfGnssStepTest, receiverChangeClearsTheOffset)
+{
+	// GIVEN: an airborne vehicle holding an offset
+	flyWithRtkFixed(true);
+	degradeToRtkFloatWithStep(Vector2f(0.6f, 0.f));
+	EXPECT_GT(fabsf(_ekf->gnssPosOffset()(0)), 0.f);
+
+	// WHEN: another receiver is selected
+	gnssSample gps_data = _sensor_simulator._gps.getData();
+	gps_data.selection_count++;
+	_sensor_simulator._gps.setData(gps_data);
+	_sensor_simulator.runSeconds(1);
+
+	// THEN: the offset, referenced to the previous receiver's solution, is dropped
+	EXPECT_FLOAT_EQ(_ekf->gnssPosOffset()(0), 0.f);
+	EXPECT_FALSE(_ekf->aid_src_gnss_pos().innovation_rejected);
+}
+
+TEST_F(EkfGnssStepTest, offsetIsClearedWhenGnssFusionStops)
+{
+	// GIVEN: an airborne vehicle holding an offset
+	flyWithRtkFixed(true);
+	degradeToRtkFloatWithStep(Vector2f(0.6f, 0.f));
+	EXPECT_GT(fabsf(_ekf->gnssPosOffset()(0)), 0.f);
+
+	// WHEN: the GNSS stops being used
+	_sensor_simulator.stopGps();
+	_sensor_simulator.runSeconds(12);
+	EXPECT_FALSE(_ekf_wrapper.isIntendingGpsFusion());
+
+	// THEN: a new acquisition must not inherit an offset referenced to the previous one
+	EXPECT_FLOAT_EQ(_ekf->gnssPosOffset()(0), 0.f);
+}
+
+TEST_F(EkfGnssStepTest, offsetIsClearedOnTheGround)
+{
+	// GIVEN: an airborne vehicle holding an offset
+	flyWithRtkFixed(true);
+	degradeToRtkFloatWithStep(Vector2f(0.6f, 0.f));
+	EXPECT_GT(fabsf(_ekf->gnssPosOffset()(0)), 0.f);
+
+	// WHEN: it lands
+	_ekf->set_in_air_status(false);
+	_sensor_simulator.runSeconds(1);
+
+	// THEN: the raw solution is used again, so that the next takeoff starts uncompensated
+	EXPECT_FLOAT_EQ(_ekf->gnssPosOffset()(0), 0.f);
+}
+
+TEST_F(EkfGnssStepTest, offsetIsHeldForTheRestOfTheFlight)
+{
+	// GIVEN: an airborne vehicle holding an offset
+	flyWithRtkFixed(true);
+	degradeToRtkFloatWithStep(Vector2f(0.6f, 0.f));
+	const float offset_latched = _ekf->gnssPosOffset()(0);
+	EXPECT_GT(fabsf(offset_latched), 0.f);
+
+	// THEN: nothing drops it while the vehicle stays airborne. An offset that expires on a timer would
+	// re-introduce the step it was latched to prevent, at a time unrelated to the receiver
+	_sensor_simulator.runSeconds(60);
+	EXPECT_FLOAT_EQ(_ekf->gnssPosOffset()(0), offset_latched);
+	EXPECT_TRUE(_ekf_wrapper.isIntendingGpsFusion());
+}
+
+TEST_F(EkfGnssStepTest, anchoredOffsetMakesTheObservationAgreeWithTheState)
+{
+	// GIVEN: an airborne vehicle with the accuracy hold, which sets the offset from the state, and a
+	// solution accurate enough to be fused
+	flyWithRtkFixed(true);
+	_ekf->getParamHandle()->ekf2_gps_eph_max = 0.05f;
+	const Vector3f position_before = _ekf->getPosition();
+
+	// WHEN: the reported position steps
+	_sensor_simulator._gps.stepHorizontalPositionByMeters(Vector2f(0.6f, 0.f));
+	_sensor_simulator.runSeconds(1);
+
+	// THEN: the offset is what separates the observation from the state, so the innovation is zero
+	EXPECT_NEAR(_ekf->gnssPosOffset()(0), 0.6f, 0.1f);
+	EXPECT_NEAR(_ekf->aid_src_gnss_pos().innovation[0], 0.f, 0.05f);
+	EXPECT_NEAR(_ekf->getPosition()(0), position_before(0), 0.1f);
+}
+
+TEST_F(EkfGnssStepTest, positionIsHeldWhileTheAccuracyIsPoorAndVelocityIsStillFused)
+{
+	// GIVEN: an airborne vehicle that holds the GNSS position above a horizontal accuracy
+	flyWithRtkFixed(true);
+	_ekf->getParamHandle()->ekf2_gps_eph_max = 0.05f;
+	ResetLoggingChecker reset_logging_checker(_ekf);
+	reset_logging_checker.capturePreResetState();
+
+	// WHEN: the reported accuracy degrades for longer than the aiding timeout and the solution wanders
+	gnssSample gps_data = _sensor_simulator._gps.getData();
+	gps_data.hacc = 0.5f;
+	_sensor_simulator._gps.setData(gps_data);
+	_sensor_simulator._gps.stepHorizontalPositionByMeters(Vector2f(1.f, 0.f));
+	_sensor_simulator.runSeconds(10);
+
+	// THEN: the position fusion is stopped, not reset onto the wandering solution
+	reset_logging_checker.capturePostResetState();
+	EXPECT_TRUE(reset_logging_checker.isHorizontalPositionResetCounterIncreasedBy(0));
+	EXPECT_FALSE(_ekf->control_status_flags().gnss_pos);
+
+	// AND: the velocity keeps being fused
+	EXPECT_TRUE(_ekf->control_status_flags().gnss_vel);
+	EXPECT_TRUE(_ekf->aid_src_gnss_vel().fused);
+}
+
+TEST_F(EkfGnssStepTest, anchoredOffsetCoversAStepDuringAnAccuracyHold)
+{
+	// GIVEN: an airborne vehicle that holds the position on poor accuracy
+	flyWithRtkFixed(true);
+	_ekf->getParamHandle()->ekf2_gps_eph_max = 0.05f;
+	const Vector3f position_before = _ekf->getPosition();
+
+	// WHEN: the solution steps while the position is held, where the detector does not see it
+	gnssSample gps_data = _sensor_simulator._gps.getData();
+	gps_data.hacc = 0.5f;
+	_sensor_simulator._gps.setData(gps_data);
+	_sensor_simulator.runSeconds(1);
+	_sensor_simulator._gps.stepHorizontalPositionByMeters(Vector2f(1.f, 0.f));
+	_sensor_simulator.runSeconds(2);
+
+	// AND: the accuracy recovers for longer than the resume time
+	gps_data = _sensor_simulator._gps.getData();
+	gps_data.hacc = 0.02f;
+	_sensor_simulator._gps.setData(gps_data);
+	_sensor_simulator.runSeconds(2);
+
+	// THEN: the resumed position fusion is anchored to the state instead of following the step
+	EXPECT_TRUE(_ekf->control_status_flags().gnss_pos);
+	EXPECT_NEAR(_ekf->gnssPosOffset()(0), 1.f, 0.15f);
+	EXPECT_FALSE(_ekf->aid_src_gnss_pos().innovation_rejected);
+	EXPECT_NEAR(_ekf->getPosition()(0), position_before(0), 0.15f);
+}
+
+TEST_F(EkfGnssStepTest, stepBackFromAHeldSolutionIsNotCompensated)
+{
+	// GIVEN: an airborne vehicle that holds the position on poor accuracy
+	flyWithRtkFixed(true);
+	_ekf->getParamHandle()->ekf2_gps_eph_max = 0.05f;
+	const Vector3f position_before = _ekf->getPosition();
+
+	// WHEN: the solution wanders off while it is held, too slowly for the detector to see
+	gnssSample gps_data = _sensor_simulator._gps.getData();
+	gps_data.hacc = 0.1f;
+	_sensor_simulator._gps.setData(gps_data);
+	_sensor_simulator._gps.setPositionRateNED(Vector3f(0.25f, 0.f, 0.f));
+	_sensor_simulator.runSeconds(4);
+	_sensor_simulator._gps.setPositionRateNED(Vector3f());
+
+	// AND: it steps back with a tight accuracy, for longer than the resume time
+	gps_data = _sensor_simulator._gps.getData();
+	gps_data.hacc = 0.02f;
+	_sensor_simulator._gps.setData(gps_data);
+	_sensor_simulator._gps.stepHorizontalPositionByMeters(Vector2f(-1.f, 0.f));
+	_sensor_simulator.runSeconds(2);
+
+	// THEN: the fusion resumes anchored to the state, which the solution stepped back onto, so there is
+	// no offset left and nothing moves
+	EXPECT_TRUE(_ekf->control_status_flags().gnss_pos);
+	EXPECT_NEAR(_ekf->gnssPosOffset()(0), 0.f, 0.15f);
+	EXPECT_NEAR(_ekf->getPosition()(0), position_before(0), 0.15f);
+}
+
+TEST_F(EkfGnssStepTest, accuracyHoldNeedsStepCompensation)
+{
+	// GIVEN: an airborne vehicle with an accuracy limit but without step compensation
+	flyWithRtkFixed(false);
+	_ekf->getParamHandle()->ekf2_gps_eph_max = 0.05f;
+
+	// WHEN: the reported accuracy degrades beyond it
+	gnssSample gps_data = _sensor_simulator._gps.getData();
+	gps_data.hacc = 0.5f;
+	_sensor_simulator._gps.setData(gps_data);
+	_sensor_simulator.runSeconds(2);
+
+	// THEN: the position keeps being fused, a hold without the anchored resumption would follow the
+	// solution the moment it ends
+	EXPECT_TRUE(_ekf->control_status_flags().gnss_pos);
+}
+
+TEST_F(EkfGnssStepTest, heightHoldResumesAnchoredToTheState)
+{
+	// GIVEN: an airborne vehicle using the GNSS height that holds it on poor vertical accuracy
+	useGnssHeight();
+	flyWithRtkFixed(true);
+	_ekf->getParamHandle()->ekf2_gps_epv_max = 0.08f;
+	EXPECT_TRUE(_ekf_wrapper.isIntendingGpsHeightFusion());
+	const float altitude_before = _ekf->getPosition()(2);
+
+	// WHEN: the vertical accuracy degrades and the height steps while it is held
+	gnssSample gps_data = _sensor_simulator._gps.getData();
+	gps_data.vacc = 0.5f;
+	_sensor_simulator._gps.setData(gps_data);
+	_sensor_simulator.runSeconds(1);
+	EXPECT_FALSE(_ekf_wrapper.isIntendingGpsHeightFusion());
+	_sensor_simulator._gps.stepHeightByMeters(1.f);
+	_sensor_simulator.runSeconds(2);
+
+	// AND: the accuracy recovers for longer than the resume time
+	gps_data = _sensor_simulator._gps.getData();
+	gps_data.vacc = 0.03f;
+	_sensor_simulator._gps.setData(gps_data);
+	_sensor_simulator.runSeconds(2);
+
+	// THEN: the GNSS height is the reference again, anchored to the state instead of following the step
+	EXPECT_TRUE(_ekf_wrapper.isIntendingGpsHeightFusion());
+	EXPECT_NEAR(_ekf->gnssHgtOffset(), 1.f, 0.2f);
+	EXPECT_NEAR(_ekf->getPosition()(2), altitude_before, 0.2f);
+}
+
+TEST_F(EkfGnssStepTest, aHoldLongerThanTheLimitResumesOnTheRawSolution)
+{
+	// GIVEN: an airborne vehicle that holds the position on poor accuracy for at most a few seconds
+	flyWithRtkFixed(true);
+	parameters *params = _ekf->getParamHandle();
+	params->ekf2_gps_eph_max = 0.05f;
+	params->ekf2_gps_holdmax = 3.f;
+	const Vector3f position_before = _ekf->getPosition();
+
+	// WHEN: the accuracy stays poor for longer than that, and the solution has stepped meanwhile
+	gnssSample gps_data = _sensor_simulator._gps.getData();
+	gps_data.hacc = 0.5f;
+	_sensor_simulator._gps.setData(gps_data);
+	_sensor_simulator.runSeconds(1);
+	EXPECT_FALSE(_ekf->control_status_flags().gnss_pos);
+	_sensor_simulator._gps.stepHorizontalPositionByMeters(Vector2f(1.f, 0.f));
+	_sensor_simulator.runSeconds(4);
+
+	// THEN: the position fusion resumes on the solution as it would without the hold, the dead
+	// reckoned state is not trusted to anchor it any more
+	EXPECT_TRUE(_ekf->control_status_flags().gnss_pos);
+	EXPECT_FLOAT_EQ(_ekf->gnssPosOffset()(0), 0.f);
+	EXPECT_NEAR(_ekf->getPosition()(0), position_before(0) + 1.f, 0.15f);
+}
+
+TEST_F(EkfGnssStepTest, anAccuracyHoveringAtTheLimitKeepsTheHoldWithinItsLimit)
+{
+	// GIVEN: an airborne vehicle that holds the position on poor accuracy for at most a few seconds
+	flyWithRtkFixed(true);
+	parameters *params = _ekf->getParamHandle();
+	params->ekf2_gps_eph_max = 0.05f;
+	params->ekf2_gps_holdmax = 3.f;
+	const Vector3f position_before = _ekf->getPosition();
+
+	// WHEN: the reported accuracy alternates around the limit, shorter than the resume time each, and
+	// the solution steps meanwhile
+	gnssSample gps_data = _sensor_simulator._gps.getData();
+
+	for (int i = 0; i < 16; i++) {
+		gps_data.hacc = (i % 2 == 0) ? 0.5f : 0.02f;
+		_sensor_simulator._gps.setData(gps_data);
+
+		if (i == 2) {
+			_sensor_simulator._gps.stepHorizontalPositionByMeters(Vector2f(1.f, 0.f));
+			gps_data = _sensor_simulator._gps.getData();
+		}
+
+		_sensor_simulator.runMicroseconds(400'000);
+
+		// THEN: the position stays held through the good stretches instead of restarting on each
+		if (i > 0 && i < 6) {
+			EXPECT_FALSE(_ekf->control_status_flags().gnss_pos);
+		}
+	}
+
+	// AND: the hold still ends after EKF2_GPS_HOLDMAX, on the raw solution
+	EXPECT_TRUE(_ekf->control_status_flags().gnss_pos);
+	EXPECT_FLOAT_EQ(_ekf->gnssPosOffset()(0), 0.f);
+	EXPECT_NEAR(_ekf->getPosition()(0), position_before(0) + 1.f, 0.15f);
+}
+
+TEST_F(EkfGnssStepTest, repeatedHoldsAddUpTowardsTheLimit)
+{
+	// GIVEN: an airborne vehicle that holds the position on poor accuracy for at most a few seconds
+	flyWithRtkFixed(true);
+	parameters *params = _ekf->getParamHandle();
+	params->ekf2_gps_eph_max = 0.05f;
+	params->ekf2_gps_holdmax = 3.f;
+	gnssSample gps_data = _sensor_simulator._gps.getData();
+
+	// WHEN: a hold shorter than the limit, during which the solution steps, ends in a good stretch just
+	// longer than the resume time
+	gps_data.hacc = 0.5f;
+	_sensor_simulator._gps.setData(gps_data);
+	_sensor_simulator.runSeconds(1);
+	_sensor_simulator._gps.stepHorizontalPositionByMeters(Vector2f(1.f, 0.f));
+	_sensor_simulator.runSeconds(0.6f);
+	gps_data = _sensor_simulator._gps.getData();
+	gps_data.hacc = 0.02f;
+	_sensor_simulator._gps.setData(gps_data);
+	_sensor_simulator.runSeconds(1.4f);
+	EXPECT_TRUE(_ekf->control_status_flags().gnss_pos);
+	EXPECT_NEAR(_ekf->gnssPosOffset()(0), 1.f, 0.15f);
+
+	// AND: the accuracy degrades again, for less than the limit on its own
+	gps_data = _sensor_simulator._gps.getData();
+	gps_data.hacc = 0.5f;
+	_sensor_simulator._gps.setData(gps_data);
+	_sensor_simulator.runSeconds(1.6f);
+
+	// THEN: the anchored resumption did not restart the limit, the position is fused on the raw solution
+	EXPECT_TRUE(_ekf->control_status_flags().gnss_pos);
+	EXPECT_FLOAT_EQ(_ekf->gnssPosOffset()(0), 0.f);
+}
+
+TEST_F(EkfGnssStepTest, noHoldWithoutGnssVelocity)
+{
+	// GIVEN: an airborne vehicle with an accuracy limit that does not fuse the GNSS velocity
+	parameters *params = _ekf->getParamHandle();
+	params->ekf2_gps_ctrl = static_cast<int32_t>(GnssCtrl::HPOS) | static_cast<int32_t>(GnssCtrl::VPOS);
+	flyWithRtkFixed(true);
+	params->ekf2_gps_eph_max = 0.05f;
+	EXPECT_FALSE(_ekf->control_status_flags().gnss_vel);
+	EXPECT_TRUE(_ekf->control_status_flags().gnss_pos);
+
+	// WHEN: the reported accuracy degrades beyond it
+	gnssSample gps_data = _sensor_simulator._gps.getData();
+	gps_data.hacc = 0.5f;
+	_sensor_simulator._gps.setData(gps_data);
+	_sensor_simulator.runSeconds(2);
+
+	// THEN: the position keeps being fused, a hold would leave nothing to constrain the state
+	EXPECT_TRUE(_ekf->control_status_flags().gnss_pos);
+}
+
+TEST_F(EkfGnssStepTest, aReceiverChangeDuringAHoldResumesOnTheRawSolution)
+{
+	// GIVEN: an airborne vehicle whose position is held on poor accuracy
+	flyWithRtkFixed(true);
+	_ekf->getParamHandle()->ekf2_gps_eph_max = 0.05f;
+	const Vector3f position_before = _ekf->getPosition();
+	gnssSample gps_data = _sensor_simulator._gps.getData();
+	gps_data.hacc = 0.5f;
+	_sensor_simulator._gps.setData(gps_data);
+	_sensor_simulator.runSeconds(1);
+	EXPECT_FALSE(_ekf->control_status_flags().gnss_pos);
+
+	// WHEN: another, accurate receiver with an offset position is selected
+	_sensor_simulator._gps.stepHorizontalPositionByMeters(Vector2f(1.f, 0.f));
+	gps_data = _sensor_simulator._gps.getData();
+	gps_data.selection_count++;
+	gps_data.hacc = 0.02f;
+	_sensor_simulator._gps.setData(gps_data);
+	_sensor_simulator.runSeconds(3);
+
+	// THEN: its solution is not anchored to the state that dead reckoned on the previous receiver
+	EXPECT_TRUE(_ekf->control_status_flags().gnss_pos);
+	EXPECT_FLOAT_EQ(_ekf->gnssPosOffset()(0), 0.f);
+	EXPECT_NEAR(_ekf->getPosition()(0), position_before(0) + 1.f, 0.15f);
+}
+
+TEST_F(EkfGnssStepTest, aGnssOutageAfterAHoldResumesOnTheRawSolution)
+{
+	// GIVEN: an airborne vehicle whose position is held on poor accuracy
+	flyWithRtkFixed(true);
+	_ekf->getParamHandle()->ekf2_gps_eph_max = 0.05f;
+	const Vector3f position_before = _ekf->getPosition();
+	gnssSample gps_data = _sensor_simulator._gps.getData();
+	gps_data.hacc = 0.5f;
+	_sensor_simulator._gps.setData(gps_data);
+	_sensor_simulator.runSeconds(1);
+	EXPECT_FALSE(_ekf->control_status_flags().gnss_pos);
+
+	// WHEN: the GNSS is lost long enough for its fusion to stop, and comes back accurate and stepped
+	_sensor_simulator.stopGps();
+	_sensor_simulator.runSeconds(12);
+	EXPECT_FALSE(_ekf_wrapper.isIntendingGpsFusion());
+	_sensor_simulator._gps.stepHorizontalPositionByMeters(Vector2f(1.f, 0.f));
+	gps_data = _sensor_simulator._gps.getData();
+	gps_data.hacc = 0.02f;
+	_sensor_simulator._gps.setData(gps_data);
+	_sensor_simulator.startGps();
+	_sensor_simulator.runSeconds(3);
+
+	// THEN: the new acquisition is not anchored to the state that dead reckoned through the outage
+	EXPECT_TRUE(_ekf->control_status_flags().gnss_pos);
+	EXPECT_FLOAT_EQ(_ekf->gnssPosOffset()(0), 0.f);
+	EXPECT_NEAR(_ekf->getPosition()(0), position_before(0) + 1.f, 0.3f);
+}
+
+TEST_F(EkfGnssStepTest, offsetDrainsOntoAnAccurateSolutionAtTheConfiguredRate)
+{
+	// GIVEN: an airborne vehicle that drains the offsets at 0.1 m/s onto a solution within the accuracy limit
+	flyWithRtkFixed(true);
+	parameters *params = _ekf->getParamHandle();
+	params->ekf2_gps_eph_max = 0.05f;
+	params->ekf2_gps_offrate = 0.1f;
+	const Vector3f position_before = _ekf->getPosition();
+
+	// WHEN: the reported position steps
+	const float step_m = 0.6f;
+	_sensor_simulator._gps.stepHorizontalPositionByMeters(Vector2f(step_m, 0.f));
+	_sensor_simulator.runSeconds(1);
+
+	// THEN: the step is compensated at once and the offset then shrinks at the rate
+	EXPECT_NEAR(_ekf->gnssPosOffset()(0), step_m - 0.1f, 0.05f);
+	EXPECT_NEAR(_ekf->getPosition()(0), position_before(0) + 0.1f, 0.05f);
+	_sensor_simulator.runSeconds(2);
+	EXPECT_NEAR(_ekf->gnssPosOffset()(0), step_m - 0.3f, 0.05f);
+
+	// AND: the estimate ends up on the solution, without a reset
+	_sensor_simulator.runSeconds(5);
+	EXPECT_FLOAT_EQ(_ekf->gnssPosOffset()(0), 0.f);
+	EXPECT_NEAR(_ekf->getPosition()(0), position_before(0) + step_m, 0.05f);
+	EXPECT_FALSE(_ekf->aid_src_gnss_pos().innovation_rejected);
+}
+
+TEST_F(EkfGnssStepTest, offsetIsNotDrainedWithoutAnAccuracyLimitForItsAxis)
+{
+	// GIVEN: an airborne vehicle with a drain rate and only a vertical accuracy limit
+	flyWithRtkFixed(true);
+	parameters *params = _ekf->getParamHandle();
+	params->ekf2_gps_epv_max = 0.08f;
+	params->ekf2_gps_offrate = 0.1f;
+
+	// WHEN: the reported position steps horizontally
+	_sensor_simulator._gps.stepHorizontalPositionByMeters(Vector2f(0.6f, 0.f));
+	_sensor_simulator.runSeconds(5);
+
+	// THEN: nothing tells a trustworthy horizontal solution from a loose one, so the offset is held
+	EXPECT_NEAR(_ekf->gnssPosOffset()(0), 0.6f, 0.1f);
+}
+
+TEST_F(EkfGnssStepTest, heightOffsetDrainsAtTheConfiguredRate)
+{
+	// GIVEN: an airborne vehicle using the GNSS height that drains its offset at 0.1 m/s
+	useGnssHeight();
+	flyWithRtkFixed(true);
+	parameters *params = _ekf->getParamHandle();
+	params->ekf2_gps_epv_max = 0.08f;
+	params->ekf2_gps_offrate = 0.1f;
+
+	// WHEN: the reported altitude steps
+	_sensor_simulator._gps.stepHeightByMeters(1.f);
+	_sensor_simulator.runSeconds(4);
+
+	// THEN: the offset shrinks at the rate
+	EXPECT_NEAR(_ekf->gnssHgtOffset(), 0.6f, 0.2f);
+	_sensor_simulator.runSeconds(8);
+	EXPECT_FLOAT_EQ(_ekf->gnssHgtOffset(), 0.f);
+}

@@ -39,6 +39,31 @@
 #include "ekf.h"
 #include <mathlib/mathlib.h>
 
+// Floor on the step the detector compensates, for when EKF2_GPS_P_NOISE * EKF2_GPS_P_GATE is tiny (m)
+static constexpr float kGnssMinCompensatedStep{0.05f};
+
+// Floor on the speed accuracy the detector scales its gate with, a receiver is free to report zero (m/s)
+static constexpr float kGnssStepMinAccuracy{0.01f};
+
+// Change in a solution's error from one sample to the next without a step (m). It is a few centimetres
+// whatever accuracy the receiver reports, which describes the absolute error and widens to metres
+// exactly at the fix changes that step
+static constexpr float kGnssStepPosNoise{0.03f};
+static constexpr float kGnssStepHgtNoise{0.05f};
+
+// Error in the time between two GNSS samples (s), the vehicle moves by its speed times it
+static constexpr float kGnssStepTimingNoise{0.01f};
+
+// Time the reported accuracy must stay within its limit before a hold ends, so that an accuracy
+// hovering at the limit does not stop and restart fusion on every sample (us)
+static constexpr uint64_t kGnssAccuracyResumeTime_us{1'000'000};
+
+// Jerk the step detector tolerates between two GNSS samples without calling it a step (m/s^3). The
+// trapezoidal rule cannot see jerk within an interval and that error grows with its cube, so carrying
+// it as noise is what makes the test rate aware: negligible at 5 Hz, it widens the gate to a few
+// metres at 1 Hz, where two velocity samples no longer describe the motion between them.
+static constexpr float kGnssStepJerkAllowance{10.f};
+
 void Ekf::controlGpsFusion(const imuSample &imu_delayed)
 {
 	_fc.gps.available = (_params.ekf2_gps_ctrl != 0);
@@ -88,6 +113,7 @@ void Ekf::controlGpsFusion(const imuSample &imu_delayed)
 
 		if (gnss_sample.usable && vel_within_limit) {
 			_time_last_gnss_sample_accepted_us = _time_delayed_us;
+			updateGnssAccuracyHold(gnss_sample);
 
 		} else {
 			// Skip this sample
@@ -108,6 +134,9 @@ void Ekf::controlGpsFusion(const imuSample &imu_delayed)
 				}
 			}
 		}
+
+		// must run before the aid sources, it updates the offsets they subtract
+		controlGnssPositionStep(gnss_sample);
 
 		updateGnssPos(gnss_sample, _aid_src_gnss_pos);
 		updateGnssVel(imu_delayed, gnss_sample, _aid_src_gnss_vel);
@@ -226,8 +255,20 @@ void Ekf::controlGnssPosFusion(estimator_aid_source2d_s &aid_src, const bool for
 				stopGnssPosFusion();
 			}
 
+		} else if (continuing_conditions_passing && _gnss_pos_accuracy_hold) {
+			ECL_INFO("GNSS horizontal accuracy too poor, stopping position fusion");
+			stopGnssPosFusion();
+			_gnss_pos_stopped_for_accuracy = true;
+
+			// the resumption sets the offset from the state, or uses the raw solution once the hold expires
+			_gnss_pos_offset.setZero();
+
 		} else if (continuing_conditions_passing) {
-			fuseHorizontalPosition(aid_src);
+			// skipping the sample a step was latched on keeps the aiding timeout running, so a
+			// receiver that keeps stepping is not followed indefinitely
+			if (!_gnss_step_skip_pos_fusion) {
+				fuseHorizontalPosition(aid_src);
+			}
 
 			const bool fusion_timeout = isTimedOut(aid_src.time_last_fuse, _params.reset_timeout_max);
 
@@ -247,7 +288,7 @@ void Ekf::controlGnssPosFusion(estimator_aid_source2d_s &aid_src, const bool for
 		}
 
 	} else {
-		if (starting_conditions_passing) {
+		if (starting_conditions_passing && !_gnss_pos_accuracy_hold) {
 			bool fused = false;
 
 			const bool do_reset = force_reset || !_control_status_prev.flags.yaw_align;
@@ -271,6 +312,7 @@ void Ekf::controlGnssPosFusion(estimator_aid_source2d_s &aid_src, const bool for
 				_information_events.flags.starting_gps_fusion = true;
 				_control_status.flags.gnss_pos = true;
 				_control_status.flags.gnss_fault = false;
+				_gnss_pos_stopped_for_accuracy = false;
 			}
 
 		} else if (gnss_pos_enabled && !_local_origin_lat_lon.isInitialized()) {
@@ -378,7 +420,8 @@ void Ekf::updateGnssPos(const gnssSample &gnss_sample, estimator_aid_source2d_s 
 	const Vector3f pos_offset_body = gnss_sample.pos_body - _params.imu_pos_body;
 	const Vector3f pos_offset_earth = Vector3f(_R_to_earth * pos_offset_body);
 	const LatLonAlt measurement(gnss_sample.lat, gnss_sample.lon, gnss_sample.alt);
-	const LatLonAlt measurement_corrected = measurement + (-pos_offset_earth);
+	LatLonAlt measurement_corrected = measurement + (-pos_offset_earth);
+	measurement_corrected += Vector2f(-_gnss_pos_offset);
 	const Vector2f innovation = (_gpos - measurement_corrected).xy();
 
 	// relax the upper observation noise limit which prevents bad GPS perturbing the position estimate
@@ -518,6 +561,12 @@ void Ekf::stopGnssFusion()
 	stopGnssPosFusion();
 	stopGpsHgtFusion();
 
+	// a new acquisition must not be compared against a sample from before the outage, nor carry an
+	// offset or be anchored to a state that dead reckoned through it
+	_gnss_step_prev_time_us = 0;
+	clearGnssPosStepOffsets();
+	resetGnssAccuracyHold();
+
 	_yawEstimator.reset();
 	_time_yaw_estimator_activated_us = 0;
 }
@@ -536,8 +585,315 @@ void Ekf::stopGnssPosFusion()
 	if (_control_status.flags.gnss_pos) {
 		ECL_INFO("stopping GNSS position fusion");
 		_control_status.flags.gnss_pos = false;
-
 	}
+}
+
+void Ekf::controlGnssPositionStep(const gnssSample &gnss_sample)
+{
+	_gnss_step_skip_pos_fusion = false;
+	_gnss_step_skip_hgt_fusion = false;
+
+	if (!_gps_data_ready) {
+		// cleared for a sample that is not usable, it must neither define a step nor become the
+		// reference the next sample is compared against
+		return;
+	}
+
+	if (gnss_sample.selection_count != _gnss_step_prev_selection_count) {
+		// another receiver's solution is unrelated to the previous one's, the position and height
+		// control move onto it and it is not a step
+		_gnss_step_prev_selection_count = gnss_sample.selection_count;
+		_gnss_step_prev_time_us = 0;
+		clearGnssPosStepOffsets();
+
+		// nor is it anchored to a state that dead reckoned through a hold of the previous receiver
+		_gnss_pos_stopped_for_accuracy = false;
+		_gnss_hgt_stopped_for_accuracy = false;
+	}
+
+	// on the ground the raw solution is used directly, so that every takeoff starts uncompensated
+	if ((_params.ekf2_gps_stp_en != 1) || !_control_status.flags.in_air) {
+		clearGnssPosStepOffsets();
+		storeGnssStepDetectorSample(gnss_sample);
+		return;
+	}
+
+	Vector3f step_ned{};
+	const bool step_detected = detectGnssPositionStep(gnss_sample, step_ned);
+
+	const bool consecutive = (_gnss_step_prev_time_us != 0) && (gnss_sample.time_us > _gnss_step_prev_time_us)
+				 && (gnss_sample.time_us - _gnss_step_prev_time_us <= 2 * GNSS_MAX_INTERVAL);
+	const float dt = consecutive ? 1e-6f * (float)(gnss_sample.time_us - _gnss_step_prev_time_us) : 0.f;
+
+	storeGnssStepDetectorSample(gnss_sample);
+
+	// the solution can have moved while it was held off in ways the detector cannot see, so resuming
+	// on it is anchored to the state, which also covers a step detected on the same sample
+	const bool pos_resuming = _gnss_pos_stopped_for_accuracy && !_gnss_pos_accuracy_hold;
+	const bool hgt_resuming = _gnss_hgt_stopped_for_accuracy && !_gnss_hgt_accuracy_hold
+				  && (_params.ekf2_hgt_ref == static_cast<int32_t>(HeightSensor::GNSS));
+
+	if (pos_resuming || hgt_resuming) {
+		anchorGnssOffsetsToState(gnss_sample, pos_resuming, hgt_resuming);
+	}
+
+	if (step_detected) {
+		// the offset is referenced to the state, which only follows the GNSS while it is fused
+		if (!_control_status.flags.gnss_pos) {
+			step_ned.xy() = Vector2f();
+		}
+
+		// with another height reference _gps_hgt_b_est already tracks the GNSS altitude against it, a second
+		// offset on top of it would fight that estimator
+		if (!_control_status.flags.gps_hgt || (_height_sensor_ref != HeightSensor::GNSS)) {
+			step_ned(2) = 0.f;
+		}
+
+		if (step_ned.norm_squared() > 0.f) {
+			latchGnssOffset(gnss_sample, step_ned);
+		}
+	}
+
+	drainGnssOffsets(dt, pos_resuming, hgt_resuming);
+}
+
+void Ekf::drainGnssOffsets(float dt, bool pos_anchored, bool hgt_anchored)
+{
+	const float max_change = _params.ekf2_gps_offrate * dt;
+
+	if (max_change <= 0.f) {
+		return;
+	}
+
+	// only onto a solution within the accuracy limit, a loose one is held off rather than drained onto
+	const bool drain_pos = (_params.ekf2_gps_eph_max > 0.f) && _control_status.flags.gnss_pos
+			       && !_gnss_pos_accuracy_hold && !pos_anchored && !_gnss_step_skip_pos_fusion;
+
+	if (drain_pos) {
+		const float offset = _gnss_pos_offset.norm();
+		_gnss_pos_offset *= (offset > max_change) ? (1.f - max_change / offset) : 0.f;
+	}
+
+	const bool drain_hgt = (_params.ekf2_gps_epv_max > 0.f) && _control_status.flags.gps_hgt
+			       && !_gnss_hgt_accuracy_hold && !hgt_anchored && !_gnss_step_skip_hgt_fusion;
+
+	if (drain_hgt) {
+		_gnss_hgt_offset = matrix::sign(_gnss_hgt_offset) * math::max(fabsf(_gnss_hgt_offset) - max_change, 0.f);
+	}
+}
+
+bool Ekf::detectGnssPositionStep(const gnssSample &gnss_sample, Vector3f &step_ned) const
+{
+	step_ned.setZero();
+
+	if ((_gnss_step_prev_time_us == 0) || (gnss_sample.time_us <= _gnss_step_prev_time_us) || _gps_intermittent) {
+		return false;
+	}
+
+	const uint64_t dt_us = gnss_sample.time_us - _gnss_step_prev_time_us;
+
+	if (dt_us > 2 * GNSS_MAX_INTERVAL) {
+		// over a gap the vehicle can have moved in ways the two velocity samples do not describe
+		return false;
+	}
+
+	const float dt = 1e-6f * (float)dt_us;
+	const LatLonAlt position(gnss_sample.lat, gnss_sample.lon, gnss_sample.alt);
+
+	// position and velocity are both taken at the antenna, so the lever arm cancels here. Doppler is
+	// measured on the carrier frequency, not its phase, so it keeps describing the real motion across
+	// an ambiguity resolution step
+	const Vector3f velocity_avg = 0.5f * (gnss_sample.vel + _gnss_step_prev_vel);
+	const Vector3f residual = (position - _gnss_step_prev_lla) - velocity_avg * dt;
+
+	const float jerk_var = sq(kGnssStepJerkAllowance * dt * dt * dt / 12.f);
+	const float vel_var = sq(math::max(gnss_sample.sacc, kGnssStepMinAccuracy) * dt) + jerk_var;
+	const float hor_var = 2.f * sq(kGnssStepPosNoise) + vel_var
+			      + sq(kGnssStepTimingNoise) * velocity_avg.xy().norm_squared();
+	const float ver_var = 2.f * sq(kGnssStepHgtNoise) + vel_var + sq(kGnssStepTimingNoise * velocity_avg(2));
+	const float gate_sq = sq(math::max(_params.ekf2_gps_stpgate, 1.f));
+
+	// only a step the position innovation gate would have rejected is compensated, a
+	// smaller one fuses smoothly and moves nothing
+	const float min_step = math::max(_params.ekf2_gps_p_noise * math::max(_params.ekf2_gps_p_gate, 1.f),
+					 kGnssMinCompensatedStep);
+
+	const Vector2f residual_ne(residual.xy());
+
+	if ((residual_ne.norm_squared() > gate_sq * hor_var) && (residual_ne.norm() > min_step)) {
+		step_ned.xy() = residual_ne;
+	}
+
+	if ((sq(residual(2)) > gate_sq * ver_var) && (fabsf(residual(2)) > min_step)) {
+		step_ned(2) = residual(2);
+	}
+
+	return step_ned.norm_squared() > 0.f;
+}
+
+void Ekf::latchGnssOffset(const gnssSample &gnss_sample, const Vector3f &step_ned)
+{
+	const Vector2f step_ne(step_ned.xy());
+	// with the accuracy hold the offset is set from the state, as it is when fusion resumes, which
+	// also removes what the Doppler residual of a loose solution leaves
+	const bool anchor = isGnssAccuracyHoldEnabled();
+
+	if (step_ne.norm_squared() > 0.f) {
+		// a solution losing its ambiguity resolution commonly steps more than once before it settles
+		const Vector2f offset = anchor ? gnssPosOffsetToState(gnss_sample) : _gnss_pos_offset + step_ne;
+
+		if (offset.norm() <= _params.ekf2_gps_off_max) {
+			// only the first step is reported, a receiver that keeps stepping would flood the log
+			if (!isGnssPosStepOffsetActive()) {
+				ECL_INFO("GNSS position step %.2f, %.2f m compensated", (double)step_ne(0), (double)step_ne(1));
+			}
+
+			_gnss_pos_offset = offset;
+			_gnss_step_skip_pos_fusion = true;
+
+		} else {
+			// more likely a fault than an ambiguity resolution, leave it to the innovation gate
+			// and the aiding timeout
+			ECL_WARN("GNSS position step exceeds the offset limit, not compensated");
+		}
+	}
+
+	if (fabsf(step_ned(2)) > 0.f) {
+		// the offset is removed from the reported altitude, the step is a NED down displacement
+		const float offset = anchor ? gnssHgtOffsetToState(gnss_sample) : _gnss_hgt_offset - step_ned(2);
+
+		if (fabsf(offset) <= _params.ekf2_gps_off_max) {
+			if (!isGnssPosStepOffsetActive()) {
+				ECL_INFO("GNSS height step %.2f m compensated", (double)(-step_ned(2)));
+			}
+
+			_gnss_hgt_offset = offset;
+			_gnss_step_skip_hgt_fusion = true;
+
+		} else {
+			ECL_WARN("GNSS height step exceeds the offset limit, not compensated");
+		}
+	}
+}
+
+void Ekf::updateGnssAccuracyHold(const gnssSample &gnss_sample)
+{
+	// without the GNSS velocity nothing else constrains the state while the position is held
+	if (!isGnssAccuracyHoldEnabled() || !_control_status.flags.in_air || !_control_status.flags.gnss_vel) {
+		resetGnssAccuracyHold();
+		return;
+	}
+
+	const bool hacc_poor = (_params.ekf2_gps_eph_max > 0.f) && (gnss_sample.hacc > _params.ekf2_gps_eph_max);
+	const bool vacc_poor = (_params.ekf2_gps_epv_max > 0.f) && (gnss_sample.vacc > _params.ekf2_gps_epv_max);
+
+	const bool pos_fusing_raw = _control_status.flags.gnss_pos && !(_gnss_pos_offset.norm_squared() > 0.f);
+	const bool hgt_fusing_raw = _control_status.flags.gps_hgt && !(fabsf(_gnss_hgt_offset) > 0.f);
+
+	_gnss_pos_accuracy_hold = isGnssAccuracyHeld(hacc_poor, pos_fusing_raw, _gnss_pos_hold_state,
+				  _gnss_pos_stopped_for_accuracy);
+	_gnss_hgt_accuracy_hold = isGnssAccuracyHeld(vacc_poor, hgt_fusing_raw, _gnss_hgt_hold_state,
+				  _gnss_hgt_stopped_for_accuracy);
+}
+
+void Ekf::resetGnssAccuracyHold()
+{
+	_gnss_pos_accuracy_hold = false;
+	_gnss_hgt_accuracy_hold = false;
+	_gnss_pos_stopped_for_accuracy = false;
+	_gnss_hgt_stopped_for_accuracy = false;
+	_gnss_pos_hold_state = {};
+	_gnss_hgt_hold_state = {};
+}
+
+bool Ekf::isGnssAccuracyHeld(bool accuracy_poor, bool fusing_raw_solution, GnssAccuracyHold &hold,
+			     bool &stopped_for_accuracy)
+{
+	if (hold.active && (hold.last_update_us != 0) && (_time_delayed_us > hold.last_update_us)) {
+		hold.held_us += _time_delayed_us - hold.last_update_us;
+	}
+
+	hold.last_update_us = _time_delayed_us;
+
+	if (accuracy_poor) {
+		hold.active = true;
+		hold.good_since_us = 0;
+
+	} else if (hold.active) {
+		if (hold.good_since_us == 0) {
+			hold.good_since_us = _time_delayed_us;
+		}
+
+		if (isTimedOut(hold.good_since_us, kGnssAccuracyResumeTime_us)) {
+			hold.active = false;
+			hold.good_since_us = 0;
+		}
+	}
+
+	if (!hold.active) {
+		// an anchored resumption carries the error dead reckoned through every hold before it, the time
+		// only restarts once the state is tied to the raw solution again
+		if (fusing_raw_solution) {
+			hold.held_us = 0;
+		}
+
+		return false;
+	}
+
+	if (hold.held_us <= (uint64_t)(1e6f * _params.ekf2_gps_holdmax)) {
+		return true;
+	}
+
+	// the state has dead reckoned for too long to anchor the solution to it, resume on the raw
+	// solution through the gate or a reset instead
+	stopped_for_accuracy = false;
+	return false;
+}
+
+Vector2f Ekf::gnssPosOffsetToState(const gnssSample &gnss_sample) const
+{
+	// the same lever arm correction as updateGnssPos(), so the innovation with this offset is zero
+	const Vector3f pos_offset_earth = _R_to_earth * (gnss_sample.pos_body - _params.imu_pos_body);
+	const LatLonAlt measurement = LatLonAlt(gnss_sample.lat, gnss_sample.lon, gnss_sample.alt) + (-pos_offset_earth);
+	return Vector2f((measurement - _gpos).xy());
+}
+
+float Ekf::gnssHgtOffsetToState(const gnssSample &gnss_sample) const
+{
+	// the same lever arm and bias as controlGnssHeightFusion(), so the innovation with this offset is zero
+	const Vector3f pos_offset_earth = _R_to_earth * (gnss_sample.pos_body - _params.imu_pos_body);
+	return gnss_sample.alt + pos_offset_earth(2) - _gps_hgt_b_est.getBias() - _gpos.altitude();
+}
+
+void Ekf::anchorGnssOffsetsToState(const gnssSample &gnss_sample, bool pos, bool hgt)
+{
+	if (pos) {
+		const Vector2f offset = gnssPosOffsetToState(gnss_sample);
+
+		_gnss_pos_offset = (offset.norm() <= _params.ekf2_gps_off_max) ? offset : Vector2f();
+	}
+
+	if (hgt) {
+		const float offset = gnssHgtOffsetToState(gnss_sample);
+		_gnss_hgt_offset = (fabsf(offset) <= _params.ekf2_gps_off_max) ? offset : 0.f;
+	}
+}
+
+void Ekf::clearGnssPosStepOffsets()
+{
+	if (isGnssPosStepOffsetActive()) {
+		ECL_INFO("GNSS step offset cleared");
+	}
+
+	_gnss_pos_offset.setZero();
+	_gnss_hgt_offset = 0.f;
+}
+
+void Ekf::storeGnssStepDetectorSample(const gnssSample &gnss_sample)
+{
+	_gnss_step_prev_lla = LatLonAlt(gnss_sample.lat, gnss_sample.lon, gnss_sample.alt);
+	_gnss_step_prev_vel = gnss_sample.vel;
+	_gnss_step_prev_time_us = gnss_sample.time_us;
 }
 
 bool Ekf::isYawEmergencyEstimateAvailable() const

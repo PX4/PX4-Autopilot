@@ -422,6 +422,10 @@ public:
 
 	const BiasEstimator::status &getGpsHgtBiasEstimatorStatus() const { return _gps_hgt_b_est.getStatus(); }
 
+	// offset attributed to GNSS solution steps and removed from the GNSS observations
+	const Vector2f &gnssPosOffset() const { return _gnss_pos_offset; }
+	float gnssHgtOffset() const { return _gnss_hgt_offset; }
+
 	const auto &aid_src_gnss_hgt() const { return _aid_src_gnss_hgt; }
 	const auto &aid_src_gnss_pos() const { return _aid_src_gnss_pos; }
 	const auto &aid_src_gnss_vel() const { return _aid_src_gnss_vel; }
@@ -628,6 +632,38 @@ private:
 	// selection_count of the last GNSS sample used by the position and height control, to detect a receiver change
 	uint8_t _gnss_pos_selection_count{0};
 	uint8_t _gnss_hgt_selection_count{0};
+
+	// GNSS position step compensation
+	Vector2f _gnss_pos_offset{};            ///< removed from the GNSS position before it is fused (m, NE)
+	float _gnss_hgt_offset{0.f};            ///< removed from the GNSS altitude before it is fused (m)
+
+	// previous GNSS sample, the step detector compares the position change against the Doppler velocity
+	LatLonAlt _gnss_step_prev_lla{};
+	Vector3f _gnss_step_prev_vel{};
+	uint64_t _gnss_step_prev_time_us{0};
+	uint8_t _gnss_step_prev_selection_count{0};
+
+	// set for the sample a step was latched on, consumed by controlGnssPosFusion() and controlGnssHeightFusion()
+	bool _gnss_step_skip_pos_fusion{false};
+	bool _gnss_step_skip_hgt_fusion{false};
+
+	// GNSS position and height held while the reported accuracy is too poor, the velocity is still fused
+	bool _gnss_pos_accuracy_hold{false};
+	bool _gnss_hgt_accuracy_hold{false};
+
+	// fusion was stopped by the hold, its restart is anchored to the state
+	bool _gnss_pos_stopped_for_accuracy{false};
+	bool _gnss_hgt_stopped_for_accuracy{false};
+
+	struct GnssAccuracyHold {
+		bool active{false};          ///< held, or within the resume time after the accuracy recovered
+		uint64_t good_since_us{0};   ///< start of the current stretch of good accuracy within a hold
+		uint64_t held_us{0};         ///< time held since the state last fused the raw solution
+		uint64_t last_update_us{0};
+	};
+
+	GnssAccuracyHold _gnss_pos_hold_state{};
+	GnssAccuracyHold _gnss_hgt_hold_state{};
 
 # if defined(CONFIG_EKF2_GNSS_YAW)
 	estimator_aid_source1d_s _aid_src_gnss_yaw {};
@@ -936,6 +972,32 @@ private:
 	void controlGnssHeightFusion(const gnssSample &gps_sample);
 	void stopGpsHgtFusion();
 	bool isGnssHgtResetAllowed();
+
+	/*
+	 * GNSS position step compensation, enabled with EKF2_GPS_STP_EN. An RTK solution can step when the
+	 * carrier phase ambiguities are (re)resolved; the gate then rejects the position until the aiding
+	 * timeout resets it, moving the vehicle. A step is detected as a position change the Doppler velocity
+	 * does not account for, which the ambiguities do not affect, and latched as an offset removed from
+	 * the GNSS observations.
+	 */
+	void controlGnssPositionStep(const gnssSample &gnss_sample);
+	bool detectGnssPositionStep(const gnssSample &gnss_sample, Vector3f &step_ned) const;
+	void storeGnssStepDetectorSample(const gnssSample &gnss_sample);
+	void latchGnssOffset(const gnssSample &gnss_sample, const Vector3f &step_ned);
+	void drainGnssOffsets(float dt, bool pos_anchored, bool hgt_anchored);
+	void updateGnssAccuracyHold(const gnssSample &gnss_sample);
+	bool isGnssAccuracyHeld(bool accuracy_poor, bool fusing_raw_solution, GnssAccuracyHold &hold,
+				bool &stopped_for_accuracy);
+	void resetGnssAccuracyHold();
+	bool isGnssAccuracyHoldEnabled() const
+	{
+		return (_params.ekf2_gps_stp_en == 1) && ((_params.ekf2_gps_eph_max > 0.f) || (_params.ekf2_gps_epv_max > 0.f));
+	}
+	void anchorGnssOffsetsToState(const gnssSample &gnss_sample, bool pos, bool hgt);
+	Vector2f gnssPosOffsetToState(const gnssSample &gnss_sample) const;
+	float gnssHgtOffsetToState(const gnssSample &gnss_sample) const;
+	bool isGnssPosStepOffsetActive() const { return (_gnss_pos_offset.norm_squared() > 0.f) || (fabsf(_gnss_hgt_offset) > 0.f); }
+	void clearGnssPosStepOffsets();
 
 # if defined(CONFIG_EKF2_GNSS_YAW)
 	void controlGnssYawFusion(const imuSample &imu_delayed);
