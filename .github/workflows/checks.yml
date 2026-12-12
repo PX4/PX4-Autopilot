@@ -88,6 +88,8 @@ jobs:
           rm -rf build/px4_sitl_neural
           make tests_nocache
           rm -rf build/px4_sitl_test-nocache
+          make tests_crypto
+          rm -rf build/px4_sitl_test-crypto
 
       - uses: ./.github/actions/save-ccache
         if: always()

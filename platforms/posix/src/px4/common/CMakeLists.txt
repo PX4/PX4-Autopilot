@@ -64,6 +64,12 @@ if(EXTRA_DEPENDS)
 	add_dependencies(px4_layer ${EXTRA_DEPENDS})
 endif()
 
+if(DEFINED PX4_CRYPTO)
+	add_library(px4_random px4_random.c)
+	target_sources(px4_layer PRIVATE ${PX4_SOURCE_DIR}/platforms/common/px4_crypto.cpp)
+	target_link_libraries(px4_layer PUBLIC crypto_backend)
+endif()
+
 
 if(BUILD_TESTING)
 	add_subdirectory(test_stubs)
