@@ -319,6 +319,20 @@ The following items should be checked during setup:
   The [GPS_2_CONFIG](../advanced_config/parameter_reference.md#GPS_2_CONFIG) parameter will need to be set correctly.
 - The data from the selected receiver is logged as `vehicle_gnss`, and can be checked whilst connected via the nsh terminal using the command `listener vehicle_gnss`.
 
+#### Measurement Delay
+
+GNSS data arrives late compared to the IMU because of the receiver's processing and filtering, and the time to transfer the data.
+The delay is set by [SENS_GNSS0_DELAY](../advanced_config/parameter_reference.md#SENS_GNSS0_DELAY) (and `SENS_GNSS1_DELAY` for a second receiver).
+The 110 ms default fits common receivers such as the u-blox F9P with the default dynamic model ([GPS_UBX_DYNMODEL](../advanced_config/parameter_reference.md#GPS_UBX_DYNMODEL) airborne <2g), so it should only be changed based on flight data.
+The parameter is not used when the driver or [PPS time synchronization](../advanced/pps_time_sync.md) provides the measurement time.
+
+The script [Tools/estimate_gps_delay.py](https://github.com/PX4/PX4-Autopilot/blob/main/Tools/estimate_gps_delay.py) estimates the delay from a flight log by comparing the GNSS velocity with the integrated IMU acceleration.
+It needs GNSS logged at full rate ([SDLOG_PROFILE](../advanced_config/parameter_reference.md#SDLOG_PROFILE) bit 1 _Estimator replay_ or bit 11 _High rate sensors_) and a flight with clear horizontal accelerations such as stops and direction changes:
+
+```sh
+python3 Tools/estimate_gps_delay.py log.ulg
+```
+
 #### GNSS Performance Requirements
 
 For the ECL to accept GNSS data for navigation, certain minimum requirements need to be satisfied over a period of time, defined by [GNSS_REQ_TIME](../advanced_config/parameter_reference.md#GNSS_REQ_TIME) (10 seconds by default).
