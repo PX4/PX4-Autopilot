@@ -61,13 +61,25 @@
 #define KEYEXPR_MSG_NAME "px4_msgs::msg::dds_::"
 #define KEYEXPR_MSG_NAME_SIZE sizeof(KEYEXPR_MSG_NAME)
 #define TOPIC_INFO_SIZE (96)
+#define ZENOH_RATE_LIMIT_FIELD_SIZE (16)
 #ifdef CONFIG_ZENOH_PUB_OPTION_OVERRIDE
 #define ZENOH_PUB_OPTIONS_SIZE (64)
-#define MAX_LINE_SIZE (2 * TOPIC_INFO_SIZE + ZENOH_PUB_OPTIONS_SIZE + 4)
+#define MAX_LINE_SIZE (2 * TOPIC_INFO_SIZE + ZENOH_RATE_LIMIT_FIELD_SIZE + ZENOH_PUB_OPTIONS_SIZE + 4)
 #else
-#define MAX_LINE_SIZE (2 * TOPIC_INFO_SIZE)
+#define MAX_LINE_SIZE (2 * TOPIC_INFO_SIZE + ZENOH_RATE_LIMIT_FIELD_SIZE)
 #endif
 #define KEYEXPR_SIZE (2 * TOPIC_INFO_SIZE + KEYEXPR_MSG_NAME_SIZE + KEYEXPR_RIHS01_SIZE + 128)
+
+// Minimum interval between two publications of a topic without a rate limit
+// 4ms ~= 250Hz, as for the uXRCE-DDS client (UXRCE_DEFAULT_POLL_INTERVAL_MS)
+#define ZENOH_DEFAULT_PUBLISH_INTERVAL_MS 4
+
+// Publisher rate limit (Hz) semantics, aligned with the uXRCE-DDS client:
+//   < 0 (ZENOH_RATE_LIMIT_DEFAULT): not set, use ZENOH_DEFAULT_PUBLISH_INTERVAL_MS
+//   0 (ZENOH_RATE_LIMIT_UNLIMITED): rate limiting disabled
+//   > 0: publish at most at this rate
+#define ZENOH_RATE_LIMIT_DEFAULT (-1.f)
+#define ZENOH_RATE_LIMIT_UNLIMITED (0.f)
 
 class Zenoh_Config
 {
@@ -86,12 +98,14 @@ public:
 	{
 		return getLineCount(ZENOH_SUB_CONFIG_PATH);
 	}
-	int getPublisherMapping(char *topic, char *type, int *instance, z_publisher_options_t *opts = nullptr)
+	// rate_limit: maximum publication rate in Hz, see ZENOH_RATE_LIMIT_DEFAULT and ZENOH_RATE_LIMIT_UNLIMITED
+	int getPublisherMapping(char *topic, char *type, int *instance, float *rate_limit,
+				z_publisher_options_t *opts = nullptr)
 	{
 		(void)opts;
 #ifdef CONFIG_ZENOH_PUB_OPTION_OVERRIDE
 		char options_str[ZENOH_PUB_OPTIONS_SIZE];
-		int ret = getPubSubMapping(topic, type, instance, ZENOH_PUB_CONFIG_PATH, options_str);
+		int ret = getPubSubMapping(topic, type, instance, ZENOH_PUB_CONFIG_PATH, rate_limit, options_str);
 
 		if (ret > 0 && opts != nullptr) {
 			parsePublisherOptions(options_str, opts);
@@ -100,7 +114,7 @@ public:
 		return ret;
 
 #else
-		return getPubSubMapping(topic, type, instance, ZENOH_PUB_CONFIG_PATH);
+		return getPubSubMapping(topic, type, instance, ZENOH_PUB_CONFIG_PATH, rate_limit);
 #endif
 	}
 	// existing_instance will be either 0 (should create a new instance) or nonzero (should reuse the existing 0 instance)
@@ -115,8 +129,13 @@ private:
 #ifdef CONFIG_ZENOH_PUB_OPTION_OVERRIDE
 	bool parsePublisherOptions(const char *options_str, z_publisher_options_t *opts);
 #endif
-	int getPubSubMapping(char *topic, char *type, int *new_instance, const char *filename, char *options_str = nullptr);
+	// Config lines are "topic;type[;instance][;rate_limit][;options]": a numeric 4th field is
+	// the rate limit (0 for unlimited), anything else is the options string. Without a rate limit
+	// field, rate_limit is ZENOH_RATE_LIMIT_DEFAULT.
+	int getPubSubMapping(char *topic, char *type, int *new_instance, const char *filename, float *rate_limit = nullptr,
+			     char *options_str = nullptr);
 	int AddPubSub(char *topic, char *datatype, int new_instance, const char *filename,
+		      float rate_limit = ZENOH_RATE_LIMIT_DEFAULT,
 		      const char *options_str = nullptr);
 	int DeletePubSub(char *topic, const char *filename);
 	int SetNetworkConfig(char *mode, char *locator);
