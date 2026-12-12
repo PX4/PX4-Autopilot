@@ -86,7 +86,7 @@ parameters:
         1: Data stuck (triggers if data is exactly constant for 2s in FW mode)
         2: Innovation check (see ASPD_FS_INNOV)
         3: Load factor check (triggers if measurement is below stall speed)
-        4: First principle check (airspeed change vs. throttle and pitch)
+        4: First principle check (airspeed change vs. throttle and pitch, see ASPD_FP_ACC)
       default: 7
       min: 0
       max: 31
@@ -162,13 +162,21 @@ parameters:
       description:
         short: First principle airspeed check time window
         long: |-
-          Window for comparing airspeed change to throttle and pitch change.
-          Triggers when the airspeed change within this window is negative while throttle increases
-          and the vehicle pitches down.
-          Is meant to catch degrading airspeed blockages as can happen when flying through icing conditions.
-          Relies on  FW_THR_TRIM being set accurately.
+          Time the first principle check has to fail continuously before the airspeed is declared invalid.
       type: float
       default: 2.0
       unit: s
       min: 0
+      decimal: 1
+    ASPD_FP_ACC:
+      description:
+        short: First principle airspeed check acceleration threshold
+        long: |-
+          Minimum difference between the acceleration expected from throttle and pitch and the measured airspeed derivative
+          required to fail the first principle check. Larger values make the check less sensitive, smaller values make it more sensitive.
+      type: float
+      default: 1.0
+      unit: m/s^2
+      min: 0.1
+      max: 5.0
       decimal: 1
