@@ -83,7 +83,6 @@ constexpr TECSControl::Param defaultParams()
 		.max_sink_rate             = paramDefault(px4::params::FW_T_SINK_MAX),
 		.min_sink_rate             = paramDefault(px4::params::FW_T_SINK_MIN),
 		.max_climb_rate            = paramDefault(px4::params::FW_T_CLMB_MAX),
-		.vert_accel_limit          = INFINITY, // Ignore FW_T_VERT_ACC, sim assumes perfect pitch tracking
 		.equivalent_airspeed_trim  = paramDefault(px4::params::FW_AIRSPD_TRIM),
 		.tas_min                   = paramDefault(px4::params::FW_AIRSPD_MIN),
 		.tas_stall                 = paramDefault(px4::params::FW_AIRSPD_STALL),
