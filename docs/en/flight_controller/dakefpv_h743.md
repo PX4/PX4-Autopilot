@@ -112,7 +112,9 @@ The component side has the USB-C port, the boot button and six plug-in connector
 | HD VTX (6-pin)         | `12V`, `GND`, `TX4` (UART4 TX, PD1), `D/V` (UART4 RX, PD0, or analog video, set by the `Dji`/`VTX` jumper), `GD`, `R5` (S.BUS from the air unit) |
 | LED and buzzer (4-pin) | `B-` (buzzer), `LED`, `GD`, `5V`                                                                                                                 |
 
-According to DAKEFPV, the HD VTX connector's `R5` pin goes through an inverter to UART5 RX, so that the S.BUS output of a digital air unit can be used for RC input.
+According to DAKEFPV, the HD VTX connector's `R5` pin goes through a hardware inverter to UART5 RX, for the S.BUS output of a digital air unit.
+This is not supported by PX4: PX4 inverts S.BUS in software, so an S.BUS signal that has already been through the hardware inverter is inverted twice and is not decoded.
+Connect an S.BUS receiver directly to UART5 instead (see [Radio Control](#radio_control)).
 
 ## Power {#power}
 
