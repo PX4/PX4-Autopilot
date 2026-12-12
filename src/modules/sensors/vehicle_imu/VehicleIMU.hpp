@@ -79,7 +79,7 @@ public:
 	/**
 	 * True once no further accel sample can fall inside the gyro window, i.e. the latest accel sample is less than one
 	 * accel interval behind the latest gyro sample. A small margin absorbs timestamp jitter, so with a shared FIFO
-	 * (same timestamps) the matching accel sample is still consumed.
+	 * (same timestamps, gyro published first) we still wait for the matching accel sample.
 	 * Uses integer timestamp differences, since floats lose precision on large absolute timestamps.
 	 */
 	static bool AccelCaughtUp(hrt_abstime accel_timestamp_sample, hrt_abstime gyro_timestamp_sample, float accel_interval_us)
@@ -88,6 +88,27 @@ public:
 		const int64_t margin_us = math::min(static_cast<int64_t>(0.25f * accel_interval_us), static_cast<int64_t>(200));
 		return accel_lag_us < static_cast<int64_t>(accel_interval_us) - margin_us;
 	}
+
+	/**
+	 * Delay until the next accel sample is due, used to reschedule Run() while the gyro window waits for its closing
+	 * accel sample. Returns 0 (don't reschedule) once that sample is overdue by more than one accel interval: the accel
+	 * stopped or is late, and polling it would only keep the work queue busy. The gyro callback still wakes us up.
+	 * Based on now and not on the gyro timestamp, which doesn't advance while the gyro window waits.
+	 */
+	static uint32_t AccelWaitDelay(hrt_abstime accel_timestamp_sample, float accel_interval_us, hrt_abstime now)
+	{
+		const int64_t interval_us = static_cast<int64_t>(accel_interval_us);
+		const int64_t due_in_us = static_cast<int64_t>(accel_timestamp_sample) + interval_us - static_cast<int64_t>(now);
+
+		if (due_in_us <= -interval_us) {
+			return 0;
+		}
+
+		return math::constrain(due_in_us + ACCEL_WAIT_SLACK_US, ACCEL_WAIT_SLACK_US, interval_us);
+	}
+
+	// wake up this long after the accel sample is due, to give the driver time to publish it
+	static constexpr int64_t ACCEL_WAIT_SLACK_US{100};
 
 private:
 	bool ParametersUpdate(bool force = false);
