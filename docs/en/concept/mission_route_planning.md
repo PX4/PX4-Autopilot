@@ -109,7 +109,8 @@ Without a usable rally point it follows the route to the mission landing, or bac
 - `Return: no mission route, holding` comes from Navigator during an active Return.
   The vehicle brakes and holds immediately, and reports the hold only if its first timed retry fails about two seconds later.
 - `Return: mission route found`: after the message above, Return has a plan again and continues.
-- `Return: out of memory for mission route, holding` means Return could not allocate its route follower on activation and holds at the current position.
+- `Return: out of memory for mission route, holding` means Return could not allocate its route follower on activation.
+  It uses the current position as the direct Return destination and may climb before holding there if `RTL_CONE_ANG` is zero.
 - `RTL_TYPE 7 unavailable` means the vehicle is not a multicopter or its firmware lacks the mission route cache.
   With the default `COM_ARM_RTL_REQ=1`, this blocks arming in every mode.
   With `COM_ARM_RTL_REQ=0` or once armed, the check only warns and Return uses the [type 0 destination rules](../flight_modes/return.md#rtl_type_0).
@@ -303,9 +304,10 @@ If Return is selected while Mission is already flying a [recognised landing patt
 - Waypoint hold times and loiter times are skipped; a `LOITER_TO_ALT` item still changes altitude.
 - Return ignores `DO_JUMP` items: after the last item of a loop it flies on to the item after the jump, and the repeat counts do not change.
 - Speed changes, camera and gimbal commands of the mission are not applied again: Return flies at the default cruise speed, [MPC_XY_CRUISE](../advanced_config/parameter_reference.md#MPC_XY_CRUISE), which its time estimate also assumes.
-- The current mission item moves along with the route, so a later Mission resume continues from the last route item of the Return.
+- The current mission item moves along with the route.
   Return reports reached items for positions it flies on the route and for touchdown at the uploaded mission landing.
-  Landing at a rally point or Home completes Return and preserves mission progress.
+  Landing at a rally point or Home completes Return and leaves the current item and jump counts unchanged at touchdown.
+  After disarming, a previously active mission can restart from the beginning if its final item was current.
 - Selecting a mission item while Return is active does not change the plan.
   The next route item Return reaches replaces the selection.
 
@@ -363,6 +365,9 @@ A leg that touches or crosses a fence boundary is rejected.
 With a [contingency geofence](../config/safety.md#contingency-geofence), the leg must also stay [GF_CONT_H_MARGIN](../advanced_config/parameter_reference.md#GF_CONT_H_MARGIN) away from these boundaries, like a mission leg.
 Mission legs passed the altitude and distance-from-home limits in the mission check, so points on them are not checked against those limits again.
 Rally points and Home are checked against every limit.
+
+These checks cover straight segments.
+Leave clearance around exclusion zones because the vehicle can start turning within the waypoint acceptance radius.
 
 The check depends on where the vehicle is, relative to these polygons and circles:
 
