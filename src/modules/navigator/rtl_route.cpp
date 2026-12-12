@@ -42,6 +42,7 @@
 
 #include "rtl.h"
 #include "navigator.h"
+#include "rtl_mission_safe_point_follow.h"
 
 #include <drivers/drv_hrt.h>
 #include <px4_platform_common/events.h>
@@ -66,7 +67,7 @@ void RTL::updateRoute()
 
 	RtlMissionSafePointFollow &follower = *_route_follower;
 	const mission_s &mission = _mission_sub.get();
-	const bool had_route = _route_state == RouteState::kReady;
+	const bool had_route = follower.plan().valid();
 	// Idle on the ground, Return stays there, also if the land detector then reports a takeoff. Example: a vehicle
 	// lifted by hand.
 	const bool on_ground = _navigator->get_land_detected()->landed || follower.isIdle();
@@ -77,17 +78,14 @@ void RTL::updateRoute()
 
 	// Without a route Return plans every 2 s, and in the cycle an upload is loaded.
 	// Example: new rally points stop the vehicle only for the few cycles they take to load.
-	const bool retry = !had_route && !on_ground && now > _route_retry_at;
+	const bool holding = !had_route && !on_ground;
+	const bool retry = holding && now > _route_retry_at;
 	bool load_finished = false;
 
-	if (!had_route && !on_ground && !retry) {
-		if (!follower.uploadLoaded(mission)) {
-			// An upload can also start during a hold after a completed, unsuccessful plan.
-			_route_state = RouteState::kLoading;
-
-		} else {
-			load_finished = _route_state == RouteState::kLoading;
-		}
+	if (holding || replan) {
+		const bool loaded = follower.uploadLoaded(mission);
+		load_finished = _route_upload_loading && loaded;
+		_route_upload_loading = !loaded;
 	}
 
 	if (!replan && !retry && !load_finished) {
@@ -99,8 +97,8 @@ void RTL::updateRoute()
 		return;
 	}
 
-	_route_state = follower.planRoute(mission);
-	const bool ready = _route_state == RouteState::kReady;
+	follower.planRoute(mission);
+	const bool ready = follower.plan().valid();
 
 	// Start again on the new route, or hold where the vehicle is. A failed plan without a route keeps the hold.
 	if (replan || ready) {
@@ -142,7 +140,7 @@ void RTL::publishRouteStatus()
 	const mission_route::RtlRoutePlan &plan = _route_follower->plan();
 
 	// Without a route there is no Return type: Return holds.
-	const uint8_t rtl_type = _route_state == RouteState::kReady ? rtl_status_s::RTL_STATUS_TYPE_FOLLOW_MISSION_SAFE_POINT
+	const uint8_t rtl_type = plan.valid() ? rtl_status_s::RTL_STATUS_TYPE_FOLLOW_MISSION_SAFE_POINT
 				 : rtl_status_s::RTL_STATUS_TYPE_NONE;
 	const uint8_t safe_point_index = (plan.goal_type == mission_route::GoalType::kSafePoint)
 					 ? static_cast<uint8_t>(plan.safe_point_index) : RTL_STATUS_NO_SAFE_POINT;

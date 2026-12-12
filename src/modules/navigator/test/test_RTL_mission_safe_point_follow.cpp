@@ -137,7 +137,6 @@ public:
 	void publishRouteStatusForTest() { publishRouteStatus(); }
 
 	RtlType rtlTypeForTest() const { return _rtl_type; }
-	RouteState routeStateForTest() const { return _route_state; }
 
 	RtlMissionSafePointFollow &follower() { return *_route_follower; }
 };
@@ -1363,6 +1362,7 @@ protected:
 
 	void expectHold()
 	{
+		EXPECT_FALSE(_rtl.follower().plan().valid());
 		EXPECT_EQ(status().rtl_type, rtl_status_s::RTL_STATUS_TYPE_NONE);
 		EXPECT_EQ(status().safe_point_index, UINT8_MAX);
 		EXPECT_EQ(FollowerPeer::missionItem(_rtl.follower()).nav_cmd, NAV_CMD_LOITER_UNLIMITED);
@@ -1571,8 +1571,6 @@ TEST_P(RtlRouteHoldTest, HoldResumesOnceTheRouteCanBePlanned)
 
 	// THEN: it holds, and tells while rally points load
 	expectHold();
-	using PlanState = RtlMissionSafePointFollow::PlanState;
-	EXPECT_EQ(_rtl.routeStateForTest(), GetParam().missing == MissingInput::MissionCheck ? PlanState::kFailed : PlanState::kLoading);
 	EXPECT_EQ(status().is_evaluation_pending, GetParam().missing == MissingInput::RallyPointsLoaded);
 
 	// WHEN: the input arrives, the retry not due
@@ -1605,7 +1603,6 @@ TEST_P(RtlRouteHoldTest, HoldResumesOnceTheRouteCanBePlanned)
 	}
 
 	// THEN: it flies the route to the rally point. The hold ended at its first plan, so nothing was reported.
-	EXPECT_EQ(_rtl.routeStateForTest(), PlanState::kReady);
 	EXPECT_EQ(status().rtl_type, rtl_status_s::RTL_STATUS_TYPE_FOLLOW_MISSION_SAFE_POINT);
 	EXPECT_EQ(status().safe_point_index, 0);
 	EXPECT_EQ(FollowerPeer::workItem(_rtl.follower()), WorkItemType::WORK_ITEM_TYPE_JOIN_ROUTE);
@@ -1630,7 +1627,6 @@ INSTANTIATE_TEST_SUITE_P(
 
 TEST_F(RtlRouteReturnTest, CompletedPlanWithoutAGoalWaitsForTheRetry)
 {
-	using PlanState = RtlMissionSafePointFollow::PlanState;
 	moveTo(220.f, 60.f, kRouteAlt);
 	auto items = squareMission();
 	items.pop_back(); // No landing, rally point or valid Home.
@@ -1638,7 +1634,6 @@ TEST_F(RtlRouteReturnTest, CompletedPlanWithoutAGoalWaitsForTheRetry)
 	_navigator.get_home_position()->valid_hpos = false;
 	_rtl.run(true);
 	expectHold();
-	EXPECT_EQ(_rtl.routeStateForTest(), PlanState::kFailed);
 	EXPECT_NE(_rtl.follower().planFailure(), mission_route::FailureReason::kNone);
 
 	// Home becomes usable without a new upload. The periodic retry picks it up.
@@ -1648,7 +1643,7 @@ TEST_F(RtlRouteReturnTest, CompletedPlanWithoutAGoalWaitsForTheRetry)
 	expectHold();
 	_rtl.expireRetryIntervalForTest();
 	_rtl.run(true);
-	EXPECT_EQ(_rtl.routeStateForTest(), PlanState::kReady);
+	EXPECT_EQ(status().rtl_type, rtl_status_s::RTL_STATUS_TYPE_FOLLOW_MISSION_SAFE_POINT);
 	EXPECT_EQ(_rtl.follower().plan().goal_type, mission_route::GoalType::kHome);
 }
 
@@ -1807,7 +1802,6 @@ TEST_F(RtlRouteReturnTest, HoldDoesNotPlanWhileLanded)
 	_rtl.run(true);
 
 	// THEN: no plan, and the hold point stays
-	EXPECT_FALSE(_rtl.follower().plan().valid());
 	expectHold();
 	EXPECT_DOUBLE_EQ(currentSetpoint().lat, hold.lat);
 	EXPECT_DOUBLE_EQ(currentSetpoint().lon, hold.lon);

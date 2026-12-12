@@ -47,6 +47,10 @@
 #include "mission_route_land_approaches.h"
 #include "mission_route_types.h"
 
+#if CONFIG_NAVIGATOR_FULL_MISSION_CACHE_SIZE > 0
+#include "rtl_mission_safe_point_follow.h"
+#endif // CONFIG_NAVIGATOR_FULL_MISSION_CACHE_SIZE
+
 #include <drivers/drv_hrt.h>
 #include <px4_platform_common/events.h>
 
@@ -419,7 +423,8 @@ void RTL::applyReturn(const ReturnSelection &selection)
 
 		// The route follower plans at every evaluation too, on the latest mission, from the current position.
 		if (new_rtl_type == RtlType::RTL_MISSION_SAFE_POINT_FOLLOW) {
-			_route_state = _route_follower->planRoute(_mission_sub.get());
+			_route_follower->planRoute(_mission_sub.get());
+			_route_upload_loading = !_route_follower->uploadLoaded(_mission_sub.get());
 			_route_retry_at = hrt_absolute_time() + RTL_REPLAN_INTERVAL;
 			_route_hold_reported = false; // the next Return reports its own hold
 		}

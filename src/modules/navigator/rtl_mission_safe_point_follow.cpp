@@ -53,7 +53,7 @@ RtlMissionSafePointFollow::RtlMissionSafePointFollow(Navigator *navigator) :
 {
 }
 
-RtlMissionSafePointFollow::PlanState RtlMissionSafePointFollow::planRoute(const mission_s &mission)
+void RtlMissionSafePointFollow::planRoute(const mission_s &mission)
 {
 	const home_position_s &home_position = *_navigator->get_home_position();
 	_mission = mission;
@@ -66,13 +66,9 @@ RtlMissionSafePointFollow::PlanState RtlMissionSafePointFollow::planRoute(const 
 	_plan = {};
 	_plan_failure = mission_route::FailureReason::kNone;
 
-	// A loaded but rejected mission has a verdict. Only an outstanding upload needs an immediate attempt on completion.
-	if (!uploadLoaded(mission)) {
-		return PlanState::kLoading;
-	}
-
-	if (!isMissionValid()) {
-		return PlanState::kFailed;
+	// Plan only on a valid mission that is loaded and checked.
+	if (!isMissionValid() || !uploadLoaded(mission)) {
+		return;
 	}
 
 	const vehicle_global_position_s &global_position = *_navigator->get_global_position();
@@ -97,7 +93,6 @@ RtlMissionSafePointFollow::PlanState RtlMissionSafePointFollow::planRoute(const 
 	const mission_route::GeofencePathChecker path_checker{_navigator->get_geofence()};
 	const MissionRoutePlanner planner{_navigator->get_mission_route_cache(), &path_checker};
 	_plan_failure = planner.planRtlRoute(request, _plan);
-	return _plan.valid() ? PlanState::kReady : PlanState::kFailed;
 }
 
 bool RtlMissionSafePointFollow::matchesMissionSource(const mission_s &mission) const

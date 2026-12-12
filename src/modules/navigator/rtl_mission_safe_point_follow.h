@@ -63,13 +63,11 @@ public:
 
 	rtl_time_estimate_s calc_rtl_time_estimate() override;
 
-	enum class PlanState : uint8_t { kLoading, kFailed, kReady };
-
 	/**
 	 * Plan the route on this mission from the vehicle position. Without a route the Return holds.
 	 * Only a mission that Mission accepted and that is loaded, see uploadLoaded(), gets one.
 	 */
-	PlanState planRoute(const mission_s &mission);
+	void planRoute(const mission_s &mission);
 
 	const mission_route::RtlRoutePlan &plan() const { return _plan; }
 	hrt_abstime plannedMissionTimestamp() const { return _planned_mission_timestamp; }

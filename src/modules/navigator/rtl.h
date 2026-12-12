@@ -50,9 +50,6 @@
 #include "rtl_direct_mission_land.h"
 #include "rtl_mission_fast.h"
 #include "rtl_mission_fast_reverse.h"
-#if CONFIG_NAVIGATOR_FULL_MISSION_CACHE_SIZE > 0
-#include "rtl_mission_safe_point_follow.h"
-#endif // CONFIG_NAVIGATOR_FULL_MISSION_CACHE_SIZE
 
 #include <uORB/Publication.hpp>
 #include <uORB/Subscription.hpp>
@@ -68,6 +65,9 @@
 class Navigator;
 class MissionRouteCache;
 class RTLTestPeer;
+#if CONFIG_NAVIGATOR_FULL_MISSION_CACHE_SIZE > 0
+class RtlMissionSafePointFollow;
+#endif // CONFIG_NAVIGATOR_FULL_MISSION_CACHE_SIZE
 
 class RTL : public NavigatorMode, public ModuleParams
 {
@@ -251,8 +251,7 @@ private:
 
 #if CONFIG_NAVIGATOR_FULL_MISSION_CACHE_SIZE > 0
 	RtlMissionSafePointFollow *_route_follower {nullptr}; ///< _rtl_mission_type_handle as the route follower, null for other types
-	using RouteState = RtlMissionSafePointFollow::PlanState;
-	RouteState _route_state{RouteState::kLoading};
+	bool _route_upload_loading{false}; ///< Retry once when the outstanding upload finishes loading.
 	bool _route_hold_reported {false}; ///< Report recovery once after a reported hold.
 	hrt_abstime _route_status_time{0}; ///< Latest route status publication.
 	hrt_abstime _route_retry_at{0}; ///< Next periodic attempt while holding, independent of upload completion.
