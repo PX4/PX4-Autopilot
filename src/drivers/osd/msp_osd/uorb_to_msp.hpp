@@ -56,6 +56,7 @@
 #include <uORB/topics/vehicle_attitude.h>
 #include <uORB/topics/input_rc.h>
 #include <uORB/topics/log_message.h>
+#include <uORB/topics/manual_control_setpoint.h>
 
 // PX4 events interface
 #include <px4_platform_common/events.h>
@@ -110,7 +111,9 @@ msp_rendor_longitude_t construct_rendor_GPS_LON(const vehicle_gnss_s &vehicle_gn
 
 msp_rendor_satellites_used_t construct_rendor_GPS_NUM(const vehicle_gnss_s &vehicle_gnss);
 
-msp_rendor_gps_speed_t construct_rendor_GPS_SPEED(const vehicle_gnss_s &vehicle_gnss);
+msp_rendor_speed_t construct_rendor_GPS_SPEED(const vehicle_gnss_s &vehicle_gnss);
+msp_rendor_speed_t construct_rendor_AIRSPEED(const airspeed_validated_s &airspeed);
+msp_rendor_throttle_t construct_rendor_THROTTLE(const manual_control_setpoint_s &manual_control);
 
 // construct an MSP_ATTITUDE struct
 msp_attitude_t construct_ATTITUDE(const vehicle_attitude_s &vehicle_attitude);
