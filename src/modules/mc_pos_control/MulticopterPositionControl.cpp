@@ -424,7 +424,9 @@ void MulticopterPositionControl::Run()
 			hover_thrust_estimate_s hte;
 
 			if (_hover_thrust_estimate_sub.copy(&hte)) {
-				if (hte.valid) {
+				// Before flight MPC_THR_HOVER is restored every cycle without touching the integrator,
+				// so an estimate applied during the takeoff ramp would leave its compensation behind each time.
+				if (hte.valid && (_takeoff.getTakeoffState() >= TakeoffState::flight)) {
 					_control.updateHoverThrust(hte.hover_thrust);
 				}
 			}
