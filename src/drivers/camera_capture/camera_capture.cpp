@@ -45,8 +45,6 @@
 
 #include <board_config.h>
 
-#define commandParamToInt(n) static_cast<int>(n >= 0 ? n + 0.5f : n - 0.5f)
-
 using namespace time_literals;
 
 namespace camera_capture
@@ -56,8 +54,7 @@ CameraCapture *g_camera_capture{nullptr};
 
 struct work_s CameraCapture::_work_publisher;
 
-CameraCapture::CameraCapture() :
-	ScheduledWorkItem(MODULE_NAME, px4::wq_configurations::lp_default)
+CameraCapture::CameraCapture()
 {
 	memset(&_work_publisher, 0, sizeof(_work_publisher));
 
@@ -158,7 +155,7 @@ CameraCapture::publish_trigger()
 	// MODES 1 and 2 are not fully tested
 	if (_camera_capture_mode == 0 || _gpio_capture) {
 		trigger.timestamp = _trigger.hrt_edge_time - uint64_t(1000 * _strobe_delay);
-		trigger.seq = _capture_seq++;
+		trigger.seq = next_capture_seq();
 		_last_trig_time = trigger.timestamp;
 
 		publish = true;
@@ -169,11 +166,10 @@ CameraCapture::publish_trigger()
 
 		} else if (_trigger.edge_state == 0 && _last_trig_begin_time > 0) {
 			trigger.timestamp = _trigger.hrt_edge_time - ((_trigger.hrt_edge_time - _last_trig_begin_time) / 2);
-			trigger.seq = _capture_seq++;
+			trigger.seq = next_capture_seq();
 			_last_exposure_time = _trigger.hrt_edge_time - _last_trig_begin_time;
 			_last_trig_time = trigger.timestamp;
 			publish = true;
-			_capture_seq++;
 		}
 
 	} else { // Get timestamp of mid-exposure (active low)
@@ -182,7 +178,7 @@ CameraCapture::publish_trigger()
 
 		} else if (_trigger.edge_state == 1 && _last_trig_begin_time > 0) {
 			trigger.timestamp = _trigger.hrt_edge_time - ((_trigger.hrt_edge_time - _last_trig_begin_time) / 2);
-			trigger.seq = _capture_seq++;
+			trigger.seq = next_capture_seq();
 			_last_exposure_time = _trigger.hrt_edge_time - _last_trig_begin_time;
 			_last_trig_time = trigger.timestamp;
 			publish = true;
@@ -219,52 +215,37 @@ CameraCapture::publish_trigger()
 	_trigger_pub.publish(trigger);
 }
 
+uint32_t
+CameraCapture::next_capture_seq()
+{
+	// Frames are counted here, triggers in camera_trigger, each from 0. When the trigger sequence is reset
+	// (MAV_CMD_DO_TRIGGER_CONTROL param 2), it goes back instead of up, and the frame sequence
+	// restarts with it. A frame is not paired with the latest trigger: with a shutter lag longer than the
+	// trigger interval, a frame arrives after the next trigger already fired.
+	camera_trigger_s camera_trigger;
+
+	while (_camera_trigger_sub.update(&camera_trigger)) {
+		if (camera_trigger.feedback) {
+			continue; // our own
+		}
+
+		if (_trigger_seen && camera_trigger.seq <= _last_trigger_seq) {
+			_capture_seq = camera_trigger.seq;
+		}
+
+		_last_trigger_seq = camera_trigger.seq;
+		_trigger_seen = true;
+	}
+
+	return _capture_seq++;
+}
+
 void
 CameraCapture::capture_trampoline(void *context, uint32_t chan_index, hrt_abstime edge_time, uint32_t edge_state,
 				  uint32_t overflow)
 {
 	if (camera_capture::g_camera_capture) {
 		camera_capture::g_camera_capture->capture_callback(chan_index, edge_time, edge_state, overflow);
-	}
-}
-
-void
-CameraCapture::Run()
-{
-	// Command handling
-	vehicle_command_s cmd{};
-
-	if (_command_sub.update(&cmd)) {
-
-		// TODO : this should eventuallly be a capture control command
-		if (cmd.command == vehicle_command_s::VEHICLE_CMD_DO_TRIGGER_CONTROL) {
-
-			// Enable/disable signal capture
-			if (commandParamToInt(cmd.param1) == 1) {
-				set_capture_control(true);
-
-			} else if (commandParamToInt(cmd.param1) == 0) {
-				set_capture_control(false);
-
-			}
-
-			// Reset capture sequence
-			if (commandParamToInt(cmd.param2) == 1) {
-				reset_statistics(true);
-
-			}
-
-			// Acknowledge the command
-			vehicle_command_ack_s command_ack{};
-
-			command_ack.timestamp = hrt_absolute_time();
-			command_ack.command = cmd.command;
-			command_ack.result = (uint8_t)vehicle_command_ack_s::VEHICLE_CMD_RESULT_ACCEPTED;
-			command_ack.target_system = cmd.source_system;
-			command_ack.target_component = cmd.source_component;
-
-			_command_ack_pub.publish(command_ack);
-		}
 	}
 }
 
@@ -345,17 +326,12 @@ CameraCapture::start()
 		}
 	}
 
-	// run every 100 ms (10 Hz)
-	ScheduleOnInterval(100000, 10000);
-
 	return PX4_OK;
 }
 
 void
 CameraCapture::stop()
 {
-	ScheduleClear();
-
 	work_cancel(HPWORK, &_work_publisher);
 
 	if (_capture_channel >= 0) {
