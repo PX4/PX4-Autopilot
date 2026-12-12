@@ -574,10 +574,14 @@ TEST_F(MissionRouteJoinTest, HoldsUntilTheCurrentMissionAndFenceAreReady)
 	EXPECT_TRUE(events.sent(events::ID("mission_route_rejoin_unavailable")));
 
 	// A pilot selection and a jump-counter reset update the cursor without dispatching the selected item.
+	const hrt_abstime hold_time = triplet.current.timestamp;
 	ASSERT_TRUE(mission.set_current_mission_index(2));
 	EXPECT_EQ(mission.currentSequenceForTest(), 2);
+	EXPECT_EQ(_navigator.get_mission_result()->seq_current, 2);
 	EXPECT_EQ(triplet.current.type, position_setpoint_s::SETPOINT_TYPE_LOITER);
 	ASSERT_TRUE(mission.set_current_mission_index(-1, true));
+	EXPECT_EQ(_navigator.get_mission_result()->seq_current, 2);
+	EXPECT_EQ(triplet.current.timestamp, hold_time);
 	EXPECT_EQ(triplet.current.type, position_setpoint_s::SETPOINT_TYPE_LOITER);
 
 	// A replacement upload while Mission is active changes the cursor but must not send the aircraft to WP0.
