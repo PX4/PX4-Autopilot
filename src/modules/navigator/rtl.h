@@ -227,8 +227,11 @@ private:
 	void publishRouteStatus();
 #endif // CONFIG_NAVIGATOR_FULL_MISSION_CACHE_SIZE
 
-	/** Read any pending parameter update and report whether to re-evaluate. */
-	bool parameters_update();
+	/**
+	 * @brief Update parameters
+	 *
+	 */
+	void parameters_update();
 
 	/**
 	 * @brief Return the wind-selected VTOL approach for destination, or an invalid loiter if none exists.

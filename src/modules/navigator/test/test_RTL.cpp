@@ -641,32 +641,6 @@ protected:
 	uint32_t _safe_points_opaque_id{0};
 };
 
-TEST_F(RTLTest, ParameterUpdateAndPeriodicEstimateShareOneEvaluation)
-{
-	publishVehicleStatus(false, vehicle_status_s::VEHICLE_TYPE_ROTARY_WING);
-	publishGlobalPosition(kBaseLat, kBaseLon, kAlt + 100.f);
-	publishLandDetected(false);
-	primeNavigatorState();
-	_rtl.evaluateReturnTypeForTest(0);
-	uORB::SubscriptionData<rtl_status_s> status{ORB_ID(rtl_status)};
-	uORB::SubscriptionData<rtl_time_estimate_s> estimate{ORB_ID(rtl_time_estimate)};
-	const unsigned before = status.get_last_generation();
-
-	_rtl.expireEvaluationForTest();
-	param_notify_changes();
-	_rtl.on_inactive();
-	ASSERT_TRUE(status.update());
-	EXPECT_EQ(status.get_last_generation(), before + 1);
-	EXPECT_TRUE(estimate.update());
-
-	// A parameter update alone still re-evaluates immediately, without advancing the estimate timer.
-	param_notify_changes();
-	_rtl.on_inactive();
-	ASSERT_TRUE(status.update());
-	EXPECT_EQ(status.get_last_generation(), before + 2);
-	EXPECT_FALSE(estimate.update());
-}
-
 TEST_F(RTLTest, MissionValidityMatchesMissionAndFence)
 {
 	mission_s mission{};
@@ -3490,46 +3464,6 @@ TEST_F(RTLGeofenceAvoidanceTest, DirectEstimateCoversTheWayAroundTheGeofence)
 	ASSERT_TRUE(direct.valid && around.valid);
 	EXPECT_NEAR(around.time_estimate - direct.time_estimate, (around_m - direct_m) / cruise_speed, 0.1f);
 }
-
-#if CONFIG_NAVIGATOR_FULL_MISSION_CACHE_SIZE > 0
-TEST_F(RTLGeofenceAvoidanceTest, RouteDefersDetourButKeepsRecoveryPositionForDirectReturn)
-{
-	publishVehicleStatus(false, vehicle_status_s::VEHICLE_TYPE_ROTARY_WING);
-	publishLandDetected(false);
-	publishGlobalPosition(makePositionYawSetpointFromOffset(kBaseLat, kBaseLon, 50.f, 0.f, kAlt + 100.f));
-	primeNavigatorState();
-	ASSERT_NO_FATAL_FAILURE(loadExclusionZone({{80.f, -400.f}, {120.f, -400.f}, {120.f, 400.f}, {80.f, 400.f}}));
-	_rtl.evaluateReturnTypeForTest(0);
-	GeofenceAvoidancePlanner &planner = _navigator.get_geofence_avoidance_planner();
-	ASSERT_FALSE(planner.hasMore());
-
-	// The route follower does not consume the direct detour to Home.
-	const auto far_side = makePositionYawSetpointFromOffset(kBaseLat, kBaseLon, 200.f, 0.f, kAlt + 100.f);
-	publishGlobalPosition(far_side);
-	primeNavigatorState();
-	_rtl.evaluateReturnTypeForTest(7);
-	ASSERT_EQ(_rtl.rtlTypeForTest(), RTL::RtlType::RTL_MISSION_SAFE_POINT_FOLLOW);
-	EXPECT_FALSE(planner.hasMore());
-	planner.fillDeferredPath();
-	ASSERT_TRUE(planner.hasMore());
-	_rtl.evaluateReturnTypeForTest(7);
-	EXPECT_FALSE(planner.hasMore());
-
-	// Switch back inside the exclusion zone. Recovery must start at the latest reachable position.
-	publishGlobalPosition(makePositionYawSetpointFromOffset(kBaseLat, kBaseLon, 100.f, 0.f, kAlt + 100.f));
-	_rtl.evaluateReturnTypeForTest(0);
-	ASSERT_GT(planner.get_num_waypoints(), 1);
-	EXPECT_NEAR(planner.getCurrentWaypoint()(0), far_side.lat, 1e-7);
-	EXPECT_NEAR(planner.getCurrentWaypoint()(1), far_side.lon, 1e-7);
-
-	// A margin change rebuilds the graph. The previous evaluation must remain available to type 6.
-	publishGlobalPosition(far_side);
-	_rtl.evaluateReturnTypeForTest(7);
-	ASSERT_FALSE(planner.hasMore());
-	planner.updateGraphFromGeofence(_navigator.get_geofence(), 11.f);
-	EXPECT_TRUE(planner.hasMore());
-}
-#endif // CONFIG_NAVIGATOR_FULL_MISSION_CACHE_SIZE
 
 TEST_F(RTLGeofenceAvoidanceTest, Type6UsesDirectRallyEstimateWhileHomeHasADetour)
 {

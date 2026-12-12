@@ -177,18 +177,12 @@ bool buildProjectionCandidate(const RouteSegmentView &segment_view,
 		return candidate.valid();
 	}
 
-	// A clamped start is the map origin. A point within the corner tolerance can still be an interior point.
+	// Invert the same map projection used for the segment and reference vectors.
+	double lat_res;
 	double lon_res;
-
-	if (projection.along_fraction <= 0.f) {
-		candidate.projection.lat = segment_view.map_projection.getProjectionReferenceLat();
-		lon_res = segment_view.map_projection.getProjectionReferenceLon();
-
-	} else {
-		segment_view.map_projection.reproject(projection.projection_vector(0), projection.projection_vector(1),
-						      candidate.projection.lat, lon_res);
-	}
-
+	segment_view.map_projection.reproject(projection.projection_vector(0), projection.projection_vector(1),
+					      lat_res, lon_res);
+	candidate.projection.lat = lat_res;
 	candidate.projection.lon = matrix::wrap(lon_res, -180.0, 180.0);
 	candidate.projection.alt = segment_positions.start.alt
 				   + projection.along_fraction * (segment_positions.end.alt - segment_positions.start.alt);

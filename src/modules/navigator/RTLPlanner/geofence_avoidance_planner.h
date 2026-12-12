@@ -107,8 +107,6 @@ public:
 	 */
 	bool needsStraightLineFallback() const { return _straight_line_fallback; }
 
-	enum class PathUpdate { kFill, kDefer };
-
 	/**
 	 * Fill the path from `start` to the destination. If `start` is
 	 * breaching a (margin-expanded) geofence, start with the last
@@ -120,14 +118,9 @@ public:
 	 * The resulting path is available for external consumers through
 	 * getCurrentWaypoint, getNextWaypoint, advanceWaypoint.
 	 *
-	 * When the executor does not follow this path, Defer keeps the recovery
-	 * position current without looking up a detour on every evaluation.
 	 * @return Number of waypoints in the path. Only used in tests.
 	 */
-	int updateStartAndFillPath(matrix::Vector2d start, PathUpdate update = PathUpdate::kFill);
-
-	/** Materialize the previous evaluation's path if needed before the next start update. */
-	void fillDeferredPath();
+	int updateStartAndFillPath(matrix::Vector2d start);
 
 	// --- Cursor-based path-following interface ---
 	// Call set_start_and_plan_path_to_destination() first to plan; it resets the cursor to 0.
@@ -199,7 +192,6 @@ private:
 	bool _destination_healthy{false};
 	Status _status{Status::Disabled};
 	bool _straight_line_fallback{false};
-	bool _path_deferred{false};
 
 	// Most recent in-fence position passed to updateStartAndFillPath. Used
 	// by subsequent calls as fallback when we have breached a geofence.
@@ -231,11 +223,10 @@ private:
 	 * @param start_local             Candidate start in the planner's local frame.
 	 * @param destination_directly_reachable Set true if the destination itself is visible from
 	 *                                start_local (no detour needed).
-	 * @param update                  Defer needs only the first reachable node.
-	 * @return Index of a visible intermediate node (cheapest for Fill), or -1 if
-	 *         the destination is directly reachable or unreachable.
+	 * @return Index of the cheapest visible intermediate node (>= 1), or -1 if none is visible.
+	 *         Note: destination_directly_reachable being true with a returned -1 means the
+	 *         destination is reachable but no intermediate node is cheaper.
 	 */
-	int findBestStartingNode(const matrix::Vector2f &start_local, bool &destination_directly_reachable,
-				 PathUpdate update = PathUpdate::kFill) const;
+	int findBestStartingNode(const matrix::Vector2f &start_local, bool &destination_directly_reachable) const;
 
 };
