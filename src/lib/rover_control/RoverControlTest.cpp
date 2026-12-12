@@ -886,22 +886,20 @@ TEST(rateControl, feedbackOnly)
 	EXPECT_NEAR(speed_diff_normalized, 0.5f, 1e-5f);
 }
 
-TEST(rateControl, zeroSetpointResetsIntegral)
+TEST(rateControl, zeroSetpointCountersYawRate)
 {
-	// GIVEN: an I-only yaw rate controller that has integrated a 1 rad/s yaw rate error for one update
+	// GIVEN: a P-only yaw rate controller without a wheel track, so there is no feed-forward, driving straight
 	SlewRate<float> adjusted_yaw_rate_setpoint;
 	PID pid_yaw_rate;
-	pid_yaw_rate.setGains(0.f, 1.f, 0.f);
-	pid_yaw_rate.setIntegralLimit(1.f);
+	pid_yaw_rate.setGains(0.5f, 0.f, 0.f);
 	pid_yaw_rate.setOutputLimit(1.f);
-	RoverControl::rateControl(adjusted_yaw_rate_setpoint, pid_yaw_rate, 1.f, 0.f, 1.f, 1.f, 0.f, 0.f, 0.f, kDt);
-	ASSERT_NEAR(pid_yaw_rate.getIntegral(), 1.f * kDt, 1e-5f); // I gain 1, error 1 rad/s for one update
 
-	// WHEN: the yaw rate setpoint drops to zero
-	RoverControl::rateControl(adjusted_yaw_rate_setpoint, pid_yaw_rate, 0.f, 0.f, 1.f, 1.f, 0.f, 0.f, 0.f, kDt);
+	// WHEN: the rover turns at 1 rad/s while a yaw rate of 0 is requested
+	const float speed_diff_normalized = RoverControl::rateControl(adjusted_yaw_rate_setpoint, pid_yaw_rate, 0.f, 1.f, 1.f, 1.f,
+					    0.f, 0.f, 0.f, kDt);
 
-	// THEN: the integral is cleared
-	EXPECT_FLOAT_EQ(pid_yaw_rate.getIntegral(), 0.f);
+	// THEN: the P term steers against the 1 rad/s yaw rate error
+	EXPECT_NEAR(speed_diff_normalized, -0.5f, 1e-5f);
 }
 
 TEST(rateControl, outputClampedPositive)
