@@ -49,21 +49,12 @@ BatterySimulator::BatterySimulator() :
 
 		char param_name[17]; // 16 chars for parameter name + null terminator
 
-		snprintf(param_name, sizeof(param_name), "SIM_BAT%d_DRAIN", i + 1);
-		_drain_handles[i] = param_find(param_name);
-
-		if (_drain_handles[i] == PARAM_INVALID) {
-			PX4_ERR("Could not find parameter with name %s", param_name);
-		}
-
 		snprintf(param_name, sizeof(param_name), "SIM_BAT%d_MIN_PCT", i + 1);
 		_min_pct_handles[i] = param_find(param_name);
 
 		if (_min_pct_handles[i] == PARAM_INVALID) {
 			PX4_ERR("Could not find parameter with name %s", param_name);
 		}
-
-		_battery_percentage[i] = 1.f;
 	}
 
 	updateParams();
@@ -118,39 +109,57 @@ void BatterySimulator::Run()
 	}
 
 	const hrt_abstime now_us = hrt_absolute_time();
-
-	const float ibatt = -1.0f; // no current sensor in simulation
+	const bool disarmed_now = _was_armed && !_armed;
+	_was_armed = _armed;
+	const float c = current(now_us);
+	const float per_battery_current = (_armed || c < 0.f) ? c : 0.f;
 
 	for (int i = 0; i < battery_status_s::MAX_INSTANCES; i++) {
-		// Limit to +1.0 s to guard against division by 0
-		const float discharge_interval_us = math::max(fullDischargeTime(i), 1.0f) * 1000 * 1000;
-
-		if (_armed) {
-			if (_last_integration_us != 0) {
-				_battery_percentage[i] -= (now_us - _last_integration_us) / discharge_interval_us;
-			}
-
-		} else {
-			_battery_percentage[i] = 1.f;
-		}
-
-		_battery_percentage[i] = math::max(_battery_percentage[i], minimumPercentage(i) / 100.f);
-
 		Battery &battery = *_batteries[i];
 
-		float vbatt = math::interpolate(_battery_percentage[i], 0.f, 1.f, battery.empty_cell_voltage(),
-						battery.full_cell_voltage());
+		// Without a capacity the battery stays full and has no current measurement. It keeps publishing,
+		// otherwise its last status, e.g. with a remaining time from a previous capacity, would remain.
+		float percentage = 1.f;
+		float ibatt = -1.f;
 
-		vbatt *= battery.cell_count();
+		if (_battery_enabled[i]) {
+			const float capacity = battery.getCapacity(); // capacity = 0 is gated by _battery_enabled
+			const float min_percentage = minimumPercentage(i) / 100.f;
+			const bool min_percentage_raised = min_percentage > _last_min_percentage[i];
+			_last_min_percentage[i] = min_percentage;
+
+			const float min_percentage_discharged_mah = (1.f - min_percentage) * capacity;
+
+			if (disarmed_now) {
+				// Fresh battery for the next flight
+				battery.resetDischargedMah();
+
+			} else if (min_percentage_raised && battery.getDischargedMah() > min_percentage_discharged_mah) {
+				// Regain capacity
+				battery.resetDischargedMah(min_percentage_discharged_mah);
+
+			} else {
+				// Hold at the minimum charge: the current is still reported, but the count stops there
+				battery.limitDischargedMah(min_percentage_discharged_mah);
+			}
+
+			percentage = math::max(1.f - battery.getDischargedMah() / capacity, min_percentage);
+
+			ibatt = per_battery_current;
+		}
+
+		// Open circuit voltage from the state of charge
+		float vbatt = math::interpolate(percentage, 0.f, 1.f, battery.empty_cell_voltage(),
+						battery.full_cell_voltage()) * battery.cell_count();
+
+		// Minus the load drop the Battery library compensates for
+		vbatt -= battery.getInternalResistance() * battery.cell_count() * math::max(ibatt, 0.f);
 
 		battery.setConnected(true);
 		battery.updateVoltage(vbatt);
 		battery.updateCurrent(ibatt);
 		battery.updateAndPublishBatteryStatus(now_us);
 	}
-
-	// All batteries integrate over the same interval, so this is only advanced once they are all done
-	_last_integration_us = _armed ? now_us : 0;
 
 	perf_end(_loop_perf);
 }
@@ -159,9 +168,26 @@ void BatterySimulator::updateParams()
 {
 	ModuleParams::updateParams();
 
+	_enabled_batteries = 0;
+
 	for (int i = 0; i < battery_status_s::MAX_INSTANCES; i++) {
-		if (_drain_handles[i] != PARAM_INVALID) {
-			param_get(_drain_handles[i], &_drain_override_s[i]);
+
+		// Update battery status
+		if (_batteries[i] != nullptr && _batteries[i]->isSourceSelected()) {
+			_battery_enabled[i] = _batteries[i]->getCapacity() > 0.f;
+
+			if (_battery_enabled[i]) {
+				_enabled_batteries++;
+				_capacity_warned[i] = false;
+
+			} else if (_param_sim_bat_i_mot.get() > 0.f && !_capacity_warned[i]) {
+				// Only a problem when a current is simulated, without it no battery drains
+				PX4_WARN("BAT%d_CAPACITY not set, simulated battery %d will not drain", i + 1, i + 1);
+				_capacity_warned[i] = true;
+			}
+
+		} else {
+			_battery_enabled[i] = false;
 		}
 
 		if (_min_pct_handles[i] != PARAM_INVALID) {
@@ -170,10 +196,33 @@ void BatterySimulator::updateParams()
 	}
 }
 
-float BatterySimulator::fullDischargeTime(int battery_index) const
+float BatterySimulator::current(hrt_abstime now_us)
 {
-	// A non-positive override means: use the drain time shared by all batteries
-	return (_drain_override_s[battery_index] > 0.f) ? _drain_override_s[battery_index] : _param_sim_bat_drain.get();
+	if (_enabled_batteries < 1 || _param_sim_bat_i_mot.get() <= 0.f) {
+		return -1.0f; // no batteries simulated or no current drain simulated
+	}
+
+	esc_status_s esc_status;
+
+	if (_esc_status_sub.update(&esc_status)) {
+		_esc_current = 0.f;
+
+		for (int i = 0; i < math::min(static_cast<int>(esc_status.esc_count), static_cast<int>(esc_status_s::CONNECTED_ESC_MAX)); i++) {
+			// Only motors, servos and other outputs are part of SIM_BAT_I_IDLE
+			if (math::isInRange(esc_status.esc[i].actuator_function, esc_report_s::ACTUATOR_FUNCTION_MOTOR1,
+					    esc_report_s::ACTUATOR_FUNCTION_MOTOR_MAX)) {
+				_esc_current += esc_status.esc[i].esc_current;
+			}
+		}
+
+		_esc_status_timestamp = esc_status.timestamp;
+	}
+
+	// Without a recent ESC status, e.g. right after startup, only the idle current is drawn
+	const bool esc_valid = (_esc_status_timestamp != 0) && (now_us < _esc_status_timestamp + 500_ms);
+	const float esc_current = esc_valid ? _esc_current : 0.f;
+
+	return (_param_sim_bat_i_idle.get() + esc_current) / _enabled_batteries;
 }
 
 float BatterySimulator::minimumPercentage(int battery_index) const

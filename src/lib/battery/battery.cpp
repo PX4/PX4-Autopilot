@@ -251,6 +251,29 @@ float Battery::sumDischarged(float current_a)
 	return _discharged_mah;
 }
 
+void Battery::resetDischargedMah(const float discharged_mah)
+{
+	_discharged_mah = math::max(discharged_mah, 0.f);
+	_discharged_mah_loop = 0.f;
+
+	// Treat as reconnected: the state of charge restarts from the voltage after the initialization delay
+	_last_unconnected_timestamp = 0;
+}
+
+void Battery::limitDischargedMah(const float max_discharged_mah)
+{
+	const float excess_mah = _discharged_mah - math::max(max_discharged_mah, 0.f);
+
+	if (excess_mah > 0.f) {
+		_discharged_mah -= excess_mah;
+
+		// The fused estimate integrates each loop's discharge on its own: credit it too, otherwise it keeps falling
+		if ((_capacity_mah > 0.f) && (_state_of_charge >= 0.f) && !_external_state_of_charge) {
+			_state_of_charge = math::min(_state_of_charge + excess_mah / _capacity_mah, 1.f);
+		}
+	}
+}
+
 float Battery::calculateStateOfChargeVoltageBased(const float voltage_v, const float current_a)
 {
 	if (_params.n_cells == 0) {

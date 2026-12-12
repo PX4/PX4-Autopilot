@@ -264,3 +264,13 @@ TEST(GZBridge, AppliesAirspeedFailureInjectionAtAirspeedPublication)
 	ASSERT_TRUE(differential_pressure_sub.update(&recovered));
 	EXPECT_FLOAT_EQ(recovered.differential_pressure_pa, 200.f);
 }
+
+TEST(GZBridge, MotorCurrentGrowsWithRotorSpeedCubed)
+{
+	// No current when stopped, SIM_BAT_I_MOT at full speed, I·(ω/ω_max)³ in between, clamped outside [0, ω_max]
+	EXPECT_FLOAT_EQ(GZMixingInterfaceESC::motorCurrent(0.f, 1000.f, 4.f), 0.f);
+	EXPECT_FLOAT_EQ(GZMixingInterfaceESC::motorCurrent(1000.f, 1000.f, 4.f), 4.f);
+	EXPECT_NEAR(GZMixingInterfaceESC::motorCurrent(600.f, 1000.f, 4.f), 4.f * 0.216f, 1e-4f);
+	EXPECT_FLOAT_EQ(GZMixingInterfaceESC::motorCurrent(-100.f, 1000.f, 4.f), 0.f);
+	EXPECT_FLOAT_EQ(GZMixingInterfaceESC::motorCurrent(1200.f, 1000.f, 4.f), 4.f);
+}
