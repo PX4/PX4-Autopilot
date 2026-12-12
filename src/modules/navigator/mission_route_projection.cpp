@@ -1038,7 +1038,40 @@ FailureReason MissionRouteProjection::collectVehicleProjection(const MissionResu
 		return scan_status;
 	}
 
-	const ProjectionCandidateBuffer &candidate_buffer = batch.items[0].candidate_buffer;
+	ProjectionCandidateBuffer &candidate_buffer = batch.items[0].candidate_buffer;
+
+	// A disabled jump still defines the projection window. Mission feasibility skips its leg,
+	// but joining it can fly either way along it. Check the leg before choosing the branch-in.
+	if (_path_checker) {
+		uint8_t retained = 0;
+
+		for (uint8_t i = 0; i < candidate_buffer.count; ++i) {
+			const auto &candidate = candidate_buffer.candidates[i];
+
+			if (candidate.segment.isLoop()) {
+				SegmentPositions positions{};
+				const FailureReason status = loadSegmentPositions(_provider, request.home_altitude_amsl, candidate.segment, positions);
+
+				if (status != FailureReason::kNone) {
+					return status;
+				}
+
+				bool clear = false;
+
+				if (!_path_checker->checkRouteLeg(positions.start, positions.end, clear)) {
+					return FailureReason::kGeofenceUnavailable;
+				}
+
+				if (!clear) {
+					continue;
+				}
+			}
+
+			candidate_buffer.candidates[retained++] = candidate;
+		}
+
+		candidate_buffer.count = retained;
+	}
 
 	PX4_DEBUG("Route vehicle projection: cands=%u current_segment[%.1f, %.1f] idx=%d",
 		  static_cast<unsigned>(candidate_buffer.count),

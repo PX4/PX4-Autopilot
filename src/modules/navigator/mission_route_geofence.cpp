@@ -180,6 +180,12 @@ bool GeofencePathChecker::pruneCandidates(ProjectionReferenceBatch &batch) const
 	return true;
 }
 
+bool GeofencePathChecker::checkRouteLeg(const Position &start, const Position &end, bool &clear) const
+{
+	const Geofence::PathCheck path{{start.lat, start.lon}, {end.lat, end.lon}, 0.f, _geofence.getContGeofencePlanMargin()};
+	return _geofence.checkPathBatch(&path, 1, &clear);
+}
+
 bool GeofencePathChecker::checkPath(const Position &vehicle, const Position &end, bool &clear) const
 {
 	clear = false;
