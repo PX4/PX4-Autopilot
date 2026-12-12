@@ -161,12 +161,24 @@ protected:
 		_home_position = home_position;
 
 		// Mission activation forces a feasibility check, which requires a completed fence load.
+		loadStoredFence(0);
+	}
+
+	void loadStoredFence(uint16_t num_items, uint32_t fence_id = 0)
+	{
 		mission_stats_entry_s fence_stats{};
 		fence_stats.dataman_id = DM_KEY_FENCE_POINTS_0;
+		fence_stats.num_items = num_items;
+		fence_stats.opaque_id = fence_id;
 		ASSERT_TRUE(_dataman_client.writeSync(DM_KEY_FENCE_POINTS_STATE, 0,
 						      reinterpret_cast<uint8_t *>(&fence_stats), sizeof(fence_stats)));
+		_navigator.get_geofence().updateFence();
+		waitForFence();
+	}
+
+	void waitForFence()
+	{
 		Geofence &fence = _navigator.get_geofence();
-		fence.updateFence();
 		const hrt_abstime start = hrt_absolute_time();
 
 		while (!fence.isReadyForPathChecks() && hrt_elapsed_time(&start) < 1_s) {
@@ -327,6 +339,19 @@ protected:
 				<< "MissionRouteCache did not become ready within the deterministic cache driver timeout";
 	}
 
+	// Drive Navigator's active Mission cycles until a pending join finds a route.
+	void waitForJoin(MissionTestPeer &mission)
+	{
+		const hrt_abstime start = hrt_absolute_time();
+
+		while (!mission.joinPositionForTest().valid() && hrt_elapsed_time(&start) < 3_s) {
+			mission.run(true);
+			px4_usleep(10000);
+		}
+
+		ASSERT_TRUE(mission.joinPositionForTest().valid());
+	}
+
 	// Publishes the mission, fills the route cache with it and lets Mission read it while inactive.
 	mission_s loadMission(MissionTestPeer &mission, const std::vector<mission_item_s> &items, uint32_t mission_id,
 			      int32_t current_seq, int32_t land_index = -1)
@@ -485,9 +510,7 @@ protected:
 	home_position_s _home_position{};
 };
 
-// A join that cannot be planned falls back with a warning: Mission flies to its current item. This happens while
-// the route cache loads, while it still holds a previous mission, and while the geofence reloads.
-TEST_F(MissionRouteJoinTest, FallsBackWhileTheJoinCannotBePlanned)
+TEST_F(MissionRouteJoinTest, HoldsUntilTheCurrentMissionAndFenceAreReady)
 {
 	setIntParam("MIS_ROUTE_JOIN", 1);
 	MissionTestPeer mission(&_navigator);
@@ -514,46 +537,192 @@ TEST_F(MissionRouteJoinTest, FallsBackWhileTheJoinCannotBePlanned)
 	EXPECT_FALSE(events.sent(events::ID("mission_route_rejoin_unavailable")));
 
 	// Resume while the cache is loading.
-	mission.on_activation();
+	mission.run(true);
+	const auto &triplet = *_navigator.get_position_setpoint_triplet();
+	ASSERT_TRUE(triplet.current.valid);
+	EXPECT_EQ(triplet.current.type, position_setpoint_s::SETPOINT_TYPE_LOITER);
+	EXPECT_FALSE(triplet.next.valid);
 	EXPECT_EQ(mission.currentSequenceForTest(), 1);
-	EXPECT_EQ(mission.workItemTypeForTest(), MissionTestPeer::WorkItemType::WORK_ITEM_TYPE_DEFAULT);
-	// The skipped join is reported, not only logged.
+	EXPECT_FALSE(_navigator.get_mission_result()->finished);
 	EXPECT_TRUE(events.sent(events::ID("mission_route_rejoin_unavailable")));
 
-	mission.on_inactivation();
-	updateRouteCacheUntilReady(mission_state);
-	mission.on_inactive();
-
-	mission.on_activation();
+	// A position update during braking keeps the original stopping point and mission cursor.
+	const position_setpoint_s hold = triplet.current;
+	publishGlobalPosition(makePositionFromOffset(kBaseLat, kBaseLon, 95.f, 270.f, kAlt + 2.f));
+	primeNavigatorState();
+	mission.run(true);
+	EXPECT_DOUBLE_EQ(triplet.current.lat, hold.lat);
+	EXPECT_DOUBLE_EQ(triplet.current.lon, hold.lon);
+	EXPECT_FLOAT_EQ(triplet.current.alt, hold.alt);
+	EXPECT_EQ(mission.currentSequenceForTest(), 1);
 	EXPECT_FALSE(events.sent(events::ID("mission_route_rejoin_unavailable")));
 
-	// Rejoin targets WP2 with a valid JOIN_ROUTE work item.
+	updateRouteCacheUntilReady(mission_state);
+	mission.run(true); // The first cycle with the cached mission can already join.
+	EXPECT_FALSE(events.sent(events::ID("mission_route_rejoin_unavailable")));
 	EXPECT_EQ(mission.currentSequenceForTest(), 2);
 	EXPECT_EQ(mission.workItemTypeForTest(), MissionTestPeer::WorkItemType::WORK_ITEM_TYPE_JOIN_ROUTE);
-	EXPECT_TRUE(mission.joinPositionForTest().valid());
 
-	// A new mission, 50 m to the east, that Mission reads before the route cache does: no join on the old route.
-	mission.on_inactivation();
-	const mission_s moved_state = publishMissionItems(loop_mission(50.f), 22, 1, 4);
-	mission.on_inactive();
+	// Resume with an old cache, leave Mission during the hold, then resume again while the fence reloads.
+	mission.run(false);
+	publishMissionItems(loop_mission(50.f), 22, 1, 4);
+	mission.run(false);
 	markMissionResultValid();
+	mission.run(true);
+	EXPECT_EQ(triplet.current.type, position_setpoint_s::SETPOINT_TYPE_LOITER);
+	EXPECT_EQ(mission.currentSequenceForTest(), 1);
+	EXPECT_TRUE(events.sent(events::ID("mission_route_rejoin_unavailable")));
 
-	// The geofence reloads after the cache holds the new mission: the join cannot check its legs.
-	for (const bool fence_reloading : {false, true}) {
-		SCOPED_TRACE(fence_reloading ? "geofence reloading" : "cache with the previous mission");
+	// A pilot selection and a jump-counter reset update the cursor without dispatching the selected item.
+	const hrt_abstime hold_time = triplet.current.timestamp;
+	ASSERT_TRUE(mission.set_current_mission_index(2));
+	EXPECT_EQ(mission.currentSequenceForTest(), 2);
+	EXPECT_EQ(_navigator.get_mission_result()->seq_current, 2);
+	EXPECT_EQ(triplet.current.type, position_setpoint_s::SETPOINT_TYPE_LOITER);
+	ASSERT_TRUE(mission.set_current_mission_index(-1, true));
+	EXPECT_EQ(_navigator.get_mission_result()->seq_current, 2);
+	EXPECT_EQ(triplet.current.timestamp, hold_time);
+	EXPECT_EQ(triplet.current.type, position_setpoint_s::SETPOINT_TYPE_LOITER);
 
-		if (fence_reloading) {
-			mission.on_inactivation();
-			updateRouteCacheUntilReady(moved_state);
-			_navigator.get_geofence().updateFence();
-		}
+	// A replacement upload while Mission is active changes the cursor but must not send the aircraft to WP0.
+	const mission_s replacement = publishMissionItems(loop_mission(75.f), 23, 0, 4, DM_KEY_WAYPOINTS_OFFBOARD_1);
+	mission.run(true);
+	EXPECT_EQ(mission.currentSequenceForTest(), 0);
+	EXPECT_EQ(triplet.current.type, position_setpoint_s::SETPOINT_TYPE_LOITER);
+	EXPECT_FALSE(triplet.next.valid);
+	mission.run(false);
+	updateRouteCacheUntilReady(replacement);
+	_navigator.get_geofence().updateFence();
+	mission.run(true);
+	EXPECT_EQ(triplet.current.type, position_setpoint_s::SETPOINT_TYPE_LOITER);
+	EXPECT_EQ(mission.currentSequenceForTest(), 0);
+	EXPECT_TRUE(events.sent(events::ID("mission_route_rejoin_unavailable")));
 
-		mission.on_activation();
-		EXPECT_EQ(mission.currentSequenceForTest(), 1);
-		EXPECT_EQ(mission.workItemTypeForTest(), MissionTestPeer::WorkItemType::WORK_ITEM_TYPE_DEFAULT);
-		EXPECT_FALSE(mission.joinPositionForTest().valid());
-		EXPECT_TRUE(events.sent(events::ID("mission_route_rejoin_unavailable")));
-	}
+	waitForFence();
+	// The mission announces a newer fence while the previous one still reports ready and the mission verdict is valid.
+	mission_s new_fence = replacement;
+	++new_fence.geofence_id;
+	new_fence.timestamp = hrt_absolute_time();
+	publishMission(new_fence);
+	px4_usleep(2_s); // Let Mission retry using the ready route cache and the outdated fence.
+	mission.run(true);
+	ASSERT_TRUE(_navigator.get_mission_result()->valid);
+	EXPECT_NE(_navigator.get_mission_result()->geofence_id, new_fence.geofence_id);
+	EXPECT_EQ(triplet.current.type, position_setpoint_s::SETPOINT_TYPE_LOITER);
+	EXPECT_EQ(mission.currentSequenceForTest(), 0);
+
+	// Selecting Mission again forces a feasibility check while that same, outdated fence is still ready.
+	mission.run(false);
+	mission.run(true);
+	EXPECT_NE(_navigator.get_mission_result()->geofence_id, new_fence.geofence_id);
+	EXPECT_EQ(triplet.current.type, position_setpoint_s::SETPOINT_TYPE_LOITER);
+	EXPECT_EQ(mission.currentSequenceForTest(), 0);
+
+	loadStoredFence(0, new_fence.geofence_id);
+	mission.run(true); // The matching fence and feasibility verdict are now available.
+	EXPECT_EQ(_navigator.get_mission_result()->geofence_id, new_fence.geofence_id);
+	EXPECT_EQ(mission.currentSequenceForTest(), 2);
+	EXPECT_EQ(mission.workItemTypeForTest(), MissionTestPeer::WorkItemType::WORK_ITEM_TYPE_JOIN_ROUTE);
+}
+
+TEST_F(MissionRouteJoinTest, BlockedJoinHoldsUntilTheVehicleHasAClearPath)
+{
+	setIntParam("MIS_ROUTE_JOIN", 1);
+	MissionTestPeer mission(&_navigator);
+	const auto position = [](float north, float east) {
+		return makePositionFromOffset(kBaseLat, kBaseLon, north, east, kAlt);
+	};
+	publishAirborneMulticopter(position(0.f, 0.f), position(0.f, 200.f));
+
+	// The mission stays 200 m east of the vehicle. An exclusion circle halfway between them blocks the join.
+	const auto centre = position(0.f, 100.f);
+	mission_fence_point_s circle{};
+	circle.nav_cmd = NAV_CMD_FENCE_CIRCLE_EXCLUSION;
+	circle.frame = navigator_mission_item_s::FRAME_GLOBAL;
+	circle.lat = centre.lat;
+	circle.lon = centre.lon;
+	circle.circle_radius = 50.f;
+	ASSERT_TRUE(_dataman_client.writeSync(DM_KEY_FENCE_POINTS_0, 0, reinterpret_cast<uint8_t *>(&circle), sizeof(circle)));
+	loadStoredFence(1);
+	mission_item_s land_start{};
+	land_start.nav_cmd = NAV_CMD_DO_LAND_START;
+	mission_s state = publishMissionItems({
+		land_start,
+		makePositionItemFromOffset(kBaseLat, kBaseLon, -40.f, 200.f, kAlt),
+		makeLandItemFromOffset(kBaseLat, kBaseLon, 40.f, 200.f, kAlt - 10.f),
+	}, 24, 2, 2);
+	state.land_start_index = 0;
+	publishMission(state);
+	updateRouteCacheUntilReady(state);
+	mission.run(false);
+	markMissionResultValid();
+	mission.run(true);
+
+	ASSERT_TRUE(_navigator.get_mission_result()->valid);
+	const auto &triplet = *_navigator.get_position_setpoint_triplet();
+	ASSERT_TRUE(triplet.current.valid);
+	EXPECT_EQ(triplet.current.type, position_setpoint_s::SETPOINT_TYPE_LOITER);
+	EXPECT_FALSE(triplet.next.valid);
+	EXPECT_EQ(mission.currentSequenceForTest(), 2);
+	EXPECT_FALSE(mission.joinPositionForTest().valid());
+	// Return must be able to take over: the cursor is on LAND, but Mission is holding outside the landing pattern.
+	EXPECT_FALSE(mission.isLanding());
+
+	// A reloaded fence is ready for path checks, but its exclusion circle still blocks this join.
+	_navigator.get_geofence().updateFence();
+	mission.run(true);
+	waitForFence();
+	mission.run(true);
+	EXPECT_FALSE(mission.joinPositionForTest().valid());
+
+	// The same mission and fence allow a join from the other side of the circle on the next retry.
+	publishGlobalPosition(position(20.f, 180.f));
+	primeNavigatorState();
+	mission.run(true);
+	EXPECT_EQ(triplet.current.type, position_setpoint_s::SETPOINT_TYPE_LOITER);
+	waitForJoin(mission);
+	EXPECT_EQ(mission.currentSequenceForTest(), 2);
+	EXPECT_EQ(mission.workItemTypeForTest(), MissionTestPeer::WorkItemType::WORK_ITEM_TYPE_JOIN_ROUTE);
+	const auto expected = position(20.f, 200.f);
+	EXPECT_LT(get_distance_to_next_waypoint(triplet.current.lat, triplet.current.lon, expected.lat, expected.lon), 1.f);
+	reachWorkItem(mission);
+	EXPECT_TRUE(mission.isLanding());
+}
+
+TEST_F(MissionRouteJoinTest, AirborneMissionWithOneWaypointHoldsWithoutARouteLeg)
+{
+	setIntParam("MIS_ROUTE_JOIN", 1);
+	MissionTestPeer mission(&_navigator);
+	publishAirborneMulticopter(makePositionFromOffset(kBaseLat, kBaseLon, 0.f, 0.f, kAlt));
+	loadMission(mission, {makePositionItemFromOffset(kBaseLat, kBaseLon, 100.f, 0.f, kAlt)}, 25, 0);
+	mission.run(true);
+
+	ASSERT_TRUE(_navigator.get_mission_result()->valid);
+	EXPECT_FALSE(_navigator.get_mission_result()->finished);
+	EXPECT_EQ(mission.currentSequenceForTest(), 0);
+	const auto &triplet = *_navigator.get_position_setpoint_triplet();
+	ASSERT_TRUE(triplet.current.valid);
+	EXPECT_EQ(triplet.current.type, position_setpoint_s::SETPOINT_TYPE_LOITER);
+	EXPECT_FALSE(triplet.next.valid);
+
+	// During the same wait the land detector reports touchdown, then flight at a new position with zero speed.
+	publishLandDetected(true);
+	primeNavigatorState();
+	mission.run(true);
+	EXPECT_EQ(triplet.current.type, position_setpoint_s::SETPOINT_TYPE_IDLE);
+
+	const auto airborne = makePositionFromOffset(kBaseLat, kBaseLon, 20.f, 40.f, kAlt + 5.f);
+	publishLandDetected(false);
+	publishGlobalPosition(airborne);
+	publishLocalPosition();
+	primeNavigatorState();
+	mission.run(true);
+	ASSERT_TRUE(triplet.current.valid);
+	EXPECT_EQ(triplet.current.type, position_setpoint_s::SETPOINT_TYPE_LOITER);
+	EXPECT_LT(get_distance_to_next_waypoint(triplet.current.lat, triplet.current.lon, airborne.lat, airborne.lon), 0.1f);
+	EXPECT_FLOAT_EQ(triplet.current.alt, airborne.alt);
+	EXPECT_FALSE(triplet.next.valid);
+	EXPECT_EQ(mission.currentSequenceForTest(), 0);
 }
 
 // Leaving a loop ends its jump edge, so a later join does not go back to the loop.
@@ -637,15 +806,35 @@ TEST_F(MissionRouteJoinTest, FinishedMissionHoldsWithoutJoin)
 	// The last item is reached: the mission is finished.
 	reachCurrentItem(mission);
 	ASSERT_FALSE(mission.plannedItemValidForTest());
+	ASSERT_TRUE(_navigator.get_mission_result()->finished);
 
 	// Mission is selected again from beside the first leg.
-	pauseAt(mission, makePositionFromOffset(kBaseLat, kBaseLon, 50.f, 10.f, kAlt));
-	mission.on_activation();
+	mission.on_inactivation();
+	publishGlobalPosition(makePositionFromOffset(kBaseLat, kBaseLon, 50.f, 10.f, kAlt));
+	primeNavigatorState();
+	mission.run(false);
+	mission.run(true);
 
 	EXPECT_EQ(mission.currentSequenceForTest(), 3);
 	EXPECT_EQ(mission.workItemTypeForTest(), MissionTestPeer::WorkItemType::WORK_ITEM_TYPE_DEFAULT);
 	EXPECT_FALSE(mission.joinPositionForTest().valid());
 	EXPECT_FALSE(mission.plannedItemValidForTest());
+
+	// Select the finished mission during a fence reload. The completed check must not restart it.
+	mission.run(false);
+	_navigator.get_geofence().updateFence();
+	mission.run(true);
+	const auto &triplet = *_navigator.get_position_setpoint_triplet();
+	EXPECT_EQ(triplet.current.type, position_setpoint_s::SETPOINT_TYPE_LOITER);
+	waitForFence();
+	px4_usleep(2_s);
+	mission.run(true);
+	EXPECT_TRUE(_navigator.get_mission_result()->finished);
+	EXPECT_FALSE(mission.plannedItemValidForTest());
+	EXPECT_FALSE(mission.joinPositionForTest().valid());
+	EXPECT_EQ(mission.currentSequenceForTest(), 3);
+	EXPECT_EQ(triplet.current.type, position_setpoint_s::SETPOINT_TYPE_LOITER);
+	EXPECT_FALSE(triplet.next.valid);
 }
 
 // More than NAV_MC_ALT_RAD below the branch-in point, the join climbs in place first, as Mission does before a higher

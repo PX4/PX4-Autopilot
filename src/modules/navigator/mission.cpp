@@ -91,12 +91,11 @@ Mission::on_activation()
 	_need_mission_save = true;
 
 #if CONFIG_NAVIGATOR_FULL_MISSION_CACHE_SIZE > 0
-	// Without the join, Mission activates exactly as it does without the mission cache.
+	_vehicle_status_sub.update();
 	const bool route_join_enabled = routeJoinEnabled();
 
 	if (route_join_enabled) {
 		_global_pos_sub.update();
-		_vehicle_status_sub.update();
 		_land_detected_sub.update();
 		// Read an upload or a selection before the join: its own mission publish would replace them, as the
 		// mission topic keeps only its last message.
@@ -113,7 +112,10 @@ Mission::on_activation()
 		// Restart before choosing where to join. MissionBase must not restart again after we pick a target.
 		checkMissionRestart();
 		_system_disarmed_while_inactive = false;
-		trySetRouteJoinOnActivation();
+
+		if (!prepareRouteJoin()) {
+			return;
+		}
 	}
 
 #endif // CONFIG_NAVIGATOR_FULL_MISSION_CACHE_SIZE
@@ -128,7 +130,12 @@ Mission::on_active()
 	_land_detected_sub.update();
 	recheckAfterHomeUpdateOnGround();
 
-	MissionBase::on_active();
+	if (waitingForRoute()) {
+		retryRouteJoin();
+
+	} else {
+		MissionBase::on_active();
+	}
 }
 
 void
@@ -170,11 +177,10 @@ Mission::set_current_mission_index(int32_t index, bool reset_jump_counters)
 #endif // CONFIG_NAVIGATOR_FULL_MISSION_CACHE_SIZE
 			resetMissionJumpCounter();
 
-			// A reset can bring a finished mission back to a resumable state (mirrors
-			// checkMissionRestart()'s use of the same assignment).
+			// Resetting the jump counters also lets the selected item run again after mission completion.
 			_is_current_planned_mission_item_valid = isMissionValid();
 
-			if (isActive()) {
+			if (missionItemsActive()) {
 				update_mission();
 				set_mission_items();
 			}
@@ -206,11 +212,15 @@ Mission::set_current_mission_index(int32_t index, bool reset_jump_counters)
 	}
 
 	// update mission items if already in active mission
-	if (isActive()) {
+	if (missionItemsActive()) {
 		// prevent following "previous - current" line
 		_navigator->reset_triplets();
 		update_mission();
 		set_mission_items();
+
+	} else if (waitingForRoute()) {
+		// Report the selection to MAVLink without replacing the hold setpoint.
+		set_mission_result();
 	}
 
 	// User has actively set new index, reset.

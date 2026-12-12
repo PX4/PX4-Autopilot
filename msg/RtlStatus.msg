@@ -1,4 +1,5 @@
 uint64 timestamp                      # time since system start (microseconds)
+uint64 mission_timestamp              # mission.timestamp used for the last RTL_TYPE 7 route evaluation, zero for other types
 
 uint32 safe_points_id 		      # unique ID of active set of safe_point_items
 bool is_evaluation_pending 	      # flag if the return point needs reevaluation (e.g. new safe points available, but need loading).

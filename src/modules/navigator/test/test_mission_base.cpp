@@ -97,6 +97,7 @@ public:
 		_mission_store.setItems(items);
 		_mission.count = static_cast<int32_t>(_mission_store.itemCount());
 		_mission.current_seq = 0;
+		_is_current_planned_mission_item_valid = _mission.count > 0;
 	}
 
 	void loadTestMission(const std::vector<mission_item_s> &items, const mission_s &mission)

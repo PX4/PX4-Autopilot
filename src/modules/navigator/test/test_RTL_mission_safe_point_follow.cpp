@@ -1398,6 +1398,24 @@ TEST_F(RtlRouteTest, RestartDropsThePreviousFollowersPlan)
 	EXPECT_FLOAT_EQ(currentSetpoint().alt, kRouteAlt);
 }
 
+TEST_F(RtlRouteReturnTest, ActivationReplansAfterAnUnsuccessfulInactiveEvaluation)
+{
+	moveTo(220.f, 60.f, kRouteAlt);
+	const mission_s mission = loadRoute(squareMission(), {rallyPoint(100.f, 230.f)}, 2);
+	_navigator.get_geofence().updateFence();
+	_rtl.evaluateForTest();
+	ASSERT_EQ(status().rtl_type, rtl_status_s::RTL_STATUS_TYPE_NONE);
+	EXPECT_EQ(status().mission_timestamp, mission.timestamp);
+
+	// The fence finishes loading after the last status and before the pilot or failsafe selects Return.
+	loadFence();
+	_rtl.run(true);
+
+	EXPECT_EQ(status().rtl_type, rtl_status_s::RTL_STATUS_TYPE_FOLLOW_MISSION_SAFE_POINT);
+	EXPECT_EQ(status().mission_timestamp, mission.timestamp);
+	expectStep({Step::Join, 200.f, 60.f, kRouteAlt, 2, false}, _rtl.follower());
+}
+
 // WHY: without a route Return holds and goes on once one is found. It neither flies direct, nor tells an external mode
 // executor or a ground station that Return or the mission is done.
 // WHAT: without a mission, Return brakes and holds where the vehicle stops, at its altitude also below
@@ -2352,19 +2370,28 @@ TEST_F(RtlRouteReturnTest, UploadAfterTouchdownDoesNotReplan)
 	setParam("RTL_LAND_DELAY", 0.f);
 	moveTo(101.f, 226.f, kRouteAlt);
 	mission_s mission = loadRoute(squareMission(), {rallyPoint(100.f, 230.f)}, 3);
+	const hrt_abstime planned_timestamp = mission.timestamp;
 	_rtl.run(true);
 	reachStep();
 	ASSERT_EQ(FollowerPeer::missionItem(_rtl.follower()).nav_cmd, NAV_CMD_IDLE);
 	navigator_test::EventRecorder events;
 
 	mission = uploadCopy(mission, 32, DM_KEY_WAYPOINTS_OFFBOARD_1);
+	ASSERT_NE(mission.timestamp, planned_timestamp);
 	loadRouteCache(mission);
 	markMissionChecked(mission);
+	_rtl.expireRetryIntervalForTest();
 	_rtl.run(true);
 
+	// A periodic report still belongs to the old plan until the next inactive evaluation.
+	EXPECT_EQ(status().mission_timestamp, planned_timestamp);
 	EXPECT_EQ(FollowerPeer::missionId(_rtl.follower()), 31u);
 	EXPECT_EQ(FollowerPeer::missionItem(_rtl.follower()).nav_cmd, NAV_CMD_IDLE);
 	EXPECT_FALSE(events.sent(events::ID("rtl_route_unavailable")));
+	_rtl.run(false);
+	_rtl.evaluateForTest();
+	EXPECT_EQ(status().rtl_type, rtl_status_s::RTL_STATUS_TYPE_FOLLOW_MISSION_SAFE_POINT);
+	EXPECT_EQ(status().mission_timestamp, mission.timestamp);
 }
 
 namespace

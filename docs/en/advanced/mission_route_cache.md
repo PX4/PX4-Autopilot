@@ -25,7 +25,8 @@ When the cached mission identity changes, the old route becomes unavailable imme
 Failed reads keep the successfully loaded prefix and retry with a capped backoff.
 
 ::: info
-If the full cache is disabled or the mission exceeds its capacity, a consuming feature must use its normal fallback behavior.
+If the full cache is disabled, Smart Mission Rejoin is unavailable and Return type 7 uses the [type 0 destination rules](../flight_modes/return.md#rtl_type_0).
+If the cache is enabled but the mission exceeds its capacity, an airborne multicopter attempting a [Smart Mission Rejoin](../concept/mission_route_planning.md#smart-mission-rejoin) or [route-following Return](../concept/mission_route_planning.md#route-following-no-route) holds until it can plan a route.
 The independent safe-point and mission-land caches remain available.
 :::
 

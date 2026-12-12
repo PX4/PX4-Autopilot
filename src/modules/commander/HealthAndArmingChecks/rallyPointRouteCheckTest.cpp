@@ -39,6 +39,7 @@
 #include <px4_platform_common/param.h>
 #include <uORB/Publication.hpp>
 #include <uORB/topics/health_report.h>
+#include <uORB/topics/mission.h>
 #include <uORB/topics/rtl_status.h>
 
 // to run: make tests TESTFILTER=rallyPointRouteCheck
@@ -52,21 +53,18 @@ using namespace time_literals;
 namespace
 {
 
-enum class RouteStatus : uint8_t { Fresh, Stale, NoRoute };
+enum class RouteStatus : uint8_t { kFresh, kStale, kNoRoute, kMissionCleared, kMissionReplaced, kMissingTimestamp };
 
 struct RouteCheckCase {
 	const char *test_name;
 	uint8_t vehicle_type;
 	bool is_vtol;
 	RouteStatus route_status;
-	uint8_t nav_state;
-	uint8_t user_intention;
+	bool armed;
 	int32_t arm_rtl_req; ///< COM_ARM_RTL_REQ
 	bool route_reported; ///< "No mission route for Return"
 	bool arming_denied; ///< arming fails in every mode
-	bool return_denied; ///< no switch to Return, a failsafe falls back
 	bool unavailable_warning; ///< "RTL_TYPE 7 unavailable": a warning only
-	bool armed{true};
 };
 
 } // namespace
@@ -91,18 +89,38 @@ public:
 		param_set(param_find("COM_ARM_RTL_REQ"), &c.arm_rtl_req);
 		_check.updateParams();
 
+		mission_s mission{};
+		mission.timestamp = c.route_status == RouteStatus::kMissingTimestamp ? 0 : hrt_absolute_time();
+		mission.count = 2;
+		mission.mission_id = 31;
+		_mission_pub.publish(mission);
+
 		rtl_status_s rtl_status{};
-		rtl_status.timestamp = (c.route_status == RouteStatus::Stale) ? hrt_absolute_time() - 6_s : hrt_absolute_time();
-		rtl_status.rtl_type = (c.route_status == RouteStatus::NoRoute) ? rtl_status_s::RTL_STATUS_TYPE_NONE
+		rtl_status.mission_timestamp = mission.timestamp;
+		rtl_status.timestamp = (c.route_status == RouteStatus::kStale) ? hrt_absolute_time() - 6_s : hrt_absolute_time();
+		rtl_status.rtl_type = (c.route_status == RouteStatus::kNoRoute) ? rtl_status_s::RTL_STATUS_TYPE_NONE
 				      : rtl_status_s::RTL_STATUS_TYPE_FOLLOW_MISSION_SAFE_POINT;
 		_rtl_status_pub.publish(rtl_status);
+
+		// The previous route is still fresh. An identical upload in the other slot keeps the checksum.
+		if (c.route_status == RouteStatus::kMissionCleared || c.route_status == RouteStatus::kMissionReplaced) {
+			++mission.timestamp;
+			mission.mission_dataman_id = 1;
+
+			if (c.route_status == RouteStatus::kMissionCleared) {
+				mission.count = 0;
+				mission.mission_id = 0;
+			}
+
+			_mission_pub.publish(mission);
+		}
 
 		vehicle_status_s status{};
 		status.arming_state = c.armed ? vehicle_status_s::ARMING_STATE_ARMED : vehicle_status_s::ARMING_STATE_DISARMED;
 		status.vehicle_type = c.vehicle_type;
 		status.is_vtol = c.is_vtol;
-		status.nav_state = c.nav_state;
-		status.nav_state_user_intention = c.user_intention;
+		status.nav_state = vehicle_status_s::NAVIGATION_STATE_POSCTL;
+		status.nav_state_user_intention = status.nav_state;
 		Context context{status};
 		Report reporter{_failsafe_flags, 0};
 		_check.checkAndReport(context, reporter);
@@ -127,15 +145,12 @@ public:
 	bool _warning{false};
 	bool _error{false};
 	RallyPointChecks _check;
+	uORB::Publication<mission_s> _mission_pub{ORB_ID(mission)};
 	uORB::Publication<rtl_status_s> _rtl_status_pub{ORB_ID(rtl_status)};
 };
 
-// WHY: with RTL_TYPE 7 a Return without a route holds. A switch to Return then is denied and a failsafe lands instead,
-// while a Return that already runs keeps holding. Arming without a route is denied unless COM_ARM_RTL_REQ is 0, as
-// with RTL_TYPE 5 without a rally point. On unsupported configurations the same parameter gates arming while
-// direct Return stays available in flight.
-// WHAT: the check for each vehicle and route status, in and out of Return, with COM_ARM_RTL_REQ 1 and 0.
-TEST_P(RallyPointRouteCheckTest, ReturnNeedsARouteWithType7)
+// A missing route can block arming. In flight both the pilot and a failsafe can start Return for a fresh plan.
+TEST_P(RallyPointRouteCheckTest, RouteAvailabilityGatesArming)
 {
 	const RouteCheckCase &c = GetParam();
 
@@ -146,35 +161,36 @@ TEST_P(RallyPointRouteCheckTest, ReturnNeedsARouteWithType7)
 	EXPECT_EQ(_warning, (c.route_reported && !c.arming_denied) || c.unavailable_warning);
 	EXPECT_EQ(_return_can_arm, !c.route_reported && !c.arming_denied);
 	EXPECT_EQ(_position_can_arm, !c.arming_denied);
-	EXPECT_EQ(_return_can_run, !c.return_denied);
-	EXPECT_EQ((_failsafe_flags.mode_req_other & static_cast<uint32_t>(kReturn)) != 0, c.return_denied);
+	EXPECT_TRUE(_return_can_run);
+	EXPECT_EQ(_failsafe_flags.mode_req_other & static_cast<uint32_t>(kReturn), 0u);
 }
 
 static constexpr uint8_t kMulticopter = vehicle_status_s::VEHICLE_TYPE_ROTARY_WING;
-static constexpr uint8_t kPosition = vehicle_status_s::NAVIGATION_STATE_POSCTL;
-static constexpr uint8_t kReturnMode = vehicle_status_s::NAVIGATION_STATE_AUTO_RTL;
 
 static const RouteCheckCase kRouteCheckCases[] = {
 #if CONFIG_NAVIGATOR_FULL_MISSION_CACHE_SIZE > 0
-	RouteCheckCase{"WithRoute", kMulticopter, false, RouteStatus::Fresh, kPosition, kPosition, 1, false, false, false, false},
-	RouteCheckCase{"WithoutRoute", kMulticopter, false, RouteStatus::NoRoute, kPosition, kPosition, 1, true, true, true, false},
-	RouteCheckCase{"WithoutRouteWarnOnly", kMulticopter, false, RouteStatus::NoRoute, kPosition, kPosition, 0, true, false, true, false},
-	RouteCheckCase{"WithOldRouteStatus", kMulticopter, false, RouteStatus::Stale, kPosition, kPosition, 1, true, true, true, false},
-	RouteCheckCase{"WithOldRouteStatusWarnOnly", kMulticopter, false, RouteStatus::Stale, kPosition, kPosition, 0, true, false, true, false},
-	RouteCheckCase{"InReturn", kMulticopter, false, RouteStatus::NoRoute, kReturnMode, kReturnMode, 1, false, false, false, false},
-	RouteCheckCase{"InFailsafeReturn", kMulticopter, false, RouteStatus::NoRoute, kReturnMode, kPosition, 1, false, false, false, false},
-	RouteCheckCase{"DisarmedInReturn", kMulticopter, false, RouteStatus::NoRoute, kReturnMode, kReturnMode, 1, true, true, true, false, false},
-	RouteCheckCase{"FailsafeDuringASelectedReturn", kMulticopter, false, RouteStatus::NoRoute, vehicle_status_s::NAVIGATION_STATE_AUTO_LAND, kReturnMode, 1, true, true, false, false},
-	RouteCheckCase{"FailsafeDuringASelectedReturnWarnOnly", kMulticopter, false, RouteStatus::NoRoute, vehicle_status_s::NAVIGATION_STATE_AUTO_LAND, kReturnMode, 0, true, false, false, false},
-	RouteCheckCase{"FixedWing", vehicle_status_s::VEHICLE_TYPE_FIXED_WING, false, RouteStatus::NoRoute, kPosition, kPosition, 1, false, false, false, true},
-	RouteCheckCase{"VtolInHover", kMulticopter, true, RouteStatus::NoRoute, kPosition, kPosition, 1, false, false, false, true},
-	RouteCheckCase{"VtolDisarmed", kMulticopter, true, RouteStatus::Fresh, kPosition, kPosition, 1, false, true, false, false, false},
-	RouteCheckCase{"VtolDisarmedWarnOnly", kMulticopter, true, RouteStatus::Fresh, kPosition, kPosition, 0, false, false, false, true, false},
+	RouteCheckCase{"WithRoute", kMulticopter, false, RouteStatus::kFresh, false, 1, false, false, false},
+	RouteCheckCase{"MissionCleared", kMulticopter, false, RouteStatus::kMissionCleared, false, 1, true, true, false},
+	RouteCheckCase{"MissionReplaced", kMulticopter, false, RouteStatus::kMissionReplaced, false, 1, true, true, false},
+	RouteCheckCase{"MissionReplacedWarnOnly", kMulticopter, false, RouteStatus::kMissionReplaced, false, 0, true, false, false},
+	RouteCheckCase{"MissingTimestamp", kMulticopter, false, RouteStatus::kMissingTimestamp, false, 1, true, true, false},
+	RouteCheckCase{"ArmedAfterClear", kMulticopter, false, RouteStatus::kMissionCleared, true, 1, false, false, false},
+	RouteCheckCase{"WithoutRoute", kMulticopter, false, RouteStatus::kNoRoute, false, 1, true, true, false},
+	RouteCheckCase{"WithoutRouteWarnOnly", kMulticopter, false, RouteStatus::kNoRoute, false, 0, true, false, false},
+	RouteCheckCase{"WithOldRouteStatus", kMulticopter, false, RouteStatus::kStale, false, 1, true, true, false},
+	RouteCheckCase{"WithOldRouteStatusWarnOnly", kMulticopter, false, RouteStatus::kStale, false, 0, true, false, false},
+	RouteCheckCase{"ArmedWithoutRoute", kMulticopter, false, RouteStatus::kNoRoute, true, 1, false, false, false},
+	RouteCheckCase{"ArmedWithoutRouteWarnOnly", kMulticopter, false, RouteStatus::kNoRoute, true, 0, false, false, false},
+	RouteCheckCase{"ArmedWithOldRouteStatus", kMulticopter, false, RouteStatus::kStale, true, 1, false, false, false},
+	RouteCheckCase{"FixedWing", vehicle_status_s::VEHICLE_TYPE_FIXED_WING, false, RouteStatus::kNoRoute, true, 1, false, false, true},
+	RouteCheckCase{"VtolInHover", kMulticopter, true, RouteStatus::kNoRoute, true, 1, false, false, true},
+	RouteCheckCase{"VtolDisarmed", kMulticopter, true, RouteStatus::kFresh, false, 1, false, true, false},
+	RouteCheckCase{"VtolDisarmedWarnOnly", kMulticopter, true, RouteStatus::kFresh, false, 0, false, false, true},
 #else
 	// Without the mission route cache, type 7 is not available on any vehicle.
-	RouteCheckCase{"WithoutRouteCache", kMulticopter, false, RouteStatus::Fresh, kPosition, kPosition, 1, false, false, false, true},
-	RouteCheckCase{"WithoutRouteCacheDisarmed", kMulticopter, false, RouteStatus::Fresh, kPosition, kPosition, 1, false, true, false, false, false},
-	RouteCheckCase{"WithoutRouteCacheDisarmedWarnOnly", kMulticopter, false, RouteStatus::Fresh, kPosition, kPosition, 0, false, false, false, true, false},
+	RouteCheckCase{"WithoutRouteCache", kMulticopter, false, RouteStatus::kFresh, true, 1, false, false, true},
+	RouteCheckCase{"WithoutRouteCacheDisarmed", kMulticopter, false, RouteStatus::kFresh, false, 1, false, true, false},
+	RouteCheckCase{"WithoutRouteCacheDisarmedWarnOnly", kMulticopter, false, RouteStatus::kFresh, false, 0, false, false, true},
 #endif // CONFIG_NAVIGATOR_FULL_MISSION_CACHE_SIZE
 };
 

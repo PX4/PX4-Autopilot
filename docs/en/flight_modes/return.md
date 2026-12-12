@@ -249,9 +249,9 @@ It flies at the default cruise speed ([MPC_XY_CRUISE](../advanced_config/paramet
 - On a multicopter with the cache, the checks report `No mission route for Return` when PX4 cannot plan along the route, for example before the first position fix or while a mission upload is loading.
   By default this denies arming in every mode.
   Set `COM_ARM_RTL_REQ` to `0` to allow arming in another mode despite the missing plan.
-  With either setting, Commander denies a switch to Return while Navigator's latest [route status](../concept/mission_route_planning.md#route-following-no-route) is missing, stale or reports no plan.
-  A failsafe that would start Return, such as RC or data link loss, lands instead.
-- A Return already in flight that can no longer plan holds where the vehicle stops, then goes on once it can plan again.
+- In flight, a pilot request or a failsafe configured for Return, such as RC or data link loss, can start Return even if the last route check failed.
+  Return plans from the current position.
+  If it [cannot find a plan](../concept/mission_route_planning.md#route-following-no-route) on entry or loses its plan later, the vehicle brakes and holds in Return until it can continue.
   It reports `Return: no mission route, holding` if it still cannot plan two seconds later.
   It does not land on its own there: configure a [battery failsafe](../config/safety.md#battery-level-failsafe) that lands.
 

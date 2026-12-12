@@ -486,11 +486,13 @@ void RTL::applyReturn(const ReturnSelection &selection)
 		      selection.home_has_land_approach || selection.rally_point_has_land_approach);
 }
 
-hrt_abstime RTL::publishStatus(uint8_t rtl_type, uint8_t safe_point_index, bool has_vtol_approach)
+hrt_abstime RTL::publishStatus(uint8_t rtl_type, uint8_t safe_point_index, bool has_vtol_approach,
+			       hrt_abstime mission_timestamp)
 {
 	const MissionRouteCache &mission_route_cache = _navigator->get_mission_route_cache();
 
 	rtl_status_s rtl_status{};
+	rtl_status.mission_timestamp = mission_timestamp;
 	rtl_status.safe_points_id = mission_route_cache.safePointsId();
 	rtl_status.is_evaluation_pending = !mission_route_cache.safePointsReady()
 					   || mission_route_cache.missionLandItemUpdatePending();

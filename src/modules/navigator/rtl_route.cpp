@@ -136,5 +136,6 @@ void RTL::publishRouteStatus()
 					 ? static_cast<uint8_t>(plan.safe_point_index) : RTL_STATUS_NO_SAFE_POINT;
 
 	// This status starts the 2 s interval of updateRoute().
-	_route_status_time = publishStatus(rtl_type, safe_point_index, /*has_vtol_approach=*/false);
+	_route_status_time = publishStatus(rtl_type, safe_point_index, /*has_vtol_approach=*/false,
+					   _route_follower->plannedMissionTimestamp());
 }
