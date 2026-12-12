@@ -217,6 +217,10 @@ Mission::set_current_mission_index(int32_t index, bool reset_jump_counters)
 		_navigator->reset_triplets();
 		update_mission();
 		set_mission_items();
+
+	} else if (waitingForRoute()) {
+		// Report the selection to MAVLink without replacing the hold setpoint.
+		set_mission_result();
 	}
 
 	// User has actively set new index, reset.
