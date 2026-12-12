@@ -426,11 +426,14 @@ void LogWriterFile::run()
 				LogFileBuffer &buffer = _buffers[i];
 				size_t available = buffer.get_read_ptr(&read_ptr, &is_part);
 
+				// Read once: stop_log() can clear it while the lock is released for the write
+				const bool should_run = buffer._should_run.load();
+
 #if defined(PX4_CRYPTO)
 				// Encrypt whole blocks. Only the last piece of a stopped log can end in a partial block,
 				// and that is encrypted on its own once all whole blocks are written.
 				const size_t whole_blocks = available / _min_blocksize * _min_blocksize;
-				const bool last_block = whole_blocks == 0 && available > 0 && !is_part && !buffer._should_run.load();
+				const bool last_block = whole_blocks == 0 && available > 0 && !is_part && !should_run;
 
 				if (!last_block) {
 					available = whole_blocks;
@@ -439,7 +442,7 @@ void LogWriterFile::run()
 #endif // PX4_CRYPTO
 
 				/* if sufficient data available or partial read or terminating, write data */
-				if (available >= min_available[i] || is_part || (!buffer._should_run.load() && available > 0)) {
+				if (available >= min_available[i] || is_part || (!should_run && available > 0)) {
 					pthread_mutex_unlock(&_mtx);
 
 					const void *write_ptr = read_ptr;
@@ -496,7 +499,7 @@ void LogWriterFile::run()
 						 * A padded last block takes more bytes in the file than in the buffer. */
 						buffer.mark_read(math::min((size_t)written, available));
 
-						if (!buffer._should_run.load() && buffer.count() == 0) {
+						if (!should_run && buffer.count() == 0) {
 							/* Stop only when all data written */
 							pthread_mutex_unlock(&_mtx);
 							buffer.close_file();
@@ -514,12 +517,12 @@ void LogWriterFile::run()
 						buffer.reset();
 					}
 
-				} else if (call_fsync && buffer._should_run.load()) {
+				} else if (call_fsync && should_run) {
 					pthread_mutex_unlock(&_mtx);
 					buffer.fsync();
 					pthread_mutex_lock(&_mtx);
 
-				} else if (buffer.count() == 0 && !buffer._should_run.load()) {
+				} else if (buffer.count() == 0 && !should_run) {
 					pthread_mutex_unlock(&_mtx);
 					buffer.close_file();
 					pthread_mutex_lock(&_mtx);
