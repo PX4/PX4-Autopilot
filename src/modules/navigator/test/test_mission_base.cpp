@@ -140,6 +140,12 @@ public:
 
 	bool missionChecked() const { return _mission_check_state == MissionCheckState::Complete; }
 
+	bool reached(const mission_item_s &item)
+	{
+		_mission_item = item;
+		return is_mission_item_reached_or_completed();
+	}
+
 #if CONFIG_NAVIGATOR_FULL_MISSION_CACHE_SIZE > 0
 	void setMulticopterStatus()
 	{
@@ -949,6 +955,32 @@ INSTANTIATE_TEST_SUITE_P(ChangedInputs, MissionBaseChangedInputTest, ::testing::
 {
 	return test_info.param.name;
 });
+
+TEST_F(MissionBaseFeasibilityTest, LoiterToAltNeedsTheCentreForMulticopters)
+{
+	_navigator.get_land_detected()->landed = false;
+	mission_item_s item = makePositionItem(kBaseLat, kBaseLon, kAlt);
+	item.nav_cmd = NAV_CMD_LOITER_TO_ALT;
+	item.loiter_radius = 80.f;
+	auto &current = _navigator.get_position_setpoint_triplet()->current;
+	auto &position = *_navigator.get_global_position();
+	add_vector_to_global_position(kBaseLat, kBaseLon, 50.f, 0.f, &position.lat, &position.lon);
+	current.alt = position.alt;
+	EXPECT_FALSE(_mission_base.reached(item));
+	EXPECT_FLOAT_EQ(current.alt, position.alt);
+
+	current.alt = position.alt = kAlt;
+	EXPECT_FALSE(_mission_base.reached(item));
+	position.lat = kBaseLat;
+	position.lon = kBaseLon;
+	EXPECT_TRUE(_mission_base.reached(item));
+
+	// Fixed-wing reaches the orbit without having to cross the centre.
+	MissionBaseTestPeer fixed_wing{&_navigator};
+	add_vector_to_global_position(kBaseLat, kBaseLon, 50.f, 0.f, &position.lat, &position.lon);
+	_navigator.get_vstatus()->vehicle_type = vehicle_status_s::VEHICLE_TYPE_FIXED_WING;
+	EXPECT_TRUE(fixed_wing.reached(item));
+}
 
 // A mission checked on the ground while disarmed, and the Home updates Commander makes around takeoff
 class MissionHomeUpdateTest : public MissionBaseFeasibilityTest
