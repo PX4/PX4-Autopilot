@@ -53,6 +53,9 @@ public:
 	 */
 	virtual bool pruneCandidates(ProjectionReferenceBatch &batch) const = 0;
 
+	/** Check the level leg to Home at the route start altitude, with the same margin as a rally approach. */
+	virtual bool checkHomeLeg(const Position &route_start, const Position &home, bool &clear) const = 0;
+
 	/**
 	 * Check one segment from the vehicle. Return false if unavailable; otherwise clear says whether it passes.
 	 * Never pass another start point: a vehicle in breach may pass unchecked so it can recover.

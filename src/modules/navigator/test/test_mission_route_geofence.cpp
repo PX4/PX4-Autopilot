@@ -670,6 +670,35 @@ TEST_F(MissionRouteGeofenceTest, LegFromTheFirstItemToHomeIsChecked)
 	EXPECT_FALSE(plan.valid());
 }
 
+TEST_F(MissionRouteGeofenceTest, HomeLegKeepsTheMarginEvenWhenTheVehicleMayRecover)
+{
+	ASSERT_TRUE(loadFence(exclusionSquare()));
+	setMargin(40.f);
+	const GeofencePathChecker checker{_fence};
+	const Position home = routePosition(0.f, 0.f, kAltitude - 100.f);
+	const Position near_fence = routePosition(0.f, 220.f); // 30 m from the fence
+	bool clear = false;
+	ASSERT_TRUE(checker.checkPath(near_fence, home, clear));
+	EXPECT_TRUE(clear);
+	ASSERT_TRUE(checker.checkHomeLeg(near_fence, home, clear));
+	EXPECT_FALSE(clear);
+
+	const Position start = routePosition(0.f, 100.f);
+	ASSERT_TRUE(checker.checkHomeLeg(start, home, clear));
+	EXPECT_TRUE(clear);
+
+	// At the same location, the altitude at the route start determines the Home arrival.
+	GeofenceTestPeer::setAltitudeBand(_fence, home.alt - 10.f, start.alt - 10.f);
+	ASSERT_TRUE(checker.checkHomeLeg(start, home, clear));
+	EXPECT_FALSE(clear);
+	ASSERT_TRUE(checker.checkHomeLeg(routePosition(0.f, 100.f, start.alt - 20.f), home, clear));
+	EXPECT_TRUE(clear);
+
+	_fence.updateFence();
+	EXPECT_FALSE(checker.checkHomeLeg(start, home, clear));
+	EXPECT_FALSE(clear);
+}
+
 // Within the acceptance radius of LAND, the vehicle keeps its altitude and may fly straight to it. That hop crosses
 // a wall that no pruned segment touches, so neither Return nor the mission join may use it.
 TEST_F(MissionRouteGeofenceTest, CurrentAltitudeHopToLandingIsChecked)

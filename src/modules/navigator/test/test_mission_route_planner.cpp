@@ -69,6 +69,11 @@ public:
 	mutable mission_route::Position checked_start{};
 	mutable mission_route::Position checked_end{};
 
+	bool home_leg_available{true};
+	bool home_leg_clear{true};
+	mutable mission_route::Position checked_home{};
+	mutable mission_route::Position checked_home_leg_start{};
+
 	bool pruneCandidates(mission_route::ProjectionReferenceBatch &batch) const override
 	{
 		batch_sizes.push_back(batch.count);
@@ -92,6 +97,14 @@ public:
 		}
 
 		return true;
+	}
+
+	bool checkHomeLeg(const mission_route::Position &route_start, const mission_route::Position &home, bool &clear) const override
+	{
+		checked_home = home;
+		checked_home_leg_start = route_start;
+		clear = home_leg_available && home_leg_clear;
+		return home_leg_available;
 	}
 
 	bool checkPath(const mission_route::Position &start, const mission_route::Position &end, bool &clear) const override
@@ -1050,44 +1063,21 @@ TEST_F(MissionRoutePlannerTest, GeofenceChecksTheLegToHome)
 	setHome(request, 0.f, 300.f, kAlt - 100.f);
 	mission_route::RtlRoutePlan plan{};
 
-	// Without rally points, Home is the only reference that is not the vehicle.
-	mission_route::Position checked_home{};
-	mission_route::Position checked_leg_start{};
-	float checked_height{NAN};
-	bool leg_clear{true};
-	bool leg_check_available{true};
-	checker.candidate_clear = [&](const auto & reference, const auto & candidate) {
-		if (reference.source_index < 0) {
-			return true;
-		}
-
-		checked_home = reference.position;
-		checked_leg_start = candidate.projection;
-		return leg_clear;
-	};
-	checker.batch_available = [&](const auto & batch) {
-		if (batch.items[0].source_index < 0) {
-			return true;
-		}
-
-		checked_height = batch.safe_point_arrival_height_m;
-		return leg_check_available;
-	};
-
 	// WHEN: the leg is clear
 	ASSERT_EQ(planner.planRtlRoute(request, plan), mission_route::FailureReason::kNone);
 
 	// THEN: Home is the goal, checked from the item to Home with the point above Home at the item's altitude
 	EXPECT_EQ(plan.goal_type, mission_route::GoalType::kHome);
-	EXPECT_NEAR(checked_home.lat, request.home_lat, kLatLonToleranceDeg);
-	EXPECT_NEAR(checked_home.lon, request.home_lon, kLatLonToleranceDeg);
-	EXPECT_FLOAT_EQ(checked_home.alt, request.home_altitude_amsl);
-	EXPECT_NEAR(checked_leg_start.lat, mission[0].lat, kLatLonToleranceDeg);
-	EXPECT_NEAR(checked_leg_start.lon, mission[0].lon, kLatLonToleranceDeg);
-	EXPECT_FLOAT_EQ(checked_height, 100.f);
+	EXPECT_NEAR(checker.checked_home.lat, request.home_lat, kLatLonToleranceDeg);
+	EXPECT_NEAR(checker.checked_home.lon, request.home_lon, kLatLonToleranceDeg);
+	EXPECT_FLOAT_EQ(checker.checked_home.alt, request.home_altitude_amsl);
+	EXPECT_NEAR(checker.checked_home_leg_start.lat, mission[0].lat, kLatLonToleranceDeg);
+	EXPECT_NEAR(checker.checked_home_leg_start.lon, mission[0].lon, kLatLonToleranceDeg);
+	EXPECT_FLOAT_EQ(checker.checked_home_leg_start.alt, kAlt);
+	EXPECT_EQ(checker.batch_sizes, std::vector<unsigned>({1})); // Only the vehicle needs projection candidates.
 
 	// WHEN: the leg is blocked, without and with a mission landing
-	leg_clear = false;
+	checker.home_leg_clear = false;
 	EXPECT_EQ(planner.planRtlRoute(request, plan), mission_route::FailureReason::kNoValidSafePoints);
 	EXPECT_FALSE(plan.valid());
 
@@ -1097,7 +1087,7 @@ TEST_F(MissionRoutePlannerTest, GeofenceChecksTheLegToHome)
 	EXPECT_EQ(plan.goal_type, mission_route::GoalType::kMissionLand);
 
 	// WHEN: the leg cannot be checked
-	leg_check_available = false;
+	checker.home_leg_available = false;
 	EXPECT_EQ(planner.planRtlRoute(request, plan), mission_route::FailureReason::kGeofenceUnavailable);
 	EXPECT_FALSE(plan.valid());
 }
