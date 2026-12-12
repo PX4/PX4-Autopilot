@@ -1,9 +1,9 @@
 # Orbit status
 #
 # Current state of an orbit or loiter manoeuver, published while the maneuver is executing.
-# For multirotors, published by the orbit flight task (FlightTaskOrbit) on each control cycle
+# For multirotors, published during orbit flight mode on each control cycle
 # when a valid GPS projection is available.
-# For fixed-wing, published by FixedWingModeManager during loiter.
+# For fixed-wing, published by fw_mode_manager during loiter.
 # Subscribed by the MAVLink module and streamed to the GCS as ORBIT_EXECUTION_STATUS (message 360).
 
 uint64 timestamp # [us] Time since system start
