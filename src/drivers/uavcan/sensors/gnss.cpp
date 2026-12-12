@@ -598,36 +598,44 @@ void UavcanGnssBridge::update()
 // Drains rtcm_corrections (fixed-base RTCM from a GCS over MAVLink, or CAN nodes) to
 // uavcan::RTCMStream. Several sources may be active (one uORB instance each); switch to a
 // different instance if the selected one goes stale.
+//
+// A ground station hands over each NTRIP epoch at once, 2 to 3 kB. Pushed onto CAN in one go, such a burst overflowed
+// the TX queue, and a GPS node can't take frames at bus speed either (an ARK X20's receive queue overflowed). Either way
+// one lost frame costs the receiver the whole RTCM frame. So one full transfer goes out at most every
+// kRtcmTransferInterval, 6.4 kB/s as ArduPilot sends it, and the rest of an epoch waits in the uORB queue.
 void UavcanGnssBridge::drainRtcmCorrections()
 {
 	const hrt_abstime now = hrt_absolute_time();
 
-	bool already_copied = false;
-	rtcm_data_s msg;
-
-	if (now > _last_rtcm_injection_time + 5_s) {
+	if (!_rtcm_pending_valid && (now > _last_rtcm_injection_time + 5_s)) {
 		for (int instance = 0; instance < _rtcm_corrections_sub.size(); instance++) {
-			if (_rtcm_corrections_sub[instance].advertised() && _rtcm_corrections_sub[instance].copy(&msg)) {
-				if (now < msg.timestamp + 5_s) {
-					already_copied = true;
+			if (_rtcm_corrections_sub[instance].advertised() && _rtcm_corrections_sub[instance].copy(&_rtcm_pending)) {
+				if (now < _rtcm_pending.timestamp + 5_s) {
 					_selected_rtcm_instance = instance;
+					_rtcm_pending_offset = 0;
+					_rtcm_pending_valid = true;
+					_rtcm_injection_rate_message_count++;
+					_last_rtcm_injection_time = now;
 					break;
 				}
 			}
 		}
 	}
 
-	bool have_msg = already_copied;
-	size_t num_injections = 0;
+	if ((now < _rtcm_next_send) || !txQueueHasRoom()) {
+		return;
+	}
 
-	// Budget checked before reading, never after: a message taken off the queue
-	// and left behind is gone.
-	while (num_injections < rtcm_data_s::ORB_QUEUE_LENGTH) {
-		if (!have_msg) {
+	uavcan::equipment::gnss::RTCMStream msg;
+	msg.protocol_id = uavcan::equipment::gnss::RTCMStream::PROTOCOL_ID_RTCM3;
+
+	// The transfer is filled across messages, or a stream of short messages would go out in short transfers
+	while (msg.data.size() < msg.data.capacity()) {
+		if (!_rtcm_pending_valid) {
 			auto &sub = _rtcm_corrections_sub[_selected_rtcm_instance];
 			const unsigned last_generation = sub.get_last_generation();
 
-			if (!sub.update(&msg)) {
+			if (!sub.update(&_rtcm_pending)) {
 				break;
 			}
 
@@ -635,15 +643,67 @@ void UavcanGnssBridge::drainRtcmCorrections()
 				PX4_WARN("%s lost, generation %u -> %u", sub.get_topic()->o_name,
 					 last_generation, sub.get_last_generation());
 			}
+
+			_rtcm_pending_offset = 0;
+			_rtcm_pending_valid = true;
+			_rtcm_injection_rate_message_count++;
+			_last_rtcm_injection_time = hrt_absolute_time();
 		}
 
-		have_msg = false;
-		num_injections++;
 		// uXRCE-DDS passes the publisher's len through unchecked
-		PublishRTCMStream(msg.data, math::min<size_t>(msg.len, sizeof(msg.data)));
-		_rtcm_injection_rate_message_count++;
-		_last_rtcm_injection_time = hrt_absolute_time();
+		const size_t len = math::min<size_t>(_rtcm_pending.len, sizeof(_rtcm_pending.data));
+
+		while ((_rtcm_pending_offset < len) && (msg.data.size() < msg.data.capacity())) {
+			msg.data.push_back(_rtcm_pending.data[_rtcm_pending_offset++]);
+		}
+
+		if (_rtcm_pending_offset >= len) {
+			_rtcm_pending_valid = false;
+		}
 	}
+
+	if (msg.data.size() > 0) {
+		perf_count(_rtcm_stream_pub_perf);
+
+		if (_pub_rtcm_stream.broadcast(msg) < 0) {
+			perf_count(_rtcm_stream_pub_failed_perf);
+		}
+
+		_rtcm_next_send = now + kRtcmTransferInterval;
+	}
+}
+
+// RTCM goes out at the lowest priority, so it only waits while every interface with a node on it is at most a quarter
+// full: higher-priority frames then never have to evict a piece of a transfer. An interface that received nothing for
+// kNoNodeTimeout has no node to deliver to, and its queue only empties as frames expire (an unconnected interface still
+// counts frames as sent), so it doesn't hold the stream back.
+bool UavcanGnssBridge::txQueueHasRoom()
+{
+	auto &io = _node.getDispatcher().getCanIOManager();
+	const hrt_abstime now = hrt_absolute_time();
+	const uint8_t num_ifaces = math::min(io.getNumIfaces(), static_cast<uint8_t>(uavcan::MaxCanIfaces));
+
+	for (uint8_t i = 0; i < num_ifaces; i++) {
+		IfaceRx &rx = _iface_rx[i];
+		const uint64_t frames_rx = io.getIfacePerfCounters(i).frames_rx;
+
+		if (frames_rx != rx.frames) {
+			rx.frames = frames_rx;
+			rx.last_change = now;
+		}
+
+		if ((rx.last_change == 0) || (now > rx.last_change + kNoNodeTimeout)) {
+			continue;
+		}
+
+		const uavcan::CanTxQueuePerfCounters txq = io.getTxQueuePerfCounters(i);
+
+		if (txq.used_blocks > txq.block_limit / 4) {
+			return false;
+		}
+	}
+
+	return true;
 }
 
 // Drains rtcm_moving_baseline (moving-base RTCM 4072 from a peer GPS) to
@@ -694,43 +754,6 @@ void UavcanGnssBridge::handleInjectDataTopic()
 	if (_publish_moving_baseline_data) {
 		drainMovingBaseline();
 	}
-}
-
-bool UavcanGnssBridge::PublishRTCMStream(const uint8_t *const data, const size_t data_len)
-{
-	uavcan::equipment::gnss::RTCMStream msg;
-
-	msg.protocol_id = uavcan::equipment::gnss::RTCMStream::PROTOCOL_ID_RTCM3;
-
-	const size_t capacity = msg.data.capacity();
-	size_t written = 0;
-	bool result = true;
-
-	while (result && written < data_len) {
-		size_t chunk_size = data_len - written;
-
-		if (chunk_size > capacity) {
-			chunk_size = capacity;
-		}
-
-		for (size_t i = 0; i < chunk_size; ++i) {
-			msg.data.push_back(data[written]);
-			written += 1;
-		}
-
-		result = _pub_rtcm_stream.broadcast(msg) >= 0;
-		perf_count(_rtcm_stream_pub_perf);
-
-		if (!result) {
-			// TX queue / pool exhaustion drops the rest of this message silently -
-			// the receiver-side framer sees a partial frame and fails its CRC.
-			perf_count(_rtcm_stream_pub_failed_perf);
-		}
-
-		msg.data.clear();
-	}
-
-	return result;
 }
 
 bool UavcanGnssBridge::PublishMovingBaselineData(const uint8_t *data, size_t data_len)
