@@ -328,6 +328,89 @@ TEST_F(MissionRoutePlannerTest, UnavailableGeofenceRejectsVehicleJoinForMissionA
 	EXPECT_FALSE(rtl_plan.valid());
 }
 
+class RallyProjectionProvider : public VectorProvider
+{
+public:
+#if CONFIG_NAVIGATOR_RALLY_PROJECTION_CACHE
+	uint64_t rallyProjectionGeneration() const override { return _generation; }
+
+private:
+	const uint64_t _generation{nextRallyProjectionGeneration()};
+#endif
+};
+
+TEST_F(MissionRoutePlannerTest, RepeatedRallySearchRechecksFenceAndVehicleAndPreservesTies)
+{
+	RallyProjectionProvider provider;
+	provider.setMissionItems({
+		makePositionItemFromOffset(kBaseLat, kBaseLon, 0.f, 0.f, kAlt),
+		makePositionItemFromOffset(kBaseLat, kBaseLon, 1000.f, 0.f, kAlt),
+	});
+	// Equal-cost rally points, a gap for an approach, and an alternative in the last storage slot.
+	const auto near_point = makeSafePointFromOffset(kBaseLat, kBaseLon, 120.f, 5.f, kAlt);
+	std::vector<mission_item_s> points(DM_KEY_SAFE_POINTS_MAX, near_point);
+	points[1] = makeVtolApproachFromOffset(150.f, 5.f, kAlt);
+	points.back() = makeSafePointFromOffset(kBaseLat, kBaseLon, 900.f, 5.f, kAlt);
+	provider.setSafePointItems(points);
+	RecordingPathChecker checker;
+	bool blocked = true;
+	checker.candidate_clear = [&](const auto & reference, const auto &) {
+		return !blocked || reference.source_index < 0 || reference.source_index == DM_KEY_SAFE_POINTS_MAX - 1;
+	};
+	const MissionRoutePlanner planner{provider, &checker};
+	auto request = makeRtlRouteRequest(vehicleOnFirstSegment(), 1);
+	mission_route::RtlRoutePlan plan{};
+	ASSERT_EQ(planner.planRtlRoute(request, plan), mission_route::FailureReason::kNone);
+	EXPECT_EQ(plan.safe_point_index, DM_KEY_SAFE_POINTS_MAX - 1);
+	const int cold_reads = provider.missionLoadCount();
+
+	// Removing the fence must restore the raw candidates. The first equal-cost point wins again.
+	blocked = false;
+	ASSERT_EQ(planner.planRtlRoute(request, plan), mission_route::FailureReason::kNone);
+	EXPECT_EQ(plan.safe_point_index, 0);
+	const int warm_reads = provider.missionLoadCount() - cold_reads;
+	EXPECT_GT(warm_reads, 0);
+#if CONFIG_NAVIGATOR_RALLY_PROJECTION_CACHE
+	EXPECT_LT(warm_reads, cold_reads);
+#else
+	EXPECT_EQ(warm_reads, cold_reads);
+#endif
+
+	request.vehicle_position = makePositionFromOffset(kBaseLat, kBaseLon, 850.f, 0.f, kAlt);
+	ASSERT_EQ(planner.planRtlRoute(request, plan), mission_route::FailureReason::kNone);
+	EXPECT_EQ(plan.safe_point_index, DM_KEY_SAFE_POINTS_MAX - 1);
+	EXPECT_NEAR(plan.join_position.lat, request.vehicle_position.lat, 1e-7);
+}
+
+TEST_F(MissionRoutePlannerTest, RallyProjectionsFollowHomeAndBelongToOneProvider)
+{
+	auto request = makeRtlRouteRequest(vehicleOnFirstSegment(), 1);
+	const auto project = [&](float height_m) {
+		RallyProjectionProvider provider;
+		std::vector<mission_item_s> mission{
+			makePositionItemFromOffset(kBaseLat, kBaseLon, 0.f, 0.f, height_m),
+			makePositionItemFromOffset(kBaseLat, kBaseLon, 1000.f, 0.f, height_m),
+		};
+
+		for (auto &item : mission) {
+			item.frame = navigator_mission_item_s::FRAME_GLOBAL_RELATIVE_ALT;
+		}
+
+		provider.setMissionItems(mission);
+		provider.setSafePointItems({makeSafePointFromOffset(kBaseLat, kBaseLon, 500.f, 5.f, kAlt)});
+		const MissionRoutePlanner planner{provider};
+		mission_route::RtlRoutePlan plan{};
+
+		for (const float home : {500.f, 600.f, 500.f}) {
+			request.home_altitude_amsl = home;
+			ASSERT_EQ(planner.planRtlRoute(request, plan), mission_route::FailureReason::kNone);
+			EXPECT_FLOAT_EQ(plan.branch_off_position.alt, home + height_m);
+		}
+	};
+	project(30.f);
+	project(60.f);
+}
+
 // Blocked safe points in the first batch lose to a clear one in the next batch, with one walk per batch.
 TEST_F(MissionRoutePlannerTest, GeofencePrunesCheaperSafePointsAcrossBatches)
 {
@@ -1856,6 +1939,38 @@ TEST_F(MissionRoutePlannerTest, MissionHonorsAndRtlIgnoresActiveJumpRepeats)
 	EXPECT_EQ(rtl_plan.first_mission_item_index, 2);
 	EXPECT_TRUE(rtl_plan.direction_reversed);
 	EXPECT_EQ(rtl_plan.branch_off_mission_item_index, 1);
+}
+
+TEST_F(MissionRoutePlannerTest, RepeatedRallySearchReappliesMarginToRawCandidates)
+{
+	const std::vector<mission_item_s> mission{
+		makePositionItemFromOffset(kBaseLat, kBaseLon, 0.f, 0.f, kAlt),
+		makePositionItemFromOffset(kBaseLat, kBaseLon, 1000.f, 0.f, kAlt),
+		makePositionItemFromOffset(kBaseLat, kBaseLon, 1000.f, 1000.f, kAlt),
+		makeDoJump(0, 1),
+		makePositionItemFromOffset(kBaseLat, kBaseLon, 0.f, 1000.f, kAlt),
+	};
+	const std::vector<mission_item_s> points{makeSafePointFromOffset(kBaseLat, kBaseLon, 300.f, 300.f, kAlt)};
+	RallyProjectionProvider provider;
+	provider.setMissionItems(mission);
+	provider.setSafePointItems(points);
+	const MissionRoutePlanner planner{provider};
+	auto request = makeRtlRouteRequest(vehicleOnFirstSegment(), 1);
+	request.safe_point_projection_search_distance_m = 0.f;
+	mission_route::RtlRoutePlan plan{};
+	EXPECT_EQ(planner.planRtlRoute(request, plan), mission_route::FailureReason::kNoValidCandidateFound);
+
+	// A wider search margin admits the nominal leg beyond the nearer jump.
+	request.safe_point_projection_search_distance_m = 400.f;
+	ASSERT_EQ(planner.planRtlRoute(request, plan), mission_route::FailureReason::kNone);
+	mission_route::RtlRoutePlan baseline{};
+	TestPlanner uncached(mission, points);
+	ASSERT_EQ(uncached.planRtlRoute(request, baseline), mission_route::FailureReason::kNone);
+	EXPECT_EQ(plan.safe_point_index, baseline.safe_point_index);
+	EXPECT_EQ(plan.branch_off_mission_item_index, baseline.branch_off_mission_item_index);
+	EXPECT_DOUBLE_EQ(plan.branch_off_position.lat, baseline.branch_off_position.lat);
+	EXPECT_DOUBLE_EQ(plan.branch_off_position.lon, baseline.branch_off_position.lon);
+	EXPECT_EQ(plan.direction_reversed, baseline.direction_reversed);
 }
 
 // Even an unusable jump defines the geometric search window, matching pre-flight projections.

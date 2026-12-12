@@ -67,6 +67,19 @@ public:
 	virtual const mission_item_s *missionItem(int index) const = 0;
 	virtual int safePointCount() const = 0;
 	virtual bool loadSafePointItem(int index, mission_item_s &safe_point_item) const = 0;
+
+#if CONFIG_NAVIGATOR_RALLY_PROJECTION_CACHE
+	/** Zero opts out. A nonzero generation identifies one immutable mission and rally set, including jump counters. */
+	virtual uint64_t rallyProjectionGeneration() const { return 0; }
+
+protected:
+	/** Issue a new identity even when a provider is recreated at the same address. Navigator serializes updates. */
+	static uint64_t nextRallyProjectionGeneration()
+	{
+		static uint64_t generation{0};
+		return ++generation;
+	}
+#endif
 };
 
 } // namespace mission_route

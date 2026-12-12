@@ -51,6 +51,11 @@
 
 #include <px4_platform_common/log.h>
 
+#if CONFIG_NAVIGATOR_RALLY_PROJECTION_CACHE
+#include <new>
+#include <string.h>
+#endif
+
 using namespace math;
 
 namespace mission_route
@@ -851,6 +856,93 @@ void MissionRouteProjection::processCandidateForSegment(ProjectionReference &ref
 	insertCandidateSorted(candidate_buffer, candidate);
 }
 
+#if CONFIG_NAVIGATOR_RALLY_PROJECTION_CACHE
+namespace
+{
+
+// Slots follow the uploaded record indices, including gaps for approach items and invalid points.
+// A batch is always copied out before the path checker compacts it.
+struct RallyProjectionCache {
+	static_assert(DM_KEY_SAFE_POINTS_MAX <= 32, "Rally projection validity mask is too small");
+	uint64_t generation{0};
+	float home_altitude_amsl{NAN};
+	uint32_t valid_slots{0};
+	RouteDistanceSummary summary{};
+	ProjectionCandidateBuffer raw[DM_KEY_SAFE_POINTS_MAX] {};
+
+	bool restore(const ProjectionScanRequest &request, ProjectionReferenceBatch &batch)
+	{
+		// Absolute-altitude missions also allow an unset (NaN) Home altitude.
+		if (generation != request.rally_projection_generation
+		    || memcmp(&home_altitude_amsl, &request.home_altitude_amsl, sizeof(float)) != 0) {
+			generation = request.rally_projection_generation;
+			home_altitude_amsl = request.home_altitude_amsl;
+			valid_slots = 0;
+			return false;
+		}
+
+		for (uint8_t i = 0; i < batch.count; ++i) {
+			ProjectionReference &reference = batch.items[i];
+			const auto index = static_cast<unsigned>(reference.source_index);
+
+			if (index >= DM_KEY_SAFE_POINTS_MAX || !(valid_slots & (1u << index))) {
+				return false;
+			}
+
+			reference.candidate_buffer = raw[index];
+		}
+
+		return true;
+	}
+
+	void store(const ProjectionReferenceBatch &batch, const RouteDistanceSummary &distance_summary)
+	{
+		summary = distance_summary;
+
+		for (uint8_t i = 0; i < batch.count; ++i) {
+			const auto index = static_cast<unsigned>(batch.items[i].source_index);
+
+			if (index < DM_KEY_SAFE_POINTS_MAX) {
+				raw[index] = batch.items[i].candidate_buffer;
+				valid_slots |= 1u << index;
+			}
+		}
+	}
+};
+
+RallyProjectionCache &rallyProjectionCache()
+{
+	// As for plannerScratchBatch(), keep the storage in .bss and off the Navigator stack.
+	alignas(RallyProjectionCache) static uint8_t storage[sizeof(RallyProjectionCache)];
+	static RallyProjectionCache *cache = new (storage) RallyProjectionCache{};
+	return *cache;
+}
+
+} // namespace
+#endif // CONFIG_NAVIGATOR_RALLY_PROJECTION_CACHE
+
+static FailureReason filterCandidates(const PathChecker *path_checker, ProjectionReferenceBatch &batch,
+				      float margin_m, bool any_segment)
+{
+	// A farther candidate is only lost when the kMaxSegmentCandidates closest of its point all fail.
+	if (path_checker && !path_checker->pruneCandidates(batch)) {
+		return FailureReason::kGeofenceUnavailable;
+	}
+
+	bool any_candidate_found = false;
+
+	for (uint8_t i = 0; i < batch.count; ++i) {
+		keepWithinWindow(batch.items[i].candidate_buffer, margin_m);
+		any_candidate_found |= batch.items[i].candidate_buffer.count > 0;
+	}
+
+	if (any_candidate_found) {
+		return FailureReason::kNone;
+	}
+
+	return any_segment ? FailureReason::kNoValidCandidateFound : FailureReason::kNoValidWaypoints;
+}
+
 FailureReason MissionRouteProjection::findProjectionCandidates(const ProjectionScanRequest &request,
 		ProjectionReferenceBatch &batch, RouteDistanceSummary &distance_summary) const
 {
@@ -860,6 +952,21 @@ FailureReason MissionRouteProjection::findProjectionCandidates(const ProjectionS
 	    || !PX4_ISFINITE(request.xtrack_margin_m) || request.xtrack_margin_m < 0.f) {
 		return FailureReason::kInvalidRequest;
 	}
+
+#if CONFIG_NAVIGATOR_RALLY_PROJECTION_CACHE
+	RallyProjectionCache *cache = request.rally_projection_generation != 0 ? &rallyProjectionCache() : nullptr;
+
+	if (cache && cache->restore(request, batch)) {
+		const FailureReason status = filterCandidates(_path_checker, batch, request.xtrack_margin_m, true);
+
+		if (status == FailureReason::kNone) {
+			distance_summary = cache->summary;
+		}
+
+		return status;
+	}
+
+#endif
 
 	// Clear each reference's candidates and window before the walk.
 	for (uint8_t i = 0; i < batch.count; ++i) {
@@ -917,35 +1024,27 @@ FailureReason MissionRouteProjection::findProjectionCandidates(const ProjectionS
 		return cursor.failureReason();
 	}
 
-	// One geofence check of the kept candidates, before the search window. A farther candidate is only lost
-	// when the kMaxSegmentCandidates closest of its point all fail.
-	if (_path_checker && !_path_checker->pruneCandidates(batch)) {
-		return FailureReason::kGeofenceUnavailable;
+	distance_summary.current_segment_bounds = current_segment_bounds;
+	distance_summary.route_length = cursor.routeLength();
+	distance_summary.route_start_index = cursor.firstPositionIndex();
+	distance_summary.route_end_index = cursor.nominalPositionIndex();
+	distance_summary.flown_jump_item_index = active_jump.jump_item_index;
+
+#if CONFIG_NAVIGATOR_RALLY_PROJECTION_CACHE
+
+	if (cache && any_segment) {
+		cache->store(batch, distance_summary);
 	}
 
-	for (uint8_t i = 0; i < batch.count; ++i) {
-		keepWithinWindow(batch.items[i].candidate_buffer, request.xtrack_margin_m);
+#endif
+
+	const FailureReason status = filterCandidates(_path_checker, batch, request.xtrack_margin_m, any_segment);
+
+	if (status != FailureReason::kNone) {
+		distance_summary = {};
 	}
 
-	bool any_candidate_found = false;
-
-	for (uint8_t i = 0; i < batch.count; ++i) {
-		if (batch.items[i].candidate_buffer.count > 0) {
-			any_candidate_found = true;
-			break;
-		}
-	}
-
-	if (any_candidate_found) {
-		distance_summary.current_segment_bounds = current_segment_bounds;
-		distance_summary.route_length = cursor.routeLength();
-		distance_summary.route_start_index = cursor.firstPositionIndex();
-		distance_summary.route_end_index = cursor.nominalPositionIndex();
-		distance_summary.flown_jump_item_index = active_jump.jump_item_index;
-		return FailureReason::kNone;
-	}
-
-	return any_segment ? FailureReason::kNoValidCandidateFound : FailureReason::kNoValidWaypoints;
+	return status;
 }
 
 // Returns the index of the branch-in candidate, or -1 when no candidate has a finite score.

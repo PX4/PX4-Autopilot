@@ -96,6 +96,10 @@ public:
 	int safePointCount() const override;
 	bool loadSafePointItem(int index, mission_item_s &safe_point_item) const override;
 
+#if CONFIG_NAVIGATOR_RALLY_PROJECTION_CACHE
+	uint64_t rallyProjectionGeneration() const override { return _rally_projection_generation; }
+#endif
+
 	/**
 	 * @brief Load the mission item referenced by the active mission's published land_index.
 	 *
@@ -111,7 +115,8 @@ public:
 	 *
 	 * Call this from Navigator's serialized task after every successful active-mission write.
 	 * Loaded items are not re-read.
-	 * Only the full cache is synced: in-place writes only change DO_JUMP counters, never the landing item.
+	 * Each write invalidates cached rally projections, including changes to DO_JUMP counters.
+	 * The landing item is unaffected by these counter updates.
 	 */
 	void syncMissionItem(const mission_s &mission, int32_t index, const mission_item_s &mission_item);
 
@@ -160,4 +165,7 @@ private:
 
 	MissionLandState _mission_land {};
 	SafePointState _safe_point{};
+#if CONFIG_NAVIGATOR_RALLY_PROJECTION_CACHE
+	uint64_t _rally_projection_generation {0};
+#endif
 };

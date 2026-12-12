@@ -58,6 +58,9 @@ class PathChecker;
 struct ProjectionScanRequest {
 	float home_altitude_amsl{NAN};
 	float xtrack_margin_m{0.f};
+#if CONFIG_NAVIGATOR_RALLY_PROJECTION_CACHE
+	uint64_t rally_projection_generation {0}; /**< Only set for a batch of uploaded rally points. */
+#endif
 
 	int32_t mission_index{-1}; /**< Item the vehicle targets; when set, the scan also locates its segment. */
 	bool is_flying_reverse{false};

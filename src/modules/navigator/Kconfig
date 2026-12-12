@@ -92,3 +92,13 @@ config NAVIGATOR_SAFE_POINT_BATCH_SIZE
 		Each slot uses 312 bytes of static RAM, plus 1.4 KB in total for
 		geofence path checks. Only used when NAVIGATOR_FULL_MISSION_CACHE_SIZE
 		is above 0.
+
+config NAVIGATOR_RALLY_PROJECTION_CACHE
+	bool "Cache rally point projections for route-following Return"
+	default n
+	depends on MODULES_NAVIGATOR && NAVIGATOR_FULL_MISSION_CACHE_SIZE > 0
+	---help---
+		Keep the four closest route projections for each of the 32 rally
+		point records between RTL_TYPE 7 evaluations. This costs about
+		8.3 KiB of additional static RAM. The vehicle projection, fence
+		checks and route selection still run at every evaluation.
