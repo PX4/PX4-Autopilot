@@ -230,12 +230,12 @@ RtlMissionSafePointFollow::RouteCursor RtlMissionSafePointFollow::firstCursor() 
 	const int32_t index = _plan.first_mission_item_index;
 
 	if (_plan.skipsRoute()) {
-		return {index, _plan.shortcut == mission_route::RouteShortcut::kClimbThenDirect ? Leg::Climb : Leg::Approach};
+		return {index, _plan.shortcut == mission_route::RouteShortcut::kClimbThenDirect ? Leg::kClimb : Leg::kApproach};
 	}
 
 	const float height = _plan.join_position.alt - _navigator->get_global_position()->alt;
 	const bool climb = mission_route::requiresInitialClimb(height, _navigator->get_altitude_acceptance_radius());
-	return {index, climb ? Leg::Climb : Leg::Join};
+	return {index, climb ? Leg::kClimb : Leg::kJoin};
 }
 
 RtlMissionSafePointFollow::RouteCursor RtlMissionSafePointFollow::workItemCursor() const
@@ -243,49 +243,49 @@ RtlMissionSafePointFollow::RouteCursor RtlMissionSafePointFollow::workItemCursor
 	const int32_t index = _mission.current_seq;
 
 	switch (_work_item_type) {
-	case WorkItemType::WORK_ITEM_TYPE_CLIMB: return {index, Leg::Climb};
+	case WorkItemType::WORK_ITEM_TYPE_CLIMB: return {index, Leg::kClimb};
 
-	case WorkItemType::WORK_ITEM_TYPE_JOIN_ROUTE: return {index, Leg::Join};
+	case WorkItemType::WORK_ITEM_TYPE_JOIN_ROUTE: return {index, Leg::kJoin};
 
-	case WorkItemType::WORK_ITEM_TYPE_BRANCH_OFF: return {index, Leg::BranchOff};
+	case WorkItemType::WORK_ITEM_TYPE_BRANCH_OFF: return {index, Leg::kBranchOff};
 
 	case WorkItemType::WORK_ITEM_TYPE_MOVE_TO_LAND:
-	case WorkItemType::WORK_ITEM_TYPE_ALIGN_TO_LAND: return {index, Leg::Approach};
+	case WorkItemType::WORK_ITEM_TYPE_ALIGN_TO_LAND: return {index, Leg::kApproach};
 
-	case WorkItemType::WORK_ITEM_TYPE_LAND_DELAY: return {index, Leg::Wait};
+	case WorkItemType::WORK_ITEM_TYPE_LAND_DELAY: return {index, Leg::kWait};
 
-	default: return {index, Leg::Route};
+	default: return {index, Leg::kRoute};
 	}
 }
 
 RtlMissionSafePointFollow::Leg RtlMissionSafePointFollow::nextLeg(const RouteCursor &cursor, const mission_item_s &item) const
 {
 	switch (cursor.leg) {
-	case Leg::Climb:
-		return _plan.skipsRoute() ? Leg::Approach : Leg::Join;
+	case Leg::kClimb:
+		return _plan.skipsRoute() ? Leg::kApproach : Leg::kJoin;
 
-	case Leg::Join:
-	case Leg::Route:
+	case Leg::kJoin:
+	case Leg::kRoute:
 
 		// The join and branch-off can be on the same leg, with no uploaded item flown between them.
 		if (_plan.branchesOff()) {
-			return cursor.index == _plan.branch_off_mission_item_index ? Leg::BranchOff : Leg::Route;
+			return cursor.index == _plan.branch_off_mission_item_index ? Leg::kBranchOff : Leg::kRoute;
 		}
 
-		return mission_route::isLandingCmd(item.nav_cmd) ? Leg::Approach : Leg::Route;
+		return mission_route::isLandingCmd(item.nav_cmd) ? Leg::kApproach : Leg::kRoute;
 
-	case Leg::BranchOff:
-		return Leg::Approach;
+	case Leg::kBranchOff:
+		return Leg::kApproach;
 
-	case Leg::Approach:
-		return waitsAtGoal() ? Leg::Wait : Leg::Descent;
+	case Leg::kApproach:
+		return waitsAtGoal() ? Leg::kWait : Leg::kDescent;
 
-	case Leg::Wait:
-	case Leg::Descent:
-		return Leg::Descent;
+	case Leg::kWait:
+	case Leg::kDescent:
+		return Leg::kDescent;
 	}
 
-	return Leg::Descent;
+	return Leg::kDescent;
 }
 
 mission_route::Position RtlMissionSafePointFollow::legTarget(Leg leg, const mission_item_s &item, float entry_alt) const
@@ -293,27 +293,27 @@ mission_route::Position RtlMissionSafePointFollow::legTarget(Leg leg, const miss
 	const mission_route::Position &goal = _plan.goal_position;
 
 	switch (leg) {
-	case Leg::Climb: {
+	case Leg::kClimb: {
 			const vehicle_global_position_s &position = *_navigator->get_global_position();
 			return {position.lat, position.lon, _plan.skipsRoute() ? _plan.finalApproachPosition().alt : _plan.join_position.alt};
 		}
 
-	case Leg::Join:
+	case Leg::kJoin:
 		return _plan.join_position;
 
-	case Leg::Route:
+	case Leg::kRoute:
 		return {item.lat, item.lon, get_absolute_altitude_for_item(item)};
 
-	case Leg::BranchOff:
+	case Leg::kBranchOff:
 		return _plan.branch_off_position;
 
-	case Leg::Approach:
+	case Leg::kApproach:
 		return {goal.lat, goal.lon, _plan.usesFinalLegShortcut() ? _plan.finalApproachPosition().alt : entry_alt};
 
-	case Leg::Wait:
+	case Leg::kWait:
 		return {goal.lat, goal.lon, waitAltitude(entry_alt)};
 
-	case Leg::Descent:
+	case Leg::kDescent:
 		if (_plan.branchesOff()) {
 			return {goal.lat, goal.lon, math::min(goal.alt, entry_alt)};
 		}
@@ -326,7 +326,7 @@ mission_route::Position RtlMissionSafePointFollow::legTarget(Leg leg, const miss
 
 bool RtlMissionSafePointFollow::advanceCursor(RouteCursor &cursor, mission_item_s &item)
 {
-	if (cursor.leg == Leg::Route
+	if (cursor.leg == Leg::kRoute
 	    && (!findAdjacentRouteIndex(cursor.index, cursor.index) || !loadMissionItemFromCache(cursor.index, item))) {
 		return false;
 	}
@@ -377,35 +377,35 @@ void RtlMissionSafePointFollow::setActiveMissionItems()
 		}
 	}
 
-	if (cursor.leg == Leg::Approach || cursor.leg == Leg::Wait || cursor.leg == Leg::Descent) {
+	if (cursor.leg == Leg::kApproach || cursor.leg == Leg::kWait || cursor.leg == Leg::kDescent) {
 		handleGoal(cursor.leg, new_work_item_type, next_mission_items, num_found_items);
 
 	} else {
 		const mission_route::Position target = legTarget(cursor.leg, _mission_item, NAN);
 		mission_item_s &next = next_mission_items[0];
 
-		if (cursor.leg == Leg::Join) {
+		if (cursor.leg == Leg::kJoin) {
 			// The join replaces the item that the lookahead needs to resolve.
 			next = _mission_item;
 		}
 
-		if (cursor.leg == Leg::Climb) {
+		if (cursor.leg == Leg::kClimb) {
 			new_work_item_type = WorkItemType::WORK_ITEM_TYPE_CLIMB;
 			_mission_item = {};
 			setLoiterToAltMissionItem(_mission_item, {target.lat, target.lon, target.alt, NAN},
 						  _navigator->get_default_loiter_rad());
 
-		} else if (cursor.leg == Leg::Route) {
+		} else if (cursor.leg == Leg::kRoute) {
 			makeRtlPositionItem(_mission_item);
 
 		} else {
-			new_work_item_type = cursor.leg == Leg::Join ? WorkItemType::WORK_ITEM_TYPE_JOIN_ROUTE
+			new_work_item_type = cursor.leg == Leg::kJoin ? WorkItemType::WORK_ITEM_TYPE_JOIN_ROUTE
 					     : WorkItemType::WORK_ITEM_TYPE_BRANCH_OFF;
 			setWaypointMissionItem(_mission_item, target);
 		}
 
 		if (advanceCursor(cursor, next)) {
-			if (cursor.leg == Leg::Route) {
+			if (cursor.leg == Leg::kRoute) {
 				makeRtlPositionItem(next);
 
 			} else {
@@ -442,7 +442,7 @@ void RtlMissionSafePointFollow::handleGoal(Leg leg, WorkItemType &new_work_item_
 		setGoalLandItem(_mission_item);
 
 		// An approach inside the acceptance radius can start the wait immediately.
-		const bool wait = (leg == Leg::Wait || (leg == Leg::Approach && waitsAtGoal()))
+		const bool wait = (leg == Leg::kWait || (leg == Leg::kApproach && waitsAtGoal()))
 				  && !do_need_move_to_item() && !_land_detected_sub.get().landed;
 
 		if (wait) {
@@ -496,7 +496,7 @@ void RtlMissionSafePointFollow::addRemainingLegsToTimeEstimate()
 
 	if (active && isDescending()) {
 		// Keep the actual landing command even if an upload has replaced the cache since the last RTL update.
-		cursor.leg = Leg::Descent;
+		cursor.leg = Leg::kDescent;
 		item = _mission_item;
 
 	} else if (!loadMissionItemFromCache(cursor.index, item)) {
@@ -518,32 +518,32 @@ void RtlMissionSafePointFollow::addRemainingLegsToTimeEstimate()
 		const bool current = active && step == 0;
 		mission_route::Position target = legTarget(cursor.leg, item, from.alt);
 
-		if (cursor.leg == Leg::Climb) {
+		if (cursor.leg == Leg::kClimb) {
 			if (target.alt > from.alt) {
 				_rtl_time_estimator.addVertDistance(target.alt - from.alt);
 				from.alt = target.alt;
 			}
 
 		} else {
-			if (current && cursor.leg == Leg::Approach && _plan.branchesOff()
+			if (current && cursor.leg == Leg::kApproach && _plan.branchesOff()
 			    && _work_item_type == WorkItemType::WORK_ITEM_TYPE_MOVE_TO_LAND) {
 				target.alt = get_absolute_altitude_for_item(_mission_item);
 			}
 
 			// Approach a loiter at the entry altitude. A vehicle already waiting or landing may have moved off site.
-			if ((cursor.leg == Leg::Route && item.nav_cmd == NAV_CMD_LOITER_TO_ALT)
-			    || (current && (cursor.leg == Leg::Wait || cursor.leg == Leg::Descent))) {
+			if ((cursor.leg == Leg::kRoute && item.nav_cmd == NAV_CMD_LOITER_TO_ALT)
+			    || (current && (cursor.leg == Leg::kWait || cursor.leg == Leg::kDescent))) {
 				add_leg({target.lat, target.lon, from.alt});
 			}
 
 			add_leg(target);
 		}
 
-		if (cursor.leg == Leg::Descent) {
+		if (cursor.leg == Leg::kDescent) {
 			return;
 		}
 
-		if (cursor.leg == Leg::Wait) {
+		if (cursor.leg == Leg::kWait) {
 			const float delay = _param_rtl_land_delay.get();
 			const float wait_s = current && _time_wp_reached != 0
 					     ? math::max(delay - hrt_elapsed_time(&_time_wp_reached) * 1e-6f, 0.f) : delay;

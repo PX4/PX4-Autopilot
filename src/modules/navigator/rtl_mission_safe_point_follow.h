@@ -103,7 +103,7 @@ private:
 	bool loadMissionItemFromCache(int32_t index, mission_item_s &mission_item) override;
 
 	/** A virtual leg leaves the mission index unchanged. Only a route leg advances to another position item. */
-	enum class Leg : uint8_t { Climb, Join, Route, BranchOff, Approach, Wait, Descent };
+	enum class Leg : uint8_t { kClimb, kJoin, kRoute, kBranchOff, kApproach, kWait, kDescent };
 
 	struct RouteCursor {
 		int32_t index;
