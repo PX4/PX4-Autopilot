@@ -1,0 +1,40 @@
+#!/bin/sh
+#
+# BOTWING-H743 board specific sensors init
+# STM32H743VIT6
+#
+# Sensors from hwdef:
+#   IMU1 : ICM42688P  SPI1  PA4 CS   YAW_180 (rotation 4)
+#   IMU2 : ICM42605   SPI4  PC13 CS  YAW_180 (rotation 4)
+#   BARO : DPS310     I2C2  0x76
+#   MAG  : AK8963     I2C1  0x0e     external
+#------------------------------------------------------------------------------
+
+# ADC for battery voltage/current (PC2, PC1)
+# board_adc start
+
+# IMU1: ICM42688P on SPI1
+icm42688p -s -b 1 -R 4 start
+
+
+# IMU2: ICM42605 on SPI4
+icm42605 -s -b 4 -R 4 start
+
+# Barometer: DPS310 on I2C2, address 0x76
+dps310 -I -b 2 -a 0x76 start
+
+# Magnetometer: AK8963 on I2C4 (external, address 0x0e)
+# -X = external, -b 4 = I2C bus 4 (I2C4 in NuttX numbering)
+#ak8963 stop
+
+#Magnetometer: AK8963 on I2C1 (external), address 0x0e
+ak8963 -X -b 1 -a 0x0e start
+#rm3100 stop
+#rm3100 -X -b 2 -a 0x23 start
+
+# Flash logging: W25NXX on SPI3, CS=PA15
+# MTD driver handles this — started via mtd command in rcS
+
+# Flash logging: W25NXX on SPI3, CS=PA15 (DEVID3)
+
+# Flash logging: W25NXX on SPI3 bus, CS=PA15 (DEVID3)
