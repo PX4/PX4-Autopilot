@@ -1698,7 +1698,8 @@ void MissionBase::updateMissionAltAfterHomeChanged()
 {
 	if (_navigator->get_home_position()->update_count > _home_update_counter) {
 
-		if (mission_item_contains_position(_mission_item)) {
+		// PrecLand controls the setpoint altitude while it acquires and follows its target.
+		if (_work_item_type != WorkItemType::WORK_ITEM_TYPE_PRECISION_LAND && mission_item_contains_position(_mission_item)) {
 			const float new_alt = get_absolute_altitude_for_item(_mission_item);
 			const float altitude_diff = new_alt - _navigator->get_position_setpoint_triplet()->current.alt;
 
