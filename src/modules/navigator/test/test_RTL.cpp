@@ -237,8 +237,14 @@ public:
 		return hasValidMission();
 	}
 
-	// parameters are read on a parameter update notification, which the tests do not publish
+	// Most tests set parameters without waiting for the subscription interval.
 	void updateParamsForTest() { updateParams(); }
+
+	void expireEvaluationForTest()
+	{
+		_destination_check_time = hrt_absolute_time() - RTL_REPLAN_INTERVAL - 1;
+		_parameter_update_sub.set_interval_us(0);
+	}
 
 	// the return type is re-decided every few seconds of inactive time, which a test does not have
 	void decideRtlTypeForTest()
@@ -2897,7 +2903,7 @@ TEST_F(RTLTest, QuickReturnReentryFliesToTheNewDestination)
 }
 
 // WHY: a mission-fast Return continues from the item Mission was flying to, which its executor records while inactive.
-// WHAT: Return selected again right after it was left starts at the item closest to the vehicle, not from that record.
+// WHAT: Changing RTL_TYPE one cycle before Return records the target. Only an immediate re-entry uses the closest item.
 TEST_F(RTLTest, QuickReturnReentryFollowsTheMissionFromTheClosestItem)
 {
 	// five waypoints 100 m apart to the north, then the mission landing
@@ -2926,8 +2932,8 @@ TEST_F(RTLTest, QuickReturnReentryFollowsTheMissionFromTheClosestItem)
 		float return_north;
 		size_t closest_item;
 	} cases[] {
-		{2, RTL::RtlType::RTL_MISSION_FAST, 1, 150.f, 3, 330.f, 2},
-		{4, RTL::RtlType::RTL_MISSION_FAST_REVERSE, 2, 250.f, 0, 120.f, 0},
+		{2, RTL::RtlType::RTL_MISSION_FAST, 1, 110.f, 3, 330.f, 2},
+		{4, RTL::RtlType::RTL_MISSION_FAST_REVERSE, 2, 290.f, 0, 120.f, 0},
 	};
 
 	const position_setpoint_s &current = _navigator.get_position_setpoint_triplet()->current;
@@ -2936,7 +2942,6 @@ TEST_F(RTLTest, QuickReturnReentryFollowsTheMissionFromTheClosestItem)
 		SCOPED_TRACE(::testing::Message() << "RTL_TYPE=" << c.rtl_type);
 		int32_t rtl_type = c.rtl_type;
 		ASSERT_EQ(param_set(param_find("RTL_TYPE"), &rtl_type), PX4_OK);
-		_rtl.updateParamsForTest();
 
 		mission_s mission = makeMissionHeader(21, c.mission_seq, static_cast<uint16_t>(items.size()));
 		mission.mission_dataman_id = DM_KEY_WAYPOINTS_OFFBOARD_0;
@@ -2950,13 +2955,16 @@ TEST_F(RTLTest, QuickReturnReentryFollowsTheMissionFromTheClosestItem)
 		publishGlobalPosition(makePositionYawSetpointFromOffset(kBaseLat, kBaseLon, c.mission_north, 0.f, kAlt));
 		publishLandDetected(false);
 		primeNavigatorState();
-		_rtl.evaluateReturnTypeForTest(c.rtl_type);
-		ASSERT_EQ(_rtl.rtlTypeForTest(), c.executor);
+		_rtl.expireEvaluationForTest();
+		param_notify_changes();
 		_rtl.run(false);
+		ASSERT_EQ(_rtl.rtlTypeForTest(), c.executor);
 
 		publishVehicleStatus(false, vehicle_status_s::VEHICLE_TYPE_ROTARY_WING, vehicle_status_s::NAVIGATION_STATE_AUTO_RTL);
 		primeNavigatorState();
 		_rtl.run(true);
+		// Both executors should target item 1 here, even though item 0 or 2 is closer.
+		ASSERT_NEAR(current.lat, items[1].lat, 1e-7);
 		mission.current_seq = c.return_seq;
 		mission.timestamp = hrt_absolute_time();
 		publishMission(mission);

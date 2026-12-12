@@ -505,10 +505,11 @@ protected:
 	 * @param[in] start_index First index to check
 	 * @param[out] next_index Index of the found position item
 	 * @param[in] traversal_type Whether to follow DO_JUMP mission control flow or ignore DO_JUMP items
+	 * @param[out] item Optional search buffer. Contains the position item on success, unspecified on failure.
 	 * @return true if a position item was found
 	 */
 	bool findNextPositionIndex(int32_t start_index, int32_t &next_index,
-				   MissionTraversalType traversal_type);
+				   MissionTraversalType traversal_type, mission_item_s *item = nullptr);
 
 	/**
 	 * @brief Find the previous position mission item.
@@ -518,10 +519,11 @@ protected:
 	 * @param[in] start_index Search starts one before this index
 	 * @param[out] previous_index Index of the found position item
 	 * @param[in] traversal_type Whether to follow DO_JUMP mission control flow or ignore DO_JUMP items
+	 * @param[out] item Optional search buffer. Contains the position item on success, unspecified on failure.
 	 * @return true if a position item was found
 	 */
 	bool findPreviousPositionIndex(int32_t start_index, int32_t &previous_index,
-				       MissionTraversalType traversal_type);
+				       MissionTraversalType traversal_type, mission_item_s *item = nullptr);
 
 	bool _is_current_planned_mission_item_valid{false};	/**< The mission cursor has an item to execute. Feasibility is checked separately. */
 	bool _mission_has_been_activated{false};		/**< Flag indicating if the mission has been activated*/

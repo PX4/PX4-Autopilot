@@ -326,8 +326,7 @@ mission_route::Position RtlMissionSafePointFollow::legTarget(Leg leg, const miss
 
 bool RtlMissionSafePointFollow::advanceCursor(RouteCursor &cursor, mission_item_s &item)
 {
-	if (cursor.leg == Leg::kRoute
-	    && (!findAdjacentRouteIndex(cursor.index, cursor.index) || !loadMissionItemFromCache(cursor.index, item))) {
+	if (cursor.leg == Leg::kRoute && !findAdjacentRouteIndex(cursor.index, cursor.index, &item)) {
 		return false;
 	}
 
@@ -335,12 +334,12 @@ bool RtlMissionSafePointFollow::advanceCursor(RouteCursor &cursor, mission_item_
 	return true;
 }
 
-bool RtlMissionSafePointFollow::findAdjacentRouteIndex(int32_t from_index, int32_t &adjacent_index)
+bool RtlMissionSafePointFollow::findAdjacentRouteIndex(int32_t from_index, int32_t &adjacent_index, mission_item_s *item)
 {
 	// findPreviousPositionIndex() starts one before from_index, findNextPositionIndex() at its start index.
 	return _plan.direction_reversed
-	       ? findPreviousPositionIndex(from_index, adjacent_index, MissionTraversalType::IgnoreDoJump)
-	       : findNextPositionIndex(from_index + 1, adjacent_index, MissionTraversalType::IgnoreDoJump);
+	       ? findPreviousPositionIndex(from_index, adjacent_index, MissionTraversalType::IgnoreDoJump, item)
+	       : findNextPositionIndex(from_index + 1, adjacent_index, MissionTraversalType::IgnoreDoJump, item);
 }
 
 bool RtlMissionSafePointFollow::setNextMissionItem()
@@ -507,7 +506,13 @@ void RtlMissionSafePointFollow::addRemainingLegsToTimeEstimate()
 	mission_route::Position from{position.lat, position.lon, position.alt};
 
 	const auto add_leg = [&](const mission_route::Position & to) {
-		_rtl_time_estimator.addDistance(get_distance_to_next_waypoint(from.lat, from.lon, to.lat, to.lon), {}, to.alt - from.alt);
+		if (fabs(from.lat - to.lat) < DBL_EPSILON && fabs(from.lon - to.lon) < DBL_EPSILON) {
+			_rtl_time_estimator.addVertDistance(to.alt - from.alt);
+
+		} else {
+			_rtl_time_estimator.addDistance(get_distance_to_next_waypoint(from.lat, from.lon, to.lat, to.lon), {}, to.alt - from.alt);
+		}
+
 		from = to;
 	};
 

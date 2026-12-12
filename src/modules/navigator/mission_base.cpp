@@ -1298,11 +1298,13 @@ void MissionBase::syncMissionRouteCacheItem(int32_t index, const mission_item_s 
 }
 
 bool MissionBase::findNextPositionIndex(int32_t start_index, int32_t &next_index,
-					MissionTraversalType traversal_type)
+					MissionTraversalType traversal_type, mission_item_s *item)
 {
+	mission_item_s scratch{};
+	mission_item_s &mission_item = item ? *item : scratch;
+
 	for (int32_t mission_index = start_index; mission_index < _mission.count;) {
 		int32_t traversed_index = mission_index;
-		mission_item_s mission_item{};
 
 		if (!loadTraversalItem(traversed_index, mission_item, traversal_type, false)) {
 			return false;
@@ -1320,11 +1322,13 @@ bool MissionBase::findNextPositionIndex(int32_t start_index, int32_t &next_index
 }
 
 bool MissionBase::findPreviousPositionIndex(int32_t start_index, int32_t &previous_index,
-		MissionTraversalType traversal_type)
+		MissionTraversalType traversal_type, mission_item_s *item)
 {
+	mission_item_s scratch{};
+	mission_item_s &mission_item = item ? *item : scratch;
+
 	for (int32_t mission_index = start_index - 1; mission_index >= 0;) {
 		int32_t traversed_index = mission_index;
-		mission_item_s mission_item{};
 
 		if (!loadTraversalItem(traversed_index, mission_item, traversal_type, true)) {
 			return false;

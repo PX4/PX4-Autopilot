@@ -89,6 +89,9 @@ class RtlMissionSafePointFollowTestPeer : public RtlMissionSafePointFollow
 {
 public:
 	using MissionBase::WorkItemType;
+	using RtlMissionSafePointFollow::RtlMissionSafePointFollow;
+
+	unsigned itemReads() const { return _item_reads; }
 
 	static WorkItemType workItem(const RtlMissionSafePointFollow &follower) { return follower._work_item_type; }
 	static const mission_item_s &missionItem(const RtlMissionSafePointFollow &follower) { return follower._mission_item; }
@@ -103,6 +106,15 @@ public:
 			follower._time_wp_reached -= static_cast<hrt_abstime>(seconds * 1e6f);
 		}
 	}
+
+private:
+	bool loadMissionItemFromCache(int32_t index, mission_item_s &item) override
+	{
+		++_item_reads;
+		return RtlMissionSafePointFollow::loadMissionItemFromCache(index, item);
+	}
+
+	unsigned _item_reads{0};
 };
 
 using FollowerPeer = RtlMissionSafePointFollowTestPeer;
@@ -959,6 +971,37 @@ static float expectedTime(const std::vector<Leg> &legs)
 
 class RtlRouteEstimateTest : public RtlRouteTest, public ::testing::WithParamInterface<EstimateCase> {};
 
+TEST_F(RtlRouteTest, MulticopterRatesStayConstantUntilTheNextEstimate)
+{
+	setParam("MPC_XY_CRUISE", 5.f);
+	setParam("MPC_Z_V_AUTO_UP", 2.f);
+	setParam("MPC_Z_V_AUTO_DN", 1.f);
+	RtlTimeEstimator estimator;
+	estimator.reset();
+	estimator.addDistance(50.f, {}, 0.f);
+
+	// A single estimate uses the same rates even if the parameters change between legs.
+	setParam("MPC_XY_CRUISE", 10.f);
+	setParam("MPC_Z_V_AUTO_UP", 4.f);
+	setParam("MPC_Z_V_AUTO_DN", 2.f);
+	const auto add_legs = [&]() {
+		estimator.addDistance(100.f, {}, 10.f);
+		estimator.addVertDistance(20.f);
+		estimator.addVertDistance(-10.f);
+	};
+	add_legs();
+	ASSERT_TRUE(estimator.getEstimate().valid);
+	EXPECT_FLOAT_EQ(estimator.getEstimate().time_estimate, 10.f + 20.f + 10.f + 10.f);
+
+	// A VTOL may reach its first multicopter leg after starting the estimate in fixed-wing mode.
+	estimator.setVehicleType(vehicle_status_s::VEHICLE_TYPE_FIXED_WING);
+	estimator.reset();
+	estimator.setVehicleType(vehicle_status_s::VEHICLE_TYPE_ROTARY_WING);
+	add_legs();
+	ASSERT_TRUE(estimator.getEstimate().valid);
+	EXPECT_FLOAT_EQ(estimator.getEstimate().time_estimate, 10.f + 5.f + 5.f);
+}
+
 // WHY: the distance-aware return failsafe compares the battery with this estimate before Return starts.
 // WHAT: the estimate of each plan counts the climb before the join, the route, the branch-off, the move above the goal,
 // RTL_LAND_DELAY and the descent; an unlimited delay ends it at the hold.
@@ -1018,6 +1061,32 @@ INSTANTIATE_TEST_SUITE_P(
 {
 	return std::string(param_info.param.test_name);
 });
+
+// WHY: the position search already reads the next item. Estimating that leg should reuse it.
+// WHAT: the forward route visits items 2 and 3, the reverse route visits items 2, 1 and 0.
+TEST_F(RtlRouteTest, EstimateReadsEachForwardRouteItemOnce)
+{
+	FollowerPeer follower{&_navigator};
+	moveTo(200.f, 60.f, kRouteAlt);
+	start(follower, loadRoute(squareMission(), {rallyPoint(100.f, 230.f)}, 2));
+	ASSERT_FALSE(follower.plan().direction_reversed);
+	const unsigned before = follower.itemReads();
+
+	ASSERT_TRUE(follower.calc_rtl_time_estimate().valid);
+	EXPECT_EQ(follower.itemReads() - before, 2u);
+}
+
+TEST_F(RtlRouteTest, EstimateReadsEachReverseRouteItemOnce)
+{
+	FollowerPeer follower{&_navigator};
+	moveTo(100.f, 210.f, kRouteAlt);
+	start(follower, loadRoute(squareMission(), {rallyPoint(100.f, -30.f)}, 3));
+	ASSERT_TRUE(follower.plan().direction_reversed);
+	const unsigned before = follower.itemReads();
+
+	ASSERT_TRUE(follower.calc_rtl_time_estimate().valid);
+	EXPECT_EQ(follower.itemReads() - before, 3u);
+}
 
 // WHY: during Return the estimate must shrink with the flown steps, or the failsafe would act on legs already flown.
 // WHAT: on the way to the branch-off point, after 3 s of a 5 s wait above the rally point, and in the descent.
