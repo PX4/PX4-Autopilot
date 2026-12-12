@@ -34,9 +34,11 @@
 project(GstCameraSystem)
 
 # Find required packages
-find_package(PkgConfig REQUIRED)
-pkg_check_modules(GSTREAMER gstreamer-1.0)
-pkg_check_modules(GSTREAMER_APP gstreamer-app-1.0)
+find_package(PkgConfig QUIET)
+if (PKG_CONFIG_FOUND)
+    pkg_check_modules(GSTREAMER gstreamer-1.0)
+    pkg_check_modules(GSTREAMER_APP gstreamer-app-1.0)
+endif()
 
 if (NOT GSTREAMER_FOUND OR NOT GSTREAMER_APP_FOUND)
     message(WARNING "GStreamer and Gstreamer App are required to build this plugin.")

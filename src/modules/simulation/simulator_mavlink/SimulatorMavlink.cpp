@@ -1327,7 +1327,11 @@ void SimulatorMavlink::run()
 
 		if (bind(_fd, (struct sockaddr *)&_myaddr, sizeof(_myaddr)) < 0) {
 			PX4_ERR("bind for UDP port %i failed (%i)", _port, errno);
+#if defined(__PX4_WINDOWS)
+			closesocket(_fd); // a Winsock socket is not a C runtime descriptor
+#else
 			::close(_fd);
+#endif
 			return;
 		}
 
@@ -1374,7 +1378,11 @@ void SimulatorMavlink::run()
 				break;
 
 			} else {
+#if defined(__PX4_WINDOWS)
+				closesocket(_fd); // a Winsock socket is not a C runtime descriptor
+#else
 				::close(_fd);
+#endif
 				system_usleep(500);
 			}
 		}

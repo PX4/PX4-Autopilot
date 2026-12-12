@@ -31,6 +31,10 @@
 #
 ############################################################################
 
+if(WIN32)
+	add_subdirectory(windows)
+endif()
+
 add_subdirectory(common)
 
 add_subdirectory(${PX4_CHIP_MANUFACTURER})

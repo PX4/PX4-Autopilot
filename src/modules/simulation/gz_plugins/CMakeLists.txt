@@ -68,9 +68,12 @@ if (gz-transport_FOUND)
     set(PX4_GZ_PLUGIN_OUTPUT_DIR "${CMAKE_CURRENT_BINARY_DIR}" CACHE PATH "Directory for all Gazebo plugin libraries")
     file(MAKE_DIRECTORY ${PX4_GZ_PLUGIN_OUTPUT_DIR})
     set(CMAKE_LIBRARY_OUTPUT_DIRECTORY ${PX4_GZ_PLUGIN_OUTPUT_DIR})
+    # On Windows a plugin DLL is a runtime artifact: keep it out of the top-level runtime directory
+    set(CMAKE_RUNTIME_OUTPUT_DIRECTORY ${PX4_GZ_PLUGIN_OUTPUT_DIR})
+    set(CMAKE_RUNTIME_OUTPUT_DIRECTORY_DEBUG ${PX4_GZ_PLUGIN_OUTPUT_DIR})
+    set(CMAKE_RUNTIME_OUTPUT_DIRECTORY_RELEASE ${PX4_GZ_PLUGIN_OUTPUT_DIR})
 
     # Add our plugins as subdirectories
-    add_subdirectory(optical_flow)
     add_subdirectory(template_plugin)
     add_subdirectory(gstreamer)
     add_subdirectory(moving_platform_controller)
@@ -80,10 +83,49 @@ if (gz-transport_FOUND)
     add_subdirectory(motor_failure)
     add_subdirectory(airspeed)
 
-    # Add an alias target for each plugin
-    if (TARGET GstCameraSystem)
-        add_custom_target(px4_gz_plugins ALL DEPENDS OpticalFlowSystem MovingPlatformController TemplatePlugin GenericMotorModelPlugin BuoyancySystemPlugin GstCameraSystem SpacecraftThrusterModelPlugin MotorFailurePlugin AirSpeedPlugin)
+    set(px4_gz_plugin_targets MovingPlatformController TemplatePlugin GenericMotorModelPlugin BuoyancySystemPlugin SpacecraftThrusterModelPlugin MotorFailurePlugin AirSpeedPlugin)
+
+    # The optical flow plugin needs OpenCV, which not every Gazebo installation
+    # brings along (the conda-forge environment for Windows does not).
+    find_package(OpenCV QUIET COMPONENTS core imgproc)
+    if (OpenCV_FOUND)
+        add_subdirectory(optical_flow)
+        list(APPEND px4_gz_plugin_targets OpticalFlowSystem)
     else()
-        add_custom_target(px4_gz_plugins ALL DEPENDS OpticalFlowSystem MovingPlatformController TemplatePlugin GenericMotorModelPlugin BuoyancySystemPlugin SpacecraftThrusterModelPlugin MotorFailurePlugin AirSpeedPlugin)
+        message(STATUS "OpenCV not found: the Gazebo optical flow plugin (OpticalFlowSystem) is not built")
     endif()
+
+    if (TARGET GstCameraSystem)
+        list(APPEND px4_gz_plugin_targets GstCameraSystem)
+    endif()
+
+    # Windows: Gazebo runs inside the ruby.exe that runs the gz command line
+    # tool, and ruby.exe reads paths in the ANSI code page, while px4 and its
+    # startup scripts use UTF-8 (platforms/posix/src/px4/windows/px4.manifest).
+    # Make a copy of ruby.exe with that manifest merged into its own, which
+    # gz_env.sh runs gz with, so that Gazebo opens files in a path that isn't
+    # ASCII. mt.exe comes with the Windows SDK, next to rc.exe.
+    if (WIN32)
+        find_program(PX4_GZ_RUBY_EXE ruby)
+        get_filename_component(windows_sdk_bin_dir "${CMAKE_RC_COMPILER}" DIRECTORY)
+        find_program(PX4_MT_EXE mt HINTS "${windows_sdk_bin_dir}")
+        if (PX4_GZ_RUBY_EXE AND PX4_MT_EXE)
+            set(px4_gz_ruby ${PX4_BINARY_DIR}/gz_ruby/ruby.exe)
+            set(px4_manifest ${PX4_SOURCE_DIR}/platforms/posix/src/px4/windows/px4.manifest)
+            add_custom_command(OUTPUT ${px4_gz_ruby}
+                COMMAND ${CMAKE_COMMAND} -E make_directory ${PX4_BINARY_DIR}/gz_ruby
+                COMMAND ${CMAKE_COMMAND} -E copy ${PX4_GZ_RUBY_EXE} ${px4_gz_ruby}
+                COMMAND ${PX4_MT_EXE} -nologo -manifest ${px4_manifest} "-updateresource:${px4_gz_ruby}$<SEMICOLON>#1"
+                DEPENDS ${PX4_GZ_RUBY_EXE} ${px4_manifest}
+                COMMENT "Copying ruby.exe for Gazebo, with UTF-8 as its code page"
+            )
+            add_custom_target(px4_gz_ruby DEPENDS ${px4_gz_ruby})
+            list(APPEND px4_gz_plugin_targets px4_gz_ruby)
+        else()
+            message(STATUS "ruby.exe or mt.exe not found: Gazebo reads paths in the ANSI code page")
+        endif()
+    endif()
+
+    # Add an alias target for each plugin
+    add_custom_target(px4_gz_plugins ALL DEPENDS ${px4_gz_plugin_targets})
 endif()

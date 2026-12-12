@@ -11,6 +11,8 @@ The _supported platforms_ for PX4 development are:
 - [Windows (10/11)](../dev_setup/dev_env_windows_wsl.md) — via WSL2
 - [macOS](../dev_setup/dev_env_mac.md)
 
+An experimental [Windows Native Toolchain](../dev_setup/dev_env_windows_native.md) builds and runs PX4 simulation with Gazebo or SIH on Windows without WSL.
+
 ## Supported Targets
 
 The table below shows what PX4 targets you can build on each OS.

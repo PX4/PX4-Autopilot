@@ -65,8 +65,10 @@
 #define sq_peek(q)  ((q)->head)
 #define dq_peek(q)  ((q)->head)
 
-// Required for Linux
+// Required for Linux (<windows.h> defines it as well)
+#ifndef FAR
 #define FAR
+#endif
 
 /************************************************************************
  * Global Type Declarations

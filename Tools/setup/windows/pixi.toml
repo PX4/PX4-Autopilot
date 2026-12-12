@@ -1,0 +1,64 @@
+# Native Windows (no WSL) toolchain for PX4 SITL with Gazebo Harmonic.
+#
+# Everything the gz modules link against (gz-transport, gz-msgs, protobuf,
+# abseil, zeromq) comes from this one conda-forge environment. conda-forge
+# builds those libraries with MSVC, so PX4 is compiled with clang targeting the
+# MSVC ABI (x86_64-pc-windows-msvc) against the Visual Studio C++ standard
+# library and Windows SDK: clang accepts PX4's GCC-style code, and the objects
+# link with the MSVC-built Gazebo DLLs.
+#
+# Requirements outside this environment:
+#   - Visual Studio 2022 (or Build Tools) with the "Desktop development with C++"
+#     workload, for the MSVC STL headers/libs and the Windows SDK.
+#   - Git for Windows, whose sh.exe runs the POSIX startup scripts (rcS).
+#
+# NVIDIA drivers older than CUDA 12.8: conda-forge's ffmpeg (a dependency of
+# gz-common's av component) declares `__cuda >=12.8`, so pixi refuses to
+# install. Nothing here needs CUDA; px4_windows.ps1 runs pixi with
+# CONDA_OVERRIDE_CUDA set to an empty value ("no CUDA"), which pixi accepts.
+#
+# Install:  pixi install --manifest-path Tools/setup/windows/pixi.toml
+# Build:    Tools/setup/windows/px4_windows.ps1 build
+# Run:      Tools/setup/windows/px4_windows.ps1 run gz_x500
+
+[workspace]
+name = "px4-windows-gz"
+channels = ["conda-forge"]
+platforms = ["win-64"]
+
+[dependencies]
+# Gazebo Harmonic (gz-sim8, gz-transport13, gz-msgs10, ...).
+gz-harmonic = "*"
+# gz-transport13's CMake config needs the cppzmq target, but the conda-forge
+# package does not pull it in.
+cppzmq = "*"
+
+# Toolchain: clang driver in GNU mode, MSVC target; lld-link as the linker.
+clang = ">=19"
+clangxx = ">=19"
+lld = "*"
+ninja = "*"
+cmake = ">=3.24"
+
+# Python for PX4's code generators (uORB, parameters, MAVLink, Kconfig).
+python = "3.12.*"
+empy = "3.3.*"
+jinja2 = "*"
+pyyaml = "*"
+jsonschema = "*"
+kconfiglib = "*"
+lxml = "*"
+future = "*"
+packaging = "*"
+toml = "*"
+cerberus = "*"
+lark = "*"
+numpy = "*"
+psutil = "*"
+pip = "*"
+
+[pypi-dependencies]
+pyros-genmsg = "*"
+# kconfiglib's menuconfig (imported by PX4's configure step) needs curses,
+# which the Windows Python does not ship.
+windows-curses = "*"

@@ -54,7 +54,12 @@
 #include <uORB/topics/vehicle_imu_status.h>
 
 #include "arm_math.h"
+
+// The CMSIS tables are C variables, declared without extern "C": C++ in the
+// MSVC ABI (Windows) would otherwise look for decorated variable names.
+extern "C" {
 #include "arm_const_structs.h"
+}
 
 using namespace time_literals;
 

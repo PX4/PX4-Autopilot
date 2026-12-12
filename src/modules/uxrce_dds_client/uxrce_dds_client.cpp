@@ -46,6 +46,7 @@
 
 #include <termios.h>
 #include <fcntl.h>
+#include <poll.h>
 #include <stdlib.h>
 #include <unistd.h>
 
@@ -77,6 +78,17 @@ static void on_time(uxrSession *session, int64_t current_time, int64_t client_tr
 {
 	if (args) {
 		Timesync *timesync = static_cast<Timesync *>(args);
+
+#if defined(__PX4_WINDOWS)
+		// The client library's clock, uxr_nanos(), is hrt_absolute_time() on the other
+		// platforms, but the system clock on Windows, where its WIN32 branch comes first.
+		// Move the client's timestamps onto hrt, so that the offset converts hrt to the
+		// agent's time as elsewhere; otherwise the timestamps sent to the agent are wrong.
+		const int64_t hrt_now_ns = static_cast<int64_t>(hrt_absolute_time()) * 1000;
+		originate_timestamp += hrt_now_ns - current_time;
+		current_time = hrt_now_ns;
+#endif
+
 		timesync->update(current_time / 1000, agent_receive_timestamp, originate_timestamp);
 
 		session->time_offset = -timesync->offset() * 1000; // us -> ns
@@ -133,6 +145,10 @@ bool UxrceddsClient::init()
 	deinit();
 
 	if (_transport == Transport::Serial) {
+#if !defined(UXRCE_DDS_CLIENT_SERIAL)
+		PX4_ERR("init serial %s @ %d baud failed: no serial transport on this platform", _device, _baudrate);
+		return false;
+#else
 		int fd = open(_device, O_RDWR | O_NOCTTY | O_NONBLOCK);
 
 		if (fd < 0) {
@@ -165,6 +181,7 @@ bool UxrceddsClient::init()
 		_transport_serial = nullptr;
 
 		return false;
+#endif // UXRCE_DDS_CLIENT_SERIAL
 	}
 
 #if defined(UXRCE_DDS_CLIENT_UDP)
@@ -197,11 +214,15 @@ bool UxrceddsClient::init()
 
 void UxrceddsClient::deinit()
 {
+#if defined(UXRCE_DDS_CLIENT_SERIAL)
+
 	if (_transport_serial) {
 		uxr_close_serial_transport(_transport_serial);
 		delete _transport_serial;
 		_transport_serial = nullptr;
 	}
+
+#endif // UXRCE_DDS_CLIENT_SERIAL
 
 #if defined(UXRCE_DDS_CLIENT_UDP)
 
@@ -261,8 +282,10 @@ bool UxrceddsClient::setupSession(uxrSession *session)
 	// one MTU per input slot
 	const size_t reliable_in_size = (size_t)_comm->mtu * INPUT_STREAM_HISTORY;
 
-#if defined(UXRCE_DDS_CLIENT_UDP)
+#if defined(UXRCE_DDS_CLIENT_UDP) && defined(UXRCE_DDS_CLIENT_SERIAL)
 	const size_t best_effort_size = (_transport == Transport::Udp) ? UDP_BEST_EFFORT : SERIAL_BEST_EFFORT;
+#elif defined(UXRCE_DDS_CLIENT_UDP)
+	const size_t best_effort_size = UDP_BEST_EFFORT;
 #else
 	const size_t best_effort_size = SERIAL_BEST_EFFORT;
 #endif
@@ -442,10 +465,14 @@ UxrceddsClient::~UxrceddsClient()
 
 	delete_repliers();
 
+#if defined(UXRCE_DDS_CLIENT_SERIAL)
+
 	if (_transport_serial) {
 		uxr_close_serial_transport(_transport_serial);
 		delete _transport_serial;
 	}
+
+#endif // UXRCE_DDS_CLIENT_SERIAL
 
 	perf_free(_loop_perf);
 	perf_free(_loop_interval_perf);
@@ -1063,9 +1090,13 @@ int UxrceddsClient::print_status()
 
 #endif
 
+#if defined(UXRCE_DDS_CLIENT_SERIAL)
+
 	if (_transport_serial != nullptr) {
 		PX4_INFO("Using transport:     serial");
 	}
+
+#endif // UXRCE_DDS_CLIENT_SERIAL
 
 	if (_connected) {
 		PX4_INFO("Payload tx:          %i B/s", _last_payload_tx_rate);
