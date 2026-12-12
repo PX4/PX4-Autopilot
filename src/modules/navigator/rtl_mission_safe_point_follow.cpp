@@ -506,7 +506,13 @@ void RtlMissionSafePointFollow::addRemainingLegsToTimeEstimate()
 	mission_route::Position from{position.lat, position.lon, position.alt};
 
 	const auto add_leg = [&](const mission_route::Position & to) {
-		_rtl_time_estimator.addDistance(get_distance_to_next_waypoint(from.lat, from.lon, to.lat, to.lon), {}, to.alt - from.alt);
+		if (fabs(from.lat - to.lat) < DBL_EPSILON && fabs(from.lon - to.lon) < DBL_EPSILON) {
+			_rtl_time_estimator.addVertDistance(to.alt - from.alt);
+
+		} else {
+			_rtl_time_estimator.addDistance(get_distance_to_next_waypoint(from.lat, from.lon, to.lat, to.lon), {}, to.alt - from.alt);
+		}
+
 		from = to;
 	};
 

@@ -63,7 +63,12 @@ public:
 	~RtlTimeEstimator() = default;
 
 	void update();
-	void reset() { _time_estimate = 0.f; _is_valid = false; };
+	void reset()
+	{
+		_time_estimate = 0.f;
+		_is_valid = false;
+		_mc_rates_loaded = false;
+	}
 	rtl_time_estimate_s getEstimate() const;
 	void addDistance(float hor_dist, const matrix::Vector2f &hor_direction, float vert_dist);
 	void addVertDistance(float alt);
@@ -74,10 +79,10 @@ private:
 	/**
 	 * @brief Get the Cruise Ground Speed
 	 *
-	 * @param direction_norm normalized direction in which to fly
+	 * @param direction horizontal direction of travel, only required for fixed-wing wind correction
 	 * @return Ground speed in cruise mode [m/s].
 	 */
-	float getCruiseGroundSpeed(const matrix::Vector2f &direction_norm);
+	float getCruiseGroundSpeed(const matrix::Vector2f &direction);
 
 	/**
 	 * @brief Get time estimate of vertical distance
@@ -85,26 +90,8 @@ private:
 	 */
 	float calcVertTimeEstimate(float alt);
 
-	/**
-	 * @brief Get the climb rate
-	 *
-	 * @return Climb rate [m/s]
-	 */
-	float getClimbRate();
-
-	/**
-	 * @brief Get the descend rate
-	 *
-	 * @return descend rate [m/s]
-	 */
-	float getDescendRate();
-
-	/**
-	 * @brief Get the cruise speed
-	 *
-	 * @return cruise speed [m/s]
-	 */
-	float getCruiseSpeed();
+	/** A VTOL estimate can switch to multicopter partway through the flight. */
+	void loadMulticopterRates();
 
 	/**
 	 * @brief Get the horizontal wind velocity
@@ -114,6 +101,10 @@ private:
 	matrix::Vector2f get_wind();
 
 	float _time_estimate{0.f}; 		/**< Accumulated time estimate [s] */
+	float _mc_cruise_speed{0.f};
+	float _mc_climb_rate{0.f};
+	float _mc_descent_rate{0.f};
+	bool _mc_rates_loaded{false};
 	bool _is_valid{false};		/**< Checks if time estimate is valid */
 
 	uint8_t _vehicle_type{vehicle_status_s::VEHICLE_TYPE_ROTARY_WING}; /**< the defined vehicle type to use for the calculation*/

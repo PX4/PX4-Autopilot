@@ -971,6 +971,37 @@ static float expectedTime(const std::vector<Leg> &legs)
 
 class RtlRouteEstimateTest : public RtlRouteTest, public ::testing::WithParamInterface<EstimateCase> {};
 
+TEST_F(RtlRouteTest, MulticopterRatesStayConstantUntilTheNextEstimate)
+{
+	setParam("MPC_XY_CRUISE", 5.f);
+	setParam("MPC_Z_V_AUTO_UP", 2.f);
+	setParam("MPC_Z_V_AUTO_DN", 1.f);
+	RtlTimeEstimator estimator;
+	estimator.reset();
+	estimator.addDistance(50.f, {}, 0.f);
+
+	// A single estimate uses the same rates even if the parameters change between legs.
+	setParam("MPC_XY_CRUISE", 10.f);
+	setParam("MPC_Z_V_AUTO_UP", 4.f);
+	setParam("MPC_Z_V_AUTO_DN", 2.f);
+	const auto add_legs = [&]() {
+		estimator.addDistance(100.f, {}, 10.f);
+		estimator.addVertDistance(20.f);
+		estimator.addVertDistance(-10.f);
+	};
+	add_legs();
+	ASSERT_TRUE(estimator.getEstimate().valid);
+	EXPECT_FLOAT_EQ(estimator.getEstimate().time_estimate, 10.f + 20.f + 10.f + 10.f);
+
+	// A VTOL may reach its first multicopter leg after starting the estimate in fixed-wing mode.
+	estimator.setVehicleType(vehicle_status_s::VEHICLE_TYPE_FIXED_WING);
+	estimator.reset();
+	estimator.setVehicleType(vehicle_status_s::VEHICLE_TYPE_ROTARY_WING);
+	add_legs();
+	ASSERT_TRUE(estimator.getEstimate().valid);
+	EXPECT_FLOAT_EQ(estimator.getEstimate().time_estimate, 10.f + 5.f + 5.f);
+}
+
 // WHY: the distance-aware return failsafe compares the battery with this estimate before Return starts.
 // WHAT: the estimate of each plan counts the climb before the join, the route, the branch-off, the move above the goal,
 // RTL_LAND_DELAY and the descent; an unlimited delay ends it at the hold.
