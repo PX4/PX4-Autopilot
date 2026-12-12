@@ -43,16 +43,19 @@ An entry is currently 56 bytes, so 500 items use 28 kB.
 
 ### Optional Rally Point Projections
 
-Boards with the full mission cache can set `CONFIG_NAVIGATOR_RALLY_PROJECTION_CACHE=y` to reuse rally point projections between [route-following Return](../concept/mission_route_planning.md#route-following-return) evaluations.
-This option is off by default.
-It reserves about 8.3 KiB of additional static RAM for the four closest projections per uploaded record, up to 32 records.
-It leaves the configured batch size unchanged.
+[Route-following Return](../concept/mission_route_planning.md#route-following-return) (`RTL_TYPE=7`) regularly checks which rally point offers the shortest flight along the mission route.
+For each rally point, the planner searches the route for places where the vehicle could branch off towards it.
+Caching these positions reduces the CPU time needed for repeated checks, especially on long missions with many rally points.
 
-The first evaluation projects the rally points onto the route.
-Later evaluations reuse those projections while the loaded mission, rally points and Home altitude stay the same.
-Changing either Dataman bank also invalidates the projections.
-Each evaluation still projects the vehicle, reads the current jump counters, checks the fence, applies the search margin and compares the available paths.
-Fence checks operate on a copy, so a candidate removed by one fence can become available again when the fence changes.
+If these checks take too long on your flight controller, enable `CONFIG_NAVIGATOR_RALLY_PROJECTION_CACHE=y` in the board configuration and check that the firmware fits in flash and RAM.
+This option requires the full mission cache and is off by default.
+It reserves about 8.3 KiB of extra static RAM even when no rally points are loaded.
+Leave it off if you do not use route-following Return with rally points.
+
+The first check still scans the route, as does the first check after the mission, rally points, Dataman bank or Home altitude changes.
+Later checks reuse up to four candidate positions per rally point, with space for 32 records regardless of the configured batch size.
+Each check still uses the current vehicle position, jump counters, geofence and search margin to choose the route.
+A position rejected by the current fence can become available again if the fence changes.
 
 ::: details Developer details: Loading workflow
 
