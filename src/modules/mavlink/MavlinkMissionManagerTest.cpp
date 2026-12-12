@@ -192,6 +192,7 @@ protected:
 	{
 		_fence_instance->_transfer_count = count;
 		_fence_instance->_fence_polygon = {};
+		_fence_instance->_fence_area_expected = false;
 	}
 
 	// Check item `seq` of the fence upload, as handle_mission_item() does before storing it. The item is at `lat`,
@@ -363,6 +364,56 @@ TEST_F(MavlinkMissionFenceUploadTest, RejectsPolygonLongerThanTheRestOfTheUpload
 
 	// THEN: a triangle that starts at the second item is rejected
 	EXPECT_EQ(checkFenceItem(NAV_CMD_FENCE_POLYGON_VERTEX_INCLUSION, 1, 3), MAV_MISSION_INVALID_PARAM1);
+}
+
+TEST_F(MavlinkMissionFenceUploadTest, AcceptsActionItemBeforeItsArea)
+{
+	// GIVEN: an upload of an action item and a triangle, then an action item and a circle ending the upload
+	startFenceUpload(6);
+
+	// THEN: every item is accepted
+	EXPECT_EQ(checkFenceItem(NAV_CMD_SET_FENCE_ACTION, 0), MAV_MISSION_ACCEPTED);
+
+	for (uint16_t seq = 1; seq < 4; seq++) {
+		EXPECT_EQ(checkFenceItem(NAV_CMD_FENCE_POLYGON_VERTEX_INCLUSION, seq, 3), MAV_MISSION_ACCEPTED);
+	}
+
+	EXPECT_EQ(checkFenceItem(NAV_CMD_SET_FENCE_ACTION, 4), MAV_MISSION_ACCEPTED);
+	EXPECT_EQ(checkFenceItem(NAV_CMD_FENCE_CIRCLE_INCLUSION, 5), MAV_MISSION_ACCEPTED);
+}
+
+TEST_F(MavlinkMissionFenceUploadTest, RejectsActionItemFollowedByAnotherItem)
+{
+	const uint16_t next_commands[] = {NAV_CMD_FENCE_RETURN_POINT, NAV_CMD_SET_FENCE_ACTION};
+
+	for (const uint16_t nav_cmd : next_commands) {
+		// GIVEN: an upload that starts with an action item
+		startFenceUpload(3);
+		ASSERT_EQ(checkFenceItem(NAV_CMD_SET_FENCE_ACTION, 0), MAV_MISSION_ACCEPTED);
+
+		// THEN: a return point or another action item after it is rejected
+		EXPECT_EQ(checkFenceItem(nav_cmd, 1), MAV_MISSION_ERROR) << nav_cmd;
+	}
+}
+
+TEST_F(MavlinkMissionFenceUploadTest, RejectsActionItemAtTheEnd)
+{
+	// GIVEN: an upload of a circle and one more item
+	startFenceUpload(2);
+	ASSERT_EQ(checkFenceItem(NAV_CMD_FENCE_CIRCLE_INCLUSION, 0), MAV_MISSION_ACCEPTED);
+
+	// THEN: an action item as the last item is rejected
+	EXPECT_EQ(checkFenceItem(NAV_CMD_SET_FENCE_ACTION, 1), MAV_MISSION_ERROR);
+}
+
+TEST_F(MavlinkMissionFenceUploadTest, RejectsActionItemInsideAPolygon)
+{
+	// GIVEN: an upload that starts with a triangle
+	startFenceUpload(3);
+	ASSERT_EQ(checkFenceItem(NAV_CMD_FENCE_POLYGON_VERTEX_INCLUSION, 0, 3), MAV_MISSION_ACCEPTED);
+
+	// THEN: an action item before the triangle ends is rejected
+	EXPECT_EQ(checkFenceItem(NAV_CMD_SET_FENCE_ACTION, 1), MAV_MISSION_INVALID);
 }
 
 TEST_F(MavlinkMissionFenceUploadTest, RejectsCircleWithoutRadiusAboveZero)

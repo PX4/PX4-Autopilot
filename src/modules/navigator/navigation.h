@@ -97,6 +97,7 @@ enum NAV_CMD {
 	NAV_CMD_FENCE_POLYGON_VERTEX_EXCLUSION = 5002,
 	NAV_CMD_FENCE_CIRCLE_INCLUSION = 5003,
 	NAV_CMD_FENCE_CIRCLE_EXCLUSION = 5004,
+	NAV_CMD_SET_FENCE_ACTION = 5006,
 	NAV_CMD_RALLY_POINT = 5100,
 	NAV_CMD_CONDITION_GATE = 4501,
 	NAV_CMD_DO_WINCH = 42600,
@@ -192,6 +193,12 @@ struct mission_stats_entry_s {
 	uint8_t padding[1];
 };
 
+/** Level of a geofence area, set by the breach action of a NAV_CMD_SET_FENCE_ACTION item in front of it. Emergency without one. */
+enum class FenceLevel : uint8_t {
+	Emergency = 0,	/**< emergency geofence, breached with GF_ACTION */
+	Contingency = 1		/**< contingency geofence, breached with GF_CONT_ACTION */
+};
+
 static constexpr uint16_t kMinFencePolygonVertices = 3;
 
 /**
@@ -211,7 +218,9 @@ struct mission_fence_point_s {
 	uint16_t nav_cmd;				/**< navigation command (one of MAV_CMD_NAV_FENCE_*) */
 	uint8_t frame;					/**< MAV_FRAME */
 
-	uint8_t _padding0[5];				/**< padding struct size to alignment boundary  */
+	FenceLevel fence_level;				/**< NAV_CMD_SET_FENCE_ACTION only: level of the next area */
+
+	uint8_t _padding0[4];				/**< padding struct size to alignment boundary  */
 };
 
 /**
