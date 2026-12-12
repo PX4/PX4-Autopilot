@@ -449,6 +449,7 @@ See [Detect and Avoid](../advanced_features/detect_and_avoid.md) for conflict-mo
 <Badge type="tip" text="PX4 v1.18" />
 
 The Remote ID failsafe is triggered when the [Remote ID (Open Drone ID)](../peripherals/remote_id.md) module is not detected or reports as unhealthy while the vehicle is armed.
+Detection and health both come from the module's MAVLink `HEARTBEAT` messages, so a module that is connected only via DroneCAN is reported as not detected (see [Remote ID > Arming Check and Failsafe](../peripherals/remote_id.md#arming-check-and-failsafe)).
 
 The failsafe action and arming behaviour are both configured by the `COM_ARM_ODID` parameter:
 
