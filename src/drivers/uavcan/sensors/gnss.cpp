@@ -600,8 +600,8 @@ void UavcanGnssBridge::update()
 // different instance if the selected one goes stale.
 //
 // A ground station hands over each NTRIP epoch at once, 2 to 3 kB. Pushed onto CAN in one go, such a burst overflowed
-// the TX queue, and a busy node (an X20 streaming its receiver output, for one) couldn't take it at bus speed either.
-// Either way one lost frame costs the receiver the whole RTCM frame. So one full transfer goes out at most every
+// the TX queue, and a GPS node can't take frames at bus speed either (an ARK X20's receive queue overflowed). Either way
+// one lost frame costs the receiver the whole RTCM frame. So one full transfer goes out at most every
 // kRtcmTransferInterval, 6.4 kB/s as ArduPilot sends it, and the rest of an epoch waits in the uORB queue.
 void UavcanGnssBridge::drainRtcmCorrections()
 {
