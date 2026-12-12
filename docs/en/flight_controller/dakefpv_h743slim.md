@@ -43,7 +43,7 @@ This flight controller is [manufacturer supported](../flight_controller/autopilo
 
 ### Electrical Data {#electrical_data}
 
-- **Input voltage:** 3S–12S LiPo
+- **Input voltage:** 4S–12S LiPo
 - **BEC 3.3V:** 0.5A
 - **BEC 5V:** 3A
 - **Power monitoring:** analog battery voltage and current
@@ -70,7 +70,8 @@ The component side has the USB-C port, the microSD slot and two JST connectors, 
 
 | Pin              | Function                                                                | PX4 Default    |
 | ---------------- | ----------------------------------------------------------------------- | -------------- |
-| `Vbat`           | Battery positive voltage (3S–12S)                                       |                |
+| `Vbat`           | Battery positive voltage (4S–12S)                                       |                |
+| `BAT`            | Battery voltage output, for powering a VTX                              |                |
 | `DA1`, `CL1`     | I2C peripheral interface (SDA/SCL)                                      |                |
 | `5V`             | 5V BEC output (3A max)                                                  |                |
 | `4V5`            | 4.5V output or USB power supply                                         |                |
@@ -103,14 +104,14 @@ The component side has the USB-C port, the microSD slot and two JST connectors, 
 
 ## Power {#power}
 
-The board is powered from a 3S–12S LiPo battery, connected either through the `+` and `-` pins of the ESC connector or to a `Vbat` or `BAT` pad and a ground (`G`) pad (see [Electrical Data](#electrical_data) for the BEC outputs).
+The board is powered from a 4S–12S LiPo battery, connected either through the `+` and `-` pins of the ESC connector or to the `Vbat` pad and a ground (`G`) pad (see [Electrical Data](#electrical_data) for the BEC outputs).
 
 Battery voltage and current are measured by the board's analog inputs, with the current from the `Cur` pad.
 The default scaling is [BAT1_V_DIV](../advanced_config/parameter_reference.md#BAT1_V_DIV) = `16.0` and [BAT1_A_PER_V](../advanced_config/parameter_reference.md#BAT1_A_PER_V) = `83.3`; check these against your battery and ESC as described in [Battery Estimation Tuning](../config/battery.md).
 
 ## Voltage Ratings {#voltage_ratings}
 
-The battery input takes a 3S–12S LiPo, and USB a standard 5V supply.
+The battery input takes a 4S–12S LiPo, and USB a standard 5V supply.
 Absolute maximum ratings for these inputs are not published.
 
 ## LEDs {#leds}
