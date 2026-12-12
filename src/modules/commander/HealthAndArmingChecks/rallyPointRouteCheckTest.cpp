@@ -39,6 +39,7 @@
 #include <px4_platform_common/param.h>
 #include <uORB/Publication.hpp>
 #include <uORB/topics/health_report.h>
+#include <uORB/topics/mission.h>
 #include <uORB/topics/rtl_status.h>
 
 // to run: make tests TESTFILTER=rallyPointRouteCheck
@@ -52,7 +53,7 @@ using namespace time_literals;
 namespace
 {
 
-enum class RouteStatus : uint8_t { Fresh, Stale, NoRoute };
+enum class RouteStatus : uint8_t { Fresh, Stale, NoRoute, MissionCleared, MissionReplaced, MissingTimestamp };
 
 struct RouteCheckCase {
 	const char *test_name;
@@ -88,11 +89,31 @@ public:
 		param_set(param_find("COM_ARM_RTL_REQ"), &c.arm_rtl_req);
 		_check.updateParams();
 
+		mission_s mission{};
+		mission.timestamp = c.route_status == RouteStatus::MissingTimestamp ? 0 : hrt_absolute_time();
+		mission.count = 2;
+		mission.mission_id = 31;
+		_mission_pub.publish(mission);
+
 		rtl_status_s rtl_status{};
+		rtl_status.mission_timestamp = mission.timestamp;
 		rtl_status.timestamp = (c.route_status == RouteStatus::Stale) ? hrt_absolute_time() - 6_s : hrt_absolute_time();
 		rtl_status.rtl_type = (c.route_status == RouteStatus::NoRoute) ? rtl_status_s::RTL_STATUS_TYPE_NONE
 				      : rtl_status_s::RTL_STATUS_TYPE_FOLLOW_MISSION_SAFE_POINT;
 		_rtl_status_pub.publish(rtl_status);
+
+		// The previous route is still fresh. An identical upload in the other slot keeps the checksum.
+		if (c.route_status == RouteStatus::MissionCleared || c.route_status == RouteStatus::MissionReplaced) {
+			++mission.timestamp;
+			mission.mission_dataman_id = 1;
+
+			if (c.route_status == RouteStatus::MissionCleared) {
+				mission.count = 0;
+				mission.mission_id = 0;
+			}
+
+			_mission_pub.publish(mission);
+		}
 
 		vehicle_status_s status{};
 		status.arming_state = c.armed ? vehicle_status_s::ARMING_STATE_ARMED : vehicle_status_s::ARMING_STATE_DISARMED;
@@ -124,6 +145,7 @@ public:
 	bool _warning{false};
 	bool _error{false};
 	RallyPointChecks _check;
+	uORB::Publication<mission_s> _mission_pub{ORB_ID(mission)};
 	uORB::Publication<rtl_status_s> _rtl_status_pub{ORB_ID(rtl_status)};
 };
 
@@ -148,6 +170,11 @@ static constexpr uint8_t kMulticopter = vehicle_status_s::VEHICLE_TYPE_ROTARY_WI
 static const RouteCheckCase kRouteCheckCases[] = {
 #if CONFIG_NAVIGATOR_FULL_MISSION_CACHE_SIZE > 0
 	RouteCheckCase{"WithRoute", kMulticopter, false, RouteStatus::Fresh, false, 1, false, false, false},
+	RouteCheckCase{"MissionCleared", kMulticopter, false, RouteStatus::MissionCleared, false, 1, true, true, false},
+	RouteCheckCase{"MissionReplaced", kMulticopter, false, RouteStatus::MissionReplaced, false, 1, true, true, false},
+	RouteCheckCase{"MissionReplacedWarnOnly", kMulticopter, false, RouteStatus::MissionReplaced, false, 0, true, false, false},
+	RouteCheckCase{"MissingTimestamp", kMulticopter, false, RouteStatus::MissingTimestamp, false, 1, true, true, false},
+	RouteCheckCase{"ArmedAfterClear", kMulticopter, false, RouteStatus::MissionCleared, true, 1, false, false, false},
 	RouteCheckCase{"WithoutRoute", kMulticopter, false, RouteStatus::NoRoute, false, 1, true, true, false},
 	RouteCheckCase{"WithoutRouteWarnOnly", kMulticopter, false, RouteStatus::NoRoute, false, 0, true, false, false},
 	RouteCheckCase{"WithOldRouteStatus", kMulticopter, false, RouteStatus::Stale, false, 1, true, true, false},

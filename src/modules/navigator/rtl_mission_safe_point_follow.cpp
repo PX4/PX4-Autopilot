@@ -57,6 +57,8 @@ void RtlMissionSafePointFollow::planRoute(const mission_s &mission)
 {
 	const home_position_s &home_position = *_navigator->get_home_position();
 	_mission = mission;
+	// Progress and uploads can change the mission topic before the next evaluation.
+	_planned_mission_timestamp = mission.timestamp;
 	_planned_home_lat_lon = matrix::Vector2d{home_position.lat, home_position.lon};
 
 	// Drop the old plan before the early return: without a plan Return holds.
