@@ -60,6 +60,19 @@ void MissionRouteCache::update(const mission_s &mission)
 	_full_mission_cache.update(mission);
 	updateMissionLandItemCache(mission);
 	updateSafePointCache(mission);
+
+#if CONFIG_NAVIGATOR_RALLY_PROJECTION_CACHE
+
+	// Changing either ID, Dataman bank or the mission count makes that source unavailable
+	// during its asynchronous reload. Reuse starts only when both generations are complete.
+	if (missionCount() == 0 || safePointCount() == 0) {
+		_rally_projection_generation = 0;
+
+	} else if (_rally_projection_generation == 0) {
+		_rally_projection_generation = nextRallyProjectionGeneration();
+	}
+
+#endif
 }
 
 bool MissionRouteCache::missionLandItemCacheFullyLoaded() const
@@ -172,6 +185,20 @@ bool MissionRouteCache::loadMissionItem(const mission_s &mission, int32_t index,
 
 void MissionRouteCache::syncMissionItem(const mission_s &mission, int32_t index, const mission_item_s &mission_item)
 {
+#if CONFIG_NAVIGATOR_RALLY_PROJECTION_CACHE
+
+	// Only a jump counter update is known to preserve the geometry.
+	if (_rally_projection_generation != 0 && missionItemsReady(mission)) {
+		const mission_item_s *previous = missionItem(index);
+
+		if (previous && (previous->nav_cmd != NAV_CMD_DO_JUMP || mission_item.nav_cmd != NAV_CMD_DO_JUMP
+				 || previous->do_jump_mission_index != mission_item.do_jump_mission_index)) {
+			_rally_projection_generation = nextRallyProjectionGeneration();
+		}
+	}
+
+#endif
+
 	_full_mission_cache.syncMissionItem(mission, index, mission_item);
 }
 

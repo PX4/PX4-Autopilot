@@ -96,6 +96,10 @@ public:
 	int safePointCount() const override;
 	bool loadSafePointItem(int index, mission_item_s &safe_point_item) const override;
 
+#if CONFIG_NAVIGATOR_RALLY_PROJECTION_CACHE
+	uint64_t rallyProjectionGeneration() const override { return _rally_projection_generation; }
+#endif
+
 	/**
 	 * @brief Load the mission item referenced by the active mission's published land_index.
 	 *
@@ -160,4 +164,7 @@ private:
 
 	MissionLandState _mission_land {};
 	SafePointState _safe_point{};
+#if CONFIG_NAVIGATOR_RALLY_PROJECTION_CACHE
+	uint64_t _rally_projection_generation {0};
+#endif
 };

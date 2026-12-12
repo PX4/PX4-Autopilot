@@ -41,6 +41,19 @@ Boards that enable full-route planning must choose a capacity that fits their RA
 The buffer is allocated once when Navigator starts and uses one `mission_item_s` entry per configured item.
 An entry is currently 56 bytes, so 500 items use 28 kB.
 
+### Optional Rally Point Projections
+
+Boards with the full mission cache can set `CONFIG_NAVIGATOR_RALLY_PROJECTION_CACHE=y` to reuse rally point projections between [route-following Return](../concept/mission_route_planning.md#route-following-return) evaluations.
+This option is off by default.
+It reserves about 8.3 KiB of additional static RAM for the four closest projections per uploaded record, up to 32 records.
+It leaves the configured batch size unchanged.
+
+The first evaluation projects the rally points onto the route.
+Later evaluations reuse those projections while the loaded mission, rally points and Home altitude stay the same.
+Changing either Dataman bank also invalidates the projections.
+Each evaluation still projects the vehicle, reads the current jump counters, checks the fence, applies the search margin and compares the available paths.
+Fence checks operate on a copy, so a candidate removed by one fence can become available again when the fence changes.
+
 ::: details Developer details: Loading workflow
 
 The full mission is exposed as one complete generation:
