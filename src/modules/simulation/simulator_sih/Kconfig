@@ -8,6 +8,16 @@ menuconfig MODULES_SIMULATION_SIMULATOR_SIH
 	---help---
 		Enable support for simulator_sih
 
+menuconfig SIMULATOR_SIH_IMU_ERROR_MODEL
+	bool "IMU noise density and drifting bias"
+	default y if PLATFORM_POSIX
+	depends on MODULES_SIMULATION_SIMULATOR_SIH
+	---help---
+		Simulate the IMU errors as white noise given as a density plus a
+		first-order Gauss-Markov bias, both independent of the simulation rate
+		and configured per IMU with the SIH_ACC<i>_* and SIH_GYR<i>_* parameters.
+		Without it, every IMU sample gets a fixed white noise.
+
 menuconfig USER_SIH
 	bool "simulator_sih running as userspace module"
 	default y

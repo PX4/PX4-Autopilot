@@ -521,6 +521,7 @@
       - [Gazebo Models Repository](sim_gazebo_gz/gazebo_models.md)
       - [Multi-Vehicle Sim](sim_gazebo_gz/multi_vehicle_simulation.md)
     - [SIH Simulation](sim_sih/index.md)
+      - [IMU Noise and Bias](sim_sih/imu_noise.md)
       - [Hawkeye Visualizer](sim_hawkeye/index.md)
     - [Gazebo Classic Simulation](sim_gazebo_classic/index.md)
       - [Vehicles](sim_gazebo_classic/vehicles.md)
