@@ -207,6 +207,11 @@ private:
 	static constexpr float RP = 0.1f; 	// radius of the propeller [m]
 	static constexpr float FLAP_MAX = M_PI_F / 12.0f; // 15 deg, maximum control surface deflection
 
+	// Ducted fan sized after the flight logs of the 15001 airframe: hover at 25000 rpm and half the maximum thrust
+	static constexpr float DF_RPM_MAX = 35400.f;
+	static constexpr float DF_THRUST_CURVE = 0.6f; // thrust ratio = 0.6 u^2 + 0.4 u, fitted on the same logs (THR_MDL_FAC)
+	static constexpr float DF_SERVO_TAU = 0.02f; // [s] vane servo time constant, faster than the fan spool-up (SIH_T_TAU)
+
 	// read the motor signals outputted from the mixer
 	void read_motors(const float dt);
 	void publish_esc_status();
@@ -233,6 +238,9 @@ private:
 	void generate_ts_aerodynamics();
 	void generate_rover_ackermann_dynamics(const float throttle_cmd, const float steering_cmd, const float dt);
 	void generate_rover_differential_dynamics(const float right_cmd, const float left_cmd);
+	void generate_ducted_fan_dynamics(const float dt);
+	// ducted fan rotor speed relative to DF_RPM_MAX for a motor command in [0, 1]
+	static float ducted_fan_rotor_speed_ratio(const float throttle);
 	void sensor_step();
 
 	void ecefToNed();
@@ -335,8 +343,9 @@ private:
 	float       _T[NUM_DYN_THRUSTER] {};         // thruster forces (N)
 	float       _Q[NUM_DYN_THRUSTER] {};         // thruster torque (Nm)
 	Thruster    _thruster[NUM_DYN_THRUSTER] {};	// thruster objects
+	float _ducted_fan_rotor_speed{0.f}; // [rad/s]
 
-	enum class VehicleType {Quadcopter, FixedWing, TailsitterVTOL, StandardVTOL, Hexacopter, RoverAckermann, RoverDifferential, First = Quadcopter, Last = RoverDifferential}; // numbering dependent on parameter SIH_VEHICLE_TYPE
+	enum class VehicleType {Quadcopter, FixedWing, TailsitterVTOL, StandardVTOL, Hexacopter, RoverAckermann, RoverDifferential, DuctedFan, First = Quadcopter, Last = DuctedFan}; // numbering dependent on parameter SIH_VEHICLE_TYPE
 	VehicleType _vehicle = VehicleType::Quadcopter;
 
 	// aerodynamic segments for the fixedwing

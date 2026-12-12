@@ -42,3 +42,18 @@ TEST(RateControlTest, AllZeroCase)
 	Vector3f torque = rate_control.update(Vector3f(), Vector3f(), Vector3f(), 0.f, false);
 	EXPECT_EQ(torque, Vector3f());
 }
+
+TEST(RateControlTest, GyroscopicTorqueCompensation)
+{
+	// A rotor spinning counter-clockwise seen from above has its angular momentum pointing up (-z in FRD).
+	// Pitching it nose up makes it precess to the right, so the compensation has to roll left.
+	RateControl rate_control;
+	rate_control.setRotorAngularMomentum(-2.f);
+	EXPECT_EQ(rate_control.gyroscopicTorqueCompensation(Vector3f(0.f, 0.5f, 0.f)), Vector3f(-1.f, 0.f, 0.f));
+
+	// rolling right makes it precess nose down, so the compensation has to pitch up
+	EXPECT_EQ(rate_control.gyroscopicTorqueCompensation(Vector3f(0.5f, 0.f, 0.f)), Vector3f(0.f, 1.f, 0.f));
+
+	// yawing does not tilt the rotor axis
+	EXPECT_EQ(rate_control.gyroscopicTorqueCompensation(Vector3f(0.f, 0.f, 3.f)), Vector3f());
+}

@@ -203,6 +203,13 @@ public:
 				    ActuatorVector &actuator_sp, const ActuatorVector &actuator_min, const ActuatorVector &actuator_max) {}
 
 	/**
+	 * Per-actuator scale of the effectiveness at the current operating point, relative to the configured one.
+	 * An effectiveness that divides a setpoint in updateSetpoint() reports the divisor here.
+	 * @return false if the effectiveness is always the configured one
+	 */
+	virtual bool getActuatorEffectivenessScale(ActuatorVector &scale) const { return false; }
+
+	/**
 	 * Get a bitmask of motors to be stopped
 	 */
 	ActuatorBitmask getStoppedMotors() const;

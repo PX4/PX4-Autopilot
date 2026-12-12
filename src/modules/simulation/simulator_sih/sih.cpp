@@ -495,6 +495,9 @@ void Sih::read_motors(const float dt)
 			if ((_vehicle == VehicleType::FixedWing && i < 3) || (_vehicle == VehicleType::TailsitterVTOL && i > 3)) {
 				_u[i] = actuators_out.output[i];
 
+			} else if (_vehicle == VehicleType::DuctedFan && i > 0) {
+				_u[i] = _u[i] + dt / DF_SERVO_TAU * (actuators_out.output[i] - _u[i]);
+
 			} else {
 				const int motor_index = motor_index_from_actuator(i);
 
@@ -529,6 +532,8 @@ uint8_t Sih::num_motors() const
 
 	case VehicleType::RoverDifferential: return 2; // right wheel at 0, left wheel at 1
 
+	case VehicleType::DuctedFan:      return 1;                // fan at index 0, vanes at 1..4
+
 	default:                          return 0;
 	}
 }
@@ -546,6 +551,8 @@ int Sih::motor_index_from_actuator(int actuator_index) const
 		return actuator_index == 7 ? 4 : -1;              // pusher (Motor5) at 7, surfaces at 4..6
 
 	case VehicleType::RoverAckermann: return actuator_index == 0 ? -1 : actuator_index - 1; // steering at 0
+
+	case VehicleType::DuctedFan:      return actuator_index == 0 ? 0 : -1;                 // vanes after the fan
 
 	default:                          return actuator_index;
 	}
@@ -572,7 +579,9 @@ void Sih::publish_esc_status()
 		_esc_status.esc[motor_idx].timestamp = hrt_absolute_time();
 		_esc_status.esc[motor_idx].actuator_function = esc_report_s::ACTUATOR_FUNCTION_MOTOR1 + motor_idx;
 		_esc_status.esc[motor_idx].esc_temperature = 50.f;
-		_esc_status.esc[motor_idx].esc_rpm = (int32_t)roundf(Thruster::throttle_to_rpm(_u[i], max_rpm));
+		const float rpm = (_vehicle == VehicleType::DuctedFan) ? ducted_fan_rotor_speed_ratio(_u[i]) * DF_RPM_MAX
+				  : Thruster::throttle_to_rpm(_u[i], max_rpm);
+		_esc_status.esc[motor_idx].esc_rpm = (int32_t)roundf(rpm);
 		_esc_status.esc_online_flags |= 1u << motor_idx;
 
 		if (_u[i] > FLT_EPSILON) {
@@ -663,6 +672,9 @@ void Sih::generate_force_and_torques(const float dt)
 
 	} else if (_vehicle == VehicleType::RoverDifferential) {
 		generate_rover_differential_dynamics(_u[0], _u[1]);
+
+	} else if (_vehicle == VehicleType::DuctedFan) {
+		generate_ducted_fan_dynamics(dt);
 	}
 }
 
@@ -815,6 +827,76 @@ void Sih::generate_rover_differential_dynamics(const float right_cmd, const floa
 	_Ma_B = -_KDW * _w_B; // [Nm] First order angular damper
 }
 
+float Sih::ducted_fan_rotor_speed_ratio(const float throttle)
+{
+	// the thrust grows with the square of the rotor speed
+	const float u = constrain(throttle, 0.f, 1.f);
+	return sqrtf(DF_THRUST_CURVE * u * u + (1.f - DF_THRUST_CURVE) * u);
+}
+
+void Sih::generate_ducted_fan_dynamics(const float dt)
+{
+	// Single ducted fan thrusting along -z, with four vanes in its exhaust below the centre of mass. Momentum theory
+	// gives an exhaust dynamic pressure of T / (2 A_exit), so the vane forces scale with the thrust.
+	static constexpr float VANE_ARM = 0.12f;    // [m] Height of the vane centre of pressure below the centre of mass
+	// [m] Effective yaw arm of the vanes, fitted on the flight logs of the 15001 airframe (a unit yaw torque setpoint
+	// accelerates it by about 2 rad/s^2); it only affects the yaw torque
+	static constexpr float VANE_RADIUS = 0.0024f;
+	// [-] Side force of one vane at full deflection over the thrust: S_vane / (2 A_exit) * CL_alpha * delta_max,
+	// with a 30x35 mm vane, a 90 mm exit, CL_alpha = 4 /rad and delta_max = 20 deg
+	static constexpr float VANE_SIDE_FORCE = 0.11f;
+	// [deg] Vane azimuths reproducing the signs and ratios of the vane torque coefficients of the 15001 airframe
+	static constexpr float VANE_AZIMUTH_DEG[4] {135.f, 45.f, -45.f, -135.f};
+	// [kg m^2] Fan and motor rotor inertia, sized so that MC_PRECESS_GAIN = 2.9e-5 of the 15001 airframe cancels the
+	// gyroscopic torque: J = gain * tau_unit * 60 / (2 pi), with tau_unit = 0.124 Nm the roll torque of a unit torque
+	// setpoint at 25000 rpm
+	static constexpr float ROTOR_INERTIA = 3.4e-5f;
+	static constexpr float EXIT_AREA = 6.4e-3f; // [m^2] 90 mm duct exit
+	// [m] Height above the centre of mass where the momentum drag acts, lumping the moment of the inlet lip lift
+	// (estimate, not identified from flight data)
+	static constexpr float MOMENTUM_DRAG_HEIGHT = 0.15f;
+
+	const float rotor_speed_ratio = ducted_fan_rotor_speed_ratio(_u[0]);
+	const float thrust = _T_MAX * rotor_speed_ratio * rotor_speed_ratio;
+
+	Vector3f vane_force{};
+	Vector3f vane_moment{};
+
+	for (int i = 0; i < 4; i++) {
+		const float azimuth = radians(VANE_AZIMUTH_DEG[i]);
+		const Vector3f tangent(-sinf(azimuth), cosf(azimuth), 0.f);
+		const Vector3f position(VANE_RADIUS * cosf(azimuth), VANE_RADIUS * sinf(azimuth), VANE_ARM);
+		// a positive deflection turns the exhaust along the tangent, the vane is pushed the other way
+		const Vector3f force = -VANE_SIDE_FORCE * thrust * constrain(_u[1 + i], -1.f, 1.f) * tangent;
+		vane_force += force;
+		vane_moment += position.cross(force);
+	}
+
+	// The fan turns counter-clockwise seen from above (CA_ROTOR0_KM > 0), its angular momentum points up
+	const float rotor_speed = rotor_speed_ratio * DF_RPM_MAX * (2.f * M_PI_F / 60.f);
+	const Vector3f rotor_momentum(0.f, 0.f, -ROTOR_INERTIA * rotor_speed);
+	const float rotor_acceleration = (dt > FLT_EPSILON) ? (rotor_speed - _ducted_fan_rotor_speed) / dt : 0.f;
+	const Vector3f rotor_momentum_rate(0.f, 0.f, -ROTOR_INERTIA * rotor_acceleration);
+	_ducted_fan_rotor_speed = rotor_speed;
+
+	// The stators take out most of the fan reaction torque, SIH_Q_MAX is what is left at full thrust
+	const Vector3f residual_reaction_moment(0.f, 0.f, _Q_MAX * thrust / fmaxf(_T_MAX, FLT_EPSILON));
+
+	// The duct turns the air crossing it along its axis: the momentum drag is the mass flow times the airspeed across
+	// the axis, with the mass flow sqrt(rho A_exit T) from momentum theory. Acting above the centre of mass, it pitches
+	// the vehicle up away from its airspeed.
+	const float mass_flow = sqrtf(RHO * EXIT_AREA * thrust);
+	const Vector3f momentum_drag(-mass_flow * _v_B(0), -mass_flow * _v_B(1), 0.f);
+	const Vector3f momentum_drag_position(0.f, 0.f, -MOMENTUM_DRAG_HEIGHT);
+
+	_T_B = Vector3f(0.f, 0.f, -thrust) + vane_force + momentum_drag;
+	_Mt_B = vane_moment - _w_B.cross(rotor_momentum) - rotor_momentum_rate + residual_reaction_moment
+		+ momentum_drag_position.cross(momentum_drag);
+
+	_Fa_E = -_KDV * _R_N2E * _v_apparent_N; // body drag
+	_Ma_B = -_KDW * _w_B; // first order angular damper
+}
+
 void Sih::equations_of_motion(const float dt)
 {
 	const Vector3f gravity_acceleration_E = Vector3f(_R_N2E.col(2)) * LatLonAlt::Wgs84::gravity(
@@ -832,7 +914,8 @@ void Sih::equations_of_motion(const float dt)
 		if (_vehicle == VehicleType::Quadcopter
 		    || _vehicle == VehicleType::Hexacopter
 		    || _vehicle == VehicleType::TailsitterVTOL
-		    || _vehicle == VehicleType::StandardVTOL) {
+		    || _vehicle == VehicleType::StandardVTOL
+		    || _vehicle == VehicleType::DuctedFan) {
 			ground_force_E = -sum_of_forces_E;
 
 			if (!_grounded) {
@@ -886,6 +969,12 @@ void Sih::equations_of_motion(const float dt)
 
 	const Vector3f w_B_dot = _Im1 * (_Mt_B + _Ma_B - _w_B.cross(_I * _w_B)); // conservation of angular momentum
 	_w_B = constrain(_w_B + w_B_dot * dt, -6.0f * M_PI_F, 6.0f * M_PI_F);
+
+	if (_grounded && _vehicle == VehicleType::DuctedFan) {
+		// standing on its legs: at idle the gyroscopic torque of the fan would otherwise tip it over, the vanes being
+		// too weak at low rotor speed to hold it
+		_w_B.setZero();
+	}
 
 	ecefToNed();
 
@@ -1394,6 +1483,10 @@ int Sih::print_status()
 
 	} else if (_vehicle == VehicleType::RoverDifferential) {
 		PX4_INFO("Rover Differential");
+
+	} else if (_vehicle == VehicleType::DuctedFan) {
+		PX4_INFO("Ducted Fan");
+		PX4_INFO("rotor speed: %.0f rpm", (double)(_ducted_fan_rotor_speed * 60.f / (2.f * M_PI_F)));
 	}
 
 	_terrain->printStatus();
@@ -1471,7 +1564,8 @@ bool Sih::load_terrain(int argc, char *argv[])
 	    && vehicle != VehicleType::Hexacopter
 	    && vehicle != VehicleType::FixedWing
 	    && vehicle != VehicleType::TailsitterVTOL
-	    && vehicle != VehicleType::StandardVTOL) {
+	    && vehicle != VehicleType::StandardVTOL
+	    && vehicle != VehicleType::DuctedFan) {
 		PX4_ERR("terrain is not supported for SIH_VEHICLE_TYPE %" PRId32, vehicle_type);
 		return false;
 	}
