@@ -63,16 +63,18 @@ public:
 
 	rtl_time_estimate_s calc_rtl_time_estimate() override;
 
+	enum class PlanState : uint8_t { Loading, Failed, Ready };
+
 	/**
 	 * Plan the route on this mission from the vehicle position. Without a route the Return holds.
 	 * Only a mission that Mission accepted and that is loaded, see uploadLoaded(), gets one.
 	 */
-	void planRoute(const mission_s &mission);
+	PlanState planRoute(const mission_s &mission);
 
 	const mission_route::RtlRoutePlan &plan() const { return _plan; }
 	hrt_abstime plannedMissionTimestamp() const { return _planned_mission_timestamp; }
 
-	/** Why the last planRoute() found no route. kNone without a plan: an input was not ready. */
+	/** Planner diagnostic. kNone if the inputs were still loading or Mission rejected the upload before planning. */
 	mission_route::FailureReason planFailure() const { return _plan_failure; }
 
 	/** The route was planned on this mission, these rally points, this fence and this Home position. */
