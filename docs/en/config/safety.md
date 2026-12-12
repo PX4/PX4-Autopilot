@@ -75,6 +75,11 @@ QGC allows users to set some aspects of the landing behaviour, such as the time 
 
 ## Battery Failsafes
 
+::: warning
+PX4 gives no battery warnings and triggers no battery failsafes when the [power supply check circuit breaker](#power_supply_check_circuit_breaker) is set.
+Some flight controllers set it by default.
+:::
+
 ### Battery level failsafe
 
 The battery level failsafe is triggered when the battery capacity drops below battery failsafe level values.
@@ -155,6 +160,21 @@ The feature is disabled by default.
 | Setting                                                          | Parameter                                                                      | Description                                                                                           |
 | ---------------------------------------------------------------- | ------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------- |
 | <a id="COM_FLT_TIME_MAX"></a> Maximum flight time failsafe level | [COM_FLT_TIME_MAX](../advanced_config/parameter_reference.md#COM_FLT_TIME_MAX) | Maximum allowed flight time before Return mode will be engaged, in seconds. `-1`: Disabled (default). |
+
+### Power Supply Check Circuit Breaker {#power_supply_check_circuit_breaker}
+
+Setting [CBRK_SUPPLY_CHK](../advanced_config/parameter_reference.md#CBRK_SUPPLY_CHK) to `894281` disables the flight controller power supply checks and the battery checks.
+When it is set:
+
+- The battery level is still sent to the ground station.
+- PX4 gives no low battery warning, tune or LED indication.
+- Arming isn't blocked by a low, missing or faulty battery.
+- The [battery level](#battery-level-failsafe) and [distance-aware return](#distance-aware-return-failsafe) failsafes never trigger.
+  The [maximum flight time failsafe](#COM_FLT_TIME_MAX) still works.
+
+Flight controllers that can't sense their 5V supply set the circuit breaker in their board defaults, because the power supply checks would otherwise prevent arming.
+On these boards you can't clear the circuit breaker to get the battery failsafes back: the vehicle will no longer arm on battery power (it may still arm on USB).
+Check the _Power_ section of your flight controller's page to see whether it sets the circuit breaker.
 
 ## Manual Control Loss Failsafe
 
