@@ -145,6 +145,7 @@ make px4_sitl_sih sihsim_standard_vtol_flow
 
 SIH simulates one IMU by default.
 Set [`SIH_IMU_COUNT`](../advanced_config/parameter_reference.md#SIH_IMU_COUNT) to simulate up to three, each with its own noise, for example to test IMU redundancy and failover (takes effect after a reboot).
+To run one estimator instance per IMU, also set [`EKF2_MULTI_IMU`](../advanced_config/parameter_reference.md#EKF2_MULTI_IMU) to the number of IMUs and [`SENS_IMU_MODE`](../advanced_config/parameter_reference.md#SENS_IMU_MODE) to `0`.
 
 Failure injection addresses each IMU by its instance, so the following makes only the first gyro drift (at the rate set by [`SYS_FAIL_G_DRIFT`](../advanced_config/parameter_reference.md#SYS_FAIL_G_DRIFT)):
 
