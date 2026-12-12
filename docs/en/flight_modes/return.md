@@ -187,12 +187,12 @@ In this return type, the vehicle ignores home and mission landing patterns entir
 - Lands or waits at the rally point destination.
 
 ::: info
-If no rally points are defined the vehicle holds above its current position instead of returning to home, whatever [RTL_LAND_DELAY](#RTL_LAND_DELAY) is, because there is no approved spot to land at.
-A fixed-wing, and a multicopter with [RTL_CONE_ANG](#RTL_CONE_ANG) `0`, first climbs to [RTL_RETURN_ALT](#RTL_RETURN_ALT) above that position and then holds [RTL_DESCEND_ALT](#RTL_DESCEND_ALT) above it; a multicopter with the default cone holds at its current altitude.
-The pilot can take over.
-The battery failsafe lands the vehicle only if [COM_LOW_BAT_ACT](../advanced_config/parameter_reference.md#COM_LOW_BAT_ACT) is set to an action that lands; the default only warns.
-A pre-flight check denies arming without any rally point if this `RTL_TYPE` is selected; set [COM_ARM_RTL_REQ](../advanced_config/parameter_reference.md#COM_ARM_RTL_REQ) to `0` to only warn instead.
-This type is intended for use cases where only pre-approved rally points are acceptable landing destinations.
+Without a rally point, Return is not available: a switch to it is denied, and a failsafe with the Return action switches to Hold mode at the current position and altitude instead.
+Arming is denied too, or only warned about with [COM_ARM_RTL_REQ](../advanced_config/parameter_reference.md#COM_ARM_RTL_REQ) `0`.
+The battery failsafe with a return action, [COM_LOW_BAT_ACT](../advanced_config/parameter_reference.md#COM_LOW_BAT_ACT) `3` to `6`, therefore holds at the critical level and still lands or terminates at the emergency level.
+Should Return still start without a rally point, it holds above its position instead of landing, whatever [RTL_LAND_DELAY](#RTL_LAND_DELAY) is: a fixed-wing, and a multicopter with [RTL_CONE_ANG](#RTL_CONE_ANG) `0`, at [RTL_DESCEND_ALT](#RTL_DESCEND_ALT) after climbing to [RTL_RETURN_ALT](#RTL_RETURN_ALT), a multicopter with the default cone at its current altitude.
+This return type needs no Home position; a rally point with an altitude relative to Home is skipped while Home is not set.
+It is intended for use cases where only pre-approved rally points are acceptable landing destinations.
 :::
 
 ### Battery-Aware Home Priority Return Type (RTL_TYPE=6) {#rtl_type_6}

@@ -141,6 +141,9 @@ private:
 	void selectMissionPath(int32_t rtl_type, ReturnSelection &selection) const;
 	/** RTL_TYPE 5: the closest rally point, or the current position. */
 	void selectSafePoint(ReturnSelection &selection) const;
+
+	/** Home altitude for items relative to it, or NaN without a Home altitude, which skips them. */
+	float homeAltitudeForRelativeItems() const;
 	/** RTL_TYPE 6: Home if the battery reaches it, else the closest rally point. */
 	void selectHomeIfReachable(ReturnSelection &selection);
 
