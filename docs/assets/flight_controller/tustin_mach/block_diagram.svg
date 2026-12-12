@@ -1,0 +1,85 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="620" viewBox="0 0 960 620" role="img" aria-labelledby="title desc" font-family="Arial, Helvetica, sans-serif">
+<title id="title">Tustin MACH hardware block diagram</title>
+<desc id="desc">Power inputs above the STM32H743 controller, onboard devices to its left and external connections to its right. Labels on the lines identify each interface.</desc>
+<rect width="960" height="620" fill="white"/>
+<rect x="20" y="15" width="920" height="64" rx="4" stroke="#222" fill="#eee"/>
+<text x="480" y="41" font-size="15" font-weight="400" text-anchor="middle">Power inputs   ·   ESC headers: 3S–8S VBAT (36 V absolute maximum)   ·   USB-C: 5 V (5.2 V absolute maximum)</text>
+<text x="480" y="64" font-size="13" font-weight="400" text-anchor="middle">Connector voltages   ·   CAM / VTX / DJI: 12 V   ·   GPS / I2C1 / CAN / telemetry / RC: 5 V   ·   SWD reference: 3.3 V</text>
+<line x1="480" y1="79" x2="480" y2="112" stroke="#222"/>
+<rect x="400" y="112" width="160" height="485" rx="4" stroke="#222" fill="#eee"/>
+<text x="480" y="346" font-size="18" font-weight="700" text-anchor="middle">STM32H743</text>
+<text x="480" y="368" font-size="14" font-weight="400" text-anchor="middle">Main FMU processor</text>
+<rect x="20" y="114" width="270" height="42" rx="4" stroke="#222" fill="white"/>
+<line x1="290" y1="135" x2="400" y2="135" stroke="#222"/>
+<text x="345" y="130" font-size="12" font-weight="400" text-anchor="middle">SPI2</text>
+<text x="155" y="140" font-size="13" font-weight="400" text-anchor="middle">BMI088 IMU</text>
+<rect x="20" y="200" width="270" height="42" rx="4" stroke="#222" fill="white"/>
+<line x1="290" y1="221" x2="400" y2="221" stroke="#222"/>
+<text x="345" y="216" font-size="12" font-weight="400" text-anchor="middle">SPI3</text>
+<text x="155" y="226" font-size="13" font-weight="400" text-anchor="middle">ICM-45686 IMU</text>
+<rect x="20" y="286" width="270" height="42" rx="4" stroke="#222" fill="white"/>
+<line x1="290" y1="307" x2="400" y2="307" stroke="#222"/>
+<text x="345" y="302" font-size="12" font-weight="400" text-anchor="middle">I2C2</text>
+<text x="155" y="304" font-size="13" font-weight="400" text-anchor="middle">IST8310 compass, ICP-201xx barometer</text>
+<text x="155" y="320" font-size="13" font-weight="400" text-anchor="middle">24LC64 EEPROM</text>
+<rect x="20" y="372" width="270" height="42" rx="4" stroke="#222" fill="white"/>
+<line x1="290" y1="393" x2="400" y2="393" stroke="#222"/>
+<text x="345" y="388" font-size="12" font-weight="400" text-anchor="middle">SPI1</text>
+<text x="155" y="398" font-size="13" font-weight="400" text-anchor="middle">AT7456E analogue video OSD</text>
+<rect x="20" y="458" width="270" height="42" rx="4" stroke="#222" fill="white"/>
+<line x1="290" y1="479" x2="400" y2="479" stroke="#222"/>
+<text x="345" y="474" font-size="12" font-weight="400" text-anchor="middle">SPI4</text>
+<text x="155" y="484" font-size="13" font-weight="400" text-anchor="middle">FM25V02A parameter FRAM</text>
+<rect x="20" y="544" width="270" height="42" rx="4" stroke="#222" fill="white"/>
+<line x1="290" y1="565" x2="400" y2="565" stroke="#222"/>
+<text x="345" y="560" font-size="12" font-weight="400" text-anchor="middle">SDMMC2</text>
+<text x="155" y="570" font-size="13" font-weight="400" text-anchor="middle">microSD card</text>
+<rect x="670" y="120" width="270" height="30" rx="4" stroke="#222" fill="white"/>
+<line x1="560" y1="135" x2="670" y2="135" stroke="#222"/>
+<text x="615" y="130" font-size="12" font-weight="400" text-anchor="middle">USART1</text>
+<text x="805" y="140" font-size="13" font-weight="400" text-anchor="middle">UART1 / TELEM 1</text>
+<rect x="670" y="160" width="270" height="30" rx="4" stroke="#222" fill="white"/>
+<line x1="560" y1="175" x2="670" y2="175" stroke="#222"/>
+<text x="615" y="170" font-size="12" font-weight="400" text-anchor="middle">USART2</text>
+<text x="805" y="180" font-size="13" font-weight="400" text-anchor="middle">DJI / GPS 2 (TX2 shared with VTX)</text>
+<rect x="670" y="200" width="270" height="30" rx="4" stroke="#222" fill="white"/>
+<line x1="560" y1="215" x2="670" y2="215" stroke="#222"/>
+<text x="615" y="210" font-size="12" font-weight="400" text-anchor="middle">USART3</text>
+<text x="805" y="220" font-size="13" font-weight="400" text-anchor="middle">GPS / GPS 1</text>
+<rect x="670" y="240" width="270" height="30" rx="4" stroke="#222" fill="white"/>
+<line x1="560" y1="255" x2="670" y2="255" stroke="#222"/>
+<text x="615" y="250" font-size="12" font-weight="400" text-anchor="middle">UART4</text>
+<text x="805" y="260" font-size="13" font-weight="400" text-anchor="middle">UART4 / TELEM 2</text>
+<rect x="670" y="280" width="270" height="30" rx="4" stroke="#222" fill="white"/>
+<line x1="560" y1="295" x2="670" y2="295" stroke="#222"/>
+<text x="615" y="290" font-size="12" font-weight="400" text-anchor="middle">UART5</text>
+<text x="805" y="300" font-size="13" font-weight="400" text-anchor="middle">UART5 / TELEM 3</text>
+<rect x="670" y="320" width="270" height="30" rx="4" stroke="#222" fill="white"/>
+<line x1="560" y1="335" x2="670" y2="335" stroke="#222"/>
+<text x="615" y="330" font-size="12" font-weight="400" text-anchor="middle">USART6</text>
+<text x="805" y="340" font-size="13" font-weight="400" text-anchor="middle">UART6 / RC (RX6 shared with DJI)</text>
+<rect x="670" y="360" width="270" height="30" rx="4" stroke="#222" fill="white"/>
+<line x1="560" y1="375" x2="670" y2="375" stroke="#222"/>
+<text x="615" y="370" font-size="12" font-weight="400" text-anchor="middle">UART7 RX</text>
+<text x="805" y="380" font-size="13" font-weight="400" text-anchor="middle">ESC telemetry (RX7 on both headers)</text>
+<rect x="670" y="400" width="270" height="30" rx="4" stroke="#222" fill="white"/>
+<line x1="560" y1="415" x2="670" y2="415" stroke="#222"/>
+<text x="615" y="410" font-size="12" font-weight="400" text-anchor="middle">I2C1</text>
+<text x="805" y="420" font-size="13" font-weight="400" text-anchor="middle">GPS and I2C1 expansion connectors</text>
+<rect x="670" y="440" width="270" height="30" rx="4" stroke="#222" fill="white"/>
+<line x1="560" y1="455" x2="670" y2="455" stroke="#222"/>
+<text x="615" y="450" font-size="12" font-weight="400" text-anchor="middle">CAN</text>
+<text x="805" y="460" font-size="13" font-weight="400" text-anchor="middle">DroneCAN with onboard termination</text>
+<rect x="670" y="480" width="270" height="30" rx="4" stroke="#222" fill="white"/>
+<line x1="560" y1="495" x2="670" y2="495" stroke="#222"/>
+<text x="615" y="490" font-size="12" font-weight="400" text-anchor="middle">TIM1, 3, 4</text>
+<text x="805" y="500" font-size="13" font-weight="400" text-anchor="middle">M1–M8 PWM / DShot</text>
+<rect x="670" y="520" width="270" height="30" rx="4" stroke="#222" fill="white"/>
+<line x1="560" y1="535" x2="670" y2="535" stroke="#222"/>
+<text x="615" y="530" font-size="12" font-weight="400" text-anchor="middle">USB</text>
+<text x="805" y="540" font-size="13" font-weight="400" text-anchor="middle">USB-C data</text>
+<rect x="670" y="560" width="270" height="30" rx="4" stroke="#222" fill="white"/>
+<line x1="560" y1="575" x2="670" y2="575" stroke="#222"/>
+<text x="615" y="570" font-size="12" font-weight="400" text-anchor="middle">SWD</text>
+<text x="805" y="580" font-size="13" font-weight="400" text-anchor="middle">Debug and direct programming</text>
+</svg>

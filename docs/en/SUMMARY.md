@@ -215,6 +215,7 @@
       - [Syro V6X](flight_controller/syro_v6x.md)
       - [ThePeach FCC-K1](flight_controller/thepeach_k1.md)
       - [ThePeach FCC-R1](flight_controller/thepeach_r1.md)
+      - [Tustin MACH](flight_controller/tustin_mach.md)
       - [X-MAV AP-H743-R1](flight_controller/x-mav_ap-h743r1.md)
       - [X-MAV AP-H743v3](flight_controller/x-mav_ap-h743v3.md)
       - [VOLOLAND NarinFC-H7](flight_controller/vololand_narinfc_h7.md)
