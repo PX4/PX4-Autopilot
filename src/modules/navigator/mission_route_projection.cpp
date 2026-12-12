@@ -45,6 +45,7 @@
 #include "mission_item_utils.h"
 #include "mission_route_path_checker.h"
 
+#include <float.h>
 #include <lib/geo/geo.h>
 #include <mathlib/mathlib.h>
 
@@ -115,9 +116,10 @@ float crossTrackLowerBound(const Position &reference_position, float cos_lat, co
 	return static_cast<float>(angle * CONSTANTS_RADIUS_OF_EARTH) - segment_view.length_m;
 }
 
-RawSegmentProjection projectReferenceToSegment(const Position &reference_position,
+RawSegmentProjection projectReferenceToSegment(const ProjectionReference &reference,
 		const RouteSegmentView &segment_view)
 {
+	const Position &reference_position = reference.position;
 	const SegmentPositions &segment_positions = segment_view.positions;
 	const matrix::Vector2f &segment_vector = segment_view.segment_vector;
 	const float segment_length_m = segment_view.length_m;
@@ -138,7 +140,7 @@ RawSegmentProjection projectReferenceToSegment(const Position &reference_positio
 	// Orthogonal projection of the reference point P onto the segment A (start) -> B (end).
 	matrix::Vector2f reference_vector; // A to P
 
-	segment_view.map_projection.project(reference_position.lat, reference_position.lon,
+	segment_view.map_projection.project(reference.latitude, reference_position.lon,
 					    reference_vector(0), reference_vector(1));
 
 	// t = dot(A to P, A to B) / |A to B|^2, unclamped.
@@ -175,12 +177,18 @@ bool buildProjectionCandidate(const RouteSegmentView &segment_view,
 		return candidate.valid();
 	}
 
-	// Invert the same map projection used for the segment and reference vectors.
-	double lat_res;
+	// A clamped start is the map origin. A point within the corner tolerance can still be an interior point.
 	double lon_res;
-	segment_view.map_projection.reproject(projection.projection_vector(0), projection.projection_vector(1),
-					      lat_res, lon_res);
-	candidate.projection.lat = lat_res;
+
+	if (projection.along_fraction <= 0.f) {
+		candidate.projection.lat = segment_view.map_projection.getProjectionReferenceLat();
+		lon_res = segment_view.map_projection.getProjectionReferenceLon();
+
+	} else {
+		segment_view.map_projection.reproject(projection.projection_vector(0), projection.projection_vector(1),
+						      candidate.projection.lat, lon_res);
+	}
+
 	candidate.projection.lon = matrix::wrap(lon_res, -180.0, 180.0);
 	candidate.projection.alt = segment_positions.start.alt
 				   + projection.along_fraction * (segment_positions.end.alt - segment_positions.start.alt);
@@ -792,25 +800,25 @@ void MissionRouteProjection::processCandidateForSegment(ProjectionReference &ref
 		bool force_candidate,
 		int32_t flown_jump_item_index) const
 {
-	const Position &reference_position = reference.position;
-	CandidateSearchState &state = reference.search_state;
 	ProjectionCandidateBuffer &candidate_buffer = reference.candidate_buffer;
+	const bool full = candidate_buffer.count == kMaxSegmentCandidates;
+	const float xtrack_limit_m = full ? candidate_buffer.candidates[kMaxSegmentCandidates - 1].dist.xtrack_m : FLT_MAX;
 
 	// Most references are far from most segments: skip the projection trig of a segment that cannot beat the
 	// farthest kept candidate. Its corner state only matters at its end, out of reach too, unless vertical
 	// segments carry it further.
 	static constexpr float kLowerBoundMarginM = 2.f; // rounding
-	const bool out_of_reach = !segment_view.next_zero_length_xy
-				  && crossTrackLowerBound(reference_position, state.cos_lat, segment_view)
-				  > state.xtrack_limit_m + kLowerBoundMarginM;
+	const bool out_of_reach = full && !segment_view.next_zero_length_xy
+				  && crossTrackLowerBound(reference.position, static_cast<float>(reference.latitude.cos_lat), segment_view)
+				  > xtrack_limit_m + kLowerBoundMarginM;
 	const RawSegmentProjection projection = out_of_reach ? RawSegmentProjection{}
-						: projectReferenceToSegment(reference_position, segment_view);
+						: projectReferenceToSegment(reference, segment_view);
 
-	const bool prev_projection_on_end = state.prev_projection_on_end;
+	const bool prev_projection_on_end = reference.prev_projection_on_end;
 
 	// Only horizontal nominal legs carry the corner state to the next segment.
 	if (!segment_view.segment.isLoop() && !segment_view.zero_length_xy) {
-		state.prev_projection_on_end = projection.projection_on_end;
+		reference.prev_projection_on_end = projection.projection_on_end;
 	}
 
 	if (out_of_reach) {
@@ -831,7 +839,7 @@ void MissionRouteProjection::processCandidateForSegment(ProjectionReference &ref
 		}
 	}
 
-	if (!projection.valid || projection.xtrack_m > state.xtrack_limit_m) {
+	if (!projection.valid || projection.xtrack_m > xtrack_limit_m) {
 		return;
 	}
 
@@ -847,10 +855,6 @@ void MissionRouteProjection::processCandidateForSegment(ProjectionReference &ref
 
 	// No search window yet: a candidate the geofence rejects must not hide a farther one.
 	insertCandidateSorted(candidate_buffer, candidate);
-
-	if (candidate_buffer.count == kMaxSegmentCandidates) {
-		state.xtrack_limit_m = candidate_buffer.candidates[kMaxSegmentCandidates - 1].dist.xtrack_m;
-	}
 }
 
 FailureReason MissionRouteProjection::findProjectionCandidates(const ProjectionScanRequest &request,
@@ -867,8 +871,8 @@ FailureReason MissionRouteProjection::findProjectionCandidates(const ProjectionS
 	for (uint8_t i = 0; i < batch.count; ++i) {
 		ProjectionReference &reference = batch.items[i];
 		reference.candidate_buffer.count = 0;
-		reference.search_state = {};
-		reference.search_state.cos_lat = static_cast<float>(cos(math::radians(reference.position.lat)));
+		reference.prev_projection_on_end = true;
+		reference.latitude = MapProjection::Latitude{reference.position.lat};
 	}
 
 	ActiveJumpContext active_jump{};
