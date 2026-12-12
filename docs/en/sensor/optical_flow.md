@@ -54,6 +54,29 @@ The low resolution of common optical flow sensors can cause slow oscillations wh
 Reducing the optical flow scale factor can improve the situation.
 :::
 
+### Measurement Delay
+
+For MAVLink sensors, PX4 timestamps each sample with `OPTICAL_FLOW_RAD.time_usec` converted using [timesync](https://mavlink.io/en/services/timesync.html).
+It uses the arrival time instead if timesync has not converged or `time_usec` is `0`.
+
+Timesync only converges if PX4 sends `TIMESYNC` on the port and the sender answers it.
+By default, PX4 sends it only in the `Onboard`, `External Vision`, `Config` and `Onboard Low Bandwidth` modes of [MAV_0_MODE](../advanced_config/parameter_reference.md#MAV_0_MODE).
+On a port in another mode, enable it with `mavlink stream -d /dev/ttyS2 -s TIMESYNC -r 10` (using the sensor's port) in [extras.txt](../concept/system_startup.md#starting-additional-applications-extras-txt), or have the sender request it with `MAV_CMD_SET_MESSAGE_INTERVAL` (message ID `111`).
+
+- With timesync: if the sender sets `time_usec` to the end of the integration interval, set [SENS_FLOW0_DELAY](../advanced_config/parameter_reference.md#SENS_FLOW0_DELAY) to `0`.
+  Otherwise, set it to the remaining delay.
+- Without timesync (the sender does not answer `TIMESYNC`, or PX4 does not send it on the port): samples keep their arrival time.
+  Set `SENS_FLOW0_DELAY` to the delay from the end of the integration interval to the arrival, including the transport latency.
+
+:::warning
+Timesync converges about 50 s after the link comes up, and starts over after a clock jump on the sender (for example an NTP correction).
+Until it converges, samples carry their arrival time, so with `SENS_FLOW0_DELAY` = `0` flow is under-compensated by the transport latency.
+When it converges, the sample time steps back and EKF2 may drop flow samples for a moment.
+
+PX4 keeps one clock offset per MAVLink instance, taken from whichever component answers its `TIMESYNC`.
+The `OPTICAL_FLOW_RAD` sender must be that component, or use the same clock.
+:::
+
 ## Flow Sensors/Cameras
 
 ### Agam FloRange

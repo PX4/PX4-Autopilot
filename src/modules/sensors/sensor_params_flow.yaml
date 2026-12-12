@@ -19,8 +19,12 @@ parameters:
       description:
         short: Optical flow sensor ${i} measurement delay relative to IMU
         long: |-
-          Assumes measurement is timestamped at trailing edge of integration
-          period. Applied to timestamp_sample of the published data. The default
+          Time from the end of the flow integration interval to the sample
+          timestamp. MAVLink sources use the sender's time once timesync has
+          converged; without timesync, or for sources without their own
+          timestamp, it is the arrival time and the delay includes the transport
+          latency. 0 if the timestamp is the end of the integration interval.
+          Applied to timestamp_sample of the published data. The default
           matches a DroneCAN flow node, whose frame reaches the flight controller
           about 7 ms after its integration window closes.
       type: float

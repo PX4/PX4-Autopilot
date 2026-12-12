@@ -130,6 +130,12 @@ Please continue reading for [upgrade instructions](#upgrade-guide).
 - **Arming without a rally point is denied again when [RTL_TYPE](../advanced_config/parameter_reference.md#RTL_TYPE) is `5`.**
   PX4 v1.18 only warned.
   The new [COM_ARM_RTL_REQ](../advanced_config/parameter_reference.md#COM_ARM_RTL_REQ) sets the behaviour: `1` (the default) denies arming, `0` only warns as v1.18 did.
+- **Re-check the delay of MAVLink optical flow sensors.**
+  Once timesync converges, `OPTICAL_FLOW_RAD` samples are now stamped with `time_usec` converted using timesync instead of their arrival time.
+  For these senders, a [SENS_FLOW0_DELAY](../advanced_config/parameter_reference.md#SENS_FLOW0_DELAY) (migrated from `EKF2_OF_DELAY`) tuned against the arrival time also counts the transport latency, which is now compensated twice.
+  Set it to the delay between the end of the integration interval and `time_usec`, `0` if the sender stamps the end of the interval.
+  Senders that do not answer `TIMESYNC`, or on a port where PX4 does not send it (by default only `Onboard`, `External Vision`, `Config` and `Onboard Low Bandwidth` modes do), are unchanged: they keep arrival-time stamps and their delay must still include the transport latency.
+  See [Optical Flow > Measurement Delay](../sensor/optical_flow.md#measurement-delay). ([PX4-Autopilot#30060](https://github.com/PX4/PX4-Autopilot/pull/30060))
 
 ## Other changes
 
