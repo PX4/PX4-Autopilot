@@ -12,6 +12,7 @@ INS systems that can be used as a replacement for EKF2 in PX4:
 - [MicroStrain](../sensor/microstrain.md): Includes VRU, AHRS, INS, and GNSS/INS devices.
 - [SBG Systems](../sensor/sbgecom.md): IMU/AHRS, GNSS/INS, Dual GNSS/INS systems that can be used as an external INS or as a source of raw sensor data.
 - [VectorNav](../sensor/vectornav.md): IMU/AHRS, GNSS/INS, Dual GNSS/INS systems that can be used as an external INS or as a source of raw sensor data.
+- [NaviGuider](../sensor/naviguider.md)
 
 ## PX4 Firmware
 

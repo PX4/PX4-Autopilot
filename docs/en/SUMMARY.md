@@ -318,6 +318,7 @@
       - [MicroStrain](sensor/microstrain.md)
       - [sbgECom](sensor/sbgecom.md)
       - [VectorNav](sensor/vectornav.md)
+      - [NaviGuider](sensor/naviguider.md)
     - [Optical Flow](sensor/optical_flow.md)
       - [Agam FloRange](dronecan/agam_florange.md)
       - [ARK Flow](dronecan/ark_flow.md)
