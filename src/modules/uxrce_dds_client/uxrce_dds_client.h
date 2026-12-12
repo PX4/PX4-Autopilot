@@ -148,7 +148,8 @@ public:
 	 * @param time_offset_us time offset between agent and client.
 	 * @param ub pointer to the received request data
 	 */
-	void process_requests(uxrObjectId object_id, SampleIdentity *sample_id, ucdrBuffer *ub, const int64_t time_offset_us);
+	void process_requests(uxrObjectId object_id, const SampleIdentity *sample_id, ucdrBuffer *ub, uint16_t length,
+			      const int64_t time_offset_us);
 
 	/**
 	 * @brief Method to process the available replies.
