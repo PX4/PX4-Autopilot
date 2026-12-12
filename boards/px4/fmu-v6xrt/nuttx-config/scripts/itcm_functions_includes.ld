@@ -326,7 +326,7 @@
 *(.text._ZThn16_N31ActuatorEffectivenessMultirotor22getEffectivenessMatrixERN21ActuatorEffectiveness13ConfigurationE25EffectivenessUpdateReason)
 *(.text._ZN4EKF218PublishStatusFlagsERKy)
 *(.text._ZN11WeatherVaneC1EP12ModuleParams)
-*(.text._ZN15FailureDetector6updateERK16vehicle_status_sRK22vehicle_control_mode_s)
+*(.text._ZN15FailureDetector6updateERK16vehicle_status_sRK22vehicle_control_mode_sRK23vehicle_land_detected_s)
 *(.text._ZN7Mavlink10send_startEi)
 *(.text.imxrt_lpspi_setbits)
 *(.text._ZN15OutputPredictor37applyCorrectionToVerticalOutputBufferEff)

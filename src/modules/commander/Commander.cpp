@@ -2087,7 +2087,7 @@ void Commander::run()
 		dataLinkCheck();
 
 		// Check for failure detector status
-		if (_failure_detector.update(_vehicle_status, _vehicle_control_mode)) {
+		if (_failure_detector.update(_vehicle_status, _vehicle_control_mode, _vehicle_land_detected)) {
 			_status_changed = true;
 		}
 
