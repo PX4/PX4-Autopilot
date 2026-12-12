@@ -136,6 +136,14 @@ private:
 
 	// airspeed scale validity check
 	static constexpr int SCALE_CHECK_SAMPLES = 12; ///< take samples from 12 segments (every 360/12=30°)
+	static constexpr uint64_t kScaleCheckWindow =
+		100_s; ///< all samples of one scale check have to be taken within this window (similar wind conditions)
+	static constexpr int SCALE_CHECK_MIN_SEGMENTS = 3; ///< partial check: minimum number of filled segments
+	static constexpr float kPartialCheckMaxRoll = math::radians(10.f); ///< partial check: wings-level samples only
+	static constexpr float kPartialCheckMinHeadingChange =
+		math::radians(45.f); ///< partial check: minimum heading change between two of the segments
+	static constexpr float kPartialCheckMaxResidual =
+		0.3f; ///< partial check: maximum RMS disagreement of the segments with one scale and wind [m/s]
 
 	static constexpr float kHighThrottleDelta =
 		0.05f; ///<  throttle delta above trim throttle required to consider throttle high
@@ -196,12 +204,19 @@ private:
 	matrix::Vector<float, SCALE_CHECK_SAMPLES> _scale_check_TAS {};
 	matrix::Vector<float, SCALE_CHECK_SAMPLES> _scale_check_groundspeed {};
 
+	// partial scale check (fallback if the full circle was not completed): horizontal ground velocity and
+	// raw (unscaled) air velocity of the samples taken close to wings level, per segment
+	matrix::Vector2f _scale_check_vel_ground[SCALE_CHECK_SAMPLES] {};
+	matrix::Vector2f _scale_check_vel_air_raw[SCALE_CHECK_SAMPLES] {};
+
 	void update_in_fixed_wing_flight(bool in_fixed_wing_flight) { _in_fixed_wing_flight = in_fixed_wing_flight; }
 
 	void update_wind_estimator(const uint64_t timestamp, float airspeed_true_raw, bool gnss_valid,
 				   const matrix::Vector3f &vI,
 				   float lpos_evh, float lpos_evv, const Quatf &q_att);
-	void update_CAS_scale_validated(bool gnss_valid, const matrix::Vector3f &vI, float airspeed_true_raw);
+	void update_CAS_scale_validated(uint64_t timestamp, bool gnss_valid, const matrix::Vector3f &vI,
+					float airspeed_true_raw, const Quatf &q_att);
+	void check_CAS_scale_partial();
 	void update_CAS_scale_applied();
 	void update_CAS_TAS(float air_pressure_pa, float air_temperature_celsius);
 	void check_airspeed_data_stuck(uint64_t timestamp);
@@ -212,6 +227,6 @@ private:
 				   const uint64_t tecs_timestamp, const Quatf &att_q);
 	void update_airspeed_valid_status(const uint64_t timestamp);
 	void reset();
-	void reset_CAS_scale_check();
+	void reset_CAS_scale_check(uint64_t timestamp);
 
 };

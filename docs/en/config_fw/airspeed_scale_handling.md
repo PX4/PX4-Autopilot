@@ -90,7 +90,8 @@ Follow these steps:
 
    ::: tip
    Flying in circles (loiter/hold mode) is important as the scale-validation algorithm requires the aircraft to pass through multiple heading segments (12 segments covering all compass directions).
-   If these heading segments aren’t completed, PX4 cannot validate the estimated scale.
+   If these heading segments aren’t completed within 100 seconds, PX4 falls back to checking the scale against the segments that were flown wings-level, provided at least three were filled, they span at least 45° of heading, and they agree on a single scale and wind.
+   If neither is available, PX4 cannot validate the estimated scale.
    :::
 
 3. **Check Scale Convergence**

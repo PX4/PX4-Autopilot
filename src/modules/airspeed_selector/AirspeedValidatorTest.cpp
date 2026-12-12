@@ -163,3 +163,135 @@ TEST_F(AirspeedValidatorLoadFactorTest, checkResumesAfterGroundContact)
 	// THEN: the load factor check is active again and invalidates the airspeed
 	EXPECT_FALSE(_validator.get_airspeed_valid());
 }
+
+class AirspeedValidatorScaleCheckTest : public ::testing::Test
+{
+public:
+	void SetUp() override
+	{
+		_validator.set_tas_scale_apply(2);
+		_validator.set_wind_estimator_tas_scale_init(kScaleInit);
+		_validator.set_scale_init(kScaleInit);
+		_validator.set_CAS_scale_validated(kScaleInit);
+	}
+
+	// fly with constant true airspeed and wind, with a sensor that under-reads by kScaleTrue
+	void fly(float duration_s, float roll, float yaw_rate)
+	{
+		const int steps = static_cast<int>(duration_s / kDt);
+
+		for (int i = 0; i < steps; i++) {
+			_timestamp += kSampleInterval;
+			_heading = matrix::wrap_pi(_heading + yaw_rate * kDt);
+
+			const float airspeed_raw = kTrueAirspeed / kScaleTrue;
+
+			airspeed_validator_update_data input_data{};
+			input_data.timestamp = _timestamp;
+			input_data.airspeed_indicated_raw = airspeed_raw;
+			input_data.airspeed_true_raw = airspeed_raw;
+			input_data.airspeed_timestamp = _timestamp;
+			input_data.ground_velocity = matrix::Vector3f(kTrueAirspeed * cosf(_heading) + _wind_north,
+						     kTrueAirspeed * sinf(_heading) + _wind_east, 0.f);
+			input_data.gnss_valid = true;
+			input_data.lpos_evh = 0.3f;
+			input_data.lpos_evv = 0.3f;
+			input_data.q_att = matrix::Quatf(matrix::Eulerf(roll, 0.f, _heading));
+			input_data.air_pressure_pa = 101325.f;
+			input_data.air_temperature_celsius = 15.f;
+			input_data.accel_z = -CONSTANTS_ONE_G;
+			input_data.in_fixed_wing_flight = true;
+
+			_validator.update_airspeed_validator(input_data);
+		}
+	}
+
+	void flyStraight(float duration_s) { fly(duration_s, 0.f, 0.f); }
+
+	// coordinated turn to the right by the given heading change
+	void turn(float heading_change)
+	{
+		const float yaw_rate = CONSTANTS_ONE_G * tanf(kTurnRoll) / kTrueAirspeed;
+		fly(heading_change / yaw_rate, kTurnRoll, yaw_rate);
+	}
+
+	static constexpr float kScaleInit = 1.f;
+	static constexpr float kScaleTrue = 1.15f;
+	static constexpr float kTrueAirspeed = 20.f;
+	static constexpr float kTurnRoll = math::radians(30.f);
+	static constexpr float kDt = 0.1f;
+	static constexpr uint64_t kSampleInterval = 100_ms;
+
+	AirspeedValidator _validator;
+	uint64_t _timestamp{1_s};
+	float _heading{0.f};
+	float _wind_north{3.f};
+	float _wind_east{-4.f};
+};
+
+TEST_F(AirspeedValidatorScaleCheckTest, straightFlightDoesNotUpdateScale)
+{
+	// WHEN: flying straight for longer than the scale check window
+	flyStraight(250.f);
+
+	// THEN: neither the full circle nor the partial check can run, the scale is not updated
+	EXPECT_FLOAT_EQ(_validator.get_CAS_scale_validated(), kScaleInit);
+}
+
+TEST_F(AirspeedValidatorScaleCheckTest, smallHeadingChangeDoesNotUpdateScale)
+{
+	// WHEN: the legs flown within the scale check window span only 30° of heading
+	flyStraight(20.f);
+	turn(math::radians(15.f));
+	flyStraight(20.f);
+	turn(math::radians(15.f));
+	flyStraight(100.f);
+
+	// THEN: the partial check does not run, the scale is not updated
+	EXPECT_FLOAT_EQ(_validator.get_CAS_scale_validated(), kScaleInit);
+}
+
+TEST_F(AirspeedValidatorScaleCheckTest, partialCircleUpdatesScale)
+{
+	// WHEN: three legs spanning 80° of heading are flown within the scale check window
+	flyStraight(20.f);
+	turn(math::radians(40.f));
+	flyStraight(20.f);
+	turn(math::radians(40.f));
+	flyStraight(20.f);
+
+	// THEN: the scale is not updated before the window has elapsed
+	EXPECT_FLOAT_EQ(_validator.get_CAS_scale_validated(), kScaleInit);
+
+	// WHEN: the window elapses
+	flyStraight(60.f);
+
+	// THEN: the partial check moves the scale towards the true one, limited to a single step
+	EXPECT_GT(_validator.get_CAS_scale_validated(), kScaleInit);
+	EXPECT_LE(_validator.get_CAS_scale_validated(), kScaleInit + 0.05f + FLT_EPSILON);
+}
+
+TEST_F(AirspeedValidatorScaleCheckTest, changingWindDoesNotUpdateScale)
+{
+	// WHEN: the same three legs are flown, but the wind changes between them
+	flyStraight(20.f);
+	turn(math::radians(40.f));
+	_wind_north += 3.f;
+	flyStraight(20.f);
+	turn(math::radians(40.f));
+	_wind_east += 3.f;
+	flyStraight(80.f);
+
+	// THEN: the legs do not agree on one scale and wind, the scale is not updated
+	EXPECT_FLOAT_EQ(_validator.get_CAS_scale_validated(), kScaleInit);
+}
+
+TEST_F(AirspeedValidatorScaleCheckTest, fullCircleUpdatesScale)
+{
+	// WHEN: full circles are flown within the scale check window
+	turn(math::radians(360.f * 4.f));
+
+	// THEN: the full circle check moves the scale towards the true one
+	EXPECT_GT(_validator.get_CAS_scale_validated(), kScaleInit);
+	EXPECT_LE(_validator.get_CAS_scale_validated(), kScaleTrue + 0.05f);
+}

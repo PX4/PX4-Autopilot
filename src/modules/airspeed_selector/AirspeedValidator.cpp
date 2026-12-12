@@ -41,7 +41,7 @@
 
 AirspeedValidator::AirspeedValidator()
 {
-	reset_CAS_scale_check(); //this resets all elements of the Vectors to NAN
+	reset_CAS_scale_check(0); //this resets all elements of the Vectors to NAN
 }
 
 void
@@ -50,7 +50,8 @@ AirspeedValidator::update_airspeed_validator(const airspeed_validator_update_dat
 	// get indicated airspeed from input data (raw airspeed)
 	_IAS = input_data.airspeed_indicated_raw;
 
-	update_CAS_scale_validated(input_data.gnss_valid, input_data.ground_velocity, input_data.airspeed_true_raw);
+	update_CAS_scale_validated(input_data.timestamp, input_data.gnss_valid, input_data.ground_velocity,
+				   input_data.airspeed_true_raw, input_data.q_att);
 	update_CAS_scale_applied();
 	update_CAS_TAS(input_data.air_pressure_pa, input_data.air_temperature_celsius);
 	update_wind_estimator(input_data.timestamp, input_data.airspeed_true_raw, input_data.gnss_valid,
@@ -111,15 +112,18 @@ AirspeedValidator::get_wind_estimator_states(uint64_t timestamp)
 }
 
 void
-AirspeedValidator::update_CAS_scale_validated(bool gnss_valid, const matrix::Vector3f &vI, float airspeed_true_raw)
+AirspeedValidator::update_CAS_scale_validated(uint64_t timestamp, bool gnss_valid, const matrix::Vector3f &vI,
+		float airspeed_true_raw, const Quatf &q_att)
 {
 	if (!_in_fixed_wing_flight || !gnss_valid) {
 		return;
 	}
 
-	// reset every 100s as we assume that all the samples for current check are in similar wind conditions
-	if (hrt_elapsed_time(&_begin_current_scale_check) > 100_s) {
-		reset_CAS_scale_check();
+	// All samples of one check have to be taken within the window, as we assume similar wind conditions.
+	// If the full circle was not completed in time, check with the segments that were filled before starting over.
+	if (timestamp > _begin_current_scale_check + kScaleCheckWindow) {
+		check_CAS_scale_partial();
+		reset_CAS_scale_check(timestamp);
 	}
 
 	const float course_over_ground_rad = matrix::wrap_2pi(atan2f(vI(1), vI(0)));
@@ -128,6 +132,12 @@ AirspeedValidator::update_CAS_scale_validated(bool gnss_valid, const matrix::Vec
 
 	_scale_check_groundspeed(segment_index) = vI.norm();
 	_scale_check_TAS(segment_index) = airspeed_true_raw;
+
+	// partial check: wings-level samples only, as it assumes the air velocity is along the body x axis
+	if (fabsf(matrix::Eulerf(q_att).phi()) < kPartialCheckMaxRoll) {
+		_scale_check_vel_ground[segment_index] = Vector2f(vI.xy());
+		_scale_check_vel_air_raw[segment_index] = Vector2f(q_att.rotateVector(Vector3f(airspeed_true_raw, 0.f, 0.f)).xy());
+	}
 
 	// run check if all segments are filled
 	if (_scale_check_groundspeed.isAllFinite()) {
@@ -152,18 +162,94 @@ AirspeedValidator::update_CAS_scale_validated(bool gnss_valid, const matrix::Vec
 			_CAS_scale_validated = new_scale_constrained;
 		}
 
-		reset_CAS_scale_check();
+		reset_CAS_scale_check(timestamp);
 	}
 }
 
 void
-AirspeedValidator::reset_CAS_scale_check()
+AirspeedValidator::check_CAS_scale_partial()
+{
+	// least-squares fit of: ground velocity = scale * unscaled air velocity + wind, over the filled segments
+	Vector2f ground_mean{};
+	Vector2f air_mean{};
+	int segments = 0;
+
+	for (int i = 0; i < SCALE_CHECK_SAMPLES; i++) {
+		if (_scale_check_vel_air_raw[i].isAllFinite()) {
+			ground_mean += _scale_check_vel_ground[i];
+			air_mean += _scale_check_vel_air_raw[i];
+			segments++;
+		}
+	}
+
+	if (segments < SCALE_CHECK_MIN_SEGMENTS) {
+		return;
+	}
+
+	ground_mean /= segments;
+	air_mean /= segments;
+
+	float air_ground_sum = 0.f;
+	float air_air_sum = 0.f;
+	float heading_cos_min = 1.f;
+
+	for (int i = 0; i < SCALE_CHECK_SAMPLES; i++) {
+		if (_scale_check_vel_air_raw[i].isAllFinite()) {
+			const Vector2f air = _scale_check_vel_air_raw[i] - air_mean;
+			air_ground_sum += air.dot(_scale_check_vel_ground[i] - ground_mean);
+			air_air_sum += air.dot(air);
+
+			for (int j = i + 1; j < SCALE_CHECK_SAMPLES; j++) {
+				if (_scale_check_vel_air_raw[j].isAllFinite()) {
+					heading_cos_min = fminf(heading_cos_min, _scale_check_vel_air_raw[i].unit_or_zero().dot(
+									_scale_check_vel_air_raw[j].unit_or_zero()));
+				}
+			}
+		}
+	}
+
+	// need at least 45° of heading change between two of the segments
+	if (heading_cos_min > cosf(kPartialCheckMinHeadingChange) || air_air_sum < FLT_EPSILON) {
+		return;
+	}
+
+	const float scale_fit = air_ground_sum / air_air_sum;
+	float residual_sum = 0.f;
+
+	for (int i = 0; i < SCALE_CHECK_SAMPLES; i++) {
+		if (_scale_check_vel_air_raw[i].isAllFinite()) {
+			residual_sum += ((_scale_check_vel_ground[i] - ground_mean)
+					 - (_scale_check_vel_air_raw[i] - air_mean) * scale_fit).norm_squared();
+		}
+	}
+
+	// reject the window if the segments do not agree on one scale and wind (gusts, changing wind)
+	if (residual_sum > segments * kPartialCheckMaxResidual * kPartialCheckMaxResidual) {
+		return;
+	}
+
+	// check passes if the wind estimator's scale is closer to the fitted scale than the current one
+	if (fabsf(_wind_estimator.get_tas_scale() - scale_fit) < fabsf(_CAS_scale_validated - scale_fit)) {
+
+		// constrain the scale update to max 0.05 at a time
+		_CAS_scale_validated = math::constrain(_wind_estimator.get_tas_scale(), _CAS_scale_validated - 0.05f,
+						       _CAS_scale_validated + 0.05f);
+	}
+}
+
+void
+AirspeedValidator::reset_CAS_scale_check(uint64_t timestamp)
 {
 
 	_scale_check_groundspeed.setAll(NAN);
 	_scale_check_TAS.setAll(NAN);
 
-	_begin_current_scale_check = hrt_absolute_time();
+	for (int i = 0; i < SCALE_CHECK_SAMPLES; i++) {
+		_scale_check_vel_ground[i].setAll(NAN);
+		_scale_check_vel_air_raw[i].setAll(NAN);
+	}
+
+	_begin_current_scale_check = timestamp;
 }
 
 void
