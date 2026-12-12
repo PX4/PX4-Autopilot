@@ -41,12 +41,10 @@
 #include "../navigator.h"
 
 #include <cinttypes>
-#include <commander/px4_custom_mode.h>
 #include <lib/adsb/DaaEncodedId.h>
 #include <lib/mathlib/mathlib.h>
 #include <px4_platform_common/board_common.h>
 #include <px4_platform_common/log.h>
-#include <uORB/topics/vehicle_command.h>
 
 using namespace time_literals;
 
@@ -84,6 +82,7 @@ void DetectAndAvoid::clear_conflicts()
 	_conflict_notifier.reset();
 	_most_urgent_conflict_changed = true;
 	_previous_action = DaaAction::kDisabled;
+	_requested_action = DaaAction::kDisabled;
 	_prev_most_urgent_conflict_level = detect_and_avoid_s::DAA_CONFLICT_LVL_NONE;
 	_time_last_buffer_clean = 0;
 }
@@ -144,6 +143,13 @@ void DetectAndAvoid::on_active()
 		process_traffic();
 	}
 
+	// Actions are only requested in the air, e.g. a request ends at touchdown so it cannot start again at the next arming
+	if (_requested_action != DaaAction::kDisabled && (_navigator->get_land_detected()->landed
+			|| _navigator->get_vstatus()->arming_state != vehicle_status_s::ARMING_STATE_ARMED)) {
+		_requested_action = DaaAction::kDisabled;
+		_most_urgent_conflict_changed = true;
+	}
+
 	publish_most_urgent_conflict_if_changed();
 }
 
@@ -185,7 +191,7 @@ void DetectAndAvoid::process_traffic()
 	_conflict_notifier.report_cycle(_cycle_changes, _conflict_tracker, notifier_cycle_context());
 
 	if (_most_urgent_conflict_changed) {
-		evaluate_and_publish_action();
+		update_requested_action();
 		_prev_most_urgent_conflict_level = _conflict_tracker.most_urgent().conflict_level;
 
 		if (_prev_most_urgent_conflict_level == detect_and_avoid_s::DAA_CONFLICT_LVL_NONE) {
@@ -381,6 +387,7 @@ void DetectAndAvoid::publish_most_urgent_conflict_if_changed()
 	daa_status.unique_id = most_urgent_conflict.encoded_id.id;
 	daa_status.unique_id_encoding = most_urgent_conflict.encoded_id.encoding;
 	daa_status.has_action = get_action_from_conflict_level(most_urgent_conflict.conflict_level) > DaaAction::kWarnOnly;
+	daa_status.requested_action = DaaActionPolicy::action_request_value(_requested_action);
 	daa_status.conflict_level = most_urgent_conflict.conflict_level;
 	daa_status.aircraft_dist = most_urgent_conflict.aircraft_dist;
 
@@ -400,13 +407,15 @@ void DetectAndAvoid::update_most_urgent_conflict()
 	_conflict_tracker.refresh_most_urgent();
 }
 
-void DetectAndAvoid::evaluate_and_publish_action()
+void DetectAndAvoid::update_requested_action()
 {
 	const conflict_info_s &most_urgent_conflict = _conflict_tracker.most_urgent();
 
+	// Request an action stronger than the current mode or the pilot's mode, commander ranks the failsafe actions.
+	// Example: Land during a Return failsafe that started in Position mode, Hold during a battery Return in a mission.
 	const daa_action_decision_s decision = DaaActionPolicy::decide(
 			most_urgent_conflict.conflict_level, _prev_most_urgent_conflict_level,
-			_navigator->get_vstatus()->nav_state,
+			_navigator->get_vstatus()->nav_state, _navigator->get_vstatus()->nav_state_user_intention,
 			_navigator->get_land_detected()->landed,
 			_navigator->get_vstatus()->arming_state == vehicle_status_s::ARMING_STATE_ARMED,
 			_previous_action, action_params());
@@ -416,15 +425,20 @@ void DetectAndAvoid::evaluate_and_publish_action()
 				most_urgent_conflict.conflict_level, notifier_cycle_context());
 	}
 
-	if (decision.action_command != DaaAction::kDisabled) {
-		PX4_DEBUG("DAA: publish action %d", (int)decision.action_command);
-		publish_action_command(decision.action_command);
+	// Decisions are only taken on a level change, so a request stays while the level holds,
+	// e.g. through the next reports of the same aircraft.
+	if (most_urgent_conflict.conflict_level != _prev_most_urgent_conflict_level) {
+		_requested_action = decision.requested_action;
+	}
+
+	if (decision.requested_action != DaaAction::kDisabled) {
+		PX4_DEBUG("DAA: request action %d", (int)decision.requested_action);
 
 		if (decision.announce_action) {
-			_conflict_notifier.notify_new_action(most_urgent_conflict, decision.action_command);
+			_conflict_notifier.notify_new_action(most_urgent_conflict, decision.requested_action);
 		}
 
-		_previous_action = decision.action_command;
+		_previous_action = decision.requested_action;
 	}
 }
 
@@ -516,47 +530,6 @@ daa_action_params_s DetectAndAvoid::action_params() const
 #endif // CONFIG_NAVIGATOR_ADSB_F3442
 
 	return params;
-}
-
-void DetectAndAvoid::publish_action_command(const DaaAction requested_action)
-{
-	vehicle_command_s vcmd = {};
-
-	switch (requested_action) {
-	case DaaAction::kDisabled:
-	case DaaAction::kWarnOnly: {
-			return;
-		}
-
-	case DaaAction::kPositionHoldMode: {
-			vcmd.command = vehicle_command_s::VEHICLE_CMD_DO_SET_MODE;
-			vcmd.param1 = 1;
-			vcmd.param2 = PX4_CUSTOM_MAIN_MODE_AUTO;
-			vcmd.param3 = PX4_CUSTOM_SUB_MODE_AUTO_LOITER;
-			break;
-		}
-
-	case DaaAction::kReturnMode: {
-			vcmd.command = vehicle_command_s::VEHICLE_CMD_NAV_RETURN_TO_LAUNCH;
-			break;
-		}
-
-	case DaaAction::kLandMode: {
-			vcmd.command = vehicle_command_s::VEHICLE_CMD_NAV_LAND;
-			break;
-		}
-
-	case DaaAction::kTerminate: {
-			vcmd.param1 = 1;
-			vcmd.command = vehicle_command_s::VEHICLE_CMD_DO_FLIGHTTERMINATION;
-			break;
-		}
-
-	default:
-		break;
-	}
-
-	_navigator->publish_vehicle_command(vcmd);
 }
 
 

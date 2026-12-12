@@ -173,6 +173,7 @@ void set_param_value_float(const std::string &name, float value)
 
 int failsafe_update(bool armed, bool vtol_in_transition_mode, bool mission_finished, bool fw_mission_takeoff,
 		    bool user_override, uint8_t user_intended_mode, uint8_t vehicle_type,
+		    uint8_t traffic_conflict_level, uint8_t traffic_conflict_action,
 		    failsafe_flags_s status_flags, bool defer_failsafes)
 {
 	uint64_t time_ms = emscripten_date_now();
@@ -186,6 +187,11 @@ int failsafe_update(bool armed, bool vtol_in_transition_mode, bool mission_finis
 	state.fw_mission_takeoff = fw_mission_takeoff
 				   && user_intended_mode == vehicle_status_s::NAVIGATION_STATE_AUTO_MISSION
 				   && vehicle_type == vehicle_status_s::VEHICLE_TYPE_FIXED_WING;
+
+	// As in Commander: the most urgent conflict level and the action DAA requests for it
+	state.traffic_conflict_level = traffic_conflict_level;
+	state.traffic_conflict_action = traffic_conflict_action;
+
 	mode_util::getModeRequirements(vehicle_type, status_flags);
 	failsafe_instance.current().deferFailsafes(defer_failsafes, 0);
 	return failsafe_instance.current().update(time_ms * 1000, state, false, user_override, status_flags);

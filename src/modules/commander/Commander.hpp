@@ -66,6 +66,9 @@
 #include <uORB/topics/airspeed.h>
 #include <uORB/topics/battery_status.h>
 #include <uORB/topics/cpuload.h>
+#if CONFIG_NAVIGATOR_ADSB
+#include <uORB/topics/detect_and_avoid_most_urgent.h>
+#endif // CONFIG_NAVIGATOR_ADSB
 #include <uORB/topics/distance_sensor.h>
 #include <uORB/topics/iridiumsbd_status.h>
 #include <uORB/topics/manual_control_setpoint.h>
@@ -323,6 +326,9 @@ private:
 	uORB::SubscriptionData<mission_result_s>		_mission_result_sub{ORB_ID(mission_result)};
 	uORB::SubscriptionData<offboard_control_mode_s>		_offboard_control_mode_sub{ORB_ID(offboard_control_mode)};
 	uORB::SubscriptionData<position_setpoint_triplet_s>	_position_setpoint_triplet_sub{ORB_ID(position_setpoint_triplet)};
+#if CONFIG_NAVIGATOR_ADSB
+	uORB::Subscription					_detect_and_avoid_most_urgent_sub {ORB_ID(detect_and_avoid_most_urgent)};
+#endif // CONFIG_NAVIGATOR_ADSB
 
 	// Publications
 	uORB::Publication<actuator_armed_s>			_actuator_armed_pub{ORB_ID(actuator_armed)};

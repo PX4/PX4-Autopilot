@@ -2574,6 +2574,16 @@ bool Commander::handleModeIntentionAndFailsafe()
 				   && current_setpoint.valid && current_setpoint.type == position_setpoint_s::SETPOINT_TYPE_TAKEOFF;
 	state.vehicle_type = _vehicle_status.vehicle_type;
 
+#if CONFIG_NAVIGATOR_ADSB
+	detect_and_avoid_most_urgent_s traffic_conflict {};
+
+	if (_detect_and_avoid_most_urgent_sub.copy(&traffic_conflict)) {
+		state.traffic_conflict_level = traffic_conflict.conflict_level;
+		state.traffic_conflict_action = traffic_conflict.requested_action;
+	}
+
+#endif // CONFIG_NAVIGATOR_ADSB
+
 	// There might have been a mode change request without changing the user intended mode.
 	// If a failsafe is active we must pass the request along as it might lead to a user-takeover.
 	bool mode_change_requested = _user_mode_intention.getHadModeChangeAndClear();

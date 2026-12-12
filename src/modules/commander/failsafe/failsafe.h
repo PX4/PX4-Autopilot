@@ -35,6 +35,12 @@
 
 #include "framework.h"
 
+#include <px4_boardconfig.h>
+
+#if CONFIG_NAVIGATOR_ADSB
+#include <uORB/topics/detect_and_avoid.h>
+#endif // CONFIG_NAVIGATOR_ADSB
+
 
 class Failsafe : public FailsafeBase
 {
@@ -186,6 +192,9 @@ private:
 	static ActionOptions fromOdidFailActParam(int param_value);
 	static ActionOptions fromParachuteActParam(int param_value);
 	static ActionOptions fromTrafficAvoidanceActParam(int param_value);
+#if CONFIG_NAVIGATOR_ADSB
+	static ActionOptions fromTrafficConflictAction(uint8_t traffic_conflict_action);
+#endif // CONFIG_NAVIGATOR_ADSB
 	static ActionOptions fromGnssLossActParam(int param_value);
 
 	static bool isFailsafeIgnored(uint8_t user_intended_mode, int32_t exception_mask_parameter);
@@ -214,6 +223,15 @@ private:
 	bool _last_state_fd_motor_stuck{false};
 	const int _caller_id_battery_unhealthy_spoolup{genCallerId()};
 	bool _last_state_battery_unhealthy_spoolup{false};
+
+#if CONFIG_NAVIGATOR_ADSB
+	// Traffic conflict caller ID's, one per conflict level (low, medium, high, critical): a higher level is a new
+	// failsafe, so it acts again after the pilot took over
+	static constexpr int kTrafficConflictLevels{detect_and_avoid_s::DAA_CONFLICT_LVL_CRITICAL};
+	static_assert(kTrafficConflictLevels == 4, "one genCallerId() per conflict level");
+	const int _caller_id_traffic_conflict[kTrafficConflictLevels] {genCallerId(), genCallerId(), genCallerId(), genCallerId()};
+	bool _last_state_traffic_conflict[kTrafficConflictLevels] {};
+#endif // CONFIG_NAVIGATOR_ADSB
 
 	hrt_abstime _armed_time{0};
 	bool _was_armed{false};
