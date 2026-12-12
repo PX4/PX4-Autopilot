@@ -576,7 +576,16 @@ void MulticopterPositionControl::Run()
 
 			_control.setVelocityLimits(max_speed_xy, limit_speed_up, limit_speed_down);
 
-			_control.setInputSetpoint(_setpoint);
+			const hrt_abstime now = hrt_absolute_time();
+			_vehicle_status_sub.update();
+
+			if (flying && _vehicle_control_mode.flag_control_auto_enabled
+			    && _vehicle_status_sub.get().nav_state == vehicle_status_s::NAVIGATION_STATE_AUTO_MISSION) {
+				_control.setInputSetpoint(PositionControl::extrapolateHorizontalSetpoint(_setpoint, now));
+
+			} else {
+				_control.setInputSetpoint(_setpoint);
+			}
 
 			// update states
 			if (!PX4_ISFINITE(_setpoint.position[2])
@@ -599,8 +608,6 @@ void MulticopterPositionControl::Run()
 			}
 
 			_control.setState(states);
-
-			const hrt_abstime now = hrt_absolute_time();
 
 			// Run position control
 			if (_control.update(dt)) {
