@@ -55,7 +55,7 @@ bool GZGimbal::init(const std::string &world_name, const std::string &model_name
 
 	updateParameters();
 
-	ScheduleOnInterval(200_ms); // @5Hz
+	ScheduleOnInterval(20_ms); // @50Hz
 
 	// Schedule on vehicle command messages
 	if (!_vehicle_command_sub.registerCallback()) {
