@@ -78,10 +78,21 @@ void Ekf::reset()
 #endif // CONFIG_EKF2_TERRAIN
 
 #if defined(CONFIG_EKF2_RANGE_FINDER)
-	_range_sensor.setPitchOffset(_params.ekf2_rng_pitch);
-	_range_sensor.setCosMaxTilt(_params.range_cos_max_tilt);
-	_range_sensor.setQualityHysteresis(_params.ekf2_rng_qlty_t);
-	_range_sensor.setMaxFogDistance(_params.ekf2_rng_fog);
+	_range_sample_delayed = rangeSample {};
+	_vertical_ref.reset();
+	_range_validator.reset();
+	_rng_fusion_state = RngFusionState::NO_DATA;
+	_rng_hagl_min = 0.f;
+	_rng_hagl_max = 0.f;
+	_rng_limits_selection_count = 0;
+	_rng_limits_valid = false;
+	_rng_hgt_has_datum = false;
+	_rng_consistent_start_us = 0;
+	_rng_innov_reject_since_us = 0;
+	_time_last_valid_rng_us = 0;
+	_rng_ground_contact_latched = false;
+	_rng_ground_contact_z = 0.f;
+	_time_last_rng_ground_fuse = 0;
 #endif // CONFIG_EKF2_RANGE_FINDER
 
 	_control_status.value = 0;
@@ -280,6 +291,12 @@ void Ekf::predictState(const imuSample &imu_delayed)
 
 	// calculate a filtered horizontal acceleration this are used for manoeuvre detection elsewhere
 	_accel_horiz_lpf.update(corrected_delta_vel_ef.xy() / imu_delayed.delta_vel_dt, imu_delayed.delta_vel_dt);
+
+#if defined(CONFIG_EKF2_RANGE_FINDER)
+	const float dv_down = corrected_delta_vel_ef(2) + _gravity * imu_delayed.delta_vel_dt;
+	_vertical_ref.predict(imu_delayed.time_us, dv_down, imu_delayed.delta_vel_dt, _params.ekf2_acc_noise,
+			      _control_status.flags.in_air, _control_status.flags.vehicle_at_rest);
+#endif // CONFIG_EKF2_RANGE_FINDER
 }
 
 bool Ekf::resetGlobalPosToExternalObservation(const double latitude, const double longitude, const float altitude,

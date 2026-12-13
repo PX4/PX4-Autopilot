@@ -67,8 +67,7 @@
 #include "output_predictor/output_predictor.h"
 
 #if defined(CONFIG_EKF2_RANGE_FINDER)
-# include "aid_sources/range_finder/range_finder_consistency_check.hpp"
-# include "aid_sources/range_finder/sensor_range_finder.hpp"
+# include "aid_sources/range_finder/range_validator.hpp"
 #endif // CONFIG_EKF2_RANGE_FINDER
 
 #if defined(CONFIG_EKF2_OPTICAL_FLOW)
@@ -114,15 +113,9 @@ public:
 #endif // CONFIG_EKF2_AIRSPEED
 
 #if defined(CONFIG_EKF2_RANGE_FINDER)
-	void setRangeData(const estimator::sensor::rangeSample &range_sample);
+	void setRangeData(const estimator::rangeSample &range_sample);
 
-	// set sensor limitations reported by the rangefinder
-	void set_rangefinder_limits(float min_distance, float max_distance)
-	{
-		_range_sensor.setLimits(min_distance, max_distance);
-	}
-
-	const estimator::sensor::rangeSample &get_rng_sample_delayed() { return *(_range_sensor.getSampleAddress()); }
+	const estimator::rangeSample &get_rng_sample_delayed() const { return _range_sample_delayed; }
 #endif // CONFIG_EKF2_RANGE_FINDER
 
 #if defined(CONFIG_EKF2_OPTICAL_FLOW)
@@ -372,14 +365,23 @@ protected:
 #endif // CONFIG_EKF2_EXTERNAL_VISION
 
 #if defined(CONFIG_EKF2_RANGE_FINDER)
-	void pushRangeData(const sensor::rangeSample &range_sample);
-
-	TimestampedRingBuffer<sensor::rangeSample> *_range_buffer {nullptr};
+	TimestampedRingBuffer<rangeSample> *_range_buffer {nullptr};
 	uint64_t _time_last_range_buffer_push{0};
-	uint64_t _time_last_range_sensor_data{0};	///< last sample from a range finder, the optical flow fallback excluded
-
-	sensor::SensorRangeFinder _range_sensor{};
-	RangeFinderConsistencyCheck _rng_consistency_check;
+	rangeSample _range_sample_delayed{};
+	VerticalReference _vertical_ref{};
+	RangeValidator _range_validator{};
+	RngFusionState _rng_fusion_state{RngFusionState::NO_DATA};
+	float _rng_hagl_min{0.f};
+	float _rng_hagl_max{0.f};
+	uint8_t _rng_limits_selection_count{0};
+	bool _rng_limits_valid{false};
+	bool _rng_hgt_has_datum{false};
+	uint64_t _rng_consistent_start_us{0};
+	uint64_t _rng_innov_reject_since_us{0};
+	uint64_t _time_last_valid_rng_us{0};
+	bool _rng_ground_contact_latched{false};
+	float _rng_ground_contact_z{0.f};
+	uint64_t _time_last_rng_ground_fuse{0};
 #endif // CONFIG_EKF2_RANGE_FINDER
 
 #if defined(CONFIG_EKF2_OPTICAL_FLOW)

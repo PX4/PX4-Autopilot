@@ -106,7 +106,7 @@ public:
 	bool isTerrainEstimateValid() const { return _terrain_valid; }
 	bool isHeightAboveGroundEstimateValid() const
 	{
-		return isTerrainEstimateValid() || (_height_sensor_ref == HeightSensor::RANGE);
+		return isTerrainEstimateValid();
 	}
 
 	// get the estimated terrain vertical position relative to the NED origin
@@ -131,9 +131,10 @@ public:
 	// range height
 	const auto &aid_src_rng_hgt() const { return _aid_src_rng_hgt; }
 
-	float getHaglRateInnov() const { return _rng_consistency_check.getInnov(); }
-	float getHaglRateInnovVar() const { return _rng_consistency_check.getInnovVar(); }
-	float getHaglRateInnovRatio() const { return _rng_consistency_check.getSignedTestRatioLpf(); }
+	float getRngValidatorInnov() const { return _range_validator.lastInnov(); }
+	float getRngValidatorInnovVar() const { return _range_validator.lastInnovVar(); }
+	float getRngValidatorTestRatio() const { return _range_validator.lastTestRatio(); }
+	RngFusionState getRngFusionState() const { return _rng_fusion_state; }
 #endif // CONFIG_EKF2_RANGE_FINDER
 
 #if defined(CONFIG_EKF2_OPTICAL_FLOW)
@@ -830,8 +831,9 @@ private:
 # if defined(CONFIG_EKF2_RANGE_FINDER)
 	// update the terrain vertical position estimate using a height above ground measurement from the range finder
 	bool fuseHaglRng(estimator_aid_source1d_s &aid_src, bool update_height, bool update_terrain);
-	void resetTerrainToRng(estimator_aid_source1d_s &aid_src);
-	float getRngVar() const;
+	void resetTerrainToRng(float dist_bottom, float meas_var);
+	void handleUnavailableRangeSample(uint64_t time_us, RngFusionState reason, bool allow_ground_hold);
+	void updateRangeGroundContactHold(uint64_t time_us);
 # endif // CONFIG_EKF2_RANGE_FINDER
 
 #endif // CONFIG_EKF2_TERRAIN

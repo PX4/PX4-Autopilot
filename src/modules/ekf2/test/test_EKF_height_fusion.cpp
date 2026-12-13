@@ -512,9 +512,7 @@ TEST_F(EkfHeightFusionTest, baroRefAllHgtFailReset)
 TEST_F(EkfHeightFusionTest, rngRefOnlyHeightSource)
 {
 	// GIVEN: the range finder is the one and only height source.
-	// Note: only RngCtrl::CONDITIONAL keeps the range finder as the height
-	// reference; with RngCtrl::ENABLED controlRangeHaglFusion() clears the
-	// reference back to UNKNOWN on every iteration.
+	// Use RngCtrl::CONDITIONAL with RANGE as the configured height reference.
 	_ekf_wrapper.setRangeHeightRef();
 	_ekf_wrapper.enableConditionalRangeHeightFusion();
 	_sensor_simulator.runSeconds(2);
@@ -662,7 +660,7 @@ TEST_F(EkfHeightFusionTest, rngStopsWhenSamplesCannotBeFused)
 	for (int i = 0; i < 300; i++) {
 		_sensor_simulator.runMicroseconds(33333);
 
-		estimator::sensor::rangeSample sample{};
+		estimator::rangeSample sample{};
 		sample.time_us = time_start + (_sensor_simulator.getTime() - time_start) / 2;
 		sample.rng = 1.f;
 		sample.quality = 100;
@@ -723,7 +721,8 @@ TEST_F(EkfHeightFusionTest, changeEkfOriginAlt)
 	// An origin reset doesn't change the baro bias as it is relative to the height reference (GNSS)
 	EXPECT_NEAR(_ekf->getBaroBiasEstimatorStatus().bias, baro_bias_prev, 0.3f);
 
-	EXPECT_NEAR(_ekf->getTerrainVertPos(), alt_increment, 1.f);
+	// Ground sits 1 m (simulated range) below the vehicle altitude.
+	EXPECT_NEAR(_ekf->getTerrainVertPos(), alt_increment + 1.f, 0.5f);
 
 	EXPECT_TRUE(reset_logging_checker.isVerticalVelocityResetCounterIncreasedBy(0));
 	EXPECT_TRUE(reset_logging_checker.isVerticalPositionResetCounterIncreasedBy(1));
@@ -916,4 +915,88 @@ TEST_F(EkfHeightFusionTest, gpsHeightStartsWithoutResetNextToAnotherHeightSource
 	ASSERT_TRUE(_ekf_wrapper.isIntendingGpsHeightFusion());
 	EXPECT_TRUE(reset_logging_checker.isVerticalPositionResetCounterIncreasedBy(0));
 	EXPECT_NEAR(_ekf->getPosition()(2), height_before, 1.f);
+}
+
+TEST_F(EkfHeightFusionTest, rngRefFirstEntryPreservesExistingHeightDatum)
+{
+	// GIVEN: an existing altitude datum (origin 100 m, vehicle alt 108 m -> local z = -8 m) established
+	// by baro without ever having enabled range height aiding, and terrain already converged to T = -106 m (HAGL = 2 m).
+	_sensor_simulator.startBaro();
+	_ekf_wrapper.setBaroHeightRef();
+	_ekf_wrapper.enableBaroHeightFusion();
+	_sensor_simulator._baro.setData(108.f);
+	_sensor_simulator.runSeconds(2.f);
+
+	uint64_t origin_time;
+	double lat;
+	double lon;
+	float alt;
+	_ekf->getEkfGlobalOrigin(origin_time, lat, lon, alt);
+	ASSERT_TRUE(_ekf->setEkfGlobalOrigin(lat, lon, 100.f));
+	_sensor_simulator.runSeconds(1.f);
+
+	// Converge range terrain without ever activating rng_hgt by keeping conditional max HAGL below d = 2 m.
+	_ekf->getParamHandle()->ekf2_rng_a_hmax = 1.f;
+	_sensor_simulator._rng.setLimits(0.1f, 20.f);
+	_sensor_simulator._rng.setData(2.f, 100);
+	_ekf_wrapper.enableConditionalRangeHeightFusion();
+	_sensor_simulator.runSeconds(3.f);
+
+	ASSERT_TRUE(_ekf->control_status_flags().rng_terrain);
+	ASSERT_FALSE(_ekf->control_status_flags().rng_hgt);
+	ASSERT_NEAR(_ekf->getHagl(), 2.f, 0.1f);
+
+	// Stop baro height aiding (raw baro + GNSS vel keep VerticalReference healthy).
+	_ekf_wrapper.disableBaroHeightFusion();
+	_sensor_simulator.runSeconds(0.5f);
+	ASSERT_FALSE(_ekf->control_status_flags().baro_hgt);
+
+	const float alt_before = static_cast<float>(_ekf->getLatLonAlt().altitude());
+	const float z_before = _ekf->getPosition()(2);
+	const float vz_before = _ekf->getVelocity()(2);
+	const float terrain_before = _ekf->getTerrainVertPos();
+	const uint8_t pos_d_resets_before = _ekf->get_posD_reset_count();
+	const uint8_t hagl_resets_before = _ekf->get_hagl_reset_count();
+	_ekf->clear_information_events();
+
+	// WHEN: range height aiding is entered for the very first time as HGT_REF=RANGE, CTRL=ENABLED
+	_ekf_wrapper.setRangeHeightRef();
+	_ekf_wrapper.enableRangeHeightFusion();
+	_sensor_simulator.runSeconds(2.f);
+
+	// THEN: existing global/local altitude datum, vertical velocity, and terrain offset are preserved with zero resets
+	EXPECT_TRUE(_ekf->control_status_flags().rng_hgt);
+	EXPECT_EQ(_ekf->getHeightSensorRef(), HeightSensor::RANGE);
+	EXPECT_NEAR(static_cast<float>(_ekf->getLatLonAlt().altitude()), alt_before, 0.3f);
+	EXPECT_NEAR(_ekf->getPosition()(2), z_before, 0.3f);
+	EXPECT_NEAR(_ekf->getVelocity()(2), vz_before, 0.2f);
+	EXPECT_NEAR(_ekf->getTerrainVertPos(), terrain_before, 0.3f);
+	EXPECT_NEAR(_ekf->getHagl(), 2.f, 0.1f);
+	EXPECT_EQ(_ekf->get_posD_reset_count(), pos_d_resets_before);
+	EXPECT_EQ(_ekf->get_hagl_reset_count(), hagl_resets_before);
+	EXPECT_FALSE(_ekf->information_event_flags().reset_hgt_to_rng);
+}
+
+TEST_F(EkfHeightFusionTest, rngRefInitialBootEstablishesDatum)
+{
+	// GIVEN: fresh fixture with no prior height datum (baro/gps/ev height never enabled, alt origin unset)
+	ASSERT_FALSE(_ekf->isGlobalVerticalPositionValid());
+	ASSERT_EQ(_ekf->getNumberOfActiveVerticalPositionAidingSources(), 0);
+
+	_sensor_simulator._rng.setLimits(0.1f, 20.f);
+	_sensor_simulator._rng.setData(2.f, 100);
+	_sensor_simulator.runSeconds(1.f);
+	_ekf->clear_information_events();
+
+	// WHEN: range is enabled as primary height reference with CTRL=ENABLED
+	_ekf_wrapper.setRangeHeightRef();
+	_ekf_wrapper.enableRangeHeightFusion();
+	_sensor_simulator.runSeconds(2.f);
+
+	// THEN: initial height datum is established once from range with terrain at 0
+	EXPECT_TRUE(_ekf->control_status_flags().rng_hgt);
+	EXPECT_EQ(_ekf->getHeightSensorRef(), HeightSensor::RANGE);
+	EXPECT_TRUE(_ekf->information_event_flags().reset_hgt_to_rng);
+	EXPECT_NEAR(-_ekf->getPosition()(2), 2.f, 0.1f);
+	EXPECT_NEAR(_ekf->getHagl(), 2.f, 0.1f);
 }

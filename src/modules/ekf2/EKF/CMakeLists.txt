@@ -117,10 +117,8 @@ endif()
 
 if(CONFIG_EKF2_RANGE_FINDER)
 	list(APPEND EKF_SRCS
-		aid_sources/range_finder/range_finder_consistency_check.cpp
 		aid_sources/range_finder/range_height_control.cpp
 		aid_sources/range_finder/range_height_fusion.cpp
-		aid_sources/range_finder/sensor_range_finder.cpp
 		aid_sources/range_finder/range_validator.cpp
 	)
 endif()

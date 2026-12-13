@@ -218,7 +218,6 @@ private:
 	OpticalFlowSource _sources[estimator::MAX_OF_INSTANCES] {};
 
 #if defined(MODULE_NAME) && defined(CONFIG_EKF2_RANGE_FINDER)
-	int8_t _range_instance {-1}; ///< first instance providing a distance, used as range finder fallback
 #endif // MODULE_NAME && CONFIG_EKF2_RANGE_FINDER
 };
 

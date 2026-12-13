@@ -398,18 +398,13 @@ void Ekf::get_ekf_ctrl_limits(float *vxy_max, float *vz_max, float *hagl_min, fl
 	*hagl_max_xy = NAN;
 
 #if defined(CONFIG_EKF2_RANGE_FINDER)
-	// Calculate range finder limits
-	const float rangefinder_hagl_min = _range_sensor.getValidMinVal();
-
-	// Allow use of 90% of rangefinder maximum range to allow for angular motion
-	const float rangefinder_hagl_max = 0.9f * _range_sensor.getValidMaxVal();
-
-	// TODO : calculate visual odometry limits
+	// Calculate range finder limits from the active vehicle_distance_sensor source when known.
 	const bool relying_on_rangefinder = isOnlyActiveSourceOfVerticalPositionAiding(_control_status.flags.rng_hgt);
 
-	if (relying_on_rangefinder) {
-		*hagl_min = rangefinder_hagl_min;
-		*hagl_max_z = rangefinder_hagl_max;
+	if (relying_on_rangefinder && _rng_limits_valid) {
+		*hagl_min = _rng_hagl_min;
+		// Allow use of 90% of rangefinder maximum range to allow for angular motion
+		*hagl_max_z = 0.9f * _rng_hagl_max;
 	}
 
 # if defined(CONFIG_EKF2_OPTICAL_FLOW)
@@ -422,12 +417,12 @@ void Ekf::get_ekf_ctrl_limits(float *vxy_max, float *vz_max, float *hagl_min, fl
 		float flow_max_rate;
 		_flow_aiding.getLimits(*this, flow_hagl_min, flow_hagl_max, flow_max_rate);
 
-		// only limit optical flow height is dependent on range finder or terrain estimate invalid (precaution)
-		if ((!_control_status.flags.opt_flow_terrain && _control_status.flags.rng_terrain)
-		    || !isTerrainEstimateValid()
-		   ) {
-			flow_hagl_min = math::max(flow_hagl_min, rangefinder_hagl_min);
-			flow_hagl_max = math::min(flow_hagl_max, rangefinder_hagl_max);
+		// Intersect with rangefinder limits only when the active source reports valid bounds.
+		if (_rng_limits_valid
+		    && ((!_control_status.flags.opt_flow_terrain && _control_status.flags.rng_terrain)
+			|| !isTerrainEstimateValid())) {
+			flow_hagl_min = math::max(flow_hagl_min, _rng_hagl_min);
+			flow_hagl_max = math::min(flow_hagl_max, 0.9f * _rng_hagl_max);
 		}
 
 		const float flow_constrained_height = math::constrain(getHagl(), flow_hagl_min, flow_hagl_max);

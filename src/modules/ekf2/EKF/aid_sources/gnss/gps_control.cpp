@@ -344,6 +344,14 @@ void Ekf::updateGnssVel(const imuSample &imu_sample, const gnssSample &gnss_samp
 	const Vector3f vel_offset_earth = _R_to_earth * vel_offset_body;
 	const Vector3f velocity = gnss_sample.vel - vel_offset_earth;
 
+#if defined(CONFIG_EKF2_RANGE_FINDER)
+
+	if (gnss_sample.usable && velocity.isAllFinite() && (velocity.abs().max() <= _params.ekf2_vel_lim)) {
+		_vertical_ref.fuseGnssVelDown(gnss_sample.time_us, velocity(2), gnss_sample.sacc, _params.ekf2_gps_v_noise);
+	}
+
+#endif // CONFIG_EKF2_RANGE_FINDER
+
 	const float vel_var = sq(math::max(gnss_sample.sacc, _params.ekf2_gps_v_noise, 0.01f));
 	const Vector3f vel_obs_var(vel_var, vel_var, vel_var * sq(1.5f));
 

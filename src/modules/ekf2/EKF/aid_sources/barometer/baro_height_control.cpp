@@ -53,6 +53,16 @@ void Ekf::controlBaroHeightFusion(const imuSample &imu_sample)
 
 	if (_baro_buffer && _baro_buffer->pop_first_older_than(imu_sample.time_us, &baro_sample)) {
 
+#if defined(CONFIG_EKF2_RANGE_FINDER)
+
+		// Feed raw baro height before dynamic-pressure compensation so VerticalReference has no _state.vel feedback.
+		if (PX4_ISFINITE(baro_sample.hgt)) {
+			_vertical_ref.fuseBaro(baro_sample.time_us, baro_sample.hgt, _params.ekf2_baro_noise, baro_sample.reset,
+					       _control_status.flags.in_air, _control_status.flags.vehicle_at_rest);
+		}
+
+#endif // CONFIG_EKF2_RANGE_FINDER
+
 #if defined(CONFIG_EKF2_BARO_COMPENSATION)
 		const float measurement = compensateBaroForDynamicPressure(imu_sample, baro_sample.hgt);
 #else
@@ -64,6 +74,7 @@ void Ekf::controlBaroHeightFusion(const imuSample &imu_sample)
 		const bool measurement_valid = PX4_ISFINITE(measurement) && PX4_ISFINITE(measurement_var);
 
 		if (measurement_valid) {
+
 			if ((_baro_counter == 0) || baro_sample.reset) {
 				_baro_lpf.reset(measurement);
 				_baro_counter++;
