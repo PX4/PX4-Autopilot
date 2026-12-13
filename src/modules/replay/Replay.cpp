@@ -128,10 +128,41 @@ Replay::setupReplayFile(const char *file_name)
 	_replay_file = strdup(file_name);
 }
 
+static const char *translateLegacyRangeParam(const string &name)
+{
+	static constexpr const char *kRangeRenames[][2] {
+		{"EKF2_RNG_DELAY", "SENS_RNG_DELAY"},
+		{"EKF2_RNG_PITCH", "SENS_RNG_PITCH"},
+		{"EKF2_RNG_POS_X", "SENS_RNG_POS_X"},
+		{"EKF2_RNG_POS_Y", "SENS_RNG_POS_Y"},
+		{"EKF2_RNG_POS_Z", "SENS_RNG_POS_Z"},
+		{"EKF2_RNG_QLTY_T", "SENS_RNG_QLTY_T"},
+	};
+
+	for (const auto &rename : kRangeRenames) {
+		if (name == rename[0]) {
+			return rename[1];
+		}
+	}
+
+	return nullptr;
+}
+
 void
 Replay::setParameter(const string &parameter_name, const double parameter_value)
 {
 	param_t handle = param_find(parameter_name.c_str());
+
+	if (handle == PARAM_INVALID) {
+		if (const char *mapped = translateLegacyRangeParam(parameter_name)) {
+			handle = param_find(mapped);
+		}
+	}
+
+	if (handle == PARAM_INVALID) {
+		return;
+	}
+
 	param_type_t param_format = param_type(handle);
 
 	if (param_format == PARAM_TYPE_INT32) {
@@ -682,6 +713,17 @@ Replay::readAndApplyParameter(std::ifstream &file, uint16_t msg_size)
 	}
 
 	param_t handle = param_find(param_name.c_str());
+
+	if (handle == PARAM_INVALID) {
+		if (const char *mapped = translateLegacyRangeParam(param_name)) {
+			const string mapped_name(mapped);
+
+			if (_overridden_params.find(mapped_name) == _overridden_params.end()
+			    && _dynamic_parameters.find(mapped_name) == _dynamic_parameters.end()) {
+				handle = param_find(mapped);
+			}
+		}
+	}
 
 	if (handle != PARAM_INVALID) {
 		param_set(handle, (const void *)(message + 1 + key_len));

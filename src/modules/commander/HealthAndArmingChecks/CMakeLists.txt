@@ -97,3 +97,4 @@ px4_add_functional_gtest(SRC geofenceCheckTest.cpp LINKLIBS health_and_arming_ch
 px4_add_functional_gtest(SRC rallyPointCheckTest.cpp LINKLIBS health_and_arming_checks mode_util)
 
 px4_add_functional_gtest(SRC trafficAvoidanceCheckTest.cpp LINKLIBS health_and_arming_checks mode_util)
+px4_add_functional_gtest(SRC distanceSensorChecksTest.cpp LINKLIBS health_and_arming_checks mode_util)

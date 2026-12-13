@@ -38,6 +38,7 @@
 #include <uORB/Subscription.hpp>
 #include <uORB/SubscriptionMultiArray.hpp>
 #include <uORB/topics/distance_sensor.h>
+#include <uORB/topics/vehicle_distance_sensor.h>
 
 class DistanceSensorChecks : public HealthAndArmingCheckBase
 {
@@ -49,6 +50,7 @@ public:
 
 private:
 	uORB::SubscriptionMultiArray<distance_sensor_s> _distance_sensor_sub{ORB_ID::distance_sensor};
+	uORB::Subscription _vehicle_distance_sensor_sub{ORB_ID(vehicle_distance_sensor)};
 
 	DEFINE_PARAMETERS_CUSTOM_PARENT(HealthAndArmingCheckBase,
 					(ParamInt<px4::params::SYS_HAS_NUM_DIST>) _param_sys_has_num_dist

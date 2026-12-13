@@ -37,9 +37,14 @@
 
 #include <pthread.h>
 
+#include <lib/range_finder/RangeFinderSelector.hpp>
+#include <uORB/Publication.hpp>
+#include <uORB/Subscription.hpp>
 #include <uORB/SubscriptionCallback.hpp>
 #include <uORB/topics/ekf2_timestamps.h>
+#include <uORB/topics/parameter_update.h>
 #include <uORB/topics/sensor_combined.h>
+#include <uORB/topics/vehicle_distance_sensor.h>
 
 namespace px4
 {
@@ -73,6 +78,16 @@ protected:
 		return 0;
 	}
 private:
+	friend class ReplayEkf2TestPeer;
+
+	/** synthesize vehicle_distance_sensor for logs recorded before the topic existed */
+	bool synthesizeVehicleDistanceSensor(uint64_t up_to_timestamp, std::ifstream &replay_file);
+	void updateRangeSelectorParams();
+	bool publishEkf2Topics(const ekf2_timestamps_s &ekf2_timestamps, std::ifstream &replay_file);
+	void insertSortedByMultiId(std::vector<uint16_t> &msg_ids, uint16_t msg_id, uint8_t multi_id) const;
+
+	template<typename T>
+	bool drainRangeSource(const std::vector<uint16_t> &msg_ids, uint64_t up_to_timestamp, std::ifstream &replay_file);
 
 	/**
 	 * Counts ekf2_timestamps publications (one per IMU sample processed by ekf2)
@@ -105,7 +120,6 @@ private:
 	 */
 	void publishSensorCombined(Subscription &sub, void *data);
 
-	bool publishEkf2Topics(const ekf2_timestamps_s &ekf2_timestamps, std::ifstream &replay_file);
 
 	bool publishEkf2Topics(sensor_combined_s &sensors_combined, std::ifstream &replay_file);
 
@@ -120,6 +134,8 @@ private:
 
 	/** same for a topic with multiple instances */
 	bool findTimestampAndPublish(uint64_t timestamp, const std::vector<uint16_t> &msg_ids, std::ifstream &replay_file);
+
+
 
 	/**
 	 * publish the sensor_combined sample of the given ekf2 cycle. Logged samples without an ekf2_timestamps entry are
@@ -148,11 +164,18 @@ private:
 	uint16_t _sensor_selection_msg_id = msg_id_invalid;
 	uint16_t _launch_detection_status_msg_id = msg_id_invalid;
 	uint16_t _estimator_fusion_control_msg_id = msg_id_invalid;
+	uint16_t _vehicle_distance_sensor_msg_id = msg_id_invalid;
 
 	// multi-instance topics: one msg_id per instance
 	std::vector<uint16_t> _distance_sensor_msg_ids;
+	std::vector<uint16_t> _sensor_optical_flow_msg_ids;
 	std::vector<uint16_t> _optical_flow_msg_ids;
 	std::vector<uint16_t> _aux_global_position_msg_ids;
+
+	RangeFinderSelector _range_selector{};
+	uORB::Publication<vehicle_distance_sensor_s> _vehicle_distance_sensor_pub{ORB_ID(vehicle_distance_sensor)};
+	uORB::Subscription _param_update_sub{ORB_ID(parameter_update)};
+	int _synthesized_vehicle_distance_sensor_count{0};
 
 	bool _ekf2_timestamps_exists{false};
 	uint64_t _last_sensor_combined_timestamp{0};

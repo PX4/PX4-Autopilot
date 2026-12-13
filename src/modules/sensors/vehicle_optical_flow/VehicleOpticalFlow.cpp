@@ -164,7 +164,14 @@ void VehicleOpticalFlow::UpdateParameters()
 void VehicleOpticalFlow::Run()
 {
 	perf_begin(_cycle_perf);
+	Update();
+	// reschedule backup
+	ScheduleDelayed(10_ms);
+	perf_end(_cycle_perf);
+}
 
+void VehicleOpticalFlow::Update()
+{
 	ParametersUpdate();
 
 	UpdateDistanceSensor();
@@ -239,31 +246,18 @@ void VehicleOpticalFlow::Run()
 			}
 		}
 
-		// distance
-		//  - from sensor_optical_flow if available, otherwise use downward distance_sensor if available
-		if (sensor_optical_flow.distance_available && PX4_ISFINITE(sensor_optical_flow.distance_m)) {
+		// Use the qualified downward distance from vehicle_distance_sensor exclusively.
+		rangeSample range_sample;
+
+		if ((_range_buffer.entries() > 0)
+		    && _range_buffer.peak_first_older_than(sensor_optical_flow.timestamp_sample, &range_sample)) {
 			if (!PX4_ISFINITE(_distance_sum)) {
-				_distance_sum = sensor_optical_flow.distance_m;
+				_distance_sum = range_sample.data;
 				_distance_sum_count = 1;
 
 			} else {
-				_distance_sum += sensor_optical_flow.distance_m;
+				_distance_sum += range_sample.data;
 				_distance_sum_count += 1;
-			}
-
-		} else {
-			// otherwise use buffered downward facing distance_sensor if available
-			rangeSample range_sample;
-
-			if (_range_buffer.peak_first_older_than(sensor_optical_flow.timestamp_sample, &range_sample)) {
-				if (!PX4_ISFINITE(_distance_sum)) {
-					_distance_sum = range_sample.data;
-					_distance_sum_count = 1;
-
-				} else {
-					_distance_sum += range_sample.data;
-					_distance_sum_count += 1;
-				}
 			}
 		}
 
@@ -420,64 +414,33 @@ void VehicleOpticalFlow::Run()
 		}
 	}
 
-	// reschedule backup
-	ScheduleDelayed(10_ms);
-
-	perf_end(_cycle_perf);
 }
 
 void VehicleOpticalFlow::UpdateDistanceSensor()
 {
-	// update range finder buffer
-	distance_sensor_s distance_sensor;
+	vehicle_distance_sensor_s distance_sensor;
 
-	if ((_distance_sensor_selected < 0) && _distance_sensor_subs.advertised()) {
-		for (unsigned i = 0; i < _distance_sensor_subs.size(); i++) {
-
-			if (_distance_sensor_subs[i].update(&distance_sensor)) {
-				// only use the first instace which has the correct orientation
-				if ((hrt_elapsed_time(&distance_sensor.timestamp) < 100_ms)
-				    && (distance_sensor.orientation == distance_sensor_s::ROTATION_DOWNWARD_FACING)) {
-
-					int ndist = orb_group_count(ORB_ID(distance_sensor));
-
-					if (ndist > 1) {
-						PX4_INFO("selected distance_sensor:%d (%d advertised)", i, ndist);
-					}
-
-					_distance_sensor_selected = i;
-					_last_range_sensor_update = distance_sensor.timestamp;
-					break;
-				}
-			}
+	while (_vehicle_distance_sensor_sub.update(&distance_sensor)) {
+		if (!_has_distance_selection || (distance_sensor.selection_count != _distance_selection_count)) {
+			_range_buffer = {};
+			_distance_sum = NAN;
+			_distance_sum_count = 0;
+			_distance_selection_count = distance_sensor.selection_count;
+			_has_distance_selection = true;
 		}
-	}
 
-	if (_distance_sensor_selected >= 0 && _distance_sensor_subs[_distance_sensor_selected].update(&distance_sensor)) {
-		// range sample
-		if (distance_sensor.orientation == distance_sensor_s::ROTATION_DOWNWARD_FACING) {
-
-			if ((distance_sensor.current_distance >= distance_sensor.min_distance)
-			    && (distance_sensor.current_distance <= distance_sensor.max_distance)) {
-
-				rangeSample sample;
-				sample.time_us = distance_sensor.timestamp;
-				sample.data = distance_sensor.current_distance;
-
-				_range_buffer.push(sample);
-
-				_last_range_sensor_update = distance_sensor.timestamp;
-
-				return;
-			}
+		if ((distance_sensor.state == vehicle_distance_sensor_s::STATE_VALID)
+		    && PX4_ISFINITE(distance_sensor.distance)) {
+			rangeSample sample;
+			sample.time_us = distance_sensor.timestamp_sample;
+			sample.data = distance_sensor.distance;
+			_range_buffer.push(sample);
 
 		} else {
-			_distance_sensor_selected = -1;
+			_range_buffer = {};
+			_distance_sum = NAN;
+			_distance_sum_count = 0;
 		}
-	}
-
-	if (hrt_elapsed_time(&_last_range_sensor_update) > 1_s) {
-		_distance_sensor_selected = -1;
 	}
 }
 

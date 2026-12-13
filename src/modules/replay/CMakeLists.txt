@@ -41,4 +41,8 @@ px4_add_module(
 		Replay.hpp
 		ReplayEkf2.cpp
 		ReplayEkf2.hpp
+	DEPENDS
+		range_finder_selector
 	)
+
+px4_add_functional_gtest(SRC ReplayEkf2Test.cpp LINKLIBS modules__replay vehicle_distance_sensor uORB)
