@@ -508,7 +508,6 @@ hiwonder_emm <command> [arguments...]
  Commands:
    start         Start the task
      [-b <val>]  I2C bus (default: scan all external buses)
-                 default: -1
 
    stop
 
