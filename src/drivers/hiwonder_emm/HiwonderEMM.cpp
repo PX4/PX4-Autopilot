@@ -39,9 +39,9 @@ ModuleBase::Descriptor HiwonderEMM::desc{
 	HiwonderEMM::print_usage,
 };
 
-HiwonderEMM::HiwonderEMM() :
+HiwonderEMM::HiwonderEMM(int bus) :
 	OutputModuleInterface(MODULE_NAME, px4::wq_configurations::hp_default), I2C(DRV_MOTOR_DEVTYPE_HIWONDER_EMM,
-			MODULE_NAME, I2CBUS, I2C_ADDR, 400000)
+			MODULE_NAME, bus, I2C_ADDR, 400000)
 {
 	_mixing_output.setAllMinValues(0);
 	_mixing_output.setAllMaxValues(255);
@@ -52,7 +52,7 @@ int HiwonderEMM::init()
 	int ret = I2C::init();
 
 	if (ret != PX4_OK) {
-		PX4_ERR("I2C init failed. Error: %d", ret);
+		DEVICE_DEBUG("I2C init failed on bus %d. Error: %d", get_device_bus(), ret);
 		return ret;
 	}
 
@@ -120,7 +120,7 @@ int HiwonderEMM::probe()
 	int ret = I2C::probe();
 
 	if (ret != PX4_OK) {
-		PX4_ERR("I2C probe failed. Error: %d", ret);
+		DEVICE_DEBUG("I2C probe failed on bus %d. Error: %d", get_device_bus(), ret);
 		return ret;
 	}
 
@@ -128,11 +128,9 @@ int HiwonderEMM::probe()
 	ret = read_adc(adc_value);
 
 	if (ret != PX4_OK) {
-		PX4_ERR("Failed to probe Hiwonder EMM. Error: %d", ret);
+		DEVICE_DEBUG("No Hiwonder EMM found on bus %d. Error: %d", get_device_bus(), ret);
 		return ret;
 	}
-
-	PX4_INFO("Hiwonder EMM found");
 
 	return PX4_OK;
 }
@@ -144,7 +142,7 @@ int HiwonderEMM::read_adc(int &adc_value)
 	const int ret = transfer(&cmd, sizeof(cmd), buf, sizeof(buf));
 
 	if (ret != PX4_OK) {
-		PX4_ERR("Failed to read ADC. Error: %d", ret);
+		DEVICE_DEBUG("Failed to read ADC. Error: %d", ret);
 		adc_value = 0;
 		return ret;
 	}
@@ -207,8 +205,9 @@ int HiwonderEMM::print_usage(const char *reason)
 ### Description
 
 I2C driver for the Hiwonder 4-Channel Encoder Motor Module (EMM), a small motor controller that drives up to
-four brushed DC motors with on-board encoder feedback. Communicates with the EMM on the first external I2C
-bus at address 0x34.
+four brushed DC motors with on-board encoder feedback. By default the driver probes every external I2C bus
+of the board (at the fixed address 0x34) and uses the first bus on which the EMM responds. Use `-b` to pin a
+specific bus.
 
 To use this driver, the board configuration must include `CONFIG_DRIVERS_HIWONDER_EMM=y` so the driver is
 compiled into the firmware. At runtime, the driver is enabled by setting the `HIWONDER_EMM_EN` parameter to
@@ -218,39 +217,85 @@ and mecanum rover airframes.
 The command to start this driver manually is: `$ hiwonder_emm start`
 )DESCR_STR");
 
-    PRINT_MODULE_USAGE_NAME("hiwonder_emm", "driver");
-    PRINT_MODULE_USAGE_COMMAND_DESCR("start", "Start the task");
-    PRINT_MODULE_USAGE_DEFAULT_COMMANDS();
+	PRINT_MODULE_USAGE_NAME("hiwonder_emm", "driver");
+	PRINT_MODULE_USAGE_COMMAND_DESCR("start", "Start the task");
+	PRINT_MODULE_USAGE_PARAM_INT('b', -1, 1, 255, "I2C bus (default: scan all external buses)", true);
+	PRINT_MODULE_USAGE_DEFAULT_COMMANDS();
 
-    return 0;
+	return 0;
 }
 
-int HiwonderEMM::print_status() {
-    int ret =  ModuleBase::print_status();
-    PX4_INFO("HiwonderEMM @I2C Bus %d, address 0x%.2x",
-            this->get_device_bus(),
-            this->get_device_address());
+int HiwonderEMM::print_status()
+{
+	int ret =  ModuleBase::print_status();
+	PX4_INFO("HiwonderEMM @I2C Bus %d, address 0x%.2x",
+		 this->get_device_bus(),
+		 this->get_device_address());
 
-    return ret;
+	return ret;
 }
 
-int HiwonderEMM::custom_command(int argc, char **argv) {
-    return PX4_OK;
+int HiwonderEMM::custom_command(int argc, char **argv)
+{
+	return PX4_OK;
 }
 
-int HiwonderEMM::task_spawn(int argc, char **argv) {
-	auto *instance = new HiwonderEMM();
+int HiwonderEMM::task_spawn(int argc, char **argv)
+{
+	int bus = -1;
 
-	if (instance) {
-		desc.object.store(instance);
-		desc.task_id = task_id_is_work_queue;
+	int ch;
+	int myoptind = 1;
+	const char *myoptarg = nullptr;
 
-		if (instance->init() == PX4_OK) {
+	while ((ch = px4_getopt(argc, argv, "b:", &myoptind, &myoptarg)) != EOF) {
+		switch (ch) {
+		case 'b':
+			bus = atoi(myoptarg);
+			break;
+
+		default:
+			print_usage("unrecognized flag");
+			return PX4_ERROR;
+		}
+	}
+
+	if (bus != -1) {
+		if (start_on_bus(bus) == PX4_OK) {
 			return PX4_OK;
 		}
 
-	} else {
+		PX4_ERR("no Hiwonder EMM found on I2C bus %d", bus);
+		return PX4_ERROR;
+	}
+
+	// No bus given: probe the board's external I2C buses in order and use the first that responds.
+	I2CBusIterator iterator(I2CBusIterator::FilterType::ExternalBus);
+
+	while (iterator.next()) {
+		if (start_on_bus(iterator.bus().bus) == PX4_OK) {
+			return PX4_OK;
+		}
+	}
+
+	PX4_ERR("no Hiwonder EMM found on any external I2C bus");
+	return PX4_ERROR;
+}
+
+int HiwonderEMM::start_on_bus(int bus)
+{
+	auto *instance = new HiwonderEMM(bus);
+
+	if (instance == nullptr) {
 		PX4_ERR("alloc failed");
+		return PX4_ERROR;
+	}
+
+	desc.object.store(instance);
+	desc.task_id = task_id_is_work_queue;
+
+	if (instance->init() == PX4_OK) {
+		return PX4_OK;
 	}
 
 	delete instance;
@@ -260,6 +305,7 @@ int HiwonderEMM::task_spawn(int argc, char **argv) {
 	return PX4_ERROR;
 }
 
-extern "C" __EXPORT int hiwonder_emm_main(int argc, char *argv[]){
+extern "C" __EXPORT int hiwonder_emm_main(int argc, char *argv[])
+{
 	return ModuleBase::main(HiwonderEMM::desc, argc, argv);
 }
