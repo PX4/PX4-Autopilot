@@ -180,13 +180,9 @@ def print_wmm_table(key_name):
             value_int = int(round(value * value_scale))
             print('{0:6d},'.format(value_int), end='')
 
-            # blackout warning at this latitude
-            try:
-                if result['warning']:
-                    latitude_blackout_zone = True
-
-            except:
-                pass
+            # blackout warning at this latitude, sent as 'boz_warning' ('warning' in older replies)
+            if result.get('boz_warning') or result.get('warning'):
+                latitude_blackout_zone = True
 
         if latitude_blackout_zone:
             print(' }, // WARNING! black out zone')
