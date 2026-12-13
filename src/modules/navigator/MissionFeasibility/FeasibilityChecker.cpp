@@ -119,10 +119,15 @@ void FeasibilityChecker::updateData()
 		_has_vtol_approach = rtl_status.has_vtol_approach;
 	}
 
-	param_t handle = param_find("FW_LND_ANG");
+	param_t handle = PARAM_INVALID;
 
-	if (handle != PARAM_INVALID) {
-		param_get(handle, &_param_fw_lnd_ang);
+	// Only needed for fixed-wing, don't mark it used otherwise.
+	if (_vehicle_type == VehicleType::FixedWing) {
+		handle = param_find("FW_LND_ANG");
+
+		if (handle != PARAM_INVALID) {
+			param_get(handle, &_param_fw_lnd_ang);
+		}
 	}
 
 	handle = param_find("MIS_DIST_1WP");
