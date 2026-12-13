@@ -42,11 +42,12 @@ def test_pilot_is_held_at_contingency_geofence_margin(
         assert 0.0 < clearance_m < margin_m, "Recovery started {:.1f} m from the fence".format(
             clearance_m)
         tester.command_reposition(HOME, TAKEOFF_ALTITUDE_M)
-        with tester.monitor_hold_position(expected_center=HOME):
+        with tester.monitor_goto():
             tester.wait_for_position_ned(lambda s: horizontal_distance(s, HOME) < 3.0, 30)
-            # In the margin, 10 m from the fence: refused, so the Hold stays at Home.
+            # In the margin, 10 m from the fence: refused, so Goto keeps its target at Home.
             tester.check_reposition_rejected((70.0, 0.0), TAKEOFF_ALTITUDE_M,
                                              "navigator_reposition_outside_cont_geofence")
+            tester.check_stays_within(HOME, 3.0, 5)
 
     closest_m = tester.min_fence_distance_m()
     log("Closest to the fence: {:.1f} m".format(closest_m))

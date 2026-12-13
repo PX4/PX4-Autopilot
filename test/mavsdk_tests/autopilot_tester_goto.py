@@ -4,10 +4,11 @@ Goto is reported to MAVSDK as an unknown flight mode, so the mode checks decode 
 mode from HEARTBEAT instead. Positions are home-relative local (north, east) coordinates.
 """
 
+from contextlib import contextmanager
 import json
 import math
 import threading
-from typing import Any, List, Optional
+from typing import Any, Iterator, List, Optional
 
 from autopilot_tester import log
 from autopilot_tester_loiter import (COORDINATE_NOT_SET, MAV_CMD_DO_REPOSITION,
@@ -105,6 +106,27 @@ class AutopilotTesterGoto(AutopilotTesterLoiter):
         assert self.poll_condition_with_timeout(lambda: error_deg() <= tolerance_deg, timeout_s), \
             "Heading {} deg (+-{} deg) not reached within {} s".format(
                 heading_deg, tolerance_deg, timeout_s)
+
+    @contextmanager
+    def monitor_goto(self) -> Iterator[None]:
+        """Require Goto throughout the block."""
+        self.wait_until_goto()
+
+        def on_heartbeat(message: Any, _user_data: Any) -> None:
+            if getattr(message, "component_id", MAV_COMP_ID_AUTOPILOT1) != MAV_COMP_ID_AUTOPILOT1:
+                return
+            custom_mode = int(json.loads(message.fields_json)["custom_mode"])
+            self.check_in_callback(
+                ((custom_mode >> 16) & 0xFF) == PX4_CUSTOM_MAIN_MODE_AUTO
+                and ((custom_mode >> 24) & 0xFF) == PX4_CUSTOM_SUB_MODE_GOTO,
+                "PX4 custom mode {:#x}, expected Goto".format(custom_mode))
+
+        handle = self._mavlink_direct.subscribe_message("HEARTBEAT", on_heartbeat)
+        try:
+            yield
+        finally:
+            self._mavlink_direct.unsubscribe_message(handle)
+        self._assert_no_callback_failures()
 
     # ------------------------------------------------------------------
     # Trajectory checks

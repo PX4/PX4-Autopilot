@@ -13,7 +13,8 @@ from mavsdk.plugins.telemetry import FlightMode  # type: ignore
 from autopilot_tester import (
     MANUAL_CONTROL_RATE_HZ, MAV_CMD_COMPONENT_ARM_DISARM, MAV_CMD_NAV_WAYPOINT,
     MAV_FRAME_GLOBAL_INT, MAV_FRAME_GLOBAL_RELATIVE_ALT, log, raw_mission_item)
-from autopilot_tester_loiter import AutopilotTesterLoiter, horizontal_distance
+from autopilot_tester_goto import AutopilotTesterGoto
+from autopilot_tester_loiter import horizontal_distance
 from geofence_geometry import (
     FenceKind, FenceShape, MAV_CMD_NAV_FENCE_POLYGON_VERTEX_INCLUSION,
     MAV_CMD_NAV_FENCE_POLYGON_VERTEX_EXCLUSION, MAV_CMD_NAV_FENCE_CIRCLE_INCLUSION,
@@ -39,7 +40,7 @@ RECOVERED_DEPTH_M = 10.0
 Local2 = Tuple[float, float]
 
 
-class AutopilotTesterGeofence(AutopilotTesterLoiter):
+class AutopilotTesterGeofence(AutopilotTesterGoto):
 
     def __init__(self, speed_factor: Optional[float] = None) -> None:
         super().__init__(speed_factor)
@@ -142,13 +143,12 @@ class AutopilotTesterGeofence(AutopilotTesterLoiter):
         self._manual_control.set_manual_control_input(0.0, 0.0, 0.5, 0.0)
 
     def recover_with_reposition(self, target: Local2, relative_altitude_m: float) -> None:
-        """Send a multicopter outside the fence back inside with a Go-to. Hold keeps the Go-to
-        target, also once the vehicle is back inside."""
+        """Send a multicopter outside the fence back inside with a Go-to. The vehicle stays in Goto
+        and flies to its target, also once it is back inside."""
         assert self.current_fence_distance_m() < 0.0, "Recovery must start outside the fence"
         with self.keep_manual_control_alive():
             self.command_reposition(target, relative_altitude_m)
-            self.wait_for_flight_mode(FlightMode.HOLD, 5)
-            with self.monitor_hold_position(expected_center=target):
+            with self.monitor_goto():
                 self.wait_for_position_ned(lambda s: horizontal_distance(s, target) < 3.0, 45)
         self.check_inside_fence(RECOVERED_DEPTH_M)
 
