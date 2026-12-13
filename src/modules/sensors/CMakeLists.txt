@@ -53,6 +53,10 @@ if(CONFIG_SENSORS_VEHICLE_ANGULAR_VELOCITY)
 	add_subdirectory(vehicle_angular_velocity)
 endif()
 
+if(CONFIG_SENSORS_VEHICLE_DISTANCE_SENSOR)
+	add_subdirectory(vehicle_distance_sensor)
+endif()
+
 if(CONFIG_SENSORS_VEHICLE_GPS_POSITION)
 	add_subdirectory(vehicle_gps_position)
 endif()
@@ -86,6 +90,7 @@ px4_add_module(
 		SensorInconsistencyCusum.hpp
 	MODULE_CONFIG
 		module.yaml
+		vehicle_distance_sensor/module.yaml
 		vehicle_gps_position/module.yaml
 		${GNSS_HEADING_PARAMS}
 		sensor_params.yaml
@@ -114,6 +119,10 @@ endif()
 
 if(CONFIG_SENSORS_VEHICLE_ANGULAR_VELOCITY)
 	target_link_libraries(modules__sensors PRIVATE vehicle_angular_velocity)
+endif()
+
+if(CONFIG_SENSORS_VEHICLE_DISTANCE_SENSOR)
+	target_link_libraries(modules__sensors PRIVATE vehicle_distance_sensor)
 endif()
 
 if(CONFIG_SENSORS_VEHICLE_GPS_POSITION)

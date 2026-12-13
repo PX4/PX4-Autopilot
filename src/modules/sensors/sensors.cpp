@@ -592,6 +592,10 @@ void Sensors::Run()
 		}
 	}
 
+#if defined(CONFIG_SENSORS_VEHICLE_DISTANCE_SENSOR)
+	_vehicle_distance_sensor.update(hrt_absolute_time());
+#endif
+
 	_voted_sensors_update.sensorsPoll(_sensor_combined);
 
 	if (_sensor_combined.timestamp != _sensor_combined_prev_timestamp) {
