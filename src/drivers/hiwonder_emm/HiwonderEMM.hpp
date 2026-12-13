@@ -58,6 +58,10 @@
 #include <px4_defines.h>
 #include <uORB/Subscription.hpp>
 #include <uORB/topics/parameter_update.h>
+#include <uORB/PublicationMulti.hpp>
+#include <uORB/topics/wheel_encoders.h>
+
+using namespace time_literals;
 
 static constexpr uint8_t I2C_ADDR = 0x34;                     // I2C address
 static constexpr uint8_t ADC_BAT_ADDR = 0;                    // Voltage address
@@ -69,6 +73,7 @@ static constexpr uint8_t MOTOR_ENCODER_TOTAL_ADDR = 60;       // Total pulse val
 static constexpr uint8_t CHANNEL_COUNT = 4;                   // Number of output channels
 static constexpr float OUTPUT_STOP = 128.f;                   // Mixer output value that stops a motor
 static constexpr float MOTOR_FIXED_PWM_MAX = 100.f;           // Open-loop PWM register accepts [-100, 100]
+static constexpr hrt_abstime ENCODER_READ_INTERVAL = 100_ms;  // Period of encoder polling and wheel_encoders publication
 
 class HiwonderEMM : public ModuleBase, public OutputModuleInterface, public device::I2C
 {
@@ -104,7 +109,7 @@ private:
 		WithoutEncoder = 0,
 		TT = 1,
 		N20 = 2,
-		JGB37_520_12V_110RPM = 3,
+		JGB37_520 = 3, // All gear ratios of the JGB37-520 share this type
 	};
 
 	/**
@@ -149,6 +154,17 @@ private:
 	int read_encoder_counts(int32_t *encoder_counts, const uint8_t count);
 
 	/**
+	 * @brief Read the encoders and publish them as wheel_encoders.
+	 *        Wheel speed is derived from the count difference since the previous successful read.
+	 */
+	void publish_wheel_encoders();
+
+	float counts_per_wheel_rev() const
+	{
+		return math::max(_param_hwndr_emm_gear.get() * static_cast<float>(_param_hwndr_emm_cpr.get()), 1.f);
+	}
+
+	/**
 	 * @brief Send the motor command for all motors.
 	 *        Writes the closed-loop speed or the open-loop PWM register depending on HWNDR_EMM_OPMODE.
 	 * @param speed_values Array of signed command values for each motor: 0 is stop, negative is reverse,
@@ -159,10 +175,18 @@ private:
 	int set_motor_speed(const int8_t *speed_values, const uint8_t count);
 
 	bool _set_speed_failed{false};
+	bool _encoder_read_failed{false};
+
+	uORB::PublicationMulti<wheel_encoders_s> _wheel_encoders_pub{ORB_ID(wheel_encoders)};
+	hrt_abstime _last_encoder_poll{0};      // Last read attempt, rate limits polling also when the bus fails
+	hrt_abstime _last_encoder_timestamp{0}; // Last successful read, used for the wheel speed derivative
+	int32_t _last_encoder_counts[CHANNEL_COUNT] {};
 
 	DEFINE_PARAMETERS(
 		(ParamInt<px4::params::HWNDR_EMM_OPMODE>) _param_hwndr_emm_opmode,
 		(ParamInt<px4::params::HWNDR_EMM_MTYPE>) _param_hwndr_emm_mtype,
-		(ParamBool<px4::params::HWNDR_EMM_ENCPOL>) _param_hwndr_emm_encpol
+		(ParamBool<px4::params::HWNDR_EMM_ENCPOL>) _param_hwndr_emm_encpol,
+		(ParamFloat<px4::params::HWNDR_EMM_GEAR>) _param_hwndr_emm_gear,
+		(ParamInt<px4::params::HWNDR_EMM_CPR>) _param_hwndr_emm_cpr
 	)
 };

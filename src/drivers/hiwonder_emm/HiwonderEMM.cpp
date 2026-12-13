@@ -74,7 +74,7 @@ int HiwonderEMM::init()
 int HiwonderEMM::write_motor_config()
 {
 	const int32_t motor_type = math::constrain(_param_hwndr_emm_mtype.get(),
-				   static_cast<int32_t>(MotorType::WithoutEncoder), static_cast<int32_t>(MotorType::JGB37_520_12V_110RPM));
+				   static_cast<int32_t>(MotorType::WithoutEncoder), static_cast<int32_t>(MotorType::JGB37_520));
 
 	const uint8_t set_motor_type[2] = {MOTOR_TYPE_ADDR, static_cast<uint8_t>(motor_type)};
 	int ret = transfer(set_motor_type, sizeof(set_motor_type), nullptr, 0);
@@ -140,6 +140,11 @@ void HiwonderEMM::Run()
 		updateParams();
 	}
 
+	if (hrt_elapsed_time(&_last_encoder_poll) >= ENCODER_READ_INTERVAL) {
+		_last_encoder_poll = hrt_absolute_time();
+		publish_wheel_encoders();
+	}
+
 	_mixing_output.updateSubscriptions(false);
 }
 
@@ -182,19 +187,66 @@ int HiwonderEMM::read_adc(int &adc_value)
 int HiwonderEMM::read_encoder_counts(int32_t *encoder_counts, const uint8_t count)
 {
 	const uint8_t cmd = MOTOR_ENCODER_TOTAL_ADDR;
-	uint8_t buf[CHANNEL_COUNT * 4]; // Each encoder count is a 32-bit integer (4 bytes)
+	uint8_t buf[CHANNEL_COUNT * sizeof(int32_t)]; // Each encoder count is a little-endian 32-bit integer
 	const int ret = transfer(&cmd, sizeof(cmd), buf, sizeof(buf));
 
 	if (ret != PX4_OK) {
-		PX4_ERR("Failed to read encoder counts. Error: %d", ret);
+		DEVICE_DEBUG("Failed to read encoder counts. Error: %d", ret);
 		return ret;
 	}
 
 	for (unsigned i = 0; i < count && i < CHANNEL_COUNT; i++) {
-		encoder_counts[i] = buf[i * 4] | (buf[i * 4 + 1] << 8) | (buf[i * 4 + 2] << 16) | (buf[i * 4 + 3] << 24);
+		const uint8_t *b = &buf[i * sizeof(int32_t)];
+		encoder_counts[i] = static_cast<int32_t>(static_cast<uint32_t>(b[0]) | (static_cast<uint32_t>(b[1]) << 8)
+				    | (static_cast<uint32_t>(b[2]) << 16) | (static_cast<uint32_t>(b[3]) << 24));
 	}
 
 	return ret;
+}
+
+void HiwonderEMM::publish_wheel_encoders()
+{
+	int32_t encoder_counts[CHANNEL_COUNT] {};
+	const int ret = read_encoder_counts(encoder_counts, CHANNEL_COUNT);
+
+	if (ret != PX4_OK) {
+		if (!_encoder_read_failed) {
+			PX4_ERR("Failed to read encoder counts. Error: %d", ret);
+			_encoder_read_failed = true;
+		}
+
+		return;
+
+	} else if (_encoder_read_failed) {
+		PX4_INFO("Encoder read recovered");
+		_encoder_read_failed = false;
+	}
+
+	const hrt_abstime now = hrt_absolute_time();
+	const float dt = (_last_encoder_timestamp > 0) ? static_cast<float>(now - _last_encoder_timestamp) * 1e-6f : 0.f;
+	const float counts_per_rev = counts_per_wheel_rev();
+	const float rad_per_count = M_TWOPI_F / counts_per_rev;
+
+	wheel_encoders_s wheel_encoders{};
+	wheel_encoders.timestamp = now;
+
+	for (unsigned i = 0; i < CHANNEL_COUNT; i++) {
+		// Unused channels keep counts_per_rev = 0
+		if (_mixing_output.isFunctionSet(i)) {
+			wheel_encoders.counts_per_rev[i] = static_cast<uint32_t>(lroundf(counts_per_rev));
+			wheel_encoders.encoder_counts[i] = encoder_counts[i];
+			wheel_encoders.wheel_angle[i] = static_cast<float>(encoder_counts[i]) * rad_per_count;
+
+			if (dt > 0.f) {
+				wheel_encoders.wheel_speed[i] = static_cast<float>(encoder_counts[i] - _last_encoder_counts[i]) * rad_per_count / dt;
+			}
+		}
+
+		_last_encoder_counts[i] = encoder_counts[i];
+	}
+
+	_last_encoder_timestamp = now;
+	_wheel_encoders_pub.publish(wheel_encoders);
 }
 
 int HiwonderEMM::set_motor_speed(const int8_t *speed_values, const uint8_t count)
@@ -237,6 +289,9 @@ four brushed DC motors with on-board encoder feedback. By default the driver pro
 of the board (at the fixed address 0x34) and uses the first bus on which the EMM responds. Use `-b` to pin a
 specific bus.
 
+The encoder counts of the four channels are published as `wheel_encoders` at 10 Hz; set `HWNDR_EMM_GEAR` and
+`HWNDR_EMM_CPR` to the motor's gearbox ratio and encoder resolution so counts convert to wheel rotation.
+
 To use this driver, the board configuration must include `CONFIG_DRIVERS_HIWONDER_EMM=y` so the driver is
 compiled into the firmware. At runtime, the driver is enabled by setting the `HIWONDER_EMM_EN` parameter to
 `1` and reboot. It is then started automatically by the rover startup script (`rc.rover`) for ackermann, differential,
@@ -259,6 +314,9 @@ int HiwonderEMM::print_status()
 	PX4_INFO("HiwonderEMM @I2C Bus %d, address 0x%.2x",
 		 this->get_device_bus(),
 		 this->get_device_address());
+	PX4_INFO("encoder counts: %" PRId32 " %" PRId32 " %" PRId32 " %" PRId32 " (%.1f counts per wheel revolution)",
+		 _last_encoder_counts[0], _last_encoder_counts[1], _last_encoder_counts[2], _last_encoder_counts[3],
+		 static_cast<double>(counts_per_wheel_rev()));
 
 	return ret;
 }
