@@ -215,7 +215,11 @@ Likelihood Ekf::estimateInertialNavFallingLikelihood() const
 
 #if defined(CONFIG_EKF2_RANGE_FINDER)
 
-	if (_control_status.flags.rng_hgt) {
+	const bool rng_corroborate_only = !_control_status.flags.rng_hgt
+					  && (_rng_fusion_state == RngFusionState::INCONSISTENT)
+					  && isRecent(_aid_src_rng_hgt.timestamp_sample, 500000);
+
+	if (_control_status.flags.rng_hgt || rng_corroborate_only) {
 		// Range is a distance to ground measurement, not a direct height observation and has an opposite sign
 		checks[3] = {ReferenceType::GROUND, -_aid_src_rng_hgt.innovation, _aid_src_rng_hgt.innovation_variance};
 	}
@@ -244,6 +248,15 @@ Likelihood Ekf::estimateInertialNavFallingLikelihood() const
 		checks[i].failed_min = innov_ratio > _params.vert_innov_test_min;
 		checks[i].failed_lim = innov_ratio > _params.vert_innov_test_lim;
 	}
+
+#if defined(CONFIG_EKF2_RANGE_FINDER)
+
+	if (rng_corroborate_only) {
+		// A validator-rejected range finder can only corroborate another failing height reference.
+		checks[3].failed_lim = false;
+	}
+
+#endif // CONFIG_EKF2_RANGE_FINDER
 
 	// Check all the sources agains each other
 	for (unsigned i = 0; i < 6; i++) {

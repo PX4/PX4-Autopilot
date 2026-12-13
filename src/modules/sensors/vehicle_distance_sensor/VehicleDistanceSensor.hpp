@@ -56,12 +56,12 @@ private:
 	uORB::Publication<vehicle_distance_sensor_s> _distance_pub{ORB_ID(vehicle_distance_sensor)};
 
 	DEFINE_PARAMETERS(
-		(ParamFloat<px4::params::SENS_RNG_DELAY>) _param_delay,
-		(ParamFloat<px4::params::SENS_RNG_QLTY_T>) _param_quality_time,
-		(ParamFloat<px4::params::SENS_RNG_PITCH>) _param_pitch,
-		(ParamFloat<px4::params::SENS_RNG_POS_X>) _param_x,
-		(ParamFloat<px4::params::SENS_RNG_POS_Y>) _param_y,
-		(ParamFloat<px4::params::SENS_RNG_POS_Z>) _param_z
+		(ParamFloat<px4::params::SENS_RNG_DELAY>) _param_sens_rng_delay,
+		(ParamFloat<px4::params::SENS_RNG_QLTY_T>) _param_sens_rng_qlty_t,
+		(ParamFloat<px4::params::SENS_RNG_PITCH>) _param_sens_rng_pitch,
+		(ParamFloat<px4::params::SENS_RNG_POS_X>) _param_sens_rng_pos_x,
+		(ParamFloat<px4::params::SENS_RNG_POS_Y>) _param_sens_rng_pos_y,
+		(ParamFloat<px4::params::SENS_RNG_POS_Z>) _param_sens_rng_pos_z
 	)
 };
 

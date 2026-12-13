@@ -45,8 +45,9 @@ VehicleDistanceSensor::VehicleDistanceSensor(ModuleParams *parent) :
 void VehicleDistanceSensor::updateParams()
 {
 	ModuleParams::updateParams();
-	_selector.setParameters(_param_delay.get(), _param_quality_time.get(), _param_pitch.get(),
-				_param_x.get(), _param_y.get(), _param_z.get());
+	_selector.setParameters(_param_sens_rng_delay.get(), _param_sens_rng_qlty_t.get(),
+				_param_sens_rng_pitch.get(), _param_sens_rng_pos_x.get(),
+				_param_sens_rng_pos_y.get(), _param_sens_rng_pos_z.get());
 }
 
 void VehicleDistanceSensor::update(uint64_t now)
