@@ -74,8 +74,8 @@ public:
 
 private:
 	struct Target {
-		double lat{NAN};
-		double lon{NAN};
+		double lat{static_cast<double>(NAN)};
+		double lon{static_cast<double>(NAN)};
 		float alt{NAN};
 		float heading{NAN};
 		float cruising_speed{-1.f};
@@ -89,6 +89,9 @@ private:
 
 	/** Heading from MPC_YAW_MODE for a target without heading. Locked once there is no direction to point in. */
 	float headingFromYawMode();
+
+	/** MPC_YAW_MODE 4: false while turning towards the target before moving there. */
+	bool yawAlignedForTarget(float heading);
 
 	void publishGotoSetpoint();
 
@@ -104,9 +107,17 @@ private:
 	Target _pending_target{};
 	hrt_abstime _pending_target_timestamp{0};
 
-	// Read directly, MPC_YAW_MODE only exists on builds with multicopter support
+	// Read directly, MPC_YAW_MODE and WV_EN only exist on builds with multicopter support
 	param_t _param_handle_mpc_yaw_mode{PARAM_INVALID};
 	int32_t _param_mpc_yaw_mode{0};
+	param_t _param_handle_wv_en{PARAM_INVALID};
+	int32_t _param_wv_en{0};
 
 	float _locked_heading{NAN};
+	uint8_t _heading_reset_counter{0};
+
+	// MPC_YAW_MODE 4 (yaw first): hold here until the heading is aligned with the target
+	bool _yaw_aligned{false};
+	double _align_lat{static_cast<double>(NAN)};
+	double _align_lon{static_cast<double>(NAN)};
 };

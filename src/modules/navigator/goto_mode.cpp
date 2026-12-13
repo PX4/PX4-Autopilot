@@ -45,6 +45,7 @@ Goto::Goto(Navigator *navigator) :
 	NavigatorMode(navigator, vehicle_status_s::NAVIGATION_STATE_GOTO)
 {
 	_param_handle_mpc_yaw_mode = param_find("MPC_YAW_MODE");
+	_param_handle_wv_en = param_find("WV_EN");
 }
 
 void
@@ -56,9 +57,17 @@ Goto::on_activation()
 	_navigator->reset_cruising_speed();
 	_target_valid = false;
 	_locked_heading = NAN;
+	_yaw_aligned = false;
+	_align_lat = static_cast<double>(NAN);
+	_align_lon = static_cast<double>(NAN);
+	_heading_reset_counter = _navigator->get_local_position()->heading_reset_counter;
 
 	if (_param_handle_mpc_yaw_mode != PARAM_INVALID) {
 		param_get(_param_handle_mpc_yaw_mode, &_param_mpc_yaw_mode);
+	}
+
+	if (_param_handle_wv_en != PARAM_INVALID) {
+		param_get(_param_handle_wv_en, &_param_wv_en);
 	}
 
 	applyPendingTarget();
@@ -129,6 +138,9 @@ Goto::applyPendingTarget()
 		_target = _pending_target;
 		_target_valid = true;
 		_locked_heading = NAN;
+		_yaw_aligned = false;
+		_align_lat = static_cast<double>(NAN);
+		_align_lon = static_cast<double>(NAN);
 
 		if (PX4_ISFINITE(_target.cruising_speed) && (_target.cruising_speed > 0.f)) {
 			_navigator->set_cruising_speed(_target.cruising_speed);
@@ -159,6 +171,12 @@ Goto::headingFromYawMode()
 	static constexpr int32_t kTowardsHome = 1;
 	static constexpr int32_t kAwayFromHome = 2;
 	static constexpr int32_t kYawFixed = 5;
+
+	if (_param_wv_en != 0) {
+		// Let the position controller's weathervane turn the vehicle into the wind
+		_locked_heading = NAN;
+		return NAN;
+	}
 
 	const vehicle_local_position_s &local_pos = *_navigator->get_local_position();
 
@@ -231,10 +249,25 @@ Goto::publishGotoSetpoint()
 		_geo_projection.initReference(local_pos.ref_lat, local_pos.ref_lon, local_pos.ref_timestamp);
 	}
 
-	goto_setpoint_s goto_setpoint{};
-	_geo_projection.project(_target.lat, _target.lon, goto_setpoint.position[0], goto_setpoint.position[1]);
-	goto_setpoint.position[2] = -(_target.alt - local_pos.ref_alt);
+	// The locked heading is in the old frame after an EKF heading reset: relatch it
+	if (local_pos.heading_reset_counter != _heading_reset_counter) {
+		_locked_heading = NAN;
+		_heading_reset_counter = local_pos.heading_reset_counter;
+	}
+
 	const float heading = PX4_ISFINITE(_target.heading) ? _target.heading : headingFromYawMode();
+
+	double lat = _target.lat;
+	double lon = _target.lon;
+
+	if (!yawAlignedForTarget(heading)) {
+		lat = _align_lat;
+		lon = _align_lon;
+	}
+
+	goto_setpoint_s goto_setpoint{};
+	_geo_projection.project(lat, lon, goto_setpoint.position[0], goto_setpoint.position[1]);
+	goto_setpoint.position[2] = -(_target.alt - local_pos.ref_alt);
 	goto_setpoint.flag_control_heading = PX4_ISFINITE(heading);
 	goto_setpoint.heading = heading;
 
@@ -246,4 +279,33 @@ Goto::publishGotoSetpoint()
 	goto_setpoint.timestamp = hrt_absolute_time();
 
 	_goto_setpoint_pub.publish(goto_setpoint);
+}
+
+bool
+Goto::yawAlignedForTarget(float heading)
+{
+	// MPC_YAW_MODE value, see FlightTaskAuto
+	static constexpr int32_t kTowardsWaypointYawFirst = 4;
+
+	if (_yaw_aligned || (_param_mpc_yaw_mode != kTowardsWaypointYawFirst) || !PX4_ISFINITE(heading)) {
+		_yaw_aligned = true;
+		return true;
+	}
+
+	const vehicle_local_position_s &local_pos = *_navigator->get_local_position();
+
+	if (!PX4_ISFINITE(_align_lat) || !PX4_ISFINITE(_align_lon)) {
+		// Brake and hold where the turn starts
+		_align_lat = _navigator->get_global_position()->lat;
+		_align_lon = _navigator->get_global_position()->lon;
+		_navigator->preproject_stop_point(_align_lat, _align_lon);
+	}
+
+	if (fabsf(matrix::wrap_pi(heading - local_pos.heading)) < _navigator->get_yaw_threshold()) {
+		_yaw_aligned = true;
+		_align_lat = static_cast<double>(NAN);
+		_align_lon = static_cast<double>(NAN);
+	}
+
+	return _yaw_aligned;
 }

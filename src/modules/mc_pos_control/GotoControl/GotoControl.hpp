@@ -52,6 +52,7 @@
 #include <uORB/topics/goto_setpoint.h>
 #include <uORB/topics/trajectory_setpoint.h>
 #include <uORB/topics/vehicle_constraints.h>
+#include <uORB/topics/vehicle_local_position.h>
 
 class GotoControl
 {
@@ -86,11 +87,11 @@ public:
 	 * @param[in] velocity [m/s] vehicle velocity state
 	 * @param[in] acceleration [m/s^2] vehicle acceleration state
 	 * @param[in] heading [rad] (from North) vehicle heading
-	 * @param[in] goto_setpoint struct containing current go-to setpoints
-	 * @param[out] trajectory_setpoint struct containing trajectory (tracking) setpoints
+	 * @param[in] local_position vehicle local position, for its EKF reset counters and deltas
+	 * @param[in] weathervane_yawrate [rad/s] yaw rate from weathervane while the heading is not controlled, NAN if inactive
 	 */
 	void update(const float dt, const matrix::Vector3f &position, const matrix::Vector3f &velocity, const matrix::Vector3f &acceleration,
-		    const float heading);
+		    const float heading, const vehicle_local_position_s &local_position, const float weathervane_yawrate = NAN);
 
 	void ekfResetHandlerPosition(const matrix::Vector3f &position) { _position_smoothing.forceSetPosition(position); }
 	void ekfResetHandlerVelocity(const matrix::Vector3f &velocity) { _position_smoothing.forceSetVelocity(velocity); }
@@ -143,6 +144,12 @@ private:
 
 	// flags if the last update() was controlling heading
 	bool _controlling_heading{false};
+
+	uint8_t _xy_reset_counter{0};
+	uint8_t _vxy_reset_counter{0};
+	uint8_t _z_reset_counter{0};
+	uint8_t _vz_reset_counter{0};
+	uint8_t _heading_reset_counter{0};
 
 	float _param_mpc_acc_hor{0.f};
 	float _param_mpc_acc_down_max{0.f};

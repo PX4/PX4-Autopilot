@@ -511,6 +511,8 @@ TEST_F(FailsafeTest, GotoAutoresumeAfterFailsafeDowngradedToLoiter)
 // it after the GoTo/Hold split, exactly as they did when GoTo was just a sub-case of Hold.
 TEST_F(FailsafeTest, GotoRcLossIgnoredWithAutoModesException)
 {
+	int32_t rcl_except_prev{0};
+	param_get(param_handle(px4::params::COM_RCL_EXCEPT), &rcl_except_prev);
 	int32_t rcl_except = (int32_t)1 << 1; // AutoModes bit
 	param_set(param_handle(px4::params::COM_RCL_EXCEPT), &rcl_except);
 
@@ -534,7 +536,10 @@ TEST_F(FailsafeTest, GotoRcLossIgnoredWithAutoModesException)
 	failsafe.update(time, state, false, false, failsafe_flags);
 	time += 5_s;
 	failsafe.update(time, state, false, false, failsafe_flags);
-	ASSERT_EQ(failsafe.selectedAction(), FailsafeBase::Action::None);
+	const FailsafeBase::Action action = failsafe.selectedAction();
+
+	param_set(param_handle(px4::params::COM_RCL_EXCEPT), &rcl_except_prev);
+	ASSERT_EQ(action, FailsafeBase::Action::None);
 }
 
 TEST_F(FailsafeTest, GotoQuadchuteMatchesLoiter)
