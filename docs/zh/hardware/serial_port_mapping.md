@@ -44,6 +44,14 @@ CONFIG_BOARD_SERIAL_TEL4="/dev/ttyS3"
         ()  TEL5 tty port
 ```
 
+Ports that are printed with a UART number on the flight controller (for example `UART3`, or `T3`/`R3`) rather than a function (such as `GPS`) should use the matching generic name, `URT1` to `URT9`.
+These are shown in _QGroundControl_ as `UART 1` to `UART 9`.
+For example, the port printed `UART3` on `/dev/ttyS2` would be configured as:
+
+```
+CONFIG_BOARD_SERIAL_URT3="/dev/ttyS2"
+```
+
 ### nsh/defconfig
 
 _nsh/defconfig_ 允许您确定哪些端口被定义，它们是 UART 还是 USART，以及 USART/UART 与设备之间的映射关系。您还可以确定用于该功能的端口[串口/调试控制台](../debug/system_console.md)。

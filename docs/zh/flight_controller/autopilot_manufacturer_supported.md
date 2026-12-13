@@ -21,6 +21,7 @@ The boards in this category are:
 - [Accton Godwit G-FH7](../flight_controller/accton-godwit_gfh7.md)
 - [AEDROX AEDROXH7](../flight_controller/aedrox_aedroxh7.md)
 - [Agam Autopilot v6X-RT](../flight_controller/agam_v6xrt.md)
+- [Agam MegH7](../flight_controller/agam_megh7.md)
 - [AirMind MindPX](../flight_controller/mindpx.md)
 - [AirMind MindRacer](../flight_controller/mindracer.md)
 - [Amovlab Flycore](../flight_controller/amovlab_flycore.md)
