@@ -5,7 +5,7 @@ import pytest
 # Show the values in failed asserts inside the testers, not just in tests.
 pytest.register_assert_rewrite("autopilot_tester", "autopilot_tester_calibration",
                                "autopilot_tester_flow", "autopilot_tester_follow_me",
-                               "autopilot_tester_geofence",
+                               "autopilot_tester_geofence", "autopilot_tester_goto",
                                "autopilot_tester_loiter", "autopilot_tester_rtl",
                                "autopilot_tester_vision_target")
 
@@ -14,6 +14,7 @@ from autopilot_tester_calibration import AutopilotTesterCalibration  # noqa: E40
 from autopilot_tester_flow import AutopilotTesterFlow  # noqa: E402
 from autopilot_tester_follow_me import AutopilotTesterFollowMe  # noqa: E402
 from autopilot_tester_geofence import AutopilotTesterGeofence  # noqa: E402
+from autopilot_tester_goto import AutopilotTesterGoto  # noqa: E402
 from autopilot_tester_loiter import AutopilotTesterLoiter  # noqa: E402
 from autopilot_tester_rtl import AutopilotTesterRtl  # noqa: E402
 from autopilot_tester_vision_target import AutopilotTesterVisionTarget  # noqa: E402
@@ -72,6 +73,12 @@ def tester_loiter(request: pytest.FixtureRequest) -> Iterator[AutopilotTesterLoi
 def tester_geofence(request: pytest.FixtureRequest) -> Iterator[AutopilotTesterGeofence]:
     """A tester for the emergency and the contingency geofence, connected to the vehicle."""
     yield from connected_tester(request, AutopilotTesterGeofence)
+
+
+@pytest.fixture
+def tester_goto(request: pytest.FixtureRequest) -> Iterator[AutopilotTesterGoto]:
+    """A tester for the multicopter Goto mode, connected to the vehicle."""
+    yield from connected_tester(request, AutopilotTesterGoto)
 
 
 @pytest.fixture
