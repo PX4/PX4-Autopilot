@@ -206,13 +206,13 @@ The generic configuration that is _common to all distance sensors_, covering bot
 
 ### Generic Configuration
 
-The common rangefinder configuration is specified using [EKF2_RNG\_\*](../advanced_config/parameter_reference.md#EKF2_RNG_CTRL) parameters.
+The common rangefinder configuration is split between sensor qualification/mounting ([SENS_RNG\_\*](../advanced_config/parameter_reference.md#SENS_RNG_DELAY)) and estimator fusion ([EKF2_RNG\_\*](../advanced_config/parameter_reference.md#EKF2_RNG_CTRL)) parameters.
 These include (non exhaustively):
 
-- [EKF2_RNG_POS_X](../advanced_config/parameter_reference.md#EKF2_RNG_POS_X), [EKF2_RNG_POS_Y](../advanced_config/parameter_reference.md#EKF2_RNG_POS_Y), [EKF2_RNG_POS_Z](../advanced_config/parameter_reference.md#EKF2_RNG_POS_Z) - offset of the rangefinder from the vehicle centre of gravity in X, Y, Z directions.
-- [EKF2_RNG_PITCH](../advanced_config/parameter_reference.md#EKF2_RNG_PITCH) - A value of 0 degrees (default) corresponds to the range finder being exactly aligned with the vehicle vertical axis (i.e. straight down), while 90 degrees indicates that the range finder is pointing forward.
-  Simple trigonometry is used to calculate the distance to ground if a non-zero pitch is used.
-- [EKF2_RNG_DELAY](../advanced_config/parameter_reference.md#EKF2_RNG_DELAY) - approximate delay of data reaching the estimator from the sensor.
+- [SENS_RNG_POS_X](../advanced_config/parameter_reference.md#SENS_RNG_POS_X), [SENS_RNG_POS_Y](../advanced_config/parameter_reference.md#SENS_RNG_POS_Y), [SENS_RNG_POS_Z](../advanced_config/parameter_reference.md#SENS_RNG_POS_Z) - offset of the rangefinder from the vehicle centre of gravity in X, Y, Z directions.
+- [SENS_RNG_PITCH](../advanced_config/parameter_reference.md#SENS_RNG_PITCH) - Mounting pitch offset in radians (range -0.75 to 0.75 rad; 0 rad is straight down, positive tilts the beam forward).
+- [SENS_RNG_DELAY](../advanced_config/parameter_reference.md#SENS_RNG_DELAY) - approximate delay of data reaching the estimator from the sensor.
+- [SENS_RNG_QLTY_T](../advanced_config/parameter_reference.md#SENS_RNG_QLTY_T) - minimum duration of valid signal quality before the sensor is accepted.
 - [EKF2_RNG_SFE](../advanced_config/parameter_reference.md#EKF2_RNG_SFE) - Range finder range dependent noise scaler.
 - [EKF2_RNG_NOISE](../advanced_config/parameter_reference.md#EKF2_RNG_NOISE) - Measurement noise for range finder fusion
 
