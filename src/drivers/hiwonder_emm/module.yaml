@@ -20,3 +20,27 @@ parameters:
         type: boolean
         default: 0
         reboot_required: true
+      HWNDR_EMM_OPMODE:
+        description:
+          short: Motor control mode
+        type: enum
+        values:
+          0: Velocity (closed loop, uses encoders)
+          1: Effort (open loop PWM duty cycle)
+        default: 0
+      HWNDR_EMM_MTYPE:
+        description:
+          short: Motor type connected to the module
+        type: enum
+        values:
+          0: Without encoder
+          1: TT encoder motor
+          2: N20 encoder motor
+          3: JGB37-520 12V 110RPM encoder motor
+        default: 3
+      HWNDR_EMM_ENCPOL:
+        description:
+          short: Invert encoder polarity
+          long: Enable if the motors run at full speed or stall in Velocity mode, which means the encoder counts in the opposite direction of the motor.
+        type: boolean
+        default: 0

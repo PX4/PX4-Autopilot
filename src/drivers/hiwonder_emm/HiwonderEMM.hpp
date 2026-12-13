@@ -48,6 +48,7 @@
 #include <px4_log.h>
 #include <drivers/device/device.h>
 #include <lib/mixer_module/mixer_module.hpp>
+#include <lib/mathlib/mathlib.h>
 #include <px4_platform_common/module.h>
 #include <lib/perf/perf_counter.h>
 #include <drivers/drv_hrt.h>
@@ -65,11 +66,9 @@ static constexpr uint8_t MOTOR_ENCODER_POLARITY_ADDR = 21;    // Set the encoder
 static constexpr uint8_t MOTOR_FIXED_PWM_ADDR = 31;           // Fixed PWM control, open loop
 static constexpr uint8_t MOTOR_FIXED_SPEED_ADDR = 51;         // Fixed speed control, closed loop
 static constexpr uint8_t MOTOR_ENCODER_TOTAL_ADDR = 60;       // Total pulse value of 4 encoder motors
-static constexpr uint8_t MOTOR_TYPE_WITHOUT_ENCODER = 0;      // Motor without encoder
-static constexpr uint8_t MOTOR_TYPE_TT = 1; 		      // TT encoder motor
-static constexpr uint8_t MOTOR_TYPE_N20 = 2;                  // N20 encoder motor
-static constexpr uint8_t MOTOR_TYPE_JGB37_520_12V_110RPM = 3; // JGB37 encoder motor
 static constexpr uint8_t CHANNEL_COUNT = 4;                   // Number of output channels
+static constexpr float OUTPUT_STOP = 128.f;                   // Mixer output value that stops a motor
+static constexpr float MOTOR_FIXED_PWM_MAX = 100.f;           // Open-loop PWM register accepts [-100, 100]
 
 class HiwonderEMM : public ModuleBase, public OutputModuleInterface, public device::I2C
 {
@@ -96,11 +95,33 @@ protected:
 	int probe() override;
 
 private:
+	enum class OperationMode : int32_t {
+		Velocity = 0, // Closed-loop speed control using the encoders
+		Effort = 1,   // Open-loop PWM duty cycle
+	};
+
+	enum class MotorType : int32_t {
+		WithoutEncoder = 0,
+		TT = 1,
+		N20 = 2,
+		JGB37_520_12V_110RPM = 3,
+	};
+
 	/**
 	 * @brief Create and initialize a driver instance on the given I2C bus.
 	 * @return PX4_OK if the EMM was found and the driver is running, PX4_ERROR otherwise.
 	 */
 	static int start_on_bus(int bus);
+
+	void updateParams() override;
+
+	/**
+	 * @brief Write the motor type and encoder polarity from the parameters to the module.
+	 * @return OK if both transfers were successful, -errno otherwise.
+	 */
+	int write_motor_config();
+
+	OperationMode operation_mode() const { return static_cast<OperationMode>(_param_hwndr_emm_opmode.get()); }
 
 	MixingOutput _mixing_output {
 		"EMM",
@@ -128,14 +149,20 @@ private:
 	int read_encoder_counts(int32_t *encoder_counts, const uint8_t count);
 
 	/**
-	 * @brief Set the speed values for the motors.
-	 * @param speed_values Array of speed values for each motor in the range [0, 255].
-	 *                     128 represents stop, values below 128 represent reverse motion,
-	 *                     and values above 128 represent forward motion.
-	 * @param count Number of speed values provided in the array (should be equal to CHANNEL_COUNT).
+	 * @brief Send the motor command for all motors.
+	 *        Writes the closed-loop speed or the open-loop PWM register depending on HWNDR_EMM_OPMODE.
+	 * @param speed_values Array of signed command values for each motor: 0 is stop, negative is reverse,
+	 *                     positive is forward. Speed is in [-128, 127], PWM duty in [-100, 100].
+	 * @param count Number of values provided in the array (should be equal to CHANNEL_COUNT).
 	 * @return OK if the transfer was successful, -errno otherwise.
 	 */
 	int set_motor_speed(const int8_t *speed_values, const uint8_t count);
 
 	bool _set_speed_failed{false};
+
+	DEFINE_PARAMETERS(
+		(ParamInt<px4::params::HWNDR_EMM_OPMODE>) _param_hwndr_emm_opmode,
+		(ParamInt<px4::params::HWNDR_EMM_MTYPE>) _param_hwndr_emm_mtype,
+		(ParamBool<px4::params::HWNDR_EMM_ENCPOL>) _param_hwndr_emm_encpol
+	)
 };

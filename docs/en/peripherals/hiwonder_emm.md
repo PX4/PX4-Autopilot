@@ -10,7 +10,7 @@ PX4 supports the board via the [`hiwonder_emm`](../modules/modules_driver#hiwond
 - Four independent motor outputs with closed-loop speed control from on-board encoders.
 - I2C interface (default address `0x34`, 400 kHz).
 - Battery voltage telemetry of the supply rail powering the motor outputs.
-- Selectable motor types (TT, N20, JGB37-520-12V-110RPM, or open-loop "no encoder").
+- Selectable motor types (TT, N20, JGB37-520-12V-110RPM, or open-loop "no encoder") via [HWNDR_EMM_MTYPE](../advanced_config/parameter_reference.md#HWNDR_EMM_MTYPE).
 
 ## Where to Buy
 
@@ -26,8 +26,7 @@ On startup the driver probes all external I2C buses of the board at address `0x3
 To pin a specific bus, start the driver manually with `hiwonder_emm start -b <bus>`.
 
 ::: info
-The driver auto-detects the four channels but the motor type is selected in firmware.
-The shipped default is `JGB37-520-12V-110RPM`; change [`HiwonderEMM.cpp`](https://github.com/PX4/PX4-Autopilot/blob/main/src/drivers/hiwonder_emm/HiwonderEMM.cpp) (`set_motor_type`) if you use a different model.
+The driver auto-detects the four channels; select the connected motor type with [HWNDR_EMM_MTYPE](../advanced_config/parameter_reference.md#HWNDR_EMM_MTYPE) (default `JGB37-520-12V-110RPM`).
 :::
 
 ## Building the Firmware
@@ -73,6 +72,22 @@ In [Actuator Configuration](../config/actuators.md), assign the rover wheel outp
 
 The output range is fixed in firmware to `0..255` (the EMM's protocol range, internally mapped to a signed `[-128, 127]` speed command — `128` is stop, values below are reverse, values above are forward).
 `EMM_DIS{i}` (disarmed) and `EMM_FAIL{i}` (failsafe) per-channel parameters are user-tunable in the standard range.
+
+### Motor Type and Encoder Polarity
+
+Set [HWNDR_EMM_MTYPE](../advanced_config/parameter_reference.md#HWNDR_EMM_MTYPE) to the motor model connected to the EMM (`TT`, `N20`, `JGB37-520-12V-110RPM`, or `Without encoder`).
+The EMM uses it to select the encoder resolution and closed-loop tuning for the motor.
+
+If the motors run at full speed or stall in Velocity mode, the encoders count in the opposite direction of the motors; enable [HWNDR_EMM_ENCPOL](../advanced_config/parameter_reference.md#HWNDR_EMM_ENCPOL) to invert the encoder polarity.
+
+Both parameters are applied immediately when changed; no reboot is required.
+
+### Control Mode
+
+[HWNDR_EMM_OPMODE](../advanced_config/parameter_reference.md#HWNDR_EMM_OPMODE) selects how the EMM drives the motors:
+
+- `0` — Velocity (default): closed-loop speed control using the encoder feedback.
+- `1` — Effort: open-loop PWM duty cycle, for motors without encoders. The `0..255` output range is scaled to the EMM's `[-100, 100]` duty range.
 
 ## Supported Vehicles
 

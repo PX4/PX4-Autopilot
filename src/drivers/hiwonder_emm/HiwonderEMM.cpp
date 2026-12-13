@@ -56,19 +56,9 @@ int HiwonderEMM::init()
 		return ret;
 	}
 
-	const uint8_t set_motor_type[2] = {MOTOR_TYPE_ADDR, MOTOR_TYPE_JGB37_520_12V_110RPM};
-	ret = transfer(set_motor_type, sizeof(set_motor_type), nullptr, 0);
+	ret = write_motor_config();
 
 	if (ret != PX4_OK) {
-		PX4_ERR("Failed to set motor type. Error: %d", ret);
-		return ret;
-	}
-
-	const uint8_t set_motor_polarity[2] = {MOTOR_ENCODER_POLARITY_ADDR, 0};
-	ret = transfer(set_motor_polarity, sizeof(set_motor_polarity), nullptr, 0);
-
-	if (ret != PX4_OK) {
-		PX4_ERR("Failed to set encoder polarity. Error: %d", ret);
 		return ret;
 	}
 
@@ -81,13 +71,51 @@ int HiwonderEMM::init()
 	return PX4_OK;
 }
 
+int HiwonderEMM::write_motor_config()
+{
+	const int32_t motor_type = math::constrain(_param_hwndr_emm_mtype.get(),
+				   static_cast<int32_t>(MotorType::WithoutEncoder), static_cast<int32_t>(MotorType::JGB37_520_12V_110RPM));
+
+	const uint8_t set_motor_type[2] = {MOTOR_TYPE_ADDR, static_cast<uint8_t>(motor_type)};
+	int ret = transfer(set_motor_type, sizeof(set_motor_type), nullptr, 0);
+
+	if (ret != PX4_OK) {
+		PX4_ERR("Failed to set motor type. Error: %d", ret);
+		return ret;
+	}
+
+	const uint8_t set_encoder_polarity[2] = {MOTOR_ENCODER_POLARITY_ADDR, _param_hwndr_emm_encpol.get() ? uint8_t{1} : uint8_t{0}};
+	ret = transfer(set_encoder_polarity, sizeof(set_encoder_polarity), nullptr, 0);
+
+	if (ret != PX4_OK) {
+		PX4_ERR("Failed to set encoder polarity. Error: %d", ret);
+		return ret;
+	}
+
+	return PX4_OK;
+}
+
+void HiwonderEMM::updateParams()
+{
+	const int32_t motor_type_prev = _param_hwndr_emm_mtype.get();
+	const bool encoder_polarity_prev = _param_hwndr_emm_encpol.get();
+
+	ModuleParams::updateParams();
+
+	if (motor_type_prev != _param_hwndr_emm_mtype.get() || encoder_polarity_prev != _param_hwndr_emm_encpol.get()) {
+		write_motor_config();
+	}
+}
+
 bool HiwonderEMM::updateOutputs(float outputs[MAX_ACTUATORS], unsigned num_outputs,
 				unsigned num_control_groups_updated)
 {
-	int8_t speed_values[CHANNEL_COUNT];
+	// The open-loop PWM register takes a duty cycle in [-100, 100] instead of a speed in [-128, 127]
+	const float scale = (operation_mode() == OperationMode::Effort) ? (MOTOR_FIXED_PWM_MAX / OUTPUT_STOP) : 1.f;
+	int8_t speed_values[CHANNEL_COUNT] {};
 
 	for (unsigned i = 0; i < num_outputs && i < CHANNEL_COUNT; i++) {
-		speed_values[i] = static_cast<int8_t>(outputs[i] - 128.0f);
+		speed_values[i] = static_cast<int8_t>((outputs[i] - OUTPUT_STOP) * scale);
 	}
 
 	set_motor_speed(speed_values, CHANNEL_COUNT);
@@ -172,7 +200,7 @@ int HiwonderEMM::read_encoder_counts(int32_t *encoder_counts, const uint8_t coun
 int HiwonderEMM::set_motor_speed(const int8_t *speed_values, const uint8_t count)
 {
 	uint8_t cmd[1 + CHANNEL_COUNT] {};
-	cmd[0] = MOTOR_FIXED_SPEED_ADDR;
+	cmd[0] = (operation_mode() == OperationMode::Effort) ? MOTOR_FIXED_PWM_ADDR : MOTOR_FIXED_SPEED_ADDR;
 
 	for (unsigned int i = 0; i < count && i < CHANNEL_COUNT; i++) {
 		cmd[i + 1] = speed_values[i];
