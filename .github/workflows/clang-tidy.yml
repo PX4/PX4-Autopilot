@@ -88,10 +88,11 @@ jobs:
     # clang but not the clang compiler-rt runtime, so that link fails
     # and the configure reports a misleading "pthreads not found".
     # libclang-rt-18-dev provides libclang_rt.asan and friends.
-    - name: Install clang compiler-rt
+    # clang-tools-18 provides clang-query for run-clang-tidy-pr.py.
+    - name: Install clang compiler-rt and clang-query
       run: |
         apt-get update
-        apt-get install -y --no-install-recommends libclang-rt-18-dev
+        apt-get install -y --no-install-recommends libclang-rt-18-dev clang-tools-18
 
     # Two clang build directories, prepared one after the other so their
     # configures never fetch submodules at the same time:
