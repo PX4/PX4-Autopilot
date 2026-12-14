@@ -60,9 +60,11 @@ bool Mission::routeJoinEnabled() const
 void Mission::trySetRouteJoinOnActivation()
 {
 	// A finished mission holds as without the join, so the planned item must still be valid.
+	// Do not join the route on the ground or during the takeoff ramp (MPC_TKO_RAMP_T, a few seconds), as in
+	// handleTakeoff(): on a moving deck the land detector reports flying right after arming.
 	if (!isMissionValid()
 	    || !_is_current_planned_mission_item_valid
-	    || _land_detected_sub.get().landed
+	    || _land_detected_sub.get().landed || !_navigator->mc_takeoff_completed()
 	    || (_mission.count < 2)) {
 		return;
 	}
