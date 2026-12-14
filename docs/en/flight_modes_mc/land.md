@@ -81,6 +81,7 @@ For example, when landing in Land mode at a location that is higher than home, s
 
 ::: info
 If a source becomes invalid during the descent (for example the distance sensor stops measuring, the landing target is lost, or the vehicle descends below the landing target or landing waypoint altitude), the height above ground falls back to the next source in the list.
+For 1 second after the best source used so far during the landing is lost, the vehicle keeps using the last ground altitude it gave instead of the fallback source.
 Until the end of the landing, a fallback source can only keep or reduce the descent speed, never increase it: the vehicle may be close to the ground while the fallback source gives a larger height.
 Only a source with at least the priority of the best source used so far during the landing can increase it again.
 As a consequence, a landing waypoint above the actual ground (for example a [Return](../flight_modes_mc/return.md) that lands at the current position) makes the vehicle descend at [MPC_LAND_SPEED](#MPC_LAND_SPEED) from that altitude to the ground.

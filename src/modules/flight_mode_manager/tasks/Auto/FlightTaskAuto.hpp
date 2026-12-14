@@ -101,6 +101,7 @@ protected:
 	void _ekfResetHandlerPositionXY(const matrix::Vector2f &delta_xy) override;
 	void _ekfResetHandlerVelocityXY(const matrix::Vector2f &delta_vxy) override;
 	void _ekfResetHandlerPositionZ(float delta_z) override;
+	void _ekfResetHandlerHagl(float delta_hagl) override;
 	void _ekfResetHandlerVelocityZ(float delta_vz) override;
 	void _ekfResetHandlerHeading(float delta_psi) override;
 
@@ -231,6 +232,8 @@ private:
 
 	LandGroundSource _land_best_ground_source{LandGroundSource::kNone}; /**< highest priority source used during the current landing */
 	float _land_fallback_speed_limit{INFINITY}; /**< descent speed limit while a lower priority source than _land_best_ground_source is used */
+	float _land_ground_z{NAN}; /**< local z of the ground last given by _land_best_ground_source */
+	hrt_abstime _land_ground_z_timestamp{0}; /**< when _land_ground_z was last updated */
 
 	void _smoothYaw(); /**< Smoothen the yaw setpoint. */
 	bool _evaluatePositionSetpointTriplet();

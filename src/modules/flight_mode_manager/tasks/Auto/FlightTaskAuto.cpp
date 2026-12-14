@@ -337,10 +337,25 @@ void FlightTaskAuto::_prepareLandSetpoints()
 		_stick_acceleration_xy.resetPosition(Vector2f(_triplet_current));
 		_initial_land_position = Vector3f(_triplet_current(0), _triplet_current(1), NAN);
 		_land_best_ground_source = LandGroundSource::kNone;
+		_land_ground_z = NAN;
 	}
 
 	// Selected after FlightTask::update() so a height above ground reset invalidates the distance sensor in this cycle
-	const LandGroundSource ground_source = _evaluateHeightAboveGround();
+	LandGroundSource ground_source = _evaluateHeightAboveGround();
+
+	// When the best source used during this landing is lost, keep its last ground altitude for kGroundHoldTimeout
+	// before falling back to a lower priority source, which may be far off the actual ground.
+	static constexpr hrt_abstime kGroundHoldTimeout = 1_s;
+
+	if (ground_source <= _land_best_ground_source) {
+		_land_ground_z = _position(2) + _dist_to_ground;
+		_land_ground_z_timestamp = _time_stamp_current;
+
+	} else if (PX4_ISFINITE(_land_ground_z) && PX4_ISFINITE(_position(2))
+		   && (_time_stamp_current - _land_ground_z_timestamp < kGroundHoldTimeout)) {
+		_dist_to_ground = _land_ground_z - _position(2);
+		ground_source = _land_best_ground_source;
+	}
 
 	// Slow down automatic descend close to ground, descend at landing speed if the height above ground is unknown
 	float vertical_speed = _param_mpc_land_speed.get();
@@ -774,6 +789,18 @@ void FlightTaskAuto::_ekfResetHandlerPositionZ(const float delta_z)
 	}
 
 #endif // CONFIG_MODULES_VISION_TARGET_ESTIMATOR
+
+	if (PX4_ISFINITE(_land_ground_z)) {
+		_land_ground_z += delta_z;
+	}
+}
+
+void FlightTaskAuto::_ekfResetHandlerHagl(const float delta_hagl)
+{
+	// only a ground altitude given by the distance sensor follows the height above ground estimate
+	if ((_land_best_ground_source == LandGroundSource::kDistanceSensor) && PX4_ISFINITE(_land_ground_z)) {
+		_land_ground_z += delta_hagl;
+	}
 }
 
 void FlightTaskAuto::_ekfResetHandlerVelocityZ(const float delta_vz)
