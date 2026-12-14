@@ -53,3 +53,4 @@ px4_add_module(
 	)
 
 px4_add_functional_gtest(SRC test_output_gimbal_manager.cpp LINKLIBS drivers__gimbal)
+px4_add_functional_gtest(SRC test_output_angles.cpp LINKLIBS drivers__gimbal)

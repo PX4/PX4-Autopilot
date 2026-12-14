@@ -206,6 +206,23 @@ void OutputBase::_handle_position_update(const ControlData &control_data, bool f
 	_angle_velocity[2] = NAN;
 }
 
+// An axis holds the end of its range until the angle is this far past it, then it turns back
+static constexpr float RANGE_END_HYSTERESIS = math::radians(10.f);
+
+// The equivalent of angle (whole turns apart) closest to last_angle, or the one within
+// [min, max] once that is well past the end of the range
+static float continuous_angle(float angle, float last_angle, float min, float max)
+{
+	const float nearest = matrix::unwrap_pi(last_angle, matrix::wrap_pi(angle));
+	const float middle = (min + max) / 2.f;
+	const float around_middle = middle + matrix::wrap_pi(nearest - middle);
+
+	const bool well_past_the_end = nearest > max + RANGE_END_HYSTERESIS || nearest < min - RANGE_END_HYSTERESIS;
+	const bool within_the_range = around_middle >= min && around_middle <= max;
+
+	return (well_past_the_end && within_the_range) ? around_middle : nearest;
+}
+
 void OutputBase::_calculate_angle_output(const hrt_abstime &t)
 {
 	if (_vehicle_land_detected_sub.updated()) {
@@ -247,13 +264,25 @@ void OutputBase::_calculate_angle_output(const hrt_abstime &t)
 
 	matrix::Eulerf euler_gimbal(_last_valid_setpoint);
 
+	const float min_angle[3] = {
+		math::radians(-_parameters.mnt_range_roll / 2),
+		math::radians(_parameters.mnt_min_pitch),
+		math::radians(-_parameters.mnt_range_yaw / 2)
+	};
+	const float max_angle[3] = {
+		math::radians(_parameters.mnt_range_roll / 2),
+		math::radians(_parameters.mnt_max_pitch),
+		math::radians(_parameters.mnt_range_yaw / 2)
+	};
+
 	for (int i = 0; i < 3; ++i) {
 
 		if (!_axis_actuated[i]) {
 			_angle_outputs[i] = 0.f;
 
 		} else if (PX4_ISFINITE(euler_gimbal(i)) && compensate[i] && PX4_ISFINITE(euler_vehicle(i))) {
-			_angle_outputs[i] = euler_gimbal(i) - euler_vehicle(i);
+			_angle_outputs[i] = continuous_angle(euler_gimbal(i) - euler_vehicle(i),
+							     _angle_outputs_unfiltered[i], min_angle[i], max_angle[i]);
 
 		} else if (PX4_ISFINITE(euler_gimbal(i)) && !compensate[i]) {
 			_angle_outputs[i] = euler_gimbal(i);
@@ -269,17 +298,9 @@ void OutputBase::_calculate_angle_output(const hrt_abstime &t)
 		}
 	}
 
-	// constrain angle outputs to [-range/2, range/2]
-	_angle_outputs[0] = math::constrain(_angle_outputs[0], math::radians(-_parameters.mnt_range_roll / 2),
-					    math::radians(_parameters.mnt_range_roll / 2));
-
-	// constrain angle outputs to [min, max] to allow for asymmetrical angular ranges
-	_angle_outputs[1] = math::constrain(_angle_outputs[1],
-					    math::radians(_parameters.mnt_min_pitch),
-					    math::radians(_parameters.mnt_max_pitch));
-	// constrain angle outputs to [-range/2, range/2]
-	_angle_outputs[2] = math::constrain(_angle_outputs[2], math::radians(-_parameters.mnt_range_yaw / 2),
-					    math::radians(_parameters.mnt_range_yaw / 2));
+	for (int i = 0; i < 3; ++i) {
+		_angle_outputs[i] = math::constrain(_angle_outputs[i], min_angle[i], max_angle[i]);
+	}
 
 	// constrain pitch to [MNT_LND_P_MIN, MNT_LND_P_MAX] if landed
 	if (_landed) {
@@ -291,6 +312,10 @@ void OutputBase::_calculate_angle_output(const hrt_abstime &t)
 	}
 
 	set_last_valid_setpoint(compensate, euler_vehicle);
+
+	for (int i = 0; i < 3; i++) {
+		_angle_outputs_unfiltered[i] = _angle_outputs[i];
+	}
 
 	_angle_outputs_filtered.setParameters(dt, _parameters.mnt_tau);
 	matrix::Vector3f filtered_outputs = _angle_outputs_filtered.update(matrix::Vector3f(_angle_outputs));
