@@ -116,13 +116,6 @@ enum MagFuseType : uint8_t {
 };
 #endif // CONFIG_EKF2_MAGNETOMETER
 
-#if defined(CONFIG_EKF2_TERRAIN)
-enum class TerrainFusionMask : uint8_t {
-	TerrainFuseRangeFinder = (1 << 0),
-	TerrainFuseOpticalFlow = (1 << 1)
-};
-#endif // CONFIG_EKF2_TERRAIN
-
 enum class HeightSensor : uint8_t {
 	BARO  = 0,
 	GNSS  = 1,
