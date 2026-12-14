@@ -58,7 +58,10 @@ public:
 		uORB::SubscriptionCallbackWorkItem(work_item, ORB_ID(rtcm_moving_baseline)),
 		uavcan::Publisher<ardupilot::gnss::MovingBaselineData>(node)
 	{
-		this->setPriority(uavcan::TransferPriority::NumericallyMax);
+		// Above the lowest priority, where bulk streams such as the DroneCAN tunnel sit: at the same priority the
+		// tunnel's lower message ID goes first, and a moving base streaming its receiver output over the tunnel let
+		// its own moving-baseline frames expire in the TX queue
+		this->setPriority(uavcan::TransferPriority::OneHigherThanLowest);
 	}
 
 	void PrintInfo() override
