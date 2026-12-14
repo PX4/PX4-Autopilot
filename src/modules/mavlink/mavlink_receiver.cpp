@@ -681,12 +681,7 @@ MavlinkReceiver::handle_message_command_int(mavlink_message_t *msg)
 	vcmd.param3 = cmd_mavlink.param3;
 	vcmd.param4 = cmd_mavlink.param4;
 
-	if (cmd_mavlink.x == INT32_MAX && cmd_mavlink.y == INT32_MAX) {
-		// INT32_MAX for x and y means to ignore it.
-		vcmd.param5 = (double)NAN;
-		vcmd.param6 = (double)NAN;
-
-	} else if (command_has_location(cmd_mavlink.command)) {
+	if (command_has_location(cmd_mavlink.command)) {
 		const bool local_frame = cmd_mavlink.frame == MAV_FRAME_LOCAL_NED;
 
 		const bool global_frame = cmd_mavlink.frame == MAV_FRAME_GLOBAL
