@@ -39,7 +39,7 @@
 #include <lib/matrix/matrix/math.hpp>
 #include <lib/mathlib/math/filter/AlphaFilter.hpp>
 #include <lib/mathlib/math/filter/LowPassFilter2p.hpp>
-#include <lib/mathlib/math/filter/NotchFilter.hpp>
+#include <lib/mathlib/math/filter/NotchFilterBank.hpp>
 #include <px4_platform_common/log.h>
 #include <px4_platform_common/module_params.h>
 #include <px4_platform_common/px4_config.h>
@@ -79,6 +79,8 @@ public:
 	void Stop();
 
 private:
+	friend class VehicleAngularVelocityTest;
+
 	void Run() override;
 
 	bool CalibrateAndPublish(const hrt_abstime &timestamp_sample, const matrix::Vector3f &angular_velocity_uncalibrated,
@@ -89,7 +91,7 @@ private:
 
 	static float median3(float a, float b, float c) { return math::max(math::min(a, b), math::min(math::max(a, b), c)); }
 
-	inline float FilterAngularVelocity(int axis, float data[], int N = 1);
+	float FilterAngularVelocity(int axis, float data[], int N = 1);
 	inline float FilterAngularAcceleration(int axis, float inverse_dt_s, float data[], int N = 1);
 
 	void DisableDynamicNotchEscRpm();
@@ -152,7 +154,6 @@ private:
 	// static notch filters (IMU_GYRO_NF${i}_*), has to match num_notch_filters in imu_gyro_parameters.yaml
 	static constexpr int NUM_NOTCH_FILTERS = 2;
 
-	math::NotchFilter<float> _notch_filter_velocity[NUM_NOTCH_FILTERS][3] {};
 	float _notch_filter_freq_param[NUM_NOTCH_FILTERS] {};
 	float _notch_filter_bw_param[NUM_NOTCH_FILTERS] {};
 
@@ -168,8 +169,9 @@ private:
 	// ESC RPM
 	static constexpr int MAX_NUM_ESCS = sizeof(esc_status_s::esc) / sizeof(esc_status_s::esc[0]);
 
-	using NotchFilterHarmonic = math::NotchFilter<float>[3][MAX_NUM_ESCS];
-	NotchFilterHarmonic *_dynamic_notch_filter_esc_rpm{nullptr};
+	// One bank per configured harmonic, with one stage per ESC.
+	using EscNotchGroup = math::NotchFilterBank<MAX_NUM_ESCS, 3>;
+	EscNotchGroup *_dynamic_notch_filter_esc_rpm{nullptr};
 
 	int _esc_rpm_harmonics{0};
 	px4::Bitset<MAX_NUM_ESCS> _esc_available{};
@@ -183,13 +185,17 @@ private:
 	static constexpr int MAX_NUM_FFT_PEAKS = sizeof(sensor_gyro_fft_s::peak_frequencies_x)
 			/ sizeof(sensor_gyro_fft_s::peak_frequencies_x[0]);
 
-	math::NotchFilter<float> _dynamic_notch_filter_fft[3][MAX_NUM_FFT_PEAKS] {};
-
 	perf_counter_t _dynamic_notch_filter_fft_disable_perf{nullptr};
 	perf_counter_t _dynamic_notch_filter_fft_update_perf{nullptr};
 
 	bool _dynamic_notch_fft_available{false};
+#else
+	static constexpr int MAX_NUM_FFT_PEAKS = 0;
 #endif // !CONSTRAINED_FLASH
+
+	// FFT peaks in descending order, followed by the static notches.
+	static constexpr int NUM_NOTCH_STAGES = MAX_NUM_FFT_PEAKS + NUM_NOTCH_FILTERS;
+	math::NotchFilterBank<NUM_NOTCH_STAGES> _notch_filter_velocity[3] {};
 
 	// angular acceleration filter
 	AlphaFilter<float> _lp_filter_acceleration[3] {};
