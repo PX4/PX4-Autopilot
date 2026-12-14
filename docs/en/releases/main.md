@@ -277,7 +277,7 @@ Please continue reading for [upgrade instructions](#upgrade-guide).
   If PX4 cannot plan a route on a supported multicopter, it denies a switch to Return and a failsafe that would start Return lands instead.
   A Return already flying holds until it can plan again.
   By default arming requires a supported vehicle, firmware with the cache and a usable route.
-  Set [COM_ARM_RTL_REQ](../advanced_config/parameter_reference.md#COM_ARM_RTL_REQ) to `0` to only warn.
+  Set [COM_ARM_RTL_REQ](../advanced_config/parameter_reference.md#COM_ARM_RTL_REQ) to `0` to only warn when arming.
   When the vehicle or firmware lacks support, an activated Return uses the `RTL_TYPE=0` destination rules.
   See [Route-Following Return](../flight_modes/return.md#rtl_type_7).
 

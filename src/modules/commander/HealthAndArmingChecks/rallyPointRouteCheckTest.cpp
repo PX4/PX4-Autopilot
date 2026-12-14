@@ -132,18 +132,19 @@ public:
 
 // WHY: with RTL_TYPE 7 a Return without a route holds. A switch to Return then is denied and a failsafe lands instead,
 // while a Return that already runs keeps holding. Arming without a route is denied unless COM_ARM_RTL_REQ is 0, as
-// with RTL_TYPE 5 without a rally point. On unsupported configurations the same parameter gates arming while
-// direct Return stays available in flight.
-// WHAT: the check for each vehicle and route status, in and out of Return, with COM_ARM_RTL_REQ 1 and 0.
+// with RTL_TYPE 5 without a rally point; once armed, a missing route is an error either way. On unsupported
+// configurations the same parameter gates arming while direct Return stays available in flight.
+// WHAT: the check for each vehicle and route status, in and out of Return, armed and disarmed, with COM_ARM_RTL_REQ 1 and 0.
 TEST_P(RallyPointRouteCheckTest, ReturnNeedsARouteWithType7)
 {
 	const RouteCheckCase &c = GetParam();
 
 	runCheck(c);
 
-	// An error where arming is denied, else a warning.
-	EXPECT_EQ(_error, c.arming_denied);
-	EXPECT_EQ(_warning, (c.route_reported && !c.arming_denied) || c.unavailable_warning);
+	// An error where arming is denied or a missing route is reported while armed, else a warning.
+	const bool error = c.arming_denied || (c.route_reported && c.armed);
+	EXPECT_EQ(_error, error);
+	EXPECT_EQ(_warning, (c.route_reported && !error) || c.unavailable_warning);
 	EXPECT_EQ(_return_can_arm, !c.route_reported && !c.arming_denied);
 	EXPECT_EQ(_position_can_arm, !c.arming_denied);
 	EXPECT_EQ(_return_can_run, !c.return_denied);
@@ -159,6 +160,7 @@ static const RouteCheckCase kRouteCheckCases[] = {
 	RouteCheckCase{"WithRoute", kMulticopter, false, RouteStatus::Fresh, kPosition, kPosition, 1, false, false, false, false},
 	RouteCheckCase{"WithoutRoute", kMulticopter, false, RouteStatus::NoRoute, kPosition, kPosition, 1, true, true, true, false},
 	RouteCheckCase{"WithoutRouteWarnOnly", kMulticopter, false, RouteStatus::NoRoute, kPosition, kPosition, 0, true, false, true, false},
+	RouteCheckCase{"DisarmedWithoutRouteWarnOnly", kMulticopter, false, RouteStatus::NoRoute, kPosition, kPosition, 0, true, false, true, false, false},
 	RouteCheckCase{"WithOldRouteStatus", kMulticopter, false, RouteStatus::Stale, kPosition, kPosition, 1, true, true, true, false},
 	RouteCheckCase{"WithOldRouteStatusWarnOnly", kMulticopter, false, RouteStatus::Stale, kPosition, kPosition, 0, true, false, true, false},
 	RouteCheckCase{"InReturn", kMulticopter, false, RouteStatus::NoRoute, kReturnMode, kReturnMode, 1, false, false, false, false},

@@ -55,7 +55,9 @@ void RallyPointChecks::checkRouteReturn(const Context &context, Report &reporter
 	}
 
 	const NavModes return_mode = static_cast<NavModes>(1u << vehicle_status_s::NAVIGATION_STATE_AUTO_RTL);
-	const bool warn_only = !_param_com_arm_rtl_req.get();
+	const bool deny_arming = _param_com_arm_rtl_req.get();
+	// COM_ARM_RTL_REQ only decides arming: once armed, a missing route is an error either way.
+	const bool warn_only = !deny_arming && !context.isArmed();
 
 	// Reported in every mode, as ground stations show only the checks of the selected mode. Arming fails in every
 	// mode, or only in Return with COM_ARM_RTL_REQ 0.
@@ -69,10 +71,10 @@ void RallyPointChecks::checkRouteReturn(const Context &context, Report &reporter
 	 *
 	 * <profile name="dev">
 	 * This check is active when RTL_TYPE is set to 7 (mission route) on a multicopter.
-	 * <param>COM_ARM_RTL_REQ</param> sets whether it denies arming or only warns.
+	 * <param>COM_ARM_RTL_REQ</param> sets whether it denies arming or only warns; in flight it is an error either way.
 	 * </profile>
 	 */
-	reporter.armingCheckFailure(NavModesMessageFail{NavModes::All, warn_only ? return_mode : NavModes::All},
+	reporter.armingCheckFailure(NavModesMessageFail{NavModes::All, deny_arming ? NavModes::All : return_mode},
 				    health_component_t::system, events::ID("check_rtl_route_unavailable"),
 				    warn_only ? events::Log::Warning : events::Log::Error, "No mission route for Return");
 
