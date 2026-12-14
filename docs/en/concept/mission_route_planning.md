@@ -99,8 +99,8 @@ Without a usable rally point it follows the route to the mission landing, or bac
 
 - The route sets the altitude: the vehicle does not climb to `RTL_RETURN_ALT`.
 - The legs to and from the route are only checked against the geofence, not against obstacles.
-- Without a plan, a switch to Return is denied and a failsafe that would return lands instead.
-  A Return that loses its plan holds, so configure a [battery failsafe](../config/safety.md#battery-level-failsafe) that lands.
+- Without a plan, a switch to Return is denied and a failsafe with the Return action switches to Hold mode instead.
+  A Return that loses its plan holds too, so configure a [battery failsafe](../config/safety.md#battery-level-failsafe) that lands.
 
 #### Messages {#return-messages}
 
@@ -325,7 +325,7 @@ Return has no plan when:
 Without a plan:
 
 - Before Return starts, the preflight checks show `No mission route for Return` when Navigator reports no plan or its last report is at least five seconds old.
-  A switch to Return is denied, and a failsafe that would return lands instead.
+  A switch to Return is denied, and a failsafe with the Return action switches to Hold mode instead.
   By default arming is denied in every mode.
   Setting [COM_ARM_RTL_REQ](../advanced_config/parameter_reference.md#COM_ARM_RTL_REQ) to `0` allows arming in another mode.
 - A Return that is already flying brakes and holds where the vehicle stops, at its altitude.

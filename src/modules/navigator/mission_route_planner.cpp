@@ -449,7 +449,7 @@ bool checkHomeLeg(const PathChecker &path_checker, ProjectionReferenceBatch &bat
 	batch.count = 1;
 	batch.safe_point_arrival_height_m = route_start.alt - home.alt;
 	reference.position = home;
-	reference.source_index = 0; // Any index: only the vehicle has none.
+	reference.source_index = 0; // Not a rally point: 0 only tells pruneCandidates() this is not the vehicle.
 	reference.candidate_buffer.candidates[0].projection = route_start;
 	reference.candidate_buffer.count = 1;
 

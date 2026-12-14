@@ -45,6 +45,11 @@ void RallyPointChecks::checkAndReport(const Context &context, Report &reporter)
 		return;
 	}
 
+	// A Return replaced by an external mode has that mode's requirements and destination
+	if (reporter.replacedByExternalMode(vehicle_status_s::NAVIGATION_STATE_AUTO_RTL)) {
+		return;
+	}
+
 	// RTL_TYPE 7, the Return along the mission route
 	if (rtl_type == 7) {
 #if CONFIG_NAVIGATOR_FULL_MISSION_CACHE_SIZE > 0
@@ -83,11 +88,6 @@ void RallyPointChecks::checkAndReport(const Context &context, Report &reporter)
 
 	// RTL_TYPE 5, the Return to rally points only
 	if (rtl_type == 5) {
-		// A Return replaced by an external mode has that mode's requirements and destination
-		if (reporter.replacedByExternalMode(vehicle_status_s::NAVIGATION_STATE_AUTO_RTL)) {
-			return;
-		}
-
 		const NavModes return_mode = static_cast<NavModes>(1u << vehicle_status_s::NAVIGATION_STATE_AUTO_RTL);
 
 		// This return type never flies to Home

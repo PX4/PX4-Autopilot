@@ -250,7 +250,7 @@ It flies at the default cruise speed ([MPC_XY_CRUISE](../advanced_config/paramet
   By default this denies arming in every mode.
   Set `COM_ARM_RTL_REQ` to `0` to allow arming in another mode despite the missing plan.
   With either setting, Commander denies a switch to Return while Navigator's latest [route status](../concept/mission_route_planning.md#route-following-no-route) is missing, stale or reports no plan.
-  A failsafe that would start Return, such as RC or data link loss, lands instead.
+  A failsafe with the Return action, such as RC or data link loss, switches to Hold mode instead.
 - A Return already in flight that can no longer plan holds where the vehicle stops, then goes on once it can plan again.
   It reports `Return: no mission route, holding` if it still cannot plan two seconds later.
   It does not land on its own there: configure a [battery failsafe](../config/safety.md#battery-level-failsafe) that lands.

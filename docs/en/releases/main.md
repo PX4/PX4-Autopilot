@@ -274,7 +274,7 @@ Please continue reading for [upgrade instructions](#upgrade-guide).
   See [Smart Mission Rejoin](../flight_modes_mc/mission.md#smart-mission-rejoin).
 - Added `RTL_TYPE=7` for multicopters with the mission route cache.
   Return follows the uploaded route to the rally point with the shortest flight, or, without a usable rally point, to the mission landing or back to Home.
-  If PX4 cannot plan a route on a supported multicopter, it denies a switch to Return and a failsafe that would start Return lands instead.
+  If PX4 cannot plan a route on a supported multicopter, it denies a switch to Return and a failsafe with the Return action switches to Hold mode instead.
   A Return already flying holds until it can plan again.
   By default arming requires a supported vehicle, firmware with the cache and a usable route.
   Set [COM_ARM_RTL_REQ](../advanced_config/parameter_reference.md#COM_ARM_RTL_REQ) to `0` to only warn when arming.

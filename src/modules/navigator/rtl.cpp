@@ -279,6 +279,7 @@ RTL::ReturnSelection RTL::selectReturn()
 		}
 
 #endif // CONFIG_NAVIGATOR_FULL_MISSION_CACHE_SIZE
+		// Without route following, use the default RTL_TYPE 0, as the docs and the "RTL_TYPE 7 unavailable" check say.
 		selectClosest(RTL_TYPE_CLOSEST_HOME_OR_SAFE_POINT, selection);
 		break;
 

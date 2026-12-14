@@ -65,7 +65,7 @@ void RallyPointChecks::checkRouteReturn(const Context &context, Report &reporter
 	 * @description
 	 * Return cannot follow the mission route from here, the vehicle has no position or Home yet, or the mission,
 	 * rally points or fence are still loading.
-	 * A switch to Return is denied, and a failsafe that would return lands instead.
+	 * A switch to Return is denied, and a failsafe with the Return action switches to Hold instead.
 	 * Upload a mission the vehicle can join, with a rally point, landing or Home it can reach along it,
 	 * or change <param>RTL_TYPE</param>.
 	 *
@@ -85,12 +85,6 @@ void RallyPointChecks::checkRouteReturn(const Context &context, Report &reporter
 		} else {
 			mavlink_log_critical(reporter.mavlink_log_pub(), "Preflight Fail: No mission route for Return\t");
 		}
-	}
-
-	// Return is the user's mode, but a failsafe flies another mode, e.g. a geofence Hold. Only report: blocking
-	// Return would make Commander's mode fallback land the vehicle instead of holding.
-	if (context.isArmed() && context.status().nav_state_user_intention == vehicle_status_s::NAVIGATION_STATE_AUTO_RTL) {
-		return;
 	}
 
 	// ModeChecks and the failsafe both use this requirement to rule out Return.
