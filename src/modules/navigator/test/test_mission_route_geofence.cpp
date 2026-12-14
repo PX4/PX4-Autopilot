@@ -460,6 +460,30 @@ TEST_F(MissionRouteGeofenceTest, BlockedClosestLegDoesNotHideClearSafePointBranc
 	}
 }
 
+// Both the vehicle and the safe point lie on the disabled diagonal through the fence.
+// Counting it as the closest leg would exclude the clear legs 50 m away from both search windows.
+TEST_F(MissionRouteGeofenceTest, DisabledJumpDoesNotHideClearBranchInOrBranchOff)
+{
+	ASSERT_TRUE(loadFence(circle(false, {100.f, 100.f}, 10.f)));
+	const auto provider = makeRouteProvider({routeItem(0.f, 0.f), routeItem(0.f, 200.f), routeItem(200.f, 200.f),
+						makeDoJump(0, 0)}, {safePointItem(50.f, 50.f)});
+	const GeofencePathChecker checker{_fence};
+	MissionRoutePlanner planner{provider, &checker};
+	const auto request = rtlRequest(routePosition(150.f, 150.f), 2);
+
+	mission_route::MissionResumePlan join{};
+	ASSERT_EQ(planner.planMissionResumeJoin(request, join), mission_route::FailureReason::kNone);
+	EXPECT_TRUE(join.active_jump_anchor.empty());
+	EXPECT_EQ(join.first_mission_item_index, 2);
+
+	mission_route::RtlRoutePlan plan{};
+	ASSERT_EQ(planner.planRtlRoute(request, plan), mission_route::FailureReason::kNone);
+	EXPECT_TRUE(plan.active_jump_anchor.empty());
+	EXPECT_EQ(plan.first_mission_item_index, 1);
+	EXPECT_EQ(plan.branch_off_mission_item_index, 0);
+	EXPECT_EQ(plan.safe_point_index, 0);
+}
+
 // After a GoTo, the vehicle's closest leg is C-D behind the box. It must not narrow the window and hide leg A-B,
 // clear 150 m away: smart rejoin and Return both had no route.
 TEST_F(MissionRouteGeofenceTest, BlockedClosestLegDoesNotHideClearBranchIn)

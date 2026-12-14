@@ -247,7 +247,8 @@ FailureReason scanNextCursorItem(const Provider &provider, float home_altitude_a
 			return FailureReason::kNone;
 		}
 
-		if (item.mission_item->nav_cmd == NAV_CMD_DO_JUMP) {
+		// Match mission feasibility. A disabled jump has no leg, but a spent jump may still be in flight.
+		if (item.mission_item->nav_cmd == NAV_CMD_DO_JUMP && item.mission_item->do_jump_repeat_count > 0) {
 			item.type = CursorItemType::kJump;
 			return FailureReason::kNone;
 		}

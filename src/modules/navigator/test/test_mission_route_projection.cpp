@@ -1062,8 +1062,7 @@ TEST_F(RouteSegmentCursorTest, IgnoresInvalidAndUnreadableItemsAfterLand)
 }
 
 // A jump with no position at or after its target, here back to a camera command after the last waypoint, adds no
-// edge, and the walk goes on to a later loop. Every walk used to fail with kInternalError. Upload accepts such a jump
-// without repeats.
+// edge, and the walk goes on to a later loop. Every walk used to fail with kInternalError.
 TEST_F(RouteSegmentCursorTest, SkipsJumpWithoutPositionAfterTarget)
 {
 	mission_item_s camera{};
@@ -1075,7 +1074,7 @@ TEST_F(RouteSegmentCursorTest, SkipsJumpWithoutPositionAfterTarget)
 			makePositionItemFromOffset(kBaseLat, kBaseLon, 0.f, 0.f, kAlt),
 			makePositionItemFromOffset(kBaseLat, kBaseLon, 100.f, 0.f, kAlt),
 			camera,
-			makeDoJump(2, 0, 0),
+			makeDoJump(2, 1),
 		};
 
 		if (loop_after) {

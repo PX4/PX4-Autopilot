@@ -105,6 +105,7 @@ Example: the mission has waypoint 6, a gripper release 7 and waypoint 8.
 
 ### DO_JUMP Loops {#do-jump-loops}
 
+A `DO_JUMP` configured with zero repeats adds no leg to the route.
 The vehicle can branch in on the jump edge of the loop it is flying: the leg from the waypoint before the `DO_JUMP` back to the jump target.
 Mission counts a repeat when it takes the jump, and the rejoin keeps that count:
 
