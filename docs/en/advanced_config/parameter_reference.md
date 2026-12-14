@@ -28636,7 +28636,7 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 
 Require a Return destination to arm.
 
-Only used when RTL_TYPE is 5 (rally points only), where Return has no destination without a rally point. Set to 0 to only warn.
+Only used when RTL_TYPE is 5 (rally points only), where Return has no destination without a rally point. Set to 0 to only warn when arming.
 
 
 **Values:**
