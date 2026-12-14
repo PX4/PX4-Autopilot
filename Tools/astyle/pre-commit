@@ -46,8 +46,11 @@ then
 	exit 1
 fi
 
+# Vendored code stays byte-identical to upstream; src/lib/cmsis_dsp/vendor.py verifies it.
+VENDORED=(':!src/lib/cmsis_dsp/CMSIS_6' ':!src/lib/cmsis_dsp/CMSIS-DSP')
+
 # If there are whitespace errors, print the offending file names and fail.
-git diff-index --check --cached $against --
+git diff-index --check --cached $against -- "${VENDORED[@]}"
 if [ $? -ne 0 ]; then
 	echo "Pre-commit style error: Whitespace issues"
 	exit 1
@@ -61,7 +64,7 @@ trap 'rm -rf "$STAGED_DIR"' EXIT
 git diff --cached --name-only --diff-filter=ACM -z | git checkout-index --stdin -z --prefix="$STAGED_DIR/"
 
 # Check for missing or duplicate newlines at the end of changed text files
-git diff --cached --name-only --diff-filter=ACM -z -- ':!docs/*' | xargs -0 -r git grep --cached -Il -z '' -- |
+git diff --cached --name-only --diff-filter=ACM -z -- ':!docs/*' "${VENDORED[@]}" | xargs -0 -r git grep --cached -Il -z '' -- |
 	(cd "$STAGED_DIR" && xargs -0 -r "$REPO/Tools/astyle/check_newlines.py")
 if [ $? -ne 0 ]
 then
