@@ -808,6 +808,9 @@ FixedWingModeManager::control_auto_position(const float control_interval, const 
 		};
 
 		_longitudinal_ctrl_sp_pub.publish(fw_longitudinal_control_sp);
+
+		// no throttle on the ground
+		_ctrl_configuration_handler.setThrottleMax(_landed ? 0.0f : NAN);
 		return;
 	}
 
