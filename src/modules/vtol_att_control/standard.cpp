@@ -112,7 +112,7 @@ void Standard::update_transition_state()
 	// in any other case the fixed wing attitude controller publishes attitude setpoint from manual stick input.
 	if (_v_control_mode->flag_control_climb_rate_enabled) {
 		// we need the incoming (virtual) attitude setpoints (both mc and fw) to be recent, otherwise return (means the previous setpoint stays active)
-		if (_mc_virtual_att_sp->timestamp < (now - 1_s) || _fw_virtual_att_sp->timestamp < (now - 1_s)) {
+		if (_mc_virtual_att_sp->timestamp + 1_s < now || _fw_virtual_att_sp->timestamp + 1_s < now) {
 			return;
 		}
 
@@ -120,7 +120,7 @@ void Standard::update_transition_state()
 
 	} else {
 		// we need a recent incoming (fw virtual) attitude setpoint, otherwise return (means the previous setpoint stays active)
-		if (_fw_virtual_att_sp->timestamp < (now - 1_s)) {
+		if (_fw_virtual_att_sp->timestamp + 1_s < now) {
 			return;
 		}
 

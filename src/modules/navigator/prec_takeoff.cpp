@@ -84,7 +84,7 @@ bool PrecTakeoff::update_setpoint(const vehicle_local_position_s &local_pos, pos
 		return false;
 	}
 
-	const bool target_fresh = target_pose.timestamp <= now && now - target_pose.timestamp < kTargetTimeoutUs;
+	const bool target_fresh = target_pose.timestamp <= now && now < target_pose.timestamp + kTargetTimeoutUs;
 	const bool target_valid = target_pose.abs_pos_valid && PX4_ISFINITE(target_pose.x_abs)
 				  && PX4_ISFINITE(target_pose.y_abs);
 	const bool target_uses_current_origin = local_pos.ref_timestamp > 0

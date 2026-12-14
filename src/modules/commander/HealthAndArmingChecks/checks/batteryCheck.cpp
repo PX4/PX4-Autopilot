@@ -364,7 +364,7 @@ void BatteryChecks::rtlEstimateCheck(const Context &context, Report &reporter, f
 	const float hysteresis_factor = reporter.failsafeFlags().battery_low_remaining_time ? 1.1f : 1.0f;
 
 	reporter.failsafeFlags().battery_low_remaining_time = _rtl_time_estimate_sub.copy(&rtl_time_estimate)
-			&& (hrt_absolute_time() - rtl_time_estimate.timestamp) < 3_s
+			&& hrt_absolute_time() < rtl_time_estimate.timestamp + 3_s
 			&& rtl_time_estimate.valid
 			&& context.isArmed()
 			&& PX4_ISFINITE(worst_battery_time_s)

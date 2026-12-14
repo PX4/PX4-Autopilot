@@ -371,7 +371,7 @@ void FwAutotuneAttitudeControl::updateStateMachine(hrt_abstime now)
 	case state::roll:
 
 		if ((_sys_id.getFitness() < converged_thr)
-		    && ((now - _state_start_time) > 5_s)) {
+		    && (now > _state_start_time + 5_s)) {
 			copyGains(0);
 
 			// wait for the drone to stabilize
@@ -382,7 +382,7 @@ void FwAutotuneAttitudeControl::updateStateMachine(hrt_abstime now)
 		break;
 
 	case state::roll_pause:
-		if ((now - _state_start_time) > 2_s) {
+		if (now > _state_start_time + 2_s) {
 			_state = state::pitch_amp_detection;
 			_amplitude_detection_state = amplitudeDetectionState::init;
 			_state_start_time = now;
@@ -422,7 +422,7 @@ void FwAutotuneAttitudeControl::updateStateMachine(hrt_abstime now)
 	case state::pitch:
 
 		if ((_sys_id.getFitness() < converged_thr)
-		    && ((now - _state_start_time) > 5_s)) {
+		    && (now > _state_start_time + 5_s)) {
 			copyGains(1);
 			_state = state::pitch_pause;
 			_state_start_time = now;
@@ -431,7 +431,7 @@ void FwAutotuneAttitudeControl::updateStateMachine(hrt_abstime now)
 		break;
 
 	case state::pitch_pause:
-		if ((now - _state_start_time) > 2_s) {
+		if (now > _state_start_time + 2_s) {
 			_state = state::yaw_amp_detection;
 			_amplitude_detection_state = amplitudeDetectionState::init;
 			_state_start_time = now;
@@ -469,7 +469,7 @@ void FwAutotuneAttitudeControl::updateStateMachine(hrt_abstime now)
 
 	case state::yaw:
 		if ((_sys_id.getFitness() < converged_thr)
-		    && ((now - _state_start_time) > 5_s)) {
+		    && (now > _state_start_time + 5_s)) {
 			copyGains(2);
 			_state = state::yaw_pause;
 			_state_start_time = now;
@@ -519,12 +519,12 @@ void FwAutotuneAttitudeControl::updateStateMachine(hrt_abstime now)
 		break;
 
 	case state::test:
-		if ((now - _state_start_time) > 4_s) {
+		if (now > _state_start_time + 4_s) {
 			_state = state::complete;
 			_state_start_time = now;
 
-		} else if ((now - _state_start_time) < 4_s
-			   && (now - _state_start_time) > 1_s
+		} else if (now < _state_start_time + 4_s
+			   && now > _state_start_time + 1_s
 			   && _control_power.longerThan(0.1f)) {
 			_state = state::fail;
 			revertParamGains();
@@ -540,7 +540,7 @@ void FwAutotuneAttitudeControl::updateStateMachine(hrt_abstime now)
 
 		// Wait a bit in that state to make sure
 		// the other components are aware of the final result
-		if ((now - _state_start_time) > 2_s) {
+		if (now > _state_start_time + 2_s) {
 
 			// Don't reset until aux switch is back to disabled
 			if (_param_fw_at_man_aux.get() && _aux_switch_en) {
@@ -560,7 +560,7 @@ void FwAutotuneAttitudeControl::updateStateMachine(hrt_abstime now)
 	// the identification sequence is aborted and the FSM moves on to the next axis
 	if (_state != state::wait_for_disarm && _state != state::idle && _state != state::fail && _state != state::complete) {
 
-		const bool timeout = (now - _state_start_time) > 30_s;
+		const bool timeout = now > _state_start_time + 30_s;
 		const bool mode_changed = (_start_flight_mode != _nav_state);
 		const bool aux_switched_off = (_param_fw_at_man_aux.get() && !_aux_switch_en);
 

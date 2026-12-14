@@ -225,7 +225,7 @@ AirspeedValidator::check_airspeed_innovation(uint64_t time_now, float estimator_
 	}
 
 	// reset states if check is disabled, we are not flying or wind estimator was just initialized/reset
-	if (!_innovation_check_enabled || !_in_fixed_wing_flight || (time_now - _time_wind_estimator_initialized) < 5_s) {
+	if (!_innovation_check_enabled || !_in_fixed_wing_flight || time_now < _time_wind_estimator_initialized + 5_s) {
 		_innovations_check_failed = false;
 		_aspd_innov_integ_state = 0.f;
 
@@ -337,7 +337,7 @@ AirspeedValidator::check_first_principle(const uint64_t timestamp, const float t
 		_first_principle_check_failed = false;
 	}
 
-	if (timestamp - _time_last_first_principle_check_passing > _aspd_fp_t_window * 1_s) {
+	if (timestamp > _time_last_first_principle_check_passing + static_cast<hrt_abstime>(_aspd_fp_t_window * 1_s)) {
 		// only update the test_failed flag once the timeout since first principle check failing is over
 		_first_principle_check_failed = check_failing;
 	}
@@ -364,14 +364,14 @@ AirspeedValidator::update_airspeed_valid_status(const uint64_t timestamp)
 
 		// Because the innovation and load factor checks are subject to short duration false positives
 		// a timeout period is applied.
-		const bool single_check_fail_timeout = (timestamp - _time_checks_passed) > _checks_fail_delay * 1_s;
+		const bool single_check_fail_timeout = timestamp > _time_checks_passed + static_cast<hrt_abstime>(_checks_fail_delay * 1_s);
 
 		if (both_checks_failed || single_check_fail_timeout || _data_stuck_test_failed) {
 
 			_airspeed_valid = false;
 		}
 
-	} else if (_checks_clear_delay > 0.f && (timestamp - _time_checks_failed) > _checks_clear_delay * 1_s) {
+	} else if (_checks_clear_delay > 0.f && timestamp > _time_checks_failed + static_cast<hrt_abstime>(_checks_clear_delay * 1_s)) {
 		// re-enabling is only possible if the clear delay is positive
 		_airspeed_valid = true;
 	}

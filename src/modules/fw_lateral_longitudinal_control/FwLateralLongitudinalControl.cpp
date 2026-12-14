@@ -663,7 +663,7 @@ void FwLateralLongitudinalControl::updateWind(hrt_abstime now) {
 
 	} else {
 		// invalidate wind estimate usage (and correspondingly NPFG, if enabled) after subscription timeout
-		_wind_valid = _wind_valid && (now - _time_wind_last_received) < WIND_EST_TIMEOUT;
+		_wind_valid = _wind_valid && now < _time_wind_last_received + WIND_EST_TIMEOUT;
 	}
 
 	if (!_wind_valid) {
@@ -837,7 +837,7 @@ float FwLateralLongitudinalControl::getCorrectedLateralAccelSetpoint(float later
 	// Warn the user when the scale is less than 90% for at least 2 seconds (disable in transition)
 
 	// If the npfg was not running before, reset the user warning variables.
-	if ((now - _time_of_last_npfg_call) > ROLL_WARNING_TIMEOUT) {
+	if (now > _time_of_last_npfg_call + ROLL_WARNING_TIMEOUT) {
 		_need_report_npfg_uncertain_condition = true;
 		_time_of_first_reduced_roll = 0U;
 	}
@@ -852,7 +852,7 @@ float FwLateralLongitudinalControl::getCorrectedLateralAccelSetpoint(float later
 			_time_of_first_reduced_roll = now;
 		}
 
-		if ((now - _time_of_first_reduced_roll) > ROLL_WARNING_TIMEOUT) {
+		if (now > _time_of_first_reduced_roll + ROLL_WARNING_TIMEOUT) {
 			_need_report_npfg_uncertain_condition = false;
 			events::send(events::ID("npfg_roll_command_uncertain"), events::Log::Warning,
 				     "Roll command reduced due to uncertain velocity/wind estimates!");

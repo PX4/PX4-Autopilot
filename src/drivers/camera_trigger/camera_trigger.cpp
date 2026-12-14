@@ -371,7 +371,8 @@ CameraTrigger::update_distance()
 
 		hrt_abstime now = hrt_absolute_time();
 
-		if (!_CAMPOS_updated_roll_angle && _CAMPOS_num_poses > 0 && (now - _last_trigger_timestamp > _min_interval * 1000)) {
+		if (!_CAMPOS_updated_roll_angle && _CAMPOS_num_poses > 0
+		    && (now > _last_trigger_timestamp + static_cast<hrt_abstime>(_min_interval * 1000))) {
 			adjust_roll();
 			_CAMPOS_updated_roll_angle = true;
 		}
@@ -529,7 +530,7 @@ CameraTrigger::Run()
 			need_ack = true;
 			hrt_abstime now = hrt_absolute_time();
 
-			if (now - _last_trigger_timestamp < _min_interval * 1000) {
+			if (now < _last_trigger_timestamp + static_cast<hrt_abstime>(_min_interval * 1000)) {
 				// triggering too fast, abort
 				cmd_result = vehicle_command_ack_s::VEHICLE_CMD_RESULT_TEMPORARILY_REJECTED;
 
@@ -813,7 +814,7 @@ CameraTrigger::engage(void *arg)
 
 	hrt_abstime now = hrt_absolute_time();
 
-	if ((trig->_last_trigger_timestamp > 0) && (now - trig->_last_trigger_timestamp < trig->_min_interval * 1000)) {
+	if ((trig->_last_trigger_timestamp > 0) && (now < trig->_last_trigger_timestamp + static_cast<hrt_abstime>(trig->_min_interval * 1000))) {
 		return;
 	}
 

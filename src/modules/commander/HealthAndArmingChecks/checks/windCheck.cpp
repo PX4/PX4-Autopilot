@@ -47,7 +47,7 @@ void WindChecks::checkAndReport(const Context &context, Report &reporter)
 		const matrix::Vector2f wind(wind_estimate.windspeed_north, wind_estimate.windspeed_east);
 
 		// publish a warning if it's the first since in air or 60s have passed since the last warning
-		const bool warning_timeout_passed = _last_wind_warning == 0 || now - _last_wind_warning > 60_s;
+		const bool warning_timeout_passed = _last_wind_warning == 0 || now > _last_wind_warning + 60_s;
 		const bool wind_limit_exceeded = _param_com_wind_max.get() > FLT_EPSILON && wind.longerThan(_param_com_wind_max.get());
 		reporter.failsafeFlags().wind_limit_exceeded = false; // reset, will be set below if needed
 

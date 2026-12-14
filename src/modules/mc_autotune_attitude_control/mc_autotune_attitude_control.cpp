@@ -313,7 +313,7 @@ void McAutotuneAttitudeControl::updateStateMachine(hrt_abstime now)
 
 	case state::roll:
 		if (areAllSmallerThan(_sys_id.getVariances(), converged_thr)
-		    && ((now - _state_start_time) > 5_s)) {
+		    && (now > _state_start_time + 5_s)) {
 			copyGains(0);
 
 			// wait for the drone to stabilize
@@ -324,7 +324,7 @@ void McAutotuneAttitudeControl::updateStateMachine(hrt_abstime now)
 		break;
 
 	case state::roll_pause:
-		if ((now - _state_start_time) > 2_s) {
+		if (now > _state_start_time + 2_s) {
 			_state = state::pitch;
 			_state_start_time = now;
 			_sys_id.reset();
@@ -340,7 +340,7 @@ void McAutotuneAttitudeControl::updateStateMachine(hrt_abstime now)
 
 	case state::pitch:
 		if (areAllSmallerThan(_sys_id.getVariances(), converged_thr)
-		    && ((now - _state_start_time) > 5_s)) {
+		    && (now > _state_start_time + 5_s)) {
 			copyGains(1);
 			_state = state::pitch_pause;
 			_state_start_time = now;
@@ -349,7 +349,7 @@ void McAutotuneAttitudeControl::updateStateMachine(hrt_abstime now)
 		break;
 
 	case state::pitch_pause:
-		if ((now - _state_start_time) > 2_s) {
+		if (now > _state_start_time + 2_s) {
 			_state = state::yaw;
 			_state_start_time = now;
 			_sys_id.reset();
@@ -365,7 +365,7 @@ void McAutotuneAttitudeControl::updateStateMachine(hrt_abstime now)
 
 	case state::yaw:
 		if (areAllSmallerThan(_sys_id.getVariances(), converged_thr)
-		    && ((now - _state_start_time) > 5_s)) {
+		    && (now > _state_start_time + 5_s)) {
 			copyGains(2);
 			_state = state::yaw_pause;
 			_state_start_time = now;
@@ -374,7 +374,7 @@ void McAutotuneAttitudeControl::updateStateMachine(hrt_abstime now)
 		break;
 
 	case state::yaw_pause:
-		if ((now - _state_start_time) > 2_s) {
+		if (now > _state_start_time + 2_s) {
 			_state = state::verification;
 			_state_start_time = now;
 			_sys_id.reset();
@@ -420,12 +420,12 @@ void McAutotuneAttitudeControl::updateStateMachine(hrt_abstime now)
 		break;
 
 	case state::test:
-		if ((now - _state_start_time) > 4_s) {
+		if (now > _state_start_time + 4_s) {
 			_state = state::complete;
 			_state_start_time = now;
 
-		} else if ((now - _state_start_time) < 4_s
-			   && (now - _state_start_time) > 1_s
+		} else if (now < _state_start_time + 4_s
+			   && now > _state_start_time + 1_s
 			   && _control_power.longerThan(0.1f)) {
 			_state = state::fail;
 			revertParamGains();
@@ -441,7 +441,7 @@ void McAutotuneAttitudeControl::updateStateMachine(hrt_abstime now)
 
 		// Wait a bit in that state to make sure
 		// the other components are aware of the final result
-		if ((now - _state_start_time) > 2_s) {
+		if (now > _state_start_time + 2_s) {
 			_state = state::idle;
 			stopAutotune();
 		}
@@ -454,7 +454,7 @@ void McAutotuneAttitudeControl::updateStateMachine(hrt_abstime now)
 	manual_control_setpoint_s manual_control_setpoint{};
 	_manual_control_setpoint_sub.copy(&manual_control_setpoint);
 
-	const bool timeout = (now - _state_start_time) > 20_s;
+	const bool timeout = now > _state_start_time + 20_s;
 	const bool mode_changed = (_start_flight_mode != _nav_state);
 	const bool pilot_intervention = ((fabsf(manual_control_setpoint.roll) > 0.05f)
 					 || (fabsf(manual_control_setpoint.pitch) > 0.05f));

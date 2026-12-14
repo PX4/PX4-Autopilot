@@ -112,7 +112,7 @@ void BlockLocalPositionEstimator::landingTargetCorrect()
 
 void BlockLocalPositionEstimator::landingTargetCheckTimeout()
 {
-	if (_timeStamp - _time_last_target > TARGET_TIMEOUT) {
+	if (_timeStamp > _time_last_target + TARGET_TIMEOUT) {
 		if (!(_sensorTimeout & SENSOR_LAND_TARGET)) {
 			_sensorTimeout |= SENSOR_LAND_TARGET;
 			mavlink_log_info(&mavlink_log_pub, "Landing target timeout");

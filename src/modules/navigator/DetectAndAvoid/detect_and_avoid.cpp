@@ -169,7 +169,7 @@ void DetectAndAvoid::process_traffic()
 
 	const hrt_abstime now = hrt_absolute_time();
 
-	if ((_time_last_buffer_clean == 0) || ((now - _time_last_buffer_clean) > kOwnshipPositionTimeout)) {
+	if ((_time_last_buffer_clean == 0) || (now > _time_last_buffer_clean + kOwnshipPositionTimeout)) {
 		_time_last_buffer_clean = now;
 
 		if (_conflict_tracker.remove_stale_conflicts(now,
@@ -253,7 +253,7 @@ bool DetectAndAvoid::transponder_data_valid(const transponder_report_s &report, 
 	const hrt_abstime local_age = now - report.timestamp;
 	const hrt_abstime source_age = static_cast<hrt_abstime>(report.tslc) * 1_s;
 
-	if (local_age > timeout_us || source_age > (timeout_us - local_age)) {
+	if (local_age > timeout_us || source_age + local_age > timeout_us) {
 		PX4_DEBUG("DAA: transponder data rejected, too old.");
 		return false;
 	}

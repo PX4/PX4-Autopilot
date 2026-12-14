@@ -275,7 +275,7 @@ PrecLand::run_state_start()
 		// if we don't see the target after 1 second, search for it
 		if (_param_pld_srch_tout.get() > 0) {
 
-			if (hrt_absolute_time() - _point_reached_time > 2000000) {
+			if (hrt_absolute_time() > _point_reached_time + 2000000) {
 				if (!switch_to_state_search()) {
 					switch_to_state_fallback();
 				}
@@ -313,7 +313,7 @@ PrecLand::run_state_horizontal_approach()
 			_point_reached_time = hrt_absolute_time();
 		}
 
-		if (hrt_absolute_time() - _point_reached_time > 2000000) {
+		if (hrt_absolute_time() > _point_reached_time + 2000000) {
 			// if close enough for descent above target go to descend above target
 			if (switch_to_state_descend_above_target()) {
 
@@ -402,7 +402,7 @@ PrecLand::run_state_search()
 	}
 
 	// stay at that height for a second to allow the vehicle to settle
-	if (_target_acquired_time && (hrt_absolute_time() - _target_acquired_time) > 1000000) {
+	if (_target_acquired_time && hrt_absolute_time() > _target_acquired_time + 1000000) {
 		// try to switch to horizontal approach
 		if (switch_to_state_horizontal_approach()) {
 			return;
@@ -410,7 +410,7 @@ PrecLand::run_state_search()
 	}
 
 	// check if search timed out and go to fallback
-	if (hrt_absolute_time() - _state_start_time > _param_pld_srch_tout.get()*SEC2USEC) {
+	if (hrt_absolute_time() > _state_start_time + static_cast<hrt_abstime>(_param_pld_srch_tout.get()*SEC2USEC)) {
 		PX4_WARN("Search timed out");
 
 		switch_to_state_fallback();
@@ -613,7 +613,7 @@ bool PrecLand::check_state_conditions(PrecLandState state)
 		if (_state == PrecLandState::DescendAboveTarget) {
 			// if we're close to the ground, we're more critical of target timeouts so we quickly go into descend
 			if (check_state_conditions(PrecLandState::FinalApproach)) {
-				return hrt_absolute_time() - _target_pose.timestamp < 500000; // 0.5s
+				return hrt_absolute_time() < _target_pose.timestamp + 500000; // 0.5s
 
 			} else {
 				return _target_pose_valid && _target_pose.abs_pos_valid;

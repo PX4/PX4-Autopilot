@@ -145,7 +145,7 @@ float CorrectionInjector::injection_rate_hz()
 {
 	const hrt_abstime now = hrt_absolute_time();
 
-	if (now - _rate_window_start >= kRateWindow) {
+	if (now >= _rate_window_start + kRateWindow) {
 		const uint64_t count = perf_event_count(_injected);
 		_injection_rate_hz = (float)(count - _rate_window_count) * 1e6f / (float)(now - _rate_window_start);
 		_rate_window_count = count;

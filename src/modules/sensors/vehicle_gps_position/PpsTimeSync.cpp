@@ -97,5 +97,5 @@ bool PpsTimeSync::is_valid() const
 		now = UINT64_MAX;
 	}
 
-	return now - _pps_hrt_timestamp < kPpsStaleTimeoutUs;
+	return now < _pps_hrt_timestamp + kPpsStaleTimeoutUs;
 }

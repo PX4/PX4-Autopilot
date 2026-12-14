@@ -235,7 +235,7 @@ void Sih::lockstep_loop()
 			constexpr uint64_t actuator_wait_timeout_us = 10'000'000; // 10s wall time
 
 			while (!_actuator_out_sub.updated() && !should_exit()) {
-				if (micros() - wait_start_us > actuator_wait_timeout_us) {
+				if (micros() > wait_start_us + actuator_wait_timeout_us) {
 					PX4_WARN("SIH lockstep: timed out waiting for actuator_outputs_sim");
 					break;
 				}
@@ -352,13 +352,13 @@ void Sih::sensor_step()
 	if ((_vehicle == VehicleType::FixedWing
 	     || _vehicle == VehicleType::TailsitterVTOL
 	     || _vehicle == VehicleType::StandardVTOL)
-	    && now - _airspeed_time >= 50_ms) {
+	    && now >= _airspeed_time + 50_ms) {
 		_airspeed_time = now;
 		send_airspeed(now);
 	}
 
 	// distance sensor published at 50 Hz
-	if (_param_sih_distsnsr_en.get() && now - _dist_snsr_time >= 20_ms) {
+	if (_param_sih_distsnsr_en.get() && now >= _dist_snsr_time + 20_ms) {
 		_dist_snsr_time = now;
 		send_dist_snsr(now);
 	}
@@ -371,7 +371,7 @@ void Sih::sensor_step()
 		if (_last_actuator_output_time > 0) {
 			accumulate_optical_flow(dt);
 
-			if (now - _optical_flow_time >= _optical_flow_interval_us) {
+			if (now >= _optical_flow_time + _optical_flow_interval_us) {
 				_optical_flow_time = now;
 				send_optical_flow(now);
 			}
@@ -383,7 +383,7 @@ void Sih::sensor_step()
 	}
 
 	// ranging beacon published at 2 Hz (each beacon at 0.5 Hz)
-	if (now - _ranging_beacon_time >= 500_ms) {
+	if (now >= _ranging_beacon_time + 500_ms) {
 		_ranging_beacon_time = now;
 		send_ranging_beacon(now);
 	}

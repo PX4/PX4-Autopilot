@@ -205,7 +205,7 @@ FixedWingModeManager::wind_poll(const hrt_abstime now)
 
 	} else {
 		// invalidate wind estimate usage (and correspondingly NPFG, if enabled) after subscription timeout
-		_wind_valid = _wind_valid && (now - _time_wind_last_received) < WIND_EST_TIMEOUT;
+		_wind_valid = _wind_valid && now < _time_wind_last_received + WIND_EST_TIMEOUT;
 	}
 
 	if (!_wind_valid) {
@@ -2017,7 +2017,7 @@ FixedWingModeManager::control_manual_position(const hrt_abstime now, const float
 
 			// if there's a reset-by-fusion, the ekf needs some time to converge,
 			// therefore we go into track holiding for 2 seconds
-			if (now - _time_last_xy_reset < 2_s) {
+			if (now < _time_last_xy_reset + 2_s) {
 				_hdg_hold_position = curr_pos_local;
 			}
 
@@ -2708,7 +2708,7 @@ FixedWingModeManager::getLandingTerrainAltitudeEstimate(const hrt_abstime &now, 
 
 		if (_last_time_terrain_alt_was_valid == 0) {
 
-			const bool terrain_first_measurement_timed_out = (now - _time_started_landing) > TERRAIN_ALT_FIRST_MEASUREMENT_TIMEOUT;
+			const bool terrain_first_measurement_timed_out = now > _time_started_landing + TERRAIN_ALT_FIRST_MEASUREMENT_TIMEOUT;
 
 			if (terrain_first_measurement_timed_out && abort_on_terrain_measurement_timeout) {
 				updateLandingAbortStatus(position_controller_landing_status_s::TERRAIN_NOT_FOUND);
@@ -2719,7 +2719,7 @@ FixedWingModeManager::getLandingTerrainAltitudeEstimate(const hrt_abstime &now, 
 
 		if (!_local_pos.dist_bottom_valid) {
 
-			const bool terrain_timed_out = (now - _last_time_terrain_alt_was_valid) > TERRAIN_ALT_TIMEOUT;
+			const bool terrain_timed_out = now > _last_time_terrain_alt_was_valid + TERRAIN_ALT_TIMEOUT;
 
 			if (terrain_timed_out && abort_on_terrain_timeout) {
 				updateLandingAbortStatus(position_controller_landing_status_s::TERRAIN_TIMEOUT);

@@ -93,7 +93,7 @@ void RTL::on_inactive()
 	// Limit inactive calculation to 0.5Hz
 	hrt_abstime now{hrt_absolute_time()};
 
-	if ((now - _destination_check_time) > RTL_REPLAN_INTERVAL) {
+	if (now > _destination_check_time + RTL_REPLAN_INTERVAL) {
 		_destination_check_time = now;
 		const ReturnSelection selection = selectReturn();
 		applyReturn(selection);
@@ -186,7 +186,7 @@ void RTL::on_active()
 	// Keep publishing remaining time estimates every 2 seconds
 	hrt_abstime now{hrt_absolute_time()};
 
-	if ((now - _destination_check_time) > RTL_REPLAN_INTERVAL) {
+	if (now > _destination_check_time + RTL_REPLAN_INTERVAL) {
 		_destination_check_time = now;
 		publishRemainingTimeEstimate(NAN);
 	}

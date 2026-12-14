@@ -122,7 +122,7 @@ void Tailsitter::update_transition_state()
 	const hrt_abstime now = hrt_absolute_time();
 
 	// we need the incoming (virtual) mc attitude setpoints to be recent, otherwise return (means the previous setpoint stays active)
-	if (_mc_virtual_att_sp->timestamp < (now - 1_s)) {
+	if (_mc_virtual_att_sp->timestamp + 1_s < now) {
 		return;
 	}
 
@@ -141,7 +141,7 @@ void Tailsitter::update_transition_state()
 			// the intial attitude setpoint for a backtransition is a combination of the current fw pitch setpoint,
 			// the yaw setpoint and zero roll since we want wings level transition.
 			// If for some reason the fw attitude setpoint is not recent then don't use it and assume 0 pitch
-			if (_fw_virtual_att_sp->timestamp > (now - 1_s)) {
+			if (_fw_virtual_att_sp->timestamp + 1_s > now) {
 				const float pitch_body = Eulerf(Quatf(_fw_virtual_att_sp->q_d)).theta();
 				_q_trans_start = Eulerf(0.f, pitch_body, yaw_sp);
 

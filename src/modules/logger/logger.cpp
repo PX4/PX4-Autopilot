@@ -865,7 +865,7 @@ void Logger::run()
 			}
 
 			// Add sync magic
-			if (loop_time - _last_sync_time > 500_ms) {
+			if (loop_time > _last_sync_time + 500_ms) {
 				uint16_t write_msg_size = static_cast<uint16_t>(sizeof(ulog_message_sync_s) - ULOG_MSG_HEADER_LEN);
 				_msg_buffer[0] = (uint8_t)write_msg_size;
 				_msg_buffer[1] = (uint8_t)(write_msg_size >> 8);

@@ -166,7 +166,7 @@ bool ConflictTracker::remove_stale_conflicts(const hrt_abstime now, const hrt_ab
 	for (int idx = (static_cast<int>(_buffer.size()) - 1); idx >= 0; --idx) {
 		const hrt_abstime latest_update = _buffer[idx].latest_update_timestamp;
 
-		if (latest_update == 0 || latest_update > now || (now - latest_update) > timeout_us) {
+		if (latest_update == 0 || latest_update > now || now > latest_update + timeout_us) {
 			const conflict_info_s removed_conflict = _buffer[idx];
 			_buffer.remove(idx);
 			record_removed(changes, removed_conflict, RemoveBufferCause::kStaleConflict);

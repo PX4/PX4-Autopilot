@@ -385,7 +385,7 @@ private:
 		const uint64_t newest_time_us = _history.get_newest().time_us;
 
 		// Live time moved backwards or jumped too far forward relative to history: wipe and recover.
-		if (now_us < newest_time_us || (now_us - newest_time_us) > kOosmMaxTimeUs) {
+		if (now_us < newest_time_us || now_us > newest_time_us + kOosmMaxTimeUs) {
 			reset(_fusion_times);
 			res.status = FusionStatus::STATUS_REJECT_STALE;
 			return false;
@@ -398,7 +398,7 @@ private:
 		}
 
 		// Measurement predates the replay window: we cannot reconstruct a floor for it.
-		if ((now_us - meas.time_us) > kOosmMaxTimeUs || meas.time_us < oldestFloorTime()) {
+		if (now_us > meas.time_us + kOosmMaxTimeUs || meas.time_us < oldestFloorTime()) {
 			res.status = FusionStatus::STATUS_REJECT_TOO_OLD;
 			return false;
 		}

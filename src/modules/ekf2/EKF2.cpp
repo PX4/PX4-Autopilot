@@ -2717,7 +2717,7 @@ void EKF2::UpdateRangeSample(ekf2_timestamps_s &ekf2_timestamps)
 				ekf2_timestamps.timestamp);
 	}
 
-	if (_last_range_sensor_update < ekf2_timestamps.timestamp - 1_s) {
+	if (_last_range_sensor_update + 1_s < ekf2_timestamps.timestamp) {
 		// force reselection after timeout
 		_distance_sensor_selected = -1;
 	}

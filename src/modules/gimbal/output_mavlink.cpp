@@ -152,7 +152,7 @@ void OutputMavlinkV2::update(const ControlData &control_data, bool new_setpoints
 
 	_check_for_gimbal_device_information();
 
-	if (!_gimbal_device_found && now - _last_gimbal_device_checked > 1000000) {
+	if (!_gimbal_device_found && now > _last_gimbal_device_checked + 1000000) {
 		_request_gimbal_device_information();
 		_last_gimbal_device_checked = now;
 

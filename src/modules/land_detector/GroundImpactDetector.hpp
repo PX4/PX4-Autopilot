@@ -75,7 +75,7 @@ public:
 		}
 
 		// Only detect impacts after sustained flight, such that the acceleration during launch is not mistaken for one.
-		const bool detection_active = _time_in_air_start != 0 && (now - _time_in_air_start) > kArmTime;
+		const bool detection_active = _time_in_air_start != 0 && now > _time_in_air_start + kArmTime;
 
 		if (!detection_active || !dt_valid) {
 			_baseline.reset(specific_force_norm);

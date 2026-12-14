@@ -789,10 +789,10 @@ bool VTEPosition::updateBiasAveraging(const Vector3f &bias_sample, const hrt_abs
 
 	const hrt_abstime min_averaging_time_us = kInitialBiasLpfMinTimeFactor * kInitialBiasLpfTimeConstant;
 	const bool min_time_elapsed = (sample_time >= _bias.averaging_start_time)
-				      && ((sample_time - _bias.averaging_start_time) >= min_averaging_time_us);
+				      && (sample_time >= _bias.averaging_start_time + min_averaging_time_us);
 	const bool stable = (_bias.stable_delta_count >= kRequiredStableBiasDeltas) && min_time_elapsed;
 	const bool timed_out = (sample_time >= _bias.averaging_start_time)
-			       && ((sample_time - _bias.averaging_start_time) >= getBiasAveragingTimeoutUs());
+			       && (sample_time >= _bias.averaging_start_time + getBiasAveragingTimeoutUs());
 
 	return stable || timed_out;
 }
@@ -1296,7 +1296,7 @@ void VTEPosition::publishTarget()
 	const hrt_abstime now = nowUs();
 	const bool recent_relative_fusion = (_last_relative_meas_fused_time != 0)
 					    && (now >= _last_relative_meas_fused_time)
-					    && ((now - _last_relative_meas_fused_time) < _meas_recent_timeout_us);
+					    && (now < _last_relative_meas_fused_time + _meas_recent_timeout_us);
 	_target_pose.rel_vel_ekf2_valid = _target_pose.is_static && _target_pose.rel_vel_valid && recent_relative_fusion;
 
 	_vte_state.rel_pos_valid = _target_pose.rel_pos_valid;

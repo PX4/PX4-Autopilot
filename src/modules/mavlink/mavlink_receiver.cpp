@@ -4354,7 +4354,7 @@ MavlinkReceiver::run()
 
 		CheckHeartbeats(t);
 
-		if (t - last_send_update > timeout * 1000) {
+		if (t > last_send_update + timeout * 1000) {
 			_mission_manager.check_active_mission();
 			_mavlink.lock_send();
 			_mission_manager.send();

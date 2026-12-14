@@ -101,7 +101,7 @@ bool PrecTakeoffTask::updateHomeReference(const bool report_distance_warning)
 
 	if (!_vehicle_land_detected_sub.copy(&land_detected)
 	    || land_detected.timestamp == 0 || land_detected.timestamp > now
-	    || now - land_detected.timestamp >= kLandDetectedTimeoutUs) {
+	    || now >= land_detected.timestamp + kLandDetectedTimeoutUs) {
 		// Without continuous land detection, a later activation might belong to another flight.
 		clearHomeReference();
 		return false;
@@ -125,7 +125,7 @@ bool PrecTakeoffTask::updateHomeReference(const bool report_distance_warning)
 
 	if (!_vehicle_gnss_sub.copy(&gnss) || gnss.receiver.fix_type < sensor_gnss_s::FIX_TYPE_3D
 	    || gnss.timestamp_sample == 0 || gnss.timestamp_sample > now
-	    || now - gnss.timestamp_sample >= kGnssDataTimeoutUs
+	    || now >= gnss.timestamp_sample + kGnssDataTimeoutUs
 	    || !PX4_ISFINITE(gnss.receiver.latitude) || !PX4_ISFINITE(gnss.receiver.longitude)) {
 		return false;
 	}
