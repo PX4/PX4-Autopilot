@@ -55,7 +55,7 @@ void AckermannManualMode::updateParams()
 void AckermannManualMode::manual()
 {
 	_sticks.checkAndUpdateStickInputs();
-	const RoverControl::ManualSticks sticks = RoverControl::mapSticks(_sticks, _param_ro_stick_map.get());
+	const RoverControl::ManualSticks sticks = _sticks.getManualSticks();
 	surface_vehicle_steering_setpoint_s surface_vehicle_steering_setpoint{};
 	surface_vehicle_steering_setpoint.timestamp = hrt_absolute_time();
 	surface_vehicle_steering_setpoint.normalized_steering_setpoint = sticks.yaw;
@@ -70,7 +70,7 @@ void AckermannManualMode::manual()
 void AckermannManualMode::manualParking()
 {
 	_sticks.checkAndUpdateStickInputs();
-	const RoverControl::ManualSticks sticks = RoverControl::mapSticks(_sticks, _param_ro_stick_map.get());
+	const RoverControl::ManualSticks sticks = _sticks.getManualSticks();
 	surface_vehicle_steering_setpoint_s surface_vehicle_steering_setpoint{};
 	surface_vehicle_steering_setpoint.timestamp = hrt_absolute_time();
 	surface_vehicle_steering_setpoint.normalized_steering_setpoint = sticks.yaw;
@@ -87,7 +87,7 @@ void AckermannManualMode::manualParking()
 void AckermannManualMode::acro()
 {
 	_sticks.checkAndUpdateStickInputs();
-	const RoverControl::ManualSticks sticks = RoverControl::mapSticks(_sticks, _param_ro_stick_map.get());
+	const RoverControl::ManualSticks sticks = _sticks.getManualSticks();
 	surface_vehicle_thrust_setpoint_s surface_vehicle_thrust_setpoint{};
 	surface_vehicle_thrust_setpoint.timestamp = hrt_absolute_time();
 	surface_vehicle_thrust_setpoint.x = sticks.forward;
@@ -111,7 +111,7 @@ void AckermannManualMode::stab()
 	}
 
 	_sticks.checkAndUpdateStickInputs();
-	const RoverControl::ManualSticks sticks = RoverControl::mapSticks(_sticks, _param_ro_stick_map.get());
+	const RoverControl::ManualSticks sticks = _sticks.getManualSticks();
 	surface_vehicle_thrust_setpoint_s surface_vehicle_thrust_setpoint{};
 	surface_vehicle_thrust_setpoint.timestamp = hrt_absolute_time();
 	surface_vehicle_thrust_setpoint.x = sticks.forward;
@@ -169,7 +169,7 @@ void AckermannManualMode::position()
 	}
 
 	_sticks.checkAndUpdateStickInputs();
-	const RoverControl::ManualSticks sticks = RoverControl::mapSticks(_sticks, _param_ro_stick_map.get());
+	const RoverControl::ManualSticks sticks = _sticks.getManualSticks();
 
 	const float speed_setpoint = math::interpolate<float>(sticks.forward,
 				     -1.f, 1.f, -_param_ro_speed_lim.get(), _param_ro_speed_lim.get());

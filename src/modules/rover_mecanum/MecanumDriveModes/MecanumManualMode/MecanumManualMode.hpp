@@ -119,7 +119,7 @@ private:
 	uORB::Publication<surface_vehicle_speed_setpoint_s> _surface_vehicle_speed_setpoint_pub{ORB_ID(surface_vehicle_speed_setpoint)};
 	uORB::Publication<surface_vehicle_position_setpoint_s> _surface_vehicle_position_setpoint_pub{ORB_ID(surface_vehicle_position_setpoint)};
 
-	Sticks _sticks{this};
+	RoverSticks _sticks{this};
 
 	// Variables
 	Vector2f _pos_ctl_bearing_direction{NAN, NAN}; // Unit vector of the bearing from the start position to the target, i.e. the direction of the desired track
@@ -139,7 +139,6 @@ private:
 		(ParamFloat<px4::params::RO_PARK_THR_MAX>)  _param_ro_park_thr_max,
 		(ParamFloat<px4::params::RO_SPEED_LIM>)     _param_ro_speed_lim,
 		(ParamFloat<px4::params::RM_COURSE_CTL_TH>) _param_rm_course_ctl_th,
-		(ParamFloat<px4::params::PP_LOOKAHD_MAX>)   _param_pp_lookahd_max,
-		(ParamInt<px4::params::RO_STICK_MAP>)       _param_ro_stick_map
+		(ParamFloat<px4::params::PP_LOOKAHD_MAX>)   _param_pp_lookahd_max
 	)
 };

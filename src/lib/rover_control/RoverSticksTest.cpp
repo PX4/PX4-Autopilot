@@ -33,7 +33,7 @@
 
 
 /**
- * Functional test for the rover stick inputs: MAN_DEADZONE reaches every stick through the Sticks library.
+ * Functional test for RoverSticks: MAN_DEADZONE reaches every stick and RO_STICK_MAP assigns them to the rover motion.
  */
 
 #include <gtest/gtest.h>
@@ -49,12 +49,13 @@ namespace
 {
 constexpr float kDeadzone = 0.1f;
 constexpr int32_t kStickMapMode2 = 2;
+constexpr int32_t kStickMapMode3 = 3;
 
 // Makes the parameter update callable, which the modules trigger through their parent
-class TestSticks : public Sticks
+class TestSticks : public RoverSticks
 {
 public:
-	TestSticks() : Sticks(nullptr) {}
+	TestSticks() : RoverSticks(nullptr) {}
 	using ModuleParams::updateParams;
 };
 
@@ -66,10 +67,16 @@ public:
 		// Disable autosaving parameters to avoid a busy loop in param_set()
 		param_control_autosave(false);
 		param_set(param_find("MAN_DEADZONE"), &kDeadzone);
-		_sticks.updateParams();
+		setStickMap(kStickMapMode2);
 	}
 
 protected:
+	void setStickMap(int32_t stick_map)
+	{
+		param_set(param_find("RO_STICK_MAP"), &stick_map);
+		_sticks.updateParams();
+	}
+
 	void publishSticks(float roll, float pitch, float yaw, float throttle)
 	{
 		manual_control_setpoint_s manual_control_setpoint{};
@@ -96,15 +103,14 @@ TEST_F(RoverSticksTest, sticksInsideDeadzoneReadZero)
 	publishSticks(0.05f, -0.05f, 0.05f, -0.05f);
 
 	// WHEN: the sticks are assigned to the rover motion
-	const RoverControl::ManualSticks sticks = RoverControl::mapSticks(_sticks, kStickMapMode2);
-	const RoverControl::TankSticks tank_sticks = RoverControl::tankSticks(_sticks);
+	const RoverControl::ManualSticks sticks = _sticks.getManualSticks();
 
 	// THEN: no stick commands any motion, so the manual modes hold the heading
 	EXPECT_FLOAT_EQ(sticks.forward, 0.f);
 	EXPECT_FLOAT_EQ(sticks.lateral, 0.f);
 	EXPECT_FLOAT_EQ(sticks.yaw, 0.f);
-	EXPECT_FLOAT_EQ(tank_sticks.left, 0.f);
-	EXPECT_FLOAT_EQ(tank_sticks.right, 0.f);
+	EXPECT_FLOAT_EQ(_sticks.getTankLeft(), 0.f);
+	EXPECT_FLOAT_EQ(_sticks.getTankRight(), 0.f);
 }
 
 TEST_F(RoverSticksTest, sticksOutsideDeadzoneRescaled)
@@ -113,16 +119,15 @@ TEST_F(RoverSticksTest, sticksOutsideDeadzoneRescaled)
 	publishSticks(0.55f, 0.55f, -0.55f, -0.55f);
 
 	// WHEN: the sticks are assigned to the rover motion
-	const RoverControl::ManualSticks sticks = RoverControl::mapSticks(_sticks, kStickMapMode2);
-	const RoverControl::TankSticks tank_sticks = RoverControl::tankSticks(_sticks);
+	const RoverControl::ManualSticks sticks = _sticks.getManualSticks();
 
 	// THEN: the deadzone is cut out and the rest of the stick range rescaled to [-1, 1], with mode 2 assigning
 	// pitch to forward, roll to lateral and yaw to yaw
 	EXPECT_NEAR(sticks.forward, 0.5f, 1e-5f);
 	EXPECT_NEAR(sticks.lateral, 0.5f, 1e-5f);
 	EXPECT_NEAR(sticks.yaw, -0.5f, 1e-5f);
-	EXPECT_NEAR(tank_sticks.left, -0.5f, 1e-5f);
-	EXPECT_NEAR(tank_sticks.right, 0.5f, 1e-5f);
+	EXPECT_NEAR(_sticks.getTankLeft(), -0.5f, 1e-5f);
+	EXPECT_NEAR(_sticks.getTankRight(), 0.5f, 1e-5f);
 }
 
 TEST_F(RoverSticksTest, invalidInputReadsZero)
@@ -140,7 +145,22 @@ TEST_F(RoverSticksTest, invalidInputReadsZero)
 	_sticks.checkAndUpdateStickInputs();
 
 	// THEN: the rover gets no motion command
-	const RoverControl::ManualSticks sticks = RoverControl::mapSticks(_sticks, kStickMapMode2);
+	const RoverControl::ManualSticks sticks = _sticks.getManualSticks();
 	EXPECT_FLOAT_EQ(sticks.forward, 0.f);
 	EXPECT_FLOAT_EQ(sticks.yaw, 0.f);
+}
+
+TEST_F(RoverSticksTest, stickMapParameterSelectsMapping)
+{
+	// GIVEN: RO_STICK_MAP set to mode 3 and the left vertical (throttle) and right horizontal (roll) sticks deflected
+	setStickMap(kStickMapMode3);
+	publishSticks(0.55f, 0.f, 0.f, 0.55f);
+
+	// WHEN: the sticks are assigned to the rover motion
+	const RoverControl::ManualSticks sticks = _sticks.getManualSticks();
+
+	// THEN: mode 3 drives forward with the left vertical stick and turns with the right horizontal stick
+	EXPECT_NEAR(sticks.forward, 0.5f, 1e-5f);
+	EXPECT_FLOAT_EQ(sticks.lateral, 0.f);
+	EXPECT_NEAR(sticks.yaw, 0.5f, 1e-5f);
 }

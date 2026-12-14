@@ -118,7 +118,7 @@ private:
 	uORB::Publication<surface_vehicle_speed_setpoint_s> _surface_vehicle_speed_setpoint_pub{ORB_ID(surface_vehicle_speed_setpoint)};
 	uORB::Publication<surface_vehicle_position_setpoint_s> _surface_vehicle_position_setpoint_pub{ORB_ID(surface_vehicle_position_setpoint)};
 
-	Sticks _sticks{this};
+	RoverSticks _sticks{this};
 
 	// Variables
 	Vector2f _pos_ctl_start_position_ned{NAN, NAN};
@@ -135,7 +135,6 @@ private:
 		(ParamFloat<px4::params::RD_YAW_STK_GAIN>)  _param_rd_yaw_stk_gain,
 		(ParamFloat<px4::params::RO_PARK_THR_MAX>)  _param_ro_park_thr_max,
 		(ParamFloat<px4::params::RO_SPEED_LIM>)     _param_ro_speed_lim,
-		(ParamFloat<px4::params::PP_LOOKAHD_MAX>)   _param_pp_lookahd_max,
-		(ParamInt<px4::params::RO_STICK_MAP>)       _param_ro_stick_map
+		(ParamFloat<px4::params::PP_LOOKAHD_MAX>)   _param_pp_lookahd_max
 	)
 };

@@ -35,8 +35,9 @@
 /**
  * @file RoverSticks.hpp
  *
- * Stick inputs of the rover manual modes, read through the Sticks library so that MAN_DEADZONE applies.
- * Kept apart from RoverControl.hpp, which is also used by modules that do not build the MAN_DEADZONE parameter.
+ * Stick inputs of the rover manual modes, assigned to the rover motion with RO_STICK_MAP and with MAN_DEADZONE applied.
+ * Header only, so that modules which link rover_control without a rover module, like commander, do not need
+ * the RO_STICK_MAP and MAN_DEADZONE parameters.
  */
 
 #pragma once
@@ -44,39 +45,27 @@
 #include "RoverControl.hpp"
 #include <lib/sticks/Sticks.hpp>
 
-namespace RoverControl
+class RoverSticks : public Sticks
 {
-// An expo of 0 keeps the stick curve linear, so the Sticks getters only apply MAN_DEADZONE
-static constexpr float kLinearStickCurve = 0.f;
+public:
+	explicit RoverSticks(ModuleParams *parent) : Sticks(parent) {}
 
-/**
- * Assigns the stick inputs to forward, lateral and yaw motion, with MAN_DEADZONE applied to every stick.
- * @param sticks Stick inputs, updated with Sticks::checkAndUpdateStickInputs() beforehand
- * @param stick_map Selected mapping (RO_STICK_MAP), unknown values use StickMapping::Mode3
- * @return Stick inputs per motion axis
- */
-inline ManualSticks mapSticks(const Sticks &sticks, int32_t stick_map)
-{
-	return mapStickAxes(sticks.getRollExpo(kLinearStickCurve), sticks.getPitchExpo(kLinearStickCurve),
-			    sticks.getYawExpo(kLinearStickCurve), sticks.getThrottleZeroCenteredExpo(kLinearStickCurve), stick_map);
-}
+	/**
+	 * @return Stick inputs per motion axis, call checkAndUpdateStickInputs() before
+	 */
+	RoverControl::ManualSticks getManualSticks() const
+	{
+		return RoverControl::mapStickAxes(getRollDeadzone(), getPitchDeadzone(), getYawDeadzone(),
+						  getThrottleZeroCenteredDeadzone(), _param_ro_stick_map.get());
+	}
 
-/**
- * Vertical stick inputs for tank-style driving: the left stick drives the left wheels, the right stick the right wheels.
- */
-struct TankSticks {
-	float left; ///< [-1, 1]
-	float right; ///< [-1, 1]
+	// Tank-style driving: the left vertical stick drives the left wheels, the right vertical stick the right wheels.
+	// These ignore RO_STICK_MAP. Call checkAndUpdateStickInputs() before.
+	float getTankLeft() const { return getThrottleZeroCenteredDeadzone(); }
+	float getTankRight() const { return getPitchDeadzone(); }
+
+private:
+	DEFINE_PARAMETERS_CUSTOM_PARENT(Sticks,
+					(ParamInt<px4::params::RO_STICK_MAP>) _param_ro_stick_map
+				       )
 };
-
-/**
- * Reads the vertical sticks for tank-style driving, with MAN_DEADZONE applied.
- * @param sticks Stick inputs, updated with Sticks::checkAndUpdateStickInputs() beforehand
- * @return Left and right vertical stick inputs
- */
-inline TankSticks tankSticks(const Sticks &sticks)
-{
-	return {sticks.getThrottleZeroCenteredExpo(kLinearStickCurve), sticks.getPitchExpo(kLinearStickCurve)};
-}
-
-} // namespace RoverControl
