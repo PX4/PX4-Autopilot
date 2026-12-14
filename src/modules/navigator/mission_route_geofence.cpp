@@ -117,7 +117,7 @@ bool GeofencePathChecker::pruneCandidates(ProjectionReferenceBatch &batch) const
 
 		float margin{0.f};
 
-		// The reference is the vehicle (no source index) or a safe point.
+		// The reference is the vehicle (no source index).
 		if (reference.source_index < 0) {
 			// A vehicle in recovery keeps all its candidates unchecked: set bits 0 to count - 1.
 			if (!vehiclePathNeedsCheck(anchor, margin)) {
@@ -126,8 +126,7 @@ bool GeofencePathChecker::pruneCandidates(ProjectionReferenceBatch &batch) const
 			}
 
 		} else {
-			// The descent must stay inside the altitude band down to touchdown. Its horizontal position
-			// must also be allowed: a segment wholly inside an exclusion area crosses no boundary.
+			// The reference is a safe point or Home.
 			if (!_geofence.isWithinAltitudeBand(anchor.alt)
 			    || !_geofence.checkPointAgainstAllGeofences(anchor.lat, anchor.lon, anchor.alt + batch.safe_point_arrival_height_m)
 			    || !_geofence.isCloserThanContMaxDistToHome(anchor.lat, anchor.lon)) {

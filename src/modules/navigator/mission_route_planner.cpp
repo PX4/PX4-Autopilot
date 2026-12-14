@@ -576,40 +576,6 @@ FailureReason checkDirectPath(const PathChecker &path_checker, const Position &s
 	return clear ? FailureReason::kNone : FailureReason::kNoValidPath;
 }
 
-RouteShortcut shortcutOnBranchOffSegment(const RtlRouteRequest &request, const RtlRoutePlan &plan)
-{
-	const Position &position = request.vehicle_position;
-	const Position &branch_off_projection = plan.branch_off_position;
-	const Position approach = plan.finalApproachPosition();
-
-	// Compare the vehicle and branch-off leg in the same local north/east frame.
-	matrix::Vector2f branch_vector{};   // branch-off projection -> goal (safe point or Home)
-	matrix::Vector2f position_vector{}; // branch-off projection -> vehicle position
-	get_vector_to_next_waypoint(branch_off_projection.lat, branch_off_projection.lon,
-				    approach.lat, approach.lon,
-				    &branch_vector(0), &branch_vector(1));
-	get_vector_to_next_waypoint(branch_off_projection.lat, branch_off_projection.lon,
-				    position.lat, position.lon,
-				    &position_vector(0), &position_vector(1));
-
-	// Along-track fraction, clamped so the projection stays on the branch-off leg.
-	const float branch_length_sq = branch_vector.norm_squared();
-	const float t = (branch_length_sq > FLT_EPSILON)
-			? math::constrain(position_vector.dot(branch_vector) / branch_length_sq, 0.f, 1.f)
-			: 0.f;
-	const float xtrack_m = static_cast<matrix::Vector2f>(position_vector - branch_vector * t).norm();
-
-	const float climb_m = approach.alt - position.alt;
-
-	if (!PX4_ISFINITE(xtrack_m) || xtrack_m >= request.acceptance_radius_m || !PX4_ISFINITE(climb_m)) {
-		return RouteShortcut::kNone;
-	}
-
-	// Both approaches target the checked leg altitude. planRtlRoute() checks the path from the vehicle to the goal.
-	return requiresInitialClimb(climb_m, request.altitude_acceptance_radius_m)
-	       ? RouteShortcut::kClimbThenDirect : RouteShortcut::kDirectToLegAltitude;
-}
-
 RouteShortcut shortcutToSelectedGoal(const RtlRouteRequest &request, const RtlRoutePlan &plan)
 {
 	const Position &vehicle_position = request.vehicle_position;
@@ -626,7 +592,36 @@ RouteShortcut shortcutToSelectedGoal(const RtlRouteRequest &request, const RtlRo
 		return RouteShortcut::kDirect;
 	}
 
-	return shortcutOnBranchOffSegment(request, plan);
+	// Within the acceptance radius of the branch-off leg, fly straight to the point above the goal.
+	const Position &branch_off_projection = plan.branch_off_position;
+	const Position approach = plan.finalApproachPosition();
+
+	// Compare the vehicle and branch-off leg in the same local north/east frame.
+	matrix::Vector2f branch_vector{};   // branch-off projection -> goal (safe point or Home)
+	matrix::Vector2f position_vector{}; // branch-off projection -> vehicle position
+	get_vector_to_next_waypoint(branch_off_projection.lat, branch_off_projection.lon,
+				    approach.lat, approach.lon,
+				    &branch_vector(0), &branch_vector(1));
+	get_vector_to_next_waypoint(branch_off_projection.lat, branch_off_projection.lon,
+				    vehicle_position.lat, vehicle_position.lon,
+				    &position_vector(0), &position_vector(1));
+
+	// Along-track fraction, clamped so the projection stays on the branch-off leg.
+	const float branch_length_sq = branch_vector.norm_squared();
+	const float t = (branch_length_sq > FLT_EPSILON)
+			? math::constrain(position_vector.dot(branch_vector) / branch_length_sq, 0.f, 1.f)
+			: 0.f;
+	const float xtrack_m = static_cast<matrix::Vector2f>(position_vector - branch_vector * t).norm();
+
+	const float climb_m = approach.alt - vehicle_position.alt;
+
+	if (!PX4_ISFINITE(xtrack_m) || xtrack_m >= request.acceptance_radius_m || !PX4_ISFINITE(climb_m)) {
+		return RouteShortcut::kNone;
+	}
+
+	// Both approaches target the checked leg altitude. planRtlRoute() checks the path from the vehicle to the goal.
+	return requiresInitialClimb(climb_m, request.altitude_acceptance_radius_m)
+	       ? RouteShortcut::kClimbThenDirect : RouteShortcut::kDirectToLegAltitude;
 }
 
 void fillRouteJoinPlan(MissionResumePlan &plan, const MissionResumeRequest &request,
