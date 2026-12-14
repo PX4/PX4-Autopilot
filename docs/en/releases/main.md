@@ -296,6 +296,8 @@ Please continue reading for [upgrade instructions](#upgrade-guide).
   PX4 resets only the controllers that start or stop being used, and a controller that starts being used ignores setpoints left over from an earlier mode. ([PX4-Autopilot#30276](https://github.com/PX4/PX4-Autopilot/pull/30276))
 - [Stabilized mode](../flight_modes_rover/manual.md#stabilized-mode) also holds the heading at rest on Ackermann and differential rovers, like on mecanum rovers.
   Ackermann rovers correct the heading once they drive. ([PX4-Autopilot#30382](https://github.com/PX4/PX4-Autopilot/pull/30382))
+- The manual modes apply [MAN_DEADZONE](../advanced_config/parameter_reference.md#MAN_DEADZONE) to every stick, so Stabilized and Position mode also hold the heading with the turn stick slightly off center.
+  `RO_YAW_STICK_DZ` is removed: set `MAN_DEADZONE` instead. ([PX4-Autopilot#30382](https://github.com/PX4/PX4-Autopilot/pull/30382))
 
 ### ROS 2
 

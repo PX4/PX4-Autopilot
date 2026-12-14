@@ -76,11 +76,11 @@ This mode requires a yaw rate measurement.
 
 In this mode the vehicle regulates its yaw rate to a setpoint (but does not stabilize heading or regulate speed).
 
-| Rover Type   | Left stick up/down                  | Left stick left/right      | Right stick left/right                                                                                                                                                            |
-| ------------ | ----------------------------------- | -------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Ackermann    | Drive the rover forwards/backwards. | -                          | Create a yaw rate setpoint for the control system to regulate. If this input is zero the control system will attempt to maintain a zero yaw rate (minimal disturbance rejection). |
-| Differential | Drive the rover forwards/backwards. | -                          | Create a yaw rate setpoint for the control system to regulate. If this input is zero the control system will attempt to maintain a zero yaw rate (minimal disturbance rejection)  |
-| Mecanum      | Drive the rover forwards/backwards. | Drive the rover left/right | Create a yaw rate setpoint for the control system to regulate. If this input is zero the control system will attempt to maintain a zero yaw rate (minimal disturbance rejection)  |
+| Rover Type   | Left stick up/down                  | Left stick left/right      | Right stick left/right                                                                                                                                                                |
+| ------------ | ----------------------------------- | -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Ackermann    | Drive the rover forwards/backwards. | -                          | Create a yaw rate setpoint for the control system to regulate. If this input is centered the control system will attempt to maintain a zero yaw rate (minimal disturbance rejection). |
+| Differential | Drive the rover forwards/backwards. | -                          | Create a yaw rate setpoint for the control system to regulate. If this input is centered the control system will attempt to maintain a zero yaw rate (minimal disturbance rejection)  |
+| Mecanum      | Drive the rover forwards/backwards. | Drive the rover left/right | Create a yaw rate setpoint for the control system to regulate. If this input is centered the control system will attempt to maintain a zero yaw rate (minimal disturbance rejection)  |
 
 For the configuration/tuning of this mode see [Rate tuning](../config_rover/rate_tuning.md).
 
