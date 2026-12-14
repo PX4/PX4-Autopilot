@@ -36,9 +36,10 @@
  *
  * Conversion of the timestamps of bridged uORB messages between PX4 time and the
  * time of the Zenoh peers, with the offset estimated by the time synchronization
- * (zenoh_timesync.hpp). The rules are those of uxrce_dds_client
- * (Tools/msg/templates/ucdr/msg.h.em), applied to the `timestamp` and, if present,
- * `timestamp_sample` fields.
+ * (zenoh_timesync.hpp). Outgoing, the `timestamp` and, if present, `timestamp_sample`
+ * fields are converted to peer time, as uxrce_dds_client does
+ * (Tools/msg/templates/ucdr/msg.h.em). Incoming, `timestamp` is the uORB publication
+ * time in PX4 time, and only `timestamp_sample` is converted from peer time.
  */
 
 #pragma once
@@ -68,7 +69,8 @@ extern ZenohTimeOffset time_offset;
 static constexpr int16_t kTimestampOffset = 0;
 
 /**
- * Outgoing message: PX4 time to peer time, `t + offset`.
+ * Outgoing message: PX4 time to peer time, `t + offset`, for `timestamp` and
+ * `timestamp_sample`.
  * @param data uORB struct
  * @param timestamp_sample_offset offset of `timestamp_sample` in it, -1 if none
  */
@@ -87,34 +89,33 @@ static inline void to_peer_time(uint8_t *data, int16_t timestamp_sample_offset, 
 }
 
 /**
- * Incoming message: peer time to PX4 time, `t - offset`, never later than `now`.
- * A zero time, i.e. not set by the sender, becomes `now`.
+ * Incoming message: `timestamp` becomes `now`, the time the message is published
+ * to uORB. `timestamp_sample` goes from peer time to PX4 time, `t - offset`, never
+ * later than `now`; a zero `timestamp_sample`, i.e. not set by the sender, becomes `now`.
  * @param data uORB struct
  * @param timestamp_sample_offset offset of `timestamp_sample` in it, -1 if none
  */
 static inline void to_px4_time(uint8_t *data, int16_t timestamp_sample_offset, int64_t offset, hrt_abstime now)
 {
-	const int16_t fields[] = {kTimestampOffset, timestamp_sample_offset};
+	memcpy(data + kTimestampOffset, &now, sizeof(now));
 
-	for (const int16_t field : fields) {
-		if (field >= 0) {
-			uint64_t t;
-			memcpy(&t, data + field, sizeof(t));
+	if (timestamp_sample_offset >= 0) {
+		uint64_t t;
+		memcpy(&t, data + timestamp_sample_offset, sizeof(t));
 
-			if (t == 0) {
+		if (t == 0) {
+			t = now;
+
+		} else {
+			// Wraps for times before PX4 booted, which then become now, as in uxrce_dds_client
+			t -= offset;
+
+			if (t > now) {
 				t = now;
-
-			} else {
-				// Wraps for times before PX4 booted, which then become now, as in uxrce_dds_client
-				t -= offset;
-
-				if (t > now) {
-					t = now;
-				}
 			}
-
-			memcpy(data + field, &t, sizeof(t));
 		}
+
+		memcpy(data + timestamp_sample_offset, &t, sizeof(t));
 	}
 }
 

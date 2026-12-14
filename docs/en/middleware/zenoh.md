@@ -245,9 +245,10 @@ The updated configuration will be loaded from the SD card during startup.
 The Zenoh module can synchronize the timestamps of the messages it bridges with the clock of a companion computer, as the [uXRCE-DDS client](uxrce_dds.md) does with its agent.
 It is enabled by [ZENOH_SYNCT](../advanced_config/parameter_reference.md#ZENOH_SYNCT) (default).
 
-Once synchronized, the `timestamp` and `timestamp_sample` fields of the messages published by PX4 are in the companion's time, and those of the messages received by PX4 are expected in the companion's time.
-Received times of zero become the PX4 receive time, and times in the future are clamped to it.
-Until a companion answers, timestamps are not converted.
+Once synchronized, the `timestamp` and `timestamp_sample` fields of the messages published by PX4 are in the companion's time.
+In the messages received by PX4, `timestamp` is always set to the time PX4 publishes them to uORB, and `timestamp_sample` is expected in the companion's time.
+A received `timestamp_sample` of zero becomes the PX4 receive time, and times in the future are clamped to it.
+Until a companion answers, `timestamp_sample` is not converted.
 
 Unlike XRCE-DDS, Zenoh has no agent to answer the time synchronization requests, so a process on the companion must do it.
 The exchange follows MAVLink's `TIMESYNC`, with [TimesyncStatus](../msg_docs/TimesyncStatus.md) messages:

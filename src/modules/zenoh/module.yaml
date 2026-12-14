@@ -7,12 +7,7 @@ parameters:
         ZENOH_SYNCT:
             description:
                 short: Enable Zenoh timestamp synchronization
-                long: |
-                    When enabled, the Zenoh module estimates the offset between the PX4 time
-                    and the time of a Zenoh peer, which answers the requests on
-                    /fmu/out/timesync_request on /fmu/in/timesync_response, and converts the
-                    timestamp and timestamp_sample of the bridged messages, as uxrce_dds_client
-                    does with UXRCE_DDS_SYNCT.
+                long: Estimates the offset to the time of a Zenoh peer that answers /fmu/out/timesync_request on /fmu/in/timesync_response. The timestamp and timestamp_sample of published messages are converted to the peer time, and the timestamp_sample of received messages to PX4 time. The timestamp of received messages is always the time PX4 publishes them to uORB.
             category: System
             type: boolean
             reboot_required: true
