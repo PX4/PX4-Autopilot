@@ -23,6 +23,7 @@ parameters:
       HWNDR_EMM_OPMODE:
         description:
           short: Motor control mode
+          long: Use Effort for motors without encoders or for high speed, low gear ratio motors that shake at low speed in Velocity mode.
         type: enum
         values:
           0: Velocity (closed loop, uses encoders)

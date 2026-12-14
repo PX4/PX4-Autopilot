@@ -81,14 +81,18 @@ The EMM uses it to select the encoder resolution and closed-loop tuning for the 
 
 If the motors run at full speed or stall in Velocity mode, the encoders count in the opposite direction of the motors; enable [HWNDR_EMM_ENCPOL](../advanced_config/parameter_reference.md#HWNDR_EMM_ENCPOL) to invert the encoder polarity.
 
-Both parameters are applied immediately when changed; no reboot is required.
+Both parameters are applied when the vehicle is disarmed; no reboot is required.
 
 ### Control Mode
 
 [HWNDR_EMM_OPMODE](../advanced_config/parameter_reference.md#HWNDR_EMM_OPMODE) selects how the EMM drives the motors:
 
 - `0` — Velocity (default): closed-loop speed control using the encoder feedback.
-- `1` — Effort: open-loop PWM duty cycle, for motors without encoders. The `0..255` output range is scaled to the EMM's `[-100, 100]` duty range.
+- `1` — Effort: open-loop PWM duty cycle. The `0..255` output range is scaled to the EMM's `[-100, 100]` duty range.
+
+Use Effort for motors without encoders, and for motors the EMM's speed controller cannot hold at low speed.
+This is typical for high-speed, low-gear-ratio motors (e.g. the JGB37-520 12 V 1590 RPM at about 6.3:1): at low commanded speeds the closed loop shakes the motor instead of turning it smoothly.
+Effort applies a constant duty cycle instead, so the speed is no longer regulated against load, and PX4's rover speed control closes the loop.
 
 ### Wheel Odometry
 

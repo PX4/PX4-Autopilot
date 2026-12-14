@@ -59,6 +59,7 @@ int HiwonderEMM::init()
 	ret = write_motor_config();
 
 	if (ret != PX4_OK) {
+		PX4_ERR("Failed to write motor config. Error: %d", ret);
 		return ret;
 	}
 
@@ -80,7 +81,7 @@ int HiwonderEMM::write_motor_config()
 	int ret = transfer(set_motor_type, sizeof(set_motor_type), nullptr, 0);
 
 	if (ret != PX4_OK) {
-		PX4_ERR("Failed to set motor type. Error: %d", ret);
+		DEVICE_DEBUG("Failed to set motor type. Error: %d", ret);
 		return ret;
 	}
 
@@ -88,11 +89,23 @@ int HiwonderEMM::write_motor_config()
 	ret = transfer(set_encoder_polarity, sizeof(set_encoder_polarity), nullptr, 0);
 
 	if (ret != PX4_OK) {
-		PX4_ERR("Failed to set encoder polarity. Error: %d", ret);
+		DEVICE_DEBUG("Failed to set encoder polarity. Error: %d", ret);
 		return ret;
 	}
 
 	return PX4_OK;
+}
+
+void HiwonderEMM::apply_pending_motor_config()
+{
+	const int ret = write_motor_config();
+	_motor_config_pending = (ret != PX4_OK);
+
+	if (ret != PX4_OK && !_motor_config_failed) {
+		PX4_ERR("Failed to apply motor config, retrying. Error: %d", ret);
+	}
+
+	_motor_config_failed = (ret != PX4_OK);
 }
 
 void HiwonderEMM::updateParams()
@@ -103,7 +116,7 @@ void HiwonderEMM::updateParams()
 	ModuleParams::updateParams();
 
 	if (motor_type_prev != _param_hwndr_emm_mtype.get() || encoder_polarity_prev != _param_hwndr_emm_encpol.get()) {
-		write_motor_config();
+		_motor_config_pending = true;
 	}
 }
 
@@ -142,6 +155,12 @@ void HiwonderEMM::Run()
 
 	if (hrt_elapsed_time(&_last_encoder_poll) >= ENCODER_READ_INTERVAL) {
 		_last_encoder_poll = hrt_absolute_time();
+
+		// Changing the encoder polarity under closed-loop control inverts the speed feedback
+		if (_motor_config_pending && !_mixing_output.armed().armed) {
+			apply_pending_motor_config();
+		}
+
 		publish_wheel_encoders();
 	}
 

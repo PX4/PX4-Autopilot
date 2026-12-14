@@ -126,6 +126,12 @@ private:
 	 */
 	int write_motor_config();
 
+	/**
+	 * @brief Write the changed motor config and keep it pending until the write succeeds.
+	 *        Only called while disarmed.
+	 */
+	void apply_pending_motor_config();
+
 	OperationMode operation_mode() const { return static_cast<OperationMode>(_param_hwndr_emm_opmode.get()); }
 
 	MixingOutput _mixing_output {
@@ -176,6 +182,8 @@ private:
 
 	bool _set_speed_failed{false};
 	bool _encoder_read_failed{false};
+	bool _motor_config_pending{false}; // Changed motor type or polarity not yet written, applied when disarmed
+	bool _motor_config_failed{false};
 
 	uORB::PublicationMulti<wheel_encoders_s> _wheel_encoders_pub{ORB_ID(wheel_encoders)};
 	hrt_abstime _last_encoder_poll{0};      // Last read attempt, rate limits polling also when the bus fails
