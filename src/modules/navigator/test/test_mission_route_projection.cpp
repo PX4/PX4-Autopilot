@@ -179,6 +179,52 @@ TEST_P(MissionRouteProjectionCoordinateTest, PreservesExactEndpoints)
 	}
 }
 
+// Compare a reused batch with the original point-by-point map calculation. The two centimetre
+// offsets are inside the corner tolerance but must keep their actual projection.
+TEST_P(MissionRouteProjectionCoordinateTest, ReusedBatchMatchesIndividualProjections)
+{
+	const auto &scenario = GetParam();
+	const MapProjection origin{scenario.lat, scenario.lon};
+	mission_item_s end = makePositionItemFromOffset(scenario.lat, scenario.lon, scenario.north_m, scenario.east_m, kAlt + 100.f);
+	end.lon = matrix::wrap(end.lon, -180.0, 180.0);
+	TestProjection projection({makePositionItem(scenario.lat, scenario.lon, kAlt), end});
+	const matrix::Vector2f segment = origin.project(end.lat, end.lon);
+	const matrix::Vector2f unit = segment.normalized();
+	const matrix::Vector2f offset{-unit(1) * 5.f, unit(0) * 5.f};
+	mission_route::ProjectionReferenceBatch batch{};
+	batch.count = 2;
+
+	for (float along : {-1.f, 0.02f, segment.norm() - 0.02f, segment.norm() + 1.f}) {
+		SCOPED_TRACE(along);
+
+		for (uint8_t i = 0; i < batch.count; ++i) {
+			const matrix::Vector2f point = unit * along + offset * (i == 0 ? 1.f : -1.f);
+			auto &position = batch.items[i].position;
+			origin.reproject(point(0), point(1), position.lat, position.lon);
+			position.lon = matrix::wrap(position.lon, -180.0, 180.0);
+			position.alt = kAlt;
+		}
+
+		mission_route::RouteDistanceSummary summary{};
+		ASSERT_EQ(projection.findProjectionCandidates(scanRequest(0.f), batch, summary), mission_route::FailureReason::kNone);
+
+		for (uint8_t i = 0; i < batch.count; ++i) {
+			const auto &reference = batch.items[i];
+			ASSERT_EQ(reference.candidate_buffer.count, 1);
+			const auto &candidate = reference.candidate_buffer.candidates[0];
+			const matrix::Vector2f point = origin.project(reference.position.lat, reference.position.lon);
+			const float t = math::constrain(point.dot(segment) / segment.norm_squared(), 0.f, 1.f);
+			const matrix::Vector2f projected = segment * t;
+			double lat{}, lon{};
+			origin.reproject(projected(0), projected(1), lat, lon);
+			EXPECT_EQ(candidate.projection.lat, lat);
+			EXPECT_EQ(candidate.projection.lon, matrix::wrap(lon, -180.0, 180.0));
+			EXPECT_EQ(candidate.dist.along_segment_m, t * segment.norm());
+			EXPECT_EQ(candidate.dist.xtrack_m, (point - projected).norm());
+		}
+	}
+}
+
 // An independently computed interior point also catches a bad inverse hidden by endpoint handling.
 TEST_P(MissionRouteProjectionCoordinateTest, PreservesGreatCircleMidpoint)
 {
