@@ -177,6 +177,29 @@ private:
 	static constexpr float kMaxGainDt{0.1f};
 };
 
+/**
+ * TEMPORARY, for the SITL comparison only: the 2-state airspeed filter of main, fusing an airspeed rate of 0 as
+ * FwLateralLongitudinalControl does on main. TECS runs it next to TECSAirspeedFilter and only logs it.
+ * Remove once the comparison is done.
+ */
+class TECSAirspeedFilterLegacy
+{
+public:
+	void initialize(float equivalent_airspeed, float equivalent_airspeed_trim, bool airspeed_sensor_available);
+	void update(float dt, float equivalent_airspeed, const TECSAirspeedFilter::Param &param,
+		    bool airspeed_sensor_available);
+	TECSAirspeedFilter::AirspeedFilterState getState() const { return _airspeed_state; }
+
+private:
+	TECSAirspeedFilter::AirspeedFilterState _airspeed_state{.speed = 0.0f, .speed_rate = 0.0f};
+
+	// Steady-state gains of main (TECS.hpp), σ_meas=0.07 m/s, σ_rate_meas=0.2 m/s², σ_proc=0.2 m/s²
+	static constexpr float kKg00{1.91940287f};
+	static constexpr float kKg01{0.25925926f};
+	static constexpr float kKg10{2.11640212f};
+	static constexpr float kKg11{0.67179101f};
+};
+
 class TECSAltitudeReferenceModel
 {
 public:
@@ -690,6 +713,8 @@ public:
 		float true_airspeed_filtered;
 		float true_airspeed_derivative;
 		float true_airspeed_derivative_bias;	///< Estimated bias of the true airspeed derivative measurement [m/s²]
+		float true_airspeed_filtered_legacy;	///< TEMPORARY: airspeed of the filter of main [m/s]
+		float true_airspeed_derivative_legacy;	///< TEMPORARY: airspeed rate of the filter of main [m/s²]
 		float altitude_reference;
 		float height_rate_reference;
 		float height_rate_direct;
@@ -852,6 +877,7 @@ private:
 
 	TECSControl 			_control;			///< Control submodule.
 	TECSAirspeedFilter 		_airspeed_filter;		///< Airspeed filter submodule.
+	TECSAirspeedFilterLegacy	_airspeed_filter_legacy;	///< TEMPORARY: filter of main, logged only.
 	TECSAltitudeReferenceModel 	_altitude_reference_model;	///< Setpoint reference model submodule.
 
 	hrt_abstime _update_timestamp{0};				///< last timestamp of the update function call.

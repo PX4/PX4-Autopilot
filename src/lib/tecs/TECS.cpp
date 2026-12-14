@@ -110,6 +110,48 @@ TECSAirspeedFilter::AirspeedFilterState TECSAirspeedFilter::getState() const
 	return AirspeedFilterState{.speed = _state(kIndexSpeed), .speed_rate = _state(kIndexSpeedRate)};
 }
 
+void TECSAirspeedFilterLegacy::initialize(const float equivalent_airspeed, const float equivalent_airspeed_trim,
+		const bool airspeed_sensor_available)
+{
+	_airspeed_state.speed = (airspeed_sensor_available && PX4_ISFINITE(equivalent_airspeed)) ? equivalent_airspeed :
+				equivalent_airspeed_trim;
+	_airspeed_state.speed_rate = 0.f;
+}
+
+void TECSAirspeedFilterLegacy::update(const float dt, const float equivalent_airspeed,
+				      const TECSAirspeedFilter::Param &param, const bool airspeed_sensor_available)
+{
+	if (!isValidTimeStep(dt)) {
+		return;
+	}
+
+	const float airspeed = (PX4_ISFINITE(equivalent_airspeed) && airspeed_sensor_available) ? equivalent_airspeed :
+			       param.equivalent_airspeed_trim;
+
+	// main fuses an airspeed rate of 0
+	const float airspeed_derivative = 0.f;
+
+	matrix::Vector2f new_state_predicted;
+	new_state_predicted(0) = _airspeed_state.speed + dt * _airspeed_state.speed_rate;
+	new_state_predicted(1) = _airspeed_state.speed_rate;
+
+	const matrix::Vector2f innovation{(airspeed - new_state_predicted(0)), (airspeed_derivative - new_state_predicted(1))};
+
+	matrix::Vector2f new_state;
+	new_state(0) = new_state_predicted(0) + dt * (kKg00 * innovation(0) + kKg01 * innovation(1));
+	new_state(1) = new_state_predicted(1) + dt * (kKg10 * innovation(0) + kKg11 * innovation(1));
+
+	// Clip airspeed at zero
+	if (new_state(0) < FLT_EPSILON) {
+		new_state(0) = 0.0f;
+		const float desired_airspeed_innovation = (-new_state_predicted(0) / dt - kKg01 * innovation(1)) / kKg00;
+		new_state(1) = new_state_predicted(1) + dt * (kKg10 * desired_airspeed_innovation + kKg11 * innovation(1));
+	}
+
+	_airspeed_state.speed = new_state(0);
+	_airspeed_state.speed_rate = new_state(1);
+}
+
 void TECSAltitudeReferenceModel::update(const float dt, const AltitudeReferenceState &setpoint, float altitude,
 					float height_rate, const Param &param)
 {
@@ -713,6 +755,8 @@ void TECS::initialize(const Input &input)
 	_altitude_reference_model.initialize(current_state);
 	_airspeed_filter.initialize(input.equivalent_airspeed, _airspeed_filter_param.equivalent_airspeed_trim,
 				    _control_flag.airspeed_enabled);
+	_airspeed_filter_legacy.initialize(input.equivalent_airspeed, _airspeed_filter_param.equivalent_airspeed_trim,
+					   _control_flag.airspeed_enabled);
 
 	// Seed the controller from the filter, which falls back to trim airspeed without a valid measurement,
 	// so the controller sees the same airspeed on reset as on every following update
@@ -765,6 +809,7 @@ void TECS::update(const Input &input)
 				.equivalent_airspeed_rate = input.speed_deriv_forward / input.eas_to_tas};
 
 		_airspeed_filter.update(dt, airspeed_input, _airspeed_filter_param, _control_flag.airspeed_enabled);
+		_airspeed_filter_legacy.update(dt, input.equivalent_airspeed, _airspeed_filter_param, _control_flag.airspeed_enabled);
 
 		// Update Reference model submodule
 		if (fastDescendFullyEngaged(_fast_descend)) {
@@ -811,6 +856,8 @@ void TECS::update(const Input &input)
 	_debug_status.true_airspeed_filtered = input.eas_to_tas * airspeed_state.speed;
 	_debug_status.true_airspeed_derivative = input.eas_to_tas * airspeed_state.speed_rate;
 	_debug_status.true_airspeed_derivative_bias = input.eas_to_tas * _airspeed_filter.getSpeedRateBias();
+	_debug_status.true_airspeed_filtered_legacy = input.eas_to_tas * _airspeed_filter_legacy.getState().speed;
+	_debug_status.true_airspeed_derivative_legacy = input.eas_to_tas * _airspeed_filter_legacy.getState().speed_rate;
 	_debug_status.altitude_reference = altitude_reference.alt;
 	_debug_status.height_rate_reference = altitude_reference.alt_rate;
 	_debug_status.height_rate_direct = _altitude_reference_model.getHeightRateSetpointDirect();

@@ -549,6 +549,8 @@ FwLateralLongitudinalControl::tecs_status_publish(float alt_sp, float equivalent
 	tecs_status.true_airspeed_derivative = debug_output.true_airspeed_derivative;
 	tecs_status.true_airspeed_derivative_raw = true_airspeed_derivative_raw;
 	tecs_status.true_airspeed_derivative_bias = debug_output.true_airspeed_derivative_bias;
+	tecs_status.true_airspeed_filtered_legacy = debug_output.true_airspeed_filtered_legacy;
+	tecs_status.true_airspeed_derivative_legacy = debug_output.true_airspeed_derivative_legacy;
 	tecs_status.total_energy_rate = debug_output.control.total_energy_rate_estimate;
 	tecs_status.total_energy_balance_rate = debug_output.control.energy_balance_rate_estimate;
 	tecs_status.total_energy_rate_sp = debug_output.control.total_energy_rate_sp;
