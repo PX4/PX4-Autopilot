@@ -63,7 +63,12 @@ public:
 	~RtlTimeEstimator() = default;
 
 	void update();
-	void reset() { _time_estimate = 0.f; _is_valid = false; };
+	void reset()
+	{
+		_time_estimate = 0.f;
+		_is_valid = false;
+		_mc_rates.loaded = false;
+	}
 	rtl_time_estimate_s getEstimate() const;
 	void addDistance(float hor_dist, const matrix::Vector2f &hor_direction, float vert_dist);
 	void addVertDistance(float alt);
@@ -74,10 +79,10 @@ private:
 	/**
 	 * @brief Get the Cruise Ground Speed
 	 *
-	 * @param direction_norm normalized direction in which to fly
+	 * @param direction horizontal direction of travel, only required for fixed-wing wind correction
 	 * @return Ground speed in cruise mode [m/s].
 	 */
-	float getCruiseGroundSpeed(const matrix::Vector2f &direction_norm);
+	float getCruiseGroundSpeed(const matrix::Vector2f &direction);
 
 	/**
 	 * @brief Get time estimate of vertical distance
@@ -85,26 +90,15 @@ private:
 	 */
 	float calcVertTimeEstimate(float alt);
 
-	/**
-	 * @brief Get the climb rate
-	 *
-	 * @return Climb rate [m/s]
-	 */
-	float getClimbRate();
+	struct MulticopterRates {
+		float cruise_speed{0.f};
+		float climb_rate{0.f};
+		float descent_rate{0.f};
+		bool loaded{false};
+	};
 
-	/**
-	 * @brief Get the descend rate
-	 *
-	 * @return descend rate [m/s]
-	 */
-	float getDescendRate();
-
-	/**
-	 * @brief Get the cruise speed
-	 *
-	 * @return cruise speed [m/s]
-	 */
-	float getCruiseSpeed();
+	/** Load once per estimate, when the first multicopter leg needs a rate. */
+	void loadMulticopterRates();
 
 	/**
 	 * @brief Get the horizontal wind velocity
@@ -114,9 +108,7 @@ private:
 	matrix::Vector2f get_wind();
 
 	float _time_estimate{0.f}; 		/**< Accumulated time estimate [s] */
-	bool _is_valid{false};		/**< Checks if time estimate is valid */
-
-	uint8_t _vehicle_type{vehicle_status_s::VEHICLE_TYPE_ROTARY_WING}; /**< the defined vehicle type to use for the calculation*/
+	MulticopterRates _mc_rates{};
 
 	DEFINE_PARAMETERS(
 		(ParamFloat<px4::params::RTL_TIME_FACTOR>) _param_rtl_time_factor,  /**< Safety factory for safe time estimate */
@@ -132,6 +124,9 @@ private:
 	param_t 	_param_fw_gnd_spd_min{PARAM_INVALID}; /**< FW min groundspeed parameter */
 	param_t 	_param_mpc_xy_cruise{PARAM_INVALID};  	/**< MC horizontal cruise speed parameter */
 	param_t 	_param_rover_cruise_speed{PARAM_INVALID}; /**< Rover cruise speed parameter */
+
+	bool _is_valid{false};		/**< Checks if time estimate is valid */
+	uint8_t _vehicle_type{vehicle_status_s::VEHICLE_TYPE_ROTARY_WING}; /**< Vehicle type for the current leg */
 
 	uORB::SubscriptionInterval _parameter_update_sub{ORB_ID(parameter_update), 1_s}; /**< Parameter update topic */
 	uORB::SubscriptionData<wind_s>		_wind_sub{ORB_ID(wind)};		/**< wind topic */
