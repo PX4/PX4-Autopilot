@@ -384,6 +384,43 @@ TEST_F(MissionFeasibilityGeofenceTest, EmptyFenceIgnoresStoredAltitudeBand)
 	EXPECT_TRUE(missionFeasible({waypoint({0.f, 100.f}), second}));
 }
 
+// The AMSL altitude of a terrain-relative item is not known before the flight, so the altitude limits do not apply.
+TEST_F(MissionFeasibilityGeofenceTest, TerrainAltitudeSkipsAltitudeLimits)
+{
+	ASSERT_TRUE(loadFence(inclusionSquare()));
+	GeofenceTestPeer::setAltitudeBand(_fence, 450.f, 550.f);
+	const float maximum = 150.f;
+	ASSERT_EQ(param_set(param_find("GF_MAX_VER_DIST"), &maximum), PX4_OK);
+	_navigator.updateParams();
+
+	// Above GF_MAX_VER_DIST and outside the band if it were relative to Home, as first and as later position
+	mission_item_s terrain = waypoint({0.f, 200.f});
+	terrain.frame = navigator_mission_item_s::FRAME_GLOBAL_TERRAIN_ALT;
+	terrain.altitude = 200.f;
+	EXPECT_TRUE(missionFeasible({terrain}));
+	EXPECT_TRUE(missionFeasible({waypoint({0.f, 100.f}), terrain}));
+}
+
+TEST_F(MissionFeasibilityGeofenceTest, TerrainAltitudeChecksHorizontalLimits)
+{
+	ASSERT_TRUE(loadFence(inclusionSquare()));
+	const float maximum = 300.f;
+	ASSERT_EQ(param_set(param_find("GF_MAX_HOR_DIST"), &maximum), PX4_OK);
+	_navigator.updateParams();
+
+	mission_item_s beyond_home_distance = waypoint({0.f, 400.f});
+	beyond_home_distance.frame = navigator_mission_item_s::FRAME_GLOBAL_TERRAIN_ALT;
+	beyond_home_distance.altitude = 30.f;
+	EXPECT_FALSE(missionFeasible({waypoint({0.f, 100.f}), beyond_home_distance}));
+	EXPECT_TRUE(waypointEvent(events::ID("navigator_mis_geofence_violation"), 2));
+
+	mission_item_s outside_fence = waypoint({0.f, 1500.f});
+	outside_fence.frame = navigator_mission_item_s::FRAME_GLOBAL_TERRAIN_ALT;
+	outside_fence.altitude = 30.f;
+	EXPECT_FALSE(missionFeasible({outside_fence}));
+	EXPECT_TRUE(waypointEvent(events::ID("navigator_mis_geofence_violation"), 1));
+}
+
 enum class LaterMissionFailure { Altitude, NoHome };
 
 class MissionGeofenceFailureOrderTest : public MissionFeasibilityGeofenceTest,
