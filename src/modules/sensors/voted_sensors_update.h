@@ -94,6 +94,8 @@ public:
 	 */
 	void parametersUpdate(bool armed = false);
 
+	void setArmed(bool armed);
+
 	/**
 	 * read new sensor data
 	 */
@@ -129,6 +131,11 @@ private:
 	};
 
 	void initSensorClass(SensorData &sensor_data, uint8_t sensor_count_max);
+
+	/**
+	 * Load configured accel and gyro priorities for an IMU slot by device ID
+	 */
+	void updateImuPriorities(uint8_t uorb_index, uint32_t accel_device_id, uint32_t gyro_device_id, bool armed);
 
 	/**
 	 * Apply a configured priority (CAL_xxx_PRIO) to one sensor of one IMU
@@ -217,6 +224,8 @@ private:
 	sensor_selection_s _selection {};		/**< struct containing the sensor selection to be published to the uORB */
 
 	bool _parameter_update{false};
+	bool _armed{false};
+	bool _priority_pending_disarm[MAX_SENSOR_COUNT] {};
 
 	DEFINE_PARAMETERS(
 #if defined(CONFIG_SENSORS_IMU_INCONSISTENCY_CHECK)

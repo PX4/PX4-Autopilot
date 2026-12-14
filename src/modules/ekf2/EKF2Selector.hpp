@@ -49,6 +49,9 @@
 #include <uORB/topics/estimator_status.h>
 #include <uORB/topics/parameter_update.h>
 #include <uORB/topics/sensor_selection.h>
+#if defined(CONFIG_EKF2_MAGNETOMETER)
+#include <uORB/topics/sensors_status.h>
+#endif // CONFIG_EKF2_MAGNETOMETER
 #include <uORB/topics/sensors_status_imu.h>
 #include <uORB/topics/vehicle_attitude.h>
 #include <uORB/topics/vehicle_local_position.h>
@@ -177,7 +180,11 @@ private:
 
 	static ImuFault imuFault(const uint32_t device_ids[IMU_STATUS_SIZE], const uint8_t health[IMU_STATUS_SIZE]);
 
-	ImuFault _gyro_fault{};
+	sensors_status_imu_s _imu_status{};
+#if defined(CONFIG_EKF2_MAGNETOMETER)
+	sensors_status_s _mag_status {};
+#endif // CONFIG_EKF2_MAGNETOMETER
+	ImuFault _gyro_fault {};
 	ImuFault _accel_fault{};
 
 	uint8_t _available_instances{0};
@@ -237,6 +244,9 @@ private:
 
 	uORB::SubscriptionInterval _parameter_update_sub{ORB_ID(parameter_update), 1_s};
 	uORB::Subscription _sensors_status_imu{ORB_ID(sensors_status_imu)};
+#if defined(CONFIG_EKF2_MAGNETOMETER)
+	uORB::Subscription _sensors_status_mag {ORB_ID(sensors_status_mag)};
+#endif // CONFIG_EKF2_MAGNETOMETER
 
 	// Publications
 	uORB::Publication<estimator_selector_status_s> _estimator_selector_status_pub{ORB_ID(estimator_selector_status)};

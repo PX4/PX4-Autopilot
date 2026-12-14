@@ -838,3 +838,153 @@ TEST_P(EkfImuModeTest, VotesForTheBackupWhenThePrimaryTimesOut)
 #endif
 
 INSTANTIATE_TEST_SUITE_P(SelectorModes, EkfImuModeTest, ::testing::Values(0, 3));
+
+TEST_F(VotedSensorsUpdateTest, ColdStartLoadsConfiguredPrioritiesBeforeParameterUpdate)
+{
+	setPriority(0, 75, 75);
+	setPriority(1, 50, 50);
+
+	ImuSubscriptionOwner owner;
+	VotedSensorsUpdate voter(false, owner.subs);
+	Peer::setTimeout(voter, kVoterTimeoutUs);
+
+	// Change configured priority after construction without calling parametersUpdate() (or start()):
+	// imuPoll() must load CAL_ACC1_PRIO / CAL_GYRO1_PRIO on first discovery.
+	setPriority(1, 90, 90);
+
+	pollFor(voter, 300_ms, [&]() {
+		publishImu(0, 9.8f);
+		publishImu(1, 9.8f);
+	});
+
+	sensor_selection_s selection{};
+	ASSERT_TRUE(readSelection(selection));
+	EXPECT_EQ(selection.accel_device_id, kAccelIds[1]);
+	EXPECT_EQ(selection.gyro_device_id, kGyroIds[1]);
+	EXPECT_EQ(Peer::accelPriority(voter, 1), 90);
+	EXPECT_EQ(Peer::gyroPriority(voter, 1), 90);
+}
+
+TEST_F(VotedSensorsUpdateTest, UnseenImuArrivingWhileArmedDoesNotHijackLowPriorityPrimaryAndLoadsOnDisarm)
+{
+	// IMU 0 has configured priority 40 (< DEFAULT_PRIORITY 50); IMU 1 is unseen before arming.
+	setPriority(0, 40, 40);
+	setPriority(1, 50, 50);
+
+	ImuSubscriptionOwner owner;
+	VotedSensorsUpdate voter(false, owner.subs);
+	Peer::setTimeout(voter, kVoterTimeoutUs);
+	vehicle_imu_s stale{};
+	owner.subs[1].copy(&stale);
+
+	pollFor(voter, 300_ms, [&]() { publishImu(0, 9.8f); });
+
+	sensor_selection_s selection{};
+	ASSERT_TRUE(readSelection(selection));
+	ASSERT_EQ(selection.accel_device_id, kAccelIds[0]);
+	ASSERT_EQ(Peer::accelPriority(voter, 0), 40);
+
+	// Arm via setArmed(true) without a parameter update; IMU 1 pre-configured to 90 arrives in flight.
+	setPriority(1, 90, 90);
+	voter.setArmed(true);
+
+	pollFor(voter, 300_ms, [&]() {
+		publishImu(0, 9.8f);
+		publishImu(1, 9.8f);
+	});
+
+	ASSERT_TRUE(readSelection(selection));
+	EXPECT_EQ(selection.accel_device_id, kAccelIds[0]);
+	EXPECT_EQ(selection.gyro_device_id, kGyroIds[0]);
+	EXPECT_EQ(Peer::accelVoterPriority(voter, 1), 1);
+	EXPECT_EQ(Peer::gyroVoterPriority(voter, 1), 1);
+
+	// Disarm via setArmed(false) without an explicit parametersUpdate(): deferred priority loads cleanly.
+	voter.setArmed(false);
+
+	pollFor(voter, 300_ms, [&]() {
+		publishImu(0, 9.8f);
+		publishImu(1, 9.8f);
+	});
+
+	ASSERT_TRUE(readSelection(selection));
+	EXPECT_EQ(selection.accel_device_id, kAccelIds[1]);
+	EXPECT_EQ(selection.gyro_device_id, kGyroIds[1]);
+	EXPECT_EQ(Peer::accelPriority(voter, 1), 90);
+	EXPECT_EQ(Peer::gyroPriority(voter, 1), 90);
+	EXPECT_EQ(Peer::accelFailoverCount(voter), 0u);
+}
+
+TEST_F(VotedSensorsUpdateTest, ArmedUnseenImuRestoresDefaultWhenUncalibratedAndPreservesFaultPenaltyOnDisarm)
+{
+	// Case A: uncalibrated IMU 1 arriving while armed stays at voter priority 1, then restores DEFAULT_PRIORITY (50) on disarm.
+	setPriority(0, 40, 40);
+	setParam("CAL_ACC1_ID", 0);
+	setParam("CAL_GYRO1_ID", 0);
+
+	{
+		ImuSubscriptionOwner owner;
+		VotedSensorsUpdate voter(false, owner.subs);
+		Peer::setTimeout(voter, kVoterTimeoutUs);
+		vehicle_imu_s stale{};
+		owner.subs[1].copy(&stale);
+
+		pollFor(voter, 300_ms, [&]() { publishImu(0, 9.8f); });
+		voter.setArmed(true);
+		pollFor(voter, 300_ms, [&]() {
+			publishImu(0, 9.8f);
+			publishImu(1, 9.8f);
+		});
+
+		sensor_selection_s selection{};
+		ASSERT_TRUE(readSelection(selection));
+		EXPECT_EQ(selection.accel_device_id, kAccelIds[0]);
+		EXPECT_EQ(Peer::accelVoterPriority(voter, 1), 1);
+
+		voter.setArmed(false);
+		pollFor(voter, 300_ms, [&]() {
+			publishImu(0, 9.8f);
+			publishImu(1, 9.8f);
+		});
+
+		EXPECT_EQ(Peer::accelPriority(voter, 1), Peer::defaultPriority());
+		EXPECT_EQ(Peer::accelVoterPriority(voter, 1), Peer::defaultPriority());
+	}
+
+	// Case B: calibrated high-priority IMU 1 (90) arrives while armed, then faults in flight:
+	// disarming must NOT erase its fault penalty back to 90.
+	setPriority(0, 75, 75);
+	setPriority(1, 50, 50);
+
+	{
+		ImuSubscriptionOwner owner;
+		VotedSensorsUpdate voter(false, owner.subs);
+		Peer::setTimeout(voter, kVoterTimeoutUs);
+		vehicle_imu_s stale{};
+		owner.subs[1].copy(&stale);
+
+		pollFor(voter, 300_ms, [&]() { publishImu(0, 9.8f); });
+		setPriority(1, 90, 90);
+		voter.setArmed(true);
+		pollFor(voter, 300_ms, [&]() {
+			publishImu(0, 9.8f);
+			publishImu(1, 9.8f);
+		});
+
+		// Failover from IMU 0 to IMU 1, then recover IMU 0 and fail IMU 1 so checkFailover drops IMU 1 to 1.
+		pollFor(voter, 3 * kVoterTimeoutUs, [&]() { publishImu(1, 9.8f); });
+		pollFor(voter, 3 * kVoterTimeoutUs, [&]() { publishImu(0, 9.8f); });
+		ASSERT_EQ(Peer::accelPriority(voter, 1), 1);
+
+		voter.setArmed(false);
+		pollFor(voter, 300_ms, [&]() {
+			publishImu(0, 9.8f);
+			publishImu(1, 9.8f);
+		});
+
+		sensor_selection_s selection{};
+		ASSERT_TRUE(readSelection(selection));
+		EXPECT_EQ(selection.accel_device_id, kAccelIds[0]);
+		EXPECT_EQ(Peer::accelPriority(voter, 1), 1);
+	}
+}

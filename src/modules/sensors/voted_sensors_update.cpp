@@ -73,12 +73,35 @@ void VotedSensorsUpdate::initializeSensors()
 	initSensorClass(_accel, MAX_SENSOR_COUNT);
 }
 
+void VotedSensorsUpdate::setArmed(bool armed)
+{
+	const bool disarmed_now = _armed && !armed;
+	_armed = armed;
+
+	if (disarmed_now) {
+		bool any_pending = false;
+
+		for (bool &pending : _priority_pending_disarm) {
+			any_pending |= pending;
+		}
+
+		if (any_pending) {
+			parametersUpdate(false);
+		}
+	}
+}
+
 void VotedSensorsUpdate::parametersUpdate(bool armed)
 {
 	_parameter_update = true;
+	_armed = armed;
 
 	// the voter's own parameters are not read in flight, the priorities below are
 	if (!armed) {
+		for (bool &pending : _priority_pending_disarm) {
+			pending = false;
+		}
+
 		updateParams();
 	}
 
@@ -89,27 +112,32 @@ void VotedSensorsUpdate::parametersUpdate(bool armed)
 
 		if (imu.advertised() && (imu.get().timestamp != 0)
 		    && (imu.get().accel_device_id != 0) && (imu.get().gyro_device_id != 0)) {
-
-			// find corresponding configured accel priority
-			int8_t accel_cal_index = calibration::FindCurrentCalibrationIndex("ACC", imu.get().accel_device_id);
-
-			if (accel_cal_index >= 0) {
-				// found matching CAL_ACCx_PRIO
-				updatePriority(_accel, uorb_index, calibration::GetCalibrationParamInt32("ACC", "PRIO", accel_cal_index), armed);
-			}
-
-			// find corresponding configured gyro priority
-			int8_t gyro_cal_index = calibration::FindCurrentCalibrationIndex("GYRO", imu.get().gyro_device_id);
-
-			if (gyro_cal_index >= 0) {
-				// found matching CAL_GYROx_PRIO
-				updatePriority(_gyro, uorb_index, calibration::GetCalibrationParamInt32("GYRO", "PRIO", gyro_cal_index), armed);
-			}
+			updateImuPriorities(uorb_index, imu.get().accel_device_id, imu.get().gyro_device_id, armed);
 		}
 
 		if (!imuEnabled(uorb_index)) {
 			disableImu(uorb_index);
 		}
+	}
+}
+
+void VotedSensorsUpdate::updateImuPriorities(uint8_t uorb_index, uint32_t accel_device_id, uint32_t gyro_device_id,
+		bool armed)
+{
+	// find corresponding configured accel priority
+	int8_t accel_cal_index = calibration::FindCurrentCalibrationIndex("ACC", accel_device_id);
+
+	if (accel_cal_index >= 0) {
+		// found matching CAL_ACCx_PRIO
+		updatePriority(_accel, uorb_index, calibration::GetCalibrationParamInt32("ACC", "PRIO", accel_cal_index), armed);
+	}
+
+	// find corresponding configured gyro priority
+	int8_t gyro_cal_index = calibration::FindCurrentCalibrationIndex("GYRO", gyro_device_id);
+
+	if (gyro_cal_index >= 0) {
+		// found matching CAL_GYROx_PRIO
+		updatePriority(_gyro, uorb_index, calibration::GetCalibrationParamInt32("GYRO", "PRIO", gyro_cal_index), armed);
 	}
 }
 
@@ -133,6 +161,8 @@ void VotedSensorsUpdate::updatePriority(SensorData &sensor, uint8_t index, int32
 		// disabled
 		sensor.priority[index] = 0;
 
+	} else if ((sensor.priority[index] == 1) && (priority_old > 1)) {
+		// preserve minimum priority after an in-flight sensor fault
 	} else {
 		// change relative priority to incorporate any sensor faults
 		const int32_t priority_change = priority_configured - priority_old;
@@ -148,6 +178,7 @@ void VotedSensorsUpdate::disableImu(uint8_t index)
 	// the selection without a failover, and the timeout that follows is not one either.
 	_accel.voter.set_sensor_priority(index, 0);
 	_gyro.voter.set_sensor_priority(index, 0);
+	_priority_pending_disarm[index] = false;
 
 	// forget its last sample, so once it is enabled again it only comes back into the status
 	// and the inconsistency check with data VehicleIMU published after that
@@ -182,6 +213,22 @@ void VotedSensorsUpdate::imuPoll(struct sensor_combined_s &raw)
 				_gyro_error_count[uorb_index] = imu_status.gyro_error_count;
 			}
 
+			if (((_accel_device_id[uorb_index] == 0) || (_gyro_device_id[uorb_index] == 0))
+			    && (imu_report.accel_device_id != 0) && (imu_report.gyro_device_id != 0)) {
+				updateImuPriorities(uorb_index, imu_report.accel_device_id, imu_report.gyro_device_id, _armed);
+
+				if (!imuEnabled(uorb_index)) {
+					disableImu(uorb_index);
+					continue;
+				}
+
+				if (_armed) {
+					// Hold an IMU first seen in flight at minimum voter priority without mutating
+					// configured/fault priorities, and apply its real priority once disarmed.
+					_priority_pending_disarm[uorb_index] = true;
+				}
+			}
+
 			_accel_device_id[uorb_index] = imu_report.accel_device_id;
 			_gyro_device_id[uorb_index] = imu_report.gyro_device_id;
 
@@ -210,11 +257,14 @@ void VotedSensorsUpdate::imuPoll(struct sensor_combined_s &raw)
 
 			_last_accel_timestamp[uorb_index] = imu_report.timestamp_sample;
 
+			const int32_t accel_vote_prio = _priority_pending_disarm[uorb_index] ? 1 : _accel.priority[uorb_index];
+			const int32_t gyro_vote_prio = _priority_pending_disarm[uorb_index] ? 1 : _gyro.priority[uorb_index];
+
 			_accel.voter.put(uorb_index, imu_report.timestamp, _last_sensor_data[uorb_index].accelerometer_m_s2,
-					 _accel_error_count[uorb_index], _accel.priority[uorb_index]);
+					 _accel_error_count[uorb_index], accel_vote_prio);
 
 			_gyro.voter.put(uorb_index, imu_report.timestamp, _last_sensor_data[uorb_index].gyro_rad,
-					_gyro_error_count[uorb_index], _gyro.priority[uorb_index]);
+					_gyro_error_count[uorb_index], gyro_vote_prio);
 		}
 	}
 

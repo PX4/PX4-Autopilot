@@ -497,6 +497,7 @@ void Sensors::Run()
 
 		if (_vcontrol_mode_sub.copy(&vcontrol_mode)) {
 			_armed = vcontrol_mode.flag_armed;
+			_voted_sensors_update.setArmed(_armed);
 		}
 	}
 
