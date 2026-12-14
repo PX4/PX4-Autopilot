@@ -54,8 +54,7 @@ void StickYawBase::ekfResetHandler(const float delta_yaw)
 }
 
 void StickYawBase::generateYawSetpoint(float &yawspeed_setpoint, float &yaw_setpoint, const float stick_yaw,
-				       const float yaw, const float deltatime, const float unaided_yaw, const float max_yawspeed,
-				       const float time_constant)
+				       const float yaw, const float deltatime, const float unaided_yaw)
 {
 	const float yaw_correction_prev = _yaw_correction;
 	const bool reset_setpoint = updateYawCorrection(yaw, unaided_yaw, deltatime);
@@ -64,8 +63,8 @@ void StickYawBase::generateYawSetpoint(float &yawspeed_setpoint, float &yaw_setp
 		yaw_setpoint = NAN;
 	}
 
-	_yawspeed_filter.setParameters(deltatime, time_constant);
-	const float yawspeed_scale = math::min(max_yawspeed, _yawspeed_constraint);
+	_yawspeed_filter.setParameters(deltatime, _time_constant);
+	const float yawspeed_scale = math::min(_max_yawspeed, _yawspeed_constraint);
 	yawspeed_setpoint = _yawspeed_filter.update(stick_yaw * yawspeed_scale);
 	yaw_setpoint = updateYawLock(yaw, yawspeed_setpoint, yaw_setpoint, yaw_correction_prev);
 }

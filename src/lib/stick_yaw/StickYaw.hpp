@@ -46,13 +46,20 @@
 class StickYaw : public ModuleParams, public StickYawBase
 {
 public:
-	explicit StickYaw(ModuleParams *parent) : ModuleParams(parent) {}
+	explicit StickYaw(ModuleParams *parent) : ModuleParams(parent) { updateParams(); }
 
 	void generateYawSetpoint(float &yawspeed_setpoint, float &yaw_setpoint, float stick_yaw, float yaw, float deltatime,
 				 float unaided_yaw = NAN)
 	{
-		StickYawBase::generateYawSetpoint(yawspeed_setpoint, yaw_setpoint, stick_yaw, yaw, deltatime, unaided_yaw,
-						  math::radians(_param_mpc_man_y_max.get()), _param_mpc_man_y_tau.get());
+		StickYawBase::generateYawSetpoint(yawspeed_setpoint, yaw_setpoint, stick_yaw, yaw, deltatime, unaided_yaw);
+	}
+
+protected:
+	void updateParams() override
+	{
+		ModuleParams::updateParams();
+		setMaxYawspeed(math::radians(_param_mpc_man_y_max.get()));
+		setTimeConstant(_param_mpc_man_y_tau.get());
 	}
 
 private:

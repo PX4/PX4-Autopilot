@@ -57,12 +57,14 @@ public:
 	 * @param yaw current heading [rad]
 	 * @param deltatime time since the last call [s]
 	 * @param unaided_yaw heading not aided by the yaw estimate, NAN if not available [rad]
-	 * @param max_yawspeed yaw speed at full stick deflection [rad/s]
-	 * @param time_constant time constant of the stick filter, the heading locks once the filtered command reaches zero [s]
+	 *
+	 * Uses the values of setMaxYawspeed() and setTimeConstant(), which the vehicle specific classes set from their parameters.
 	 */
 	void generateYawSetpoint(float &yawspeed_setpoint, float &yaw_setpoint, float stick_yaw, float yaw, float deltatime,
-				 float unaided_yaw, float max_yawspeed, float time_constant);
+				 float unaided_yaw);
 	void setYawspeedConstraint(float yawspeed) { _yawspeed_constraint = yawspeed; };
+	void setTimeConstant(float time_constant) {_time_constant = time_constant;};
+	void setMaxYawspeed(float max_yaw_speed) {_max_yawspeed = max_yaw_speed;};
 
 private:
 	AlphaFilter<float> _yawspeed_filter;
@@ -91,5 +93,7 @@ private:
 	float updateYawLock(float yaw, float yawspeed_setpoint, float yaw_setpoint, float yaw_correction_prev) const;
 
 	float _yawspeed_constraint{INFINITY};
+	float _time_constant{0.08f};
+	float _max_yawspeed{0.f}; // [rad/s] the yaw stick commands no yaw until a vehicle class sets its limit
 
 };

@@ -59,7 +59,7 @@
 class RoverStickYaw : public ModuleParams, public StickYawBase
 {
 public:
-	explicit RoverStickYaw(ModuleParams *parent) : ModuleParams(parent) {}
+	explicit RoverStickYaw(ModuleParams *parent) : ModuleParams(parent) { updateParams(); }
 
 	/**
 	 * @param yaw_rate_setpoint yaw rate command [rad/s], written
@@ -74,14 +74,21 @@ public:
 		_timestamp_prev = now;
 
 		const float shaped_stick = math::superexpo<float>(stick_yaw, _param_ro_yaw_expo.get(), _param_ro_yaw_supexpo.get());
-		StickYawBase::generateYawSetpoint(yaw_rate_setpoint, yaw_setpoint, shaped_stick, yaw, dt, NAN,
-						  math::radians(_param_ro_yaw_rate_lim.get()), _param_ro_yaw_stick_tau.get());
+		StickYawBase::generateYawSetpoint(yaw_rate_setpoint, yaw_setpoint, shaped_stick, yaw, dt, NAN);
 	}
 
 	void reset()
 	{
 		resetYawspeed();
 		_timestamp_prev = 0;
+	}
+
+protected:
+	void updateParams() override
+	{
+		ModuleParams::updateParams();
+		setMaxYawspeed(math::radians(_param_ro_yaw_rate_lim.get()));
+		setTimeConstant(_param_ro_yaw_stick_tau.get());
 	}
 
 private:

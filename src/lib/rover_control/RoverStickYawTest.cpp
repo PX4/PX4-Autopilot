@@ -54,7 +54,7 @@ class TestStickYaw : public RoverStickYaw
 {
 public:
 	TestStickYaw() : RoverStickYaw(nullptr) {}
-	using ModuleParams::updateParams;
+	using RoverStickYaw::updateParams;
 };
 
 class RoverStickYawTest : public ::testing::Test
