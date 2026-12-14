@@ -763,9 +763,12 @@ TEST_F(VotedSensorsUpdateTest, ImuMode2KeepsTheSelectedImuForTheEstimator)
 	EXPECT_EQ(Peer::gyroFailoverCount(voter), 0u);
 }
 
-TEST_F(VotedSensorsUpdateTest, ImuMode3FollowsTheEkfSelector)
+class EkfImuModeTest : public VotedSensorsUpdateTest, public ::testing::WithParamInterface<int32_t> {};
+
+#if defined(CONFIG_EKF2_MULTI_INSTANCE)
+TEST_P(EkfImuModeTest, FollowsTheEkfSelector)
 {
-	setParam("SENS_IMU_MODE", 3);
+	setParam("SENS_IMU_MODE", GetParam());
 	setPriority(0, 75, 75);
 	setPriority(1, 60, 60);
 	setPriority(3, 50, 50);
@@ -798,4 +801,40 @@ TEST_F(VotedSensorsUpdateTest, ImuMode3FollowsTheEkfSelector)
 	EXPECT_EQ(selection.gyro_device_id, kGyroIds[1]);
 	EXPECT_NEAR(raw.gyro_rad[0], 0.5f, 0.01f);
 	EXPECT_EQ(Peer::gyroFailoverCount(voter), 0u);
+
+	// A timeout alone must not override the selector's choice.
+	const auto after_timeout = pollFor(voter, 300_ms, [&]() { publishImu(0, 9.8f); });
+	EXPECT_EQ(after_timeout.timestamp, raw.timestamp);
+	ASSERT_TRUE(readSelection(selection));
+	EXPECT_EQ(selection.timestamp, ekf_selection.timestamp);
 }
+#else
+TEST_P(EkfImuModeTest, VotesForTheBackupWhenThePrimaryTimesOut)
+{
+	setParam("SENS_IMU_MODE", GetParam());
+	setPriority(0, 75, 75);
+	setPriority(1, 60, 60);
+
+	ImuSubscriptionOwner owner;
+	VotedSensorsUpdate voter(false, owner.subs);
+
+	start(voter, [&]() {
+		publishImu(0, 9.8f);
+		publishImu(1, 9.8f, 0.5f);
+	});
+
+	sensor_selection_s selection{};
+	ASSERT_TRUE(readSelection(selection));
+	ASSERT_EQ(selection.accel_device_id, kAccelIds[0]);
+	ASSERT_EQ(selection.gyro_device_id, kGyroIds[0]);
+
+	const auto raw = pollFor(voter, 300_ms, [&]() { publishImu(1, 9.8f, 0.5f); });
+
+	ASSERT_TRUE(readSelection(selection));
+	EXPECT_EQ(selection.accel_device_id, kAccelIds[1]);
+	EXPECT_EQ(selection.gyro_device_id, kGyroIds[1]);
+	EXPECT_NEAR(raw.gyro_rad[0], 0.5f, 0.01f);
+}
+#endif
+
+INSTANTIATE_TEST_SUITE_P(SelectorModes, EkfImuModeTest, ::testing::Values(0, 3));

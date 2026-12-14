@@ -262,14 +262,8 @@ float rateControl(SlewRate<float> &adjusted_yaw_rate_setpoint, PID &pid_yaw_rate
 	}
 
 	// Feedback control
-	if (fabsf(adjusted_yaw_rate_setpoint.getState()) > FLT_EPSILON) {
-		pid_yaw_rate.setSetpoint(adjusted_yaw_rate_setpoint.getState());
-		speed_diff_normalized += pid_yaw_rate.update(vehicle_yaw_rate, dt);
-
-	} else {
-		pid_yaw_rate.resetIntegral();
-	}
-
+	pid_yaw_rate.setSetpoint(adjusted_yaw_rate_setpoint.getState());
+	speed_diff_normalized += pid_yaw_rate.update(vehicle_yaw_rate, dt);
 
 	return math::constrain(speed_diff_normalized, -1.f, 1.f);
 }

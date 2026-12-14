@@ -36,6 +36,7 @@ from mavsdk.plugins.param import Param  # type: ignore
 from mavsdk.plugins.telemetry import FlightMode, LandedState, Telemetry, VtolState  # type: ignore
 
 from geometry import CoordinateTransformation, Vec3, point_to_line_distance
+from takeoff_checks import AttitudeSample, PositionSample, TakeoffRecording, summarize_takeoff
 
 # Only print the first few callback check failures, they can come at telemetry rate.
 MAX_PRINTED_CALLBACK_FAILURES = 10
@@ -151,6 +152,10 @@ class AutopilotTester:
         self._home: Optional[Tuple[float, float]] = None
         self._home_altitude_m: Optional[float] = None
         self._check_altitude_handle: Any = None
+
+        self._takeoff_lock = threading.Lock()
+        self._takeoff_recording = TakeoffRecording()
+        self._takeoff_handles: List[Any] = []
 
         self._failures_lock = threading.Lock()
         self._callback_failures: List[str] = []
@@ -603,6 +608,53 @@ class AutopilotTester:
             self._telemetry.unsubscribe_position_velocity_ned(self._check_altitude_handle)
             self._check_altitude_handle = None
 
+    def start_recording_takeoff(self) -> None:
+        """Record tilt, height and horizontal velocity relative to the current (liftoff) position.
+
+        Uses the raw MAVLink messages for their autopilot timestamps, so the acceleration
+        doesn't depend on the simulation speed or the host's scheduling.
+        """
+        liftoff_down_m = self.get_current_position_ned()[2]
+        height_m = [0.0]  # latest height, shared with the attitude callback
+        with self._takeoff_lock:
+            self._takeoff_recording = TakeoffRecording()
+
+        def on_local_position(message: Any, _user_data: Any) -> None:
+            fields = json.loads(message.fields_json)
+            height_m[0] = liftoff_down_m - float(fields["z"])
+            sample = PositionSample(time_s=fields["time_boot_ms"] * 1e-3, height_m=height_m[0],
+                                    velocity_ne_m_s=(float(fields["vx"]), float(fields["vy"])),
+                                    climb_rate_m_s=-float(fields["vz"]))
+            with self._takeoff_lock:
+                self._takeoff_recording.position.append(sample)
+
+        def on_attitude(message: Any, _user_data: Any) -> None:
+            fields = json.loads(message.fields_json)
+            cos_tilt = math.cos(fields["roll"]) * math.cos(fields["pitch"])
+            sample = AttitudeSample(time_s=fields["time_boot_ms"] * 1e-3, height_m=height_m[0],
+                                    tilt_deg=math.degrees(math.acos(max(-1.0, min(1.0, cos_tilt)))))
+            with self._takeoff_lock:
+                self._takeoff_recording.attitude.append(sample)
+
+        self._takeoff_handles = [
+            self._mavlink_direct.subscribe_message("LOCAL_POSITION_NED", on_local_position),
+            self._mavlink_direct.subscribe_message("ATTITUDE", on_attitude),
+        ]
+
+    def stop_recording_takeoff(
+            self, platform_ne: Tuple[float, float] = (0.0, 0.0)) -> TakeoffRecording:
+        """Stop recording, log a summary and return the recording for takeoff_checks."""
+        for handle in self._takeoff_handles:
+            self._mavlink_direct.unsubscribe_message(handle)
+        self._takeoff_handles = []
+        with self._takeoff_lock:
+            recording = TakeoffRecording(list(self._takeoff_recording.attitude),
+                                         list(self._takeoff_recording.position))
+        for line in summarize_takeoff(recording, platform_ne, heights_m=[0.1, 0.5, 1.5]):
+            log(line)
+        log("Max height {:.2f} m".format(recording.max_height_m()))
+        return recording
+
     # ------------------------------------------------------------------
     # Missions
     # ------------------------------------------------------------------
@@ -828,15 +880,17 @@ class AutopilotTester:
 
     def execute_mission_raw(self) -> None:
         self._mission_raw.start_mission()
+        self.wait_for_mission_raw_finished(300)
 
-        def finished() -> bool:
-            try:
-                return bool(self._mission_raw.is_mission_finished())
-            except MissionRawError:
-                return False
+    def is_mission_raw_finished(self) -> bool:
+        try:
+            return bool(self._mission_raw.is_mission_finished())
+        except MissionRawError:
+            return False
 
-        assert self.poll_condition_with_timeout(finished, 300), \
-            "Mission not finished within 300 s"
+    def wait_for_mission_raw_finished(self, timeout_s: float) -> None:
+        assert self.poll_condition_with_timeout(self.is_mission_raw_finished, timeout_s), \
+            "Mission not finished within {} s".format(timeout_s)
 
     def send_set_current_mission_item(self, index: int) -> None:
         """Send a single MISSION_SET_CURRENT, like a one-shot operator/GCS action.
