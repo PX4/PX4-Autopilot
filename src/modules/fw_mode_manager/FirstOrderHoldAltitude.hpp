@@ -40,13 +40,14 @@
 /**
  * @brief State of the altitude first order hold (FOH), persisted across calls.
  *
- * A ramp is (re)started whenever the target (current waypoint) altitude changes. It always starts from the
- * current (measured) altitude at the vehicle's current horizontal distance to the target, hence the ramp
+ * A ramp is (re)started whenever the target (current waypoint) altitude or its reference changes. It always starts
+ * from the current (measured) altitude at the vehicle's current horizontal distance to the target, hence the ramp
  * anchor fields have to survive between calls.
  */
 struct FirstOrderHoldAltitudeState {
-	float target_altitude{NAN};        ///< altitude setpoint currently ramped toward [m AMSL]
-	float ramp_start_altitude{NAN};    ///< altitude the current ramp started from [m AMSL]
+	float target_altitude{NAN};        ///< altitude setpoint currently ramped toward [m AMSL, or above the terrain]
+	float ramp_start_altitude{NAN};    ///< altitude the current ramp started from [m AMSL, or above the terrain]
+	bool terrain_relative{false};      ///< the altitudes are above the terrain instead of AMSL
 	float ramp_start_distance{NAN};    ///< horizontal distance to the target when the ramp started [m]
 	float min_distance{FLT_MAX};       ///< closest horizontal approach to the target during this ramp [m]
 };
@@ -60,16 +61,20 @@ struct FirstOrderHoldAltitudeState {
  * radius around the target. While the target altitude stays the same the ramp keeps progressing and is never
  * restarted, even if the position setpoint is otherwise updated.
  *
+ * The altitudes are either AMSL or above the terrain. A change of reference starts a new ramp even if the
+ * target altitude is numerically the same, e.g. from 100 m AMSL to 100 m above the terrain.
+ *
  * @param target_lat target (current waypoint) latitude [deg]
  * @param target_lon target (current waypoint) longitude [deg]
- * @param target_altitude target (current waypoint) altitude [m AMSL]
+ * @param target_altitude target (current waypoint) altitude [m AMSL, or above the terrain if terrain_relative]
  * @param current_lat current vehicle latitude [deg]
  * @param current_lon current vehicle longitude [deg]
- * @param current_altitude current vehicle altitude [m AMSL]
+ * @param current_altitude current vehicle altitude [m AMSL, or above the terrain if terrain_relative]
  * @param acc_rad acceptance radius around the current waypoint [m]
  * @param state in/out FOH state, persisted across calls
- * @return altitude setpoint [m AMSL]
+ * @param terrain_relative the target and current altitudes are above the terrain instead of AMSL
+ * @return altitude setpoint [m AMSL, or above the terrain if terrain_relative]
  */
 float calculateFirstOrderHoldAltitude(const double target_lat, const double target_lon, const float target_altitude,
 				      const double current_lat, const double current_lon, const float current_altitude,
-				      const float acc_rad, FirstOrderHoldAltitudeState &state);
+				      const float acc_rad, FirstOrderHoldAltitudeState &state, const bool terrain_relative = false);
