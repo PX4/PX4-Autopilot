@@ -67,6 +67,7 @@ set(msg_files
 	DifferentialPressure.msg
 	DistanceSensor.msg
 	DistanceSensorModeChangeRequest.msg
+	DronecanNodeParameter.msg
 	DronecanNodeStatus.msg
 	DronecanTunnel.msg
 	Ekf2Timestamps.msg

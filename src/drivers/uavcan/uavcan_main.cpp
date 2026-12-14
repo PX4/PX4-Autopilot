@@ -415,6 +415,8 @@ UavcanNode::get_param(int remote_node_id, const char *name)
 void
 UavcanNode::update_params()
 {
+	updateParams();
+
 #if defined(CONFIG_UAVCAN_OUTPUTS_CONTROLLER)
 	_mixing_interface_esc.updateParams();
 	_mixing_interface_servo.updateParams();
@@ -824,6 +826,8 @@ UavcanNode::Run()
 
 		update_params();
 
+		_node_param_pub.advertise(); // topic must exist before the dump so the logger has subscribed to it
+
 		// XXX figure out the output count
 		_output_count = 2;
 	}
@@ -891,6 +895,14 @@ UavcanNode::Run()
 	}
 
 	// Check for parameter requests (get/set/list)
+	if (_param_list_to_log && _param_request_sub.updated() && !_param_in_progress && !_count_in_progress) {
+		// A request from the ground station takes priority over the log dump, which is retried later
+		_param_list_in_progress = false;
+		_param_list_to_log = false;
+		_stable_node = UINT8_MAX;
+		_log_dump_retry_time = hrt_absolute_time() + LOG_DUMP_RETRY_DELAY;
+	}
+
 	if (_param_request_sub.updated() && !_param_list_in_progress && !_param_in_progress && !_count_in_progress) {
 		uavcan_parameter_request_s request{};
 		_param_request_sub.copy(&request);
@@ -990,12 +1002,19 @@ UavcanNode::Run()
 		}
 	}
 
+	log_node_parameters();
+
 	// Handle parameter listing index/node ID advancement
 	if (_param_list_in_progress && !_param_in_progress && !_count_in_progress) {
 		if (_param_index >= _param_counts[_param_list_node_id]) {
 			PX4_DEBUG("completed param list for node %hhu", _param_list_node_id);
 			// Reached the end of the current node's parameter set.
 			_param_list_in_progress = false;
+
+			if (_param_list_to_log) {
+				finish_node_log_dump();
+				_param_list_to_log = false;
+			}
 
 			if (_param_list_all_nodes) {
 				// We're listing all parameters for all nodes -- get the next node ID
@@ -1022,7 +1041,8 @@ UavcanNode::Run()
 	}
 
 	// Check if we're still listing, and need to get the next parameter
-	if (_param_list_in_progress && !_param_in_progress && !_count_in_progress) {
+	if (_param_list_in_progress && !_param_in_progress && !_count_in_progress
+	    && (!_param_list_to_log || hrt_absolute_time() >= _log_dump_next_request)) {
 		// Ready to request the next value -- _param_index is incremented
 		// after each successful fetch by cb_getset
 		uavcan::protocol::param::GetSet::Request req;
@@ -1032,10 +1052,20 @@ UavcanNode::Run()
 
 		if (call_res < 0) {
 			_param_list_in_progress = false;
+
+			if (_param_list_to_log) {
+				_log_dump_retry_time = hrt_absolute_time() + LOG_DUMP_RETRY_DELAY;
+				_param_list_to_log = false;
+			}
+
 			PX4_ERR("couldn't send param list GetSet: %d", call_res);
 
 		} else {
 			_param_in_progress = true;
+
+			if (_param_list_to_log) {
+				_log_dump_next_request = hrt_absolute_time() + LOG_DUMP_REQUEST_INTERVAL;
+			}
 		}
 	}
 
@@ -1602,37 +1632,190 @@ UavcanNode::cb_getset(const uavcan::ServiceCallResult<uavcan::protocol::param::G
 		 * of the parameter.
 		 */
 		if (result.isSuccessful()) {
-			uavcan::protocol::param::GetSet::Response param = result.getResponse();
+			if (_param_list_to_log) {
+				publish_node_parameter(result.getCallID().server_node_id.get(), result.getResponse());
 
-			uavcan_parameter_value_s response{};
-			response.node_id = result.getCallID().server_node_id.get();
-			strncpy(response.param_id, param.name.c_str(), sizeof(response.param_id) - 1);
-			response.param_id[16] = '\0';
-			response.param_index = _param_index;
-			response.param_count = _param_counts[response.node_id];
+			} else {
+				uavcan::protocol::param::GetSet::Response param = result.getResponse();
 
-			if (param.value.is(uavcan::protocol::param::Value::Tag::integer_value)) {
-				response.param_type = uavcan_parameter_request_s::PARAM_TYPE_INT64;
-				response.int_value = param.value.to<uavcan::protocol::param::Value::Tag::integer_value>();
+				uavcan_parameter_value_s response{};
+				response.node_id = result.getCallID().server_node_id.get();
+				strncpy(response.param_id, param.name.c_str(), sizeof(response.param_id) - 1);
+				response.param_id[16] = '\0';
+				response.param_index = _param_index;
+				response.param_count = _param_counts[response.node_id];
 
-			} else if (param.value.is(uavcan::protocol::param::Value::Tag::real_value)) {
-				response.param_type = uavcan_parameter_request_s::PARAM_TYPE_REAL32;
-				response.real_value = param.value.to<uavcan::protocol::param::Value::Tag::real_value>();
+				if (param.value.is(uavcan::protocol::param::Value::Tag::integer_value)) {
+					response.param_type = uavcan_parameter_request_s::PARAM_TYPE_INT64;
+					response.int_value = param.value.to<uavcan::protocol::param::Value::Tag::integer_value>();
 
-			} else if (param.value.is(uavcan::protocol::param::Value::Tag::boolean_value)) {
-				response.param_type = uavcan_parameter_request_s::PARAM_TYPE_UINT8;
-				response.int_value = param.value.to<uavcan::protocol::param::Value::Tag::boolean_value>();
+				} else if (param.value.is(uavcan::protocol::param::Value::Tag::real_value)) {
+					response.param_type = uavcan_parameter_request_s::PARAM_TYPE_REAL32;
+					response.real_value = param.value.to<uavcan::protocol::param::Value::Tag::real_value>();
+
+				} else if (param.value.is(uavcan::protocol::param::Value::Tag::boolean_value)) {
+					response.param_type = uavcan_parameter_request_s::PARAM_TYPE_UINT8;
+					response.int_value = param.value.to<uavcan::protocol::param::Value::Tag::boolean_value>();
+				}
+
+				_param_response_pub.publish(response);
 			}
 
-			_param_response_pub.publish(response);
-
 		} else {
+			if (_param_list_to_log) {
+				_log_dump_errors++;
+			}
+
 			PX4_ERR("GetSet error");
 		}
 
 		_param_in_progress = false;
 		_param_index++;
 	}
+}
+
+void
+UavcanNode::log_node_parameters()
+{
+	logger_status_s logger_status;
+
+	if (_logger_status_sub.update(&logger_status)) {
+		if (logger_status.is_logging && !_logging) {
+			// New log file: every node has to be dumped again
+			_node_params_logged = {};
+			memset(_node_log_retry_time, 0, sizeof(_node_log_retry_time));
+			_log_dump_stale = _param_list_to_log; // a running dump started in the previous file
+		}
+
+		_logging = logger_status.is_logging;
+	}
+
+	if (!_logging || !_param_uavcan_log_param.get()
+	    || _param_list_in_progress || _param_in_progress || _count_in_progress
+	    || hrt_absolute_time() < _log_dump_retry_time) {
+		return;
+	}
+
+	// Late-booting and hot-plugged nodes are picked up as soon as their node info is known
+	for (uint8_t node_id = get_next_active_node_id(0); node_id < NODE_ID_BITSET_SIZE;
+	     node_id = get_next_active_node_id(node_id)) {
+
+		if (_node_params_logged[node_id] || hrt_absolute_time() < _node_log_retry_time[node_id]) {
+			continue;
+		}
+
+		// Some nodes add parameters while they start up: dump only once the parameter count stopped changing
+		const hrt_abstime now = hrt_absolute_time();
+
+		if (node_id != _stable_node) {
+			_stable_node = node_id;
+			_stable_count = 0;
+			_stable_start = now;
+			_stable_since = now;
+			start_param_count(node_id);
+			return;
+		}
+
+		const uint8_t count = _param_counts[node_id];
+		const bool timed_out = (now - _stable_start) > LOG_COUNT_TIMEOUT;
+
+		if (!timed_out && (count == 0 || count != _stable_count || (now - _stable_since) < LOG_COUNT_STABLE_TIME)) {
+			if (count != _stable_count) {
+				_stable_count = count;
+				_stable_since = now;
+			}
+
+			_log_dump_retry_time = now + LOG_COUNT_RECHECK_INTERVAL;
+			start_param_count(node_id);
+			return;
+		}
+
+		if (count == 0) {
+			// Node does not answer: try again later, other nodes are not held up
+			_stable_node = UINT8_MAX;
+			_node_log_retry_time[node_id] = now + LOG_NODE_RETRY_DELAY;
+			continue;
+		}
+
+		_log_dump_published = 0;
+		_log_dump_errors = 0;
+		_param_index = 0;
+		_param_list_node_id = node_id;
+		_param_list_all_nodes = false;
+		_param_list_in_progress = true;
+		_param_list_to_log = true;
+		return;
+	}
+}
+
+void
+UavcanNode::start_param_count(uint8_t node_id)
+{
+	_param_counts[node_id] = 0;
+	param_count(node_id);
+}
+
+void
+UavcanNode::finish_node_log_dump()
+{
+	const uint8_t node_id = _param_list_node_id;
+	const uint8_t count = _param_counts[node_id];
+	const bool complete = count > 0 && _log_dump_errors == 0 && _log_dump_published >= count;
+
+	_stable_node = UINT8_MAX;
+
+	if (complete && !_log_dump_stale) {
+		_node_params_logged.set(node_id);
+
+	} else if (!_log_dump_stale) {
+		// Node did not answer or parameters are missing: try again later
+		_node_log_retry_time[node_id] = hrt_absolute_time() + LOG_NODE_RETRY_DELAY;
+	}
+
+	_log_dump_stale = false;
+}
+
+void
+UavcanNode::publish_node_parameter(uint8_t node_id, uavcan::protocol::param::GetSet::Response param)
+{
+	using uavcan::protocol::param::Value;
+
+	if (param.name.size() == 0) {
+		_log_dump_errors++;
+		return;
+	}
+
+	dronecan_node_parameter_s msg{};
+	msg.node_id = node_id;
+	msg.param_count = _param_counts[node_id];
+	snprintf(msg.name, sizeof(msg.name), "%s", param.name.c_str());
+
+	msg.value_type = param.value.getTag();
+
+	switch (msg.value_type) {
+	case Value::Tag::integer_value:
+		msg.int_value = param.value.to<Value::Tag::integer_value>();
+		break;
+
+	case Value::Tag::real_value:
+		msg.real_value = param.value.to<Value::Tag::real_value>();
+		break;
+
+	case Value::Tag::boolean_value:
+		msg.int_value = param.value.to<Value::Tag::boolean_value>();
+		break;
+
+	case Value::Tag::string_value:
+		snprintf(msg.string_value, sizeof(msg.string_value), "%s", param.value.to<Value::Tag::string_value>().c_str());
+		break;
+
+	default:
+		break;
+	}
+
+	msg.timestamp = hrt_absolute_time();
+	_node_param_pub.publish(msg);
+	_log_dump_published++;
 }
 
 void

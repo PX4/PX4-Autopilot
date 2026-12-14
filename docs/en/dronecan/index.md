@@ -358,6 +358,23 @@ Common CANNODE parameters that you can configure include:
 - [CANNODE_NODE_ID](../advanced_config/parameter_reference.md#CANNODE_NODE_ID): Set a static node ID (1-125) or use 0 for dynamic allocation. See [PX4 DroneCAN Firmware > Static Node ID](px4_cannode_fw.md#static-node-id) for more information.
 - [CANNODE_TERM](../advanced_config/parameter_reference.md#CANNODE_TERM): Enable CAN bus termination on the last node in the bus.
 
+## Logging Node Parameters and Versions
+
+PX4 records the parameters and versions of every DroneCAN node in the [flight log](../dev_log/logging.md), so the configuration of the peripherals can be checked afterwards.
+
+- **Parameters:** When logging is running and `UAVCAN_LOG_PARAM` is enabled (default), PX4 reads all parameters of each node that it detects on the bus and logs them in the `dronecan_node_parameter` topic.
+  This happens once per node and log file, including nodes that appear later.
+  A node is read once its parameter count has stopped changing for 2 seconds, because some nodes add parameters while they start.
+  Parameters are requested one every 100 ms, so a node with about 100 parameters takes around ten seconds.
+- **Versions:** The name, firmware version, hardware version and serial number of each node are logged in the [DeviceInformation](../msg_docs/DeviceInformation.md) topic.
+  Nodes that are not used by a PX4 sensor or actuator driver are logged with the device type `DEVICE_TYPE_GENERIC`.
+
+The script `Tools/ulog_dronecan_node_params.py` lists the logged parameters of each node together with its name and versions, and reports nodes for which parameters are missing:
+
+```sh
+python3 Tools/ulog_dronecan_node_params.py <log_file>.ulg
+```
+
 ## Device Specific Setup
 
 Most DroneCAN nodes require no further setup, unless specifically noted in their device-specific documentation.
