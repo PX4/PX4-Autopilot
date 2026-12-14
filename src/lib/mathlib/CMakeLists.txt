@@ -38,13 +38,22 @@ px4_add_library(mathlib
 	math/filter/LowPassFilter2p.hpp
 	math/filter/MedianFilter.hpp
 	math/filter/NotchFilter.hpp
+	math/filter/NotchFilterBank.cpp
+	math/filter/NotchFilterBank.hpp
 	math/filter/second_order_reference_model.hpp
 )
+
+# Process pairs on the tested M7 cores and in host tests. Dual-core H7s can also target an M4.
+if(NOT CONSTRAINED_FLASH AND (BUILD_TESTING OR
+		((CONFIG_ARCH_CHIP_STM32F7 OR CONFIG_ARCH_CHIP_STM32H7)
+		AND CONFIG_ARCH_CORTEXM7 AND CONFIG_ARCH_FPU AND CMAKE_SYSTEM_PROCESSOR STREQUAL "cortex-m7")))
+	target_compile_definitions(mathlib PUBLIC MATHLIB_NOTCH_UNROLL)
+endif()
 
 px4_add_unit_gtest(SRC math/test/LowPassFilter2pVector3fTest.cpp LINKLIBS mathlib)
 px4_add_unit_gtest(SRC math/test/AlphaFilterTest.cpp)
 px4_add_unit_gtest(SRC math/test/MedianFilterTest.cpp)
-px4_add_unit_gtest(SRC math/test/NotchFilterTest.cpp)
+px4_add_unit_gtest(SRC math/test/NotchFilterTest.cpp LINKLIBS mathlib)
 px4_add_unit_gtest(SRC math/test/second_order_reference_model_test.cpp)
 px4_add_unit_gtest(SRC math/FunctionsTest.cpp)
 px4_add_unit_gtest(SRC math/test/UtilitiesTest.cpp)
