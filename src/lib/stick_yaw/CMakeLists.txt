@@ -32,7 +32,7 @@
 ############################################################################
 
 px4_add_library(StickYaw
-	StickYaw.cpp
+	StickYawBase.cpp
 )
 target_include_directories(StickYaw PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 

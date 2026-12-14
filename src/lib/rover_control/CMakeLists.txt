@@ -35,6 +35,7 @@ px4_add_library(rover_control
 	RoverControl.cpp
 	RoverControl.hpp
 	RoverSticks.hpp
+	RoverStickYaw.hpp
 	RoverControllerWorkItem.cpp
 	RoverControllerWorkItem.hpp
 )
@@ -48,3 +49,4 @@ target_link_libraries(rover_control PUBLIC geo)
 px4_add_unit_gtest(SRC RoverControlTest.cpp LINKLIBS rover_control)
 px4_add_functional_gtest(SRC RoverControllerWorkItemTest.cpp LINKLIBS rover_control)
 px4_add_functional_gtest(SRC RoverSticksTest.cpp LINKLIBS rover_control Sticks)
+px4_add_functional_gtest(SRC RoverStickYawTest.cpp LINKLIBS rover_control StickYaw)

@@ -38,6 +38,7 @@
 
 // Libraries
 #include <lib/rover_control/RoverSticks.hpp>
+#include <lib/rover_control/RoverStickYaw.hpp>
 #include <math.h>
 #include <matrix/matrix/math.hpp>
 
@@ -119,6 +120,7 @@ private:
 	uORB::Publication<surface_vehicle_position_setpoint_s> _surface_vehicle_position_setpoint_pub{ORB_ID(surface_vehicle_position_setpoint)};
 
 	RoverSticks _sticks{this};
+	RoverStickYaw _stick_yaw{this};
 
 	// Variables
 	Vector2f _pos_ctl_start_position_ned{NAN, NAN};

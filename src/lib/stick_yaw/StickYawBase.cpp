@@ -31,17 +31,13 @@
  *
  ****************************************************************************/
 
-#include "StickYaw.hpp"
+#include "StickYawBase.hpp"
 
 #include <px4_platform_common/defines.h>
 
 using matrix::wrap_pi;
 
-StickYaw::StickYaw(ModuleParams *parent) :
-	ModuleParams(parent)
-{}
-
-void StickYaw::reset(const float yaw, const float unaided_yaw)
+void StickYawBase::reset(const float yaw, const float unaided_yaw)
 {
 	// The filter state outlives deactivation; a reset means there is no stick history to carry over.
 	resetYawspeed();
@@ -51,14 +47,15 @@ void StickYaw::reset(const float yaw, const float unaided_yaw)
 	}
 }
 
-void StickYaw::ekfResetHandler(const float delta_yaw)
+void StickYawBase::ekfResetHandler(const float delta_yaw)
 {
 	_yaw_error_lpf.reset(wrap_pi(_yaw_error_lpf.getState() + delta_yaw));
 	_yaw_error_ref = wrap_pi(_yaw_error_ref + delta_yaw);
 }
 
-void StickYaw::generateYawSetpoint(float &yawspeed_setpoint, float &yaw_setpoint, const float stick_yaw,
-				   const float yaw, const float deltatime, const float unaided_yaw)
+void StickYawBase::generateYawSetpoint(float &yawspeed_setpoint, float &yaw_setpoint, const float stick_yaw,
+				       const float yaw, const float deltatime, const float unaided_yaw, const float max_yawspeed,
+				       const float time_constant)
 {
 	const float yaw_correction_prev = _yaw_correction;
 	const bool reset_setpoint = updateYawCorrection(yaw, unaided_yaw, deltatime);
@@ -67,13 +64,13 @@ void StickYaw::generateYawSetpoint(float &yawspeed_setpoint, float &yaw_setpoint
 		yaw_setpoint = NAN;
 	}
 
-	_yawspeed_filter.setParameters(deltatime, _param_mpc_man_y_tau.get());
-	const float yawspeed_scale = math::min(math::radians(_param_mpc_man_y_max.get()), _yawspeed_constraint);
+	_yawspeed_filter.setParameters(deltatime, time_constant);
+	const float yawspeed_scale = math::min(max_yawspeed, _yawspeed_constraint);
 	yawspeed_setpoint = _yawspeed_filter.update(stick_yaw * yawspeed_scale);
 	yaw_setpoint = updateYawLock(yaw, yawspeed_setpoint, yaw_setpoint, yaw_correction_prev);
 }
 
-bool StickYaw::updateYawCorrection(const float yaw, const float unaided_yaw, const float deltatime)
+bool StickYawBase::updateYawCorrection(const float yaw, const float unaided_yaw, const float deltatime)
 {
 	if (!PX4_ISFINITE(unaided_yaw)) {
 		_unaided_yaw_was_invalid = true;
@@ -118,8 +115,8 @@ bool StickYaw::updateYawCorrection(const float yaw, const float unaided_yaw, con
 	return reset_setpoint;
 }
 
-float StickYaw::updateYawLock(const float yaw, const float yawspeed_setpoint, const float yaw_setpoint,
-			      const float yaw_correction_prev) const
+float StickYawBase::updateYawLock(const float yaw, const float yawspeed_setpoint, const float yaw_setpoint,
+				  const float yaw_correction_prev) const
 {
 	// Yaw-lock depends on desired yawspeed input. If not locked, yaw_sp is set to NAN.
 	if (fabsf(yawspeed_setpoint) > FLT_EPSILON) {

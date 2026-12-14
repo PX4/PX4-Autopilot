@@ -122,14 +122,14 @@ void MecanumManualMode::stab()
 	surface_vehicle_thrust_setpoint.y = sticks.lateral;
 	_surface_vehicle_thrust_setpoint_pub.publish(surface_vehicle_thrust_setpoint);
 
-	if (fabsf(sticks.yaw) > FLT_EPSILON) {
-		_stab_yaw_setpoint = NAN;
+	float yaw_rate_setpoint{0.f};
+	_stick_yaw.generateYawSetpoint(yaw_rate_setpoint, _stab_yaw_setpoint, sticks.yaw, _vehicle_yaw);
 
-		// Rate control
+	if (!PX4_ISFINITE(_stab_yaw_setpoint)) {
+		// Rate control, also while the turn slows down after the stick is released
 		surface_vehicle_rate_setpoint_s surface_vehicle_rate_setpoint{};
 		surface_vehicle_rate_setpoint.timestamp = hrt_absolute_time();
-		surface_vehicle_rate_setpoint.yaw_rate_setpoint = _max_yaw_rate * math::superexpo<float>(sticks.yaw, _param_ro_yaw_expo.get(),
-				_param_ro_yaw_supexpo.get());
+		surface_vehicle_rate_setpoint.yaw_rate_setpoint = yaw_rate_setpoint;
 		_surface_vehicle_rate_setpoint_pub.publish(surface_vehicle_rate_setpoint);
 
 		// Set uncontrolled setpoint invalid
@@ -139,10 +139,6 @@ void MecanumManualMode::stab()
 		_surface_vehicle_attitude_setpoint_pub.publish(surface_vehicle_attitude_setpoint);
 
 	} else { // Heading control
-		if (!PX4_ISFINITE(_stab_yaw_setpoint)) {
-			_stab_yaw_setpoint = _vehicle_yaw;
-		}
-
 		surface_vehicle_attitude_setpoint_s surface_vehicle_attitude_setpoint{};
 		surface_vehicle_attitude_setpoint.timestamp = hrt_absolute_time();
 		surface_vehicle_attitude_setpoint.yaw_setpoint = _stab_yaw_setpoint;
@@ -175,8 +171,14 @@ void MecanumManualMode::position()
 				    -1.f, 1.f, -_param_ro_speed_lim.get(), _param_ro_speed_lim.get());
 	velocity_setpoint_body(2) = 0.f;
 
-	if (fabsf(sticks.yaw) > FLT_EPSILON || velocity_setpoint_body.norm() < FLT_EPSILON) {
+	float yaw_rate_setpoint{0.f};
+	_stick_yaw.generateYawSetpoint(yaw_rate_setpoint, _pos_ctl_yaw_setpoint, sticks.yaw, _vehicle_yaw);
+
+	// Rate control while turning, while the turn slows down after the stick is released and while stopped
+	if (!PX4_ISFINITE(_pos_ctl_yaw_setpoint) || velocity_setpoint_body.norm() < FLT_EPSILON) {
+		// Start a new desired track with the heading held once driving
 		_pos_ctl_yaw_setpoint = NAN;
+		_pos_ctl_start_position_ned = Vector2f(NAN, NAN);
 
 		// Speed control
 		surface_vehicle_speed_setpoint_s surface_vehicle_speed_setpoint{};
@@ -188,8 +190,7 @@ void MecanumManualMode::position()
 		// Rate control
 		surface_vehicle_rate_setpoint_s surface_vehicle_rate_setpoint{};
 		surface_vehicle_rate_setpoint.timestamp = hrt_absolute_time();
-		surface_vehicle_rate_setpoint.yaw_rate_setpoint = _max_yaw_rate * math::superexpo<float>(sticks.yaw, _param_ro_yaw_expo.get(),
-				_param_ro_yaw_supexpo.get());
+		surface_vehicle_rate_setpoint.yaw_rate_setpoint = yaw_rate_setpoint;
 		_surface_vehicle_rate_setpoint_pub.publish(surface_vehicle_rate_setpoint);
 
 		// Set uncontrolled setpoints invalid
@@ -218,10 +219,10 @@ void MecanumManualMode::position()
 		// Start a new desired track if the bearing changes by more than the threshold
 		if (fabsf(acosf(pos_ctl_bearing_direction_temp(0) * _pos_ctl_bearing_direction(0) + pos_ctl_bearing_direction_temp(
 					1) * _pos_ctl_bearing_direction(1))) > _param_rm_course_ctl_th.get()) {
-			_pos_ctl_yaw_setpoint = NAN;
+			_pos_ctl_start_position_ned = Vector2f(NAN, NAN);
 		}
 
-		if (!PX4_ISFINITE(_pos_ctl_yaw_setpoint)) {
+		if (!PX4_ISFINITE(_pos_ctl_start_position_ned(0))) {
 			_pos_ctl_start_position_ned = _curr_pos_ned;
 			_pos_ctl_yaw_setpoint = _vehicle_yaw;
 			_pos_ctl_bearing_direction = pos_ctl_bearing_direction_temp;
@@ -250,6 +251,7 @@ void MecanumManualMode::position()
 void MecanumManualMode::reset()
 {
 	_stab_yaw_setpoint = NAN;
+	_stick_yaw.reset();
 	_pos_ctl_bearing_direction = Vector2f(NAN, NAN);
 	_pos_ctl_start_position_ned = Vector2f(NAN, NAN);
 	_curr_pos_ned = Vector2f(NAN, NAN);
