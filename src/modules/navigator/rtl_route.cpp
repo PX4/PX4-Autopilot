@@ -74,16 +74,16 @@ void RTL::updateRoute()
 	const bool evaluation_due = hrt_elapsed_time(&_route_status_time) > RTL_REPLAN_INTERVAL;
 
 	// Replan in flight, including during the final descent. Hold while an upload is still loading.
-	const bool replan = had_route && !on_ground && !follower.plannedOn(mission);
+	const bool replan = had_route && !follower.plannedOn(mission);
 
 	// Without a route Return plans every 2 s, and in the cycle an upload is loaded.
 	// Example: new rally points stop the vehicle only for the few cycles they take to load.
-	const bool retry = !had_route && !on_ground && evaluation_due;
+	const bool retry = !had_route && evaluation_due;
 	const bool loaded = follower.uploadLoaded(mission);
-	const bool load_finished = !had_route && !on_ground && loaded && _route_upload_loading;
+	const bool load_finished = !had_route && loaded && _route_upload_loading;
 	_route_upload_loading = !loaded;
 
-	if (!replan && !retry && !load_finished) {
+	if (on_ground || (!replan && !retry && !load_finished)) {
 		// The status every 2 s also during Return, so the arming check finds it fresh right after Return ends.
 		if (evaluation_due) {
 			publishRouteStatus();
