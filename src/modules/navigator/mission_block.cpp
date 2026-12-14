@@ -646,6 +646,15 @@ MissionBlock::item_contains_marker(const mission_item_s &item)
 bool
 MissionBlock::mission_item_to_position_setpoint(const mission_item_s &item, position_setpoint_s *sp)
 {
+	// IDLE is an onboard setpoint. FlightTaskAuto falls back to loiter without a valid setpoint and AMSL altitude.
+	if (item.nav_cmd == NAV_CMD_IDLE) {
+		_navigator->reset_position_setpoint(*sp);
+		const float altitude = _navigator->get_global_position()->alt;
+		set_setpoint_altitude_amsl(*sp, PX4_ISFINITE(altitude) ? altitude : 0.f);
+		sp->valid = true;
+		return true;
+	}
+
 	// Don't change the setpoint for non-position items
 	if (!mission_item_contains_position(item)) {
 		return false;
@@ -687,10 +696,6 @@ MissionBlock::mission_item_to_position_setpoint(const mission_item_s &item, posi
 	sp->gliding_enabled = (_navigator->get_cruising_throttle() < FLT_EPSILON);
 
 	switch (item.nav_cmd) {
-	case NAV_CMD_IDLE:
-		sp->type = position_setpoint_s::SETPOINT_TYPE_IDLE;
-		break;
-
 	case NAV_CMD_TAKEOFF:
 	case NAV_CMD_VTOL_TAKEOFF: {
 
