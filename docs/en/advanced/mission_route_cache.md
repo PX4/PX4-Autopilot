@@ -41,6 +41,23 @@ Boards that enable full-route planning must choose a capacity that fits their RA
 The buffer is allocated once when Navigator starts and uses one `mission_item_s` entry per configured item.
 An entry is currently 56 bytes, so 500 items use 28 kB.
 
+### Optional Rally Point Projections
+
+[Route-following Return](../concept/mission_route_planning.md#route-following-return) (`RTL_TYPE=7`) regularly checks which rally point offers the shortest flight along the mission route.
+For each rally point, the planner searches the route for places where the vehicle could branch off towards it.
+Caching these positions reduces the CPU time needed for repeated checks, especially on long missions with many rally points.
+
+If these checks take too long on your flight controller, enable `CONFIG_NAVIGATOR_RALLY_PROJECTION_CACHE=y` in the board configuration and check that the firmware fits in flash and RAM.
+This option requires the full mission cache and is off by default.
+It reserves about 8.3 KiB of extra static RAM even when no rally points are loaded.
+Leave it off if you do not use route-following Return with rally points.
+
+The planner scans the route on the first check and after changes to the mission, rally points, Dataman bank or Home altitude.
+Any in-place mission write, including a `DO_JUMP` counter increment or reset, also invalidates the cached projections.
+Later checks reuse up to four candidate positions per rally point, with space for 32 records regardless of the configured batch size.
+Each check still uses the current vehicle position, geofence and search margin to choose the route.
+A position rejected by the current fence can become available again if the fence changes.
+
 ::: details Developer details: Loading workflow
 
 The full mission is exposed as one complete generation:

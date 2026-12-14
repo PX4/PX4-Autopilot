@@ -407,6 +407,9 @@ FailureReason selectSafePoint(const Provider &provider,
 	ProjectionScanRequest scan_request{};
 	scan_request.home_altitude_amsl = request.home_altitude_amsl;
 	scan_request.xtrack_margin_m = request.safe_point_projection_search_distance_m;
+#if CONFIG_NAVIGATOR_RALLY_PROJECTION_CACHE
+	scan_request.rally_projection_generation = provider.rallyProjectionGeneration();
+#endif
 	// Every jump edge is projected, flown or not, so the candidates match the pre-flight projections.
 	// Scoring rejects a jump edge the vehicle is not on.
 
