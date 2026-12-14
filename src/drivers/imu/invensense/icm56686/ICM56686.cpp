@@ -294,8 +294,10 @@ void ICM56686::ConfigureSampleRate(const int sample_rate)
 	const float minimum_interval = FIFO_SAMPLE_DT;
 	_fifo_empty_interval_us = math::max(roundf((1e6f / sample_rate) / minimum_interval) * minimum_interval,
 					    minimum_interval);
+	// Keep the watermark one frame below FIFO_MAX_SAMPLES so a count read slightly after the
+	// watermark interrupt (one more frame queued) is still within the FIFORead() reset threshold.
 	_fifo_samples = roundf(math::min(_fifo_empty_interval_us / FIFO_SAMPLE_DT,
-					 static_cast<float>(FIFO_MAX_SAMPLES)));
+					 static_cast<float>(FIFO_MAX_SAMPLES - 1)));
 	_fifo_empty_interval_us = roundf(_fifo_samples * FIFO_SAMPLE_DT);
 	ConfigureFIFOWatermark(static_cast<uint8_t>(_fifo_samples));
 }
