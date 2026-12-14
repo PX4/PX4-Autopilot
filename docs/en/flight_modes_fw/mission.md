@@ -240,7 +240,9 @@ The terrain is therefore followed along the whole leg, while the change of heigh
 - If the terrain estimate is lost, the vehicle keeps the last valid terrain altitude, and a warning is shown.
 - [Hold mode](../flight_modes_fw/hold.md) entered while established on a terrain-relative loiter keeps following the terrain.
   Other modes started from a terrain-relative item use the current terrain altitude plus the height above the terrain as their altitude.
-- The [feasibility checks](#mission-feasibility-checks) of the altitude, such as the geofence maximum altitude, assume the terrain at the home altitude, so they are only approximate for terrain-relative items.
+- The terrain below a terrain-relative item is not known before the flight, so its altitude is not checked by the [feasibility checks](#mission-feasibility-checks): only its horizontal position is checked against the geofence.
+  The geofence altitude limits ([GF_MAX_VER_DIST](../advanced_config/parameter_reference.md#GF_MAX_VER_DIST) and the altitude range of the geofence) are only enforced in flight, by the geofence breach action.
+  Plan the mission so that the terrain plus the height above it stays within them.
 
 ## Mission Command Timeouts
 
