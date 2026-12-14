@@ -844,10 +844,20 @@ void Navigator::run()
 
 			} else if (cmd.command == vehicle_command_s::VEHICLE_CMD_NAV_TAKEOFF) {
 
-				const bool local_frame = (cmd.frame == vehicle_command_s::VEHICLE_FRAME_LOCAL_NED);
+				const bool explicit_local_frame = (cmd.frame == vehicle_command_s::VEHICLE_FRAME_LOCAL_NED);
 
-				// Local-frame takeoff is only wired up for rotary-wing; see the matching reject in
-				// Commander.cpp's VEHICLE_CMD_NAV_TAKEOFF handling for why.
+				// A rotary-wing global-frame takeoff with no altitude requested and no global
+				// position to interpret param5/param6 against falls back to a local-frame takeoff
+				// from the current position instead of never completing (see mission_block.cpp's
+				// A command that does request a specific altitude is left alone
+				const bool no_global_position_fallback = !explicit_local_frame
+						&& _vstatus.vehicle_type == vehicle_status_s::VEHICLE_TYPE_ROTARY_WING
+						&& !get_local_position()->xy_global
+						&& !PX4_ISFINITE(cmd.param7);
+
+				const bool local_frame = explicit_local_frame || no_global_position_fallback;
+
+				// Local-frame takeoff is only wired up for rotary-wing
 				if (!local_frame || _vstatus.vehicle_type == vehicle_status_s::VEHICLE_TYPE_ROTARY_WING) {
 					position_setpoint_triplet_s *rep = get_takeoff_triplet();
 
@@ -865,7 +875,9 @@ void Navigator::run()
 					rep->next.valid = false;
 
 					if (local_frame) {
-						rep->current.z = cmd.param7;
+						// param5-7 are global lat/lon/AMSL-alt on a fallen-back-to-local command; they
+						// don't mean anything as a local x/y/z target, so ignore them and takeoff in place.
+						rep->current.z = no_global_position_fallback ? NAN : cmd.param7;
 
 						// store current position as previous position and goal as next
 						rep->previous.yaw = get_local_position()->heading;
@@ -883,7 +895,7 @@ void Navigator::run()
 							rep->previous.valid = false;
 						}
 
-						if (PX4_ISFINITE(cmd.param5) && PX4_ISFINITE(cmd.param6)) {
+						if (!no_global_position_fallback && PX4_ISFINITE(cmd.param5) && PX4_ISFINITE(cmd.param6)) {
 							rep->current.x = cmd.param5;
 							rep->current.y = cmd.param6;
 

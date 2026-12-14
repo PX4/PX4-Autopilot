@@ -30,6 +30,13 @@ MAVSDK's own takeoff() always sends MAV_FRAME_GLOBAL_INT, so the command is buil
 set MAV_FRAME_LOCAL_NED instead. wait_until_hovering() is skipped too: like is_armable, MAVSDK's
 landed_state does not reliably update without a global position, so altitude (a plain local NED
 reading) tracks the climb instead.
+
+test_takeoff_global_frame_falls_back_to_local_with_no_global_position is the odd one out: it sends
+the plain global-frame command real clients default to (QGC's Takeoff button, RC takeoff, and
+client libraries like px4-ros2's takeoff()) instead of the explicit local-frame command used
+everywhere else here. Navigator's no_global_position_fallback is what makes that behave the same
+as an explicit local-frame takeoff -- discarding the command's own position/altitude -- instead of
+waiting forever on a global position that never arrives.
 """
 
 import math
@@ -88,6 +95,14 @@ def _send_local_takeoff_command(tester: AutopilotTesterFlow) -> None:
         z=-TAKEOFF_ALTITUDE_M)
 
 
+def _send_plain_global_frame_takeoff_command(tester: AutopilotTesterFlow) -> None:
+    """Send a plain MAV_CMD_NAV_TAKEOFF as a COMMAND_LONG, altitude unset (NaN). COMMAND_LONG has
+    no frame field, so this is implicitly MAV_FRAME_GLOBAL -- the same command QGC's Takeoff
+    button, RC takeoff, and client libraries that default to a plain command (e.g. px4-ros2's
+    takeoff()) send."""
+    tester.send_command_long(MAV_CMD_NAV_TAKEOFF, param7=float("nan"))
+
+
 @pytest.mark.takeoff_local
 def test_takeoff_local_home_from_raw_gps_without_fusion(tester_flow: AutopilotTesterFlow) -> None:
     """This airframe still runs the simulated GPS (SENS_EN_GPSSIM 1); only EKF2_SENS_EN's GNSS
@@ -97,6 +112,42 @@ def test_takeoff_local_home_from_raw_gps_without_fusion(tester_flow: AutopilotTe
     tester = tester_flow
 
     _send_local_takeoff_command(tester)
+    tester.wait_until_armable()
+
+    # Home only latches once, while disarmed and landed, so it's already valid here
+    tester.wait_until_home_position_valid(10)
+    tester.check_global_position_invalid()
+
+    tester.arm()
+    tester.wait_until_altitude(TAKEOFF_ALTITUDE_M, 20)
+
+    tester.sleep_for(MODE_SETTLE_S)
+    tester.wait_for_flight_mode(FlightMode.TAKEOFF, 1)
+    tester.check_global_position_invalid()
+
+    tester.land()
+    tester.wait_until_disarmed()
+
+
+@pytest.mark.takeoff_local
+def test_takeoff_global_frame_falls_back_to_local_with_no_global_position(
+        tester_flow: AutopilotTesterFlow) -> None:
+    """Same SITL config as test_takeoff_local_home_from_raw_gps_without_fusion (home valid from
+    the raw GPS fix, fused global position never valid), but the command sent is the plain
+    global-frame one real clients default to, not the explicit local-frame command used
+    everywhere else in this file.
+
+    Navigator's no_global_position_fallback (navigator_main.cpp) is what makes this behave the
+    same as an explicit local-frame takeoff instead of waiting on get_global_position()->alt to
+    become valid, which it never does here: param5-7 are discarded, and the vehicle takes off
+    from its current position to MIS_TAKEOFF_ALT instead."""
+    tester = tester_flow
+
+    # Discarded by the fallback regardless of what the command sends, so set the altitude the
+    # vehicle actually takes off to here instead.
+    tester.set_param_float("MIS_TAKEOFF_ALT", TAKEOFF_ALTITUDE_M)
+
+    _send_plain_global_frame_takeoff_command(tester)
     tester.wait_until_armable()
 
     # Home only latches once, while disarmed and landed, so it's already valid here
