@@ -93,6 +93,7 @@ This mode requires a yaw rate and yaw estimate.
 In this mode the vehicle regulates its yaw rate to a setpoint (but does not regulate speed).
 While the turn stick is centered, within the deadzone set by [MAN_DEADZONE](../advanced_config/parameter_reference.md#MAN_DEADZONE), the vehicle maintains its heading instead.
 This also applies at rest, but Ackermann rovers can only correct their heading while driving.
+Differential and mecanum rovers keep turning briefly after the turn stick is centered: the yaw rate setpoint decays with the time constant [RO_YAW_STICK_TAU](../advanced_config/parameter_reference.md#RO_YAW_STICK_TAU), and the heading is held where the rover stops turning, so it does not swing back to the heading it had when the stick was released.
 Compared to [Acro mode](#acro-mode), this mode is much better at driving in a straight line as it can more effectively reject disturbances.
 
 | Rover Type   | Left stick up/down                  | Left stick left/right      | Right stick left/right                                                                                                                     |
@@ -112,6 +113,7 @@ This mode requires a yaw rate, yaw, speed and global position estimate.
 This is the manual mode with the most autopilot support.
 The vehicle regulates its yaw rate and speed to a setpoint.
 While the turn stick is centered, within the deadzone set by [MAN_DEADZONE](../advanced_config/parameter_reference.md#MAN_DEADZONE), and the speed setpoint is not zero, the controller will remember the GPS coordinates and yaw (heading) of the vehicle and use those to construct a line that the rover will then follow (course control).
+Differential and mecanum rovers keep turning briefly after the turn stick is centered: the yaw rate setpoint decays with the time constant [RO_YAW_STICK_TAU](../advanced_config/parameter_reference.md#RO_YAW_STICK_TAU), and the course is held where the rover stops turning, so it does not swing back to the course it had when the stick was released.
 This offers the highest amount of disturbance rejection, which leads to the best straight line driving behavior.
 
 | Rover Type   | Left stick up/down                                                                                            | Left stick left/right                                                                                       | Right stick left/right                                                                                                                             |

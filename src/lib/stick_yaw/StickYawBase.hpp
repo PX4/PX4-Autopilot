@@ -62,9 +62,9 @@ public:
 	 */
 	void generateYawSetpoint(float &yawspeed_setpoint, float &yaw_setpoint, float stick_yaw, float yaw, float deltatime,
 				 float unaided_yaw);
-	void setYawspeedConstraint(float yawspeed) { _yawspeed_constraint = yawspeed; };
-	void setTimeConstant(float time_constant) {_time_constant = time_constant;};
-	void setMaxYawspeed(float max_yaw_speed) {_max_yawspeed = max_yaw_speed;};
+	void setYawspeedConstraint(float yawspeed) { _yawspeed_constraint = yawspeed; }
+	void setTimeConstant(float time_constant) { _time_constant = time_constant; }
+	void setMaxYawspeed(float max_yawspeed) { _max_yawspeed = max_yawspeed; }
 
 private:
 	AlphaFilter<float> _yawspeed_filter;

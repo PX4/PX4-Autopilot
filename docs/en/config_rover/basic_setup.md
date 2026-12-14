@@ -147,6 +147,12 @@ In [Acro](../flight_modes_rover/manual.md#acro-mode), [Stabilized](../flight_mod
 The input shaping through [RO_YAW_EXPO](#RO_YAW_EXPO) and [RO_YAW_SUPEXPO](#RO_YAW_SUPEXPO) applies for all manual modes, while [RD_YAW_STK_GAIN](#RD_YAW_STK_GAIN)/[RM_YAW_STK_GAIN](#RM_YAW_STK_GAIN) only affects full manual mode.
 :::
 
+::: info
+In [Stabilized](../flight_modes_rover/manual.md#stabilized-mode) and [Position](../flight_modes_rover/manual.md#position-mode) mode, differential and mecanum rovers filter the yaw rate setpoint with the time constant [RO_YAW_STICK_TAU](#RO_YAW_STICK_TAU) and only hold the heading once the filtered setpoint has decayed to zero after the turn stick is centered.
+This keeps a rover released out of a fast turn from swinging back to the heading it had at the release.
+Increase it if the rover still swings back, decrease it if it turns on too far, or set it to `0` to hold the heading as soon as the stick is centered.
+:::
+
 You can now continue the configuration process with [rate tuning](rate_tuning.md).
 
 ## Parameter Overview
@@ -158,6 +164,7 @@ You can now continue the configuration process with [rate tuning](rate_tuning.md
 | <a id="RO_DECEL_LIM"></a>[RO_DECEL_LIM](../advanced_config/parameter_reference.md#RO_DECEL_LIM)             | (Optional) Maximum allowed deceleration    | $m/s^2$ |
 | <a id="RO_YAW_EXPO"></a>[RO_YAW_EXPO](../advanced_config/parameter_reference.md#RO_YAW_EXPO)                | (Optional) Yaw rate expo factor            | $-$     |
 | <a id="RO_YAW_SUPEXPO"></a>[RO_YAW_SUPEXPO](../advanced_config/parameter_reference.md#RO_YAW_SUPEXPO)       | (Optional) Yaw rate super expo factor      | $-$     |
+| <a id="RO_YAW_STICK_TAU"></a>[RO_YAW_STICK_TAU](../advanced_config/parameter_reference.md#RO_YAW_STICK_TAU) | (Optional) Yaw stick release time constant | $s$     |
 | <a id="RO_STICK_MAP"></a>[RO_STICK_MAP](../advanced_config/parameter_reference.md#RO_STICK_MAP)             | (Optional) Stick mapping for manual modes  | $-$     |
 | <a id="MAN_DEADZONE"></a>[MAN_DEADZONE](../advanced_config/parameter_reference.md#MAN_DEADZONE)             | (Optional) Stick deadzone                  | $-$     |
 
