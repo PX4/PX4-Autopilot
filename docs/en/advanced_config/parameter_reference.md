@@ -68758,8 +68758,7 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 
 CAN1 CAN FD data bit rate.
 
-0 runs CAN1 as classic CAN. A rate runs it as CAN FD, with UAVCAN_BITRATE for arbitration and this rate for the data phase; every node on that bus has to support CAN FD. A rate the board's CAN clock can't make, such as 5 or 8 Mbit/s on a 16 MHz clock, leaves the port classic and logs an error at boot.
-
+UAVCAN_BITRATE sets the arbitration rate. Every node on the bus must support CAN FD. A rate the board's CAN clock can't make leaves the port classic and logs an error.
 
 
 **Values:**
@@ -68784,8 +68783,7 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 
 CAN2 CAN FD data bit rate.
 
-0 runs CAN2 as classic CAN. A rate runs it as CAN FD, with UAVCAN_BITRATE for arbitration and this rate for the data phase; every node on that bus has to support CAN FD. A rate the board's CAN clock can't make, such as 5 or 8 Mbit/s on a 16 MHz clock, leaves the port classic and logs an error at boot.
-
+UAVCAN_BITRATE sets the arbitration rate. Every node on the bus must support CAN FD. A rate the board's CAN clock can't make leaves the port classic and logs an error.
 
 
 **Values:**
