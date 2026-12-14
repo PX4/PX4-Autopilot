@@ -44,7 +44,7 @@ This flight controller is [manufacturer supported](../flight_controller/autopilo
 - **Serial ports:** 8 (`GPS1`, `GPS2`, `TELEM1`, `TELEM2`, `TELEM3`, `UART4/I2C3` (`TELEM4`), PX4IO or `RC/SBUS`, Debug Console)
 - **I2C buses:** 4 (I2C4 internal, the rest external)
 - **SPI buses:** 5, of which SPI6 is external with 2 chip selects and 2 data-ready lines
-- **CAN buses:** 2
+- **CAN buses:** 2, both [CAN FD](../dronecan/index.md#can-fd) capable
 - **Ethernet:** 100 Mbps
 - **USB:** Yes
 - **RC input:** Yes
