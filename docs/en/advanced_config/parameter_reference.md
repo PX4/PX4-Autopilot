@@ -62697,7 +62697,7 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 
 ## Simulation In Hardware
 
-<div class="param-group" style="--param-count: 42">
+<div class="param-group" style="--param-count: 43">
 
 <div class="param">
 
@@ -63050,7 +63050,7 @@ The maximum freefall velocity can be computed as V=10*MASS/KDV [m/s]
 
 Reboot | minValue | maxValue | increment | default | unit | Read-Only
 --- | --- | --- | --- | --- | --- | ---
-&nbsp; | 0.0 |  | 0.05 | 1.0 | N/(m/s) | &nbsp;
+&nbsp; | 0.0 |  | 0.05 | 0.5 | N/(m/s) | &nbsp;
 
 </div>
 
@@ -63263,6 +63263,22 @@ The simulated sensor integrates the flow over one publication interval.
 Reboot | minValue | maxValue | increment | default | unit | Read-Only
 --- | --- | --- | --- | --- | --- | ---
 &nbsp; | 1.0 | 100.0 |  | 12.0 | Hz | &nbsp;
+
+</div>
+
+<div class="param">
+
+### SIH_PLAT_VN (`FLOAT`) {#SIH_PLAT_VN}
+
+Platform velocity towards north.
+
+Velocity of the ground, to simulate taking off from and landing on a moving platform.
+While on the ground, a multicopter or VTOL moves with it.
+
+
+Reboot | minValue | maxValue | increment | default | unit | Read-Only
+--- | --- | --- | --- | --- | --- | ---
+&nbsp; |  |  |  | 0 | m/s | &nbsp;
 
 </div>
 
