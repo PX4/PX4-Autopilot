@@ -108,6 +108,7 @@ public:
 	float getCapacity() const {return _capacity_mah;}
 	bool isSourceSelected() const { return _source == _params.source; }
 	float getDischargedMah() const { return _discharged_mah; }
+	float getCurrent() const { return _current_a; }
 	float getInternalResistance() const { return _params.r_internal >= 0.f ? _params.r_internal : R_DEFAULT; }
 
 	/**

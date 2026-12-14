@@ -148,16 +148,17 @@ void BatterySimulator::Run()
 			ibatt = per_battery_current;
 		}
 
+		battery.updateCurrent(ibatt); // update the current first
+
 		// Open circuit voltage from the state of charge
 		float vbatt = math::interpolate(percentage, 0.f, 1.f, battery.empty_cell_voltage(),
 						battery.full_cell_voltage()) * battery.cell_count();
 
 		// Minus the load drop the Battery library compensates for
-		vbatt -= battery.getInternalResistance() * battery.cell_count() * math::max(ibatt, 0.f);
+		vbatt -= battery.getInternalResistance() * battery.cell_count() * math::max(battery.getCurrent(), 0.f);
 
 		battery.setConnected(true);
 		battery.updateVoltage(vbatt);
-		battery.updateCurrent(ibatt);
 		battery.updateAndPublishBatteryStatus(now_us);
 	}
 
