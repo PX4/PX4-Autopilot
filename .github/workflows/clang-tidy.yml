@@ -21,7 +21,7 @@ jobs:
   # TU in compile_commands.json. Test files are not in the DB and
   # therefore never analyzed.
   clang_tidy_push:
-    name: Clang-Tidy
+    name: Clang-Tidy (Push)
     if: github.event_name != 'pull_request'
     runs-on: [runs-on, runner=16cpu-linux-x64, "run-id=${{ github.run_id }}", "extras=s3-cache"]
     container:
@@ -58,7 +58,7 @@ jobs:
   # Results are uploaded as a `pr-review` artifact for the PR Review
   # Poster workflow to post as inline comments.
   clang_tidy_pr:
-    name: Clang-Tidy
+    name: Clang-Tidy (PR)
     if: github.event_name == 'pull_request'
     runs-on: [runs-on, runner=8cpu-linux-x64, "run-id=${{ github.run_id }}", "extras=s3-cache"]
     container:
