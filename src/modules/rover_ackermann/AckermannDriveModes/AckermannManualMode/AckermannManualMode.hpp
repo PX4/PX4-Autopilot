@@ -38,6 +38,7 @@
 
 // Libraries
 #include <lib/rover_control/RoverSticks.hpp>
+#include <lib/rover_control/RoverStickYaw.hpp>
 #include <math.h>
 
 // uORB includes
@@ -117,6 +118,7 @@ private:
 	uORB::Publication<surface_vehicle_position_setpoint_s> _surface_vehicle_position_setpoint_pub{ORB_ID(surface_vehicle_position_setpoint)};
 
 	RoverSticks _sticks{this};
+	RoverStickYaw _stick_yaw{this};
 
 	// Variables
 	MapProjection _global_ned_proj_ref{}; // Transform global to NED coordinates

@@ -148,7 +148,7 @@ The input shaping through [RO_YAW_EXPO](#RO_YAW_EXPO) and [RO_YAW_SUPEXPO](#RO_Y
 :::
 
 ::: info
-In [Stabilized](../flight_modes_rover/manual.md#stabilized-mode) and [Position](../flight_modes_rover/manual.md#position-mode) mode, differential and mecanum rovers filter the yaw rate setpoint with the time constant [RO_YAW_STICK_TAU](#RO_YAW_STICK_TAU) and only hold the heading once the filtered setpoint has decayed to zero after the turn stick is centered.
+In [Stabilized](../flight_modes_rover/manual.md#stabilized-mode) and [Position](../flight_modes_rover/manual.md#position-mode) mode, rovers filter the yaw rate setpoint with the time constant [RO_YAW_STICK_TAU](#RO_YAW_STICK_TAU) and only hold the heading once the filtered setpoint has decayed to zero after the turn stick is centered.
 This keeps a rover released out of a fast turn from swinging back to the heading it had at the release.
 Increase it if the rover still swings back, decrease it if it turns on too far, or set it to `0` to hold the heading as soon as the stick is centered.
 :::
