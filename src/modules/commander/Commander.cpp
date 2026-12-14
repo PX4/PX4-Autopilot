@@ -2301,7 +2301,7 @@ void Commander::checkForMissionUpdate()
 					if (!_health_and_arming_checks.canRun(vehicle_status_s::NAVIGATION_STATE_AUTO_LOITER)) {
 						mavlink_log_critical(&_mavlink_log_pub, "Takeoff complete, Hold not available (no global position)\t");
 						events::send(events::ID("commander_takeoff_hold_unavailable"), {events::Log::Critical, events::LogInternal::Info},
-							     "Takeoff complete, but Hold is not available without a global position estimate");
+							     "Takeoff complete, but Hold is not available");
 					}
 
 					// Transition to loiter when the takeoff is completed, same for a global and a
