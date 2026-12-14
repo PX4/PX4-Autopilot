@@ -610,9 +610,6 @@ private:
 #if defined(CONFIG_EKF2_GNSS)
 	bool _gps_data_ready {false};	///< true when new GPS data has fallen behind the fusion time horizon and is available to be fused
 
-	// height sensor status
-	bool _gps_intermittent{true};           ///< true if data into the buffer is intermittent
-
 	uint64_t _time_last_gnss_sample_accepted_us{0}; ///< last delayed-horizon time a GNSS sample was usable and within the velocity limit (us)
 	bool _gnss_usable{false};                   ///< the latest GNSS sample at the fusion time horizon was usable
 	bool _gnss_checks_passed_reported{false};   ///< gps_checks_passed was reported since the last reset
