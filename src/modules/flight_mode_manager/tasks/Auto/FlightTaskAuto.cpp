@@ -127,12 +127,8 @@ FlightTaskAuto::LandGroundSource FlightTaskAuto::_evaluateHeightAboveGround()
 
 		const landing_target_pose_s *target = &_landing_target_pose_sub.get();
 
-		// a pose older than the current global origin may be relative to a previous one, without origin (0) any pose is local
-		const bool target_uses_current_origin = (target->timestamp >= lpos->ref_timestamp);
-
 		// the landing target and the landing waypoint are only trusted below the vehicle
-		if (target->abs_pos_valid && target_uses_current_origin
-		    && (hrt_elapsed_time(&target->timestamp) < _timeout)
+		if (target->abs_pos_valid && target->rel_vel_ekf2_valid && (hrt_elapsed_time(&target->timestamp) < _timeout)
 		    && PX4_ISFINITE(target->z_abs) && (target->z_abs > _position(2))) {
 			_dist_to_ground = target->z_abs - _position(2);
 			return LandGroundSource::kLandingTarget;
