@@ -87,7 +87,8 @@ void RallyPointChecks::checkRouteReturn(const Context &context, Report &reporter
 		}
 	}
 
-	// A Return the user selected and a failsafe interrupted also holds by itself: only the report.
+	// Return is the user's mode, but a failsafe flies another mode, e.g. a geofence Hold. Only report: blocking
+	// Return would make Commander's mode fallback land the vehicle instead of holding.
 	if (context.isArmed() && context.status().nav_state_user_intention == vehicle_status_s::NAVIGATION_STATE_AUTO_RTL) {
 		return;
 	}
