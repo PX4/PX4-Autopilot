@@ -22,7 +22,7 @@ EXTENSIONS_HDR = {'.hpp', '.h'}
 EXCLUDE_EXTRA = '|'.join([
     'src/systemcmds/tests',
     'src/examples',
-    'src/modules/gyro_fft/CMSIS_5',
+    'src/lib/cmsis_dsp/CMSIS_5',
     'src/lib/drivers/smbus',
     'src/drivers/gpio',
     r'src/modules/commander/failsafe/emscripten',
