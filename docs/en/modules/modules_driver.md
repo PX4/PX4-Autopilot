@@ -401,6 +401,27 @@ gimbal <command> [arguments...]
    status        print status info
 ```
 
+## gpio_out
+
+Source: [drivers/gpio_out](https://github.com/PX4/PX4-Autopilot/tree/main/src/drivers/gpio_out)
+
+### Description
+
+Claims the FMU channels selected via PWM_MAIN_GPIO_EN / PWM_AUX_GPIO_EN and drives
+them as plain digital (on/off) outputs.
+
+### Usage {#gpio_out_usage}
+
+```
+gpio_out <command> [arguments...]
+ Commands:
+   start
+
+   stop
+
+   status        print status info
+```
+
 ## gps
 
 Source: [drivers/gps](https://github.com/PX4/PX4-Autopilot/tree/main/src/drivers/gps)
