@@ -710,8 +710,20 @@ MavlinkReceiver::handle_message_command_int(mavlink_message_t *msg)
 		}
 
 		if (local_frame) {
-			vcmd.param5 = ((double)cmd_mavlink.x) / 1e4;
-			vcmd.param6 = ((double)cmd_mavlink.y) / 1e4;
+			if (cmd_mavlink.command == MAV_CMD_NAV_TAKEOFF) {
+				vcmd.param5 = ((double)cmd_mavlink.x) / 1e4;
+				vcmd.param6 = ((double)cmd_mavlink.y) / 1e4;
+
+			} else {
+				// NAV_TAKEOFF is the only command whose handlers (Commander, Navigator) check
+				// cmd.frame for LOCAL_NED. Every other command with a location always reads
+				// param5/param6 as global lat/lon regardless of frame, so accepting LOCAL_NED here
+				// would scale a local offset by 1e4 and silently hand it downstream as a bogus
+				// near-(0,0) global position instead of the outright rejection above.
+				acknowledge(msg->sysid, msg->compid, cmd_mavlink.command,
+					    vehicle_command_ack_s::VEHICLE_CMD_RESULT_UNSUPPORTED_MAV_FRAME);
+				return;
+			}
 
 		} else {
 			vcmd.param5 = ((double)cmd_mavlink.x) / 1e7;
