@@ -90,8 +90,11 @@ private:
 	/** The final descent onto the goal, also a precision landing. */
 	bool isDescending() const;
 
-	/** Report Return complete. Only touchdown at the uploaded mission landing also finishes the mission. */
-	void completeLandedReturn(bool mark_mission_finished);
+	/**
+	 * Report Return complete on the ground: after touchdown at any goal, or when Return starts landed.
+	 * Only touchdown at the landing of the flown mission also marks it finished.
+	 */
+	void completeReturnOnGround(bool mark_mission_finished);
 
 	bool matchesMissionSource(const mission_s &mission) const;
 

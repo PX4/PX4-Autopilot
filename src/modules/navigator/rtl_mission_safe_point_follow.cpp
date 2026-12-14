@@ -139,7 +139,7 @@ void RtlMissionSafePointFollow::on_activation()
 
 	if (landed) {
 		// Idle on the ground: Return is done at once, as the other Return types report it.
-		completeLandedReturn(false);
+		completeReturnOnGround(false);
 		return;
 	}
 
@@ -165,7 +165,7 @@ void RtlMissionSafePointFollow::on_activation()
 	set_mission_items();
 }
 
-void RtlMissionSafePointFollow::completeLandedReturn(bool mark_mission_finished)
+void RtlMissionSafePointFollow::completeReturnOnGround(bool mark_mission_finished)
 {
 	_work_item_type = WorkItemType::WORK_ITEM_TYPE_DEFAULT;
 	setEndOfMissionItems(mark_mission_finished);
@@ -186,22 +186,21 @@ void RtlMissionSafePointFollow::onMissionItemReached()
 			finishReachedItem(_work_item_type == WorkItemType::WORK_ITEM_TYPE_DEFAULT);
 		}
 
-		return;
+	} else {
+		// Touchdown completes Return at any goal, without advancing the mission cursor or resetting its jumps.
+		// Only the landing of the flown mission reports it finished. A mission uploaded at touchdown has not
+		// been flown and is not reported, also when it is the same mission in the other Dataman slot.
+		mission_s uploaded{};
+		const bool reached_mission_landing = _plan.goal_type == mission_route::GoalType::kMissionLand && isDescending()
+						     && _mission_sub.copy(&uploaded) && matchesMissionSource(uploaded);
+
+		if (reached_mission_landing) {
+			set_mission_item_reached();
+			reportMissionFinishedLanded();
+		}
+
+		completeReturnOnGround(reached_mission_landing);
 	}
-
-	// LAND is reached on touchdown. Complete Return without advancing the mission cursor or resetting its jumps.
-	// A mission uploaded at touchdown has not been flown and is not reported as finished, also when it is the
-	// same mission in the other Dataman slot.
-	mission_s uploaded{};
-	const bool reached_mission_landing = _plan.goal_type == mission_route::GoalType::kMissionLand && isDescending()
-					     && _mission_sub.copy(&uploaded) && matchesMissionSource(uploaded);
-
-	if (reached_mission_landing) {
-		set_mission_item_reached();
-		reportMissionFinishedLanded();
-	}
-
-	completeLandedReturn(reached_mission_landing);
 }
 
 bool RtlMissionSafePointFollow::isLanding()
