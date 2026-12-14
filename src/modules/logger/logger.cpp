@@ -785,7 +785,13 @@ void Logger::run()
 				 */
 				const bool try_to_subscribe = (sub_idx == next_subscribe_topic_index);
 
-				if (copy_if_updated(sub_idx, _msg_buffer + sizeof(ulog_message_data_s), try_to_subscribe)) {
+				// A topic logged at full rate keeps every message of its queue. A few go per loop, so a backlog (at
+				// log start or after a stall) can't fill the write buffer at once.
+				const unsigned max_messages = (sub.get_interval_us() == 0)
+							      ? math::min<unsigned>(sub.get_topic()->o_queue, MAX_QUEUED_MESSAGES_PER_LOOP) : 1;
+
+				for (unsigned n = 0; (n < max_messages)
+				     && copy_if_updated(sub_idx, _msg_buffer + sizeof(ulog_message_data_s), try_to_subscribe); n++) {
 					// each message consists of a header followed by an orb data object
 					const size_t msg_size = sizeof(ulog_message_data_s) + sub.get_topic()->o_size_no_padding;
 					const uint16_t write_msg_size = static_cast<uint16_t>(msg_size - ULOG_MSG_HEADER_LEN);
@@ -801,12 +807,15 @@ void Logger::run()
 					// PX4_INFO("topic: %s, size = %zu, out_size = %zu", sub.get_topic()->o_name, sub.get_topic()->o_size, msg_size);
 
 					// full log
-					if (write_message(LogType::Full, _msg_buffer, msg_size)) {
+					const bool written = write_message(LogType::Full, _msg_buffer, msg_size);
 
 #ifdef DBGPRINT
+
+					if (written) {
 						total_bytes += msg_size;
-#endif /* DBGPRINT */
 					}
+
+#endif /* DBGPRINT */
 
 					// mission log
 					if (sub_idx < _num_mission_subs) {
@@ -821,6 +830,12 @@ void Logger::run()
 								write_message(LogType::Mission, _msg_buffer, msg_size);
 							}
 						}
+					}
+
+					// The write buffer is full: the rest of the queue waits for the next loop instead of being
+					// copied out and lost
+					if (!written) {
+						break;
 					}
 				}
 			}

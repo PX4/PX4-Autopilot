@@ -588,6 +588,9 @@ The SetpointTypes exposed through the control interface are combinations of thes
 
 &check; are the setpoints we publish, and (&check;) are generated internally by the PX4 rover modules according to the hierarchy above.
 
+A mode can switch between these setpoint types while it is active, for example from `SurfaceVehicleSpeedAttitudeSetpointType` to `SurfaceVehicleSpeedRateSetpointType`.
+PX4 resets only the controllers that start or stop being used (here the attitude controller), so the speed and rate controllers carry on without interruption.
+
 ::: info
 In PX4 v1.17 and v1.18 these setpoint types are named `Rover*SetpointType` (for example `RoverSpeedRateSetpointType`).
 The `SurfaceVehicle*SetpointType` names are only available in later PX4 versions, together with a matching version of the PX4 ROS 2 Interface Library.

@@ -386,7 +386,7 @@ void Navigator::run()
 		_land_detected_sub.update(&_land_detected);
 		_position_controller_status_sub.update();
 		_fw_lateral_guidance_status_sub.update();
-		_takeoff_status_sub.update();
+		_takeoff_status_sub.update(&_takeoff_status);
 		_home_pos_sub.update(&_home_pos);
 
 		vtol_vehicle_status_s vtol_vehicle_status{};
@@ -1621,6 +1621,13 @@ void Navigator::check_traffic()
 	_detect_and_avoid.on_active();
 }
 #endif // CONFIG_NAVIGATOR_ADSB
+
+bool Navigator::mc_takeoff_completed() const
+{
+	// The takeoff state machine only exists on multicopters
+	return (_vstatus.vehicle_type != vehicle_status_s::VEHICLE_TYPE_ROTARY_WING)
+	       || (_takeoff_status.takeoff_state == takeoff_status_s::TAKEOFF_STATE_FLIGHT);
+}
 
 bool Navigator::fw_climbout_completed(float fallback_altitude_amsl)
 {

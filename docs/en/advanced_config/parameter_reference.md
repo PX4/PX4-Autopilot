@@ -394,7 +394,7 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 
 ## Actuator Outputs
 
-<div class="param-group" style="--param-count: 772">
+<div class="param-group" style="--param-count: 775">
 
 <div class="param">
 
@@ -1566,12 +1566,12 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 
 Put the selected channels into Duty-Cycle output mode.
 
-The driver will output standard pulse-width encoded signal without this bit set.
+The driver will output a standard pulse-width encoded signal without this bit set.
 To make PCA9685 output in duty-cycle fashion, please enable the corresponding
-channel bit here and adjusting standard params to suit your need.
-The driver will have 12bits resolution for duty-cycle output. That means to achieve 0% to 100%
+channel bit here and adjust the standard params to suit your need.
+The driver will have 12-bit resolution for duty-cycle output. That means to achieve 0% to 100%
 output range on one channel, the corresponding params MIN and MAX for the channel should be set
-to 0 and 4096. Other standard params follows the same rule.
+to 0 and 4096. Other standard params follow the same rule.
 
 
 
@@ -3353,6 +3353,43 @@ The default failsafe value is set according to the selected function:
 Reboot | minValue | maxValue | increment | default | unit | Read-Only
 --- | --- | --- | --- | --- | --- | ---
 &nbsp; |  |  |  | 0 |  | &nbsp;
+
+</div>
+
+<div class="param">
+
+### PCA9685_GPIO_EN (`INT32`) {#PCA9685_GPIO_EN}
+
+<Badge type="warning" text="This parameter is only present on some boards." />
+
+Enable GPIO output mode per channel.
+
+On if the output is above the midpoint of PCA9685_MINn and PCA9685_MAXn, otherwise off. Overrides PCA9685_DUTY_EN.
+
+
+**Bitmask:**
+
+- `0`: Put CH1 in GPIO mode
+- `1`: Put CH2 in GPIO mode
+- `2`: Put CH3 in GPIO mode
+- `3`: Put CH4 in GPIO mode
+- `4`: Put CH5 in GPIO mode
+- `5`: Put CH6 in GPIO mode
+- `6`: Put CH7 in GPIO mode
+- `7`: Put CH8 in GPIO mode
+- `8`: Put CH9 in GPIO mode
+- `9`: Put CH10 in GPIO mode
+- `10`: Put CH11 in GPIO mode
+- `11`: Put CH12 in GPIO mode
+- `12`: Put CH13 in GPIO mode
+- `13`: Put CH14 in GPIO mode
+- `14`: Put CH15 in GPIO mode
+- `15`: Put CH16 in GPIO mode
+
+
+Reboot | minValue | maxValue | increment | default | unit | Read-Only
+--- | --- | --- | --- | --- | --- | ---
+&nbsp; | 0 | 65535 |  | 0 |  | &nbsp;
 
 </div>
 
@@ -5653,6 +5690,43 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 
 <div class="param">
 
+### PWM_AUX_GPIO_EN (`INT32`) {#PWM_AUX_GPIO_EN}
+
+<Badge type="warning" text="This parameter is only present on some boards." />
+
+Enable GPIO output mode per channel on PWM Aux.
+
+High if the output is above the midpoint of PWM_AUX_MINn and PWM_AUX_MAXn, otherwise low. Not supported on DShot timers.
+
+
+**Bitmask:**
+
+- `0`: Put CH1 in GPIO mode
+- `1`: Put CH2 in GPIO mode
+- `2`: Put CH3 in GPIO mode
+- `3`: Put CH4 in GPIO mode
+- `4`: Put CH5 in GPIO mode
+- `5`: Put CH6 in GPIO mode
+- `6`: Put CH7 in GPIO mode
+- `7`: Put CH8 in GPIO mode
+- `8`: Put CH9 in GPIO mode
+- `9`: Put CH10 in GPIO mode
+- `10`: Put CH11 in GPIO mode
+- `11`: Put CH12 in GPIO mode
+- `12`: Put CH13 in GPIO mode
+- `13`: Put CH14 in GPIO mode
+- `14`: Put CH15 in GPIO mode
+- `15`: Put CH16 in GPIO mode
+
+
+Reboot | minValue | maxValue | increment | default | unit | Read-Only
+--- | --- | --- | --- | --- | --- | ---
+&check; | 0 | 65535 |  | 0 |  | &nbsp;
+
+</div>
+
+<div class="param">
+
 ### PWM_AUX_MAX1 (`INT32`) {#PWM_AUX_MAX1}
 
 <Badge type="warning" text="This parameter is only present on some boards." />
@@ -7368,6 +7442,43 @@ The default failsafe value is set according to the selected function:
 Reboot | minValue | maxValue | increment | default | unit | Read-Only
 --- | --- | --- | --- | --- | --- | ---
 &nbsp; |  |  |  | 0 |  | &nbsp;
+
+</div>
+
+<div class="param">
+
+### PWM_MAIN_GPIO_EN (`INT32`) {#PWM_MAIN_GPIO_EN}
+
+<Badge type="warning" text="This parameter is only present on some boards." />
+
+Enable GPIO output mode per channel on PWM Main.
+
+High if the output is above the midpoint of PWM_MAIN_MINn and PWM_MAIN_MAXn, otherwise low. Not supported on DShot timers.
+
+
+**Bitmask:**
+
+- `0`: Put CH1 in GPIO mode
+- `1`: Put CH2 in GPIO mode
+- `2`: Put CH3 in GPIO mode
+- `3`: Put CH4 in GPIO mode
+- `4`: Put CH5 in GPIO mode
+- `5`: Put CH6 in GPIO mode
+- `6`: Put CH7 in GPIO mode
+- `7`: Put CH8 in GPIO mode
+- `8`: Put CH9 in GPIO mode
+- `9`: Put CH10 in GPIO mode
+- `10`: Put CH11 in GPIO mode
+- `11`: Put CH12 in GPIO mode
+- `12`: Put CH13 in GPIO mode
+- `13`: Put CH14 in GPIO mode
+- `14`: Put CH15 in GPIO mode
+- `15`: Put CH16 in GPIO mode
+
+
+Reboot | minValue | maxValue | increment | default | unit | Read-Only
+--- | --- | --- | --- | --- | --- | ---
+&check; | 0 | 65535 |  | 0 |  | &nbsp;
 
 </div>
 
@@ -27181,7 +27292,7 @@ Battery 1 monitoring source.
 
 Power Module / Analog: board ADC inputs (onboard or external analog power module) or an I2C power monitor (e.g. INA226).
 External: MAVLink or CAN battery status messages, or an external driver.
-ESCs: esc_status from ESC telemetry; requires voltage and current.
+ESCs: esc_status from ESC telemetry, which must report voltage and current.
 
 
 **Values:**
@@ -27417,7 +27528,7 @@ Battery 2 monitoring source.
 
 Power Module / Analog: board ADC inputs (onboard or external analog power module) or an I2C power monitor (e.g. INA226).
 External: MAVLink or CAN battery status messages, or an external driver.
-ESCs: esc_status from ESC telemetry; requires voltage and current.
+ESCs: esc_status from ESC telemetry, which must report voltage and current.
 
 
 **Values:**
@@ -27617,7 +27728,7 @@ Battery 3 monitoring source.
 
 Power Module / Analog: board ADC inputs (onboard or external analog power module) or an I2C power monitor (e.g. INA226).
 External: MAVLink or CAN battery status messages, or an external driver.
-ESCs: esc_status from ESC telemetry; requires voltage and current.
+ESCs: esc_status from ESC telemetry, which must report voltage and current.
 
 
 **Values:**
@@ -28525,7 +28636,7 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 
 Require a Return destination to arm.
 
-Only used when RTL_TYPE is 5 (rally points only), where Return has no destination without a rally point. Set to 0 to only warn.
+Only used when RTL_TYPE is 5 (rally points only), where Return has no destination without a rally point. Set to 0 to only warn when arming.
 
 
 **Values:**
@@ -29684,7 +29795,7 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 
 Manual control input source configuration.
 
-RC receiver or MAVLink joystick (MANUAL_CONTROL). Priority modes switch to a higher-priority source as soon as it becomes valid. MAVL 1 is the lower MAVLink instance.
+RC receiver or MAVLink joystick (MANUAL_CONTROL message). Priority modes switch to a higher-priority source as soon as it becomes valid. MAVL 1 is the lower MAVLink instance.
 
 
 **Values:**
@@ -31643,7 +31754,7 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 
 X-axis ballistic coefficient used for multi-rotor wind estimation.
 
-Bluff body drag along the forward/reverse axis, which scales with speed squared. Rotor drag is set by EKF2_MCOEF. Only used when EKF2_DRAG_CTRL is enabled. Set to 0 to disable for this axis.
+Bluff body drag along the forward/reverse axis, which scales with speed squared. Rotor drag is set by EKF2_MCOEF. Only used when EKF2_DRAG_CTRL is enabled. Set to 1 or less to disable for this axis.
 
 
 Reboot | minValue | maxValue | increment | default | unit | Read-Only
@@ -31658,7 +31769,7 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 
 Y-axis ballistic coefficient used for multi-rotor wind estimation.
 
-Bluff body drag along the right/left axis, which scales with speed squared. Rotor drag is set by EKF2_MCOEF. Only used when EKF2_DRAG_CTRL is enabled. Set to 0 to disable for this axis.
+Bluff body drag along the right/left axis, which scales with speed squared. Rotor drag is set by EKF2_MCOEF. Only used when EKF2_DRAG_CTRL is enabled. Set to 1 or less to disable for this axis.
 
 
 Reboot | minValue | maxValue | increment | default | unit | Read-Only
@@ -33051,7 +33162,7 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 
 Range sensor height aiding.
 
-WARNING: range finders are less reliable and can have unexpected errors. For accurate height above ground, use MPC_ALT_MODE instead, unless baro errors cause problems at takeoff and landing. Fuses range as an additional height source. Conditional mode only fuses it below EKF2_RNG_A_VMAX speed and EKF2_RNG_A_HMAX height, where rotor wash corrupts the baro; for vertical takeoff and landing with no horizontal flight below EKF2_RNG_A_HMAX.
+WARNING: range finders are less reliable and can have unexpected errors. For accurate height above ground, use MPC_ALT_MODE instead, unless baro errors cause problems at takeoff and landing. Conditional mode fuses range only below EKF2_RNG_A_VMAX speed and EKF2_RNG_A_HMAX height, where rotor wash corrupts the baro. Conditional mode is intended for vertical takeoff and landing with no horizontal flight below EKF2_RNG_A_HMAX.
 
 
 **Values:**
@@ -44278,7 +44389,7 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 
 Manual control override speed threshold.
 
-Stick velocity above which the pilot regains control by switching to Position mode (or Altitude if position is unavailable). Unit: normalized stick travel per second — at 1.0, moving a stick half its range in ~0.5s triggers it. A negative value disables the feature. Only applies to multicopters and VTOLs in MC mode.
+Stick velocity above which the pilot regains control by switching to Position mode (or Altitude if position is unavailable). Unit: normalized stick travel per second — at 1.0, moving a stick half its range in ~0.5s triggers it. A negative value disables the feature. Applies to Auto, Offboard, and registered external modes that do not require manual control, on multicopters and VTOLs in MC mode.
 
 
 Reboot | minValue | maxValue | increment | default | unit | Read-Only
@@ -47499,6 +47610,9 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 ### MC_NN_MANL_CTRL (`INT32`) {#MC_NN_MANL_CTRL}
 
 Enable or disable setting the trajectory setpoint with manual control.
+
+When enabled, the mode requires manual control input to arm or to be selected. When disabled, moving the sticks switches out of the mode (see MAN_OVERRIDE_SPD).
+
 
 **Values:**
 
@@ -51826,7 +51940,7 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 
 Maximum number of log directories to keep.
 
-At log start, oldest log directories are deleted to stay within this count. Independent of SDLOG_ROTATE and SDLOG_MAX_SIZE, e.g. to cap logs by count in SITL. Set to 0 to disable.
+At log start, the oldest log directories are deleted to stay within this count. This cleanup is independent of SDLOG_ROTATE and SDLOG_MAX_SIZE. Set to 0 to disable.
 
 
 Reboot | minValue | maxValue | increment | default | unit | Read-Only
@@ -51939,7 +52053,7 @@ Each additional set increases bandwidth and log size.
 
 - `0`: Default set (general log analysis)
 - `1`: Estimator replay (EKF2, full rate)
-- `2`: Thermal calibration (high-rate raw IMU and baro)
+- `2`: Thermal calibration (low-rate raw IMU, baro and mag)
 - `3`: System identification (high-rate actuator and IMU)
 - `4`: High rate (RC, attitude, rates and actuators)
 - `5`: Debug (debug_*.msg topics)
@@ -51963,7 +52077,7 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 
 Maximum disk usage percentage.
 
-The limit includes the log being written. Oldest logs are deleted at log start (not boot), leaving room for a file of up to SDLOG_MAX_SIZE, so logs can be downloaded before deletion. 100 lets logs fill the disk. Set to 0 to disable.
+The limit includes the log being written. The oldest logs are deleted at log start, not boot, so logs can be downloaded first; room is left for a file of up to SDLOG_MAX_SIZE. 100 lets logs fill the disk. Set to 0 to disable.
 
 
 Reboot | minValue | maxValue | increment | default | unit | Read-Only
@@ -62694,7 +62808,7 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 
 ## Simulation In Hardware
 
-<div class="param-group" style="--param-count: 42">
+<div class="param-group" style="--param-count: 43">
 
 <div class="param">
 
@@ -63047,7 +63161,7 @@ The maximum freefall velocity can be computed as V=10*MASS/KDV [m/s]
 
 Reboot | minValue | maxValue | increment | default | unit | Read-Only
 --- | --- | --- | --- | --- | --- | ---
-&nbsp; | 0.0 |  | 0.05 | 1.0 | N/(m/s) | &nbsp;
+&nbsp; | 0.0 |  | 0.05 | 0.5 | N/(m/s) | &nbsp;
 
 </div>
 
@@ -63260,6 +63374,22 @@ The simulated sensor integrates the flow over one publication interval.
 Reboot | minValue | maxValue | increment | default | unit | Read-Only
 --- | --- | --- | --- | --- | --- | ---
 &nbsp; | 1.0 | 100.0 |  | 12.0 | Hz | &nbsp;
+
+</div>
+
+<div class="param">
+
+### SIH_PLAT_VN (`FLOAT`) {#SIH_PLAT_VN}
+
+Platform velocity towards north.
+
+Velocity of the ground, to simulate taking off from and landing on a moving platform.
+While on the ground, a multicopter or VTOL moves with it.
+
+
+Reboot | minValue | maxValue | increment | default | unit | Read-Only
+--- | --- | --- | --- | --- | --- | ---
+&nbsp; |  |  |  | 0 | m/s | &nbsp;
 
 </div>
 
@@ -68236,7 +68366,7 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 
 ## UAVCAN
 
-<div class="param-group" style="--param-count: 51">
+<div class="param-group" style="--param-count: 53">
 
 <div class="param">
 
@@ -68619,6 +68749,56 @@ Maximum UAVCAN ESC output rate.
 Reboot | minValue | maxValue | increment | default | unit | Read-Only
 --- | --- | --- | --- | --- | --- | ---
 &check; | 1 | 1000 |  | 400 | Hz | &nbsp;
+
+</div>
+
+<div class="param">
+
+### UAVCAN_FD_RATE1 (`INT32`) {#UAVCAN_FD_RATE1}
+
+CAN1 CAN FD data bit rate.
+
+UAVCAN_BITRATE sets the arbitration rate. Every node on the bus must support CAN FD. A rate the board's CAN clock can't make leaves the port classic and logs an error.
+
+
+**Values:**
+
+- `0`: Classic CAN
+- `1000000`: 1 Mbit/s
+- `2000000`: 2 Mbit/s
+- `4000000`: 4 Mbit/s
+- `5000000`: 5 Mbit/s
+- `8000000`: 8 Mbit/s
+
+
+Reboot | minValue | maxValue | increment | default | unit | Read-Only
+--- | --- | --- | --- | --- | --- | ---
+&check; |  |  |  | 0 |  | &nbsp;
+
+</div>
+
+<div class="param">
+
+### UAVCAN_FD_RATE2 (`INT32`) {#UAVCAN_FD_RATE2}
+
+CAN2 CAN FD data bit rate.
+
+UAVCAN_BITRATE sets the arbitration rate. Every node on the bus must support CAN FD. A rate the board's CAN clock can't make leaves the port classic and logs an error.
+
+
+**Values:**
+
+- `0`: Classic CAN
+- `1000000`: 1 Mbit/s
+- `2000000`: 2 Mbit/s
+- `4000000`: 4 Mbit/s
+- `5000000`: 5 Mbit/s
+- `8000000`: 8 Mbit/s
+
+
+Reboot | minValue | maxValue | increment | default | unit | Read-Only
+--- | --- | --- | --- | --- | --- | ---
+&check; |  |  |  | 0 |  | &nbsp;
 
 </div>
 

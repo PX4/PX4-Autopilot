@@ -130,6 +130,11 @@ Please continue reading for [upgrade instructions](#upgrade-guide).
 - **Arming without a rally point is denied again when [RTL_TYPE](../advanced_config/parameter_reference.md#RTL_TYPE) is `5`.**
   PX4 v1.18 only warned.
   The new [COM_ARM_RTL_REQ](../advanced_config/parameter_reference.md#COM_ARM_RTL_REQ) sets the behaviour: `1` (the default) denies arming, `0` only warns as v1.18 did.
+- **Return mode is not available with [RTL_TYPE](../advanced_config/parameter_reference.md#RTL_TYPE) `5` and no rally point.**
+  A switch to Return is denied, and a failsafe with the Return action switches to Hold mode instead, centered around the current position.
+  The same applies whenever Return cannot run, for example without a valid Home position or when an external Return mode reports that it cannot run.
+  Without a rally point the check reports an error in flight whatever [COM_ARM_RTL_REQ](../advanced_config/parameter_reference.md#COM_ARM_RTL_REQ) says; the parameter only decides arming.
+  `RTL_TYPE` 5 no longer requires a Home position; a rally point with an altitude relative to Home is skipped while Home is not set.
 
 ## Other changes
 
@@ -152,6 +157,7 @@ Please continue reading for [upgrade instructions](#upgrade-guide).
 - [Agam MegH7](../flight_controller/agam_megh7.md): STM32H743 flight controller in a 30.5 x 30.5 mm format (ICM-45686 IMU, BMP390 barometer, AT7456E analog OSD, CAN, 8 DShot outputs). ([PX4-Autopilot#28757](https://github.com/PX4/PX4-Autopilot/pull/28757))
 - [AIFoundry Erbium](../flight_controller/aifoundry_erbium.md): new experimental target for the AIFoundry Erbium RISC-V (ET-Minion) chip, which runs the SIH quadcopter on the `erbium_emu` emulator until silicon is available. ([PX4-Autopilot#29094](https://github.com/PX4/PX4-Autopilot/pull/29094))
 - [CyberCraft CyberX-v10](../flight_controller/cyberx_v10.md): STM32H743 autopilot with PX4IO, triple IMUs (ICM-20689, BMI088, ICM-42688-P), dual barometers (BMP581, ICP-20100), an IST8310 magnetometer, and 100 Mbps Ethernet. ([PX4-Autopilot#28797](https://github.com/PX4/PX4-Autopilot/pull/28797))
+- [DroneCAN](../dronecan/index.md#can-fd) can run a CAN port as CAN FD on boards built with `CONFIG_UAVCAN_CANFD` (ARK FPV, ARK FMU-v6X, ARK FMU-v6XRT): set [UAVCAN_FD_RATE1](../advanced_config/parameter_reference.md#UAVCAN_FD_RATE1) or `UAVCAN_FD_RATE2` to the data rate. ESC commands go out as CAN FD frames. PX4 answers each request as classic CAN or CAN FD, whichever the request used. ([PX4-Autopilot#30160](https://github.com/PX4/PX4-Autopilot/pull/30160), [PX4-Autopilot#30161](https://github.com/PX4/PX4-Autopilot/pull/30161), [PX4-Autopilot#30162](https://github.com/PX4/PX4-Autopilot/pull/30162), [PX4-Autopilot#30184](https://github.com/PX4/PX4-Autopilot/pull/30184), [PX4-Autopilot#30251](https://github.com/PX4/PX4-Autopilot/pull/30251))
 - [DroneCAN ESCs](../dronecan/escs.md) no longer need to set `UAVCAN_PUB_ARM` as `ArmingStatus` is published automatically whenever `UAVCAN_ENABLE` is `3` (ESC output enabled). ([PX4-Autopilot#28364](https://github.com/PX4/PX4-Autopilot/pull/28364))
 - [DroneCAN ESC](../dronecan/escs.md) channels assigned a non-motor function (e.g. _Peripheral via Actuator Set_) can be driven bidirectionally via `UAVCAN_EC_SIGNED` (signed RawCommand, 0 = neutral). Motors continue to use `CA_R_REV`. ([PX4-Autopilot#26903](https://github.com/PX4/PX4-Autopilot/pull/26903))
 - [DroneCAN](../dronecan/index.md) batteries that set the charging flag in `BatteryInfo` now report a charging state (shown in MAVLink `BATTERY_STATUS.charge_state`) as long as the pack has no low, critical or emergency warning. Charging does not count as a battery warning, so it does not affect the [battery level failsafe](../config/safety.md#battery-level-failsafe) or the arming checks. ([PX4-Autopilot#28422](https://github.com/PX4/PX4-Autopilot/pull/28422), [PX4-Autopilot#29012](https://github.com/PX4/PX4-Autopilot/pull/29012))
@@ -159,6 +165,7 @@ Please continue reading for [upgrade instructions](#upgrade-guide).
   ([PX4-Autopilot#28782: feat(tools): add mavlink_serial_bridge.py reference bridge application](https://github.com/PX4/PX4-Autopilot/pull/28782))
 - [X-MAV AP-H743v3](../flight_controller/x-mav_ap-h743v3.md): new STM32H743 flight controller with dual IMUs (BMI088, ICM-45686), analog OSD and two CAN buses. ([PX4-Autopilot#28284](https://github.com/PX4/PX4-Autopilot/pull/28284))
 - [Agam FloRange](../dronecan/agam_florange.md): new DroneCAN optical flow, distance sensor and IMU module (PAA3905, AFBR-S50LV85D, ICM-42688-P). ([PX4-Autopilot#28901](https://github.com/PX4/PX4-Autopilot/pull/28901))
+- [ARK Electronics ARKV6X-RT](../flight_controller/ark_v6xrt.md): support for Rev 2.0, which has three ST LSM6DSV32X IMUs and the BMP390 on I2C3. ([PX4-Autopilot#30246](https://github.com/PX4/PX4-Autopilot/pull/30246))
 - [Agam Autopilot v6X-RT](../flight_controller/agam_v6xrt.md): new FMUv6X-RT flight controller (NXP i.MX RT1176) with triple-redundant IMUs and 100BASE-T1 Ethernet. ([PX4-Autopilot#28285](https://github.com/PX4/PX4-Autopilot/pull/28285))
 - [Syro V6X](../flight_controller/syro_v6x.md): new FMUv6X-based flight controller (STM32H753) with two ICM-45686 IMUs, a BMI088 IMU, two BMP581 barometers and a BMM350 magnetometer. ([PX4-Autopilot#29784](https://github.com/PX4/PX4-Autopilot/pull/29784))
 - [NXP MR-NavQ95](../flight_controller/nxp_mr_navq95.md): new i.MX 95 flight controller with PX4 on the Cortex-M7 core and Linux on the Cortex-A55 cores. ([PX4-Autopilot#29055](https://github.com/PX4/PX4-Autopilot/pull/29055))
@@ -170,6 +177,7 @@ Please continue reading for [upgrade instructions](#upgrade-guide).
 - The unit and functional test suite builds, links and runs on macOS (`make tests`), and `px4_poll()` timeouts on macOS wait for their full duration instead of returning at once. The blended GPS timestamp is accumulated in double and rounded once instead of truncating each weighted term. ([PX4-Autopilot#28516](https://github.com/PX4/PX4-Autopilot/pull/28516))
 - The AlphaFilter library takes its sample interval and time constant in microseconds, and the float seconds overloads are removed, so a value in the wrong unit no longer compiles. Out-of-tree code that constructs the filter with seconds needs updating. ([PX4-Autopilot#28421](https://github.com/PX4/PX4-Autopilot/pull/28421))
 - The dataman module now hands out 16-bit client IDs instead of 8-bit ones. Each switch between mission-based return types and each MAVLink instance started in flight used up IDs, and once 254 had been handed out, every new client failed its requests with "Max Dataman clients reached". ([PX4-Autopilot#28944](https://github.com/PX4/PX4-Autopilot/pull/28944))
+- [GPIO Outputs](../config/actuators.md#gpio-outputs): individual FMU PWM outputs can now be used as plain digital (on/off) outputs, for example to switch a relay, LED or payload power rail. Select the outputs in the **GPIO Output** column of the PWM tab in QGroundControl ([PWM_MAIN_GPIO_EN](../advanced_config/parameter_reference.md#PWM_MAIN_GPIO_EN) / [PWM_AUX_GPIO_EN](../advanced_config/parameter_reference.md#PWM_AUX_GPIO_EN), reboot required); the pin is high if the output value is above the midpoint of its minimum and maximum. The outputs are driven by the new `gpio_out` driver (enable with `CONFIG_DRIVERS_GPIO_OUT=y`). DShot timer groups are not supported. The [PCA9685](../modules/modules_driver.md#pca9685-pwm-out) driver offers the same through [PCA9685_GPIO_EN](../advanced_config/parameter_reference.md#PCA9685_GPIO_EN), no reboot required. ([PX4-Autopilot#29409](https://github.com/PX4/PX4-Autopilot/pull/29409))
 
 ### Control
 
@@ -245,7 +253,12 @@ Please continue reading for [upgrade instructions](#upgrade-guide).
   It used to send `0`, or an undefined value with `RTL_TYPE` 2 and 4.
 - The number of [MAVLink instances](../peripherals/mavlink_peripherals.md#mavlink-instances) can now be set per board, and the [Agam Autopilot v6X-RT](../flight_controller/agam_v6xrt.md) has five (`MAV_0_CONFIG` to `MAV_4_CONFIG`). ([PX4-Autopilot#29573](https://github.com/PX4/PX4-Autopilot/pull/29573))
 - Camera commands in missions are now all sent to the camera component set in the mission item's target camera ID parameter, falling back to `MAV_COMP_ID_CAMERA` (100) if it is not set. `MAV_CMD_SET_CAMERA_ZOOM` can now be uploaded in missions. See [Camera Commands in Missions](../camera/mavlink_v2_camera.md#camera-commands-in-missions). ([PX4-Autopilot#28945](https://github.com/PX4/PX4-Autopilot/pull/28945))
+- [MAV_CMD_EXTERNAL_WIND_ESTIMATE](https://mavlink.io/en/messages/common.html#MAV_CMD_EXTERNAL_WIND_ESTIMATE) is now ACKed once: `TEMPORARILY_REJECTED` when not landed (the estimate is only applied on the ground), and `DENIED` for a non-finite or negative speed, a direction outside 0–360°, or a negative accuracy.
+  With multiple EKF instances, it and [MAV_CMD_EXTERNAL_POSITION_ESTIMATE](https://mavlink.io/en/messages/common.html#MAV_CMD_EXTERNAL_POSITION_ESTIMATE) are ACKed by the primary instance only.
+  ([PX4-Autopilot#28638](https://github.com/PX4/PX4-Autopilot/pull/28638))
 - MAVLink [work-in-progress definitions](../mavlink/index.md#work-in-progress-definitions) can only be used in builds that use the `development` dialect, such as the `mavlink-dev` variants. An unguarded use of a WIP message or enum entry from `common.xml` fails to build.
+- The work-in-progress [LINK_NODE_STATUS](https://mavlink.io/en/messages/common.html#LINK_NODE_STATUS) stream has been removed, as the message is deprecated in MAVLink.
+  ([PX4-Autopilot#28809](https://github.com/PX4/PX4-Autopilot/pull/28809))
 
 ### RC
 
@@ -277,7 +290,11 @@ Please continue reading for [upgrade instructions](#upgrade-guide).
 
 ### Rover
 
-- TBD
+- Modes that rovers don't support, such as Position Slow, Takeoff, Orbit, Follow Me or Precision Land, are now marked as not supported: PX4 rejects them while armed and denies arming in them.
+  If a rover still ends up in such a mode, it stops and PX4 logs a warning.
+  Before, it kept driving with the last setpoints of the previous mode. ([PX4-Autopilot#30276](https://github.com/PX4/PX4-Autopilot/pull/30276))
+- [External modes](../flight_modes_rover/index.md#external-modes) can switch between the [rover setpoint types](../ros2/px4_ros2_control_interface.md#rover-setpoints) while active.
+  PX4 resets only the controllers that start or stop being used, and a controller that starts being used ignores setpoints left over from an earlier mode. ([PX4-Autopilot#30276](https://github.com/PX4/PX4-Autopilot/pull/30276))
 
 ### ROS 2
 

@@ -402,7 +402,7 @@ void Mission::handleTakeoff(WorkItemType &new_work_item_type, mission_item_s nex
 		events::send<float>(events::ID("mission_climb_before_start"), events::Log::Info,
 				    "Climb to {1:.1m_v} above home", _mission_init_climb_altitude_amsl - _navigator->get_home_position()->alt);
 
-		if (_land_detected_sub.get().landed) {
+		if (_land_detected_sub.get().landed || !_navigator->mc_takeoff_completed()) {
 			_mission_item.nav_cmd = NAV_CMD_TAKEOFF;
 
 		} else {
@@ -413,7 +413,7 @@ void Mission::handleTakeoff(WorkItemType &new_work_item_type, mission_item_s nex
 		_mission_item.lon = _global_pos_sub.get().lon;
 		_mission_item.yaw = NAN; // FlightTaskAuto handles yaw directly
 		_mission_item.altitude = _mission_init_climb_altitude_amsl;
-		_mission_item.altitude_is_relative = false;
+		_mission_item.frame = navigator_mission_item_s::FRAME_GLOBAL;
 		_mission_item.autocontinue = true;
 		_mission_item.time_inside = 0.0f;
 

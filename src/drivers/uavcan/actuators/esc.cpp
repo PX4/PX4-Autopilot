@@ -80,6 +80,9 @@ int UavcanEscController::init()
 		_uavcan_pub_raw_cmd.getTransferSender().setIfaceMask(iface_mask);
 	}
 
+	// One CAN FD frame carries what takes three classic frames for 8 ESCs; classic ports keep classic frames
+	_uavcan_pub_raw_cmd.allowCanFd();
+
 	int32_t rate_max{400};
 
 	if (param_get(param_find("UAVCAN_ESC_RTMAX"), &rate_max) == OK) {

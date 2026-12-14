@@ -135,12 +135,9 @@ private:
 			if (PX4_ISFINITE(heading)) {
 				_yaw_capable = true;
 
-				if (fabsf(heading) < FLT_EPSILON) {
-					msg.yaw = 36000; // Use 36000 for north.
-
-				} else {
-					msg.yaw = math::degrees(matrix::wrap_2pi(heading)) * 100.0f; // centidegrees
-				}
+				// 0 means the receiver never provides yaw, so headings that round to north are sent as 36000
+				const uint16_t yaw = roundf(math::degrees(matrix::wrap_2pi(heading)) * 100.f); // centidegrees
+				msg.yaw = (yaw == 0) ? 36000 : yaw;
 
 				if (PX4_ISFINITE(heading_accuracy)) {
 					msg.hdg_acc = math::degrees(heading_accuracy) * 1e5f; // Heading / track uncertainty in degE5

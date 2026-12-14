@@ -198,7 +198,7 @@ Graphs showing how these are used [can be found here](../middleware/uorb_graph.m
 - [Mission](Mission.md)
 - [MissionResult](MissionResult.md)
 - [MountOrientation](MountOrientation.md)
-- [NavigatorMissionItem](NavigatorMissionItem.md)
+- [NavigatorMissionItem](NavigatorMissionItem.md) — Navigator mission item.
 - [NavigatorStatus](NavigatorStatus.md) — Current status of a Navigator mode. The possible values of nav_state are defined in the VehicleStatus msg.
 - [NeuralControl](NeuralControl.md) — Neural control.
 - [NfsUp](NfsUp.md)

@@ -36,6 +36,7 @@ from mavsdk.plugins.param import Param  # type: ignore
 from mavsdk.plugins.telemetry import FlightMode, LandedState, Telemetry, VtolState  # type: ignore
 
 from geometry import CoordinateTransformation, Vec3, point_to_line_distance
+from takeoff_checks import AttitudeSample, PositionSample, TakeoffRecording, summarize_takeoff
 
 # Only print the first few callback check failures, they can come at telemetry rate.
 MAX_PRINTED_CALLBACK_FAILURES = 10
@@ -49,6 +50,7 @@ MAV_CMD_DO_JUMP = 177
 MAV_CMD_DO_SET_ACTUATOR = 187
 MAV_CMD_COMPONENT_ARM_DISARM = 400
 MAV_CMD_REQUEST_MESSAGE = 512
+MAV_CMD_EXTERNAL_WIND_ESTIMATE = 43004
 MAV_FRAME_GLOBAL_INT = 5
 MAV_FRAME_GLOBAL_RELATIVE_ALT = 3
 MAV_FRAME_MISSION = 2
@@ -56,6 +58,8 @@ MAV_MISSION_TYPE_MISSION = 0
 MAV_COMP_ID_AUTOPILOT1 = 1
 MAVLINK_MSG_ID_HOME_POSITION = 242
 MAV_RESULT_ACCEPTED = 0
+MAV_RESULT_TEMPORARILY_REJECTED = 1
+MAV_RESULT_DENIED = 2
 MAV_RESULT_IN_PROGRESS = 5
 
 # MAVLink "int32 param not used" value for the x/y fields.
@@ -148,6 +152,10 @@ class AutopilotTester:
         self._home: Optional[Tuple[float, float]] = None
         self._home_altitude_m: Optional[float] = None
         self._check_altitude_handle: Any = None
+
+        self._takeoff_lock = threading.Lock()
+        self._takeoff_recording = TakeoffRecording()
+        self._takeoff_handles: List[Any] = []
 
         self._failures_lock = threading.Lock()
         self._callback_failures: List[str] = []
@@ -600,6 +608,53 @@ class AutopilotTester:
             self._telemetry.unsubscribe_position_velocity_ned(self._check_altitude_handle)
             self._check_altitude_handle = None
 
+    def start_recording_takeoff(self) -> None:
+        """Record tilt, height and horizontal velocity relative to the current (liftoff) position.
+
+        Uses the raw MAVLink messages for their autopilot timestamps, so the acceleration
+        doesn't depend on the simulation speed or the host's scheduling.
+        """
+        liftoff_down_m = self.get_current_position_ned()[2]
+        height_m = [0.0]  # latest height, shared with the attitude callback
+        with self._takeoff_lock:
+            self._takeoff_recording = TakeoffRecording()
+
+        def on_local_position(message: Any, _user_data: Any) -> None:
+            fields = json.loads(message.fields_json)
+            height_m[0] = liftoff_down_m - float(fields["z"])
+            sample = PositionSample(time_s=fields["time_boot_ms"] * 1e-3, height_m=height_m[0],
+                                    velocity_ne_m_s=(float(fields["vx"]), float(fields["vy"])),
+                                    climb_rate_m_s=-float(fields["vz"]))
+            with self._takeoff_lock:
+                self._takeoff_recording.position.append(sample)
+
+        def on_attitude(message: Any, _user_data: Any) -> None:
+            fields = json.loads(message.fields_json)
+            cos_tilt = math.cos(fields["roll"]) * math.cos(fields["pitch"])
+            sample = AttitudeSample(time_s=fields["time_boot_ms"] * 1e-3, height_m=height_m[0],
+                                    tilt_deg=math.degrees(math.acos(max(-1.0, min(1.0, cos_tilt)))))
+            with self._takeoff_lock:
+                self._takeoff_recording.attitude.append(sample)
+
+        self._takeoff_handles = [
+            self._mavlink_direct.subscribe_message("LOCAL_POSITION_NED", on_local_position),
+            self._mavlink_direct.subscribe_message("ATTITUDE", on_attitude),
+        ]
+
+    def stop_recording_takeoff(
+            self, platform_ne: Tuple[float, float] = (0.0, 0.0)) -> TakeoffRecording:
+        """Stop recording, log a summary and return the recording for takeoff_checks."""
+        for handle in self._takeoff_handles:
+            self._mavlink_direct.unsubscribe_message(handle)
+        self._takeoff_handles = []
+        with self._takeoff_lock:
+            recording = TakeoffRecording(list(self._takeoff_recording.attitude),
+                                         list(self._takeoff_recording.position))
+        for line in summarize_takeoff(recording, platform_ne, heights_m=[0.1, 0.5, 1.5]):
+            log(line)
+        log("Max height {:.2f} m".format(recording.max_height_m()))
+        return recording
+
     # ------------------------------------------------------------------
     # Missions
     # ------------------------------------------------------------------
@@ -825,15 +880,17 @@ class AutopilotTester:
 
     def execute_mission_raw(self) -> None:
         self._mission_raw.start_mission()
+        self.wait_for_mission_raw_finished(300)
 
-        def finished() -> bool:
-            try:
-                return bool(self._mission_raw.is_mission_finished())
-            except MissionRawError:
-                return False
+    def is_mission_raw_finished(self) -> bool:
+        try:
+            return bool(self._mission_raw.is_mission_finished())
+        except MissionRawError:
+            return False
 
-        assert self.poll_condition_with_timeout(finished, 300), \
-            "Mission not finished within 300 s"
+    def wait_for_mission_raw_finished(self, timeout_s: float) -> None:
+        assert self.poll_condition_with_timeout(self.is_mission_raw_finished, timeout_s), \
+            "Mission not finished within {} s".format(timeout_s)
 
     def send_set_current_mission_item(self, index: int) -> None:
         """Send a single MISSION_SET_CURRENT, like a one-shot operator/GCS action.
@@ -895,15 +952,19 @@ class AutopilotTester:
     def send_command_long(self, command: int, param1: float = 0.0, param2: float = 0.0,
                           param3: float = 0.0, param4: float = 0.0, param5: float = 0.0,
                           param6: float = 0.0, param7: float = 0.0,
-                          expected_result: int = MAV_RESULT_ACCEPTED) -> None:
-        """Send a COMMAND_LONG and check its COMMAND_ACK."""
+                          expected_result: int = MAV_RESULT_ACCEPTED,
+                          check_single_ack: bool = False) -> None:
+        """Send a COMMAND_LONG and check its COMMAND_ACK.
+
+        With check_single_ack, also fail if more than one ACK arrives per command sent.
+        """
         self._send_command("COMMAND_LONG", {
             "target_system": self._target_system_id(),
             "target_component": MAV_COMP_ID_AUTOPILOT1,
             "command": command, "confirmation": 0,
             "param1": param1, "param2": param2, "param3": param3, "param4": param4,
             "param5": param5, "param6": param6, "param7": param7,
-        }, expected_result)
+        }, expected_result, check_single_ack)
 
     def send_command_int(self, command: int, param1: float = 0.0, param2: float = 0.0,
                          param3: float = 0.0, param4: float = 0.0, x: int = 0, y: int = 0,
@@ -919,11 +980,12 @@ class AutopilotTester:
         }, expected_result)
 
     def _send_command(self, message_name: str, fields: Dict[str, Any],
-                      expected_result: int) -> None:
+                      expected_result: int, check_single_ack: bool = False) -> None:
         """Send a command until it is acked, then check the result."""
         command = fields["command"]
         results: List[int] = []
         acked = threading.Event()
+        attempts_sent = 0
 
         def on_ack(message: Any, _user_data: Any) -> None:
             ack = json.loads(message.fields_json)
@@ -937,8 +999,12 @@ class AutopilotTester:
                 if message_name == "COMMAND_LONG":
                     fields["confirmation"] = attempt
                 self.send_mavlink_message(message_name, fields)
+                attempts_sent += 1
                 if acked.wait(COMMAND_ACK_TIMEOUT_S):
                     break
+            if check_single_ack:
+                # Leave time for a second ACK from another module to arrive.
+                time.sleep(COMMAND_ACK_TIMEOUT_S)
         finally:
             self._mavlink_direct.unsubscribe_message(handle)
 
@@ -946,6 +1012,10 @@ class AutopilotTester:
             command, COMMAND_ATTEMPTS)
         assert results[0] == expected_result, \
             "Command {} result {}, expected {}".format(command, results[0], expected_result)
+        if check_single_ack:
+            assert len(results) <= attempts_sent, \
+                "Command {} got {} ACKs ({}) for {} sent".format(
+                    command, len(results), results, attempts_sent)
 
     # ------------------------------------------------------------------
     # Position monitors
