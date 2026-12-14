@@ -65,7 +65,8 @@ static inline uint32_t getValidNavStates(uint32_t mode_not_supported = 0)
 		(1u << vehicle_status_s::NAVIGATION_STATE_AUTO_FOLLOW_TARGET) |
 		(1u << vehicle_status_s::NAVIGATION_STATE_AUTO_PRECLAND) |
 		(1u << vehicle_status_s::NAVIGATION_STATE_ORBIT) |
-		(1u << vehicle_status_s::NAVIGATION_STATE_AUTO_VTOL_TAKEOFF)) & ~mode_not_supported;
+		(1u << vehicle_status_s::NAVIGATION_STATE_AUTO_VTOL_TAKEOFF) |
+		(1u << vehicle_status_s::NAVIGATION_STATE_GOTO)) & ~mode_not_supported;
 
 	static_assert(vehicle_status_s::NAVIGATION_STATE_MAX  == 31, "update valid nav states");
 }
@@ -87,7 +88,7 @@ inline const char *const nav_state_names[vehicle_status_s::NAVIGATION_STATE_MAX]
 	"Termination",
 	"Offboard",
 	"Stabilized",
-	"16: UNUSED2",
+	"Goto",
 	"Takeoff",
 	"Land",
 	"Follow Target",

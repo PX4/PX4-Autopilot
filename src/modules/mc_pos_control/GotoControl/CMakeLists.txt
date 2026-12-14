@@ -41,3 +41,5 @@ target_include_directories(GotoControl PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 # Without this the dependency is only satisfied by link order, which breaks any target that
 # pulls GotoControl in transitively.
 target_link_libraries(GotoControl PUBLIC motion_planning)
+
+px4_add_functional_gtest(SRC GotoControlTest.cpp LINKLIBS GotoControl)

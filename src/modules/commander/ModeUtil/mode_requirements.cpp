@@ -139,6 +139,20 @@ void getModeRequirements(uint8_t vehicle_type, failsafe_flags_s &flags)
 	setRequirement(vehicle_status_s::NAVIGATION_STATE_AUTO_LOITER, flags.mode_req_local_alt);
 	setRequirement(vehicle_status_s::NAVIGATION_STATE_AUTO_LOITER, flags.mode_req_wind_and_flight_time_compliance);
 
+	// NAVIGATION_STATE_GOTO
+	setRequirement(vehicle_status_s::NAVIGATION_STATE_GOTO, flags.mode_req_angular_velocity);
+	setRequirement(vehicle_status_s::NAVIGATION_STATE_GOTO, flags.mode_req_attitude);
+	setRequirement(vehicle_status_s::NAVIGATION_STATE_GOTO, flags.mode_req_global_position);
+	setRequirement(vehicle_status_s::NAVIGATION_STATE_GOTO, flags.mode_req_local_position);
+
+	setRequirement(vehicle_status_s::NAVIGATION_STATE_GOTO, flags.mode_req_local_alt);
+	setRequirement(vehicle_status_s::NAVIGATION_STATE_GOTO, flags.mode_req_wind_and_flight_time_compliance);
+
+	if (vehicle_type == vehicle_status_s::VEHICLE_TYPE_FIXED_WING || vehicle_type == vehicle_status_s::VEHICLE_TYPE_ROVER) {
+		// Goto is only flown by the multicopter GotoControl. Commander routes repositions to Hold otherwise.
+		setRequirement(vehicle_status_s::NAVIGATION_STATE_GOTO, flags.mode_not_supported);
+	}
+
 	// NAVIGATION_STATE_GUIDED_COURSE
 	setRequirement(vehicle_status_s::NAVIGATION_STATE_GUIDED_COURSE, flags.mode_req_angular_velocity);
 	setRequirement(vehicle_status_s::NAVIGATION_STATE_GUIDED_COURSE, flags.mode_req_attitude);

@@ -73,14 +73,19 @@ def test_emergency_geofence_holds_again_after_a_goto_recovery(
     fence again, not at the Go-to target, and a Go-to outside the fence is refused."""
     tester = tester_geofence
     breach_recover_and_breach_again(tester, ACTION_HOLD, FlightMode.HOLD)
-    with tester.keep_manual_control_alive(), tester.monitor_hold_position() as center:
-        # Compare the commanded center with the vehicle as soon as the second Hold is observed.
-        offset_m = tester.ground_truth_horizontal_distance_to(*center)
-        assert offset_m < OVERSHOOT_M, "Hold center {:.1f} m from the breach".format(offset_m)
-        # Outside the fence whichever edge the vehicle crossed: the Hold stays where it is.
+    with tester.keep_manual_control_alive():
+        with tester.monitor_hold_position() as center:
+            # Compare the commanded center with the vehicle as soon as the second Hold is observed.
+            offset_m = tester.ground_truth_horizontal_distance_to(*center)
+            assert offset_m < OVERSHOOT_M, "Hold center {:.1f} m from the breach".format(offset_m)
+            tester.wait_until_speed_lower_than(1.0, 10)
+        # Outside the fence whichever edge the vehicle crossed. Commander switches to Goto, which
+        # has no target once Navigator refuses this one, so the vehicle stays where it is.
+        held_position = tester.current_local_position()
         tester.check_reposition_rejected((2 * FENCE_DISTANCE_M, 0.0), TAKEOFF_ALTITUDE_M,
                                          "navigator_reposition_outside_geofence")
-        tester.wait_until_speed_lower_than(1.0, 10)
+        with tester.monitor_goto():
+            tester.check_stays_within(held_position, 3.0, 5)
     check_acted_at_the_fence(tester)
     held_at_m = tester.fence_distance_m(*center)
     assert -OVERSHOOT_M < held_at_m < POSITION_TOLERANCE_M, \

@@ -66,8 +66,23 @@ bool GotoControl::checkForSetpoint(const hrt_abstime &now, const bool enabled)
 }
 
 void GotoControl::update(const float dt, const Vector3f &position, const Vector3f &velocity, const Vector3f &acceleration,
-			 const float heading)
+			 const float heading, const vehicle_local_position_s &local_position, const float weathervane_yawrate)
 {
+	// After an EKF reset the smoother states are in the old frame: restart them from the current state
+	if ((local_position.xy_reset_counter != _xy_reset_counter)
+	    || (local_position.vxy_reset_counter != _vxy_reset_counter)
+	    || (local_position.z_reset_counter != _z_reset_counter)
+	    || (local_position.vz_reset_counter != _vz_reset_counter)
+	    || (local_position.heading_reset_counter != _heading_reset_counter)) {
+		_is_initialized = false;
+	}
+
+	_xy_reset_counter = local_position.xy_reset_counter;
+	_vxy_reset_counter = local_position.vxy_reset_counter;
+	_z_reset_counter = local_position.z_reset_counter;
+	_vz_reset_counter = local_position.vz_reset_counter;
+	_heading_reset_counter = local_position.heading_reset_counter;
+
 	if (!_is_initialized) {
 		resetPositionSmoother(position, velocity, acceleration);
 		resetHeadingSmoother(heading);
@@ -119,6 +134,14 @@ void GotoControl::update(const float dt, const Vector3f &position, const Vector3
 
 		_controlling_heading = true;
 
+	} else if (PX4_ISFINITE(weathervane_yawrate)) {
+		// Weathervane only while not moving laterally, its output does not follow the wind otherwise
+		const bool moving_lateral = out_setpoints.velocity.xy().longerThan(_param_mpc_xy_cruise / 2.f);
+		trajectory_setpoint.yaw = NAN;
+		trajectory_setpoint.yawspeed = moving_lateral ? 0.f : weathervane_yawrate;
+
+		_controlling_heading = false;
+
 	} else {
 		trajectory_setpoint.yaw = NAN;
 		trajectory_setpoint.yawspeed = NAN;
@@ -135,7 +158,7 @@ void GotoControl::update(const float dt, const Vector3f &position, const Vector3
 		.timestamp = trajectory_setpoint.timestamp,
 		.speed_up = NAN,
 		.speed_down = NAN,
-		.want_takeoff = false
+		.want_takeoff = out_setpoints.unsmoothed_velocity(2) < -0.3f
 	};
 	_vehicle_constraints_pub.publish(vehicle_constraints);
 }
@@ -174,7 +197,7 @@ void GotoControl::setPositionSmootherLimits(const goto_setpoint_s &goto_setpoint
 	if (goto_setpoint.flag_set_max_horizontal_speed
 	    && PX4_ISFINITE(goto_setpoint.max_horizontal_speed)) {
 		max_horizontal_speed = math::constrain(goto_setpoint.max_horizontal_speed, 0.f,
-						       _param_mpc_xy_cruise);
+						       _param_mpc_xy_vel_max);
 
 		// linearly scale horizontal acceleration limit with horizontal speed limit to maintain smoothing dynamic
 		// only limit acceleration once within velocity constraints

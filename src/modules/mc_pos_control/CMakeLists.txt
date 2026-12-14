@@ -60,6 +60,7 @@ px4_add_module(
 		controllib
 		geo
 		SlewRate
+		WeatherVane
 	)
 
 px4_add_functional_gtest(SRC MulticopterPositionControlTest.cpp LINKLIBS modules__mc_pos_control)

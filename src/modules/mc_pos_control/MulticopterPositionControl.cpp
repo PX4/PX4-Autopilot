@@ -438,7 +438,10 @@ void MulticopterPositionControl::Run()
 						  && !_trajectory_setpoint_sub.updated();
 
 		if (_goto_control.checkForSetpoint(vehicle_local_position.timestamp_sample, goto_setpoint_enable)) {
-			_goto_control.update(dt, states.position, states.velocity, states.acceleration, states.yaw);
+			_weathervane.update();
+			const float weathervane_yawrate = _weathervane.isActive() ? _weathervane.getWeathervaneYawrate() : NAN;
+			_goto_control.update(dt, states.position, states.velocity, states.acceleration, states.yaw, vehicle_local_position,
+					     weathervane_yawrate);
 		}
 
 		_trajectory_setpoint_sub.update(&_setpoint);

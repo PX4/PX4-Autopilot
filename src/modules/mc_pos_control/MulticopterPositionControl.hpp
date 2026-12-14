@@ -39,7 +39,6 @@
 
 #include "PositionControl/PositionControl.hpp"
 #include "Takeoff/Takeoff.hpp"
-#include "GotoControl/GotoControl.hpp"
 
 #include <drivers/drv_hrt.h>
 #include <lib/mathlib/math/filter/AlphaFilter.hpp>
@@ -67,6 +66,8 @@
 #include <uORB/topics/vehicle_land_detected.h>
 #include <uORB/topics/vehicle_local_position.h>
 #include <uORB/topics/vehicle_local_position_setpoint.h>
+#include "GotoControl/GotoControl.hpp"
+#include <lib/weather_vane/WeatherVane.hpp>
 
 using namespace time_literals;
 
@@ -213,6 +214,7 @@ private:
 	AlphaFilter<float> _vel_deriv_z_lp_filter{};
 
 	GotoControl _goto_control; ///< class for handling smooth goto position setpoints
+	WeatherVane _weathervane{this}; ///< weathervane yaw rate for goto setpoints without heading
 	PositionControl _control; ///< class for core PID position control
 
 	hrt_abstime _last_warn{0}; /**< timer when the last warn message was sent out */
