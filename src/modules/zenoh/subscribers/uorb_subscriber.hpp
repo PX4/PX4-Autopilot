@@ -53,14 +53,12 @@ class uORB_Zenoh_Subscriber : public Zenoh_Subscriber
 public:
 	// d_instance: < (default if not in CSV) if we should create a new instance (safe), nonzero if we should use the 0 instance
 	// timestamp_sample_offset: offset of timestamp_sample in the uORB struct, -1 if none
-	// time_offset: peer time minus PX4 time, nullptr if none
 	uORB_Zenoh_Subscriber(const orb_metadata *meta, const uint32_t *ops, int d_instance,
-			      int16_t timestamp_sample_offset = -1, const ZenohTimeOffset *time_offset = nullptr) :
+			      int16_t timestamp_sample_offset = -1) :
 		Zenoh_Subscriber(),
 		_uorb_meta{meta},
 		_cdr_ops(ops),
-		_timestamp_sample_offset(timestamp_sample_offset),
-		_time_offset(time_offset)
+		_timestamp_sample_offset(timestamp_sample_offset)
 	{
 		if (d_instance < 0) { // default=-1; allocate a new instance
 			int instance;
@@ -121,9 +119,9 @@ public:
 			dds_stream_read(&is, data, &dds_allocator, _cdr_ops);
 		}
 
-		// Peer time to PX4 time, as uxrce_dds_client does
+		// Publication time as timestamp, timestamp_sample from peer time to PX4 time
 		zenoh_timestamps::to_px4_time(reinterpret_cast<uint8_t *>(data), _timestamp_sample_offset,
-					      _time_offset ? _time_offset->load() : 0, hrt_absolute_time());
+					      zenoh_timestamps::time_offset.load(), hrt_absolute_time());
 
 		// ORB_ID::input_rc needs additional timestamp fixup
 		if (static_cast<ORB_ID>(_uorb_meta->o_id) == ORB_ID::input_rc) {
@@ -150,6 +148,5 @@ private:
 	orb_advert_t _uorb_pub_handle;
 	const uint32_t *_cdr_ops;
 	const int16_t _timestamp_sample_offset;
-	const ZenohTimeOffset *_time_offset;
 	perf_counter_t _payload_drop_perf{perf_alloc(PC_COUNT, "zenoh: rx invalid size")};
 };

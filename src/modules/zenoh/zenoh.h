@@ -122,8 +122,6 @@ private:
 	int _sub_count;
 	Zenoh_Subscriber **_zenoh_subscribers = nullptr;
 
-	// Peer time minus PX4 time, applied to the timestamps of the bridged messages
-	ZenohTimeOffset _time_offset{0};
 	Zenoh_Timesync *_timesync = nullptr;
 
 	z_owned_session_t _s;

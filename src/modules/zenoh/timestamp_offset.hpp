@@ -58,6 +58,12 @@ using ZenohTimeOffset = px4::atomic<int64_t>;
 namespace zenoh_timestamps
 {
 
+/**
+ * The offset shared by the time synchronization, which writes it, and every
+ * bridged publisher and subscriber, which read it. Defined in zenoh.cpp.
+ */
+extern ZenohTimeOffset time_offset;
+
 /// Offset of the timestamp in every uORB struct (asserted in the generated factory).
 static constexpr int16_t kTimestampOffset = 0;
 

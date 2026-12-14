@@ -61,6 +61,8 @@
 
 ModuleBase::Descriptor ZENOH::desc{task_spawn, custom_command, print_usage};
 
+ZenohTimeOffset zenoh_timestamps::time_offset{0};
+
 #define Z_PUBLISH
 #define Z_SUBSCRIBE
 
@@ -408,7 +410,7 @@ int ZENOH::setupTopics(px4_pollfd_struct_t *pfds)
 
 		for (i = 0; i < _sub_count; i++) {
 			if (_config.getSubscriberMapping(topic, type, &instance_no)) {
-				_zenoh_subscribers[i] = genSubscriber(type, instance_no, &_time_offset);
+				_zenoh_subscribers[i] = genSubscriber(type, instance_no);
 				const uint8_t *rihs_hash = getRIHS01_Hash(type);
 
 				if (rihs_hash != nullptr && _zenoh_subscribers[i] != nullptr &&
@@ -491,7 +493,7 @@ int ZENOH::setupTopics(px4_pollfd_struct_t *pfds)
 
 			if (_config.getPublisherMapping(topic, type, &instance)) {
 #endif
-				_zenoh_publishers[i] = genPublisher(type, instance, &_time_offset);
+				_zenoh_publishers[i] = genPublisher(type, instance);
 				const uint8_t *rihs_hash = getRIHS01_Hash(type);
 
 				if (rihs_hash && _zenoh_publishers[i] != nullptr &&
@@ -559,6 +561,7 @@ void ZENOH::cleanupSession()
 
 	delete _timesync;
 	_timesync = nullptr;
+	zenoh_timestamps::time_offset.store(0); // the estimate is stale if the module is started again
 
 	for (int i = 0; i < _sub_count; i++) {
 		if (_zenoh_subscribers && _zenoh_subscribers[i]) {
@@ -607,7 +610,7 @@ int ZENOH::setupTimesync()
 		return -1;
 	}
 
-	_timesync = new Zenoh_Timesync(_time_offset);
+	_timesync = new Zenoh_Timesync(zenoh_timestamps::time_offset);
 
 	if (_timesync == nullptr || _timesync->declare(_s, request_keyexpr, response_keyexpr, (uint8_t *)&_px4_guid) < 0) {
 		delete _timesync;

@@ -151,11 +151,11 @@ topic_names = datatypes_with_topics[topic_name]
 @[end for]
 };
 
-uORB_Zenoh_Publisher* genPublisher(const orb_metadata *meta, int instance, const ZenohTimeOffset *time_offset) {
+uORB_Zenoh_Publisher* genPublisher(const orb_metadata *meta, int instance) {
     for (auto &pub : _topics) {
         for(int i = 0; i < pub.orb_topics_size; i++) {
             if(pub.orb_topic[i]->o_id == meta->o_id) {
-                return new uORB_Zenoh_Publisher(meta, pub.ops, instance, pub.timestamp_sample_offset, time_offset);
+                return new uORB_Zenoh_Publisher(meta, pub.ops, instance, pub.timestamp_sample_offset);
             }
         }
     }
@@ -163,11 +163,11 @@ uORB_Zenoh_Publisher* genPublisher(const orb_metadata *meta, int instance, const
 }
 
 
-uORB_Zenoh_Publisher* genPublisher(const char *name, int instance, const ZenohTimeOffset *time_offset) {
+uORB_Zenoh_Publisher* genPublisher(const char *name, int instance) {
     for (auto &pub : _topics) {
         for(int i = 0; i < pub.orb_topics_size; i++) {
             if(strcmp(pub.orb_topic[i]->o_name, name) == 0) {
-                return new uORB_Zenoh_Publisher(pub.orb_topic[i], pub.ops, instance, pub.timestamp_sample_offset, time_offset);
+                return new uORB_Zenoh_Publisher(pub.orb_topic[i], pub.ops, instance, pub.timestamp_sample_offset);
             }
         }
     }
@@ -175,11 +175,11 @@ uORB_Zenoh_Publisher* genPublisher(const char *name, int instance, const ZenohTi
 }
 
 
-Zenoh_Subscriber* genSubscriber(const orb_metadata *meta, int instance, const ZenohTimeOffset *time_offset) {
+Zenoh_Subscriber* genSubscriber(const orb_metadata *meta, int instance) {
     for (auto &sub : _topics) {
         for(int i = 0; i < sub.orb_topics_size; i++) {
             if(sub.orb_topic[i]->o_id == meta->o_id) {
-                return new uORB_Zenoh_Subscriber(meta, sub.ops, instance, sub.timestamp_sample_offset, time_offset);
+                return new uORB_Zenoh_Subscriber(meta, sub.ops, instance, sub.timestamp_sample_offset);
             }
         }
     }
@@ -187,11 +187,11 @@ Zenoh_Subscriber* genSubscriber(const orb_metadata *meta, int instance, const Ze
 }
 
 
-Zenoh_Subscriber* genSubscriber(const char *name, int instance, const ZenohTimeOffset *time_offset) {
+Zenoh_Subscriber* genSubscriber(const char *name, int instance) {
     for (auto &sub : _topics) {
         for(int i = 0; i < sub.orb_topics_size; i++) {
             if(strcmp(sub.orb_topic[i]->o_name, name) == 0) {
-                return new uORB_Zenoh_Subscriber(sub.orb_topic[i], sub.ops, instance, sub.timestamp_sample_offset, time_offset);
+                return new uORB_Zenoh_Subscriber(sub.orb_topic[i], sub.ops, instance, sub.timestamp_sample_offset);
             }
         }
     }
