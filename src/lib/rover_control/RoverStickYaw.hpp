@@ -75,6 +75,11 @@ public:
 
 		const float shaped_stick = math::superexpo<float>(stick_yaw, _param_ro_yaw_expo.get(), _param_ro_yaw_supexpo.get());
 		StickYawBase::generateYawSetpoint(yaw_rate_setpoint, yaw_setpoint, shaped_stick, yaw, dt, NAN);
+
+		if (fabsf(stick_yaw) < FLT_EPSILON && fabsf(yaw_rate_setpoint) < _stopped_yaw_rate) {
+			resetYawspeed();
+			yaw_rate_setpoint = 0.f;
+		}
 	}
 
 	void reset()
@@ -87,16 +92,21 @@ protected:
 	void updateParams() override
 	{
 		ModuleParams::updateParams();
-		setMaxYawspeed(math::radians(_param_ro_yaw_rate_lim.get()));
+		const float max_yaw_rate = math::radians(_param_ro_yaw_rate_lim.get());
+		setMaxYawspeed(max_yaw_rate);
+		_stopped_yaw_rate = kStoppedYawRateRatio * max_yaw_rate;
 		setTimeConstant(_param_ro_yaw_stick_tau.get());
 	}
 
 private:
-	// The manual modes run on every gyro sample, allow for jitter
+	// Bound the time step against scheduling jitter and a first call after a pause
 	static constexpr float kMinDt = 0.001f;
 	static constexpr float kMaxDt = 0.05f;
+	// Fraction of RO_YAW_RATE_LIM below which the turn counts as stopped after the stick is released
+	static constexpr float kStoppedYawRateRatio = 0.01f;
 
 	hrt_abstime _timestamp_prev{0};
+	float _stopped_yaw_rate{0.f}; // [rad/s]
 
 	DEFINE_PARAMETERS(
 		(ParamFloat<px4::params::RO_YAW_RATE_LIM>)  _param_ro_yaw_rate_lim,

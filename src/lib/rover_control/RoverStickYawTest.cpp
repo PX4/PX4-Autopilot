@@ -48,6 +48,10 @@ constexpr float kTimeConstant = 0.08f; // [s]
 constexpr float kReleaseYaw = 1.f; // [rad]
 constexpr float kStoppedYaw = 1.5f; // [rad]
 constexpr int kMaxSteps = 100000;
+// The test loop runs faster than the minimum time step of RoverStickYaw, so every call advances it by this much
+constexpr float kTestDt = 0.001f; // [s]
+// Below 1 % of the release rate the exponential decay takes about 4.6 time constants
+constexpr float kMaxLockTimeConstants = 6.f;
 
 // Makes the parameter update callable, which the modules trigger through their parent
 class TestStickYaw : public RoverStickYaw
@@ -126,6 +130,23 @@ TEST_F(RoverStickYawTest, releaseHoldsHeadingOnceTurnStopped)
 	// THEN: the heading where the rover stopped is held
 	EXPECT_FLOAT_EQ(_yaw_setpoint, kStoppedYaw);
 	EXPECT_LE(fabsf(_yaw_rate_setpoint), FLT_EPSILON);
+}
+
+TEST_F(RoverStickYawTest, headingHeldSoonAfterTurnStopped)
+{
+	// GIVEN: a rover turning at full stick
+	turnAtFullStick();
+
+	// WHEN: the yaw stick is released and the turn decays
+	int steps = 0;
+
+	while (!PX4_ISFINITE(_yaw_setpoint) && steps++ < kMaxSteps) {
+		_stick_yaw.generateYawSetpoint(_yaw_rate_setpoint, _yaw_setpoint, 0.f, kStoppedYaw);
+	}
+
+	// THEN: the heading is held once the turn has effectively stopped, not only when the filter output reaches zero
+	EXPECT_TRUE(PX4_ISFINITE(_yaw_setpoint));
+	EXPECT_LE(steps * kTestDt, kMaxLockTimeConstants * kTimeConstant);
 }
 
 TEST_F(RoverStickYawTest, zeroTimeConstantHoldsHeadingAtRelease)
