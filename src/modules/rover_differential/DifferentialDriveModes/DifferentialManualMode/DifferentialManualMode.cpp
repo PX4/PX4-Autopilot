@@ -121,8 +121,7 @@ void DifferentialManualMode::stab()
 	surface_vehicle_thrust_setpoint.y = 0.f;
 	_surface_vehicle_thrust_setpoint_pub.publish(surface_vehicle_thrust_setpoint);
 
-	if (fabsf(sticks.yaw) > FLT_EPSILON
-	    || fabsf(surface_vehicle_thrust_setpoint.x) < FLT_EPSILON) {
+	if (fabsf(sticks.yaw) > FLT_EPSILON) {
 		_stab_yaw_setpoint = NAN;
 
 		// Rate control
