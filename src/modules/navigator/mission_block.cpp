@@ -1020,6 +1020,7 @@ MissionBlock::setLoiterItemFromCurrentPositionWithBraking(struct mission_item_s 
 
 void
 MissionBlock::setLoiterItemCommonFields(struct mission_item_s *item, uint8_t frame)
+// frame defaults to NAV_FRAME_GLOBAL; see the declaration in mission_block.h
 {
 	item->nav_cmd = NAV_CMD_LOITER_UNLIMITED;
 	item->frame = frame;

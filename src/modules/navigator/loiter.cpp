@@ -156,21 +156,29 @@ Loiter::set_loiter_position(const position_setpoint_s &reference_setpoint)
 		_mission_item.nav_cmd = NAV_CMD_IDLE;
 
 	} else {
-		// Check if we already loiter on a circle and are on the loiter pattern.
-		bool on_loiter{false};
+		bool set_loiter_position_from_position_setpoint{false};
 
-		if (reference_setpoint.valid && reference_setpoint.type == position_setpoint_s::SETPOINT_TYPE_LOITER
-		    && reference_setpoint.loiter_pattern == position_setpoint_s::LOITER_TYPE_ORBIT) {
-			const float d_current = get_distance_to_next_waypoint(reference_setpoint.lat, reference_setpoint.lon,
-						_navigator->get_global_position()->lat, _navigator->get_global_position()->lon);
-			on_loiter = d_current <= (_navigator->get_acceptance_radius() + reference_setpoint.loiter_radius);
+		if (reference_setpoint.valid && reference_setpoint.type == position_setpoint_s::SETPOINT_TYPE_LOITER) {
+			if (reference_setpoint.frame == position_setpoint_s::FRAME_LOCAL_NED) {
+				// A local-frame reference setpoint currently comes frome Takeoff's own handoff onto
+				// a freshly computed target
+				// local-frame set the loiter position based on setpoint
+				// and not based on with-braking since there is no local frame implementation.
+				set_loiter_position_from_position_setpoint = true;
+
+			} else if (reference_setpoint.loiter_pattern == position_setpoint_s::LOITER_TYPE_ORBIT) {
+				// Check if we already loiter on a circle and are on the loiter pattern.
+				const float d_current = get_distance_to_next_waypoint(reference_setpoint.lat, reference_setpoint.lon,
+							_navigator->get_global_position()->lat, _navigator->get_global_position()->lon);
+				set_loiter_position_from_position_setpoint = d_current <= (_navigator->get_acceptance_radius() + reference_setpoint.loiter_radius);
+			}
 		}
 
 		if (_navigator->get_vstatus()->failsafe && _navigator->get_vstatus()->gcs_connection_lost && _param_nav_ltr_last_dl.get()) {
 
 			setLoiterFromLastLink(&_mission_item);
 
-		} else if (on_loiter) {
+		} else if (set_loiter_position_from_position_setpoint) {
 			setLoiterItemFromCurrentPositionSetpoint(_mission_item, reference_setpoint);
 
 		} else if (_navigator->get_vstatus()->vehicle_type == vehicle_status_s::VEHICLE_TYPE_ROTARY_WING) {
