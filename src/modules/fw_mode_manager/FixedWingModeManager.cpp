@@ -2723,16 +2723,12 @@ float FixedWingModeManager::firstOrderHoldAltitude(const position_setpoint_s &po
 
 	// A terrain-relative setpoint is ramped in height above the terrain. Its AMSL altitude changes with the terrain
 	// below the vehicle and would restart the ramp on every update, its height above the terrain does not.
-	float target_altitude = pos_sp.alt;
-	float terrain_altitude = 0.f;
-
-	if (pos_sp.valid && PX4_ISFINITE(pos_sp.alt_agl) && PX4_ISFINITE(_terrain_altitude.get())) {
-		target_altitude = pos_sp.alt_agl;
-		terrain_altitude = _terrain_altitude.get();
-	}
+	const bool terrain_relative = pos_sp.valid && PX4_ISFINITE(pos_sp.alt_agl) && PX4_ISFINITE(_terrain_altitude.get());
+	const float target_altitude = terrain_relative ? pos_sp.alt_agl : pos_sp.alt;
+	const float terrain_altitude = terrain_relative ? _terrain_altitude.get() : 0.f;
 
 	return calculateFirstOrderHoldAltitude(pos_sp.lat, pos_sp.lon, target_altitude, _current_latitude, _current_longitude,
-					       _current_altitude - terrain_altitude, acc_rad, _foh_altitude_state) + terrain_altitude;
+					       _current_altitude - terrain_altitude, acc_rad, _foh_altitude_state, terrain_relative) + terrain_altitude;
 }
 
 float

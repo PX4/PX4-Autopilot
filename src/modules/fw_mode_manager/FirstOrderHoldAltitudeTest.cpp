@@ -168,3 +168,50 @@ TEST(FirstOrderHoldAltitudeTest, LoiterRadiusReachesTargetThroughAcceptanceRadiu
 			  acc_rad, state);
 	EXPECT_FLOAT_EQ(alt, kCurrAlt);
 }
+
+// Complete a 100 m leg in the first reference, then start a leg to another waypoint with the same 100 m in the
+// other reference, from a vehicle altitude of 20 m in that reference (e.g. 100 m AMSL over terrain at 80 m AMSL).
+static void expectReferenceChangeRestartsRamp(bool first_terrain_relative)
+{
+	static constexpr float kLegAlt = 100.0f;
+	static constexpr float kAltInNewReference = 20.0f;
+	FirstOrderHoldAltitudeState state{};
+
+	calculateFirstOrderHoldAltitude(kCurrLat, kCurrLon, kLegAlt, kVehicleLat, kVehicleLon, kStartAlt, 0.0f, state,
+					first_terrain_relative);
+	const float alt_reached = calculateFirstOrderHoldAltitude(kCurrLat, kCurrLon, kLegAlt, kCurrLat, kCurrLon, kLegAlt,
+				  0.0f, state, first_terrain_relative);
+	ASSERT_FLOAT_EQ(alt_reached, kLegAlt);
+
+	// The next waypoint is ~1113 m further: the ramp starts from the current altitude instead of commanding the
+	// target altitude of the completed ramp right away.
+	const double next_lon = 2.0 * kCurrLon;
+	const float alt = calculateFirstOrderHoldAltitude(kCurrLat, next_lon, kLegAlt, kCurrLat, kCurrLon, kAltInNewReference,
+			  0.0f, state, !first_terrain_relative);
+	EXPECT_NEAR(alt, kAltInNewReference, 1e-2f);
+	EXPECT_EQ(state.terrain_relative, !first_terrain_relative);
+}
+
+TEST(FirstOrderHoldAltitudeTest, AmslToTerrainRelativeSameValueRestartsRamp)
+{
+	expectReferenceChangeRestartsRamp(false);
+}
+
+TEST(FirstOrderHoldAltitudeTest, TerrainRelativeToAmslSameValueRestartsRamp)
+{
+	expectReferenceChangeRestartsRamp(true);
+}
+
+TEST(FirstOrderHoldAltitudeTest, SameTerrainRelativeTargetDoesNotRestartRamp)
+{
+	// Above the terrain, as in AMSL, an update that keeps the same target altitude keeps the ongoing ramp.
+	FirstOrderHoldAltitudeState state{};
+
+	calculateFirstOrderHoldAltitude(kCurrLat, kCurrLon, kCurrAlt, kVehicleLat, kVehicleLon, kStartAlt, 0.0f, state, true);
+	const float captured_start_alt = state.ramp_start_altitude;
+
+	calculateFirstOrderHoldAltitude(kCurrLat, kCurrLon, kCurrAlt, kVehicleLat, kVehicleLon, /*current_altitude*/ 300.0f, 0.0f,
+					state, true);
+	EXPECT_FLOAT_EQ(state.ramp_start_altitude, captured_start_alt);
+	EXPECT_TRUE(state.terrain_relative);
+}
