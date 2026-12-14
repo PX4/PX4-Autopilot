@@ -57,11 +57,6 @@ public:
 
 	void update(Ekf &ekf, const estimator::imuSample &imu_delayed);
 
-	void updateParameters()
-	{
-		updateParams();
-	}
-
 	/**
 	 * Returns the maximum filtered test ratio across all active AGP sources.
 	 */
