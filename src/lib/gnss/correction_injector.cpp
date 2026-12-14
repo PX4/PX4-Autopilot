@@ -215,7 +215,18 @@ bool CorrectionInjector::next_chunk(rtcm_data_s &chunk)
 		sub = &_corrections_sub[selected];
 	}
 
-	for (unsigned n = 0; n < rtcm_data_s::ORB_QUEUE_LENGTH && sub->update(&chunk); n++) {
+	for (unsigned n = 0; n < rtcm_data_s::ORB_QUEUE_LENGTH; n++) {
+		const unsigned last_generation = sub->get_last_generation();
+
+		if (!sub->update(&chunk)) {
+			break;
+		}
+
+		// The queue overflowed while the injector was held up
+		if (sub->get_last_generation() != last_generation + 1) {
+			_chunks_lost += sub->get_last_generation() - last_generation - 1;
+		}
+
 		if (chunk.device_id != _config.own_device_id) {
 			return true;
 		}
@@ -339,6 +350,7 @@ void CorrectionInjector::print_status() const
 	perf_print_counter(_injected);
 	perf_print_counter(_tx_buffer_full);
 	perf_print_counter(_framer_full);
+	PX4_INFO("chunks lost: %" PRIu32, _chunks_lost);
 	perf_print_counter(_unsupported);
 	perf_print_counter(_short_write);
 

@@ -134,6 +134,7 @@ private:
 	perf_counter_t _injected{perf_alloc(PC_COUNT, "gnss_injector: frames")};
 	perf_counter_t _tx_buffer_full{perf_alloc(PC_COUNT, "gnss_injector: tx buf full")};
 	perf_counter_t _framer_full{perf_alloc(PC_COUNT, "gnss_injector: framer full")};
+	uint32_t _chunks_lost{0};	// Run() writes, print_status() reads
 	perf_counter_t _unsupported{perf_alloc(PC_COUNT, "gnss_injector: unsupported protocol")};
 	perf_counter_t _short_write{perf_alloc(PC_COUNT, "gnss_injector: short write")};
 };
