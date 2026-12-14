@@ -132,8 +132,8 @@ FlightTaskAuto::LandGroundSource FlightTaskAuto::_evaluateHeightAboveGround()
 
 		// the landing target and the landing waypoint are only trusted below the vehicle
 		if (target->abs_pos_valid && target_uses_current_origin
-		&& (hrt_elapsed_time(&target->timestamp) < _timeout)
-		&& PX4_ISFINITE(target->z_abs) && (target->z_abs > _position(2))) {
+		    && (hrt_elapsed_time(&target->timestamp) < _timeout)
+		    && PX4_ISFINITE(target->z_abs) && (target->z_abs > _position(2))) {
 			_dist_to_ground = target->z_abs - _position(2);
 			return LandGroundSource::kLandingTarget;
 		}
@@ -142,7 +142,8 @@ FlightTaskAuto::LandGroundSource FlightTaskAuto::_evaluateHeightAboveGround()
 	if (enabled(LandGroundSource::kLandingWaypoint)) {
 		// only a landing started by Mission or Return provides a landing altitude
 		const uint8_t nav_state = _sub_vehicle_status.get().nav_state;
-		const float landing_waypoint_z = ((nav_state == vehicle_status_s::NAVIGATION_STATE_AUTO_MISSION) || (nav_state == vehicle_status_s::NAVIGATION_STATE_AUTO_RTL)) ? _triplet_current(2) : NAN;
+		const float landing_waypoint_z = ((nav_state == vehicle_status_s::NAVIGATION_STATE_AUTO_MISSION)
+						  || (nav_state == vehicle_status_s::NAVIGATION_STATE_AUTO_RTL)) ? _triplet_current(2) : NAN;
 
 		if (PX4_ISFINITE(landing_waypoint_z) && (landing_waypoint_z > _position(2))) {
 			_dist_to_ground = landing_waypoint_z - _position(2);
@@ -354,9 +355,7 @@ void FlightTaskAuto::_prepareLandSetpoints()
 		vertical_speed = _param_mpc_land_crwl.get();
 	}
 
-	// Falling back to a lower priority source never speeds up the descent: the previous source may have become
-	// invalid because the vehicle reached it (landing target or waypoint), while the next one may be far below.
-	// A source with at least the priority of the best one used during this landing sets the speed on its own.
+	// Falling back to a lower priority source never speeds up the descent
 	if (ground_source <= _land_best_ground_source) {
 		_land_best_ground_source = ground_source;
 
