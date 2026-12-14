@@ -906,7 +906,6 @@ private:
 	void stopEvHgtFusion();
 	void stopEvVelFusion();
 	void stopEvYawFusion();
-	bool fuseEvVelocity(estimator_aid_source3d_s &aid_src, const extVisionSample &ev_sample);
 	void fuseBodyVelocity(estimator_aid_source1d_s &aid_src, float &innov_var, VectorState &H)
 	{
 		VectorState Kfusion = computeKalmanGain(H, innov_var);
@@ -983,7 +982,6 @@ private:
 
 	void resetMagHeading(const Vector3f &mag);
 	void resetMagStates(const Vector3f &mag, bool reset_heading = true);
-	bool haglYawResetReq();
 
 	void checkMagHeadingConsistency(const magSample &mag_sample);
 	void updateMagBiasObservability();
