@@ -23,7 +23,7 @@ The vehicle will disarm shortly after landing (by default).
 ## Technical Summary
 
 The vehicle will land at the location at which the mode was engaged.
-The vehicle descends at a rate that slows down as it gets closer to the ground, reaching [MPC_LAND_SPEED](#MPC_LAND_SPEED) for the final part of the descent (see [Landing Slowdown](#landing-slowdown)).
+The vehicle descends at a rate that slows down as it gets closer to the ground, reaching [MPC_LAND_SPEED](#MPC_LAND_SPEED) for the final part of the descent, and [MPC_LAND_CRWL](#MPC_LAND_CRWL) just above the ground if a distance sensor is used (see [Landing Slowdown](#landing-slowdown)).
 It will disarm after landing (by [default](#COM_DISARM_LAND)).
 
 Stick movement will change the vehicle to [Position mode](../flight_modes_mc/position.md) (by [default](#MAN_OVERRIDE_SPD)).
@@ -44,7 +44,10 @@ The following requirements must be met to arm in this mode, or to switch to this
 
 ### Landing Slowdown
 
-During any automatic multicopter landing (Land mode, and the landing phase of [Mission](../flight_modes_mc/mission.md), [Return](../flight_modes_mc/return.md) and [Precision Landing](../advanced_features/precland.md)) the descent speed is limited based on the height of the vehicle above the ground:
+In Land mode, and in the landing phase of [Mission](../flight_modes_mc/mission.md), [Return](../flight_modes_mc/return.md) and [Precision Landing](../advanced_features/precland.md), the descent speed is limited based on the height of the vehicle above the ground.
+[Descend mode](../flight_modes_mc/descend.md) does not use this: it descends at [MPC_LAND_SPEED](#MPC_LAND_SPEED) all the way to the ground.
+
+The descent speed limit is:
 
 - Above [MPC_LAND_ALT1](#MPC_LAND_ALT1) the vehicle descends at up to [MPC_Z_VEL_MAX_DN](../advanced_config/parameter_reference.md#MPC_Z_VEL_MAX_DN).
 - Between [MPC_LAND_ALT1](#MPC_LAND_ALT1) and [MPC_LAND_ALT2](#MPC_LAND_ALT2) the descent speed limit decreases linearly down to [MPC_LAND_SPEED](#MPC_LAND_SPEED).
