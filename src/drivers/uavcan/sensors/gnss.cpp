@@ -595,6 +595,46 @@ void UavcanGnssBridge::update()
 	handleInjectDataTopic();
 }
 
+// Moves bytes into data until it holds max_len or sub has nothing queued, so a transfer is filled across chunks
+// rather than a stream of short chunks going out in short transfers. Returns the number of chunks taken from sub.
+template<typename Array>
+unsigned UavcanGnssBridge::fillTransfer(uORB::Subscription &sub, PendingChunk &pending, Array &data, size_t max_len)
+{
+	unsigned chunks = 0;
+
+	while (data.size() < max_len) {
+		if (!pending.valid) {
+			const unsigned last_generation = sub.get_last_generation();
+
+			if (!sub.update(&pending.msg)) {
+				break;
+			}
+
+			if (sub.get_last_generation() != last_generation + 1) {
+				PX4_WARN("%s lost, generation %u -> %u", sub.get_topic()->o_name,
+					 last_generation, sub.get_last_generation());
+			}
+
+			pending.offset = 0;
+			pending.valid = true;
+			chunks++;
+		}
+
+		// uXRCE-DDS passes the publisher's len through unchecked
+		const size_t len = math::min<size_t>(pending.msg.len, sizeof(pending.msg.data));
+
+		while ((pending.offset < len) && (data.size() < max_len)) {
+			data.push_back(pending.msg.data[pending.offset++]);
+		}
+
+		if (pending.offset >= len) {
+			pending.valid = false;
+		}
+	}
+
+	return chunks;
+}
+
 // Drains rtcm_corrections (fixed-base RTCM from a GCS over MAVLink, or CAN nodes) to
 // uavcan::RTCMStream. Several sources may be active (one uORB instance each); switch to a
 // different instance if the selected one goes stale.
@@ -607,13 +647,13 @@ void UavcanGnssBridge::drainRtcmCorrections()
 {
 	const hrt_abstime now = hrt_absolute_time();
 
-	if (!_rtcm_pending_valid && (now > _last_rtcm_injection_time + 5_s)) {
+	if (!_rtcm_pending.valid && (now > _last_rtcm_injection_time + 5_s)) {
 		for (int instance = 0; instance < _rtcm_corrections_sub.size(); instance++) {
-			if (_rtcm_corrections_sub[instance].advertised() && _rtcm_corrections_sub[instance].copy(&_rtcm_pending)) {
-				if (now < _rtcm_pending.timestamp + 5_s) {
+			if (_rtcm_corrections_sub[instance].advertised() && _rtcm_corrections_sub[instance].copy(&_rtcm_pending.msg)) {
+				if (now < _rtcm_pending.msg.timestamp + 5_s) {
 					_selected_rtcm_instance = instance;
-					_rtcm_pending_offset = 0;
-					_rtcm_pending_valid = true;
+					_rtcm_pending.offset = 0;
+					_rtcm_pending.valid = true;
 					_rtcm_injection_rate_message_count++;
 					_last_rtcm_injection_time = now;
 					break;
@@ -629,37 +669,12 @@ void UavcanGnssBridge::drainRtcmCorrections()
 	uavcan::equipment::gnss::RTCMStream msg;
 	msg.protocol_id = uavcan::equipment::gnss::RTCMStream::PROTOCOL_ID_RTCM3;
 
-	// The transfer is filled across messages, or a stream of short messages would go out in short transfers
-	while (msg.data.size() < msg.data.capacity()) {
-		if (!_rtcm_pending_valid) {
-			auto &sub = _rtcm_corrections_sub[_selected_rtcm_instance];
-			const unsigned last_generation = sub.get_last_generation();
+	const unsigned chunks = fillTransfer(_rtcm_corrections_sub[_selected_rtcm_instance], _rtcm_pending, msg.data,
+					     msg.data.capacity());
 
-			if (!sub.update(&_rtcm_pending)) {
-				break;
-			}
-
-			if (sub.get_last_generation() != last_generation + 1) {
-				PX4_WARN("%s lost, generation %u -> %u", sub.get_topic()->o_name,
-					 last_generation, sub.get_last_generation());
-			}
-
-			_rtcm_pending_offset = 0;
-			_rtcm_pending_valid = true;
-			_rtcm_injection_rate_message_count++;
-			_last_rtcm_injection_time = hrt_absolute_time();
-		}
-
-		// uXRCE-DDS passes the publisher's len through unchecked
-		const size_t len = math::min<size_t>(_rtcm_pending.len, sizeof(_rtcm_pending.data));
-
-		while ((_rtcm_pending_offset < len) && (msg.data.size() < msg.data.capacity())) {
-			msg.data.push_back(_rtcm_pending.data[_rtcm_pending_offset++]);
-		}
-
-		if (_rtcm_pending_offset >= len) {
-			_rtcm_pending_valid = false;
-		}
+	if (chunks > 0) {
+		_rtcm_injection_rate_message_count += chunks;
+		_last_rtcm_injection_time = hrt_absolute_time();
 	}
 
 	if (msg.data.size() > 0) {
@@ -706,30 +721,36 @@ bool UavcanGnssBridge::txQueueHasRoom()
 	return true;
 }
 
-// Drains rtcm_moving_baseline (moving-base RTCM 4072 from a peer GPS) to
+// Drains rtcm_moving_baseline (a moving base's RTCM from a GPS on this flight controller) to
 // ardupilot::MovingBaselineData. Single publisher (instance 0), so no stale-link selection.
+//
+// A rover can't take frames at bus speed any more than a corrections receiver can, so this stream is paced the same
+// way, only faster: the rover solves an epoch only once the base's observations for it are in, and u-blox wants them
+// within the navigation period less 50 ms, 150 ms at a moving base's 5 Hz. One 128-byte transfer every 5 ms, which the
+// 3 ms loop stretches to about 6, moves an MSM7 epoch of 1.2 kB in about 60 ms. Short transfers keep any one from
+// filling much of a node's receive queue.
 void UavcanGnssBridge::drainMovingBaseline()
 {
-	rtcm_data_s msg;
-	size_t num_injections = 0;
+	const hrt_abstime now = hrt_absolute_time();
 
-	while (num_injections < rtcm_data_s::ORB_QUEUE_LENGTH) {
-		const unsigned last_generation = _rtcm_moving_baseline_sub.get_last_generation();
+	if ((now < _moving_baseline_next_send) || !txQueueHasRoom()) {
+		return;
+	}
 
-		if (!_rtcm_moving_baseline_sub.update(&msg)) {
-			break;
+	ardupilot::gnss::MovingBaselineData msg;
+	fillTransfer(_rtcm_moving_baseline_sub, _moving_baseline_pending, msg.data, kMovingBaselineTransferSize);
+
+	if (msg.data.size() > 0) {
+		perf_count(_moving_baseline_data_pub_perf);
+
+		if (_pub_moving_baseline_data.broadcast(msg) < 0) {
+			perf_count(_moving_baseline_data_pub_failed_perf);
 		}
 
-		num_injections++;
-
-		if (_rtcm_moving_baseline_sub.get_last_generation() != last_generation + 1) {
-			PX4_WARN("%s lost, generation %u -> %u", _rtcm_moving_baseline_sub.get_topic()->o_name,
-				 last_generation, _rtcm_moving_baseline_sub.get_last_generation());
-		}
-
-		PublishMovingBaselineData(msg.data, math::min<size_t>(msg.len, sizeof(msg.data)));
+		_moving_baseline_next_send = now + kMovingBaselineTransferInterval;
 	}
 }
+
 
 // The two RTCM streams use separate CAN publishers: fixed-base corrections go to
 // uavcan::RTCMStream and moving-baseline RTCM to ardupilot::MovingBaselineData, so corrections
@@ -754,39 +775,6 @@ void UavcanGnssBridge::handleInjectDataTopic()
 	if (_publish_moving_baseline_data) {
 		drainMovingBaseline();
 	}
-}
-
-bool UavcanGnssBridge::PublishMovingBaselineData(const uint8_t *data, size_t data_len)
-{
-	ardupilot::gnss::MovingBaselineData msg;
-
-	const size_t capacity = msg.data.capacity();
-	size_t written = 0;
-	bool result = true;
-
-	while (result && written < data_len) {
-		size_t chunk_size = data_len - written;
-
-		if (chunk_size > capacity) {
-			chunk_size = capacity;
-		}
-
-		for (size_t i = 0; i < chunk_size; ++i) {
-			msg.data.push_back(data[written]);
-			written += 1;
-		}
-
-		result = _pub_moving_baseline_data.broadcast(msg) >= 0;
-		perf_count(_moving_baseline_data_pub_perf);
-
-		if (!result) {
-			perf_count(_moving_baseline_data_pub_failed_perf);
-		}
-
-		msg.data.clear();
-	}
-
-	return result;
 }
 
 void UavcanGnssBridge::print_status() const

@@ -103,7 +103,6 @@ private:
 	void drainRtcmCorrections();
 	void drainMovingBaseline();
 	bool txQueueHasRoom();
-	bool PublishMovingBaselineData(const uint8_t *data, size_t data_len);
 
 	typedef uavcan::MethodBinder < UavcanGnssBridge *,
 		void (UavcanGnssBridge::*)(const uavcan::ReceivedDataStructure<uavcan::equipment::gnss::Auxiliary> &) >
@@ -146,10 +145,20 @@ private:
 	hrt_abstime		_last_rtcm_injection_time{0};	///< time of last rtcm injection
 	uint8_t			_selected_rtcm_instance{0};	///< uorb instance that is being used for RTCM corrections
 
-	rtcm_data_s		_rtcm_pending{};		///< message being sent, from _rtcm_pending_offset on
-	size_t			_rtcm_pending_offset{0};
-	bool			_rtcm_pending_valid{false};
+	// A chunk being sent, from offset on
+	struct PendingChunk {
+		rtcm_data_s msg{};
+		size_t offset{0};
+		bool valid{false};
+	};
+
+	template<typename Array>
+	unsigned fillTransfer(uORB::Subscription &sub, PendingChunk &pending, Array &data, size_t max_len);
+
+	PendingChunk		_rtcm_pending{};
 	hrt_abstime		_rtcm_next_send{0};
+	PendingChunk		_moving_baseline_pending{};
+	hrt_abstime		_moving_baseline_next_send{0};
 
 	struct IfaceRx {
 		uint64_t frames{0};
@@ -159,6 +168,8 @@ private:
 	IfaceRx _iface_rx[uavcan::MaxCanIfaces] {};
 
 	static constexpr hrt_abstime kRtcmTransferInterval{20_ms};
+	static constexpr hrt_abstime kMovingBaselineTransferInterval{5_ms};
+	static constexpr size_t kMovingBaselineTransferSize{128};
 
 	// Every DroneCAN node sends NodeStatus at least once a second
 	static constexpr hrt_abstime kNoNodeTimeout{2_s};
