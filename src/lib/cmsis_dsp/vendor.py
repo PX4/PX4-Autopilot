@@ -33,14 +33,16 @@
 #
 ############################################################################
 
-"""Verify or refresh the PX4 subset from a local Arm CMSIS_5 Git repository.
+"""Verify or refresh the PX4 subset from local Arm CMSIS Git repositories.
 
-    git clone --depth 1 --branch 5.9.0 https://github.com/ARM-software/CMSIS_5.git
-    python3 src/lib/cmsis_dsp/vendor.py /path/to/CMSIS_5
+    git clone --depth 1 --branch v6.4.0 https://github.com/ARM-software/CMSIS_6.git
+    git clone --depth 1 --branch v1.18.0 https://github.com/ARM-software/CMSIS-DSP.git
+    python3 src/lib/cmsis_dsp/vendor.py --CMSIS_6 /path/to/CMSIS_6 --CMSIS-DSP /path/to/CMSIS-DSP
 
-For an upgrade, update the tag and commit together, adjust manifest.txt for any
-dependency changes, then run with --refresh and review the diff. Normal builds
-do not need Git access to Arm or run this script.
+Each manifest.txt entry starts with the directory named after its source below,
+followed by the path in that repository. For an upgrade, update a tag and commit
+together, adjust manifest.txt for any dependency changes, then run with --refresh
+and review the diff. Normal builds do not need Git access to Arm or run this script.
 """
 
 import argparse
@@ -48,22 +50,26 @@ import subprocess
 import sys
 from pathlib import Path
 
-# CMSIS-Core 5.6.0 and CMSIS-DSP 1.10.0.
-TAG = "5.9.0"
-COMMIT = "2b7495b8535bdcb306dac29b9ded4cfb679d7e5c"
+# Directory under src/lib/cmsis_dsp: (tag, commit)
+SOURCES = {
+    "CMSIS_6": ("v6.4.0", "af1b110e46a1720349f6f125e386e126767699bd"),
+    "CMSIS-DSP": ("v1.18.0", "4b6f26593e9d3b24a9bc93b3646a3a859238eae2"),
+}
 ROOT = Path(__file__).resolve().parent
-VENDOR = ROOT / "CMSIS_5"
 
 
 def main():
     parser = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
-    parser.add_argument(
-        "repository",
-        type=Path,
-        help="local CMSIS_5 Git repository containing the pinned tag",
-    )
+    for name, (tag, _) in SOURCES.items():
+        parser.add_argument(
+            f"--{name}",
+            dest=name,
+            type=Path,
+            required=True,
+            help=f"local {name} Git repository containing tag {tag}",
+        )
     parser.add_argument(
         "--refresh",
         action="store_true",
@@ -71,32 +77,37 @@ def main():
     )
     args = parser.parse_args()
 
-    def git(*command):
-        return subprocess.check_output(["git", "-C", args.repository, *command])
+    def git(name, *command):
+        return subprocess.check_output(["git", "-C", getattr(args, name), *command])
 
-    revision = (
-        git("rev-parse", "--verify", f"refs/tags/{TAG}^{{commit}}").decode().strip()
-    )
-    if revision != COMMIT:
-        sys.exit(f"CMSIS_5 {TAG} resolves to {revision}, expected {COMMIT}")
+    for name, (tag, commit) in SOURCES.items():
+        revision = git(name, "rev-parse", "--verify", f"refs/tags/{tag}^{{commit}}").decode().strip()
+        if revision != commit:
+            sys.exit(f"{name} {tag} resolves to {revision}, expected {commit}")
 
-    paths = [ROOT / name for name in (ROOT / "manifest.txt").read_text().splitlines()]
-    if len(paths) != len(set(paths)) or VENDOR / "LICENSE" not in paths:
-        sys.exit("Invalid CMSIS manifest: duplicate entries or missing license")
+    entries = (ROOT / "manifest.txt").read_text().splitlines()
+    paths = [ROOT / entry for entry in entries]
+    if len(paths) != len(set(paths)):
+        sys.exit("Invalid CMSIS manifest: duplicate entries")
 
-    # Read every blob before writing anything. Never import edits from the upstream working tree.
+    vendors = {name: ROOT / name for name in SOURCES}
+    for name, vendor in vendors.items():
+        if vendor / "LICENSE" not in paths:
+            sys.exit(f"Invalid CMSIS manifest: missing {name}/LICENSE")
+
+    # Read every blob before writing anything. Never import edits from an upstream working tree.
     changed = {}
     for path in paths:
-        if VENDOR not in path.parents or path.resolve() != path:
+        name = path.relative_to(ROOT).parts[0]
+        if name not in vendors or path.resolve() != path:
             sys.exit(f"Invalid CMSIS path: {path}")
-        source = path.relative_to(VENDOR).as_posix()
-        if source == "LICENSE":
-            source = "LICENSE.txt"
-        data = git("cat-file", "blob", f"{COMMIT}:{source}")
+        source = path.relative_to(vendors[name]).as_posix()
+        data = git(name, "cat-file", "blob", f"{SOURCES[name][1]}:{source}")
         if not path.is_file() or path.read_bytes() != data:
             changed[path] = data
 
-    extra = {p for p in VENDOR.rglob("*") if p.is_file() or p.is_symlink()} - set(paths)
+    present = {p for vendor in vendors.values() for p in vendor.rglob("*") if p.is_file() or p.is_symlink()}
+    extra = present - set(paths)
     for path in sorted(extra):
         print(f"Unexpected: {path.relative_to(ROOT)}")
     if extra:
@@ -111,7 +122,8 @@ def main():
             print(f"Missing or modified: {path.relative_to(ROOT)}")
     if changed and not args.refresh:
         sys.exit("CMSIS verification failed")
-    print(f"CMSIS_5 {TAG} ({COMMIT}): {len(paths)} files match")
+    pins = ", ".join(f"{name} {tag} ({commit[:8]})" for name, (tag, commit) in SOURCES.items())
+    print(f"{pins}: {len(paths)} files match")
 
 
 if __name__ == "__main__":

@@ -25,7 +25,8 @@ exec find boards msg src platforms test \
     -path src/lib/wind_estimator/python/generated -prune -o \
     -path src/modules/ekf2/EKF/python/ekf_derivation/generated -prune -o \
     -path src/modules/ekf2/EKF/yaw_estimator/derivation/generated -prune -o \
-    -path src/lib/cmsis_dsp/CMSIS_5 -prune -o \
+    -path src/lib/cmsis_dsp/CMSIS_6 -prune -o \
+    -path src/lib/cmsis_dsp/CMSIS-DSP -prune -o \
     -path src/modules/mavlink/mavlink -prune -o \
     -path src/modules/mc_raptor/blob -prune -o \
     -path src/modules/simulation/gz_plugins/optical_flow/PX4-OpticalFlow -prune -o \

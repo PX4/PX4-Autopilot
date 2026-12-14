@@ -43,7 +43,7 @@ from pathlib import Path
 def compact_table(source, name):
     # Keep pairs together: the 1024-point FFT visits every eighth complex
     # coefficient in Arm's 8192-point table. Shorter FFTs use this same subset.
-    table = re.search(rf"\b{name}\[8192\]\s*=\s*{{([^}}]+)}};", source)
+    table = re.search(rf"\b{name}\[8192\][^=]*=\s*{{([^}}]+)}};", source)
     values = re.findall(r"\(q15_t\)(0x[0-9a-fA-F]{1,4})", table[1]) if table else []
     if len(values) != 8192:
         raise ValueError(f"Unexpected CMSIS table format for {name}")
