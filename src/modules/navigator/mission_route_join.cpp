@@ -92,6 +92,8 @@ bool Mission::prepareRouteJoin()
 		_navigator->reset_triplets();
 		holdForRoute();
 		_work_item_type = WorkItemType::WORK_ITEM_TYPE_WAIT_FOR_ROUTE;
+		// Report the item, which a restart may have changed: MAVLink sends it back with each fence or rally point upload.
+		set_mission_result();
 		mavlink_log_warning(_navigator->get_mavlink_log_pub(), "Route rejoin unavailable, holding\t");
 		events::send(events::ID("mission_route_rejoin_unavailable"), events::Log::Warning, "Route rejoin unavailable, holding");
 	}
