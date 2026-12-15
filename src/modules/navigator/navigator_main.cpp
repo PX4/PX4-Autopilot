@@ -460,6 +460,10 @@ void Navigator::run()
 				    || (terrain_alt_requested && !PX4_ISFINITE(terrain_alt))) {
 					// The altitude reference is not available: commander temporarily rejects the command and reports it
 
+				} else if (terrain_alt_requested
+					   && (get_vstatus()->is_vtol || (get_vstatus()->vehicle_type != vehicle_status_s::VEHICLE_TYPE_FIXED_WING))) {
+					// Only the fixed-wing mode manager follows the terrain: commander denies the command and reports it
+
 				} else if (terrain_alt_requested && !(cmd.param7 > 0.f)) {
 					// At or below the terrain: commander denies the command and reports it
 

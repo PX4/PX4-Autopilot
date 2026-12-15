@@ -921,6 +921,14 @@ Commander::handle_command(const vehicle_command_s &cmd)
 					     "Reposition rejected: altitude relative to home, but home is not set");
 				cmd_result = vehicle_command_ack_s::VEHICLE_CMD_RESULT_TEMPORARILY_REJECTED;
 
+			} else if (alt_requested && (cmd.frame == vehicle_command_s::FRAME_GLOBAL_TERRAIN_ALT)
+				   && (_vehicle_status.is_vtol || (_vehicle_status.vehicle_type != vehicle_status_s::VEHICLE_TYPE_FIXED_WING))) {
+				// Only the fixed-wing mode manager follows a terrain-relative setpoint
+				mavlink_log_critical(&_mavlink_log_pub, "Reposition rejected: terrain alt fixed-wing only\t");
+				events::send(events::ID("commander_reposition_rejected_terrain_alt_vehicle"), {events::Log::Error, events::LogInternal::Info},
+					     "Reposition rejected: terrain-relative altitude is only supported on fixed-wing vehicles");
+				cmd_result = vehicle_command_ack_s::VEHICLE_CMD_RESULT_DENIED;
+
 			} else if (alt_requested && (cmd.frame == vehicle_command_s::FRAME_GLOBAL_TERRAIN_ALT) && !(cmd.param7 > 0.f)) {
 				// A target at or below the terrain is never valid, and some clients send 0 when they mean "unset"
 				mavlink_log_critical(&_mavlink_log_pub, "Reposition rejected: altitude above terrain must be positive\t");

@@ -89,6 +89,7 @@ The altitude of a [MAV_CMD_DO_REPOSITION](https://mavlink.io/en/messages/common.
 - [MAV_FRAME_GLOBAL_TERRAIN_ALT](https://mavlink.io/en/messages/common.html#MAV_FRAME_GLOBAL_TERRAIN_ALT): height above the terrain below the vehicle.
   The command is temporarily rejected if there is no terrain estimate, and rejected if the height is zero or negative (some clients send 0 when they mean "unset").
   The vehicle then keeps following the terrain while it flies to the new location and loiters there, as for [terrain-relative mission items](../flight_modes_fw/mission.md#terrain-relative-altitude).
+  VTOL vehicles reject it, also in fixed-wing mode.
 
 The deprecated `_INT` variants of these frames are accepted too.
 The altitude of a reposition sent with `COMMAND_LONG` is always AMSL.
