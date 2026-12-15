@@ -82,7 +82,7 @@ void RTL::on_inactive()
 {
 	_global_pos_sub.update();
 	_vehicle_status_sub.update();
-	_mission_sub.update();
+	const bool mission_updated = _mission_sub.update();
 	_home_pos_sub.update();
 	_wind_sub.update();
 
@@ -94,11 +94,17 @@ void RTL::on_inactive()
 
 	_rtl_direct.run(false);
 
-	// Limit inactive calculation to 0.5Hz
+	// Limit inactive calculation to 0.5Hz. While disarmed, also run after each mission topic update, e.g. an upload,
+	// so the RTL_TYPE 7 arming check does not keep the previous mission's route for up to 2 s.
+	const bool disarmed = _vehicle_status_sub.get().arming_state != vehicle_status_s::ARMING_STATE_ARMED;
 	hrt_abstime now{hrt_absolute_time()};
+	const bool evaluation_due = now > _destination_check_time + RTL_REPLAN_INTERVAL;
 
-	if (now > _destination_check_time + RTL_REPLAN_INTERVAL) {
+	if (evaluation_due) {
 		_destination_check_time = now;
+	}
+
+	if (evaluation_due || (mission_updated && disarmed)) {
 		const ReturnSelection selection = selectReturn();
 		applyReturn(selection);
 		publishRemainingTimeEstimate(selection.fallback_safe_time_estimate);
@@ -495,13 +501,11 @@ void RTL::applyReturn(const ReturnSelection &selection)
 		      selection.home_has_land_approach || selection.rally_point_has_land_approach);
 }
 
-hrt_abstime RTL::publishStatus(uint8_t rtl_type, uint8_t safe_point_index, bool has_vtol_approach,
-			       hrt_abstime mission_timestamp)
+hrt_abstime RTL::publishStatus(uint8_t rtl_type, uint8_t safe_point_index, bool has_vtol_approach)
 {
 	const MissionRouteCache &mission_route_cache = _navigator->get_mission_route_cache();
 
 	rtl_status_s rtl_status{};
-	rtl_status.mission_timestamp = mission_timestamp;
 	rtl_status.safe_points_id = mission_route_cache.safePointsId();
 	rtl_status.is_evaluation_pending = !mission_route_cache.safePointsReady()
 					   || mission_route_cache.missionLandItemUpdatePending();

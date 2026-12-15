@@ -39,7 +39,6 @@
 #include <px4_platform_common/param.h>
 #include <uORB/Publication.hpp>
 #include <uORB/topics/health_report.h>
-#include <uORB/topics/mission.h>
 #include <uORB/topics/rtl_status.h>
 
 // to run: make tests TESTFILTER=rallyPointRouteCheck
@@ -51,7 +50,7 @@
 namespace
 {
 
-enum class RouteStatus : uint8_t { kRoute, kNoRoute, kMissionCleared, kMissionReplaced, kMissingTimestamp };
+enum class RouteStatus : uint8_t { kRoute, kNoRoute };
 
 struct RouteCheckCase {
 	const char *test_name;
@@ -88,32 +87,11 @@ public:
 		param_set(param_find("COM_ARM_RTL_REQ"), &c.arm_rtl_req);
 		_check.updateParams();
 
-		mission_s mission{};
-		mission.timestamp = c.route_status == RouteStatus::kMissingTimestamp ? 0 : hrt_absolute_time();
-		mission.count = 2;
-		mission.mission_id = 31;
-		_mission_pub.publish(mission);
-
 		rtl_status_s rtl_status{};
-		rtl_status.mission_timestamp = mission.timestamp;
 		rtl_status.timestamp = hrt_absolute_time();
 		rtl_status.rtl_type = (c.route_status == RouteStatus::kNoRoute) ? rtl_status_s::RTL_STATUS_TYPE_NONE
 				      : rtl_status_s::RTL_STATUS_TYPE_FOLLOW_MISSION_SAFE_POINT;
 		_rtl_status_pub.publish(rtl_status);
-
-		// A newer mission publication after the route status. The replacement keeps the checksum, like
-		// an identical upload to the other slot.
-		if (c.route_status == RouteStatus::kMissionCleared || c.route_status == RouteStatus::kMissionReplaced) {
-			++mission.timestamp;
-			mission.mission_dataman_id = 1;
-
-			if (c.route_status == RouteStatus::kMissionCleared) {
-				mission.count = 0;
-				mission.mission_id = 0;
-			}
-
-			_mission_pub.publish(mission);
-		}
 
 		vehicle_status_s status{};
 		status.arming_state = c.armed ? vehicle_status_s::ARMING_STATE_ARMED : vehicle_status_s::ARMING_STATE_DISARMED;
@@ -150,11 +128,10 @@ public:
 	bool _warning{false};
 	bool _error{false};
 	RallyPointChecks _check;
-	uORB::Publication<mission_s> _mission_pub{ORB_ID(mission)};
 	uORB::Publication<rtl_status_s> _rtl_status_pub{ORB_ID(rtl_status)};
 };
 
-// A missing or outdated route report can block arming. Once armed it is not checked: Return plans on activation.
+// A missing route report, or one without a route, can block arming. Once armed it is not checked: Return plans on activation.
 // An external mode that replaces Return has its own requirements, so nothing is checked then.
 TEST_P(RallyPointRouteCheckTest, RouteAvailabilityGatesArming)
 {
@@ -176,11 +153,6 @@ static constexpr uint8_t kMulticopter = vehicle_status_s::VEHICLE_TYPE_ROTARY_WI
 static const RouteCheckCase kRouteCheckCases[] = {
 #if CONFIG_NAVIGATOR_FULL_MISSION_CACHE_SIZE > 0
 	RouteCheckCase{"WithRoute", kMulticopter, false, RouteStatus::kRoute, false, 1, false, false, false},
-	RouteCheckCase{"MissionCleared", kMulticopter, false, RouteStatus::kMissionCleared, false, 1, true, true, false},
-	RouteCheckCase{"MissionReplaced", kMulticopter, false, RouteStatus::kMissionReplaced, false, 1, true, true, false},
-	RouteCheckCase{"MissionReplacedWarnOnly", kMulticopter, false, RouteStatus::kMissionReplaced, false, 0, true, false, false},
-	RouteCheckCase{"MissingTimestamp", kMulticopter, false, RouteStatus::kMissingTimestamp, false, 1, true, true, false},
-	RouteCheckCase{"ArmedAfterClear", kMulticopter, false, RouteStatus::kMissionCleared, true, 1, false, false, false},
 	RouteCheckCase{"WithoutRoute", kMulticopter, false, RouteStatus::kNoRoute, false, 1, true, true, false},
 	RouteCheckCase{"WithoutRouteWarnOnly", kMulticopter, false, RouteStatus::kNoRoute, false, 0, true, false, false},
 	RouteCheckCase{"ArmedWithoutRoute", kMulticopter, false, RouteStatus::kNoRoute, true, 1, false, false, false},

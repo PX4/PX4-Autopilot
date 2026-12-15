@@ -57,7 +57,6 @@ void RtlMissionSafePointFollow::planRoute(const mission_s &mission)
 {
 	const home_position_s &home_position = *_navigator->get_home_position();
 	_mission = mission;
-	_planned_mission_timestamp = mission.timestamp;
 	_planned_home_lat_lon = matrix::Vector2d{home_position.lat, home_position.lon};
 
 	// Drop the old plan first: an upload that is still loading must not keep the route of the mission it replaced.

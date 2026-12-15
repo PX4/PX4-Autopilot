@@ -131,6 +131,9 @@ public:
 		setRtlTypeAndDestination();
 	}
 
+	// The 2 s interval of the inactive evaluation starts now.
+	void startEvaluationIntervalForTest() { _destination_check_time = hrt_absolute_time(); }
+
 	// The retry interval without a route starts now, or has passed.
 	void startRetryIntervalForTest() { _route_status_time = hrt_absolute_time(); }
 	void expireRetryIntervalForTest() { _route_status_time = hrt_absolute_time() - 3_s; }
@@ -1398,21 +1401,37 @@ TEST_F(RtlRouteTest, RestartDropsThePreviousFollowersPlan)
 	EXPECT_FLOAT_EQ(currentSetpoint().alt, kRouteAlt);
 }
 
+// WHY: the RTL_TYPE 7 arming check uses the last route status, which must not stay on the route of the previous mission.
+// WHAT: disarmed, an upload within the 2 s interval replans at once: no route while the new mission loads.
+TEST_F(RtlRouteReturnTest, DisarmedUploadReplansAtOnce)
+{
+	publishVehicle(true, false);
+	moveTo(0.f, 0.f, kHomeAlt);
+	const mission_s mission = loadRoute(squareMission(), {rallyPoint(100.f, 230.f)}, 0);
+	_rtl.run(false); // Reads the parameter update of SetUp, which also plans: below, only the upload can plan.
+	_rtl.evaluateForTest();
+	_rtl.startEvaluationIntervalForTest();
+	ASSERT_EQ(status().rtl_type, rtl_status_s::RTL_STATUS_TYPE_FOLLOW_MISSION_SAFE_POINT);
+
+	uploadCopy(mission, 32, DM_KEY_WAYPOINTS_OFFBOARD_1);
+	_rtl.run(false);
+
+	EXPECT_EQ(status().rtl_type, rtl_status_s::RTL_STATUS_TYPE_NONE);
+}
+
 TEST_F(RtlRouteReturnTest, ActivationReplansAfterAnUnsuccessfulInactiveEvaluation)
 {
 	moveTo(220.f, 60.f, kRouteAlt);
-	const mission_s mission = loadRoute(squareMission(), {rallyPoint(100.f, 230.f)}, 2);
+	loadRoute(squareMission(), {rallyPoint(100.f, 230.f)}, 2);
 	_navigator.get_geofence().updateFence();
 	_rtl.evaluateForTest();
 	ASSERT_EQ(status().rtl_type, rtl_status_s::RTL_STATUS_TYPE_NONE);
-	EXPECT_EQ(status().mission_timestamp, mission.timestamp);
 
 	// The fence finishes loading after the last status and before the pilot or failsafe selects Return.
 	loadFence();
 	_rtl.run(true);
 
 	EXPECT_EQ(status().rtl_type, rtl_status_s::RTL_STATUS_TYPE_FOLLOW_MISSION_SAFE_POINT);
-	EXPECT_EQ(status().mission_timestamp, mission.timestamp);
 	expectStep({Step::Join, 200.f, 60.f, kRouteAlt, 2, false}, _rtl.follower());
 }
 
@@ -2362,28 +2381,19 @@ TEST_F(RtlRouteReturnTest, UploadAfterTouchdownDoesNotReplan)
 	setParam("RTL_LAND_DELAY", 0.f);
 	moveTo(101.f, 226.f, kRouteAlt);
 	mission_s mission = loadRoute(squareMission(), {rallyPoint(100.f, 230.f)}, 3);
-	const hrt_abstime planned_timestamp = mission.timestamp;
 	_rtl.run(true);
 	reachStep();
 	ASSERT_EQ(FollowerPeer::missionItem(_rtl.follower()).nav_cmd, NAV_CMD_IDLE);
 	navigator_test::EventRecorder events;
 
 	mission = uploadCopy(mission, 32, DM_KEY_WAYPOINTS_OFFBOARD_1);
-	ASSERT_NE(mission.timestamp, planned_timestamp);
 	loadRouteCache(mission);
 	markMissionChecked(mission);
-	_rtl.expireRetryIntervalForTest();
 	_rtl.run(true);
 
-	// The last report still belongs to the old plan until the next inactive evaluation.
-	EXPECT_EQ(status().mission_timestamp, planned_timestamp);
 	EXPECT_EQ(FollowerPeer::missionId(_rtl.follower()), 31u);
 	EXPECT_EQ(FollowerPeer::missionItem(_rtl.follower()).nav_cmd, NAV_CMD_IDLE);
 	EXPECT_FALSE(events.sent(events::ID("rtl_route_unavailable")));
-	_rtl.run(false);
-	_rtl.evaluateForTest();
-	EXPECT_EQ(status().rtl_type, rtl_status_s::RTL_STATUS_TYPE_FOLLOW_MISSION_SAFE_POINT);
-	EXPECT_EQ(status().mission_timestamp, mission.timestamp);
 }
 
 namespace

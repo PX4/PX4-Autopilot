@@ -35,7 +35,6 @@
 #include "../Common.hpp"
 
 #include <uORB/Subscription.hpp>
-#include <uORB/topics/mission.h>
 #include <uORB/topics/rtl_status.h>
 #include <parameters/param.h>
 
@@ -51,8 +50,6 @@ private:
 #if CONFIG_NAVIGATOR_FULL_MISSION_CACHE_SIZE > 0
 	/** Check route availability before arming a multicopter with RTL_TYPE 7. */
 	void checkRouteReturn(const Context &context, Report &reporter);
-
-	uORB::Subscription _mission_sub{ORB_ID(mission)};
 #endif // CONFIG_NAVIGATOR_FULL_MISSION_CACHE_SIZE
 
 	uORB::Subscription _rtl_status_sub{ORB_ID(rtl_status)};

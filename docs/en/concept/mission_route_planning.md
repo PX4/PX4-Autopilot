@@ -245,8 +245,9 @@ Return makes the plan in steps 1 to 3, then flies it in steps 4 to 7.
    See [Landing](#route-following-landing).
 
 Before Return starts, Navigator plans every two seconds, including on the ground.
+While disarmed, it also plans right after an upload or a mission clear.
 The preflight checks use its latest report, and the [distance-aware return failsafe](../config/safety.md#distance-aware-return-failsafe) uses its time estimate.
-Immediately after an upload or mission clear, the checks can still reflect the previous plan.
+In flight, the time estimate can still reflect the previous plan for up to two seconds after an upload or a mission clear.
 Each time Return starts, it plans again from the current position.
 During Return it plans again only after an [upload or a new Home](#route-following-uploads), and every two seconds while it has [no plan](#route-following-no-route).
 The time estimate during Return counts only the legs that are left.
@@ -328,8 +329,8 @@ Return has no plan when:
 
 Without a plan:
 
-- Before arming, the preflight checks show `No mission route for Return` until Navigator reports a usable plan for the current mission.
-  Clearing the mission or uploading a mission, rally points or a geofence invalidates the previous report immediately, even if the contents are unchanged.
+- Before arming, the preflight checks show `No mission route for Return` until Navigator reports a usable plan.
+  Right after an upload, Navigator reports no plan until it has planned with the loaded upload.
   By default arming is denied in every mode.
   Setting [COM_ARM_RTL_REQ](../advanced_config/parameter_reference.md#COM_ARM_RTL_REQ) to `0` allows arming in another mode.
 - In flight, a pilot or failsafe can start Return regardless of the previous route report, provided the [usual Return requirements](../flight_modes/return.md) are met, including a global position and Home.

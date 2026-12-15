@@ -42,15 +42,11 @@ void RallyPointChecks::checkRouteReturn(const Context &context, Report &reporter
 		return;
 	}
 
-	// The route status counts only for the current mission publication: a clear or any upload voids it until
-	// the next status, which Navigator publishes every 2 s.
+	// While disarmed, Navigator plans every 2 s and right after an upload or a mission clear.
 	rtl_status_s rtl_status;
-	mission_s mission;
 
 	if (_rtl_status_sub.copy(&rtl_status)
-	    && (rtl_status.rtl_type == rtl_status_s::RTL_STATUS_TYPE_FOLLOW_MISSION_SAFE_POINT)
-	    && _mission_sub.copy(&mission) && mission.count > 0 && mission.timestamp != 0
-	    && (rtl_status.mission_timestamp == mission.timestamp)) {
+	    && (rtl_status.rtl_type == rtl_status_s::RTL_STATUS_TYPE_FOLLOW_MISSION_SAFE_POINT)) {
 		return;
 	}
 
