@@ -9,7 +9,7 @@ sky, interference and the antenna supervisor. The figures:
 
     overview.png     checks, satellites, accuracy, C/N0, jamming, AGC and noise over the whole log
     acquisition.png  each check against its threshold, satellite states (used, no ephemeris, searching), PDOP
-    signals.png      C/N0 of every signal over time, used or not
+    signals.png      C/N0 of every satellite over time, used in the solution or not
     antenna.png      C/N0 against elevation per band, C/N0 by direction in the sky
     spectrum.png     RF spectrum per block over time (MON-SPAN)
     stream.png       the tunnel's own rate and latency against the Fix2 the flight controller used
@@ -51,8 +51,6 @@ TEXT_2 = '#666666'
 GRID = '#e5e5e5'
 SEQ = LinearSegmentedColormap.from_list('seq_blue', ['#f4f9ff', '#cce3fd', '#84b9f3', '#338ced', '#1b64be',
                                                      '#0e3d7e'])
-SEQ_2 = LinearSegmentedColormap.from_list('seq_orange', ['#fff4ec', '#fdd7bf', '#f9ab7f', '#f47230', '#c4531a',
-                                                         '#8a3510'])
 DIVERGING = LinearSegmentedColormap.from_list('div', ['#a3201f', '#ec4647', '#efefef', '#257de0', '#0e3d7e'])
 ORDINAL = ['#0e3d7e', '#1b64be', '#338ced', '#84b9f3']
 GOOD = '#0aac23'
@@ -982,7 +980,7 @@ def mark_restarts(ax, runs, t0, top=False):
             ax.axvline(x, color=TEXT_2, linewidth=0.8)
 
             if top:
-                ax.annotate('receiver start', (x, 1), xycoords=('data', 'axes fraction'), xytext=(3, -2),
+                ax.annotate('receiver (re)start', (x, 1), xycoords=('data', 'axes fraction'), xytext=(3, -2),
                             textcoords='offset points', fontsize=7, color=TEXT_2, va='top')
 
 
@@ -1181,57 +1179,71 @@ def fig_acquisition(dec, an, t0, t_end, path, title):
     plt.close(fig)
 
 
-def fig_signals(dec, an, t0, path, title):
-    """C/N0 of every signal over time: used signals on the blue scale, tracked but unused ones on the orange."""
-    sig = dec['sig']
+GNSS_ORDER = [0, 2, 3, 6, 5, 1, 7]
+GRAYS = LinearSegmentedColormap.from_list('grays', ['#f2f2f2', '#c2c2c2', '#8c8c8c', '#5c5c5c'])
 
-    if not len(sig['t']):
+
+def fig_signals(dec, an, t0, path, title):
+    """C/N0 of every satellite over time, one row each: blue while the solution uses it, gray while it is tracked but
+    not used. Rows run by constellation, then by when the satellite was first tracked."""
+    sat = dec['sat']
+    tracked = sat['cno'] > 0
+
+    if not tracked.any():
         return False
 
-    tracked = sig['cno'] > 0
-    keys = sorted(set(zip(sig['gnss'][tracked].astype(int), sig['band'][tracked], sig['sv'][tracked].astype(int),
-                          sig['sig'][tracked].astype(int))),
-                  key=lambda k: (k[0], BANDS.index(k[1]) if k[1] in BANDS else 9, k[2], k[3]))
+    first = {}
+
+    for t, g, sv in zip(sat['t'][tracked], sat['gnss'][tracked], sat['sv'][tracked]):
+        first.setdefault((int(g), int(sv)), t)
+
+    keys = sorted(first, key=lambda k: (GNSS_ORDER.index(k[0]) if k[0] in GNSS_ORDER else 9, first[k], k[1]))
     row = {k: i for i, k in enumerate(keys)}
-    ts = np.array(sorted(set(sig['t'])))
-    col = np.searchsorted(ts, sig['t'])
+    ts = np.array(sorted(set(sat['t'])))
+    col = np.searchsorted(ts, sat['t'])
     used = np.full((len(keys), len(ts)), np.nan)
     unused = np.full((len(keys), len(ts)), np.nan)
 
-    for i in range(len(sig['t'])):
-        if sig['cno'][i] <= 0:
-            continue
+    for i in np.flatnonzero(tracked):
+        r = row[(int(sat['gnss'][i]), int(sat['sv'][i]))]
+        (used if sat['used'][i] else unused)[r, col[i]] = sat['cno'][i]
 
-        r = row[(int(sig['gnss'][i]), sig['band'][i], int(sig['sv'][i]), int(sig['sig'][i]))]
-        (used if sig['used'][i] else unused)[r, col[i]] = sig['cno'][i]
-
-    rows_in = 0.09 * len(keys)
-    height = 2.4 + rows_in
-    fig = plt.figure(figsize=(13, height))
-    ax = fig.add_axes([0.1, 0.6 / height, 0.87, rows_in / height])
-    cax = [fig.add_axes([0.1, (height - 1.05) / height, 0.4, 0.12 / height]),
-           fig.add_axes([0.57, (height - 1.05) / height, 0.4, 0.12 / height])]
-    fig.suptitle(title, color=TEXT, fontsize=11, x=0.01, y=1 - 0.15 / height, ha='left', va='top')
+    rows_in = 0.13 * len(keys)
+    height = 1.75 + rows_in
+    fig = plt.figure(figsize=(12, height))
+    ax = fig.add_axes([0.11, 0.55 / height, 0.86, rows_in / height])
+    cax = [fig.add_axes([0.11, (height - 0.85) / height, 0.4, 0.1 / height]),
+           fig.add_axes([0.57, (height - 0.85) / height, 0.4, 0.1 / height])]
+    fig.suptitle(title, color=TEXT, fontsize=11, x=0.01, y=1 - 0.1 / height, ha='left', va='top')
     x = (ts - t0) / 60e6
     y = np.arange(len(keys))
-    a = ax.pcolormesh(x, y, used, cmap=SEQ, vmin=15, vmax=52, shading='nearest')
-    b = ax.pcolormesh(x, y, unused, cmap=SEQ_2, vmin=15, vmax=52, shading='nearest')
+    a = ax.pcolormesh(x, y, used, cmap=SEQ, vmin=15, vmax=50, shading='nearest')
+    b = ax.pcolormesh(x, y, unused, cmap=GRAYS, vmin=15, vmax=50, shading='nearest')
     ax.set_yticks(y)
-    ax.set_yticklabels(['{}{:02d} {}'.format(GNSS_LETTER.get(g, '?'), sv, band or 'sig {}'.format(s))
-                        for g, band, sv, s in keys], fontsize=5, color=TEXT)
+    ax.set_yticklabels(['{}{:02d}'.format(GNSS_LETTER.get(g, '?'), sv) for g, sv in keys], fontsize=6.5, color=TEXT)
     ax.set_ylim(len(keys) - 0.5, -0.5)
 
-    # a rule between constellations
-    for i in range(1, len(keys)):
-        if keys[i][0] != keys[i - 1][0]:
-            ax.axhline(i - 0.5, color=TEXT_2, linewidth=0.6)
+    # a rule and a name for each constellation
+    starts = [i for i in range(len(keys)) if i == 0 or keys[i][0] != keys[i - 1][0]]
+
+    for k, i in enumerate(starts):
+        if i:
+            ax.axhline(i - 0.5, color=TEXT_2, linewidth=0.8)
+
+        j = starts[k + 1] if k + 1 < len(starts) else len(keys)
+        ax.annotate(GNSS_NAMES.get(keys[i][0], str(keys[i][0])), (0, (i + j - 1) / 2),
+                    xycoords=('axes fraction', 'data'), xytext=(-34, 0), textcoords='offset points', ha='right',
+                    va='center', fontsize=9, color=TEXT)
+
+    for side in ('top', 'right'):
+        ax.spines[side].set_visible(False)
 
     ax.tick_params(colors=TEXT_2, labelsize=7)
     ax.set_xlabel('time since log start [min]', color=TEXT, fontsize=9)
     mark_restarts(ax, an['runs'], t0)
 
-    for i, (im, label) in enumerate(((a, 'C/N0 [dB-Hz], used in the solution'),
-                                     (b, 'C/N0 [dB-Hz], tracked, not used'))):
+    for i, (im, label) in enumerate(((a, 'C/N0 [dB-Hz] while used in the solution'),
+                                     (b, 'C/N0 [dB-Hz] while tracked, not used'))):
         cb = fig.colorbar(im, cax=cax[i], orientation='horizontal')
         cb.set_label(label, color=TEXT, fontsize=8)
         cb.ax.xaxis.set_label_position('top')

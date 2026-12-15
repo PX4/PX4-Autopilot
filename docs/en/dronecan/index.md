@@ -249,11 +249,23 @@ With a u-blox receiver this logs the RF spectrum (UBX-MON-SPAN), the interferenc
 
 The data is logged as [DronecanTunnel](../msg_docs/DronecanTunnel.md) (`dronecan_tunnel_rx`).
 `Tools/gnss/dronecan_tunnel_extract.py <log.ulg>` writes it to a `.ubx` or `.sbf` file for u-center or RTKLIB, and reports any data lost on the way.
-`Tools/gnss/ubx_analyzer.py <log.ulg>` checks a u-blox stream and plots its spectrum, interference monitor and C/N0 per band and per satellite.
 
 The node sends the stream at the lowest CAN priority, as fast as the bus allows.
 An ARK X20 with all of the above produces about 6 kB/s, which takes about 12 % of a 1 Mbit/s bus.
 The flight controller logs its estimate of each bus's load in `can_interface_status` and warns once if it stays above 80 %.
+
+`Tools/gnss/ubx_analyzer.py <log.ulg> [--reference <good.ulg>]` reports on a u-blox stream: `summary.txt` opens with findings, and the figures below show the same data over time.
+`--reference` takes a log of a known-good installation (same receiver, open sky) to compare signal strength and spectrum against.
+A vertical line marks each receiver start, and times in the findings count from it.
+
+| Figure | Shows | What to look for |
+| --- | --- | --- |
+| `overview.png` | Check results; satellites used and tracked; hAcc and vAcc; C/N0 of the 4 strongest signals per band; CW jamming indicator, AGC and noise per RF block | What changes when the checks start failing. A rising jamming indicator with falling AGC (less gain, so more power arriving) is interference |
+| `acquisition.png` | Each GNSS check against its threshold (`GNSS_REQ_*`); every satellite's state: used, tracked without ephemeris, acquiring; satellites used per constellation; PDOP | The check that clears last. Satellites tracked for minutes without ephemeris have signals too weak to decode it |
+| `signals.png` | C/N0 per satellite over time: blue while used, gray while tracked but not used | Satellites tracked but never used, and a constellation that doesn't come back after a restart |
+| `antenna.png` | C/N0 against elevation per band, with the reference's median; C/N0 on a sky plot; each direction against the median at its elevation | A curve below the reference at every elevation: less signal reaches the receiver (antenna, cable, amplifier, or what covers the antenna). A red sector: an obstruction in that direction |
+| `spectrum.png` | Spectrum per RF block over time (MON-SPAN), its mean and maximum, and the reference's mean | A narrow line the reference lacks is an emitter nearby; one that comes and goes is pulsed |
+| `stream.png` | Tunnel rate, time between transfers, NAV-PVT arrival against the node's Fix2 | Lost transfers, which leave holes in all of the above |
 
 #### Barometer
 
