@@ -130,21 +130,29 @@
 				  RCC_PLLCFGR_DIVQ2EN | \
 				  RCC_PLLCFGR_DIVR2EN)
 #define STM32_PLLCFG_PLL2M       RCC_PLLCKSELR_DIVM2(4)
-#define STM32_PLLCFG_PLL2N       RCC_PLL2DIVR_N2(48)
-#define STM32_PLLCFG_PLL2P       RCC_PLL2DIVR_P2(2)
-#define STM32_PLLCFG_PLL2Q       RCC_PLL2DIVR_Q2(2)
-#define STM32_PLLCFG_PLL2R       RCC_PLL2DIVR_R2(2)
+/* PLL2_VCO = 480 MHz: P and R stay at 96 MHz for SPI and the ADC, and Q gives the FDCAN 80 MHz, which makes
+ * the 1, 2, 4, 5 and 8 Mbit/s CAN FD data rates and matches the clock CAN FD nodes usually run. */
+#define STM32_PLLCFG_PLL2N       RCC_PLL2DIVR_N2(120)
+#define STM32_PLLCFG_PLL2P       RCC_PLL2DIVR_P2(5)
+#define STM32_PLLCFG_PLL2Q       RCC_PLL2DIVR_Q2(6)
+#define STM32_PLLCFG_PLL2R       RCC_PLL2DIVR_R2(5)
 
-#define STM32_VCO2_FREQUENCY     ((STM32_HSE_FREQUENCY / 4) * 48)
-#define STM32_PLL2P_FREQUENCY    (STM32_VCO2_FREQUENCY / 2)
-#define STM32_PLL2Q_FREQUENCY    (STM32_VCO2_FREQUENCY / 2)
-#define STM32_PLL2R_FREQUENCY    (STM32_VCO2_FREQUENCY / 2)
+#define STM32_VCO2_FREQUENCY     ((STM32_HSE_FREQUENCY / 4) * 120)
+#define STM32_PLL2P_FREQUENCY    (STM32_VCO2_FREQUENCY / 5)
+#define STM32_PLL2Q_FREQUENCY    (STM32_VCO2_FREQUENCY / 6)
+#define STM32_PLL2R_FREQUENCY    (STM32_VCO2_FREQUENCY / 5)
 
 /* PLL3 */
 
+/* PLL3R runs although nothing here uses it. ArduPilot clocks I2C1-4 and the
+ * ADC from it, and after a system reset their kernel clock muxes can't switch
+ * away until it runs again, so the first I2C access would hang the bus.
+ */
+
 #define STM32_PLLCFG_PLL3CFG    (RCC_PLLCFGR_PLL3VCOSEL_WIDE | \
 				 RCC_PLLCFGR_PLL3RGE_4_8_MHZ | \
-				 RCC_PLLCFGR_DIVQ3EN)
+				 RCC_PLLCFGR_DIVQ3EN | \
+				 RCC_PLLCFGR_DIVR3EN)
 #define STM32_PLLCFG_PLL3M      RCC_PLLCKSELR_DIVM3(4)
 #define STM32_PLLCFG_PLL3N      RCC_PLL3DIVR_N3(48)
 #define STM32_PLLCFG_PLL3P      RCC_PLL3DIVR_P3(2)
@@ -252,9 +260,9 @@
 
 /* FDCAN 1 2 clock source */
 
-#define STM32_RCC_D2CCIP1R_FDCANSEL  RCC_D2CCIP1R_FDCANSEL_HSE   /* FDCAN 1 2 clock source */
+#define STM32_RCC_D2CCIP1R_FDCANSEL  RCC_D2CCIP1R_FDCANSEL_PLL2   /* FDCAN 1 2 clock source */
 
-#define STM32_FDCANCLK               STM32_HSE_FREQUENCY
+#define STM32_FDCANCLK               STM32_PLL2Q_FREQUENCY
 
 /* FLASH wait states
  *

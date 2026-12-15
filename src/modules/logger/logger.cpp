@@ -52,6 +52,9 @@
 #include <uORB/topics/parameter_update.h>
 #include <uORB/topics/vehicle_command_ack.h>
 #include <uORB/topics/battery_status.h>
+#include <uORB/topics/sensor_accel_fifo.h>
+#include <uORB/topics/sensor_gyro_fifo.h>
+#include <uORB/topics/sensor_selection.h>
 
 #include <containers/Bitset.hpp>
 #include <drivers/drv_hrt.h>
@@ -456,6 +459,10 @@ bool Logger::copy_if_updated(int sub_idx, void *buffer, bool try_to_subscribe)
 {
 	LoggerSubscription &sub = _subscriptions[sub_idx];
 
+	if (!sub.enabled) {
+		return false;
+	}
+
 	bool updated = false;
 
 	if (sub.valid()) {
@@ -555,6 +562,8 @@ bool Logger::initialize_topics()
 
 	delete[](_subscriptions);
 	_subscriptions = nullptr;
+	_gyro_fifo_sub_idx = -1;
+	_accel_fifo_sub_idx = -1;
 
 	if (logged_topics.subscriptions().count > 0) {
 		_subscriptions = new LoggerSubscription[logged_topics.subscriptions().count];
@@ -568,6 +577,15 @@ bool Logger::initialize_topics()
 			const LoggedTopics::RequestedSubscription &sub = logged_topics.subscriptions().sub[i];
 			_subscriptions[i] = LoggerSubscription(sub.id, sub.interval_ms, sub.instance);
 			_subscriptions[i].subscribe();
+
+			if (sub.use_selected_imu_instance) {
+				if (sub.id == ORB_ID::sensor_gyro_fifo) {
+					_gyro_fifo_sub_idx = i;
+
+				} else if (sub.id == ORB_ID::sensor_accel_fifo) {
+					_accel_fifo_sub_idx = i;
+				}
+			}
 		}
 	}
 
@@ -767,7 +785,13 @@ void Logger::run()
 				 */
 				const bool try_to_subscribe = (sub_idx == next_subscribe_topic_index);
 
-				if (copy_if_updated(sub_idx, _msg_buffer + sizeof(ulog_message_data_s), try_to_subscribe)) {
+				// A topic logged at full rate keeps every message of its queue. A few go per loop, so a backlog (at
+				// log start or after a stall) can't fill the write buffer at once.
+				const unsigned max_messages = (sub.get_interval_us() == 0)
+							      ? math::min<unsigned>(sub.get_topic()->o_queue, MAX_QUEUED_MESSAGES_PER_LOOP) : 1;
+
+				for (unsigned n = 0; (n < max_messages)
+				     && copy_if_updated(sub_idx, _msg_buffer + sizeof(ulog_message_data_s), try_to_subscribe); n++) {
 					// each message consists of a header followed by an orb data object
 					const size_t msg_size = sizeof(ulog_message_data_s) + sub.get_topic()->o_size_no_padding;
 					const uint16_t write_msg_size = static_cast<uint16_t>(msg_size - ULOG_MSG_HEADER_LEN);
@@ -783,12 +807,15 @@ void Logger::run()
 					// PX4_INFO("topic: %s, size = %zu, out_size = %zu", sub.get_topic()->o_name, sub.get_topic()->o_size, msg_size);
 
 					// full log
-					if (write_message(LogType::Full, _msg_buffer, msg_size)) {
+					const bool written = write_message(LogType::Full, _msg_buffer, msg_size);
 
 #ifdef DBGPRINT
+
+					if (written) {
 						total_bytes += msg_size;
-#endif /* DBGPRINT */
 					}
+
+#endif /* DBGPRINT */
 
 					// mission log
 					if (sub_idx < _num_mission_subs) {
@@ -803,6 +830,12 @@ void Logger::run()
 								write_message(LogType::Mission, _msg_buffer, msg_size);
 							}
 						}
+					}
+
+					// The write buffer is full: the rest of the queue waits for the next loop instead of being
+					// copied out and lost
+					if (!written) {
+						break;
 					}
 				}
 			}
@@ -832,7 +865,7 @@ void Logger::run()
 			}
 
 			// Add sync magic
-			if (loop_time - _last_sync_time > 500_ms) {
+			if (loop_time > _last_sync_time + 500_ms) {
 				uint16_t write_msg_size = static_cast<uint16_t>(sizeof(ulog_message_sync_s) - ULOG_MSG_HEADER_LEN);
 				_msg_buffer[0] = (uint8_t)write_msg_size;
 				_msg_buffer[1] = (uint8_t)(write_msg_size >> 8);
@@ -1377,7 +1410,7 @@ int Logger::get_log_file_name(LogType type, char *file_name, size_t file_name_si
 	const char *crypto_suffix = "";
 #if defined(PX4_CRYPTO)
 
-	if (_param_sdlog_crypto_algorithm.get() != 0) {
+	if (_param_sdlog_algorithm.get() != 0) {
 		crypto_suffix = "e";
 	}
 
@@ -1476,11 +1509,67 @@ void Logger::setReplayFile(const char *file_name)
 	_replay_file_name = strdup(file_name);
 }
 
+void Logger::select_imu_fifo_instances()
+{
+	if (_writer.is_started(LogType::Full) || _writer.is_started(LogType::Mission)) {
+		// keep the instance for the duration of a log
+		return;
+	}
+
+	sensor_selection_s sensor_selection{};
+	uORB::Subscription{ORB_ID(sensor_selection)}.copy(&sensor_selection);
+
+	select_fifo_instance<sensor_gyro_fifo_s>(_gyro_fifo_sub_idx, sensor_selection.gyro_device_id);
+	select_fifo_instance<sensor_accel_fifo_s>(_accel_fifo_sub_idx, sensor_selection.accel_device_id);
+}
+
+template<typename T>
+void Logger::select_fifo_instance(int sub_idx, uint32_t device_id)
+{
+	if (sub_idx < 0) {
+		// not enabled in the logging profile
+		return;
+	}
+
+	LoggerSubscription &fifo_sub = _subscriptions[sub_idx];
+	const orb_metadata *topic = fifo_sub.get_topic();
+
+	bool found = false;
+
+	// without a selection (device_id 0) there is nothing to match
+	for (uint8_t instance = 0; (device_id != 0) && (instance < ORB_MULTI_MAX_INSTANCES); ++instance) {
+		T fifo;
+
+		if (uORB::Subscription{topic, instance}.copy(&fifo) && (fifo.device_id == device_id)) {
+			found = fifo_sub.ChangeInstance(instance);
+			break;
+		}
+	}
+
+	if (!found) {
+		// log nothing if no IMU is selected yet or it does not publish FIFO data
+		fifo_sub.enabled = false;
+		return;
+	}
+
+	// do not log an instance twice if it is also requested through logger_topics.txt
+	fifo_sub.enabled = true;
+
+	for (int i = 0; i < _num_subscriptions; ++i) {
+		if (i != sub_idx && _subscriptions[i].get_topic() == topic
+		    && _subscriptions[i].get_instance() == fifo_sub.get_instance()) {
+			fifo_sub.enabled = false;
+		}
+	}
+}
+
 void Logger::start_log_file(LogType type)
 {
 	if (_writer.is_started(type, LogWriter::BackendFile) || (_writer.backend() & LogWriter::BackendFile) == 0) {
 		return;
 	}
+
+	select_imu_fifo_instances();
 
 	if (type == LogType::Full) {
 		int32_t max_size_mib = _param_sdlog_max_size.get();
@@ -1528,9 +1617,9 @@ void Logger::start_log_file(LogType type)
 
 #if defined(PX4_CRYPTO)
 	_writer.set_encryption_parameters(
-		(px4_crypto_algorithm_t)_param_sdlog_crypto_algorithm.get(),
-		_param_sdlog_crypto_key.get(),
-		_param_sdlog_crypto_exchange_key.get());
+		(px4_crypto_algorithm_t)_param_sdlog_algorithm.get(),
+		_param_sdlog_key.get(),
+		_param_sdlog_exch_key.get());
 #endif // PX4_CRYPTO
 
 	if (_writer.start_log_file(type, file_name)) {
@@ -1585,6 +1674,8 @@ void Logger::start_log_mavlink()
 	if (!can_start_mavlink_log()) {
 		return;
 	}
+
+	select_imu_fifo_instances();
 
 	// mavlink log does not work in combination with lockstep, it leads to dead-locks
 	px4_lockstep_unregister_component(_lockstep_component);
@@ -1939,7 +2030,7 @@ void Logger::write_all_add_logged_msg(LogType type)
 	for (int i = 0; i < sub_count; ++i) {
 		LoggerSubscription &sub = _subscriptions[i];
 
-		if (sub.valid()) {
+		if (sub.valid() && sub.enabled) {
 			write_add_logged_msg(type, sub);
 			added_subscriptions = true;
 		}

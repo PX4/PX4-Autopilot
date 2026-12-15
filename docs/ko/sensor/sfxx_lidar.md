@@ -7,7 +7,8 @@ LightWare는 UAV에 장착에 적합한 경량의 범용 레이저 고도계( "�
 
 ## 지원 모델
 
-아래의 모델들은 PX4에서 지원되며, I2C 또는 직렬 버스에 연결할 수 있습니다 (아래 표는 각 모델에 사용할 수 있는 버스를 나타냄).
+The following models are supported by PX4, and can be connected to either the I2C or Serial bus (the tables below indicates what bus can be used for each model).
+Most current models can also be connected via [DroneCAN](#dronecan_setup).
 
 | 모델                                                         | 범위 (m) | 버스           | 설명                                                                                                            |
 | ---------------------------------------------------------- | ------------------------- | ------------ | ------------------------------------------------------------------------------------------------------------- |
@@ -89,6 +90,19 @@ If the configuration parameter is not available in _QGroundControl_ then you may
 Then set the [SENS_EN_SF0X](../advanced_config/parameter_reference.md#SENS_EN_SF0X) parameter to match the rangefinder model and reboot.
 
 VTOL vehicles may choose to also set [SF1XX_MODE](../advanced_config/parameter_reference.md#SF1XX_MODE) to `2: Disabled during VTOL fast forward flight`.
+
+## DroneCAN Setup {#dronecan_setup}
+
+The [LightWare DroneCAN Adapter](https://lightwarelidar.com/shop/dronecan/) connects one LightWare lidar to the CAN bus via [DroneCAN](../dronecan/index.md).
+Supported lidar models include: SF000/B, LW20/C, SF20/C, LW20/HA, SF20/HA, SF30/C, SF30/D, SF45/B, GRF-250, GRF-500
+
+See the [product guide](https://lightwarelidar.com/wp-content/uploads/2025/06/DroneCAN-Adapter-Product-Guide-rev-0-1.pdf) for wiring and adapter configuration.
+
+To enable it in PX4:
+
+- Set [UAVCAN_ENABLE](../advanced_config/parameter_reference.md#UAVCAN_ENABLE) non zero.
+- Enable [UAVCAN_SUB_RNG](../advanced_config/parameter_reference.md#UAVCAN_SUB_RNG).
+- Set [UAVCAN_RNG_MIN](../advanced_config/parameter_reference.md#UAVCAN_RNG_MIN) and [UAVCAN_RNG_MAX](../advanced_config/parameter_reference.md#UAVCAN_RNG_MAX) to the lidar's range.
 
 ## 추가 정보
 

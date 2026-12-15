@@ -237,7 +237,7 @@ bool UxrceddsClient::setupSession(uxrSession *session)
 
 	// Session
 	// The key identifier of the Client. All Clients connected to an Agent must have a different key.
-	const uint32_t key = (uint32_t)_param_uxrce_key.get();
+	const uint32_t key = (uint32_t)_param_uxrce_dds_key.get();
 
 	if (key == 0) {
 		PX4_ERR("session key must be different from zero");
@@ -514,7 +514,7 @@ void UxrceddsClient::calculateTxRxRate()
 {
 	const hrt_abstime now = hrt_absolute_time();
 
-	if (now - _last_status_update > 1_s) {
+	if (now > _last_status_update + 1_s) {
 		float dt = (now - _last_status_update) / 1e6f;
 		_last_payload_tx_rate = (_subs->num_payload_sent - _last_num_payload_sent) / dt;
 		_last_payload_rx_rate = (_pubs->num_payload_received - _last_num_payload_received) / dt;

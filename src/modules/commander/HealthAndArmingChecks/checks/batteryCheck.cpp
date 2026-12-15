@@ -364,11 +364,11 @@ void BatteryChecks::rtlEstimateCheck(const Context &context, Report &reporter, f
 	const float hysteresis_factor = reporter.failsafeFlags().battery_low_remaining_time ? 1.1f : 1.0f;
 
 	reporter.failsafeFlags().battery_low_remaining_time = _rtl_time_estimate_sub.copy(&rtl_time_estimate)
-			&& (hrt_absolute_time() - rtl_time_estimate.timestamp) < 3_s
+			&& (hrt_absolute_time() < rtl_time_estimate.timestamp + 3_s)
 			&& rtl_time_estimate.valid
 			&& context.isArmed()
 			&& PX4_ISFINITE(worst_battery_time_s)
-			&& rtl_time_estimate.safe_time_estimate * hysteresis_factor >= worst_battery_time_s;
+			&& rtl_time_estimate.min_safe_time_estimate * hysteresis_factor >= worst_battery_time_s;
 
 
 	// Every COM_LOW_BAT_ACT option at least warns on low remaining flight time (distance-aware return options return)

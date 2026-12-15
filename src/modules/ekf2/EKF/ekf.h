@@ -137,20 +137,15 @@ public:
 #endif // CONFIG_EKF2_RANGE_FINDER
 
 #if defined(CONFIG_EKF2_OPTICAL_FLOW)
-	const auto &aid_src_optical_flow() const { return _aid_src_optical_flow; }
+	const auto &aid_src_optical_flow(uint8_t slot = 0) const { return _flow_aiding.source(slot)._aid_src; }
 
-	const Vector2f &getFlowVelBody() const { return _flow_vel_body; }
-	Vector2f getFlowVelNE() const { return Vector2f(_R_to_earth * Vector3f(getFlowVelBody()(0), getFlowVelBody()(1), 0.f)); }
+	const Vector2f &getFlowVelBody(uint8_t slot = 0) const { return _flow_aiding.source(slot)._vel_body; }
+	Vector2f getFlowVelNE(uint8_t slot = 0) const { return Vector2f(_R_to_earth * Vector3f(getFlowVelBody(slot)(0), getFlowVelBody(slot)(1), 0.f)); }
 
-	const Vector2f &getFilteredFlowVelBody() const { return _flow_vel_body_lpf.getState(); }
-	Vector2f getFilteredFlowVelNE() const { return Vector2f(_R_to_earth * Vector3f(getFilteredFlowVelBody()(0), getFilteredFlowVelBody()(1), 0.f)); }
+	const Vector2f &getFilteredFlowVelBody(uint8_t slot = 0) const { return _flow_aiding.source(slot)._vel_body_lpf.getState(); }
+	Vector2f getFilteredFlowVelNE(uint8_t slot = 0) const { return Vector2f(_R_to_earth * Vector3f(getFilteredFlowVelBody(slot)(0), getFilteredFlowVelBody(slot)(1), 0.f)); }
 
-	const Vector2f &getFlowCompensated() const { return _flow_rate_compensated; }
-	const Vector2f &getFlowUncompensated() const { return _flow_sample_delayed.flow_rate; }
-
-	const Vector3f getFlowGyro() const { return _flow_sample_delayed.gyro_rate; }
-	const Vector3f &getFlowGyroBias() const { return _flow_gyro_bias; }
-	const Vector3f &getFlowRefBodyRate() const { return _ref_body_rate; }
+	uint8_t getPrimaryFlowSlot() const { return _flow_aiding.primarySlot(); }
 #endif // CONFIG_EKF2_OPTICAL_FLOW
 
 #if defined(CONFIG_EKF2_AUX_GLOBAL_POSITION) && defined(MODULE_NAME)
@@ -181,8 +176,9 @@ public:
 	* @param wind_direction The azimuth (from true north) to where the wind is heading in radians
 	* @param wind_speed_accuracy The 1 sigma accuracy of the wind speed estimate in m/s
 	* @param wind_direction_accuracy The 1 sigma accuracy of the wind direction estimate in radians
+	* @return true if the reset was performed, false if rejected (e.g. vehicle in air)
 	*/
-	void resetWindToExternalObservation(float wind_speed, float wind_direction, float wind_speed_accuracy,
+	bool resetWindToExternalObservation(float wind_speed, float wind_direction, float wind_speed_accuracy,
 					    float wind_direction_accuracy);
 #endif // CONFIG_EKF2_WIND
 
@@ -270,7 +266,7 @@ public:
 		const bool is_using_mag = (_control_status.flags.mag_3D || _control_status.flags.mag_hdg);
 		const bool is_mag_alignment_in_flight_complete = is_using_mag
 				&& _control_status.flags.mag_aligned_in_flight
-				&& ((_time_delayed_us - _flt_mag_align_start_time) > (uint64_t)1e6);
+				&& (_time_delayed_us > _flt_mag_align_start_time + (uint64_t)1e6);
 		return _control_status.flags.yaw_align
 		       && (is_mag_alignment_in_flight_complete || !is_using_mag);
 #else
@@ -284,10 +280,22 @@ public:
 	void fuseDirectStateMeasurement(const float innov, const float innov_var, const float R, const int state_index,
 					bool constrain_variances = true);
 
+	// Sequential update of one scalar of a vector observation: P is updated now, the state correction is
+	// added to state_correction. innov is the a priori innovation, corrected here for state_correction.
+	// Call applyStateCorrection() once after the last scalar.
+	void accumulateDirectStateMeasurement(const float innov, const float innov_var, const float R, const int state_index,
+					      VectorState &state_correction, bool constrain_variances = true);
+
 	// Kalman gain P * H / innov_var for a scalar observation with Jacobian H
 	VectorState computeKalmanGain(const VectorState &H, const float innov_var) const;
 
 	bool measurementUpdate(VectorState &K, const VectorState &H, const float R, const float innovation);
+
+	// see accumulateDirectStateMeasurement()
+	bool accumulateMeasurementUpdate(VectorState &K, const VectorState &H, const float R, const float innovation,
+					 VectorState &state_correction);
+
+	void applyStateCorrection(const VectorState &correction);
 
 	// gyro bias
 	const Vector3f &getGyroBias() const { return _state.gyro_bias; } // get the gyroscope bias in rad/s
@@ -312,6 +320,7 @@ public:
 	const Vector3f &getMagBias() const { return _state.mag_B; }
 	Vector3f getMagBiasVariance() const { return getStateVariance<State::mag_B>(); } // get the mag bias variance in Gauss
 	float getMagBiasLimit() const { return 0.5f; } // 0.5 Gauss
+	bool isMagBiasObservable() const { return _mag_bias_observable; }
 #endif // CONFIG_EKF2_MAGNETOMETER
 
 	bool accel_bias_inhibited() const { return _accel_bias_inhibit[0] || _accel_bias_inhibit[1] || _accel_bias_inhibit[2]; }
@@ -474,6 +483,9 @@ public:
 
 	friend class AuxGlobalPosition;
 	friend class AgpSource;
+	friend class EkfFlowFusionOrderTest;
+	friend class OpticalFlowAiding;
+	friend class OpticalFlowSource;
 
 private:
 
@@ -538,7 +550,6 @@ private:
 	uint64_t _time_last_hor_vel_fuse{0};	///< time the last fusion of horizontal velocity measurements was performed (uSec)
 	uint64_t _time_last_ver_vel_fuse{0};	///< time the last fusion of verticalvelocity measurements was performed (uSec)
 	uint64_t _time_last_heading_fuse{0};
-	uint64_t _time_heading_fusion_start{0};	///< start of the current uninterrupted period of heading observation fusion, while yaw was set manually (uSec)
 	uint64_t _time_last_terrain_fuse{0};
 
 	LatLonAlt _last_known_gpos{};
@@ -575,22 +586,6 @@ private:
 	estimator_aid_source1d_s _aid_src_rng_hgt {};
 #endif // CONFIG_EKF2_RANGE_FINDER
 
-#if defined(CONFIG_EKF2_OPTICAL_FLOW)
-	estimator_aid_source2d_s _aid_src_optical_flow {};
-
-	// optical flow processing
-	Vector3f _flow_gyro_bias{};	///< bias errors in optical flow sensor rate gyro outputs (rad/sec)
-	Vector3f _ref_body_rate{};
-
-	Vector2f _flow_vel_body{};                      ///< velocity from corrected flow measurement (body frame)(m/s)
-	AlphaFilter<Vector2f> _flow_vel_body_lpf{_kSensorLpfTimeConstant}; ///< filtered velocity from corrected flow measurement (body frame)(m/s)
-	uint32_t _flow_counter{0};                      ///< number of flow samples read for initialization
-
-	Vector2f _flow_rate_compensated{}; ///< measured angular rate of the image about the X and Y body axes after removal of body rotation (rad/s), RH rotation is positive
-	AlphaFilter<Vector2f> _flow_rate_compensated_lpf{_kSensorLpfTimeConstant};
-	uint64_t _flow_lpf_time_last_us{0};
-#endif // CONFIG_EKF2_OPTICAL_FLOW
-
 #if defined(CONFIG_EKF2_AIRSPEED)
 	estimator_aid_source1d_s _aid_src_airspeed {};
 #endif // CONFIG_EKF2_AIRSPEED
@@ -614,9 +609,6 @@ private:
 
 #if defined(CONFIG_EKF2_GNSS)
 	bool _gps_data_ready {false};	///< true when new GPS data has fallen behind the fusion time horizon and is available to be fused
-
-	// height sensor status
-	bool _gps_intermittent{true};           ///< true if data into the buffer is intermittent
 
 	uint64_t _time_last_gnss_sample_accepted_us{0}; ///< last delayed-horizon time a GNSS sample was usable and within the velocity limit (us)
 	bool _gnss_usable{false};                   ///< the latest GNSS sample at the fusion time horizon was usable
@@ -683,6 +675,9 @@ private:
 	// Variables used to control activation of post takeoff functionality
 	uint64_t _flt_mag_align_start_time{0};	///< time that inflight magnetic field alignment started (uSec)
 	uint64_t _time_last_mag_check_failing{0};
+
+	float _mag_bias_reset_heading{0.f};	///< heading at the last mag bias reset, moved along with heading resets (rad)
+	bool _mag_bias_observable{false};	///< true when the vehicle has yawed enough since the last mag bias reset
 #endif // CONFIG_EKF2_MAGNETOMETER
 
 	// variables used to inhibit accel bias learning
@@ -729,7 +724,7 @@ private:
 
 #if defined(CONFIG_EKF2_MAGNETOMETER)
 	// ekf sequential fusion of magnetometer measurements
-	bool fuseMag(const Vector3f &mag, const float R_MAG, VectorState &H, estimator_aid_source3d_s &aid_src,
+	bool fuseMag(const float R_MAG, VectorState &H, estimator_aid_source3d_s &aid_src,
 		     bool update_all_states = false, bool update_tilt = false);
 
 	// fuse magnetometer declination measurement
@@ -800,6 +795,8 @@ private:
 	bool isHeightResetRequired() const;
 
 	void resetAltitudeTo(float new_altitude, float new_vert_pos_var = NAN);
+	// resetAltitudeTo without the reset report, for when the origin moves with the altitude
+	void moveAltitudeTo(float new_altitude, float new_vert_pos_var = NAN);
 	void updateVerticalPositionResetStatus(const float delta_z);
 
 	void resetVerticalVelocityToZero();
@@ -820,6 +817,7 @@ private:
 
 #if defined(CONFIG_EKF2_TERRAIN)
 	void initTerrain();
+	void resetTerrainTo(float new_terrain, float var);
 	float getTerrainVPos() const { return isTerrainEstimateValid() ? _state.terrain : _last_on_ground_posD; }
 	void controlTerrainFakeFusion();
 
@@ -833,10 +831,6 @@ private:
 	float getRngVar() const;
 # endif // CONFIG_EKF2_RANGE_FINDER
 
-# if defined(CONFIG_EKF2_OPTICAL_FLOW)
-	void resetTerrainToFlow();
-# endif // CONFIG_EKF2_OPTICAL_FLOW
-
 #endif // CONFIG_EKF2_TERRAIN
 
 #if defined(CONFIG_EKF2_RANGE_FINDER)
@@ -848,27 +842,12 @@ private:
 #endif // CONFIG_EKF2_RANGE_FINDER
 
 #if defined(CONFIG_EKF2_OPTICAL_FLOW)
-	// control fusion of optical flow observations
-	void controlOpticalFlowFusion(const imuSample &imu_delayed);
-	void resetFlowFusion(const flowSample &flow_sample);
-	void stopFlowFusion();
-
-	void updateOnGroundMotionForOpticalFlowChecks();
-	void resetOnGroundMotionForOpticalFlowChecks();
-
-	// calculate the measurement variance for the optical flow sensor (rad/sec)^2
-	float calcOptFlowMeasVar(const flowSample &flow_sample) const;
-
-	// calculate optical flow body angular rate compensation
-	void calcOptFlowBodyRateComp(const flowSample &flow_sample);
-
-	float predictFlowHagl() const;
-	float predictFlowRange() const;
-	Vector2f predictFlow(const Vector3f &flow_gyro) const;
+	float predictFlowHagl(const Vector3f &sensor_pos_body) const;
+	float predictFlowRange(const Vector3f &sensor_pos_body) const;
+	Vector2f predictFlow(const Vector3f &sensor_pos_body, const Vector3f &flow_gyro) const;
 
 	// fuse optical flow line of sight rate measurements
-	bool fuseOptFlow(VectorState &H, bool update_terrain);
-
+	bool fuseOptFlow(estimator_aid_source2d_s &aid_src, VectorState &H, bool update_terrain);
 #endif // CONFIG_EKF2_OPTICAL_FLOW
 
 #if defined(CONFIG_EKF2_MAGNETOMETER)
@@ -895,8 +874,6 @@ private:
 
 	// Control the filter fusion modes
 	void controlFusionModes(const imuSample &imu_delayed);
-
-	void updateYawManualValidity();
 
 #if defined(CONFIG_EKF2_EXTERNAL_VISION)
 	// control fusion of external vision observations
@@ -926,7 +903,6 @@ private:
 	void stopEvHgtFusion();
 	void stopEvVelFusion();
 	void stopEvYawFusion();
-	bool fuseEvVelocity(estimator_aid_source3d_s &aid_src, const extVisionSample &ev_sample);
 	void fuseBodyVelocity(estimator_aid_source1d_s &aid_src, float &innov_var, VectorState &H)
 	{
 		VectorState Kfusion = computeKalmanGain(H, innov_var);
@@ -1003,9 +979,9 @@ private:
 
 	void resetMagHeading(const Vector3f &mag);
 	void resetMagStates(const Vector3f &mag, bool reset_heading = true);
-	bool haglYawResetReq();
 
 	void checkMagHeadingConsistency(const magSample &mag_sample);
+	void updateMagBiasObservability();
 
 	bool checkMagField(const Vector3f &mag);
 	static bool isMeasuredMatchingExpected(float measured, float expected, float gate);

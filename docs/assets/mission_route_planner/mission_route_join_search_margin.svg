@@ -1,0 +1,84 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="820" height="420" viewBox="0 0 820 420" font-family="Roboto, Helvetica, Arial, sans-serif">
+<title>Which legs MIS_MC_SEG_DIST keeps for the rejoin</title>
+<defs>
+<marker id="arrow-route" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#9aa0a6"/></marker>
+</defs>
+<rect x="0.5" y="0.5" width="819" height="419" rx="8" fill="#ffffff" stroke="#dadce0"/>
+<line x1="410.0" y1="20" x2="410.0" y2="365" stroke="#e8eaed" stroke-width="1.5"/>
+<g transform="translate(0,0)">
+<text x="20.0" y="34.0" font-size="16" fill="#202124" font-weight="bold" text-anchor="start">MIS_MC_SEG_DIST = 30 m</text>
+<circle cx="167.0" cy="282.0" r="99.0" fill="#f29900" fill-opacity="0.08" stroke="#f29900" stroke-width="1.8" stroke-dasharray="6 5"/>
+<line x1="90.0" y1="105.0" x2="90.0" y2="305.0" stroke="#9aa0a6" stroke-width="2.5" stroke-linecap="round" />
+<line x1="90.0" y1="203.0" x2="90.0" y2="205.0" stroke="#9aa0a6" stroke-width="2.5" stroke-linecap="round" marker-end="url(#arrow-route)"/>
+<line x1="100.0" y1="315.0" x2="289.0" y2="315.0" stroke="#9aa0a6" stroke-width="2.5" stroke-linecap="round" />
+<line x1="192.5" y1="315.0" x2="194.5" y2="315.0" stroke="#9aa0a6" stroke-width="2.5" stroke-linecap="round" marker-end="url(#arrow-route)"/>
+<line x1="299.0" y1="305.0" x2="299.0" y2="105.0" stroke="#9aa0a6" stroke-width="2.5" stroke-linecap="round" />
+<line x1="299.0" y1="207.0" x2="299.0" y2="205.0" stroke="#9aa0a6" stroke-width="2.5" stroke-linecap="round" marker-end="url(#arrow-route)"/>
+<line x1="289.0" y1="95.0" x2="133.0" y2="95.0" stroke="#9aa0a6" stroke-width="2.5" stroke-linecap="round" />
+<line x1="213.0" y1="95.0" x2="211.0" y2="95.0" stroke="#9aa0a6" stroke-width="2.5" stroke-linecap="round" marker-end="url(#arrow-route)"/>
+<line x1="167.0" y1="282.0" x2="90.0" y2="282.0" stroke="#1e8e3e" stroke-width="2.5" stroke-linecap="round" />
+<circle cx="90.0" cy="282.0" r="5" fill="#1e8e3e" stroke="#ffffff" stroke-width="1.5"/>
+<text x="128.5" y="274.0" font-size="12" fill="#202124" font-weight="bold" text-anchor="middle">35 m</text>
+<line x1="167.0" y1="282.0" x2="167.0" y2="315.0" stroke="#1e8e3e" stroke-width="2.5" stroke-linecap="round" />
+<circle cx="167.0" cy="315.0" r="5" fill="#1e8e3e" stroke="#ffffff" stroke-width="1.5"/>
+<text x="175.0" y="303.0" font-size="12" fill="#202124" font-weight="bold" text-anchor="start">15 m</text>
+<line x1="167.0" y1="282.0" x2="299.0" y2="282.0" stroke="#d93025" stroke-width="2" stroke-linecap="round" stroke-dasharray="5 4"/>
+<line x1="293.5" y1="276.5" x2="304.5" y2="287.5" stroke="#d93025" stroke-width="2.2" stroke-linecap="round" /><line x1="293.5" y1="287.5" x2="304.5" y2="276.5" stroke="#d93025" stroke-width="2.2" stroke-linecap="round" />
+<text x="233.0" y="274.0" font-size="12" fill="#202124" font-weight="bold" text-anchor="middle">60 m</text>
+<line x1="167.0" y1="282.0" x2="167.0" y2="95.0" stroke="#d93025" stroke-width="2" stroke-linecap="round" stroke-dasharray="5 4"/>
+<line x1="161.5" y1="89.5" x2="172.5" y2="100.5" stroke="#d93025" stroke-width="2.2" stroke-linecap="round" /><line x1="161.5" y1="100.5" x2="172.5" y2="89.5" stroke="#d93025" stroke-width="2.2" stroke-linecap="round" />
+<text x="175.0" y="193.0" font-size="12" fill="#202124" font-weight="bold" text-anchor="start">85 m</text>
+<circle cx="90.0" cy="95.0" r="10" fill="#ffffff" stroke="#5f6368" stroke-width="2"/><text x="90.0" y="99.5" font-size="12" fill="#202124" font-weight="bold" text-anchor="middle">1</text>
+<circle cx="90.0" cy="315.0" r="10" fill="#ffffff" stroke="#5f6368" stroke-width="2"/><text x="90.0" y="319.5" font-size="12" fill="#202124" font-weight="bold" text-anchor="middle">2</text>
+<circle cx="299.0" cy="315.0" r="10" fill="#ffffff" stroke="#5f6368" stroke-width="2"/><text x="299.0" y="319.5" font-size="12" fill="#202124" font-weight="bold" text-anchor="middle">3</text>
+<circle cx="299.0" cy="95.0" r="10" fill="#ffffff" stroke="#5f6368" stroke-width="2"/><text x="299.0" y="99.5" font-size="12" fill="#202124" font-weight="bold" text-anchor="middle">4</text>
+<circle cx="123.0" cy="95.0" r="10" fill="#ffffff" stroke="#5f6368" stroke-width="2"/><text x="123.0" y="99.5" font-size="12" fill="#202124" font-weight="bold" text-anchor="middle">5</text>
+<circle cx="167.0" cy="282.0" r="8" fill="#d93025" stroke="#ffffff" stroke-width="2"/>
+<text x="157.0" y="302.0" font-size="13" fill="#d93025" font-weight="bold" text-anchor="end">V</text>
+<text x="167.0" y="348.0" font-size="13" fill="#b06000" font-weight="bold" text-anchor="middle">15 + 30 = 45 m</text>
+</g>
+<g transform="translate(410.0,0)">
+<text x="20.0" y="34.0" font-size="16" fill="#202124" font-weight="bold" text-anchor="start">MIS_MC_SEG_DIST = 10 m</text>
+<circle cx="167.0" cy="282.0" r="55.0" fill="#f29900" fill-opacity="0.08" stroke="#f29900" stroke-width="1.8" stroke-dasharray="6 5"/>
+<line x1="90.0" y1="105.0" x2="90.0" y2="305.0" stroke="#9aa0a6" stroke-width="2.5" stroke-linecap="round" />
+<line x1="90.0" y1="203.0" x2="90.0" y2="205.0" stroke="#9aa0a6" stroke-width="2.5" stroke-linecap="round" marker-end="url(#arrow-route)"/>
+<line x1="100.0" y1="315.0" x2="289.0" y2="315.0" stroke="#9aa0a6" stroke-width="2.5" stroke-linecap="round" />
+<line x1="192.5" y1="315.0" x2="194.5" y2="315.0" stroke="#9aa0a6" stroke-width="2.5" stroke-linecap="round" marker-end="url(#arrow-route)"/>
+<line x1="299.0" y1="305.0" x2="299.0" y2="105.0" stroke="#9aa0a6" stroke-width="2.5" stroke-linecap="round" />
+<line x1="299.0" y1="207.0" x2="299.0" y2="205.0" stroke="#9aa0a6" stroke-width="2.5" stroke-linecap="round" marker-end="url(#arrow-route)"/>
+<line x1="289.0" y1="95.0" x2="133.0" y2="95.0" stroke="#9aa0a6" stroke-width="2.5" stroke-linecap="round" />
+<line x1="213.0" y1="95.0" x2="211.0" y2="95.0" stroke="#9aa0a6" stroke-width="2.5" stroke-linecap="round" marker-end="url(#arrow-route)"/>
+<line x1="167.0" y1="282.0" x2="90.0" y2="282.0" stroke="#d93025" stroke-width="2" stroke-linecap="round" stroke-dasharray="5 4"/>
+<line x1="84.5" y1="276.5" x2="95.5" y2="287.5" stroke="#d93025" stroke-width="2.2" stroke-linecap="round" /><line x1="84.5" y1="287.5" x2="95.5" y2="276.5" stroke="#d93025" stroke-width="2.2" stroke-linecap="round" />
+<text x="128.5" y="274.0" font-size="12" fill="#202124" font-weight="bold" text-anchor="middle">35 m</text>
+<line x1="167.0" y1="282.0" x2="167.0" y2="315.0" stroke="#1e8e3e" stroke-width="2.5" stroke-linecap="round" />
+<circle cx="167.0" cy="315.0" r="5" fill="#1e8e3e" stroke="#ffffff" stroke-width="1.5"/>
+<text x="175.0" y="303.0" font-size="12" fill="#202124" font-weight="bold" text-anchor="start">15 m</text>
+<line x1="167.0" y1="282.0" x2="299.0" y2="282.0" stroke="#d93025" stroke-width="2" stroke-linecap="round" stroke-dasharray="5 4"/>
+<line x1="293.5" y1="276.5" x2="304.5" y2="287.5" stroke="#d93025" stroke-width="2.2" stroke-linecap="round" /><line x1="293.5" y1="287.5" x2="304.5" y2="276.5" stroke="#d93025" stroke-width="2.2" stroke-linecap="round" />
+<text x="233.0" y="274.0" font-size="12" fill="#202124" font-weight="bold" text-anchor="middle">60 m</text>
+<line x1="167.0" y1="282.0" x2="167.0" y2="95.0" stroke="#d93025" stroke-width="2" stroke-linecap="round" stroke-dasharray="5 4"/>
+<line x1="161.5" y1="89.5" x2="172.5" y2="100.5" stroke="#d93025" stroke-width="2.2" stroke-linecap="round" /><line x1="161.5" y1="100.5" x2="172.5" y2="89.5" stroke="#d93025" stroke-width="2.2" stroke-linecap="round" />
+<text x="175.0" y="193.0" font-size="12" fill="#202124" font-weight="bold" text-anchor="start">85 m</text>
+<circle cx="90.0" cy="95.0" r="10" fill="#ffffff" stroke="#5f6368" stroke-width="2"/><text x="90.0" y="99.5" font-size="12" fill="#202124" font-weight="bold" text-anchor="middle">1</text>
+<circle cx="90.0" cy="315.0" r="10" fill="#ffffff" stroke="#5f6368" stroke-width="2"/><text x="90.0" y="319.5" font-size="12" fill="#202124" font-weight="bold" text-anchor="middle">2</text>
+<circle cx="299.0" cy="315.0" r="10" fill="#ffffff" stroke="#5f6368" stroke-width="2"/><text x="299.0" y="319.5" font-size="12" fill="#202124" font-weight="bold" text-anchor="middle">3</text>
+<circle cx="299.0" cy="95.0" r="10" fill="#ffffff" stroke="#5f6368" stroke-width="2"/><text x="299.0" y="99.5" font-size="12" fill="#202124" font-weight="bold" text-anchor="middle">4</text>
+<circle cx="123.0" cy="95.0" r="10" fill="#ffffff" stroke="#5f6368" stroke-width="2"/><text x="123.0" y="99.5" font-size="12" fill="#202124" font-weight="bold" text-anchor="middle">5</text>
+<circle cx="167.0" cy="282.0" r="8" fill="#d93025" stroke="#ffffff" stroke-width="2"/>
+<text x="157.0" y="302.0" font-size="13" fill="#d93025" font-weight="bold" text-anchor="end">V</text>
+<text x="167.0" y="348.0" font-size="13" fill="#b06000" font-weight="bold" text-anchor="middle">15 + 10 = 25 m</text>
+</g>
+<line x1="24.0" y1="392.0" x2="52.0" y2="392.0" stroke="#1e8e3e" stroke-width="2.5" stroke-linecap="round" />
+<circle cx="52.0" cy="392.0" r="5" fill="#1e8e3e" stroke="#ffffff" stroke-width="1.5"/>
+<text x="62.0" y="396.5" font-size="12" fill="#5f6368" font-weight="normal" text-anchor="start">kept</text>
+<line x1="118.0" y1="392.0" x2="146.0" y2="392.0" stroke="#d93025" stroke-width="2" stroke-linecap="round" stroke-dasharray="5 4"/>
+<line x1="141.5" y1="387.5" x2="150.5" y2="396.5" stroke="#d93025" stroke-width="2.2" stroke-linecap="round" /><line x1="141.5" y1="396.5" x2="150.5" y2="387.5" stroke="#d93025" stroke-width="2.2" stroke-linecap="round" />
+<text x="158.0" y="396.5" font-size="12" fill="#5f6368" font-weight="normal" text-anchor="start">dropped</text>
+<circle cx="245" cy="392" r="9" fill="#f29900" fill-opacity="0.08" stroke="#f29900" stroke-width="1.8" stroke-dasharray="4 3"/>
+<text x="260.0" y="396.5" font-size="12" fill="#5f6368" font-weight="normal" text-anchor="start">nearest leg + MIS_MC_SEG_DIST</text>
+<circle cx="480" cy="392" r="8" fill="#d93025" stroke="#ffffff" stroke-width="2"/>
+<text x="494.0" y="396.5" font-size="12" fill="#5f6368" font-weight="normal" text-anchor="start">V: vehicle</text>
+<line x1="580.0" y1="392.0" x2="608.0" y2="392.0" stroke="#9aa0a6" stroke-width="2.5" stroke-linecap="round" />
+<text x="616.0" y="396.5" font-size="12" fill="#5f6368" font-weight="normal" text-anchor="start">mission route</text>
+</svg>

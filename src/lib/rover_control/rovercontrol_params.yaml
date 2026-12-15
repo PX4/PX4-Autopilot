@@ -13,17 +13,6 @@ parameters:
       decimal: 3
 - group: Rover Rate Control
   definitions:
-    RO_YAW_STICK_DZ:
-      description:
-        short: Yaw stick deadzone
-        long: Percentage of stick input range that will be interpreted as zero around
-          the stick centered value.
-      type: float
-      default: 0.1
-      min: 0
-      max: 1
-      increment: 0.01
-      decimal: 2
     RO_YAW_EXPO:
       description:
         short: Yaw rate expo factor

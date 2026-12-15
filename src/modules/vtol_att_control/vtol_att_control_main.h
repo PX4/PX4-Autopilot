@@ -154,6 +154,8 @@ public:
 	float get_calibrated_airspeed() { return _calibrated_airspeed; }
 
 private:
+	friend class VtolPusherFailureTest; // exercises front transition commands after a pusher failure
+
 	void Run() override;
 	uORB::SubscriptionCallbackWorkItem _vehicle_torque_setpoint_virtual_fw_sub{this, ORB_ID(vehicle_torque_setpoint_virtual_fw)};
 	uORB::SubscriptionCallbackWorkItem _vehicle_torque_setpoint_virtual_mc_sub{this, ORB_ID(vehicle_torque_setpoint_virtual_mc)};
@@ -218,10 +220,6 @@ private:
 	hrt_abstime _time_last_airspeed_update{0};
 
 	float _air_density{atmosphere::kAirDensitySeaLevelStandardAtmos};	// [kg/m^3]
-
-#if !defined(ENABLE_LOCKSTEP_SCHEDULER)
-	hrt_abstime _last_run_timestamp {0};
-#endif // !ENABLE_LOCKSTEP_SCHEDULER
 
 	/* For multicopters it is usual to have a non-zero idle speed of the engines
 	 * for fixed wings we want to have an idle speed of zero since we do not want

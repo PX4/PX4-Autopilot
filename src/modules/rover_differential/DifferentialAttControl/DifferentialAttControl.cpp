@@ -48,8 +48,8 @@ void DifferentialAttControl::updateParams()
 {
 	ModuleParams::updateParams();
 
-	if (_param_ro_yaw_rate_limit.get() > FLT_EPSILON) {
-		_max_yaw_rate = _param_ro_yaw_rate_limit.get() * M_DEG_TO_RAD_F;
+	if (_param_ro_yaw_rate_lim.get() > FLT_EPSILON) {
+		_max_yaw_rate = _param_ro_yaw_rate_lim.get() * M_DEG_TO_RAD_F;
 	}
 
 	// Set up PID controller
@@ -104,7 +104,7 @@ bool DifferentialAttControl::runSanityChecks()
 {
 	bool ret = true;
 
-	if (_param_ro_yaw_rate_limit.get() < FLT_EPSILON) {
+	if (_param_ro_yaw_rate_lim.get() < FLT_EPSILON) {
 		ret = false;
 	}
 
@@ -115,4 +115,14 @@ bool DifferentialAttControl::runSanityChecks()
 	}
 
 	return ret;
+}
+
+void DifferentialAttControl::reset()
+{
+	_pid_yaw.resetIntegral();
+	_yaw_setpoint = NAN;
+
+	// Drop setpoints published while the controller was idle, they belong to an earlier mode
+	surface_vehicle_attitude_setpoint_s stale_attitude_setpoint{};
+	_surface_vehicle_attitude_setpoint_sub.update(&stale_attitude_setpoint);
 }

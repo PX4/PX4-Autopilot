@@ -235,7 +235,7 @@ void BlockLocalPositionEstimator::gpsCorrect()
 
 void BlockLocalPositionEstimator::gpsCheckTimeout()
 {
-	if (_timeStamp - _time_last_gps > GPS_TIMEOUT) {
+	if (_timeStamp > _time_last_gps + GPS_TIMEOUT) {
 		if (!(_sensorTimeout & SENSOR_GPS)) {
 			_sensorTimeout |= SENSOR_GPS;
 			_gpsStats.reset();

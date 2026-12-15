@@ -94,7 +94,7 @@ void SensorRangeFinder::updateValidity(uint64_t current_time_us)
 
 bool SensorRangeFinder::isQualityOk(uint64_t current_time_us) const
 {
-	return current_time_us - _time_bad_quality_us > _quality_hyst_us;
+	return current_time_us > _time_bad_quality_us + _quality_hyst_us;
 }
 
 void SensorRangeFinder::updateDtDataLpf(uint64_t current_time_us)
@@ -109,7 +109,7 @@ void SensorRangeFinder::updateDtDataLpf(uint64_t current_time_us)
 
 inline bool SensorRangeFinder::isSampleOutOfDate(uint64_t current_time_us) const
 {
-	return (current_time_us - _sample.time_us) > 2 * RNG_MAX_INTERVAL;
+	return current_time_us > _sample.time_us + 2 * RNG_MAX_INTERVAL;
 }
 
 inline bool SensorRangeFinder::isDataInRange() const
@@ -127,7 +127,7 @@ void SensorRangeFinder::updateStuckCheck()
 
 	// Check for "stuck" range finder measurements when range was not valid for certain period
 	// This handles a failure mode observed with some lidar sensors
-	if (((_sample.time_us - _time_last_valid_us) > (uint64_t)10e6)) {
+	if ((_sample.time_us > _time_last_valid_us + (uint64_t)10e6)) {
 
 		// require a variance of rangefinder values to check for "stuck" measurements
 		if (_stuck_max_val - _stuck_min_val > _stuck_threshold) {

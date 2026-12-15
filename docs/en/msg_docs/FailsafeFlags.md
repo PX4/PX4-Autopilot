@@ -29,7 +29,7 @@ The flag comments are used as label for the failsafe state machine simulation
 | <a id="fld_mode_req_wind_and_flight_time_compliance"></a>mode_req_wind_and_flight_time_compliance | `uint32` |              |            | if set, mode cannot be entered if wind or flight time limit exceeded                           |
 | <a id="fld_mode_req_prevent_arming"></a>mode_req_prevent_arming                                   | `uint32` |              |            | if set, cannot arm while in this mode                                                          |
 | <a id="fld_mode_req_manual_control"></a>mode_req_manual_control                                   | `uint32` |              |            |
-| <a id="fld_mode_req_other"></a>mode_req_other                                                     | `uint32` |              |            | other requirements, not covered above (for external modes)                                     |
+| <a id="fld_mode_req_other"></a>mode_req_other                                                     | `uint32` |              |            | other requirements, not covered above (external modes, Return without a route or rally point)  |
 | <a id="fld_mode_not_supported"></a>mode_not_supported                                             | `uint32` |              |            | if set, mode is not supported by the current vehicle architecture                              |
 | <a id="fld_angular_velocity_invalid"></a>angular_velocity_invalid                                 | `bool`   |              |            | Angular velocity invalid                                                                       |
 | <a id="fld_attitude_invalid"></a>attitude_invalid                                                 | `bool`   |              |            | Attitude invalid                                                                               |
@@ -53,7 +53,8 @@ The flag comments are used as label for the failsafe state machine simulation
 | <a id="fld_fd_motor_failure"></a>fd_motor_failure                                                 | `bool`   |              |            | Motor failure                                                                                  |
 | <a id="fld_fd_motor_stuck_failure"></a>fd_motor_stuck_failure                                     | `bool`   |              |            | Motor-stuck failure during spool-up                                                            |
 | <a id="fld_fd_alt_loss"></a>fd_alt_loss                                                           | `bool`   |              |            | Uncommanded altitude loss (rotary-wing, altitude-controlled flight)                            |
-| <a id="fld_geofence_breached"></a>geofence_breached                                               | `bool`   |              |            | Geofence breached (one or multiple)                                                            |
+| <a id="fld_gf_emer_breach"></a>gf_emer_breach                                                     | `bool`   |              |            | Emergency geofence breached (one or multiple)                                                  |
+| <a id="fld_gf_cont_breach"></a>gf_cont_breach                                                     | `bool`   |              |            | Contingency geofence breached (one or multiple)                                                |
 | <a id="fld_mission_failure"></a>mission_failure                                                   | `bool`   |              |            | Mission failure                                                                                |
 | <a id="fld_vtol_fixed_wing_system_failure"></a>vtol_fixed_wing_system_failure                     | `bool`   |              |            | vehicle in fixed-wing system failure failsafe mode (after quad-chute)                          |
 | <a id="fld_wind_limit_exceeded"></a>wind_limit_exceeded                                           | `bool`   |              |            | Wind limit exceeded                                                                            |
@@ -93,7 +94,7 @@ uint32 mode_req_home_position
 uint32 mode_req_wind_and_flight_time_compliance # if set, mode cannot be entered if wind or flight time limit exceeded
 uint32 mode_req_prevent_arming    # if set, cannot arm while in this mode
 uint32 mode_req_manual_control
-uint32 mode_req_other             # other requirements, not covered above (for external modes)
+uint32 mode_req_other             # other requirements, not covered above (external modes, Return without a route or rally point)
 uint32 mode_not_supported			# if set, mode is not supported by the current vehicle architecture
 
 # Mode requirements
@@ -127,7 +128,8 @@ bool fd_motor_stuck_failure           # Motor-stuck failure during spool-up
 bool fd_alt_loss                      # Uncommanded altitude loss (rotary-wing, altitude-controlled flight)
 
 # Other
-bool geofence_breached        	      # Geofence breached (one or multiple)
+bool gf_emer_breach                   # Emergency geofence breached (one or multiple)
+bool gf_cont_breach                   # Contingency geofence breached (one or multiple)
 bool mission_failure                  # Mission failure
 bool vtol_fixed_wing_system_failure   # vehicle in fixed-wing system failure failsafe mode (after quad-chute)
 bool wind_limit_exceeded              # Wind limit exceeded

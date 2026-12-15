@@ -47,7 +47,16 @@ public:
 	void checkAndReport(const Context &context, Report &reporter) override;
 
 private:
+#if CONFIG_NAVIGATOR_FULL_MISSION_CACHE_SIZE > 0
+	/** RTL_TYPE 7 on a multicopter: Return needs a recent route, and so does arming with COM_ARM_RTL_REQ. */
+	void checkRouteReturn(const Context &context, Report &reporter);
+#endif // CONFIG_NAVIGATOR_FULL_MISSION_CACHE_SIZE
+
 	uORB::Subscription _rtl_status_sub{ORB_ID(rtl_status)};
 
 	const param_t _param_rtl_type_handle;
+
+	DEFINE_PARAMETERS_CUSTOM_PARENT(HealthAndArmingCheckBase,
+					(ParamBool<px4::params::COM_ARM_RTL_REQ>) _param_com_arm_rtl_req
+				       )
 };

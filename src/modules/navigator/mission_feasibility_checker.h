@@ -94,14 +94,7 @@ private:
 	void logDatamanReadFailure(const size_t mission_item, const uint8_t dataman_id);
 
 public:
-	MissionFeasibilityChecker(Navigator *navigator, DatamanClient &dataman_client) :
-		ModuleParams(nullptr),
-		_navigator(navigator),
-		_dataman_client(dataman_client),
-		_feasibility_checker()
-	{
-
-	}
+	MissionFeasibilityChecker(Navigator *navigator, DatamanClient &dataman_client);
 	~MissionFeasibilityChecker() = default;
 
 	MissionFeasibilityChecker(const MissionFeasibilityChecker &) = delete;

@@ -48,12 +48,12 @@ void AckermannActControl::updateParams()
 {
 	ModuleParams::updateParams();
 
-	if (_param_ra_str_rate_limit.get() > FLT_EPSILON && _param_ra_max_str_ang.get() > FLT_EPSILON) {
-		_servo_setpoint.setSlewRate((M_DEG_TO_RAD_F * _param_ra_str_rate_limit.get()) / _param_ra_max_str_ang.get());
+	if (_param_ra_str_rate_lim.get() > FLT_EPSILON && _param_ra_max_str_ang.get() > FLT_EPSILON) {
+		_servo_setpoint.setSlewRate((M_DEG_TO_RAD_F * _param_ra_str_rate_lim.get()) / _param_ra_max_str_ang.get());
 	}
 
-	if (_param_ro_accel_limit.get() > FLT_EPSILON && _param_ro_max_thr_speed.get() > FLT_EPSILON) {
-		_motor_setpoint.setSlewRate(_param_ro_accel_limit.get() / _param_ro_max_thr_speed.get());
+	if (_param_ro_accel_lim.get() > FLT_EPSILON && _param_ro_max_thr_speed.get() > FLT_EPSILON) {
+		_motor_setpoint.setSlewRate(_param_ro_accel_lim.get() / _param_ro_max_thr_speed.get());
 	}
 }
 
@@ -70,31 +70,37 @@ void AckermannActControl::updateActControl()
 		_throttle_setpoint = surface_vehicle_thrust_setpoint.x;
 	}
 
-	if (PX4_ISFINITE(_throttle_setpoint)) {
-		actuator_motors_s actuator_motors_sub{};
-		_actuator_motors_sub.copy(&actuator_motors_sub);
-		actuator_motors_s actuator_motors{};
-		actuator_motors.reversible_flags = _param_r_rev.get();
-		actuator_motors.control[0] = RoverControl::throttleControl(_motor_setpoint,
-					     _throttle_setpoint, actuator_motors_sub.control[0], _param_ro_accel_limit.get(),
-					     _param_ro_decel_limit.get(), _param_ro_max_thr_speed.get(), dt);
-		actuator_motors.timestamp = _timestamp;
-		_actuator_motors_pub.publish(actuator_motors);
-
-	}
-
-	// Servo control
 	if (_surface_vehicle_steering_setpoint_sub.updated()) {
 		surface_vehicle_steering_setpoint_s surface_vehicle_steering_setpoint{};
 		_surface_vehicle_steering_setpoint_sub.copy(&surface_vehicle_steering_setpoint);
 		_steering_setpoint = surface_vehicle_steering_setpoint.normalized_steering_setpoint;
 	}
 
-	if (PX4_ISFINITE(_steering_setpoint)) {
+	// Stop until the active mode publishes the first setpoints, e.g. right after an external mode started
+	if (!PX4_ISFINITE(_throttle_setpoint) || !PX4_ISFINITE(_steering_setpoint)) {
+		stopVehicle();
+		return;
+	}
+
+	{
+		actuator_motors_s actuator_motors_sub{};
+		_actuator_motors_sub.copy(&actuator_motors_sub);
+		actuator_motors_s actuator_motors{};
+		actuator_motors.reversible_flags = _param_ca_r_rev.get();
+		actuator_motors.control[0] = RoverControl::throttleControl(_motor_setpoint,
+					     _throttle_setpoint, actuator_motors_sub.control[0], _param_ro_accel_lim.get(),
+					     _param_ro_decel_lim.get(), _param_ro_max_thr_speed.get(), dt);
+		actuator_motors.timestamp = _timestamp;
+		_actuator_motors_pub.publish(actuator_motors);
+
+	}
+
+	// Servo control
+	{
 		actuator_servos_s actuator_servos_sub{};
 		_actuator_servos_sub.copy(&actuator_servos_sub);
 
-		if (_param_ra_str_rate_limit.get() > FLT_EPSILON
+		if (_param_ra_str_rate_lim.get() > FLT_EPSILON
 		    && _param_ra_max_str_ang.get() > FLT_EPSILON) { // Apply slew rate if configured
 			if (fabsf(_servo_setpoint.getState() - actuator_servos_sub.control[0]) > fabsf(
 				    _steering_setpoint -
@@ -119,7 +125,7 @@ void AckermannActControl::stopVehicle()
 {
 	_timestamp = hrt_absolute_time();
 	actuator_motors_s actuator_motors{};
-	actuator_motors.reversible_flags = _param_r_rev.get();
+	actuator_motors.reversible_flags = _param_ca_r_rev.get();
 	actuator_motors.control[0] = 0.f;
 	actuator_motors.timestamp = _timestamp;
 	_actuator_motors_pub.publish(actuator_motors);
@@ -127,4 +133,16 @@ void AckermannActControl::stopVehicle()
 	actuator_servos.control[0] = 0.f;
 	actuator_servos.timestamp = _timestamp;
 	_actuator_servos_pub.publish(actuator_servos);
+}
+
+void AckermannActControl::reset()
+{
+	_throttle_setpoint = NAN;
+	_steering_setpoint = NAN;
+
+	// Drop setpoints published while the controller was idle, they belong to an earlier mode
+	surface_vehicle_thrust_setpoint_s stale_thrust_setpoint{};
+	_surface_vehicle_thrust_setpoint_sub.update(&stale_thrust_setpoint);
+	surface_vehicle_steering_setpoint_s stale_steering_setpoint{};
+	_surface_vehicle_steering_setpoint_sub.update(&stale_steering_setpoint);
 }

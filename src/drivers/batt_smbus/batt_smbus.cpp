@@ -658,24 +658,42 @@ extern "C" __EXPORT int batt_smbus_main(int argc, char *argv[])
 	}
 	if (!strcmp(verb, "write_flash")) {
 		cli.custom1 = 6;
-		if (argc >= 3) {
-			uint16_t address = atoi(argv[1]);
-			unsigned length = atoi(argv[2]);
-			uint8_t tx_buf[33];
-			cli.custom_data = &tx_buf;
 
-			if (length > 32) {
-				PX4_WARN("Data length out of range: Max 32 bytes");
+		// Locate the verb in argv because px4_getopt reorders options ahead of positional arguments.
+		int verb_idx = 1;
+
+		while (verb_idx < argc && argv[verb_idx] != verb) {
+			verb_idx++;
+		}
+
+		const int remaining_argc = argc - verb_idx;
+		char **remaining_argv = &argv[verb_idx];
+
+		if (remaining_argc >= 3) {
+			uint16_t address = atoi(remaining_argv[1]);
+			int length = atoi(remaining_argv[2]);
+
+			if (length <= 0 || length > MAC_DATA_BUFFER_SIZE) {
+				PX4_WARN("Data length out of range: 1..%d bytes", MAC_DATA_BUFFER_SIZE);
 				return 1;
 			}
 
-			tx_buf[0] = length;
-			// Data needs to be fed in 1 byte (0x01) at a time.
-			for (unsigned i = 0; i < length; i++) {
-				if ((unsigned)argc <= 3 + i) {
-					tx_buf[i+1] = atoi(argv[3 + i]);
-				}
+			if (remaining_argc < 3 + length) {
+				PX4_ERR("Not enough data bytes: expected %d, got %d", length, remaining_argc - 3);
+				ThisDriver::print_usage();
+				return -1;
 			}
+
+			uint8_t tx_buf[MAC_DATA_BUFFER_SIZE + 1] {};
+			cli.custom_data = tx_buf;
+
+			tx_buf[0] = (uint8_t)length;
+
+			// Data needs to be fed in 1 byte (0x01) at a time.
+			for (int i = 0; i < length; i++) {
+				tx_buf[i + 1] = (uint8_t)atoi(remaining_argv[3 + i]);
+			}
+
 			cli.custom2 = address;
 			return ThisDriver::module_custom_method(cli, iterator);
 		}

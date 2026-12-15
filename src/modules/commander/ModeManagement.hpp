@@ -46,6 +46,7 @@
 #include <uORB/topics/vehicle_control_mode.h>
 #include <uORB/topics/config_overrides.h>
 #include <uORB/topics/failsafe_flags.h>
+#include <uORB/topics/mode_completed.h>
 
 #include <lib/modes/ui.hpp>
 #include "UserModeIntention.hpp"
@@ -90,17 +91,21 @@ public:
 
 		Mode() = default;
 
-		static constexpr uint8_t REPLACES_NAV_STATE_NONE = 0xff;
+		static constexpr uint8_t NAV_STATE_NONE = 0xff;
 
 		char name[sizeof(register_ext_component_request_s::name)] {};
 		bool valid{false};
-		uint8_t replaces_nav_state{REPLACES_NAV_STATE_NONE};
+		uint8_t replaces_nav_state{NAV_STATE_NONE};
 		bool unresponsive_reported{false};
+		bool setpoint_timeout_reported{false};
+		bool was_unavailable{false};
+		uint8_t fallback_nav_state{NAV_STATE_NONE};
 		int arming_check_registration_id{-1};
 		int mode_executor_registration_id{-1};
 		bool request_offboard_setpoints{false};
 		config_overrides_s overrides{};
 		mode_util::SetpointType current_setpoint_type{kDefaultSetpointType};
+		uint16_t setpoint_timeout_ms{0}; ///< from the applied SetpointConfig, 0 = disabled
 	};
 
 	Modes();
@@ -133,10 +138,12 @@ public:
 		bool change_user_intended_nav_state{false};
 		uint8_t user_intended_nav_state{};
 		bool control_setpoint_update{false};
+		bool setpoint_timeout_changed{false};
+		bool allow_change_while_armed{false};
 	};
 
-	void update(uint8_t vehicle_type, bool is_vtol, bool armed, uint8_t user_intended_nav_state,
-		    UpdateRequest &update_request);
+	void update(uint8_t vehicle_type, bool is_vtol, bool armed, bool landed, uint8_t user_intended_nav_state,
+		    uint8_t nav_state, hrt_abstime now, UpdateRequest &update_request);
 	void setFailsafeState(bool failsafe_action_active)
 	{
 		_failsafe_action_active = failsafe_action_active;
@@ -172,10 +179,46 @@ public:
 	void updateActiveConfigOverrides(uint8_t nav_state, config_overrides_s &overrides_in_out);
 
 private:
+	/**
+	 * Subscription that only tracks whether new samples got published, without copying them
+	 */
+	class SetpointSubscription : public uORB::Subscription
+	{
+	public:
+		/**
+		 * Change the topic. Only samples published after this call count as updates.
+		 */
+		void setTopic(ORB_ID id)
+		{
+			unsubscribe();
+			_orb_id = id;
+			consumeUpdates();
+		}
+
+		/**
+		 * @return true if a sample got published since the last call
+		 */
+		bool consumeUpdates()
+		{
+			if (!subscribe()) {
+				return false;
+			}
+
+			const unsigned num_updates = uORB::Manager::updates_available(_node, _last_generation);
+			_last_generation += num_updates;
+			return num_updates > 0;
+		}
+	};
+
+	static constexpr uint8_t NAV_STATE_NONE = 0xff;
+
 	bool checkConfigControlSetpointUpdates(uint8_t vehicle_type, bool is_vtol);
+	void checkSetpointTimeout(bool armed, bool landed, uint8_t user_intended_nav_state, uint8_t nav_state,
+				  hrt_abstime now, UpdateRequest &update_request);
 	void checkNewRegistrations(UpdateRequest &update_request);
-	void checkUnregistrations(uint8_t user_intended_nav_state, UpdateRequest &update_request);
+	void checkUnregistrations(bool armed, uint8_t user_intended_nav_state, UpdateRequest &update_request);
 	void checkConfigOverrides();
+	void checkFallbackAndHandover(uint8_t user_intended_nav_state, UpdateRequest &update_request);
 
 	void removeModeExecutor(int mode_executor_id);
 	bool resendIfCachedRequest(const register_ext_component_request_s &request);
@@ -184,6 +227,7 @@ private:
 	uORB::Publication<setpoint_config_reply_s> _setpoint_config_reply_pub{ORB_ID(setpoint_config_reply)};
 	uORB::Subscription _register_ext_component_request_sub{ORB_ID(register_ext_component_request)};
 	uORB::Subscription _unregister_ext_component_sub{ORB_ID(unregister_ext_component)};
+	uORB::Subscription _mode_completed_sub{ORB_ID(mode_completed)};
 	uORB::Publication<register_ext_component_reply_s> _register_ext_component_reply_pub{ORB_ID(register_ext_component_reply)};
 	uORB::Publication<config_overrides_s> _config_overrides_pub{ORB_ID(config_overrides)};
 	uORB::Subscription _config_overrides_request_sub{ORB_ID(config_overrides_request)};
@@ -199,6 +243,12 @@ private:
 	bool _invalid_mode_printed{false};
 
 	uint8_t _last_served_nav_state{0xff};
+
+	SetpointSubscription _setpoint_subs[mode_util::MAX_NUM_SETPOINT_TOPICS];
+	uint8_t _setpoint_watch_nav_state{NAV_STATE_NONE}; ///< selected mode whose setpoints are watched, also while disarmed
+	hrt_abstime _last_setpoint_time{0}; ///< time of the last setpoint (now while landed), 0 while waiting for the first one
+	uint32_t _setpoint_configs_applied{0}; ///< bit per nav_state with a setpoint configuration applied since the last check
+	uint8_t _setpoint_timeout_user_intention{NAV_STATE_NONE}; ///< user intention when modes got flagged for a setpoint timeout
 };
 
 #else /* CONSTRAINED_FLASH */
@@ -213,10 +263,12 @@ public:
 		bool change_user_intended_nav_state{false};
 		uint8_t user_intended_nav_state{};
 		bool control_setpoint_update{false};
+		bool setpoint_timeout_changed{false};
+		bool allow_change_while_armed{false};
 	};
 
-	void update(uint8_t vehicle_type, bool is_vtol, bool armed, uint8_t user_intended_nav_state,
-		    UpdateRequest &update_request) {}
+	void update(uint8_t vehicle_type, bool is_vtol, bool armed, bool landed, uint8_t user_intended_nav_state,
+		    uint8_t nav_state, hrt_abstime now, UpdateRequest &update_request) {}
 	void setFailsafeState(bool failsafe_action_active) {}
 
 	int modeExecutorInCharge() const { return ModeExecutors::AUTOPILOT_EXECUTOR_ID; }

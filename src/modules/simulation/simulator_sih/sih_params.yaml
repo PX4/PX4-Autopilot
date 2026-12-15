@@ -151,7 +151,7 @@ parameters:
           Drag force function of velocity: D=-KDV*V.
           The maximum freefall velocity can be computed as V=10*MASS/KDV [m/s]
       type: float
-      default: 1.0
+      default: 0.5
       unit: N/(m/s)
       min: 0.0
       decimal: 2
@@ -344,7 +344,17 @@ parameters:
         3: Standard VTOL
         4: Hexacopter
         5: Rover Ackermann
+        6: Rover Differential
       default: 0
+      reboot_required: true
+    SIH_IMU_COUNT:
+      description:
+        short: Number of simulated IMUs
+        long: Each IMU has its own noise. Failure injection instance 1 to 3 targets IMU 1 to 3.
+      type: int32
+      default: 1
+      min: 1
+      max: 3
       reboot_required: true
     SIH_WIND_N:
       description:
@@ -358,6 +368,16 @@ parameters:
       type: float
       default: 0.0
       unit: m/s
+    SIH_PLAT_VN:
+      description:
+        short: Platform velocity towards north
+        long: |-
+          Velocity of the ground, to simulate taking off from and landing on a moving platform.
+          While on the ground, a multicopter or VTOL moves with it.
+      type: float
+      default: 0
+      unit: m/s
+      decimal: 1
     SIH_RNGBC_NOISE:
       description:
         short: Ranging beacon measurement noise standard deviation
