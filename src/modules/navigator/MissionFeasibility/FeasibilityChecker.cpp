@@ -252,7 +252,7 @@ bool FeasibilityChecker::checkMissionItemValidity(mission_item_s &mission_item, 
 	    && (mission_item_contains_position(mission_item) || mission_item.nav_cmd == NAV_CMD_DO_SET_ROI_LOCATION)
 	    && !mission_item_supports_terrain_altitude(mission_item)) {
 
-		mavlink_log_critical(_mavlink_log_pub, "Mission rejected: WP %d uses terrain alt, unsupported\t", current_index + 1);
+		mavlink_log_critical(_mavlink_log_pub, "Mission rejected: WP %d terrain alt unsupported\t", current_index + 1);
 		events::send<int16_t>(events::ID("navigator_mis_terrain_alt_cmd"), {events::Log::Error, events::LogInternal::Info},
 				      "Mission rejected: item {1} uses terrain-relative altitude, only supported for waypoints and loiters",
 				      current_index + 1);
@@ -263,7 +263,7 @@ bool FeasibilityChecker::checkMissionItemValidity(mission_item_s &mission_item, 
 	if (mission_item_altitude_is_terrain(mission_item) && mission_item_contains_position(mission_item)
 	    && _param_nav_min_gnd_dist > FLT_EPSILON && mission_item.altitude < _param_nav_min_gnd_dist) {
 
-		mavlink_log_critical(_mavlink_log_pub, "Mission rejected: WP %d terrain alt below NAV_MIN_GND_DIST\t",
+		mavlink_log_critical(_mavlink_log_pub, "Mission rejected: WP %d below NAV_MIN_GND_DIST\t",
 				     current_index + 1);
 		events::send<int16_t, float>(events::ID("navigator_mis_terrain_alt_below_min_gnd_dist"), {events::Log::Error, events::LogInternal::Info},
 					     "Mission rejected: item {1} is below the minimum height above ground of {2:.1m}",
@@ -426,7 +426,7 @@ bool FeasibilityChecker::checkFixedWingLandApproach(mission_item_s &mission_item
 			// the approach altitude above the landing point can not be checked with a terrain-relative entrance
 			if (mission_item_altitude_is_terrain(_mission_item_previous)) {
 				mavlink_log_critical(_mavlink_log_pub,
-						     "Mission rejected: the approach waypoint can not use terrain alt.\t");
+						     "Mission rejected: approach WP uses terrain alt\t");
 				events::send(events::ID("navigator_mis_approach_wp_terrain"), {events::Log::Error, events::LogInternal::Info},
 					     "Mission rejected: the approach waypoint can not use terrain-relative altitude");
 				return false;
