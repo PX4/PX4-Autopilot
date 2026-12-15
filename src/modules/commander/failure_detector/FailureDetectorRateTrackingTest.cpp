@@ -38,7 +38,6 @@
 #include <memory>
 
 #include <uORB/Publication.hpp>
-#include <uORB/Subscription.hpp>
 #include <uORB/topics/vehicle_angular_velocity.h>
 #include <uORB/topics/vehicle_land_detected.h>
 #include <uORB/topics/vehicle_rates_setpoint.h>
@@ -137,15 +136,6 @@ public:
 		update({}, {});
 	}
 
-	// Publish the detector status and return the reported rate tracking error [rad/s]
-	float publishedError()
-	{
-		_fd->publishStatus(false, 0);
-		failure_detector_status_s status{};
-		_status_sub.copy(&status);
-		return status.rate_tracking_error;
-	}
-
 	bool _attitude_enabled{true};
 	bool _rates_enabled{true};
 	bool _landed{false};
@@ -162,7 +152,6 @@ private:
 	uORB::Publication<vehicle_rates_setpoint_s> _rates_sp_pub{ORB_ID(vehicle_rates_setpoint)};
 	uORB::Publication<vehicle_angular_velocity_s> _angular_velocity_pub{ORB_ID(vehicle_angular_velocity)};
 	uORB::Publication<vtol_vehicle_status_s> _vtol_vehicle_status_pub{ORB_ID(vtol_vehicle_status)};
-	uORB::Subscription _status_sub{ORB_ID(failure_detector_status)};
 };
 
 hrt_abstime FailureDetectorRateTrackingTest::_timestamp{10_s};
@@ -343,15 +332,4 @@ TEST_F(FailureDetectorRateTrackingTest, ClearsOnNanSetpoint)
 {
 	EXPECT_TRUE(updateFor(kSustained, {E, 0.f, 0.f}, {}));
 	EXPECT_FALSE(update({NAN, 0.f, 0.f}, {}));
-}
-
-TEST_F(FailureDetectorRateTrackingTest, ReportsError)
-{
-	update({E, 0.f, 0.f}, {0.f, e, 0.f});
-	EXPECT_NEAR(publishedError(), sqrtf(E * E + e * e), 1e-4f);
-
-	// no error is reported while the check is inactive
-	_landed = true;
-	update({E, 0.f, 0.f}, {});
-	EXPECT_FLOAT_EQ(publishedError(), 0.f);
 }

@@ -80,7 +80,6 @@ bool FailureDetector::update(const vehicle_status_s &vehicle_status, const vehic
 
 	} else {
 		_rate_failure_hysteresis.set_state_and_update(false, now);
-		_rate_tracking_error = 0.f;
 		_failure_detector_status.flags.rate = false;
 	}
 
@@ -124,7 +123,6 @@ void FailureDetector::publishStatus(bool esc_arm_status, uint16_t motor_failure_
 	failure_detector_status.fd_battery = _failure_detector_status.flags.battery;
 	failure_detector_status.fd_imbalanced_prop = _failure_detector_status.flags.imbalanced_prop;
 	failure_detector_status.fd_motor = (motor_failure_mask != 0) || (injected_motor_failure_mask != 0);
-	failure_detector_status.rate_tracking_error = _rate_tracking_error;
 	failure_detector_status.imbalanced_prop_metric = _imbalanced_prop_lpf.getState();
 	failure_detector_status.motor_failure_mask = motor_failure_mask | injected_motor_failure_mask;
 	failure_detector_status.motor_stop_mask = _injected_motor_masks.stop_mask;
@@ -197,17 +195,16 @@ void FailureDetector::updateRateTrackingStatus(const vehicle_status_s &vehicle_s
 		const matrix::Vector3f rate_error = matrix::Vector3f(rates_setpoint.roll, rates_setpoint.pitch, rates_setpoint.yaw)
 						    - matrix::Vector3f(angular_velocity.xyz);
 
+		float rate_tracking_error = matrix::Vector2f(rate_error(0), rate_error(1)).norm();
+
 		if (vehicle_status.is_vtol_tailsitter && vehicle_status.vehicle_type == vehicle_status_s::VEHICLE_TYPE_FIXED_WING) {
 			// both are in the multicopter frame, rotated by 90° around pitch: fixed-wing roll is multicopter yaw
-			_rate_tracking_error = matrix::Vector2f(rate_error(1), rate_error(2)).norm();
-
-		} else {
-			_rate_tracking_error = matrix::Vector2f(rate_error(0), rate_error(1)).norm();
+			rate_tracking_error = matrix::Vector2f(rate_error(1), rate_error(2)).norm();
 		}
 
 		const bool setpoint_fresh = now < rates_setpoint.timestamp + 100_ms;
-		const bool rate_failure = setpoint_fresh && PX4_ISFINITE(_rate_tracking_error)
-					  && (_rate_tracking_error > math::radians(_param_fd_rate_err.get()));
+		const bool rate_failure = setpoint_fresh && PX4_ISFINITE(rate_tracking_error)
+					  && (rate_tracking_error > math::radians(_param_fd_rate_err.get()));
 
 		_rate_failure_hysteresis.set_hysteresis_time_from(false, (hrt_abstime)(1_s * _param_fd_rate_err_t.get()));
 		_rate_failure_hysteresis.set_state_and_update(rate_failure, now);

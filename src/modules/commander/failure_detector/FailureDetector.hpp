@@ -113,7 +113,6 @@ private:
 	systemlib::Hysteresis _tilt_failure_hysteresis{false};
 
 	systemlib::Hysteresis _rate_failure_hysteresis{false};
-	float _rate_tracking_error{0.f}; // [rad/s] roll and pitch rate error of the rate tracking check
 
 	systemlib::Hysteresis _alt_loss_hysteresis{false};
 	float _alt_loss_ref_z{NAN}; // ratcheting NED-z reference for altitude loss detection
