@@ -38,10 +38,9 @@
  * Terrain altitude below the vehicle, and the AMSL altitude of terrain-relative position setpoints
  * (alt_ref ALT_REF_TERRAIN) it gives.
  *
- * - A terrain altitude lost while following the terrain is kept at its last valid value.
- * - A terrain altitude lost while flying an AMSL altitude is dropped, so it is not used again somewhere else.
- * - Without a terrain altitude, a terrain-relative setpoint holds the vehicle altitude from when it started
- *   until the terrain altitude is valid.
+ * Without a valid terrain altitude, at the start of a terrain-relative leg or after a loss during it, the
+ * terrain-relative setpoints hold the vehicle altitude from that moment until the terrain altitude is valid again.
+ * A terrain altitude that is no longer valid is never used: the terrain below the vehicle is unknown then.
  */
 
 #pragma once
@@ -59,13 +58,12 @@ public:
 	 */
 	enum class Report {
 		kNone,
-		kTerrainLost, ///< following the terrain, the terrain altitude was lost: the last valid one is kept
-		kHoldingAltitude, ///< a terrain-relative setpoint started without terrain altitude: the vehicle altitude is held
-		kTerrainRegained, ///< after kTerrainLost or kHoldingAltitude, the terrain altitude is valid again and followed
+		kHoldingAltitude, ///< no terrain altitude for a terrain-relative setpoint: the vehicle altitude is held
+		kTerrainRegained, ///< after kHoldingAltitude, the terrain altitude is valid again and followed
 	};
 
 	/**
-	 * Update with the latest local position, latch the terrain altitude if its estimate is valid
+	 * Update with the latest local position and the terrain altitude, if its estimate is valid
 	 */
 	void update(const vehicle_local_position_s &local_pos)
 	{
@@ -77,6 +75,9 @@ public:
 		if (_valid) {
 			_terrain_alt = _vehicle_alt - local_pos.dist_bottom;
 			_hold_alt = NAN;
+
+		} else {
+			_terrain_alt = NAN;
 		}
 	}
 
@@ -93,16 +94,12 @@ public:
 	/**
 	 * Set the AMSL altitude of the terrain-relative setpoints recorded with setTriplet()
 	 *
-	 * Call it on every update, after update(): whether the current setpoint is terrain-relative decides if a lost
-	 * terrain altitude is kept, and when the vehicle altitude starts being held.
+	 * Call it on every update, after update(): whether the current setpoint is terrain-relative decides when the vehicle
+	 * altitude starts being held.
 	 */
 	void convertTriplet(position_setpoint_triplet_s &triplet)
 	{
 		if (!PX4_ISFINITE(_alt_above_terrain[kCurrent])) {
-			if (!_valid) {
-				_terrain_alt = NAN;
-			}
-
 			_hold_alt = NAN;
 			_warning_reported = false;
 
@@ -112,16 +109,10 @@ public:
 				_report = Report::kTerrainRegained;
 			}
 
-		} else if (!PX4_ISFINITE(_terrain_alt)) {
-			if (!PX4_ISFINITE(_hold_alt) && PX4_ISFINITE(_vehicle_alt)) {
-				_hold_alt = _vehicle_alt;
-				_warning_reported = true;
-				_report = Report::kHoldingAltitude;
-			}
-
-		} else if (!_warning_reported) {
+		} else if (!PX4_ISFINITE(_hold_alt) && PX4_ISFINITE(_vehicle_alt)) {
+			_hold_alt = _vehicle_alt;
 			_warning_reported = true;
-			_report = Report::kTerrainLost;
+			_report = Report::kHoldingAltitude;
 		}
 
 		convert(triplet.previous, _alt_above_terrain[kPrevious]);
@@ -130,7 +121,7 @@ public:
 	}
 
 	/**
-	 * @return [m AMSL] Terrain altitude below the vehicle, the last valid one if currently invalid, NAN if unknown
+	 * @return [m AMSL] Terrain altitude below the vehicle, NAN if its estimate is not valid
 	 */
 	float get() const { return _terrain_alt; }
 
@@ -138,11 +129,6 @@ public:
 	 * @return true if the last update had a valid terrain estimate
 	 */
 	bool isValid() const { return _valid; }
-
-	/**
-	 * @return true if the terrain altitude is a latched one: there was a valid estimate, but not anymore
-	 */
-	bool isLatched() const { return !_valid && PX4_ISFINITE(_terrain_alt); }
 
 	/**
 	 * @return [m] Altitude above the terrain of the current setpoint, NAN if it is not terrain-relative
@@ -197,6 +183,6 @@ private:
 	float _vehicle_alt{NAN};
 	float _hold_alt{NAN};
 	bool _valid{false};
-	bool _warning_reported{false}; ///< kTerrainLost or kHoldingAltitude reported, kTerrainRegained not yet
+	bool _warning_reported{false}; ///< kHoldingAltitude reported, kTerrainRegained not yet
 	Report _report{Report::kNone};
 };

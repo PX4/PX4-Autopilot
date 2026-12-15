@@ -2698,11 +2698,6 @@ void FixedWingModeManager::updateTerrainRelativeSetpoints()
 	_terrain_altitude.convertTriplet(_pos_sp_triplet);
 
 	switch (_terrain_altitude.takeReport()) {
-	case TerrainAltitudeLatch::Report::kTerrainLost:
-		events::send(events::ID("fixedwing_position_control_terrain_alt_lost"), events::Log::Warning,
-			     "Terrain altitude lost, keeping the last terrain altitude for the setpoint");
-		break;
-
 	case TerrainAltitudeLatch::Report::kHoldingAltitude:
 		events::send<float>(events::ID("fixedwing_position_control_terrain_alt_hold"), events::Log::Warning,
 				    "No terrain altitude, holding {1:.0m} AMSL until it is valid", _terrain_altitude.holdAltitude());
