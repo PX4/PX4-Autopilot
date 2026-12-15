@@ -447,14 +447,13 @@ void Navigator::run()
 
 				if (relative_alt_requested) {
 					requested_alt_amsl = cmd.param7 + get_home_position()->alt;
-
-				} else if (terrain_alt_requested) {
-					requested_alt_amsl = cmd.param7 + terrain_alt;
 				}
 
-				position_setpoint.alt = alt_requested ? requested_alt_amsl : get_global_position()->alt;
+				// The AMSL altitude of a terrain-relative target depends on the terrain below it, which is unknown:
+				// only its horizontal position is checked against the geofence, its altitude limits are enforced in flight.
+				position_setpoint.alt = terrain_alt_requested ? NAN : (alt_requested ? requested_alt_amsl : get_global_position()->alt);
 
-				const bool emergency_allows_position = geofence_emer_allows_position(position_setpoint);
+				const bool emergency_allows_position = geofence_emer_allows_position(position_setpoint, !terrain_alt_requested);
 
 				if ((relative_alt_requested && !home_global_position_valid())
 				    || (terrain_alt_requested && !PX4_ISFINITE(terrain_alt))) {
@@ -1980,10 +1979,15 @@ Navigator::stop_capturing_images()
 	}
 }
 
-bool Navigator::geofence_emer_allows_position(const vehicle_global_position_s &pos)
+bool Navigator::geofence_emer_allows_position(const vehicle_global_position_s &pos, bool check_altitude)
 {
 	if ((_geofence.getGeofenceAction() != geofence_result_s::GF_ACTION_NONE) &&
 	    (_geofence.getGeofenceAction() != geofence_result_s::GF_ACTION_WARN)) {
+
+		if (!check_altitude && PX4_ISFINITE(pos.lat) && PX4_ISFINITE(pos.lon)) {
+			return _geofence.isCloserThanMaxDistToHome(pos.lat, pos.lon, NAN)
+			       && _geofence.isInsideHorizontalFences(pos.lat, pos.lon, NAN);
+		}
 
 		if (PX4_ISFINITE(pos.lat) && PX4_ISFINITE(pos.lon) && PX4_ISFINITE(pos.alt)) {
 			return _geofence.checkPointAgainstAllGeofences(pos.lat, pos.lon, pos.alt);

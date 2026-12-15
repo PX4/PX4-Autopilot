@@ -514,7 +514,10 @@ private:
 
 	void publish_distance_sensor_mode_request();
 
-	bool geofence_emer_allows_position(const vehicle_global_position_s &pos);
+	/**
+	 * @param check_altitude false to check only the horizontal position, when the AMSL altitude of pos is unknown
+	 */
+	bool geofence_emer_allows_position(const vehicle_global_position_s &pos, bool check_altitude = true);
 	bool geofence_cont_allows_position(const vehicle_global_position_s &pos);
 
 	DEFINE_PARAMETERS(

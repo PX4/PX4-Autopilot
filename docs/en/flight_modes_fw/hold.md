@@ -86,9 +86,10 @@ The altitude of a [MAV_CMD_DO_REPOSITION](https://mavlink.io/en/messages/common.
 - [MAV_FRAME_GLOBAL](https://mavlink.io/en/messages/common.html#MAV_FRAME_GLOBAL): altitude above mean sea level (AMSL).
 - [MAV_FRAME_GLOBAL_RELATIVE_ALT](https://mavlink.io/en/messages/common.html#MAV_FRAME_GLOBAL_RELATIVE_ALT): altitude relative to the home position.
   The command is temporarily rejected if the home position is not set.
-- [MAV_FRAME_GLOBAL_TERRAIN_ALT](https://mavlink.io/en/messages/common.html#MAV_FRAME_GLOBAL_TERRAIN_ALT): height above the terrain below the vehicle.
+- [MAV_FRAME_GLOBAL_TERRAIN_ALT](https://mavlink.io/en/messages/common.html#MAV_FRAME_GLOBAL_TERRAIN_ALT) <Badge type="warning" text="Experimental" />: height above the terrain below the vehicle.
   The command is temporarily rejected if there is no terrain estimate, and rejected if the height is zero or negative (some clients send 0 when they mean "unset").
-  The vehicle then keeps following the terrain while it flies to the new location and loiters there, as for [terrain-relative mission items](../flight_modes_fw/mission.md#terrain-relative-altitude).
+  The vehicle then keeps following the terrain while it flies to the new location and loiters there, as for [terrain-relative mission items](../flight_modes_fw/mission.md#terrain-relative-altitude), which are experimental too.
+  The terrain below the new location is not known, so only its horizontal position is checked against the geofence: the geofence altitude limits ([GF_MAX_VER_DIST](../advanced_config/parameter_reference.md#GF_MAX_VER_DIST) and the altitude range of the geofence) are only enforced in flight.
   VTOL vehicles reject it, also in fixed-wing mode.
 
 The deprecated `_INT` variants of these frames are accepted too.
