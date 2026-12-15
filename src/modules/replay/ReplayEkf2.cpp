@@ -48,9 +48,11 @@
 #include <uORB/topics/landing_target_pose.h>
 #include <uORB/topics/launch_detection_status.h>
 #include <uORB/topics/sensor_combined.h>
+#include <uORB/topics/sensor_optical_flow.h>
 #include <uORB/topics/sensor_selection.h>
 #include <uORB/topics/vehicle_air_data.h>
 #include <uORB/topics/vehicle_attitude.h>
+#include <uORB/topics/vehicle_distance_sensor.h>
 #include <uORB/topics/vehicle_global_position.h>
 #include <uORB/topics/vehicle_gnss.h>
 #include <uORB/topics/vehicle_gnss_heading.h>
@@ -124,8 +126,14 @@ ReplayEkf2::onSubscriptionAdded(Subscription &sub, uint16_t msg_id)
 	} else if (sub.orb_meta == ORB_ID(airspeed_validated)) {
 		_airspeed_validated_msg_id = msg_id;
 
+	} else if (sub.orb_meta == ORB_ID(vehicle_distance_sensor)) {
+		_vehicle_distance_sensor_msg_id = msg_id;
+
 	} else if (sub.orb_meta == ORB_ID(distance_sensor)) {
-		_distance_sensor_msg_ids.push_back(msg_id);
+		insertSortedByMultiId(_distance_sensor_msg_ids, msg_id, sub.multi_id);
+
+	} else if (sub.orb_meta == ORB_ID(sensor_optical_flow)) {
+		insertSortedByMultiId(_sensor_optical_flow_msg_ids, msg_id, sub.multi_id);
 
 	} else if (sub.orb_meta == ORB_ID(vehicle_optical_flow)) {
 		_optical_flow_msg_ids.push_back(msg_id);
@@ -195,7 +203,14 @@ bool
 ReplayEkf2::publishEkf2Topics(sensor_combined_s &sensor_combined, std::ifstream &replay_file)
 {
 	findTimestampAndPublish(sensor_combined.timestamp, _airspeed_msg_id, replay_file);
-	findTimestampAndPublish(sensor_combined.timestamp, _distance_sensor_msg_ids, replay_file);
+
+	if (_vehicle_distance_sensor_msg_id != msg_id_invalid) {
+		findTimestampAndPublish(sensor_combined.timestamp, _vehicle_distance_sensor_msg_id, replay_file);
+
+	} else {
+		synthesizeVehicleDistanceSensor(sensor_combined.timestamp, replay_file);
+	}
+
 	findTimestampAndPublish(sensor_combined.timestamp, _optical_flow_msg_ids, replay_file);
 	findTimestampAndPublish(sensor_combined.timestamp, _vehicle_air_data_msg_id, replay_file);
 	findTimestampAndPublish(sensor_combined.timestamp, _vehicle_magnetometer_msg_id, replay_file);
@@ -236,15 +251,18 @@ ReplayEkf2::publishEkf2Topics(const ekf2_timestamps_s &ekf2_timestamps, std::ifs
 		}
 	};
 
-	auto handle_multi_sensor_publication = [&](int16_t timestamp_relative, const std::vector<uint16_t> &msg_ids) {
-		for (uint16_t msg_id : msg_ids) {
-			handle_sensor_publication(timestamp_relative, msg_id);
-		}
-	};
+
 
 	handle_sensor_publication(ekf2_timestamps.airspeed_timestamp_rel, _airspeed_msg_id);
 	handle_sensor_publication(ekf2_timestamps.airspeed_validated_timestamp_rel, _airspeed_validated_msg_id);
-	handle_multi_sensor_publication(ekf2_timestamps.distance_sensor_timestamp_rel, _distance_sensor_msg_ids);
+
+	if (_vehicle_distance_sensor_msg_id != msg_id_invalid) {
+		handle_sensor_publication(ekf2_timestamps.distance_sensor_timestamp_rel, _vehicle_distance_sensor_msg_id);
+
+	} else {
+		synthesizeVehicleDistanceSensor(ekf2_timestamps.timestamp, replay_file);
+	}
+
 	handle_sensor_publication(ekf2_timestamps.vehicle_air_data_timestamp_rel, _vehicle_air_data_msg_id);
 	handle_sensor_publication(ekf2_timestamps.vehicle_magnetometer_timestamp_rel, _vehicle_magnetometer_msg_id);
 	handle_sensor_publication(ekf2_timestamps.visual_odometry_timestamp_rel, _vehicle_visual_odometry_msg_id);
@@ -359,6 +377,99 @@ ReplayEkf2::findTimestampAndPublish(uint64_t timestamp, const std::vector<uint16
 }
 
 void
+ReplayEkf2::updateRangeSelectorParams()
+{
+	float delay_ms = 0.f;
+	float quality_time_s = 1.f;
+	float pitch = 0.f;
+	float pos_x = 0.f;
+	float pos_y = 0.f;
+	float pos_z = 0.f;
+
+	auto load_param = [](const char *name, float & val) {
+		const param_t handle = param_find(name);
+
+		if (handle != PARAM_INVALID) {
+			param_get(handle, &val);
+		}
+	};
+
+	load_param("SENS_RNG_DELAY", delay_ms);
+	load_param("SENS_RNG_QLTY_T", quality_time_s);
+	load_param("SENS_RNG_PITCH", pitch);
+	load_param("SENS_RNG_POS_X", pos_x);
+	load_param("SENS_RNG_POS_Y", pos_y);
+	load_param("SENS_RNG_POS_Z", pos_z);
+
+	_range_selector.setParameters(delay_ms, quality_time_s, pitch, pos_x, pos_y, pos_z);
+}
+
+bool
+ReplayEkf2::synthesizeVehicleDistanceSensor(uint64_t up_to_timestamp, std::ifstream &replay_file)
+{
+	if (_distance_sensor_msg_ids.empty() && _sensor_optical_flow_msg_ids.empty()) {
+		return false;
+	}
+
+	if (_param_update_sub.updated()) {
+		parameter_update_s param_update;
+		_param_update_sub.copy(&param_update);
+		updateRangeSelectorParams();
+	}
+
+	bool published = false;
+
+	// Match live VehicleDistanceSensor::update(): within each ekf2 batch, drain dedicated
+	// distance_sensor instances in ascending multi_id order before sensor_optical_flow instances,
+	// preserving each stream's chronological sample order.
+	published |= drainRangeSource<distance_sensor_s>(_distance_sensor_msg_ids, up_to_timestamp, replay_file);
+	published |= drainRangeSource<sensor_optical_flow_s>(_sensor_optical_flow_msg_ids, up_to_timestamp, replay_file);
+
+	return published;
+}
+
+void
+ReplayEkf2::insertSortedByMultiId(std::vector<uint16_t> &msg_ids, uint16_t msg_id, uint8_t multi_id) const
+{
+	auto it = msg_ids.begin();
+
+	while ((it != msg_ids.end()) && (_subscriptions[*it]->multi_id <= multi_id)) {
+		++it;
+	}
+
+	msg_ids.insert(it, msg_id);
+}
+
+template<typename T>
+bool
+ReplayEkf2::drainRangeSource(const std::vector<uint16_t> &msg_ids, uint64_t up_to_timestamp, std::ifstream &replay_file)
+{
+	bool published = false;
+
+	for (uint16_t msg_id : msg_ids) {
+		Subscription &sub = *_subscriptions[msg_id];
+
+		while (sub.orb_meta && (sub.next_timestamp <= up_to_timestamp)) {
+			readTopicDataToBuffer(sub, replay_file);
+			T sample{};
+			memcpy(&sample, _read_buffer.data(), sizeof(sample));
+			vehicle_distance_sensor_s vds{};
+
+			if (_range_selector.update(up_to_timestamp, sub.multi_id, sample, vds)) {
+				_vehicle_distance_sensor_pub.publish(vds);
+				++_synthesized_vehicle_distance_sensor_count;
+				published = true;
+			}
+
+			++sub.publication_counter;
+			nextDataMessage(replay_file, sub, msg_id);
+		}
+	}
+
+	return published;
+}
+
+void
 ReplayEkf2::publishSensorCombined(Subscription &sub, void *data)
 {
 	const unsigned updates_before = _ekf2_update_signal.updates();
@@ -440,6 +551,8 @@ ReplayEkf2::onEnterMainLoop()
 	// disable parameter auto save
 	param_control_autosave(false);
 
+	updateRangeSelectorParams();
+
 	if (!_ekf2_update_signal.registerCallback()) {
 		PX4_ERR("failed to subscribe to ekf2_timestamps, replay runs unsynchronized (results not reproducible)");
 		_ekf2_sync_enabled = false;
@@ -482,6 +595,12 @@ ReplayEkf2::onExitMainLoop()
 
 	print_sensor_statistics(_airspeed_msg_id, "airspeed");
 	print_sensor_statistics(_airspeed_validated_msg_id, "airspeed_validated");
+	print_sensor_statistics(_vehicle_distance_sensor_msg_id, "vehicle_distance_sensor");
+
+	if (_synthesized_vehicle_distance_sensor_count > 0) {
+		PX4_INFO("vehicle_distance_sensor (synthesized): %i", _synthesized_vehicle_distance_sensor_count);
+	}
+
 	print_multi_sensor_statistics(_distance_sensor_msg_ids, "distance_sensor");
 	print_multi_sensor_statistics(_optical_flow_msg_ids, "vehicle_optical_flow");
 	print_sensor_statistics(_sensor_combined_msg_id, "sensor_combined");

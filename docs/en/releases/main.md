@@ -30,6 +30,7 @@ Please continue reading for [upgrade instructions](#upgrade-guide).
 
 ## Upgrade Guide
 
+- `EKF2_RNG_FOG` has been removed because the fixed fog-distance check was replaced by the EKF2 vertical-motion range validator. There is no equivalent distance parameter, old values are not migrated, and no replacement distance needs to be set. `EKF2_RNG_K_GATE` now scales the validator consistency and step thresholds, so custom values should be reviewed after upgrading. Mounting, delay, and quality parameters (`EKF2_RNG_DELAY`, `EKF2_RNG_PITCH`, `EKF2_RNG_POS_X`, `EKF2_RNG_POS_Y`, `EKF2_RNG_POS_Z`, `EKF2_RNG_QLTY_T`) are migrated automatically to `SENS_RNG_*`.
 - `COM_ARM_TRAFF` has been replaced by `COM_TRAFF_AVOID`. The old value 3 ("enforce for mission modes only") is migrated to `COM_TRAFF_AVOID=2`, which blocks arming in all modes, not just mission modes. If you relied on being able to arm manually with traffic detected, set `COM_TRAFF_AVOID=1` (warning only) instead.
 - `PCA9685_SCHD_HZ` has been removed. `PCA9685_PWM_FREQ` now sets both the PWM frequency of the PCA9685 and the rate at which values are pushed to it; if you had `PCA9685_SCHD_HZ` set to a non-default value, set `PCA9685_PWM_FREQ` to it after upgrading. Frequencies above 400Hz (previously only usable in duty-cycle mode) are no longer supported.
 - The Kconfig options `CONFIG_PCA9685_USE_EXTERNAL_CRYSTAL`, `CONFIG_PCA9685_EXTERNAL_CRYSTAL_FREQ` and `CONFIG_PCA9685_INTERNAL_CRYSTAL_FREQ` have been removed. Set the clock with the `PCA9685_EXT_CLK` and `PCA9685_CLK_FREQ` parameters instead.

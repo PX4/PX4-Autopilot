@@ -51,13 +51,12 @@
 #include <uORB/PublicationMulti.hpp>
 #include <uORB/Subscription.hpp>
 #include <uORB/SubscriptionCallback.hpp>
-#include <uORB/SubscriptionMultiArray.hpp>
-#include <uORB/topics/distance_sensor.h>
 #include <uORB/topics/parameter_update.h>
 #include <uORB/topics/sensor_gyro.h>
 #include <uORB/topics/sensor_optical_flow.h>
 #include <uORB/topics/sensor_selection.h>
 #include <uORB/topics/vehicle_attitude.h>
+#include <uORB/topics/vehicle_distance_sensor.h>
 #include <uORB/topics/vehicle_optical_flow.h>
 #include <uORB/topics/vehicle_optical_flow_vel.h>
 
@@ -84,13 +83,12 @@ public:
 	void PrintStatus();
 
 protected:
+	void Update();
 	void UpdateDistanceSensor();
-	int _distance_sensor_selected{-1}; // because we can have several distance sensor instances with different orientations
 
 private:
 	void ClearAccumulatedData();
 	void UpdateSensorGyro();
-
 	void Run() override;
 
 	void ParametersUpdate();
@@ -102,7 +100,7 @@ private:
 
 	uORB::Subscription _params_sub{ORB_ID(parameter_update)};
 
-	uORB::SubscriptionMultiArray<distance_sensor_s> _distance_sensor_subs{ORB_ID::distance_sensor};
+	uORB::Subscription _vehicle_distance_sensor_sub{ORB_ID(vehicle_distance_sensor)};
 
 	uORB::Subscription _vehicle_attitude_sub{ORB_ID(vehicle_attitude)};
 
@@ -129,7 +127,8 @@ private:
 	uint16_t _quality_sum{0};
 	uint8_t _accumulated_count{0};
 
-	hrt_abstime _last_range_sensor_update{0};
+	uint8_t _distance_selection_count{0};
+	bool _has_distance_selection{false};
 
 	bool _delta_angle_available{false};
 

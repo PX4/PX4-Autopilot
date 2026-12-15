@@ -1,6 +1,6 @@
 /****************************************************************************
  *
- *   Copyright (c) 2022 PX4. All rights reserved.
+ *   Copyright (c) 2026 PX4 Development Team. All rights reserved.
  *
  * Redistribution and use in source and binary forms, with or without
  * modification, are permitted provided that the following conditions
@@ -31,53 +31,38 @@
  *
  ****************************************************************************/
 
-/**
- * @file range_finder_consistency_check.hpp
- * @brief Compute statistical tests of the range finder data
- * using the estimated velocity as a reference in order to detect sensor faults
- */
+#pragma once
 
-#ifndef EKF_RANGE_FINDER_CONSISTENCY_CHECK_HPP
-#define EKF_RANGE_FINDER_CONSISTENCY_CHECK_HPP
+#include <lib/range_finder/RangeFinderSelector.hpp>
+#include <px4_platform_common/module_params.h>
+#include <uORB/Publication.hpp>
+#include <uORB/SubscriptionMultiArray.hpp>
 
-#include <mathlib/math/filter/AlphaFilter.hpp>
+namespace sensors
+{
 
-class RangeFinderConsistencyCheck final
+class VehicleDistanceSensor : public ModuleParams
 {
 public:
-	RangeFinderConsistencyCheck() = default;
-	~RangeFinderConsistencyCheck() = default;
-
-	void update(float dist_bottom, float dist_bottom_var, float vz, float vz_var, bool horizontal_motion, uint64_t time_us);
-
-	void setGate(float gate) { _gate = gate; }
-
-	float getTestRatio() const { return _test_ratio; }
-	float getSignedTestRatioLpf() const { return _signed_test_ratio_lpf.getState(); }
-	float getInnov() const { return _innov; }
-	float getInnovVar() const { return _innov_var; }
-	bool isKinematicallyConsistent() const { return _is_kinematically_consistent; }
+	explicit VehicleDistanceSensor(ModuleParams *parent);
+	void update(uint64_t now);
 
 private:
-	void updateConsistency(float vz, uint64_t time_us);
+	void updateParams() override;
 
-	uint64_t _time_last_update_us{};
-	float _dist_bottom_prev{};
+	RangeFinderSelector _selector;
+	uORB::SubscriptionMultiArray<distance_sensor_s> _distance_subs{ORB_ID::distance_sensor};
+	uORB::SubscriptionMultiArray<sensor_optical_flow_s> _flow_subs{ORB_ID::sensor_optical_flow};
+	uORB::Publication<vehicle_distance_sensor_s> _distance_pub{ORB_ID(vehicle_distance_sensor)};
 
-	float _test_ratio{};
-	AlphaFilter<float> _signed_test_ratio_lpf{}; // average signed test ratio used to detect a bias in the data
-	float _gate{.2f};
-	float _innov{};
-	float _innov_var{};
-
-	bool _is_kinematically_consistent{true};
-	uint64_t _time_last_inconsistent_us{};
-	uint64_t _time_last_horizontal_motion{};
-
-	static constexpr float _signed_test_ratio_tau = 2.f;
-
-	static constexpr float _min_vz_for_valid_consistency = .5f;
-	static constexpr uint64_t _consistency_hyst_time_us = 1e6;
+	DEFINE_PARAMETERS(
+		(ParamFloat<px4::params::SENS_RNG_DELAY>) _param_sens_rng_delay,
+		(ParamFloat<px4::params::SENS_RNG_QLTY_T>) _param_sens_rng_qlty_t,
+		(ParamFloat<px4::params::SENS_RNG_PITCH>) _param_sens_rng_pitch,
+		(ParamFloat<px4::params::SENS_RNG_POS_X>) _param_sens_rng_pos_x,
+		(ParamFloat<px4::params::SENS_RNG_POS_Y>) _param_sens_rng_pos_y,
+		(ParamFloat<px4::params::SENS_RNG_POS_Z>) _param_sens_rng_pos_z
+	)
 };
 
-#endif // !EKF_RANGE_FINDER_CONSISTENCY_CHECK_HPP
+} // namespace sensors

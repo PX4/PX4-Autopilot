@@ -191,32 +191,7 @@ void OpticalFlowAiding::updateSamples(Ekf &ekf)
 	for (uint8_t slot = 0; slot < estimator::MAX_OF_INSTANCES; slot++) {
 		vehicle_optical_flow_s optical_flow;
 
-		if (!_sources[slot].updateSample(ekf, optical_flow)) {
-			continue;
-		}
-
-#if defined(CONFIG_EKF2_RANGE_FINDER)
-
-		if ((_range_instance < 0) && PX4_ISFINITE(optical_flow.distance_m) && (optical_flow.distance_m > 0.f)) {
-			_range_instance = slot;
-		}
-
-		// the distance measured by the flow sensor substitutes a missing range finder
-		if ((slot == _range_instance) && PX4_ISFINITE(optical_flow.distance_m)
-		    && !ekf.isNewestSampleRecent(ekf._time_last_range_sensor_data, 1_s)) {
-
-			int8_t quality = static_cast<float>(optical_flow.quality) / static_cast<float>(UINT8_MAX) * 100.f;
-
-			estimator::sensor::rangeSample range_sample {
-				.time_us = optical_flow.timestamp_sample,
-				.rng = optical_flow.distance_m,
-				.quality = quality,
-			};
-			ekf.pushRangeData(range_sample);
-			ekf.set_rangefinder_limits(optical_flow.min_ground_distance, optical_flow.max_ground_distance);
-		}
-
-#endif // CONFIG_EKF2_RANGE_FINDER
+		_sources[slot].updateSample(ekf, optical_flow);
 	}
 }
 

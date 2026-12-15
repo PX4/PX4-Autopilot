@@ -179,19 +179,12 @@ EKF2::EKF2(bool multi_mode, const px4::wq_config_t &config, bool replay_mode):
 #endif // CONFIG_EKF2_TERRAIN
 #if defined(CONFIG_EKF2_RANGE_FINDER)
 	_param_ekf2_rng_ctrl(_params->ekf2_rng_ctrl),
-	_param_ekf2_rng_delay(_params->ekf2_rng_delay),
 	_param_ekf2_rng_noise(_params->ekf2_rng_noise),
 	_param_ekf2_rng_sfe(_params->ekf2_rng_sfe),
 	_param_ekf2_rng_gate(_params->ekf2_rng_gate),
-	_param_ekf2_rng_pitch(_params->ekf2_rng_pitch),
 	_param_ekf2_rng_a_vmax(_params->ekf2_rng_a_vmax),
 	_param_ekf2_rng_a_hmax(_params->ekf2_rng_a_hmax),
-	_param_ekf2_rng_qlty_t(_params->ekf2_rng_qlty_t),
 	_param_ekf2_rng_k_gate(_params->ekf2_rng_k_gate),
-	_param_ekf2_rng_fog(_params->ekf2_rng_fog),
-	_param_ekf2_rng_pos_x(_params->rng_pos_body(0)),
-	_param_ekf2_rng_pos_y(_params->rng_pos_body(1)),
-	_param_ekf2_rng_pos_z(_params->rng_pos_body(2)),
 #endif // CONFIG_EKF2_RANGE_FINDER
 #if defined(CONFIG_EKF2_RANGING_BEACON)
 	_param_ekf2_rngbc_ctrl(_params->ekf2_rngbc_ctrl),
@@ -999,11 +992,14 @@ void EKF2::VerifyParams()
 #endif // CONFIG_EKF2_MAGNETOMETER
 
 #if defined(CONFIG_EKF2_RANGE_FINDER)
+	{
+		float rng_delay_ms = 0.f;
 
-	if (_param_ekf2_rng_delay.get() > delay_max) {
-		delay_max = _param_ekf2_rng_delay.get();
+		if (param_get(param_find("SENS_RNG_DELAY"), &rng_delay_ms) == PX4_OK) {
+			delay_max = math::max(delay_max, rng_delay_ms);
+		}
+
 	}
-
 #endif // CONFIG_EKF2_RANGE_FINDER
 
 #if defined(CONFIG_EKF2_GNSS)
@@ -1518,8 +1514,8 @@ void EKF2::PublishInnovations(const hrt_abstime &timestamp)
 #endif // CONFIG_EKF2_TERRAIN && CONFIG_EKF2_RANGE_FINDER
 
 #if defined(CONFIG_EKF2_RANGE_FINDER)
-	// hagl_rate
-	innovations.hagl_rate = _ekf.getHaglRateInnov();
+	// rng_validator
+	innovations.rng_validator = _ekf.getRngValidatorInnov();
 #endif // CONFIG_EKF2_RANGE_FINDER
 
 	innovations.timestamp = _replay_mode ? timestamp : hrt_absolute_time();
@@ -1611,8 +1607,8 @@ void EKF2::PublishInnovationTestRatios(const hrt_abstime &timestamp)
 #endif // CONFIG_EKF2_TERRAIN && CONFIG_EKF2_RANGE_FINDER
 
 #if defined(CONFIG_EKF2_RANGE_FINDER)
-	// hagl_rate
-	test_ratios.hagl_rate = _ekf.getHaglRateInnovRatio();
+	// rng_validator
+	test_ratios.rng_validator = _ekf.getRngValidatorTestRatio();
 #endif // CONFIG_EKF2_RANGE_FINDER
 
 	test_ratios.timestamp = _replay_mode ? timestamp : hrt_absolute_time();
@@ -1704,8 +1700,8 @@ void EKF2::PublishInnovationVariances(const hrt_abstime &timestamp)
 #endif // CONFIG_EKF2_TERRAIN && CONFIG_EKF2_RANGE_FINDER
 
 #if defined(CONFIG_EKF2_RANGE_FINDER)
-	// hagl_rate
-	variances.hagl_rate = _ekf.getHaglRateInnovVar();
+	// rng_validator
+	variances.rng_validator = _ekf.getRngValidatorInnovVar();
 #endif // CONFIG_EKF2_RANGE_FINDER
 
 	variances.timestamp = _replay_mode ? timestamp : hrt_absolute_time();
@@ -2102,6 +2098,16 @@ void EKF2::PublishStatusFlags(const hrt_abstime &timestamp)
 		_filter_fault_status_changes++;
 	}
 
+#if defined(CONFIG_EKF2_RANGE_FINDER)
+	const uint8_t rng_fusion_state = static_cast<uint8_t>(_ekf.getRngFusionState());
+
+	if (rng_fusion_state != _rng_fusion_state_prev) {
+		update = true;
+		_rng_fusion_state_prev = rng_fusion_state;
+	}
+
+#endif // CONFIG_EKF2_RANGE_FINDER
+
 	if (update) {
 		estimator_status_flags_s status_flags{};
 		status_flags.timestamp_sample = _ekf.time_delayed_us();
@@ -2128,14 +2134,12 @@ void EKF2::PublishStatusFlags(const hrt_abstime &timestamp)
 		status_flags.cs_mag_fault             = _ekf.control_status_flags().mag_fault;
 		status_flags.cs_fuse_aspd             = _ekf.control_status_flags().fuse_aspd;
 		status_flags.cs_gnd_effect            = _ekf.control_status_flags().gnd_effect;
-		status_flags.cs_rng_stuck             = _ekf.control_status_flags().rng_stuck;
 		status_flags.cs_gnss_yaw               = _ekf.control_status_flags().gnss_yaw;
 		status_flags.cs_mag_aligned_in_flight = _ekf.control_status_flags().mag_aligned_in_flight;
 		status_flags.cs_ev_vel                = _ekf.control_status_flags().ev_vel;
 		status_flags.cs_synthetic_mag_z       = _ekf.control_status_flags().synthetic_mag_z;
 		status_flags.cs_vehicle_at_rest       = _ekf.control_status_flags().vehicle_at_rest;
 		status_flags.cs_gnss_yaw_fault         = _ekf.control_status_flags().gnss_yaw_fault;
-		status_flags.cs_rng_fault             = _ekf.control_status_flags().rng_fault;
 		status_flags.cs_inertial_dead_reckoning = _ekf.control_status_flags().inertial_dead_reckoning;
 		status_flags.cs_wind_dead_reckoning     = _ekf.control_status_flags().wind_dead_reckoning;
 		status_flags.cs_rng_kin_consistent      = _ekf.control_status_flags().rng_kin_consistent;
@@ -2170,6 +2174,11 @@ void EKF2::PublishStatusFlags(const hrt_abstime &timestamp)
 		status_flags.fs_bad_optflow_y         = _ekf.fault_status_flags().bad_optflow_Y;
 		status_flags.fs_bad_acc_vertical      = _ekf.fault_status_flags().bad_acc_vertical;
 		status_flags.fs_bad_acc_clipping      = _ekf.fault_status_flags().bad_acc_clipping;
+#if defined(CONFIG_EKF2_RANGE_FINDER)
+		status_flags.rng_fusion_state         = _rng_fusion_state_prev;
+#else
+		status_flags.rng_fusion_state         = estimator_status_flags_s::RNG_FUSION_INACTIVE;
+#endif // CONFIG_EKF2_RANGE_FINDER
 
 		status_flags.timestamp = _replay_mode ? timestamp : hrt_absolute_time();
 		_estimator_status_flags_pub.publish(status_flags);
@@ -2667,59 +2676,36 @@ void EKF2::UpdateMagSample(ekf2_timestamps_s &ekf2_timestamps)
 #if defined(CONFIG_EKF2_RANGE_FINDER)
 void EKF2::UpdateRangeSample(ekf2_timestamps_s &ekf2_timestamps)
 {
-	distance_sensor_s distance_sensor;
+	static_assert(static_cast<uint8_t>(estimator::RangeState::VALID) == vehicle_distance_sensor_s::STATE_VALID);
+	static_assert(static_cast<uint8_t>(estimator::RangeState::TOO_CLOSE) == vehicle_distance_sensor_s::STATE_TOO_CLOSE);
+	static_assert(static_cast<uint8_t>(estimator::RangeState::NO_RETURN) == vehicle_distance_sensor_s::STATE_NO_RETURN);
+	static_assert(static_cast<uint8_t>(estimator::RangeState::BAD_QUALITY) == vehicle_distance_sensor_s::STATE_BAD_QUALITY);
 
-	if (_distance_sensor_selected < 0) {
+	vehicle_distance_sensor_s vds;
 
-		// only consider distance sensors that have updated within the last 0.1s
-		const hrt_abstime timestamp_stale = math::max(ekf2_timestamps.timestamp, 100_ms) - 100_ms;
+	while (_vehicle_distance_sensor_sub.update(&vds)) {
+		const estimator::RangeState state = (vds.state <= vehicle_distance_sensor_s::STATE_BAD_QUALITY)
+						    ? static_cast<estimator::RangeState>(vds.state)
+						    : estimator::RangeState::NO_RETURN;
 
-		if (_distance_sensor_subs.advertised()) {
-			for (unsigned i = 0; i < _distance_sensor_subs.size(); i++) {
+		estimator::rangeSample range_sample{};
+		range_sample.time_us = vds.timestamp_sample;
+		range_sample.rng = vds.distance;
+		range_sample.quality = vds.signal_quality;
+		range_sample.state = state;
+		range_sample.selection_count = vds.selection_count;
+		range_sample.source = vds.source;
+		range_sample.variance = vds.variance;
+		range_sample.min_distance = vds.min_distance;
+		range_sample.max_distance = vds.max_distance;
+		range_sample.beam_direction = Vector3f(vds.beam_direction);
+		range_sample.pos_body = Vector3f(vds.position);
 
-				if (_distance_sensor_subs[i].update(&distance_sensor)) {
-					// only use the first instace which has the correct orientation
-					if ((distance_sensor.timestamp != 0) && (distance_sensor.timestamp > timestamp_stale)
-					    && (distance_sensor.orientation == distance_sensor_s::ROTATION_DOWNWARD_FACING)) {
+		_ekf.setRangeData(range_sample);
 
-						int ndist = orb_group_count(ORB_ID(distance_sensor));
 
-						if (ndist > 1) {
-							PX4_INFO("%d - selected distance_sensor:%d (%d advertised)", _instance, i, ndist);
-						}
-
-						_distance_sensor_selected = i;
-						_last_range_sensor_update = distance_sensor.timestamp;
-						break;
-					}
-				}
-			}
-		}
-	}
-
-	if (_distance_sensor_selected >= 0 && _distance_sensor_subs[_distance_sensor_selected].update(&distance_sensor)) {
-		// EKF range sample
-		if (distance_sensor.orientation == distance_sensor_s::ROTATION_DOWNWARD_FACING) {
-			estimator::sensor::rangeSample range_sample {
-				.time_us = distance_sensor.timestamp,
-				.rng = distance_sensor.current_distance,
-				.quality = distance_sensor.signal_quality,
-			};
-			_ekf.setRangeData(range_sample);
-
-			// Save sensor limits reported by the rangefinder
-			_ekf.set_rangefinder_limits(distance_sensor.min_distance, distance_sensor.max_distance);
-
-			_last_range_sensor_update = ekf2_timestamps.timestamp;
-		}
-
-		ekf2_timestamps.distance_sensor_timestamp_rel = ekf2_relative_timestamp::encode(distance_sensor.timestamp,
+		ekf2_timestamps.distance_sensor_timestamp_rel = ekf2_relative_timestamp::encode(vds.timestamp,
 				ekf2_timestamps.timestamp);
-	}
-
-	if (_last_range_sensor_update < ekf2_timestamps.timestamp - 1_s) {
-		// force reselection after timeout
-		_distance_sensor_selected = -1;
 	}
 }
 #endif // CONFIG_EKF2_RANGE_FINDER

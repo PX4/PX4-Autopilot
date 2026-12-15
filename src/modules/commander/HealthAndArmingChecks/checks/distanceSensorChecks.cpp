@@ -41,6 +41,19 @@ void DistanceSensorChecks::checkAndReport(const Context &context, Report &report
 		return;
 	}
 
+	vehicle_distance_sensor_s selected{};
+	bool have_selected = _vehicle_distance_sensor_sub.copy(&selected);
+
+	if (have_selected) {
+		while (_vehicle_distance_sensor_sub.update(&selected)) {}
+	}
+
+	have_selected = have_selected
+			&& (hrt_elapsed_time(&selected.timestamp) < 1_s)
+			&& (selected.source == vehicle_distance_sensor_s::SOURCE_DISTANCE_SENSOR);
+	bool matched_selected = false;
+	bool all_matches_should_escalate = true;
+
 	for (int instance = 0; instance < _distance_sensor_sub.size(); instance++) {
 		const bool exists = _distance_sensor_sub[instance].advertised();
 		const bool is_mandatory = instance < _param_sys_has_num_dist.get();
@@ -48,8 +61,19 @@ void DistanceSensorChecks::checkAndReport(const Context &context, Report &report
 
 		if (exists) {
 			distance_sensor_s dist_sens;
-			valid = _distance_sensor_sub[instance].copy(&dist_sens) && ((hrt_elapsed_time(&dist_sens.timestamp) < 1_s)
-					|| (dist_sens.mode == distance_sensor_s::MODE_DISABLED));
+			const bool copied = _distance_sensor_sub[instance].copy(&dist_sens);
+			valid = copied && ((hrt_elapsed_time(&dist_sens.timestamp) < 1_s)
+					   || (dist_sens.mode == distance_sensor_s::MODE_DISABLED));
+
+			if (valid && have_selected
+			    && (dist_sens.orientation == distance_sensor_s::ROTATION_DOWNWARD_FACING)
+			    && (dist_sens.device_id == selected.device_id)) {
+				matched_selected = true;
+				all_matches_should_escalate = all_matches_should_escalate
+							      && is_mandatory
+							      && (dist_sens.mode != distance_sensor_s::MODE_DISABLED);
+			}
+
 			reporter.setIsPresent(health_component_t::distance_sensor);
 		}
 
@@ -79,6 +103,39 @@ void DistanceSensorChecks::checkAndReport(const Context &context, Report &report
 				if (reporter.mavlink_log_pub()) {
 					mavlink_log_critical(reporter.mavlink_log_pub(), "Preflight Fail: No valid distance sensor %u data", instance);
 				}
+			}
+		}
+	}
+
+	if (have_selected && matched_selected && all_matches_should_escalate) {
+		if (selected.state == vehicle_distance_sensor_s::STATE_NO_RETURN) {
+			/* EVENT
+			 * @description
+			 * <profile name="dev">
+			 * This check can be configured via <param>SYS_HAS_NUM_DIST</param> parameter.
+			 * </profile>
+			 */
+			reporter.healthFailure(NavModes::All, health_component_t::distance_sensor,
+					       events::ID("check_distance_sensor_no_return"),
+					       events::Log::Error, "Downward distance sensor has no return");
+
+			if (reporter.mavlink_log_pub()) {
+				mavlink_log_critical(reporter.mavlink_log_pub(), "Preflight Fail: Downward distance sensor has no return");
+			}
+
+		} else if (selected.state == vehicle_distance_sensor_s::STATE_BAD_QUALITY) {
+			/* EVENT
+			 * @description
+			 * <profile name="dev">
+			 * This check can be configured via <param>SYS_HAS_NUM_DIST</param> parameter.
+			 * </profile>
+			 */
+			reporter.healthFailure(NavModes::All, health_component_t::distance_sensor,
+					       events::ID("check_distance_sensor_bad_quality"),
+					       events::Log::Error, "Downward distance sensor signal quality too low");
+
+			if (reporter.mavlink_log_pub()) {
+				mavlink_log_critical(reporter.mavlink_log_pub(), "Preflight Fail: Downward distance sensor bad quality");
 			}
 		}
 	}

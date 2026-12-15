@@ -253,7 +253,7 @@ PX4 DroneCAN parameters:
 
 Other PX4 parameters:
 
-- If the rangefinder is not positioned at the vehicle centre of gravity you can account for the offset using [EKF2_RNG_POS_X](../advanced_config/parameter_reference.md#EKF2_RNG_POS_X), [EKF2_RNG_POS_Y](../advanced_config/parameter_reference.md#EKF2_RNG_POS_Y) and [EKF2_RNG_POS_Z](../advanced_config/parameter_reference.md#EKF2_RNG_POS_Z).
+- If the rangefinder is not positioned at the vehicle centre of gravity you can account for the offset using [SENS_RNG_POS_X](../advanced_config/parameter_reference.md#SENS_RNG_POS_X), [SENS_RNG_POS_Y](../advanced_config/parameter_reference.md#SENS_RNG_POS_Y) and [SENS_RNG_POS_Z](../advanced_config/parameter_reference.md#SENS_RNG_POS_Z).
 - Other `EKF2_RNG_*` parameters may be relevant, in which case they should be documented with the specific rangefinder.
 
 #### Optical Flow Sensor

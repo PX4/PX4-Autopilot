@@ -1,0 +1,58 @@
+module_name: sensors
+parameters:
+- group: Sensor Calibration
+  definitions:
+    SENS_RNG_DELAY:
+      description:
+        short: Range finder measurement delay relative to IMU measurements
+      type: float
+      default: 5
+      min: 0
+      max: 300
+      unit: ms
+      reboot_required: true
+      decimal: 1
+    SENS_RNG_PITCH:
+      description:
+        short: Range sensor pitch offset
+      type: float
+      default: 0.0
+      min: -0.75
+      max: 0.75
+      unit: rad
+      decimal: 3
+    SENS_RNG_POS_X:
+      description:
+        short: X position of range finder origin in body frame
+        long: Forward axis with origin relative to vehicle centre of gravity
+      type: float
+      default: 0.0
+      unit: m
+      decimal: 3
+    SENS_RNG_POS_Y:
+      description:
+        short: Y position of range finder origin in body frame
+        long: Right axis with origin relative to vehicle centre of gravity
+      type: float
+      default: 0.0
+      unit: m
+      decimal: 3
+    SENS_RNG_POS_Z:
+      description:
+        short: Z position of range finder origin in body frame
+        long: Down axis with origin relative to vehicle centre of gravity
+      type: float
+      default: 0.0
+      unit: m
+      decimal: 3
+    SENS_RNG_QLTY_T:
+      description:
+        short: Minimum range validity period
+        long: Minimum duration during which a reported range finder signal quality
+          must remain positive before the sensor is declared valid. Sensors with
+          unknown signal quality bypass this wait.
+      type: float
+      default: 1.0
+      unit: s
+      min: 0.1
+      max: 5

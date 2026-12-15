@@ -25,17 +25,15 @@ bool cs_fixed_wing            # 17 - true when the vehicle is operating as a fix
 bool cs_mag_fault             # 18 - true when the magnetometer has been declared faulty and is no longer being used
 bool cs_fuse_aspd             # 19 - true when airspeed measurements are being fused
 bool cs_gnd_effect            # 20 - true when protection from ground effect induced static pressure rise is active
-bool cs_rng_stuck             # 21 - true when rng data wasn't ready for more than 10s and new rng values haven't changed enough
 bool cs_gnss_yaw              # 22 - true when yaw (not ground course) data fusion from a GPS receiver is intended
 bool cs_mag_aligned_in_flight # 23 - true when the in-flight mag field alignment has been completed
 bool cs_ev_vel                # 24 - true when local frame velocity data fusion from external vision measurements is intended
 bool cs_synthetic_mag_z       # 25 - true when we are using a synthesized measurement for the magnetometer Z component
 bool cs_vehicle_at_rest       # 26 - true when the vehicle is at rest
 bool cs_gnss_yaw_fault        # 27 - true when the GNSS heading has been declared faulty and is no longer being used
-bool cs_rng_fault             # 28 - true when the range finder has been declared faulty and is no longer being used
 bool cs_inertial_dead_reckoning # 29 - true if we are no longer fusing measurements that constrain horizontal velocity drift
 bool cs_wind_dead_reckoning     # 30 - true if we are navigationg reliant on wind relative measurements
-bool cs_rng_kin_consistent      # 31 - true when the range finder kinematic consistency check is passing
+bool cs_rng_kin_consistent      # 31 - true when the range validator reports consistent data
 bool cs_fake_pos                # 32 - true when fake position measurements are being fused
 bool cs_fake_hgt                # 33 - true when fake height measurements are being fused
 bool cs_gravity_vector          # 34 - true when gravity vector measurements are being fused
@@ -68,3 +66,14 @@ bool fs_bad_optflow_x         #  7 - true if fusion of the optical flow X axis h
 bool fs_bad_optflow_y         #  8 - true if fusion of the optical flow Y axis has encountered a numerical error
 bool fs_bad_acc_vertical      # 10 - true if bad vertical accelerometer data has been detected
 bool fs_bad_acc_clipping      # 11 - true if delta velocity data contains clipping (asymmetric railing)
+
+# Range fusion
+uint8 rng_fusion_state            # [@enum RNG_FUSION] Why the latest range sample was or was not fused
+uint8 RNG_FUSION_FUSED        = 0
+uint8 RNG_FUSION_NO_DATA      = 1 # No vehicle_distance_sensor sample within the timeout
+uint8 RNG_FUSION_NOT_VALID    = 2 # vehicle_distance_sensor state is not valid
+uint8 RNG_FUSION_INCONSISTENT = 3 # The validator reports the data inconsistent
+uint8 RNG_FUSION_STEP         = 4 # A step is being confirmed
+uint8 RNG_FUSION_REJECTED     = 5 # Innovation outside EKF2_RNG_GATE, or suspected motion fault pending confirmation
+uint8 RNG_FUSION_TILT         = 6 # Beam tilted beyond the limit
+uint8 RNG_FUSION_INACTIVE     = 7 # EKF2_RNG_CTRL disabled, filter not aligned, or validator waiting for reference/recovery

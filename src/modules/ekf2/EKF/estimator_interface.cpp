@@ -315,21 +315,15 @@ void EstimatorInterface::setAirspeedData(const airspeedSample &airspeed_sample)
 #endif // CONFIG_EKF2_AIRSPEED
 
 #if defined(CONFIG_EKF2_RANGE_FINDER)
-void EstimatorInterface::setRangeData(const sensor::rangeSample &range_sample)
+void EstimatorInterface::setRangeData(const rangeSample &range_sample)
 {
 	if (!_initialised) {
 		return;
 	}
 
-	_time_last_range_sensor_data = _time_latest_us;
-	pushRangeData(range_sample);
-}
-
-void EstimatorInterface::pushRangeData(const sensor::rangeSample &range_sample)
-{
 	// Allocate the required buffer size if not previously done
 	if (_range_buffer == nullptr) {
-		_range_buffer = new TimestampedRingBuffer<sensor::rangeSample>(_obs_buffer_length);
+		_range_buffer = new TimestampedRingBuffer<rangeSample>(_obs_buffer_length);
 
 		if (_range_buffer == nullptr || !_range_buffer->valid()) {
 			delete _range_buffer;
@@ -339,14 +333,18 @@ void EstimatorInterface::pushRangeData(const sensor::rangeSample &range_sample)
 		}
 	}
 
-	const int64_t time_us = range_sample.time_us
-				- static_cast<int64_t>(_params.ekf2_rng_delay * 1000)
+	// VehicleDistanceSensor already corrected timestamp_sample for SENS_RNG_DELAY.
+	const int64_t time_us = static_cast<int64_t>(range_sample.time_us)
 				- static_cast<int64_t>(_dt_ekf_avg * 5e5f); // seconds to microseconds divided by 2
+
+	if (time_us < 0) {
+		return;
+	}
 
 	// limit data rate to prevent data being lost
 	if (time_us >= static_cast<int64_t>(_range_buffer->get_newest().time_us + _min_obs_interval_us)) {
 
-		sensor::rangeSample range_sample_new{range_sample};
+		rangeSample range_sample_new{range_sample};
 		range_sample_new.time_us = time_us;
 
 		_range_buffer->push(range_sample_new);

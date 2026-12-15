@@ -255,6 +255,7 @@ void LoggedTopics::add_default_topics()
 	add_topic_multi("sensor_mag", 1000, 4);
 	add_topic_multi("sensor_optical_flow", 1000, 2);
 
+	add_topic("vehicle_distance_sensor", 100);
 	add_topic_multi("vehicle_imu", 500, 4);
 	add_topic_multi("vehicle_imu_status", 1000, 4);
 	add_optional_topic_multi("vehicle_magnetometer", 500, 4);
@@ -378,6 +379,7 @@ void LoggedTopics::add_estimator_replay_topics()
 	add_topic("vehicle_visual_odometry");
 	add_topic("ranging_beacon");
 	add_topic_multi("aux_global_position", 0, kMaxAuxGlobalPositionInstances);
+	add_topic("vehicle_distance_sensor");
 	add_topic_multi("distance_sensor", 0, 4);
 	add_topic_multi("estimator_fusion_control", 200, ekf2_imu_instances);
 }

@@ -73,7 +73,6 @@ void Ekf::controlTerrainFakeFusion()
 	// If we are on ground, store the local position and time to use as a reference
 	if (!_control_status.flags.in_air) {
 		_last_on_ground_posD = -_gpos.altitude();
-		_control_status.flags.rng_fault = false;
 
 	} else if (!_control_status_prev.flags.in_air) {
 		// Let the estimator run freely before arming for bench testing purposes, but reset on takeoff
@@ -97,6 +96,7 @@ void Ekf::updateTerrainValidity()
 {
 	bool valid_opt_flow_terrain = false;
 	bool valid_rng_terrain = false;
+	bool valid_rng_hgt = false;
 	bool positive_hagl_var = false;
 	bool small_relative_hagl_var = false;
 
@@ -112,10 +112,15 @@ void Ekf::updateTerrainValidity()
 
 #if defined(CONFIG_EKF2_RANGE_FINDER)
 
-	if (_control_status.flags.rng_terrain
-	    && isRecent(_aid_src_rng_hgt.time_last_fuse, _params.hgt_fusion_timeout_max)
-	   ) {
+	const bool recent_rng_fuse = !_aid_src_rng_hgt.innovation_rejected
+				     && isRecent(_aid_src_rng_hgt.time_last_fuse, _params.hgt_fusion_timeout_max);
+
+	if (_control_status.flags.rng_terrain && recent_rng_fuse) {
 		valid_rng_terrain = true;
+	}
+
+	if (_control_status.flags.rng_hgt && recent_rng_fuse) {
+		valid_rng_hgt = true;
 	}
 
 #endif // CONFIG_EKF2_RANGE_FINDER
@@ -141,13 +146,18 @@ void Ekf::updateTerrainValidity()
 		if (positive_hagl
 		    && positive_hagl_var
 		    && (valid_rng_terrain
-			|| (valid_opt_flow_terrain && small_relative_hagl_var))
+			|| ((valid_rng_hgt || valid_opt_flow_terrain) && small_relative_hagl_var))
 		   ) {
 			_terrain_valid = true;
 		}
 
 	} else {
 		// terrain was previously valid, continue considering valid if variance is good
-		_terrain_valid = positive_hagl && positive_hagl_var && small_relative_hagl_var;
+		bool range_ref_timed_out = false;
+#if defined(CONFIG_EKF2_RANGE_FINDER)
+		range_ref_timed_out = (_height_sensor_ref == HeightSensor::RANGE)
+				      && !isRecent(_aid_src_rng_hgt.time_last_fuse, _params.hgt_fusion_timeout_max);
+#endif // CONFIG_EKF2_RANGE_FINDER
+		_terrain_valid = positive_hagl && positive_hagl_var && small_relative_hagl_var && !range_ref_timed_out;
 	}
 }

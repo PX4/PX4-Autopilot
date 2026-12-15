@@ -31,7 +31,7 @@ param set-default GNSS_REQ_HDRIFT 0.5
 param set-default GNSS_REQ_PDOP 4
 param set-default GNSS_REQ_SACC 1
 param set-default GNSS_REQ_VDRIFT 1
-param set-default EKF2_RNG_QLTY_T 3
+param set-default SENS_RNG_QLTY_T 3
 
 param set-default RTL_TYPE 1
 param set-default RTL_RETURN_ALT 100

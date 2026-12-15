@@ -73,10 +73,10 @@ param set-default EKF2_PCOEF_YP -0.4
 
 param set-default EKF2_RNG_A_VMAX 1
 param set-default EKF2_RNG_CTRL 0
-param set-default EKF2_RNG_DELAY 55
-param set-default EKF2_RNG_POS_X -0.035
-param set-default EKF2_RNG_POS_Y 0
-param set-default EKF2_RNG_POS_Z 0.033
+param set-default SENS_RNG_DELAY 55
+param set-default SENS_RNG_POS_X -0.035
+param set-default SENS_RNG_POS_Y 0
+param set-default SENS_RNG_POS_Z 0.033
 
 param set-default EKF2_TERR_NOISE 1
 

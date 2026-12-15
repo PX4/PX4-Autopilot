@@ -273,6 +273,14 @@ void Ekf::moveAltitudeTo(const float new_altitude, float new_vert_pos_var)
 	_state.terrain += delta_z;
 #endif // CONFIG_EKF2_TERRAIN
 
+#if defined(CONFIG_EKF2_RANGE_FINDER)
+
+	if (_rng_ground_contact_latched) {
+		_rng_ground_contact_z += delta_z;
+	}
+
+#endif // CONFIG_EKF2_RANGE_FINDER
+
 	// Reset the timout timer
 	_time_last_hgt_fuse = _time_delayed_us;
 }

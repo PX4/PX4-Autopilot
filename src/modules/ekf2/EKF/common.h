@@ -76,6 +76,8 @@ static constexpr uint64_t GNSS_YAW_MAX_INTERVAL =
 	1500e3; ///< Maximum allowable time interval between GNSS yaw measurements (uSec)
 static constexpr uint64_t MAG_MAX_INTERVAL      =
 	500e3;  ///< Maximum allowable time interval between magnetic field measurements (uSec)
+static constexpr uint64_t RNG_MAX_INTERVAL      =
+	200e3;  ///< Maximum allowable time interval between range finder measurements (uSec)
 static constexpr uint64_t RNGBC_MAX_INTERVAL    =
 	5000e3;  ///< Maximum allowable time interval between ranging beacon measurements (uSec)
 
@@ -268,6 +270,40 @@ struct auxVelSample {
 };
 #endif // CONFIG_EKF2_AUXVEL
 
+#if defined(CONFIG_EKF2_RANGE_FINDER)
+enum class RangeState : uint8_t {
+	VALID       = 0,
+	TOO_CLOSE   = 1,
+	NO_RETURN   = 2,
+	BAD_QUALITY = 3,
+};
+
+enum class RngFusionState : uint8_t {
+	FUSED        = 0,
+	NO_DATA      = 1,
+	NOT_VALID    = 2,
+	INCONSISTENT = 3,
+	STEP         = 4,
+	REJECTED     = 5,
+	TILT         = 6,
+	INACTIVE     = 7,
+};
+
+struct rangeSample {
+	uint64_t   time_us{};                     ///< timestamp of the measurement (uSec), already delay-corrected
+	float      rng{};                         ///< range (distance along beam) measurement (m)
+	int8_t     quality{-1};                   ///< signal quality (0..100%), -1 if unknown
+	RangeState state{RangeState::VALID};      ///< qualification state from VehicleDistanceSensor
+	uint8_t    selection_count{0};            ///< increments when the selected downward source changes
+	uint8_t    source{0};                     ///< 0 = distance_sensor, 1 = optical_flow built-in range
+	float      variance{NAN};                 ///< measurement variance reported by sensor (m^2), NAN if unknown
+	float      min_distance{0.f};             ///< sensor lower measurement limit (m)
+	float      max_distance{0.f};             ///< sensor upper measurement limit (m)
+	Vector3f   beam_direction{0.f, 0.f, 1.f}; ///< unit vector along the beam in body FRD frame
+	Vector3f   pos_body{};                    ///< sensor position in body FRD frame (m)
+};
+#endif // CONFIG_EKF2_RANGE_FINDER
+
 struct rangingBeaconSample {
 	uint64_t    time_us{};     ///< timestamp of the measurement (uSec)
 	uint8_t     beacon_id{};   ///< beacon identifier
@@ -445,19 +481,14 @@ struct parameters {
 	// range finder fusion
 	int32_t ekf2_rng_ctrl{static_cast<int32_t>(RngCtrl::CONDITIONAL)};
 
-	float ekf2_rng_delay{5.0f};             ///< range finder measurement delay relative to the IMU (mSec)
 	float ekf2_rng_noise{0.1f};             ///< observation noise for range finder measurements (m)
 	float ekf2_rng_gate{5.0f};              ///< range finder fusion innovation consistency gate size (STD)
-	float ekf2_rng_pitch{0.0f};             ///< Pitch offset of the range sensor (rad). Sensor points out along Z axis when offset is zero. Positive rotation is RH about Y axis.
 	float ekf2_rng_sfe{0.0f};               ///< scaling from range measurement to noise (m/m)
 	float ekf2_rng_a_hmax{5.0f};            ///< maximum height above ground for which we allow to use the range finder as height source (if rng_control == 1)
 	float ekf2_rng_a_vmax{1.0f};            ///< maximum ground velocity for which we allow to use the range finder as height source (if rng_control == 1)
-	float ekf2_rng_qlty_t{1.0f};            ///< minimum duration during which the reported range finder signal quality needs to be non-zero in order to be declared valid (s)
 	float range_cos_max_tilt{0.7071f};      ///< cosine of the maximum tilt angle from the vertical that permits use of range finder and flow data
 	float ekf2_rng_k_gate{1.0f};            ///< gate size used by the range finder kinematic consistency check
-	float ekf2_rng_fog{0.f};                ///< max distance which a blocked range sensor measures (fog, dirt) [m]
 
-	Vector3f rng_pos_body{};                ///< xyz position of range sensor in body frame (m)
 #endif // CONFIG_EKF2_RANGE_FINDER
 
 #if defined(CONFIG_EKF2_EXTERNAL_VISION)
@@ -574,8 +605,7 @@ uint64_t mag_fault               :
 		uint64_t fuse_aspd               : 1; ///< 19 - true when airspeed measurements are being fused
 uint64_t gnd_effect              :
 		1; ///< 20 - true when protection from ground effect induced static pressure rise is active
-uint64_t rng_stuck               :
-		1; ///< 21 - true when rng data wasn't ready for more than 10s and new rng values haven't changed enough
+		uint64_t reserved_21             : 1; ///< 21 - reserved
 uint64_t gnss_yaw                 :
 		1; ///< 22 - true when yaw (not ground course) data fusion from a GPS receiver is intended
 		uint64_t mag_aligned_in_flight   : 1; ///< 23 - true when the in-flight mag field alignment has been completed
@@ -586,12 +616,11 @@ uint64_t synthetic_mag_z         :
 		uint64_t vehicle_at_rest         : 1; ///< 26 - true when the vehicle is at rest
 uint64_t gnss_yaw_fault           :
 		1; ///< 27 - true when the GNSS heading has been declared faulty and is no longer being used
-uint64_t rng_fault               :
-		1; ///< 28 - true when the range finder has been declared faulty and is no longer being used
+		uint64_t reserved_28             : 1; ///< 28 - reserved
 uint64_t inertial_dead_reckoning :
 		1; ///< 29 - true if we are no longer fusing measurements that constrain horizontal velocity drift
 		uint64_t wind_dead_reckoning     : 1; ///< 30 - true if we are navigationg reliant on wind relative measurements
-		uint64_t rng_kin_consistent      : 1; ///< 31 - true when the range finder kinematic consistency check is passing
+		uint64_t rng_kin_consistent      : 1; ///< 31 - true when the range validator reports consistent data
 		uint64_t fake_pos                : 1; ///< 32 - true when fake position measurements are being fused
 		uint64_t fake_hgt                : 1; ///< 33 - true when fake height measurements are being fused
 		uint64_t gravity_vector          : 1; ///< 34 - true when gravity vector measurements are being fused

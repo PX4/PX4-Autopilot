@@ -443,6 +443,26 @@ param_modify_on_import_ret param_modify_on_import(bson_node_t node)
 		}
 	}
 
+	// 2026-12-12: downward range sensor qualification and mounting move from EKF2 to sensors
+	if (node->type == BSON_DOUBLE) {
+		static constexpr const char *kRenames[][2] {
+			{"EKF2_RNG_DELAY", "SENS_RNG_DELAY"},
+			{"EKF2_RNG_PITCH", "SENS_RNG_PITCH"},
+			{"EKF2_RNG_POS_X", "SENS_RNG_POS_X"},
+			{"EKF2_RNG_POS_Y", "SENS_RNG_POS_Y"},
+			{"EKF2_RNG_POS_Z", "SENS_RNG_POS_Z"},
+			{"EKF2_RNG_QLTY_T", "SENS_RNG_QLTY_T"},
+		};
+
+		for (const auto &rename : kRenames) {
+			if (strcmp(rename[0], node->name) == 0) {
+				strcpy(node->name, rename[1]);
+				PX4_INFO("migrating %s -> %s", rename[0], rename[1]);
+				return param_modify_on_import_ret::PARAM_MODIFIED;
+			}
+		}
+	}
+
 	// 2026-09-29: the GNSS checks move from EKF2 to the sensors module
 	{
 		static constexpr const char *kRenames[][2] {

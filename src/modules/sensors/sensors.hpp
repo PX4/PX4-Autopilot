@@ -77,6 +77,10 @@
 # include "vehicle_gps_position/VehicleGPSPosition.hpp"
 #endif // CONFIG_SENSORS_VEHICLE_GPS_POSITION
 
+#if defined(CONFIG_SENSORS_VEHICLE_DISTANCE_SENSOR)
+# include "vehicle_distance_sensor/VehicleDistanceSensor.hpp"
+#endif // CONFIG_SENSORS_VEHICLE_DISTANCE_SENSOR
+
 #if defined(CONFIG_SENSORS_VEHICLE_MAGNETOMETER)
 # include "vehicle_magnetometer/VehicleMagnetometer.hpp"
 # include <lib/sensor_calibration/Magnetometer.hpp>
@@ -218,6 +222,10 @@ private:
 	VehicleOpticalFlow::Publications _vehicle_optical_flow_pubs{};
 	uint8_t _n_optical_flow{0};
 #endif // CONFIG_SENSORS_VEHICLE_OPTICAL_FLOW
+
+#if defined(CONFIG_SENSORS_VEHICLE_DISTANCE_SENSOR)
+	VehicleDistanceSensor _vehicle_distance_sensor {this};
+#endif // CONFIG_SENSORS_VEHICLE_DISTANCE_SENSOR
 
 	DEFINE_PARAMETERS(
 #if defined(CONFIG_SENSORS_VEHICLE_AIR_DATA)

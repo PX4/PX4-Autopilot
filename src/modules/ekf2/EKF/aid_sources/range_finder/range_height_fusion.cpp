@@ -66,7 +66,7 @@ bool Ekf::fuseHaglRng(estimator_aid_source1d_s &aid_src, bool update_height, boo
 		_time_last_hgt_fuse = _time_delayed_us;
 	}
 
-	if (update_terrain) {
+	if (update_terrain || update_height) {
 		_time_last_terrain_fuse = _time_delayed_us;
 	}
 

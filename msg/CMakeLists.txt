@@ -243,6 +243,7 @@ set(msg_files
 	VehicleAirData.msg
 	VehicleConstraints.msg
 	VehicleControlMode.msg
+	VehicleDistanceSensor.msg
 	VehicleGnss.msg
 	VehicleGnssHeading.msg
 	VehicleImu.msg

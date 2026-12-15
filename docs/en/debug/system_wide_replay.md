@@ -102,7 +102,7 @@ When parameters are overridden, corresponding parameter changes in the log are n
   ```sh
   EKF2_RNG_NOISE 0.15 23.4
   EKF2_RNG_NOISE 0.05 56.7
-  EKF2_RNG_DELAY 4.5 30.0
+  SENS_RNG_DELAY 4.5 30.0
   ```
 
 ### Important Notes

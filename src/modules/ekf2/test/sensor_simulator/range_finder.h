@@ -53,11 +53,18 @@ public:
 
 	void setData(float range_data, int8_t range_quality);
 	void setLimits(float min_distance_m, float max_distance_m);
+	void setState(estimator::RangeState state);
+	void clearExplicitState() { _has_explicit_state = false; }
+	void setVariance(float variance) { _range_sample.variance = variance; }
+	void setBeamDirection(const Vector3f &beam_direction) { _range_sample.beam_direction = beam_direction; }
+	void setPosBody(const Vector3f &pos_body) { _range_sample.pos_body = pos_body; }
+	void setSelectionCount(uint8_t selection_count) { _range_sample.selection_count = selection_count; }
 
 private:
-	estimator::sensor::rangeSample _range_sample{};
+	estimator::rangeSample _range_sample{};
 	float _min_distance{0.2f};
 	float _max_distance{20.0f};
+	bool _has_explicit_state{false};
 
 	void send(uint64_t time) override;
 };
