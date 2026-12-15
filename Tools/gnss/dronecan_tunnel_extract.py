@@ -242,8 +242,8 @@ def main():
         with open(path, 'wb') as f:
             f.write(s.data)
 
-        print('{}: {} bytes in {} messages over {:.1f} s ({:.0f} B/s)'.format(s.name, len(s.data), s.messages,
-                                                                            duration, rate))
+        print('{}: {} bytes in {} messages over {:.1f} s ({:.0f} B/s)'.format(
+            s.name, len(s.data), s.messages, duration, rate))
         print('  node {}: {} transfers lost before the flight controller, {} messages lost after it'.format(
             s.node_id, s.transfers_lost, s.sequence_gaps))
 
