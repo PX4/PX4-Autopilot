@@ -122,7 +122,7 @@ for p in fetch_grid('i'):
 
     # why is this area worse?
     if (-45 <= p['latitude'] <= -44) and (100 <= p['longitude'] <= 120):
-        error_deg = 1.5
+        error = 1.5
 
     print('\tEXPECT_NEAR(get_mag_inclination_degrees({}, {}), {:.1f}, {:.2f} + {});'.format(p['latitude'], p['longitude'], p['inclination'], p['inclination_uncertainty'], error))
 print('}')
