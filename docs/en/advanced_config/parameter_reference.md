@@ -41707,7 +41707,7 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 
 ## Hiwonder EMM
 
-<div class="param-group" style="--param-count: 1">
+<div class="param-group" style="--param-count: 6">
 
 <div class="param">
 
@@ -41723,6 +41723,97 @@ Enable the Hiwonder Encoder Motor Module (EMM) motor driver.
 Reboot | minValue | maxValue | increment | default | unit | Read-Only
 --- | --- | --- | --- | --- | --- | ---
 &check; |  |  |  | Disabled (0) |  | &nbsp;
+
+</div>
+
+<div class="param">
+
+### HWNDR_EMM_CPR (`INT32`) {#HWNDR_EMM_CPR}
+
+Encoder counts per motor shaft revolution.
+
+Four times the encoder pulses per revolution of the motor shaft, e.g. 44 for the 11 pulse encoder of the JGB37-520.
+
+
+Reboot | minValue | maxValue | increment | default | unit | Read-Only
+--- | --- | --- | --- | --- | --- | ---
+&nbsp; | 1 | 10000 |  | 44 |  | &nbsp;
+
+</div>
+
+<div class="param">
+
+### HWNDR_EMM_ENCPOL (`INT32`) {#HWNDR_EMM_ENCPOL}
+
+Invert encoder polarity.
+
+Enable if the motors run at full speed or stall in Velocity mode, which means the encoder counts in the opposite direction of the motor.
+
+
+**Values:**
+
+- `0`: Disabled
+- `1`: Enabled
+
+Reboot | minValue | maxValue | increment | default | unit | Read-Only
+--- | --- | --- | --- | --- | --- | ---
+&nbsp; |  |  |  | Disabled (0) |  | &nbsp;
+
+</div>
+
+<div class="param">
+
+### HWNDR_EMM_GEAR (`FLOAT`) {#HWNDR_EMM_GEAR}
+
+Gearbox ratio of the motors.
+
+Motor shaft revolutions per wheel revolution, from the motor label, e.g. 90 for JGB37-520 12V 110RPM. Used with HWNDR_EMM_CPR to convert the encoder counts to wheel rotation.
+
+
+Reboot | minValue | maxValue | increment | default | unit | Read-Only
+--- | --- | --- | --- | --- | --- | ---
+&nbsp; | 0.01 | 10000 |  | 90 |  | &nbsp;
+
+</div>
+
+<div class="param">
+
+### HWNDR_EMM_MTYPE (`INT32`) {#HWNDR_EMM_MTYPE}
+
+Motor type connected to the module.
+
+**Values:**
+
+- `0`: Without encoder
+- `1`: TT encoder motor
+- `2`: N20 encoder motor
+- `3`: JGB37-520 encoder motor (any gear ratio)
+
+
+Reboot | minValue | maxValue | increment | default | unit | Read-Only
+--- | --- | --- | --- | --- | --- | ---
+&nbsp; |  |  |  | 3 |  | &nbsp;
+
+</div>
+
+<div class="param">
+
+### HWNDR_EMM_OPMODE (`INT32`) {#HWNDR_EMM_OPMODE}
+
+Motor control mode.
+
+Use Effort for motors without encoders or for high speed, low gear ratio motors that shake at low speed in Velocity mode.
+
+
+**Values:**
+
+- `0`: Velocity (closed loop, uses encoders)
+- `1`: Effort (open loop PWM duty cycle)
+
+
+Reboot | minValue | maxValue | increment | default | unit | Read-Only
+--- | --- | --- | --- | --- | --- | ---
+&nbsp; |  |  |  | 0 |  | &nbsp;
 
 </div>
 

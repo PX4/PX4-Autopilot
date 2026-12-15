@@ -515,6 +515,9 @@ four brushed DC motors with on-board encoder feedback. By default the driver pro
 of the board (at the fixed address 0x34) and uses the first bus on which the EMM responds. Use `-b` to pin a
 specific bus.
 
+The encoder counts of the four channels are published as `wheel_encoders` at 10 Hz; set `HWNDR_EMM_GEAR` and
+`HWNDR_EMM_CPR` to the motor's gearbox ratio and encoder resolution so counts convert to wheel rotation.
+
 To use this driver, the board configuration must include `CONFIG_DRIVERS_HIWONDER_EMM=y` so the driver is
 compiled into the firmware. At runtime, the driver is enabled by setting the `HIWONDER_EMM_EN` parameter to
 `1` and reboot. It is then started automatically by the rover startup script (`rc.rover`) for ackermann, differential,
