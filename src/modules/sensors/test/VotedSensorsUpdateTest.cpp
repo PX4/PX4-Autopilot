@@ -653,6 +653,43 @@ TEST_F(VotedSensorsUpdateTest, ThePreferredImuIsSelectedFromBoot)
 	EXPECT_EQ(Peer::gyroFailoverCount(voter), 0u);
 }
 
+TEST_F(VotedSensorsUpdateTest, APreferredImuThatStartsLateTakesOverWithoutAFailover)
+{
+	setPriority(0, 25, 25);
+	setPriority(1, 50, 50);
+	setPriority(3, 100, 100);
+
+	ImuSubscriptionOwner owner;
+
+	for (int imu : {0, 1, 3}) {
+		resetToUnpublished(owner, imu);
+	}
+
+	VotedSensorsUpdate voter(false, owner.subs);
+	Peer::setTimeout(voter, kVoterTimeoutUs);
+	voter.parametersUpdate();
+
+	// the least preferred IMU publishes first, so it is the only one to select
+	pollFor(voter, 100_ms, [&]() { publishImu(0, 9.8f); });
+
+	sensor_selection_s selection{};
+	ASSERT_TRUE(readSelection(selection));
+	ASSERT_EQ(selection.gyro_device_id, kGyroIds[0]);
+
+	pollFor(voter, 300_ms, [&]() {
+		publishImu(0, 9.8f);
+		publishImu(1, 9.8f);
+		publishImu(3, 9.8f);
+	});
+
+	ASSERT_TRUE(readSelection(selection));
+	EXPECT_EQ(selection.accel_device_id, kAccelIds[3]);
+	EXPECT_EQ(selection.gyro_device_id, kGyroIds[3]);
+	EXPECT_EQ(Peer::accelFailoverCount(voter), 0u) << "moving to a preferred IMU is not a failure";
+	EXPECT_EQ(Peer::gyroFailoverCount(voter), 0u);
+	EXPECT_EQ(drainLogs(), "");
+}
+
 TEST_F(VotedSensorsUpdateTest, DisablingAnImuWhileArmedHandsOverWithoutAFailover)
 {
 	setPriority(0, 75, 75);
