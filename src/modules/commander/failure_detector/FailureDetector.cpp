@@ -73,7 +73,7 @@ bool FailureDetector::update(const vehicle_status_s &vehicle_status, const vehic
 	// e.g. stick input, and not in a VTOL transition, where blended actuation at changing airspeed tracks worse.
 	if (_param_fd_rate_err.get() > FLT_EPSILON && vehicle_control_mode.flag_control_rates_enabled
 	    && !vehicle_land_detected.landed && !vehicle_status.in_transition_mode) {
-		updateRateTrackingStatus();
+		updateRateTrackingStatus(vehicle_status);
 
 	} else {
 		_rate_failure_hysteresis.set_state_and_update(false, now);
@@ -183,7 +183,7 @@ bool FailureDetector::checkVtolSkippedBackTransition(hrt_abstime now)
 	return (_vtol_skipped_back_transition_timestamp != 0) && (now < _vtol_skipped_back_transition_timestamp + 5_s);
 }
 
-void FailureDetector::updateRateTrackingStatus()
+void FailureDetector::updateRateTrackingStatus(const vehicle_status_s &vehicle_status)
 {
 	vehicle_angular_velocity_s angular_velocity;
 
@@ -193,8 +193,17 @@ void FailureDetector::updateRateTrackingStatus()
 		_vehicle_rates_setpoint_sub.copy(&rates_setpoint);
 
 		// roll and pitch only: yaw has the least control authority and is given up first, e.g. after a motor failure
-		_rate_tracking_error = matrix::Vector2f(rates_setpoint.roll - angular_velocity.xyz[0],
-							rates_setpoint.pitch - angular_velocity.xyz[1]).norm();
+		const matrix::Vector3f rate_error = matrix::Vector3f(rates_setpoint.roll, rates_setpoint.pitch, rates_setpoint.yaw)
+						    - matrix::Vector3f(angular_velocity.xyz);
+
+		if (vehicle_status.is_vtol_tailsitter && vehicle_status.vehicle_type == vehicle_status_s::VEHICLE_TYPE_FIXED_WING) {
+			// both are in the multicopter frame, rotated by 90° around pitch: fixed-wing roll is multicopter yaw
+			_rate_tracking_error = matrix::Vector2f(rate_error(1), rate_error(2)).norm();
+
+		} else {
+			_rate_tracking_error = matrix::Vector2f(rate_error(0), rate_error(1)).norm();
+		}
+
 		const bool setpoint_fresh = now < rates_setpoint.timestamp + 100_ms;
 		const bool rate_failure = setpoint_fresh && PX4_ISFINITE(_rate_tracking_error)
 					  && (_rate_tracking_error > math::radians(_param_fd_rate_err.get()));

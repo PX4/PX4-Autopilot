@@ -97,6 +97,7 @@ public:
 		vehicle_status_s status{};
 		status.vehicle_type = vehicle_type;
 		status.in_transition_mode = _in_transition;
+		status.is_vtol_tailsitter = _tailsitter;
 
 		vehicle_control_mode_s control_mode{};
 		control_mode.flag_control_attitude_enabled = _attitude_enabled;
@@ -138,6 +139,7 @@ public:
 	bool _rates_enabled{true};
 	bool _landed{false};
 	bool _in_transition{false};
+	bool _tailsitter{false};
 	bool _ever_triggered{false}; // the flag was set after any update
 
 private:
@@ -268,6 +270,29 @@ TEST_F(FailureDetectorRateTrackingTest, ClearsWhenLanded)
 	EXPECT_TRUE(updateFor(kSustained, {E, 0.f, 0.f}, {}));
 	_landed = true;
 	EXPECT_FALSE(update({E, 0.f, 0.f}, {}));
+}
+
+TEST_F(FailureDetectorRateTrackingTest, TailsitterFixedWingChecksFixedWingRollAndPitch)
+{
+	// rates are in the multicopter frame: fixed-wing roll is multicopter yaw, fixed-wing yaw is multicopter roll
+	_tailsitter = true;
+	EXPECT_TRUE(updateFor(kSustained, {0.f, 0.f, E}, {}, vehicle_status_s::VEHICLE_TYPE_FIXED_WING));
+	EXPECT_FALSE(updateFor(kSustained, {}, {}, vehicle_status_s::VEHICLE_TYPE_FIXED_WING));
+	EXPECT_TRUE(updateFor(kSustained, {0.f, E, 0.f}, {}, vehicle_status_s::VEHICLE_TYPE_FIXED_WING));
+	EXPECT_FALSE(updateFor(kSustained, {}, {}, vehicle_status_s::VEHICLE_TYPE_FIXED_WING));
+	_ever_triggered = false;
+	updateFor(kSustained, {E, 0.f, 0.f}, {}, vehicle_status_s::VEHICLE_TYPE_FIXED_WING);
+	EXPECT_FALSE(_ever_triggered);
+}
+
+TEST_F(FailureDetectorRateTrackingTest, TailsitterHoverChecksMulticopterRollAndPitch)
+{
+	_tailsitter = true;
+	EXPECT_TRUE(updateFor(kSustained, {E, 0.f, 0.f}, {}));
+	EXPECT_FALSE(updateFor(kSustained, {}, {}));
+	_ever_triggered = false;
+	updateFor(kSustained, {0.f, 0.f, E}, {});
+	EXPECT_FALSE(_ever_triggered);
 }
 
 TEST_F(FailureDetectorRateTrackingTest, NoTriggerInVtolTransition)

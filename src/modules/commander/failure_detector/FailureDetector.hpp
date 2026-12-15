@@ -100,7 +100,7 @@ public:
 private:
 	void updateAttitudeStatus(const vehicle_status_s &vehicle_status);
 	bool checkVtolSkippedBackTransition(hrt_abstime now);
-	void updateRateTrackingStatus();
+	void updateRateTrackingStatus(const vehicle_status_s &vehicle_status);
 	void updateAltitudeStatus();
 	void updateExternalAtsStatus();
 	void updateImbalancedPropStatus();
