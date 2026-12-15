@@ -81,7 +81,7 @@
 #error The non-standard CRTSCTS define is incorrect. Fix this in the OS or replace with (CRTS_IFLOW | CCTS_OFLOW)
 #endif
 
-#ifdef CONFIG_NET
+#if defined(CONFIG_NET) || defined(CONFIG_NETWORKING)
 #define MAVLINK_NET_ADDED_STACK PX4_STACK_ADJUSTED(350)
 #else
 #define MAVLINK_NET_ADDED_STACK 0
@@ -311,6 +311,12 @@ Mavlink::mavlink_update_parameters()
 	// Refresh atomic snapshots of params read by the receiver thread, so the
 	// receiver doesn't read the (non-atomic) ModuleParams members directly.
 	_use_hil_gps_atomic.store(_param_mav_usehilgps.get());
+	_hb_forw_en_atomic.store(_param_mav_hb_forw_en.get());
+	_fwdextsp_atomic.store(_param_mav_fwdextsp.get());
+	_hash_chk_en_atomic.store(_param_mav_hash_chk_en.get());
+#if defined(CONFIG_MODULES_FAILURE_INJECTION_MANAGER)
+	_failure_injection_en_atomic.store(_param_sys_failure_en.get());
+#endif // CONFIG_MODULES_FAILURE_INJECTION_MANAGER
 
 	setProtocolVersion(_param_mav_proto_ver.get());
 
@@ -319,6 +325,8 @@ Mavlink::mavlink_update_parameters()
 		_param_mav_type.commit_no_notification();
 		PX4_ERR("MAV_TYPE parameter invalid, resetting to 0.");
 	}
+
+	_mav_type_atomic.store(_param_mav_type.get());
 }
 
 bool Mavlink::set_channel()
@@ -1018,6 +1026,16 @@ void Mavlink::send_bytes(const uint8_t *buf, unsigned packet_len)
 }
 
 #ifdef MAVLINK_UDP
+#if defined(__PX4_ZEPHYR)
+void Mavlink::find_broadcast_address()
+{
+	// the network interfaces cannot be listed through the socket API
+	if (!_broadcast_address_not_found_warned) {
+		PX4_WARN("no broadcast address");
+		_broadcast_address_not_found_warned = true;
+	}
+}
+#else
 void Mavlink::find_broadcast_address()
 {
 	struct ifconf ifconf;
@@ -1159,6 +1177,7 @@ const in_addr Mavlink::query_netmask_addr(const int socket_fd, const ifreq &ifre
 
 	return ((struct sockaddr_in *)&netmask_ifreq.ifr_addr)->sin_addr;
 }
+#endif
 
 const in_addr Mavlink::compute_broadcast_addr(const in_addr &host_addr, const in_addr &netmask_addr)
 {
@@ -1592,6 +1611,29 @@ Mavlink::close_shell()
 }
 
 void
+Mavlink::stop_ulog_streaming()
+{
+	// The pointer is atomic; clearing it first means no other thread can use
+	// this stream after stop(). MavlinkULog::stop() validates the pointer
+	// against the live singleton under its static lock.
+	MavlinkULog *ulog = _mavlink_ulog.load();
+
+	if (ulog) {
+		_mavlink_ulog.store(nullptr);
+		MavlinkULog::stop(ulog);
+	}
+}
+
+void
+Mavlink::handle_ulog_ack(const mavlink_logging_ack_t &ack)
+{
+	// The receiver thread can hold a pointer that stop() deleted in the
+	// meantime. The static helper validates it against the live singleton
+	// under MavlinkULog::_lock before dereferencing it.
+	MavlinkULog::handle_ack(_mavlink_ulog.load(), ack);
+}
+
+void
 Mavlink::update_rate_mult()
 {
 	/* The theoretical bandwidth of the streams changes with the stream set and intervals, and,
@@ -1621,8 +1663,8 @@ Mavlink::update_rate_mult()
 
 	float mavlink_ulog_streaming_rate_inv = 1.0f;
 
-	if (_mavlink_ulog) {
-		mavlink_ulog_streaming_rate_inv = 1.0f - _mavlink_ulog->current_data_rate();
+	if (MavlinkULog *ulog = _mavlink_ulog.load()) {
+		mavlink_ulog_streaming_rate_inv = 1.0f - ulog->current_data_rate();
 	}
 
 	/* Reserve the bulk share whenever a paced bulk transfer is running, so
@@ -1666,7 +1708,7 @@ Mavlink::update_rate_mult()
 	} else if (_radio_status_available) {
 
 		// check for RADIO_STATUS timeout and reset
-		if (hrt_elapsed_time(&_rstatus.timestamp) > (_param_mav_radio_timeout.get() * 1_s)) {
+		if (hrt_elapsed_time(&_rstatus.timestamp) > (_param_mav_radio_tout.get() * 1_s)) {
 			_radio_status_available = false;
 			log_radio_timeout = true;
 
@@ -1814,13 +1856,15 @@ constexpr StreamRateDefault streams_mode_normal[] = {
 	{"VFR_HUD", 4.0f},
 	{"VIBRATION", 0.1f},
 	{"WIND_COV", 0.5f},
+#if defined(CONFIG_MODULES_ROVER_ACKERMANN) || defined(CONFIG_MODULES_ROVER_DIFFERENTIAL) || defined(CONFIG_MODULES_ROVER_MECANUM)
+	{"WHEEL_DISTANCE", 1.0f},
+#endif
 
 #if !defined(CONSTRAINED_FLASH)
 	{"DEBUG", 1.0f},
 	{"DEBUG_FLOAT_ARRAY", 1.0f},
 	{"DEBUG_VECT", 1.0f},
 	{"NAMED_VALUE_FLOAT", 1.0f},
-	{"LINK_NODE_STATUS", 1.0f},
 #if defined(MAVLINK_MSG_ID_FIGURE_EIGHT_EXECUTION_STATUS)
 	{"FIGURE_EIGHT_EXECUTION_STATUS", 5.0f},
 #endif // MAVLINK_MSG_ID_FIGURE_EIGHT_EXECUTION_STATUS
@@ -1897,13 +1941,15 @@ constexpr StreamRateDefault streams_mode_onboard[] = {
 	{"VFR_HUD", 10.0f},
 	{"VIBRATION", 0.5f},
 	{"WIND_COV", 10.0f},
+#if defined(CONFIG_MODULES_ROVER_ACKERMANN) || defined(CONFIG_MODULES_ROVER_DIFFERENTIAL) || defined(CONFIG_MODULES_ROVER_MECANUM)
+	{"WHEEL_DISTANCE", 1.0f},
+#endif
 
 #if !defined(CONSTRAINED_FLASH)
 	{"DEBUG", 10.0f},
 	{"DEBUG_FLOAT_ARRAY", 10.0f},
 	{"DEBUG_VECT", 10.0f},
 	{"NAMED_VALUE_FLOAT", 10.0f},
-	{"LINK_NODE_STATUS", 1.0f},
 #if defined(MAVLINK_MSG_ID_FIGURE_EIGHT_EXECUTION_STATUS)
 	{"FIGURE_EIGHT_EXECUTION_STATUS", 5.0f},
 #endif // MAVLINK_MSG_ID_FIGURE_EIGHT_EXECUTION_STATUS
@@ -1971,7 +2017,6 @@ constexpr StreamRateDefault streams_mode_extvision_min[] = {
 	{"DEBUG_FLOAT_ARRAY", 1.0f},
 	{"DEBUG_VECT", 1.0f},
 	{"NAMED_VALUE_FLOAT", 1.0f},
-	{"LINK_NODE_STATUS", 1.0f},
 #if defined(MAVLINK_MSG_ID_FIGURE_EIGHT_EXECUTION_STATUS)
 	{"FIGURE_EIGHT_EXECUTION_STATUS", 2.0f},
 #endif // MAVLINK_MSG_ID_FIGURE_EIGHT_EXECUTION_STATUS
@@ -2072,13 +2117,15 @@ constexpr StreamRateDefault streams_mode_config[] = {
 	{"VFR_HUD", 20.0f},
 	{"VIBRATION", 2.5f},
 	{"WIND_COV", 10.0f},
+#if defined(CONFIG_MODULES_ROVER_ACKERMANN) || defined(CONFIG_MODULES_ROVER_DIFFERENTIAL) || defined(CONFIG_MODULES_ROVER_MECANUM)
+	{"WHEEL_DISTANCE", 1.0f},
+#endif
 
 #if !defined(CONSTRAINED_FLASH)
 	{"DEBUG", 50.0f},
 	{"DEBUG_FLOAT_ARRAY", 50.0f},
 	{"DEBUG_VECT", 50.0f},
 	{"NAMED_VALUE_FLOAT", 50.0f},
-	{"LINK_NODE_STATUS", 1.0f},
 #if defined(MAVLINK_MSG_ID_FIGURE_EIGHT_EXECUTION_STATUS)
 	{"FIGURE_EIGHT_EXECUTION_STATUS", 5.0f},
 #endif // MAVLINK_MSG_ID_FIGURE_EIGHT_EXECUTION_STATUS
@@ -2102,10 +2149,6 @@ constexpr StreamRateDefault streams_mode_minimal[] = {
 	{"RC_CHANNELS", 0.5f},
 	{"SYS_STATUS", 0.1f},
 	{"VFR_HUD", 1.0f},
-
-#if !defined(CONSTRAINED_FLASH)
-	{"LINK_NODE_STATUS", 1.0f},
-#endif // !CONSTRAINED_FLASH
 };
 
 constexpr StreamRateDefault streams_mode_onboard_low_bandwidth[] = {
@@ -2361,6 +2404,8 @@ Mavlink::configure_streams_to_default(const char *configure_single_stream)
 int
 Mavlink::task_main(int argc, char *argv[])
 {
+#if !defined(__PX4_ZEPHYR)
+
 	// If stdin, stdout and/or stderr file descriptors (0, 1, 2)
 	// are not open when mavlink module starts (as might be the case for USB auto-start),
 	// use default /dev/null so that these numbers are not used by other other files.
@@ -2391,6 +2436,8 @@ Mavlink::task_main(int argc, char *argv[])
 			close(tmp);
 		}
 	}
+
+#endif
 
 	pthread_mutex_init(&_tstatus_mutex, nullptr);
 	pthread_mutex_init(&_radio_status_mutex, nullptr);
@@ -2944,16 +2991,15 @@ Mavlink::task_main(int argc, char *argv[])
 		}
 
 		/* check for ulog streaming messages */
-		if (_mavlink_ulog) {
-			const int ret = _mavlink_ulog->handle_update(get_channel());
+		if (MavlinkULog *ulog = _mavlink_ulog.load()) {
+			const int ret = ulog->handle_update(get_channel());
 
 			if (ret < 0) { // abort the streaming on error
 				if (ret != -1) {
 					PX4_WARN("mavlink ulog stream update failed, stopping (%i)", ret);
 				}
 
-				_mavlink_ulog->stop();
-				_mavlink_ulog = nullptr;
+				stop_ulog_streaming();
 			}
 		}
 
@@ -3032,6 +3078,13 @@ Mavlink::task_main(int argc, char *argv[])
 
 	_receiver.stop();
 
+	// The receiver owns mission transfers. If it stopped in the middle of one,
+	// release the global guard once its thread is joined. Do not leave this to
+	// the destructor: the guard is a pointer to this instance and must not
+	// outlive it, or a new instance allocated at the same address would match
+	// the stale owner.
+	_receiver.release_mission_transfer();
+
 	// the receiver, which opens the shell, has stopped: free the shell for the next instance
 	{
 		const LockGuard lg{_mavlink_shell_mutex};
@@ -3056,10 +3109,7 @@ Mavlink::task_main(int argc, char *argv[])
 		_socket_fd = -1;
 	}
 
-	if (_mavlink_ulog) {
-		_mavlink_ulog->stop();
-		_mavlink_ulog = nullptr;
-	}
+	stop_ulog_streaming();
 
 	pthread_mutex_destroy(&_mavlink_shell_mutex);
 	pthread_mutex_destroy(&_radio_status_mutex);
@@ -3283,16 +3333,15 @@ void Mavlink::handleAndGetCurrentCommandAck()
 
 					// Handle logging acks before sending out the mavlink message to prevent a race condition
 					if (command_ack.command == vehicle_command_s::VEHICLE_CMD_LOGGING_START) {
-						if (_mavlink_ulog) {
-							_mavlink_ulog->start_ack_received();
+						MavlinkULog *ulog = _mavlink_ulog.load();
+
+						if (ulog) {
+							ulog->start_ack_received();
 						}
 
 					} else if (command_ack.command == vehicle_command_s::VEHICLE_CMD_LOGGING_STOP
 						   && command_ack.result == vehicle_command_ack_s::VEHICLE_CMD_RESULT_ACCEPTED) {
-						if (_mavlink_ulog) {
-							_mavlink_ulog->stop();
-							_mavlink_ulog = nullptr;
-						}
+						stop_ulog_streaming();
 					}
 
 					if (_mode == MAVLINK_MODE_IRIDIUM) {
@@ -3423,7 +3472,7 @@ void Mavlink::publish_telemetry_status()
 void Mavlink::configure_sik_radio()
 {
 	/* radio config check */
-	if (_uart_fd >= 0 && _param_sik_radio_id.get() != 0) {
+	if (_uart_fd >= 0 && _param_mav_sik_radio_id.get() != 0) {
 		/* request to configure radio and radio is present */
 		FILE *fs = fdopen(_uart_fd, "w");
 
@@ -3434,9 +3483,9 @@ void Mavlink::configure_sik_radio()
 			fflush(fs);
 			px4_usleep(1200000);
 
-			if (_param_sik_radio_id.get() > 0) {
+			if (_param_mav_sik_radio_id.get() > 0) {
 				/* set channel */
-				fprintf(fs, "ATS3=%" PRIu32 "\r\n", _param_sik_radio_id.get());
+				fprintf(fs, "ATS3=%" PRIu32 "\r\n", _param_mav_sik_radio_id.get());
 				px4_usleep(200000);
 
 			} else {
@@ -3467,8 +3516,8 @@ void Mavlink::configure_sik_radio()
 		}
 
 		/* reset param and save */
-		_param_sik_radio_id.set(0);
-		_param_sik_radio_id.commit_no_notification();
+		_param_mav_sik_radio_id.set(0);
+		_param_mav_sik_radio_id.commit_no_notification();
 	}
 }
 
@@ -3634,14 +3683,20 @@ Mavlink::display_status()
 	printf("\t  rx loss: %.1f%%\n", (double)_tstatus.rx_message_lost_rate * 100.0);
 	printf("\t  rx unknown messages: %" PRIu32 "\n", _tstatus.rx_unknown_message_count);
 	printf("\t  rx bad signatures: %" PRIu32 "\n", _tstatus.rx_bad_signature_count);
+	printf("\t  rx bad CRCs: %" PRIu32 "\n", _tstatus.rx_bad_crc_count);
 
 #if !defined(CONSTRAINED_FLASH)
 	_receiver.print_detailed_rx_stats();
 #endif // !CONSTRAINED_FLASH
 
-	if (_mavlink_ulog) {
-		printf("\tULog rate: %.1f%% of max %.1f%%\n", (double)_mavlink_ulog->current_data_rate() * 100.,
-		       (double)_mavlink_ulog->maximum_data_rate() * 100.);
+	{
+		float current_data_rate = 0.f;
+		float maximum_data_rate = 0.f;
+
+		if (MavlinkULog::get_data_rates(_mavlink_ulog.load(), current_data_rate, maximum_data_rate)) {
+			printf("\tULog rate: %.1f%% of max %.1f%%\n", (double)current_data_rate * 100.,
+			       (double)maximum_data_rate * 100.);
+		}
 	}
 
 	printf("\tFTP enabled: %s, TX enabled: %s\n",

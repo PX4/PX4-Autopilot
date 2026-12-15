@@ -46,7 +46,9 @@ Supported hardware includes (this is not an exhaustive list):
 - GNSS receivers for GNSS (GPS, GLONASS, BeiDou, and so on)
   - [ARK GPS](../dronecan/ark_gps.md)
   - [ARK RTK GPS](../dronecan/ark_rtk_gps.md)
-  - [CubePilot Here3](https://www.cubepilot.org/#/here/here3)
+  - [CubePilot Here3/Here3+](https://docs.cubepilot.org/here-3-3+/here-3-manual)
+  - [CubePilot Here4](../dronecan/cubepilot_here4.md)
+  - [CubePilot HerePro](https://docs.cubepilot.org/herepro/herepro-manual)
   - [CUAV NEO v2 Pro GNSS](https://doc.cuav.net/gps/neo-series-gnss/en/neo-v2-pro.html)
   - [CUAV NEO 3 Pro GPS](../gps_compass/gps_cuav_neo_3pro.md)
   - [CUAV NEO 3X GPS](../gps_compass/gps_cuav_neo_3x.md)
@@ -71,7 +73,7 @@ Supported hardware includes (this is not an exhaustive list):
 - Distance sensors
   - [ARK Dist](ark_dist.md)
   - [Ark Dist MR](ark_dist_mr.md)
-  - [Avionics Anonymous Laser Altimeter UAVCAN Interface](../dronecan/avanon_laser_interface.md)
+  - [LightWare DroneCAN Adapter](../sensor/sfxx_lidar.md#dronecan_setup)
   - [RaccoonLab uRangefidner and Rangefinders Adapter](https://docs.raccoonlab.co/guide/rangefinder/)
   - [Smartmicro Drone Altimeter](smartmicro_t132.md)
 
@@ -148,7 +150,7 @@ Instead you must enable publication or subscription to the messages associated w
 :::info
 Sensor parameters may not exist (be visible in QGC) until you have enabled the associated DroneCAN [sensor subscription](#sensors)!
 
-For example, [SENS_FLOW_MINHGT](../advanced_config/parameter_reference.md#SENS_FLOW_MINHGT) does not exist until [UAVCAN_SUB_FLOW](../advanced_config/parameter_reference.md#UAVCAN_SUB_FLOW) is enabled.
+For example, [SENS_FLOW0_HMIN](../advanced_config/parameter_reference.md#SENS_FLOW0_HMIN) does not exist until [UAVCAN_SUB_FLOW](../advanced_config/parameter_reference.md#UAVCAN_SUB_FLOW) is enabled.
 :::
 
 For example, to use a connected DroneCAN smart battery you would enable the [UAVCAN_SUB_BAT](../advanced_config/parameter_reference.md#UAVCAN_SUB_BAT) parameter, which would subscribe PX4 to receive [BatteryInfo](https://dronecan.github.io/Specification/7._List_of_standard_data_types/#batteryinfo) DroneCAN messages.
@@ -269,11 +271,11 @@ PX4 DroneCAN parameters:
 
 Other PX4 parameters:
 
-- Set [SENS_FLOW_MINHGT](../advanced_config/parameter_reference.md#SENS_FLOW_MINHGT) and [SENS_FLOW_MAXHGT](../advanced_config/parameter_reference.md#SENS_FLOW_MAXHGT), the minimum and maximum height of the flow sensor.
-- Set [SENS_FLOW_MAXR](../advanced_config/parameter_reference.md#SENS_FLOW_MAXR) the maximum angular flow rate of the sensor.
-- Enable optical flow fusion by setting [EKF2_OF_CTRL](../advanced_config/parameter_reference.md#EKF2_OF_CTRL).
+- Set [SENS_FLOW0_HMIN](../advanced_config/parameter_reference.md#SENS_FLOW0_HMIN) and [SENS_FLOW0_HMAX](../advanced_config/parameter_reference.md#SENS_FLOW0_HMAX), the minimum and maximum height of the flow sensor.
+- Set [SENS_FLOW0_MAXR](../advanced_config/parameter_reference.md#SENS_FLOW0_MAXR) the maximum angular flow rate of the sensor.
+- Enable optical flow fusion by setting [EKF2_OF0_CTRL](../advanced_config/parameter_reference.md#EKF2_OF0_CTRL).
 - To disable GPS aiding (optional), set [EKF2_GPS_CTRL](../advanced_config/parameter_reference.md#EKF2_GPS_CTRL) to `0`.
-- If the optical flow unit is not positioned at the vehicle centre of gravity you can account for the offset using [EKF2_OF_POS_X](../advanced_config/parameter_reference.md#EKF2_OF_POS_X), [EKF2_OF_POS_Y](../advanced_config/parameter_reference.md#EKF2_OF_POS_Y) and [EKF2_OF_POS_Z](../advanced_config/parameter_reference.md#EKF2_OF_POS_Z).
+- If the optical flow unit is not positioned at the vehicle centre of gravity you can account for the offset using [SENS_FLOW0_POS_X](../advanced_config/parameter_reference.md#SENS_FLOW0_POS_X), [SENS_FLOW0_POS_Y](../advanced_config/parameter_reference.md#SENS_FLOW0_POS_Y) and [SENS_FLOW0_POS_Z](../advanced_config/parameter_reference.md#SENS_FLOW0_POS_Z).
 
 Optical flow sensors require rangefinder data.
 However the rangefinder need not be part of the same module, and if not, may not be connected via DroneCAN.
@@ -299,6 +301,21 @@ See [Electro-Permanent Magnet (EPM)](../peripherals/gripper_epm.md) for an examp
 
 Select the specific CAN interface(s) used for ESC data output using the [UAVCAN_ESC_IFACE](../advanced_config/parameter_reference.md#UAVCAN_ESC_IFACE) parameter (all that all interfaces are selected by default).
 Note that DroneCAN ESCs should be on their own dedicated CAN interface(s) because ESC messages can saturate the bus and starve other nodes of bandwidth.
+
+### CAN FD
+
+Boards built with `CONFIG_UAVCAN_CANFD`, such as the ARK FPV, ARK FMU-v6X and ARK FMU-v6XRT, can run a CAN port as CAN FD.
+Set that port's `UAVCAN_FD_RATEn` (for example [UAVCAN_FD_RATE1](../advanced_config/parameter_reference.md#UAVCAN_FD_RATE1) for CAN1) to the data bit rate.
+[UAVCAN_BITRATE](../advanced_config/parameter_reference.md#UAVCAN_BITRATE) stays the arbitration rate, and `0` keeps the port on classic CAN.
+
+On a CAN FD port PX4 sends ESC commands (`uavcan.equipment.esc.RawCommand`) as CAN FD frames, which fit 8 ESCs in one frame.
+It answers each request in the format the request came in, so a node that asks in CAN FD, such as an ESC bootloader reading its firmware during an update, gets CAN FD answers.
+Everything else PX4 sends stays classic, and it receives both formats.
+
+Every node on a CAN FD bus must support CAN FD.
+A data rate the board's CAN clock can't make leaves the port on classic CAN and logs an error; on the 16 MHz CAN clock of the ARK FPV and ARK FMU-v6X that is 5 and 8 Mbit/s.
+On the ARK FMU-v6XRT we recommend 4 Mbit/s or less.
+`uavcan status` shows each port's data rate and the CAN FD frames it sent and received.
 
 ### Lights
 

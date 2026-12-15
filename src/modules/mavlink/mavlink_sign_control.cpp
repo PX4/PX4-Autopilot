@@ -98,7 +98,9 @@ void MavlinkSignControl::start(int instance_id, mavlink_status_t *mavlink_status
 				bytes_read = ::read(fd, &_mavlink_signing.timestamp, MAVLINK_SECRET_KEY_TIMESTAMP_LENGTH);
 
 				if (bytes_read == MAVLINK_SECRET_KEY_TIMESTAMP_LENGTH) {
-					if (_mavlink_signing.timestamp != 0 || !is_array_all_zeros(_mavlink_signing.secret_key, MAVLINK_SECRET_KEY_LENGTH)) {
+					// An all-zero key authenticates nothing, whatever the timestamp. Earlier firmware
+					// wrote such a file on boards that never enabled signing.
+					if (!is_array_all_zeros(_mavlink_signing.secret_key, MAVLINK_SECRET_KEY_LENGTH)) {
 						_is_signing_initialized = true;
 					}
 				}
@@ -125,8 +127,8 @@ MavlinkSignControl::SetupSigningResult MavlinkSignControl::check_for_signing(con
 	mavlink_setup_signing_t setup_signing;
 	mavlink_msg_setup_signing_decode(msg, &setup_signing);
 
-	bool new_key_blank = (setup_signing.initial_timestamp == 0
-			      && is_array_all_zeros(setup_signing.secret_key, MAVLINK_SECRET_KEY_LENGTH));
+	// An all-zero key disables signing whatever the timestamp, as it would authenticate nothing.
+	bool new_key_blank = is_array_all_zeros(setup_signing.secret_key, MAVLINK_SECRET_KEY_LENGTH);
 
 	if (new_key_blank) {
 		// Disable signing: only allowed if signing is active and the message is signed
@@ -179,7 +181,8 @@ void MavlinkSignControl::reload_key()
 			bytes_read = ::read(fd, &_mavlink_signing.timestamp, MAVLINK_SECRET_KEY_TIMESTAMP_LENGTH);
 
 			if (bytes_read == MAVLINK_SECRET_KEY_TIMESTAMP_LENGTH) {
-				if (_mavlink_signing.timestamp != 0 || !is_array_all_zeros(_mavlink_signing.secret_key, MAVLINK_SECRET_KEY_LENGTH)) {
+				// An all-zero key does not enable signing, as in start().
+				if (!is_array_all_zeros(_mavlink_signing.secret_key, MAVLINK_SECRET_KEY_LENGTH)) {
 					_is_signing_initialized = true;
 				}
 			}

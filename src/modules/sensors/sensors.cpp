@@ -65,8 +65,17 @@ Sensors::Sensors(bool hil_enabled) :
 #endif // CONFIG_SENSORS_VEHICLE_AIRSPEED
 
 #if defined(CONFIG_SENSORS_VEHICLE_ANGULAR_VELOCITY)
-	_vehicle_angular_velocity.Start();
+
+	// with the gyro median every gyro is filtered instead, see InitializeVehicleIMU()
+	if (!gyroMedianEnabled()) {
+		_vehicle_angular_velocity.Start();
+	}
+
 #endif // CONFIG_SENSORS_VEHICLE_ANGULAR_VELOCITY
+
+#if defined(CONFIG_SENSORS_VEHICLE_OPTICAL_FLOW)
+	_flow_slot_binder.init("SENS_FLOW%u_ID", VehicleOpticalFlow::MAX_FLOW_INSTANCES);
+#endif // CONFIG_SENSORS_VEHICLE_OPTICAL_FLOW
 
 	param_find("SYS_FAC_CAL_MODE");
 
@@ -95,6 +104,11 @@ Sensors::~Sensors()
 
 #if defined(CONFIG_SENSORS_VEHICLE_ANGULAR_VELOCITY)
 	_vehicle_angular_velocity.Stop();
+
+	for (auto &angular_velocity : _vehicle_angular_velocity_imu_list) {
+		delete angular_velocity; // stops itself
+	}
+
 #endif // CONFIG_SENSORS_VEHICLE_ANGULAR_VELOCITY
 
 #if defined(CONFIG_SENSORS_VEHICLE_AIR_DATA)
@@ -137,9 +151,11 @@ Sensors::~Sensors()
 
 #if defined(CONFIG_SENSORS_VEHICLE_OPTICAL_FLOW)
 
-	if (_vehicle_optical_flow) {
-		_vehicle_optical_flow->Stop();
-		delete _vehicle_optical_flow;
+	for (auto &vehicle_optical_flow : _vehicle_optical_flow) {
+		if (vehicle_optical_flow) {
+			vehicle_optical_flow->Stop();
+			delete vehicle_optical_flow;
+		}
 	}
 
 #endif // CONFIG_SENSORS_VEHICLE_OPTICAL_FLOW
@@ -390,10 +406,9 @@ void Sensors::InitializeVehicleIMU()
 			uORB::Subscription gyro_sub{ORB_ID(sensor_gyro), i};
 
 			if (accel_sub.advertised() && gyro_sub.advertised()) {
-				// if the sensors module is responsible for voting (SENS_IMU_MODE 1) then run every VehicleIMU in the same WQ
+				// if the sensors module is responsible for voting (SENS_IMU_MODE 1 and 2) then run every VehicleIMU in the same WQ
 				//   otherwise each VehicleIMU runs in a corresponding INSx WQ
-				const bool multi_mode = (_param_sens_imu_mode.get() == 0);
-				const px4::wq_config_t &wq_config = multi_mode ? px4::ins_instance_to_wq(i) : px4::wq_configurations::INS0;
+				const px4::wq_config_t &wq_config = ekfSelectsImu() ? px4::ins_instance_to_wq(i) : px4::wq_configurations::INS0;
 
 				VehicleIMU *imu = new VehicleIMU(i, i, i, wq_config);
 
@@ -401,6 +416,19 @@ void Sensors::InitializeVehicleIMU()
 					// Start VehicleIMU instance and store
 					if (imu->Start()) {
 						_vehicle_imu_list[i] = imu;
+
+#if defined(CONFIG_SENSORS_VEHICLE_ANGULAR_VELOCITY)
+
+						// the gyro median runs the full gyro filter chain on every IMU and flies on their median
+						if (gyroMedianEnabled()) {
+							_vehicle_angular_velocity_imu_list[i] = new VehicleAngularVelocity(i);
+
+							if (_vehicle_angular_velocity_imu_list[i] != nullptr) {
+								_vehicle_angular_velocity_imu_list[i]->Start();
+							}
+						}
+
+#endif // CONFIG_SENSORS_VEHICLE_ANGULAR_VELOCITY
 
 					} else {
 						delete imu;
@@ -433,14 +461,16 @@ void Sensors::InitializeVehicleMagnetometer()
 #if defined(CONFIG_SENSORS_VEHICLE_OPTICAL_FLOW)
 void Sensors::InitializeVehicleOpticalFlow()
 {
-	if (_vehicle_optical_flow == nullptr) {
-		uORB::Subscription sensor_optical_flow_sub{ORB_ID(sensor_optical_flow)};
+	for (uint8_t i = 0; i < VehicleOpticalFlow::MAX_FLOW_INSTANCES; i++) {
+		if (_vehicle_optical_flow[i] == nullptr) {
+			uORB::Subscription sensor_optical_flow_sub{ORB_ID(sensor_optical_flow), i};
 
-		if (sensor_optical_flow_sub.advertised()) {
-			_vehicle_optical_flow = new VehicleOpticalFlow();
+			if (sensor_optical_flow_sub.advertised()) {
+				_vehicle_optical_flow[i] = new VehicleOpticalFlow(i, _flow_slot_binder, _vehicle_optical_flow_pubs);
 
-			if (_vehicle_optical_flow) {
-				_vehicle_optical_flow->Start();
+				if (_vehicle_optical_flow[i]) {
+					_vehicle_optical_flow[i]->Start();
+				}
 			}
 		}
 	}
@@ -669,9 +699,11 @@ int Sensors::print_status()
 
 #if defined(CONFIG_SENSORS_VEHICLE_OPTICAL_FLOW)
 
-	if (_vehicle_optical_flow) {
-		PX4_INFO_RAW("\n");
-		_vehicle_optical_flow->PrintStatus();
+	for (auto &vehicle_optical_flow : _vehicle_optical_flow) {
+		if (vehicle_optical_flow) {
+			PX4_INFO_RAW("\n");
+			vehicle_optical_flow->PrintStatus();
+		}
 	}
 
 #endif // CONFIG_SENSORS_VEHICLE_OPTICAL_FLOW
@@ -682,8 +714,19 @@ int Sensors::print_status()
 #endif // CONFIG_SENSORS_VEHICLE_ACCELERATION
 
 #if defined(CONFIG_SENSORS_VEHICLE_ANGULAR_VELOCITY)
-	PX4_INFO_RAW("\n");
-	_vehicle_angular_velocity.PrintStatus();
+
+	if (!gyroMedianEnabled()) {
+		PX4_INFO_RAW("\n");
+		_vehicle_angular_velocity.PrintStatus();
+	}
+
+	for (auto &angular_velocity : _vehicle_angular_velocity_imu_list) {
+		if (angular_velocity != nullptr) {
+			PX4_INFO_RAW("\n");
+			angular_velocity->PrintStatus();
+		}
+	}
+
 #endif // CONFIG_SENSORS_VEHICLE_ANGULAR_VELOCITY
 
 #if defined(CONFIG_SENSORS_VEHICLE_GPS_POSITION)

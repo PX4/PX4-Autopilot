@@ -464,6 +464,7 @@ void GyroFFT::FindPeaks(const hrt_abstime &timestamp_sample, int axis, q15_t *ff
 
 
 	// find raw peaks
+	const int num_bins = _imu_gyro_fft_len / 2;
 	uint16_t raw_peak_index[MAX_NUM_PEAKS] {};
 	float peak_magnitude[MAX_NUM_PEAKS] {};
 
@@ -472,7 +473,7 @@ void GyroFFT::FindPeaks(const hrt_abstime &timestamp_sample, int axis, q15_t *ff
 		float largest_peak = 0;
 		int largest_peak_index = 0;
 
-		for (int bin_index = 1; bin_index < _imu_gyro_fft_len; bin_index++) {
+		for (int bin_index = 1; bin_index < num_bins; bin_index++) {
 
 			const float freq_hz = bin_index * resolution_hz;
 
@@ -492,14 +493,18 @@ void GyroFFT::FindPeaks(const hrt_abstime &timestamp_sample, int axis, q15_t *ff
 			// remove peak + sides (included in frequency estimate later)
 			_peak_magnitudes_all[largest_peak_index - 1] = 0;
 			_peak_magnitudes_all[largest_peak_index]     = 0;
-			_peak_magnitudes_all[largest_peak_index + 1] = 0;
+
+			if (largest_peak_index + 1 < num_bins) {
+				_peak_magnitudes_all[largest_peak_index + 1] = 0;
+			}
 		}
 	}
 
 	// keep if peak has been previously seen and SNR > MIN_SNR
 	//   or
-	// peak has SNR > MIN_SNR_INITIAL
-	static constexpr float MIN_SNR = 1.f; // TODO: configurable?
+	// peak has SNR > IMU_GYRO_FFT_SNR
+	// MIN_SNR keeps a tracked peak down to 0.63 times the mean magnitude of the other bins
+	static constexpr float MIN_SNR = -2.f; // TODO: configurable?
 
 	int num_peaks_found = 0;
 	float peak_frequencies[MAX_NUM_PEAKS] {};
@@ -521,7 +526,8 @@ void GyroFFT::FindPeaks(const hrt_abstime &timestamp_sample, int axis, q15_t *ff
 			if (PX4_ISFINITE(adjusted_bin)) {
 				const float freq_adjusted = resolution_hz * adjusted_bin;
 
-				const float snr = 10.f * log10f((_imu_gyro_fft_len - 1) * peak_magnitude[peak_new] /
+				// peak magnitude over the mean magnitude of the other bins below Nyquist
+				const float snr = 10.f * log10f((num_bins - 2) * peak_magnitude[peak_new] /
 								(bin_mag_sum - peak_magnitude[peak_new]));
 
 				if (PX4_ISFINITE(freq_adjusted)

@@ -34,6 +34,7 @@
 #include "logged_topics.h"
 #include "messages.h"
 
+#include <lib/mathlib/mathlib.h>
 #include <parameters/param.h>
 #include <px4_platform_common/log.h>
 #include <px4_platform_common/px4_config.h>
@@ -42,6 +43,10 @@
 #include <string.h>
 
 using namespace px4::logger;
+
+static constexpr uint8_t kMaxOpticalFlowInstances = 2; // VehicleOpticalFlow::MAX_FLOW_INSTANCES
+static constexpr uint8_t kMaxAuxGlobalPositionInstances = 4; // AuxGlobalPosition::MAX_AGP_IDS
+static constexpr int32_t kMaxEkf2Imus = 4; // EKF2::MAX_NUM_IMUS
 
 void LoggedTopics::add_default_topics()
 {
@@ -111,7 +116,6 @@ void LoggedTopics::add_default_topics()
 	add_topic("position_setpoint_triplet", 200);
 	add_optional_topic("px4io_status");
 	add_topic("radio_status");
-	add_optional_topic("rover_throttle_setpoint", 100);
 	add_topic("rtl_time_estimate", 1000);
 	add_topic("rtl_status", 2000);
 	add_optional_topic("sensor_airflow", 100);
@@ -131,6 +135,7 @@ void LoggedTopics::add_default_topics()
 	add_optional_topic("surface_vehicle_speed_setpoint", 100);
 	add_optional_topic("surface_vehicle_speed_status", 100);
 	add_optional_topic("surface_vehicle_steering_setpoint", 100);
+	add_optional_topic("surface_vehicle_thrust_setpoint", 100);
 	add_topic("system_power", 500);
 	add_optional_topic("takeoff_status", 1000);
 	add_optional_topic("tecs_status", 200);
@@ -253,8 +258,8 @@ void LoggedTopics::add_default_topics()
 	add_topic_multi("vehicle_imu", 500, 4);
 	add_topic_multi("vehicle_imu_status", 1000, 4);
 	add_optional_topic_multi("vehicle_magnetometer", 500, 4);
-	add_topic("vehicle_optical_flow", 500);
-	add_topic_multi("aux_global_position", 500);
+	add_topic_multi("vehicle_optical_flow", 500, kMaxOpticalFlowInstances);
+	add_topic_multi("aux_global_position", 500, kMaxAuxGlobalPositionInstances);
 	add_optional_topic("pps_capture");
 
 	// additional control allocation logging
@@ -349,13 +354,19 @@ void LoggedTopics::add_debug_topics()
 
 void LoggedTopics::add_estimator_replay_topics()
 {
+	const uint8_t ekf2_imu_instances = configured_ekf2_imu_instances();
+
 	// for estimator replay (need to be at full rate)
-	add_topic("ekf2_timestamps");
+	add_topic_multi("ekf2_timestamps", 0, ekf2_imu_instances);
+
+	if (ekf2_imu_instances > 1) {
+		add_topic_multi("vehicle_imu", 0, ekf2_imu_instances);
+	}
 
 	// current EKF2 subscriptions
 	add_topic("airspeed");
 	add_topic("airspeed_validated");
-	add_topic("vehicle_optical_flow");
+	add_topic_multi("vehicle_optical_flow", 0, kMaxOpticalFlowInstances);
 	add_topic("sensor_combined");
 	add_topic("sensor_selection");
 	add_topic("vehicle_air_data");
@@ -366,9 +377,25 @@ void LoggedTopics::add_estimator_replay_topics()
 	add_topic("vehicle_status");
 	add_topic("vehicle_visual_odometry");
 	add_topic("ranging_beacon");
-	add_topic_multi("aux_global_position");
-	add_topic_multi("distance_sensor");
-	add_topic("estimator_fusion_control", 200);
+	add_topic_multi("aux_global_position", 0, kMaxAuxGlobalPositionInstances);
+	add_topic_multi("distance_sensor", 0, 4);
+	add_topic_multi("estimator_fusion_control", 200, ekf2_imu_instances);
+}
+
+uint8_t LoggedTopics::configured_ekf2_imu_instances()
+{
+	int32_t sens_imu_mode = 1;
+	param_get(param_find("SENS_IMU_MODE"), &sens_imu_mode);
+
+	// modes in which ekf2 runs one instance per IMU
+	if (sens_imu_mode != 0 && sens_imu_mode != 3) {
+		return 1;
+	}
+
+	int32_t ekf2_multi_imu = 1;
+	param_get(param_find("EKF2_MULTI_IMU"), &ekf2_multi_imu);
+
+	return math::constrain(ekf2_multi_imu, (int32_t)1, kMaxEkf2Imus);
 }
 
 void LoggedTopics::add_thermal_calibration_topics()
@@ -399,12 +426,20 @@ void LoggedTopics::add_vision_and_avoidance_topics()
 
 void LoggedTopics::add_raw_imu_gyro_fifo()
 {
-	add_topic("sensor_gyro_fifo");
+	const int count = _subscriptions.count;
+
+	if (add_topic("sensor_gyro_fifo") && (_subscriptions.count == count + 1)) {
+		_subscriptions.sub[count].use_selected_imu_instance = true;
+	}
 }
 
 void LoggedTopics::add_raw_imu_accel_fifo()
 {
-	add_topic("sensor_accel_fifo");
+	const int count = _subscriptions.count;
+
+	if (add_topic("sensor_accel_fifo") && (_subscriptions.count == count + 1)) {
+		_subscriptions.sub[count].use_selected_imu_instance = true;
+	}
 }
 
 void LoggedTopics::add_system_identification_topics()
@@ -428,7 +463,7 @@ void LoggedTopics::add_high_rate_sensors_topics()
 	add_topic("estimator_aid_src_baro_hgt", 10);
 	add_topic("vehicle_air_data", 10);
 	add_topic("vehicle_magnetometer", 10);
-	add_topic("vehicle_thrust_setpoint", 10);
+	add_topic("wheel_encoders", 10);
 }
 
 void LoggedTopics::add_mavlink_tunnel()
@@ -547,8 +582,9 @@ bool LoggedTopics::add_topic(const char *name, uint16_t interval_ms, uint8_t ins
 
 			// check if already added: if so, only update the interval
 			for (int j = 0; j < _subscriptions.count; ++j) {
+				// a subscription that must use the selected IMU instance stays separate from an explicitly requested instance
 				if (_subscriptions.sub[j].id == static_cast<ORB_ID>(topics[i]->o_id) &&
-				    _subscriptions.sub[j].instance == instance) {
+				    _subscriptions.sub[j].instance == instance && !_subscriptions.sub[j].use_selected_imu_instance) {
 
 					PX4_DEBUG("logging topic %s(%" PRIu8 "), interval: %" PRIu16 ", already added, only setting interval",
 						  topics[i]->o_name, instance, interval_ms);

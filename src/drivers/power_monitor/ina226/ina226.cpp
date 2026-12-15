@@ -276,7 +276,7 @@ int INA226::probe()
 		return PX4_ERROR;
 	}
 
-	if (registerRead(Register::DIE_ID, value) != PX4_OK || value != DIEID) {
+	if (registerRead(Register::DIE_ID, value) != PX4_OK || (value != DIEID && value != DIEID2)) {
 		PX4_DEBUG("probe die id %d", value);
 		return PX4_ERROR;
 	}
@@ -461,18 +461,5 @@ extern "C" int ina226_main(int argc, char *argv[])
 
 	BusInstanceIterator iterator(MODULE_NAME, cli, DRV_POWER_DEVTYPE_INA226);
 
-	if (!strcmp(verb, "start")) {
-		return ThisDriver::module_start(cli, iterator);
-	}
-
-	if (!strcmp(verb, "stop")) {
-		return ThisDriver::module_stop(iterator);
-	}
-
-	if (!strcmp(verb, "status")) {
-		return ThisDriver::module_status(iterator);
-	}
-
-	ThisDriver::print_usage();
-	return -1;
+	return ThisDriver::module_main(verb, cli, iterator);
 }

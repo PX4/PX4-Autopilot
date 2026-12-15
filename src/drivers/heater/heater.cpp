@@ -47,6 +47,7 @@
 #include <px4_platform_common/log.h>
 #include <drivers/drv_hrt.h>
 #include <drivers/drv_io_heater.h>
+#include <lib/instance_param/InstanceParam.hpp>
 
 #if defined(BOARD_USES_PX4IO_VERSION) and defined(PX4IO_HEATER_ENABLED)
 // Heater on some boards is on IO MCU
@@ -81,6 +82,17 @@
 
 Heater *Heater::g_heater[HEATER_MAX_INSTANCES] {}; //! 0-based
 
+// HEATER${i}_* parameters, instances 1 to HEATER_MAX_INSTANCES
+static constexpr instance_param::Family<int32_t, HEATER_MAX_INSTANCES, 1> SENS_ID{"HEATER${i}_SENS_ID"};
+static constexpr instance_param::Family<float, HEATER_MAX_INSTANCES, 1> TEMP{"HEATER${i}_TEMP"};
+static constexpr instance_param::Family<float, HEATER_MAX_INSTANCES, 1> TEMP_P{"HEATER${i}_TEMP_P"};
+static constexpr instance_param::Family<float, HEATER_MAX_INSTANCES, 1> TEMP_I{"HEATER${i}_TEMP_I"};
+static constexpr instance_param::Family<float, HEATER_MAX_INSTANCES, 1> TEMP_FF{"HEATER${i}_TEMP_FF"};
+static constexpr instance_param::Family<float, HEATER_MAX_INSTANCES, 1> IMAX{"HEATER${i}_IMAX"};
+static constexpr instance_param::Family<int32_t, HEATER_MAX_INSTANCES, 1> TEMP_SRC{"HEATER${i}_TEMP_SRC"};
+static constexpr instance_param::Family<float, HEATER_MAX_INSTANCES, 1> TEMP_ACT{"HEATER${i}_TEMP_ACT"};
+static constexpr instance_param::Family<float, HEATER_MAX_INSTANCES, 1> NOM_V{"HEATER${i}_NOM_V"};
+
 template<typename T>
 static int8_t find_sensor_instance(orb_id_t id, int32_t target, uint32_t &out_device_id)
 {
@@ -107,37 +119,15 @@ Heater::Heater(uint8_t instance) :
 	ModuleParams(nullptr),
 	_instance(instance)
 {
-	initialize_heater_io();
-
-	char name[32];
-
-	// Dynamically locate the parameter handle corresponding to the current instance
-	snprintf(name, sizeof(name), "HEATER%u_SENS_ID", (unsigned)_instance);
-	_param_handles.sens_id = param_find(name);
-
-	snprintf(name, sizeof(name), "HEATER%u_TEMP", (unsigned)_instance);
-	_param_handles.temp = param_find(name); //
-
-	snprintf(name, sizeof(name), "HEATER%u_TEMP_P", (unsigned)_instance);
-	_param_handles.temp_p = param_find(name); //
-
-	snprintf(name, sizeof(name), "HEATER%u_TEMP_I", (unsigned)_instance);
-	_param_handles.temp_i = param_find(name); //
-
-	snprintf(name, sizeof(name), "HEATER%u_TEMP_FF", (unsigned)_instance);
-	_param_handles.temp_ff = param_find(name); //
-
-	snprintf(name, sizeof(name), "HEATER%u_IMAX", (unsigned)_instance);
-	_param_handles.temp_imax = param_find(name);
-
-	snprintf(name, sizeof(name), "HEATER%u_TEMP_SRC", (unsigned)_instance);
-	_param_handles.temp_src = param_find(name);
-
-	snprintf(name, sizeof(name), "HEATER%u_TEMP_ACT", (unsigned)_instance);
-	_param_handles.temp_activation_threshold = param_find(name);
-
-	snprintf(name, sizeof(name), "HEATER%u_NOM_V", (unsigned)_instance);
-	_param_handles.nom_v = param_find(name);
+	_param_handles.sens_id = SENS_ID.find(_instance);
+	_param_handles.temp = TEMP.find(_instance);
+	_param_handles.temp_p = TEMP_P.find(_instance);
+	_param_handles.temp_i = TEMP_I.find(_instance);
+	_param_handles.temp_ff = TEMP_FF.find(_instance);
+	_param_handles.temp_imax = IMAX.find(_instance);
+	_param_handles.temp_src = TEMP_SRC.find(_instance);
+	_param_handles.temp_activation_threshold = TEMP_ACT.find(_instance);
+	_param_handles.nom_v = NOM_V.find(_instance);
 
 	_heater_status_pub.advertise(); //
 
@@ -366,6 +356,9 @@ bool Heater::initialize_topics()
 		 (unsigned)_instance, use_hygro ? "hygrometer" : "accel",
 		 selected_instance, (unsigned long)_sensor_device_id);
 
+	// Called from Run(), so the PX4IO fd is opened on the work queue thread.
+	initialize_heater_io();
+
 	return true;
 }
 
@@ -374,18 +367,22 @@ bool Heater::initialize_topics()
 void Heater::Run()
 {
 	if (_should_exit) {
-#if defined(HEATER_PX4IO)
-
-		// must be closed from wq thread
-		if (_io_fd >= 0) {
-			px4_close(_io_fd);
-		}
-
-#endif
 		ScheduleClear();
 
 		// Ensure heating is turned off (avoid leaving it in the ON position).
 		heater_off();
+		disable_heater();
+
+#if defined(HEATER_PX4IO)
+
+		// File descriptors are per task group, so the PX4IO fd is only valid
+		// on the work queue thread: open, use and close it only from here.
+		if (_io_fd >= 0) {
+			px4_close(_io_fd);
+			_io_fd = -1;
+		}
+
+#endif
 
 		delete Heater::g_heater[_instance - 1];
 		Heater::g_heater[_instance - 1] = nullptr;
@@ -573,8 +570,9 @@ int Heater::start()
 
 void Heater::stop()
 {
+	// Turning the heater off is done in Run() on the work queue thread,
+	// which owns the PX4IO file descriptor.
 	_should_exit = true;
-	heater_off();
 	ScheduleNow();
 }
 

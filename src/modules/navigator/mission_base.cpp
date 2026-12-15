@@ -49,10 +49,9 @@
 MissionBase::MissionBase(Navigator *navigator, int32_t dataman_cache_size_signed, uint8_t navigator_state_id) :
 	MissionBlock(navigator, navigator_state_id),
 	ModuleParams(navigator),
-	_dataman_cache_size_signed(dataman_cache_size_signed)
+	_dataman_cache_size_signed(dataman_cache_size_signed),
+	_dataman_cache("mission_dm_cache_miss", abs(dataman_cache_size_signed))
 {
-	_dataman_cache.resize(abs(dataman_cache_size_signed));
-
 	// Reset _mission here, and listen on changes on the uorb topic instead of initialize from dataman.
 	_mission.mission_dataman_id = DM_KEY_WAYPOINTS_OFFBOARD_0;
 	_mission.fence_dataman_id = DM_KEY_FENCE_POINTS_0;
@@ -126,6 +125,12 @@ void MissionBase::updateMavlinkMission()
 
 	/* Relevant mission items updated externally*/
 	if (mission_data_changed) {
+#if CONFIG_NAVIGATOR_FULL_MISSION_CACHE_SIZE > 0
+		// A replacement mission or an external sequence change invalidates the join and the flown jump edge.
+		resetJoinRouteState();
+		_active_jump_anchor = {};
+#endif // CONFIG_NAVIGATOR_FULL_MISSION_CACHE_SIZE
+
 		if (isActive()) {
 			_mission_has_been_activated = true;
 			_navigator->reset_triplets();
@@ -182,6 +187,10 @@ MissionBase::on_inactivation()
 
 	/* reset so current mission item gets restarted if mission was paused */
 	_work_item_type = WorkItemType::WORK_ITEM_TYPE_DEFAULT;
+#if CONFIG_NAVIGATOR_FULL_MISSION_CACHE_SIZE > 0
+	// A pause drops a pending join: the next activation plans a new one.
+	resetJoinRouteState();
+#endif // CONFIG_NAVIGATOR_FULL_MISSION_CACHE_SIZE
 
 	/* reset so MISSION_ITEM_REACHED isn't published */
 	_navigator->get_mission_result()->seq_reached = -1;
@@ -320,9 +329,7 @@ MissionBase::on_active()
 
 	/* lets check if we reached the current mission item */
 	if (_mission_type != MissionType::MISSION_TYPE_NONE && is_mission_item_reached_or_completed()) {
-		/* If we just completed a takeoff which was inserted before the right waypoint,
-		   there is no need to report that we reached it because we didn't. */
-		if (_work_item_type != WorkItemType::WORK_ITEM_TYPE_CLIMB) {
+		if (shouldReportMissionItemReached()) {
 			set_mission_item_reached();
 		}
 
@@ -525,6 +532,32 @@ MissionBase::set_mission_items()
 	}
 }
 
+void MissionBase::updatePreviousSetpointIfChanged(const position_setpoint_s &old_current)
+{
+	position_setpoint_triplet_s *triplet = _navigator->get_position_setpoint_triplet();
+
+	// Keep the landing approach's previous setpoint as we leave either of these work items.
+	if ((_work_item_type != WorkItemType::WORK_ITEM_TYPE_MOVE_TO_LAND) &&
+	    (_work_item_type != WorkItemType::WORK_ITEM_TYPE_ALIGN_TO_LAND) &&
+	    !position_setpoint_equal(&triplet->current, &old_current)) {
+		triplet->previous = old_current;
+	}
+}
+
+void MissionBase::activateWorkItem(WorkItemType work_item_type)
+{
+	issue_command(_mission_item);
+	_work_item_type = work_item_type;
+	reset_mission_item_reached();
+
+	if (_mission_type == MissionType::MISSION_TYPE_MISSION) {
+		set_mission_result();
+	}
+
+	publish_navigator_mission_item();
+	_navigator->set_position_setpoint_triplet_updated();
+}
+
 bool MissionBase::loadCurrentMissionItem()
 {
 	// _mission.current_seq may point directly at a DO_JUMP item: it can be set verbatim by an
@@ -595,6 +628,20 @@ MissionBase::set_mission_item_reached()
 	reset_mission_item_reached();
 }
 
+bool MissionBase::shouldReportMissionItemReached() const
+{
+	switch (_work_item_type) {
+	case WorkItemType::WORK_ITEM_TYPE_CLIMB:
+#if CONFIG_NAVIGATOR_FULL_MISSION_CACHE_SIZE > 0
+	case WorkItemType::WORK_ITEM_TYPE_JOIN_ROUTE:
+#endif // CONFIG_NAVIGATOR_FULL_MISSION_CACHE_SIZE
+		return false;
+
+	default:
+		return true;
+	}
+}
+
 void
 MissionBase::set_mission_result()
 {
@@ -651,7 +698,7 @@ void MissionBase::handleLanding(WorkItemType &new_work_item_type, mission_item_s
 			next_mission_items[0u] = _mission_item;
 
 			_mission_item.altitude = altitude;
-			_mission_item.altitude_is_relative = false;
+			_mission_item.frame = navigator_mission_item_s::FRAME_GLOBAL;
 			_mission_item.nav_cmd = NAV_CMD_WAYPOINT;
 			_mission_item.autocontinue = true;
 			_mission_item.time_inside = 0.0f;
@@ -689,7 +736,7 @@ void MissionBase::handleLanding(WorkItemType &new_work_item_type, mission_item_s
 				* what the altitude means on this waypoint type.
 				*/
 			_mission_item.altitude = altitude;
-			_mission_item.altitude_is_relative = false;
+			_mission_item.frame = navigator_mission_item_s::FRAME_GLOBAL;
 			_mission_item.nav_cmd = NAV_CMD_WAYPOINT;
 			_mission_item.autocontinue = true;
 			_mission_item.yaw = NAN;
@@ -717,7 +764,7 @@ void MissionBase::handleLanding(WorkItemType &new_work_item_type, mission_item_s
 			next_mission_items[0u] = _mission_item; // contains NAV_CMD_LAND
 
 			_mission_item.altitude = altitude;
-			_mission_item.altitude_is_relative = false;
+			_mission_item.frame = navigator_mission_item_s::FRAME_GLOBAL;
 			_mission_item.nav_cmd = NAV_CMD_WAYPOINT;
 			_mission_item.autocontinue = true;
 
@@ -762,6 +809,52 @@ bool MissionBase::position_setpoint_equal(const position_setpoint_s *p1, const p
 
 }
 
+#if CONFIG_NAVIGATOR_FULL_MISSION_CACHE_SIZE > 0
+void MissionBase::resetJoinRouteState()
+{
+	_route_join_position = {};
+
+	if (_work_item_type == WorkItemType::WORK_ITEM_TYPE_JOIN_ROUTE) {
+		_work_item_type = WorkItemType::WORK_ITEM_TYPE_DEFAULT;
+	}
+}
+
+void MissionBase::handleJoinRoute(WorkItemType &new_work_item_type, mission_item_s next_mission_items[],
+				  size_t &num_found_items)
+{
+	if (!_route_join_position.valid()) {
+		return;
+	}
+
+	// Reloaded after the branch-in waypoint was reached: fly the item as a fresh one.
+	if (_work_item_type == WorkItemType::WORK_ITEM_TYPE_JOIN_ROUTE) {
+		resetJoinRouteState();
+		return;
+	}
+
+	new_work_item_type = WorkItemType::WORK_ITEM_TYPE_JOIN_ROUTE;
+
+	// Fly the branch-in waypoint first, with the loaded item as the next one.
+	num_found_items = 1u;
+	next_mission_items[0u] = _mission_item;
+	setWaypointMissionItem(_mission_item, _route_join_position);
+}
+
+void MissionBase::setWaypointMissionItem(mission_item_s &mission_item, const mission_route::Position &position) const
+{
+	mission_item = {};
+	mission_item.nav_cmd = NAV_CMD_WAYPOINT;
+	mission_item.lat = position.lat;
+	mission_item.lon = position.lon;
+	mission_item.altitude = position.alt;
+	mission_item.frame = navigator_mission_item_s::FRAME_GLOBAL;
+	mission_item.acceptance_radius = _navigator->get_acceptance_radius();
+	mission_item.yaw = NAN;
+	mission_item.autocontinue = true;
+	mission_item.origin = navigator_mission_item_s::ORIGIN_ONBOARD;
+}
+#endif // CONFIG_NAVIGATOR_FULL_MISSION_CACHE_SIZE
+
 void
 MissionBase::report_do_jump_mission_changed(int index, int do_jumps_remaining)
 {
@@ -776,7 +869,10 @@ MissionBase::report_do_jump_mission_changed(int index, int do_jumps_remaining)
 void
 MissionBase::checkMissionRestart()
 {
-	if (_system_disarmed_while_inactive && _mission_has_been_activated && (_mission.count > 0U)
+	// A Return never restarts the mission. It runs this activation after picking its own start item, which can be
+	// the last item, for example the land item of a mission without DO_LAND_START.
+	if ((getNavigatorStateId() != vehicle_status_s::NAVIGATION_STATE_AUTO_RTL)
+	    && _system_disarmed_while_inactive && _mission_has_been_activated && (_mission.count > 0U)
 	    && ((_mission.current_seq + 1) == _mission.count)) {
 		setMissionIndex(0);
 		_inactivation_index = -1; // reset
@@ -784,6 +880,10 @@ MissionBase::checkMissionRestart()
 		resetMissionJumpCounter();
 		_navigator->reset_cruising_speed();
 		_navigator->reset_vroi();
+#if CONFIG_NAVIGATOR_FULL_MISSION_CACHE_SIZE > 0
+		// A restarted mission is not on a jump edge.
+		_active_jump_anchor = {};
+#endif // CONFIG_NAVIGATOR_FULL_MISSION_CACHE_SIZE
 	}
 }
 
@@ -954,12 +1054,12 @@ MissionBase::do_abort_landing()
 
 	// turn current landing waypoint into an indefinite loiter
 	_mission_item.nav_cmd = NAV_CMD_LOITER_UNLIMITED;
-	_mission_item.altitude_is_relative = false;
+	_mission_item.frame = navigator_mission_item_s::FRAME_GLOBAL;
 	_mission_item.altitude = alt_sp;
 	_mission_item.loiter_radius = _navigator->get_default_loiter_rad();
 	_mission_item.acceptance_radius = _navigator->get_acceptance_radius();
 	_mission_item.autocontinue = false;
-	_mission_item.origin = ORIGIN_ONBOARD;
+	_mission_item.origin = navigator_mission_item_s::ORIGIN_ONBOARD;
 
 	mission_item_to_position_setpoint(_mission_item, &_navigator->get_position_setpoint_triplet()->current);
 
@@ -1020,7 +1120,6 @@ void MissionBase::publish_navigator_mission_item()
 
 	navigator_mission_item.loiter_exit_xtrack = _mission_item.loiter_exit_xtrack;
 	navigator_mission_item.force_heading = _mission_item.force_heading;
-	navigator_mission_item.altitude_is_relative = _mission_item.altitude_is_relative;
 	navigator_mission_item.autocontinue = _mission_item.autocontinue;
 	navigator_mission_item.vtol_back_transition = _mission_item.vtol_back_transition;
 
@@ -1104,6 +1203,14 @@ int MissionBase::getNonJumpItem(int32_t &mission_index, mission_item_s &mission,
 			}
 
 			if (follow_jump) {
+#if CONFIG_NAVIGATOR_FULL_MISSION_CACHE_SIZE > 0
+
+				// A counted repeat starts the jump edge, flown until the position item the jump leads to.
+				if (write_jumps) {
+					_active_jump_anchor = {new_mission_index};
+				}
+
+#endif // CONFIG_NAVIGATOR_FULL_MISSION_CACHE_SIZE
 				new_mission_index = new_mission.do_jump_mission_index;
 
 			} else if (mission_direction_backward) {
@@ -1119,9 +1226,9 @@ int MissionBase::getNonJumpItem(int32_t &mission_index, mission_item_s &mission,
 	}
 
 	if (new_mission.nav_cmd == NAV_CMD_DO_JUMP) {
-		// Ran out of iterations while still on a DO_JUMP (e.g. a jump loop or a chain longer than
-		// MAX_JUMP_ITERATION). Report failure instead of returning an unresolved jump as a valid
-		// item, which would otherwise be loaded as the current mission item.
+		// Ran out of iterations while still on a DO_JUMP (MAX_JUMP_ITERATION DO_JUMPs in a row, or the
+		// loop or chain of a mission that failed its check). Report failure instead of returning an
+		// unresolved jump as a valid item, which would otherwise be loaded as the current mission item.
 		PX4_ERR("Do Jump could not be resolved within %u iterations.", MAX_JUMP_ITERATION);
 		return PX4_ERROR;
 	}
@@ -1548,6 +1655,19 @@ void MissionBase::parameters_update()
 
 void MissionBase::checkClimbRequired(int32_t mission_item_index)
 {
+#if CONFIG_NAVIGATOR_FULL_MISSION_CACHE_SIZE > 0
+
+	// Below the branch-in point of a join, climb in place to its altitude first, as before a higher item.
+	// Not to the item's altitude: the leg to the item starts at the branch-in point.
+	if (_route_join_position.valid()) {
+		const float below_branch_in_m = _route_join_position.alt - _navigator->get_global_position()->alt;
+		_mission_init_climb_altitude_amsl = (below_branch_in_m > _navigator->get_altitude_acceptance_radius())
+						    ? _route_join_position.alt : NAN;
+		return;
+	}
+
+#endif // CONFIG_NAVIGATOR_FULL_MISSION_CACHE_SIZE
+
 	int32_t next_mission_item_index;
 	size_t num_found_items{0U};
 	getNextPositionItems(mission_item_index, &next_mission_item_index, num_found_items, 1U);

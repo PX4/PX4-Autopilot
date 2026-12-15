@@ -67,9 +67,11 @@ Graphs showing how these are used [can be found here](../middleware/uorb_graph.m
 - [HomePositionV1](HomePositionV1.md) — GPS home position in WGS84 coordinates.
 - [ManualControlSetpointV0](ManualControlSetpointV0.md)
 - [ManualControlSetpointV1](ManualControlSetpointV1.md) — Manual control input.
+- [ModeCompletedV0](ModeCompletedV0.md) — Mode completion result, published by an active mode. Можливі значення nav_state визначені в повідомленні VehicleStatus. Note that this is not always published (e.g. when a user switches modes or on. failsafe activation).
 - [RegisterExtComponentReplyV0](RegisterExtComponentReplyV0.md)
 - [RegisterExtComponentRequestV0](RegisterExtComponentRequestV0.md) — Request to register an external component.
 - [RegisterExtComponentRequestV1](RegisterExtComponentRequestV1.md) — Request to register an external component.
+- [RegisterExtComponentRequestV2](RegisterExtComponentRequestV2.md) — Request to register an external component.
 - [VehicleAttitudeSetpointV0](VehicleAttitudeSetpointV0.md)
 - [VehicleCommandAckV0](VehicleCommandAckV0.md) — Vehicle Command Ackonwledgement uORB message. Used for acknowledging the vehicle command being received. Follows the MAVLink COMMAND_ACK message definition.
 - [VehicleCommandAckV1](VehicleCommandAckV1.md) — Vehicle Command Acknowledgement uORB message.
@@ -196,7 +198,7 @@ Graphs showing how these are used [can be found here](../middleware/uorb_graph.m
 - [Mission](Mission.md)
 - [MissionResult](MissionResult.md)
 - [MountOrientation](MountOrientation.md)
-- [NavigatorMissionItem](NavigatorMissionItem.md)
+- [NavigatorMissionItem](NavigatorMissionItem.md) — Navigator mission item.
 - [NavigatorStatus](NavigatorStatus.md) — Current status of a Navigator mode. Можливі значення nav_state визначені в повідомленні VehicleStatus.
 - [NeuralControl](NeuralControl.md) — Neural control.
 - [NfsUp](NfsUp.md)
@@ -238,7 +240,6 @@ Graphs showing how these are used [can be found here](../middleware/uorb_graph.m
 - [RateCtrlStatus](RateCtrlStatus.md)
 - [RcChannels](RcChannels.md)
 - [RcParameterMap](RcParameterMap.md)
-- [RoverThrottleSetpoint](RoverThrottleSetpoint.md) — Rover Throttle setpoint.
 - [Rpm](Rpm.md)
 - [RtcmData](RtcmData.md) — RTCM3 data exchanged with GNSS receivers.
 - [RtlStatus](RtlStatus.md)
@@ -277,6 +278,7 @@ Graphs showing how these are used [can be found here](../middleware/uorb_graph.m
 - [SurfaceVehicleSpeedSetpoint](SurfaceVehicleSpeedSetpoint.md) — Surface Vehicle Speed Setpoint.
 - [SurfaceVehicleSpeedStatus](SurfaceVehicleSpeedStatus.md) — Surface Vehicle Speed Status.
 - [SurfaceVehicleSteeringSetpoint](SurfaceVehicleSteeringSetpoint.md) — Surface Vehicle Steering Setpoint.
+- [SurfaceVehicleThrustSetpoint](SurfaceVehicleThrustSetpoint.md) — Surface Vehicle Thrust Setpoint.
 - [SystemPower](SystemPower.md)
 - [TakeoffStatus](TakeoffStatus.md) — Status of the takeoff state machine currently just available for multicopters.
 - [TargetGnss](TargetGnss.md) — Landing target GNSS position in WGS84 coordinates, and optional NED velocity, from a target-mounted receiver.
@@ -316,5 +318,5 @@ Graphs showing how these are used [can be found here](../middleware/uorb_graph.m
 - [VteOrientation](VteOrientation.md) — Vision Target Estimator orientation state, exposing the full yaw filter output with covariances for logging and tuning.
 - [VtePosition](VtePosition.md) — Vision Target Estimator position state, exposing the full per-axis Kalman filter state with covariances for logging and tuning.
 - [Vtx](Vtx.md)
-- [WheelEncoders](WheelEncoders.md)
+- [WheelEncoders](WheelEncoders.md) — Wheel encoder readings.
 - [YawEstimatorStatus](YawEstimatorStatus.md)

@@ -197,11 +197,6 @@ struct gnssSample {
 	float       hacc{};       ///< 1-std horizontal position error (m)
 	float       vacc{};       ///< 1-std vertical position error (m)
 	float       sacc{};       ///< 1-std speed error (m/sec)
-	uint8_t     fix_type{};   ///< 0-1: no fix, 2: 2D fix, 3: 3D fix, 4: RTCM code differential, 5: Real-Time
-	uint8_t     nsats{};      ///< number of satellites used
-	float       pdop{};       ///< position dilution of precision
-	bool        spoofed{};    ///< true if GNSS data is spoofed
-	bool        jammed{};     ///< true if GNSS data is jammed
 	Vector3f    pos_body{};   ///< position of GPS antenna in body frame (m)
 	bool        usable{};     ///< the sample passes the GNSS checks of the sensors module
 	bool        sacc_passes_strict{}; ///< the speed accuracy passes the strict check (GNSS_REQ_SACC), also in flight, or that check is disabled
@@ -239,6 +234,7 @@ struct flowSample {
 	Vector2f    flow_rate{}; ///< measured angular rate of the image about the X and Y body axes (rad/s), RH rotation is positive
 	Vector3f    gyro_rate{}; ///< measured angular rate of the inertial frame about the body axes obtained from rate gyro measurements (rad/s), RH rotation is positive
 	uint8_t     quality{};   ///< quality indicator between 0 and 255
+	uint32_t    device_id{}; ///< unique device ID for the sensor that does not change between power cycles
 };
 
 #if defined(CONFIG_EKF2_EXTERNAL_VISION)
@@ -295,6 +291,7 @@ struct systemFlagUpdate {
 
 // Runtime fusion control. Populated by EKF2 module, read by EKF core.
 static constexpr uint8_t MAX_AGP_INSTANCES = 4;
+static constexpr uint8_t MAX_OF_INSTANCES = 2;
 
 struct FusionSensor {
 	bool enabled{false};   // runtime toggleable via MAVLink
@@ -482,21 +479,6 @@ struct parameters {
 	// gravity fusion
 	float ekf2_grav_noise{1.0f};            ///< accelerometer measurement gaussian noise (m/s**2)
 #endif // CONFIG_EKF2_GRAVITY_FUSION
-
-#if defined(CONFIG_EKF2_OPTICAL_FLOW)
-	int32_t ekf2_of_ctrl {0};
-	int32_t ekf2_of_gyr_src {static_cast<int32_t>(FlowGyroSource::Auto)};
-	float ekf2_of_delay{5.0f};              ///< optical flow measurement delay relative to the IMU (mSec) - this is to the middle of the optical flow integration interval
-
-	// optical flow fusion
-	float ekf2_of_n_min{0.15f};             ///< observation noise for optical flow LOS rate measurements (rad/sec)
-	float ekf2_of_n_max{0.5f};              ///< observation noise for optical flow LOS rate measurements when flow sensor quality is at the minimum useable (rad/sec)
-	int32_t ekf2_of_qmin{1};                ///< minimum acceptable quality integer from  the flow sensor
-	int32_t ekf2_of_qmin_gnd{0};            ///< minimum acceptable quality integer from  the flow sensor when on ground
-	float ekf2_of_gate{3.0f};               ///< optical flow fusion innovation consistency gate size (STD)
-
-	Vector3f flow_pos_body{};               ///< xyz position of range sensor focal point in body frame (m)
-#endif // CONFIG_EKF2_OPTICAL_FLOW
 
 	// XYZ offset of sensors in body axes (m)
 	Vector3f imu_pos_body{};                ///< xyz position of IMU in body frame (m)

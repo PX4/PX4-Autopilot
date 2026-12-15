@@ -46,28 +46,60 @@ void RallyPointChecks::checkAndReport(const Context &context, Report &reporter)
 		return;
 	}
 
+	// A Return replaced by an external mode has that mode's requirements and destination
+	if (reporter.replacedByExternalMode(vehicle_status_s::NAVIGATION_STATE_AUTO_RTL)) {
+		return;
+	}
+
+	const NavModes return_mode = static_cast<NavModes>(1u << vehicle_status_s::NAVIGATION_STATE_AUTO_RTL);
+
+	// This return type never flies to Home
+	reporter.failsafeFlags().mode_req_home_position &= ~static_cast<uint32_t>(return_mode);
+
 	if (!_rtl_status_sub.advertised()) {
 		return;
 	}
 
 	rtl_status_s rtl_status;
 
-	if (!_rtl_status_sub.copy(&rtl_status) || rtl_status.safe_point_index == UINT8_MAX) {
-		/* EVENT
-		 * @description
-		 * No rally point is configured. Return mode will fall back to the current position when triggered.
-		 * Upload at least one rally point, or change <param>RTL_TYPE</param> to silence this warning.
-		 *
-		 * <profile name="dev">
-		 * This warning is active when RTL_TYPE is set to 5 (safe points only).
-		 * </profile>
-		 */
-		reporter.armingCheckFailure(NavModes::None, health_component_t::system,
-					    events::ID("check_rally_point_missing"),
-					    events::Log::Warning, "No rally point configured");
+	if (_rtl_status_sub.copy(&rtl_status) && rtl_status.safe_point_index != UINT8_MAX) {
+		return;
+	}
 
-		if (reporter.mavlink_log_pub()) {
+	const bool deny_arming = _param_com_arm_rtl_req.get();
+	// In flight Return is refused whatever the parameter says, so report an error
+	const bool report_error = deny_arming || context.isArmed();
+
+	/* EVENT
+	 * @description
+	 * Return mode is not available without a rally point: a switch to Return is denied, and a failsafe
+	 * with the Return action switches to Hold instead.
+	 * Upload at least one rally point, or change <param>RTL_TYPE</param>.
+	 *
+	 * <profile name="dev">
+	 * This check is active when RTL_TYPE is set to 5 (rally points only).
+	 * <param>COM_ARM_RTL_REQ</param> sets whether it denies arming or only warns; in flight it is an error either way.
+	 * </profile>
+	 */
+	reporter.armingCheckFailure(NavModesMessageFail{NavModes::All, deny_arming ? NavModes::All : return_mode},
+				    health_component_t::system, events::ID("check_rally_point_missing"),
+				    report_error ? events::Log::Error : events::Log::Warning, "No rally point configured");
+
+	if (reporter.mavlink_log_pub()) {
+		if (report_error) {
+			mavlink_log_critical(reporter.mavlink_log_pub(), "Preflight Fail: No rally point configured\t");
+
+		} else {
 			mavlink_log_warning(reporter.mavlink_log_pub(), "No rally point configured\t");
 		}
 	}
+
+	// A Return already running holds where it is on its own; blocking it would end that hold
+	if (context.status().nav_state == vehicle_status_s::NAVIGATION_STATE_AUTO_RTL) {
+		return;
+	}
+
+	// Deny a switch to Return, and let a failsafe with the Return action Hold instead
+	reporter.clearCanRunBits(return_mode);
+	reporter.failsafeFlags().mode_req_other |= static_cast<uint32_t>(return_mode);
 }

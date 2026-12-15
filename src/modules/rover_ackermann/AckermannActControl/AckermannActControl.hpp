@@ -49,7 +49,7 @@
 #include <uORB/topics/vehicle_angular_velocity.h>
 #include <uORB/topics/actuator_servos.h>
 #include <uORB/topics/surface_vehicle_steering_setpoint.h>
-#include <uORB/topics/rover_throttle_setpoint.h>
+#include <uORB/topics/surface_vehicle_thrust_setpoint.h>
 
 /**
  * @brief Class for ackermann actuator control.
@@ -65,7 +65,7 @@ public:
 	~AckermannActControl() = default;
 
 	/**
-	 * @brief Generate and publish actuatorMotors/actuatorServos setpoints from roverThrottleSetpoint/surfaceVehicleSteeringSetpoint.
+	 * @brief Generate and publish actuatorMotors/actuatorServos setpoints from surfaceVehicleThrustSetpoint/surfaceVehicleSteeringSetpoint.
 	 */
 	void updateActControl();
 
@@ -74,6 +74,19 @@ public:
 	 */
 	void stopVehicle();
 
+	/**
+	 * @brief Forget the setpoints and drop pending ones, the vehicle stops until new setpoints arrive.
+	 */
+	void reset();
+
+	/**
+	 * @brief Stop the vehicle on every trigger instead of following the setpoints, e.g. while disarmed.
+	 *
+	 * The controller publishes the stop outputs itself, so they keep coming at the rate of its trigger
+	 * whatever the rate of the module that decides to stop.
+	 */
+	void setStopped(bool stopped) { _stopped = stopped; }
+
 protected:
 	/**
 	 * @brief Update the parameters of the module.
@@ -81,14 +94,14 @@ protected:
 	void updateParams() override;
 
 private:
-	void runController() override { updateActControl(); }
+	void runController() override { _stopped ? stopVehicle() : updateActControl(); }
 	void onEnable() override { _timestamp = hrt_absolute_time(); } // The first dt after (re-)enabling must not span the time spent disabled
 
 	// uORB subscriptions
 	uORB::Subscription _actuator_servos_sub{ORB_ID(actuator_servos)};
 	uORB::Subscription _actuator_motors_sub{ORB_ID(actuator_motors)};
 	uORB::Subscription _surface_vehicle_steering_setpoint_sub{ORB_ID(surface_vehicle_steering_setpoint)};
-	uORB::Subscription _rover_throttle_setpoint_sub{ORB_ID(rover_throttle_setpoint)};
+	uORB::Subscription _surface_vehicle_thrust_setpoint_sub{ORB_ID(surface_vehicle_thrust_setpoint)};
 
 	// uORB publications
 	uORB::Publication<actuator_motors_s> 	     _actuator_motors_pub{ORB_ID(actuator_motors)};
@@ -96,6 +109,7 @@ private:
 
 	// Variables
 	hrt_abstime _timestamp{0};
+	bool _stopped{true};
 	float _throttle_setpoint{NAN};
 	float _steering_setpoint{NAN};
 
@@ -105,11 +119,11 @@ private:
 
 	// Parameters
 	DEFINE_PARAMETERS(
-		(ParamInt<px4::params::CA_R_REV>) 	    _param_r_rev,
-		(ParamFloat<px4::params::RA_STR_RATE_LIM>)  _param_ra_str_rate_limit,
+		(ParamInt<px4::params::CA_R_REV>) 	    _param_ca_r_rev,
+		(ParamFloat<px4::params::RA_STR_RATE_LIM>)  _param_ra_str_rate_lim,
 		(ParamFloat<px4::params::RA_MAX_STR_ANG>)   _param_ra_max_str_ang,
-		(ParamFloat<px4::params::RO_ACCEL_LIM>)     _param_ro_accel_limit,
-		(ParamFloat<px4::params::RO_DECEL_LIM>)     _param_ro_decel_limit,
+		(ParamFloat<px4::params::RO_ACCEL_LIM>)     _param_ro_accel_lim,
+		(ParamFloat<px4::params::RO_DECEL_LIM>)     _param_ro_decel_lim,
 		(ParamFloat<px4::params::RO_MAX_THR_SPEED>) _param_ro_max_thr_speed
 	)
 };

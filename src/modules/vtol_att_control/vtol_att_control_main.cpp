@@ -96,6 +96,7 @@ VtolAttitudeControl::VtolAttitudeControl() :
 
 VtolAttitudeControl::~VtolAttitudeControl()
 {
+	delete _vtol_type;
 	perf_free(_loop_perf);
 }
 
@@ -134,11 +135,7 @@ void VtolAttitudeControl::action_request_poll()
 			case action_request_s::ACTION_VTOL_TRANSITION_TO_FIXEDWING:
 				_transition_command = vtol_vehicle_status_s::VEHICLE_VTOL_STATE_FW;
 				_immediate_transition = false;
-
-				// reset fixed_wing_system_failure flag when a new transition to FW is triggered
-				if (_transition_command == vtol_vehicle_status_s::VEHICLE_VTOL_STATE_FW) {
-					_vtol_vehicle_status.fixed_wing_system_failure = false;
-				}
+				_quadchute_reason = QuadchuteReason::None; // a new transition to FW ends the quad-chute
 
 				break;
 			}
@@ -171,9 +168,8 @@ void VtolAttitudeControl::vehicle_cmd_poll()
 				_transition_command = transition_command_param1;
 				_immediate_transition = (PX4_ISFINITE(vehicle_command.param2)) ? static_cast<int>(lround(vehicle_command.param2)) : false;
 
-				// reset fixed_wing_system_failure flag when a new transition to FW is triggered
 				if (_transition_command == vtol_vehicle_status_s::VEHICLE_VTOL_STATE_FW) {
-					_vtol_vehicle_status.fixed_wing_system_failure = false;
+					_quadchute_reason = QuadchuteReason::None; // a new transition to FW ends the quad-chute
 				}
 			}
 
@@ -195,7 +191,8 @@ void VtolAttitudeControl::vehicle_cmd_poll()
 void
 VtolAttitudeControl::quadchute(QuadchuteReason reason)
 {
-	if (!_vtol_vehicle_status.fixed_wing_system_failure) {
+	// a detected quad-chute can replace a commanded one
+	if (!is_fixed_wing_system_failure()) {
 		// only publish generic warning through mavlink to safe flash
 		mavlink_log_critical(&_mavlink_log_pub, "Quad-chute triggered\t");
 
@@ -235,12 +232,17 @@ VtolAttitudeControl::quadchute(QuadchuteReason reason)
 				     "Quad-chute triggered due to maximum roll angle exceeded");
 			break;
 
+		case QuadchuteReason::PusherFailure:
+			events::send(events::ID("vtol_att_ctrl_quadchute_pusher"), events::Log::Critical,
+				     "Quad-chute triggered due to pusher failure");
+			break;
+
 		case QuadchuteReason::None:
 			// should never get in here
 			return;
 		}
 
-		_vtol_vehicle_status.fixed_wing_system_failure = true;
+		_quadchute_reason = reason;
 	}
 }
 
@@ -298,16 +300,7 @@ VtolAttitudeControl::Run()
 		return;
 	}
 
-#if !defined(ENABLE_LOCKSTEP_SCHEDULER)
-
 	const hrt_abstime now = hrt_absolute_time();
-
-	// prevent excessive scheduling (> 500 Hz)
-	if (now - _last_run_timestamp < 2_ms) {
-		return;
-	}
-
-#endif // !ENABLE_LOCKSTEP_SCHEDULER
 
 	if (_vtol_type == nullptr) {
 		PX4_ERR("vtol type unavailable");
@@ -390,15 +383,21 @@ VtolAttitudeControl::Run()
 
 				_calibrated_airspeed = use_airspeed ? airspeed_validated.calibrated_airspeed_m_s : NAN;
 				_time_last_airspeed_update = airspeed_validated.timestamp;
-
-			} else if (hrt_elapsed_time(&_time_last_airspeed_update) > 1_s) {
-				_calibrated_airspeed = NAN;
 			}
+		}
+
+		if (now > _time_last_airspeed_update + 1_s) {
+			_calibrated_airspeed = NAN;
 		}
 
 		vehicle_status_poll();
 		action_request_poll();
 		vehicle_cmd_poll();
+
+		// a commanded quad-chute ends on disarm, a detected one stays until the next front transition command
+		if (!_vehicle_control_mode.flag_armed && _quadchute_reason == QuadchuteReason::ExternalCommand) {
+			_quadchute_reason = QuadchuteReason::None;
+		}
 
 		vehicle_air_data_s air_data;
 
@@ -418,19 +417,7 @@ VtolAttitudeControl::Run()
 		// check in which mode we are in and call mode specific functions
 		switch (_vtol_type->get_mode()) {
 		case mode::TRANSITION_TO_FW:
-			// vehicle is doing a transition to FW
-			_vtol_vehicle_status.vehicle_vtol_state = vtol_vehicle_status_s::VEHICLE_VTOL_STATE_TRANSITION_TO_FW;
-
-			if (mc_att_sp_updated || fw_att_sp_updated) {
-				_vtol_type->update_transition_state();
-				_vehicle_attitude_sp_pub.publish(_vehicle_attitude_sp);
-			}
-
-			break;
-
 		case mode::TRANSITION_TO_MC:
-			// vehicle is doing a transition to MC
-			_vtol_vehicle_status.vehicle_vtol_state = vtol_vehicle_status_s::VEHICLE_VTOL_STATE_TRANSITION_TO_MC;
 
 			if (mc_att_sp_updated || fw_att_sp_updated) {
 				_vtol_type->update_transition_state();
@@ -440,8 +427,6 @@ VtolAttitudeControl::Run()
 			break;
 
 		case mode::ROTARY_WING:
-			// vehicle is in rotary wing mode
-			_vtol_vehicle_status.vehicle_vtol_state = vtol_vehicle_status_s::VEHICLE_VTOL_STATE_MC;
 
 			if (mc_att_sp_updated) {
 				_vtol_type->update_mc_state();
@@ -451,8 +436,6 @@ VtolAttitudeControl::Run()
 			break;
 
 		case mode::FIXED_WING:
-			// vehicle is in fw mode
-			_vtol_vehicle_status.vehicle_vtol_state = vtol_vehicle_status_s::VEHICLE_VTOL_STATE_FW;
 
 			if (fw_att_sp_updated) {
 				_vtol_type->update_fw_state();
@@ -470,6 +453,10 @@ VtolAttitudeControl::Run()
 		_vehicle_torque_setpoint1_pub.publish(_torque_setpoint_1);
 
 		// Advertise/publish vtol vehicle status -- immediately if changed, otherwise at 1 Hz
+		_vtol_vehicle_status.fixed_wing_system_failure = is_fixed_wing_system_failure();
+		_vtol_vehicle_status.vehicle_vtol_state = is_quadchute_active() ?
+				vtol_vehicle_status_s::VEHICLE_VTOL_STATE_MC : static_cast<uint8_t>(_vtol_type->get_mode());
+
 		const bool vtol_vehicle_status_changed =
 			(_vtol_vehicle_status.vehicle_vtol_state != _prev_published_vtol_vehicle_status.vehicle_vtol_state) ||
 			(_vtol_vehicle_status.fixed_wing_system_failure != _prev_published_vtol_vehicle_status.fixed_wing_system_failure);

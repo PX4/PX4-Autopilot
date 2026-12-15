@@ -223,9 +223,12 @@ RoutePath solveShortestRoutePath(float goal_dist_along_route_m, const MissionRes
 	    && isIndexInProjectionSegment(projection_context.route_projection.segment, request.mission_index,
 					  request.current_route_direction_reversed)) {
 
-		// E.g. seg [2,4] where 3 is a front transition, if we're targeting the FT (3),
-		// choose item start (2) to ensure the FT is not skipped
-		choose_segment_start = request.mission_index < projection_context.route_projection.segment.end.idx;
+		// Flying in reverse, the item ahead is the start: segment [6, 8] flown backwards targets 6.
+		// Flying forward, it is the end. With a current command inside the segment, e.g. release 7 on [6, 8], it is 6
+		// only from a branch-in point within the acceptance radius of 6, so 7 runs there; farther along, 7 is skipped.
+		choose_segment_start = request.current_route_direction_reversed
+				       || (request.mission_index < projection_context.route_projection.segment.end.idx
+					   && projection_context.route_projection.dist.along_segment_m < request.acceptance_radius_m);
 
 	} else {
 		// Direction change or off-segment: choose start when reversing, end when nominal.

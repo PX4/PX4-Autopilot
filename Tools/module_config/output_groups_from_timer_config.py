@@ -78,12 +78,13 @@ def imxrt_is_dshot(line):
     return False
 
 def load_board_config(board_config):
-    """ return the set of symbols assigned in a Kconfig .config style file
-    (e.g. the boardconfig the build generates); None gives an empty set """
+    """ return the symbols assigned in a Kconfig .config style file (e.g. the
+    boardconfig the build generates) as a dict of symbol to value, with string
+    quotes stripped; None gives an empty dict """
     if board_config is None:
-        return set()
+        return {}
     with open(board_config, 'r') as f:
-        return {m.group(1) for m in (re.match(r'(\w+)=', l) for l in f) if m}
+        return {m.group(1): m.group(2).strip('"') for m in (re.match(r'(\w+)=(.*)', l.strip()) for l in f) if m}
 
 def preprocess(text, defined):
     """ return the lines of text the C preprocessor keeps, given the set of defined symbols.
@@ -204,6 +205,7 @@ def get_output_groups(timer_groups, param_prefix="PWM_MAIN",
         channel_labels=["PWM Main", "PWM Capture"],
         standard_params=[],
         extra_function_groups=[], pwm_timer_param=None,
+        custom_params=None,
         verbose=False):
     """ convert the timer groups into an output_groups section of module.yaml
     and extra timer params
@@ -244,6 +246,9 @@ def get_output_groups(timer_groups, param_prefix="PWM_MAIN",
             'channel_label_module_name_prefix': False,
         }
 
+        if custom_params is not None:
+            group['custom_params'] = deepcopy(custom_params)
+
         if pwm_timer_param is not None:
             pwm_timer_param_cp = deepcopy(pwm_timer_param)
             timer_param_name = param_prefix+'_TIM'+str(timer_index)
@@ -260,6 +265,9 @@ def get_output_groups(timer_groups, param_prefix="PWM_MAIN",
 
                 for standard_param in group['standard_params']:
                     group['standard_params'][standard_param]['show_if'] = timer_param_name + '>=-1'
+
+                for custom_param in group.get('custom_params', []):
+                    custom_param['show_if'] = timer_param_name + '>=-1'
 
                 # indicate support for changing motor spin direction
                 group['supported_actions'] = {

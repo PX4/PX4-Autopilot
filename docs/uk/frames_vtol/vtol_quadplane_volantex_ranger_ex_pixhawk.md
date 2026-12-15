@@ -3,7 +3,7 @@
 QuadRanger VTOL - це стандартний повітряний літак з хвостовим оперенням на основі Volantex Ranger-Ex, який був модернізований з системою QuadCopter.
 Ranger-Ex є простою у виліті платформою FPV, яка широко доступна.
 Він також доступний в магазині HobbyKing, де він перевиданий як Quanum Observer.
-Пластиковий фюзеляж і 2-метрове крило EPO роблять його міцною конструкцією з величезним обсягом корисного навантаження.
+The plastic fuselage and 2 meter EPO wing makes it a rugged airframe with a lot of payload capacity.
 
 Основна Інформація:
 

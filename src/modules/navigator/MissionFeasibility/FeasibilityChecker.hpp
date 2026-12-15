@@ -47,7 +47,10 @@ class FeasibilityChecker : public ModuleParams
 {
 public:
 
-	FeasibilityChecker();
+	/**
+	 * @param mavlink_log_pub Advert used for the legacy mavlink_log messages. May be nullptr to disable them.
+	 */
+	explicit FeasibilityChecker(orb_advert_t *mavlink_log_pub);
 
 	enum class VehicleType {
 		RotaryWing,
@@ -66,11 +69,6 @@ public:
 	 * @return False if fatal error occured and no other checks should be run.
 	*/
 	bool processNextItem(mission_item_s &mission_item, const int current_index, const int total_count);
-
-	void setMavlinkLogPub(orb_advert_t *mavlink_log_pub)
-	{
-		_mavlink_log_pub = mavlink_log_pub;
-	}
 
 	/**
 	 * @return True At least one check failed.
@@ -92,7 +90,7 @@ public:
 	void reset();
 
 private:
-	orb_advert_t *_mavlink_log_pub{nullptr};
+	orb_advert_t *const _mavlink_log_pub;
 
 	uORB::Subscription _home_pos_sub{ORB_ID(home_position)};
 	uORB::Subscription _status_sub{ORB_ID(vehicle_status)};

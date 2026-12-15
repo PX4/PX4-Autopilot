@@ -175,17 +175,17 @@ void RtlDirectMissionLand::setActiveMissionItems()
 		}
 
 		_mission_item.altitude = _rtl_alt;
-		_mission_item.altitude_is_relative = false;
+		_mission_item.frame = navigator_mission_item_s::FRAME_GLOBAL;
 
 		_mission_item.acceptance_radius = _navigator->get_acceptance_radius();
 		_mission_item.time_inside = 0.0f;
 		_mission_item.autocontinue = true;
-		_mission_item.origin = ORIGIN_ONBOARD;
+		_mission_item.origin = navigator_mission_item_s::ORIGIN_ONBOARD;
 
-		mavlink_log_info(_navigator->get_mavlink_log_pub(), "Return mission landing: climb to %d m\t",
+		mavlink_log_info(_navigator->get_mavlink_log_pub(), "Return mission landing: climb to %d m AMSL\t",
 				 (int)ceilf(_rtl_alt));
 		events::send<int32_t>(events::ID("rtl_mission_land_climb"), events::Log::Info,
-				      "Return mission landing: climb to {1m_v}",
+				      "Return mission landing: climb to {1m_v} AMSL",
 				      (int32_t)ceilf(_rtl_alt));
 
 		mission_item_to_position_setpoint(_mission_item, &pos_sp_triplet->current);
@@ -228,11 +228,11 @@ void RtlDirectMissionLand::setActiveMissionItems()
 		_mission_item.lon = point(1);
 		_mission_item.nav_cmd = NAV_CMD_WAYPOINT;
 		_mission_item.altitude = _rtl_alt;
-		_mission_item.altitude_is_relative = false;
+		_mission_item.frame = navigator_mission_item_s::FRAME_GLOBAL;
 		_mission_item.acceptance_radius = _navigator->get_acceptance_radius();
 		_mission_item.time_inside = 0.0f;
 		_mission_item.autocontinue = true;
-		_mission_item.origin = ORIGIN_ONBOARD;
+		_mission_item.origin = navigator_mission_item_s::ORIGIN_ONBOARD;
 		_mission_item.loiter_radius = _navigator->get_default_loiter_rad();
 
 		mission_item_to_position_setpoint(_mission_item, &pos_sp_triplet->current);
@@ -284,12 +284,7 @@ void RtlDirectMissionLand::setActiveMissionItems()
 
 		mission_item_to_position_setpoint(_mission_item, &pos_sp_triplet->current);
 
-		// Only set the previous position item if the current one really changed
-		if ((_work_item_type != WorkItemType::WORK_ITEM_TYPE_MOVE_TO_LAND) &&
-		    (_work_item_type != WorkItemType::WORK_ITEM_TYPE_ALIGN_TO_LAND) &&
-		    !position_setpoint_equal(&pos_sp_triplet->current, &current_setpoint_copy)) {
-			pos_sp_triplet->previous = current_setpoint_copy;
-		}
+		updatePreviousSetpointIfChanged(current_setpoint_copy);
 
 		// prevent lateral guidance from loitering at a waypoint as part of a mission landing if the altitude
 		// is not achieved.
@@ -306,22 +301,10 @@ void RtlDirectMissionLand::setActiveMissionItems()
 		}
 	}
 
-	issue_command(_mission_item);
-
-	/* set current work item type */
-	_work_item_type = new_work_item_type;
+	activateWorkItem(new_work_item_type);
 
 	// Keep the climb pending across mission updates until it completes.
 	_needs_climbing = _work_item_type == WorkItemType::WORK_ITEM_TYPE_CLIMB;
-
-	reset_mission_item_reached();
-
-	if (_mission_type == MissionType::MISSION_TYPE_MISSION) {
-		set_mission_result();
-	}
-
-	publish_navigator_mission_item(); // for logging
-	_navigator->set_position_setpoint_triplet_updated();
 }
 
 rtl_time_estimate_s RtlDirectMissionLand::calc_rtl_time_estimate()
@@ -358,17 +341,11 @@ rtl_time_estimate_s RtlDirectMissionLand::calc_rtl_time_estimate()
 			float altitude_at_calculation_point;
 
 			if (is_in_climbing_submode) {
-				if (_enforce_rtl_alt) {
+				if (_global_pos_sub.get().alt < _rtl_alt) {
 					_rtl_time_estimator.addVertDistance(_rtl_alt - _global_pos_sub.get().alt);
-					altitude_at_calculation_point = _rtl_alt;
-
-				} else {
-					if (_global_pos_sub.get().alt < _rtl_alt) {
-						_rtl_time_estimator.addVertDistance(_rtl_alt - _global_pos_sub.get().alt);
-					}
-
-					altitude_at_calculation_point = math::max(_rtl_alt, _global_pos_sub.get().alt);
 				}
+
+				altitude_at_calculation_point = math::max(_rtl_alt, _global_pos_sub.get().alt);
 
 			} else {
 				altitude_at_calculation_point = _global_pos_sub.get().alt;
@@ -506,17 +483,8 @@ rtl_time_estimate_s RtlDirectMissionLand::calc_rtl_time_estimate()
 
 bool RtlDirectMissionLand::checkNeedsToClimb()
 {
-	bool needs_climbing{false};
-
-	if ((_global_pos_sub.get().alt < _rtl_alt) || _enforce_rtl_alt) {
-
-		// If lower than return altitude, climb up first.
-		// If enforce_rtl_alt is true then forcing altitude change even if above.
-		needs_climbing = true;
-
-	}
-
-	return needs_climbing;
+	// If lower than return altitude, climb up first.
+	return _global_pos_sub.get().alt < _rtl_alt;
 }
 
 #if CONFIG_NAVIGATOR_GEOFENCE_AVOIDANCE

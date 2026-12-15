@@ -43,5 +43,6 @@ add_subdirectory(smbus)
 add_subdirectory(smbus_sbs)
 
 if (${PX4_PLATFORM} STREQUAL "nuttx")
+	add_subdirectory(iim4265x)
 	add_subdirectory(mcp_common)
 endif()

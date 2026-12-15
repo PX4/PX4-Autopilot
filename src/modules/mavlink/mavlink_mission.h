@@ -46,6 +46,7 @@
 #pragma once
 
 #include <dataman_client/DatamanClient.hpp>
+#include <px4_platform_common/atomic.h>
 #include <uORB/Publication.hpp>
 #include <uORB/Subscription.hpp>
 #include <uORB/topics/mission_result.h>
@@ -78,7 +79,15 @@ enum MAVLINK_WPM_CODES {
 };
 
 static constexpr uint64_t MAVLINK_MISSION_PROTOCOL_TIMEOUT_DEFAULT = 5000000; ///< Protocol action timeout in us
+// 3 min: two SBD sessions (ISBD_SBD_TIMEOUT default 60 s) plus margin. This assumes the default
+// session timeout; a larger ISBD_SBD_TIMEOUT is not accounted for and can still cut a transfer short.
+static constexpr uint64_t MAVLINK_MISSION_PROTOCOL_TIMEOUT_IRIDIUM = 180000000;
 static constexpr uint64_t MAVLINK_MISSION_RETRY_TIMEOUT_DEFAULT = 250000; ///< Protocol retry timeout in us
+
+static constexpr uint64_t mission_protocol_timeout_us(bool high_latency)
+{
+	return high_latency ? MAVLINK_MISSION_PROTOCOL_TIMEOUT_IRIDIUM : MAVLINK_MISSION_PROTOCOL_TIMEOUT_DEFAULT;
+}
 
 class Mavlink;
 
@@ -95,11 +104,16 @@ public:
 	 */
 	void send();
 
+	/** Release the global transfer guard if this instance owns it. */
+	void release_transfer();
+
 	void handle_message(const mavlink_message_t *msg);
 
 	void check_active_mission(void);
 
 private:
+	friend class MavlinkMissionManagerTest;
+
 	enum MAVLINK_WPM_STATES _state {MAVLINK_WPM_STATE_IDLE};	///< Current state
 	enum MAV_MISSION_TYPE _mission_type {MAV_MISSION_TYPE_MISSION};	///< mission type of current transmission (only one at a time possible)
 	enum MISSION_STATE _mission_state {MISSION_STATE_UNKNOWN}; ///< Current mission state machine state
@@ -108,6 +122,14 @@ private:
 	DatamanClient _dataman_client{};
 
 	void update_mission_state();
+
+	/** Claim the global transfer guard for this instance. Returns false if another instance owns it. */
+	bool try_claim_transfer();
+
+	/** Returns true if a transfer timed out and was reset. Called from the receiver thread. */
+	bool check_transfer_timeout();
+
+	static bool transfer_timed_out(MAVLINK_WPM_STATES state, uint64_t time_last_recv, uint64_t timeout_us);
 
 	uint64_t		_time_last_recv{0};
 	uint64_t		_time_last_sent{0};
@@ -144,6 +166,13 @@ private:
 	uint32_t		_transfer_current_crc32{0};		///< Current CRC32 checksum of current transmission
 	uint16_t		_transfer_seq{0};			///< Item sequence in current transmission
 
+	/** Polygon of the fence upload in progress, see check_fence_item(). */
+	struct {
+		uint16_t remaining; ///< vertices still to come
+		uint16_t vertex_count;
+		uint16_t command;
+	} _fence_polygon{};
+
 	int32_t			_transfer_current_seq{-1};		///< Current item ID for current transmission (-1 means not initialized)
 
 	uint32_t		_transfer_partner_sysid{0};		///< Partner system ID for current transmission
@@ -151,7 +180,7 @@ private:
 	int32_t 		_transfer_land_start_marker{-1}; 	///< index of land start mission item in current transmission (if unavailable, index of land mission item, -1 otherwise)
 	int32_t 		_transfer_land_marker{-1}; 		///< index of land mission item in current transmission (-1 if unavailable)
 
-	static bool		_transfer_in_progress;			///< Global variable checking for current transmission
+	static px4::atomic<MavlinkMissionManager *>	_transfer_owner;	///< Instance that owns the global transfer guard, nullptr if idle
 
 	uORB::SubscriptionData<mission_result_s>	_mission_result_sub{ORB_ID(mission_result)};
 	uORB::SubscriptionData<mission_s> 	_mission_sub{ORB_ID(mission)};
@@ -254,6 +283,14 @@ private:
 
 	void handle_mission_item_float(const mavlink_message_t *msg);
 	void handle_mission_item(const mavlink_message_t *msg);
+
+	/**
+	 * Check an item of a fence upload before it is stored. A polygon arrives one vertex at a time, so a
+	 * malformed one is rejected here, before the upload replaces the active fence.
+	 *
+	 * @return MAV_MISSION_ACCEPTED, or the result for the NACK
+	 */
+	uint8_t check_fence_item(const mission_item_s &mission_item, uint16_t seq);
 
 	void handle_mission_clear_all(const mavlink_message_t *msg);
 

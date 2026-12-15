@@ -107,7 +107,20 @@ public:
 	 */
 	rtl_time_estimate_s calc_rtl_time_estimate();
 
-	void setReturnAltMin(bool min) { _enforce_rtl_alt = min; }
+	/** Where a direct Return lands, the loiter before landing and the transit altitude. */
+	struct Target {
+		PositionYawSetpoint destination;
+		loiter_point_s approach; ///< NaN fields default to the destination, RTL_DESCEND_ALT and RTL_LOITER_RAD
+		float return_alt; ///< [m] AMSL
+		bool destination_is_current_position{false};
+		bool follow_avoidance_path{true}; ///< Use the planner's waypoints on the leg to the landing approach.
+	};
+
+	/**
+	 * Time a direct Return to target would take if it started now, without configuring RtlDirect.
+		 */
+	rtl_time_estimate_s estimateReturnTo(const Target &target);
+
 	void setRtlAlt(float alt) {_rtl_alt = alt;};
 
 	void setRtlPosition(const PositionYawSetpoint &position, const loiter_point_s &loiter_pos,
@@ -150,7 +163,7 @@ private:
 	 * @brief sanitize land_approach
 	 *
 	 */
-	loiter_point_s sanitizeLandApproach(const loiter_point_s &land_approach) const;
+	loiter_point_s sanitizeLandApproach(const loiter_point_s &land_approach, const PositionYawSetpoint &destination) const;
 
 	/**
 	 * Check for parameter changes and update them if needed.
@@ -163,7 +176,10 @@ private:
 	 */
 	void publish_rtl_direct_navigator_mission_item();
 
-	RTLState getActivationState();
+	RTLState getActivationState(const float return_alt);
+
+	/** Time of a direct Return to target that starts in start_state_for_estimate. */
+	rtl_time_estimate_s estimateReturnFromState(const Target &target, const RTLState start_state_for_estimate);
 
 	/**
 	 * @brief Whether the geofence-avoidance planner currently has a path to fly.
@@ -171,12 +187,11 @@ private:
 	 */
 	bool geofenceAvoidanceActive() const;
 
-	/** RTL_LAND_DELAY, or indefinite where a pure fixed-wing cannot land. */
-	float landDelay() const;
+	/** RTL_LAND_DELAY, or indefinite without a destination, where there is no approved spot to land at. */
+	float landDelay(const bool destination_is_current_position) const;
 
 	void setLoiterPosition();
 
-	bool _enforce_rtl_alt{false};
 	bool _force_heading{false};
 	bool _destination_is_current_position{false}; ///< No landing altitude is known for a stop at the current position.
 	position_setpoint_s _setpoint_on_activation{}; ///< snapshot of the current setpoint taken before reset on activation, used to continue an established loiter through the climb

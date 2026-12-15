@@ -50,4 +50,8 @@ private:
 	uORB::Subscription _rtl_status_sub{ORB_ID(rtl_status)};
 
 	const param_t _param_rtl_type_handle;
+
+	DEFINE_PARAMETERS_CUSTOM_PARENT(HealthAndArmingCheckBase,
+					(ParamBool<px4::params::COM_ARM_RTL_REQ>) _param_com_arm_rtl_req
+				       )
 };
