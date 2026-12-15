@@ -176,26 +176,7 @@ UavcanBatteryBridge::battery_sub_cb(const uavcan::ReceivedDataStructure<uavcan::
 		_battery_status[instance].warning = battery_status_s::WARNING_CHARGING;
 	}
 
-	uint16_t faults = 0;
-
-	if (msg.status_flags & uavcan::equipment::power::BatteryInfo::STATUS_FLAG_OVERLOAD) {
-		faults |= (1 << battery_status_s::FAULT_OVER_CURRENT);
-	}
-
-	if (msg.status_flags & (uavcan::equipment::power::BatteryInfo::STATUS_FLAG_BAD_BATTERY
-				| uavcan::equipment::power::BatteryInfo::STATUS_FLAG_BMS_ERROR)) {
-		faults |= (1 << battery_status_s::FAULT_HARDWARE_FAILURE);
-	}
-
-	if (msg.status_flags & uavcan::equipment::power::BatteryInfo::STATUS_FLAG_TEMP_HOT) {
-		faults |= (1 << battery_status_s::FAULT_OVER_TEMPERATURE);
-	}
-
-	if (msg.status_flags & uavcan::equipment::power::BatteryInfo::STATUS_FLAG_TEMP_COLD) {
-		faults |= (1 << battery_status_s::FAULT_UNDER_TEMPERATURE);
-	}
-
-	_battery_status[instance].faults = faults;
+	_battery_status[instance].faults = faultsFromStatusFlags(msg.status_flags);
 
 	if (_batt_update_mod[instance] == BatteryDataType::Raw) {
 		publishBattery(msg.getSrcNodeID().get(), instance);
@@ -361,6 +342,32 @@ void UavcanBatteryBridge::cbat_sub_cb(const uavcan::ReceivedDataStructure<cuav::
 	}
 }
 
+uint16_t
+UavcanBatteryBridge::faultsFromStatusFlags(uint16_t status_flags)
+{
+	using uavcan::equipment::power::BatteryInfo;
+
+	uint16_t faults = 0;
+
+	if (status_flags & BatteryInfo::STATUS_FLAG_OVERLOAD) {
+		faults |= (1 << battery_status_s::FAULT_OVER_CURRENT);
+	}
+
+	if (status_flags & (BatteryInfo::STATUS_FLAG_BAD_BATTERY | BatteryInfo::STATUS_FLAG_BMS_ERROR)) {
+		faults |= (1 << battery_status_s::FAULT_HARDWARE_FAILURE);
+	}
+
+	if (status_flags & BatteryInfo::STATUS_FLAG_TEMP_HOT) {
+		faults |= (1 << battery_status_s::FAULT_OVER_TEMPERATURE);
+	}
+
+	if (status_flags & BatteryInfo::STATUS_FLAG_TEMP_COLD) {
+		faults |= (1 << battery_status_s::FAULT_UNDER_TEMPERATURE);
+	}
+
+	return faults;
+}
+
 void
 UavcanBatteryBridge::filterData(const uavcan::ReceivedDataStructure<uavcan::equipment::power::BatteryInfo> &msg,
 				uint8_t instance)
@@ -385,6 +392,9 @@ UavcanBatteryBridge::filterData(const uavcan::ReceivedDataStructure<uavcan::equi
 	    && (_battery_status[instance].warning == battery_status_s::WARNING_NONE)) {
 		_battery_status[instance].warning = battery_status_s::WARNING_CHARGING;
 	}
+
+	// keep the faults the battery library detected and add the ones the BMS reports
+	_battery_status[instance].faults |= faultsFromStatusFlags(msg.status_flags);
 
 	publishBattery(msg.getSrcNodeID().get(), instance);
 
