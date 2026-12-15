@@ -43,6 +43,7 @@
 #include <uORB/topics/vehicle_angular_velocity.h>
 #include <uORB/topics/vehicle_land_detected.h>
 #include <uORB/topics/vehicle_rates_setpoint.h>
+#include <uORB/topics/vtol_vehicle_status.h>
 
 // to run: make tests TESTFILTER=FailureDetectorRateTrackingTest
 
@@ -126,6 +127,16 @@ public:
 		return flag;
 	}
 
+	// Publish the VTOL state and run the detector to see it
+	void setVtolState(uint8_t vtol_state)
+	{
+		vtol_vehicle_status_s vtol_vehicle_status{};
+		vtol_vehicle_status.timestamp = hrt_absolute_time();
+		vtol_vehicle_status.vehicle_vtol_state = vtol_state;
+		_vtol_vehicle_status_pub.publish(vtol_vehicle_status);
+		update({}, {});
+	}
+
 	// Publish the detector status and return the reported rate tracking error [rad/s]
 	float publishedError()
 	{
@@ -147,6 +158,7 @@ private:
 
 	uORB::Publication<vehicle_rates_setpoint_s> _rates_sp_pub{ORB_ID(vehicle_rates_setpoint)};
 	uORB::Publication<vehicle_angular_velocity_s> _angular_velocity_pub{ORB_ID(vehicle_angular_velocity)};
+	uORB::Publication<vtol_vehicle_status_s> _vtol_vehicle_status_pub{ORB_ID(vtol_vehicle_status)};
 	uORB::Subscription _status_sub{ORB_ID(failure_detector_status)};
 };
 
@@ -293,6 +305,25 @@ TEST_F(FailureDetectorRateTrackingTest, TailsitterHoverChecksMulticopterRollAndP
 	_ever_triggered = false;
 	updateFor(kSustained, {0.f, 0.f, E}, {});
 	EXPECT_FALSE(_ever_triggered);
+}
+
+TEST_F(FailureDetectorRateTrackingTest, PausedAfterSkippedBackTransition)
+{
+	// Quad-chute: the multicopter controller levels the vehicle against fixed-wing aerodynamics for 5 s
+	setVtolState(vtol_vehicle_status_s::VEHICLE_VTOL_STATE_FW);
+	setVtolState(vtol_vehicle_status_s::VEHICLE_VTOL_STATE_MC);
+	updateFor(4800_ms, {E, 0.f, 0.f}, {});
+	EXPECT_FALSE(_ever_triggered);
+	// the trigger time starts after the pause
+	EXPECT_TRUE(updateFor(500_ms, {E, 0.f, 0.f}, {}));
+}
+
+TEST_F(FailureDetectorRateTrackingTest, NotPausedAfterBackTransition)
+{
+	setVtolState(vtol_vehicle_status_s::VEHICLE_VTOL_STATE_FW);
+	setVtolState(vtol_vehicle_status_s::VEHICLE_VTOL_STATE_TRANSITION_TO_MC);
+	setVtolState(vtol_vehicle_status_s::VEHICLE_VTOL_STATE_MC);
+	EXPECT_TRUE(updateFor(kSustained, {E, 0.f, 0.f}, {}));
 }
 
 TEST_F(FailureDetectorRateTrackingTest, NoTriggerInVtolTransition)

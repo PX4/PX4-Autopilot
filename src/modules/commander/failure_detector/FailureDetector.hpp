@@ -98,8 +98,8 @@ public:
 	void publishStatus(bool esc_arm_status, uint16_t motor_failure_mask);
 
 private:
-	void updateAttitudeStatus(const vehicle_status_s &vehicle_status);
 	bool checkVtolSkippedBackTransition(hrt_abstime now);
+	void updateAttitudeStatus(const vehicle_status_s &vehicle_status);
 	void updateRateTrackingStatus(const vehicle_status_s &vehicle_status);
 	void updateAltitudeStatus();
 	void updateExternalAtsStatus();
@@ -107,9 +107,10 @@ private:
 
 	failure_detector_status_u _failure_detector_status{};
 
-	systemlib::Hysteresis _tilt_failure_hysteresis{false};
 	uint8_t _vtol_state_prev{vtol_vehicle_status_s::VEHICLE_VTOL_STATE_UNDEFINED};
 	hrt_abstime _vtol_skipped_back_transition_timestamp{0}; // last switch to multicopter without back-transition, e.g. quad-chute
+
+	systemlib::Hysteresis _tilt_failure_hysteresis{false};
 
 	systemlib::Hysteresis _rate_failure_hysteresis{false};
 	float _rate_tracking_error{0.f}; // [rad/s] roll and pitch rate error of the rate tracking check

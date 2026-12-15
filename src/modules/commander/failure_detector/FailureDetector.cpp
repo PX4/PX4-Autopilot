@@ -58,10 +58,14 @@ bool FailureDetector::update(const vehicle_status_s &vehicle_status, const vehic
 	failure_detector_status_u status_prev = _failure_detector_status;
 	const hrt_abstime now = hrt_absolute_time();
 
+	// VTOL recovering from fixed-wing flight after switching to multicopter without back-transition, e.g. quad-chute
+	const bool vtol_skipped_back_transition = checkVtolSkippedBackTransition(now);
+
 	// Each check runs only when what it compares against is controlled, and is otherwise reset to start over.
 
 	// Tilt against the attitude setpoint, or level without one: needs attitude control, e.g. not in Acro.
-	if (_param_fd_tilt_error.get() > FLT_EPSILON && vehicle_control_mode.flag_control_attitude_enabled) {
+	if (_param_fd_tilt_error.get() > FLT_EPSILON && vehicle_control_mode.flag_control_attitude_enabled
+	    && !vtol_skipped_back_transition) {
 		updateAttitudeStatus(vehicle_status);
 
 	} else {
@@ -72,7 +76,7 @@ bool FailureDetector::update(const vehicle_status_s &vehicle_status, const vehic
 	// Rate against the rate setpoint, also in Acro. Not on the ground, where the vehicle is not expected to follow
 	// e.g. stick input, and not in a VTOL transition, where blended actuation at changing airspeed tracks worse.
 	if (_param_fd_rate_err.get() > FLT_EPSILON && vehicle_control_mode.flag_control_rates_enabled
-	    && !vehicle_land_detected.landed && !vehicle_status.in_transition_mode) {
+	    && !vehicle_land_detected.landed && !vehicle_status.in_transition_mode && !vtol_skipped_back_transition) {
 		updateRateTrackingStatus(vehicle_status);
 
 	} else {
@@ -129,6 +133,24 @@ void FailureDetector::publishStatus(bool esc_arm_status, uint16_t motor_failure_
 	_failure_detector_status_pub.publish(failure_detector_status);
 }
 
+bool FailureDetector::checkVtolSkippedBackTransition(hrt_abstime now)
+{
+	vtol_vehicle_status_s vtol_vehicle_status;
+
+	if (_vtol_vehicle_status_sub.update(&vtol_vehicle_status)) {
+		const bool from_fixed_wing = (_vtol_state_prev == vtol_vehicle_status_s::VEHICLE_VTOL_STATE_FW)
+					     || (_vtol_state_prev == vtol_vehicle_status_s::VEHICLE_VTOL_STATE_TRANSITION_TO_FW);
+
+		if (from_fixed_wing && (vtol_vehicle_status.vehicle_vtol_state == vtol_vehicle_status_s::VEHICLE_VTOL_STATE_MC)) {
+			_vtol_skipped_back_transition_timestamp = vtol_vehicle_status.timestamp;
+		}
+
+		_vtol_state_prev = vtol_vehicle_status.vehicle_vtol_state;
+	}
+
+	return (_vtol_skipped_back_transition_timestamp != 0) && (now < _vtol_skipped_back_transition_timestamp + 5_s);
+}
+
 void FailureDetector::updateAttitudeStatus(const vehicle_status_s &vehicle_status)
 {
 	vehicle_attitude_s attitude;
@@ -154,8 +176,7 @@ void FailureDetector::updateAttitudeStatus(const vehicle_status_s &vehicle_statu
 
 		const float max_tilt_error_deg = _param_fd_tilt_error.get();
 		const float tilt_error = acosf(math::constrain(q.dcm_z().dot(z_setpoint), -1.f, 1.f));
-		const bool vtol_skipped_back_transition = checkVtolSkippedBackTransition(attitude.timestamp);
-		const bool tilt_status = !vtol_skipped_back_transition && (tilt_error > math::radians(max_tilt_error_deg));
+		const bool tilt_status = tilt_error > math::radians(max_tilt_error_deg);
 
 		_tilt_failure_hysteresis.set_hysteresis_time_from(false, (hrt_abstime)(1_s * _param_fd_tilt_error_t.get()));
 		_tilt_failure_hysteresis.set_state_and_update(tilt_status, attitude.timestamp);
@@ -165,24 +186,6 @@ void FailureDetector::updateAttitudeStatus(const vehicle_status_s &vehicle_statu
 
 // True for 5 s after a VTOL switched to multicopter without back-transition, i.e. a quad-chute or an aborted
 // front transition, while it recovers from fixed-wing flight with a large tilt error
-bool FailureDetector::checkVtolSkippedBackTransition(hrt_abstime now)
-{
-	vtol_vehicle_status_s vtol_vehicle_status;
-
-	if (_vtol_vehicle_status_sub.update(&vtol_vehicle_status)) {
-		const bool from_fixed_wing = (_vtol_state_prev == vtol_vehicle_status_s::VEHICLE_VTOL_STATE_FW)
-					     || (_vtol_state_prev == vtol_vehicle_status_s::VEHICLE_VTOL_STATE_TRANSITION_TO_FW);
-
-		if (from_fixed_wing && (vtol_vehicle_status.vehicle_vtol_state == vtol_vehicle_status_s::VEHICLE_VTOL_STATE_MC)) {
-			_vtol_skipped_back_transition_timestamp = vtol_vehicle_status.timestamp;
-		}
-
-		_vtol_state_prev = vtol_vehicle_status.vehicle_vtol_state;
-	}
-
-	return (_vtol_skipped_back_transition_timestamp != 0) && (now < _vtol_skipped_back_transition_timestamp + 5_s);
-}
-
 void FailureDetector::updateRateTrackingStatus(const vehicle_status_s &vehicle_status)
 {
 	vehicle_angular_velocity_s angular_velocity;

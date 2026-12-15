@@ -592,6 +592,7 @@ The check triggers if the combined roll and pitch rate error stays above [FD_RAT
 Yaw is not checked, because a multicopter gives up yaw control first when its motors saturate, and many fixed-wing vehicles have little or no yaw control.
 
 It is not checked while the vehicle is landed or in a VTOL transition.
+Like the [attitude trigger](#attitude-trigger), it is paused for the first 5 seconds after a VTOL switches to multicopter mode without back-transition.
 Unlike the attitude trigger it also runs in Acro mode ([MC](../flight_modes_mc/acro.md), [FW](../flight_modes_fw/acro.md)), where the rate setpoint comes directly from the sticks, so the threshold and [FD_RATE_ERR_T](#FD_RATE_ERR_T) must also tolerate the rate error of fast stick inputs.
 
 The check is disabled by default.
