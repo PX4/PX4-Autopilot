@@ -45,6 +45,8 @@
 #include <sys/stat.h>
 #include <errno.h>
 #include <cstring>
+#include <cstdlib>
+#include <px4_platform_common/console_buffer.h>
 
 #include "mavlink_dirent.h"
 #include "mavlink_ftp.h"
@@ -71,7 +73,7 @@ MavlinkFTP::~MavlinkFTP()
 bool
 MavlinkFTP::_session_open() const
 {
-	return (_session_info.fd >= 0) || _session_info.param.is_open();
+	return (_session_info.fd >= 0) || _session_info.param.is_open() || _session_info.diag;
 }
 
 void
@@ -83,6 +85,8 @@ MavlinkFTP::_close_session()
 
 	_session_info.fd = -1;
 	_session_info.param.close();
+	free(_session_info.diag);
+	_session_info.diag = nullptr;
 	_session_info.stream_download = false;
 	_session_info.file_size = 0;
 	_last_reply_valid = false;
@@ -104,6 +108,12 @@ MavlinkFTP::_read_session(uint32_t offset, uint8_t *buf, uint16_t count)
 	// lseek allows seeking past EOF, so test it ourselves
 	if (offset >= _session_info.file_size) {
 		return 0;
+	}
+
+	if (_session_info.diag) {
+		count = math::min<uint32_t>(count, _session_info.file_size - offset);
+		memcpy(buf, _session_info.diag + offset, count);
+		return count;
 	}
 
 	if (lseek(_session_info.fd, offset, SEEK_SET) < 0) {
@@ -665,7 +675,20 @@ MavlinkFTP::_workOpen(PayloadHeader *payload, int oflag)
 	const bool for_write = (oflag & O_ACCMODE) != O_RDONLY;
 	uint32_t file_size = 0;
 
-	if (ParamPckFile::is_param_path(path)) {
+	if (!for_write && strcmp(path, "@DIAG/dmesg.txt") == 0) {
+		// Console buffer snapshot, +1 so an empty buffer still opens a session
+		const int size = px4_console_buffer_size();
+		int offset = -1;
+		_session_info.diag = (char *)malloc(size + 1);
+
+		if (!_session_info.diag) {
+			_our_errno = ENOMEM;
+			return kErrFailErrno;
+		}
+
+		file_size = px4_console_buffer_read(_session_info.diag, size, &offset);
+
+	} else if (ParamPckFile::is_param_path(path)) {
 		if (for_write) {
 			if (!_session_info.param.open_write()) {
 				_our_errno = EINVAL;
