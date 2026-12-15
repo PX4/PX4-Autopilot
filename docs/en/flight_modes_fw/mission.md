@@ -246,6 +246,7 @@ The terrain is therefore followed along the whole leg, while the change of heigh
 - If there is no terrain estimate when a terrain-relative leg starts, the vehicle holds its current altitude and a warning is shown.
   It starts following the terrain once the estimate is valid.
 - If the terrain estimate is lost while following the terrain, the vehicle keeps the last valid terrain altitude, and a warning is shown.
+- After either warning, a message is shown when the terrain estimate is valid again during the terrain-relative leg.
 - A terrain estimate lost while flying an AMSL altitude is not used again for a later terrain-relative leg.
 - [Hold mode](../flight_modes_fw/hold.md) entered while established on a terrain-relative loiter keeps following the terrain.
   Other modes started from a terrain-relative item keep the vehicle's current altitude.

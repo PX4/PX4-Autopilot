@@ -2708,6 +2708,11 @@ void FixedWingModeManager::updateTerrainRelativeSetpoints()
 				    "No terrain altitude, holding {1:.0m} AMSL until it is valid", _terrain_altitude.holdAltitude());
 		break;
 
+	case TerrainAltitudeLatch::Report::kTerrainRegained:
+		events::send(events::ID("fixedwing_position_control_terrain_alt_regained"), events::Log::Info,
+			     "Terrain altitude valid again, following the terrain");
+		break;
+
 	case TerrainAltitudeLatch::Report::kNone:
 		break;
 	}
