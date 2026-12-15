@@ -847,9 +847,7 @@ void Navigator::run()
 				const bool explicit_local_frame = (cmd.frame == vehicle_command_s::VEHICLE_FRAME_LOCAL_NED);
 
 				// A rotary-wing global-frame takeoff with no altitude requested and no global
-				// position to interpret param5/param6 against falls back to a local-frame takeoff
-				// from the current position instead of never completing (see mission_block.cpp's
-				// A command that does request a specific altitude is left alone
+				// position to interpret param5/param6 against falls back to a local-frame
 				const bool no_global_position_fallback = !explicit_local_frame
 						&& _vstatus.vehicle_type == vehicle_status_s::VEHICLE_TYPE_ROTARY_WING
 						&& !get_local_position()->xy_global
@@ -857,8 +855,16 @@ void Navigator::run()
 
 				const bool local_frame = explicit_local_frame || no_global_position_fallback;
 
+				// Mirrors Commander.cpp's reject for the same condition.
+				// reject a takeoff with global frame, with altitude setpoint, but no valid
+				// global position.
+				const bool unresolvable_global_altitude = !explicit_local_frame
+						&& !get_local_position()->xy_global
+						&& PX4_ISFINITE(cmd.param7);
+
 				// Local-frame takeoff is only wired up for rotary-wing
-				if (!local_frame || _vstatus.vehicle_type == vehicle_status_s::VEHICLE_TYPE_ROTARY_WING) {
+				if (!unresolvable_global_altitude
+				    && (!local_frame || _vstatus.vehicle_type == vehicle_status_s::VEHICLE_TYPE_ROTARY_WING)) {
 					position_setpoint_triplet_s *rep = get_takeoff_triplet();
 
 					rep->current.loiter_radius = get_default_loiter_rad();

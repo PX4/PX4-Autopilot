@@ -1257,10 +1257,23 @@ Commander::handle_command(const vehicle_command_s &cmd)
 	case vehicle_command_s::VEHICLE_CMD_NAV_TAKEOFF: {
 			const bool local_frame_takeoff = (cmd.frame == vehicle_command_s::VEHICLE_FRAME_LOCAL_NED);
 
+			// reject takeoff commands requesting a global frame takeoff with a valid altitude setpoint but without
+			// valid global position. This is to guard against vehicle's taking off using local coordinates with
+			// VIO or Opticial flow (Takeoff mode is allowed with valid global position)
+			// A takeoff with global frame, but with a NaN altitude setpoint fallback to local coordinate takeoff using
+			// default takeoff height
+			const bool unresolvable_global_altitude = !local_frame_takeoff
+					&& _failsafe_flags.global_position_invalid
+					&& PX4_ISFINITE(cmd.param7);
+
 			if (local_frame_takeoff && _vehicle_status.vehicle_type != vehicle_status_s::VEHICLE_TYPE_ROTARY_WING) {
 				// Local-frame takeoff is only wired up for rotary-wing
 				cmd_result = vehicle_command_ack_s::VEHICLE_CMD_RESULT_UNSUPPORTED;
 				mavlink_log_critical(&_mavlink_log_pub, "Local-frame takeoff only supported for rotary-wing\t");
+
+			} else if (unresolvable_global_altitude) {
+				cmd_result = vehicle_command_ack_s::VEHICLE_CMD_RESULT_TEMPORARILY_REJECTED;
+				mavlink_log_critical(&_mavlink_log_pub, "Takeoff altitude not supported without a global position\t");
 
 			} else if (_user_mode_intention.change(vehicle_status_s::NAVIGATION_STATE_AUTO_TAKEOFF, getSourceFromCommand(cmd))) {
 				// fixed-wing: course to continue on after the climbout, unless a takeoff position is set (as in Navigator)
@@ -2299,7 +2312,7 @@ void Commander::checkForMissionUpdate()
 
 				if (!continue_on_course) {
 					if (!_health_and_arming_checks.canRun(vehicle_status_s::NAVIGATION_STATE_AUTO_LOITER)) {
-						mavlink_log_critical(&_mavlink_log_pub, "Takeoff complete, Hold not available (no global position)\t");
+						mavlink_log_critical(&_mavlink_log_pub, "Takeoff complete, Hold is not available\t");
 						events::send(events::ID("commander_takeoff_hold_unavailable"), {events::Log::Critical, events::LogInternal::Info},
 							     "Takeoff complete, but Hold is not available");
 					}
