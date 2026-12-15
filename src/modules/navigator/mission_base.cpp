@@ -97,14 +97,13 @@ void MissionBase::updateMavlinkMission()
 	mission_s new_mission;
 	_mission_sub.update(&new_mission);
 
-	const bool mission_items_changed = (new_mission.mission_id != _mission.mission_id) || (new_mission.count != _mission.count);
-	const bool geofence_changed = (new_mission.geofence_id != _mission.geofence_id);
-
 	if (new_mission.current_seq < 0) {
 		new_mission.current_seq = math::constrain(_mission.current_seq, int32_t{0},
 					  static_cast<int32_t>(new_mission.count) - 1);
 	}
 
+	const bool mission_items_changed = (new_mission.mission_id != _mission.mission_id) || (new_mission.count != _mission.count);
+	const bool geofence_changed = (new_mission.geofence_id != _mission.geofence_id);
 	const bool mission_data_changed = mission_items_changed
 					  || (new_mission.mission_dataman_id != _mission.mission_dataman_id)
 					  || (new_mission.current_seq != _mission.current_seq);
@@ -141,8 +140,6 @@ void MissionBase::updateMavlinkMission()
 			_mission_has_been_activated = false;
 		}
 
-		// Only a new mission or a selection gives Mission an item to run, not a fence or rally point upload. Set after
-		// the dispatch above: the upload itself must not restart a finished mission, e.g. take off after its landing.
 		_is_current_planned_mission_item_valid = _mission.current_seq >= 0 && _mission.current_seq < _mission.count;
 
 		// reset as when we update mission we don't want to proceed at previous index
