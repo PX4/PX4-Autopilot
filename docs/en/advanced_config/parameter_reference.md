@@ -44351,11 +44351,7 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 
 Deadzone for sticks (only specific use cases).
 
-Range around stick center ignored to prevent
-vehicle drift from stick hardware inaccuracy.
-
-Does not apply to any precise constant input like
-throttle and attitude or rate piloting.
+Range around stick center ignored to prevent vehicle drift from stick hardware inaccuracy. Multicopters do not apply it to precise constant input like throttle and attitude or rate piloting. Rover manual modes apply it to every stick.
 
 
 Reboot | minValue | maxValue | increment | default | unit | Read-Only
@@ -51420,7 +51416,7 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 
 ## Rover Rate Control
 
-<div class="param-group" style="--param-count: 10">
+<div class="param-group" style="--param-count: 9">
 
 <div class="param">
 
@@ -51542,21 +51538,6 @@ The minimum threshold for the yaw rate measurement not to be interpreted as zero
 Reboot | minValue | maxValue | increment | default | unit | Read-Only
 --- | --- | --- | --- | --- | --- | ---
 &nbsp; | 0 | 100 | 0.01 | 3.0 | deg/s | &nbsp;
-
-</div>
-
-<div class="param">
-
-### RO_YAW_STICK_DZ (`FLOAT`) {#RO_YAW_STICK_DZ}
-
-Yaw stick deadzone.
-
-Percentage of stick input range that will be interpreted as zero around the stick centered value.
-
-
-Reboot | minValue | maxValue | increment | default | unit | Read-Only
---- | --- | --- | --- | --- | --- | ---
-&nbsp; | 0 | 1 | 0.01 | 0.1 |  | &nbsp;
 
 </div>
 
