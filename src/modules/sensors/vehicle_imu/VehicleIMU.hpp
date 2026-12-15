@@ -89,6 +89,15 @@ public:
 		return accel_lag_us < static_cast<int64_t>(accel_interval_us) - margin_us;
 	}
 
+	// TEMPORARY: differs from main for VibrationMetricComparisonTest, formula moved here from Update*VibrationMetrics()
+	// high frequency vibration = filtered length of (value - value_prev)
+	static float UpdateVibrationMetric(float metric, const matrix::Vector3f &value, matrix::Vector3f &value_prev)
+	{
+		metric = 0.99f * metric + 0.01f * matrix::Vector3f(value - value_prev).norm();
+		value_prev = value;
+		return metric;
+	}
+
 private:
 	bool ParametersUpdate(bool force = false);
 	bool Publish();
@@ -98,6 +107,9 @@ private:
 	bool UpdateGyro();
 
 	void UpdateIntegratorConfiguration();
+
+	inline void UpdateAccelVibrationMetrics(const matrix::Vector3f &acceleration);
+	inline void UpdateGyroVibrationMetrics(const matrix::Vector3f &angular_velocity);
 
 	void SensorCalibrationUpdate();
 	void SensorCalibrationSaveAccel();
@@ -156,6 +168,9 @@ private:
 
 	int _accel_temperature_sum_count{0};
 	int _gyro_temperature_sum_count{0};
+
+	matrix::Vector3f _acceleration_prev{};     // acceleration from the previous IMU measurement for vibration metrics
+	matrix::Vector3f _angular_velocity_prev{}; // angular velocity from the previous IMU measurement for vibration metrics
 
 	vehicle_imu_status_s _status{};
 
