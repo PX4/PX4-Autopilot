@@ -243,11 +243,9 @@ The terrain is therefore followed along the whole leg, while the change of heigh
 - If [NAV_MIN_GND_DIST](../advanced_config/parameter_reference.md#NAV_MIN_GND_DIST) is set, a mission with a terrain-relative item below that height above the terrain is rejected.
 - The item is reached once the height above the terrain is within the altitude acceptance radius.
   Without a valid distance to the ground it is reached horizontally only.
-- If there is no terrain estimate when a terrain-relative leg starts, the vehicle holds its current altitude and a warning is shown.
-  It starts following the terrain once the estimate is valid.
-- If the terrain estimate is lost while following the terrain, the vehicle keeps the last valid terrain altitude, and a warning is shown.
-- After either warning, a message is shown when the terrain estimate is valid again during the terrain-relative leg.
-- A terrain estimate lost while flying an AMSL altitude is not used again for a later terrain-relative leg.
+- Without a valid terrain estimate, when a terrain-relative leg starts or after the estimate is lost during it, the vehicle holds its current altitude and a warning is shown.
+  The following terrain-relative items hold the same altitude, whatever their height above the terrain.
+  Once the estimate is valid again, a message is shown and the vehicle follows the terrain again.
 - [Hold mode](../flight_modes_fw/hold.md) entered while established on a terrain-relative loiter keeps following the terrain.
   Other modes started from a terrain-relative item keep the vehicle's current altitude.
 - The terrain below a terrain-relative item is not known before the flight, so its altitude is not checked by the [feasibility checks](#mission-feasibility-checks): only its horizontal position is checked against the geofence.
