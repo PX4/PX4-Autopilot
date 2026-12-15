@@ -368,6 +368,11 @@ rtl_time_estimate_s RtlDirectMissionLand::calc_rtl_time_estimate()
 						break;
 					}
 
+					// a terrain-relative item has no AMSL altitude: estimate it at the altitude of the previous point
+					const float item_altitude_amsl = get_absolute_altitude_for_item(next_position_mission_item);
+					const float next_altitude = PX4_ISFINITE(item_altitude_amsl) ? item_altitude_amsl :
+								    altitude_at_calculation_point;
+
 					switch (next_position_mission_item.nav_cmd) {
 					case NAV_CMD_LOITER_UNLIMITED: {
 							_rtl_time_estimator.reset();
@@ -412,7 +417,7 @@ rtl_time_estimate_s RtlDirectMissionLand::calc_rtl_time_estimate()
 							_rtl_time_estimator.addDistance(hor_dist, direction, 0.f);
 
 							// Add the vertical loiter
-							_rtl_time_estimator.addVertDistance(get_absolute_altitude_for_item(next_position_mission_item) -
+							_rtl_time_estimator.addVertDistance(next_altitude -
 											    altitude_at_calculation_point);
 
 							break;
@@ -433,7 +438,7 @@ rtl_time_estimate_s RtlDirectMissionLand::calc_rtl_time_estimate()
 							    && (!_vehicle_status_sub.get().is_vtol)) {
 
 								_rtl_time_estimator.addDistance(hor_dist, direction,
-												get_absolute_altitude_for_item(next_position_mission_item) - altitude_at_calculation_point);
+												next_altitude - altitude_at_calculation_point);
 
 							} else {
 								// For VTOL, Rotary, go there horizontally first, then land
@@ -443,7 +448,7 @@ rtl_time_estimate_s RtlDirectMissionLand::calc_rtl_time_estimate()
 									_rtl_time_estimator.setVehicleType(vehicle_status_s::VEHICLE_TYPE_ROTARY_WING);
 								}
 
-								_rtl_time_estimator.addVertDistance(get_absolute_altitude_for_item(next_position_mission_item) -
+								_rtl_time_estimator.addVertDistance(next_altitude -
 												    altitude_at_calculation_point);
 							}
 
@@ -460,7 +465,7 @@ rtl_time_estimate_s RtlDirectMissionLand::calc_rtl_time_estimate()
 									       hor_position_at_calculation_point(1), next_position_mission_item.lat, next_position_mission_item.lon);
 
 							_rtl_time_estimator.addDistance(hor_dist, direction,
-											get_absolute_altitude_for_item(next_position_mission_item) - altitude_at_calculation_point);
+											next_altitude - altitude_at_calculation_point);
 							break;
 						}
 					}
@@ -468,7 +473,7 @@ rtl_time_estimate_s RtlDirectMissionLand::calc_rtl_time_estimate()
 					start_item_index = next_mission_item_index + 1;
 					hor_position_at_calculation_point(0) = next_position_mission_item.lat;
 					hor_position_at_calculation_point(1) = next_position_mission_item.lon;
-					altitude_at_calculation_point = get_absolute_altitude_for_item(next_position_mission_item);
+					altitude_at_calculation_point = next_altitude;
 
 
 				} else {

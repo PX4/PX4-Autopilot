@@ -90,16 +90,11 @@ public:
 	/**
 	 * Get the absolute altitude for mission item
 	 *
-	 * A terrain-relative altitude can only be estimated, as the terrain below the item is unknown:
-	 * it is added to terrain_alt if finite, else to home_alt.
-	 *
 	 * @param mission_item	the mission item of interest
 	 * @param home_alt	the home altitude in [m AMSL].
-	 * @param terrain_alt	the terrain altitude below the vehicle in [m AMSL], NAN if unknown.
-	 * @return Mission item altitude in [m AMSL]
+	 * @return Mission item altitude in [m AMSL], NAN for a terrain-relative item: the terrain below it is unknown
 	 */
-	static float get_absolute_altitude_for_item(const  mission_item_s &mission_item, float home_alt,
-			float terrain_alt = NAN);
+	static float get_absolute_altitude_for_item(const  mission_item_s &mission_item, float home_alt);
 
 	/**
 	 * Check if the mission item contains a marker
@@ -171,7 +166,7 @@ protected:
 	 * Set a loiter item at the position of a setpoint
 	 *
 	 * @param keep_terrain_frame if true, a terrain-relative setpoint gives a terrain-relative loiter,
-	 *        otherwise the loiter is at the AMSL altitude from get_setpoint_altitude_amsl()
+	 *        otherwise the loiter is at the AMSL altitude of the setpoint, or at the vehicle position without one
 	 */
 	void setLoiterItemFromCurrentPositionSetpoint(struct mission_item_s &item, const position_setpoint_s &reference_setpoint,
 			bool keep_terrain_frame = true);
@@ -242,13 +237,6 @@ protected:
 
 	float get_absolute_altitude_for_item(const mission_item_s &mission_item) const;
 
-	/**
-	 * [m AMSL] Altitude of a setpoint, for items that need an AMSL altitude
-	 *
-	 * For a terrain-relative setpoint: the terrain below the vehicle now plus its altitude, or the vehicle altitude
-	 * without a terrain estimate. NAN if the setpoint has no valid altitude.
-	 */
-	float get_setpoint_altitude_amsl(const position_setpoint_s &setpoint) const;
 
 	/**
 	 * [m] Altitude of the vehicle above the altitude of a position item, in the item's frame

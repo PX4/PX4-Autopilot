@@ -179,7 +179,9 @@ MissionBlock::is_mission_item_reached_or_completed()
 		float dist_xy = -1.0f;
 		float dist_z = -1.0f;
 
-		const float mission_item_altitude_amsl = get_absolute_altitude_for_item(_mission_item);
+		// A terrain-relative item has no AMSL altitude: its vertical distance is replaced by the one to the ground below.
+		const float mission_item_altitude_amsl = mission_item_altitude_is_terrain(_mission_item) ?
+				_navigator->get_global_position()->alt : get_absolute_altitude_for_item(_mission_item);
 
 		// consider mission_item.loiter_radius invalid if NAN or 0, use default value in this case.
 		const float mission_item_loiter_radius_abs = (PX4_ISFINITE(_mission_item.loiter_radius)
@@ -756,8 +758,13 @@ MissionBlock::setLoiterItemFromCurrentPositionSetpoint(struct mission_item_s &it
 		item.altitude = reference_setpoint.alt;
 		item.frame = navigator_mission_item_s::FRAME_GLOBAL_TERRAIN_ALT;
 
+	} else if (setpoint_altitude_is_amsl(reference_setpoint)) {
+		item.altitude = reference_setpoint.alt;
+
 	} else {
-		item.altitude = get_setpoint_altitude_amsl(reference_setpoint);
+		// the AMSL altitude at the setpoint is unknown
+		setLoiterItemFromCurrentPosition(item);
+		return;
 	}
 
 	item.loiter_radius = reference_setpoint.loiter_direction_counter_clockwise ?
@@ -952,56 +959,34 @@ MissionBlock::set_vtol_transition_item(struct mission_item_s *item, const uint8_
 float
 MissionBlock::get_absolute_altitude_for_item(const mission_item_s &mission_item) const
 {
-	const vehicle_global_position_s &global_pos = *_navigator->get_global_position();
-	const float terrain_alt = global_pos.terrain_alt_valid ? global_pos.terrain_alt : NAN;
-
-	return get_absolute_altitude_for_item(mission_item, _navigator->get_home_position()->alt, terrain_alt);
+	return get_absolute_altitude_for_item(mission_item, _navigator->get_home_position()->alt);
 }
 
 float
-MissionBlock::get_absolute_altitude_for_item(const mission_item_s &mission_item, float home_alt, float terrain_alt)
+MissionBlock::get_absolute_altitude_for_item(const mission_item_s &mission_item, float home_alt)
 {
 	if (mission_item_altitude_is_relative(mission_item)) {
 		return mission_item.altitude + home_alt;
 
 	} else if (mission_item_altitude_is_terrain(mission_item)) {
-		// Only an estimate: the terrain below the item is unknown, use the one below the vehicle, else the home altitude
-		return mission_item.altitude + (PX4_ISFINITE(terrain_alt) ? terrain_alt : home_alt);
+		// the terrain below the item is unknown
+		return NAN;
 
 	} else {
 		return mission_item.altitude;
 	}
 }
 
-float
-MissionBlock::get_setpoint_altitude_amsl(const position_setpoint_s &setpoint) const
-{
-	if (setpoint_altitude_is_amsl(setpoint)) {
-		return setpoint.alt;
-	}
-
-	if (!setpoint_altitude_is_terrain(setpoint)) {
-		return NAN;
-	}
-
-	// Use the terrain below the vehicle now. Without a terrain estimate, keep the vehicle altitude rather than jump.
-	const vehicle_global_position_s &global_pos = *_navigator->get_global_position();
-
-	if (global_pos.terrain_alt_valid && PX4_ISFINITE(global_pos.terrain_alt)) {
-		return global_pos.terrain_alt + setpoint.alt;
-	}
-
-	return global_pos.alt;
-}
-
 void
 MissionBlock::copy_position_if_valid(struct mission_item_s *const mission_item,
 				     const struct position_setpoint_s *const setpoint) const
 {
-	if (setpoint->valid && setpoint->type == position_setpoint_s::SETPOINT_TYPE_POSITION) {
+	// the AMSL altitude of a terrain-relative setpoint is unknown: use the vehicle position
+	if (setpoint->valid && setpoint->type == position_setpoint_s::SETPOINT_TYPE_POSITION
+	    && setpoint_altitude_is_amsl(*setpoint)) {
 		mission_item->lat = setpoint->lat;
 		mission_item->lon = setpoint->lon;
-		mission_item->altitude = get_setpoint_altitude_amsl(*setpoint);
+		mission_item->altitude = setpoint->alt;
 
 	} else {
 		mission_item->lat = _navigator->get_global_position()->lat;

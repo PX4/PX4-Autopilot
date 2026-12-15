@@ -35,8 +35,8 @@
  * @file test_mission_block_terrain.cpp
  *
  * Mission items with a terrain-relative altitude (navigator_mission_item_s::FRAME_GLOBAL_TERRAIN_ALT): their position setpoint has
- * the terrain reference (ALT_REF_TERRAIN), they are reached by the distance to the ground, and items built from their
- * setpoint use the terrain below the vehicle now.
+ * the terrain reference (ALT_REF_TERRAIN), they are reached by the distance to the ground, and they have no AMSL
+ * altitude: items built from their setpoint use the vehicle position.
  */
 
 #include <gtest/gtest.h>
@@ -70,6 +70,7 @@ public:
 	void reset() { reset_mission_item_reached(); }
 	using MissionBlock::mission_item_to_position_setpoint;
 	using MissionBlock::setLoiterItemFromCurrentPositionSetpoint;
+	using MissionBlock::get_absolute_altitude_for_item;
 };
 
 class MissionBlockTerrainTest : public NavigatorDatamanTestBase
@@ -201,21 +202,33 @@ TEST_F(MissionBlockTerrainTest, LoiterFromSetpointKeepsTerrainFrame)
 	EXPECT_FLOAT_EQ(loiter.altitude, kItemAgl);
 }
 
-TEST_F(MissionBlockTerrainTest, AmslItemFromSetpointUsesCurrentTerrain)
+TEST_F(MissionBlockTerrainTest, ItemHasNoAmslAltitude)
+{
+	// the terrain below the item is unknown, also with a terrain estimate below the vehicle
+	EXPECT_FALSE(PX4_ISFINITE(_block.get_absolute_altitude_for_item(_block.item())));
+	EXPECT_FALSE(PX4_ISFINITE(MissionBlock::get_absolute_altitude_for_item(_block.item(), kHomeAlt)));
+}
+
+TEST_F(MissionBlockTerrainTest, AmslItemFromSetpointUsesVehiclePosition)
 {
 	position_setpoint_s sp{};
 	ASSERT_TRUE(_block.mission_item_to_position_setpoint(_block.item(), &sp));
 
-	// the vehicle flew on over higher terrain
-	setTerrain(true, 10.f); // terrain now at kVehicleAlt - 10
+	// the setpoint is away from the vehicle: its AMSL altitude is unknown, the loiter is where the vehicle is
+	sp.lat = kLat + 0.01;
+	sp.lon = kLon + 0.01;
 
 	mission_item_s loiter{};
 	_block.setLoiterItemFromCurrentPositionSetpoint(loiter, sp, false);
 	EXPECT_EQ(loiter.frame, navigator_mission_item_s::FRAME_GLOBAL);
-	EXPECT_FLOAT_EQ(loiter.altitude, kVehicleAlt - 10.f + kItemAgl);
-
-	// without a terrain estimate, keep the vehicle altitude
-	setTerrain(false, NAN);
-	_block.setLoiterItemFromCurrentPositionSetpoint(loiter, sp, false);
+	EXPECT_DOUBLE_EQ(loiter.lat, kLat);
+	EXPECT_DOUBLE_EQ(loiter.lon, kLon);
 	EXPECT_FLOAT_EQ(loiter.altitude, kVehicleAlt);
+
+	// an AMSL setpoint gives the loiter at its position and altitude
+	set_setpoint_altitude_amsl(sp, kVehicleAlt + 20.f);
+	_block.setLoiterItemFromCurrentPositionSetpoint(loiter, sp, false);
+	EXPECT_DOUBLE_EQ(loiter.lat, kLat + 0.01);
+	EXPECT_DOUBLE_EQ(loiter.lon, kLon + 0.01);
+	EXPECT_FLOAT_EQ(loiter.altitude, kVehicleAlt + 20.f);
 }
