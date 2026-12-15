@@ -161,6 +161,11 @@ void PX4Accelerometer::update(const hrt_abstime &timestamp_sample, float x, floa
 		return;
 	}
 
+	_vibration_metric.update(matrix::Vector3f{report.x, report.y, report.z},
+				 static_cast<int64_t>(timestamp_sample - _vibration_timestamp_sample_last) * 1e-6f);
+	_vibration_timestamp_sample_last = timestamp_sample;
+	report.vibration_metric = _vibration_metric.get();
+
 	_sensor_pub.publish(report);
 }
 
@@ -214,6 +219,14 @@ void PX4Accelerometer::updateFIFO(sensor_accel_fifo_s &sample)
 	report.clip_counter[0] = clipping(sample.x, N, clip_limit);
 	report.clip_counter[1] = clipping(sample.y, N, clip_limit);
 	report.clip_counter[2] = clipping(sample.z, N, clip_limit);
+
+	for (int n = 0; n < N; n++) {
+		_vibration_metric.update(matrix::Vector3f{(float)sample.x[n], (float)sample.y[n], (float)sample.z[n]} * _scale,
+					 sample.dt * 1e-6f);
+	}
+
+	report.vibration_metric = _vibration_metric.get();
+
 	report.samples = N;
 	report.timestamp = hrt_absolute_time();
 

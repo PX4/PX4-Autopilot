@@ -355,6 +355,8 @@ bool VehicleIMU::UpdateAccel()
 		_raw_accel_mean.update(accel_raw);
 		_accel_integrator.put(accel_raw, dt);
 
+		_status.accel_vibration_metric = accel.vibration_metric;
+
 		updated = true;
 
 		if (accel.clip_counter[0] > 0 || accel.clip_counter[1] > 0 || accel.clip_counter[2] > 0) {
@@ -484,6 +486,8 @@ bool VehicleIMU::UpdateGyro()
 		_raw_gyro_mean.update(gyro_raw);
 		_gyro_integrator.put(gyro_raw, dt);
 
+		_status.gyro_vibration_metric = gyro.vibration_metric;
+
 		updated = true;
 
 		if (gyro.clip_counter[0] > 0 || gyro.clip_counter[1] > 0 || gyro.clip_counter[2] > 0) {
@@ -555,7 +559,6 @@ bool VehicleIMU::Publish()
 			_gyro_calibration.SensorCorrectionsUpdate();
 			const float gyro_dt_s = 1.e-6f * imu.delta_angle_dt;
 			const Vector3f angular_velocity{_gyro_calibration.Correct(delta_angle / gyro_dt_s)};
-			UpdateGyroVibrationMetrics(angular_velocity);
 			const Vector3f delta_angle_corrected{angular_velocity * gyro_dt_s};
 
 			// accumulate delta angle coning corrections
@@ -567,7 +570,6 @@ bool VehicleIMU::Publish()
 			_accel_calibration.SensorCorrectionsUpdate();
 			const float accel_dt_s = 1.e-6f * imu.delta_velocity_dt;
 			const Vector3f acceleration{_accel_calibration.Correct(delta_velocity / accel_dt_s)};
-			UpdateAccelVibrationMetrics(acceleration);
 			const Vector3f delta_velocity_corrected{acceleration * accel_dt_s};
 
 			// vehicle_imu_status
@@ -737,24 +739,6 @@ void VehicleIMU::UpdateIntegratorConfiguration()
 			}
 		}
 	}
-}
-
-void VehicleIMU::UpdateAccelVibrationMetrics(const Vector3f &acceleration)
-{
-	// Accel high frequency vibe = filtered length of (acceleration - acceleration_prev)
-	_status.accel_vibration_metric = 0.99f * _status.accel_vibration_metric
-					 + 0.01f * Vector3f(acceleration - _acceleration_prev).norm();
-
-	_acceleration_prev = acceleration;
-}
-
-void VehicleIMU::UpdateGyroVibrationMetrics(const Vector3f &angular_velocity)
-{
-	// Gyro high frequency vibe = filtered length of (angular_velocity - angular_velocity_prev)
-	_status.gyro_vibration_metric = 0.99f * _status.gyro_vibration_metric
-					+ 0.01f * Vector3f(angular_velocity - _angular_velocity_prev).norm();
-
-	_angular_velocity_prev = angular_velocity;
 }
 
 void VehicleIMU::PrintStatus()
