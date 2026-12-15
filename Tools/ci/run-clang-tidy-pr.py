@@ -22,11 +22,17 @@ from concurrent.futures import ThreadPoolExecutor
 
 EXTENSIONS_CPP = {'.cpp', '.c'}
 EXTENSIONS_HDR = {'.hpp', '.h'}
+# Vendored code stays byte-identical to upstream. clang-tidy-diff-filter.py
+# reuses this list so review comments skip it too.
+VENDORED = [
+    'src/lib/cmsis_dsp/CMSIS_6',
+    'src/lib/cmsis_dsp/CMSIS-DSP',
+]
 # Manual exclusions from Makefile:508
 EXCLUDE_EXTRA = '|'.join([
     'src/systemcmds/tests',
     'src/examples',
-    'src/modules/gyro_fft/CMSIS_5',
+    *VENDORED,
     'src/lib/drivers/smbus',
     'src/drivers/gpio',
     r'src/modules/commander/failsafe/emscripten',
