@@ -110,24 +110,9 @@ bool Mission::prepareRouteJoin()
 void Mission::retryRouteJoin()
 {
 	updateMissionInputs();
-	position_setpoint_s &current = _navigator->get_position_setpoint_triplet()->current;
 
-	if (_land_detected_sub.get().landed) {
-		if (current.type != position_setpoint_s::SETPOINT_TYPE_IDLE) {
-			current.type = position_setpoint_s::SETPOINT_TYPE_IDLE;
-			current.timestamp = hrt_absolute_time();
-			_navigator->set_position_setpoint_triplet_updated();
-		}
-
-		return;
-	}
-
-	if (current.type == position_setpoint_s::SETPOINT_TYPE_IDLE) {
-		// Airborne again after a landed sample, even if the next attempt still has no route.
-		holdForRoute();
-	}
-
-	if (prepareRouteJoin()) {
+	// As in Hold mode, a landed report keeps the hold point, so a vehicle that sank climbs back. Retry once airborne.
+	if (!_land_detected_sub.get().landed && prepareRouteJoin()) {
 		_work_item_type = WorkItemType::WORK_ITEM_TYPE_DEFAULT;
 		MissionBase::on_activation();
 	}

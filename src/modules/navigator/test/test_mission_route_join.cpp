@@ -561,8 +561,17 @@ TEST_F(MissionRouteJoinTest, HoldsUntilTheCurrentMissionAndFenceAreReady)
 	EXPECT_EQ(mission.currentSequenceForTest(), 1);
 	EXPECT_FALSE(events.sent(events::ID("mission_route_rejoin_unavailable")));
 
+	// A landed report keeps the hold, also once the cache is ready: Mission joins only in the air.
+	publishLandDetected(true);
+	primeNavigatorState();
 	updateRouteCacheUntilReady(mission_state);
-	mission.run(true); // The first cycle with the cached mission can already join.
+	mission.run(true);
+	EXPECT_EQ(triplet.current.type, position_setpoint_s::SETPOINT_TYPE_LOITER);
+	EXPECT_EQ(mission.currentSequenceForTest(), 1);
+
+	publishLandDetected(false);
+	primeNavigatorState();
+	mission.run(true); // The first airborne cycle with the cached mission can already join.
 	EXPECT_FALSE(events.sent(events::ID("mission_route_rejoin_unavailable")));
 	EXPECT_EQ(mission.currentSequenceForTest(), 2);
 	EXPECT_EQ(mission.workItemTypeForTest(), MissionTestPeer::WorkItemType::WORK_ITEM_TYPE_JOIN_ROUTE);
@@ -711,23 +720,28 @@ TEST_F(MissionRouteJoinTest, AirborneMissionWithOneWaypointHoldsWithoutARouteLeg
 	EXPECT_EQ(triplet.current.type, position_setpoint_s::SETPOINT_TYPE_LOITER);
 	EXPECT_FALSE(triplet.next.valid);
 
-	// During the same wait the land detector reports touchdown, then flight at a new position with zero speed.
+	// During the same wait the land detector reports touchdown, then flight 10 m lower. The hold point stays, as in Hold
+	// mode, so the vehicle climbs back.
+	const position_setpoint_s hold = triplet.current;
+	const auto expect_hold = [&] {
+		ASSERT_TRUE(triplet.current.valid);
+		EXPECT_EQ(triplet.current.type, position_setpoint_s::SETPOINT_TYPE_LOITER);
+		EXPECT_DOUBLE_EQ(triplet.current.lat, hold.lat);
+		EXPECT_DOUBLE_EQ(triplet.current.lon, hold.lon);
+		EXPECT_FLOAT_EQ(triplet.current.alt, hold.alt);
+		EXPECT_FALSE(triplet.next.valid);
+	};
 	publishLandDetected(true);
 	primeNavigatorState();
 	mission.run(true);
-	EXPECT_EQ(triplet.current.type, position_setpoint_s::SETPOINT_TYPE_IDLE);
+	expect_hold();
 
-	const auto airborne = makePositionFromOffset(kBaseLat, kBaseLon, 20.f, 40.f, kAlt + 5.f);
 	publishLandDetected(false);
-	publishGlobalPosition(airborne);
+	publishGlobalPosition(makePositionFromOffset(kBaseLat, kBaseLon, 0.f, 0.f, kAlt - 10.f));
 	publishLocalPosition();
 	primeNavigatorState();
 	mission.run(true);
-	ASSERT_TRUE(triplet.current.valid);
-	EXPECT_EQ(triplet.current.type, position_setpoint_s::SETPOINT_TYPE_LOITER);
-	EXPECT_LT(get_distance_to_next_waypoint(triplet.current.lat, triplet.current.lon, airborne.lat, airborne.lon), 0.1f);
-	EXPECT_FLOAT_EQ(triplet.current.alt, airborne.alt);
-	EXPECT_FALSE(triplet.next.valid);
+	expect_hold();
 	EXPECT_EQ(mission.currentSequenceForTest(), 0);
 }
 
