@@ -116,7 +116,7 @@ def find_tus(changed, db, root):
 
 
 def check_timestamp_comparisons(changed, tus, build_dir, root):
-    """Print timestamp difference comparisons in the changed files, return their count."""
+    """Print timestamp difference comparisons in the changed files and clang-query failures, return their count."""
     clang_query = shutil.which('clang-query-18') or 'clang-query'
     cmd = [clang_query, '-p', build_dir, '-c', 'set output diag', '-c', f'match {TIMESTAMP_DIFF_MATCHER}']
     # clang-query keeps every parsed TU in memory (~20 MB each), small chunks bound the peak
@@ -124,12 +124,18 @@ def check_timestamp_comparisons(changed, tus, build_dir, root):
     chunks = [tus[i:i + chunk_size] for i in range(0, len(tus), chunk_size)]
 
     with ThreadPoolExecutor(os.cpu_count()) as pool:
-        outputs = pool.map(lambda chunk: subprocess.run(cmd + chunk, capture_output=True, text=True).stdout, chunks)
+        results = list(pool.map(lambda chunk: subprocess.run(cmd + chunk, capture_output=True, text=True), chunks))
+
+    # clang-query exits 0 on parse errors
+    failed = [r for r in results if r.returncode != 0 or 'error:' in r.stderr]
+
+    for r in failed:
+        print(r.stderr or f'error: clang-query exited with {r.returncode}', file=sys.stderr)
 
     changed_abs = {os.path.join(root, f) for f in changed}
     found = set()
 
-    for line in ''.join(outputs).splitlines():
+    for line in ''.join(r.stdout for r in results).splitlines():
         m = re.match(r'(.+?):(\d+):(\d+): note: "root" binds here', line)
 
         if m and os.path.normpath(m.group(1)) in changed_abs:
@@ -139,7 +145,7 @@ def check_timestamp_comparisons(changed, tus, build_dir, root):
         print(f'{path}:{line}:{col}: error: unsigned timestamp difference in comparison wraps if the subtracted '
               'timestamp is newer, write it as `now < ts + timeout`')
 
-    return len(found)
+    return len(found) + len(failed)
 
 
 def main():
