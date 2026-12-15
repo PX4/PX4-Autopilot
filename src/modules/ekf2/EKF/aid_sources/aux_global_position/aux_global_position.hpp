@@ -38,7 +38,6 @@
 
 #if defined(CONFIG_EKF2_AUX_GLOBAL_POSITION) && defined(MODULE_NAME)
 
-#include <px4_platform_common/module_params.h>
 #include <px4_platform_common/log.h>
 #include <lib/parameters/param.h>
 #include <uORB/Subscription.hpp>
@@ -47,7 +46,7 @@
 
 class Ekf;
 
-class AuxGlobalPosition : public ModuleParams
+class AuxGlobalPosition
 {
 public:
 	static constexpr uint8_t MAX_AGP_IDS = 4;
