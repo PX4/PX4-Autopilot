@@ -84,6 +84,7 @@ header = """/*******************************************************************
 # From the repo root:
 #   cmake --build build/px4_sitl_default --target world_magnetic_model_update
 #   cmake --build build/px4_sitl_default --target world_magnetic_model_tests_update
+# .github/workflows/world_magnetic_model_update.yml runs both every January.
 key = sys.argv[1] if len(sys.argv) > 1 else os.getenv("NOAA_API_KEY")
 if not key:
     sys.exit("Set NOAA_API_KEY or pass the NOAA key as the first argument.")
@@ -151,9 +152,10 @@ def print_wmm_table(key_name, component, units_str):
     print('static constexpr float WMM_{}_SCALE_TO_{} = {:.9g}f;'.format(key_name.upper(), units_str.upper(), 1.0 / value_scale))
     print('static constexpr float WMM_{}_MIN_{} = {:.1f}f; // latitude: {:.0f}, longitude: {:.0f}'.format(key_name.upper(), units_str.upper(), value_min, latitudes[value_min_lat], longitudes[value_min_lon]))
     print('static constexpr float WMM_{}_MAX_{} = {:.1f}f; // latitude: {:.0f}, longitude: {:.0f}'.format(key_name.upper(), units_str.upper(), value_max, latitudes[value_max_lat], longitudes[value_max_lon]))
-    print("\n")
 
 
 print_wmm_table('declination', 'd', 'degrees')
+print('\n')
 print_wmm_table('inclination', 'i', 'degrees')
+print('\n')
 print_wmm_table('totalintensity', 'f', 'nanoTesla')
