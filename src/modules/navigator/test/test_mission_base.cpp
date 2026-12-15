@@ -360,6 +360,23 @@ protected:
 						 reinterpret_cast<uint8_t *>(&item), sizeof(item));
 	}
 
+	void uploadMission(std::vector<mission_item_s> items)
+	{
+		for (size_t index = 0; index < items.size(); ++index) {
+			items[index].autocontinue = true;
+			ASSERT_TRUE(_dataman_client.writeSync(DM_KEY_WAYPOINTS_OFFBOARD_0, index,
+							      reinterpret_cast<uint8_t *>(&items[index]), sizeof(mission_item_s)));
+		}
+
+		mission_s mission{};
+		mission.timestamp = hrt_absolute_time();
+		mission.mission_id = 2;
+		mission.geofence_id = 1; // the fence of MissionBaseFeasibilityTest
+		mission.mission_dataman_id = DM_KEY_WAYPOINTS_OFFBOARD_0;
+		mission.count = items.size();
+		_mission_pub.publish(mission);
+	}
+
 	DatamanClient _dataman_client{};
 	MissionBaseTestNavigator _navigator{};
 	MissionBaseTestPeer _mission_base{&_navigator};
@@ -761,23 +778,6 @@ protected:
 		return item;
 	}
 
-	void uploadMission(std::vector<mission_item_s> items)
-	{
-		for (size_t index = 0; index < items.size(); ++index) {
-			items[index].autocontinue = true;
-			ASSERT_TRUE(_dataman_client.writeSync(DM_KEY_WAYPOINTS_OFFBOARD_0, index,
-							      reinterpret_cast<uint8_t *>(&items[index]), sizeof(mission_item_s)));
-		}
-
-		mission_s mission{};
-		mission.timestamp = hrt_absolute_time();
-		mission.mission_id = 2;
-		mission.geofence_id = 1; // the fence of MissionBaseFeasibilityTest
-		mission.mission_dataman_id = DM_KEY_WAYPOINTS_OFFBOARD_0;
-		mission.count = items.size();
-		_mission_pub.publish(mission);
-	}
-
 	bool transitionCommanded()
 	{
 		bool commanded = false;
@@ -1101,6 +1101,32 @@ TEST_F(MissionHomeUpdateTest, HomeUpdatesAfterTakeoffKeepTheVerdict)
 	_mission.run(true);
 	EXPECT_FALSE(checkedWithCurrentHome());
 	EXPECT_TRUE(_navigator.get_mission_result()->valid);
+}
+
+TEST_F(MissionHomeUpdateTest, HomeUpdateKeepsPrecisionLandingAcquisitionAltitude)
+{
+	setLanded(false);
+	_navigator.get_vstatus()->nav_state = vehicle_status_s::NAVIGATION_STATE_AUTO_MISSION;
+	publishStatus(vehicle_status_s::ARMING_STATE_ARMED, hrt_absolute_time());
+	_navigator.get_global_position()->alt = kAlt;
+	_global_position_pub.publish(*_navigator.get_global_position());
+
+	// Start required precision landing above the land waypoint, with no target in sight.
+	mission_item_s land = makePositionItem(kBaseLat, kBaseLon, _navigator.get_home_position()->alt);
+	land.nav_cmd = NAV_CMD_LAND;
+	land.land_precision = 2;
+	uploadMission({land});
+	_mission.run(false);
+	_mission.run(true);
+	ASSERT_TRUE(_navigator.get_precland()->is_activated());
+	const position_setpoint_s &current = _navigator.get_position_setpoint_triplet()->current;
+	ASSERT_EQ(current.type, position_setpoint_s::SETPOINT_TYPE_POSITION);
+	ASSERT_FLOAT_EQ(current.alt, kAlt);
+
+	moveHome(1.5f);
+	_mission.run(true);
+	EXPECT_EQ(current.type, position_setpoint_s::SETPOINT_TYPE_POSITION);
+	EXPECT_FLOAT_EQ(current.alt, kAlt);
 }
 
 #if CONFIG_NAVIGATOR_FULL_MISSION_CACHE_SIZE > 0
