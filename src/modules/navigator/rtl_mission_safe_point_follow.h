@@ -34,9 +34,8 @@
 /**
  * @file rtl_mission_safe_point_follow.h
  *
- * Return along the uploaded mission route (RTL_TYPE 7, multicopters). It joins the route, follows it to where it
- * branches off to a rally point or to Home, or to the mission landing, and lands there.
- * Built only with the mission route cache.
+ * Return along the mission route (RTL_TYPE 7, multicopters): join the route, follow it to the mission landing or leave
+ * it for a rally point or Home, and land there. Built only with the mission route cache.
  *
  * @author Jonas Perolini <jonspero@me.com>
  */
@@ -55,7 +54,7 @@ public:
 
 	void on_activation() override;
 
-	/** From the move to the landing point on. */
+	/** The move to the landing point, the wait and the descent. Navigator turns on the distance sensor then. */
 	bool isLanding() override;
 
 	/** Idle on the ground: Return started there or landed at its goal. */
@@ -64,14 +63,14 @@ public:
 	rtl_time_estimate_s calc_rtl_time_estimate() override;
 
 	/**
-	 * Plan the route on this mission from the vehicle position. Without a route the Return holds.
-	 * Only a mission that Mission accepted and that is loaded, see uploadLoaded(), gets one.
+	 * Plan the route on this mission from the vehicle position, if Mission accepted it and it is loaded
+	 * (uploadLoaded()). Without a route, Return holds.
 	 */
 	void planRoute(const mission_s &mission);
 
 	const mission_route::RtlRoutePlan &plan() const { return _plan; }
 
-	/** Why the last planRoute() found no route. kNone without a plan: an input was not ready. */
+	/** Why the last planRoute() found no route; kNone if it did not plan: the mission is not accepted or not loaded. */
 	mission_route::FailureReason planFailure() const { return _plan_failure; }
 
 	/** The route was planned on this mission, these rally points, this fence and this Home position. */
@@ -87,7 +86,7 @@ private:
 	void setActiveMissionItems() override;
 	void onMissionItemReached() override;
 
-	/** The final descent onto the goal, also a precision landing. */
+	/** Only the final descent onto the goal, also a precision landing. */
 	bool isDescending() const;
 
 	/**
@@ -101,7 +100,7 @@ private:
 	/** RTL supplies the mission when it replans, including after an upload. */
 	void updateMavlinkMission() override {}
 
-	/** Read the planned mission from the route cache. Once it is replaced, its items no longer load. */
+	/** Read an item of the planned mission from the route cache; fails once an upload replaced that mission. */
 	bool loadMissionItemFromCache(int32_t index, mission_item_s &mission_item) override;
 
 	/**
@@ -116,7 +115,7 @@ private:
 	/** The route item after the current one, or the branch-off point in place of its item. */
 	bool loadNextRouteItem(mission_item_s &mission_item);
 
-	/** Set the lookahead to the route waypoint or the level approach that Return will actually fly. */
+	/** Set the lookahead to what Return flies next: the route waypoint, the branch-off point or the point above the landing. */
 	void prepareRouteLookahead(int32_t index, mission_item_s &item) const;
 
 	/** A climb in place before flying to the branch-in waypoint or directly to a rally point or Home. */
@@ -135,7 +134,7 @@ private:
 
 	mission_route::RtlRoutePlan _plan{};
 	mission_route::FailureReason _plan_failure{mission_route::FailureReason::kNone};
-	matrix::Vector2d _planned_home_lat_lon{}; ///< Home at the plan, in degrees. Example: DO_SET_HOME elsewhere outdates it.
+	matrix::Vector2d _planned_home_lat_lon{}; ///< Home position the route was planned with [deg]
 
 	RtlTimeEstimator _rtl_time_estimator;
 

@@ -39,8 +39,8 @@ using namespace time_literals;
 
 void RallyPointChecks::checkRouteReturn(const Context &context, Report &reporter)
 {
-	// An active Return holds by itself without a route. Navigator reports the hold if its retry 2 s later
-	// fails too. Disarmed, no Navigator mode is active, so the check also applies with Return selected.
+	// An active Return holds by itself until it finds a route. Disarmed, Navigator runs no mode, so the check
+	// applies also with Return selected.
 	if (context.isArmed() && context.status().nav_state == vehicle_status_s::NAVIGATION_STATE_AUTO_RTL) {
 		return;
 	}

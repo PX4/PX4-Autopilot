@@ -476,9 +476,8 @@ FailureReason selectHomeOrMissionLanding(const Provider &provider,
 	Position route_start{};
 	const mission_item_s *start_item = home.valid() ? provider.missionItem(projection_context.route_start_index) : nullptr;
 
-	// Home is reached as RTL_TYPE 2 and 4 reach it: back along the route to its first position item, then level to Home.
-	// Example: a TAKEOFF item 300 m from Home is a waypoint in the air, not the place the vehicle took off from.
-	// The level leg must be above Home. Example: a first waypoint in a valley below Home is no way back to it.
+	// As RTL_TYPE 2 and 4: back along the route to its first position item, then level to Home. That item must be
+	// above Home, as the leg to Home is flown at its altitude.
 	if (start_item != nullptr && extractMissionPosition(*start_item, home_altitude_amsl, route_start)
 	    && (route_start.alt > home.alt)) {
 		bool leg_clear = true;
@@ -550,7 +549,7 @@ FailureReason selectBestGoal(const Provider &provider,
 }
 
 // A landing item, and a TAKEOFF item flown in reverse, end the route: keep the vehicle altitude when it is already
-// inside the item's acceptance radius. Example: Return in a climb stacked above the TAKEOFF item.
+// inside the item's acceptance radius. Example: Return during the takeoff climb, above the TAKEOFF item.
 bool canUseCurrentAltitudeForJoinTarget(const RoutePath &path, const Position &vehicle_position,
 					float acceptance_radius_m)
 {

@@ -59,12 +59,10 @@ void RtlMissionSafePointFollow::planRoute(const mission_s &mission)
 	_mission = mission;
 	_planned_home_lat_lon = matrix::Vector2d{home_position.lat, home_position.lon};
 
-	// Drop the old plan before the early return: without a plan Return holds.
-	// Example: an upload that is still loading must not keep the route of the mission it replaced.
+	// Drop the old plan first: an upload that is still loading must not keep the route of the mission it replaced.
 	_plan = {};
 	_plan_failure = mission_route::FailureReason::kNone;
 
-	// Plan only on a valid mission that is loaded and checked.
 	if (!isMissionValid() || !uploadLoaded(mission)) {
 		return;
 	}
@@ -101,8 +99,8 @@ bool RtlMissionSafePointFollow::matchesMissionSource(const mission_s &mission) c
 
 bool RtlMissionSafePointFollow::plannedOn(const mission_s &mission) const
 {
-	// A new Home position outdates the plan, a corrected Home altitude does not. Example: commander corrects it after
-	// takeoff, and a replan would stop the vehicle to climb the difference on a relative-altitude mission.
+	// Home altitude is not compared: commander corrects it after takeoff, and a replan would then stop the vehicle
+	// to climb the difference on a relative-altitude mission.
 	const home_position_s &home = *_navigator->get_home_position();
 	const bool same_home = matrix::isEqual(matrix::Vector2d{home.lat, home.lon}, _planned_home_lat_lon, DBL_EPSILON);
 
@@ -115,8 +113,7 @@ bool RtlMissionSafePointFollow::uploadLoaded(const mission_s &mission) const
 	const mission_result_s &mission_result = *_navigator->get_mission_result();
 	const MissionRouteCache &route_cache = _navigator->get_mission_route_cache();
 
-	// Mission's verdict is not part of it: a rejected mission is loaded too, its plan fails at once and Return holds.
-	// Not loaded, for example: new rally points that the route cache has not read yet.
+	// mission_result.valid is not checked here: planRoute() rejects a mission that failed Mission's checks.
 	return (mission_result.mission_id == mission.mission_id) && (mission_result.geofence_id == mission.geofence_id)
 	       && _navigator->get_geofence().isReadyForPathChecks()
 	       && route_cache.missionItemsReady(mission) && route_cache.safePointsReady()
@@ -125,28 +122,25 @@ bool RtlMissionSafePointFollow::uploadLoaded(const mission_s &mission) const
 
 void RtlMissionSafePointFollow::on_activation()
 {
-	// Not MissionBase::on_activation(): Return never restarts the mission and replays none of its speed, camera or
-	// gimbal items. Example: after a survey at 2 m/s it returns at MPC_XY_CRUISE, from its first setpoint on.
+	// Not MissionBase::on_activation(): Return does not restart the mission or replay its speed, camera or gimbal
+	// items. Example: after a survey at 2 m/s, Return flies at MPC_XY_CRUISE.
 	_navigator->reset_triplets();
 	_navigator->reset_cruising_speed();
 
-	// Activation runs without the on_inactive() or on_active() of its cycle, which read the land detector and the
-	// position. Example: the cycle after a landed report, a vehicle in the air would still count as landed and get
-	// idle thrust.
 	_land_detected_sub.update();
 	_global_pos_sub.update();
 	const bool landed = _land_detected_sub.get().landed;
 
 	if (landed) {
-		// Idle on the ground: Return is done at once, as the other Return types report it.
+		// Started on the ground: Return is complete at once, as with the other Return types.
 		completeReturnOnGround(false);
 		return;
 	}
 
 	if (!_plan.valid()) {
-		// Hold where the vehicle stops until RTL finds a route, then go on. Not the end of the mission or of Return.
-		// RTL reports the hold if its next plan fails too.
+		// No route: hold where the vehicle stops, without ending Return or the mission, until RTL finds one.
 		setLoiterItemFromCurrentPositionWithBraking(&_mission_item);
+		// The current altitude, without Hold mode's climb to at least NAV_MIN_LTR_ALT above Home.
 		_mission_item.altitude = _navigator->get_global_position()->alt;
 		mission_item_to_position_setpoint(_mission_item, &_navigator->get_position_setpoint_triplet()->current);
 		_navigator->set_position_setpoint_triplet_updated();
@@ -180,16 +174,15 @@ bool RtlMissionSafePointFollow::isDescending() const
 void RtlMissionSafePointFollow::onMissionItemReached()
 {
 	if (!_land_detected_sub.get().landed) {
-		// LAND counts as reached on Navigator's landed sample. The sample read here can be newer: if it is
-		// airborne again, the landing goes on.
+		// Airborne: finish the reached item. A LAND item counts as reached on Navigator's landed sample: if this
+		// sample, read later, says airborne, keep landing.
 		if (!isDescending()) {
 			finishReachedItem(_work_item_type == WorkItemType::WORK_ITEM_TYPE_DEFAULT);
 		}
 
 	} else {
-		// Touchdown completes Return at any goal, without advancing the mission cursor or resetting its jumps.
-		// Only the landing of the flown mission reports it finished. A mission uploaded at touchdown has not
-		// been flown and is not reported, also when it is the same mission in the other Dataman slot.
+		// Touchdown completes Return at any goal, without advancing the mission. Only the landing of the flown mission
+		// marks it finished: a mission uploaded at touchdown was not flown, even if it is the same one again.
 		mission_s uploaded{};
 		const bool reached_mission_landing = _plan.goal_type == mission_route::GoalType::kMissionLand && isDescending()
 						     && _mission_sub.copy(&uploaded) && matchesMissionSource(uploaded);
@@ -209,7 +202,6 @@ bool RtlMissionSafePointFollow::isLanding()
 		return false;
 	}
 
-	// The landing item itself, also during a precision landing, or a step before it.
 	switch (_work_item_type) {
 	case WorkItemType::WORK_ITEM_TYPE_MOVE_TO_LAND:
 	case WorkItemType::WORK_ITEM_TYPE_ALIGN_TO_LAND:
@@ -217,7 +209,7 @@ bool RtlMissionSafePointFollow::isLanding()
 		return true;
 
 	default:
-		return mission_route::isLandingCmd(_mission_item.nav_cmd);
+		return isDescending();
 	}
 }
 
@@ -359,7 +351,7 @@ void RtlMissionSafePointFollow::handleInitialClimb(WorkItemType &new_work_item_t
 void RtlMissionSafePointFollow::handleGoal(WorkItemType &new_work_item_type, mission_item_s next_mission_items[],
 		size_t &num_found_items)
 {
-	// After the branch-off the multicopter flies level to a point above the rally point or Home.
+	// Fly to the branch-off point, with the point above the rally point or Home as the next waypoint.
 	if (_plan.branchesOff() && !_plan.skipsRoute()
 	    && (_work_item_type == WorkItemType::WORK_ITEM_TYPE_DEFAULT)) {
 		new_work_item_type = WorkItemType::WORK_ITEM_TYPE_BRANCH_OFF;
@@ -369,8 +361,7 @@ void RtlMissionSafePointFollow::handleGoal(WorkItemType &new_work_item_type, mis
 		return;
 	}
 
-	// The mission landing lands as in Mission. Above a rally point or Home, the vehicle first
-	// waits RTL_LAND_DELAY, at most RTL_DESCEND_ALT above it. Example: arriving 20 m above it with 30 m, it waits there.
+	// Above a rally point or Home, wait RTL_LAND_DELAY first (see waitAltitude()). The mission landing lands as in Mission.
 	if (_plan.branchesOff()) {
 		setGoalLandItem(_mission_item);
 
@@ -499,7 +490,7 @@ void RtlMissionSafePointFollow::addRemainingLegsToTimeEstimate()
 		return;
 	}
 
-	// A rally point or Home is left to fly.
+	// The legs to a rally point or Home.
 	const mission_route::Position &goal = _plan.goal_position;
 	const bool to_branch_off = !_plan.skipsRoute()
 				   && ((step == WorkItemType::WORK_ITEM_TYPE_BRANCH_OFF) || !goal_steps);
@@ -538,6 +529,6 @@ void RtlMissionSafePointFollow::addRemainingLegsToTimeEstimate()
 		}
 	}
 
-	// The landing only descends. Example: below a rally point that is not at ground level it adds no climb.
+	// The landing only descends: a vehicle below the goal adds no climb.
 	add_leg(goal.lat, goal.lon, math::min(goal.alt, alt));
 }

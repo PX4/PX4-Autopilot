@@ -126,7 +126,7 @@ protected:
 	mission_route::ActiveJumpAnchor _active_jump_anchor{};
 #endif // CONFIG_NAVIGATOR_FULL_MISSION_CACHE_SIZE
 
-	/** Complete the current work item. Route Return has its own terminal landing. */
+	/** Handle a reached work item. Virtual so that the route Return can complete at touchdown instead. */
 #if CONFIG_NAVIGATOR_FULL_MISSION_CACHE_SIZE > 0
 	virtual void onMissionItemReached();
 #else
