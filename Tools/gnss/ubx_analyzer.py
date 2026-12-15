@@ -25,6 +25,7 @@ import datetime
 import os
 import struct
 import sys
+import textwrap
 from collections import Counter, defaultdict
 
 import numpy as np
@@ -1106,9 +1107,7 @@ def fig_overview(dec, an, t0, t_end, path, title):
         mark_restarts(ax, an['runs'], t0, top=ax is axes[1])
 
     axes[-1].set_xlabel('time since log start [min]', color=TEXT, fontsize=9)
-    fig.tight_layout()
-    fig.savefig(path, dpi=110)
-    plt.close(fig)
+    finish(fig, path, notes_overview(an))
 
 
 def fig_acquisition(dec, an, t0, t_end, path, title):
@@ -1174,9 +1173,7 @@ def fig_acquisition(dec, an, t0, t_end, path, title):
         mark_restarts(ax, an['runs'], t0, top=ax is axes[1])
 
     axes[-1].set_xlabel('time since log start [min]', color=TEXT, fontsize=9)
-    fig.tight_layout()
-    fig.savefig(path, dpi=110)
-    plt.close(fig)
+    finish(fig, path, notes_acquisition(an))
 
 
 GNSS_ORDER = [0, 2, 3, 6, 5, 1, 7]
@@ -1249,8 +1246,7 @@ def fig_signals(dec, an, t0, path, title):
         cb.ax.xaxis.set_label_position('top')
         cb.ax.tick_params(labelsize=7, colors=TEXT_2)
 
-    fig.savefig(path, dpi=110)
-    plt.close(fig)
+    finish(fig, path, SIGNALS_NOTES, tight=False)
     return True
 
 
@@ -1324,9 +1320,7 @@ def fig_antenna(dec, an, path, title, ref_curve=None):
     polar_axes(ax)
     ax.set_title('sky: weaker (red) and stronger (blue) directions', fontsize=9, color=TEXT, loc='left', pad=14)
 
-    fig.tight_layout()
-    fig.savefig(path, dpi=110)
-    plt.close(fig)
+    finish(fig, path, notes_antenna(ref_curve))
     return True
 
 
@@ -1392,9 +1386,7 @@ def fig_spectrum(dec, t0, path, title, ref=None):
         if row == len(blocks) - 1:
             ax.set_xlabel('frequency [MHz]', color=TEXT, fontsize=9)
 
-    fig.tight_layout()
-    fig.savefig(path, dpi=110)
-    plt.close(fig)
+    finish(fig, path, notes_spectrum(ref))
     return True
 
 
@@ -1440,9 +1432,153 @@ def fig_stream(tun, dec, ulog, t0, path, title):
 
     ax.set_xlabel('NAV-PVT arrival through the tunnel minus Fix2 arrival, same epoch [ms]', color=TEXT, fontsize=9)
 
-    fig.tight_layout()
+    finish(fig, path, STREAM_NOTES)
+
+
+# ----------------------------------------------------------------------------------------------------------------------
+# How to read each figure, printed under it
+# ----------------------------------------------------------------------------------------------------------------------
+
+NOTE_SIZE = 8.5  # [pt]
+
+
+def finish(fig, path, notes, tight=True):
+    """Lay the figure out, add notes under it (a list of paragraphs) and save it."""
+    if tight:
+        fig.tight_layout()
+
+    w, h = fig.get_size_inches()
+    width = int(w * 72 * 0.97 / (NOTE_SIZE * 0.5))
+    lines = []
+
+    for para in notes:
+        lines += textwrap.wrap(para, width, initial_indent='\N{BULLET} ', subsequent_indent='   ')
+
+    line_in = NOTE_SIZE * 1.5 / 72
+    note_h = 0.55 + (len(lines) + 1) * line_in
+    new_h = h + note_h
+
+    # move everything up to make room
+    for ax in fig.axes:
+        x0, y0, aw, ah = ax.get_position().bounds
+        ax.set_position([x0, (y0 * h + note_h) / new_h, aw, ah * h / new_h])
+
+    for t in set(fig.texts + ([fig._suptitle] if fig._suptitle else [])):
+        x, y = t.get_position()
+        t.set_position((x, (y * h + note_h) / new_h))
+
+    fig.set_size_inches(w, new_h)
+    top = (note_h - 0.25) / new_h
+    fig.add_artist(plt.Line2D([0.01, 0.99], [top + 0.12 / new_h] * 2, color=GRID, linewidth=1))
+    fig.text(0.01, top, 'How to read this figure', fontsize=NOTE_SIZE + 1, fontweight='bold', color=TEXT, va='top')
+    fig.text(0.01, top - line_in * 1.4 / new_h, '\n'.join(lines), fontsize=NOTE_SIZE, color=TEXT, va='top',
+             linespacing=1.5)
     fig.savefig(path, dpi=110)
     plt.close(fig)
+
+
+RESTART_NOTE = ('A vertical line marks each time the receiver (re)started: power-up, a reset or a reconfiguration that '
+                'restarts it. The findings in summary.txt count times from it.')
+
+
+def notes_overview(an):
+    lim = an['limits']
+    return [
+        'Top strip: green where the receiver passes the GNSS checks modelled here (3D fix, satellites, PDOP, hAcc, '
+        'vAcc, speed accuracy, at this log\'s thresholds), red where it fails, gray where there is no data. The '
+        'flight controller\'s own check result shows only while it used this receiver; "fusing GNSS" is whether its '
+        'estimator used any receiver.',
+        'Satellites: used in the solution, and tracked. Many tracked but few used means satellites without '
+        'ephemeris or with weak signals (see acquisition.png). The gray line is the {:.0f}-satellite limit.'.format(
+            lim['nsats']),
+        'Accuracy: the receiver\'s horizontal and vertical accuracy estimates (hAcc, vAcc) against the flight '
+        'controller\'s EPH and EPV limits, on a log scale. GNSS stays out of the estimator until both are under '
+        'their limits.',
+        'Strongest 4: the C/N0 of the four strongest signals in each band, a 10 s median, the best the antenna '
+        'delivers. Under open sky with a good active antenna they sit in the mid-40s dB-Hz or higher; the gray line '
+        'is the 40 dB-Hz u-blox asks for on average for RTK. Every band low together points at the antenna path or '
+        'what covers the antenna; compare with a known-good log (--reference).',
+        'CW jamming indicator per RF block (0 none, 255 strong): continuous-wave interference. A rise that lines up '
+        'with falling C/N0 is interference costing signal.',
+        'AGC: the gain the receiver applies, as a share of its maximum. It falls when more power arrives, from '
+        'interference or an amplifier with more gain. Its level depends on the installation, so compare it with a '
+        'known-good log rather than read it alone.',
+        'Noise per ms: the receiver\'s noise estimate per RF block; like AGC, compare it between installations.',
+        RESTART_NOTE,
+    ]
+
+
+def notes_acquisition(an):
+    lim = an['limits']
+    return [
+        'Top strips: each GNSS check over time, green where it passes. The flight controller uses the receiver only '
+        'after every check has held for {:.0f} s, so the strip that turns green last is what kept GNSS out. A '
+        'flight controller strip shows its own result while it used this receiver.'.format(lim['hold']),
+        'Satellite states, stacked: used in the solution; tracked with ephemeris but left out by the receiver; '
+        'tracked without ephemeris; acquiring or unusable. The gray line is every satellite the receiver expects to '
+        'be visible. A receiver must decode each satellite\'s ephemeris from its signal before using it, which takes '
+        'about 30 s at a good signal level. After a cold start, the "tracked, no ephemeris" layer should empty within '
+        'a minute or two; if it stays for many minutes, the signals are too weak to decode, and the findings list '
+        'those satellites\' C/N0.',
+        'Used per constellation: a constellation stuck at 0 contributes nothing, because it is disabled or was not '
+        'reacquired.',
+        'PDOP: how well the satellites\' geometry fixes the position (lower is better), computed from the receiver\'s '
+        'HDOP and VDOP as the flight controller does, against its {:.1f} limit.'.format(lim['pdop']),
+        RESTART_NOTE,
+    ]
+
+
+SIGNALS_NOTES = [
+    'One row per satellite, grouped by constellation and ordered by when the receiver first tracked it. Blue while '
+    'the solution uses the satellite, gray while it is tracked but not used, white while it is not tracked. Darker '
+    'is stronger (C/N0).',
+    'Rows that stay gray: tracked but never used (no ephemeris, weak, or left out by the receiver). Rows that come '
+    'and go: a signal blocked or fading, as by an obstruction or the airframe. A constellation that never returns '
+    'after a restart: disabled, or too weak to reacquire. Everything pale: little signal reaches the receiver.',
+    RESTART_NOTE,
+]
+
+
+def notes_antenna(ref):
+    return [
+        'Top: C/N0 against elevation for each band, every signal a dot and the median a black line{}. C/N0 rises '
+        'with elevation as the path through the atmosphere shortens and the antenna\'s gain rises toward the zenith. '
+        'The gray line is the 40 dB-Hz u-blox asks for on average for RTK.'.format(
+            ', the reference log\'s median dashed' if ref else ''),
+        'Against the reference: a deficit at every elevation means less signal reaches the receiver, from the '
+        'antenna, cable, connectors or amplifier, or from what covers the antenna (radome, skin, a roof). A deficit '
+        'at low elevations only is the horizon or nearby obstructions.' if ref else
+        'Run with --reference and a log from a known-good installation to see this installation\'s loss in dB.',
+        'Bottom left: each satellite\'s track across the sky, colored by C/N0. The center is straight up, the edge '
+        'the horizon, north at the top.',
+        'Bottom right: each patch of sky against the median C/N0 at the same elevation, red weaker and blue stronger. '
+        'A red sector among blue ones is something blocking that direction: a structure, or part of the airframe. A '
+        'patch needs 30 samples, so short logs leave gaps (white).',
+    ]
+
+
+def notes_spectrum(ref):
+    return [
+        'Left: the spectrum of each RF block over time (MON-SPAN), with the receiver\'s programmable gain (PGA) '
+        'taken out so that levels compare over time. Right: its mean, its maximum (max hold){}.'.format(
+            ' and the reference log\'s mean, dashed' if ref else ''),
+        'The broad hump is the band shape set by the receiver\'s filters; dotted lines mark GNSS carriers. Narrow '
+        'lines can be the receiver\'s own spurs, which a known-good log of the same receiver shows too. A line the '
+        'reference lacks is an emitter near this installation; one in the max hold but not the mean is intermittent, '
+        'such as a pulsed radar or a transmitter keyed on and off. The findings list lines 6 dB above the reference.',
+        'Vertical stripes in the waterfall are the gain stepping; a whole band raised against the reference is more '
+        'gain ahead of the receiver, or broadband noise.',
+    ]
+
+
+STREAM_NOTES = [
+    'Top: bytes per second through the tunnel. A drop to zero is the receiver restarting or the node stopping; red '
+    'markers are transfers lost on the bus, which leave holes in every other figure.',
+    'Middle: time between tunnel transfers at the flight controller, on a log scale.',
+    'Bottom: how much later each epoch\'s NAV-PVT arrives through the tunnel than the same epoch\'s position (Fix2). '
+    'It is the tunnel\'s delay, which doesn\'t affect navigation; epochs that follow the once-a-second messages '
+    'wait longest.',
+]
 
 
 # ----------------------------------------------------------------------------------------------------------------------
