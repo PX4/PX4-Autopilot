@@ -36,6 +36,7 @@ import math
 import numpy
 import json
 import statistics
+import os
 import sys
 import urllib.request
 
@@ -82,7 +83,13 @@ header = """/*******************************************************************
  ****************************************************************************/
 """
 
-key=sys.argv[1] # NOAA key (https://www.ngdc.noaa.gov/geomag/CalcSurvey.shtml)
+# Obtain a key at https://www.ngdc.noaa.gov/geomag/CalcSurvey.shtml and
+# export NOAA_API_KEY in the shell running the build. From the repo root:
+#   cmake --build build/px4_sitl_default --target world_magnetic_model_update
+#   cmake --build build/px4_sitl_default --target world_magnetic_model_tests_update
+key = sys.argv[1] if len(sys.argv) > 1 else os.getenv("NOAA_API_KEY")
+if not key:
+    sys.exit("Set NOAA_API_KEY or pass the NOAA key as the first argument.")
 
 print(header)
 
