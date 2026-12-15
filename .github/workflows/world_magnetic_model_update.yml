@@ -9,6 +9,10 @@ on:
     # so a January run also picks up a new model.
     - cron: '0 9 15 1 *'
   workflow_dispatch:
+  # TEMP: test run on pushes to the PR branch, remove before merge
+  push:
+    branches:
+      - bresch/wmm-auto-update
 
 permissions:
   contents: read
@@ -41,7 +45,15 @@ jobs:
           mv "$RUNNER_TEMP/geo_magnetic_tables.hpp" geo_magnetic_tables.hpp
           mv "$RUNNER_TEMP/test_geo_lookup.cpp" test_geo_lookup.cpp
 
+      # TEMP: on pushes only show the result
+      - name: Show the regenerated tables
+        if: github.event_name == 'push'
+        run: |
+          git diff --stat
+          git diff src/lib/world_magnetic_model/geo_magnetic_tables.hpp
+
       - name: Open pull request
+        if: github.event_name != 'push'
         env:
           GH_TOKEN: ${{ secrets.PX4BUILTBOT_PERSONAL_ACCESS_TOKEN }}
         run: |
@@ -79,7 +91,7 @@ jobs:
       # GitHub only notifies the last editor of the workflow when a scheduled
       # run fails.
       - name: Open an issue on failure
-        if: failure()
+        if: failure() && github.event_name != 'push'
         env:
           GH_TOKEN: ${{ github.token }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
