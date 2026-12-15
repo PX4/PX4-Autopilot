@@ -4,6 +4,8 @@
  ****************************************************************************/
 #pragma once
 
+#include <cmath>
+
 // Translate VehicleCommand v1 <--> v2
 #include <px4_msgs_old/msg/vehicle_command_v1.hpp>
 #include <px4_msgs/msg/vehicle_command.hpp>
@@ -44,10 +46,22 @@ public:
 		msg_older.param2 = msg_newer.param2;
 		msg_older.param3 = msg_newer.param3;
 		msg_older.param4 = msg_newer.param4;
-		msg_older.param5 = msg_newer.param5;
-		msg_older.param6 = msg_newer.param6;
-		msg_older.param7 = msg_newer.param7;
-		// v1 cannot represent a local-frame command; dropped, not translated
+
+		// v1 has no frame field and assumes param5/param6/param7 are always global
+		// (e.g. NAV_TAKEOFF's are documented as WGS-84 lat/lon/AMSL alt); passing through a
+		// local-frame command's meter values would read as a wildly wrong but valid-looking
+		// global position, so drop them instead of silently mistranslating.
+		if (msg_newer.frame == MessageNewer::VEHICLE_FRAME_GLOBAL) {
+			msg_older.param5 = msg_newer.param5;
+			msg_older.param6 = msg_newer.param6;
+			msg_older.param7 = msg_newer.param7;
+
+		} else {
+			msg_older.param5 = NAN;
+			msg_older.param6 = NAN;
+			msg_older.param7 = NAN;
+		}
+
 		msg_older.command = msg_newer.command;
 		msg_older.target_system = msg_newer.target_system;
 		msg_older.target_component = msg_newer.target_component;
