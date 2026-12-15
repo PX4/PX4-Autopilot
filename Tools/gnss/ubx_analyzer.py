@@ -55,6 +55,7 @@ SEQ = LinearSegmentedColormap.from_list('seq_blue', ['#f4f9ff', '#cce3fd', '#84b
 DIVERGING = LinearSegmentedColormap.from_list('div', ['#a3201f', '#ec4647', '#efefef', '#257de0', '#0e3d7e'])
 ORDINAL = ['#0e3d7e', '#1b64be', '#338ced', '#84b9f3']
 GOOD = '#0aac23'
+REFERENCE = '#4fd36a'  # the reference log's median, drawn thin over this log's
 CRITICAL = '#dc3c3d'
 NO_DATA = '#e7e7e7'
 
@@ -968,6 +969,13 @@ def rolling_median(y, k=10):
     return np.array([np.median(y[max(0, j - k + 1):j + 1]) for j in range(len(y))])
 
 
+def rtk_line(ax):
+    """The C/N0 u-blox asks for on average for RTK, labelled so it doesn't read as a grid line."""
+    ax.axhline(CNO_RTK, color=TEXT_2, linewidth=0.9, linestyle='--', zorder=1)
+    ax.annotate('{} dB-Hz'.format(CNO_RTK), (1, CNO_RTK), xycoords=('axes fraction', 'data'), xytext=(-2, 2),
+                textcoords='offset points', ha='right', va='bottom', fontsize=7, color=TEXT_2)
+
+
 def label_end(ax, x, y, text, color):
     ax.annotate(text, (x, y), xytext=(4, 0), textcoords='offset points', va='center', fontsize=8, color=TEXT)
     ax.plot([x], [y], 'o', color=color, markersize=4)
@@ -1079,7 +1087,7 @@ def fig_overview(dec, an, t0, t_end, path, title):
             x, y = top[band]
             ax.plot((x - t0) / 60e6, rolling_median(y), color=SERIES[BANDS.index(band)], linewidth=1.5, label=band)
 
-    ax.axhline(CNO_RTK, color=TEXT_2, linewidth=0.8)
+    rtk_line(ax)
     ax.set_ylabel('strongest 4, C/N0 [dB-Hz]\n10 s median', color=TEXT, fontsize=9)
 
     if top:
@@ -1275,14 +1283,14 @@ def fig_antenna(dec, an, path, title, ref_curve=None):
 
         if ref_curve and band in ref_curve:
             rx, ry, rn = ref_curve[band]
-            ax.plot(rx, ry, color=TEXT_2, linewidth=2, linestyle='--', label='reference, median')
+            ax.plot(rx, ry, color=REFERENCE, linewidth=1.2, zorder=4, label='reference, median')
             d = an['ref_deficit'].get(band)
 
             if d is not None:
                 ax.text(0.98, 0.04, '{:+.1f} dB vs reference'.format(d), transform=ax.transAxes, ha='right',
                         fontsize=8, color=TEXT)
 
-        ax.axhline(CNO_RTK, color=TEXT_2, linewidth=0.8)
+        rtk_line(ax)
         ax.set_title('{} ({} signals)'.format(band, int(m.sum())), fontsize=9, color=TEXT, loc='left')
         ax.set_xlabel('elevation [deg]', color=TEXT, fontsize=9)
         ax.set_xlim(0, 90)
@@ -1495,9 +1503,9 @@ def notes_overview(an):
         'controller\'s EPH and EPV limits, on a log scale. GNSS stays out of the estimator until both are under '
         'their limits.',
         'Strongest 4: the C/N0 of the four strongest signals in each band, a 10 s median, the best the antenna '
-        'delivers. Under open sky with a good active antenna they sit in the mid-40s dB-Hz or higher; the gray line '
-        'is the 40 dB-Hz u-blox asks for on average for RTK. Every band low together points at the antenna path or '
-        'what covers the antenna; compare with a known-good log (--reference).',
+        'delivers. Under open sky with a good active antenna they sit in the mid-40s dB-Hz or higher; the dashed gray '
+        'line is the 40 dB-Hz u-blox asks for on average for RTK. Every band low together points at the antenna path '
+        'or what covers the antenna; compare with a known-good log (--reference).',
         'CW jamming indicator per RF block (0 none, 255 strong): continuous-wave interference. A rise that lines up '
         'with falling C/N0 is interference costing signal.',
         'AGC: the gain the receiver applies, as a share of its maximum. It falls when more power arrives, from '
@@ -1543,8 +1551,8 @@ def notes_antenna(ref):
     return [
         'Top: C/N0 against elevation for each band, every signal a dot and the median a black line{}. C/N0 rises '
         'with elevation as the path through the atmosphere shortens and the antenna\'s gain rises toward the zenith. '
-        'The gray line is the 40 dB-Hz u-blox asks for on average for RTK.'.format(
-            ', the reference log\'s median dashed' if ref else ''),
+        'The dashed gray line is the 40 dB-Hz u-blox asks for on average for RTK.'.format(
+            ', the reference log\'s median a thin green line on top of it' if ref else ''),
         'Against the reference: a deficit at every elevation means less signal reaches the receiver, from the '
         'antenna, cable, connectors or amplifier, or from what covers the antenna (radome, skin, a roof). A deficit '
         'at low elevations only is the horizon or nearby obstructions.' if ref else
