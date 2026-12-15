@@ -328,7 +328,7 @@ Return has no plan when:
 
 Without a plan:
 
-- Before arming, the preflight checks show `No mission route for Return` unless Navigator has reported a usable plan for the current mission within the last five seconds.
+- Before arming, the preflight checks show `No mission route for Return` until Navigator reports a usable plan for the current mission.
   Clearing the mission or uploading a mission, rally points or a geofence invalidates the previous report immediately, even if the contents are unchanged.
   By default arming is denied in every mode.
   Setting [COM_ARM_RTL_REQ](../advanced_config/parameter_reference.md#COM_ARM_RTL_REQ) to `0` allows arming in another mode.

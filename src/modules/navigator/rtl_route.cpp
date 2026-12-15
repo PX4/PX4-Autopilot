@@ -83,11 +83,6 @@ void RTL::updateRoute()
 	_route_upload_loading = !loaded;
 
 	if (on_ground || (!replan && !retry && !load_finished)) {
-		// Keep publishing the status every 2 s, so the arming check finds it fresh when Return ends.
-		if (evaluation_due) {
-			publishRouteStatus();
-		}
-
 		return;
 	}
 

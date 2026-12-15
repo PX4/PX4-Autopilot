@@ -2231,7 +2231,7 @@ TEST_F(RtlRouteReturnTest, MovingHomeDuringTheFinalDescentReplansToTheNewHome)
 }
 
 // WHY: a Return that has its route keeps it. Replanning it every 2 s would start each time with a new join.
-// WHAT: without an upload, the retry interval passing does not restart the route; it publishes the route status again.
+// WHAT: without an upload, the retry interval passing does not restart the route.
 TEST_F(RtlRouteReturnTest, RouteIsNotReplannedWithoutAnUpload)
 {
 	moveTo(220.f, 60.f, kRouteAlt);
@@ -2240,19 +2240,11 @@ TEST_F(RtlRouteReturnTest, RouteIsNotReplannedWithoutAnUpload)
 	reachStep();
 	ASSERT_EQ(FollowerPeer::workItem(_rtl.follower()), WorkItemType::WORK_ITEM_TYPE_DEFAULT);
 	moveTo(220.f, 100.f, kRouteAlt);
-
-	// Only a status published after this one counts below.
-	(void)status();
-
 	_rtl.expireRetryIntervalForTest();
 	_rtl.run(true);
 
 	EXPECT_EQ(FollowerPeer::workItem(_rtl.follower()), WorkItemType::WORK_ITEM_TYPE_DEFAULT);
 	EXPECT_EQ(FollowerPeer::index(_rtl.follower()), 2);
-
-	// The route status is published again every 2 s, so the arming check finds it fresh right after Return ends.
-	EXPECT_TRUE(_rtl_status_sub.updated());
-	EXPECT_EQ(status().rtl_type, rtl_status_s::RTL_STATUS_TYPE_FOLLOW_MISSION_SAFE_POINT);
 }
 
 namespace
@@ -2383,7 +2375,7 @@ TEST_F(RtlRouteReturnTest, UploadAfterTouchdownDoesNotReplan)
 	_rtl.expireRetryIntervalForTest();
 	_rtl.run(true);
 
-	// A periodic report still belongs to the old plan until the next inactive evaluation.
+	// The last report still belongs to the old plan until the next inactive evaluation.
 	EXPECT_EQ(status().mission_timestamp, planned_timestamp);
 	EXPECT_EQ(FollowerPeer::missionId(_rtl.follower()), 31u);
 	EXPECT_EQ(FollowerPeer::missionItem(_rtl.follower()).nav_cmd, NAV_CMD_IDLE);

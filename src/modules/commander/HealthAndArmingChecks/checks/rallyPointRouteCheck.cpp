@@ -35,8 +35,6 @@
 
 #include "rallyPointCheck.hpp"
 
-using namespace time_literals;
-
 void RallyPointChecks::checkRouteReturn(const Context &context, Report &reporter)
 {
 	// Only arming needs a route: once armed, Return plans on activation and holds until it finds one.
@@ -44,13 +42,12 @@ void RallyPointChecks::checkRouteReturn(const Context &context, Report &reporter
 		return;
 	}
 
-	// Navigator publishes the route status every 2 s. Older than 5 s, it counts as no route.
-	// It must also match the current mission publication: a clear or any upload voids it until the next status.
-	static constexpr hrt_abstime kRouteStatusTimeout{5_s};
+	// The route status counts only for the current mission publication: a clear or any upload voids it until
+	// the next status, which Navigator publishes every 2 s.
 	rtl_status_s rtl_status;
 	mission_s mission;
 
-	if (_rtl_status_sub.copy(&rtl_status) && (hrt_elapsed_time(&rtl_status.timestamp) < kRouteStatusTimeout)
+	if (_rtl_status_sub.copy(&rtl_status)
 	    && (rtl_status.rtl_type == rtl_status_s::RTL_STATUS_TYPE_FOLLOW_MISSION_SAFE_POINT)
 	    && _mission_sub.copy(&mission) && mission.count > 0 && mission.timestamp != 0
 	    && (rtl_status.mission_timestamp == mission.timestamp)) {
