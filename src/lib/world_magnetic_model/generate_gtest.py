@@ -35,6 +35,7 @@
 import json
 import os
 import sys
+import urllib.parse
 import urllib.request
 
 SAMPLING_RES = 5
@@ -88,64 +89,53 @@ key = sys.argv[1] if len(sys.argv) > 1 else os.getenv("NOAA_API_KEY")
 if not key:
     sys.exit("Set NOAA_API_KEY or pass the NOAA key as the first argument.")
 
+
+def fetch_grid(component):
+    """Whole test grid of one magnetic field component, ordered by latitude, then longitude."""
+    params = urllib.parse.urlencode({'key': key, 'model': 'WMM', 'magneticComponent': component, 'resultFormat': 'json',
+        'lat1': SAMPLING_MIN_LAT, 'lat2': SAMPLING_MAX_LAT, 'latStepSize': SAMPLING_RES,
+        'lon1': SAMPLING_MIN_LON, 'lon2': SAMPLING_MAX_LON, 'lonStepSize': SAMPLING_RES})
+    data = json.loads(urllib.request.urlopen("https://www.ngdc.noaa.gov/geomag-web/calculators/calculateIgrfgrid?" + params).read())
+    return sorted(data['result'], key=lambda p: (p['latitude'], p['longitude']))
+
+
 print(header)
 
 print('')
 
-# Declination
-params = urllib.parse.urlencode({'lat1': 0, 'lat2': 0, 'lon1': 0, 'lon2': 0, 'latStepSize': 1, 'lonStepSize': 1, 'magneticComponent': 'd', 'resultFormat': 'json'})
-f = urllib.request.urlopen("https://www.ngdc.noaa.gov/geomag-web/calculators/calculateIgrfgrid?key=%s&%s" % (key, params))
-data = json.loads(f.read())
-
-
 print('TEST(GeoLookupTest, declination)\n{')
-for latitude in range(SAMPLING_MIN_LAT, SAMPLING_MAX_LAT+1, SAMPLING_RES):
-    params = urllib.parse.urlencode({'lat1': latitude, 'lat2': latitude, 'lon1': SAMPLING_MIN_LON, 'lon2': SAMPLING_MAX_LON, 'latStepSize': 1, 'lonStepSize': SAMPLING_RES, 'magneticComponent': 'd', 'resultFormat': 'json'})
-    f = urllib.request.urlopen("https://www.ngdc.noaa.gov/geomag-web/calculators/calculateIgrfgrid?key=%s&%s" % (key, params))
-    data = json.loads(f.read())
+for p in fetch_grid('d'):
+    error_deg = 1.0
 
-    for p in data['result']:
-        error_deg = 1.0
+    # why is this area worse?
+    if (-45 <= p['latitude'] <= -44) and (100 <= p['longitude'] <= 120):
+        error_deg = 1.8
 
-        # why is this area worse?
-        if (-45 <= p['latitude'] <= -44) and (100 <= p['longitude'] <= 120):
-            error_deg = 1.8
-
-        print('\tEXPECT_NEAR(get_mag_declination_degrees({}, {}), {:.1f}, {:.2f} + {});'.format(p['latitude'], p['longitude'], p['declination'], p['declination_uncertainty'], error_deg))
+    print('\tEXPECT_NEAR(get_mag_declination_degrees({}, {}), {:.1f}, {:.2f} + {});'.format(p['latitude'], p['longitude'], p['declination'], p['declination_uncertainty'], error_deg))
 print('}')
 
 print('')
 
 print('TEST(GeoLookupTest, inclination)\n{')
-for latitude in range(SAMPLING_MIN_LAT, SAMPLING_MAX_LAT+1, SAMPLING_RES):
-    params = urllib.parse.urlencode({'lat1': latitude, 'lat2': latitude, 'lon1': SAMPLING_MIN_LON, 'lon2': SAMPLING_MAX_LON, 'latStepSize': 1, 'lonStepSize': SAMPLING_RES, 'magneticComponent': 'i', 'resultFormat': 'json'})
-    f = urllib.request.urlopen("https://www.ngdc.noaa.gov/geomag-web/calculators/calculateIgrfgrid?key=%s&%s" % (key, params))
-    data = json.loads(f.read())
+for p in fetch_grid('i'):
+    error = 1.2
 
-    for p in data['result']:
-        error = 1.2
+    # why is this area worse?
+    if (-45 <= p['latitude'] <= -44) and (100 <= p['longitude'] <= 120):
+        error_deg = 1.5
 
-        # why is this area worse?
-        if (-45 <= p['latitude'] <= -44) and (100 <= p['longitude'] <= 120):
-            error_deg = 1.5
-
-        print('\tEXPECT_NEAR(get_mag_inclination_degrees({}, {}), {:.1f}, {:.2f} + {});'.format(p['latitude'], p['longitude'], p['inclination'], p['inclination_uncertainty'], error))
+    print('\tEXPECT_NEAR(get_mag_inclination_degrees({}, {}), {:.1f}, {:.2f} + {});'.format(p['latitude'], p['longitude'], p['inclination'], p['inclination_uncertainty'], error))
 print('}')
 
 print('')
 
 print('TEST(GeoLookupTest, strength)\n{')
-for latitude in range(SAMPLING_MIN_LAT, SAMPLING_MAX_LAT+1, SAMPLING_RES):
-    params = urllib.parse.urlencode({'lat1': latitude, 'lat2': latitude, 'lon1': SAMPLING_MIN_LON, 'lon2': SAMPLING_MAX_LON, 'latStepSize': 1, 'lonStepSize': SAMPLING_RES, 'magneticComponent': 'f', 'resultFormat': 'json'})
-    f = urllib.request.urlopen("https://www.ngdc.noaa.gov/geomag-web/calculators/calculateIgrfgrid?key=%s&%s" % (key, params))
-    data = json.loads(f.read())
+for p in fetch_grid('f'):
+    error = 0.01
 
-    for p in data['result']:
-        error = 0.01
+    # why is this area worse?
+    if (-45 <= p['latitude'] <= -35):
+        error = 0.017
 
-        # why is this area worse?
-        if (-45 <= p['latitude'] <= -35):
-            error = 0.017
-
-        print('\tEXPECT_NEAR(get_mag_strength_tesla({}, {}) * 1e9, {:.0f}, {:.0f} + {:.0f});'.format(p['latitude'], p['longitude'], p['totalintensity'], p['totalintensity_uncertainty'], p['totalintensity'] * error))
+    print('\tEXPECT_NEAR(get_mag_strength_tesla({}, {}) * 1e9, {:.0f}, {:.0f} + {:.0f});'.format(p['latitude'], p['longitude'], p['totalintensity'], p['totalintensity_uncertainty'], p['totalintensity'] * error))
 print('}')
