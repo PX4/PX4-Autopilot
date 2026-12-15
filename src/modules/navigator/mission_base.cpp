@@ -125,8 +125,6 @@ void MissionBase::updateMavlinkMission()
 
 	/* Relevant mission items updated externally*/
 	if (mission_data_changed) {
-		// Only a mission upload or item selection gives a finished mission another item to execute.
-		_is_current_planned_mission_item_valid = _mission.current_seq >= 0 && _mission.current_seq < _mission.count;
 #if CONFIG_NAVIGATOR_FULL_MISSION_CACHE_SIZE > 0
 		// A replacement mission or an external sequence change invalidates the join and the flown jump edge.
 		resetJoinRouteState();
@@ -142,6 +140,10 @@ void MissionBase::updateMavlinkMission()
 		} else if (mission_items_changed) {
 			_mission_has_been_activated = false;
 		}
+
+		// Only a new mission or a selection gives Mission an item to run, not a fence or rally point upload. Set after
+		// the dispatch above: the upload itself must not restart a finished mission, e.g. take off after its landing.
+		_is_current_planned_mission_item_valid = _mission.current_seq >= 0 && _mission.current_seq < _mission.count;
 
 		// reset as when we update mission we don't want to proceed at previous index
 		_inactivation_index = -1;
