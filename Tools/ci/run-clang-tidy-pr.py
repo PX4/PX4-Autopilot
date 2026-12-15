@@ -119,10 +119,11 @@ def check_timestamp_comparisons(changed, tus, build_dir, root):
     """Print timestamp difference comparisons in the changed files, return their count."""
     clang_query = shutil.which('clang-query-18') or 'clang-query'
     cmd = [clang_query, '-p', build_dir, '-c', 'set output diag', '-c', f'match {TIMESTAMP_DIFF_MATCHER}']
-    jobs = os.cpu_count()
-    chunks = [tus[i::jobs] for i in range(min(jobs, len(tus)))]
+    # clang-query keeps every parsed TU in memory (~20 MB each), small chunks bound the peak
+    chunk_size = 8
+    chunks = [tus[i:i + chunk_size] for i in range(0, len(tus), chunk_size)]
 
-    with ThreadPoolExecutor(jobs) as pool:
+    with ThreadPoolExecutor(os.cpu_count()) as pool:
         outputs = pool.map(lambda chunk: subprocess.run(cmd + chunk, capture_output=True, text=True).stdout, chunks)
 
     changed_abs = {os.path.join(root, f) for f in changed}
