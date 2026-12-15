@@ -62,7 +62,7 @@ GZMixingInterfaceServo::get_servo_angle_max(const size_t index)
 	}
 
 	if (!PX4_ISFINITE(angle)) {
-		PX4_ERR("max_angle: index out of range, i= %ld, expected i < 8", index);
+		PX4_ERR("max_angle: index out of range, i= %zu, expected i < 8", index);
 		return NAN;
 	}
 
@@ -96,7 +96,7 @@ GZMixingInterfaceServo::get_servo_angle_min(const size_t index)
 	}
 
 	if (!PX4_ISFINITE(angle)) {
-		PX4_ERR("min_angle: index out of range, i= %ld, expected i < 8", index);
+		PX4_ERR("min_angle: index out of range, i= %zu, expected i < 8", index);
 		return NAN;
 	}
 

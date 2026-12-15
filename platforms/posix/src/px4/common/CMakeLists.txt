@@ -55,6 +55,10 @@ target_compile_options(px4_layer PRIVATE -Wno-cast-align) # TODO: fix and enable
 target_link_libraries(px4_layer PRIVATE work_queue px4_work_queue)
 target_link_libraries(px4_layer PRIVATE px4_daemon drivers_board)
 
+if(WIN32)
+	target_link_libraries(px4_layer PUBLIC px4_windows)
+endif()
+
 if(ENABLE_LOCKSTEP_SCHEDULER)
 	target_link_libraries(px4_layer PRIVATE lockstep_scheduler)
 endif()

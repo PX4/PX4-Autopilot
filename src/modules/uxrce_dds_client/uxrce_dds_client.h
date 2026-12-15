@@ -52,6 +52,12 @@
 # define UXRCE_DDS_CLIENT_UDP 1
 #endif
 
+// The client library has no serial transport on Windows
+#include <uxr/client/config.h>
+#if defined(UCLIENT_PROFILE_SERIAL)
+# define UXRCE_DDS_CLIENT_SERIAL 1
+#endif
+
 #if defined(__PX4_NUTTX) && defined(UXRCE_DDS_CLIENT_UDP)
 # include <nuttx/net/ip.h>
 # include <nuttx/net/netconfig.h>
@@ -66,8 +72,11 @@
 // MTU: announced to the agent
 // BEST_EFFORT: max size of one best-effort flush
 #define DEFAULT_BEST_EFFORT 2048
-#define SERIAL_MTU          UXR_CONFIG_SERIAL_TRANSPORT_MTU
-#define SERIAL_BEST_EFFORT  DEFAULT_BEST_EFFORT // a serial frame can have any length
+
+#if defined(UXRCE_DDS_CLIENT_SERIAL)
+# define SERIAL_MTU          UXR_CONFIG_SERIAL_TRANSPORT_MTU
+# define SERIAL_BEST_EFFORT  DEFAULT_BEST_EFFORT // a serial frame can have any length
+#endif // UXRCE_DDS_CLIENT_SERIAL
 
 #if defined(UXRCE_DDS_CLIENT_UDP)
 # define IP_VERSION  UXR_IPv4
@@ -83,16 +92,22 @@
 # endif
 
 static_assert(UDP_MTU <= UXR_CONFIG_UDP_TRANSPORT_MTU, "library UDP receive buffer too small");
+#endif // UXRCE_DDS_CLIENT_UDP
 
+#if defined(UXRCE_DDS_CLIENT_UDP) && defined(UXRCE_DDS_CLIENT_SERIAL)
 // transport is selected at runtime: buffers must fit all
 # define MIN_TRANSPORT_MTU  math::min(SERIAL_MTU, UDP_MTU)
 # define MAX_TRANSPORT_MTU  math::max(SERIAL_MTU, UDP_MTU)
 # define MAX_BEST_EFFORT    math::max(SERIAL_BEST_EFFORT, UDP_BEST_EFFORT)
+#elif defined(UXRCE_DDS_CLIENT_UDP)
+# define MIN_TRANSPORT_MTU  UDP_MTU
+# define MAX_TRANSPORT_MTU  UDP_MTU
+# define MAX_BEST_EFFORT    UDP_BEST_EFFORT
 #else
 # define MIN_TRANSPORT_MTU  SERIAL_MTU
 # define MAX_TRANSPORT_MTU  SERIAL_MTU
 # define MAX_BEST_EFFORT    SERIAL_BEST_EFFORT
-#endif // UXRCE_DDS_CLIENT_UDP
+#endif
 
 #define OUTPUT_RELIABLE_BUFFER_SIZE (MIN_TRANSPORT_MTU * STREAM_HISTORY) // a slot is sent as one message
 #define INPUT_RELIABLE_BUFFER_SIZE (MAX_TRANSPORT_MTU * INPUT_STREAM_HISTORY) // a slot holds one agent message
@@ -186,7 +201,9 @@ private:
 
 	Transport _transport{};
 
-	uxrSerialTransport *_transport_serial{nullptr};
+#if defined(UXRCE_DDS_CLIENT_SERIAL)
+	uxrSerialTransport *_transport_serial {nullptr};
+#endif // UXRCE_DDS_CLIENT_SERIAL
 	char _device[32] {};
 	int _baudrate{};
 

@@ -69,11 +69,32 @@ if(px4_git_dir AND "$ENV{GIT_SUBMODULES_ARE_EVIL}" STREQUAL "")
 		set(px4_submodules_lock)
 	endif()
 endif()
+set(px4_check_submodules_command Tools/check_submodules.sh)
+if(CMAKE_HOST_WIN32)
+	# Windows cannot execute shell scripts directly: run them with a POSIX sh,
+	# normally the one from Git for Windows.
+	if(DEFINED ENV{PX4_SH})
+		set(PX4_POSIX_SH "$ENV{PX4_SH}" CACHE FILEPATH "POSIX sh that runs PX4's shell scripts")
+	else()
+		find_program(PX4_POSIX_SH NAMES sh PATHS "$ENV{ProgramFiles}/Git/usr/bin" "$ENV{ProgramFiles}/Git/bin")
+	endif()
+	if(NOT PX4_POSIX_SH)
+		message(FATAL_ERROR "No POSIX sh found: install Git for Windows or set PX4_SH to sh.exe")
+	endif()
+	set(px4_check_submodules_command ${PX4_POSIX_SH} Tools/check_submodules.sh)
+	# the script's tools (dirname, sed, ...) live next to sh.exe, which is not on PATH
+	get_filename_component(px4_posix_sh_dir "${PX4_POSIX_SH}" DIRECTORY)
+	set(px4_saved_path "$ENV{PATH}")
+	set(ENV{PATH} "${px4_posix_sh_dir};$ENV{PATH}")
+endif()
 execute_process(
-	COMMAND Tools/check_submodules.sh ${PX4_GIT_SUBMODULES}
+	COMMAND ${px4_check_submodules_command} ${PX4_GIT_SUBMODULES}
 	WORKING_DIRECTORY ${PX4_SOURCE_DIR}
 	RESULT_VARIABLE check_submodules_result
 	)
+if(CMAKE_HOST_WIN32)
+	set(ENV{PATH} "${px4_saved_path}")
+endif()
 if(px4_submodules_lock)
 	file(LOCK ${px4_submodules_lock} RELEASE)
 endif()

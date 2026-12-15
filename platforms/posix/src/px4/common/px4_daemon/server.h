@@ -110,7 +110,7 @@ private:
 	}
 
 	static void *_handle_client(void *arg);
-	static void _cleanup(int fd);
+	static void _cleanup(FILE *out);
 
 	pthread_t _server_main_pthread;
 
@@ -122,7 +122,11 @@ private:
 
 	int _instance_id; ///< instance ID for running multiple instances of the px4 server
 
+#if defined(__PX4_WINDOWS)
+	void *_pipe {nullptr}; ///< the named pipe instance (HANDLE) that waits for the next client
+#else
 	int _fd;
+#endif
 
 	static void _pthread_key_destructor(void *arg);
 

@@ -45,14 +45,28 @@ endforeach(f)
 set(generated_events_dir ${PX4_BINARY_DIR}/events)
 set(generated_events_px4_file ${generated_events_dir}/px4.json)
 set(generated_events_common_enums_file ${generated_events_dir}/common_with_enums.json)
+
+# The source list is too long for a Windows command line, so it goes in a
+# response file (one argument per line), rewritten only when it changes.
+set(events_src_args_file ${generated_events_dir}/px4_src_files.txt)
+string(REPLACE ";" "\n" events_src_args "--src-path;${all_px4_src_files_relative}\n")
+set(events_src_args_old "")
+if(EXISTS ${events_src_args_file})
+	file(READ ${events_src_args_file} events_src_args_old)
+endif()
+if(NOT "${events_src_args}" STREQUAL "${events_src_args_old}")
+	file(WRITE ${events_src_args_file} "${events_src_args}")
+endif()
+
 add_custom_command(OUTPUT ${generated_events_px4_file}
 	COMMAND ${CMAKE_COMMAND} -E make_directory ${generated_events_dir}
 	COMMAND ${PYTHON_EXECUTABLE} ${PX4_SOURCE_DIR}/Tools/px_process_events.py
 		--base-path ${PX4_SOURCE_DIR}/src
-		--src-path ${all_px4_src_files_relative}
+		@${events_src_args_file}
 		--json ${generated_events_px4_file} #--verbose
 	DEPENDS
 		${all_px4_src_files}
+		${events_src_args_file}
 		${PX4_SOURCE_DIR}/Tools/px_process_events.py
 		${PX4_SOURCE_DIR}/Tools/px4events/jsonout.py
 		${PX4_SOURCE_DIR}/Tools/px4events/srcparser.py

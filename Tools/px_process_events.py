@@ -49,7 +49,8 @@ import codecs
 
 def main():
     # Parse command line arguments
-    parser = argparse.ArgumentParser(description="Process events definitions.")
+    parser = argparse.ArgumentParser(description="Process events definitions.",
+                                     fromfile_prefix_chars="@")
     parser.add_argument("-s", "--src-path",
                         default=["../src"],
                         metavar="PATH",

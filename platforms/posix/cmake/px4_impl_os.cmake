@@ -183,7 +183,8 @@ function(px4_posix_generate_alias)
 			)
 		endif()
 	endforeach()
-	configure_file(${PX4_SOURCE_DIR}/platforms/posix/src/px4/common/px4-alias.sh_in ${OUT})
+	# a shell script keeps LF line endings, also on Windows (configure_file would write CRLF there)
+	configure_file(${PX4_SOURCE_DIR}/platforms/posix/src/px4/common/px4-alias.sh_in ${OUT} NEWLINE_STYLE UNIX)
 endfunction()
 
 
@@ -225,7 +226,16 @@ function(px4_posix_generate_symlinks)
 			endif()
 		endforeach()
 
-		if (MAIN)
+		if (MAIN AND WIN32)
+			# symbolic links need a privilege on Windows: hard link the executable instead
+			set(ln_name "${PREFIX}${MAIN}${CMAKE_EXECUTABLE_SUFFIX}")
+			add_custom_command(TARGET ${TARGET}
+				POST_BUILD
+				COMMAND ${CMAKE_COMMAND} -E rm -f ${ln_name}
+				COMMAND ${CMAKE_COMMAND} -E create_hardlink ${TARGET}${CMAKE_EXECUTABLE_SUFFIX} ${ln_name}
+				WORKING_DIRECTORY "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}"
+			)
+		elseif (MAIN)
 			set(ln_name "${PREFIX}${MAIN}")
 			add_custom_command(TARGET ${TARGET}
 				POST_BUILD
@@ -273,6 +283,49 @@ function(px4_os_add_flags)
 				-D__USE_LINUX_IOCTL_DEFS
 				-U__CUSTOM_FILE_IO__
 				)
+		elseif(WIN32)
+			# Native Windows (clang with the MSVC C runtime, no Cygwin or MSYS2 runtime).
+			# The headers in platforms/posix/src/px4/windows/include add the POSIX API
+			# that the C runtime and the Windows SDK lack, on top of their own headers.
+			add_definitions(
+				-D__PX4_WINDOWS
+				-D_CRT_SECURE_NO_WARNINGS
+				-D_CRT_NONSTDC_NO_WARNINGS
+				-D_WINSOCK_DEPRECATED_NO_WARNINGS
+				-D_USE_MATH_DEFINES
+				-D_WIN32_WINNT=0x0A00
+				-DWIN32_LEAN_AND_MEAN
+				-DNOMINMAX
+				-DNOGDI
+				)
+			include_directories(BEFORE SYSTEM ${PX4_SOURCE_DIR}/platforms/posix/src/px4/windows/include)
+
+			# PX4 passes pointers as unsigned long (ioctl arguments), which has
+			# 32 bits on Windows: px4 is linked to stay below 2 GB (see
+			# platforms/posix/CMakeLists.txt), where these casts keep the value.
+			add_compile_options(
+				-Wno-pointer-to-int-cast
+				-Wno-int-to-pointer-cast
+				-Wno-int-to-void-pointer-cast
+				-Wno-void-pointer-to-int-cast
+				)
+
+			# conda-forge's abseil (a dependency of protobuf, and so of the Gazebo
+			# modules) gives its users the link item "-ignore:4221": a link.exe
+			# option against warning LNK4221, which lld never emits, and which the
+			# clang driver rejects. Imported here, in the top directory, its targets
+			# are the ones every later find_package() reuses: remove the item.
+			find_package(absl CONFIG QUIET)
+			get_property(imported_targets DIRECTORY PROPERTY IMPORTED_TARGETS)
+			foreach(target IN LISTS imported_targets)
+				if(target MATCHES "^absl::")
+					get_target_property(libraries ${target} INTERFACE_LINK_LIBRARIES)
+					if(libraries)
+						list(REMOVE_ITEM libraries "-ignore:4221" "$<LINK_ONLY:-ignore:4221>")
+						set_target_properties(${target} PROPERTIES INTERFACE_LINK_LIBRARIES "${libraries}")
+					endif()
+				endif()
+			endforeach()
 		else()
 			add_definitions(-D__PX4_LINUX)
 		endif()
