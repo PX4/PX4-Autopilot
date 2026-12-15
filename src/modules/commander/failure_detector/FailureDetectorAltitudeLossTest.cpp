@@ -92,7 +92,8 @@ public:
 
 		vehicle_control_mode_s control_mode{};
 		control_mode.flag_control_attitude_enabled = true;
-		control_mode.flag_control_altitude_enabled = true;
+		control_mode.flag_control_altitude_enabled = _altitude_control;
+		control_mode.flag_control_climb_rate_enabled = _climb_rate_control;
 
 		_fd.update(status, control_mode, vehicle_land_detected_s{});
 
@@ -110,6 +111,9 @@ public:
 	{
 		return update(lpos_z, NAN, 0.f, 0, NAN, false);
 	}
+
+	bool _altitude_control{true};
+	bool _climb_rate_control{true};
 
 private:
 	FailureDetector _fd{this};
@@ -305,4 +309,32 @@ TEST_F(FailureDetectorAltitudeLossTest, TriggerOnFallFasterThanCommandedDescentW
 	}
 
 	EXPECT_TRUE(update(-64.f, -63.5f, 0.f, 0, 3.f, true, 6.f)); // drop = 6m, triggers
+}
+
+TEST_F(FailureDetectorAltitudeLossTest, NoTriggerWithoutClimbRateControl)
+{
+	// e.g. Stabilized mode
+	_altitude_control = false;
+	_climb_rate_control = false;
+	EXPECT_FALSE(update(-100.f, -100.f));
+	EXPECT_FALSE(update(-90.f, -100.f));
+}
+
+TEST_F(FailureDetectorAltitudeLossTest, TriggerWithClimbRateControlOnly)
+{
+	// e.g. Descend mode, which controls the climb rate but no altitude
+	_altitude_control = false;
+	EXPECT_FALSE(updateVelocity(-100.f, 0.f));
+	EXPECT_TRUE(updateVelocity(-94.f, 0.f));
+}
+
+TEST_F(FailureDetectorAltitudeLossTest, ResetWithoutClimbRateControl)
+{
+	EXPECT_FALSE(updateVelocity(-100.f, 0.f));
+	EXPECT_TRUE(updateVelocity(-94.f, 0.f));
+	_climb_rate_control = false;
+	EXPECT_FALSE(updateVelocity(-94.f, 0.f));
+	// the reference starts over at the current altitude
+	_climb_rate_control = true;
+	EXPECT_FALSE(updateVelocity(-94.f, 0.f));
 }

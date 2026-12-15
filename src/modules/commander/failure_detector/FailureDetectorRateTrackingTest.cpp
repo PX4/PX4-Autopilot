@@ -73,7 +73,7 @@ public:
 	// Publish setpoint and measured rates [rad/s], run the detector, return the rate flag.
 	bool update(const Vector3f &rates_sp, const Vector3f &rates,
 		    uint8_t vehicle_type = vehicle_status_s::VEHICLE_TYPE_ROTARY_WING,
-		    bool attitude_enabled = true, bool publish_rates = true, bool publish_setpoint = true)
+		    bool publish_rates = true, bool publish_setpoint = true)
 	{
 		if (publish_setpoint) {
 			vehicle_rates_setpoint_s sp{};
@@ -99,7 +99,8 @@ public:
 		status.in_transition_mode = _in_transition;
 
 		vehicle_control_mode_s control_mode{};
-		control_mode.flag_control_attitude_enabled = attitude_enabled;
+		control_mode.flag_control_attitude_enabled = _attitude_enabled;
+		control_mode.flag_control_rates_enabled = _rates_enabled;
 
 		_fd->update(status, control_mode, land_detected);
 
@@ -111,13 +112,13 @@ public:
 	// Run update() every 10 ms for the given duration, return the last flag state.
 	bool updateFor(hrt_abstime duration, const Vector3f &rates_sp, const Vector3f &rates,
 		       uint8_t vehicle_type = vehicle_status_s::VEHICLE_TYPE_ROTARY_WING,
-		       bool attitude_enabled = true, bool publish_rates = true, bool publish_setpoint = true)
+		       bool publish_rates = true, bool publish_setpoint = true)
 	{
 		const hrt_abstime start = hrt_absolute_time();
 		bool flag = false;
 
 		do {
-			flag = update(rates_sp, rates, vehicle_type, attitude_enabled, publish_rates, publish_setpoint);
+			flag = update(rates_sp, rates, vehicle_type, publish_rates, publish_setpoint);
 			usleep(10000);
 		} while (hrt_elapsed_time(&start) < duration);
 
@@ -133,6 +134,8 @@ public:
 		return status.rate_tracking_error;
 	}
 
+	bool _attitude_enabled{true};
+	bool _rates_enabled{true};
 	bool _landed{false};
 	bool _in_transition{false};
 	bool _ever_triggered{false}; // the flag was set after any update
@@ -190,9 +193,9 @@ TEST_F(FailureDetectorRateTrackingTest, YawErrorIgnored)
 	EXPECT_FALSE(updateFor(kSustained, {0.f, 0.f, E}, {}));
 }
 
-TEST_F(FailureDetectorRateTrackingTest, NoTriggerInFixedWing)
+TEST_F(FailureDetectorRateTrackingTest, TriggerInFixedWing)
 {
-	EXPECT_FALSE(updateFor(kSustained, {E, 0.f, 0.f}, {}, vehicle_status_s::VEHICLE_TYPE_FIXED_WING));
+	EXPECT_TRUE(updateFor(kSustained, {E, 0.f, 0.f}, {}, vehicle_status_s::VEHICLE_TYPE_FIXED_WING));
 }
 
 TEST_F(FailureDetectorRateTrackingTest, ClearsWhenErrorGone)
@@ -201,19 +204,29 @@ TEST_F(FailureDetectorRateTrackingTest, ClearsWhenErrorGone)
 	EXPECT_FALSE(updateFor(kSustained, {}, {}));
 }
 
-TEST_F(FailureDetectorRateTrackingTest, ClearsWhenAttitudeControlDisabled)
+TEST_F(FailureDetectorRateTrackingTest, ClearsWhenRateControlDisabled)
 {
 	EXPECT_TRUE(updateFor(kSustained, {E, 0.f, 0.f}, {}));
-	EXPECT_FALSE(update({E, 0.f, 0.f}, {}, vehicle_status_s::VEHICLE_TYPE_ROTARY_WING, false));
-	// the trigger time starts over when attitude control is enabled again
+	_attitude_enabled = false;
+	_rates_enabled = false;
+	EXPECT_FALSE(update({E, 0.f, 0.f}, {}));
+	// the trigger time starts over when rate control is enabled again
+	_attitude_enabled = true;
+	_rates_enabled = true;
 	EXPECT_FALSE(update({E, 0.f, 0.f}, {}));
 }
 
-TEST_F(FailureDetectorRateTrackingTest, ClearsOnSwitchToFixedWing)
+TEST_F(FailureDetectorRateTrackingTest, TriggerInAcro)
+{
+	// Acro controls rates but not attitude
+	_attitude_enabled = false;
+	EXPECT_TRUE(updateFor(kSustained, {E, 0.f, 0.f}, {}));
+}
+
+TEST_F(FailureDetectorRateTrackingTest, KeepsRunningOnSwitchToFixedWing)
 {
 	EXPECT_TRUE(updateFor(kSustained, {E, 0.f, 0.f}, {}));
-	EXPECT_FALSE(update({E, 0.f, 0.f}, {}, vehicle_status_s::VEHICLE_TYPE_FIXED_WING));
-	EXPECT_FALSE(update({E, 0.f, 0.f}, {}));
+	EXPECT_TRUE(update({E, 0.f, 0.f}, {}, vehicle_status_s::VEHICLE_TYPE_FIXED_WING));
 }
 
 TEST_F(FailureDetectorRateTrackingTest, SpikesDoNotAccumulate)
@@ -231,14 +244,14 @@ TEST_F(FailureDetectorRateTrackingTest, NoTriggerWithNanSetpoint)
 
 TEST_F(FailureDetectorRateTrackingTest, NoTriggerWithoutAngularVelocity)
 {
-	EXPECT_FALSE(updateFor(kSustained, {E, 0.f, 0.f}, {}, vehicle_status_s::VEHICLE_TYPE_ROTARY_WING, true, false));
+	EXPECT_FALSE(updateFor(kSustained, {E, 0.f, 0.f}, {}, vehicle_status_s::VEHICLE_TYPE_ROTARY_WING, false));
 }
 
 TEST_F(FailureDetectorRateTrackingTest, NoTriggerWithStaleSetpoint)
 {
 	// the setpoint is published once and then goes stale while the rates keep coming
 	update({E, 0.f, 0.f}, {});
-	updateFor(800_ms, {}, {}, vehicle_status_s::VEHICLE_TYPE_ROTARY_WING, true, true, false);
+	updateFor(800_ms, {}, {}, vehicle_status_s::VEHICLE_TYPE_ROTARY_WING, true, false);
 	EXPECT_FALSE(_ever_triggered);
 }
 
@@ -259,7 +272,7 @@ TEST_F(FailureDetectorRateTrackingTest, ClearsWhenLanded)
 
 TEST_F(FailureDetectorRateTrackingTest, NoTriggerInVtolTransition)
 {
-	// the rate setpoint comes from the fixed-wing controller during a transition
+	// blended actuation at changing airspeed is not expected to track the rate setpoint well
 	_in_transition = true;
 	updateFor(kSustained, {E, 0.f, 0.f}, {});
 	EXPECT_FALSE(_ever_triggered);

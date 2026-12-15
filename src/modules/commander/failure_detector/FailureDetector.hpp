@@ -99,9 +99,8 @@ public:
 
 private:
 	void updateAttitudeStatus(const vehicle_status_s &vehicle_status);
-	void updateAltitudeStatus(const vehicle_status_s &vehicle_status,
-				  const vehicle_control_mode_s &vehicle_control_mode);
-	void updateRateTrackingStatus(const vehicle_status_s &vehicle_status, const vehicle_land_detected_s &vehicle_land_detected);
+	void updateRateTrackingStatus();
+	void updateAltitudeStatus();
 	void updateExternalAtsStatus();
 	void updateImbalancedPropStatus();
 

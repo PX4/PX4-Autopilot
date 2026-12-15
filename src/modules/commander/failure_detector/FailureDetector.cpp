@@ -56,27 +56,49 @@ bool FailureDetector::update(const vehicle_status_s &vehicle_status, const vehic
 	}
 
 	failure_detector_status_u status_prev = _failure_detector_status;
+	const hrt_abstime now = hrt_absolute_time();
 
-	if (vehicle_control_mode.flag_control_attitude_enabled) {
+	// Each check runs only when what it compares against is controlled, and is otherwise reset to start over.
+
+	// Tilt against the attitude setpoint, or level without one: needs attitude control, e.g. not in Acro.
+	if (_param_fd_tilt_error.get() > FLT_EPSILON && vehicle_control_mode.flag_control_attitude_enabled) {
 		updateAttitudeStatus(vehicle_status);
-		updateAltitudeStatus(vehicle_status, vehicle_control_mode);
-		updateRateTrackingStatus(vehicle_status, vehicle_land_detected);
-
-		if (_param_fd_ext_ats_en.get()) {
-			updateExternalAtsStatus();
-		}
 
 	} else {
+		_tilt_failure_hysteresis.set_state_and_update(false, now);
 		_failure_detector_status.flags.tilt = false;
-		_tilt_failure_hysteresis.set_state_and_update(false, hrt_absolute_time());
-		_failure_detector_status.flags.alt = false;
-		_failure_detector_status.flags.rate = false;
-		_failure_detector_status.flags.ext = false;
-		// Reset altitude loss state so it reinitialises cleanly when altitude control re-engages.
-		_alt_loss_ref_z = NAN;
-		_alt_loss_hysteresis.set_state_and_update(false, hrt_absolute_time());
-		_rate_failure_hysteresis.set_state_and_update(false, hrt_absolute_time());
+	}
+
+	// Rate against the rate setpoint, also in Acro. Not on the ground, where the vehicle is not expected to follow
+	// e.g. stick input, and not in a VTOL transition, where blended actuation at changing airspeed tracks worse.
+	if (_param_fd_rate_err.get() > FLT_EPSILON && vehicle_control_mode.flag_control_rates_enabled
+	    && !vehicle_land_detected.landed && !vehicle_status.in_transition_mode) {
+		updateRateTrackingStatus();
+
+	} else {
+		_rate_failure_hysteresis.set_state_and_update(false, now);
 		_rate_tracking_error = 0.f;
+		_failure_detector_status.flags.rate = false;
+	}
+
+	// Altitude against the vertical position or velocity setpoint
+	if (_param_fd_alt_loss.get() > FLT_EPSILON && vehicle_control_mode.flag_control_climb_rate_enabled
+	    && vehicle_status.vehicle_type == vehicle_status_s::VEHICLE_TYPE_ROTARY_WING) {
+		updateAltitudeStatus();
+
+	} else {
+		_alt_loss_ref_z = NAN;
+		_alt_loss_hysteresis.set_state_and_update(false, now);
+		_failure_detector_status.flags.alt = false;
+	}
+
+	// External automatic trigger system: independent of any setpoint, so in all modes
+	if (_param_fd_ext_ats_en.get()) {
+		updateExternalAtsStatus();
+
+	} else {
+		_ext_ats_failure_hysteresis.set_state_and_update(false, now);
+		_failure_detector_status.flags.ext = false;
 	}
 
 	if (_param_fd_imb_prop_thr.get() > 0) {
@@ -133,8 +155,7 @@ void FailureDetector::updateAttitudeStatus(const vehicle_status_s &vehicle_statu
 		const float max_tilt_error_deg = _param_fd_tilt_error.get();
 		const float tilt_error = acosf(math::constrain(q.dcm_z().dot(z_setpoint), -1.f, 1.f));
 		const bool vtol_skipped_back_transition = checkVtolSkippedBackTransition(attitude.timestamp);
-		const bool tilt_status = (max_tilt_error_deg > 0.f) && !vtol_skipped_back_transition
-					 && (tilt_error > math::radians(max_tilt_error_deg));
+		const bool tilt_status = !vtol_skipped_back_transition && (tilt_error > math::radians(max_tilt_error_deg));
 
 		_tilt_failure_hysteresis.set_hysteresis_time_from(false, (hrt_abstime)(1_s * _param_fd_tilt_error_t.get()));
 		_tilt_failure_hysteresis.set_state_and_update(tilt_status, attitude.timestamp);
@@ -162,19 +183,8 @@ bool FailureDetector::checkVtolSkippedBackTransition(hrt_abstime now)
 	return (_vtol_skipped_back_transition_timestamp != 0) && (now < _vtol_skipped_back_transition_timestamp + 5_s);
 }
 
-void FailureDetector::updateAltitudeStatus(const vehicle_status_s &vehicle_status,
-		const vehicle_control_mode_s &vehicle_control_mode)
+void FailureDetector::updateAltitudeStatus()
 {
-	const float threshold = _param_fd_alt_loss.get();
-
-	if (threshold < FLT_EPSILON
-	    || !vehicle_control_mode.flag_control_altitude_enabled
-	    || vehicle_status.vehicle_type != vehicle_status_s::VEHICLE_TYPE_ROTARY_WING) {
-		_failure_detector_status.flags.alt = false;
-		_alt_loss_ref_z = NAN;
-		return;
-	}
-
 	vehicle_local_position_s lpos{};
 	vehicle_local_position_setpoint_s lpos_sp{};
 	_vehicle_local_position_sub.copy(&lpos);
@@ -231,7 +241,7 @@ void FailureDetector::updateAltitudeStatus(const vehicle_status_s &vehicle_statu
 	}
 
 	if (reference_valid) {
-		const bool is_below_threshold = (lpos.z - _alt_loss_ref_z) > threshold;
+		const bool is_below_threshold = (lpos.z - _alt_loss_ref_z) > _param_fd_alt_loss.get();
 		_alt_loss_hysteresis.set_hysteresis_time_from(false, (hrt_abstime)(1_s * _param_fd_alt_loss_t.get()));
 		_alt_loss_hysteresis.set_state_and_update(is_below_threshold, now);
 
@@ -243,20 +253,12 @@ void FailureDetector::updateAltitudeStatus(const vehicle_status_s &vehicle_statu
 	_failure_detector_status.flags.alt = _alt_loss_hysteresis.get_state();
 }
 
-void FailureDetector::updateRateTrackingStatus(const vehicle_status_s &vehicle_status, const vehicle_land_detected_s &vehicle_land_detected)
+void FailureDetector::updateRateTrackingStatus()
 {
-	const float threshold = math::radians(_param_fd_rate_err.get());
-	const hrt_abstime now = hrt_absolute_time();
 	vehicle_angular_velocity_s angular_velocity;
 
-	// Not checked on the ground, where the vehicle is not expected to follow e.g. stick input, and not in a
-	// VTOL transition, where the rate setpoint comes from the fixed-wing controller.
-	if (threshold < FLT_EPSILON || vehicle_status.vehicle_type != vehicle_status_s::VEHICLE_TYPE_ROTARY_WING
-	    || vehicle_status.in_transition_mode || vehicle_land_detected.landed) {
-		_rate_failure_hysteresis.set_state_and_update(false, now);
-		_rate_tracking_error = 0.f;
-
-	} else if (_vehicle_angular_velocity_sub.update(&angular_velocity)) {
+	if (_vehicle_angular_velocity_sub.update(&angular_velocity)) {
+		const hrt_abstime now = hrt_absolute_time();
 		vehicle_rates_setpoint_s rates_setpoint{};
 		_vehicle_rates_setpoint_sub.copy(&rates_setpoint);
 
@@ -264,7 +266,8 @@ void FailureDetector::updateRateTrackingStatus(const vehicle_status_s &vehicle_s
 		_rate_tracking_error = matrix::Vector2f(rates_setpoint.roll - angular_velocity.xyz[0],
 							rates_setpoint.pitch - angular_velocity.xyz[1]).norm();
 		const bool setpoint_fresh = now < rates_setpoint.timestamp + 100_ms;
-		const bool rate_failure = setpoint_fresh && PX4_ISFINITE(_rate_tracking_error) && (_rate_tracking_error > threshold);
+		const bool rate_failure = setpoint_fresh && PX4_ISFINITE(_rate_tracking_error)
+					  && (_rate_tracking_error > math::radians(_param_fd_rate_err.get()));
 
 		_rate_failure_hysteresis.set_hysteresis_time_from(false, (hrt_abstime)(1_s * _param_fd_rate_err_t.get()));
 		_rate_failure_hysteresis.set_state_and_update(rate_failure, now);
