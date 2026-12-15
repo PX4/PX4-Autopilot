@@ -64,7 +64,7 @@ parameters:
     COM_RC_IN_MODE:
       description:
         short: Manual control input source configuration
-        long: RC receiver or MAVLink joystick (MANUAL_CONTROL). Priority modes switch
+        long: RC receiver or MAVLink joystick (MANUAL_CONTROL message). Priority modes switch
           to a higher-priority source as soon as it becomes valid. MAVL 1 is the lower
           MAVLink instance.
       type: enum
@@ -307,7 +307,7 @@ parameters:
     COM_ARM_RTL_REQ:
       description:
         short: Require a Return destination to arm
-        long: Only used when RTL_TYPE is 5 (rally points only), where Return has no destination without a rally point. Set to 0 to only warn.
+        long: Only used when RTL_TYPE is 5 (rally points only), where Return has no destination without a rally point. Set to 0 to only warn when arming.
       type: boolean
       default: 1
     COM_ARM_AUTH_REQ:

@@ -268,7 +268,9 @@ private:
 	static bool load_terrain(int argc, char *argv[]);
 #endif
 
-	static inline Terrain _terrain{}; // loaded by task_spawn(), the SIH task stack is too small for the terrain libraries
+	// created and loaded by task_spawn(), the SIH task stack is too small for the terrain libraries
+	// heap allocated and deleted by ~Sih(): a static object would be destroyed by exit() while the SIH task still runs
+	static inline Terrain *_terrain{nullptr};
 
 #if defined(ENABLE_LOCKSTEP_SCHEDULER)
 	void lockstep_loop();
@@ -429,6 +431,7 @@ private:
 		(ParamInt<px4::params::SIH_IMU_COUNT>) _param_sih_imu_count,
 		(ParamFloat<px4::params::SIH_WIND_N>) _param_sih_wind_n,
 		(ParamFloat<px4::params::SIH_WIND_E>) _param_sih_wind_e,
+		(ParamFloat<px4::params::SIH_PLAT_VN>) _param_sih_plat_vn,
 		(ParamFloat<px4::params::SIH_RNGBC_NOISE>) _param_sih_rngbc_noise
 	)
 };

@@ -55,7 +55,9 @@
 #include <parameters/param.h>
 #include <uORB/Publication.hpp>
 #include <uORB/Subscription.hpp>
+#include <uORB/topics/takeoff_status.h>
 #include <uORB/topics/trajectory_setpoint.h>
+#include <uORB/topics/vehicle_constraints.h>
 #include <uORB/topics/vehicle_control_mode.h>
 #include <uORB/topics/vehicle_land_detected.h>
 #include <uORB/topics/vehicle_local_position.h>
@@ -626,4 +628,90 @@ TEST_F(MulticopterPositionControlTest, RunMovesTheStoredFallbackWithAResetAndFli
 
 	int32_t throw_disabled = 0;
 	param_set(throw_param, &throw_disabled);
+}
+
+// Arming in a mode without altitude control must not skip spoolup while landed, otherwise
+// switching to an altitude-controlled takeoff right after arming starts the ramp immediately.
+TEST_F(MulticopterPositionControlTest, SpoolupIsHonoredWhenTakeoffFollowsArmingInManual)
+{
+	uORB::Publication<vehicle_control_mode_s> control_mode_pub{ORB_ID(vehicle_control_mode)};
+	uORB::Publication<vehicle_land_detected_s> land_detected_pub{ORB_ID(vehicle_land_detected)};
+	uORB::Publication<vehicle_local_position_s> local_position_pub{ORB_ID(vehicle_local_position)};
+	uORB::Publication<trajectory_setpoint_s> setpoint_pub{ORB_ID(trajectory_setpoint)};
+	uORB::Publication<vehicle_constraints_s> constraints_pub{ORB_ID(vehicle_constraints)};
+	uORB::Subscription takeoff_status_sub{ORB_ID(takeoff_status)};
+
+	// a throw launch skips the takeoff handling on purpose
+	param_control_autosave(false);
+	const param_t throw_param = param_find("COM_THROW_EN");
+	ASSERT_NE(throw_param, PARAM_INVALID);
+	int32_t throw_disabled = 0;
+	ASSERT_EQ(param_set(throw_param, &throw_disabled), PX4_OK);
+
+	float spoolup_time_s = 0.f;
+	ASSERT_EQ(param_get(param_find("COM_SPOOLUP_TIME"), &spoolup_time_s), PX4_OK);
+	ASSERT_GT(spoolup_time_s, 0.5f);
+	const hrt_abstime spoolup_time = static_cast<hrt_abstime>(spoolup_time_s * 1e6f);
+
+	// The takeoff handling runs on the estimate's sample time, so the cycles below are placed
+	// on that clock relative to arming rather than on how long the runner takes between them.
+	const hrt_abstime armed_at = hrt_absolute_time();
+
+	const auto run_cycle = [&](hrt_abstime sample_time) {
+		vehicle_local_position_s local_position = makeFlyingLocalPosition();
+		local_position.timestamp = sample_time;
+		local_position.timestamp_sample = sample_time;
+		local_position.z = 0.f;
+		local_position_pub.publish(local_position);
+		MulticopterPositionControlTestPeer::runOnce(*_controller);
+
+		takeoff_status_s takeoff_status{};
+		takeoff_status_sub.copy(&takeoff_status);
+		return takeoff_status.takeoff_state;
+	};
+
+	vehicle_land_detected_s land_detected{};
+	land_detected.timestamp = armed_at;
+	land_detected.landed = true;
+	land_detected_pub.publish(land_detected);
+
+	// GIVEN: armed on the ground in a mode without altitude control
+	vehicle_control_mode_s control_mode{};
+	control_mode.timestamp = armed_at;
+	control_mode.flag_armed = true;
+	control_mode_pub.publish(control_mode);
+
+	EXPECT_EQ(run_cycle(armed_at), takeoff_status_s::TAKEOFF_STATE_SPOOLUP);
+
+	// WHEN: takeoff is requested in an altitude-controlled mode before spoolup has elapsed
+	const hrt_abstime takeoff_requested_at = armed_at + spoolup_time / 2;
+
+	control_mode.timestamp = takeoff_requested_at;
+	control_mode.flag_multicopter_position_control_enabled = true;
+	control_mode.flag_control_position_enabled = true;
+	control_mode.flag_control_velocity_enabled = true;
+	control_mode.flag_control_altitude_enabled = true;
+	control_mode.flag_control_climb_rate_enabled = true;
+	control_mode_pub.publish(control_mode);
+
+	vehicle_constraints_s constraints{};
+	constraints.timestamp = takeoff_requested_at;
+	constraints.speed_up = 1.f;
+	constraints.speed_down = 1.f;
+	constraints.want_takeoff = true;
+	constraints_pub.publish(constraints);
+
+	trajectory_setpoint_s setpoint = PositionControl::empty_trajectory_setpoint;
+	setpoint.timestamp = takeoff_requested_at;
+	setpoint.position[0] = 10.f;
+	setpoint.position[1] = 20.f;
+	setpoint.position[2] = -2.f;
+	setpoint_pub.publish(setpoint);
+
+	// THEN: the vehicle keeps spooling up until the deadline
+	EXPECT_EQ(run_cycle(takeoff_requested_at), takeoff_status_s::TAKEOFF_STATE_SPOOLUP);
+	EXPECT_EQ(run_cycle(armed_at + spoolup_time - 1_ms), takeoff_status_s::TAKEOFF_STATE_SPOOLUP);
+
+	// and only then starts the takeoff ramp
+	EXPECT_EQ(run_cycle(armed_at + spoolup_time), takeoff_status_s::TAKEOFF_STATE_RAMPUP);
 }

@@ -49,10 +49,9 @@
 MissionBase::MissionBase(Navigator *navigator, int32_t dataman_cache_size_signed, uint8_t navigator_state_id) :
 	MissionBlock(navigator, navigator_state_id),
 	ModuleParams(navigator),
-	_dataman_cache_size_signed(dataman_cache_size_signed)
+	_dataman_cache_size_signed(dataman_cache_size_signed),
+	_dataman_cache("mission_dm_cache_miss", abs(dataman_cache_size_signed))
 {
-	_dataman_cache.resize(abs(dataman_cache_size_signed));
-
 	// Reset _mission here, and listen on changes on the uorb topic instead of initialize from dataman.
 	_mission.mission_dataman_id = DM_KEY_WAYPOINTS_OFFBOARD_0;
 	_mission.fence_dataman_id = DM_KEY_FENCE_POINTS_0;
@@ -699,7 +698,7 @@ void MissionBase::handleLanding(WorkItemType &new_work_item_type, mission_item_s
 			next_mission_items[0u] = _mission_item;
 
 			_mission_item.altitude = altitude;
-			_mission_item.altitude_is_relative = false;
+			_mission_item.frame = navigator_mission_item_s::FRAME_GLOBAL;
 			_mission_item.nav_cmd = NAV_CMD_WAYPOINT;
 			_mission_item.autocontinue = true;
 			_mission_item.time_inside = 0.0f;
@@ -737,7 +736,7 @@ void MissionBase::handleLanding(WorkItemType &new_work_item_type, mission_item_s
 				* what the altitude means on this waypoint type.
 				*/
 			_mission_item.altitude = altitude;
-			_mission_item.altitude_is_relative = false;
+			_mission_item.frame = navigator_mission_item_s::FRAME_GLOBAL;
 			_mission_item.nav_cmd = NAV_CMD_WAYPOINT;
 			_mission_item.autocontinue = true;
 			_mission_item.yaw = NAN;
@@ -765,7 +764,7 @@ void MissionBase::handleLanding(WorkItemType &new_work_item_type, mission_item_s
 			next_mission_items[0u] = _mission_item; // contains NAV_CMD_LAND
 
 			_mission_item.altitude = altitude;
-			_mission_item.altitude_is_relative = false;
+			_mission_item.frame = navigator_mission_item_s::FRAME_GLOBAL;
 			_mission_item.nav_cmd = NAV_CMD_WAYPOINT;
 			_mission_item.autocontinue = true;
 
@@ -848,11 +847,11 @@ void MissionBase::setWaypointMissionItem(mission_item_s &mission_item, const mis
 	mission_item.lat = position.lat;
 	mission_item.lon = position.lon;
 	mission_item.altitude = position.alt;
-	mission_item.altitude_is_relative = false;
+	mission_item.frame = navigator_mission_item_s::FRAME_GLOBAL;
 	mission_item.acceptance_radius = _navigator->get_acceptance_radius();
 	mission_item.yaw = NAN;
 	mission_item.autocontinue = true;
-	mission_item.origin = ORIGIN_ONBOARD;
+	mission_item.origin = navigator_mission_item_s::ORIGIN_ONBOARD;
 }
 #endif // CONFIG_NAVIGATOR_FULL_MISSION_CACHE_SIZE
 
@@ -870,7 +869,10 @@ MissionBase::report_do_jump_mission_changed(int index, int do_jumps_remaining)
 void
 MissionBase::checkMissionRestart()
 {
-	if (_system_disarmed_while_inactive && _mission_has_been_activated && (_mission.count > 0U)
+	// A Return never restarts the mission. It runs this activation after picking its own start item, which can be
+	// the last item, for example the land item of a mission without DO_LAND_START.
+	if ((getNavigatorStateId() != vehicle_status_s::NAVIGATION_STATE_AUTO_RTL)
+	    && _system_disarmed_while_inactive && _mission_has_been_activated && (_mission.count > 0U)
 	    && ((_mission.current_seq + 1) == _mission.count)) {
 		setMissionIndex(0);
 		_inactivation_index = -1; // reset
@@ -1052,12 +1054,12 @@ MissionBase::do_abort_landing()
 
 	// turn current landing waypoint into an indefinite loiter
 	_mission_item.nav_cmd = NAV_CMD_LOITER_UNLIMITED;
-	_mission_item.altitude_is_relative = false;
+	_mission_item.frame = navigator_mission_item_s::FRAME_GLOBAL;
 	_mission_item.altitude = alt_sp;
 	_mission_item.loiter_radius = _navigator->get_default_loiter_rad();
 	_mission_item.acceptance_radius = _navigator->get_acceptance_radius();
 	_mission_item.autocontinue = false;
-	_mission_item.origin = ORIGIN_ONBOARD;
+	_mission_item.origin = navigator_mission_item_s::ORIGIN_ONBOARD;
 
 	mission_item_to_position_setpoint(_mission_item, &_navigator->get_position_setpoint_triplet()->current);
 
@@ -1118,7 +1120,6 @@ void MissionBase::publish_navigator_mission_item()
 
 	navigator_mission_item.loiter_exit_xtrack = _mission_item.loiter_exit_xtrack;
 	navigator_mission_item.force_heading = _mission_item.force_heading;
-	navigator_mission_item.altitude_is_relative = _mission_item.altitude_is_relative;
 	navigator_mission_item.autocontinue = _mission_item.autocontinue;
 	navigator_mission_item.vtol_back_transition = _mission_item.vtol_back_transition;
 

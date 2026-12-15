@@ -71,7 +71,15 @@ Takeoff::on_inactivation()
 	// is left before that (e.g. the pilot switches out during the climbout), so that the next takeoff
 	// does not reuse a stale altitude or position.
 	_loiter_altitude_msl = NAN;
-	_loiter_position_lat_lon = matrix::Vector2d(static_cast<double>(NAN), static_cast<double>(NAN));
+	_loiter_position_lat_lon = matrix::nans<double, 2, 1>();
+}
+
+bool
+Takeoff::hasLoiterPosition() const
+{
+	// zero-initialized coordinates count as missing, like in Navigator's takeoff command handling
+	return PX4_ISFINITE(_loiter_position_lat_lon(0)) && PX4_ISFINITE(_loiter_position_lat_lon(1))
+	       && (fabs(_loiter_position_lat_lon(0)) > DBL_EPSILON || fabs(_loiter_position_lat_lon(1)) > DBL_EPSILON);
 }
 
 void
@@ -213,6 +221,18 @@ Takeoff::on_active()
 				if (pos_sp_triplet->current.valid
 				    && _navigator->get_vstatus()->vehicle_type == vehicle_status_s::VEHICLE_TYPE_ROTARY_WING) {
 					setLoiterItemFromCurrentPositionSetpoint(_mission_item, pos_sp_triplet->current);
+
+					bool keep_setpoint_position = hasLoiterPosition();
+#if defined(CONFIG_MODULES_VISION_TARGET_ESTIMATOR) && CONFIG_MODULES_VISION_TARGET_ESTIMATOR
+					keep_setpoint_position |= _navigator->get_prec_takeoff()->setpoint_adjusted();
+#endif // CONFIG_MODULES_VISION_TARGET_ESTIMATOR
+
+					if (!keep_setpoint_position) {
+						// Without a commanded or precision takeoff position the takeoff setpoint is where
+						// the takeoff was commanded. Stop where the vehicle is instead of flying back,
+						// e.g. when a moving platform carried it away.
+						_navigator->preproject_stop_point(_mission_item.lat, _mission_item.lon);
+					}
 				}
 			}
 
@@ -286,7 +306,6 @@ Takeoff::set_takeoff_position()
 		}
 
 		// Set the current latitude and longitude even if they are NAN
-		// NANs are handled in FlightTaskAuto.cpp
 		pos_sp_triplet->current.lat = rep->current.lat;
 		pos_sp_triplet->current.lon = rep->current.lon;
 

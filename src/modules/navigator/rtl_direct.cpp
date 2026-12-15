@@ -92,11 +92,12 @@ void RtlDirect::on_activation()
 
 	set_rtl_item();
 
-	mavlink_log_info(_navigator->get_mavlink_log_pub(), "Return: start return at %d m (%d m above destination)\t",
-			 (int)ceilf(_rtl_alt), (int)ceilf(_rtl_alt - _destination.alt));
-	events::send<int32_t, int32_t>(events::ID("vrtl_return_at"), events::Log::Info,
-				       "Return: start return at {1m_v} ({2m_v} above destination)",
-				       (int32_t)ceilf(_rtl_alt), (int32_t)ceilf(_rtl_alt - _destination.alt));
+	// Relative altitude first, so it is what ground stations read out first
+	mavlink_log_info(_navigator->get_mavlink_log_pub(), "Return: start return at %d m above destination (%d m AMSL)\t",
+			 (int)ceilf(_rtl_alt - _destination.alt), (int)ceilf(_rtl_alt));
+	events::send<int32_t, int32_t>(events::ID("rtl_return_at_above_dest"), events::Log::Info,
+				       "Return: start return at {1m_v} above destination ({2m_v} AMSL)",
+				       (int32_t)ceilf(_rtl_alt - _destination.alt), (int32_t)ceilf(_rtl_alt));
 
 #if CONFIG_NAVIGATOR_GEOFENCE_AVOIDANCE
 
@@ -769,7 +770,6 @@ void RtlDirect::publish_rtl_direct_navigator_mission_item()
 
 	navigator_mission_item.loiter_exit_xtrack = _mission_item.loiter_exit_xtrack;
 	navigator_mission_item.force_heading = _mission_item.force_heading;
-	navigator_mission_item.altitude_is_relative = _mission_item.altitude_is_relative;
 	navigator_mission_item.autocontinue = _mission_item.autocontinue;
 	navigator_mission_item.vtol_back_transition = _mission_item.vtol_back_transition;
 

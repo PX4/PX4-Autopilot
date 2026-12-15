@@ -123,7 +123,9 @@ FixedWingModeManager::vehicle_control_mode_poll()
 
 			// only follow setpoints received in this Offboard session, not what an earlier mode left behind
 			if (!was_offboard && _control_mode.flag_control_offboard_enabled) {
+				_position_setpoint_previous_valid = false;
 				_position_setpoint_current_valid = false;
+				_position_setpoint_next_valid = false;
 			}
 		}
 	}
@@ -2208,6 +2210,8 @@ FixedWingModeManager::Run()
 			if (_trajectory_setpoint_sub.update(&trajectory_setpoint)) {
 				bool valid_setpoint = false;
 				_pos_sp_triplet = {}; // clear any existing
+				_position_setpoint_previous_valid = false;
+				_position_setpoint_next_valid = false;
 				_pos_sp_triplet.timestamp = trajectory_setpoint.timestamp;
 				_pos_sp_triplet.current.timestamp = trajectory_setpoint.timestamp;
 				_pos_sp_triplet.current.cruising_speed = NAN; // ignored

@@ -82,6 +82,17 @@ enum class StickMapping : int32_t {
 ManualSticks mapSticks(const manual_control_setpoint_s &manual_control_setpoint, int32_t stick_map);
 
 /**
+ * Assigns the stick axes of a mode 2 transmitter to forward, lateral and yaw motion.
+ * @param roll Right horizontal stick [-1, 1]
+ * @param pitch Right vertical stick [-1, 1]
+ * @param yaw Left horizontal stick [-1, 1]
+ * @param throttle Left vertical stick [-1, 1]
+ * @param stick_map Selected mapping (RO_STICK_MAP), unknown values use StickMapping::Mode3
+ * @return Stick inputs per motion axis
+ */
+ManualSticks mapStickAxes(float roll, float pitch, float yaw, float throttle, int32_t stick_map);
+
+/**
  * Checks whether the sticks command the rover to drive, used to deny arming with sticks off center.
  * @param manual_control_setpoint Stick inputs
  * @param stick_map Selected mapping (RO_STICK_MAP), unknown values use StickMapping::Mode3

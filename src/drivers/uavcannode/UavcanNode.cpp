@@ -874,46 +874,82 @@ void UavcanNode::Run()
 
 void UavcanNode::PrintInfo()
 {
+	// Copy what libuavcan holds and print it after letting go of the lock: the node sends and receives nothing while
+	// the lock is held, and printing to a 57600 baud console takes a few hundred milliseconds, long enough for
+	// queued frames to pass their transmit deadline.
+	struct IfaceStatus {
+		uint64_t hw_errors;
+		uavcan::CanIfacePerfCounters perf;
+	};
+
 	pthread_mutex_lock(&_node_mutex);
+
+	const int node_id = _node.getNodeID().get();
+	const int hw_major = _node.getHardwareVersion().major;
+	const int hw_minor = _node.getHardwareVersion().minor;
+	const int sw_major = _node.getSoftwareVersion().major;
+	const int sw_minor = _node.getSoftwareVersion().minor;
+	const uint32_t sw_commit = _node.getSoftwareVersion().vcs_commit;
+
+	const unsigned pool_hard_limit = _pool_allocator.getBlockCapacityHardLimit();
+	const unsigned pool_capacity = _pool_allocator.getBlockCapacity();
+	const unsigned pool_reserved = _pool_allocator.getNumReservedBlocks();
+	const unsigned pool_allocated = _pool_allocator.getNumAllocatedBlocks();
+
+	const uint64_t internal_failures = _node.getInternalFailureCount();
+	const uint64_t transfer_errors = _node.getDispatcher().getTransferPerfCounter().getErrorCount();
+	const uint64_t rx_transfers = _node.getDispatcher().getTransferPerfCounter().getRxTransferCount();
+	const uint64_t tx_transfers = _node.getDispatcher().getTransferPerfCounter().getTxTransferCount();
+
+	const uint64_t monotonic_time = _node.getMonotonicTime().toUSec();
+	const uint64_t utc_time = _node.getUtcTime().toUSec();
+
+#if defined(UAVCAN_KINETIS_NUTTX) || defined(UAVCAN_STM32_NUTTX) || defined(UAVCAN_STM32H7_NUTTX)
+	const uavcan_hrt_clock::SyncStatus sync = UAVCAN_DRIVER::clock::getSyncStatus();
+#endif
+
+	IfaceStatus ifaces[uavcan::MaxCanIfaces] {};
+	const unsigned num_ifaces = math::min(static_cast<unsigned>(_node.getDispatcher().getCanIOManager().getNumIfaces()),
+					      static_cast<unsigned>(uavcan::MaxCanIfaces));
+
+	for (unsigned i = 0; i < num_ifaces; i++) {
+		ifaces[i].hw_errors = _node.getDispatcher().getCanIOManager().getCanDriver().getIface(i)->getErrorCount();
+		ifaces[i].perf = _node.getDispatcher().getCanIOManager().getIfacePerfCounters(i);
+	}
+
+	pthread_mutex_unlock(&_node_mutex);
 
 	// Firmware version
 	printf("Hardware and software status:\n");
-	printf("\tNode ID: %d\n", int(_node.getNodeID().get()));
-	printf("\tHardware version: %d.%d\n",
-	       int(_node.getHardwareVersion().major),
-	       int(_node.getHardwareVersion().minor));
-	printf("\tSoftware version: %d.%d.%08x\n",
-	       int(_node.getSoftwareVersion().major),
-	       int(_node.getSoftwareVersion().minor),
-	       int(_node.getSoftwareVersion().vcs_commit));
+	printf("\tNode ID: %d\n", node_id);
+	printf("\tHardware version: %d.%d\n", hw_major, hw_minor);
+	printf("\tSoftware version: %d.%d.%08x\n", sw_major, sw_minor, (unsigned)sw_commit);
 
 	printf("\n");
 
 	// Memory status
 	printf("Pool allocator status:\n");
-	printf("\tCapacity hard/soft: %u/%u blocks\n",
-	       _pool_allocator.getBlockCapacityHardLimit(), _pool_allocator.getBlockCapacity());
-	printf("\tReserved:  %u blocks\n", _pool_allocator.getNumReservedBlocks());
-	printf("\tAllocated: %u blocks\n", _pool_allocator.getNumAllocatedBlocks());
+	printf("\tCapacity hard/soft: %u/%u blocks\n", pool_hard_limit, pool_capacity);
+	printf("\tReserved:  %u blocks\n", pool_reserved);
+	printf("\tAllocated: %u blocks\n", pool_allocated);
 
 	printf("\n");
 
 	// UAVCAN node perfcounters
 	printf("UAVCAN node status:\n");
-	printf("\tInternal failures: %llu\n", _node.getInternalFailureCount());
-	printf("\tTransfer errors:   %llu\n", _node.getDispatcher().getTransferPerfCounter().getErrorCount());
-	printf("\tRX transfers:      %llu\n", _node.getDispatcher().getTransferPerfCounter().getRxTransferCount());
-	printf("\tTX transfers:      %llu\n", _node.getDispatcher().getTransferPerfCounter().getTxTransferCount());
+	printf("\tInternal failures: %llu\n", internal_failures);
+	printf("\tTransfer errors:   %llu\n", transfer_errors);
+	printf("\tRX transfers:      %llu\n", rx_transfers);
+	printf("\tTX transfers:      %llu\n", tx_transfers);
 
 	printf("\n");
 
 	// UAVCAN Time
 	printf("UAVCAN Time:\n");
-	printf("\tMonotonic time: %llu\n", _node.getMonotonicTime().toUSec());
-	printf("\tUtc time:       %llu\n", _node.getUtcTime().toUSec());
+	printf("\tMonotonic time: %llu\n", monotonic_time);
+	printf("\tUtc time:       %llu\n", utc_time);
 
 #if defined(UAVCAN_KINETIS_NUTTX) || defined(UAVCAN_STM32_NUTTX) || defined(UAVCAN_STM32H7_NUTTX)
-	const uavcan_hrt_clock::SyncStatus sync = UAVCAN_DRIVER::clock::getSyncStatus();
 	printf("\tSync:           %lu adjustments, last %ld us, rate %ld ppb\n", (unsigned long)sync.adjustments,
 	       (long)sync.last_adjustment_usec, (long)sync.rate_ppb);
 #endif
@@ -921,18 +957,16 @@ void UavcanNode::PrintInfo()
 	printf("\n");
 
 	// CAN driver status
-	for (unsigned i = 0; i < _node.getDispatcher().getCanIOManager().getCanDriver().getNumIfaces(); i++) {
-		printf("CAN%u status:\n", unsigned(i + 1));
-
-		auto iface = _node.getDispatcher().getCanIOManager().getCanDriver().getIface(i);
-		printf("\tHW errors: %llu\n", iface->getErrorCount());
-
-		auto iface_perf_cnt = _node.getDispatcher().getCanIOManager().getIfacePerfCounters(i);
-		printf("\tIO errors: %llu\n", iface_perf_cnt.errors);
-		printf("\tRX frames: %llu\n", iface_perf_cnt.frames_rx);
-		printf("\tTX frames: %llu\n", iface_perf_cnt.frames_tx);
+	for (unsigned i = 0; i < num_ifaces; i++) {
+		printf("CAN%u status:\n", i + 1);
+		printf("\tHW errors: %llu\n", ifaces[i].hw_errors);
+		printf("\tIO errors: %llu\n", ifaces[i].perf.errors);
+		printf("\tRX frames: %llu\n", ifaces[i].perf.frames_rx);
+		printf("\tTX frames: %llu\n", ifaces[i].perf.frames_tx);
 	}
 
+	// The publishers and subscribers print their topics and their own counters, nothing libuavcan holds, and the
+	// lists don't change after init.
 	printf("\n");
 	printf("Publishers:\n");
 
@@ -951,8 +985,6 @@ void UavcanNode::PrintInfo()
 
 	perf_print_counter(_cycle_perf);
 	perf_print_counter(_interval_perf);
-
-	pthread_mutex_unlock(&_node_mutex);
 }
 
 void UavcanNode::shrink()

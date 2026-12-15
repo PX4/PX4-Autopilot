@@ -102,7 +102,8 @@ Sih::~Sih()
 		delete _px4_gyro[i];
 	}
 
-	_terrain = Terrain{}; // free the DEM
+	delete _terrain; // free the DEM
+	_terrain = nullptr;
 }
 
 void Sih::run()
@@ -435,14 +436,14 @@ void Sih::parameters_updated()
 	if (!_lpos_ref.isInitialized()
 	    || (fabsf(static_cast<float>(_lpos_ref.getProjectionReferenceLat()) - _param_sih_loc_lat0.get()) > FLT_EPSILON)
 	    || (fabsf(static_cast<float>(_lpos_ref.getProjectionReferenceLon()) - _param_sih_loc_lon0.get()) > FLT_EPSILON)
-	    || (fabsf(_terrain.defaultAltitude() - _param_sih_loc_h0.get()) > FLT_EPSILON)) {
+	    || (fabsf(_terrain->defaultAltitude() - _param_sih_loc_h0.get()) > FLT_EPSILON)) {
 		const double lat0 = static_cast<double>(_param_sih_loc_lat0.get());
 		const double lon0 = static_cast<double>(_param_sih_loc_lon0.get());
 		_lpos_ref.initReference(lat0, lon0);
 
 		// start on the ground: flat at SIH_LOC_H0, or on the terrain model
-		_terrain.setDefaultAltitude(_param_sih_loc_h0.get());
-		_lpos_ref_alt = _terrain.vehicleGroundAltitude(lat0, lon0);
+		_terrain->setDefaultAltitude(_param_sih_loc_h0.get());
+		_lpos_ref_alt = _terrain->vehicleGroundAltitude(lat0, lon0);
 		_ground_alt = _lpos_ref_alt;
 
 		// Reset earth position, velocity and attitude
@@ -453,6 +454,7 @@ void Sih::parameters_updated()
 
 		const Dcmf R_E2N = _lla.computeRotEcefToNed();
 		_R_N2E = R_E2N.transpose();
+		_v_N = Vector3f(_param_sih_plat_vn.get(), 0.f, 0.f); // start on the platform
 		_v_E = _R_N2E * _v_N;
 		_q = Quatf(Eulerf(0.f, 0.f, _param_sih_loc_yaw0.get()));
 		_q_E = Quatf(_R_N2E) * _q;
@@ -827,39 +829,27 @@ void Sih::equations_of_motion(const float dt)
 	const float force_down = Vector3f(_R_N2E.transpose() * sum_of_forces_E)(2);
 	Vector3f ground_force_E;
 
-	if (_lla.altitude() < _ground_alt && force_down > 0.f) {
+	const bool ground_contact = (_lla.altitude() < _ground_alt) && (force_down > 0.f);
+
+	if (ground_contact) {
 		if (_vehicle == VehicleType::Quadcopter
 		    || _vehicle == VehicleType::Hexacopter
 		    || _vehicle == VehicleType::TailsitterVTOL
 		    || _vehicle == VehicleType::StandardVTOL) {
-			ground_force_E = -sum_of_forces_E;
-
-			if (!_grounded) {
-				// if we just hit the floor
-				// compute the force that will stop the vehicle in one time step
-				ground_force_E += -_v_E / dt * _MASS;
-			}
-
-			_grounded = true;
+			// cancel all forces and match the velocity of the ground, which moves north with SIH_PLAT_VN
+			const Vector3f platform_velocity_N(_param_sih_plat_vn.get(), 0.f, 0.f);
+			ground_force_E = -sum_of_forces_E + (_R_N2E * platform_velocity_N - _v_E) / dt * _MASS;
 
 		} else if (_vehicle == VehicleType::FixedWing
 			   || _vehicle == VehicleType::RoverAckermann
 			   || _vehicle == VehicleType::RoverDifferential) {
 			Vector3f down_u = _R_N2E.col(2);
-			ground_force_E = -down_u * sum_of_forces_E * down_u;
-
-			if (!_grounded) {
-				// if we just hit the floor
-				// compute the force that will stop the vehicle in one time step
-				ground_force_E += down_u * (-_v_N(2) / dt) * _MASS;
-			}
-
-			_grounded = true;
+			// cancel the vertical forces and stop the vertical motion within one time step
+			ground_force_E = -down_u * sum_of_forces_E * down_u + down_u * (-_v_N(2) / dt) * _MASS;
 		}
-
-	} else {
-		_grounded = false;
 	}
+
+	_grounded = ground_contact;
 
 	sum_of_forces_E += ground_force_E;
 	const Vector3f acceleration_E = sum_of_forces_E / _MASS;
@@ -889,7 +879,7 @@ void Sih::equations_of_motion(const float dt)
 	ecefToNed();
 
 	// ground below the new position, for the next contact check and the sensors
-	_ground_alt = _terrain.vehicleGroundAltitude(_lla.latitude_deg(), _lla.longitude_deg());
+	_ground_alt = _terrain->vehicleGroundAltitude(_lla.latitude_deg(), _lla.longitude_deg());
 
 	// the ground force only stops the vertical motion, keep the vehicle from sinking into rising terrain
 	static constexpr float MAX_PENETRATION = 0.05f; // [m]
@@ -1025,7 +1015,7 @@ void Sih::orient_step(const hrt_abstime &now, const float dt)
 
 float Sih::ground_distance(float max_distance) const
 {
-	return _terrain.rayDistance(_lla.latitude_deg(), _lla.longitude_deg(), _lla.altitude(), _q.dcm_z(), max_distance);
+	return _terrain->rayDistance(_lla.latitude_deg(), _lla.longitude_deg(), _lla.altitude(), _q.dcm_z(), max_distance);
 }
 
 void Sih::ecefToNed()
@@ -1395,7 +1385,7 @@ int Sih::print_status()
 		PX4_INFO("Rover Differential");
 	}
 
-	_terrain.printStatus();
+	_terrain->printStatus();
 
 	PX4_INFO("ground altitude: %.2f m", (double)_ground_alt);
 	PX4_INFO("vehicle landed: %d", _grounded);
@@ -1441,8 +1431,6 @@ int Sih::run_trampoline(int argc, char *argv[])
 #if defined(__PX4_POSIX)
 bool Sih::load_terrain(int argc, char *argv[])
 {
-	_terrain = Terrain{};
-
 	int myoptind = 1;
 	int ch;
 	const char *myoptarg = nullptr;
@@ -1477,15 +1465,25 @@ bool Sih::load_terrain(int argc, char *argv[])
 		return false;
 	}
 
-	return _terrain.load(terrain_path);
+	return _terrain->load(terrain_path);
 }
 #endif // __PX4_POSIX
 
 int Sih::task_spawn(int argc, char *argv[])
 {
+	delete _terrain;
+	_terrain = new Terrain{};
+
+	if (_terrain == nullptr) {
+		PX4_ERR("terrain alloc failed");
+		return -ENOMEM;
+	}
+
 #if defined(__PX4_POSIX)
 
 	if (!load_terrain(argc, argv)) {
+		delete _terrain;
+		_terrain = nullptr;
 		return -1;
 	}
 
