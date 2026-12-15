@@ -216,7 +216,7 @@ private:
 
 		} else {
 			// reset the analysers every 60 seconds if nothing should be transmitted
-			if ((t - _last_reset_time) > 60_s) {
+			if (t > _last_reset_time + 60_s) {
 				reset_analysers(t);
 				PX4_DEBUG("Resetting HIGH_LATENCY2 analysers");
 			}

@@ -6,15 +6,19 @@ Usage: run-clang-tidy-pr.py <base-ref>
   base-ref: e.g. origin/main
 
 Computes the set of translation units (TUs) affected by the PR diff,
-then invokes Tools/run-clang-tidy.py on that subset only.
+then invokes Tools/run-clang-tidy.py on that subset only, and checks the
+changed files for comparisons on unsigned timestamp differences.
 Exits 0 silently when no C++ files were changed.
 """
 
 import argparse
 import json
 import os
+import re
+import shutil
 import subprocess
 import sys
+from concurrent.futures import ThreadPoolExecutor
 
 EXTENSIONS_CPP = {'.cpp', '.c'}
 EXTENSIONS_HDR = {'.hpp', '.h'}
@@ -28,6 +32,13 @@ EXCLUDE_EXTRA = '|'.join([
     r'src/modules/commander/failsafe/emscripten',
     r'failsafe_test\.dir',
 ])
+# `now - ts < timeout` on 64-bit timestamps wraps if ts is newer than now and
+# reads a fresh sample as very old; `now < ts + timeout` cannot wrap
+TIMESTAMP_DIFF_MATCHER = (
+    'binaryOperator(hasAnyOperatorName("<", ">", "<=", ">="), hasEitherOperand(ignoringParenImpCasts('
+    'binaryOperator(hasOperatorName("-"), hasType(isUnsignedInteger()), hasEitherOperand('
+    'expr(hasType(hasDeclaration(typedefNameDecl(hasAnyName("hrt_abstime", "uint64_t"))))))))))'
+)
 
 
 def repo_root():
@@ -104,6 +115,39 @@ def find_tus(changed, db, root):
     return sorted(result)
 
 
+def check_timestamp_comparisons(changed, tus, build_dir, root):
+    """Print timestamp difference comparisons in the changed files and clang-query failures, return their count."""
+    clang_query = shutil.which('clang-query-18') or 'clang-query'
+    cmd = [clang_query, '-p', build_dir, '-c', 'set output diag', '-c', f'match {TIMESTAMP_DIFF_MATCHER}']
+    # clang-query keeps every parsed TU in memory (~20 MB each), small chunks bound the peak
+    chunk_size = 8
+    chunks = [tus[i:i + chunk_size] for i in range(0, len(tus), chunk_size)]
+
+    with ThreadPoolExecutor(os.cpu_count()) as pool:
+        results = list(pool.map(lambda chunk: subprocess.run(cmd + chunk, capture_output=True, text=True), chunks))
+
+    # clang-query exits 0 on parse errors
+    failed = [r for r in results if r.returncode != 0 or 'error:' in r.stderr]
+
+    for r in failed:
+        print(r.stderr or f'error: clang-query exited with {r.returncode}', file=sys.stderr)
+
+    changed_abs = {os.path.join(root, f) for f in changed}
+    found = set()
+
+    for line in ''.join(r.stdout for r in results).splitlines():
+        m = re.match(r'(.+?):(\d+):(\d+): note: "root" binds here', line)
+
+        if m and os.path.normpath(m.group(1)) in changed_abs:
+            found.add((os.path.relpath(os.path.normpath(m.group(1)), root), int(m.group(2)), int(m.group(3))))
+
+    for path, line, col in sorted(found):
+        print(f'{path}:{line}:{col}: error: unsigned timestamp difference in comparison wraps if the subtracted '
+              'timestamp is newer, write it as `now < ts + timeout`')
+
+    return len(found) + len(failed)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__,
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -133,14 +177,20 @@ def main():
 
     print(f'Running clang-tidy on {len(tus)} translation unit(s)')
 
+    exclude = build_exclude(root)
     result = subprocess.run(
         [sys.executable, run_tidy,
          '-header-filter=.*\\.hpp',
          '-j0',
-         f'-exclude={build_exclude(root)}',
+         f'-exclude={exclude}',
          '-p', build_dir] + tus
     )
-    sys.exit(result.returncode)
+
+    print('Checking timestamp comparisons')
+    timestamp_findings = check_timestamp_comparisons(
+        changed, [tu for tu in tus if not re.search(exclude, tu)], build_dir, root)
+
+    sys.exit(result.returncode or (1 if timestamp_findings else 0))
 
 
 if __name__ == '__main__':

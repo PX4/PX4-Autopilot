@@ -327,7 +327,7 @@ ReplayEkf2::findTimestampAndPublish(uint64_t timestamp, uint16_t msg_id, std::if
 	bool topic_published = false;
 
 	while (sub.next_timestamp <= timestamp && sub.orb_meta) {
-		if (timestamp - sub.next_timestamp >= ekf2_relative_timestamp::kResolutionUs) {
+		if (timestamp >= sub.next_timestamp + ekf2_relative_timestamp::kResolutionUs) {
 			// Not the exact sample, publish but notify error
 			PX4_DEBUG("No timestamp match found for topic %s (%" PRIu64 ", %" PRIu64 ")\n", sub.orb_meta->o_name,
 				  sub.next_timestamp,

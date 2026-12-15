@@ -158,7 +158,7 @@ static inline bool hasTimedOutAt(const hrt_abstime now, const hrt_abstime ts, co
 		return true;
 	}
 
-	return (now - ts) >= timeout_us;
+	return now >= ts + timeout_us;
 }
 
 static inline bool hasTimedOut(const hrt_abstime ts, const hrt_abstime timeout_us)
@@ -171,7 +171,7 @@ static inline bool hasTimedOut(const hrt_abstime ts, const hrt_abstime timeout_u
 static inline bool alignFutureSampleTime(hrt_abstime &ts, const hrt_abstime now)
 {
 	if (ts > now) {
-		if ((ts - now) >= kOosmMinTimeUs) {
+		if (ts >= now + kOosmMinTimeUs) {
 			return false;
 		}
 
@@ -186,7 +186,7 @@ inline bool shouldEmitWarning(hrt_abstime &last_warn)
 {
 	const hrt_abstime now = nowUs();
 
-	if ((last_warn == 0) || (now < last_warn) || ((now - last_warn) > kWarnThrottleIntervalUs)) {
+	if ((last_warn == 0) || (now < last_warn) || (now > last_warn + kWarnThrottleIntervalUs)) {
 		last_warn = now;
 		return true;
 	}

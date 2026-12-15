@@ -195,7 +195,7 @@ static bool wait_for_vehicle_command_reply(const uint32_t cmd,
 {
 	hrt_abstime start = hrt_absolute_time();
 
-	while (hrt_absolute_time() - start < 100_ms) {
+	while (hrt_absolute_time() < start + 100_ms) {
 		if (vehicle_command_ack_sub.update()) {
 			if (vehicle_command_ack_sub.get().command == cmd) {
 				return vehicle_command_ack_sub.get().result == vehicle_command_ack_s::VEHICLE_CMD_RESULT_ACCEPTED;

@@ -266,7 +266,7 @@ public:
 		const bool is_using_mag = (_control_status.flags.mag_3D || _control_status.flags.mag_hdg);
 		const bool is_mag_alignment_in_flight_complete = is_using_mag
 				&& _control_status.flags.mag_aligned_in_flight
-				&& ((_time_delayed_us - _flt_mag_align_start_time) > (uint64_t)1e6);
+				&& (_time_delayed_us > _flt_mag_align_start_time + (uint64_t)1e6);
 		return _control_status.flags.yaw_align
 		       && (is_mag_alignment_in_flight_complete || !is_using_mag);
 #else

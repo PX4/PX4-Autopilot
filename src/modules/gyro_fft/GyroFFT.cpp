@@ -645,7 +645,7 @@ void GyroFFT::UpdateOutput(const hrt_abstime &timestamp_sample, int axis, float 
 
 	// clear any stale entries
 	for (int peak_out = 0; peak_out < MAX_NUM_PEAKS; peak_out++) {
-		if (timestamp_sample - _last_update[axis][peak_out] > 100_ms) {
+		if (timestamp_sample > _last_update[axis][peak_out] + 100_ms) {
 			peak_frequencies_publish[axis][peak_out] = NAN;
 			peak_snr_publish[axis][peak_out] = NAN;
 

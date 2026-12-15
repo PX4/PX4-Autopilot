@@ -175,7 +175,7 @@ void SendProtocol::update(const hrt_abstime &now)
 		PX4_WARN("Dropped %i events (seq=%i)", num_drops, _latest_sequence);
 	}
 
-	if (now - _last_current_sequence_sent > current_sequence_interval) {
+	if (now > _last_current_sequence_sent + current_sequence_interval) {
 		send_current_sequence(now);
 	}
 }
