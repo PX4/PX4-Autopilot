@@ -75,7 +75,7 @@ msp_name_t construct_display_message(const vehicle_status_s &vehicle_status,
 	static uint64_t last_warning_stamp {0};
 
 	// update arming state, flight mode, and warnings, if current
-	if (vehicle_status.timestamp + 1_s < now) {
+	if (now > vehicle_status.timestamp + 1_s) {
 		display.set(MessageDisplayType::ARMING, "???");
 		display.set(MessageDisplayType::FLIGHT_MODE, "???");
 
@@ -104,7 +104,7 @@ msp_name_t construct_display_message(const vehicle_status_s &vehicle_status,
 	}
 
 	// update heading, if relatively recent
-	if (vehicle_attitude.timestamp + 1_s < now) {
+	if (now > vehicle_attitude.timestamp + 1_s) {
 		display.set(MessageDisplayType::HEADING, "N?");
 
 	} else {
