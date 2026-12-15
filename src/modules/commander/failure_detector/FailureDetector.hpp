@@ -99,6 +99,7 @@ public:
 
 private:
 	void updateAttitudeStatus(const vehicle_status_s &vehicle_status);
+	bool checkVtolSkippedBackTransition(hrt_abstime now);
 	void updateRateTrackingStatus();
 	void updateAltitudeStatus();
 	void updateExternalAtsStatus();
@@ -107,37 +108,36 @@ private:
 	failure_detector_status_u _failure_detector_status{};
 
 	systemlib::Hysteresis _tilt_failure_hysteresis{false};
-	bool checkVtolSkippedBackTransition(hrt_abstime now);
 	uint8_t _vtol_state_prev{vtol_vehicle_status_s::VEHICLE_VTOL_STATE_UNDEFINED};
 	hrt_abstime _vtol_skipped_back_transition_timestamp{0}; // last switch to multicopter without back-transition, e.g. quad-chute
-	systemlib::Hysteresis _alt_loss_hysteresis{false};
+
 	systemlib::Hysteresis _rate_failure_hysteresis{false};
-
 	float _rate_tracking_error{0.f}; // [rad/s] roll and pitch rate error of the rate tracking check
-	systemlib::Hysteresis _ext_ats_failure_hysteresis{false};
 
+	systemlib::Hysteresis _alt_loss_hysteresis{false};
 	float _alt_loss_ref_z{NAN}; // ratcheting NED-z reference for altitude loss detection
 	uint8_t _alt_loss_z_reset_counter{0}; // tracks EKF z resets to avoid false altitude loss triggers
 	hrt_abstime _alt_loss_timestamp_prev{0}; // used to integrate the commanded vertical velocity
 	static constexpr hrt_abstime kAltLossSetpointTimeout{500_ms}; // commanded descent is ignored when older
 	static constexpr float kAltLossDescentRateMargin{2.f}; // [m/s] tolerated descent faster than commanded
 
+	systemlib::Hysteresis _ext_ats_failure_hysteresis{false};
+
 	static constexpr hrt_abstime _imbalanced_prop_lpf_time_constant{5_s};
 	AlphaFilter<float> _imbalanced_prop_lpf{};
 	uint32_t _selected_accel_device_id{0};
 	hrt_abstime _imu_status_timestamp_prev{0};
 
-
 	uORB::Subscription _vehicle_attitude_sub{ORB_ID(vehicle_attitude)};
 	uORB::Subscription _vehicle_attitude_setpoint_sub{ORB_ID(vehicle_attitude_setpoint)};
+	uORB::Subscription _vtol_vehicle_status_sub{ORB_ID(vtol_vehicle_status)};
+	uORB::Subscription _vehicle_angular_velocity_sub{ORB_ID(vehicle_angular_velocity)};
+	uORB::Subscription _vehicle_rates_setpoint_sub{ORB_ID(vehicle_rates_setpoint)};
 	uORB::Subscription _vehicle_local_position_sub{ORB_ID(vehicle_local_position)};
 	uORB::Subscription _vehicle_local_position_setpoint_sub{ORB_ID(vehicle_local_position_setpoint)};
-	uORB::Subscription _vehicle_rates_setpoint_sub{ORB_ID(vehicle_rates_setpoint)};
-	uORB::Subscription _vehicle_angular_velocity_sub{ORB_ID(vehicle_angular_velocity)};
 	uORB::Subscription _pwm_input_sub{ORB_ID(pwm_input)};
 	uORB::Subscription _sensor_selection_sub{ORB_ID(sensor_selection)};
 	uORB::Subscription _vehicle_imu_status_sub{ORB_ID(vehicle_imu_status)};
-	uORB::Subscription _vtol_vehicle_status_sub{ORB_ID(vtol_vehicle_status)};
 
 	uORB::Publication<failure_detector_status_s> _failure_detector_status_pub{ORB_ID(failure_detector_status)};
 
@@ -147,12 +147,12 @@ private:
 	DEFINE_PARAMETERS(
 		(ParamFloat<px4::params::FD_TILT_ERROR>) _param_fd_tilt_error,
 		(ParamFloat<px4::params::FD_TILT_ERROR_T>) _param_fd_tilt_error_t,
-		(ParamBool<px4::params::FD_EXT_ATS_EN>) _param_fd_ext_ats_en,
-		(ParamInt<px4::params::FD_EXT_ATS_TRIG>) _param_fd_ext_ats_trig,
-		(ParamInt<px4::params::FD_IMB_PROP_THR>) _param_fd_imb_prop_thr,
+		(ParamFloat<px4::params::FD_RATE_ERR>) _param_fd_rate_err,
+		(ParamFloat<px4::params::FD_RATE_ERR_T>) _param_fd_rate_err_t,
 		(ParamFloat<px4::params::FD_ALT_LOSS>) _param_fd_alt_loss,
 		(ParamFloat<px4::params::FD_ALT_LOSS_T>) _param_fd_alt_loss_t,
-		(ParamFloat<px4::params::FD_RATE_ERR>) _param_fd_rate_err,
-		(ParamFloat<px4::params::FD_RATE_ERR_T>) _param_fd_rate_err_t
+		(ParamBool<px4::params::FD_EXT_ATS_EN>) _param_fd_ext_ats_en,
+		(ParamInt<px4::params::FD_EXT_ATS_TRIG>) _param_fd_ext_ats_trig,
+		(ParamInt<px4::params::FD_IMB_PROP_THR>) _param_fd_imb_prop_thr
 	)
 };

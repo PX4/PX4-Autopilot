@@ -183,6 +183,29 @@ bool FailureDetector::checkVtolSkippedBackTransition(hrt_abstime now)
 	return (_vtol_skipped_back_transition_timestamp != 0) && (now < _vtol_skipped_back_transition_timestamp + 5_s);
 }
 
+void FailureDetector::updateRateTrackingStatus()
+{
+	vehicle_angular_velocity_s angular_velocity;
+
+	if (_vehicle_angular_velocity_sub.update(&angular_velocity)) {
+		const hrt_abstime now = hrt_absolute_time();
+		vehicle_rates_setpoint_s rates_setpoint{};
+		_vehicle_rates_setpoint_sub.copy(&rates_setpoint);
+
+		// roll and pitch only: yaw has the least control authority and is given up first, e.g. after a motor failure
+		_rate_tracking_error = matrix::Vector2f(rates_setpoint.roll - angular_velocity.xyz[0],
+							rates_setpoint.pitch - angular_velocity.xyz[1]).norm();
+		const bool setpoint_fresh = now < rates_setpoint.timestamp + 100_ms;
+		const bool rate_failure = setpoint_fresh && PX4_ISFINITE(_rate_tracking_error)
+					  && (_rate_tracking_error > math::radians(_param_fd_rate_err.get()));
+
+		_rate_failure_hysteresis.set_hysteresis_time_from(false, (hrt_abstime)(1_s * _param_fd_rate_err_t.get()));
+		_rate_failure_hysteresis.set_state_and_update(rate_failure, now);
+	}
+
+	_failure_detector_status.flags.rate = _rate_failure_hysteresis.get_state();
+}
+
 void FailureDetector::updateAltitudeStatus()
 {
 	vehicle_local_position_s lpos{};
@@ -251,29 +274,6 @@ void FailureDetector::updateAltitudeStatus()
 	}
 
 	_failure_detector_status.flags.alt = _alt_loss_hysteresis.get_state();
-}
-
-void FailureDetector::updateRateTrackingStatus()
-{
-	vehicle_angular_velocity_s angular_velocity;
-
-	if (_vehicle_angular_velocity_sub.update(&angular_velocity)) {
-		const hrt_abstime now = hrt_absolute_time();
-		vehicle_rates_setpoint_s rates_setpoint{};
-		_vehicle_rates_setpoint_sub.copy(&rates_setpoint);
-
-		// roll and pitch only: yaw has the least control authority and is given up first, e.g. after a motor failure
-		_rate_tracking_error = matrix::Vector2f(rates_setpoint.roll - angular_velocity.xyz[0],
-							rates_setpoint.pitch - angular_velocity.xyz[1]).norm();
-		const bool setpoint_fresh = now < rates_setpoint.timestamp + 100_ms;
-		const bool rate_failure = setpoint_fresh && PX4_ISFINITE(_rate_tracking_error)
-					  && (_rate_tracking_error > math::radians(_param_fd_rate_err.get()));
-
-		_rate_failure_hysteresis.set_hysteresis_time_from(false, (hrt_abstime)(1_s * _param_fd_rate_err_t.get()));
-		_rate_failure_hysteresis.set_state_and_update(rate_failure, now);
-	}
-
-	_failure_detector_status.flags.rate = _rate_failure_hysteresis.get_state();
 }
 
 void FailureDetector::updateExternalAtsStatus()
