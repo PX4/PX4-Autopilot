@@ -41,5 +41,5 @@ If none are enabled then the topics are not published.
 
 ::: info
 LPE is not included in the default firmware of many boards, including FMU-v2, FMU-v5 and FMU-v6X.
-To use it on such a board, add `CONFIG_MODULES_LOCAL_POSITION_ESTIMATOR=y` to the board's `default.px4board` file, or enable it in [boardconfig](../hardware/porting_guide_config.md#px4-menuconfig-setup), and then [build and upload the firmware](../dev_setup/building_px4.md).
+LPE takes its attitude from the Q estimator, so to use it on such a board add both `CONFIG_MODULES_LOCAL_POSITION_ESTIMATOR=y` and `CONFIG_MODULES_ATTITUDE_ESTIMATOR_Q=y` to the board's `default.px4board` file, or enable them in [boardconfig](../hardware/porting_guide_config.md#px4-menuconfig-setup), and then [build and upload the firmware](../dev_setup/building_px4.md).
 :::
