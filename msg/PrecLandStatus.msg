@@ -1,7 +1,7 @@
 # Precision-landing runtime status: a single state captures both whether precision landing is active and which phase it is in.
 #
-# Published by: navigator (precland.cpp).
-# Subscribed by: vision_target_estimator, flight_mode_manager (FlightTaskAuto).
+# Published by: navigator.
+# Subscribed by: vision_target_estimator, flight_mode_manager.
 #
 # STOPPED is published when the precision-landing task is not active (just inactivated, or never started).
 # The phase values (START..FALLBACK) are only published while the task is running and not yet finished.

@@ -1,9 +1,9 @@
 # Precision takeoff status.
 #
-# Published by: navigator (prec_takeoff.cpp).
-# Subscribed by: vision_target_estimator, flight_mode_manager (FlightTaskAuto).
+# Published by: navigator.
+# Subscribed by: vision_target_estimator, flight_mode_manager.
 #
-# ONGOING while a vertical takeoff setpoint is active and MIS_TKO_PREC is set. DONE is published when the
+# ONGOING while a precision vertical takeoff setpoint is active. DONE is published when the
 # takeoff altitude is reached, then STOPPED once the takeoff is no longer active. Published every Navigator cycle.
 
 uint64 timestamp # [us] Time since system start
