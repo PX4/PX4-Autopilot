@@ -33,6 +33,7 @@
 ############################################################################
 
 import json
+import os
 import sys
 import urllib.request
 
@@ -82,13 +83,17 @@ header = """/*******************************************************************
 #include "geo_mag_declination.h"
 """
 
+# See fetch_noaa_table.py for the NOAA key and CMake update commands.
+key = sys.argv[1] if len(sys.argv) > 1 else os.getenv("NOAA_API_KEY")
+if not key:
+    sys.exit("Set NOAA_API_KEY or pass the NOAA key as the first argument.")
+
 print(header)
 
 print('')
 
 # Declination
 params = urllib.parse.urlencode({'lat1': 0, 'lat2': 0, 'lon1': 0, 'lon2': 0, 'latStepSize': 1, 'lonStepSize': 1, 'magneticComponent': 'd', 'resultFormat': 'json'})
-key=sys.argv[1] # NOAA key (https://www.ngdc.noaa.gov/geomag/CalcSurvey.shtml)
 f = urllib.request.urlopen("https://www.ngdc.noaa.gov/geomag-web/calculators/calculateIgrfgrid?key=%s&%s" % (key, params))
 data = json.loads(f.read())
 
