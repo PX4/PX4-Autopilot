@@ -638,7 +638,7 @@ int ZENOH::setupTimesync()
 		if (generate_rmw_zenoh_topic_liveliness_keyexpr(&self_id, entity.topic, TimesyncStatus_hash, type, keyexpr,
 				entity.entity_str) <= 0
 		    || z_view_keyexpr_from_str(&ke, keyexpr) < 0
-		    || z_liveliness_declare_token(z_loan(_s), &token, z_loan(ke), NULL) < 0) {
+		    || z_liveliness_declare_token(z_loan(_s), &token, z_loan(ke), nullptr) < 0) {
 			PX4_ERR("Unable to create liveliness token for %s", entity.topic);
 		}
 	}
