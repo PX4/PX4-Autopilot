@@ -36,6 +36,7 @@
 
 #include "FlightTaskAuto.hpp"
 #include <mathlib/mathlib.h>
+#include <lib/position_setpoint/PositionSetpointAltitude.hpp>
 #include <float.h>
 
 using namespace matrix;
@@ -376,8 +377,9 @@ bool FlightTaskAuto::_evaluatePositionSetpointTriplet()
 {
 	const position_setpoint_triplet_s &position_setpoint_triplet = _position_setpoint_triplet_sub.get();
 
-	// Check if triplet is valid. There must be at least a valid altitude.
-	if (!position_setpoint_triplet.current.valid || !PX4_ISFINITE(position_setpoint_triplet.current.alt)) {
+	// Check if triplet is valid. There must be at least a valid AMSL altitude: terrain-relative setpoints are only
+	// supported by fixed-wing.
+	if (!position_setpoint_triplet.current.valid || !setpoint_altitude_is_amsl(position_setpoint_triplet.current)) {
 		// Best we can do is to just set all waypoints to current state
 		_triplet_previous = _triplet_current = _triplet_next = _position;
 		_type = WaypointType::loiter;
@@ -599,7 +601,7 @@ void FlightTaskAuto::_set_heading_from_mode()
 
 bool FlightTaskAuto::_isFinite(const position_setpoint_s &sp)
 {
-	return (PX4_ISFINITE(sp.lat) && PX4_ISFINITE(sp.lon) && PX4_ISFINITE(sp.alt));
+	return (PX4_ISFINITE(sp.lat) && PX4_ISFINITE(sp.lon) && setpoint_altitude_is_amsl(sp));
 }
 
 bool FlightTaskAuto::_evaluateGlobalReference()

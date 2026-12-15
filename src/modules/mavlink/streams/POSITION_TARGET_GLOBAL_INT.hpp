@@ -81,14 +81,22 @@ private:
 				msg.lat_int = pos_sp_triplet.current.lat * 1e7;
 				msg.lon_int = pos_sp_triplet.current.lon * 1e7;
 
-				// a terrain-relative setpoint is reported as such, its alt is only an AMSL estimate
-				if (PX4_ISFINITE(pos_sp_triplet.current.alt_agl)) {
+				switch (pos_sp_triplet.current.alt_ref) {
+				case position_setpoint_s::ALT_REF_TERRAIN:
 					msg.coordinate_frame = MAV_FRAME_GLOBAL_TERRAIN_ALT;
-					msg.alt = pos_sp_triplet.current.alt_agl;
+					msg.alt = pos_sp_triplet.current.alt;
+					break;
 
-				} else {
+				case position_setpoint_s::ALT_REF_AMSL:
 					msg.coordinate_frame = MAV_FRAME_GLOBAL;
 					msg.alt = pos_sp_triplet.current.alt;
+					break;
+
+				default:
+					// no valid altitude
+					msg.coordinate_frame = MAV_FRAME_GLOBAL;
+					msg.alt = NAN;
+					break;
 				}
 
 				vehicle_local_position_setpoint_s lpos_sp;

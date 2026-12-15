@@ -35,6 +35,7 @@
 #define UTM_GLOBAL_POSITION_HPP
 
 #include <uORB/topics/position_setpoint_triplet.h>
+#include <lib/position_setpoint/PositionSetpointAltitude.hpp>
 #include <uORB/topics/vehicle_local_position.h>
 #include <uORB/topics/vehicle_global_position.h>
 #include <uORB/topics/vehicle_status.h>
@@ -152,7 +153,9 @@ private:
 			position_setpoint_triplet_s position_setpoint_triplet;
 
 			if (vehicle_in_auto_mode && _position_setpoint_triplet_sub.copy(&position_setpoint_triplet)) {
-				if (position_setpoint_triplet.current.valid) {
+				// the altitude of a terrain-relative setpoint at the waypoint is unknown
+				if (position_setpoint_triplet.current.valid
+				    && setpoint_altitude_is_amsl(position_setpoint_triplet.current)) {
 					msg.next_lat = position_setpoint_triplet.current.lat * 1e7;
 					msg.next_lon = position_setpoint_triplet.current.lon * 1e7;
 					// HACK We assume that the offset between AMSL and WGS84 is constant between the current

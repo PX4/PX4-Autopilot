@@ -50,6 +50,7 @@
 
 #include <px4_platform_common/defines.h>
 #include <px4_platform_common/log.h>
+#include <lib/position_setpoint/PositionSetpointAltitude.hpp>
 
 #include "../../navigator/navigation.h"
 #include "../Position/VTEPosition.h"
@@ -177,7 +178,7 @@ bool PrecLandTask::cacheMissionSetpoint(const navigator_mission_item_s &mission_
 	_cached_mission_setpoint.type = position_setpoint_s::SETPOINT_TYPE_LAND;
 	_cached_mission_setpoint.lat = static_cast<double>(mission_item.latitude);
 	_cached_mission_setpoint.lon = static_cast<double>(mission_item.longitude);
-	_cached_mission_setpoint.alt = altitude_amsl;
+	set_setpoint_altitude_amsl(_cached_mission_setpoint, altitude_amsl);
 	return true;
 }
 

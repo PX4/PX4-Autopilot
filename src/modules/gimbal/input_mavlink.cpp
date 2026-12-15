@@ -161,7 +161,7 @@ void InputMavlinkROI::_read_control_data_from_position_setpoint_sub(ControlData 
 	control_data.timestamp_last_update = position_setpoint_triplet.timestamp;
 	control_data.type_data.lonlat.lon = position_setpoint_triplet.current.lon;
 	control_data.type_data.lonlat.lat = position_setpoint_triplet.current.lat;
-	control_data.type_data.lonlat.altitude = position_setpoint_triplet.current.alt;
+	control_data_set_altitude(control_data, position_setpoint_triplet.current);
 }
 
 void InputMavlinkROI::print_status() const
@@ -709,7 +709,7 @@ InputMavlinkGimbalV2::UpdateResult InputMavlinkGimbalV2::_process_position_setpo
 		control_data.timestamp_last_update = position_setpoint_triplet.timestamp;
 		control_data.type_data.lonlat.lon = position_setpoint_triplet.current.lon;
 		control_data.type_data.lonlat.lat = position_setpoint_triplet.current.lat;
-		control_data.type_data.lonlat.altitude = position_setpoint_triplet.current.alt;
+		control_data_set_altitude(control_data, position_setpoint_triplet.current);
 		return UpdateResult::UpdatedActive;
 
 	} else {
@@ -1041,7 +1041,7 @@ void InputMavlinkGimbalV2::_read_control_data_from_position_setpoint_sub(Control
 	control_data.timestamp_last_update = position_setpoint_triplet.timestamp;
 	control_data.type_data.lonlat.lon = position_setpoint_triplet.current.lon;
 	control_data.type_data.lonlat.lat = position_setpoint_triplet.current.lat;
-	control_data.type_data.lonlat.altitude = position_setpoint_triplet.current.alt;
+	control_data_set_altitude(control_data, position_setpoint_triplet.current);
 }
 
 } /* namespace gimbal */

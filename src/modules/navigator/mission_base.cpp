@@ -807,7 +807,7 @@ bool MissionBase::position_setpoint_equal(const position_setpoint_s *p1, const p
 		(fabs(p1->lat - p2->lat) < DBL_EPSILON) &&
 		(fabs(p1->lon - p2->lon) < DBL_EPSILON) &&
 		(fabsf(p1->alt - p2->alt) < FLT_EPSILON) &&
-		((fabsf(p1->alt_agl - p2->alt_agl) < FLT_EPSILON) || (!PX4_ISFINITE(p1->alt_agl) && !PX4_ISFINITE(p2->alt_agl))) &&
+		(p1->alt_ref == p2->alt_ref) &&
 		((fabsf(p1->yaw - p2->yaw) < FLT_EPSILON) || (!PX4_ISFINITE(p1->yaw) && !PX4_ISFINITE(p2->yaw))) &&
 		(fabsf(p1->loiter_radius - p2->loiter_radius) < FLT_EPSILON) &&
 		(p1->loiter_direction_counter_clockwise == p2->loiter_direction_counter_clockwise) &&
@@ -1724,15 +1724,13 @@ void MissionBase::updateMissionAltAfterHomeChanged()
 			const float new_alt = get_absolute_altitude_for_item(_mission_item);
 			const float altitude_diff = new_alt - pos_sp_triplet->current.alt;
 
-			if (pos_sp_triplet->previous.valid && PX4_ISFINITE(pos_sp_triplet->previous.alt)
-			    && !PX4_ISFINITE(pos_sp_triplet->previous.alt_agl)) {
+			if (pos_sp_triplet->previous.valid && setpoint_altitude_is_amsl(pos_sp_triplet->previous)) {
 				pos_sp_triplet->previous.alt += altitude_diff;
 			}
 
 			pos_sp_triplet->current.alt += altitude_diff;
 
-			if (pos_sp_triplet->next.valid && PX4_ISFINITE(pos_sp_triplet->next.alt)
-			    && !PX4_ISFINITE(pos_sp_triplet->next.alt_agl)) {
+			if (pos_sp_triplet->next.valid && setpoint_altitude_is_amsl(pos_sp_triplet->next)) {
 				pos_sp_triplet->next.alt += altitude_diff;
 			}
 

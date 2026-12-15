@@ -47,6 +47,7 @@
 #include <math.h>
 
 #include <drivers/drv_hrt.h>
+#include <lib/position_setpoint/PositionSetpointAltitude.hpp>
 #include <systemlib/mavlink_log.h>
 #include <uORB/Publication.hpp>
 #include <uORB/topics/mission.h>
@@ -54,17 +55,6 @@
 #include <uORB/topics/vehicle_command.h>
 #include <uORB/topics/vehicle_global_position.h>
 #include <uORB/topics/vtol_vehicle_status.h>
-
-/**
- * Set the AMSL altitude of a setpoint, which is then not terrain-relative anymore
- *
- * Use it instead of setting alt directly: a finite alt_agl has precedence over alt.
- */
-inline void set_setpoint_altitude_amsl(position_setpoint_s &setpoint, float altitude_amsl)
-{
-	setpoint.alt = altitude_amsl;
-	setpoint.alt_agl = NAN;
-}
 
 // cosine of maximal course error to exit loiter if exit course is enforced (fixed-wing only)
 static constexpr float kCosineExitCourseThreshold = 0.99619f; // cos(5°)
@@ -255,8 +245,8 @@ protected:
 	/**
 	 * [m AMSL] Altitude of a setpoint, for items that need an AMSL altitude
 	 *
-	 * For a terrain-relative setpoint, alt is a stale estimate: use the terrain below the vehicle now plus alt_agl,
-	 * or the vehicle altitude without a terrain estimate.
+	 * For a terrain-relative setpoint: the terrain below the vehicle now plus its altitude, or the vehicle altitude
+	 * without a terrain estimate. NAN if the setpoint has no valid altitude.
 	 */
 	float get_setpoint_altitude_amsl(const position_setpoint_s &setpoint) const;
 
