@@ -663,7 +663,7 @@ void FwLateralLongitudinalControl::updateWind(hrt_abstime now) {
 
 	} else {
 		// invalidate wind estimate usage (and correspondingly NPFG, if enabled) after subscription timeout
-		_wind_valid = _wind_valid && now < _time_wind_last_received + WIND_EST_TIMEOUT;
+		_wind_valid = _wind_valid && (now < _time_wind_last_received + WIND_EST_TIMEOUT);
 	}
 
 	if (!_wind_valid) {

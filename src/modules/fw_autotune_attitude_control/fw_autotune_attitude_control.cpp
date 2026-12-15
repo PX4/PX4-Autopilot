@@ -523,8 +523,8 @@ void FwAutotuneAttitudeControl::updateStateMachine(hrt_abstime now)
 			_state = state::complete;
 			_state_start_time = now;
 
-		} else if (now < _state_start_time + 4_s
-			   && now > _state_start_time + 1_s
+		} else if ((now < _state_start_time + 4_s)
+			   && (now > _state_start_time + 1_s)
 			   && _control_power.longerThan(0.1f)) {
 			_state = state::fail;
 			revertParamGains();

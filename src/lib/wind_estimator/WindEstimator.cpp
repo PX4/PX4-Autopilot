@@ -84,7 +84,7 @@ WindEstimator::update(uint64_t time_now)
 	_wind_estimator_reset = false;
 
 	// run covariance prediction at 1Hz
-	if (time_now < _time_last_update + 1_s || _time_last_update == 0) {
+	if ((time_now < _time_last_update + 1_s) || _time_last_update == 0) {
 		if (_time_last_update == 0) {
 			_time_last_update = time_now;
 		}

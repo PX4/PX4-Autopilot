@@ -225,7 +225,7 @@ AirspeedValidator::check_airspeed_innovation(uint64_t time_now, float estimator_
 	}
 
 	// reset states if check is disabled, we are not flying or wind estimator was just initialized/reset
-	if (!_innovation_check_enabled || !_in_fixed_wing_flight || time_now < _time_wind_estimator_initialized + 5_s) {
+	if (!_innovation_check_enabled || !_in_fixed_wing_flight || (time_now < _time_wind_estimator_initialized + 5_s)) {
 		_innovations_check_failed = false;
 		_aspd_innov_integ_state = 0.f;
 
@@ -371,7 +371,7 @@ AirspeedValidator::update_airspeed_valid_status(const uint64_t timestamp)
 			_airspeed_valid = false;
 		}
 
-	} else if (_checks_clear_delay > 0.f && timestamp > _time_checks_failed + static_cast<hrt_abstime>(_checks_clear_delay * 1_s)) {
+	} else if (_checks_clear_delay > 0.f && (timestamp > _time_checks_failed + static_cast<hrt_abstime>(_checks_clear_delay * 1_s))) {
 		// re-enabling is only possible if the clear delay is positive
 		_airspeed_valid = true;
 	}

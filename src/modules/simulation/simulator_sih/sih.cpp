@@ -352,13 +352,13 @@ void Sih::sensor_step()
 	if ((_vehicle == VehicleType::FixedWing
 	     || _vehicle == VehicleType::TailsitterVTOL
 	     || _vehicle == VehicleType::StandardVTOL)
-	    && now >= _airspeed_time + 50_ms) {
+	    && (now >= _airspeed_time + 50_ms)) {
 		_airspeed_time = now;
 		send_airspeed(now);
 	}
 
 	// distance sensor published at 50 Hz
-	if (_param_sih_distsnsr_en.get() && now >= _dist_snsr_time + 20_ms) {
+	if (_param_sih_distsnsr_en.get() && (now >= _dist_snsr_time + 20_ms)) {
 		_dist_snsr_time = now;
 		send_dist_snsr(now);
 	}

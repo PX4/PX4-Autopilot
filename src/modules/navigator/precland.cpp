@@ -402,7 +402,7 @@ PrecLand::run_state_search()
 	}
 
 	// stay at that height for a second to allow the vehicle to settle
-	if (_target_acquired_time && hrt_absolute_time() > _target_acquired_time + 1000000) {
+	if (_target_acquired_time && (hrt_absolute_time() > _target_acquired_time + 1000000)) {
 		// try to switch to horizontal approach
 		if (switch_to_state_horizontal_approach()) {
 			return;
