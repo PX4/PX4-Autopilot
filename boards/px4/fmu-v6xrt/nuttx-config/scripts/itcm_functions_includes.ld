@@ -137,6 +137,7 @@
 *(.text._ZN10FlightTaskC1Ev)
 *(.text.px4_usleep)
 *(.text.nanosleep)
+*(.text._ZN14FlightTaskAutoC1Ev)
 *(.text.sem_getvalue)
 *(.text._ZN23MavlinkStreamHighresIMU4sendEv)
 *(.text.imxrt_gpio_write)
