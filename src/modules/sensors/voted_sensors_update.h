@@ -136,6 +136,11 @@ private:
 	void updatePriority(SensorData &sensor, uint8_t index, int32_t priority_configured, bool armed);
 
 	/**
+	 * Apply the configured priorities of one IMU, found by the device ids it publishes
+	 */
+	void updateImuPriorities(uint8_t index, uint32_t accel_device_id, uint32_t gyro_device_id, bool armed);
+
+	/**
 	 * Take an IMU out of the vote without a failover
 	 */
 	void disableImu(uint8_t index);

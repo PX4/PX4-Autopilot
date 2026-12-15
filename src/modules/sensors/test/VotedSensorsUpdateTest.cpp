@@ -202,6 +202,16 @@ public:
 		_vehicle_imu_pubs[imu].publish(sample);
 	}
 
+	// what an IMU looks like at boot, when VehicleIMU has advertised it but not published yet. uORB keeps
+	// the last sample from an earlier test, so it is overwritten with an empty one, and the empty one is
+	// taken off the voter's subscription so that the voter never polls it.
+	static void resetToUnpublished(ImuSubscriptionOwner &owner, int imu)
+	{
+		_vehicle_imu_pubs[imu].publish(vehicle_imu_s{});
+		vehicle_imu_s sample;
+		owner.subs[imu].update(&sample);
+	}
+
 	// run the voter at the rate the sensors module polls it, feeding it the given samples
 	template<typename Feed>
 	static sensor_combined_s pollFor(VotedSensorsUpdate &voter, hrt_abstime duration, Feed feed)
@@ -602,6 +612,45 @@ TEST_F(VotedSensorsUpdateTest, AnImuDisabledAtBootIsNeverSelected)
 	EXPECT_EQ(selection.gyro_device_id, kGyroIds[3]);
 	EXPECT_EQ(Peer::accelFailoverCount(voter), 1u) << "a sensor that stopped is a real failure";
 	EXPECT_NE(drainLogs(), "") << "a real failure is reported";
+}
+
+TEST_F(VotedSensorsUpdateTest, ThePreferredImuIsSelectedFromBoot)
+{
+	setPriority(0, 25, 25);
+	setPriority(1, 50, 50);
+	setPriority(3, 100, 100);
+
+	ImuSubscriptionOwner owner;
+
+	for (int imu : {0, 1, 3}) {
+		resetToUnpublished(owner, imu);
+	}
+
+	// the sensors module reads the parameters before any VehicleIMU publishes, and nothing reads
+	// them again unless a parameter changes
+	VotedSensorsUpdate voter(false, owner.subs);
+	Peer::setTimeout(voter, kVoterTimeoutUs);
+	voter.parametersUpdate();
+
+	pollFor(voter, 300_ms, [&]() {
+		publishImu(0, 9.8f);
+		publishImu(1, 9.8f);
+		publishImu(3, 9.8f);
+	});
+
+	EXPECT_EQ(Peer::accelPriority(voter, 0), 25);
+	EXPECT_EQ(Peer::accelPriority(voter, 1), 50);
+	EXPECT_EQ(Peer::accelPriority(voter, 3), 100);
+	EXPECT_EQ(Peer::gyroPriority(voter, 0), 25);
+	EXPECT_EQ(Peer::gyroPriority(voter, 1), 50);
+	EXPECT_EQ(Peer::gyroPriority(voter, 3), 100);
+
+	sensor_selection_s selection{};
+	ASSERT_TRUE(readSelection(selection));
+	EXPECT_EQ(selection.accel_device_id, kAccelIds[3]);
+	EXPECT_EQ(selection.gyro_device_id, kGyroIds[3]);
+	EXPECT_EQ(Peer::accelFailoverCount(voter), 0u);
+	EXPECT_EQ(Peer::gyroFailoverCount(voter), 0u);
 }
 
 TEST_F(VotedSensorsUpdateTest, DisablingAnImuWhileArmedHandsOverWithoutAFailover)

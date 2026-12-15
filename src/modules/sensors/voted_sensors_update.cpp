@@ -89,27 +89,32 @@ void VotedSensorsUpdate::parametersUpdate(bool armed)
 
 		if (imu.advertised() && (imu.get().timestamp != 0)
 		    && (imu.get().accel_device_id != 0) && (imu.get().gyro_device_id != 0)) {
-
-			// find corresponding configured accel priority
-			int8_t accel_cal_index = calibration::FindCurrentCalibrationIndex("ACC", imu.get().accel_device_id);
-
-			if (accel_cal_index >= 0) {
-				// found matching CAL_ACCx_PRIO
-				updatePriority(_accel, uorb_index, calibration::GetCalibrationParamInt32("ACC", "PRIO", accel_cal_index), armed);
-			}
-
-			// find corresponding configured gyro priority
-			int8_t gyro_cal_index = calibration::FindCurrentCalibrationIndex("GYRO", imu.get().gyro_device_id);
-
-			if (gyro_cal_index >= 0) {
-				// found matching CAL_GYROx_PRIO
-				updatePriority(_gyro, uorb_index, calibration::GetCalibrationParamInt32("GYRO", "PRIO", gyro_cal_index), armed);
-			}
+			updateImuPriorities(uorb_index, imu.get().accel_device_id, imu.get().gyro_device_id, armed);
 		}
 
 		if (!imuEnabled(uorb_index)) {
 			disableImu(uorb_index);
 		}
+	}
+}
+
+void VotedSensorsUpdate::updateImuPriorities(uint8_t index, uint32_t accel_device_id, uint32_t gyro_device_id,
+		bool armed)
+{
+	// find corresponding configured accel priority
+	const int8_t accel_cal_index = calibration::FindCurrentCalibrationIndex("ACC", accel_device_id);
+
+	if (accel_cal_index >= 0) {
+		// found matching CAL_ACCx_PRIO
+		updatePriority(_accel, index, calibration::GetCalibrationParamInt32("ACC", "PRIO", accel_cal_index), armed);
+	}
+
+	// find corresponding configured gyro priority
+	const int8_t gyro_cal_index = calibration::FindCurrentCalibrationIndex("GYRO", gyro_device_id);
+
+	if (gyro_cal_index >= 0) {
+		// found matching CAL_GYROx_PRIO
+		updatePriority(_gyro, index, calibration::GetCalibrationParamInt32("GYRO", "PRIO", gyro_cal_index), armed);
 	}
 }
 
@@ -173,6 +178,14 @@ void VotedSensorsUpdate::imuPoll(struct sensor_combined_s &raw)
 		vehicle_imu_s imu_report;
 
 		if (_vehicle_imu_sub[uorb_index].update(&imu_report) && imuEnabled(uorb_index)) {
+
+			// The priorities are found by the device ids in an IMU's samples, and at boot parametersUpdate()
+			// usually runs before VehicleIMU has published any, so they are read with the first sample of each
+			// device. That is a first read rather than a change, so it isn't held back while armed.
+			if ((imu_report.accel_device_id != _accel_device_id[uorb_index])
+			    || (imu_report.gyro_device_id != _gyro_device_id[uorb_index])) {
+				updateImuPriorities(uorb_index, imu_report.accel_device_id, imu_report.gyro_device_id, false);
+			}
 
 			// update the accel & gyro error counts from the corresponding vehicle_imu_status
 			vehicle_imu_status_s imu_status;
