@@ -104,7 +104,7 @@ public:
 		vehicle_control_mode_s control_mode{};
 		control_mode.flag_control_attitude_enabled = attitude_control;
 
-		_fd.update(_status, control_mode, vehicle_land_detected_s{});
+		_fd.update(_status, control_mode, vehicle_land_detected_s{}, _timestamp);
 		return _fd.getStatus().flags.tilt;
 	}
 
@@ -118,12 +118,11 @@ public:
 
 	void advance(hrt_abstime dt) { _timestamp += dt; }
 
-	// Publish the VTOL state and run the detector to see it. The quad-chute pause is evaluated against the system
-	// time, not the simulated attitude time. Its expiry is covered by the rate tracking test, which runs in real time.
+	// Publish the VTOL state and run the detector to see it
 	void setVtolState(uint8_t vtol_state)
 	{
 		vtol_vehicle_status_s vtol_vehicle_status{};
-		vtol_vehicle_status.timestamp = hrt_absolute_time();
+		vtol_vehicle_status.timestamp = _timestamp;
 		vtol_vehicle_status.vehicle_vtol_state = vtol_state;
 		_vtol_vehicle_status_pub.publish(vtol_vehicle_status);
 		update(Quatf());
@@ -296,13 +295,15 @@ TEST_F(FailureDetectorTiltTest, PausedAfterSkippedBackTransition)
 	setVtolState(vtol_vehicle_status_s::VEHICLE_VTOL_STATE_FW);
 
 	// Quad-chute: recovering from fixed-wing flight in multicopter mode
-	setVtolState(vtol_vehicle_status_s::VEHICLE_VTOL_STATE_MC);
-	EXPECT_FALSE(updateAfterTriggerTime(tilt(90.f)));
-}
+	setVtolState(vtol_vehicle_status_s::VEHICLE_VTOL_STATE_MC); // t = 0
+	EXPECT_FALSE(update(tilt(90.f)));        // t = 10ms
+	advance(4980_ms);
+	EXPECT_FALSE(update(tilt(90.f)));        // t = 5000ms, pause over, trigger time starts
+	advance(80_ms);
+	EXPECT_FALSE(update(tilt(90.f)));        // t = 5090ms
+	EXPECT_TRUE(update(tilt(90.f)));         // t = 5100ms
 
-TEST_F(FailureDetectorTiltTest, PausedAfterAbortedFrontTransition)
-{
-	_status.is_vtol = true;
+	// Aborted front transition
 	setVtolState(vtol_vehicle_status_s::VEHICLE_VTOL_STATE_TRANSITION_TO_FW);
 	resetDetector();
 	setVtolState(vtol_vehicle_status_s::VEHICLE_VTOL_STATE_MC);

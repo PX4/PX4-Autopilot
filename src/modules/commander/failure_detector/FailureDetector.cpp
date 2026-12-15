@@ -49,14 +49,13 @@ FailureDetector::FailureDetector(ModuleParams *parent) :
 }
 
 bool FailureDetector::update(const vehicle_status_s &vehicle_status, const vehicle_control_mode_s &vehicle_control_mode,
-			     const vehicle_land_detected_s &vehicle_land_detected)
+			     const vehicle_land_detected_s &vehicle_land_detected, const hrt_abstime now)
 {
 	if (_failure_injection_config.update()) {
 		_injected_motor_masks = failure_injection::process_motor(_failure_injection_config);
 	}
 
 	failure_detector_status_u status_prev = _failure_detector_status;
-	const hrt_abstime now = hrt_absolute_time();
 
 	// VTOL recovering from fixed-wing flight after switching to multicopter without back-transition, e.g. quad-chute
 	const bool vtol_skipped_back_transition = checkVtolSkippedBackTransition(now);
@@ -77,7 +76,7 @@ bool FailureDetector::update(const vehicle_status_s &vehicle_status, const vehic
 	// e.g. stick input, and not in a VTOL transition, where blended actuation at changing airspeed tracks worse.
 	if (_param_fd_rate_err.get() > FLT_EPSILON && vehicle_control_mode.flag_control_rates_enabled
 	    && !vehicle_land_detected.landed && !vehicle_status.in_transition_mode && !vtol_skipped_back_transition) {
-		updateRateTrackingStatus(vehicle_status);
+		updateRateTrackingStatus(vehicle_status, now);
 
 	} else {
 		_rate_failure_hysteresis.set_state_and_update(false, now);
@@ -88,7 +87,7 @@ bool FailureDetector::update(const vehicle_status_s &vehicle_status, const vehic
 	// Altitude against the vertical position or velocity setpoint
 	if (_param_fd_alt_loss.get() > FLT_EPSILON && vehicle_control_mode.flag_control_climb_rate_enabled
 	    && vehicle_status.vehicle_type == vehicle_status_s::VEHICLE_TYPE_ROTARY_WING) {
-		updateAltitudeStatus();
+		updateAltitudeStatus(now);
 
 	} else {
 		_alt_loss_ref_z = NAN;
@@ -98,7 +97,7 @@ bool FailureDetector::update(const vehicle_status_s &vehicle_status, const vehic
 
 	// External automatic trigger system: independent of any setpoint, so in all modes
 	if (_param_fd_ext_ats_en.get()) {
-		updateExternalAtsStatus();
+		updateExternalAtsStatus(now);
 
 	} else {
 		_ext_ats_failure_hysteresis.set_state_and_update(false, now);
@@ -186,12 +185,11 @@ void FailureDetector::updateAttitudeStatus(const vehicle_status_s &vehicle_statu
 
 // True for 5 s after a VTOL switched to multicopter without back-transition, i.e. a quad-chute or an aborted
 // front transition, while it recovers from fixed-wing flight with a large tilt error
-void FailureDetector::updateRateTrackingStatus(const vehicle_status_s &vehicle_status)
+void FailureDetector::updateRateTrackingStatus(const vehicle_status_s &vehicle_status, const hrt_abstime now)
 {
 	vehicle_angular_velocity_s angular_velocity;
 
 	if (_vehicle_angular_velocity_sub.update(&angular_velocity)) {
-		const hrt_abstime now = hrt_absolute_time();
 		vehicle_rates_setpoint_s rates_setpoint{};
 		_vehicle_rates_setpoint_sub.copy(&rates_setpoint);
 
@@ -218,7 +216,7 @@ void FailureDetector::updateRateTrackingStatus(const vehicle_status_s &vehicle_s
 	_failure_detector_status.flags.rate = _rate_failure_hysteresis.get_state();
 }
 
-void FailureDetector::updateAltitudeStatus()
+void FailureDetector::updateAltitudeStatus(const hrt_abstime now)
 {
 	vehicle_local_position_s lpos{};
 	vehicle_local_position_setpoint_s lpos_sp{};
@@ -233,8 +231,6 @@ void FailureDetector::updateAltitudeStatus()
 
 		_alt_loss_z_reset_counter = lpos.z_reset_counter;
 	}
-
-	const hrt_abstime now = hrt_absolute_time();
 
 	const float dt = (_alt_loss_timestamp_prev > 0 && lpos.timestamp > _alt_loss_timestamp_prev)
 			 ? math::min((lpos.timestamp - _alt_loss_timestamp_prev) * 1e-6f, 1.f) : 0.f;
@@ -288,7 +284,7 @@ void FailureDetector::updateAltitudeStatus()
 	_failure_detector_status.flags.alt = _alt_loss_hysteresis.get_state();
 }
 
-void FailureDetector::updateExternalAtsStatus()
+void FailureDetector::updateExternalAtsStatus(const hrt_abstime now)
 {
 	pwm_input_s pwm_input;
 
@@ -299,7 +295,7 @@ void FailureDetector::updateExternalAtsStatus()
 
 		// Update hysteresis
 		_ext_ats_failure_hysteresis.set_hysteresis_time_from(false, 100_ms); // 5 consecutive pulses at 50hz
-		_ext_ats_failure_hysteresis.set_state_and_update(ats_trigger_status, hrt_absolute_time());
+		_ext_ats_failure_hysteresis.set_state_and_update(ats_trigger_status, now);
 
 		_failure_detector_status.flags.ext = _ext_ats_failure_hysteresis.get_state();
 	}

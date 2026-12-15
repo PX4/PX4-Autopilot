@@ -92,7 +92,7 @@ public:
 	~FailureDetector() = default;
 
 	bool update(const vehicle_status_s &vehicle_status, const vehicle_control_mode_s &vehicle_control_mode,
-		    const vehicle_land_detected_s &vehicle_land_detected);
+		    const vehicle_land_detected_s &vehicle_land_detected, const hrt_abstime now);
 	const failure_detector_status_u &getStatus() const { return _failure_detector_status; }
 
 	void publishStatus(bool esc_arm_status, uint16_t motor_failure_mask);
@@ -100,9 +100,9 @@ public:
 private:
 	bool checkVtolSkippedBackTransition(hrt_abstime now);
 	void updateAttitudeStatus(const vehicle_status_s &vehicle_status);
-	void updateRateTrackingStatus(const vehicle_status_s &vehicle_status);
-	void updateAltitudeStatus();
-	void updateExternalAtsStatus();
+	void updateRateTrackingStatus(const vehicle_status_s &vehicle_status, const hrt_abstime now);
+	void updateAltitudeStatus(const hrt_abstime now);
+	void updateExternalAtsStatus(const hrt_abstime now);
 	void updateImbalancedPropStatus();
 
 	failure_detector_status_u _failure_detector_status{};

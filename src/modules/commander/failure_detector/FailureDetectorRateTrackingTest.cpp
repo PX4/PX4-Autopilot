@@ -36,7 +36,6 @@
 #include "FailureDetector.hpp"
 
 #include <memory>
-#include <unistd.h>
 
 #include <uORB/Publication.hpp>
 #include <uORB/Subscription.hpp>
@@ -71,14 +70,16 @@ public:
 		_fd = std::make_unique<FailureDetector>(nullptr);
 	}
 
-	// Publish setpoint and measured rates [rad/s], run the detector, return the rate flag.
+	// Advance the time by 10 ms, publish setpoint and measured rates [rad/s], run the detector, return the rate flag.
 	bool update(const Vector3f &rates_sp, const Vector3f &rates,
 		    uint8_t vehicle_type = vehicle_status_s::VEHICLE_TYPE_ROTARY_WING,
 		    bool publish_rates = true, bool publish_setpoint = true)
 	{
+		_timestamp += 10_ms;
+
 		if (publish_setpoint) {
 			vehicle_rates_setpoint_s sp{};
-			sp.timestamp = hrt_absolute_time();
+			sp.timestamp = _timestamp;
 			sp.roll = rates_sp(0);
 			sp.pitch = rates_sp(1);
 			sp.yaw = rates_sp(2);
@@ -87,7 +88,7 @@ public:
 
 		if (publish_rates) {
 			vehicle_angular_velocity_s angular_velocity{};
-			angular_velocity.timestamp = hrt_absolute_time();
+			angular_velocity.timestamp = _timestamp;
 			rates.copyTo(angular_velocity.xyz);
 			_angular_velocity_pub.publish(angular_velocity);
 		}
@@ -104,25 +105,24 @@ public:
 		control_mode.flag_control_attitude_enabled = _attitude_enabled;
 		control_mode.flag_control_rates_enabled = _rates_enabled;
 
-		_fd->update(status, control_mode, land_detected);
+		_fd->update(status, control_mode, land_detected, _timestamp);
 
 		_ever_triggered |= _fd->getStatus().flags.rate;
 
 		return _fd->getStatus().flags.rate;
 	}
 
-	// Run update() every 10 ms for the given duration, return the last flag state.
+	// Run update() for the given duration, return the last flag state.
 	bool updateFor(hrt_abstime duration, const Vector3f &rates_sp, const Vector3f &rates,
 		       uint8_t vehicle_type = vehicle_status_s::VEHICLE_TYPE_ROTARY_WING,
 		       bool publish_rates = true, bool publish_setpoint = true)
 	{
-		const hrt_abstime start = hrt_absolute_time();
+		const hrt_abstime start = _timestamp;
 		bool flag = false;
 
 		do {
 			flag = update(rates_sp, rates, vehicle_type, publish_rates, publish_setpoint);
-			usleep(10000);
-		} while (hrt_elapsed_time(&start) < duration);
+		} while (_timestamp < start + duration);
 
 		return flag;
 	}
@@ -131,7 +131,7 @@ public:
 	void setVtolState(uint8_t vtol_state)
 	{
 		vtol_vehicle_status_s vtol_vehicle_status{};
-		vtol_vehicle_status.timestamp = hrt_absolute_time();
+		vtol_vehicle_status.timestamp = _timestamp + 10_ms; // the time of the following update
 		vtol_vehicle_status.vehicle_vtol_state = vtol_state;
 		_vtol_vehicle_status_pub.publish(vtol_vehicle_status);
 		update({}, {});
@@ -154,6 +154,9 @@ public:
 	bool _ever_triggered{false}; // the flag was set after any update
 
 private:
+	// Simulated time, kept increasing across tests so messages published by an earlier test are never newer
+	static hrt_abstime _timestamp;
+
 	std::unique_ptr<FailureDetector> _fd;
 
 	uORB::Publication<vehicle_rates_setpoint_s> _rates_sp_pub{ORB_ID(vehicle_rates_setpoint)};
@@ -161,6 +164,8 @@ private:
 	uORB::Publication<vtol_vehicle_status_s> _vtol_vehicle_status_pub{ORB_ID(vtol_vehicle_status)};
 	uORB::Subscription _status_sub{ORB_ID(failure_detector_status)};
 };
+
+hrt_abstime FailureDetectorRateTrackingTest::_timestamp{10_s};
 
 TEST_F(FailureDetectorRateTrackingTest, NoTriggerWhenDisabled)
 {

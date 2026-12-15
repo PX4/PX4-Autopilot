@@ -95,7 +95,7 @@ public:
 		control_mode.flag_control_altitude_enabled = _altitude_control;
 		control_mode.flag_control_climb_rate_enabled = _climb_rate_control;
 
-		_fd.update(status, control_mode, vehicle_land_detected_s{});
+		_fd.update(status, control_mode, vehicle_land_detected_s{}, _timestamp);
 
 		return _fd.getStatus().flags.alt;
 	}
