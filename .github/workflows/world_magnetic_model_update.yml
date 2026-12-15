@@ -2,7 +2,8 @@ name: World Magnetic Model Update
 
 # Regenerates the WMM lookup tables and their tests from the NOAA calculator
 # and opens a pull request with the result. Needs the NOAA_API_KEY secret
-# (https://www.ngdc.noaa.gov/geomag/CalcSurvey.shtml).
+# (https://www.ngdc.noaa.gov/geomag/CalcSurvey.shtml), specifically the key
+# of the magnetic field component grid calculator.
 on:
   schedule:
     # NOAA releases each five-year model in the December before its epoch,
