@@ -175,7 +175,17 @@ void OutputBase::_handle_position_update(const ControlData &control_data, bool f
 
 	const double &lat = control_data.type_data.lonlat.lat;
 	const double &lon = control_data.type_data.lonlat.lon;
-	const float &alt = control_data.type_data.lonlat.altitude;
+	float alt = control_data.type_data.lonlat.altitude;
+
+	if (control_data.type_data.lonlat.altitude_above_terrain && PX4_ISFINITE(alt)) {
+		// the terrain at the target is unknown, use the one below the vehicle
+		alt = vehicle_global_position.terrain_alt_valid ? vehicle_global_position.terrain_alt + alt : NAN;
+	}
+
+	if (!PX4_ISFINITE(alt)) {
+		// no valid target altitude: look level towards it
+		alt = vehicle_global_position.alt;
+	}
 
 	float roll = PX4_ISFINITE(control_data.type_data.lonlat.roll_offset)
 		     ? control_data.type_data.lonlat.roll_offset

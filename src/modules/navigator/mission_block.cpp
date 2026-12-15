@@ -657,8 +657,14 @@ MissionBlock::mission_item_to_position_setpoint(const mission_item_s &item, posi
 
 	sp->lat = item.lat;
 	sp->lon = item.lon;
-	sp->alt = get_absolute_altitude_for_item(item);
-	sp->alt_agl = mission_item_altitude_is_terrain(item) ? item.altitude : NAN;
+
+	if (mission_item_altitude_is_terrain(item)) {
+		set_setpoint_altitude_terrain(*sp, item.altitude);
+
+	} else {
+		set_setpoint_altitude_amsl(*sp, get_absolute_altitude_for_item(item));
+	}
+
 	sp->yaw = item.yaw;
 	sp->course = NAN; // mission items never command a course, only Course mode sets it
 	sp->loiter_radius = (fabsf(item.loiter_radius) > FLT_EPSILON) ? fabsf(item.loiter_radius) :
@@ -745,9 +751,9 @@ MissionBlock::setLoiterItemFromCurrentPositionSetpoint(struct mission_item_s &it
 	item.lat = reference_setpoint.lat;
 	item.lon = reference_setpoint.lon;
 
-	if (keep_terrain_frame && PX4_ISFINITE(reference_setpoint.alt_agl)) {
+	if (keep_terrain_frame && setpoint_altitude_is_terrain(reference_setpoint)) {
 		// keep following the terrain, the loiter supports terrain-relative altitude
-		item.altitude = reference_setpoint.alt_agl;
+		item.altitude = reference_setpoint.alt;
 		item.frame = navigator_mission_item_s::FRAME_GLOBAL_TERRAIN_ALT;
 
 	} else {
@@ -970,16 +976,19 @@ MissionBlock::get_absolute_altitude_for_item(const mission_item_s &mission_item,
 float
 MissionBlock::get_setpoint_altitude_amsl(const position_setpoint_s &setpoint) const
 {
-	if (!PX4_ISFINITE(setpoint.alt_agl)) {
+	if (setpoint_altitude_is_amsl(setpoint)) {
 		return setpoint.alt;
 	}
 
-	// The alt of a terrain-relative setpoint is an estimate from when it was published, refresh it with the
-	// terrain below the vehicle now. Without a terrain estimate, keep the vehicle altitude rather than jump.
+	if (!setpoint_altitude_is_terrain(setpoint)) {
+		return NAN;
+	}
+
+	// Use the terrain below the vehicle now. Without a terrain estimate, keep the vehicle altitude rather than jump.
 	const vehicle_global_position_s &global_pos = *_navigator->get_global_position();
 
 	if (global_pos.terrain_alt_valid && PX4_ISFINITE(global_pos.terrain_alt)) {
-		return global_pos.terrain_alt + setpoint.alt_agl;
+		return global_pos.terrain_alt + setpoint.alt;
 	}
 
 	return global_pos.alt;
@@ -1177,10 +1186,10 @@ void MissionBlock::updateMaxHaglFailsafe()
 	// height of the target above the terrain: given directly by a terrain-relative setpoint
 	float target_hagl = NAN;
 
-	if (PX4_ISFINITE(current_sp.alt_agl)) {
-		target_hagl = current_sp.alt_agl;
+	if (setpoint_altitude_is_terrain(current_sp)) {
+		target_hagl = current_sp.alt;
 
-	} else if (terrain_alt_valid) {
+	} else if (setpoint_altitude_is_amsl(current_sp) && terrain_alt_valid) {
 		target_hagl = current_sp.alt - terrain_alt;
 	}
 

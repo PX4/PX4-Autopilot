@@ -68,7 +68,8 @@ struct ControlData {
 		struct TypeLonLat {
 			double lon; // longitude in deg
 			double lat; // latitude in deg
-			float altitude; // altitude in m
+			float altitude; // altitude in m AMSL, or above the terrain below the vehicle if altitude_above_terrain
+			bool altitude_above_terrain;
 			float roll_offset; // roll offset in rad
 			float pitch_offset; // pitch offset in rad
 			float yaw_offset;  // yaw offset in rad

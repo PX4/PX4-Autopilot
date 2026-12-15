@@ -34,9 +34,9 @@
 /**
  * @file test_mission_block_terrain.cpp
  *
- * Mission items with a terrain-relative altitude (navigator_mission_item_s::FRAME_GLOBAL_TERRAIN_ALT): their position setpoint carries
- * alt_agl, they are reached by the distance to the ground, and items built from their setpoint do not take over the
- * stale AMSL estimate of the setpoint.
+ * Mission items with a terrain-relative altitude (navigator_mission_item_s::FRAME_GLOBAL_TERRAIN_ALT): their position setpoint has
+ * the terrain reference (ALT_REF_TERRAIN), they are reached by the distance to the ground, and items built from their
+ * setpoint use the terrain below the vehicle now.
  */
 
 #include <gtest/gtest.h>
@@ -124,20 +124,19 @@ protected:
 	}
 };
 
-TEST_F(MissionBlockTerrainTest, SetpointCarriesAglAltitude)
+TEST_F(MissionBlockTerrainTest, SetpointIsTerrainRelative)
 {
 	position_setpoint_s sp{};
 	ASSERT_TRUE(_block.mission_item_to_position_setpoint(_block.item(), &sp));
 
-	EXPECT_FLOAT_EQ(sp.alt_agl, kItemAgl);
-	// alt is the estimate with the terrain below the vehicle
-	EXPECT_FLOAT_EQ(sp.alt, kTerrainAlt + kItemAgl);
+	// the altitude above the terrain, whatever the terrain estimate
+	EXPECT_EQ(sp.alt_ref, position_setpoint_s::ALT_REF_TERRAIN);
+	EXPECT_FLOAT_EQ(sp.alt, kItemAgl);
 
-	// without a terrain estimate, the estimate assumes the terrain at the home altitude
 	setTerrain(false, NAN);
 	ASSERT_TRUE(_block.mission_item_to_position_setpoint(_block.item(), &sp));
-	EXPECT_FLOAT_EQ(sp.alt_agl, kItemAgl);
-	EXPECT_FLOAT_EQ(sp.alt, kHomeAlt + kItemAgl);
+	EXPECT_EQ(sp.alt_ref, position_setpoint_s::ALT_REF_TERRAIN);
+	EXPECT_FLOAT_EQ(sp.alt, kItemAgl);
 }
 
 TEST_F(MissionBlockTerrainTest, TerrainIntFrameCarriesAglAltitude)
@@ -147,18 +146,28 @@ TEST_F(MissionBlockTerrainTest, TerrainIntFrameCarriesAglAltitude)
 
 	position_setpoint_s sp{};
 	ASSERT_TRUE(_block.mission_item_to_position_setpoint(_block.item(), &sp));
-	EXPECT_FLOAT_EQ(sp.alt_agl, kItemAgl);
+	EXPECT_EQ(sp.alt_ref, position_setpoint_s::ALT_REF_TERRAIN);
+	EXPECT_FLOAT_EQ(sp.alt, kItemAgl);
 }
 
-TEST_F(MissionBlockTerrainTest, OtherFramesHaveNoAglAltitude)
+TEST_F(MissionBlockTerrainTest, OtherFramesAreAmsl)
 {
 	position_setpoint_s sp{};
 
-	for (const uint8_t frame : {navigator_mission_item_s::FRAME_GLOBAL, navigator_mission_item_s::FRAME_GLOBAL_RELATIVE_ALT, navigator_mission_item_s::FRAME_GLOBAL_INT, navigator_mission_item_s::FRAME_GLOBAL_RELATIVE_ALT_INT}) {
+	for (const uint8_t frame : {navigator_mission_item_s::FRAME_GLOBAL, navigator_mission_item_s::FRAME_GLOBAL_INT}) {
 		_block.item().frame = frame;
-		sp.alt_agl = 0.f;
+		sp.alt_ref = position_setpoint_s::ALT_REF_TERRAIN;
 		ASSERT_TRUE(_block.mission_item_to_position_setpoint(_block.item(), &sp));
-		EXPECT_FALSE(PX4_ISFINITE(sp.alt_agl));
+		EXPECT_EQ(sp.alt_ref, position_setpoint_s::ALT_REF_AMSL);
+		EXPECT_FLOAT_EQ(sp.alt, kItemAgl);
+	}
+
+	for (const uint8_t frame : {navigator_mission_item_s::FRAME_GLOBAL_RELATIVE_ALT, navigator_mission_item_s::FRAME_GLOBAL_RELATIVE_ALT_INT}) {
+		_block.item().frame = frame;
+		sp.alt_ref = position_setpoint_s::ALT_REF_TERRAIN;
+		ASSERT_TRUE(_block.mission_item_to_position_setpoint(_block.item(), &sp));
+		EXPECT_EQ(sp.alt_ref, position_setpoint_s::ALT_REF_AMSL);
+		EXPECT_FLOAT_EQ(sp.alt, kHomeAlt + kItemAgl);
 	}
 }
 
@@ -197,7 +206,7 @@ TEST_F(MissionBlockTerrainTest, AmslItemFromSetpointUsesCurrentTerrain)
 	position_setpoint_s sp{};
 	ASSERT_TRUE(_block.mission_item_to_position_setpoint(_block.item(), &sp));
 
-	// the vehicle flew on over higher terrain: the setpoint estimate is stale
+	// the vehicle flew on over higher terrain
 	setTerrain(true, 10.f); // terrain now at kVehicleAlt - 10
 
 	mission_item_s loiter{};

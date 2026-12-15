@@ -758,7 +758,7 @@ bool FeasibilityChecker::checkItemsFitToVehicleType(const mission_item_s &missio
 		return false;
 	}
 
-	// only the fixed-wing mode manager follows terrain-relative setpoints (alt_agl)
+	// only the fixed-wing mode manager follows terrain-relative setpoints (ALT_REF_TERRAIN)
 	if (_vehicle_type != VehicleType::FixedWing && mission_item_altitude_is_terrain(mission_item)
 	    && mission_item_contains_position(mission_item)) {
 
