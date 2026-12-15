@@ -373,7 +373,7 @@ MissionBase::on_active()
 bool
 MissionBase::isLanding()
 {
-	// The selected item can be in the landing pattern while the vehicle is still holding outside it.
+	// Holding for a join is not landing, also when the current item is in the landing sequence.
 	if (waitingForRoute() || !hasMissionLandStart() || (_mission.current_seq <= _mission.land_start_index)
 	    || (_mission.current_seq > _mission.land_index)) {
 		return false;
@@ -921,7 +921,8 @@ MissionBase::check_mission_valid(bool forced)
 	const bool fence_ready = geofence.isReadyForPathChecks();
 	_geofence_status_sub.update();
 	const geofence_status_s &fence_status = _geofence_status_sub.get();
-	// The mission topic can announce an upload before Navigator starts loading the new fence.
+	// The mission topic can name a new geofence_id before Navigator starts loading the fence. A fence that failed to
+	// load for good is not matched, so the checker rejects the mission.
 	const bool fence_mismatch = fence_ready && (fence_status.geofence_id != _mission.geofence_id
 				    || fence_status.status != geofence_status_s::GF_STATUS_READY);
 

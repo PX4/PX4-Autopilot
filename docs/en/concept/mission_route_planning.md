@@ -102,6 +102,7 @@ Without a usable rally point it follows the route to the mission landing, or bac
 - The legs to and from the route are only checked against the geofence, not against obstacles.
 - In flight, both a pilot request and a failsafe can start Return even if the last plan failed.
   If Return cannot find a plan from the current position, the vehicle [holds in Return and retries](#route-following-no-route).
+  It does not land on its own there, so configure a [battery failsafe](../config/safety.md#battery-level-failsafe) that lands.
 
 #### Messages {#return-messages}
 
@@ -142,12 +143,11 @@ When Mission mode resumes a mission in flight with smart rejoin enabled, the veh
 
 Without smart rejoin, Mission applies the same climb-in-place rule using the altitude of its current mission item.
 
-If a valid mission has no reachable branch-in point, the vehicle brakes and holds in Mission mode.
-This can happen while the route or geofence is loading, or when the geofence blocks every candidate leg to the route.
-A mission with a single waypoint also has no leg to join.
-Mission checks for a join on airborne entry, then every two seconds while holding.
-If it is waiting for the mission or its geofence to load, it also retries as soon as both are ready and the mission has passed its feasibility check.
-It continues automatically when it finds a join.
+If a valid mission has no reachable branch-in point, the vehicle brakes and holds in Mission mode until it finds one.
+This can happen while the mission or geofence is loading, or when the geofence blocks every candidate leg to the route.
+A mission with a single waypoint has no leg to join, so the vehicle holds too.
+While holding, Mission retries every two seconds.
+It also retries as soon as the mission and its geofence have loaded and the mission has passed its feasibility check.
 A finished mission is not rejoined: Mission mode holds, as it does without smart rejoin.
 
 ### Where the Mission Continues
@@ -392,7 +392,6 @@ The planner checks the candidates kept by [Point Projection](#point-projection),
 A candidate that fails is removed before the search margin is applied, so it cannot hide a farther candidate among the four.
 
 While the fence is loading, [Smart Mission Rejoin](#smart-mission-rejoin) and [route-following Return](#route-following-no-route) hold and retry.
-Mission mode still requires a valid mission.
 The planner does not find detours around fences.
 
 ## Vehicle Projection

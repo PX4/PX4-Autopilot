@@ -63,9 +63,9 @@ bool Mission::prepareRouteJoin()
 	const bool checked = _mission_check_state == MissionCheckState::Complete;
 	const bool can_join = checked && isMissionValid() && _is_current_planned_mission_item_valid;
 
-	// On entry, ground starts and missions with no executable item use normal Mission handling.
-	// Do not join the route on the ground or during the takeoff ramp (MPC_TKO_RAMP_T, a few seconds), as in
-	// handleTakeoff(): on a moving deck the land detector reports flying right after arming.
+	// On entry, Mission starts without a join on the ground or during the takeoff ramp, after the mission finished or if
+	// it failed its checks. The ramp (MPC_TKO_RAMP_T) counts as on the ground, as in handleTakeoff(): on a moving deck
+	// the land detector reports flying right after arming.
 	if (!waiting && (_land_detected_sub.get().landed || !_navigator->mc_takeoff_completed()
 			 || !_is_current_planned_mission_item_valid || (checked && !can_join))) {
 		return true;
@@ -76,11 +76,12 @@ bool Mission::prepareRouteJoin()
 	const bool load_finished = inputs_ready && !_route_join_inputs_ready;
 	_route_join_inputs_ready = inputs_ready;
 
-	// Retry once when the cache and matching fence are ready. A blocked path still uses the timed retry.
+	// While holding, retry every 2 s, and at once when the accepted mission, its cache and the fence become ready.
 	if (waiting && !load_finished && hrt_elapsed_time(&_last_route_join_attempt) < 2_s) {
 		return false;
 	}
 
+	// Resume with the join, or without one if MIS_ROUTE_JOIN was turned off during the hold.
 	if ((waiting && !routeJoinEnabled()) || (inputs_ready && planRouteJoin())) {
 		return true;
 	}

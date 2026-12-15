@@ -126,7 +126,7 @@ protected:
 	/** DO_JUMP edge being flown, so a rejoin stays on an active loop. */
 	mission_route::ActiveJumpAnchor _active_jump_anchor{};
 
-	/** Command a braking loiter at the current altitude after resetting the triplet. */
+	/** Brake and hold where the vehicle stops, at its current altitude. Sets only the current setpoint. */
 	void holdForRoute();
 
 	bool waitingForRoute() const { return _work_item_type == WorkItemType::WORK_ITEM_TYPE_WAIT_FOR_ROUTE; }
@@ -134,10 +134,10 @@ protected:
 	static constexpr bool waitingForRoute() { return false; }
 #endif // CONFIG_NAVIGATOR_FULL_MISSION_CACHE_SIZE
 
-	/** Read mission inputs and refresh a pending feasibility check without advancing the mission. */
+	/** Read the subscriptions and the mission topic, and run a pending feasibility check. */
 	void updateMissionInputs();
 
-	/** May an upload or item selection issue flight setpoints immediately? */
+	/** The mode flies its mission items, so an upload or a selection sends setpoints at once. */
 	bool missionItemsActive() { return isActive() && !waitingForRoute(); }
 
 	/** Handle a reached work item. Virtual so that the route Return can complete at touchdown instead. */

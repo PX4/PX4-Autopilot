@@ -115,14 +115,17 @@ private:
 	/** MIS_ROUTE_JOIN is set and the airframe joins. */
 	bool routeJoinEnabled() const;
 
-	/** Prepare an airborne join. Returns false while Mission is waiting for a route. */
+	/** Join the route on an airborne start, or hold until a join is found. Returns false while Mission holds. */
 	bool prepareRouteJoin();
 
+	/** Plan a join from the current position and make its item current. Returns false if there is none. */
 	bool planRouteJoin();
+
+	/** While holding: retry the join, and resume Mission once one is found. */
 	void retryRouteJoin();
 
 	hrt_abstime _last_route_join_attempt{0};
-	bool _route_join_inputs_ready{false};
+	bool _route_join_inputs_ready{false}; ///< at the previous call: an accepted mission with its cache and the fence ready
 
 	DEFINE_PARAMETERS_CUSTOM_PARENT(
 		MissionBase,

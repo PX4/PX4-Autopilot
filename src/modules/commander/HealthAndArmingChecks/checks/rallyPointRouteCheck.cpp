@@ -39,13 +39,13 @@ using namespace time_literals;
 
 void RallyPointChecks::checkRouteReturn(const Context &context, Report &reporter)
 {
-	// In flight, Navigator plans on Return activation and holds if it cannot find a route.
+	// Only arming needs a route: once armed, Return plans on activation and holds until it finds one.
 	if (context.isArmed()) {
 		return;
 	}
 
-	// Navigator publishes the route status every 2 s, also during Return. Older than 5 s, it counts as no route.
-	// A clear or upload invalidates even a fresh report until Navigator evaluates the new mission publication.
+	// Navigator publishes the route status every 2 s. Older than 5 s, it counts as no route.
+	// It must also match the current mission publication: a clear or any upload voids it until the next status.
 	static constexpr hrt_abstime kRouteStatusTimeout{5_s};
 	rtl_status_s rtl_status;
 	mission_s mission;

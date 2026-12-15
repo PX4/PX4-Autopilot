@@ -103,7 +103,8 @@ public:
 				      : rtl_status_s::RTL_STATUS_TYPE_FOLLOW_MISSION_SAFE_POINT;
 		_rtl_status_pub.publish(rtl_status);
 
-		// The previous route is still fresh. An identical upload in the other slot keeps the checksum.
+		// A newer mission publication while the route status is still fresh. The replacement keeps the checksum, like
+		// an identical upload to the other slot.
 		if (c.route_status == RouteStatus::kMissionCleared || c.route_status == RouteStatus::kMissionReplaced) {
 			++mission.timestamp;
 			mission.mission_dataman_id = 1;
@@ -155,7 +156,7 @@ public:
 	uORB::Publication<rtl_status_s> _rtl_status_pub{ORB_ID(rtl_status)};
 };
 
-// A missing route can block arming. In flight both the pilot and a failsafe can start Return for a fresh plan.
+// A missing or outdated route report can block arming. Once armed it is not checked: Return plans on activation.
 // An external mode that replaces Return has its own requirements, so nothing is checked then.
 TEST_P(RallyPointRouteCheckTest, RouteAvailabilityGatesArming)
 {

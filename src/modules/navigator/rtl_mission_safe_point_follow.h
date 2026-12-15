@@ -134,6 +134,7 @@ private:
 	void addRemainingLegsToTimeEstimate();
 
 	mission_route::RtlRoutePlan _plan{};
+	/** mission.timestamp at the last planRoute(): the arming check needs it to match the latest mission. */
 	hrt_abstime _planned_mission_timestamp{0};
 	mission_route::FailureReason _plan_failure{mission_route::FailureReason::kNone};
 	matrix::Vector2d _planned_home_lat_lon{}; ///< Home position the route was planned with [deg]

@@ -113,6 +113,7 @@ Mission::on_activation()
 		checkMissionRestart();
 		_system_disarmed_while_inactive = false;
 
+		// Holding for a join: retryRouteJoin() runs MissionBase::on_activation() when the hold ends.
 		if (!prepareRouteJoin()) {
 			return;
 		}
