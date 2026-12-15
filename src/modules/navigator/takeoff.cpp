@@ -227,7 +227,7 @@ Takeoff::on_active()
 					keep_setpoint_position |= _navigator->get_prec_takeoff()->setpoint_adjusted();
 #endif // CONFIG_MODULES_VISION_TARGET_ESTIMATOR
 
-					if (!keep_setpoint_position) {
+					if (!keep_setpoint_position && _mission_item.frame != navigator_mission_item_s::FRAME_LOCAL_NED) {
 						// Without a commanded or precision takeoff position the takeoff setpoint is where
 						// the takeoff was commanded. Stop where the vehicle is instead of flying back,
 						// e.g. when a moving platform carried it away.

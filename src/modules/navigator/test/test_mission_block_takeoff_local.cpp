@@ -100,7 +100,7 @@ protected:
 		mission_item_s &item = _block.item();
 		item = {};
 		item.nav_cmd = NAV_CMD_TAKEOFF;
-		item.frame = NAV_FRAME::NAV_FRAME_LOCAL_NED;
+		item.frame = navigator_mission_item_s::FRAME_LOCAL_NED;
 		item.altitude = kTakeoffHeight;
 		item.yaw = NAN; // set_local_takeoff_item() leaves the heading to the flight task
 		_block.reset();

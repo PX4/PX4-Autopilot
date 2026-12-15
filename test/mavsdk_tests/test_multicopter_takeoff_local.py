@@ -1,42 +1,30 @@
-"""Local-frame takeoff on a GPS-less multicopter (sihsim_quadx_flow): MAV_CMD_NAV_TAKEOFF sent as
+"""Local-frame takeoff on a Non-GPS and partial GPS multicopter (sihsim_quadx_flow): MAV_CMD_NAV_TAKEOFF sent as
 a COMMAND_INT with frame = MAV_FRAME_LOCAL_NED
 
-Nothing here gives the estimator an origin (no SET_GPS_GLOBAL_ORIGIN), so the vehicle never gets a
-*fused* global position -- tracked by failsafe_flags.global_position_invalid, which is what
-Commander/Navigator key the local-frame takeoff dispatch on. That is not the same as having no
-home position: Commander's HomePosition falls back directly to a raw GPS fix on vehicle_gnss
-(independently of EKF2_SENS_EN, gated by EKF2_GPS_CTRL instead), so home can be valid even while
-the fused global position stays unavailable. test_takeoff_local_home_from_raw_gps_without_fusion
-covers that; test_takeoff_local_no_gps_sim is the only scenario here where nothing ever publishes a
-GPS fix, so home stays invalid too.
+test_takeoff_local_home_from_raw_gps_without_fusion
+    Home valid via the raw GPS fix, fused global position never valid. Climbs and stays
+    in Takeoff (no Hold) for the whole flight.
 
-test_takeoff_local_fuses_gps_after_climb_with_home_already_valid starts the same way, then switches
-GPS fusion on in flight, to confirm an already-valid home does not change the global-position-gated
-behaviour. Across this file, Commander's attempt to leave Takeoff for Hold is made exactly once,
-right when the takeoff mission item finishes, and deliberately does not retry: a global position
-that only shows up afterwards must not belatedly pull the vehicle into Hold
+test_takeoff_global_frame_falls_back_to_local_with_no_global_position
+    Same SITL config as above, but sends the plain global-frame command real clients
+    send. Navigator's fallback discards it and substitutes MIS_TAKEOFF_ALT instead.
 
-test_takeoff_local_reaches_hold_when_gps_already_fused is the control case: GPS fusion is already
-active before the takeoff is even sent, so the one-shot attempt succeeds immediately, with minimal
-drift.
-test_takeoff_local_reaches_hold_when_gps_fused_mid_climb sits between that control and the
-provoked-failure tests above: fusion starts mid-flight, but early enough -- partway through a much
-higher climb -- to settle before the climb finishes, so the one-shot attempt succeeds the same way.
+test_takeoff_local_fuses_gps_after_climb_with_home_already_valid
+    Same start, but GNSS_REQ_EPH is restored only after the climb finishes. Proves the
+    one-shot Takeoff -> Hold attempt is never retried once it has already failed.
 
-The takeoff command is sent *before* arming: arming normally needs a global position (whatever the
-default mode requires), so sending the local-frame takeoff first makes Takeoff armable.
+test_takeoff_local_no_gps_sim
+    No GPS fix published at all. Unlike the raw-fix case above, home has nothing to
+    fall back to either, so it stays invalid along with the global position.
 
-MAVSDK's own takeoff() always sends MAV_FRAME_GLOBAL_INT, so the command is built by hand here to
-set MAV_FRAME_LOCAL_NED instead. wait_until_hovering() is skipped too: like is_armable, MAVSDK's
-landed_state does not reliably update without a global position, so altitude (a plain local NED
-reading) tracks the climb instead.
+test_takeoff_local_reaches_hold_when_gps_already_fused
+    Control case: GPS fusion is already active before the takeoff is even sent, so the
+    one-shot attempt succeeds immediately, with minimal handover drift.
 
-test_takeoff_global_frame_falls_back_to_local_with_no_global_position is the odd one out: it sends
-the plain global-frame command real clients default to (QGC's Takeoff button, RC takeoff, and
-client libraries like px4-ros2's takeoff()) instead of the explicit local-frame command used
-everywhere else here. Navigator's no_global_position_fallback is what makes that behave the same
-as an explicit local-frame takeoff -- discarding the command's own position/altitude -- instead of
-waiting forever on a global position that never arrives.
+test_takeoff_local_reaches_hold_when_gps_fused_mid_climb
+    GNSS_REQ_EPH is restored mid-climb, early enough to settle before it finishes. The
+    one-shot attempt still succeeds -- unlike the "after climb" case above, where the
+    same restoration happens just too late.
 """
 
 import math
@@ -49,13 +37,13 @@ from autopilot_tester_flow import AutopilotTesterFlow
 MAV_CMD_NAV_TAKEOFF = 22
 FRAME_LOCAL_NED = 1
 
-# https://mavlink.io/en/messages/common.html#MAV_CMD_ESTIMATOR_SENSOR_ENABLE
-MAV_CMD_ESTIMATOR_SENSOR_ENABLE = 43006
-FUSION_SOURCE_GPS = 0
-
 # mavlink_receiver.cpp scales a COMMAND_INT's int32 x/y by 1e4 in a local frame (1e7 is for
 # global lat/lon).
 LOCAL_FRAME_INT_SCALE = 1e4
+
+# GNSS_REQ_EPH's default (module.yaml): comfortably above the simulated receiver's fixed 0.9 m
+# EPH, so restoring it lets GnssChecks -- and so EKF2 -- accept the same fix again.
+GNSS_REQ_EPH_DEFAULT_M = 3.0
 
 TAKEOFF_ALTITUDE_M = 10.0
 
@@ -105,10 +93,11 @@ def _send_plain_global_frame_takeoff_command(tester: AutopilotTesterFlow) -> Non
 
 @pytest.mark.takeoff_local
 def test_takeoff_local_home_from_raw_gps_without_fusion(tester_flow: AutopilotTesterFlow) -> None:
-    """This airframe still runs the simulated GPS (SENS_EN_GPSSIM 1); only EKF2_SENS_EN's GNSS
-    bits are cleared, so EKF2 never fuses it. Commander's HomePosition falls back to the raw fix
-    instead, so home ends up valid while the fused global position stays invalid for the whole
-    flight."""
+    """This test's SITL config runs the simulated GPS with EKF2_SENS_EN's GNSS bits left set (GPS
+    fusion is "intended"), but GNSS_REQ_EPH tightened below the simulated receiver's fixed EPH, so
+    GnssChecks never passes and EKF2 never actually fuses a sample. Commander's HomePosition falls
+    back to the raw fix instead (its own EPH threshold is looser), so home ends up valid while the
+    fused global position stays invalid for the whole flight."""
     tester = tester_flow
 
     _send_local_takeoff_command(tester)
@@ -133,8 +122,8 @@ def test_takeoff_local_home_from_raw_gps_without_fusion(tester_flow: AutopilotTe
 def test_takeoff_global_frame_falls_back_to_local_with_no_global_position(
         tester_flow: AutopilotTesterFlow) -> None:
     """Same SITL config as test_takeoff_local_home_from_raw_gps_without_fusion (home valid from
-    the raw GPS fix, fused global position never valid), but the command sent is the plain
-    global-frame one real clients default to, not the explicit local-frame command used
+    the raw GPS fix via GNSS_REQ_EPH, fused global position never valid), but the command sent is
+    the plain global-frame one real clients default to, not the explicit local-frame command used
     everywhere else in this file.
 
     Navigator's no_global_position_fallback (navigator_main.cpp) is what makes this behave the
@@ -169,11 +158,12 @@ def test_takeoff_global_frame_falls_back_to_local_with_no_global_position(
 def test_takeoff_local_fuses_gps_after_climb_with_home_already_valid(
         tester_flow: AutopilotTesterFlow) -> None:
     """Same starting point as test_takeoff_local_home_from_raw_gps_without_fusion (home valid from
-    the raw fix, fused global position not), but GPS fusion is switched on in flight with
-    MAV_CMD_ESTIMATOR_SENSOR_ENABLE. Home must stay exactly as valid as it already was -- fusion
-    starting must not move or invalidate it -- and the vehicle must stay in Takeoff regardless:
-    Commander's one-shot attempt to leave Takeoff for Hold already ran and failed when the climb
-    finished, Fusion starting must also not physically move the vehicle."""
+    the raw fix via GNSS_REQ_EPH, fused global position not), but GNSS_REQ_EPH is restored to its
+    default in flight, so GnssChecks starts passing and EKF2 starts fusing the same raw fix. Home
+    must stay exactly as valid as it already was -- fusion starting must not move or invalidate
+    it -- and the vehicle must stay in Takeoff regardless: Commander's one-shot attempt to leave
+    Takeoff for Hold already ran and failed when the climb finished. Fusion starting must also not
+    physically move the vehicle."""
     tester = tester_flow
 
     _send_local_takeoff_command(tester)
@@ -186,9 +176,9 @@ def test_takeoff_local_fuses_gps_after_climb_with_home_already_valid(
     tester.arm()
     tester.wait_until_altitude(TAKEOFF_ALTITUDE_M, 20)
 
-    # Switch GPS fusion on in flight (EKF2_SENS_EN would only apply once disarmed).
-    tester.send_command_long(
-        MAV_CMD_ESTIMATOR_SENSOR_ENABLE, param1=FUSION_SOURCE_GPS, param2=0, param3=1)
+    # Let GPS fusion succeed in flight by restoring GNSS_REQ_EPH (EKF2_SENS_EN would only apply
+    # once disarmed).
+    tester.set_param_float("GNSS_REQ_EPH", GNSS_REQ_EPH_DEFAULT_M)
     tester.wait_until_global_position_valid(15, max_accel_m_s2=MAX_ACCEL_DURING_FUSION_START_M_S2)
 
     # Home must still be exactly as valid as it already was -- fusion starting must not touch it.
@@ -266,10 +256,10 @@ def test_takeoff_local_reaches_hold_when_gps_already_fused(
 @pytest.mark.takeoff_local
 def test_takeoff_local_reaches_hold_when_gps_fused_mid_climb(
         tester_flow: AutopilotTesterFlow) -> None:
-    """Same starting point as test_takeoff_local_home_from_raw_gps_without_fusion, but GPS fusion
-    is switched on mid-climb -- not after it finishes. The climb goes to
-    MIDCLIMB_TAKEOFF_ALTITUDE_M, much higher than elsewhere, to leave enough time for the fix to
-    settle before reaching the altitude
+    """Same starting point as test_takeoff_local_home_from_raw_gps_without_fusion, but GNSS_REQ_EPH
+    is restored to its default mid-climb -- not after it finishes -- letting GPS fusion succeed.
+    The climb goes to MIDCLIMB_TAKEOFF_ALTITUDE_M, much higher than elsewhere, to leave enough
+    time for the fix to settle before reaching the altitude
 
     By the time the climb finishes, canRun(AUTO_LOITER) has already been true for a while, so
     Commander's one-shot attempt succeeds, same as the already-fused control case, but this time
@@ -292,9 +282,9 @@ def test_takeoff_local_reaches_hold_when_gps_fused_mid_climb(
     # Partway through the climb: neither right at liftoff nor anywhere near the top.
     tester.sleep_for(10)
 
-    # Switch GPS fusion on in flight (EKF2_SENS_EN would only apply once disarmed).
-    tester.send_command_long(
-        MAV_CMD_ESTIMATOR_SENSOR_ENABLE, param1=FUSION_SOURCE_GPS, param2=0, param3=1)
+    # Let GPS fusion succeed in flight by restoring GNSS_REQ_EPH (EKF2_SENS_EN would only apply
+    # once disarmed).
+    tester.set_param_float("GNSS_REQ_EPH", GNSS_REQ_EPH_DEFAULT_M)
     tester.wait_until_global_position_valid(15, max_accel_m_s2=MAX_ACCEL_DURING_FUSION_START_M_S2)
 
     # Confirm this happened mid-climb, not coincidentally at the top; also the "before" snapshot
