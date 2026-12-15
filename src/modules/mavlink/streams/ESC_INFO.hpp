@@ -64,7 +64,7 @@ private:
 	static constexpr uint8_t ESCS_PER_MSG = MAVLINK_MSG_ESC_INFO_FIELD_TEMPERATURE_LEN;
 	static constexpr uint8_t MAX_NUM_MSGS = MAX_ESC_OUTPUTS / ESCS_PER_MSG;
 
-	static constexpr hrt_abstime ESC_TIMEOUT = 100000;
+	static constexpr hrt_abstime ESC_TIMEOUT = 300000;
 
 	struct EscInfo {
 		hrt_abstime timestamp;
