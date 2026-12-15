@@ -758,5 +758,16 @@ bool FeasibilityChecker::checkItemsFitToVehicleType(const mission_item_s &missio
 		return false;
 	}
 
+	// only the fixed-wing mode manager follows terrain-relative setpoints (alt_agl)
+	if (_vehicle_type != VehicleType::FixedWing && mission_item_altitude_is_terrain(mission_item)
+	    && mission_item_contains_position(mission_item)) {
+
+		mavlink_log_critical(_mavlink_log_pub, "Mission rejected: terrain alt only on fixed-wing\t");
+		events::send(events::ID("navigator_mis_terrain_alt_vehicle"), {events::Log::Error, events::LogInternal::Info},
+			     "Mission rejected: terrain-relative altitude is only supported on fixed-wing vehicles");
+
+		return false;
+	}
+
 	return true;
 }

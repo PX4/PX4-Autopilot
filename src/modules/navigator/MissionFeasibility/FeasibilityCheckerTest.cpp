@@ -94,10 +94,11 @@ public:
 		orb_publish(ORB_ID(vehicle_land_detected), landed_pub, &land_detected);
 	}
 
-	void publishVehicleType(int vehicle_type)
+	void publishVehicleType(int vehicle_type, bool is_vtol = false)
 	{
 		vehicle_status_s status = {};
 		status.vehicle_type = vehicle_type;
+		status.is_vtol = is_vtol;
 		orb_advert_t status_pub = orb_advertise(ORB_ID(vehicle_status), &status);
 		orb_publish(ORB_ID(vehicle_status), status_pub, &status);
 	}
@@ -169,6 +170,7 @@ TEST_F(FeasibilityCheckerTest, terrain_relative_altitude)
 			TestFeasibilityChecker checker;
 			checker.publishLanded(true);
 			checker.publishHomePosition(0, 0, 100.f);
+			checker.publishVehicleType(vehicle_status_s::VEHICLE_TYPE_FIXED_WING);
 
 			mission_item_s mission_item = {};
 			mission_item.nav_cmd = terrain_case.nav_cmd;
@@ -205,6 +207,7 @@ TEST_F(FeasibilityCheckerTest, terrain_relative_altitude_below_min_ground_distan
 		TestFeasibilityChecker checker;
 		checker.publishLanded(true);
 		checker.publishHomePosition(0, 0, 100.f);
+		checker.publishVehicleType(vehicle_status_s::VEHICLE_TYPE_FIXED_WING);
 
 		mission_item_s mission_item = {};
 		mission_item.nav_cmd = NAV_CMD_WAYPOINT;
@@ -215,6 +218,43 @@ TEST_F(FeasibilityCheckerTest, terrain_relative_altitude_below_min_ground_distan
 		EXPECT_EQ(checker.someCheckFailed(), !test_case.accepted)
 				<< "NAV_MIN_GND_DIST " << test_case.nav_min_gnd_dist << ", frame " << (int)test_case.frame
 				<< ", altitude " << test_case.altitude;
+	}
+}
+
+TEST_F(FeasibilityCheckerTest, terrain_relative_altitude_vehicle_type)
+{
+	struct VehicleTypeCase {
+		uint8_t vehicle_type;
+		bool is_vtol;
+		uint8_t frame;
+		bool accepted;
+	};
+
+	// only the fixed-wing mode manager follows terrain-relative setpoints, VTOLs are rejected also in fixed-wing mode
+	const VehicleTypeCase cases[] = {
+		{vehicle_status_s::VEHICLE_TYPE_FIXED_WING, false, navigator_mission_item_s::FRAME_GLOBAL_TERRAIN_ALT, true},
+		{vehicle_status_s::VEHICLE_TYPE_ROTARY_WING, false, navigator_mission_item_s::FRAME_GLOBAL_TERRAIN_ALT, false},
+		{vehicle_status_s::VEHICLE_TYPE_FIXED_WING, true, navigator_mission_item_s::FRAME_GLOBAL_TERRAIN_ALT, false},
+		{vehicle_status_s::VEHICLE_TYPE_ROTARY_WING, true, navigator_mission_item_s::FRAME_GLOBAL_TERRAIN_ALT, false},
+		{vehicle_status_s::VEHICLE_TYPE_ROVER, false, navigator_mission_item_s::FRAME_GLOBAL_TERRAIN_ALT, false},
+		{vehicle_status_s::VEHICLE_TYPE_ROTARY_WING, false, navigator_mission_item_s::FRAME_GLOBAL, true},
+	};
+
+	for (const VehicleTypeCase &test_case : cases) {
+		TestFeasibilityChecker checker;
+		checker.publishLanded(true);
+		checker.publishHomePosition(0, 0, 100.f);
+		checker.publishVehicleType(test_case.vehicle_type, test_case.is_vtol);
+
+		mission_item_s mission_item = {};
+		mission_item.nav_cmd = NAV_CMD_WAYPOINT;
+		mission_item.altitude = 130.f;
+		mission_item.frame = test_case.frame;
+
+		checker.processNextItem(mission_item, 0, 1);
+		EXPECT_EQ(checker.someCheckFailed(), !test_case.accepted)
+				<< "vehicle_type " << (int)test_case.vehicle_type << ", is_vtol " << test_case.is_vtol
+				<< ", frame " << (int)test_case.frame;
 	}
 }
 
