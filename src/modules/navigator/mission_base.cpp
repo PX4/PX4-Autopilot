@@ -685,10 +685,10 @@ void MissionBase::handleLanding(WorkItemType &new_work_item_type, mission_item_s
 	// a loiter climb counts as reached within the altitude acceptance radius, below its target.
 	float altitude = _global_pos_sub.get().alt;
 
-	if (pos_sp_triplet->current.valid
+	if (pos_sp_triplet->current.valid && setpoint_altitude_is_amsl(pos_sp_triplet->current)
 	    && (pos_sp_triplet->current.type == position_setpoint_s::SETPOINT_TYPE_POSITION
 		|| _work_item_type == WorkItemType::WORK_ITEM_TYPE_CLIMB)) {
-		altitude = get_setpoint_altitude_amsl(pos_sp_triplet->current);
+		altitude = pos_sp_triplet->current.alt;
 	}
 
 	/* move to land wp as fixed wing */

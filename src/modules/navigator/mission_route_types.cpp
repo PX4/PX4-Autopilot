@@ -159,8 +159,8 @@ float getAbsoluteAltitudeForMissionItem(const mission_item_s &mission_item, floa
 	}
 
 	if (mission_item_altitude_is_terrain(mission_item)) {
-		// Only an estimate: the terrain below the item is unknown, assume it is at the home altitude
-		return PX4_ISFINITE(home_altitude_amsl) ? mission_item.altitude + home_altitude_amsl : NAN;
+		// the terrain below the item is unknown: no route is planned through it
+		return NAN;
 	}
 
 	return mission_item.altitude;

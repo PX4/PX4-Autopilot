@@ -62,8 +62,9 @@ Course::on_activation()
 
 	if (continue_course) {
 		_course = previous_setpoint.course;
-		const float previous_altitude_amsl = get_setpoint_altitude_amsl(previous_setpoint);
-		_altitude = PX4_ISFINITE(previous_altitude_amsl) ? previous_altitude_amsl : _navigator->get_global_position()->alt;
+		// the AMSL altitude of a terrain-relative setpoint is unknown: keep the vehicle altitude
+		_altitude = setpoint_altitude_is_amsl(previous_setpoint) ? previous_setpoint.alt
+			    : _navigator->get_global_position()->alt;
 
 	} else {
 		const vehicle_local_position_s *lpos = _navigator->get_local_position();
