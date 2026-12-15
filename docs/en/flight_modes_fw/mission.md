@@ -222,7 +222,12 @@ Please add an issue report or PR if you find a missing/incorrect message.
 
 ## Terrain-Relative Altitude
 
-<Badge type="tip" text="main (PX4 v2.0)" />
+<Badge type="tip" text="main (PX4 v2.0)" /> <Badge type="warning" text="Experimental" />
+
+::: warning
+This feature is experimental.
+Test missions that use it in simulation first, for example in [SIH with a terrain model](../sim_sih/index.md#terrain).
+:::
 
 Waypoints and loiters ([MAV_CMD_NAV_WAYPOINT](https://mavlink.io/en/messages/common.html#MAV_CMD_NAV_WAYPOINT), [MAV_CMD_NAV_LOITER_UNLIM](https://mavlink.io/en/messages/common.html#MAV_CMD_NAV_LOITER_UNLIM) and [MAV_CMD_NAV_LOITER_TIME](https://mavlink.io/en/messages/common.html#MAV_CMD_NAV_LOITER_TIME)) can set their altitude above the terrain, with the frame [MAV_FRAME_GLOBAL_TERRAIN_ALT](https://mavlink.io/en/messages/common.html#MAV_FRAME_GLOBAL_TERRAIN_ALT).
 A mission that uses this frame on any other item is rejected, as is a mission whose landing approach waypoint (the waypoint before the landing) uses it.
