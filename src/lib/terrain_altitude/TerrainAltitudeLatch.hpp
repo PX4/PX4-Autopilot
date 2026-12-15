@@ -61,6 +61,7 @@ public:
 		kNone,
 		kTerrainLost, ///< following the terrain, the terrain altitude was lost: the last valid one is kept
 		kHoldingAltitude, ///< a terrain-relative setpoint started without terrain altitude: the vehicle altitude is held
+		kTerrainRegained, ///< after kTerrainLost or kHoldingAltitude, the terrain altitude is valid again and followed
 	};
 
 	/**
@@ -76,7 +77,6 @@ public:
 		if (_valid) {
 			_terrain_alt = _vehicle_alt - local_pos.dist_bottom;
 			_hold_alt = NAN;
-			_lost_reported = false;
 		}
 	}
 
@@ -104,15 +104,23 @@ public:
 			}
 
 			_hold_alt = NAN;
+			_warning_reported = false;
+
+		} else if (_valid) {
+			if (_warning_reported) {
+				_warning_reported = false;
+				_report = Report::kTerrainRegained;
+			}
 
 		} else if (!PX4_ISFINITE(_terrain_alt)) {
 			if (!PX4_ISFINITE(_hold_alt) && PX4_ISFINITE(_vehicle_alt)) {
 				_hold_alt = _vehicle_alt;
+				_warning_reported = true;
 				_report = Report::kHoldingAltitude;
 			}
 
-		} else if (!_valid && !_lost_reported) {
-			_lost_reported = true;
+		} else if (!_warning_reported) {
+			_warning_reported = true;
 			_report = Report::kTerrainLost;
 		}
 
@@ -189,6 +197,6 @@ private:
 	float _vehicle_alt{NAN};
 	float _hold_alt{NAN};
 	bool _valid{false};
-	bool _lost_reported{false};
+	bool _warning_reported{false}; ///< kTerrainLost or kHoldingAltitude reported, kTerrainRegained not yet
 	Report _report{Report::kNone};
 };

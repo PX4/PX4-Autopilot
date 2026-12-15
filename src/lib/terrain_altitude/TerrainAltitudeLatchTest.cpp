@@ -228,6 +228,9 @@ TEST(TerrainAltitudeLatchTest, HoldEndsWhenTerrainValid)
 	EXPECT_FLOAT_EQ(triplet.current.alt, 440.f);
 	EXPECT_FLOAT_EQ(triplet.next.alt, 450.f);
 	EXPECT_FALSE(PX4_ISFINITE(latch.holdAltitude()));
+	EXPECT_EQ(latch.takeReport(), Report::kTerrainRegained);
+
+	latch.convertTriplet(triplet);
 	EXPECT_EQ(latch.takeReport(), Report::kNone);
 }
 
@@ -249,12 +252,43 @@ TEST(TerrainAltitudeLatchTest, LostWhileFollowingTerrainKeepsLastTerrain)
 	latch.convertTriplet(triplet);
 	EXPECT_EQ(latch.takeReport(), Report::kNone);
 
-	// reported again after the next loss
+	// valid again: reported once
 	latch.update(localPosition(true, 20.f));
 	latch.convertTriplet(triplet);
+	EXPECT_EQ(latch.takeReport(), Report::kTerrainRegained);
+	latch.convertTriplet(triplet);
+	EXPECT_EQ(latch.takeReport(), Report::kNone);
+
+	// reported again after the next loss
 	latch.update(localPosition(false, 0.f));
 	latch.convertTriplet(triplet);
 	EXPECT_EQ(latch.takeReport(), Report::kTerrainLost);
+}
+
+TEST(TerrainAltitudeLatchTest, RegainedOnlyAfterWarningOnTheTerrainLeg)
+{
+	TerrainAltitudeLatch latch;
+
+	// a terrain estimate that was never lost on the terrain leg is not reported
+	latch.update(localPosition(true, 20.f));
+	position_setpoint_triplet_s triplet = receive(latch, terrainTriplet());
+	EXPECT_EQ(latch.takeReport(), Report::kNone);
+
+	// lost on the terrain leg, then the leg ends before it is valid again: nothing to report on the AMSL leg
+	latch.update(localPosition(false, 0.f));
+	latch.convertTriplet(triplet);
+	EXPECT_EQ(latch.takeReport(), Report::kTerrainLost);
+
+	position_setpoint_triplet_s amsl_triplet{};
+	amsl_triplet.current = amsl(500.f);
+	amsl_triplet = receive(latch, amsl_triplet);
+	latch.update(localPosition(true, 20.f));
+	latch.convertTriplet(amsl_triplet);
+	EXPECT_EQ(latch.takeReport(), Report::kNone);
+
+	// nor on the next terrain leg, which starts with a valid estimate
+	triplet = receive(latch, terrainTriplet());
+	EXPECT_EQ(latch.takeReport(), Report::kNone);
 }
 
 TEST(TerrainAltitudeLatchTest, LostWhileFlyingAmslIsForgotten)
