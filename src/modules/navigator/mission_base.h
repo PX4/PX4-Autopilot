@@ -137,7 +137,7 @@ protected:
 	/** Read the subscriptions and the mission topic, and run a pending feasibility check. */
 	void updateMissionInputs();
 
-	/** The mode flies its mission items, so an upload or a selection sends setpoints at once. */
+	/** Active and not holding for a join: an upload or a selection then updates the setpoints at once. */
 	bool missionItemsActive() { return isActive() && !waitingForRoute(); }
 
 	/** Handle a reached work item. Virtual so that the route Return can complete at touchdown instead. */
@@ -523,7 +523,7 @@ protected:
 	bool findPreviousPositionIndex(int32_t start_index, int32_t &previous_index,
 				       MissionTraversalType traversal_type);
 
-	bool _is_current_planned_mission_item_valid{false};	/**< The mission cursor has an item to execute. Feasibility is checked separately. */
+	bool _is_current_planned_mission_item_valid{false};	/**< The current index has an item to fly, false once the mission finished. Feasibility is isMissionValid(). */
 	bool _mission_has_been_activated{false};		/**< Flag indicating if the mission has been activated*/
 	MissionCheckState _mission_check_state{MissionCheckState::Unchecked};
 	bool _system_disarmed_while_inactive{false};		/**< Flag indicating if the system has been disarmed while mission is inactive*/

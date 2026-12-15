@@ -550,7 +550,7 @@ TEST_F(MissionRouteJoinTest, HoldsUntilTheCurrentMissionAndFenceAreReady)
 	// The hold is reported only if the first timed retry fails.
 	EXPECT_FALSE(events.sent(events::ID("mission_route_rejoin_unavailable")));
 
-	// A position update during braking keeps the original stopping point and mission cursor.
+	// A position update during braking keeps the original stopping point and current item.
 	const position_setpoint_s hold = triplet.current;
 	publishGlobalPosition(makePositionFromOffset(kBaseLat, kBaseLon, 95.f, 270.f, kAlt + 2.f));
 	primeNavigatorState();
@@ -586,7 +586,7 @@ TEST_F(MissionRouteJoinTest, HoldsUntilTheCurrentMissionAndFenceAreReady)
 	EXPECT_EQ(mission.currentSequenceForTest(), 1);
 	EXPECT_FALSE(events.sent(events::ID("mission_route_rejoin_unavailable")));
 
-	// A pilot selection and a jump-counter reset update the cursor without dispatching the selected item.
+	// A pilot selection changes the current item, a jump-counter reset keeps it; both keep the hold setpoint.
 	const hrt_abstime hold_time = triplet.current.timestamp;
 	ASSERT_TRUE(mission.set_current_mission_index(2));
 	EXPECT_EQ(mission.currentSequenceForTest(), 2);
@@ -597,7 +597,7 @@ TEST_F(MissionRouteJoinTest, HoldsUntilTheCurrentMissionAndFenceAreReady)
 	EXPECT_EQ(triplet.current.timestamp, hold_time);
 	EXPECT_EQ(triplet.current.type, position_setpoint_s::SETPOINT_TYPE_LOITER);
 
-	// A replacement upload while Mission is active changes the cursor but must not send the aircraft to WP0.
+	// A replacement upload while Mission is active changes the current item but must not send the vehicle to WP0.
 	const mission_s replacement = publishMissionItems(loop_mission(75.f), 23, 0, 4, DM_KEY_WAYPOINTS_OFFBOARD_1);
 	mission.run(true);
 	EXPECT_EQ(mission.currentSequenceForTest(), 0);
@@ -680,7 +680,7 @@ TEST_F(MissionRouteJoinTest, BlockedJoinHoldsUntilTheVehicleHasAClearPath)
 	EXPECT_FALSE(triplet.next.valid);
 	EXPECT_EQ(mission.currentSequenceForTest(), 2);
 	EXPECT_FALSE(mission.joinPositionForTest().valid());
-	// Return must be able to take over: the cursor is on LAND, but Mission is holding outside the landing pattern.
+	// Return must be able to take over: the current item is LAND, but Mission is holding outside the landing pattern.
 	EXPECT_FALSE(mission.isLanding());
 
 	// A reloaded fence is ready for path checks, but its exclusion circle still blocks this join.

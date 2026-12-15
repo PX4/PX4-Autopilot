@@ -93,7 +93,8 @@ bool Mission::prepareRouteJoin()
 		_navigator->reset_triplets();
 		holdForRoute();
 		_work_item_type = WorkItemType::WORK_ITEM_TYPE_WAIT_FOR_ROUTE;
-		// Report the item, which a restart may have changed: MAVLink sends it back with each fence or rally point upload.
+		// Report the current item, which a restart may have reset to 0. MAVLink republishes the mission with the last
+		// reported item on each fence or rally point upload, which would otherwise undo the restart.
 		set_mission_result();
 		_route_join_hold_reported = false;
 

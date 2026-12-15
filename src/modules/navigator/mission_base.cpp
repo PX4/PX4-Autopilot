@@ -922,8 +922,8 @@ MissionBase::check_mission_valid(bool forced)
 	const bool fence_ready = geofence.isReadyForPathChecks();
 	_geofence_status_sub.update();
 	const geofence_status_s &fence_status = _geofence_status_sub.get();
-	// The mission topic can name a new geofence_id before Navigator starts loading the fence. A fence that failed to
-	// load for good is not matched, so the checker rejects the mission.
+	// Wait for the mission's fence: the mission topic can name a new geofence_id before Navigator starts loading it.
+	// After a fence load failed for good, skip the match and let the checker reject the mission.
 	const bool fence_mismatch = fence_ready && (fence_status.geofence_id != _mission.geofence_id
 				    || fence_status.status != geofence_status_s::GF_STATUS_READY);
 
