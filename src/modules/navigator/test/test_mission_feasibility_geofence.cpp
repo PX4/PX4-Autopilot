@@ -79,6 +79,16 @@ protected:
 
 	void TearDown() override { param_reset_all(); }
 
+	// terrain-relative missions are only feasible on fixed-wing
+	void useFixedWing()
+	{
+		vehicle_status_s status = *_navigator.get_vstatus();
+		status.timestamp = hrt_absolute_time();
+		status.vehicle_type = vehicle_status_s::VEHICLE_TYPE_FIXED_WING;
+		*_navigator.get_vstatus() = status;
+		_status_pub.publish(status);
+	}
+
 	mission_item_s waypoint(const matrix::Vector2f &offset) const
 	{
 		return navigator_test::makePositionItemFromOffset(_reference(0), _reference(1), offset(0), offset(1), kAltitude);
@@ -387,6 +397,7 @@ TEST_F(MissionFeasibilityGeofenceTest, EmptyFenceIgnoresStoredAltitudeBand)
 // The AMSL altitude of a terrain-relative item is not known before the flight, so the altitude limits do not apply.
 TEST_F(MissionFeasibilityGeofenceTest, TerrainAltitudeSkipsAltitudeLimits)
 {
+	useFixedWing();
 	ASSERT_TRUE(loadFence(inclusionSquare()));
 	GeofenceTestPeer::setAltitudeBand(_fence, 450.f, 550.f);
 	const float maximum = 150.f;
@@ -403,6 +414,7 @@ TEST_F(MissionFeasibilityGeofenceTest, TerrainAltitudeSkipsAltitudeLimits)
 
 TEST_F(MissionFeasibilityGeofenceTest, TerrainAltitudeChecksHorizontalLimits)
 {
+	useFixedWing();
 	ASSERT_TRUE(loadFence(inclusionSquare()));
 	const float maximum = 300.f;
 	ASSERT_EQ(param_set(param_find("GF_MAX_HOR_DIST"), &maximum), PX4_OK);
