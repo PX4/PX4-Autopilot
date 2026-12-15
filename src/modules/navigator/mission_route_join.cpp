@@ -75,9 +75,10 @@ bool Mission::prepareRouteJoin()
 				  && _navigator->get_geofence().isReadyForPathChecks();
 	const bool load_finished = inputs_ready && !_route_join_inputs_ready;
 	_route_join_inputs_ready = inputs_ready;
+	const bool retry = waiting && hrt_elapsed_time(&_last_route_join_attempt) >= 2_s;
 
 	// While holding, retry every 2 s, and at once when the accepted mission, its cache and the fence become ready.
-	if (waiting && !load_finished && hrt_elapsed_time(&_last_route_join_attempt) < 2_s) {
+	if (waiting && !load_finished && !retry) {
 		return false;
 	}
 
@@ -94,6 +95,11 @@ bool Mission::prepareRouteJoin()
 		_work_item_type = WorkItemType::WORK_ITEM_TYPE_WAIT_FOR_ROUTE;
 		// Report the item, which a restart may have changed: MAVLink sends it back with each fence or rally point upload.
 		set_mission_result();
+		_route_join_hold_reported = false;
+
+	} else if (retry && !_route_join_hold_reported) {
+		// As Return does, report only a hold that outlasts the first timed retry, not a short wait for the fence to load.
+		_route_join_hold_reported = true;
 		mavlink_log_warning(_navigator->get_mavlink_log_pub(), "Route rejoin unavailable, holding\t");
 		events::send(events::ID("mission_route_rejoin_unavailable"), events::Log::Warning, "Route rejoin unavailable, holding");
 	}

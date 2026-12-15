@@ -66,7 +66,7 @@ These parameters also act on the rejoin:
 
 - `Rejoining mission route`: the vehicle flies to the branch-in point.
 - `Route rejoin unavailable, holding`: the vehicle brakes and holds in Mission mode.
-  The message appears once when the hold begins.
+  A hold that ends within two seconds has no message, as in Return.
 
 ### Route-Following Return {#quick-start-return}
 

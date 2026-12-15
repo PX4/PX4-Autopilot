@@ -126,6 +126,7 @@ private:
 
 	hrt_abstime _last_route_join_attempt{0};
 	bool _route_join_inputs_ready{false}; ///< at the previous call: an accepted mission with its cache and the fence ready
+	bool _route_join_hold_reported{false}; ///< the current hold was reported, after its first failed timed retry
 
 	DEFINE_PARAMETERS_CUSTOM_PARENT(
 		MissionBase,

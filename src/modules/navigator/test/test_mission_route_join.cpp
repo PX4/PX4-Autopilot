@@ -547,7 +547,8 @@ TEST_F(MissionRouteJoinTest, HoldsUntilTheCurrentMissionAndFenceAreReady)
 	EXPECT_FALSE(triplet.next.valid);
 	EXPECT_EQ(mission.currentSequenceForTest(), 1);
 	EXPECT_FALSE(_navigator.get_mission_result()->finished);
-	EXPECT_TRUE(events.sent(events::ID("mission_route_rejoin_unavailable")));
+	// The hold is reported only if the first timed retry fails.
+	EXPECT_FALSE(events.sent(events::ID("mission_route_rejoin_unavailable")));
 
 	// A position update during braking keeps the original stopping point and mission cursor.
 	const position_setpoint_s hold = triplet.current;
@@ -574,7 +575,7 @@ TEST_F(MissionRouteJoinTest, HoldsUntilTheCurrentMissionAndFenceAreReady)
 	mission.run(true);
 	EXPECT_EQ(triplet.current.type, position_setpoint_s::SETPOINT_TYPE_LOITER);
 	EXPECT_EQ(mission.currentSequenceForTest(), 1);
-	EXPECT_TRUE(events.sent(events::ID("mission_route_rejoin_unavailable")));
+	EXPECT_FALSE(events.sent(events::ID("mission_route_rejoin_unavailable")));
 
 	// A pilot selection and a jump-counter reset update the cursor without dispatching the selected item.
 	const hrt_abstime hold_time = triplet.current.timestamp;
@@ -599,7 +600,7 @@ TEST_F(MissionRouteJoinTest, HoldsUntilTheCurrentMissionAndFenceAreReady)
 	mission.run(true);
 	EXPECT_EQ(triplet.current.type, position_setpoint_s::SETPOINT_TYPE_LOITER);
 	EXPECT_EQ(mission.currentSequenceForTest(), 0);
-	EXPECT_TRUE(events.sent(events::ID("mission_route_rejoin_unavailable")));
+	EXPECT_FALSE(events.sent(events::ID("mission_route_rejoin_unavailable")));
 
 	waitForFence();
 	// The mission announces a newer fence while the previous one still reports ready and the mission verdict is valid.
@@ -607,12 +608,13 @@ TEST_F(MissionRouteJoinTest, HoldsUntilTheCurrentMissionAndFenceAreReady)
 	++new_fence.geofence_id;
 	new_fence.timestamp = hrt_absolute_time();
 	publishMission(new_fence);
-	px4_usleep(2_s); // Let Mission retry using the ready route cache and the outdated fence.
+	px4_usleep(2_s); // Let the timed retry fail while only the outdated fence is loaded.
 	mission.run(true);
 	ASSERT_TRUE(_navigator.get_mission_result()->valid);
 	EXPECT_NE(_navigator.get_mission_result()->geofence_id, new_fence.geofence_id);
 	EXPECT_EQ(triplet.current.type, position_setpoint_s::SETPOINT_TYPE_LOITER);
 	EXPECT_EQ(mission.currentSequenceForTest(), 0);
+	EXPECT_TRUE(events.sent(events::ID("mission_route_rejoin_unavailable")));
 
 	// Selecting Mission again forces a feasibility check while that same, outdated fence is still ready.
 	mission.run(false);
@@ -620,6 +622,7 @@ TEST_F(MissionRouteJoinTest, HoldsUntilTheCurrentMissionAndFenceAreReady)
 	EXPECT_NE(_navigator.get_mission_result()->geofence_id, new_fence.geofence_id);
 	EXPECT_EQ(triplet.current.type, position_setpoint_s::SETPOINT_TYPE_LOITER);
 	EXPECT_EQ(mission.currentSequenceForTest(), 0);
+	EXPECT_FALSE(events.sent(events::ID("mission_route_rejoin_unavailable")));
 
 	loadStoredFence(0, new_fence.geofence_id);
 	mission.run(true); // The matching fence and feasibility verdict are now available.
