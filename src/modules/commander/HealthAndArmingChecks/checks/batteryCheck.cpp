@@ -218,7 +218,7 @@ void BatteryChecks::checkAndReport(const Context &context, Report &reporter)
 		}
 	}
 
-	batteryCountCheck(context, reporter, num_reporting_batteries, worst_warning);
+	batteryCountCheck(context, reporter, num_reporting_batteries, num_connected_batteries, worst_warning);
 
 	if (context.isArmed()) {
 		// if armed, only allow increase of battery warning severity
@@ -334,7 +334,7 @@ void BatteryChecks::checkAndReport(const Context &context, Report &reporter)
 }
 
 void BatteryChecks::batteryCountCheck(const Context &context, Report &reporter, int num_reporting_batteries,
-				      uint8_t &worst_warning)
+				      int num_connected_batteries, uint8_t &worst_warning)
 {
 	const int num_required = _param_sys_has_num_bat.get();
 
@@ -351,15 +351,24 @@ void BatteryChecks::batteryCountCheck(const Context &context, Report &reporter, 
 		return;
 	}
 
-	// short at arming (forced arm): nothing to report in flight
-	if (context.isArmed() && (_num_batteries_at_arming < num_required)) {
+	if (context.isArmed()) {
+		// loss is named per battery; one lost in the arming cycle isn't. Short at arming: forced arm
+		if ((_num_batteries_at_arming >= num_required) && (worst_warning < battery_status_s::WARNING_CRITICAL)) {
+			worst_warning = battery_status_s::WARNING_CRITICAL;
+		}
+
+		return;
+	}
+
+	// timed out batteries are named
+	if (num_connected_batteries >= num_required) {
 		return;
 	}
 
 	/* EVENT
 	 * @description
 	 * Fewer batteries are connected and reporting than the vehicle is configured to have.
-	 * This blocks arming. In flight, if the count was met at arming, it raises a critical battery warning until disarm.
+	 * This blocks arming.
 	 *
 	 * <profile name="dev">
 	 * This check can be configured via <param>SYS_HAS_NUM_BAT</param> parameter.
@@ -372,11 +381,6 @@ void BatteryChecks::batteryCountCheck(const Context &context, Report &reporter, 
 	if (reporter.mavlink_log_pub()) {
 		mavlink_log_critical(reporter.mavlink_log_pub(), "%i of %i batteries connected\t", num_reporting_batteries,
 				     num_required);
-	}
-
-	// don't lower a worse warning
-	if (context.isArmed() && (worst_warning < battery_status_s::WARNING_CRITICAL)) {
-		worst_warning = battery_status_s::WARNING_CRITICAL;
 	}
 }
 

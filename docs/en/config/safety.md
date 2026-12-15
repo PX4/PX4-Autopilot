@@ -149,8 +149,8 @@ The vehicle is then only protected by the [battery level failsafe](#battery-leve
 ### Battery Count Failsafe
 
 On a vehicle with several batteries, [SYS_HAS_NUM_BAT](../advanced_config/parameter_reference.md#SYS_HAS_NUM_BAT) sets how many batteries must be connected and reporting.
-While fewer are present, arming is blocked with "N of M batteries connected".
-If a battery is lost in flight and the count was met at arming, a [critical battery warning](#COM_LOW_BAT_ACT) is raised.
+While fewer are present, arming is blocked with "N of M batteries connected", or "Battery N timed out" if a connected battery stopped reporting.
+If a battery is lost in flight and the count was met at arming, it is reported as "Battery N timed out" or "Battery N disconnected" and a [critical battery warning](#COM_LOW_BAT_ACT) is raised.
 The warning stays until the vehicle is disarmed, even if the battery reports again.
 
 A battery counts if its `battery_status` is connected and was updated within the last 5 seconds.

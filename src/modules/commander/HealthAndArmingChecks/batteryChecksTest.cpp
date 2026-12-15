@@ -326,7 +326,7 @@ TEST_F(BatteryChecksTest, StaleBatteryIsNamed)
 	EXPECT_FALSE(_failsafe_flags.battery_unhealthy);
 }
 
-// a disconnected or stale battery doesn't count
+// timed out is named, not counted
 TEST_F(BatteryChecksTest, TooFewBatteriesBlockArming)
 {
 	setNumBatteries(2);
@@ -342,13 +342,24 @@ TEST_F(BatteryChecksTest, TooFewBatteriesBlockArming)
 	publishAged(1, 6_s);
 	runCheck(false);
 	EXPECT_FALSE(_can_arm);
-	EXPECT_TRUE(reported(events::ID("check_battery_count_low")));
+	EXPECT_FALSE(reported(events::ID("check_battery_count_low")));
 	EXPECT_TRUE(reported(events::ID("check_battery_stale"), 2));
 
 	setNumBatteries(3);
 	publish(1, battery_status_s::WARNING_NONE);
 	runCheck(false);
 	EXPECT_FALSE(_can_arm);
+	EXPECT_TRUE(reported(events::ID("check_battery_count_low")));
+}
+
+// never reported: only counted
+TEST_F(BatteryChecksTest, TimedOutAndMissingBatteryAreBothReported)
+{
+	setNumBatteries(3);
+	publishAged(1, 6_s);
+	runCheck(false);
+	EXPECT_FALSE(_can_arm);
+	EXPECT_TRUE(reported(events::ID("check_battery_stale"), 2));
 	EXPECT_TRUE(reported(events::ID("check_battery_count_low")));
 }
 
@@ -371,7 +382,8 @@ TEST_F(BatteryChecksTest, BatteryLostInFlightIsCritical)
 	publishAged(1, 6_s);
 	runCheck(true);
 	EXPECT_EQ(_failsafe_flags.battery_warning, battery_status_s::WARNING_CRITICAL);
-	EXPECT_TRUE(reported(events::ID("check_battery_count_low")));
+	EXPECT_FALSE(reported(events::ID("check_battery_count_low")));
+	EXPECT_TRUE(reported(events::ID("check_battery_stale"), 2));
 
 	publish(1, battery_status_s::WARNING_NONE);
 	runCheck(true);
@@ -443,11 +455,11 @@ TEST_F(BatteryChecksTest, BatteryLostWhileArmingIsCritical)
 	publish(1, battery_status_s::WARNING_NONE, false);
 	runCheck(true);
 	EXPECT_EQ(_failsafe_flags.battery_warning, battery_status_s::WARNING_CRITICAL);
-	EXPECT_TRUE(reported(events::ID("check_battery_count_low")));
+	EXPECT_FALSE(reported(events::ID("check_battery_count_low")));
 }
 
-// reported both by name and in the count
-TEST_F(BatteryChecksTest, BatteryDisconnectedInFlightIsCounted)
+// named only
+TEST_F(BatteryChecksTest, BatteryDisconnectedInFlightIsNamedOnly)
 {
 	setNumBatteries(2);
 	runCheck(false);
@@ -457,7 +469,7 @@ TEST_F(BatteryChecksTest, BatteryDisconnectedInFlightIsCounted)
 	runCheck(true);
 	EXPECT_EQ(_failsafe_flags.battery_warning, battery_status_s::WARNING_CRITICAL);
 	EXPECT_TRUE(reported(events::ID("check_battery_disconnected")));
-	EXPECT_TRUE(reported(events::ID("check_battery_count_low")));
+	EXPECT_FALSE(reported(events::ID("check_battery_count_low")));
 }
 
 TEST_F(BatteryChecksTest, BatteryCountDoesNotLowerAnEmergency)
@@ -470,7 +482,7 @@ TEST_F(BatteryChecksTest, BatteryCountDoesNotLowerAnEmergency)
 	publishAged(1, 6_s);
 	runCheck(true);
 	EXPECT_EQ(_failsafe_flags.battery_warning, battery_status_s::WARNING_EMERGENCY);
-	EXPECT_TRUE(reported(events::ID("check_battery_count_low")));
+	EXPECT_FALSE(reported(events::ID("check_battery_count_low")));
 }
 
 TEST_F(BatteryChecksTest, BatteryCountRaisedInFlightIsNotCritical)
@@ -501,5 +513,5 @@ TEST_F(BatteryChecksTest, CircuitBreakerClearedInFlightDetectsLaterLoss)
 	runCheck(true);
 	EXPECT_EQ(_failsafe_flags.battery_warning, battery_status_s::WARNING_CRITICAL);
 	EXPECT_TRUE(reported(events::ID("check_battery_disconnected")));
-	EXPECT_TRUE(reported(events::ID("check_battery_count_low")));
+	EXPECT_FALSE(reported(events::ID("check_battery_count_low")));
 }

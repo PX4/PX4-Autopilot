@@ -52,7 +52,8 @@ private:
 	// a connected battery whose status is older has timed out
 	static constexpr hrt_abstime STALE_TIMEOUT{5_s};
 
-	void batteryCountCheck(const Context &context, Report &reporter, int num_reporting_batteries, uint8_t &worst_warning);
+	void batteryCountCheck(const Context &context, Report &reporter, int num_reporting_batteries,
+			       int num_connected_batteries, uint8_t &worst_warning);
 	void rtlEstimateCheck(const Context &context, Report &reporter, float worst_battery_time_s);
 	void unknownChargeCheck(Report &reporter, const battery_status_s &battery, int index);
 
