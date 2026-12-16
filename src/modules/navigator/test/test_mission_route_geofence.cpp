@@ -672,6 +672,34 @@ TEST_F(MissionRouteGeofenceTest, LegFromTheFirstItemToHomeIsChecked)
 	EXPECT_FALSE(plan.valid());
 }
 
+// Home outside the contingency geofence is no goal, like a rally point there. The leg to Home does not touch the
+// polygon, and the path checks only detect contact with its edges, so only the check of Home itself rejects it.
+TEST_F(MissionRouteGeofenceTest, HomeOutsideTheContingencyGeofenceIsNoGoal)
+{
+	const std::vector<mission_item_s> mission{routeItem(0.f, 100.f, NAV_CMD_TAKEOFF), routeItem(600.f, 100.f)};
+	const auto provider = makeRouteProvider(mission, {});
+	const GeofencePathChecker checker{_fence};
+	MissionRoutePlanner planner{provider, &checker};
+	mission_route::RtlRouteRequest request = rtlRequest(routePosition(300.f, 100.f), 1);
+	const Position home = routePosition(0.f, 0.f, kAltitude - 100.f);
+	request.home_lat = home.lat;
+	request.home_lon = home.lon;
+	mission_route::RtlRoutePlan plan{};
+
+	// GIVEN: a contingency geofence area around Home and the route
+	ASSERT_TRUE(loadFence(circle(true, {0.f, 0.f}, 2000.f, FenceLevel::Contingency)));
+	const mission_route::FailureReason status = planner.planRtlRoute(request, plan);
+	ASSERT_EQ(status, mission_route::FailureReason::kNone) << mission_route::failureReasonString(status);
+	EXPECT_EQ(plan.goal_type, mission_route::GoalType::kHome);
+
+	// WHEN: the only contingency geofence area is a triangle 2 km north instead
+	ASSERT_TRUE(loadFence(polygon(true, {{2000.f, 0.f}, {2100.f, 0.f}, {2000.f, 100.f}}, FenceLevel::Contingency)));
+
+	// THEN: Home is no goal, and without a rally point or a mission landing Return has no route
+	EXPECT_EQ(planner.planRtlRoute(request, plan), mission_route::FailureReason::kNoValidSafePoints);
+	EXPECT_FALSE(plan.valid());
+}
+
 // Within the acceptance radius of LAND, the vehicle keeps its altitude and may fly straight to it. That hop crosses
 // a wall that no pruned segment touches, so neither Return nor the mission join may use it.
 TEST_F(MissionRouteGeofenceTest, CurrentAltitudeHopToLandingIsChecked)
