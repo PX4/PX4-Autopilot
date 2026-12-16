@@ -78,12 +78,12 @@ public:
 	 * @brief Check if the necessary parameters are set.
 	 * @return True if all checks pass.
 	 */
-	bool runSanityChecks();
+	bool runSanityChecks() override;
 
 	/**
 	 * @brief Reset speed controller and drop pending setpoints.
 	 */
-	void reset();
+	void reset() override;
 
 protected:
 	/**

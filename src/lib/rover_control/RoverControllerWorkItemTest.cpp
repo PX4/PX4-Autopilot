@@ -70,6 +70,8 @@ class TestController : public RoverControllerWorkItem
 public:
 	TestController(const char *name) : RoverControllerWorkItem(name, ORB_ID(vehicle_angular_velocity)) {}
 
+	void reset() override {}
+
 	std::atomic<int> runs{0};
 	std::atomic<int> enables{0};
 	std::atomic<int> last_run_sequence{0};

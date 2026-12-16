@@ -37,6 +37,7 @@
 #include <px4_platform_common/module_params.h>
 
 // Libraries
+#include <lib/rover_control/RoverModeInterfaces.hpp>
 #include <lib/rover_control/RoverSticks.hpp>
 #include <math.h>
 
@@ -56,7 +57,7 @@
 /**
  * @brief Class for ackermann manual mode.
  */
-class AckermannManualMode : public ModuleParams
+class AckermannManualMode : public ModuleParams, public RoverManualModeInterface
 {
 public:
 	/**
@@ -69,33 +70,33 @@ public:
 	/**
 	 * @brief Publish surfaceVehicleThrustSetpoint and surfaceVehicleSteeringSetpoint from manualControlSetpoint.
 	 */
-	void manual();
+	void manual() override;
 
 	/**
 	 * @brief Publish surfaceVehicleThrustSetpoint and surfaceVehicleSteeringSetpoint from manualControlSetpoint with
 	 * reduced throttle and full steering authority for precise maneuvering in tight spaces.
 	 */
-	void manualParking();
+	void manualParking() override;
 
 	/**
 	 * @brief Generate and publish surfaceVehicleThrustSetpoint and SurfaceVehicleRateSetpoint from manualControlSetpoint.
 	 */
-	void acro();
+	void acro() override;
 
 	/**
 	 * @brief Generate and publish surfaceVehicleThrustSetpoint and SurfaceVehicleAttitudeSetpoint from manualControlSetpoint.
 	 */
-	void stab();
+	void stab() override;
 
 	/**
 	 * @brief Generate and publish surfaceVehicleSpeedSetpoint/surfaceVehicleRateSetpoint or surfaceVehiclePositionSetpoint from manualControlSetpoint.
 	 */
-	void position();
+	void position() override;
 
 	/**
 	 * @brief Reset manual mode variables.
 	 */
-	void reset();
+	void reset() override;
 
 protected:
 	/**

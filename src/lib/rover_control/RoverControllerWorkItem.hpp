@@ -90,6 +90,18 @@ public:
 	 */
 	bool reregisterTrigger();
 
+	/**
+	 * @brief Forget the controller state and pending setpoints, e.g. when the control mode enables it again.
+	 */
+	virtual void reset() = 0;
+
+	/**
+	 * @brief Check the parameters the controller needs, before the module enables it.
+	 *
+	 * @return true if the controller can run with the current parameters
+	 */
+	virtual bool runSanityChecks() { return true; }
+
 protected:
 	/**
 	 * @param name Work item name, shown by work_queue status
