@@ -147,8 +147,6 @@ int BMP581::collect()
 
 	int_status = get_interrupt_status();
 
-	// No new conversion, or the status read itself failed (get_reg() then returns 0):
-	// publishing now would send the zero-initialised data, i.e. 0 Pa and 0 degC.
 	if (!(int_status & BMP5_INT_ASSERTED_DRDY)) {
 		perf_cancel(_sample_perf);
 		return -EAGAIN;
