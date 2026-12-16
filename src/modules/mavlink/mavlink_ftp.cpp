@@ -675,20 +675,7 @@ MavlinkFTP::_workOpen(PayloadHeader *payload, int oflag)
 	const bool for_write = (oflag & O_ACCMODE) != O_RDONLY;
 	uint32_t file_size = 0;
 
-	if (!for_write && strcmp(path, "@DIAG/dmesg.txt") == 0) {
-		// Console buffer snapshot, +1 so an empty buffer still opens a session
-		const int size = px4_console_buffer_size();
-		int offset = -1;
-		_session_info.diag = (char *)malloc(size + 1);
-
-		if (!_session_info.diag) {
-			_our_errno = ENOMEM;
-			return kErrFailErrno;
-		}
-
-		file_size = px4_console_buffer_read(_session_info.diag, size, &offset);
-
-	} else if (ParamPckFile::is_param_path(path)) {
+	if (ParamPckFile::is_param_path(path)) {
 		if (for_write) {
 			if (!_session_info.param.open_write()) {
 				_our_errno = EINVAL;
@@ -702,6 +689,19 @@ MavlinkFTP::_workOpen(PayloadHeader *payload, int oflag)
 		} else {
 			file_size = _session_info.param.size();
 		}
+
+	} else if (!for_write && strcmp(path, "@DIAG/dmesg.txt") == 0 && px4_console_buffer_size() > 0) {
+		// Copy it, new log lines would shift the content during the transfer
+		const int size = px4_console_buffer_size();
+		int offset = -1;
+		_session_info.diag = (char *)malloc(size);
+
+		if (!_session_info.diag) {
+			_our_errno = ENOMEM;
+			return kErrFailErrno;
+		}
+
+		file_size = px4_console_buffer_read(_session_info.diag, size, &offset);
 
 	} else {
 		_constructPath(_work_buffer1, _work_buffer1_len, path);
