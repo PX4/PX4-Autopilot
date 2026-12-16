@@ -580,7 +580,7 @@ int UavcanNode::init(uavcan::NodeID node_id, UAVCAN_DRIVER::BusEvent &bus_events
 #endif // CONFIG_UAVCANNODE_STATIC_TEMPERATURE
 
 #if defined(CONFIG_UAVCANNODE_TUNNEL)
-	// sends only what a driver puts in the tunnel
+	// sends only what a driver puts in the tunnel (GPS_PUB_TUN)
 	_publisher_list.add(new TunnelBroadcast(_node));
 #endif // CONFIG_UAVCANNODE_TUNNEL
 
