@@ -64893,7 +64893,7 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 
 ## System
 
-<div class="param-group" style="--param-count: 28">
+<div class="param-group" style="--param-count: 29">
 
 <div class="param">
 
@@ -65253,6 +65253,21 @@ airspeed sensor.
 Reboot | minValue | maxValue | increment | default | unit | Read-Only
 --- | --- | --- | --- | --- | --- | ---
 &nbsp; | 0 | 1 |  | 0 |  | &nbsp;
+
+</div>
+
+<div class="param">
+
+### SYS_HAS_NUM_BAT (`INT32`) {#SYS_HAS_NUM_BAT}
+
+Control how many batteries are required.
+
+Set to 0 to disable. Arming requires this many batteries that are connected and reported within the last 5 s. If the count drops below this value in flight and was met at arming, a critical battery warning is raised until disarm (action per COM_LOW_BAT_ACT). Not checked while CBRK_SUPPLY_CHK is set.
+
+
+Reboot | minValue | maxValue | increment | default | unit | Read-Only
+--- | --- | --- | --- | --- | --- | ---
+&nbsp; | 0 | 3 |  | 0 |  | &nbsp;
 
 </div>
 
