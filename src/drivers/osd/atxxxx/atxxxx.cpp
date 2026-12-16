@@ -42,9 +42,62 @@
 #include "atxxxx.h"
 #include "symbols.h"
 
+#if defined(CONFIG_OSD_ATXXXX_VTX_MENU)
+#include <mathlib/mathlib.h>
+
+#include "../../vtxtable/VtxTable.hpp"
+#endif
+
 using namespace time_literals;
 
 static constexpr uint32_t OSD_UPDATE_RATE{50_ms};	// 20 Hz
+
+#if defined(CONFIG_OSD_ATXXXX_VTX_MENU)
+static_assert(static_cast<uint8_t>(osd::VtxMenu::FrequencyState::UNKNOWN) == vtx_s::FREQUENCY_STATE_UNKNOWN, "");
+static_assert(static_cast<uint8_t>(osd::VtxMenu::FrequencyState::PENDING) == vtx_s::FREQUENCY_STATE_PENDING, "");
+static_assert(static_cast<uint8_t>(osd::VtxMenu::FrequencyState::CONFIRMED) == vtx_s::FREQUENCY_STATE_CONFIRMED, "");
+static_assert(static_cast<uint8_t>(osd::VtxMenu::FrequencyState::FAILED) == vtx_s::FREQUENCY_STATE_FAILED, "");
+static_assert(osd::VtxMenu::LINE_WIDTH + 1 <= OSD_CHARS_PER_ROW, "menu lines are drawn from column 1");
+
+// Sticks older than this are no live link. Matches the default RC loss timeout (COM_RC_LOSS_T).
+static constexpr hrt_abstime VTX_MENU_STICK_TIMEOUT{500_ms};
+
+// The commander publishes vehicle_status at least every 500 ms. An arming state older than this
+// is no longer known.
+static constexpr hrt_abstime VTX_MENU_STATUS_TIMEOUT{1_s};
+
+// The VTX driver reads the settings back about once a second, a little slower while it also
+// sends commands. A readback older than this does not tell what the VTX does now.
+static constexpr hrt_abstime VTX_MENU_READBACK_TIMEOUT{3_s};
+
+param_t
+VtxParamStore::handle(osd::VtxChannelWriter::Param param)
+{
+	switch (param) {
+	case osd::VtxChannelWriter::Param::BAND: return param_find("VTX_BAND");
+
+	case osd::VtxChannelWriter::Param::CHANNEL: return param_find("VTX_CHANNEL");
+
+	case osd::VtxChannelWriter::Param::FREQUENCY: return param_find("VTX_FREQUENCY");
+	}
+
+	return PARAM_INVALID;
+}
+
+bool
+VtxParamStore::get(osd::VtxChannelWriter::Param param, int32_t *value)
+{
+	const param_t h = handle(param);
+	return (h != PARAM_INVALID) && (param_get(h, value) == PX4_OK);
+}
+
+bool
+VtxParamStore::set(osd::VtxChannelWriter::Param param, int32_t value)
+{
+	const param_t h = handle(param);
+	return (h != PARAM_INVALID) && (param_set(h, &value) == PX4_OK);
+}
+#endif // CONFIG_OSD_ATXXXX_VTX_MENU
 
 OSDatxxxx::OSDatxxxx(const I2CSPIDriverConfig &config) :
 	SPI(config),
@@ -75,12 +128,7 @@ OSDatxxxx::init()
 		return ret;
 	}
 
-	// clear the screen
-	for (int i = 0; i < OSD_CHARS_PER_ROW; i++) {
-		for (int j = 0; j < _num_rows; j++) {
-			add_character_to_screen(' ', i, j);
-		}
-	}
+	clear_screen();
 
 	if (ret == PX4_OK) {
 		start();
@@ -219,6 +267,16 @@ OSDatxxxx::clear_line(uint8_t pos_x, uint8_t pos_y, int length)
 {
 	for (int i = 0; i < length; ++i) {
 		add_character_to_screen(' ', pos_x + i, pos_y);
+	}
+}
+
+void
+OSDatxxxx::clear_screen()
+{
+	for (int i = 0; i < OSD_CHARS_PER_ROW; i++) {
+		for (int j = 0; j < _num_rows; j++) {
+			add_character_to_screen(' ', i, j);
+		}
 	}
 }
 
@@ -377,7 +435,21 @@ OSDatxxxx::update_topics()
 
 		_arming_state = vehicle_status.arming_state;
 		_nav_state = vehicle_status.nav_state;
+
+#if defined(CONFIG_OSD_ATXXXX_VTX_MENU)
+		_vehicle_status_valid = true;
+		_vehicle_status_timestamp = vehicle_status.timestamp;
+#endif
 	}
+
+#if defined(CONFIG_OSD_ATXXXX_VTX_MENU)
+	_manual_control_setpoint_sub.update(&_manual_control);
+
+	if (_vtx_sub.update(&_vtx)) {
+		_vtx_valid = true;
+	}
+
+#endif
 
 	return PX4_OK;
 }
@@ -448,6 +520,15 @@ OSDatxxxx::get_flight_mode(uint8_t nav_state)
 int
 OSDatxxxx::update_screen()
 {
+#if defined(CONFIG_OSD_ATXXXX_VTX_MENU)
+
+	if (_vtx_menu.is_open()) {
+		draw_vtx_menu();
+		return PX4_OK;
+	}
+
+#endif
+
 	int ret = PX4_OK;
 
 	if (_battery_valid) {
@@ -503,8 +584,206 @@ OSDatxxxx::RunImpl()
 
 	update_topics();
 
+#if defined(CONFIG_OSD_ATXXXX_VTX_MENU)
+	update_vtx_menu();
+#endif
+
 	update_screen();
 }
+
+#if defined(CONFIG_OSD_ATXXXX_VTX_MENU)
+osd::VtxMenu::VtxReport
+OSDatxxxx::vtx_report() const
+{
+	osd::VtxMenu::VtxReport report{};
+	report.valid = _vtx_valid;
+
+	if (_vtx_valid) {
+		// Without a link to the VTX the driver publishes the frequency it asked for, not a
+		// readback. The topic is only published on change, so a driver that stopped leaves its
+		// last report behind: the readback time tells whether it is still current.
+		report.readback = (_vtx.protocol != vtx_s::PROTOCOL_NONE)
+				  && (_vtx.readback_timestamp != 0)
+				  && (hrt_elapsed_time(&_vtx.readback_timestamp) < VTX_MENU_READBACK_TIMEOUT);
+		report.readback_time = _vtx.readback_timestamp;
+		report.band = _vtx.band;
+		report.channel = _vtx.channel;
+		report.frequency = _vtx.frequency;
+		report.frequency_state = static_cast<osd::VtxMenu::FrequencyState>(_vtx.frequency_state);
+	}
+
+	return report;
+}
+
+void
+OSDatxxxx::update_vtx_menu()
+{
+	const hrt_abstime now = hrt_absolute_time();
+
+	osd::VtxMenu::Sticks sticks{};
+	sticks.roll = _manual_control.roll;
+	sticks.pitch = _manual_control.pitch;
+	sticks.yaw = _manual_control.yaw;
+	sticks.throttle = _manual_control.throttle;
+	sticks.valid = _manual_control.valid
+		       && (_manual_control.timestamp != 0)
+		       && (hrt_elapsed_time(&_manual_control.timestamp) < VTX_MENU_STICK_TIMEOUT)
+		       && PX4_ISFINITE(sticks.roll) && PX4_ISFINITE(sticks.pitch)
+		       && PX4_ISFINITE(sticks.yaw) && PX4_ISFINITE(sticks.throttle);
+
+	// Unknown counts as armed: the menu must never open, or stay open, on a vehicle that might
+	// be armed. A vehicle_status that stopped coming is unknown.
+	const bool disarmed = _vehicle_status_valid
+			      && (_vehicle_status_timestamp != 0)
+			      && (hrt_elapsed_time(&_vehicle_status_timestamp) < VTX_MENU_STATUS_TIMEOUT)
+			      && (_arming_state != vehicle_status_s::ARMING_STATE_ARMED);
+
+	// An unfinished write is completed even after the menu closed
+	switch (_vtx_writer.update(now, disarmed)) {
+	case osd::VtxChannelWriter::Event::DONE:
+		_vtx_menu.written(now);
+		break;
+
+	case osd::VtxChannelWriter::Event::FAILED:
+		// the menu may be closed by now, so say it on the console as well
+		PX4_WARN("VTX band/channel not written: %s", _vtx_writer.error());
+		_vtx_menu.refuse(_vtx_writer.error());
+		break;
+
+	case osd::VtxChannelWriter::Event::NONE:
+		break;
+	}
+
+	const bool was_open = _vtx_menu.is_open();
+
+	switch (_vtx_menu.update(now, sticks, disarmed, vtx_report())) {
+	case osd::VtxMenu::Event::OPEN:
+		open_vtx_menu();
+		break;
+
+	case osd::VtxMenu::Event::APPLY:
+		apply_vtx_menu();
+		break;
+
+	case osd::VtxMenu::Event::CLOSED:
+	case osd::VtxMenu::Event::NONE:
+		break;
+	}
+
+	// The menu and the flight screen share the display, each starts from a blank one
+	if (!was_open && _vtx_menu.is_open()) {
+		clear_screen();
+		memset(_vtx_menu_shown, ' ', sizeof(_vtx_menu_shown));
+
+	} else if (was_open && !_vtx_menu.is_open()) {
+		// This happens on arming as well, so only what the menu drew is erased
+		const uint8_t top = vtx_menu_top();
+
+		for (uint8_t line = 0; line < osd::VtxMenu::LINE_COUNT; line++) {
+			for (uint8_t i = 0; i < osd::VtxMenu::LINE_WIDTH; i++) {
+				if (_vtx_menu_shown[line][i] != ' ') {
+					add_character_to_screen(' ', 1 + i, top + line);
+					_vtx_menu_shown[line][i] = ' ';
+				}
+			}
+		}
+	}
+}
+
+uint8_t
+OSDatxxxx::vtx_menu_top() const
+{
+	// centred vertically, which also keeps every line on the shorter NTSC frame
+	return (_num_rows > osd::VtxMenu::LINE_COUNT) ? (_num_rows - osd::VtxMenu::LINE_COUNT) / 2 : 0;
+}
+
+void
+OSDatxxxx::open_vtx_menu()
+{
+	// Work on a copy, so the choices cannot change under the pilot while the menu is open
+	osd::VtxMenu::Table &table = _vtx_menu.table();
+	const vtx::Config &config = vtxtable();
+
+	table.bands = static_cast<uint8_t>(math::min(config.bands(), static_cast<size_t>(osd::VtxMenu::MAX_BANDS)));
+	table.channels = static_cast<uint8_t>(math::min(config.channels(), static_cast<size_t>(osd::VtxMenu::MAX_CHANNELS)));
+
+	for (uint8_t band = 0; band < osd::VtxMenu::MAX_BANDS; band++) {
+		table.letter[band] = config.band_letter(band);
+		strncpy(table.name[band], config.band_name(band), osd::VtxMenu::BAND_NAME_LENGTH);
+		table.name[band][osd::VtxMenu::BAND_NAME_LENGTH] = '\0';
+
+		for (uint8_t channel = 0; channel < osd::VtxMenu::MAX_CHANNELS; channel++) {
+			table.frequency[band][channel] = config.frequency(band, channel);
+		}
+	}
+
+	int32_t band = -1;
+	int32_t channel = -1;
+	param_get(param_find("VTX_BAND"), &band);
+	param_get(param_find("VTX_CHANNEL"), &channel);
+
+	_vtx_menu.open(hrt_absolute_time(), band, channel);
+}
+
+void
+OSDatxxxx::apply_vtx_menu()
+{
+	const param_t map_config_param = param_find("VTX_MAP_CONFIG");
+	int32_t map_config = 0;
+
+	if (map_config_param == PARAM_INVALID || param_get(map_config_param, &map_config) != PX4_OK) {
+		_vtx_menu.refuse("NO VTX PARAMS");
+		return;
+	}
+
+	// The AUX switch would override the selection, so it would not be what the VTX gets
+	if (map_config > 2) {
+		_vtx_menu.refuse("AUX SETS CHANNEL");
+		return;
+	}
+
+	const uint8_t band = _vtx_menu.selected_band();
+	const uint8_t channel = _vtx_menu.selected_channel();
+
+	// the table could have been edited since the menu opened
+	const uint16_t table_frequency = vtxtable().frequency(band, channel);
+
+	if (table_frequency == 0 || table_frequency != _vtx_menu.selected_frequency()) {
+		_vtx_menu.refuse("TABLE CHANGED");
+		return;
+	}
+
+	const char *const reason = _vtx_writer.start(hrt_absolute_time(), band, channel, table_frequency);
+
+	if (reason) {
+		_vtx_menu.refuse(reason);
+	}
+
+	// otherwise update_vtx_menu() reports the outcome of the write to the menu
+}
+
+void
+OSDatxxxx::draw_vtx_menu()
+{
+	const osd::VtxMenu::VtxReport report = vtx_report();
+	char buf[osd::VtxMenu::LINE_WIDTH + 1];
+
+	const uint8_t top = vtx_menu_top();
+
+	for (uint8_t line = 0; line < osd::VtxMenu::LINE_COUNT; line++) {
+		_vtx_menu.format_line(line, report, buf, sizeof(buf));
+
+		// Most of the menu stays the same from one update to the next. Sending all of it again
+		// each time would keep the SPI bus busy for most of the update period.
+		for (uint8_t i = 0; i < osd::VtxMenu::LINE_WIDTH; i++) {
+			if (buf[i] != _vtx_menu_shown[line][i]
+			    && add_character_to_screen(buf[i], 1 + i, top + line) == PX4_OK) {
+				_vtx_menu_shown[line][i] = buf[i];
+			}
+		}
+	}
+}
+#endif // CONFIG_OSD_ATXXXX_VTX_MENU
 
 void
 OSDatxxxx::print_usage()
