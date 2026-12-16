@@ -247,14 +247,15 @@ bool FeasibilityChecker::checkMissionItemValidity(mission_item_s &mission_item, 
 
 	}
 
-	/* reject terrain-relative alt on items that navigator can not fly with it, it would treat it as AMSL */
+	/* reject terrain-relative alt where it can not be flown: only the fixed-wing mode manager follows terrain-relative
+	 * setpoints (VTOLs also not in fixed-wing mode), and navigator only for waypoints and loiters */
 	if (mission_item_altitude_is_terrain(mission_item)
 	    && (mission_item_contains_position(mission_item) || mission_item.nav_cmd == NAV_CMD_DO_SET_ROI_LOCATION)
-	    && !mission_item_supports_terrain_altitude(mission_item)) {
+	    && (_vehicle_type != VehicleType::FixedWing || !mission_item_supports_terrain_altitude(mission_item))) {
 
 		mavlink_log_critical(_mavlink_log_pub, "Mission rejected: WP %d terrain alt unsupported\t", current_index + 1);
 		events::send<int16_t>(events::ID("navigator_mis_terrain_alt_cmd"), {events::Log::Error, events::LogInternal::Info},
-				      "Mission rejected: item {1} uses terrain-relative altitude, only supported for waypoints and loiters",
+				      "Mission rejected: item {1} uses terrain-relative altitude, only supported for fixed-wing waypoints and loiters",
 				      current_index + 1);
 		return false;
 	}
@@ -754,17 +755,6 @@ bool FeasibilityChecker::checkItemsFitToVehicleType(const mission_item_s &missio
 		mavlink_log_critical(_mavlink_log_pub, "Mission rejected: Mission contains VTOL items but vehicle is not a VTOL\t");
 		events::send(events::ID("navigator_mis_vtol_items"), {events::Log::Error, events::LogInternal::Info},
 			     "Mission rejected: Mission contains VTOL items but vehicle is not a VTOL");
-
-		return false;
-	}
-
-	// only the fixed-wing mode manager follows terrain-relative setpoints (ALT_REF_TERRAIN)
-	if (_vehicle_type != VehicleType::FixedWing && mission_item_altitude_is_terrain(mission_item)
-	    && mission_item_contains_position(mission_item)) {
-
-		mavlink_log_critical(_mavlink_log_pub, "Mission rejected: terrain alt only on fixed-wing\t");
-		events::send(events::ID("navigator_mis_terrain_alt_vehicle"), {events::Log::Error, events::LogInternal::Info},
-			     "Mission rejected: terrain-relative altitude is only supported on fixed-wing vehicles");
 
 		return false;
 	}
