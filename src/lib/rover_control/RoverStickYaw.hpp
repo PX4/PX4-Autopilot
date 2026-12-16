@@ -45,13 +45,13 @@
  *
  * Yaw stick handling of the rover Stabilized mode: shapes the yaw stick into a yaw rate command and holds the heading
  * once that command has decayed to zero, so a rover released out of a fast turn slows down first and does not swing
- * back to the heading it had at the release. Builds on StickYawBase, which the multicopter StickYaw shares.
+ * back to the heading it had at the release. Builds on StickYawBase, which the multicopter StickYaw shares, and like
+ * the multicopter lets the held heading follow the convergence of the yaw estimate.
  * Header only, so that modules which link rover_control without a rover module do not need the rover parameters.
  */
 
 #pragma once
 
-#include <drivers/drv_hrt.h>
 #include <lib/mathlib/mathlib.h>
 #include <lib/stick_yaw/StickYawBase.hpp>
 #include <px4_platform_common/module_params.h>
@@ -63,18 +63,25 @@ public:
 
 	/**
 	 * @param yaw_rate_setpoint yaw rate command [rad/s], written
-	 * @param yaw_setpoint heading to hold [rad], NAN while turning, kept between calls by the caller
+	 * @param yaw_setpoint heading to hold [rad], NAN while turning, kept between calls by the caller, which also moves it
+	 * along with heading resets and calls ekfResetHandler()
 	 * @param stick_yaw yaw stick with the deadzone applied [-1, 1]
 	 * @param yaw current heading [rad]
+	 * @param dt time since the last call [s]
+	 * @param unaided_yaw heading not aided by the yaw estimate, NAN if not available [rad]; the held heading follows the
+	 * yaw estimate while it converges away from it
 	 */
-	void generateYawSetpoint(float &yaw_rate_setpoint, float &yaw_setpoint, float stick_yaw, float yaw)
+	void generateYawSetpoint(float &yaw_rate_setpoint, float &yaw_setpoint, float stick_yaw, float yaw, float dt,
+				 float unaided_yaw = NAN)
 	{
-		const hrt_abstime now = hrt_absolute_time();
-		const float dt = _timestamp_prev == 0 ? kMinDt : math::constrain((now - _timestamp_prev) * 1e-6f, kMinDt, kMaxDt);
-		_timestamp_prev = now;
+		if (_reset_pending) {
+			// A mode starts without the yaw estimate convergence history of the previous one
+			StickYawBase::reset(yaw, unaided_yaw);
+			_reset_pending = false;
+		}
 
 		const float shaped_stick = math::superexpo<float>(stick_yaw, _param_ro_yaw_expo.get(), _param_ro_yaw_supexpo.get());
-		StickYawBase::generateYawSetpoint(yaw_rate_setpoint, yaw_setpoint, shaped_stick, yaw, dt, NAN);
+		StickYawBase::generateYawSetpoint(yaw_rate_setpoint, yaw_setpoint, shaped_stick, yaw, dt, unaided_yaw);
 
 		if (fabsf(stick_yaw) < FLT_EPSILON && fabsf(yaw_rate_setpoint) < _stopped_yaw_rate) {
 			resetYawspeed();
@@ -85,7 +92,7 @@ public:
 	void reset()
 	{
 		resetYawspeed();
-		_timestamp_prev = 0;
+		_reset_pending = true;
 	}
 
 protected:
@@ -99,13 +106,10 @@ protected:
 	}
 
 private:
-	// Bound the time step against scheduling jitter and a first call after a pause
-	static constexpr float kMinDt = 0.001f;
-	static constexpr float kMaxDt = 0.05f;
 	// Fraction of RO_YAW_RATE_LIM below which the turn counts as stopped after the stick is released
 	static constexpr float kStoppedYawRateRatio = 0.01f;
 
-	hrt_abstime _timestamp_prev{0};
+	bool _reset_pending{true};
 	float _stopped_yaw_rate{0.f}; // [rad/s]
 
 	DEFINE_PARAMETERS(

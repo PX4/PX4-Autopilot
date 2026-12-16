@@ -48,10 +48,11 @@ constexpr float kTimeConstant = 0.08f; // [s]
 constexpr float kReleaseYaw = 1.f; // [rad]
 constexpr float kStoppedYaw = 1.5f; // [rad]
 constexpr int kMaxSteps = 100000;
-// The test loop runs faster than the minimum time step of RoverStickYaw, so every call advances it by this much
 constexpr float kTestDt = 0.001f; // [s]
 // Below 1 % of the release rate the exponential decay takes about 4.6 time constants
 constexpr float kMaxLockTimeConstants = 6.f;
+constexpr float kHeadingChange = 0.3f; // [rad]
+constexpr int kHoldSteps = 100;
 
 // Makes the parameter update callable, which the modules trigger through their parent
 class TestStickYaw : public RoverStickYaw
@@ -87,7 +88,15 @@ protected:
 	void turnAtFullStick()
 	{
 		for (int i = 0; i < 1000; i++) {
-			_stick_yaw.generateYawSetpoint(_yaw_rate_setpoint, _yaw_setpoint, 1.f, kReleaseYaw);
+			_stick_yaw.generateYawSetpoint(_yaw_rate_setpoint, _yaw_setpoint, 1.f, kReleaseYaw, kTestDt);
+		}
+	}
+
+	// Holds the heading the rover stands at, with the yaw estimate settled on the unaided heading
+	void holdHeading(float yaw)
+	{
+		for (int i = 0; i < kHoldSteps; i++) {
+			_stick_yaw.generateYawSetpoint(_yaw_rate_setpoint, _yaw_setpoint, 0.f, yaw, kTestDt, yaw);
 		}
 	}
 
@@ -114,7 +123,7 @@ TEST_F(RoverStickYawTest, releaseHoldsHeadingOnceTurnStopped)
 	turnAtFullStick();
 
 	// WHEN: the yaw stick is released
-	_stick_yaw.generateYawSetpoint(_yaw_rate_setpoint, _yaw_setpoint, 0.f, kReleaseYaw);
+	_stick_yaw.generateYawSetpoint(_yaw_rate_setpoint, _yaw_setpoint, 0.f, kReleaseYaw, kTestDt);
 
 	// THEN: the turn slows down first instead of holding the heading at the release
 	EXPECT_GT(_yaw_rate_setpoint, 0.f);
@@ -124,7 +133,7 @@ TEST_F(RoverStickYawTest, releaseHoldsHeadingOnceTurnStopped)
 	int steps = 0;
 
 	while (!PX4_ISFINITE(_yaw_setpoint) && steps++ < kMaxSteps) {
-		_stick_yaw.generateYawSetpoint(_yaw_rate_setpoint, _yaw_setpoint, 0.f, kStoppedYaw);
+		_stick_yaw.generateYawSetpoint(_yaw_rate_setpoint, _yaw_setpoint, 0.f, kStoppedYaw, kTestDt);
 	}
 
 	// THEN: the heading where the rover stopped is held
@@ -141,7 +150,7 @@ TEST_F(RoverStickYawTest, headingHeldSoonAfterTurnStopped)
 	int steps = 0;
 
 	while (!PX4_ISFINITE(_yaw_setpoint) && steps++ < kMaxSteps) {
-		_stick_yaw.generateYawSetpoint(_yaw_rate_setpoint, _yaw_setpoint, 0.f, kStoppedYaw);
+		_stick_yaw.generateYawSetpoint(_yaw_rate_setpoint, _yaw_setpoint, 0.f, kStoppedYaw, kTestDt);
 	}
 
 	// THEN: the heading is held once the turn has effectively stopped, not only when the filter output reaches zero
@@ -156,9 +165,46 @@ TEST_F(RoverStickYawTest, zeroTimeConstantHoldsHeadingAtRelease)
 	turnAtFullStick();
 
 	// WHEN: the yaw stick is released
-	_stick_yaw.generateYawSetpoint(_yaw_rate_setpoint, _yaw_setpoint, 0.f, kReleaseYaw);
+	_stick_yaw.generateYawSetpoint(_yaw_rate_setpoint, _yaw_setpoint, 0.f, kReleaseYaw, kTestDt);
 
 	// THEN: the heading at the release is held right away
 	EXPECT_FLOAT_EQ(_yaw_rate_setpoint, 0.f);
 	EXPECT_FLOAT_EQ(_yaw_setpoint, kReleaseYaw);
+}
+
+TEST_F(RoverStickYawTest, headingResetKeepsHeldHeadingMovedByTheCaller)
+{
+	// GIVEN: a rover holding its heading
+	holdHeading(kStoppedYaw);
+	ASSERT_FLOAT_EQ(_yaw_setpoint, kStoppedYaw);
+
+	// WHEN: the estimator resets the heading, which the unaided heading does not follow, and the manual mode moves the
+	// held heading along with it
+	const float reset_yaw = kStoppedYaw + kHeadingChange;
+	_yaw_setpoint = reset_yaw;
+	_stick_yaw.ekfResetHandler(kHeadingChange);
+
+	for (int i = 0; i < kHoldSteps; i++) {
+		_stick_yaw.generateYawSetpoint(_yaw_rate_setpoint, _yaw_setpoint, 0.f, reset_yaw, kTestDt, kStoppedYaw);
+	}
+
+	// THEN: the reset does not count as a converging yaw estimate, so the moved heading is held
+	EXPECT_NEAR(_yaw_setpoint, reset_yaw, 1e-5f);
+}
+
+TEST_F(RoverStickYawTest, convergingYawEstimateMovesHeldHeading)
+{
+	// GIVEN: a rover holding its heading
+	holdHeading(kStoppedYaw);
+	ASSERT_FLOAT_EQ(_yaw_setpoint, kStoppedYaw);
+
+	// WHEN: the yaw estimate converges away from the unaided heading while the rover stands still
+	const float converged_yaw = kStoppedYaw + kHeadingChange;
+
+	for (int i = 0; i < kHoldSteps; i++) {
+		_stick_yaw.generateYawSetpoint(_yaw_rate_setpoint, _yaw_setpoint, 0.f, converged_yaw, kTestDt, kStoppedYaw);
+	}
+
+	// THEN: the held heading follows the estimate, so the rover does not turn
+	EXPECT_NEAR(_yaw_setpoint, converged_yaw, 1e-5f);
 }

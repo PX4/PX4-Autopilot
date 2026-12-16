@@ -88,13 +88,15 @@ public:
 
 	/**
 	 * @brief Generate and publish roverSetpoints from manualControlSetpoint.
+	 * @param dt time since the last call [s]
 	 */
-	void stab();
+	void stab(float dt);
 
 	/**
 	 * @brief Generate and publish roverSetpoints from manualControlSetpoint.
+	 * @param dt time since the last call [s]
 	 */
-	void position();
+	void position(float dt);
 
 	/**
 	 * @brief Reset manual mode variables.
@@ -108,6 +110,12 @@ protected:
 	void updateParams() override;
 
 private:
+	/**
+	 * @brief Update the position and the yaw estimate state from vehicle_local_position, and move the held heading
+	 * along with heading resets.
+	 */
+	void updateLocalPosition();
+
 	// uORB subscriptions
 	uORB::Subscription _vehicle_attitude_sub{ORB_ID(vehicle_attitude)};
 	uORB::Subscription _vehicle_local_position_sub{ORB_ID(vehicle_local_position)};
@@ -131,6 +139,8 @@ private:
 	float _pos_ctl_yaw_setpoint{NAN};
 	float _stab_yaw_setpoint{NAN};
 	float _vehicle_yaw{NAN};
+	float _unaided_heading_offset{NAN}; // Heading minus unaided heading of the yaw estimate, NAN until it is published [rad]
+	uint8_t _heading_reset_counter{0};
 	float _max_yaw_rate{NAN};
 
 	DEFINE_PARAMETERS(

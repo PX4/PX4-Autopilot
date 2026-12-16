@@ -105,7 +105,7 @@ void MecanumManualMode::acro()
 	_surface_vehicle_rate_setpoint_pub.publish(surface_vehicle_rate_setpoint);
 }
 
-void MecanumManualMode::stab()
+void MecanumManualMode::stab(const float dt)
 {
 	if (_vehicle_attitude_sub.updated()) {
 		vehicle_attitude_s vehicle_attitude{};
@@ -113,6 +113,8 @@ void MecanumManualMode::stab()
 		_vehicle_attitude_quaternion = matrix::Quatf(vehicle_attitude.q);
 		_vehicle_yaw = matrix::Eulerf(_vehicle_attitude_quaternion).psi();
 	}
+
+	updateLocalPosition();
 
 	_sticks.checkAndUpdateStickInputs();
 	const RoverControl::ManualSticks sticks = _sticks.getManualSticks();
@@ -123,7 +125,8 @@ void MecanumManualMode::stab()
 	_surface_vehicle_thrust_setpoint_pub.publish(surface_vehicle_thrust_setpoint);
 
 	float yaw_rate_setpoint{0.f};
-	_stick_yaw.generateYawSetpoint(yaw_rate_setpoint, _stab_yaw_setpoint, sticks.yaw, _vehicle_yaw);
+	_stick_yaw.generateYawSetpoint(yaw_rate_setpoint, _stab_yaw_setpoint, sticks.yaw, _vehicle_yaw, dt,
+				       matrix::wrap_pi(_vehicle_yaw - _unaided_heading_offset));
 
 	if (!PX4_ISFINITE(_stab_yaw_setpoint)) {
 		// Rate control, also while the turn slows down after the stick is released
@@ -146,7 +149,7 @@ void MecanumManualMode::stab()
 	}
 }
 
-void MecanumManualMode::position()
+void MecanumManualMode::position(const float dt)
 {
 	if (_vehicle_attitude_sub.updated()) {
 		vehicle_attitude_s vehicle_attitude{};
@@ -155,11 +158,7 @@ void MecanumManualMode::position()
 		_vehicle_yaw = matrix::Eulerf(_vehicle_attitude_quaternion).psi();
 	}
 
-	if (_vehicle_local_position_sub.updated()) {
-		vehicle_local_position_s vehicle_local_position{};
-		_vehicle_local_position_sub.copy(&vehicle_local_position);
-		_curr_pos_ned = Vector2f(vehicle_local_position.x, vehicle_local_position.y);
-	}
+	updateLocalPosition();
 
 	_sticks.checkAndUpdateStickInputs();
 	const RoverControl::ManualSticks sticks = _sticks.getManualSticks();
@@ -172,7 +171,8 @@ void MecanumManualMode::position()
 	velocity_setpoint_body(2) = 0.f;
 
 	float yaw_rate_setpoint{0.f};
-	_stick_yaw.generateYawSetpoint(yaw_rate_setpoint, _pos_ctl_yaw_setpoint, sticks.yaw, _vehicle_yaw);
+	_stick_yaw.generateYawSetpoint(yaw_rate_setpoint, _pos_ctl_yaw_setpoint, sticks.yaw, _vehicle_yaw, dt,
+				       matrix::wrap_pi(_vehicle_yaw - _unaided_heading_offset));
 
 	// Rate control while turning, while the turn slows down after the stick is released and while stopped
 	if (!PX4_ISFINITE(_pos_ctl_yaw_setpoint) || velocity_setpoint_body.norm() < FLT_EPSILON) {
@@ -245,6 +245,34 @@ void MecanumManualMode::position()
 		surface_vehicle_position_setpoint.arrival_speed = speed_setpoint;
 		surface_vehicle_position_setpoint.yaw = _pos_ctl_yaw_setpoint;
 		_surface_vehicle_position_setpoint_pub.publish(surface_vehicle_position_setpoint);
+	}
+}
+
+void MecanumManualMode::updateLocalPosition()
+{
+	if (_vehicle_local_position_sub.updated()) {
+		vehicle_local_position_s vehicle_local_position{};
+		_vehicle_local_position_sub.copy(&vehicle_local_position);
+		_curr_pos_ned = Vector2f(vehicle_local_position.x, vehicle_local_position.y);
+
+		// The yaw comes from vehicle_attitude. Taking the offset of the unaided heading within one estimator sample
+		// keeps the sample offset of the two topics during a turn from looking like a converging yaw estimate.
+		_unaided_heading_offset = vehicle_local_position.heading - vehicle_local_position.unaided_heading;
+
+		if (vehicle_local_position.heading_reset_counter != _heading_reset_counter) {
+			_heading_reset_counter = vehicle_local_position.heading_reset_counter;
+
+			// Move the held heading along with the reset, so the rover does not turn back to the heading before it
+			if (PX4_ISFINITE(_stab_yaw_setpoint)) {
+				_stab_yaw_setpoint = matrix::wrap_pi(_stab_yaw_setpoint + vehicle_local_position.delta_heading);
+			}
+
+			if (PX4_ISFINITE(_pos_ctl_yaw_setpoint)) {
+				_pos_ctl_yaw_setpoint = matrix::wrap_pi(_pos_ctl_yaw_setpoint + vehicle_local_position.delta_heading);
+			}
+
+			_stick_yaw.ekfResetHandler(vehicle_local_position.delta_heading);
+		}
 	}
 }
 
