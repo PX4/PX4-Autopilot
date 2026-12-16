@@ -1070,7 +1070,7 @@ void MissionBlock::startPrecLand(float ground_alt_amsl)
 		mode = PrecLandMode::Required;
 
 	} else {
-		PX4_WARN("Precision landing demanded but land_precision is not valid, falling back to Opportunistic");
+		PX4_WARN("Invalid land_precision, using opportunistic");
 		mode = PrecLandMode::Opportunistic;
 	}
 
