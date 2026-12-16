@@ -44,10 +44,8 @@
 #include "navigator_mode.h"
 #include "navigation.h"
 
-#include <math.h>
-
 #include <drivers/drv_hrt.h>
-#include <lib/position_setpoint/PositionSetpointAltitude.hpp>
+#include <lib/altitude_reference/AltitudeReference.hpp>
 #include <systemlib/mavlink_log.h>
 #include <uORB/Publication.hpp>
 #include <uORB/topics/mission.h>
@@ -242,6 +240,11 @@ protected:
 	 * [m] Altitude of the vehicle above the altitude of a position item, in the item's frame
 	 */
 	float altitudeAboveItem(const mission_item_s &mission_item) const;
+
+	/**
+	 * Vehicle and terrain altitude to resolve setpoint altitudes with
+	 */
+	AltitudeReference altitudeReference() const;
 
 	mission_item_s _mission_item{}; // Current mission item that is being executed
 

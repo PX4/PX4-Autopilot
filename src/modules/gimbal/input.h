@@ -37,8 +37,6 @@
 #include "math.h"
 #include "gimbal_params.h"
 
-#include <uORB/topics/position_setpoint.h>
-
 namespace gimbal
 {
 
@@ -63,11 +61,6 @@ public:
 	virtual void print_status() const = 0;
 protected:
 	void control_data_set_lon_lat(ControlData &control_data, double lon, double lat, float altitude, uint64_t timestamp);
-
-	/**
-	 * Set the altitude of a lon/lat control data from a position setpoint, in the setpoint's reference
-	 */
-	static void control_data_set_altitude(ControlData &control_data, const position_setpoint_s &setpoint);
 
 	Parameters &_parameters;
 };

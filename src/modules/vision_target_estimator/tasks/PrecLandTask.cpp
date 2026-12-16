@@ -50,7 +50,7 @@
 
 #include <px4_platform_common/defines.h>
 #include <px4_platform_common/log.h>
-#include <lib/position_setpoint/PositionSetpointAltitude.hpp>
+#include <lib/altitude_reference/AltitudeReference.hpp>
 
 #include "../../navigator/navigation.h"
 #include "../Position/VTEPosition.h"

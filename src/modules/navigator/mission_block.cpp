@@ -195,11 +195,10 @@ MissionBlock::is_mission_item_reached_or_completed()
 				&dist_xy, &dist_z);
 
 		if (dist >= 0.f && mission_item_altitude_is_terrain(_mission_item)) {
-			// The altitude is above the terrain below the vehicle: compare it with the distance to the ground.
-			// Without a valid distance to the ground, the item is reached horizontally only.
-			const vehicle_local_position_s &local_pos = *_navigator->get_local_position();
-			dist_z = (local_pos.dist_bottom_valid && PX4_ISFINITE(local_pos.dist_bottom)) ?
-				 fabsf(local_pos.dist_bottom - _mission_item.altitude) : 0.f;
+			// The item altitude is a height above the terrain: compare it with the vehicle's height above the terrain.
+			// Without a valid terrain estimate, the item is reached horizontally only.
+			const float vehicle_above_terrain = altitudeReference().vehicleAboveTerrain();
+			dist_z = PX4_ISFINITE(vehicle_above_terrain) ? fabsf(vehicle_above_terrain - _mission_item.altitude) : 0.f;
 			dist = sqrtf(dist_xy * dist_xy + dist_z * dist_z);
 		}
 
@@ -1143,10 +1142,15 @@ void MissionBlock::updateAltToAvoidTerrainCollisionAndRepublishTriplet(const mis
 float MissionBlock::altitudeAboveItem(const mission_item_s &mission_item) const
 {
 	if (mission_item_altitude_is_terrain(mission_item)) {
-		return _navigator->get_local_position()->dist_bottom - mission_item.altitude;
+		return altitudeReference().vehicleAboveTerrain() - mission_item.altitude;
 	}
 
 	return _navigator->get_global_position()->alt - get_absolute_altitude_for_item(mission_item);
+}
+
+AltitudeReference MissionBlock::altitudeReference() const
+{
+	return AltitudeReference::fromGlobalPosition(*_navigator->get_global_position());
 }
 
 void MissionBlock::updateFailsafeChecks()
@@ -1158,18 +1162,7 @@ void MissionBlock::updateMaxHaglFailsafe()
 {
 	const position_setpoint_s &current_sp = _navigator->get_position_setpoint_triplet()->current;
 	const float max_alt = math::min(_navigator->get_local_position()->hagl_max_z, _navigator->get_local_position()->hagl_max_xy);
-	const float terrain_alt = _navigator->get_global_position()->terrain_alt;
-	const bool terrain_alt_valid = _navigator->get_global_position()->terrain_alt_valid;
-
-	// height of the target above the terrain: given directly by a terrain-relative setpoint
-	float target_hagl = NAN;
-
-	if (setpoint_altitude_is_terrain(current_sp)) {
-		target_hagl = current_sp.alt;
-
-	} else if (setpoint_altitude_is_amsl(current_sp) && terrain_alt_valid) {
-		target_hagl = current_sp.alt - terrain_alt;
-	}
+	const float target_hagl = altitudeReference().setpointAboveTerrain(current_sp);
 
 	// If the HAGL failsafe is declared during front transition, we enter a
 	// FW hold at the current low altitude while not having finished the
