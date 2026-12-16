@@ -3626,6 +3626,65 @@ TEST_F(RTLTest, Type6BeyondBatteryTakesOnlyCloserRallyPoint)
 	orb_unadvertise(battery_pub);
 }
 
+// WHY: a rover drives the whole Return, so its estimate has to measure the drive to the destination being evaluated,
+// not to the one selected last.
+// WHAT: RTL_TYPE 6 on a rover keeps the rally point while only the rally point is within battery reach, and
+// reports the drive to it as the fallback once the battery reaches Home.
+TEST_F(RTLTest, Type6RoverEstimatesTheDestinationItEvaluates)
+{
+	// GIVEN: a rover at 2 m/s, Home 300 m away and a rally point 100 m away
+	const float rover_speed = 2.f;
+	ASSERT_EQ(param_set(param_find("RO_SPEED_LIM"), &rover_speed), PX4_OK);
+	publishVehicleStatus(false, vehicle_status_s::VEHICLE_TYPE_ROVER);
+	publishGlobalPosition(kBaseLat, kBaseLon, kAlt);
+	publishLandDetected(false);
+	publishHomePosition(makePositionYawSetpointFromOffset(kBaseLat, kBaseLon, -300.f, 0.f, kAlt));
+	primeNavigatorState();
+	const PositionYawSetpoint rally_point = makePositionYawSetpointFromOffset(kBaseLat, kBaseLon, 100.f, 0.f, kAlt);
+	loadSafePointsIntoRouteCache({makeSafePointItem(rally_point.lat, rally_point.lon, kAlt, navigator_mission_item_s::FRAME_GLOBAL)});
+
+	float time_factor = NAN;
+	int32_t time_margin = 0;
+	ASSERT_EQ(param_get(param_find("RTL_TIME_FACTOR"), &time_factor), PX4_OK);
+	ASSERT_EQ(param_get(param_find("RTL_TIME_MARGIN"), &time_margin), PX4_OK);
+	const auto safe_drive_time = [&](float distance_m) { return time_factor * distance_m / rover_speed + time_margin; };
+
+	// the battery reaches the rally point but not Home
+	battery_status_s battery{};
+	battery.timestamp = hrt_absolute_time();
+	battery.connected = true;
+	battery.time_remaining_s = 0.5f * (safe_drive_time(100.f) + safe_drive_time(300.f));
+	orb_advert_t battery_pub = orb_advertise(ORB_ID(battery_status), &battery);
+	uORB::SubscriptionData<rtl_status_s> rtl_status_sub{ORB_ID(rtl_status)};
+
+	// RtlDirect reads the vehicle type, which sets the speed of its estimate, in its own inactive cycle
+	_rtl.run(false);
+
+	for (int evaluation = 0; evaluation < 3; ++evaluation) {
+		SCOPED_TRACE(::testing::Message() << "evaluation " << evaluation);
+
+		// WHEN: Return evaluates type 6, also after it selected the rally point
+		_rtl.evaluateReturnTypeForTest(6);
+
+		// THEN: Home stays out of reach, so it keeps the rally point
+		EXPECT_TRUE(rtl_status_sub.update());
+		EXPECT_EQ(rtl_status_sub.get().safe_point_index, 0);
+	}
+
+	// WHEN: the battery reaches Home
+	battery.timestamp = hrt_absolute_time();
+	battery.time_remaining_s = 3600.f;
+	orb_publish(ORB_ID(battery_status), battery_pub, &battery);
+	const float fallback = _rtl.evaluateReturnTypeForTest(6);
+
+	// THEN: it goes Home, with the drive to the rally point as the fallback
+	EXPECT_TRUE(rtl_status_sub.update());
+	EXPECT_EQ(rtl_status_sub.get().safe_point_index, UINT8_MAX);
+	EXPECT_NEAR(fallback, safe_drive_time(100.f), 0.5f);
+
+	orb_unadvertise(battery_pub);
+}
+
 // A multicopter with a rally point 100 m away, closer than Home 300 m away.
 class RTLLowestEstimateTest : public RTLTest
 {
