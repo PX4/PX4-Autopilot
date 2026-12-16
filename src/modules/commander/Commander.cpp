@@ -909,7 +909,41 @@ Commander::handle_command(const vehicle_command_s &cmd)
 
 			const bool change_mode_requested = (uint32_t(cmd.param2) & 1) != 0;
 
-			if (change_mode_requested) {
+			// An altitude relative to home or to the terrain needs that reference now: reject until it is available
+			const bool alt_requested = PX4_ISFINITE(cmd.param7);
+			vehicle_global_position_s global_position{};
+			_vehicle_global_position_sub.copy(&global_position);
+
+			if (alt_requested && (cmd.frame == vehicle_command_s::FRAME_GLOBAL_RELATIVE_ALT)
+			    && !_home_position.valid()) {
+				mavlink_log_critical(&_mavlink_log_pub, "Reposition rejected: altitude relative to home, but home is not set\t");
+				events::send(events::ID("commander_reposition_rejected_no_home_alt"), {events::Log::Error, events::LogInternal::Info},
+					     "Reposition rejected: altitude relative to home, but home is not set");
+				cmd_result = vehicle_command_ack_s::VEHICLE_CMD_RESULT_TEMPORARILY_REJECTED;
+
+			} else if (alt_requested && (cmd.frame == vehicle_command_s::FRAME_GLOBAL_TERRAIN_ALT)
+				   && (_vehicle_status.is_vtol || (_vehicle_status.vehicle_type != vehicle_status_s::VEHICLE_TYPE_FIXED_WING))) {
+				// Only the fixed-wing mode manager follows a terrain-relative setpoint
+				mavlink_log_critical(&_mavlink_log_pub, "Reposition rejected: terrain alt fixed-wing only\t");
+				events::send(events::ID("commander_reposition_rejected_terrain_alt_vehicle"), {events::Log::Error, events::LogInternal::Info},
+					     "Reposition rejected: terrain-relative altitude is only supported on fixed-wing vehicles");
+				cmd_result = vehicle_command_ack_s::VEHICLE_CMD_RESULT_DENIED;
+
+			} else if (alt_requested && (cmd.frame == vehicle_command_s::FRAME_GLOBAL_TERRAIN_ALT) && !(cmd.param7 > 0.f)) {
+				// A target at or below the terrain is never valid, and some clients send 0 when they mean "unset"
+				mavlink_log_critical(&_mavlink_log_pub, "Reposition rejected: altitude above terrain must be positive\t");
+				events::send(events::ID("commander_reposition_rejected_terrain_alt_not_positive"), {events::Log::Error, events::LogInternal::Info},
+					     "Reposition rejected: altitude above terrain must be positive");
+				cmd_result = vehicle_command_ack_s::VEHICLE_CMD_RESULT_DENIED;
+
+			} else if (alt_requested && (cmd.frame == vehicle_command_s::FRAME_GLOBAL_TERRAIN_ALT)
+				   && !(global_position.terrain_alt_valid && PX4_ISFINITE(global_position.terrain_alt))) {
+				mavlink_log_critical(&_mavlink_log_pub, "Reposition rejected: altitude relative to terrain, but no terrain estimate\t");
+				events::send(events::ID("commander_reposition_rejected_no_terrain_alt"), {events::Log::Error, events::LogInternal::Info},
+					     "Reposition rejected: altitude relative to terrain, but no terrain estimate");
+				cmd_result = vehicle_command_ack_s::VEHICLE_CMD_RESULT_TEMPORARILY_REJECTED;
+
+			} else if (change_mode_requested) {
 				// If already in course mode, stay in course mode (navigator handles any altitude update)
 				// Only switch to loiter if a specific lat/lon target is given, or we are not in course mode.
 				const bool has_position_target = PX4_ISFINITE(cmd.param5) && PX4_ISFINITE(cmd.param6);

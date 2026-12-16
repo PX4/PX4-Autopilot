@@ -37,6 +37,21 @@ Clearing the ROI with [MAV_CMD_DO_SET_ROI_NONE](https://mavlink.io/en/messages/c
 A [MAV_CMD_DO_REPOSITION](https://mavlink.io/en/messages/common.html#MAV_CMD_DO_REPOSITION) with an explicit yaw sent after the ROI overrides ROI tracking until the next ROI command.
 Set [MIS_MNT_YAW_CTL](#MIS_MNT_YAW_CTL) to yaw a gimbal towards the ROI instead of the vehicle.
 
+### Reposition Altitude Frame
+
+<Badge type="tip" text="main (PX4 v2.0)" />
+
+The altitude of a [MAV_CMD_DO_REPOSITION](https://mavlink.io/en/messages/common.html#MAV_CMD_DO_REPOSITION) (`param7`) sent with `COMMAND_INT` is interpreted in the frame of the command:
+
+- [MAV_FRAME_GLOBAL](https://mavlink.io/en/messages/common.html#MAV_FRAME_GLOBAL): altitude above mean sea level (AMSL).
+- [MAV_FRAME_GLOBAL_RELATIVE_ALT](https://mavlink.io/en/messages/common.html#MAV_FRAME_GLOBAL_RELATIVE_ALT): altitude relative to the home position.
+  The command is temporarily rejected if the home position is not set.
+- [MAV_FRAME_GLOBAL_TERRAIN_ALT](https://mavlink.io/en/messages/common.html#MAV_FRAME_GLOBAL_TERRAIN_ALT): not supported on multicopters, the command is rejected.
+  Only [fixed-wing vehicles](../flight_modes_fw/hold.md#reposition-altitude-frame) support a terrain-relative reposition.
+
+The deprecated `_INT` variants of these frames are accepted too.
+The altitude of a reposition sent with `COMMAND_LONG` is always AMSL.
+
 <!-- AUTO-GENERATED: mode_requirements_rotary_wing_auto_loiter -->
 
 ### Mode Requirements
