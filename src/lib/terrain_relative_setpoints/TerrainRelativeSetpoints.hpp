@@ -33,7 +33,7 @@
 
 
 /**
- * @file TerrainAltitudeLatch.hpp
+ * @file TerrainRelativeSetpoints.hpp
  *
  * Turns terrain-relative position setpoints (alt_ref ALT_REF_TERRAIN) into AMSL setpoints.
  *
@@ -53,7 +53,7 @@
 #include <uORB/topics/position_setpoint_triplet.h>
 #include <uORB/topics/vehicle_local_position.h>
 
-class TerrainAltitudeLatch
+class TerrainRelativeSetpoints
 {
 public:
 	/**

@@ -31,9 +31,9 @@
 #
 ############################################################################
 
-# TerrainAltitudeLatch is header-only
-px4_add_unit_gtest(SRC TerrainAltitudeLatchTest.cpp)
+# TerrainRelativeSetpoints is header-only
+px4_add_unit_gtest(SRC TerrainRelativeSetpointsTest.cpp)
 
-if(TARGET unit-TerrainAltitudeLatch)
-	add_dependencies(unit-TerrainAltitudeLatch uorb_headers)
+if(TARGET unit-TerrainRelativeSetpoints)
+	add_dependencies(unit-TerrainRelativeSetpoints uorb_headers)
 endif()

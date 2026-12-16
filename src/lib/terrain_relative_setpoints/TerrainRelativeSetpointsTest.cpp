@@ -34,9 +34,9 @@
 
 #include <gtest/gtest.h>
 
-#include "TerrainAltitudeLatch.hpp"
+#include "TerrainRelativeSetpoints.hpp"
 
-using Report = TerrainAltitudeLatch::Report;
+using Report = TerrainRelativeSetpoints::Report;
 
 static vehicle_local_position_s localPosition(bool dist_bottom_valid, float dist_bottom, float z = -50.f)
 {
@@ -76,50 +76,50 @@ static position_setpoint_triplet_s terrainTriplet()
 	return triplet;
 }
 
-TEST(TerrainAltitudeLatchTest, NeverValid)
+TEST(TerrainRelativeSetpointsTest, NeverValid)
 {
-	TerrainAltitudeLatch latch;
-	EXPECT_FALSE(PX4_ISFINITE(latch.terrainAltitude()));
-	EXPECT_FALSE(latch.isTerrainAltitudeValid());
+	TerrainRelativeSetpoints setpoints;
+	EXPECT_FALSE(PX4_ISFINITE(setpoints.terrainAltitude()));
+	EXPECT_FALSE(setpoints.isTerrainAltitudeValid());
 
-	latch.toAmsl(terrainTriplet(), localPosition(false, 20.f));
-	EXPECT_FALSE(PX4_ISFINITE(latch.terrainAltitude()));
+	setpoints.toAmsl(terrainTriplet(), localPosition(false, 20.f));
+	EXPECT_FALSE(PX4_ISFINITE(setpoints.terrainAltitude()));
 }
 
-TEST(TerrainAltitudeLatchTest, ValidThenLost)
+TEST(TerrainRelativeSetpointsTest, ValidThenLost)
 {
-	TerrainAltitudeLatch latch;
-	latch.toAmsl(terrainTriplet(), localPosition(true, 20.f));
-	EXPECT_TRUE(latch.isTerrainAltitudeValid());
-	EXPECT_FLOAT_EQ(latch.terrainAltitude(), 430.f);
+	TerrainRelativeSetpoints setpoints;
+	setpoints.toAmsl(terrainTriplet(), localPosition(true, 20.f));
+	EXPECT_TRUE(setpoints.isTerrainAltitudeValid());
+	EXPECT_FLOAT_EQ(setpoints.terrainAltitude(), 430.f);
 
 	// the estimate is lost: the last valid terrain altitude is not kept
-	latch.toAmsl(terrainTriplet(), localPosition(false, 35.f));
-	EXPECT_FALSE(latch.isTerrainAltitudeValid());
-	EXPECT_FALSE(PX4_ISFINITE(latch.terrainAltitude()));
+	setpoints.toAmsl(terrainTriplet(), localPosition(false, 35.f));
+	EXPECT_FALSE(setpoints.isTerrainAltitudeValid());
+	EXPECT_FALSE(PX4_ISFINITE(setpoints.terrainAltitude()));
 
 	// and known again once valid
-	latch.toAmsl(terrainTriplet(), localPosition(true, 35.f));
-	EXPECT_FLOAT_EQ(latch.terrainAltitude(), 415.f);
+	setpoints.toAmsl(terrainTriplet(), localPosition(true, 35.f));
+	EXPECT_FLOAT_EQ(setpoints.terrainAltitude(), 415.f);
 }
 
-TEST(TerrainAltitudeLatchTest, NoGlobalReference)
+TEST(TerrainRelativeSetpointsTest, NoGlobalReference)
 {
-	TerrainAltitudeLatch latch;
+	TerrainRelativeSetpoints setpoints;
 	vehicle_local_position_s local_pos = localPosition(true, 20.f);
 	local_pos.z_global = false;
-	latch.toAmsl(terrainTriplet(), local_pos);
-	EXPECT_FALSE(latch.isTerrainAltitudeValid());
-	EXPECT_FALSE(PX4_ISFINITE(latch.terrainAltitude()));
+	setpoints.toAmsl(terrainTriplet(), local_pos);
+	EXPECT_FALSE(setpoints.isTerrainAltitudeValid());
+	EXPECT_FALSE(PX4_ISFINITE(setpoints.terrainAltitude()));
 }
 
-TEST(TerrainAltitudeLatchTest, ToAmsl)
+TEST(TerrainRelativeSetpointsTest, ToAmsl)
 {
-	TerrainAltitudeLatch latch;
+	TerrainRelativeSetpoints setpoints;
 	vehicle_local_position_s local_pos = localPosition(true, 20.f); // terrain at 430 m
 
 	const position_setpoint_triplet_s received = terrainTriplet();
-	const position_setpoint_triplet_s triplet = latch.toAmsl(received, local_pos);
+	const position_setpoint_triplet_s triplet = setpoints.toAmsl(received, local_pos);
 
 	// the received triplet is not changed
 	EXPECT_FLOAT_EQ(received.current.alt, 30.f);
@@ -132,204 +132,204 @@ TEST(TerrainAltitudeLatchTest, ToAmsl)
 	EXPECT_EQ(triplet.previous.alt_ref, position_setpoint_s::ALT_REF_AMSL);
 	EXPECT_EQ(triplet.current.alt_ref, position_setpoint_s::ALT_REF_AMSL);
 	EXPECT_EQ(triplet.next.alt_ref, position_setpoint_s::ALT_REF_AMSL);
-	EXPECT_FLOAT_EQ(latch.currentSetpointHeight(), 30.f);
-	EXPECT_TRUE(latch.isFollowingTerrain());
+	EXPECT_FLOAT_EQ(setpoints.currentSetpointHeight(), 30.f);
+	EXPECT_TRUE(setpoints.isFollowingTerrain());
 }
 
-TEST(TerrainAltitudeLatchTest, SameTripletFollowsTerrain)
+TEST(TerrainRelativeSetpointsTest, SameTripletFollowsTerrain)
 {
-	TerrainAltitudeLatch latch;
+	TerrainRelativeSetpoints setpoints;
 	vehicle_local_position_s local_pos = localPosition(true, 20.f); // terrain at 430 m
 
 	const position_setpoint_triplet_s received = terrainTriplet();
-	position_setpoint_triplet_s triplet = latch.toAmsl(received, local_pos);
+	position_setpoint_triplet_s triplet = setpoints.toAmsl(received, local_pos);
 	EXPECT_FLOAT_EQ(triplet.current.alt, 460.f);
 
 	// the same received triplet follows the terrain on the next updates
 	local_pos = localPosition(true, 40.f); // terrain at 410 m
-	triplet = latch.toAmsl(received, local_pos);
+	triplet = setpoints.toAmsl(received, local_pos);
 	EXPECT_FLOAT_EQ(triplet.current.alt, 440.f);
 	EXPECT_FLOAT_EQ(triplet.next.alt, 450.f);
 	EXPECT_FLOAT_EQ(triplet.previous.alt, 500.f);
 }
 
-TEST(TerrainAltitudeLatchTest, InvalidSetpointNotConverted)
+TEST(TerrainRelativeSetpointsTest, InvalidSetpointNotConverted)
 {
-	TerrainAltitudeLatch latch;
+	TerrainRelativeSetpoints setpoints;
 	vehicle_local_position_s local_pos = localPosition(true, 20.f);
 
 	// a zero-initialized setpoint has an unset reference, it must not become a setpoint on the terrain
 	position_setpoint_triplet_s triplet{};
 	triplet.current.valid = true;
 	triplet.current.alt = 480.f;
-	triplet = latch.toAmsl(triplet, local_pos);
+	triplet = setpoints.toAmsl(triplet, local_pos);
 	EXPECT_FLOAT_EQ(triplet.current.alt, 480.f);
 	EXPECT_EQ(triplet.current.alt_ref, position_setpoint_s::ALT_REF_UNSET);
-	EXPECT_FALSE(PX4_ISFINITE(latch.currentSetpointHeight()));
-	EXPECT_FALSE(latch.isFollowingTerrain());
+	EXPECT_FALSE(PX4_ISFINITE(setpoints.currentSetpointHeight()));
+	EXPECT_FALSE(setpoints.isFollowingTerrain());
 
 	// neither does an invalid terrain-relative setpoint
 	triplet = terrainTriplet();
 	triplet.current.valid = false;
-	triplet = latch.toAmsl(triplet, local_pos);
+	triplet = setpoints.toAmsl(triplet, local_pos);
 	EXPECT_FLOAT_EQ(triplet.current.alt, 30.f);
-	EXPECT_FALSE(latch.isFollowingTerrain());
+	EXPECT_FALSE(setpoints.isFollowingTerrain());
 }
 
-TEST(TerrainAltitudeLatchTest, NothingKeptFromPreviousTriplet)
+TEST(TerrainRelativeSetpointsTest, NothingKeptFromPreviousTriplet)
 {
-	TerrainAltitudeLatch latch;
+	TerrainRelativeSetpoints setpoints;
 	vehicle_local_position_s local_pos = localPosition(true, 20.f); // terrain at 430 m
-	latch.toAmsl(terrainTriplet(), local_pos);
-	EXPECT_TRUE(latch.isFollowingTerrain());
+	setpoints.toAmsl(terrainTriplet(), local_pos);
+	EXPECT_TRUE(setpoints.isFollowingTerrain());
 
 	// an AMSL triplet right after a terrain-relative one is not touched
 	position_setpoint_triplet_s amsl_triplet{};
 	amsl_triplet.current = amsl(500.f);
-	EXPECT_FLOAT_EQ(latch.toAmsl(amsl_triplet, local_pos).current.alt, 500.f);
-	EXPECT_FALSE(latch.isFollowingTerrain());
-	EXPECT_FALSE(PX4_ISFINITE(latch.currentSetpointHeight()));
+	EXPECT_FLOAT_EQ(setpoints.toAmsl(amsl_triplet, local_pos).current.alt, 500.f);
+	EXPECT_FALSE(setpoints.isFollowingTerrain());
+	EXPECT_FALSE(PX4_ISFINITE(setpoints.currentSetpointHeight()));
 }
 
-TEST(TerrainAltitudeLatchTest, HoldVehicleAltitudeWithoutTerrain)
+TEST(TerrainRelativeSetpointsTest, HoldVehicleAltitudeWithoutTerrain)
 {
-	TerrainAltitudeLatch latch;
+	TerrainRelativeSetpoints setpoints;
 	vehicle_local_position_s local_pos = localPosition(false, 0.f); // vehicle at 450 m, never a terrain estimate
 
-	position_setpoint_triplet_s triplet = latch.toAmsl(terrainTriplet(), local_pos);
+	position_setpoint_triplet_s triplet = setpoints.toAmsl(terrainTriplet(), local_pos);
 
 	// the terrain-relative setpoints hold the vehicle altitude, not the previous setpoint
 	EXPECT_FLOAT_EQ(triplet.previous.alt, 500.f);
 	EXPECT_FLOAT_EQ(triplet.current.alt, 450.f);
 	EXPECT_FLOAT_EQ(triplet.next.alt, 450.f);
 	EXPECT_EQ(triplet.current.alt_ref, position_setpoint_s::ALT_REF_AMSL);
-	EXPECT_TRUE(latch.isHoldingAltitude());
-	EXPECT_FLOAT_EQ(latch.holdAltitude(), 450.f);
-	EXPECT_EQ(latch.takeReport(), Report::kHoldingAltitude);
-	EXPECT_EQ(latch.takeReport(), Report::kNone);
+	EXPECT_TRUE(setpoints.isHoldingAltitude());
+	EXPECT_FLOAT_EQ(setpoints.holdAltitude(), 450.f);
+	EXPECT_EQ(setpoints.takeReport(), Report::kHoldingAltitude);
+	EXPECT_EQ(setpoints.takeReport(), Report::kNone);
 
 	// the held altitude does not follow the vehicle
 	local_pos = localPosition(false, 0.f, -60.f);
-	triplet = latch.toAmsl(terrainTriplet(), local_pos);
+	triplet = setpoints.toAmsl(terrainTriplet(), local_pos);
 	EXPECT_FLOAT_EQ(triplet.current.alt, 450.f);
 
 	// nor change on the next terrain-relative item, reported only once
 	position_setpoint_triplet_s next_item = terrainTriplet();
 	next_item.current = terrain(20.f);
-	triplet = latch.toAmsl(next_item, local_pos);
+	triplet = setpoints.toAmsl(next_item, local_pos);
 	EXPECT_FLOAT_EQ(triplet.current.alt, 450.f);
-	EXPECT_EQ(latch.takeReport(), Report::kNone);
+	EXPECT_EQ(setpoints.takeReport(), Report::kNone);
 }
 
-TEST(TerrainAltitudeLatchTest, HoldEndsWhenTerrainValid)
+TEST(TerrainRelativeSetpointsTest, HoldEndsWhenTerrainValid)
 {
-	TerrainAltitudeLatch latch;
+	TerrainRelativeSetpoints setpoints;
 	vehicle_local_position_s local_pos = localPosition(false, 0.f);
 
 	const position_setpoint_triplet_s received = terrainTriplet();
-	position_setpoint_triplet_s triplet = latch.toAmsl(received, local_pos);
+	position_setpoint_triplet_s triplet = setpoints.toAmsl(received, local_pos);
 	EXPECT_FLOAT_EQ(triplet.current.alt, 450.f);
-	EXPECT_FALSE(latch.isFollowingTerrain());
-	EXPECT_EQ(latch.takeReport(), Report::kHoldingAltitude);
+	EXPECT_FALSE(setpoints.isFollowingTerrain());
+	EXPECT_EQ(setpoints.takeReport(), Report::kHoldingAltitude);
 
 	local_pos = localPosition(true, 40.f); // terrain at 410 m
-	triplet = latch.toAmsl(received, local_pos);
-	EXPECT_TRUE(latch.isFollowingTerrain());
+	triplet = setpoints.toAmsl(received, local_pos);
+	EXPECT_TRUE(setpoints.isFollowingTerrain());
 	EXPECT_FLOAT_EQ(triplet.current.alt, 440.f);
 	EXPECT_FLOAT_EQ(triplet.next.alt, 450.f);
-	EXPECT_FALSE(latch.isHoldingAltitude());
-	EXPECT_FALSE(PX4_ISFINITE(latch.holdAltitude()));
-	EXPECT_EQ(latch.takeReport(), Report::kTerrainRegained);
+	EXPECT_FALSE(setpoints.isHoldingAltitude());
+	EXPECT_FALSE(PX4_ISFINITE(setpoints.holdAltitude()));
+	EXPECT_EQ(setpoints.takeReport(), Report::kTerrainRegained);
 
-	latch.toAmsl(received, local_pos);
-	EXPECT_EQ(latch.takeReport(), Report::kNone);
+	setpoints.toAmsl(received, local_pos);
+	EXPECT_EQ(setpoints.takeReport(), Report::kNone);
 }
 
-TEST(TerrainAltitudeLatchTest, LostWhileFollowingTerrainHoldsAltitude)
+TEST(TerrainRelativeSetpointsTest, LostWhileFollowingTerrainHoldsAltitude)
 {
-	TerrainAltitudeLatch latch;
+	TerrainRelativeSetpoints setpoints;
 	vehicle_local_position_s local_pos = localPosition(true, 20.f); // terrain at 430 m
 
 	const position_setpoint_triplet_s received = terrainTriplet();
-	position_setpoint_triplet_s triplet = latch.toAmsl(received, local_pos);
+	position_setpoint_triplet_s triplet = setpoints.toAmsl(received, local_pos);
 	EXPECT_FLOAT_EQ(triplet.current.alt, 460.f);
-	EXPECT_EQ(latch.takeReport(), Report::kNone);
+	EXPECT_EQ(setpoints.takeReport(), Report::kNone);
 
 	// lost with the vehicle at 470 m: all terrain-relative setpoints hold it, a lower one does not descend
 	local_pos = localPosition(false, 0.f, -70.f);
-	triplet = latch.toAmsl(received, local_pos);
+	triplet = setpoints.toAmsl(received, local_pos);
 	EXPECT_FLOAT_EQ(triplet.current.alt, 470.f);
 	EXPECT_FLOAT_EQ(triplet.next.alt, 470.f);
-	EXPECT_FLOAT_EQ(latch.holdAltitude(), 470.f);
-	EXPECT_EQ(latch.takeReport(), Report::kHoldingAltitude);
+	EXPECT_FLOAT_EQ(setpoints.holdAltitude(), 470.f);
+	EXPECT_EQ(setpoints.takeReport(), Report::kHoldingAltitude);
 
 	position_setpoint_triplet_s lower_item = terrainTriplet();
 	lower_item.current = terrain(10.f);
-	EXPECT_FLOAT_EQ(latch.toAmsl(lower_item, local_pos).current.alt, 470.f);
-	EXPECT_EQ(latch.takeReport(), Report::kNone);
+	EXPECT_FLOAT_EQ(setpoints.toAmsl(lower_item, local_pos).current.alt, 470.f);
+	EXPECT_EQ(setpoints.takeReport(), Report::kNone);
 
 	// valid again: reported once
 	local_pos = localPosition(true, 20.f);
-	latch.toAmsl(received, local_pos);
-	EXPECT_EQ(latch.takeReport(), Report::kTerrainRegained);
-	latch.toAmsl(received, local_pos);
-	EXPECT_EQ(latch.takeReport(), Report::kNone);
+	setpoints.toAmsl(received, local_pos);
+	EXPECT_EQ(setpoints.takeReport(), Report::kTerrainRegained);
+	setpoints.toAmsl(received, local_pos);
+	EXPECT_EQ(setpoints.takeReport(), Report::kNone);
 
 	// the next loss holds the vehicle altitude at that moment
 	local_pos = localPosition(false, 0.f, -60.f);
-	triplet = latch.toAmsl(received, local_pos);
+	triplet = setpoints.toAmsl(received, local_pos);
 	EXPECT_FLOAT_EQ(triplet.current.alt, 460.f);
-	EXPECT_EQ(latch.takeReport(), Report::kHoldingAltitude);
+	EXPECT_EQ(setpoints.takeReport(), Report::kHoldingAltitude);
 }
 
-TEST(TerrainAltitudeLatchTest, LostWhileFlyingAmslHoldsOnTerrainLeg)
+TEST(TerrainRelativeSetpointsTest, LostWhileFlyingAmslHoldsOnTerrainLeg)
 {
-	TerrainAltitudeLatch latch;
+	TerrainRelativeSetpoints setpoints;
 	vehicle_local_position_s local_pos = localPosition(true, 20.f); // terrain at 430 m
 
 	position_setpoint_triplet_s amsl_triplet{};
 	amsl_triplet.current = amsl(500.f);
-	latch.toAmsl(amsl_triplet, local_pos);
+	setpoints.toAmsl(amsl_triplet, local_pos);
 
 	// lost while flying AMSL: nothing to report until a terrain leg needs it
 	local_pos = localPosition(false, 0.f, -100.f); // vehicle at 500 m
-	EXPECT_FLOAT_EQ(latch.toAmsl(amsl_triplet, local_pos).current.alt, 500.f);
-	EXPECT_EQ(latch.takeReport(), Report::kNone);
+	EXPECT_FLOAT_EQ(setpoints.toAmsl(amsl_triplet, local_pos).current.alt, 500.f);
+	EXPECT_EQ(setpoints.takeReport(), Report::kNone);
 
-	const position_setpoint_triplet_s triplet = latch.toAmsl(terrainTriplet(), local_pos);
+	const position_setpoint_triplet_s triplet = setpoints.toAmsl(terrainTriplet(), local_pos);
 	EXPECT_FLOAT_EQ(triplet.current.alt, 500.f);
-	EXPECT_EQ(latch.takeReport(), Report::kHoldingAltitude);
+	EXPECT_EQ(setpoints.takeReport(), Report::kHoldingAltitude);
 }
 
-TEST(TerrainAltitudeLatchTest, HoldRestartsAfterAmslSetpoint)
+TEST(TerrainRelativeSetpointsTest, HoldRestartsAfterAmslSetpoint)
 {
-	TerrainAltitudeLatch latch;
+	TerrainRelativeSetpoints setpoints;
 	vehicle_local_position_s local_pos = localPosition(false, 0.f);
 
-	latch.toAmsl(terrainTriplet(), local_pos);
-	EXPECT_EQ(latch.takeReport(), Report::kHoldingAltitude);
+	setpoints.toAmsl(terrainTriplet(), local_pos);
+	EXPECT_EQ(setpoints.takeReport(), Report::kHoldingAltitude);
 
 	position_setpoint_triplet_s amsl_triplet{};
 	amsl_triplet.current = amsl(520.f);
-	latch.toAmsl(amsl_triplet, local_pos);
-	EXPECT_FALSE(PX4_ISFINITE(latch.holdAltitude()));
+	setpoints.toAmsl(amsl_triplet, local_pos);
+	EXPECT_FALSE(PX4_ISFINITE(setpoints.holdAltitude()));
 
 	// the next terrain leg holds the vehicle altitude it starts at
 	local_pos = localPosition(false, 0.f, -120.f);
-	const position_setpoint_triplet_s triplet = latch.toAmsl(terrainTriplet(), local_pos);
+	const position_setpoint_triplet_s triplet = setpoints.toAmsl(terrainTriplet(), local_pos);
 	EXPECT_FLOAT_EQ(triplet.current.alt, 520.f);
-	EXPECT_EQ(latch.takeReport(), Report::kHoldingAltitude);
+	EXPECT_EQ(setpoints.takeReport(), Report::kHoldingAltitude);
 }
 
-TEST(TerrainAltitudeLatchTest, NoVehicleAltitude)
+TEST(TerrainRelativeSetpointsTest, NoVehicleAltitude)
 {
-	TerrainAltitudeLatch latch;
+	TerrainRelativeSetpoints setpoints;
 	vehicle_local_position_s local_pos = localPosition(false, 0.f);
 	local_pos.z_global = false;
 
 	// nothing to hold and no terrain: the terrain-relative setpoints have no valid altitude
-	const position_setpoint_triplet_s triplet = latch.toAmsl(terrainTriplet(), local_pos);
+	const position_setpoint_triplet_s triplet = setpoints.toAmsl(terrainTriplet(), local_pos);
 	EXPECT_FALSE(PX4_ISFINITE(triplet.current.alt));
 	EXPECT_FLOAT_EQ(triplet.previous.alt, 500.f);
-	EXPECT_EQ(latch.takeReport(), Report::kNone);
+	EXPECT_EQ(setpoints.takeReport(), Report::kNone);
 }

@@ -2359,7 +2359,7 @@ FixedWingModeManager::Run()
 
 		switch (_control_mode_current) {
 		case FW_POSCTRL_MODE_AUTO: {
-				if (_terrain_altitude.isFollowingTerrain()) {
+				if (_terrain_relative_setpoints.isFollowingTerrain()) {
 					// follow the terrain as closely as the vehicle can
 					_ctrl_configuration_handler.setClimbRateTarget(_param_fw_t_clmb_max.get());
 					_ctrl_configuration_handler.setSinkRateTarget(_param_fw_t_sink_max.get());
@@ -2694,20 +2694,20 @@ position_setpoint_triplet_s FixedWingModeManager::terrainRelativeSetpointsToAmsl
 {
 	// Terrain-relative setpoints follow the terrain below the vehicle: convert them to AMSL on every update with the
 	// latest terrain altitude.
-	const position_setpoint_triplet_s triplet_amsl = _terrain_altitude.toAmsl(_pos_sp_triplet, _local_pos);
+	const position_setpoint_triplet_s triplet_amsl = _terrain_relative_setpoints.toAmsl(_pos_sp_triplet, _local_pos);
 
-	switch (_terrain_altitude.takeReport()) {
-	case TerrainAltitudeLatch::Report::kHoldingAltitude:
+	switch (_terrain_relative_setpoints.takeReport()) {
+	case TerrainRelativeSetpoints::Report::kHoldingAltitude:
 		events::send<float>(events::ID("fixedwing_position_control_terrain_alt_hold"), events::Log::Warning,
-				    "No terrain altitude, holding {1:.0m} AMSL until it is valid", _terrain_altitude.holdAltitude());
+				    "No terrain altitude, holding {1:.0m} AMSL until it is valid", _terrain_relative_setpoints.holdAltitude());
 		break;
 
-	case TerrainAltitudeLatch::Report::kTerrainRegained:
+	case TerrainRelativeSetpoints::Report::kTerrainRegained:
 		events::send(events::ID("fixedwing_position_control_terrain_alt_regained"), events::Log::Info,
 			     "Terrain altitude valid again, following the terrain");
 		break;
 
-	case TerrainAltitudeLatch::Report::kNone:
+	case TerrainRelativeSetpoints::Report::kNone:
 		break;
 	}
 
@@ -2723,11 +2723,11 @@ float FixedWingModeManager::firstOrderHoldAltitude(const position_setpoint_s &po
 {
 	_foh_altitude_active = true;
 
-	if (_terrain_altitude.isFollowingTerrain()) {
+	if (_terrain_relative_setpoints.isFollowingTerrain()) {
 		// Ramp the height above the terrain, then add the terrain altitude. The AMSL altitude of the setpoint changes
 		// with the terrain below the vehicle and would restart the ramp on every update, its height does not.
-		const float terrain_altitude = _terrain_altitude.terrainAltitude();
-		const float setpoint_height = _terrain_altitude.currentSetpointHeight();
+		const float terrain_altitude = _terrain_relative_setpoints.terrainAltitude();
+		const float setpoint_height = _terrain_relative_setpoints.currentSetpointHeight();
 		const float vehicle_height = _current_altitude - terrain_altitude;
 		const bool terrain_relative = true;
 
