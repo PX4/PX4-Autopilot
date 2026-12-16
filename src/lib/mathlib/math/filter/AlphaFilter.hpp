@@ -112,7 +112,8 @@ public:
 	 *
 	 * @return retrieve the filtered result
 	 */
-	const T &update(const T &sample)
+	// noinline: one copy per filtered type
+	__attribute__((noinline)) const T &update(const T &sample)
 	{
 		_filter_state = updateCalculation(sample);
 		return _filter_state;
