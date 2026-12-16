@@ -109,6 +109,12 @@ public:
 	void set_string(const char *const string, uint8_t volume);
 
 	/**
+	 * Stop the current tune, so that the next set_string() is accepted.
+	 * Call this before changing a string that is still being played.
+	 */
+	void stop() { reset(false); }
+
+	/**
 	 * Get next note in the current tune, which has been provided by either
 	 * set_control or play_string
 	 * @param  frequency return frequency value (Hz)

@@ -47,6 +47,10 @@ void TunePublisher::set_tune_string(const char *tune, const hrt_abstime &now)
 		return;
 	}
 
+	// A new tune replaces the one playing. Stop it before overwriting the buffer
+	// it is parsed from, otherwise it would continue in the middle of the new text.
+	_tunes.stop();
+
 	strncpy(_tune_buffer, tune, MAX_TUNE_LEN);
 
 	_tunes.set_string(_tune_buffer, tune_control_s::VOLUME_LEVEL_DEFAULT);
