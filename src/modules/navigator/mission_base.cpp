@@ -96,18 +96,16 @@ void MissionBase::updateMavlinkMission()
 	mission_s new_mission;
 	_mission_sub.update(&new_mission);
 
-	const bool mission_items_changed = (new_mission.mission_id != _mission.mission_id);
-	const bool geofence_changed = (new_mission.geofence_id != _mission.geofence_id);
-	// count and land indices only change together with the mission ID.
-	const bool mission_data_changed = mission_items_changed
-					  || (new_mission.mission_dataman_id != _mission.mission_dataman_id)
-					  || (new_mission.current_seq != _mission.current_seq);
-
 	if (new_mission.current_seq < 0) {
 		new_mission.current_seq = math::constrain(_mission.current_seq, int32_t{0},
 					  static_cast<int32_t>(new_mission.count) - 1);
 	}
 
+	const bool mission_items_changed = (new_mission.mission_id != _mission.mission_id) || (new_mission.count != _mission.count);
+	const bool geofence_changed = (new_mission.geofence_id != _mission.geofence_id);
+	const bool mission_data_changed = mission_items_changed
+					  || (new_mission.mission_dataman_id != _mission.mission_dataman_id)
+					  || (new_mission.current_seq != _mission.current_seq);
 	_mission = new_mission;
 
 	if (mission_items_changed) {
@@ -141,11 +139,11 @@ void MissionBase::updateMavlinkMission()
 			_mission_has_been_activated = false;
 		}
 
+		_is_current_planned_mission_item_valid = _mission.current_seq >= 0 && _mission.current_seq < _mission.count;
+
 		// reset as when we update mission we don't want to proceed at previous index
 		_inactivation_index = -1;
 	}
-
-	_is_current_planned_mission_item_valid = isMissionValid();
 }
 
 void
@@ -162,7 +160,6 @@ MissionBase::on_inactive()
 	/* Check the mission */
 	if (_mission_check_state != MissionCheckState::Complete) {
 		check_mission_valid();
-		_is_current_planned_mission_item_valid = isMissionValid();
 	}
 
 	if (_vehicle_status_sub.get().arming_state != vehicle_status_s::ARMING_STATE_ARMED) {
@@ -274,7 +271,6 @@ MissionBase::on_active()
 	/* Check the mission */
 	if (_mission_check_state != MissionCheckState::Complete) {
 		check_mission_valid();
-		_is_current_planned_mission_item_valid = isMissionValid();
 
 		if (_mission_check_state == MissionCheckState::Complete) {
 			update_mission();
@@ -884,7 +880,7 @@ MissionBase::checkMissionRestart()
 	    && ((_mission.current_seq + 1) == _mission.count)) {
 		setMissionIndex(0);
 		_inactivation_index = -1; // reset
-		_is_current_planned_mission_item_valid = isMissionValid();
+		_is_current_planned_mission_item_valid = true;
 		resetMissionJumpCounter();
 		_navigator->reset_cruising_speed();
 		_navigator->reset_vroi();
