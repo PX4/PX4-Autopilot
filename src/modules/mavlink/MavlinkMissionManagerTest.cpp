@@ -219,6 +219,17 @@ protected:
 		return _fence_instance->parse_mavlink_mission_item(&mavlink_item, &item);
 	}
 
+	// Parse a fence action item with the breach action `action` in param1 and the fallback action `fallback` in param2.
+	static int parseFenceActionItem(float action, float fallback, mission_item_s &item)
+	{
+		mavlink_mission_item_int_t mavlink_item{};
+		mavlink_item.frame = MAV_FRAME_MISSION;
+		mavlink_item.command = NAV_CMD_SET_FENCE_ACTION;
+		mavlink_item.param1 = action;
+		mavlink_item.param2 = fallback;
+		return _fence_instance->parse_mavlink_mission_item(&mavlink_item, &item);
+	}
+
 	static Mavlink *_mavlink;
 	static MavlinkMissionManager *_fence_instance;
 	MavlinkMissionManager *_instance_a{nullptr};
@@ -414,6 +425,23 @@ TEST_F(MavlinkMissionFenceUploadTest, RejectsActionItemInsideAPolygon)
 
 	// THEN: an action item before the triangle ends is rejected
 	EXPECT_EQ(checkFenceItem(NAV_CMD_SET_FENCE_ACTION, 1), MAV_MISSION_INVALID);
+}
+
+TEST_F(MavlinkMissionFenceUploadTest, AcceptsActionItemOnlyInMavlinkDevBuilds)
+{
+	// GIVEN: fence action items for the contingency geofence, without and with a fallback action
+	static constexpr float kContingencyAction = 9.f; // MAV_FENCE_ACTION_CONTINGENCY
+	static constexpr float kNoFallback = 0.f; // MAV_FENCE_ACTION_DEFAULT
+	static constexpr float kHoldFallback = 2.f; // MAV_FENCE_ACTION_HOLD
+	mission_item_s item{};
+
+	// THEN: only builds with the MAVLink development dialect accept it, as the command is WIP
+	EXPECT_EQ(parseFenceActionItem(kContingencyAction, kNoFallback, item),
+		  PX4_MAVLINK_DEV ? MAV_MISSION_ACCEPTED : MAV_MISSION_UNSUPPORTED);
+
+	// AND: these builds reject a fallback action, while the others reject the command itself
+	EXPECT_EQ(parseFenceActionItem(kContingencyAction, kHoldFallback, item),
+		  PX4_MAVLINK_DEV ? MAV_MISSION_INVALID_PARAM2 : MAV_MISSION_UNSUPPORTED);
 }
 
 TEST_F(MavlinkMissionFenceUploadTest, RejectsCircleWithoutRadiusAboveZero)

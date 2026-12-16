@@ -304,7 +304,7 @@ The margin applies to the maximum distance from Home ([GF_MAX_HOR_DIST](../advan
 The maximum altitude ([GF_MAX_VER_DIST](../advanced_config/parameter_reference.md#GF_MAX_VER_DIST)) has no contingency geofence.
 
 `GF_CONT_H_MARGIN` is only available on flight controllers that [check the mission flight path](#mission-feasibility-checks) against the geofence (not on `px4_fmu-v2`, for example).
-On the others the contingency geofence can only be set with contingency geofence areas.
+On the others the contingency geofence can only be set with contingency geofence areas, which need a custom build with the [MAVLink development dialect](../mavlink/index.md#work-in-progress-definitions).
 
 ![Top view of an emergency geofence with the contingency geofence at the distance GF_CONT_H_MARGIN inside it: a fixed-wing vehicle that comes closer to the emergency geofence than the margin holds and loiters there, instead of flying on and breaching it](../../assets/config/safety/contingency_geofence_margin.svg)
 
@@ -312,6 +312,8 @@ Where one distance does not fit the whole flight, use contingency geofence areas
 Add them in the ground station and upload them together with the rest of the Geofence Plan.
 As for the emergency geofence, the vehicle has to stay inside every inclusion area and outside every exclusion area.
 The contingency geofence can then be tight where it has to be, for example around a takeoff site, and wide elsewhere.
+Only builds with the MAVLink development dialect, such as `px4_fmu-v6x_mavlink-dev`, accept contingency geofence areas, because the [fence action item](../mavlink/protocols.md#contingency_geofence) that marks them is still work in progress in MAVLink.
+Other builds of the same PX4 version keep the contingency geofence areas of a plan that such a build stored, until the plan is replaced or cleared.
 
 ![Top view of an emergency geofence with a contingency geofence area inside it: a fixed-wing vehicle that leaves the contingency geofence area holds and loiters there, instead of flying on and breaching the emergency geofence](../../assets/config/safety/contingency_geofence.svg)
 
