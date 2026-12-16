@@ -689,10 +689,10 @@ void MissionBase::handleLanding(WorkItemType &new_work_item_type, mission_item_s
 	// a loiter climb counts as reached within the altitude acceptance radius, below its target.
 	float altitude = _global_pos_sub.get().alt;
 
-	if (pos_sp_triplet->current.valid && setpoint_altitude_is_amsl(pos_sp_triplet->current)
+	if (pos_sp_triplet->current.valid
 	    && (pos_sp_triplet->current.type == position_setpoint_s::SETPOINT_TYPE_POSITION
 		|| _work_item_type == WorkItemType::WORK_ITEM_TYPE_CLIMB)) {
-		altitude = pos_sp_triplet->current.alt;
+		altitude = get_setpoint_altitude_amsl(pos_sp_triplet->current);
 	}
 
 	/* move to land wp as fixed wing */
@@ -1718,18 +1718,19 @@ void MissionBase::updateMissionAltAfterHomeChanged()
 		// A terrain-relative altitude does not depend on home.
 		if (_work_item_type != WorkItemType::WORK_ITEM_TYPE_PRECISION_LAND && mission_item_contains_position(_mission_item)
 		    && !mission_item_altitude_is_terrain(_mission_item)) {
-			position_setpoint_triplet_s *pos_sp_triplet = _navigator->get_position_setpoint_triplet();
 			const float new_alt = get_absolute_altitude_for_item(_mission_item);
-			const float altitude_diff = new_alt - pos_sp_triplet->current.alt;
+			const float altitude_diff = new_alt - _navigator->get_position_setpoint_triplet()->current.alt;
 
-			if (pos_sp_triplet->previous.valid && setpoint_altitude_is_amsl(pos_sp_triplet->previous)) {
-				pos_sp_triplet->previous.alt += altitude_diff;
+			if (_navigator->get_position_setpoint_triplet()->previous.valid
+			    && setpoint_altitude_is_amsl(_navigator->get_position_setpoint_triplet()->previous)) {
+				_navigator->get_position_setpoint_triplet()->previous.alt += altitude_diff;
 			}
 
-			pos_sp_triplet->current.alt += altitude_diff;
+			_navigator->get_position_setpoint_triplet()->current.alt += altitude_diff;
 
-			if (pos_sp_triplet->next.valid && setpoint_altitude_is_amsl(pos_sp_triplet->next)) {
-				pos_sp_triplet->next.alt += altitude_diff;
+			if (_navigator->get_position_setpoint_triplet()->next.valid
+			    && setpoint_altitude_is_amsl(_navigator->get_position_setpoint_triplet()->next)) {
+				_navigator->get_position_setpoint_triplet()->next.alt += altitude_diff;
 			}
 
 			_navigator->set_position_setpoint_triplet_updated();

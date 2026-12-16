@@ -740,25 +740,17 @@ MissionBlock::mission_item_to_position_setpoint(const mission_item_s &item, posi
 
 void
 MissionBlock::setLoiterItemFromCurrentPositionSetpoint(struct mission_item_s &item,
-		const position_setpoint_s &reference_setpoint, bool keep_terrain_frame)
+		const position_setpoint_s &reference_setpoint)
 {
 	setLoiterItemCommonFields(&item);
 
 	item.lat = reference_setpoint.lat;
 	item.lon = reference_setpoint.lon;
+	item.altitude = reference_setpoint.alt;
 
-	if (keep_terrain_frame && setpoint_altitude_is_terrain(reference_setpoint)) {
+	if (setpoint_altitude_is_terrain(reference_setpoint)) {
 		// keep following the terrain, the loiter supports terrain-relative altitude
-		item.altitude = reference_setpoint.alt;
 		item.frame = navigator_mission_item_s::FRAME_GLOBAL_TERRAIN_ALT;
-
-	} else if (setpoint_altitude_is_amsl(reference_setpoint)) {
-		item.altitude = reference_setpoint.alt;
-
-	} else {
-		// the AMSL altitude at the setpoint is unknown
-		setLoiterItemFromCurrentPosition(item);
-		return;
 	}
 
 	item.loiter_radius = reference_setpoint.loiter_direction_counter_clockwise ?
@@ -975,12 +967,10 @@ void
 MissionBlock::copy_position_if_valid(struct mission_item_s *const mission_item,
 				     const struct position_setpoint_s *const setpoint) const
 {
-	// the AMSL altitude of a terrain-relative setpoint is unknown: use the vehicle position
-	if (setpoint->valid && setpoint->type == position_setpoint_s::SETPOINT_TYPE_POSITION
-	    && setpoint_altitude_is_amsl(*setpoint)) {
+	if (setpoint->valid && setpoint->type == position_setpoint_s::SETPOINT_TYPE_POSITION) {
 		mission_item->lat = setpoint->lat;
 		mission_item->lon = setpoint->lon;
-		mission_item->altitude = setpoint->alt;
+		mission_item->altitude = get_setpoint_altitude_amsl(*setpoint);
 
 	} else {
 		mission_item->lat = _navigator->get_global_position()->lat;
@@ -1142,6 +1132,12 @@ float MissionBlock::get_absolute_altitude_for_item_with_terrain(const mission_it
 	}
 
 	return get_absolute_altitude_for_item(mission_item);
+}
+
+float MissionBlock::get_setpoint_altitude_amsl(const position_setpoint_s &setpoint) const
+{
+	const float altitude_amsl = altitudeReference().setpointAmsl(setpoint);
+	return PX4_ISFINITE(altitude_amsl) ? altitude_amsl : _navigator->get_global_position()->alt;
 }
 
 AltitudeReference MissionBlock::altitudeReference() const
