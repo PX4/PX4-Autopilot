@@ -2160,8 +2160,6 @@ FixedWingModeManager::Run()
 
 		_current_altitude = -_local_pos.z + _reference_altitude; // Altitude AMSL in meters
 
-		_terrain_altitude.update(_local_pos);
-
 		// handle estimator reset events. we only adjust setpoins for manual modes
 		if (_control_mode.flag_control_manual_enabled) {
 			// adjust navigation waypoints in position control mode
@@ -2696,7 +2694,7 @@ position_setpoint_triplet_s FixedWingModeManager::terrainRelativeSetpointsToAmsl
 {
 	// Terrain-relative setpoints follow the terrain below the vehicle: convert them to AMSL on every update with the
 	// latest terrain altitude.
-	const position_setpoint_triplet_s triplet_amsl = _terrain_altitude.toAmsl(_pos_sp_triplet);
+	const position_setpoint_triplet_s triplet_amsl = _terrain_altitude.toAmsl(_pos_sp_triplet, _local_pos);
 
 	switch (_terrain_altitude.takeReport()) {
 	case TerrainAltitudeLatch::Report::kHoldingAltitude:

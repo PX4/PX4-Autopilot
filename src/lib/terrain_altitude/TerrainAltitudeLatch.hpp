@@ -43,8 +43,7 @@
  *   A terrain altitude from before the loss is never used: the terrain below the vehicle is unknown then.
  *
  * Usage, on every update:
- *   update(local_position);
- *   triplet_amsl = toAmsl(triplet);
+ *   triplet_amsl = toAmsl(triplet, local_position);
  */
 
 #pragma once
@@ -67,26 +66,16 @@ public:
 	};
 
 	/**
-	 * Take the vehicle altitude and the terrain altitude below it from the latest local position
-	 */
-	void update(const vehicle_local_position_s &local_pos)
-	{
-		const bool vehicle_altitude_valid = local_pos.z_global && PX4_ISFINITE(local_pos.ref_alt)
-						    && PX4_ISFINITE(local_pos.z);
-		const bool terrain_altitude_valid = vehicle_altitude_valid && local_pos.dist_bottom_valid
-						    && PX4_ISFINITE(local_pos.dist_bottom);
-
-		_vehicle_altitude = vehicle_altitude_valid ? local_pos.ref_alt - local_pos.z : NAN;
-		_terrain_altitude = terrain_altitude_valid ? _vehicle_altitude - local_pos.dist_bottom : NAN;
-	}
-
-	/**
+	 * @param triplet as received, it is not changed
+	 * @param local_pos latest local position, for the vehicle altitude and the terrain altitude below it
 	 * @return AMSL copy of the triplet. Setpoints that are not terrain-relative are copied as they are.
 	 *
-	 * Call it on every update, after update(): it also starts and ends the altitude hold.
+	 * Call it on every update: it also starts and ends the altitude hold.
 	 */
-	position_setpoint_triplet_s toAmsl(const position_setpoint_triplet_s &triplet)
+	position_setpoint_triplet_s toAmsl(const position_setpoint_triplet_s &triplet,
+					   const vehicle_local_position_s &local_pos)
 	{
+		setLocalPosition(local_pos);
 		_current_setpoint_height = isTerrainRelative(triplet.current) ? triplet.current.alt : NAN;
 		updateAltitudeHold();
 
@@ -136,6 +125,20 @@ public:
 	}
 
 private:
+	/**
+	 * Take the vehicle altitude and the terrain altitude below it from the latest local position
+	 */
+	void setLocalPosition(const vehicle_local_position_s &local_pos)
+	{
+		const bool vehicle_altitude_valid = local_pos.z_global && PX4_ISFINITE(local_pos.ref_alt)
+						    && PX4_ISFINITE(local_pos.z);
+		const bool terrain_altitude_valid = vehicle_altitude_valid && local_pos.dist_bottom_valid
+						    && PX4_ISFINITE(local_pos.dist_bottom);
+
+		_vehicle_altitude = vehicle_altitude_valid ? local_pos.ref_alt - local_pos.z : NAN;
+		_terrain_altitude = terrain_altitude_valid ? _vehicle_altitude - local_pos.dist_bottom : NAN;
+	}
+
 	static bool isTerrainRelative(const position_setpoint_s &setpoint)
 	{
 		return setpoint.valid && setpoint_altitude_is_terrain(setpoint);
