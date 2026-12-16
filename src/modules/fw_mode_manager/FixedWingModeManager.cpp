@@ -2360,7 +2360,8 @@ FixedWingModeManager::Run()
 
 		switch (_control_mode_current) {
 		case FW_POSCTRL_MODE_AUTO: {
-				if (_pos_sp_triplet.current.valid && PX4_ISFINITE(_terrain_altitude.currentAltitudeAboveTerrain())) {
+				if (_terrain_altitude.isFollowingTerrain()) {
+					// follow the terrain as closely as the vehicle can
 					_ctrl_configuration_handler.setClimbRateTarget(_param_fw_t_clmb_max.get());
 					_ctrl_configuration_handler.setSinkRateTarget(_param_fw_t_sink_max.get());
 				}
