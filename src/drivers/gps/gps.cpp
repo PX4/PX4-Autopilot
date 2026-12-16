@@ -230,7 +230,7 @@ private:
 
 	bool				_healthy{false};				///< flag to signal if the GPS is ok
 #if defined(CONFIG_GPS_UBX)
-	bool				_cfg_wiped {false};				///< flag to signal if the config was already wiped
+	bool				_configured_once {false};			///< the receiver's config is wiped or reloaded on the first configuration only
 #endif
 	bool				_mode_auto;					///< if true, auto-detect which GPS is attached
 
@@ -363,6 +363,10 @@ private:
 
 	void initializeCommunicationDump();
 
+	static constexpr int32_t kSatInfoPerSatellite{1 << 0};		///< GPS_SAT_INFO bits
+	static constexpr int32_t kSatInfoPerSignal{1 << 1};
+	bool				_signal_info{false};				///< receiver outputs C/N0 per signal (u-blox NAV-SIG)
+
 	static constexpr int SET_CLOCK_DRIFT_TIME_S{5};			///< RTC drift time when time synchronization is needed (in seconds)
 };
 
@@ -399,11 +403,12 @@ GPS::GPS(const char *path, gps_driver_mode_t mode, GPSHelper::Interface interfac
 		_port[0] = '\0';
 	}
 
-	int32_t enable_sat_info = 0;
-	param_get(param_find("GPS_SAT_INFO"), &enable_sat_info);
+	int32_t sat_info = 0;
+	param_get(param_find("GPS_SAT_INFO"), &sat_info);
+	_signal_info = (sat_info & kSatInfoPerSignal) != 0;
 
 	/* create satellite info data object if requested */
-	if (enable_sat_info) {
+	if (sat_info & kSatInfoPerSatellite) {
 		_sat_info = new GPS_Sat_Info();
 		_p_report_sat_info = &_sat_info->_data;
 		memset(_p_report_sat_info, 0, sizeof(*_p_report_sat_info));
@@ -1030,6 +1035,7 @@ GPS::run()
 #endif
 					.jam_det_sensitivity_hi = jam_det_sensitivity_hi > 0,
 					.mode = ubx_mode,
+					.signal_info = _signal_info,
 				};
 
 				_helper = new GPSDriverUBX(_interface, &GPS::callback, this, &_sensor_gnss, _p_report_sat_info, settings);
@@ -1108,7 +1114,8 @@ GPS::run()
 			param_get(handle, &gps_cfg_wipe);
 		}
 
-		gpsConfig.cfg_wipe = static_cast<bool>(gps_cfg_wipe) && !_cfg_wiped;
+		gpsConfig.cfg_wipe = static_cast<bool>(gps_cfg_wipe) && !_configured_once;
+		gpsConfig.cfg_reload = !_configured_once;
 
 #endif // CONFIG_GPS_UBX
 
@@ -1278,13 +1285,8 @@ GPS::run()
 					_healthy = true;
 				}
 
-				/* Do not wipe the FLASH config multiple times. */
 #if defined(CONFIG_GPS_UBX)
-
-				if (!_cfg_wiped) {
-					_cfg_wiped = true;
-				}
-
+				_configured_once = true;
 #endif
 			}
 
