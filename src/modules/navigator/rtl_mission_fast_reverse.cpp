@@ -167,19 +167,7 @@ void RtlMissionFastReverse::setActiveMissionItems()
 		}
 	}
 
-	issue_command(_mission_item);
-
-	/* set current work item type */
-	_work_item_type = new_work_item_type;
-
-	reset_mission_item_reached();
-
-	if (_mission_type == MissionType::MISSION_TYPE_MISSION) {
-		set_mission_result();
-	}
-
-	publish_navigator_mission_item(); // for logging
-	_navigator->set_position_setpoint_triplet_updated();
+	activateWorkItem(new_work_item_type);
 }
 
 void RtlMissionFastReverse::handleLanding(WorkItemType &new_work_item_type)
@@ -197,7 +185,7 @@ void RtlMissionFastReverse::handleLanding(WorkItemType &new_work_item_type)
 
 		if (!PX4_ISFINITE(_mission_item.altitude)) {
 			_mission_item.altitude = _global_pos_sub.get().alt;
-			_mission_item.altitude_is_relative = false;
+			_mission_item.frame = navigator_mission_item_s::FRAME_GLOBAL;
 		}
 
 		_mission_item.nav_cmd = NAV_CMD_WAYPOINT;
@@ -225,7 +213,7 @@ void RtlMissionFastReverse::handleLanding(WorkItemType &new_work_item_type)
 			_mission_item.lat = _home_pos_sub.get().lat;
 			_mission_item.lon = _home_pos_sub.get().lon;
 			_mission_item.altitude = altitude;
-			_mission_item.altitude_is_relative = false;
+			_mission_item.frame = navigator_mission_item_s::FRAME_GLOBAL;
 			_mission_item.nav_cmd = NAV_CMD_WAYPOINT;
 			_mission_item.autocontinue = true;
 			_mission_item.time_inside = 0.0f;
@@ -239,7 +227,7 @@ void RtlMissionFastReverse::handleLanding(WorkItemType &new_work_item_type)
 
 			set_vtol_transition_item(&_mission_item, vtol_vehicle_status_s::VEHICLE_VTOL_STATE_MC);
 			_mission_item.altitude = _global_pos_sub.get().alt;
-			_mission_item.altitude_is_relative = false;
+			_mission_item.frame = navigator_mission_item_s::FRAME_GLOBAL;
 			_mission_item.yaw = NAN;
 
 			new_work_item_type = WorkItemType::WORK_ITEM_TYPE_MOVE_TO_LAND_AFTER_TRANSITION;
@@ -257,7 +245,7 @@ void RtlMissionFastReverse::handleLanding(WorkItemType &new_work_item_type)
 		_mission_item.lon = _home_pos_sub.get().lon;
 		_mission_item.yaw = NAN;
 		_mission_item.altitude = _global_pos_sub.get().alt;
-		_mission_item.altitude_is_relative = false;
+		_mission_item.frame = navigator_mission_item_s::FRAME_GLOBAL;
 
 		// make previous and next setpoints invalid, such that there will be no line following.
 		// If the vehicle drifted off the path during back-transition it should just go straight to the landing point.
@@ -296,7 +284,7 @@ void RtlMissionFastReverse::handleLanding(WorkItemType &new_work_item_type)
 
 rtl_time_estimate_s RtlMissionFastReverse::calc_rtl_time_estimate()
 {
-	rtl_time_estimate_s time_estimate;
+	rtl_time_estimate_s time_estimate{};
 	time_estimate.valid = false;
 	time_estimate.timestamp = hrt_absolute_time();
 

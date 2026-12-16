@@ -49,7 +49,8 @@ namespace ina226
 static constexpr uint32_t BUS_CLOCK_HZ = 100'000;
 
 static constexpr uint16_t MANFID = 0x5449; // TI
-static constexpr uint16_t DIEID = 0x2260; // INA226 die + revision 0
+static constexpr uint16_t DIEID = 0x2260; // INA226 die CCO: USA or Japan
+static constexpr uint16_t DIEID2 = 0x2261; // INA226 die CCO: USA
 
 // Measurement scaling (from datasheet)
 static constexpr float V_LSB = 1.25e-3f; // bus voltage: V per LSB

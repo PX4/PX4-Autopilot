@@ -404,7 +404,12 @@ void FailsafeBase::removeAction(ActionOptions &action) const
 	// clear_condition to avoid triggering a failsafe after deferring is disabled.
 	const bool remove_while_deferring = _defer_failsafes && action.can_be_deferred;
 
-	if (action.clear_condition == ClearCondition::WhenConditionClears || remove_while_deferring) {
+	// The action did not start yet (still in the delayed Hold), so recovering is allowed.
+	// _current_delay is shared, so also check that no action beyond Hold is already running.
+	const bool remove_during_delay = action.clear_during_delay && _current_delay > 0
+					 && _selected_action <= Action::Hold;
+
+	if (action.clear_condition == ClearCondition::WhenConditionClears || remove_while_deferring || remove_during_delay) {
 		// Remove action
 		PX4_DEBUG("Caller %i: state changed to valid, removing action", action.id);
 		action.setInvalid();
@@ -585,6 +590,12 @@ void FailsafeBase::getSelectedAction(const State &state, const failsafe_flags_s 
 	case Action::RTL:
 		if (modeCanRun(status_flags, vehicle_status_s::NAVIGATION_STATE_AUTO_RTL)) {
 			selected_action = Action::RTL;
+			break;
+		}
+
+		// Return cannot run, for example without Home or without a rally point: Hold rather than land wherever the vehicle is
+		if (modeCanRun(status_flags, vehicle_status_s::NAVIGATION_STATE_AUTO_LOITER)) {
+			selected_action = Action::Hold;
 			break;
 		}
 

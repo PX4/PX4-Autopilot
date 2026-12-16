@@ -349,12 +349,12 @@ The following sections provide a list of supported setpoint types:
 - [MulticopterGotoSetpointType](#go-to-setpoint-multicoptergotosetpointtype): <Badge type="warning" text="MC only" /> Smooth position and (optionally) heading control
 - [FwLateralLongitudinalSetpointType](#fw-lateral-longitudinal-setpoint): <Badge type="warning" text="FW only" /> <Badge type="tip" text="PX4 v1.17" /> Direct control of lateral and longitudinal fixed wing dynamics
 - [DirectActuatorsSetpointType](#direct-actuator-control-setpoint-directactuatorssetpointtype): Direct control of motors and flight surface servo setpoints
-- [Rover Setpoints](#rover-setpoints): <Badge type="tip" text="PX4 v1.17" /> Direct access to rover control setpoints (Position, Speed, Attitude, Rate, Throttle and Steering).
+- [Rover Setpoints](#rover-setpoints): <Badge type="tip" text="PX4 v1.17" /> Direct access to rover control setpoints (position, speed, attitude, rate, thrust and steering).
 
 :::tip
 The other setpoint types are currently experimental, and can be found in: [px4_ros2/control/setpoint_types/experimental](https://github.com/Auterion/px4-ros2-interface-lib/tree/main/px4_ros2_cpp/include/px4_ros2/control/setpoint_types/experimental).
 
-You can add your own setpoint types by adding a class that inherits from `px4_ros2::SetpointBase`, sets the configuration flags according to what the setpoint requires, and then publishes any topic containing a setpoint.
+You can also add your own setpoint types, as described in [Adding a Setpoint Type](#adding-a-setpoint-type).
 :::
 
 #### Go-to Setpoint (MulticopterGotoSetpointType)
@@ -568,27 +568,57 @@ The rover modules use a hierarchical structure to propagate setpoints:
 The "highest" setpoint that is provided will be used within the PX4 rover modules to generate the setpoints that are below it (Overriding them!).
 With this hierarchy there are clear rules for providing a valid control input:
 
-- Provide a position setpoint, **or**
-- One of the setpoints on the "left" (speed **or** throttle) **and** one of the setpoints on the "right" (attitude, rate **or** steering). All combinations of "left" and "right" setpoints are valid.
+- Provide a position setpoint, or
+- One of the setpoints on the "left" (speed or thrust) and one of the setpoints on the "right" (attitude, rate or steering). All combinations of "left" and "right" setpoints are valid.
 
 For ease of use we expose these valid combinations as new SetpointTypes.
 :::
 
-The RoverSetpointTypes exposed through the control interface are combinations of these setpoints that lead to a valid control input:
+The SetpointTypes exposed through the control interface are combinations of these setpoints that lead to a valid control input:
 
-| SetpointType                                                                                                                        | Position | Speed     | Throttle  | Attitude  | Rate      | Steering  | Control Flags                                          |
-| ----------------------------------------------------------------------------------------------------------------------------------- | -------- | --------- | --------- | --------- | --------- | --------- | ------------------------------------------------------ |
-| [RoverPosition](https://auterion.github.io/px4-ros2-interface-lib/classpx4__ros2_1_1RoverPositionSetpointType.html#details)         | &check;  | (&check;) | (&check;) | (&check;) | (&check;) | (&check;) | Position, Velocity, Attitude, Rate, Control Allocation |
-| [RoverSpeedAttitude](https://auterion.github.io/px4-ros2-interface-lib/classpx4__ros2_1_1RoverSpeedAttitudeSetpointType.html)       |          | &check;   | (&check;) | &check;   | (&check;) | (&check;) | Velocity, Attitude, Rate, Control Allocation           |
-| [RoverSpeedRate](https://auterion.github.io/px4-ros2-interface-lib/classpx4__ros2_1_1RoverSpeedRateSetpointType.html)               |          | &check;   | (&check;) |           | &check;   | (&check;) | Velocity, Rate, Control Allocation                     |
-| [RoverSpeedSteering](https://auterion.github.io/px4-ros2-interface-lib/classpx4__ros2_1_1RoverSpeedSteeringSetpointType.html)       |          | &check;   | (&check;) |           |           | &check;   | Velocity, Control Allocation                           |
-| [RoverThrottleAttitude](https://auterion.github.io/px4-ros2-interface-lib/classpx4__ros2_1_1RoverThrottleAttitudeSetpointType.html) |          |           | &check;   | &check;   | (&check;) | (&check;) | Attitude, Rate, Control Allocation                     |
-| [RoverThrottleRate](https://auterion.github.io/px4-ros2-interface-lib/classpx4__ros2_1_1RoverThrottleRateSetpointType.html)         |          |           | &check;   |           | &check;   | (&check;) | Rate, Control Allocation                               |
-| [RoverThrottleSteering](https://auterion.github.io/px4-ros2-interface-lib/classpx4__ros2_1_1RoverThrottleSteeringSetpointType.html) |          |           | &check;   |           |           | &check;   | Control Allocation                                     |
+| SetpointType                                                                                                                                      | Position | Speed     | Thrust    | Attitude  | Rate      | Steering  | Control Flags                                          |
+| ------------------------------------------------------------------------------------------------------------------------------------------------- | -------- | --------- | --------- | --------- | --------- | --------- | ------------------------------------------------------ |
+| [SurfaceVehiclePosition](https://auterion.github.io/px4-ros2-interface-lib/classpx4__ros2_1_1SurfaceVehiclePositionSetpointType.html#details)     | &check;  | (&check;) | (&check;) | (&check;) | (&check;) | (&check;) | Position, Velocity, Attitude, Rate, Control Allocation |
+| [SurfaceVehicleSpeedAttitude](https://auterion.github.io/px4-ros2-interface-lib/classpx4__ros2_1_1SurfaceVehicleSpeedAttitudeSetpointType.html)   |          | &check;   | (&check;) | &check;   | (&check;) | (&check;) | Velocity, Attitude, Rate, Control Allocation           |
+| [SurfaceVehicleSpeedRate](https://auterion.github.io/px4-ros2-interface-lib/classpx4__ros2_1_1SurfaceVehicleSpeedRateSetpointType.html)           |          | &check;   | (&check;) |           | &check;   | (&check;) | Velocity, Rate, Control Allocation                     |
+| [SurfaceVehicleSpeedSteering](https://auterion.github.io/px4-ros2-interface-lib/classpx4__ros2_1_1SurfaceVehicleSpeedSteeringSetpointType.html)   |          | &check;   | (&check;) |           |           | &check;   | Velocity, Control Allocation                           |
+| [SurfaceVehicleThrustAttitude](https://auterion.github.io/px4-ros2-interface-lib/classpx4__ros2_1_1SurfaceVehicleThrustAttitudeSetpointType.html) |          |           | &check;   | &check;   | (&check;) | (&check;) | Attitude, Rate, Control Allocation                     |
+| [SurfaceVehicleThrustRate](https://auterion.github.io/px4-ros2-interface-lib/classpx4__ros2_1_1SurfaceVehicleThrustRateSetpointType.html)         |          |           | &check;   |           | &check;   | (&check;) | Rate, Control Allocation                               |
+| [SurfaceVehicleThrustSteering](https://auterion.github.io/px4-ros2-interface-lib/classpx4__ros2_1_1SurfaceVehicleThrustSteeringSetpointType.html) |          |           | &check;   |           |           | &check;   | Control Allocation                                     |
 
 &check; are the setpoints we publish, and (&check;) are generated internally by the PX4 rover modules according to the hierarchy above.
 
-An example for a rover specific drive mode using the `RoverSpeedAttitudeSetpointType` is provided [here](https://github.com/Auterion/px4-ros2-interface-lib/tree/main/examples/cpp/modes/rover_velocity).
+A mode can switch between these setpoint types while it is active, for example from `SurfaceVehicleSpeedAttitudeSetpointType` to `SurfaceVehicleSpeedRateSetpointType`.
+PX4 resets only the controllers that start or stop being used (here the attitude controller), so the speed and rate controllers carry on without interruption.
+
+Apart from these and the [DirectActuatorsSetpointType](#direct-actuator-control-setpoint-directactuatorssetpointtype), PX4 rejects the registration of a rover mode that uses any other setpoint type (such as the multicopter trajectory, attitude or rate setpoints), because the rover modules would ignore those setpoints.
+
+::: info
+In PX4 v1.17 and v1.18 these setpoint types are named `Rover*SetpointType` (for example `RoverSpeedRateSetpointType`).
+The `SurfaceVehicle*SetpointType` names are only available in later PX4 versions, together with a matching version of the PX4 ROS 2 Interface Library.
+:::
+
+An example of a rover-specific drive mode using the `SurfaceVehicleSpeedRateSetpointType` is provided [here](https://github.com/Auterion/px4-ros2-interface-lib/tree/main/examples/cpp/modes/rover_velocity).
+
+#### Adding a Setpoint Type
+
+A new setpoint type has to be added in PX4 and in the library.
+
+In PX4:
+
+1. Add a message file with the setpoint definition, as described in [Adding a New Topic](../middleware/uorb.md#adding-a-new-topic).
+   This is not needed if the setpoint type uses topics that already exist.
+2. Add a `TYPE_` constant for it to [SetpointConfig](../msg_docs/SetpointConfig.md) (`msg/versioned/SetpointConfig.msg`).
+3. Add it to the `SetpointType` enum in [setpoint_types.hpp](https://github.com/PX4/PX4-Autopilot/blob/main/src/modules/commander/ModeUtil/setpoint_types.hpp), and handle it in these functions in [setpoint_types.cpp](https://github.com/PX4/PX4-Autopilot/blob/main/src/modules/commander/ModeUtil/setpoint_types.cpp):
+   - `getControlMode()` sets the control mode flags.
+     They define which controllers run, and the position, altitude, attitude and angular velocity requirements of the mode follow from them.
+   - `isSetpointTypeValid()` defines the vehicle types that the setpoint type can be used on.
+   - `getSetpointTopics()` lists the topics that a mode publishes for the setpoint type.
+     PX4 watches these topics if the mode sets a [setpoint timeout](#failsafes-and-mode-requirements).
+4. Make sure the setpoint topics are in the `subscriptions` of [dds_topics.yaml](https://github.com/PX4/PX4-Autopilot/blob/main/src/modules/uxrce_dds_client/dds_topics.yaml), so that PX4 receives them from ROS 2.
+
+In the library, add a class that inherits from `px4_ros2::SetpointBase`, returns the new type from `getSetpointType()` and publishes the setpoint topics.
+The existing [setpoint types](https://github.com/Auterion/px4-ros2-interface-lib/tree/main/px4_ros2_cpp/include/px4_ros2/control/setpoint_types) show how.
 
 ### Controlling a VTOL
 
@@ -686,7 +716,13 @@ Specifically, setting a flag has the following consequences in PX4, if the condi
 - when already armed, the mode cannot be selected
 - when armed and the mode is selected, the relevant failsafe is triggered (e.g. RC loss for the manual control requirement).
   Check the [safety page](../config/safety.md) for how to configure failsafe behavior.
-  A failsafe is also triggered when the mode crashes or becomes unresponsive while it is selected.
+  A failsafe is also triggered when the mode crashes or becomes unresponsive while it is selected, unless the mode registered a [fallback mode](#fallback-and-handover-modes) that can run.
+  If the mode sets a setpoint timeout (`timeout_ms` in [SetpointConfig](../msg_docs/SetpointConfig.md)), a failsafe is also triggered, unless the mode registered a fallback mode that can run, when it sends no setpoint for longer than that while the vehicle is armed and not landed.
+  The mode can then only be selected again after another mode was selected or the vehicle disarmed.
+  A mode that stops sending setpoints while it stays selected, for example after it completed and until the next mode takes over, has to set the timeout back to 0 first.
+  On a fixed-wing vehicle this includes the rollout, as the vehicle only counts as landed after it.
+  The timeout comes with the setpoint configuration the mode sends once it is active, so a mode that is already stuck when it gets selected is not caught by it.
+  Choose a timeout of several setpoint periods, as the link to the companion computer adds jitter.
 
 This is the corresponding flow diagram for the manual control flag:
 
@@ -731,11 +767,29 @@ PX4 ensures a given mode is always assigned to the same index by storing a hash 
 This makes it independent of startup ordering in case of multiple external modes.
 :::
 
+### Fallback and Handover Modes
+
+An external mode can define which mode PX4 switches to when it stops:
+
+- **Fallback mode**: set with the registration request ([RegisterExtComponentRequest](../msg_docs/RegisterExtComponentRequest.md) fields `enable_fallback_mode`, `fallback_mode`).
+  PX4 switches to this mode when the external mode crashes, becomes unresponsive or stops sending setpoints within its setpoint timeout while it is selected, instead of triggering a failsafe.
+  It also switches to this mode when the external mode unregisters while it is selected and the vehicle is armed, which is only possible with [COM_MODE_ARM_CHK](../advanced_config/parameter_reference.md#COM_MODE_ARM_CHK) enabled.
+  While disarmed, an unregistering mode switches to [Hold mode](../flight_modes_mc/hold.md) as without a fallback mode.
+  If the fallback mode cannot run, the failsafe is triggered as without a fallback mode.
+  A mode that [replaces an internal mode](#replacing-an-internal-mode) always falls back to the internal one and cannot register a fallback mode.
+  While a failsafe action is active, the failsafe defines the mode and the fallback mode is not used.
+- **Handover mode**: set with the completion message ([ModeCompleted](../msg_docs/ModeCompleted.md) fields `enable_handover_mode`, `handover_mode`), so the mode can choose it depending on how it completed.
+  PX4 switches to this mode when no mode executor is in charge.
+  When an executor is in charge, it decides which mode comes next and the handover mode is ignored.
+  While a failsafe action is active, the failsafe defines the mode and the handover mode is not used.
+
+Both switches also happen while armed, but only if the target mode can run.
+
 ### Replacing an Internal Mode
 
 An external mode can replace an existing internal mode, such as [Return](../flight_modes/return.md) mode.
 By doing so, whenever it gets selected (through the user or a failsafe situation), the external mode is used instead of the internal one.
-The internal one is only used as a fallback when the external one becomes unresponsive or crashes.
+The internal one is only used as a fallback when the external one becomes unresponsive or crashes, or stops sending setpoints within its setpoint timeout.
 
 The replacement mode can be set in the settings of the `ModeBase` constructor:
 

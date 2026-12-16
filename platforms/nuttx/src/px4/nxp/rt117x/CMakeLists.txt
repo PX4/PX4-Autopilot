@@ -43,7 +43,11 @@ add_subdirectory(../imxrt/io_pins io_pins)
 add_subdirectory(../imxrt/tone_alarm tone_alarm)
 add_subdirectory(../imxrt/version version)
 add_subdirectory(../imxrt/spi spi)
-add_subdirectory(../imxrt/dshot dshot)
+add_subdirectory(../nxp_common/dshot dshot)
+
+if(CONFIG_UART_BITBANG)
+	add_subdirectory(../nxp_common/flexio_uart flexio_uart)
+endif()
 
 add_subdirectory(px4io_serial)
 add_subdirectory(ssarc)

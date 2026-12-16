@@ -19,7 +19,7 @@ uint32 mode_req_home_position
 uint32 mode_req_wind_and_flight_time_compliance # if set, mode cannot be entered if wind or flight time limit exceeded
 uint32 mode_req_prevent_arming    # if set, cannot arm while in this mode
 uint32 mode_req_manual_control
-uint32 mode_req_other             # other requirements, not covered above (for external modes)
+uint32 mode_req_other             # other requirements, not covered above (external modes, Return without a route or rally point)
 uint32 mode_not_supported			# if set, mode is not supported by the current vehicle architecture
 
 # Mode requirements
@@ -53,7 +53,8 @@ bool fd_motor_stuck_failure           # Motor-stuck failure during spool-up
 bool fd_alt_loss                      # Uncommanded altitude loss (rotary-wing, altitude-controlled flight)
 
 # Other
-bool geofence_breached        	      # Geofence breached (one or multiple)
+bool gf_emer_breach                   # Emergency geofence breached (one or multiple)
+bool gf_cont_breach                   # Contingency geofence breached (one or multiple)
 bool mission_failure                  # Mission failure
 bool vtol_fixed_wing_system_failure   # vehicle in fixed-wing system failure failsafe mode (after quad-chute)
 bool wind_limit_exceeded              # Wind limit exceeded

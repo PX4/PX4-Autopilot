@@ -57,7 +57,7 @@ AirspeedValidator::update_airspeed_validator(const airspeed_validator_update_dat
 			      input_data.ground_velocity, input_data.lpos_evh, input_data.lpos_evv, input_data.q_att);
 	update_in_fixed_wing_flight(input_data.in_fixed_wing_flight);
 	check_airspeed_data_stuck(input_data.timestamp);
-	check_load_factor(input_data.accel_z);
+	check_load_factor(input_data.accel_z, input_data.ground_contact);
 	check_airspeed_innovation(input_data.timestamp, input_data.vel_test_ratio, input_data.hdg_test_ratio,
 				  input_data.ground_velocity, input_data.gnss_valid);
 	check_first_principle(input_data.timestamp, input_data.fixed_wing_throttle_filtered,
@@ -225,7 +225,7 @@ AirspeedValidator::check_airspeed_innovation(uint64_t time_now, float estimator_
 	}
 
 	// reset states if check is disabled, we are not flying or wind estimator was just initialized/reset
-	if (!_innovation_check_enabled || !_in_fixed_wing_flight || (time_now - _time_wind_estimator_initialized) < 5_s) {
+	if (!_innovation_check_enabled || !_in_fixed_wing_flight || (time_now < _time_wind_estimator_initialized + 5_s)) {
 		_innovations_check_failed = false;
 		_aspd_innov_integ_state = 0.f;
 
@@ -257,11 +257,13 @@ AirspeedValidator::check_airspeed_innovation(uint64_t time_now, float estimator_
 
 
 void
-AirspeedValidator::check_load_factor(float accel_z)
+AirspeedValidator::check_load_factor(float accel_z, bool ground_contact)
 {
 	// Check if the airspeed reading is lower than physically possible given the load factor
 
-	if (!_load_factor_check_enabled) {
+	// The check is also suspended while the land detector reports ground contact. After touchdown the airspeed
+	// collapses while the vehicle is not yet detected as landed (e.g. landing in Stabilized mode).
+	if (!_load_factor_check_enabled || ground_contact) {
 		_load_factor_ratio = 0.5f;
 		_load_factor_check_failed = false;
 		return;
@@ -271,7 +273,11 @@ AirspeedValidator::check_load_factor(float accel_z)
 
 		float max_lift_ratio = fmaxf(_CAS, 0.7f) / fmaxf(_airspeed_stall, 1.0f);
 		max_lift_ratio *= max_lift_ratio;
-		_load_factor_ratio = 0.95f * _load_factor_ratio + 0.05f * (fabsf(accel_z) / 9.81f) / max_lift_ratio;
+
+		// Limit the raw ratio before filtering. It scales with 1/CAS^2, so without a limit a single
+		// sample with very low airspeed (e.g. right after launch) saturates the filter state.
+		const float load_factor_ratio_raw = fminf((fabsf(accel_z) / 9.81f) / max_lift_ratio, kLoadFactorRatioRawMax);
+		_load_factor_ratio = 0.95f * _load_factor_ratio + 0.05f * load_factor_ratio_raw;
 		_load_factor_ratio = math::constrain(_load_factor_ratio, 0.25f, 2.0f);
 		_load_factor_check_failed = (_load_factor_ratio > 1.1f);
 
@@ -331,7 +337,7 @@ AirspeedValidator::check_first_principle(const uint64_t timestamp, const float t
 		_first_principle_check_failed = false;
 	}
 
-	if (timestamp - _time_last_first_principle_check_passing > _aspd_fp_t_window * 1_s) {
+	if (timestamp > _time_last_first_principle_check_passing + static_cast<hrt_abstime>(_aspd_fp_t_window * 1_s)) {
 		// only update the test_failed flag once the timeout since first principle check failing is over
 		_first_principle_check_failed = check_failing;
 	}
@@ -358,14 +364,14 @@ AirspeedValidator::update_airspeed_valid_status(const uint64_t timestamp)
 
 		// Because the innovation and load factor checks are subject to short duration false positives
 		// a timeout period is applied.
-		const bool single_check_fail_timeout = (timestamp - _time_checks_passed) > _checks_fail_delay * 1_s;
+		const bool single_check_fail_timeout = timestamp > _time_checks_passed + static_cast<hrt_abstime>(_checks_fail_delay * 1_s);
 
 		if (both_checks_failed || single_check_fail_timeout || _data_stuck_test_failed) {
 
 			_airspeed_valid = false;
 		}
 
-	} else if (_checks_clear_delay > 0.f && (timestamp - _time_checks_failed) > _checks_clear_delay * 1_s) {
+	} else if (_checks_clear_delay > 0.f && (timestamp > _time_checks_failed + static_cast<hrt_abstime>(_checks_clear_delay * 1_s))) {
 		// re-enabling is only possible if the clear delay is positive
 		_airspeed_valid = true;
 	}

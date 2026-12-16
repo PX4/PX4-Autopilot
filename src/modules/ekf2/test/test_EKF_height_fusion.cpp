@@ -640,6 +640,43 @@ TEST_F(EkfHeightFusionTest, rngTerrainOnlyIsNotAHeightSource)
 	EXPECT_FALSE(_ekf_wrapper.isIntendingRangeHeightFusion());
 }
 
+TEST_F(EkfHeightFusionTest, rngStopsWhenSamplesCannotBeFused)
+{
+	// GIVEN: GNSS as the configured height reference and conditional range aid running
+	// close to the ground, which makes the range finder the active height reference
+	_ekf_wrapper.setGpsHeightRef();
+	_ekf_wrapper.enableGpsHeightFusion();
+	_ekf_wrapper.enableConditionalRangeHeightFusion();
+	_sensor_simulator.runSeconds(5);
+
+	ASSERT_TRUE(_ekf_wrapper.isIntendingGpsHeightFusion());
+	ASSERT_TRUE(_ekf_wrapper.isIntendingRangeHeightFusion());
+	ASSERT_TRUE(_ekf->getHeightSensorRef() == HeightSensor::RANGE);
+	ASSERT_TRUE(_ekf->isHeightAboveGroundEstimateValid());
+
+	// WHEN: the range finder keeps sending at its usual rate but timestamps the samples
+	// with a clock that runs slow, so they fall behind the fusion time horizon
+	_sensor_simulator.stopRangeFinder();
+	const uint64_t time_start = _sensor_simulator.getTime();
+
+	for (int i = 0; i < 300; i++) {
+		_sensor_simulator.runMicroseconds(33333);
+
+		estimator::sensor::rangeSample sample{};
+		sample.time_us = time_start + (_sensor_simulator.getTime() - time_start) / 2;
+		sample.rng = 1.f;
+		sample.quality = 100;
+		_ekf->setRangeData(sample);
+	}
+
+	// THEN: none of these samples can be fused, so the range fusion stops and the
+	// height reference goes back to GNSS instead of staying on a silent range finder
+	EXPECT_FALSE(_ekf_wrapper.isIntendingRangeHeightFusion());
+	EXPECT_FALSE(_ekf_wrapper.isIntendingTerrainRngFusion());
+	EXPECT_TRUE(_ekf->getHeightSensorRef() == HeightSensor::GNSS);
+	EXPECT_FALSE(_ekf->isHeightAboveGroundEstimateValid());
+}
+
 TEST_F(EkfHeightFusionTest, changeEkfOriginAlt)
 {
 	_sensor_simulator.startBaro();
@@ -690,6 +727,121 @@ TEST_F(EkfHeightFusionTest, changeEkfOriginAlt)
 
 	EXPECT_TRUE(reset_logging_checker.isVerticalVelocityResetCounterIncreasedBy(0));
 	EXPECT_TRUE(reset_logging_checker.isVerticalPositionResetCounterIncreasedBy(1));
+}
+
+TEST_F(EkfHeightFusionTest, firstOriginAltWithLocalHeight)
+{
+	// GIVEN: range finder height reference and baro, so the local height is valid but the origin has no altitude
+	_ekf_wrapper.setRangeHeightRef();
+	_ekf_wrapper.enableBaroHeightFusion();
+	_ekf_wrapper.enableRangeHeightFusion();
+	_sensor_simulator.runSeconds(2);
+
+	ASSERT_TRUE(_ekf->isLocalVerticalPositionValid());
+	ASSERT_FALSE(_ekf->isGlobalVerticalPositionValid());
+	ASSERT_TRUE(_ekf->global_origin_valid());
+
+	uint64_t origin_time;
+	double lat;
+	double lon;
+	float alt;
+	_ekf->getEkfGlobalOrigin(origin_time, lat, lon, alt);
+
+	const float pos_z_prev = _ekf->getPosition()(2);
+	const float hagl_prev = _ekf->getHagl();
+	const uint8_t z_reset_count_prev = _ekf->get_posD_reset_count();
+	const uint8_t hagl_reset_count_prev = _ekf->get_hagl_reset_count();
+
+	// WHEN: the origin gets its first altitude
+	_ekf->setEkfGlobalOrigin(lat, lon, 1500.f);
+
+	// THEN: the altitude becomes valid, but neither the local height nor HAGL moves or reports a reset
+	EXPECT_TRUE(_ekf->isGlobalVerticalPositionValid());
+	EXPECT_NEAR(_ekf->getPosition()(2), pos_z_prev, 1e-3f);
+	EXPECT_NEAR(_ekf->getHagl(), hagl_prev, 1e-3f);
+	EXPECT_EQ(_ekf->get_posD_reset_count(), z_reset_count_prev);
+	EXPECT_EQ(_ekf->get_hagl_reset_count(), hagl_reset_count_prev);
+
+	// AND: the height sources keep agreeing with the moved altitude
+	_sensor_simulator.runSeconds(2);
+	EXPECT_NEAR(_ekf->getPosition()(2), pos_z_prev, 0.1f);
+	EXPECT_TRUE(_ekf_wrapper.isIntendingBaroHeightFusion());
+	EXPECT_TRUE(_ekf_wrapper.isIntendingRangeHeightFusion());
+}
+
+TEST_F(EkfHeightFusionTest, firstExternalAltitudeWithLocalHeight)
+{
+	// GIVEN: range finder height reference and baro, so the local height is valid but the origin has no altitude
+	_ekf_wrapper.setRangeHeightRef();
+	_ekf_wrapper.enableBaroHeightFusion();
+	_ekf_wrapper.enableRangeHeightFusion();
+	_sensor_simulator.runSeconds(2);
+
+	ASSERT_TRUE(_ekf->isLocalVerticalPositionValid());
+	ASSERT_FALSE(_ekf->isGlobalVerticalPositionValid());
+
+	const LatLonAlt lla = _ekf->getLatLonAlt();
+	const float pos_z_prev = _ekf->getPosition()(2);
+	const float hagl_prev = _ekf->getHagl();
+	const uint8_t z_reset_count_prev = _ekf->get_posD_reset_count();
+	const uint8_t hagl_reset_count_prev = _ekf->get_hagl_reset_count();
+
+	// WHEN: an external position estimate brings the first altitude
+	_ekf->resetGlobalPosToExternalObservation(lla.latitude_deg(), lla.longitude_deg(), 1500.f, 1.f, 1.f, 0);
+
+	// THEN: the origin takes the altitude change, so neither the local height nor HAGL moves or reports a reset
+	EXPECT_TRUE(_ekf->isGlobalVerticalPositionValid());
+	EXPECT_NEAR(_ekf->getLatLonAlt().altitude(), 1500.f, 0.1f);
+	EXPECT_NEAR(_ekf->getPosition()(2), pos_z_prev, 1e-3f);
+	EXPECT_NEAR(_ekf->getHagl(), hagl_prev, 1e-3f);
+	EXPECT_EQ(_ekf->get_posD_reset_count(), z_reset_count_prev);
+	EXPECT_EQ(_ekf->get_hagl_reset_count(), hagl_reset_count_prev);
+}
+
+TEST_F(EkfHeightFusionTest, firstOriginAltWithoutHeight)
+{
+	// GIVEN: no height source, so neither the local height nor the origin altitude is set
+	ASSERT_FALSE(_ekf->isLocalVerticalPositionValid());
+	ASSERT_TRUE(_ekf->global_origin_valid());
+
+	uint64_t origin_time;
+	double lat;
+	double lon;
+	float alt;
+	_ekf->getEkfGlobalOrigin(origin_time, lat, lon, alt);
+
+	const float pos_z_prev = _ekf->getPosition()(2);
+
+	// WHEN: the origin gets its first altitude
+	_ekf->setEkfGlobalOrigin(lat, lon, 1500.f);
+
+	// THEN: the reported delta is the jump of the local height
+	float delta_z;
+	uint8_t z_reset_counter;
+	_ekf->get_posD_reset(&delta_z, &z_reset_counter);
+	EXPECT_NEAR(delta_z, _ekf->getPosition()(2) - pos_z_prev, 1e-3f);
+}
+
+TEST_F(EkfHeightFusionTest, firstExternalAltitudeWithoutHeight)
+{
+	// GIVEN: no height source, so neither the local height nor the origin altitude is set
+	ASSERT_FALSE(_ekf->isLocalVerticalPositionValid());
+
+	const LatLonAlt lla = _ekf->getLatLonAlt();
+	const float pos_z_prev = _ekf->getPosition()(2);
+	const float hagl_prev = _ekf->getHagl();
+	const uint8_t hagl_reset_count_prev = _ekf->get_hagl_reset_count();
+
+	// WHEN: an external position estimate brings the first altitude
+	_ekf->resetGlobalPosToExternalObservation(lla.latitude_deg(), lla.longitude_deg(), 1500.f, 1.f, 1.f, 0);
+
+	// THEN: the reported delta is the jump of the local height, and HAGL neither moves nor reports a reset
+	float delta_z;
+	uint8_t z_reset_counter;
+	_ekf->get_posD_reset(&delta_z, &z_reset_counter);
+	EXPECT_NEAR(delta_z, _ekf->getPosition()(2) - pos_z_prev, 1e-3f);
+	EXPECT_NEAR(_ekf->getHagl(), hagl_prev, 1e-3f);
+	EXPECT_EQ(_ekf->get_hagl_reset_count(), hagl_reset_count_prev);
 }
 
 TEST_F(EkfHeightFusionTest, gpsHeightNoiseCappedWhenOnlyHeightSource)

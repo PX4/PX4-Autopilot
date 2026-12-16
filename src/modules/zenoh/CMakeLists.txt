@@ -37,7 +37,9 @@ function(message)
     endif()
 endfunction()
 
-set(POSIX_COMPATIBLE YES)
+if(NOT APPLE)
+    set(POSIX_COMPATIBLE YES)
+endif()
 set(BUILD_SHARED_LIBS OFF)
 set(BUILD_TESTING OFF)
 set(CHECK_THREADS NO)
@@ -75,9 +77,11 @@ target_compile_options(zenohpico_static PUBLIC -Wno-cast-align
 			-Wno-unused-variable
 			-Wno-maybe-uninitialized
 			-Wno-conversion
-			-Wno-float-equal)
+			-Wno-float-equal
+			-Wno-missing-braces)
 
-target_compile_options(zenohpico_static PRIVATE -Wno-missing-prototypes)
+target_compile_options(zenohpico_static PRIVATE -Wno-missing-prototypes
+			-Wno-return-type) # false positive at -O0 (sanitizer builds)
 if(CONFIG_PLATFORM_NUTTX)
     target_compile_options(zenohpico_static PRIVATE -DUNIX_NO_MULTICAST_IF)
 endif()
@@ -86,14 +90,22 @@ if(CONFIG_ZENOH_SERIAL)
     target_compile_options(zenohpico_static PRIVATE -DZ_LINK_SERIAL)
 endif()
 
+# PX4's topics, then those of out-of-tree messages listed in $EXTERNAL_MODULES_LOCATION/msg/dds_topics.yaml
+include(px4_dds_topics)
+px4_get_dds_topics_files(
+	BASE_FILE ${CMAKE_CURRENT_SOURCE_DIR}/dds_topics.yaml
+	FILES dds_topics_files
+	ARGS dds_topics_args
+)
+
 add_custom_command(OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/default_topics.c
 COMMAND ${PYTHON_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/../uxrce_dds_client/generate_dds_topics.py
 	--client-outdir ${CMAKE_CURRENT_BINARY_DIR}
-	--dds-topics-file ${CMAKE_CURRENT_SOURCE_DIR}/dds_topics.yaml
+	${dds_topics_args}
 	--template_file ${CMAKE_CURRENT_SOURCE_DIR}/default_topics.c.em
 DEPENDS
 	${CMAKE_CURRENT_SOURCE_DIR}/../uxrce_dds_client/generate_dds_topics.py
-	${CMAKE_CURRENT_SOURCE_DIR}/dds_topics.yaml
+	${dds_topics_files}
 	${CMAKE_CURRENT_SOURCE_DIR}/default_topics.c.em
 COMMENT "Generating Default config"
 )

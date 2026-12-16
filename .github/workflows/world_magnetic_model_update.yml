@@ -1,0 +1,91 @@
+name: World Magnetic Model Update
+
+# Regenerates the WMM lookup tables and their tests from the NOAA calculator
+# and opens a pull request with the result. Needs the NOAA_API_KEY secret
+# (https://www.ngdc.noaa.gov/geomag/CalcSurvey.shtml), specifically the key
+# of the magnetic field component grid calculator.
+on:
+  schedule:
+    # NOAA releases each five-year model in the December before its epoch,
+    # so a January run also picks up a new model.
+    - cron: '0 9 15 1 *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  update:
+    if: github.repository == 'PX4/PX4-Autopilot'
+    runs-on: ubuntu-24.04
+    env:
+      BRANCH: world-magnetic-model-update
+    steps:
+      # A pull request opened with GITHUB_TOKEN does not trigger CI, so push
+      # and open it as PX4BuildBot.
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 1
+          token: ${{ secrets.PX4BUILTBOT_PERSONAL_ACCESS_TOKEN }}
+
+      - name: Install numpy
+        run: pip install numpy --break-system-packages
+
+      - name: Regenerate tables and tests
+        working-directory: src/lib/world_magnetic_model
+        env:
+          NOAA_API_KEY: ${{ secrets.NOAA_API_KEY }}
+        run: |
+          python3 fetch_noaa_table.py > "$RUNNER_TEMP/geo_magnetic_tables.hpp"
+          python3 generate_gtest.py > "$RUNNER_TEMP/test_geo_lookup.cpp"
+          mv "$RUNNER_TEMP/geo_magnetic_tables.hpp" geo_magnetic_tables.hpp
+          mv "$RUNNER_TEMP/test_geo_lookup.cpp" test_geo_lookup.cpp
+
+      - name: Open pull request
+        env:
+          GH_TOKEN: ${{ secrets.PX4BUILTBOT_PERSONAL_ACCESS_TOKEN }}
+        run: |
+          if git diff --quiet; then
+            echo "Tables are up to date"
+            exit 0
+          fi
+
+          table=src/lib/world_magnetic_model/geo_magnetic_tables.hpp
+          model=$(sed -n 's|^// Model: \(.*\),$|\1|p' "$table" | head -n 1)
+          date=$(sed -n 's|^// Date: \([0-9]*\.[0-9][0-9]\).*|\1|p' "$table" | head -n 1)
+          title="chore(world_magnetic_model): update tables to $model at $date"
+
+          git config user.name "${{ secrets.PX4BUILDBOT_USER }}"
+          git config user.email "${{ secrets.PX4BUILDBOT_EMAIL }}"
+          git switch -c "$BRANCH"
+          git commit -a -m "$title"
+          git push --force origin "$BRANCH"
+
+          cat > "$RUNNER_TEMP/body.md" <<EOF
+          Tables and tests regenerated from the NOAA calculator ($model, evaluated at $date) by [.github/workflows/world_magnetic_model_update.yml](https://github.com/${{ github.repository }}/blob/main/.github/workflows/world_magnetic_model_update.yml).
+
+          Before merging, check that the change in declination is plausible for the time since the last update and that the black out zone comments are still on the high-latitude rows.
+          EOF
+
+          # gh pr edit fails on this repository (Projects classic), so the
+          # REST API updates an open pull request.
+          number=$(gh pr list --head "$BRANCH" --state open --json number --jq '.[].number')
+          if [ -z "$number" ]; then
+            gh pr create --base main --head "$BRANCH" --title "$title" --body-file "$RUNNER_TEMP/body.md" --reviewer bresch
+          else
+            gh api -X PATCH "repos/${{ github.repository }}/pulls/$number" -f title="$title" -F body=@"$RUNNER_TEMP/body.md"
+          fi
+
+      # GitHub only notifies the last editor of the workflow when a scheduled
+      # run fails.
+      - name: Open an issue on failure
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          title="World magnetic model update failed"
+          if [ -z "$(gh issue list --state open --search "in:title \"$title\"" --json number --jq '.[].number')" ]; then
+            gh issue create --title "$title" --body "The scheduled table update failed: $RUN_URL. Check the NOAA_API_KEY secret and whether the NOAA calculator reply format changed."
+          fi

@@ -216,7 +216,7 @@ private:
 
 		} else {
 			// reset the analysers every 60 seconds if nothing should be transmitted
-			if ((t - _last_reset_time) > 60_s) {
+			if (t > _last_reset_time + 60_s) {
 				reset_analysers(t);
 				PX4_DEBUG("Resetting HIGH_LATENCY2 analysers");
 			}
@@ -333,8 +333,8 @@ private:
 		geofence_result_s geofence;
 
 		if (_geofence_sub.update(&geofence)) {
-			if (geofence.geofence_max_dist_triggered || geofence.geofence_max_alt_triggered
-			    || geofence.geofence_custom_fence_triggered) {
+			if (geofence.geofence_emer_max_dist_triggered || geofence.geofence_emer_max_alt_triggered
+			    || geofence.geofence_emer_custom_fence_triggered) {
 				msg->failure_flags |= HL_FAILURE_FLAG_GEOFENCE;
 			}
 

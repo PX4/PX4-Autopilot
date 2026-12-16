@@ -90,6 +90,9 @@ public:
 
 	TakeoffState getTakeoffState() { return _takeoff_state; }
 
+	/** @return progress of the takeoff ramp, 0 before it starts and 1 once it's done */
+	float getRampProgress() const { return _takeoff_ramp_progress; }
+
 private:
 	TakeoffState _takeoff_state = TakeoffState::disarmed;
 
