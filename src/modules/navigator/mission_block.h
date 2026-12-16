@@ -237,9 +237,12 @@ protected:
 
 
 	/**
-	 * [m] Altitude of the vehicle above the altitude of a position item, in the item's frame
+	 * As get_absolute_altitude_for_item(), but a terrain-relative item is resolved with the terrain altitude where
+	 * the vehicle currently is
+	 *
+	 * @return [m AMSL] NAN if unknown, e.g. a terrain-relative item without a valid terrain estimate
 	 */
-	float altitudeAboveItem(const mission_item_s &mission_item) const;
+	float get_absolute_altitude_for_item_with_terrain(const mission_item_s &mission_item) const;
 
 	/**
 	 * Vehicle and terrain altitude to resolve setpoint altitudes with

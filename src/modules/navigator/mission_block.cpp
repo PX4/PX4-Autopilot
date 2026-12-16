@@ -179,9 +179,12 @@ MissionBlock::is_mission_item_reached_or_completed()
 		float dist_xy = -1.0f;
 		float dist_z = -1.0f;
 
-		// A terrain-relative item has no AMSL altitude: its vertical distance is replaced by the one to the ground below.
-		const float mission_item_altitude_amsl = mission_item_altitude_is_terrain(_mission_item) ?
-				_navigator->get_global_position()->alt : get_absolute_altitude_for_item(_mission_item);
+		float mission_item_altitude_amsl = get_absolute_altitude_for_item_with_terrain(_mission_item);
+
+		if (!PX4_ISFINITE(mission_item_altitude_amsl) && mission_item_altitude_is_terrain(_mission_item)) {
+			// without a valid terrain estimate, a terrain-relative item is reached horizontally only
+			mission_item_altitude_amsl = _navigator->get_global_position()->alt;
+		}
 
 		// consider mission_item.loiter_radius invalid if NAN or 0, use default value in this case.
 		const float mission_item_loiter_radius_abs = (PX4_ISFINITE(_mission_item.loiter_radius)
@@ -193,14 +196,6 @@ MissionBlock::is_mission_item_reached_or_completed()
 				_navigator->get_global_position()->lon,
 				_navigator->get_global_position()->alt,
 				&dist_xy, &dist_z);
-
-		if (dist >= 0.f && mission_item_altitude_is_terrain(_mission_item)) {
-			// The item altitude is a height above the terrain: compare it with the vehicle's height above the terrain.
-			// Without a valid terrain estimate, the item is reached horizontally only.
-			const float vehicle_above_terrain = altitudeReference().vehicleAboveTerrain();
-			dist_z = PX4_ISFINITE(vehicle_above_terrain) ? fabsf(vehicle_above_terrain - _mission_item.altitude) : 0.f;
-			dist = sqrtf(dist_xy * dist_xy + dist_z * dist_z);
-		}
 
 		if ((_mission_item.nav_cmd == NAV_CMD_TAKEOFF || _mission_item.nav_cmd == NAV_CMD_VTOL_TAKEOFF)
 		    && _navigator->get_vstatus()->vehicle_type == vehicle_status_s::VEHICLE_TYPE_ROTARY_WING) {
@@ -1126,7 +1121,8 @@ void MissionBlock::updateAltToAvoidTerrainCollisionAndRepublishTriplet(const mis
 	    && _navigator->get_local_position()->dist_bottom_valid
 	    && _navigator->get_local_position()->dist_bottom < _navigator->get_nav_min_gnd_dist_param()
 	    && _navigator->get_local_position()->vz > FLT_EPSILON
-	    && altitudeAboveItem(mission_item) > kAltitudeDifferenceForDescentCondition) {
+	    && _navigator->get_global_position()->alt - get_absolute_altitude_for_item_with_terrain(mission_item) >
+	    kAltitudeDifferenceForDescentCondition) {
 
 		_navigator->sendWarningDescentStoppedDueToTerrain();
 
@@ -1139,13 +1135,13 @@ void MissionBlock::updateAltToAvoidTerrainCollisionAndRepublishTriplet(const mis
 	}
 }
 
-float MissionBlock::altitudeAboveItem(const mission_item_s &mission_item) const
+float MissionBlock::get_absolute_altitude_for_item_with_terrain(const mission_item_s &mission_item) const
 {
 	if (mission_item_altitude_is_terrain(mission_item)) {
-		return altitudeReference().vehicleAboveTerrain() - mission_item.altitude;
+		return altitudeReference().altitudeAmsl(mission_item.altitude, position_setpoint_s::ALT_REF_TERRAIN);
 	}
 
-	return _navigator->get_global_position()->alt - get_absolute_altitude_for_item(mission_item);
+	return get_absolute_altitude_for_item(mission_item);
 }
 
 AltitudeReference MissionBlock::altitudeReference() const

@@ -1508,8 +1508,8 @@ int MissionBase::setMissionToClosestItem(double lat, double lon, float alt, floa
 						alt,
 						&dist_xy, &dist_z);
 
-				// the altitude of a terrain-relative item is only an estimate, compare horizontally
-				if (mission_item_altitude_is_terrain(mission)) {
+				// an item without AMSL altitude (terrain-relative) is compared horizontally
+				if (!PX4_ISFINITE(dist)) {
 					dist = dist_xy;
 				}
 
@@ -1696,10 +1696,8 @@ void MissionBase::checkClimbRequired(int32_t mission_item_index)
 		const bool is_fw_and_takeoff = mission.nav_cmd == NAV_CMD_TAKEOFF
 					       && _vehicle_status_sub.get().vehicle_type == vehicle_status_s::VEHICLE_TYPE_FIXED_WING;
 
-		// for FW when on a Takeoff item do not require climb before mission, as we need to keep course to takeoff item straight.
-		// A terrain-relative item needs no climb either: its altitude is only an estimate, and the position
-		// controller tracks the altitude above the terrain itself.
-		if (success && !is_fw_and_takeoff && !mission_item_altitude_is_terrain(mission)) {
+		// for FW when on a Takeoff item do not require climb before mission, as we need to keep course to takeoff item straight
+		if (success && !is_fw_and_takeoff) {
 			const float altitude_amsl_next_position_item = MissionBlock::get_absolute_altitude_for_item(mission);
 			const float error_below_setpoint = altitude_amsl_next_position_item -
 							   _navigator->get_global_position()->alt;
