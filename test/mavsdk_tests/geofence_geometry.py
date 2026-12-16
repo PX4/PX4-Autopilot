@@ -9,7 +9,8 @@ MAV_CMD_NAV_FENCE_POLYGON_VERTEX_INCLUSION = 5001
 MAV_CMD_NAV_FENCE_POLYGON_VERTEX_EXCLUSION = 5002
 MAV_CMD_NAV_FENCE_CIRCLE_INCLUSION = 5003
 MAV_CMD_NAV_FENCE_CIRCLE_EXCLUSION = 5004
-# Sets the breach action of the next area. Proposed in mavlink/mavlink#2698, not yet in MAVLink.
+# Sets the breach action of the next area. WIP in MAVLink (development.xml), so only
+# mavlink-dev builds accept it.
 MAV_CMD_NAV_SET_FENCE_ACTION = 5006
 # The two actions configured on the vehicle, the only ones PX4 supports: GF_ACTION for the emergency
 # and GF_CONT_ACTION for the contingency geofence.

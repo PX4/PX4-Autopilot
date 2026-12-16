@@ -116,7 +116,7 @@ def test_contingency_geofence_return_lands_at_home(
         "Came within {:.1f} m of the fence with a margin of 150 m".format(closest_m)
 
 
-@pytest.mark.multicopter
+@pytest.mark.fence_action
 def test_pilot_is_held_at_contingency_geofence_area_and_lands_at_emergency_geofence(
         tester_geofence: AutopilotTesterGeofence) -> None:
     """A pilot flies out of a contingency geofence area, 30 m inside the emergency geofence. The

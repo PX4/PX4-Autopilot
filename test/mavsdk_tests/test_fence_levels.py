@@ -17,7 +17,7 @@ from geofence_geometry import (
 MAV_CMD_NAV_FENCE_RETURN_POINT = 5000
 MAV_FRAME_GLOBAL = 0
 
-# Fence items stored by a default build (CONFIG_NUM_FENCE_ITEMS_SUPPORTED).
+# Fence items stored by a SITL build (CONFIG_NUM_FENCE_ITEMS_SUPPORTED).
 STORED_ITEMS = 64
 
 # MAVSDK reports MAV_MISSION_INVALID and MAV_MISSION_INVALID_PARAM1 to 7 as the same result.
@@ -42,7 +42,7 @@ def action_item(action: float) -> FenceItem:
     return FenceItem(MAV_CMD_NAV_SET_FENCE_ACTION, action, frame=MAV_FRAME_MISSION)
 
 
-@pytest.mark.multicopter
+@pytest.mark.fence_action
 def test_fence_levels_upload_and_download(tester_geofence: AutopilotTesterGeofence) -> None:
     """Action items are stored and returned with the areas. Other actions, fallback actions, an
     action item that is not directly followed by its area and a plan that does not fit the storage
