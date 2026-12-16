@@ -96,8 +96,9 @@ public:
 
 	/**
 	 * read new sensor data
+	 * @param armed	an IMU that first publishes while armed joins the vote once disarmed, unless none is selected yet
 	 */
-	void sensorsPoll(sensor_combined_s &raw);
+	void sensorsPoll(sensor_combined_s &raw, bool armed = false);
 
 	/**
 	 * set the relative timestamps of each sensor timestamp, based on the last sensorsPoll,
@@ -151,7 +152,7 @@ private:
 	 * @param raw	Combined sensor data structure into which
 	 *		data should be returned.
 	 */
-	void imuPoll(sensor_combined_s &raw);
+	void imuPoll(sensor_combined_s &raw, bool armed);
 
 	/**
 	 * Check & handle failover of a sensor

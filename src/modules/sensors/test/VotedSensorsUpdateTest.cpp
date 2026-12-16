@@ -214,14 +214,14 @@ public:
 
 	// run the voter at the rate the sensors module polls it, feeding it the given samples
 	template<typename Feed>
-	static sensor_combined_s pollFor(VotedSensorsUpdate &voter, hrt_abstime duration, Feed feed)
+	static sensor_combined_s pollFor(VotedSensorsUpdate &voter, hrt_abstime duration, Feed feed, bool armed = false)
 	{
 		const hrt_abstime start = hrt_absolute_time();
 		sensor_combined_s raw{};
 
 		do {
 			feed();
-			voter.sensorsPoll(raw);
+			voter.sensorsPoll(raw, armed);
 			px4_usleep(10_ms);
 		} while (hrt_absolute_time() < start + duration);
 
@@ -713,7 +713,7 @@ TEST_F(VotedSensorsUpdateTest, DisablingAnImuWhileArmedHandsOverWithoutAFailover
 	setPriority(0, 0, 0);
 	voter.parametersUpdate(true);
 
-	pollFor(voter, 600_ms, [&]() { publishImu(1, 9.8f); });
+	pollFor(voter, 600_ms, [&]() { publishImu(1, 9.8f); }, true);
 
 	ASSERT_TRUE(readSelection(selection));
 	EXPECT_EQ(selection.accel_device_id, kAccelIds[1]);
@@ -753,7 +753,7 @@ TEST_F(VotedSensorsUpdateTest, APriorityChangeWhileArmedWaitsForDisarm)
 	// IMU 1 is put above IMU 0 in flight, which is not the moment to change the selection
 	setPriority(1, 90, 90);
 	voter.parametersUpdate(true);
-	pollFor(voter, 300_ms, feed);
+	pollFor(voter, 300_ms, feed, true);
 
 	ASSERT_TRUE(readSelection(selection));
 	EXPECT_EQ(selection.accel_device_id, kAccelIds[0]) << "a priority change in flight waits for disarm";
@@ -790,7 +790,7 @@ TEST_F(VotedSensorsUpdateTest, ReEnablingAnImuWhileArmedWaitsForDisarm)
 
 	setPriority(0, 0, 0);
 	voter.parametersUpdate(true);
-	pollFor(voter, 300_ms, [&]() { publishImu(1, 9.8f); });
+	pollFor(voter, 300_ms, [&]() { publishImu(1, 9.8f); }, true);
 
 	sensor_selection_s selection{};
 	ASSERT_TRUE(readSelection(selection));
@@ -799,7 +799,7 @@ TEST_F(VotedSensorsUpdateTest, ReEnablingAnImuWhileArmedWaitsForDisarm)
 	// enabled again in flight. VehicleIMU resumes publishing it, but a sensor joins the vote on the ground.
 	setPriority(0, 75, 75);
 	voter.parametersUpdate(true);
-	pollFor(voter, 300_ms, feed);
+	pollFor(voter, 300_ms, feed, true);
 
 	ASSERT_TRUE(readSelection(selection));
 	EXPECT_EQ(selection.accel_device_id, kAccelIds[1]) << "an IMU enabled in flight stays out until disarm";
@@ -820,6 +820,117 @@ TEST_F(VotedSensorsUpdateTest, ReEnablingAnImuWhileArmedWaitsForDisarm)
 
 	ASSERT_TRUE(readStatus(status));
 	EXPECT_EQ(status.accel_device_ids[0], kAccelIds[0]);
+}
+
+TEST_F(VotedSensorsUpdateTest, AnImuDisabledAtBootAndEnabledInFlightWaitsForDisarm)
+{
+	setPriority(0, 75, 75);
+
+	ImuSubscriptionOwner owner;
+	resetToUnpublished(owner, 1);
+
+	VotedSensorsUpdate voter(false, owner.subs);
+	start(voter, [&]() { publishImu(0, 9.8f); });
+
+	sensor_selection_s selection{};
+	ASSERT_TRUE(readSelection(selection));
+	ASSERT_EQ(selection.accel_device_id, kAccelIds[0]);
+
+	// enabled in flight above IMU 0. It has never published, so the voter has not seen it disabled
+	// and its first sample arrives while armed.
+	setPriority(1, 90, 90);
+	voter.parametersUpdate(true);
+
+	auto feed = [&]() {
+		publishImu(0, 9.8f);
+		publishImu(1, 9.8f);
+	};
+
+	pollFor(voter, 300_ms, feed, true);
+
+	ASSERT_TRUE(readSelection(selection));
+	EXPECT_EQ(selection.accel_device_id, kAccelIds[0]) << "an IMU enabled in flight stays out until disarm";
+	EXPECT_EQ(selection.gyro_device_id, kGyroIds[0]);
+
+	sensors_status_imu_s status{};
+	ASSERT_TRUE(readStatus(status));
+	EXPECT_EQ(status.accel_device_ids[1], 0u);
+
+	// disarmed, the parameter change deferred in flight is read and it comes in at its priority
+	voter.parametersUpdate();
+	pollFor(voter, 300_ms, feed);
+
+	ASSERT_TRUE(readSelection(selection));
+	EXPECT_EQ(selection.accel_device_id, kAccelIds[1]);
+	EXPECT_EQ(selection.gyro_device_id, kGyroIds[1]);
+	EXPECT_EQ(Peer::accelPriority(voter, 1), 90);
+	EXPECT_EQ(Peer::gyroPriority(voter, 1), 90);
+	EXPECT_EQ(Peer::accelFailoverCount(voter), 0u);
+	EXPECT_EQ(Peer::gyroFailoverCount(voter), 0u);
+	EXPECT_EQ(drainLogs(), "");
+}
+
+TEST_F(VotedSensorsUpdateTest, AnImuThatFirstPublishesInFlightJoinsAtItsPriorityOnceDisarmed)
+{
+	setPriority(0, 75, 75);
+
+	ImuSubscriptionOwner owner;
+	resetToUnpublished(owner, 1);
+
+	VotedSensorsUpdate voter(false, owner.subs);
+	start(voter, [&]() { publishImu(0, 9.8f); });
+
+	// enabled on the ground, but VehicleIMU looks at a disabled IMU's calibration only once a second,
+	// so the vehicle can arm before the IMU publishes
+	setPriority(1, 90, 90);
+	voter.parametersUpdate();
+	pollFor(voter, 100_ms, [&]() { publishImu(0, 9.8f); });
+
+	auto feed = [&]() {
+		publishImu(0, 9.8f);
+		publishImu(1, 9.8f);
+	};
+
+	pollFor(voter, 300_ms, feed, true);
+
+	sensor_selection_s selection{};
+	ASSERT_TRUE(readSelection(selection));
+	EXPECT_EQ(selection.accel_device_id, kAccelIds[0]) << "an IMU that first publishes in flight stays out until disarm";
+	EXPECT_EQ(selection.gyro_device_id, kGyroIds[0]);
+
+	sensors_status_imu_s status{};
+	ASSERT_TRUE(readStatus(status));
+	EXPECT_EQ(status.accel_device_ids[1], 0u);
+
+	// disarmed with no parameter change to read, so its priority comes from its next sample
+	pollFor(voter, 300_ms, feed);
+
+	ASSERT_TRUE(readSelection(selection));
+	EXPECT_EQ(selection.accel_device_id, kAccelIds[1]);
+	EXPECT_EQ(selection.gyro_device_id, kGyroIds[1]);
+	EXPECT_EQ(Peer::accelPriority(voter, 1), 90);
+	EXPECT_EQ(Peer::gyroPriority(voter, 1), 90);
+	EXPECT_EQ(Peer::accelFailoverCount(voter), 0u);
+	EXPECT_EQ(Peer::gyroFailoverCount(voter), 0u);
+	EXPECT_EQ(drainLogs(), "");
+}
+
+TEST_F(VotedSensorsUpdateTest, AnImuJoinsInFlightWhileNoneIsSelected)
+{
+	setPriority(0, 75, 75);
+
+	ImuSubscriptionOwner owner;
+	VotedSensorsUpdate voter(false, owner.subs);
+	Peer::setTimeout(voter, kVoterTimeoutUs);
+
+	// the sensors module started while armed, so there is no selection yet to hold an IMU back for
+	pollFor(voter, 300_ms, [&]() { publishImu(0, 9.8f); }, true);
+
+	sensors_status_imu_s status{};
+	ASSERT_TRUE(readStatus(status));
+	EXPECT_EQ(status.accel_device_id_primary, kAccelIds[0]);
+	EXPECT_EQ(status.gyro_device_id_primary, kGyroIds[0]);
+	EXPECT_EQ(Peer::accelPriority(voter, 0), 75);
 }
 
 TEST_F(VotedSensorsUpdateTest, ImuMode2KeepsTheSelectedImuForTheEstimator)

@@ -162,7 +162,7 @@ void VotedSensorsUpdate::disableImu(uint8_t index)
 	_gyro_diff[index].zero();
 }
 
-void VotedSensorsUpdate::imuPoll(struct sensor_combined_s &raw)
+void VotedSensorsUpdate::imuPoll(struct sensor_combined_s &raw, bool armed)
 {
 	const hrt_abstime time_now_us = hrt_absolute_time();
 
@@ -181,9 +181,16 @@ void VotedSensorsUpdate::imuPoll(struct sensor_combined_s &raw)
 
 			// The priorities are found by the device ids in an IMU's samples, and at boot parametersUpdate()
 			// usually runs before VehicleIMU has published any, so they are read with the first sample of each
-			// device. That is a first read rather than a change, so it isn't held back while armed.
+			// device. An IMU that first publishes in flight, such as one disabled at boot and enabled then,
+			// joins the vote once disarmed, the same as one re-enabled in flight. Before any IMU is selected
+			// there is no selection to protect, so it joins at once.
 			if ((imu_report.accel_device_id != _accel_device_id[uorb_index])
 			    || (imu_report.gyro_device_id != _gyro_device_id[uorb_index])) {
+
+				if (armed && (_selection.accel_device_id != 0) && (_selection.gyro_device_id != 0)) {
+					continue;
+				}
+
 				updateImuPriorities(uorb_index, imu_report.accel_device_id, imu_report.gyro_device_id, false);
 			}
 
@@ -443,9 +450,9 @@ void VotedSensorsUpdate::printStatus()
 	_accel.voter.print();
 }
 
-void VotedSensorsUpdate::sensorsPoll(sensor_combined_s &raw)
+void VotedSensorsUpdate::sensorsPoll(sensor_combined_s &raw, bool armed)
 {
-	imuPoll(raw);
+	imuPoll(raw, armed);
 
 	calcAccelInconsistency();
 	calcGyroInconsistency();
