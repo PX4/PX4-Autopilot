@@ -689,6 +689,7 @@ This section lists the available emergency switches.
 A kill switch immediately stops all motor outputs — if flying, the vehicle will start to fall!
 
 The motors will restart if the switch is reverted within 5 seconds, after which the vehicle will automatically disarm, and you will need to arm it again in order to start the motors.
+While the kill switch is engaged, the vehicle can also be disarmed immediately by any disarm method, even if it is not detected as landed.
 
 ::: info
 There is also a [Kill Gesture](#kill-gesture), which cannot be reverted.
@@ -712,6 +713,7 @@ This includes:
 
 For modes that do not support disarming in flight, the switch is ignored during flight, but may be used after landing is detected.
 This includes _Position mode_ and autonomous modes (e.g. _Mission_, _Land_ etc.).
+The exception is a vehicle that has been killed or [terminated](../advanced_config/flight_termination.md), which can be disarmed at any time and in any mode.
 
 ::: info
 [Auto disarm timeouts](#auto-disarming-timeouts) (e.g. via [COM_DISARM_LAND](#COM_DISARM_LAND)) are independent of the arm/disarm switch - ie even if the switch is armed the timeouts will still work.
