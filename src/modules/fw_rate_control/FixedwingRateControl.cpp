@@ -240,7 +240,7 @@ void FixedwingRateControl::Run()
 
 		float dt = 0.f;
 
-		static constexpr float DT_MIN = 0.002f;
+		static constexpr float DT_MIN = 0.000125f;
 		static constexpr float DT_MAX = 0.04f;
 
 		vehicle_angular_velocity_s vehicle_angular_velocity{};
