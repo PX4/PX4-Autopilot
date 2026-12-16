@@ -204,7 +204,7 @@ protected:
 		land_item.lat = kLandLat;
 		land_item.lon = kBaseLon;
 		land_item.altitude = land_alt;
-		land_item.altitude_is_relative = false;
+		land_item.frame = navigator_mission_item_s::FRAME_GLOBAL;
 		land_item.land_precision = land_precision;
 		land_item.autocontinue = true;
 		return land_item;
