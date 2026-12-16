@@ -282,6 +282,15 @@ For Gazebo-specific environment variables (such as `PX4_GZ_WORLD`, `PX4_GZ_STAND
   This sets the `-n` flag on all `mavlink start` commands in [/ROMFS/px4fmu_common/init.d-posix/px4-rc.mavlink](https://github.com/PX4/PX4-Autopilot/blob/main/ROMFS/px4fmu_common/init.d-posix/px4-rc.mavlink), binding MAVLink to the specified interface.
   When `PX4_NET_INTERFACE` is not set, MAVLink binds to all interfaces (default behaviour).
 
+- `PX4_SIM_AUDIO`:
+  Set to `1` to play the tone alarm on the host's audio output, including tunes sent with the MAVLink [PLAY_TUNE_V2](https://mavlink.io/en/messages/common.html#PLAY_TUNE_V2) message.
+  On Linux this needs PulseAudio or PipeWire (`libpulse-simple`), on macOS it uses AudioToolbox.
+  It is off by default, and tunes are only played at the right speed when the simulation runs in realtime.
+
+  ```sh
+  PX4_SIM_AUDIO=1 make px4_sitl gz_x500
+  ```
+
 ## HITL Simulation Environment
 
 With Hardware-in-the-Loop (HITL) simulation the normal PX4 firmware is run on real hardware.
