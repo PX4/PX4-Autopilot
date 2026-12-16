@@ -85,7 +85,14 @@ void TunePublisher::publish_next_tune(const hrt_abstime now)
 		tune_control.timestamp = hrt_absolute_time();
 		_tune_control_pub.publish(tune_control);
 
-		_next_publish_time = now + duration + silence;
+		// Schedule from when this note was due rather than from now, so that the
+		// latency of the receiver loop does not add up over the tune.
+		_next_publish_time += duration + silence;
+
+		// After a stall, carry on from now instead of rushing out the missed notes.
+		if (now > _next_publish_time + MAX_LAG_US) {
+			_next_publish_time = now;
+		}
 
 	} else {
 		// We're done, let's reset.
