@@ -130,8 +130,12 @@ protected:
 	void holdForRoute();
 
 	bool waitingForRoute() const { return _work_item_type == WorkItemType::WORK_ITEM_TYPE_WAIT_FOR_ROUTE; }
+
+	/** Holding for a join or flying to its branch-in point. */
+	bool joiningRoute() const { return waitingForRoute() || _route_join_position.valid(); }
 #else
 	static constexpr bool waitingForRoute() { return false; }
+	static constexpr bool joiningRoute() { return false; }
 #endif // CONFIG_NAVIGATOR_FULL_MISSION_CACHE_SIZE
 
 	/** Read the subscriptions and the mission topic, and run a pending feasibility check. */

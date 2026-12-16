@@ -700,6 +700,8 @@ TEST_F(MissionRouteJoinTest, BlockedJoinHoldsUntilTheVehicleHasAClearPath)
 	EXPECT_EQ(mission.workItemTypeForTest(), MissionTestPeer::WorkItemType::WORK_ITEM_TYPE_JOIN_ROUTE);
 	const auto expected = position(20.f, 200.f);
 	EXPECT_LT(get_distance_to_next_waypoint(triplet.current.lat, triplet.current.lon, expected.lat, expected.lon), 1.f);
+	// The vehicle is still flying to the branch-in point, so Return can still take over.
+	EXPECT_FALSE(mission.isLanding());
 	reachWorkItem(mission);
 	EXPECT_TRUE(mission.isLanding());
 }

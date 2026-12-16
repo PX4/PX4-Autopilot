@@ -373,8 +373,9 @@ MissionBase::on_active()
 bool
 MissionBase::isLanding()
 {
-	// Holding for a join is not landing, also when the current item is in the landing sequence.
-	if (!waitingForRoute() && hasMissionLandStart() && (_mission.current_seq > _mission.land_start_index)
+	// Holding for a join or flying to its branch-in point is not landing, even if the current item is in the landing
+	// sequence, so Return can still take over.
+	if (!joiningRoute() && hasMissionLandStart() && (_mission.current_seq > _mission.land_start_index)
 	    && (_mission.current_seq <= _mission.land_index)) {
 		static constexpr size_t max_num_next_items{1u};
 		int32_t next_mission_items_index[max_num_next_items];
