@@ -36535,7 +36535,7 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 
 ## GPS
 
-<div class="param-group" style="--param-count: 23">
+<div class="param-group" style="--param-count: 24">
 
 <div class="param">
 
@@ -36804,9 +36804,12 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 
 <div class="param">
 
-### GPS_SAT_INFO (`INT32`) {#GPS_SAT_INFO}
+### GPS_PUB_TUN (`INT32`) {#GPS_PUB_TUN}
 
-Enable sat info (if available).
+Send the receiver output over the DroneCAN tunnel.
+
+Everything the receiver outputs, whatever its protocol, goes to the flight controller's log (UAVCAN_SUB_TUN), at the lowest CAN priority and as fast as the bus allows.
+
 
 **Values:**
 
@@ -36816,6 +36819,27 @@ Enable sat info (if available).
 Reboot | minValue | maxValue | increment | default | unit | Read-Only
 --- | --- | --- | --- | --- | --- | ---
 &check; |  |  |  | Disabled (0) |  | &nbsp;
+
+</div>
+
+<div class="param">
+
+### GPS_SAT_INFO (`INT32`) {#GPS_SAT_INFO}
+
+Satellite info (if available).
+
+Per signal is only output for logging the raw receiver data, e.g. with GPS_DUMP_COMM or the DroneCAN tunnel.
+
+
+**Bitmask:**
+
+- `0`: Per satellite
+- `1`: Per signal (u-blox NAV-SIG)
+
+
+Reboot | minValue | maxValue | increment | default | unit | Read-Only
+--- | --- | --- | --- | --- | --- | ---
+&check; | 0 | 3 |  | 0 |  | &nbsp;
 
 </div>
 
@@ -68773,7 +68797,7 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 
 ## UAVCAN
 
-<div class="param-group" style="--param-count: 53">
+<div class="param-group" style="--param-count: 54">
 
 <div class="param">
 
@@ -69795,6 +69819,27 @@ subscription range finder.
 
 Enable UAVCAN range finder subscription.
 uavcan::equipment::range_sensor::Measurement
+
+
+**Values:**
+
+- `0`: Disabled
+- `1`: Enabled
+
+Reboot | minValue | maxValue | increment | default | unit | Read-Only
+--- | --- | --- | --- | --- | --- | ---
+&check; |  |  |  | Disabled (0) |  | &nbsp;
+
+</div>
+
+<div class="param">
+
+### UAVCAN_SUB_TUN (`INT32`) {#UAVCAN_SUB_TUN}
+
+subscription tunnel.
+
+Enable UAVCAN tunnel subscription and log the received data as dronecan_tunnel_rx.
+uavcan::tunnel::Broadcast
 
 
 **Values:**

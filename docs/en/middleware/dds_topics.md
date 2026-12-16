@@ -140,6 +140,7 @@ They are not build into the module, and hence are neither published or subscribe
 - [DifferentialPressure](../msg_docs/DifferentialPressure.md)
 - [DistanceSensorModeChangeRequest](../msg_docs/DistanceSensorModeChangeRequest.md)
 - [DronecanNodeStatus](../msg_docs/DronecanNodeStatus.md)
+- [DronecanTunnel](../msg_docs/DronecanTunnel.md)
 - [Ekf2Timestamps](../msg_docs/Ekf2Timestamps.md)
 - [EscEepromRead](../msg_docs/EscEepromRead.md)
 - [EscEepromWrite](../msg_docs/EscEepromWrite.md)

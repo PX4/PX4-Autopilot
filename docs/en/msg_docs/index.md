@@ -119,6 +119,7 @@ Graphs showing how these are used [can be found here](../middleware/uorb_graph.m
 - [DistanceSensor](DistanceSensor.md) — DISTANCE_SENSOR message data.
 - [DistanceSensorModeChangeRequest](DistanceSensorModeChangeRequest.md)
 - [DronecanNodeStatus](DronecanNodeStatus.md)
+- [DronecanTunnel](DronecanTunnel.md) — Opaque byte stream carried over the DroneCAN tunnel (uavcan.tunnel.Broadcast).
 - [Ekf2Timestamps](Ekf2Timestamps.md) — this message contains the (relative) timestamps of the sensor inputs used by EKF2. It can be used for reproducible replay.
 - [EscEepromRead](EscEepromRead.md)
 - [EscEepromWrite](EscEepromWrite.md)

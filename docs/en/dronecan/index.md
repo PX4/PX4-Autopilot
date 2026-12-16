@@ -237,12 +237,12 @@ A node running older firmware subtracts its own `GPS_YAW_OFFSET`; leave that at 
 A GPS node can forward everything its receiver outputs to the flight controller log, over the DroneCAN tunnel ([tunnel.Broadcast](https://dronecan.github.io/Specification/7._List_of_standard_data_types/#broadcast)), while it keeps publishing the position as usual.
 With a u-blox receiver this logs the RF spectrum (UBX-MON-SPAN), the interference monitor (UBX-MON-RF) and the C/N0 of every satellite and signal (UBX-NAV-SAT, UBX-NAV-SIG).
 
-| Device | Parameter | Value |
-| --- | --- | --- |
-| GPS node | [GPS_PUB_TUN](../advanced_config/parameter_reference.md#GPS_PUB_TUN) | `1` |
-| GPS node | [GPS_SAT_INFO](../advanced_config/parameter_reference.md#GPS_SAT_INFO) | `3` (per satellite and per signal) |
-| GPS node | [GPS_UBX_SPECTRUM](../advanced_config/parameter_reference.md#GPS_UBX_SPECTRUM) | `1` (u-blox MON-SPAN) |
-| Flight controller | [UAVCAN_SUB_TUN](../advanced_config/parameter_reference.md#UAVCAN_SUB_TUN) | `1` |
+| Device            | Parameter                                                                      | Value                              |
+| ----------------- | ------------------------------------------------------------------------------ | ---------------------------------- |
+| GPS node          | [GPS_PUB_TUN](../advanced_config/parameter_reference.md#GPS_PUB_TUN)           | `1`                                |
+| GPS node          | [GPS_SAT_INFO](../advanced_config/parameter_reference.md#GPS_SAT_INFO)         | `3` (per satellite and per signal) |
+| GPS node          | [GPS_UBX_SPECTRUM](../advanced_config/parameter_reference.md#GPS_UBX_SPECTRUM) | `1` (u-blox MON-SPAN)              |
+| Flight controller | [UAVCAN_SUB_TUN](../advanced_config/parameter_reference.md#UAVCAN_SUB_TUN)     | `1`                                |
 
 `GPS_PUB_TUN` exists only in node firmware built with `CONFIG_UAVCANNODE_TUNNEL` (ARK X20 and ARK GPS), and `GPS_UBX_SPECTRUM` also needs `CONFIG_GPS_UBX_SPAN`.
 `UAVCAN_SUB_TUN` exists only in flight controller firmware built with `CONFIG_UAVCAN_TUNNEL` (ARK flight controllers).
