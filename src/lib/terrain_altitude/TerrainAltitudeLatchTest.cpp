@@ -79,28 +79,28 @@ static position_setpoint_triplet_s terrainTriplet()
 TEST(TerrainAltitudeLatchTest, NeverValid)
 {
 	TerrainAltitudeLatch latch;
-	EXPECT_FALSE(PX4_ISFINITE(latch.get()));
-	EXPECT_FALSE(latch.isValid());
+	EXPECT_FALSE(PX4_ISFINITE(latch.terrainAltitude()));
+	EXPECT_FALSE(latch.isTerrainAltitudeValid());
 
 	latch.update(localPosition(false, 20.f));
-	EXPECT_FALSE(PX4_ISFINITE(latch.get()));
+	EXPECT_FALSE(PX4_ISFINITE(latch.terrainAltitude()));
 }
 
 TEST(TerrainAltitudeLatchTest, ValidThenLost)
 {
 	TerrainAltitudeLatch latch;
 	latch.update(localPosition(true, 20.f));
-	EXPECT_TRUE(latch.isValid());
-	EXPECT_FLOAT_EQ(latch.get(), 430.f);
+	EXPECT_TRUE(latch.isTerrainAltitudeValid());
+	EXPECT_FLOAT_EQ(latch.terrainAltitude(), 430.f);
 
 	// the estimate is lost: the last valid terrain altitude is not kept
 	latch.update(localPosition(false, 35.f));
-	EXPECT_FALSE(latch.isValid());
-	EXPECT_FALSE(PX4_ISFINITE(latch.get()));
+	EXPECT_FALSE(latch.isTerrainAltitudeValid());
+	EXPECT_FALSE(PX4_ISFINITE(latch.terrainAltitude()));
 
 	// and known again once valid
 	latch.update(localPosition(true, 35.f));
-	EXPECT_FLOAT_EQ(latch.get(), 415.f);
+	EXPECT_FLOAT_EQ(latch.terrainAltitude(), 415.f);
 }
 
 TEST(TerrainAltitudeLatchTest, NoGlobalReference)
@@ -109,8 +109,8 @@ TEST(TerrainAltitudeLatchTest, NoGlobalReference)
 	vehicle_local_position_s local_pos = localPosition(true, 20.f);
 	local_pos.z_global = false;
 	latch.update(local_pos);
-	EXPECT_FALSE(latch.isValid());
-	EXPECT_FALSE(PX4_ISFINITE(latch.get()));
+	EXPECT_FALSE(latch.isTerrainAltitudeValid());
+	EXPECT_FALSE(PX4_ISFINITE(latch.terrainAltitude()));
 }
 
 TEST(TerrainAltitudeLatchTest, ToAmsl)
@@ -132,7 +132,7 @@ TEST(TerrainAltitudeLatchTest, ToAmsl)
 	EXPECT_EQ(triplet.previous.alt_ref, position_setpoint_s::ALT_REF_AMSL);
 	EXPECT_EQ(triplet.current.alt_ref, position_setpoint_s::ALT_REF_AMSL);
 	EXPECT_EQ(triplet.next.alt_ref, position_setpoint_s::ALT_REF_AMSL);
-	EXPECT_FLOAT_EQ(latch.currentAltitudeAboveTerrain(), 30.f);
+	EXPECT_FLOAT_EQ(latch.currentSetpointHeight(), 30.f);
 	EXPECT_TRUE(latch.isFollowingTerrain());
 }
 
@@ -165,7 +165,7 @@ TEST(TerrainAltitudeLatchTest, InvalidSetpointNotConverted)
 	triplet = latch.toAmsl(triplet);
 	EXPECT_FLOAT_EQ(triplet.current.alt, 480.f);
 	EXPECT_EQ(triplet.current.alt_ref, position_setpoint_s::ALT_REF_UNSET);
-	EXPECT_FALSE(PX4_ISFINITE(latch.currentAltitudeAboveTerrain()));
+	EXPECT_FALSE(PX4_ISFINITE(latch.currentSetpointHeight()));
 	EXPECT_FALSE(latch.isFollowingTerrain());
 
 	// neither does an invalid terrain-relative setpoint
@@ -188,7 +188,7 @@ TEST(TerrainAltitudeLatchTest, NothingKeptFromPreviousTriplet)
 	amsl_triplet.current = amsl(500.f);
 	EXPECT_FLOAT_EQ(latch.toAmsl(amsl_triplet).current.alt, 500.f);
 	EXPECT_FALSE(latch.isFollowingTerrain());
-	EXPECT_FALSE(PX4_ISFINITE(latch.currentAltitudeAboveTerrain()));
+	EXPECT_FALSE(PX4_ISFINITE(latch.currentSetpointHeight()));
 }
 
 TEST(TerrainAltitudeLatchTest, HoldVehicleAltitudeWithoutTerrain)
@@ -203,6 +203,7 @@ TEST(TerrainAltitudeLatchTest, HoldVehicleAltitudeWithoutTerrain)
 	EXPECT_FLOAT_EQ(triplet.current.alt, 450.f);
 	EXPECT_FLOAT_EQ(triplet.next.alt, 450.f);
 	EXPECT_EQ(triplet.current.alt_ref, position_setpoint_s::ALT_REF_AMSL);
+	EXPECT_TRUE(latch.isHoldingAltitude());
 	EXPECT_FLOAT_EQ(latch.holdAltitude(), 450.f);
 	EXPECT_EQ(latch.takeReport(), Report::kHoldingAltitude);
 	EXPECT_EQ(latch.takeReport(), Report::kNone);
@@ -236,6 +237,7 @@ TEST(TerrainAltitudeLatchTest, HoldEndsWhenTerrainValid)
 	EXPECT_TRUE(latch.isFollowingTerrain());
 	EXPECT_FLOAT_EQ(triplet.current.alt, 440.f);
 	EXPECT_FLOAT_EQ(triplet.next.alt, 450.f);
+	EXPECT_FALSE(latch.isHoldingAltitude());
 	EXPECT_FALSE(PX4_ISFINITE(latch.holdAltitude()));
 	EXPECT_EQ(latch.takeReport(), Report::kTerrainRegained);
 

@@ -2317,8 +2317,9 @@ FixedWingModeManager::Run()
 
 		set_control_mode_current(now);
 
-		// The control methods below get an AMSL copy. _pos_sp_triplet stays as received.
-		const position_setpoint_triplet_s triplet = terrainRelativeSetpointsToAmsl();
+		// _pos_sp_triplet stays as received from navigator. The control methods below get a copy in which the
+		// terrain-relative setpoints are converted to AMSL.
+		const position_setpoint_triplet_s triplet_amsl = terrainRelativeSetpointsToAmsl();
 
 		update_in_air_states(now);
 
@@ -2366,8 +2367,8 @@ FixedWingModeManager::Run()
 					_ctrl_configuration_handler.setSinkRateTarget(_param_fw_t_sink_max.get());
 				}
 
-				control_auto(control_interval, curr_pos, ground_speed, triplet.previous, triplet.current,
-					     triplet.next);
+				control_auto(control_interval, curr_pos, ground_speed, triplet_amsl.previous, triplet_amsl.current,
+					     triplet_amsl.next);
 				break;
 			}
 
@@ -2382,28 +2383,28 @@ FixedWingModeManager::Run()
 			}
 
 		case FW_POSCTRL_MODE_AUTO_LANDING_STRAIGHT: {
-				control_auto_landing_straight(now, control_interval, ground_speed, triplet.previous,
-							      triplet.current);
+				control_auto_landing_straight(now, control_interval, ground_speed, triplet_amsl.previous,
+							      triplet_amsl.current);
 				break;
 			}
 
 		case FW_POSCTRL_MODE_AUTO_LANDING_CIRCULAR: {
-				control_auto_landing_circular(now, control_interval, ground_speed, triplet.current);
+				control_auto_landing_circular(now, control_interval, ground_speed, triplet_amsl.current);
 				break;
 			}
 
 		case FW_POSCTRL_MODE_AUTO_PATH: {
-				control_auto_path(control_interval, curr_pos, ground_speed, triplet.current);
+				control_auto_path(control_interval, curr_pos, ground_speed, triplet_amsl.current);
 				break;
 			}
 
 		case FW_POSCTRL_MODE_AUTO_TAKEOFF: {
-				control_auto_takeoff(now, control_interval, curr_pos, ground_speed, triplet.current);
+				control_auto_takeoff(now, control_interval, curr_pos, ground_speed, triplet_amsl.current);
 				break;
 			}
 
 		case FW_POSCTRL_MODE_AUTO_TAKEOFF_NO_NAV: {
-				control_auto_takeoff_no_nav(_local_pos.timestamp, control_interval, triplet.current.alt);
+				control_auto_takeoff_no_nav(_local_pos.timestamp, control_interval, triplet_amsl.current.alt);
 				break;
 			}
 
@@ -2422,7 +2423,7 @@ FixedWingModeManager::Run()
 			}
 
 		case FW_POSCTRL_MODE_TRANSITION_TO_HOVER_LINE_FOLLOW: {
-				control_backtransition_line_follow(ground_speed, triplet.current);
+				control_backtransition_line_follow(ground_speed, triplet_amsl.current);
 				break;
 			}
 
@@ -2695,7 +2696,7 @@ position_setpoint_triplet_s FixedWingModeManager::terrainRelativeSetpointsToAmsl
 {
 	// Terrain-relative setpoints follow the terrain below the vehicle: convert them to AMSL on every update with the
 	// latest terrain altitude.
-	const position_setpoint_triplet_s triplet = _terrain_altitude.toAmsl(_pos_sp_triplet);
+	const position_setpoint_triplet_s triplet_amsl = _terrain_altitude.toAmsl(_pos_sp_triplet);
 
 	switch (_terrain_altitude.takeReport()) {
 	case TerrainAltitudeLatch::Report::kHoldingAltitude:
@@ -2712,7 +2713,7 @@ position_setpoint_triplet_s FixedWingModeManager::terrainRelativeSetpointsToAmsl
 		break;
 	}
 
-	return triplet;
+	return triplet_amsl;
 }
 
 bool FixedWingModeManager::isPositionSetpointFinite(const position_setpoint_s &setpoint)
@@ -2725,13 +2726,17 @@ float FixedWingModeManager::firstOrderHoldAltitude(const position_setpoint_s &po
 	_foh_altitude_active = true;
 
 	if (_terrain_altitude.isFollowingTerrain()) {
-		// A terrain-relative setpoint is ramped in height above the terrain. Its AMSL altitude changes with the
-		// terrain below the vehicle and would restart the ramp on every update, its height above the terrain does not.
-		const float terrain_altitude = _terrain_altitude.get();
+		// Ramp the height above the terrain, then add the terrain altitude. The AMSL altitude of the setpoint changes
+		// with the terrain below the vehicle and would restart the ramp on every update, its height does not.
+		const float terrain_altitude = _terrain_altitude.terrainAltitude();
+		const float setpoint_height = _terrain_altitude.currentSetpointHeight();
+		const float vehicle_height = _current_altitude - terrain_altitude;
+		const bool terrain_relative = true;
 
-		return terrain_altitude + calculateFirstOrderHoldAltitude(pos_sp.lat, pos_sp.lon,
-				_terrain_altitude.currentAltitudeAboveTerrain(), _current_latitude, _current_longitude,
-				_current_altitude - terrain_altitude, acc_rad, _foh_altitude_state, true);
+		const float ramped_height = calculateFirstOrderHoldAltitude(pos_sp.lat, pos_sp.lon, setpoint_height,
+					    _current_latitude, _current_longitude, vehicle_height, acc_rad, _foh_altitude_state, terrain_relative);
+
+		return terrain_altitude + ramped_height;
 	}
 
 	return calculateFirstOrderHoldAltitude(pos_sp.lat, pos_sp.lon, pos_sp.alt, _current_latitude, _current_longitude,

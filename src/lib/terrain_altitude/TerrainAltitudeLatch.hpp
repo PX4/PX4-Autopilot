@@ -35,12 +35,16 @@
 /**
  * @file TerrainAltitudeLatch.hpp
  *
- * Terrain altitude below the vehicle, and the AMSL altitude of terrain-relative position setpoints
- * (alt_ref ALT_REF_TERRAIN) it gives.
+ * Turns terrain-relative position setpoints (alt_ref ALT_REF_TERRAIN) into AMSL setpoints.
  *
- * Without a valid terrain altitude, at the start of a terrain-relative leg or after a loss during it, the
- * terrain-relative setpoints hold the vehicle altitude from that moment until the terrain altitude is valid again.
- * A terrain altitude that is no longer valid is never used: the terrain below the vehicle is unknown then.
+ * A terrain-relative setpoint gives a height above the terrain below the vehicle:
+ * - With a valid terrain altitude, its AMSL altitude is the terrain altitude plus that height.
+ * - Without one, the altitude the vehicle had at that moment is held until the terrain altitude is valid again.
+ *   A terrain altitude from before the loss is never used: the terrain below the vehicle is unknown then.
+ *
+ * Usage, on every update:
+ *   update(local_position);
+ *   triplet_amsl = toAmsl(triplet);
  */
 
 #pragma once
@@ -63,77 +67,63 @@ public:
 	};
 
 	/**
-	 * Update with the latest local position and the terrain altitude, if its estimate is valid
+	 * Take the vehicle altitude and the terrain altitude below it from the latest local position
 	 */
 	void update(const vehicle_local_position_s &local_pos)
 	{
-		const bool altitude_valid = local_pos.z_global && PX4_ISFINITE(local_pos.ref_alt) && PX4_ISFINITE(local_pos.z);
+		const bool vehicle_altitude_valid = local_pos.z_global && PX4_ISFINITE(local_pos.ref_alt)
+						    && PX4_ISFINITE(local_pos.z);
+		const bool terrain_altitude_valid = vehicle_altitude_valid && local_pos.dist_bottom_valid
+						    && PX4_ISFINITE(local_pos.dist_bottom);
 
-		_vehicle_alt = altitude_valid ? local_pos.ref_alt - local_pos.z : NAN;
-		_valid = altitude_valid && local_pos.dist_bottom_valid && PX4_ISFINITE(local_pos.dist_bottom);
-
-		if (_valid) {
-			_terrain_alt = _vehicle_alt - local_pos.dist_bottom;
-			_hold_alt = NAN;
-
-		} else {
-			_terrain_alt = NAN;
-		}
+		_vehicle_altitude = vehicle_altitude_valid ? local_pos.ref_alt - local_pos.z : NAN;
+		_terrain_altitude = terrain_altitude_valid ? _vehicle_altitude - local_pos.dist_bottom : NAN;
 	}
 
 	/**
-	 * AMSL copy of a triplet: its terrain-relative setpoints get the terrain altitude plus their altitude above it,
-	 * or the held vehicle altitude without a valid terrain altitude. The triplet itself is not changed.
+	 * @return AMSL copy of the triplet. Setpoints that are not terrain-relative are copied as they are.
 	 *
-	 * Call it on every update, after update(): whether the current setpoint is terrain-relative decides when the vehicle
-	 * altitude starts being held.
+	 * Call it on every update, after update(): it also starts and ends the altitude hold.
 	 */
 	position_setpoint_triplet_s toAmsl(const position_setpoint_triplet_s &triplet)
 	{
-		_current_alt_above_terrain = altitudeAboveTerrain(triplet.current);
+		_current_setpoint_height = isTerrainRelative(triplet.current) ? triplet.current.alt : NAN;
+		updateAltitudeHold();
 
-		if (!PX4_ISFINITE(_current_alt_above_terrain)) {
-			_hold_alt = NAN;
-			_warning_reported = false;
-
-		} else if (_valid) {
-			if (_warning_reported) {
-				_warning_reported = false;
-				_report = Report::kTerrainRegained;
-			}
-
-		} else if (!PX4_ISFINITE(_hold_alt) && PX4_ISFINITE(_vehicle_alt)) {
-			_hold_alt = _vehicle_alt;
-			_warning_reported = true;
-			_report = Report::kHoldingAltitude;
-		}
-
-		position_setpoint_triplet_s converted = triplet;
-		convert(converted.previous);
-		convert(converted.current);
-		convert(converted.next);
-		return converted;
+		position_setpoint_triplet_s triplet_amsl = triplet;
+		toAmsl(triplet_amsl.previous);
+		toAmsl(triplet_amsl.current);
+		toAmsl(triplet_amsl.next);
+		return triplet_amsl;
 	}
 
 	/**
-	 * @return true if the current setpoint of the last toAmsl() is terrain-relative and the terrain altitude is valid
+	 * @return true if the current setpoint is terrain-relative and the terrain altitude is valid
 	 */
-	bool isFollowingTerrain() const { return PX4_ISFINITE(_current_alt_above_terrain) && _valid; }
+	bool isFollowingTerrain() const { return currentSetpointIsTerrainRelative() && isTerrainAltitudeValid(); }
 
 	/**
-	 * @return [m AMSL] Terrain altitude below the vehicle, NAN if its estimate is not valid
+	 * @return true if the current setpoint is terrain-relative, and the vehicle altitude is held for lack of a valid
+	 * terrain altitude
 	 */
-	float get() const { return _terrain_alt; }
+	bool isHoldingAltitude() const { return PX4_ISFINITE(_hold_altitude); }
 
 	/**
-	 * @return true if the last update had a valid terrain estimate
+	 * @return [m AMSL] Altitude that is held, NAN if not isHoldingAltitude()
 	 */
-	bool isValid() const { return _valid; }
+	float holdAltitude() const { return _hold_altitude; }
+
+	bool isTerrainAltitudeValid() const { return PX4_ISFINITE(_terrain_altitude); }
 
 	/**
-	 * @return [m] Altitude above the terrain of the current setpoint, NAN if it is not terrain-relative
+	 * @return [m AMSL] Altitude of the terrain below the vehicle, NAN if not isTerrainAltitudeValid()
 	 */
-	float currentAltitudeAboveTerrain() const { return _current_alt_above_terrain; }
+	float terrainAltitude() const { return _terrain_altitude; }
+
+	/**
+	 * @return [m] Height above the terrain that the current setpoint asks for, NAN if it is not terrain-relative
+	 */
+	float currentSetpointHeight() const { return _current_setpoint_height; }
 
 	/**
 	 * @return the last report, once: the next call returns kNone until there is a new one
@@ -145,44 +135,62 @@ public:
 		return report;
 	}
 
-	/**
-	 * @return [m AMSL] Vehicle altitude held by terrain-relative setpoints without terrain altitude, NAN if none
-	 */
-	float holdAltitude() const { return _hold_alt; }
-
 private:
-	static float altitudeAboveTerrain(const position_setpoint_s &setpoint)
+	static bool isTerrainRelative(const position_setpoint_s &setpoint)
 	{
-		return (setpoint.valid && setpoint_altitude_is_terrain(setpoint)) ? setpoint.alt : NAN;
+		return setpoint.valid && setpoint_altitude_is_terrain(setpoint);
+	}
+
+	bool currentSetpointIsTerrainRelative() const { return PX4_ISFINITE(_current_setpoint_height); }
+
+	/**
+	 * Hold the vehicle altitude while the current setpoint is terrain-relative and there is no valid terrain altitude
+	 */
+	void updateAltitudeHold()
+	{
+		const bool should_hold = currentSetpointIsTerrainRelative() && !isTerrainAltitudeValid();
+
+		if (should_hold && !isHoldingAltitude() && PX4_ISFINITE(_vehicle_altitude)) {
+			_hold_altitude = _vehicle_altitude;
+			_report = Report::kHoldingAltitude;
+
+		} else if (!should_hold && isHoldingAltitude()) {
+			_hold_altitude = NAN;
+
+			// nothing to report if the hold ends because the vehicle moved on to a setpoint that is not terrain-relative
+			if (isFollowingTerrain()) {
+				_report = Report::kTerrainRegained;
+			}
+		}
 	}
 
 	/**
-	 * [m AMSL] The terrain altitude plus the altitude above it, else the held altitude, else the vehicle altitude
+	 * Replace the height above the terrain of a terrain-relative setpoint with its AMSL altitude
 	 */
-	void convert(position_setpoint_s &setpoint) const
+	void toAmsl(position_setpoint_s &setpoint) const
 	{
-		const float alt_above_terrain = altitudeAboveTerrain(setpoint);
-
-		if (!PX4_ISFINITE(alt_above_terrain)) {
+		if (!isTerrainRelative(setpoint)) {
 			return;
 		}
 
-		if (PX4_ISFINITE(_terrain_alt)) {
-			set_setpoint_altitude_amsl(setpoint, _terrain_alt + alt_above_terrain);
+		const float height_above_terrain = setpoint.alt;
 
-		} else if (PX4_ISFINITE(_hold_alt)) {
-			set_setpoint_altitude_amsl(setpoint, _hold_alt);
+		if (isTerrainAltitudeValid()) {
+			set_setpoint_altitude_amsl(setpoint, _terrain_altitude + height_above_terrain);
+
+		} else if (isHoldingAltitude()) {
+			set_setpoint_altitude_amsl(setpoint, _hold_altitude);
 
 		} else {
-			set_setpoint_altitude_amsl(setpoint, _vehicle_alt);
+			// Not holding: the current setpoint is not terrain-relative, only the previous or the next one is.
+			// Or there is no vehicle altitude to hold, the setpoint then has no valid altitude (NAN).
+			set_setpoint_altitude_amsl(setpoint, _vehicle_altitude);
 		}
 	}
 
-	float _current_alt_above_terrain{NAN}; ///< [m] of the current setpoint of the last toAmsl(), NAN if not terrain-relative
-	float _terrain_alt{NAN};
-	float _vehicle_alt{NAN};
-	float _hold_alt{NAN};
-	bool _valid{false};
-	bool _warning_reported{false}; ///< kHoldingAltitude reported, kTerrainRegained not yet
+	float _vehicle_altitude{NAN};        ///< [m AMSL]
+	float _terrain_altitude{NAN};        ///< [m AMSL] terrain below the vehicle, NAN if its estimate is not valid
+	float _hold_altitude{NAN};           ///< [m AMSL] vehicle altitude when the hold started, NAN if not holding
+	float _current_setpoint_height{NAN}; ///< [m] above the terrain, NAN if the current setpoint is not terrain-relative
 	Report _report{Report::kNone};
 };
