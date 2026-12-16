@@ -1641,7 +1641,7 @@ Mavlink::update_rate_mult()
 	 * former and at 10 Hz for the latter instead of polling every stream on every loop. */
 	const hrt_abstime now = hrt_absolute_time();
 
-	if (_streams_changed || (now - _streams_rate_update >= 100_ms)) {
+	if (_streams_changed || (now >= _streams_rate_update + 100_ms)) {
 		_streams_const_rate = 0.f;
 		_streams_rate = 0.f;
 

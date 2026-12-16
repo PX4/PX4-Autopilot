@@ -80,7 +80,7 @@ void GainCompression3d::update(const Vector3f &input, const float dt)
 
 	const hrt_abstime now = hrt_absolute_time();
 
-	if ((now - _time_last_publication) > 100_ms) {
+	if (now > _time_last_publication + 100_ms) {
 		gain_compression_s msg;
 		msg.timestamp = now;
 		_gains.copyTo(msg.compression_gains);

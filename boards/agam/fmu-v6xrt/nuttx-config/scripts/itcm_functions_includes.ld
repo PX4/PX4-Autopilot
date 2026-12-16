@@ -661,7 +661,6 @@
 *(.text._ZN20ImuConsistencyChecks14checkAndReportERK7ContextR6Report)
 *(.text._ZN28MavlinkStreamGpsGlobalOrigin8get_sizeEv)
 *(.text._ZN6BMP3887MeasureEv)
-*(.text._ZN4EKF217PublishRngHgtBiasERKy)
 *(.text._ZN36MavlinkStreamPositionTargetGlobalInt8get_sizeEv)
 *(.text._ZN28MavlinkStreamEstimatorStatus8get_sizeEv)
 *(.text.up_clean_dcache)

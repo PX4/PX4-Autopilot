@@ -4,7 +4,7 @@ Check that tracked text files end in exactly one newline: a missing one breaks
 the POSIX definition of a line, more than one fails trailing whitespace checks.
 
 Usage:
-    check_newlines.py                 check all tracked text files outside docs/
+    check_newlines.py                 check all tracked text files outside docs/ and vendored code
     check_newlines.py FILE...         check only the given files
     check_newlines.py --fix [FILE...] add a missing or remove extra newlines
 
@@ -18,9 +18,13 @@ import subprocess
 import sys
 
 
+# Vendored code stays byte-identical to upstream; src/lib/cmsis_dsp/vendor.py verifies it.
+EXCLUDE = ['docs/*', 'src/lib/cmsis_dsp/CMSIS_6/*', 'src/lib/cmsis_dsp/CMSIS-DSP/*']
+
+
 def text_files():
-    """Tracked files git does not consider binary, excluding docs/, relative to the repository root."""
-    result = subprocess.run(['git', 'grep', '--cached', '-Il', '-z', '', '--', ':!docs/*'],
+    """Tracked files git does not consider binary, outside EXCLUDE, relative to the repository root."""
+    result = subprocess.run(['git', 'grep', '--cached', '-Il', '-z', '', '--', *[f':!{p}' for p in EXCLUDE]],
                             capture_output=True, check=False)
 
     if result.returncode not in (0, 1):  # 1: no match
@@ -84,7 +88,7 @@ def check(path, fix):
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('--fix', action='store_true', help='fix the files in place')
-    parser.add_argument('files', nargs='*', help='files to check (default: all tracked text files outside docs/)')
+    parser.add_argument('files', nargs='*', help='files to check (default: all tracked text files outside docs/ and vendored code)')
     args = parser.parse_args()
 
     if args.files:

@@ -216,12 +216,10 @@ bool TargetEstimator::measurement_can_be_fused(const Vector3f &current_measureme
 					 || !previous_measurement.isAllFinite();
 
 	// This is required as a throttle
-	const bool fusion_old_enough = hrt_absolute_time() - last_fusion_timestamp >
-				       min_delta_t * 1000;
+	const bool fusion_old_enough = hrt_absolute_time() > last_fusion_timestamp + static_cast<hrt_abstime>(min_delta_t * 1000);
 
 	// TODO: Remove this workaround
-	const bool fusion_too_old = hrt_absolute_time() - last_fusion_timestamp >
-				    2 * min_delta_t * 1000;
+	const bool fusion_too_old = hrt_absolute_time() > last_fusion_timestamp + static_cast<hrt_abstime>(2 * min_delta_t * 1000);
 
 	return current_measurement.isAllFinite() && fusion_old_enough && (sensor_data_changed || fusion_too_old);
 	// return measurement_valid;

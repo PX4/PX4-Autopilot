@@ -1,0 +1,64 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="820" height="414" viewBox="0 0 820 414" font-family="Roboto, Helvetica, Arial, sans-serif" role="img" aria-labelledby="title desc">
+<title id="title">Approach to the target altitude, seen from the side</title>
+<desc id="desc">The target T is the branch-in point, or the point above Home or a rally point. More than NAV_MC_ALT_RAD below it, the vehicle V climbs in place until it is within that distance, then climbs on the way. Within NAV_MC_ALT_RAD below it, V climbs on the way at once. From above, V descends on the way, and at the target altitude it flies level.</desc>
+<defs>
+<marker id="arrow-path" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="3.6" markerHeight="3.6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#1a73e8"/></marker>
+</defs>
+<rect x="0.5" y="0.5" width="819" height="413" rx="8" fill="#ffffff" stroke="#dadce0"/>
+<text x="20" y="34" font-size="16" fill="#202124" font-weight="bold" text-anchor="start">More than NAV_MC_ALT_RAD below</text>
+<text x="20" y="56" font-size="13" fill="#5f6368" font-weight="normal" text-anchor="start">Climbs in place first, then on the way</text>
+<rect x="40" y="100" width="332" height="28" fill="#f29900" fill-opacity="0.08"/>
+<line x1="40" y1="128" x2="372" y2="128" stroke="#f29900" stroke-width="1.8" stroke-linecap="butt" stroke-dasharray="6 5"/>
+<line x1="40" y1="100" x2="372" y2="100" stroke="#9aa0a6" stroke-width="1.5" stroke-linecap="round"/>
+<line x1="78" y1="148" x2="78" y2="128" stroke="#1a73e8" stroke-width="4.5" stroke-linecap="round"/>
+<line x1="78" y1="128" x2="360.6" y2="101.1" stroke="#1a73e8" stroke-width="4.5" stroke-linecap="round" marker-end="url(#arrow-path)"/>
+<circle cx="372" cy="100" r="6.5" fill="#1e8e3e" stroke="#ffffff" stroke-width="2"/>
+<text x="372" y="87" font-size="13" fill="#1e8e3e" font-weight="bold" text-anchor="middle">T</text>
+<circle cx="78" cy="158" r="8" fill="#d93025" stroke="#ffffff" stroke-width="2"/>
+<text x="65" y="163" font-size="13" fill="#d93025" font-weight="bold" text-anchor="end">V</text>
+<text x="430" y="34" font-size="16" fill="#202124" font-weight="bold" text-anchor="start">Within NAV_MC_ALT_RAD below</text>
+<text x="430" y="56" font-size="13" fill="#5f6368" font-weight="normal" text-anchor="start">Climbs on the way</text>
+<rect x="450" y="100" width="332" height="28" fill="#f29900" fill-opacity="0.08"/>
+<line x1="450" y1="128" x2="782" y2="128" stroke="#f29900" stroke-width="1.8" stroke-linecap="butt" stroke-dasharray="6 5"/>
+<line x1="450" y1="100" x2="782" y2="100" stroke="#9aa0a6" stroke-width="1.5" stroke-linecap="round"/>
+<line x1="498" y1="113.5" x2="770.5" y2="100.5" stroke="#1a73e8" stroke-width="4.5" stroke-linecap="round" marker-end="url(#arrow-path)"/>
+<circle cx="782" cy="100" r="6.5" fill="#1e8e3e" stroke="#ffffff" stroke-width="2"/>
+<text x="782" y="87" font-size="13" fill="#1e8e3e" font-weight="bold" text-anchor="middle">T</text>
+<circle cx="488" cy="114" r="8" fill="#d93025" stroke="#ffffff" stroke-width="2"/>
+<text x="475" y="119" font-size="13" fill="#d93025" font-weight="bold" text-anchor="end">V</text>
+<text x="20" y="220" font-size="16" fill="#202124" font-weight="bold" text-anchor="start">Above the target altitude</text>
+<text x="20" y="242" font-size="13" fill="#5f6368" font-weight="normal" text-anchor="start">Descends on the way</text>
+<rect x="40" y="310" width="332" height="28" fill="#f29900" fill-opacity="0.08"/>
+<line x1="40" y1="338" x2="372" y2="338" stroke="#f29900" stroke-width="1.8" stroke-linecap="butt" stroke-dasharray="6 5"/>
+<line x1="40" y1="310" x2="372" y2="310" stroke="#9aa0a6" stroke-width="1.5" stroke-linecap="round"/>
+<line x1="87.9" y1="277.1" x2="360.6" y2="308.7" stroke="#1a73e8" stroke-width="4.5" stroke-linecap="round" marker-end="url(#arrow-path)"/>
+<circle cx="372" cy="310" r="6.5" fill="#1e8e3e" stroke="#ffffff" stroke-width="2"/>
+<text x="372" y="297" font-size="13" fill="#1e8e3e" font-weight="bold" text-anchor="middle">T</text>
+<circle cx="78" cy="276" r="8" fill="#d93025" stroke="#ffffff" stroke-width="2"/>
+<text x="65" y="281" font-size="13" fill="#d93025" font-weight="bold" text-anchor="end">V</text>
+<text x="430" y="220" font-size="16" fill="#202124" font-weight="bold" text-anchor="start">At the target altitude</text>
+<text x="430" y="242" font-size="13" fill="#5f6368" font-weight="normal" text-anchor="start">Flies level</text>
+<rect x="450" y="310" width="332" height="28" fill="#f29900" fill-opacity="0.08"/>
+<line x1="450" y1="338" x2="782" y2="338" stroke="#f29900" stroke-width="1.8" stroke-linecap="butt" stroke-dasharray="6 5"/>
+<line x1="450" y1="310" x2="782" y2="310" stroke="#9aa0a6" stroke-width="1.5" stroke-linecap="round"/>
+<line x1="498" y1="310" x2="770.5" y2="310" stroke="#1a73e8" stroke-width="4.5" stroke-linecap="round" marker-end="url(#arrow-path)"/>
+<circle cx="782" cy="310" r="6.5" fill="#1e8e3e" stroke="#ffffff" stroke-width="2"/>
+<text x="782" y="297" font-size="13" fill="#1e8e3e" font-weight="bold" text-anchor="middle">T</text>
+<circle cx="488" cy="310" r="8" fill="#d93025" stroke="#ffffff" stroke-width="2"/>
+<text x="488" y="297" font-size="13" fill="#d93025" font-weight="bold" text-anchor="middle">V</text>
+<line x1="410" y1="20" x2="410" y2="174" stroke="#e8eaed" stroke-width="1.5" stroke-linecap="round"/>
+<line x1="410" y1="198" x2="410" y2="356" stroke="#e8eaed" stroke-width="1.5" stroke-linecap="round"/>
+<line x1="20" y1="186" x2="800" y2="186" stroke="#e8eaed" stroke-width="1.5" stroke-linecap="round"/>
+<circle cx="32" cy="386" r="8" fill="#d93025" stroke="#ffffff" stroke-width="2"/>
+<text x="46" y="390.5" font-size="12" fill="#5f6368" font-weight="normal" text-anchor="start">V: vehicle</text>
+<circle cx="136.1" cy="386" r="6.5" fill="#1e8e3e" stroke="#ffffff" stroke-width="2"/>
+<text x="148.6" y="390.5" font-size="12" fill="#5f6368" font-weight="normal" text-anchor="start">T: target point</text>
+<line x1="253.2" y1="386" x2="281.2" y2="386" stroke="#1a73e8" stroke-width="4.5" stroke-linecap="round"/>
+<text x="291.2" y="390.5" font-size="12" fill="#5f6368" font-weight="normal" text-anchor="start">flight path</text>
+<line x1="375.3" y1="386" x2="403.3" y2="386" stroke="#9aa0a6" stroke-width="1.5" stroke-linecap="round"/>
+<text x="411.3" y="390.5" font-size="12" fill="#5f6368" font-weight="normal" text-anchor="start">target altitude</text>
+<rect x="516" y="380" width="28" height="12" fill="#f29900" fill-opacity="0.08"/>
+<line x1="516" y1="392" x2="544" y2="392" stroke="#f29900" stroke-width="1.8" stroke-linecap="butt" stroke-dasharray="6 5"/>
+<line x1="516" y1="380" x2="544" y2="380" stroke="#9aa0a6" stroke-width="1.5" stroke-linecap="round"/>
+<text x="552" y="390.5" font-size="12" fill="#5f6368" font-weight="normal" text-anchor="start">up to NAV_MC_ALT_RAD below it</text>
+</svg>

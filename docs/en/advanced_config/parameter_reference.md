@@ -28636,7 +28636,7 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 
 Require a Return destination to arm.
 
-Only used when RTL_TYPE is 5 (rally points only), where Return has no destination without a rally point. Set to 0 to only warn when arming.
+RTL_TYPE 5 requires a rally point. RTL_TYPE 7 requires a multicopter, firmware with the mission route cache and a usable mission route. Set to 0 to only warn when arming.
 
 
 **Values:**
@@ -44555,9 +44555,9 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 Leg search margin of the multicopter mission rejoin.
 
 Mission legs up to this much farther from the vehicle than the nearest leg
-are also considered for the rejoin (MIS_ROUTE_JOIN). Example: with the
-nearest leg 10 m away and the current leg 35 m away, 30 m rejoins the
-current leg.
+are also considered for the rejoin (MIS_ROUTE_JOIN) and for the Return
+along the route (RTL_TYPE 7). Example: with the nearest leg 10 m away and
+the current leg 35 m away, 30 m rejoins the current leg.
 
 
 Reboot | minValue | maxValue | increment | default | unit | Read-Only
@@ -50877,7 +50877,7 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 
 ## Return Mode
 
-<div class="param-group" style="--param-count: 11">
+<div class="param-group" style="--param-count: 12">
 
 <div class="param">
 
@@ -51023,6 +51023,24 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 
 <div class="param">
 
+### RTL_RP_SEG_DIST (`FLOAT`) {#RTL_RP_SEG_DIST}
+
+Leg search margin for rally points of the route Return.
+
+With RTL_TYPE 7, the Return can leave the mission route for a rally point
+on its nearest leg, and on legs up to this much farther from it. Example:
+with the nearest leg 10 m away and another leg 35 m away, 30 m considers
+both.
+
+
+Reboot | minValue | maxValue | increment | default | unit | Read-Only
+--- | --- | --- | --- | --- | --- | ---
+&nbsp; | 0 |  | 1 | 30.0 | m | &nbsp;
+
+</div>
+
+<div class="param">
+
 ### RTL_TIME_FACTOR (`FLOAT`) {#RTL_TIME_FACTOR}
 
 Return time estimate safety margin factor.
@@ -51073,6 +51091,8 @@ Return mode destination and flight path (home location, rally point, mission lan
 
 - 6 (Home if battery allows, else rally point): Return to home if time estimate to home is less than battery remaining estimate. Otherwise, or if battery remaining estimate is not available, return to the closest safe point (home or rally point).
 
+- 7 (Mission route to rally point, landing or home): On multicopters with the mission route cache, follow the route to a rally point. Without a usable rally point, follow the route to the mission landing or back to its start and then to home. Other configurations use type 0.
+
 
 **Values:**
 
@@ -51083,6 +51103,7 @@ Return mode destination and flight path (home location, rally point, mission lan
 - `4`: Mission path, closest of landing or home
 - `5`: Direct to rally point only
 - `6`: Home if battery allows, else rally point
+- `7`: Mission route to rally point, landing or home
 
 
 Reboot | minValue | maxValue | increment | default | unit | Read-Only

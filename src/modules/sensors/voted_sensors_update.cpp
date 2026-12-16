@@ -336,7 +336,7 @@ bool VotedSensorsUpdate::checkFailover(SensorData &sensor, const char *sensor_na
 
 				const hrt_abstime now = hrt_absolute_time();
 
-				if (now - _last_error_message > 3_s) {
+				if (now > _last_error_message + 3_s) {
 					mavlink_log_emergency(&_mavlink_log_pub, "%s #%i fail: %s%s%s%s%s!\t",
 							      sensor_name,
 							      failover_index,

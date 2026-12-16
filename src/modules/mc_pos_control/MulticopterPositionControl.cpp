@@ -672,7 +672,7 @@ trajectory_setpoint_s MulticopterPositionControl::generateFailsafeSetpoint(const
 		const PositionControlStates &states, bool warn)
 {
 	// rate limit the warnings
-	warn = warn && (now - _last_warn) > 2_s;
+	warn = warn && (now > _last_warn + 2_s);
 
 	if (warn) {
 		PX4_WARN("invalid setpoints");
