@@ -542,13 +542,13 @@ Acting on a detected failure during flight is deactivated by default (enable by 
 During **takeoff** the failure detector [attitude trigger](#attitude-trigger) invokes the [disarm action](#act_disarm) if the vehicle flips (disarm kills the motors but, unlike flight termination, will not launch a parachute or perform other failure actions).
 Note that this check is _always enabled on takeoff_, irrespective of the `CBRK_FLIGHTTERM` parameter.
 
-The failure detector is active in all vehicle types and modes, except for those where the vehicle is _expected_ to do flips (i.e. [Acro mode (MC)](../flight_modes_mc/acro.md), [Acro mode (FW)](../flight_modes_fw/acro.md), and [Manual (FW)](../flight_modes_fw/manual.md)).
+Each trigger only runs in flight modes that control what it compares against, as described in the sections below.
 
 ### Altitude Loss Trigger {#altitude-loss-trigger}
 
 <Badge type="tip" text="PX4 v1.18" /> <Badge type="tip" text="MC, VTOL only" />
 
-The failure detector can be configured to trigger if a rotary-wing vehicle loses too much altitude while in an altitude-controlled flight mode (such as [Position mode](../flight_modes_mc/position.md) or [Altitude mode](../flight_modes_mc/altitude.md)).
+The failure detector can be configured to trigger if a rotary-wing vehicle loses too much altitude while in a flight mode that controls the climb rate (such as [Position mode](../flight_modes_mc/position.md), [Altitude mode](../flight_modes_mc/altitude.md) or missions, but not [Stabilized mode](../flight_modes_mc/manual_stabilized.md) or [Acro mode](../flight_modes_mc/acro.md)).
 
 If the vehicle descends more than [FD_ALT_LOSS](#FD_ALT_LOSS) metres below its reference altitude, [flight termination](../advanced_config/flight_termination.md) is triggered, which may deploy a [parachute](../peripherals/parachute.md).
 The reference altitude depends on what the vehicle is commanded to do:
@@ -568,7 +568,8 @@ The reference altitude depends on what the vehicle is commanded to do:
 The failure detector can be configured to trigger if the vehicle tilt deviates from the attitude setpoint by more than a predefined angle, in any direction, for longer than a specified time.
 Without a recent attitude setpoint, for example on rovers, the tilt away from level is checked instead.
 Before arming the attitude setpoint is level, so a vehicle lying on its side or upside down cannot arm.
-The check only runs in modes that control attitude, so it is not active in [Acro mode](../flight_modes_mc/acro.md).
+The check only runs in modes that control attitude, so it is not active in [Acro mode (MC)](../flight_modes_mc/acro.md), [Acro mode (FW)](../flight_modes_fw/acro.md) and [Manual mode (FW)](../flight_modes_fw/manual.md).
+Because the error is relative to the setpoint, a commanded flip, for example by an external mode, does not trigger it.
 It is paused for the first 5 seconds after a VTOL switches to multicopter mode without back-transition, i.e. a [quad-chute](#quad-chute-failsafe) or an aborted front transition, while the vehicle recovers from fixed-wing flight.
 
 The relevant parameters are shown below:
@@ -578,6 +579,34 @@ The relevant parameters are shown below:
 | <a id="CBRK_FLIGHTTERM"></a>[CBRK_FLIGHTTERM](../advanced_config/parameter_reference.md#CBRK_FLIGHTTERM) | Flight termination circuit breaker. Unset from 121212 (default) to enable flight termination due to FailureDetector or FMU loss. |
 | <a id="FD_TILT_ERROR"></a>[FD_TILT_ERROR](../advanced_config/parameter_reference.md#FD_TILT_ERROR)       | Maximum allowed tilt error (in degrees).                                                                                         |
 | <a id="FD_TILT_ERROR_T"></a>[FD_TILT_ERROR_T](../advanced_config/parameter_reference.md#FD_TILT_ERROR_T) | Time to exceed [FD_TILT_ERROR](#FD_TILT_ERROR) for failure detection (default 1s).                                               |
+
+### Rate Tracking Trigger
+
+<Badge type="tip" text="main (PX4 v2.0)" />
+
+The failure detector can be configured to trigger if the vehicle does not follow its roll and pitch rate setpoint.
+This is the case, for example, when the vehicle has crashed and lies on the ground with the motors still running, or when it has lost a motor.
+It does not require ESC telemetry, and can trigger before the vehicle reaches the limits of the [attitude trigger](#attitude-trigger).
+
+The check triggers if the combined roll and pitch rate error stays above [FD_RATE_ERR](#FD_RATE_ERR) for longer than [FD_RATE_ERR_T](#FD_RATE_ERR_T), and then causes the same action as the attitude trigger.
+Yaw is not checked, because a multicopter gives up yaw control first when its motors saturate, and many fixed-wing vehicles have little or no yaw control.
+
+It is not checked while the vehicle is landed or in a VTOL transition.
+Like the [attitude trigger](#attitude-trigger), it is paused for the first 5 seconds after a VTOL switches to multicopter mode without back-transition.
+Unlike the attitude trigger it also runs in Acro mode ([MC](../flight_modes_mc/acro.md), [FW](../flight_modes_fw/acro.md)), where the rate setpoint comes directly from the sticks, so the threshold and [FD_RATE_ERR_T](#FD_RATE_ERR_T) must also tolerate the rate error of fast stick inputs.
+
+The check is disabled by default.
+The threshold must be above the rate error seen in normal aggressive flight, which can be read from the rate setpoint and angular velocity in a flight log.
+It must also be below the roll and pitch rate limits to detect a vehicle that cannot rotate (for example one pinned on the ground after a crash), because the rate setpoint, and therefore the error of a vehicle that does not rotate, is limited to those values.
+These are [MC_ROLLRATE_MAX](../advanced_config/parameter_reference.md#MC_ROLLRATE_MAX) and [MC_PITCHRATE_MAX](../advanced_config/parameter_reference.md#MC_PITCHRATE_MAX) for multicopters, and [FW_R_RMAX](../advanced_config/parameter_reference.md#FW_R_RMAX), [FW_P_RMAX_POS](../advanced_config/parameter_reference.md#FW_P_RMAX_POS) and [FW_P_RMAX_NEG](../advanced_config/parameter_reference.md#FW_P_RMAX_NEG) for fixed-wing flight.
+In Acro mode the limits are [MC_ACRO_R_MAX](../advanced_config/parameter_reference.md#MC_ACRO_R_MAX) and [MC_ACRO_P_MAX](../advanced_config/parameter_reference.md#MC_ACRO_P_MAX), or [FW_ACRO_X_MAX](../advanced_config/parameter_reference.md#FW_ACRO_X_MAX) and [FW_ACRO_Y_MAX](../advanced_config/parameter_reference.md#FW_ACRO_Y_MAX).
+On a VTOL the threshold must be below the smallest of them to cover both flight phases.
+A vehicle that rotates when it should not, such as after losing a motor, is detected regardless of these limits.
+
+| Parameter                                                                                          | Description                                                                      |
+| -------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------- |
+| <a id="FD_RATE_ERR"></a>[FD_RATE_ERR](../advanced_config/parameter_reference.md#FD_RATE_ERR)       | Roll and pitch rate tracking error threshold (deg/s). Set to 0 to disable.       |
+| <a id="FD_RATE_ERR_T"></a>[FD_RATE_ERR_T](../advanced_config/parameter_reference.md#FD_RATE_ERR_T) | Time (s) the error must stay above the threshold before the failure is declared. |
 
 ### Motor Failure Trigger
 
@@ -629,6 +658,7 @@ ESCs that report no RPM for a motor (for example, a DShot output with neither bi
 ### External Automatic Trigger System (ATS)
 
 The [failure detector](#failure-detector), if [enabled](#CBRK_FLIGHTTERM), can also be triggered by an external ATS system.
+The trigger does not depend on any setpoint, so it is checked in all flight modes, and also prevents arming while it is active.
 The external trigger system must be connected to flight controller port AUX5 (or MAIN5 on boards that do not have AUX ports), and is configured using the parameters below.
 
 ::: info
