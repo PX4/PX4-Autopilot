@@ -33,7 +33,7 @@ These services are known to be supported in some form:
 - [Message Signing](../mavlink/message_signing.md) ([MAVLink spec](https://mavlink.io/en/guide/message_signing.html))
 - [Mission Protocol](https://mavlink.io/en/services/mission.html)
   - <a id="contingency_geofence"></a>Fence items (`MAV_MISSION_TYPE_FENCE`) can be marked as [contingency geofence](../config/safety.md#contingency-geofence) areas.
-    A fence action item in front of a polygon or circle sets its breach action: `MAV_CMD_NAV_SET_FENCE_ACTION` (`5006`, proposed in [mavlink/mavlink#2698](https://github.com/mavlink/mavlink/pull/2698)).
+    A fence action item in front of a polygon or circle sets its breach action: [MAV_CMD_NAV_SET_FENCE_ACTION](https://mavlink.io/en/messages/development.html#MAV_CMD_NAV_SET_FENCE_ACTION) (`5006`).
     The command is still work in progress in MAVLink, so only builds with the MAVLink development dialect, such as `px4_fmu-v6x_mavlink-dev`, accept it (see [Work-in-Progress Definitions](../mavlink/index.md#work-in-progress-definitions)).
     Other builds reject it with `MAV_MISSION_UNSUPPORTED`, but still return the action items of a plan that such a build stored.
     In `param1`, PX4 supports the two actions configured on the vehicle: `MAV_FENCE_ACTION_DEFAULT` (`0` or NaN) for the emergency geofence ([GF_ACTION](../advanced_config/parameter_reference.md#GF_ACTION)) and `MAV_FENCE_ACTION_CONTINGENCY` (`9`) for the contingency geofence ([GF_CONT_ACTION](../advanced_config/parameter_reference.md#GF_CONT_ACTION)).

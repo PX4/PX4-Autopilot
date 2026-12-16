@@ -210,7 +210,7 @@ Please continue reading for [upgrade instructions](#upgrade-guide).
   The margin applies to the maximum distance from Home and to the Geofence Plan.
   Outside the contingency geofence missions are rejected, arming is denied unless its action is None, and _Go to location_ targets are refused unless its action is None or Warning.
   Return mode plans its route with the margin added.
-  The contingency geofence of the plan can also have its own areas (polygons and circles), which needs a ground station that supports them.
+  The contingency geofence of the plan can instead have its own areas (polygons and circles), which replace the margin there and need a ground station that supports them.
   Only builds with the MAVLink development dialect, such as `mavlink-dev`, accept these areas, as their MAVLink command is still work in progress.
   Both levels share the 64 items of the Geofence Plan, fence action items included (board option `CONFIG_NUM_FENCE_ITEMS_SUPPORTED`).
 - [Flight termination](../advanced_config/flight_termination.md) can now be used instead of a Descent mode as a fallback failsafe mode, allowing safer landing for unpiloted vehicles that carry a parachute.

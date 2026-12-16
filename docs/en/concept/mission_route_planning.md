@@ -46,11 +46,11 @@ With 10 m, only the legs up to 25 m away are kept, so it joins the nearest leg, 
 
 These parameters also act on the rejoin:
 
-| Parameter          | Effect on the rejoin                                                                                           |
-| ------------------ | -------------------------------------------------------------------------------------------------------------- |
-| [NAV_ACC_RAD]      | A vehicle closer than this to the landing it joins lands directly, without climbing back first.                |
-| [NAV_MC_ALT_RAD]   | A vehicle more than this below the branch-in point climbs in place first.                                      |
-| [GF_CONT_H_MARGIN] | The leg to the branch-in point keeps this distance from the geofence; see [Geofence Checks](#geofence-checks). |
+| Parameter          | Effect on the rejoin                                                                                                                                                                                             |
+| ------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [NAV_ACC_RAD]      | A vehicle closer than this to the landing it joins lands directly, without climbing back first.                                                                                                                  |
+| [NAV_MC_ALT_RAD]   | A vehicle more than this below the branch-in point climbs in place first.                                                                                                                                        |
+| [GF_CONT_H_MARGIN] | The leg to the branch-in point keeps this distance from the geofence, unless the plan has [contingency geofence areas](../config/safety.md#contingency-geofence-setup); see [Geofence Checks](#geofence-checks). |
 
 [NAV_ACC_RAD]: ../advanced_config/parameter_reference.md#NAV_ACC_RAD
 [NAV_MC_ALT_RAD]: ../advanced_config/parameter_reference.md#NAV_MC_ALT_RAD
@@ -266,6 +266,7 @@ A rally point is not used if:
 - It is outside the geofence.
 - The point [RTL_DESCEND_ALT](../advanced_config/parameter_reference.md#RTL_DESCEND_ALT) above it is outside the geofence, for example more than [GF_MAX_VER_DIST](../advanced_config/parameter_reference.md#GF_MAX_VER_DIST) above Home.
 - [GF_MAX_HOR_DIST](../advanced_config/parameter_reference.md#GF_MAX_HOR_DIST) is set (not 0), and the rally point is farther from Home than that distance minus [GF_CONT_H_MARGIN].
+- The Geofence Plan has [contingency geofence areas](../config/safety.md#contingency-geofence-setup), and the rally point is outside the contingency geofence.
 - Every leg from the route to it fails the [Geofence Checks](#geofence-checks).
 
 Without a usable rally point, the goal is the mission landing or Home, whichever is the shorter flight from the branch-in point.
@@ -369,7 +370,7 @@ Once the vehicle touches down, an update does not start another flight.
 Before selecting a branch-in point, the planner checks the leg from the vehicle to that point against the polygons and circles of the loaded geofence.
 For Return it also checks the segment from each branch-off point to its rally point, the segment from the first position item to Home, and the direct segment of a [route-skip shortcut](#route-skip-shortcuts).
 A leg that touches or crosses a fence boundary is rejected.
-With a [contingency geofence](../config/safety.md#contingency-geofence), the leg must also stay [GF_CONT_H_MARGIN](../advanced_config/parameter_reference.md#GF_CONT_H_MARGIN) away from these boundaries, like a mission leg.
+With a [contingency geofence](../config/safety.md#contingency-geofence) and no contingency geofence areas, the leg must also stay [GF_CONT_H_MARGIN](../advanced_config/parameter_reference.md#GF_CONT_H_MARGIN) away from these boundaries, like a mission leg.
 Mission legs passed the altitude and distance-from-home limits in the mission check, so points on them are not checked against those limits again.
 Rally points and Home are checked against every limit.
 
@@ -386,7 +387,15 @@ The check depends on where the vehicle is, relative to these polygons and circle
 
 A vehicle that only breaches `GF_MAX_HOR_DIST` or `GF_MAX_VER_DIST` gets no exemption: its leg is checked as in the first two rows.
 With `GF_CONT_H_MARGIN` at 0 (the default), the leg must only not touch a boundary.
-Segments that start at a rally point or Home always keep `GF_CONT_H_MARGIN`, also while the vehicle flies back in.
+Without contingency geofence areas, segments that start at a rally point or Home always keep `GF_CONT_H_MARGIN`, also while the vehicle flies back in.
+
+With [contingency geofence areas](../config/safety.md#contingency-geofence-setup) in the Geofence Plan, the areas take the place of `GF_CONT_H_MARGIN` around the polygons and circles.
+A leg must then also not touch a contingency geofence area boundary.
+A vehicle that breaches a contingency geofence area, but no [emergency geofence](../config/safety.md#contingency-geofence) area, is checked against the emergency geofence areas only, as in the second row.
+Only a vehicle that breaches an emergency geofence area is not checked, as in the third row.
+Segments that start at a rally point or Home are always checked against both levels.
+Home is not used if it is outside the contingency geofence, as for rally points (see [Goals](#route-following-goals)).
+
 The same rules apply to the direct flight to a landing within its acceptance radius (see [Landing](#landing)).
 
 The planner checks the candidates kept by [Point Projection](#point-projection), up to four, once the route has been scanned.

@@ -90,8 +90,7 @@ bool GeofencePathChecker::vehiclePathNeedsCheck(const Position &vehicle, float &
 		return false;
 	}
 
-	// Already outside the contingency geofence (closer to the emergency geofence than GF_CONT_H_MARGIN, or outside a
-	// contingency geofence area), the path is checked against the emergency geofence only.
+	// Outside the contingency geofence of the plan, the path is checked against the emergency geofence only.
 	// Example: the Return that GF_CONT_ACTION starts there may fly back in, but not across the emergency geofence.
 	emergency_only = !_geofence.isInsideContGeofence(vehicle.lat, vehicle.lon);
 	margin = emergency_only ? 0.f : _geofence.getContGeofencePlanMargin();

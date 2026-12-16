@@ -78,7 +78,8 @@ int32_t actuator_set_param_to_int(double value)
 	return static_cast<int32_t>(round(value * ACTUATOR_SET_INT_SCALE));
 }
 
-// The MAV_FENCE_ACTION values (mavlink/mavlink#2698) that PX4 supports in MAV_CMD_NAV_SET_FENCE_ACTION.
+// The MAV_FENCE_ACTION values that PX4 supports in MAV_CMD_NAV_SET_FENCE_ACTION.
+// The enum is WIP in MAVLink, and the download needs the values in every build, so they are defined here.
 constexpr uint8_t kFenceActionDefault = 0; // GF_ACTION: emergency geofence
 constexpr uint8_t kFenceActionContingency = 9; // GF_CONT_ACTION: contingency geofence
 
@@ -1515,7 +1516,7 @@ MavlinkMissionManager::check_fence_item(const mission_item_s &mission_item, uint
 		_fence_polygon.command = mission_item.nav_cmd;
 	}
 
-	// A fence action item must be directly followed by its polygon or circle (mavlink/mavlink#2698).
+	// A fence action item must be directly followed by its polygon or circle.
 	const bool is_action_item = mission_item.nav_cmd == NAV_CMD_SET_FENCE_ACTION;
 	const bool is_last_item = seq + 1 == _transfer_count;
 

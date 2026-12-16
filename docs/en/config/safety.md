@@ -274,7 +274,8 @@ The following settings also apply, but are not displayed in the QGC UI.
 
 <Badge type="tip" text="main (PX4 v2.0)" />
 
-A contingency geofence is a second boundary at a horizontal margin inside the geofence, with its own failsafe action.
+A contingency geofence is a second boundary inside the geofence, with its own failsafe action.
+It is set by a horizontal margin from the geofence, or by its own polygons and circles.
 The vehicle reaches it first, so it can for example hold at the contingency geofence, and only terminate if it still crosses the geofence.
 
 The two geofences are named after the volumes of the [SORA](http://jarus-rpas.org/wp-content/uploads/2024/06/SORA-v2.5-Main-Body-Release-JAR_doc_25.pdf) framework, which many countries use to approve complex operations:
@@ -328,6 +329,11 @@ It may also fail to read back a plan with contingency geofence areas: _QGroundCo
 Uploading that plan again drops all later areas, emergency geofence areas included.
 :::
 
+::: warning
+Before flashing an older PX4 version, replace a Geofence Plan that has contingency geofence areas.
+Older versions can still load the stored plan, but treat its contingency geofence areas as emergency geofence areas, with the action `GF_ACTION`.
+:::
+
 The margin, or the gap between a contingency geofence area and the emergency geofence, has to leave the vehicle enough room to stop or turn around.
 It should be at least:
 
@@ -351,6 +357,7 @@ PX4 does not check the setup:
   A contingency geofence area that does not contain Home or the vehicle is loaded as well, unlike an emergency geofence area.
 - As for the emergency geofence, rally points are not checked against the contingency geofence.
   Keep them and Home well inside it: a vehicle that returns to a rally point outside it triggers the contingency geofence action on the way there, and [Return mode](../flight_modes/return.md#geofence-limitations) flies directly to a destination that it cannot reach inside both fences.
+  [Route-following Return](../flight_modes/return.md#rtl_type_7) is the exception: it does not use rally points or Home outside the contingency geofence.
 
 :::
 

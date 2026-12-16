@@ -258,7 +258,7 @@ public:
 	 */
 	int getContGeofenceAction() const
 	{
-		// The loaded areas stay in place while a new fence loads.
+		// While a new fence loads, hasContGeofenceAreas() keeps the value of the previous fence.
 		const bool enabled = getContGeofenceMargin() > FLT_EPSILON || hasContGeofenceAreas();
 		return enabled ? _param_gf_cont_action.get() : geofence_result_s::GF_ACTION_NONE;
 	}
