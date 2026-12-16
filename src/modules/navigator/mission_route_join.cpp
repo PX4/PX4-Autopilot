@@ -62,12 +62,14 @@ bool Mission::prepareRouteJoin()
 	const bool waiting = waitingForRoute();
 	const bool checked = _mission_check_state == MissionCheckState::Complete;
 	const bool can_join = checked && isMissionValid() && _is_current_planned_mission_item_valid;
+	// Skip the join if the mission finished, was cleared or failed its checks. If Mission is already holding for a
+	// branch-in point, it stops holding and ends as plain Mission does with nothing to fly, so Commander switches to
+	// Hold instead of triggering a failsafe such as Return.
+	const bool no_mission_to_fly = !_is_current_planned_mission_item_valid || (checked && !can_join);
 
-	// On entry, Mission starts without a join on the ground or during the takeoff ramp, after the mission finished or if
-	// it failed its checks. The ramp (MPC_TKO_RAMP_T) counts as on the ground, as in handleTakeoff(): on a moving deck
-	// the land detector reports flying right after arming.
-	if (!waiting && (_land_detected_sub.get().landed || !_navigator->mc_takeoff_completed()
-			 || !_is_current_planned_mission_item_valid || (checked && !can_join))) {
+	// On entry, also do not join on the ground or during the takeoff ramp (MPC_TKO_RAMP_T, a few seconds), as in
+	// handleTakeoff(): on a moving deck the land detector reports flying right after arming.
+	if (no_mission_to_fly || (!waiting && (_land_detected_sub.get().landed || !_navigator->mc_takeoff_completed()))) {
 		return true;
 	}
 
