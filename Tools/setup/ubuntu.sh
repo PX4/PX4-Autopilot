@@ -78,6 +78,8 @@ echo "[ubuntu.sh] Ubuntu ${UBUNTU_RELEASE}"
 echo "[ubuntu.sh] Installing PX4 general dependencies"
 
 sudo apt-get update -y --quiet
+# libproj-dev accepts either libcurl dev package. Ask for the OpenSSL one, which
+# Gazebo needs, or apt would have to swap them when installing Gazebo.
 sudo DEBIAN_FRONTEND=noninteractive apt-get -y --quiet --no-install-recommends --no-remove install \
 	build-essential \
 	ccache \
@@ -89,6 +91,7 @@ sudo DEBIAN_FRONTEND=noninteractive apt-get -y --quiet --no-install-recommends -
 	gdb \
 	git \
 	lcov \
+	libcurl4-openssl-dev \
 	libgeotiff-dev \
 	libproj-dev \
 	libssl-dev \
