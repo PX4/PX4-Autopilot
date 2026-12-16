@@ -249,7 +249,8 @@ With a u-blox receiver this logs the RF spectrum (UBX-MON-SPAN), the interferenc
 
 The data is logged as [DronecanTunnel](../msg_docs/DronecanTunnel.md) (`dronecan_tunnel_rx`).
 `Tools/gnss/dronecan_tunnel_extract.py <log.ulg>` writes it to a `.ubx` or `.sbf` file for u-center or RTKLIB, and reports any data lost on the way.
-`Tools/gnss/ubx_analyzer.py <log.ulg>` checks a u-blox stream and plots its spectrum, interference monitor and C/N0 per band and per satellite.
+`Tools/gnss/ubx_analyzer.py <log.ulg> [--reference <good.ulg>]` reports on a u-blox stream: findings in `summary.txt`, and figures that each explain how to read them.
+`--reference` takes a log of a known-good installation to compare signal strength and spectrum against.
 
 The node sends the stream at the lowest CAN priority, as fast as the bus allows.
 An ARK X20 with all of the above produces about 6 kB/s, which takes about 12 % of a 1 Mbit/s bus.
