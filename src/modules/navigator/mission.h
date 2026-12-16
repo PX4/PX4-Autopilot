@@ -115,17 +115,22 @@ private:
 	/** MIS_ROUTE_JOIN is set and the airframe joins. */
 	bool routeJoinEnabled() const;
 
-	/** Join the route on an airborne start, or hold until a join is found. Returns false while Mission holds. */
-	bool prepareRouteJoin();
+	enum class RouteJoinDecision {
+		Start,	///< Mission can start now, with a planned join or without one
+		Hold,	///< no join is reachable yet: Mission holds and retries
+	};
+
+	/** Decide whether Mission starts now or holds, and plan the join if one is reachable. */
+	RouteJoinDecision decideRouteJoin();
 
 	/** Plan a join from the current position and make its item current. Returns false if there is none. */
 	bool planRouteJoin();
 
-	/** While holding: retry the join, and resume Mission once one is found. */
-	void retryRouteJoin();
+	/** Brake and hold in the WAIT_FOR_ROUTE work item until on_active() ends the hold. */
+	void startRouteJoinHold();
 
 	hrt_abstime _last_route_join_attempt{0};
-	bool _route_join_inputs_ready{false}; ///< the last prepareRouteJoin() found an accepted mission, its cache and the fence ready
+	bool _route_join_inputs_ready{false}; ///< the last decideRouteJoin() found an accepted mission, its cache and the fence ready
 	bool _route_join_hold_reported{false}; ///< the current hold was reported, after its first failed timed retry
 
 	DEFINE_PARAMETERS_CUSTOM_PARENT(
@@ -133,7 +138,5 @@ private:
 		(ParamInt<px4::params::MIS_ROUTE_JOIN>)    _param_mis_route_join,
 		(ParamFloat<px4::params::MIS_MC_SEG_DIST>) _param_mis_mc_seg_dist
 	)
-#else
-	static void retryRouteJoin() {}
 #endif // CONFIG_NAVIGATOR_FULL_MISSION_CACHE_SIZE
 };

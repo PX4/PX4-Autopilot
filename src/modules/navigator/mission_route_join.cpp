@@ -57,9 +57,9 @@ bool Mission::routeJoinEnabled() const
 	       && status.vehicle_type == vehicle_status_s::VEHICLE_TYPE_ROTARY_WING && !status.is_vtol;
 }
 
-bool Mission::prepareRouteJoin()
+Mission::RouteJoinDecision Mission::decideRouteJoin()
 {
-	const bool waiting = waitingForRoute();
+	const bool waiting = _work_item_type == WorkItemType::WORK_ITEM_TYPE_WAIT_FOR_ROUTE;
 	const bool checked = _mission_check_state == MissionCheckState::Complete;
 	const bool can_join = checked && isMissionValid() && _is_current_planned_mission_item_valid;
 	// Skip the join if the mission finished, was cleared or failed its checks. If Mission is already holding for a
@@ -70,7 +70,7 @@ bool Mission::prepareRouteJoin()
 	// On entry, also do not join on the ground or during the takeoff ramp (MPC_TKO_RAMP_T, a few seconds), as in
 	// handleTakeoff(): on a moving deck the land detector reports flying right after arming.
 	if (no_mission_to_fly || (!waiting && (_land_detected_sub.get().landed || !_navigator->mc_takeoff_completed()))) {
-		return true;
+		return RouteJoinDecision::Start;
 	}
 
 	const bool inputs_ready = can_join && _navigator->get_mission_route_cache().missionItemsReady(_mission)
@@ -81,44 +81,35 @@ bool Mission::prepareRouteJoin()
 
 	// While holding, retry every 2 s, and at once when the accepted mission, its cache and the fence become ready.
 	if (waiting && !load_finished && !retry) {
-		return false;
+		return RouteJoinDecision::Hold;
 	}
 
 	// Resume with the join, or without one if MIS_ROUTE_JOIN was turned off during the hold.
 	if ((waiting && !routeJoinEnabled()) || (inputs_ready && planRouteJoin())) {
-		return true;
+		return RouteJoinDecision::Start;
 	}
 
 	_last_route_join_attempt = hrt_absolute_time();
 
-	if (!waiting) {
-		_navigator->reset_triplets();
-		holdForRoute();
-		_work_item_type = WorkItemType::WORK_ITEM_TYPE_WAIT_FOR_ROUTE;
-		// Report the current item, which a restart may have reset to 0. MAVLink republishes the mission with the last
-		// reported item on each fence or rally point upload, which would otherwise undo the restart.
-		set_mission_result();
-		_route_join_hold_reported = false;
-
-	} else if (retry && !_route_join_hold_reported) {
+	if (retry && !_route_join_hold_reported) {
 		// As Return does, report only a hold that outlasts the first timed retry, not a short wait for the fence to load.
 		_route_join_hold_reported = true;
 		mavlink_log_warning(_navigator->get_mavlink_log_pub(), "Route rejoin unavailable, holding\t");
 		events::send(events::ID("mission_route_rejoin_unavailable"), events::Log::Warning, "Route rejoin unavailable, holding");
 	}
 
-	return false;
+	return RouteJoinDecision::Hold;
 }
 
-void Mission::retryRouteJoin()
+void Mission::startRouteJoinHold()
 {
-	updateMissionInputs();
-
-	// As in Hold mode, a landed report keeps the hold point, so a vehicle that sank climbs back. Retry once airborne.
-	if (!_land_detected_sub.get().landed && prepareRouteJoin()) {
-		_work_item_type = WorkItemType::WORK_ITEM_TYPE_DEFAULT;
-		MissionBase::on_activation();
-	}
+	_navigator->reset_triplets();
+	holdForRoute();
+	_work_item_type = WorkItemType::WORK_ITEM_TYPE_WAIT_FOR_ROUTE;
+	// Report the current item, which a restart may have reset to 0. MAVLink republishes the mission with the last
+	// reported item on each fence or rally point upload, which would otherwise undo the restart.
+	set_mission_result();
+	_route_join_hold_reported = false;
 }
 
 bool Mission::planRouteJoin()
