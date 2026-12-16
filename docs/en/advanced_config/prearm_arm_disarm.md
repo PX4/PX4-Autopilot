@@ -13,6 +13,17 @@ Ground stations may display _disarmed_ for pre-armed vehicles.
 While not technically correct for pre-armed vehicles, it is "safe".
 :::
 
+## Vehicle Arming vs Payload Arming {#vehicle_vs_payload_arming}
+
+PX4 messages refer to this state as _vehicle arming_ (for example "Vehicle armed by RC switch" or "Vehicle arming denied: calibrating").
+
+Vehicle arming covers everything driven by PX4 actuator outputs (PWM, DShot, UAVCAN/DroneCAN and PX4IO).
+This includes motors, control surfaces and other servos, landing gear, grippers, parachute outputs, and engine ignition.
+If pre-arming is enabled ([COM_PREARM_MODE](#COM_PREARM_MODE)), non-throttling outputs are already active before the vehicle is armed.
+
+It does not cover payloads that have their own arm state and are controlled outside PX4, for example through a companion computer.
+Arming or disarming the vehicle does not change the state of such a payload.
+
 Users can control progression though these states using a [safety switch](../getting_started/px4_basic_concepts.md#safety-switch) on the vehicle (optional) _and_ an [arming switch/button](#arm_disarm_switch), [arming gesture](#arm_disarm_gestures), or _MAVLink command_ on the ground controller:
 
 - A _safety switch_ is a control _on the vehicle_ that must be engaged before the vehicle can be armed, and which may also prevent pre-arming (depending on the configuration).
