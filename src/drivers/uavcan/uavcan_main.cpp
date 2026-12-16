@@ -58,6 +58,7 @@
 
 #include <drivers/drv_hrt.h>
 #include <mathlib/math/Functions.hpp>
+#include <px4_platform_common/events.h>
 
 #include "uavcan_module.hpp"
 #include "uavcan_main.hpp"
@@ -1220,7 +1221,7 @@ void UavcanNode::publish_can_interface_statuses()
 		_last_can_status_pub = now;
 
 		for (int i = 0; i < _node.getDispatcher().getCanIOManager().getCanDriver().getNumIfaces(); i++) {
-			if (i > UAVCAN_NUM_IFACES) {
+			if (i >= UAVCAN_NUM_IFACES) {
 				break;
 			}
 
@@ -1236,6 +1237,7 @@ void UavcanNode::publish_can_interface_statuses()
 				.io_errors = iface_perf_cnt.errors,
 				.frames_tx = iface_perf_cnt.frames_tx,
 				.frames_rx = iface_perf_cnt.frames_rx,
+				.bus_load = check_bus_load(i, iface_perf_cnt.frames_tx + iface_perf_cnt.frames_rx, now),
 				.interface = static_cast<uint8_t>(i),
 			};
 
@@ -1247,6 +1249,36 @@ void UavcanNode::publish_can_interface_statuses()
 			(void)orb_publish(ORB_ID(can_interface_status), _can_status_pub_handles[i], &status);
 		}
 	}
+}
+
+float UavcanNode::check_bus_load(uint8_t iface, uint64_t frames, hrt_abstime now)
+{
+	// No acceptance filters are set, so the frames received plus the frames sent are every frame on the bus. An
+	// extended frame with 8 data bytes is about 135 bits with typical bit stuffing; shorter frames make this an
+	// overestimate, CAN FD data phases too.
+	static constexpr float kBitsPerFrame = 135.f;
+	static constexpr float kTimeConstant = 3.f; // [s] rides out a burst, still tracks a sustained change
+	static constexpr float kWarnLoad = 0.8f;
+
+	BusLoad &bus = _bus_load[iface];
+
+	if ((bus.last_update != 0) && (now > bus.last_update) && (_bitrate > 0)) {
+		const float dt = (now - bus.last_update) * 1e-6f;
+		const float load = (frames - bus.frames) * kBitsPerFrame / (_bitrate * dt);
+		bus.load += (load - bus.load) * dt / (kTimeConstant + dt);
+
+		if (!bus.warned && (bus.load > kWarnLoad)) {
+			bus.warned = true;
+			const uint8_t percent = static_cast<uint8_t>(math::min(bus.load * 100.f, 255.f));
+			PX4_WARN("CAN%d bus load %d%%", iface + 1, percent);
+			events::send<uint8_t, uint8_t>(events::ID("uavcan_bus_load_high"), events::Log::Warning,
+						       "CAN{1} bus load at {2}%, DroneCAN data may be lost", iface + 1, percent);
+		}
+	}
+
+	bus.frames = frames;
+	bus.last_update = now;
+	return bus.load;
 }
 
 void UavcanNode::publish_node_statuses()
@@ -1455,6 +1487,11 @@ UavcanNode::print_info()
 
 			auto txq = _node.getDispatcher().getCanIOManager().getTxQueuePerfCounters(i);
 			printf("\tTX queue peak: %" PRIu16 "/%" PRIu16 " blocks\n", txq.peak_used_blocks, txq.block_limit);
+
+			if (i < UAVCAN_NUM_IFACES) {
+				printf("\tBus load:      %.0f %% (estimated)\n", (double)(_bus_load[i].load * 100.f));
+			}
+
 			printf("\tTX rejected:   %" PRIu32 " frames (%" PRIu32 " expired, %" PRIu32 " no memory)\n",
 			       txq.rejected_frames, txq.expired_frames, txq.out_of_memory_frames);
 		}

@@ -249,6 +249,12 @@ private:
 	int		init(uavcan::NodeID node_id, UAVCAN_DRIVER::BusEvent &bus_events);
 
 	void publish_can_interface_statuses();
+
+	/**
+	 * Estimates the bus load of an interface from its frame counters and warns once when it stays high.
+	 * @return the filtered estimate, a fraction of the bitrate
+	 */
+	float check_bus_load(uint8_t iface, uint64_t frames, hrt_abstime now);
 	void publish_node_statuses();
 
 	void apply_can_failure_injection();
@@ -353,6 +359,15 @@ private:
 	bool _fw_update_pending_last{false};
 
 	orb_advert_t _can_status_pub_handles[UAVCAN_NUM_IFACES] = {nullptr};
+
+	struct BusLoad {
+		uint64_t frames{0};
+		hrt_abstime last_update{0};
+		float load{0.f}; ///< filtered, fraction of the bitrate
+		bool warned{false};
+	};
+
+	BusLoad _bus_load[UAVCAN_NUM_IFACES] {};
 
 	// array of NodeIDs, each index maps to uORB index
 	orb_advert_t _node_status_pub_handles[ORB_MULTI_MAX_INSTANCES] = {nullptr};
