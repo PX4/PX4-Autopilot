@@ -45,6 +45,7 @@ target_link_libraries(vehicle_gps_position
 	PRIVATE
 		geo
 		gnss_checks
+		mathlib
 		px4_work_queue
 )
 

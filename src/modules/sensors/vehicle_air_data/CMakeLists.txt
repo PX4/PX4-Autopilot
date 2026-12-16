@@ -39,6 +39,7 @@ set_property(GLOBAL APPEND PROPERTY PX4_MODULE_CONFIG_FILES ${CMAKE_CURRENT_SOUR
 target_link_libraries(vehicle_air_data
 	PRIVATE
 		data_validator
+		mathlib
 		px4_work_queue
 		sensor_calibration
 	PUBLIC

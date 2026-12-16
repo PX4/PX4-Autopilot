@@ -45,6 +45,7 @@ px4_add_module(
 		manual_control_params.yaml
 	DEPENDS
 		hysteresis
+		mathlib
 		px4_work_queue
 	)
 

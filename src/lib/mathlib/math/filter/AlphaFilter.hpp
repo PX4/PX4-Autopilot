@@ -48,34 +48,36 @@
 
 using namespace math;
 
-template <typename T>
-class AlphaFilter
+// Parameters of AlphaFilter, which do not depend on its type. setParameters() is shared by all types and call sites.
+class AlphaFilterBase
 {
 public:
-	AlphaFilter() = default;
-	explicit AlphaFilter(float sample_interval_s, float time_constant_s) { setParameters(sample_interval_s, time_constant_s); }
-	explicit AlphaFilter(uint64_t sample_interval_us, uint64_t time_constant_us) { setParameters(sample_interval_us, time_constant_us); }
-	explicit AlphaFilter(float time_constant_s) : _time_constant(time_constant_s) {};
-	explicit AlphaFilter(uint64_t time_constant_us) : _time_constant(static_cast<float>(time_constant_us) * 1e-6f) {};
-
-	~AlphaFilter() = default;
-
 	/**
 	 * Set filter parameters for time abstraction
 	 *
 	 * @param sample_interval_s interval between two samples in seconds
 	 * @param time_constant_s filter time constant determining convergence in seconds
 	 */
-	void setParameters(float sample_interval_s, float time_constant_s)
-	{
-		const float denominator = time_constant_s + sample_interval_s;
+	void setParameters(float sample_interval_s, float time_constant_s);
 
-		if (denominator > FLT_EPSILON) {
-			setAlpha(sample_interval_s / denominator);
-		}
+protected:
+	float _time_constant{0.f};
+	float _alpha{0.f};
+};
 
-		_time_constant = time_constant_s;
-	}
+template <typename T>
+class AlphaFilter : public AlphaFilterBase
+{
+public:
+	using AlphaFilterBase::setParameters;
+
+	AlphaFilter() = default;
+	explicit AlphaFilter(float sample_interval_s, float time_constant_s) { setParameters(sample_interval_s, time_constant_s); }
+	explicit AlphaFilter(uint64_t sample_interval_us, uint64_t time_constant_us) { setParameters(sample_interval_us, time_constant_us); }
+	explicit AlphaFilter(float time_constant_s) { _time_constant = time_constant_s; }
+	explicit AlphaFilter(uint64_t time_constant_us) { _time_constant = static_cast<float>(time_constant_us) * 1e-6f; }
+
+	~AlphaFilter() = default;
 
 	/**
 	 * @param sample_interval_us interval between two samples in microseconds
@@ -160,8 +162,6 @@ public:
 protected:
 	T updateCalculation(const T &sample);
 
-	float _time_constant{0.f};
-	float _alpha{0.f};
 	T _filter_state{};
 };
 

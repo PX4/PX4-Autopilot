@@ -49,6 +49,7 @@ px4_add_module(
 		gimbal_params.yaml
 	DEPENDS
 		geo
+		mathlib
 		output_functions_header
 	)
 
