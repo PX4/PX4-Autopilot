@@ -64893,7 +64893,7 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 
 ## System
 
-<div class="param-group" style="--param-count: 27">
+<div class="param-group" style="--param-count: 28">
 
 <div class="param">
 
@@ -65356,6 +65356,26 @@ value, which can be used for log analysis).
 Reboot | minValue | maxValue | increment | default | unit | Read-Only
 --- | --- | --- | --- | --- | --- | ---
 &check; |  |  |  | 0 |  | &nbsp;
+
+</div>
+
+<div class="param">
+
+### SYS_LED_OFF (`INT32`) {#SYS_LED_OFF}
+
+Turn off the board status LEDs.
+
+The LEDs are still on during boot, until PX4 has started.
+
+
+**Values:**
+
+- `0`: Disabled
+- `1`: Enabled
+
+Reboot | minValue | maxValue | increment | default | unit | Read-Only
+--- | --- | --- | --- | --- | --- | ---
+&check; |  |  |  | Disabled (0) |  | &nbsp;
 
 </div>
 
