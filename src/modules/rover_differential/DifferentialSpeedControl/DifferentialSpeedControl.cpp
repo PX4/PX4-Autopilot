@@ -37,7 +37,8 @@ using namespace time_literals;
 
 DifferentialSpeedControl::DifferentialSpeedControl(ModuleParams *parent) :
 	ModuleParams(parent),
-	RoverControllerWorkItem("rover_differential_speed_control", ORB_ID(vehicle_local_position))
+	// Runs at the EKF2 output rate (EKF2_PREDICT_US up to 20 ms), allow for that plus jitter
+	RoverControllerWorkItem("rover_differential_speed_control", ORB_ID(vehicle_local_position), 50_ms)
 {
 	_surface_vehicle_thrust_setpoint_pub.advertise();
 	_surface_vehicle_speed_status_pub.advertise();
@@ -59,20 +60,15 @@ void DifferentialSpeedControl::updateParams()
 	}
 }
 
-void DifferentialSpeedControl::updateSpeedControl()
+void DifferentialSpeedControl::updateSpeedControl(const float dt)
 {
 	updateSubscriptions();
-
-	const hrt_abstime timestamp_prev = _timestamp;
-	_timestamp = hrt_absolute_time();
-	// Runs at the EKF2 output rate (EKF2_PREDICT_US up to 20 ms), allow for that plus jitter
-	const float dt = math::constrain(_timestamp - timestamp_prev, 1_ms, 50_ms) * 1e-6f;
 
 	// Thrust setpoint
 	if (PX4_ISFINITE(_speed_setpoint)) {
 		const float speed_setpoint = calcSpeedSetpoint();
 		surface_vehicle_thrust_setpoint_s surface_vehicle_thrust_setpoint{};
-		surface_vehicle_thrust_setpoint.timestamp = _timestamp;
+		surface_vehicle_thrust_setpoint.timestamp = timestamp();
 		surface_vehicle_thrust_setpoint.x = RoverControl::speedControl(_adjusted_speed_setpoint, _pid_speed,
 						    speed_setpoint, _vehicle_speed, _param_ro_accel_lim.get(), _param_ro_decel_lim.get(),
 						    _param_ro_max_thr_speed.get(), dt);
@@ -82,7 +78,7 @@ void DifferentialSpeedControl::updateSpeedControl()
 
 	// Publish speed controller status (logging only)
 	surface_vehicle_speed_status_s surface_vehicle_speed_status;
-	surface_vehicle_speed_status.timestamp = _timestamp;
+	surface_vehicle_speed_status.timestamp = timestamp();
 	surface_vehicle_speed_status.measured_speed_body_x = _vehicle_speed;
 	surface_vehicle_speed_status.adjusted_speed_body_x_setpoint = _adjusted_speed_setpoint.getState();
 	surface_vehicle_speed_status.pid_thrust_body_x_integral = _pid_speed.getIntegral();

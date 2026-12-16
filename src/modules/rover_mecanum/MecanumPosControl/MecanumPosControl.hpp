@@ -95,7 +95,7 @@ protected:
 	void updateParams() override;
 
 private:
-	void runController() override { updatePosControl(); }
+	void runController(float) override { updatePosControl(); } // Follows the path geometry, no time step
 
 	/**
 	 * @brief Update uORB subscriptions used in position controller.

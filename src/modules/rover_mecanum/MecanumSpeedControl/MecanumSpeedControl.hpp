@@ -72,8 +72,9 @@ public:
 
 	/**
 	 * @brief Generate and publish SurfaceVehicleThrustSetpoint from surfaceVehicleSpeedSetpoint.
+	 * @param dt time since the previous run [s]
 	 */
-	void updateSpeedControl();
+	void updateSpeedControl(float dt);
 
 	/**
 	 * @brief Check if the necessary parameters are set.
@@ -93,8 +94,7 @@ protected:
 	void updateParams() override;
 
 private:
-	void runController() override { updateSpeedControl(); }
-	void onEnable() override { _timestamp = hrt_absolute_time(); } // The first dt after (re-)enabling must not span the time spent disabled
+	void runController(float dt) override { updateSpeedControl(dt); }
 
 	/**
 	 * @brief Update uORB subscriptions used in speed controller.
@@ -118,7 +118,6 @@ private:
 	uORB::Publication<surface_vehicle_speed_status_s>   _surface_vehicle_speed_status_pub{ORB_ID(surface_vehicle_speed_status)};
 
 	// Variables
-	hrt_abstime _timestamp{0};
 	Quatf _vehicle_attitude_quaternion{};
 	float _vehicle_speed_body_x{0.f};
 	float _vehicle_speed_body_y{0.f};

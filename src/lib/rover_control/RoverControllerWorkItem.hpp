@@ -39,6 +39,7 @@
 
 #pragma once
 
+#include <drivers/drv_hrt.h>
 #include <px4_platform_common/px4_work_queue/WorkItem.hpp>
 #include <uORB/SubscriptionCallback.hpp>
 
@@ -106,22 +107,31 @@ protected:
 	/**
 	 * @param name Work item name, shown by work_queue status
 	 * @param trigger Topic that triggers the controller
+	 * @param max_time_step Upper bound of the time step passed to runController(), a few trigger intervals, so a
+	 * delayed run does not integrate over a long gap [us]
 	 */
-	RoverControllerWorkItem(const char *name, const orb_metadata *trigger);
+	RoverControllerWorkItem(const char *name, const orb_metadata *trigger, hrt_abstime max_time_step);
 
 	/**
 	 * @brief Run one controller step, called on every trigger while enabled.
+	 *
+	 * @param dt Time since the previous run, bounded to [1 ms, max_time_step]. The first run after enabling counts
+	 * from the enabling, not from the last run before the controller was disabled [s]
 	 */
-	virtual void runController() = 0;
+	virtual void runController(float dt) = 0;
 
 	/**
-	 * @brief Called when the controller gets enabled, e.g. to restart the time step so it does not span the time spent disabled.
+	 * @return Time of the current run, for the timestamps of the published setpoints
 	 */
-	virtual void onEnable() {}
+	hrt_abstime timestamp() const { return _timestamp; }
 
 private:
 	void Run() final;
 
+	static constexpr hrt_abstime kMinTimeStep{1000}; // [us]
+
 	uORB::SubscriptionCallbackWorkItem _trigger_sub;
+	const hrt_abstime _max_time_step;
+	hrt_abstime _timestamp{0};
 	bool _enabled{false};
 };

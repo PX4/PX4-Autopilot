@@ -37,7 +37,7 @@ using namespace time_literals;
 
 DifferentialActControl::DifferentialActControl(ModuleParams *parent) :
 	ModuleParams(parent),
-	RoverActControlWorkItem("rover_differential_act_control", ORB_ID(vehicle_angular_velocity))
+	RoverActControlWorkItem("rover_differential_act_control", ORB_ID(vehicle_angular_velocity), 10_ms)
 {
 	// Paced by the gyro like the rate controller, so actuator setpoints are published every cycle,
 	// also when no new steering setpoint arrives (e.g. the cycle after a mode change resets the rate controller)
@@ -53,12 +53,8 @@ void DifferentialActControl::updateParams()
 	}
 }
 
-void DifferentialActControl::updateActControl()
+void DifferentialActControl::updateActControl(const float dt)
 {
-	const hrt_abstime timestamp_prev = _timestamp;
-	_timestamp = hrt_absolute_time();
-	const float dt = math::constrain(_timestamp - timestamp_prev, 1_ms, 10_ms) * 1e-6f;
-
 	// Motor control
 	if (_surface_vehicle_thrust_setpoint_sub.updated()) {
 		surface_vehicle_thrust_setpoint_s surface_vehicle_thrust_setpoint{};
@@ -88,7 +84,7 @@ void DifferentialActControl::updateActControl()
 		actuator_motors_s actuator_motors{};
 		actuator_motors.reversible_flags = _param_ca_r_rev.get();
 		computeInverseKinematics(adjusted_throttle_setpoint, _speed_diff_setpoint).copyTo(actuator_motors.control);
-		actuator_motors.timestamp = _timestamp;
+		actuator_motors.timestamp = timestamp();
 		_actuator_motors_pub.publish(actuator_motors);
 
 	}
@@ -111,12 +107,11 @@ Vector2f DifferentialActControl::computeInverseKinematics(float throttle, const 
 
 void DifferentialActControl::stopVehicle()
 {
-	_timestamp = hrt_absolute_time();
 	actuator_motors_s actuator_motors{};
 	actuator_motors.reversible_flags = _param_ca_r_rev.get();
 	actuator_motors.control[0] = 0.f;
 	actuator_motors.control[1] = 0.f;
-	actuator_motors.timestamp = _timestamp;
+	actuator_motors.timestamp = timestamp();
 	_actuator_motors_pub.publish(actuator_motors);
 }
 

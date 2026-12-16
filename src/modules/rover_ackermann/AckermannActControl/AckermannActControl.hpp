@@ -67,7 +67,7 @@ public:
 	/**
 	 * @brief Generate and publish actuatorMotors/actuatorServos setpoints from surfaceVehicleThrustSetpoint/surfaceVehicleSteeringSetpoint.
 	 */
-	void updateActControl() override;
+	void updateActControl(float dt) override;
 
 	/**
 	 * @brief Stop the vehicle by sending 0 commands to motors and servos.
@@ -87,7 +87,6 @@ protected:
 	void updateParams() override;
 
 private:
-	void onEnable() override { _timestamp = hrt_absolute_time(); } // The first dt after (re-)enabling must not span the time spent disabled
 
 	// uORB subscriptions
 	uORB::Subscription _actuator_servos_sub{ORB_ID(actuator_servos)};
@@ -100,7 +99,6 @@ private:
 	uORB::Publication<actuator_servos_s> 	     _actuator_servos_pub{ORB_ID(actuator_servos)};
 
 	// Variables
-	hrt_abstime _timestamp{0};
 	float _throttle_setpoint{NAN};
 	float _steering_setpoint{NAN};
 

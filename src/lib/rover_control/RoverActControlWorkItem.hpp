@@ -55,8 +55,10 @@ protected:
 
 	/**
 	 * @brief Turn the setpoints into actuator outputs.
+	 *
+	 * @param dt time since the previous run [s]
 	 */
-	virtual void updateActControl() = 0;
+	virtual void updateActControl(float dt) = 0;
 
 	/**
 	 * @brief Publish the actuator outputs that stop the vehicle.
@@ -64,7 +66,7 @@ protected:
 	virtual void stopVehicle() = 0;
 
 private:
-	void runController() final { _stopped ? stopVehicle() : updateActControl(); }
+	void runController(float dt) final { _stopped ? stopVehicle() : updateActControl(dt); }
 
 	bool _stopped{true};
 };

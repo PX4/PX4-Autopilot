@@ -66,20 +66,20 @@ const auto *global_env = ::testing::AddGlobalTestEnvironment(new RoverModuleTest
 class StubController : public RoverControllerWorkItem
 {
 public:
-	explicit StubController(const char *name) : RoverControllerWorkItem(name, ORB_ID(vehicle_angular_velocity)) {}
+	explicit StubController(const char *name) : RoverControllerWorkItem(name, ORB_ID(vehicle_angular_velocity), 10_ms) {}
 
 	void reset() override { ++resets; }
 
 	std::atomic<int> resets{0};
 
 private:
-	void runController() override {}
+	void runController(float) override {}
 };
 
 class StubActControl : public RoverActControlWorkItem
 {
 public:
-	StubActControl() : RoverActControlWorkItem("test_rover_act_control", ORB_ID(vehicle_angular_velocity)) {}
+	StubActControl() : RoverActControlWorkItem("test_rover_act_control", ORB_ID(vehicle_angular_velocity), 10_ms) {}
 
 	void reset() override {}
 
@@ -87,7 +87,7 @@ public:
 	std::atomic<int> stops{0};
 
 private:
-	void updateActControl() override { ++updates; }
+	void updateActControl(float) override { ++updates; }
 	void stopVehicle() override { ++stops; }
 };
 

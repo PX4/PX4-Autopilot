@@ -94,8 +94,9 @@ protected:
 private:
 	/**
 	 * @brief Update global/NED waypoint coordinates and acceptance radius.
+	 * @param timestamp Time of the current mode call, the timestamp of the published status [us]
 	 */
-	void updateWaypointsAndAcceptanceRadius();
+	void updateWaypointsAndAcceptanceRadius(hrt_abstime timestamp);
 
 	/**
 	 * @brief Publish the acceptance radius for current waypoint based on the angle between a line segment
@@ -106,10 +107,12 @@ private:
 	 * @param acceptance_radius_max Maximum value for the acceptance radius [m].
 	 * @param wheel_base Rover wheelbase [m].
 	 * @param max_steer_angle Rover maximum steer angle [rad].
+	 * @param timestamp Time of the current mode call, the timestamp of the published status [us]
 	 * @return Updated acceptance radius [m].
 	 */
 	float updateAcceptanceRadius(float waypoint_transition_angle, float default_acceptance_radius,
-				     float acceptance_radius_gain, float acceptance_radius_max, float wheel_base, float max_steer_angle);
+				     float acceptance_radius_gain, float acceptance_radius_max, float wheel_base, float max_steer_angle,
+				     hrt_abstime timestamp);
 
 	/**
 	 * @brief Calculate the speed at which the rover should arrive at the current waypoint based on the upcoming corner.
