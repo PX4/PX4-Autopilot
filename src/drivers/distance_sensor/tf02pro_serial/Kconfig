@@ -1,0 +1,5 @@
+menuconfig DRIVERS_DISTANCE_SENSOR_TF02PRO_SERIAL
+	bool "tf02pro_serial"
+	default n
+	---help---
+		Enable the Benewake TF02-Pro UART laser rangefinder driver.
