@@ -47,7 +47,7 @@ The flag comments are used as label for the failsafe state machine simulation
 | <a id="fld_battery_warning"></a>battery_warning                                                   | `uint8`  |              |            | Battery warning level (see BatteryStatus.msg)                                                  |
 | <a id="fld_battery_low_remaining_time"></a>battery_low_remaining_time                             | `bool`   |              |            | Low battery based on remaining flight time                                                     |
 | <a id="fld_battery_unhealthy"></a>battery_unhealthy                                               | `bool`   |              |            | Battery unhealthy                                                                              |
-| <a id="fld_fd_critical_failure"></a>fd_critical_failure                                           | `bool`   |              |            | Critical failure (attitude limit exceeded, or external ATS)                                    |
+| <a id="fld_fd_critical_failure"></a>fd_critical_failure                                           | `bool`   |              |            | Critical failure (attitude limit exceeded, rate tracking failure, or external ATS)             |
 | <a id="fld_fd_esc_arming_failure"></a>fd_esc_arming_failure                                       | `bool`   |              |            | ESC failed to arm                                                                              |
 | <a id="fld_fd_imbalanced_prop"></a>fd_imbalanced_prop                                             | `bool`   |              |            | Imbalanced propeller detected                                                                  |
 | <a id="fld_fd_motor_failure"></a>fd_motor_failure                                                 | `bool`   |              |            | Motor failure                                                                                  |
@@ -120,7 +120,7 @@ bool battery_low_remaining_time       # Low battery based on remaining flight ti
 bool battery_unhealthy                # Battery unhealthy
 
 # Failure detector
-bool fd_critical_failure              # Critical failure (attitude limit exceeded, or external ATS)
+bool fd_critical_failure              # Critical failure (attitude limit exceeded, rate tracking failure, or external ATS)
 bool fd_esc_arming_failure            # ESC failed to arm
 bool fd_imbalanced_prop               # Imbalanced propeller detected
 bool fd_motor_failure                 # Motor failure

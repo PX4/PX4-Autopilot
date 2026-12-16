@@ -35875,7 +35875,7 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 
 ## Failure Detector
 
-<div class="param-group" style="--param-count: 7">
+<div class="param-group" style="--param-count: 9">
 
 <div class="param">
 
@@ -35962,6 +35962,33 @@ Setting this value to 0 disables the feature.
 Reboot | minValue | maxValue | increment | default | unit | Read-Only
 --- | --- | --- | --- | --- | --- | ---
 &nbsp; | 0 | 1000 | 1 | 30 |  | &nbsp;
+
+</div>
+
+<div class="param">
+
+### FD_RATE_ERR (`FLOAT`) {#FD_RATE_ERR}
+
+Roll and pitch rate tracking error threshold.
+
+Exceeding it for FD_RATE_ERR_T triggers like FD_TILT_ERROR. Not checked when landed or in VTOL transition. Below MC_{ROLL,PITCH}RATE_MAX and FW_{R,P}_RMAX* to also detect a vehicle that cannot rotate. 0 to disable.
+
+
+Reboot | minValue | maxValue | increment | default | unit | Read-Only
+--- | --- | --- | --- | --- | --- | ---
+&nbsp; | 0.0 | 1000.0 | 5 | 0.0 | deg/s | &nbsp;
+
+</div>
+
+<div class="param">
+
+### FD_RATE_ERR_T (`FLOAT`) {#FD_RATE_ERR_T}
+
+Rate tracking failure trigger time.
+
+Reboot | minValue | maxValue | increment | default | unit | Read-Only
+--- | --- | --- | --- | --- | --- | ---
+&nbsp; | 0.02 | 5.0 |  | 0.5 | s | &nbsp;
 
 </div>
 
