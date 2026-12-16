@@ -849,6 +849,9 @@ Commander::Commander() :
 	// default for vtol is rotary wing
 	_vtol_vehicle_status.vehicle_vtol_state = vtol_vehicle_status_s::VEHICLE_VTOL_STATE_MC;
 
+	// Check if FMU LED off mode is enabled
+	_led_off = _param_sys_led_off.get();
+
 	param_t param_mav_comp_id = param_find("MAV_COMP_ID");
 	param_t param_mav_sys_id = param_find("MAV_SYS_ID");
 	_param_mav_type = param_find("MAV_TYPE");
@@ -2005,6 +2008,12 @@ void Commander::run()
 {
 	/* initialize */
 	led_init();
+
+	// Turn off the FMU LEDs if LED off mode is enabled
+	if (_led_off) {
+		led_all_off();
+	}
+
 	buzzer_init();
 
 #if defined(BOARD_HAS_POWER_CONTROL)
@@ -2778,6 +2787,11 @@ void Commander::control_status_leds(bool changed, const uint8_t battery_warning)
 	}
 
 	_last_overload = overload;
+
+	// If LED off mode is enabled do not turn on any FMU LED
+	if (_led_off) {
+		return;
+	}
 
 #if !defined(CONFIG_ARCH_LEDS) && defined(BOARD_HAS_CONTROL_STATUS_LEDS)
 
