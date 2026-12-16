@@ -433,6 +433,7 @@ void VtxMenu::format_line(uint8_t line, const VtxReport &vtx, char *buf, size_t 
 		break;
 
 	case 7:
+
 		// Only a readback is shown as a frequency: without one the driver reports what it asked for
 		if (!vtx.valid) {
 			snprintf(buf, size, " VTX   NO DRIVER");
