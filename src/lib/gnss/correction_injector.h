@@ -54,15 +54,20 @@ constexpr uint8_t protocol_bit(CorrectionProtocol protocol) { return 1u << stati
 // Writes corrections to a receiver as they are published, from the serial port's work queue. A driver's reader thread
 // blocks on the UART between epochs, so injecting from it would hold corrections back by up to one output interval.
 //
-// The injector opens its own descriptor on that work queue. On NuttX the work queues are threads of the wq:manager
-// task and a descriptor belongs to the task that opened it, so the driver's is not valid there.
+// The injector opens its own Serial on that work queue. On NuttX the work queues are threads of the wq:manager
+// task and a descriptor belongs to the task that opened it, so the driver's is not valid there. Linux SPI receivers
+// use a separate file descriptor instead.
 //
-// Chunks are reassembled into frames, and a frame is written only once the TX buffer has room for all of it: a frame
-// cut short would fail its CRC at the receiver. Until then it waits in the framer, and the injector comes back once
-// the buffer has drained.
+// Chunks are reassembled into frames. Where TX space is available, a frame waits until the buffer can hold all of it.
+// Otherwise the write determines whether it can be sent.
 class CorrectionInjector : public px4::ScheduledWorkItem
 {
 public:
+	enum class Interface : uint8_t {
+		UART,
+		SPI, // Linux only
+	};
+
 	// The one stream a receiver takes. An RTK engine works against one reference station, so a rover offered a fixed
 	// base beside its moving base can settle on the fixed base and lose the heading. The fixed-base corrections go to
 	// the moving base instead, whose absolute fix the rover inherits (u-blox UBX-19009093 figure 2). A receiver that
@@ -77,16 +82,16 @@ public:
 		Stream stream{Stream::Corrections};
 		// protocol_bit()s the receiver accepts; frames of any other protocol are dropped
 		uint8_t protocols{protocol_bit(CorrectionProtocol::Rtcm3)};
-		// The port's baudrate, fixed while injecting; paces retries while the TX buffer is full. 0 if unknown.
+		// Required for UART: the receiver's configured baudrate. Also paces retries while the TX buffer is full.
 		uint32_t baudrate{0};
 	};
 
 	// name labels the work item; port selects its work queue and is what the injector opens
-	CorrectionInjector(const char *name, const char *port);
+	CorrectionInjector(const char *name, const char *port, Interface interface = Interface::UART);
 	~CorrectionInjector() override;
 
 	// Injects only between start() and stop(): outside them the owner configures the receiver on the same port.
-	// stop() also has the work queue close the injector's descriptor, so call it before destruction.
+	// stop() requests port closure on the work queue; call it from the owner thread.
 	void start(const Config &config);
 	void stop();
 
@@ -97,22 +102,33 @@ public:
 	void print_status() const;
 
 private:
+	class SerialPort;
+
 	void Run() override;
 	void drain_corrections();
 	void drain_moving_baseline();
 	bool select_corrections_instance(rtcm_data_s &chunk);
 	void add_chunk(const rtcm_data_s &chunk);
 	void inject_frames();
+	bool port_is_open() const;
+	bool open_port();
+	void close_port();
+	ssize_t write_frame(const uint8_t *frame, size_t frame_len);
 	ssize_t tx_space_available() const;
 	uint32_t drain_time_us(size_t bytes) const;
 
 	char _port[32] {};
+	const Interface _interface;
 
 	pthread_mutex_t _mutex = PTHREAD_MUTEX_INITIALIZER;
 	// Guarded by _mutex
 	bool _active{false};
-	int _fd{-1};	// opened and closed on the work queue
-	bool _write_error_reported{false};
+	bool _close_requested{false};
+	SerialPort *_uart{nullptr}; // opened and destroyed on the work queue
+#if defined(__PX4_LINUX)
+	int _spi_fd {-1}; // opened and closed on the work queue
+#endif
+	bool _write_error_reported {false};
 	Config _config{};
 	hrt_abstime _last_chunk_time{0};
 	CorrectionFramer _framer;
