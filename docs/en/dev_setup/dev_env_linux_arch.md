@@ -35,6 +35,14 @@ To get and run the scripts, do either of:
   bash arch.sh
   ```
 
+The script installs the PX4 Python dependencies into a Python virtual environment in the `.venv` directory of the source tree (or next to the script, if it was downloaded on its own), leaving the system and user Python installations untouched.
+The build finds it on its own.
+To run PX4 Python scripts directly, activate it first (in each new terminal):
+
+```sh
+source PX4-Autopilot/.venv/bin/activate
+```
+
 The script takes the following optional parameters:
 
 - `--gazebo`: Add this parameter to install Gazebo from the [AUR](https://aur.archlinux.org/packages/gazebo/).

@@ -78,10 +78,10 @@ The script supports all [device IDs](#device-ids), selected with its `--port` op
 | `telem4`      | `5`       | `TELEM4`         |
 | `esc0`–`esc7` | `20`–`27` | ESC channels 0–7 |
 
-Install its only dependency and run it, for example to bridge ESC channel 0:
+Activate the PX4 Python venv, which has its only dependency (`pymavlink`) installed, and run it, for example to bridge ESC channel 0:
 
 ```sh
-pip3 install --user pymavlink
+source .venv/bin/activate
 ./Tools/mavlink_serial_bridge.py --connection /dev/ttyUSB0 --port esc0 --setup
 ```
 

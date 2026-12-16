@@ -197,6 +197,7 @@ Architecture tags use `sha-<full-PX4-commit>-<ros-distro>-<architecture>`; each 
 Use `--set ros2-dev.args.PX4_ROS2_REF=<40-hex-SHA>` to build the development image with another interface-library commit.
 
 Both ROS development images and the CI toolchain reuse `Tools/setup/ubuntu.sh --no-nuttx --no-sim-tools` and its Python requirements.
+The requirements are installed into the `/opt/px4-venv` Python virtual environment, which is active in the images and also sees the Ubuntu/ROS Python packages.
 Already installed Ubuntu/ROS Python versions are constrained during installation instead of gratuitously upgrading the ROS stack.
 The SIH image does not acquire Gazebo or the NuttX toolchain.
 Installing the complete source-build toolset increases cold image-build time and size; existing native architecture and incremental cache boundaries remain in use.
