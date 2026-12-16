@@ -71,7 +71,8 @@ pip install -e "Tools/bench_test[ulog]"  # + pyulog for deep ULog verification
 
 - Python 3.8+.
 - Required: `pymavlink` >= 2.4.42 (ships the `mavftp` module), `pyserial`
-  (`pip3 install --user 'pymavlink>=2.4.42' pyserial`).
+  (`pip install 'pymavlink>=2.4.42' pyserial` with the PX4 Python venv
+  active: `source .venv/bin/activate`).
 - Optional: `pyulog` (deep .ulg verification; a magic-byte check is the
   fallback).
 

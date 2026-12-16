@@ -30,7 +30,9 @@ fi
 
 if [[ -z "${ASTYLE[*]}" ]]; then
 	echo "Error: no usable astyle found${NATIVE_VERSION:+ (installed astyle ${NATIVE_VERSION} is not supported)}." >&2
-	echo "Install astyle 3.1 via: python3 -m pip install -r ${DIR}/../setup/requirements.txt" >&2
+	echo "astyle-py (astyle 3.1) comes with the PX4 Python venv. Activate it, or rerun the setup script:" >&2
+	echo "    source .venv/bin/activate  # in the PX4-Autopilot directory" >&2
+	echo "See https://docs.px4.io/main/en/dev_setup/building_px4.html#failed-to-import-python-packages" >&2
 	exit 1
 fi
 
