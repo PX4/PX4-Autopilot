@@ -435,13 +435,19 @@ TEST_F(MavlinkMissionFenceUploadTest, AcceptsActionItemOnlyInMavlinkDevBuilds)
 	static constexpr float kHoldFallback = 2.f; // MAV_FENCE_ACTION_HOLD
 	mission_item_s item{};
 
-	// THEN: only builds with the MAVLink development dialect accept it, as the command is WIP
+	// THEN: only builds with the MAVLink development dialect accept it, as the command is WIP, and only with the
+	// contingency geofence (navigator path checks)
+#if PX4_MAVLINK_DEV && defined(CONFIG_NAVIGATOR_GEOFENCE_PATH_CHECKS)
+	static constexpr bool kAccepted = true;
+#else
+	static constexpr bool kAccepted = false;
+#endif
 	EXPECT_EQ(parseFenceActionItem(kContingencyAction, kNoFallback, item),
-		  PX4_MAVLINK_DEV ? MAV_MISSION_ACCEPTED : MAV_MISSION_UNSUPPORTED);
+		  kAccepted ? MAV_MISSION_ACCEPTED : MAV_MISSION_UNSUPPORTED);
 
 	// AND: these builds reject a fallback action, while the others reject the command itself
 	EXPECT_EQ(parseFenceActionItem(kContingencyAction, kHoldFallback, item),
-		  PX4_MAVLINK_DEV ? MAV_MISSION_INVALID_PARAM2 : MAV_MISSION_UNSUPPORTED);
+		  kAccepted ? MAV_MISSION_INVALID_PARAM2 : MAV_MISSION_UNSUPPORTED);
 }
 
 TEST_F(MavlinkMissionFenceUploadTest, RejectsCircleWithoutRadiusAboveZero)

@@ -304,7 +304,7 @@ The margin applies to the maximum distance from Home ([GF_MAX_HOR_DIST](../advan
 The maximum altitude ([GF_MAX_VER_DIST](../advanced_config/parameter_reference.md#GF_MAX_VER_DIST)) has no contingency geofence.
 
 `GF_CONT_H_MARGIN` is only available on flight controllers that [check the mission flight path](#mission-feasibility-checks) against the geofence (not on `px4_fmu-v2`, for example).
-On the others the contingency geofence can only be set with contingency geofence areas, which need a custom build with the [MAVLink development dialect](../mavlink/index.md#work-in-progress-definitions).
+The others have no contingency geofence, and reject a Geofence Plan with contingency geofence areas.
 
 ![Top view of an emergency geofence with the contingency geofence at the distance GF_CONT_H_MARGIN inside it: a fixed-wing vehicle that comes closer to the emergency geofence than the margin holds and loiters there, instead of flying on and breaching it](../../assets/config/safety/contingency_geofence_margin.svg)
 
@@ -375,7 +375,6 @@ When the vehicle breaches the contingency geofence:
 PX4 also keeps planned flight inside the contingency geofence:
 
 - A mission is rejected if one of its positions, a leg between positions or a fixed-wing loiter circle leaves the contingency geofence areas, or comes closer to the emergency geofence than the margin.
-  On flight controllers that do not [check the mission flight path](#mission-feasibility-checks) against the geofence, only the positions are checked against these areas.
 - The target of a _Go to location_ ([reposition](https://mavlink.io/en/messages/common.html#MAV_CMD_DO_REPOSITION)) or of an altitude change, and the centre of a fixed-wing orbit or figure-eight, is refused if it lies outside the contingency geofence (unless the action is `None` or `Warning`).
   As for the emergency geofence, only the target is checked, not the path to it or the loiter circle around it.
   An altitude change keeps the vehicle's position, so it is refused while the vehicle is outside the contingency geofence: send the vehicle back inside first.

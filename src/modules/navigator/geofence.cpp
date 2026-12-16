@@ -512,8 +512,8 @@ Geofence::LoadResult Geofence::_updateFence()
 
 		case NAV_CMD_SET_FENCE_ACTION:
 
-			// Unknown levels are rejected: an area of an unknown level would be checked by neither geofence.
-			if (mission_fence_point.fence_level > FenceLevel::Contingency) {
+			// Levels above kMaxFenceLevel are rejected: their areas would be checked by neither geofence.
+			if (mission_fence_point.fence_level > kMaxFenceLevel) {
 				_reportInvalidFence(current_seq);
 				_clearFence();
 				return LoadResult::Invalid;
@@ -1015,13 +1015,13 @@ bool Geofence::isCircleInside(double lat, double lon, float radius)
 	return checkPaths(&path, 1, &clear) && clear;
 }
 
+#if defined(CONFIG_NAVIGATOR_GEOFENCE_PATH_CHECKS)
 bool Geofence::isInsideContGeofence(double lat, double lon)
 {
-	if (_has_cont_geofence_areas) {
+	if (hasContGeofenceAreas()) {
 		return isInsideContGeofenceAreas(lat, lon);
 	}
 
-#if defined(CONFIG_NAVIGATOR_GEOFENCE_PATH_CHECKS)
 	const float margin = getContGeofencePlanMargin();
 
 	if (margin <= FLT_EPSILON) {
@@ -1032,10 +1032,8 @@ bool Geofence::isInsideContGeofence(double lat, double lon)
 	const bool inside = isCircleInside(lat, lon, margin);
 	perf_end(_cont_check_perf);
 	return inside;
-#else
-	return true;
-#endif // CONFIG_NAVIGATOR_GEOFENCE_PATH_CHECKS
 }
+#endif // CONFIG_NAVIGATOR_GEOFENCE_PATH_CHECKS
 
 bool Geofence::checkPointAgainstPolygonCircle(const PolygonInfo &polygon, double lat, double lon, float altitude)
 {

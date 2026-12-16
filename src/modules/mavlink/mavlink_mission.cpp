@@ -403,7 +403,8 @@ MavlinkMissionManager::send_mission_item(uint32_t sysid, uint8_t compid, uint16_
 				mission_item.vertex_count = mission_fence_point.vertex_count;
 
 			} else if (mission_fence_point.nav_cmd == NAV_CMD_SET_FENCE_ACTION) {
-				// Also sent by other builds: they still enforce a plan that a mavlink-dev build stored.
+				// Also sent by other builds: they enforce a plan that a mavlink-dev build stored,
+				// or reject it without path checks.
 				// No fallback actions: params 2 and 3 stay MAV_FENCE_ACTION_DEFAULT.
 				mission_item.params[0] = mission_fence_point.fence_level == FenceLevel::Contingency ? kFenceActionContingency :
 							 kFenceActionDefault;
@@ -1243,7 +1244,7 @@ MavlinkMissionManager::handle_mission_item(const mavlink_message_t *msg)
 
 	struct mission_item_s mission_item = {};
 
-#if PX4_MAVLINK_DEV
+#if PX4_MAVLINK_DEV && defined(CONFIG_NAVIGATOR_GEOFENCE_PATH_CHECKS)
 
 	// The fence action item has no location, but e.g. QGroundControl sends it in MAV_FRAME_GLOBAL with lat/lon/alt 0.
 	if (wp.command == NAV_CMD_SET_FENCE_ACTION) {
@@ -1882,9 +1883,10 @@ MavlinkMissionManager::parse_mavlink_mission_item(const mavlink_mission_item_int
 						  mavlink_mission_item->y / ACTUATOR_SET_INT_SCALE;
 			break;
 
-#if PX4_MAVLINK_DEV
+#if PX4_MAVLINK_DEV && defined(CONFIG_NAVIGATOR_GEOFENCE_PATH_CHECKS)
 
-		// MAV_CMD_NAV_SET_FENCE_ACTION is WIP in MAVLink, so only mavlink-dev builds accept it.
+		// MAV_CMD_NAV_SET_FENCE_ACTION is WIP in MAVLink, so only mavlink-dev builds accept it, and only with the
+		// contingency geofence, which needs the navigator path checks.
 		// Other builds reply MAV_MISSION_UNSUPPORTED (default case).
 		case NAV_CMD_SET_FENCE_ACTION:
 

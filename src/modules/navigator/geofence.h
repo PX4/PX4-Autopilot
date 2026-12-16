@@ -199,16 +199,26 @@ public:
 	 * contingency geofence areas, which replace the margin there. The distance from Home always keeps the margin,
 	 * see getContGeofenceMargin().
 	 */
-	float getContGeofencePlanMargin() const { return _has_cont_geofence_areas ? 0.f : getContGeofenceMargin(); }
+	float getContGeofencePlanMargin() const { return hasContGeofenceAreas() ? 0.f : getContGeofenceMargin(); }
+
+	/** True if the plan has contingency geofence areas. Always false on boards without the path checks. */
+	bool hasContGeofenceAreas() const { return kMaxFenceLevel >= FenceLevel::Contingency && _has_cont_geofence_areas; }
 
 	/**
 	 * Check the contingency geofence of the plan: its contingency geofence areas if it has any, GF_CONT_H_MARGIN
 	 * from the polygons and circles of the emergency geofence otherwise. True if neither is set.
 	 */
+#if defined(CONFIG_NAVIGATOR_GEOFENCE_PATH_CHECKS)
 	bool isInsideContGeofence(double lat, double lon);
+#else
+	bool isInsideContGeofence(double lat, double lon) { return true; }
+#endif // CONFIG_NAVIGATOR_GEOFENCE_PATH_CHECKS
 
 	/** Check the contingency geofence areas only, not the margin. True if the plan has none. */
-	bool isInsideContGeofenceAreas(double lat, double lon) { return isInsideFenceLevel(lat, lon, 0.f, FenceLevel::Contingency); }
+	bool isInsideContGeofenceAreas(double lat, double lon)
+	{
+		return !hasContGeofenceAreas() || isInsideFenceLevel(lat, lon, 0.f, FenceLevel::Contingency);
+	}
 
 	/** Check the polygons and circles of the emergency geofence only, without the altitude band. */
 	bool isInsideEmerGeofenceAreas(double lat, double lon) { return isInsideFenceLevel(lat, lon, 0.f, FenceLevel::Emergency); }
@@ -249,7 +259,7 @@ public:
 	int getContGeofenceAction() const
 	{
 		// The loaded areas stay in place while a new fence loads.
-		const bool enabled = getContGeofenceMargin() > FLT_EPSILON || _has_cont_geofence_areas;
+		const bool enabled = getContGeofenceMargin() > FLT_EPSILON || hasContGeofenceAreas();
 		return enabled ? _param_gf_cont_action.get() : geofence_result_s::GF_ACTION_NONE;
 	}
 
@@ -385,6 +395,13 @@ private:
 	bool checkPolygonPaths(const PolygonInfo &polygon, const PathCheck *paths, const uint8_t *pieces, size_t num_paths,
 			       bool *results);
 	bool checkCirclePaths(const PolygonInfo &polygon, const PathCheck *paths, size_t num_paths, bool *results);
+
+	// The highest level an area can have. Contingency geofence areas, like GF_CONT_H_MARGIN, need the path checks.
+#if defined(CONFIG_NAVIGATOR_GEOFENCE_PATH_CHECKS)
+	static constexpr FenceLevel kMaxFenceLevel = FenceLevel::Contingency;
+#else
+	static constexpr FenceLevel kMaxFenceLevel = FenceLevel::Emergency;
+#endif // CONFIG_NAVIGATOR_GEOFENCE_PATH_CHECKS
 
 	bool isInsideFenceLevel(double lat, double lon, float altitude, FenceLevel level);
 
