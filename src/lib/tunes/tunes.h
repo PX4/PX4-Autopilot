@@ -201,7 +201,7 @@ private:
 
 	Tunes::Status tune_end();
 
-	Tunes::Status tune_error();
+	Tunes::Status tune_error(const char *position);
 
 	static const char *const  _default_tunes[];
 	static const bool         _default_tunes_interruptable[];
