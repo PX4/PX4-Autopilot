@@ -62928,7 +62928,133 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 
 ## Simulation In Hardware
 
-<div class="param-group" style="--param-count: 43">
+<div class="param-group" style="--param-count: 61">
+
+<div class="param">
+
+### SIH_ACC0_B_STD (`FLOAT`) {#SIH_ACC0_B_STD}
+
+IMU 0 accelerometer bias standard deviation.
+
+Steady-state standard deviation of the drifting bias, a first-order Gauss-Markov process. Set to 0 to disable.
+
+
+Reboot | minValue | maxValue | increment | default | unit | Read-Only
+--- | --- | --- | --- | --- | --- | ---
+&nbsp; | 0.0 | 1.0 |  | 0.03 | m/s^2 | &nbsp;
+
+</div>
+
+<div class="param">
+
+### SIH_ACC0_B_TAU (`FLOAT`) {#SIH_ACC0_B_TAU}
+
+IMU 0 accelerometer bias correlation time.
+
+Reboot | minValue | maxValue | increment | default | unit | Read-Only
+--- | --- | --- | --- | --- | --- | ---
+&nbsp; | 1.0 | 100000.0 |  | 300.0 | s | &nbsp;
+
+</div>
+
+<div class="param">
+
+### SIH_ACC0_NOISE (`FLOAT`) {#SIH_ACC0_NOISE}
+
+IMU 0 accelerometer white noise density.
+
+Independent of the simulation rate. Set to 0 to disable.
+
+
+Reboot | minValue | maxValue | increment | default | unit | Read-Only
+--- | --- | --- | --- | --- | --- | ---
+&nbsp; | 0.0 | 1.0 |  | 0.007 | m/s^2/sqrt(Hz) | &nbsp;
+
+</div>
+
+<div class="param">
+
+### SIH_ACC1_B_STD (`FLOAT`) {#SIH_ACC1_B_STD}
+
+IMU 1 accelerometer bias standard deviation.
+
+Steady-state standard deviation of the drifting bias, a first-order Gauss-Markov process. Set to 0 to disable.
+
+
+Reboot | minValue | maxValue | increment | default | unit | Read-Only
+--- | --- | --- | --- | --- | --- | ---
+&nbsp; | 0.0 | 1.0 |  | 0.03 | m/s^2 | &nbsp;
+
+</div>
+
+<div class="param">
+
+### SIH_ACC1_B_TAU (`FLOAT`) {#SIH_ACC1_B_TAU}
+
+IMU 1 accelerometer bias correlation time.
+
+Reboot | minValue | maxValue | increment | default | unit | Read-Only
+--- | --- | --- | --- | --- | --- | ---
+&nbsp; | 1.0 | 100000.0 |  | 300.0 | s | &nbsp;
+
+</div>
+
+<div class="param">
+
+### SIH_ACC1_NOISE (`FLOAT`) {#SIH_ACC1_NOISE}
+
+IMU 1 accelerometer white noise density.
+
+Independent of the simulation rate. Set to 0 to disable.
+
+
+Reboot | minValue | maxValue | increment | default | unit | Read-Only
+--- | --- | --- | --- | --- | --- | ---
+&nbsp; | 0.0 | 1.0 |  | 0.007 | m/s^2/sqrt(Hz) | &nbsp;
+
+</div>
+
+<div class="param">
+
+### SIH_ACC2_B_STD (`FLOAT`) {#SIH_ACC2_B_STD}
+
+IMU 2 accelerometer bias standard deviation.
+
+Steady-state standard deviation of the drifting bias, a first-order Gauss-Markov process. Set to 0 to disable.
+
+
+Reboot | minValue | maxValue | increment | default | unit | Read-Only
+--- | --- | --- | --- | --- | --- | ---
+&nbsp; | 0.0 | 1.0 |  | 0.03 | m/s^2 | &nbsp;
+
+</div>
+
+<div class="param">
+
+### SIH_ACC2_B_TAU (`FLOAT`) {#SIH_ACC2_B_TAU}
+
+IMU 2 accelerometer bias correlation time.
+
+Reboot | minValue | maxValue | increment | default | unit | Read-Only
+--- | --- | --- | --- | --- | --- | ---
+&nbsp; | 1.0 | 100000.0 |  | 300.0 | s | &nbsp;
+
+</div>
+
+<div class="param">
+
+### SIH_ACC2_NOISE (`FLOAT`) {#SIH_ACC2_NOISE}
+
+IMU 2 accelerometer white noise density.
+
+Independent of the simulation rate. Set to 0 to disable.
+
+
+Reboot | minValue | maxValue | increment | default | unit | Read-Only
+--- | --- | --- | --- | --- | --- | ---
+&nbsp; | 0.0 | 1.0 |  | 0.007 | m/s^2/sqrt(Hz) | &nbsp;
+
+</div>
 
 <div class="param">
 
@@ -63152,6 +63278,132 @@ and this parameter value is overridden at simulation startup.
 Reboot | minValue | maxValue | increment | default | unit | Read-Only
 --- | --- | --- | --- | --- | --- | ---
 &nbsp; | 0.0 |  |  | 2.0 | N | &nbsp;
+
+</div>
+
+<div class="param">
+
+### SIH_GYR0_B_STD (`FLOAT`) {#SIH_GYR0_B_STD}
+
+IMU 0 gyroscope bias standard deviation.
+
+Steady-state standard deviation of the drifting bias, a first-order Gauss-Markov process. Set to 0 to disable.
+
+
+Reboot | minValue | maxValue | increment | default | unit | Read-Only
+--- | --- | --- | --- | --- | --- | ---
+&nbsp; | 0.0 | 0.1 |  | 0.003 | rad/s | &nbsp;
+
+</div>
+
+<div class="param">
+
+### SIH_GYR0_B_TAU (`FLOAT`) {#SIH_GYR0_B_TAU}
+
+IMU 0 gyroscope bias correlation time.
+
+Reboot | minValue | maxValue | increment | default | unit | Read-Only
+--- | --- | --- | --- | --- | --- | ---
+&nbsp; | 1.0 | 100000.0 |  | 1000.0 | s | &nbsp;
+
+</div>
+
+<div class="param">
+
+### SIH_GYR0_NOISE (`FLOAT`) {#SIH_GYR0_NOISE}
+
+IMU 0 gyroscope white noise density.
+
+Independent of the simulation rate. Set to 0 to disable.
+
+
+Reboot | minValue | maxValue | increment | default | unit | Read-Only
+--- | --- | --- | --- | --- | --- | ---
+&nbsp; | 0.0 | 0.1 |  | 0.0007 | rad/s/sqrt(Hz) | &nbsp;
+
+</div>
+
+<div class="param">
+
+### SIH_GYR1_B_STD (`FLOAT`) {#SIH_GYR1_B_STD}
+
+IMU 1 gyroscope bias standard deviation.
+
+Steady-state standard deviation of the drifting bias, a first-order Gauss-Markov process. Set to 0 to disable.
+
+
+Reboot | minValue | maxValue | increment | default | unit | Read-Only
+--- | --- | --- | --- | --- | --- | ---
+&nbsp; | 0.0 | 0.1 |  | 0.003 | rad/s | &nbsp;
+
+</div>
+
+<div class="param">
+
+### SIH_GYR1_B_TAU (`FLOAT`) {#SIH_GYR1_B_TAU}
+
+IMU 1 gyroscope bias correlation time.
+
+Reboot | minValue | maxValue | increment | default | unit | Read-Only
+--- | --- | --- | --- | --- | --- | ---
+&nbsp; | 1.0 | 100000.0 |  | 1000.0 | s | &nbsp;
+
+</div>
+
+<div class="param">
+
+### SIH_GYR1_NOISE (`FLOAT`) {#SIH_GYR1_NOISE}
+
+IMU 1 gyroscope white noise density.
+
+Independent of the simulation rate. Set to 0 to disable.
+
+
+Reboot | minValue | maxValue | increment | default | unit | Read-Only
+--- | --- | --- | --- | --- | --- | ---
+&nbsp; | 0.0 | 0.1 |  | 0.0007 | rad/s/sqrt(Hz) | &nbsp;
+
+</div>
+
+<div class="param">
+
+### SIH_GYR2_B_STD (`FLOAT`) {#SIH_GYR2_B_STD}
+
+IMU 2 gyroscope bias standard deviation.
+
+Steady-state standard deviation of the drifting bias, a first-order Gauss-Markov process. Set to 0 to disable.
+
+
+Reboot | minValue | maxValue | increment | default | unit | Read-Only
+--- | --- | --- | --- | --- | --- | ---
+&nbsp; | 0.0 | 0.1 |  | 0.003 | rad/s | &nbsp;
+
+</div>
+
+<div class="param">
+
+### SIH_GYR2_B_TAU (`FLOAT`) {#SIH_GYR2_B_TAU}
+
+IMU 2 gyroscope bias correlation time.
+
+Reboot | minValue | maxValue | increment | default | unit | Read-Only
+--- | --- | --- | --- | --- | --- | ---
+&nbsp; | 1.0 | 100000.0 |  | 1000.0 | s | &nbsp;
+
+</div>
+
+<div class="param">
+
+### SIH_GYR2_NOISE (`FLOAT`) {#SIH_GYR2_NOISE}
+
+IMU 2 gyroscope white noise density.
+
+Independent of the simulation rate. Set to 0 to disable.
+
+
+Reboot | minValue | maxValue | increment | default | unit | Read-Only
+--- | --- | --- | --- | --- | --- | ---
+&nbsp; | 0.0 | 0.1 |  | 0.0007 | rad/s/sqrt(Hz) | &nbsp;
 
 </div>
 
