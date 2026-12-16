@@ -44,7 +44,10 @@
 #include "navigator_mode.h"
 #include "navigation.h"
 
+#include <math.h>
+
 #include <drivers/drv_hrt.h>
+#include <lib/position_setpoint/PositionSetpointAltitude.hpp>
 #include <systemlib/mavlink_log.h>
 #include <uORB/Publication.hpp>
 #include <uORB/topics/mission.h>
@@ -89,7 +92,7 @@ public:
 	 *
 	 * @param mission_item	the mission item of interest
 	 * @param home_alt	the home altitude in [m AMSL].
-	 * @return Mission item altitude in [m AMSL]
+	 * @return Mission item altitude in [m AMSL], NAN for a terrain-relative item: the terrain below it is unknown
 	 */
 	static float get_absolute_altitude_for_item(const  mission_item_s &mission_item, float home_alt);
 
@@ -159,7 +162,14 @@ protected:
 	 */
 	bool mission_item_to_position_setpoint(const mission_item_s &item, position_setpoint_s *sp);
 
-	void setLoiterItemFromCurrentPositionSetpoint(struct mission_item_s &item, const position_setpoint_s &reference_setpoint);
+	/**
+	 * Set a loiter item at the position of a setpoint
+	 *
+	 * @param keep_terrain_frame if true, a terrain-relative setpoint gives a terrain-relative loiter,
+	 *        otherwise the loiter is at the AMSL altitude of the setpoint, or at the vehicle position without one
+	 */
+	void setLoiterItemFromCurrentPositionSetpoint(struct mission_item_s &item, const position_setpoint_s &reference_setpoint,
+			bool keep_terrain_frame = true);
 
 	void setLoiterItemFromCurrentPosition(struct mission_item_s &item);
 	void setLoiterItemFromCurrentPositionWithBraking(struct mission_item_s *item);
@@ -226,6 +236,12 @@ protected:
 	float get_time_inside(const mission_item_s &item) const;
 
 	float get_absolute_altitude_for_item(const mission_item_s &mission_item) const;
+
+
+	/**
+	 * [m] Altitude of the vehicle above the altitude of a position item, in the item's frame
+	 */
+	float altitudeAboveItem(const mission_item_s &mission_item) const;
 
 	mission_item_s _mission_item{}; // Current mission item that is being executed
 

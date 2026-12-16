@@ -198,8 +198,14 @@ MissionFeasibilityChecker::checkMissionAgainstGeofence(const mission_s &mission,
 			break;
 		}
 
-		// Geofence function checks against home altitude amsl
-		missionitem.altitude = mission_item_altitude_is_relative(missionitem) ? missionitem.altitude + home_alt : missionitem.altitude;
+		// The AMSL altitude of a terrain-relative item depends on the terrain below it, which is not known before the
+		// flight: only its horizontal position is checked here, the geofence altitude limits are enforced in flight.
+		const bool check_altitude = !mission_item_altitude_is_terrain(missionitem);
+
+		if (check_altitude) {
+			// Geofence function checks against home altitude amsl
+			missionitem.altitude = MissionBlock::get_absolute_altitude_for_item(missionitem, home_alt);
+		}
 
 		bool point_valid = PX4_ISFINITE(missionitem.lat) && PX4_ISFINITE(missionitem.lon)
 				   && PX4_ISFINITE(missionitem.altitude)
@@ -210,20 +216,25 @@ MissionFeasibilityChecker::checkMissionAgainstGeofence(const mission_s &mission,
 		if (point_valid) {
 			if (!have_previous_position) {
 				// Check polygon membership once; the paths check all later positions.
-				point_valid = geofence.checkPointAgainstAllGeofences(missionitem.lat, missionitem.lon, missionitem.altitude);
+				point_valid = check_altitude
+					      ? geofence.checkPointAgainstAllGeofences(missionitem.lat, missionitem.lon, missionitem.altitude)
+					      : geofence.isCloserThanMaxDistToHome(missionitem.lat, missionitem.lon, missionitem.altitude)
+					      && geofence.isInsideHorizontalFences(missionitem.lat, missionitem.lon, missionitem.altitude);
 
 			} else {
 				// Home-distance and altitude limits are separate from the horizontal fence shapes.
 				point_valid = geofence.isCloserThanMaxDistToHome(missionitem.lat, missionitem.lon, missionitem.altitude)
-					      && geofence.isBelowMaxAltitude(missionitem.altitude)
-					      && geofence.isWithinAltitudeBand(missionitem.altitude);
+					      && (!check_altitude || (geofence.isBelowMaxAltitude(missionitem.altitude)
+								      && geofence.isWithinAltitudeBand(missionitem.altitude)));
 			}
 		}
 
 #else
 		// Without path checks every position is checked against the whole fence.
-		point_valid = point_valid && geofence.checkPointAgainstAllGeofences(missionitem.lat, missionitem.lon,
-				missionitem.altitude);
+		point_valid = point_valid && (check_altitude
+					      ? geofence.checkPointAgainstAllGeofences(missionitem.lat, missionitem.lon, missionitem.altitude)
+					      : geofence.isCloserThanMaxDistToHome(missionitem.lat, missionitem.lon, missionitem.altitude)
+					      && geofence.isInsideHorizontalFences(missionitem.lat, missionitem.lon, missionitem.altitude));
 #endif // CONFIG_NAVIGATOR_GEOFENCE_PATH_CHECKS
 
 		// As for the emergency geofence in both branches above, the contingency geofence distance to Home is

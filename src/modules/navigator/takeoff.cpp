@@ -220,7 +220,7 @@ Takeoff::on_active()
 			} else {
 				if (pos_sp_triplet->current.valid
 				    && _navigator->get_vstatus()->vehicle_type == vehicle_status_s::VEHICLE_TYPE_ROTARY_WING) {
-					setLoiterItemFromCurrentPositionSetpoint(_mission_item, pos_sp_triplet->current);
+					setLoiterItemFromCurrentPositionSetpoint(_mission_item, pos_sp_triplet->current, false);
 
 					bool keep_setpoint_position = hasLoiterPosition();
 #if defined(CONFIG_MODULES_VISION_TARGET_ESTIMATOR) && CONFIG_MODULES_VISION_TARGET_ESTIMATOR
@@ -253,7 +253,7 @@ Takeoff::set_takeoff_position()
 
 	float takeoff_altitude_amsl = 0.f;
 
-	if (rep->current.valid && PX4_ISFINITE(rep->current.alt)) {
+	if (rep->current.valid && setpoint_altitude_is_amsl(rep->current)) {
 		takeoff_altitude_amsl = rep->current.alt;
 
 	} else {

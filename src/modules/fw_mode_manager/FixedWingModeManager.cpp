@@ -34,6 +34,7 @@
 #include "FixedWingModeManager.hpp"
 
 #include <cmath>
+#include <lib/position_setpoint/PositionSetpointAltitude.hpp>
 #include <px4_platform_common/events.h>
 #include <uORB/topics/longitudinal_control_configuration.h>
 
@@ -815,9 +816,7 @@ FixedWingModeManager::control_auto_position(const float control_interval, const 
 	const float target_airspeed = pos_sp_curr.cruising_speed > FLT_EPSILON ? pos_sp_curr.cruising_speed : NAN;
 
 	// waypoint is a plain navigation waypoint
-	_foh_altitude_active = true;
-	const float position_sp_alt = calculateFirstOrderHoldAltitude(pos_sp_curr.lat, pos_sp_curr.lon, pos_sp_curr.alt,
-				      _current_latitude, _current_longitude, _current_altitude, acc_rad, _foh_altitude_state);
+	const float position_sp_alt = firstOrderHoldAltitude(pos_sp_curr, acc_rad);
 
 	const fixed_wing_longitudinal_setpoint_s fw_longitudinal_control_sp = {
 		.timestamp = hrt_absolute_time(),
@@ -919,9 +918,7 @@ FixedWingModeManager::control_auto_loiter(const float control_interval, const Ve
 	// Smoothly ramp the altitude setpoint from the current altitude such that the loiter altitude is reached
 	// by the time the vehicle arrives at the loiter circle.
 	const float acc_rad = _directional_guidance.switchDistance(500.0f) + loiter_radius;
-	_foh_altitude_active = true;
-	const float position_sp_alt = calculateFirstOrderHoldAltitude(pos_sp_curr.lat, pos_sp_curr.lon, pos_sp_curr.alt,
-				      _current_latitude, _current_longitude, _current_altitude, acc_rad, _foh_altitude_state);
+	const float position_sp_alt = firstOrderHoldAltitude(pos_sp_curr, acc_rad);
 
 	Vector2f curr_pos_local{_local_pos.x, _local_pos.y};
 	Vector2f curr_wp_local{_global_local_proj_ref.project(curr_wp(0), curr_wp(1))};
@@ -2163,6 +2160,8 @@ FixedWingModeManager::Run()
 
 		_current_altitude = -_local_pos.z + _reference_altitude; // Altitude AMSL in meters
 
+		_terrain_altitude.update(_local_pos);
+
 		// handle estimator reset events. we only adjust setpoins for manual modes
 		if (_control_mode.flag_control_manual_enabled) {
 			// adjust navigation waypoints in position control mode
@@ -2261,7 +2260,7 @@ FixedWingModeManager::Run()
 
 				if (PX4_ISFINITE(trajectory_setpoint.position[2])) {
 					if (_global_local_proj_ref.isInitialized()) {
-						_pos_sp_triplet.current.alt = _reference_altitude - trajectory_setpoint.position[2];
+						set_setpoint_altitude_amsl(_pos_sp_triplet.current, _reference_altitude - trajectory_setpoint.position[2]);
 					}
 				}
 
@@ -2274,22 +2273,16 @@ FixedWingModeManager::Run()
 				}
 
 				_position_setpoint_current_valid = valid_setpoint;
+				_terrain_altitude.setTriplet(_pos_sp_triplet);
 			}
 
 		} else {
 			if (_pos_sp_triplet_sub.update(&_pos_sp_triplet)) {
 
-				_position_setpoint_previous_valid = PX4_ISFINITE(_pos_sp_triplet.previous.lat)
-								    && PX4_ISFINITE(_pos_sp_triplet.previous.lon)
-								    && PX4_ISFINITE(_pos_sp_triplet.previous.alt);
-
-				_position_setpoint_current_valid = PX4_ISFINITE(_pos_sp_triplet.current.lat)
-								   && PX4_ISFINITE(_pos_sp_triplet.current.lon)
-								   && PX4_ISFINITE(_pos_sp_triplet.current.alt);
-
-				_position_setpoint_next_valid = PX4_ISFINITE(_pos_sp_triplet.next.lat)
-								&& PX4_ISFINITE(_pos_sp_triplet.next.lon)
-								&& PX4_ISFINITE(_pos_sp_triplet.next.alt);
+				_position_setpoint_previous_valid = isPositionSetpointFinite(_pos_sp_triplet.previous);
+				_position_setpoint_current_valid = isPositionSetpointFinite(_pos_sp_triplet.current);
+				_position_setpoint_next_valid = isPositionSetpointFinite(_pos_sp_triplet.next);
+				_terrain_altitude.setTriplet(_pos_sp_triplet);
 
 				// The altitude first order hold (FOH) restarts its ramp itself whenever the target altitude
 				// changes, so it must not be reset here: a new triplet that keeps the same target altitude
@@ -2298,6 +2291,8 @@ FixedWingModeManager::Run()
 				_go_direct_to_destination = false;
 			}
 		}
+
+		updateTerrainRelativeSetpoints();
 
 		airspeed_poll();
 		manual_control_setpoint_poll();
@@ -2366,6 +2361,11 @@ FixedWingModeManager::Run()
 
 		switch (_control_mode_current) {
 		case FW_POSCTRL_MODE_AUTO: {
+				if (_pos_sp_triplet.current.valid && PX4_ISFINITE(_terrain_altitude.currentAltitudeAboveTerrain())) {
+					_ctrl_configuration_handler.setClimbRateTarget(_param_fw_t_clmb_max.get());
+					_ctrl_configuration_handler.setSinkRateTarget(_param_fw_t_sink_max.get());
+				}
+
 				control_auto(control_interval, curr_pos, ground_speed, _pos_sp_triplet.previous, _pos_sp_triplet.current,
 					     _pos_sp_triplet.next);
 				break;
@@ -2689,6 +2689,48 @@ FixedWingModeManager::calculateLandingApproachVector() const
 	// entrance point) is nudged with the touchdown point, which does not require any additions to the approach vector
 
 	return landing_approach_vector;
+}
+
+void FixedWingModeManager::updateTerrainRelativeSetpoints()
+{
+	// Terrain-relative setpoints follow the terrain below the vehicle: convert them to AMSL on every update with the
+	// latest terrain altitude. The latch keeps their altitude above the terrain from when the triplet was received.
+	_terrain_altitude.convertTriplet(_pos_sp_triplet);
+
+	switch (_terrain_altitude.takeReport()) {
+	case TerrainAltitudeLatch::Report::kHoldingAltitude:
+		events::send<float>(events::ID("fixedwing_position_control_terrain_alt_hold"), events::Log::Warning,
+				    "No terrain altitude, holding {1:.0m} AMSL until it is valid", _terrain_altitude.holdAltitude());
+		break;
+
+	case TerrainAltitudeLatch::Report::kTerrainRegained:
+		events::send(events::ID("fixedwing_position_control_terrain_alt_regained"), events::Log::Info,
+			     "Terrain altitude valid again, following the terrain");
+		break;
+
+	case TerrainAltitudeLatch::Report::kNone:
+		break;
+	}
+}
+
+bool FixedWingModeManager::isPositionSetpointFinite(const position_setpoint_s &setpoint)
+{
+	return PX4_ISFINITE(setpoint.lat) && PX4_ISFINITE(setpoint.lon) && setpoint_altitude_is_valid(setpoint);
+}
+
+float FixedWingModeManager::firstOrderHoldAltitude(const position_setpoint_s &pos_sp, const float acc_rad)
+{
+	_foh_altitude_active = true;
+
+	// A terrain-relative setpoint is ramped in height above the terrain. Its AMSL altitude changes with the terrain
+	// below the vehicle and would restart the ramp on every update, its height above the terrain does not.
+	const float alt_above_terrain = _terrain_altitude.currentAltitudeAboveTerrain();
+	const bool terrain_relative = pos_sp.valid && PX4_ISFINITE(alt_above_terrain) && PX4_ISFINITE(_terrain_altitude.get());
+	const float target_altitude = terrain_relative ? alt_above_terrain : pos_sp.alt;
+	const float terrain_altitude = terrain_relative ? _terrain_altitude.get() : 0.f;
+
+	return calculateFirstOrderHoldAltitude(pos_sp.lat, pos_sp.lon, target_altitude, _current_latitude, _current_longitude,
+					       _current_altitude - terrain_altitude, acc_rad, _foh_altitude_state, terrain_relative) + terrain_altitude;
 }
 
 float
