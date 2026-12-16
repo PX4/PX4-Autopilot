@@ -33,7 +33,7 @@ int8 SOURCE_SENSOR_3 = 3 # Sensor 3
 int8 SOURCE_SYNTHETIC = 4 # Synthetic airspeed
 
 float32 calibrated_ground_minus_wind_m_s # [m/s] [@invalid NaN] CAS calculated from groundspeed - windspeed, where windspeed is estimated based on a zero-sideslip assumption
-float32 calibraded_airspeed_synth_m_s # [m/s] [@invalid NaN] Synthetic airspeed
+float32 calibrated_airspeed_synth_m_s # [m/s] [@invalid NaN] Synthetic airspeed
 ```
 
 The main things to note are:

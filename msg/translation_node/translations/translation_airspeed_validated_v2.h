@@ -26,7 +26,7 @@ public:
 		msg_newer.true_airspeed_m_s = msg_older.true_airspeed_m_s;
 		msg_newer.airspeed_source = msg_older.airspeed_source;
 		msg_newer.calibrated_ground_minus_wind_m_s = msg_older.calibrated_ground_minus_wind_m_s;
-		msg_newer.calibraded_airspeed_synth_m_s = msg_older.calibraded_airspeed_synth_m_s;
+		msg_newer.calibrated_airspeed_synth_m_s = msg_older.calibraded_airspeed_synth_m_s;
 	}
 
 	static void toOlder(const MessageNewer &msg_newer, MessageOlder &msg_older) {
@@ -37,7 +37,7 @@ public:
 		msg_older.true_airspeed_m_s = msg_newer.true_airspeed_m_s;
 		msg_older.airspeed_source = msg_newer.airspeed_source;
 		msg_older.calibrated_ground_minus_wind_m_s = msg_newer.calibrated_ground_minus_wind_m_s;
-		msg_older.calibraded_airspeed_synth_m_s = msg_newer.calibraded_airspeed_synth_m_s;
+		msg_older.calibraded_airspeed_synth_m_s = msg_newer.calibrated_airspeed_synth_m_s;
 		msg_older.airspeed_derivative_filtered = NAN;
 		msg_older.throttle_filtered = NAN;
 		msg_older.pitch_filtered = NAN;
