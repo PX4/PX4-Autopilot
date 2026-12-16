@@ -60,6 +60,20 @@ public:
 	 */
 	void setParameters(float sample_interval_s, float time_constant_s);
 
+	/**
+	 * @param sample_interval_us interval between two samples in microseconds
+	 * @param time_constant_us filter time constant determining convergence in microseconds
+	 */
+	void setParameters(uint64_t sample_interval_us, uint64_t time_constant_us);
+
+	// @return false and leave the parameters unchanged if the cutoff is not below the Nyquist frequency
+	bool setCutoffFreq(float sample_freq, float cutoff_freq);
+
+	void setCutoffFreq(float cutoff_freq);
+
+	// a time constant of 0 means no filtering, i.e. an infinite cutoff frequency
+	float getCutoffFreq() const;
+
 protected:
 	float _time_constant{0.f};
 	float _alpha{0.f};
@@ -78,39 +92,6 @@ public:
 	explicit AlphaFilter(uint64_t time_constant_us) { _time_constant = static_cast<float>(time_constant_us) * 1e-6f; }
 
 	~AlphaFilter() = default;
-
-	/**
-	 * @param sample_interval_us interval between two samples in microseconds
-	 * @param time_constant_us filter time constant determining convergence in microseconds
-	 */
-	void setParameters(uint64_t sample_interval_us, uint64_t time_constant_us)
-	{
-		setParameters(static_cast<float>(sample_interval_us) * 1e-6f,
-			      static_cast<float>(time_constant_us) * 1e-6f);
-	}
-
-	bool setCutoffFreq(float sample_freq, float cutoff_freq)
-	{
-		if ((sample_freq <= 0.f) || (cutoff_freq <= 0.f) || (cutoff_freq >= sample_freq / 2.f)
-		    || !isFinite(sample_freq) || !isFinite(cutoff_freq)) {
-
-			// Invalid parameters
-			return false;
-		}
-
-		setParameters(1.f / sample_freq, 1.f / (M_TWOPI_F * cutoff_freq));
-		return true;
-	}
-
-	void setCutoffFreq(float cutoff_freq)
-	{
-		if (cutoff_freq > FLT_EPSILON) {
-			_time_constant = 1.f / (M_TWOPI_F * cutoff_freq);
-
-		} else {
-			_time_constant = 0.f;
-		}
-	}
 
 	/**
 	 * Set filter parameter alpha directly without time abstraction
@@ -150,8 +131,6 @@ public:
 	}
 
 	const T &getState() const { return _filter_state; }
-	// a time constant of 0 means no filtering, i.e. an infinite cutoff frequency
-	float getCutoffFreq() const { return (_time_constant > FLT_EPSILON) ? 1.f / (M_TWOPI_F * _time_constant) : INFINITY; }
 
 	// delete mixing seconds with microseconds explicitly -> better compiler error
 	AlphaFilter(uint64_t sample_interval_us, float time_constant_s) = delete;
