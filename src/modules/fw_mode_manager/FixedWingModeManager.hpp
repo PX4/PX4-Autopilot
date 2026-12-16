@@ -741,9 +741,11 @@ private:
 						const bool abort_on_terrain_measurement_timeout, const bool abort_on_terrain_timeout);
 
 	/**
-	 * @brief Replace the altitude of the terrain-relative setpoints of the triplet with the latest terrain altitude
+	 * @brief AMSL copy of the triplet: terrain-relative setpoints get the latest terrain altitude plus their height
+	 *
+	 * Also reports to the operator when the altitude is held without terrain altitude, and when it is followed again.
 	 */
-	void updateTerrainRelativeSetpoints();
+	position_setpoint_triplet_s terrainRelativeSetpointsToAmsl();
 
 	/**
 	 * @return true if latitude, longitude and altitude of the setpoint are valid
@@ -754,7 +756,7 @@ private:
 	 * @brief Altitude setpoint ramped with calculateFirstOrderHoldAltitude(), in height above the terrain for a
 	 * terrain-relative setpoint
 	 *
-	 * @param pos_sp current position setpoint, after updateTerrainRelativeSetpoints()
+	 * @param pos_sp current position setpoint of the AMSL triplet from terrainRelativeSetpointsToAmsl()
 	 * @param acc_rad [m] distance to the setpoint at which its altitude is reached
 	 * @return [m AMSL] altitude setpoint
 	 */

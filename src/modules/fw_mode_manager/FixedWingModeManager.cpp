@@ -2273,7 +2273,6 @@ FixedWingModeManager::Run()
 				}
 
 				_position_setpoint_current_valid = valid_setpoint;
-				_terrain_altitude.setTriplet(_pos_sp_triplet);
 			}
 
 		} else {
@@ -2282,7 +2281,6 @@ FixedWingModeManager::Run()
 				_position_setpoint_previous_valid = isPositionSetpointFinite(_pos_sp_triplet.previous);
 				_position_setpoint_current_valid = isPositionSetpointFinite(_pos_sp_triplet.current);
 				_position_setpoint_next_valid = isPositionSetpointFinite(_pos_sp_triplet.next);
-				_terrain_altitude.setTriplet(_pos_sp_triplet);
 
 				// The altitude first order hold (FOH) restarts its ramp itself whenever the target altitude
 				// changes, so it must not be reset here: a new triplet that keeps the same target altitude
@@ -2291,8 +2289,6 @@ FixedWingModeManager::Run()
 				_go_direct_to_destination = false;
 			}
 		}
-
-		updateTerrainRelativeSetpoints();
 
 		airspeed_poll();
 		manual_control_setpoint_poll();
@@ -2320,6 +2316,9 @@ FixedWingModeManager::Run()
 		Vector2f ground_speed(_local_pos.vx, _local_pos.vy);
 
 		set_control_mode_current(now);
+
+		// The control methods below get an AMSL copy. _pos_sp_triplet stays as received.
+		const position_setpoint_triplet_s triplet = terrainRelativeSetpointsToAmsl();
 
 		update_in_air_states(now);
 
@@ -2366,8 +2365,8 @@ FixedWingModeManager::Run()
 					_ctrl_configuration_handler.setSinkRateTarget(_param_fw_t_sink_max.get());
 				}
 
-				control_auto(control_interval, curr_pos, ground_speed, _pos_sp_triplet.previous, _pos_sp_triplet.current,
-					     _pos_sp_triplet.next);
+				control_auto(control_interval, curr_pos, ground_speed, triplet.previous, triplet.current,
+					     triplet.next);
 				break;
 			}
 
@@ -2382,28 +2381,28 @@ FixedWingModeManager::Run()
 			}
 
 		case FW_POSCTRL_MODE_AUTO_LANDING_STRAIGHT: {
-				control_auto_landing_straight(now, control_interval, ground_speed, _pos_sp_triplet.previous,
-							      _pos_sp_triplet.current);
+				control_auto_landing_straight(now, control_interval, ground_speed, triplet.previous,
+							      triplet.current);
 				break;
 			}
 
 		case FW_POSCTRL_MODE_AUTO_LANDING_CIRCULAR: {
-				control_auto_landing_circular(now, control_interval, ground_speed, _pos_sp_triplet.current);
+				control_auto_landing_circular(now, control_interval, ground_speed, triplet.current);
 				break;
 			}
 
 		case FW_POSCTRL_MODE_AUTO_PATH: {
-				control_auto_path(control_interval, curr_pos, ground_speed, _pos_sp_triplet.current);
+				control_auto_path(control_interval, curr_pos, ground_speed, triplet.current);
 				break;
 			}
 
 		case FW_POSCTRL_MODE_AUTO_TAKEOFF: {
-				control_auto_takeoff(now, control_interval, curr_pos, ground_speed, _pos_sp_triplet.current);
+				control_auto_takeoff(now, control_interval, curr_pos, ground_speed, triplet.current);
 				break;
 			}
 
 		case FW_POSCTRL_MODE_AUTO_TAKEOFF_NO_NAV: {
-				control_auto_takeoff_no_nav(_local_pos.timestamp, control_interval, _pos_sp_triplet.current.alt);
+				control_auto_takeoff_no_nav(_local_pos.timestamp, control_interval, triplet.current.alt);
 				break;
 			}
 
@@ -2422,7 +2421,7 @@ FixedWingModeManager::Run()
 			}
 
 		case FW_POSCTRL_MODE_TRANSITION_TO_HOVER_LINE_FOLLOW: {
-				control_backtransition_line_follow(ground_speed, _pos_sp_triplet.current);
+				control_backtransition_line_follow(ground_speed, triplet.current);
 				break;
 			}
 
@@ -2691,11 +2690,11 @@ FixedWingModeManager::calculateLandingApproachVector() const
 	return landing_approach_vector;
 }
 
-void FixedWingModeManager::updateTerrainRelativeSetpoints()
+position_setpoint_triplet_s FixedWingModeManager::terrainRelativeSetpointsToAmsl()
 {
 	// Terrain-relative setpoints follow the terrain below the vehicle: convert them to AMSL on every update with the
-	// latest terrain altitude. The latch keeps their altitude above the terrain from when the triplet was received.
-	_terrain_altitude.convertTriplet(_pos_sp_triplet);
+	// latest terrain altitude.
+	const position_setpoint_triplet_s triplet = _terrain_altitude.toAmsl(_pos_sp_triplet);
 
 	switch (_terrain_altitude.takeReport()) {
 	case TerrainAltitudeLatch::Report::kHoldingAltitude:
@@ -2711,6 +2710,8 @@ void FixedWingModeManager::updateTerrainRelativeSetpoints()
 	case TerrainAltitudeLatch::Report::kNone:
 		break;
 	}
+
+	return triplet;
 }
 
 bool FixedWingModeManager::isPositionSetpointFinite(const position_setpoint_s &setpoint)

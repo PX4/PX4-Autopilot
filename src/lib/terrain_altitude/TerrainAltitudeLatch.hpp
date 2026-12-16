@@ -54,7 +54,7 @@ class TerrainAltitudeLatch
 {
 public:
 	/**
-	 * What changed in the last convertTriplet() that the vehicle operator should know about
+	 * What changed in the last toAmsl() that the vehicle operator should know about
 	 */
 	enum class Report {
 		kNone,
@@ -82,24 +82,17 @@ public:
 	}
 
 	/**
-	 * Record the terrain-relative setpoints of a new triplet, call it whenever the triplet is replaced
-	 */
-	void setTriplet(const position_setpoint_triplet_s &triplet)
-	{
-		_alt_above_terrain[kPrevious] = altitudeAboveTerrain(triplet.previous);
-		_alt_above_terrain[kCurrent] = altitudeAboveTerrain(triplet.current);
-		_alt_above_terrain[kNext] = altitudeAboveTerrain(triplet.next);
-	}
-
-	/**
-	 * Set the AMSL altitude of the terrain-relative setpoints recorded with setTriplet()
+	 * AMSL copy of a triplet: its terrain-relative setpoints get the terrain altitude plus their altitude above it,
+	 * or the held vehicle altitude without a valid terrain altitude. The triplet itself is not changed.
 	 *
 	 * Call it on every update, after update(): whether the current setpoint is terrain-relative decides when the vehicle
 	 * altitude starts being held.
 	 */
-	void convertTriplet(position_setpoint_triplet_s &triplet)
+	position_setpoint_triplet_s toAmsl(const position_setpoint_triplet_s &triplet)
 	{
-		if (!PX4_ISFINITE(_alt_above_terrain[kCurrent])) {
+		_current_alt_above_terrain = altitudeAboveTerrain(triplet.current);
+
+		if (!PX4_ISFINITE(_current_alt_above_terrain)) {
 			_hold_alt = NAN;
 			_warning_reported = false;
 
@@ -115,10 +108,17 @@ public:
 			_report = Report::kHoldingAltitude;
 		}
 
-		convert(triplet.previous, _alt_above_terrain[kPrevious]);
-		convert(triplet.current, _alt_above_terrain[kCurrent]);
-		convert(triplet.next, _alt_above_terrain[kNext]);
+		position_setpoint_triplet_s converted = triplet;
+		convert(converted.previous);
+		convert(converted.current);
+		convert(converted.next);
+		return converted;
 	}
+
+	/**
+	 * @return true if the current setpoint of the last toAmsl() is terrain-relative and the terrain altitude is valid
+	 */
+	bool isFollowingTerrain() const { return PX4_ISFINITE(_current_alt_above_terrain) && _valid; }
 
 	/**
 	 * @return [m AMSL] Terrain altitude below the vehicle, NAN if its estimate is not valid
@@ -133,7 +133,7 @@ public:
 	/**
 	 * @return [m] Altitude above the terrain of the current setpoint, NAN if it is not terrain-relative
 	 */
-	float currentAltitudeAboveTerrain() const { return _alt_above_terrain[kCurrent]; }
+	float currentAltitudeAboveTerrain() const { return _current_alt_above_terrain; }
 
 	/**
 	 * @return the last report, once: the next call returns kNone until there is a new one
@@ -151,8 +151,6 @@ public:
 	float holdAltitude() const { return _hold_alt; }
 
 private:
-	enum Index { kPrevious, kCurrent, kNext, kCount };
-
 	static float altitudeAboveTerrain(const position_setpoint_s &setpoint)
 	{
 		return (setpoint.valid && setpoint_altitude_is_terrain(setpoint)) ? setpoint.alt : NAN;
@@ -161,8 +159,10 @@ private:
 	/**
 	 * [m AMSL] The terrain altitude plus the altitude above it, else the held altitude, else the vehicle altitude
 	 */
-	void convert(position_setpoint_s &setpoint, float alt_above_terrain) const
+	void convert(position_setpoint_s &setpoint) const
 	{
+		const float alt_above_terrain = altitudeAboveTerrain(setpoint);
+
 		if (!PX4_ISFINITE(alt_above_terrain)) {
 			return;
 		}
@@ -178,7 +178,7 @@ private:
 		}
 	}
 
-	float _alt_above_terrain[kCount] {NAN, NAN, NAN}; ///< [m] of the setpoints of the triplet, NAN if not terrain-relative
+	float _current_alt_above_terrain{NAN}; ///< [m] of the current setpoint of the last toAmsl(), NAN if not terrain-relative
 	float _terrain_alt{NAN};
 	float _vehicle_alt{NAN};
 	float _hold_alt{NAN};
