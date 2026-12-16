@@ -79,7 +79,11 @@ public:
 	void on_active() override;
 	void on_inactivation() override;
 
-	void set_mode(PrecLandMode mode) { _mode = mode; };
+	/**
+	 * Start a new precision landing at the given landing point. Call after on_activation().
+	 * @param alt_amsl landing altitude [m AMSL] given by the landing waypoint, NAN if none
+	 */
+	void start(PrecLandMode mode, double lat, double lon, float alt_amsl);
 
 	PrecLandMode get_mode() { return _mode; };
 
@@ -156,6 +160,7 @@ private:
 
 	int _search_cnt{0}; /**< counter of how many times we had to search for the landing target */
 	float _approach_alt{0.0f}; /**< altitude at which to stay during horizontal approach */
+	float _land_alt{NAN}; /**< Landing altitude AMSL given by the landing waypoint, NAN if none */
 
 	matrix::Vector2f _sp_pev;
 	matrix::Vector2f _sp_pev_prev;
