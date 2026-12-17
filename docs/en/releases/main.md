@@ -135,6 +135,13 @@ Please continue reading for [upgrade instructions](#upgrade-guide).
   The same applies whenever Return cannot run, for example without a valid Home position or when an external Return mode reports that it cannot run.
   Without a rally point the check reports an error in flight whatever [COM_ARM_RTL_REQ](../advanced_config/parameter_reference.md#COM_ARM_RTL_REQ) says; the parameter only decides arming.
   `RTL_TYPE` 5 no longer requires a Home position; a rally point with an altitude relative to Home is skipped while Home is not set.
+- **Linux setup scripts install the PX4 Python dependencies into a venv.**
+  `ubuntu.sh` and `arch.sh` now install them into `PX4-Autopilot/.venv`, as `macos.sh` already did, rather than into the system or user Python (in the PX4 development containers the venv is `/opt/px4-venv`, and is already active).
+  To move an existing setup to the venv, rerun the script in your clone (for example `bash PX4-Autopilot/Tools/setup/ubuntu.sh`).
+  A copy of the script downloaded on its own puts the venv next to itself, where `make` builds do not find it.
+  `make` builds use the venv in the clone automatically; to run PX4 Python scripts directly, activate it first with `source .venv/bin/activate`.
+  Packages installed by earlier runs of the scripts (in `~/.local` or the system site-packages) are not removed: uninstall them with `pip uninstall` if they conflict with other Python tools, such as ROS 2.
+  The ROS 2 Python dependencies are now installed with `apt` (see [ROS 2 User Guide](../ros2/user_guide.md#install-ros-2)). ([PX4-Autopilot#30414](https://github.com/PX4/PX4-Autopilot/pull/30414))
 
 ## Other changes
 

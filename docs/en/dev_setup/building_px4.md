@@ -272,7 +272,7 @@ Activate the PX4 Python venv and install it:
 ```
 
 The setup scripts for [Ubuntu](../dev_setup/dev_env_linux_ubuntu.md), [Arch](../dev_setup/dev_env_linux_arch.md) and [macOS](../dev_setup/dev_env_mac.md) install the PX4 Python dependencies into a Python virtual environment (venv) in the `.venv` directory of the PX4-Autopilot source tree, rather than into the system or user Python installation.
-The build finds this venv on its own, also from a git worktree that has no `.venv` of its own.
+`make` builds use it automatically, also from a git worktree that has no `.venv` of its own.
 To run PX4 Python scripts (such as `Tools/mavlink_shell.py`) directly, first activate the venv in each new terminal:
 
 ```sh
