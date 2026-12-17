@@ -108,19 +108,17 @@ void PrecLand::start(PrecLandMode mode, double lat, double lon, float alt_amsl)
 	_land_alt = alt_amsl;
 	_hold_alt = vehicle_alt();
 
-	// fly to the landing point at the current altitude
-	position_setpoint_triplet_s *pos_sp_triplet = _navigator->get_position_setpoint_triplet();
-	pos_sp_triplet->current.lat = lat;
-	pos_sp_triplet->current.lon = lon;
-	pos_sp_triplet->current.alt = _navigator->get_global_position()->alt;
-	pos_sp_triplet->current.valid = true;
-	pos_sp_triplet->current.timestamp = hrt_absolute_time();
-
 #if defined(CONFIG_MODULES_VISION_TARGET_ESTIMATOR) && CONFIG_MODULES_VISION_TARGET_ESTIMATOR
 	reset_target_yaw_state();
 #endif // CONFIG_MODULES_VISION_TARGET_ESTIMATOR
 
 	switch_to_state(PrecLandState::Start);
+
+	// Fly to the landing point at the current altitude.
+	position_setpoint_triplet_s *pos_sp_triplet = _navigator->get_position_setpoint_triplet();
+	pos_sp_triplet->current.valid = true;
+	pos_sp_triplet->current.timestamp = hrt_absolute_time();
+	hold_at(_aim_xy, _hold_alt);
 }
 
 void
