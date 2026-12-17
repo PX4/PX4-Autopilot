@@ -27,7 +27,9 @@ The PDB01 is available in two variants:
 
 ## Hardware Setup {#hardware_setup}
 
-<!-- TBD: wiring from the power module to the PDB01 input, and from the outputs to the ESCs and other devices. -->
+1. Connect the output of the power module (such as the XT60 output of the [Agam DPM01](agam_dpm01_powermodule.md)) to the XT60 input.
+2. On the plain variant, solder XT30 connectors to the outputs.
+3. Connect the ESCs and other devices to the XT30 outputs.
 
 ## Further Information {#further_information}
 
