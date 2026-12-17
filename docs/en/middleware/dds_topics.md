@@ -113,7 +113,7 @@ They are not build into the module, and hence are neither published or subscribe
 - [AdcReport](../msg_docs/AdcReport.md)
 - [Airspeed](../msg_docs/Airspeed.md)
 - [AirspeedValidatedV0](../msg_docs/AirspeedValidatedV0.md)
-- [AirspeedWind](../msg_docs/AirspeedWind.md)
+- [AirspeedValidatorStatus](../msg_docs/AirspeedValidatorStatus.md)
 - [ArmingCheckReplyV0](../msg_docs/ArmingCheckReplyV0.md)
 - [ArmingCheckRequestV0](../msg_docs/ArmingCheckRequestV0.md)
 - [AutotuneAttitudeControlStatus](../msg_docs/AutotuneAttitudeControlStatus.md)

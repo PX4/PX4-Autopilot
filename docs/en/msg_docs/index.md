@@ -94,7 +94,7 @@ Graphs showing how these are used [can be found here](../middleware/uorb_graph.m
 - [ActuatorTest](ActuatorTest.md)
 - [AdcReport](AdcReport.md) — ADC raw data.
 - [Airspeed](Airspeed.md) — Airspeed data from sensors.
-- [AirspeedWind](AirspeedWind.md) — Wind estimate (from airspeed_selector).
+- [AirspeedValidatorStatus](AirspeedValidatorStatus.md) — Airspeed validator status (from airspeed_selector).
 - [AutotuneAttitudeControlStatus](AutotuneAttitudeControlStatus.md) — Autotune attitude control status.
 - [BatteryInfo](BatteryInfo.md) — Battery information.
 - [ButtonEvent](ButtonEvent.md)

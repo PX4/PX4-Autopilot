@@ -69,7 +69,7 @@ AirspeedValidator::update_airspeed_validator(const airspeed_validator_update_dat
 void
 AirspeedValidator::set_data_missing(const uint64_t timestamp)
 {
-	_failed_checks |= airspeed_wind_s::AIRSPEED_CHECK_DATA_MISSING;
+	_failed_checks |= airspeed_validator_status_s::AIRSPEED_CHECK_DATA_MISSING;
 	_time_checks_failed = timestamp;
 }
 
@@ -91,10 +91,10 @@ AirspeedValidator::update_wind_estimator(const uint64_t time_now_usec, float air
 }
 
 // this function returns the current states of the wind estimator to be published in the airspeed module
-airspeed_wind_s
+airspeed_validator_status_s
 AirspeedValidator::get_wind_estimator_states(uint64_t timestamp)
 {
-	airspeed_wind_s wind_est = {};
+	airspeed_validator_status_s wind_est = {};
 
 	wind_est.timestamp = timestamp;
 	wind_est.windspeed_north = _wind_estimator.get_wind()(0);
@@ -202,7 +202,7 @@ AirspeedValidator::check_airspeed_data_stuck(uint64_t time_now)
 	// Only consider fixed-wing flight as some airspeed sensors have a very low resolution around 0m/s and
 	// can output the exact same value for several seconds then.
 
-	if (!(_enabled_checks & airspeed_wind_s::AIRSPEED_CHECK_DATA_STUCK)) {
+	if (!(_enabled_checks & airspeed_validator_status_s::AIRSPEED_CHECK_DATA_STUCK)) {
 		_data_stuck_test_failed = false;
 		return;
 	}
@@ -227,7 +227,7 @@ AirspeedValidator::check_airspeed_innovation(uint64_t time_now, float estimator_
 	}
 
 	// reset states if check is disabled, we are not flying or wind estimator was just initialized/reset
-	if (!(_enabled_checks & airspeed_wind_s::AIRSPEED_CHECK_INNOVATION) || !_in_fixed_wing_flight
+	if (!(_enabled_checks & airspeed_validator_status_s::AIRSPEED_CHECK_INNOVATION) || !_in_fixed_wing_flight
 	    || (time_now < _time_wind_estimator_initialized + 5_s)) {
 		_innovations_check_failed = false;
 		_aspd_innov_integ_state = 0.f;
@@ -266,7 +266,7 @@ AirspeedValidator::check_load_factor(float accel_z, bool ground_contact)
 
 	// The check is also suspended while the land detector reports ground contact. After touchdown the airspeed
 	// collapses while the vehicle is not yet detected as landed (e.g. landing in Stabilized mode).
-	if (!(_enabled_checks & airspeed_wind_s::AIRSPEED_CHECK_LOAD_FACTOR) || ground_contact) {
+	if (!(_enabled_checks & airspeed_validator_status_s::AIRSPEED_CHECK_LOAD_FACTOR) || ground_contact) {
 		_load_factor_ratio = 0.5f;
 		_load_factor_check_failed = false;
 		return;
@@ -295,7 +295,7 @@ AirspeedValidator::check_first_principle(uint64_t timestamp, bool fp_conditions_
 {
 	_fp_integrators_settled.set_state_and_update(fp_conditions_met, timestamp);
 
-	_first_principle_check_failed = (_enabled_checks & airspeed_wind_s::AIRSPEED_CHECK_FIRST_PRINCIPLE)
+	_first_principle_check_failed = (_enabled_checks & airspeed_validator_status_s::AIRSPEED_CHECK_FIRST_PRINCIPLE)
 					&& _fp_integrators_settled.get_state()
 					&& tecs_throttle_integ > _fp_throttle_integ_limit && tecs_pitch_integ < _fp_pitch_integ_limit;
 }
@@ -303,10 +303,10 @@ AirspeedValidator::check_first_principle(uint64_t timestamp, bool fp_conditions_
 void
 AirspeedValidator::update_airspeed_valid_status(const uint64_t timestamp)
 {
-	const uint8_t failing_checks = (_data_stuck_test_failed ? airspeed_wind_s::AIRSPEED_CHECK_DATA_STUCK : 0)
-				       | (_innovations_check_failed ? airspeed_wind_s::AIRSPEED_CHECK_INNOVATION : 0)
-				       | (_load_factor_check_failed ? airspeed_wind_s::AIRSPEED_CHECK_LOAD_FACTOR : 0)
-				       | (_first_principle_check_failed ? airspeed_wind_s::AIRSPEED_CHECK_FIRST_PRINCIPLE : 0);
+	const uint8_t failing_checks = (_data_stuck_test_failed ? airspeed_validator_status_s::AIRSPEED_CHECK_DATA_STUCK : 0)
+				       | (_innovations_check_failed ? airspeed_validator_status_s::AIRSPEED_CHECK_INNOVATION : 0)
+				       | (_load_factor_check_failed ? airspeed_validator_status_s::AIRSPEED_CHECK_LOAD_FACTOR : 0)
+				       | (_first_principle_check_failed ? airspeed_validator_status_s::AIRSPEED_CHECK_FIRST_PRINCIPLE : 0);
 
 	if (failing_checks) {
 		_time_checks_failed = timestamp;
@@ -329,6 +329,6 @@ AirspeedValidator::update_airspeed_valid_status(const uint64_t timestamp)
 
 	if (_checks_clear_delay > 0.f && (timestamp > _time_checks_failed + static_cast<hrt_abstime>(_checks_clear_delay * 1_s))) {
 		// the first principle failure persists: without the sensor in use the integrators carry no information about it
-		_failed_checks &= airspeed_wind_s::AIRSPEED_CHECK_FIRST_PRINCIPLE;
+		_failed_checks &= airspeed_validator_status_s::AIRSPEED_CHECK_FIRST_PRINCIPLE;
 	}
 }
