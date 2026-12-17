@@ -358,12 +358,16 @@ MissionFeasibilityChecker::checkSafePointsFeasible(uint8_t dataman_id, uint16_t 
 
 		if (point_valid_here) {
 			// The vehicle loiters at a rally point: the circle must stay clear of every polygon and circle by the
-			// contingency margin, and inside the Home distance. Same radius as for mission loiters.
+			// contingency margin, and inside the Home distance.
 			Geofence::PathCheck path{};
 			path.start = {position.lat, position.lon};
 			path.end = path.start;
+			// Return loiters at a rally point with RTL_LOITER_RAD when the item has no radius (RtlDirect::sanitizeLandApproach),
+			// not with NAV_LOITER_RAD as missions do.
+			float rtl_loiter_rad = 0.f;
+			param_get(param_handle(px4::params::RTL_LOITER_RAD), &rtl_loiter_rad);
 			path.end_radius = circling_vehicle ? (fabsf(item.loiter_radius) > FLT_EPSILON ? fabsf(item.loiter_radius) :
-							      _navigator->get_default_loiter_rad()) : 0.f;
+							      fabsf(rtl_loiter_rad)) : 0.f;
 			path.margin = geofence.getContGeofencePlanMargin();
 			bool clear = false;
 
