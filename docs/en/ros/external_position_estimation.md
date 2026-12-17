@@ -117,8 +117,8 @@ The value can further be tuned by varying the parameter to find the value that y
 You will first need to [switch to the LPE estimator](../advanced/switching_state_estimators.md) by setting the following parameters: [LPE_EN](../advanced_config/parameter_reference.md#LPE_EN) (1), [EKF2_EN](../advanced_config/parameter_reference.md#EKF2_EN) (0), [ATT_EN](../advanced_config/parameter_reference.md#ATT_EN) (1).
 
 ::: info
-LPE is not included in the default firmware of many boards.
-See [Switching State Estimators](../advanced/switching_state_estimators.md#how-to-enable-different-estimators) for how to build firmware that includes it.
+Many boards don't include both LPE and the Q estimator in their default firmware.
+See [Switching State Estimators](../advanced/switching_state_estimators.md#how-to-enable-different-estimators) for how to build firmware that includes them.
 :::
 
 ### Enabling External Pose Input
