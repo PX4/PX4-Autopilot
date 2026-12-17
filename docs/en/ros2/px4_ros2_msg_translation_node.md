@@ -187,7 +187,7 @@ Version 0 of a topic means that no `_v<version>` suffix should be added.
 :::
 
 ::: info
-Message compatibility checks using [MessageFormatRequest](../msg_docs/MessageFormatRequest.md) take the topic name _without_ the version suffix (for example `/fmu/out/vehicle_status`, not `/fmu/out/vehicle_status_v1`).
+Message compatibility checks using [MessageFormatRequest](../msg_docs/MessageFormatRequest.md) take the topic name _without_ the version suffix (for example `/fmu/out/vehicle_status`, not `/fmu/out/vehicle_status_v<N>`).
 A versioned name returns `success=false`.
 The returned hash describes the message definition in the running PX4 firmware (the latest version), not older versions that the translation node converts.
 :::
