@@ -793,9 +793,9 @@ void FlightTaskAuto::_ekfResetHandlerPositionZ(const float delta_z)
 
 void FlightTaskAuto::_ekfResetHandlerHagl(const float delta_hagl)
 {
-	// only a ground altitude given by the distance sensor follows the height above ground estimate
-	if ((_land_best_ground_source == LandGroundSource::kDistanceSensor) && PX4_ISFINITE(_land_ground_z)) {
-		_land_ground_z += delta_hagl;
+	// Drop a ground altitude given by the distance sensor.
+	if (_land_best_ground_source == LandGroundSource::kDistanceSensor) {
+		_land_ground_z = NAN;
 	}
 }
 
