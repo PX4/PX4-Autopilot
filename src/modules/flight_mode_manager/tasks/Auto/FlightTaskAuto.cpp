@@ -105,6 +105,69 @@ bool FlightTaskAuto::updateInitialize()
 	return ret;
 }
 
+FlightTaskAuto::LandGroundSource FlightTaskAuto::_evaluateHeightAboveGround()
+{
+	const int32_t sources = _param_mpc_land_gnd_src.get();
+	const auto enabled = [sources](LandGroundSource source) {
+		return (sources & (1 << static_cast<uint8_t>(source))) != 0;
+	};
+
+	const vehicle_local_position_s *lpos = &_sub_vehicle_local_position.get();
+
+	if (enabled(LandGroundSource::kDistanceSensor)
+	    && (lpos->dist_bottom_sensor_bitfield & vehicle_local_position_s::DIST_BOTTOM_SENSOR_RANGE)
+	    && PX4_ISFINITE(_dist_to_bottom)) {
+		_dist_to_ground = _dist_to_bottom;
+		return LandGroundSource::kDistanceSensor;
+	}
+
+	// the landing target is only polled when it can be used
+	if (enabled(LandGroundSource::kLandingTarget)) {
+		_landing_target_pose_sub.update();
+
+		const landing_target_pose_s *target = &_landing_target_pose_sub.get();
+
+		// the landing target and the landing waypoint are only trusted below the vehicle
+		if (target->abs_pos_valid && target->rel_vel_ekf2_valid && (hrt_elapsed_time(&target->timestamp) < _timeout)
+		    && PX4_ISFINITE(target->z_abs) && (target->z_abs > _position(2))) {
+			_dist_to_ground = target->z_abs - _position(2);
+			return LandGroundSource::kLandingTarget;
+		}
+	}
+
+	if (enabled(LandGroundSource::kLandingWaypoint)) {
+		// only a landing started by Mission or Return provides a landing altitude
+		const uint8_t nav_state = _sub_vehicle_status.get().nav_state;
+		const float landing_waypoint_z = ((nav_state == vehicle_status_s::NAVIGATION_STATE_AUTO_MISSION)
+						  || (nav_state == vehicle_status_s::NAVIGATION_STATE_AUTO_RTL)) ? _triplet_current(2) : NAN;
+
+		if (PX4_ISFINITE(landing_waypoint_z) && (landing_waypoint_z > _position(2))) {
+			_dist_to_ground = landing_waypoint_z - _position(2);
+			return LandGroundSource::kLandingWaypoint;
+		}
+	}
+
+	if (enabled(LandGroundSource::kHome)) {
+		const home_position_s *home = &_sub_home_position.get();
+
+		if (home->valid_lpos && PX4_ISFINITE(home->z)) {
+			_dist_to_ground = home->z - _position(2);
+			return LandGroundSource::kHome;
+		}
+
+	}
+
+	// the ground is at the origin of the local frame
+	if (enabled(LandGroundSource::kEkfOrigin)) {
+		_dist_to_ground = -_position(2);
+		return LandGroundSource::kEkfOrigin;
+	}
+
+	// no enabled source is valid, descend at MPC_LAND_SPEED
+	_dist_to_ground = NAN;
+	return LandGroundSource::kNone;
+}
+
 bool FlightTaskAuto::update()
 {
 	bool ret = FlightTask::update();
@@ -266,21 +329,52 @@ void FlightTaskAuto::_prepareLandSetpoints()
 {
 	_velocity_setpoint.setNaN(); // Don't take over any smoothed velocity setpoint
 
-	// Slow down automatic descend close to ground
-	float vertical_speed = math::interpolate(_dist_to_ground,
-			       _param_mpc_land_alt2.get(), _param_mpc_land_alt1.get(),
-			       _param_mpc_land_speed.get(), _param_mpc_z_vel_max_dn.get());
-
-	bool range_dist_available = PX4_ISFINITE(_dist_to_bottom);
-
-	if (range_dist_available && _dist_to_bottom <= _param_mpc_land_alt3.get()) {
-		vertical_speed = _param_mpc_land_crwl.get();
-	}
-
 	if (_type_previous != WaypointType::land) {
 		_stick_acceleration_xy.resetPosition(Vector2f(_triplet_current));
 		_initial_land_position = Vector3f(_triplet_current(0), _triplet_current(1), NAN);
+		_land_best_ground_source = LandGroundSource::kNone;
+		_land_ground_z = NAN;
 	}
+
+	// Selected after FlightTask::update() so a height above ground reset invalidates the distance sensor in this cycle
+	LandGroundSource ground_source = _evaluateHeightAboveGround();
+
+	// When the best source used during this landing is lost, keep its last ground altitude for kGroundHoldTimeout
+	// before falling back to a lower priority source, which may be far off the actual ground.
+	static constexpr hrt_abstime kGroundHoldTimeout = 1_s;
+
+	if (ground_source <= _land_best_ground_source) {
+		_land_ground_z = _position(2) + _dist_to_ground;
+		_land_ground_z_timestamp = _time_stamp_current;
+
+	} else if (PX4_ISFINITE(_land_ground_z) && PX4_ISFINITE(_position(2))
+		   && (_time_stamp_current < _land_ground_z_timestamp + kGroundHoldTimeout)) {
+		_dist_to_ground = _land_ground_z - _position(2);
+		ground_source = _land_best_ground_source;
+	}
+
+	// Slow down automatic descend close to ground, descend at landing speed if the height above ground is unknown
+	float vertical_speed = _param_mpc_land_speed.get();
+
+	if (PX4_ISFINITE(_dist_to_ground)) {
+		vertical_speed = math::interpolate(_dist_to_ground,
+						   _param_mpc_land_alt2.get(), _param_mpc_land_alt1.get(),
+						   _param_mpc_land_speed.get(), _param_mpc_z_vel_max_dn.get());
+	}
+
+	if ((ground_source == LandGroundSource::kDistanceSensor) && _dist_to_ground <= _param_mpc_land_alt3.get()) {
+		vertical_speed = _param_mpc_land_crwl.get();
+	}
+
+	// Falling back to a lower priority source never speeds up the descent
+	if (ground_source <= _land_best_ground_source) {
+		_land_best_ground_source = ground_source;
+
+	} else {
+		vertical_speed = math::min(vertical_speed, _land_fallback_speed_limit);
+	}
+
+	_land_fallback_speed_limit = vertical_speed;
 
 	// Update xy-position in case of landing position changes (etc. precision landing)
 	_land_position = Vector3f(_triplet_current(0), _triplet_current(1), NAN);
@@ -691,6 +785,18 @@ void FlightTaskAuto::_ekfResetHandlerPositionZ(const float delta_z)
 	}
 
 #endif // CONFIG_MODULES_VISION_TARGET_ESTIMATOR
+
+	if (PX4_ISFINITE(_land_ground_z)) {
+		_land_ground_z += delta_z;
+	}
+}
+
+void FlightTaskAuto::_ekfResetHandlerHagl(const float delta_hagl)
+{
+	// Drop a ground altitude given by the distance sensor.
+	if (_land_best_ground_source == LandGroundSource::kDistanceSensor) {
+		_land_ground_z = NAN;
+	}
 }
 
 void FlightTaskAuto::_ekfResetHandlerVelocityZ(const float delta_vz)
