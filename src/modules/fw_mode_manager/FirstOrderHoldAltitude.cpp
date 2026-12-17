@@ -47,13 +47,21 @@ float calculateFirstOrderHoldAltitude(const double target_lat, const double targ
 
 	const float d_curr = get_distance_to_next_waypoint(target_lat, target_lon, current_lat, current_lon);
 
-	// Start a new ramp whenever the target altitude changes (a genuinely new altitude setpoint). Ramp updates
-	// that keep the same target altitude leave the ongoing ramp untouched so it keeps progressing smoothly.
+	// Start a new ramp whenever the target changes: its altitude, or its position by more than the completion radius
+	// (a new waypoint at the same altitude, not a lat/lon nudge of the same one). A ramp carried onto a new waypoint
+	// keeps its old anchor and closest approach, measured to the previous target, and can hold the setpoint near the
+	// altitude the previous ramp started from for the whole leg. Updates that keep the same target leave the ongoing
+	// ramp untouched so it keeps progressing smoothly.
+	const bool moved = PX4_ISFINITE(state.target_lat) && PX4_ISFINITE(state.target_lon)
+			   && get_distance_to_next_waypoint(state.target_lat, state.target_lon, target_lat, target_lon) > completion_radius;
 	const bool new_target = !PX4_ISFINITE(state.target_altitude)
-				|| fabsf(target_altitude - state.target_altitude) > FLT_EPSILON;
+				|| fabsf(target_altitude - state.target_altitude) > FLT_EPSILON
+				|| moved;
 
 	if (new_target) {
 		state.target_altitude = target_altitude;
+		state.target_lat = target_lat;
+		state.target_lon = target_lon;
 		// Always start the ramp from the current (measured) altitude.
 		state.ramp_start_altitude = current_altitude;
 		state.ramp_start_distance = d_curr;

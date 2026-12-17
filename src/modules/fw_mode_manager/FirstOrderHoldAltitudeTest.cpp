@@ -151,6 +151,40 @@ TEST(FirstOrderHoldAltitudeTest, ChangedTargetAltitudeRestartsRamp)
 	EXPECT_FLOAT_EQ(state.target_altitude, new_target);
 }
 
+TEST(FirstOrderHoldAltitudeTest, NewWaypointAtSameAltitudeAfterLoiterRestartsRamp)
+{
+	// A loiter ramps toward kCurrAlt with the loiter radius folded into the acceptance radius; the vehicle reaches
+	// its circle 10 m short of the altitude. The next waypoint at the same altitude, far away, with the plain
+	// acceptance radius, must ramp from where the vehicle is, not hold the altitude the loiter's ramp started from.
+	const float loiter_acc_rad = 600.0f;
+	FirstOrderHoldAltitudeState state{};
+	calculateFirstOrderHoldAltitude(kCurrLat, kCurrLon, kCurrAlt, kVehicleLat, kVehicleLon, kStartAlt, loiter_acc_rad, state);
+	const double half_lon = kCurrLon / 2.0;
+	const float on_circle_alt = kCurrAlt - 10.0f;
+	calculateFirstOrderHoldAltitude(kCurrLat, kCurrLon, kCurrAlt, kCurrLat, half_lon, on_circle_alt, loiter_acc_rad, state);
+
+	const double next_lon = kCurrLon * 3.0;
+	const float alt = calculateFirstOrderHoldAltitude(kCurrLat, next_lon, kCurrAlt, kCurrLat, half_lon, on_circle_alt, 0.0f,
+			  state);
+	EXPECT_FLOAT_EQ(alt, on_circle_alt);
+	EXPECT_FLOAT_EQ(state.ramp_start_altitude, on_circle_alt);
+}
+
+TEST(FirstOrderHoldAltitudeTest, ChangingAcceptanceRadiusKeepsRamp)
+{
+	// The acceptance radius follows the guidance's switch distance, which changes every cycle with the ground speed.
+	// For the same target it must not restart the ramp: a ramp restarted every cycle commands the vehicle's own
+	// altitude and never reaches the target.
+	FirstOrderHoldAltitudeState state{};
+	calculateFirstOrderHoldAltitude(kCurrLat, kCurrLon, kCurrAlt, kVehicleLat, kVehicleLon, kStartAlt, 30.0f, state);
+	const float captured_start_alt = state.ramp_start_altitude;
+	const double half_lon = kCurrLon / 2.0;
+	const float alt = calculateFirstOrderHoldAltitude(kCurrLat, kCurrLon, kCurrAlt, kCurrLat, half_lon, kStartAlt + 5.0f,
+			  31.0f, state);
+	EXPECT_FLOAT_EQ(state.ramp_start_altitude, captured_start_alt);
+	EXPECT_GT(alt, kStartAlt + 5.0f);
+}
+
 TEST(FirstOrderHoldAltitudeTest, LoiterRadiusReachesTargetThroughAcceptanceRadius)
 {
 	// The loiter circle reaches the FOH through the acceptance radius (the caller folds the loiter radius into

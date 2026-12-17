@@ -414,6 +414,14 @@ private:
 	hrt_abstime _time_in_fixed_bank_loiter{0}; // [us]
 	FirstOrderHoldAltitudeState _foh_altitude_state{};
 	bool _foh_altitude_active{false}; ///< whether the altitude FOH ran on the current cycle (else its state is reset)
+	bool _foh_altitude_loiter{false}; ///< whether the altitude FOH last ran for a loiter (else a position setpoint)
+
+	/**
+	 * Restart the altitude FOH when it switches between a position and a loiter setpoint. They complete at
+	 * different radii (a loiter adds its radius), so a ramp one started is no anchor for the other, also when the
+	 * target point and altitude stay the same (RTL's loiter hold, then the move to its own centre before landing).
+	 */
+	void restartAltitudeFohOnSetpointKind(bool loiter);
 
 #ifdef CONFIG_FIGURE_OF_EIGHT
 	/* Loitering */
