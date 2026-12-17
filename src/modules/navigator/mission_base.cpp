@@ -688,7 +688,7 @@ void MissionBase::handleLanding(WorkItemType &new_work_item_type, mission_item_s
 	if (pos_sp_triplet->current.valid
 	    && (pos_sp_triplet->current.type == position_setpoint_s::SETPOINT_TYPE_POSITION
 		|| _work_item_type == WorkItemType::WORK_ITEM_TYPE_CLIMB)) {
-		altitude = pos_sp_triplet->current.alt;
+		altitude = get_setpoint_altitude_amsl(pos_sp_triplet->current);
 	}
 
 	/* move to land wp as fixed wing */
@@ -803,6 +803,7 @@ bool MissionBase::position_setpoint_equal(const position_setpoint_s *p1, const p
 		(fabs(p1->lat - p2->lat) < DBL_EPSILON) &&
 		(fabs(p1->lon - p2->lon) < DBL_EPSILON) &&
 		(fabsf(p1->alt - p2->alt) < FLT_EPSILON) &&
+		(p1->alt_ref == p2->alt_ref) &&
 		((fabsf(p1->yaw - p2->yaw) < FLT_EPSILON) || (!PX4_ISFINITE(p1->yaw) && !PX4_ISFINITE(p2->yaw))) &&
 		(fabsf(p1->loiter_radius - p2->loiter_radius) < FLT_EPSILON) &&
 		(p1->loiter_direction_counter_clockwise == p2->loiter_direction_counter_clockwise) &&
@@ -1072,7 +1073,7 @@ MissionBase::do_abort_landing()
 	// the early landing configuration (flaps and landing airspeed) during the hold.
 	_navigator->get_position_setpoint_triplet()->next.lat = (double)NAN;
 	_navigator->get_position_setpoint_triplet()->next.lon = (double)NAN;
-	_navigator->get_position_setpoint_triplet()->next.alt = NAN;
+	set_setpoint_altitude_amsl(_navigator->get_position_setpoint_triplet()->next, NAN);
 
 	publish_navigator_mission_item(); // for logging
 	_navigator->set_position_setpoint_triplet_updated();
@@ -1503,6 +1504,11 @@ int MissionBase::setMissionToClosestItem(double lat, double lon, float alt, floa
 						alt,
 						&dist_xy, &dist_z);
 
+				// an item without AMSL altitude (terrain-relative) is compared horizontally
+				if (!PX4_ISFINITE(dist)) {
+					dist = dist_xy;
+				}
+
 				if (dist < min_dist) {
 					min_dist = dist;
 					min_dist_index = mission_item_index;
@@ -1705,19 +1711,21 @@ void MissionBase::updateMissionAltAfterHomeChanged()
 	if (_navigator->get_home_position()->update_count > _home_update_counter) {
 
 		// PrecLand controls the setpoint altitude while it acquires and follows its target.
-		if (_work_item_type != WorkItemType::WORK_ITEM_TYPE_PRECISION_LAND && mission_item_contains_position(_mission_item)) {
+		// A terrain-relative altitude does not depend on home.
+		if (_work_item_type != WorkItemType::WORK_ITEM_TYPE_PRECISION_LAND && mission_item_contains_position(_mission_item)
+		    && !mission_item_altitude_is_terrain(_mission_item)) {
 			const float new_alt = get_absolute_altitude_for_item(_mission_item);
 			const float altitude_diff = new_alt - _navigator->get_position_setpoint_triplet()->current.alt;
 
 			if (_navigator->get_position_setpoint_triplet()->previous.valid
-			    && PX4_ISFINITE(_navigator->get_position_setpoint_triplet()->previous.alt)) {
+			    && setpoint_altitude_is_amsl(_navigator->get_position_setpoint_triplet()->previous)) {
 				_navigator->get_position_setpoint_triplet()->previous.alt += altitude_diff;
 			}
 
 			_navigator->get_position_setpoint_triplet()->current.alt += altitude_diff;
 
 			if (_navigator->get_position_setpoint_triplet()->next.valid
-			    && PX4_ISFINITE(_navigator->get_position_setpoint_triplet()->next.alt)) {
+			    && setpoint_altitude_is_amsl(_navigator->get_position_setpoint_triplet()->next)) {
 				_navigator->get_position_setpoint_triplet()->next.alt += altitude_diff;
 			}
 
