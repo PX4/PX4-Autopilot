@@ -283,9 +283,14 @@ For Gazebo-specific environment variables (such as `PX4_GZ_WORLD`, `PX4_GZ_STAND
   When `PX4_NET_INTERFACE` is not set, MAVLink binds to all interfaces (default behaviour).
 
 - `PX4_SIM_AUDIO`:
-  Set to `1` to play the tone alarm on the host's audio output, including tunes sent with the MAVLink [PLAY_TUNE_V2](https://mavlink.io/en/messages/common.html#PLAY_TUNE_V2) message.
-  On Linux this needs PulseAudio or PipeWire (`libpulse-simple`), on macOS it uses AudioToolbox.
-  It is off by default, and tunes are only played at the right speed when the simulation runs in realtime.
+  Set to `1` to play the tone alarm on the host's audio output, including [system tunes](../getting_started/tunes.md) and tunes sent with the MAVLink [PLAY_TUNE](https://mavlink.io/en/messages/common.html#PLAY_TUNE) or [PLAY_TUNE_V2](https://mavlink.io/en/messages/common.html#PLAY_TUNE_V2) messages.
+  Audio output is off by default.
+
+  No other setup is needed on Ubuntu desktop, WSL2 or macOS, which install and run a sound server by default.
+  Other Linux hosts need a running PulseAudio or PipeWire server.
+  If no audio output is available, PX4 logs `PX4_SIM_AUDIO=1 but no audio output available` and continues without sound.
+
+  Tunes only play at the right speed when the simulation runs in [realtime](#simulation_speed).
 
   ```sh
   PX4_SIM_AUDIO=1 make px4_sitl gz_x500
