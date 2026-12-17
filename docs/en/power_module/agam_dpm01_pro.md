@@ -8,7 +8,7 @@ This is a digital power module: it must be connected to a flight controller powe
 It is not compatible with analog power ports.
 :::
 
-![Agam DPM01 Pro](../../assets/hardware/power_module/agam/agam_dpm01_pro_powermodule.png)
+![Agam DPM01 Pro](../../assets/hardware/power_module/agam/agam_dpm01_pro.webp)
 
 ## Where to Buy {#store}
 

@@ -4,7 +4,7 @@ The [Agam PDB01](https://www.agamrobotics.com/product-page/agampdb) is a power d
 It shares battery power between the ESCs and other devices.
 It has no voltage or current monitor of its own.
 
-![Agam PDB01](../../assets/hardware/power_module/agam/agam_pdb01.png)
+![Agam PDB01](../../assets/hardware/power_module/agam/agam_pdb01.webp)
 
 ## Where to Buy {#store}
 
