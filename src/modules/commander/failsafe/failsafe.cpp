@@ -37,6 +37,9 @@
 #include <px4_platform_common/log.h>
 #include <uORB/topics/vehicle_status.h>
 #include <uORB/topics/battery_status.h>
+#if CONFIG_NAVIGATOR_ADSB
+#include <uORB/topics/detect_and_avoid_most_urgent.h>
+#endif // CONFIG_NAVIGATOR_ADSB
 #include <lib/circuit_breaker/circuit_breaker.h>
 
 using namespace time_literals;
@@ -428,6 +431,45 @@ FailsafeBase::ActionOptions Failsafe::fromPosLowActParam(int param_value)
 	return options;
 }
 
+#if CONFIG_NAVIGATOR_ADSB
+FailsafeBase::ActionOptions Failsafe::fromTrafficConflictAction(uint8_t traffic_conflict_action)
+{
+	// Starts at once, even during another failsafe's Hold delay, and the pilot takes over by switching mode or with the sticks
+	ActionOptions options{};
+	options.allow_user_takeover = UserTakeoverAllowed::Always;
+	options.clear_condition = ClearCondition::OnModeChangeOrDisarmOnceStarted;
+	options.cause = Cause::TrafficConflict;
+	options.can_be_deferred = false;
+	options.can_be_delayed = false;
+
+	switch (traffic_conflict_action) {
+	case detect_and_avoid_most_urgent_s::ACTION_HOLD:
+		options.action = Action::Hold;
+		break;
+
+	case detect_and_avoid_most_urgent_s::ACTION_RETURN:
+		options.action = Action::RTL;
+		break;
+
+	case detect_and_avoid_most_urgent_s::ACTION_LAND:
+		options.action = Action::Land;
+		break;
+
+	case detect_and_avoid_most_urgent_s::ACTION_TERMINATE:
+		options.action = Action::Terminate;
+		options.allow_user_takeover = UserTakeoverAllowed::Never;
+		options.clear_condition = ClearCondition::Never;
+		break;
+
+	default:
+		options.action = Action::None;
+		break;
+	}
+
+	return options;
+}
+#endif // CONFIG_NAVIGATOR_ADSB
+
 FailsafeBase::ActionOptions Failsafe::fromGnssLossActParam(int param_value)
 {
 	ActionOptions options{};
@@ -678,6 +720,19 @@ void Failsafe::checkStateAndMode(const hrt_abstime &time_us, const State &state,
 
 	// Traffic avoidance system health failsafe
 	CHECK_FAILSAFE(status_flags, traffic_avoidance_unhealthy, ActionOptions(fromTrafficAvoidanceActParam(_param_com_traff_avoid.get())));
+
+#if CONFIG_NAVIGATOR_ADSB
+	// Traffic conflict (DAA): DAA requests the action, ranked here like any other failsafe
+	const ActionOptions traffic_conflict_options = fromTrafficConflictAction(state.traffic_conflict_action);
+
+	for (int i = 0; i < kTrafficConflictLevels; ++i) {
+		const bool requested = (state.traffic_conflict_level == detect_and_avoid_s::DAA_CONFLICT_LVL_LOW + i)
+				       && (traffic_conflict_options.action != Action::None);
+		_last_state_traffic_conflict[i] = checkFailsafe(_caller_id_traffic_conflict[i], _last_state_traffic_conflict[i],
+						  requested, traffic_conflict_options);
+	}
+
+#endif // CONFIG_NAVIGATOR_ADSB
 
 	// Remote ID (Open Drone ID) loss failsafe
 	if (state.armed && _param_com_arm_odid.get() >= int32_t(open_drone_id_failsafe_mode::Return_mode)) {

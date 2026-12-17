@@ -178,7 +178,6 @@ public:
 
 	uORB::SubscriptionData<detect_and_avoid_s> _detect_and_avoid_sub{ORB_ID(detect_and_avoid)};
 	uORB::SubscriptionData<detect_and_avoid_most_urgent_s> _detect_and_avoid_most_urgent_sub{ORB_ID(detect_and_avoid_most_urgent)};
-	uORB::SubscriptionData<vehicle_command_s> _vehicle_command_sub{ORB_ID(vehicle_command)};
 	uORB::SubscriptionData<transponder_report_s> _traffic_sub{ORB_ID(transponder_report)};
 	uORB::Subscription _mavlink_log_sub{ORB_ID(mavlink_log)};
 	uORB::Subscription _global_pos_sub{ORB_ID(vehicle_global_position)};
@@ -267,10 +266,16 @@ public:
 
 	void publish_vehicle_status(const uint8_t nav_state, const uint8_t arming_state)
 	{
+		publish_vehicle_status(nav_state, nav_state, arming_state);
+	}
 
+	// nav_state differs from the mode the pilot selected while a failsafe runs
+	void publish_vehicle_status(const uint8_t nav_state, const uint8_t user_intended_nav_state, const uint8_t arming_state)
+	{
 		vehicle_status_s v_status{};
 		v_status.timestamp = hrt_absolute_time();
 		v_status.nav_state = nav_state;
+		v_status.nav_state_user_intention = user_intended_nav_state;
 		v_status.arming_state = arming_state;
 		_vehicle_status_pub.publish(v_status);
 	}
@@ -516,6 +521,7 @@ public:
 	{
 		EXPECT_EQ(status.conflict_level, kDaaConflictLvlNone);
 		EXPECT_FALSE(status.has_action);
+		EXPECT_EQ(status.requested_action, detect_and_avoid_most_urgent_s::ACTION_NONE);
 		EXPECT_EQ(status.unique_id, 0ULL);
 		EXPECT_EQ(status.unique_id_encoding, detect_and_avoid_most_urgent_s::UNIQUE_ID_ENCODING_ICAO);
 		EXPECT_FLOAT_EQ(status.aircraft_dist, 9999.f);

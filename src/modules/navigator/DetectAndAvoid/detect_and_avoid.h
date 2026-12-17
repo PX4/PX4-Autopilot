@@ -185,11 +185,11 @@ private:
 	bool _most_urgent_conflict_changed{false};
 	uint8_t _prev_most_urgent_conflict_level = detect_and_avoid_s::DAA_CONFLICT_LVL_NONE;
 
-	void evaluate_and_publish_action();
-	void publish_action_command(const DaaAction requested_action);
+	void update_requested_action();
 	daa_action_params_s action_params() const;
 
 	DaaAction _previous_action = DaaAction::kDisabled;
+	DaaAction _requested_action = DaaAction::kDisabled; // commander runs it as a failsafe
 
 #if defined(CONFIG_NAVIGATOR_ADSB_FAKE_TRAFFIC)
 	uORB::Publication<transponder_report_s> _fake_traffic_pub {ORB_ID(transponder_report)};

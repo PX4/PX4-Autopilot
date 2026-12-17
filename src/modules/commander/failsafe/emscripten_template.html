@@ -209,6 +209,30 @@
                             <td></td>
                         </tr>
                         <tr>
+                            <td><label for="traffic_conflict_level">DAA Conflict Level:&nbsp;</label></td>
+                            <td><select id="traffic_conflict_level">
+                                <option value="0" selected>None</option>
+                                <option value="1">Low</option>
+                                <option value="2">Medium</option>
+                                <option value="3">High</option>
+                                <option value="4">Critical</option>
+                            </select>
+                            </td>
+                            <td><div class='tooltip'>?<span class='tooltiptext'>Level of the most urgent traffic conflict (Detect and Avoid)</span></div></td>
+                        </tr>
+                        <tr>
+                            <td><label for="traffic_conflict_action">DAA Requested Action:&nbsp;</label></td>
+                            <td><select id="traffic_conflict_action">
+                                <option value="0" selected>None</option>
+                                <option value="4">Hold</option>
+                                <option value="2">Return</option>
+                                <option value="3">Land</option>
+                                <option value="5">Terminate</option>
+                            </select>
+                            </td>
+                            <td><div class='tooltip'>?<span class='tooltiptext'>Action DAA requests for this level. DAA requests it when the level rises and keeps it while the level holds. A higher level is a new request.</span></div></td>
+                        </tr>
+                        <tr>
                             <td colspan="3">
                                 <button onclick="moveRCSticks()">Move RC Sticks (user takeover request)</button>
                             </td>
@@ -335,9 +359,11 @@
           var fw_mission_takeoff = document.querySelector('input[id="fw_mission_takeoff"]').checked;
           var intended_nav_state = document.querySelector('select[id="intended_nav_state"]').value;
           var vehicle_type = document.querySelector('select[id="vehicle_type"]').value;
+          var traffic_conflict_level = document.querySelector('select[id="traffic_conflict_level"]').value;
+          var traffic_conflict_action = document.querySelector('select[id="traffic_conflict_action"]').value;
           var defer_failsafes = document.querySelector('input[id="defer_failsafes"]').checked;
           var updated_user_intended_mode = Module.failsafe_update(armed, vtol_in_transition_mode, mission_finished, fw_mission_takeoff, user_override_requested, parseInt(intended_nav_state),
-              parseInt(vehicle_type), state, defer_failsafes);
+              parseInt(vehicle_type), parseInt(traffic_conflict_level), parseInt(traffic_conflict_action), state, defer_failsafes);
           user_override_requested = false;
           var action = Module.selected_action();
           action_str = Module.action_str(action);

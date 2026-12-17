@@ -417,7 +417,7 @@ TEST_F(DetectAndAvoidTest, BasicBehavior)
 }
 
 // F3442 zones are nested: a disabled inner-zone action falls back to the next enabled breached zone
-// (critical disabled, high=land -> a critical breach commands land).
+// (critical disabled, high=land -> a critical breach requests land).
 TEST_F(DetectAndAvoidTest, DisabledHigherPriorityConflictFallsBackToEnabledZone)
 {
 	const int critical_action = action_param_value(DaaAction::kDisabled);
@@ -454,8 +454,7 @@ TEST_F(DetectAndAvoidTest, DisabledHigherPriorityConflictFallsBackToEnabledZone)
 	check_highest_conflict(kDaaConflictLvlCritical);
 
 	// falls back to the high zone's action: land
-	ASSERT_TRUE(_vehicle_command_sub.update());
-	EXPECT_EQ(_vehicle_command_sub.get().command, vehicle_command_s::VEHICLE_CMD_NAV_LAND);
+	EXPECT_EQ(_detect_and_avoid_most_urgent_sub.get().requested_action, detect_and_avoid_most_urgent_s::ACTION_LAND);
 }
 
 // reset()/reactivation clears buffered conflicts, so a later low-priority report is the only traffic.
@@ -746,8 +745,6 @@ TEST_F(DetectAndAvoidTest, RuntimeF3442ActionUpdateAppliesOnNextEscalationOnly)
 	sync_navigator_topics();
 	drain_detect_and_avoid_most_urgent_topic();
 
-	while (_vehicle_command_sub.update()) {}
-
 	const breach_distances_s breach_dist = get_DFLT_breach_distances(uav_vel, hor_velocity);
 
 	const float medium_distance = breach_dist.aug_nmac_hor - 1.f;
@@ -766,18 +763,15 @@ TEST_F(DetectAndAvoidTest, RuntimeF3442ActionUpdateAppliesOnNextEscalationOnly)
 	ASSERT_TRUE(_detect_and_avoid_most_urgent_sub.update());
 	EXPECT_EQ(_detect_and_avoid_most_urgent_sub.get().conflict_level, kDaaConflictLvlMedium);
 	EXPECT_FALSE(_detect_and_avoid_most_urgent_sub.get().has_action);
-	EXPECT_FALSE(_vehicle_command_sub.update());
+	EXPECT_EQ(_detect_and_avoid_most_urgent_sub.get().requested_action, detect_and_avoid_most_urgent_s::ACTION_NONE);
 
 	const int high_action_hold = action_param_value(DaaAction::kPositionHoldMode);
 	param_set(param_handle(px4::params::DAA_LVL_HIGH_ACT), &high_action_hold);
 	publish_parameter_update();
 	drain_detect_and_avoid_most_urgent_topic();
 
-	while (_vehicle_command_sub.update()) {}
-
 	navigator->check_traffic();
 	EXPECT_FALSE(_detect_and_avoid_most_urgent_sub.update());
-	EXPECT_FALSE(_vehicle_command_sub.update());
 
 	publish_traffic_and_check([&]() {
 		navigator->get_detect_and_avoid()->fake_traffic(
@@ -790,8 +784,7 @@ TEST_F(DetectAndAvoidTest, RuntimeF3442ActionUpdateAppliesOnNextEscalationOnly)
 	ASSERT_TRUE(_detect_and_avoid_most_urgent_sub.update());
 	EXPECT_EQ(_detect_and_avoid_most_urgent_sub.get().conflict_level, kDaaConflictLvlHigh);
 	EXPECT_TRUE(_detect_and_avoid_most_urgent_sub.get().has_action);
-	ASSERT_TRUE(_vehicle_command_sub.update());
-	EXPECT_EQ(_vehicle_command_sub.get().command, vehicle_command_s::VEHICLE_CMD_DO_SET_MODE);
+	EXPECT_EQ(_detect_and_avoid_most_urgent_sub.get().requested_action, detect_and_avoid_most_urgent_s::ACTION_HOLD);
 }
 
 // Stale ownship position/velocity timestamps clear the buffer and the most-urgent topic.
@@ -1575,4 +1568,154 @@ TEST_F(DetectAndAvoidTest, BufferFull)
 	EXPECT_EQ(conflict.conflict_level, detect_and_avoid_s::DAA_CONFLICT_LVL_NONE);
 
 	check_highest_conflict(conflict.conflict_level);
+}
+
+// A high conflict whose action is Hold unless set otherwise, with the vehicle in the given mode and the pilot's mode
+class DetectAndAvoidRequestTest : public DetectAndAvoidTest
+{
+protected:
+	void SetUp() override
+	{
+		DetectAndAvoidTest::SetUp();
+		set_high_action(DaaAction::kPositionHoldMode);
+	}
+
+	void set_high_action(const DaaAction action)
+	{
+		const int value = action_param_value(action);
+		param_set(param_handle(px4::params::DAA_LVL_HIGH_ACT), &value);
+		recreate_navigator();
+		drain_detect_and_avoid_most_urgent_topic();
+	}
+
+	void set_modes(const uint8_t nav_state, const uint8_t user_intended_nav_state)
+	{
+		publish_global_pos(kLat, kLon, kAlt);
+		publish_land_status(false);
+		publish_vehicle_status(nav_state, user_intended_nav_state, vehicle_status_s::ARMING_STATE_ARMED);
+		publish_local_pos_vel(kVel);
+		sync_navigator_topics();
+	}
+
+	// One report of the same aircraft, returns the requested action
+	uint8_t publish_traffic(const float distance, const float alt_diff)
+	{
+		publish_traffic_and_check([&]() {
+			navigator->get_detect_and_avoid()->fake_traffic(
+				fake_traffic_report(14545057, "DDF0A1", distance)
+				.with_altitude_diff(alt_diff)
+				.with_velocity(kHorVel, 0.f)
+				.from_ownship(kLat, kLon, kAlt));
+		});
+
+		EXPECT_TRUE(_detect_and_avoid_most_urgent_sub.update());
+		return _detect_and_avoid_most_urgent_sub.get().requested_action;
+	}
+
+	uint8_t publish_high_traffic(const float margin = 1.f)
+	{
+		return publish_traffic(_breach_dist.wc_hor - margin, _breach_dist.wc_vert - margin);
+	}
+
+	uint8_t publish_medium_traffic()
+	{
+		return publish_traffic(_breach_dist.aug_nmac_hor - 1.f, _breach_dist.aug_nmac_vert - 1.f);
+	}
+
+	static constexpr double kLat{46.52342};
+	static constexpr double kLon{6.524234};
+	static constexpr float kAlt{400.f};
+	static constexpr float kHorVel{20.f};
+	const matrix::Vector3f kVel{5.f, 10.f, 2.f};
+	const breach_distances_s _breach_dist{get_DFLT_breach_distances(kVel, kHorVel)};
+};
+
+// A failsafe mode does not hide the conflict: commander ranks both actions.
+// Example: the battery failsafe runs Return during a mission, DAA still requests Hold.
+TEST_F(DetectAndAvoidRequestTest, RequestsTheActionWhileAFailsafeModeRuns)
+{
+	set_modes(vehicle_status_s::NAVIGATION_STATE_AUTO_RTL, vehicle_status_s::NAVIGATION_STATE_AUTO_MISSION);
+
+	EXPECT_EQ(publish_high_traffic(), detect_and_avoid_most_urgent_s::ACTION_HOLD);
+	EXPECT_EQ(_detect_and_avoid_most_urgent_sub.get().conflict_level, kDaaConflictLvlHigh);
+}
+
+// The pilot's own choice is not overwritten by a less severe action.
+// Example: the pilot switched to Return, DAA does not request Hold.
+TEST_F(DetectAndAvoidRequestTest, DoesNotRequestALesserActionThanThePilotsMode)
+{
+	set_modes(vehicle_status_s::NAVIGATION_STATE_AUTO_RTL, vehicle_status_s::NAVIGATION_STATE_AUTO_RTL);
+
+	EXPECT_EQ(publish_high_traffic(), detect_and_avoid_most_urgent_s::ACTION_NONE);
+	EXPECT_EQ(_detect_and_avoid_most_urgent_sub.get().conflict_level, kDaaConflictLvlHigh);
+	EXPECT_TRUE(_detect_and_avoid_most_urgent_sub.get().has_action);
+}
+
+// A failsafe that flies a manually flown or offboard vehicle does not hide the conflict.
+// Example: RC is lost in Position mode and the failsafe returns, DAA still requests Land.
+TEST_F(DetectAndAvoidRequestTest, RequestsAnActionStrongerThanTheFailsafeOfAManualOrOffboardFlight)
+{
+	set_high_action(DaaAction::kLandMode);
+
+	set_modes(vehicle_status_s::NAVIGATION_STATE_AUTO_RTL, vehicle_status_s::NAVIGATION_STATE_POSCTL);
+	EXPECT_EQ(publish_high_traffic(), detect_and_avoid_most_urgent_s::ACTION_LAND);
+
+	set_high_action(DaaAction::kLandMode);
+	set_modes(vehicle_status_s::NAVIGATION_STATE_AUTO_RTL, vehicle_status_s::NAVIGATION_STATE_OFFBOARD);
+	EXPECT_EQ(publish_high_traffic(), detect_and_avoid_most_urgent_s::ACTION_LAND);
+}
+
+// A manually flown vehicle is left to the pilot, only Terminate is stronger than a manual mode.
+TEST_F(DetectAndAvoidRequestTest, DoesNotRequestLandInAManualFlight)
+{
+	set_high_action(DaaAction::kLandMode);
+	set_modes(vehicle_status_s::NAVIGATION_STATE_POSCTL, vehicle_status_s::NAVIGATION_STATE_POSCTL);
+
+	EXPECT_EQ(publish_high_traffic(), detect_and_avoid_most_urgent_s::ACTION_NONE);
+	EXPECT_TRUE(_detect_and_avoid_most_urgent_sub.get().has_action);
+}
+
+// A request ends at touchdown, so that it cannot start the action again at the next arming.
+TEST_F(DetectAndAvoidRequestTest, RequestEndsWhenTheVehicleLands)
+{
+	set_modes(vehicle_status_s::NAVIGATION_STATE_AUTO_MISSION, vehicle_status_s::NAVIGATION_STATE_AUTO_MISSION);
+	ASSERT_EQ(publish_high_traffic(), detect_and_avoid_most_urgent_s::ACTION_HOLD);
+
+	publish_land_status(true);
+	sync_navigator_topics();
+	navigator->check_traffic();
+
+	ASSERT_TRUE(_detect_and_avoid_most_urgent_sub.update());
+	EXPECT_EQ(_detect_and_avoid_most_urgent_sub.get().requested_action, detect_and_avoid_most_urgent_s::ACTION_NONE);
+	EXPECT_EQ(_detect_and_avoid_most_urgent_sub.get().conflict_level, kDaaConflictLvlHigh);
+}
+
+// A request ends at disarm too.
+TEST_F(DetectAndAvoidRequestTest, RequestEndsWhenTheVehicleDisarms)
+{
+	set_modes(vehicle_status_s::NAVIGATION_STATE_AUTO_MISSION, vehicle_status_s::NAVIGATION_STATE_AUTO_MISSION);
+	ASSERT_EQ(publish_high_traffic(), detect_and_avoid_most_urgent_s::ACTION_HOLD);
+
+	publish_vehicle_status(vehicle_status_s::NAVIGATION_STATE_AUTO_MISSION, vehicle_status_s::ARMING_STATE_DISARMED);
+	sync_navigator_topics();
+	navigator->check_traffic();
+
+	ASSERT_TRUE(_detect_and_avoid_most_urgent_sub.update());
+	EXPECT_EQ(_detect_and_avoid_most_urgent_sub.get().requested_action, detect_and_avoid_most_urgent_s::ACTION_NONE);
+}
+
+// A request lasts while its level holds and ends when the level changes; commander keeps the action until a mode change.
+TEST_F(DetectAndAvoidRequestTest, RequestLastsWhileTheLevelHolds)
+{
+	set_modes(vehicle_status_s::NAVIGATION_STATE_AUTO_MISSION, vehicle_status_s::NAVIGATION_STATE_AUTO_MISSION);
+
+	ASSERT_EQ(publish_high_traffic(), detect_and_avoid_most_urgent_s::ACTION_HOLD);
+
+	// the next report of the same aircraft, still high
+	EXPECT_EQ(publish_high_traffic(50.f), detect_and_avoid_most_urgent_s::ACTION_HOLD);
+	EXPECT_EQ(_detect_and_avoid_most_urgent_sub.get().conflict_level, kDaaConflictLvlHigh);
+
+	// the aircraft moves out to the medium zone
+	EXPECT_EQ(publish_medium_traffic(), detect_and_avoid_most_urgent_s::ACTION_NONE);
+	EXPECT_EQ(_detect_and_avoid_most_urgent_sub.get().conflict_level, kDaaConflictLvlMedium);
 }

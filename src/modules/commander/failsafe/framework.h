@@ -71,6 +71,7 @@ public:
 
 	enum class ClearCondition : uint8_t {
 		WhenConditionClears,  ///< Disable action when condition that triggered it cleared
+		OnModeChangeOrDisarmOnceStarted, ///< Clear with the condition until selected, then use OnModeChangeOrDisarm
 		OnModeChangeOrDisarm, ///< Disable after condition cleared AND (mode switch OR disarm happens)
 		OnDisarm,             ///< Disable after condition cleared AND disarm happens
 		Never,                ///< Never clear the condition, require reboot to clear
@@ -84,6 +85,7 @@ public:
 		BatteryCritical,
 		BatteryEmergency,
 		RemainingFlightTimeLow,
+		TrafficConflict,
 
 		Count
 	};
@@ -125,6 +127,8 @@ public:
 		bool vtol_in_transition_mode{false};
 		bool mission_finished{false};
 		bool fw_mission_takeoff{false}; ///< fixed-wing vehicle is flying the takeoff item of a mission
+		uint8_t traffic_conflict_level{0}; ///< level of the most urgent traffic conflict (detect_and_avoid_most_urgent)
+		uint8_t traffic_conflict_action{0}; ///< action DAA requests for that level (detect_and_avoid_most_urgent ACTION_*)
 	};
 
 	FailsafeBase(ModuleParams *parent);
@@ -195,6 +199,7 @@ protected:
 		Cause cause{Cause::Generic};
 		UserTakeoverAllowed allow_user_takeover{UserTakeoverAllowed::Auto};
 		bool can_be_deferred{true};
+		bool can_be_delayed{true}; ///< false: starts at once, also while another action's Hold delay (COM_FAIL_ACT_T) runs
 		bool clear_during_delay{false}; ///< also clear if the condition clears during the Hold delay (COM_FAIL_ACT_T)
 
 		bool state_failure{false}; ///< used when the clear_condition isn't set to clear immediately
@@ -204,6 +209,7 @@ protected:
 
 	struct SelectedActionState {
 		Action action{Action::None};
+		Action started_request{Action::None}; ///< Winning request that began executing, possibly through a fallback
 		Action delayed_action{Action::None};
 		Cause cause{Cause::Generic};
 		uint8_t updated_user_intended_mode{};
