@@ -66,26 +66,39 @@ void Mission::activateMissionWithRouteJoin()
 	const bool load_finished = inputs_ready && !_route_join_inputs_ready;
 	_route_join_inputs_ready = inputs_ready;
 	const bool timed_retry = waitingForRoute() && hrt_elapsed_time(&_last_route_join_attempt) >= 2_s;
-	const bool attempt_due = !waitingForRoute() || load_finished || timed_retry;
 
-	switch (decideRouteJoin(attempt_due)) {
-	case RouteJoinDecision::SkipJoin:
-		break;
-
-	case RouteJoinDecision::TryJoin: {
-			mission_route::MissionResumePlan plan{};
-
-			if (!inputs_ready || !planRouteJoin(plan)) {
-				waitForRoute(timed_retry);
-				return;
-			}
-
-			applyRouteJoin(plan);
-			break;
+	if (shouldJoinRoute()) {
+		if (waitingForRoute() && !load_finished && !timed_retry) {
+			return; // keep holding until the next attempt
 		}
 
-	case RouteJoinDecision::WaitForRoute:
-		return;
+		mission_route::MissionResumePlan plan{};
+
+		if (!inputs_ready || !planRouteJoin(plan)) {
+			_last_route_join_attempt = hrt_absolute_time();
+
+			// Start the hold once and keep its stopping point on failed retries.
+			if (!waitingForRoute()) {
+				_navigator->reset_triplets();
+				holdForRoute();
+				_work_item_type = WorkItemType::WORK_ITEM_TYPE_WAIT_FOR_ROUTE;
+				// Report the current item, which a restart may have reset to 0. MAVLink republishes the mission with the
+				// last reported item on each fence or rally point upload, which would otherwise undo the restart.
+				set_mission_result();
+				_route_join_hold_reported = false;
+
+			} else if (timed_retry && !_route_join_hold_reported) {
+				// Report only a hold that outlasts the first timed retry.
+				_route_join_hold_reported = true;
+				mavlink_log_warning(_navigator->get_mavlink_log_pub(), "Route rejoin unavailable, holding\t");
+				events::send(events::ID("mission_route_rejoin_unavailable"), events::Log::Warning,
+					     "Route rejoin unavailable, holding");
+			}
+
+			return;
+		}
+
+		applyRouteJoin(plan);
 	}
 
 	if (waitingForRoute()) {
@@ -95,53 +108,24 @@ void Mission::activateMissionWithRouteJoin()
 	MissionBase::on_activation();
 }
 
-Mission::RouteJoinDecision Mission::decideRouteJoin(bool attempt_due) const
+bool Mission::shouldJoinRoute() const
 {
 	const bool rejected = _mission_check_state == MissionCheckState::Complete && !isMissionValid();
 
 	// End the wait immediately when the mission finishes, is cleared or fails its checks. Normal Mission
 	// completion lets Commander switch to Hold instead of triggering a failsafe such as Return.
 	if (!_is_current_planned_mission_item_valid || rejected) {
-		return RouteJoinDecision::SkipJoin;
+		return false;
 	}
 
 	// Leave ground starts and the takeoff ramp to handleTakeoff(). On a moving deck the land detector
 	// can report flying immediately after arming.
 	if (!waitingForRoute() && (_land_detected_sub.get().landed || !_navigator->mc_takeoff_completed())) {
-		return RouteJoinDecision::SkipJoin;
+		return false;
 	}
 
 	// MIS_ROUTE_JOIN may have been turned off during the hold.
-	if (waitingForRoute() && !routeJoinEnabled()) {
-		return RouteJoinDecision::SkipJoin;
-	}
-
-	if (!attempt_due) {
-		return RouteJoinDecision::WaitForRoute;
-	}
-
-	return RouteJoinDecision::TryJoin;
-}
-
-void Mission::waitForRoute(bool timed_retry)
-{
-	_last_route_join_attempt = hrt_absolute_time();
-
-	if (!waitingForRoute()) {
-		_navigator->reset_triplets();
-		holdForRoute();
-		_work_item_type = WorkItemType::WORK_ITEM_TYPE_WAIT_FOR_ROUTE;
-		// Report the current item, which a restart may have reset to 0. MAVLink republishes the mission with the last
-		// reported item on each fence or rally point upload, which would otherwise undo the restart.
-		set_mission_result();
-		_route_join_hold_reported = false;
-
-	} else if (timed_retry && !_route_join_hold_reported) {
-		// Report only a hold that outlasts the first timed retry.
-		_route_join_hold_reported = true;
-		mavlink_log_warning(_navigator->get_mavlink_log_pub(), "Route rejoin unavailable, holding\t");
-		events::send(events::ID("mission_route_rejoin_unavailable"), events::Log::Warning, "Route rejoin unavailable, holding");
-	}
+	return routeJoinEnabled();
 }
 
 bool Mission::planRouteJoin(mission_route::MissionResumePlan &plan) const

@@ -115,21 +115,14 @@ private:
 	/** MIS_ROUTE_JOIN is set and the airframe joins. */
 	bool routeJoinEnabled() const;
 
-	enum class RouteJoinDecision {
-		SkipJoin,	///< Let normal Mission activation handle takeoff, resumption or completion
-		TryJoin,	///< An attempt is due. Plan if the inputs are ready, otherwise hold.
-		WaitForRoute,	///< Keep holding until the next attempt is due
-	};
-
 	/** Handle both the initial activation and retries while waiting for a route. */
 	void activateMissionWithRouteJoin();
 
-	RouteJoinDecision decideRouteJoin(bool attempt_due) const;
+	/** False if normal Mission activation should handle takeoff, resumption or completion. */
+	bool shouldJoinRoute() const;
+
 	bool planRouteJoin(mission_route::MissionResumePlan &plan) const;
 	void applyRouteJoin(const mission_route::MissionResumePlan &plan);
-
-	/** Start the hold once and keep its stopping point on failed retries. */
-	void waitForRoute(bool timed_retry);
 
 	hrt_abstime _last_route_join_attempt{0};
 	bool _route_join_inputs_ready{false}; ///< mission checks complete, mission cache and fence loaded
