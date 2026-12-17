@@ -28206,7 +28206,22 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 
 ## Circuit Breaker
 
-<div class="param-group" style="--param-count: 6">
+<div class="param-group" style="--param-count: 7">
+
+<div class="param">
+
+### CBRK_BAT_CHK (`INT32`) {#CBRK_BAT_CHK}
+
+Circuit breaker for battery checks.
+
+Setting this parameter to 284953 disables the battery warnings, arming checks and failsafes. WARNING: ENABLING THIS CIRCUIT BREAKER IS AT OWN RISK
+
+
+Reboot | minValue | maxValue | increment | default | unit | Read-Only
+--- | --- | --- | --- | --- | --- | ---
+&nbsp; | 0 | 284953 |  | 0 |  | &nbsp;
+
+</div>
 
 <div class="param">
 
@@ -28250,9 +28265,7 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 
 Circuit breaker for power supply check.
 
-Setting this parameter to 894281 will disable the power valid
-checks in the commander.
-WARNING: ENABLING THIS CIRCUIT BREAKER IS AT OWN RISK
+Setting this parameter to 894281 disables the flight controller power supply checks: 5V rail voltage, 5V overcurrent, power module connected and COM_POWER_COUNT. Boards that can't sense their supply skip these checks without it. The battery checks are disabled with CBRK_BAT_CHK. WARNING: ENABLING THIS CIRCUIT BREAKER IS AT OWN RISK
 
 
 Reboot | minValue | maxValue | increment | default | unit | Read-Only
@@ -65295,7 +65308,7 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 
 Control how many batteries are required.
 
-Set to 0 to disable. Arming requires this many batteries that are connected and reported within the last 5 s. If the count drops below this value in flight and was met at arming, a critical battery warning is raised until disarm (action per COM_LOW_BAT_ACT). Not checked while CBRK_SUPPLY_CHK is set.
+Set to 0 to disable. Arming requires this many batteries that are connected and reported within the last 5 s. If the count drops below this value in flight and was met at arming, a critical battery warning is raised until disarm (action per COM_LOW_BAT_ACT). Not checked while CBRK_BAT_CHK is set.
 
 
 Reboot | minValue | maxValue | increment | default | unit | Read-Only
