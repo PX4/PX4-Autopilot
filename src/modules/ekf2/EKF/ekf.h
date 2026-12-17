@@ -1088,10 +1088,10 @@ private:
 	void resetAidSourceStatusZeroInnovation(estimator_aid_source1d_s &status) const;
 
 	// helper used for populating and filtering estimator aid source struct for logging
-	void updateAidSourceStatus(estimator_aid_source1d_s &status, const uint64_t &timestamp_sample,
-				   const float &observation, const float &observation_variance,
-				   const float &innovation, const float &innovation_variance,
-				   float innovation_gate = 1.f) const;
+	__attribute__((noinline)) void updateAidSourceStatus(estimator_aid_source1d_s &status, const uint64_t &timestamp_sample,
+			const float &observation, const float &observation_variance,
+			const float &innovation, const float &innovation_variance,
+			float innovation_gate = 1.f) const;
 
 	// state was reset to aid source, keep observation and update all other fields appropriately (zero innovation, etc)
 	template <typename T>
@@ -1112,77 +1112,31 @@ private:
 		status.fused = true;
 	}
 
+	// filter one axis of an aid source status, returns true if its innovation is rejected
+	static bool updateAidSourceAxis(uint64_t timestamp_sample, uint64_t timestamp_sample_prev,
+					float innovation, float innovation_variance, float innovation_gate,
+					float &test_ratio, float &test_ratio_filtered, float &innovation_filtered);
+
 	// helper used for populating and filtering estimator aid source struct for logging
 	template <typename T, typename S, typename D>
-	void updateAidSourceStatus(T &status, const uint64_t &timestamp_sample,
-				   const D &observation, const S &observation_variance,
-				   const S &innovation, const S &innovation_variance,
-				   float innovation_gate = 1.f) const
+	__attribute__((noinline)) void updateAidSourceStatus(T &status, const uint64_t &timestamp_sample,
+			const D &observation, const S &observation_variance,
+			const S &innovation, const S &innovation_variance,
+			float innovation_gate = 1.f) const
 	{
 		bool innovation_rejected = false;
 
-		const float dt_s = math::constrain((timestamp_sample - status.timestamp_sample) * 1e-6f, 0.001f, 1.f);
-
-		static constexpr float tau = 0.5f;
-		const float alpha = math::constrain(dt_s / (dt_s + tau), 0.f, 1.f);
-
 		for (size_t i = 0; i < (sizeof(status.observation) / sizeof(status.observation[0])); i++) {
-
-			const float test_ratio = sq(innovation(i)) / (sq(innovation_gate) * innovation_variance(i));
-
-			if ((status.timestamp_sample > 0) && (timestamp_sample > status.timestamp_sample)) {
-
-				// test_ratio_filtered
-				if (PX4_ISFINITE(status.test_ratio_filtered[i])) {
-					status.test_ratio_filtered[i] += alpha * (matrix::sign(innovation(i)) * test_ratio - status.test_ratio_filtered[i]);
-
-				} else {
-					// otherwise, init the filtered test ratio
-					status.test_ratio_filtered[i] = test_ratio;
-				}
-
-				// innovation_filtered
-				if (PX4_ISFINITE(status.innovation_filtered[i])) {
-					status.innovation_filtered[i] += alpha * (innovation(i) - status.innovation_filtered[i]);
-
-				} else {
-					// otherwise, init the filtered innovation
-					status.innovation_filtered[i] = innovation(i);
-				}
-
-				// limit extremes in filtered values
-				static constexpr float kNormalizedInnovationLimit = 2.f;
-				static constexpr float kTestRatioLimit = sq(kNormalizedInnovationLimit);
-
-				if (test_ratio > kTestRatioLimit) {
-
-					status.test_ratio_filtered[i] = math::constrain(status.test_ratio_filtered[i], -kTestRatioLimit, kTestRatioLimit);
-
-					const float innov_limit = kNormalizedInnovationLimit * innovation_gate * sqrtf(innovation_variance(i));
-					status.innovation_filtered[i] = math::constrain(status.innovation_filtered[i], -innov_limit, innov_limit);
-				}
-
-			} else {
-				// invalid timestamp_sample, reset
-				status.test_ratio_filtered[i] = test_ratio;
-				status.innovation_filtered[i] = innovation(i);
+			if (updateAidSourceAxis(timestamp_sample, status.timestamp_sample, innovation(i), innovation_variance(i),
+						innovation_gate, status.test_ratio[i], status.test_ratio_filtered[i], status.innovation_filtered[i])) {
+				innovation_rejected = true;
 			}
-
-			status.test_ratio[i] = test_ratio;
 
 			status.observation[i] = static_cast<double>(observation(i));
 			status.observation_variance[i] = observation_variance(i);
 
 			status.innovation[i] = innovation(i);
 			status.innovation_variance[i] = innovation_variance(i);
-
-			if ((test_ratio > 1.f)
-			    || !PX4_ISFINITE(test_ratio)
-			    || !PX4_ISFINITE(status.innovation[i])
-			    || !PX4_ISFINITE(status.innovation_variance[i])
-			   ) {
-				innovation_rejected = true;
-			}
 		}
 
 		status.timestamp_sample = timestamp_sample;

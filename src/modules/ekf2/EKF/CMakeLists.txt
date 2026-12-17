@@ -157,6 +157,7 @@ if(BUILD_TESTING)
 			bias_estimator
 			geo
 			lat_lon_alt
+			mathlib
 			output_predictor
 			world_magnetic_model
 			${EKF_LIBS}

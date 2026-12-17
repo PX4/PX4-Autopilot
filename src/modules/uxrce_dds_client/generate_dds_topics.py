@@ -101,8 +101,10 @@ def process_message_type(msg_type):
     all_type_includes.append(base_type_name_snake_case)
     # simple_base_type: eg vehicle_status
     msg_type['simple_base_type'] = base_type_name_snake_case
-    # dds_type: eg px4_msgs::msg::dds_::VehicleStatus_
-    msg_type['dds_type'] = msg_type['type'].replace("::msg::", "::msg::dds_::") + "_"
+    # dds_type: eg VehicleStatus, the client adds the px4_msgs::msg::dds_:: prefix and _ suffix
+    if not msg_type['type'].startswith('px4_msgs::msg::'):
+        raise ValueError(f"{msg_type['type']}: only px4_msgs::msg types are supported")
+    msg_type['dds_type'] = simple_base_type
     # topic_simple: eg vehicle_status
     msg_type['topic_simple'] = msg_type['topic'].split('/')[-1]
 

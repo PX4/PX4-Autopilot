@@ -35,5 +35,6 @@ px4_add_library(StickYaw
 	StickYaw.cpp
 )
 target_include_directories(StickYaw PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
+target_link_libraries(StickYaw PRIVATE mathlib)
 
 px4_add_functional_gtest(SRC StickYawTest.cpp LINKLIBS StickYaw)

@@ -36,7 +36,7 @@ px4_add_library(tecs
 	TECS.hpp
 )
 
-target_link_libraries(tecs PRIVATE geo)
+target_link_libraries(tecs PRIVATE geo mathlib)
 
 # TECS takes its inputs as aggregates filled with designated initializers: flag any field left out
 target_compile_options(tecs PRIVATE -Wmissing-field-initializers)

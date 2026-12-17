@@ -53,11 +53,13 @@ import lzma #to create .xz file
 import json
 
 def save_compressed(filename):
-    #create lzma compressed version
-    xz_filename=filename+'.xz'
-    with lzma.open(xz_filename, 'wt', preset=9) as f:
-        with open(filename, 'r') as content_file:
-            f.write(content_file.read())
+    # the .json.xz file is stored in flash: minify the JSON and compress as much as possible
+    with open(filename, 'r') as content_file:
+        content = content_file.read()
+    if filename.endswith('.json'):
+        content = json.dumps(json.loads(content), separators=(',', ':'))
+    with lzma.open(filename + '.xz', 'wt', preset=9 | lzma.PRESET_EXTREME) as f:
+        f.write(content)
 
 
 

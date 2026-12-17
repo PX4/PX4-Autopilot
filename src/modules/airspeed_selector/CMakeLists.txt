@@ -40,6 +40,7 @@ px4_add_module(
 	MODULE_CONFIG
 		airspeed_selector_params.yaml
 	DEPENDS
+		mathlib
 		sensor_calibration
 		hysteresis
 		wind_estimator

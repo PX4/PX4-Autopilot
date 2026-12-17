@@ -49,14 +49,22 @@ static bool generate_topic_name(char *topic_name, const char *client_namespace, 
 	return (ret > 0 && ret < TOPIC_NAME_SIZE);
 }
 
+static bool generate_type_name(char *type_name, const char *message_type)
+{
+	int ret = snprintf(type_name, TOPIC_NAME_SIZE, "px4_msgs::msg::dds_::%s_", message_type);
+	return (ret > 0 && ret < TOPIC_NAME_SIZE);
+}
+
 static bool create_data_writer(uxrSession *session, uxrStreamId reliable_out_stream_id, uxrObjectId participant_id,
-			       ORB_ID orb_id, const char *client_namespace, const char *topic, uint32_t message_version, uint8_t instance, const char *type_name,
+			       ORB_ID orb_id, const char *client_namespace, const char *topic, uint32_t message_version, uint8_t instance, const char *message_type,
 			       uxrObjectId &datawriter_id)
 {
 	// topic
 	char topic_name[TOPIC_NAME_SIZE];
+	char type_name[TOPIC_NAME_SIZE];
 
-	if (!generate_topic_name(topic_name, client_namespace, topic, message_version)) {
+	if (!generate_topic_name(topic_name, client_namespace, topic, message_version)
+	    || !generate_type_name(type_name, message_type)) {
 		PX4_ERR("topic path too long");
 		return false;
 	}
@@ -111,12 +119,14 @@ static constexpr uint16_t data_reader_id(uint16_t index)
 static bool __attribute__((unused)) create_data_reader(uxrSession *session, uxrStreamId reliable_out_stream_id,
 		uxrObjectId participant_id, uint16_t index, const char *client_namespace, const char *topic,
 		uint32_t message_version,
-		const char *type_name, uint16_t queue_depth)
+		const char *message_type, uint16_t queue_depth)
 {
 	// topic
 	char topic_name[TOPIC_NAME_SIZE];
+	char type_name[TOPIC_NAME_SIZE];
 
-	if (!generate_topic_name(topic_name, client_namespace, topic, message_version)) {
+	if (!generate_topic_name(topic_name, client_namespace, topic, message_version)
+	    || !generate_type_name(type_name, message_type)) {
 		PX4_ERR("topic path too long");
 		return false;
 	}

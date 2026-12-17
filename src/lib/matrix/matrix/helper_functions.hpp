@@ -53,11 +53,15 @@ Floating wrap_floating(Floating x, Floating low, Floating high)
  * @param high upper limit of the allowed range
  * @return wrapped value inside the range
  */
-inline float wrap(float x, float low, float high)
+__attribute__((noinline)) inline float wrap(float x, float low, float high)
 {
 	return matrix::detail::wrap_floating(x, low, high);
 }
 
+// GCC 7/8 falsely warn that this overload redeclares the noinline wrap(float): https://gcc.gnu.org/bugzilla/show_bug.cgi?id=86620
+// TODO: remove the pragmas once px4-dev-voxl2 (Hexagon SDK 4.1.0.4 linaro64 aarch64-linux-gnu GCC 7.5) is on GCC >= 9
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wattributes"
 /**
  * Wrap double precision floating point value to stay in range [low, high)
  *
@@ -70,6 +74,7 @@ inline double wrap(double x, double low, double high)
 {
 	return matrix::detail::wrap_floating(x, low, high);
 }
+#pragma GCC diagnostic pop
 
 /**
  * Wrap integer value to stay in range [low, high)

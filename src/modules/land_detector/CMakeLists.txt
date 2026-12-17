@@ -50,4 +50,4 @@ px4_add_module(
 		hysteresis
 	)
 
-px4_add_unit_gtest(SRC GroundImpactDetectorTest.cpp)
+px4_add_unit_gtest(SRC GroundImpactDetectorTest.cpp LINKLIBS mathlib)
