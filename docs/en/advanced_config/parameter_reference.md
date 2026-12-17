@@ -26513,7 +26513,7 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 
 ## Airspeed Validator
 
-<div class="param-group" style="--param-count: 15">
+<div class="param-group" style="--param-count: 16">
 
 <div class="param">
 
@@ -26523,16 +26523,16 @@ Enable checks on airspeed sensors.
 
 Controls which checks are run to check airspeed data for validity. Only applied if ASPD_PRIMARY > 0.
 
-Note: The missing data check (bit 0) is implicitly always enabled when ASPD_DO_CHECKS > 0, even if bit 0 is not explicitly set.
+Clearing a bit clears a failure of that check.
 
 
 **Bitmask:**
 
-- `0`: Only data missing check (triggers if more than 1s no data)
+- `0`: Data missing check (triggers if more than 1s no data. Always on, bit is ignored)
 - `1`: Data stuck (triggers if data is exactly constant for 2s in FW mode)
 - `2`: Innovation check (see ASPD_FS_INNOV)
 - `3`: Load factor check (triggers if measurement is below stall speed)
-- `4`: First principle check (airspeed change vs. throttle and pitch)
+- `4`: First principle check (TECS integrators, see ASPD_FP_THR)
 
 
 Reboot | minValue | maxValue | increment | default | unit | Read-Only
@@ -26562,20 +26562,31 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 
 <div class="param">
 
-### ASPD_FP_T_WINDOW (`FLOAT`) {#ASPD_FP_T_WINDOW}
+### ASPD_FP_PTCH (`FLOAT`) {#ASPD_FP_PTCH}
 
-First principle airspeed check time window.
+First principle check, pitch integrator limit.
 
-Window for comparing airspeed change to throttle and pitch change.
-Triggers when the airspeed change within this window is negative while throttle increases
-and the vehicle pitches down.
-Is meant to catch degrading airspeed blockages as can happen when flying through icing conditions.
-Relies on  FW_THR_TRIM being set accurately.
+See ASPD_FP_THR.
 
 
 Reboot | minValue | maxValue | increment | default | unit | Read-Only
 --- | --- | --- | --- | --- | --- | ---
-&nbsp; | 0 |  |  | 2.0 | s | &nbsp;
+&nbsp; | -1.0 | 0.0 |  | -0.2 | rad | &nbsp;
+
+</div>
+
+<div class="param">
+
+### ASPD_FP_THR (`FLOAT`) {#ASPD_FP_THR}
+
+First principle check, throttle integrator limit.
+
+The first principle check fails when throttle_integ > ASPD_FP_THR and pitch_integ < ASPD_FP_PTCH, using the TECS integrators after 60 s of level flight on the selected airspeed sensor with FW_USE_AIRSPD enabled. A failure persists until bit 4 of ASPD_DO_CHECKS is cleared.
+
+
+Reboot | minValue | maxValue | increment | default | unit | Read-Only
+--- | --- | --- | --- | --- | --- | ---
+&nbsp; | 0.0 | 1.0 |  | 0.2 | norm | &nbsp;
 
 </div>
 

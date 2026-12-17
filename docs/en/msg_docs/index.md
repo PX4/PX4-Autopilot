@@ -58,6 +58,7 @@ Graphs showing how these are used [can be found here](../middleware/uorb_graph.m
 
 - [ActuatorServosV0](ActuatorServosV0.md) — Servo control message.
 - [AirspeedValidatedV0](AirspeedValidatedV0.md)
+- [AirspeedValidatedV1](AirspeedValidatedV1.md) — Validated airspeed.
 - [ArmingCheckReplyV0](ArmingCheckReplyV0.md)
 - [ArmingCheckRequestV0](ArmingCheckRequestV0.md) — Arming check request.
 - [BatteryStatusV0](BatteryStatusV0.md) — Battery status.
