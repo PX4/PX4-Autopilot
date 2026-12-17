@@ -104,8 +104,12 @@ void FailureDetectorChecks::checkAndReport(const Context &context, Report &repor
 		}
 	}
 
-	reporter.failsafeFlags().fd_critical_failure = fd_status.fd_tilt || fd_status.fd_ext || fd_status.fd_rate;
-	reporter.failsafeFlags().fd_alt_loss = fd_status.fd_alt;
+	const int32_t failures = (fd_status.fd_tilt ? TerminationCheck::Tilt : TerminationCheck::None)
+				 | (fd_status.fd_rate ? TerminationCheck::Rate : TerminationCheck::None)
+				 | (fd_status.fd_alt ? TerminationCheck::AltitudeLoss : TerminationCheck::None)
+				 | (fd_status.fd_ext ? TerminationCheck::ExternalAts : TerminationCheck::None);
+	reporter.failsafeFlags().fd_failure = (failures != 0);
+	reporter.failsafeFlags().fd_critical_failure = (failures & _param_fd_term_mask.get()) != 0;
 
 	reporter.failsafeFlags().fd_imbalanced_prop = fd_status.fd_imbalanced_prop;
 

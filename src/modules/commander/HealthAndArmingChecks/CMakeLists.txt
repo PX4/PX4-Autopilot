@@ -99,6 +99,7 @@ px4_add_functional_gtest(SRC escChecksTest.cpp LINKLIBS health_and_arming_checks
 px4_add_functional_gtest(SRC batteryChecksTest.cpp LINKLIBS health_and_arming_checks mode_util)
 px4_add_functional_gtest(SRC rallyPointRouteCheckTest.cpp LINKLIBS health_and_arming_checks mode_util)
 px4_add_functional_gtest(SRC geofenceCheckTest.cpp LINKLIBS health_and_arming_checks mode_util)
+px4_add_functional_gtest(SRC failureDetectorCheckTest.cpp LINKLIBS health_and_arming_checks mode_util)
 px4_add_functional_gtest(SRC rallyPointCheckTest.cpp LINKLIBS health_and_arming_checks mode_util)
 
 px4_add_functional_gtest(SRC trafficAvoidanceCheckTest.cpp LINKLIBS health_and_arming_checks mode_util)

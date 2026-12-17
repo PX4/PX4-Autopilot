@@ -241,7 +241,6 @@ The settings and underlying [geofence parameters](../advanced_config/parameter_r
 
 ::: info
 Setting `GF_ACTION` to terminate will kill the vehicle on a breach of the fence.
-Due to the inherent danger of this, this function is disabled using [CBRK_FLIGHTTERM](#CBRK_FLIGHTTERM), which needs to be reset to 0 to really shut down the system.
 :::
 
 When a breach ends, for example because the vehicle is back inside, PX4 reports `Emergency geofence breach ended`.
@@ -251,10 +250,9 @@ It ends once the vehicle is inside after you have switched to another mode or se
 
 The following settings also apply, but are not displayed in the QGC UI.
 
-| Setting                                                            | Parameter                                                                    | Description                                                                             |
-| ------------------------------------------------------------------ | ---------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
-| <a id="GF_SOURCE"></a>Geofence source                              | [GF_SOURCE](../advanced_config/parameter_reference.md#GF_SOURCE)             | Set whether position source is estimated global position or direct from the GPS device. |
-| <a id="CBRK_FLIGHTTERM"></a>Circuit breaker for flight termination | [CBRK_FLIGHTTERM](../advanced_config/parameter_reference.md#CBRK_FLIGHTTERM) | Enables/Disables flight termination action (disabled by default).                       |
+| Setting                               | Parameter                                                        | Description                                                                             |
+| ------------------------------------- | ---------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
+| <a id="GF_SOURCE"></a>Geofence source | [GF_SOURCE](../advanced_config/parameter_reference.md#GF_SOURCE) | Set whether position source is estimated global position or direct from the GPS device. |
 
 ### Contingency Geofence
 
@@ -544,13 +542,20 @@ The relevant parameters are listed in the table below.
 The failure detector allows a vehicle to take protective actions if it unexpectedly flips, detects a motor failure, or if it is notified by an external failure detection system.
 
 During **flight**, the failure detector can be used to trigger [flight termination](../advanced_config/flight_termination.md) if failure conditions are met, which may then launch a [parachute](../peripherals/parachute.md) or perform some other action.
+[FD_TERM_MASK](#FD_TERM_MASK) selects which of the [altitude loss](#altitude-loss-trigger), [attitude](#attitude-trigger), [rate tracking](#rate-tracking-trigger) and [external ATS](#external-automatic-trigger-system-ats) triggers terminate the flight.
+A failure of any other trigger only shows a [warning](#act_warn).
+A trigger disabled by its own parameter never fires, whatever `FD_TERM_MASK` says (for example [FD_ALT_LOSS](#FD_ALT_LOSS) and [FD_RATE_ERR](#FD_RATE_ERR) are 0 by default).
 
 ::: info
-Acting on a detected failure during flight is deactivated by default (enable by setting the parameter: [CBRK_FLIGHTTERM=0](#CBRK_FLIGHTTERM)).
+Flight termination by the failure detector is deactivated by default: no trigger is selected in `FD_TERM_MASK`, so every trigger only shows a warning in flight.
 :::
 
-During **takeoff** the failure detector [attitude trigger](#attitude-trigger) invokes the [disarm action](#act_disarm) if the vehicle flips (disarm kills the motors but, unlike flight termination, will not launch a parachute or perform other failure actions).
-Note that this check is _always enabled on takeoff_, irrespective of the `CBRK_FLIGHTTERM` parameter.
+During **takeoff** any of these triggers invokes the [disarm action](#act_disarm), for example if the vehicle flips (disarm kills the motors but, unlike flight termination, will not launch a parachute or perform other failure actions).
+Note that this is _always enabled on takeoff_, irrespective of the `FD_TERM_MASK` parameter.
+
+| Parameter                                                                                       | Description                                                                                                                                                        |
+| ----------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| <a id="FD_TERM_MASK"></a>[FD_TERM_MASK](../advanced_config/parameter_reference.md#FD_TERM_MASK) | <Badge type="tip" text="main (PX4 v2.0)" /> Bitmask: add `1` for Tilt, `2` for Rate tracking, `4` for Altitude loss and `8` for External ATS (`0`: none, default). |
 
 Each trigger only runs in flight modes that control what it compares against, as described in the sections below.
 
@@ -560,7 +565,7 @@ Each trigger only runs in flight modes that control what it compares against, as
 
 The failure detector can be configured to trigger if a rotary-wing vehicle loses too much altitude while in a flight mode that controls the climb rate (such as [Position mode](../flight_modes_mc/position.md), [Altitude mode](../flight_modes_mc/altitude.md) or missions, but not [Stabilized mode](../flight_modes_mc/manual_stabilized.md) or [Acro mode](../flight_modes_mc/acro.md)).
 
-If the vehicle descends more than [FD_ALT_LOSS](#FD_ALT_LOSS) metres below its reference altitude, [flight termination](../advanced_config/flight_termination.md) is triggered, which may deploy a [parachute](../peripherals/parachute.md).
+If the vehicle descends more than [FD_ALT_LOSS](#FD_ALT_LOSS) metres below its reference altitude, [flight termination](../advanced_config/flight_termination.md) is triggered (if [enabled](#FD_TERM_MASK)), which may deploy a [parachute](../peripherals/parachute.md).
 The reference altitude depends on what the vehicle is commanded to do:
 
 - With an altitude setpoint (for example when holding altitude or flying a mission), the reference is the highest altitude reached while below the setpoint.
@@ -568,10 +573,10 @@ The reference altitude depends on what the vehicle is commanded to do:
   It is only lowered at the commanded descent rate plus a 2 m/s margin, so altitude loss is detected while climbing, holding or descending manually, without triggering on a commanded descent.
   A commanded climb never raises the reference above the altitude actually reached, so a vehicle that climbs slower than commanded (or cannot climb at all) does not trigger, as long as it does not lose altitude.
 
-| Parameter                                                                                          | Description                                                                                                                                     |
-| -------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
-| <a id="FD_ALT_LOSS"></a>[FD_ALT_LOSS](../advanced_config/parameter_reference.md#FD_ALT_LOSS)       | Altitude loss threshold (m). Flight termination is triggered when the vehicle drops this far below the reference altitude. Set to 0 to disable. |
-| <a id="FD_ALT_LOSS_T"></a>[FD_ALT_LOSS_T](../advanced_config/parameter_reference.md#FD_ALT_LOSS_T) | Time (s) the vehicle must remain below the threshold before flight termination is triggered.                                                    |
+| Parameter                                                                                          | Description                                                                                                                             |
+| -------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| <a id="FD_ALT_LOSS"></a>[FD_ALT_LOSS](../advanced_config/parameter_reference.md#FD_ALT_LOSS)       | Altitude loss threshold (m). The failure is declared when the vehicle drops this far below the reference altitude. Set to 0 to disable. |
+| <a id="FD_ALT_LOSS_T"></a>[FD_ALT_LOSS_T](../advanced_config/parameter_reference.md#FD_ALT_LOSS_T) | Time (s) the vehicle must remain below the threshold before the failure is declared.                                                    |
 
 ### Attitude Trigger
 
@@ -584,11 +589,10 @@ It is paused for the first 5 seconds after a VTOL switches to multicopter mode w
 
 The relevant parameters are shown below:
 
-| Parameter                                                                                                | Description                                                                                                                      |
-| -------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
-| <a id="CBRK_FLIGHTTERM"></a>[CBRK_FLIGHTTERM](../advanced_config/parameter_reference.md#CBRK_FLIGHTTERM) | Flight termination circuit breaker. Unset from 121212 (default) to enable flight termination due to FailureDetector or FMU loss. |
-| <a id="FD_TILT_ERROR"></a>[FD_TILT_ERROR](../advanced_config/parameter_reference.md#FD_TILT_ERROR)       | Maximum allowed tilt error (in degrees).                                                                                         |
-| <a id="FD_TILT_ERROR_T"></a>[FD_TILT_ERROR_T](../advanced_config/parameter_reference.md#FD_TILT_ERROR_T) | Time to exceed [FD_TILT_ERROR](#FD_TILT_ERROR) for failure detection (default 1s).                                               |
+| Parameter                                                                                                | Description                                                                        |
+| -------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
+| <a id="FD_TILT_ERROR"></a>[FD_TILT_ERROR](../advanced_config/parameter_reference.md#FD_TILT_ERROR)       | Maximum allowed tilt error (in degrees).                                           |
+| <a id="FD_TILT_ERROR_T"></a>[FD_TILT_ERROR_T](../advanced_config/parameter_reference.md#FD_TILT_ERROR_T) | Time to exceed [FD_TILT_ERROR](#FD_TILT_ERROR) for failure detection (default 1s). |
 
 ### Rate Tracking Trigger
 
@@ -598,7 +602,7 @@ The failure detector can be configured to trigger if the vehicle does not follow
 This is the case, for example, when the vehicle has crashed and lies on the ground with the motors still running, or when it has lost a motor.
 It does not require ESC telemetry, and can trigger before the vehicle reaches the limits of the [attitude trigger](#attitude-trigger).
 
-The check triggers if the combined roll and pitch rate error stays above [FD_RATE_ERR](#FD_RATE_ERR) for longer than [FD_RATE_ERR_T](#FD_RATE_ERR_T), and then causes the same action as the attitude trigger.
+The check triggers if the combined roll and pitch rate error stays above [FD_RATE_ERR](#FD_RATE_ERR) for longer than [FD_RATE_ERR_T](#FD_RATE_ERR_T).
 Yaw is not checked, because a multicopter gives up yaw control first when its motors saturate, and many fixed-wing vehicles have little or no yaw control.
 
 It is not checked while the vehicle is landed or in a VTOL transition.
@@ -667,7 +671,7 @@ ESCs that report no RPM for a motor (for example, a DShot output with neither bi
 
 ### External Automatic Trigger System (ATS)
 
-The [failure detector](#failure-detector), if [enabled](#CBRK_FLIGHTTERM), can also be triggered by an external ATS system.
+The [failure detector](#failure-detector) can also be triggered by an external ATS system, which terminates the flight if it is selected in [FD_TERM_MASK](#FD_TERM_MASK).
 The trigger does not depend on any setpoint, so it is checked in all flight modes, and also prevents arming while it is active.
 The external trigger system must be connected to flight controller port AUX5 (or MAIN5 on boards that do not have AUX ports), and is configured using the parameters below.
 

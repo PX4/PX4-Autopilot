@@ -47,5 +47,17 @@ public:
 	void checkAndReport(const Context &context, Report &reporter) override;
 
 private:
+	enum TerminationCheck : int32_t { // FD_TERM_MASK bits
+		None = 0,
+		Tilt = 1 << 0,
+		Rate = 1 << 1,
+		AltitudeLoss = 1 << 2,
+		ExternalAts = 1 << 3,
+	};
+
 	uORB::Subscription _failure_detector_status_sub{ORB_ID(failure_detector_status)};
+
+	DEFINE_PARAMETERS_CUSTOM_PARENT(HealthAndArmingCheckBase,
+					(ParamInt<px4::params::FD_TERM_MASK>) _param_fd_term_mask
+				       )
 };

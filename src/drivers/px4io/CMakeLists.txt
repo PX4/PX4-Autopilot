@@ -45,7 +45,6 @@ px4_add_module(
 	DEPENDS
 		arch_px4io_serial
 		button_publisher
-		circuit_breaker
 		mixer_module
 		px4io_protocol
 	)

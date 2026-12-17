@@ -37,7 +37,6 @@
 #include <px4_platform_common/log.h>
 #include <uORB/topics/vehicle_status.h>
 #include <uORB/topics/battery_status.h>
-#include <lib/circuit_breaker/circuit_breaker.h>
 
 using namespace time_literals;
 
@@ -729,18 +728,14 @@ void Failsafe::checkStateAndMode(const hrt_abstime &time_us, const State &state,
 							ActionOptions(Action::Disarm).cannotBeDeferred());
 	}
 
-	// Handle fails during the early takeoff phase
+	// Failure detector: any failure disarms during the early takeoff phase. Afterwards it warns,
+	// or terminates if its check is selected in FD_TERM_MASK (fd_critical_failure).
 	if ((_armed_time != 0) && (time_us < _armed_time + spoolup + 3_s)) {
-		CHECK_FAILSAFE(status_flags, fd_critical_failure, ActionOptions(Action::Disarm).cannotBeDeferred());
-		CHECK_FAILSAFE(status_flags, fd_alt_loss, ActionOptions(Action::Disarm).cannotBeDeferred());
-
-	} else if (!circuit_breaker_enabled_by_val(_param_cbrk_flightterm.get(), CBRK_FLIGHTTERM_KEY)) {
-		CHECK_FAILSAFE(status_flags, fd_critical_failure, ActionOptions(Action::Terminate).cannotBeDeferred());
-		CHECK_FAILSAFE(status_flags, fd_alt_loss, ActionOptions(Action::Terminate).cannotBeDeferred());
+		CHECK_FAILSAFE(status_flags, fd_failure, ActionOptions(Action::Disarm).cannotBeDeferred());
 
 	} else {
-		CHECK_FAILSAFE(status_flags, fd_critical_failure, Action::Warn);
-		CHECK_FAILSAFE(status_flags, fd_alt_loss, Action::Warn);
+		CHECK_FAILSAFE(status_flags, fd_failure, Action::Warn);
+		CHECK_FAILSAFE(status_flags, fd_critical_failure, ActionOptions(Action::Terminate).cannotBeDeferred());
 	}
 
 	CHECK_FAILSAFE(status_flags, fd_imbalanced_prop, Action::Warn);

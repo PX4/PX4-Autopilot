@@ -1688,3 +1688,38 @@ INSTANTIATE_TEST_SUITE_P(EmergencyActions, ContGeofenceTakeoverTest, ::testing::
 				 ContGeofenceTakeoverCase{"EmergencyHold", kHold, Action::Hold, false},
 				 ContGeofenceTakeoverCase{"EmergencyWarning", kWarning, Action::Warn, true}),
 			 caseName<ContGeofenceTakeoverCase>);
+
+TEST_F(FailsafeTest, FailureDetectorActions)
+{
+	// Each case runs on a fresh instance, so a latched termination does not leak into the next one.
+	auto selectedActionFor = [](bool critical, hrt_abstime time_since_arming) {
+		Failsafe failsafe(nullptr);
+
+		failsafe_flags_s failsafe_flags{};
+		mode_util::getModeRequirements(vehicle_status_s::VEHICLE_TYPE_ROTARY_WING, failsafe_flags);
+
+		FailsafeBase::State state{};
+		state.armed = true;
+		state.user_intended_mode = vehicle_status_s::NAVIGATION_STATE_POSCTL;
+		state.vehicle_type = vehicle_status_s::VEHICLE_TYPE_ROTARY_WING;
+		hrt_abstime time = 5_s;
+		failsafe.update(time, state, false, false, failsafe_flags);
+
+		failsafe_flags.fd_failure = true;
+		failsafe_flags.fd_critical_failure = critical;
+		time += time_since_arming;
+		failsafe.update(time, state, false, false, failsafe_flags);
+		return failsafe.selectedAction();
+	};
+
+	static constexpr hrt_abstime kInTakeoff = 10_ms;
+	static constexpr hrt_abstime kInFlight = 10_s; // past COM_SPOOLUP_TIME and the takeoff phase
+
+	// Any failure disarms during takeoff, even one selected for termination
+	EXPECT_EQ(selectedActionFor(true, kInTakeoff), FailsafeBase::Action::Disarm);
+	EXPECT_EQ(selectedActionFor(false, kInTakeoff), FailsafeBase::Action::Disarm);
+
+	// In flight only a check selected in FD_TERM_MASK terminates, the others warn
+	EXPECT_EQ(selectedActionFor(true, kInFlight), FailsafeBase::Action::Terminate);
+	EXPECT_EQ(selectedActionFor(false, kInFlight), FailsafeBase::Action::Warn);
+}
