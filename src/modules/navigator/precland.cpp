@@ -473,8 +473,8 @@ void PrecLand::update_map_ref()
 
 	// keep the aim point on the same spot on the ground across a local origin change
 	const bool carry_aim = _map_ref.isInitialized() && _aim_xy.isAllFinite();
-	double aim_lat = NAN;
-	double aim_lon = NAN;
+	double aim_lat = static_cast<double>(NAN);
+	double aim_lon = static_cast<double>(NAN);
 
 	if (carry_aim) {
 		_map_ref.reproject(_aim_xy(0), _aim_xy(1), aim_lat, aim_lon);
