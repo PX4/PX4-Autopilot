@@ -116,21 +116,23 @@ private:
 	bool routeJoinEnabled() const;
 
 	enum class RouteJoinDecision {
-		Start,	///< Mission can start now, with a planned join or without one
-		Hold,	///< no join is reachable yet: Mission holds and retries
+		SkipJoin,	///< Let normal Mission activation handle takeoff, resumption or completion
+		TryJoin,	///< An attempt is due. Plan if the inputs are ready, otherwise hold.
+		WaitForRoute,	///< Keep holding until the next attempt is due
 	};
 
-	/** Decide whether Mission starts now or holds, and plan the join if one is reachable. */
-	RouteJoinDecision decideRouteJoin();
+	/** Handle both the initial activation and retries while waiting for a route. */
+	void activateMissionWithRouteJoin();
 
-	/** Plan a join from the current position and make its item current. Returns false if there is none. */
-	bool planRouteJoin();
+	RouteJoinDecision decideRouteJoin(bool attempt_due) const;
+	bool planRouteJoin(mission_route::MissionResumePlan &plan) const;
+	void applyRouteJoin(const mission_route::MissionResumePlan &plan);
 
-	/** Brake and hold in the WAIT_FOR_ROUTE work item until on_active() ends the hold. */
-	void startRouteJoinHold();
+	/** Start the hold once and keep its stopping point on failed retries. */
+	void waitForRoute(bool timed_retry);
 
 	hrt_abstime _last_route_join_attempt{0};
-	bool _route_join_inputs_ready{false}; ///< the last decideRouteJoin() found an accepted mission, its cache and the fence ready
+	bool _route_join_inputs_ready{false}; ///< mission checks complete, mission cache and fence loaded
 	bool _route_join_hold_reported{false}; ///< the current hold was reported, after its first failed timed retry
 
 	DEFINE_PARAMETERS_CUSTOM_PARENT(

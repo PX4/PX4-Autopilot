@@ -640,6 +640,60 @@ TEST_F(MissionRouteJoinTest, HoldsUntilTheCurrentMissionAndFenceAreReady)
 	EXPECT_EQ(mission.workItemTypeForTest(), MissionTestPeer::WorkItemType::WORK_ITEM_TYPE_JOIN_ROUTE);
 }
 
+TEST_F(MissionRouteJoinTest, RejectedMissionEndsTheWaitBeforeTheNextRetry)
+{
+	setIntParam("MIS_ROUTE_JOIN", 1);
+	MissionTestPeer mission(&_navigator);
+	publishAirborneMulticopter(makePositionFromOffset(kBaseLat, kBaseLon, 5.f, 150.f, kAlt));
+	auto items = loopAroundHome();
+	publishMissionItems(items, 27, 1);
+	mission.run(false);
+	mission.run(true);
+	ASSERT_TRUE(_navigator.get_mission_result()->valid);
+	ASSERT_EQ(mission.workItemTypeForTest(), MissionTestPeer::WorkItemType::WORK_ITEM_TYPE_WAIT_FOR_ROUTE);
+
+	// The current waypoint still exists, but a later DO_JUMP targets an item outside the replacement mission.
+	items.push_back(makeDoJump(99, 1));
+	const mission_s replacement = publishMissionItems(items, 28, 1, -1, DM_KEY_WAYPOINTS_OFFBOARD_1);
+	mission.run(true);
+
+	const auto &result = *_navigator.get_mission_result();
+	ASSERT_EQ(result.mission_id, replacement.mission_id);
+	ASSERT_FALSE(result.valid);
+	ASSERT_TRUE(mission.plannedItemValidForTest());
+	EXPECT_EQ(mission.currentSequenceForTest(), 1);
+	EXPECT_EQ(mission.workItemTypeForTest(), MissionTestPeer::WorkItemType::WORK_ITEM_TYPE_DEFAULT);
+	EXPECT_TRUE(result.finished);
+	EXPECT_FALSE(mission.joinPositionForTest().valid());
+	EXPECT_EQ(_navigator.get_position_setpoint_triplet()->current.type, position_setpoint_s::SETPOINT_TYPE_LOITER);
+}
+
+TEST_F(MissionRouteJoinTest, DisablingJoinWhileWaitingResumesAtTheSelectedItem)
+{
+	setIntParam("MIS_ROUTE_JOIN", 1);
+	MissionTestPeer mission(&_navigator);
+	// Beside the last leg, a smart join would select item 3.
+	publishAirborneMulticopter(makePositionFromOffset(kBaseLat, kBaseLon, 5.f, 150.f, kAlt));
+	const auto items = loopAroundHome();
+	const mission_s state = publishMissionItems(items, 26, 0);
+	mission.run(false);
+	mission.run(true);
+	ASSERT_EQ(mission.workItemTypeForTest(), MissionTestPeer::WorkItemType::WORK_ITEM_TYPE_WAIT_FOR_ROUTE);
+
+	setIntParam("MIS_ROUTE_JOIN", 0);
+	mission.refreshParametersForTest();
+	updateRouteCacheUntilReady(state);
+	mission.run(true);
+
+	EXPECT_EQ(mission.workItemTypeForTest(), MissionTestPeer::WorkItemType::WORK_ITEM_TYPE_DEFAULT);
+	EXPECT_FALSE(mission.joinPositionForTest().valid());
+	EXPECT_EQ(mission.currentSequenceForTest(), 0);
+	const auto &target = _navigator.get_position_setpoint_triplet()->current;
+	ASSERT_EQ(target.type, position_setpoint_s::SETPOINT_TYPE_POSITION);
+	EXPECT_DOUBLE_EQ(target.lat, items[0].lat);
+	EXPECT_DOUBLE_EQ(target.lon, items[0].lon);
+}
+
 TEST_F(MissionRouteJoinTest, BlockedJoinHoldsUntilTheVehicleHasAClearPath)
 {
 	setIntParam("MIS_ROUTE_JOIN", 1);
@@ -745,6 +799,16 @@ TEST_F(MissionRouteJoinTest, AirborneMissionWithOneWaypointHoldsWithoutARouteLeg
 	mission.run(true);
 	expect_hold();
 	EXPECT_EQ(mission.currentSequenceForTest(), 0);
+
+	// Clearing the mission ends the wait immediately, even while the fence reloads.
+	ASSERT_EQ(mission.workItemTypeForTest(), MissionTestPeer::WorkItemType::WORK_ITEM_TYPE_WAIT_FOR_ROUTE);
+	_navigator.get_geofence().updateFence();
+	publishMissionItems({}, 0, 0);
+	mission.run(true);
+	EXPECT_EQ(mission.workItemTypeForTest(), MissionTestPeer::WorkItemType::WORK_ITEM_TYPE_DEFAULT);
+	EXPECT_TRUE(_navigator.get_mission_result()->finished);
+	EXPECT_FALSE(mission.joinPositionForTest().valid());
+	EXPECT_EQ(triplet.current.type, position_setpoint_s::SETPOINT_TYPE_LOITER);
 }
 
 // Leaving a loop ends its jump edge, so a later join does not go back to the loop.
@@ -961,6 +1025,7 @@ TEST_F(MissionRouteJoinTest, EveryAirborneStartJoinsButNotAGroundStart)
 	mission.on_inactive();
 	mission.on_activation();
 	EXPECT_EQ(mission.currentSequenceForTest(), 3);
+	EXPECT_NE(mission.workItemTypeForTest(), MissionTestPeer::WorkItemType::WORK_ITEM_TYPE_WAIT_FOR_ROUTE);
 	EXPECT_FALSE(mission.joinPositionForTest().valid());
 
 	// Paused before reaching the item, then resumed after a manual takeoff.

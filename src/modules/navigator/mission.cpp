@@ -113,11 +113,8 @@ Mission::on_activation()
 		checkMissionRestart();
 		_system_disarmed_while_inactive = false;
 
-		// Without a reachable join, hold: on_active() runs MissionBase::on_activation() when the hold ends.
-		if (decideRouteJoin() == RouteJoinDecision::Hold) {
-			startRouteJoinHold();
-			return;
-		}
+		activateMissionWithRouteJoin();
+		return;
 	}
 
 #endif // CONFIG_NAVIGATOR_FULL_MISSION_CACHE_SIZE
@@ -134,14 +131,12 @@ Mission::on_active()
 
 #if CONFIG_NAVIGATOR_FULL_MISSION_CACHE_SIZE > 0
 
-	// Holding for a join: retry it, and start Mission when the hold ends.
-	if (_work_item_type == WorkItemType::WORK_ITEM_TYPE_WAIT_FOR_ROUTE) {
+	if (waitingForRoute()) {
 		updateMissionInputs();
 
 		// As in Hold mode, a landed report keeps the hold point, so a vehicle that sank climbs back. Retry once airborne.
-		if (!_land_detected_sub.get().landed && (decideRouteJoin() == RouteJoinDecision::Start)) {
-			_work_item_type = WorkItemType::WORK_ITEM_TYPE_DEFAULT;
-			MissionBase::on_activation();
+		if (!_land_detected_sub.get().landed) {
+			activateMissionWithRouteJoin();
 		}
 
 		return;
