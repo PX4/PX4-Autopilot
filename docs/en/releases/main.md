@@ -286,12 +286,13 @@ Please continue reading for [upgrade instructions](#upgrade-guide).
 - Return along the mission in reverse no longer starts a precision landing when a negative [RTL_LAND_DELAY](../advanced_config/parameter_reference.md#RTL_LAND_DELAY) makes it loiter instead of landing. ([PX4-Autopilot#29921](https://github.com/PX4/PX4-Autopilot/pull/29921))
 - [Follow Me](../flight_modes_mc/follow_me.md) no longer treats an [EKF2 instance switch](../advanced_config/tuning_the_ecl_ekf.md#running-multiple-ekf-instances) or a change of the local origin as a jump of the target while the mode is active. The vehicle holds its position until the next target position message and keeps its altitude instead of climbing or descending by the change in reference altitude. ([PX4-Autopilot#29029](https://github.com/PX4/PX4-Autopilot/pull/29029))
 - Added smart mission rejoin for multicopters ([MIS_ROUTE_JOIN](../advanced_config/parameter_reference.md#MIS_ROUTE_JOIN), off by default): starting or resuming Mission in flight joins the uploaded route near the vehicle instead of flying back to the current mission item.
+  If the vehicle cannot reach the route, it holds in Mission mode and retries.
   It needs firmware built with the mission route cache; SITL builds include it.
   See [Smart Mission Rejoin](../flight_modes_mc/mission.md#smart-mission-rejoin).
 - Added `RTL_TYPE=7` for multicopters with the mission route cache.
   Return follows the uploaded route to the rally point with the shortest flight, or, without a usable rally point, to the mission landing or back to Home.
-  If PX4 cannot plan a route on a supported multicopter, it denies a switch to Return and a failsafe with the Return action switches to Hold mode instead.
-  A Return already flying holds until it can plan again.
+  In flight, pilot and failsafe requests start Return even if the previous route check failed.
+  If Return cannot find a plan on entry or loses its plan later, it holds until it finds one.
   By default arming requires a supported vehicle, firmware with the cache and a usable route.
   Set [COM_ARM_RTL_REQ](../advanced_config/parameter_reference.md#COM_ARM_RTL_REQ) to `0` to only warn when arming.
   When the vehicle or firmware lacks support, an activated Return uses the `RTL_TYPE=0` destination rules.
