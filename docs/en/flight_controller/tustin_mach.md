@@ -126,10 +126,10 @@ Set the battery cell count and calibrate voltage/current measurement for the con
 
 ## Voltage Ratings {#voltage_ratings}
 
-| Input | Absolute Maximum Input Voltage |
-| ----- | ------------------------------ |
-| `VBAT` (ESC headers) | 36V DC |
-| USB Type-C (VBUS) | 5.2V DC |
+| Input                | Absolute Maximum Input Voltage |
+| -------------------- | ------------------------------ |
+| `VBAT` (ESC headers) | 36V DC                         |
+| USB Type-C (VBUS)    | 5.2V DC                        |
 
 The nominal USB bus voltage is 5V.
 
