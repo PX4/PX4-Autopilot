@@ -61,7 +61,11 @@
 
 #define STATE_TIMEOUT 10000000 // [us] Maximum time to spend in any state
 
+using namespace time_literals;
+
 static constexpr const char *LOST_TARGET_ERROR_MESSAGE = "Lost landing target while landing";
+static constexpr hrt_abstime kCenteredTime = 2_s; // time centered above a seen target before descending
+static constexpr hrt_abstime kTargetSeenTimeout = 500_ms; // a target older than this is no longer seen
 
 PrecLand::PrecLand(Navigator *navigator) :
 	MissionBlock(navigator, vehicle_status_s::NAVIGATION_STATE_AUTO_PRECLAND),
@@ -69,6 +73,7 @@ PrecLand::PrecLand(Navigator *navigator) :
 {
 	_handle_param_acceleration_hor = param_find("MPC_ACC_HOR");
 	_handle_param_xy_vel_cruise = param_find("MPC_XY_CRUISE");
+	_handle_param_mpc_land_gnd_src = param_find("MPC_LAND_GND_SRC");
 
 #if defined(CONFIG_MODULES_VISION_TARGET_ESTIMATOR) && CONFIG_MODULES_VISION_TARGET_ESTIMATOR
 # if defined(CONFIG_VTEST_MOVING)
@@ -82,11 +87,7 @@ PrecLand::PrecLand(Navigator *navigator) :
 void
 PrecLand::on_activation()
 {
-	vehicle_local_position_s *vehicle_local_position = _navigator->get_local_position();
-
-	if (!_map_ref.isInitialized()) {
-		_map_ref.initReference(vehicle_local_position->ref_lat, vehicle_local_position->ref_lon, hrt_absolute_time());
-	}
+	update_map_ref();
 
 	// The setpoint belongs to the previous mode, start() sets the landing point
 	_navigator->reset_triplets();
@@ -107,31 +108,32 @@ void PrecLand::start(PrecLandMode mode, double lat, double lon, float alt_amsl)
 	_sp_pev_prev = matrix::Vector2f(0, 0);
 	_last_slewrate_time = 0;
 
+	_aim_xy = _map_ref.project(lat, lon);
 	_land_alt = alt_amsl;
+	_hold_alt = vehicle_alt();
 
-	// fly to the landing point at the current altitude
-	position_setpoint_triplet_s *pos_sp_triplet = _navigator->get_position_setpoint_triplet();
-	pos_sp_triplet->current.lat = lat;
-	pos_sp_triplet->current.lon = lon;
-	pos_sp_triplet->current.alt = _navigator->get_global_position()->alt;
-	pos_sp_triplet->current.valid = true;
-	pos_sp_triplet->current.timestamp = hrt_absolute_time();
+	if (!PX4_ISFINITE(_land_alt)) {
+		// Without a landing waypoint, land at the ground below (current altitude if unknown)
+		_land_alt = vehicle_alt() - height_above_ground();
+	}
 
 #if defined(CONFIG_MODULES_VISION_TARGET_ESTIMATOR) && CONFIG_MODULES_VISION_TARGET_ESTIMATOR
 	reset_target_yaw_state();
 #endif // CONFIG_MODULES_VISION_TARGET_ESTIMATOR
 
-	_state = PrecLandState::Start;
-	switch_to_state_start();
+	switch_to_state(PrecLandState::Start);
+
+	// Fly to the landing point at the current altitude.
+	position_setpoint_triplet_s *pos_sp_triplet = _navigator->get_position_setpoint_triplet();
+	pos_sp_triplet->current.valid = true;
+	pos_sp_triplet->current.timestamp = hrt_absolute_time();
+	hold_at(_aim_xy, _hold_alt);
 }
 
 void
 PrecLand::on_active()
 {
-	// get new target measurement
-	_target_pose_updated = _target_pose_sub.update(&_target_pose);
-
-	if (_target_pose_updated) {
+	if (_target_pose_sub.update(&_target_pose)) {
 		_target_pose_valid = true;
 	}
 
@@ -166,14 +168,20 @@ PrecLand::on_active()
 
 #endif // CONFIG_MODULES_VISION_TARGET_ESTIMATOR
 
+	update_map_ref();
+
 	// stop if we are landed
 	if (_navigator->get_land_detected()->landed && _state != PrecLandState::Done) {
-		switch_to_state_done();
+		switch_to_state(PrecLandState::Done);
 	}
 
 	switch (_state) {
 	case PrecLandState::Start:
 		run_state_start();
+		break;
+
+	case PrecLandState::DescendWithoutTarget:
+		run_state_descend_without_target();
 		break;
 
 	case PrecLandState::HorizontalApproach:
@@ -236,6 +244,10 @@ PrecLand::updateParams()
 		param_get(_handle_param_xy_vel_cruise, &_param_xy_vel_cruise);
 	}
 
+	if (_handle_param_mpc_land_gnd_src != PARAM_INVALID) {
+		param_get(_handle_param_mpc_land_gnd_src, &_param_mpc_land_gnd_src);
+	}
+
 #if defined(CONFIG_MODULES_VISION_TARGET_ESTIMATOR) && CONFIG_MODULES_VISION_TARGET_ESTIMATOR
 # if defined(CONFIG_VTEST_MOVING)
 
@@ -250,295 +262,148 @@ PrecLand::updateParams()
 void
 PrecLand::run_state_start()
 {
-	// check if target visible and go to horizontal approach
-	if (switch_to_state_horizontal_approach()) {
-		return;
-	}
+	if (target_seen()) {
+		switch_to_state(PrecLandState::HorizontalApproach);
 
-	if (_mode == PrecLandMode::Opportunistic) {
-		// could not see the target immediately, so just fall back to normal landing
-		switch_to_state_fallback();
-	}
+	} else if (at_land_point()) {
+		switch_to_state(PrecLandState::DescendWithoutTarget);
 
-	position_setpoint_triplet_s *pos_sp_triplet = _navigator->get_position_setpoint_triplet();
-	float dist = get_distance_to_next_waypoint(pos_sp_triplet->current.lat, pos_sp_triplet->current.lon,
-			_navigator->get_global_position()->lat, _navigator->get_global_position()->lon);
-
-	// check if we've reached the start point
-	if (dist < _navigator->get_acceptance_radius()) {
-		if (!_point_reached_time) {
-			_point_reached_time = hrt_absolute_time();
-		}
-
-		// if we don't see the target after 1 second, search for it
-		if (_param_pld_srch_tout.get() > 0) {
-
-			if (hrt_absolute_time() > _point_reached_time + 2000000) {
-				if (!switch_to_state_search()) {
-					switch_to_state_fallback();
-				}
-			}
-
-		} else {
-			switch_to_state_fallback();
-		}
+	} else {
+		// hold at current altitude and go to land point
+		hold_at(_aim_xy, _hold_alt);
 	}
 }
 
 void
-PrecLand::run_state_horizontal_approach()
+PrecLand::run_state_descend_without_target()
 {
-	position_setpoint_triplet_s *pos_sp_triplet = _navigator->get_position_setpoint_triplet();
+	const float hagl = height_above_ground();
+	const bool at_or_below_search_alt = PX4_ISFINITE(hagl) && hagl < _param_pld_srch_alt.get();
 
-	// check if target visible, if not go to start
-	if (!check_state_conditions(PrecLandState::HorizontalApproach)) {
-		PX4_WARN("%s, state: %i", LOST_TARGET_ERROR_MESSAGE, (int) _state);
+	if (target_seen()) {
+		switch_to_state(PrecLandState::HorizontalApproach);
 
-		// Stay at current position for searching for the landing target
-		pos_sp_triplet->current.lat = _navigator->get_global_position()->lat;
-		pos_sp_triplet->current.lon = _navigator->get_global_position()->lon;
-		pos_sp_triplet->current.alt = _navigator->get_global_position()->alt;
+	} else if (search_enabled() && at_or_below_search_alt) {
+		switch_to_state(PrecLandState::Search);
 
-		if (!switch_to_state_start()) {
-			switch_to_state_fallback();
-		}
-
-		return;
+	} else {
+		land_at(_aim_xy, false);
 	}
-
-	if (check_state_conditions(PrecLandState::DescendAboveTarget)) {
-		if (!_point_reached_time) {
-			_point_reached_time = hrt_absolute_time();
-		}
-
-		if (hrt_absolute_time() > _point_reached_time + 2000000) {
-			// if close enough for descent above target go to descend above target
-			if (switch_to_state_descend_above_target()) {
-
-				return;
-			}
-		}
-
-	}
-
-	matrix::Vector2f target_position_sp = get_target_position_setpoint();
-	float x = target_position_sp(0);
-	float y = target_position_sp(1);
-
-	slewrate(x, y);
-
-	// XXX need to transform to GPS coords because mc_pos_control only looks at that
-	_map_ref.reproject(x, y, pos_sp_triplet->current.lat, pos_sp_triplet->current.lon);
-
-	pos_sp_triplet->current.alt = _approach_alt;
-	pos_sp_triplet->current.type = position_setpoint_s::SETPOINT_TYPE_POSITION;
-
-#if defined(CONFIG_MODULES_VISION_TARGET_ESTIMATOR) && CONFIG_MODULES_VISION_TARGET_ESTIMATOR
-	update_current_yaw_setpoint();
-#endif // CONFIG_MODULES_VISION_TARGET_ESTIMATOR
-
-	_navigator->set_position_setpoint_triplet_updated();
-}
-
-void
-PrecLand::run_state_descend_above_target()
-{
-	position_setpoint_triplet_s *pos_sp_triplet = _navigator->get_position_setpoint_triplet();
-
-	// check if target visible
-	if (!check_state_conditions(PrecLandState::DescendAboveTarget)) {
-		if (!switch_to_state_final_approach()) {
-			PX4_WARN("%s, state: %i", LOST_TARGET_ERROR_MESSAGE, (int) _state);
-
-			// Stay at current position for searching for the target
-			pos_sp_triplet->current.lat = _navigator->get_global_position()->lat;
-			pos_sp_triplet->current.lon = _navigator->get_global_position()->lon;
-			pos_sp_triplet->current.alt = _navigator->get_global_position()->alt;
-
-			if (!switch_to_state_start()) {
-				switch_to_state_fallback();
-			}
-		}
-
-		return;
-	}
-
-	const matrix::Vector2f target_position_sp = get_target_position_setpoint();
-
-	// XXX need to transform to GPS coords because mc_pos_control only looks at that
-	_map_ref.reproject(target_position_sp(0), target_position_sp(1), pos_sp_triplet->current.lat,
-			   pos_sp_triplet->current.lon);
-
-	pos_sp_triplet->current.type = position_setpoint_s::SETPOINT_TYPE_LAND;
-
-	// The horizontal approach replaced the altitude with the approach altitude, restore the landing altitude
-	if (PX4_ISFINITE(_land_alt)) {
-		pos_sp_triplet->current.alt = _land_alt;
-	}
-
-#if defined(CONFIG_MODULES_VISION_TARGET_ESTIMATOR) && CONFIG_MODULES_VISION_TARGET_ESTIMATOR
-	update_current_yaw_setpoint();
-#endif // CONFIG_MODULES_VISION_TARGET_ESTIMATOR
-
-	_navigator->set_position_setpoint_triplet_updated();
-}
-
-void
-PrecLand::run_state_final_approach()
-{
-	// nothing to do, will land
 }
 
 void
 PrecLand::run_state_search()
 {
-	// check if we can see the target
-	if (check_state_conditions(PrecLandState::HorizontalApproach)) {
-		if (!_target_acquired_time) {
-			// target just became visible. Stop climbing, but give it some margin so we don't stop too apruptly
-			_target_acquired_time = hrt_absolute_time();
-			position_setpoint_triplet_s *pos_sp_triplet = _navigator->get_position_setpoint_triplet();
-			float new_alt = _navigator->get_global_position()->alt + 1.0f;
-			pos_sp_triplet->current.alt = new_alt < pos_sp_triplet->current.alt ? new_alt : pos_sp_triplet->current.alt;
-			_navigator->set_position_setpoint_triplet_updated();
-		}
+	if (target_seen()) {
+		switch_to_state(PrecLandState::HorizontalApproach);
 
+	} else if (time_in_state() > _param_pld_srch_tout.get()) {
+		switch_to_state(PrecLandState::Fallback);
+
+	} else {
+		hold_at(_aim_xy, _hold_alt);
+	}
+}
+
+
+void
+PrecLand::run_state_horizontal_approach()
+{
+	const bool at_target = target_within(_param_pld_hacc_rad.get());
+
+	if (!(target_seen() && at_target)) {
+		_centered_since = hrt_absolute_time();
 	}
 
-	// stay at that height for a second to allow the vehicle to settle
-	if (_target_acquired_time && (hrt_absolute_time() > _target_acquired_time + 1000000)) {
-		// try to switch to horizontal approach
-		if (switch_to_state_horizontal_approach()) {
-			return;
-		}
-	}
+	if (height_above_target() < _param_pld_fappr_alt.get()) {
+		switch_to_state(PrecLandState::FinalApproach);
 
-	// check if search timed out and go to fallback
-	if (hrt_absolute_time() > _state_start_time + static_cast<hrt_abstime>(_param_pld_srch_tout.get()*SEC2USEC)) {
-		PX4_WARN("Search timed out");
+	} else if (at_target && !target_valid()) {
+		target_lost();
 
-		switch_to_state_fallback();
+	} else if (hrt_absolute_time() > _centered_since + kCenteredTime) {
+		switch_to_state(PrecLandState::DescendAboveTarget);
+
+	} else {
+		hold_at(slewrate(target_xy()), _hold_alt);
 	}
+}
+
+void
+PrecLand::run_state_descend_above_target()
+{
+	// a drift radius is at least acceptance radius to prevent alternating between horizontal approach and descend above target
+	const float drift_radius = math::max(_param_pld_drift_rad.get(), _param_pld_hacc_rad.get());
+	const bool drifted = _param_pld_drift_rad.get() > 0 && !target_within(drift_radius);
+
+	if (height_above_target() < _param_pld_fappr_alt.get())  {
+		switch_to_state(PrecLandState::FinalApproach);
+
+	} else if (!target_valid()) {
+		target_lost();
+
+	} else if (drifted) {
+		switch_to_state(PrecLandState::HorizontalApproach);
+
+	} else {
+		land_at(target_xy(), true);
+	}
+}
+
+void
+PrecLand::run_state_final_approach()
+{
+	land_at(_aim_xy, false);
 }
 
 void
 PrecLand::run_state_fallback()
 {
-	// nothing to do, will land
+	land_at(_aim_xy, false);
 }
 
-bool
-PrecLand::switch_to_state_start()
+void PrecLand::target_lost()
 {
-	if (check_state_conditions(PrecLandState::Start)) {
-		position_setpoint_triplet_s *pos_sp_triplet = _navigator->get_position_setpoint_triplet();
-		pos_sp_triplet->current.type = position_setpoint_s::SETPOINT_TYPE_POSITION;
-		clear_current_yaw_setpoint();
-		_navigator->set_position_setpoint_triplet_updated();
+	if (_search_cnt < _param_pld_max_srch.get()) {
 		_search_cnt++;
+		PX4_WARN("%s, state: %i, searching again (%i/%i)", LOST_TARGET_ERROR_MESSAGE, (int)_state, _search_cnt,
+			 (int)_param_pld_max_srch.get());
+		_aim_xy = vehicle_xy();
+		switch_to_state(PrecLandState::DescendWithoutTarget);
 
-		_point_reached_time = 0;
-
-		_state = PrecLandState::Start;
-		_state_start_time = hrt_absolute_time();
-		return true;
+	} else {
+		PX4_WARN("%s, state: %i, no search left, falling back", LOST_TARGET_ERROR_MESSAGE, (int)_state);
+		switch_to_state(PrecLandState::Fallback);
 	}
-
-	return false;
 }
 
-bool
-PrecLand::switch_to_state_horizontal_approach()
+void PrecLand::switch_to_state(PrecLandState state)
 {
-	if (check_state_conditions(PrecLandState::HorizontalApproach)) {
-		print_state_switch_message("horizontal approach");
-		_approach_alt = _navigator->get_global_position()->alt;
+	switch (state) {
+	case PrecLandState::HorizontalApproach:
+		_last_slewrate_time = 0;
+		_hold_alt = vehicle_alt();
+		_centered_since = hrt_absolute_time();
+		break;
 
-		_point_reached_time = 0;
+	case PrecLandState::Search:
+		_hold_alt = vehicle_alt() - height_above_ground() + _param_pld_srch_alt.get();
+		break;
 
-		_state = PrecLandState::HorizontalApproach;
-		_state_start_time = hrt_absolute_time();
-		return true;
+	case PrecLandState::FinalApproach:
+		_aim_xy = target_xy();  // no more corrections from here
+		break;
+
+	case PrecLandState::Fallback:
+		_aim_xy = vehicle_xy();  // land where the vehicle is
+		break;
+
+	default:
+		break;
 	}
 
-	return false;
-}
-
-bool
-PrecLand::switch_to_state_descend_above_target()
-{
-	if (check_state_conditions(PrecLandState::DescendAboveTarget)) {
-		print_state_switch_message("descend");
-		_state = PrecLandState::DescendAboveTarget;
-		_state_start_time = hrt_absolute_time();
-		return true;
-	}
-
-	return false;
-}
-
-bool
-PrecLand::switch_to_state_final_approach()
-{
-	if (check_state_conditions(PrecLandState::FinalApproach)) {
-		print_state_switch_message("final approach");
-		clear_current_yaw_setpoint();
-		_navigator->set_position_setpoint_triplet_updated();
-		_state = PrecLandState::FinalApproach;
-		_state_start_time = hrt_absolute_time();
-		return true;
-	}
-
-	return false;
-}
-
-bool
-PrecLand::switch_to_state_search()
-{
-	PX4_INFO("Climbing to search altitude.");
-	position_setpoint_triplet_s *pos_sp_triplet = _navigator->get_position_setpoint_triplet();
-	pos_sp_triplet->current.alt = _navigator->get_home_position()->alt + _param_pld_srch_alt.get();
-	pos_sp_triplet->current.type = position_setpoint_s::SETPOINT_TYPE_POSITION;
-	clear_current_yaw_setpoint();
-	_navigator->set_position_setpoint_triplet_updated();
-
-	_target_acquired_time = 0;
-
-	_state = PrecLandState::Search;
+	_state = state;
 	_state_start_time = hrt_absolute_time();
-	return true;
-}
-
-bool
-PrecLand::switch_to_state_fallback()
-{
-	print_state_switch_message("fallback");
-	position_setpoint_triplet_s *pos_sp_triplet = _navigator->get_position_setpoint_triplet();
-	pos_sp_triplet->current.lat = _navigator->get_global_position()->lat;
-	pos_sp_triplet->current.lon = _navigator->get_global_position()->lon;
-	pos_sp_triplet->current.alt = PX4_ISFINITE(_land_alt) ? _land_alt : _navigator->get_global_position()->alt;
-	pos_sp_triplet->current.type = position_setpoint_s::SETPOINT_TYPE_LAND;
-	clear_current_yaw_setpoint();
-	_navigator->set_position_setpoint_triplet_updated();
-
-	_state = PrecLandState::Fallback;
-	_state_start_time = hrt_absolute_time();
-	return true;
-}
-
-bool
-PrecLand::switch_to_state_done()
-{
-	clear_current_yaw_setpoint();
-	_navigator->set_position_setpoint_triplet_updated();
-	_state = PrecLandState::Done;
-	_state_start_time = hrt_absolute_time();
-	return true;
-}
-
-void PrecLand::print_state_switch_message(const char *state_name)
-{
-	PX4_INFO("Precland: switching to %s", state_name);
 }
 
 matrix::Vector2f PrecLand::get_target_position_setpoint()
@@ -582,80 +447,199 @@ matrix::Vector2f PrecLand::get_target_position_setpoint()
 	return target_position_sp;
 }
 
-bool PrecLand::check_state_conditions(PrecLandState state)
+float PrecLand::time_in_state()
 {
-	vehicle_local_position_s *vehicle_local_position = _navigator->get_local_position();
-
-	switch (state) {
-	case PrecLandState::Start:
-		return _search_cnt <= _param_pld_max_srch.get();
-
-	case PrecLandState::HorizontalApproach:
-
-		// if we're already in this state, only want to make it invalid if we reached the target but can't see it anymore
-		if (_state == PrecLandState::HorizontalApproach) {
-			const matrix::Vector2f target_position_sp = get_target_position_setpoint();
-
-			if (fabsf(target_position_sp(0) - vehicle_local_position->x) < _param_pld_hacc_rad.get()
-			    && fabsf(target_position_sp(1) - vehicle_local_position->y) < _param_pld_hacc_rad.get()) {
-				// we've reached the position where we last saw the target. If we don't see it now, we need to do something
-				return _target_pose_valid && _target_pose.abs_pos_valid;
-
-			} else {
-				// We've seen the target sometime during horizontal approach.
-				// Even if we don't see it as we're moving towards it, continue approaching last known location
-				return true;
-			}
-		}
-
-		// If we're trying to switch to this state, the target needs to be visible
-		return _target_pose_updated && _target_pose_valid && _target_pose.abs_pos_valid;
-
-	case PrecLandState::DescendAboveTarget:
-
-		// if we're already in this state, only leave it if target becomes unusable, don't care about horizontall offset to target
-		if (_state == PrecLandState::DescendAboveTarget) {
-			// if we're close to the ground, we're more critical of target timeouts so we quickly go into descend
-			if (check_state_conditions(PrecLandState::FinalApproach)) {
-				return hrt_absolute_time() < _target_pose.timestamp + 500000; // 0.5s
-
-			} else {
-				return _target_pose_valid && _target_pose.abs_pos_valid;
-			}
-
-		} else {
-			// if not already in this state, need to be above target to enter it
-			const matrix::Vector2f target_position_sp = get_target_position_setpoint();
-			return _target_pose_updated && _target_pose.abs_pos_valid
-			       && fabsf(target_position_sp(0) - vehicle_local_position->x) < _param_pld_hacc_rad.get()
-			       && fabsf(target_position_sp(1) - vehicle_local_position->y) < _param_pld_hacc_rad.get();
-		}
-
-	case PrecLandState::FinalApproach:
-		return _target_pose_valid && _target_pose.abs_pos_valid
-		       && (_target_pose.z_abs - vehicle_local_position->z) < _param_pld_fappr_alt.get();
-
-	case PrecLandState::Search:
-		return true;
-
-	case PrecLandState::Fallback:
-		return true;
-
-	default:
-		return false;
-	}
+	return hrt_elapsed_time(&_state_start_time) * 1e-6f;
 }
 
-void PrecLand::slewrate(float &sp_x, float &sp_y)
+matrix::Vector2f PrecLand::target_xy()
 {
-	matrix::Vector2f sp_curr(sp_x, sp_y);
+	return get_target_position_setpoint();
+}
+
+matrix::Vector2f PrecLand::vehicle_xy()
+{
+	const vehicle_local_position_s *lpos = _navigator->get_local_position();
+	return matrix::Vector2f(lpos->x, lpos->y);
+}
+
+bool PrecLand::target_valid()
+{
+	// a pose older than the current local origin is expressed relative to the previous one
+	const uint64_t ref_timestamp = _navigator->get_local_position()->ref_timestamp;
+	const bool target_uses_current_origin = ref_timestamp > 0 && _target_pose.timestamp >= ref_timestamp;
+
+	return _target_pose_valid && _target_pose.abs_pos_valid && target_uses_current_origin;
+}
+
+void PrecLand::update_map_ref()
+{
+	const vehicle_local_position_s *lpos = _navigator->get_local_position();
+
+	if (_map_ref.isInitialized() && _map_ref.getProjectionReferenceTimestamp() == lpos->ref_timestamp) {
+		return;
+	}
+
+	// keep the aim point on the same spot on the ground across a local origin change
+	const bool carry_aim = _map_ref.isInitialized() && _aim_xy.isAllFinite();
+	double aim_lat = static_cast<double>(NAN);
+	double aim_lon = static_cast<double>(NAN);
+
+	if (carry_aim) {
+		_map_ref.reproject(_aim_xy(0), _aim_xy(1), aim_lat, aim_lon);
+	}
+
+	_map_ref.initReference(lpos->ref_lat, lpos->ref_lon, lpos->ref_timestamp);
+
+	if (carry_aim) {
+		_aim_xy = _map_ref.project(aim_lat, aim_lon);
+	}
+
+	// re-seed the slew rate limiter in the new frame
+	_last_slewrate_time = 0;
+}
+
+bool PrecLand::target_seen()
+{
+	return target_valid() && (hrt_absolute_time() < _target_pose.timestamp + kTargetSeenTimeout);
+}
+
+bool PrecLand::target_within(float r)
+{
+	return (target_xy() - vehicle_xy()).norm_squared() < r * r;
+}
+
+bool PrecLand::search_enabled()
+{
+	return _mode == PrecLandMode::Required && _param_pld_srch_tout.get() > FLT_EPSILON;
+}
+
+bool PrecLand::at_land_point()
+{
+	const float r = _navigator->get_acceptance_radius();
+
+	return (_aim_xy - vehicle_xy()).norm_squared() < r * r;
+}
+
+float PrecLand::vehicle_alt()
+{
+	// above mean sea level, the frame of the setpoint altitude used by hold_at()
+	const vehicle_local_position_s *lpos = _navigator->get_local_position();
+	return lpos->ref_alt - lpos->z;
+}
+
+float PrecLand::height_above_target()
+{
+	const vehicle_local_position_s *lpos = _navigator->get_local_position();
+
+	if (!target_valid() || !lpos->z_valid || !PX4_ISFINITE(_target_pose.z_abs)) {
+		return NAN;
+	}
+
+	// down axis, positive when the vehicle is above the target
+	return _target_pose.z_abs - lpos->z;
+}
+
+float PrecLand::height_above_ground()
+{
+	// Keep the source selection identical to FlightTaskAuto::_evaluateHeightAboveGround().
+
+	// MPC_LAND_GND_SRC bits, in priority order (lowest bit first)
+	enum GroundSource : int32_t {
+		DistanceSensor = (1 << 0),
+		LandingTarget = (1 << 1),
+		LandingWaypoint = (1 << 2),
+		Home = (1 << 3),
+		EKFStart = (1 << 4)
+	};
+
+	const int32_t sources = _param_mpc_land_gnd_src;
+	const vehicle_local_position_s *lpos = _navigator->get_local_position();
+	const home_position_s *home = _navigator->get_home_position();
+
+	if ((sources & DistanceSensor) && lpos->dist_bottom_valid
+	    && (lpos->dist_bottom_sensor_bitfield & vehicle_local_position_s::DIST_BOTTOM_SENSOR_RANGE)
+	    && PX4_ISFINITE(lpos->dist_bottom)) {
+		return lpos->dist_bottom;
+	}
+
+	// all other sources are positions in the local frame
+	if (!lpos->z_valid || !PX4_ISFINITE(lpos->z)) {
+		return NAN;
+	}
+
+	// the landing target and the landing waypoint are only trusted below the vehicle
+	if ((sources & LandingTarget) && target_seen() && PX4_ISFINITE(_target_pose.z_abs)
+	    && (_target_pose.z_abs > lpos->z)) {
+		return _target_pose.z_abs - lpos->z;
+	}
+
+	// the landing altitude given to start(), or the ground estimated there without a landing waypoint
+	const float landing_waypoint_z = PX4_ISFINITE(_land_alt) ? lpos->ref_alt - _land_alt : NAN;
+
+	if ((sources & LandingWaypoint) && PX4_ISFINITE(landing_waypoint_z) && (landing_waypoint_z > lpos->z)) {
+		return landing_waypoint_z - lpos->z;
+	}
+
+	if ((sources & Home) && home->valid_lpos && PX4_ISFINITE(home->z)) {
+		return home->z - lpos->z;
+	}
+
+	// the ground is at the origin of the local frame
+	if (sources & EKFStart) {
+		return -lpos->z;
+	}
+
+	return NAN;
+}
+
+void PrecLand::land_at(matrix::Vector2f xy, bool track_target_yaw)
+{
+	// type LAND, altitude _land_alt (current altitude if NAN)
+	position_setpoint_triplet_s *pos_sp_triplet = _navigator->get_position_setpoint_triplet();
+	_map_ref.reproject(xy(0), xy(1), pos_sp_triplet->current.lat, pos_sp_triplet->current.lon);
+
+#if defined(CONFIG_MODULES_VISION_TARGET_ESTIMATOR) && CONFIG_MODULES_VISION_TARGET_ESTIMATOR
+
+	if (track_target_yaw) {
+		update_current_yaw_setpoint();
+
+	} else {
+		clear_current_yaw_setpoint();
+	}
+
+#endif // CONFIG_MODULES_VISION_TARGET_ESTIMATOR
+
+	pos_sp_triplet->current.alt = PX4_ISFINITE(_land_alt) ? _land_alt : vehicle_alt();
+	pos_sp_triplet->current.type = position_setpoint_s::SETPOINT_TYPE_LAND;
+	_navigator->set_position_setpoint_triplet_updated();
+}
+
+void PrecLand::hold_at(matrix::Vector2f xy, float alt)
+{
+	// type POSITION // also corrects yaw if enabled
+	position_setpoint_triplet_s *pos_sp_triplet = _navigator->get_position_setpoint_triplet();
+	_map_ref.reproject(xy(0), xy(1), pos_sp_triplet->current.lat, pos_sp_triplet->current.lon);
+
+#if defined(CONFIG_MODULES_VISION_TARGET_ESTIMATOR) && CONFIG_MODULES_VISION_TARGET_ESTIMATOR
+	update_current_yaw_setpoint();
+#endif // CONFIG_MODULES_VISION_TARGET_ESTIMATOR
+
+	pos_sp_triplet->current.alt = alt;
+	pos_sp_triplet->current.type = position_setpoint_s::SETPOINT_TYPE_POSITION;
+	_navigator->set_position_setpoint_triplet_updated();
+}
+
+matrix::Vector2f PrecLand::slewrate(const matrix::Vector2f &sp)
+{
+	matrix::Vector2f sp_curr = sp;
 	uint64_t now = hrt_absolute_time();
 
 	float dt = (now - _last_slewrate_time);
 
 	if (dt < 1) {
 		// bad dt, can't divide by it
-		return;
+		return sp;
 	}
 
 	dt /= SEC2USEC;
@@ -692,8 +676,7 @@ void PrecLand::slewrate(float &sp_x, float &sp_y)
 	}
 
 	// limit the setpoint speed such that we can stop at the setpoint given the maximum acceleration/deceleration
-	float max_spd = sqrtf(_param_acceleration_hor * ((matrix::Vector2f)(_sp_pev - matrix::Vector2f(sp_x,
-			      sp_y))).length());
+	float max_spd = sqrtf(_param_acceleration_hor * (_sp_pev - sp).length());
 	sp_vel = (sp_curr - _sp_pev) / dt; // velocity of the setpoints
 
 	if (sp_vel.length() > max_spd) {
@@ -704,8 +687,7 @@ void PrecLand::slewrate(float &sp_x, float &sp_y)
 	_sp_pev_prev = _sp_pev;
 	_sp_pev = sp_curr;
 
-	sp_x = sp_curr(0);
-	sp_y = sp_curr(1);
+	return sp_curr;
 }
 
 void PrecLand::clear_current_yaw_setpoint()
@@ -738,6 +720,8 @@ uint8_t PrecLand::map_prec_land_state(PrecLandState state)
 	case PrecLandState::DescendAboveTarget: return prec_land_status_s::PREC_LAND_STATE_DESCEND;
 
 	case PrecLandState::FinalApproach: return prec_land_status_s::PREC_LAND_STATE_FINAL;
+
+	case PrecLandState::DescendWithoutTarget: return prec_land_status_s::PREC_LAND_STATE_DESCEND_WO_TARGET;
 
 	case PrecLandState::Search: return prec_land_status_s::PREC_LAND_STATE_SEARCH;
 

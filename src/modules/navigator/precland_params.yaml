@@ -25,6 +25,17 @@ parameters:
       max: 10
       decimal: 2
       increment: 0.1
+    PLD_DRIFT_RAD:
+      description:
+        short: Horizontal drift radius
+        long: Stop descending and return to horizontal approach if farther than this from the landing target. Set to 0 to disable.
+      type: float
+      default: 0.0
+      unit: m
+      min: 0.0
+      max: 10
+      decimal: 2
+      increment: 0.1
     PLD_MOVING_T_MAX:
       description:
         short: Maximum moving-target prediction time
@@ -64,8 +75,7 @@ parameters:
     PLD_SRCH_ALT:
       description:
         short: Search altitude
-        long: Altitude above home to which to climb when searching for the landing
-          target.
+        long: Height above ground below which to search for the landing target.
       type: float
       default: 10.0
       unit: m
@@ -76,8 +86,7 @@ parameters:
     PLD_SRCH_TOUT:
       description:
         short: Search timeout
-        long: Time allowed to search for the landing target before falling back to
-          normal landing.
+        long: Time allowed to search for the landing target before falling back to normal landing. 0 disables the search.
       type: float
       default: 10.0
       unit: s

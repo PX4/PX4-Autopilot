@@ -1165,6 +1165,14 @@ TEST_F(MissionHomeUpdateTest, HomeUpdateKeepsPrecisionLandingAcquisitionAltitude
 	_navigator.get_global_position()->alt = kAlt;
 	_global_position_pub.publish(*_navigator.get_global_position());
 
+	// PrecLand works in the local frame, the same position with its origin at Home
+	vehicle_local_position_s *local_position = _navigator.get_local_position();
+	local_position->ref_lat = kBaseLat;
+	local_position->ref_lon = kBaseLon;
+	local_position->ref_alt = _navigator.get_home_position()->alt;
+	local_position->z = _navigator.get_home_position()->alt - kAlt;
+	local_position->z_valid = true;
+
 	// Start required precision landing above the land waypoint, with no target in sight.
 	mission_item_s land = makePositionItem(kBaseLat, kBaseLon, _navigator.get_home_position()->alt);
 	land.nav_cmd = NAV_CMD_LAND;

@@ -4,7 +4,7 @@
 # Subscribed by: vision_target_estimator, flight_mode_manager (FlightTaskAuto).
 #
 # STOPPED is published when the precision-landing task is not active (just inactivated, or never started).
-# The phase values (START..FALLBACK) are only published while the task is running and not yet finished.
+# The phase values (START..FALLBACK, DESCEND_WO_TARGET) are only published while the task is running and not yet finished.
 # DONE is published once on successful completion, then STOPPED on the subsequent inactivation.
 
 uint64 timestamp # [us] Time since system start
@@ -18,3 +18,4 @@ uint8 PREC_LAND_STATE_FINAL = 4 # Final landing approach (continues even without
 uint8 PREC_LAND_STATE_SEARCH = 5 # Searching for the landing target
 uint8 PREC_LAND_STATE_FALLBACK = 6   # Fallback landing method (no precision)
 uint8 PREC_LAND_STATE_DONE = 7 # Precision landing finished
+uint8 PREC_LAND_STATE_DESCEND_WO_TARGET = 8 # Descending towards the landing point without a visible target

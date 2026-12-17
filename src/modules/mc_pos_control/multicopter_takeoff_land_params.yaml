@@ -61,6 +61,23 @@ parameters:
       min: 0
       max: 122
       decimal: 1
+    MPC_LAND_GND_SRC:
+      description:
+        short: Ground height sources for auto landing
+        long: |-
+          The first valid enabled source, in bit order, gives the
+          height above ground for the landing slowdown.
+          If none is valid, the vehicle descends at MPC_LAND_SPEED.
+      type: bitmask
+      bit:
+        0: Distance sensor
+        1: Landing target
+        2: Landing waypoint (Mission, Return)
+        3: Home
+        4: EKF origin
+      default: 25
+      min: 0
+      max: 31
     MPC_LAND_SPEED:
       description:
         short: Landing descend rate

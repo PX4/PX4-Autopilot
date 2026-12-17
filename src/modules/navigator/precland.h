@@ -56,17 +56,18 @@
 
 enum class PrecLandState {
 	Start, // Starting state
+	DescendWithoutTarget, // Descend while the target is not seen, to PLD_SRCH_ALT if search is enabled, else to touchdown
+	Search, // Search for landing target
 	HorizontalApproach, // Positioning over landing target while maintaining altitude
 	DescendAboveTarget, // Stay over landing target while descending
 	FinalApproach, // Final landing approach, even without landing target
-	Search, // Search for landing target
 	Fallback, // Fallback landing method
 	Done // Done landing
 };
 
 enum class PrecLandMode {
-	Opportunistic = 1, // only do precision landing if landing target visible at the beginning
-	Required = 2 // try to find landing target if not visible at the beginning
+	Opportunistic = 1, // land normally and use the landing target if it becomes visible, never search
+	Required = 2 // search for the landing target below PLD_SRCH_ALT if it is not visible
 };
 
 class PrecLand : public MissionBlock, public ModuleParams
@@ -81,7 +82,7 @@ public:
 
 	/**
 	 * Start a new precision landing at the given landing point. Call after on_activation().
-	 * @param alt_amsl landing altitude [m AMSL] given by the landing waypoint, NAN if none
+	 * @param alt_amsl landing altitude [m AMSL] given by the landing waypoint, NAN to use the ground below
 	 */
 	void start(PrecLandMode mode, double lat, double lon, float alt_amsl);
 
@@ -95,25 +96,24 @@ private:
 
 	// run the control loop for each state
 	void run_state_start();
+	void run_state_descend_without_target();
 	void run_state_horizontal_approach();
 	void run_state_descend_above_target();
 	void run_state_final_approach();
 	void run_state_search();
 	void run_state_fallback();
 
-	// attempt to switch to a different state. Returns true if state change was successful, false otherwise
-	bool switch_to_state_start();
-	bool switch_to_state_horizontal_approach();
-	bool switch_to_state_descend_above_target();
-	bool switch_to_state_final_approach();
-	bool switch_to_state_search();
-	bool switch_to_state_fallback();
-	bool switch_to_state_done();
+	// switch to the given state, capturing the state specific setpoints (hold altitude, aim point)
+	void switch_to_state(PrecLandState state);
 
-	void print_state_switch_message(const char *state_name);
+	// search again from the current position if searches are left, fall back otherwise
+	void target_lost();
 
-	// check if a given state could be changed into. Return true if possible to transition to state, false otherwise
-	bool check_state_conditions(PrecLandState state);
+	// land at the given local position, at the landing waypoint altitude
+	void land_at(matrix::Vector2f xy, bool track_target_yaw);
+
+	// hold the given local position and altitude
+	void hold_at(matrix::Vector2f xy, float alt);
 
 	/**
 	 * Compute the horizontal landing-target position setpoint in the local NED frame.
@@ -126,8 +126,47 @@ private:
 	 * touchdown rather than where it was last seen.
 	 */
 	matrix::Vector2f get_target_position_setpoint();
-	void slewrate(float &sp_x, float &sp_y);
+
+	// limit the velocity and acceleration of the horizontal setpoint, returns the limited setpoint
+	matrix::Vector2f slewrate(const matrix::Vector2f &sp);
 	void clear_current_yaw_setpoint();
+
+	// time since the current state was entered [s]
+	float time_in_state();
+
+	// horizontal target position setpoint in the local frame
+	matrix::Vector2f target_xy();
+
+	// horizontal vehicle position in the local frame
+	matrix::Vector2f vehicle_xy();
+
+	// true if a landing target position was received within PLD_BTOUT, its absolute position is valid
+	// and it is expressed relative to the current local origin
+	bool target_valid();
+
+	// re-initialize _map_ref when the local origin changes and carry _aim_xy into the new frame
+	void update_map_ref();
+
+	// true if the target is valid and was seen in the past 0.5 s
+	bool target_seen();
+
+	// true if the vehicle is horizontally within r of the target position setpoint
+	bool target_within(float r);
+
+	// true if searching for the target is enabled in the current mode
+	bool search_enabled();
+
+	// true if the vehicle is horizontally within the acceptance radius of the aim point
+	bool at_land_point();
+
+	// AMSL of the vehicle
+	float vehicle_alt();
+
+	// height of the vehicle above the landing target [m], NAN if the target or the vehicle altitude is invalid
+	float height_above_target();
+
+	// height of the vehicle above the ground [m] from the sources enabled in MPC_LAND_GND_SRC
+	float height_above_ground();
 
 #if defined(CONFIG_MODULES_VISION_TARGET_ESTIMATOR) && CONFIG_MODULES_VISION_TARGET_ESTIMATOR
 	void update_current_yaw_setpoint();
@@ -149,18 +188,16 @@ private:
 #endif // CONFIG_MODULES_VISION_TARGET_ESTIMATOR
 
 	bool _target_pose_valid{false}; /**< whether we have received a landing target position message */
-	bool _target_pose_updated{false}; /**< wether the landing target position message is updated */
-
 	MapProjection _map_ref{}; /**< class for local/global projections */
 
 	uint64_t _state_start_time{0}; /**< time when we entered current state */
 	uint64_t _last_slewrate_time{0}; /**< time when we last limited setpoint changes */
-	uint64_t _target_acquired_time{0}; /**< time when we first saw the landing target during search */
-	uint64_t _point_reached_time{0}; /**< time when we reached a setpoint */
+	hrt_abstime _centered_since{0}; /**< time since when the vehicle is seen centered above the target */
 
 	int _search_cnt{0}; /**< counter of how many times we had to search for the landing target */
-	float _approach_alt{0.0f}; /**< altitude at which to stay during horizontal approach */
-	float _land_alt{NAN}; /**< Landing altitude AMSL given by the landing waypoint, NAN if none */
+	float _hold_alt{0.0f}; /**< Altitude at which to hold the drone when calling hold_at() */
+	float _land_alt{NAN}; /**< Landing altitude AMSL of the landing waypoint or of the ground at the start, NAN if unknown */
+	matrix::Vector2f _aim_xy{}; /**< Local position to land at or hold above */
 
 	matrix::Vector2f _sp_pev;
 	matrix::Vector2f _sp_pev_prev;
@@ -181,6 +218,7 @@ private:
 #endif // CONFIG_MODULES_VISION_TARGET_ESTIMATOR
 		(ParamFloat<px4::params::PLD_BTOUT>) _param_pld_btout,
 		(ParamFloat<px4::params::PLD_HACC_RAD>) _param_pld_hacc_rad,
+		(ParamFloat<px4::params::PLD_DRIFT_RAD>) _param_pld_drift_rad,
 		(ParamFloat<px4::params::PLD_FAPPR_ALT>) _param_pld_fappr_alt,
 		(ParamFloat<px4::params::PLD_SRCH_ALT>) _param_pld_srch_alt,
 		(ParamFloat<px4::params::PLD_SRCH_TOUT>) _param_pld_srch_tout,
@@ -190,8 +228,10 @@ private:
 	// non-navigator parameters
 	param_t	_handle_param_acceleration_hor{PARAM_INVALID};
 	param_t	_handle_param_xy_vel_cruise{PARAM_INVALID};
+	param_t	_handle_param_mpc_land_gnd_src{PARAM_INVALID};
 	float	_param_acceleration_hor{0.0f};
 	float	_param_xy_vel_cruise{0.0f};
+	int32_t	_param_mpc_land_gnd_src{25}; ///< MPC_LAND_GND_SRC default, used when mc_pos_control is not built
 
 #if defined(CONFIG_MODULES_VISION_TARGET_ESTIMATOR) && CONFIG_MODULES_VISION_TARGET_ESTIMATOR
 # if defined(CONFIG_VTEST_MOVING)
