@@ -445,23 +445,13 @@ check_pre_commit:
 	{ echo "$(PRE_COMMIT) not found, install it with: pip install prek" >&2; exit 1; }
 
 check_format: check_pre_commit
-	$(call colorecho,'Running all checks')
 	@cd "$(SRC_DIR)" && $(PRE_COMMIT) run --all-files
 
-# Apply the fixes, then run the checks to report what is left to fix by hand.
-# The fix run fails whenever it modified files, which is its purpose, so its
-# exit code is ignored. The checks also catch a fix that failed.
 format: check_pre_commit
-	$(call colorecho,'Applying all automatic fixes')
-	@cd "$(SRC_DIR)" && { $(PRE_COMMIT) run --hook-stage manual --all-files || true; }
-	$(call colorecho,'Running all checks')
-	@cd "$(SRC_DIR)" && $(PRE_COMMIT) run --all-files
+	@cd "$(SRC_DIR)" && $(PRE_COMMIT) run --hook-stage manual --all-files
 
 format_changed: check_pre_commit
-	$(call colorecho,'Applying automatic fixes to files changed since HEAD')
-	@cd "$(SRC_DIR)" && FILES=$$(git diff --name-only --diff-filter=d HEAD) && \
-	{ $(PRE_COMMIT) run --hook-stage manual --files $$FILES || true; } && \
-	$(PRE_COMMIT) run --files $$FILES
+	@cd "$(SRC_DIR)" && $(PRE_COMMIT) run --hook-stage manual --files $$(git diff --name-only --diff-filter=d HEAD)
 
 # Testing
 # --------------------------------------------------------------------
