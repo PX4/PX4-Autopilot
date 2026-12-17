@@ -90,8 +90,7 @@ The XML file for which headers files are generated may be defined in the [PX4 kc
 
 - By default `CONFIG_MAVLINK_DIALECT` is not set, and PX4 builds the definitions in `common.xml` (these are build into the [mavlink module](../modules/modules_communication.md#mavlink) by default — search for `menuconfig MAVLINK_DIALECT` in [src/modules/mavlink/Kconfig](https://github.com/PX4/PX4-Autopilot/blob/main/src/modules/mavlink/Kconfig#L10)).
 - The `mavlink-dev` build variants set `CONFIG_MAVLINK_DIALECT` to `development`, for example in [boards/px4/sitl/mavlink-dev.px4board](https://github.com/PX4/PX4-Autopilot/blob/main/boards/px4/sitl/mavlink-dev.px4board).
-  Other variants that need definitions from `development.xml`, such as the [vision target estimator](../advanced_features/vision_target_estimator.md) builds, set it too.
-  Default variants must not use `development`; CI checks this.
+  CI checks that only `mavlink-dev` variants select `development`.
 
 You can set `CONFIG_MAVLINK_DIALECT` to any other definition file, but the file must include `common.xml`.
 
@@ -180,6 +179,5 @@ These builds use the `development` dialect, so they include guarded WIP code:
 - `px4_sitl_mavlink-dev`
 - `px4_fmu-v6x_mavlink-dev`
 - `ark_fmu-v6x_mavlink-dev`, `ark_fmu-v6xrt_mavlink-dev`, `ark_fpv_mavlink-dev`, `ark_pi6x_mavlink-dev`
-- `px4_fmu-v6c_visionTargetEstStatic`, `px4_fmu-v6c_visionTargetEstMoving`, `px4_sitl_vtest-moving` (vision target estimator)
 
 For example, to run WIP code in simulation: `make px4_sitl_mavlink-dev`.

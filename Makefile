@@ -632,15 +632,11 @@ validate_module_configs:
 	-not -path "$(SRC_DIR)/src/lib/tensorflow_lite_micro/*" -print0 | \
 	xargs -0 "$(SRC_DIR)"/Tools/validate_yaml.py --schema-file "$(SRC_DIR)"/validation/module_schema.yaml
 
-# Variants allowed to build with MAVLink development.xml (WIP definitions).
-# Vision target variants need it for TARGET_RELATIVE/TARGET_ABSOLUTE.
-MAVLINK_DEV_VARIANTS := mavlink-dev|visionTargetEstStatic|visionTargetEstMoving|vtest-moving
-
 check_mavlink_dialect:
 	@bad=$$(grep -rl --include='*.px4board' '^CONFIG_MAVLINK_DIALECT="development"' "$(SRC_DIR)"/boards | \
-		grep -v -E '/($(MAVLINK_DEV_VARIANTS))\.px4board$$'); \
+		grep -v '/mavlink-dev\.px4board$$'); \
 	if [ -n "$$bad" ]; then \
-		echo "CONFIG_MAVLINK_DIALECT=\"development\" is only allowed in mavlink-dev and vision target variants:"; \
+		echo "CONFIG_MAVLINK_DIALECT=\"development\" is only allowed in mavlink-dev variants:"; \
 		echo "$$bad"; \
 		echo "Use a mavlink-dev variant to build with MAVLink development.xml definitions."; \
 		exit 1; \
