@@ -552,19 +552,17 @@ param_modify_on_import_ret param_modify_on_import(bson_node_t node)
 	// detector and by the IO coprocessor on FMU loss, which now have a parameter each.
 	{
 		if ((node->type == bson_type_t::BSON_INT32) && (strcmp("CBRK_FLIGHTTERM", node->name) == 0)) {
-			if (node->i32 != 121212) {
-				const int32_t all_checks = 0b1111; // tilt, rate tracking, altitude loss and external ATS
-				param_set(param_find("FD_TERM_MASK"), &all_checks);
+			const int32_t enabled = (node->i32 != 121212) ? 1 : 0;
+			const int32_t term_mask = enabled ? 0b1111 : 0; // tilt, rate tracking, altitude loss and external ATS
+			param_set(param_find("FD_TERM_MASK"), &term_mask);
 
-				const param_t io_term_fmu_loss = param_find("IO_TERM_FMU_LOSS"); // only on boards with an IO coprocessor
+			const param_t io_term_fmu_loss = param_find("IO_TERM_FMU_LOSS"); // only on boards with an IO coprocessor
 
-				if (io_term_fmu_loss != PARAM_INVALID) {
-					const int32_t enabled = 1;
-					param_set(io_term_fmu_loss, &enabled);
-				}
-
-				PX4_INFO("migrating CBRK_FLIGHTTERM -> FD_TERM_MASK, IO_TERM_FMU_LOSS");
+			if (io_term_fmu_loss != PARAM_INVALID) {
+				param_set(io_term_fmu_loss, &enabled);
 			}
+
+			PX4_INFO("migrating CBRK_FLIGHTTERM -> FD_TERM_MASK, IO_TERM_FMU_LOSS");
 
 			return param_modify_on_import_ret::PARAM_SKIP_IMPORT;
 		}
