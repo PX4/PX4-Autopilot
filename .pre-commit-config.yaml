@@ -16,6 +16,22 @@
 minimum_prek_version: '0.5.0'
 default_stages: [pre-commit]
 
+# Third-party and generated code that does not follow the PX4 style, skipped by
+# all hooks. Submodules need no entry, hooks never get the files inside them.
+exclude: |
+  (?x)^(
+    msg/translation_node|
+    platforms/nuttx/NuttX|
+    src/drivers/ins/vectornav/libvnc|
+    src/drivers/uavcan/libdronecan|
+    src/drivers/uavcan/uavcan_drivers/kinetis/driver/include/uavcan_kinetis|
+    src/lib/cmsis_dsp/CMSIS_6|
+    src/lib/cmsis_dsp/CMSIS-DSP|
+    src/lib/wind_estimator/python/generated|
+    src/modules/ekf2/EKF/python/ekf_derivation/generated|
+    src/modules/ekf2/EKF/yaw_estimator/derivation/generated
+  )/
+
 priorities:
   checks: 0
   fix-param-names: 10
@@ -33,7 +49,6 @@ repos:
         entry: Tools/astyle/check_param_names.py
         types_or: [c, c++]
         files: ^(boards|msg|platforms|src|test)/
-        exclude: ^platforms/nuttx/NuttX/
 
       # Renames violating members, which can touch files outside the checked
       # set, so it only runs on request (make format) and before the other fixes.
@@ -44,7 +59,6 @@ repos:
         entry: Tools/astyle/check_param_names.py --fix
         types_or: [c, c++]
         files: ^(boards|msg|platforms|src|test)/
-        exclude: ^platforms/nuttx/NuttX/
         require_serial: true
         stages: [manual]
 
@@ -56,48 +70,6 @@ repos:
         additional_dependencies: [astyle-py==1.1.0]
         entry: Tools/astyle/check_code_style.sh
         files: &astyle_files ^(boards|msg|platforms|src|test)/.*\.(c|cpp|h|hpp)$
-        # Third-party code that keeps its upstream formatting
-        exclude: &astyle_exclude |
-          (?x)^(
-            boards/modalai/voxl2/libfc-sensor-api|
-            boards/modalai/voxl2/src/lib/mpa/libmodal-json|
-            boards/modalai/voxl2/src/lib/mpa/libmodal-pipe|
-            msg/translation_node|
-            platforms/nuttx/NuttX|
-            platforms/qurt/dspal|
-            src/drivers/actuators/vertiq_io/iq-module-communication-cpp|
-            src/drivers/cyphal/libcanard|
-            src/drivers/ins/ilabs|
-            src/drivers/ins/microstrain/mip_sdk|
-            src/drivers/ins/sbgecom/sbgECom|
-            src/drivers/ins/vectornav/libvnc|
-            src/drivers/uavcan/libdronecan|
-            src/drivers/uavcan/libuavcan|
-            src/drivers/uavcan/uavcan_drivers/kinetis/driver/include/uavcan_kinetis|
-            src/lib/cdrstream/cyclonedds|
-            src/lib/cdrstream/rosidl|
-            src/lib/cmsis_dsp/CMSIS_6|
-            src/lib/cmsis_dsp/CMSIS-DSP|
-            src/lib/crypto/libtomcrypt|
-            src/lib/crypto/libtommath|
-            src/lib/crypto/monocypher|
-            src/lib/events/libevents|
-            src/lib/heatshrink/heatshrink|
-            src/lib/parameters/uthash|
-            src/lib/rl_tools/rl_tools|
-            src/lib/tensorflow_lite_micro/tflite_micro|
-            src/lib/ulog_cpp|
-            src/lib/wind_estimator/python/generated|
-            src/modules/ekf2/EKF/python/ekf_derivation/generated|
-            src/modules/ekf2/EKF/yaw_estimator/derivation/generated|
-            src/modules/mavlink/mavlink|
-            src/modules/mc_raptor/blob|
-            src/modules/simulation/gz_plugins/optical_flow/PX4-OpticalFlow|
-            src/modules/uxrce_dds_client/Micro-XRCE-DDS-Client|
-            src/modules/uxrce_dds_client/Micro-XRCE-DDS-Client-v3|
-            src/modules/zenoh/zenoh-pico|
-            test/fuzztest
-          )/
 
       - id: astyle-fix
         name: astyle (C/C++ formatting, fix)
@@ -106,7 +78,6 @@ repos:
         additional_dependencies: [astyle-py==1.1.0]
         entry: Tools/astyle/check_code_style.sh --fix
         files: *astyle_files
-        exclude: *astyle_exclude
         stages: [manual]
 
       - id: validate-module-configs
@@ -118,27 +89,20 @@ repos:
         files: ^src/(drivers|lib|modules)/.*\.yaml$
         exclude: |
           (?x)^src/(
-            lib/cdrstream/|
-            lib/crypto/libtommath/|
-            lib/events/libevents/|
             lib/mixer_module/|
-            lib/tensorflow_lite_micro/|
             modules/uxrce_dds_client/dds_topics\.yaml|
-            modules/zenoh/dds_topics\.yaml|
-            modules/zenoh/zenoh-pico/
+            modules/zenoh/dds_topics\.yaml
           )
 
       # Exactly one newline at the end of every text file. Firmware images
-      # without NUL bytes are taken for text, hence the .bin exclusion. Vendored
-      # CMSIS stays byte-identical to upstream, src/lib/cmsis_dsp/vendor.py
-      # verifies it.
+      # without NUL bytes are taken for text, hence the .bin exclusion.
       - id: newlines
         name: newline at end of file
         priority: checks
         language: python
         entry: Tools/astyle/check_newlines.py
         types: [text]
-        exclude: &newlines_exclude ^docs/|\.bin$|^src/lib/cmsis_dsp/(CMSIS_6|CMSIS-DSP)/
+        exclude: &newlines_exclude ^docs/|\.bin$
 
       - id: newlines-fix
         name: newline at end of file (fix)
@@ -159,7 +123,6 @@ repos:
         language: system
         entry: git diff --check HEAD --
         types: [text]
-        exclude: ^src/lib/cmsis_dsp/(CMSIS_6|CMSIS-DSP)/
 
   - repo: https://github.com/shellcheck-py/shellcheck-py
     rev: v0.11.0.1-1
