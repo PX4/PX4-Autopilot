@@ -43,9 +43,9 @@ Parachute setup therefore involves:
 To enable flight termination:
 
 - Set [Safety](../config/safety.md) action to _Flight termination_ for checks where you want the parachute to trigger.
-- Select the [Failure Detector](../config/safety.md#failure-detector) triggers that terminate the flight in [FD_TERM_MASK](../advanced_config/parameter_reference.md#FD_TERM_MASK), and configure them, for example the tilt limit and time of the [Attitude Trigger](../config/safety.md#attitude-trigger) for crash/flip detection.
+- <Badge type="tip" text="main (PX4 v2.0)" /> Select the [Failure Detector](../config/safety.md#failure-detector) triggers that terminate the flight in [FD_TERM_MASK](../advanced_config/parameter_reference.md#FD_TERM_MASK), and configure them, for example the tilt limit and time of the [Attitude Trigger](../config/safety.md#attitude-trigger) for crash/flip detection.
 - <Badge type="tip" text="PX4 v1.18" /> Set [FD_ALT_LOSS](../advanced_config/parameter_reference.md#FD_ALT_LOSS) (and select _Altitude loss_ in `FD_TERM_MASK`) to enable flight termination if a rotary-wing vehicle loses too much altitude, including during manual climbs and descents (see [Altitude Loss Trigger](../config/safety.md#altitude-loss-trigger)).
-- On boards with an IO coprocessor, set [IO_TERM_FMU_LOSS](../advanced_config/parameter_reference.md#IO_TERM_FMU_LOSS) to also terminate if the flight controller stops responding (see [IO Coprocessor Trigger](../advanced_config/flight_termination.md#io-coprocessor-trigger)).
+- <Badge type="tip" text="main (PX4 v2.0)" /> On boards with an IO coprocessor, set [IO_TERM_FMU_LOSS](../advanced_config/parameter_reference.md#IO_TERM_FMU_LOSS) to also terminate if the flight controller stops responding (see [IO Coprocessor Trigger](../advanced_config/flight_termination.md#io-coprocessor-trigger)).
 
 ::: info
 You can also configure an [external Automatic Trigger System (ATS)](../config/safety.md#external-automatic-trigger-system-ats) for failure detection.

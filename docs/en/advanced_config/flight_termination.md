@@ -62,7 +62,7 @@ The [Safety](../config/safety.md) topic explains how to set the _flight terminat
 
 The [Failure Detector](../config/safety.md#failure-detector) can also (optionally) be configured to trigger flight termination, for example if the vehicle flips (exceeds a certain attitude) or if failure is detected by an external automatic trigger system (ATS):
 
-- Select the failure detector triggers that terminate the flight in [FD_TERM_MASK](../advanced_config/parameter_reference.md#FD_TERM_MASK) (none by default).
+- <Badge type="tip" text="main (PX4 v2.0)" /> Select the failure detector triggers that terminate the flight in [FD_TERM_MASK](../advanced_config/parameter_reference.md#FD_TERM_MASK) (none by default).
 - [Safety > Failure Detector](../config/safety.md#failure-detector) explains how to configure each trigger, for example the attitude limits of the [Attitude Trigger](../config/safety.md#attitude-trigger).
   ::: info
   During _takeoff_ the failure detector triggers _lockdown_ (kill motors, but not launch parachute) rather than flight termination.
@@ -88,6 +88,8 @@ If not, you need to add it manually to your board configuration using [boardconf
 :::
 
 ## IO Coprocessor Trigger
+
+<Badge type="tip" text="main (PX4 v2.0)" />
 
 On boards with an IO coprocessor (such as the Pixhawk FMUv5 and FMUv6X boards), the IO coprocessor can terminate the flight by itself if the flight controller (FMU) stops sending outputs while the vehicle is armed.
 This covers a crash or lockup of the FMU, as long as the IO coprocessor is still powered.
