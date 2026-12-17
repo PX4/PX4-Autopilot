@@ -44,10 +44,8 @@
 #include "navigator_mode.h"
 #include "navigation.h"
 
-#include <math.h>
-
 #include <drivers/drv_hrt.h>
-#include <lib/position_setpoint/PositionSetpointAltitude.hpp>
+#include <lib/altitude_reference/AltitudeReference.hpp>
 #include <systemlib/mavlink_log.h>
 #include <uORB/Publication.hpp>
 #include <uORB/topics/mission.h>
@@ -162,14 +160,7 @@ protected:
 	 */
 	bool mission_item_to_position_setpoint(const mission_item_s &item, position_setpoint_s *sp);
 
-	/**
-	 * Set a loiter item at the position of a setpoint
-	 *
-	 * @param keep_terrain_frame if true, a terrain-relative setpoint gives a terrain-relative loiter,
-	 *        otherwise the loiter is at the AMSL altitude of the setpoint, or at the vehicle position without one
-	 */
-	void setLoiterItemFromCurrentPositionSetpoint(struct mission_item_s &item, const position_setpoint_s &reference_setpoint,
-			bool keep_terrain_frame = true);
+	void setLoiterItemFromCurrentPositionSetpoint(struct mission_item_s &item, const position_setpoint_s &reference_setpoint);
 
 	void setLoiterItemFromCurrentPosition(struct mission_item_s &item);
 	void setLoiterItemFromCurrentPositionWithBraking(struct mission_item_s *item);
@@ -247,9 +238,23 @@ protected:
 
 
 	/**
-	 * [m] Altitude of the vehicle above the altitude of a position item, in the item's frame
+	 * As get_absolute_altitude_for_item(), but a terrain-relative item is resolved with the terrain altitude where
+	 * the vehicle currently is
+	 *
+	 * @return [m AMSL] NAN if unknown, e.g. a terrain-relative item without a valid terrain estimate
 	 */
-	float altitudeAboveItem(const mission_item_s &mission_item) const;
+	float get_absolute_altitude_for_item_with_terrain(const mission_item_s &mission_item) const;
+
+	/**
+	 * @return [m AMSL] Altitude the setpoint commands, a terrain-relative one with the terrain altitude where the
+	 * vehicle currently is, the vehicle altitude if unknown
+	 */
+	float get_setpoint_altitude_amsl(const position_setpoint_s &setpoint) const;
+
+	/**
+	 * Vehicle and terrain altitude to resolve setpoint altitudes with
+	 */
+	AltitudeReference altitudeReference() const;
 
 	mission_item_s _mission_item{}; // Current mission item that is being executed
 

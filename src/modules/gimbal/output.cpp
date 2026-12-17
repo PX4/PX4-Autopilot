@@ -38,6 +38,7 @@
 #include <uORB/topics/vehicle_global_position.h>
 #include <uORB/topics/mount_orientation.h>
 #include <px4_platform_common/defines.h>
+#include <lib/altitude_reference/AltitudeReference.hpp>
 #include <lib/geo/geo.h>
 #include <math.h>
 #include <mathlib/mathlib.h>
@@ -175,12 +176,9 @@ void OutputBase::_handle_position_update(const ControlData &control_data, bool f
 
 	const double &lat = control_data.type_data.lonlat.lat;
 	const double &lon = control_data.type_data.lonlat.lon;
-	float alt = control_data.type_data.lonlat.altitude;
-
-	if (control_data.type_data.lonlat.altitude_above_terrain && PX4_ISFINITE(alt)) {
-		// the terrain at the target is unknown, use the one below the vehicle
-		alt = vehicle_global_position.terrain_alt_valid ? vehicle_global_position.terrain_alt + alt : NAN;
-	}
+	// a terrain-relative altitude is relative to the terrain below the vehicle, the one at the target is unknown
+	float alt = AltitudeReference::fromGlobalPosition(vehicle_global_position).altitudeAmsl(
+			    control_data.type_data.lonlat.altitude, control_data.type_data.lonlat.altitude_ref);
 
 	if (!PX4_ISFINITE(alt)) {
 		// no valid target altitude: look level towards it

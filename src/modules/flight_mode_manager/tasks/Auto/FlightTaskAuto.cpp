@@ -36,7 +36,7 @@
 
 #include "FlightTaskAuto.hpp"
 #include <mathlib/mathlib.h>
-#include <lib/position_setpoint/PositionSetpointAltitude.hpp>
+#include <lib/altitude_reference/AltitudeReference.hpp>
 #include <float.h>
 
 using namespace matrix;
@@ -459,7 +459,8 @@ bool FlightTaskAuto::_evaluatePositionSetpointTriplet()
 			_triplet_current(2) = _position(2);
 		}
 
-		if (_isFinite(position_setpoint_triplet.previous) && position_setpoint_triplet.previous.valid) {
+		if (position_setpoint_triplet.previous.valid && setpoint_position_is_finite(position_setpoint_triplet.previous)
+		    && setpoint_altitude_is_amsl(position_setpoint_triplet.previous)) {
 			_reference_position.project(position_setpoint_triplet.previous.lat,
 						    position_setpoint_triplet.previous.lon, _triplet_previous(0), _triplet_previous(1));
 			_triplet_previous(2) = -(position_setpoint_triplet.previous.alt - _reference_altitude);
@@ -473,7 +474,8 @@ bool FlightTaskAuto::_evaluatePositionSetpointTriplet()
 		if (_type == WaypointType::loiter) {
 			_triplet_next = _triplet_current;
 
-		} else if (_isFinite(position_setpoint_triplet.next) && position_setpoint_triplet.next.valid) {
+		} else if (position_setpoint_triplet.next.valid && setpoint_position_is_finite(position_setpoint_triplet.next)
+			   && setpoint_altitude_is_amsl(position_setpoint_triplet.next)) {
 			_reference_position.project(position_setpoint_triplet.next.lat,
 						    position_setpoint_triplet.next.lon, _triplet_next(0), _triplet_next(1));
 			_triplet_next(2) = -(position_setpoint_triplet.next.alt - _reference_altitude);
@@ -597,11 +599,6 @@ void FlightTaskAuto::_set_heading_from_mode()
 	}
 
 	_yawspeed_setpoint = NAN;
-}
-
-bool FlightTaskAuto::_isFinite(const position_setpoint_s &sp)
-{
-	return (PX4_ISFINITE(sp.lat) && PX4_ISFINITE(sp.lon) && setpoint_altitude_is_amsl(sp));
 }
 
 bool FlightTaskAuto::_evaluateGlobalReference()

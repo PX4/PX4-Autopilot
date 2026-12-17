@@ -38,7 +38,7 @@
 #include "FlightTaskTakeoff.hpp"
 
 #include <lib/mathlib/math/TrajMath.hpp>
-#include <lib/position_setpoint/PositionSetpointAltitude.hpp>
+#include <lib/altitude_reference/AltitudeReference.hpp>
 
 using namespace matrix;
 

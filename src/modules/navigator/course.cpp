@@ -62,9 +62,7 @@ Course::on_activation()
 
 	if (continue_course) {
 		_course = previous_setpoint.course;
-		// the AMSL altitude of a terrain-relative setpoint is unknown: keep the vehicle altitude
-		_altitude = setpoint_altitude_is_amsl(previous_setpoint) ? previous_setpoint.alt
-			    : _navigator->get_global_position()->alt;
+		_altitude = get_setpoint_altitude_amsl(previous_setpoint);
 
 	} else {
 		const vehicle_local_position_s *lpos = _navigator->get_local_position();

@@ -61,20 +61,22 @@ struct FirstOrderHoldAltitudeState {
  * radius around the target. While the target altitude stays the same the ramp keeps progressing and is never
  * restarted, even if the position setpoint is otherwise updated.
  *
- * The altitudes are either AMSL or above the terrain. A change of reference starts a new ramp even if the
- * target altitude is numerically the same, e.g. from 100 m AMSL to 100 m above the terrain.
+ * A terrain-relative target is ramped in its height above the terrain, given a terrain altitude: the AMSL altitude
+ * of the target changes with the terrain below the vehicle and would restart the ramp on every update, its height
+ * above the terrain does not. A change of reference starts a new ramp even if the target altitude is numerically
+ * the same, e.g. from 100 m AMSL to 100 m above the terrain.
  *
  * @param target_lat target (current waypoint) latitude [deg]
  * @param target_lon target (current waypoint) longitude [deg]
- * @param target_altitude target (current waypoint) altitude [m AMSL, or above the terrain if terrain_relative]
+ * @param target_altitude target (current waypoint) altitude [m AMSL, or above the terrain with a terrain_altitude]
  * @param current_lat current vehicle latitude [deg]
  * @param current_lon current vehicle longitude [deg]
- * @param current_altitude current vehicle altitude [m AMSL, or above the terrain if terrain_relative]
+ * @param current_altitude current vehicle altitude [m AMSL]
  * @param acc_rad acceptance radius around the current waypoint [m]
  * @param state in/out FOH state, persisted across calls
- * @param terrain_relative the target and current altitudes are above the terrain instead of AMSL
- * @return altitude setpoint [m AMSL, or above the terrain if terrain_relative]
+ * @param terrain_altitude terrain altitude below the vehicle for a terrain-relative target, NAN for an AMSL one [m AMSL]
+ * @return altitude setpoint [m AMSL]
  */
 float calculateFirstOrderHoldAltitude(const double target_lat, const double target_lon, const float target_altitude,
 				      const double current_lat, const double current_lon, const float current_altitude,
-				      const float acc_rad, FirstOrderHoldAltitudeState &state, const bool terrain_relative = false);
+				      const float acc_rad, FirstOrderHoldAltitudeState &state, const float terrain_altitude = NAN);

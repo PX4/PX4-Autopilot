@@ -685,10 +685,10 @@ void MissionBase::handleLanding(WorkItemType &new_work_item_type, mission_item_s
 	// a loiter climb counts as reached within the altitude acceptance radius, below its target.
 	float altitude = _global_pos_sub.get().alt;
 
-	if (pos_sp_triplet->current.valid && setpoint_altitude_is_amsl(pos_sp_triplet->current)
+	if (pos_sp_triplet->current.valid
 	    && (pos_sp_triplet->current.type == position_setpoint_s::SETPOINT_TYPE_POSITION
 		|| _work_item_type == WorkItemType::WORK_ITEM_TYPE_CLIMB)) {
-		altitude = pos_sp_triplet->current.alt;
+		altitude = get_setpoint_altitude_amsl(pos_sp_triplet->current);
 	}
 
 	/* move to land wp as fixed wing */
@@ -1504,8 +1504,8 @@ int MissionBase::setMissionToClosestItem(double lat, double lon, float alt, floa
 						alt,
 						&dist_xy, &dist_z);
 
-				// the altitude of a terrain-relative item is only an estimate, compare horizontally
-				if (mission_item_altitude_is_terrain(mission)) {
+				// an item without AMSL altitude (terrain-relative) is compared horizontally
+				if (!PX4_ISFINITE(dist)) {
 					dist = dist_xy;
 				}
 
@@ -1692,10 +1692,8 @@ void MissionBase::checkClimbRequired(int32_t mission_item_index)
 		const bool is_fw_and_takeoff = mission.nav_cmd == NAV_CMD_TAKEOFF
 					       && _vehicle_status_sub.get().vehicle_type == vehicle_status_s::VEHICLE_TYPE_FIXED_WING;
 
-		// for FW when on a Takeoff item do not require climb before mission, as we need to keep course to takeoff item straight.
-		// A terrain-relative item needs no climb either: its altitude is only an estimate, and the position
-		// controller tracks the altitude above the terrain itself.
-		if (success && !is_fw_and_takeoff && !mission_item_altitude_is_terrain(mission)) {
+		// for FW when on a Takeoff item do not require climb before mission, as we need to keep course to takeoff item straight
+		if (success && !is_fw_and_takeoff) {
 			const float altitude_amsl_next_position_item = MissionBlock::get_absolute_altitude_for_item(mission);
 			const float error_below_setpoint = altitude_amsl_next_position_item -
 							   _navigator->get_global_position()->alt;
@@ -1716,18 +1714,19 @@ void MissionBase::updateMissionAltAfterHomeChanged()
 		// A terrain-relative altitude does not depend on home.
 		if (_work_item_type != WorkItemType::WORK_ITEM_TYPE_PRECISION_LAND && mission_item_contains_position(_mission_item)
 		    && !mission_item_altitude_is_terrain(_mission_item)) {
-			position_setpoint_triplet_s *pos_sp_triplet = _navigator->get_position_setpoint_triplet();
 			const float new_alt = get_absolute_altitude_for_item(_mission_item);
-			const float altitude_diff = new_alt - pos_sp_triplet->current.alt;
+			const float altitude_diff = new_alt - _navigator->get_position_setpoint_triplet()->current.alt;
 
-			if (pos_sp_triplet->previous.valid && setpoint_altitude_is_amsl(pos_sp_triplet->previous)) {
-				pos_sp_triplet->previous.alt += altitude_diff;
+			if (_navigator->get_position_setpoint_triplet()->previous.valid
+			    && setpoint_altitude_is_amsl(_navigator->get_position_setpoint_triplet()->previous)) {
+				_navigator->get_position_setpoint_triplet()->previous.alt += altitude_diff;
 			}
 
-			pos_sp_triplet->current.alt += altitude_diff;
+			_navigator->get_position_setpoint_triplet()->current.alt += altitude_diff;
 
-			if (pos_sp_triplet->next.valid && setpoint_altitude_is_amsl(pos_sp_triplet->next)) {
-				pos_sp_triplet->next.alt += altitude_diff;
+			if (_navigator->get_position_setpoint_triplet()->next.valid
+			    && setpoint_altitude_is_amsl(_navigator->get_position_setpoint_triplet()->next)) {
+				_navigator->get_position_setpoint_triplet()->next.alt += altitude_diff;
 			}
 
 			_navigator->set_position_setpoint_triplet_updated();

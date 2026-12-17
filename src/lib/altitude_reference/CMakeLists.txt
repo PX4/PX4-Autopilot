@@ -31,9 +31,6 @@
 #
 ############################################################################
 
-# TerrainAltitudeLatch is header-only
-px4_add_unit_gtest(SRC TerrainAltitudeLatchTest.cpp)
 
-if(TARGET unit-TerrainAltitudeLatch)
-	add_dependencies(unit-TerrainAltitudeLatch uorb_headers)
-endif()
+# AltitudeReference is header-only
+px4_add_unit_gtest(SRC AltitudeReferenceTest.cpp LINKLIBS uorb_msgs)

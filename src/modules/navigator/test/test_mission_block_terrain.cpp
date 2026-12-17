@@ -209,25 +209,18 @@ TEST_F(MissionBlockTerrainTest, ItemHasNoAmslAltitude)
 	EXPECT_FALSE(PX4_ISFINITE(MissionBlock::get_absolute_altitude_for_item(_block.item(), kHomeAlt)));
 }
 
-TEST_F(MissionBlockTerrainTest, AmslItemFromSetpointUsesVehiclePosition)
+TEST_F(MissionBlockTerrainTest, LoiterFromAmslSetpoint)
 {
 	position_setpoint_s sp{};
 	ASSERT_TRUE(_block.mission_item_to_position_setpoint(_block.item(), &sp));
-
-	// the setpoint is away from the vehicle: its AMSL altitude is unknown, the loiter is where the vehicle is
 	sp.lat = kLat + 0.01;
 	sp.lon = kLon + 0.01;
 
-	mission_item_s loiter{};
-	_block.setLoiterItemFromCurrentPositionSetpoint(loiter, sp, false);
-	EXPECT_EQ(loiter.frame, navigator_mission_item_s::FRAME_GLOBAL);
-	EXPECT_DOUBLE_EQ(loiter.lat, kLat);
-	EXPECT_DOUBLE_EQ(loiter.lon, kLon);
-	EXPECT_FLOAT_EQ(loiter.altitude, kVehicleAlt);
-
 	// an AMSL setpoint gives the loiter at its position and altitude
 	set_setpoint_altitude_amsl(sp, kVehicleAlt + 20.f);
-	_block.setLoiterItemFromCurrentPositionSetpoint(loiter, sp, false);
+	mission_item_s loiter{};
+	_block.setLoiterItemFromCurrentPositionSetpoint(loiter, sp);
+	EXPECT_EQ(loiter.frame, navigator_mission_item_s::FRAME_GLOBAL);
 	EXPECT_DOUBLE_EQ(loiter.lat, kLat + 0.01);
 	EXPECT_DOUBLE_EQ(loiter.lon, kLon + 0.01);
 	EXPECT_FLOAT_EQ(loiter.altitude, kVehicleAlt + 20.f);

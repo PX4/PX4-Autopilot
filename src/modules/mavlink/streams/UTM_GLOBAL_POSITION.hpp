@@ -35,7 +35,7 @@
 #define UTM_GLOBAL_POSITION_HPP
 
 #include <uORB/topics/position_setpoint_triplet.h>
-#include <lib/position_setpoint/PositionSetpointAltitude.hpp>
+#include <lib/altitude_reference/AltitudeReference.hpp>
 #include <uORB/topics/vehicle_local_position.h>
 #include <uORB/topics/vehicle_global_position.h>
 #include <uORB/topics/vehicle_status.h>
