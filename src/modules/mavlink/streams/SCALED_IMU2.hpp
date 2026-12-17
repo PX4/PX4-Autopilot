@@ -68,6 +68,23 @@ private:
 	uORB::Subscription _vehicle_imu_status_sub{ORB_ID(vehicle_imu_status), 1};
 	uORB::Subscription _sensor_mag_sub{ORB_ID(sensor_mag), 1};
 
+	static int16_t constrain_to_int16(float value)
+	{
+		if (PX4_ISFINITE(value)) {
+			return math::constrainFloatToInt16(value);
+		}
+
+		if (value > 0.f) {
+			return INT16_MAX;
+		}
+
+		if (value < 0.f) {
+			return INT16_MIN;
+		}
+
+		return 0;
+	}
+
 	bool send() override
 	{
 		if (_vehicle_imu_sub.updated() || _sensor_mag_sub.updated()) {
@@ -83,16 +100,16 @@ private:
 				// Accelerometer in mG
 				const float accel_dt_inv = 1.e6f / (float)imu.delta_velocity_dt;
 				const Vector3f accel = Vector3f{imu.delta_velocity} * accel_dt_inv * 1000.0f / CONSTANTS_ONE_G;
-				msg.xacc = (int16_t)accel(0);
-				msg.yacc = (int16_t)accel(1);
-				msg.zacc = (int16_t)accel(2);
+				msg.xacc = constrain_to_int16(accel(0));
+				msg.yacc = constrain_to_int16(accel(1));
+				msg.zacc = constrain_to_int16(accel(2));
 
 				// Gyroscope in mrad/s
 				const float gyro_dt_inv = 1.e6f / (float)imu.delta_angle_dt;
 				const Vector3f gyro = Vector3f{imu.delta_angle} * gyro_dt_inv * 1000.0f;
-				msg.xgyro = gyro(0);
-				msg.ygyro = gyro(1);
-				msg.zgyro = gyro(2);
+				msg.xgyro = constrain_to_int16(gyro(0));
+				msg.ygyro = constrain_to_int16(gyro(1));
+				msg.zgyro = constrain_to_int16(gyro(2));
 
 				// IMU temperature
 				vehicle_imu_status_s vehicle_imu_status;
@@ -114,9 +131,9 @@ private:
 					msg.time_boot_ms = sensor_mag.timestamp / 1000;
 				}
 
-				msg.xmag = sensor_mag.x * 1000.0f; // Gauss -> MilliGauss
-				msg.ymag = sensor_mag.y * 1000.0f; // Gauss -> MilliGauss
-				msg.zmag = sensor_mag.z * 1000.0f; // Gauss -> MilliGauss
+				msg.xmag = constrain_to_int16(sensor_mag.x * 1000.0f); // Gauss -> MilliGauss
+				msg.ymag = constrain_to_int16(sensor_mag.y * 1000.0f); // Gauss -> MilliGauss
+				msg.zmag = constrain_to_int16(sensor_mag.z * 1000.0f); // Gauss -> MilliGauss
 
 				if (!PX4_ISFINITE(temperature) && PX4_ISFINITE(sensor_mag.temperature)) {
 					temperature = sensor_mag.temperature;
