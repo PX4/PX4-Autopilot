@@ -439,7 +439,7 @@ If you connect other devices to `CAN2`, make sure that none of them use the Wasp
 ## Building Firmware {#building_firmware}
 
 ::: tip
-From PX4 v2.0, most users will not need to build this firmware!
+Most users will not need to build this firmware (from PX4 v2.0).
 It is pre-built and automatically installed by _QGroundControl_ when appropriate hardware is connected.
 :::
 
