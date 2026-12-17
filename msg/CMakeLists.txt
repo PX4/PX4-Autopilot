@@ -54,7 +54,7 @@ set(msg_files
 	CameraTrigger.msg
 	CanInterfaceStatus.msg
 	CellularStatus.msg
-	CollisionConstraints.msg
+	versioned/CollisionConstraints.msg
 	ControlAllocatorStatus.msg
 	Cpuload.msg
 	DatamanRequest.msg
@@ -65,7 +65,7 @@ set(msg_files
 	DebugVect.msg
 	DeviceInformation.msg
 	DifferentialPressure.msg
-	DistanceSensor.msg
+	versioned/DistanceSensor.msg
 	DistanceSensorModeChangeRequest.msg
 	DronecanNodeStatus.msg
 	Ekf2Timestamps.msg
@@ -85,11 +85,11 @@ set(msg_files
 	EstimatorSensorBias.msg
 	EstimatorStates.msg
 	EstimatorStatus.msg
-	EstimatorStatusFlags.msg
+	versioned/EstimatorStatusFlags.msg
 	versioned/Event.msg
 	ExternalGimbalManagerStatus.msg
+	versioned/FailsafeFlags.msg
 	FigureEightStatus.msg
-	FailsafeFlags.msg
 	FailureDetectorStatus.msg
 	FailureInjection.msg
 	FlightPhaseEstimation.msg
@@ -106,7 +106,7 @@ set(msg_files
 	GeofenceStatus.msg
 	GainCompression.msg
 	GimbalControls.msg
-	GimbalDeviceAttitudeStatus.msg
+	versioned/GimbalDeviceAttitudeStatus.msg
 	GimbalDeviceInformation.msg
 	GimbalDeviceSetAttitude.msg
 	GimbalManagerInformation.msg
@@ -123,12 +123,12 @@ set(msg_files
 	HealthReport.msg
 	HeaterStatus.msg
 	HoverThrustEstimate.msg
-	InputRc.msg
+	versioned/InputRc.msg
 	InternalCombustionEngineControl.msg
 	InternalCombustionEngineStatus.msg
 	IridiumsbdStatus.msg
 	IrlockReport.msg
-	LandingGear.msg
+	versioned/LandingGear.msg
 	LandingGearWheel.msg
 	LandingTargetInnovations.msg
 	LandingTargetPose.msg
@@ -141,8 +141,8 @@ set(msg_files
 	ManualControlSwitches.msg
 	MavlinkLog.msg
 	MavlinkTunnel.msg
-	MessageFormatRequest.msg
-	MessageFormatResponse.msg
+	versioned/MessageFormatRequest.msg
+	versioned/MessageFormatResponse.msg
 	Mission.msg
 	MissionResult.msg
 	MountOrientation.msg
@@ -151,9 +151,9 @@ set(msg_files
 	NeuralControl.msg
 	NfsUp.msg
 	NormalizedUnsignedSetpoint.msg
-	ObstacleDistance.msg
-	OffboardControlMode.msg
-	OnboardComputerStatus.msg
+	versioned/ObstacleDistance.msg
+	versioned/OffboardControlMode.msg
+	versioned/OnboardComputerStatus.msg
 	OpenDroneIdArmStatus.msg
 	OpenDroneIdBasicId.msg
 	OpenDroneIdOperatorId.msg
@@ -172,7 +172,7 @@ set(msg_files
 	PositionControllerLandingStatus.msg
 	PositionControllerStatus.msg
 	PositionSetpoint.msg
-	PositionSetpointTriplet.msg
+	versioned/PositionSetpointTriplet.msg
 	PowerButtonState.msg
 	PowerMonitor.msg
 	PpsCapture.msg
@@ -187,16 +187,16 @@ set(msg_files
 	RcChannels.msg
 	RcParameterMap.msg
 	Rpm.msg
-	RtcmData.msg
+	versioned/RtcmData.msg
 	RtlStatus.msg
 	RtlTimeEstimate.msg
 	SatelliteInfo.msg
 	SensorAccel.msg
 	SensorAccelFifo.msg
 	SensorBaro.msg
-	SensorCombined.msg
+	versioned/SensorCombined.msg
 	SensorCorrection.msg
-	SensorGnss.msg
+	versioned/SensorGnss.msg
 	SensorGnssRelative.msg
 	SensorGnssRf.msg
 	SensorGnssStatus.msg
@@ -205,7 +205,7 @@ set(msg_files
 	SensorGyroFifo.msg
 	SensorHygrometer.msg
 	SensorMag.msg
-	SensorOpticalFlow.msg
+	versioned/SensorOpticalFlow.msg
 	SensorPreflightMag.msg
 	SensorSelection.msg
 	SensorsStatus.msg
@@ -214,25 +214,25 @@ set(msg_files
 	SensorTemp.msg
 	SensorUwb.msg
 	SensorAirflow.msg
-	SurfaceVehicleAttitudeSetpoint.msg
+	versioned/SurfaceVehicleAttitudeSetpoint.msg
 	SurfaceVehicleAttitudeStatus.msg
-	SurfaceVehicleCourseSetpoint.msg
-	SurfaceVehiclePositionSetpoint.msg
-	SurfaceVehicleRateSetpoint.msg
+	versioned/SurfaceVehicleCourseSetpoint.msg
+	versioned/SurfaceVehiclePositionSetpoint.msg
+	versioned/SurfaceVehicleRateSetpoint.msg
 	SurfaceVehicleRateStatus.msg
-	SurfaceVehicleSpeedSetpoint.msg
+	versioned/SurfaceVehicleSpeedSetpoint.msg
 	SurfaceVehicleSpeedStatus.msg
-	SurfaceVehicleSteeringSetpoint.msg
-	SurfaceVehicleThrustSetpoint.msg
+	versioned/SurfaceVehicleSteeringSetpoint.msg
+	versioned/SurfaceVehicleThrustSetpoint.msg
 	SystemPower.msg
 	TakeoffStatus.msg
 	TaskStackInfo.msg
 	TecsStatus.msg
-	TelemetryStatus.msg
+	versioned/TelemetryStatus.msg
 	TiltrotorExtraControls.msg
-	TimesyncStatus.msg
+	versioned/TimesyncStatus.msg
 	TrajectorySetpoint6dof.msg
-	TransponderReport.msg
+	versioned/TransponderReport.msg
 	TuneControl.msg
 	UavcanFirmwareUpdate.msg
 	UavcanParameterRequest.msg
@@ -242,8 +242,8 @@ set(msg_files
 	VehicleAcceleration.msg
 	VehicleAirData.msg
 	VehicleConstraints.msg
-	VehicleControlMode.msg
-	VehicleGnss.msg
+	versioned/VehicleControlMode.msg
+	versioned/VehicleGnss.msg
 	VehicleGnssHeading.msg
 	VehicleImu.msg
 	VehicleImuStatus.msg
@@ -252,11 +252,11 @@ set(msg_files
 	VehicleOpticalFlow.msg
 	VehicleOpticalFlowVel.msg
 	VehicleRoi.msg
-	VehicleThrustSetpoint.msg
-	VehicleTorqueSetpoint.msg
+	versioned/VehicleThrustSetpoint.msg
+	versioned/VehicleTorqueSetpoint.msg
 	VelocityLimits.msg
-	Vtx.msg
-	WheelEncoders.msg
+	versioned/Vtx.msg
+	versioned/WheelEncoders.msg
 	YawEstimatorStatus.msg
 	versioned/ActuatorMotors.msg
 	versioned/ActuatorServos.msg
