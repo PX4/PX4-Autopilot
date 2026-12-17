@@ -57,8 +57,16 @@
 #endif
 
 #if defined(ENABLE_LOCKSTEP_SCHEDULER)
+#include <new>
 #include <lockstep_scheduler/lockstep_scheduler.h>
-static LockstepScheduler lockstep_scheduler {true};
+
+// Constructed in static storage and never destroyed: shutdown calls exit()
+// while module threads are still running and calling cond_timedwait().
+// Destroying LockstepScheduler during static teardown would destroy its
+// mutexes while those threads still lock them, and placement-new avoids
+// leaking a heap allocation under LeakSanitizer.
+alignas(LockstepScheduler) static unsigned char lockstep_scheduler_storage[sizeof(LockstepScheduler)];
+static LockstepScheduler &lockstep_scheduler = *new (lockstep_scheduler_storage) LockstepScheduler(true);
 #endif
 
 // Intervals in usec
