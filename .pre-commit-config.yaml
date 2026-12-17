@@ -6,15 +6,15 @@
 #   make format                                  # apply all automatic fixes
 #
 # Checks never modify files. Each one that can be fixed automatically has a
-# companion *-fix hook in the manual stage, which only `make format` runs.
+# companion *-fix hook in the manual stage, which only `make format` runs, along
+# with the checks the fixes don't make pass.
 #
 # The hooks run with prek (https://prek.j178.dev), a drop-in replacement for
-# pre-commit that runs hooks of the same priority concurrently. The read-only
-# checks share one priority, the fixes modify the same files and run one after
-# the other.
+# pre-commit that runs hooks of the same priority concurrently. The fixes modify
+# the same files and run one after the other, then the read-only checks run.
 
 minimum_prek_version: '0.5.0'
-default_stages: [pre-commit]
+default_stages: [pre-commit, manual]
 
 # Third-party and generated code that does not follow the PX4 style, skipped by
 # all hooks. Submodules need no entry, hooks never get the files inside them.
@@ -33,10 +33,10 @@ exclude: |
   )/
 
 priorities:
-  checks: 0
-  fix-param-names: 10
-  fix-astyle: 11
-  fix-newlines: 12
+  fix-param-names: 0
+  fix-astyle: 1
+  fix-newlines: 2
+  checks: 10
 
 repos:
   - repo: local
@@ -70,6 +70,7 @@ repos:
         additional_dependencies: [astyle-py==1.1.0]
         entry: Tools/astyle/check_code_style.sh
         files: &astyle_files ^(boards|msg|platforms|src|test)/.*\.(c|cpp|h|hpp)$
+        stages: [pre-commit]
 
       - id: astyle-fix
         name: astyle (C/C++ formatting, fix)
@@ -103,6 +104,7 @@ repos:
         entry: Tools/astyle/check_newlines.py
         types: [text]
         exclude: &newlines_exclude ^docs/|\.bin$
+        stages: [pre-commit]
 
       - id: newlines-fix
         name: newline at end of file (fix)
