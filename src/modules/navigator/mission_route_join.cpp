@@ -111,13 +111,13 @@ Mission::RouteJoinDecision Mission::decideRouteJoin(bool attempt_due) const
 		return RouteJoinDecision::SkipJoin;
 	}
 
-	if (!attempt_due) {
-		return RouteJoinDecision::WaitForRoute;
-	}
-
 	// MIS_ROUTE_JOIN may have been turned off during the hold.
 	if (waitingForRoute() && !routeJoinEnabled()) {
 		return RouteJoinDecision::SkipJoin;
+	}
+
+	if (!attempt_due) {
+		return RouteJoinDecision::WaitForRoute;
 	}
 
 	return RouteJoinDecision::TryJoin;
