@@ -3,26 +3,32 @@
 The [Agam PDB01](https://www.agamrobotics.com/product-page/agampdb) is a power distribution board for use with the [Agam DPM01](agam_dpm01_powermodule.md) power module.
 It shares battery power between the ESCs and other devices.
 
-![Agam PDB01](../../assets/hardware/power_module/agam_robotics_dpm/agam_pdb01.png)
+![Agam PDB01](../../assets/hardware/power_module/agam/agam_pdb01.png)
 
-## Where to Buy
+## Where to Buy {#store}
 
 - [Agam PDB01](https://www.agamrobotics.com/product-page/agampdb)
 
-## Variants
+The PDB01 is available in two variants:
 
 - Plain PDB01, with no XT30 connectors soldered
 - PDB01 with XT30 connectors pre-soldered
 
-## Specifications
+## Specifications {#specifications}
 
-- **Rated current**: 60A
-- **Max current**: 120A (<60s)
-- **Input**: XT60 connector
-- **Outputs**: 6 XT30 connectors, one per device
-- **Mounting holes**: 45mm x 45mm
-- **Origin**: Designed, manufactured and assembled in India
+- **Input voltage:** <!-- TBD -->
+- **Continuous current:** 60A
+- **Burst current:** 120A (<60s)
+- **Power distribution:** 6 XT30 connectors, one per device
+- **Connectors:** XT60 input
+- **Dimensions:** <!-- TBD -->
+- **Mounting hole spacing:** 45mm x 45mm
+- **Origin:** Designed, manufactured and assembled in India
 
-## See Also
+## Hardware Setup {#hardware_setup}
+
+<!-- TBD: wiring from the power module to the PDB01 input, and from the outputs to the ESCs and other devices. -->
+
+## Further Information {#further_information}
 
 - [Agam PDB Documentation](https://agamrobotics.gitbook.io/docs/digital-power-modules-dpm/power-distribution-board-pdb) (Manufacturer docs)
