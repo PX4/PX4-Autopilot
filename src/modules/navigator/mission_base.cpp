@@ -992,50 +992,63 @@ MissionBase::checkSafePointsValid()
 		return; // not the rally points of this mission, a newer update follows
 	}
 
-	if (_mission_feasibility_checker.checkSafePointsFeasible(stats.dataman_id, stats.num_items)) {
-		_last_valid_safe_points = stats;
-		_last_valid_safe_points_set = true;
+	bool point_valid[DM_KEY_SAFE_POINTS_MAX] {};
+
+	if (!_mission_feasibility_checker.checkSafePointsFeasible(stats.dataman_id, stats.num_items, point_valid)) {
+		_safe_points_check_pending = true; // could not check, try again on the next update
 		return;
 	}
 
-	// Rejected: restore the previous rally points if they are still fine, else clear them.
-	const bool restore = _last_valid_safe_points_set && _last_valid_safe_points.num_items > 0
-			     && _last_valid_safe_points.dataman_id != stats.dataman_id
-			     && _last_valid_safe_points.opaque_id != stats.opaque_id
-			     && _mission_feasibility_checker.checkSafePointsFeasible(_last_valid_safe_points.dataman_id,
-					     _last_valid_safe_points.num_items);
+	uint16_t kept = 0;
 
-	if (restore) {
-		stats = _last_valid_safe_points;
-
-	} else {
-		stats = {};
-		stats.dataman_id = _mission.safepoint_dataman_id == DM_KEY_SAFE_POINTS_0 ? DM_KEY_SAFE_POINTS_1 : DM_KEY_SAFE_POINTS_0;
-		_last_valid_safe_points_set = false;
+	for (uint16_t i = 0; i < stats.num_items; i++) {
+		kept += point_valid[i] ? 1 : 0;
 	}
 
-	_mission.safepoint_dataman_id = stats.dataman_id;
-	_mission.safe_points_id = stats.opaque_id;
+	if (kept == stats.num_items) {
+		return;
+	}
 
-	if (!_dataman_client.writeSync(DM_KEY_SAFE_POINTS_STATE, 0, reinterpret_cast<uint8_t *>(&stats), sizeof(stats))
+	// Remove only the rally points that breach the geofence. The others keep their order, in the other storage.
+	const dm_item_t target = stats.dataman_id == DM_KEY_SAFE_POINTS_0 ? DM_KEY_SAFE_POINTS_1 : DM_KEY_SAFE_POINTS_0;
+	uint16_t out = 0;
+
+	for (uint16_t i = 0; i < stats.num_items; i++) {
+		if (!point_valid[i]) {
+			continue;
+		}
+
+		mission_item_s item{};
+
+		if (!_dataman_client.readSync(static_cast<dm_item_t>(stats.dataman_id), i, reinterpret_cast<uint8_t *>(&item),
+					      sizeof(item))
+		    || !_dataman_client.writeSync(target, out, reinterpret_cast<uint8_t *>(&item), sizeof(item))) {
+			PX4_ERR("Could not prune rally points");
+			_safe_points_check_pending = true;
+			return;
+		}
+
+		out++;
+	}
+
+	mission_stats_entry_s pruned{};
+	pruned.opaque_id = stats.opaque_id + 1;
+	pruned.num_items = out;
+	pruned.dataman_id = target;
+
+	_mission.safepoint_dataman_id = pruned.dataman_id;
+	_mission.safe_points_id = pruned.opaque_id;
+
+	if (!_dataman_client.writeSync(DM_KEY_SAFE_POINTS_STATE, 0, reinterpret_cast<uint8_t *>(&pruned), sizeof(pruned))
 	    || !_dataman_client.writeSync(DM_KEY_MISSION_STATE, 0, reinterpret_cast<uint8_t *>(&_mission), sizeof(mission_s))) {
-		PX4_ERR("Could not update invalid rally points");
+		PX4_ERR("Could not update pruned rally points");
 		return;
 	}
 
 	_mission.timestamp = hrt_absolute_time();
 	_mission_pub.publish(_mission);
 
-	if (restore) {
-		mavlink_log_warning(_navigator->get_mavlink_log_pub(), "Invalid Rally Points: previous rally points restored\t");
-		events::send(events::ID("old_rally_points_restored"), events::Log::Warning,
-			     "Invalid Rally Points: previous rally points restored");
-
-	} else {
-		mavlink_log_warning(_navigator->get_mavlink_log_pub(), "Invalid Rally Points: rally points cleared\t");
-		events::send(events::ID("new_rally_points_cleared"), events::Log::Warning,
-			     "Invalid Rally Points: rally points cleared");
-	}
+	mavlink_log_warning(_navigator->get_mavlink_log_pub(), "Rally points removed: breach the geofence\t");
 }
 
 void

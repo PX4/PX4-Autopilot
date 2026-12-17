@@ -106,11 +106,12 @@ public:
 	bool checkMissionFeasible(const mission_s &mission);
 
 	/**
-	 * Check that no rally point, nor its loiter circle plus the contingency margin, breaches the geofence.
-	 * Reports the first offending rally point to the user.
+	 * Check each rally point against the geofence: the point itself, the contingency distance to Home, and
+	 * its loiter circle plus the contingency margin. Breaching points are reported to the user.
 	 * @param dataman_id dataman storage holding the rally points
 	 * @param count number of rally points stored
-	 * @return false if a rally point breaches the geofence or cannot be checked, true otherwise
+	 * @param point_valid set to true for each of the count points that passes, false for each that breaches
+	 * @return false if the points could not be checked (storage read or geofence unavailable), true otherwise
 	 */
-	bool checkSafePointsFeasible(uint8_t dataman_id, uint16_t count);
+	bool checkSafePointsFeasible(uint8_t dataman_id, uint16_t count, bool *point_valid);
 };

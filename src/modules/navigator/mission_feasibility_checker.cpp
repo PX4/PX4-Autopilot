@@ -316,9 +316,13 @@ MissionFeasibilityChecker::checkMissionAgainstGeofence(const mission_s &mission,
 }
 
 bool
-MissionFeasibilityChecker::checkSafePointsFeasible(uint8_t dataman_id, uint16_t count)
+MissionFeasibilityChecker::checkSafePointsFeasible(uint8_t dataman_id, uint16_t count, bool *point_valid)
 {
 	Geofence &geofence = _navigator->get_geofence();
+
+	for (uint16_t i = 0; i < count; i++) {
+		point_valid[i] = true;
+	}
 
 	if (count == 0 || !geofence.valid()) {
 		return true;
@@ -343,16 +347,16 @@ MissionFeasibilityChecker::checkSafePointsFeasible(uint8_t dataman_id, uint16_t 
 		mission_route::Position position{};
 
 		if (!mission_route::extractSafePointPosition(item, home_alt, position)) {
-			continue; // not a rally point with a usable position, never flown to
+			continue; // not a rally point with a usable position, never flown to: keep it
 		}
 
 		// Emergency fence at the point, and the contingency distance to Home as for mission positions.
-		bool point_valid = geofence.checkPointAgainstAllGeofences(position.lat, position.lon, position.alt)
-				   && geofence.isCloserThanContMaxDistToHome(position.lat, position.lon);
+		bool point_valid_here = geofence.checkPointAgainstAllGeofences(position.lat, position.lon, position.alt)
+					&& geofence.isCloserThanContMaxDistToHome(position.lat, position.lon);
 
 #if defined(CONFIG_NAVIGATOR_GEOFENCE_PATH_CHECKS)
 
-		if (point_valid) {
+		if (point_valid_here) {
 			// The vehicle loiters at a rally point: the circle must stay clear of every polygon and circle by the
 			// contingency margin, and inside the Home distance. Same radius as for mission loiters.
 			Geofence::PathCheck path{};
@@ -368,18 +372,19 @@ MissionFeasibilityChecker::checkSafePointsFeasible(uint8_t dataman_id, uint16_t 
 				return false;
 			}
 
-			point_valid = clear;
+			point_valid_here = clear;
 		}
 
 #endif // CONFIG_NAVIGATOR_GEOFENCE_PATH_CHECKS
 
-		if (!point_valid) {
-			mavlink_log_critical(_navigator->get_mavlink_log_pub(), "Geofence breach for rally point %u\t", i + 1);
+		if (!point_valid_here) {
+			mavlink_log_critical(_navigator->get_mavlink_log_pub(), "Rally point %u breaches the geofence, removed\t", i + 1);
 			events::send<uint16_t>(events::ID("navigator_rally_geofence_violation"),
 			{events::Log::Error, events::LogInternal::Info},
-			"Geofence breach for rally point {1}", i + 1);
-			return false;
+			"Rally point {1} breaches the geofence, removed", i + 1);
 		}
+
+		point_valid[i] = point_valid_here;
 	}
 
 	return true;
