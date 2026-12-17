@@ -46,6 +46,8 @@
 #include <stdint.h>
 #include <stdbool.h>
 
+#include <uORB/topics/navigator_mission_item.h>
+
 /* compatible to mavlink MAV_CMD */
 enum NAV_CMD {
 	NAV_CMD_IDLE = 0,
@@ -99,27 +101,6 @@ enum NAV_CMD {
 	NAV_CMD_CONDITION_GATE = 4501,
 	NAV_CMD_DO_WINCH = 42600,
 	NAV_CMD_INVALID = UINT16_MAX /* ensure that casting a large number results in a specific error */
-};
-
-enum ORIGIN {
-	ORIGIN_MAVLINK = 0,
-	ORIGIN_ONBOARD
-};
-
-/* compatible to mavlink MAV_FRAME */
-enum NAV_FRAME {
-	NAV_FRAME_GLOBAL = 0,
-	NAV_FRAME_LOCAL_NED = 1,
-	NAV_FRAME_MISSION = 2,
-	NAV_FRAME_GLOBAL_RELATIVE_ALT = 3,
-	NAV_FRAME_LOCAL_ENU = 4,
-	NAV_FRAME_GLOBAL_INT = 5,
-	NAV_FRAME_GLOBAL_RELATIVE_ALT_INT = 6,
-	NAV_FRAME_LOCAL_OFFSET_NED = 7,
-	NAV_FRAME_BODY_NED = 8,
-	NAV_FRAME_BODY_OFFSET_NED = 9,
-	NAV_FRAME_GLOBAL_TERRAIN_ALT = 10,
-	NAV_FRAME_GLOBAL_TERRAIN_ALT_INT = 11
 };
 
 #if (__GNUC__ >= 5) || __clang__
@@ -181,7 +162,7 @@ struct mission_item_s {
 			 origin : 3,				/**< how the mission item was generated */
 			 loiter_exit_xtrack : 1,		/**< exit xtrack location: 0 for center of loiter wp, 1 for exit location */
 			 force_heading : 1,			/**< heading needs to be reached */
-			 altitude_is_relative : 1,		/**< true if altitude is relative from start point	*/
+			 _reserved0 : 1,			/**< was altitude_is_relative, kept so the stored dataman layout doesn't change */
 			 autocontinue : 1,			/**< true if next waypoint should follow after this one */
 			 vtol_back_transition : 1,		/**< part of the vtol back transition sequence */
 			 _padding0 : 4;				/**< padding remaining unused bits  */
@@ -189,6 +170,16 @@ struct mission_item_s {
 
 	uint8_t _padding1[2];				/**< padding struct size to alignment boundary  */
 };
+
+/**
+ * @return true if the item's altitude is relative to the home altitude
+ */
+inline bool mission_item_altitude_is_relative(const mission_item_s &item)
+{
+	// MAV_FRAME_GLOBAL_RELATIVE_ALT_INT is a deprecated MAVLink synonym, still stored as uploaded
+	return item.frame == navigator_mission_item_s::FRAME_GLOBAL_RELATIVE_ALT
+	       || item.frame == navigator_mission_item_s::FRAME_GLOBAL_RELATIVE_ALT_INT;
+}
 
 /**
  * dataman housekeeping information for a specific item.

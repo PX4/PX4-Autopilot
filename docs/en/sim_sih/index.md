@@ -121,6 +121,12 @@ PX4_SIM_SPEED_FACTOR=10 make px4_sitl_sih sihsim_quadx
 
 SIH supports setting a wind velocity with the PX4 parameters [`SIH_WIND_N`](../advanced_config/parameter_reference.md#SIH_WIND_E) and [`SIH_WIND_E`](../advanced_config/parameter_reference.md#SIH_WIND_E) [m/s]. The parameters can also be changed during flight to simulate changing wind.
 
+#### IMU Noise and Bias
+
+SIH adds white noise and a slowly drifting bias to the simulated accelerometers and gyroscopes, independent of the simulation loop rate.
+They are configured per IMU (`<i>` = 0, 1, 2) with [`SIH_ACC<i>_NOISE`](../advanced_config/parameter_reference.md#SIH_ACC0_NOISE), [`SIH_ACC<i>_B_STD`](../advanced_config/parameter_reference.md#SIH_ACC0_B_STD), [`SIH_ACC<i>_B_TAU`](../advanced_config/parameter_reference.md#SIH_ACC0_B_TAU), [`SIH_GYR<i>_NOISE`](../advanced_config/parameter_reference.md#SIH_GYR0_NOISE), [`SIH_GYR<i>_B_STD`](../advanced_config/parameter_reference.md#SIH_GYR0_B_STD), and [`SIH_GYR<i>_B_TAU`](../advanced_config/parameter_reference.md#SIH_GYR0_B_TAU).
+See [SIH IMU Noise and Bias](../sim_sih/imu_noise.md) for the noise model and how to derive the values from an IMU datasheet.
+
 #### Optical Flow
 
 SIH can simulate a downward facing optical flow sensor, so that flow aided navigation can be exercised without a rendered camera image.

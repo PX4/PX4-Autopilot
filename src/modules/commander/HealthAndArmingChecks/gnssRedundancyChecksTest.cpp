@@ -492,3 +492,24 @@ TEST_F(GnssRedundancyChecksTest, StaleStatusDoesNotCount)
 	runCheck();
 	EXPECT_TRUE(_failsafe_flags.gnss_lost);
 }
+
+// SYS_HAS_NUM_GNSS above GPS_MAX_INSTANCES (2) is clamped instead of reading past gps_online[]/gnss_healthy[].
+TEST_F(GnssRedundancyChecksTest, RequiredCountAboveMaxIsClamped)
+{
+	setRequiredGnss(10);
+	setGnssLossAct(1); // Return
+
+	publishBoth(AGREEING);
+	runCheck();
+	EXPECT_FALSE(_failsafe_flags.gnss_lost);
+	EXPECT_FALSE(_health_warning_gps);
+	EXPECT_TRUE(_can_arm_all_modes);
+
+	// Dropping one receiver still flags redundancy loss without out-of-bounds reads.
+	sensor_gnss_s gone{};
+	_gnss1_pub.publish(gone);
+	runCheck();
+	EXPECT_TRUE(_failsafe_flags.gnss_lost);
+	EXPECT_TRUE(_health_warning_gps);
+	EXPECT_FALSE(_can_arm_all_modes);
+}

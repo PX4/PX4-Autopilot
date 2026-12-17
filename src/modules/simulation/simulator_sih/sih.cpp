@@ -97,37 +97,28 @@ Sih::~Sih()
 	perf_free(_loop_perf);
 	perf_free(_loop_interval_perf);
 
-	for (uint8_t i = 0; i < IMU_COUNT_MAX; i++) {
-		delete _px4_accel[i];
-		delete _px4_gyro[i];
+	for (uint8_t i = 0; i < SihImu::MAX_INSTANCES; i++) {
+		delete _imu[i];
 	}
 
-	_terrain = Terrain{}; // free the DEM
+	delete _terrain; // free the DEM
+	_terrain = nullptr;
 }
 
 void Sih::run()
 {
 	// construct only the configured IMUs: each advertises on construction, and sensors starts a pipeline per advertised IMU
-	static constexpr uint32_t imu_device_ids[IMU_COUNT_MAX] {
-		1310988, // DRV_IMU_DEVTYPE_SIM, BUS: 1, ADDR: 1, TYPE: SIMULATION
-		1310996, // DRV_IMU_DEVTYPE_SIM, BUS: 2, ADDR: 1, TYPE: SIMULATION
-		1311004, // DRV_IMU_DEVTYPE_SIM, BUS: 3, ADDR: 1, TYPE: SIMULATION
-	};
-
 	const int32_t imu_count = constrain(_param_sih_imu_count.get(), static_cast<int32_t>(1),
-					    static_cast<int32_t>(IMU_COUNT_MAX));
+					    static_cast<int32_t>(SihImu::MAX_INSTANCES));
 
 	for (int32_t i = 0; i < imu_count; i++) {
-		_px4_accel[i] = new PX4Accelerometer(imu_device_ids[i]);
-		_px4_gyro[i] = new PX4Gyroscope(imu_device_ids[i]);
+		_imu[i] = new SihImu(static_cast<uint8_t>(i), T1_C);
 
-		if ((_px4_accel[i] == nullptr) || (_px4_gyro[i] == nullptr)) {
+		if (_imu[i] == nullptr) {
 			PX4_ERR("IMU %" PRId32 " allocation failed", i + 1);
 			break;
 		}
 
-		_px4_accel[i]->set_temperature(T1_C);
-		_px4_gyro[i]->set_temperature(T1_C);
 		_imu_count++;
 	}
 
@@ -234,7 +225,7 @@ void Sih::lockstep_loop()
 			constexpr uint64_t actuator_wait_timeout_us = 10'000'000; // 10s wall time
 
 			while (!_actuator_out_sub.updated() && !should_exit()) {
-				if (micros() - wait_start_us > actuator_wait_timeout_us) {
+				if (micros() > wait_start_us + actuator_wait_timeout_us) {
 					PX4_WARN("SIH lockstep: timed out waiting for actuator_outputs_sim");
 					break;
 				}
@@ -346,18 +337,18 @@ void Sih::sensor_step()
 	equations_of_motion(dt);
 #endif // __PX4_POSIX
 
-	reconstruct_sensors_signals(now);
+	reconstruct_sensors_signals(now, dt);
 
 	if ((_vehicle == VehicleType::FixedWing
 	     || _vehicle == VehicleType::TailsitterVTOL
 	     || _vehicle == VehicleType::StandardVTOL)
-	    && now - _airspeed_time >= 50_ms) {
+	    && (now >= _airspeed_time + 50_ms)) {
 		_airspeed_time = now;
 		send_airspeed(now);
 	}
 
 	// distance sensor published at 50 Hz
-	if (_param_sih_distsnsr_en.get() && now - _dist_snsr_time >= 20_ms) {
+	if (_param_sih_distsnsr_en.get() && (now >= _dist_snsr_time + 20_ms)) {
 		_dist_snsr_time = now;
 		send_dist_snsr(now);
 	}
@@ -370,7 +361,7 @@ void Sih::sensor_step()
 		if (_last_actuator_output_time > 0) {
 			accumulate_optical_flow(dt);
 
-			if (now - _optical_flow_time >= _optical_flow_interval_us) {
+			if (now >= _optical_flow_time + _optical_flow_interval_us) {
 				_optical_flow_time = now;
 				send_optical_flow(now);
 			}
@@ -382,7 +373,7 @@ void Sih::sensor_step()
 	}
 
 	// ranging beacon published at 2 Hz (each beacon at 0.5 Hz)
-	if (now - _ranging_beacon_time >= 500_ms) {
+	if (now >= _ranging_beacon_time + 500_ms) {
 		_ranging_beacon_time = now;
 		send_ranging_beacon(now);
 	}
@@ -435,14 +426,14 @@ void Sih::parameters_updated()
 	if (!_lpos_ref.isInitialized()
 	    || (fabsf(static_cast<float>(_lpos_ref.getProjectionReferenceLat()) - _param_sih_loc_lat0.get()) > FLT_EPSILON)
 	    || (fabsf(static_cast<float>(_lpos_ref.getProjectionReferenceLon()) - _param_sih_loc_lon0.get()) > FLT_EPSILON)
-	    || (fabsf(_terrain.defaultAltitude() - _param_sih_loc_h0.get()) > FLT_EPSILON)) {
+	    || (fabsf(_terrain->defaultAltitude() - _param_sih_loc_h0.get()) > FLT_EPSILON)) {
 		const double lat0 = static_cast<double>(_param_sih_loc_lat0.get());
 		const double lon0 = static_cast<double>(_param_sih_loc_lon0.get());
 		_lpos_ref.initReference(lat0, lon0);
 
 		// start on the ground: flat at SIH_LOC_H0, or on the terrain model
-		_terrain.setDefaultAltitude(_param_sih_loc_h0.get());
-		_lpos_ref_alt = _terrain.vehicleGroundAltitude(lat0, lon0);
+		_terrain->setDefaultAltitude(_param_sih_loc_h0.get());
+		_lpos_ref_alt = _terrain->vehicleGroundAltitude(lat0, lon0);
 		_ground_alt = _lpos_ref_alt;
 
 		// Reset earth position, velocity and attitude
@@ -453,6 +444,7 @@ void Sih::parameters_updated()
 
 		const Dcmf R_E2N = _lla.computeRotEcefToNed();
 		_R_N2E = R_E2N.transpose();
+		_v_N = Vector3f(_param_sih_plat_vn.get(), 0.f, 0.f); // start on the platform
 		_v_E = _R_N2E * _v_N;
 		_q = Quatf(Eulerf(0.f, 0.f, _param_sih_loc_yaw0.get()));
 		_q_E = Quatf(_R_N2E) * _q;
@@ -481,6 +473,10 @@ void Sih::parameters_updated()
 	_T_TAU = _param_sih_t_tau.get();
 
 	_v_wind_N = Vector3f(_param_sih_wind_n.get(), _param_sih_wind_e.get(), 0.f);
+
+	for (uint8_t i = 0; i < _imu_count; i++) {
+		_imu[i]->update_parameters();
+	}
 }
 
 void Sih::read_motors(const float dt)
@@ -827,39 +823,27 @@ void Sih::equations_of_motion(const float dt)
 	const float force_down = Vector3f(_R_N2E.transpose() * sum_of_forces_E)(2);
 	Vector3f ground_force_E;
 
-	if (_lla.altitude() < _ground_alt && force_down > 0.f) {
+	const bool ground_contact = (_lla.altitude() < _ground_alt) && (force_down > 0.f);
+
+	if (ground_contact) {
 		if (_vehicle == VehicleType::Quadcopter
 		    || _vehicle == VehicleType::Hexacopter
 		    || _vehicle == VehicleType::TailsitterVTOL
 		    || _vehicle == VehicleType::StandardVTOL) {
-			ground_force_E = -sum_of_forces_E;
-
-			if (!_grounded) {
-				// if we just hit the floor
-				// compute the force that will stop the vehicle in one time step
-				ground_force_E += -_v_E / dt * _MASS;
-			}
-
-			_grounded = true;
+			// cancel all forces and match the velocity of the ground, which moves north with SIH_PLAT_VN
+			const Vector3f platform_velocity_N(_param_sih_plat_vn.get(), 0.f, 0.f);
+			ground_force_E = -sum_of_forces_E + (_R_N2E * platform_velocity_N - _v_E) / dt * _MASS;
 
 		} else if (_vehicle == VehicleType::FixedWing
 			   || _vehicle == VehicleType::RoverAckermann
 			   || _vehicle == VehicleType::RoverDifferential) {
 			Vector3f down_u = _R_N2E.col(2);
-			ground_force_E = -down_u * sum_of_forces_E * down_u;
-
-			if (!_grounded) {
-				// if we just hit the floor
-				// compute the force that will stop the vehicle in one time step
-				ground_force_E += down_u * (-_v_N(2) / dt) * _MASS;
-			}
-
-			_grounded = true;
+			// cancel the vertical forces and stop the vertical motion within one time step
+			ground_force_E = -down_u * sum_of_forces_E * down_u + down_u * (-_v_N(2) / dt) * _MASS;
 		}
-
-	} else {
-		_grounded = false;
 	}
+
+	_grounded = ground_contact;
 
 	sum_of_forces_E += ground_force_E;
 	const Vector3f acceleration_E = sum_of_forces_E / _MASS;
@@ -889,7 +873,7 @@ void Sih::equations_of_motion(const float dt)
 	ecefToNed();
 
 	// ground below the new position, for the next contact check and the sensors
-	_ground_alt = _terrain.vehicleGroundAltitude(_lla.latitude_deg(), _lla.longitude_deg());
+	_ground_alt = _terrain->vehicleGroundAltitude(_lla.latitude_deg(), _lla.longitude_deg());
 
 	// the ground force only stops the vertical motion, keep the vehicle from sinking into rising terrain
 	static constexpr float MAX_PENETRATION = 0.05f; // [m]
@@ -1025,7 +1009,7 @@ void Sih::orient_step(const hrt_abstime &now, const float dt)
 
 float Sih::ground_distance(float max_distance) const
 {
-	return _terrain.rayDistance(_lla.latitude_deg(), _lla.longitude_deg(), _lla.altitude(), _q.dcm_z(), max_distance);
+	return _terrain->rayDistance(_lla.latitude_deg(), _lla.longitude_deg(), _lla.altitude(), _q.dcm_z(), max_distance);
 }
 
 void Sih::ecefToNed()
@@ -1043,37 +1027,15 @@ void Sih::ecefToNed()
 	_q.normalize();
 }
 
-void Sih::reconstruct_sensors_signals(const hrt_abstime &time_now_us)
+void Sih::reconstruct_sensors_signals(const hrt_abstime &time_now_us, const float dt)
 {
-	// The sensor signals reconstruction and noise levels are from [1]
-	// [1] Bulka, Eitan, and Meyer Nahon. "Autonomous fixed-wing aerobatics: from theory to flight."
-	//     In 2018 IEEE International Conference on Robotics and Automation (ICRA), pp. 6573-6580. IEEE, 2018.
-
-	// IMU
+	// IMU: every IMU measures the same motion, each with its own errors
 	const Dcmf R_E2B(_q_E.inversed());
 	const Vector3f specific_force_B = R_E2B * _specific_force_E;
-	const Vector3f earth_spin_rate_B = R_E2B * Vector3f(0.f, 0.f, CONSTANTS_EARTH_SPIN_RATE);
+	const Vector3f angular_rate_B = _w_B + R_E2B * Vector3f(0.f, 0.f, CONSTANTS_EARTH_SPIN_RATE);
 
-	// update every IMU every iteration, each with its own noise
 	for (uint8_t i = 0; i < _imu_count; i++) {
-		Vector3f accel_noise;
-		Vector3f gyro_noise;
-
-		if (false && _T_B.longerThan(FLT_EPSILON)) { // too much noise at least for the low update rate O.O
-			accel_noise = math::noiseGauss3f(0.5f, 1.7f, 1.4f);
-			gyro_noise = math::noiseGauss3f(0.14f, 0.07f, 0.03f);
-
-		} else {
-			// Lower noise when not armed
-			accel_noise = math::noiseGauss3f(0.1f, 0.1f, 0.1f);
-			gyro_noise = math::noiseGauss3f(0.01f, 0.01f, 0.01f);
-		}
-
-		const Vector3f accel = specific_force_B + accel_noise;
-		const Vector3f gyro = _w_B + earth_spin_rate_B + gyro_noise;
-
-		_px4_accel[i]->update(time_now_us, accel(0), accel(1), accel(2));
-		_px4_gyro[i]->update(time_now_us, gyro(0), gyro(1), gyro(2));
+		_imu[i]->update(time_now_us, dt, specific_force_B, angular_rate_B);
 	}
 }
 
@@ -1395,7 +1357,7 @@ int Sih::print_status()
 		PX4_INFO("Rover Differential");
 	}
 
-	_terrain.printStatus();
+	_terrain->printStatus();
 
 	PX4_INFO("ground altitude: %.2f m", (double)_ground_alt);
 	PX4_INFO("vehicle landed: %d", _grounded);
@@ -1441,8 +1403,6 @@ int Sih::run_trampoline(int argc, char *argv[])
 #if defined(__PX4_POSIX)
 bool Sih::load_terrain(int argc, char *argv[])
 {
-	_terrain = Terrain{};
-
 	int myoptind = 1;
 	int ch;
 	const char *myoptarg = nullptr;
@@ -1477,15 +1437,25 @@ bool Sih::load_terrain(int argc, char *argv[])
 		return false;
 	}
 
-	return _terrain.load(terrain_path);
+	return _terrain->load(terrain_path);
 }
 #endif // __PX4_POSIX
 
 int Sih::task_spawn(int argc, char *argv[])
 {
+	delete _terrain;
+	_terrain = new Terrain{};
+
+	if (_terrain == nullptr) {
+		PX4_ERR("terrain alloc failed");
+		return -ENOMEM;
+	}
+
 #if defined(__PX4_POSIX)
 
 	if (!load_terrain(argc, argv)) {
+		delete _terrain;
+		_terrain = nullptr;
 		return -1;
 	}
 
@@ -1581,6 +1551,9 @@ signals given by the control allocation module.
 
 This simulator publishes the sensors signals corrupted with realistic noise
 in order to incorporate the state estimator in the loop.
+Built with `CONFIG_SIMULATOR_SIH_IMU_ERROR_MODEL` (default on POSIX), the IMU signals carry
+white noise and a drifting bias independent of the loop rate, configured per IMU with the
+`SIH_ACC<i>_*` and `SIH_GYR<i>_*` parameters.
 
 ### Implementation
 The simulator implements the equations of motion using matrix algebra.

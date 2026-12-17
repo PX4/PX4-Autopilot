@@ -55,7 +55,9 @@ public:
 		uORB::SubscriptionCallbackWorkItem(work_item, ORB_ID(sensor_gnss_relative)),
 		uavcan::Publisher<ardupilot::gnss::RelPosHeading>(node)
 	{
-		this->setPriority(uavcan::TransferPriority::NumericallyMax);
+		// Above the lowest priority, where bulk streams such as the DroneCAN tunnel sit: at the same priority the
+		// tunnel's lower message ID goes first, and the heading would wait behind the rover's own tunnel backlog
+		this->setPriority(uavcan::TransferPriority::OneHigherThanLowest);
 	}
 
 	void PrintInfo() override

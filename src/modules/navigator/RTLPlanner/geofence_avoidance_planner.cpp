@@ -330,7 +330,7 @@ int GeofenceAvoidancePlanner::findBestStartingNode(const matrix::Vector2f &start
 
 		if (node_idx == _polygons.destIndex()) {
 			destination_directly_reachable = true;
-			continue;
+			return -1;
 		}
 
 		const float cost = (start_local - _polygons.node(node_idx)).norm() + _best_distance[node_idx];

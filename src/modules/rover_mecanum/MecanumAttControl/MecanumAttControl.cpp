@@ -121,3 +121,13 @@ bool MecanumAttControl::runSanityChecks()
 
 	return ret;
 }
+
+void MecanumAttControl::reset()
+{
+	_pid_yaw.resetIntegral();
+	_yaw_setpoint = NAN;
+
+	// Drop setpoints published while the controller was idle, they belong to an earlier mode
+	surface_vehicle_attitude_setpoint_s stale_attitude_setpoint{};
+	_surface_vehicle_attitude_setpoint_sub.update(&stale_attitude_setpoint);
+}

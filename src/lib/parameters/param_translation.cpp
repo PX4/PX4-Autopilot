@@ -36,6 +36,7 @@
 
 #include <inttypes.h>
 #include <px4_platform_common/log.h>
+#include <px4_platform_common/px4_config.h>
 #include <lib/drivers/device/Device.hpp>
 #include <drivers/drv_sensor.h>
 #include <lib/parameters/param.h>
@@ -526,6 +527,26 @@ param_modify_on_import_ret param_modify_on_import(bson_node_t node)
 			return param_modify_on_import_ret::PARAM_SKIP_IMPORT;
 		}
 	}
+
+#if defined(CONFIG_SENSORS_IMU_INCONSISTENCY_CHECK)
+	// 2026-12-03: the IMU inconsistency check moves from the EKF2 selector to the sensors module
+	{
+		static constexpr const char *kRenames[][2] {
+			{"EKF2_SEL_IMU_RAT", "SENS_IMU_INC_RAT"},
+			{"EKF2_SEL_IMU_ANG", "SENS_IMU_INC_ANG"},
+			{"EKF2_SEL_IMU_ACC", "SENS_IMU_INC_ACC"},
+			{"EKF2_SEL_IMU_VEL", "SENS_IMU_INC_VEL"},
+		};
+
+		for (const auto &rename : kRenames) {
+			if (strcmp(rename[0], node->name) == 0) {
+				strcpy(node->name, rename[1]);
+				PX4_INFO("migrating %s -> %s", rename[0], rename[1]);
+				return param_modify_on_import_ret::PARAM_MODIFIED;
+			}
+		}
+	}
+#endif // CONFIG_SENSORS_IMU_INCONSISTENCY_CHECK
 
 	return param_modify_on_import_ret::PARAM_NOT_MODIFIED;
 }

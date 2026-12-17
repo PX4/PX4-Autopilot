@@ -87,7 +87,7 @@ bool MavlinkMissionManager::_dataman_init = false;
 uint16_t MavlinkMissionManager::_count[3] = { 0, 0, 0 };
 uint32_t MavlinkMissionManager::_crc32[3] = { 0, 0, 0 };
 int32_t MavlinkMissionManager::_current_seq = 0;
-bool MavlinkMissionManager::_transfer_in_progress = false;
+px4::atomic<MavlinkMissionManager *> MavlinkMissionManager::_transfer_owner{nullptr};
 
 // Non-recursive: the count updaters that already hold it use update_active_mission_locked().
 // Statically initialized so no runtime init (and no non-portable recursive initializer) is needed.
@@ -522,11 +522,73 @@ MavlinkMissionManager::send_mission_item_reached(uint16_t seq)
 	PX4_DEBUG("WPM: Send MISSION_ITEM_REACHED reached_seq %u", wp_reached.seq);
 }
 
+bool
+MavlinkMissionManager::try_claim_transfer()
+{
+	MavlinkMissionManager *expected = nullptr;
+
+	// The guard is a single pointer, so a CAS is sufficient and keeps claim and
+	// release independent of _shared_state_mutex. That mutex can be held across
+	// dataman I/O for seconds, and teardown must not block mavlink stop on it.
+	return _transfer_owner.compare_exchange(&expected, this);
+}
+
+void
+MavlinkMissionManager::release_transfer()
+{
+	// Only the owner can release the guard; a foreign instance must not clear
+	// another instance's claim.
+	MavlinkMissionManager *expected = this;
+	_transfer_owner.compare_exchange(&expected, nullptr);
+}
+
+bool
+MavlinkMissionManager::transfer_timed_out(MAVLINK_WPM_STATES state, uint64_t time_last_recv, uint64_t timeout_us)
+{
+	return state != MAVLINK_WPM_STATE_IDLE && time_last_recv != 0
+	       && hrt_elapsed_time(&time_last_recv) > timeout_us;
+}
+
+bool
+MavlinkMissionManager::check_transfer_timeout()
+{
+	const uint64_t timeout = mission_protocol_timeout_us(_mavlink.get_mode() == Mavlink::MAVLINK_MODE_IRIDIUM);
+
+	if (!transfer_timed_out(_state, _time_last_recv, timeout)) {
+		return false;
+	}
+
+	PX4_DEBUG("WPM: Last operation (state=%d) timed out, changing state to MAVLINK_WPM_STATE_IDLE", _state);
+
+	switch_to_idle_state();
+
+	// release_transfer() is lock-free, so it is safe here even though send()
+	// holds _shared_state_mutex.
+	release_transfer();
+	return true;
+}
+
 void
 MavlinkMissionManager::send()
 {
-	// do not send anything over high latency communication
+	// do not send periodic telemetry over high latency communication
 	if (_mavlink.get_mode() == Mavlink::MAVLINK_MODE_IRIDIUM) {
+		// An upload can stall here: its state machine advances from
+		// handle_message(), so send() would otherwise never reach the timeout
+		// check below and the global guard would stay claimed forever. Only reap
+		// uploads; leave downloads alone. The only message this branch may emit is
+		// the cancellation ACK below.
+		if (_state == MAVLINK_WPM_STATE_GETLIST) {
+			if (check_transfer_timeout()) {
+				// The uploader is waiting for the next request; tell it explicitly
+				// instead of letting it hang until its own timeout.
+				send_mission_ack(_transfer_partner_sysid, _transfer_partner_compid,
+						 MAV_MISSION_OPERATION_CANCELLED);
+				events::send(events::ID("mavlink_mission_iridium_timeout"), events::Log::Warning,
+					     "Mission upload over Iridium timed out, aborting transfer");
+			}
+		}
+
 		return;
 	}
 
@@ -613,19 +675,10 @@ MavlinkMissionManager::send()
 		PX4_DEBUG("WPM: SENDLIST complete but MISSION_ACK missing, switch to state IDLE");
 		switch_to_idle_state();
 
-	} else if (_state != MAVLINK_WPM_STATE_IDLE && (_time_last_recv > 0)
-		   && hrt_elapsed_time(&_time_last_recv) > MAVLINK_MISSION_PROTOCOL_TIMEOUT_DEFAULT) {
-
+	} else if (check_transfer_timeout()) {
 		_mavlink.send_statustext_critical("Mission sync timeout\t");
 		events::send(events::ID("mavlink_mission_sync_timeout"), events::Log::Error,
 			     "Mission sync timeout, aborting transfer");
-
-		PX4_DEBUG("WPM: Last operation (state=%d) timed out, changing state to MAVLINK_WPM_STATE_IDLE", _state);
-
-		switch_to_idle_state();
-
-		// since we are giving up, reset this state also, so another request can be started.
-		_transfer_in_progress = false;
 
 	} else if (_state == MAVLINK_WPM_STATE_GETLIST && (_time_last_sent > 0)
 		   && hrt_elapsed_time(&_time_last_sent) > MAVLINK_MISSION_RETRY_TIMEOUT_DEFAULT) {
@@ -736,14 +789,14 @@ MavlinkMissionManager::handle_mission_ack(const mavlink_message_t *msg)
 		if (wpa.type == MAV_MISSION_OPERATION_CANCELLED) {
 			PX4_DEBUG("WPM: MISSION_ACK CANCELLED, switch to state IDLE");
 			switch_to_idle_state();
-			_transfer_in_progress = false;
+			release_transfer();
 
 		} else if (wpa.type != MAV_MISSION_ACCEPTED) {
 			PX4_WARN("Mission ack result was %d", wpa.type);
 
 			if (_mission_type == wpa.mission_type) {
 				switch_to_idle_state();
-				_transfer_in_progress = false;
+				release_transfer();
 			}
 		}
 	}
@@ -957,12 +1010,11 @@ MavlinkMissionManager::handle_mission_count(const mavlink_message_t *msg)
 	if (_state == MAVLINK_WPM_STATE_IDLE) {
 		_time_last_recv = hrt_absolute_time();
 
-		if (_transfer_in_progress) { // Transfer over different mavlink instance. ignore
+		if (!try_claim_transfer()) { // Transfer over different mavlink instance. ignore
 			send_mission_ack(msg->sysid, msg->compid, MAV_MISSION_ERROR);
 			return;
 		}
 
-		_transfer_in_progress = true;
 		_transfer_partner_sysid = msg->sysid;
 		_transfer_partner_compid = msg->compid;
 		_mission_type = (MAV_MISSION_TYPE)wpc.mission_type;
@@ -973,7 +1025,7 @@ MavlinkMissionManager::handle_mission_count(const mavlink_message_t *msg)
 			PX4_DEBUG("WPM: MISSION_COUNT ERROR: too many waypoints (%d), supported: %d", wpc.count, current_max_item_count());
 
 			send_mission_ack(_transfer_partner_sysid, _transfer_partner_compid, MAV_MISSION_NO_SPACE);
-			_transfer_in_progress = false;
+			release_transfer();
 			return;
 		}
 
@@ -1012,7 +1064,7 @@ MavlinkMissionManager::handle_mission_count(const mavlink_message_t *msg)
 			}
 
 			send_mission_ack(_transfer_partner_sysid, _transfer_partner_compid, MAV_MISSION_ACCEPTED);
-			_transfer_in_progress = false;
+			release_transfer();
 			return;
 		}
 
@@ -1036,7 +1088,7 @@ MavlinkMissionManager::handle_mission_count(const mavlink_message_t *msg)
 
 		default:
 			PX4_ERR("mission type %u not handled", _mission_type);
-			_transfer_in_progress = false;
+			release_transfer();
 			send_mission_ack(_transfer_partner_sysid, _transfer_partner_compid, MAV_MISSION_INVALID);
 			return;
 		}
@@ -1106,7 +1158,7 @@ MavlinkMissionManager::handle_mission_item_float(const mavlink_message_t *msg)
 
 		send_mission_ack(_transfer_partner_sysid, _transfer_partner_compid, MAV_MISSION_UNSUPPORTED);
 		switch_to_idle_state();
-		_transfer_in_progress = false;
+		release_transfer();
 	}
 }
 
@@ -1135,7 +1187,7 @@ MavlinkMissionManager::handle_mission_item(const mavlink_message_t *msg)
 
 		if (_state == MAVLINK_WPM_STATE_GETLIST) {
 			switch_to_idle_state();
-			_transfer_in_progress = false;
+			release_transfer();
 		}
 
 		return;
@@ -1202,7 +1254,7 @@ MavlinkMissionManager::handle_mission_item(const mavlink_message_t *msg)
 
 		send_mission_ack(_transfer_partner_sysid, _transfer_partner_compid, ret);
 		switch_to_idle_state();
-		_transfer_in_progress = false;
+		release_transfer();
 		return;
 	}
 
@@ -1307,7 +1359,7 @@ MavlinkMissionManager::handle_mission_item(const mavlink_message_t *msg)
 		}
 
 		switch_to_idle_state();
-		_transfer_in_progress = false;
+		release_transfer();
 		return;
 	}
 
@@ -1376,7 +1428,7 @@ MavlinkMissionManager::handle_mission_item(const mavlink_message_t *msg)
 			send_mission_ack(_transfer_partner_sysid, _transfer_partner_compid, MAV_MISSION_ERROR);
 		}
 
-		_transfer_in_progress = false;
+		release_transfer();
 
 	} else {
 		/* request next item */
@@ -1515,19 +1567,11 @@ MavlinkMissionManager::parse_mavlink_mission_item(const mavlink_mission_item_int
 	    mavlink_mission_item->frame == MAV_FRAME_GLOBAL_RELATIVE_ALT ||
 	    mavlink_mission_item->frame == MAV_FRAME_GLOBAL_INT ||
 	    mavlink_mission_item->frame == MAV_FRAME_GLOBAL_RELATIVE_ALT_INT) {
-		// This is a mission item with a global coordinate
+		// This is a mission item with a global coordinate. How the altitude is referenced is
+		// carried by the frame, stored in mission_item->frame below.
 		mission_item->lat = ((double)mavlink_mission_item->x) * 1e-7;
 		mission_item->lon = ((double)mavlink_mission_item->y) * 1e-7;
 		mission_item->altitude = mavlink_mission_item->z;
-
-		if (mavlink_mission_item->frame == MAV_FRAME_GLOBAL ||
-		    mavlink_mission_item->frame == MAV_FRAME_GLOBAL_INT) {
-			mission_item->altitude_is_relative = false;
-
-		} else if (mavlink_mission_item->frame == MAV_FRAME_GLOBAL_RELATIVE_ALT ||
-			   mavlink_mission_item->frame == MAV_FRAME_GLOBAL_RELATIVE_ALT_INT) {
-			mission_item->altitude_is_relative = true;
-		}
 
 		{
 			uint8_t zero_mask = 0;
@@ -1774,6 +1818,7 @@ MavlinkMissionManager::parse_mavlink_mission_item(const mavlink_mission_item_int
 		case MAV_CMD_DO_SET_CAM_TRIGG_INTERVAL:
 		case MAV_CMD_SET_CAMERA_MODE:
 		case MAV_CMD_SET_CAMERA_SOURCE:
+		case MAV_CMD_SET_CAMERA_ZOOM:
 		case MAV_CMD_DO_VTOL_TRANSITION:
 		case MAV_CMD_NAV_DELAY:
 		case MAV_CMD_NAV_RETURN_TO_LAUNCH:
@@ -1819,7 +1864,7 @@ MavlinkMissionManager::parse_mavlink_mission_item(const mavlink_mission_item_int
 	mission_item->autocontinue = mavlink_mission_item->autocontinue;
 	// mission_item->index = mavlink_mission_item->seq;
 
-	mission_item->origin = ORIGIN_MAVLINK;
+	mission_item->origin = navigator_mission_item_s::ORIGIN_MAVLINK;
 
 	return MAV_MISSION_ACCEPTED;
 }
@@ -1896,7 +1941,7 @@ MavlinkMissionManager::format_mavlink_mission_item(const struct mission_item_s *
 		mavlink_mission_item->y = round(mission_item->lon * 1e7);
 		mavlink_mission_item->z = mission_item->altitude;
 
-		if (mission_item->altitude_is_relative) {
+		if (mission_item_altitude_is_relative(*mission_item)) {
 			mavlink_mission_item->frame = MAV_FRAME_GLOBAL_RELATIVE_ALT_INT;
 
 		} else {

@@ -199,6 +199,7 @@ private:
 
 #if defined(CONFIG_SENSORS_VEHICLE_ANGULAR_VELOCITY)
 	VehicleAngularVelocity	_vehicle_angular_velocity;
+	VehicleAngularVelocity *_vehicle_angular_velocity_imu_list[MAX_SENSOR_COUNT] {}; // SENS_IMU_MODE 2 and 3
 #endif // CONFIG_SENSORS_VEHICLE_ANGULAR_VELOCITY
 
 #if defined(CONFIG_SENSORS_VEHICLE_MAGNETOMETER)
@@ -228,6 +229,19 @@ private:
 #if defined(CONFIG_SENSORS_VEHICLE_MAGNETOMETER)
 		(ParamInt<px4::params::SYS_HAS_MAG>) _param_sys_has_mag,
 #endif // CONFIG_SENSORS_VEHICLE_MAGNETOMETER
-		(ParamBool<px4::params::SENS_IMU_MODE>) _param_sens_imu_mode
+		(ParamInt<px4::params::SENS_IMU_MODE>) _param_sens_imu_mode
 	)
+
+	// Multi-EKF builds follow sensor_selection in SENS_IMU_MODE 0 and 3.
+	bool ekfSelectsImu() const
+	{
+#if defined(CONFIG_EKF2_MULTI_INSTANCE)
+		return (_param_sens_imu_mode.get() == 0) || (_param_sens_imu_mode.get() == 3);
+#else
+		return false;
+#endif
+	}
+
+	// SENS_IMU_MODE 2 and 3: the rate controller flies on the median of all gyros
+	bool gyroMedianEnabled() const { return (_param_sens_imu_mode.get() == 2) || (_param_sens_imu_mode.get() == 3); }
 };

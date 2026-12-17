@@ -51,11 +51,11 @@ namespace mission_route
  *   back through the margin, but not across the emergency geofence.
  * - Outside the emergency geofence (outside an inclusion area or inside an exclusion area): the segment is not
  *   checked, so that the vehicle can fly back in. This is the recovery. It applies to every checkPath() segment.
- * A segment that starts at a safe point always keeps the contingency geofence, also while the vehicle recovers.
+ * A segment that starts at a safe point or Home keeps the contingency geofence, also while the vehicle recovers.
  *
  * The altitude and Home limits are not checked on segments, and a vehicle that only breaches these is not in
  * recovery. Mission legs passed them in the mission check and the limits are convex, so points on the legs are
- * inside them: plan only on a checked mission. Safe points are checked against every limit.
+ * inside them: plan only on a checked mission. Safe points and Home are checked against every limit.
  *
  * Calls must not overlap because they reuse the same scratch buffer; Navigator calls it from a single task.
  * Planning must still wait for the fence to finish loading.
@@ -69,8 +69,8 @@ public:
 	bool checkPath(const Position &vehicle, const Position &end, bool &clear) const override;
 
 private:
-	bool recovering(const Position &vehicle) const;
-	bool vehicleOutsideContGeofence(const Position &vehicle) const;
+	/** Writes the required horizontal margin only when the vehicle's path needs checking (returns true). */
+	bool vehiclePathNeedsCheck(const Position &vehicle, float &margin) const;
 
 	Geofence &_geofence;
 };

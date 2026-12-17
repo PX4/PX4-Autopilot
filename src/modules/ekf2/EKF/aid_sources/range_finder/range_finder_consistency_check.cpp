@@ -77,7 +77,7 @@ void RangeFinderConsistencyCheck::updateConsistency(float vz, uint64_t time_us)
 	if (fabsf(_signed_test_ratio_lpf.getState()) >= 1.f) {
 		uint64_t timeout_us = _signed_test_ratio_tau * 1e6f;
 
-		if ((time_us - _time_last_horizontal_motion) > timeout_us) {
+		if (time_us > _time_last_horizontal_motion + timeout_us) {
 			_is_kinematically_consistent = false;
 			_time_last_inconsistent_us = time_us;
 		}
@@ -85,7 +85,7 @@ void RangeFinderConsistencyCheck::updateConsistency(float vz, uint64_t time_us)
 	} else {
 		if ((fabsf(vz) > _min_vz_for_valid_consistency)
 		    && (_test_ratio < 1.f)
-		    && ((time_us - _time_last_inconsistent_us) > _consistency_hyst_time_us)
+		    && (time_us > _time_last_inconsistent_us + _consistency_hyst_time_us)
 		   ) {
 			_is_kinematically_consistent = true;
 		}

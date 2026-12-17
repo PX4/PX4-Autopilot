@@ -23,7 +23,7 @@ Up to two optical flow sensors can be used at the same time (see [Multiple Optic
 
 :::info
 If connected to PX4 via MAVLink the Optical Flow camera sensor must publish the [OPTICAL_FLOW_RAD](https://mavlink.io/en/messages/common.html#OPTICAL_FLOW_RAD) message, and the distance sensor must publish the [DISTANCE_SENSOR](https://mavlink.io/en/messages/common.html#DISTANCE_SENSOR) message.
-The information is written to the corresponding uORB topics: [DistanceSensor](../msg_docs/DistanceSensor.md) and [ObstacleDistance](../msg_docs/ObstacleDistance.md).
+The information is written to the corresponding uORB topics: [SensorOpticalFlow](../msg_docs/SensorOpticalFlow.md) and [DistanceSensor](../msg_docs/DistanceSensor.md).
 :::
 
 在不同方向移动时光流的输出必须如下所示：
@@ -68,6 +68,14 @@ It has a PAW3902 optical flow sensor, Broadcom AFBR-S50LV85D 30 meter distance s
 
 [ARK Flow MR](../dronecan/ark_flow_mr.md) is a [DroneCAN](../dronecan/index.md) optical flow sensor, [distance sensor](../sensor/rangefinders.md), and IMU, for mid-range applications.
 It has a PixArt PAA3905 optical flow sensor, Broadcom AFBR-S50LX85D 50 meter distance sensor, and Invensense IIM-42653 6-Axis IMU.
+
+### Dronaware Optical Flow
+
+<Badge type="warning" text="Not tested by PX4 Dev Team" />
+
+[Dronaware Optical Flow](https://dronaware.com/opticalflow/) is proprietary (closed-source) firmware that can be flashed on off-the-shelf ESP32 and ESP32-S3 camera boards, such as the AI-Thinker ESP32-CAM and Waveshare ESP32-S3-CAM.
+It sends `OPTICAL_FLOW_RAD` over a MAVLink UART at 100Hz (as measured on the AI-Thinker ESP32-CAM with an OV3660 camera), and must be paired with a separate [distance sensor](../sensor/rangefinders.md).
+Setup instructions and support are provided by Dronaware.
 
 ### Holybro H-Flow
 

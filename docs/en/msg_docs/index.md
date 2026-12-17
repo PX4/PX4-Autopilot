@@ -67,9 +67,11 @@ Graphs showing how these are used [can be found here](../middleware/uorb_graph.m
 - [HomePositionV1](HomePositionV1.md) — GPS home position in WGS84 coordinates.
 - [ManualControlSetpointV0](ManualControlSetpointV0.md)
 - [ManualControlSetpointV1](ManualControlSetpointV1.md) — Manual control input.
+- [ModeCompletedV0](ModeCompletedV0.md) — Mode completion result, published by an active mode. The possible values of nav_state are defined in the VehicleStatus msg. Note that this is not always published (e.g. when a user switches modes or on. failsafe activation).
 - [RegisterExtComponentReplyV0](RegisterExtComponentReplyV0.md)
 - [RegisterExtComponentRequestV0](RegisterExtComponentRequestV0.md) — Request to register an external component.
 - [RegisterExtComponentRequestV1](RegisterExtComponentRequestV1.md) — Request to register an external component.
+- [RegisterExtComponentRequestV2](RegisterExtComponentRequestV2.md) — Request to register an external component.
 - [VehicleAttitudeSetpointV0](VehicleAttitudeSetpointV0.md)
 - [VehicleCommandAckV0](VehicleCommandAckV0.md) — Vehicle Command Ackonwledgement uORB message. Used for acknowledging the vehicle command being received. Follows the MAVLink COMMAND_ACK message definition.
 - [VehicleCommandAckV1](VehicleCommandAckV1.md) — Vehicle Command Acknowledgement uORB message.
@@ -92,7 +94,7 @@ Graphs showing how these are used [can be found here](../middleware/uorb_graph.m
 - [ActuatorTest](ActuatorTest.md)
 - [AdcReport](AdcReport.md) — ADC raw data.
 - [Airspeed](Airspeed.md) — Airspeed data from sensors.
-- [AirspeedWind](AirspeedWind.md) — Wind estimate (from airspeed_selector).
+- [AirspeedValidatorStatus](AirspeedValidatorStatus.md) — Airspeed validator status (from airspeed_selector).
 - [AutotuneAttitudeControlStatus](AutotuneAttitudeControlStatus.md) — Autotune attitude control status.
 - [BatteryInfo](BatteryInfo.md) — Battery information.
 - [ButtonEvent](ButtonEvent.md)
@@ -117,6 +119,7 @@ Graphs showing how these are used [can be found here](../middleware/uorb_graph.m
 - [DistanceSensor](DistanceSensor.md) — DISTANCE_SENSOR message data.
 - [DistanceSensorModeChangeRequest](DistanceSensorModeChangeRequest.md)
 - [DronecanNodeStatus](DronecanNodeStatus.md)
+- [DronecanTunnel](DronecanTunnel.md) — Opaque byte stream carried over the DroneCAN tunnel (uavcan.tunnel.Broadcast).
 - [Ekf2Timestamps](Ekf2Timestamps.md) — this message contains the (relative) timestamps of the sensor inputs used by EKF2. It can be used for reproducible replay.
 - [EscEepromRead](EscEepromRead.md)
 - [EscEepromWrite](EscEepromWrite.md)
@@ -196,7 +199,7 @@ Graphs showing how these are used [can be found here](../middleware/uorb_graph.m
 - [Mission](Mission.md)
 - [MissionResult](MissionResult.md)
 - [MountOrientation](MountOrientation.md)
-- [NavigatorMissionItem](NavigatorMissionItem.md)
+- [NavigatorMissionItem](NavigatorMissionItem.md) — Navigator mission item.
 - [NavigatorStatus](NavigatorStatus.md) — Current status of a Navigator mode. The possible values of nav_state are defined in the VehicleStatus msg.
 - [NeuralControl](NeuralControl.md) — Neural control.
 - [NfsUp](NfsUp.md)

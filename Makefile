@@ -560,7 +560,7 @@ python_coverage:
 # static analyzers (scan-build, clang-tidy, cppcheck)
 # --------------------------------------------------------------------
 .PHONY: scan-build px4_sitl_default-clang px4_sitl_default-clang-test clang-tidy clang-tidy-fix
-.PHONY: cppcheck shellcheck_all validate_module_configs
+.PHONY: cppcheck shellcheck_all validate_module_configs check_mavlink_dialect check_mavlink_wip_commands
 
 scan-build:
 	@export CCC_CC=clang
@@ -590,7 +590,7 @@ px4_sitl_default-clang-test:
 # - All submodules (external code we consume, not edit)
 # - Test code (allowed looser style)
 # - Example code (educational, not production)
-# - Vendored third-party code (e.g., CMSIS_5)
+# - Vendored third-party code (e.g., CMSIS-DSP)
 # - NuttX-only drivers excluded at CMake level (mcp_common); I2C-dependent libs excluded here (smbus)
 # - GPIO excluded here (NuttX platform headers)
 # - Emscripten failsafe web build: source path + Unity build path (failsafe_test.dir)
@@ -599,7 +599,7 @@ px4_sitl_default-clang-test:
 # To add manual exclusions, append to CLANG_TIDY_EXCLUDE_EXTRA below.
 # Submodules are automatically excluded - no action needed when adding new ones.
 CLANG_TIDY_SUBMODULES := $(shell git config --file .gitmodules --get-regexp path | awk '{print $$2}' | tr '\n' '|' | sed 's/|$$//')
-CLANG_TIDY_EXCLUDE_EXTRA := src/systemcmds/tests|src/examples|src/modules/gyro_fft/CMSIS_5|src/lib/drivers/smbus|src/drivers/gpio|src/modules/commander/failsafe/emscripten|failsafe_test\.dir|\.pb\.cc
+CLANG_TIDY_EXCLUDE_EXTRA := src/systemcmds/tests|src/examples|src/lib/cmsis_dsp/CMSIS_6|src/lib/cmsis_dsp/CMSIS-DSP|src/lib/drivers/smbus|src/drivers/gpio|src/modules/commander/failsafe/emscripten|failsafe_test\.dir|\.pb\.cc
 CLANG_TIDY_EXCLUDE := $(CLANG_TIDY_SUBMODULES)|$(CLANG_TIDY_EXCLUDE_EXTRA)
 
 clang-tidy: px4_sitl_default-clang
@@ -631,6 +631,24 @@ validate_module_configs:
 	-not -path "$(SRC_DIR)/src/lib/crypto/libtommath/*" \
 	-not -path "$(SRC_DIR)/src/lib/tensorflow_lite_micro/*" -print0 | \
 	xargs -0 "$(SRC_DIR)"/Tools/validate_yaml.py --schema-file "$(SRC_DIR)"/validation/module_schema.yaml
+
+# Variants allowed to build with MAVLink development.xml (WIP definitions).
+# Vision target variants need it for TARGET_RELATIVE/TARGET_ABSOLUTE.
+MAVLINK_DEV_VARIANTS := mavlink-dev|visionTargetEstStatic|visionTargetEstMoving|vtest-moving
+
+check_mavlink_dialect:
+	@bad=$$(grep -rl --include='*.px4board' '^CONFIG_MAVLINK_DIALECT="development"' "$(SRC_DIR)"/boards | \
+		grep -v -E '/($(MAVLINK_DEV_VARIANTS))\.px4board$$'); \
+	if [ -n "$$bad" ]; then \
+		echo "CONFIG_MAVLINK_DIALECT=\"development\" is only allowed in mavlink-dev and vision target variants:"; \
+		echo "$$bad"; \
+		echo "Use a mavlink-dev variant to build with MAVLink development.xml definitions."; \
+		exit 1; \
+	fi
+
+check_mavlink_wip_commands:
+	@"$(SRC_DIR)"/Tools/check_submodules.sh src/modules/mavlink/mavlink
+	@"$(SRC_DIR)"/Tools/ci/check_mavlink_wip_commands.py
 
 # Cleanup
 # --------------------------------------------------------------------

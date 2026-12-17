@@ -64,7 +64,7 @@ void RunwayTakeoff::update(const hrt_abstime &time_now, const float takeoff_airs
 {
 	switch (takeoff_state_) {
 	case RunwayTakeoffState::THROTTLE_RAMP:
-		if ((time_now - time_initialized_) > (_param_rwto_ramp_time.get() * 1_s)) {
+		if (time_now > time_initialized_ + static_cast<hrt_abstime>(_param_rwto_ramp_time.get() * 1_s)) {
 			takeoff_state_ = RunwayTakeoffState::CLAMPED_TO_RUNWAY;
 		}
 

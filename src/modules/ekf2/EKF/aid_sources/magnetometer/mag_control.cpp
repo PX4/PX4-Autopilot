@@ -582,7 +582,7 @@ bool Ekf::checkMagField(const Vector3f &mag_sample)
 		_time_last_mag_check_failing = _time_delayed_us;
 	}
 
-	return ((_time_delayed_us - _time_last_mag_check_failing) > (uint64_t)_min_mag_health_time_us);
+	return (_time_delayed_us > _time_last_mag_check_failing + (uint64_t)_min_mag_health_time_us);
 }
 
 bool Ekf::isMeasuredMatchingExpected(const float measured, const float expected, const float gate)

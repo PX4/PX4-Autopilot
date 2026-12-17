@@ -72,6 +72,12 @@ if(CONFIG_GPS_FEMTOMES OR CONFIG_GPS_NMEA)
 	list(APPEND SRCS devices/src/crc.cpp)
 endif()
 
+set(MODULE_CONFIG_FILES module.yaml params.yaml)
+
+if(CONFIG_UAVCANNODE_TUNNEL)
+	list(APPEND MODULE_CONFIG_FILES params_tunnel.yaml)
+endif()
+
 px4_add_module(
 	MODULE drivers__gps
 	MAIN gps
@@ -80,8 +86,7 @@ px4_add_module(
 	SRCS
 		${SRCS}
 	MODULE_CONFIG
-		module.yaml
-		params.yaml
+		${MODULE_CONFIG_FILES}
 	DEPENDS
 		git_gps_devices
 		gnss

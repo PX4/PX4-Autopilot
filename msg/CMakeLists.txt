@@ -45,7 +45,7 @@ set(msg_files
 	ActuatorTest.msg
 	AdcReport.msg
 	Airspeed.msg
-	AirspeedWind.msg
+	AirspeedValidatorStatus.msg
 	AutotuneAttitudeControlStatus.msg
 	BatteryInfo.msg
 	ButtonEvent.msg
@@ -68,6 +68,7 @@ set(msg_files
 	DistanceSensor.msg
 	DistanceSensorModeChangeRequest.msg
 	DronecanNodeStatus.msg
+	DronecanTunnel.msg
 	Ekf2Timestamps.msg
 	EscEepromRead.msg
 	EscEepromWrite.msg

@@ -29,7 +29,7 @@ The flag comments are used as label for the failsafe state machine simulation
 | <a id="fld_mode_req_wind_and_flight_time_compliance"></a>mode_req_wind_and_flight_time_compliance | `uint32` |              |            | if set, mode cannot be entered if wind or flight time limit exceeded                           |
 | <a id="fld_mode_req_prevent_arming"></a>mode_req_prevent_arming                                   | `uint32` |              |            | if set, cannot arm while in this mode                                                          |
 | <a id="fld_mode_req_manual_control"></a>mode_req_manual_control                                   | `uint32` |              |            |
-| <a id="fld_mode_req_other"></a>mode_req_other                                                     | `uint32` |              |            | other requirements, not covered above (for external modes)                                     |
+| <a id="fld_mode_req_other"></a>mode_req_other                                                     | `uint32` |              |            | other requirements, not covered above (external modes, Return without a route or rally point)  |
 | <a id="fld_mode_not_supported"></a>mode_not_supported                                             | `uint32` |              |            | if set, mode is not supported by the current vehicle architecture                              |
 | <a id="fld_angular_velocity_invalid"></a>angular_velocity_invalid                                 | `bool`   |              |            | Angular velocity invalid                                                                       |
 | <a id="fld_attitude_invalid"></a>attitude_invalid                                                 | `bool`   |              |            | Attitude invalid                                                                               |
@@ -47,7 +47,7 @@ The flag comments are used as label for the failsafe state machine simulation
 | <a id="fld_battery_warning"></a>battery_warning                                                   | `uint8`  |              |            | Battery warning level (see BatteryStatus.msg)                                                  |
 | <a id="fld_battery_low_remaining_time"></a>battery_low_remaining_time                             | `bool`   |              |            | Low battery based on remaining flight time                                                     |
 | <a id="fld_battery_unhealthy"></a>battery_unhealthy                                               | `bool`   |              |            | Battery unhealthy                                                                              |
-| <a id="fld_fd_critical_failure"></a>fd_critical_failure                                           | `bool`   |              |            | Critical failure (attitude limit exceeded, or external ATS)                                    |
+| <a id="fld_fd_critical_failure"></a>fd_critical_failure                                           | `bool`   |              |            | Critical failure (attitude limit exceeded, rate tracking failure, or external ATS)             |
 | <a id="fld_fd_esc_arming_failure"></a>fd_esc_arming_failure                                       | `bool`   |              |            | ESC failed to arm                                                                              |
 | <a id="fld_fd_imbalanced_prop"></a>fd_imbalanced_prop                                             | `bool`   |              |            | Imbalanced propeller detected                                                                  |
 | <a id="fld_fd_motor_failure"></a>fd_motor_failure                                                 | `bool`   |              |            | Motor failure                                                                                  |
@@ -94,7 +94,7 @@ uint32 mode_req_home_position
 uint32 mode_req_wind_and_flight_time_compliance # if set, mode cannot be entered if wind or flight time limit exceeded
 uint32 mode_req_prevent_arming    # if set, cannot arm while in this mode
 uint32 mode_req_manual_control
-uint32 mode_req_other             # other requirements, not covered above (for external modes)
+uint32 mode_req_other             # other requirements, not covered above (external modes, Return without a route or rally point)
 uint32 mode_not_supported			# if set, mode is not supported by the current vehicle architecture
 
 # Mode requirements
@@ -120,7 +120,7 @@ bool battery_low_remaining_time       # Low battery based on remaining flight ti
 bool battery_unhealthy                # Battery unhealthy
 
 # Failure detector
-bool fd_critical_failure              # Critical failure (attitude limit exceeded, or external ATS)
+bool fd_critical_failure              # Critical failure (attitude limit exceeded, rate tracking failure, or external ATS)
 bool fd_esc_arming_failure            # ESC failed to arm
 bool fd_imbalanced_prop               # Imbalanced propeller detected
 bool fd_motor_failure                 # Motor failure

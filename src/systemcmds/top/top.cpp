@@ -87,7 +87,7 @@ extern "C" __EXPORT int top_main(int argc, char *argv[])
 
 		/* Sleep 200 ms waiting for user input five times ~ 1s */
 		for (int k = 0; k < 5; k++) {
-			char c;
+			char c = 0;
 
 			struct pollfd fds;
 			int ret;
@@ -105,14 +105,16 @@ extern "C" __EXPORT int top_main(int argc, char *argv[])
 
 				ret = read(0, &c, 1);
 
-				if (ret) {
+				if (ret <= 0) {
 					cpuload_monitor_stop();
-					return 1;
+					return (ret < 0) ? 1 : 0;
 				}
 
 				switch (c) {
 				case 0x03: // ctrl-c
 				case 0x1b: // esc
+				case '\r': // enter
+				case '\n':
 				case 'c':
 				case 'q':
 					cpuload_monitor_stop();

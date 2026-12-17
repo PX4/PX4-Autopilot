@@ -209,7 +209,7 @@ matrix::Vector2f RtlTimeEstimator::get_wind()
 	_wind_sub.update();
 	matrix::Vector2f wind{};
 
-	if (hrt_absolute_time() - _wind_sub.get().timestamp < 1_s) {
+	if (hrt_absolute_time() < _wind_sub.get().timestamp + 1_s) {
 		wind(0) = _wind_sub.get().windspeed_north;
 		wind(1) = _wind_sub.get().windspeed_east;
 	}
