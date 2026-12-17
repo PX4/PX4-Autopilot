@@ -103,7 +103,7 @@ def test_emergency_geofence_lands_again_after_a_goto_recovery(
     # Unlike Position mode, Hold arms without manual control, which is no longer sent.
     tester.hold()
     tester.wait_for_flight_mode(FlightMode.HOLD, 5)
-    with tester.observe_event("Arming denied", "Emergency geofence breach") as denied:
+    with tester.observe_event("arming denied", "Emergency geofence breach") as denied:
         tester.check_arming_is_denied()
         assert tester.poll_condition_with_timeout(denied.is_set, 5), \
             "Arming was not denied for the emergency geofence breach"
