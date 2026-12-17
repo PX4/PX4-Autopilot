@@ -61,7 +61,7 @@ Mission::RouteJoinDecision Mission::decideRouteJoin()
 {
 	const bool waiting = _work_item_type == WorkItemType::WORK_ITEM_TYPE_WAIT_FOR_ROUTE;
 	const bool checked = _mission_check_state == MissionCheckState::Complete;
-	const bool can_join = checked && isMissionValid() && _is_current_planned_mission_item_valid;
+	const bool can_join = checked && isMissionValid();
 	// Skip the join if the mission finished, was cleared or failed its checks. If Mission is already holding for a
 	// branch-in point, it stops holding and ends as plain Mission does with nothing to fly, so Commander switches to
 	// Hold instead of triggering a failsafe such as Return.
