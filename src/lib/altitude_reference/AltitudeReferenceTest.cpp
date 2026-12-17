@@ -36,7 +36,7 @@
 
 #include "AltitudeReference.hpp"
 
-using Report = HoldingAltitudeReference::Report;
+using Report = HoldingAltitudeResolver::Report;
 
 static position_setpoint_s amsl(float alt)
 {
@@ -123,175 +123,175 @@ TEST(AltitudeReferenceTest, ReferenceWithoutTerrain)
 	EXPECT_FALSE(PX4_ISFINITE(reference.vehicleAboveTerrain()));
 }
 
-TEST(HoldingAltitudeReferenceTest, AmslSetpointUnchanged)
+TEST(HoldingAltitudeResolverTest, AmslSetpointUnchanged)
 {
-	HoldingAltitudeReference alt_ref;
-	alt_ref.update({450.f, 430.f}, amsl(500.f));
-	EXPECT_FLOAT_EQ(alt_ref.setpointAmsl(amsl(500.f)), 500.f);
-	EXPECT_FLOAT_EQ(alt_ref.setpointAboveVehicle(amsl(500.f)), 50.f);
-	EXPECT_FALSE(alt_ref.followsTerrain(amsl(500.f)));
-	EXPECT_FLOAT_EQ(alt_ref.setpointInReference(amsl(500.f)), 500.f);
-	EXPECT_FALSE(PX4_ISFINITE(alt_ref.followedTerrainAltitude(amsl(500.f))));
-	EXPECT_EQ(alt_ref.takeReport(), Report::kNone);
+	HoldingAltitudeResolver resolver;
+	resolver.update({450.f, 430.f}, amsl(500.f));
+	EXPECT_FLOAT_EQ(resolver.setpointAmsl(amsl(500.f)), 500.f);
+	EXPECT_FLOAT_EQ(resolver.setpointAboveVehicle(amsl(500.f)), 50.f);
+	EXPECT_FALSE(resolver.followsTerrain(amsl(500.f)));
+	EXPECT_FLOAT_EQ(resolver.setpointInReference(amsl(500.f)), 500.f);
+	EXPECT_FALSE(PX4_ISFINITE(resolver.followedTerrainAltitude(amsl(500.f))));
+	EXPECT_EQ(resolver.takeReport(), Report::kNone);
 }
 
-TEST(HoldingAltitudeReferenceTest, FollowsTerrain)
+TEST(HoldingAltitudeResolverTest, FollowsTerrain)
 {
-	HoldingAltitudeReference alt_ref;
+	HoldingAltitudeResolver resolver;
 	const position_setpoint_s current = terrain(30.f);
-	alt_ref.update({450.f, 430.f}, current);
+	resolver.update({450.f, 430.f}, current);
 
-	EXPECT_TRUE(alt_ref.followsTerrain(current));
-	EXPECT_FLOAT_EQ(alt_ref.setpointAmsl(current), 460.f);
-	EXPECT_FLOAT_EQ(alt_ref.setpointAmsl(terrain(40.f)), 470.f); // e.g. the next setpoint
-	EXPECT_FLOAT_EQ(alt_ref.setpointAboveVehicle(current), 10.f);
-	EXPECT_FLOAT_EQ(alt_ref.setpointInReference(current), 30.f);
-	EXPECT_FLOAT_EQ(alt_ref.followedTerrainAltitude(current), 430.f);
+	EXPECT_TRUE(resolver.followsTerrain(current));
+	EXPECT_FLOAT_EQ(resolver.setpointAmsl(current), 460.f);
+	EXPECT_FLOAT_EQ(resolver.setpointAmsl(terrain(40.f)), 470.f); // e.g. the next setpoint
+	EXPECT_FLOAT_EQ(resolver.setpointAboveVehicle(current), 10.f);
+	EXPECT_FLOAT_EQ(resolver.setpointInReference(current), 30.f);
+	EXPECT_FLOAT_EQ(resolver.followedTerrainAltitude(current), 430.f);
 
 	// the same setpoint follows the terrain on the next updates
-	alt_ref.update({450.f, 410.f}, current);
-	EXPECT_FLOAT_EQ(alt_ref.setpointAmsl(current), 440.f);
-	EXPECT_FLOAT_EQ(alt_ref.setpointAmsl(amsl(500.f)), 500.f);
-	EXPECT_EQ(alt_ref.takeReport(), Report::kNone);
+	resolver.update({450.f, 410.f}, current);
+	EXPECT_FLOAT_EQ(resolver.setpointAmsl(current), 440.f);
+	EXPECT_FLOAT_EQ(resolver.setpointAmsl(amsl(500.f)), 500.f);
+	EXPECT_EQ(resolver.takeReport(), Report::kNone);
 }
 
-TEST(HoldingAltitudeReferenceTest, InvalidSetpointDoesNotHold)
+TEST(HoldingAltitudeResolverTest, InvalidSetpointDoesNotHold)
 {
-	HoldingAltitudeReference alt_ref;
+	HoldingAltitudeResolver resolver;
 
 	// an invalid terrain-relative current setpoint is not flown: nothing is held
 	position_setpoint_s invalid = terrain(30.f);
 	invalid.valid = false;
-	alt_ref.update({450.f, NAN}, invalid);
-	EXPECT_FALSE(PX4_ISFINITE(alt_ref.holdAltitude()));
-	EXPECT_EQ(alt_ref.takeReport(), Report::kNone);
+	resolver.update({450.f, NAN}, invalid);
+	EXPECT_FALSE(PX4_ISFINITE(resolver.holdAltitude()));
+	EXPECT_EQ(resolver.takeReport(), Report::kNone);
 
 	// an unset reference has no altitude to fly
 	position_setpoint_s unset{};
 	unset.valid = true;
 	unset.alt = 480.f;
-	EXPECT_FALSE(alt_ref.followsTerrain(unset));
-	EXPECT_FALSE(PX4_ISFINITE(alt_ref.setpointAmsl(unset)));
+	EXPECT_FALSE(resolver.followsTerrain(unset));
+	EXPECT_FALSE(PX4_ISFINITE(resolver.setpointAmsl(unset)));
 }
 
-TEST(HoldingAltitudeReferenceTest, HoldVehicleAltitudeWithoutTerrain)
+TEST(HoldingAltitudeResolverTest, HoldVehicleAltitudeWithoutTerrain)
 {
-	HoldingAltitudeReference alt_ref;
-	alt_ref.update({450.f, NAN}, terrain(30.f)); // never a terrain estimate
+	HoldingAltitudeResolver resolver;
+	resolver.update({450.f, NAN}, terrain(30.f)); // never a terrain estimate
 
 	// the terrain-relative setpoints hold the vehicle altitude, not the previous setpoint
-	EXPECT_FALSE(alt_ref.followsTerrain(terrain(30.f)));
-	EXPECT_FLOAT_EQ(alt_ref.setpointAmsl(terrain(30.f)), 450.f);
-	EXPECT_FLOAT_EQ(alt_ref.setpointInReference(terrain(30.f)), 450.f); // AMSL while holding
-	EXPECT_FALSE(PX4_ISFINITE(alt_ref.followedTerrainAltitude(terrain(30.f))));
-	EXPECT_FLOAT_EQ(alt_ref.setpointAmsl(terrain(40.f)), 450.f);
-	EXPECT_FLOAT_EQ(alt_ref.setpointAmsl(amsl(500.f)), 500.f);
-	EXPECT_FLOAT_EQ(alt_ref.holdAltitude(), 450.f);
-	EXPECT_EQ(alt_ref.takeReport(), Report::kHoldingAltitude);
-	EXPECT_EQ(alt_ref.takeReport(), Report::kNone);
+	EXPECT_FALSE(resolver.followsTerrain(terrain(30.f)));
+	EXPECT_FLOAT_EQ(resolver.setpointAmsl(terrain(30.f)), 450.f);
+	EXPECT_FLOAT_EQ(resolver.setpointInReference(terrain(30.f)), 450.f); // AMSL while holding
+	EXPECT_FALSE(PX4_ISFINITE(resolver.followedTerrainAltitude(terrain(30.f))));
+	EXPECT_FLOAT_EQ(resolver.setpointAmsl(terrain(40.f)), 450.f);
+	EXPECT_FLOAT_EQ(resolver.setpointAmsl(amsl(500.f)), 500.f);
+	EXPECT_FLOAT_EQ(resolver.holdAltitude(), 450.f);
+	EXPECT_EQ(resolver.takeReport(), Report::kHoldingAltitude);
+	EXPECT_EQ(resolver.takeReport(), Report::kNone);
 
 	// the held altitude does not follow the vehicle
-	alt_ref.update({460.f, NAN}, terrain(30.f));
-	EXPECT_FLOAT_EQ(alt_ref.setpointAmsl(terrain(30.f)), 450.f);
-	EXPECT_FLOAT_EQ(alt_ref.setpointAboveVehicle(terrain(30.f)), -10.f);
+	resolver.update({460.f, NAN}, terrain(30.f));
+	EXPECT_FLOAT_EQ(resolver.setpointAmsl(terrain(30.f)), 450.f);
+	EXPECT_FLOAT_EQ(resolver.setpointAboveVehicle(terrain(30.f)), -10.f);
 
 	// nor change on the next terrain-relative item, reported only once
-	alt_ref.update({460.f, NAN}, terrain(20.f));
-	EXPECT_FLOAT_EQ(alt_ref.setpointAmsl(terrain(20.f)), 450.f);
-	EXPECT_EQ(alt_ref.takeReport(), Report::kNone);
+	resolver.update({460.f, NAN}, terrain(20.f));
+	EXPECT_FLOAT_EQ(resolver.setpointAmsl(terrain(20.f)), 450.f);
+	EXPECT_EQ(resolver.takeReport(), Report::kNone);
 }
 
-TEST(HoldingAltitudeReferenceTest, HoldEndsWhenTerrainValid)
+TEST(HoldingAltitudeResolverTest, HoldEndsWhenTerrainValid)
 {
-	HoldingAltitudeReference alt_ref;
-	alt_ref.update({450.f, NAN}, terrain(30.f));
-	EXPECT_EQ(alt_ref.takeReport(), Report::kHoldingAltitude);
+	HoldingAltitudeResolver resolver;
+	resolver.update({450.f, NAN}, terrain(30.f));
+	EXPECT_EQ(resolver.takeReport(), Report::kHoldingAltitude);
 
-	alt_ref.update({450.f, 410.f}, terrain(30.f));
-	EXPECT_FLOAT_EQ(alt_ref.setpointAmsl(terrain(30.f)), 440.f);
-	EXPECT_FALSE(PX4_ISFINITE(alt_ref.holdAltitude()));
-	EXPECT_EQ(alt_ref.takeReport(), Report::kTerrainRegained);
+	resolver.update({450.f, 410.f}, terrain(30.f));
+	EXPECT_FLOAT_EQ(resolver.setpointAmsl(terrain(30.f)), 440.f);
+	EXPECT_FALSE(PX4_ISFINITE(resolver.holdAltitude()));
+	EXPECT_EQ(resolver.takeReport(), Report::kTerrainRegained);
 
-	alt_ref.update({450.f, 410.f}, terrain(30.f));
-	EXPECT_EQ(alt_ref.takeReport(), Report::kNone);
+	resolver.update({450.f, 410.f}, terrain(30.f));
+	EXPECT_EQ(resolver.takeReport(), Report::kNone);
 }
 
-TEST(HoldingAltitudeReferenceTest, LostWhileFollowingTerrainHoldsAltitude)
+TEST(HoldingAltitudeResolverTest, LostWhileFollowingTerrainHoldsAltitude)
 {
-	HoldingAltitudeReference alt_ref;
-	alt_ref.update({450.f, 430.f}, terrain(30.f));
-	EXPECT_EQ(alt_ref.takeReport(), Report::kNone);
+	HoldingAltitudeResolver resolver;
+	resolver.update({450.f, 430.f}, terrain(30.f));
+	EXPECT_EQ(resolver.takeReport(), Report::kNone);
 
 	// lost with the vehicle at 470 m: all terrain-relative setpoints hold it, a lower one does not descend
-	alt_ref.update({470.f, NAN}, terrain(30.f));
-	EXPECT_FLOAT_EQ(alt_ref.setpointAmsl(terrain(30.f)), 470.f);
-	EXPECT_FLOAT_EQ(alt_ref.setpointAmsl(terrain(40.f)), 470.f);
-	EXPECT_FLOAT_EQ(alt_ref.holdAltitude(), 470.f);
-	EXPECT_EQ(alt_ref.takeReport(), Report::kHoldingAltitude);
+	resolver.update({470.f, NAN}, terrain(30.f));
+	EXPECT_FLOAT_EQ(resolver.setpointAmsl(terrain(30.f)), 470.f);
+	EXPECT_FLOAT_EQ(resolver.setpointAmsl(terrain(40.f)), 470.f);
+	EXPECT_FLOAT_EQ(resolver.holdAltitude(), 470.f);
+	EXPECT_EQ(resolver.takeReport(), Report::kHoldingAltitude);
 
-	alt_ref.update({470.f, NAN}, terrain(10.f));
-	EXPECT_FLOAT_EQ(alt_ref.setpointAmsl(terrain(10.f)), 470.f);
-	EXPECT_EQ(alt_ref.takeReport(), Report::kNone);
+	resolver.update({470.f, NAN}, terrain(10.f));
+	EXPECT_FLOAT_EQ(resolver.setpointAmsl(terrain(10.f)), 470.f);
+	EXPECT_EQ(resolver.takeReport(), Report::kNone);
 
 	// valid again: reported once
-	alt_ref.update({470.f, 430.f}, terrain(30.f));
-	EXPECT_EQ(alt_ref.takeReport(), Report::kTerrainRegained);
-	alt_ref.update({470.f, 430.f}, terrain(30.f));
-	EXPECT_EQ(alt_ref.takeReport(), Report::kNone);
+	resolver.update({470.f, 430.f}, terrain(30.f));
+	EXPECT_EQ(resolver.takeReport(), Report::kTerrainRegained);
+	resolver.update({470.f, 430.f}, terrain(30.f));
+	EXPECT_EQ(resolver.takeReport(), Report::kNone);
 
 	// the next loss holds the vehicle altitude at that moment
-	alt_ref.update({460.f, NAN}, terrain(30.f));
-	EXPECT_FLOAT_EQ(alt_ref.setpointAmsl(terrain(30.f)), 460.f);
-	EXPECT_EQ(alt_ref.takeReport(), Report::kHoldingAltitude);
+	resolver.update({460.f, NAN}, terrain(30.f));
+	EXPECT_FLOAT_EQ(resolver.setpointAmsl(terrain(30.f)), 460.f);
+	EXPECT_EQ(resolver.takeReport(), Report::kHoldingAltitude);
 }
 
-TEST(HoldingAltitudeReferenceTest, LostWhileFlyingAmslHoldsOnTerrainLeg)
+TEST(HoldingAltitudeResolverTest, LostWhileFlyingAmslHoldsOnTerrainLeg)
 {
-	HoldingAltitudeReference alt_ref;
-	alt_ref.update({450.f, 430.f}, amsl(500.f));
+	HoldingAltitudeResolver resolver;
+	resolver.update({450.f, 430.f}, amsl(500.f));
 
 	// lost while flying AMSL: nothing to report until a terrain leg needs it
-	alt_ref.update({500.f, NAN}, amsl(500.f));
-	EXPECT_FLOAT_EQ(alt_ref.setpointAmsl(amsl(500.f)), 500.f);
-	EXPECT_EQ(alt_ref.takeReport(), Report::kNone);
+	resolver.update({500.f, NAN}, amsl(500.f));
+	EXPECT_FLOAT_EQ(resolver.setpointAmsl(amsl(500.f)), 500.f);
+	EXPECT_EQ(resolver.takeReport(), Report::kNone);
 
-	alt_ref.update({500.f, NAN}, terrain(30.f));
-	EXPECT_FLOAT_EQ(alt_ref.setpointAmsl(terrain(30.f)), 500.f);
-	EXPECT_EQ(alt_ref.takeReport(), Report::kHoldingAltitude);
+	resolver.update({500.f, NAN}, terrain(30.f));
+	EXPECT_FLOAT_EQ(resolver.setpointAmsl(terrain(30.f)), 500.f);
+	EXPECT_EQ(resolver.takeReport(), Report::kHoldingAltitude);
 }
 
-TEST(HoldingAltitudeReferenceTest, HoldRestartsAfterAmslSetpoint)
+TEST(HoldingAltitudeResolverTest, HoldRestartsAfterAmslSetpoint)
 {
-	HoldingAltitudeReference alt_ref;
-	alt_ref.update({450.f, NAN}, terrain(30.f));
-	EXPECT_EQ(alt_ref.takeReport(), Report::kHoldingAltitude);
+	HoldingAltitudeResolver resolver;
+	resolver.update({450.f, NAN}, terrain(30.f));
+	EXPECT_EQ(resolver.takeReport(), Report::kHoldingAltitude);
 
-	alt_ref.update({450.f, NAN}, amsl(520.f));
-	EXPECT_FALSE(PX4_ISFINITE(alt_ref.holdAltitude()));
+	resolver.update({450.f, NAN}, amsl(520.f));
+	EXPECT_FALSE(PX4_ISFINITE(resolver.holdAltitude()));
 
 	// the next terrain leg holds the vehicle altitude it starts at
-	alt_ref.update({520.f, NAN}, terrain(30.f));
-	EXPECT_FLOAT_EQ(alt_ref.setpointAmsl(terrain(30.f)), 520.f);
-	EXPECT_EQ(alt_ref.takeReport(), Report::kHoldingAltitude);
+	resolver.update({520.f, NAN}, terrain(30.f));
+	EXPECT_FLOAT_EQ(resolver.setpointAmsl(terrain(30.f)), 520.f);
+	EXPECT_EQ(resolver.takeReport(), Report::kHoldingAltitude);
 }
 
-TEST(HoldingAltitudeReferenceTest, TerrainRelativeNotCurrentFollowsVehicle)
+TEST(HoldingAltitudeResolverTest, TerrainRelativeNotCurrentFollowsVehicle)
 {
-	HoldingAltitudeReference alt_ref;
+	HoldingAltitudeResolver resolver;
 
 	// without terrain, a terrain-relative setpoint other than the current one has nothing held: the vehicle altitude
-	alt_ref.update({450.f, NAN}, amsl(500.f));
-	EXPECT_FLOAT_EQ(alt_ref.setpointAmsl(terrain(40.f)), 450.f);
-	EXPECT_EQ(alt_ref.takeReport(), Report::kNone);
+	resolver.update({450.f, NAN}, amsl(500.f));
+	EXPECT_FLOAT_EQ(resolver.setpointAmsl(terrain(40.f)), 450.f);
+	EXPECT_EQ(resolver.takeReport(), Report::kNone);
 }
 
-TEST(HoldingAltitudeReferenceTest, NoVehicleAltitude)
+TEST(HoldingAltitudeResolverTest, NoVehicleAltitude)
 {
-	HoldingAltitudeReference alt_ref;
-	alt_ref.update({NAN, NAN}, terrain(30.f));
+	HoldingAltitudeResolver resolver;
+	resolver.update({NAN, NAN}, terrain(30.f));
 
 	// nothing to hold and no terrain: the terrain-relative setpoints have no valid altitude
-	EXPECT_FALSE(PX4_ISFINITE(alt_ref.setpointAmsl(terrain(30.f))));
-	EXPECT_FLOAT_EQ(alt_ref.setpointAmsl(amsl(500.f)), 500.f);
-	EXPECT_EQ(alt_ref.takeReport(), Report::kNone);
+	EXPECT_FALSE(PX4_ISFINITE(resolver.setpointAmsl(terrain(30.f))));
+	EXPECT_FLOAT_EQ(resolver.setpointAmsl(amsl(500.f)), 500.f);
+	EXPECT_EQ(resolver.takeReport(), Report::kNone);
 }

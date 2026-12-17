@@ -415,7 +415,7 @@ private:
 	hrt_abstime _time_in_fixed_bank_loiter{0}; // [us]
 	FirstOrderHoldAltitudeState _foh_altitude_state{};
 
-	HoldingAltitudeReference _alt_ref; ///< altitude of terrain-relative setpoints (ALT_REF_TERRAIN)
+	HoldingAltitudeResolver _altitude_resolver; ///< altitude of terrain-relative setpoints (ALT_REF_TERRAIN)
 	float _terrain_alt{NAN}; ///< [m AMSL] terrain altitude below the vehicle, NAN if its estimate is not valid
 	bool _foh_altitude_active{false}; ///< whether the altitude FOH ran on the current cycle (else its state is reset)
 

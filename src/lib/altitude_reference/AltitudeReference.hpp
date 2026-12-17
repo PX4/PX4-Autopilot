@@ -40,7 +40,7 @@
  * - Setpoint helpers: set and check the altitude of a setpoint together with its reference.
  * - AltitudeReference: what is known, the setpoint altitude AMSL, above the vehicle or above the terrain from the
  *   current vehicle and terrain altitude. NAN where it is not known, e.g. without a terrain estimate.
- * - HoldingAltitudeReference: what to fly, the same queries but holding the vehicle altitude when a
+ * - HoldingAltitudeResolver: what to fly, the same queries but holding the vehicle altitude when a
  *   terrain-relative setpoint has no terrain estimate, until it is valid again.
  *
  * A terrain-relative altitude is relative to the terrain below the vehicle, not below the setpoint.
@@ -168,7 +168,7 @@ struct AltitudeReference {
  *
  * Call update() every cycle before asking for any altitude.
  */
-class HoldingAltitudeReference
+class HoldingAltitudeResolver
 {
 public:
 	/**
