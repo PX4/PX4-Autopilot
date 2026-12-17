@@ -403,7 +403,7 @@ void SimulatorMavlink::handle_message_hil_gps(const mavlink_message_t *msg)
 	gnss.latitude = hil_gps.lat / 1e7;
 	gnss.longitude = hil_gps.lon / 1e7;
 	gnss.altitude_msl = hil_gps.alt / 1e3;
-	gnss.altitude_ellipsoid = hil_gps.alt / 1e3;
+	gnss.altitude_ellipsoid = static_cast<double>(NAN);
 
 	gnss.speed_accuracy = 0.25f;
 	gnss.course_accuracy = 0.5f;

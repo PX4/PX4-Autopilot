@@ -2578,17 +2578,19 @@ void EKF2::UpdateGnssSample(ekf2_timestamps_s &ekf2_timestamps)
 
 		_ekf.setGpsData(gnss_sample);
 
-		const float geoid_height = altitude_ellipsoid - altitude_amsl;
+		if (PX4_ISFINITE(altitude_ellipsoid) && PX4_ISFINITE(altitude_amsl)) {
+			const float geoid_height = altitude_ellipsoid - altitude_amsl;
 
-		if (_last_geoid_height_update_us == 0) {
-			_geoid_height_lpf.reset(geoid_height);
-			_last_geoid_height_update_us = gnss_sample.time_us;
+			if (_last_geoid_height_update_us == 0) {
+				_geoid_height_lpf.reset(geoid_height);
+				_last_geoid_height_update_us = gnss_sample.time_us;
 
-		} else if (gnss_sample.time_us > _last_geoid_height_update_us) {
-			_geoid_height_lpf.setParameters(gnss_sample.time_us - _last_geoid_height_update_us,
-							kGeoidHeightLpfTimeConstant);
-			_geoid_height_lpf.update(geoid_height);
-			_last_geoid_height_update_us = gnss_sample.time_us;
+			} else if (gnss_sample.time_us > _last_geoid_height_update_us) {
+				_geoid_height_lpf.setParameters(gnss_sample.time_us - _last_geoid_height_update_us,
+								kGeoidHeightLpfTimeConstant);
+				_geoid_height_lpf.update(geoid_height);
+				_last_geoid_height_update_us = gnss_sample.time_us;
+			}
 		}
 
 	}
