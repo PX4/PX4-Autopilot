@@ -11,6 +11,6 @@ parameters:
     IO_TERM_FMU_LOSS:
       description:
         short: Terminate the flight on FMU loss
-        long: The IO coprocessor sets its outputs to their failsafe values if the FMU stops sending outputs while armed, e.g. to deploy a parachute. Like any flight termination, this is permanent until reboot.
+        long: The IO coprocessor sets its outputs to their failsafe values if the FMU stops sending outputs while armed, e.g. to deploy a parachute.
       type: boolean
       default: 0

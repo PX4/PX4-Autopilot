@@ -553,9 +553,9 @@ Flight termination by the failure detector is deactivated by default: no trigger
 During **takeoff** any of these triggers invokes the [disarm action](#act_disarm), for example if the vehicle flips (disarm kills the motors but, unlike flight termination, will not launch a parachute or perform other failure actions).
 Note that this is _always enabled on takeoff_, irrespective of the `FD_TERM_MASK` parameter.
 
-| Parameter                                                                                       | Description                                                                                                                                                           |
-| ----------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| <a id="FD_TERM_MASK"></a>[FD_TERM_MASK](../advanced_config/parameter_reference.md#FD_TERM_MASK) | <Badge type="tip" text="main (PX4 v2.0)" /> Triggers that terminate the flight: `0`: Tilt, `1`: Rate tracking, `2`: Altitude loss, `3`: External ATS (default: none). |
+| Parameter                                                                                       | Description                                                                                                                                                        |
+| ----------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| <a id="FD_TERM_MASK"></a>[FD_TERM_MASK](../advanced_config/parameter_reference.md#FD_TERM_MASK) | <Badge type="tip" text="main (PX4 v2.0)" /> Bitmask: add `1` for Tilt, `2` for Rate tracking, `4` for Altitude loss and `8` for External ATS (`0`: none, default). |
 
 Each trigger only runs in flight modes that control what it compares against, as described in the sections below.
 
