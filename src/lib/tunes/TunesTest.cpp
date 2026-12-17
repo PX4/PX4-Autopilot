@@ -146,3 +146,23 @@ TEST(TunesTest, StopLetsNewStringReplaceTune)
 	EXPECT_GT(frequency, c_frequency);
 	EXPECT_EQ(tunes.get_next_note(frequency, duration, silence, volume), Tunes::Status::Stop);
 }
+
+TEST(TunesTest, StopClearsRepeat)
+{
+	Tunes tunes;
+	tunes.set_string("MBC", tune_control_s::VOLUME_LEVEL_DEFAULT);
+
+	unsigned frequency = 0;
+	unsigned duration = 0;
+	unsigned silence = 0;
+	uint8_t volume = 0;
+
+	EXPECT_EQ(tunes.get_next_note(frequency, duration, silence, volume), Tunes::Status::Continue);
+
+	// The replacement does not repeat, so it must not inherit MB from the stopped tune
+	tunes.stop();
+	tunes.set_string("D", tune_control_s::VOLUME_LEVEL_DEFAULT);
+
+	EXPECT_EQ(tunes.get_next_note(frequency, duration, silence, volume), Tunes::Status::Continue);
+	EXPECT_EQ(tunes.get_next_note(frequency, duration, silence, volume), Tunes::Status::Stop);
+}
