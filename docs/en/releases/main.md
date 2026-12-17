@@ -142,6 +142,13 @@ Please continue reading for [upgrade instructions](#upgrade-guide).
 - **The airspeed [first principle check](../advanced_config/airspeed_validation.md#first-principle-check) has new limits that should be tuned per airframe.**
   It now checks the TECS integrators against [ASPD_FP_THR](../advanced_config/parameter_reference.md#ASPD_FP_THR) and [ASPD_FP_PTCH](../advanced_config/parameter_reference.md#ASPD_FP_PTCH).
   `ASPD_FP_T_WINDOW` has been removed. ([PX4-Autopilot#30314](https://github.com/PX4/PX4-Autopilot/pull/30314))
+- **Battery checks have their own circuit breaker.**
+  [CBRK_SUPPLY_CHK](../advanced_config/parameter_reference.md#CBRK_SUPPLY_CHK) now disables only the flight controller power supply checks, and the new [CBRK_BAT_CHK](../advanced_config/parameter_reference.md#CBRK_BAT_CHK) disables the battery warnings, arming checks and failsafes.
+  `CBRK_SUPPLY_CHK` isn't copied to `CBRK_BAT_CHK`, so that the two can be set separately and vehicles that set it only to be able to arm get their battery failsafes back.
+  If you set `CBRK_SUPPLY_CHK` to arm with a missing or faulty battery, set `CBRK_BAT_CHK` to `284953` instead.
+  Flight controllers that can't sense their power supply now skip those checks, so they no longer set `CBRK_SUPPLY_CHK` by default.
+  These flight controllers, and vehicles that set `CBRK_SUPPLY_CHK` themselves, now give battery warnings, trigger battery failsafes and refuse to arm while the battery cell count is unknown.
+  Set [BAT1_N_CELLS](../advanced_config/parameter_reference.md#BAT1_N_CELLS) and check the [battery failsafe](../config/safety.md#battery-failsafes) settings before flying. ([PX4-Autopilot#30282](https://github.com/PX4/PX4-Autopilot/pull/30282))
 
 ## Other changes
 

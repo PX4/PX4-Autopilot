@@ -30,6 +30,9 @@ param set-default FD_TILT_ERROR -1
 # Disable magnetometer fusion in EKF2
 param set-default EKF2_MAG_TYPE 5
 
+# 6S battery
+param set-default BAT1_N_CELLS 6
+
 # 8 unidirectional thrusters
 param set-default CA_ROTOR_COUNT 8
 param set-default CA_R_REV 0

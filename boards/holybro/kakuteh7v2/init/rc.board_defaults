@@ -16,9 +16,6 @@ fi
 param set-default BAT1_V_DIV 11.2
 param set-default BAT1_A_PER_V 59.5
 
-# system_power unavailable
-param set-default CBRK_SUPPLY_CHK 894281
-
 # use EKF2 without mag
 param set-default SYS_HAS_MAG 0
 # and enable gravity fusion
