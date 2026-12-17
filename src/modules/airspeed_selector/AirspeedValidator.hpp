@@ -111,6 +111,13 @@ public:
 
 	void set_airspeed_stall(float airspeed_stall) { _airspeed_stall = airspeed_stall; }
 
+	// The time for a full circle at a given bank angle increases linearly with airspeed, so the scale check window
+	// is increased by the same ratio for vehicles with a trim airspeed above the default of 15 m/s.
+	void set_airspeed_trim(float airspeed_trim)
+	{
+		_scale_check_window = static_cast<hrt_abstime>(100_s * math::max(airspeed_trim / 15.f, 1.f));
+	}
+
 	void set_tas_scale_apply(int tas_scale_apply) { _tas_scale_apply = tas_scale_apply; }
 	void set_CAS_scale_validated(float scale) { _CAS_scale_validated = scale; }
 	void set_scale_init(float scale) { _wind_estimator.set_scale_init(scale); }
@@ -189,6 +196,7 @@ private:
 	uint64_t	_time_checks_failed{0};	///< time the checks have last not passed (uSec)
 
 	hrt_abstime _begin_current_scale_check{0};
+	hrt_abstime _scale_check_window{100_s}; ///< all segments have to be completed within this window
 
 	int _tas_scale_apply{0};
 	float _tas_scale_init{1.f};

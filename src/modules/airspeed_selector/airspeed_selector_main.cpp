@@ -596,6 +596,7 @@ void AirspeedModule::update_params()
 		_airspeed_validator[i].set_checks_fail_delay(_param_aspd_fs_t_stop.get());
 		_airspeed_validator[i].set_checks_clear_delay(_param_aspd_fs_t_start.get());
 		_airspeed_validator[i].set_airspeed_stall(_param_fw_airspd_stall.get());
+		_airspeed_validator[i].set_airspeed_trim(_param_fw_airspd_trim.get());
 
 		_airspeed_validator[i].set_enable_data_stuck_check(_param_aspd_do_checks.get() &
 				CheckTypeBits::CHECK_TYPE_DATA_STUCK_BIT);
