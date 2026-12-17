@@ -593,6 +593,12 @@ void FailsafeBase::getSelectedAction(const State &state, const failsafe_flags_s 
 			break;
 		}
 
+		// Return cannot run, for example without Home or without a rally point: Hold rather than land wherever the vehicle is
+		if (modeCanRun(status_flags, vehicle_status_s::NAVIGATION_STATE_AUTO_LOITER)) {
+			selected_action = Action::Hold;
+			break;
+		}
+
 		returned_state.cause = Cause::Generic;
 
 	// fallthrough

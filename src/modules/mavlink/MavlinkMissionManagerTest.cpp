@@ -94,10 +94,15 @@ protected:
 		storeMission(*_instance_a, OLD_MISSION_ID, 0);
 		_instance_a->check_active_mission();
 		_instance_b->check_active_mission();
+
+		// Tests may leave the global transfer guard claimed.
+		MavlinkMissionManager::_transfer_owner.store(nullptr);
 	}
 
 	void TearDown() override
 	{
+		_instance_a->release_transfer();
+		_instance_b->release_transfer();
 		delete _instance_a;
 		delete _instance_b;
 	}
@@ -106,6 +111,47 @@ protected:
 	static void storeMission(MavlinkMissionManager &instance, uint32_t mission_id, uint16_t count)
 	{
 		instance.update_active_mission(DM_KEY_WAYPOINTS_OFFBOARD_0, count, 0, mission_id, false);
+	}
+
+	static bool tryClaim(MavlinkMissionManager &instance)
+	{
+		return instance.try_claim_transfer();
+	}
+
+	static void release(MavlinkMissionManager &instance)
+	{
+		instance.release_transfer();
+	}
+
+	static MavlinkMissionManager *transferOwner()
+	{
+		return MavlinkMissionManager::_transfer_owner.load();
+	}
+
+	static bool checkTimeout(MavlinkMissionManager &instance)
+	{
+		// send() calls this while holding _shared_state_mutex, so the helper must
+		// not try to take it again.
+		pthread_mutex_lock(&MavlinkMissionManager::_shared_state_mutex);
+		const bool timed_out = instance.check_transfer_timeout();
+		pthread_mutex_unlock(&MavlinkMissionManager::_shared_state_mutex);
+		return timed_out;
+	}
+
+	static bool transferTimedOut(MAVLINK_WPM_STATES state, uint64_t time_last_recv, uint64_t timeout_us)
+	{
+		return MavlinkMissionManager::transfer_timed_out(state, time_last_recv, timeout_us);
+	}
+
+	static void markTimedOutInState(MavlinkMissionManager &instance, MAVLINK_WPM_STATES state)
+	{
+		instance._state = state;
+		instance._time_last_recv = hrt_absolute_time() - (MAVLINK_MISSION_PROTOCOL_TIMEOUT_DEFAULT + 1);
+	}
+
+	static void markTimedOut(MavlinkMissionManager &instance)
+	{
+		markTimedOutInState(instance, MAVLINK_WPM_STATE_GETLIST);
 	}
 
 	static uint32_t sharedMissionId()
@@ -392,4 +438,95 @@ TEST_F(MavlinkMissionFenceUploadTest, VertexCountOutOfRangeIsRejected)
 	for (const float vertex_count : {2.4f, static_cast<float>(DM_KEY_FENCE_POINTS_MAX) + 0.5f, NAN}) {
 		EXPECT_EQ(parseFenceVertex(vertex_count, item), MAV_MISSION_INVALID_PARAM1) << vertex_count;
 	}
+}
+
+TEST_F(MavlinkMissionManagerTest, TransferGuardHasSingleOwner)
+{
+	// GIVEN: instance A owns the transfer guard
+	ASSERT_TRUE(tryClaim(*_instance_a));
+
+	// THEN: instance B cannot claim it
+	EXPECT_FALSE(tryClaim(*_instance_b));
+
+	// AND: a release from the non-owner must not clear A's claim
+	release(*_instance_b);
+	EXPECT_EQ(transferOwner(), _instance_a);
+	EXPECT_FALSE(tryClaim(*_instance_b));
+}
+
+TEST_F(MavlinkMissionManagerTest, TimeoutOnOtherInstanceDoesNotClearOwner)
+{
+	// GIVEN: instance A owns the transfer guard
+	ASSERT_TRUE(tryClaim(*_instance_a));
+
+	// AND: instance B has a timed-out transfer of its own
+	markTimedOut(*_instance_b);
+
+	// WHEN: B runs its timeout check
+	EXPECT_TRUE(checkTimeout(*_instance_b));
+
+	// THEN: B's timeout only clears B, never A's claim
+	EXPECT_EQ(transferOwner(), _instance_a);
+	EXPECT_FALSE(tryClaim(*_instance_b));
+}
+
+TEST_F(MavlinkMissionManagerTest, DownloadTimeoutOnOtherInstanceDoesNotClearOwner)
+{
+	// GIVEN: instance A owns the transfer guard (an upload in progress)
+	ASSERT_TRUE(tryClaim(*_instance_a));
+
+	// AND: instance B is in a download (SENDLIST), which is the reported trigger
+	markTimedOutInState(*_instance_b, MAVLINK_WPM_STATE_SENDLIST);
+
+	// WHEN: B's download times out
+	EXPECT_TRUE(checkTimeout(*_instance_b));
+
+	// THEN: B's timeout must not clear A's guard
+	EXPECT_EQ(transferOwner(), _instance_a);
+	EXPECT_FALSE(tryClaim(*_instance_b));
+}
+
+TEST_F(MavlinkMissionManagerTest, OwnerTimeoutReleasesGuard)
+{
+	// GIVEN: instance A owns the transfer guard
+	ASSERT_TRUE(tryClaim(*_instance_a));
+
+	// WHEN: A itself times out
+	markTimedOut(*_instance_a);
+	EXPECT_TRUE(checkTimeout(*_instance_a));
+
+	// THEN: the guard is released and another instance can claim it
+	EXPECT_EQ(transferOwner(), nullptr);
+	EXPECT_TRUE(tryClaim(*_instance_b));
+}
+
+TEST_F(MavlinkMissionManagerTest, IridiumTimeoutToleratesSatcomRoundTrip)
+{
+	// Iridium SBD round trips are documented at 10-15 s, longer than the
+	// default protocol timeout. A 20 s gap must not abort an Iridium upload.
+	const uint64_t now = hrt_absolute_time();
+
+	EXPECT_TRUE(transferTimedOut(MAVLINK_WPM_STATE_GETLIST, now - 20000000,
+				     mission_protocol_timeout_us(false)));
+	EXPECT_FALSE(transferTimedOut(MAVLINK_WPM_STATE_GETLIST, now - 20000000,
+				      mission_protocol_timeout_us(true)));
+
+	// Guard the Iridium bound itself: just inside must survive, just outside must abort.
+	EXPECT_FALSE(transferTimedOut(MAVLINK_WPM_STATE_GETLIST, now - 179000000,
+				      mission_protocol_timeout_us(true)));
+	EXPECT_TRUE(transferTimedOut(MAVLINK_WPM_STATE_GETLIST, now - 181000000,
+				     mission_protocol_timeout_us(true)));
+}
+
+TEST_F(MavlinkMissionManagerTest, GuardCanBeClaimedAfterOwnerCleanup)
+{
+	// GIVEN: instance A owns the transfer guard
+	ASSERT_TRUE(tryClaim(*_instance_a));
+
+	// WHEN: A's teardown cleanup releases it
+	release(*_instance_a);
+
+	// THEN: instance B can claim it
+	EXPECT_EQ(transferOwner(), nullptr);
+	EXPECT_TRUE(tryClaim(*_instance_b));
 }

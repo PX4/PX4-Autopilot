@@ -109,7 +109,7 @@ Field comments must all be on the same line as the field, and consist of optiona
   - Information about the field units and allowed values:
     - `[<unit>]`
       - The unit of measurement inside square brackets (note, no `@` delineator indicates a unit), such as `[m]` for metres.
-        - Allowed units include: `m`, `m/s`, `m/s^2`, `rad`, `rad/s`, `rpm`, `V`, `A`, `mA`, `mAh`, `W`, `dBm`, `s`, `ms`, `us`, `Ohm`, `MB`, `Kb/s`, `degC`, `Pa`.
+        - Allowed units include: `m`, `m/s`, `m/s^2`, `rad`, `deg`, `rad/s`, `rpm`, `V`, `A`, `mA`, `mAh`, `W`, `dBm`, `s`, `ms`, `us`, `Ohm`, `MB`, `Kb/s`, `degC`, `Pa`.
         - Units are required unless clearly invalid, such as when the field is a boolean, or is an enum value.
         - Unitless values should be specified as `[-]`.
           Note though that units are not required for boolean fields or enum fields.

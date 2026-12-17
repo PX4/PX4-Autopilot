@@ -68,6 +68,7 @@ struct ProjectionScanRequest {
 struct RouteDistanceSummary {
 	SegmentDistanceAlong current_segment_bounds{};
 	float route_length{0.f};
+	int32_t route_start_index{-1}; /**< First position item, after any leading mission commands. */
 	int32_t route_end_index{-1};
 	int32_t flown_jump_item_index{-1}; /**< The anchored DO_JUMP, or -1 for none or an ignored anchor. */
 };
@@ -81,7 +82,7 @@ struct CandidateSearchState {
 
 struct ProjectionReference {
 	Position position{};
-	int32_t source_index{-1};
+	int32_t source_index{-1}; /**< The rally point index, -1 for the vehicle. Home uses 0. */
 	ProjectionCandidateBuffer candidate_buffer{};
 	CandidateSearchState search_state{}; /**< Scratch used by findProjectionCandidates, no meaning after the scan. */
 };
@@ -89,6 +90,7 @@ struct ProjectionReference {
 /** @brief Fixed-size batch of reference points evaluated during a single scan pass. */
 struct ProjectionReferenceBatch {
 	uint8_t count{0};
+	float safe_point_arrival_height_m{0.f}; /**< Height checked above rally points or Home. Unused for the vehicle. */
 	ProjectionReference items[kMaxSafePointBatch] {};
 };
 
@@ -131,6 +133,8 @@ public:
 
 	/** @brief Along-route distance walked so far; the route length once the walk is over. */
 	float routeLength() const { return _dist_along_route_m; }
+
+	int32_t firstPositionIndex() const { return _first_position_index; }
 
 	/** @brief Current nominal position; route end after a successful walk. */
 	int32_t nominalPositionIndex() const { return _segment.start.idx; }

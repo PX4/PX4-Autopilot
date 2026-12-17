@@ -83,6 +83,7 @@ private:
 			msg.exhaust_gas_temperature = internal_combustion_engine_status.exhaust_gas_temperature;
 			msg.throttle_out = internal_combustion_engine_status.throttle_position_percent;
 			msg.pt_compensation = internal_combustion_engine_status.lambda_coefficient;
+			msg.fuel_pressure = internal_combustion_engine_status.fuel_pressure; // both in kPa, 0 for unknown in MAVLink
 
 			mavlink_msg_efi_status_send_struct(_mavlink->get_channel(), &msg);
 

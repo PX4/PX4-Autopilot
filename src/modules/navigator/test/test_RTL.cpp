@@ -83,7 +83,7 @@ constexpr float kAlt = 500.f;
 constexpr double kNanDouble = static_cast<double>(NAN);
 constexpr float kApproachRadius = 50.f;
 
-mission_item_s makeSafePointItem(double lat, double lon, float altitude, NAV_FRAME frame,
+mission_item_s makeSafePointItem(double lat, double lon, float altitude, uint8_t frame,
 				 NAV_CMD nav_cmd = NAV_CMD_RALLY_POINT)
 {
 	mission_item_s item{};
@@ -96,7 +96,7 @@ mission_item_s makeSafePointItem(double lat, double lon, float altitude, NAV_FRA
 }
 
 mission_item_s makeLandApproachItem(double lat, double lon, float altitude, float loiter_radius_m,
-				    NAV_FRAME frame = NAV_FRAME_GLOBAL)
+				    uint8_t frame = navigator_mission_item_s::FRAME_GLOBAL)
 {
 	mission_item_s item{};
 	item.nav_cmd = NAV_CMD_LOITER_TO_ALT;
@@ -104,8 +104,6 @@ mission_item_s makeLandApproachItem(double lat, double lon, float altitude, floa
 	item.lat = lat;
 	item.lon = lon;
 	item.altitude = altitude;
-	item.altitude_is_relative = (frame == NAV_FRAME_GLOBAL_RELATIVE_ALT)
-				    || (frame == NAV_FRAME_GLOBAL_RELATIVE_ALT_INT);
 	item.loiter_radius = loiter_radius_m;
 	return item;
 }
@@ -209,7 +207,6 @@ struct StopAtCurrentPositionCase {
 	const char *test_name;
 	bool is_vtol;
 	uint8_t vehicle_type;
-	bool lands;
 };
 
 } // namespace
@@ -418,15 +415,15 @@ protected:
 				<< "the route cache did not load";
 	}
 
-	void publishHomePosition(const PositionYawSetpoint &position, uint32_t update_count = 0)
+	void publishHomePosition(const PositionYawSetpoint &position, uint32_t update_count = 0, bool valid = true)
 	{
 		home_position_s home{};
 		home.timestamp = hrt_absolute_time();
 		home.lat = position.lat;
 		home.lon = position.lon;
 		home.alt = position.alt;
-		home.valid_hpos = true;
-		home.valid_alt = true;
+		home.valid_hpos = valid;
+		home.valid_alt = valid;
 		home.update_count = update_count;
 
 		if (_home_pub == nullptr) {
@@ -542,6 +539,14 @@ protected:
 		home_sub.copy(_navigator.get_home_position());
 	}
 
+	// A Home that was never set, as before the first position fix
+	void publishInvalidHome()
+	{
+		publishHomePosition(makePositionYawSetpointFromOffset(kBaseLat, kBaseLon, 0.f, 0.f, 0.f), 0, false);
+		uORB::Subscription home_sub{ORB_ID(home_position)};
+		home_sub.copy(_navigator.get_home_position());
+	}
+
 	// the mission check waits for the fence, here an empty one
 	bool loadEmptyFence()
 	{
@@ -581,14 +586,14 @@ protected:
 		const PositionYawSetpoint approach = makePositionYawSetpointFromOffset(kBaseLat, kBaseLon, 500.f, 0.f, kAlt);
 		mission_item_s land_start{};
 		land_start.nav_cmd = NAV_CMD_DO_LAND_START;
-		mission_item_s land = makeSafePointItem(kBaseLat, kBaseLon, 0.f, NAV_FRAME_GLOBAL_RELATIVE_ALT, NAV_CMD_LAND);
-		land.altitude_is_relative = true;
+		mission_item_s land = makeSafePointItem(kBaseLat, kBaseLon, 0.f, navigator_mission_item_s::FRAME_GLOBAL_RELATIVE_ALT, NAV_CMD_LAND);
+		land.frame = navigator_mission_item_s::FRAME_GLOBAL_RELATIVE_ALT;
 		writeMissionToDataman(DM_KEY_WAYPOINTS_OFFBOARD_0, {
-			makeSafePointItem(north.lat, north.lon, kAlt + 100.f, NAV_FRAME_GLOBAL, NAV_CMD_WAYPOINT),
-			makeSafePointItem(north_east.lat, north_east.lon, kAlt + 100.f, NAV_FRAME_GLOBAL, NAV_CMD_WAYPOINT),
-			makeSafePointItem(east.lat, east.lon, kAlt + 100.f, NAV_FRAME_GLOBAL, NAV_CMD_WAYPOINT),
+			makeSafePointItem(north.lat, north.lon, kAlt + 100.f, navigator_mission_item_s::FRAME_GLOBAL, NAV_CMD_WAYPOINT),
+			makeSafePointItem(north_east.lat, north_east.lon, kAlt + 100.f, navigator_mission_item_s::FRAME_GLOBAL, NAV_CMD_WAYPOINT),
+			makeSafePointItem(east.lat, east.lon, kAlt + 100.f, navigator_mission_item_s::FRAME_GLOBAL, NAV_CMD_WAYPOINT),
 			land_start,
-			makeSafePointItem(approach.lat, approach.lon, kAlt + 20.f, NAV_FRAME_GLOBAL, NAV_CMD_WAYPOINT),
+			makeSafePointItem(approach.lat, approach.lon, kAlt + 20.f, navigator_mission_item_s::FRAME_GLOBAL, NAV_CMD_WAYPOINT),
 			land
 		});
 
@@ -696,7 +701,7 @@ TEST_F(RTLTest, DirectMissionLandKeepsVtolInMulticopterMode)
 	mission_item_s approach = makeLandApproachItem(kBaseLat, kBaseLon, kAlt, kApproachRadius);
 	approach.autocontinue = true;
 
-	mission_item_s land = makeSafePointItem(kBaseLat, kBaseLon, kAlt, NAV_FRAME_GLOBAL, NAV_CMD_VTOL_LAND);
+	mission_item_s land = makeSafePointItem(kBaseLat, kBaseLon, kAlt, navigator_mission_item_s::FRAME_GLOBAL, NAV_CMD_VTOL_LAND);
 	land.autocontinue = true;
 
 	publishVehicleStatus(true, vehicle_status_s::VEHICLE_TYPE_ROTARY_WING);
@@ -801,16 +806,16 @@ TEST_P(RTLSelectionTest, ReturnTypeChoosesItsDestination)
 		if (mission_path) {
 			for (float north_m : {100.f, 150.f, 200.f}) {
 				const PositionYawSetpoint waypoint = north(north_m, kAlt + 50.f);
-				items.push_back(makeSafePointItem(waypoint.lat, waypoint.lon, waypoint.alt, NAV_FRAME_GLOBAL, NAV_CMD_WAYPOINT));
+				items.push_back(makeSafePointItem(waypoint.lat, waypoint.lon, waypoint.alt, navigator_mission_item_s::FRAME_GLOBAL, NAV_CMD_WAYPOINT));
 			}
 		}
 
 		if (PX4_ISFINITE(c.land_north_m)) {
 			const PositionYawSetpoint land = north(c.land_north_m, kAlt);
 			mission.land_start_index = static_cast<int32_t>(items.size());
-			items.push_back(makeSafePointItem(0., 0., 0.f, NAV_FRAME_GLOBAL, NAV_CMD_DO_LAND_START));
+			items.push_back(makeSafePointItem(0., 0., 0.f, navigator_mission_item_s::FRAME_GLOBAL, NAV_CMD_DO_LAND_START));
 			mission.land_index = static_cast<int32_t>(items.size());
-			items.push_back(makeSafePointItem(land.lat, land.lon, kAlt, NAV_FRAME_GLOBAL, NAV_CMD_LAND));
+			items.push_back(makeSafePointItem(land.lat, land.lon, kAlt, navigator_mission_item_s::FRAME_GLOBAL, NAV_CMD_LAND));
 		}
 
 		for (mission_item_s &item : items) {
@@ -830,7 +835,7 @@ TEST_P(RTLSelectionTest, ReturnTypeChoosesItsDestination)
 
 	if (PX4_ISFINITE(c.rally_north_m)) {
 		const PositionYawSetpoint rally_point = north(c.rally_north_m, kAlt);
-		rally_points.push_back(makeSafePointItem(rally_point.lat, rally_point.lon, kAlt, NAV_FRAME_GLOBAL));
+		rally_points.push_back(makeSafePointItem(rally_point.lat, rally_point.lon, kAlt, navigator_mission_item_s::FRAME_GLOBAL));
 
 		if (c.vehicle == kVtolInFixedWing && c.rally_approach) {
 			// with RTL_APPR_FORCE, a VTOL in fixed-wing flight only takes a rally point with a landing approach
@@ -891,6 +896,7 @@ INSTANTIATE_TEST_SUITE_P(
 		ReturnSelectionCase{"Type0VtolWithoutHomeApproachUsesMissionLanding", 0, kVtolInFixedWing, -100.f, NAN, true, 300.f, 0, NAN, 1, kMissionLand, kExecutorOnly},
 		ReturnSelectionCase{"Type0VtolWithHomeApproachIgnoresMissionLanding", 0, kVtolInFixedWing, -100.f, -100.f, true, 50.f, 0, NAN, 1, kDirect, kExecutorOnly},
 		ReturnSelectionCase{"Type0VtolPrefersRallyPointToLastResortLanding", 0, kVtolInFixedWing, -100.f, 300.f, true, 100.f, 0, NAN, 1, kDirect, kRallyPointApproach},
+		ReturnSelectionCase{"Type7VtolPrefersRallyPointToLastResortLanding", 7, kVtolInFixedWing, -100.f, 300.f, true, 100.f, 0, NAN, 1, kDirect, kRallyPointApproach},
 		ReturnSelectionCase{"Type0VtolSkipsRallyPointWithoutApproach", 0, kVtolInFixedWing, -100.f, 300.f, true, 100.f, 0, NAN, 1, kMissionLand, kExecutorOnly, false},
 		ReturnSelectionCase{"Type1PrefersRallyPoint", 1, kMulticopter, -100.f, 300.f, false, NAN, 0, NAN, 0, kDirect, kRallyPoint},
 		ReturnSelectionCase{"Type1PrefersMissionLandingToCloserHome", 1, kMulticopter, -100.f, 300.f, true, 200.f, 0, NAN, 0, kMissionLand, kExecutorOnly},
@@ -915,6 +921,19 @@ INSTANTIATE_TEST_SUITE_P(
 	return std::string(param_info.param.test_name);
 });
 
+#if CONFIG_NAVIGATOR_FULL_MISSION_CACHE_SIZE == 0
+// RTL_TYPE 7 needs the route cache. Without it a multicopter returns as with RTL_TYPE 0.
+INSTANTIATE_TEST_SUITE_P(
+	RTLWithoutRouteCache,
+	RTLSelectionTest,
+	::testing::Values(
+		ReturnSelectionCase{"Type7ClosestIsRallyPoint", 7, kMulticopter, -300.f, 100.f, false, NAN, 0, NAN, 0, kDirect, kRallyPoint}),
+	[](const ::testing::TestParamInfo<RTLSelectionTest::ParamType> &param_info)
+{
+	return std::string(param_info.param.test_name);
+});
+#endif // CONFIG_NAVIGATOR_FULL_MISSION_CACHE_SIZE
+
 #if defined(CONFIG_MODULES_VTOL_ATT_CONTROL) && CONFIG_MODULES_VTOL_ATT_CONTROL
 // WHY: the mission check reads rtl_status.has_vtol_approach for the Return type in use. It is set when Home
 // or any rally point the type checks has an approach, not only the destination.
@@ -927,7 +946,7 @@ TEST_F(RTLTest, Type6ReportsTheApproachAtHome)
 	publishLandDetected(false);
 	publishHomePosition(geometry.land);
 	loadSafePointsIntoRouteCache({
-		makeSafePointItem(geometry.land.lat, geometry.land.lon, geometry.land.alt, NAV_FRAME_GLOBAL),
+		makeSafePointItem(geometry.land.lat, geometry.land.lon, geometry.land.alt, navigator_mission_item_s::FRAME_GLOBAL),
 		makeLandApproachItem(geometry.north.lat, geometry.north.lon, geometry.north.alt, kApproachRadius),
 	});
 	battery_status_s battery{};
@@ -956,7 +975,7 @@ TEST_F(RTLTest, Types5And6ReportTheApproachAtTheRallyPoint)
 	// Home farther than the rally point, which return.md requires for type 6 to take it
 	publishHomePosition(makePositionYawSetpointFromOffset(kBaseLat, kBaseLon, -300.f, 0.f, kAlt));
 	loadSafePointsIntoRouteCache({
-		makeSafePointItem(geometry.land.lat, geometry.land.lon, geometry.land.alt, NAV_FRAME_GLOBAL),
+		makeSafePointItem(geometry.land.lat, geometry.land.lon, geometry.land.alt, navigator_mission_item_s::FRAME_GLOBAL),
 		makeLandApproachItem(geometry.north.lat, geometry.north.lon, geometry.north.alt, kApproachRadius),
 	});
 	battery_status_s battery{};
@@ -978,6 +997,45 @@ TEST_F(RTLTest, Types5And6ReportTheApproachAtTheRallyPoint)
 	orb_unadvertise(battery_pub);
 }
 #endif
+
+// WHY: a rally point Return never flies to Home, but a rally point relative to Home has no altitude without one.
+// WHAT: without a Home altitude, RTL_TYPE 5 skips the relative rally point for the absolute one and still
+// estimates the return; with only the relative one it reports no rally point, which blocks Return.
+TEST_F(RTLTest, RallyPointReturnWithoutHomeTakesOnlyAbsoluteRallyPoints)
+{
+	int32_t rtl_type = 5;
+	ASSERT_EQ(param_set(param_find("RTL_TYPE"), &rtl_type), PX4_OK);
+	_rtl.updateParamsForTest();
+	publishVehicleStatus(false, vehicle_status_s::VEHICLE_TYPE_ROTARY_WING);
+	publishGlobalPosition(kBaseLat, kBaseLon, kAlt + 100.f);
+	publishLandDetected(false);
+	publishInvalidHome();
+
+	// GIVEN: a rally point 100 m north relative to Home and one 300 m north at an absolute altitude
+	const PositionYawSetpoint relative = makePositionYawSetpointFromOffset(kBaseLat, kBaseLon, 100.f, 0.f, 50.f);
+	const PositionYawSetpoint absolute = makePositionYawSetpointFromOffset(kBaseLat, kBaseLon, 300.f, 0.f, kAlt);
+	const mission_item_s relative_item = makeSafePointItem(relative.lat, relative.lon, 50.f,
+					     navigator_mission_item_s::FRAME_GLOBAL_RELATIVE_ALT);
+	const mission_item_s absolute_item = makeSafePointItem(absolute.lat, absolute.lon, kAlt, navigator_mission_item_s::FRAME_GLOBAL);
+	ASSERT_NO_FATAL_FAILURE(loadSafePointsIntoRouteCache({relative_item, absolute_item}));
+
+	// WHEN: Return evaluates while inactive
+	uORB::SubscriptionData<rtl_status_s> rtl_status_sub{ORB_ID(rtl_status)};
+	uORB::SubscriptionData<rtl_time_estimate_s> estimate_sub{ORB_ID(rtl_time_estimate)};
+	_rtl.run(false);
+
+	// THEN: it takes the absolute rally point and estimates the return without a Home
+	ASSERT_TRUE(rtl_status_sub.update());
+	EXPECT_EQ(rtl_status_sub.get().safe_point_index, 1);
+	ASSERT_TRUE(estimate_sub.update());
+	EXPECT_TRUE(estimate_sub.get().valid);
+
+	// WHEN: only the relative rally point is left, THEN: there is no rally point to return to
+	ASSERT_NO_FATAL_FAILURE(loadSafePointsIntoRouteCache({relative_item}));
+	_rtl.decideRtlTypeForTest();
+	ASSERT_TRUE(rtl_status_sub.update());
+	EXPECT_EQ(rtl_status_sub.get().safe_point_index, UINT8_MAX);
+}
 
 class RTLClimbUpdateTest : public RTLTest, public ::testing::WithParamInterface<std::tuple<bool, uint8_t>> {};
 
@@ -1006,7 +1064,7 @@ TEST_P(RTLClimbUpdateTest, KeepsPendingClimbAcrossCursorUpdates)
 	land_start.autocontinue = true;
 	const auto first_position = makePositionYawSetpointFromOffset(kBaseLat, kBaseLon, 200.f, 0.f, kAlt + 30.f);
 	mission_item_s first = makeSafePointItem(first_position.lat, first_position.lon, first_position.alt,
-			       NAV_FRAME_GLOBAL, NAV_CMD_WAYPOINT);
+			       navigator_mission_item_s::FRAME_GLOBAL, NAV_CMD_WAYPOINT);
 	first.autocontinue = true;
 	mission_item_s second = first;
 	second.lat += 0.001;
@@ -1156,7 +1214,7 @@ protected:
 
 	mission_item_s makeLanding(float alt) const
 	{
-		mission_item_s land = makeSafePointItem(_landing.lat, _landing.lon, alt, NAV_FRAME_GLOBAL, GetParam().land_cmd);
+		mission_item_s land = makeSafePointItem(_landing.lat, _landing.lon, alt, navigator_mission_item_s::FRAME_GLOBAL, GetParam().land_cmd);
 		land.yaw = GetParam().landing_yaw;
 		land.autocontinue = true;
 		return land;
@@ -1268,7 +1326,7 @@ TEST_F(RTLTest, DirectMissionLandAlignsToCommandedYawBeforeDescending)
 	mission.land_index = 0;
 	mission.mission_dataman_id = DM_KEY_WAYPOINTS_OFFBOARD_1;
 
-	mission_item_s land = makeSafePointItem(kBaseLat, kBaseLon, kAlt, NAV_FRAME_GLOBAL, NAV_CMD_VTOL_LAND);
+	mission_item_s land = makeSafePointItem(kBaseLat, kBaseLon, kAlt, navigator_mission_item_s::FRAME_GLOBAL, NAV_CMD_VTOL_LAND);
 	land.autocontinue = true;
 	land.yaw = kLandYaw;
 
@@ -1352,7 +1410,7 @@ TEST_F(RTLTest, DirectMissionLandSkipsAlignWhenYawNotCommanded)
 	mission.land_index = 0;
 	mission.mission_dataman_id = DM_KEY_WAYPOINTS_OFFBOARD_1;
 
-	mission_item_s land = makeSafePointItem(kBaseLat, kBaseLon, kAlt, NAV_FRAME_GLOBAL, NAV_CMD_VTOL_LAND);
+	mission_item_s land = makeSafePointItem(kBaseLat, kBaseLon, kAlt, navigator_mission_item_s::FRAME_GLOBAL, NAV_CMD_VTOL_LAND);
 	land.autocontinue = true;
 	land.yaw = NAN;
 
@@ -1415,7 +1473,7 @@ TEST_F(RTLTest, DirectMissionLandMcOnlyAlignsToCommandedYawBeforeDescending)
 	mission.land_index = 0;
 	mission.mission_dataman_id = DM_KEY_WAYPOINTS_OFFBOARD_1;
 
-	mission_item_s land = makeSafePointItem(kBaseLat, kBaseLon, kAlt, NAV_FRAME_GLOBAL, NAV_CMD_LAND);
+	mission_item_s land = makeSafePointItem(kBaseLat, kBaseLon, kAlt, navigator_mission_item_s::FRAME_GLOBAL, NAV_CMD_LAND);
 	land.autocontinue = true;
 	land.yaw = kLandYaw;
 
@@ -1485,7 +1543,7 @@ TEST_F(RTLTest, DirectMissionLandMcOnlySkipsAlignWhenYawNotCommanded)
 	mission.land_index = 0;
 	mission.mission_dataman_id = DM_KEY_WAYPOINTS_OFFBOARD_1;
 
-	mission_item_s land = makeSafePointItem(kBaseLat, kBaseLon, kAlt, NAV_FRAME_GLOBAL, NAV_CMD_LAND);
+	mission_item_s land = makeSafePointItem(kBaseLat, kBaseLon, kAlt, navigator_mission_item_s::FRAME_GLOBAL, NAV_CMD_LAND);
 	land.autocontinue = true;
 	land.yaw = NAN;
 
@@ -1544,8 +1602,8 @@ TEST_F(RTLTest, MissionLandingReturnSelectedOnTheGroundClimbsToReturnAltitude)
 	publishGlobalPosition(kBaseLat, kBaseLon, kAlt);
 	publishLandDetected(true);
 
-	mission_item_s land_start = makeSafePointItem(0., 0., 0.f, NAV_FRAME_GLOBAL, NAV_CMD_DO_LAND_START);
-	mission_item_s land_item = makeSafePointItem(kBaseLat, kBaseLon, kAlt, NAV_FRAME_GLOBAL, NAV_CMD_LAND);
+	mission_item_s land_start = makeSafePointItem(0., 0., 0.f, navigator_mission_item_s::FRAME_GLOBAL, NAV_CMD_DO_LAND_START);
+	mission_item_s land_item = makeSafePointItem(kBaseLat, kBaseLon, kAlt, navigator_mission_item_s::FRAME_GLOBAL, NAV_CMD_LAND);
 	land_start.autocontinue = true;
 	land_item.autocontinue = true;
 	writeMissionToDataman(DM_KEY_WAYPOINTS_OFFBOARD_0, {land_start, land_item});
@@ -1599,8 +1657,8 @@ TEST_F(RTLTest, MissionLandingReturnClimbsToTheLatestReturnAltitude)
 
 	// GIVEN: a mission landing 100 m away, closer than Home, which created the mission-landing executor
 	const PositionYawSetpoint land = makePositionYawSetpointFromOffset(kBaseLat, kBaseLon, 100.f, 0.f, kAlt);
-	mission_item_s land_start = makeSafePointItem(0., 0., 0.f, NAV_FRAME_GLOBAL, NAV_CMD_DO_LAND_START);
-	mission_item_s land_item = makeSafePointItem(land.lat, land.lon, kAlt, NAV_FRAME_GLOBAL, NAV_CMD_LAND);
+	mission_item_s land_start = makeSafePointItem(0., 0., 0.f, navigator_mission_item_s::FRAME_GLOBAL, NAV_CMD_DO_LAND_START);
+	mission_item_s land_item = makeSafePointItem(land.lat, land.lon, kAlt, navigator_mission_item_s::FRAME_GLOBAL, NAV_CMD_LAND);
 	land_start.autocontinue = true;
 	land_item.autocontinue = true;
 	writeMissionToDataman(DM_KEY_WAYPOINTS_OFFBOARD_0, {land_start, land_item});
@@ -1659,9 +1717,9 @@ TEST_F(RTLTest, MissionFastKeepsVtolInMulticopterMode)
 	mission.mission_dataman_id = DM_KEY_WAYPOINTS_OFFBOARD_1;
 
 	const PositionYawSetpoint second_position = makePositionYawSetpointFromOffset(kBaseLat, kBaseLon, 200.f, 0.f, kAlt);
-	mission_item_s first = makeSafePointItem(kBaseLat, kBaseLon, kAlt, NAV_FRAME_GLOBAL, NAV_CMD_WAYPOINT);
+	mission_item_s first = makeSafePointItem(kBaseLat, kBaseLon, kAlt, navigator_mission_item_s::FRAME_GLOBAL, NAV_CMD_WAYPOINT);
 	first.autocontinue = true;
-	mission_item_s second = makeSafePointItem(second_position.lat, second_position.lon, kAlt, NAV_FRAME_GLOBAL,
+	mission_item_s second = makeSafePointItem(second_position.lat, second_position.lon, kAlt, navigator_mission_item_s::FRAME_GLOBAL,
 				NAV_CMD_WAYPOINT);
 	second.autocontinue = true;
 
@@ -1692,9 +1750,9 @@ TEST_F(RTLTest, MissionFastReverseKeepsVtolInMulticopterMode)
 	mission.mission_dataman_id = DM_KEY_WAYPOINTS_OFFBOARD_1;
 
 	const PositionYawSetpoint second_position = makePositionYawSetpointFromOffset(kBaseLat, kBaseLon, 200.f, 0.f, kAlt);
-	mission_item_s first = makeSafePointItem(kBaseLat, kBaseLon, kAlt, NAV_FRAME_GLOBAL, NAV_CMD_WAYPOINT);
+	mission_item_s first = makeSafePointItem(kBaseLat, kBaseLon, kAlt, navigator_mission_item_s::FRAME_GLOBAL, NAV_CMD_WAYPOINT);
 	first.autocontinue = true;
-	mission_item_s second = makeSafePointItem(second_position.lat, second_position.lon, kAlt, NAV_FRAME_GLOBAL,
+	mission_item_s second = makeSafePointItem(second_position.lat, second_position.lon, kAlt, navigator_mission_item_s::FRAME_GLOBAL,
 				NAV_CMD_WAYPOINT);
 	second.autocontinue = true;
 
@@ -1828,7 +1886,7 @@ TEST_P(SelectLandingApproachVehicleStateTest, SelectLandingApproachHonorsVehicle
 	// GIVEN: One valid approach block, a 60 degree wind, and one vehicle state.
 	const ApproachGeometry geometry = makeApproachGeometry();
 	loadSafePointsIntoRouteCache({
-		makeSafePointItem(geometry.land.lat, geometry.land.lon, geometry.land.alt, NAV_FRAME_GLOBAL),
+		makeSafePointItem(geometry.land.lat, geometry.land.lon, geometry.land.alt, navigator_mission_item_s::FRAME_GLOBAL),
 		makeLandApproachItem(geometry.north.lat, geometry.north.lon, geometry.north.alt, kApproachRadius),
 		makeLandApproachItem(geometry.south.lat, geometry.south.lon, geometry.south.alt, kApproachRadius),
 	});
@@ -1910,7 +1968,7 @@ TEST_F(RTLTest, SelectLandingApproachUsesWindEstimate)
 	// GIVEN: Approaches north and south of the land point and a VTOL in fixed-wing mode.
 	const ApproachGeometry geometry = makeApproachGeometry();
 	loadSafePointsIntoRouteCache({
-		makeSafePointItem(geometry.land.lat, geometry.land.lon, geometry.land.alt, NAV_FRAME_GLOBAL),
+		makeSafePointItem(geometry.land.lat, geometry.land.lon, geometry.land.alt, navigator_mission_item_s::FRAME_GLOBAL),
 		makeLandApproachItem(geometry.north.lat, geometry.north.lon, geometry.north.alt, kApproachRadius),
 		makeLandApproachItem(geometry.south.lat, geometry.south.lon, geometry.south.alt, kApproachRadius),
 	});
@@ -1935,10 +1993,10 @@ TEST_F(RTLTest, GetVtolLandApproachesAtSafePointStopsAtNextRallyPoint)
 	const PositionYawSetpoint loiter_3 = makePositionYawSetpointFromOffset(kBaseLat, kBaseLon, 250.f, 0.f, kAlt + 40.f);
 
 	VectorProvider provider({
-		makeSafePointItem(land_1.lat, land_1.lon, land_1.alt, NAV_FRAME_GLOBAL),
+		makeSafePointItem(land_1.lat, land_1.lon, land_1.alt, navigator_mission_item_s::FRAME_GLOBAL),
 		makeLandApproachItem(loiter_1.lat, loiter_1.lon, loiter_1.alt, kApproachRadius),
 		makeLandApproachItem(loiter_2.lat, loiter_2.lon, loiter_2.alt, kApproachRadius),
-		makeSafePointItem(land_2.lat, land_2.lon, land_2.alt, NAV_FRAME_GLOBAL),
+		makeSafePointItem(land_2.lat, land_2.lon, land_2.alt, navigator_mission_item_s::FRAME_GLOBAL),
 		makeLandApproachItem(loiter_3.lat, loiter_3.lon, loiter_3.alt, kApproachRadius),
 	});
 
@@ -1961,7 +2019,7 @@ TEST_F(RTLTest, GetVtolLandApproachesAtSafePointCapsApproachCount)
 	// GIVEN: More valid loiters than the block can hold.
 	const PositionYawSetpoint land = makePositionYawSetpointFromOffset(kBaseLat, kBaseLon, 0.f, 0.f, kAlt);
 	std::vector<mission_item_s> mission_items{
-		makeSafePointItem(land.lat, land.lon, land.alt, NAV_FRAME_GLOBAL),
+		makeSafePointItem(land.lat, land.lon, land.alt, navigator_mission_item_s::FRAME_GLOBAL),
 	};
 
 	PositionYawSetpoint last_included{};
@@ -2000,8 +2058,8 @@ TEST_F(RTLTest, GetVtolLandApproachesAtSafePointHandlesEmptyBlockBeforeNextRally
 	const PositionYawSetpoint loiter = makePositionYawSetpointFromOffset(kBaseLat, kBaseLon, 150.f, 0.f, kAlt + 20.f);
 
 	VectorProvider provider({
-		makeSafePointItem(land_1.lat, land_1.lon, land_1.alt, NAV_FRAME_GLOBAL),
-		makeSafePointItem(land_2.lat, land_2.lon, land_2.alt, NAV_FRAME_GLOBAL),
+		makeSafePointItem(land_1.lat, land_1.lon, land_1.alt, navigator_mission_item_s::FRAME_GLOBAL),
+		makeSafePointItem(land_2.lat, land_2.lon, land_2.alt, navigator_mission_item_s::FRAME_GLOBAL),
 		makeLandApproachItem(loiter.lat, loiter.lon, loiter.alt, kApproachRadius),
 	});
 
@@ -2022,7 +2080,7 @@ TEST_F(RTLTest, GetVtolLandApproachesAtSafePointHandlesEmptyBlockAtMissionEnd)
 	const PositionYawSetpoint land = makePositionYawSetpointFromOffset(kBaseLat, kBaseLon, 0.f, 0.f, kAlt);
 
 	VectorProvider provider({
-		makeSafePointItem(land.lat, land.lon, land.alt, NAV_FRAME_GLOBAL),
+		makeSafePointItem(land.lat, land.lon, land.alt, navigator_mission_item_s::FRAME_GLOBAL),
 	});
 
 	// WHEN: Its block is requested.
@@ -2039,12 +2097,12 @@ TEST_F(RTLTest, IndexedLandApproachQueriesRequireValidRallyAnchor)
 	const mission_item_s approach = makeLandApproachItem(kBaseLat, kBaseLon, kAlt + 30.f, kApproachRadius);
 	VectorProvider provider({
 		approach,                                                       // 0: loiter with no rally before it
-		makeSafePointItem(kBaseLat, kBaseLon, kAlt, NAV_FRAME_GLOBAL),  // 1: valid rally
+		makeSafePointItem(kBaseLat, kBaseLon, kAlt, navigator_mission_item_s::FRAME_GLOBAL),  // 1: valid rally
 		approach,                                                       // 2: loiter in rally 1's block
 		approach,                                                       // 3: loiter in rally 1's block
-		makeSafePointItem(91.0, kBaseLon, kAlt, NAV_FRAME_GLOBAL),      // 4: rally with an invalid latitude
+		makeSafePointItem(91.0, kBaseLon, kAlt, navigator_mission_item_s::FRAME_GLOBAL),      // 4: rally with an invalid latitude
 		approach,                                                       // 5
-		makeSafePointItem(kBaseLat, kBaseLon, kAlt, NAV_FRAME_MISSION), // 6: rally with an unsupported frame
+		makeSafePointItem(kBaseLat, kBaseLon, kAlt, navigator_mission_item_s::FRAME_MISSION), // 6: rally with an unsupported frame
 		approach,                                                       // 7
 	});
 
@@ -2065,7 +2123,7 @@ TEST_F(RTLTest, IndexedLandApproachQueriesRequireValidRallyAnchor)
 TEST_F(RTLTest, IndexedLandApproachQueriesRequireReadableRallyAnchor)
 {
 	VectorProvider provider({
-		makeSafePointItem(kBaseLat, kBaseLon, kAlt, NAV_FRAME_GLOBAL),
+		makeSafePointItem(kBaseLat, kBaseLon, kAlt, navigator_mission_item_s::FRAME_GLOBAL),
 		makeLandApproachItem(kBaseLat, kBaseLon, kAlt + 30.f, kApproachRadius),
 	}, {0});
 
@@ -2096,7 +2154,7 @@ TEST_P(GetVtolLandApproachesAtSafePointReadFailureTest, HandlesReadFailures)
 	const PositionYawSetpoint loiter_1 = makePositionYawSetpointFromOffset(kBaseLat, kBaseLon, 50.f, 0.f, kAlt + 20.f);
 	const PositionYawSetpoint loiter_2 = makePositionYawSetpointFromOffset(kBaseLat, kBaseLon, 100.f, 0.f, kAlt + 30.f);
 	const std::vector<mission_item_s> mission_items{
-		makeSafePointItem(land.lat, land.lon, land.alt, NAV_FRAME_GLOBAL),
+		makeSafePointItem(land.lat, land.lon, land.alt, navigator_mission_item_s::FRAME_GLOBAL),
 		makeLandApproachItem(loiter_1.lat, loiter_1.lon, loiter_1.alt, kApproachRadius),
 		makeLandApproachItem(loiter_2.lat, loiter_2.lon, loiter_2.alt, kApproachRadius),
 	};
@@ -2141,8 +2199,8 @@ TEST_F(FindAssociatedSafePointTest, FindAssociatedSafePointIndexRejectsFarSafePo
 	const PositionYawSetpoint inside_safe_point = makePositionYawSetpointFromOffset(kBaseLat, kBaseLon, 0.f, 9.75f, kAlt);
 
 	VectorProvider provider({
-		makeSafePointItem(outside_safe_point.lat, outside_safe_point.lon, outside_safe_point.alt, NAV_FRAME_GLOBAL),
-		makeSafePointItem(inside_safe_point.lat, inside_safe_point.lon, inside_safe_point.alt, NAV_FRAME_GLOBAL),
+		makeSafePointItem(outside_safe_point.lat, outside_safe_point.lon, outside_safe_point.alt, navigator_mission_item_s::FRAME_GLOBAL),
+		makeSafePointItem(inside_safe_point.lat, inside_safe_point.lon, inside_safe_point.alt, navigator_mission_item_s::FRAME_GLOBAL),
 	});
 
 	// WHEN: The association lookup runs.
@@ -2165,8 +2223,8 @@ TEST_F(FindAssociatedSafePointTest, FindAssociatedSafePointIndexReturnsFirstMatc
 	const PositionYawSetpoint second_safe_point = makePositionYawSetpointFromOffset(kBaseLat, kBaseLon, 0.f, 5.f, kAlt);
 
 	VectorProvider provider({
-		makeSafePointItem(first_safe_point.lat, first_safe_point.lon, first_safe_point.alt, NAV_FRAME_GLOBAL),
-		makeSafePointItem(second_safe_point.lat, second_safe_point.lon, second_safe_point.alt, NAV_FRAME_GLOBAL),
+		makeSafePointItem(first_safe_point.lat, first_safe_point.lon, first_safe_point.alt, navigator_mission_item_s::FRAME_GLOBAL),
+		makeSafePointItem(second_safe_point.lat, second_safe_point.lon, second_safe_point.alt, navigator_mission_item_s::FRAME_GLOBAL),
 	});
 
 	// WHEN: The association lookup runs.
@@ -2189,8 +2247,8 @@ TEST_F(FindAssociatedSafePointTest, FindAssociatedSafePointIndexHandlesReadFailu
 	const PositionYawSetpoint later_safe_point = makePositionYawSetpointFromOffset(kBaseLat, kBaseLon, 0.f, 5.f, kAlt);
 
 	const std::vector<mission_item_s> safe_points{
-		makeSafePointItem(skipped_safe_point.lat, skipped_safe_point.lon, skipped_safe_point.alt, NAV_FRAME_GLOBAL),
-		makeSafePointItem(later_safe_point.lat, later_safe_point.lon, later_safe_point.alt, NAV_FRAME_GLOBAL),
+		makeSafePointItem(skipped_safe_point.lat, skipped_safe_point.lon, skipped_safe_point.alt, navigator_mission_item_s::FRAME_GLOBAL),
+		makeSafePointItem(later_safe_point.lat, later_safe_point.lon, later_safe_point.alt, navigator_mission_item_s::FRAME_GLOBAL),
 	};
 	VectorProvider provider(safe_points, {0});
 
@@ -2211,8 +2269,8 @@ TEST_F(FindAssociatedSafePointTest, FindAssociatedSafePointIndexSkipsInvalidRall
 	const PositionYawSetpoint valid_safe_point = makePositionYawSetpointFromOffset(kBaseLat, kBaseLon, 0.f, 5.f, kAlt);
 
 	VectorProvider provider({
-		makeSafePointItem(91.0, kBaseLon, kAlt, NAV_FRAME_GLOBAL),
-		makeSafePointItem(valid_safe_point.lat, valid_safe_point.lon, valid_safe_point.alt, NAV_FRAME_GLOBAL),
+		makeSafePointItem(91.0, kBaseLon, kAlt, navigator_mission_item_s::FRAME_GLOBAL),
+		makeSafePointItem(valid_safe_point.lat, valid_safe_point.lon, valid_safe_point.alt, navigator_mission_item_s::FRAME_GLOBAL),
 	});
 
 	// WHEN: The association lookup runs.
@@ -2259,7 +2317,7 @@ INSTANTIATE_TEST_SUITE_P(
 	::testing::Values(
 ExtractValidSafePointPositionCase{
 	"GlobalAbsoluteRallyPoint",
-	makeSafePointItem(kBaseLat, kBaseLon, 510.f, NAV_FRAME_GLOBAL),
+	makeSafePointItem(kBaseLat, kBaseLon, 510.f, navigator_mission_item_s::FRAME_GLOBAL),
 	kAlt,
 	true,
 	kBaseLat,
@@ -2268,7 +2326,7 @@ ExtractValidSafePointPositionCase{
 },
 ExtractValidSafePointPositionCase{
 	"GlobalIntRallyPoint",
-	makeSafePointItem(kBaseLat, kBaseLon, 510.f, NAV_FRAME_GLOBAL_INT),
+	makeSafePointItem(kBaseLat, kBaseLon, 510.f, navigator_mission_item_s::FRAME_GLOBAL_INT),
 	kAlt,
 	true,
 	kBaseLat,
@@ -2277,7 +2335,7 @@ ExtractValidSafePointPositionCase{
 },
 ExtractValidSafePointPositionCase{
 	"GlobalRelativeRallyPoint",
-	makeSafePointItem(kBaseLat, kBaseLon, 25.f, NAV_FRAME_GLOBAL_RELATIVE_ALT),
+	makeSafePointItem(kBaseLat, kBaseLon, 25.f, navigator_mission_item_s::FRAME_GLOBAL_RELATIVE_ALT),
 	kAlt,
 	true,
 	kBaseLat,
@@ -2286,7 +2344,7 @@ ExtractValidSafePointPositionCase{
 },
 ExtractValidSafePointPositionCase{
 	"GlobalRelativeIntRallyPoint",
-	makeSafePointItem(kBaseLat, kBaseLon, 25.f, NAV_FRAME_GLOBAL_RELATIVE_ALT_INT),
+	makeSafePointItem(kBaseLat, kBaseLon, 25.f, navigator_mission_item_s::FRAME_GLOBAL_RELATIVE_ALT_INT),
 	kAlt,
 	true,
 	kBaseLat,
@@ -2295,7 +2353,7 @@ ExtractValidSafePointPositionCase{
 },
 ExtractValidSafePointPositionCase{
 	"RelativeRallyPointWithoutHomeAltitude",
-	makeSafePointItem(kBaseLat, kBaseLon, 25.f, NAV_FRAME_GLOBAL_RELATIVE_ALT),
+	makeSafePointItem(kBaseLat, kBaseLon, 25.f, navigator_mission_item_s::FRAME_GLOBAL_RELATIVE_ALT),
 	NAN,
 	false,
 	kNanDouble,
@@ -2304,7 +2362,7 @@ ExtractValidSafePointPositionCase{
 },
 ExtractValidSafePointPositionCase{
 	"UnsupportedFrame",
-	makeSafePointItem(kBaseLat, kBaseLon, 510.f, NAV_FRAME_MISSION),
+	makeSafePointItem(kBaseLat, kBaseLon, 510.f, navigator_mission_item_s::FRAME_MISSION),
 	kAlt,
 	false,
 	kNanDouble,
@@ -2313,7 +2371,7 @@ ExtractValidSafePointPositionCase{
 },
 ExtractValidSafePointPositionCase{
 	"NonRallyCommand",
-	makeSafePointItem(kBaseLat, kBaseLon, 510.f, NAV_FRAME_GLOBAL, NAV_CMD_WAYPOINT),
+	makeSafePointItem(kBaseLat, kBaseLon, 510.f, navigator_mission_item_s::FRAME_GLOBAL, NAV_CMD_WAYPOINT),
 	kAlt,
 	false,
 	kNanDouble,
@@ -2322,7 +2380,7 @@ ExtractValidSafePointPositionCase{
 },
 ExtractValidSafePointPositionCase{
 	"NanLatitude",
-	makeSafePointItem(kNanDouble, kBaseLon, 510.f, NAV_FRAME_GLOBAL),
+	makeSafePointItem(kNanDouble, kBaseLon, 510.f, navigator_mission_item_s::FRAME_GLOBAL),
 	kAlt,
 	false,
 	kNanDouble,
@@ -2331,7 +2389,7 @@ ExtractValidSafePointPositionCase{
 },
 ExtractValidSafePointPositionCase{
 	"NullIsland",
-	makeSafePointItem(0.0, 0.0, 510.f, NAV_FRAME_GLOBAL),
+	makeSafePointItem(0.0, 0.0, 510.f, navigator_mission_item_s::FRAME_GLOBAL),
 	kAlt,
 	false,
 	kNanDouble,
@@ -2340,7 +2398,7 @@ ExtractValidSafePointPositionCase{
 },
 ExtractValidSafePointPositionCase{
 	"LatitudeOutOfRange",
-	makeSafePointItem(91.0, kBaseLon, 510.f, NAV_FRAME_GLOBAL),
+	makeSafePointItem(91.0, kBaseLon, 510.f, navigator_mission_item_s::FRAME_GLOBAL),
 	kAlt,
 	false,
 	kNanDouble,
@@ -2349,7 +2407,7 @@ ExtractValidSafePointPositionCase{
 },
 ExtractValidSafePointPositionCase{
 	"LongitudeOutOfRange",
-	makeSafePointItem(kBaseLat, 181.0, 510.f, NAV_FRAME_GLOBAL),
+	makeSafePointItem(kBaseLat, 181.0, 510.f, navigator_mission_item_s::FRAME_GLOBAL),
 	kAlt,
 	false,
 	kNanDouble,
@@ -2372,14 +2430,14 @@ TEST_F(RTLTest, MakeVtolLandApproachPointConvertsRelativeAndAbsoluteAltitude)
 	const mission_item_s absolute_item = makeLandApproachItem(absolute_position.lat, absolute_position.lon,
 					     absolute_position.alt, kApproachRadius);
 	const mission_item_s absolute_int_item = makeLandApproachItem(absolute_position.lat, absolute_position.lon,
-			absolute_position.alt, kApproachRadius, NAV_FRAME_GLOBAL_INT);
+			absolute_position.alt, kApproachRadius, navigator_mission_item_s::FRAME_GLOBAL_INT);
 	const mission_item_s relative_item = makeLandApproachItem(relative_position.lat, relative_position.lon, 25.f,
-					     kApproachRadius, NAV_FRAME_GLOBAL_RELATIVE_ALT);
+					     kApproachRadius, navigator_mission_item_s::FRAME_GLOBAL_RELATIVE_ALT);
 	const mission_item_s relative_int_item = makeLandApproachItem(relative_position.lat, relative_position.lon, 25.f,
-			kApproachRadius, NAV_FRAME_GLOBAL_RELATIVE_ALT_INT);
+			kApproachRadius, navigator_mission_item_s::FRAME_GLOBAL_RELATIVE_ALT_INT);
 
 	VectorProvider provider({
-		makeSafePointItem(kBaseLat, kBaseLon, kAlt, NAV_FRAME_GLOBAL),
+		makeSafePointItem(kBaseLat, kBaseLon, kAlt, navigator_mission_item_s::FRAME_GLOBAL),
 		absolute_item,
 		absolute_int_item,
 		relative_item,
@@ -2441,7 +2499,7 @@ TEST_F(RTLTest, DirectMissionLandUsesMissionPublishedBeforeActivation)
 	mission_item_s approach = makeLandApproachItem(kBaseLat, kBaseLon, kAlt, kApproachRadius);
 	approach.autocontinue = true;
 
-	mission_item_s land = makeSafePointItem(kBaseLat, kBaseLon, kAlt, NAV_FRAME_GLOBAL, NAV_CMD_VTOL_LAND);
+	mission_item_s land = makeSafePointItem(kBaseLat, kBaseLon, kAlt, navigator_mission_item_s::FRAME_GLOBAL, NAV_CMD_VTOL_LAND);
 	land.autocontinue = true;
 
 	publishVehicleStatus(true, vehicle_status_s::VEHICLE_TYPE_ROTARY_WING);
@@ -2478,10 +2536,10 @@ static std::vector<mission_item_s> makeTwoWaypointMission(float first_north_m, f
 			kAlt);
 	const PositionYawSetpoint second_position = makePositionYawSetpointFromOffset(kBaseLat, kBaseLon, second_north_m, 0.f,
 			kAlt);
-	mission_item_s first = makeSafePointItem(first_position.lat, first_position.lon, kAlt, NAV_FRAME_GLOBAL,
+	mission_item_s first = makeSafePointItem(first_position.lat, first_position.lon, kAlt, navigator_mission_item_s::FRAME_GLOBAL,
 			       NAV_CMD_WAYPOINT);
 	first.autocontinue = true;
-	mission_item_s second = makeSafePointItem(second_position.lat, second_position.lon, kAlt, NAV_FRAME_GLOBAL,
+	mission_item_s second = makeSafePointItem(second_position.lat, second_position.lon, kAlt, navigator_mission_item_s::FRAME_GLOBAL,
 				NAV_CMD_WAYPOINT);
 	second.autocontinue = true;
 	return {first, second};
@@ -2717,13 +2775,14 @@ TEST_F(RTLTest, ReturnOnTheGroundDoesNotTakeOff)
 	// a waypoint 30 m above the ground, then a landing
 	const PositionYawSetpoint waypoint_position = makePositionYawSetpointFromOffset(kBaseLat, kBaseLon, 200.f, 0.f, kAlt);
 	const PositionYawSetpoint land_position = makePositionYawSetpointFromOffset(kBaseLat, kBaseLon, 400.f, 0.f, kAlt);
-	mission_item_s waypoint = makeSafePointItem(waypoint_position.lat, waypoint_position.lon, kAlt + 30.f, NAV_FRAME_GLOBAL,
+	mission_item_s waypoint = makeSafePointItem(waypoint_position.lat, waypoint_position.lon, kAlt + 30.f,
+				  navigator_mission_item_s::FRAME_GLOBAL,
 				  NAV_CMD_WAYPOINT);
 	waypoint.autocontinue = true;
 	mission_item_s land_start{};
 	land_start.nav_cmd = NAV_CMD_DO_LAND_START;
 	land_start.autocontinue = true;
-	mission_item_s land = makeSafePointItem(land_position.lat, land_position.lon, kAlt, NAV_FRAME_GLOBAL, NAV_CMD_LAND);
+	mission_item_s land = makeSafePointItem(land_position.lat, land_position.lon, kAlt, navigator_mission_item_s::FRAME_GLOBAL, NAV_CMD_LAND);
 	land.autocontinue = true;
 	writeMissionToDataman(DM_KEY_WAYPOINTS_OFFBOARD_0, {waypoint, land_start, land});
 
@@ -2786,10 +2845,10 @@ TEST_F(RTLTest, ReturnActivationFliesTheMissionPublishedSinceTheLastInactiveCycl
 				waypoint_north_m, 0.f, kAlt);
 		const PositionYawSetpoint land_position = makePositionYawSetpointFromOffset(kBaseLat, kBaseLon, land_north_m, 0.f,
 				kAlt);
-		mission_item_s waypoint = makeSafePointItem(waypoint_position.lat, waypoint_position.lon, kAlt, NAV_FRAME_GLOBAL,
+		mission_item_s waypoint = makeSafePointItem(waypoint_position.lat, waypoint_position.lon, kAlt, navigator_mission_item_s::FRAME_GLOBAL,
 					  NAV_CMD_WAYPOINT);
 		waypoint.autocontinue = true;
-		mission_item_s land = makeSafePointItem(land_position.lat, land_position.lon, kAlt, NAV_FRAME_GLOBAL, NAV_CMD_LAND);
+		mission_item_s land = makeSafePointItem(land_position.lat, land_position.lon, kAlt, navigator_mission_item_s::FRAME_GLOBAL, NAV_CMD_LAND);
 		land.autocontinue = true;
 		writeMissionToDataman(slot, {waypoint, land_start, land});
 
@@ -2893,7 +2952,7 @@ TEST_F(RTLTest, QuickReturnReentryFollowsTheMissionFromTheClosestItem)
 
 	for (int i = 0; i < 5; ++i) {
 		const PositionYawSetpoint waypoint = makePositionYawSetpointFromOffset(kBaseLat, kBaseLon, 100.f * (i + 1), 0.f, kAlt);
-		items.push_back(makeSafePointItem(waypoint.lat, waypoint.lon, kAlt, NAV_FRAME_GLOBAL, NAV_CMD_WAYPOINT));
+		items.push_back(makeSafePointItem(waypoint.lat, waypoint.lon, kAlt, navigator_mission_item_s::FRAME_GLOBAL, NAV_CMD_WAYPOINT));
 		items.back().autocontinue = true;
 	}
 
@@ -2902,7 +2961,7 @@ TEST_F(RTLTest, QuickReturnReentryFollowsTheMissionFromTheClosestItem)
 	land_start.autocontinue = true;
 	items.push_back(land_start);
 	const PositionYawSetpoint land = makePositionYawSetpointFromOffset(kBaseLat, kBaseLon, 600.f, 0.f, kAlt);
-	items.push_back(makeSafePointItem(land.lat, land.lon, kAlt, NAV_FRAME_GLOBAL, NAV_CMD_LAND));
+	items.push_back(makeSafePointItem(land.lat, land.lon, kAlt, navigator_mission_item_s::FRAME_GLOBAL, NAV_CMD_LAND));
 	writeMissionToDataman(DM_KEY_WAYPOINTS_OFFBOARD_0, items);
 
 	const struct {
@@ -2985,7 +3044,7 @@ TEST_F(RTLTest, ReturnTypeChangesDiscardPreviousApproachStatus)
 		for (const int32_t rtl_type : {2, 4, 5}) {
 			SCOPED_TRACE(::testing::Message() << "RTL_TYPE=" << rtl_type << ", approach at home=" << approach_at_home);
 			loadSafePointsIntoRouteCache({
-				makeSafePointItem(geometry.land.lat, geometry.land.lon, geometry.land.alt, NAV_FRAME_GLOBAL),
+				makeSafePointItem(geometry.land.lat, geometry.land.lon, geometry.land.alt, navigator_mission_item_s::FRAME_GLOBAL),
 				makeLandApproachItem(geometry.north.lat, geometry.north.lon, geometry.north.alt, kApproachRadius),
 			});
 
@@ -3014,13 +3073,13 @@ TEST_F(RTLTest, MissionWithoutLandingNeedsAnApproachOfTheCurrentReturnType)
 	// a rally point with a landing approach, away from Home
 	const ApproachGeometry geometry = makeApproachGeometry();
 	loadSafePointsIntoRouteCache({
-		makeSafePointItem(geometry.land.lat, geometry.land.lon, geometry.land.alt, NAV_FRAME_GLOBAL),
+		makeSafePointItem(geometry.land.lat, geometry.land.lon, geometry.land.alt, navigator_mission_item_s::FRAME_GLOBAL),
 		makeLandApproachItem(geometry.north.lat, geometry.north.lon, geometry.north.alt, kApproachRadius),
 	});
 
 	FeasibilityChecker checker(nullptr);
 	const auto acceptsMissionWithoutLanding = [&]() {
-		mission_item_s waypoint = makeSafePointItem(kBaseLat, kBaseLon, kAlt, NAV_FRAME_GLOBAL, NAV_CMD_WAYPOINT);
+		mission_item_s waypoint = makeSafePointItem(kBaseLat, kBaseLon, kAlt, navigator_mission_item_s::FRAME_GLOBAL, NAV_CMD_WAYPOINT);
 		checker.processNextItem(waypoint, 0, 1);
 		return !checker.someCheckFailed();
 	};
@@ -3052,9 +3111,9 @@ TEST_F(RTLTest, ReturnFollowsTheCheckedMissionAfterHomeUpdates)
 	mission_item_s land_start{};
 	land_start.nav_cmd = NAV_CMD_DO_LAND_START;
 	writeMissionToDataman(DM_KEY_WAYPOINTS_OFFBOARD_0, {
-		makeSafePointItem(waypoint.lat, waypoint.lon, kAlt, NAV_FRAME_GLOBAL, NAV_CMD_WAYPOINT),
+		makeSafePointItem(waypoint.lat, waypoint.lon, kAlt, navigator_mission_item_s::FRAME_GLOBAL, NAV_CMD_WAYPOINT),
 		land_start,
-		makeSafePointItem(kBaseLat, kBaseLon, kAlt, NAV_FRAME_GLOBAL, NAV_CMD_LAND)
+		makeSafePointItem(kBaseLat, kBaseLon, kAlt, navigator_mission_item_s::FRAME_GLOBAL, NAV_CMD_LAND)
 	});
 	mission_s mission = makeMissionHeader(9, 0, 3);
 	mission.mission_dataman_id = DM_KEY_WAYPOINTS_OFFBOARD_0;
@@ -3266,10 +3325,9 @@ class RTLStopAtCurrentPositionTest :
 {
 };
 
-// WHY: RTL_TYPE 5 without a rally point stops where the vehicle is, so the destination altitude is the
-// airborne altitude. A fixed-wing landing there would flare in the air.
-// WHAT: A pure fixed-wing circles above the stop instead of landing; the other vehicles land there.
-TEST_P(RTLStopAtCurrentPositionTest, RallyPointReturnWithoutRallyPointLandsOnlyVehiclesThatCanHover)
+// WHY: RTL_TYPE 5 without a rally point stops where the vehicle is, which is not an approved landing spot.
+// WHAT: Every vehicle type holds above the stop instead of landing, whatever RTL_LAND_DELAY is.
+TEST_P(RTLStopAtCurrentPositionTest, RallyPointReturnWithoutRallyPointHoldsEveryVehicleType)
 {
 	const StopAtCurrentPositionCase &test_case = GetParam();
 
@@ -3308,7 +3366,7 @@ TEST_P(RTLStopAtCurrentPositionTest, RallyPointReturnWithoutRallyPointLandsOnlyV
 	ASSERT_EQ(_rtl.rtlTypeForTest(), RTL::RtlType::RTL_DIRECT);
 	const position_setpoint_s &current = _navigator.get_position_setpoint_triplet()->current;
 
-	for (int cycle = 0; (cycle < 20) && (current.type != position_setpoint_s::SETPOINT_TYPE_LAND); ++cycle) {
+	for (int cycle = 0; cycle < 20; ++cycle) {
 		ASSERT_TRUE(current.valid);
 		setPosition(current.lat, current.lon, current.alt);
 
@@ -3322,32 +3380,30 @@ TEST_P(RTLStopAtCurrentPositionTest, RallyPointReturnWithoutRallyPointLandsOnlyV
 		_rtl.on_active();
 	}
 
-	// THEN: Vehicles that can hover land at the stop, a pure fixed-wing circles above it indefinitely
+	// THEN: it holds at the stop indefinitely, whatever RTL_LAND_DELAY is: a landing there would be at an
+	// unplanned spot. A fixed-wing climbs to its return altitude first and loiters RTL_DESCEND_ALT above the stop,
+	// a hovering vehicle is already at its destination and stays at its altitude.
+	float descend_alt = NAN;
+	param_get(param_find("RTL_DESCEND_ALT"), &descend_alt);
+	const bool is_fixed_wing = test_case.vehicle_type == vehicle_status_s::VEHICLE_TYPE_FIXED_WING;
+	const float hold_alt = is_fixed_wing ? stop.alt + descend_alt : stop.alt;
+	navigator_mission_item_s mission_item{};
+	uORB::Subscription{ORB_ID(navigator_mission_item)}.copy(&mission_item);
 	EXPECT_NEAR(current.lat, stop.lat, 1e-7);
 	EXPECT_NEAR(current.lon, stop.lon, 1e-7);
-
-	if (test_case.lands) {
-		EXPECT_EQ(current.type, position_setpoint_s::SETPOINT_TYPE_LAND);
-
-	} else {
-		float descend_alt = NAN;
-		param_get(param_find("RTL_DESCEND_ALT"), &descend_alt);
-		navigator_mission_item_s mission_item{};
-		uORB::Subscription{ORB_ID(navigator_mission_item)}.copy(&mission_item);
-		EXPECT_EQ(current.type, position_setpoint_s::SETPOINT_TYPE_LOITER);
-		EXPECT_FLOAT_EQ(current.alt, stop.alt + descend_alt);
-		EXPECT_EQ(mission_item.nav_cmd, NAV_CMD_LOITER_UNLIMITED);
-	}
+	EXPECT_EQ(current.type, position_setpoint_s::SETPOINT_TYPE_LOITER);
+	EXPECT_FLOAT_EQ(current.alt, hold_alt);
+	EXPECT_EQ(mission_item.nav_cmd, NAV_CMD_LOITER_UNLIMITED);
 }
 
 INSTANTIATE_TEST_SUITE_P(
 	RTL,
 	RTLStopAtCurrentPositionTest,
 	::testing::Values(
-		StopAtCurrentPositionCase{"FixedWing", false, vehicle_status_s::VEHICLE_TYPE_FIXED_WING, false},
-		StopAtCurrentPositionCase{"Multicopter", false, vehicle_status_s::VEHICLE_TYPE_ROTARY_WING, true},
-		StopAtCurrentPositionCase{"VtolFixedWing", true, vehicle_status_s::VEHICLE_TYPE_FIXED_WING, true},
-		StopAtCurrentPositionCase{"VtolRotaryWing", true, vehicle_status_s::VEHICLE_TYPE_ROTARY_WING, true}),
+		StopAtCurrentPositionCase{"FixedWing", false, vehicle_status_s::VEHICLE_TYPE_FIXED_WING},
+		StopAtCurrentPositionCase{"Multicopter", false, vehicle_status_s::VEHICLE_TYPE_ROTARY_WING},
+		StopAtCurrentPositionCase{"VtolFixedWing", true, vehicle_status_s::VEHICLE_TYPE_FIXED_WING},
+		StopAtCurrentPositionCase{"VtolRotaryWing", true, vehicle_status_s::VEHICLE_TYPE_ROTARY_WING}),
 	[](const ::testing::TestParamInfo<RTLStopAtCurrentPositionTest::ParamType> &param_info)
 {
 	return std::string(param_info.param.test_name);
@@ -3374,7 +3430,7 @@ protected:
 							   corners[i](1), kAlt);
 			mission_fence_point_s point{};
 			point.nav_cmd = NAV_CMD_FENCE_POLYGON_VERTEX_EXCLUSION;
-			point.frame = NAV_FRAME_GLOBAL;
+			point.frame = navigator_mission_item_s::FRAME_GLOBAL;
 			point.lat = corner.lat;
 			point.lon = corner.lon;
 			point.vertex_count = static_cast<uint16_t>(corners.size());
@@ -3457,7 +3513,7 @@ TEST_F(RTLGeofenceAvoidanceTest, Type6UsesDirectRallyEstimateWhileHomeHasADetour
 	primeNavigatorState();
 	const auto setRallyPoint = [&](float north_of_home) {
 		const auto rally = makePositionYawSetpointFromOffset(kBaseLat, kBaseLon, north_of_home, 0.f, kAlt);
-		loadSafePointsIntoRouteCache({makeSafePointItem(rally.lat, rally.lon, kAlt, NAV_FRAME_GLOBAL)});
+		loadSafePointsIntoRouteCache({makeSafePointItem(rally.lat, rally.lon, kAlt, navigator_mission_item_s::FRAME_GLOBAL)});
 	};
 	_rtl.on_inactive();
 	const auto directEstimateWithoutFence = [&](float north_of_home) {
@@ -3492,16 +3548,18 @@ TEST_F(RTLGeofenceAvoidanceTest, Type6UsesDirectRallyEstimateWhileHomeHasADetour
 #endif // CONFIG_NAVIGATOR_GEOFENCE_AVOIDANCE
 
 // WHY: A stop that never lands must not count a landing in the remaining time estimate.
-// WHAT: The RTL_TYPE 5 stop of a pure fixed-wing has the same estimate with RTL_LAND_DELAY 0 as with -1.
-TEST_F(RTLTest, RallyPointReturnWithoutRallyPointEstimatesNoFixedWingLanding)
+// WHAT: The RTL_TYPE 5 stop of a multicopter with RTL_CONE_ANG 0 has the same estimate with RTL_LAND_DELAY 0 as with -1.
+TEST_F(RTLTest, RallyPointReturnWithoutRallyPointEstimatesNoLanding)
 {
-	// GIVEN: RTL_TYPE 5 with no rally point, while a pure fixed-wing flies 2 km from home
+	// GIVEN: RTL_TYPE 5 with no rally point, while a multicopter flies 2 km from home
 	int32_t rtl_type = 5; // RTL_TYPE_SAFE_POINT_DIRECT
 	param_set(param_find("RTL_TYPE"), &rtl_type);
+	int32_t cone_angle = 0; // with the default cone the stop has no climb, no descent and no landing to count
+	param_set(param_find("RTL_CONE_ANG"), &cone_angle);
 	loadSafePointsIntoRouteCache({});
 
 	const PositionYawSetpoint stop = makePositionYawSetpointFromOffset(kBaseLat, kBaseLon, 2000.f, 0.f, kAlt + 100.f);
-	publishVehicleStatus(false, vehicle_status_s::VEHICLE_TYPE_FIXED_WING);
+	publishVehicleStatus(false, vehicle_status_s::VEHICLE_TYPE_ROTARY_WING);
 	publishGlobalPosition(stop.lat, stop.lon, stop.alt);
 	publishLandDetected(false);
 
@@ -3555,7 +3613,7 @@ TEST_F(RTLTest, Type6BeyondBatteryTakesOnlyCloserRallyPoint)
 		battery.time_remaining_s = c.battery_remaining_s;
 		orb_publish(ORB_ID(battery_status), battery_pub, &battery);
 		const PositionYawSetpoint rally_point = makePositionYawSetpointFromOffset(kBaseLat, kBaseLon, c.rally_north_m, 0.f, kAlt);
-		loadSafePointsIntoRouteCache({makeSafePointItem(rally_point.lat, rally_point.lon, kAlt, NAV_FRAME_GLOBAL)});
+		loadSafePointsIntoRouteCache({makeSafePointItem(rally_point.lat, rally_point.lon, kAlt, navigator_mission_item_s::FRAME_GLOBAL)});
 
 		// WHEN: Return evaluates type 6
 		_rtl.evaluateReturnTypeForTest(6);
@@ -3564,6 +3622,65 @@ TEST_F(RTLTest, Type6BeyondBatteryTakesOnlyCloserRallyPoint)
 		EXPECT_TRUE(rtl_status_sub.update());
 		EXPECT_EQ(rtl_status_sub.get().safe_point_index, c.takes_rally_point ? 0 : UINT8_MAX);
 	}
+
+	orb_unadvertise(battery_pub);
+}
+
+// WHY: a rover drives the whole Return, so its estimate has to measure the drive to the destination being evaluated,
+// not to the one selected last.
+// WHAT: RTL_TYPE 6 on a rover keeps the rally point while only the rally point is within battery reach, and
+// reports the drive to it as the fallback once the battery reaches Home.
+TEST_F(RTLTest, Type6RoverEstimatesTheDestinationItEvaluates)
+{
+	// GIVEN: a rover at 2 m/s, Home 300 m away and a rally point 100 m away
+	const float rover_speed = 2.f;
+	ASSERT_EQ(param_set(param_find("RO_SPEED_LIM"), &rover_speed), PX4_OK);
+	publishVehicleStatus(false, vehicle_status_s::VEHICLE_TYPE_ROVER);
+	publishGlobalPosition(kBaseLat, kBaseLon, kAlt);
+	publishLandDetected(false);
+	publishHomePosition(makePositionYawSetpointFromOffset(kBaseLat, kBaseLon, -300.f, 0.f, kAlt));
+	primeNavigatorState();
+	const PositionYawSetpoint rally_point = makePositionYawSetpointFromOffset(kBaseLat, kBaseLon, 100.f, 0.f, kAlt);
+	loadSafePointsIntoRouteCache({makeSafePointItem(rally_point.lat, rally_point.lon, kAlt, navigator_mission_item_s::FRAME_GLOBAL)});
+
+	float time_factor = NAN;
+	int32_t time_margin = 0;
+	ASSERT_EQ(param_get(param_find("RTL_TIME_FACTOR"), &time_factor), PX4_OK);
+	ASSERT_EQ(param_get(param_find("RTL_TIME_MARGIN"), &time_margin), PX4_OK);
+	const auto safe_drive_time = [&](float distance_m) { return time_factor * distance_m / rover_speed + time_margin; };
+
+	// the battery reaches the rally point but not Home
+	battery_status_s battery{};
+	battery.timestamp = hrt_absolute_time();
+	battery.connected = true;
+	battery.time_remaining_s = 0.5f * (safe_drive_time(100.f) + safe_drive_time(300.f));
+	orb_advert_t battery_pub = orb_advertise(ORB_ID(battery_status), &battery);
+	uORB::SubscriptionData<rtl_status_s> rtl_status_sub{ORB_ID(rtl_status)};
+
+	// RtlDirect reads the vehicle type, which sets the speed of its estimate, in its own inactive cycle
+	_rtl.run(false);
+
+	for (int evaluation = 0; evaluation < 3; ++evaluation) {
+		SCOPED_TRACE(::testing::Message() << "evaluation " << evaluation);
+
+		// WHEN: Return evaluates type 6, also after it selected the rally point
+		_rtl.evaluateReturnTypeForTest(6);
+
+		// THEN: Home stays out of reach, so it keeps the rally point
+		EXPECT_TRUE(rtl_status_sub.update());
+		EXPECT_EQ(rtl_status_sub.get().safe_point_index, 0);
+	}
+
+	// WHEN: the battery reaches Home
+	battery.timestamp = hrt_absolute_time();
+	battery.time_remaining_s = 3600.f;
+	orb_publish(ORB_ID(battery_status), battery_pub, &battery);
+	const float fallback = _rtl.evaluateReturnTypeForTest(6);
+
+	// THEN: it goes Home, with the drive to the rally point as the fallback
+	EXPECT_TRUE(rtl_status_sub.update());
+	EXPECT_EQ(rtl_status_sub.get().safe_point_index, UINT8_MAX);
+	EXPECT_NEAR(fallback, safe_drive_time(100.f), 0.5f);
 
 	orb_unadvertise(battery_pub);
 }
@@ -3581,7 +3698,7 @@ protected:
 		publishHomePosition(makePositionYawSetpointFromOffset(kBaseLat, kBaseLon, -300.f, 0.f, kAlt));
 		primeNavigatorState();
 		const PositionYawSetpoint rally_point = makePositionYawSetpointFromOffset(kBaseLat, kBaseLon, 100.f, 0.f, kAlt);
-		loadSafePointsIntoRouteCache({makeSafePointItem(rally_point.lat, rally_point.lon, kAlt, NAV_FRAME_GLOBAL)});
+		loadSafePointsIntoRouteCache({makeSafePointItem(rally_point.lat, rally_point.lon, kAlt, navigator_mission_item_s::FRAME_GLOBAL)});
 		_battery.connected = true;
 		_battery_pub = orb_advertise(ORB_ID(battery_status), &_battery);
 
@@ -3648,7 +3765,7 @@ TEST_F(RTLLowestEstimateTest, Type6LowestEstimateDoesNotDependOnTheBattery)
 TEST_F(RTLLowestEstimateTest, CloserButSlowerRallyDoesNotProvideFallbackTime)
 {
 	const PositionYawSetpoint rally = makePositionYawSetpointFromOffset(kBaseLat, kBaseLon, 100.f, 0.f, kAlt + 500.f);
-	loadSafePointsIntoRouteCache({makeSafePointItem(rally.lat, rally.lon, rally.alt, NAV_FRAME_GLOBAL)});
+	loadSafePointsIntoRouteCache({makeSafePointItem(rally.lat, rally.lon, rally.alt, navigator_mission_item_s::FRAME_GLOBAL)});
 
 	publishBatteryTimeRemaining(3600.f);
 	const float fallback = _rtl.evaluateReturnTypeForTest(6);
@@ -3686,7 +3803,7 @@ TEST_F(RTLLowestEstimateTest, LowestEstimateIsTheSelectedOneWithoutAnotherDestin
 
 	// WHEN: RTL_TYPE 6 has no rally point closer than Home
 	const PositionYawSetpoint far_rally_point = makePositionYawSetpointFromOffset(kBaseLat, kBaseLon, 400.f, 0.f, kAlt);
-	loadSafePointsIntoRouteCache({makeSafePointItem(far_rally_point.lat, far_rally_point.lon, kAlt, NAV_FRAME_GLOBAL)});
+	loadSafePointsIntoRouteCache({makeSafePointItem(far_rally_point.lat, far_rally_point.lon, kAlt, navigator_mission_item_s::FRAME_GLOBAL)});
 	const float home_only_fallback = _rtl.evaluateReturnTypeForTest(6);
 	ASSERT_FALSE(selectsRallyPoint());
 	const rtl_time_estimate_s home_only = publishedEstimate(home_only_fallback);

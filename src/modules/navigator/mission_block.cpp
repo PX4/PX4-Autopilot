@@ -51,7 +51,6 @@
 #include <systemlib/mavlink_log.h>
 #include <mathlib/mathlib.h>
 #include <uORB/uORB.h>
-#include <uORB/topics/takeoff_status.h>
 #include <uORB/topics/vehicle_command.h>
 #include <uORB/topics/vtol_vehicle_status.h>
 
@@ -180,7 +179,12 @@ MissionBlock::is_mission_item_reached_or_completed()
 		float dist_xy = -1.0f;
 		float dist_z = -1.0f;
 
-		const float mission_item_altitude_amsl = get_absolute_altitude_for_item(_mission_item);
+		float mission_item_altitude_amsl = get_absolute_altitude_for_item_with_terrain(_mission_item);
+
+		if (!PX4_ISFINITE(mission_item_altitude_amsl) && mission_item_altitude_is_terrain(_mission_item)) {
+			// without a valid terrain estimate, a terrain-relative item is reached horizontally only
+			mission_item_altitude_amsl = _navigator->get_global_position()->alt;
+		}
 
 		// consider mission_item.loiter_radius invalid if NAN or 0, use default value in this case.
 		const float mission_item_loiter_radius_abs = (PX4_ISFINITE(_mission_item.loiter_radius)
@@ -200,7 +204,7 @@ MissionBlock::is_mission_item_reached_or_completed()
 			 * the altitude of the takeoff waypoint above home. Otherwise, we do not really follow
 			 * take-off procedures like leaving the landing gear down. */
 
-			float takeoff_alt = _mission_item.altitude_is_relative ?
+			float takeoff_alt = mission_item_altitude_is_relative(_mission_item) ?
 					    _mission_item.altitude :
 					    (_mission_item.altitude - _navigator->get_home_position()->alt);
 
@@ -275,7 +279,7 @@ MissionBlock::is_mission_item_reached_or_completed()
 				if (dist >= 0.0f && dist_xy <= (_navigator->get_acceptance_radius() + mission_item_loiter_radius_abs)
 				    && dist_z <= _navigator->get_altitude_acceptance_radius()) {
 
-					curr_sp->alt = mission_item_altitude_amsl;
+					set_setpoint_altitude_amsl(*curr_sp, mission_item_altitude_amsl);
 					curr_sp->type = position_setpoint_s::SETPOINT_TYPE_LOITER;
 					_navigator->set_position_setpoint_triplet_updated();
 				}
@@ -586,7 +590,7 @@ MissionBlock::issue_command(const mission_item_s &item)
 		vehicle_command.param5 = item.lat;
 		vehicle_command.param6 = item.lon;
 
-		if (item.altitude_is_relative) {
+		if (mission_item_altitude_is_relative(item)) {
 			vehicle_command.param7 = item.altitude + _navigator->get_home_position()->alt;
 		}
 	}
@@ -649,7 +653,14 @@ MissionBlock::mission_item_to_position_setpoint(const mission_item_s &item, posi
 
 	sp->lat = item.lat;
 	sp->lon = item.lon;
-	sp->alt = get_absolute_altitude_for_item(item);
+
+	if (mission_item_altitude_is_terrain(item)) {
+		set_setpoint_altitude_terrain(*sp, item.altitude);
+
+	} else {
+		set_setpoint_altitude_amsl(*sp, get_absolute_altitude_for_item(item));
+	}
+
 	sp->yaw = item.yaw;
 	sp->course = NAN; // mission items never command a course, only Course mode sets it
 	sp->loiter_radius = (fabsf(item.loiter_radius) > FLT_EPSILON) ? fabsf(item.loiter_radius) :
@@ -683,25 +694,18 @@ MissionBlock::mission_item_to_position_setpoint(const mission_item_s &item, posi
 	case NAV_CMD_TAKEOFF:
 	case NAV_CMD_VTOL_TAKEOFF: {
 
-			// if already flying (armed and !landed) treat TAKEOFF like regular POSITION
-			bool already_flying = (_navigator->get_vstatus()->arming_state == vehicle_status_s::ARMING_STATE_ARMED)
-					      && !_navigator->get_land_detected()->landed && !_navigator->get_land_detected()->maybe_landed;
-
-			// land_detected (above) is unreliable on a moving deck, so for multicopters additionally
-			// require the takeoff state machine to report FLIGHT (it only exists on multicopters).
-			if (_navigator->get_vstatus()->vehicle_type == vehicle_status_s::VEHICLE_TYPE_ROTARY_WING) {
-				already_flying &= (_navigator->get_takeoff_state() == takeoff_status_s::TAKEOFF_STATE_FLIGHT);
-			}
+			// if already flying treat TAKEOFF like regular POSITION
+			const bool already_flying = (_navigator->get_vstatus()->arming_state == vehicle_status_s::ARMING_STATE_ARMED)
+						    && !_navigator->get_land_detected()->landed && !_navigator->get_land_detected()->maybe_landed
+						    && _navigator->mc_takeoff_completed();
 
 			if (already_flying) {
-
 				sp->type = position_setpoint_s::SETPOINT_TYPE_POSITION;
 
 			} else {
 				sp->type = position_setpoint_s::SETPOINT_TYPE_TAKEOFF;
 
 				// Don't set a yaw setpoint for takeoff, as Navigator doesn't handle the yaw reset.
-				// The yaw setpoint generation is handled by FlightTaskAuto.
 				sp->yaw = NAN;
 			}
 
@@ -714,7 +718,7 @@ MissionBlock::mission_item_to_position_setpoint(const mission_item_s &item, posi
 		break;
 
 	case NAV_CMD_LOITER_TO_ALT:
-		sp->alt = _navigator->get_global_position()->alt;
+		set_setpoint_altitude_amsl(*sp, _navigator->get_global_position()->alt);
 
 	// FALLTHROUGH
 	case NAV_CMD_LOITER_TIME_LIMIT:
@@ -743,6 +747,12 @@ MissionBlock::setLoiterItemFromCurrentPositionSetpoint(struct mission_item_s &it
 	item.lat = reference_setpoint.lat;
 	item.lon = reference_setpoint.lon;
 	item.altitude = reference_setpoint.alt;
+
+	if (setpoint_altitude_is_terrain(reference_setpoint)) {
+		// keep following the terrain, the loiter supports terrain-relative altitude
+		item.frame = navigator_mission_item_s::FRAME_GLOBAL_TERRAIN_ALT;
+	}
+
 	item.loiter_radius = reference_setpoint.loiter_direction_counter_clockwise ?
 			     -reference_setpoint.loiter_radius : reference_setpoint.loiter_radius;
 	item.yaw = reference_setpoint.yaw;
@@ -793,12 +803,12 @@ MissionBlock::setLoiterItemCommonFields(struct mission_item_s *item)
 {
 	item->nav_cmd = NAV_CMD_LOITER_UNLIMITED;
 
-	item->altitude_is_relative = false;
+	item->frame = navigator_mission_item_s::FRAME_GLOBAL;
 	item->acceptance_radius = _navigator->get_acceptance_radius();
 	item->yaw = NAN;
 	item->time_inside = 0.0f;
 	item->autocontinue = false;
-	item->origin = ORIGIN_ONBOARD;
+	item->origin = navigator_mission_item_s::ORIGIN_ONBOARD;
 }
 
 void
@@ -825,12 +835,12 @@ MissionBlock::set_takeoff_item(struct mission_item_s *item, float abs_altitude)
 	item->yaw = NAN;
 
 	item->altitude = abs_altitude;
-	item->altitude_is_relative = false;
+	item->frame = navigator_mission_item_s::FRAME_GLOBAL;
 
 	item->acceptance_radius = _navigator->get_acceptance_radius();
 	item->loiter_radius = _navigator->get_default_loiter_rad();
 	item->autocontinue = false;
-	item->origin = ORIGIN_ONBOARD;
+	item->origin = navigator_mission_item_s::ORIGIN_ONBOARD;
 }
 
 void
@@ -842,7 +852,7 @@ MissionBlock::publishCourseHoldSetpoint(const float course_rad, const float alti
 
 	pos_sp_triplet->current.valid = true;
 	pos_sp_triplet->current.type = position_setpoint_s::SETPOINT_TYPE_POSITION;
-	pos_sp_triplet->current.alt = altitude_amsl;
+	set_setpoint_altitude_amsl(pos_sp_triplet->current, altitude_amsl);
 
 	// lat/lon are not used for course guidance but FixedWingModeManager::set_control_mode_current() requires
 	// PX4_ISFINITE(lat) && PX4_ISFINITE(lon) to classify the setpoint as valid and enter FW_POSCTRL_MODE_AUTO.
@@ -899,12 +909,12 @@ MissionBlock::set_land_item(struct mission_item_s *item)
 	item->yaw = NAN;
 
 	item->altitude = 0;
-	item->altitude_is_relative = false;
+	item->frame = navigator_mission_item_s::FRAME_GLOBAL;
 	item->loiter_radius = _navigator->get_default_loiter_rad();
 	item->acceptance_radius = _navigator->get_acceptance_radius();
 	item->time_inside = 0.0f;
 	item->autocontinue = true;
-	item->origin = ORIGIN_ONBOARD;
+	item->origin = navigator_mission_item_s::ORIGIN_ONBOARD;
 }
 
 void
@@ -913,14 +923,14 @@ MissionBlock::set_idle_item(struct mission_item_s *item)
 	item->nav_cmd = NAV_CMD_IDLE;
 	item->lat = _navigator->get_home_position()->lat;
 	item->lon = _navigator->get_home_position()->lon;
-	item->altitude_is_relative = false;
+	item->frame = navigator_mission_item_s::FRAME_GLOBAL;
 	item->altitude = _navigator->get_home_position()->alt;
 	item->yaw = NAN;
 	item->loiter_radius = _navigator->get_default_loiter_rad();
 	item->acceptance_radius = _navigator->get_acceptance_radius();
 	item->time_inside = 0.0f;
 	item->autocontinue = true;
-	item->origin = ORIGIN_ONBOARD;
+	item->origin = navigator_mission_item_s::ORIGIN_ONBOARD;
 }
 
 void
@@ -941,8 +951,12 @@ MissionBlock::get_absolute_altitude_for_item(const mission_item_s &mission_item)
 float
 MissionBlock::get_absolute_altitude_for_item(const mission_item_s &mission_item, float home_alt)
 {
-	if (mission_item.altitude_is_relative) {
+	if (mission_item_altitude_is_relative(mission_item)) {
 		return mission_item.altitude + home_alt;
+
+	} else if (mission_item_altitude_is_terrain(mission_item)) {
+		// the terrain below the item is unknown
+		return NAN;
 
 	} else {
 		return mission_item.altitude;
@@ -956,7 +970,7 @@ MissionBlock::copy_position_if_valid(struct mission_item_s *const mission_item,
 	if (setpoint->valid && setpoint->type == position_setpoint_s::SETPOINT_TYPE_POSITION) {
 		mission_item->lat = setpoint->lat;
 		mission_item->lon = setpoint->lon;
-		mission_item->altitude = setpoint->alt;
+		mission_item->altitude = get_setpoint_altitude_amsl(*setpoint);
 
 	} else {
 		mission_item->lat = _navigator->get_global_position()->lat;
@@ -964,7 +978,7 @@ MissionBlock::copy_position_if_valid(struct mission_item_s *const mission_item,
 		mission_item->altitude = _navigator->get_global_position()->alt;
 	}
 
-	mission_item->altitude_is_relative = false;
+	mission_item->frame = navigator_mission_item_s::FRAME_GLOBAL;
 }
 
 void
@@ -973,7 +987,7 @@ MissionBlock::set_align_mission_item(struct mission_item_s *const mission_item,
 {
 	mission_item->nav_cmd = NAV_CMD_WAYPOINT;
 	copy_position_if_valid(mission_item, &(_navigator->get_position_setpoint_triplet()->current));
-	mission_item->altitude_is_relative = false;
+	mission_item->frame = navigator_mission_item_s::FRAME_GLOBAL;
 	mission_item->autocontinue = true;
 	mission_item->time_inside = 0.0f;
 	mission_item->yaw = get_bearing_to_next_waypoint(
@@ -992,7 +1006,7 @@ MissionBlock::initialize()
 	_mission_item.acceptance_radius = _navigator->get_acceptance_radius();
 	_mission_item.time_inside = 0.0f;
 	_mission_item.autocontinue = true;
-	_mission_item.origin = ORIGIN_ONBOARD;
+	_mission_item.origin = navigator_mission_item_s::ORIGIN_ONBOARD;
 }
 
 void MissionBlock::setLoiterToAltMissionItem(mission_item_s &item, const PositionYawSetpoint &pos_yaw_sp,
@@ -1002,13 +1016,13 @@ void MissionBlock::setLoiterToAltMissionItem(mission_item_s &item, const Positio
 	item.lat = pos_yaw_sp.lat;
 	item.lon = pos_yaw_sp.lon;
 	item.altitude = pos_yaw_sp.alt;
-	item.altitude_is_relative = false;
+	item.frame = navigator_mission_item_s::FRAME_GLOBAL;
 	item.yaw = pos_yaw_sp.yaw;
 
 	item.acceptance_radius = _navigator->get_acceptance_radius();
 	item.time_inside = 0.0f;
 	item.autocontinue = true;
-	item.origin = ORIGIN_ONBOARD;
+	item.origin = navigator_mission_item_s::ORIGIN_ONBOARD;
 	item.loiter_radius = loiter_radius;
 }
 
@@ -1027,14 +1041,14 @@ void MissionBlock::setLoiterHoldMissionItem(mission_item_s &item, const Position
 	item.lat = pos_yaw_sp.lat;
 	item.lon = pos_yaw_sp.lon;
 	item.altitude = pos_yaw_sp.alt;
-	item.altitude_is_relative = false;
+	item.frame = navigator_mission_item_s::FRAME_GLOBAL;
 
 	item.yaw = NAN;
 
 	item.acceptance_radius = _navigator->get_acceptance_radius();
 	item.time_inside = math::max(loiter_time, 0.0f);
 	item.autocontinue = autocontinue;
-	item.origin = ORIGIN_ONBOARD;
+	item.origin = navigator_mission_item_s::ORIGIN_ONBOARD;
 	item.loiter_radius = loiter_radius;
 }
 
@@ -1044,12 +1058,12 @@ void MissionBlock::setMoveToPositionMissionItem(mission_item_s &item, const Posi
 	item.lat = pos_yaw_sp.lat;
 	item.lon = pos_yaw_sp.lon;
 	item.altitude = pos_yaw_sp.alt;
-	item.altitude_is_relative = false;
+	item.frame = navigator_mission_item_s::FRAME_GLOBAL;
 
 	item.autocontinue = true;
 	item.acceptance_radius = _navigator->get_acceptance_radius();
 	item.time_inside = 0.f;
-	item.origin = ORIGIN_ONBOARD;
+	item.origin = navigator_mission_item_s::ORIGIN_ONBOARD;
 
 	item.yaw = pos_yaw_sp.yaw;
 }
@@ -1064,19 +1078,26 @@ void MissionBlock::setLandMissionItem(mission_item_s &item, const PositionYawSet
 	item.acceptance_radius = _navigator->get_acceptance_radius();
 	item.time_inside = 0.0f;
 	item.autocontinue = true;
-	item.origin = ORIGIN_ONBOARD;
+	item.origin = navigator_mission_item_s::ORIGIN_ONBOARD;
 }
 
-void MissionBlock::startPrecLand(uint16_t land_precision)
+void MissionBlock::startPrecLand(float ground_alt_amsl)
 {
+	PrecLandMode mode;
+
 	if (_mission_item.land_precision == 1) {
-		_navigator->get_precland()->set_mode(PrecLandMode::Opportunistic);
-		_navigator->get_precland()->on_activation();
+		mode = PrecLandMode::Opportunistic;
 
 	} else if (_mission_item.land_precision == 2) {
-		_navigator->get_precland()->set_mode(PrecLandMode::Required);
-		_navigator->get_precland()->on_activation();
+		mode = PrecLandMode::Required;
+
+	} else {
+		PX4_WARN("Invalid land_precision, using opportunistic");
+		mode = PrecLandMode::Opportunistic;
 	}
+
+	_navigator->get_precland()->on_activation();
+	_navigator->get_precland()->start(mode, _mission_item.lat, _mission_item.lon, ground_alt_amsl);
 }
 
 void MissionBlock::updateAltToAvoidTerrainCollisionAndRepublishTriplet(const mission_item_s &mission_item)
@@ -1097,18 +1118,38 @@ void MissionBlock::updateAltToAvoidTerrainCollisionAndRepublishTriplet(const mis
 	    && _navigator->get_local_position()->dist_bottom_valid
 	    && _navigator->get_local_position()->dist_bottom < _navigator->get_nav_min_gnd_dist_param()
 	    && _navigator->get_local_position()->vz > FLT_EPSILON
-	    && _navigator->get_global_position()->alt - get_absolute_altitude_for_item(mission_item) >
+	    && _navigator->get_global_position()->alt - get_absolute_altitude_for_item_with_terrain(mission_item) >
 	    kAltitudeDifferenceForDescentCondition) {
 
 		_navigator->sendWarningDescentStoppedDueToTerrain();
 
 		struct position_setpoint_s *curr_sp = &_navigator->get_position_setpoint_triplet()->current;
-		curr_sp->alt = _navigator->get_global_position()->alt;
+		set_setpoint_altitude_amsl(*curr_sp, _navigator->get_global_position()->alt);
 		_navigator->set_position_setpoint_triplet_updated();
 
 		_mission_item.altitude = _navigator->get_global_position()->alt;
-		_mission_item.altitude_is_relative = false;
+		_mission_item.frame = navigator_mission_item_s::FRAME_GLOBAL;
 	}
+}
+
+float MissionBlock::get_absolute_altitude_for_item_with_terrain(const mission_item_s &mission_item) const
+{
+	if (mission_item_altitude_is_terrain(mission_item)) {
+		return altitudeReference().altitudeAmsl(mission_item.altitude, position_setpoint_s::ALT_REF_TERRAIN);
+	}
+
+	return get_absolute_altitude_for_item(mission_item);
+}
+
+float MissionBlock::get_setpoint_altitude_amsl(const position_setpoint_s &setpoint) const
+{
+	const float altitude_amsl = altitudeReference().setpointAmsl(setpoint);
+	return PX4_ISFINITE(altitude_amsl) ? altitude_amsl : _navigator->get_global_position()->alt;
+}
+
+AltitudeReference MissionBlock::altitudeReference() const
+{
+	return AltitudeReference::fromGlobalPosition(*_navigator->get_global_position());
 }
 
 void MissionBlock::updateFailsafeChecks()
@@ -1118,10 +1159,9 @@ void MissionBlock::updateFailsafeChecks()
 
 void MissionBlock::updateMaxHaglFailsafe()
 {
-	const float target_alt = _navigator->get_position_setpoint_triplet()->current.alt;
+	const position_setpoint_s &current_sp = _navigator->get_position_setpoint_triplet()->current;
 	const float max_alt = math::min(_navigator->get_local_position()->hagl_max_z, _navigator->get_local_position()->hagl_max_xy);
-	const float terrain_alt = _navigator->get_global_position()->terrain_alt;
-	const bool terrain_alt_valid = _navigator->get_global_position()->terrain_alt_valid;
+	const float target_hagl = altitudeReference().setpointAboveTerrain(current_sp);
 
 	// If the HAGL failsafe is declared during front transition, we enter a
 	// FW hold at the current low altitude while not having finished the
@@ -1130,7 +1170,7 @@ void MissionBlock::updateMaxHaglFailsafe()
 	// failsafe here.
 	const bool in_transition_to_fw = _navigator->get_vstatus()->in_transition_to_fw;
 
-	if (!in_transition_to_fw && terrain_alt_valid && (target_alt - terrain_alt) > max_alt) {
+	if (!in_transition_to_fw && PX4_ISFINITE(target_hagl) && target_hagl > max_alt) {
 		// Handle case where the altitude setpoint is above the maximum HAGL (height above ground level)
 		mavlink_log_info(_navigator->get_mavlink_log_pub(), "Target altitude higher than max HAGL\t");
 		events::send(events::ID("navigator_fail_max_hagl"), events::Log::Error, "Target altitude higher than max HAGL");

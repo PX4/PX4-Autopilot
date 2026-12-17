@@ -107,6 +107,14 @@ void TakeoffHandling::updateTakeoffState(const bool armed, const bool landed, co
 	if (!armed) {
 		_takeoff_state = TakeoffState::disarmed;
 	}
+
+	// Outside of the ramp, e.g. when skipping the takeoff, the ramp is either still ahead or done
+	if (_takeoff_state < TakeoffState::rampup) {
+		_takeoff_ramp_progress = 0.f;
+
+	} else if (_takeoff_state == TakeoffState::flight) {
+		_takeoff_ramp_progress = 1.f;
+	}
 }
 
 float TakeoffHandling::updateRamp(const float dt, const float takeoff_desired_vz)
@@ -119,7 +127,7 @@ float TakeoffHandling::updateRamp(const float dt, const float takeoff_desired_vz
 
 	if (_takeoff_state == TakeoffState::rampup) {
 		if (_takeoff_ramp_time > dt) {
-			_takeoff_ramp_progress += dt / _takeoff_ramp_time;
+			_takeoff_ramp_progress = math::min(_takeoff_ramp_progress + dt / _takeoff_ramp_time, 1.f);
 
 		} else {
 			_takeoff_ramp_progress = 1.f;

@@ -640,6 +640,43 @@ TEST_F(EkfHeightFusionTest, rngTerrainOnlyIsNotAHeightSource)
 	EXPECT_FALSE(_ekf_wrapper.isIntendingRangeHeightFusion());
 }
 
+TEST_F(EkfHeightFusionTest, rngStopsWhenSamplesCannotBeFused)
+{
+	// GIVEN: GNSS as the configured height reference and conditional range aid running
+	// close to the ground, which makes the range finder the active height reference
+	_ekf_wrapper.setGpsHeightRef();
+	_ekf_wrapper.enableGpsHeightFusion();
+	_ekf_wrapper.enableConditionalRangeHeightFusion();
+	_sensor_simulator.runSeconds(5);
+
+	ASSERT_TRUE(_ekf_wrapper.isIntendingGpsHeightFusion());
+	ASSERT_TRUE(_ekf_wrapper.isIntendingRangeHeightFusion());
+	ASSERT_TRUE(_ekf->getHeightSensorRef() == HeightSensor::RANGE);
+	ASSERT_TRUE(_ekf->isHeightAboveGroundEstimateValid());
+
+	// WHEN: the range finder keeps sending at its usual rate but timestamps the samples
+	// with a clock that runs slow, so they fall behind the fusion time horizon
+	_sensor_simulator.stopRangeFinder();
+	const uint64_t time_start = _sensor_simulator.getTime();
+
+	for (int i = 0; i < 300; i++) {
+		_sensor_simulator.runMicroseconds(33333);
+
+		estimator::sensor::rangeSample sample{};
+		sample.time_us = time_start + (_sensor_simulator.getTime() - time_start) / 2;
+		sample.rng = 1.f;
+		sample.quality = 100;
+		_ekf->setRangeData(sample);
+	}
+
+	// THEN: none of these samples can be fused, so the range fusion stops and the
+	// height reference goes back to GNSS instead of staying on a silent range finder
+	EXPECT_FALSE(_ekf_wrapper.isIntendingRangeHeightFusion());
+	EXPECT_FALSE(_ekf_wrapper.isIntendingTerrainRngFusion());
+	EXPECT_TRUE(_ekf->getHeightSensorRef() == HeightSensor::GNSS);
+	EXPECT_FALSE(_ekf->isHeightAboveGroundEstimateValid());
+}
+
 TEST_F(EkfHeightFusionTest, changeEkfOriginAlt)
 {
 	_sensor_simulator.startBaro();

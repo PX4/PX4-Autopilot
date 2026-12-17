@@ -39,7 +39,7 @@ The message includes fields for the roll, pitch, yaw, throttle and flaps, along 
 | <a id="fld_aux4"></a>aux4                                                                         | `float32` |                                                                  |            |                                                                                                   |
 | <a id="fld_aux5"></a>aux5                                                                         | `float32` |                                                                  |            |                                                                                                   |
 | <a id="fld_aux6"></a>aux6                                                                         | `float32` |                                                                  |            |                                                                                                   |
-| <a id="fld_sticks_moving"></a>sticks_moving                                  | `bool`    |                                                                  |            | manual control override request in an auto or offboard mode, only gets true if feature is enabled |
+| <a id="fld_sticks_moving"></a>sticks_moving                                  | `bool`    |                                                                  |            | manual control override request, only gets true if feature is enabled                             |
 | <a id="fld_buttons"></a>buttons                                                                   | `uint16`  |                                                                  |            | From uint16 buttons field of Mavlink manual_control message                  |
 
 ## Constants
@@ -117,7 +117,7 @@ float32 aux4
 float32 aux5
 float32 aux6
 
-bool sticks_moving # manual control override request in an auto or offboard mode, only gets true if feature is enabled
+bool sticks_moving # manual control override request, only gets true if feature is enabled
 
 uint16 buttons		# From uint16 buttons field of Mavlink manual_control message
 

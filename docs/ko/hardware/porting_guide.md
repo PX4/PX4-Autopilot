@@ -31,6 +31,10 @@ Board startup and configuration files are located under [/boards](https://github
 
 See [NuttX Board Porting Guide](porting_guide_nuttx.md).
 
+### Zephyr
+
+See [Zephyr Board Porting Guide](porting_guide_zephyr.md).
+
 ### Linux
 
 Linux 보드에는 OS와 커널 설정이 포함되어 있지 않습니다.

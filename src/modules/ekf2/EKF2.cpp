@@ -257,6 +257,7 @@ void EKF2::AdvertiseTopics()
 	_estimator_sensor_bias_pub.advertise();
 	_estimator_status_pub.advertise();
 	_estimator_status_flags_pub.advertise();
+	_ekf2_timestamps_pub.advertise();
 
 	if (!_replay_mode) {
 		_estimator_fc_pub.advertise();
@@ -417,7 +418,8 @@ bool EKF2::multi_init(int imu, int mag)
 	if ((status_instance >= 0) && changed_instance
 	    && (_attitude_pub.get_instance() == status_instance)
 	    && (_local_position_pub.get_instance() == status_instance)
-	    && (_global_position_pub.get_instance() == status_instance)) {
+	    && (_global_position_pub.get_instance() == status_instance)
+	    && (_ekf2_timestamps_pub.get_instance() == status_instance)) {
 
 		_instance = status_instance;
 
@@ -526,6 +528,24 @@ void EKF2::Run()
 			command_ack.command = vehicle_command.command;
 			command_ack.target_system = vehicle_command.source_system;
 			command_ack.target_component = vehicle_command.source_component;
+			bool publish_command_ack = !_multi_mode;
+
+#if defined(CONFIG_EKF2_MULTI_INSTANCE)
+
+			if (_multi_mode) {
+				// only the primary instance ACKs, so a stopped or stalled instance doesn't suppress the ACK
+				estimator_selector_status_s selector_status;
+
+				if (_estimator_selector_status_sub.copy(&selector_status)
+				    && (hrt_absolute_time() < selector_status.timestamp + 3_s)) {
+					publish_command_ack = (static_cast<int>(selector_status.primary_instance) == _instance);
+
+				} else {
+					publish_command_ack = (_instance == 0);
+				}
+			}
+
+#endif // CONFIG_EKF2_MULTI_INSTANCE
 
 			if (vehicle_command.command == vehicle_command_s::VEHICLE_CMD_SET_GPS_GLOBAL_ORIGIN
 			    || vehicle_command.command == vehicle_command_s::VEHICLE_CMD_DO_SET_GLOBAL_ORIGIN) {
@@ -582,24 +602,48 @@ void EKF2::Run()
 					command_ack.result = vehicle_command_ack_s::VEHICLE_CMD_RESULT_TEMPORARILY_REJECTED; // TODO: expand
 				}
 
-				command_ack.timestamp = hrt_absolute_time();
-				_vehicle_command_ack_pub.publish(command_ack);
+				if (publish_command_ack) {
+					command_ack.timestamp = hrt_absolute_time();
+					_vehicle_command_ack_pub.publish(command_ack);
+				}
 			}
 
 			if (vehicle_command.command == vehicle_command_s::VEHICLE_CMD_EXTERNAL_WIND_ESTIMATE) {
 #if defined(CONFIG_EKF2_WIND)
-				// wind direction is given as azimuth where wind blows FROM
-				// PX4 backend expects direction where wind blows TO
-				const float wind_direction_rad = wrap_pi(math::radians(vehicle_command.param3) + M_PI_F);
-				const float wind_direction_accuracy_rad = math::radians(vehicle_command.param4);
-				_ekf.resetWindToExternalObservation(vehicle_command.param1, wind_direction_rad, vehicle_command.param2,
-								    wind_direction_accuracy_rad);
-				command_ack.result = vehicle_command_ack_s::VEHICLE_CMD_RESULT_ACCEPTED;
+				// speed and direction are mandatory, accuracies are NaN if unknown
+				static constexpr float kMaxWindDirectionDeg = 360.f;
+				const bool params_valid = PX4_ISFINITE(vehicle_command.param1) && (vehicle_command.param1 >= 0.f)
+							  && PX4_ISFINITE(vehicle_command.param3) && (vehicle_command.param3 >= 0.f)
+							  && (vehicle_command.param3 <= kMaxWindDirectionDeg)
+							  && !(vehicle_command.param2 < 0.f)
+							  && !(vehicle_command.param4 < 0.f);
+
+				if (!params_valid) {
+					command_ack.result = vehicle_command_ack_s::VEHICLE_CMD_RESULT_DENIED;
+
+				} else {
+					// wind direction is given as azimuth where wind blows FROM
+					// PX4 backend expects direction where wind blows TO
+					const float wind_direction_rad = wrap_pi(math::radians(vehicle_command.param3) + M_PI_F);
+					const float wind_direction_accuracy_rad = math::radians(vehicle_command.param4);
+
+					if (_ekf.resetWindToExternalObservation(vehicle_command.param1, wind_direction_rad, vehicle_command.param2,
+										wind_direction_accuracy_rad)) {
+						command_ack.result = vehicle_command_ack_s::VEHICLE_CMD_RESULT_ACCEPTED;
+
+					} else {
+						command_ack.result = vehicle_command_ack_s::VEHICLE_CMD_RESULT_TEMPORARILY_REJECTED;
+					}
+				}
+
 #else
 				command_ack.result = vehicle_command_ack_s::VEHICLE_CMD_RESULT_UNSUPPORTED;
 #endif // CONFIG_EKF2_WIND
-				command_ack.timestamp = hrt_absolute_time();
-				_vehicle_command_ack_pub.publish(command_ack);
+
+				if (publish_command_ack) {
+					command_ack.timestamp = hrt_absolute_time();
+					_vehicle_command_ack_pub.publish(command_ack);
+				}
 			}
 
 			if (vehicle_command.command == vehicle_command_s::VEHICLE_CMD_EXTERNAL_ATTITUDE_ESTIMATE) {
@@ -1338,7 +1382,7 @@ void EKF2::PublishEventFlags(const hrt_abstime &timestamp)
 
 void EKF2::PublishGlobalPosition(const hrt_abstime &timestamp, const LatLonAlt &lla)
 {
-	if (_ekf.global_origin_valid() && _ekf.control_status().flags.yaw_align) {
+	if (_ekf.global_origin_valid()) {
 		// generate and publish global position data
 		vehicle_global_position_s global_pos{};
 		global_pos.timestamp_sample = timestamp;
@@ -1346,7 +1390,8 @@ void EKF2::PublishGlobalPosition(const hrt_abstime &timestamp, const LatLonAlt &
 		// Position GPS / WGS84 frame
 		global_pos.lat = lla.latitude_deg();
 		global_pos.lon = lla.longitude_deg();
-		global_pos.lat_lon_valid = _ekf.isGlobalHorizontalPositionValid();
+		// Without yaw alignment motion is integrated in a frame of unknown heading
+		global_pos.lat_lon_valid = _ekf.isGlobalHorizontalPositionValid() && _ekf.control_status_flags().yaw_align;
 
 		global_pos.alt = lla.altitude();
 		global_pos.alt_valid = _ekf.isGlobalVerticalPositionValid();
@@ -1373,7 +1418,8 @@ void EKF2::PublishGlobalPosition(const hrt_abstime &timestamp, const LatLonAlt &
 
 		// Terrain altitude in m, WGS84
 		global_pos.terrain_alt = _ekf.getEkfGlobalOriginAltitude() - _ekf.getTerrainVertPos();
-		global_pos.terrain_alt_valid = _ekf.isTerrainEstimateValid();
+		// also valid with the range finder as height reference: the ground is the datum, the terrain constant
+		global_pos.terrain_alt_valid = _ekf.isHeightAboveGroundEstimateValid();
 
 		float delta_hagl = 0.f;
 		_ekf.get_hagl_reset(&delta_hagl, &global_pos.terrain_reset_counter);
@@ -2223,7 +2269,7 @@ void EKF2::UpdateAirspeedSample(ekf2_timestamps_s &ekf2_timestamps)
 					ekf2_timestamps.timestamp);
 		}
 
-	} else if (((ekf2_timestamps.timestamp - _airspeed_validated_timestamp_last) > 3_s) && _airspeed_sub.updated()) {
+	} else if ((ekf2_timestamps.timestamp > _airspeed_validated_timestamp_last + 3_s) && _airspeed_sub.updated()) {
 		// use ORB_ID(airspeed) if ORB_ID(airspeed_validated) is unavailable
 		airspeed_s airspeed;
 
@@ -2672,7 +2718,7 @@ void EKF2::UpdateRangeSample(ekf2_timestamps_s &ekf2_timestamps)
 				ekf2_timestamps.timestamp);
 	}
 
-	if (_last_range_sensor_update < ekf2_timestamps.timestamp - 1_s) {
+	if (ekf2_timestamps.timestamp > _last_range_sensor_update + 1_s) {
 		// force reselection after timeout
 		_distance_sensor_selected = -1;
 	}
@@ -2908,8 +2954,8 @@ int EKF2::task_spawn(int argc, char *argv[])
 	int32_t sens_imu_mode = 1;
 	param_get(param_find("SENS_IMU_MODE"), &sens_imu_mode);
 
-	if (sens_imu_mode == 0) {
-		// ekf selector requires SENS_IMU_MODE = 0
+	if ((sens_imu_mode == 0) || (sens_imu_mode == 3)) {
+		// ekf selector requires SENS_IMU_MODE 0 or 3
 		multi_mode = true;
 
 		// IMUs (1 - MAX_NUM_IMUS supported)

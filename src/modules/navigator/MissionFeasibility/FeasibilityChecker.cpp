@@ -142,6 +142,12 @@ void FeasibilityChecker::updateData()
 	if (handle != PARAM_INVALID) {
 		param_get(handle, &_param_mis_takeoff_land_req);
 	}
+
+	handle = param_find("NAV_MIN_GND_DIST");
+
+	if (handle != PARAM_INVALID) {
+		param_get(handle, &_param_nav_min_gnd_dist);
+	}
 }
 
 bool FeasibilityChecker::processNextItem(mission_item_s &mission_item, const int current_index, const int total_count)
@@ -230,7 +236,7 @@ void FeasibilityChecker::doMulticopterChecks(mission_item_s &mission_item, const
 bool FeasibilityChecker::checkMissionItemValidity(mission_item_s &mission_item, const int current_index)
 {
 	/* reject relative alt without home set */
-	if (mission_item.altitude_is_relative && !PX4_ISFINITE(_home_alt_msl)
+	if (mission_item_altitude_is_relative(mission_item) && !PX4_ISFINITE(_home_alt_msl)
 	    && mission_item_contains_position(mission_item)) {
 
 		mavlink_log_critical(_mavlink_log_pub, "Mission rejected: No home pos, WP %d uses rel alt\t", current_index + 1);
@@ -239,6 +245,31 @@ bool FeasibilityChecker::checkMissionItemValidity(mission_item_s &mission_item, 
 				      current_index + 1);
 		return false;
 
+	}
+
+	/* reject terrain-relative alt where it can not be flown: only the fixed-wing mode manager follows terrain-relative
+	 * setpoints (VTOLs also not in fixed-wing mode), and navigator only for waypoints and loiters */
+	if (mission_item_altitude_is_terrain(mission_item)
+	    && (mission_item_contains_position(mission_item) || mission_item.nav_cmd == NAV_CMD_DO_SET_ROI_LOCATION)
+	    && (_vehicle_type != VehicleType::FixedWing || !mission_item_supports_terrain_altitude(mission_item))) {
+
+		mavlink_log_critical(_mavlink_log_pub, "Mission rejected: WP %d terrain alt unsupported\t", current_index + 1);
+		events::send<int16_t>(events::ID("navigator_mis_terrain_alt_cmd"), {events::Log::Error, events::LogInternal::Info},
+				      "Mission rejected: item {1} uses terrain-relative altitude, only supported for fixed-wing waypoints and loiters",
+				      current_index + 1);
+		return false;
+	}
+
+	/* reject terrain-relative alt below the minimum height above ground, navigator would stop the descent to it */
+	if (mission_item_altitude_is_terrain(mission_item) && mission_item_contains_position(mission_item)
+	    && _param_nav_min_gnd_dist > FLT_EPSILON && mission_item.altitude < _param_nav_min_gnd_dist) {
+
+		mavlink_log_critical(_mavlink_log_pub, "Mission rejected: WP %d below NAV_MIN_GND_DIST\t",
+				     current_index + 1);
+		events::send<int16_t, float>(events::ID("navigator_mis_terrain_alt_below_min_gnd_dist"), {events::Log::Error, events::LogInternal::Info},
+					     "Mission rejected: item {1} is below the minimum height above ground of {2:.1m}",
+					     current_index + 1, _param_nav_min_gnd_dist);
+		return false;
 	}
 
 	// check if we find unsupported items and reject mission if so
@@ -323,7 +354,7 @@ bool FeasibilityChecker::checkTakeoff(mission_item_s &mission_item)
 	// look for a takeoff waypoint
 	if (mission_item.nav_cmd == NAV_CMD_TAKEOFF || mission_item.nav_cmd == NAV_CMD_VTOL_TAKEOFF) {
 		// make sure that the altitude of the waypoint is above the home altitude
-		const float takeoff_alt = mission_item.altitude_is_relative
+		const float takeoff_alt = mission_item_altitude_is_relative(mission_item)
 					  ? mission_item.altitude
 					  : mission_item.altitude - _home_alt_msl;
 
@@ -331,7 +362,7 @@ bool FeasibilityChecker::checkTakeoff(mission_item_s &mission_item)
 			mavlink_log_critical(_mavlink_log_pub, "Mission rejected: Takeoff altitude below home altitude!\t");
 			events::send<float>(events::ID("navigator_mis_takeoff_too_low"), {events::Log::Error, events::LogInternal::Info},
 					    "Mission rejected: takeoff altitude too low! Minimum: {1:.1m_v}",
-					    mission_item.altitude_is_relative ? 0.0f : _home_alt_msl);
+					    mission_item_altitude_is_relative(mission_item) ? 0.0f : _home_alt_msl);
 			return false;
 		}
 
@@ -393,9 +424,18 @@ bool FeasibilityChecker::checkFixedWingLandApproach(mission_item_s &mission_item
 
 		if (mission_item_contains_position(_mission_item_previous)) {
 
-			const float land_alt_amsl = mission_item.altitude_is_relative ? mission_item.altitude +
+			// the approach altitude above the landing point can not be checked with a terrain-relative entrance
+			if (mission_item_altitude_is_terrain(_mission_item_previous)) {
+				mavlink_log_critical(_mavlink_log_pub,
+						     "Mission rejected: approach WP uses terrain alt\t");
+				events::send(events::ID("navigator_mis_approach_wp_terrain"), {events::Log::Error, events::LogInternal::Info},
+					     "Mission rejected: the approach waypoint can not use terrain-relative altitude");
+				return false;
+			}
+
+			const float land_alt_amsl = mission_item_altitude_is_relative(mission_item) ? mission_item.altitude +
 						    _home_alt_msl : mission_item.altitude;
-			const float entrance_alt_amsl = _mission_item_previous.altitude_is_relative ? _mission_item_previous.altitude +
+			const float entrance_alt_amsl = mission_item_altitude_is_relative(_mission_item_previous) ? _mission_item_previous.altitude +
 							_home_alt_msl : _mission_item_previous.altitude;
 			const float relative_approach_altitude = entrance_alt_amsl - land_alt_amsl;
 

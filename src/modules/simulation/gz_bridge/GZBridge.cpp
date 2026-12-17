@@ -811,8 +811,8 @@ void GZBridge::addGpsNoise(double &latitude, double &longitude, double &altitude
 					    _pos_random_walk * math::generate_wgn() * _pos_noise_amplitude * 1.5f -
 					    0.02f * _gnss_pos_noise_d[instance_index];
 
-	latitude += math::degrees((double)_gnss_pos_noise_n[instance_index] / CONSTANTS_RADIUS_OF_EARTH);
-	longitude += math::degrees((double)_gnss_pos_noise_e[instance_index] / CONSTANTS_RADIUS_OF_EARTH);
+	add_vector_to_global_position(latitude, longitude, _gnss_pos_noise_n[instance_index],
+				      _gnss_pos_noise_e[instance_index], &latitude, &longitude);
 	altitude += (double)_gnss_pos_noise_d[instance_index];
 
 	_gnss_vel_noise_n[instance_index] = _vel_markov_time * _gnss_vel_noise_n[instance_index] +
@@ -918,6 +918,32 @@ void GZBridge::navSatCallback(const gz::msgs::NavSat &msg, uint8_t instance_inde
 	sensor_gnss.spoofing_state = 0;
 	sensor_gnss.vel_ned_valid = true;
 	sensor_gnss.satellites_used = _param_sim_gps_used.get();
+
+	// Receiver status set by a Gazebo plugin (e.g. a GNSS jammer) overrides the defaults above
+	for (const auto &entry : msg.header().data()) {
+		if (entry.value_size() == 0) {
+			continue;
+		}
+
+		const std::string &key = entry.key();
+		const char *value = entry.value(0).c_str();
+
+		if (key == "jamming_state") {
+			sensor_gnss.jamming_state = atoi(value);
+
+		} else if (key == "jamming_indicator") {
+			sensor_gnss.jamming_indicator = atoi(value);
+
+		} else if (key == "fix_type") {
+			sensor_gnss.fix_type = atoi(value);
+
+		} else if (key == "eph") {
+			sensor_gnss.eph = strtof(value, nullptr);
+
+		} else if (key == "epv") {
+			sensor_gnss.epv = strtof(value, nullptr);
+		}
+	}
 
 	if (failure_injection::process_gnss(_failure_config, instance_index, sensor_gnss, _gnss_stuck[instance_index])) {
 		_sensor_gnss_pub[instance_index].publish(sensor_gnss);

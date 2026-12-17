@@ -99,6 +99,7 @@ The setup for multiple EKF instances is controlled by the following parameters:
 
 - [SENS_IMU_MODE](../advanced_config/parameter_reference.md#SENS_IMU_MODE):
   Set to 0 if running multiple EKF instances with IMU sensor diversity, ie [EKF2_MULTI_IMU](../advanced_config/parameter_reference.md#EKF2_MULTI_IMU) > 1.
+  Set to 3 to also fly the rate controller on the median of all gyros.
 
   When set to 1 (default for single EKF operation) the sensor module selects IMU data used by the EKF.
   This provides protection against loss of data from the sensor but does not protect against bad sensor data.
@@ -604,7 +605,7 @@ When this has been done, the performance metadata files can be processed to prov
 - Attitude output data is found in the [VehicleAttitude](https://github.com/PX4/PX4-Autopilot/blob/main/msg/versioned/VehicleAttitude.msg) message.
 - Local position output data is found in the [VehicleLocalPosition](https://github.com/PX4/PX4-Autopilot/blob/main/msg/versioned/VehicleLocalPosition.msg) message.
 - Global \(WGS-84\) output data is found in the [VehicleGlobalPosition](https://github.com/PX4/PX4-Autopilot/blob/main/msg/versioned/VehicleGlobalPosition.msg) message.
-- Wind velocity output data is found in the [AirspeedWind.msg](https://github.com/PX4/PX4-Autopilot/blob/main/msg/AirspeedWind.msg) message.
+- Wind velocity output data is found in the [AirspeedValidatorStatus.msg](https://github.com/PX4/PX4-Autopilot/blob/main/msg/AirspeedValidatorStatus.msg) message.
 
 ### States
 

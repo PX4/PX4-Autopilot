@@ -97,7 +97,9 @@ _Стандартна поведінка_ полягає в тому, щоб з�
 
 Налаштування для декількох екземплярів EKF контролюються наступними параметрами:
 
-- [SENS_IMU_MODE](../advanced_config/parameter_reference.md#SENS_IMU_MODE): Встановлено на 0, якщо запускаються декілька екземплярів EKF з диверсифікацією датчика ймовірності, тобто [EKF2_MULTI_IMU](../advanced_config/parameter_reference.md#EKF2_MULTI_IMU) > 1.
+- [SENS_IMU_MODE](../advanced_config/parameter_reference.md#SENS_IMU_MODE):
+  Set to 0 if running multiple EKF instances with IMU sensor diversity, ie [EKF2_MULTI_IMU](../advanced_config/parameter_reference.md#EKF2_MULTI_IMU) > 1.
+  Set to 3 to also fly the rate controller on the median of all gyros.
 
   Коли встановлено на 1 (за замовчуванням для роботи з одним EKF), модуль датчика вибирає дані IMU, що використовуються EKF.
   Це забезпечує захист від втрати даних від датчика, але не захищає від поганих даних датчика.

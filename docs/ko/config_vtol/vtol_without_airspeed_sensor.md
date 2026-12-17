@@ -42,7 +42,7 @@ Plot the altitude (`GPOS.Alt`), thrust (`ATC1.Thrust`), groundspeed (Expression:
 이 값은 최소 전환 시간을 설정하는 데 사용됩니다.
 
 마지막으로 크루즈 비행 중 지상 속도를 기록하십시오.
-This will be used to set the minimum transition time.
+This will be used to set the open-loop transition time.
 For safety reasons you should add +- 30% to this time.
 
 Finally take note of the groundspeed during cruise flight.
@@ -60,7 +60,8 @@ Note that QGC scales this from `1..100` and the thrust value from the log is sca
 그러므로, 0.65의 추력을 65로 입력해야합니다.
 For safety reasons it is recommended to add +- 10% throttle to the determined value for testing a first flight.
 
-Set the minimum front transition time ([VT_TRANS_MIN_TM](../advanced_config/parameter_reference.md#VT_TRANS_MIN_TM)) to the number of seconds determined from the reference flight and add +- 30% for safety.
+Set the open-loop front transition time ([VT_F_TR_OL_TM](../advanced_config/parameter_reference.md#VT_F_TR_OL_TM)) to the number of seconds needed to reach [VT_ARSP_TRANS](../advanced_config/parameter_reference.md#VT_ARSP_TRANS) in the reference flight.
+Towards the end of the transition, the multicopter motors are ramped down. This starts when airspeed surpasses [VT_ARSP_BLEND](../advanced_config/parameter_reference.md#VT_ARSP_BLEND) -- as airspeed is not measured, a proxy is used which starts at 0 and increases linearly to reach [VT_ARSP_TRANS](../advanced_config/parameter_reference.md#VT_ARSP_TRANS) at ([VT_F_TR_OL_TM](../advanced_config/parameter_reference.md#VT_F_TR_OL_TM)) after starting the transition.
 
 ### 권장 매개 변수(선택 사항)
 
@@ -100,5 +101,5 @@ The relevant parameters are:
 - [SYS_HAS_NUM_ASPD](../advanced_config/parameter_reference.md#SYS_HAS_NUM_ASPD)
 - [EKF2_EN](../advanced_config/parameter_reference.md#EKF2_EN) (1), [ATT_EN](../advanced_config/parameter_reference.md#ATT_EN) (0), [LPE_EN](../advanced_config/parameter_reference.md#LPE_EN) (0)
 - [FW_THR_TRIM](../advanced_config/parameter_reference.md#FW_THR_TRIM): determined (e.g. 70%)
-- [VT_TRANS_MIN_TM](../advanced_config/parameter_reference.md#VT_TRANS_MIN_TM): determined (e.g. 10 seconds)
+- [VT_F_TR_OL_TM](../advanced_config/parameter_reference.md#VT_F_TR_OL_TM): determined (e.g. 10 seconds)
 - [VT_FW_MIN_ALT](../advanced_config/parameter_reference.md#VT_FW_MIN_ALT): 15
