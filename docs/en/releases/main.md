@@ -139,6 +139,9 @@ Please continue reading for [upgrade instructions](#upgrade-guide).
   The same applies whenever Return cannot run, for example without a valid Home position or when an external Return mode reports that it cannot run.
   Without a rally point the check reports an error in flight whatever [COM_ARM_RTL_REQ](../advanced_config/parameter_reference.md#COM_ARM_RTL_REQ) says; the parameter only decides arming.
   `RTL_TYPE` 5 no longer requires a Home position; a rally point with an altitude relative to Home is skipped while Home is not set.
+- **The airspeed [first principle check](../advanced_config/airspeed_validation.md#first-principle-check) has new limits that should be tuned per airframe.**
+  It now checks the TECS integrators against [ASPD_FP_THR](../advanced_config/parameter_reference.md#ASPD_FP_THR) and [ASPD_FP_PTCH](../advanced_config/parameter_reference.md#ASPD_FP_PTCH).
+  `ASPD_FP_T_WINDOW` has been removed. ([PX4-Autopilot#30314](https://github.com/PX4/PX4-Autopilot/pull/30314))
 
 ## Other changes
 
