@@ -348,7 +348,7 @@ void FlightTaskAuto::_prepareLandSetpoints()
 		_land_ground_z_timestamp = _time_stamp_current;
 
 	} else if (PX4_ISFINITE(_land_ground_z) && PX4_ISFINITE(_position(2))
-		   && (_time_stamp_current - _land_ground_z_timestamp < kGroundHoldTimeout)) {
+		   && (_time_stamp_current < _land_ground_z_timestamp + kGroundHoldTimeout)) {
 		_dist_to_ground = _land_ground_z - _position(2);
 		ground_source = _land_best_ground_source;
 	}
