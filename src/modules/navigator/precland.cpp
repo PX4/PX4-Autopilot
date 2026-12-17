@@ -314,7 +314,7 @@ PrecLand::run_state_horizontal_approach()
 	} else if (at_target && !target_valid()) {
 		target_lost();
 
-	} else if (hrt_absolute_time() - _centered_since > 2000000) {
+	} else if (hrt_absolute_time()  > _centered_since + 2000000) {
 		switch_to_state(PrecLandState::DescendAboveTarget);
 
 	} else {
@@ -494,7 +494,7 @@ void PrecLand::update_map_ref()
 
 bool PrecLand::target_seen()
 {
-	return target_valid() && (hrt_absolute_time() - _target_pose.timestamp) < 500000; // Seen in the past 0.5s
+	return target_valid() && (hrt_absolute_time() < _target_pose.timestamp + 500000); // Seen in the past 0.5s
 }
 
 bool PrecLand::target_within(float r)
