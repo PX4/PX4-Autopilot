@@ -225,7 +225,7 @@ Graphs showing how these are used [can be found here](../middleware/uorb_graph.m
 - [Ping](Ping.md)
 - [PositionControllerLandingStatus](PositionControllerLandingStatus.md)
 - [PositionControllerStatus](PositionControllerStatus.md)
-- [PositionSetpoint](PositionSetpoint.md) — this file is only used in the position_setpoint triple as a dependency.
+- [PositionSetpoint](PositionSetpoint.md) — Global position setpoint.
 - [PositionSetpointTriplet](PositionSetpointTriplet.md) — Global position setpoint triplet in WGS84 coordinates. This are the three next waypoints (or just the next two or one).
 - [PowerButtonState](PowerButtonState.md) — power button state notification message.
 - [PowerMonitor](PowerMonitor.md) — power monitor message.

@@ -44658,9 +44658,7 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 
 Rejoin the mission route when Mission starts or resumes in flight.
 
-A multicopter joins the route near it instead of flying to the
-current item. Skipped items do not run. Keep this off for camera
-surveys, which would miss images.
+A multicopter joins the route near it instead of flying to the current item. If it cannot join, it holds and retries. Skipped items do not run. Keep this off for camera surveys, which would miss images.
 
 
 **Values:**
