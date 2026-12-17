@@ -207,14 +207,6 @@ private:
 	}
 
 
-	enum CheckTypeBits {
-		CHECK_TYPE_ONLY_DATA_MISSING_BIT = (1 << 0),
-		CHECK_TYPE_DATA_STUCK_BIT = (1 << 1),
-		CHECK_TYPE_INNOVATION_BIT = (1 << 2),
-		CHECK_TYPE_LOAD_FACTOR_BIT = (1 << 3),
-		CHECK_TYPE_FIRST_PRINCIPLE_BIT = (1 << 4)
-	};
-
 	AlphaFilter<float> _throttle_filtered{_kThrottleFilterTimeConstant};
 	uint64_t _t_last_throttle_fw{0};
 
@@ -493,7 +485,7 @@ AirspeedModule::Run()
 
 			} else if (_time_now_usec > _time_last_airspeed_update[i] + 1_s) {
 				// declare airspeed invalid if more then 1s since last raw airspeed update
-				_airspeed_validator[i].reset_airspeed_to_invalid(_time_now_usec);
+				_airspeed_validator[i].set_data_missing(_time_now_usec);
 
 			}
 
@@ -588,14 +580,7 @@ void AirspeedModule::update_params()
 		_airspeed_validator[i].set_checks_clear_delay(_param_aspd_fs_t_start.get());
 		_airspeed_validator[i].set_airspeed_stall(_param_fw_airspd_stall.get());
 
-		_airspeed_validator[i].set_enable_data_stuck_check(_param_aspd_do_checks.get() &
-				CheckTypeBits::CHECK_TYPE_DATA_STUCK_BIT);
-		_airspeed_validator[i].set_enable_innovation_check(_param_aspd_do_checks.get() &
-				CheckTypeBits::CHECK_TYPE_INNOVATION_BIT);
-		_airspeed_validator[i].set_enable_load_factor_check(_param_aspd_do_checks.get() &
-				CheckTypeBits::CHECK_TYPE_LOAD_FACTOR_BIT);
-		_airspeed_validator[i].set_enable_first_principle_check(_param_aspd_do_checks.get() &
-				CheckTypeBits::CHECK_TYPE_FIRST_PRINCIPLE_BIT);
+		_airspeed_validator[i].set_enabled_checks(_param_aspd_do_checks.get());
 		_airspeed_validator[i].set_fp_limits(_param_aspd_fp_thr.get(), _param_aspd_fp_ptch.get());
 	}
 }
@@ -771,8 +756,7 @@ void AirspeedModule::select_airspeed_and_publish()
 	}
 
 	const bool airspeed_sensor_switching_allowed = _number_of_airspeed_sensors > 0 &&
-			_param_aspd_primary.get() > static_cast<int>(AirspeedSource::GROUND_MINUS_WIND)
-			&& _param_aspd_do_checks.get();
+			_param_aspd_primary.get() > static_cast<int>(AirspeedSource::GROUND_MINUS_WIND);
 
 	const bool airspeed_sensor_added = _prev_number_of_airspeed_sensors < _number_of_airspeed_sensors;
 

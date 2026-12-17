@@ -81,12 +81,12 @@ public:
 
 	void update_airspeed_validator(const airspeed_validator_update_data &input_data);
 
-	void reset_airspeed_to_invalid(const uint64_t timestamp);
+	void set_data_missing(const uint64_t timestamp);
 
 	float get_IAS() { return _IAS; }
 	float get_CAS() { return _CAS; }
 	float get_TAS() { return _TAS; }
-	bool get_airspeed_valid() { return _airspeed_valid; }
+	bool get_airspeed_valid() { return _failed_checks == 0; }
 	float get_CAS_scale_validated() {return _CAS_scale_validated;}
 
 	airspeed_wind_s get_wind_estimator_states(uint64_t timestamp);
@@ -113,10 +113,11 @@ public:
 	void set_scale_init(float scale) { _wind_estimator.set_scale_init(scale); }
 	void reset_scale_estimator() { _wind_estimator.reset_scale_to_init(); }
 
-	void set_enable_data_stuck_check(bool enable) { _data_stuck_check_enabled = enable; }
-	void set_enable_innovation_check(bool enable) { _innovation_check_enabled = enable; }
-	void set_enable_load_factor_check(bool enable) { _load_factor_check_enabled = enable; }
-	void set_enable_first_principle_check(bool enable) { _first_principle_check_enabled = enable; }
+	void set_enabled_checks(uint8_t enabled_checks)
+	{
+		_enabled_checks = enabled_checks;
+		_failed_checks &= enabled_checks | airspeed_wind_s::AIRSPEED_CHECK_DATA_MISSING; // always enabled
+	}
 	void set_fp_limits(float throttle_integ_limit, float pitch_integ_limit)
 	{
 		_fp_throttle_integ_limit = throttle_integ_limit;
@@ -127,11 +128,8 @@ private:
 
 	WindEstimator _wind_estimator{}; ///< wind estimator instance running in this particular airspeedValidator
 
-	// Check enabling
-	bool _data_stuck_check_enabled{false};
-	bool _innovation_check_enabled{false};
-	bool _load_factor_check_enabled{false};
-	bool _first_principle_check_enabled{false};
+	uint8_t _enabled_checks{0}; ///< airspeed_wind_s::AIRSPEED_CHECK_*
+	uint8_t _failed_checks{0}; ///< AIRSPEED_CHECK_* declared failed after the delays, unlike the momentary *_failed bools
 
 	// airspeed scale validity check
 	static constexpr int SCALE_CHECK_SAMPLES = 12; ///< take samples from 12 segments (every 360/12=30°)
@@ -172,7 +170,6 @@ private:
 	static constexpr hrt_abstime kFpSettleTime{60_s}; ///< level flight time before the integrators are checked
 
 	// states of airspeed valid declaration
-	bool _airspeed_valid{true}; ///< airspeed valid (pitot or groundspeed-windspeed)
 	float _checks_fail_delay{2.f}; ///< delay for airspeed invalid declaration after single check failure (Sec)
 	float _checks_clear_delay{-1.f}; ///< delay for airspeed valid declaration after all checks passed again (Sec)
 	uint64_t	_time_checks_passed{0};	///< time the checks have last passed (uSec)

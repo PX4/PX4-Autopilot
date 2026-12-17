@@ -67,9 +67,9 @@ AirspeedValidator::update_airspeed_validator(const airspeed_validator_update_dat
 }
 
 void
-AirspeedValidator::reset_airspeed_to_invalid(const uint64_t timestamp)
+AirspeedValidator::set_data_missing(const uint64_t timestamp)
 {
-	_airspeed_valid = false;
+	_failed_checks |= airspeed_wind_s::AIRSPEED_CHECK_DATA_MISSING;
 	_time_checks_failed = timestamp;
 }
 
@@ -108,6 +108,7 @@ AirspeedValidator::get_wind_estimator_states(uint64_t timestamp)
 	wind_est.tas_scale_raw = _wind_estimator.get_tas_scale();
 	wind_est.tas_scale_raw_var = _wind_estimator.get_tas_scale_var();
 	wind_est.tas_scale_validated = _CAS_scale_validated;
+	wind_est.failed_checks = _failed_checks;
 	return wind_est;
 }
 
@@ -201,7 +202,7 @@ AirspeedValidator::check_airspeed_data_stuck(uint64_t time_now)
 	// Only consider fixed-wing flight as some airspeed sensors have a very low resolution around 0m/s and
 	// can output the exact same value for several seconds then.
 
-	if (!_data_stuck_check_enabled) {
+	if (!(_enabled_checks & airspeed_wind_s::AIRSPEED_CHECK_DATA_STUCK)) {
 		_data_stuck_test_failed = false;
 		return;
 	}
@@ -226,7 +227,8 @@ AirspeedValidator::check_airspeed_innovation(uint64_t time_now, float estimator_
 	}
 
 	// reset states if check is disabled, we are not flying or wind estimator was just initialized/reset
-	if (!_innovation_check_enabled || !_in_fixed_wing_flight || (time_now < _time_wind_estimator_initialized + 5_s)) {
+	if (!(_enabled_checks & airspeed_wind_s::AIRSPEED_CHECK_INNOVATION) || !_in_fixed_wing_flight
+	    || (time_now < _time_wind_estimator_initialized + 5_s)) {
 		_innovations_check_failed = false;
 		_aspd_innov_integ_state = 0.f;
 
@@ -264,7 +266,7 @@ AirspeedValidator::check_load_factor(float accel_z, bool ground_contact)
 
 	// The check is also suspended while the land detector reports ground contact. After touchdown the airspeed
 	// collapses while the vehicle is not yet detected as landed (e.g. landing in Stabilized mode).
-	if (!_load_factor_check_enabled || ground_contact) {
+	if (!(_enabled_checks & airspeed_wind_s::AIRSPEED_CHECK_LOAD_FACTOR) || ground_contact) {
 		_load_factor_ratio = 0.5f;
 		_load_factor_check_failed = false;
 		return;
@@ -293,40 +295,40 @@ AirspeedValidator::check_first_principle(uint64_t timestamp, bool fp_conditions_
 {
 	_fp_integrators_settled.set_state_and_update(fp_conditions_met, timestamp);
 
-	_first_principle_check_failed = _first_principle_check_enabled && _fp_integrators_settled.get_state()
+	_first_principle_check_failed = (_enabled_checks & airspeed_wind_s::AIRSPEED_CHECK_FIRST_PRINCIPLE)
+					&& _fp_integrators_settled.get_state()
 					&& tecs_throttle_integ > _fp_throttle_integ_limit && tecs_pitch_integ < _fp_pitch_integ_limit;
 }
 
 void
 AirspeedValidator::update_airspeed_valid_status(const uint64_t timestamp)
 {
-	if (_data_stuck_test_failed || _innovations_check_failed || _load_factor_check_failed
-	    || _first_principle_check_failed) {
-		// at least one check (data stuck, innovation or load factor) failed, so record timestamp
+	const uint8_t failing_checks = (_data_stuck_test_failed ? airspeed_wind_s::AIRSPEED_CHECK_DATA_STUCK : 0)
+				       | (_innovations_check_failed ? airspeed_wind_s::AIRSPEED_CHECK_INNOVATION : 0)
+				       | (_load_factor_check_failed ? airspeed_wind_s::AIRSPEED_CHECK_LOAD_FACTOR : 0)
+				       | (_first_principle_check_failed ? airspeed_wind_s::AIRSPEED_CHECK_FIRST_PRINCIPLE : 0);
+
+	if (failing_checks) {
 		_time_checks_failed = timestamp;
 
-	} else if (! _data_stuck_test_failed && !_innovations_check_failed
-		   && !_load_factor_check_failed && !_first_principle_check_failed) {
-		// all checks(data stuck, innovation and load factor) must pass to declare airspeed good
+	} else {
 		_time_checks_passed = timestamp;
 	}
 
-	if (_airspeed_valid) {
-		// A simultaneous load factor and innovaton check fail makes it more likely that a large
-		// airspeed measurement fault has developed, so a fault should be declared immediately
-		const bool both_checks_failed = (_innovations_check_failed && _load_factor_check_failed);
+	// A simultaneous load factor and innovaton check fail makes it more likely that a large
+	// airspeed measurement fault has developed, so a fault should be declared immediately
+	const bool both_checks_failed = (_innovations_check_failed && _load_factor_check_failed);
 
-		// Because the innovation and load factor checks are subject to short duration false positives
-		// a timeout period is applied.
-		const bool single_check_fail_timeout = timestamp > _time_checks_passed + static_cast<hrt_abstime>(_checks_fail_delay * 1_s);
+	// Because the innovation and load factor checks are subject to short duration false positives
+	// a timeout period is applied.
+	const bool single_check_fail_timeout = timestamp > _time_checks_passed + static_cast<hrt_abstime>(_checks_fail_delay * 1_s);
 
-		if (both_checks_failed || single_check_fail_timeout || _data_stuck_test_failed) {
+	if (both_checks_failed || single_check_fail_timeout || _data_stuck_test_failed) {
+		_failed_checks |= failing_checks;
+	}
 
-			_airspeed_valid = false;
-		}
-
-	} else if (_checks_clear_delay > 0.f && (timestamp > _time_checks_failed + static_cast<hrt_abstime>(_checks_clear_delay * 1_s))) {
-		// re-enabling is only possible if the clear delay is positive
-		_airspeed_valid = true;
+	if (_checks_clear_delay > 0.f && (timestamp > _time_checks_failed + static_cast<hrt_abstime>(_checks_clear_delay * 1_s))) {
+		// the first principle failure persists: without the sensor in use the integrators carry no information about it
+		_failed_checks &= airspeed_wind_s::AIRSPEED_CHECK_FIRST_PRINCIPLE;
 	}
 }
