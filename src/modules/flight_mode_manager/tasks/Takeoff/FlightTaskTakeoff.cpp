@@ -118,10 +118,18 @@ bool FlightTaskTakeoff::update()
 float FlightTaskTakeoff::takeoffZ() const
 {
 	const position_setpoint_s &current = _position_setpoint_triplet_sub.get().current;
+
+	if (!current.valid || current.type == position_setpoint_s::SETPOINT_TYPE_IDLE) {
+		return NAN;
+	}
+
+	if (current.frame == position_setpoint_s::FRAME_LOCAL_NED) {
+		return current.z;
+	}
+
 	const vehicle_local_position_s &local_position = _sub_vehicle_local_position.get();
 
-	if (current.valid && (current.type != position_setpoint_s::SETPOINT_TYPE_IDLE) && PX4_ISFINITE(current.alt)
-	    && local_position.z_global && PX4_ISFINITE(local_position.ref_alt)) {
+	if (PX4_ISFINITE(current.alt) && local_position.z_global && PX4_ISFINITE(local_position.ref_alt)) {
 		return local_position.ref_alt - current.alt;
 	}
 
