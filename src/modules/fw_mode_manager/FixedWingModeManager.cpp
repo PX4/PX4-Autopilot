@@ -2364,7 +2364,7 @@ FixedWingModeManager::Run()
 
 		switch (_control_mode_current) {
 		case FW_POSCTRL_MODE_AUTO: {
-				if (_pos_sp_triplet.current.valid && setpoint_altitude_is_terrain(_pos_sp_triplet.current)) {
+				if (_pos_sp_triplet.current.valid && _alt_ref.followsTerrain(_pos_sp_triplet.current)) {
 					_ctrl_configuration_handler.setClimbRateTarget(_param_fw_t_clmb_max.get());
 					_ctrl_configuration_handler.setSinkRateTarget(_param_fw_t_sink_max.get());
 				}
