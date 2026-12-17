@@ -377,8 +377,7 @@ bool FlightTaskAuto::_evaluatePositionSetpointTriplet()
 {
 	const position_setpoint_triplet_s &position_setpoint_triplet = _position_setpoint_triplet_sub.get();
 
-	// Check if triplet is valid. There must be at least a valid AMSL altitude: terrain-relative setpoints are only
-	// supported by fixed-wing.
+	// Check if triplet is valid. There must be at least a valid AMSL altitude.
 	if (!position_setpoint_triplet.current.valid || !setpoint_altitude_is_amsl(position_setpoint_triplet.current)) {
 		// Best we can do is to just set all waypoints to current state
 		_triplet_previous = _triplet_current = _triplet_next = _position;
