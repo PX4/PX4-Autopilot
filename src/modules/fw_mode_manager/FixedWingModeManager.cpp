@@ -815,10 +815,7 @@ FixedWingModeManager::control_auto_position(const float control_interval, const 
 	const float target_airspeed = pos_sp_curr.cruising_speed > FLT_EPSILON ? pos_sp_curr.cruising_speed : NAN;
 
 	// waypoint is a plain navigation waypoint
-	_foh_altitude_active = true;
-	const float position_sp_alt = calculateFirstOrderHoldAltitude(pos_sp_curr.lat, pos_sp_curr.lon,
-				      _alt_ref.setpointInReference(pos_sp_curr), _current_latitude, _current_longitude, _current_altitude,
-				      acc_rad, _foh_altitude_state, _alt_ref.followedTerrainAltitude(pos_sp_curr));
+	const float position_sp_alt = firstOrderHoldAltitude(pos_sp_curr, acc_rad);
 
 	const fixed_wing_longitudinal_setpoint_s fw_longitudinal_control_sp = {
 		.timestamp = hrt_absolute_time(),
@@ -920,10 +917,7 @@ FixedWingModeManager::control_auto_loiter(const float control_interval, const Ve
 	// Smoothly ramp the altitude setpoint from the current altitude such that the loiter altitude is reached
 	// by the time the vehicle arrives at the loiter circle.
 	const float acc_rad = _directional_guidance.switchDistance(500.0f) + loiter_radius;
-	_foh_altitude_active = true;
-	const float position_sp_alt = calculateFirstOrderHoldAltitude(pos_sp_curr.lat, pos_sp_curr.lon,
-				      _alt_ref.setpointInReference(pos_sp_curr), _current_latitude, _current_longitude, _current_altitude,
-				      acc_rad, _foh_altitude_state, _alt_ref.followedTerrainAltitude(pos_sp_curr));
+	const float position_sp_alt = firstOrderHoldAltitude(pos_sp_curr, acc_rad);
 
 	Vector2f curr_pos_local{_local_pos.x, _local_pos.y};
 	Vector2f curr_wp_local{_global_local_proj_ref.project(curr_wp(0), curr_wp(1))};
@@ -2713,6 +2707,14 @@ void FixedWingModeManager::updateTerrainAltitude()
 	case HoldingAltitudeReference::Report::kNone:
 		break;
 	}
+}
+
+float FixedWingModeManager::firstOrderHoldAltitude(const position_setpoint_s &pos_sp, const float acc_rad)
+{
+	_foh_altitude_active = true;
+	return calculateFirstOrderHoldAltitude(pos_sp.lat, pos_sp.lon, _alt_ref.setpointInReference(pos_sp),
+					       _current_latitude, _current_longitude, _current_altitude, acc_rad,
+					       _foh_altitude_state, _alt_ref.followedTerrainAltitude(pos_sp));
 }
 
 float

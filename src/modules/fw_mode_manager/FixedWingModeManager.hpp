@@ -747,6 +747,16 @@ private:
 	void updateTerrainAltitude();
 
 	/**
+	 * @brief Altitude setpoint ramped with calculateFirstOrderHoldAltitude(), in height above the terrain while
+	 * following it
+	 *
+	 * @param pos_sp current position setpoint
+	 * @param acc_rad [m] distance to the setpoint at which its altitude is reached
+	 * @return [m AMSL] altitude setpoint
+	 */
+	float firstOrderHoldAltitude(const position_setpoint_s &pos_sp, const float acc_rad);
+
+	/**
 	 * @brief Initializes landing states
 	 *
 	 * @param now Current system time [us]
