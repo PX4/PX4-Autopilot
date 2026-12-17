@@ -217,6 +217,8 @@ Please continue reading for [upgrade instructions](#upgrade-guide).
 - A missing rally point with [RTL_TYPE](../advanced_config/parameter_reference.md#RTL_TYPE) = `5` denies arming by default again.
   Set [COM_ARM_RTL_REQ](../advanced_config/parameter_reference.md#COM_ARM_RTL_REQ) to `0` to only warn, as PX4 v1.18 did.
   See the [Upgrade Guide](#upgrade-guide).
+- Arming messages now say "vehicle", to distinguish vehicle arming from payload arming: for example, "Armed by RC switch" is now "Vehicle armed by RC switch", and "Arming denied: calibrating" is now "Vehicle arming denied: calibrating".
+  See [Vehicle Arming vs Payload Arming](../advanced_config/prearm_arm_disarm.md#vehicle_vs_payload_arming). ([PX4-Autopilot#29868](https://github.com/PX4/PX4-Autopilot/pull/29868))
 
 ### Estimation
 
