@@ -129,8 +129,15 @@ protected:
 		param_reset_all();
 		_navigator.updateParams(); // the navigator read the parameters a previous test left when it was created
 
-		_navigator.get_local_position()->ref_lat = kBaseLat;
-		_navigator.get_local_position()->ref_lon = kBaseLon;
+		// PrecLand works in the local frame. Its origin is on the ground at the land point altitude, below the
+		// vehicle, so that the local and the global altitude of the vehicle agree.
+		vehicle_local_position_s *local_position = _navigator.get_local_position();
+		local_position->ref_timestamp = 1; // a landing target is only used once it is newer than the local origin
+		local_position->ref_lat = kBaseLat;
+		local_position->ref_lon = kBaseLon;
+		local_position->ref_alt = kLandAlt;
+		local_position->z = kLandAlt - kAlt;
+		local_position->z_valid = true;
 		*_navigator.get_position_setpoint_triplet() = {};
 		setVehicle(kBaseLat, vehicle_status_s::NAVIGATION_STATE_AUTO_PRECLAND);
 
@@ -184,7 +191,7 @@ protected:
 
 	const position_setpoint_s &current() { return _navigator.get_position_setpoint_triplet()->current; }
 
-	// landing target straight below the vehicle, which stays at the local origin
+	// landing target straight below the vehicle, which stays above the local origin
 	void publishTarget(float height_below_vehicle, bool abs_pos_valid = true)
 	{
 		landing_target_pose_s target{};
@@ -284,13 +291,20 @@ TEST_F(PrecLandTest, StartedByAMissionWithoutASetpointLandsAtTheLandPoint)
 	EXPECT_NEAR(current().lon, kBaseLon, 1e-9);
 }
 
-// An opportunistic precision landing that does not see the target falls back to a normal landing.
+// An opportunistic precision landing that does not see the target lands normally at the land point.
 // Its land setpoint carries the land item altitude, not the current altitude, so that the landing
 // slowdown can use it as the ground reference
-TEST_F(PrecLandTest, StartedByAMissionFallbackKeepsTheLandItemAltitude)
+TEST_F(PrecLandTest, StartedByAMissionWithoutTargetKeepsTheLandItemAltitude)
 {
 	ASSERT_NO_FATAL_FAILURE(runMissionPrecisionLanding(vehicle_status_s::NAVIGATION_STATE_AUTO_MISSION, 1, kLandAlt));
 
+	// started: holds the current altitude
+	EXPECT_TRUE(current().valid);
+	EXPECT_EQ(current().type, position_setpoint_s::SETPOINT_TYPE_POSITION);
+	EXPECT_FLOAT_EQ(current().alt, kAlt);
+
+	// at the land point without a target: start switches to the descent without target, which lands
+	_navigator.get_precland()->on_active();
 	_navigator.get_precland()->on_active();
 
 	EXPECT_TRUE(current().valid);
@@ -298,11 +312,11 @@ TEST_F(PrecLandTest, StartedByAMissionFallbackKeepsTheLandItemAltitude)
 	EXPECT_FLOAT_EQ(current().alt, kLandAlt);
 }
 
-// Entered as its own mode there is no land item, so the fallback lands at the current altitude,
+// Entered as its own mode there is no land item, so the landing without target is at the current altitude,
 // also right after a mission precision landing handed over its land altitude
-TEST_F(PrecLandTest, EnteredAsAModeFallbackKeepsTheCurrentAltitude)
+TEST_F(PrecLandTest, EnteredAsAModeWithoutTargetKeepsTheCurrentAltitude)
 {
-	// no search: the required precision landing falls back as soon as it is at its start point without a target
+	// no search: the required precision landing lands without a target
 	const float search_timeout = 0.f;
 	ASSERT_EQ(param_set(param_find("PLD_SRCH_TOUT"), &search_timeout), PX4_OK);
 	_navigator.updateParams();
@@ -312,6 +326,14 @@ TEST_F(PrecLandTest, EnteredAsAModeFallbackKeepsTheCurrentAltitude)
 	setVehicle(kBaseLat, vehicle_status_s::NAVIGATION_STATE_AUTO_PRECLAND);
 	_navigator.get_precland()->on_activation();
 	EXPECT_EQ(_navigator.get_precland()->get_mode(), PrecLandMode::Required);
+
+	// started: holds the current altitude
+	EXPECT_TRUE(current().valid);
+	EXPECT_EQ(current().type, position_setpoint_s::SETPOINT_TYPE_POSITION);
+	EXPECT_FLOAT_EQ(current().alt, kAlt);
+
+	// at the land point without a target: start switches to the descent without target, which lands
+	_navigator.get_precland()->on_active();
 	_navigator.get_precland()->on_active();
 
 	EXPECT_TRUE(current().valid);
