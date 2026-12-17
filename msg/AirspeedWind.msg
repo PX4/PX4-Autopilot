@@ -32,3 +32,10 @@ uint8 SOURCE_AS_BETA_ONLY = 0 # Wind estimate only based on synthetic sideslip f
 uint8 SOURCE_AS_SENSOR_1 = 1 # Combined synthetic sideslip and airspeed fusion (data from first airspeed sensor)
 uint8 SOURCE_AS_SENSOR_2 = 2 # Combined synthetic sideslip and airspeed fusion (data from second airspeed sensor)
 uint8 SOURCE_AS_SENSOR_3 = 3 # Combined synthetic sideslip and airspeed fusion (data from third airspeed sensor)
+
+uint8 failed_checks # [@enum AIRSPEED_CHECK] Bitmask of failed airspeed checks, bits as in ASPD_DO_CHECKS. 0 if the airspeed is valid or source is SOURCE_AS_BETA_ONLY
+uint8 AIRSPEED_CHECK_DATA_MISSING = 1 # Sensor data missing
+uint8 AIRSPEED_CHECK_DATA_STUCK = 2 # Data stuck
+uint8 AIRSPEED_CHECK_INNOVATION = 4 # Innovation check
+uint8 AIRSPEED_CHECK_LOAD_FACTOR = 8 # Load factor check
+uint8 AIRSPEED_CHECK_FIRST_PRINCIPLE = 16 # First principle check

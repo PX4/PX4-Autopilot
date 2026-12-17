@@ -79,10 +79,10 @@ parameters:
         long: |-
           Controls which checks are run to check airspeed data for validity. Only applied if ASPD_PRIMARY > 0.
 
-          Note: The missing data check (bit 0) is implicitly always enabled when ASPD_DO_CHECKS > 0, even if bit 0 is not explicitly set.
+          Clearing a bit clears a failure of that check.
       type: bitmask
       bit:
-        0: Only data missing check (triggers if more than 1s no data)
+        0: Data missing check (triggers if more than 1s no data. Always on, bit is ignored)
         1: Data stuck (triggers if data is exactly constant for 2s in FW mode)
         2: Innovation check (see ASPD_FS_INNOV)
         3: Load factor check (triggers if measurement is below stall speed)
@@ -162,7 +162,7 @@ parameters:
       description:
         short: First principle check, throttle integrator limit
         long: |-
-          The first principle check fails when throttle_integ > ASPD_FP_THR and pitch_integ < ASPD_FP_PTCH, using the TECS integrators after 60 s of level flight on the selected airspeed sensor with FW_USE_AIRSPD enabled.
+          The first principle check fails when throttle_integ > ASPD_FP_THR and pitch_integ < ASPD_FP_PTCH, using the TECS integrators after 60 s of level flight on the selected airspeed sensor with FW_USE_AIRSPD enabled. A failure persists until bit 4 of ASPD_DO_CHECKS is cleared.
       type: float
       default: 0.2
       unit: norm
