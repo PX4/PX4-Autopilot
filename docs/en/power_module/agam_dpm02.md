@@ -1,7 +1,7 @@
 # Agam DPM02 Power Module
 
-The [Agam DPM02](https://www.agamrobotics.com/product-page/dpm02-digital-power-module-pdb) is a digital power module with an integrated power distribution board (PDB).
-It powers the flight controller, distributes battery power to the ESCs, and reports battery voltage and current over I2C.
+The [Agam DPM02](https://www.agamrobotics.com/product-page/dpm02-digital-power-module-pdb) is a digital power module and power distribution board (PDB) for batteries up to 12S, rated at 100A continuous.
+It powers the flight controller with a 5V, 3A supply, distributes battery power to the ESCs, and measures battery voltage and current over I2C.
 
 It suits quadcopters and other platforms with few motors.
 
@@ -33,9 +33,9 @@ It is not compatible with analog power ports.
 
 ## Package Contents {#package_contents}
 
-- DPM02 board with XT60 battery connector and XT30 ESC connectors
-- 6-pin Molex CLIK-Mate cable to power the flight controller
-- 270µF capacitor
+- 1x DPM02 board with XT60 battery connector and XT30 ESC connectors
+- 1x 6-pin Molex CLIK-Mate cable to power the flight controller
+- 1x 270µF capacitor
 
 ## Hardware Setup {#hardware_setup}
 
@@ -47,7 +47,7 @@ It is not compatible with analog power ports.
 
 1. Connect the battery to the XT60 input connector.
 2. Connect the XT30 outputs to the ESCs.
-3. Connect the Molex cable to the flight controller power port.
+3. Connect the Molex cable to the flight controller's `POWER1` port (or `POWER2` for a second module).
 
 ## Firmware Support {#firmware_support}
 
@@ -76,7 +76,3 @@ Then set up the battery itself (number of cells, full and empty voltage) as desc
 ## Testing {#testing}
 
 Check that the battery voltage and current are reported in QGroundControl under **Vehicle Setup > Power**.
-
-## Further Information {#further_information}
-
-- [Agam DPM02 Product Page](https://www.agamrobotics.com/product-page/dpm02-digital-power-module-pdb)

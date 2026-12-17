@@ -1,6 +1,7 @@
 # Agam DPM04 Power Module
 
-The [Agam DPM04](https://www.agamrobotics.com/product-page/agam-dpm04-pdb-digital-power-module-bec-5v-and-12v) is a high-current power distribution board with a digital power monitor and two BECs. It measures battery voltage and current through an I2C interface.
+The [Agam DPM04](https://www.agamrobotics.com/product-page/agam-dpm04-pdb-digital-power-module-bec-5v-and-12v) is a high-current digital power module and power distribution board (PDB), rated at 300A continuous, with two BECs.
+It powers the flight controller from its 5V BEC and measures battery voltage and current over I2C.
 
 ::: info
 This is a digital power module: it must be connected to a flight controller power port that supports I2C power monitors, such as the `POWER1` and `POWER2` ports on [Pixhawk 6X](../flight_controller/pixhawk6x.md) and [Agam Autopilot v6X-RT](../flight_controller/agam_v6xrt.md).
@@ -42,7 +43,7 @@ Order this module from:
 
 ## Package Contents {#package_contents}
 
-- DPM04 board with the BECs, capacitors and connectors fitted
+- 1x DPM04 board with the BECs, capacitors and connectors fitted
 - AWG8 wires, with AS150 connector, or loose, or none, depending on your order
 - 1x 6-pin Molex CLIK-Mate cable
 
@@ -61,7 +62,8 @@ Do not use an off-the-shelf CLIK-Mate cable.
 
 1. Connect the battery to the input wires.
 2. Connect the ESCs and other loads to the XT90 and XT60 outputs.
-3. Connect the supplied CLIK-Mate cable between the connector on the board and the flight controller power port. It powers the flight controller from the 5V BEC and carries the power monitor data.
+3. Connect the supplied CLIK-Mate cable between the connector on the board and the flight controller's `POWER1` port (or `POWER2` for a second module).
+   It powers the flight controller from the 5V BEC and carries the power monitor data.
 
 ## Firmware Support {#firmware_support}
 
@@ -99,7 +101,3 @@ Then set up the battery itself (number of cells, full and empty voltage) as desc
 ## Testing {#testing}
 
 Check that the battery voltage and current are reported in QGroundControl under **Vehicle Setup > Power**.
-
-## Further Information {#further_information}
-
-- [Agam Robotics](https://www.agamrobotics.com/)

@@ -1,7 +1,8 @@
 # Agam PDB01 Power Distribution Board
 
-The [Agam PDB01](https://www.agamrobotics.com/product-page/agampdb) is a power distribution board for use with the [Agam DPM01](agam_dpm01_powermodule.md) power module.
+The [Agam PDB01](https://www.agamrobotics.com/product-page/agampdb) is a power distribution board for use with the [Agam DPM01](agam_dpm01.md) power module, rated at 60A continuous.
 It shares battery power between the ESCs and other devices.
+It has no voltage or current monitor of its own.
 
 ![Agam PDB01](../../assets/hardware/power_module/agam/agam_pdb01.png)
 
@@ -27,7 +28,7 @@ The PDB01 is available in two variants:
 
 ## Hardware Setup {#hardware_setup}
 
-1. Connect the output of the power module (such as the XT60 output of the [Agam DPM01](agam_dpm01_powermodule.md)) to the XT60 input.
+1. Connect the output of the power module (such as the XT60 output of the [Agam DPM01](agam_dpm01.md)) to the XT60 input.
 2. On the plain variant, solder XT30 connectors to the outputs.
 3. Connect the ESCs and other devices to the XT30 outputs.
 

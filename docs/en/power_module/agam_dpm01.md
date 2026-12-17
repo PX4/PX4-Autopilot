@@ -1,6 +1,7 @@
 # Agam DPM01 Power Module
 
-The [Agam DPM01](https://www.agamrobotics.com/product-page/digital-power-module-dpm01) is a digital power module that powers the flight controller and reports battery voltage and current over I2C.
+The [Agam DPM01](https://www.agamrobotics.com/product-page/digital-power-module-dpm01) is a digital power module for 2S–6S (DPM01-6S) or 2S–12S (DPM01-12S) batteries, rated at 60A continuous.
+It powers the flight controller with a 5V, 3A supply and measures battery voltage and current using a TI INA226 (DPM01-6S) or TI INA228 (DPM01-12S) power monitor.
 
 ::: info
 This is a digital power module: it must be connected to a flight controller power port that supports I2C power monitors, such as the `POWER1` and `POWER2` ports on [Pixhawk 6X](../flight_controller/pixhawk6x.md) and [Agam Autopilot v6X-RT](../flight_controller/agam_v6xrt.md).
@@ -35,9 +36,9 @@ It is not compatible with analog power ports.
 
 ## Package Contents {#package_contents}
 
-- DPM01 board with XT60 connectors
-- 6-pin Molex CLIK-Mate cable to power the flight controller
-- 270µF capacitor
+- 1x DPM01 board with XT60 connectors
+- 1x 6-pin Molex CLIK-Mate cable to power the flight controller
+- 1x 270µF capacitor
 
 ## Hardware Setup {#hardware_setup}
 
@@ -49,7 +50,7 @@ It is not compatible with analog power ports.
 
 1. Connect the battery to the XT60 input connector.
 2. Connect the XT60 output connector to the ESC or power distribution board.
-3. Connect the Molex cable to the flight controller power port.
+3. Connect the Molex cable to the flight controller's `POWER1` port (or `POWER2` for a second module).
 
 ## Firmware Support {#firmware_support}
 
