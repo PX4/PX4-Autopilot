@@ -24,7 +24,7 @@ The vehicle will perform a precision landing if a target is located.
 The vehicle descends normally above the landing point until it is below the search altitude ([PLD_SRCH_ALT](../advanced_config/parameter_reference.md#PLD_SRCH_ALT)) above the [ground](#ground-height).
 If the target is not visible there, the vehicle holds at the search altitude (climbing back to it if it was already lower) and waits for the target.
 If the target is still not visible after the search timeout ([PLD_SRCH_TOUT](../advanced_config/parameter_reference.md#PLD_SRCH_TOUT)), a normal landing is initiated at the current position.
-Setting `PLD_SRCH_TOUT` or [PLD_MAX_SRCH](../advanced_config/parameter_reference.md#PLD_MAX_SRCH) to `0` disables the search.
+Setting `PLD_SRCH_TOUT` to `0` disables the search.
 
 ::: info
 If using an offboard positioning system PX4 assumes that the target is visible when it is receiving MAVLink [LANDING_TARGET](https://mavlink.io/en/messages/common.html#LANDING_TARGET) messages.
@@ -78,6 +78,7 @@ With `PLD_MAX_SRCH` set to `0` the vehicle falls back the first time the target 
 
 The search altitude is a height above the ground.
 The ground height is taken from the first valid source enabled in [MPC_LAND_GND_SRC](../advanced_config/parameter_reference.md#MPC_LAND_GND_SRC).
+If no enabled source is valid, the vehicle does not search.
 
 ### Yaw Alignment
 
