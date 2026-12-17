@@ -112,7 +112,11 @@ public:
 	 * Stop the current tune, so that the next set_string() is accepted.
 	 * Call this before changing a string that is still being played.
 	 */
-	void stop() { reset(false); }
+	void stop()
+	{
+		_repeat = false;
+		reset(false);
+	}
 
 	/**
 	 * Get next note in the current tune, which has been provided by either
