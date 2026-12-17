@@ -8,10 +8,7 @@ parameters:
         long: |-
           Maximum angle between the vehicle tilt and the attitude setpoint tilt before FailureDetector triggers the attitude_failure flag.
           Without a recent attitude setpoint, e.g. on rovers, the tilt from level is checked instead.
-          The flag triggers flight termination (if @CBRK_FLIGHTTERM = 0),
-          which sets outputs to their failsafe values.
-          On takeoff the flag triggers lockdown (irrespective of @CBRK_FLIGHTTERM),
-          which disarms motors but does not set outputs to failsafe values.
+          The action on failure is set by FD_TERM_MASK.
           The check is paused for the first 5 s after a VTOL quad-chute or aborted front transition.
 
           Set to -1 to disable.
@@ -21,6 +18,19 @@ parameters:
       max: 180
       unit: deg
       decimal: 0
+    FD_TERM_MASK:
+      description:
+        short: Failure detector checks that terminate the flight
+        long: A failure of a selected check triggers flight termination, which sets outputs to their failsafe values and may deploy a parachute. Other checks only warn. A check disabled by its own parameter never triggers, whatever this setting. During takeoff every check disarms instead, irrespective of this setting.
+      type: bitmask
+      bit:
+        0: Tilt (FD_TILT_ERROR)
+        1: Rate tracking (FD_RATE_ERR)
+        2: Altitude loss (FD_ALT_LOSS)
+        3: External ATS (FD_EXT_ATS_EN)
+      default: 0
+      min: 0
+      max: 15
     FD_TILT_ERROR_T:
       description:
         short: Tilt failure trigger time
@@ -68,9 +78,8 @@ parameters:
       increment: 1
     FD_ALT_LOSS:
       description:
-        short: Altitude loss threshold for termination and parachute deployment
-        long: |-
-          Maximum altitude loss allowed before the vehicle terminates and deploys the parachute. Set to 0 to disable.
+        short: Altitude loss threshold
+        long: Maximum altitude loss before the failure is declared. The action on failure is set by FD_TERM_MASK. Set to 0 to disable.
       type: float
       default: 0.0
       min: 0.0
@@ -92,7 +101,7 @@ parameters:
     FD_RATE_ERR:
       description:
         short: Roll and pitch rate tracking error threshold
-        long: Exceeding it for FD_RATE_ERR_T triggers like FD_TILT_ERROR. Not checked when landed or in VTOL transition. Below MC_{ROLL,PITCH}RATE_MAX and FW_{R,P}_RMAX* to also detect a vehicle that cannot rotate. 0 to disable.
+        long: Exceeding it for FD_RATE_ERR_T declares a failure, with the action set by FD_TERM_MASK. Not checked when landed or in VTOL transition. Below MC_{ROLL,PITCH}RATE_MAX and FW_{R,P}_RMAX* to also detect a vehicle that cannot rotate. 0 to disable.
       type: float
       default: 0.0
       min: 0.0

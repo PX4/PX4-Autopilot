@@ -14,20 +14,6 @@ parameters:
       default: 0
       min: 0
       max: 894281
-    CBRK_FLIGHTTERM:
-      description:
-        short: Circuit breaker for flight termination
-        long: |-
-          Setting this parameter to 121212 will disable the flight termination action if triggered
-          by the FailureDetector logic or if FMU is lost.
-          This circuit breaker does not affect the RC loss, data link loss, geofence,
-          and takeoff failure detection safety logic.
-      category: Developer
-      type: int32
-      default: 121212
-      reboot_required: true
-      min: 0
-      max: 121212
     CBRK_BUZZER:
       description:
         short: Circuit breaker for disabling buzzer

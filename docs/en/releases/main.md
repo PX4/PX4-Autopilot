@@ -139,6 +139,16 @@ Please continue reading for [upgrade instructions](#upgrade-guide).
   The same applies whenever Return cannot run, for example without a valid Home position or when an external Return mode reports that it cannot run.
   Without a rally point the check reports an error in flight whatever [COM_ARM_RTL_REQ](../advanced_config/parameter_reference.md#COM_ARM_RTL_REQ) says; the parameter only decides arming.
   `RTL_TYPE` 5 no longer requires a Home position; a rally point with an altitude relative to Home is skipped while Home is not set.
+- **`CBRK_FLIGHTTERM` is removed.**
+  Flight termination by the [failure detector](../config/safety.md#failure-detector) is now enabled per trigger with [FD_TERM_MASK](../advanced_config/parameter_reference.md#FD_TERM_MASK), and termination by the IO coprocessor when the FMU stops responding with [IO_TERM_FMU_LOSS](../advanced_config/parameter_reference.md#IO_TERM_FMU_LOSS).
+  Both are off by default, as the circuit breaker was.
+  A saved `CBRK_FLIGHTTERM` that enabled termination (any value but `121212`) is migrated to `FD_TERM_MASK` = `15` (all triggers) and `IO_TERM_FMU_LOSS` = `1`.
+  Parameter files and scripts that set `CBRK_FLIGHTTERM` must set the new parameters instead.
+  See [Flight Termination Configuration](../advanced_config/flight_termination.md#software-configuration).
+- **The failsafe flag `fd_alt_loss` is replaced by `fd_failure`.**
+  `fd_failure` of [FailsafeFlags](../msg_docs/FailsafeFlags.md) (`failsafe_flags`) is set by any failure detector trigger (tilt, rate tracking, altitude loss or external ATS), and `fd_critical_failure` only by the triggers selected for flight termination in [FD_TERM_MASK](../advanced_config/parameter_reference.md#FD_TERM_MASK).
+  Which trigger failed is logged in [FailureDetectorStatus](../msg_docs/FailureDetectorStatus.md).
+  ROS 2 applications and log analysis that read `fd_alt_loss` must use `fd_failure`, or `fd_alt` of `FailureDetectorStatus`.
 
 ## Other changes
 
@@ -214,6 +224,9 @@ Please continue reading for [upgrade instructions](#upgrade-guide).
   The [distance-aware return failsafe](../config/safety.md#distance-aware-return-failsafe) engages once neither home nor that rally point is within reach.
 - [Secure boot](../advanced_config/bootloader_secure_boot.md#multi-part-signed-images) now supports applications that can boot securely from SD card or eMMC. ([PX4-Autopilot#28228](https://github.com/PX4/PX4-Autopilot/pull/28228))
 - [Motor failure detection](../config/motor_failure_detection.md) now compares a low-pass filtered current residual against a separate trip band and trigger time for the undercurrent and overcurrent directions, instead of one symmetric band on the instantaneous current, and the current model gains an offset term. See [Upgrading from PX4 v1.18](../config/motor_failure_detection.md#upgrading-from-px4-v1-18). ([PX4-Autopilot#27711](https://github.com/PX4/PX4-Autopilot/pull/27711), [PX4-Autopilot#27917](https://github.com/PX4/PX4-Autopilot/pull/27917))
+- [Failure detector](../config/safety.md#failure-detector) triggers can terminate the flight individually: [FD_TERM_MASK](../advanced_config/parameter_reference.md#FD_TERM_MASK) selects which of the tilt, rate tracking, altitude loss and external ATS triggers terminate, while the others only warn.
+  It replaces the `CBRK_FLIGHTTERM` circuit breaker, together with [IO_TERM_FMU_LOSS](../advanced_config/parameter_reference.md#IO_TERM_FMU_LOSS) for termination by the IO coprocessor on FMU loss.
+  See the [Upgrade Guide](#upgrade-guide).
 - For MC, arming check can detect [stuck motors](../config/safety.md#motor-not-spinning-after-arming) and disarm before takeoff. ([PX4-Autopilot#29436](https://github.com/PX4/PX4-Autopilot/pull/29436))
 - A missing rally point with [RTL_TYPE](../advanced_config/parameter_reference.md#RTL_TYPE) = `5` denies arming by default again.
   Set [COM_ARM_RTL_REQ](../advanced_config/parameter_reference.md#COM_ARM_RTL_REQ) to `0` to only warn, as PX4 v1.18 did.

@@ -19,6 +19,7 @@ Termination may be triggered by:
 
 - [Safety checks](../config/safety.md) for RC Loss, geofence violation, and so on (on any vehicle type or in any flight mode).
 - [Failure Detector](../config/safety.md#failure-detector) trigger
+- Loss of the flight controller (FMU), detected by the IO coprocessor on boards that have one (see [IO Coprocessor Trigger](#io-coprocessor-trigger) below).
 - RC termination switch (mapped to an RC channel using [RC_MAP_TERM_SW](../advanced_config/parameter_reference.md#RC_MAP_TERM_SW)).
 - The MAVLink [MAV_CMD_DO_FLIGHTTERMINATION](https://mavlink.io/en/messages/common.html#MAV_CMD_DO_FLIGHTTERMINATION) MAVLink command from a GCS or companion computer (see [MAVLink Trigger](#mavlink-trigger) below).
 
@@ -59,13 +60,13 @@ If you're using Pixhawk-series board you will have to separately power the servo
 
 The [Safety](../config/safety.md) topic explains how to set the _flight termination_ as the [failsafe action](../config/safety.md#failsafe-actions) to be performed for particular failsafe check.
 
-The [Failure Detector](../config/safety.md#failure-detector) can also (optionally) be configured to trigger flight termination if the vehicle flips (exceeds a certain attitude) or if failure is detected by an external automatic trigger system (ATS):
+The [Failure Detector](../config/safety.md#failure-detector) can also (optionally) be configured to trigger flight termination, for example if the vehicle flips (exceeds a certain attitude) or if failure is detected by an external automatic trigger system (ATS):
 
-- Enable the failure detector during flight by setting [CBRK_FLIGHTTERM=0](../advanced_config/parameter_reference.md#CBRK_FLIGHTTERM).
-- [Safety > Failure Detector > Attitude Trigger](../config/safety.md#attitude-trigger) explains how to configure the attitude limits that trigger _Flight termination_.
+- Select the failure detector triggers that terminate the flight in [FD_TERM_MASK](../advanced_config/parameter_reference.md#FD_TERM_MASK) (none by default).
+- [Safety > Failure Detector](../config/safety.md#failure-detector) explains how to configure each trigger, for example the attitude limits of the [Attitude Trigger](../config/safety.md#attitude-trigger).
   ::: info
-  During _takeoff_ excessive attitutes will trigger _lockdown_ (kill motors, but not launch parachute) rather than flight termination.
-  This is always enabled, irrespective of the value of `CBRK_FLIGHTTERM`.
+  During _takeoff_ the failure detector triggers _lockdown_ (kill motors, but not launch parachute) rather than flight termination.
+  This is always enabled, irrespective of the value of `FD_TERM_MASK`.
   :::
 - [Safety > External Automatic Trigger System (ATS)](../config/safety.md#external-automatic-trigger-system-ats) explains how to configure an external trigger system.
 
@@ -85,6 +86,13 @@ Finally, set the `PWM_AUX_FAILn` and `PWM_MAIN_FAILn` PWM values for any motors.
 Flight termination via ATS only works if `drivers/pwm_input` is included in the firmware for your board.
 If not, you need to add it manually to your board configuration using [boardconfig](../hardware/porting_guide_config.md#px4-menuconfig-setup).
 :::
+
+## IO Coprocessor Trigger
+
+On boards with an IO coprocessor (such as the Pixhawk FMUv5 and FMUv6X boards), the IO coprocessor can terminate the flight by itself if the flight controller (FMU) stops sending outputs while the vehicle is armed.
+This covers a crash or lockup of the FMU, as long as the IO coprocessor is still powered.
+Enable it with [IO_TERM_FMU_LOSS](../advanced_config/parameter_reference.md#IO_TERM_FMU_LOSS) (disabled by default).
+The IO coprocessor then sets its outputs (the MAIN outputs) to their `PWM_MAIN_FAILn` values.
 
 ## MAVLink Trigger
 

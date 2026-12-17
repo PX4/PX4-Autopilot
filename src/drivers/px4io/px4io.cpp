@@ -53,7 +53,6 @@
 #include <drivers/drv_pwm_output.h>
 #include <drivers/drv_sbus.h>
 
-#include <lib/circuit_breaker/circuit_breaker.h>
 #include <lib/mathlib/mathlib.h>
 #include <lib/mixer_module/mixer_module.hpp>
 #include <lib/parameters/param.h>
@@ -332,6 +331,7 @@ private:
 	void update_params();
 
 	DEFINE_PARAMETERS(
+		(ParamBool<px4::params::IO_TERM_FMU_LOSS>) _param_io_term_fmu_loss,
 		(ParamInt<px4::params::PWM_SBUS_MODE>) _param_pwm_sbus_mode,
 		(ParamInt<px4::params::RC_RSSI_PWM_CHAN>) _param_rc_rssi_pwm_chan,
 		(ParamInt<px4::params::RC_RSSI_PWM_MAX>) _param_rc_rssi_pwm_max,
@@ -590,10 +590,8 @@ void PX4IO::Run()
 
 			update_params();
 
-			/* Check if the flight termination circuit breaker has been updated */
-			bool disable_flighttermination = circuit_breaker_enabled("CBRK_FLIGHTTERM", CBRK_FLIGHTTERM_KEY);
-			/* Tell IO that it can terminate the flight if FMU is not responding or if a failure has been reported by the FailureDetector logic */
-			io_reg_set(PX4IO_PAGE_SETUP, PX4IO_P_SETUP_ENABLE_FLIGHTTERMINATION, !disable_flighttermination);
+			// Let IO terminate the flight by itself if the FMU stops sending outputs while armed
+			io_reg_set(PX4IO_PAGE_SETUP, PX4IO_P_SETUP_ENABLE_FLIGHTTERMINATION, _param_io_term_fmu_loss.get());
 
 			if (_param_sens_en_thermal.get() != _thermal_control || _param_update_force) {
 

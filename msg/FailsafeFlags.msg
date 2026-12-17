@@ -45,12 +45,12 @@ bool battery_low_remaining_time       # Low battery based on remaining flight ti
 bool battery_unhealthy                # Battery unhealthy
 
 # Failure detector
-bool fd_critical_failure              # Critical failure (attitude limit exceeded, rate tracking failure, or external ATS)
+bool fd_failure                       # Failure detected (tilt, rate tracking, altitude loss or external ATS)
+bool fd_critical_failure              # Failure detected by a check selected for flight termination (FD_TERM_MASK)
 bool fd_esc_arming_failure            # ESC failed to arm
 bool fd_imbalanced_prop               # Imbalanced propeller detected
 bool fd_motor_failure                 # Motor failure
 bool fd_motor_stuck_failure           # Motor-stuck failure during spool-up
-bool fd_alt_loss                      # Uncommanded altitude loss (rotary-wing, altitude-controlled flight)
 
 # Other
 bool gf_emer_breach                   # Emergency geofence breached (one or multiple)
