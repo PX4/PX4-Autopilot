@@ -77,18 +77,27 @@ private:
 			sensor_selection_s sensor_selection{};
 			_sensor_selection_sub.copy(&sensor_selection);
 
-			// primary accel high frequency vibration metric
-			if (sensor_selection.accel_device_id != 0) {
-				for (auto &x : _vehicle_imu_status_subs) {
-					vehicle_imu_status_s status;
+			// primary accel and gyro vibration metrics
+			bool accel_found = (sensor_selection.accel_device_id == 0);
+			bool gyro_found = (sensor_selection.gyro_device_id == 0);
 
-					if (x.copy(&status)) {
-						if (status.accel_device_id == sensor_selection.accel_device_id) {
-							msg.vibration_x = status.delta_angle_coning_metric;
-							msg.vibration_y = status.gyro_vibration_metric;
-							msg.vibration_z = status.accel_vibration_metric;
-							break;
-						}
+			for (auto &x : _vehicle_imu_status_subs) {
+				if (accel_found && gyro_found) {
+					break;
+				}
+
+				vehicle_imu_status_s status;
+
+				if (x.copy(&status)) {
+					if (!accel_found && (status.accel_device_id == sensor_selection.accel_device_id)) {
+						msg.vibration_z = status.accel_vibration_metric;
+						accel_found = true;
+					}
+
+					if (!gyro_found && (status.gyro_device_id == sensor_selection.gyro_device_id)) {
+						msg.vibration_x = status.delta_angle_coning_metric;
+						msg.vibration_y = status.gyro_vibration_metric;
+						gyro_found = true;
 					}
 				}
 			}

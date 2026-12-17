@@ -90,6 +90,21 @@ private:
 		}
 
 		if (updated) {
+			vehicle_imu_s imu_gyro = imu;
+
+			if ((sensor_selection.gyro_device_id != 0) && (imu_gyro.gyro_device_id != sensor_selection.gyro_device_id)) {
+				for (auto &imu_sub : _vehicle_imu_subs) {
+					vehicle_imu_s imu_candidate;
+
+					if (imu_sub.copy(&imu_candidate)
+					    && (imu_candidate.gyro_device_id == sensor_selection.gyro_device_id)
+					    && (imu_candidate.delta_angle_dt > 0)) {
+						imu_gyro = imu_candidate;
+						break;
+					}
+				}
+			}
+
 			uint16_t fields_updated = 0;
 
 			fields_updated |= (1 << 0) | (1 << 1) | (1 << 2); // accel
@@ -126,7 +141,7 @@ private:
 						accel_bias = Vector3f{bias.accel_bias};
 					}
 
-					if ((bias.gyro_device_id != 0) && (bias.gyro_device_id == imu.gyro_device_id)) {
+					if ((bias.gyro_device_id != 0) && (bias.gyro_device_id == imu_gyro.gyro_device_id)) {
 						gyro_bias = Vector3f{bias.gyro_bias};
 					}
 
@@ -175,8 +190,8 @@ private:
 			const float accel_dt_inv = 1.e6f / (float)imu.delta_velocity_dt;
 			const Vector3f accel = (Vector3f{imu.delta_velocity} * accel_dt_inv) - accel_bias;
 
-			const float gyro_dt_inv = 1.e6f / (float)imu.delta_angle_dt;
-			const Vector3f gyro = (Vector3f{imu.delta_angle} * gyro_dt_inv) - gyro_bias;
+			const float gyro_dt_inv = 1.e6f / (float)imu_gyro.delta_angle_dt;
+			const Vector3f gyro = (Vector3f{imu_gyro.delta_angle} * gyro_dt_inv) - gyro_bias;
 
 			mavlink_highres_imu_t msg{};
 
