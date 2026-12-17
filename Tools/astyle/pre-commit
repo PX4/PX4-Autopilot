@@ -73,7 +73,7 @@ then
 fi
 
 # Check for code style, only in changed files
-comm -12 <(./Tools/astyle/files_to_check_code_style.sh | sort) <(git diff --cached --name-only --diff-filter=ACM | sort) |
+git diff --cached --name-only --diff-filter=ACM | grep -Fxf <(./Tools/astyle/files_to_check_code_style.sh) |
 	(cd "$STAGED_DIR" && xargs -r "$REPO/Tools/astyle/check_code_style.sh")
 if [ $? -ne 0 ]
 then
