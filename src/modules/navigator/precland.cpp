@@ -61,7 +61,11 @@
 
 #define STATE_TIMEOUT 10000000 // [us] Maximum time to spend in any state
 
+using namespace time_literals;
+
 static constexpr const char *LOST_TARGET_ERROR_MESSAGE = "Lost landing target while landing";
+static constexpr hrt_abstime kCenteredTime = 2_s; // time centered above a seen target before descending
+static constexpr hrt_abstime kTargetSeenTimeout = 500_ms; // a target older than this is no longer seen
 
 PrecLand::PrecLand(Navigator *navigator) :
 	MissionBlock(navigator, vehicle_status_s::NAVIGATION_STATE_AUTO_PRECLAND),
@@ -312,7 +316,7 @@ PrecLand::run_state_horizontal_approach()
 	} else if (at_target && !target_valid()) {
 		target_lost();
 
-	} else if (hrt_absolute_time()  > _centered_since + 2000000) {
+	} else if (hrt_absolute_time() > _centered_since + kCenteredTime) {
 		switch_to_state(PrecLandState::DescendAboveTarget);
 
 	} else {
@@ -492,7 +496,7 @@ void PrecLand::update_map_ref()
 
 bool PrecLand::target_seen()
 {
-	return target_valid() && (hrt_absolute_time() < _target_pose.timestamp + 500000); // Seen in the past 0.5s
+	return target_valid() && (hrt_absolute_time() < _target_pose.timestamp + kTargetSeenTimeout);
 }
 
 bool PrecLand::target_within(float r)
@@ -572,7 +576,7 @@ float PrecLand::height_above_ground()
 		return landing_waypoint_z - lpos->z;
 	}
 
-	if ((sources & Home) && home->valid_alt && PX4_ISFINITE(home->z)) {
+	if ((sources & Home) && home->valid_lpos && PX4_ISFINITE(home->z)) {
 		return home->z - lpos->z;
 	}
 

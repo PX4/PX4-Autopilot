@@ -66,8 +66,8 @@ enum class PrecLandState {
 };
 
 enum class PrecLandMode {
-	Opportunistic = 1, // only do precision landing if landing target visible at the beginning
-	Required = 2 // try to find landing target if not visible at the beginning
+	Opportunistic = 1, // land normally and use the landing target if it becomes visible, never search
+	Required = 2 // search for the landing target below PLD_SRCH_ALT if it is not visible
 };
 
 class PrecLand : public MissionBlock, public ModuleParams
