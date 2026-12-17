@@ -1,0 +1,28 @@
+#!/bin/sh
+#
+# Atlas FMUv6X specific board sensors init
+#
+# rotation ref: src\lib\conversion\rotation.h
+#------------------------------------------------------------------------------
+
+if param compare -s ADC_ADS1115_EN 1
+then
+	# Onboard ADS1115 on I2C3
+	ads1115 start -I -b 3
+	board_adc start -n
+else
+	board_adc start
+fi
+
+# Internal SPI BMI088
+bmi088 -A -R 0 -s start
+bmi088 -G -R 0 -s start
+
+# Internal SPI bus ICM42688p
+icm42688p -R 0 -s start
+
+# External IMU on SPI
+iim42652 -R 0 -s -b 4 start
+
+# External magnetometer on I2C (roll 180 = 8)
+bmm350 -R 8 -I -b 4 -a 0x14 start

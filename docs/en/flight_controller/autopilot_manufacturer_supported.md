@@ -24,6 +24,7 @@ The boards in this category are:
 - [Agam MegH7](../flight_controller/agam_megh7.md)
 - [AirMind MindPX](../flight_controller/mindpx.md)
 - [AirMind MindRacer](../flight_controller/mindracer.md)
+- [Allocortech Atlas Flight Computer](../flight_controller/allocortech_atlas.md)
 - [Amovlab Flycore](../flight_controller/amovlab_flycore.md)
 - [ARK Electronics ARKV6X](../flight_controller/ark_v6x.md) (and [ARK Electronics Pixhawk Autopilot Bus Carrier](../flight_controller/ark_pab.md))
 - [ARK Electronics ARKV6X-RT](../flight_controller/ark_v6xrt.md)

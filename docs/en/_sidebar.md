@@ -171,6 +171,7 @@
       - [Agam MegH7](/flight_controller/agam_megh7.md)
       - [AirMind MindPX](/flight_controller/mindpx.md)
       - [AirMind MindRacer](/flight_controller/mindracer.md)
+      - [Allocortech Atlas](/flight_controller/allocortech_atlas.md)
       - [Amovlab Flycore](/flight_controller/amovlab_flycore.md)
       - [ARK Electronics ARKV6X](/flight_controller/ark_v6x.md)
       - [ARK Electronics ARKV6X-RT](/flight_controller/ark_v6xrt.md)
