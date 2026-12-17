@@ -112,6 +112,11 @@ void PrecLand::start(PrecLandMode mode, double lat, double lon, float alt_amsl)
 	_land_alt = alt_amsl;
 	_hold_alt = vehicle_alt();
 
+	if (!PX4_ISFINITE(_land_alt)) {
+		// Without a landing waypoint, land at the ground below (current altitude if unknown)
+		_land_alt = vehicle_alt() - height_above_ground();
+	}
+
 #if defined(CONFIG_MODULES_VISION_TARGET_ESTIMATOR) && CONFIG_MODULES_VISION_TARGET_ESTIMATOR
 	reset_target_yaw_state();
 #endif // CONFIG_MODULES_VISION_TARGET_ESTIMATOR
@@ -569,7 +574,7 @@ float PrecLand::height_above_ground()
 		return _target_pose.z_abs - lpos->z;
 	}
 
-	// only a landing started by Mission or Return provides a landing altitude
+	// the landing altitude given to start(), or the ground estimated there without a landing waypoint
 	const float landing_waypoint_z = PX4_ISFINITE(_land_alt) ? lpos->ref_alt - _land_alt : NAN;
 
 	if ((sources & LandingWaypoint) && PX4_ISFINITE(landing_waypoint_z) && (landing_waypoint_z > lpos->z)) {

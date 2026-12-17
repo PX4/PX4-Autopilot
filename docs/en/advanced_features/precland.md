@@ -79,6 +79,7 @@ With `PLD_MAX_SRCH` set to `0` the vehicle falls back the first time the target 
 The search altitude is a height above the ground.
 The ground height is taken from the first valid source enabled in [MPC_LAND_GND_SRC](../advanced_config/parameter_reference.md#MPC_LAND_GND_SRC).
 If no enabled source is valid, the vehicle does not search.
+Without a land waypoint (in the _Precision Land_ mode), the landing altitude is taken from this ground height when the landing starts.
 
 ### Yaw Alignment
 
