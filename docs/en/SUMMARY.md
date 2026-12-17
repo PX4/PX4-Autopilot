@@ -633,7 +633,7 @@
         - [ActuatorTest](msg_docs/ActuatorTest.md)
         - [AdcReport](msg_docs/AdcReport.md)
         - [Airspeed](msg_docs/Airspeed.md)
-        - [AirspeedWind](msg_docs/AirspeedWind.md)
+        - [AirspeedValidatorStatus](msg_docs/AirspeedValidatorStatus.md)
         - [AutotuneAttitudeControlStatus](msg_docs/AutotuneAttitudeControlStatus.md)
         - [BatteryInfo](msg_docs/BatteryInfo.md)
         - [ButtonEvent](msg_docs/ButtonEvent.md)

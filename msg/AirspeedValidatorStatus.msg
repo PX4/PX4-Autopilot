@@ -1,6 +1,6 @@
-# Wind estimate (from airspeed_selector)
+# Airspeed validator status (from airspeed_selector)
 #
-# Contains wind estimation and airspeed innovation information estimated by the WindEstimator
+# Contains the wind estimate, airspeed innovation and failed check information of one airspeed validator
 # in the airspeed selector module.
 #
 # This message is published by the airspeed selector for debugging purposes, and is not

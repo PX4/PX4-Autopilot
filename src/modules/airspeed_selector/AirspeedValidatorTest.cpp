@@ -47,7 +47,7 @@ public:
 	{
 		_validator.set_airspeed_stall(kStallAirspeed);
 		_validator.set_checks_fail_delay(kChecksFailDelay);
-		_validator.set_enabled_checks(airspeed_wind_s::AIRSPEED_CHECK_LOAD_FACTOR);
+		_validator.set_enabled_checks(airspeed_validator_status_s::AIRSPEED_CHECK_LOAD_FACTOR);
 
 		// run on ground first such that the checks have passed once before the flight starts
 		for (int i = 0; i < 10; i++) {
@@ -170,7 +170,7 @@ public:
 	void SetUp() override
 	{
 		_validator.set_checks_fail_delay(kChecksFailDelay);
-		_validator.set_enabled_checks(airspeed_wind_s::AIRSPEED_CHECK_FIRST_PRINCIPLE);
+		_validator.set_enabled_checks(airspeed_validator_status_s::AIRSPEED_CHECK_FIRST_PRINCIPLE);
 		_validator.set_fp_limits(0.1f, -0.1f);
 	}
 
@@ -265,7 +265,7 @@ TEST_F(AirspeedValidatorFirstPrincipleTest, failurePersistsUntilDisabled)
 	_validator.set_enabled_checks(0);
 	EXPECT_TRUE(_validator.get_airspeed_valid());
 
-	_validator.set_enabled_checks(airspeed_wind_s::AIRSPEED_CHECK_FIRST_PRINCIPLE);
+	_validator.set_enabled_checks(airspeed_validator_status_s::AIRSPEED_CHECK_FIRST_PRINCIPLE);
 	fly(30.f, 0.15f, -0.15f);
 	EXPECT_TRUE(_validator.get_airspeed_valid());
 	fly(35.f, 0.15f, -0.15f);
@@ -282,7 +282,7 @@ TEST_F(AirspeedValidatorLoadFactorTest, disablingChecksRevalidates)
 	ASSERT_FALSE(_validator.get_airspeed_valid());
 
 	// WHEN: another check is disabled
-	_validator.set_enabled_checks(airspeed_wind_s::AIRSPEED_CHECK_LOAD_FACTOR);
+	_validator.set_enabled_checks(airspeed_validator_status_s::AIRSPEED_CHECK_LOAD_FACTOR);
 
 	// THEN: the airspeed stays invalid
 	EXPECT_FALSE(_validator.get_airspeed_valid());
@@ -310,7 +310,7 @@ TEST_F(AirspeedValidatorLoadFactorTest, disablingChecksRevalidates)
 	EXPECT_TRUE(_validator.get_airspeed_valid());
 
 	// WHEN: the load factor check is enabled again
-	_validator.set_enabled_checks(airspeed_wind_s::AIRSPEED_CHECK_LOAD_FACTOR);
+	_validator.set_enabled_checks(airspeed_validator_status_s::AIRSPEED_CHECK_LOAD_FACTOR);
 
 	// THEN: it fails again after the fail delay
 	update(0.f, 1.f, true);

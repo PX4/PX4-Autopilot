@@ -25,7 +25,7 @@ These checks are primarily designed to validate incoming airspeed sensor data an
 However, they may also trigger due to configuration issues, estimator inaccuracies, or specific flight conditions that lead to physically inconsistent measurements.
 
 The following overview summarizes each check, common failure causes, and relevant configuration parameters.
-The checks that currently fail for a sensor are logged as a bitmask in `failed_checks` of the [AirspeedWind](../msg_docs/AirspeedWind.md) topic instance of that sensor.
+The checks that currently fail for a sensor are logged as a bitmask in `failed_checks` of the [AirspeedValidatorStatus](../msg_docs/AirspeedValidatorStatus.md) topic instance of that sensor.
 
 ### Missing Data Check
 

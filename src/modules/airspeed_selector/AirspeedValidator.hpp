@@ -40,7 +40,7 @@
 
 #include <airspeed/airspeed.h>
 #include <lib/wind_estimator/WindEstimator.hpp>
-#include <uORB/topics/airspeed_wind.h>
+#include <uORB/topics/airspeed_validator_status.h>
 #include <lib/hysteresis/hysteresis.h>
 
 
@@ -89,7 +89,7 @@ public:
 	bool get_airspeed_valid() { return _failed_checks == 0; }
 	float get_CAS_scale_validated() {return _CAS_scale_validated;}
 
-	airspeed_wind_s get_wind_estimator_states(uint64_t timestamp);
+	airspeed_validator_status_s get_wind_estimator_states(uint64_t timestamp);
 
 	// setters wind estimator parameters
 	void set_wind_estimator_wind_process_noise_spectral_density(float wind_nsd) { _wind_estimator.set_wind_process_noise_spectral_density(wind_nsd); }
@@ -116,7 +116,7 @@ public:
 	void set_enabled_checks(uint8_t enabled_checks)
 	{
 		_enabled_checks = enabled_checks;
-		_failed_checks &= enabled_checks | airspeed_wind_s::AIRSPEED_CHECK_DATA_MISSING; // always enabled
+		_failed_checks &= enabled_checks | airspeed_validator_status_s::AIRSPEED_CHECK_DATA_MISSING; // always enabled
 	}
 	void set_fp_limits(float throttle_integ_limit, float pitch_integ_limit)
 	{
@@ -128,7 +128,7 @@ private:
 
 	WindEstimator _wind_estimator{}; ///< wind estimator instance running in this particular airspeedValidator
 
-	uint8_t _enabled_checks{0}; ///< airspeed_wind_s::AIRSPEED_CHECK_*
+	uint8_t _enabled_checks{0}; ///< airspeed_validator_status_s::AIRSPEED_CHECK_*
 	uint8_t _failed_checks{0}; ///< AIRSPEED_CHECK_* declared failed after the delays, unlike the momentary *_failed bools
 
 	// airspeed scale validity check
