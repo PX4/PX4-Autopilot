@@ -41,18 +41,25 @@ using namespace time_literals;
 class GroundImpactDetectorTest : public ::testing::Test
 {
 public:
-	bool update(float load_factor, bool in_air = kInAir, bool speed_indicates_flight = kSpeedLow)
+	bool update(float load_factor, bool landed = kNotLanded, bool speed_indicates_flight = kSpeedLow)
 	{
 		_now += kUpdateInterval;
-		return _detector.update(_now, load_factor * CONSTANTS_ONE_G, in_air, speed_indicates_flight);
+		return _detector.update(_now, load_factor * CONSTANTS_ONE_G, _armed, landed, speed_indicates_flight);
 	}
 
-	bool updateFor(hrt_abstime duration, float load_factor, bool in_air = kInAir, bool speed_indicates_flight = kSpeedLow)
+	bool updateFor(hrt_abstime duration, float load_factor, bool landed = kNotLanded,
+		       bool speed_indicates_flight = kSpeedLow)
+	{
+		return updateUntil(_now + duration, load_factor, landed, speed_indicates_flight);
+	}
+
+	bool updateUntil(hrt_abstime time, float load_factor, bool landed = kNotLanded,
+			 bool speed_indicates_flight = kSpeedLow)
 	{
 		bool ground_contact = false;
 
-		for (hrt_abstime t = 0; t < duration; t += kUpdateInterval) {
-			ground_contact = update(load_factor, in_air, speed_indicates_flight);
+		while (_now < time) {
+			ground_contact = update(load_factor, landed, speed_indicates_flight);
 		}
 
 		return ground_contact;
@@ -61,11 +68,20 @@ public:
 	void cruise()
 	{
 		// level flight for longer than the arm time
-		ASSERT_FALSE(updateFor(10_s, 1.f, kInAir, kSpeedHigh));
+		ASSERT_FALSE(updateFor(10_s, 1.f, kNotLanded, kSpeedHigh));
+		ASSERT_FALSE(_detector.impactDetected());
 	}
 
-	static constexpr bool kInAir = true;
-	static constexpr bool kLanded = false;
+	// @return time of the impact
+	hrt_abstime impactAfterCruise()
+	{
+		cruise();
+		EXPECT_TRUE(update(6.f));
+		return _now;
+	}
+
+	static constexpr bool kLanded = true;
+	static constexpr bool kNotLanded = false;
 	static constexpr bool kSpeedHigh = true;
 	static constexpr bool kSpeedLow = false;
 
@@ -73,6 +89,7 @@ public:
 
 	GroundImpactDetector _detector;
 	hrt_abstime _now{1_s};
+	bool _armed{true};
 };
 
 TEST_F(GroundImpactDetectorTest, noGroundContactInLevelFlight)
@@ -87,9 +104,10 @@ TEST_F(GroundImpactDetectorTest, impactHeldUntilLanded)
 
 	// WHEN: there is an impact of a single sample and the vehicle then lies still
 	EXPECT_TRUE(update(6.f));
+	const hrt_abstime time_impact = _now;
 
 	// THEN: ground contact is held while the vehicle is not landed
-	for (hrt_abstime t = 0; t < GroundImpactDetector::kGroundContactTimeout - 2 * kUpdateInterval; t += kUpdateInterval) {
+	while (_now < time_impact + GroundImpactDetector::kGroundContactTimeout) {
 		EXPECT_TRUE(update(1.f));
 	}
 
@@ -118,10 +136,10 @@ TEST_F(GroundImpactDetectorTest, fastPullUpIsNoImpact)
 	// WHEN: the load factor rises to 5 g within 0.3 s
 	for (int i = 1; i <= 6; i++) {
 		// THEN: no impact is detected
-		EXPECT_FALSE(update(1.f + 4.f * i / 6.f, kInAir, kSpeedHigh));
+		EXPECT_FALSE(update(1.f + 4.f * i / 6.f, kNotLanded, kSpeedHigh));
 	}
 
-	EXPECT_FALSE(updateFor(1_s, 5.f, kInAir, kSpeedHigh));
+	EXPECT_FALSE(updateFor(1_s, 5.f, kNotLanded, kSpeedHigh));
 }
 
 TEST_F(GroundImpactDetectorTest, jumpInFlightIsRejectedBySpeed)
@@ -130,24 +148,24 @@ TEST_F(GroundImpactDetectorTest, jumpInFlightIsRejectedBySpeed)
 	cruise();
 
 	// WHEN: the specific force jumps like in an impact but the vehicle keeps flying
-	EXPECT_TRUE(update(6.f, kInAir, kSpeedHigh));
+	EXPECT_TRUE(update(6.f, kNotLanded, kSpeedHigh));
 
 	// THEN: it is rejected after the confirmation time because the speed still indicates flight
-	EXPECT_TRUE(updateFor(GroundImpactDetector::kSpeedRejectDelay - 2 * kUpdateInterval, 1.f, kInAir, kSpeedHigh));
-	EXPECT_FALSE(updateFor(4 * kUpdateInterval, 1.f, kInAir, kSpeedHigh));
+	EXPECT_TRUE(updateFor(GroundImpactDetector::kSpeedRejectDelay - 2 * kUpdateInterval, 1.f, kNotLanded, kSpeedHigh));
+	EXPECT_FALSE(updateFor(4 * kUpdateInterval, 1.f, kNotLanded, kSpeedHigh));
 }
 
 TEST_F(GroundImpactDetectorTest, impactKeptIfSpeedDropsBeforeConfirmation)
 {
 	// GIVEN: an impact after cruise flight
 	cruise();
-	EXPECT_TRUE(update(6.f, kInAir, kSpeedHigh));
+	EXPECT_TRUE(update(6.f, kNotLanded, kSpeedHigh));
 
 	// WHEN: the vehicle is still fast for a moment and then comes to a stop
-	EXPECT_TRUE(updateFor(1_s, 1.f, kInAir, kSpeedHigh));
+	EXPECT_TRUE(updateFor(1_s, 1.f, kNotLanded, kSpeedHigh));
 
 	// THEN: ground contact is kept beyond the confirmation time
-	EXPECT_TRUE(updateFor(GroundImpactDetector::kSpeedRejectDelay - 500_ms, 1.f, kInAir, kSpeedLow));
+	EXPECT_TRUE(updateFor(GroundImpactDetector::kSpeedRejectDelay - 500_ms, 1.f, kNotLanded, kSpeedLow));
 }
 
 TEST_F(GroundImpactDetectorTest, slowLoadFactorRampIsNoImpact)
@@ -157,11 +175,11 @@ TEST_F(GroundImpactDetectorTest, slowLoadFactorRampIsNoImpact)
 
 	// WHEN: the load factor ramps up to 5 g over 2 s and stays there
 	for (int i = 1; i <= 40; i++) {
-		EXPECT_FALSE(update(1.f + 0.1f * i, kInAir, kSpeedHigh));
+		EXPECT_FALSE(update(1.f + 0.1f * i, kNotLanded, kSpeedHigh));
 	}
 
 	// THEN: no impact is detected
-	EXPECT_FALSE(updateFor(2_s, 5.f, kInAir, kSpeedHigh));
+	EXPECT_FALSE(updateFor(2_s, 5.f, kNotLanded, kSpeedHigh));
 }
 
 TEST_F(GroundImpactDetectorTest, launchAccelerationIsNoImpact)
@@ -189,4 +207,92 @@ TEST_F(GroundImpactDetectorTest, secondImpactRestartsTimeout)
 
 	// THEN: ground contact is held beyond the timeout of the first impact
 	EXPECT_TRUE(updateFor(2_s, 1.f));
+}
+
+TEST_F(GroundImpactDetectorTest, impactOutlastsGroundContactTimeout)
+{
+	// GIVEN: an impact after cruise flight
+	const hrt_abstime time_impact = impactAfterCruise();
+	EXPECT_TRUE(_detector.impactDetected());
+
+	// WHEN: the vehicle stays slow and is not detected as landed before the ground contact timeout
+	EXPECT_TRUE(updateUntil(time_impact + GroundImpactDetector::kGroundContactTimeout, 1.f));
+	EXPECT_FALSE(updateFor(2_s, 1.f));
+
+	// THEN: the impact is still reported
+	EXPECT_TRUE(_detector.impactDetected());
+}
+
+TEST_F(GroundImpactDetectorTest, impactKeptWhileLandedUntilDisarm)
+{
+	// GIVEN: an impact after cruise flight and the vehicle detected as landed
+	impactAfterCruise();
+	EXPECT_FALSE(updateFor(10_s, 1.f, kLanded));
+
+	// THEN: the impact is kept while landed and armed
+	EXPECT_TRUE(_detector.impactDetected());
+
+	// AND: it ends at disarm
+	_armed = false;
+	update(1.f, kLanded);
+	EXPECT_FALSE(_detector.impactDetected());
+}
+
+TEST_F(GroundImpactDetectorTest, impactEndsAtTakeoffWhileLanded)
+{
+	// GIVEN: an impact after cruise flight and the vehicle detected as landed
+	impactAfterCruise();
+	updateFor(10_s, 1.f, kLanded);
+	EXPECT_TRUE(_detector.impactDetected());
+
+	// WHEN: the speed indicates flight again, e.g. during a takeoff run
+	update(1.f, kLanded, kSpeedHigh);
+
+	// THEN: the impact ends
+	EXPECT_FALSE(_detector.impactDetected());
+}
+
+TEST_F(GroundImpactDetectorTest, impactRejectedBySpeed)
+{
+	// GIVEN: cruise flight
+	cruise();
+
+	// WHEN: the specific force jumps like in an impact but the vehicle keeps flying
+	update(6.f, kNotLanded, kSpeedHigh);
+	const hrt_abstime time_impact = _now;
+
+	// THEN: the impact is reported until the speed can reject it
+	updateUntil(time_impact + GroundImpactDetector::kSpeedRejectDelay, 1.f, kNotLanded, kSpeedHigh);
+	EXPECT_TRUE(_detector.impactDetected());
+
+	// AND: it ends once the speed rejects it
+	update(1.f, kNotLanded, kSpeedHigh);
+	EXPECT_FALSE(_detector.impactDetected());
+}
+
+TEST_F(GroundImpactDetectorTest, impactRejectedBySpeedAfterGroundContactTimeout)
+{
+	// GIVEN: an impact after cruise flight and low speed beyond the ground contact timeout
+	const hrt_abstime time_impact = impactAfterCruise();
+	updateUntil(time_impact + GroundImpactDetector::kGroundContactTimeout + 2_s, 1.f);
+	EXPECT_TRUE(_detector.impactDetected());
+
+	// WHEN: the speed indicates flight again
+	update(1.f, kNotLanded, kSpeedHigh);
+
+	// THEN: the impact ends without a new delay
+	EXPECT_FALSE(_detector.impactDetected());
+}
+
+TEST_F(GroundImpactDetectorTest, noImpactDuringLaunch)
+{
+	// GIVEN: the vehicle just left the ground
+	EXPECT_FALSE(updateFor(1_s, 1.f, kLanded));
+	EXPECT_FALSE(update(1.f));
+
+	// WHEN: there is a large acceleration before the arm time has passed
+	EXPECT_FALSE(update(10.f));
+
+	// THEN: no impact is reported
+	EXPECT_FALSE(_detector.impactDetected());
 }
