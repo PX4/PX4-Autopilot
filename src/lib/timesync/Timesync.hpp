@@ -62,8 +62,14 @@ static constexpr double OFFSET_RANDOM_WALK = 1e-8;
 static constexpr double SKEW_RANDOM_WALK = 7e-13;
 static constexpr double INITIAL_SKEW_STD = 100e-6;
 
-// Number of exchanged timesync packets before the estimate is considered converged.
+// Converged once the offset std is below CONVERGED_OFFSET_STD [s] and the running mean of the normalized
+// innovation squared (NIS) over ~CONVERGED_MIN_SAMPLES samples is below CONVERGED_MAX_NIS,
+// or after CONVERGENCE_WINDOW samples at the latest: on slow links the std stays above CONVERGED_OFFSET_STD,
+// and with offset noise above MEASUREMENT_NOISE_STD the NIS stays above CONVERGED_MAX_NIS.
 static constexpr uint32_t CONVERGENCE_WINDOW = 500;
+static constexpr double CONVERGED_OFFSET_STD = 0.5e-3;
+static constexpr uint32_t CONVERGED_MIN_SAMPLES = 10;
+static constexpr double CONVERGED_MAX_NIS = 2.0;
 
 // Outlier rejection and filter reset
 //
@@ -100,7 +106,7 @@ public:
 	 * Return true if the timesync algorithm converged to a good estimate,
 	 * return false otherwise
 	 */
-	bool sync_converged() const { return _sequence >= CONVERGENCE_WINDOW; }
+	bool sync_converged() const { return _converged; }
 
 	/**
 	 * Reset the exponential filter and its states
@@ -117,6 +123,8 @@ private:
 	uORB::PublicationMulti<timesync_status_s>  _timesync_status_pub{ORB_ID(timesync_status)};
 
 	uint32_t _sequence{0};
+	bool _converged{false};
+	double _nis_mean{0.0};
 
 	// Timesync statistics
 	double _time_offset{0}; // [s]
