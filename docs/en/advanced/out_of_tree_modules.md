@@ -14,13 +14,13 @@ We encourage you to contribute your changes into PX4, where possible!
 To create an external module:
 
 - Create an _external directory_ folder for grouping the external modules:
-  - This can be located anywhere outside of the **PX4-Autopilot** tree.
-  - It must have the same structure as **PX4-Autopilot** (i.e. it must contain a directory called **src**).
+  - This can be located anywhere outside of the `PX4-Autopilot` tree.
+  - It must have the same structure as `PX4-Autopilot` (i.e. it must contain a directory called `src`).
   - Later we refer to this directory using `EXTERNAL_MODULES_LOCATION`.
-- Copy an existing module (e.g. **examples/px4_simple_app**) to the external directory, or directly create a new module.
-- Rename the module (including `MODULE` in **CMakeLists.txt**) or remove it from the existing PX4-Autopilot _cmake_ build config.
+- Copy an existing module (e.g. `examples/px4_simple_app`) to the external directory, or directly create a new module.
+- Rename the module (including `MODULE` and `MAIN` in `CMakeLists.txt`, and the `<module_name>_main` entry function) or disable it in the board's `.px4board` file (for example `CONFIG_EXAMPLES_PX4_SIMPLE_APP=n`).
   This is to avoid conflicts with internal modules.
-- Add a file **CMakeLists.txt** in the external directory with content:
+- Add a file `CMakeLists.txt` in the `src` directory of the external directory (`$EXTERNAL_MODULES_LOCATION/src/CMakeLists.txt`) with content:
 
   ```cmake
   set(config_module_list_external
@@ -36,11 +36,10 @@ To create an external module:
   px4_add_module(
   	MODULE modules__test_app
   	MAIN test_app
-  	STACK_MAIN 2000
   	SRCS
-  		px4_simple_app.c
+  		px4_simple_app.cpp
   	DEPENDS
-  		platforms__common
+  		px4_work_queue
   	EXTERNAL
   	)
   ```
