@@ -204,7 +204,11 @@ Server::_server_main()
 					pthread_detach(*thread);
 
 					// Start listening for the client hanging up.
-					poll_fds.push_back(pollfd {client, POLLHUP, 0});
+					// POLLIN is requested too: on macOS a fd polled for POLLHUP alone stops
+					// reporting the hang-up once the client's command has arrived, so the
+					// fd was never closed and a client whose wakeup the kernel lost on
+					// shutdown() hung in read() for ever. POLLIN is ignored below.
+					poll_fds.push_back(pollfd {client, POLLIN | POLLHUP, 0});
 
 					// Remember the FILE *, so we can fclose() it later.
 					stdouts.push_back(thread_stdout);
@@ -216,6 +220,11 @@ Server::_server_main()
 		for (size_t i = 1; n_ready > 0 && i < poll_fds.size();) {
 			if (poll_fds[i].revents) {
 				--n_ready;
+			}
+
+			// Only a hang-up or an error ends the connection: POLLIN alone means the
+			// command is still on its way to the client's thread.
+			if (poll_fds[i].revents & (POLLHUP | POLLERR | POLLNVAL)) {
 				auto thread = _fd_to_thread.find(poll_fds[i].fd);
 
 				if (thread != _fd_to_thread.end()) {
