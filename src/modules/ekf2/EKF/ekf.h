@@ -866,6 +866,9 @@ private:
 
 	void uncorrelateAndLimitHeadingCovariance();
 
+	// vel_error += vel_from_rot * rot_error
+	void addAttitudeErrorToVelocityErrorCovariance(const matrix::SquareMatrix3f &vel_from_rot);
+
 	// generic function which will perform a fusion step given a kalman gain K
 	// and a scalar innovation value
 	void fuse(const VectorState &K, float innovation);

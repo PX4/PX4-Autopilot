@@ -167,9 +167,12 @@ public:
 			dx -= VectorState(K.col(j)) * innov(j);
 		}
 
+		// the attitude correction also changes the covariance between the velocity and the attitude errors
 		restorePrior();
+		_ekf->P = P_out;
 		_ekf->applyStateCorrection(dx);
 		x_out = _ekf->_state;
+		P_out = _ekf->P;
 	}
 
 	// the sequential optical flow fusion under test, fed like controlOpticalFlowFusion() does

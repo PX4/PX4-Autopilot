@@ -336,6 +336,27 @@ void Ekf::constrainStateVarLimitRatio(const IdxDof &state, float min, float max,
 	constrainStateVar(state, limited_min, limited_max);
 }
 
+void Ekf::addAttitudeErrorToVelocityErrorCovariance(const matrix::SquareMatrix3f &vel_from_rot)
+{
+	// P = T * P * T^T, where T is the identity plus vel_from_rot in the block that maps the attitude
+	// error to the velocity error. The rows must be done first: the columns then use their result.
+	for (unsigned i = 0; i < State::vel.dof; i++) {
+		for (unsigned col = 0; col < State::size; col++) {
+			for (unsigned k = 0; k < State::quat_nominal.dof; k++) {
+				P(State::vel.idx + i, col) += vel_from_rot(i, k) * P(State::quat_nominal.idx + k, col);
+			}
+		}
+	}
+
+	for (unsigned row = 0; row < State::size; row++) {
+		for (unsigned i = 0; i < State::vel.dof; i++) {
+			for (unsigned k = 0; k < State::quat_nominal.dof; k++) {
+				P(row, State::vel.idx + i) += P(row, State::quat_nominal.idx + k) * vel_from_rot(i, k);
+			}
+		}
+	}
+}
+
 void Ekf::uncorrelateAndLimitHeadingCovariance()
 {
 	const float heading_var = P(State::quat_nominal.idx + 2, State::quat_nominal.idx + 2);
