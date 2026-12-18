@@ -72,6 +72,7 @@ exception_list_sitl = [
     'DRIVERS_HYGROMETER', # Fails I2C dependencies
     'COMMON_IMU', # Fails I2C dependencies
     'DRIVERS_IMU', # Fails I2C dependencies
+    'DRIVERS_INS_NAVIGUIDER', # Fails I2C dependencies
     'DRIVERS_IRLOCK', # Fails I2C dependencies
     'COMMON_LIGHT', # Fails I2C dependencies
     'DRIVERS_LIGHTS', # Fails I2C dependencies
