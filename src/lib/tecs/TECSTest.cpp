@@ -321,12 +321,13 @@ TECSAltitudeReferenceModel::Param makeReferenceParam()
 // Airspeed filter
 // ---------------------------------------------------------------------------------------------------------------------
 
+// An airspeed step without airspeed rate, like a gust, is partly taken by the rate bias first, which then decays.
 TEST(TECSAirspeedFilterTest, ConvergesToMeasurement)
 {
 	TECSAirspeedFilter filter;
 	filter.initialize(10.f, 15.f, true);
 
-	for (int i = 0; i < 500; i++) {
+	for (int i = 0; i < 3000; i++) {
 		filter.update(kDt, {.equivalent_airspeed = 20.f, .equivalent_airspeed_rate = 0.f}, {.equivalent_airspeed_trim = 15.f},
 			      true);
 	}
@@ -372,6 +373,87 @@ TEST(TECSAirspeedFilterTest, NeverEstimatesNegativeAirspeed)
 			      true);
 		ASSERT_GE(filter.getState().speed, 0.f) << "update " << i;
 	}
+}
+
+// A constant offset of the airspeed rate measurement, e.g. from a turn, is estimated as bias and does not show in the
+// airspeed rate.
+TEST(TECSAirspeedFilterTest, EstimatesAirspeedRateBias)
+{
+	TECSAirspeedFilter filter;
+	filter.initialize(15.f, 15.f, true);
+	const float bias = 0.5f;
+
+	for (int i = 0; i < 3000; i++) {
+		filter.update(kDt, {.equivalent_airspeed = 15.f, .equivalent_airspeed_rate = bias}, {.equivalent_airspeed_trim = 15.f},
+			      true);
+	}
+
+	EXPECT_NEAR(filter.getSpeedRateBias(), bias, 0.01f);
+	EXPECT_NEAR(filter.getState().speed_rate, 0.f, 0.01f);
+	EXPECT_NEAR(filter.getState().speed, 15.f, 0.01f);
+}
+
+// The filter follows a measured airspeed ramp, and the airspeed rate comes from the rate measurement.
+TEST(TECSAirspeedFilterTest, TracksAirspeedRamp)
+{
+	TECSAirspeedFilter filter;
+	filter.initialize(15.f, 15.f, true);
+	const float rate = 1.f;
+	float airspeed = 15.f;
+
+	for (int i = 0; i < 100; i++) {
+		airspeed += rate * kDt;
+		filter.update(kDt, {.equivalent_airspeed = airspeed, .equivalent_airspeed_rate = rate}, {.equivalent_airspeed_trim = 15.f},
+			      true);
+	}
+
+	EXPECT_NEAR(filter.getState().speed, airspeed, 0.05f);
+	EXPECT_NEAR(filter.getState().speed_rate, rate, 0.05f);
+	EXPECT_NEAR(filter.getSpeedRateBias(), 0.f, 0.05f);
+}
+
+// Without an airspeed rate measurement the filter estimates the airspeed rate from the airspeed alone and keeps the
+// bias for when the rate measurement is back.
+TEST(TECSAirspeedFilterTest, EstimatesAirspeedRateWithoutRateMeasurement)
+{
+	TECSAirspeedFilter filter;
+	filter.initialize(15.f, 15.f, true);
+
+	for (int i = 0; i < 3000; i++) {
+		filter.update(kDt, {.equivalent_airspeed = 15.f, .equivalent_airspeed_rate = 0.5f}, {.equivalent_airspeed_trim = 15.f},
+			      true);
+	}
+
+	const float bias = filter.getSpeedRateBias();
+	const float rate = 1.f;
+	float airspeed = 15.f;
+
+	for (int i = 0; i < 500; i++) {
+		airspeed += rate * kDt;
+		filter.update(kDt, {.equivalent_airspeed = airspeed, .equivalent_airspeed_rate = NAN}, {.equivalent_airspeed_trim = 15.f},
+			      true);
+		ASSERT_TRUE(PX4_ISFINITE(filter.getState().speed_rate)) << "update " << i;
+	}
+
+	EXPECT_NEAR(filter.getState().speed, airspeed, 0.05f);
+	EXPECT_NEAR(filter.getState().speed_rate, rate, 0.05f);
+	EXPECT_FLOAT_EQ(filter.getSpeedRateBias(), bias);
+}
+
+// Without an airspeed sensor the rate measurement is ignored, it would contradict the constant trim airspeed.
+TEST(TECSAirspeedFilterTest, IgnoresAirspeedRateWithoutSensor)
+{
+	TECSAirspeedFilter filter;
+	filter.initialize(15.f, 15.f, false);
+
+	for (int i = 0; i < 500; i++) {
+		filter.update(kDt, {.equivalent_airspeed = NAN, .equivalent_airspeed_rate = 2.f}, {.equivalent_airspeed_trim = 15.f},
+			      false);
+	}
+
+	EXPECT_NEAR(filter.getState().speed, 15.f, 0.01f);
+	EXPECT_NEAR(filter.getState().speed_rate, 0.f, 0.01f);
+	EXPECT_FLOAT_EQ(filter.getSpeedRateBias(), 0.f);
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
