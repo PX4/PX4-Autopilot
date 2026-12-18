@@ -151,7 +151,8 @@ PX4 measures battery voltage on PC0 and reads the current-sensor signal from the
 The defaults are [BAT1_V_DIV](../advanced_config/parameter_reference.md#BAT1_V_DIV) = `21.12` and [BAT1_A_PER_V](../advanced_config/parameter_reference.md#BAT1_A_PER_V) = `40.2`.
 Calibrate the current scale for the ESC or current sensor installed (see [Battery and Power Module Setup](../config/battery.md)).
 
-The arming power-supply check is disabled by default ([CBRK_SUPPLY_CHK](../advanced_config/parameter_reference.md#CBRK_SUPPLY_CHK) = `894281`).
+Before flying, set [BAT1_N_CELLS](../advanced_config/parameter_reference.md#BAT1_N_CELLS) to the number of cells in series in your battery pack and check the [battery failsafe settings](../config/safety.md#battery-failsafes).
+PX4 will not arm if the battery cell count is unknown.
 
 ## Voltage Ratings {#voltage_ratings}
 

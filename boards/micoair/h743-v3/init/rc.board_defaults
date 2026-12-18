@@ -9,4 +9,3 @@ param set-default MAV_2_CONFIG 104
 param set-default SER_TEL4_BAUD 115200
 
 param set-default MSP_OSD_CONFIG 102
-param set-default CBRK_SUPPLY_CHK 894281
