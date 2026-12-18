@@ -265,6 +265,8 @@ private:
 
 	bool actionAllowsUserTakeover(Action action) const;
 
+	hrt_abstime configuredDelay() const;
+
 	void updateStartDelay(const hrt_abstime &dt, bool delay_active);
 
 	void updateFailsafeDeferState(const hrt_abstime &time_us, bool defer);
