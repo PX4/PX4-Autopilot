@@ -74,6 +74,7 @@ public:
 	{
 		_state = 0.f;
 		_state_var = 0.f;
+		_time_since_last_fuse = 0.f;
 		_signed_innov_test_ratio_lpf.reset(0.f);
 		_time_since_last_negative_innov = 0.f;
 		_time_since_last_positive_innov = 0.f;
@@ -98,7 +99,7 @@ public:
 
 private:
 	float _state{0.f};
-	float _dt{0.01f};
+	float _time_since_last_fuse{0.f};
 
 	float _gate_size{3.f}; ///< Used for innovation filtering (innovation test ratio)
 	float _state_var{0.1f}; ///< Initial state uncertainty variance (m^2)
@@ -106,7 +107,7 @@ private:
 	float _state_var_max{2.f}; ///< Used to constrain the state variance (m^2)
 
 	// Innovation sequence monitoring; used to detect a bias in the state
-	AlphaFilter<float> _signed_innov_test_ratio_lpf;
+	AlphaFilter<float> _signed_innov_test_ratio_lpf{_innov_sequence_monitnoring_time_constant};
 	float _time_since_last_negative_innov{0.f};
 	float _time_since_last_positive_innov{0.f};
 
@@ -131,6 +132,7 @@ private:
 	status packStatus(float innov, float innov_var, float innov_test_ratio) const;
 
 	static constexpr float _innov_sequence_monitnoring_time_constant{10.f}; ///< in seconds
+	static constexpr float _innov_sequence_dt_max{1.f}; ///< in seconds
 	static constexpr float _process_var_boost_gain{1.0e3f};
 };
 
