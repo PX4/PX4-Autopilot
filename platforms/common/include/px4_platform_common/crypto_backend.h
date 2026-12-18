@@ -178,10 +178,14 @@ bool crypto_encrypt_data(crypto_session_handle_t handle,
 			 size_t *cipher_size);
 
 /*
- * Returns a minimum data block size on which the crypto operations can be
- *   performed. Performing encryption on sizes which are not multiple of this
- *   are valid, but the output will be padded to the multiple of this value
- *   Input for decryption must be multiple of this value.
+ * Returns the block size of the session's algorithm, in bytes.
+ *   Consecutive crypto_encrypt_data calls on a session continue one stream as
+ *   long as each call's size is a multiple of the block size; the output then
+ *   has the size of the input. Only the last call of a stream can have another
+ *   size: the backend pads that output as its algorithm needs, so it can be
+ *   longer than the input, up to a multiple of the block size.
+ *   There is no call that ends a stream without data, so an algorithm that pads
+ *   even a stream of whole blocks needs one added.
  * handle: session handle, returned by open
  * key_idx: key to be used for encryption/decryption
  * returs the block size
