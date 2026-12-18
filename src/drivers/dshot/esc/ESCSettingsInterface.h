@@ -49,6 +49,7 @@ public:
 	virtual int getExpectedResponseSize() = 0;
 	virtual void publish_latest() { /* no-op */};
 	virtual void invalidate() { /* no-op */};
+	virtual void set_index(int index) { /* no-op */};
 
 	// TODO: function to read data
 	// TODO: function to write data

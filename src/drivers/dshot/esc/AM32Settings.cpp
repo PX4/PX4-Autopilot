@@ -38,7 +38,7 @@
 static constexpr int RESPONSE_SIZE = EEPROM_SIZE + 1; // 48B data + 1B CRC
 
 // Each periodic publication queues every ESC's dump at once.
-static_assert(DSHOT_MAX_MOTORS <= esc_eeprom_read_s::ORB_QUEUE_LENGTH, "esc_eeprom_read must queue one dump per ESC");
+static_assert(DSHOT_MAX_ESCS <= esc_eeprom_read_s::ORB_QUEUE_LENGTH, "esc_eeprom_read must queue one dump per ESC");
 
 uORB::Publication<esc_eeprom_read_s> AM32Settings::_esc_eeprom_read_pub{ORB_ID(esc_eeprom_read)};
 

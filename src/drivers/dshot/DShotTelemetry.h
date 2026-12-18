@@ -56,13 +56,14 @@ public:
 	bool commandResponseFinished();
 	bool commandResponseStarted();
 
-	void setExpectCommandResponse(int motor_index, uint16_t command);
+	void setExpectCommandResponse(int esc_index, uint16_t command);
 	void resetCommandResponse();
-	void initSettingsHandlers(ESCType esc_type, uint16_t output_mask);
+	void setMotorIndex(int esc_index, int motor_index);
+	void initSettingsHandlers(ESCType esc_type, uint16_t esc_mask);
 	void publishSettings();
-	int getSettingsRequest(uint16_t motor_mask);
-	void requestSettings(uint16_t motor_mask);
-	void invalidateSettings(uint16_t motor_mask);
+	int getSettingsRequest(uint16_t esc_mask);
+	void requestSettings(uint16_t esc_mask);
+	void invalidateSettings(uint16_t esc_mask);
 
 private:
 	static constexpr int COMMAND_RESPONSE_MAX_SIZE = 49;
@@ -73,7 +74,7 @@ private:
 	device::Serial _uart{};
 
 	// Command response
-	int _command_response_motor_index{-1};
+	int _command_response_esc_index{-1};
 	uint16_t _command_response_command{0};
 	uint8_t _command_response_buffer[COMMAND_RESPONSE_MAX_SIZE];
 	int _command_response_position{0};
@@ -90,12 +91,13 @@ private:
 	int _num_checksum_errors{0};
 
 	// Settings
-	ESCSettingsInterface *_settings_handlers[DSHOT_MAX_MOTORS] = {nullptr};
+	ESCSettingsInterface *_settings_handlers[DSHOT_MAX_ESCS] = {nullptr};
+	uint8_t _motor_index[DSHOT_MAX_ESCS] {}; // motor each ESC drives (Motor1=0), the number it is reported with
 	ESCType _esc_type{ESCType::Unknown};
 	bool _settings_initialized{false};
 	uint16_t _settings_request_mask{0};
-	int _next_settings_motor{0};
-	uint8_t _settings_attempts[DSHOT_MAX_MOTORS] {};
+	int _next_settings_esc{0};
+	uint8_t _settings_attempts[DSHOT_MAX_ESCS] {};
 	hrt_abstime _settings_retry_after{0};
 	hrt_abstime _settings_last_publish{0};
 };

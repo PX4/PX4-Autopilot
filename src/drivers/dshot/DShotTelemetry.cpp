@@ -65,7 +65,7 @@ DShotTelemetry::~DShotTelemetry()
 	_uart.close();
 
 	// Clean up settings handlers
-	for (int i = 0; i < DSHOT_MAX_MOTORS; i++) {
+	for (int i = 0; i < DSHOT_MAX_ESCS; i++) {
 		if (_settings_handlers[i]) {
 			delete _settings_handlers[i];
 			_settings_handlers[i] = nullptr;
@@ -100,7 +100,16 @@ int DShotTelemetry::init(const char *port, bool swap_rxtx)
 	return PX4_OK;
 }
 
-void DShotTelemetry::initSettingsHandlers(ESCType esc_type, uint16_t output_mask)
+void DShotTelemetry::setMotorIndex(int esc_index, int motor_index)
+{
+	_motor_index[esc_index] = motor_index;
+
+	if (_settings_handlers[esc_index]) {
+		_settings_handlers[esc_index]->set_index(motor_index);
+	}
+}
+
+void DShotTelemetry::initSettingsHandlers(ESCType esc_type, uint16_t esc_mask)
 {
 	if (_settings_initialized) {
 		return;
@@ -108,11 +117,9 @@ void DShotTelemetry::initSettingsHandlers(ESCType esc_type, uint16_t output_mask
 
 	_esc_type = esc_type;
 
-	for (uint8_t i = 0; i < DSHOT_MAX_MOTORS; i++) {
+	for (uint8_t i = 0; i < DSHOT_MAX_ESCS; i++) {
 
-		bool output_enabled = (1 << i) & output_mask;
-
-		if (!output_enabled) {
+		if (!((1 << i) & esc_mask)) {
 			continue;
 		}
 
@@ -120,7 +127,7 @@ void DShotTelemetry::initSettingsHandlers(ESCType esc_type, uint16_t output_mask
 
 		switch (esc_type) {
 		case ESCType::AM32:
-			interface = new AM32Settings(i);
+			interface = new AM32Settings(_motor_index[i]);
 			break;
 
 		case ESCType::Unknown:
@@ -156,18 +163,18 @@ void DShotTelemetry::publishSettings()
 	}
 }
 
-int DShotTelemetry::getSettingsRequest(uint16_t motor_mask)
+int DShotTelemetry::getSettingsRequest(uint16_t esc_mask)
 {
 	if (hrt_absolute_time() < _settings_retry_after) {
 		return -1;
 	}
 
 	// Rotate through pending reads so an unresponsive ESC cannot starve the others.
-	for (int offset = 0; offset < DSHOT_MAX_MOTORS; ++offset) {
-		const int index = (_next_settings_motor + offset) % DSHOT_MAX_MOTORS;
+	for (int offset = 0; offset < DSHOT_MAX_ESCS; ++offset) {
+		const int index = (_next_settings_esc + offset) % DSHOT_MAX_ESCS;
 
-		if ((motor_mask & _settings_request_mask & (1u << index)) && _settings_handlers[index]) {
-			_next_settings_motor = (index + 1) % DSHOT_MAX_MOTORS;
+		if ((esc_mask & _settings_request_mask & (1u << index)) && _settings_handlers[index]) {
+			_next_settings_esc = (index + 1) % DSHOT_MAX_ESCS;
 			return index;
 		}
 	}
@@ -175,23 +182,23 @@ int DShotTelemetry::getSettingsRequest(uint16_t motor_mask)
 	return -1;
 }
 
-void DShotTelemetry::requestSettings(uint16_t motor_mask)
+void DShotTelemetry::requestSettings(uint16_t esc_mask)
 {
-	for (int i = 0; i < DSHOT_MAX_MOTORS; i++) {
+	for (int i = 0; i < DSHOT_MAX_ESCS; i++) {
 		// Only an ESC with a settings handler is ever read, so a request for any other would stay pending
-		if ((motor_mask & (1u << i)) && _settings_handlers[i]) {
+		if ((esc_mask & (1u << i)) && _settings_handlers[i]) {
 			_settings_request_mask |= 1u << i;
 			_settings_attempts[i] = 0;
 		}
 	}
 }
 
-void DShotTelemetry::invalidateSettings(uint16_t motor_mask)
+void DShotTelemetry::invalidateSettings(uint16_t esc_mask)
 {
-	requestSettings(motor_mask);
+	requestSettings(esc_mask);
 
-	for (int i = 0; i < DSHOT_MAX_MOTORS; i++) {
-		if ((motor_mask & (1 << i)) && _settings_handlers[i]) {
+	for (int i = 0; i < DSHOT_MAX_ESCS; i++) {
+		if ((esc_mask & (1 << i)) && _settings_handlers[i]) {
 			_settings_handlers[i]->invalidate();
 		}
 	}
@@ -199,21 +206,21 @@ void DShotTelemetry::invalidateSettings(uint16_t motor_mask)
 
 void DShotTelemetry::resetCommandResponse()
 {
-	_command_response_motor_index = -1;
+	_command_response_esc_index = -1;
 	_command_response_start = 0;
 	_command_response_position = 0;
 }
 
 void DShotTelemetry::settingsReadFailed()
 {
-	const int motor_index = _command_response_motor_index;
+	const int esc_index = _command_response_esc_index;
 
-	if (_command_response_command == DSHOT_CMD_ESC_INFO && motor_index >= 0 && motor_index < DSHOT_MAX_MOTORS) {
+	if (_command_response_command == DSHOT_CMD_ESC_INFO && esc_index >= 0 && esc_index < DSHOT_MAX_ESCS) {
 		_settings_retry_after = hrt_absolute_time() + SETTINGS_RETRY_INTERVAL;
 
-		if (++_settings_attempts[motor_index] >= SETTINGS_MAX_ATTEMPTS) {
-			PX4_WARN("ESC%d: no settings after %d requests", motor_index + 1, SETTINGS_MAX_ATTEMPTS);
-			_settings_request_mask &= ~(1u << motor_index);
+		if (++_settings_attempts[esc_index] >= SETTINGS_MAX_ATTEMPTS) {
+			PX4_WARN("ESC%d: no settings after %d requests", _motor_index[esc_index] + 1, SETTINGS_MAX_ATTEMPTS);
+			_settings_request_mask &= ~(1u << esc_index);
 		}
 	}
 
@@ -248,12 +255,12 @@ void DShotTelemetry::parseCommandResponse()
 
 	switch (_command_response_command) {
 	case DSHOT_CMD_ESC_INFO: {
-			if (_command_response_motor_index < 0 || _command_response_motor_index >= DSHOT_MAX_MOTORS) {
+			if (_command_response_esc_index < 0 || _command_response_esc_index >= DSHOT_MAX_ESCS) {
 				resetCommandResponse();
 				return;
 			}
 
-			auto handler = _settings_handlers[_command_response_motor_index];
+			auto handler = _settings_handlers[_command_response_esc_index];
 
 			if (!handler) {
 				resetCommandResponse();
@@ -262,8 +269,8 @@ void DShotTelemetry::parseCommandResponse()
 
 			if (_command_response_position == handler->getExpectedResponseSize()) {
 				if (handler->decodeInfoResponse(_command_response_buffer, _command_response_position)) {
-					_settings_request_mask &= ~(1u << _command_response_motor_index);
-					_settings_attempts[_command_response_motor_index] = 0;
+					_settings_request_mask &= ~(1u << _command_response_esc_index);
+					_settings_attempts[_command_response_esc_index] = 0;
 					resetCommandResponse();
 
 				} else {
@@ -364,11 +371,11 @@ TelemetryStatus DShotTelemetry::decodeTelemetryResponse(uint8_t *buffer, int len
 	return status;
 }
 
-void DShotTelemetry::setExpectCommandResponse(int motor_index, uint16_t command)
+void DShotTelemetry::setExpectCommandResponse(int esc_index, uint16_t command)
 {
 	// Earlier commands sent with the tlm bit set leave KISS frames in the RX FIFO.
 	_uart.flush();
-	_command_response_motor_index = motor_index;
+	_command_response_esc_index = esc_index;
 	_command_response_command = command;
 	_command_response_start = hrt_absolute_time();
 	_command_response_position = 0;
@@ -376,7 +383,7 @@ void DShotTelemetry::setExpectCommandResponse(int motor_index, uint16_t command)
 
 bool DShotTelemetry::commandResponseFinished()
 {
-	return _command_response_motor_index < 0;
+	return _command_response_esc_index < 0;
 }
 
 bool DShotTelemetry::commandResponseStarted()
@@ -386,9 +393,9 @@ bool DShotTelemetry::commandResponseStarted()
 
 void DShotTelemetry::startTelemetryRequest()
 {
-	// Discard whatever is still buffered before asking the next ESC. Responses are matched to a motor by
+	// Discard whatever is still buffered before asking the next ESC. Responses are matched to an ESC by
 	// which request was outstanding, not by anything in the frame, so a late response left in the RX FIFO
-	// would decode cleanly as the next motor's and offset every reading by one ESC from then on.
+	// would decode cleanly as the next ESC's and offset every reading by one ESC from then on.
 	_uart.flush();
 	_frame_position = 0;
 	_telemetry_request_start = hrt_absolute_time();
@@ -404,5 +411,5 @@ void DShotTelemetry::printStatus() const
 	PX4_INFO("Successful ESC frames: %i", _num_successful_responses);
 	PX4_INFO("Timeouts: %i", _num_timeouts);
 	PX4_INFO("CRC errors: %i", _num_checksum_errors);
-	PX4_INFO("Pending settings mask (motor order): 0x%02x", _settings_request_mask);
+	PX4_INFO("Pending settings mask (output order): 0x%02x", _settings_request_mask);
 }

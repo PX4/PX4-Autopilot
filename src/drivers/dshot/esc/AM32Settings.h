@@ -50,6 +50,7 @@ public:
 
 	void publish_latest() override;
 	void invalidate() override;
+	void set_index(int index) override { _esc_index = index; }
 
 private:
 	int _esc_index{};

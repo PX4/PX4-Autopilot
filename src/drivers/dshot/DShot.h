@@ -112,7 +112,7 @@ private:
 	 */
 	bool init_telemetry(const char *device, bool swap_rxtx);
 
-	// Map output channel to motor index [0..DSHOT_MAX_MOTORS-1], or -1 if not a motor
+	// Map output channel to the motor it drives (Motor1=0), or -1 if not a motor
 	int motor_index_from_output(int output_channel) const
 	{
 		if (!_mixing_output.isMotor(output_channel)) { return -1; }
@@ -120,11 +120,19 @@ private:
 		// channels selected as GPIO are driven by gpio_out
 		if (_gpio_mask & (1u << output_channel)) { return -1; }
 
-		int idx = (int)_mixing_output.outputFunction(output_channel) - (int)OutputFunction::Motor1;
-		return (idx >= 0 && idx < DSHOT_MAX_MOTORS) ? idx : -1;
+		return (int)_mixing_output.outputFunction(output_channel) - (int)OutputFunction::Motor1;
 	}
 
-	uint16_t esc_armed_mask(uint16_t *outputs, uint8_t num_outputs);
+	// The motor an ESC drives (Motor1=0): what it is configured and reported as outside of the driver
+	int motor_index_from_esc(int esc_index) const
+	{
+		return _esc_status.esc[esc_index].actuator_function - (int)OutputFunction::Motor1;
+	}
+
+	// The ESCs driving a motor
+	uint16_t esc_mask_from_motor(int motor_index) const;
+
+	bool update_armed_flags(const uint16_t *outputs, int num_outputs);
 
 	void update_motor_outputs(uint16_t *outputs, int num_outputs);
 	void update_motor_commands(int num_outputs);
@@ -132,14 +140,14 @@ private:
 	bool queue_eeprom_write();
 	bool queue_edt_request();
 	bool queue_settings_request();
-	void queue_command(uint16_t command, uint16_t motor_mask, uint8_t num_repetitions, bool programming = false);
+	void queue_command(uint16_t command, uint16_t esc_mask, uint8_t num_repetitions, bool programming = false);
 	void restart_interrupted_command();
-	void clear_edt_confirmation(int motor_index);
+	void clear_edt_confirmation(int esc_index);
 	bool motors_stopped() const;
 
-	bool set_next_telemetry_index(); // Returns true when the telemetry index has wrapped, indicating all configured motors have been sampled.
+	bool set_next_telemetry_index(); // Returns true when the telemetry index has wrapped, indicating all configured ESCs have been sampled.
 	bool process_serial_telemetry();
-	void serial_telemetry_failed(int motor_index);
+	void serial_telemetry_failed(int esc_index);
 	bool process_bdshot_telemetry();
 
 	void consume_esc_data(const EscData &data);
@@ -149,6 +157,7 @@ private:
 
 	void Run() override;
 	void update_params();
+	void update_esc_entries();
 
 	// Per-channel minimums must match how calculate_output_value() encodes each channel.
 	void apply_min_values(uint32_t reversible);
@@ -168,10 +177,11 @@ private:
 	uint32_t _claimed_mask{0};	///< channels claimed by up_dshot_init(), released on destruction
 	uint32_t _gpio_mask{0};
 
-	// Motor-order masks (indexed by motor number: Motor1=0, Motor2=1, etc.)
-	uint32_t _motor_mask{0};
-	uint32_t _bdshot_motor_mask{0};
-	uint8_t _motor_count{0};
+	// esc_status entry of each output channel, -1 without one. The outputs in use get one each, in channel order.
+	// Everything tracked or commanded per ESC below is indexed by entry.
+	int8_t _esc_index[DSHOT_MAXIMUM_CHANNELS];
+	uint16_t _esc_mask{0};
+	uint16_t _bdshot_esc_mask{0};
 
 	// uORB
 	uORB::SubscriptionInterval _parameter_update_sub{ORB_ID(parameter_update), 1_s};
@@ -186,16 +196,16 @@ private:
 	// Status information
 	uint32_t _bdshot_telem_online_mask = 0; // Mask indicating telem receive status for bidirectional dshot telem
 	uint32_t _serial_telem_online_mask = 0; // Mask indicating telem receive status for serial telem
-	uint32_t _serial_telem_errors[DSHOT_MAX_MOTORS] = {};
-	uint32_t _bdshot_telem_errors[DSHOT_MAX_MOTORS] = {};
+	uint32_t _serial_telem_errors[DSHOT_MAX_ESCS] = {};
+	uint32_t _bdshot_telem_errors[DSHOT_MAX_ESCS] = {};
 
 	// EDT enable is acked with a state/event frame, but any EDT frame proves it took. Retry until one arrives,
 	// giving up until reconnect or disarm so ESCs without EDT do not get a command burst every second.
 	static constexpr int BDSHOT_EDT_MAX_ATTEMPTS = 5;
 	static constexpr hrt_abstime BDSHOT_EDT_RETRY_INTERVAL = 1_s;
 	uint16_t _bdshot_edt_confirmed_mask = 0;
-	uint8_t _bdshot_edt_attempts[DSHOT_MAX_MOTORS] = {};
-	hrt_abstime _bdshot_edt_last_request[DSHOT_MAX_MOTORS] = {};
+	uint8_t _bdshot_edt_attempts[DSHOT_MAX_ESCS] = {};
+	hrt_abstime _bdshot_edt_last_request[DSHOT_MAX_ESCS] = {};
 	bool _armed_prev = false;
 
 	// An ESC ignores commands while it still drives a motor coasting down from its last throttle (AM32 takes them
@@ -213,15 +223,15 @@ private:
 	hrt_abstime _command_hold_until{0};
 
 	// Array of timestamps indicating when the telemetry came online
-	hrt_abstime _serial_telem_online_timestamps[DSHOT_MAX_MOTORS] = {};
-	hrt_abstime _bdshot_telem_online_timestamps[DSHOT_MAX_MOTORS] = {};
+	hrt_abstime _serial_telem_online_timestamps[DSHOT_MAX_ESCS] = {};
+	hrt_abstime _bdshot_telem_online_timestamps[DSHOT_MAX_ESCS] = {};
 
-	// Serial telemetry adaptive skip: stop polling motors that never respond
+	// Serial telemetry adaptive skip: stop polling ESCs that never respond
 	static constexpr int SERIAL_TELEM_OFFLINE_THRESHOLD = 3; // consecutive failures before the ESC is offline and zeroed
 	static constexpr int SERIAL_TELEM_SKIP_THRESHOLD = 10; // consecutive failures before skipping
 	static constexpr hrt_abstime SERIAL_TELEM_RETRY_INTERVAL = 3_s; // disarmed retry period
-	uint16_t _serial_telem_skip_mask = 0; // motors to skip in round-robin
-	uint8_t _serial_telem_consecutive_timeouts[DSHOT_MAX_MOTORS] = {};
+	uint16_t _serial_telem_skip_mask = 0; // ESCs to skip in round-robin
+	uint8_t _serial_telem_consecutive_timeouts[DSHOT_MAX_ESCS] = {};
 	hrt_abstime _serial_telem_last_retry = 0;
 
 	// Serial Telemetry
@@ -229,7 +239,7 @@ private:
 	static char _serial_port_path[20];
 	static bool _telemetry_swap_rxtx;
 	static px4::atomic_bool _request_telemetry_init;
-	int _telemetry_motor_index = -1;
+	int _telemetry_esc_index = -1;
 	uint32_t _telemetry_requested_mask = 0;
 	hrt_abstime _serial_telem_delay_until = ESC_INIT_TELEM_DELAY;
 
@@ -258,10 +268,10 @@ private:
 	perf_counter_t	_serial_telem_timeout_perf{perf_alloc(PC_COUNT, MODULE_NAME": serial telem timeout")};
 	perf_counter_t	_serial_telem_allsampled_perf{perf_alloc(PC_COUNT, MODULE_NAME": serial telem all sampled")};
 
-	// One DShot command, repeated for a number of frames to a set of motors
+	// One DShot command, repeated for a number of frames to a set of ESCs
 	struct DShotCommand {
 		uint16_t command{DSHOT_CMD_MOTOR_STOP};
-		uint16_t motor_mask{0};
+		uint16_t esc_mask{0};
 		uint8_t num_repetitions{0};
 		bool expect_response{false}; // the ESC answers over the telemetry UART
 		bool saves_settings{false}; // the ESC writes its settings to flash
@@ -323,13 +333,13 @@ private:
 
 	// The EEPROM write in progress, expanded one setting at a time as the queue drains
 	esc_eeprom_write_s _eeprom_write{};
-	uint16_t _eeprom_write_motor_mask{0};
+	uint16_t _eeprom_write_esc_mask{0};
 	int _eeprom_write_next{-1}; // index of the next setting to queue, -1 when no write is in progress
 	int _eeprom_write_setting{-1}; // index of the setting whose frames were queued last
 
-	param_t _param_pole_count_handles[DSHOT_MAX_MOTORS] {};
-	int32_t _pole_count_params[DSHOT_MAX_MOTORS] {};
-	int get_pole_count(int motor_index) const;
+	param_t _param_pole_count_handles[esc_status_s::CONNECTED_ESC_MAX] {}; // per motor
+	int32_t _pole_count_params[esc_status_s::CONNECTED_ESC_MAX] {}; // per motor
+	int get_pole_count(int esc_index) const;
 
 	// Parameters
 	DEFINE_PARAMETERS(

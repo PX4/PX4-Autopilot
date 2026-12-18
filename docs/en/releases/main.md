@@ -153,6 +153,10 @@ Please continue reading for [upgrade instructions](#upgrade-guide).
   `OPTICAL_FLOW_RAD` samples are now stamped with the sensor's `time_usec` instead of their arrival time if the sensor answers `TIMESYNC`.
   If you tuned [SENS_FLOW0_DELAY](../advanced_config/parameter_reference.md#SENS_FLOW0_DELAY) (previously `EKF2_OF_DELAY`) for such a sensor, subtract the transport latency.
   See [Optical Flow > Measurement Delay](../sensor/optical_flow.md#measurement-delay). ([PX4-Autopilot#30060](https://github.com/PX4/PX4-Autopilot/pull/30060))
+- **DShot ESC telemetry is logged in output order.**
+  Each [esc_status](../msg_docs/EscStatus.md) entry is now an output that drives a motor, in output order, as with other ESC drivers.
+  In v1.18 the first entry of a DShot vehicle was always Motor 1.
+  Log analysis that needs the motor must read the `actuator_function` of the entry: `101` is Motor 1.
 
 ## Other changes
 

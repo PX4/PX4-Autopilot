@@ -10,23 +10,10 @@ uint8 ESC_CONNECTION_TYPE_DSHOT = 5 # DShot
 
 uint16 counter # [-] Incremented by the writing thread everytime new data is stored
 
-uint8 esc_count # [-] Number of connected ESCs
+uint8 esc_count # [-] Number of connected ESCs. Their esc[] entries can have gaps, so this is not an index limit
 uint8 esc_connectiontype # [@enum ESC_CONNECTION_TYPE] How ESCs connected to the system
 
-uint16 esc_online_flags               # Bitmask indicating which ESC is online/offline (in motor order)
-# esc_online_flags bit 0 : Set to 1 if Motor1 is online
-# esc_online_flags bit 1 : Set to 1 if Motor2 is online
-# esc_online_flags bit 2 : Set to 1 if Motor3 is online
-# esc_online_flags bit 3 : Set to 1 if Motor4 is online
-# esc_online_flags bit 4 : Set to 1 if Motor5 is online
-# esc_online_flags bit 5 : Set to 1 if Motor6 is online
-# esc_online_flags bit 6 : Set to 1 if Motor7 is online
-# esc_online_flags bit 7 : Set to 1 if Motor8 is online
-# esc_online_flags bit 8 : Set to 1 if Motor9 is online
-# esc_online_flags bit 9 : Set to 1 if Motor10 is online
-# esc_online_flags bit 10: Set to 1 if Motor11 is online
-# esc_online_flags bit 11: Set to 1 if Motor12 is online
+uint16 esc_online_flags # [-] Bitmask of the ESCs that are online (bit 0 is esc[0])
+uint16 esc_armed_flags # [-] Bitmask of the ESCs that are armed (bit 0 is esc[0])
 
-uint16 esc_armed_flags # [-] Bitmask indicating which ESC is armed (in motor order)
-
-EscReport[12] esc
+EscReport[12] esc # One entry per ESC in actuator output order. actuator_function is the motor it drives

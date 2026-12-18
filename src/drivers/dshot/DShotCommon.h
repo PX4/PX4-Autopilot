@@ -43,9 +43,9 @@
 
 static constexpr int DSHOT_MAXIMUM_CHANNELS = DIRECT_PWM_OUTPUT_CHANNELS;
 
-// Motor-indexed arrays use this — bounded by both hardware channels and protocol limit
-static constexpr int DSHOT_MAX_MOTORS = DSHOT_MAXIMUM_CHANNELS < esc_status_s::CONNECTED_ESC_MAX
-					? DSHOT_MAXIMUM_CHANNELS : esc_status_s::CONNECTED_ESC_MAX;
+// ESC-indexed arrays use this: one ESC per output channel, as far as esc_status has entries
+static constexpr int DSHOT_MAX_ESCS = DSHOT_MAXIMUM_CHANNELS < esc_status_s::CONNECTED_ESC_MAX
+				      ? DSHOT_MAXIMUM_CHANNELS : esc_status_s::CONNECTED_ESC_MAX;
 
 enum class TelemetrySource {
 	Serial = 0,
@@ -53,7 +53,7 @@ enum class TelemetrySource {
 };
 
 struct EscData {
-	int motor_index;       // Motor index 0..(CONNECTED_ESC_MAX-1)
+	int esc_index;         // esc_status entry 0..(DSHOT_MAX_ESCS-1)
 	hrt_abstime timestamp; // Sample time
 	TelemetrySource source;
 
