@@ -60,13 +60,11 @@
 #include <new>
 #include <lockstep_scheduler/lockstep_scheduler.h>
 
-// Constructed in static storage and never destroyed: shutdown calls exit()
-// while module threads are still running and calling cond_timedwait().
-// Destroying LockstepScheduler during static teardown would destroy its
-// mutexes while those threads still lock them, and placement-new avoids
-// leaking a heap allocation under LeakSanitizer.
+// Never destroyed: shutdown calls exit() while module threads are still
+// running, so a static destructor would destroy the scheduler's mutexes and
+// semaphore while those threads still use them.
 alignas(LockstepScheduler) static unsigned char lockstep_scheduler_storage[sizeof(LockstepScheduler)];
-static LockstepScheduler &lockstep_scheduler = *new (lockstep_scheduler_storage) LockstepScheduler(true);
+static LockstepScheduler &lockstep_scheduler = *new (lockstep_scheduler_storage) LockstepScheduler();
 #endif
 
 // Intervals in usec
