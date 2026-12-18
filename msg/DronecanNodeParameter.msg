@@ -4,6 +4,8 @@
 
 uint64 timestamp # [us] Time since system start
 
+uint32 sequence    # [-] Increases with every message, echoed in DronecanNodeParameterAck
+
 uint8 node_id      # [-] DroneCAN node ID
 uint16 param_count # [-] Number of parameters exposed by the node
 

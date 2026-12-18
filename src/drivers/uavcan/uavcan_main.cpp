@@ -895,8 +895,12 @@ UavcanNode::Run()
 	}
 
 	// Check for parameter requests (get/set/list)
-	if (_param_list_to_log && _param_request_sub.updated() && !_param_in_progress && !_count_in_progress) {
-		// A request from the ground station takes priority over the log dump, which is retried later
+	const bool logger_silent = _node_param_acked != _node_param_sequence
+				   && hrt_elapsed_time(&_log_dump_last_publish) > LOG_DUMP_ACK_TIMEOUT;
+
+	if (_param_list_to_log && (_param_request_sub.updated() || logger_silent) && !_param_in_progress && !_count_in_progress) {
+		// A request from the ground station takes priority over the log dump, which is retried later.
+		// The dump is also given up when the logger stopped acknowledging.
 		_param_list_in_progress = false;
 		_param_list_to_log = false;
 		_stable_node = UINT8_MAX;
@@ -1006,7 +1010,11 @@ UavcanNode::Run()
 
 	// Handle parameter listing index/node ID advancement
 	if (_param_list_in_progress && !_param_in_progress && !_count_in_progress) {
-		if (_param_index >= _param_counts[_param_list_node_id]) {
+		// A dump ends once the logger acknowledged the last row
+		const bool logger_pending = _param_list_to_log && _node_param_acked != _node_param_sequence
+					    && hrt_elapsed_time(&_log_dump_last_publish) < LOG_DUMP_ACK_TIMEOUT;
+
+		if (_param_index >= _param_counts[_param_list_node_id] && !logger_pending) {
 			PX4_DEBUG("completed param list for node %hhu", _param_list_node_id);
 			// Reached the end of the current node's parameter set.
 			_param_list_in_progress = false;
@@ -1042,7 +1050,8 @@ UavcanNode::Run()
 
 	// Check if we're still listing, and need to get the next parameter
 	if (_param_list_in_progress && !_param_in_progress && !_count_in_progress
-	    && (!_param_list_to_log || hrt_absolute_time() >= _log_dump_next_request)) {
+	    && (!_param_list_to_log
+		|| (_param_index < _param_counts[_param_list_node_id] && _node_param_sequence - _node_param_acked < LOG_DUMP_WINDOW))) {
 		// Ready to request the next value -- _param_index is incremented
 		// after each successful fetch by cb_getset
 		uavcan::protocol::param::GetSet::Request req;
@@ -1062,10 +1071,6 @@ UavcanNode::Run()
 
 		} else {
 			_param_in_progress = true;
-
-			if (_param_list_to_log) {
-				_log_dump_next_request = hrt_absolute_time() + LOG_DUMP_REQUEST_INTERVAL;
-			}
 		}
 	}
 
@@ -1680,17 +1685,25 @@ UavcanNode::log_node_parameters()
 	logger_status_s logger_status;
 
 	if (_logger_status_sub.update(&logger_status)) {
-		if (logger_status.is_logging && !_logging) {
+
+		// A new log file has a new start time (0: no file open)
+		if (logger_status.file_start_time != 0 && logger_status.file_start_time != _log_file_start_time) {
 			// New log file: every node has to be dumped again
 			_node_params_logged = {};
 			memset(_node_log_retry_time, 0, sizeof(_node_log_retry_time));
 			_log_dump_stale = _param_list_to_log; // a running dump started in the previous file
 		}
 
-		_logging = logger_status.is_logging;
+		_log_file_start_time = logger_status.file_start_time;
 	}
 
-	if (!_logging || !_param_uavcan_log_param.get()
+	dronecan_node_parameter_ack_s ack;
+
+	if (_node_param_ack_sub.update(&ack)) {
+		_node_param_acked = ack.sequence;
+	}
+
+	if (_log_file_start_time == 0 || !_param_uavcan_log_param.get()
 	    || _param_list_in_progress || _param_in_progress || _count_in_progress
 	    || hrt_absolute_time() < _log_dump_retry_time) {
 		return;
@@ -1760,7 +1773,8 @@ UavcanNode::finish_node_log_dump()
 {
 	const uint8_t node_id = _param_list_node_id;
 	const uint8_t count = _param_counts[node_id];
-	const bool complete = count > 0 && _log_dump_errors == 0 && _log_dump_published >= count;
+	const bool complete = count > 0 && _log_dump_errors == 0 && _log_dump_published >= count
+			      && _node_param_acked == _node_param_sequence;
 
 	_stable_node = UINT8_MAX;
 
@@ -1786,6 +1800,7 @@ UavcanNode::publish_node_parameter(uint8_t node_id, uavcan::protocol::param::Get
 	}
 
 	dronecan_node_parameter_s msg{};
+	msg.sequence = ++_node_param_sequence;
 	msg.node_id = node_id;
 	msg.param_count = _param_counts[node_id];
 	snprintf(msg.name, sizeof(msg.name), "%s", param.name.c_str());
@@ -1816,6 +1831,7 @@ UavcanNode::publish_node_parameter(uint8_t node_id, uavcan::protocol::param::Get
 	msg.timestamp = hrt_absolute_time();
 	_node_param_pub.publish(msg);
 	_log_dump_published++;
+	_log_dump_last_publish = msg.timestamp;
 }
 
 void
