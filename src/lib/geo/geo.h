@@ -204,6 +204,20 @@ public:
 	 */
 	double getProjectionReferenceLon() const { return math::degrees(_ref_lon); };
 
+	/** Latitude of a point projected repeatedly from different map origins. */
+	struct Latitude {
+		Latitude() = default;
+		explicit Latitude(double degrees) :
+			sin_lat(sin(math::radians(degrees))),
+			cos_lat(cos(math::radians(degrees))) {}
+
+		double sin_lat{0.0};
+		double cos_lat{1.0};
+	};
+
+	/** Project using precomputed latitude terms and longitude in degrees. */
+	void project(const Latitude &lat, double lon, float &x, float &y) const;
+
 	/**
 	 * Transform a point in the geographic coordinate system to the local
 	 * azimuthal equidistant plane using the projection

@@ -57,9 +57,26 @@ MissionRouteCache::~MissionRouteCache() = default;
 
 void MissionRouteCache::update(const mission_s &mission)
 {
+#if CONFIG_NAVIGATOR_RALLY_PROJECTION_CACHE
+
+	// Check the source identity before update, even if the new mission can be loaded in one pass.
+	if (!_full_mission_cache.missionItemsReady(mission)) {
+		_rally_projection_generation = 0;
+	}
+
+#endif
+
 	_full_mission_cache.update(mission);
 	updateMissionLandItemCache(mission);
 	updateSafePointCache(mission);
+
+#if CONFIG_NAVIGATOR_RALLY_PROJECTION_CACHE
+
+	if (_rally_projection_generation == 0 && missionCount() > 0 && safePointCount() > 0) {
+		_rally_projection_generation = nextRallyProjectionGeneration();
+	}
+
+#endif
 }
 
 bool MissionRouteCache::missionLandItemCacheFullyLoaded() const
@@ -95,6 +112,10 @@ bool MissionRouteCache::safePointCacheFullyLoaded() const
 
 void MissionRouteCache::resetSafePointCacheState()
 {
+#if CONFIG_NAVIGATOR_RALLY_PROJECTION_CACHE
+	_rally_projection_generation = 0;
+#endif
+
 	// Drop any in-flight response before resetting the local state machine.
 	_dataman_client_safepoint.abortCurrentOperation();
 	_dataman_cache_safepoint.invalidate();
@@ -172,6 +193,10 @@ bool MissionRouteCache::loadMissionItem(const mission_s &mission, int32_t index,
 
 void MissionRouteCache::syncMissionItem(const mission_s &mission, int32_t index, const mission_item_s &mission_item)
 {
+#if CONFIG_NAVIGATOR_RALLY_PROJECTION_CACHE
+	_rally_projection_generation = 0;
+#endif
+
 	_full_mission_cache.syncMissionItem(mission, index, mission_item);
 }
 

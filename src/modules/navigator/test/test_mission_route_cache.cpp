@@ -179,6 +179,63 @@ TEST_F(MissionRouteCacheTest, DatamanRequestsSurviveAnotherClientBeingDestroyed)
 	expectMissionItemMatches(*item, expected);
 }
 
+#if CONFIG_NAVIGATOR_RALLY_PROJECTION_CACHE
+TEST_F(MissionRouteCacheTest, RallyProjectionGenerationTracksLoadedSourcesAndBanks)
+{
+	mission_s mission = makeMission(42, 3, 67);
+	const std::vector<mission_item_s> items{
+		makePositionItemFromOffset(kBaseLat, kBaseLon, 0.f, 0.f, kAlt),
+		makePositionItemFromOffset(kBaseLat, kBaseLon, 200.f, 0.f, kAlt),
+		makeDoJump(0, 2),
+	};
+	const auto point = makeSafePointFromOffset(kBaseLat, kBaseLon, 100.f, 50.f, kAlt);
+	writeMissionItems(items);
+	writeSafePointItems({point}, 1, mission.safe_points_id);
+	auto reload = [&]() {
+		_cache.update(mission);
+		EXPECT_EQ(_cache.rallyProjectionGeneration(), 0u);
+		EXPECT_TRUE(MissionRouteCacheTestPeer::runCacheUntil(_cache, mission, [&] {
+			return _cache.missionItemsReady(mission) && _cache.safePointsReady();
+		}));
+		const uint64_t generation = _cache.rallyProjectionGeneration();
+		EXPECT_NE(generation, 0u);
+		return generation;
+	};
+	const uint64_t initial = reload();
+	auto jump = items[2];
+	jump.do_jump_current_count = 1;
+	_cache.syncMissionItem(mission, 2, jump);
+	EXPECT_NE(_cache.rallyProjectionGeneration(), initial);
+	_cache.update(mission);
+	const uint64_t after_jump = _cache.rallyProjectionGeneration();
+	EXPECT_NE(after_jump, 0u);
+	EXPECT_NE(after_jump, initial);
+
+	++mission.geofence_id;
+	_cache.update(mission);
+	EXPECT_EQ(_cache.rallyProjectionGeneration(), after_jump);
+
+	++mission.mission_id;
+	const uint64_t replaced_mission = reload();
+	EXPECT_NE(replaced_mission, after_jump);
+	mission.mission_dataman_id = DM_KEY_WAYPOINTS_OFFBOARD_1;
+	writeMissionItems(items, DM_KEY_WAYPOINTS_OFFBOARD_1);
+	const uint64_t mission_bank = reload();
+	EXPECT_NE(mission_bank, replaced_mission);
+	++mission.safe_points_id;
+	writeSafePointItems({point}, 1, mission.safe_points_id);
+	const uint64_t replaced_points = reload();
+	EXPECT_NE(replaced_points, mission_bank);
+	mission.safepoint_dataman_id = DM_KEY_SAFE_POINTS_1;
+	writeSafePointItems({point}, 1, mission.safe_points_id, DM_KEY_SAFE_POINTS_1);
+	const uint64_t point_bank = reload();
+	EXPECT_NE(point_bank, replaced_points);
+
+	_cache.syncMissionItem(mission, 1, makePositionItemFromOffset(kBaseLat, kBaseLon, 400.f, 0.f, kAlt));
+	EXPECT_NE(_cache.rallyProjectionGeneration(), point_bank);
+}
+#endif // CONFIG_NAVIGATOR_RALLY_PROJECTION_CACHE
+
 // Fully loaded mission cache with readable items.
 TEST_F(MissionRouteCacheTest, MissionCacheLoadsAllMissionItems)
 {

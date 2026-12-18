@@ -45,10 +45,16 @@
 #include "mission_item_utils.h"
 #include "mission_route_path_checker.h"
 
+#include <float.h>
 #include <lib/geo/geo.h>
 #include <mathlib/mathlib.h>
 
 #include <px4_platform_common/log.h>
+
+#if CONFIG_NAVIGATOR_RALLY_PROJECTION_CACHE
+#include <new>
+#include <string.h>
+#endif
 
 using namespace math;
 
@@ -115,9 +121,10 @@ float crossTrackLowerBound(const Position &reference_position, float cos_lat, co
 	return static_cast<float>(angle * CONSTANTS_RADIUS_OF_EARTH) - segment_view.length_m;
 }
 
-RawSegmentProjection projectReferenceToSegment(const Position &reference_position,
+RawSegmentProjection projectReferenceToSegment(const ProjectionReference &reference,
 		const RouteSegmentView &segment_view)
 {
+	const Position &reference_position = reference.position;
 	const SegmentPositions &segment_positions = segment_view.positions;
 	const matrix::Vector2f &segment_vector = segment_view.segment_vector;
 	const float segment_length_m = segment_view.length_m;
@@ -138,7 +145,7 @@ RawSegmentProjection projectReferenceToSegment(const Position &reference_positio
 	// Orthogonal projection of the reference point P onto the segment A (start) -> B (end).
 	matrix::Vector2f reference_vector; // A to P
 
-	segment_view.map_projection.project(reference_position.lat, reference_position.lon,
+	segment_view.map_projection.project(reference.latitude, reference_position.lon,
 					    reference_vector(0), reference_vector(1));
 
 	// t = dot(A to P, A to B) / |A to B|^2, unclamped.
@@ -175,12 +182,18 @@ bool buildProjectionCandidate(const RouteSegmentView &segment_view,
 		return candidate.valid();
 	}
 
-	// Invert the same map projection used for the segment and reference vectors.
-	double lat_res;
+	// A clamped start is the map origin. A point within the corner tolerance can still be an interior point.
 	double lon_res;
-	segment_view.map_projection.reproject(projection.projection_vector(0), projection.projection_vector(1),
-					      lat_res, lon_res);
-	candidate.projection.lat = lat_res;
+
+	if (projection.along_fraction <= 0.f) {
+		candidate.projection.lat = segment_view.map_projection.getProjectionReferenceLat();
+		lon_res = segment_view.map_projection.getProjectionReferenceLon();
+
+	} else {
+		segment_view.map_projection.reproject(projection.projection_vector(0), projection.projection_vector(1),
+						      candidate.projection.lat, lon_res);
+	}
+
 	candidate.projection.lon = matrix::wrap(lon_res, -180.0, 180.0);
 	candidate.projection.alt = segment_positions.start.alt
 				   + projection.along_fraction * (segment_positions.end.alt - segment_positions.start.alt);
@@ -792,25 +805,25 @@ void MissionRouteProjection::processCandidateForSegment(ProjectionReference &ref
 		bool force_candidate,
 		int32_t flown_jump_item_index) const
 {
-	const Position &reference_position = reference.position;
-	CandidateSearchState &state = reference.search_state;
 	ProjectionCandidateBuffer &candidate_buffer = reference.candidate_buffer;
+	const bool full = candidate_buffer.count == kMaxSegmentCandidates;
+	const float xtrack_limit_m = full ? candidate_buffer.candidates[kMaxSegmentCandidates - 1].dist.xtrack_m : FLT_MAX;
 
 	// Most references are far from most segments: skip the projection trig of a segment that cannot beat the
 	// farthest kept candidate. Its corner state only matters at its end, out of reach too, unless vertical
 	// segments carry it further.
 	static constexpr float kLowerBoundMarginM = 2.f; // rounding
-	const bool out_of_reach = !segment_view.next_zero_length_xy
-				  && crossTrackLowerBound(reference_position, state.cos_lat, segment_view)
-				  > state.xtrack_limit_m + kLowerBoundMarginM;
+	const bool out_of_reach = full && !segment_view.next_zero_length_xy
+				  && crossTrackLowerBound(reference.position, static_cast<float>(reference.latitude.cos_lat), segment_view)
+				  > xtrack_limit_m + kLowerBoundMarginM;
 	const RawSegmentProjection projection = out_of_reach ? RawSegmentProjection{}
-						: projectReferenceToSegment(reference_position, segment_view);
+						: projectReferenceToSegment(reference, segment_view);
 
-	const bool prev_projection_on_end = state.prev_projection_on_end;
+	const bool prev_projection_on_end = reference.prev_projection_on_end;
 
 	// Only horizontal nominal legs carry the corner state to the next segment.
 	if (!segment_view.segment.isLoop() && !segment_view.zero_length_xy) {
-		state.prev_projection_on_end = projection.projection_on_end;
+		reference.prev_projection_on_end = projection.projection_on_end;
 	}
 
 	if (out_of_reach) {
@@ -831,7 +844,7 @@ void MissionRouteProjection::processCandidateForSegment(ProjectionReference &ref
 		}
 	}
 
-	if (!projection.valid || projection.xtrack_m > state.xtrack_limit_m) {
+	if (!projection.valid || projection.xtrack_m > xtrack_limit_m) {
 		return;
 	}
 
@@ -847,10 +860,93 @@ void MissionRouteProjection::processCandidateForSegment(ProjectionReference &ref
 
 	// No search window yet: a candidate the geofence rejects must not hide a farther one.
 	insertCandidateSorted(candidate_buffer, candidate);
+}
 
-	if (candidate_buffer.count == kMaxSegmentCandidates) {
-		state.xtrack_limit_m = candidate_buffer.candidates[kMaxSegmentCandidates - 1].dist.xtrack_m;
+#if CONFIG_NAVIGATOR_RALLY_PROJECTION_CACHE
+namespace
+{
+
+// Slots follow the uploaded record indices, including gaps for approach items and invalid points.
+// A batch is always copied out before the path checker compacts it.
+struct RallyProjectionCache {
+	static_assert(DM_KEY_SAFE_POINTS_MAX <= 32, "Rally projection validity mask is too small");
+	uint64_t generation{0};
+	float home_altitude_amsl{NAN};
+	uint32_t valid_slots{0};
+	RouteDistanceSummary summary{};
+	ProjectionCandidateBuffer raw[DM_KEY_SAFE_POINTS_MAX] {};
+
+	bool restore(const ProjectionScanRequest &request, ProjectionReferenceBatch &batch)
+	{
+		// Absolute-altitude missions also allow an unset (NaN) Home altitude.
+		if (generation != request.rally_projection_generation
+		    || memcmp(&home_altitude_amsl, &request.home_altitude_amsl, sizeof(float)) != 0) {
+			generation = request.rally_projection_generation;
+			home_altitude_amsl = request.home_altitude_amsl;
+			valid_slots = 0;
+			return false;
+		}
+
+		for (uint8_t i = 0; i < batch.count; ++i) {
+			ProjectionReference &reference = batch.items[i];
+			const auto index = static_cast<unsigned>(reference.source_index);
+
+			if (index >= DM_KEY_SAFE_POINTS_MAX || !(valid_slots & (1u << index))) {
+				return false;
+			}
+
+			reference.candidate_buffer = raw[index];
+		}
+
+		return true;
 	}
+
+	void store(const ProjectionReferenceBatch &batch, const RouteDistanceSummary &distance_summary)
+	{
+		summary = distance_summary;
+
+		for (uint8_t i = 0; i < batch.count; ++i) {
+			const auto index = static_cast<unsigned>(batch.items[i].source_index);
+
+			if (index < DM_KEY_SAFE_POINTS_MAX) {
+				raw[index] = batch.items[i].candidate_buffer;
+				valid_slots |= 1u << index;
+			}
+		}
+	}
+};
+
+RallyProjectionCache &rallyProjectionCache()
+{
+	// As for plannerScratchBatch(), keep the storage in .bss and off the Navigator stack.
+	alignas(RallyProjectionCache) static uint8_t storage[sizeof(RallyProjectionCache)];
+	static RallyProjectionCache *cache = new (storage) RallyProjectionCache{};
+	return *cache;
+}
+
+} // namespace
+#endif // CONFIG_NAVIGATOR_RALLY_PROJECTION_CACHE
+
+static FailureReason filterCandidates(const PathChecker *path_checker, ProjectionReferenceBatch &batch,
+				      float margin_m, bool any_segment)
+{
+	// A farther candidate is only lost when the kMaxSegmentCandidates closest of its point all fail.
+	if (path_checker && !path_checker->pruneCandidates(batch)) {
+		return FailureReason::kGeofenceUnavailable;
+	}
+
+	bool any_candidate_found = false;
+
+	for (uint8_t i = 0; i < batch.count; ++i) {
+		keepWithinWindow(batch.items[i].candidate_buffer, margin_m);
+		any_candidate_found |= batch.items[i].candidate_buffer.count > 0;
+	}
+
+	if (any_candidate_found) {
+		return FailureReason::kNone;
+	}
+
+	return any_segment ? FailureReason::kNoValidCandidateFound : FailureReason::kNoValidWaypoints;
 }
 
 FailureReason MissionRouteProjection::findProjectionCandidates(const ProjectionScanRequest &request,
@@ -863,12 +959,27 @@ FailureReason MissionRouteProjection::findProjectionCandidates(const ProjectionS
 		return FailureReason::kInvalidRequest;
 	}
 
+#if CONFIG_NAVIGATOR_RALLY_PROJECTION_CACHE
+	RallyProjectionCache *cache = request.rally_projection_generation != 0 ? &rallyProjectionCache() : nullptr;
+
+	if (cache && cache->restore(request, batch)) {
+		const FailureReason status = filterCandidates(_path_checker, batch, request.xtrack_margin_m, true);
+
+		if (status == FailureReason::kNone) {
+			distance_summary = cache->summary;
+		}
+
+		return status;
+	}
+
+#endif
+
 	// Clear each reference's candidates and window before the walk.
 	for (uint8_t i = 0; i < batch.count; ++i) {
 		ProjectionReference &reference = batch.items[i];
 		reference.candidate_buffer.count = 0;
-		reference.search_state = {};
-		reference.search_state.cos_lat = static_cast<float>(cos(math::radians(reference.position.lat)));
+		reference.prev_projection_on_end = true;
+		reference.latitude = MapProjection::Latitude{reference.position.lat};
 	}
 
 	ActiveJumpContext active_jump{};
@@ -919,35 +1030,27 @@ FailureReason MissionRouteProjection::findProjectionCandidates(const ProjectionS
 		return cursor.failureReason();
 	}
 
-	// One geofence check of the kept candidates, before the search window. A farther candidate is only lost
-	// when the kMaxSegmentCandidates closest of its point all fail.
-	if (_path_checker && !_path_checker->pruneCandidates(batch)) {
-		return FailureReason::kGeofenceUnavailable;
+	distance_summary.current_segment_bounds = current_segment_bounds;
+	distance_summary.route_length = cursor.routeLength();
+	distance_summary.route_start_index = cursor.firstPositionIndex();
+	distance_summary.route_end_index = cursor.nominalPositionIndex();
+	distance_summary.flown_jump_item_index = active_jump.jump_item_index;
+
+#if CONFIG_NAVIGATOR_RALLY_PROJECTION_CACHE
+
+	if (cache && any_segment) {
+		cache->store(batch, distance_summary);
 	}
 
-	for (uint8_t i = 0; i < batch.count; ++i) {
-		keepWithinWindow(batch.items[i].candidate_buffer, request.xtrack_margin_m);
+#endif
+
+	const FailureReason status = filterCandidates(_path_checker, batch, request.xtrack_margin_m, any_segment);
+
+	if (status != FailureReason::kNone) {
+		distance_summary = {};
 	}
 
-	bool any_candidate_found = false;
-
-	for (uint8_t i = 0; i < batch.count; ++i) {
-		if (batch.items[i].candidate_buffer.count > 0) {
-			any_candidate_found = true;
-			break;
-		}
-	}
-
-	if (any_candidate_found) {
-		distance_summary.current_segment_bounds = current_segment_bounds;
-		distance_summary.route_length = cursor.routeLength();
-		distance_summary.route_start_index = cursor.firstPositionIndex();
-		distance_summary.route_end_index = cursor.nominalPositionIndex();
-		distance_summary.flown_jump_item_index = active_jump.jump_item_index;
-		return FailureReason::kNone;
-	}
-
-	return any_segment ? FailureReason::kNoValidCandidateFound : FailureReason::kNoValidWaypoints;
+	return status;
 }
 
 // Returns the index of the branch-in candidate, or -1 when no candidate has a finite score.
