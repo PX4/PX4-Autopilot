@@ -154,6 +154,12 @@ MulticopterAttitudeControl::generate_attitude_setpoint(const Quatf &q, float dt)
 		_stick_yaw.resetYawspeed();
 	}
 
+	// On the ground the heading estimate can still move under a locked setpoint. With yaw airmode the
+	// gesture above never applies, and the error would become a yaw torque at zero thrust when arming.
+	if (_landed) {
+		_yaw_setpoint_stabilized = NAN;
+	}
+
 	const float yaw = Eulerf(q).psi();
 	const float yaw_stick_input = arming_gesture
 				      ? 0.f
