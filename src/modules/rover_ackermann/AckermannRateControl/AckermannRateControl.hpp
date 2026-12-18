@@ -68,19 +68,20 @@ public:
 
 	/**
 	 * @brief Generate and publish surfaceVehicleSteeringSetpoint from surfaceVehicleRateSetpoint.
+	 * @param dt time since the previous run [s]
 	 */
-	void updateRateControl();
+	void updateRateControl(float dt);
 
 	/**
 	 * @brief Check if the necessary parameters are set.
 	 * @return True if all checks pass.
 	 */
-	bool runSanityChecks();
+	bool runSanityChecks() override;
 
 	/**
 	 * @brief Reset rate controller and drop pending setpoints.
 	 */
-	void reset();
+	void reset() override;
 
 protected:
 	/**
@@ -89,8 +90,7 @@ protected:
 	void updateParams() override;
 
 private:
-	void runController() override { updateRateControl(); }
-	void onEnable() override { _timestamp = hrt_absolute_time(); } // The first dt after (re-)enabling must not span the time spent disabled
+	void runController(float dt) override { updateRateControl(dt); }
 
 	/**
 	 * @brief Update uORB subscriptions used in rate controller.
@@ -112,7 +112,6 @@ private:
 	float _max_yaw_rate{0.f};
 	float _vehicle_yaw_rate{0.f};
 	float _yaw_rate_setpoint{NAN};
-	hrt_abstime _timestamp{0};
 
 	// Controllers
 	PID _pid_yaw_rate;

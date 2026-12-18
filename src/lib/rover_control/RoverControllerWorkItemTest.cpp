@@ -65,23 +65,27 @@ const auto *global_env = ::testing::AddGlobalTestEnvironment(new RoverController
 // Global run sequence, to check the order in which controllers sharing a trigger run
 std::atomic<int> run_sequence{0};
 
+// The time step bound of the test controllers, much shorter than a test step, so a run after a pause would hit it
+constexpr hrt_abstime kMaxTimeStep{10_ms};
+
 class TestController : public RoverControllerWorkItem
 {
 public:
-	TestController(const char *name) : RoverControllerWorkItem(name, ORB_ID(vehicle_angular_velocity)) {}
+	TestController(const char *name) : RoverControllerWorkItem(name, ORB_ID(vehicle_angular_velocity), kMaxTimeStep) {}
+
+	void reset() override {}
 
 	std::atomic<int> runs{0};
-	std::atomic<int> enables{0};
 	std::atomic<int> last_run_sequence{0};
+	std::atomic<float> last_dt{NAN};
 
 private:
-	void runController() override
+	void runController(float dt) override
 	{
 		last_run_sequence = ++run_sequence;
+		last_dt = dt;
 		++runs;
 	}
-
-	void onEnable() override { ++enables; }
 };
 
 class RoverControllerWorkItemTest : public ::testing::Test
@@ -157,18 +161,15 @@ TEST_F(RoverControllerWorkItemTest, DisabledControllerIsNotWoken)
 TEST_F(RoverControllerWorkItemTest, EnablingRunsOnceAndThenOnEveryTrigger)
 {
 	const int runs = _upper->runs;
-	const int enables = _upper->enables;
 
 	EXPECT_TRUE(_upper->setEnabled(true));
 	EXPECT_TRUE(_upper->enabled());
 	settle();
-	EXPECT_EQ(_upper->enables, enables + 1);
 	EXPECT_EQ(_upper->runs, runs + 1); // runs right away, without waiting for the next trigger
 
-	// Staying enabled neither calls onEnable() again nor schedules an extra run
+	// Staying enabled does not schedule an extra run
 	EXPECT_TRUE(_upper->setEnabled(true));
 	settle();
-	EXPECT_EQ(_upper->enables, enables + 1);
 	EXPECT_EQ(_upper->runs, runs + 1);
 
 	publishTrigger();
@@ -229,4 +230,33 @@ TEST_F(RoverControllerWorkItemTest, ReregisteringADisabledControllerKeepsItDisab
 	const int runs = _lower->runs;
 	publishTrigger();
 	EXPECT_EQ(_lower->runs, runs);
+}
+
+TEST_F(RoverControllerWorkItemTest, FirstTimeStepAfterEnablingIgnoresTheTimeDisabled)
+{
+	// GIVEN: a controller that ran and was then disabled for longer than its time step bound
+	EXPECT_TRUE(_upper->setEnabled(true));
+	settle();
+	EXPECT_TRUE(_upper->setEnabled(false));
+	settle();
+
+	// WHEN: it is enabled again
+	EXPECT_TRUE(_upper->setEnabled(true));
+	settle();
+
+	// THEN: its first time step counts from the enabling, it does not span the time spent disabled
+	EXPECT_LT(_upper->last_dt, kMaxTimeStep * 1e-6f);
+}
+
+TEST_F(RoverControllerWorkItemTest, TimeStepIsBoundedWhileEnabled)
+{
+	// GIVEN: an enabled controller
+	EXPECT_TRUE(_upper->setEnabled(true));
+	settle();
+
+	// WHEN: its next trigger comes after a pause longer than its time step bound
+	publishTrigger();
+
+	// THEN: the time step is bounded, so a late run does not integrate over the whole pause
+	EXPECT_FLOAT_EQ(_upper->last_dt, kMaxTimeStep * 1e-6f);
 }

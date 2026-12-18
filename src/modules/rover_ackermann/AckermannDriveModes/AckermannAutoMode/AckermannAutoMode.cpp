@@ -55,6 +55,8 @@ void AckermannAutoMode::updateParams()
 
 void AckermannAutoMode::autoControl()
 {
+	const hrt_abstime timestamp = hrt_absolute_time();
+
 	if (_position_setpoint_triplet_sub.updated()) {
 		if (_vehicle_local_position_sub.updated()) {
 			vehicle_local_position_s vehicle_local_position{};
@@ -69,10 +71,10 @@ void AckermannAutoMode::autoControl()
 			_curr_pos_ned = Vector2f(vehicle_local_position.x, vehicle_local_position.y);
 		}
 
-		updateWaypointsAndAcceptanceRadius();
+		updateWaypointsAndAcceptanceRadius(timestamp);
 
 		surface_vehicle_position_setpoint_s surface_vehicle_position_setpoint{};
-		surface_vehicle_position_setpoint.timestamp = hrt_absolute_time();
+		surface_vehicle_position_setpoint.timestamp = timestamp;
 		surface_vehicle_position_setpoint.target_ned[0] = _curr_wp_ned(0);
 		surface_vehicle_position_setpoint.target_ned[1] = _curr_wp_ned(1);
 		surface_vehicle_position_setpoint.start_ned[0] = _prev_wp_ned(0);
@@ -86,7 +88,7 @@ void AckermannAutoMode::autoControl()
 
 }
 
-void AckermannAutoMode::updateWaypointsAndAcceptanceRadius()
+void AckermannAutoMode::updateWaypointsAndAcceptanceRadius(const hrt_abstime timestamp)
 {
 	position_setpoint_triplet_s position_setpoint_triplet{};
 	_position_setpoint_triplet_sub.copy(&position_setpoint_triplet);
@@ -100,7 +102,7 @@ void AckermannAutoMode::updateWaypointsAndAcceptanceRadius()
 	// Update acceptance radius
 	if (_param_ra_acc_rad_max.get() >= _param_nav_acc_rad.get()) {
 		_acceptance_radius = updateAcceptanceRadius(_waypoint_transition_angle, _param_nav_acc_rad.get(),
-				     _param_ra_acc_rad_gain.get(), _param_ra_acc_rad_max.get(), _param_ra_wheel_base.get(), _param_ra_max_str_ang.get());
+				     _param_ra_acc_rad_gain.get(), _param_ra_acc_rad_max.get(), _param_ra_wheel_base.get(), _param_ra_max_str_ang.get(), timestamp);
 
 	} else {
 		_acceptance_radius = _param_nav_acc_rad.get();
@@ -113,7 +115,7 @@ void AckermannAutoMode::updateWaypointsAndAcceptanceRadius()
 
 float AckermannAutoMode::updateAcceptanceRadius(const float waypoint_transition_angle,
 		const float default_acceptance_radius, const float acceptance_radius_gain,
-		const float acceptance_radius_max, const float wheel_base, const float max_steer_angle)
+		const float acceptance_radius_max, const float wheel_base, const float max_steer_angle, const hrt_abstime timestamp)
 {
 	// Calculate acceptance radius s.t. the rover cuts the corner tangential to the current and next line segment
 	float acceptance_radius = default_acceptance_radius;
@@ -131,7 +133,7 @@ float AckermannAutoMode::updateAcceptanceRadius(const float waypoint_transition_
 	// Publish updated acceptance radius
 	position_controller_status_s pos_ctrl_status{};
 	pos_ctrl_status.acceptance_radius = acceptance_radius;
-	pos_ctrl_status.timestamp = hrt_absolute_time();
+	pos_ctrl_status.timestamp = timestamp;
 	_position_controller_status_pub.publish(pos_ctrl_status);
 	return acceptance_radius;
 }
@@ -157,6 +159,8 @@ float AckermannAutoMode::arrivalSpeed(const float cruising_speed, const float mi
 
 void AckermannAutoMode::guidedCourse()
 {
+	const hrt_abstime timestamp = hrt_absolute_time();
+
 	position_setpoint_triplet_s position_setpoint_triplet{};
 	_course_position_setpoint_triplet_sub.copy(&position_setpoint_triplet);
 	const position_setpoint_s &current = position_setpoint_triplet.current;
@@ -178,7 +182,7 @@ void AckermannAutoMode::guidedCourse()
 
 	// Streamed, so the course is held again after the position controller was reset on a control mode change
 	surface_vehicle_course_setpoint_s surface_vehicle_course_setpoint{};
-	surface_vehicle_course_setpoint.timestamp = hrt_absolute_time();
+	surface_vehicle_course_setpoint.timestamp = timestamp;
 	// The navigator publishes the course in [0, 2pi)
 	surface_vehicle_course_setpoint.course = matrix::wrap_pi(current.course);
 	surface_vehicle_course_setpoint.speed = math::min(_course_speed, _param_ro_speed_lim.get());

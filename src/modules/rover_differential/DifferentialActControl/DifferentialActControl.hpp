@@ -38,7 +38,7 @@
 
 // Libraries
 #include <lib/rover_control/RoverControl.hpp>
-#include <lib/rover_control/RoverControllerWorkItem.hpp>
+#include <lib/rover_control/RoverActControlWorkItem.hpp>
 #include <lib/slew_rate/SlewRate.hpp>
 #include <math.h>
 
@@ -54,7 +54,7 @@
 /**
  * @brief Class for differential actuator control.
  */
-class DifferentialActControl : public ModuleParams, public RoverControllerWorkItem
+class DifferentialActControl : public ModuleParams, public RoverActControlWorkItem
 {
 public:
 	/**
@@ -67,25 +67,18 @@ public:
 	/**
 	 * @brief Generate and publish actuatorMotors setpoints from surfaceVehicleThrustSetpoint/surfaceVehicleSteeringSetpoint.
 	 */
-	void updateActControl();
+	void updateActControl(float dt) override;
 
 	/**
 	 * @brief Stop the vehicle by sending 0 commands to motors and servos.
 	 */
-	void stopVehicle();
+	void stopVehicle() override;
 
 	/**
 	 * @brief Forget the setpoints and drop pending ones, the vehicle stops until new setpoints arrive.
 	 */
-	void reset();
+	void reset() override;
 
-	/**
-	 * @brief Stop the vehicle on every trigger instead of following the setpoints, e.g. while disarmed.
-	 *
-	 * The controller publishes the stop outputs itself, so they keep coming at the rate of its trigger
-	 * whatever the rate of the module that decides to stop.
-	 */
-	void setStopped(bool stopped) { _stopped = stopped; }
 
 protected:
 	/**
@@ -94,8 +87,6 @@ protected:
 	void updateParams() override;
 
 private:
-	void runController() override { _stopped ? stopVehicle() : updateActControl(); }
-	void onEnable() override { _timestamp = hrt_absolute_time(); } // The first dt after (re-)enabling must not span the time spent disabled
 
 	/**
 	 * @brief Compute normalized motor commands based on normalized setpoints.
@@ -114,8 +105,6 @@ private:
 	uORB::Publication<actuator_motors_s> 	     _actuator_motors_pub{ORB_ID(actuator_motors)};
 
 	// Variables
-	hrt_abstime _timestamp{0};
-	bool _stopped{true};
 	float _throttle_setpoint{NAN};
 	float _speed_diff_setpoint{NAN};
 
