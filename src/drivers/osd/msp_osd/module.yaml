@@ -40,6 +40,8 @@ parameters:
                 19: AVG_CELL_VOLTAGE
                 20: (unused) HORIZON_SIDEBARS
                 21: (unused) POWER
+                22: AIRSPEED (indicated)
+                23: 'Throttle stick position (%)'
             default: 16383
 
         # OSD Crosshairs Vertical Position
