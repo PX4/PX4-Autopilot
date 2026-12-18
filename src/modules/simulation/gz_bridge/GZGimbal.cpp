@@ -78,9 +78,8 @@ void GZGimbal::Run()
 
 		//TODO handle device flags
 		publishJointCommand(_gimbal_roll_cmd_publisher, _roll_stp, _roll_rate_stp, _last_roll_stp, _roll_min, _roll_max, dt);
-		publishJointCommand(_gimbal_pitch_cmd_publisher, _pitch_stp, _pitch_rate_stp, _last_pitch_stp, _mnt_min_pitch,
-				    _mnt_max_pitch,
-				    dt);
+		publishJointCommand(_gimbal_pitch_cmd_publisher, _pitch_stp, _pitch_rate_stp, _last_pitch_stp,
+				    math::radians(_mnt_min_pitch), math::radians(_mnt_max_pitch), dt);
 		publishJointCommand(_gimbal_yaw_cmd_publisher, _yaw_stp, _yaw_rate_stp, _last_yaw_stp, _yaw_min, _yaw_max, dt);
 	}
 
@@ -224,8 +223,8 @@ void GZGimbal::publishDeviceInfo()
 			device_info.custom_cap_flags = _custom_cap_flags;
 			device_info.roll_min = _roll_min;
 			device_info.roll_max = _roll_max;
-			device_info.pitch_min = _mnt_min_pitch;
-			device_info.pitch_max = _mnt_max_pitch;
+			device_info.pitch_min = math::radians(_mnt_min_pitch);
+			device_info.pitch_max = math::radians(_mnt_max_pitch);
 			device_info.yaw_min = _yaw_min;
 			device_info.yaw_max = _yaw_max;
 			device_info.gimbal_device_id = _gimbal_device_id;
