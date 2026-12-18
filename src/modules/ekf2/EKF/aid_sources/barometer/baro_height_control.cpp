@@ -66,13 +66,16 @@ void Ekf::controlBaroHeightFusion(const imuSample &imu_sample)
 		if (measurement_valid) {
 			if ((_baro_counter == 0) || baro_sample.reset) {
 				_baro_lpf.reset(measurement);
+				_baro_lpf_time_last_us = baro_sample.time_us;
 				_baro_counter++;
 				_control_status.flags.baro_fault = false;
 				// restarts below in the same update, on the new datum
 				stopBaroHgtFusion();
 
 			} else {
-				_baro_lpf.update(measurement);
+				// the filter runs once per baro sample, not once per EKF update
+				_baro_lpf.update(measurement, baro_sample.time_us - _baro_lpf_time_last_us);
+				_baro_lpf_time_last_us = baro_sample.time_us;
 				_baro_counter++;
 			}
 
