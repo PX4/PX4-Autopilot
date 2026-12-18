@@ -35,6 +35,7 @@
 
 #include <drivers/drv_hrt.h>
 #include <lib/conversion/rotation.h>
+#include <lib/mathlib/math/filter/VibrationMetric.hpp>
 #include <uORB/PublicationMulti.hpp>
 #include <uORB/topics/sensor_gyro.h>
 #include <uORB/topics/sensor_gyro_fifo.h>
@@ -88,6 +89,9 @@ private:
 	uint32_t		_error_count{0};
 
 	int16_t			_last_sample[3] {};
+
+	VibrationMetric		_vibration_metric{};
+	hrt_abstime		_vibration_timestamp_sample_last{0};
 
 	failure_injection::Config _failure_config;
 	failure_injection::Stuck<sensor_gyro_s> _stuck;

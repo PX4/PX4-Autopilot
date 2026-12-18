@@ -14,6 +14,8 @@ uint32 error_count
 
 uint8[3] clip_counter     # clip count per axis in the sample period
 
+float32 vibration_metric  # amplitude of raw angular velocity above 50 Hz, sqrt(2) * RMS of the norm of the 1st order high-passed vector (rad/s)
+
 uint8 samples             # number of raw samples that went into this message
 
 uint8 ORB_QUEUE_LENGTH = 8
