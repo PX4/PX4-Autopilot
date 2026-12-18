@@ -55370,10 +55370,7 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 
 Optical flow sensor 0 measurement delay relative to IMU.
 
-Assumes measurement is timestamped at trailing edge of integration
-period. Applied to timestamp_sample of the published data. The default
-matches a DroneCAN flow node, whose frame reaches the flight controller
-about 7 ms after its integration window closes.
+Time from the end of the flow integration interval to the sample timestamp. Must include the transport latency if samples are stamped on arrival, e.g. DroneCAN nodes or MAVLink sensors without timesync. The default matches a DroneCAN flow node.
 
 
 Reboot | minValue | maxValue | increment | default | unit | Read-Only
@@ -55501,10 +55498,7 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 
 Optical flow sensor 1 measurement delay relative to IMU.
 
-Assumes measurement is timestamped at trailing edge of integration
-period. Applied to timestamp_sample of the published data. The default
-matches a DroneCAN flow node, whose frame reaches the flight controller
-about 7 ms after its integration window closes.
+Time from the end of the flow integration interval to the sample timestamp. Must include the transport latency if samples are stamped on arrival, e.g. DroneCAN nodes or MAVLink sensors without timesync. The default matches a DroneCAN flow node.
 
 
 Reboot | minValue | maxValue | increment | default | unit | Read-Only
