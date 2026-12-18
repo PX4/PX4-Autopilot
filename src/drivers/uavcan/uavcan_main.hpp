@@ -319,6 +319,7 @@ private:
 	UavcanLogMessage                _log_message_controller;
 #if defined(CONFIG_UAVCAN_FILE_FETCHER)
 	UavcanFileFetcher               _file_fetcher;
+	UavcanFileSink                  _hardfault_sink; // stores the dump of a node that reports health critical
 #endif
 
 	uavcan::GlobalTimeSyncMaster	_time_sync_master;
