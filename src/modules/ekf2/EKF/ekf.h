@@ -484,6 +484,7 @@ public:
 	friend class AuxGlobalPosition;
 	friend class AgpSource;
 	friend class EkfFlowFusionOrderTest;
+	friend class EkfHeadingConvergenceTest;
 	friend class OpticalFlowAiding;
 	friend class OpticalFlowSource;
 
@@ -864,6 +865,9 @@ private:
 	void constrainStateVarLimitRatio(const IdxDof &state, float min, float max, float max_ratio = 1.e6f);
 
 	void uncorrelateAndLimitHeadingCovariance();
+
+	// vel_error += vel_from_rot * rot_error
+	void addAttitudeErrorToVelocityErrorCovariance(const matrix::SquareMatrix3f &vel_from_rot);
 
 	// generic function which will perform a fusion step given a kalman gain K
 	// and a scalar innovation value

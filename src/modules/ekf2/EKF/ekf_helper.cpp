@@ -801,6 +801,10 @@ void Ekf::fuse(const VectorState &K, float innovation)
 	_state.quat_nominal.normalize();
 	_R_to_earth = Dcmf(_state.quat_nominal);
 
+	// The velocity error caused by an attitude error is the velocity rotated by that error. The covariance holds
+	// it to first order about the attitude before this correction, which a large correction invalidates.
+	addAttitudeErrorToVelocityErrorCovariance((_state.vel - delta_quat.rotateVector(_state.vel)).hat());
+
 	// vel
 	_state.vel = matrix::constrain(_state.vel - K.slice<State::vel.dof, 1>(State::vel.idx, 0) * innovation, -1.e3f, 1.e3f);
 
