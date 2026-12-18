@@ -985,7 +985,7 @@ INSTANTIATE_TEST_SUITE_P(MissionEnds, MissionGeofenceEndLoiterTest, ::testing::V
 	return test_info.param.name;
 });
 
-// Both fence levels use the existing waypoint, leg and loiter feasibility checks.
+// Areas of every FenceLevel use the existing waypoint, leg and loiter feasibility checks.
 class MissionContGeofenceTest : public MissionGeofenceLoiterTest
 {
 protected:
@@ -1005,7 +1005,7 @@ protected:
 	}
 };
 
-TEST_F(MissionContGeofenceTest, WaypointsMustSatisfyBothLevels)
+TEST_F(MissionContGeofenceTest, WaypointsMustSatisfyEveryFenceLevel)
 {
 	ASSERT_TRUE(loadFence(bothFences()));
 	EXPECT_TRUE(missionFeasible({waypoint({0.f, 0.f}), waypoint({0.f, 850.f})}));

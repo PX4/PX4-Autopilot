@@ -487,7 +487,6 @@ Geofence::LoadResult Geofence::_updateFence()
 	_num_polygons = 0;
 	_has_cont_geofence_areas = false;
 	int current_seq = 0;
-	// A fence action item sets the level of the next area only.
 	FenceLevel next_level = FenceLevel::Emergency;
 
 	while (current_seq < _dataman_cache.size()) {
@@ -560,6 +559,8 @@ Geofence::LoadResult Geofence::_updateFence()
 				polygon.dataman_index = current_seq;
 				polygon.fence_type = mission_fence_point.nav_cmd;
 				polygon.fence_level = next_level;
+				// A fence action item applies to the next area only:
+				// an area without one is an emergency geofence area.
 				next_level = FenceLevel::Emergency;
 
 				if (is_circle_area) {
@@ -771,7 +772,7 @@ bool Geofence::checkPaths(const PathCheck *paths, size_t num_paths, bool *result
 	for (int p = 0; p < _num_polygons; ++p) {
 		const PolygonInfo &polygon = _polygons[p];
 
-		if (emergency_only && polygon.fence_level == FenceLevel::Contingency) {
+		if (emergency_only && polygon.fence_level != FenceLevel::Emergency) {
 			continue;
 		}
 

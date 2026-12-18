@@ -110,10 +110,10 @@ public:
 	};
 
 	/**
-	 * Check 1..MAX_PATH_CHECKS paths and optional circles at their ends against horizontal fences (both levels).
-	 * With emergency_only the contingency geofence areas are skipped. The route planner asks for this when the
-	 * vehicle is already outside one: every way back in crosses the boundary of that area, so its paths can only
-	 * be checked against the emergency geofence.
+	 * Check 1..MAX_PATH_CHECKS paths and optional circles at their ends against the areas of every FenceLevel.
+	 * With emergency_only, only the FenceLevel::Emergency areas are checked. The route planner asks for this when
+	 * the vehicle is outside the contingency geofence but inside the emergency geofence: every way back in crosses
+	 * the contingency geofence, so the vehicle's paths can only be checked against the emergency geofence.
 	 * Circles are also checked against the maximum distance from Home, less GF_CONT_H_MARGIN.
 	 * A path's margin makes coming closer than it to a polygon or circle boundary a breach too.
 	 * Boundary contact is a breach, including contact by a circle. Callers choose the circles;
@@ -167,7 +167,7 @@ public:
 	/** Check the emergency geofence: its polygons and circles and the fence-file altitude band. */
 	virtual bool isInsidePolygonOrCircle(double lat, double lon, float altitude);
 
-	/** Check the polygons and circles only (both levels), without the altitude band. */
+	/** Check the polygons and circles of every FenceLevel, without the altitude band. */
 	bool isInsideHorizontalFences(double lat, double lon, float altitude);
 
 	/**

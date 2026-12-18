@@ -78,10 +78,9 @@ int32_t actuator_set_param_to_int(double value)
 	return static_cast<int32_t>(round(value * ACTUATOR_SET_INT_SCALE));
 }
 
-// The MAV_FENCE_ACTION values that PX4 supports in MAV_CMD_NAV_SET_FENCE_ACTION.
-// The enum is WIP in MAVLink, and the download needs the values in every build, so they are defined here.
-constexpr uint8_t kFenceActionDefault = 0; // GF_ACTION: emergency geofence
-constexpr uint8_t kFenceActionContingency = 9; // GF_CONT_ACTION: contingency geofence
+// MAV_FENCE_ACTION_CONTINGENCY (GF_CONT_ACTION), used by the fence upload and download.
+// The enum is WIP in MAVLink, and the download needs the value in every build, so it is defined here.
+constexpr uint8_t kFenceActionContingency = 9;
 
 } // namespace
 
@@ -404,9 +403,9 @@ MavlinkMissionManager::send_mission_item(uint32_t sysid, uint8_t compid, uint16_
 				mission_item.vertex_count = mission_fence_point.vertex_count;
 
 			} else if (mission_fence_point.nav_cmd == NAV_CMD_SET_FENCE_ACTION) {
-				// Also sent by other builds: they enforce a plan that a mavlink-dev build stored,
-				// or reject it without path checks.
-				// No fallback actions: params 2 and 3 stay MAV_FENCE_ACTION_DEFAULT.
+				// Sent by every build: a plan that a mavlink-dev build stored stays in dataman after
+				// another build is flashed. PX4 stores no fallback actions: params 2 and 3 stay 0.
+				constexpr uint8_t kFenceActionDefault = 0; // MAV_FENCE_ACTION_DEFAULT (GF_ACTION)
 				mission_item.params[0] = mission_fence_point.fence_level == FenceLevel::Contingency ? kFenceActionContingency :
 							 kFenceActionDefault;
 
@@ -1343,8 +1342,8 @@ MavlinkMissionManager::handle_mission_item(const mavlink_message_t *msg)
 				mission_fence_point.vertex_count = mission_item.vertex_count;
 
 			} else if (mission_item.nav_cmd == NAV_CMD_SET_FENCE_ACTION) {
-				// The level applies to the next area, see Geofence::_updateFence(). Parsing only lets
-				// MAV_FENCE_ACTION_DEFAULT (0 or NaN) and MAV_FENCE_ACTION_CONTINGENCY through.
+				// Level of the next area, see Geofence::_updateFence(). Parsing passed only 0 or NaN
+				// (MAV_FENCE_ACTION_DEFAULT: emergency geofence) and MAV_FENCE_ACTION_CONTINGENCY.
 				mission_fence_point.fence_level = mavlink_cmd_params::param_is_unset(mission_item.params[0]) ? FenceLevel::Emergency :
 								  FenceLevel::Contingency;
 

@@ -132,7 +132,7 @@ bool GeofencePathChecker::pruneCandidates(ProjectionReferenceBatch &batch) const
 			}
 
 		} else {
-			// The reference is a safe point or Home. The paths are checked against both levels, so the point is too.
+			// The reference is a safe point or Home, checked against every FenceLevel like its paths.
 			if (!_geofence.isWithinAltitudeBand(anchor.alt)
 			    || !_geofence.checkPointAgainstAllGeofences(anchor.lat, anchor.lon, anchor.alt + batch.safe_point_arrival_height_m)
 			    || !_geofence.isCloserThanContMaxDistToHome(anchor.lat, anchor.lon)
@@ -145,7 +145,8 @@ bool GeofencePathChecker::pruneCandidates(ProjectionReferenceBatch &batch) const
 			margin = _geofence.getContGeofencePlanMargin();
 		}
 
-		// A batch is checked one way: check the paths collected so far first if this reference needs the other way.
+		// checkPathBatch() takes one emergency_only value for all paths of a batch. If this reference needs the
+		// other value, check the paths collected so far first.
 		if (shared_paths.emergency_only != emergency_only) {
 			if (!checkBatch(_geofence, shared_paths)) {
 				return false;
