@@ -69,13 +69,13 @@ void GZGimbal::Run()
 {
 	pthread_mutex_lock(&_node_mutex);
 
-	const hrt_abstime now = hrt_absolute_time();
-	const float dt = (now - _last_time_update) / 1e6f;
-	_last_time_update = now;
-
 	updateParameters();
 
 	if (pollSetpoint()) {
+		const hrt_abstime now = hrt_absolute_time();
+		const float dt = (now - _last_time_update) / 1e6f;
+		_last_time_update = now;
+
 		//TODO handle device flags
 		publishJointCommand(_gimbal_roll_cmd_publisher, _roll_stp, _roll_rate_stp, _last_roll_stp, _roll_min, _roll_max, dt);
 		publishJointCommand(_gimbal_pitch_cmd_publisher, _pitch_stp, _pitch_rate_stp, _last_pitch_stp, _mnt_min_pitch,
