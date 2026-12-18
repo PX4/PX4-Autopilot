@@ -779,7 +779,7 @@ transition_result_t Commander::disarm(arm_disarm_reason_t calling_reason, bool f
 		return TRANSITION_NOT_CHANGED;
 	}
 
-	if (!forced) {
+	if (!forced && !_actuator_armed.kill && !isTerminated()) {
 		const bool landed = (_vehicle_land_detected.landed || _vehicle_land_detected.maybe_landed
 				     || is_ground_vehicle(_vehicle_status));
 		const bool mc_manual_thrust_mode = _vehicle_status.vehicle_type == vehicle_status_s::VEHICLE_TYPE_ROTARY_WING
