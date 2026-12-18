@@ -49,8 +49,8 @@ public:
 
 	unsigned get_size() override
 	{
-		return _internal_combustion_engine_status_sub.advertised() ? MAVLINK_MSG_ID_EFI_STATUS + MAVLINK_NUM_NON_PAYLOAD_BYTES :
-		       0;
+		return _internal_combustion_engine_status_sub.advertised() ?
+		       MAVLINK_MSG_ID_EFI_STATUS_LEN + MAVLINK_NUM_NON_PAYLOAD_BYTES : 0;
 	}
 
 private:
