@@ -1,29 +1,30 @@
 #!/usr/bin/env bash
 # Format the given files in place with astyle 3.1 and the PX4 rules in astylerc.
 #
-# Prefers astyle-py (pip install astyle-py, see Tools/setup/requirements.txt)
-# which bundles astyle 3.1 independent of the OS. Falls back to a natively
-# installed astyle of a supported version.
+# Prefers a natively installed astyle 3.1, which formats identically and ~6x
+# faster than astyle-py (pip install astyle-py, see Tools/setup/requirements.txt)
+# which bundles astyle 3.1 as WebAssembly independent of the OS. Falls back to
+# a natively installed astyle of another supported version.
 #
 # Without file arguments it only checks that a usable astyle is available.
 
 DIR=$( cd "$( dirname "${BASH_SOURCE[0]}" )" && pwd )
 ASTYLE_PY_VERSION="3.1"
 ASTYLE_NATIVE_VERSIONS=("2.06" "3.0" "3.0.1" "3.1")
+ASTYLE_NATIVE=(astyle --options="${DIR}/astylerc" --suffix=none --lineend=linux --preserve-date --quiet)
+ASTYLE_PY_ARGS=("--astyle-version=${ASTYLE_PY_VERSION}" --options="${DIR}/astylerc" --quiet)
+NATIVE_VERSION=$(astyle --version 2>/dev/null | sed -n 's/^Artistic Style Version //p')
 
-if command -v astyle_py >/dev/null 2>&1; then
-	ASTYLE=(astyle_py)
+if [[ "$NATIVE_VERSION" == "$ASTYLE_PY_VERSION" ]]; then
+	ASTYLE=("${ASTYLE_NATIVE[@]}")
+elif command -v astyle_py >/dev/null 2>&1; then
+	ASTYLE=(astyle_py "${ASTYLE_PY_ARGS[@]}")
 elif python3 -c "import astyle_py" >/dev/null 2>&1; then
-	ASTYLE=(python3 -m astyle_py)
-fi
-
-if [[ -n "${ASTYLE[*]}" ]]; then
-	ASTYLE+=("--astyle-version=${ASTYLE_PY_VERSION}" --options="${DIR}/astylerc" --quiet)
+	ASTYLE=(python3 -m astyle_py "${ASTYLE_PY_ARGS[@]}")
 else
-	NATIVE_VERSION=$(astyle --version 2>/dev/null | sed -n 's/^Artistic Style Version //p')
 	for v in "${ASTYLE_NATIVE_VERSIONS[@]}"; do
 		if [[ "$NATIVE_VERSION" == "$v" ]]; then
-			ASTYLE=(astyle --options="${DIR}/astylerc" --suffix=none --lineend=linux --preserve-date --quiet)
+			ASTYLE=("${ASTYLE_NATIVE[@]}")
 		fi
 	done
 fi
