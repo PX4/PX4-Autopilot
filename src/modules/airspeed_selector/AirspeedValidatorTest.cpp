@@ -272,6 +272,29 @@ TEST_F(AirspeedValidatorFirstPrincipleTest, failurePersistsUntilDisabled)
 	EXPECT_FALSE(_validator.get_airspeed_valid());
 }
 
+TEST_F(AirspeedValidatorLoadFactorTest, failureClearsAfterFixedWingFlight)
+{
+	// GIVEN: the load factor check invalidated the airspeed in flight
+	static constexpr float kChecksClearDelay = 2.f;
+	_validator.set_checks_clear_delay(kChecksClearDelay);
+
+	for (int i = 0; i < 30; i++) {
+		update(0.f, 1.f, true);
+	}
+
+	ASSERT_FALSE(_validator.get_airspeed_valid());
+
+	// WHEN: the vehicle is no longer in fixed-wing flight for longer than the clear delay
+	const uint64_t time_flight_end = _timestamp;
+
+	while (_timestamp < time_flight_end + static_cast<uint64_t>(kChecksClearDelay * 1_s) + 500_ms) {
+		update(0.f, 1.f, false);
+	}
+
+	// THEN: the airspeed is valid again
+	EXPECT_TRUE(_validator.get_airspeed_valid());
+}
+
 TEST_F(AirspeedValidatorLoadFactorTest, disablingChecksRevalidates)
 {
 	// GIVEN: the load factor check invalidated the airspeed
