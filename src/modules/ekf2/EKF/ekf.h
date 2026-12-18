@@ -484,6 +484,7 @@ public:
 	friend class AuxGlobalPosition;
 	friend class AgpSource;
 	friend class EkfFlowFusionOrderTest;
+	friend class EkfHeadingConvergenceTest;
 	friend class OpticalFlowAiding;
 	friend class OpticalFlowSource;
 
