@@ -275,7 +275,6 @@ The following settings also apply, but are not displayed in the QGC UI.
 <Badge type="tip" text="main (PX4 v2.0)" />
 
 A contingency geofence is a second boundary inside the geofence, with its own failsafe action.
-It is set by a horizontal margin from the geofence, or by its own polygons and circles.
 The vehicle reaches it first, so it can for example hold at the contingency geofence, and only terminate if it still crosses the geofence.
 
 The two geofences are named after the volumes of the [SORA](http://jarus-rpas.org/wp-content/uploads/2024/06/SORA-v2.5-Main-Body-Release-JAR_doc_25.pdf) framework, which many countries use to approve complex operations:
@@ -294,33 +293,31 @@ The contingency geofence can be set in two ways:
 - **Margin**: one distance (`GF_CONT_H_MARGIN`) that is kept from the emergency geofence everywhere.
 - **Contingency geofence areas**: inclusion and exclusion polygons and circles that are added to the [Geofence Plan](../flying/geofence.md#geofence-plan) for the contingency geofence.
 
-It is off while the margin is 0 (the default) and the plan has no contingency geofence area.
+As soon as the plan has a contingency geofence area, `GF_CONT_H_MARGIN` is no longer used for any polygon or circle of the plan.
+The margin still applies to the maximum distance from Home ([GF_MAX_HOR_DIST](../advanced_config/parameter_reference.md#GF_MAX_HOR_DIST)).
+Apart from that, contingency geofence areas work in the same way as the margin.
+The maximum altitude ([GF_MAX_VER_DIST](../advanced_config/parameter_reference.md#GF_MAX_VER_DIST)) has no contingency geofence.
+
+The contingency geofence is off while the margin is 0 (the default) and the plan has no contingency geofence area.
 
 | Setting                     | Parameter                                                                      | Description                                                     |
 | --------------------------- | ------------------------------------------------------------------------------ | --------------------------------------------------------------- |
 | Contingency geofence action | [GF_CONT_ACTION](../advanced_config/parameter_reference.md#GF_CONT_ACTION)     | None, Warning, Hold mode (default), Return mode, or Land mode.  |
 | Contingency geofence margin | [GF_CONT_H_MARGIN](../advanced_config/parameter_reference.md#GF_CONT_H_MARGIN) | Horizontal distance from the emergency geofence. Disabled if 0. |
 
-The margin applies to the maximum distance from Home ([GF_MAX_HOR_DIST](../advanced_config/parameter_reference.md#GF_MAX_HOR_DIST)) and to every inclusion and exclusion area of the [Geofence Plan](../flying/geofence.md#geofence-plan): the vehicle breaches the contingency geofence once it comes closer to one of them than `GF_CONT_H_MARGIN`.
-The maximum altitude ([GF_MAX_VER_DIST](../advanced_config/parameter_reference.md#GF_MAX_VER_DIST)) has no contingency geofence.
-
 `GF_CONT_H_MARGIN` is only available on flight controllers that [check the mission flight path](#mission-feasibility-checks) against the geofence (not on `px4_fmu-v2`, for example).
 The others have no contingency geofence, and reject a Geofence Plan with contingency geofence areas.
 
 ![Top view of an emergency geofence with the contingency geofence at the distance GF_CONT_H_MARGIN inside it: a fixed-wing vehicle that comes closer to the emergency geofence than the margin holds and loiters there, instead of flying on and breaching it](../../assets/config/safety/contingency_geofence_margin.svg)
 
-Where one distance does not fit the whole flight, use contingency geofence areas instead.
+Use contingency geofence areas where one distance does not fit the whole flight.
+The contingency geofence can then be tight where it has to be, for example around a takeoff site, and wide elsewhere.
 Add them in the ground station and upload them together with the rest of the Geofence Plan.
 As for the emergency geofence, the vehicle has to stay inside every inclusion area and outside every exclusion area.
-The contingency geofence can then be tight where it has to be, for example around a takeoff site, and wide elsewhere.
+Each emergency geofence area needs its own contingency geofence area, for example a larger contingency geofence exclusion area around each emergency geofence exclusion area.
 Only builds with the MAVLink development dialect, such as `px4_fmu-v6x_mavlink-dev`, accept contingency geofence areas, because the [fence action item](../mavlink/protocols.md#contingency_geofence) that marks them is still work in progress in MAVLink.
-Other builds of the same PX4 version keep the contingency geofence areas of a plan that such a build stored, until the plan is replaced or cleared.
 
 ![Top view of an emergency geofence with a contingency geofence area inside it: a fixed-wing vehicle that leaves the contingency geofence area holds and loiters there, instead of flying on and breaching the emergency geofence](../../assets/config/safety/contingency_geofence.svg)
-
-As soon as the plan has a contingency geofence area, `GF_CONT_H_MARGIN` is no longer used for any polygon or circle of the plan.
-The margin still applies to the maximum distance from Home (`GF_MAX_HOR_DIST`).
-Every emergency geofence area then needs its own contingency geofence area, exclusion areas included: add a larger contingency geofence exclusion area around each emergency geofence exclusion area.
 
 ::: warning
 The ground station must support contingency geofence areas (see [MAVLink support](../mavlink/protocols.md#contingency_geofence)).
@@ -352,12 +349,12 @@ PX4 does not check the setup:
 - If the margin leaves no room inside `GF_MAX_HOR_DIST` or inside an inclusion area, the contingency geofence is breached everywhere.
 - As for the emergency geofence, a mission that is already uploaded is not checked again when these parameters change, also not while it is being flown.
   It is checked again when Mission mode is activated, or when the mission or the Geofence Plan is uploaded.
-- A geofence plan is not rejected because of the contingency geofence, for example when Home or the vehicle lies within the margin.
+- A geofence plan is not rejected because of the contingency geofence, for example when Home or the vehicle is outside it.
   If the vehicle is already outside the contingency geofence when the plan is uploaded or a parameter changes, the action is triggered at once.
-  A contingency geofence area that does not contain Home or the vehicle is loaded as well, unlike an emergency geofence area.
 - As for the emergency geofence, rally points are not checked against the contingency geofence.
-  Keep them and Home well inside it: a vehicle that returns to a rally point outside it triggers the contingency geofence action on the way there, and [Return mode](../flight_modes/return.md#geofence-limitations) flies directly to a destination that it cannot reach inside both fences.
-  [Route-following Return](../flight_modes/return.md#rtl_type_7) is the exception: it does not use rally points or Home outside the contingency geofence.
+  Keep them and Home well inside it.
+  On the way to a rally point or Home outside it, the vehicle triggers the contingency geofence action, and [Return mode](../flight_modes/return.md#geofence-limitations) may fly there directly, without avoiding the geofence.
+  [Route-following Return](../flight_modes/return.md#rtl_type_7) does not use rally points or Home outside the contingency geofence.
 
 :::
 
@@ -381,11 +378,11 @@ When the vehicle breaches the contingency geofence:
 
 PX4 also keeps planned flight inside the contingency geofence:
 
-- A mission is rejected if one of its positions, a leg between positions or a fixed-wing loiter circle leaves the contingency geofence areas, or comes closer to the emergency geofence than the margin.
+- A mission is rejected if one of its positions, a leg between positions or a fixed-wing loiter circle leaves the contingency geofence.
 - The target of a _Go to location_ ([reposition](https://mavlink.io/en/messages/common.html#MAV_CMD_DO_REPOSITION)) or of an altitude change, and the centre of a fixed-wing orbit or figure-eight, is refused if it lies outside the contingency geofence (unless the action is `None` or `Warning`).
   As for the emergency geofence, only the target is checked, not the path to it or the loiter circle around it.
   An altitude change keeps the vehicle's position, so it is refused while the vehicle is outside the contingency geofence: send the vehicle back inside first.
-- [Return mode](../flight_modes/return.md#geofence_awareness) plans its route inside the contingency geofence areas, or around the Geofence Plan with the margin added.
+- [Return mode](../flight_modes/return.md#geofence_awareness) plans its route around the Geofence Plan so that it stays inside the contingency geofence.
 
 ## Position Estimation Failsafes
 

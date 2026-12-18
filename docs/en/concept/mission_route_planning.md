@@ -265,11 +265,11 @@ A rally point is not used if:
 
 - It is outside the geofence.
 - The point [RTL_DESCEND_ALT](../advanced_config/parameter_reference.md#RTL_DESCEND_ALT) above it is outside the geofence, for example more than [GF_MAX_VER_DIST](../advanced_config/parameter_reference.md#GF_MAX_VER_DIST) above Home.
-- [GF_MAX_HOR_DIST](../advanced_config/parameter_reference.md#GF_MAX_HOR_DIST) is set (not 0), and the rally point is farther from Home than that distance minus [GF_CONT_H_MARGIN].
-- The Geofence Plan has [contingency geofence areas](../config/safety.md#contingency-geofence-setup), and the rally point is outside the contingency geofence.
+- It is outside the [contingency geofence](../config/safety.md#contingency-geofence), for example farther from Home than [GF_MAX_HOR_DIST](../advanced_config/parameter_reference.md#GF_MAX_HOR_DIST) minus [GF_CONT_H_MARGIN].
 - Every leg from the route to it fails the [Geofence Checks](#geofence-checks).
 
 Without a usable rally point, the goal is the mission landing or Home, whichever is the shorter flight from the branch-in point.
+Home is not used if it is outside the contingency geofence.
 
 The distance to Home includes both the route back to the first position item (often `TAKEOFF`) and the horizontal leg from that item to Home.
 For example, if the first item is 150 m back along the route and Home is another 300 m from it, a mission landing 250 m ahead wins.
@@ -370,7 +370,7 @@ Once the vehicle touches down, an update does not start another flight.
 Before selecting a branch-in point, the planner checks the leg from the vehicle to that point against the polygons and circles of the loaded geofence.
 For Return it also checks the segment from each branch-off point to its rally point, the segment from the first position item to Home, and the direct segment of a [route-skip shortcut](#route-skip-shortcuts).
 A leg that touches or crosses a fence boundary is rejected.
-With a [contingency geofence](../config/safety.md#contingency-geofence) and no contingency geofence areas, the leg must also stay [GF_CONT_H_MARGIN](../advanced_config/parameter_reference.md#GF_CONT_H_MARGIN) away from these boundaries, like a mission leg.
+With a [contingency geofence](../config/safety.md#contingency-geofence), set by [GF_CONT_H_MARGIN](../advanced_config/parameter_reference.md#GF_CONT_H_MARGIN) or by [contingency geofence areas](../config/safety.md#contingency-geofence-setup), the leg must also stay inside it, like a mission leg.
 Mission legs passed the altitude and distance-from-home limits in the mission check, so points on them are not checked against those limits again.
 Rally points and Home are checked against every limit.
 
@@ -379,24 +379,15 @@ Leave clearance around exclusion zones because the vehicle can start turning wit
 
 The check depends on where the vehicle is, relative to these polygons and circles:
 
-| Vehicle                                                  | Leg to the branch-in point                                        |
-| -------------------------------------------------------- | ----------------------------------------------------------------- |
-| Inside, more than `GF_CONT_H_MARGIN` from every boundary | Keeps `GF_CONT_H_MARGIN` from the boundaries.                     |
-| Inside, but within `GF_CONT_H_MARGIN` of a boundary      | Must not touch a boundary, but may run within the margin.         |
-| Outside an inclusion area, or inside an exclusion area   | Not checked, so that the vehicle can fly back in along the route. |
+| Vehicle                                                                                                         | Leg to the branch-in point                                                                   |
+| --------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
+| Inside the contingency geofence                                                                                 | Stays inside the contingency geofence.                                                       |
+| Outside the contingency geofence, but inside the [emergency geofence](../config/safety.md#contingency-geofence) | Must not touch an emergency geofence boundary, but may run outside the contingency geofence. |
+| Outside an inclusion area, or inside an exclusion area, of the emergency geofence                               | Not checked, so that the vehicle can fly back in along the route.                            |
 
-A vehicle that only breaches `GF_MAX_HOR_DIST` or `GF_MAX_VER_DIST` gets no exemption: its leg is checked as in the first two rows.
-With `GF_CONT_H_MARGIN` at 0 (the default), the leg must only not touch a boundary.
-Without contingency geofence areas, segments that start at a rally point or Home always keep `GF_CONT_H_MARGIN`, also while the vehicle flies back in.
-
-With [contingency geofence areas](../config/safety.md#contingency-geofence-setup) in the Geofence Plan, the areas take the place of `GF_CONT_H_MARGIN` around the polygons and circles.
-A leg must then also not touch a contingency geofence area boundary.
-A vehicle that breaches a contingency geofence area, but no [emergency geofence](../config/safety.md#contingency-geofence) area, is checked against the emergency geofence areas only, as in the second row.
-Only a vehicle that breaches an emergency geofence area is not checked, as in the third row.
-Segments that start at a rally point or Home are always checked against both levels.
-Home is not used if it is outside the contingency geofence, as for rally points (see [Goals](#route-following-goals)).
-
-The same rules apply to the direct flight to a landing within its acceptance radius (see [Landing](#landing)).
+Only the polygons and circles count here: a vehicle that is only too far from Home or too high gets no exemption.
+The same rules apply to the direct segment of a [route-skip shortcut](#route-skip-shortcuts), and to the direct flight to a landing within its acceptance radius (see [Landing](#landing)).
+Segments from the route to a rally point or Home always stay inside the contingency geofence, also while the vehicle flies back in.
 
 The planner checks the candidates kept by [Point Projection](#point-projection), up to four, once the route has been scanned.
 A candidate that fails is removed before the search margin is applied, so it cannot hide a farther candidate among the four.
