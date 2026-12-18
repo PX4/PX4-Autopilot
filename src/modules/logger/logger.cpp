@@ -773,6 +773,10 @@ void Logger::run()
 
 					write_parameters(LogType::Full, true);
 				}
+
+				if (external_params::log_pending.load()) {
+					write_changed_external_parameters(LogType::Full);
+				}
 			}
 
 			/* wait for lock on log buffer */
@@ -1632,6 +1636,7 @@ void Logger::start_log_file(LogType type)
 
 		if (type == LogType::Full) {
 			write_parameters(type);
+			write_external_parameters(type);
 			write_parameter_defaults(type);
 			write_perf_data(PrintLoadReason::Preflight);
 			write_console_output();
@@ -1693,6 +1698,7 @@ void Logger::start_log_mavlink()
 	write_version(LogType::Full);
 	write_formats(LogType::Full);
 	write_parameters(LogType::Full);
+	write_external_parameters(LogType::Full);
 	write_parameter_defaults(LogType::Full);
 	write_perf_data(PrintLoadReason::Preflight);
 	write_console_output();
@@ -2435,7 +2441,7 @@ void Logger::write_parameter_defaults(LogType type)
 	_writer.notify();
 }
 
-bool Logger::write_parameter(LogType type, const char *name, param_type_t ptype, const void *value)
+bool Logger::write_parameter(LogType type, const char *prefix, const char *name, param_type_t ptype, const void *value)
 {
 	ulog_message_parameter_s msg = {};
 	uint8_t *buffer = reinterpret_cast<uint8_t *>(&msg);
@@ -2458,7 +2464,7 @@ bool Logger::write_parameter(LogType type, const char *name, param_type_t ptype,
 	}
 
 	// key (type and name), then the value
-	const int key_len = snprintf(msg.key_value_str, sizeof(msg.key_value_str), "%s %s", type_str, name);
+	const int key_len = snprintf(msg.key_value_str, sizeof(msg.key_value_str), "%s %s%s", type_str, prefix, name);
 
 	if (key_len < 0 || key_len + value_size > sizeof(msg.key_value_str)) {
 		return true; // can't be logged
@@ -2492,12 +2498,72 @@ void Logger::write_parameters(LogType type, bool only_changed)
 				param_get(param, &value.i);
 			}
 
-			write_parameter(type, param_name(param), ptype, &value);
+			write_parameter(type, "", param_name(param), ptype, &value);
 		}
 	}
 
 	_writer.unlock();
 	_writer.notify();
+}
+
+bool Logger::write_external_parameter(LogType type, const external_params::Entry &entry)
+{
+	// keeps the names apart from the autopilot's parameters and between devices
+	char prefix[8];
+	snprintf(prefix, sizeof(prefix), "CAN%u_", entry.device);
+
+	return write_parameter(type, prefix, entry.name, entry.type, &entry.value);
+}
+
+void Logger::write_external_parameters(LogType type)
+{
+	// A log that already runs on the other backend still needs the changes it doesn't have
+	const bool other_running = _writer.is_started(type, LogWriter::BackendFile)
+				   && _writer.is_started(type, LogWriter::BackendMavlink);
+
+	_writer.lock();
+
+	for (external_params::Entry *entry = external_params::first(); entry != nullptr; entry = entry->next.load()) {
+		if (entry->valid.load()) {
+			if (!other_running) {
+				entry->logged.store(true); // first, a change after it clears it
+			}
+
+			write_external_parameter(type, *entry);
+
+		} else {
+			entry->logged.store(false);
+		}
+	}
+
+	_writer.unlock();
+	_writer.notify();
+
+	// an entry can have become valid since it was skipped
+	external_params::log_pending.store(true);
+}
+
+void Logger::write_changed_external_parameters(LogType type)
+{
+	external_params::log_pending.store(false);
+
+	for (external_params::Entry *entry = external_params::first(); entry != nullptr; entry = entry->next.load()) {
+		if (entry->valid.load() && !entry->logged.load()) {
+			entry->logged.store(true);
+
+			_writer.lock();
+			const bool written = write_external_parameter(type, *entry);
+			_writer.unlock();
+
+			if (!written) {
+				entry->logged.store(false);
+			}
+
+			// One per loop: a device with many parameters can't fill the write buffer, and a full one only delays the rest
+			external_params::log_pending.store(true);
+			return;
+		}
+	}
 }
 
 void Logger::write_events_file(LogType type)
