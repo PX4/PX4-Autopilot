@@ -127,19 +127,19 @@ Cards with 4 ports (like Alfa AWUS1900) are currently not supported.
 
 ## FAQ
 
-**Q:** _What type of data can be transmitted using wfb-ng?_
+### What Type of Data Can Be Transmitted Using WFB-ng?
 
-**A:** Any UDP with packet size <= 1445.
+Any UDP with packet size <= 1445.
 For example x264 inside RTP or MAVLink.
 
-**Q:** _What are transmission guarantees?_
+### What Are Transmission Guarantees?
 
-**A:** Wifibroadcast uses FEC (forward error correction).
+Wifibroadcast uses FEC (forward error correction).
 You can tune it (both TX and RX simultaneously!) to fit your needs.
 
-**Q:** _How far I can fly and still connect?_
+### How Far Can I Fly and Still Connect?
 
-**A:** It depends on your antennas and WiFi cards.
+It depends on your antennas and WiFi cards.
 With Alfa AWUS036ACH and 20dBi patch antenna on the ground ~20km is possible.
 
 :::warning
@@ -147,12 +147,12 @@ Don't use band that the RC TX operates on!
 Or set up Return mode properly to avoid model loss.
 :::
 
-**Q:** _Is only Raspberry PI supported?_
+### Is Only Raspberry PI Supported?
 
-**A:** WFB-ng is not tied to any GPU - it operates with UDP packets.
+WFB-ng is not tied to any GPU - it operates with UDP packets.
 But to get RTP stream you need a video encoder (which encodes raw data from camera to x264 stream), or you must use a camera with a hardware video codec like Logitech C920 or Ethernet security cameras.
 
-#### What ARM Boards are Recommended for the UAV?
+### What ARM Boards Are Recommended for the UAV?
 
 - RPI3b/3b+/ZeroW.
   Prebuilt images are available, but it supports only h264 video for CSI cameras.
