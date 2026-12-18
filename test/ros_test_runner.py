@@ -201,6 +201,9 @@ def create_argument_parser() -> argparse.ArgumentParser:
                         help="List available test cases")
     parser.add_argument("--log-dir",
                         help="Directory for log files", default="logs")
+    parser.add_argument("--speed-factor", type=float, default=1,
+                        help="how fast to run the simulation. The ROS 2 nodes keep "
+                             "running on wall-clock time (default: 1)")
     parser.add_argument("--iterations", type=int, default=1,
                         help="how often to run all tests")
     parser.add_argument("--abort-early", action='store_true',
@@ -276,12 +279,11 @@ def main() -> NoReturn:
         print("Creating directory: {}".format(args.log_dir))
     os.makedirs(args.log_dir, exist_ok=True)
 
-    speed_factor = 1  # Not (yet) supported
     tester = test_runner.Tester(
         config,
         args.iterations,
         args.abort_early,
-        speed_factor,
+        args.speed_factor,
         args.model,
         args.case,
         args.debugger,
