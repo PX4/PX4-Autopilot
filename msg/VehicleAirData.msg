@@ -9,6 +9,6 @@ uint32 baro_device_id        # Unique device ID for the selected barometer
 float32 baro_alt_meter       # [m] [@frame MSL] Altitude above MSL calculated from temperature compensated baro sensor data using an ISA corrected for sea level pressure SENS_BARO_QNH
 float32 baro_pressure_pa     # [Pa] Absolute pressure
 float32 ambient_temperature  # [degC] Ambient temperature
-uint8 temperature_source     # Source of temperature data: 0: Default Temperature (15°C), 1: External Baro, 2: Airspeed
+uint8 temperature_source     # Source of temperature data: 0: Default Temperature (15°C), 1: External Baro, 2: Airspeed, 3: Outside air temperature at takeoff, decreasing with height at the standard lapse rate
 float32 rho                  # [kg/m^3] Air density
 uint8 calibration_count      # Calibration changed counter. Monotonically increases whenever calibration changes.
