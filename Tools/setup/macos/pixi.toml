@@ -21,7 +21,9 @@ cppzmq = "*"
 # PX4-OpticalFlow does not build against OpenCV 5, and only needs the C++
 # library: the headless build leaves out Qt 6 and the Python bindings.
 libopencv = { version = "4.*", build = "headless*" }
-# The gz camera plugin finds GStreamer through pkg-config.
+# The gz camera plugin finds GStreamer through pkg-config. Once the venv is
+# activated, this pkg-config comes first on PATH and only searches this env,
+# not Homebrew's /opt/homebrew/lib/pkgconfig.
 pkg-config = "*"
 # The gz camera plugin's pipeline uses elements from every set: appsrc and
 # videoconvert (base), rtph264pay, udpsink and flvmux (good), rtmpsink
