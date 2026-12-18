@@ -114,10 +114,22 @@ echo "[macos.sh] Installing Python3 dependencies"
 ROOT_DIR="$(git -C "$DIR" rev-parse --show-toplevel 2>/dev/null || echo "$DIR")"
 VENV_DIR="$ROOT_DIR/.venv"
 
+# Create the venv from Homebrew's python explicitly: a plain python3 can
+# resolve to Apple's /usr/bin/python3 (3.9 from the Command Line Tools),
+# which is too old for pymavlink (requires >= 3.10).
+BREW_PYTHON="$(brew --prefix python)/bin/python3"
+
+# Recreate a venv that is broken or was created from a python older than
+# 3.10, so that machines set up before this fix get repaired as well.
+if [ -d "$VENV_DIR" ] && ! "$VENV_DIR/bin/python" -c 'import sys; sys.exit(sys.version_info < (3, 10))' &> /dev/null; then
+	echo "[macos.sh] Removing Python virtual environment at $VENV_DIR (python missing or older than 3.10)"
+	rm -rf "$VENV_DIR"
+fi
+
 # Create virtual environment if it doesn't exist
 if [ ! -d "$VENV_DIR" ]; then
-	echo "[macos.sh] Creating Python virtual environment at $VENV_DIR"
-	python3 -m venv "$VENV_DIR"
+	echo "[macos.sh] Creating Python virtual environment at $VENV_DIR with $BREW_PYTHON"
+	"$BREW_PYTHON" -m venv "$VENV_DIR"
 fi
 
 # We need to have future to install pymavlink later.
