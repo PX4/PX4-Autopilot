@@ -179,7 +179,7 @@ void FailureInjectionManager::evaluateRcInjection()
 		}
 
 		const float value = auxValue(manual_control_setpoint, _param_sys_fail_rc_src.get());
-		const bool triggered = value > 0.5f;
+		const bool triggered = PX4_ISFINITE(value) && value > 0.5f;
 
 		if (PX4_ISFINITE(value) && !triggered) {
 			_rc_latched = false;
