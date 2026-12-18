@@ -125,8 +125,10 @@ repos:
       - id: whitespace
         name: whitespace in changed lines
         priority: checks
-        language: system
-        entry: git diff --check HEAD --
+        language: python
+        entry: Tools/astyle/check_whitespace.py
+        # Each run compares the whole tree against HEAD
+        require_serial: true
         types: [text]
 
   - repo: https://github.com/shellcheck-py/shellcheck-py
