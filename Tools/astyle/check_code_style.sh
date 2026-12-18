@@ -21,16 +21,22 @@ TMP_DIR=$(mktemp -d)
 trap 'rm -rf "$TMP_DIR"' EXIT
 tar cf - -- "$@" | tar xf - -C "$TMP_DIR" || exit 1
 
+FILES=("$@")
 FORMATTED=()
-for FILE in "$@"; do
+for FILE in "${FILES[@]}"; do
 	FORMATTED+=("$TMP_DIR/$FILE")
 done
 
 "${DIR}/fix_code_style.sh" "${FORMATTED[@]}" || exit 1
 
+# One git process hashes all files, a comparison per file costs a process each
+HASHES=($(git hash-object --no-filters -- "${FILES[@]}")) || exit 1
+FORMATTED_HASHES=($(git hash-object --no-filters -- "${FORMATTED[@]}")) || exit 1
+
 ISSUES=false
-for FILE in "$@"; do
-	cmp -s "$FILE" "$TMP_DIR/$FILE" && continue
+for i in "${!FILES[@]}"; do
+	[[ "${HASHES[$i]}" == "${FORMATTED_HASHES[$i]}" ]] && continue
+	FILE=${FILES[$i]}
 	ISSUES=true
 	echo "Formatting issue found in $FILE"
 	echo
