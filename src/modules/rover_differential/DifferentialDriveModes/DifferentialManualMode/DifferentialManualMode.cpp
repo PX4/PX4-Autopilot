@@ -103,7 +103,7 @@ void DifferentialManualMode::acro()
 	_surface_vehicle_rate_setpoint_pub.publish(surface_vehicle_rate_setpoint);
 }
 
-void DifferentialManualMode::stab()
+void DifferentialManualMode::stab(const float dt)
 {
 	if (_vehicle_attitude_sub.updated()) {
 		vehicle_attitude_s vehicle_attitude{};
@@ -111,6 +111,8 @@ void DifferentialManualMode::stab()
 		matrix::Quatf vehicle_attitude_quaternion = matrix::Quatf(vehicle_attitude.q);
 		_vehicle_yaw = matrix::Eulerf(vehicle_attitude_quaternion).psi();
 	}
+
+	updateLocalPosition();
 
 	_sticks.checkAndUpdateStickInputs();
 	const RoverControl::ManualSticks sticks = _sticks.getManualSticks();
@@ -120,14 +122,15 @@ void DifferentialManualMode::stab()
 	surface_vehicle_thrust_setpoint.y = 0.f;
 	_surface_vehicle_thrust_setpoint_pub.publish(surface_vehicle_thrust_setpoint);
 
-	if (fabsf(sticks.yaw) > FLT_EPSILON) {
-		_stab_yaw_setpoint = NAN;
+	float yaw_rate_setpoint{0.f};
+	_stick_yaw.generateYawSetpoint(yaw_rate_setpoint, _stab_yaw_setpoint, sticks.yaw, _vehicle_yaw, dt,
+				       matrix::wrap_pi(_vehicle_yaw - _unaided_heading_offset));
 
-		// Rate control
+	if (!PX4_ISFINITE(_stab_yaw_setpoint)) {
+		// Rate control, also while the turn slows down after the stick is released
 		surface_vehicle_rate_setpoint_s surface_vehicle_rate_setpoint{};
 		surface_vehicle_rate_setpoint.timestamp = hrt_absolute_time();
-		surface_vehicle_rate_setpoint.yaw_rate_setpoint = _max_yaw_rate * math::superexpo<float>(sticks.yaw, _param_ro_yaw_expo.get(),
-				_param_ro_yaw_supexpo.get());
+		surface_vehicle_rate_setpoint.yaw_rate_setpoint = yaw_rate_setpoint;
 		_surface_vehicle_rate_setpoint_pub.publish(surface_vehicle_rate_setpoint);
 
 		// Set uncontrolled setpoint invalid
@@ -137,10 +140,6 @@ void DifferentialManualMode::stab()
 		_surface_vehicle_attitude_setpoint_pub.publish(surface_vehicle_attitude_setpoint);
 
 	} else { // Heading control
-		if (!PX4_ISFINITE(_stab_yaw_setpoint)) {
-			_stab_yaw_setpoint = _vehicle_yaw;
-		}
-
 		surface_vehicle_attitude_setpoint_s surface_vehicle_attitude_setpoint{};
 		surface_vehicle_attitude_setpoint.timestamp = hrt_absolute_time();
 		surface_vehicle_attitude_setpoint.yaw_setpoint = _stab_yaw_setpoint;
@@ -148,7 +147,7 @@ void DifferentialManualMode::stab()
 	}
 }
 
-void DifferentialManualMode::position()
+void DifferentialManualMode::position(const float dt)
 {
 	if (_vehicle_attitude_sub.updated()) {
 		vehicle_attitude_s vehicle_attitude{};
@@ -157,11 +156,7 @@ void DifferentialManualMode::position()
 		_vehicle_yaw = matrix::Eulerf(vehicle_attitude_quaternion).psi();
 	}
 
-	if (_vehicle_local_position_sub.updated()) {
-		vehicle_local_position_s vehicle_local_position{};
-		_vehicle_local_position_sub.copy(&vehicle_local_position);
-		_curr_pos_ned = Vector2f(vehicle_local_position.x, vehicle_local_position.y);
-	}
+	updateLocalPosition();
 
 	_sticks.checkAndUpdateStickInputs();
 	const RoverControl::ManualSticks sticks = _sticks.getManualSticks();
@@ -169,9 +164,15 @@ void DifferentialManualMode::position()
 	const float speed_setpoint = math::interpolate<float>(sticks.forward,
 				     -1.f, 1.f, -_param_ro_speed_lim.get(), _param_ro_speed_lim.get());
 
-	if (fabsf(sticks.yaw) > FLT_EPSILON
-	    || fabsf(speed_setpoint) < FLT_EPSILON) {
+	float yaw_rate_setpoint{0.f};
+	_stick_yaw.generateYawSetpoint(yaw_rate_setpoint, _pos_ctl_yaw, sticks.yaw, _vehicle_yaw, dt,
+				       matrix::wrap_pi(_vehicle_yaw - _unaided_heading_offset));
+
+	// Rate control while turning, while the turn slows down after the stick is released and while stopped
+	if (!PX4_ISFINITE(_pos_ctl_yaw) || fabsf(speed_setpoint) < FLT_EPSILON) {
+		// Start a new desired track with the heading held once driving
 		_pos_ctl_yaw = NAN;
+		_pos_ctl_start_position_ned = Vector2f(NAN, NAN);
 
 		// Speed control
 		surface_vehicle_speed_setpoint_s surface_vehicle_speed_setpoint{};
@@ -182,8 +183,7 @@ void DifferentialManualMode::position()
 		// Rate control
 		surface_vehicle_rate_setpoint_s surface_vehicle_rate_setpoint{};
 		surface_vehicle_rate_setpoint.timestamp = hrt_absolute_time();
-		surface_vehicle_rate_setpoint.yaw_rate_setpoint = _max_yaw_rate * math::superexpo<float>(sticks.yaw, _param_ro_yaw_expo.get(),
-				_param_ro_yaw_supexpo.get());
+		surface_vehicle_rate_setpoint.yaw_rate_setpoint = yaw_rate_setpoint;
 		_surface_vehicle_rate_setpoint_pub.publish(surface_vehicle_rate_setpoint);
 
 		// Set uncontrolled setpoints invalid
@@ -204,8 +204,7 @@ void DifferentialManualMode::position()
 		_surface_vehicle_position_setpoint_pub.publish(surface_vehicle_position_setpoint);
 
 	} else { // Follow an endless linear desired track
-		if (!PX4_ISFINITE(_pos_ctl_yaw)) {
-			_pos_ctl_yaw = _vehicle_yaw;
+		if (!PX4_ISFINITE(_pos_ctl_start_position_ned(0))) {
 			_pos_ctl_start_position_ned = _curr_pos_ned;
 		}
 
@@ -232,9 +231,38 @@ void DifferentialManualMode::position()
 	}
 }
 
+void DifferentialManualMode::updateLocalPosition()
+{
+	if (_vehicle_local_position_sub.updated()) {
+		vehicle_local_position_s vehicle_local_position{};
+		_vehicle_local_position_sub.copy(&vehicle_local_position);
+		_curr_pos_ned = Vector2f(vehicle_local_position.x, vehicle_local_position.y);
+
+		// The yaw comes from vehicle_attitude. Taking the offset of the unaided heading within one estimator sample
+		// keeps the sample offset of the two topics during a turn from looking like a converging yaw estimate.
+		_unaided_heading_offset = vehicle_local_position.heading - vehicle_local_position.unaided_heading;
+
+		if (vehicle_local_position.heading_reset_counter != _heading_reset_counter) {
+			_heading_reset_counter = vehicle_local_position.heading_reset_counter;
+
+			// Move the held heading along with the reset, so the rover does not turn back to the heading before it
+			if (PX4_ISFINITE(_stab_yaw_setpoint)) {
+				_stab_yaw_setpoint = matrix::wrap_pi(_stab_yaw_setpoint + vehicle_local_position.delta_heading);
+			}
+
+			if (PX4_ISFINITE(_pos_ctl_yaw)) {
+				_pos_ctl_yaw = matrix::wrap_pi(_pos_ctl_yaw + vehicle_local_position.delta_heading);
+			}
+
+			_stick_yaw.ekfResetHandler(vehicle_local_position.delta_heading);
+		}
+	}
+}
+
 void DifferentialManualMode::reset()
 {
 	_stab_yaw_setpoint = NAN;
+	_stick_yaw.reset();
 	_pos_ctl_yaw = NAN;
 	_pos_ctl_start_position_ned = Vector2f(NAN, NAN);
 	_curr_pos_ned = Vector2f(NAN, NAN);

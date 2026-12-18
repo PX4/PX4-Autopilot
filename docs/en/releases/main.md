@@ -335,6 +335,7 @@ Please continue reading for [upgrade instructions](#upgrade-guide).
   Ackermann rovers correct the heading once they drive. ([PX4-Autopilot#30382](https://github.com/PX4/PX4-Autopilot/pull/30382))
 - The manual modes apply [MAN_DEADZONE](../advanced_config/parameter_reference.md#MAN_DEADZONE) to every stick, so Stabilized and Position mode also hold the heading with the turn stick slightly off center.
   `RO_YAW_STICK_DZ` is removed: set `MAN_DEADZONE` instead. ([PX4-Autopilot#30382](https://github.com/PX4/PX4-Autopilot/pull/30382))
+- Rovers in [Stabilized](../flight_modes_rover/manual.md#stabilized-mode) and [Position mode](../flight_modes_rover/manual.md#position-mode) no longer swing back after a fast turn: the turn slows down with the new [RO_YAW_STICK_TAU](../advanced_config/parameter_reference.md#RO_YAW_STICK_TAU) and the heading or course is held where the rover stops. ([PX4-Autopilot#30385](https://github.com/PX4/PX4-Autopilot/pull/30385))
 
 ### ROS 2
 
