@@ -1924,6 +1924,40 @@ public:
 	const mission_item_s &missionItem() const { return _mission_item; }
 };
 
+// Direct Return used to dispatch IDLE as a command, leaving the LAND setpoint active.
+TEST_F(RTLTest, DirectReturnReplacesLandWithIdleOnTouchdown)
+{
+	const float delay = 0.f;
+	ASSERT_EQ(param_set(param_find("RTL_LAND_DELAY"), &delay), PX4_OK);
+	const auto destination = makePositionYawSetpointFromOffset(kBaseLat, kBaseLon, 0.f, 0.f, kAlt);
+	const float rtl_alt = kAlt + 30.f;
+	publishVehicleStatus(false, vehicle_status_s::VEHICLE_TYPE_ROTARY_WING, vehicle_status_s::NAVIGATION_STATE_AUTO_RTL);
+	_navigator.get_vstatus()->vehicle_type = vehicle_status_s::VEHICLE_TYPE_ROTARY_WING;
+	publishLandDetected(false);
+	_navigator.get_land_detected()->landed = false;
+	publishGlobalPosition(destination.lat, destination.lon, rtl_alt);
+	auto &position = *_navigator.get_global_position();
+	position.lat = destination.lat;
+	position.lon = destination.lon;
+	position.alt = rtl_alt;
+
+	RtlDirect rtl_direct{&_navigator};
+	rtl_direct.setRtlAlt(rtl_alt);
+	rtl_direct.setRtlPosition(destination, makeLoiterPoint(destination));
+	rtl_direct.on_activation();
+	rtl_direct.on_active();
+	const auto &current = _navigator.get_position_setpoint_triplet()->current;
+	ASSERT_EQ(current.type, position_setpoint_s::SETPOINT_TYPE_LAND);
+
+	position.alt = kAlt + 1.f;
+	publishLandDetected(true);
+	_navigator.get_land_detected()->landed = true;
+	rtl_direct.on_active();
+	EXPECT_EQ(current.type, position_setpoint_s::SETPOINT_TYPE_IDLE);
+	EXPECT_TRUE(current.valid);
+	EXPECT_FLOAT_EQ(current.alt, position.alt);
+}
+
 // WHY: On the land approach loiter force_heading makes a fixed-wing leave the circle on course to the landing point.
 // A multicopter, e.g. a VTOL that back-transitioned during the Return, would read it as a heading it must reach.
 // WHAT: Return forces the heading on the descend loiter only in fixed-wing flight, and the flag does not carry over
