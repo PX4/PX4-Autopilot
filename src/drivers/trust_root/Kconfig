@@ -1,0 +1,12 @@
+menu "Trust root"
+
+config TRUST_ROOT_BACKEND
+	bool
+	---help---
+		Set by the backend that implements the trust root key custody
+		interface of src/lib/trust_root. A build has one backend. A
+		second backend stops the CMake configuration with an error.
+
+rsource "*/Kconfig"
+
+endmenu

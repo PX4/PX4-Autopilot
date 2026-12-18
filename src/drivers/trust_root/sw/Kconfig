@@ -1,0 +1,38 @@
+menuconfig DRIVERS_TRUST_ROOT_SW
+	bool "sw"
+	depends on BOARD_CRYPTO
+	depends on !BOARD_PROTECTED
+	select TRUST_ROOT_BACKEND
+	---help---
+		Software trust root. Private keys are P-384 scalars in the
+		memory of the flight controller.
+
+		The key store has no protection of its own. A person who can
+		read the storage gets the private keys. A person who can
+		write the storage can replace the operator key and the
+		recovery key, and thus controls the key management. The
+		erase of a slot can leave the key material in the flash.
+		To keep keys from such an attacker, use a hardware backend.
+
+		A NuttX build needs CONFIG_DEV_RANDOM: the hardware RNG
+		gives the random numbers for the keys and the signatures.
+
+if DRIVERS_TRUST_ROOT_SW
+
+config TRUST_ROOT_SW_PATH
+	string "Key store directory"
+	default ""
+	---help---
+		Directory of the key store, with one file for each slot.
+		Private keys are files in this directory. The directory must
+		be on internal, non-removable storage: the backend cannot
+		check this, and a store on an SD card gives the keys to each
+		person who has the card.
+
+		The parent directory must be on a mounted file system at
+		start. The backend makes only the last path component.
+
+		Empty: the keys are in RAM and a restart erases them. Use this
+		for SITL and tests only. A NuttX build needs a directory.
+
+endif
