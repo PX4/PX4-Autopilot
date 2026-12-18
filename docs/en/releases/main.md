@@ -256,6 +256,7 @@ Please continue reading for [upgrade instructions](#upgrade-guide).
 
 ### Debug & Logging
 
+- The parameters of every [DroneCAN node](../dronecan/index.md#logging-node-parameters) are logged along with those of the flight controller, with the node ID as a prefix, for example `CAN121_CANNODE_TERM`. ([PX4-Autopilot#30480](https://github.com/PX4/PX4-Autopilot/pull/30480))
 - [Offline motor failure replay](../debug/motor_failure_replay.md): a host tool that runs the real motor failure detector over a recorded `.ulg`, for calibrating and verifying the [motor failure detection](../config/motor_failure_detection.md) thresholds against a vehicle's own flights. ([PX4-Autopilot#27917](https://github.com/PX4/PX4-Autopilot/pull/27917))
 
 ### Ethernet
