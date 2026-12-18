@@ -286,6 +286,7 @@ AirspeedValidator::check_load_factor(float accel_z, bool ground_contact)
 
 	} else {
 		_load_factor_ratio = 0.5f; // reset if not in fixed-wing flight (and not in takeoff condition)
+		_load_factor_check_failed = false;
 	}
 }
 
