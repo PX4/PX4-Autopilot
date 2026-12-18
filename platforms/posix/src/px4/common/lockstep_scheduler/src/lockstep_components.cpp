@@ -39,7 +39,6 @@
 
 #include <drivers/drv_hrt.h>
 #include <px4_platform_common/log.h>
-#include <px4_platform_common/tasks.h>
 #include <limits.h>
 
 LockstepComponents::LockstepComponents(bool no_cleanup_on_destroy)
@@ -68,7 +67,7 @@ int LockstepComponents::register_component()
 			}
 
 			if (_components_used_bitset.compare_exchange_weak(expected, expected | (1 << component))) {
-				PX4_DEBUG("%s: got lockstep component %i", px4_get_taskname(), component);
+				PX4_DEBUG("got lockstep component %i", component);
 				return 1 << component;
 			}
 		}
