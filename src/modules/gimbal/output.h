@@ -106,6 +106,7 @@ protected:
 	bool _axis_actuated[3] = {true, true, true};
 
 	AlphaFilter<matrix::Vector3f> _angle_outputs_filtered;
+	float _angle_outputs_unfiltered[3] = { 0.f, 0.f, 0.f }; ///< _angle_outputs before the filter [rad]
 
 	/** calculate the _angle_outputs (with speed) and stabilize if needed */
 	void _calculate_angle_output(const hrt_abstime &t);
