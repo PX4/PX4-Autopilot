@@ -42,6 +42,7 @@
 #include <parameters/param.h>
 #include <uORB/Publication.hpp>
 #include <uORB/topics/battery_status.h>
+#include <uORB/topics/esc_status.h>
 #include <uORB/topics/sensor_gnss.h>
 
 // FailureInjection.hpp transitively pulls in px4_platform_common/defines.h (via
@@ -794,5 +795,5 @@ TEST(FailureInjectionConfig, ProcessMotorIgnoresOtherUnitsAndTypes)
 	EXPECT_EQ(process_motor(config).stop_mask, 0u);
 
 	config.set(make_config(MOTOR, 0xFFFF, OFF)); // all instances
-	EXPECT_EQ(process_motor(config).failure_mask, 0xFFFu); // clamped to CONNECTED_ESC_MAX (12)
+	EXPECT_EQ(process_motor(config).failure_mask, (1u << esc_status_s::CONNECTED_ESC_MAX) - 1u); // clamped to CONNECTED_ESC_MAX
 }
