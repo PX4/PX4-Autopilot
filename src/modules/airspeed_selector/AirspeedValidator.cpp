@@ -119,8 +119,8 @@ AirspeedValidator::update_CAS_scale_validated(bool gnss_valid, const matrix::Vec
 		return;
 	}
 
-	// reset every 100s as we assume that all the samples for current check are in similar wind conditions
-	if (hrt_elapsed_time(&_begin_current_scale_check) > 100_s) {
+	// reset when the window has elapsed as we assume that all the samples for current check are in similar wind conditions
+	if (hrt_elapsed_time(&_begin_current_scale_check) > _scale_check_window) {
 		reset_CAS_scale_check();
 	}
 

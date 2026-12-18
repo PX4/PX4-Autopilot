@@ -579,6 +579,7 @@ void AirspeedModule::update_params()
 		_airspeed_validator[i].set_checks_fail_delay(_param_aspd_fs_t_stop.get());
 		_airspeed_validator[i].set_checks_clear_delay(_param_aspd_fs_t_start.get());
 		_airspeed_validator[i].set_airspeed_stall(_param_fw_airspd_stall.get());
+		_airspeed_validator[i].set_airspeed_trim(_param_fw_airspd_trim.get());
 
 		_airspeed_validator[i].set_enabled_checks(_param_aspd_do_checks.get());
 		_airspeed_validator[i].set_fp_limits(_param_aspd_fp_thr.get(), _param_aspd_fp_ptch.get());
