@@ -203,8 +203,10 @@ public:
 
 	/**
 	 * Apply slew rate to current actuator setpoint
+	 *
+	 * @param num_motors Number of motors, which are the first actuators of this allocation
 	 */
-	void applySlewRateLimit(float dt);
+	void applySlewRateLimit(float dt, int num_motors);
 
 	/**
 	 * Clip the actuator setpoint between minimum and maximum values.
