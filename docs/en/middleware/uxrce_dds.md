@@ -695,6 +695,65 @@ For example, the `/fmu/vehicle_command` service server defined in [`px4_msgs::sr
 
 For a list of services, details and examples see the [service documentation](../ros2/user_guide.md#px4-ros-2-service-servers) in the ROS 2 User Guide.
 
+## Troubleshooting
+
+### Agent goes silent after an SSH session ends, even though it runs as a `systemd` service
+
+If you run the Micro XRCE-DDS Agent as a `systemd` service, DDS communication can still suddenly stop as soon as an SSH session to the companion computer ends — even though `systemctl status` shows the service is still active.
+
+::: info
+The agent (and any other local DDS participants, such as ROS 2 nodes on the same companion computer) uses [eProsima Fast DDS](https://fast-dds.docs.eprosima.com/en/latest/fastdds/transport/shared_memory_transport.html) internally, which enables a **shared-memory transport** by default for communication between DDS participants on the same host, in addition to UDP.
+This relies on POSIX shared-memory segments and semaphores under `/dev/shm`, owned by the user account the agent's `systemd` service runs as (its unit's `User=`).
+
+Most Linux distributions run `systemd-logind` with `RemoveIPC=yes` (the upstream default).
+With this setting, as soon as that account's _last_ login session ends — for example, an SSH session to the same account — `systemd-logind` removes all of its POSIX IPC objects, including the shared-memory segments the Fast DDS shared-memory transport was using.
+This happens regardless of the still-running service: `RemoveIPC` deletes shared-memory segments by UID ownership, not by which process or session created them.
+So if the service's `User=` is a regular account you also SSH in with, its shared memory is removed along with everything else the moment that account's last SSH session ends, even though the service itself keeps running.
+:::
+
+You can fix this in any of the following ways:
+
+1. **Run the service under a dedicated _system_ account**, not a regular login account.
+   `RemoveIPC` only ever cleans up IPC objects belonging to _regular_ user accounts — system accounts (UID below `SYS_UID_MAX`, typically `1000`) and `root` are specifically exempt.
+
+   ```sh
+   # create a dedicated system account once, if you don't already have one
+   sudo useradd --system --no-create-home --shell /usr/sbin/nologin uxrce-agent
+   ```
+
+   ```ini
+   # /etc/systemd/system/micro-xrce-dds-agent.service
+   [Unit]
+   Description=Micro XRCE-DDS Agent
+   After=network.target
+
+   [Service]
+   ExecStart=/usr/local/bin/MicroXRCEAgent udp4 -p 8888
+   Restart=on-failure
+   User=uxrce-agent
+
+   [Install]
+   WantedBy=multi-user.target
+   ```
+
+   ```sh
+   sudo systemctl daemon-reload
+   sudo systemctl restart micro-xrce-dds-agent
+   ```
+
+2. **Disable logind's IPC cleanup** by setting the following in `/etc/systemd/logind.conf`, then restarting the service with `sudo systemctl restart systemd-logind`:
+
+   ```ini
+   RemoveIPC=no
+   ```
+
+   This is a system-wide setting that affects IPC cleanup for every user on the companion computer, so prefer option 1 where you can.
+
+3. **Disable the shared-memory transport** for the agent-side participant, using the client's own [UXRCE_DDS_PTCFG](../advanced_config/parameter_reference.md#UXRCE_DDS_PTCFG) parameter (this avoids the whole class of shared-memory issues, at the cost of the lower latency the shared-memory transport provides for other local DDS participants):
+   - Setting `UXRCE_DDS_PTCFG` to `1` (`Localhost-only`) makes the client ask the agent to create its participant with Fast DDS's builtin transports disabled and only a single UDPv4-localhost transport in their place, which excludes the shared-memory transport as a side effect.
+     This also restricts the agent's participant to localhost, which the [Security warning](#architecture) above recommends anyway.
+   - If you need the agent's participant reachable over the network rather than localhost, set `UXRCE_DDS_PTCFG` to `2` (`Custom participant`) and start the agent with a `-r <refs-file>.xml` [references file](https://micro-xrce-dds.docs.eprosima.com/en/latest/agent.html) that defines a participant profile named exactly `px4_participant`, with your own transport descriptors (for example, a `UDPv4` transport only, with `useBuiltinTransports` set to `false`).
+
 ## Fast-RTPS to uXRCE-DDS Migration Guidelines
 
 These guidelines explain how to migrate from using PX4 v1.13 [Fast-RTPS](../middleware/micrortps.md) middleware to PX4 v1.14 `uXRCE-DDS` middleware.
