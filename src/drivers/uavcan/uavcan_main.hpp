@@ -69,6 +69,10 @@
 
 #include "logmessage.hpp"
 
+#if defined(CONFIG_UAVCAN_FILE_FETCHER)
+#include "file_sink.hpp"
+#endif
+
 #if defined(CONFIG_UAVCAN_REMOTEID_CONTROLLER)
 #include "remoteid.hpp"
 #endif
@@ -313,6 +317,9 @@ private:
 #endif
 
 	UavcanLogMessage                _log_message_controller;
+#if defined(CONFIG_UAVCAN_FILE_FETCHER)
+	UavcanFileFetcher               _file_fetcher;
+#endif
 
 	uavcan::GlobalTimeSyncMaster	_time_sync_master;
 	uavcan::GlobalTimeSyncSlave	_time_sync_slave;

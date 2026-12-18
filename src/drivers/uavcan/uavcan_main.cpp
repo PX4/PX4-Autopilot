@@ -106,6 +106,9 @@ UavcanNode::UavcanNode(uavcan::ICanDriver &can_driver, uavcan::ISystemClock &sys
 	_rgbled_controller(_node),
 #endif
 	_log_message_controller(_node),
+#if defined(CONFIG_UAVCAN_FILE_FETCHER)
+	_file_fetcher(_node),
+#endif
 	_time_sync_master(_node),
 	_time_sync_slave(_node),
 	_node_status_monitor(_node),
@@ -652,6 +655,15 @@ UavcanNode::init(uavcan::NodeID node_id, UAVCAN_DRIVER::BusEvent &bus_events)
 		return ret;
 	}
 
+#if defined(CONFIG_UAVCAN_FILE_FETCHER)
+	ret = _file_fetcher.init();
+
+	if (ret < 0) {
+		return ret;
+	}
+
+#endif
+
 #if defined(CONFIG_UAVCAN_REMOTEID_CONTROLLER)
 	ret = _remoteid_controller.init();
 
@@ -867,6 +879,9 @@ UavcanNode::Run()
 	publish_can_interface_statuses();
 
 	publish_node_statuses();
+#if defined(CONFIG_UAVCAN_FILE_FETCHER)
+	_file_fetcher.update();
+#endif
 
 	if (_servers != nullptr) {
 		const bool pending = _servers->hasPendingFirmwareUpdates();

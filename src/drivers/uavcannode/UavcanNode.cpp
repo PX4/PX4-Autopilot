@@ -188,6 +188,9 @@ UavcanNode::UavcanNode(CanInitHelper *can_init, uint32_t bitrate, uavcan::ICanDr
 	_node(can_driver, system_clock, _pool_allocator),
 	_time_sync_slave(_node),
 	_fw_update_listner(_node),
+#if defined(CONFIG_UAVCANNODE_FILE_SERVER)
+	_file_export_server(_node),
+#endif
 #if defined(CONFIG_UAVCANNODE_COMMAND_SHELL)
 	_command_shell_server(_node),
 #endif // CONFIG_UAVCANNODE_COMMAND_SHELL
@@ -483,6 +486,14 @@ int UavcanNode::init(uavcan::NodeID node_id, UAVCAN_DRIVER::BusEvent &bus_events
 		PX4_ERR("firmware update listener start failed");
 		return PX4_ERROR;
 	}
+
+#if defined(CONFIG_UAVCANNODE_FILE_SERVER)
+	if (_file_export_server.start() < 0) {
+		PX4_ERR("file export server start failed");
+		return PX4_ERROR;
+	}
+
+#endif // CONFIG_UAVCANNODE_FILE_SERVER
 
 #if defined(CONFIG_UAVCANNODE_COMMAND_SHELL)
 
@@ -855,6 +866,18 @@ void UavcanNode::Run()
 	}
 
 	_node.spinOnce();
+
+#if defined(CONFIG_UAVCANNODE_FILE_SERVER)
+
+	// Tell the FMU that critical data is waiting (e.g. a hardfault dump), it reads it as a file and then deletes it
+	if (_file_export_server.critical_present()) {
+		_node.setHealthCritical();
+
+	} else {
+		_node.setHealthOk();
+	}
+
+#endif
 
 	// This is done only once to signify the node has run 30 seconds
 
