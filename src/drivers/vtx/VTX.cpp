@@ -129,10 +129,21 @@ void VTX::Run()
 
 			_pending &= ~STATE_GET_SETTINGS;
 			_comms_ok = true;
+			_readback_timestamp = hrt_absolute_time();
+
+			// Judge the frequency only from a readback taken after the last frequency command
+			if (!(_pending & STATE_SET_FREQUENCY)) {
+				update_frequency_state();
+			}
 
 		} else {
 			perf_count(_perf_get_settings);
 			_comms_ok = false;
+
+			// A confirmation is only as good as the link it came over
+			if (_frequency_state == vtx_s::FREQUENCY_STATE_CONFIRMED) {
+				_frequency_state = vtx_s::FREQUENCY_STATE_UNKNOWN;
+			}
 		}
 
 		_update_counter = 1_s / _INTERVAL;
@@ -187,16 +198,14 @@ void VTX::Run()
 			_pending |= STATE_SET_ALL;
 		}
 
-		if (_band != new_band || _channel != new_channel) {
-			_band = new_band;
-			_channel = new_channel;
+		// a band/channel change caught half written is skipped, see FrequencySelector
+		if (_frequency_selector.update(new_band, new_channel, new_frequency)) {
 			_pending |= STATE_SET_FREQUENCY;
 		}
 
-		if (_frequency != new_frequency) {
-			_frequency = new_frequency;
-			_pending |= STATE_SET_FREQUENCY;
-		}
+		_band = static_cast<int8_t>(_frequency_selector.band());
+		_channel = static_cast<int8_t>(_frequency_selector.channel());
+		_frequency = static_cast<int16_t>(_frequency_selector.frequency());
 
 		if (_power != new_power) {
 			_power = new_power;
@@ -243,12 +252,34 @@ void VTX::Run()
 			_state = STATE_SET_PIT_MODE;
 		}
 
+		if (_pending & STATE_SET_FREQUENCY) {
+			_frequency_state = vtx_s::FREQUENCY_STATE_PENDING;
+		}
+
 		handle_uorb();
 		break;
 	}
 
 	ScheduleDelayed(_INTERVAL);
 	perf_end(_perf_cycle);
+}
+
+void VTX::update_frequency_state()
+{
+	const uint16_t commanded = _frequency ? _frequency : vtxtable().frequency(_band, _channel);
+	vtx_s readback{};
+
+	if (commanded == 0) {
+		// nothing valid to ask for: the VTX table has no frequency for this band/channel
+		_frequency_state = vtx_s::FREQUENCY_STATE_FAILED;
+
+	} else if (!_protocol->copy_to(&readback)) {
+		_frequency_state = vtx_s::FREQUENCY_STATE_UNKNOWN;
+
+	} else {
+		_frequency_state = (readback.frequency == commanded) ? vtx_s::FREQUENCY_STATE_CONFIRMED
+				   : vtx_s::FREQUENCY_STATE_FAILED;
+	}
 }
 
 void VTX::update_params(int *new_band, int *new_channel, int *new_frequency, int *new_power, int *new_pit_mode)
@@ -302,6 +333,8 @@ void VTX::handle_uorb()
 	msg.channel = _channel;
 	msg.power_level = _power;
 	msg.device = _device;
+	msg.frequency_state = _frequency_state;
+	msg.readback_timestamp = _readback_timestamp;
 
 	if (!_comms_ok || !_protocol->copy_to(&msg)) {
 		msg.protocol = vtx_s::PROTOCOL_NONE;

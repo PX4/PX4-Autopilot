@@ -52,6 +52,25 @@
 #include <uORB/topics/vehicle_local_position.h>
 #include <uORB/topics/vehicle_status.h>
 
+#if defined(CONFIG_OSD_ATXXXX_VTX_MENU)
+#include <uORB/topics/manual_control_setpoint.h>
+#include <uORB/topics/vtx.h>
+
+#include "VtxChannelWriter.hpp"
+#include "VtxMenu.hpp"
+
+/// VTX_BAND, VTX_CHANNEL and VTX_FREQUENCY of the VTX driver
+class VtxParamStore final : public osd::VtxChannelWriter::Store
+{
+public:
+	bool get(osd::VtxChannelWriter::Param param, int32_t *value) override;
+	bool set(osd::VtxChannelWriter::Param param, int32_t value) override;
+
+private:
+	static param_t handle(osd::VtxChannelWriter::Param param);
+};
+#endif
+
 #define OSD_SPI_BUS_SPEED (2000000L) /*  2 MHz  */
 
 #define DIR_READ(a) ((a) | (1 << 7))
@@ -93,6 +112,7 @@ private:
 	int add_character_to_screen(char c, uint8_t pos_x, uint8_t pos_y);
 	void add_string_to_screen_centered(const char *str, uint8_t pos_y, int max_length);
 	void clear_line(uint8_t pos_x, uint8_t pos_y, int length);
+	void clear_screen();
 
 	int add_battery_info(uint8_t pos_x, uint8_t pos_y);
 	int add_altitude(uint8_t pos_x, uint8_t pos_y);
@@ -105,6 +125,32 @@ private:
 
 	int update_topics();
 	int update_screen();
+
+#if defined(CONFIG_OSD_ATXXXX_VTX_MENU)
+	osd::VtxMenu::VtxReport vtx_report() const;
+	void update_vtx_menu();
+	void open_vtx_menu();
+	void apply_vtx_menu();
+	void draw_vtx_menu();
+	uint8_t vtx_menu_top() const;
+
+	osd::VtxMenu _vtx_menu{};
+	VtxParamStore _vtx_param_store{};
+	osd::VtxChannelWriter _vtx_writer{_vtx_param_store};
+
+	/// What the menu lines on the screen hold, so only changed characters are sent
+	char _vtx_menu_shown[osd::VtxMenu::LINE_COUNT][osd::VtxMenu::LINE_WIDTH] {};
+
+	uORB::Subscription _manual_control_setpoint_sub{ORB_ID(manual_control_setpoint)};
+	uORB::Subscription _vtx_sub{ORB_ID(vtx)};
+
+	manual_control_setpoint_s _manual_control{};
+	vtx_s _vtx{};
+	bool _vtx_valid{false};
+
+	bool _vehicle_status_valid{false};	///< _arming_state was received
+	hrt_abstime _vehicle_status_timestamp{0};
+#endif
 
 	uORB::Subscription _battery_sub{ORB_ID(battery_status)};
 	uORB::Subscription _local_position_sub{ORB_ID(vehicle_local_position)};
