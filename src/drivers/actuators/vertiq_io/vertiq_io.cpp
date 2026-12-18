@@ -82,6 +82,10 @@ bool VertiqIo::init()
 	//Grab the number of IFCI control values the user wants to use
 	_cvs_in_use = (uint8_t)_param_vtq_num_cvs.get();
 
+	if (_cvs_in_use > MAX_SUPPORTABLE_IFCI_CVS) {
+		_cvs_in_use = MAX_SUPPORTABLE_IFCI_CVS;
+	}
+
 	//Grab the bitmask that we're going to use to decide who we get telemetry from
 	_telemetry_ids_1 = (uint32_t)_param_vtq_telem_ids_1.get();
 	_telemetry_ids_2 = (uint32_t)_param_vtq_telem_ids_2.get();
