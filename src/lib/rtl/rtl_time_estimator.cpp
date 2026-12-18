@@ -108,7 +108,7 @@ void RtlTimeEstimator::addDistance(float hor_dist, const matrix::Vector2f &direc
 		float hor_time_estimate{0.f};
 
 		if (hor_dist > FLT_EPSILON && PX4_ISFINITE(hor_dist)) {
-			hor_time_estimate = hor_dist / getCruiseGroundSpeed(direction.normalized());
+			hor_time_estimate = hor_dist / getCruiseGroundSpeed(direction);
 		}
 
 		float ver_time_estimate{calcVertTimeEstimate(vert_dist)};
@@ -129,11 +129,35 @@ void RtlTimeEstimator::addWait(float time_s)
 	}
 }
 
-float RtlTimeEstimator::getCruiseGroundSpeed(const matrix::Vector2f &direction_norm)
+// Preserve the existing near-zero travel time for an unavailable rate.
+static constexpr float kUnavailableRate = 1e6f;
+
+static float readRate(param_t handle)
 {
-	float cruise_speed = getCruiseSpeed();
+	float rate{};
+	return (handle != PARAM_INVALID && param_get(handle, &rate) == PX4_OK) ? rate : kUnavailableRate;
+}
+
+void RtlTimeEstimator::loadMulticopterRates()
+{
+	if (!_mc_rates.loaded) {
+		_mc_rates.cruise_speed = readRate(_param_mpc_xy_cruise);
+		_mc_rates.climb_rate = readRate(_param_mpc_z_v_auto_up);
+		_mc_rates.descent_rate = readRate(_param_mpc_z_v_auto_dn);
+		_mc_rates.loaded = true;
+	}
+}
+
+float RtlTimeEstimator::getCruiseGroundSpeed(const matrix::Vector2f &direction)
+{
+	if (_vehicle_type == vehicle_status_s::VEHICLE_TYPE_ROTARY_WING) {
+		loadMulticopterRates();
+		return _mc_rates.cruise_speed;
+	}
 
 	if (_vehicle_type == vehicle_status_s::VEHICLE_TYPE_FIXED_WING) {
+		const float cruise_speed = readRate(_param_fw_airspeed_trim);
+		const matrix::Vector2f direction_norm = direction.normalized();
 		matrix::Vector2f wind = get_wind();
 
 		const float wind_along_dir = wind.dot(direction_norm);
@@ -154,54 +178,35 @@ float RtlTimeEstimator::getCruiseGroundSpeed(const matrix::Vector2f &direction_n
 			param_get(_param_fw_gnd_spd_min, &fw_gnd_spd_min);
 		}
 
-		cruise_speed = fmaxf(ground_speed, fw_gnd_spd_min);
+		return fmaxf(ground_speed, fw_gnd_spd_min);
 	}
 
-	return cruise_speed;
+	if (_vehicle_type == vehicle_status_s::VEHICLE_TYPE_ROVER) {
+		return readRate(_param_rover_cruise_speed);
+	}
+
+	return kUnavailableRate;
 }
 
 float RtlTimeEstimator::calcVertTimeEstimate(float alt)
 {
-	float vertical_rate{0.1f};
-	float time_estimate{0.f};
+	const float distance = fabsf(alt);
 
-	if (alt > FLT_EPSILON) {
-		vertical_rate = getClimbRate();
-
-	} else {
-		vertical_rate = getDescendRate();
+	if (distance <= FLT_EPSILON) {
+		return 0.f;
 	}
 
-	float abs_alt = fabsf(alt);
-
-	if (abs_alt > FLT_EPSILON) {
-		time_estimate = abs_alt / vertical_rate;
-	}
-
-	return time_estimate;
-}
-
-float RtlTimeEstimator::getCruiseSpeed()
-{
-	float ret = 1e6f;
+	float rate = kUnavailableRate;
 
 	if (_vehicle_type == vehicle_status_s::VEHICLE_TYPE_ROTARY_WING) {
-		if (_param_mpc_xy_cruise == PARAM_INVALID || param_get(_param_mpc_xy_cruise, &ret) != PX4_OK) {
-			ret = 1e6f;
-		}
+		loadMulticopterRates();
+		rate = alt > 0.f ? _mc_rates.climb_rate : _mc_rates.descent_rate;
 
 	} else if (_vehicle_type == vehicle_status_s::VEHICLE_TYPE_FIXED_WING) {
-		if (_param_fw_airspeed_trim == PARAM_INVALID || param_get(_param_fw_airspeed_trim, &ret) != PX4_OK) {
-			ret = 1e6f;
-		}
-
-	} else if (_vehicle_type == vehicle_status_s::VEHICLE_TYPE_ROVER) {
-		if (_param_rover_cruise_speed == PARAM_INVALID || param_get(_param_rover_cruise_speed, &ret) != PX4_OK) {
-			ret = 1e6f;
-		}
+		rate = readRate(alt > 0.f ? _param_fw_climb_rate : _param_fw_sink_rate);
 	}
 
-	return ret;
+	return distance / rate;
 }
 
 matrix::Vector2f RtlTimeEstimator::get_wind()
@@ -215,41 +220,4 @@ matrix::Vector2f RtlTimeEstimator::get_wind()
 	}
 
 	return wind;
-}
-
-float RtlTimeEstimator::getClimbRate()
-{
-	float ret = 1e6f;
-
-	if (_vehicle_type == vehicle_status_s::VEHICLE_TYPE_ROTARY_WING) {
-		if (_param_mpc_z_v_auto_up == PARAM_INVALID || param_get(_param_mpc_z_v_auto_up, &ret) != PX4_OK) {
-			ret = 1e6f;
-		}
-
-	} else if (_vehicle_type == vehicle_status_s::VEHICLE_TYPE_FIXED_WING) {
-
-		if (_param_fw_climb_rate == PARAM_INVALID || param_get(_param_fw_climb_rate, &ret) != PX4_OK) {
-			ret = 1e6f;
-		}
-	}
-
-	return ret;
-}
-
-float RtlTimeEstimator::getDescendRate()
-{
-	float ret = 1e6f;
-
-	if (_vehicle_type == vehicle_status_s::VEHICLE_TYPE_ROTARY_WING) {
-		if (_param_mpc_z_v_auto_dn == PARAM_INVALID || param_get(_param_mpc_z_v_auto_dn, &ret) != PX4_OK) {
-			ret = 1e6f;
-		}
-
-	} else if (_vehicle_type == vehicle_status_s::VEHICLE_TYPE_FIXED_WING) {
-		if (_param_fw_sink_rate == PARAM_INVALID || param_get(_param_fw_sink_rate, &ret) != PX4_OK) {
-			ret = 1e6f;
-		}
-	}
-
-	return ret;
 }
