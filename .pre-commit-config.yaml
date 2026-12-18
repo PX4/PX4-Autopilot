@@ -1,9 +1,12 @@
 # File checks run locally on commit and in CI (.github/workflows/checks.yml).
 #
 #   pip install -r Tools/setup/requirements.txt  # provides prek
-#   prek install                                 # run the checks on every commit
+#   cp Tools/astyle/pre-commit .git/hooks/       # run the checks on every commit
 #   make check_format                            # run all checks on all files
 #   make format                                  # apply all automatic fixes
+#
+# The hook runs prek on branches with this file and the former checks on older
+# ones, so it works when switching between them.
 #
 # Checks never modify files. Each one that can be fixed automatically has a
 # companion *-fix hook in the manual stage, which only `make format` runs, along

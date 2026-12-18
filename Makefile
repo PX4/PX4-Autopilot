@@ -435,7 +435,7 @@ px4_metadata: parameters_metadata airframe_metadata module_documentation extract
 # Checks and fixes are pre-commit hooks, see .pre-commit-config.yaml. The
 # checks run in the default stage, the fixes in the manual stage. They run with
 # prek, which runs the checks concurrently. PRE_COMMIT=pre-commit works too.
-.PHONY: check_pre_commit check_format format format_changed
+.PHONY: check_pre_commit offer_git_hook check_format format format_changed
 
 PRE_COMMIT ?= prek
 
@@ -444,14 +444,32 @@ check_pre_commit:
 	@command -v $(PRE_COMMIT) >/dev/null 2>&1 || \
 	{ echo "$(PRE_COMMIT) not found, install it with: pip install prek" >&2; exit 1; }
 
+# Offer to install the git hook in an interactive terminal without one, after
+# the checks, keeping their result
+offer_git_hook:
+	@cd "$(SRC_DIR)" && HOOK=$$(git rev-parse --git-path hooks/pre-commit) && \
+	if [ ! -e "$$HOOK" ] && [ -t 0 ] && [ "$${CI:-false}" != true ]; then \
+		printf '\n\033[31mNinja tip: add a git pre-commit hook to automatically check code style\033[0m\n'; \
+		printf 'Would you like to install one now? (\033[94mcp ./Tools/astyle/pre-commit %s\033[0m): [y/\033[1mN\033[0m] ' "$$HOOK"; \
+		read answer; \
+		if [ "$$answer" = y ]; then \
+			mkdir -p "$$(dirname "$$HOOK")" && cp Tools/astyle/pre-commit "$$HOOK" && \
+			printf '\033[94mGreat, hook installed!\033[0m\n'; \
+		else \
+			printf '\033[94mOk, I will remind you again later!\033[0m\n'; \
+		fi; \
+	fi
+
+OFFER_GIT_HOOK = result=$$?; $(MAKE) --no-print-directory offer_git_hook; exit $$result
+
 check_format: check_pre_commit
-	@cd "$(SRC_DIR)" && $(PRE_COMMIT) run --all-files
+	@cd "$(SRC_DIR)" && $(PRE_COMMIT) run --all-files; $(OFFER_GIT_HOOK)
 
 format: check_pre_commit
-	@cd "$(SRC_DIR)" && $(PRE_COMMIT) run --hook-stage manual --all-files
+	@cd "$(SRC_DIR)" && $(PRE_COMMIT) run --hook-stage manual --all-files; $(OFFER_GIT_HOOK)
 
 format_changed: check_pre_commit
-	@cd "$(SRC_DIR)" && $(PRE_COMMIT) run --hook-stage manual --files $$(git diff --name-only --diff-filter=d HEAD)
+	@cd "$(SRC_DIR)" && $(PRE_COMMIT) run --hook-stage manual --files $$(git diff --name-only --diff-filter=d HEAD); $(OFFER_GIT_HOOK)
 
 # Testing
 # --------------------------------------------------------------------
