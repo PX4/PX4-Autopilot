@@ -59,18 +59,17 @@ public:
 	 * @brief Virtual method that process an incoming request from xrce_dds.
 	 * @param ub Buffer that stores the incoming request message.
 	 * @param time_offset_us time offset between agent and client.
+	 * @param sample_id identity used to send the reply.
+	 * @param length serialized request length.
 	 * @return Returns false iff successful, otherwise false.
 	 */
-	virtual bool process_request(ucdrBuffer *ub, const int64_t time_offset_us) = 0;
+	virtual bool process_request(ucdrBuffer *ub, const int64_t time_offset_us, const SampleIdentity *sample_id, size_t length) = 0;
 
 	/**
 	 * @brief Virtual method that process and send a reply.
 	 * @return Returns false iff successful, otherwise false.
 	 */
 	virtual bool process_reply() = 0;
-
-	/** @var is_reply_pending_ Flag for pending replies */
-	bool is_reply_pending_;
 
 	/** @var session_ xrce_dds session pointer */
 	uxrSession *session_;
@@ -80,9 +79,6 @@ public:
 
 	/** @var replier_id_ uxrce_dds replier */
 	uxrObjectId replier_id_;
-
-	/** @var sample_id_ uxrce_dds sample identifier to link request and reply */
-	SampleIdentity sample_id_;
 
 protected:
 	/**
