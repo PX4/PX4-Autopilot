@@ -33,7 +33,7 @@ echo "[ubuntu.sh] arch: $INSTALL_ARCH"
 # detect if running in docker
 if [ "$RUNS_IN_DOCKER" = "true" ]; then
 	echo "[ubuntu.sh] Running within docker, installing initial dependencies";
-	apt-get --quiet -y update && DEBIAN_FRONTEND=noninteractive apt-get --quiet -y install \
+	apt-get --quiet -y update && DEBIAN_FRONTEND=noninteractive apt-get --quiet -y --no-remove install \
 		ca-certificates \
 		gnupg \
 		gosu \
@@ -78,7 +78,9 @@ echo "[ubuntu.sh] Ubuntu ${UBUNTU_RELEASE}"
 echo "[ubuntu.sh] Installing PX4 general dependencies"
 
 sudo apt-get update -y --quiet
-sudo DEBIAN_FRONTEND=noninteractive apt-get -y --quiet --no-install-recommends install \
+# libproj-dev accepts either libcurl dev package. Ask for the OpenSSL one, which
+# Gazebo needs, or apt would have to swap them when installing Gazebo.
+sudo DEBIAN_FRONTEND=noninteractive apt-get -y --quiet --no-install-recommends --no-remove install \
 	build-essential \
 	ccache \
 	cmake \
@@ -89,6 +91,7 @@ sudo DEBIAN_FRONTEND=noninteractive apt-get -y --quiet --no-install-recommends i
 	gdb \
 	git \
 	lcov \
+	libcurl4-openssl-dev \
 	libgeotiff-dev \
 	libproj-dev \
 	libssl-dev \
@@ -136,7 +139,7 @@ if [[ $INSTALL_NUTTX == "true" ]]; then
 	echo
 	echo "[ubuntu.sh] NuttX Installing Dependencies ($INSTALL_ARCH)"
 	sudo apt-get update -y --quiet
-	sudo DEBIAN_FRONTEND=noninteractive apt-get -y --quiet --no-install-recommends install \
+	sudo DEBIAN_FRONTEND=noninteractive apt-get -y --quiet --no-install-recommends --no-remove install \
 		automake \
 		binutils-dev \
 		bison \
@@ -180,16 +183,14 @@ if [[ $INSTALL_NUTTX == "true" ]]; then
 	# need them. On 22.04 they still ship with clang and the package does
 	# not exist.
 	if [[ "${UBUNTU_RELEASE}" != "22.04" ]]; then
-		sudo DEBIAN_FRONTEND=noninteractive apt-get -y --quiet --no-install-recommends install \
+		sudo DEBIAN_FRONTEND=noninteractive apt-get -y --quiet --no-install-recommends --no-remove install \
 			libclang-rt-dev \
 			;
 	fi
 
 	if [[ "${INSTALL_ARCH}" == "x86_64" ]]; then
-		sudo DEBIAN_FRONTEND=noninteractive apt-get -y --quiet --no-install-recommends install \
-			g++-multilib \
+		sudo DEBIAN_FRONTEND=noninteractive apt-get -y --quiet --no-install-recommends --no-remove install \
 			gcc-arm-none-eabi \
-			gcc-multilib \
 			esptool \
 			;
 
@@ -203,7 +204,7 @@ if [[ $INSTALL_NUTTX == "true" ]]; then
 	fi
 
 	if [[ "${INSTALL_ARCH}" == "aarch64" ]]; then
-		sudo DEBIAN_FRONTEND=noninteractive apt-get -y --quiet --no-install-recommends install \
+		sudo DEBIAN_FRONTEND=noninteractive apt-get -y --quiet --no-install-recommends --no-remove install \
 			g++-aarch64-linux-gnu \
 			g++-arm-linux-gnueabihf \
 			;
@@ -227,7 +228,7 @@ if [[ $INSTALL_SIM == "true" ]]; then
 	echo "[ubuntu.sh] Installing PX4 simulation dependencies"
 
 	# General simulation dependencies
-	sudo DEBIAN_FRONTEND=noninteractive apt-get -y --quiet --no-install-recommends install \
+	sudo DEBIAN_FRONTEND=noninteractive apt-get -y --quiet --no-install-recommends --no-remove install \
 		bc \
 		;
 
@@ -245,7 +246,7 @@ if [[ $INSTALL_SIM == "true" ]]; then
 		gazebo_packages="$gazebo_packages cppzmq-dev"
 	fi
 
-	sudo DEBIAN_FRONTEND=noninteractive apt-get -y --quiet --no-install-recommends install \
+	sudo DEBIAN_FRONTEND=noninteractive apt-get -y --quiet --no-install-recommends --no-remove install \
 		dmidecode \
 		$gazebo_packages \
 		gstreamer1.0-plugins-bad \
