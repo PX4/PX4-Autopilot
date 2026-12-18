@@ -41,6 +41,7 @@
  */
 
 #include "mission_feasibility_checker.h"
+#include "mission_route_types.h"
 
 #include "mission_item_utils.h"
 #include "navigator.h"
@@ -305,6 +306,85 @@ MissionFeasibilityChecker::checkMissionAgainstGeofence(const mission_s &mission,
 	}
 
 	return false;
+}
+
+bool
+MissionFeasibilityChecker::checkSafePointsFeasible(uint8_t dataman_id, uint16_t count, bool *point_valid)
+{
+	Geofence &geofence = _navigator->get_geofence();
+
+	for (uint16_t i = 0; i < count; i++) {
+		point_valid[i] = true;
+	}
+
+	if (count == 0 || !geofence.valid()) {
+		return true;
+	}
+
+	const float home_alt = _navigator->get_home_position()->alt;
+#if defined(CONFIG_NAVIGATOR_GEOFENCE_PATH_CHECKS)
+	const vehicle_status_s &status = *_navigator->get_vstatus();
+	// A VTOL may transition to fixed-wing after upload.
+	const bool circling_vehicle = status.is_vtol || status.vehicle_type == vehicle_status_s::VEHICLE_TYPE_FIXED_WING;
+#endif // CONFIG_NAVIGATOR_GEOFENCE_PATH_CHECKS
+
+	for (uint16_t i = 0; i < count; i++) {
+		mission_item_s item{};
+
+		if (!_dataman_client.readSync(static_cast<dm_item_t>(dataman_id), i, reinterpret_cast<uint8_t *>(&item),
+					      sizeof(item))) {
+			logDatamanReadFailure(i, dataman_id);
+			return false;
+		}
+
+		mission_route::Position position{};
+
+		if (!mission_route::extractSafePointPosition(item, home_alt, position)) {
+			continue; // not a rally point with a usable position, never flown to: keep it
+		}
+
+		// Emergency fence at the point, and the contingency distance to Home as for mission positions.
+		bool point_valid_here = geofence.checkPointAgainstAllGeofences(position.lat, position.lon, position.alt)
+					&& geofence.isCloserThanContMaxDistToHome(position.lat, position.lon);
+
+#if defined(CONFIG_NAVIGATOR_GEOFENCE_PATH_CHECKS)
+
+		if (point_valid_here) {
+			// The vehicle loiters at a rally point: the circle must stay clear of every polygon and circle by the
+			// contingency margin, and inside the Home distance.
+			Geofence::PathCheck path{};
+			path.start = {position.lat, position.lon};
+			path.end = path.start;
+			// Return loiters at a rally point with RTL_LOITER_RAD when the item has no radius (RtlDirect::sanitizeLandApproach),
+			// not with NAV_LOITER_RAD as missions do.
+			float rtl_loiter_rad = 0.f;
+			param_get(param_handle(px4::params::RTL_LOITER_RAD), &rtl_loiter_rad);
+			path.end_radius = circling_vehicle ? (fabsf(item.loiter_radius) > FLT_EPSILON ? fabsf(item.loiter_radius) :
+							      fabsf(rtl_loiter_rad)) : 0.f;
+			path.margin = geofence.getContGeofencePlanMargin();
+			bool clear = false;
+
+			if (!geofence.checkPathBatch(&path, 1, &clear)) {
+				logGeofenceUnavailable();
+				return false;
+			}
+
+			point_valid_here = clear;
+		}
+
+#endif // CONFIG_NAVIGATOR_GEOFENCE_PATH_CHECKS
+
+		if (!point_valid_here) {
+			mavlink_log_critical(_navigator->get_mavlink_log_pub(), "Rally point %u breaches the geofence, removed\t", i + 1);
+			events::send<uint16_t>(events::ID("navigator_rally_geofence_violation"),
+			{events::Log::Error, events::LogInternal::Info},
+			"Rally point {1} breaches the geofence, removed", i + 1);
+		}
+
+		point_valid[i] = point_valid_here;
+	}
+
+	return true;
 }
 
 MissionFeasibilityChecker::JumpTarget MissionFeasibilityChecker::findJumpTarget(const mission_s &mission,

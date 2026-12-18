@@ -337,6 +337,12 @@ protected:
 	void check_mission_valid(bool forced = false);
 
 	/**
+	 * Remove the rally points that lie in a prohibited area (geofence). The others are kept in their order.
+	 * Waits for the fence and Home; does nothing unless a recheck was requested.
+	 */
+	void checkSafePointsValid();
+
+	/**
 	 * Reset the mission to the start sequence if it was finished and the system disarmed meanwhile.
 	 */
 	void checkMissionRestart();
@@ -532,6 +538,8 @@ protected:
 	MissionCheckState _mission_check_state{MissionCheckState::Unchecked};
 	bool _system_disarmed_while_inactive{false};		/**< Flag indicating if the system has been disarmed while mission is inactive*/
 	mission_s _mission;					/**< Currently active mission*/
+	bool _safe_points_check_pending{false};			/**< Rally points, fence or Home changed since the last rally point check*/
+	uint32_t _safe_points_home_counter{0};			/**< Home update count the rally points were last checked for*/
 	float _mission_init_climb_altitude_amsl{NAN}; 		/**< altitude AMSL the vehicle will climb to when mission starts */
 	int _inactivation_index{-1}; // index of mission item at which the mission was paused. Used to resume survey missions at previous waypoint to not lose images.
 	int _mission_activation_index{-1};					/**< Index of the mission item that will bring the vehicle back to a mission waypoint */
