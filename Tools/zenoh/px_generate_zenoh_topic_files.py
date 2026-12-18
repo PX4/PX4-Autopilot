@@ -154,12 +154,17 @@ def generate_topics_list_file_from_files(files, outputdir, template_filename, te
 
     topics = []
     datatypes_with_topics = dict()
+    # Data types with a timestamp_sample field, synchronized like the timestamp
+    datatypes_with_timestamp_sample = set()
     for msg_filename in files:
         datatype = re.sub(r'(?<!^)(?=[A-Z])', '_', os.path.basename(msg_filename)).lower().replace(".msg","")
         datatypes_with_topics[datatype] = get_topics(msg_filename)
         topics.extend(datatypes_with_topics[datatype])
+        with open(msg_filename, 'r') as f:
+            if any(re.match(r'\s*uint64\s+timestamp_sample\b', line) for line in f):
+                datatypes_with_timestamp_sample.add(datatype)
 
-    tl_globals = {"msgs": filenames, "topics": topics, "datatypes": datatypes, "full_base_names": full_base_names, "rihs01_hashes": rihs01_hashes, "datatypes_with_topics": datatypes_with_topics}
+    tl_globals = {"msgs": filenames, "topics": topics, "datatypes": datatypes, "full_base_names": full_base_names, "rihs01_hashes": rihs01_hashes, "datatypes_with_topics": datatypes_with_topics, "datatypes_with_timestamp_sample": datatypes_with_timestamp_sample}
     tl_template_file = os.path.join(templatedir, template_filename)
     tl_out_file = os.path.join(outputdir, template_filename.replace(".em", ""))
 

@@ -240,6 +240,52 @@ The main operations and their commands are:
 After modifying the mappings, reboot PX4 to apply the changes.
 The updated configuration will be loaded from the SD card during startup.
 
+## Time Synchronization
+
+The Zenoh module can synchronize the timestamps of the messages it bridges with the clock of a companion computer, as the [uXRCE-DDS client](uxrce_dds.md) does with its agent.
+It is enabled by [ZENOH_SYNCT](../advanced_config/parameter_reference.md#ZENOH_SYNCT) (default).
+
+Once synchronized, the `timestamp` and `timestamp_sample` fields of the messages published by PX4 are in the companion's time.
+In the messages received by PX4, `timestamp` is always set to the time PX4 publishes them to uORB, and `timestamp_sample` is expected in the companion's time.
+A received `timestamp_sample` of zero becomes the PX4 receive time, and times in the future are clamped to it.
+Until a companion answers, `timestamp_sample` is not converted.
+
+Unlike XRCE-DDS, Zenoh has no agent to answer the time synchronization requests, so a process on the companion must do it.
+The exchange follows MAVLink's `TIMESYNC`, with [TimesyncStatus](../msg_docs/TimesyncStatus.md) messages:
+
+1. PX4 publishes a request on `/fmu/out/timesync_request` every 100 ms, with its time in `timestamp`, `remote_timestamp` set to 0, and its current estimate in `estimated_offset`.
+2. The companion answers right away on `/fmu/in/timesync_response`, with a copy of the request whose `remote_timestamp` is its time, in microseconds.
+
+PX4 only uses the first response to its latest request, and estimates the offset with the same filter as for MAVLink.
+The result is published on the `timesync_status` topic with `source_protocol` set to `SOURCE_PROTOCOL_ZENOH`, and shown by `zenoh status`.
+
+A minimal responder in Python:
+
+```py
+import rclpy
+from rclpy.node import Node
+from px4_msgs.msg import TimesyncStatus
+
+
+class TimesyncResponder(Node):
+    def __init__(self):
+        super().__init__('px4_timesync_responder')
+        self.response = self.create_publisher(TimesyncStatus, '/fmu/in/timesync_response', 10)
+        self.create_subscription(TimesyncStatus, '/fmu/out/timesync_request', self.answer, 10)
+
+    def answer(self, request):
+        request.remote_timestamp = self.get_clock().now().nanoseconds // 1000
+        self.response.publish(request)
+
+
+rclpy.init()
+rclpy.spin(TimesyncResponder())
+```
+
+::: info
+In simulation, where PX4 and ROS 2 can both run on the simulation clock, disable `ZENOH_SYNCT` or do not run a responder, as for [uXRCE-DDS](../ros2/user_guide.md#ros-gazebo-and-px4-time-synchronization).
+:::
+
 ## Communicating with PX4 from ROS 2 via Zenoh
 
 Once your PX4 FMU is publishing data into ROS 2, you can inspect the available topics and their contents using standard ROS 2 CLI tools:

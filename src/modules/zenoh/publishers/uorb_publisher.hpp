@@ -42,16 +42,20 @@
 #pragma once
 
 #include "zenoh_publisher.hpp"
+#include "timestamp_offset.hpp"
 #include <uORB/Subscription.hpp>
 #include <dds_serializer.h>
 
 class uORB_Zenoh_Publisher : public Zenoh_Publisher
 {
 public:
-	uORB_Zenoh_Publisher(const orb_metadata *meta, const uint32_t *ops, int instance) :
+	// timestamp_sample_offset: offset of timestamp_sample in the uORB struct, -1 if none
+	uORB_Zenoh_Publisher(const orb_metadata *meta, const uint32_t *ops, int instance,
+			     int16_t timestamp_sample_offset = -1) :
 		Zenoh_Publisher(),
 		_uorb_meta{meta},
-		_cdr_ops(ops)
+		_cdr_ops(ops),
+		_timestamp_sample_offset(timestamp_sample_offset)
 	{
 		if (instance <= 0) { // default (<0) or =0
 			_uorb_sub = orb_subscribe(meta); // orb_subscribe subscribes to the 0th/first instance by default
@@ -81,6 +85,9 @@ public:
 #endif
 		uint8_t data[_uorb_meta->o_size];
 		orb_copy(_uorb_meta, _uorb_sub, data);
+
+		// PX4 time to peer time, as uxrce_dds_client does
+		zenoh_timestamps::to_peer_time(data, _timestamp_sample_offset, zenoh_timestamps::time_offset.load());
 
 		uint8_t buf[_uorb_meta->o_size + 4 + CDR_SAFETY_MARGIN];
 		memcpy(buf, ros2_header, sizeof(ros2_header));
@@ -123,4 +130,5 @@ private:
 	const orb_metadata *_uorb_meta;
 	orb_sub_t _uorb_sub{ORB_SUB_INVALID};
 	const uint32_t *_cdr_ops;
+	const int16_t _timestamp_sample_offset;
 };
