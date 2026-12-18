@@ -97,7 +97,9 @@ add_custom_command(OUTPUT ${component_general_json} ${component_general_json}.xz
 	COMMAND ${PYTHON_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/generate_crc.py
 		${component_general_json}
 		${PX4_BINARY_DIR}/events/all_events.json.xz
-		--output ${component_information_header}
+		--output ${component_information_header}.tmp
+	# only update a changed header, so that its users don't recompile for nothing
+	COMMAND ${CMAKE_COMMAND} -E copy_if_different ${component_information_header}.tmp ${component_information_header}
 	DEPENDS
 		generate_component_general.py
 		${PX4_SOURCE_DIR}/Tools/validate_json.py
