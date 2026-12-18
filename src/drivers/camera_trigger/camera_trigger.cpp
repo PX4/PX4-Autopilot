@@ -536,14 +536,14 @@ CameraTrigger::Run()
 				cmd_result = vehicle_command_ack_s::VEHICLE_CMD_RESULT_TEMPORARILY_REJECTED;
 
 			} else {
-				if (commandParamToInt(cmd.param7) == 1) {
-					// test shots are not logged or forwarded to GCS for geotagging
-					_test_shot = true;
-				}
-
 				if (commandParamToInt((float)cmd.param5) == 1) {
 					// Schedule shot
 					_one_shot = true;
+
+					// Test shots are not logged or forwarded to GCS for geotagging. A MAVLink camera is
+					// triggered by the camera_trigger message itself, so there it has to be sent.
+					_test_shot = (commandParamToInt(cmd.param7) == 1)
+						     && (_camera_interface_mode != CAMERA_INTERFACE_MODE_MAVLINK);
 				}
 
 				cmd_result = vehicle_command_ack_s::VEHICLE_CMD_RESULT_ACCEPTED;
@@ -762,10 +762,6 @@ unknown_cmd:
 		// One-shot trigger
 		shoot_once();
 		_one_shot = false;
-
-		if (_test_shot) {
-			_test_shot = false;
-		}
 	}
 
 	// Command ACK handling
@@ -814,6 +810,10 @@ CameraTrigger::engage(void *arg)
 {
 	CameraTrigger *trig = static_cast<CameraTrigger *>(arg);
 
+	// The shot is scheduled, so the flag can only be cleared here and not where it is scheduled
+	const bool test_shot = trig->_test_shot;
+	trig->_test_shot = false;
+
 	hrt_abstime now = hrt_absolute_time();
 
 	if ((trig->_last_trigger_timestamp > 0) && (now < trig->_last_trigger_timestamp + static_cast<hrt_abstime>(trig->_min_interval * 1000))) {
@@ -825,7 +825,7 @@ CameraTrigger::engage(void *arg)
 	// set last timestamp
 	trig->_last_trigger_timestamp = now;
 
-	if (trig->_test_shot) {
+	if (test_shot) {
 		// do not send messages or increment frame count for test shots
 		return;
 	}
