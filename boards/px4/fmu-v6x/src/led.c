@@ -46,6 +46,7 @@
 #include "board_config.h"
 
 #include <nuttx/board.h>
+#include <nuttx/irq.h>
 #include <arch/board/board.h>
 
 /*
@@ -87,11 +88,15 @@ static uint32_t g_ledmap[] = {
 
 #endif
 
+/* Track commanded state: an open-drain output may not read back high when released. */
+static bool g_ledstate[sizeof(g_ledmap) / sizeof(g_ledmap[0])];
+
 __EXPORT void led_init(void)
 {
 	for (size_t l = 0; l < (sizeof(g_ledmap) / sizeof(g_ledmap[0])); l++) {
 		if (g_ledmap[l] != 0) {
 			stm32_configgpio(g_ledmap[l]);
+			g_ledstate[l] = false; // GPIO_OUTPUT_SET releases the active-low LED
 		}
 	}
 }
@@ -101,18 +106,11 @@ static void phy_set_led(int led, bool state)
 	/* Drive Low to switch on */
 
 	if (g_ledmap[led] != 0) {
+		irqstate_t flags = enter_critical_section();
+		g_ledstate[led] = state;
 		stm32_gpiowrite(g_ledmap[led], !state);
+		leave_critical_section(flags);
 	}
-}
-
-static bool phy_get_led(int led)
-{
-	/* If Low it is on */
-	if (g_ledmap[led] != 0) {
-		return !stm32_gpioread(g_ledmap[led]);
-	}
-
-	return false;
 }
 
 __EXPORT void led_on(int led)
@@ -127,7 +125,11 @@ __EXPORT void led_off(int led)
 
 __EXPORT void led_toggle(int led)
 {
-	phy_set_led(xlat(led), !phy_get_led(xlat(led)));
+	/* Serialize the state read and write with other LED writers. */
+	irqstate_t flags = enter_critical_section();
+	const int physical_led = xlat(led);
+	phy_set_led(physical_led, !g_ledstate[physical_led]);
+	leave_critical_section(flags);
 }
 
 #ifdef CONFIG_ARCH_LEDS
