@@ -144,10 +144,26 @@ private:
 				}
 
 				if (battery_status.connected) {
-					// We don't know the cell count or we don't know the indpendent cell voltages,
+					static constexpr int uorb_cell_slots =
+						(sizeof(battery_status.voltage_cell_v) / sizeof(battery_status.voltage_cell_v[0]));
+
+					const int cell_slots = math::min(static_cast<int>(battery_status.cell_count),
+									 uorb_cell_slots,
+									 mavlink_cell_slots + mavlink_cell_slots_extension);
+
+					bool all_cells_valid = cell_slots > 0;
+
+					for (int i = 0; i < cell_slots; ++i) {
+						if (!PX4_ISFINITE(battery_status.voltage_cell_v[i]) || battery_status.voltage_cell_v[i] < 0.0001f) {
+							all_cells_valid = false;
+							break;
+						}
+					}
+
+					// We don't know the cell count or we don't know all independent cell voltages,
 					// so we report the total voltage in the first cell, or cell(s) if the voltage
 					// doesn't "fit" in the UINT16.
-					if (battery_status.cell_count == 0 || battery_status.voltage_cell_v[0] < 0.0001f) {
+					if (!all_cells_valid) {
 						// If it doesn't fit, we have to split it into UINT16-1 chunks and the remaining
 						// voltage for the subsequent field.
 						// This won't work for voltages of more than 655 volts.
@@ -169,13 +185,6 @@ private:
 
 
 					} else {
-						static constexpr int uorb_cell_slots =
-							(sizeof(battery_status.voltage_cell_v) / sizeof(battery_status.voltage_cell_v[0]));
-
-						const int cell_slots = math::min(static_cast<int>(battery_status.cell_count),
-										 uorb_cell_slots,
-										 mavlink_cell_slots + mavlink_cell_slots_extension);
-
 						for (int i = 0; i < cell_slots; ++i) {
 							if (i < mavlink_cell_slots) {
 								bat_msg.voltages[i] = battery_status.voltage_cell_v[i] * 1000.f;
