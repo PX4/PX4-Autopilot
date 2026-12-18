@@ -509,6 +509,12 @@ private:
 
 #if defined(CONFIG_EKF2_MAGNETOMETER)
 	static constexpr float kMagVarianceMin = 1e-6f;
+
+	// The field seen in the body frame changes with the surroundings and the onboard currents, so a bias
+	// learned in one place is only known to this level elsewhere. The heading uncertainty that follows
+	// (about 8 deg in a 0.2 G horizontal field) lets North-East aiding correct the heading.
+	// Below the variance EKF2 requires to save the bias as a calibration. (Gauss^2)
+	static constexpr float kMagBiasVarianceMinNorthEastAiding = 9e-4f;
 #endif // CONFIG_EKF2_MAGNETOMETER
 
 

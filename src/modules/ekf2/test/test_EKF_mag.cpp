@@ -1077,3 +1077,42 @@ TEST_F(EkfMagTest, headingResetDoesNotMakeMagBiasObservable)
 	// THEN: the mag bias is not observable
 	EXPECT_FALSE(_ekf->isMagBiasObservable());
 }
+
+TEST_F(EkfMagTest, gnssCorrectsHeadingAfterYawingInDisturbedGroundField)
+{
+	// GIVEN: a vehicle aided by GNSS on the ground, where the field is rotated by 30 degrees
+	const Vector3f mag_earth(0.218f, 0.f, 0.43f);
+	const float heading_error = radians(30.f);
+	const Vector3f mag_earth_ground = Dcmf(Eulerf(0.f, 0.f, heading_error)).transpose() * mag_earth;
+	_sensor_simulator._mag.setData(mag_earth_ground);
+	_sensor_simulator._gps.setMinRequiredGnssHealthTime(1e6);
+	_ekf_wrapper.enableGpsFusion();
+	_sensor_simulator.startGps();
+	_sensor_simulator.runSeconds(_init_duration_s);
+
+	// AND: a full turn in that field, which makes the mag bias observable
+	_ekf->set_vehicle_at_rest(false);
+	float heading = 0.f;
+	yawAtConstantRate(radians(30.f), 12.f, mag_earth_ground, heading);
+	_ekf->set_vehicle_at_rest(true);
+	_sensor_simulator.runSeconds(10);
+
+	ASSERT_TRUE(_ekf->control_status_flags().gnss_vel);
+	ASSERT_TRUE(_ekf->isMagBiasObservable());
+	ASSERT_NEAR(_ekf_wrapper.getYawAngle(), heading_error, radians(5.f));
+	const int quat_reset_counter = _ekf_wrapper.getQuaternionResetCounter();
+
+	// WHEN: it takes off into the undisturbed field and accelerates horizontally for 6 seconds
+	_ekf->set_in_air_status(true);
+	_ekf->set_vehicle_at_rest(false);
+
+	for (const Vector3f &velocity_target : {Vector3f(5.f, 0.f, 0.f), Vector3f(0.f, 5.f, 0.f)}) {
+		_sensor_simulator.setTrajectoryTargetVelocity(velocity_target);
+		_sensor_simulator.runTrajectorySeconds(3.f);
+	}
+
+	// THEN: GNSS has corrected the heading, without a reset
+	EXPECT_EQ(_ekf_wrapper.getQuaternionResetCounter(), quat_reset_counter);
+	EXPECT_NEAR(_ekf_wrapper.getYawAngle(), 0.f, radians(5.f))
+			<< "Yaw: " << degrees(_ekf_wrapper.getYawAngle()) << " deg";
+}

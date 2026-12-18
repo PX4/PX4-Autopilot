@@ -282,7 +282,10 @@ void Ekf::constrainStateVariances()
 
 	if (_control_status.flags.mag) {
 		constrainStateVarLimitRatio(State::mag_I, kMagVarianceMin, 1.f);
-		constrainStateVarLimitRatio(State::mag_B, kMagVarianceMin, 1.f);
+
+		// without North-East aiding the mag is the only heading reference, so the bias must be free to converge
+		const float mag_bias_variance_min = isNorthEastAidingActive() ? kMagBiasVarianceMinNorthEastAiding : kMagVarianceMin;
+		constrainStateVarLimitRatio(State::mag_B, mag_bias_variance_min, 1.f);
 	}
 
 #endif // CONFIG_EKF2_MAGNETOMETER
