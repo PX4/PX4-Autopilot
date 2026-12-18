@@ -771,7 +771,7 @@ void Logger::run()
 					parameter_update_s pupdate;
 					parameter_update_sub.copy(&pupdate);
 
-					write_changed_parameters(LogType::Full);
+					write_parameters(LogType::Full, true);
 				}
 			}
 
@@ -2435,141 +2435,66 @@ void Logger::write_parameter_defaults(LogType type)
 	_writer.notify();
 }
 
-void Logger::write_parameters(LogType type)
+bool Logger::write_parameter(LogType type, const char *name, param_type_t ptype, const void *value)
 {
-	_writer.lock();
 	ulog_message_parameter_s msg = {};
 	uint8_t *buffer = reinterpret_cast<uint8_t *>(&msg);
+	const char *type_str;
+	size_t value_size = 0;
+
+	switch (ptype) {
+	case PARAM_TYPE_INT32:
+		type_str = "int32_t";
+		value_size = sizeof(int32_t);
+		break;
+
+	case PARAM_TYPE_FLOAT:
+		type_str = "float";
+		value_size = sizeof(float);
+		break;
+
+	default:
+		return true;
+	}
+
+	// key (type and name), then the value
+	const int key_len = snprintf(msg.key_value_str, sizeof(msg.key_value_str), "%s %s", type_str, name);
+
+	if (key_len < 0 || key_len + value_size > sizeof(msg.key_value_str)) {
+		return true; // can't be logged
+	}
 
 	msg.msg_type = static_cast<uint8_t>(ULogMessageType::PARAMETER);
-	int param_idx = 0;
-	param_t param = 0;
+	msg.key_len = key_len;
+	size_t msg_size = sizeof(msg) - sizeof(msg.key_value_str) + msg.key_len;
+	memcpy(&buffer[msg_size], value, value_size);
+	msg_size += value_size;
+	msg.msg_size = msg_size - ULOG_MSG_HEADER_LEN;
 
-	do {
-		// skip over all parameters which are not used
-		do {
-			param = param_for_index(param_idx);
-			++param_idx;
-		} while (param != PARAM_INVALID && !param_used(param));
-
-		// save parameters which are valid AND used
-		if (param != PARAM_INVALID) {
-			// get parameter type and size
-			const char *type_str;
-			param_type_t ptype = param_type(param);
-			size_t value_size = 0;
-
-			switch (ptype) {
-			case PARAM_TYPE_INT32:
-				type_str = "int32_t";
-				value_size = sizeof(int32_t);
-				break;
-
-			case PARAM_TYPE_FLOAT:
-				type_str = "float";
-				value_size = sizeof(float);
-				break;
-
-			default:
-				continue;
-			}
-
-			// format parameter key (type and name)
-			msg.key_len = snprintf(msg.key_value_str, sizeof(msg.key_value_str), "%s %s", type_str, param_name(param));
-			size_t msg_size = sizeof(msg) - sizeof(msg.key_value_str) + msg.key_len;
-
-			// copy parameter value directly to buffer
-			switch (ptype) {
-			case PARAM_TYPE_INT32:
-				param_get(param, (int32_t *)&buffer[msg_size]);
-				break;
-
-			case PARAM_TYPE_FLOAT:
-				param_get(param, (float *)&buffer[msg_size]);
-				break;
-
-			default:
-				continue;
-			}
-
-			msg_size += value_size;
-
-			msg.msg_size = msg_size - ULOG_MSG_HEADER_LEN;
-
-			write_message(type, buffer, msg_size);
-		}
-	} while ((param != PARAM_INVALID) && (param_idx < (int) param_count()));
-
-	_writer.unlock();
-	_writer.notify();
+	return write_message(type, buffer, msg_size);
 }
 
-void Logger::write_changed_parameters(LogType type)
+void Logger::write_parameters(LogType type, bool only_changed)
 {
 	_writer.lock();
-	ulog_message_parameter_s msg = {};
-	uint8_t *buffer = reinterpret_cast<uint8_t *>(&msg);
 
-	msg.msg_type = static_cast<uint8_t>(ULogMessageType::PARAMETER);
-	int param_idx = 0;
-	param_t param = 0;
+	for (unsigned param_idx = 0; param_idx < param_count(); param_idx++) {
+		const param_t param = param_for_index(param_idx);
 
-	do {
-		// skip over all parameters which are not used
-		do {
-			param = param_for_index(param_idx);
-			++param_idx;
-		} while (param != PARAM_INVALID && !param_used(param));
+		if (param_used(param) && (!only_changed || param_value_unsaved(param))) {
+			const param_type_t ptype = param_type(param);
+			param_value_u value{};
 
-		// log parameters which are valid AND used AND unsaved
-		if ((param != PARAM_INVALID) && param_value_unsaved(param)) {
+			if (ptype == PARAM_TYPE_FLOAT) {
+				param_get(param, &value.f);
 
-			// get parameter type and size
-			const char *type_str;
-			param_type_t ptype = param_type(param);
-			size_t value_size = 0;
-
-			switch (ptype) {
-			case PARAM_TYPE_INT32:
-				type_str = "int32_t";
-				value_size = sizeof(int32_t);
-				break;
-
-			case PARAM_TYPE_FLOAT:
-				type_str = "float";
-				value_size = sizeof(float);
-				break;
-
-			default:
-				continue;
+			} else {
+				param_get(param, &value.i);
 			}
 
-			// format parameter key (type and name)
-			msg.key_len = snprintf(msg.key_value_str, sizeof(msg.key_value_str), "%s %s", type_str, param_name(param));
-			size_t msg_size = sizeof(msg) - sizeof(msg.key_value_str) + msg.key_len;
-
-			// copy parameter value directly to buffer
-			switch (ptype) {
-			case PARAM_TYPE_INT32:
-				param_get(param, (int32_t *)&buffer[msg_size]);
-				break;
-
-			case PARAM_TYPE_FLOAT:
-				param_get(param, (float *)&buffer[msg_size]);
-				break;
-
-			default:
-				continue;
-			}
-
-			msg_size += value_size;
-
-			// msg_size is now 1 (msg_type) + 2 (msg_size) + 1 (key_len) + key_len + value_size
-			msg.msg_size = msg_size - ULOG_MSG_HEADER_LEN;
-
-			write_message(type, buffer, msg_size);
+			write_parameter(type, param_name(param), ptype, &value);
 		}
-	} while ((param != PARAM_INVALID) && (param_idx < (int) param_count()));
+	}
 
 	_writer.unlock();
 	_writer.notify();

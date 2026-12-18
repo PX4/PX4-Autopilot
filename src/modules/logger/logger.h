@@ -296,10 +296,16 @@ private:
 	template<typename T>
 	void write_info_template(LogType type, const char *name, T value, const char *type_str);
 
-	void write_parameters(LogType type);
+	bool write_parameter(LogType type, const char *name, param_type_t ptype, const void *value);
+
+	/**
+	 * Write the autopilot's parameters.
+	 * @param only_changed only those with an unsaved change
+	 */
+	void write_parameters(LogType type, bool only_changed = false);
+
 	void write_parameter_defaults(LogType type);
 
-	void write_changed_parameters(LogType type);
 	void write_events_file(LogType type);
 
 	inline bool copy_if_updated(int sub_idx, void *buffer, bool try_to_subscribe);
