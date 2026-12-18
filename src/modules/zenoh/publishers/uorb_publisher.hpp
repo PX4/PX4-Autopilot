@@ -42,6 +42,7 @@
 #pragma once
 
 #include "zenoh_publisher.hpp"
+#include <math.h>
 #include <uORB/Subscription.hpp>
 #include <dds_serializer.h>
 
@@ -59,6 +60,8 @@ public:
 		} else { // otherwise
 			_uorb_sub = orb_subscribe_multi(meta, instance);
 		}
+
+		setRateLimit(ZENOH_RATE_LIMIT_DEFAULT);
 	};
 
 	~uORB_Zenoh_Publisher() override
@@ -102,6 +105,25 @@ public:
 		}
 	};
 
+	// Limit the publication rate to rate_hz: the default rate when rate_hz < 0
+	// (ZENOH_RATE_LIMIT_DEFAULT), unlimited when rate_hz == 0 (ZENOH_RATE_LIMIT_UNLIMITED)
+	void setRateLimit(float rate_hz)
+	{
+		if (rate_hz > 0.f) {
+			// Anything finer than 1ms cannot be expressed: clamp to a 1ms floor
+			const float interval_ms = 1e3f / rate_hz;
+			_publish_interval_ms = interval_ms < 1.f ? 1u : static_cast<unsigned>(lroundf(interval_ms));
+
+		} else if (rate_hz < 0.f) {
+			_publish_interval_ms = ZENOH_DEFAULT_PUBLISH_INTERVAL_MS;
+
+		} else {
+			_publish_interval_ms = 0;
+		}
+
+		orb_set_interval(_uorb_sub, _publish_interval_ms);
+	}
+
 	void setPollFD(px4_pollfd_struct_t *pfd)
 	{
 		pfd->fd = _uorb_sub;
@@ -110,7 +132,13 @@ public:
 
 	void print() override
 	{
-		printf("uORB %s -> ", _uorb_meta->o_name);
+		if (_publish_interval_ms > 0) {
+			printf("uORB %s (min interval %u ms) -> ", _uorb_meta->o_name, _publish_interval_ms);
+
+		} else {
+			printf("uORB %s (unlimited rate) -> ", _uorb_meta->o_name);
+		}
+
 		Zenoh_Publisher::print();
 	}
 
@@ -123,4 +151,5 @@ private:
 	const orb_metadata *_uorb_meta;
 	orb_sub_t _uorb_sub{ORB_SUB_INVALID};
 	const uint32_t *_cdr_ops;
+	unsigned _publish_interval_ms{ZENOH_DEFAULT_PUBLISH_INTERVAL_MS};
 };
