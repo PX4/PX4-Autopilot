@@ -91,18 +91,20 @@ public:
 		_battery_status_pub.publish(battery_status);
 	}
 
-	// Publish a quad ESC status with every ESC fresh except `stale_index` whose last report is `age` old
-	void publishWithStaleEsc(int stale_index, hrt_abstime age, uint8_t armed_flags = 0b1111)
+	// Publish a quad ESC status with every ESC fresh except `stale_index` whose last report is `age` old.
+	// `functions` maps the ESC slots to motors, `online_flags` is the driver-side online bit per ESC slot.
+	void publishWithStaleEsc(int stale_index, hrt_abstime age, uint8_t armed_flags = 0b1111,
+				 const uint8_t (&functions)[4] = kQuadFunctions, uint8_t online_flags = 0b1111)
 	{
 		esc_status_s esc_status{};
 		esc_status.timestamp = hrt_absolute_time();
 		esc_status.esc_count = 4;
-		esc_status.esc_online_flags = 0b1111; // driver-side flags stay online, only the timestamp ages
+		esc_status.esc_online_flags = online_flags;
 		esc_status.esc_armed_flags = armed_flags;
 
 		for (int i = 0; i < 4; i++) {
 			esc_status.esc[i].timestamp = (i == stale_index) ? esc_status.timestamp - age : esc_status.timestamp;
-			esc_status.esc[i].actuator_function = esc_report_s::ACTUATOR_FUNCTION_MOTOR1 + i;
+			esc_status.esc[i].actuator_function = functions[i];
 		}
 
 		_esc_status_pub.publish(esc_status);
@@ -233,6 +235,26 @@ TEST_F(EscChecksTest, EscOfflineAfterOfflineTimeout)
 	EXPECT_FALSE(_can_arm);
 	EXPECT_TRUE(_health_error_escs);
 	EXPECT_EQ(_check.getMotorFailureMask(), 0b0100u);
+	EXPECT_TRUE(_failsafe_flags.fd_motor_failure);
+}
+
+// ESC slots follow the output order for UAVCAN: an offline ESC sets the bit of the motor it drives, not of its slot
+TEST_F(EscChecksTest, EscOfflineIndexesByActuatorFunctionNotEscPosition)
+{
+	static constexpr uint8_t functions[4] {kMotor1 + 2, kMotor1 + 3, kMotor1, kMotor1 + 1};
+	publishWithStaleEsc(0, EscChecks::ESC_OFFLINE_TIMEOUT_US + 50_ms, 0b1111, functions);
+	runCheck();
+	EXPECT_EQ(_check.getMotorFailureMask(), 0b0100u); // Motor3
+	EXPECT_TRUE(_failsafe_flags.fd_motor_failure);
+}
+
+// The driver-side online flag is per ESC slot as well: a cleared flag sets the bit of the motor that ESC drives
+TEST_F(EscChecksTest, EscOnlineFlagIndexesByActuatorFunctionNotEscPosition)
+{
+	static constexpr uint8_t functions[4] {kMotor1 + 2, kMotor1 + 3, kMotor1, kMotor1 + 1};
+	publishWithStaleEsc(-1, 0, 0b1111, functions, 0b1110);
+	runCheck();
+	EXPECT_EQ(_check.getMotorFailureMask(), 0b0100u); // Motor3
 	EXPECT_TRUE(_failsafe_flags.fd_motor_failure);
 }
 
