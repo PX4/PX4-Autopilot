@@ -241,7 +241,11 @@ void Ekf::controlMagFusion(const imuSample &imu_sample)
 					const bool update_all_states = _control_status.flags.mag_3D || _control_status.flags.mag_hdg;
 					const bool update_tilt = _control_status.flags.mag_3D;
 
-					if (fuseMag(R_MAG, H, aid_src, update_all_states, update_tilt)) {
+					// A magnetometer declared faulty by a yaw reset would adapt its states to the field that misled the
+					// heading, and could not follow anymore once that field is back to normal
+					const bool mag_field_trusted = !_control_status.flags.mag_fault || _control_status.flags.mag_heading_consistent;
+
+					if (mag_field_trusted && fuseMag(R_MAG, H, aid_src, update_all_states, update_tilt)) {
 						updateMagBiasObservability();
 					}
 
