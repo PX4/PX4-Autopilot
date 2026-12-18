@@ -15,6 +15,7 @@ The configuration makes it easy to (for example):
 ::: info
 
 - Some ports cannot be configured because they are used for a very specific purpose such as the system console.
+- Ports with no specific function may be listed by UART number, such as `UART 3`, usually matching the label printed on the flight controller.
 - The mapping of specific devices to port names on the flight controller is explained in [Serial Port Mapping](../hardware/serial_port_mapping.md).
   :::
 

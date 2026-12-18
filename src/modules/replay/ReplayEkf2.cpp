@@ -106,6 +106,15 @@ ReplayEkf2::handleTopicUpdate(Subscription &sub, void *data, std::ifstream &repl
 void
 ReplayEkf2::onSubscriptionAdded(Subscription &sub, uint16_t msg_id)
 {
+	const bool per_ekf2_instance = sub.orb_meta == ORB_ID(ekf2_timestamps)
+				       || sub.orb_meta == ORB_ID(estimator_fusion_control);
+
+	if (per_ekf2_instance && sub.multi_id != 0) {
+		// only the first instance of a multi-EKF log is replayed
+		sub.ignored = true;
+		return;
+	}
+
 	if (sub.orb_meta == ORB_ID(sensor_combined)) {
 		_sensor_combined_msg_id = msg_id;
 
@@ -289,7 +298,9 @@ ReplayEkf2::publishMatchingSensorCombined(uint64_t timestamp, std::ifstream &rep
 
 	++_sensor_combined_missing;
 
-	if (_last_sensor_combined.timestamp == 0 || timestamp <= _last_sensor_combined.timestamp) {
+	const bool stream_ended = !sub.orb_meta;
+
+	if (stream_ended || _last_sensor_combined.timestamp == 0 || timestamp <= _last_sensor_combined.timestamp) {
 		return false;
 	}
 
@@ -316,7 +327,7 @@ ReplayEkf2::findTimestampAndPublish(uint64_t timestamp, uint16_t msg_id, std::if
 	bool topic_published = false;
 
 	while (sub.next_timestamp <= timestamp && sub.orb_meta) {
-		if (timestamp - sub.next_timestamp >= ekf2_relative_timestamp::kResolutionUs) {
+		if (timestamp >= sub.next_timestamp + ekf2_relative_timestamp::kResolutionUs) {
 			// Not the exact sample, publish but notify error
 			PX4_DEBUG("No timestamp match found for topic %s (%" PRIu64 ", %" PRIu64 ")\n", sub.orb_meta->o_name,
 				  sub.next_timestamp,

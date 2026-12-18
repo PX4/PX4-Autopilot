@@ -126,7 +126,13 @@
 #include "streams/STORAGE_INFORMATION.hpp"
 #include "streams/SYS_STATUS.hpp"
 #include "streams/SYSTEM_TIME.hpp"
+// Legacy: WIP in common.xml, but shipped before WIP messages were restricted to the
+// mavlink-dev variant. Remove the waiver once MAVLink releases it. Don't add new waivers:
+// guard new uses of WIP messages with PX4_MAVLINK_DEV.
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wdeprecated-declarations"
 #include "streams/TIME_ESTIMATE_TO_TARGET.hpp"
+#pragma GCC diagnostic pop
 #include "streams/TIMESYNC.hpp"
 #include "streams/VFR_HUD.hpp"
 #include "streams/VIBRATION.hpp"
@@ -150,7 +156,11 @@
 #if !defined(CONSTRAINED_FLASH)
 # include "streams/ADSB_VEHICLE.hpp"
 # include "streams/AUTOPILOT_STATE_FOR_GIMBAL_DEVICE.hpp"
+// Legacy: WIP in common.xml (see TIME_ESTIMATE_TO_TARGET above)
+# pragma GCC diagnostic push
+# pragma GCC diagnostic ignored "-Wdeprecated-declarations"
 # include "streams/BATTERY_INFO.hpp"
+# pragma GCC diagnostic pop
 # include "streams/DEBUG.hpp"
 # include "streams/DEBUG_FLOAT_ARRAY.hpp"
 # include "streams/DEBUG_VECT.hpp"
@@ -162,7 +172,6 @@
 # include "streams/GIMBAL_DEVICE_INFORMATION.hpp"
 # include "streams/GPS2_RAW.hpp"
 # include "streams/HIGH_LATENCY2.hpp"
-# include "streams/LINK_NODE_STATUS.hpp"
 # include "streams/NAMED_VALUE_FLOAT.hpp"
 # include "streams/ODOMETRY.hpp"
 # include "streams/SCALED_PRESSURE2.hpp"
@@ -511,9 +520,6 @@ static constexpr StreamListItem streams_list[] = {
 #if defined(GPS_STATUS_HPP)
 	create_stream_list_item<MavlinkStreamGPSStatus>(),
 #endif // GPS_STATUS_HPP
-#if defined(LINK_NODE_STATUS_HPP)
-	create_stream_list_item<MavlinkStreamLinkNodeStatus>(),
-#endif // LINK_NODE_STATUS_HPP
 #if defined(STORAGE_INFORMATION_HPP)
 	create_stream_list_item<MavlinkStreamStorageInformation>(),
 #endif // STORAGE_INFORMATION_HPP

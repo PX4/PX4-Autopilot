@@ -183,3 +183,19 @@ bool MecanumPosControl::runSanityChecks()
 
 	return ret;
 }
+
+void MecanumPosControl::reset()
+{
+	_start_ned = Vector2f{NAN, NAN};
+	_target_waypoint_ned = Vector2f{NAN, NAN};
+	_course = NAN;
+	_arrival_speed = 0.f;
+	_cruising_speed = _param_ro_speed_lim.get();
+	_stopped = false;
+
+	// Drop setpoints published while the controller was idle, they belong to an earlier mode
+	surface_vehicle_position_setpoint_s stale_position_setpoint{};
+	_surface_vehicle_position_setpoint_sub.update(&stale_position_setpoint);
+	surface_vehicle_course_setpoint_s stale_course_setpoint{};
+	_surface_vehicle_course_setpoint_sub.update(&stale_course_setpoint);
+}

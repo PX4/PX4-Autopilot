@@ -78,10 +78,26 @@ private:
 				mavlink_position_target_global_int_t msg{};
 
 				msg.time_boot_ms = hrt_absolute_time() / 1000;
-				msg.coordinate_frame = MAV_FRAME_GLOBAL;
 				msg.lat_int = pos_sp_triplet.current.lat * 1e7;
 				msg.lon_int = pos_sp_triplet.current.lon * 1e7;
-				msg.alt = pos_sp_triplet.current.alt;
+
+				switch (pos_sp_triplet.current.alt_ref) {
+				case position_setpoint_s::ALT_REF_TERRAIN:
+					msg.coordinate_frame = MAV_FRAME_GLOBAL_TERRAIN_ALT;
+					msg.alt = pos_sp_triplet.current.alt;
+					break;
+
+				case position_setpoint_s::ALT_REF_AMSL:
+					msg.coordinate_frame = MAV_FRAME_GLOBAL;
+					msg.alt = pos_sp_triplet.current.alt;
+					break;
+
+				default:
+					// no valid altitude
+					msg.coordinate_frame = MAV_FRAME_GLOBAL;
+					msg.alt = NAN;
+					break;
+				}
 
 				vehicle_local_position_setpoint_s lpos_sp;
 

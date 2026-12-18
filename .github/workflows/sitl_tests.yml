@@ -26,7 +26,7 @@ concurrency:
 
 jobs:
   build:
-    name: Testing PX4 ${{ matrix.config.model }} (${{ matrix.config.build_type }})
+    name: Testing PX4 ${{ matrix.config.model }} (${{ matrix.config.target || 'px4_sitl_default' }}, ${{ matrix.config.build_type }})
     runs-on: [runs-on,runner=8cpu-linux-x64,image=ubuntu24-full-x64,"run-id=${{ github.run_id }}",spot=false,extras=s3-cache]
     container:
       image: px4io/px4-dev:v1.16.0-rc1-258-g0369abd556
@@ -42,8 +42,12 @@ jobs:
           - {model: "standard_vtol", latitude:  "47.397742", longitude:    "8.545594", altitude: "488", build_type: "${{ github.event_name == 'push' && 'Coverage' || 'RelWithDebInfo' }}" } # Zurich
           - {model: "xvert",         latitude:  "47.397742", longitude:    "8.545594", altitude: "488", build_type: "UndefinedBehaviorSanitizer" } # Zurich
           - {model: "standard_vtol_flow", latitude:  "47.397742", longitude:    "8.545594", altitude: "488", build_type: "RelWithDebInfo" } # Zurich
+          # Tests that use MAVLink development.xml messages need the opt-in mavlink-dev variant
+          - {model: "quadx",         latitude:  "47.397742", longitude:    "8.545594", altitude: "488", build_type: "RelWithDebInfo", target: "px4_sitl_mavlink-dev", test_config: "sih-sitl-mavlink-dev.json" } # Zurich
     env:
       PX4_CMAKE_BUILD_TYPE: ${{ matrix.config.build_type }}
+      PX4_SITL_TARGET: ${{ matrix.config.target || 'px4_sitl_default' }}
+      PX4_TEST_CONFIG: ${{ matrix.config.test_config || 'sih-sitl.json' }}
       PX4_SBOM_DISABLE: 1
 
     steps:
@@ -58,11 +62,11 @@ jobs:
         id: ccache
         with:
           cache-key-prefix: ccache-mavsdk-tests-${{ matrix.config.build_type }}
-          max-size: 350M
+          max-size: 1G
 
       - name: Build PX4 SITL
         shell: bash
-        run: make px4_sitl_default
+        run: make ${PX4_SITL_TARGET}
 
       - name: Cache Stats after PX4 Firmware
         shell: bash
@@ -98,22 +102,22 @@ jobs:
           PX4_HOME_LAT: ${{matrix.config.latitude}}
           PX4_HOME_LON: ${{matrix.config.longitude}}
           PX4_HOME_ALT: ${{matrix.config.altitude}}
-        run: test/mavsdk_tests/mavsdk_test_runner.py --speed-factor 10 --abort-early --model ${{matrix.config.model}} test/mavsdk_tests/configs/sih-sitl.json --verbose --force-color
+        run: test/mavsdk_tests/mavsdk_test_runner.py --speed-factor 10 --abort-early --model ${{matrix.config.model}} --build-dir build/${PX4_SITL_TARGET}/ test/mavsdk_tests/configs/${PX4_TEST_CONFIG} --verbose --force-color
         timeout-minutes: 45
 
       - name: Upload failed logs
         if: failure()
         uses: actions/upload-artifact@v7
         with:
-          name: failed-${{matrix.config.model}}-logs.zip
+          name: failed-${{matrix.config.model}}-${{ env.PX4_SITL_TARGET }}-logs.zip
           path: |
             logs/**/**/**/*.log
             logs/**/**/**/*.ulg
-            build/px4_sitl_default/tmp_mavsdk_tests/rootfs/fs/log/**/*.ulg
+            build/${{ env.PX4_SITL_TARGET }}/tmp_mavsdk_tests/rootfs/fs/log/**/*.ulg
 
       - name: Look at Core files
         if: failure() && ${{ hashFiles('px4.core') != '' }}
-        run: gdb build/px4_sitl_default/bin/px4 px4.core -ex "thread apply all bt" -ex "quit"
+        run: gdb build/${PX4_SITL_TARGET}/bin/px4 px4.core -ex "thread apply all bt" -ex "quit"
 
       - name: Upload PX4 coredump
         if: failure() && ${{ hashFiles('px4.core') != '' }}

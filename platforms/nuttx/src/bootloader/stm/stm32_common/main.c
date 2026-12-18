@@ -42,7 +42,8 @@ typedef enum mcu_rev_e {
 	MCU_REV_Z = 0x1001,
 	MCU_REV_Y = 0x1003,
 	MCU_REV_X = 0x2001,
-	MCU_REV_V = 0x2003
+	MCU_REV_V = 0x2003,
+	MCU_REV_6 = 0x2007  /* Also marked T, 4 or 5 (ES0392 Rev 16 Table 2) */
 } mcu_rev_e;
 
 typedef struct mcu_des_t {
@@ -73,6 +74,7 @@ const mcu_rev_t silicon_revs[] = {
 	{MCU_REV_X, 'X'}, /* Revision X */
 	{MCU_REV_V, 'V'}, /* Revision V */
 	{MCU_REV_Z, 'Z'}, /* Revision Z */
+	{MCU_REV_6, '6'}, /* Revision 6, T, 4 or 5 */
 };
 
 /*

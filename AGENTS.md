@@ -9,8 +9,7 @@ simulation and Python tooling.
 - **Builds:** use the `build-px4-linux` or `build-px4-macos` skill for the
   host OS.
 - **Attribution:** disclose AI assistance only in the `Assisted-by:` commit
-  trailer. No `Co-Authored-By` naming an AI, no generated-by footer in PR
-  bodies.
+  trailer and PR footer. No `Co-Authored-By` or `Generated-By` or others.
 - **Style:** run `make format` on changed C/C++ before committing; CI
   enforces `make check_format`.
 - **Docs:** edit only `docs/en`. `docs/ko`, `docs/zh` and `docs/uk` are

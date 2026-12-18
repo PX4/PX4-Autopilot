@@ -99,6 +99,9 @@ private:
 	uORB::Subscription _open_drone_id_system{ORB_ID(open_drone_id_system)};
 	uORB::Publication<open_drone_id_arm_status_s> _open_drone_id_arm_status_pub{ORB_ID(open_drone_id_arm_status)};
 
+	float _geoid_separation{NAN}; // [m] WGS84 ellipsoid height minus AMSL altitude at the home position
+	uint32_t _geoid_separation_update_count{0}; // home_position.update_count the separation was taken for
+
 	uavcan::Publisher<dronecan::remoteid::BasicID> _uavcan_pub_remoteid_basicid;
 	uavcan::Publisher<dronecan::remoteid::Location> _uavcan_pub_remoteid_location;
 	uavcan::Publisher<dronecan::remoteid::SelfID> _uavcan_pub_remoteid_self_id;

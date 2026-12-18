@@ -51,7 +51,8 @@ enum MCU_REV {
 	MCU_REV_STM32F4_REV_5 = 0x2003,
 	MCU_REV_STM32F4_REV_B = MCU_REV_STM32F4_REV_5,
 	MCU_REV_STM32H7_REV_X = MCU_REV_STM32F4_REV_3,
-	MCU_REV_STM32H7_REV_V = 0x2003
+	MCU_REV_STM32H7_REV_V = 0x2003,
+	MCU_REV_STM32H7_REV_6 = 0x2007 // Also marked T, 4 or 5 (ES0392 Rev 16 Table 2)
 };
 
 /* Define any issues with the Silicon as lines separated by \n
@@ -161,6 +162,11 @@ int board_mcu_version(char *rev, const char **revstr, const char **errata)
 		// MCU_REV_STM32F4_REV_B shares the same REV_ID
 		// MCU_REV_STM32H7_REV_V shares the same REV_ID
 		*rev = chip_version == STM32H74xx_75xx ? 'V' : '5';
+		chip_errata = NULL;
+		break;
+
+	case MCU_REV_STM32H7_REV_6:
+		*rev = chip_version == STM32H74xx_75xx ? '6' : '?';
 		chip_errata = NULL;
 		break;
 

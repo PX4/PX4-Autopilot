@@ -43,8 +43,7 @@ production hardware:
 - [x] **Internal mag orientation** — IIS2MDC unrotated, confirmed by compass
       calibration.
 - [x] **RC input (UART4)** — SBUS receiving on J11.
-- [x] **DroneCAN (CAN1)** — needs the uavcan clock moved off TIM5, see
-      `CONFIG_BOARD_UAVCAN_TIMER_OVERRIDE` in `default.px4board`.
+- [x] **DroneCAN (CAN1)**
 - [ ] **ESC telemetry RX (USART1)** — driver side verified: instrumenting
       DShot.cpp shows PX4 setting the telemetry request bit at the expected
       rate with all preconditions met, and the Telem pin routes to PB7 per the

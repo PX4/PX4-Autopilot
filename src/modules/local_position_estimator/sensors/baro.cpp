@@ -95,7 +95,7 @@ void BlockLocalPositionEstimator::baroCorrect()
 
 void BlockLocalPositionEstimator::baroCheckTimeout()
 {
-	if (_timeStamp - _time_last_baro > BARO_TIMEOUT) {
+	if (_timeStamp > _time_last_baro + BARO_TIMEOUT) {
 		if (!(_sensorTimeout & SENSOR_BARO)) {
 			_sensorTimeout |= SENSOR_BARO;
 			_baroStats.reset();

@@ -249,6 +249,12 @@ private:
 	int		init(uavcan::NodeID node_id, UAVCAN_DRIVER::BusEvent &bus_events);
 
 	void publish_can_interface_statuses();
+
+	/**
+	 * Estimates the bus load of an interface from its frame counters and warns once when it stays high.
+	 * @return the filtered estimate, a fraction of the bitrate
+	 */
+	float check_bus_load(uint8_t iface, uint64_t frames, hrt_abstime now);
 	void publish_node_statuses();
 
 	void apply_can_failure_injection();
@@ -272,6 +278,11 @@ private:
 	int                     _can_init_error{0};		///< last CAN driver init error reported
 	const uavcan::NodeID	_node_id;			///< node ID, validated by uavcan_main()
 	const uint32_t		_bitrate;			///< CAN bit rate in bit/s
+#if UAVCAN_SUPPORT_CANFD
+	uint32_t		_fd_data_bitrates[UAVCAN_NUM_IFACES] {};	///< CAN FD data bit rate per interface, 0 for classic
+
+	void loadCanFdDataBitRates();
+#endif
 	uavcan::Node<>			_node;				///< library instance
 	pthread_mutex_t			_node_mutex;
 
@@ -349,12 +360,32 @@ private:
 
 	orb_advert_t _can_status_pub_handles[UAVCAN_NUM_IFACES] = {nullptr};
 
+	struct BusLoad {
+		uint64_t frames{0};
+		hrt_abstime last_update{0};
+		float load{0.f}; ///< filtered, fraction of the bitrate
+		bool warned{false};
+	};
+
+	BusLoad _bus_load[UAVCAN_NUM_IFACES] {};
+
 	// array of NodeIDs, each index maps to uORB index
 	orb_advert_t _node_status_pub_handles[ORB_MULTI_MAX_INSTANCES] = {nullptr};
 	uint8_t _node_status_uorb_index_map[ORB_MULTI_MAX_INSTANCES] = {};
 
 	hrt_abstime _last_can_status_pub{0};
 	hrt_abstime _last_node_status_pub{0};
+
+#if defined(UAVCAN_SOCKETCAN_NUTTX)
+	// SocketCAN has no transmit-complete event, so while frames wait for a mailbox the node also runs on this timer
+	static constexpr uint32_t TxRespinIntervalUs = 250;
+	struct hrt_call _tx_respin_call {};
+	uint32_t _tx_respin_frames[UAVCAN_NUM_IFACES] {};
+	hrt_abstime _tx_respin_progress[UAVCAN_NUM_IFACES] {};
+
+	void schedule_tx_respin();
+	static void tx_respin_trampoline(void *arg);
+#endif
 
 	/*
 	 * The MAVLink parameter bridge needs to know the maximum parameter index

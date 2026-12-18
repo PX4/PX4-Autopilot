@@ -53,8 +53,9 @@
 #include <uORB/topics/sensor_selection.h>
 #include <uORB/topics/vehicle_imu_status.h>
 
-#include "arm_math.h"
-#include "arm_const_structs.h"
+#include <dsp/basic_math_functions.h>
+#include <dsp/support_functions.h>
+#include <dsp/transform_functions.h>
 
 using namespace time_literals;
 
@@ -78,41 +79,39 @@ public:
 	/** @see ModuleBase::print_status() */
 	int print_status() override;
 
-	bool init();
-
 private:
+	friend class GyroFFTTest;
+
 	static constexpr int MAX_SENSOR_COUNT = 4;
 
 	static constexpr int MAX_NUM_PEAKS = sizeof(sensor_gyro_fft_s::peak_frequencies_x) / sizeof(
 			sensor_gyro_fft_s::peak_frequencies_x[0]);
 
+	bool InitFFT();
 	void Run() override;
 	inline void FindPeaks(const hrt_abstime &timestamp_sample, int axis, q15_t *fft_outupt_buffer);
 	inline float EstimatePeakFrequencyBin(q15_t fft[], int peak_index);
-	inline void Publish();
+	void Publish();
 	bool SensorSelectionUpdate(bool force = false);
 	void Update(const hrt_abstime &timestamp_sample, int16_t *input[], uint8_t N);
 	inline void UpdateOutput(const hrt_abstime &timestamp_sample, int axis, float peak_frequencies[MAX_NUM_PEAKS],
 				 float peak_snr[MAX_NUM_PEAKS], int num_peaks_found);
 	void VehicleIMUStatusUpdate(bool force = false);
 
-	template<size_t N>
-	bool AllocateBuffers()
+	bool AllocateBuffers(size_t N)
 	{
 		_gyro_data_buffer_x = new q15_t[N];
 		_gyro_data_buffer_y = new q15_t[N];
 		_gyro_data_buffer_z = new q15_t[N];
 		_hanning_window = new q15_t[N];
-		_fft_input_buffer = new q15_t[N];
+		static_assert(sizeof(float) == 2 * sizeof(q15_t));
+		_fft_scratch = new unsigned char[N * sizeof(q15_t)];
 		_fft_outupt_buffer = new q15_t[N * 2];
-
-		_peak_magnitudes_all = new float[N];
 
 		return (_gyro_data_buffer_x && _gyro_data_buffer_y && _gyro_data_buffer_z
 			&& _hanning_window
-			&& _fft_input_buffer
-			&& _fft_outupt_buffer
-			&& _peak_magnitudes_all);
+			&& _fft_scratch
+			&& _fft_outupt_buffer);
 	}
 
 	uORB::Publication<sensor_gyro_fft_s> _sensor_gyro_fft_pub{ORB_ID(sensor_gyro_fft)};
@@ -141,10 +140,8 @@ private:
 	q15_t *_gyro_data_buffer_y{nullptr};
 	q15_t *_gyro_data_buffer_z{nullptr};
 	q15_t *_hanning_window{nullptr};
-	q15_t *_fft_input_buffer{nullptr};
+	unsigned char *_fft_scratch{nullptr};
 	q15_t *_fft_outupt_buffer{nullptr};
-
-	float *_peak_magnitudes_all{nullptr};
 
 	float _gyro_sample_rate_hz{8000}; // 8 kHz default
 
