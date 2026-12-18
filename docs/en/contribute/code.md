@@ -34,7 +34,8 @@ They are run with [prek](https://prek.j178.dev), a faster drop-in replacement fo
 CI runs all of them on every pull request.
 
 - `make check_format` runs all checks on all files, as CI does. Checks never modify files.
-- `prek install` runs the checks on the staged files whenever you commit.
+- `cp Tools/astyle/pre-commit .git/hooks/` runs the checks on the staged files whenever you commit.
+  On older branches that predate them, it runs the formatting checks of that branch.
 - `make format` applies all automatic fixes, `make format_changed` only to files changed since the last commit.
 
 `prek` is installed with the [Python requirements](https://github.com/PX4/PX4-Autopilot/blob/main/Tools/setup/requirements.txt) of the development environment.
