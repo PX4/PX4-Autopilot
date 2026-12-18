@@ -874,3 +874,12 @@ parameters:
       max: 0.5
       decimal: 2
       increment: 0.01
+- group: System
+  definitions:
+    SYS_LED_OFF:
+      description:
+        short: Turn off the board status LEDs
+        long: The LEDs are still on during boot, until PX4 has started.
+      type: boolean
+      default: 0
+      reboot_required: true

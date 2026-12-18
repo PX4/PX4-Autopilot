@@ -253,7 +253,7 @@ Takeoff::set_takeoff_position()
 
 	float takeoff_altitude_amsl = 0.f;
 
-	if (rep->current.valid && PX4_ISFINITE(rep->current.alt)) {
+	if (rep->current.valid && setpoint_altitude_is_amsl(rep->current)) {
 		takeoff_altitude_amsl = rep->current.alt;
 
 	} else {

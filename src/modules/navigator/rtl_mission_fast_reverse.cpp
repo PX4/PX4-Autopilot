@@ -207,7 +207,7 @@ void RtlMissionFastReverse::handleLanding(WorkItemType &new_work_item_type)
 			float altitude = _global_pos_sub.get().alt;
 
 			if (pos_sp_triplet->current.valid && pos_sp_triplet->current.type == position_setpoint_s::SETPOINT_TYPE_POSITION) {
-				altitude = pos_sp_triplet->current.alt;
+				altitude = get_setpoint_altitude_amsl(pos_sp_triplet->current);
 			}
 
 			_mission_item.lat = _home_pos_sub.get().lat;
@@ -270,13 +270,15 @@ void RtlMissionFastReverse::handleLanding(WorkItemType &new_work_item_type)
 			if (_param_rtl_land_delay.get() < -FLT_EPSILON) { // parameter negative -> loiter indefinitely instead of landing
 				_mission_item.altitude = _home_pos_sub.get().alt + _param_rtl_descend_alt.get();
 				_mission_item.nav_cmd = NAV_CMD_WAYPOINT;
-			}
+				_mission_item.land_precision = 0;
 
-			_mission_item.land_precision = _param_rtl_pld_md.get();
+			} else {
+				_mission_item.land_precision = _param_rtl_pld_md.get();
 
-			if (_mission_item.land_precision > 0) {
-				startPrecLand(_mission_item.land_precision);
-				new_work_item_type = WorkItemType::WORK_ITEM_TYPE_PRECISION_LAND;
+				if (_mission_item.land_precision > 0) {
+					startPrecLand();
+					new_work_item_type = WorkItemType::WORK_ITEM_TYPE_PRECISION_LAND;
+				}
 			}
 		}
 	}

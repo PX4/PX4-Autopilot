@@ -82,7 +82,7 @@ void RTL::on_inactive()
 {
 	_global_pos_sub.update();
 	_vehicle_status_sub.update();
-	_mission_sub.update();
+	const bool mission_updated = _mission_sub.update();
 	_home_pos_sub.update();
 	_wind_sub.update();
 
@@ -94,11 +94,17 @@ void RTL::on_inactive()
 
 	_rtl_direct.run(false);
 
-	// Limit inactive calculation to 0.5Hz
+	// Limit inactive calculation to 0.5Hz. While disarmed, also run after each mission topic update, e.g. an upload,
+	// so the RTL_TYPE 7 arming check does not keep the previous mission's route for up to 2 s.
+	const bool disarmed = _vehicle_status_sub.get().arming_state != vehicle_status_s::ARMING_STATE_ARMED;
 	hrt_abstime now{hrt_absolute_time()};
+	const bool evaluation_due = now > _destination_check_time + RTL_REPLAN_INTERVAL;
 
-	if (now > _destination_check_time + RTL_REPLAN_INTERVAL) {
+	if (evaluation_due) {
 		_destination_check_time = now;
+	}
+
+	if (evaluation_due || (mission_updated && disarmed)) {
 		const ReturnSelection selection = selectReturn();
 		applyReturn(selection);
 		publishRemainingTimeEstimate(selection.fallback_safe_time_estimate);
@@ -726,8 +732,7 @@ void RTL::selectSafePoint(ReturnSelection &selection) const
 
 void RTL::setLandPosAsDestination(PositionYawSetpoint &rtl_position, mission_item_s &land_mission_item) const
 {
-	rtl_position.alt = mission_item_altitude_is_relative(land_mission_item) ?	land_mission_item.altitude +
-			   _home_pos_sub.get().alt : land_mission_item.altitude;
+	rtl_position.alt = MissionBlock::get_absolute_altitude_for_item(land_mission_item, _home_pos_sub.get().alt);
 	rtl_position.lat = land_mission_item.lat;
 	rtl_position.lon = land_mission_item.lon;
 }

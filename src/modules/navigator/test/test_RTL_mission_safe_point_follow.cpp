@@ -131,6 +131,9 @@ public:
 		setRtlTypeAndDestination();
 	}
 
+	// The 2 s interval of the inactive evaluation starts now.
+	void startEvaluationIntervalForTest() { _destination_check_time = hrt_absolute_time(); }
+
 	// The retry interval without a route starts now, or has passed.
 	void startRetryIntervalForTest() { _route_status_time = hrt_absolute_time(); }
 	void expireRetryIntervalForTest() { _route_status_time = hrt_absolute_time() - 3_s; }
@@ -1398,6 +1401,40 @@ TEST_F(RtlRouteTest, RestartDropsThePreviousFollowersPlan)
 	EXPECT_FLOAT_EQ(currentSetpoint().alt, kRouteAlt);
 }
 
+// WHY: the RTL_TYPE 7 arming check uses the last route status, which must not stay on the route of the previous mission.
+// WHAT: disarmed, an upload within the 2 s interval replans at once: no route while the new mission loads.
+TEST_F(RtlRouteReturnTest, DisarmedUploadReplansAtOnce)
+{
+	publishVehicle(true, false);
+	moveTo(0.f, 0.f, kHomeAlt);
+	const mission_s mission = loadRoute(squareMission(), {rallyPoint(100.f, 230.f)}, 0);
+	_rtl.run(false); // Reads the parameter update of SetUp, which also plans: below, only the upload can plan.
+	_rtl.evaluateForTest();
+	_rtl.startEvaluationIntervalForTest();
+	ASSERT_EQ(status().rtl_type, rtl_status_s::RTL_STATUS_TYPE_FOLLOW_MISSION_SAFE_POINT);
+
+	uploadCopy(mission, 32, DM_KEY_WAYPOINTS_OFFBOARD_1);
+	_rtl.run(false);
+
+	EXPECT_EQ(status().rtl_type, rtl_status_s::RTL_STATUS_TYPE_NONE);
+}
+
+TEST_F(RtlRouteReturnTest, ActivationReplansAfterAnUnsuccessfulInactiveEvaluation)
+{
+	moveTo(220.f, 60.f, kRouteAlt);
+	loadRoute(squareMission(), {rallyPoint(100.f, 230.f)}, 2);
+	_navigator.get_geofence().updateFence();
+	_rtl.evaluateForTest();
+	ASSERT_EQ(status().rtl_type, rtl_status_s::RTL_STATUS_TYPE_NONE);
+
+	// The fence finishes loading after the last status and before the pilot or failsafe selects Return.
+	loadFence();
+	_rtl.run(true);
+
+	EXPECT_EQ(status().rtl_type, rtl_status_s::RTL_STATUS_TYPE_FOLLOW_MISSION_SAFE_POINT);
+	expectStep({Step::Join, 200.f, 60.f, kRouteAlt, 2, false}, _rtl.follower());
+}
+
 // WHY: without a route Return holds and goes on once one is found. It neither flies direct, nor tells an external mode
 // executor or a ground station that Return or the mission is done.
 // WHAT: without a mission, Return brakes and holds where the vehicle stops, at its altitude also below
@@ -2213,7 +2250,7 @@ TEST_F(RtlRouteReturnTest, MovingHomeDuringTheFinalDescentReplansToTheNewHome)
 }
 
 // WHY: a Return that has its route keeps it. Replanning it every 2 s would start each time with a new join.
-// WHAT: without an upload, the retry interval passing does not restart the route; it publishes the route status again.
+// WHAT: without an upload, the retry interval passing does not restart the route.
 TEST_F(RtlRouteReturnTest, RouteIsNotReplannedWithoutAnUpload)
 {
 	moveTo(220.f, 60.f, kRouteAlt);
@@ -2222,19 +2259,11 @@ TEST_F(RtlRouteReturnTest, RouteIsNotReplannedWithoutAnUpload)
 	reachStep();
 	ASSERT_EQ(FollowerPeer::workItem(_rtl.follower()), WorkItemType::WORK_ITEM_TYPE_DEFAULT);
 	moveTo(220.f, 100.f, kRouteAlt);
-
-	// Only a status published after this one counts below.
-	(void)status();
-
 	_rtl.expireRetryIntervalForTest();
 	_rtl.run(true);
 
 	EXPECT_EQ(FollowerPeer::workItem(_rtl.follower()), WorkItemType::WORK_ITEM_TYPE_DEFAULT);
 	EXPECT_EQ(FollowerPeer::index(_rtl.follower()), 2);
-
-	// The route status is published again every 2 s, so the arming check finds it fresh right after Return ends.
-	EXPECT_TRUE(_rtl_status_sub.updated());
-	EXPECT_EQ(status().rtl_type, rtl_status_s::RTL_STATUS_TYPE_FOLLOW_MISSION_SAFE_POINT);
 }
 
 namespace

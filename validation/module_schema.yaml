@@ -170,7 +170,7 @@ parameters:
                                 'N/(m/s)', 'Nm/(rad/s)', 'Nm', 'N',
                                 'rpm',
                                 'normalized_thrust/s', 'normalized_thrust', 'norm', 'SD', 'dBHz',
-                                '1/s/sqrt(Hz)', 'liters']
+                                '1/s/sqrt(Hz)', 'rad/s/sqrt(Hz)', 'liters']
                         bit:
                             # description of all bits for type bitmask.
                             # The first bit is 0.

@@ -13,6 +13,7 @@ pageClass: is-wide-page
 | <a id="fld_timestamp"></a>timestamp                           | `uint64`  |              |            | time since system start (microseconds)                          |
 | <a id="fld_fd_tilt"></a>fd_tilt                               | `bool`    |              |            |
 | <a id="fld_fd_alt"></a>fd_alt                                 | `bool`    |              |            |
+| <a id="fld_fd_rate"></a>fd_rate                               | `bool`    |              |            |
 | <a id="fld_fd_ext"></a>fd_ext                                 | `bool`    |              |            |
 | <a id="fld_fd_arm_escs"></a>fd_arm_escs                       | `bool`    |              |            |
 | <a id="fld_fd_battery"></a>fd_battery                         | `bool`    |              |            |
@@ -34,6 +35,7 @@ uint64 timestamp                    # time since system start (microseconds)
 # FailureDetector status
 bool fd_tilt
 bool fd_alt
+bool fd_rate
 bool fd_ext
 bool fd_arm_escs
 bool fd_battery

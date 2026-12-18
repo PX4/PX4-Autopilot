@@ -77,8 +77,8 @@ void EscChecks::checkAndReport(const Context &context, Report &reporter)
 
 	// On ground a missing required battery is reported and blocks arming: skip the ESC checks, its ESCs are unpowered,
 	// and give them ESC_INIT_TIME_US to boot once it connects, during which arming stays blocked.
-	// CBRK_SUPPLY_CHK disables that report, so the ESC checks then stay the only ones to block arming.
-	if (!context.isArmed() && !circuit_breaker_enabled_by_val(_param_cbrk_supply_chk.get(), CBRK_SUPPLY_CHK_KEY)) {
+	// CBRK_BAT_CHK disables that report, so the ESC checks then stay the only ones to block arming.
+	if (!context.isArmed() && !circuit_breaker_enabled_by_val(_param_cbrk_bat_chk.get(), CBRK_BAT_CHK_KEY)) {
 		bool required_battery_missing = false;
 
 		for (auto &battery_sub : _battery_status_subs) {

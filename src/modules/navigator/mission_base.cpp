@@ -96,18 +96,16 @@ void MissionBase::updateMavlinkMission()
 	mission_s new_mission;
 	_mission_sub.update(&new_mission);
 
-	const bool mission_items_changed = (new_mission.mission_id != _mission.mission_id);
-	const bool geofence_changed = (new_mission.geofence_id != _mission.geofence_id);
-	// count and land indices only change together with the mission ID.
-	const bool mission_data_changed = mission_items_changed
-					  || (new_mission.mission_dataman_id != _mission.mission_dataman_id)
-					  || (new_mission.current_seq != _mission.current_seq);
-
 	if (new_mission.current_seq < 0) {
 		new_mission.current_seq = math::constrain(_mission.current_seq, int32_t{0},
 					  static_cast<int32_t>(new_mission.count) - 1);
 	}
 
+	const bool mission_items_changed = (new_mission.mission_id != _mission.mission_id) || (new_mission.count != _mission.count);
+	const bool geofence_changed = (new_mission.geofence_id != _mission.geofence_id);
+	const bool mission_data_changed = mission_items_changed
+					  || (new_mission.mission_dataman_id != _mission.mission_dataman_id)
+					  || (new_mission.current_seq != _mission.current_seq);
 	_mission = new_mission;
 
 	if (mission_items_changed) {
@@ -131,7 +129,7 @@ void MissionBase::updateMavlinkMission()
 		_active_jump_anchor = {};
 #endif // CONFIG_NAVIGATOR_FULL_MISSION_CACHE_SIZE
 
-		if (isActive()) {
+		if (missionItemsActive()) {
 			_mission_has_been_activated = true;
 			_navigator->reset_triplets();
 			update_mission();
@@ -141,15 +139,14 @@ void MissionBase::updateMavlinkMission()
 			_mission_has_been_activated = false;
 		}
 
+		_is_current_planned_mission_item_valid = _mission.current_seq >= 0 && _mission.current_seq < _mission.count;
+
 		// reset as when we update mission we don't want to proceed at previous index
 		_inactivation_index = -1;
 	}
-
-	_is_current_planned_mission_item_valid = isMissionValid();
 }
 
-void
-MissionBase::on_inactive()
+void MissionBase::updateMissionInputs()
 {
 	_land_detected_sub.update();
 	_vehicle_status_sub.update();
@@ -162,8 +159,13 @@ MissionBase::on_inactive()
 	/* Check the mission */
 	if (_mission_check_state != MissionCheckState::Complete) {
 		check_mission_valid();
-		_is_current_planned_mission_item_valid = isMissionValid();
 	}
+}
+
+void
+MissionBase::on_inactive()
+{
+	updateMissionInputs();
 
 	if (_vehicle_status_sub.get().arming_state != vehicle_status_s::ARMING_STATE_ARMED) {
 		_system_disarmed_while_inactive = true;
@@ -274,7 +276,6 @@ MissionBase::on_active()
 	/* Check the mission */
 	if (_mission_check_state != MissionCheckState::Complete) {
 		check_mission_valid();
-		_is_current_planned_mission_item_valid = isMissionValid();
 
 		if (_mission_check_state == MissionCheckState::Complete) {
 			update_mission();
@@ -372,7 +373,9 @@ MissionBase::on_active()
 bool
 MissionBase::isLanding()
 {
-	if (hasMissionLandStart() && (_mission.current_seq > _mission.land_start_index)
+	// Holding for a join or flying to its branch-in point is not landing, even if the current item is in the landing
+	// sequence, so Return can still take over.
+	if (!joiningRoute() && hasMissionLandStart() && (_mission.current_seq > _mission.land_start_index)
 	    && (_mission.current_seq <= _mission.land_index)) {
 		static constexpr size_t max_num_next_items{1u};
 		int32_t next_mission_items_index[max_num_next_items];
@@ -692,7 +695,7 @@ void MissionBase::handleLanding(WorkItemType &new_work_item_type, mission_item_s
 	if (pos_sp_triplet->current.valid
 	    && (pos_sp_triplet->current.type == position_setpoint_s::SETPOINT_TYPE_POSITION
 		|| _work_item_type == WorkItemType::WORK_ITEM_TYPE_CLIMB)) {
-		altitude = pos_sp_triplet->current.alt;
+		altitude = get_setpoint_altitude_amsl(pos_sp_triplet->current);
 	}
 
 	/* move to land wp as fixed wing */
@@ -791,7 +794,7 @@ void MissionBase::handleLanding(WorkItemType &new_work_item_type, mission_item_s
 			if (_mission_item.land_precision > 0 && _mission_item.land_precision < 3) {
 				new_work_item_type = WorkItemType::WORK_ITEM_TYPE_PRECISION_LAND;
 
-				startPrecLand(_mission_item.land_precision);
+				startPrecLand();
 			}
 		}
 	}
@@ -807,6 +810,7 @@ bool MissionBase::position_setpoint_equal(const position_setpoint_s *p1, const p
 		(fabs(p1->lat - p2->lat) < DBL_EPSILON) &&
 		(fabs(p1->lon - p2->lon) < DBL_EPSILON) &&
 		(fabsf(p1->alt - p2->alt) < FLT_EPSILON) &&
+		(p1->alt_ref == p2->alt_ref) &&
 		((fabsf(p1->yaw - p2->yaw) < FLT_EPSILON) || (!PX4_ISFINITE(p1->yaw) && !PX4_ISFINITE(p2->yaw))) &&
 		(fabsf(p1->loiter_radius - p2->loiter_radius) < FLT_EPSILON) &&
 		(p1->loiter_direction_counter_clockwise == p2->loiter_direction_counter_clockwise) &&
@@ -818,6 +822,15 @@ bool MissionBase::position_setpoint_equal(const position_setpoint_s *p1, const p
 }
 
 #if CONFIG_NAVIGATOR_FULL_MISSION_CACHE_SIZE > 0
+void MissionBase::holdForRoute()
+{
+	setLoiterItemFromCurrentPositionWithBraking(&_mission_item);
+	// The current altitude, without Hold mode's climb to at least NAV_MIN_LTR_ALT above Home.
+	_mission_item.altitude = _navigator->get_global_position()->alt;
+	mission_item_to_position_setpoint(_mission_item, &_navigator->get_position_setpoint_triplet()->current);
+	_navigator->set_position_setpoint_triplet_updated();
+}
+
 void MissionBase::resetJoinRouteState()
 {
 	_route_join_position = {};
@@ -884,7 +897,7 @@ MissionBase::checkMissionRestart()
 	    && ((_mission.current_seq + 1) == _mission.count)) {
 		setMissionIndex(0);
 		_inactivation_index = -1; // reset
-		_is_current_planned_mission_item_valid = isMissionValid();
+		_is_current_planned_mission_item_valid = true;
 		resetMissionJumpCounter();
 		_navigator->reset_cruising_speed();
 		_navigator->reset_vroi();
@@ -908,7 +921,15 @@ MissionBase::check_mission_valid(bool forced)
 		_navigator->set_mission_result_updated();
 	}
 
-	if (geofence.isFenceUpdatePending()) {
+	const bool fence_ready = geofence.isReadyForPathChecks();
+	_geofence_status_sub.update();
+	const geofence_status_s &fence_status = _geofence_status_sub.get();
+	// Wait for the mission's fence: the mission topic can name a new geofence_id before Navigator starts loading it.
+	// After a fence load failed for good, skip the match and let the checker reject the mission.
+	const bool fence_mismatch = fence_ready && (fence_status.geofence_id != _mission.geofence_id
+				    || fence_status.status != geofence_status_s::GF_STATUS_READY);
+
+	if (geofence.isFenceUpdatePending() || fence_mismatch) {
 		// Keep the last verdict and recheck once the fence is loaded: an invalid mission now
 		// would make Commander treat it as missing and fail over out of Mission mode.
 		// Only a forced request must run again with matching inputs.
@@ -919,20 +940,8 @@ MissionBase::check_mission_valid(bool forced)
 		return;
 	}
 
-	const bool fence_ready = geofence.isReadyForPathChecks();
-
-	if (!forced) {
-		_geofence_status_sub.update();
-		const geofence_status_s &fence_status = _geofence_status_sub.get();
-		const bool navigation_ready = _navigator->home_global_position_valid()
-					      && (_navigator->get_global_position()->timestamp != 0);
-		// A failed fence load is final: skip the match and let the checker reject the mission.
-		const bool fence_mismatch = fence_ready && ((fence_status.geofence_id != _mission.geofence_id)
-					    || (fence_status.status != geofence_status_s::GF_STATUS_READY));
-
-		if (!navigation_ready || fence_mismatch) {
-			return; // keep the pending request
-		}
+	if (!forced && (!_navigator->home_global_position_valid() || _navigator->get_global_position()->timestamp == 0)) {
+		return;
 	}
 
 	const bool inputs_changed = mission_changed
@@ -1076,7 +1085,7 @@ MissionBase::do_abort_landing()
 	// the early landing configuration (flaps and landing airspeed) during the hold.
 	_navigator->get_position_setpoint_triplet()->next.lat = (double)NAN;
 	_navigator->get_position_setpoint_triplet()->next.lon = (double)NAN;
-	_navigator->get_position_setpoint_triplet()->next.alt = NAN;
+	set_setpoint_altitude_amsl(_navigator->get_position_setpoint_triplet()->next, NAN);
 
 	publish_navigator_mission_item(); // for logging
 	_navigator->set_position_setpoint_triplet_updated();
@@ -1507,6 +1516,11 @@ int MissionBase::setMissionToClosestItem(double lat, double lon, float alt, floa
 						alt,
 						&dist_xy, &dist_z);
 
+				// an item without AMSL altitude (terrain-relative) is compared horizontally
+				if (!PX4_ISFINITE(dist)) {
+					dist = dist_xy;
+				}
+
 				if (dist < min_dist) {
 					min_dist = dist;
 					min_dist_index = mission_item_index;
@@ -1709,19 +1723,21 @@ void MissionBase::updateMissionAltAfterHomeChanged()
 	if (_navigator->get_home_position()->update_count > _home_update_counter) {
 
 		// PrecLand controls the setpoint altitude while it acquires and follows its target.
-		if (_work_item_type != WorkItemType::WORK_ITEM_TYPE_PRECISION_LAND && mission_item_contains_position(_mission_item)) {
+		// A terrain-relative altitude does not depend on home.
+		if (_work_item_type != WorkItemType::WORK_ITEM_TYPE_PRECISION_LAND && mission_item_contains_position(_mission_item)
+		    && !mission_item_altitude_is_terrain(_mission_item)) {
 			const float new_alt = get_absolute_altitude_for_item(_mission_item);
 			const float altitude_diff = new_alt - _navigator->get_position_setpoint_triplet()->current.alt;
 
 			if (_navigator->get_position_setpoint_triplet()->previous.valid
-			    && PX4_ISFINITE(_navigator->get_position_setpoint_triplet()->previous.alt)) {
+			    && setpoint_altitude_is_amsl(_navigator->get_position_setpoint_triplet()->previous)) {
 				_navigator->get_position_setpoint_triplet()->previous.alt += altitude_diff;
 			}
 
 			_navigator->get_position_setpoint_triplet()->current.alt += altitude_diff;
 
 			if (_navigator->get_position_setpoint_triplet()->next.valid
-			    && PX4_ISFINITE(_navigator->get_position_setpoint_triplet()->next.alt)) {
+			    && setpoint_altitude_is_amsl(_navigator->get_position_setpoint_triplet()->next)) {
 				_navigator->get_position_setpoint_triplet()->next.alt += altitude_diff;
 			}
 

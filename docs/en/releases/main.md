@@ -117,6 +117,10 @@ Please continue reading for [upgrade instructions](#upgrade-guide).
   `geofence_max_dist_triggered`, `geofence_max_alt_triggered`, `geofence_custom_fence_triggered` and `geofence_action` of [GeofenceResult](../msg_docs/GeofenceResult.md) are now `geofence_emer_max_dist_triggered`, `geofence_emer_max_alt_triggered`, `geofence_emer_custom_fence_triggered` and `geofence_emer_action`.
   They name the emergency geofence, next to the new `geofence_cont_*` fields of the contingency geofence.
   Log analysis that reads the old names must use the new ones.
+- **Re-assign `UART 6` on boards where it is now `UART 7` or `UART 8`.**
+  On the CORVON 743v1 and 743v2, MicoAir H743, H743-AIO, H743-Lite and H743-v2, Tustin Mach and X-MAV AP-H743v3, the port that QGroundControl listed as `UART 6` is the MCU's UART7 and is now listed as `UART 7`; on the ZenFC H743 it is UART8 and now listed as `UART 8`.
+  Anything assigned to `UART 6` on these boards (for example [DSHOT_TEL_CFG](../advanced_config/parameter_reference.md#DSHOT_TEL_CFG), `MAV_n_CONFIG` or `GPS_n_CONFIG`) must be set to the new port after upgrading, and a non-default `SER_URT6_BAUD` must be set again as `SER_URT7_BAUD` or `SER_URT8_BAUD`.
+  ([PX4-Autopilot#30290](https://github.com/PX4/PX4-Autopilot/pull/30290))
 - **The IMU fault thresholds moved from the EKF2 selector to the sensors module, and now refer to the full sensor error.**
   `EKF2_SEL_IMU_RAT`, `EKF2_SEL_IMU_ANG`, `EKF2_SEL_IMU_ACC` and `EKF2_SEL_IMU_VEL` are renamed [SENS_IMU_INC_RAT](../advanced_config/parameter_reference.md#SENS_IMU_INC_RAT), [SENS_IMU_INC_ANG](../advanced_config/parameter_reference.md#SENS_IMU_INC_ANG), [SENS_IMU_INC_ACC](../advanced_config/parameter_reference.md#SENS_IMU_INC_ACC) and [SENS_IMU_INC_VEL](../advanced_config/parameter_reference.md#SENS_IMU_INC_VEL).
   They now compare each IMU with the mean of the other IMUs instead of the mean of all IMUs, so the same value detects the same sensor error whatever the number of IMUs.
@@ -142,6 +146,16 @@ Please continue reading for [upgrade instructions](#upgrade-guide).
   `make` builds use the venv in the clone automatically; to run PX4 Python scripts directly, activate it first with `source .venv/bin/activate`.
   Packages installed by earlier runs of the scripts (in `~/.local` or the system site-packages) are not removed: uninstall them with `pip uninstall` if they conflict with other Python tools, such as ROS 2.
   The ROS 2 Python dependencies are now installed with `apt` (see [ROS 2 User Guide](../ros2/user_guide.md#install-ros-2)). ([PX4-Autopilot#30414](https://github.com/PX4/PX4-Autopilot/pull/30414))
+- **The airspeed [first principle check](../advanced_config/airspeed_validation.md#first-principle-check) has new limits that should be tuned per airframe.**
+  It now checks the TECS integrators against [ASPD_FP_THR](../advanced_config/parameter_reference.md#ASPD_FP_THR) and [ASPD_FP_PTCH](../advanced_config/parameter_reference.md#ASPD_FP_PTCH).
+  `ASPD_FP_T_WINDOW` has been removed. ([PX4-Autopilot#30314](https://github.com/PX4/PX4-Autopilot/pull/30314))
+- **Battery checks have their own circuit breaker.**
+  [CBRK_SUPPLY_CHK](../advanced_config/parameter_reference.md#CBRK_SUPPLY_CHK) now disables only the flight controller power supply checks, and the new [CBRK_BAT_CHK](../advanced_config/parameter_reference.md#CBRK_BAT_CHK) disables the battery warnings, arming checks and failsafes.
+  `CBRK_SUPPLY_CHK` isn't copied to `CBRK_BAT_CHK`, so that the two can be set separately and vehicles that set it only to be able to arm get their battery failsafes back.
+  If you set `CBRK_SUPPLY_CHK` to arm with a missing or faulty battery, set `CBRK_BAT_CHK` to `284953` instead.
+  Flight controllers that can't sense their power supply now skip those checks, so they no longer set `CBRK_SUPPLY_CHK` by default.
+  These flight controllers, and vehicles that set `CBRK_SUPPLY_CHK` themselves, now give battery warnings, trigger battery failsafes and refuse to arm while the battery cell count is unknown.
+  Set [BAT1_N_CELLS](../advanced_config/parameter_reference.md#BAT1_N_CELLS) and check the [battery failsafe](../config/safety.md#battery-failsafes) settings before flying. ([PX4-Autopilot#30282](https://github.com/PX4/PX4-Autopilot/pull/30282))
 
 ## Other changes
 
@@ -171,14 +185,17 @@ Please continue reading for [upgrade instructions](#upgrade-guide).
 - [DroneCAN](../dronecan/index.md) batteries that set the charging flag in `BatteryInfo` now report a charging state (shown in MAVLink `BATTERY_STATUS.charge_state`) as long as the pack has no low, critical or emergency warning. Charging does not count as a battery warning, so it does not affect the [battery level failsafe](../config/safety.md#battery-level-failsafe) or the arming checks. ([PX4-Autopilot#28422](https://github.com/PX4/PX4-Autopilot/pull/28422), [PX4-Autopilot#29012](https://github.com/PX4/PX4-Autopilot/pull/29012))
 - [Serial Passthrough](../uart/serial_passthrough.md): new reference [bridge application](../uart/serial_passthrough.md#bridge-application), `Tools/mavlink_serial_bridge.py`, exposes a flight controller serial port or ESC signal pin as a virtual serial port on a Linux/macOS host, so ESC configuration and GPS tools can connect to it over MAVLink.
   ([PX4-Autopilot#28782: feat(tools): add mavlink_serial_bridge.py reference bridge application](https://github.com/PX4/PX4-Autopilot/pull/28782))
+- [Serial Port Mapping](../hardware/serial_port_mapping.md): boards can now map ports that are labelled by UART number rather than function to the generic names `URT1` to `URT9` (`CONFIG_BOARD_SERIAL_URT1` … `CONFIG_BOARD_SERIAL_URT9`), shown in QGroundControl as `UART 1` to `UART 9`. Previously only `URT6` was available. ([PX4-Autopilot#30139](https://github.com/PX4/PX4-Autopilot/pull/30139))
 - [X-MAV AP-H743v3](../flight_controller/x-mav_ap-h743v3.md): new STM32H743 flight controller with dual IMUs (BMI088, ICM-45686), analog OSD and two CAN buses. ([PX4-Autopilot#28284](https://github.com/PX4/PX4-Autopilot/pull/28284))
 - [Agam FloRange](../dronecan/agam_florange.md): new DroneCAN optical flow, distance sensor and IMU module (PAA3905, AFBR-S50LV85D, ICM-42688-P). ([PX4-Autopilot#28901](https://github.com/PX4/PX4-Autopilot/pull/28901))
 - [ARK Electronics ARKV6X-RT](../flight_controller/ark_v6xrt.md): support for Rev 2.0, which has three ST LSM6DSV32X IMUs and the BMP390 on I2C3. ([PX4-Autopilot#30246](https://github.com/PX4/PX4-Autopilot/pull/30246))
 - [Agam Autopilot v6X-RT](../flight_controller/agam_v6xrt.md): new FMUv6X-RT flight controller (NXP i.MX RT1176) with triple-redundant IMUs and 100BASE-T1 Ethernet. ([PX4-Autopilot#28285](https://github.com/PX4/PX4-Autopilot/pull/28285))
+- [NewBeeDrone PixNova](../flight_controller/newbeedrone_pixnova.md): new FMUv6X-based flight controller (STM32H753) with PX4IO, three ICM-45686 IMUs, ICP-20100 and BMP388 barometers, a BMM150 magnetometer and 100Mbps Ethernet. ([PX4-Autopilot#26966](https://github.com/PX4/PX4-Autopilot/pull/26966))
 - [Syro V6X](../flight_controller/syro_v6x.md): new FMUv6X-based flight controller (STM32H753) with two ICM-45686 IMUs, a BMI088 IMU, two BMP581 barometers and a BMM350 magnetometer. ([PX4-Autopilot#29784](https://github.com/PX4/PX4-Autopilot/pull/29784))
 - [NXP MR-NavQ95](../flight_controller/nxp_mr_navq95.md): new i.MX 95 flight controller with PX4 on the Cortex-M7 core and Linux on the Cortex-A55 cores. ([PX4-Autopilot#29055](https://github.com/PX4/PX4-Autopilot/pull/29055))
 - [Avian Automata 305AP](../flight_controller/avianautomata_305ap.md): new STM32H743 flight controller with two IMU slots, two CAN buses and eight DShot outputs. ([PX4-Autopilot#29689](https://github.com/PX4/PX4-Autopilot/pull/29689))
 - [Droneer X6](../flight_controller/droneer_x6.md): Pixhawk FMUv6X-based flight controller (STM32H753) with triple ICM-45686 IMUs, dual ICP-20100 barometers, and an RM3100 compass. ([PX4-Autopilot#27745](https://github.com/PX4/PX4-Autopilot/pull/27745))
+- [Tustin MACH](../flight_controller/tustin_mach.md): new STM32H743 flight controller with dual IMUs (BMI088, ICM-45686), eight bidirectional DShot outputs, CAN and an analogue OSD. The default firmware includes the MS4525DO differential pressure sensor driver. ([PX4-Autopilot#28234](https://github.com/PX4/PX4-Autopilot/pull/28234), [PX4-Autopilot#28881](https://github.com/PX4/PX4-Autopilot/pull/28881))
 
 ### Common
 
@@ -219,6 +236,8 @@ Please continue reading for [upgrade instructions](#upgrade-guide).
 - A missing rally point with [RTL_TYPE](../advanced_config/parameter_reference.md#RTL_TYPE) = `5` denies arming by default again.
   Set [COM_ARM_RTL_REQ](../advanced_config/parameter_reference.md#COM_ARM_RTL_REQ) to `0` to only warn, as PX4 v1.18 did.
   See the [Upgrade Guide](#upgrade-guide).
+- Arming messages now say "vehicle", to distinguish vehicle arming from payload arming: for example, "Armed by RC switch" is now "Vehicle armed by RC switch", and "Arming denied: calibrating" is now "Vehicle arming denied: calibrating".
+  See [Vehicle Arming vs Payload Arming](../advanced_config/prearm_arm_disarm.md#vehicle_vs_payload_arming). ([PX4-Autopilot#29868](https://github.com/PX4/PX4-Autopilot/pull/29868))
 
 ### Estimation
 
@@ -277,14 +296,18 @@ Please continue reading for [upgrade instructions](#upgrade-guide).
 - The neural network controller (`mc_nn_control`) now maps its actions to motor commands over the real motor range, so action -1 idles a motor instead of stopping it and the top of the range no longer runs past full scale. The two RPM limits and the thrust coefficient (`MC_NN_MIN_RPM`, `MC_NN_MAX_RPM`, `MC_NN_THRST_COEF`) are now checked against each other, and the module has its first unit tests. ([PX4-Autopilot#28433](https://github.com/PX4/PX4-Autopilot/pull/28433))
 - The neural network controller (`mc_nn_control`) now rejects at load a model whose input or output shape does not match what the controller expects, checks the position, attitude and angular velocity observations each cycle for validity, age and finiteness, and reports a fault on a bad observation or a non-finite output instead of stopping one motor. ([PX4-Autopilot#28504](https://github.com/PX4/PX4-Autopilot/pull/28504))
 - The multicopter position controller now moves its stored fallback setpoint along with the current setpoint when the estimator resets its position, velocity or heading, so when the setpoint is unusable at the moment of a reset the controller no longer flies a fallback setpoint that is offset by the amount of the reset. ([PX4-Autopilot#28810](https://github.com/PX4/PX4-Autopilot/pull/28810))
+- [Precision landing](../advanced_features/precland.md) started by a mission or Return now keeps the altitude of the land waypoint in its land setpoints, during the descent over the target and the fallback landing, like a normal landing. ([PX4-Autopilot#29921](https://github.com/PX4/PX4-Autopilot/pull/29921))
+- A mission [precision landing](../advanced_features/precland.md) now always starts at the land waypoint. Before, when the vehicle was already within the acceptance radius ([NAV_ACC_RAD](../advanced_config/parameter_reference.md#NAV_ACC_RAD)) of the land waypoint, it started at the previous waypoint or, after the mission was resumed, at the current position. ([PX4-Autopilot#29921](https://github.com/PX4/PX4-Autopilot/pull/29921))
+- Return along the mission in reverse no longer starts a precision landing when a negative [RTL_LAND_DELAY](../advanced_config/parameter_reference.md#RTL_LAND_DELAY) makes it loiter instead of landing. ([PX4-Autopilot#29921](https://github.com/PX4/PX4-Autopilot/pull/29921))
 - [Follow Me](../flight_modes_mc/follow_me.md) no longer treats an [EKF2 instance switch](../advanced_config/tuning_the_ecl_ekf.md#running-multiple-ekf-instances) or a change of the local origin as a jump of the target while the mode is active. The vehicle holds its position until the next target position message and keeps its altitude instead of climbing or descending by the change in reference altitude. ([PX4-Autopilot#29029](https://github.com/PX4/PX4-Autopilot/pull/29029))
 - Added smart mission rejoin for multicopters ([MIS_ROUTE_JOIN](../advanced_config/parameter_reference.md#MIS_ROUTE_JOIN), off by default): starting or resuming Mission in flight joins the uploaded route near the vehicle instead of flying back to the current mission item.
+  If the vehicle cannot reach the route, it holds in Mission mode and retries.
   It needs firmware built with the mission route cache; SITL builds include it.
   See [Smart Mission Rejoin](../flight_modes_mc/mission.md#smart-mission-rejoin).
 - Added `RTL_TYPE=7` for multicopters with the mission route cache.
   Return follows the uploaded route to the rally point with the shortest flight, or, without a usable rally point, to the mission landing or back to Home.
-  If PX4 cannot plan a route on a supported multicopter, it denies a switch to Return and a failsafe with the Return action switches to Hold mode instead.
-  A Return already flying holds until it can plan again.
+  In flight, pilot and failsafe requests start Return even if the previous route check failed.
+  If Return cannot find a plan on entry or loses its plan later, it holds until it finds one.
   By default arming requires a supported vehicle, firmware with the cache and a usable route.
   Set [COM_ARM_RTL_REQ](../advanced_config/parameter_reference.md#COM_ARM_RTL_REQ) to `0` to only warn when arming.
   When the vehicle or firmware lacks support, an activated Return uses the `RTL_TYPE=0` destination rules.
