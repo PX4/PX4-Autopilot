@@ -137,7 +137,7 @@ static int test_runner(unsigned option)
 	char *args[2] = {"all", NULL};
 	unsigned int failcount = 0;
 	unsigned int testcount = 0;
-	unsigned int passed[NTESTS];
+	unsigned int passed[NTESTS] = {0};
 
 	printf("\nRunning all tests...\n\n");
 
