@@ -1035,6 +1035,24 @@ TEST_F(RtlRouteTest, EstimateCountsOnlyTheRemainingSteps)
 	EXPECT_NEAR(follower.calc_rtl_time_estimate().time_estimate, expectedTime({{0.f, -30.f, 0.f}}), 0.1f);
 }
 
+TEST_F(RtlRouteTest, MissionLandingEstimateUsesTheCommandedApproachAltitude)
+{
+	setParam("NAV_MC_ALT_RAD", 20.f);
+	_navigator.updateParams();
+	RtlMissionSafePointFollow follower{&_navigator};
+	moveTo(50.f, 210.f, kRouteAlt);
+	start(follower, loadRoute(squareMission(), {}, 3));
+	reachStep(follower);
+	expectStep({Step::Route, 0.f, 200.f, kRouteAlt, 3, true}, follower);
+
+	// Item 3 is accepted 19 m low. The 100 m approach still targets 60 m above the landing.
+	moveTo(0.f, 200.f, kRouteAlt - 19.f);
+	follower.run(true);
+	expectStep({Step::MoveToLand, 0.f, 100.f, kRouteAlt, 4, false}, follower);
+	const float remaining_s = expectedTime({{100.f, 19.f, 0.f}, {0.f, -60.f, 0.f}});
+	EXPECT_NEAR(follower.calc_rtl_time_estimate().time_estimate, remaining_s, 0.1f);
+}
+
 TEST_F(RtlRouteTest, BranchInEstimateCountsTheClimbOnTheWay)
 {
 	setParam("NAV_MC_ALT_RAD", 20.f);
@@ -1186,6 +1204,27 @@ TEST_F(RtlRouteTest, EstimateWalksFromTheCurrentRouteItem)
 
 	const float remaining_s = expectedTime({{100.f, 0.f, 0.f}, {100.f, 0.f, 0.f}, {30.f, 0.f, 0.f}, {0.f, -60.f, 0.f}});
 	EXPECT_NEAR(follower.calc_rtl_time_estimate().time_estimate, remaining_s, 0.1f);
+}
+
+TEST_F(RtlRouteTest, MissingLandingInvalidatesTheEntireEstimate)
+{
+	RtlMissionSafePointFollow follower{&_navigator};
+	moveTo(50.f, 210.f, kRouteAlt);
+	const auto items = squareMission();
+	const mission_s mission = loadRoute(items, {}, 3);
+	start(follower, mission);
+	ASSERT_EQ(follower.plan().goal_type, mission_route::GoalType::kMissionLand);
+	const rtl_time_estimate_s estimate = follower.calc_rtl_time_estimate();
+	ASSERT_TRUE(estimate.valid);
+
+	// Force an inconsistent cache. The walk reaches the end after counting the join and the waypoints.
+	MissionRouteCache &cache = _navigator.get_mission_route_cache();
+	cache.syncMissionItem(mission, mission.land_index, items[3]);
+	EXPECT_FALSE(follower.calc_rtl_time_estimate().valid);
+	expectStep({Step::Join, 50.f, 200.f, kRouteAlt, 3, false}, follower);
+
+	cache.syncMissionItem(mission, mission.land_index, items.back());
+	EXPECT_FLOAT_EQ(follower.calc_rtl_time_estimate().time_estimate, estimate.time_estimate);
 }
 
 TEST_F(RtlRouteTest, EstimateApproachesLoiterBeforeChangingAltitude)
