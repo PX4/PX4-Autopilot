@@ -150,10 +150,8 @@ Please continue reading for [upgrade instructions](#upgrade-guide).
   These flight controllers, and vehicles that set `CBRK_SUPPLY_CHK` themselves, now give battery warnings, trigger battery failsafes and refuse to arm while the battery cell count is unknown.
   Set [BAT1_N_CELLS](../advanced_config/parameter_reference.md#BAT1_N_CELLS) and check the [battery failsafe](../config/safety.md#battery-failsafes) settings before flying. ([PX4-Autopilot#30282](https://github.com/PX4/PX4-Autopilot/pull/30282))
 - **Re-check the delay of MAVLink optical flow sensors.**
-  Once timesync converges, `OPTICAL_FLOW_RAD` samples are now stamped with `time_usec` converted using timesync instead of their arrival time.
-  For these senders, a [SENS_FLOW0_DELAY](../advanced_config/parameter_reference.md#SENS_FLOW0_DELAY) (migrated from `EKF2_OF_DELAY`) tuned against the arrival time also counts the transport latency, which is now compensated twice.
-  Set it to the delay between the end of the integration interval and `time_usec`, `0` if the sender stamps the end of the interval.
-  Senders that do not answer `TIMESYNC`, or on a port where PX4 does not send it (by default only `Onboard`, `External Vision`, `Config` and `Onboard Low Bandwidth` modes do), are unchanged: they keep arrival-time stamps and their delay must still include the transport latency.
+  `OPTICAL_FLOW_RAD` samples are now stamped with the sensor's `time_usec` instead of their arrival time if the sensor answers `TIMESYNC`.
+  If you tuned [SENS_FLOW0_DELAY](../advanced_config/parameter_reference.md#SENS_FLOW0_DELAY) (previously `EKF2_OF_DELAY`) for such a sensor, subtract the transport latency.
   See [Optical Flow > Measurement Delay](../sensor/optical_flow.md#measurement-delay). ([PX4-Autopilot#30060](https://github.com/PX4/PX4-Autopilot/pull/30060))
 
 ## Other changes
