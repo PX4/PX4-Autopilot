@@ -37311,7 +37311,7 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 
 ## Geometry
 
-<div class="param-group" style="--param-count: 261">
+<div class="param-group" style="--param-count: 262">
 
 <div class="param">
 
@@ -37344,6 +37344,7 @@ Some are generic, while others are specifically fit to a certain vehicle with a 
 - `13`: Rover (Mecanum)
 - `14`: Spacecraft 2D
 - `15`: Spacecraft 3D
+- `16`: Thrust Vectoring
 
 
 Reboot | minValue | maxValue | increment | default | unit | Read-Only
@@ -41503,6 +41504,21 @@ Total number of Tilt Servos.
 Reboot | minValue | maxValue | increment | default | unit | Read-Only
 --- | --- | --- | --- | --- | --- | ---
 &nbsp; |  |  |  | 0 |  | &nbsp;
+
+</div>
+
+<div class="param">
+
+### CA_TVC_RPM_TRIM (`FLOAT`) {#CA_TVC_RPM_TRIM}
+
+Thrust vectoring trim rotor speed.
+
+Rotor speed at which the vane torque coefficients are defined, typically the hover one. Used by the Thrust Vectoring airframe to scale the vane deflections with the airflow, which is proportional to the square of the rotor speed reported by the ESC of Motor 1. Set to 0, or without ESC telemetry, the airflow is taken proportional to the thrust setpoint divided by the hover thrust.
+
+
+Reboot | minValue | maxValue | increment | default | unit | Read-Only
+--- | --- | --- | --- | --- | --- | ---
+&nbsp; | 0 | 100000 | 100 | 0 | rpm | &nbsp;
 
 </div>
 
@@ -47320,7 +47336,7 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 
 ## Multicopter Rate Control
 
-<div class="param-group" style="--param-count: 22">
+<div class="param-group" style="--param-count: 23">
 
 <div class="param">
 
@@ -47465,6 +47481,21 @@ Pitch rate proportional gain, i.e. control output for angular speed error 1 rad/
 Reboot | minValue | maxValue | increment | default | unit | Read-Only
 --- | --- | --- | --- | --- | --- | ---
 &nbsp; | 0.01 | 0.6 | 0.01 | 0.15 |  | &nbsp;
+
+</div>
+
+<div class="param">
+
+### MC_PRECESS_GAIN (`FLOAT`) {#MC_PRECESS_GAIN}
+
+Gyroscopic torque compensation gain.
+
+Cancels the gyroscopic torque that the angular momentum of the rotors exerts on the body when it rotates, using the rotor speeds reported by the ESCs. Dominant on single-rotor vehicles; on multirotors it only matters when the CW and CCW rotors spin at different speeds. Set to 0 to disable.
+
+
+Reboot | minValue | maxValue | increment | default | unit | Read-Only
+--- | --- | --- | --- | --- | --- | ---
+&nbsp; | 0.0 | 1.0 |  | 0.0 |  | &nbsp;
 
 </div>
 
@@ -63887,6 +63918,9 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 
 Vehicle type.
 
+The ducted fan is only available in builds that include the thrust vectoring airframe (CONFIG_CONTROL_ALLOCATOR_THRUST_VECTORING).
+
+
 **Values:**
 
 - `0`: Quadcopter
@@ -63896,6 +63930,7 @@ Vehicle type.
 - `4`: Hexacopter
 - `5`: Rover Ackermann
 - `6`: Rover Differential
+- `7`: Ducted Fan
 
 
 Reboot | minValue | maxValue | increment | default | unit | Read-Only
