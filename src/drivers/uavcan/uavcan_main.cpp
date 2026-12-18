@@ -1585,7 +1585,7 @@ UavcanNode::cb_getset(const uavcan::ServiceCallResult<uavcan::protocol::param::G
 			} else {
 				_count_in_progress = false;
 				_count_index = 0;
-				PX4_DEBUG("completed param count for node %hhu: %hhu", node_id, _param_counts[node_id]);
+				PX4_DEBUG("completed param count for node %hhu: %hu", node_id, _param_counts[node_id]);
 			}
 
 		} else {
