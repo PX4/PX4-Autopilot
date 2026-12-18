@@ -418,6 +418,10 @@ UavcanNode::update_params()
 	_mixing_interface_esc.updateParams();
 	_mixing_interface_servo.updateParams();
 #endif
+
+	for (const auto &br : _sensor_bridges) {
+		br->update_params();
+	}
 }
 
 int
