@@ -295,6 +295,42 @@ TEST_F(EscChecksTest, EscsNotArmedFailAfterArmingTimeout)
 	EXPECT_TRUE(_health_error_escs);
 }
 
+// The entries in use can start above the ESC count, e.g. 4 ESCs on outputs 5-8: only an unarmed one triggers the ESC arming failure
+TEST_F(EscChecksTest, EscArmingFailureWithGapsInTheEntries)
+{
+	auto runArmed = [this](uint16_t armed_flags) {
+		EscChecks check;
+
+		for (hrt_abstime t = 0; t <= EscChecks::ESC_ARMING_TIMEOUT_US + 100_ms; t += 50_ms) {
+			esc_status_s esc_status{};
+			esc_status.timestamp = hrt_absolute_time();
+			esc_status.esc_count = 4;
+			esc_status.esc_online_flags = 0b11110000;
+			esc_status.esc_armed_flags = armed_flags;
+
+			for (int i = 0; i < 4; i++) {
+				esc_status.esc[4 + i].timestamp = esc_status.timestamp;
+				esc_status.esc[4 + i].actuator_function = kQuadFunctions[i];
+			}
+
+			_esc_status_pub.publish(esc_status);
+
+			vehicle_status_s status{};
+			status.arming_state = vehicle_status_s::ARMING_STATE_ARMED;
+			check.updateParams();
+			Context context{status};
+			Report reporter{_failsafe_flags, 0};
+			check.checkAndReport(context, reporter);
+			px4_usleep(50_ms);
+		}
+
+		return _failsafe_flags.fd_esc_arming_failure;
+	};
+
+	EXPECT_FALSE(runArmed(0b11110000));
+	EXPECT_TRUE(runArmed(0b01110000));
+}
+
 // A stale ESC is ignored when COM_ARM_CHK_ESCS is disabled
 TEST_F(EscChecksTest, EscOfflineIgnoredWithChecksDisabled)
 {

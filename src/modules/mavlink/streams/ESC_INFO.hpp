@@ -128,7 +128,16 @@ private:
 			return false;
 		}
 
-		const int num_msgs = math::min((_total_esc_count + ESCS_PER_MSG - 1) / ESCS_PER_MSG, (int)MAX_NUM_MSGS);
+		// The motor numbers in use can have gaps, so the highest one can be above the number of ESCs
+		int num_escs = _total_esc_count;
+
+		for (int i = num_escs; i < MAX_ESC_OUTPUTS; i++) {
+			if (_escs[i].timestamp != 0) {
+				num_escs = i + 1;
+			}
+		}
+
+		const int num_msgs = math::min((num_escs + ESCS_PER_MSG - 1) / ESCS_PER_MSG, (int)MAX_NUM_MSGS);
 		const hrt_abstime now = hrt_absolute_time();
 
 		for (int i = 0; i < num_msgs; i++) {
