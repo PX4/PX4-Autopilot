@@ -120,8 +120,7 @@ private:
 
 	// Signal capture statistics
 	uint32_t		_capture_seq{0};
-	uint32_t		_last_trigger_seq{0};  ///< of camera_trigger, to detect a reset of its sequence
-	bool			_trigger_seen{false};
+	uint8_t			_last_seq_reset_counter{0};  ///< of camera_trigger, to detect a reset of its sequence
 	hrt_abstime		_last_trig_begin_time{0};
 	hrt_abstime		_last_exposure_time{0};
 	hrt_abstime		_last_trig_time{0};

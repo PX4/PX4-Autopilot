@@ -219,9 +219,9 @@ uint32_t
 CameraCapture::next_capture_seq()
 {
 	// Frames are counted here, triggers in camera_trigger, each from 0. When the trigger sequence is reset
-	// (MAV_CMD_DO_TRIGGER_CONTROL param 2), it goes back instead of up, and the frame sequence
-	// restarts with it. A frame is not paired with the latest trigger: with a shutter lag longer than the
-	// trigger interval, a frame arrives after the next trigger already fired.
+	// (MAV_CMD_DO_TRIGGER_CONTROL param 2), the frame sequence restarts with the first trigger after it.
+	// A frame is not paired with the latest trigger: with a shutter lag longer than the trigger interval,
+	// a frame arrives after the next trigger already fired.
 	camera_trigger_s camera_trigger;
 
 	while (_camera_trigger_sub.update(&camera_trigger)) {
@@ -229,12 +229,10 @@ CameraCapture::next_capture_seq()
 			continue; // our own
 		}
 
-		if (_trigger_seen && camera_trigger.seq <= _last_trigger_seq) {
-			_capture_seq = camera_trigger.seq;
+		if (camera_trigger.seq_reset_counter != _last_seq_reset_counter) {
+			_last_seq_reset_counter = camera_trigger.seq_reset_counter;
+			_capture_seq = 0;
 		}
-
-		_last_trigger_seq = camera_trigger.seq;
-		_trigger_seen = true;
 	}
 
 	return _capture_seq++;

@@ -167,6 +167,7 @@ private:
 	float			_min_interval{1.f};
 	float 			_distance{25.f};
 	uint32_t 		_trigger_seq{0};
+	uint8_t			_seq_reset_counter{0};
 	hrt_abstime		_last_trigger_timestamp{0};
 	bool			_trigger_enabled{false};
 	bool			_trigger_paused{false};
@@ -563,6 +564,7 @@ CameraTrigger::Run()
 			if (commandParamToInt(cmd.param2) == 1) {
 				// reset trigger sequence
 				_trigger_seq = 0;
+				_seq_reset_counter++;
 			}
 
 			if (commandParamToInt(cmd.param1) == 1) {
@@ -852,6 +854,7 @@ CameraTrigger::engage(void *arg)
 
 	trigger.seq = trig->_trigger_seq;
 	trigger.feedback = false;
+	trigger.seq_reset_counter = trig->_seq_reset_counter;
 	trigger.timestamp = hrt_absolute_time();
 
 	orb_publish(ORB_ID(camera_trigger), trig->_trigger_pub, &trigger);

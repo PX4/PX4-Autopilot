@@ -154,8 +154,11 @@ This allows more precise mapping of images to GPS position for geotagging, or th
 Camera capture/feedback is enabled in PX4 by setting [CAM_CAP_FBACK = 1](../advanced_config/parameter_reference.md#CAM_CAP_FBACK).
 The pin used for camera capture is then set in the _QGroundControl_ [Actuators](../config/actuators.md) configuration screen by assigning the `Camera_Capture` function on any FMU output.
 
-Capture runs from boot, independent of [MAV_CMD_DO_TRIGGER_CONTROL](#mav-cmd-do-trigger-control), so frames are recorded also when the camera triggers itself.
-When PX4 triggers the camera, the capture sequence is reset together with the trigger sequence.
+When the camera signals that it has taken a photo, PX4 logs the time, vehicle position, and attitude, along with a sequence number.
+This happens for every photo, whether the camera was triggered by PX4 or by something else (such as its own timer).
+
+To restart both the trigger and capture sequence numbers from 0, send [MAV_CMD_DO_TRIGGER_CONTROL](#mav-cmd-do-trigger-control) with `param2=1`.
+The capture sequence restarts with the first photo after PX4 next triggers the camera, so it is not reset if the camera only takes photos on its own.
 
 Note that if a _PWM output_ is used as a camera capture input, the whole PWM group cannot be used for anything else (you can't use another output in the group for an actuator, motor, or camera trigger, because the timer has already been used).
 
