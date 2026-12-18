@@ -771,8 +771,10 @@ if "__main__" == __name__:
         except ImportError as e:
             print("Failed to import graphviz: " + str(e))
             print("")
-            print("You may need to install it with:")
-            print("    pip3 install --user graphviz")
+            print("Activate the PX4 Python venv and install it:")
+            print("    source .venv/bin/activate  # in the PX4-Autopilot directory")
+            print("    pip install graphviz")
+            print("See https://docs.px4.io/main/en/dev_setup/building_px4.html#failed-to-import-python-packages")
             print("")
             sys.exit(1)
         output_graphviz = OutputGraphviz(graph)

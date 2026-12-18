@@ -164,7 +164,7 @@ def main():
             from pyulog import ULog
         except ImportError:
             report.info('pyulog not installed; skipping full parse '
-                        '(pip3 install --user pyulog for message counts)')
+                        '(pip install pyulog in the PX4 Python venv for message counts)')
         else:
             try:
                 ulog = ULog(local)

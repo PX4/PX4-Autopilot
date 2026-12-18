@@ -46,6 +46,13 @@ To install the toolchain:
 
    - Acknowledge any prompts as the script progress.
    - You can use the `--no-nuttx` and `--no-sim-tools` options to omit the NuttX and/or simulation tools.
+   - The PX4 Python dependencies are installed into a Python virtual environment (venv) in `PX4-Autopilot/.venv`.
+     `make` builds use it automatically.
+     To run PX4 Python scripts directly, activate it first (in each new terminal):
+
+     ```sh
+     source PX4-Autopilot/.venv/bin/activate
+     ```
 
 3. Restart the computer on completion.
 
@@ -64,15 +71,6 @@ These notes are provided "for information only":
   Copyright (C) 2023 Free Software Foundation, Inc.
   This is free software; see the source for copying conditions.  There is NO
   warranty; not even for MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
-  ```
-
-- You're going to need the PX4 source code anyway.
-  But if you just wanted to set up the development environment without getting all the source code you could instead just download [ubuntu.sh](https://github.com/PX4/PX4-Autopilot/blob/main/Tools/setup/ubuntu.sh) and [requirements.txt](https://github.com/PX4/PX4-Autopilot/blob/main/Tools/setup/requirements.txt) and then run **ubuntu.sh**:
-
-  ```sh
-  wget https://raw.githubusercontent.com/PX4/PX4-Autopilot/main/Tools/setup/ubuntu.sh
-  wget https://raw.githubusercontent.com/PX4/PX4-Autopilot/main/Tools/setup/requirements.txt
-  bash ubuntu.sh
   ```
 
   :::

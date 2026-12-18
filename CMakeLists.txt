@@ -183,13 +183,43 @@ include(px4_add_mavlink_extension)
 set(config_module_list)
 set(config_kernel_list)
 
-# find_package(Python3) on macOS defaults to picking the highest-versioned
-# framework Python over PATH and hints, missing the venv where pip
-# installed our requirements. Pin to the project-local .venv when
-# present; otherwise stop at the first location hint and keep macOS
-# frameworks last. PYTHON_EXECUTABLE is bridged below for legacy callers.
-if(NOT DEFINED Python3_EXECUTABLE AND EXISTS "${CMAKE_CURRENT_LIST_DIR}/.venv/bin/python")
-	set(Python3_EXECUTABLE "${CMAKE_CURRENT_LIST_DIR}/.venv/bin/python")
+# The setup scripts install the Python requirements into a venv, so the
+# build has to find it without the venv being activated. Pick, in order:
+#  - an active venv: find_package(Python3) prefers $VIRTUAL_ENV itself
+#  - the .venv of this source tree (Tools/setup/ubuntu.sh, arch.sh, macos.sh)
+#  - the .venv of the main clone, for a git worktree without its own
+#  - /opt/px4-venv, the venv ubuntu.sh creates in a container
+# A .venv in the source tree is skipped in a container: it belongs to the
+# host the tree is mounted from, and the container brings its own.
+# find_package(Python3) on macOS also defaults to picking the highest-versioned
+# framework Python over PATH and hints, so the venv has to be pinned;
+# otherwise stop at the first location hint and keep macOS frameworks last.
+# PYTHON_EXECUTABLE is bridged below for legacy callers.
+if(NOT DEFINED Python3_EXECUTABLE AND "$ENV{VIRTUAL_ENV}" STREQUAL "")
+	set(px4_venv_candidates)
+	if(NOT "$ENV{RUNS_IN_DOCKER}" STREQUAL "true")
+		list(APPEND px4_venv_candidates "${CMAKE_CURRENT_LIST_DIR}/.venv")
+		execute_process(
+			COMMAND git rev-parse --git-common-dir
+			WORKING_DIRECTORY ${CMAKE_CURRENT_LIST_DIR}
+			OUTPUT_VARIABLE px4_git_common_dir
+			OUTPUT_STRIP_TRAILING_WHITESPACE
+			RESULT_VARIABLE px4_git_result
+			ERROR_QUIET
+		)
+		if(px4_git_result EQUAL 0 AND px4_git_common_dir)
+			get_filename_component(px4_git_common_dir "${px4_git_common_dir}" ABSOLUTE BASE_DIR "${CMAKE_CURRENT_LIST_DIR}")
+			get_filename_component(px4_main_clone_dir "${px4_git_common_dir}" DIRECTORY)
+			list(APPEND px4_venv_candidates "${px4_main_clone_dir}/.venv")
+		endif()
+	endif()
+	list(APPEND px4_venv_candidates "/opt/px4-venv")
+	foreach(px4_venv IN LISTS px4_venv_candidates)
+		if(EXISTS "${px4_venv}/bin/python")
+			set(Python3_EXECUTABLE "${px4_venv}/bin/python")
+			break()
+		endif()
+	endforeach()
 endif()
 set(Python3_FIND_STRATEGY LOCATION)
 set(Python3_FIND_FRAMEWORK LAST)
@@ -566,7 +596,7 @@ if(NOT PX4_SUBPROJECT)
 
 	# install python requirements using configured python
 	add_custom_target(install_python_requirements
-		COMMAND ${PYTHON_EXECUTABLE} -m pip install --break-system-packages --requirement ${PX4_SOURCE_DIR}/Tools/setup/requirements.txt
+		COMMAND ${PYTHON_EXECUTABLE} -m pip install --requirement ${PX4_SOURCE_DIR}/Tools/setup/requirements.txt
 		DEPENDS ${PX4_SOURCE_DIR}/Tools/setup/requirements.txt
 		USES_TERMINAL
 	)

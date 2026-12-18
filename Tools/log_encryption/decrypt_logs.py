@@ -12,8 +12,10 @@ try:
     from Crypto.Hash import SHA256
 except ImportError as e:
     print("Failed to import crypto: " + str(e))
-    print("You may need to install it using:")
-    print("    pip3 install --user pycryptodome")
+    print("Activate the PX4 Python venv and install it:")
+    print("    source .venv/bin/activate  # in the PX4-Autopilot directory")
+    print("    pip install pycryptodome")
+    print("See https://docs.px4.io/main/en/dev_setup/building_px4.html#failed-to-import-python-packages")
     sys.exit(1)
 
 PX4_MAIN_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), "../.."))

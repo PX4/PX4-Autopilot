@@ -24,8 +24,10 @@ from datetime import datetime, timezone
 PYMAVLINK_INSTALL_HINT = """\
 Failed to import pymavlink: {err}
 
-Install it with:
-    pip3 install --user pymavlink
+Activate the PX4 Python venv and install it:
+    source .venv/bin/activate  # in the PX4-Autopilot directory
+    pip install pymavlink
+See https://docs.px4.io/main/en/dev_setup/building_px4.html#failed-to-import-python-packages
 """
 
 try:
