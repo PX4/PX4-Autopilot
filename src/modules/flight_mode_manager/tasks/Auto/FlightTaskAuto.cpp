@@ -91,8 +91,10 @@ void FlightTaskAuto::reActivate()
 {
 	FlightTask::reActivate();
 
-	// On ground, reset acceleration and velocity to zero
-	_position_smoothing.reset({0.f, 0.f, 0.f}, {0.f, 0.f, 0.7f}, _position);
+	// On ground, start from zero acceleration and a small downward velocity for a smooth takeoff.
+	// Keep the velocity within the descent limit or it triggers emergency braking, which blocks the takeoff.
+	const float initial_velocity_down = math::min(0.7f, _param_mpc_z_vel_max_dn.get());
+	_position_smoothing.reset({0.f, 0.f, 0.f}, {0.f, 0.f, initial_velocity_down}, _position);
 	_takeoff_locked_xy.setNaN();
 	_takeoff_liftoff_z = NAN;
 }
