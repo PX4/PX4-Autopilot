@@ -97,8 +97,8 @@ private:
 				}
 
 				msg.id = battery_status.id - 1;
-				msg.design_capacity = (float)(battery_status.capacity * 1000);
-				msg.full_charge_capacity = (float)(battery_status.state_of_health * battery_status.capacity * 1000.f) / 100.f;
+				msg.design_capacity = battery_status.capacity / 1000.f; // mAh -> Ah
+				msg.full_charge_capacity = battery_status.state_of_health * battery_status.capacity / 1000.f / 100.f; // mAh -> Ah, scaled by SOH [%]
 				msg.cycle_count = battery_status.cycle_count;
 
 				if (battery_status.manufacture_date) {
