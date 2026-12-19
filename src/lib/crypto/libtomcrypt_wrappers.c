@@ -1,7 +1,9 @@
 #include <px4_random.h>
 #include <tomcrypt.h>
 
-struct ltc_hash_descriptor hash_descriptor[] = {
+/* libtomcrypt reads TAB_SIZE entries of the two tables. An entry with no name is empty. */
+
+struct ltc_hash_descriptor hash_descriptor[TAB_SIZE] = {
 	{
 		"sha256",
 		0,
@@ -36,7 +38,7 @@ struct ltc_hash_descriptor hash_descriptor[] = {
 	}
 };
 
-struct ltc_prng_descriptor prng_descriptor[] = {
+struct ltc_prng_descriptor prng_descriptor[TAB_SIZE] = {
 	{
 		"sprng", 0,
 		&sprng_start,
