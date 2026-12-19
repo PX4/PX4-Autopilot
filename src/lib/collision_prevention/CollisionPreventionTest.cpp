@@ -72,10 +72,6 @@ public:
 	{
 		_adaptSetpointDirection(setpoint_dir, setpoint_index, vehicle_yaw_angle_rad);
 	}
-	int test_guidanceBins(float guidance_angle_deg)
-	{
-		return guidanceBins(guidance_angle_deg);
-	}
 	bool test_enterData(int map_index, float sensor_range, float sensor_reading)
 	{
 		return _enterData(map_index, sensor_range, sensor_reading);
@@ -1228,24 +1224,85 @@ TEST_F(CollisionPreventionTest, adaptSetpointDirection_flat_minimum)
 	EXPECT_FLOAT_EQ(setpoint_dir(1), 0.17364818f);
 }
 
-TEST_F(CollisionPreventionTest, guidanceBinsWithinParameterRange)
+TEST_F(CollisionPreventionTest, adaptSetpointDirectionClampsGuideAngle)
 {
-	// GIVEN: the CP_GUIDE_ANG parameter, declared with min 0 and max 90 in
-	// collisionprevention_params.yaml, but not range-checked when it is set
+	// GIVEN: a collision prevention object with an obstacle map
 	TestCollisionPrevention cp;
+	obstacle_distance_s &map = cp.getObstacleMap();
+	map.angle_offset = 0.f;
+	map.increment = bin_size;
 
-	// WHEN/THEN: values inside the declared range are converted to bins as before
-	EXPECT_EQ(cp.test_guidanceBins(30.f), 6);
-	EXPECT_EQ(cp.test_guidanceBins(90.f), 18);
-	EXPECT_EQ(cp.test_guidanceBins(0.f), 0);
+	for (uint i = 0; i < bin_count; i++) {
+		map.distances[i] = 500;
+	}
 
-	// WHEN/THEN: out-of-range values are clamped instead of unbounded the guidance loop
-	EXPECT_EQ(cp.test_guidanceBins(1e9f), 18);
-	EXPECT_EQ(cp.test_guidanceBins(-10.f), 0);
+	param_t dist_param = param_handle(px4::params::CP_DIST);
+	float cp_dist = 1.f;
+	param_set(dist_param, &cp_dist);
 
-	// WHEN/THEN: a non-finite value falls back to no guidance
-	EXPECT_EQ(cp.test_guidanceBins(NAN), 0);
-	EXPECT_EQ(cp.test_guidanceBins(INFINITY), 0);
+	param_t guide_param = param_handle(px4::params::CP_GUIDE_ANG);
+	float guide_angle = 90.f;
+	param_set(guide_param, &guide_angle);
+	cp.paramsChanged();
+
+	Vector2f setpoint_dir(1.f, 0.f);
+	int setpoint_index = 0;
+
+	// WHEN/THEN: in-range values search up to their half-width (30 deg -> 6 bins)
+	map.distances[6] = 2000;
+	guide_angle = 30.f;
+	param_set(guide_param, &guide_angle);
+	cp.paramsChanged();
+	setpoint_dir = Vector2f(1.f, 0.f);
+	setpoint_index = 0;
+	cp.test_adaptSetpointDirection(setpoint_dir, setpoint_index, 0.f);
+	EXPECT_EQ(setpoint_index, 6);
+	map.distances[6] = 500;
+
+	// WHEN/THEN: zero guidance keeps the original setpoint even if a nearby bin is clear
+	map.distances[1] = 2000;
+	guide_angle = 0.f;
+	param_set(guide_param, &guide_angle);
+	cp.paramsChanged();
+	setpoint_dir = Vector2f(1.f, 0.f);
+	setpoint_index = 0;
+	cp.test_adaptSetpointDirection(setpoint_dir, setpoint_index, 0.f);
+	EXPECT_EQ(setpoint_index, 0);
+	map.distances[1] = 500;
+
+	// WHEN/THEN: 90 deg searches up to 18 bins and finds a far bin at the boundary
+	map.distances[18] = 2000;
+	guide_angle = 90.f;
+	param_set(guide_param, &guide_angle);
+	cp.paramsChanged();
+	cp.test_adaptSetpointDirection(setpoint_dir, setpoint_index, 0.f);
+	EXPECT_EQ(setpoint_index, 18);
+
+	// WHEN/THEN: an out-of-range angle is clamped to the documented 90 deg max,
+	// so a bin beyond 18 cannot be selected
+	map.distances[18] = 500;
+	map.distances[19] = 2000;
+	guide_angle = 1e9f;
+	param_set(guide_param, &guide_angle);
+	cp.paramsChanged();
+	setpoint_dir = Vector2f(1.f, 0.f);
+	setpoint_index = 0;
+	cp.test_adaptSetpointDirection(setpoint_dir, setpoint_index, 0.f);
+	EXPECT_EQ(setpoint_index, 0);
+
+	// WHEN/THEN: non-finite and negative values fall back to no guidance
+	map.distances[1] = 2000;
+	const float no_guidance_values[] = {NAN, INFINITY, -10.f};
+
+	for (float value : no_guidance_values) {
+		guide_angle = value;
+		param_set(guide_param, &guide_angle);
+		cp.paramsChanged();
+		setpoint_dir = Vector2f(1.f, 0.f);
+		setpoint_index = 0;
+		cp.test_adaptSetpointDirection(setpoint_dir, setpoint_index, 0.f);
+		EXPECT_EQ(setpoint_index, 0);
+	}
 }
 
 TEST_F(CollisionPreventionTest, overlappingSensors)
