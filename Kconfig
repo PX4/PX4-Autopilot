@@ -155,15 +155,6 @@ config BOARD_CRYPTO
     help
         Enable PX4 Crypto Support. Select the implementation under drivers
 
-config BOARD_CRYPTO_SECMEM_SECTION
-    bool "Place the crypto key heap in the .secmem linker section"
-    depends on BOARD_CRYPTO
-    default n
-    help
-        The crypto key heap is in .bss by default: ordinary RAM with no
-        hardware protection. Select this option only when the linker script
-        of the board defines a .secmem section in a protected RAM region.
-
 config BOARD_SECUREBOOT
     bool "Sign firmware image for secure boot"
     default n
