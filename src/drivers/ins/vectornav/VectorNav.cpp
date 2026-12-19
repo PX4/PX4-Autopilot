@@ -445,7 +445,7 @@ void VectorNav::sensorCallback(VnUartPacket *packet)
 			sensor_gnss.latitude = positionGpsLla.c[0];
 			sensor_gnss.longitude = positionGpsLla.c[1];
 			sensor_gnss.altitude_msl = positionGpsLla.c[2];
-			sensor_gnss.altitude_ellipsoid = static_cast<double>(NAN);
+			sensor_gnss.altitude_ellipsoid = sensor_gnss.altitude_msl;
 
 			sensor_gnss.ground_speed = matrix::Vector3f(velocityGpsNed.c).length();
 			sensor_gnss.vel_north = velocityGpsNed.c[0];

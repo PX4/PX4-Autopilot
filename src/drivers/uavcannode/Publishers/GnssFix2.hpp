@@ -106,7 +106,7 @@ public:
 			fix2.latitude_deg_1e8 = (int64_t)(sensor_gnss.latitude * 1e8);
 			fix2.longitude_deg_1e8 = (int64_t)(sensor_gnss.longitude * 1e8);
 			fix2.height_msl_mm = (int32_t)(sensor_gnss.altitude_msl * 1e3);
-			fix2.height_ellipsoid_mm = std::isfinite(sensor_gnss.altitude_ellipsoid) ? (int32_t)(sensor_gnss.altitude_ellipsoid * 1e3) : 0;
+			fix2.height_ellipsoid_mm = std::isfinite(sensor_gnss.altitude_ellipsoid) ? (int32_t)(sensor_gnss.altitude_ellipsoid * 1e3) : fix2.height_msl_mm;
 			fix2.status = sensor_gnss.fix_type;
 			fix2.ned_velocity[0] = sensor_gnss.vel_north;
 			fix2.ned_velocity[1] = sensor_gnss.vel_east;
