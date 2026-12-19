@@ -36,6 +36,7 @@
 #include <px4_platform_common/log.h>
 #include <px4_platform_common/px4_config.h>
 #include <drivers/drv_hrt.h>
+#include <lib/drivers/device/Device.hpp>
 #include <cstring>
 
 using namespace time_literals;
@@ -102,8 +103,7 @@ void NodeInfoPublisher::registerNodeInfo(uint8_t node_id, const uavcan::protocol
 	}
 
 	if (!found && extendDeviceInformationsArray()) {
-		// Node info arrived before any capability was registered for this node:
-		// keep it so registerCapability() can complete and publish the entry later.
+		// No capability yet: registerCapability() types it, otherwise published as generic after the grace period
 		DeviceInformation &entry = _device_informations[_device_informations_size - 1];
 		entry = DeviceInformation();
 		entry.node_id = node_id;
@@ -115,6 +115,7 @@ void NodeInfoPublisher::populateDeviceInfoFields(DeviceInformation &device_info,
 		const uavcan::protocol::GetNodeInfo_::Response &node_info)
 {
 	device_info.has_node_info = true;
+	device_info.node_info_timestamp = hrt_absolute_time();
 	snprintf(device_info.name, sizeof(device_info.name), "%s", node_info.name.c_str());
 	device_info.sw_major = node_info.software_version.major;
 	device_info.sw_minor = node_info.software_version.minor;
@@ -194,7 +195,10 @@ void NodeInfoPublisher::publishDeviceInformationPeriodic()
 
 		const auto &device_info = _device_informations[_next_device_to_publish];
 
-		if (device_info.has_node_info && device_info.device_type != DEVICE_TYPE_NONE) {
+		const bool typed = device_info.device_type != DEVICE_TYPE_NONE;
+		const bool generic_settled = hrt_elapsed_time(&device_info.node_info_timestamp) > GENERIC_GRACE_PERIOD;
+
+		if (device_info.has_node_info && (typed || generic_settled)) {
 			publishSingleDeviceInformation(device_info);
 			_next_device_to_publish++;
 			return;
@@ -213,8 +217,19 @@ void NodeInfoPublisher::publishSingleDeviceInformation(const DeviceInformation &
 
 	device_information_s msg{};
 	msg.timestamp = now;
-	msg.device_type = device_info.device_type;
-	msg.device_id = device_info.device_id;
+
+	if (device_info.device_type == DEVICE_TYPE_NONE) {
+		// No bridge claimed this node, encode the node ID so the entry stays identifiable
+		device::Device::DeviceId device_id{};
+		device_id.devid_s.bus_type = device::Device::DeviceBusType_UAVCAN;
+		device_id.devid_s.address = device_info.node_id;
+		msg.device_type = device_information_s::DEVICE_TYPE_GENERIC;
+		msg.device_id = device_id.devid;
+
+	} else {
+		msg.device_type = device_info.device_type;
+		msg.device_id = device_info.device_id;
+	}
 
 	static_assert(sizeof(msg.name) == sizeof(device_info.name), "Array size mismatch");
 	memcpy(msg.name, device_info.name, sizeof(msg.name));
