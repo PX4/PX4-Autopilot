@@ -493,7 +493,7 @@ int UUVAttitudeControl::print_usage(const char *reason)
 ### Description
 Controls the attitude of an unmanned underwater vehicle (UUV).
 
-Publishes `vehicle_thrust_setpoint` and `vehicle_torque_setpoint` messages at a constant 250Hz.
+Publishes `vehicle_thrust_setpoint` and `vehicle_torque_setpoint` messages on every `vehicle_attitude` update.
 
 ### Implementation
 Currently, this implementation supports only a few modes:
