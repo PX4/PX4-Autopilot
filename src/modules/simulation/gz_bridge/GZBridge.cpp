@@ -693,11 +693,22 @@ void GZBridge::poseInfoCallback(const gz::msgs::Pose_V &msg)
 			local_position_groundtruth.timestamp_sample = timestamp_sample;
 			// position ENU -> NED
 			const matrix::Vector3d position{pose_position.y(), pose_position.x(), -pose_position.z()};
-			const matrix::Vector3d velocity{(position - _position_prev) / dt};
-			const matrix::Vector3d acceleration{(velocity - _velocity_prev) / dt};
+			matrix::Vector3d velocity{};
+			matrix::Vector3d acceleration{};
+
+			// Velocity needs two poses, acceleration needs two measured velocities.
+			if (have_previous_pose) {
+				velocity = (position - _position_prev) / dt;
+
+				if (_have_previous_velocity) {
+					acceleration = (velocity - _velocity_prev) / dt;
+				}
+
+				_velocity_prev = velocity;
+				_have_previous_velocity = true;
+			}
 
 			_position_prev = position;
-			_velocity_prev = velocity;
 
 			local_position_groundtruth.ax = acceleration(0);
 			local_position_groundtruth.ay = acceleration(1);
