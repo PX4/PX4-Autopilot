@@ -46,7 +46,7 @@
 class LockstepComponents
 {
 public:
-	LockstepComponents(bool no_cleanup_on_destroy = false);
+	LockstepComponents();
 	~LockstepComponents();
 
 	/**
@@ -70,8 +70,6 @@ public:
 
 private:
 	void release_waiter();
-
-	const bool _no_cleanup_on_destroy;
 
 	px4_sem_t _components_sem;
 
