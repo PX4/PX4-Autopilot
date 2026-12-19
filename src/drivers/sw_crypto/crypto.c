@@ -65,6 +65,9 @@ extern void libtomcrypt_init(void);
 #define OAEP_MAX_RSA_MODLEN 256 /* RSA2048 */
 #define OAEP_MAX_MSGLEN (OAEP_MAX_RSA_MODLEN - 2 * SHA256_HASHLEN - 2)
 
+#define RSA_SIG_MIN_MODLEN 256 /* RSA2048 */
+#define RSA_SIG_MIN_EXPONENT 65537
+
 /*
  * For now, this is just a dummy up/down counter for tracking open/close calls
  */
@@ -299,7 +302,11 @@ bool crypto_signature_check(crypto_session_handle_t handle,
 			if (rsa_import(public_key, keylen, &key) == CRYPT_OK) {
 				const int hash_idx = find_hash("sha256");
 
-				if (hash_idx >= 0) {
+				/* The minimum is a 2048-bit modulus and the public exponent 65537 */
+				const bool key_strength_ok = rsa_get_size(&key) >= RSA_SIG_MIN_MODLEN
+							     && ltc_mp.compare_d(key.e, RSA_SIG_MIN_EXPONENT) != LTC_MP_LT;
+
+				if (hash_idx >= 0 && key_strength_ok) {
 					const unsigned long hash_len = 32;
 					unsigned char hash[32];
 					hash_state md;
