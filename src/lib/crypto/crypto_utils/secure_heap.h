@@ -33,6 +33,8 @@
 
 #pragma once
 
+/* Heap for key material. See secure_heap.c for the placement of the pool. */
+
 /* Initialize secure_heap */
 
 #if defined(__PX4_NUTTX)

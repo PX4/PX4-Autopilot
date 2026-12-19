@@ -34,17 +34,27 @@
 /**
  * @file secure_heap.c
  *
- * Implementation for heap placed in secure ram area defined by linker
- * script
+ * Heap for key material and for the work memory of the crypto libraries.
+ *
+ * The pool is in .bss: ordinary RAM with no hardware protection. With
+ * CONFIG_BOARD_CRYPTO_SECMEM_SECTION the pool is in the .secmem section,
+ * which the linker script of the board must place in a protected RAM region.
  */
 
 #if defined(__PX4_NUTTX)
 
 #include <nuttx/config.h>
 #include <nuttx/kmalloc.h>
+#include <px4_boardconfig.h>
 
-static struct mm_heap_s *sec_heap __attribute__((section(".secmem")));
-static uint32_t memory_pool[6 * 1024 - sizeof(sec_heap) / 4] __attribute__((section(".secmem"))); /* 24 KB */
+#if defined(CONFIG_BOARD_CRYPTO_SECMEM_SECTION)
+#  define SECMEM_SECTION __attribute__((section(".secmem")))
+#else
+#  define SECMEM_SECTION
+#endif
+
+static struct mm_heap_s *sec_heap SECMEM_SECTION;
+static uint32_t memory_pool[6 * 1024 - sizeof(sec_heap) / 4] SECMEM_SECTION; /* 24 KB */
 
 void secure_heap_init(void)
 {
