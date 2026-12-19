@@ -622,14 +622,14 @@ __BEGIN_DECLS
  ****************************************************************************************************/
 
 /****************************************************************************
- * Name: fmuv6xrt_usdhc_initialize
+ * Name: karu_usdhc_initialize
  *
  * Description:
  *   Initialize SDIO-based MMC/SD card support
  *
  ****************************************************************************/
 
-int fmuv6xrt_usdhc_initialize(void);
+int karu_usdhc_initialize(void);
 
 /************************************************************************************
  * Name: imxrt_usb_initialize
@@ -656,7 +656,7 @@ extern void imxrt_usbinitialize(void);
 
 extern void board_peripheral_reset(int ms);
 
-extern void fmuv6xrt_timer_initialize(void);
+extern void karu_timer_initialize(void);
 
 #include <px4_platform_common/board_common.h>
 

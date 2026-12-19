@@ -561,7 +561,7 @@ __EXPORT void imxrt_boardinitialize(void)
 
 	imxrt_usb_initialize();
 
-	fmuv6xrt_timer_initialize();
+	karu_timer_initialize();
 	VDD_3V3_ETH_POWER_EN(true);
 }
 
@@ -737,7 +737,7 @@ __EXPORT int board_app_initialize(uintptr_t arg)
 #endif
 
 #if defined(CONFIG_IMXRT_USDHC)
-	ret = fmuv6xrt_usdhc_initialize();
+	ret = karu_usdhc_initialize();
 
 	if (ret != OK) {
 		led_on(LED_RED);

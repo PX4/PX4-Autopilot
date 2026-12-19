@@ -91,14 +91,14 @@
  ****************************************************************************/
 
 /****************************************************************************
- * Name: fmuv6xrt_usdhc_initialize
+ * Name: karu_usdhc_initialize
  *
  * Description:
  *   Inititialize the SDHC SD card slot
  *
  ****************************************************************************/
 
-int fmuv6xrt_usdhc_initialize(void)
+int karu_usdhc_initialize(void)
 {
 	int ret;
 
