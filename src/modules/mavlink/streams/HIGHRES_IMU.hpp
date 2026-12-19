@@ -78,11 +78,11 @@ private:
 		sensor_selection_s sensor_selection{};
 		_sensor_selection_sub.copy(&sensor_selection);
 
-		vehicle_imu_s imu;
+		vehicle_imu_s imu_gyro;
 
 		for (auto &imu_sub : _vehicle_imu_subs) {
-			if (imu_sub.update(&imu)) {
-				if (imu.accel_device_id == sensor_selection.accel_device_id) {
+			if (imu_sub.update(&imu_gyro)) {
+				if (imu_gyro.gyro_device_id == sensor_selection.gyro_device_id) {
 					updated = true;
 					break;
 				}
@@ -90,16 +90,16 @@ private:
 		}
 
 		if (updated) {
-			vehicle_imu_s imu_gyro = imu;
+			vehicle_imu_s imu_accel = imu_gyro;
 
-			if ((sensor_selection.gyro_device_id != 0) && (imu_gyro.gyro_device_id != sensor_selection.gyro_device_id)) {
+			if ((sensor_selection.accel_device_id != 0) && (imu_accel.accel_device_id != sensor_selection.accel_device_id)) {
 				for (auto &imu_sub : _vehicle_imu_subs) {
 					vehicle_imu_s imu_candidate;
 
 					if (imu_sub.copy(&imu_candidate)
-					    && (imu_candidate.gyro_device_id == sensor_selection.gyro_device_id)
-					    && (imu_candidate.delta_angle_dt > 0)) {
-						imu_gyro = imu_candidate;
+					    && (imu_candidate.accel_device_id == sensor_selection.accel_device_id)
+					    && (imu_candidate.delta_velocity_dt > 0)) {
+						imu_accel = imu_candidate;
 						break;
 					}
 				}
@@ -137,7 +137,7 @@ private:
 				estimator_sensor_bias_s bias;
 
 				if (_estimator_sensor_bias_sub.copy(&bias)) {
-					if ((bias.accel_device_id != 0) && (bias.accel_device_id == imu.accel_device_id)) {
+					if ((bias.accel_device_id != 0) && (bias.accel_device_id == imu_accel.accel_device_id)) {
 						accel_bias = Vector3f{bias.accel_bias};
 					}
 
@@ -187,15 +187,15 @@ private:
 				_differential_pressure_sub.copy(&differential_pressure);
 			}
 
-			const float accel_dt_inv = 1.e6f / (float)imu.delta_velocity_dt;
-			const Vector3f accel = (Vector3f{imu.delta_velocity} * accel_dt_inv) - accel_bias;
+			const float accel_dt_inv = 1.e6f / (float)imu_accel.delta_velocity_dt;
+			const Vector3f accel = (Vector3f{imu_accel.delta_velocity} * accel_dt_inv) - accel_bias;
 
 			const float gyro_dt_inv = 1.e6f / (float)imu_gyro.delta_angle_dt;
 			const Vector3f gyro = (Vector3f{imu_gyro.delta_angle} * gyro_dt_inv) - gyro_bias;
 
 			mavlink_highres_imu_t msg{};
 
-			msg.time_usec = imu.timestamp_sample;
+			msg.time_usec = imu_gyro.timestamp_sample;
 			msg.xacc = accel(0);
 			msg.yacc = accel(1);
 			msg.zacc = accel(2);

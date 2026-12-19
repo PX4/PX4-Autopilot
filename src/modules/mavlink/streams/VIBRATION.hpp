@@ -61,7 +61,7 @@ private:
 	explicit MavlinkStreamVibration(Mavlink *mavlink) : MavlinkStream(mavlink) {}
 
 	uORB::Subscription _sensor_selection_sub{ORB_ID(sensor_selection)};
-	uORB::SubscriptionMultiArray<vehicle_imu_status_s, 3> _vehicle_imu_status_subs{ORB_ID::vehicle_imu_status};
+	uORB::SubscriptionMultiArray<vehicle_imu_status_s, 4> _vehicle_imu_status_subs{ORB_ID::vehicle_imu_status};
 
 	bool send() override
 	{
