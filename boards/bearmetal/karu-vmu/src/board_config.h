@@ -83,7 +83,7 @@
 #define BOARD_HAS_NBAT_I              2d // 2 Digital Current
 
 
-/* FMU-V6XRT GPIOs ***********************************************************************************/
+/* Karu VMU GPIOs ************************************************************************************/
 /* LEDs */
 /* An RGB LED is connected through GPIO as shown below:
  */
