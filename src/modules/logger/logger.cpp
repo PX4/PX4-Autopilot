@@ -771,7 +771,11 @@ void Logger::run()
 					parameter_update_s pupdate;
 					parameter_update_sub.copy(&pupdate);
 
-					write_changed_parameters(LogType::Full);
+					write_parameters(LogType::Full, true);
+				}
+
+				if (external_params::log_pending.load()) {
+					write_changed_external_parameters(LogType::Full);
 				}
 			}
 
@@ -1632,6 +1636,7 @@ void Logger::start_log_file(LogType type)
 
 		if (type == LogType::Full) {
 			write_parameters(type);
+			write_external_parameters(type);
 			write_parameter_defaults(type);
 			write_perf_data(PrintLoadReason::Preflight);
 			write_console_output();
@@ -1693,6 +1698,7 @@ void Logger::start_log_mavlink()
 	write_version(LogType::Full);
 	write_formats(LogType::Full);
 	write_parameters(LogType::Full);
+	write_external_parameters(LogType::Full);
 	write_parameter_defaults(LogType::Full);
 	write_perf_data(PrintLoadReason::Preflight);
 	write_console_output();
@@ -2435,144 +2441,129 @@ void Logger::write_parameter_defaults(LogType type)
 	_writer.notify();
 }
 
-void Logger::write_parameters(LogType type)
+bool Logger::write_parameter(LogType type, const char *prefix, const char *name, param_type_t ptype, const void *value)
 {
-	_writer.lock();
 	ulog_message_parameter_s msg = {};
 	uint8_t *buffer = reinterpret_cast<uint8_t *>(&msg);
+	const char *type_str;
+	size_t value_size = 0;
+
+	switch (ptype) {
+	case PARAM_TYPE_INT32:
+		type_str = "int32_t";
+		value_size = sizeof(int32_t);
+		break;
+
+	case PARAM_TYPE_FLOAT:
+		type_str = "float";
+		value_size = sizeof(float);
+		break;
+
+	default:
+		return true;
+	}
+
+	// key (type and name), then the value
+	const int key_len = snprintf(msg.key_value_str, sizeof(msg.key_value_str), "%s %s%s", type_str, prefix, name);
+
+	if (key_len < 0 || key_len + value_size > sizeof(msg.key_value_str)) {
+		return true; // can't be logged
+	}
 
 	msg.msg_type = static_cast<uint8_t>(ULogMessageType::PARAMETER);
-	int param_idx = 0;
-	param_t param = 0;
+	msg.key_len = key_len;
+	size_t msg_size = sizeof(msg) - sizeof(msg.key_value_str) + msg.key_len;
+	memcpy(&buffer[msg_size], value, value_size);
+	msg_size += value_size;
+	msg.msg_size = msg_size - ULOG_MSG_HEADER_LEN;
 
-	do {
-		// skip over all parameters which are not used
-		do {
-			param = param_for_index(param_idx);
-			++param_idx;
-		} while (param != PARAM_INVALID && !param_used(param));
+	return write_message(type, buffer, msg_size);
+}
 
-		// save parameters which are valid AND used
-		if (param != PARAM_INVALID) {
-			// get parameter type and size
-			const char *type_str;
-			param_type_t ptype = param_type(param);
-			size_t value_size = 0;
+void Logger::write_parameters(LogType type, bool only_changed)
+{
+	_writer.lock();
 
-			switch (ptype) {
-			case PARAM_TYPE_INT32:
-				type_str = "int32_t";
-				value_size = sizeof(int32_t);
-				break;
+	for (unsigned param_idx = 0; param_idx < param_count(); param_idx++) {
+		const param_t param = param_for_index(param_idx);
 
-			case PARAM_TYPE_FLOAT:
-				type_str = "float";
-				value_size = sizeof(float);
-				break;
+		if (param_used(param) && (!only_changed || param_value_unsaved(param))) {
+			const param_type_t ptype = param_type(param);
+			param_value_u value{};
 
-			default:
-				continue;
+			if (ptype == PARAM_TYPE_FLOAT) {
+				param_get(param, &value.f);
+
+			} else {
+				param_get(param, &value.i);
 			}
 
-			// format parameter key (type and name)
-			msg.key_len = snprintf(msg.key_value_str, sizeof(msg.key_value_str), "%s %s", type_str, param_name(param));
-			size_t msg_size = sizeof(msg) - sizeof(msg.key_value_str) + msg.key_len;
-
-			// copy parameter value directly to buffer
-			switch (ptype) {
-			case PARAM_TYPE_INT32:
-				param_get(param, (int32_t *)&buffer[msg_size]);
-				break;
-
-			case PARAM_TYPE_FLOAT:
-				param_get(param, (float *)&buffer[msg_size]);
-				break;
-
-			default:
-				continue;
-			}
-
-			msg_size += value_size;
-
-			msg.msg_size = msg_size - ULOG_MSG_HEADER_LEN;
-
-			write_message(type, buffer, msg_size);
+			write_parameter(type, "", param_name(param), ptype, &value);
 		}
-	} while ((param != PARAM_INVALID) && (param_idx < (int) param_count()));
+	}
 
 	_writer.unlock();
 	_writer.notify();
 }
 
-void Logger::write_changed_parameters(LogType type)
+bool Logger::write_external_parameter(LogType type, const external_params::Entry &entry)
 {
+	// The device comes before a slash, which no autopilot parameter name has
+	char prefix[8];
+	snprintf(prefix, sizeof(prefix), "CAN%u/", entry.device);
+
+	return write_parameter(type, prefix, entry.name, entry.type, &entry.value);
+}
+
+void Logger::write_external_parameters(LogType type)
+{
+	// A log that already runs on the other backend still needs the changes it doesn't have
+	const bool other_running = _writer.is_started(type, LogWriter::BackendFile)
+				   && _writer.is_started(type, LogWriter::BackendMavlink);
+
 	_writer.lock();
-	ulog_message_parameter_s msg = {};
-	uint8_t *buffer = reinterpret_cast<uint8_t *>(&msg);
 
-	msg.msg_type = static_cast<uint8_t>(ULogMessageType::PARAMETER);
-	int param_idx = 0;
-	param_t param = 0;
-
-	do {
-		// skip over all parameters which are not used
-		do {
-			param = param_for_index(param_idx);
-			++param_idx;
-		} while (param != PARAM_INVALID && !param_used(param));
-
-		// log parameters which are valid AND used AND unsaved
-		if ((param != PARAM_INVALID) && param_value_unsaved(param)) {
-
-			// get parameter type and size
-			const char *type_str;
-			param_type_t ptype = param_type(param);
-			size_t value_size = 0;
-
-			switch (ptype) {
-			case PARAM_TYPE_INT32:
-				type_str = "int32_t";
-				value_size = sizeof(int32_t);
-				break;
-
-			case PARAM_TYPE_FLOAT:
-				type_str = "float";
-				value_size = sizeof(float);
-				break;
-
-			default:
-				continue;
+	for (external_params::Entry *entry = external_params::first(); entry != nullptr; entry = entry->next.load()) {
+		if (entry->valid.load()) {
+			if (!other_running) {
+				entry->logged.store(true); // first, a change after it clears it
 			}
 
-			// format parameter key (type and name)
-			msg.key_len = snprintf(msg.key_value_str, sizeof(msg.key_value_str), "%s %s", type_str, param_name(param));
-			size_t msg_size = sizeof(msg) - sizeof(msg.key_value_str) + msg.key_len;
+			write_external_parameter(type, *entry);
 
-			// copy parameter value directly to buffer
-			switch (ptype) {
-			case PARAM_TYPE_INT32:
-				param_get(param, (int32_t *)&buffer[msg_size]);
-				break;
-
-			case PARAM_TYPE_FLOAT:
-				param_get(param, (float *)&buffer[msg_size]);
-				break;
-
-			default:
-				continue;
-			}
-
-			msg_size += value_size;
-
-			// msg_size is now 1 (msg_type) + 2 (msg_size) + 1 (key_len) + key_len + value_size
-			msg.msg_size = msg_size - ULOG_MSG_HEADER_LEN;
-
-			write_message(type, buffer, msg_size);
+		} else {
+			entry->logged.store(false);
 		}
-	} while ((param != PARAM_INVALID) && (param_idx < (int) param_count()));
+	}
 
 	_writer.unlock();
 	_writer.notify();
+
+	// an entry can have become valid since it was skipped
+	external_params::log_pending.store(true);
+}
+
+void Logger::write_changed_external_parameters(LogType type)
+{
+	external_params::log_pending.store(false);
+
+	for (external_params::Entry *entry = external_params::first(); entry != nullptr; entry = entry->next.load()) {
+		if (entry->valid.load() && !entry->logged.load()) {
+			entry->logged.store(true);
+
+			_writer.lock();
+			const bool written = write_external_parameter(type, *entry);
+			_writer.unlock();
+
+			if (!written) {
+				entry->logged.store(false);
+			}
+
+			// One per loop: a device with many parameters can't fill the write buffer, and a full one only delays the rest
+			external_params::log_pending.store(true);
+			return;
+		}
+	}
 }
 
 void Logger::write_events_file(LogType type)

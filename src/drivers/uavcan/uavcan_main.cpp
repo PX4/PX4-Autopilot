@@ -57,6 +57,7 @@
 #include <uORB/topics/esc_status.h>
 
 #include <drivers/drv_hrt.h>
+#include <lib/external_params/external_params.hpp>
 #include <mathlib/math/Functions.hpp>
 #include <px4_platform_common/events.h>
 
@@ -290,6 +291,7 @@ UavcanNode::cb_setget(const uavcan::ServiceCallResult<uavcan::protocol::param::G
 {
 	_callback_success = result.isSuccessful();
 	*_setget_response = result.getResponse();
+	store_node_param(result);
 }
 
 int
@@ -699,6 +701,7 @@ UavcanNode::init(uavcan::NodeID node_id, UAVCAN_DRIVER::BusEvent &bus_events)
 #endif
 
 	/* Set up shared service clients */
+	_param_getset_client.setPriority(uavcan::TransferPriority::OneHigherThanLowest); // nodes are also read in flight
 	_param_getset_client.setCallback(GetSetCallback(this, &UavcanNode::cb_getset));
 	_param_opcode_client.setCallback(ExecuteOpcodeCallback(this, &UavcanNode::cb_opcode));
 	_param_restartnode_client.setCallback(RestartNodeCallback(this, &UavcanNode::cb_restart));
@@ -989,6 +992,8 @@ UavcanNode::Run()
 			param_count(request.node_id);
 		}
 	}
+
+	read_node_params();
 
 	// Handle parameter listing index/node ID advancement
 	if (_param_list_in_progress && !_param_in_progress && !_count_in_progress) {
@@ -1555,6 +1560,8 @@ UavcanNode::shrink()
 void
 UavcanNode::cb_getset(const uavcan::ServiceCallResult<uavcan::protocol::param::GetSet> &result)
 {
+	store_node_param(result);
+
 	if (_count_in_progress) {
 		/*
 		 * Currently in parameter count mode:
@@ -1583,16 +1590,20 @@ UavcanNode::cb_getset(const uavcan::ServiceCallResult<uavcan::protocol::param::G
 				}
 
 			} else {
+				if (_count_index > 0 && _count_index == _count_previous) {
+					_param_reads[node_id].passes = 0;
+				}
+
 				_count_in_progress = false;
 				_count_index = 0;
-				PX4_DEBUG("completed param count for node %hhu: %hhu", node_id, _param_counts[node_id]);
+				PX4_DEBUG("completed param count for node %hhu: %hu", node_id, _param_counts[node_id]);
 			}
 
 		} else {
 			_param_counts[node_id] = 0;
 			_count_in_progress = false;
 			_count_index = 0;
-			PX4_ERR("GetSet error during param count");
+			PX4_DEBUG("GetSet error during param count");
 		}
 
 	} else {
@@ -1636,8 +1647,86 @@ UavcanNode::cb_getset(const uavcan::ServiceCallResult<uavcan::protocol::param::G
 }
 
 void
+UavcanNode::read_node_params()
+{
+	// Requests from the ground station go first
+	if (_param_list_in_progress || _param_in_progress || _count_in_progress || _param_request_sub.updated()
+	    || hrt_absolute_time() < _param_read_time) {
+		return;
+	}
+
+	while (_param_read_node_id <= uavcan::NodeID::Max) {
+		const uint8_t node_id = _param_read_node_id++;
+		const uavcan::NodeStatusMonitor::NodeStatus status = _node_status_monitor.getNodeStatus(node_id);
+		const bool online = status.mode != uavcan::protocol::NodeStatus::MODE_OFFLINE;
+		const uint16_t uptime = online ? math::min(status.uptime_sec, (uint32_t)UINT16_MAX - 1) : UINT16_MAX;
+		NodeParamRead &read = _param_reads[node_id];
+
+		if (uptime < read.uptime || (!online && read.uptime != UINT16_MAX)) {
+			// The node appeared, went offline or restarted, which can change its parameters
+			external_params::invalidate(external_params::Source::DroneCAN, node_id);
+			read.passes = online ? PARAM_READ_PASSES : 0;
+		}
+
+		read.uptime = uptime;
+
+		// A bootloader, also while it updates the firmware, has no parameters
+		if (read.passes > 0 && status.mode == uavcan::protocol::NodeStatus::MODE_OPERATIONAL) {
+			if (--read.passes > 0) {
+				param_count(node_id);
+				return;
+			}
+
+			PX4_WARN("node %hhu: parameters not read", node_id);
+		}
+	}
+
+	_param_read_node_id = 1;
+	_param_read_time = hrt_absolute_time() + PARAM_READ_INTERVAL;
+}
+
+void
+UavcanNode::store_node_param(const uavcan::ServiceCallResult<uavcan::protocol::param::GetSet> &result)
+{
+	using uavcan::protocol::param::Value;
+
+	if (!result.isSuccessful()) {
+		return;
+	}
+
+	// No copy of the response, it is large for this stack
+	const uavcan::protocol::param::GetSet::Response &param = result.getResponse();
+	param_value_u value{};
+	param_type_t type = PARAM_TYPE_INT32;
+
+	if (param.value.is(Value::Tag::integer_value)) {
+		value.i = *param.value.as<Value::Tag::integer_value>();
+
+	} else if (param.value.is(Value::Tag::boolean_value)) {
+		value.i = *param.value.as<Value::Tag::boolean_value>();
+
+	} else if (param.value.is(Value::Tag::real_value)) {
+		value.f = *param.value.as<Value::Tag::real_value>();
+		type = PARAM_TYPE_FLOAT;
+
+	} else {
+		return; // past the last parameter, or a string, which a log can't hold as a parameter
+	}
+
+	const bool stored = external_params::set(external_params::Source::DroneCAN, result.getCallID().server_node_id.get(),
+			    param.name.c_str(), type, value);
+
+	if (!stored && !_param_store_full) {
+		PX4_WARN("no room for all node parameters");
+		_param_store_full = true;
+	}
+}
+
+void
 UavcanNode::param_count(uavcan::NodeID node_id)
 {
+	_count_previous = _param_counts[node_id.get()];
+
 	uavcan::protocol::param::GetSet::Request req;
 	req.index = 0;
 	int call_res = _param_getset_client.call(node_id, req);

@@ -272,6 +272,9 @@ If a parameter dynamically changes during runtime, this message can also be [use
 
 The data type is restricted to `int32_t` and `float`. Valid characters for the name: `a-zA-Z0-9_-/`.
 
+A name with a slash is a parameter of another device, which is named before the slash.
+For example, `CAN121/CANNODE_TERM` is the parameter `CANNODE_TERM` of the [DroneCAN node](../dronecan/index.md#logging-node-parameters) with ID 121.
+
 #### 'Q': Default Parameter Message
 
 The default parameter message defines the default value of a parameter for a given vehicle and setup.

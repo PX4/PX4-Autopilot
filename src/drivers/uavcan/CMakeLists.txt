@@ -218,6 +218,7 @@ px4_add_module(
 
 		battery
 		button_publisher
+		external_params
 		circuit_breaker
 		clock_offset_estimator
 		drivers_rangefinder

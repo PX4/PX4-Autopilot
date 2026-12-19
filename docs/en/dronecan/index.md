@@ -358,6 +358,17 @@ Common CANNODE parameters that you can configure include:
 - [CANNODE_NODE_ID](../advanced_config/parameter_reference.md#CANNODE_NODE_ID): Set a static node ID (1-125) or use 0 for dynamic allocation. See [PX4 DroneCAN Firmware > Static Node ID](px4_cannode_fw.md#static-node-id) for more information.
 - [CANNODE_TERM](../advanced_config/parameter_reference.md#CANNODE_TERM): Enable CAN bus termination on the last node in the bus.
 
+## Logging Node Parameters
+
+PX4 reads the parameters of every DroneCAN node when the node appears on the bus or restarts, and writes them to each [flight log](../dev_log/logging.md) along with the parameters of the flight controller.
+Names start with the node ID and a slash, for example `CAN121/CANNODE_TERM` for node 121.
+A parameter that is changed through PX4 while a log is running is added to the log with its new value.
+
+::: info
+A parameter that is changed by another device on the bus, or by the node itself, is only read again when the node restarts.
+Parameters that hold text are not logged.
+:::
+
 ## Device Specific Setup
 
 Most DroneCAN nodes require no further setup, unless specifically noted in their device-specific documentation.
