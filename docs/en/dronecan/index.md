@@ -361,7 +361,7 @@ Common CANNODE parameters that you can configure include:
 ## Logging Node Parameters
 
 PX4 reads the parameters of every DroneCAN node when the node appears on the bus or restarts, and writes them to each [flight log](../dev_log/logging.md) along with the parameters of the flight controller.
-Names are prefixed with the node ID, for example `CAN121_CANNODE_TERM` for node 121.
+Names start with the node ID and a slash, for example `CAN121/CANNODE_TERM` for node 121.
 A parameter that is changed through PX4 while a log is running is added to the log with its new value.
 
 ::: info

@@ -2508,9 +2508,9 @@ void Logger::write_parameters(LogType type, bool only_changed)
 
 bool Logger::write_external_parameter(LogType type, const external_params::Entry &entry)
 {
-	// keeps the names apart from the autopilot's parameters and between devices
+	// The device comes before a slash, which no autopilot parameter name has
 	char prefix[8];
-	snprintf(prefix, sizeof(prefix), "CAN%u_", entry.device);
+	snprintf(prefix, sizeof(prefix), "CAN%u/", entry.device);
 
 	return write_parameter(type, prefix, entry.name, entry.type, &entry.value);
 }
