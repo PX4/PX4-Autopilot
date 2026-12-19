@@ -50,6 +50,7 @@
 #include "MavlinkStatustextHandler.hpp"
 #include "mavlink_timesync.h"
 #include "tune_publisher.h"
+#include "mavlink_extension_handlers.h"
 
 #include <lib/gnss/rtcm.h>
 #include <geo/geo.h>
@@ -162,6 +163,9 @@ public:
 
 	void start();
 	void stop();
+
+	/** Release the mission transfer guard after the receiver thread has stopped. */
+	void release_mission_transfer() { _mission_manager.release_transfer(); }
 
 	bool component_was_seen(uint32_t system_id, int component_id);
 	void enable_message_statistics() { _message_statistics_enabled = true; }
@@ -308,6 +312,7 @@ private:
 	void reset_parser_after_rejected_frame(uint8_t c);
 
 	void publish_hil_battery();
+	void publish_battery_status(uint8_t component_id, battery_status_s &battery);
 	void publish_rtcm_corrections(const uint8_t *data, size_t len);
 
 	px4::atomic_bool 	_should_exit{false};
@@ -325,6 +330,12 @@ private:
 	MavlinkParametersManager	_parameters_manager;
 	MavlinkTimesync			_mavlink_timesync;
 	MavlinkStatustextHandler	_mavlink_statustext_handler;
+
+	// The message handlers other modules add with px4_add_mavlink_extension(), one of each per instance.
+	// They are named by index, as a class name can carry a namespace.
+#define MAVLINK_EXTENSION_HANDLER_MEMBER(handler, index) handler _extension_handler_##index{_mavlink};
+	MAVLINK_EXTENSION_HANDLERS(MAVLINK_EXTENSION_HANDLER_MEMBER)
+#undef MAVLINK_EXTENSION_HANDLER_MEMBER
 
 	mavlink_status_t		_status{}; ///< receiver status, used for mavlink_parse_char()
 
@@ -369,7 +380,6 @@ private:
 
 	// ORB publications
 	uORB::Publication<airspeed_s>				_airspeed_pub{ORB_ID(airspeed)};
-	uORB::Publication<battery_status_s>			_battery_pub{ORB_ID(battery_status)};
 	uORB::Publication<camera_status_s>			_camera_status_pub{ORB_ID(camera_status)};
 	uORB::Publication<cellular_status_s>			_cellular_status_pub{ORB_ID(cellular_status)};
 	uORB::Publication<differential_pressure_s>		_differential_pressure_pub{ORB_ID(differential_pressure)};

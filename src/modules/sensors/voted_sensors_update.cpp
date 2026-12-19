@@ -89,27 +89,32 @@ void VotedSensorsUpdate::parametersUpdate(bool armed)
 
 		if (imu.advertised() && (imu.get().timestamp != 0)
 		    && (imu.get().accel_device_id != 0) && (imu.get().gyro_device_id != 0)) {
-
-			// find corresponding configured accel priority
-			int8_t accel_cal_index = calibration::FindCurrentCalibrationIndex("ACC", imu.get().accel_device_id);
-
-			if (accel_cal_index >= 0) {
-				// found matching CAL_ACCx_PRIO
-				updatePriority(_accel, uorb_index, calibration::GetCalibrationParamInt32("ACC", "PRIO", accel_cal_index), armed);
-			}
-
-			// find corresponding configured gyro priority
-			int8_t gyro_cal_index = calibration::FindCurrentCalibrationIndex("GYRO", imu.get().gyro_device_id);
-
-			if (gyro_cal_index >= 0) {
-				// found matching CAL_GYROx_PRIO
-				updatePriority(_gyro, uorb_index, calibration::GetCalibrationParamInt32("GYRO", "PRIO", gyro_cal_index), armed);
-			}
+			updateImuPriorities(uorb_index, imu.get().accel_device_id, imu.get().gyro_device_id, armed);
 		}
 
 		if (!imuEnabled(uorb_index)) {
 			disableImu(uorb_index);
 		}
+	}
+}
+
+void VotedSensorsUpdate::updateImuPriorities(uint8_t index, uint32_t accel_device_id, uint32_t gyro_device_id,
+		bool armed)
+{
+	// find corresponding configured accel priority
+	const int8_t accel_cal_index = calibration::FindCurrentCalibrationIndex("ACC", accel_device_id);
+
+	if (accel_cal_index >= 0) {
+		// found matching CAL_ACCx_PRIO
+		updatePriority(_accel, index, calibration::GetCalibrationParamInt32("ACC", "PRIO", accel_cal_index), armed);
+	}
+
+	// find corresponding configured gyro priority
+	const int8_t gyro_cal_index = calibration::FindCurrentCalibrationIndex("GYRO", gyro_device_id);
+
+	if (gyro_cal_index >= 0) {
+		// found matching CAL_GYROx_PRIO
+		updatePriority(_gyro, index, calibration::GetCalibrationParamInt32("GYRO", "PRIO", gyro_cal_index), armed);
 	}
 }
 
@@ -157,7 +162,7 @@ void VotedSensorsUpdate::disableImu(uint8_t index)
 	_gyro_diff[index].zero();
 }
 
-void VotedSensorsUpdate::imuPoll(struct sensor_combined_s &raw)
+void VotedSensorsUpdate::imuPoll(struct sensor_combined_s &raw, bool armed)
 {
 	const hrt_abstime time_now_us = hrt_absolute_time();
 
@@ -173,6 +178,21 @@ void VotedSensorsUpdate::imuPoll(struct sensor_combined_s &raw)
 		vehicle_imu_s imu_report;
 
 		if (_vehicle_imu_sub[uorb_index].update(&imu_report) && imuEnabled(uorb_index)) {
+
+			// The priorities are found by the device ids in an IMU's samples, and at boot parametersUpdate()
+			// usually runs before VehicleIMU has published any, so they are read with the first sample of each
+			// device. An IMU that first publishes in flight, such as one disabled at boot and enabled then,
+			// joins the vote once disarmed, the same as one re-enabled in flight. Before any IMU is selected
+			// there is no selection to protect, so it joins at once.
+			if ((imu_report.accel_device_id != _accel_device_id[uorb_index])
+			    || (imu_report.gyro_device_id != _gyro_device_id[uorb_index])) {
+
+				if (armed && (_selection.accel_device_id != 0) && (_selection.gyro_device_id != 0)) {
+					continue;
+				}
+
+				updateImuPriorities(uorb_index, imu_report.accel_device_id, imu_report.gyro_device_id, false);
+			}
 
 			// update the accel & gyro error counts from the corresponding vehicle_imu_status
 			vehicle_imu_status_s imu_status;
@@ -227,7 +247,7 @@ void VotedSensorsUpdate::imuPoll(struct sensor_combined_s &raw)
 		_accel.voter.get_best(time_now_us, &accel_best_index);
 		_gyro.voter.get_best(time_now_us, &gyro_best_index);
 
-		if (!_param_sens_imu_mode.get() && ((_selection.timestamp != 0) || (_sensor_selection_sub.updated()))) {
+		if (ekfSelectsImu() && ((_selection.timestamp != 0) || (_sensor_selection_sub.updated()))) {
 			// use sensor_selection to find best
 			if (_sensor_selection_sub.update(&_selection)) {
 				// reset inconsistency checks against primary
@@ -248,7 +268,7 @@ void VotedSensorsUpdate::imuPoll(struct sensor_combined_s &raw)
 			}
 
 		} else {
-			// use sensor voter to find best if SENS_IMU_MODE is enabled or ORB_ID(sensor_selection) has never published
+			// use sensor voter to find best if the sensors module selects the IMU or ORB_ID(sensor_selection) has never published
 			checkFailover(_accel, "Accel", events::px4::enums::sensor_type_t::accel);
 			checkFailover(_gyro, "Gyro", events::px4::enums::sensor_type_t::gyro);
 		}
@@ -300,7 +320,7 @@ void VotedSensorsUpdate::imuPoll(struct sensor_combined_s &raw)
 	}
 
 	// publish sensor selection if changed
-	if (_param_sens_imu_mode.get() || (_selection.timestamp == 0)) {
+	if (!ekfSelectsImu() || (_selection.timestamp == 0)) {
 		if (_selection_changed) {
 			// don't publish until selected IDs are valid
 			if (_selection.accel_device_id > 0 && _selection.gyro_device_id > 0) {
@@ -336,7 +356,7 @@ bool VotedSensorsUpdate::checkFailover(SensorData &sensor, const char *sensor_na
 
 				const hrt_abstime now = hrt_absolute_time();
 
-				if (now - _last_error_message > 3_s) {
+				if (now > _last_error_message + 3_s) {
 					mavlink_log_emergency(&_mavlink_log_pub, "%s #%i fail: %s%s%s%s%s!\t",
 							      sensor_name,
 							      failover_index,
@@ -430,9 +450,9 @@ void VotedSensorsUpdate::printStatus()
 	_accel.voter.print();
 }
 
-void VotedSensorsUpdate::sensorsPoll(sensor_combined_s &raw)
+void VotedSensorsUpdate::sensorsPoll(sensor_combined_s &raw, bool armed)
 {
-	imuPoll(raw);
+	imuPoll(raw, armed);
 
 	calcAccelInconsistency();
 	calcGyroInconsistency();
@@ -450,26 +470,86 @@ void VotedSensorsUpdate::sensorsPoll(sensor_combined_s &raw)
 		if ((_accel_device_id[i] != 0) && imuEnabled(i)) {
 			status.accel_device_ids[i] = _accel_device_id[i];
 			status.accel_inconsistency_m_s_s[i] = _accel_diff[i].norm();
-			status.accel_healthy[i] = (_accel.voter.get_sensor_state(i) == DataValidator::ERROR_FLAG_NO_ERROR);
 			status.accel_priority[i] = _accel.voter.get_sensor_priority(i);
 		}
 
 		if ((_gyro_device_id[i] != 0) && imuEnabled(i)) {
 			status.gyro_device_ids[i] = _gyro_device_id[i];
 			status.gyro_inconsistency_rad_s[i] = _gyro_diff[i].norm();
-			status.gyro_healthy[i] = (_gyro.voter.get_sensor_state(i) == DataValidator::ERROR_FLAG_NO_ERROR);
 			status.gyro_priority[i] = _gyro.voter.get_sensor_priority(i);
 		}
 	}
 
-
 	status.timestamp = hrt_absolute_time();
+
+#if defined(CONFIG_SENSORS_IMU_INCONSISTENCY_CHECK)
+	updateInconsistencyCheck(status);
+#endif // CONFIG_SENSORS_IMU_INCONSISTENCY_CHECK
+
+	for (int i = 0; i < MAX_SENSOR_COUNT; i++) {
+#if !defined(CONFIG_SENSORS_IMU_INCONSISTENCY_CHECK)
+		status.accel_accumulated_error_m_s[i] = NAN;
+		status.gyro_accumulated_error_rad[i] = NAN;
+#endif // !CONFIG_SENSORS_IMU_INCONSISTENCY_CHECK
+
+		if (status.accel_device_ids[i] != 0) {
+			status.accel_health[i] = sensorHealth(_accel, i, status.accel_device_ids[i]);
+		}
+
+		if (status.gyro_device_ids[i] != 0) {
+			status.gyro_health[i] = sensorHealth(_gyro, i, status.gyro_device_ids[i]);
+		}
+	}
+
 	_sensors_status_imu_pub.publish(status);
 
 	if (_parameter_update) {
 		// reset
 		_parameter_update = false;
 	}
+}
+
+#if defined(CONFIG_SENSORS_IMU_INCONSISTENCY_CHECK)
+void VotedSensorsUpdate::updateInconsistencyCheck(sensors_status_imu_s &status)
+{
+	const float time_step_s = math::constrain((status.timestamp - _last_status_timestamp) * 1e-6f, 0.f,
+				  kMaxInconsistencyTimeStepS);
+	_last_status_timestamp = status.timestamp;
+
+	_accel.inconsistency_cusum.update(status.accel_device_ids, status.accel_inconsistency_m_s_s,
+					  _param_sens_imu_inc_acc.get(), _param_sens_imu_inc_vel.get(), time_step_s);
+
+	_gyro.inconsistency_cusum.update(status.gyro_device_ids, status.gyro_inconsistency_rad_s,
+					 math::radians(_param_sens_imu_inc_rat.get()), math::radians(_param_sens_imu_inc_ang.get()), time_step_s);
+
+	for (int i = 0; i < MAX_SENSOR_COUNT; i++) {
+		status.accel_accumulated_error_m_s[i] = _accel.inconsistency_cusum.accumulatedError(i);
+		status.gyro_accumulated_error_rad[i] = _gyro.inconsistency_cusum.accumulatedError(i);
+	}
+}
+#endif // CONFIG_SENSORS_IMU_INCONSISTENCY_CHECK
+
+uint8_t VotedSensorsUpdate::sensorHealth(SensorData &sensor, uint8_t index, uint32_t device_id)
+{
+#if defined(CONFIG_SENSORS_IMU_INCONSISTENCY_CHECK)
+
+	if (sensor.inconsistency_cusum.faultDetected()) {
+		const uint32_t faulty_device_id = sensor.inconsistency_cusum.faultyDeviceId();
+
+		if (faulty_device_id == 0) {
+			return sensors_status_imu_s::HEALTH_DISAGREEMENT;
+		}
+
+		if (faulty_device_id == device_id) {
+			return sensors_status_imu_s::HEALTH_INCONSISTENT;
+		}
+	}
+
+#endif // CONFIG_SENSORS_IMU_INCONSISTENCY_CHECK
+
+	const bool validator_error = (sensor.voter.get_sensor_state(index) != DataValidator::ERROR_FLAG_NO_ERROR);
+
+	return validator_error ? sensors_status_imu_s::HEALTH_FAULTY : sensors_status_imu_s::HEALTH_OK;
 }
 
 void VotedSensorsUpdate::setRelativeTimestamps(sensor_combined_s &raw)

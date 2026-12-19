@@ -194,11 +194,15 @@ void FwLateralLongitudinalControl::Run()
 
 		update_control_state(now);
 
-		if (_local_pos.z_reset_counter != _z_reset_counter) {
+		const bool reference_altitude_moved = fabsf(_long_control_state.reference_altitude - _reference_altitude_prev) >
+						      FLT_EPSILON;
+
+		if ((_local_pos.z_reset_counter != _z_reset_counter) || reference_altitude_moved) {
 			// The AMSL altitude estimate jumped without the vehicle moving, either because the estimator reset
-			// its vertical position or because it moved the altitude of the local frame origin. Carry the step
-			// over to the TECS altitude reference, which is an AMSL state and would otherwise keep tracking the
-			// altitude the vehicle was at before the jump.
+			// its vertical position or because the altitude of the local frame origin moved. The first origin
+			// altitude leaves the local height where it is and so comes without a vertical position reset.
+			// Carry the step over to the TECS altitude reference, which is an AMSL state and would otherwise
+			// keep tracking the altitude the vehicle was at before the jump.
 			_tecs.handle_alt_step(_long_control_state.altitude_msl, _long_control_state.height_rate);
 		}
 
@@ -361,6 +365,7 @@ void FwLateralLongitudinalControl::Run()
 		}
 
 		_z_reset_counter = _local_pos.z_reset_counter;
+		_reference_altitude_prev = _long_control_state.reference_altitude;
 	}
 
 	perf_end(_loop_perf);
@@ -658,7 +663,7 @@ void FwLateralLongitudinalControl::updateWind(hrt_abstime now) {
 
 	} else {
 		// invalidate wind estimate usage (and correspondingly NPFG, if enabled) after subscription timeout
-		_wind_valid = _wind_valid && (now - _time_wind_last_received) < WIND_EST_TIMEOUT;
+		_wind_valid = _wind_valid && (now < _time_wind_last_received + WIND_EST_TIMEOUT);
 	}
 
 	if (!_wind_valid) {
@@ -667,12 +672,14 @@ void FwLateralLongitudinalControl::updateWind(hrt_abstime now) {
 }
 
 void FwLateralLongitudinalControl::updateAltitudeAndHeightRate() {
-	float ref_alt{0.f};
 	if (_local_pos.z_global && PX4_ISFINITE(_local_pos.ref_alt)) {
-		ref_alt = _local_pos.ref_alt;
+		_long_control_state.reference_altitude = _local_pos.ref_alt;
+
+	} else {
+		_long_control_state.reference_altitude = 0.f;
 	}
 
-	_long_control_state.altitude_msl = -_local_pos.z + ref_alt; // Altitude AMSL in meters
+	_long_control_state.altitude_msl = -_local_pos.z + _long_control_state.reference_altitude; // Altitude AMSL in meters
 	_long_control_state.height_rate = -_local_pos.vz;
 
 }
@@ -830,7 +837,7 @@ float FwLateralLongitudinalControl::getCorrectedLateralAccelSetpoint(float later
 	// Warn the user when the scale is less than 90% for at least 2 seconds (disable in transition)
 
 	// If the npfg was not running before, reset the user warning variables.
-	if ((now - _time_of_last_npfg_call) > ROLL_WARNING_TIMEOUT) {
+	if (now > _time_of_last_npfg_call + ROLL_WARNING_TIMEOUT) {
 		_need_report_npfg_uncertain_condition = true;
 		_time_of_first_reduced_roll = 0U;
 	}
@@ -845,7 +852,7 @@ float FwLateralLongitudinalControl::getCorrectedLateralAccelSetpoint(float later
 			_time_of_first_reduced_roll = now;
 		}
 
-		if ((now - _time_of_first_reduced_roll) > ROLL_WARNING_TIMEOUT) {
+		if (now > _time_of_first_reduced_roll + ROLL_WARNING_TIMEOUT) {
 			_need_report_npfg_uncertain_condition = false;
 			events::send(events::ID("npfg_roll_command_uncertain"), events::Log::Warning,
 				     "Roll command reduced due to uncertain velocity/wind estimates!");

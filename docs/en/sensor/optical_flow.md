@@ -23,7 +23,7 @@ Up to two optical flow sensors can be used at the same time (see [Multiple Optic
 
 ::: info
 If connected to PX4 via MAVLink the Optical Flow camera sensor must publish the [OPTICAL_FLOW_RAD](https://mavlink.io/en/messages/common.html#OPTICAL_FLOW_RAD) message, and the distance sensor must publish the [DISTANCE_SENSOR](https://mavlink.io/en/messages/common.html#DISTANCE_SENSOR) message.
-The information is written to the corresponding uORB topics: [DistanceSensor](../msg_docs/DistanceSensor.md) and [ObstacleDistance](../msg_docs/ObstacleDistance.md).
+The information is written to the corresponding uORB topics: [SensorOpticalFlow](../msg_docs/SensorOpticalFlow.md) and [DistanceSensor](../msg_docs/DistanceSensor.md).
 :::
 
 The output of the flow when moving in different directions must be as follows:
@@ -54,6 +54,17 @@ The low resolution of common optical flow sensors can cause slow oscillations wh
 Reducing the optical flow scale factor can improve the situation.
 :::
 
+### Measurement Delay
+
+[SENS_FLOW0_DELAY](../advanced_config/parameter_reference.md#SENS_FLOW0_DELAY) is the time from the end of the flow integration interval to the sample timestamp.
+
+For MAVLink sensors that answer [TIMESYNC](https://mavlink.io/en/services/timesync.html), the timestamp is `OPTICAL_FLOW_RAD.time_usec` converted to PX4's clock, so set the delay to `0` if the sensor stamps the end of the interval.
+Samples from other MAVLink sensors are stamped on arrival, so the delay must include the transport latency.
+
+By default, PX4 sends `TIMESYNC` only on ports in the `Onboard`, `External Vision`, `Config` and `Onboard Low Bandwidth` modes of [MAV_0_MODE](../advanced_config/parameter_reference.md#MAV_0_MODE).
+On other ports, start it in [extras.txt](../concept/system_startup.md#starting-additional-applications-extras-txt), e.g. `mavlink stream -d /dev/ttyS2 -s TIMESYNC -r 10`.
+Any other component that answers `TIMESYNC` on the same port must share the sensor's clock.
+
 ## Flow Sensors/Cameras
 
 ### Agam FloRange
@@ -68,6 +79,14 @@ It has a PAW3902 optical flow sensor, Broadcom AFBR-S50LV85D 30 meter distance s
 
 [ARK Flow MR](../dronecan/ark_flow_mr.md) is a [DroneCAN](../dronecan/index.md) optical flow sensor, [distance sensor](../sensor/rangefinders.md), and IMU, for mid-range applications.
 It has a PixArt PAA3905 optical flow sensor, Broadcom AFBR-S50LX85D 50 meter distance sensor, and Invensense IIM-42653 6-Axis IMU.
+
+### Dronaware Optical Flow
+
+<Badge type="warning" text="Not tested by PX4 Dev Team" />
+
+[Dronaware Optical Flow](https://dronaware.com/opticalflow/) is proprietary (closed-source) firmware that can be flashed on off-the-shelf ESP32 and ESP32-S3 camera boards, such as the AI-Thinker ESP32-CAM and Waveshare ESP32-S3-CAM.
+It sends `OPTICAL_FLOW_RAD` over a MAVLink UART at 100Hz (as measured on the AI-Thinker ESP32-CAM with an OV3660 camera), and must be paired with a separate [distance sensor](../sensor/rangefinders.md).
+Setup instructions and support are provided by Dronaware.
 
 ### Holybro H-Flow
 

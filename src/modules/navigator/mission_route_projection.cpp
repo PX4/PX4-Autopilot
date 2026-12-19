@@ -645,9 +645,9 @@ bool isIndexInProjectionSegment(const Segment &projection_segment, int32_t missi
 static bool isVehicleSegment(const Segment &segment, float along_route_m, float segment_length_m,
 			     int32_t mission_index, bool is_flying_reverse)
 {
-	const bool initial_takeoff_stack = !is_flying_reverse && !segment.isLoop() && isTakeoffCmd(segment.start.nav_cmd)
-					   && mission_index == segment.start.idx && along_route_m <= 0.f && segment_length_m <= 0.f;
-	return initial_takeoff_stack || isIndexInProjectionSegment(segment, mission_index, is_flying_reverse);
+	const bool climb_above_first_takeoff = !is_flying_reverse && !segment.isLoop() && isTakeoffCmd(segment.start.nav_cmd)
+					       && mission_index == segment.start.idx && along_route_m <= 0.f && segment_length_m <= 0.f;
+	return climb_above_first_takeoff || isIndexInProjectionSegment(segment, mission_index, is_flying_reverse);
 }
 
 // Infer the required mode from mission commands, independently of the vehicle mode at upload.
@@ -941,6 +941,7 @@ FailureReason MissionRouteProjection::findProjectionCandidates(const ProjectionS
 	if (any_candidate_found) {
 		distance_summary.current_segment_bounds = current_segment_bounds;
 		distance_summary.route_length = cursor.routeLength();
+		distance_summary.route_start_index = cursor.firstPositionIndex();
 		distance_summary.route_end_index = cursor.nominalPositionIndex();
 		distance_summary.flown_jump_item_index = active_jump.jump_item_index;
 		return FailureReason::kNone;
@@ -976,8 +977,9 @@ static int selectBranchInCandidate(const ProjectionCandidateBuffer &candidate_bu
 			continue;
 		}
 
-		// The segment being flown wins outright: the anchored jump edge, else the vehicle segment.
-		// A current TAKEOFF stack needs it: its score only ties with the closer first leg.
+		// The leg being flown wins outright: the flown jump edge, else the leg of the current item (isVehicleSegment()).
+		// Scores alone can tie. Example: TAKEOFF current with a waypoint straight above it, the vehicle 2 m along the
+		// first leg: the vertical leg and the first leg both score 2 m, and the closer first leg would win the tie.
 		const bool priority_match = flown_jump_item_index >= 0
 					    ? (candidate.segment.isLoop() && candidate.segment.jump_item_index == flown_jump_item_index)
 					    : isVehicleSegment(candidate.segment, candidate.dist.along_route_m,
@@ -1055,6 +1057,7 @@ FailureReason MissionRouteProjection::collectVehicleProjection(const MissionResu
 
 	projection_context.route_projection = candidate_buffer.candidates[branch_in_index];
 	projection_context.route_length = distance_summary.route_length;
+	projection_context.route_start_index = distance_summary.route_start_index;
 	projection_context.route_end_index = distance_summary.route_end_index;
 
 	const FailureReason positions_status = loadSegmentPositions(_provider, request.home_altitude_amsl,

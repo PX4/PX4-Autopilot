@@ -40,11 +40,12 @@ The following vehicle types are supported:
 | Standard VTOL (QuadPlane) <Badge type="tip" text="PX4 v1.16" />      | `make px4_sitl_sih sihsim_standard_vtol`      | Experimental |
 | Ackermann Rover <Badge type="tip" text="PX4 v1.16" />                | `make px4_sitl_sih sihsim_rover_ackermann`    | Experimental |
 | Differential Rover <Badge type="tip" text="PX4 v2.0" />              | `make px4_sitl_sih sihsim_rover_differential` | Experimental |
+| Ducted Fan (thrust vectoring) <Badge type="tip" text="PX4 v2.0" />   | `make px4_sitl_sih sihsim_ducted_fan`         | Experimental |
 | Quadrotor X with optical flow <Badge type="tip" text="PX4 v2.0" />   | `make px4_sitl_sih sihsim_quadx_flow`         | Experimental |
 | Standard VTOL with optical flow <Badge type="tip" text="PX4 v2.0" /> | `make px4_sitl_sih sihsim_standard_vtol_flow` | Experimental |
 
 ::: warning
-Only the quadrotor vehicle type is stable and recommended for development. All other vehicle types (hexarotor, fixed-wing, VTOL, rover) are experimental and may have aerodynamic model or controller interaction issues that produce unrealistic flight behaviour.
+Only the quadrotor vehicle type is stable and recommended for development. All other vehicle types (hexarotor, fixed-wing, VTOL, rover, ducted fan) are experimental and may have aerodynamic model or controller interaction issues that produce unrealistic flight behaviour.
 :::
 
 ### How SIH Works
@@ -121,6 +122,12 @@ PX4_SIM_SPEED_FACTOR=10 make px4_sitl_sih sihsim_quadx
 
 SIH supports setting a wind velocity with the PX4 parameters [`SIH_WIND_N`](../advanced_config/parameter_reference.md#SIH_WIND_E) and [`SIH_WIND_E`](../advanced_config/parameter_reference.md#SIH_WIND_E) [m/s]. The parameters can also be changed during flight to simulate changing wind.
 
+#### IMU Noise and Bias
+
+SIH adds white noise and a slowly drifting bias to the simulated accelerometers and gyroscopes, independent of the simulation loop rate.
+They are configured per IMU (`<i>` = 0, 1, 2) with [`SIH_ACC<i>_NOISE`](../advanced_config/parameter_reference.md#SIH_ACC0_NOISE), [`SIH_ACC<i>_B_STD`](../advanced_config/parameter_reference.md#SIH_ACC0_B_STD), [`SIH_ACC<i>_B_TAU`](../advanced_config/parameter_reference.md#SIH_ACC0_B_TAU), [`SIH_GYR<i>_NOISE`](../advanced_config/parameter_reference.md#SIH_GYR0_NOISE), [`SIH_GYR<i>_B_STD`](../advanced_config/parameter_reference.md#SIH_GYR0_B_STD), and [`SIH_GYR<i>_B_TAU`](../advanced_config/parameter_reference.md#SIH_GYR0_B_TAU).
+See [SIH IMU Noise and Bias](../sim_sih/imu_noise.md) for the noise model and how to derive the values from an IMU datasheet.
+
 #### Optical Flow
 
 SIH can simulate a downward facing optical flow sensor, so that flow aided navigation can be exercised without a rendered camera image.
@@ -137,6 +144,20 @@ make px4_sitl_sih sihsim_quadx_flow
 
 # Standard VTOL navigating on optical flow only (GNSS fusion disabled)
 make px4_sitl_sih sihsim_standard_vtol_flow
+```
+
+#### Multiple IMUs
+
+<Badge type="tip" text="main (PX4 v2.0)" />
+
+SIH simulates one IMU by default.
+Set [`SIH_IMU_COUNT`](../advanced_config/parameter_reference.md#SIH_IMU_COUNT) to simulate up to three, each with its own noise, for example to test IMU redundancy and failover (takes effect after a reboot).
+
+Failure injection addresses each IMU by its instance, so the following makes only the first gyro drift (at the rate set by [`SYS_FAIL_G_DRIFT`](../advanced_config/parameter_reference.md#SYS_FAIL_G_DRIFT)):
+
+```sh
+param set SYS_FAILURE_EN 1
+failure gyro drift -i 1
 ```
 
 #### Set Custom Takeoff Location
@@ -299,7 +320,7 @@ See [SIH on Flight Controller Hardware](hardware.md) for setup instructions.
 You still need to configure your vehicle type and [geometry](../config/actuators.md) (`CA_` parameters) and start any other defaults for that specific vehicle.
 
 ::: warning
-Not every vehicle can be simulated with SIH — there are currently [seven supported vehicle types](../advanced_config/parameter_reference.md#SIH_VEHICLE_TYPE) (quadcopter, fixed-wing, tailsitter, standard VTOL, hexacopter, Ackermann rover, differential rover), each of which has a relatively rigid implementation in [`sih.cpp`](https://github.com/PX4/PX4-Autopilot/blob/main/src/modules/simulation/simulator_sih/sih.cpp).
+Not every vehicle can be simulated with SIH — there are currently [eight supported vehicle types](../advanced_config/parameter_reference.md#SIH_VEHICLE_TYPE) (quadcopter, fixed-wing, tailsitter, standard VTOL, hexacopter, Ackermann rover, differential rover, ducted fan), each of which has a relatively rigid implementation in [`sih.cpp`](https://github.com/PX4/PX4-Autopilot/blob/main/src/modules/simulation/simulator_sih/sih.cpp).
 :::
 
 The specific differences for SIH simulation airframes are listed in the sections below.

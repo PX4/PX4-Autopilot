@@ -38,6 +38,7 @@
 #include <uORB/topics/battery_status.h>
 #include <uORB/topics/vehicle_status.h>
 #include "../ModeUtil/mode_requirements.hpp"
+#include <lib/modes/ui.hpp>
 
 // to run: make tests TESTFILTER=failsafe_test
 
@@ -160,6 +161,87 @@ TEST_F(FailsafeTest, General)
 	updated_user_intented_mode = failsafe.update(time, state, false, stick_override_request, failsafe_flags);
 	ASSERT_EQ(updated_user_intented_mode, state.user_intended_mode);
 	ASSERT_EQ(failsafe.selectedAction(), FailsafeBase::Action::None);
+}
+
+// WHY: a Return that cannot run, without a rally point or without Home, must not land wherever the vehicle is.
+// WHAT: a failsafe with the Return action holds whenever Return cannot run, and lands only when Hold cannot run either.
+TEST_F(FailsafeTest, ReturnWithoutDestinationHoldsInsteadOfLanding)
+{
+	FailsafeTester failsafe(nullptr);
+	failsafe_flags_s flags{};
+	mode_util::getModeRequirements(vehicle_status_s::VEHICLE_TYPE_ROTARY_WING, flags);
+	FailsafeBase::State state{};
+	state.armed = true;
+	state.user_intended_mode = vehicle_status_s::NAVIGATION_STATE_POSCTL;
+	state.vehicle_type = vehicle_status_s::VEHICLE_TYPE_ROTARY_WING;
+	failsafe.update(5_s, state, false, false, flags);
+
+	// GIVEN: the rally point check blocked Return for lack of a destination, WHEN: manual control is lost
+	flags.mode_req_other |= 1u << vehicle_status_s::NAVIGATION_STATE_AUTO_RTL;
+	flags.manual_control_signal_lost = true;
+	failsafe.update(6_s, state, false, false, flags);
+	EXPECT_EQ(failsafe.selectedAction(), FailsafeBase::Action::Hold);
+
+	// THEN: it keeps holding after the failsafe delay instead of landing
+	failsafe.update(12_s, state, false, false, flags);
+	EXPECT_EQ(failsafe.selectedAction(), FailsafeBase::Action::Hold);
+
+	// WHEN: Hold cannot run either, THEN: it lands as before
+	flags.global_position_invalid = true;
+	failsafe.update(13_s, state, false, false, flags);
+	EXPECT_EQ(failsafe.selectedAction(), FailsafeBase::Action::Land);
+
+	// WHEN: Return is blocked by a missing Home instead, THEN: it holds as well
+	flags.global_position_invalid = false;
+	flags.mode_req_other = 0;
+	flags.home_position_invalid = true;
+	failsafe.update(14_s, state, false, false, flags);
+	EXPECT_EQ(failsafe.selectedAction(), FailsafeBase::Action::Hold);
+
+	// WHEN: Return is available again, THEN: it returns
+	flags.home_position_invalid = false;
+	failsafe.update(15_s, state, false, false, flags);
+	EXPECT_EQ(failsafe.selectedAction(), FailsafeBase::Action::RTL);
+}
+
+// WHY: a Return the pilot selected can be interrupted by a failsafe and lose its rally point meanwhile.
+// WHAT: Return selected again after the failsafe becomes a Hold, and runs again once a rally point is back.
+TEST_F(FailsafeTest, InterruptedReturnWithoutDestinationResumesAsHold)
+{
+	int32_t wind_act = 2; // Hold
+	param_set(param_handle(px4::params::COM_WIND_MAX_ACT), &wind_act);
+
+	// The real class: FailsafeTester stubs checkModeFallback, which is what re-selects Return here
+	Failsafe failsafe(nullptr);
+	failsafe_flags_s flags{};
+	mode_util::getModeRequirements(vehicle_status_s::VEHICLE_TYPE_ROTARY_WING, flags);
+	FailsafeBase::State state{};
+	state.user_intended_mode = vehicle_status_s::NAVIGATION_STATE_AUTO_RTL;
+	state.vehicle_type = vehicle_status_s::VEHICLE_TYPE_ROTARY_WING;
+	failsafe.update(5_s, state, false, false, flags);
+	state.armed = true;
+	failsafe.update(5_s + 10_ms, state, false, false, flags);
+	ASSERT_EQ(failsafe.selectedAction(), FailsafeBase::Action::None);
+
+	// GIVEN: a wind failsafe holds the Return, and the rally point check blocks Return meanwhile
+	flags.wind_limit_exceeded = true;
+	failsafe.update(6_s, state, false, false, flags);
+	ASSERT_EQ(failsafe.selectedAction(), FailsafeBase::Action::Hold);
+	flags.mode_req_other |= 1u << vehicle_status_s::NAVIGATION_STATE_AUTO_RTL;
+	failsafe.update(7_s, state, false, false, flags);
+	ASSERT_EQ(failsafe.selectedAction(), FailsafeBase::Action::Hold);
+
+	// WHEN: the wind drops and the pilot selects Return again, THEN: the vehicle holds instead of returning
+	flags.wind_limit_exceeded = false;
+	failsafe.update(8_s, state, true, false, flags);
+	EXPECT_EQ(failsafe.selectedAction(), FailsafeBase::Action::Hold);
+	failsafe.update(14_s, state, false, false, flags);
+	EXPECT_EQ(failsafe.selectedAction(), FailsafeBase::Action::Hold);
+
+	// WHEN: a rally point is back, THEN: Return runs
+	flags.mode_req_other = 0;
+	failsafe.update(15_s, state, false, false, flags);
+	EXPECT_EQ(failsafe.selectedAction(), FailsafeBase::Action::None);
 }
 
 TEST_F(FailsafeTest, Takeover)
@@ -1096,6 +1178,32 @@ TEST_F(FailsafeTest, FixedWingCannotRunFollowTargetOrOrbit)
 		  vehicle_status_s::NAVIGATION_STATE_AUTO_RTL);
 }
 
+TEST_F(FailsafeTest, RoverSupportsOnlyTheModesTheRoverModulesHandle)
+{
+	// GIVEN: the modes the rover modules generate setpoints for (generateSetpoints() of rover_ackermann,
+	// rover_differential and rover_mecanum), plus Termination, which commander handles itself.
+	// External modes are handled outside getModeRequirements().
+	const uint32_t rover_modes = (1u << vehicle_status_s::NAVIGATION_STATE_MANUAL)
+				     | (1u << vehicle_status_s::NAVIGATION_STATE_MANUAL_PARKING)
+				     | (1u << vehicle_status_s::NAVIGATION_STATE_ACRO)
+				     | (1u << vehicle_status_s::NAVIGATION_STATE_STAB)
+				     | (1u << vehicle_status_s::NAVIGATION_STATE_POSCTL)
+				     | (1u << vehicle_status_s::NAVIGATION_STATE_AUTO_MISSION)
+				     | (1u << vehicle_status_s::NAVIGATION_STATE_AUTO_LOITER)
+				     | (1u << vehicle_status_s::NAVIGATION_STATE_AUTO_RTL)
+				     | (1u << vehicle_status_s::NAVIGATION_STATE_AUTO_LAND)
+				     | (1u << vehicle_status_s::NAVIGATION_STATE_GUIDED_COURSE)
+				     | (1u << vehicle_status_s::NAVIGATION_STATE_OFFBOARD)
+				     | (1u << vehicle_status_s::NAVIGATION_STATE_TERMINATION);
+
+	// WHEN: the mode requirements are set up for a rover
+	failsafe_flags_s rover_flags{};
+	mode_util::getModeRequirements(vehicle_status_s::VEHICLE_TYPE_ROVER, rover_flags);
+
+	// THEN: exactly these modes are offered, every other one is marked as not supported
+	EXPECT_EQ(mode_util::getValidNavStates(rover_flags.mode_not_supported), rover_modes);
+}
+
 TEST_F(FailsafeTest, FixedWingMissionTakeoffWithoutPosition)
 {
 	// A fixed-wing takeoff can be flown without a position estimate, in Takeoff mode as well as
@@ -1307,3 +1415,276 @@ TEST_F(FailsafeTest, GnssRecoveryDoesNotAbortRtlWhenAnotherFailsafeStartsADelay)
 	failsafe.update(time, state, false, false, failsafe_flags);
 	ASSERT_EQ(failsafe.selectedAction(), FailsafeBase::Action::RTL);
 }
+
+using Action = FailsafeBase::Action;
+
+// Values of GF_ACTION and GF_CONT_ACTION.
+static constexpr int32_t kNone = 0;
+static constexpr int32_t kWarning = 1;
+static constexpr int32_t kHold = 2;
+static constexpr int32_t kReturn = 3;
+static constexpr int32_t kTerminate = 4;
+static constexpr int32_t kLand = 5;
+
+// The emergency and the contingency geofence are two failsafes: the more severe action wins.
+class GeofenceFailsafeTest : public FailsafeTest
+{
+public:
+	void SetUp() override
+	{
+		FailsafeTest::SetUp();
+
+		// No Hold delay, so that Return and Land are selected immediately.
+		const float com_fail_act_t = 0.f;
+		param_set(param_handle(px4::params::COM_FAIL_ACT_T), &com_fail_act_t);
+		reset();
+	}
+
+	void TearDown() override
+	{
+		param_reset(param_handle(px4::params::GF_CONT_ACTION));
+		param_reset(param_handle(px4::params::GF_ACTION));
+	}
+
+	// An armed multicopter in a mission, inside both fences.
+	void reset()
+	{
+		_flags = {};
+		mode_util::getModeRequirements(vehicle_status_s::VEHICLE_TYPE_ROTARY_WING, _flags);
+		_state = {};
+		_state.armed = true;
+		_state.user_intended_mode = vehicle_status_s::NAVIGATION_STATE_AUTO_MISSION;
+		_state.vehicle_type = vehicle_status_s::VEHICLE_TYPE_ROTARY_WING;
+	}
+
+	// Params are read when the Failsafe is constructed.
+	void setActions(int32_t gf_cont_action, int32_t gf_action)
+	{
+		param_set(param_handle(px4::params::GF_CONT_ACTION), &gf_cont_action);
+		param_set(param_handle(px4::params::GF_ACTION), &gf_action);
+	}
+
+	Action update(Failsafe &failsafe, bool mode_switch = false, bool stick_movement = false)
+	{
+		_time += 10_ms;
+		failsafe.update(_time, _state, mode_switch, stick_movement, _flags);
+		return failsafe.selectedAction();
+	}
+
+	failsafe_flags_s _flags{};
+	FailsafeBase::State _state{};
+	hrt_abstime _time{5_s};
+};
+
+// Names each case of a parameterized test after its row.
+template <typename Case>
+static const char *caseName(const ::testing::TestParamInfo<Case> &info)
+{
+	return info.param.name;
+}
+
+// One geofence with an action parameter, and the action the failsafe selects when it is breached.
+struct GeofenceActionCase {
+	const char *name;
+	bool contingency;
+	int32_t parameter;
+	Action action;
+};
+
+// Every value of GF_ACTION and GF_CONT_ACTION, and 6, which is not a valid value.
+class GeofenceParameterTest : public GeofenceFailsafeTest, public ::testing::WithParamInterface<GeofenceActionCase> {};
+
+TEST_P(GeofenceParameterTest, MapsTheActionParameter)
+{
+	const GeofenceActionCase &c = GetParam();
+	setActions(c.contingency ? c.parameter : kNone, c.contingency ? kNone : c.parameter);
+	Failsafe failsafe(nullptr);
+	ASSERT_EQ(update(failsafe), Action::None);
+	_flags.gf_cont_breach = c.contingency;
+	_flags.gf_emer_breach = !c.contingency;
+	EXPECT_EQ(update(failsafe), c.action);
+}
+
+INSTANTIATE_TEST_SUITE_P(Parameters, GeofenceParameterTest, ::testing::Values(
+				 GeofenceActionCase{"EmergencyNone", false, kNone, Action::None},
+				 GeofenceActionCase{"EmergencyWarning", false, kWarning, Action::Warn},
+				 GeofenceActionCase{"EmergencyHold", false, kHold, Action::Hold},
+				 GeofenceActionCase{"EmergencyReturn", false, kReturn, Action::RTL},
+				 GeofenceActionCase{"EmergencyTerminate", false, kTerminate, Action::Terminate},
+				 GeofenceActionCase{"EmergencyLand", false, kLand, Action::Land},
+				 GeofenceActionCase{"EmergencyUnknown", false, 6, Action::Warn},
+				 GeofenceActionCase{"ContingencyNone", true, kNone, Action::None},
+				 GeofenceActionCase{"ContingencyWarning", true, kWarning, Action::Warn},
+				 GeofenceActionCase{"ContingencyHold", true, kHold, Action::Hold},
+				 GeofenceActionCase{"ContingencyReturn", true, kReturn, Action::RTL},
+				 // Terminate is reserved for the emergency geofence.
+				 GeofenceActionCase{"ContingencyTerminate", true, kTerminate, Action::Warn},
+				 GeofenceActionCase{"ContingencyLand", true, kLand, Action::Land},
+				 GeofenceActionCase{"ContingencyUnknown", true, 6, Action::Warn}),
+			 caseName<GeofenceActionCase>);
+
+// The actions a pilot can take over from: Hold, Return and Land.
+class GeofenceActionTest : public GeofenceFailsafeTest, public ::testing::WithParamInterface<GeofenceActionCase> {};
+
+TEST_P(GeofenceActionTest, TakeoverClearsOnReentryAndANewBreachActsAgain)
+{
+	const GeofenceActionCase &c = GetParam();
+	setActions(c.contingency ? c.parameter : kNone, c.contingency ? kNone : c.parameter);
+	Failsafe failsafe(nullptr);
+	ASSERT_EQ(update(failsafe), Action::None);
+	bool &breached = c.contingency ? _flags.gf_cont_breach : _flags.gf_emer_breach;
+	breached = true;
+	ASSERT_EQ(update(failsafe), c.action);
+
+	// Without a Hold delay, stick movement does not take over.
+	EXPECT_EQ(update(failsafe, false, true), c.action);
+	EXPECT_FALSE(failsafe.userTakeoverActive());
+
+	// Clearing the breach alone must not cancel an established action.
+	breached = false;
+	EXPECT_EQ(update(failsafe), c.action);
+	EXPECT_EQ(update(failsafe), c.action);
+	breached = true;
+	ASSERT_EQ(update(failsafe), c.action);
+
+	// A GoTo requests Hold, even when the failsafe is already holding.
+	_state.user_intended_mode = vehicle_status_s::NAVIGATION_STATE_AUTO_LOITER;
+	EXPECT_EQ(update(failsafe, true), Action::Warn);
+	EXPECT_TRUE(failsafe.userTakeoverActive());
+	EXPECT_EQ(update(failsafe), Action::Warn); // still outside
+
+	breached = false;
+	update(failsafe);
+	EXPECT_EQ(update(failsafe), Action::None);
+	EXPECT_FALSE(failsafe.userTakeoverActive());
+	breached = true;
+	EXPECT_EQ(update(failsafe), c.action);
+	EXPECT_FALSE(failsafe.userTakeoverActive());
+}
+
+TEST_P(GeofenceActionTest, CannotBeDeferred)
+{
+	const GeofenceActionCase &c = GetParam();
+	setActions(c.contingency ? c.parameter : kNone, c.contingency ? kNone : c.parameter);
+	Failsafe failsafe(nullptr);
+	ASSERT_EQ(update(failsafe), Action::None);
+	ASSERT_TRUE(failsafe.deferFailsafes(true, -1));
+	_flags.gf_cont_breach = c.contingency;
+	_flags.gf_emer_breach = !c.contingency;
+	EXPECT_EQ(update(failsafe), c.action);
+}
+
+INSTANTIATE_TEST_SUITE_P(Actions, GeofenceActionTest, ::testing::Values(
+				 GeofenceActionCase{"EmergencyHold", false, kHold, Action::Hold},
+				 GeofenceActionCase{"EmergencyReturn", false, kReturn, Action::RTL},
+				 GeofenceActionCase{"EmergencyLand", false, kLand, Action::Land},
+				 GeofenceActionCase{"ContingencyHold", true, kHold, Action::Hold},
+				 GeofenceActionCase{"ContingencyReturn", true, kReturn, Action::RTL},
+				 GeofenceActionCase{"ContingencyLand", true, kLand, Action::Land}),
+			 caseName<GeofenceActionCase>);
+
+// The action of each geofence alone, and the action once both are breached.
+struct GeofenceActionPairCase {
+	const char *name;
+	int32_t gf_cont_action;
+	Action cont_action;
+	int32_t gf_action;
+	Action action;
+	Action both;
+};
+
+class GeofenceActionPairTest : public GeofenceFailsafeTest,
+	public ::testing::WithParamInterface<GeofenceActionPairCase> {};
+
+TEST_P(GeofenceActionPairTest, MoreSevereActionWinsContingencyBreachFirst)
+{
+	const GeofenceActionPairCase &c = GetParam();
+	setActions(c.gf_cont_action, c.gf_action);
+	Failsafe failsafe(nullptr);
+	ASSERT_EQ(update(failsafe), Action::None);
+	_flags.gf_cont_breach = true;
+	EXPECT_EQ(update(failsafe), c.cont_action);
+	_flags.gf_emer_breach = true;
+	EXPECT_EQ(update(failsafe), c.both);
+	EXPECT_EQ(update(failsafe), c.both);
+}
+
+TEST_P(GeofenceActionPairTest, MoreSevereActionWinsEmergencyBreachFirst)
+{
+	const GeofenceActionPairCase &c = GetParam();
+	setActions(c.gf_cont_action, c.gf_action);
+	Failsafe failsafe(nullptr);
+	ASSERT_EQ(update(failsafe), Action::None);
+	_flags.gf_emer_breach = true;
+	EXPECT_EQ(update(failsafe), c.action);
+	_flags.gf_cont_breach = true;
+	EXPECT_EQ(update(failsafe), c.both);
+	EXPECT_EQ(update(failsafe), c.both);
+}
+
+TEST_P(GeofenceActionPairTest, MoreSevereActionWinsBothBreachesTogether)
+{
+	const GeofenceActionPairCase &c = GetParam();
+	setActions(c.gf_cont_action, c.gf_action);
+	Failsafe failsafe(nullptr);
+	ASSERT_EQ(update(failsafe), Action::None);
+	_flags.gf_cont_breach = true;
+	_flags.gf_emer_breach = true;
+	EXPECT_EQ(update(failsafe), c.both);
+	EXPECT_EQ(update(failsafe), c.both);
+}
+
+INSTANTIATE_TEST_SUITE_P(ActionPairs, GeofenceActionPairTest, ::testing::Values(
+				 GeofenceActionPairCase{"ContingencyHoldEmergencyLand",
+						 kHold, Action::Hold, kLand, Action::Land, Action::Land},
+				 GeofenceActionPairCase{"ContingencyReturnEmergencyTerminate",
+						 kReturn, Action::RTL, kTerminate, Action::Terminate, Action::Terminate},
+				 // A Land in progress is not downgraded.
+				 GeofenceActionPairCase{"ContingencyLandEmergencyHold",
+						 kLand, Action::Land, kHold, Action::Hold, Action::Land},
+				 // An emergency Warning keeps the Hold.
+				 GeofenceActionPairCase{"ContingencyHoldEmergencyWarning",
+						 kHold, Action::Hold, kWarning, Action::Warn, Action::Hold},
+				 GeofenceActionPairCase{"ContingencyHoldEmergencyNone",
+						 kHold, Action::Hold, kNone, Action::None, Action::Hold}),
+			 caseName<GeofenceActionPairCase>);
+
+// An emergency geofence action, and whether a takeover after the contingency geofence Hold survives its breach.
+struct ContGeofenceTakeoverCase {
+	const char *name;
+	int32_t gf_action;
+	Action action;
+	bool takeover;
+};
+
+class ContGeofenceTakeoverTest : public GeofenceFailsafeTest,
+	public ::testing::WithParamInterface<ContGeofenceTakeoverCase> {};
+
+// Taking over after the contingency geofence action must not disable the emergency geofence action.
+TEST_P(ContGeofenceTakeoverTest, EmergencyBreachStillActs)
+{
+	const ContGeofenceTakeoverCase &c = GetParam();
+	setActions(kHold, c.gf_action);
+	Failsafe failsafe(nullptr);
+	ASSERT_EQ(update(failsafe), Action::None);
+
+	_flags.gf_cont_breach = true;
+	ASSERT_EQ(update(failsafe), Action::Hold);
+
+	// Mode switch -> user takeover
+	_state.user_intended_mode = vehicle_status_s::NAVIGATION_STATE_POSCTL;
+	ASSERT_EQ(update(failsafe, true), Action::Warn);
+	ASSERT_TRUE(failsafe.userTakeoverActive());
+
+	// The pilot flies on and breaches the emergency geofence
+	_flags.gf_emer_breach = true;
+	EXPECT_EQ(update(failsafe), c.action);
+	EXPECT_EQ(failsafe.userTakeoverActive(), c.takeover);
+}
+
+INSTANTIATE_TEST_SUITE_P(EmergencyActions, ContGeofenceTakeoverTest, ::testing::Values(
+				 ContGeofenceTakeoverCase{"EmergencyLand", kLand, Action::Land, false},
+				 // Also for the same action as the contingency geofence.
+				 ContGeofenceTakeoverCase{"EmergencyHold", kHold, Action::Hold, false},
+				 ContGeofenceTakeoverCase{"EmergencyWarning", kWarning, Action::Warn, true}),
+			 caseName<ContGeofenceTakeoverCase>);

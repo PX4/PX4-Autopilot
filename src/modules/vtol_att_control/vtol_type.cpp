@@ -90,8 +90,8 @@ void VtolType::parameters_update()
 {
 	updateParams();
 
-	// make sure that transition speed is above blending speed
-	_param_vt_arsp_trans.set(math::max(_param_vt_arsp_trans.get(), _param_vt_arsp_blend.get()));
+	// blending ends at the transition airspeed, a higher blending airspeed disables blending
+	_param_vt_arsp_blend.set(math::min(_param_vt_arsp_blend.get(), _param_vt_arsp_trans.get()));
 	// make sure that openloop transition time is above minimum time
 	_param_vt_f_tr_ol_tm.set(math::max(_param_vt_f_tr_ol_tm.get(), _param_vt_trans_min_tm.get()));
 }
@@ -349,8 +349,7 @@ bool VtolType::isUncommandedDescent()
 			_quadchute_ref_alt = current_altitude;
 		}
 
-		_quadchute_ref_alt = math::min(math::max(_quadchute_ref_alt, current_altitude),
-					       _tecs_status->altitude_reference);
+		_quadchute_ref_alt = math::constrain(_quadchute_ref_alt, current_altitude, _tecs_status->altitude_reference);
 
 		return (_quadchute_ref_alt - current_altitude) > _param_vt_qc_alt_loss.get();
 
@@ -377,15 +376,27 @@ bool VtolType::isFrontTransitionAltitudeLoss()
 
 void VtolType::handleEkfResets()
 {
+	float altitude_step = 0.f; // of the altitude (AMSL)
+
 	// check if there is a reset in the z-direction, and if so, shift the transition start z as well
 	if (_local_pos->z_reset_counter != _altitude_reset_counter) {
 		_local_position_z_start_of_transition += _local_pos->delta_z;
 		_altitude_reset_counter = _local_pos->z_reset_counter;
+		altitude_step -= _local_pos->delta_z;
+	}
 
-		if (PX4_ISFINITE(_quadchute_ref_alt)) {
-			_quadchute_ref_alt -= _local_pos->delta_z;
+	// The altitude also moves with the local frame origin. The first origin altitude leaves z where it is and so
+	// comes without a z reset, later ones move z by the same amount and leave the altitude where it is.
+	if (_local_pos->z_global && PX4_ISFINITE(_local_pos->ref_alt)) {
+		if (PX4_ISFINITE(_ref_alt_prev)) {
+			altitude_step += _local_pos->ref_alt - _ref_alt_prev;
 		}
 
+		_ref_alt_prev = _local_pos->ref_alt;
+	}
+
+	if (PX4_ISFINITE(_quadchute_ref_alt)) {
+		_quadchute_ref_alt += altitude_step;
 	}
 }
 
@@ -666,8 +677,22 @@ float VtolType::getFrontTransitionTimeout() const
 
 float VtolType::getOpenLoopFrontTransitionTime() const
 {
-	return getFrontTransitionTimeFactor() * _param_vt_f_tr_ol_tm.get();
+	// Constrain to param min to avoid division by 0
+	return getFrontTransitionTimeFactor() * math::max(1.f, _param_vt_f_tr_ol_tm.get());
 }
+
+float VtolType::getFrontTransitionMcWeight() const
+{
+	float airspeed = _attc->get_calibrated_airspeed();
+
+	if (!PX4_ISFINITE(airspeed)) {
+		// without airspeed feedback assume constant acceleration, reaching the transition airspeed at the open-loop time
+		airspeed = getTransitionAirspeed() * _time_since_trans_start / getOpenLoopFrontTransitionTime();
+	}
+
+	return math::interpolate(airspeed, getBlendAirspeed(), getTransitionAirspeed(), 1.f, 0.f);
+}
+
 float VtolType::getTransitionAirspeed() const
 {
 	// Since the stall airspeed increases with vehicle weight, we increase the transition airspeed
@@ -696,5 +721,6 @@ float VtolType::getWeightRatio() const
 
 float VtolType::getBlendAirspeed() const
 {
-	return _param_vt_arsp_blend.get();
+	// scaled like the transition airspeed to keep the blending range at the same fraction of it
+	return sqrtf(getWeightRatio()) * _param_vt_arsp_blend.get();
 }

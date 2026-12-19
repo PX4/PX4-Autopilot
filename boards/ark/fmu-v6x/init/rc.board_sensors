@@ -103,8 +103,23 @@ then
 	lsm6dsv -R 6 -s -b 3 start
 fi
 
-# Internal magnetometer on I2C
-bmm150 -I start
+if ver hwtypecmp ARKV6X003
+then
+	# Internal SPI bus ADIS16607
+	adis16607 -R 6 -s -b 1 start
+
+	# Internal SPI bus LSM6DSV32X
+	lsm6dsv -R 9 -s -b 2 start
+
+	# Internal SPI bus LSM6DSV32X
+	lsm6dsv -R 2 -s -b 3 start
+
+	# Internal magnetometer on I2C
+	iis2mdc -R 2 -I -b 4 start
+else
+	# Internal magnetometer on I2C
+	bmm150 -I start
+fi
 
 # Internal Baro on I2C
 bmp388 -I start

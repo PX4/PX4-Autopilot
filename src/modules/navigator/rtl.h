@@ -65,6 +65,9 @@
 class Navigator;
 class MissionRouteCache;
 class RTLTestPeer;
+#if CONFIG_NAVIGATOR_FULL_MISSION_CACHE_SIZE > 0
+class RtlMissionSafePointFollow;
+#endif // CONFIG_NAVIGATOR_FULL_MISSION_CACHE_SIZE
 
 class RTL : public NavigatorMode, public ModuleParams
 {
@@ -79,6 +82,7 @@ public:
 		RTL_DIRECT_MISSION_LAND = rtl_status_s::RTL_STATUS_TYPE_DIRECT_MISSION_LAND,
 		RTL_MISSION_FAST = rtl_status_s::RTL_STATUS_TYPE_FOLLOW_MISSION,
 		RTL_MISSION_FAST_REVERSE = rtl_status_s::RTL_STATUS_TYPE_FOLLOW_MISSION_REVERSE,
+		RTL_MISSION_SAFE_POINT_FOLLOW = rtl_status_s::RTL_STATUS_TYPE_FOLLOW_MISSION_SAFE_POINT,
 	};
 
 	void on_inactive() override;
@@ -87,8 +91,6 @@ public:
 	void on_active() override;
 
 	void initialize() override {};
-
-	void set_return_alt_min(bool min) { _enforce_rtl_alt = min; }
 
 	bool isLanding();
 
@@ -116,6 +118,8 @@ private:
 	 */
 	bool reverseIsFurther() const;
 
+	static constexpr hrt_abstime RTL_REPLAN_INTERVAL{2_s};
+
 	/** rtl_status.safe_point_index if no rally point was chosen */
 	static constexpr uint8_t RTL_STATUS_NO_SAFE_POINT{UINT8_MAX};
 	static_assert(DM_KEY_SAFE_POINTS_MAX < RTL_STATUS_NO_SAFE_POINT,
@@ -129,6 +133,7 @@ private:
 		uint8_t safe_point_index{RTL_STATUS_NO_SAFE_POINT};
 		bool home_has_land_approach{false}; ///< Home has a VTOL land approach, for the types that look
 		bool rally_point_has_land_approach{false}; ///< A rally point searched for this selection has one
+		float fallback_safe_time_estimate{NAN}; ///< [s] Safe return time to an available fallback, or NAN
 	};
 
 	/** Selects the destination of the current RTL_TYPE, then applies it. */
@@ -142,22 +147,32 @@ private:
 	void selectMissionPath(int32_t rtl_type, ReturnSelection &selection) const;
 	/** RTL_TYPE 5: the closest rally point, or the current position. */
 	void selectSafePoint(ReturnSelection &selection) const;
+
+	/** Home altitude for items relative to it, or NaN without a Home altitude, which skips them. */
+	float homeAltitudeForRelativeItems() const;
 	/** RTL_TYPE 6: Home if the battery reaches it, else the closest rally point. */
 	void selectHomeIfReachable(ReturnSelection &selection);
 
 	/** Creates and configures the executor, updates the avoidance planner and publishes rtl_status. */
 	void applyReturn(const ReturnSelection &selection);
 
+	/** Publishes rtl_status, with the rally point state from the route cache. @return the status timestamp */
+	hrt_abstime publishStatus(uint8_t rtl_type, uint8_t safe_point_index, bool has_vtol_approach);
+
 	PositionYawSetpoint homeDestination() const;
 
-	/** Configures RtlDirect for Home to estimate it; applyReturn() then configures the selected destination. */
-	rtl_time_estimate_s estimateTimeToHome();
+	/** Estimates a direct Return to the destination */
+	rtl_time_estimate_s estimateDirectReturn(const PositionYawSetpoint &destination, bool follow_avoidance_path = true);
+
+	/** The VTOL land approach of the destination, or the destination itself. */
+	loiter_point_s landingLoiter(const PositionYawSetpoint &destination) const;
 
 	/**
 	 * @brief Publish the remaining time estimate to go to the Return landing point.
 	 *
+	 * While inactive, RTL_TYPE 6 also reports the lower estimate of Home and its rally point.
 	 */
-	void publishRemainingTimeEstimate();
+	void publishRemainingTimeEstimate(float fallback_safe_time_estimate);
 
 	/**
 	 * @brief Find the closest rally point within min_dist
@@ -198,6 +213,23 @@ private:
 	/** Runs the selected executor active, then the other one inactive. */
 	void runExecutors();
 
+#if CONFIG_NAVIGATOR_FULL_MISSION_CACHE_SIZE > 0
+	/** RTL_TYPE 7 on a multicopter with the mission route cache. */
+	void selectRoute(ReturnSelection &selection);
+
+	/**
+	 * While Return flies: replan at once after a mission, rally point or fence upload or a new Home.
+	 * Without a route, retry every 2 s and once an upload is loaded.
+	 */
+	void updateRoute();
+
+	/**
+	 * Publish rtl_status for the route: its rally point, or RTL_STATUS_TYPE_NONE without a route.
+	 * Each call restarts the 2 s retry interval of updateRoute(): calling it more often would stop the retries.
+	 */
+	void publishRouteStatus();
+#endif // CONFIG_NAVIGATOR_FULL_MISSION_CACHE_SIZE
+
 	/**
 	 * @brief Update parameters
 	 *
@@ -220,9 +252,14 @@ private:
 	uint8_t _mission_land_failure_dataman_id{DM_KEY_WAYPOINTS_OFFBOARD_0};
 	bool _mission_land_failure_reported{false};
 
-	RtlDirect _rtl_direct;
+#if CONFIG_NAVIGATOR_FULL_MISSION_CACHE_SIZE > 0
+	bool _route_hold_reported {false}; ///< the hold without a route was reported: report the route once it is found
+	bool _route_upload_loading{false}; ///< an upload was still loading in the last cycle: plan once it is loaded
+	RtlMissionSafePointFollow *_route_follower{nullptr}; ///< _rtl_mission_type_handle as the route follower, null for other types
+	hrt_abstime _route_status_time{0}; ///< time of the last route status; updateRoute() retries 2 s after it
+#endif // CONFIG_NAVIGATOR_FULL_MISSION_CACHE_SIZE
 
-	bool _enforce_rtl_alt{false};
+	RtlDirect _rtl_direct;
 
 	DEFINE_PARAMETERS(
 		(ParamInt<px4::params::RTL_TYPE>)          _param_rtl_type,

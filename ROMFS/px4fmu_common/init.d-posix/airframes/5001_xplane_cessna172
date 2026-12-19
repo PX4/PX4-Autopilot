@@ -273,6 +273,7 @@ param set-default WEIGHT_GROSS 1157.0
 
 # SITL-only circuit breakers.
 param set-default CBRK_SUPPLY_CHK 894281
+param set-default CBRK_BAT_CHK 284953
 
 
 ################################################################################

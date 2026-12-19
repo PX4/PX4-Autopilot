@@ -64,7 +64,7 @@ parameters:
     COM_RC_IN_MODE:
       description:
         short: Manual control input source configuration
-        long: RC receiver or MAVLink joystick (MANUAL_CONTROL). Priority modes switch
+        long: RC receiver or MAVLink joystick (MANUAL_CONTROL message). Priority modes switch
           to a higher-priority source as soon as it becomes valid. MAVL 1 is the lower
           MAVLink instance.
       type: enum
@@ -304,6 +304,12 @@ parameters:
         long: The default allows to arm the vehicle without a valid mission.
       type: boolean
       default: 0
+    COM_ARM_RTL_REQ:
+      description:
+        short: Require a Return destination to arm
+        long: RTL_TYPE 5 requires a rally point. RTL_TYPE 7 requires a multicopter, firmware with the mission route cache and a usable mission route. Set to 0 to only warn when arming.
+      type: boolean
+      default: 1
     COM_ARM_AUTH_REQ:
       description:
         short: Require arm authorization to arm
@@ -868,3 +874,12 @@ parameters:
       max: 0.5
       decimal: 2
       increment: 0.01
+- group: System
+  definitions:
+    SYS_LED_OFF:
+      description:
+        short: Turn off the board status LEDs
+        long: The LEDs are still on during boot, until PX4 has started.
+      type: boolean
+      default: 0
+      reboot_required: true

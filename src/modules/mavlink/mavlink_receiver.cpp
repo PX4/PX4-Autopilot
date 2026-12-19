@@ -68,9 +68,10 @@
 #endif
 
 #include <lib/drivers/device/Device.hpp> // For DeviceId union
+#include <containers/Bitset.hpp>
 #include <containers/LockGuard.hpp>
 
-#ifdef CONFIG_NET
+#if defined(CONFIG_NET) || defined(CONFIG_NETWORKING)
 #define MAVLINK_RECEIVER_NET_ADDED_STACK 1360
 #else
 #define MAVLINK_RECEIVER_NET_ADDED_STACK 0
@@ -470,6 +471,11 @@ MavlinkReceiver::handle_message(mavlink_message_t *msg)
 
 	/* handle packet with parent object */
 	_mavlink.handle_message(msg);
+
+	/* handle packet with the handlers other modules add */
+#define MAVLINK_EXTENSION_HANDLER_CALL(handler, index) _extension_handler_##index.handle_message(msg);
+	MAVLINK_EXTENSION_HANDLERS(MAVLINK_EXTENSION_HANDLER_CALL)
+#undef MAVLINK_EXTENSION_HANDLER_CALL
 }
 
 static bool gimbal_mode_command_allowed(uint16_t command)
@@ -1071,7 +1077,7 @@ MavlinkReceiver::handle_message_optical_flow_rad(mavlink_message_t *msg)
 
 	sensor_optical_flow_s sensor_optical_flow{};
 
-	sensor_optical_flow.timestamp_sample = hrt_absolute_time();
+	sensor_optical_flow.timestamp_sample = _mavlink_timesync.sync_stamp(flow.time_usec);
 	sensor_optical_flow.device_id = device_id.devid;
 
 	sensor_optical_flow.pixel_flow[0] = flow.integrated_x;
@@ -1196,7 +1202,8 @@ MavlinkReceiver::handle_message_distance_sensor(mavlink_message_t *msg)
 	ds.min_distance     = static_cast<float>(dist_sensor.min_distance) * 1e-2f;     /* cm to m */
 	ds.max_distance     = static_cast<float>(dist_sensor.max_distance) * 1e-2f;     /* cm to m */
 	ds.current_distance = static_cast<float>(dist_sensor.current_distance) * 1e-2f; /* cm to m */
-	ds.variance         = dist_sensor.covariance * 1e-4f;                           /* cm^2 to m^2 */
+	// MAVLink covariance: UINT8_MAX means unknown (0 in uORB), otherwise cm^2 to m^2
+	ds.variance         = dist_sensor.covariance == UINT8_MAX ? 0.f : dist_sensor.covariance * 1e-4f;
 	ds.h_fov            = dist_sensor.horizontal_fov;
 	ds.v_fov            = dist_sensor.vertical_fov;
 	ds.q[0]             = dist_sensor.quaternion[0];
@@ -2115,6 +2122,90 @@ MavlinkReceiver::handle_message_ping(mavlink_message_t *msg)
 }
 
 void
+MavlinkReceiver::publish_battery_status(uint8_t component_id, battery_status_s &battery)
+{
+	struct BatteryPublication {
+		orb_advert_t handle;
+		int instance;
+		uint8_t component_id;
+		uint8_t id;
+	};
+
+	// Share publishers across links. Keep them after a link stops to detect battery timeouts.
+	// Entries are filled in order and never removed.
+	static BatteryPublication publications[battery_status_s::MAX_INSTANCES] {};
+	static constexpr unsigned BATTERY_ID_COUNT = UINT8_MAX + 1;
+	static px4::Bitset<BATTERY_ID_COUNT> warned_ids;
+	static pthread_mutex_t mutex = PTHREAD_MUTEX_INITIALIZER;
+	_failure_config.update();
+	LockGuard lock{mutex};
+
+	const auto warn_id_collision = [&]() {
+		const uint8_t mavlink_id = battery.id - 1;
+
+		// Warn once per conflicting MAVLink ID across all links, including the reporting component.
+		if (!warned_ids[mavlink_id]) {
+			warned_ids.set(mavlink_id);
+			mavlink_log_warning(&_mavlink_log_pub, "Battery %u comp %u ignored: ID in use", mavlink_id, component_id);
+		}
+	};
+
+	for (auto &publication : publications) {
+		if (publication.handle != nullptr && publication.id != battery.id) {
+			continue;
+		}
+
+		const bool newly_admitted = (publication.handle == nullptr);
+
+		if (newly_admitted) {
+			// Do not reuse an ID already used by another battery driver.
+			for (uint8_t i = 0; i < battery_status_s::MAX_INSTANCES; ++i) {
+				uORB::Subscription sub{ORB_ID(battery_status), i};
+				battery_status_s existing;
+
+				if (sub.copy(&existing) && existing.id == battery.id) {
+					warn_id_collision();
+					return;
+				}
+			}
+
+			int instance = 0;
+			orb_advert_t handle = orb_advertise_multi(ORB_ID(battery_status), nullptr, &instance);
+
+			if (handle == nullptr) {
+				return;
+			}
+
+			// uORB allows more instances than the battery checks read.
+			if (instance >= battery_status_s::MAX_INSTANCES) {
+				orb_unadvertise(handle);
+				return;
+			}
+
+			publication = {handle, instance, component_id, battery.id};
+
+		} else if (publication.component_id != component_id) {
+			warn_id_collision();
+			return;
+		}
+
+		// Failure injection uses the uORB instance, not the battery ID.
+		if (!failure_injection::process_battery(_failure_config, publication.instance + 1, battery)) {
+			if (!newly_admitted) {
+				return;
+			}
+
+			// If Off is already set, replace any old sample with a disconnected battery.
+			battery.connected = false;
+			battery.warning = battery_status_s::WARNING_NONE;
+		}
+
+		orb_publish(ORB_ID(battery_status), publication.handle, &battery);
+		return;
+	}
+}
+
+void
 MavlinkReceiver::handle_message_battery_status(mavlink_message_t *msg)
 {
 	if ((msg->sysid != mavlink_system.sysid) || (msg->compid == mavlink_system.compid)) {
@@ -2126,8 +2217,19 @@ MavlinkReceiver::handle_message_battery_status(mavlink_message_t *msg)
 	mavlink_battery_status_t battery_mavlink;
 	mavlink_msg_battery_status_decode(msg, &battery_mavlink);
 
+	if (battery_mavlink.battery_function == MAV_BATTERY_FUNCTION_PAYLOAD) {
+		// Payload batteries do not power the vehicle.
+		return;
+	}
+
+	if (battery_mavlink.id == UINT8_MAX) {
+		// uORB battery IDs start at 1, so MAVLink ID 255 would wrap to 0.
+		return;
+	}
+
 	battery_status_s battery_status{};
 	battery_status.timestamp = hrt_absolute_time();
+	battery_status.id = battery_mavlink.id + 1;
 
 	float voltage_sum = 0.0f;
 	uint8_t cell_count = 0;
@@ -2165,13 +2267,7 @@ MavlinkReceiver::handle_message_battery_status(mavlink_message_t *msg)
 		}
 	}
 
-	_failure_config.update();
-
-	if (!failure_injection::process_battery(_failure_config, 1, battery_status)) {
-		return;
-	}
-
-	_battery_pub.publish(battery_status);
+	publish_battery_status(msg->compid, battery_status);
 }
 
 void
@@ -2201,7 +2297,8 @@ MavlinkReceiver::handle_message_serial_control(mavlink_message_t *msg)
 		SerialPassthrough::startForDevice(serial_control_mavlink.device, serial_control_mavlink.baudrate);
 		SerialPassthrough *sp = SerialPassthrough::get_instance_for_device(serial_control_mavlink.device);
 
-		if (sp && serial_control_mavlink.count > 0) {
+		if (sp && serial_control_mavlink.count > 0 &&
+		    serial_control_mavlink.count <= sizeof(serial_control_mavlink.data)) {
 			sp->pushFromMavlink(serial_control_mavlink.data,
 					    serial_control_mavlink.count,
 					    msg->sysid, msg->compid,
@@ -2250,11 +2347,7 @@ MavlinkReceiver::handle_message_logging_ack(mavlink_message_t *msg)
 	mavlink_logging_ack_t logging_ack;
 	mavlink_msg_logging_ack_decode(msg, &logging_ack);
 
-	MavlinkULog *ulog_streaming = _mavlink.get_ulog_streaming();
-
-	if (ulog_streaming) {
-		ulog_streaming->handle_ack(logging_ack);
-	}
+	_mavlink.handle_ulog_ack(logging_ack);
 }
 
 void
@@ -2592,14 +2685,18 @@ MavlinkReceiver::handle_message_heartbeat(mavlink_message_t *msg)
 
 			case MAV_TYPE_PARACHUTE:
 				_heartbeat_type_parachute = now;
+				_mavlink.lock_telemetry_status();
 				_mavlink.telemetry_status().parachute_system_healthy =
 					(hb.system_status == MAV_STATE_STANDBY) || (hb.system_status == MAV_STATE_ACTIVE);
+				_mavlink.unlock_telemetry_status();
 				break;
 
 			case MAV_TYPE_ODID:
 				_heartbeat_type_open_drone_id = now;
+				_mavlink.lock_telemetry_status();
 				_mavlink.telemetry_status().open_drone_id_system_healthy =
 					(hb.system_status == MAV_STATE_STANDBY) || (hb.system_status == MAV_STATE_ACTIVE);
+				_mavlink.unlock_telemetry_status();
 				break;
 
 			default:
@@ -2813,6 +2910,7 @@ MavlinkReceiver::publish_hil_battery()
 	battery_status_s hil_battery_status{};
 
 	hil_battery_status.timestamp = hrt_absolute_time();
+	hil_battery_status.id = 1; // MAVLink battery ID 0
 
 	hil_battery_status.cell_count = _param_bat1_n_cells.get();
 	hil_battery_status.remaining = 0.70f;
@@ -2829,13 +2927,7 @@ MavlinkReceiver::publish_hil_battery()
 		hil_battery_status.voltage_cell_v[cell_count] = cells_v;
 	}
 
-	_failure_config.update();
-
-	if (!failure_injection::process_battery(_failure_config, 1, hil_battery_status)) {
-		return;
-	}
-
-	_battery_pub.publish(hil_battery_status);
+	publish_battery_status(mavlink_system.compid, hil_battery_status);
 }
 
 void
@@ -3998,10 +4090,10 @@ MavlinkReceiver::run()
 	// poll timeout in ms. Also defines the max update frequency of the mission & param manager, etc.
 	const int timeout = 10;
 
-#if defined(__PX4_POSIX)
+#if defined(__PX4_POSIX) && !defined(__PX4_ZEPHYR)
 	/* 1500 is the Wifi MTU, so we make sure to fit a full packet */
 	uint8_t buf[1600 * 5];
-#elif defined(CONFIG_NET)
+#elif defined(CONFIG_NET) || defined(CONFIG_NETWORKING)
 	/* 1500 is the Wifi MTU, so we make sure to fit a full packet */
 	uint8_t buf[1000];
 #else
@@ -4263,7 +4355,7 @@ MavlinkReceiver::run()
 
 		CheckHeartbeats(t);
 
-		if (t - last_send_update > timeout * 1000) {
+		if (t > last_send_update + timeout * 1000) {
 			_mission_manager.check_active_mission();
 			_mavlink.lock_send();
 			_mission_manager.send();

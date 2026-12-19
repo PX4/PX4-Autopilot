@@ -72,7 +72,13 @@ void DifferentialActControl::updateActControl()
 		_speed_diff_setpoint = surface_vehicle_steering_setpoint.normalized_steering_setpoint;
 	}
 
-	if (PX4_ISFINITE(_throttle_setpoint) && PX4_ISFINITE(_speed_diff_setpoint)) {
+	// Stop until the active mode publishes the first setpoints, e.g. right after an external mode started
+	if (!(PX4_ISFINITE(_throttle_setpoint) && PX4_ISFINITE(_speed_diff_setpoint))) {
+		stopVehicle();
+		return;
+	}
+
+	{
 		actuator_motors_s actuator_motors_sub{};
 		_actuator_motors_sub.copy(&actuator_motors_sub);
 		const float current_throttle = (actuator_motors_sub.control[0] + actuator_motors_sub.control[1]) / 2.f;
@@ -112,4 +118,16 @@ void DifferentialActControl::stopVehicle()
 	actuator_motors.control[1] = 0.f;
 	actuator_motors.timestamp = _timestamp;
 	_actuator_motors_pub.publish(actuator_motors);
+}
+
+void DifferentialActControl::reset()
+{
+	_throttle_setpoint = NAN;
+	_speed_diff_setpoint = NAN;
+
+	// Drop setpoints published while the controller was idle, they belong to an earlier mode
+	surface_vehicle_thrust_setpoint_s stale_thrust_setpoint{};
+	_surface_vehicle_thrust_setpoint_sub.update(&stale_thrust_setpoint);
+	surface_vehicle_steering_setpoint_s stale_steering_setpoint{};
+	_surface_vehicle_steering_setpoint_sub.update(&stale_steering_setpoint);
 }

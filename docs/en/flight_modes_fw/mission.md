@@ -95,7 +95,7 @@ If any of the checks fail, the user is notified and it is not possible to start 
 
 A subset of the most important checks are listed below:
 
-- Any mission item conflicts with a plan or safety geofence
+- Any mission item conflicts with a plan or safety geofence, or with the [contingency geofence](../config/safety.md#contingency-geofence)
 - More than one land start mission item defined ([MAV_CMD_DO_LAND_START](https://mavlink.io/en/messages/common.html#MAV_CMD_DO_LAND_START))
 - A fixed-wing landing has an infeasible slope angle ([FW_LND_ANG](#FW_LND_ANG))
 - Land start item (`MAV_CMD_DO_LAND_START`) appears in mission before an RTL ("Return") item ([MAV_CMD_NAV_RETURN_TO_LAUNCH](https://mavlink.io/en/messages/common.html#MAV_CMD_NAV_RETURN_TO_LAUNCH))
@@ -148,12 +148,13 @@ Mission Items:
 - [MAV_CMD_NAV_TAKEOFF](https://mavlink.io/en/messages/common.html#MAV_CMD_NAV_TAKEOFF)
 - [MAV_CMD_NAV_LOITER_TO_ALT](https://mavlink.io/en/messages/common.html#MAV_CMD_NAV_LOITER_TO_ALT)
 - [MAV_CMD_DO_JUMP](https://mavlink.io/en/messages/common.html#MAV_CMD_DO_JUMP)
-  - _Param1_ (sequence number) must refer to an earlier mission item.
-    A mission is rejected if a jump targets itself or a later item, even if its repeat count is 0.
-    It is also rejected if the items from the target reach a `DO_JUMP` before a waypoint, the jump itself included, even if its repeat count is 0: a jump cannot target another jump, and a loop needs a waypoint.
+  - _Param1_ (sequence number) must refer to an earlier mission item, and from that item the mission must reach a waypoint (or takeoff, land or loiter item) before it reaches any `DO_JUMP`, including this one.
+    A mission that breaks this rule is rejected, even if the repeat count is 0.
+    So a jump can't target itself, a later item or another `DO_JUMP`, and the looped items must include a waypoint.
   - _Param2_ (repeat count) must be from 0 to 65535.
     A mission with a negative or larger repeat count is rejected.
-  - Up to 9 `DO_JUMP` items in a row are supported: with more, the mission ends there once the first 9 have used up their repeats.
+  - At most 9 `DO_JUMP` items can follow one another with no other item between them.
+    A mission with more is still accepted, but ends at that point once the first 9 have used up their repeats.
 - [MAV_CMD_NAV_ROI](https://mavlink.io/en/messages/common.html#MAV_CMD_NAV_ROI)
 - [MAV_CMD_DO_SET_ROI](https://mavlink.io/en/messages/common.html#MAV_CMD_DO_SET_ROI)
 - [MAV_CMD_DO_SET_ROI_LOCATION](https://mavlink.io/en/messages/common.html#MAV_CMD_DO_SET_ROI_LOCATION)
@@ -219,6 +220,38 @@ Please add an issue report or PR if you find a missing/incorrect message.
 
 :::
 
+## Terrain-Relative Altitude
+
+<Badge type="tip" text="main (PX4 v2.0)" /> <Badge type="warning" text="Experimental" />
+
+::: warning
+This feature is experimental.
+Test missions that use it in simulation first, for example in [SIH with a terrain model](../sim_sih/index.md#terrain).
+:::
+
+Waypoints and loiters ([MAV_CMD_NAV_WAYPOINT](https://mavlink.io/en/messages/common.html#MAV_CMD_NAV_WAYPOINT), [MAV_CMD_NAV_LOITER_UNLIM](https://mavlink.io/en/messages/common.html#MAV_CMD_NAV_LOITER_UNLIM) and [MAV_CMD_NAV_LOITER_TIME](https://mavlink.io/en/messages/common.html#MAV_CMD_NAV_LOITER_TIME)) can set their altitude above the terrain, with the frame [MAV_FRAME_GLOBAL_TERRAIN_ALT](https://mavlink.io/en/messages/common.html#MAV_FRAME_GLOBAL_TERRAIN_ALT).
+A mission that uses this frame on any other item is rejected, as is a mission whose landing approach waypoint (the waypoint before the landing) uses it.
+Only fixed-wing vehicles support it: on multicopters and VTOL vehicles a mission that uses this frame is rejected.
+
+The vehicle then flies at that height above the terrain directly below it, as estimated by EKF2 from a [distance sensor](../sensor/rangefinders.md).
+The terrain below the waypoint is not known in advance, so the altitude follows the terrain along the whole leg.
+To follow it closely, the vehicle may climb and sink up to [FW_T_CLMB_MAX](../advanced_config/parameter_reference.md#FW_T_CLMB_MAX) and [FW_T_SINK_MAX](../advanced_config/parameter_reference.md#FW_T_SINK_MAX), instead of the default rates [FW_T_CLMB_R_SP](../advanced_config/parameter_reference.md#FW_T_CLMB_R_SP) and [FW_T_SINK_R_SP](../advanced_config/parameter_reference.md#FW_T_SINK_R_SP).
+
+A change of the height above the terrain between items is ramped as described in [Altitude Changes Between Waypoints](#altitude-changes-between-waypoints), but in height above the terrain: the ramp goes from the vehicle's current height above the terrain to the new one, and the terrain is added on top of it.
+The terrain is therefore followed along the whole leg, while the change of height is spread over it.
+
+- If [NAV_MIN_GND_DIST](../advanced_config/parameter_reference.md#NAV_MIN_GND_DIST) is set, a mission with a terrain-relative item below that height above the terrain is rejected.
+- The item is reached once the height above the terrain is within the altitude acceptance radius.
+  Without a valid distance to the ground it is reached horizontally only.
+- Without a valid terrain estimate, when a terrain-relative leg starts or after the estimate is lost during it, the vehicle holds its current altitude and a warning is shown.
+  The following terrain-relative items hold the same altitude, whatever their height above the terrain.
+  Once the estimate is valid again, a message is shown and the vehicle follows the terrain again.
+- [Hold mode](../flight_modes_fw/hold.md) entered while established on a terrain-relative loiter keeps following the terrain.
+  Other modes started from a terrain-relative item keep the vehicle's current altitude.
+- The terrain below a terrain-relative item is not known before the flight, so its altitude is not checked by the [feasibility checks](#mission-feasibility-checks): only its horizontal position is checked against the geofence.
+  The geofence altitude limits ([GF_MAX_VER_DIST](../advanced_config/parameter_reference.md#GF_MAX_VER_DIST) and the altitude range of the geofence) are only enforced in flight, by the geofence breach action.
+  Plan the mission so that the terrain plus the height above it stays within them.
+
 ## Mission Command Timeouts
 
 Some mission commands/items can take time to complete, such as a gripper opening and closing, a winch extending or retracting, or a gimbal moving to point at a region of interest.
@@ -262,6 +295,8 @@ Any remaining altitude error is then removed by climbing or sinking once the veh
 ::: info
 The ramp is (re)started whenever the target altitude changes; consecutive waypoints at the same altitude are held level.
 :::
+
+For [terrain-relative](#terrain-relative-altitude) waypoints the ramp applies only to the height above the terrain.
 
 ## Mission Takeoff
 

@@ -90,7 +90,7 @@ float VehicleAirData::AirTemperatureUpdate(const float temperature_baro, Tempera
 	differential_pressure_s differential_pressure;
 
 	if (_differential_pressure_sub.copy(&differential_pressure)
-	    && time_now_us - differential_pressure.timestamp_sample < 1_s
+	    && time_now_us < differential_pressure.timestamp_sample + 1_s
 	    && PX4_ISFINITE(differential_pressure.temperature)) {
 		temperature = differential_pressure.temperature;
 		source = TemperatureSource::AIRSPEED;
@@ -268,6 +268,10 @@ void VehicleAirData::Run()
 		_armed = (vehicle_status.arming_state == vehicle_status_s::ARMING_STATE_ARMED);
 	}
 
+	estimator_status_flags_s latest_estimator_status_flags;
+	const bool landed = _estimator_status_flags_sub.copy(&latest_estimator_status_flags)
+			    && !latest_estimator_status_flags.cs_in_air;
+
 	vehicle_command_s vehicle_command;
 
 	while (_vehicle_command_sub.update(&vehicle_command)) {
@@ -275,16 +279,31 @@ void VehicleAirData::Run()
 		if (vehicle_command.command == vehicle_command_s::VEHICLE_CMD_EXTERNAL_POSITION_ESTIMATE
 		    && PX4_ISFINITE(vehicle_command.param7)) {
 			_external_altitude_set = true;
+			_external_altitude = vehicle_command.param7;
 		}
 	}
 
-	estimator_status_flags_s latest_estimator_status_flags;
+	if (!landed || _armed) {
+		_external_altitude = NAN;
+	}
+
 	bool baro_gnss_calibration_running = false;
 
-	if (_selected_sensor_sub_index >= 0
-	    && _estimator_status_flags_sub.copy(&latest_estimator_status_flags) && !latest_estimator_status_flags.cs_in_air) {
+	if (_selected_sensor_sub_index >= 0 && landed) {
 		if (!_relative_calibration_done) {
 			_relative_calibration_done = UpdateRelativeCalibrations(time_now_us);
+
+		} else if (PX4_ISFINITE(_external_altitude)) {
+			if (_data_sum_count[_selected_sensor_sub_index] > 0) {
+				if (CalibrateToAltitude(_external_altitude)) {
+					PX4_INFO("baro calibrated to external altitude %.1f m", (double)_external_altitude);
+
+				} else {
+					PX4_WARN("baro calibration to external altitude %.1f m failed", (double)_external_altitude);
+				}
+
+				_external_altitude = NAN;
+			}
 
 		} else if (_param_sens_bar_autocal.get() && latest_estimator_status_flags.cs_gps_hgt
 			   && (!_armed || !_baro_gnss_calibration_done) && !_external_altitude_set) {
@@ -385,7 +404,7 @@ bool VehicleAirData::UpdateRelativeCalibrations(const hrt_abstime time_now_us)
 		_calibration_t_first = time_now_us;
 	}
 
-	if (time_now_us - _calibration_t_first > 1_s && _data_sum_count[_selected_sensor_sub_index] > 0) {
+	if ((time_now_us > _calibration_t_first + 1_s) && _data_sum_count[_selected_sensor_sub_index] > 0) {
 		const float pressure_primary = _data_sum[_selected_sensor_sub_index] / _data_sum_count[_selected_sensor_sub_index];
 
 		for (int instance = 0; instance < MAX_SENSOR_COUNT; ++instance) {
@@ -582,13 +601,13 @@ bool VehicleAirData::BaroGNSSAltitudeOffset()
 	}
 
 	if (_baro_gnss_calibration_done) {
-		gnss_baro_offset_stable = (vehicle_gnss.timestamp - _calibration_t_first > kTrackingSettleTime)
+		gnss_baro_offset_stable = (vehicle_gnss.timestamp > _calibration_t_first + kTrackingSettleTime)
 					  && (fabsf(_delta_baro_gnss_lpf.getState()) > kTrackingThreshold);
 
-	} else if (vehicle_gnss.timestamp - _calibration_t_first > kLpfWindow && !PX4_ISFINITE(_baro_gnss_offset_t1)) {
+	} else if ((vehicle_gnss.timestamp > _calibration_t_first + kLpfWindow) && !PX4_ISFINITE(_baro_gnss_offset_t1)) {
 		_baro_gnss_offset_t1 = _delta_baro_gnss_lpf.getState();
 
-	} else if (vehicle_gnss.timestamp - _calibration_t_first > 2 * kLpfWindow && PX4_ISFINITE(_baro_gnss_offset_t1)) {
+	} else if ((vehicle_gnss.timestamp > _calibration_t_first + 2 * kLpfWindow) && PX4_ISFINITE(_baro_gnss_offset_t1)) {
 		if (fabsf(_delta_baro_gnss_lpf.getState() - _baro_gnss_offset_t1) > kDeltaOffsetTolerance) {
 			_baro_gnss_offset_t1 = NAN;
 			_calibration_t_first = 0;
@@ -606,7 +625,13 @@ bool VehicleAirData::BaroGNSSAltitudeOffset()
 	// next check starts a new window
 	_t_first_gnss_sample = 0;
 
-	const float target_altitude = baro_altitude - _delta_baro_gnss_lpf.getState();
+	return CalibrateToAltitude(baro_altitude - _delta_baro_gnss_lpf.getState());
+}
+
+bool VehicleAirData::CalibrateToAltitude(float target_altitude)
+{
+	const float pressure_sealevel = _param_sens_baro_qnh.get() * 100.0f;
+	const float baro_pressure = _data_sum[_selected_sensor_sub_index] / _data_sum_count[_selected_sensor_sub_index];
 
 	// Binary search
 	float low = -10000.0f;

@@ -160,6 +160,16 @@ protected:
 	void _evaluateVehicleLocalPositionSetpoint();
 	void _evaluateDistanceToGround();
 
+	/**
+	 * Continue a trajectory from setpoints that may be unknown (NAN): unknown positions and velocities
+	 * start from the current state, unknown accelerations from zero.
+	 */
+	void _fillUnknownSetpoints(matrix::Vector3f &acceleration, matrix::Vector3f &velocity,
+				   matrix::Vector3f &position) const;
+
+	/** @return true once high enough above the ground to raise the landing gear */
+	bool _highEnoughForLandingGear() const { return _dist_to_ground > 2.f; }
+
 	/** Set constraints to default values */
 	virtual void _setDefaultConstraints();
 
@@ -193,7 +203,6 @@ protected:
 	/* Current vehicle state */
 	matrix::Vector3f _position; /**< current vehicle position */
 	matrix::Vector3f _velocity; /**< current vehicle velocity */
-	matrix::Vector3f _acceleration; /**< current vehicle acceleration (derivative of velocity) */
 
 	float _yaw{}; /**< current vehicle yaw heading */
 	float _unaided_yaw{};

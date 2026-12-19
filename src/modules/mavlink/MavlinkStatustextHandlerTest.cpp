@@ -33,6 +33,7 @@
 
 #include "MavlinkStatustextHandler.hpp"
 #include <gtest/gtest.h>
+#include <string>
 
 static constexpr uint64_t some_time = 12345678;
 static constexpr uint64_t some_other_time = 99999999;
@@ -255,4 +256,84 @@ TEST(MavlinkStatustextHandler, NoGarbageAfterZeroTermination)
 	for (unsigned i = strlen(handler.log_message().text); i < sizeof(log_message_s::text); ++i) {
 		EXPECT_EQ(handler.log_message().text[i], '\0');
 	}
+}
+
+TEST(MavlinkStatustextHandler, SingleFullLength)
+{
+	// A single statustext can use all 50 chars, without zero termination
+	// on the wire. None of them must get lost.
+	MavlinkStatustextHandler handler;
+
+	mavlink_statustext_t statustext {};
+	memset(statustext.text, 'a', sizeof(statustext.text));
+
+	EXPECT_FALSE(handler.should_publish_previous(statustext));
+	EXPECT_TRUE(handler.should_publish_current(statustext, some_time));
+
+	const std::string expected(sizeof(statustext.text), 'a');
+	EXPECT_STREQ(handler.log_message().text, expected.c_str());
+}
+
+TEST(MavlinkStatustextHandler, MiddleMissingAfterTwoChunks)
+{
+	// Two full chunks arrive, the third one goes missing, the fourth one
+	// ends the message. What has been stored so far must be kept.
+	MavlinkStatustextHandler handler;
+
+	mavlink_statustext_t statustext1 {};
+	mavlink_statustext_t statustext2 {};
+	mavlink_statustext_t statustext4 {};
+
+	statustext1.id = 1;
+	statustext2.id = 1;
+	statustext4.id = 1;
+
+	statustext1.chunk_seq = 0;
+	statustext2.chunk_seq = 1;
+	statustext4.chunk_seq = 3;
+
+	memset(statustext1.text, 'a', 50);
+	memset(statustext2.text, 'b', 50);
+	memset(statustext4.text, 'd', 10);
+
+	// The first messages are just stored, we don't have to publish yet.
+	EXPECT_FALSE(handler.should_publish_previous(statustext1));
+	EXPECT_FALSE(handler.should_publish_current(statustext1, some_time));
+	EXPECT_FALSE(handler.should_publish_previous(statustext2));
+	EXPECT_FALSE(handler.should_publish_current(statustext2, some_time + 1));
+	EXPECT_FALSE(handler.should_publish_previous(statustext4));
+	EXPECT_TRUE(handler.should_publish_current(statustext4, some_time + 3));
+
+	// The two stored texts, the missing bracket and the last text.
+	const std::string expected = std::string(50, 'a') + std::string(50, 'b') + "[ missing ... ]" + std::string(10, 'd');
+	EXPECT_STREQ(handler.log_message().text, expected.c_str());
+}
+
+TEST(MavlinkStatustextHandler, FirstMissingAfterPreviousMessage)
+{
+	// An incomplete multi-chunk message (id 1, chunk 0) is followed by a new
+	// message (id 2) whose first chunk went missing (chunk 1). Neither the
+	// previous text nor its chunk sequence must leak into the new message.
+	MavlinkStatustextHandler handler;
+
+	mavlink_statustext_t statustext1 {};
+	statustext1.id = 1;
+	statustext1.chunk_seq = 0;
+	memset(statustext1.text, 'a', 50);
+
+	EXPECT_FALSE(handler.should_publish_previous(statustext1));
+	EXPECT_FALSE(handler.should_publish_current(statustext1, some_time));
+
+	mavlink_statustext_t statustext2 {};
+	statustext2.id = 2;
+	statustext2.chunk_seq = 1;
+	memset(statustext2.text, 'b', 35);
+
+	EXPECT_TRUE(handler.should_publish_previous(statustext2));
+	const std::string expected_prev = std::string(50, 'a') + "[ missing ... ]";
+	EXPECT_STREQ(handler.log_message().text, expected_prev.c_str());
+
+	EXPECT_TRUE(handler.should_publish_current(statustext2, some_other_time));
+	const std::string expected = "[ missing ... ]" + std::string(35, 'b');
+	EXPECT_STREQ(handler.log_message().text, expected.c_str());
 }

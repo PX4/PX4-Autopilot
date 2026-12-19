@@ -13,6 +13,7 @@
 #include <memory>
 #include <set>
 #include <queue>
+#include <vector>
 #include "../transport/can/can.hpp"
 #include <uavcan/util/method_binder.hpp>
 #include <uavcan/node/subscriber.hpp>
@@ -55,11 +56,14 @@ struct PairableCanDriver : public uavcan::ICanDriver, public uavcan::ICanIface
     std::set<PairableCanDriver*> others;
     std::queue<uavcan::CanFrame> read_queue;
     std::queue<uavcan::CanFrame> loopback_queue;
+    std::vector<uavcan::CanFrame> sent;     ///< Every frame put on the bus, oldest first
     uint64_t error_count;
+    bool canfd;
 
     PairableCanDriver(uavcan::ISystemClock& clock)
         : clock(clock)
         , error_count(0)
+        , canfd(false)
     { }
 
     void linkTogether(PairableCanDriver* with)
@@ -102,6 +106,11 @@ struct PairableCanDriver : public uavcan::ICanDriver, public uavcan::ICanIface
     virtual uavcan::int16_t send(const uavcan::CanFrame& frame, uavcan::MonotonicTime, uavcan::CanIOFlags flags)
     {
         assert(!others.empty());
+        if (frame.isCanFd() && !canfd)
+        {
+            return -1;
+        }
+        sent.push_back(frame);
         for (std::set<PairableCanDriver*>::iterator it = others.begin(); it != others.end(); ++it)
         {
             (*it)->read_queue.push(frame);
@@ -142,6 +151,9 @@ struct PairableCanDriver : public uavcan::ICanDriver, public uavcan::ICanIface
     virtual uavcan::int16_t configureFilters(const uavcan::CanFilterConfig*, uavcan::uint16_t) { return -1; }
     virtual uavcan::uint16_t getNumFilters() const { return 0; }
     virtual uavcan::uint64_t getErrorCount() const { return error_count; }
+#if UAVCAN_SUPPORT_CANFD
+    virtual bool isCanFd() const { return canfd; }
+#endif
 };
 
 

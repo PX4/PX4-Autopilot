@@ -122,7 +122,7 @@ void Tailsitter::update_transition_state()
 	const hrt_abstime now = hrt_absolute_time();
 
 	// we need the incoming (virtual) mc attitude setpoints to be recent, otherwise return (means the previous setpoint stays active)
-	if (_mc_virtual_att_sp->timestamp < (now - 1_s)) {
+	if (now > _mc_virtual_att_sp->timestamp + 1_s) {
 		return;
 	}
 
@@ -141,7 +141,7 @@ void Tailsitter::update_transition_state()
 			// the intial attitude setpoint for a backtransition is a combination of the current fw pitch setpoint,
 			// the yaw setpoint and zero roll since we want wings level transition.
 			// If for some reason the fw attitude setpoint is not recent then don't use it and assume 0 pitch
-			if (_fw_virtual_att_sp->timestamp > (now - 1_s)) {
+			if (now < _fw_virtual_att_sp->timestamp + 1_s) {
 				const float pitch_body = Eulerf(Quatf(_fw_virtual_att_sp->q_d)).theta();
 				_q_trans_start = Eulerf(0.f, pitch_body, yaw_sp);
 
@@ -306,7 +306,7 @@ bool Tailsitter::isFrontTransitionCompleted()
 
 	if (pitch <= PITCH_THRESHOLD_AUTO_TRANSITION_TO_FW) {
 		if (airspeed_triggers_transition) {
-			transition_to_fw = _attc->get_calibrated_airspeed() >= _param_vt_arsp_trans.get() ;
+			transition_to_fw = _attc->get_calibrated_airspeed() >= getTransitionAirspeed();
 
 		} else {
 			transition_to_fw = true;
@@ -319,10 +319,10 @@ bool Tailsitter::isFrontTransitionCompleted()
 void Tailsitter::blendThrottleAfterFrontTransition(float scale)
 {
 	// note: MC throttle is negative (as in negative z), while FW throttle is positive (positive x)
-	_v_att_sp->thrust_body[0] = scale * _v_att_sp->thrust_body[0] + (1.f - scale) * (-_last_thr_in_mc);
+	_v_att_sp->thrust_body[0] = math::lerp(-_last_thr_in_mc, _v_att_sp->thrust_body[0], scale);
 }
 
 void Tailsitter::blendThrottleBeginningBackTransition(float scale)
 {
-	_v_att_sp->thrust_body[2] = scale * _v_att_sp->thrust_body[2] + (1.f - scale) * (-_last_thr_in_fw_mode);
+	_v_att_sp->thrust_body[2] = math::lerp(-_last_thr_in_fw_mode, _v_att_sp->thrust_body[2], scale);
 }

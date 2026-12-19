@@ -57,9 +57,9 @@ class FirmwareVersionChecker : public uavcan::IFirmwareVersionChecker
 		uint8_t unique_id[16];
 	};
 
-	// Dynamic allocation is acceptable here: firmware updates only occur before arming
-	// (shouldRequestFirmwareUpdate returns false when armed), so nodes are added and
-	// removed only during the pre-arm phase. The list is cleared in the destructor.
+	// Dynamic allocation is acceptable here: nodes are only added while disarmed.
+	// A node that no longer needs an update is removed in any arming state.
+	// The list is cleared in the destructor.
 	List<UpdatingNode *> _updating_nodes;
 
 	bool _armed = false;
@@ -112,10 +112,6 @@ protected:
 			FirmwareFilePath &out_firmware_file_path)
 	{
 		using namespace std;
-
-		if (_armed) {
-			return false;
-		}
 
 		// per spec: all-zeros unique_id is undefined; node cannot be reliably identified
 		const uint8_t zero_uid[16] {};
@@ -181,7 +177,7 @@ protected:
 			return memcmp(node->unique_id, uid, 16) == 0;
 		});
 
-		if (rv) {
+		if (rv && !_armed) {
 			if (!existing) {
 				UpdatingNode *new_node = new UpdatingNode();
 
@@ -191,13 +187,13 @@ protected:
 				}
 			}
 
-		} else {
+		} else if (!rv) {
 			if (existing) {
 				_updating_nodes.deleteNode(existing);
 			}
 		}
 
-		return rv;
+		return rv && !_armed;
 	}
 
 	/**

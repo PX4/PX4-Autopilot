@@ -79,6 +79,7 @@ echo "[ubuntu.sh] Installing PX4 general dependencies"
 
 sudo apt-get update -y --quiet
 sudo DEBIAN_FRONTEND=noninteractive apt-get -y --quiet --no-install-recommends install \
+	astyle \
 	build-essential \
 	ccache \
 	cmake \
@@ -89,7 +90,10 @@ sudo DEBIAN_FRONTEND=noninteractive apt-get -y --quiet --no-install-recommends i
 	gdb \
 	git \
 	lcov \
+	libgeotiff-dev \
+	libproj-dev \
 	libssl-dev \
+	libtiff-dev \
 	libxml2-dev \
 	libxml2-utils \
 	make \
@@ -171,6 +175,17 @@ if [[ $INSTALL_NUTTX == "true" ]]; then
 		vim-common \
 		;
 
+	# Since Ubuntu 24.04 the clang sanitizer runtimes (ASan, UBSan) are a
+	# separate package that clang only recommends, so --no-install-recommends
+	# leaves them out and any -fsanitize build fails to link. The fuzz tests
+	# need them. On 22.04 they still ship with clang and the package does
+	# not exist.
+	if [[ "${UBUNTU_RELEASE}" != "22.04" ]]; then
+		sudo DEBIAN_FRONTEND=noninteractive apt-get -y --quiet --no-install-recommends install \
+			libclang-rt-dev \
+			;
+	fi
+
 	if [[ "${INSTALL_ARCH}" == "x86_64" ]]; then
 		sudo DEBIAN_FRONTEND=noninteractive apt-get -y --quiet --no-install-recommends install \
 			g++-multilib \
@@ -215,9 +230,6 @@ if [[ $INSTALL_SIM == "true" ]]; then
 	# General simulation dependencies
 	sudo DEBIAN_FRONTEND=noninteractive apt-get -y --quiet --no-install-recommends install \
 		bc \
-		libgeotiff-dev \
-		libproj-dev \
-		libtiff-dev \
 		;
 
 	# Gazebo Harmonic installation (Ubuntu 22.04+)

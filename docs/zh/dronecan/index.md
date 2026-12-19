@@ -41,7 +41,9 @@ DroneCAN 以前称为 UAVCAN v0（或简称 UAVCAN）。该名称于 2022 年更
 - 用于 GNSS（GPS、GLONASS、北斗等）的 GNSS 接收机
   - [ARK GPS](../dronecan/ark_gps.md)
   - [ARK RTK GPS](../dronecan/ark_rtk_gps.md)
-  - [CubePilot Here3](https://www.cubepilot.org/#/here/here3)
+  - [CubePilot Here3/Here3+](https://docs.cubepilot.org/here-3-3+/here-3-manual)
+  - [CubePilot Here4](../dronecan/cubepilot_here4.md)
+  - [CubePilot HerePro](https://docs.cubepilot.org/herepro/herepro-manual)
   - [CUAV NEO v2 Pro GNSS](https://doc.cuav.net/gps/neo-series-gnss/en/neo-v2-pro.html)
   - [CUAV NEO 3 Pro GPS](../gps_compass/gps_cuav_neo_3pro.md)
   - [CUAV NEO 3X GPS](../gps_compass/gps_cuav_neo_3x.md)
@@ -66,7 +68,7 @@ DroneCAN 以前称为 UAVCAN v0（或简称 UAVCAN）。该名称于 2022 年更
 - 距离传感器
   - [ARK Dist](ark_dist.md)
   - [Ark Dist MR](ark_dist_mr.md)
-  - [Avionics Anonymous 激光高度计 UAVCAN 接口](../dronecan/avanon_laser_interface.md)
+  - [LightWare DroneCAN Adapter](../sensor/sfxx_lidar.md#dronecan_setup)
   - [RaccoonLab uRangefidner 和测距仪适配器](https://docs.raccoonlab.co/guide/rangefinder/)
   - [Smartmicro 无人机高度计](smartmicro_t132.md)
 
@@ -132,7 +134,7 @@ PX4 的节点 ID 可以通过 [UAVCAN_NODE_ID](../advanced_config/parameter_refe
 :::info
 只有启用相应的 DroneCAN [传感器订阅](#sensors)后，相关传感器参数才可能存在（在 QGC 中可见）！
 
-例如，只有启用 [UAVCAN_SUB_FLOW](../advanced_config/parameter_reference.md#UAVCAN_SUB_FLOW) 后，[SENS_FLOW_MINHGT](../advanced_config/parameter_reference.md#SENS_FLOW_MINHGT) 参数才会出现。
+For example, [SENS_FLOW0_HMIN](../advanced_config/parameter_reference.md#SENS_FLOW0_HMIN) does not exist until [UAVCAN_SUB_FLOW](../advanced_config/parameter_reference.md#UAVCAN_SUB_FLOW) is enabled.
 :::
 
 例如，要使用已连接的 DroneCAN 智能电池，需要启用 [UAVCAN_SUB_BAT](../advanced_config/parameter_reference.md#UAVCAN_SUB_BAT) 参数，使 PX4 订阅并接收 [BatteryInfo](https://dronecan.github.io/Specification/7._List_of_standard_data_types/#batteryinfo) DroneCAN 消息。如果使用的外设需要知道 PX4 是否已解锁，则需要设置 [UAVCAN_PUB_ARM](../advanced_config/parameter_reference.md#UAVCAN_PUB_ARM) 参数，使 PX4 开始发布 [ArmingStatus](https://dronecan.github.io/Specification/7._List_of_standard_data_types/#armingstatus) 消息。当 [UAVCAN_ENABLE](../advanced_config/parameter_reference.md#UAVCAN_ENABLE) 为 `3`（电调输出）时，会自动发布 ArmingStatus。
@@ -241,11 +243,11 @@ PX4 DroneCAN 参数：
 
 其他 PX4 参数：
 
-- 设置 [SENS_FLOW_MINHGT](../advanced_config/parameter_reference.md#SENS_FLOW_MINHGT) 和 [SENS_FLOW_MAXHGT](../advanced_config/parameter_reference.md#SENS_FLOW_MAXHGT)，即光流传感器的最小和最大工作高度。
-- 设置 [SENS_FLOW_MAXR](../advanced_config/parameter_reference.md#SENS_FLOW_MAXR)，即传感器的最大光流角速率。
-- 通过设置 [EKF2_OF_CTRL](../advanced_config/parameter_reference.md#EKF2_OF_CTRL) 启用光流融合。
+- Set [SENS_FLOW0_HMIN](../advanced_config/parameter_reference.md#SENS_FLOW0_HMIN) and [SENS_FLOW0_HMAX](../advanced_config/parameter_reference.md#SENS_FLOW0_HMAX), the minimum and maximum height of the flow sensor.
+- Set [SENS_FLOW0_MAXR](../advanced_config/parameter_reference.md#SENS_FLOW0_MAXR) the maximum angular flow rate of the sensor.
+- Enable optical flow fusion by setting [EKF2_OF0_CTRL](../advanced_config/parameter_reference.md#EKF2_OF0_CTRL).
 - 要禁用 GPS 辅助（可选），请将 [EKF2_GPS_CTRL](../advanced_config/parameter_reference.md#EKF2_GPS_CTRL) 设为 `0`。
-- 如果光流模块未安装在机体重心处，可以使用 [EKF2_OF_POS_X](../advanced_config/parameter_reference.md#EKF2_OF_POS_X)、[EKF2_OF_POS_Y](../advanced_config/parameter_reference.md#EKF2_OF_POS_Y) 和 [EKF2_OF_POS_Z](../advanced_config/parameter_reference.md#EKF2_OF_POS_Z) 补偿偏移。
+- If the optical flow unit is not positioned at the vehicle centre of gravity you can account for the offset using [SENS_FLOW0_POS_X](../advanced_config/parameter_reference.md#SENS_FLOW0_POS_X), [SENS_FLOW0_POS_Y](../advanced_config/parameter_reference.md#SENS_FLOW0_POS_Y) and [SENS_FLOW0_POS_Z](../advanced_config/parameter_reference.md#SENS_FLOW0_POS_Z).
 
 光流传感器需要测距仪数据。不过，测距仪不必集成在同一模块中；若为独立设备，也可以不通过 DroneCAN 连接。如果测距仪通过 DroneCAN 连接（无论是内置还是独立设备），还需要按[距离传感器部分](#distance-sensor-range-finder)（见上文）所述启用它。
 
@@ -267,6 +269,21 @@ DroneCAN 夹爪不需要设置任何 `UAVCAN_SUB_*`、`UAVCAN_PUB_*`、`CANNODE_
 [DroneCAN 电调和舵机](../dronecan/escs.md)需要配置[电机顺序和舵机输出](../config/actuators.md)。
 
 使用 [UAVCAN_ESC_IFACE](../advanced_config/parameter_reference.md#UAVCAN_ESC_IFACE) 参数选择用于电调数据输出的 CAN 接口（默认选择所有接口）。请注意，DroneCAN 电调应使用独立的专用 CAN 接口，因为电调消息可能占满总线，使其他节点无法获得足够的带宽。
+
+### CAN FD
+
+Boards built with `CONFIG_UAVCAN_CANFD`, such as the ARK FPV, ARK FMU-v6X and ARK FMU-v6XRT, can run a CAN port as CAN FD.
+Set that port's `UAVCAN_FD_RATEn` (for example [UAVCAN_FD_RATE1](../advanced_config/parameter_reference.md#UAVCAN_FD_RATE1) for CAN1) to the data bit rate.
+[UAVCAN_BITRATE](../advanced_config/parameter_reference.md#UAVCAN_BITRATE) stays the arbitration rate, and `0` keeps the port on classic CAN.
+
+On a CAN FD port PX4 sends ESC commands (`uavcan.equipment.esc.RawCommand`) as CAN FD frames, which fit 8 ESCs in one frame.
+It answers each request in the format the request came in, so a node that asks in CAN FD, such as an ESC bootloader reading its firmware during an update, gets CAN FD answers.
+Everything else PX4 sends stays classic, and it receives both formats.
+
+Every node on a CAN FD bus must support CAN FD.
+A data rate the board's CAN clock can't make leaves the port on classic CAN and logs an error; on the 16 MHz CAN clock of the ARK FPV and ARK FMU-v6X that is 5 and 8 Mbit/s.
+On the ARK FMU-v6XRT we recommend 4 Mbit/s or less.
+`uavcan status` shows each port's data rate and the CAN FD frames it sent and received.
 
 ### 灯光
 

@@ -78,7 +78,6 @@ uint16 VEHICLE_CMD_OBLIQUE_SURVEY=260 # Mission command to set a Camera Auto Mou
 uint16 VEHICLE_CMD_DO_SET_STANDARD_MODE=262 # Enable the specified standard MAVLink mode. |MAV_STANDARD_MODE|
 uint16 VEHICLE_CMD_GIMBAL_DEVICE_INFORMATION = 283 # Command to ask information about a low level gimbal.
 
-uint16 VEHICLE_CMD_MISSION_START = 300 # Start running a mission. |first_item: the first mission item to run|last_item: the last mission item to run (after this item is run, the mission ends)|
 uint16 VEHICLE_CMD_ACTUATOR_GROUP_TEST = 309 # Test groups of related actuators (e.g. all actuators contributing to roll torque). |[@enum ACTUATOR_TEST_GROUP] Group|[@range -1,1] Value|Unused|Unused|Unused|Unused|Unused|
 uint16 VEHICLE_CMD_ACTUATOR_TEST = 310 # Actuator testing command. |[@range -1,1] value|[s] timeout|Unused|Unused|output function|
 uint16 VEHICLE_CMD_CONFIGURE_ACTUATOR = 311 # Actuator configuration command. |configuration|Unused|Unused|Unused|output function|
@@ -218,6 +217,13 @@ int8 ARMING_ACTION_ARM = 1
 # param2 in VEHICLE_CMD_DO_GRIPPER.
 uint8 GRIPPER_ACTION_RELEASE = 0
 uint8 GRIPPER_ACTION_GRAB = 1
+
+# Used as param1 in PREFLIGHT_REBOOT_SHUTDOWN command (matches MAVLink REBOOT_SHUTDOWN_ACTION enum).
+uint8 REBOOT_SHUTDOWN_ACTION_NONE = 0 # Do nothing.
+uint8 REBOOT_SHUTDOWN_ACTION_REBOOT = 1 # Reboot.
+uint8 REBOOT_SHUTDOWN_ACTION_SHUTDOWN = 2 # Shut down.
+uint8 REBOOT_SHUTDOWN_ACTION_REBOOT_TO_BOOTLOADER = 3 # Reboot into the PX4 bootloader and stay there until upgraded.
+uint8 REBOOT_SHUTDOWN_ACTION_REBOOT_TO_ROM_BOOTLOADER = 6 # Reboot into the chip's ROM bootloader.
 
 # Used as param1 in DO_SET_SAFETY_SWITCH_STATE command (matches MAVLink SAFETY_SWITCH_STATE enum).
 uint8 SAFETY_SAFE = 0 # Activate safety (MAVLink SAFETY_SWITCH_STATE_SAFE)

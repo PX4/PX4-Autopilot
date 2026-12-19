@@ -109,6 +109,16 @@ public:
 	void set_string(const char *const string, uint8_t volume);
 
 	/**
+	 * Stop the current tune, so that the next set_string() is accepted.
+	 * Call this before changing a string that is still being played.
+	 */
+	void stop()
+	{
+		_repeat = false;
+		reset(false);
+	}
+
+	/**
 	 * Get next note in the current tune, which has been provided by either
 	 * set_control or play_string
 	 * @param  frequency return frequency value (Hz)
@@ -201,7 +211,7 @@ private:
 
 	Tunes::Status tune_end();
 
-	Tunes::Status tune_error();
+	Tunes::Status tune_error(const char *position);
 
 	static const char *const  _default_tunes[];
 	static const bool         _default_tunes_interruptable[];

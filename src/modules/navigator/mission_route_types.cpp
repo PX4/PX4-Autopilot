@@ -86,8 +86,10 @@ bool RtlRoutePlan::valid() const
 	case GoalType::kSafePoint:
 		return safe_point_index >= 0 && branch_off_position.valid() && branch_off_mission_item_index >= 0;
 
+	case GoalType::kHome:
+		return safe_point_index < 0 && branch_off_position.valid() && branch_off_mission_item_index >= 0;
+
 	case GoalType::kMissionLand:
-	case GoalType::kMissionTakeoff:
 		return safe_point_index < 0 && !branch_off_position.valid() && branch_off_mission_item_index < 0;
 	}
 
@@ -152,8 +154,13 @@ bool updateVtolStateFromMissionItem(const mission_item_s &mission_item, uint8_t 
 
 float getAbsoluteAltitudeForMissionItem(const mission_item_s &mission_item, float home_altitude_amsl)
 {
-	if (mission_item.altitude_is_relative) {
+	if (mission_item_altitude_is_relative(mission_item)) {
 		return PX4_ISFINITE(home_altitude_amsl) ? mission_item.altitude + home_altitude_amsl : NAN;
+	}
+
+	if (mission_item_altitude_is_terrain(mission_item)) {
+		// the terrain below the item is unknown: no route is planned through it
+		return NAN;
 	}
 
 	return mission_item.altitude;
@@ -179,13 +186,13 @@ bool extractSafePointPosition(const mission_item_s &safe_point_item, float home_
 
 	// Rally-point safe points are expected in global AMSL or global-relative-altitude frames.
 	switch (safe_point_item.frame) {
-	case NAV_FRAME_GLOBAL:
-	case NAV_FRAME_GLOBAL_INT:
+	case navigator_mission_item_s::FRAME_GLOBAL:
+	case navigator_mission_item_s::FRAME_GLOBAL_INT:
 		position.alt = safe_point_item.altitude;
 		break;
 
-	case NAV_FRAME_GLOBAL_RELATIVE_ALT:
-	case NAV_FRAME_GLOBAL_RELATIVE_ALT_INT:
+	case navigator_mission_item_s::FRAME_GLOBAL_RELATIVE_ALT:
+	case navigator_mission_item_s::FRAME_GLOBAL_RELATIVE_ALT_INT:
 		if (!PX4_ISFINITE(home_altitude_amsl)) {
 			return false;
 		}
@@ -218,65 +225,6 @@ loiter_point_s makeVtolLandApproachPoint(const mission_item_s &mission_item, flo
 	approach.height_m = position.alt;
 	approach.loiter_radius_m = mission_item.loiter_radius;
 	return approach;
-}
-
-const char *failureReasonString(FailureReason failure_reason)
-{
-	switch (failure_reason) {
-	case FailureReason::kNone:
-		return "None";
-
-	case FailureReason::kNoValidGlobalPos:
-		return "NoValidGlobalPos";
-
-	case FailureReason::kInvalidRequest:
-		return "InvalidRequest";
-
-	case FailureReason::kNoValidWaypoints:
-		return "NoValidWaypoints";
-
-	case FailureReason::kNoValidSafePoints:
-		return "NoValidSafePoints";
-
-	case FailureReason::kNoValidPath:
-		return "NoValidPath";
-
-	case FailureReason::kInternalError:
-		return "InternalError";
-
-	case FailureReason::kLoadFailed:
-		return "LoadFailed";
-
-	case FailureReason::kPositionItemInvalid:
-		return "PositionItemInvalid";
-
-	case FailureReason::kNoValidCandidateFound:
-		return "NoValidCandidateFound";
-
-	case FailureReason::kGeofenceUnavailable:
-		return "GeofenceUnavailable";
-
-	default:
-		return "Unknown";
-	}
-}
-
-const char *goalTypeString(GoalType goal_type)
-{
-	switch (goal_type) {
-	case GoalType::kSafePoint:
-		return "safe_point";
-
-	case GoalType::kMissionLand:
-		return "mission_land";
-
-	case GoalType::kMissionTakeoff:
-		return "mission_takeoff";
-
-	case GoalType::kNone:
-	default:
-		return "none";
-	}
 }
 
 } // namespace mission_route

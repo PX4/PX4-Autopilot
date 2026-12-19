@@ -93,7 +93,7 @@ void BlockLocalPositionEstimator::landCorrect()
 
 void BlockLocalPositionEstimator::landCheckTimeout()
 {
-	if (_timeStamp - _time_last_land > LAND_TIMEOUT) {
+	if (_timeStamp > _time_last_land + LAND_TIMEOUT) {
 		if (!(_sensorTimeout & SENSOR_LAND)) {
 			_sensorTimeout |= SENSOR_LAND;
 			_landCount = 0;

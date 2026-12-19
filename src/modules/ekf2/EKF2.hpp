@@ -67,6 +67,7 @@
 #include <uORB/topics/ekf2_timestamps.h>
 #include <uORB/topics/estimator_bias.h>
 #include <uORB/topics/estimator_bias3d.h>
+#include <uORB/topics/estimator_selector_status.h>
 #include <uORB/topics/estimator_event_flags.h>
 #include <uORB/topics/estimator_innovations.h>
 #include <uORB/topics/estimator_sensor_bias.h>
@@ -104,7 +105,6 @@
 #endif // CONFIG_EKF2_BAROMETER
 
 #if defined(CONFIG_EKF2_GNSS)
-# include <uORB/topics/sensor_gnss.h>
 # include <uORB/topics/vehicle_gnss.h>
 #endif // CONFIG_EKF2_GNSS
 
@@ -176,10 +176,6 @@ private:
 #if defined(CONFIG_EKF2_BAROMETER)
 	void PublishBaroBias(const hrt_abstime &timestamp);
 #endif // CONFIG_EKF2_BAROMETER
-
-#if defined(CONFIG_EKF2_RANGE_FINDER)
-	void PublishRngHgtBias(const hrt_abstime &timestamp);
-#endif // CONFIG_EKF2_RANGE_FINDER
 
 #if defined(CONFIG_EKF2_EXTERNAL_VISION)
 	void PublishEvPosBias(const hrt_abstime &timestamp);
@@ -384,6 +380,9 @@ private:
 	uORB::Subscription _estimator_fusion_control_sub{ORB_ID(estimator_fusion_control)}; ///< replay mode input
 	bool _fusion_control_from_replay{false};
 	uORB::Publication<vehicle_command_ack_s> _vehicle_command_ack_pub{ORB_ID(vehicle_command_ack)};
+#if defined(CONFIG_EKF2_MULTI_INSTANCE)
+	uORB::Subscription _estimator_selector_status_sub {ORB_ID(estimator_selector_status)};
+#endif // CONFIG_EKF2_MULTI_INSTANCE
 
 	enum SensEn : uint16_t {
 		GPS0   = 1 << 0,

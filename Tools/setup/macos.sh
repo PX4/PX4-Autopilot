@@ -62,7 +62,7 @@ fi
 # explicitly here before `brew install`.
 #
 # - osx-cross/arm: arm-gcc-bin@13 (ARM cross-compiler)
-# - PX4/px4:       fastdds, genromfs, kconfig-frontends (PX4-specific)
+# - PX4/px4:       genromfs, kconfig-frontends (PX4-specific)
 #
 # Homebrew 6.0+ refuses to load formulae from third-party taps unless they
 # are explicitly trusted ("Refusing to load formula ... from untrusted tap"),
@@ -84,10 +84,8 @@ brew tap PX4/px4
 # Package list. This replaces the px4-dev meta-formula, which is kept
 # as a deprecated no-op upstream. See PX4/homebrew-px4 for history.
 PX4_BREW_PACKAGES=(
-	bash-completion
 	ccache
 	cmake
-	fastdds
 	genromfs
 	kconfig-frontends
 	ncurses
@@ -136,9 +134,6 @@ if [[ $INSTALL_SIM == "--sim-tools" ]]; then
 	# package, so the lock keeps installing the same gz, protobuf and
 	# abseil binaries. See macos/pixi.toml.
 	PX4_SIM_BREW_PACKAGES=(
-		exiftool
-		glog
-		graphviz
 		libgeotiff # SIH terrain elevation (GeoTIFF DEM), pulls libtiff and proj
 		pixi
 	)

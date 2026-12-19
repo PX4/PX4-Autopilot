@@ -87,7 +87,7 @@ bool MavlinkMissionManager::_dataman_init = false;
 uint16_t MavlinkMissionManager::_count[3] = { 0, 0, 0 };
 uint32_t MavlinkMissionManager::_crc32[3] = { 0, 0, 0 };
 int32_t MavlinkMissionManager::_current_seq = 0;
-bool MavlinkMissionManager::_transfer_in_progress = false;
+px4::atomic<MavlinkMissionManager *> MavlinkMissionManager::_transfer_owner{nullptr};
 
 // Non-recursive: the count updaters that already hold it use update_active_mission_locked().
 // Statically initialized so no runtime init (and no non-portable recursive initializer) is needed.
@@ -522,11 +522,73 @@ MavlinkMissionManager::send_mission_item_reached(uint16_t seq)
 	PX4_DEBUG("WPM: Send MISSION_ITEM_REACHED reached_seq %u", wp_reached.seq);
 }
 
+bool
+MavlinkMissionManager::try_claim_transfer()
+{
+	MavlinkMissionManager *expected = nullptr;
+
+	// The guard is a single pointer, so a CAS is sufficient and keeps claim and
+	// release independent of _shared_state_mutex. That mutex can be held across
+	// dataman I/O for seconds, and teardown must not block mavlink stop on it.
+	return _transfer_owner.compare_exchange(&expected, this);
+}
+
+void
+MavlinkMissionManager::release_transfer()
+{
+	// Only the owner can release the guard; a foreign instance must not clear
+	// another instance's claim.
+	MavlinkMissionManager *expected = this;
+	_transfer_owner.compare_exchange(&expected, nullptr);
+}
+
+bool
+MavlinkMissionManager::transfer_timed_out(MAVLINK_WPM_STATES state, uint64_t time_last_recv, uint64_t timeout_us)
+{
+	return state != MAVLINK_WPM_STATE_IDLE && time_last_recv != 0
+	       && hrt_elapsed_time(&time_last_recv) > timeout_us;
+}
+
+bool
+MavlinkMissionManager::check_transfer_timeout()
+{
+	const uint64_t timeout = mission_protocol_timeout_us(_mavlink.get_mode() == Mavlink::MAVLINK_MODE_IRIDIUM);
+
+	if (!transfer_timed_out(_state, _time_last_recv, timeout)) {
+		return false;
+	}
+
+	PX4_DEBUG("WPM: Last operation (state=%d) timed out, changing state to MAVLINK_WPM_STATE_IDLE", _state);
+
+	switch_to_idle_state();
+
+	// release_transfer() is lock-free, so it is safe here even though send()
+	// holds _shared_state_mutex.
+	release_transfer();
+	return true;
+}
+
 void
 MavlinkMissionManager::send()
 {
-	// do not send anything over high latency communication
+	// do not send periodic telemetry over high latency communication
 	if (_mavlink.get_mode() == Mavlink::MAVLINK_MODE_IRIDIUM) {
+		// An upload can stall here: its state machine advances from
+		// handle_message(), so send() would otherwise never reach the timeout
+		// check below and the global guard would stay claimed forever. Only reap
+		// uploads; leave downloads alone. The only message this branch may emit is
+		// the cancellation ACK below.
+		if (_state == MAVLINK_WPM_STATE_GETLIST) {
+			if (check_transfer_timeout()) {
+				// The uploader is waiting for the next request; tell it explicitly
+				// instead of letting it hang until its own timeout.
+				send_mission_ack(_transfer_partner_sysid, _transfer_partner_compid,
+						 MAV_MISSION_OPERATION_CANCELLED);
+				events::send(events::ID("mavlink_mission_iridium_timeout"), events::Log::Warning,
+					     "Mission upload over Iridium timed out, aborting transfer");
+			}
+		}
+
 		return;
 	}
 
@@ -605,19 +667,18 @@ MavlinkMissionManager::send()
 	}
 
 	/* check for timed-out operations */
-	if (_state != MAVLINK_WPM_STATE_IDLE && (_time_last_recv > 0)
+	if (_state == MAVLINK_WPM_STATE_SENDLIST && _transfer_seq == _transfer_count && (_time_last_recv > 0)
 	    && hrt_elapsed_time(&_time_last_recv) > MAVLINK_MISSION_PROTOCOL_TIMEOUT_DEFAULT) {
 
+		// The partner has every item and only its final MISSION_ACK is missing. A lost ACK before a following
+		// MISSION_REQUEST_LIST is already tolerated, so don't warn when no request follows (e.g. after rally points).
+		PX4_DEBUG("WPM: SENDLIST complete but MISSION_ACK missing, switch to state IDLE");
+		switch_to_idle_state();
+
+	} else if (check_transfer_timeout()) {
 		_mavlink.send_statustext_critical("Mission sync timeout\t");
 		events::send(events::ID("mavlink_mission_sync_timeout"), events::Log::Error,
 			     "Mission sync timeout, aborting transfer");
-
-		PX4_DEBUG("WPM: Last operation (state=%d) timed out, changing state to MAVLINK_WPM_STATE_IDLE", _state);
-
-		switch_to_idle_state();
-
-		// since we are giving up, reset this state also, so another request can be started.
-		_transfer_in_progress = false;
 
 	} else if (_state == MAVLINK_WPM_STATE_GETLIST && (_time_last_sent > 0)
 		   && hrt_elapsed_time(&_time_last_sent) > MAVLINK_MISSION_RETRY_TIMEOUT_DEFAULT) {
@@ -728,14 +789,14 @@ MavlinkMissionManager::handle_mission_ack(const mavlink_message_t *msg)
 		if (wpa.type == MAV_MISSION_OPERATION_CANCELLED) {
 			PX4_DEBUG("WPM: MISSION_ACK CANCELLED, switch to state IDLE");
 			switch_to_idle_state();
-			_transfer_in_progress = false;
+			release_transfer();
 
 		} else if (wpa.type != MAV_MISSION_ACCEPTED) {
 			PX4_WARN("Mission ack result was %d", wpa.type);
 
 			if (_mission_type == wpa.mission_type) {
 				switch_to_idle_state();
-				_transfer_in_progress = false;
+				release_transfer();
 			}
 		}
 	}
@@ -949,12 +1010,11 @@ MavlinkMissionManager::handle_mission_count(const mavlink_message_t *msg)
 	if (_state == MAVLINK_WPM_STATE_IDLE) {
 		_time_last_recv = hrt_absolute_time();
 
-		if (_transfer_in_progress) { // Transfer over different mavlink instance. ignore
+		if (!try_claim_transfer()) { // Transfer over different mavlink instance. ignore
 			send_mission_ack(msg->sysid, msg->compid, MAV_MISSION_ERROR);
 			return;
 		}
 
-		_transfer_in_progress = true;
 		_transfer_partner_sysid = msg->sysid;
 		_transfer_partner_compid = msg->compid;
 		_mission_type = (MAV_MISSION_TYPE)wpc.mission_type;
@@ -965,7 +1025,7 @@ MavlinkMissionManager::handle_mission_count(const mavlink_message_t *msg)
 			PX4_DEBUG("WPM: MISSION_COUNT ERROR: too many waypoints (%d), supported: %d", wpc.count, current_max_item_count());
 
 			send_mission_ack(_transfer_partner_sysid, _transfer_partner_compid, MAV_MISSION_NO_SPACE);
-			_transfer_in_progress = false;
+			release_transfer();
 			return;
 		}
 
@@ -1004,7 +1064,7 @@ MavlinkMissionManager::handle_mission_count(const mavlink_message_t *msg)
 			}
 
 			send_mission_ack(_transfer_partner_sysid, _transfer_partner_compid, MAV_MISSION_ACCEPTED);
-			_transfer_in_progress = false;
+			release_transfer();
 			return;
 		}
 
@@ -1028,13 +1088,14 @@ MavlinkMissionManager::handle_mission_count(const mavlink_message_t *msg)
 
 		default:
 			PX4_ERR("mission type %u not handled", _mission_type);
-			_transfer_in_progress = false;
+			release_transfer();
 			send_mission_ack(_transfer_partner_sysid, _transfer_partner_compid, MAV_MISSION_INVALID);
 			return;
 		}
 
 		_state = MAVLINK_WPM_STATE_GETLIST;
 		_transfer_seq = 0;
+		_fence_polygon = {};
 		_transfer_count = wpc.count;
 		_transfer_current_seq = -1;
 		_transfer_land_start_marker = -1;
@@ -1097,7 +1158,7 @@ MavlinkMissionManager::handle_mission_item_float(const mavlink_message_t *msg)
 
 		send_mission_ack(_transfer_partner_sysid, _transfer_partner_compid, MAV_MISSION_UNSUPPORTED);
 		switch_to_idle_state();
-		_transfer_in_progress = false;
+		release_transfer();
 	}
 }
 
@@ -1126,7 +1187,7 @@ MavlinkMissionManager::handle_mission_item(const mavlink_message_t *msg)
 
 		if (_state == MAVLINK_WPM_STATE_GETLIST) {
 			switch_to_idle_state();
-			_transfer_in_progress = false;
+			release_transfer();
 		}
 
 		return;
@@ -1193,7 +1254,7 @@ MavlinkMissionManager::handle_mission_item(const mavlink_message_t *msg)
 
 		send_mission_ack(_transfer_partner_sysid, _transfer_partner_compid, ret);
 		switch_to_idle_state();
-		_transfer_in_progress = false;
+		release_transfer();
 		return;
 	}
 
@@ -1251,15 +1312,12 @@ MavlinkMissionManager::handle_mission_item(const mavlink_message_t *msg)
 			mission_fence_point.lat = mission_item.lat;
 			mission_fence_point.lon = mission_item.lon;
 			mission_fence_point.alt = mission_item.altitude;
+			ret = check_fence_item(mission_item, wp.seq);
+			check_failed = ret != MAV_MISSION_ACCEPTED;
 
 			if (mission_item.nav_cmd == MAV_CMD_NAV_FENCE_POLYGON_VERTEX_INCLUSION ||
 			    mission_item.nav_cmd == MAV_CMD_NAV_FENCE_POLYGON_VERTEX_EXCLUSION) {
 				mission_fence_point.vertex_count = mission_item.vertex_count;
-
-				if (mission_item.vertex_count < 3) { // feasibility check
-					PX4_ERR("Fence: too few vertices");
-					check_failed = true;
-				}
 
 			} else {
 				mission_fence_point.circle_radius = mission_item.circle_radius;
@@ -1291,7 +1349,8 @@ MavlinkMissionManager::handle_mission_item(const mavlink_message_t *msg)
 	if (write_failed || check_failed) {
 		PX4_DEBUG("WPM: MISSION_ITEM ERROR: error writing seq %u to dataman ID %i", wp.seq, _transfer_dataman_id);
 
-		send_mission_ack(_transfer_partner_sysid, _transfer_partner_compid, MAV_MISSION_ERROR);
+		send_mission_ack(_transfer_partner_sysid, _transfer_partner_compid,
+				 ret != MAV_MISSION_ACCEPTED ? ret : MAV_MISSION_ERROR);
 
 		if (write_failed) {
 			_mavlink.send_statustext_critical("Unable to write on micro SD\t");
@@ -1300,7 +1359,7 @@ MavlinkMissionManager::handle_mission_item(const mavlink_message_t *msg)
 		}
 
 		switch_to_idle_state();
-		_transfer_in_progress = false;
+		release_transfer();
 		return;
 	}
 
@@ -1369,12 +1428,65 @@ MavlinkMissionManager::handle_mission_item(const mavlink_message_t *msg)
 			send_mission_ack(_transfer_partner_sysid, _transfer_partner_compid, MAV_MISSION_ERROR);
 		}
 
-		_transfer_in_progress = false;
+		release_transfer();
 
 	} else {
 		/* request next item */
 		send_mission_request(_transfer_partner_sysid, _transfer_partner_compid, _transfer_seq);
 	}
+}
+
+uint8_t
+MavlinkMissionManager::check_fence_item(const mission_item_s &mission_item, uint16_t seq)
+{
+	const bool is_polygon = mission_item.nav_cmd == MAV_CMD_NAV_FENCE_POLYGON_VERTEX_INCLUSION
+				|| mission_item.nav_cmd == MAV_CMD_NAV_FENCE_POLYGON_VERTEX_EXCLUSION;
+	const bool is_circle = mission_item.nav_cmd == MAV_CMD_NAV_FENCE_CIRCLE_INCLUSION
+			       || mission_item.nav_cmd == MAV_CMD_NAV_FENCE_CIRCLE_EXCLUSION;
+
+	if (!is_polygon && !is_circle && mission_item.nav_cmd != MAV_CMD_NAV_FENCE_RETURN_POINT) {
+		return MAV_MISSION_UNSUPPORTED;
+	}
+
+	// Navigator drops the whole fence for a vertex or circle center outside the lat/lon range (e.g. latitude 95)
+	// or a circle radius that is not above 0 (e.g. 0 or NaN), see Geofence::_validateFenceArea().
+	if ((is_polygon || is_circle) && fabs(mission_item.lat) > 90.0) {
+		return MAV_MISSION_INVALID_PARAM5_X;
+	}
+
+	if ((is_polygon || is_circle) && fabs(mission_item.lon) > 180.0) {
+		return MAV_MISSION_INVALID_PARAM6_Y;
+	}
+
+	if (is_circle && !(PX4_ISFINITE(mission_item.circle_radius) && mission_item.circle_radius > 0.f)) {
+		return MAV_MISSION_INVALID_PARAM1;
+	}
+
+	// Each vertex of a polygon has the command and the vertex count of its first vertex.
+	if (_fence_polygon.remaining > 0) {
+		if (mission_item.nav_cmd != _fence_polygon.command) {
+			return MAV_MISSION_INVALID;
+		}
+
+		if (mission_item.vertex_count != _fence_polygon.vertex_count) {
+			return MAV_MISSION_INVALID_PARAM1;
+		}
+
+		--_fence_polygon.remaining;
+
+	} else if (is_polygon) {
+		// The polygon must fit in the rest of the upload. Fewer than kMinFencePolygonVertices vertices are already
+		// rejected by parse_mavlink_mission_item().
+		if (mission_item.vertex_count > _transfer_count - seq) {
+			return MAV_MISSION_INVALID_PARAM1;
+		}
+
+		_fence_polygon.remaining = mission_item.vertex_count - 1;
+		_fence_polygon.vertex_count = mission_item.vertex_count;
+		_fence_polygon.command = mission_item.nav_cmd;
+	}
+
+	return MAV_MISSION_ACCEPTED;
 }
 
 
@@ -1451,23 +1563,21 @@ int
 MavlinkMissionManager::parse_mavlink_mission_item(const mavlink_mission_item_int_t *mavlink_mission_item,
 		struct mission_item_s *mission_item)
 {
+	// Terrain-relative altitude is only meaningful for mission items, not for fence or rally points.
+	const bool terrain_frame_allowed = _mission_type == MAV_MISSION_TYPE_MISSION
+					   && (mavlink_mission_item->frame == MAV_FRAME_GLOBAL_TERRAIN_ALT
+					       || mavlink_mission_item->frame == MAV_FRAME_GLOBAL_TERRAIN_ALT_INT);
+
 	if (mavlink_mission_item->frame == MAV_FRAME_GLOBAL ||
 	    mavlink_mission_item->frame == MAV_FRAME_GLOBAL_RELATIVE_ALT ||
 	    mavlink_mission_item->frame == MAV_FRAME_GLOBAL_INT ||
-	    mavlink_mission_item->frame == MAV_FRAME_GLOBAL_RELATIVE_ALT_INT) {
-		// This is a mission item with a global coordinate
+	    mavlink_mission_item->frame == MAV_FRAME_GLOBAL_RELATIVE_ALT_INT ||
+	    terrain_frame_allowed) {
+		// This is a mission item with a global coordinate. How the altitude is referenced is
+		// carried by the frame, stored in mission_item->frame below.
 		mission_item->lat = ((double)mavlink_mission_item->x) * 1e-7;
 		mission_item->lon = ((double)mavlink_mission_item->y) * 1e-7;
 		mission_item->altitude = mavlink_mission_item->z;
-
-		if (mavlink_mission_item->frame == MAV_FRAME_GLOBAL ||
-		    mavlink_mission_item->frame == MAV_FRAME_GLOBAL_INT) {
-			mission_item->altitude_is_relative = false;
-
-		} else if (mavlink_mission_item->frame == MAV_FRAME_GLOBAL_RELATIVE_ALT ||
-			   mavlink_mission_item->frame == MAV_FRAME_GLOBAL_RELATIVE_ALT_INT) {
-			mission_item->altitude_is_relative = true;
-		}
 
 		{
 			uint8_t zero_mask = 0;
@@ -1575,9 +1685,18 @@ MavlinkMissionManager::parse_mavlink_mission_item(const mavlink_mission_item_int
 			break;
 
 		case MAV_CMD_NAV_FENCE_POLYGON_VERTEX_INCLUSION:
-		case MAV_CMD_NAV_FENCE_POLYGON_VERTEX_EXCLUSION:
-			mission_item->nav_cmd = (NAV_CMD)mavlink_mission_item->command;
-			mission_item->vertex_count = (uint16_t)(mavlink_mission_item->param1 + 0.5f);
+		case MAV_CMD_NAV_FENCE_POLYGON_VERTEX_EXCLUSION: {
+				// Preserve rounding, but validate before converting an untrusted float to an integer.
+				const float vertex_count = mavlink_mission_item->param1 + 0.5f;
+
+				if (!PX4_ISFINITE(vertex_count) || vertex_count < kMinFencePolygonVertices
+				    || vertex_count >= static_cast<float>(DM_KEY_FENCE_POINTS_MAX) + 1.f) {
+					return MAV_MISSION_INVALID_PARAM1;
+				}
+
+				mission_item->nav_cmd = (NAV_CMD)mavlink_mission_item->command;
+				mission_item->vertex_count = static_cast<uint16_t>(vertex_count);
+			}
 			break;
 
 		case MAV_CMD_NAV_FENCE_CIRCLE_INCLUSION:
@@ -1705,6 +1824,7 @@ MavlinkMissionManager::parse_mavlink_mission_item(const mavlink_mission_item_int
 		case MAV_CMD_DO_SET_CAM_TRIGG_INTERVAL:
 		case MAV_CMD_SET_CAMERA_MODE:
 		case MAV_CMD_SET_CAMERA_SOURCE:
+		case MAV_CMD_SET_CAMERA_ZOOM:
 		case MAV_CMD_DO_VTOL_TRANSITION:
 		case MAV_CMD_NAV_DELAY:
 		case MAV_CMD_NAV_RETURN_TO_LAUNCH:
@@ -1750,7 +1870,7 @@ MavlinkMissionManager::parse_mavlink_mission_item(const mavlink_mission_item_int
 	mission_item->autocontinue = mavlink_mission_item->autocontinue;
 	// mission_item->index = mavlink_mission_item->seq;
 
-	mission_item->origin = ORIGIN_MAVLINK;
+	mission_item->origin = navigator_mission_item_s::ORIGIN_MAVLINK;
 
 	return MAV_MISSION_ACCEPTED;
 }
@@ -1827,8 +1947,11 @@ MavlinkMissionManager::format_mavlink_mission_item(const struct mission_item_s *
 		mavlink_mission_item->y = round(mission_item->lon * 1e7);
 		mavlink_mission_item->z = mission_item->altitude;
 
-		if (mission_item->altitude_is_relative) {
+		if (mission_item_altitude_is_relative(*mission_item)) {
 			mavlink_mission_item->frame = MAV_FRAME_GLOBAL_RELATIVE_ALT_INT;
+
+		} else if (mission_item_altitude_is_terrain(*mission_item)) {
+			mavlink_mission_item->frame = MAV_FRAME_GLOBAL_TERRAIN_ALT;
 
 		} else {
 			mavlink_mission_item->frame = MAV_FRAME_GLOBAL_INT;

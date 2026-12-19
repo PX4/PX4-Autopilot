@@ -403,6 +403,43 @@ pga460 <command> [arguments...]
    help
 ```
 
+## ptgl100
+
+Source: [drivers/distance_sensor/ptgl100](https://github.com/PX4/PX4-Autopilot/tree/main/src/drivers/distance_sensor/ptgl100)
+
+### Description
+
+Serial driver for the JRT PTGL-100 laser rangefinder (460800 baud, 8N1).
+Set SENS_PTGL100_CFG to an unused serial port and reboot to start automatically.
+SENS_PTGL100_ROT selects orientation (downward by default).
+
+Publishes distance_sensor for MAVLink DISTANCE_SENSOR and the default ULog profile.
+Use `listener distance_sensor` to view data, and `ptgl100 status` for its instance.
+Uses the revised 0x68/0x69 protocol with 24-bit distances in millimetres.
+
+### Examples
+
+```
+ptgl100 start -d /dev/ttyS1
+ptgl100 status
+ptgl100 stop
+```
+
+### Usage {#ptgl100_usage}
+
+```
+ptgl100 <command> [arguments...]
+ Commands:
+   start
+     -d <val>    Serial device
+     [-R <val>]  Sensor rotation
+                 default: 25
+
+   stop
+
+   status        print status info
+```
+
 ## sony_asdt1
 
 Source: [drivers/distance_sensor/sony](https://github.com/PX4/PX4-Autopilot/tree/main/src/drivers/distance_sensor/sony)

@@ -116,13 +116,6 @@ enum MagFuseType : uint8_t {
 };
 #endif // CONFIG_EKF2_MAGNETOMETER
 
-#if defined(CONFIG_EKF2_TERRAIN)
-enum class TerrainFusionMask : uint8_t {
-	TerrainFuseRangeFinder = (1 << 0),
-	TerrainFuseOpticalFlow = (1 << 1)
-};
-#endif // CONFIG_EKF2_TERRAIN
-
 enum class HeightSensor : uint8_t {
 	BARO  = 0,
 	GNSS  = 1,
@@ -197,11 +190,6 @@ struct gnssSample {
 	float       hacc{};       ///< 1-std horizontal position error (m)
 	float       vacc{};       ///< 1-std vertical position error (m)
 	float       sacc{};       ///< 1-std speed error (m/sec)
-	uint8_t     fix_type{};   ///< 0-1: no fix, 2: 2D fix, 3: 3D fix, 4: RTCM code differential, 5: Real-Time
-	uint8_t     nsats{};      ///< number of satellites used
-	float       pdop{};       ///< position dilution of precision
-	bool        spoofed{};    ///< true if GNSS data is spoofed
-	bool        jammed{};     ///< true if GNSS data is jammed
 	Vector3f    pos_body{};   ///< position of GPS antenna in body frame (m)
 	bool        usable{};     ///< the sample passes the GNSS checks of the sensors module
 	bool        sacc_passes_strict{}; ///< the speed accuracy passes the strict check (GNSS_REQ_SACC), also in flight, or that check is disabled
@@ -439,7 +427,6 @@ struct parameters {
 	// Terrain estimation
 	float ekf2_terr_noise{5.0f};            ///< process noise for terrain offset (m/sec)
 	float ekf2_terr_grad{0.5f};             ///< gradient of terrain used to estimate process noise due to changing position (m/m)
-	const float terrain_timeout{10.f};      ///< maximum time for invalid bottom distance measurements before resetting terrain estimate (s)
 #endif // CONFIG_EKF2_TERRAIN
 
 #if defined(CONFIG_EKF2_TERRAIN) || defined(CONFIG_EKF2_OPTICAL_FLOW) || defined(CONFIG_EKF2_RANGE_FINDER)

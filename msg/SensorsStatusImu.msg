@@ -3,16 +3,24 @@
 #
 uint64 timestamp # time since system start (microseconds)
 
+uint8 HEALTH_ABSENT = 0
+uint8 HEALTH_OK = 1
+uint8 HEALTH_FAULTY = 2 # no data, stale data, timeout or driver errors
+uint8 HEALTH_INCONSISTENT = 3 # differs from the other sensors by more than the SENS_IMU_INC_* limits
+uint8 HEALTH_DISAGREEMENT = 4 # the sensors differ by more than the SENS_IMU_INC_* limits and the faulty one cannot be identified
+
 uint32 accel_device_id_primary       # current primary accel device id for reference
 
 uint32[4] accel_device_ids
 float32[4] accel_inconsistency_m_s_s # magnitude of acceleration difference between IMU instance and mean in m/s^2.
-bool[4] accel_healthy
+float32[4] accel_accumulated_error_m_s # inconsistency above SENS_IMU_INC_ACC integrated over time in m/s, NAN for an absent sensor or without the check
+uint8[4] accel_health # HEALTH_* of each accelerometer
 uint8[4] accel_priority
 
 uint32 gyro_device_id_primary       # current primary gyro device id for reference
 
 uint32[4] gyro_device_ids
 float32[4] gyro_inconsistency_rad_s # magnitude of angular rate difference between IMU instance and mean in (rad/s).
-bool[4] gyro_healthy
+float32[4] gyro_accumulated_error_rad # inconsistency above SENS_IMU_INC_RAT integrated over time in rad, NAN for an absent sensor or without the check
+uint8[4] gyro_health # HEALTH_* of each gyro
 uint8[4] gyro_priority
