@@ -43,9 +43,11 @@
 #include <px4_platform_common/param.h>
 #include <px4_platform_common/time.h>
 #include <uORB/Publication.hpp>
+#include <uORB/Subscription.hpp>
 #include <uORB/topics/actuator_motors.h>
 #include <uORB/topics/battery_status.h>
 #include <uORB/topics/esc_status.h>
+#include <uORB/topics/event.h>
 
 using namespace time_literals;
 
@@ -161,6 +163,27 @@ public:
 
 		_can_arm = reporter.armingCheckResults().can_arm == NavModes::All;
 		_health_error_escs = reporter.healthResults().error & health_component_t::motors_escs;
+
+		event_s event;
+
+		while (_event_sub.update(&event)) {}
+
+		reporter.finalize();
+		reporter.report(true);
+	}
+
+	// The ESC number in the last reported event with this ID, 0 if there is none.
+	// It follows the modes (uint32) and the health component (uint8).
+	int reportedEsc(uint32_t event_id)
+	{
+		int esc = 0;
+		event_s event;
+
+		while (_event_sub.update(&event)) {
+			if (event.id == event_id) { esc = event.arguments[5]; }
+		}
+
+		return esc;
 	}
 
 	// Publish a quad ESC status with the given RPM per motor and the stuck fault on `stuck_index`, plus the motor commands
@@ -220,6 +243,7 @@ public:
 	uORB::Publication<esc_status_s> _esc_status_pub{ORB_ID(esc_status)};
 	uORB::Publication<actuator_motors_s> _actuator_motors_pub{ORB_ID(actuator_motors)};
 	uORB::Publication<battery_status_s> _battery_status_pub{ORB_ID(battery_status)};
+	uORB::Subscription _event_sub{ORB_ID(event)};
 	hrt_abstime _esc_time{0}; // simulated ESC sample time, starts at the real time of the first fly()
 	failsafe_flags_s _failsafe_flags{};
 	bool _can_arm{true};
@@ -256,6 +280,37 @@ TEST_F(EscChecksTest, EscOnlineFlagIndexesByActuatorFunctionNotEscPosition)
 	runCheck();
 	EXPECT_EQ(_check.getMotorFailureMask(), 0b0100u); // Motor3
 	EXPECT_TRUE(_failsafe_flags.fd_motor_failure);
+}
+
+// An ESC is reported with the number of the motor it drives: here entry 0 is Motor 3
+TEST_F(EscChecksTest, EscReportedByMotorNumber)
+{
+	static constexpr uint8_t functions[4] {kMotor1 + 2, kMotor1 + 3, kMotor1, kMotor1 + 1};
+	publishWithStaleEsc(0, EscChecks::ESC_OFFLINE_TIMEOUT_US + 50_ms, 0b1111, functions);
+	runCheck();
+	EXPECT_EQ(reportedEsc(events::ID("check_escs_offline")), 3);
+
+	esc_status_s esc_status{};
+	esc_status.timestamp = hrt_absolute_time();
+	esc_status.esc_count = 4;
+	esc_status.esc_online_flags = 0b1111;
+	esc_status.esc_armed_flags = 0b1111;
+
+	for (int i = 0; i < 4; i++) {
+		esc_status.esc[i].timestamp = esc_status.timestamp;
+		esc_status.esc[i].actuator_function = functions[i];
+	}
+
+	esc_status.esc[0].failures = 1u << esc_report_s::FAILURE_OVER_CURRENT;
+	_esc_status_pub.publish(esc_status);
+	runCheck();
+	EXPECT_EQ(reportedEsc(events::ID("check_failure_detector_arm_esc")), 3);
+
+	esc_status.esc[0].failures = 0;
+	esc_status.esc[0].esc_temperature = 150.f;
+	_esc_status_pub.publish(esc_status);
+	runCheck();
+	EXPECT_EQ(reportedEsc(events::ID("check_esc_over_temperature")), 3);
 }
 
 TEST_F(EscChecksTest, EscOnlineInsideOfflineTimeout)
