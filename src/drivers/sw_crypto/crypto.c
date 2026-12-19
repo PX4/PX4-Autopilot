@@ -609,13 +609,8 @@ bool crypto_set_key(crypto_session_handle_t handle,
 		key_cache[key_idx].key_size = 0;
 	}
 
-	if (!signature) {
-		// No verification
-		authentication_key_idx = authentication_key_idx;
-		verified = true;
-
-	} else {
-		// Verify signature
+	// A key with no signature is refused: the keystore accepts authenticated keys only
+	if (signature && key && key_len > 0) {
 		verified = crypto_signature_check(handle,
 						  authentication_key_idx,
 						  signature,
