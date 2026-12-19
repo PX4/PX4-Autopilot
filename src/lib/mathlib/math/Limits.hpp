@@ -126,7 +126,7 @@ constexpr _Tp constrain(_Tp val, _Tp min_val, _Tp max_val)
  * Invalid values are just clipped to be in the range for int16_t. */
 constexpr int16_t constrainFloatToInt16(float value)
 {
-	return (int16_t)math::constrain(value, (float)INT16_MIN, (float)INT16_MAX);
+	return __builtin_isnan(value) ? 0 : (int16_t)math::constrain(value, (float)INT16_MIN, (float)INT16_MAX);
 }
 
 template<typename _Tp>
