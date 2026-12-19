@@ -83,9 +83,16 @@ typedef struct {
 
 static volatile_key_t key_cache[KEY_CACHE_LEN];
 
+/*
+ * A nonce is used for one authenticated message, or for one stream. The
+ * two modes derive their key stream from the same nonce, so they never share
+ * one. crypto_renew_nonce() starts a new nonce and clears the two flags.
+ */
 typedef struct {
 	uint8_t nonce[24];
 	uint64_t ctr;
+	bool nonce_used_stream;
+	bool nonce_used_aead;
 } chacha20_context_t;
 
 static inline void initialize_tomcrypt(void)
@@ -189,6 +196,8 @@ crypto_session_handle_t crypto_open(px4_crypto_algorithm_t algorithm)
 				ret.context = context;
 				px4_get_secure_random(context->nonce, sizeof(context->nonce));
 				context->ctr = 0;
+				context->nonce_used_stream = false;
+				context->nonce_used_aead = false;
 			}
 		}
 		break;
@@ -419,24 +428,28 @@ bool crypto_encrypt_data(crypto_session_handle_t handle,
 			uint8_t *key = (uint8_t *) crypto_get_key_ptr(handle.keystore_handle, key_idx, &key_sz);
 			chacha20_context_t *context = handle.context;
 
-			if (key_sz == 32 && *cipher_size >= message_size) {
+			if (context && key_sz == 32 && *cipher_size >= message_size) {
 				if (mac && *mac_size < 16) {
 					ret = false;
 
-				} else {
-					if (!mac) {
+				} else if (!mac) {
+					if (!context->nonce_used_aead) {
+						context->nonce_used_stream = true;
 						context->ctr = crypto_xchacha20_ctr(cipher,
 										    message,
 										    message_size,
 										    key,
 										    context->nonce,
 										    context->ctr);
-
-					} else {
-						crypto_lock(mac, cipher, key, context->nonce, message, message_size);
-						*mac_size = 16;
+						*cipher_size = message_size;
+						ret = true;
 					}
 
+				} else if (!context->nonce_used_aead && !context->nonce_used_stream) {
+					/* One authenticated message for each nonce */
+					context->nonce_used_aead = true;
+					crypto_lock(mac, cipher, key, context->nonce, message, message_size);
+					*mac_size = 16;
 					*cipher_size = message_size;
 					ret = true;
 				}
@@ -691,6 +704,8 @@ bool crypto_renew_nonce(crypto_session_handle_t handle, const uint8_t *nonce, si
 			}
 
 			context->ctr = 0;
+			context->nonce_used_stream = false;
+			context->nonce_used_aead = false;
 			ret = true;
 		}
 		break;
@@ -736,22 +751,28 @@ bool crypto_decrypt_data(crypto_session_handle_t handle,
 			uint8_t *key = (uint8_t *) crypto_get_key_ptr(handle.keystore_handle, key_index, &key_sz);
 			chacha20_context_t *context = handle.context;
 
-			if (key_sz == 32 && *message_size >= cipher_size) {
+			if (context && key_sz == 32 && *message_size >= cipher_size) {
 				if (!mac) {
-					context->ctr = crypto_xchacha20_ctr(message,
-									    cipher,
-									    cipher_size,
-									    key,
-									    context->nonce,
-									    context->ctr);
-					ret = true;
-					*message_size = cipher_size;
+					if (!context->nonce_used_aead) {
+						context->nonce_used_stream = true;
+						context->ctr = crypto_xchacha20_ctr(message,
+										    cipher,
+										    cipher_size,
+										    key,
+										    context->nonce,
+										    context->ctr);
+						ret = true;
+						*message_size = cipher_size;
+					}
 
-				} else if (mac_size == 16
-					   && crypto_unlock(message, key, context->nonce, mac, cipher, cipher_size)
-					   == CRYPT_OK) {
-					*message_size = cipher_size;
-					ret = true;
+				} else if (mac_size == 16 && !context->nonce_used_stream) {
+					/* The nonce belongs to the received message: no later encryption with it */
+					context->nonce_used_aead = true;
+
+					if (crypto_unlock(message, key, context->nonce, mac, cipher, cipher_size) == 0) {
+						*message_size = cipher_size;
+						ret = true;
+					}
 				}
 			}
 		}
