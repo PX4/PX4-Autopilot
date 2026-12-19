@@ -153,6 +153,20 @@ def selector_status(tester: AutopilotTesterImuFailover) -> Dict[str, int]:
     return status
 
 
+def starting_instance(status: Dict[str, int]) -> int:
+    """The instance the faults start from. That is instance 0 in nearly every run, but the
+    instance whose test ratios turn valid first can take over during startup with nothing
+    wrong, so the tests take whichever instance is primary."""
+    instance = status["primary_instance"]
+    assert instance in (0, 1), "Primary estimator instance {}, expected 0 or 1".format(instance)
+    return instance
+
+
+def imu_behind(instance: int) -> int:
+    """The failure instance, 1 or 2, of the IMU estimator instance `instance` runs on."""
+    return instance + 1
+
+
 def check_handover(tester: AutopilotTesterImuFailover, before: Dict[str, int],
                    fault_time_s: float, instance: int) -> Dict[str, int]:
     """Check that the selector has moved to `instance` exactly once since `before` was read, no
@@ -222,45 +236,46 @@ def test_vehicle_survives_alternating_imu_faults(
     tester.request_scaled_imus(IMU_RATE_HZ)
     tester.start_tracking_ground_truth_altitude()
 
-    # Where the selector starts. Both instances come up together and the selector takes the
-    # first one, so the handovers below are changes rather than coincidences.
+    # Where the selector starts, so that the handovers below are changes rather than
+    # coincidences.
     status = selector_status(tester)
-    log("primary estimator instance before the faults {}".format(status["primary_instance"]))
-    assert status["primary_instance"] == 0
+    first = starting_instance(status)
+    second = 1 - first
+    log("primary estimator instance before the faults {}".format(first))
 
     enable_bias_fault(tester)
 
-    # Bias the IMU behind instance 0.
+    # Bias the IMU behind the primary instance.
     fault_time_s = tester.autopilot_time_s()
-    tester.inject_failure(FailureUnit.SENSOR_ACCEL, FAULT_TYPE, 1)
+    tester.inject_failure(FailureUnit.SENSOR_ACCEL, FAULT_TYPE, imu_behind(first))
     imu1, imu2 = measure_phase(tester)
-    check_bias_on(1, imu1, imu2)
-    status = check_handover(tester, status, fault_time_s, 1)
+    check_bias_on(imu_behind(first), imu1, imu2)
+    status = check_handover(tester, status, fault_time_s, second)
 
-    # Clear it and let the instance behind IMU 1 come back before the next fault. EKF2 holds an
-    # instance unhealthy for BADACC_PROBATION after its accelerometer was bad, and the selector
-    # does not switch to an unhealthy instance, so a fault moved straight over would leave the
-    # vehicle on the biased instance until that has run out.
-    tester.inject_failure(FailureUnit.SENSOR_ACCEL, FailureType.OK, 1)
+    # Clear it and let the instance behind that IMU come back before the next fault. EKF2 holds
+    # an instance unhealthy for BADACC_PROBATION after its accelerometer was bad, and the
+    # selector does not switch to an unhealthy instance, so a fault moved straight over would
+    # leave the vehicle on the biased instance until that has run out.
+    tester.inject_failure(FailureUnit.SENSOR_ACCEL, FailureType.OK, imu_behind(first))
     imu1, imu2 = measure_phase(tester)
     check_no_bias(imu1, imu2)
 
     # With both IMUs clean the selector has no reason to move, and the next handover needs it
     # on the instance behind IMU 2.
     recovered = selector_status(tester)
-    assert recovered["primary_instance"] == 1 \
+    assert recovered["primary_instance"] == second \
         and recovered["instance_changed_count"] == status["instance_changed_count"], \
-        "Primary estimator instance {} after {} changes with the fault cleared, expected 1 " \
+        "Primary estimator instance {} after {} changes with the fault cleared, expected {} " \
         "after {}".format(recovered["primary_instance"], recovered["instance_changed_count"],
-                          status["instance_changed_count"])
+                          second, status["instance_changed_count"])
 
     # Bias the other IMU. The bias has to follow the failure instance, which is what says the
     # injection is per instance rather than shared.
     fault_time_s = tester.autopilot_time_s()
-    tester.inject_failure(FailureUnit.SENSOR_ACCEL, FAULT_TYPE, 2)
+    tester.inject_failure(FailureUnit.SENSOR_ACCEL, FAULT_TYPE, imu_behind(second))
     imu1, imu2 = measure_phase(tester)
-    check_bias_on(2, imu1, imu2)
-    check_handover(tester, status, fault_time_s, 0)
+    check_bias_on(imu_behind(second), imu1, imu2)
+    check_handover(tester, status, fault_time_s, first)
 
     # Clear the faults on every IMU, and both have to read the same again.
     tester.inject_failure(FailureUnit.SENSOR_ACCEL, FailureType.OK, 0)
@@ -321,22 +336,23 @@ def test_estimator_failover_during_mission(
     # Where the selector starts, so that the handover below is a change rather than a
     # coincidence.
     status = selector_status(tester)
-    log("primary estimator instance before the fault {}".format(status["primary_instance"]))
-    assert status["primary_instance"] == 0
+    first = starting_instance(status)
+    second = 1 - first
+    log("primary estimator instance before the fault {}".format(first))
 
     enable_bias_fault(tester)
     fault_start_s = tester.autopilot_time_s()
-    tester.inject_failure(FailureUnit.SENSOR_ACCEL, FAULT_TYPE, 1)
+    tester.inject_failure(FailureUnit.SENSOR_ACCEL, FAULT_TYPE, imu_behind(first))
 
     # The bias has to show on the IMU while the mission is still running. Without this the test
     # would pass when the injection silently did nothing.
     imu1, imu2 = tester.record_scaled_imus(MISSION_BIAS_CHECK_S)
-    check_bias_on(1, imu1, imu2)
+    check_bias_on(imu_behind(first), imu1, imu2)
 
     # The recording outlasts HANDOVER_TIMEOUT_S, so by now the selector has to have left the
     # instance behind the faulty IMU, with the mission still running. That is the handover the
     # rest of the mission then rides through.
-    status = check_handover(tester, status, fault_start_s, 1)
+    status = check_handover(tester, status, fault_start_s, second)
     assert tester.mission_is_running(), "Mission finished before the handover"
 
     tester.wait_for_mission_finished(MISSION_FINISH_TIMEOUT_S)
@@ -344,11 +360,11 @@ def test_estimator_failover_during_mission(
 
     # The fault is still on, so the selector has to have stayed off the instance behind it.
     final_status = selector_status(tester)
-    assert final_status["primary_instance"] == 1 \
+    assert final_status["primary_instance"] == second \
         and final_status["instance_changed_count"] == status["instance_changed_count"], \
-        "Primary estimator instance {} after {} changes by the end of the mission, expected 1 " \
+        "Primary estimator instance {} after {} changes by the end of the mission, expected {} " \
         "after {}".format(final_status["primary_instance"], final_status["instance_changed_count"],
-                          status["instance_changed_count"])
+                          second, status["instance_changed_count"])
 
     # Clear the fault before flying home. Landing on a faulty accelerometer is a different test,
     # and leaving it on would quietly make the disarm timeout load bearing.
