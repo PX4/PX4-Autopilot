@@ -21,7 +21,7 @@ from mavsdk.plugins.mission import MissionError  # type: ignore
 from mavsdk.plugins.shell import Device, Shell  # type: ignore
 
 from autopilot_tester import AutopilotTester, log
-from geometry import Vec3, point_to_segment_distance
+from geofence_geometry import Local2, distance_to_segment
 
 MAV_CMD_SET_MESSAGE_INTERVAL = 511
 MAVLINK_MSG_ID_SCALED_IMU = 26
@@ -260,10 +260,8 @@ class AutopilotTesterImuFailover(AutopilotTester):
             # be shown to have been measured rather than only that something was.
             self._corridor_leg_samples = [0] * len(items)
 
-        def leg_distance(position: Vec3, item: int) -> float:
-            start = (waypoints[item - 1][0], waypoints[item - 1][1], 0.0)
-            end = (waypoints[item][0], waypoints[item][1], 0.0)
-            return point_to_segment_distance(position, start, end)
+        def leg_distance(position: Local2, item: int) -> float:
+            return distance_to_segment(position, waypoints[item - 1], waypoints[item])
 
         def on_ground_truth(ground_truth: Any, _user_data: Any) -> None:
             # The item being flown to is read here rather than delivered with the sample, so a
@@ -281,7 +279,7 @@ class AutopilotTesterImuFailover(AutopilotTester):
 
             north_m, east_m = ct.local_from_global(ground_truth.latitude_deg,
                                                    ground_truth.longitude_deg)
-            position = (north_m, east_m, 0.0)
+            position = (north_m, east_m)
             distance_m = leg_distance(position, current)
 
             if current >= 2:
