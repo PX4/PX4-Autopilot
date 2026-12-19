@@ -98,6 +98,34 @@ typedef struct {
 	bool nonce_used_aead;
 } chacha20_context_t;
 
+/* DER prefix of an Ed25519 public key: SubjectPublicKeyInfo, RFC 8410 */
+static const uint8_t ed25519_spki_prefix[] = {
+	0x30, 0x2a, 0x30, 0x05, 0x06, 0x03, 0x2b, 0x65, 0x70, 0x03, 0x21, 0x00
+};
+
+/* DER prefix of an Ed25519 private key: PKCS #8 with no attributes, RFC 8410 */
+static const uint8_t ed25519_pkcs8_prefix[] = {
+	0x30, 0x2e, 0x02, 0x01, 0x00, 0x30, 0x05, 0x06, 0x03, 0x2b, 0x65, 0x70, 0x04, 0x22, 0x04, 0x20
+};
+
+/*
+ * Returns the 32 raw bytes of an Ed25519 key, or NULL. A key is the 32 raw
+ * bytes or the DER form with the given prefix. A key of another type or
+ * length is refused.
+ */
+static const uint8_t *ed25519_raw_key(const uint8_t *key, size_t keylen, const uint8_t *prefix, size_t prefix_len)
+{
+	if (keylen == 32) {
+		return key;
+	}
+
+	if (keylen == prefix_len + 32 && memcmp(key, prefix, prefix_len) == 0) {
+		return key + prefix_len;
+	}
+
+	return NULL;
+}
+
 static inline void initialize_tomcrypt(void)
 {
 	if (!tomcrypt_initialized) {
@@ -246,13 +274,11 @@ bool crypto_signature_gen(crypto_session_handle_t handle,
 
 	switch (handle.algorithm) {
 	case CRYPTO_ED25519:
-		if (keylen >= 32) {
-			/* In the DER format ed25519 key the raw private key part is always the last 32 bytes.
-			 * This simple "parsing" works for both "raw" key and DER format
-			 */
-			private_key += keylen - 32;
+		private_key = ed25519_raw_key(private_key, keylen, ed25519_pkcs8_prefix, sizeof(ed25519_pkcs8_prefix));
+
+		if (private_key != NULL && signature != NULL) {
 			crypto_ed25519_sign(signature, private_key, 0, message, message_size);
-			ret = (signature != NULL);
+			ret = true;
 		}
 
 		break;
@@ -284,11 +310,9 @@ bool crypto_signature_check(crypto_session_handle_t handle,
 
 	switch (handle.algorithm) {
 	case CRYPTO_ED25519:
-		if (keylen >= 32) {
-			/* In the DER format ed25519 key the raw public key part is always the last 32 bytes.
-			 * This simple "parsing" works for both "raw" key and DER format
-			 */
-			public_key += keylen - 32;
+		public_key = ed25519_raw_key(public_key, keylen, ed25519_spki_prefix, sizeof(ed25519_spki_prefix));
+
+		if (public_key != NULL) {
 			ret = crypto_ed25519_check(signature, public_key, message, message_size) == 0;
 		}
 
