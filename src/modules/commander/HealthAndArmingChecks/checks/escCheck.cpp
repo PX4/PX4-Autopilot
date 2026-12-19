@@ -190,7 +190,8 @@ uint16_t EscChecks::checkEscOnline(const Context &context, Report &reporter, con
 		if (esc_telemetry_timeout || is_offline) {
 			mask |= (1u << actuator_function_index);
 
-			uint8_t esc_nr = esc_index + 1;
+			// Users see an ESC by the number of its motor, as in the GCS
+			const uint8_t esc_nr = actuator_function_index + 1;
 			/* EVENT
 			 * @description
 			 * <profile name="dev">
@@ -262,10 +263,10 @@ uint16_t EscChecks::checkEscStatus(const Context &context, Report &reporter, con
 			 */
 			reporter.healthFailure<uint8_t, events::px4::enums::esc_fault_reason_t, events::px4::enums::suggested_action_t>(
 				NavModes::All, health_component_t::motors_escs, events::ID("check_failure_detector_arm_esc"),
-				events::Log::Critical, "ESC {1}: {2}", esc_index + 1, fault_reason_index, action);
+				events::Log::Critical, "ESC {1}: {2}", actuator_function_index + 1, fault_reason_index, action);
 
 			if (reporter.mavlink_log_pub()) {
-				mavlink_log_emergency(reporter.mavlink_log_pub(), "ESC%d: %s. %s \t", esc_index + 1,
+				mavlink_log_emergency(reporter.mavlink_log_pub(), "ESC%d: %s. %s \t", actuator_function_index + 1,
 						      esc_fault_reason_str(fault_reason_index), user_action);
 			}
 		}
@@ -377,6 +378,7 @@ void EscChecks::checkEscTemperature(Report &reporter, const esc_status_s &esc_st
 			continue;
 		}
 
+		const uint8_t actuator_function_index = esc_status.esc[esc_index].actuator_function - esc_report_s::ACTUATOR_FUNCTION_MOTOR1;
 		const float temperature = esc_status.esc[esc_index].esc_temperature;
 
 		if (!PX4_ISFINITE(temperature)) {
@@ -399,7 +401,7 @@ void EscChecks::checkEscTemperature(Report &reporter, const esc_status_s &esc_st
 					events::ID("check_esc_over_temperature"),
 					events::Log::Warning,
 					"ESC {1} temperature warning, {2:C}",
-					static_cast<uint8_t>(esc_index + 1), static_cast<uint8_t>(temperature));
+					static_cast<uint8_t>(actuator_function_index + 1), static_cast<uint8_t>(temperature));
 		}
 	}
 
