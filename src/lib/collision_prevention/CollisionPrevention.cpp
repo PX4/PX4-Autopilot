@@ -426,7 +426,11 @@ CollisionPrevention::_addDistanceSensorData(distance_sensor_s &distance_sensor, 
 void
 CollisionPrevention::_adaptSetpointDirection(Vector2f &setpoint_dir, int &setpoint_index, float vehicle_yaw_angle_rad)
 {
-	const int guidance_bins = floor(_param_cp_guide_ang.get() / BIN_SIZE);
+	// CP_GUIDE_ANG is documented as 0..90 deg, but the parameter range is not enforced on PARAM_SET.
+	// Clamp before converting to bins; non-finite values fall back to no guidance.
+	const float guide_angle = _param_cp_guide_ang.get();
+	const int guidance_bins = PX4_ISFINITE(guide_angle) ?
+				  static_cast<int>(floorf(math::min(math::max(guide_angle / BIN_SIZE, 0.f), 90.f / BIN_SIZE))) : 0;
 	const int sp_index_original = setpoint_index;
 	float best_cost = 9999.f;
 	int new_sp_index = setpoint_index;
