@@ -137,9 +137,14 @@ void CameraInterfaceSeagull::send_toggle_power(bool enable)
 	}
 }
 
-void CameraInterfaceSeagull::info()
+void CameraInterfaceSeagull::format_info(char *buffer, size_t buffer_size)
 {
-	PX4_INFO("PWM trigger mode (Seagull MAP2) , pins enabled : [%d][%d][%d][%d][%d][%d]",
+	if (buffer == nullptr || buffer_size == 0) {
+		return;
+	}
+
+	snprintf(buffer, buffer_size,
+		 "PWM trigger mode (Seagull MAP2) , pins enabled : [%d][%d][%d][%d][%d][%d]",
 		 _pins[5], _pins[4], _pins[3], _pins[2], _pins[1], _pins[0]);
 }
 

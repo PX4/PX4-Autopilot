@@ -47,11 +47,13 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <pthread.h>
 #include <fcntl.h>
 #include <stdbool.h>
 #include <poll.h>
 #include <mathlib/mathlib.h>
 #include <matrix/math.hpp>
+#include <containers/LockGuard.hpp>
 #include <px4_platform_common/px4_work_queue/ScheduledWorkItem.hpp>
 #include <px4_platform_common/module.h>
 #include <systemlib/err.h>
@@ -89,6 +91,49 @@ typedef enum : int32_t {
 } trigger_mode_t;
 
 #define commandParamToInt(n) static_cast<int>((n) >= 0 ? (n) + 0.5f : (n) - 0.5f)
+
+// POSIX pxh cancels a command thread when its client disconnects. Keep
+// cancellation disabled while a module mutex is held or an instance is being
+// torn down, so the thread cannot be cancelled with a lock held or with a
+// scheduled work item left behind.
+class CancellationGuard
+{
+public:
+	CancellationGuard()
+	{
+#if defined(__PX4_POSIX) || defined(__PX4_NUTTX)
+		pthread_setcancelstate(PTHREAD_CANCEL_DISABLE, &_previous_state);
+#endif
+	}
+
+	~CancellationGuard()
+	{
+#if defined(__PX4_POSIX) || defined(__PX4_NUTTX)
+		pthread_setcancelstate(_previous_state, nullptr);
+#endif
+	}
+
+	CancellationGuard(const CancellationGuard &) = delete;
+	CancellationGuard &operator=(const CancellationGuard &) = delete;
+
+private:
+#if defined(__PX4_POSIX) || defined(__PX4_NUTTX)
+	int _previous_state{PTHREAD_CANCEL_ENABLE};
+#endif
+};
+
+struct CameraTriggerStatus {
+	bool trigger_enabled{false};
+	bool trigger_paused{false};
+	int trigger_mode{0};
+	float interval{0.f};
+	float distance{0.f};
+	bool has_power_control{false};
+	bool powered_on{false};
+	float activation_time{0.f};
+	bool interface_info_has_prefix{false};
+	char interface_info[256] {};
+};
 
 class CameraTrigger final : public px4::ScheduledWorkItem
 {
@@ -139,9 +184,9 @@ public:
 	void		stop();
 
 	/**
-	 * Display status.
+	 * Snapshot status without performing any I/O.
 	 */
-	void		status();
+	void		get_status(CameraTriggerStatus &status);
 
 	/**
 	 * Trigger one image
@@ -249,6 +294,15 @@ namespace camera_trigger
 CameraTrigger	*g_camera_trigger;
 }
 
+// Serializes the complete start/stop lifecycle, including construction and
+// deletion, so at most one CameraTrigger instance is created or destroyed at a
+// time.
+static pthread_mutex_t g_camera_trigger_lifecycle_mutex = PTHREAD_MUTEX_INITIALIZER;
+// Protects g_camera_trigger. status/test/test_power hold this lock while using
+// the instance; stop detaches the pointer under it before stopping and
+// deleting the object.
+static pthread_mutex_t g_camera_trigger_mutex = PTHREAD_MUTEX_INITIALIZER;
+
 CameraTrigger::CameraTrigger() :
 	ScheduledWorkItem(MODULE_NAME, px4::wq_configurations::lp_default)
 {
@@ -323,8 +377,6 @@ CameraTrigger::~CameraTrigger()
 	if (_camera_interface != nullptr) {
 		delete (_camera_interface);
 	}
-
-	camera_trigger::g_camera_trigger = nullptr;
 }
 
 void
@@ -334,8 +386,6 @@ CameraTrigger::update_intervalometer()
 	// control_intervalometer once on enabling/disabling trigger to schedule the calls.
 
 	if (_trigger_enabled && !_trigger_paused) {
-		PX4_DEBUG("update intervalometer, trigger enabled: %d, trigger paused: %d", _trigger_enabled, _trigger_paused);
-
 		// schedule trigger on and off calls
 		hrt_call_every(&_engagecall, 0, (_interval * 1000), &CameraTrigger::engage, this);
 
@@ -390,15 +440,12 @@ void
 CameraTrigger::enable_keep_alive(bool on)
 {
 	if (on) {
-		PX4_DEBUG("keep alive enable");
-
 		// schedule keep-alive up and down calls
 		hrt_call_every(&_keepalivecall_up, 0, (60000 * 1000), &CameraTrigger::keep_alive_up, this);
 
 		hrt_call_every(&_keepalivecall_down, 0 + (30000 * 1000), (60000 * 1000), &CameraTrigger::keep_alive_down, this);
 
 	} else {
-		PX4_DEBUG("keep alive disable");
 		// cancel all calls
 		hrt_cancel(&_keepalivecall_up);
 		hrt_cancel(&_keepalivecall_down);
@@ -408,8 +455,6 @@ CameraTrigger::enable_keep_alive(bool on)
 void
 CameraTrigger::toggle_power()
 {
-	PX4_DEBUG("toggle power");
-
 	// schedule power toggle calls
 	hrt_call_after(&_engage_turn_on_off_call, 0, &CameraTrigger::engange_turn_on_off, this);
 
@@ -432,12 +477,6 @@ bool
 CameraTrigger::start()
 {
 	if (_camera_interface == nullptr) {
-		if (camera_trigger::g_camera_trigger != nullptr) {
-			delete (camera_trigger::g_camera_trigger);
-			camera_trigger::g_camera_trigger = nullptr;
-
-		}
-
 		return false;
 	}
 
@@ -474,6 +513,13 @@ CameraTrigger::start()
 void
 CameraTrigger::stop()
 {
+	// Stop scheduling and wait for an in-flight Run() to finish. Run() always
+	// ends with ScheduleDelayed() and can arm hrt callouts, so cancel the hrt
+	// calls only after it has returned; otherwise a re-armed callout would
+	// remain in the hrt queue after this object is freed.
+	ScheduleClear();
+	Deinit();
+
 	ScheduleClear();
 
 	hrt_cancel(&_engagecall);
@@ -482,11 +528,6 @@ CameraTrigger::stop()
 	hrt_cancel(&_disengage_turn_on_off_call);
 	hrt_cancel(&_keepalivecall_up);
 	hrt_cancel(&_keepalivecall_down);
-
-	if (camera_trigger::g_camera_trigger != nullptr) {
-		delete (camera_trigger::g_camera_trigger);
-		camera_trigger::g_camera_trigger = nullptr;
-	}
 }
 
 void
@@ -901,27 +942,56 @@ CameraTrigger::keep_alive_down(void *arg)
 }
 
 void
-CameraTrigger::status()
+CameraTrigger::get_status(CameraTriggerStatus &status)
 {
-	PX4_INFO("trigger enabled : %s", _trigger_enabled ? "enabled" : "disabled");
-	PX4_INFO("trigger paused : %s", _trigger_paused ? "paused" : "active");
-	PX4_INFO("mode : %d", static_cast<int>(_trigger_mode));
+	status.trigger_enabled = _trigger_enabled;
+	status.trigger_paused = _trigger_paused;
+	status.trigger_mode = static_cast<int>(_trigger_mode);
+	status.interval = _interval;
+	status.distance = _distance;
+	status.has_power_control = false;
+	status.powered_on = false;
+	status.activation_time = _activation_time;
+	status.interface_info[0] = '\0';
 
-	if (_trigger_mode == TRIGGER_MODE_INTERVAL_ALWAYS_ON ||
-	    _trigger_mode == TRIGGER_MODE_INTERVAL_ON_CMD) {
-		PX4_INFO("interval : %.2f [ms]", (double)_interval);
+	if (_camera_interface != nullptr) {
+		status.has_power_control = _camera_interface->has_power_control();
+		status.powered_on = status.has_power_control && _camera_interface->is_powered_on();
+		status.interface_info_has_prefix = _camera_interface->info_has_prefix();
+		_camera_interface->format_info(status.interface_info, sizeof(status.interface_info));
+	}
+}
 
-	} else if (_trigger_mode == TRIGGER_MODE_DISTANCE_ALWAYS_ON ||
-		   _trigger_mode == TRIGGER_MODE_DISTANCE_ON_CMD) {
-		PX4_INFO("distance : %.2f [m]", (double)_distance);
+static void
+print_status(const CameraTriggerStatus &status)
+{
+	PX4_INFO("trigger enabled : %s", status.trigger_enabled ? "enabled" : "disabled");
+	PX4_INFO("trigger paused : %s", status.trigger_paused ? "paused" : "active");
+	PX4_INFO("mode : %d", status.trigger_mode);
+
+	if (status.trigger_mode == TRIGGER_MODE_INTERVAL_ALWAYS_ON ||
+	    status.trigger_mode == TRIGGER_MODE_INTERVAL_ON_CMD) {
+		PX4_INFO("interval : %.2f [ms]", (double)status.interval);
+
+	} else if (status.trigger_mode == TRIGGER_MODE_DISTANCE_ALWAYS_ON ||
+		   status.trigger_mode == TRIGGER_MODE_DISTANCE_ON_CMD) {
+		PX4_INFO("distance : %.2f [m]", (double)status.distance);
 	}
 
-	if (_camera_interface->has_power_control())	{
-		PX4_INFO("camera power : %s", _camera_interface->is_powered_on() ? "ON" : "OFF");
+	if (status.has_power_control) {
+		PX4_INFO("camera power : %s", status.powered_on ? "ON" : "OFF");
 	}
 
-	PX4_INFO("activation time : %.2f [ms]", (double)_activation_time);
-	_camera_interface->info();
+	PX4_INFO("activation time : %.2f [ms]", (double)status.activation_time);
+
+	if (status.interface_info[0] != '\0') {
+		if (status.interface_info_has_prefix) {
+			PX4_INFO("%s", status.interface_info);
+
+		} else {
+			PX4_INFO_RAW("%s\n", status.interface_info);
+		}
+	}
 }
 
 static int usage()
@@ -974,21 +1044,83 @@ extern "C" __EXPORT int camera_trigger_main(int argc, char *argv[])
 		return usage();
 	}
 
-	if (!strcmp(argv[1], "start")) {
+	enum class Command {
+		Start,
+		Stop,
+		Status,
+		Test,
+		TestPower
+	};
 
-		if (camera_trigger::g_camera_trigger != nullptr) {
+	Command command;
+
+	if (!strcmp(argv[1], "start")) {
+		command = Command::Start;
+
+	} else if (!strcmp(argv[1], "stop")) {
+		command = Command::Stop;
+
+	} else if (!strcmp(argv[1], "status")) {
+		command = Command::Status;
+
+	} else if (!strcmp(argv[1], "test")) {
+		command = Command::Test;
+
+	} else if (!strcmp(argv[1], "test_power")) {
+		command = Command::TestPower;
+
+	} else {
+		return usage();
+	}
+
+	if (command == Command::Start) {
+		CancellationGuard cancellation_guard;
+
+		bool already_running = false;
+		bool alloc_failed = false;
+		bool start_failed = false;
+
+		{
+			// Serialize the complete start/stop lifecycle so construction, work
+			// item scheduling and deletion cannot overlap with another command.
+			LockGuard lifecycle_lg{g_camera_trigger_lifecycle_mutex};
+
+			{
+				LockGuard lg{g_camera_trigger_mutex};
+				already_running = (camera_trigger::g_camera_trigger != nullptr);
+			}
+
+			if (!already_running) {
+				// Construct and start outside g_camera_trigger_mutex: the
+				// constructor may log on invalid configuration and start() arms
+				// hrt callouts.
+				CameraTrigger *instance = new CameraTrigger();
+
+				if (instance == nullptr) {
+					alloc_failed = true;
+
+				} else if (!instance->start()) {
+					delete instance;
+					start_failed = true;
+
+				} else {
+					LockGuard lg{g_camera_trigger_mutex};
+					camera_trigger::g_camera_trigger = instance;
+				}
+			}
+		}
+
+		if (already_running) {
 			PX4_WARN("already running");
 			return 0;
 		}
 
-		camera_trigger::g_camera_trigger = new CameraTrigger();
-
-		if (camera_trigger::g_camera_trigger == nullptr) {
+		if (alloc_failed) {
 			PX4_WARN("alloc failed");
 			return 1;
 		}
 
-		if (!camera_trigger::g_camera_trigger->start()) {
+		if (start_failed) {
 			PX4_WARN("failed to start camera trigger");
 			return 1;
 		}
@@ -996,24 +1128,68 @@ extern "C" __EXPORT int camera_trigger_main(int argc, char *argv[])
 		return 0;
 	}
 
-	if (camera_trigger::g_camera_trigger == nullptr) {
+	if (command == Command::Stop) {
+		CancellationGuard cancellation_guard;
+		bool was_running = false;
+
+		{
+			LockGuard lifecycle_lg{g_camera_trigger_lifecycle_mutex};
+
+			CameraTrigger *instance = nullptr;
+
+			{
+				LockGuard lg{g_camera_trigger_mutex};
+				instance = camera_trigger::g_camera_trigger;
+				camera_trigger::g_camera_trigger = nullptr;
+			}
+
+			if (instance != nullptr) {
+				was_running = true;
+
+				// stop() waits for an in-flight Run() and cancels hrt calls
+				// re-armed by it, so deletion is safe. The pointer mutex is not
+				// held here: status/test/test_power only need to see nullptr.
+				instance->stop();
+				delete instance;
+			}
+		}
+
+		if (!was_running) {
+			PX4_WARN("not running");
+			return 1;
+		}
+
+		return 0;
+	}
+
+	CameraTriggerStatus status_snapshot{};
+	bool not_running = false;
+
+	{
+		CancellationGuard cancellation_guard;
+		LockGuard lg{g_camera_trigger_mutex};
+
+		if (camera_trigger::g_camera_trigger == nullptr) {
+			not_running = true;
+
+		} else if (command == Command::Status) {
+			camera_trigger::g_camera_trigger->get_status(status_snapshot);
+
+		} else if (command == Command::Test) {
+			camera_trigger::g_camera_trigger->test();
+
+		} else if (command == Command::TestPower) {
+			camera_trigger::g_camera_trigger->toggle_power();
+		}
+	}
+
+	if (not_running) {
 		PX4_WARN("not running");
 		return 1;
+	}
 
-	} else if (!strcmp(argv[1], "stop")) {
-		camera_trigger::g_camera_trigger->stop();
-
-	} else if (!strcmp(argv[1], "status")) {
-		camera_trigger::g_camera_trigger->status();
-
-	} else if (!strcmp(argv[1], "test")) {
-		camera_trigger::g_camera_trigger->test();
-
-	} else if (!strcmp(argv[1], "test_power")) {
-		camera_trigger::g_camera_trigger->toggle_power();
-
-	} else {
-		return usage();
+	if (command == Command::Status) {
+		print_status(status_snapshot);
 	}
 
 	return 0;

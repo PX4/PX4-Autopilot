@@ -53,7 +53,7 @@ public:
 
 	void trigger(bool trigger_on_true);
 
-	void info();
+	void format_info(char *buffer, size_t buffer_size);
 
 private:
 	static const int num_gpios = 32;
