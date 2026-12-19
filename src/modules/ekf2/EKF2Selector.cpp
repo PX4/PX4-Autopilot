@@ -32,6 +32,7 @@
  ****************************************************************************/
 
 #include "EKF2Selector.hpp"
+#include "EKF2SensorSelection.hpp"
 
 using namespace time_literals;
 using matrix::Quatf;
@@ -176,12 +177,14 @@ EKF2Selector::ImuFault EKF2Selector::imuFault(const uint32_t device_ids[IMU_STAT
 
 bool EKF2Selector::UpdateErrorScores(const hrt_abstime now)
 {
-	sensors_status_imu_s sensors_status_imu;
-
-	if (_sensors_status_imu.update(&sensors_status_imu)) {
-		_gyro_fault = imuFault(sensors_status_imu.gyro_device_ids, sensors_status_imu.gyro_health);
-		_accel_fault = imuFault(sensors_status_imu.accel_device_ids, sensors_status_imu.accel_health);
+	if (_sensors_status_imu.update(&_imu_status)) {
+		_gyro_fault = imuFault(_imu_status.gyro_device_ids, _imu_status.gyro_health);
+		_accel_fault = imuFault(_imu_status.accel_device_ids, _imu_status.accel_health);
 	}
+
+#if defined(CONFIG_EKF2_MAGNETOMETER)
+	_sensors_status_mag.update(&_mag_status);
+#endif // CONFIG_EKF2_MAGNETOMETER
 
 	const uint32_t faulty_gyro_id = _gyro_fault.faulty_device_id;
 	const uint32_t faulty_accel_id = _accel_fault.faulty_device_id;
@@ -666,20 +669,79 @@ bool EKF2Selector::Update(const hrt_abstime now)
 	// update combined test ratio for all estimators
 	const bool updated = UpdateErrorScores(now);
 
-	// if no valid instance then force select first instance with valid IMU
-	if (_selected_instance == INVALID_INSTANCE) {
-		for (uint8_t i = 0; i < EKF2_MAX_INSTANCES; i++) {
-			if ((_instance[i].accel_device_id != 0)
-			    && (_instance[i].gyro_device_id != 0)) {
+	struct PriorityRank {
+		bool imu_healthy{true};
+		uint8_t imu_priority{0};
+		bool mag_healthy{true};
+		uint8_t mag_priority{0};
+	};
 
-				if (SelectInstance(i, now)) {
-					break;
-				}
+	PriorityRank ranks[EKF2_MAX_INSTANCES] {};
+	bool ranks_computed = false;
+	const auto ensure_ranks = [&]() {
+		if (ranks_computed) {
+			return;
+		}
+
+		for (uint8_t i = 0; i < _available_instances; ++i) {
+			ranks[i].imu_healthy = !ekf2::imuStatusFaulty(_imu_status, now, _instance[i].accel_device_id,
+					       _instance[i].gyro_device_id);
+			ranks[i].imu_priority = ekf2::imuPriority(_imu_status, now, _instance[i].accel_device_id,
+						_instance[i].gyro_device_id);
+#if defined(CONFIG_EKF2_MAGNETOMETER)
+			ranks[i].mag_healthy = ekf2::magStatusHealthy(_mag_status, now, _instance[i].mag_device_id);
+			ranks[i].mag_priority = ekf2::magPriority(_mag_status, now, _instance[i].mag_device_id);
+#endif // CONFIG_EKF2_MAGNETOMETER
+		}
+
+		ranks_computed = true;
+	};
+
+	const auto higher_priority = [&ranks, &ensure_ranks](uint8_t candidate, uint8_t current) {
+		ensure_ranks();
+
+		if (ranks[candidate].imu_healthy != ranks[current].imu_healthy) {
+			return ranks[candidate].imu_healthy;
+		}
+
+		if (ranks[candidate].imu_priority != ranks[current].imu_priority) {
+			return ranks[candidate].imu_priority > ranks[current].imu_priority;
+		}
+
+		if (ranks[candidate].mag_healthy != ranks[current].mag_healthy) {
+			return ranks[candidate].mag_healthy;
+		}
+
+		return ranks[candidate].mag_priority > ranks[current].mag_priority;
+	};
+
+	// Pick the highest-priority non-faulted instance on startup without waiting for hysteresis.
+	if (_selected_instance == INVALID_INSTANCE) {
+		ensure_ranks();
+		uint8_t initial = INVALID_INSTANCE;
+		uint8_t initial_rank = 0;
+
+		for (uint8_t i = 0; i < _available_instances; ++i) {
+			const auto &inst = _instance[i];
+
+			if (!inst.accel_device_id || !inst.gyro_device_id) {
+				continue;
+			}
+
+			const bool hard_fault = inst.timeout || inst.filter_fault
+						|| (inst.accel_device_id == _accel_fault.faulty_device_id)
+						|| (inst.gyro_device_id == _gyro_fault.faulty_device_id)
+						|| !ranks[i].imu_healthy;
+			const uint8_t rank = hard_fault ? 0 : (inst.warning ? 1 : 2);
+
+			if ((initial == INVALID_INSTANCE) || (rank > initial_rank)
+			    || ((rank == initial_rank) && higher_priority(i, initial))) {
+				initial = i;
+				initial_rank = rank;
 			}
 		}
 
-		// if still invalid return early and check again on next scheduled run
-		if (_selected_instance == INVALID_INSTANCE) {
+		if (!SelectInstance(initial, now)) {
 			return false;
 		}
 	}
@@ -692,10 +754,11 @@ bool EKF2Selector::Update(const hrt_abstime now)
 		const uint32_t instance_changed_count_prev = _instance_changed_count;
 		const hrt_abstime last_instance_change_prev = _last_instance_change;
 
-		bool lower_error_available = false;
 		float alternative_error = 0.f; // looking for instances that have error lower than the current primary
 		float best_test_ratio = FLT_MAX;
+		float best_test_ratio_different_imu = FLT_MAX;
 		float best_test_ratio_no_sustained_warning = FLT_MAX;
+		float best_test_ratio_different_imu_no_sustained_warning = FLT_MAX;
 
 		uint8_t best_ekf = _selected_instance;
 		uint8_t best_ekf_alternate = INVALID_INSTANCE;
@@ -710,7 +773,7 @@ bool EKF2Selector::Update(const hrt_abstime now)
 		};
 
 		// loop through all available instances to find if an alternative is available
-		for (int i = 0; i < _available_instances; i++) {
+		for (uint8_t i = 0; i < _available_instances; i++) {
 			// Use an alternative instance if  -
 			// (healthy and has updated recently)
 			// AND
@@ -721,33 +784,38 @@ bool EKF2Selector::Update(const hrt_abstime now)
 				const float test_ratio = _instance[i].combined_test_ratio;
 				const float relative_error = _instance[i].relative_test_ratio;
 
-
-				if (relative_error < alternative_error) {
-					best_ekf_alternate = i;
-					alternative_error = relative_error;
-
-					// relative error less than selected instance and has not been the selected instance for at least 10 seconds
-					if ((relative_error <= -_rel_err_thresh) && (now > _instance[i].time_last_selected + 10_s)) {
-						lower_error_available = true;
+				// Only candidates that meet both the error threshold and their own 10 s holdoff can compete.
+				if ((relative_error <= -_rel_err_thresh) && (now > _instance[i].time_last_selected + 10_s)) {
+					if ((best_ekf_alternate == INVALID_INSTANCE) || (relative_error < alternative_error)
+					    || ((relative_error <= alternative_error) && higher_priority(i, best_ekf_alternate))) {
+						best_ekf_alternate = i;
+						alternative_error = relative_error;
 					}
 				}
 
-				if ((test_ratio > 0) && (test_ratio < best_test_ratio)) {
-					best_ekf = i;
-					best_test_ratio = test_ratio;
+				const bool different_imu = (_instance[i].accel_device_id != _instance[_selected_instance].accel_device_id);
 
-					// also check next best available ekf using a different IMU
-					if (_instance[i].accel_device_id != _instance[_selected_instance].accel_device_id) {
-						best_ekf_different_imu = i;
+				const auto update_candidate = [&](float & best_ratio, uint8_t &best_inst) {
+					if ((test_ratio < best_ratio) || ((test_ratio <= best_ratio) && higher_priority(i, best_inst))) {
+						best_ratio = test_ratio;
+						best_inst = i;
 					}
-				}
+				};
 
-				if (!sustained_warning(i) && (test_ratio > 0) && (test_ratio < best_test_ratio_no_sustained_warning)) {
-					best_ekf_no_sustained_warning = i;
-					best_test_ratio_no_sustained_warning = test_ratio;
+				if (PX4_ISFINITE(test_ratio) && (test_ratio > 0.f) && (test_ratio < FLT_MAX)) {
+					update_candidate(best_test_ratio, best_ekf);
 
-					if (_instance[i].accel_device_id != _instance[_selected_instance].accel_device_id) {
-						best_ekf_different_imu_no_sustained_warning = i;
+					if (different_imu) {
+						update_candidate(best_test_ratio_different_imu, best_ekf_different_imu);
+					}
+
+					if (!sustained_warning(i)) {
+						update_candidate(best_test_ratio_no_sustained_warning, best_ekf_no_sustained_warning);
+
+						if (different_imu) {
+							update_candidate(best_test_ratio_different_imu_no_sustained_warning,
+									 best_ekf_different_imu_no_sustained_warning);
+						}
 					}
 				}
 			}
@@ -778,7 +846,7 @@ bool EKF2Selector::Update(const hrt_abstime now)
 				}
 			}
 
-		} else if (lower_error_available
+		} else if ((best_ekf_alternate != INVALID_INSTANCE)
 			   && ((now > _last_instance_change + 10_s)
 			       || (_instance[_selected_instance].warning
 				   && (now > _instance[_selected_instance].time_last_no_warning + 1_s)))) {
