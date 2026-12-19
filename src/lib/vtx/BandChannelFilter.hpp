@@ -33,6 +33,8 @@
 
 #pragma once
 
+#include <stdint.h>
+
 namespace vtx
 {
 
@@ -41,10 +43,6 @@ namespace vtx
  * A reader that catches it in between sees the new band with the old channel, which is the
  * frequency of an unrelated slot. This takes a new pair only once it read the same on two
  * reads in a row, so a pair that existed only for the moment between two writes is skipped.
- *
- * A second write held up for longer than one read period still gets through. A writer that
- * has to be safe against that masks the pair with VTX_FREQUENCY while it writes, see
- * FrequencySelector.
  */
 class BandChannelFilter
 {
@@ -68,19 +66,8 @@ public:
 		_next_channel = channel;
 		_next_valid = true;
 		_read = true;
-		_settled = repeated;
 		return changed;
 	}
-
-	/// Forget the last read, so settled() needs two new reads in a row
-	void restart()
-	{
-		_next_valid = false;
-		_settled = false;
-	}
-
-	/// The last two reads were the same pair, and it is the accepted one
-	bool settled() const { return _settled; }
 
 	int band() const { return _band; }
 	int channel() const { return _channel; }
@@ -92,61 +79,25 @@ private:
 	int _next_channel{0};
 	bool _next_valid{false};
 	bool _read{false};
-	bool _settled{false};
 };
 
 /**
- * Picks what the VTX driver commands from VTX_BAND, VTX_CHANNEL and VTX_FREQUENCY, each read
- * on its own at an arbitrary moment relative to the writes of another thread.
+ * Whether a settings readback shows that the VTX took what it was sent.
  *
- * A non-zero VTX_FREQUENCY overrides the pair, so a writer can mask a band/channel change with
- * it. When the mask is lifted, the pair the filter accepted meanwhile may be a half written one
- * read twice while a write was held up. So the frequency is kept until the pair read the same
- * twice after the lift: the VTX only ever goes from the masked frequency to the final pair.
+ * @param by_index the VTX was set by band and channel index and maps them to a frequency of its
+ *                 own, as SmartAudio does for FACTORY bands: the table frequency is only
+ *                 indicative then, so the indexes it reads back are compared instead
+ * @param frequency the frequency sent otherwise, 0 if there was no valid one
  */
-class FrequencySelector
+inline bool readback_matches(bool by_index, int band, int channel, uint16_t frequency,
+			     int readback_band, int readback_channel, uint16_t readback_frequency)
 {
-public:
-	/// Feed one read of the three parameters. Returns true when the commanded frequency may have changed.
-	bool update(int band, int channel, int frequency)
-	{
-		const bool pair_changed = _filter.update(band, channel);
-
-		// a pair change is of no consequence while the frequency overrides it
-		bool changed = pair_changed && (_frequency == 0);
-
-		if (frequency == _frequency) {
-			_lifting = false;
-
-		} else if (frequency == 0) {
-			if (!_lifting) {
-				// this read of the pair may predate the lift
-				_lifting = true;
-				_filter.restart();
-
-			} else if (_filter.settled()) {
-				_lifting = false;
-				_frequency = 0;
-				changed = true;
-			}
-
-		} else {
-			_lifting = false;
-			_frequency = frequency;
-			changed = true;
-		}
-
-		return changed;
+	if (by_index) {
+		// the protocols that set a channel by index carry 3 bits each
+		return (readback_band == (band & 0b111)) && (readback_channel == (channel & 0b111));
 	}
 
-	int band() const { return _filter.band(); }
-	int channel() const { return _filter.channel(); }
-	int frequency() const { return _frequency; }	///< 0: the band/channel pair applies
-
-private:
-	BandChannelFilter _filter{};
-	int _frequency{0};
-	bool _lifting{false};
-};
+	return (frequency != 0) && (readback_frequency == frequency);
+}
 
 } // namespace vtx

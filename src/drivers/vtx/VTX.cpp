@@ -125,6 +125,7 @@ void VTX::Run()
 			if (!_comms_ok) {
 				// previous get settings failed, send all settings again
 				_pending |= STATE_SET_ALL;
+				_set_frequency_failures = 0;
 			}
 
 			_pending &= ~STATE_GET_SETTINGS;
@@ -154,9 +155,15 @@ void VTX::Run()
 		if ((_frequency ? _protocol->set_frequency(_frequency) : _protocol->set_channel(_band, _channel)) == PX4_OK) {
 			_pending &= ~STATE_SET_FREQUENCY;
 			_pending |= STATE_GET_SETTINGS;
+			_set_frequency_failures = 0;
 
 		} else {
 			perf_count(_perf_set_frequency);
+
+			// Still retried, but the VTX does not take it
+			if (_set_frequency_failures < COMMAND_MAX_FAILURES && ++_set_frequency_failures == COMMAND_MAX_FAILURES) {
+				_frequency_state = vtx_s::FREQUENCY_STATE_FAILED;
+			}
 		}
 
 		_state = STATE_UPDATE;
@@ -196,16 +203,22 @@ void VTX::Run()
 		if (_last_config_change != current_change) {
 			_last_config_change = current_change;
 			_pending |= STATE_SET_ALL;
+			_set_frequency_failures = 0;
 		}
 
-		// a band/channel change caught half written is skipped, see FrequencySelector
-		if (_frequency_selector.update(new_band, new_channel, new_frequency)) {
+		// a band/channel change caught half written is skipped, see BandChannelFilter
+		if (_band_channel_filter.update(new_band, new_channel)) {
+			_band = static_cast<int8_t>(_band_channel_filter.band());
+			_channel = static_cast<int8_t>(_band_channel_filter.channel());
 			_pending |= STATE_SET_FREQUENCY;
+			_set_frequency_failures = 0;
 		}
 
-		_band = static_cast<int8_t>(_frequency_selector.band());
-		_channel = static_cast<int8_t>(_frequency_selector.channel());
-		_frequency = static_cast<int16_t>(_frequency_selector.frequency());
+		if (_frequency != new_frequency) {
+			_frequency = new_frequency;
+			_pending |= STATE_SET_FREQUENCY;
+			_set_frequency_failures = 0;
+		}
 
 		if (_power != new_power) {
 			_power = new_power;
@@ -252,7 +265,7 @@ void VTX::Run()
 			_state = STATE_SET_PIT_MODE;
 		}
 
-		if (_pending & STATE_SET_FREQUENCY) {
+		if ((_pending & STATE_SET_FREQUENCY) && _set_frequency_failures < COMMAND_MAX_FAILURES) {
 			_frequency_state = vtx_s::FREQUENCY_STATE_PENDING;
 		}
 
@@ -266,19 +279,27 @@ void VTX::Run()
 
 void VTX::update_frequency_state()
 {
-	const uint16_t commanded = _frequency ? _frequency : vtxtable().frequency(_band, _channel);
 	vtx_s readback{};
+	// Only the protocols that set a channel by index read one back
+	readback.band = -1;
+	readback.channel = -1;
 
-	if (commanded == 0) {
-		// nothing valid to ask for: the VTX table has no frequency for this band/channel
-		_frequency_state = vtx_s::FREQUENCY_STATE_FAILED;
-
-	} else if (!_protocol->copy_to(&readback)) {
+	if (!_protocol->copy_to(&readback)) {
 		_frequency_state = vtx_s::FREQUENCY_STATE_UNKNOWN;
+		return;
+	}
+
+	// Mirrors what set_channel() sends: FACTORY band indexes to a VTX that takes them, a
+	// frequency otherwise. A frequency of 0 means the VTX table has none for this band/channel.
+	const bool by_index = (_frequency == 0) && (readback.band >= 0)
+			      && (vtxtable().band_attribute(_band) == vtx::Config::BandAttribute::FACTORY);
+	const uint16_t frequency = _frequency ? _frequency : vtxtable().frequency(_band, _channel);
+
+	if (vtx::readback_matches(by_index, _band, _channel, frequency, readback.band, readback.channel, readback.frequency)) {
+		_frequency_state = vtx_s::FREQUENCY_STATE_CONFIRMED;
 
 	} else {
-		_frequency_state = (readback.frequency == commanded) ? vtx_s::FREQUENCY_STATE_CONFIRMED
-				   : vtx_s::FREQUENCY_STATE_FAILED;
+		_frequency_state = vtx_s::FREQUENCY_STATE_FAILED;
 	}
 }
 

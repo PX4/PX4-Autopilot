@@ -50,7 +50,8 @@
 #include <uORB/topics/vtx.h>
 #include <uORB/topics/input_rc.h>
 
-#include "FrequencySelector.hpp"
+#include <lib/vtx/BandChannelFilter.hpp>
+
 #include "protocol.h"
 #include "../vtxtable/VtxTable.hpp"
 
@@ -122,7 +123,11 @@ private:
 	uint8_t _device{0};
 	bool _pit_mode{};
 
-	vtx::FrequencySelector _frequency_selector{};
+	vtx::BandChannelFilter _band_channel_filter{};
+
+	/// Consecutive failed frequency commands, FAILED from COMMAND_MAX_FAILURES on
+	uint8_t _set_frequency_failures{0};
+	static constexpr uint8_t COMMAND_MAX_FAILURES{3};
 
 	uint8_t _frequency_state{vtx_s::FREQUENCY_STATE_UNKNOWN};
 	hrt_abstime _readback_timestamp{0};	///< last successful settings readback
