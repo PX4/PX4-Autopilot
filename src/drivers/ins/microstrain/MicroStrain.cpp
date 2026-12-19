@@ -1801,13 +1801,19 @@ void MicroStrain::sendGnssAiding()
 	// Sends GNSS position and velocity aiding data if they are both supported
 	if (_ext_pos_vel_aiding) {
 		float llh_uncertainty[3] = {gnss.receiver.eph, gnss.receiver.eph, gnss.receiver.epv};
+		const bool height_valid = PX4_ISFINITE(gnss.receiver.altitude_ellipsoid);
+		const mip_aiding_llh_pos_command_valid_flags valid_flags = height_valid
+				? MIP_AIDING_LLH_POS_COMMAND_VALID_FLAGS_ALL
+				: (MIP_AIDING_LLH_POS_COMMAND_VALID_FLAGS_LATITUDE | MIP_AIDING_LLH_POS_COMMAND_VALID_FLAGS_LONGITUDE);
 		mip_aiding_llh_pos(&_device, &t, 1, gnss.receiver.latitude,
 				   gnss.receiver.longitude,
-				   gnss.receiver.altitude_ellipsoid, llh_uncertainty, MIP_AIDING_LLH_POS_COMMAND_VALID_FLAGS_ALL);
+				   height_valid ? gnss.receiver.altitude_ellipsoid : 0.0, llh_uncertainty, valid_flags);
 
 		// Calculate the geoid height and update the low pass filter
-		const float _geoid_height = gnss.receiver.altitude_ellipsoid - gnss.receiver.altitude_msl;
-		updateGeoidHeight(_geoid_height, gnss.timestamp);
+		if (height_valid && PX4_ISFINITE(gnss.receiver.altitude_msl)) {
+			const float _geoid_height = gnss.receiver.altitude_ellipsoid - gnss.receiver.altitude_msl;
+			updateGeoidHeight(_geoid_height, gnss.timestamp);
+		}
 
 		if (gnss.receiver.vel_ned_valid) {
 			float ned_v[3] = {gnss.receiver.vel_north, gnss.receiver.vel_east, gnss.receiver.vel_down};

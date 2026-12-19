@@ -97,7 +97,7 @@ private:
 			.utcTime = gps_epoch_time_s,
 			.gpsLat = static_cast<int32_t>(round(vehicle_gnss.receiver.latitude * 1e7)),
 			.gpsLon = static_cast<int32_t>(round(vehicle_gnss.receiver.longitude * 1e7)),
-			.gpsAlt = static_cast<int32_t>(round(vehicle_gnss.receiver.altitude_ellipsoid * 1e3)), // convert [m] to [mm]
+			.gpsAlt = PX4_ISFINITE(vehicle_gnss.receiver.altitude_ellipsoid) ? static_cast<int32_t>(round(vehicle_gnss.receiver.altitude_ellipsoid * 1e3)) : INT32_MAX, // convert [m] to [mm]
 			.baroAltMSL = static_cast<int32_t>(vehicle_air_data.baro_pressure_pa / 100.0f), // convert [Pa] to [mBar]
 			.accuracyHor = static_cast<uint32_t>(vehicle_gnss.receiver.eph * 1000.0f), // convert [m] to [mm]
 			.accuracyVert = static_cast<uint16_t>(vehicle_gnss.receiver.epv * 100.0f), // convert [m] to [cm]
