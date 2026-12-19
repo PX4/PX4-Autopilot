@@ -1142,7 +1142,7 @@ TEST_F(FailsafeTest, RoverUnsupportedDescendToDisarm)
 	ASSERT_EQ(failsafe.selectedAction(), FailsafeBase::Action::Disarm);
 }
 
-TEST_F(FailsafeTest, RoverHoldKeepsRunningWithoutEstimates)
+TEST_F(FailsafeTest, RoverHoldKeepsRunningWithoutPositionOrAttitude)
 {
 	// GIVEN: an armed rover in Hold with its own mode requirements
 	Failsafe failsafe(nullptr);
@@ -1155,8 +1155,7 @@ TEST_F(FailsafeTest, RoverHoldKeepsRunningWithoutEstimates)
 	hrt_abstime time = 5_s;
 	failsafe.update(time, state, false, false, failsafe_flags);
 
-	// WHEN: all estimates become invalid
-	failsafe_flags.angular_velocity_invalid = true;
+	// WHEN: the attitude and position estimates become invalid
 	failsafe_flags.attitude_invalid = true;
 	failsafe_flags.local_position_invalid = true;
 	failsafe_flags.local_position_invalid_relaxed = true;
@@ -1166,8 +1165,30 @@ TEST_F(FailsafeTest, RoverHoldKeepsRunningWithoutEstimates)
 	time += 10_ms;
 	failsafe.update(time, state, false, false, failsafe_flags);
 
-	// THEN: the rover stays in Hold, braking to a stop needs no estimates
+	// THEN: the rover stays in Hold, braking to a stop needs neither
 	EXPECT_EQ(failsafe.selectedAction(), FailsafeBase::Action::None);
+}
+
+TEST_F(FailsafeTest, RoverHoldDisarmsWithoutGyro)
+{
+	// GIVEN: an armed rover in Hold with its own mode requirements
+	Failsafe failsafe(nullptr);
+	failsafe_flags_s failsafe_flags{};
+	mode_util::getModeRequirements(vehicle_status_s::VEHICLE_TYPE_ROVER, failsafe_flags);
+	FailsafeBase::State state{};
+	state.armed = true;
+	state.user_intended_mode = vehicle_status_s::NAVIGATION_STATE_AUTO_LOITER;
+	state.vehicle_type = vehicle_status_s::VEHICLE_TYPE_ROVER;
+	hrt_abstime time = 5_s;
+	failsafe.update(time, state, false, false, failsafe_flags);
+
+	// WHEN: the gyro stops, which also stops the rover's actuator output
+	failsafe_flags.angular_velocity_invalid = true;
+	time += 10_ms;
+	failsafe.update(time, state, false, false, failsafe_flags);
+
+	// THEN: Hold can't run and the rover disarms instead of keeping its last motor command
+	EXPECT_EQ(failsafe.selectedAction(), FailsafeBase::Action::Disarm);
 }
 
 TEST_F(FailsafeTest, MulticopterHoldStillNeedsPosition)
