@@ -38,7 +38,8 @@
  *
  * Stick driven OSD menu that picks the VTX band and channel, in the spirit of the
  * Betaflight CMS: hold throttle centred, yaw left and pitch forward to open it while
- * disarmed, then move with pitch and change values with roll.
+ * disarmed, then move with pitch and change values with roll. Throttle down with the other
+ * sticks centred closes it.
  *
  * Only the menu logic lives here, without uORB, parameters or the OSD chip, so it can
  * be tested on the host. The driver feeds it the sticks, the arming state and the
@@ -49,14 +50,14 @@
  * - every stick action needs the sticks back at the centre first, so a held stick acts once
  * - only band/channel pairs with a frequency in the VTX table can be picked
  * - nothing is changed until APPLY is confirmed with a second roll right
- * - success is shown only for a readback the VTX driver took after the parameters were
- *   written, that matches the selection, while the driver still hears the VTX
+ * - success is shown only when the VTX driver confirms a readback it took after it began
+ *   commanding the new selection, while it still hears the VTX
  */
 
 #include <stddef.h>
 #include <stdint.h>
 
-namespace osd
+namespace vtx
 {
 
 class VtxMenu
@@ -66,7 +67,7 @@ public:
 	static constexpr uint8_t MAX_CHANNELS{16};
 	static constexpr uint8_t BAND_NAME_LENGTH{12};
 
-	static constexpr uint64_t ENTRY_HOLD_US{1000000};	///< how long the entry gesture has to be held
+	static constexpr uint64_t GESTURE_HOLD_US{1000000};	///< how long the open and close gestures have to be held
 	static constexpr uint64_t CONFIRM_TIMEOUT_US{5000000};	///< second roll right has to come within this
 	static constexpr uint64_t APPLY_TIMEOUT_US{8000000};	///< VTX readback has to confirm within this
 	static constexpr uint64_t IDLE_TIMEOUT_US{60000000};	///< menu closes after this long untouched
@@ -104,14 +105,13 @@ public:
 	struct VtxReport {
 		bool valid;		///< a report was received at all
 		bool readback;		///< the driver hears the VTX and read it back recently, so frequency is a readback
-		int8_t band;		///< commanded band, 0-based
-		int8_t channel;		///< commanded channel, 0-based
 		uint16_t frequency;	///< MHz
 		FrequencyState frequency_state;
 		uint64_t readback_time;	///< when the driver last read the VTX settings, 0 for never
 	};
 
-	enum class Event : uint8_t {
+	/// What update() asks the caller to do
+	enum class Request : uint8_t {
 		NONE,
 		OPEN,	///< entry gesture completed: fill table() and call open()
 		CLOSED,	///< menu left: restore the normal screen
@@ -144,8 +144,8 @@ public:
 		BLOCKED,	///< not written, see the reason passed to refuse()
 	};
 
-	/// Feed one cycle. The returned event tells the caller what to do.
-	Event update(uint64_t now, const Sticks &sticks, bool disarmed, const VtxReport &vtx);
+	/// Feed one cycle
+	Request update(uint64_t now, const Sticks &sticks, bool disarmed, const VtxReport &vtx);
 
 	/// The table to fill before open()
 	Table &table() { return _table; }
@@ -153,8 +153,12 @@ public:
 	/// Open on the band/channel currently configured. Picks the first usable pair if that one is not.
 	void open(uint64_t now, int band, int channel);
 
-	/// The selection is in the parameters now. Only readbacks taken after this count.
-	void written(uint64_t now);
+	/**
+	 * The selection is in the parameters now. Only readbacks taken after this count.
+	 * @param changed the parameters were changed: the driver has to report that it began
+	 * commanding the new selection before its reports count
+	 */
+	void written(uint64_t now, bool changed);
 
 	/// The caller could not write the selection: show why. reason must be a static string of at
 	/// most 16 characters, the room left on its line.
@@ -198,6 +202,9 @@ private:
 	uint8_t _band{0};
 	uint8_t _channel{0};
 
+	bool _exit_held{false};
+	uint64_t _exit_since{0};
+
 	bool _gesture_held{false};
 	bool _gesture_released{true};	///< the entry gesture has to be let go before it opens the menu again
 	uint64_t _gesture_since{0};
@@ -207,6 +214,7 @@ private:
 	uint64_t _confirm_since{0};
 	uint64_t _apply_since{0};
 	uint64_t _written_at{0};	///< 0 while the parameters are not written yet
+	bool _command_seen{false};	///< the driver reported commanding the new selection
 };
 
-} // namespace osd
+} // namespace vtx

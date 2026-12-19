@@ -30,17 +30,6 @@
 # POSSIBILITY OF SUCH DAMAGE.
 #
 ############################################################################
-# Logic of the stick driven VTX menu, without uORB or hardware, so it can be unit tested
-px4_add_library(atxxxx_vtx_menu
-	VtxChannelWriter.cpp
-	VtxChannelWriter.hpp
-	VtxMenu.cpp
-	VtxMenu.hpp
-)
-
-px4_add_unit_gtest(SRC VtxMenuTest.cpp LINKLIBS atxxxx_vtx_menu)
-px4_add_unit_gtest(SRC VtxChannelWriterTest.cpp LINKLIBS atxxxx_vtx_menu)
-
 px4_add_module(
 	MODULE drivers__atxxxx
 	MAIN atxxxx
@@ -49,6 +38,6 @@ px4_add_module(
 	MODULE_CONFIG
 		params.yaml
 	DEPENDS
-		atxxxx_vtx_menu
+		vtx_menu
 		px4_work_queue
 	)

@@ -38,8 +38,8 @@
 
 #include "VtxMenu.hpp"
 
-using osd::VtxMenu;
-using Event = VtxMenu::Event;
+using vtx::VtxMenu;
+using Request = VtxMenu::Request;
 using Mode = VtxMenu::Mode;
 using Row = VtxMenu::Row;
 using Outcome = VtxMenu::Outcome;
@@ -106,32 +106,32 @@ protected:
 	void SetUp() override
 	{
 		fill_table(menu.table());
-		vtx = VtxMenu::VtxReport{true, true, 4, 4, 5806, FrequencyState::CONFIRMED, 1};
+		vtx = VtxMenu::VtxReport{true, true, 5806, FrequencyState::CONFIRMED, 1};
 	}
 
-	Event step(const VtxMenu::Sticks &sticks, uint64_t dt = 50 * MS, bool disarmed = true)
+	Request step(const VtxMenu::Sticks &sticks, uint64_t dt = 50 * MS, bool disarmed = true)
 	{
 		now += dt;
 		return menu.update(now, sticks, disarmed, vtx);
 	}
 
 	// one stick flick: push, then release
-	Event flick(float roll, float pitch)
+	Request flick(float roll, float pitch)
 	{
-		const Event event = step(stick(roll, pitch));
+		const Request event = step(stick(roll, pitch));
 		step(centred());
 		return event;
 	}
 
 	void open_on(int band, int channel)
 	{
-		Event event = Event::NONE;
+		Request event = Request::NONE;
 
-		for (int i = 0; i < 30 && event != Event::OPEN; i++) {
+		for (int i = 0; i < 30 && event != Request::OPEN; i++) {
 			event = step(entry_gesture());
 		}
 
-		ASSERT_EQ(event, Event::OPEN);
+		ASSERT_EQ(event, Request::OPEN);
 		menu.open(now, band, channel);
 		// release the gesture
 		step(centred());
@@ -153,9 +153,9 @@ protected:
 
 TEST_F(VtxMenuTest, GestureNeedsOneSecondHold)
 {
-	EXPECT_EQ(step(entry_gesture()), Event::NONE);
-	EXPECT_EQ(step(entry_gesture(), 900 * MS), Event::NONE);
-	EXPECT_EQ(step(entry_gesture(), 100 * MS), Event::OPEN);
+	EXPECT_EQ(step(entry_gesture()), Request::NONE);
+	EXPECT_EQ(step(entry_gesture(), 900 * MS), Request::NONE);
+	EXPECT_EQ(step(entry_gesture(), 100 * MS), Request::OPEN);
 }
 
 TEST_F(VtxMenuTest, GestureInterruptedRestartsTheHold)
@@ -163,22 +163,22 @@ TEST_F(VtxMenuTest, GestureInterruptedRestartsTheHold)
 	step(entry_gesture());
 	step(entry_gesture(), 800 * MS);
 	step(centred());
-	EXPECT_EQ(step(entry_gesture()), Event::NONE);
-	EXPECT_EQ(step(entry_gesture(), 800 * MS), Event::NONE);
-	EXPECT_EQ(step(entry_gesture(), 200 * MS), Event::OPEN);
+	EXPECT_EQ(step(entry_gesture()), Request::NONE);
+	EXPECT_EQ(step(entry_gesture(), 800 * MS), Request::NONE);
+	EXPECT_EQ(step(entry_gesture(), 200 * MS), Request::OPEN);
 }
 
 TEST_F(VtxMenuTest, NoOpeningWhileArmedOrWithoutLink)
 {
 	for (int i = 0; i < 100; i++) {
-		EXPECT_EQ(step(entry_gesture(), 50 * MS, false), Event::NONE);
+		EXPECT_EQ(step(entry_gesture(), 50 * MS, false), Request::NONE);
 	}
 
 	VtxMenu::Sticks lost = entry_gesture();
 	lost.valid = false;
 
 	for (int i = 0; i < 100; i++) {
-		EXPECT_EQ(step(lost), Event::NONE);
+		EXPECT_EQ(step(lost), Request::NONE);
 	}
 
 	EXPECT_FALSE(menu.is_open());
@@ -192,8 +192,8 @@ TEST_F(VtxMenuTest, ArmingGestureDoesNotOpen)
 	const VtxMenu::Sticks disarm_pitch{true, 0.f, 1.f, -1.f, -1.f};
 
 	for (int i = 0; i < 100; i++) {
-		EXPECT_EQ(step(arm), Event::NONE);
-		EXPECT_EQ(step(disarm_pitch), Event::NONE);
+		EXPECT_EQ(step(arm), Request::NONE);
+		EXPECT_EQ(step(disarm_pitch), Request::NONE);
 	}
 }
 
@@ -230,9 +230,9 @@ TEST_F(VtxMenuTest, OpensOnAUsableChannelWhenTheConfiguredOneIsNot)
 
 TEST_F(VtxMenuTest, HeldEntryGestureDoesNotMoveTheCursor)
 {
-	Event event = Event::NONE;
+	Request event = Request::NONE;
 
-	while (event != Event::OPEN) {
+	while (event != Request::OPEN) {
 		event = step(entry_gesture());
 	}
 
@@ -349,9 +349,9 @@ TEST_F(VtxMenuTest, ApplyNeedsASecondRollRight)
 	flick(0.f, -1.f);
 	ASSERT_EQ(menu.cursor(), Row::APPLY);
 
-	EXPECT_EQ(flick(1.f, 0.f), Event::NONE);
+	EXPECT_EQ(flick(1.f, 0.f), Request::NONE);
 	EXPECT_EQ(menu.mode(), Mode::CONFIRM);
-	EXPECT_EQ(step(stick(1.f, 0.f)), Event::APPLY);
+	EXPECT_EQ(step(stick(1.f, 0.f)), Request::APPLY);
 	EXPECT_EQ(menu.mode(), Mode::WAIT);
 }
 
@@ -362,11 +362,11 @@ TEST_F(VtxMenuTest, ConfirmBacksOutOnOtherSticksOrTimeout)
 	flick(0.f, -1.f);
 
 	flick(1.f, 0.f);
-	EXPECT_EQ(flick(-1.f, 0.f), Event::NONE);
+	EXPECT_EQ(flick(-1.f, 0.f), Request::NONE);
 	EXPECT_EQ(menu.mode(), Mode::BROWSE);
 
 	flick(1.f, 0.f);
-	EXPECT_EQ(flick(0.f, 1.f), Event::NONE);
+	EXPECT_EQ(flick(0.f, 1.f), Request::NONE);
 	EXPECT_EQ(menu.mode(), Mode::BROWSE);
 
 	ASSERT_EQ(menu.cursor(), Row::APPLY);
@@ -374,7 +374,7 @@ TEST_F(VtxMenuTest, ConfirmBacksOutOnOtherSticksOrTimeout)
 	EXPECT_EQ(menu.mode(), Mode::CONFIRM);
 	step(centred(), VtxMenu::CONFIRM_TIMEOUT_US);
 	EXPECT_EQ(menu.mode(), Mode::BROWSE);
-	EXPECT_NE(step(stick(1.f, 0.f)), Event::APPLY);
+	EXPECT_NE(step(stick(1.f, 0.f)), Request::APPLY);
 }
 
 TEST_F(VtxMenuTest, NoApplyFromBandOrChannelRows)
@@ -382,13 +382,13 @@ TEST_F(VtxMenuTest, NoApplyFromBandOrChannelRows)
 	open_on(4, 4);
 
 	for (int i = 0; i < 10; i++) {
-		EXPECT_NE(flick(1.f, 0.f), Event::APPLY);
+		EXPECT_NE(flick(1.f, 0.f), Request::APPLY);
 	}
 
 	flick(0.f, -1.f);
 
 	for (int i = 0; i < 10; i++) {
-		EXPECT_NE(flick(1.f, 0.f), Event::APPLY);
+		EXPECT_NE(flick(1.f, 0.f), Request::APPLY);
 	}
 }
 
@@ -397,7 +397,7 @@ TEST_F(VtxMenuTest, ExitRowCloses)
 	open_on(4, 4);
 	flick(0.f, 1.f);
 	ASSERT_EQ(menu.cursor(), Row::EXIT);
-	EXPECT_EQ(step(stick(1.f, 0.f)), Event::CLOSED);
+	EXPECT_EQ(step(stick(1.f, 0.f)), Request::CLOSED);
 	EXPECT_FALSE(menu.is_open());
 }
 
@@ -409,7 +409,7 @@ TEST_F(VtxMenuTest, ArmingClosesWithoutApplying)
 	flick(1.f, 0.f);
 	ASSERT_EQ(menu.mode(), Mode::CONFIRM);
 
-	EXPECT_EQ(step(stick(1.f, 0.f), 50 * MS, false), Event::CLOSED);
+	EXPECT_EQ(step(stick(1.f, 0.f), 50 * MS, false), Request::CLOSED);
 	EXPECT_FALSE(menu.is_open());
 }
 
@@ -418,7 +418,7 @@ TEST_F(VtxMenuTest, LinkLossCloses)
 	open_on(4, 4);
 	VtxMenu::Sticks lost = centred();
 	lost.valid = false;
-	EXPECT_EQ(step(lost), Event::CLOSED);
+	EXPECT_EQ(step(lost), Request::CLOSED);
 	EXPECT_FALSE(menu.is_open());
 }
 
@@ -428,7 +428,7 @@ TEST_F(VtxMenuTest, ReopeningNeedsTheGestureReleased)
 	menu.close();
 
 	for (int i = 0; i < 40; i++) {
-		EXPECT_EQ(step(entry_gesture()), Event::NONE);
+		EXPECT_EQ(step(entry_gesture()), Request::NONE);
 	}
 
 	step(centred());
@@ -439,17 +439,50 @@ TEST_F(VtxMenuTest, ReopeningNeedsTheGestureReleased)
 TEST_F(VtxMenuTest, IdleTimeoutCloses)
 {
 	open_on(4, 4);
-	EXPECT_EQ(step(centred(), VtxMenu::IDLE_TIMEOUT_US - 100 * MS), Event::NONE);
-	EXPECT_EQ(step(centred(), 100 * MS), Event::CLOSED);
+	EXPECT_EQ(step(centred(), VtxMenu::IDLE_TIMEOUT_US - 100 * MS), Request::NONE);
+	EXPECT_EQ(step(centred(), 100 * MS), Request::CLOSED);
+}
+
+TEST_F(VtxMenuTest, ThrottleDownClosesAfterAHold)
+{
+	open_on(4, 4);
+	const VtxMenu::Sticks rest{true, 0.f, 0.f, 0.f, -1.f};
+	EXPECT_EQ(step(rest), Request::NONE);
+	EXPECT_EQ(step(rest, VtxMenu::GESTURE_HOLD_US - 100 * MS), Request::NONE);
+	EXPECT_EQ(step(rest, 100 * MS), Request::CLOSED);
+	EXPECT_FALSE(menu.is_open());
+}
+
+TEST_F(VtxMenuTest, ThrottleDownWithAStickPushedDoesNotClose)
+{
+	open_on(4, 4);
+
+	for (int i = 0; i < 40; i++) {
+		EXPECT_EQ(step(VtxMenu::Sticks{true, 0.f, -1.f, 0.f, -1.f}), Request::NONE);
+		EXPECT_EQ(step(VtxMenu::Sticks{true, 0.f, 0.f, 1.f, -1.f}), Request::NONE);
+	}
+
+	EXPECT_TRUE(menu.is_open());
+}
+
+TEST_F(VtxMenuTest, ThrottleDownInterruptedRestartsTheHold)
+{
+	open_on(4, 4);
+	const VtxMenu::Sticks rest{true, 0.f, 0.f, 0.f, -1.f};
+	step(rest);
+	step(rest, 800 * MS);
+	step(centred());
+	EXPECT_EQ(step(rest), Request::NONE);
+	EXPECT_EQ(step(rest, 800 * MS), Request::NONE);
+	EXPECT_EQ(step(rest, 200 * MS), Request::CLOSED);
 }
 
 class VtxMenuApplyTest : public VtxMenuTest
 {
 protected:
-	VtxMenu::VtxReport report(int8_t band, int8_t channel, uint16_t frequency, FrequencyState state,
-				  uint64_t readback_time, bool readback = true)
+	VtxMenu::VtxReport report(uint16_t frequency, FrequencyState state, uint64_t readback_time, bool readback = true)
 	{
-		return VtxMenu::VtxReport{true, readback, band, channel, frequency, state, readback_time};
+		return VtxMenu::VtxReport{true, readback, frequency, state, readback_time};
 	}
 
 	// select R4 (5769) and confirm, the VTX still on R5
@@ -461,28 +494,33 @@ protected:
 		ASSERT_EQ(menu.selected_frequency(), 5769);
 		flick(0.f, -1.f);
 		flick(1.f, 0.f);
-		ASSERT_EQ(step(stick(1.f, 0.f)), Event::APPLY);
+		ASSERT_EQ(step(stick(1.f, 0.f)), Request::APPLY);
+		written_at = now;
 		step(centred());
 	}
 
-	// the parameters are written some time after APPLY
-	void write()
+	// the driver took over the new selection, not read back yet
+	void pending()
 	{
-		step(centred(), 300 * MS);
-		written_at = now;
-		menu.written(now);
+		vtx = report(5806, FrequencyState::PENDING, written_at - 1);
+		step(centred());
+	}
+
+	void write(bool changed = true)
+	{
+		menu.written(written_at, changed);
 	}
 
 	uint64_t written_at{0};
 };
 
-TEST_F(VtxMenuApplyTest, ConfirmedOnlyByAFreshMatchingReadback)
+TEST_F(VtxMenuApplyTest, ConfirmedOnlyAfterTheDriverTookTheSelection)
 {
 	apply_r4();
 	write();
 
 	// the driver has not taken the new pair yet: its confirmation is about R5
-	vtx = report(4, 4, 5806, FrequencyState::CONFIRMED, now + 1);
+	vtx = report(5806, FrequencyState::CONFIRMED, now + 1);
 
 	for (int i = 0; i < 10; i++) {
 		step(centred());
@@ -490,12 +528,10 @@ TEST_F(VtxMenuApplyTest, ConfirmedOnlyByAFreshMatchingReadback)
 
 	EXPECT_EQ(menu.mode(), Mode::WAIT);
 
-	// taken, not read back yet
-	vtx = report(4, 3, 5806, FrequencyState::PENDING, now + 1);
-	step(centred());
+	pending();
 	EXPECT_EQ(menu.mode(), Mode::WAIT);
 
-	vtx = report(4, 3, 5769, FrequencyState::CONFIRMED, now + 1);
+	vtx = report(5769, FrequencyState::CONFIRMED, now + 1);
 	step(centred());
 	EXPECT_EQ(menu.mode(), Mode::RESULT);
 	EXPECT_EQ(menu.outcome(), Outcome::CONFIRMED);
@@ -506,9 +542,8 @@ TEST_F(VtxMenuApplyTest, ConfirmedOnlyByAFreshMatchingReadback)
 TEST_F(VtxMenuApplyTest, NoSuccessBeforeTheWrite)
 {
 	apply_r4();
-
-	// matching in every respect, but the parameters are not written yet
-	vtx = report(4, 3, 5769, FrequencyState::CONFIRMED, now + 1);
+	pending();
+	vtx = report(5769, FrequencyState::CONFIRMED, now + 1);
 
 	for (int i = 0; i < 20; i++) {
 		step(centred());
@@ -524,9 +559,9 @@ TEST_F(VtxMenuApplyTest, NoSuccessFromAReadbackOlderThanTheWrite)
 {
 	apply_r4();
 	write();
+	pending();
 
-	// a report that matches, but was read back before the write, or at the same moment
-	vtx = report(4, 3, 5769, FrequencyState::CONFIRMED, written_at - 1);
+	vtx = report(5769, FrequencyState::CONFIRMED, written_at - 1);
 	step(centred());
 	vtx.readback_time = written_at;
 	step(centred());
@@ -541,9 +576,10 @@ TEST_F(VtxMenuApplyTest, NoSuccessWithoutReadback)
 {
 	apply_r4();
 	write();
+	pending();
 
 	// the driver lost the VTX: what it publishes is the commanded frequency
-	vtx = report(4, 3, 5769, FrequencyState::CONFIRMED, now + 1, false);
+	vtx = report(5769, FrequencyState::CONFIRMED, now + 1, false);
 
 	for (int i = 0; i < 20; i++) {
 		step(centred());
@@ -557,32 +593,29 @@ TEST_F(VtxMenuApplyTest, NoSuccessWithoutReadback)
 	EXPECT_NE(line(8).find("FAILED"), std::string::npos);
 }
 
-TEST_F(VtxMenuApplyTest, NoSuccessOnAnotherReadbackFrequency)
+TEST_F(VtxMenuApplyTest, TheDriverJudgesTheReadback)
 {
+	// A FACTORY band on SmartAudio: the VTX sits on its own frequency for R4, which the
+	// driver confirmed by the band and channel it read back
 	apply_r4();
 	write();
-	vtx = report(4, 3, 5362, FrequencyState::CONFIRMED, now + 1);
-
-	for (int i = 0; i < 20; i++) {
-		step(centred());
-		EXPECT_NE(menu.outcome(), Outcome::CONFIRMED);
-	}
-
-	step(centred(), VtxMenu::APPLY_TIMEOUT_US);
-	EXPECT_EQ(menu.outcome(), Outcome::TIMEOUT);
+	pending();
+	vtx = report(5765, FrequencyState::CONFIRMED, now + 1);
+	step(centred());
+	EXPECT_EQ(menu.outcome(), Outcome::CONFIRMED);
 }
 
 TEST_F(VtxMenuApplyTest, UnchangedSelectionStillNeedsAFreshReadback)
 {
 	// the VTX reported R5 earlier, and R5 is applied again: nothing is written
-	vtx = report(4, 4, 5806, FrequencyState::CONFIRMED, now);
+	vtx = report(5806, FrequencyState::CONFIRMED, now);
 	open_on(4, 4);
 	flick(0.f, -1.f);
 	flick(0.f, -1.f);
 	flick(1.f, 0.f);
-	ASSERT_EQ(step(stick(1.f, 0.f)), Event::APPLY);
+	ASSERT_EQ(step(stick(1.f, 0.f)), Request::APPLY);
 	step(centred());
-	menu.written(now);
+	menu.written(now, false);
 	const uint64_t written = now;
 
 	for (int i = 0; i < 10; i++) {
@@ -591,6 +624,7 @@ TEST_F(VtxMenuApplyTest, UnchangedSelectionStillNeedsAFreshReadback)
 
 	EXPECT_EQ(menu.mode(), Mode::WAIT);
 
+	// the driver keeps commanding R5, so no PENDING comes
 	vtx.readback_time = written + 1;
 	step(centred());
 	EXPECT_EQ(menu.outcome(), Outcome::CONFIRMED);
@@ -600,7 +634,8 @@ TEST_F(VtxMenuApplyTest, RefusedWhenTheDriverGivesUp)
 {
 	apply_r4();
 	write();
-	vtx = report(4, 3, 5362, FrequencyState::FAILED, now + 1);
+	pending();
+	vtx = report(5806, FrequencyState::FAILED, now + 1);
 	step(centred());
 	EXPECT_EQ(menu.outcome(), Outcome::REFUSED);
 	EXPECT_NE(line(8).find("FAILED"), std::string::npos);
@@ -608,18 +643,32 @@ TEST_F(VtxMenuApplyTest, RefusedWhenTheDriverGivesUp)
 
 TEST_F(VtxMenuApplyTest, StaleFailuresAreIgnored)
 {
-	// of the previous channel
-	vtx = report(4, 4, 5362, FrequencyState::FAILED, now);
+	// of the previous selection
 	apply_r4();
 	write();
-	vtx.readback_time = now + 1;
+	vtx = report(5362, FrequencyState::FAILED, now + 1);
 	step(centred());
 	EXPECT_EQ(menu.mode(), Mode::WAIT);
 
-	// of the new channel, but from before the write
-	vtx = report(4, 3, 5362, FrequencyState::FAILED, written_at);
+	// of the new selection, but read back before the write
+	pending();
+	vtx = report(5362, FrequencyState::FAILED, written_at);
 	step(centred());
 	EXPECT_EQ(menu.mode(), Mode::WAIT);
+}
+
+TEST_F(VtxMenuApplyTest, FailureWithoutReadbackIsNoReply)
+{
+	// the commands failed because the VTX does not answer at all
+	apply_r4();
+	write();
+	pending();
+	vtx = report(5769, FrequencyState::FAILED, now + 1, false);
+	step(centred());
+	EXPECT_EQ(menu.mode(), Mode::WAIT);
+
+	step(centred(), VtxMenu::APPLY_TIMEOUT_US);
+	EXPECT_EQ(menu.outcome(), Outcome::NO_REPLY);
 }
 
 TEST_F(VtxMenuApplyTest, RefusedByTheCaller)
@@ -644,10 +693,10 @@ TEST_F(VtxMenuApplyTest, LateReportsDoNotReopenTheMenu)
 {
 	apply_r4();
 
-	// arming closes the menu while the write is still going on
-	EXPECT_EQ(step(centred(), 50 * MS, false), Event::CLOSED);
+	// arming closes the menu while it waits for the VTX
+	EXPECT_EQ(step(centred(), 50 * MS, false), Request::CLOSED);
 	menu.refuse("PARAM ERROR");
-	menu.written(now);
+	menu.written(now, true);
 	EXPECT_FALSE(menu.is_open());
 	EXPECT_EQ(menu.outcome(), Outcome::NONE);
 }
@@ -655,18 +704,19 @@ TEST_F(VtxMenuApplyTest, LateReportsDoNotReopenTheMenu)
 TEST_F(VtxMenuApplyTest, WrittenOutsideAWaitIsIgnored)
 {
 	open_on(4, 4);
-	menu.written(now);
-	menu.refuse("BUSY");
+	menu.written(now, true);
+	menu.refuse("PARAM ERROR");
 	EXPECT_EQ(menu.mode(), Mode::BROWSE);
 }
 
 TEST_F(VtxMenuApplyTest, SticksIgnoredWhileWaiting)
 {
 	apply_r4();
+	write();
 
 	for (int i = 0; i < 10; i++) {
-		EXPECT_EQ(flick(1.f, 0.f), Event::NONE);
-		EXPECT_EQ(flick(0.f, 1.f), Event::NONE);
+		EXPECT_EQ(flick(1.f, 0.f), Request::NONE);
+		EXPECT_EQ(flick(0.f, 1.f), Request::NONE);
 	}
 
 	EXPECT_EQ(menu.mode(), Mode::WAIT);
@@ -677,14 +727,15 @@ TEST_F(VtxMenuApplyTest, ArmingWhileWaitingCloses)
 {
 	apply_r4();
 	write();
-	EXPECT_EQ(step(centred(), 50 * MS, false), Event::CLOSED);
+	EXPECT_EQ(step(centred(), 50 * MS, false), Request::CLOSED);
 }
 
 TEST_F(VtxMenuApplyTest, ResultLeftWithAStick)
 {
 	apply_r4();
 	write();
-	vtx = report(4, 3, 5769, FrequencyState::CONFIRMED, now + 1);
+	pending();
+	vtx = report(5769, FrequencyState::CONFIRMED, now + 1);
 	step(centred());
 	ASSERT_EQ(menu.mode(), Mode::RESULT);
 	flick(0.f, -1.f);
@@ -703,7 +754,7 @@ TEST_F(VtxMenuTest, EmptyTableOffersNothing)
 	EXPECT_NE(line(8).find("NO VTX TABLE"), std::string::npos);
 
 	// no stick sequence gets to APPLY, and the first one closes
-	EXPECT_EQ(flick(1.f, 0.f), Event::CLOSED);
+	EXPECT_EQ(flick(1.f, 0.f), Request::CLOSED);
 }
 
 TEST_F(VtxMenuTest, TableWithOnlyBlankFrequenciesOffersNothing)

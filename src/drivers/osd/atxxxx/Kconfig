@@ -13,6 +13,6 @@ if DRIVERS_OSD_ATXXXX
 		---help---
 			While disarmed, hold the throttle centred, yaw left and pitch forward for
 			a second to open an OSD menu that sets VTX_BAND and VTX_CHANNEL from the
-			VTX table. Adds about 5 KB of flash.
+			VTX table. Throttle down for a second closes it. Adds about 5 KB of flash.
 
 endif # DRIVERS_OSD_ATXXXX

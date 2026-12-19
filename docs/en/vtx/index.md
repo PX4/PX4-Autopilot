@@ -250,9 +250,10 @@ Each action needs the sticks back at the centre before the next one, so a held s
 
 Only the band/channel pairs that have a frequency in the [VTX table](#frequency-table-configuration) can be selected.
 Nothing is changed until `APPLY` is confirmed with a second roll to the right.
-The menu then shows `OK` only once the VTX has read back the new frequency, and a failure otherwise.
+The menu then shows `OK` only once the VTX driver has read the new setting back from the VTX, and a failure otherwise.
 
-The menu closes at once, dropping any unsaved selection, when the vehicle arms, when the RC link is lost, or after a minute without input.
+To close it, pull the throttle stick down with the other sticks centred and hold for one second, or select `EXIT`.
+It also closes at once, dropping any unsaved selection, when the vehicle arms, when the RC link is lost, or after a minute without input.
 
 :::note
 The menu sets `VTX_BAND` and `VTX_CHANNEL`.

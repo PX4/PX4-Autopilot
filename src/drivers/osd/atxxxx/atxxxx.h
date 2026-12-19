@@ -53,21 +53,21 @@
 #include <uORB/topics/vehicle_status.h>
 
 #if defined(CONFIG_OSD_ATXXXX_VTX_MENU)
+#include <lib/vtx/VtxChannelWriter.hpp>
+#include <lib/vtx/VtxMenu.hpp>
+#include <lib/vtx/VtxMenuScreen.hpp>
 #include <uORB/topics/manual_control_setpoint.h>
 #include <uORB/topics/vtx.h>
 
-#include "VtxChannelWriter.hpp"
-#include "VtxMenu.hpp"
-
 /// VTX_BAND, VTX_CHANNEL and VTX_FREQUENCY of the VTX driver
-class VtxParamStore final : public osd::VtxChannelWriter::Store
+class VtxSettingStore final : public vtx::VtxChannelWriter::SettingStore
 {
 public:
-	bool get(osd::VtxChannelWriter::Param param, int32_t *value) override;
-	bool set(osd::VtxChannelWriter::Param param, int32_t value) override;
+	bool get(vtx::VtxChannelWriter::Setting setting, int32_t *value) override;
+	bool set(vtx::VtxChannelWriter::Setting setting, int32_t value) override;
 
 private:
-	static param_t handle(osd::VtxChannelWriter::Param param);
+	static param_t handle(vtx::VtxChannelWriter::Setting setting);
 };
 #endif
 
@@ -112,7 +112,6 @@ private:
 	int add_character_to_screen(char c, uint8_t pos_x, uint8_t pos_y);
 	void add_string_to_screen_centered(const char *str, uint8_t pos_y, int max_length);
 	void clear_line(uint8_t pos_x, uint8_t pos_y, int length);
-	void clear_screen();
 
 	int add_battery_info(uint8_t pos_x, uint8_t pos_y);
 	int add_altitude(uint8_t pos_x, uint8_t pos_y);
@@ -127,19 +126,27 @@ private:
 	int update_screen();
 
 #if defined(CONFIG_OSD_ATXXXX_VTX_MENU)
-	osd::VtxMenu::VtxReport vtx_report() const;
+	vtx::VtxMenu::VtxReport vtx_report() const;
 	void update_vtx_menu();
 	void open_vtx_menu();
 	void apply_vtx_menu();
-	void draw_vtx_menu();
-	uint8_t vtx_menu_top() const;
 
-	osd::VtxMenu _vtx_menu{};
-	VtxParamStore _vtx_param_store{};
-	osd::VtxChannelWriter _vtx_writer{_vtx_param_store};
+	/// The menu draws through add_character_to_screen()
+	class VtxMenuDisplay final : public vtx::VtxMenuScreen::Display
+	{
+	public:
+		explicit VtxMenuDisplay(OSDatxxxx &osd) : _osd(osd) {}
+		bool put(char c, uint8_t x, uint8_t y) override { return _osd.add_character_to_screen(c, x, y) == PX4_OK; }
 
-	/// What the menu lines on the screen hold, so only changed characters are sent
-	char _vtx_menu_shown[osd::VtxMenu::LINE_COUNT][osd::VtxMenu::LINE_WIDTH] {};
+	private:
+		OSDatxxxx &_osd;
+	};
+
+	vtx::VtxMenu _vtx_menu{};
+	VtxMenuDisplay _vtx_menu_display{*this};
+	vtx::VtxMenuScreen _vtx_menu_screen{_vtx_menu_display, OSD_CHARS_PER_ROW};
+	VtxSettingStore _vtx_setting_store{};
+	vtx::VtxChannelWriter _vtx_writer{_vtx_setting_store};
 
 	uORB::Subscription _manual_control_setpoint_sub{ORB_ID(manual_control_setpoint)};
 	uORB::Subscription _vtx_sub{ORB_ID(vtx)};

@@ -37,10 +37,10 @@
 #include <stdio.h>
 #include <string.h>
 
-namespace osd
+namespace vtx
 {
 
-VtxMenu::Event VtxMenu::update(uint64_t now, const Sticks &sticks, bool disarmed, const VtxReport &vtx)
+VtxMenu::Request VtxMenu::update(uint64_t now, const Sticks &sticks, bool disarmed, const VtxReport &vtx)
 {
 	if (_mode == Mode::CLOSED) {
 		// Betaflight's gesture. The throttle is centred, so it cannot be mistaken for the stick
@@ -54,11 +54,11 @@ VtxMenu::Event VtxMenu::update(uint64_t now, const Sticks &sticks, bool disarmed
 		if (!gesture) {
 			_gesture_held = false;
 			_gesture_released = true;
-			return Event::NONE;
+			return Request::NONE;
 		}
 
 		if (!_gesture_released) {
-			return Event::NONE;
+			return Request::NONE;
 		}
 
 		if (!_gesture_held) {
@@ -66,20 +66,38 @@ VtxMenu::Event VtxMenu::update(uint64_t now, const Sticks &sticks, bool disarmed
 			_gesture_since = now;
 		}
 
-		if (now - _gesture_since >= ENTRY_HOLD_US) {
+		if (now - _gesture_since >= GESTURE_HOLD_US) {
 			_gesture_held = false;
 			_gesture_released = false;
-			return Event::OPEN;
+			return Request::OPEN;
 		}
 
-		return Event::NONE;
+		return Request::NONE;
 	}
 
 	// Leave at once, whatever is shown, when the vehicle arms or the link is gone. A selection
 	// that was not confirmed yet is dropped.
 	if (!disarmed || !sticks.valid) {
 		close();
-		return Event::CLOSED;
+		return Request::CLOSED;
+	}
+
+	// Throttle down with the other sticks centred, where a pilot leaves them before arming
+	const bool exit_gesture = sticks.throttle < -DEFLECTED
+				  && fabsf(sticks.roll) < CENTRED
+				  && fabsf(sticks.pitch) < CENTRED
+				  && fabsf(sticks.yaw) < CENTRED;
+
+	if (!exit_gesture) {
+		_exit_held = false;
+
+	} else if (!_exit_held) {
+		_exit_held = true;
+		_exit_since = now;
+
+	} else if (now - _exit_since >= GESTURE_HOLD_US) {
+		close();
+		return Request::CLOSED;
 	}
 
 	const Action action = read_action(sticks);
@@ -120,7 +138,7 @@ VtxMenu::Event VtxMenu::update(uint64_t now, const Sticks &sticks, bool disarmed
 			case Row::EXIT:
 				if (action == Action::RIGHT) {
 					close();
-					return Event::CLOSED;
+					return Request::CLOSED;
 				}
 
 				break;
@@ -137,8 +155,9 @@ VtxMenu::Event VtxMenu::update(uint64_t now, const Sticks &sticks, bool disarmed
 			_mode = Mode::WAIT;
 			_apply_since = now;
 			_written_at = 0;
+			_command_seen = false;
 			_outcome = Outcome::NONE;
-			return Event::APPLY;
+			return Request::APPLY;
 		}
 
 		// anything else, or nothing for a while, backs out without changing anything
@@ -157,7 +176,7 @@ VtxMenu::Event VtxMenu::update(uint64_t now, const Sticks &sticks, bool disarmed
 		if (action != Action::NONE) {
 			if (_outcome == Outcome::NO_TABLE) {
 				close();
-				return Event::CLOSED;
+				return Request::CLOSED;
 			}
 
 			_mode = Mode::BROWSE;
@@ -173,10 +192,10 @@ VtxMenu::Event VtxMenu::update(uint64_t now, const Sticks &sticks, bool disarmed
 
 	if (_mode != Mode::WAIT && now - _last_activity >= IDLE_TIMEOUT_US) {
 		close();
-		return Event::CLOSED;
+		return Request::CLOSED;
 	}
 
-	return Event::NONE;
+	return Request::NONE;
 }
 
 void VtxMenu::open(uint64_t now, int band, int channel)
@@ -186,6 +205,7 @@ void VtxMenu::open(uint64_t now, int band, int channel)
 	_outcome = Outcome::NONE;
 	_reason = nullptr;
 	_last_activity = now;
+	_exit_held = false;
 
 	// The entry gesture still holds pitch forward. It must not count as the first action.
 	_centred = false;
@@ -223,11 +243,13 @@ void VtxMenu::open(uint64_t now, int band, int channel)
 	}
 }
 
-void VtxMenu::written(uint64_t now)
+void VtxMenu::written(uint64_t now, bool changed)
 {
 	if (_mode == Mode::WAIT && _written_at == 0) {
 		// strictly later readbacks only: one taken in this very microsecond may predate the write
 		_written_at = now;
+		// unchanged parameters keep the command the driver reports on already
+		_command_seen = !changed;
 	}
 }
 
@@ -357,17 +379,22 @@ void VtxMenu::evaluate(uint64_t now, const VtxReport &vtx)
 {
 	Outcome outcome = Outcome::NONE;
 
-	// The driver reports on the band/channel it is commanding. Until it took over the new
-	// selection, whatever it says is about the previous one. A readback older than the write
-	// is about the previous one as well, even when band and channel did not change.
-	const bool fresh = (_written_at != 0) && (vtx.readback_time > _written_at);
+	if (vtx.valid && _written_at != 0) {
+		// Until the driver took over the new selection, whatever it says is about the previous
+		// one. It reports PENDING from then on until it read the VTX back.
+		if (vtx.frequency_state == FrequencyState::PENDING) {
+			_command_seen = true;
+		}
 
-	if (vtx.valid && fresh && vtx.band == _band && vtx.channel == _channel) {
-		if (vtx.frequency_state == FrequencyState::CONFIRMED && vtx.readback
-		    && vtx.frequency == selected_frequency()) {
+		// A readback older than the write is about the previous selection as well
+		const bool fresh = _command_seen && vtx.readback && (vtx.readback_time > _written_at);
+
+		// The driver judges the readback against what it sent, which is not always the table
+		// frequency, and the band and channel the VTX reports are its own numbering
+		if (fresh && vtx.frequency_state == FrequencyState::CONFIRMED) {
 			outcome = Outcome::CONFIRMED;
 
-		} else if (vtx.frequency_state == FrequencyState::FAILED) {
+		} else if (fresh && vtx.frequency_state == FrequencyState::FAILED) {
 			outcome = Outcome::REFUSED;
 		}
 	}
@@ -521,4 +548,4 @@ void VtxMenu::format_line(uint8_t line, const VtxReport &vtx, char *buf, size_t 
 	buf[width] = '\0';
 }
 
-} // namespace osd
+} // namespace vtx
