@@ -191,7 +191,9 @@ bool CryptoTest::test_aes()
 	size_t mac_size = sizeof(mac);
 	size_t out;
 
-	crypto.renew_nonce((uint8_t *)test_nonce, 12);
+	if (!crypto.renew_nonce((uint8_t *)test_nonce, 12)) {
+		ERROUT("Set nonce failed");
+	}
 
 	const size_t text_size = 247;
 	const size_t aligned_text_sz = (text_size + 0x3) & (~0x3);
@@ -228,7 +230,9 @@ bool CryptoTest::test_aes()
 
 	/* Decrypt data */
 
-	crypto.renew_nonce((const uint8_t *)test_nonce, 12);
+	if (!crypto.renew_nonce((const uint8_t *)test_nonce, 12)) {
+		ERROUT("Set nonce failed");
+	}
 
 	out = 1024;
 	ret = crypto.decrypt_data(
@@ -291,7 +295,9 @@ bool CryptoTest::test_chacha()
 
 	const size_t text_size = 247;
 
-	crypto.renew_nonce((const uint8_t *)test_nonce, 24);
+	if (!crypto.renew_nonce((const uint8_t *)test_nonce, 24)) {
+		ERROUT("Set nonce failed");
+	}
 
 	/* Encrypt */
 
@@ -327,7 +333,9 @@ bool CryptoTest::test_chacha()
 
 	/* Use the same generated key, but re-initialize */
 
-	crypto.renew_nonce((const uint8_t *)test_nonce, 24);
+	if (!crypto.renew_nonce((const uint8_t *)test_nonce, 24)) {
+		ERROUT("Set nonce failed");
+	}
 
 	out = 1024;
 	ret = crypto.decrypt_data(
@@ -357,6 +365,66 @@ bool CryptoTest::test_chacha()
 		ERROUT("Data doesn't match");
 	}
 
+	/* A nonce of the wrong size is refused */
+
+	if (crypto.renew_nonce((const uint8_t *)test_nonce, 12)) {
+		ERROUT("Nonce of the wrong size accepted");
+	}
+
+	/* Authenticated encryption */
+
+	uint8_t mac[16];
+	size_t mac_size = sizeof(mac);
+
+	if (!crypto.renew_nonce((const uint8_t *)test_nonce, 24)) {
+		ERROUT("Set nonce failed");
+	}
+
+	memcpy(enc_data, plaintext, text_size);
+	out = 1024;
+
+	if (!crypto.encrypt_data(4, enc_data, text_size, enc_data, &out, mac, &mac_size)
+	    || out != text_size || mac_size != sizeof(mac)) {
+		ERROUT("Authenticated encrypt failed");
+	}
+
+	/* The nonce is used: a second message and a stream are refused */
+
+	out = 1024;
+
+	if (crypto.encrypt_data(4, plaintext, text_size, dec_data, &out, mac, &mac_size)) {
+		ERROUT("Second authenticated message with one nonce accepted");
+	}
+
+	out = 1024;
+
+	if (crypto.encrypt_data(4, plaintext, text_size, dec_data, &out, NULL, 0)) {
+		ERROUT("Stream with the nonce of an authenticated message accepted");
+	}
+
+	/* A changed MAC is refused */
+
+	if (!crypto.renew_nonce((const uint8_t *)test_nonce, 24)) {
+		ERROUT("Set nonce failed");
+	}
+
+	mac[0] ^= 0x01;
+	out = 1024;
+
+	if (crypto.decrypt_data(4, enc_data, text_size, mac, sizeof(mac), dec_data, &out)) {
+		ERROUT("Changed MAC accepted");
+	}
+
+	/* The correct MAC is accepted */
+
+	mac[0] ^= 0x01;
+	out = 1024;
+
+	if (!crypto.decrypt_data(4, enc_data, text_size, mac, sizeof(mac), dec_data, &out)
+	    || out != text_size || memcmp(test_input, dec_data, text_size)) {
+		ERROUT("Authenticated decrypt failed");
+	}
+
 	crypto.close();
 	return true;
 }
@@ -378,6 +446,15 @@ bool CryptoTest::test_rsa_sign()
 				     (uint8_t *)rsa_sig,
 				     (uint8_t *)test_input,
 				     5);
+
+	/* The signature of another message is refused */
+
+	if (crypto.signature_check(2,
+				   (uint8_t *)rsa_sig,
+				   (uint8_t *)test_input,
+				   6)) {
+		ERROUT("Signature of another message accepted");
+	}
 
 	crypto.close();
 
@@ -424,7 +501,6 @@ bool CryptoTest::test_ed25519_sign()
 bool CryptoTest::test_rsa_verif_set_key()
 {
 	bool ret = true;
-	uint8_t *board_specific_sign = NULL;
 
 	PX4Crypto crypto;
 
@@ -432,21 +508,37 @@ bool CryptoTest::test_rsa_verif_set_key()
 		ERROUT("Crypto open failed");
 	}
 
+	/* A key with no signature is refused */
+
+	if (crypto.set_key(2,
+			   NULL,
+			   (uint8_t *)test_rsa_pubkey_der,
+			   294,
+			   rsa_pub_test_key_index)) {
+		ERROUT("Key with no signature accepted");
+	}
+
+	/* A key with a signature of other data is refused */
+
+	if (crypto.set_key(2,
+			   (uint8_t *)test_data_rsa_signature,
+			   (uint8_t *)test_rsa_pubkey_der,
+			   293,
+			   rsa_pub_test_key_index)) {
+		ERROUT("Key with a wrong signature accepted");
+	}
+
 	/* Set key with signature.
 	 * The signature is given from board specific sources,
 	 * BOARD_TEST_RSA_PUBKEY_SIG shall point to signature data.
-	 * If board specific signature not given, the NULL pointer is
-	 * use, menaing the pubkey is assumed to be not signed and
-	 * no verification is done.
+	 * Without it there is no signed key to store.
 	 */
 
 #if defined(BOARD_TEST_RSA_PUBKEY_SIG)
-	board_specific_sign = (uint8_t *)(BOARD_TEST_RSA_PUBKEY_SIG);
 	printf("INFO  [tests] Using board specific signature\n");
-#endif
 
 	if (!crypto.set_key(2,
-			    board_specific_sign,
+			    (uint8_t *)(BOARD_TEST_RSA_PUBKEY_SIG),
 			    (uint8_t *)test_rsa_pubkey_der,
 			    294,
 			    rsa_pub_test_key_index)) {
@@ -462,6 +554,10 @@ bool CryptoTest::test_rsa_verif_set_key()
 		crypto.close();
 		ERROUT("Verifying and storing RSA public key failed");
 	}
+
+#else
+	printf("INFO  [tests] No board specific signature, the signed set_key is not tested\n");
+#endif
 
 	crypto.close();
 
