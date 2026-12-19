@@ -550,13 +550,10 @@ Mavlink::destroy_all_instances()
 		}
 	}
 
-	{
-		LockGuard lg{mavlink_event_buffer_mutex};
-
-		delete _event_buffer;
-		_event_buffer = nullptr;
-	}
-
+	// Keep the process-wide event buffer alive across stop-all: a concurrent
+	// Mavlink::start() can already have an instance under construction whose
+	// SendProtocol references it. Reusing the same buffer is also safe because
+	// each SendProtocol starts from the current latest sequence.
 	PX4_INFO("all instances stopped");
 	return OK;
 }
@@ -3561,19 +3558,25 @@ Mavlink::start(int argc, char *argv[])
 	MavlinkULog::initialize();
 	MavlinkCommandSender::initialize();
 
-	if (!_event_buffer) {
-		_event_buffer = new events::EventBuffer();
-		int ret;
-
-		if (_event_buffer && (ret = _event_buffer->init()) != 0) {
-			PX4_ERR("EventBuffer init failed (%i)", ret);
-			delete _event_buffer;
-			_event_buffer = nullptr;
-		}
+	{
+		LockGuard lg{mavlink_event_buffer_mutex};
 
 		if (!_event_buffer) {
-			PX4_ERR("EventBuffer alloc failed");
-			return 1;
+			events::EventBuffer *buffer = new events::EventBuffer();
+			int ret;
+
+			if (buffer && (ret = buffer->init()) != 0) {
+				PX4_ERR("EventBuffer init failed (%i)", ret);
+				delete buffer;
+				buffer = nullptr;
+			}
+
+			if (!buffer) {
+				PX4_ERR("EventBuffer alloc failed");
+				return 1;
+			}
+
+			_event_buffer = buffer;
 		}
 	}
 
