@@ -602,13 +602,6 @@ bool crypto_set_key(crypto_session_handle_t handle,
 		return ret;
 	}
 
-	// Clear previous key from cache index
-	if (key_cache[key_idx].key_size > 0) {
-		SECMEM_FREE(key_cache[key_idx].key);
-		key_cache[key_idx].key = NULL;
-		key_cache[key_idx].key_size = 0;
-	}
-
 	// A key with no signature is refused: the keystore accepts authenticated keys only
 	if (signature && key && key_len > 0) {
 		verified = crypto_signature_check(handle,
@@ -620,6 +613,13 @@ bool crypto_set_key(crypto_session_handle_t handle,
 
 	if (verified) {
 		if (keystore_put_key(handle.keystore_handle, key_idx, key, key_len)) {
+			// The cached copy is replaced only when the new key is stored
+			if (key_cache[key_idx].key) {
+				SECMEM_FREE(key_cache[key_idx].key);
+				key_cache[key_idx].key = NULL;
+				key_cache[key_idx].key_size = 0;
+			}
+
 			ret = true;
 		}
 	}
