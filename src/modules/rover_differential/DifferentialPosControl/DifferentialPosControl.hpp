@@ -90,9 +90,9 @@ public:
 	bool runSanityChecks();
 
 	/**
-	 * @brief Reset position controller.
+	 * @brief Reset position controller and drop pending setpoints.
 	 */
-	void reset() {_start_ned = Vector2f{NAN, NAN}; _target_waypoint_ned = Vector2f{NAN, NAN}; _course = NAN; _arrival_speed = 0.f; _cruising_speed = _param_ro_speed_lim.get(); _stopped = false; _drift_angle_estimator.reset();};
+	void reset();
 
 protected:
 	/**

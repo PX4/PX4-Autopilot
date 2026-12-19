@@ -185,7 +185,7 @@ void RtlMissionFastReverse::handleLanding(WorkItemType &new_work_item_type)
 
 		if (!PX4_ISFINITE(_mission_item.altitude)) {
 			_mission_item.altitude = _global_pos_sub.get().alt;
-			_mission_item.altitude_is_relative = false;
+			_mission_item.frame = navigator_mission_item_s::FRAME_GLOBAL;
 		}
 
 		_mission_item.nav_cmd = NAV_CMD_WAYPOINT;
@@ -207,13 +207,13 @@ void RtlMissionFastReverse::handleLanding(WorkItemType &new_work_item_type)
 			float altitude = _global_pos_sub.get().alt;
 
 			if (pos_sp_triplet->current.valid && pos_sp_triplet->current.type == position_setpoint_s::SETPOINT_TYPE_POSITION) {
-				altitude = pos_sp_triplet->current.alt;
+				altitude = get_setpoint_altitude_amsl(pos_sp_triplet->current);
 			}
 
 			_mission_item.lat = _home_pos_sub.get().lat;
 			_mission_item.lon = _home_pos_sub.get().lon;
 			_mission_item.altitude = altitude;
-			_mission_item.altitude_is_relative = false;
+			_mission_item.frame = navigator_mission_item_s::FRAME_GLOBAL;
 			_mission_item.nav_cmd = NAV_CMD_WAYPOINT;
 			_mission_item.autocontinue = true;
 			_mission_item.time_inside = 0.0f;
@@ -227,7 +227,7 @@ void RtlMissionFastReverse::handleLanding(WorkItemType &new_work_item_type)
 
 			set_vtol_transition_item(&_mission_item, vtol_vehicle_status_s::VEHICLE_VTOL_STATE_MC);
 			_mission_item.altitude = _global_pos_sub.get().alt;
-			_mission_item.altitude_is_relative = false;
+			_mission_item.frame = navigator_mission_item_s::FRAME_GLOBAL;
 			_mission_item.yaw = NAN;
 
 			new_work_item_type = WorkItemType::WORK_ITEM_TYPE_MOVE_TO_LAND_AFTER_TRANSITION;
@@ -245,7 +245,7 @@ void RtlMissionFastReverse::handleLanding(WorkItemType &new_work_item_type)
 		_mission_item.lon = _home_pos_sub.get().lon;
 		_mission_item.yaw = NAN;
 		_mission_item.altitude = _global_pos_sub.get().alt;
-		_mission_item.altitude_is_relative = false;
+		_mission_item.frame = navigator_mission_item_s::FRAME_GLOBAL;
 
 		// make previous and next setpoints invalid, such that there will be no line following.
 		// If the vehicle drifted off the path during back-transition it should just go straight to the landing point.
@@ -270,13 +270,15 @@ void RtlMissionFastReverse::handleLanding(WorkItemType &new_work_item_type)
 			if (_param_rtl_land_delay.get() < -FLT_EPSILON) { // parameter negative -> loiter indefinitely instead of landing
 				_mission_item.altitude = _home_pos_sub.get().alt + _param_rtl_descend_alt.get();
 				_mission_item.nav_cmd = NAV_CMD_WAYPOINT;
-			}
+				_mission_item.land_precision = 0;
 
-			_mission_item.land_precision = _param_rtl_pld_md.get();
+			} else {
+				_mission_item.land_precision = _param_rtl_pld_md.get();
 
-			if (_mission_item.land_precision > 0) {
-				startPrecLand(_mission_item.land_precision);
-				new_work_item_type = WorkItemType::WORK_ITEM_TYPE_PRECISION_LAND;
+				if (_mission_item.land_precision > 0) {
+					startPrecLand();
+					new_work_item_type = WorkItemType::WORK_ITEM_TYPE_PRECISION_LAND;
+				}
 			}
 		}
 	}

@@ -151,7 +151,7 @@ parameters:
           Drag force function of velocity: D=-KDV*V.
           The maximum freefall velocity can be computed as V=10*MASS/KDV [m/s]
       type: float
-      default: 1.0
+      default: 0.5
       unit: N/(m/s)
       min: 0.0
       decimal: 2
@@ -336,6 +336,8 @@ parameters:
     SIH_VEHICLE_TYPE:
       description:
         short: Vehicle type
+        long: The ducted fan is only available in builds that include the thrust vectoring
+          airframe (CONFIG_CONTROL_ALLOCATOR_THRUST_VECTORING).
       type: enum
       values:
         0: Quadcopter
@@ -345,6 +347,7 @@ parameters:
         4: Hexacopter
         5: Rover Ackermann
         6: Rover Differential
+        7: Ducted Fan
       default: 0
       reboot_required: true
     SIH_IMU_COUNT:
@@ -368,6 +371,16 @@ parameters:
       type: float
       default: 0.0
       unit: m/s
+    SIH_PLAT_VN:
+      description:
+        short: Platform velocity towards north
+        long: |-
+          Velocity of the ground, to simulate taking off from and landing on a moving platform.
+          While on the ground, a multicopter or VTOL moves with it.
+      type: float
+      default: 0
+      unit: m/s
+      decimal: 1
     SIH_RNGBC_NOISE:
       description:
         short: Ranging beacon measurement noise standard deviation

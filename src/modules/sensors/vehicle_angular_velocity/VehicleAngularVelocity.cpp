@@ -33,6 +33,7 @@
 
 #include "VehicleAngularVelocity.hpp"
 
+#include <lib/instance_param/InstanceParam.hpp>
 #include <px4_platform_common/log.h>
 
 #include <uORB/topics/vehicle_imu_status.h>
@@ -432,19 +433,14 @@ void VehicleAngularVelocity::ParametersUpdate(bool force)
 		}
 
 		// gyro notch filter frequency or bandwidth changed
-		static constexpr FloatParamInstances<NUM_NOTCH_FILTERS> nf_freq_params{"IMU_GYRO_NF", "_FRQ"};
-		static constexpr FloatParamInstances<NUM_NOTCH_FILTERS> nf_bw_params{"IMU_GYRO_NF", "_BW"};
-
-		static_assert(nf_freq_params.allFound() && nf_bw_params.allFound(),
-			      "NUM_NOTCH_FILTERS larger than num_notch_filters in imu_gyro_parameters.yaml");
-		static_assert(findFloatParamInstance("IMU_GYRO_NF", NUM_NOTCH_FILTERS, "_FRQ") == PARAM_INVALID,
-			      "NUM_NOTCH_FILTERS smaller than num_notch_filters in imu_gyro_parameters.yaml");
+		static constexpr instance_param::Family<float, NUM_NOTCH_FILTERS> nf_freq_params{"IMU_GYRO_NF${i}_FRQ"};
+		static constexpr instance_param::Family<float, NUM_NOTCH_FILTERS> nf_bw_params{"IMU_GYRO_NF${i}_BW"};
 
 		for (int i = 0; i < NUM_NOTCH_FILTERS; i++) {
 			float nf_freq = 0.f;
 			float nf_bw = 0.f;
-			param_get_mark_used(nf_freq_params.handle[i], &nf_freq);
-			param_get_mark_used(nf_bw_params.handle[i], &nf_bw);
+			param_get_mark_used(nf_freq_params.handles[i], &nf_freq);
+			param_get_mark_used(nf_bw_params.handles[i], &nf_bw);
 
 			const bool nf_enabled_prev = (_notch_filter_freq_param[i] > 0.f) && (_notch_filter_bw_param[i] > 0.f);
 			const bool nf_enabled = (nf_freq > 0.f) && (nf_bw > 0.f);

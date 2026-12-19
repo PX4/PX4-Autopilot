@@ -62,7 +62,7 @@ Course::on_activation()
 
 	if (continue_course) {
 		_course = previous_setpoint.course;
-		_altitude = previous_setpoint.alt;
+		_altitude = get_setpoint_altitude_amsl(previous_setpoint);
 
 	} else {
 		const vehicle_local_position_s *lpos = _navigator->get_local_position();

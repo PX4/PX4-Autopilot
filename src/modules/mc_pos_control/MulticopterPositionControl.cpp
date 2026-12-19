@@ -438,7 +438,7 @@ void MulticopterPositionControl::Run()
 						  && !_trajectory_setpoint_sub.updated();
 
 		if (_goto_control.checkForSetpoint(vehicle_local_position.timestamp_sample, goto_setpoint_enable)) {
-			_goto_control.update(dt, states.position, states.velocity, states.acceleration, states.yaw);
+			_goto_control.update(dt, states.position, states.velocity, states.yaw);
 		}
 
 		_trajectory_setpoint_sub.update(&_setpoint);
@@ -514,9 +514,10 @@ void MulticopterPositionControl::Run()
 				_control.setHoverThrust(_param_mpc_thr_hover.get());
 			}
 
-			// make sure takeoff ramp is not amended by acceleration feed-forward
-			if (_takeoff.getTakeoffState() == TakeoffState::rampup && PX4_ISFINITE(_setpoint.velocity[2])) {
-				_setpoint.acceleration[2] = NAN;
+			// Fade in the vertical acceleration feed-forward with the takeoff ramp, so it doesn't amend the
+			// start of the thrust ramp and isn't applied as a step when the ramp ends
+			if (PX4_ISFINITE(_setpoint.velocity[2])) {
+				_setpoint.acceleration[2] *= _takeoff.getRampProgress();
 			}
 
 			if (not_taken_off || flying_but_ground_contact) {
@@ -643,9 +644,12 @@ void MulticopterPositionControl::Run()
 			_vehicle_attitude_setpoint_pub.publish(attitude_setpoint);
 
 		} else {
-			// an update is necessary here because otherwise the takeoff state doesn't get skipped with non-altitude-controlled modes
-			_takeoff.updateTakeoffState(_vehicle_control_mode.flag_armed, _vehicle_land_detected.landed, false, 10.f, true,
-						    vehicle_local_position.timestamp_sample);
+			// Run the takeoff state machine in modes without altitude control too. Once airborne it is forced
+			// to flight, so switching to an altitude-controlled mode mid-air doesn't restart the takeoff and
+			// cut thrust. While landed it keeps tracking spoolup, so a takeoff requested soon after arming
+			// still waits out COM_SPOOLUP_TIME.
+			_takeoff.updateTakeoffState(_vehicle_control_mode.flag_armed, _vehicle_land_detected.landed, false, 10.f,
+						    !_vehicle_land_detected.landed, vehicle_local_position.timestamp_sample);
 			_control.resetIntegral();
 		}
 
@@ -668,7 +672,7 @@ trajectory_setpoint_s MulticopterPositionControl::generateFailsafeSetpoint(const
 		const PositionControlStates &states, bool warn)
 {
 	// rate limit the warnings
-	warn = warn && (now - _last_warn) > 2_s;
+	warn = warn && (now > _last_warn + 2_s);
 
 	if (warn) {
 		PX4_WARN("invalid setpoints");

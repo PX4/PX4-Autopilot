@@ -592,37 +592,16 @@ bool DShot::process_serial_telemetry()
 			break;
 
 		case TelemetryStatus::Timeout:
-			// Set ESC data to zeroes
-			// Error counts and timestamps are in actuator order to match _esc_status.esc[]
 			_serial_telem_errors[motor_index]++;
-			_serial_telem_online_mask &= ~(1 << motor_index);
-			_serial_telem_online_timestamps[motor_index] = 0;
-
-			// Track consecutive timeouts for adaptive skip
-			if (_serial_telem_consecutive_timeouts[motor_index] < SERIAL_TELEM_SKIP_THRESHOLD) {
-				_serial_telem_consecutive_timeouts[motor_index]++;
-
-				if (_serial_telem_consecutive_timeouts[motor_index] >= SERIAL_TELEM_SKIP_THRESHOLD) {
-					_serial_telem_skip_mask |= (1 << motor_index);
-					_telemetry.invalidateSettings(1u << motor_index);
-					PX4_DEBUG("ESC%d serial telemetry lost, skipping", motor_index + 1);
-				}
-			}
-
-			// Consume an empty EscData to zero the data
-			consume_esc_data(esc);
+			serial_telemetry_failed(motor_index);
 			all_telem_sampled = set_next_telemetry_index();
 			perf_count(_serial_telem_timeout_perf);
 			break;
 
 		case TelemetryStatus::ParseError:
-			// Set ESC data to zeroes
 			PX4_WARN("Telem parse error, ESC %d", motor_index);
 			_serial_telem_errors[motor_index]++;
-			_serial_telem_online_mask &= ~(1 << motor_index);
-			_serial_telem_online_timestamps[motor_index] = 0;
-			// Consume an empty EscData to zero the data
-			consume_esc_data(esc);
+			serial_telemetry_failed(motor_index);
 			all_telem_sampled = set_next_telemetry_index();
 			_serial_telem_delay_until = hrt_absolute_time() + 1_s;
 			perf_count(_serial_telem_error_perf);
@@ -665,6 +644,33 @@ bool DShot::set_next_telemetry_index()
 	_telemetry_requested_mask = 0;
 	perf_count(_serial_telem_allsampled_perf);
 	return true;
+}
+
+// One missed or garbled response keeps the last values and the online state, so a dropout publishes no zero
+// voltage, current or temperature and does not hold the ESC offline for the 100 ms it takes to come back.
+void DShot::serial_telemetry_failed(int motor_index)
+{
+	if (_serial_telem_consecutive_timeouts[motor_index] < SERIAL_TELEM_SKIP_THRESHOLD) {
+		_serial_telem_consecutive_timeouts[motor_index]++;
+	}
+
+	const int failures = _serial_telem_consecutive_timeouts[motor_index];
+
+	if (failures == SERIAL_TELEM_OFFLINE_THRESHOLD) {
+		_serial_telem_online_mask &= ~(1 << motor_index);
+		_serial_telem_online_timestamps[motor_index] = 0;
+
+		EscData esc{};
+		esc.source = TelemetrySource::Serial;
+		esc.motor_index = motor_index;
+		consume_esc_data(esc);
+	}
+
+	if (failures == SERIAL_TELEM_SKIP_THRESHOLD) {
+		_serial_telem_skip_mask |= (1 << motor_index);
+		_telemetry.invalidateSettings(1u << motor_index);
+		PX4_DEBUG("ESC%d serial telemetry lost, skipping", motor_index + 1);
+	}
 }
 
 bool DShot::process_bdshot_telemetry()
@@ -906,8 +912,8 @@ void DShot::handle_configure_actuator(const vehicle_command_s &command)
 
 	if (function >= (int)OutputFunction::Motor1 && function < ((int)OutputFunction::Motor1 + DSHOT_MAXIMUM_CHANNELS)) {
 		for (int i = 0; i < DSHOT_MAXIMUM_CHANNELS; ++i) {
-			if ((int)_mixing_output.outputFunction(i) == function && _mixing_output.isMotor(i)) {
-				motor_index = (int)_mixing_output.outputFunction(i) - (int)OutputFunction::Motor1;
+			if ((int)_mixing_output.outputFunction(i) == function && motor_index_from_output(i) >= 0) {
+				motor_index = motor_index_from_output(i);
 			}
 		}
 	}
@@ -1121,6 +1127,15 @@ void DShot::mixerChanged()
 bool DShot::initialize_dshot()
 {
 	uint32_t dshot_timer_channels = 0;  // Channels on DShot-enabled timers
+
+#if defined(CONFIG_DRIVERS_GPIO_OUT)
+	char gpio_param_name[17] = {};
+	snprintf(gpio_param_name, sizeof(gpio_param_name), "%s_GPIO_EN", _mixing_output.paramPrefix());
+
+	int32_t gpio_en = 0;
+	param_get(param_find(gpio_param_name), &gpio_en);
+	_gpio_mask = (uint32_t)gpio_en;
+#endif
 
 	// Iterate through timers to determine DShot frequency and BDShot channels
 	for (uint8_t timer_index = 0; timer_index < MAX_IO_TIMERS; timer_index++) {

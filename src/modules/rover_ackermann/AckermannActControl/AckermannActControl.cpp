@@ -70,7 +70,19 @@ void AckermannActControl::updateActControl()
 		_throttle_setpoint = surface_vehicle_thrust_setpoint.x;
 	}
 
-	if (PX4_ISFINITE(_throttle_setpoint)) {
+	if (_surface_vehicle_steering_setpoint_sub.updated()) {
+		surface_vehicle_steering_setpoint_s surface_vehicle_steering_setpoint{};
+		_surface_vehicle_steering_setpoint_sub.copy(&surface_vehicle_steering_setpoint);
+		_steering_setpoint = surface_vehicle_steering_setpoint.normalized_steering_setpoint;
+	}
+
+	// Stop until the active mode publishes the first setpoints, e.g. right after an external mode started
+	if (!PX4_ISFINITE(_throttle_setpoint) || !PX4_ISFINITE(_steering_setpoint)) {
+		stopVehicle();
+		return;
+	}
+
+	{
 		actuator_motors_s actuator_motors_sub{};
 		_actuator_motors_sub.copy(&actuator_motors_sub);
 		actuator_motors_s actuator_motors{};
@@ -84,13 +96,7 @@ void AckermannActControl::updateActControl()
 	}
 
 	// Servo control
-	if (_surface_vehicle_steering_setpoint_sub.updated()) {
-		surface_vehicle_steering_setpoint_s surface_vehicle_steering_setpoint{};
-		_surface_vehicle_steering_setpoint_sub.copy(&surface_vehicle_steering_setpoint);
-		_steering_setpoint = surface_vehicle_steering_setpoint.normalized_steering_setpoint;
-	}
-
-	if (PX4_ISFINITE(_steering_setpoint)) {
+	{
 		actuator_servos_s actuator_servos_sub{};
 		_actuator_servos_sub.copy(&actuator_servos_sub);
 
@@ -127,4 +133,16 @@ void AckermannActControl::stopVehicle()
 	actuator_servos.control[0] = 0.f;
 	actuator_servos.timestamp = _timestamp;
 	_actuator_servos_pub.publish(actuator_servos);
+}
+
+void AckermannActControl::reset()
+{
+	_throttle_setpoint = NAN;
+	_steering_setpoint = NAN;
+
+	// Drop setpoints published while the controller was idle, they belong to an earlier mode
+	surface_vehicle_thrust_setpoint_s stale_thrust_setpoint{};
+	_surface_vehicle_thrust_setpoint_sub.update(&stale_thrust_setpoint);
+	surface_vehicle_steering_setpoint_s stale_steering_setpoint{};
+	_surface_vehicle_steering_setpoint_sub.update(&stale_steering_setpoint);
 }

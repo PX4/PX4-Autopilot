@@ -68,7 +68,7 @@ DroneCAN 以前称为 UAVCAN v0（或简称 UAVCAN）。该名称于 2022 年更
 - 距离传感器
   - [ARK Dist](ark_dist.md)
   - [Ark Dist MR](ark_dist_mr.md)
-  - [Avionics Anonymous 激光高度计 UAVCAN 接口](../dronecan/avanon_laser_interface.md)
+  - [LightWare DroneCAN Adapter](../sensor/sfxx_lidar.md#dronecan_setup)
   - [RaccoonLab uRangefidner 和测距仪适配器](https://docs.raccoonlab.co/guide/rangefinder/)
   - [Smartmicro 无人机高度计](smartmicro_t132.md)
 
@@ -269,6 +269,21 @@ DroneCAN 夹爪不需要设置任何 `UAVCAN_SUB_*`、`UAVCAN_PUB_*`、`CANNODE_
 [DroneCAN 电调和舵机](../dronecan/escs.md)需要配置[电机顺序和舵机输出](../config/actuators.md)。
 
 使用 [UAVCAN_ESC_IFACE](../advanced_config/parameter_reference.md#UAVCAN_ESC_IFACE) 参数选择用于电调数据输出的 CAN 接口（默认选择所有接口）。请注意，DroneCAN 电调应使用独立的专用 CAN 接口，因为电调消息可能占满总线，使其他节点无法获得足够的带宽。
+
+### CAN FD
+
+Boards built with `CONFIG_UAVCAN_CANFD`, such as the ARK FPV, ARK FMU-v6X and ARK FMU-v6XRT, can run a CAN port as CAN FD.
+Set that port's `UAVCAN_FD_RATEn` (for example [UAVCAN_FD_RATE1](../advanced_config/parameter_reference.md#UAVCAN_FD_RATE1) for CAN1) to the data bit rate.
+[UAVCAN_BITRATE](../advanced_config/parameter_reference.md#UAVCAN_BITRATE) stays the arbitration rate, and `0` keeps the port on classic CAN.
+
+On a CAN FD port PX4 sends ESC commands (`uavcan.equipment.esc.RawCommand`) as CAN FD frames, which fit 8 ESCs in one frame.
+It answers each request in the format the request came in, so a node that asks in CAN FD, such as an ESC bootloader reading its firmware during an update, gets CAN FD answers.
+Everything else PX4 sends stays classic, and it receives both formats.
+
+Every node on a CAN FD bus must support CAN FD.
+A data rate the board's CAN clock can't make leaves the port on classic CAN and logs an error; on the 16 MHz CAN clock of the ARK FPV and ARK FMU-v6X that is 5 and 8 Mbit/s.
+On the ARK FMU-v6XRT we recommend 4 Mbit/s or less.
+`uavcan status` shows each port's data rate and the CAN FD frames it sent and received.
 
 ### 灯光
 

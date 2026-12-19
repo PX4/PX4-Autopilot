@@ -432,24 +432,44 @@ px4_metadata: parameters_metadata airframe_metadata module_documentation extract
 
 # Style
 # --------------------------------------------------------------------
-.PHONY: check_format format format_changed
+# Checks and fixes are pre-commit hooks, see .pre-commit-config.yaml. The
+# checks run in the default stage, the fixes in the manual stage. They run with
+# prek, which runs the checks concurrently. PRE_COMMIT=pre-commit works too.
+.PHONY: check_pre_commit offer_git_hook check_format format format_changed
 
-check_format:
-	$(call colorecho,'Checking formatting with astyle')
-	@"$(SRC_DIR)"/Tools/astyle/check_code_style_all.sh
-	@"$(SRC_DIR)"/Tools/astyle/check_param_names.py
-	@"$(SRC_DIR)"/Tools/astyle/check_newlines.py
-	@cd "$(SRC_DIR)" && git diff --check
+PRE_COMMIT ?= prek
 
-format:
-	$(call colorecho,'Formatting with astyle')
-	@"$(SRC_DIR)"/Tools/astyle/check_param_names.py --fix
-	@"$(SRC_DIR)"/Tools/astyle/check_newlines.py --fix
-	@"$(SRC_DIR)"/Tools/astyle/check_code_style_all.sh --fix
+# Fail with an install hint instead of "prek: not found"
+check_pre_commit:
+	@command -v $(PRE_COMMIT) >/dev/null 2>&1 || \
+	{ echo "$(PRE_COMMIT) not found, install it with: pip install prek" >&2; exit 1; }
 
-format_changed:
-	$(call colorecho,'Formatting changed files with astyle')
-	@"$(SRC_DIR)"/Tools/astyle/check_code_style_all.sh --fix --diff-only
+# Offer to install the git hook in an interactive terminal without one, after
+# the checks, keeping their result
+offer_git_hook:
+	@cd "$(SRC_DIR)" && HOOK=$$(git rev-parse --git-path hooks/pre-commit) && \
+	if [ ! -e "$$HOOK" ] && [ -t 0 ] && [ "$${CI:-false}" != true ]; then \
+		printf '\n\033[31mNinja tip: add a git pre-commit hook to automatically check code style\033[0m\n'; \
+		printf 'Would you like to install one now? (\033[94mcp ./Tools/astyle/pre-commit %s\033[0m): [y/\033[1mN\033[0m] ' "$$HOOK"; \
+		read answer; \
+		if [ "$$answer" = y ]; then \
+			mkdir -p "$$(dirname "$$HOOK")" && cp Tools/astyle/pre-commit "$$HOOK" && \
+			printf '\033[94mGreat, hook installed!\033[0m\n'; \
+		else \
+			printf '\033[94mOk, I will remind you again later!\033[0m\n'; \
+		fi; \
+	fi
+
+OFFER_GIT_HOOK = result=$$?; $(MAKE) --no-print-directory offer_git_hook; exit $$result
+
+check_format: check_pre_commit
+	@cd "$(SRC_DIR)" && $(PRE_COMMIT) run --all-files; $(OFFER_GIT_HOOK)
+
+format: check_pre_commit
+	@cd "$(SRC_DIR)" && $(PRE_COMMIT) run --hook-stage manual --all-files; $(OFFER_GIT_HOOK)
+
+format_changed: check_pre_commit
+	@cd "$(SRC_DIR)" && $(PRE_COMMIT) run --hook-stage manual --files $$(git diff --name-only --diff-filter=d HEAD); $(OFFER_GIT_HOOK)
 
 # Testing
 # --------------------------------------------------------------------
@@ -560,7 +580,7 @@ python_coverage:
 # static analyzers (scan-build, clang-tidy, cppcheck)
 # --------------------------------------------------------------------
 .PHONY: scan-build px4_sitl_default-clang px4_sitl_default-clang-test clang-tidy clang-tidy-fix
-.PHONY: cppcheck shellcheck_all validate_module_configs
+.PHONY: cppcheck shellcheck_all validate_module_configs check_mavlink_dialect check_mavlink_wip_commands
 
 scan-build:
 	@export CCC_CC=clang
@@ -590,7 +610,7 @@ px4_sitl_default-clang-test:
 # - All submodules (external code we consume, not edit)
 # - Test code (allowed looser style)
 # - Example code (educational, not production)
-# - Vendored third-party code (e.g., CMSIS_5)
+# - Vendored third-party code (e.g., CMSIS-DSP)
 # - NuttX-only drivers excluded at CMake level (mcp_common); I2C-dependent libs excluded here (smbus)
 # - GPIO excluded here (NuttX platform headers)
 # - Emscripten failsafe web build: source path + Unity build path (failsafe_test.dir)
@@ -599,7 +619,7 @@ px4_sitl_default-clang-test:
 # To add manual exclusions, append to CLANG_TIDY_EXCLUDE_EXTRA below.
 # Submodules are automatically excluded - no action needed when adding new ones.
 CLANG_TIDY_SUBMODULES := $(shell git config --file .gitmodules --get-regexp path | awk '{print $$2}' | tr '\n' '|' | sed 's/|$$//')
-CLANG_TIDY_EXCLUDE_EXTRA := src/systemcmds/tests|src/examples|src/modules/gyro_fft/CMSIS_5|src/lib/drivers/smbus|src/drivers/gpio|src/modules/commander/failsafe/emscripten|failsafe_test\.dir|\.pb\.cc
+CLANG_TIDY_EXCLUDE_EXTRA := src/systemcmds/tests|src/examples|src/lib/cmsis_dsp/CMSIS_6|src/lib/cmsis_dsp/CMSIS-DSP|src/lib/drivers/smbus|src/drivers/gpio|src/modules/commander/failsafe/emscripten|failsafe_test\.dir|\.pb\.cc
 CLANG_TIDY_EXCLUDE := $(CLANG_TIDY_SUBMODULES)|$(CLANG_TIDY_EXCLUDE_EXTRA)
 
 clang-tidy: px4_sitl_default-clang
@@ -616,21 +636,31 @@ cppcheck: px4_sitl_default
 	@cppcheck -i"$(SRC_DIR)"/src/examples --enable=performance --std=c++14 --std=c99 --std=posix --project="$(SRC_DIR)"/build/px4_sitl_default/compile_commands.json --xml-version=2 2> "$(SRC_DIR)"/build/cppcheck/cppcheck-result.xml > /dev/null
 	@cppcheck-htmlreport --source-encoding=ascii --file="$(SRC_DIR)"/build/cppcheck/cppcheck-result.xml --report-dir="$(SRC_DIR)"/build/cppcheck --source-dir="$(SRC_DIR)"/src/
 
+# ROMFS sources via prek, then the ROMFS generated by a build
 shellcheck_all:
-	@"$(SRC_DIR)"/Tools/run-shellcheck.sh "$(SRC_DIR)"/ROMFS/px4fmu_common/
-	@make px4_fmu-v5_default shellcheck
+	@cd "$(SRC_DIR)" && $(PRE_COMMIT) run shellcheck --all-files
+	@$(MAKE) --no-print-directory px4_fmu-v5_default shellcheck
 
 validate_module_configs:
-	@find "$(SRC_DIR)"/src/modules "$(SRC_DIR)"/src/drivers "$(SRC_DIR)"/src/lib -name *.yaml -type f \
-	-not -path "$(SRC_DIR)/src/lib/mixer_module/*" \
-	-not -path "$(SRC_DIR)/src/modules/uxrce_dds_client/dds_topics.yaml" \
-	-not -path "$(SRC_DIR)/src/modules/zenoh/dds_topics.yaml" \
-	-not -path "$(SRC_DIR)/src/modules/zenoh/zenoh-pico/*" \
-	-not -path "$(SRC_DIR)/src/lib/events/libevents/*" \
-	-not -path "$(SRC_DIR)/src/lib/cdrstream/*" \
-	-not -path "$(SRC_DIR)/src/lib/crypto/libtommath/*" \
-	-not -path "$(SRC_DIR)/src/lib/tensorflow_lite_micro/*" -print0 | \
-	xargs -0 "$(SRC_DIR)"/Tools/validate_yaml.py --schema-file "$(SRC_DIR)"/validation/module_schema.yaml
+	@cd "$(SRC_DIR)" && $(PRE_COMMIT) run validate-module-configs --all-files
+
+# Variants allowed to build with MAVLink development.xml (WIP definitions).
+# Vision target variants need it for TARGET_RELATIVE/TARGET_ABSOLUTE.
+MAVLINK_DEV_VARIANTS := mavlink-dev|visionTargetEstStatic|visionTargetEstMoving|vtest-moving
+
+check_mavlink_dialect:
+	@bad=$$(grep -rl --include='*.px4board' '^CONFIG_MAVLINK_DIALECT="development"' "$(SRC_DIR)"/boards | \
+		grep -v -E '/($(MAVLINK_DEV_VARIANTS))\.px4board$$'); \
+	if [ -n "$$bad" ]; then \
+		echo "CONFIG_MAVLINK_DIALECT=\"development\" is only allowed in mavlink-dev and vision target variants:"; \
+		echo "$$bad"; \
+		echo "Use a mavlink-dev variant to build with MAVLink development.xml definitions."; \
+		exit 1; \
+	fi
+
+check_mavlink_wip_commands:
+	@"$(SRC_DIR)"/Tools/check_submodules.sh src/modules/mavlink/mavlink
+	@"$(SRC_DIR)"/Tools/ci/check_mavlink_wip_commands.py
 
 # Cleanup
 # --------------------------------------------------------------------

@@ -201,7 +201,7 @@ private:
 
 	matrix::Vector3d _position_prev{};
 	matrix::Vector3d _velocity_prev{};
-	matrix::Vector3f _euler_prev{};
+	matrix::Quatf _attitude_prev{};
 	hrt_abstime _timestamp_prev{};
 
 	const std::string _world_name;

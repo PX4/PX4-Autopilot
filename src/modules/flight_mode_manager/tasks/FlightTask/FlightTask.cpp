@@ -21,8 +21,6 @@ void FlightTask::reActivate()
 	// Preserve vertical velocity while on the ground to allow descending by stick for reliable land detection
 	trajectory_setpoint_s setpoint_preserve_vertical{empty_trajectory_setpoint};
 	setpoint_preserve_vertical.velocity[2] = _velocity_setpoint(2);
-	// Start from zero acceleration to make sure no accelration measurement driven by vibration gets used on the ground
-	matrix::Vector3f(0.f, 0.f, 0.f).copyTo(setpoint_preserve_vertical.acceleration);
 	activate(setpoint_preserve_vertical);
 }
 
@@ -127,7 +125,7 @@ void FlightTask::_evaluateVehicleLocalPosition()
 	_dist_to_bottom = NAN;
 
 	// Only use vehicle-local-position topic fields if the topic is received within a certain timestamp
-	if ((_time_stamp_current - _sub_vehicle_local_position.get().timestamp) < _timeout) {
+	if (_time_stamp_current < _sub_vehicle_local_position.get().timestamp + _timeout) {
 
 		// yaw
 		_yaw = _sub_vehicle_local_position.get().heading;
@@ -152,17 +150,6 @@ void FlightTask::_evaluateVehicleLocalPosition()
 
 		if (_sub_vehicle_local_position.get().v_z_valid) {
 			_velocity(2) = _sub_vehicle_local_position.get().vz;
-		}
-
-		// acceleration is calculated as the velocity derivative in EKF2,
-		// if velocity is available acceleration values are available
-		if (_sub_vehicle_local_position.get().v_xy_valid) {
-			_acceleration(0) = _sub_vehicle_local_position.get().ax;
-			_acceleration(1) = _sub_vehicle_local_position.get().ay;
-		}
-
-		if (_sub_vehicle_local_position.get().v_z_valid) {
-			_acceleration(2) = _sub_vehicle_local_position.get().az;
 		}
 
 		// distance to bottom
@@ -191,7 +178,7 @@ void FlightTask::_evaluateVehicleLocalPositionSetpoint()
 
 	// Only use data that is received within a certain timestamp
 	if (_vehicle_local_position_setpoint_sub.copy(&vehicle_local_position_setpoint)
-	    && (_time_stamp_current - vehicle_local_position_setpoint.timestamp) < _timeout) {
+	    && _time_stamp_current < vehicle_local_position_setpoint.timestamp + _timeout) {
 		// Inform about the input and output of the velocity controller
 		// This is used to properly initialize the velocity setpoint when onpening the position loop (position unlock)
 		_velocity_setpoint_feedback = matrix::Vector3f(vehicle_local_position_setpoint.vx, vehicle_local_position_setpoint.vy,
@@ -214,6 +201,17 @@ void FlightTask::_evaluateDistanceToGround()
 	} else {
 		_dist_to_ground = -_position(2);
 
+	}
+}
+
+void FlightTask::_fillUnknownSetpoints(matrix::Vector3f &acceleration, matrix::Vector3f &velocity, matrix::Vector3f &position) const
+{
+	for (int i = 0; i < 3; i++) {
+		if (!PX4_ISFINITE(acceleration(i))) { acceleration(i) = 0.f; }
+
+		if (!PX4_ISFINITE(velocity(i))) { velocity(i) = _velocity(i); }
+
+		if (!PX4_ISFINITE(position(i))) { position(i) = _position(i); }
 	}
 }
 

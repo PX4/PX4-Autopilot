@@ -49,6 +49,18 @@ Publish rate is `IMU_GYRO_RATEMAX` (800 on this board) rounded to whole FIFO sam
 
 Also on the board: IIS2MDC magnetometer on I2C3 (0x1E; its temperature reads ~25 °C regardless) and a BMP390 barometer on I2C2 (0x76; I2C2 is Shared with the PM2 connector, started `-I -b 2`).
 
+### Rev 2.0
+
+The table above is Rev 1.0 (hwtype `ARKV6XRT000`). Rev 2.0 reports FMUM ID 1 (`ARKV6XRT001`). It fits an LSM6DSV32X in each of the three IMU positions, on the same chip selects, data-ready lines and power rails, and moves the BMP390 to I2C3:
+
+| | bus | started as | ODR | full-scale |
+|---|---|---|---|---|
+| LSM6DSV32X | SPI1 | `lsm6dsv -R 6 -b 1 -s` | 7.68 kHz, FIFO | ±4000 dps / ±32 g |
+| LSM6DSV32X | SPI2 | `lsm6dsv -R 2 -b 2 -s` | 7.68 kHz, FIFO | ±4000 dps / ±32 g |
+| LSM6DSV32X | SPI3 | `lsm6dsv -R 1 -b 3 -s` | 7.68 kHz, FIFO | ±4000 dps / ±32 g |
+
+Each part is placed at the same angle as the Rev 1.0 part it replaces, so the rotations carry over. The SPI2 part also moved to the LGA footprint the other two use. The LSM6DSV32X reports `WHO_AM_I` 0x70, so it needs no `-T`. The SPI1 part is the primary and the heater reference (`1245194`). The BMP390 starts `-I -b 3`, next to the IIS2MDC. On Rev 2.0, I2C2 carries only carrier devices on GPS2 and PM2.
+
 ## Dependencies
 
 - **Toolchain:** `arm-none-eabi-gcc` 13.2.1, the standard PX4 v1.18 toolchain. Nothing board-specific.

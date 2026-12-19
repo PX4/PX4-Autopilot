@@ -50,6 +50,7 @@
 
 #include <px4_platform_common/defines.h>
 #include <px4_platform_common/log.h>
+#include <lib/altitude_reference/AltitudeReference.hpp>
 
 #include "../../navigator/navigation.h"
 #include "../Position/VTEPosition.h"
@@ -161,7 +162,8 @@ bool PrecLandTask::cacheMissionSetpoint(const navigator_mission_item_s &mission_
 
 	float altitude_amsl = mission_item.altitude;
 
-	if (mission_item.altitude_is_relative) {
+	if (mission_item.frame == navigator_mission_item_s::FRAME_GLOBAL_RELATIVE_ALT
+	    || mission_item.frame == navigator_mission_item_s::FRAME_GLOBAL_RELATIVE_ALT_INT) {
 		home_position_s home_position{};
 
 		if (!_home_position_sub.copy(&home_position) || !PX4_ISFINITE(home_position.alt)) {
@@ -176,7 +178,7 @@ bool PrecLandTask::cacheMissionSetpoint(const navigator_mission_item_s &mission_
 	_cached_mission_setpoint.type = position_setpoint_s::SETPOINT_TYPE_LAND;
 	_cached_mission_setpoint.lat = static_cast<double>(mission_item.latitude);
 	_cached_mission_setpoint.lon = static_cast<double>(mission_item.longitude);
-	_cached_mission_setpoint.alt = altitude_amsl;
+	set_setpoint_altitude_amsl(_cached_mission_setpoint, altitude_amsl);
 	return true;
 }
 

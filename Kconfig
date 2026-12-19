@@ -204,8 +204,32 @@ osource "boards/$(VENDOR)/$(MODEL)/Kconfig"
 
 menu "Serial ports"
 
+    config BOARD_SERIAL_URT1
+        string "URT1 tty port"
+
+    config BOARD_SERIAL_URT2
+        string "URT2 tty port"
+
+    config BOARD_SERIAL_URT3
+        string "URT3 tty port"
+
+    config BOARD_SERIAL_URT4
+        string "URT4 tty port"
+
+    config BOARD_SERIAL_URT5
+        string "URT5 tty port"
+
     config BOARD_SERIAL_URT6
         string "URT6 tty port"
+
+    config BOARD_SERIAL_URT7
+        string "URT7 tty port"
+
+    config BOARD_SERIAL_URT8
+        string "URT8 tty port"
+
+    config BOARD_SERIAL_URT9
+        string "URT9 tty port"
 
     config BOARD_SERIAL_GPS1
         string "GPS1 tty port"

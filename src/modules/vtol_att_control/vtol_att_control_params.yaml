@@ -17,7 +17,7 @@ parameters:
     VT_ELEV_MC_LOCK:
       description:
         short: Lock control surfaces in hover
-        long: If set to 1 the control surfaces are locked at the disarmed value in
+        long: If set to 1 the control surfaces are locked at their trim position in
           multicopter mode.
       type: boolean
       default: 1

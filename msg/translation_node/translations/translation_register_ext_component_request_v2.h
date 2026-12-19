@@ -6,14 +6,14 @@
 
 // Translate RegisterExtComponentRequest v1 <--> v2
 #include <px4_msgs_old/msg/register_ext_component_request_v1.hpp>
-#include <px4_msgs/msg/register_ext_component_request.hpp>
+#include <px4_msgs_old/msg/register_ext_component_request_v2.hpp>
 
 class RegisterExtComponentRequestV2Translation {
 public:
     using MessageOlder = px4_msgs_old::msg::RegisterExtComponentRequestV1;
     static_assert(MessageOlder::MESSAGE_VERSION == 1);
 
-    using MessageNewer = px4_msgs::msg::RegisterExtComponentRequest;
+    using MessageNewer = px4_msgs_old::msg::RegisterExtComponentRequestV2;
     static_assert(MessageNewer::MESSAGE_VERSION == 2);
 
     static constexpr const char* kTopic = "fmu/in/register_ext_component_request";

@@ -46,6 +46,7 @@
 #include <uORB/topics/vehicle_control_mode.h>
 #include <uORB/topics/config_overrides.h>
 #include <uORB/topics/failsafe_flags.h>
+#include <uORB/topics/mode_completed.h>
 
 #include <lib/modes/ui.hpp>
 #include "UserModeIntention.hpp"
@@ -90,13 +91,15 @@ public:
 
 		Mode() = default;
 
-		static constexpr uint8_t REPLACES_NAV_STATE_NONE = 0xff;
+		static constexpr uint8_t NAV_STATE_NONE = 0xff;
 
 		char name[sizeof(register_ext_component_request_s::name)] {};
 		bool valid{false};
-		uint8_t replaces_nav_state{REPLACES_NAV_STATE_NONE};
+		uint8_t replaces_nav_state{NAV_STATE_NONE};
 		bool unresponsive_reported{false};
 		bool setpoint_timeout_reported{false};
+		bool was_unavailable{false};
+		uint8_t fallback_nav_state{NAV_STATE_NONE};
 		int arming_check_registration_id{-1};
 		int mode_executor_registration_id{-1};
 		bool request_offboard_setpoints{false};
@@ -136,6 +139,7 @@ public:
 		uint8_t user_intended_nav_state{};
 		bool control_setpoint_update{false};
 		bool setpoint_timeout_changed{false};
+		bool allow_change_while_armed{false};
 	};
 
 	void update(uint8_t vehicle_type, bool is_vtol, bool armed, bool landed, uint8_t user_intended_nav_state,
@@ -212,8 +216,9 @@ private:
 	void checkSetpointTimeout(bool armed, bool landed, uint8_t user_intended_nav_state, uint8_t nav_state,
 				  hrt_abstime now, UpdateRequest &update_request);
 	void checkNewRegistrations(UpdateRequest &update_request);
-	void checkUnregistrations(uint8_t user_intended_nav_state, UpdateRequest &update_request);
+	void checkUnregistrations(bool armed, uint8_t user_intended_nav_state, UpdateRequest &update_request);
 	void checkConfigOverrides();
+	void checkFallbackAndHandover(uint8_t user_intended_nav_state, UpdateRequest &update_request);
 
 	void removeModeExecutor(int mode_executor_id);
 	bool resendIfCachedRequest(const register_ext_component_request_s &request);
@@ -222,6 +227,7 @@ private:
 	uORB::Publication<setpoint_config_reply_s> _setpoint_config_reply_pub{ORB_ID(setpoint_config_reply)};
 	uORB::Subscription _register_ext_component_request_sub{ORB_ID(register_ext_component_request)};
 	uORB::Subscription _unregister_ext_component_sub{ORB_ID(unregister_ext_component)};
+	uORB::Subscription _mode_completed_sub{ORB_ID(mode_completed)};
 	uORB::Publication<register_ext_component_reply_s> _register_ext_component_reply_pub{ORB_ID(register_ext_component_reply)};
 	uORB::Publication<config_overrides_s> _config_overrides_pub{ORB_ID(config_overrides)};
 	uORB::Subscription _config_overrides_request_sub{ORB_ID(config_overrides_request)};
@@ -258,6 +264,7 @@ public:
 		uint8_t user_intended_nav_state{};
 		bool control_setpoint_update{false};
 		bool setpoint_timeout_changed{false};
+		bool allow_change_while_armed{false};
 	};
 
 	void update(uint8_t vehicle_type, bool is_vtol, bool armed, bool landed, uint8_t user_intended_nav_state,

@@ -54,6 +54,12 @@
 #include <ActuatorEffectivenessHelicopterCoaxial.hpp>
 #include <ActuatorEffectivenessSpacecraft.hpp>
 
+#include <px4_platform_common/px4_config.h>
+
+#ifdef CONFIG_CONTROL_ALLOCATOR_THRUST_VECTORING
+#include <ActuatorEffectivenessThrustVectoring.hpp>
+#endif // CONFIG_CONTROL_ALLOCATOR_THRUST_VECTORING
+
 #include "ActuatorGroupPreflightCheck.hpp"
 
 #include <ControlAllocation.hpp>
@@ -62,7 +68,6 @@
 
 #include <lib/matrix/matrix/math.hpp>
 #include <lib/perf/perf_counter.h>
-#include <px4_platform_common/px4_config.h>
 #include <px4_platform_common/module.h>
 #include <px4_platform_common/module_params.h>
 #include <px4_platform_common/px4_work_queue/ScheduledWorkItem.hpp>
@@ -180,6 +185,7 @@ private:
 		HELICOPTER_COAXIAL = 12,
 		ROVER_MECANUM = 13,
 		SPACECRAFT_2D = 14,
+		THRUST_VECTORING = 16,
 	};
 
 	enum class FailureMode {

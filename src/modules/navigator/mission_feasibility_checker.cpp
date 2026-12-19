@@ -192,41 +192,34 @@ MissionFeasibilityChecker::checkMissionAgainstGeofence(const mission_s &mission,
 			continue;
 		}
 
-		if (missionitem.altitude_is_relative && !home_valid) {
+		if (mission_item_altitude_is_relative(missionitem) && !home_valid) {
 			failure = Failure::NoHome;
 			failed_item = i;
 			break;
 		}
 
-		// Geofence function checks against home altitude amsl
-		missionitem.altitude = missionitem.altitude_is_relative ? missionitem.altitude + home_alt : missionitem.altitude;
+		// The AMSL altitude of a terrain-relative item depends on the terrain below it, which is not known before the
+		// flight: only its horizontal position is checked here, the geofence altitude limits are enforced in flight.
+		const bool check_altitude = !mission_item_altitude_is_terrain(missionitem);
+		const float altitude = MissionBlock::get_absolute_altitude_for_item(missionitem, home_alt);
+		const bool altitude_valid = !check_altitude || (PX4_ISFINITE(altitude) && geofence.isBelowMaxAltitude(altitude)
+					    && geofence.isWithinAltitudeBand(altitude));
 
 		bool point_valid = PX4_ISFINITE(missionitem.lat) && PX4_ISFINITE(missionitem.lon)
 				   && PX4_ISFINITE(missionitem.altitude)
-				   && fabs(missionitem.lat) <= 90.0 && fabs(missionitem.lon) <= 180.0;
+				   && fabs(missionitem.lat) <= 90.0 && fabs(missionitem.lon) <= 180.0
+				   && altitude_valid && geofence.isCloserThanMaxDistToHome(missionitem.lat, missionitem.lon, altitude);
 
 #if defined(CONFIG_NAVIGATOR_GEOFENCE_PATH_CHECKS)
-
-		if (point_valid) {
-			if (!have_previous_position) {
-				// Check polygon membership once; the paths check all later positions.
-				point_valid = geofence.checkPointAgainstAllGeofences(missionitem.lat, missionitem.lon, missionitem.altitude);
-
-			} else {
-				// Home-distance and altitude limits are separate from the horizontal fence shapes.
-				point_valid = geofence.isCloserThanMaxDistToHome(missionitem.lat, missionitem.lon, missionitem.altitude)
-					      && geofence.isBelowMaxAltitude(missionitem.altitude)
-					      && geofence.isWithinAltitudeBand(missionitem.altitude);
-			}
-		}
-
+		// Check polygon membership once; the paths check all later positions.
+		point_valid = point_valid && (have_previous_position
+					      || geofence.isInsideHorizontalFences(missionitem.lat, missionitem.lon, altitude));
 #else
 		// Without path checks every position is checked against the whole fence.
-		point_valid = point_valid && geofence.checkPointAgainstAllGeofences(missionitem.lat, missionitem.lon,
-				missionitem.altitude);
+		point_valid = point_valid && geofence.isInsideHorizontalFences(missionitem.lat, missionitem.lon, altitude);
 #endif // CONFIG_NAVIGATOR_GEOFENCE_PATH_CHECKS
 
-		// As for the emergency geofence in both branches above, the contingency geofence distance to Home is
+		// As for the emergency geofence above, the contingency geofence distance to Home is
 		// checked at every position. Its margin to the plan is checked with the paths, see addGeofencePath().
 		point_valid = point_valid && geofence.isCloserThanContMaxDistToHome(missionitem.lat, missionitem.lon);
 

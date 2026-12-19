@@ -20,3 +20,45 @@ parameters:
         type: boolean
         default: 0
         reboot_required: true
+      HWNDR_EMM_OPMODE:
+        description:
+          short: Motor control mode
+          long: Use Effort for motors without encoders or for high speed, low gear ratio motors that shake at low speed in Velocity mode.
+        type: enum
+        values:
+          0: Velocity (closed loop, uses encoders)
+          1: Effort (open loop PWM duty cycle)
+        default: 0
+      HWNDR_EMM_MTYPE:
+        description:
+          short: Motor type connected to the module
+        type: enum
+        values:
+          0: Without encoder
+          1: TT encoder motor
+          2: N20 encoder motor
+          3: JGB37-520 encoder motor (any gear ratio)
+        default: 3
+      HWNDR_EMM_ENCPOL:
+        description:
+          short: Invert encoder polarity
+          long: Enable if the motors run at full speed or stall in Velocity mode, which means the encoder counts in the opposite direction of the motor.
+        type: boolean
+        default: 0
+      HWNDR_EMM_GEAR:
+        description:
+          short: Gearbox ratio of the motors
+          long: Motor shaft revolutions per wheel revolution, from the motor label, e.g. 90 for JGB37-520 12V 110RPM. Used with HWNDR_EMM_CPR to convert the encoder counts to wheel rotation.
+        type: float
+        decimal: 2
+        min: 0.01
+        max: 10000
+        default: 90
+      HWNDR_EMM_CPR:
+        description:
+          short: Encoder counts per motor shaft revolution
+          long: Four times the encoder pulses per revolution of the motor shaft, e.g. 44 for the 11 pulse encoder of the JGB37-520.
+        type: int32
+        min: 1
+        max: 10000
+        default: 44

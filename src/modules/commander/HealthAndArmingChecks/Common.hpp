@@ -206,6 +206,12 @@ public:
 
 	failsafe_flags_s &failsafeFlags() { return _failsafe_flags; }
 
+	/**
+	 * Mark a nav state as replaced by an external mode, which then sets its requirements
+	 */
+	void setReplacedByExternalMode(uint8_t nav_state) { _replaced_nav_states |= 1u << nav_state; }
+	bool replacedByExternalMode(uint8_t nav_state) const { return (_replaced_nav_states & (1u << nav_state)) != 0; }
+
 	orb_advert_t *mavlink_log_pub() { return _mavlink_log_pub; }
 
 	/**
@@ -373,6 +379,7 @@ private:
 
 	bool _already_reported{false};
 	bool _had_unreported_difference{false}; ///< true if there was a difference not reported yet (due to rate limitation)
+	uint32_t _replaced_nav_states{0}; ///< nav states an external mode replaces, set by the external checks
 	bool _results_changed{false};
 	hrt_abstime _last_report{0};
 
