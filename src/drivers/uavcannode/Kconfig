@@ -30,6 +30,10 @@ if DRIVERS_UAVCANNODE
         bool "Include ESC status"
         default n
 
+    config UAVCANNODE_FILE_SERVER
+        bool "Include file server to let the FMU pull data kept in RAM"
+        default n
+
     config UAVCANNODE_FLOW_MEASUREMENT
         bool "Include flow measurement"
         default n

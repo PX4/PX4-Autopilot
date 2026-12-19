@@ -31,6 +31,10 @@ if DRIVERS_UAVCAN
         default y
         depends on MODULES_MAVLINK
 
+    config UAVCAN_FILE_FETCHER
+        bool "Fetch files from nodes"
+        default y
+
     config UAVCAN_RGB_CONTROLLER
         bool "Include rgb controller"
         default y
