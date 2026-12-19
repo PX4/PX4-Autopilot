@@ -218,8 +218,8 @@ private:
 	void selectRoute(ReturnSelection &selection);
 
 	/**
-	 * While Return flies: replan at once after a mission, rally point or fence upload or a new Home.
-	 * Without a route, retry every 2 s and once an upload is loaded.
+	 * RTL_TYPE 7, while Return flies: replan at once after a mission, rally point or fence upload or a new Home.
+	 * Without a route, also retry every 2 s.
 	 */
 	void updateRoute();
 
@@ -254,7 +254,6 @@ private:
 
 #if CONFIG_NAVIGATOR_FULL_MISSION_CACHE_SIZE > 0
 	bool _route_hold_reported {false}; ///< the hold without a route was reported: report the route once it is found
-	bool _route_upload_loading{false}; ///< an upload was still loading in the last cycle: plan once it is loaded
 	RtlMissionSafePointFollow *_route_follower{nullptr}; ///< _rtl_mission_type_handle as the route follower, null for other types
 	hrt_abstime _route_status_time{0}; ///< time of the last route status; updateRoute() retries 2 s after it
 #endif // CONFIG_NAVIGATOR_FULL_MISSION_CACHE_SIZE

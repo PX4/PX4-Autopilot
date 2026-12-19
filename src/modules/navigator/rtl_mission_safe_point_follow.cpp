@@ -63,7 +63,14 @@ void RtlMissionSafePointFollow::planRoute(const mission_s &mission)
 	_plan = {};
 	_plan_failure = mission_route::FailureReason::kNone;
 
-	if (!isMissionValid() || !uploadLoaded(mission)) {
+	// Mission accepted this mission with its fence, and the fence, items and rally points are loaded.
+	const MissionRouteCache &route_cache = _navigator->get_mission_route_cache();
+	const bool inputs_ready = isMissionValid() && (_navigator->get_mission_result()->geofence_id == mission.geofence_id)
+				  && _navigator->get_geofence().isReadyForPathChecks()
+				  && route_cache.missionItemsReady(mission) && route_cache.safePointsReady()
+				  && (route_cache.safePointsId() == mission.safe_points_id);
+
+	if (!inputs_ready) {
 		return;
 	}
 
@@ -87,7 +94,7 @@ void RtlMissionSafePointFollow::planRoute(const mission_s &mission)
 
 	// A rally point or Home that the vehicle cannot reach or wait above inside the fence is not used.
 	const mission_route::GeofencePathChecker path_checker{_navigator->get_geofence()};
-	const MissionRoutePlanner planner{_navigator->get_mission_route_cache(), &path_checker};
+	const MissionRoutePlanner planner{route_cache, &path_checker};
 	_plan_failure = planner.planRtlRoute(request, _plan);
 }
 
@@ -99,6 +106,11 @@ bool RtlMissionSafePointFollow::matchesMissionSource(const mission_s &mission) c
 
 bool RtlMissionSafePointFollow::plannedOn(const mission_s &mission) const
 {
+	// Neither a route nor a failure: planRoute() did not plan, as the mission was not loaded or not accepted.
+	if (!_plan.valid() && _plan_failure == mission_route::FailureReason::kNone) {
+		return false;
+	}
+
 	// Home altitude is not compared: commander corrects it after takeoff, and a replan would then stop the vehicle
 	// to climb the difference on a relative-altitude mission.
 	const home_position_s &home = *_navigator->get_home_position();
@@ -106,18 +118,6 @@ bool RtlMissionSafePointFollow::plannedOn(const mission_s &mission) const
 
 	return matchesMissionSource(mission) && mission.safe_points_id == _mission.safe_points_id
 	       && mission.geofence_id == _mission.geofence_id && same_home;
-}
-
-bool RtlMissionSafePointFollow::uploadLoaded(const mission_s &mission) const
-{
-	const mission_result_s &mission_result = *_navigator->get_mission_result();
-	const MissionRouteCache &route_cache = _navigator->get_mission_route_cache();
-
-	// mission_result.valid is not checked here: planRoute() rejects a mission that failed Mission's checks.
-	return (mission_result.mission_id == mission.mission_id) && (mission_result.geofence_id == mission.geofence_id)
-	       && _navigator->get_geofence().isReadyForPathChecks()
-	       && route_cache.missionItemsReady(mission) && route_cache.safePointsReady()
-	       && (route_cache.safePointsId() == mission.safe_points_id);
 }
 
 void RtlMissionSafePointFollow::on_activation()

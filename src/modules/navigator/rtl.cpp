@@ -205,8 +205,12 @@ void RTL::on_active()
 	_wind_sub.update();
 
 #if CONFIG_NAVIGATOR_FULL_MISSION_CACHE_SIZE > 0
-	// Before the executors run: the follower must not advance on a mission that an upload replaced.
-	updateRoute();
+
+	if (_rtl_type == RtlType::RTL_MISSION_SAFE_POINT_FOLLOW) {
+		// Before the executors run: the follower must not advance on a mission that an upload replaced.
+		updateRoute();
+	}
+
 #endif // CONFIG_NAVIGATOR_FULL_MISSION_CACHE_SIZE
 
 	runExecutors();
@@ -430,20 +434,9 @@ void RTL::applyReturn(const ReturnSelection &selection)
 		_init_failure_reported = RtlType::NONE;
 	}
 
-	if (new_type_is_mission_based && _rtl_mission_type_handle && !_rtl_mission_type_handle->isActive()) {
+	if (new_type_is_mission_based && _rtl_mission_type_handle) {
 		// A new or kept executor takes the latest altitude at every evaluation until Return starts it.
 		_rtl_mission_type_handle->setRtlAlt(rtl_alt);
-
-#if CONFIG_NAVIGATOR_FULL_MISSION_CACHE_SIZE > 0
-
-		// The route follower plans at every evaluation too, on the latest mission, from the current position.
-		if (new_rtl_type == RtlType::RTL_MISSION_SAFE_POINT_FOLLOW) {
-			_route_follower->planRoute(_mission_sub.get());
-			_route_hold_reported = false; // the next Return reports its own hold
-			_route_upload_loading = !_route_follower->uploadLoaded(_mission_sub.get()); // plan once it is loaded
-		}
-
-#endif // CONFIG_NAVIGATOR_FULL_MISSION_CACHE_SIZE
 	}
 
 	// Only RtlDirect flies it
@@ -491,6 +484,9 @@ void RTL::applyReturn(const ReturnSelection &selection)
 #if CONFIG_NAVIGATOR_FULL_MISSION_CACHE_SIZE > 0
 
 	if (_rtl_type == RtlType::RTL_MISSION_SAFE_POINT_FOLLOW) {
+		// Inactive evaluations supply the arming check and time estimate. Plan again on entry from the current position.
+		_route_follower->planRoute(_mission_sub.get());
+		_route_hold_reported = false; // the next Return reports its own hold
 		publishRouteStatus();
 		return;
 	}
