@@ -1488,8 +1488,7 @@ class RtlRouteHoldTest : public RtlRouteReturnTest, public ::testing::WithParamI
 
 // WHY: RTL plans only on a checked mission with its items, rally points and fence loaded. Without a route it plans in
 // the cycle an upload is loaded, and every 2 s.
-// WHAT: Return holds while one input is missing. It flies the route in the cycle after the input is loaded, or at the
-// first retry after Mission accepts a mission that it had rejected.
+// WHAT: Return holds while one input is missing. It flies the route in the cycle after the input is there.
 TEST_P(RtlRouteHoldTest, HoldResumesOnceTheRouteCanBePlanned)
 {
 	// 20 m beside the route, so the join point is not reached in the cycle that plans it.
@@ -1557,13 +1556,6 @@ TEST_P(RtlRouteHoldTest, HoldResumesOnceTheRouteCanBePlanned)
 	_rtl.startRetryIntervalForTest();
 	_rtl.run(true);
 
-	if (GetParam().missing == MissingInput::MissionCheck) {
-		// Nothing was loading: a rejected mission that Mission then accepts is found at the retry.
-		expectHold();
-		_rtl.expireRetryIntervalForTest();
-		_rtl.run(true);
-	}
-
 	// THEN: it flies the route to the rally point. The hold ended at its first plan, so nothing was reported.
 	EXPECT_EQ(status().rtl_type, rtl_status_s::RTL_STATUS_TYPE_FOLLOW_MISSION_SAFE_POINT);
 	EXPECT_EQ(status().safe_point_index, 0);
@@ -1614,6 +1606,29 @@ TEST_F(RtlRouteReturnTest, HoldKeepsItsPointUntilARouteIsFound)
 	EXPECT_FLOAT_EQ(currentSetpoint().alt, hold.alt);
 }
 
+// WHY: planning costs CPU time, so Return does not repeat a failed plan in every cycle.
+// WHAT: Home is above the first waypoint, so Return has no goal and holds. Once commander corrects the Home altitude,
+// Return flies to Home at the next 2 s retry, not before.
+TEST_F(RtlRouteReturnTest, FailedPlanIsRepeatedOnlyAtTheRetry)
+{
+	std::vector<mission_item_s> mission_without_landing = squareMission();
+	mission_without_landing.pop_back();
+	publishHomePosition(makePositionFromOffset(kBaseLat, kBaseLon, 0.f, 0.f, kRouteAlt + 10.f));
+	moveTo(60.f, 0.f, kRouteAlt);
+	loadRoute(mission_without_landing, {}, 1);
+	_rtl.run(true);
+	expectHold();
+
+	publishHomePosition(makePositionFromOffset(kBaseLat, kBaseLon, 0.f, 0.f, kHomeAlt));
+	_rtl.run(true);
+	expectHold();
+
+	_rtl.expireRetryIntervalForTest();
+	_rtl.run(true);
+	EXPECT_EQ(status().rtl_type, rtl_status_s::RTL_STATUS_TYPE_FOLLOW_MISSION_SAFE_POINT);
+	EXPECT_EQ(_rtl.follower().plan().goal_type, mission_route::GoalType::kHome);
+}
+
 // WHY: an upload is usually loaded and checked within moments. A critical message for that short hold would alarm
 // the operator about something expected, so the hold is reported only if the retry 2 s later fails too.
 // WHAT: no message when the hold starts, one when the first retry fails, none at the next failed retry, and
@@ -1638,6 +1653,7 @@ TEST_F(RtlRouteReturnTest, HoldIsReportedOnceItsFirstRetryFails)
 	_rtl.expireRetryIntervalForTest();
 	_rtl.run(true);
 	EXPECT_TRUE(hold_events.sent(events::ID("rtl_route_unavailable")));
+	EXPECT_TRUE(_rtl_status_sub.updated()); // This status starts the interval of the second retry.
 	_rtl.expireRetryIntervalForTest();
 	_rtl.run(true);
 

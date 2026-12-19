@@ -63,8 +63,8 @@ public:
 	rtl_time_estimate_s calc_rtl_time_estimate() override;
 
 	/**
-	 * Plan the route on this mission from the vehicle position, if Mission accepted it and it is loaded
-	 * (uploadLoaded()). Without a route, Return holds.
+	 * Plan the route on this mission from the vehicle position, if Mission accepted it and it is loaded.
+	 * Without a route, Return holds.
 	 */
 	void planRoute(const mission_s &mission);
 
@@ -73,11 +73,8 @@ public:
 	/** Why the last planRoute() found no route; kNone if it did not plan: the mission is not accepted or not loaded. */
 	mission_route::FailureReason planFailure() const { return _plan_failure; }
 
-	/** The route was planned on this mission, these rally points, this fence and this Home position. */
+	/** The last plan, found or not, used this mission, these rally points, this fence and this Home position. */
 	bool plannedOn(const mission_s &mission) const;
-
-	/** Mission has checked this mission against its fence, and the fence, items and rally points are loaded. */
-	bool uploadLoaded(const mission_s &mission) const;
 
 private:
 	friend class RtlMissionSafePointFollowTestPeer;
