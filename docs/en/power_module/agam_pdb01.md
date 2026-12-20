@@ -17,13 +17,13 @@ The PDB01 is available in two variants:
 
 ## Specifications {#specifications}
 
-- **Input voltage:** <!-- TBD -->
+- **Input voltage:** no limit from the board itself (the XT60 input connector is rated to 500V)
 - **Continuous current:** 60A
 - **Burst current:** 120A (<60s)
 - **Power distribution:** 6 XT30 connectors, one per device
 - **Connectors:** XT60 input
-- **Dimensions:** <!-- TBD -->
-- **Mounting hole spacing:** 45mm x 45mm
+- **Dimensions:** 50 x 50mm
+- **Mounting hole spacing:** 45 x 45mm
 - **Origin:** Designed, manufactured and assembled in India
 
 ## Hardware Setup {#hardware_setup}

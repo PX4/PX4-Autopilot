@@ -21,13 +21,13 @@ It is not compatible with analog power ports.
 - **Input voltage:** up to 12S (60V max)
 - **Continuous current:** 100A
 - **Power monitor:** I2C, TI INA228
-- **Shunt resistor:** <!-- TBD -->
+- **Shunt resistor:** 0.5mΩ
 - **Flight controller supply:** 5V, 3A max (switching regulator)
-- **Power distribution:** XT30 ESC outputs <!-- TBD: number of outputs -->
+- **Power distribution:** 5 XT30 ESC outputs
 - **Connectors:** XT60 (battery), XT30 (ESC outputs), 6-pin Molex CLIK-Mate (flight controller)
 - **Capacitor:** 270µF 63V electrolytic
-- **Dimensions:** <!-- TBD -->
-- **Mounting hole spacing:** <!-- TBD -->
+- **Dimensions:** 50 x 50mm
+- **Mounting hole spacing:** 45 x 45mm
 - **Weight:** 70g
 - **Origin:** Designed, manufactured and assembled in India
 
@@ -41,7 +41,16 @@ It is not compatible with analog power ports.
 
 ### Pinouts {#pinouts}
 
-<!-- TBD: flight controller connector and its pin table, from the module's side. -->
+The flight controller connector is a 6-pin Molex CLIK-Mate, wired in the same pin order as the Pixhawk Connector Standard power port.
+
+| Pin | Signal |
+| --- | ------ |
+| 1   | VCC 5V |
+| 2   | VCC 5V |
+| 3   | SCL    |
+| 4   | SDA    |
+| 5   | GND    |
+| 6   | GND    |
 
 ### Wiring {#wiring}
 

@@ -44,7 +44,16 @@ It is not compatible with analog power ports.
 
 ### Pinouts {#pinouts}
 
-<!-- TBD: flight controller connector and its pin table, from the module's side. -->
+The flight controller connector is a 6-pin Molex CLIK-Mate, wired in the same pin order as the Pixhawk Connector Standard power port.
+
+| Pin | Signal |
+| --- | ------ |
+| 1   | VCC 5V |
+| 2   | VCC 5V |
+| 3   | SCL    |
+| 4   | SDA    |
+| 5   | GND    |
+| 6   | GND    |
 
 ### Wiring {#wiring}
 

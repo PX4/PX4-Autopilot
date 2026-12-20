@@ -30,12 +30,22 @@ It is not compatible with analog power ports.
 ## Package Contents {#package_contents}
 
 - 1x DPM01 Pro board with XT90 or AS150 connectors and the capacitor fitted
+- 1x 6-pin Molex CLIK-Mate cable to power the flight controller
 
 ## Hardware Setup {#hardware_setup}
 
 ### Pinouts {#pinouts}
 
-<!-- TBD: flight controller connector and its pin table, from the module's side. -->
+The flight controller connector is a 6-pin Molex CLIK-Mate, wired in the same pin order as the Pixhawk Connector Standard power port.
+
+| Pin | Signal |
+| --- | ------ |
+| 1   | VCC 5V |
+| 2   | VCC 5V |
+| 3   | SCL    |
+| 4   | SDA    |
+| 5   | GND    |
+| 6   | GND    |
 
 ### Wiring {#wiring}
 

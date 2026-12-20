@@ -27,7 +27,7 @@ Order this module from:
 - **Power outputs:**
   - Left BEC: 5V
   - Right BEC: 12V by default, 5V or 24V on request
-  - 10A per BEC (6A for the 24V version)
+  - 8A continuous, 10A burst (<1500s) per BEC (6A for the 24V version)
 - **Power distribution:**
   - 10 XT90 female outputs on the bottom side (not all fitted on every unit)
   - 4 vertical XT60 male outputs on the top side
@@ -35,9 +35,9 @@ Order this module from:
   - Battery input: brass inserts
   - Flight controller: 6-pin Molex CLIK-Mate (custom wiring order, see below)
   - Shipped with AWG8 wires terminated with AS150 connectors, or with loose wires, or without wires
-- **Capacitor:** 270µF 63V electrolytic capacitor on each BEC input
-- **Dimensions:** 125mm x 120mm
-- **Mounting hole spacing:** <!-- TBD -->
+- **Capacitor:** 270µF 63V or 1000µF 100V electrolytic capacitor on each BEC input, depending on the batch
+- **Dimensions:** 125 x 120mm
+- **Mounting hole spacing:** 108 x 76mm, M3 (3.2mm holes)
 - **Weight:** approximately 224g (with all connectors, brass inserts, BECs and both capacitors fitted)
 - **Origin:** Designed, manufactured and assembled in India
 
@@ -56,7 +56,17 @@ Do not use an off-the-shelf CLIK-Mate cable.
 
 ### Pinouts {#pinouts}
 
-<!-- TBD: pin table of the supplied CLIK-Mate cable's custom wiring order, from the module's side. -->
+The flight controller connector is a 6-pin Molex CLIK-Mate.
+Its pin order is the reverse of the Pixhawk Connector Standard power port, so the supplied cable crosses it over to the standard order at the flight controller end.
+
+| Pin | Signal |
+| --- | ------ |
+| 1   | GND    |
+| 2   | GND    |
+| 3   | SDA    |
+| 4   | SCL    |
+| 5   | VCC 5V |
+| 6   | VCC 5V |
 
 ### Wiring {#wiring}
 
