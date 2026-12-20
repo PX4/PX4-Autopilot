@@ -318,6 +318,8 @@ bool crypto_signature_check(crypto_session_handle_t handle,
 
 		break;
 
+#if defined(SW_CRYPTO_RSA_SIG)
+
 	case CRYPTO_RSA_SIG: {
 			rsa_key key;
 
@@ -368,6 +370,9 @@ bool crypto_signature_check(crypto_session_handle_t handle,
 		}
 		break;
 
+#endif
+#if defined(SW_CRYPTO_ECDSA_P384)
+
 	case CRYPTO_ECDSA_P384: {
 			const ltc_ecc_curve *cu;
 			ecc_key key;
@@ -416,6 +421,8 @@ bool crypto_signature_check(crypto_session_handle_t handle,
 
 		}
 		break;
+
+#endif
 
 	default:
 		ret = false;
