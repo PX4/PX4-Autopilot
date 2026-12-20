@@ -31,20 +31,21 @@ Two modes are supported:
 
 The following vehicle types are supported:
 
-| Транспортний засіб                                                                 | Make Target                                   | Status                        |
-| ---------------------------------------------------------------------------------- | --------------------------------------------- | ----------------------------- |
-| Quadrotor X <Badge type="tip" text="PX4 v1.9" />                                   | `make px4_sitl_sih sihsim_quadx`              | Stable                        |
-| Hexarotor X <Badge type="tip" text="PX4 v1.16" />                                  | `make px4_sitl_sih sihsim_hex`                | Експериментальні налаштування |
-| Fixed-wing (airplane) <Badge type="tip" text="PX4 v1.13" />     | `make px4_sitl_sih sihsim_airplane`           | Експериментальні налаштування |
-| Tailsitter VTOL <Badge type="tip" text="PX4 v1.13" />                              | `make px4_sitl_sih sihsim_xvert`              | Експериментальні налаштування |
-| Standard VTOL (QuadPlane) <Badge type="tip" text="PX4 v1.16" /> | `make px4_sitl_sih sihsim_standard_vtol`      | Експериментальні налаштування |
-| Ackermann Rover <Badge type="tip" text="PX4 v1.16" />                              | `make px4_sitl_sih sihsim_rover_ackermann`    | Експериментальні налаштування |
-| Differential Rover <Badge type="tip" text="PX4 v2.0" />                            | `make px4_sitl_sih sihsim_rover_differential` | Експериментальні налаштування |
-| Quadrotor X with optical flow <Badge type="tip" text="PX4 v2.0" />                 | `make px4_sitl_sih sihsim_quadx_flow`         | Експериментальні налаштування |
-| Standard VTOL with optical flow <Badge type="tip" text="PX4 v2.0" />               | `make px4_sitl_sih sihsim_standard_vtol_flow` | Експериментальні налаштування |
+| Транспортний засіб                                                                    | Make Target                                   | Status                        |
+| ------------------------------------------------------------------------------------- | --------------------------------------------- | ----------------------------- |
+| Quadrotor X <Badge type="tip" text="PX4 v1.9" />                                      | `make px4_sitl_sih sihsim_quadx`              | Stable                        |
+| Hexarotor X <Badge type="tip" text="PX4 v1.16" />                                     | `make px4_sitl_sih sihsim_hex`                | Експериментальні налаштування |
+| Fixed-wing (airplane) <Badge type="tip" text="PX4 v1.13" />        | `make px4_sitl_sih sihsim_airplane`           | Експериментальні налаштування |
+| Tailsitter VTOL <Badge type="tip" text="PX4 v1.13" />                                 | `make px4_sitl_sih sihsim_xvert`              | Експериментальні налаштування |
+| Standard VTOL (QuadPlane) <Badge type="tip" text="PX4 v1.16" />    | `make px4_sitl_sih sihsim_standard_vtol`      | Експериментальні налаштування |
+| Ackermann Rover <Badge type="tip" text="PX4 v1.16" />                                 | `make px4_sitl_sih sihsim_rover_ackermann`    | Експериментальні налаштування |
+| Differential Rover <Badge type="tip" text="PX4 v2.0" />                               | `make px4_sitl_sih sihsim_rover_differential` | Експериментальні налаштування |
+| Ducted Fan (thrust vectoring) <Badge type="tip" text="PX4 v2.0" /> | `make px4_sitl_sih sihsim_ducted_fan`         | Експериментальні налаштування |
+| Quadrotor X with optical flow <Badge type="tip" text="PX4 v2.0" />                    | `make px4_sitl_sih sihsim_quadx_flow`         | Експериментальні налаштування |
+| Standard VTOL with optical flow <Badge type="tip" text="PX4 v2.0" />                  | `make px4_sitl_sih sihsim_standard_vtol_flow` | Експериментальні налаштування |
 
 :::warning
-Only the quadrotor vehicle type is stable and recommended for development. All other vehicle types (hexarotor, fixed-wing, VTOL, rover) are experimental and may have aerodynamic model or controller interaction issues that produce unrealistic flight behaviour.
+Only the quadrotor vehicle type is stable and recommended for development. All other vehicle types (hexarotor, fixed-wing, VTOL, rover, ducted fan) are experimental and may have aerodynamic model or controller interaction issues that produce unrealistic flight behaviour.
 :::
 
 ### How SIH Works
@@ -120,6 +121,12 @@ PX4_SIM_SPEED_FACTOR=10 make px4_sitl_sih sihsim_quadx
 #### Wind Simulation
 
 SIH supports setting a wind velocity with the PX4 parameters [`SIH_WIND_N`](../advanced_config/parameter_reference.md#SIH_WIND_E) and [`SIH_WIND_E`](../advanced_config/parameter_reference.md#SIH_WIND_E) [m/s]. The parameters can also be changed during flight to simulate changing wind.
+
+#### IMU Noise and Bias
+
+SIH adds white noise and a slowly drifting bias to the simulated accelerometers and gyroscopes, independent of the simulation loop rate.
+They are configured per IMU (`<i>` = 0, 1, 2) with [`SIH_ACC<i>_NOISE`](../advanced_config/parameter_reference.md#SIH_ACC0_NOISE), [`SIH_ACC<i>_B_STD`](../advanced_config/parameter_reference.md#SIH_ACC0_B_STD), [`SIH_ACC<i>_B_TAU`](../advanced_config/parameter_reference.md#SIH_ACC0_B_TAU), [`SIH_GYR<i>_NOISE`](../advanced_config/parameter_reference.md#SIH_GYR0_NOISE), [`SIH_GYR<i>_B_STD`](../advanced_config/parameter_reference.md#SIH_GYR0_B_STD), and [`SIH_GYR<i>_B_TAU`](../advanced_config/parameter_reference.md#SIH_GYR0_B_TAU).
+See [SIH IMU Noise and Bias](../sim_sih/imu_noise.md) for the noise model and how to derive the values from an IMU datasheet.
 
 #### Оптичний потік(Optical Flow)
 
@@ -313,7 +320,7 @@ See [SIH on Flight Controller Hardware](hardware.md) for setup instructions.
 You still need to configure your vehicle type and [geometry](../config/actuators.md) (`CA_` parameters) and start any other defaults for that specific vehicle.
 
 :::warning
-Not every vehicle can be simulated with SIH — there are currently [seven supported vehicle types](../advanced_config/parameter_reference.md#SIH_VEHICLE_TYPE) (quadcopter, fixed-wing, tailsitter, standard VTOL, hexacopter, Ackermann rover, differential rover), each of which has a relatively rigid implementation in [`sih.cpp`](https://github.com/PX4/PX4-Autopilot/blob/main/src/modules/simulation/simulator_sih/sih.cpp).
+Not every vehicle can be simulated with SIH — there are currently [eight supported vehicle types](../advanced_config/parameter_reference.md#SIH_VEHICLE_TYPE) (quadcopter, fixed-wing, tailsitter, standard VTOL, hexacopter, Ackermann rover, differential rover, ducted fan), each of which has a relatively rigid implementation in [`sih.cpp`](https://github.com/PX4/PX4-Autopilot/blob/main/src/modules/simulation/simulator_sih/sih.cpp).
 :::
 
 The specific differences for SIH simulation airframes are listed in the sections below.
