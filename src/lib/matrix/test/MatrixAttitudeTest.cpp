@@ -493,4 +493,26 @@ TEST(MatrixAttitudeTest, Attitude)
 	q = Quatf(0, 0, 0, 1); // 180 degree rotation around the z axis
 	R = Dcmf(q);
 	EXPECT_EQ(q, Quatf(R));
+
+	// check Euler(Dcm) clamps floating-point overshoot at +-1 before std::asin()
+	Dcmf dcm_pos_overshoot;
+	dcm_pos_overshoot.setIdentity();
+	dcm_pos_overshoot(2, 0) = -1.0f - 1e-6f;
+	const Eulerf euler_pos_overshoot(dcm_pos_overshoot);
+	EXPECT_TRUE(std::isfinite(euler_pos_overshoot.theta()));
+	EXPECT_NEAR(euler_pos_overshoot.theta(), float(M_PI / 2), 1e-6f);
+
+	Dcmf dcm_neg_overshoot;
+	dcm_neg_overshoot.setIdentity();
+	dcm_neg_overshoot(2, 0) = 1.0f + 1e-6f;
+	const Eulerf euler_neg_overshoot(dcm_neg_overshoot);
+	EXPECT_TRUE(std::isfinite(euler_neg_overshoot.theta()));
+	EXPECT_NEAR(euler_neg_overshoot.theta(), -float(M_PI / 2), 1e-6f);
+
+	Dcmd dcmd_overshoot;
+	dcmd_overshoot.setIdentity();
+	dcmd_overshoot(2, 0) = -1.0 - 1e-15;
+	const Eulerd eulerd_overshoot(dcmd_overshoot);
+	EXPECT_TRUE(std::isfinite(eulerd_overshoot.theta()));
+	EXPECT_NEAR(eulerd_overshoot.theta(), M_PI / 2, 1e-12);
 }
