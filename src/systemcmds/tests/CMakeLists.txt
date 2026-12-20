@@ -70,8 +70,11 @@ if(${PX4_PLATFORM} STREQUAL "nuttx")
 		test_mount.cpp
 		test_time.c
 		test_uart_break.c
-		test_crypto.cpp
 		)
+
+	if(PX4_CRYPTO)
+		list(APPEND srcs test_crypto.cpp)
+	endif()
 endif()
 
 px4_add_module(
