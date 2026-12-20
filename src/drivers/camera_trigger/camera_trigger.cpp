@@ -118,7 +118,7 @@ public:
 
 private:
 #if defined(__PX4_POSIX) || defined(__PX4_NUTTX)
-	int _previous_state{PTHREAD_CANCEL_ENABLE};
+	int _previous_state {PTHREAD_CANCEL_ENABLE};
 #endif
 };
 
