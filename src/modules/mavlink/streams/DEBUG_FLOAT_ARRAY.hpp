@@ -67,7 +67,6 @@ private:
 			msg.time_usec = debug.timestamp;
 			msg.array_id = debug.id;
 			memcpy(msg.name, debug.name, sizeof(msg.name));
-			msg.name[sizeof(msg.name) - 1] = '\0'; // enforce null termination
 
 			for (size_t i = 0; i < debug_array_s::ARRAY_SIZE; i++) {
 				msg.data[i] = debug.data[i];
