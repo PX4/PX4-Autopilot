@@ -35,6 +35,8 @@ PX4 підтримує точне приземлення для _Multicopters_ �
 
 ### Фази посадки
 
+The landing point is the land waypoint of a mission or Return, or the current position when the _Precision Land_ mode is entered.
+
 Режим Точної посадки має три етапи:
 
 1. **Горизонтальний підхід:** Транспортний засіб підходить до цілі горизонтально, утримуючи свою поточну висоту.
