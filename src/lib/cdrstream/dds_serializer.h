@@ -35,10 +35,25 @@
 #define DDS_CDRSTREAM_SERDER_H
 
 #include <stdlib.h>
+#include <stdint.h>
 #include <dds/cdr/dds_cdrstream.h>
 
 extern const struct dds_cdrstream_allocator dds_allocator;
 extern const uint8_t ros2_header[4];
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+// Exact XCDR1 body size of a fixed-size type from its generated ops table.
+// Returns UINT32_MAX for ops outside the fixed-layout subset px4_msgs
+// generates (primitives, bool, fixed arrays, nested structs and arrays of
+// structs).
+uint32_t dds_stream_fixed_size_xcdr1(const uint32_t *ops);
+
+#ifdef __cplusplus
+}
+#endif
 
 // Max bytes the XCDR1 wire size can exceed the in-memory uORB struct (o_size):
 // CDR pads in declaration order while the struct is packed sorted-by-size.

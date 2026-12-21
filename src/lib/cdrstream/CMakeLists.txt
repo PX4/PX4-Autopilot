@@ -54,15 +54,14 @@ endif()
 
 if(TARGET cdr AND BUILD_TESTING)
 	# cdr is built when CONFIG_LIB_CDRSTREAM is enabled (zenoh). Standalone
-	# test for the CDR normalization entry point the zenoh subscriber relies
-	# on: the vendored deserializer's only bounds are asserts, which release
-	# builds compile out, so reads on unvalidated (truncated) payloads run
-	# out of bounds.
-	add_executable(cdrstream_normalize_test
-		tests/CdrstreamNormalizeTest.cpp)
-	target_link_libraries(cdrstream_normalize_test PRIVATE cdr)
-	add_dependencies(test_results cdrstream_normalize_test)
-	add_test(NAME cdrstream_normalize_test
-		 COMMAND cdrstream_normalize_test
+	# test for the XCDR1 fixed-size walker the zenoh subscriber uses to reject
+	# truncated payloads before the vendored deserializer (whose only bounds
+	# are asserts, compiled out in release builds) reads them.
+	add_executable(cdrstream_fixed_size_test
+		tests/CdrstreamFixedSizeTest.cpp)
+	target_link_libraries(cdrstream_fixed_size_test PRIVATE cdr)
+	add_dependencies(test_results cdrstream_fixed_size_test)
+	add_test(NAME cdrstream_fixed_size_test
+		 COMMAND cdrstream_fixed_size_test
 		 WORKING_DIRECTORY ${PX4_BINARY_DIR})
 endif()
