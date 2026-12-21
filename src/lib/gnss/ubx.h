@@ -60,6 +60,7 @@ namespace gnss
 
 static constexpr uint8_t  UBX_SYNC1            = 0xB5;
 static constexpr uint8_t  UBX_SYNC2            = 0x62;
+static constexpr uint8_t  UBX_CLASS_MGA        = 0x13;  // AssistNow MGA: the only UBX class carried on the correction stream
 static constexpr size_t   UBX_HEADER_LEN       = 6;   // sync1, sync2, class, id, len_lo, len_hi
 static constexpr size_t   UBX_CK_LEN           = 2;
 // Cap below the protocol's 65535 payload bytes so a garbage length cannot pin
