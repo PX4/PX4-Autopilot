@@ -244,8 +244,13 @@ The updated configuration will be loaded from the SD card during startup.
 
 <Badge type="tip" text="main (PX4 v2.0)" />
 
-By default all topics are under `/fmu/`, so vehicles that share a Zenoh router and a ROS domain publish to and receive from the same topics.
-Give each vehicle its own namespace to keep them apart:
+A namespace is a prefix that is added to all topic names of a vehicle.
+For example, with the namespace `uav_1` the topic `/fmu/out/vehicle_status` becomes `/uav_1/fmu/out/vehicle_status`.
+
+Namespaces are needed when several vehicles are on the same network.
+Without one, all vehicles use the same `/fmu/` topics, so their data is mixed.
+
+Set the namespace in one of these ways:
 
 - Start the client with the `-n` option, on real vehicles and in simulation:
 
@@ -256,13 +261,6 @@ Give each vehicle its own namespace to keep them apart:
 - Set [ZENOH_NS_IDX](../advanced_config/parameter_reference.md#ZENOH_NS_IDX) to a value between 0 and 9999 to use the namespace `uav_<index>` when the client is started without `-n`.
 - In simulation, instances above 0 get `uav_<instance>` automatically.
   The environment variable `PX4_ZENOH_NS` sets another namespace, or none if it is empty.
-
-With the namespace `uav_1`, the topics are under:
-
-```sh
-/uav_1/fmu/in/  # for subscribers
-/uav_1/fmu/out/ # for publishers
-```
 
 The namespace is added to every topic of `pub.csv` and `sub.csv` when the client starts, so all vehicles can use the same mapping.
 It is not checked: use a ROS 2 name (letters, digits and `_`, not starting with a digit) of at most 30 characters, without a leading or trailing `/`.
