@@ -118,7 +118,6 @@ px4_add_module(
 		SRCS
 		zenoh.cpp
 		zenoh_config.cpp
-		zenoh_namespace.cpp
 		publishers/zenoh_publisher.cpp
 		subscribers/zenoh_subscriber.cpp
 		${CMAKE_CURRENT_BINARY_DIR}/default_topics.c
