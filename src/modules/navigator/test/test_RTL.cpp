@@ -3504,6 +3504,48 @@ TEST_F(RTLGeofenceAvoidanceTest, DirectEstimateCoversTheWayAroundTheGeofence)
 	EXPECT_NEAR(around.time_estimate - direct.time_estimate, (around_m - direct_m) / cruise_speed, 0.1f);
 }
 
+TEST_F(RTLGeofenceAvoidanceTest, Type6ChecksHomeViaItsOwnDetourAfterSelectingRally)
+{
+	// Home is reached around the west end of the fence, the closer rally point around the east end.
+	publishVehicleStatus(false, vehicle_status_s::VEHICLE_TYPE_ROTARY_WING);
+	publishGlobalPosition(makePositionYawSetpointFromOffset(kBaseLat, kBaseLon, 600.f, 0.f, kAlt + 100.f));
+	publishLandDetected(false);
+	primeNavigatorState();
+	_rtl.on_inactive();
+	ASSERT_NO_FATAL_FAILURE(loadExclusionZone({{280.f, -200.f}, {320.f, -200.f}, {320.f, 400.f}, {280.f, 400.f}}));
+	_rtl.evaluateReturnTypeForTest(0);
+	const rtl_time_estimate_s home = _rtl.directEstimateForTest();
+	ASSERT_TRUE(home.valid);
+	const GeofenceAvoidancePlanner &planner = _navigator.get_geofence_avoidance_planner();
+	ASSERT_LT(planner.getCurrentWaypoint()(1), kBaseLon);
+
+	const auto rally = makePositionYawSetpointFromOffset(kBaseLat, kBaseLon, 100.f, 250.f, kAlt);
+	loadSafePointsIntoRouteCache({makeSafePointItem(rally.lat, rally.lon, kAlt, navigator_mission_item_s::FRAME_GLOBAL)});
+	uORB::SubscriptionData<rtl_status_s> status{ORB_ID(rtl_status)};
+	battery_status_s battery{};
+	battery.timestamp = hrt_absolute_time();
+	battery.connected = true;
+	battery.time_remaining_s = home.safe_time_estimate - 1.f;
+	orb_advert_t battery_pub = orb_advertise(ORB_ID(battery_status), &battery);
+
+	// Home stays just out of reach after selecting the rally point, even though a straight flight would fit.
+	for (int evaluation = 0; evaluation < 2; ++evaluation) {
+		_rtl.evaluateReturnTypeForTest(6);
+		EXPECT_TRUE(status.update());
+		EXPECT_EQ(status.get().safe_point_index, 0);
+		EXPECT_GT(planner.getCurrentWaypoint()(1), kBaseLon);
+	}
+
+	// Now Home is reachable via the west end, but not via the rally point's detour.
+	battery.time_remaining_s = home.safe_time_estimate + 1.f;
+	orb_publish(ORB_ID(battery_status), battery_pub, &battery);
+	_rtl.evaluateReturnTypeForTest(6);
+	EXPECT_TRUE(status.update());
+	EXPECT_EQ(status.get().safe_point_index, UINT8_MAX);
+	EXPECT_LT(planner.getCurrentWaypoint()(1), kBaseLon);
+	orb_unadvertise(battery_pub);
+}
+
 TEST_F(RTLGeofenceAvoidanceTest, Type6UsesDirectRallyEstimateWhileHomeHasADetour)
 {
 	// Home is 600 m south of the vehicle. The two rally positions will be on opposite sides of the fence.
