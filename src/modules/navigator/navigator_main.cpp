@@ -438,7 +438,11 @@ void Navigator::run()
 					position_setpoint.lon = get_global_position()->lon;
 				}
 
-				position_setpoint.alt = PX4_ISFINITE(cmd.param7) ? cmd.param7 : get_global_position()->alt;
+				// The AMSL altitude of a target above the terrain is unknown: only its horizontal position is checked
+				const bool terrain_alt_requested = PX4_ISFINITE(cmd.param7)
+								   && (cmd.frame == vehicle_command_s::FRAME_GLOBAL_TERRAIN_ALT);
+				position_setpoint.alt = terrain_alt_requested ? NAN
+							: (PX4_ISFINITE(cmd.param7) ? cmd.param7 : get_global_position()->alt);
 
 				const bool emergency_allows_position = geofence_emer_allows_position(position_setpoint);
 
@@ -535,6 +539,11 @@ void Navigator::run()
 							rep->current.lat = get_global_position()->lat;
 							rep->current.lon = get_global_position()->lon;
 						}
+					}
+
+					if (terrain_alt_requested) {
+						// the requested altitude is above the terrain, not AMSL: keep following the terrain, as a mission loiter
+						set_setpoint_altitude_terrain(rep->current, cmd.param7);
 					}
 
 					if (only_alt_change_requested) {
@@ -1951,6 +1960,12 @@ bool Navigator::geofence_emer_allows_position(const vehicle_global_position_s &p
 
 		if (PX4_ISFINITE(pos.lat) && PX4_ISFINITE(pos.lon) && PX4_ISFINITE(pos.alt)) {
 			return _geofence.checkPointAgainstAllGeofences(pos.lat, pos.lon, pos.alt);
+		}
+
+		if (PX4_ISFINITE(pos.lat) && PX4_ISFINITE(pos.lon)) {
+			// unknown altitude, e.g. above the terrain at another location: the altitude limits are enforced in flight
+			return _geofence.isCloserThanMaxDistToHome(pos.lat, pos.lon, NAN)
+			       && _geofence.isInsideHorizontalFences(pos.lat, pos.lon, NAN);
 		}
 	}
 
