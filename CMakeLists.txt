@@ -179,6 +179,7 @@ define_property(GLOBAL PROPERTY PX4_SRC_FILES
 #
 
 include(px4_add_module)
+include(px4_add_mavlink_extension)
 set(config_module_list)
 set(config_kernel_list)
 
@@ -217,6 +218,13 @@ if(PYTHON_COVERAGE)
 	set(PYTHON_EXECUTABLE coverage run -p)
 endif()
 
+# external modules (before kconfig, which adds their messages to the Zenoh topic catalog)
+set(EXTERNAL_MODULES_LOCATION "" CACHE STRING "External modules source location")
+
+if(NOT EXTERNAL_MODULES_LOCATION STREQUAL "")
+	get_filename_component(EXTERNAL_MODULES_LOCATION "${EXTERNAL_MODULES_LOCATION}" ABSOLUTE)
+endif()
+
 include(px4_config)
 include(kconfig)
 message(STATUS "PX4 config: ${PX4_CONFIG}")
@@ -229,6 +237,20 @@ if($ENV{CLION_IDE})
 	add_definitions(-DPX4_DISABLE_GCC_POISON)
 endif()
 
+# MAVLink definitions marked WIP may only be used by build variants that opt in to them
+# with the development dialect (mavlink-dev). Elsewhere, a call to a WIP message function
+# or a use of a WIP enum entry (pymavlink diagnostic macros) fails the build: guard such
+# code with "#if PX4_MAVLINK_DEV".
+if(CONFIG_MAVLINK_DIALECT STREQUAL "development")
+	add_compile_definitions(PX4_MAVLINK_DEV=1)
+else()
+	add_compile_definitions(
+		PX4_MAVLINK_DEV=0
+		"MAVLINK_WIP=__attribute__((deprecated(\"MAVLink WIP message: only for the mavlink-dev variant, guard it with PX4_MAVLINK_DEV\")))"
+		"MAVLINK_ENUM_WIP=__attribute__((deprecated(\"MAVLink WIP enum entry: only for the mavlink-dev variant, guard it with PX4_MAVLINK_DEV\")))"
+	)
+endif()
+
 if(${PX4_PLATFORM} STREQUAL "posix")
 	if(ENABLE_LOCKSTEP_SCHEDULER)
 		add_definitions(-DENABLE_LOCKSTEP_SCHEDULER)
@@ -236,13 +258,6 @@ if(${PX4_PLATFORM} STREQUAL "posix")
 	else()
 		message(STATUS "PX4 lockstep: disabled")
 	endif()
-endif()
-
-# external modules
-set(EXTERNAL_MODULES_LOCATION "" CACHE STRING "External modules source location")
-
-if(NOT EXTERNAL_MODULES_LOCATION STREQUAL "")
-	get_filename_component(EXTERNAL_MODULES_LOCATION "${EXTERNAL_MODULES_LOCATION}" ABSOLUTE)
 endif()
 
 set_property(GLOBAL PROPERTY PX4_MODULE_CONFIG_FILES)
@@ -378,11 +393,6 @@ if(${PX4_PLATFORM} STREQUAL "posix")
 	if (NOT CMAKE_INSTALL_PREFIX)
 		set(CMAKE_INSTALL_PREFIX "/usr" CACHE PATH "Install path prefix" FORCE)
 	endif()
-
-	# mavsdk integration tests — defined as an ExternalProject_Add target;
-	# EXCLUDE_FROM_ALL, so only built when explicitly requested
-	# (e.g. `make mavsdk_tests` or `make tests_integration`).
-	include(mavsdk_tests)
 endif()
 
 if(NOT PX4_SUBPROJECT)

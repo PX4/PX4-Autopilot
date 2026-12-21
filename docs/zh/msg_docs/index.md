@@ -22,7 +22,7 @@ Graphs showing how these are used [can be found here](../middleware/uorb_graph.m
 - [ArmingCheckRequest](ArmingCheckRequest.md) — Arming check request.
 - [AuxGlobalPosition](AuxGlobalPosition.md) — Auxiliary global position.
 - [BatteryStatus](BatteryStatus.md) — Battery status.
-- [ConfigOverrides](ConfigOverrides.md) — Configurable overrides by (external) modes or mode executors.
+- [ConfigOverrides](ConfigOverrides.md) — Configuration overrides from external modes or mode executors.
 - [Event](Event.md) — Events interface.
 - [FixedWingLateralSetpoint](FixedWingLateralSetpoint.md) — Fixed Wing Lateral Setpoint message.
 - [FixedWingLongitudinalSetpoint](FixedWingLongitudinalSetpoint.md) — Fixed Wing Longitudinal Setpoint message.
@@ -58,6 +58,7 @@ Graphs showing how these are used [can be found here](../middleware/uorb_graph.m
 
 - [ActuatorServosV0](ActuatorServosV0.md) — Servo control message.
 - [AirspeedValidatedV0](AirspeedValidatedV0.md)
+- [AirspeedValidatedV1](AirspeedValidatedV1.md) — Validated airspeed.
 - [ArmingCheckReplyV0](ArmingCheckReplyV0.md)
 - [ArmingCheckRequestV0](ArmingCheckRequestV0.md) — Arming check request.
 - [BatteryStatusV0](BatteryStatusV0.md) — Battery status.
@@ -66,17 +67,23 @@ Graphs showing how these are used [can be found here](../middleware/uorb_graph.m
 - [HomePositionV0](HomePositionV0.md) — GPS home position in WGS84 coordinates.
 - [HomePositionV1](HomePositionV1.md) — GPS home position in WGS84 coordinates.
 - [ManualControlSetpointV0](ManualControlSetpointV0.md)
+- [ManualControlSetpointV1](ManualControlSetpointV1.md) — Manual control input.
+- [ModeCompletedV0](ModeCompletedV0.md) — Mode completion result, published by an active mode. The possible values of nav_state are defined in the VehicleStatus msg. Note that this is not always published (e.g. when a user switches modes or on. failsafe activation).
 - [RegisterExtComponentReplyV0](RegisterExtComponentReplyV0.md)
 - [RegisterExtComponentRequestV0](RegisterExtComponentRequestV0.md) — Request to register an external component.
 - [RegisterExtComponentRequestV1](RegisterExtComponentRequestV1.md) — Request to register an external component.
+- [RegisterExtComponentRequestV2](RegisterExtComponentRequestV2.md) — Request to register an external component.
 - [VehicleAttitudeSetpointV0](VehicleAttitudeSetpointV0.md)
 - [VehicleCommandAckV0](VehicleCommandAckV0.md) — Vehicle Command Ackonwledgement uORB message. Used for acknowledging the vehicle command being received. Follows the MAVLink COMMAND_ACK message definition.
+- [VehicleCommandAckV1](VehicleCommandAckV1.md) — Vehicle Command Acknowledgement uORB message.
+- [VehicleCommandV0](VehicleCommandV0.md) — Vehicle Command uORB message. Used for commanding a mission / action / etc. Follows the MAVLink COMMAND_INT / COMMAND_LONG definition.
 - [VehicleGlobalPositionV0](VehicleGlobalPositionV0.md) — Fused global position in WGS84. This struct contains global position estimation. It is not the raw GPS. measurement (@see vehicle_gps_position). This topic is usually published by the position. estimator, which will take more sources of information into account than just GPS,. e.g. control inputs of the vehicle in a Kalman-filter implementation.
 - [VehicleLocalPositionV0](VehicleLocalPositionV0.md) — Fused local position in NED. The coordinate system origin is the vehicle position at the time when the EKF2-module was started.
 - [VehicleStatusV0](VehicleStatusV0.md) — Encodes the system state of the vehicle published by commander.
 - [VehicleStatusV1](VehicleStatusV1.md) — Encodes the system state of the vehicle published by commander.
 - [VehicleStatusV2](VehicleStatusV2.md) — Encodes the system state of the vehicle published by commander.
 - [VehicleStatusV3](VehicleStatusV3.md) — Encodes the system state of the vehicle published by commander.
+- [VehicleStatusV4](VehicleStatusV4.md) — Encodes the system state of the vehicle published by commander.
 
 ## Unversioned Messages
 
@@ -88,7 +95,7 @@ Graphs showing how these are used [can be found here](../middleware/uorb_graph.m
 - [ActuatorTest](ActuatorTest.md)
 - [AdcReport](AdcReport.md) — ADC raw data.
 - [Airspeed](Airspeed.md) — Airspeed data from sensors.
-- [AirspeedWind](AirspeedWind.md) — Wind estimate (from airspeed_selector).
+- [AirspeedValidatorStatus](AirspeedValidatorStatus.md) — Airspeed validator status (from airspeed_selector).
 - [AutotuneAttitudeControlStatus](AutotuneAttitudeControlStatus.md) — Autotune attitude control status.
 - [BatteryInfo](BatteryInfo.md) — Battery information.
 - [ButtonEvent](ButtonEvent.md)
@@ -113,6 +120,7 @@ Graphs showing how these are used [can be found here](../middleware/uorb_graph.m
 - [DistanceSensor](DistanceSensor.md) — DISTANCE_SENSOR message data.
 - [DistanceSensorModeChangeRequest](DistanceSensorModeChangeRequest.md)
 - [DronecanNodeStatus](DronecanNodeStatus.md)
+- [DronecanTunnel](DronecanTunnel.md) — Opaque byte stream carried over the DroneCAN tunnel (uavcan.tunnel.Broadcast).
 - [Ekf2Timestamps](Ekf2Timestamps.md) — this message contains the (relative) timestamps of the sensor inputs used by EKF2. It can be used for reproducible replay.
 - [EscEepromRead](EscEepromRead.md)
 - [EscEepromWrite](EscEepromWrite.md)
@@ -192,7 +200,7 @@ Graphs showing how these are used [can be found here](../middleware/uorb_graph.m
 - [Mission](Mission.md)
 - [MissionResult](MissionResult.md)
 - [MountOrientation](MountOrientation.md)
-- [NavigatorMissionItem](NavigatorMissionItem.md)
+- [NavigatorMissionItem](NavigatorMissionItem.md) — Navigator mission item.
 - [NavigatorStatus](NavigatorStatus.md) — Current status of a Navigator mode. The possible values of nav_state are defined in the VehicleStatus msg.
 - [NeuralControl](NeuralControl.md) — Neural control.
 - [NfsUp](NfsUp.md)
@@ -217,7 +225,7 @@ Graphs showing how these are used [can be found here](../middleware/uorb_graph.m
 - [Ping](Ping.md)
 - [PositionControllerLandingStatus](PositionControllerLandingStatus.md)
 - [PositionControllerStatus](PositionControllerStatus.md)
-- [PositionSetpoint](PositionSetpoint.md) — this file is only used in the position_setpoint triple as a dependency.
+- [PositionSetpoint](PositionSetpoint.md) — Global position setpoint.
 - [PositionSetpointTriplet](PositionSetpointTriplet.md) — Global position setpoint triplet in WGS84 coordinates. This are the three next waypoints (or just the next two or one).
 - [PowerButtonState](PowerButtonState.md) — power button state notification message.
 - [PowerMonitor](PowerMonitor.md) — power monitor message.
@@ -234,15 +242,6 @@ Graphs showing how these are used [can be found here](../middleware/uorb_graph.m
 - [RateCtrlStatus](RateCtrlStatus.md)
 - [RcChannels](RcChannels.md)
 - [RcParameterMap](RcParameterMap.md)
-- [RoverAttitudeSetpoint](RoverAttitudeSetpoint.md) — Rover Attitude Setpoint.
-- [RoverAttitudeStatus](RoverAttitudeStatus.md) — Rover Attitude Status.
-- [RoverPositionSetpoint](RoverPositionSetpoint.md) — Rover Position Setpoint.
-- [RoverRateSetpoint](RoverRateSetpoint.md) — Rover Rate setpoint.
-- [RoverRateStatus](RoverRateStatus.md) — Rover Rate Status.
-- [RoverSpeedSetpoint](RoverSpeedSetpoint.md) — Rover Speed Setpoint.
-- [RoverSpeedStatus](RoverSpeedStatus.md) — Rover Velocity Status.
-- [RoverSteeringSetpoint](RoverSteeringSetpoint.md) — Rover Steering setpoint.
-- [RoverThrottleSetpoint](RoverThrottleSetpoint.md) — Rover Throttle setpoint.
 - [Rpm](Rpm.md)
 - [RtcmData](RtcmData.md) — RTCM3 data exchanged with GNSS receivers.
 - [RtlStatus](RtlStatus.md)
@@ -272,6 +271,16 @@ Graphs showing how these are used [can be found here](../middleware/uorb_graph.m
 - [SensorsStatus](SensorsStatus.md) — Sensor check metrics. This will be zero for a sensor that's primary or unpopulated.
 - [SensorsStatusGnss](SensorsStatusGnss.md) — Per-receiver GNSS health and check diagnostics.
 - [SensorsStatusImu](SensorsStatusImu.md) — Sensor check metrics. This will be zero for a sensor that's primary or unpopulated.
+- [SurfaceVehicleAttitudeSetpoint](SurfaceVehicleAttitudeSetpoint.md) — Surface Vehicle Attitude Setpoint.
+- [SurfaceVehicleAttitudeStatus](SurfaceVehicleAttitudeStatus.md) — Surface Vehicle Attitude Status.
+- [SurfaceVehicleCourseSetpoint](SurfaceVehicleCourseSetpoint.md) — Surface Vehicle Course Setpoint.
+- [SurfaceVehiclePositionSetpoint](SurfaceVehiclePositionSetpoint.md) — Surface Vehicle Position Setpoint.
+- [SurfaceVehicleRateSetpoint](SurfaceVehicleRateSetpoint.md) — Surface Vehicle Rate Setpoint.
+- [SurfaceVehicleRateStatus](SurfaceVehicleRateStatus.md) — Surface Vehicle Rate Status.
+- [SurfaceVehicleSpeedSetpoint](SurfaceVehicleSpeedSetpoint.md) — Surface Vehicle Speed Setpoint.
+- [SurfaceVehicleSpeedStatus](SurfaceVehicleSpeedStatus.md) — Surface Vehicle Speed Status.
+- [SurfaceVehicleSteeringSetpoint](SurfaceVehicleSteeringSetpoint.md) — Surface Vehicle Steering Setpoint.
+- [SurfaceVehicleThrustSetpoint](SurfaceVehicleThrustSetpoint.md) — Surface Vehicle Thrust Setpoint.
 - [SystemPower](SystemPower.md)
 - [TakeoffStatus](TakeoffStatus.md) — Status of the takeoff state machine currently just available for multicopters.
 - [TargetGnss](TargetGnss.md) — Landing target GNSS position in WGS84 coordinates, and optional NED velocity, from a target-mounted receiver.
@@ -311,5 +320,5 @@ Graphs showing how these are used [can be found here](../middleware/uorb_graph.m
 - [VteOrientation](VteOrientation.md) — Vision Target Estimator orientation state, exposing the full yaw filter output with covariances for logging and tuning.
 - [VtePosition](VtePosition.md) — Vision Target Estimator position state, exposing the full per-axis Kalman filter state with covariances for logging and tuning.
 - [Vtx](Vtx.md)
-- [WheelEncoders](WheelEncoders.md)
+- [WheelEncoders](WheelEncoders.md) — Wheel encoder readings.
 - [YawEstimatorStatus](YawEstimatorStatus.md)

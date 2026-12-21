@@ -37,20 +37,6 @@ do
 	fi
 done
 
-# Leave a checkout that is already there. `brew tap` on one would try to
-# unshallow it, and CI has already checked these repos out at a commit.
-brew_tap() {
-	local name="$1"
-	local user="${name%%/*}"
-	local repo="${name#*/}"
-	local path
-	path="$(brew --repo)/Library/Taps/${user}/homebrew-${repo}"
-	if [[ -d "${path}/.git" ]]; then
-		return 0
-	fi
-	brew tap "$name"
-}
-
 echo "[macos.sh] Installing the development dependencies for the PX4 Autopilot"
 
 if ! command -v brew &> /dev/null
@@ -76,7 +62,7 @@ fi
 # explicitly here before `brew install`.
 #
 # - osx-cross/arm: arm-gcc-bin@13 (ARM cross-compiler)
-# - PX4/px4:       fastdds, genromfs, kconfig-frontends (PX4-specific)
+# - PX4/px4:       genromfs, kconfig-frontends (PX4-specific)
 #
 # Homebrew 6.0+ refuses to load formulae from third-party taps unless they
 # are explicitly trusted ("Refusing to load formula ... from untrusted tap"),
@@ -92,17 +78,14 @@ if brew trust --help &> /dev/null; then
 	brew trust PX4/px4
 fi
 
-brew_tap osx-cross/arm
-brew_tap PX4/px4
+brew tap osx-cross/arm
+brew tap PX4/px4
 
 # Package list. This replaces the px4-dev meta-formula, which is kept
 # as a deprecated no-op upstream. See PX4/homebrew-px4 for history.
 PX4_BREW_PACKAGES=(
-	astyle
-	bash-completion
 	ccache
 	cmake
-	fastdds
 	genromfs
 	kconfig-frontends
 	ncurses
@@ -140,6 +123,7 @@ fi
 # We need to have future to install pymavlink later.
 "$VENV_DIR/bin/pip" install future
 "$VENV_DIR/bin/pip" install -r "${DIR}/requirements.txt"
+"$VENV_DIR/bin/pip" install -r "${DIR}/test-requirements.txt"
 
 # Optional, but recommended additional simulation tools:
 if [[ $INSTALL_SIM == "--sim-tools" ]]; then
@@ -150,9 +134,7 @@ if [[ $INSTALL_SIM == "--sim-tools" ]]; then
 	# package, so the lock keeps installing the same gz, protobuf and
 	# abseil binaries. See macos/pixi.toml.
 	PX4_SIM_BREW_PACKAGES=(
-		exiftool
-		glog
-		graphviz
+		libgeotiff # SIH terrain elevation (GeoTIFF DEM), pulls libtiff and proj
 		pixi
 	)
 
@@ -202,8 +184,7 @@ if [[ $INSTALL_SIM == "--sim-tools" ]]; then
 	# XQuartz is required for Gazebo GUI display on macOS.
 	if ! brew list --cask xquartz &> /dev/null; then
 		echo "[macos.sh] Installing XQuartz (required for Gazebo display)"
-		# XQuartz is not in the pinned package repos.
-		env -u HOMEBREW_NO_INSTALL_FROM_API brew install --cask xquartz
+		brew install --cask xquartz
 	fi
 fi
 

@@ -40,7 +40,7 @@ This flight controller is [manufacturer supported](../flight_controller/autopilo
 
 ## Де купити
 
-Order from [CORVON](https://www.corvon.tech/en).
+Order from [CORVON](https://www.corvon.tech/en/products/corvon-h743-flight-controller-30x30-fc-for-drones-with-dual-imu-compass-barometer-stm32h743-7-uart-10-pwm-supports-betaflight-inav-ardupilot-px4-usb-c-blackbox-logging-5v-9v-bec-outputs).
 
 ## Physical / Mechanical
 
@@ -78,12 +78,12 @@ The following image shows the port connection details, including RC, UARTs, CAN,
 | UART   | PX4 Target Config | Default Usage |
 | ------ | ----------------- | ------------- |
 | USART1 | TELEM1            | MAVLink       |
-| UART4  | TELEM2            | MAVLink       |
-| USART2 | GPS1              | GPS           |
-| USART3 | TELEM3            |               |
-| UART8  | URT6              |               |
+| USART2 | TELEM2            | MAVLink       |
+| USART3 | GPS1              | GPS           |
+| UART4  | TELEM3            |               |
 | USART6 | RC                | RC-вхід       |
-| UART7  | TELEM4            | ESC Telemetry |
+| UART7  | URT7              | ESC Telemetry |
+| UART8  | TELEM4            |               |
 
 ### Відладочний порт
 

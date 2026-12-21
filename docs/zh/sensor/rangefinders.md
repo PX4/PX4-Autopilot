@@ -17,12 +17,15 @@ There may also be other DroneCAN rangefinders than those listed here.
 
 | Rangefinder                                 | Technology                         | Range (min – max)                          | Connections      | NDAA              | 备注                                                     |
 | ------------------------------------------- | ---------------------------------- | ------------------------------------------------------------- | ---------------- | ----------------- | ------------------------------------------------------ |
-| [Ainstein US-D1 Standard Radar Altimeter]   | Microwave radar                    | ~50 m                                         | UART             | ✔️                |                                                        |
+| [Ainstein US-D1 Standard Radar Altimeter]   | Microwave radar                    | 0.5 m – 50 m                                  | UART             | ✔️                | All-weather, works over water                          |
 | [ARK DIST SR]                               | ToF (850 nm IR) | 8 cm to ~30 m                                 | DroneCAN, UART   | ✔️                |                                                        |
 | [ARK DIST MR]                               | ToF (IR)        | 8 cm to ~50 m                                 | DroneCAN, UART   | ✔️                |                                                        |
-| [Benewake TFmini]                           | ToF (IR laser)  | ~12 m                                         | UART             | ~ |                                                        |
+| [Benewake TFmini Plus]                      | ToF (IR LED)    | 0.1 m – 12 m                                  | UART             | ~ | PX4 minimum 0.1 m                      |
+| [Benewake TFmini-S]                         | ToF (IR laser)  | 0.1 m – 12 m                                  | UART             | ~ | PX4 minimum 0.1 m                      |
+| [Benewake TFmini] _(disc.)_                 | ToF (IR)        | 0.3 m – 12 m                                  | UART             | ~ | Discontinued                                           |
 | [Garmin LIDAR-Lite v3]                      | ToF (IR laser)  | up to 40 m                                                    | I2C, PWM         | ~ | PX4 caps range to 35 m or less                         |
 | [Holybro ST VL53L1X Lidar]                  | ToF (IR)        | up to ~4 m                                    | I2C              | ~ |                                                        |
+| [JRT PTGL-100]                              | ToF (IR laser)  | 0.2 m – 100 m                                 | UART             | ~ | High update rate (100 Hz)           |
 | [LeddarOne]                                 | ToF (IR)        | 1 cm – 40 m                                                   | UART             | ~ |                                                        |
 | [LightWare SF11/C]                          | ToF (IR laser)  | up to ~120 m                                  | UART, I2C        | ~ |                                                        |
 | [LightWare LW20/C]                          | ToF (IR laser)  | up to ~100 m                                  | I2C              | ~ | Waterproof (IP67) + servo           |
@@ -44,9 +47,12 @@ There may also be other DroneCAN rangefinders than those listed here.
 [Ainstein US-D1 Standard Radar Altimeter]: ../sensor/ulanding_radar.md
 [ARK DIST SR]: ../dronecan/ark_dist.md
 [ARK DIST MR]: ../dronecan/ark_dist_mr.md
+[Benewake TFmini Plus]: ../sensor/tfmini.md
+[Benewake TFmini-S]: ../sensor/tfmini.md
 [Benewake TFmini]: ../sensor/tfmini.md
 [Garmin LIDAR-Lite v3]: ../sensor/lidar_lite.md
 [Holybro ST VL53L1X Lidar]: #holybro-st-vl53l1x-lidar
+[JRT PTGL-100]: ../sensor/ptgl100.md
 [Lanbao PSK-CM8JL65-CC5]: ../sensor/cm8jl65_ir_distance_sensor.md
 [LeddarOne]: ../sensor/leddar_one.md
 [LightWare Lidar]: ../sensor/sfxx_lidar.md
@@ -68,11 +74,12 @@ There may also be other DroneCAN rangefinders than those listed here.
 These adaptors allows you to connect a non-CAN rangefinder via the CAN interface.
 Note that the range depends on the connected rangefinder
 
-| Adaptor                                                 | Connections      | NDAA              |
-| ------------------------------------------------------- | ---------------- | ----------------- |
-| **Avionics Anonymous UAVCAN Laser Altimeter Interface** | DroneCAN         | ~ |
-| [RaccoonLab Cyphal & DroneCAN Rangefinder Adapter]      | DroneCAN, Cyphal | ~ |
+| Adaptor                                            | Connections      | NDAA              |
+| -------------------------------------------------- | ---------------- | ----------------- |
+| [LightWare DroneCAN Adapter]                       | DroneCAN         | ~ |
+| [RaccoonLab Cyphal & DroneCAN Rangefinder Adapter] | DroneCAN, Cyphal | ~ |
 
+[LightWare DroneCAN Adapter]: ../sensor/sfxx_lidar.md#dronecan_setup
 [RaccoonLab Cyphal & DroneCAN µRANGEFINDER]: #raccoonlab-cyphal-and-dronecan-μrangefinder
 [RaccoonLab Cyphal & DroneCAN Rangefinder Adapter]: #raccoonlab-cyphal-and-dronecan-rangefinder-adapter
 
@@ -130,17 +137,25 @@ PX4 supports the following models connected via the I2C bus: TeraRanger Evo 60m,
 
 ### Ainstein US-D1 标准雷达高度计
 
-The _Ainstein_ [US-D1 Standard Radar Altimeter](../sensor/ulanding_radar.md) is compact microwave rangefinder that has been optimised for use on UAVs.
-它有大约50米的感测范围。该产品的一个特别优势是它可以在所有天气条件下和所有地形类型（包括水）上有效运行。
+The [Ainstein US-D1 Standard Radar Altimeter](../sensor/ulanding_radar.md) is a compact microwave radar rangefinder with a range of 0.5 m to 50 m and a 100 Hz update rate.
+It can operate effectively in all weather conditions and over all terrain types (including water).
+It must be connected to a UART/serial bus.
 
 ### LeddarOne
 
 [LeddarOne](../sensor/leddar_one.md) is small Lidar module with a narrow, yet diffuse beam that offers excellent overall detection range and performance, in a robust, reliable, cost-effective package.
 It has a sensing range from 1cm to 40m and needs to be connected to a UART/serial bus.
 
-### TFmini
+### Benewake TFmini LiDAR
 
-The [Benewake TFmini Lidar](../sensor/tfmini.md) is a tiny, low cost, and low power LIDAR with 12m range.
+The [Benewake TFmini](../sensor/tfmini.md) LiDAR rangefinders (TFmini-S and TFmini Plus) have a range of 0.1–12 m and connect to a serial port (UART).
+
+### JRT PTGL-100
+
+<Badge type="tip" text="main (PX4 v2.0)" />
+
+The [JRT PTGL-100](../sensor/ptgl100.md) is a laser rangefinder with a 0.2 m to 100 m range and a 100 Hz measurement rate.
+It must be connected to a UART/serial bus.
 
 ### PSK-CM8JL65-CC5
 
@@ -154,9 +169,9 @@ It must be connected to a UART/serial bus.
 The [Smartmicro Drone Altimeter](../dronecan/smartmicro_t132.md) is a [DroneCAN](../dronecan/index.md) radar-based altimeter with a sensing range of 1m to 175m.
 It is designed for use in GNSS-denied environments.
 
-### Avionics Anonymous UAVCAN Laser Altimeter Interface
+### LightWare DroneCAN Adapter
 
-The [Avionics Anonymous UAVCAN Laser Altimeter Interface](../dronecan/avanon_laser_interface.md) allows several common rangefinders (e.g. [Lightware SF11/c, SF30/D](../sensor/sfxx_lidar.md), etc) to be connected to the [CAN](../can/index.md) bus via [DroneCAN](../dronecan/index.md), a more robust interface than I2C.
+The [LightWare DroneCAN Adapter](../sensor/sfxx_lidar.md#dronecan_setup) allows LightWare rangefinders (e.g. [SF30/D, LW20/C, GRF-250](../sensor/sfxx_lidar.md), etc) to be connected to the [CAN](../can/index.md) bus via [DroneCAN](../dronecan/index.md), a more robust interface than I2C.
 
 ### RaccoonLab Cyphal and DroneCAN Rangefinder Adapter
 

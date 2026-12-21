@@ -45,7 +45,10 @@
 #include <sys/stat.h>
 #include <errno.h>
 #include <cstring>
+#include <cstdlib>
+#include <px4_platform_common/console_buffer.h>
 
+#include "mavlink_dirent.h"
 #include "mavlink_ftp.h"
 #include "mavlink_main.h"
 
@@ -70,7 +73,7 @@ MavlinkFTP::~MavlinkFTP()
 bool
 MavlinkFTP::_session_open() const
 {
-	return (_session_info.fd >= 0) || _session_info.param.is_open();
+	return (_session_info.fd >= 0) || _session_info.param.is_open() || _session_info.diag;
 }
 
 void
@@ -82,6 +85,8 @@ MavlinkFTP::_close_session()
 
 	_session_info.fd = -1;
 	_session_info.param.close();
+	free(_session_info.diag);
+	_session_info.diag = nullptr;
 	_session_info.stream_download = false;
 	_session_info.file_size = 0;
 	_last_reply_valid = false;
@@ -103,6 +108,12 @@ MavlinkFTP::_read_session(uint32_t offset, uint8_t *buf, uint16_t count)
 	// lseek allows seeking past EOF, so test it ourselves
 	if (offset >= _session_info.file_size) {
 		return 0;
+	}
+
+	if (_session_info.diag) {
+		count = math::min<uint32_t>(count, _session_info.file_size - offset);
+		memcpy(buf, _session_info.diag + offset, count);
+		return count;
 	}
 
 	if (lseek(_session_info.fd, offset, SEEK_SET) < 0) {
@@ -462,8 +473,9 @@ void MavlinkFTP::_constructPath(char *dst, int dst_len, const char *path) const
 	strncpy(dst, _root_dir, dst_len);
 	int root_dir_len = _root_dir_len;
 
-	// If neither the root ends nor the given path starts with a '/', add a separating '/' in between
-	if (dst[0] != '\0' && dst[strlen(dst) - 1] != '/' && path[0] != '/') {
+	// If neither the root ends nor the given path starts with a '/', add a separating '/' in between,
+	// which also makes the path absolute with an empty root, for file systems without a current directory
+	if ((dst[0] == '\0' || dst[strlen(dst) - 1] != '/') && path[0] != '/') {
 		strncat(dst, "/", dst_len);
 		++root_dir_len;
 	}
@@ -477,7 +489,10 @@ void MavlinkFTP::_constructPath(char *dst, int dst_len, const char *path) const
 void
 MavlinkFTP::_statDirent(const char *name, uint32_t &size, uint32_t &mtime)
 {
-	int ret = snprintf(_work_buffer2, _work_buffer2_len, "%s/%s", _work_buffer1, name);
+	// No double slash in the root directory, which not all file systems resolve
+	const size_t dir_len = strlen(_work_buffer1);
+	const char *separator = (dir_len > 0 && _work_buffer1[dir_len - 1] == '/') ? "" : "/";
+	int ret = snprintf(_work_buffer2, _work_buffer2_len, "%s%s%s", _work_buffer1, separator, name);
 
 	if ((ret > 0) && (ret < _work_buffer2_len)) {
 		struct stat st;
@@ -558,7 +573,7 @@ MavlinkFTP::_workList(PayloadHeader *payload, bool include_time)
 		char direntType;
 
 		// Determine the directory entry type
-		switch (result->d_type) {
+		switch (mavlink_dirent_type(_work_buffer1, result)) {
 #ifdef __PX4_NUTTX
 
 		case DTYPE_FILE: {
@@ -674,6 +689,19 @@ MavlinkFTP::_workOpen(PayloadHeader *payload, int oflag)
 		} else {
 			file_size = _session_info.param.size();
 		}
+
+	} else if (!for_write && strcmp(path, "@DIAG/dmesg.txt") == 0 && px4_console_buffer_size() > 0) {
+		// Copy it, new log lines would shift the content during the transfer
+		const int size = px4_console_buffer_size();
+		int offset = -1;
+		_session_info.diag = (char *)malloc(size);
+
+		if (!_session_info.diag) {
+			_our_errno = ENOMEM;
+			return kErrFailErrno;
+		}
+
+		file_size = px4_console_buffer_read(_session_info.diag, size, &offset);
 
 	} else {
 		_constructPath(_work_buffer1, _work_buffer1_len, path);

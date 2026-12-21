@@ -48,9 +48,55 @@
 #include "vector_mission_item_store.h"
 
 #include <lib/geo/geo.h>
+#include <uORB/topics/vtol_vehicle_status.h>
 
-#include <initializer_list>
 #include <vector>
+
+namespace mission_route
+{
+
+inline const char *failureReasonString(FailureReason failure_reason)
+{
+	switch (failure_reason) {
+	case FailureReason::kNone:
+		return "None";
+
+	case FailureReason::kNoValidGlobalPos:
+		return "NoValidGlobalPos";
+
+	case FailureReason::kInvalidRequest:
+		return "InvalidRequest";
+
+	case FailureReason::kNoValidWaypoints:
+		return "NoValidWaypoints";
+
+	case FailureReason::kNoValidSafePoints:
+		return "NoValidSafePoints";
+
+	case FailureReason::kNoValidPath:
+		return "NoValidPath";
+
+	case FailureReason::kInternalError:
+		return "InternalError";
+
+	case FailureReason::kLoadFailed:
+		return "LoadFailed";
+
+	case FailureReason::kPositionItemInvalid:
+		return "PositionItemInvalid";
+
+	case FailureReason::kNoValidCandidateFound:
+		return "NoValidCandidateFound";
+
+	case FailureReason::kGeofenceUnavailable:
+		return "GeofenceUnavailable";
+
+	default:
+		return "Unknown";
+	}
+}
+
+} // namespace mission_route
 
 namespace navigator_test
 {
@@ -71,14 +117,17 @@ public:
 	void setMissionItems(const std::vector<mission_item_s> &items) { _mission_items.setItems(items); }
 	void setSafePointItems(const std::vector<mission_item_s> &items) { _safe_point_items.setItems(items); }
 	void setMissionLoadFailures(const std::vector<int32_t> &indices) { _mission_items.setLoadFailureIndices(indices); }
-	void setSafePointLoadFailures(const std::vector<int32_t> &indices) { _safe_point_items.setLoadFailureIndices(indices); }
 
 	int missionCount() const override { return static_cast<int>(_mission_items.itemCount()); }
 
-	bool loadMissionItem(int index, mission_item_s &mission_item) const override
+	const mission_item_s *missionItem(int index) const override
 	{
-		return _mission_items.loadItem(index, mission_item);
+		++_mission_load_count;
+		return _mission_items.item(index);
 	}
+
+	/** Number of missionItem() calls, failed ones included. */
+	int missionLoadCount() const { return _mission_load_count; }
 
 	int safePointCount() const override { return static_cast<int>(_safe_point_items.itemCount()); }
 
@@ -90,6 +139,7 @@ public:
 private:
 	VectorMissionItemStore _mission_items{};
 	VectorMissionItemStore _safe_point_items{};
+	mutable int _mission_load_count{0};
 };
 
 // Provider over a mission route with optional safe points, the common planner-test setup.
@@ -110,8 +160,7 @@ static inline mission_item_s makePositionItem(double lat, double lon, float alt,
 	item.lon = lon;
 	item.altitude = alt;
 	item.nav_cmd = nav_cmd;
-	item.frame = NAV_FRAME_GLOBAL;
-	item.altitude_is_relative = false;
+	item.frame = navigator_mission_item_s::FRAME_GLOBAL;
 	item.autocontinue = true;
 	return item;
 }
@@ -165,6 +214,10 @@ static inline mission_item_s makeDoJump(int16_t jump_target_index, uint16_t repe
 	return item;
 }
 
+static constexpr uint8_t kVtolUndefined{vtol_vehicle_status_s::VEHICLE_VTOL_STATE_UNDEFINED};
+static constexpr uint8_t kVtolMc{vtol_vehicle_status_s::VEHICLE_VTOL_STATE_MC};
+static constexpr uint8_t kVtolFw{vtol_vehicle_status_s::VEHICLE_VTOL_STATE_FW};
+
 static inline mission_item_s makeVtolTransitionItem(uint8_t target_state)
 {
 	mission_item_s item{};
@@ -174,14 +227,15 @@ static inline mission_item_s makeVtolTransitionItem(uint8_t target_state)
 }
 
 static inline mission_item_s makeSafePointFromOffset(double base_lat, double base_lon,
-		float north_m, float east_m, float alt, uint8_t frame = NAV_FRAME_GLOBAL)
+		float north_m, float east_m, float alt, uint8_t frame = navigator_mission_item_s::FRAME_GLOBAL)
 {
 	mission_item_s item = makePositionItemFromOffset(base_lat, base_lon, north_m, east_m, alt, NAV_CMD_RALLY_POINT);
 	item.frame = frame;
 	return item;
 }
 
-static inline mission_item_s makeSafePointAbsolute(double lat, double lon, float alt, uint8_t frame = NAV_FRAME_GLOBAL)
+static inline mission_item_s makeSafePointAbsolute(double lat, double lon, float alt,
+		uint8_t frame = navigator_mission_item_s::FRAME_GLOBAL)
 {
 	mission_item_s item = makePositionItem(lat, lon, alt, NAV_CMD_RALLY_POINT);
 	item.frame = frame;
@@ -215,11 +269,13 @@ static constexpr float kDistanceTolerance = 5.0f;
 
 } // namespace navigator_test
 
-using navigator_test::VectorMissionRouteProvider;
 using VectorProvider = navigator_test::VectorMissionRouteProvider;
 using navigator_test::kAltitudeTolerance;
 using navigator_test::kDistanceTolerance;
 using navigator_test::kLatLonToleranceDeg;
+using navigator_test::kVtolFw;
+using navigator_test::kVtolMc;
+using navigator_test::kVtolUndefined;
 using navigator_test::makeDoJump;
 using navigator_test::makeRouteProvider;
 using navigator_test::makeLandItem;

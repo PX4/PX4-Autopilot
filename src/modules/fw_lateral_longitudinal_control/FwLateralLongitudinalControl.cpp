@@ -92,7 +92,7 @@ FwLateralLongitudinalControl::FwLateralLongitudinalControl(bool is_vtol) :
 	_airspeed_slew_rate_controller.setSlewRate(ASPD_SP_SLEW_RATE);
 
 	_tecs_alt_time_const_slew_rate.setSlewRate(TECS_ALT_TIME_CONST_SLEW_RATE);
-	_tecs_alt_time_const_slew_rate.setForcedValue(_param_fw_t_h_error_tc.get() * _param_fw_thrtc_sc.get());
+	_tecs_alt_time_const_slew_rate.setForcedValue(_param_fw_t_alt_tc.get() * _param_fw_lnd_thrtc_sc.get());
 }
 
 FwLateralLongitudinalControl::~FwLateralLongitudinalControl()
@@ -113,17 +113,17 @@ FwLateralLongitudinalControl::parameters_update()
 	_tecs.set_equivalent_airspeed_max(_performance_model.getMaximumCalibratedAirspeed());
 	_tecs.set_throttle_damp(_param_fw_t_thr_damping.get());
 	_tecs.set_integrator_gain_throttle(_param_fw_t_thr_integ.get());
-	_tecs.set_integrator_gain_pitch(_param_fw_t_I_gain_pit.get());
+	_tecs.set_integrator_gain_pitch(_param_fw_t_i_gain_pit.get());
 	_tecs.set_throttle_slewrate(_param_fw_thr_slew_max.get());
 	_tecs.set_vertical_accel_limit(_param_fw_t_vert_acc.get());
 	_tecs.set_roll_throttle_compensation(_param_fw_t_rll2thr.get());
 	_tecs.set_pitch_damping(_param_fw_t_ptch_damp.get());
-	_tecs.set_altitude_error_time_constant(_param_fw_t_h_error_tc.get());
-	_tecs.set_fast_descend_altitude_error(_param_fw_t_fast_alt_err.get());
+	_tecs.set_altitude_error_time_constant(_param_fw_t_alt_tc.get());
+	_tecs.set_fast_descend_altitude_error(_param_fw_t_f_alt_err.get());
 	_tecs.set_altitude_rate_ff(_param_fw_t_hrate_ff.get());
-	_tecs.set_airspeed_error_time_constant(_param_fw_t_tas_error_tc.get());
-	_tecs.set_ste_rate_time_const(_param_ste_rate_time_const.get());
-	_tecs.set_seb_rate_ff_gain(_param_seb_rate_ff.get());
+	_tecs.set_airspeed_error_time_constant(_param_fw_t_tas_tc.get());
+	_tecs.set_ste_rate_time_const(_param_fw_t_ste_r_tc.get());
+	_tecs.set_seb_rate_ff_gain(_param_fw_t_seb_r_ff.get());
 	_tecs.set_level_flight_pitch(radians(_param_fw_psp_off.get()));
 
 	_roll_slew_rate.setSlewRate(radians(_param_fw_pn_r_slew_max.get()));
@@ -194,11 +194,15 @@ void FwLateralLongitudinalControl::Run()
 
 		update_control_state(now);
 
-		if (_local_pos.z_reset_counter != _z_reset_counter) {
+		const bool reference_altitude_moved = fabsf(_long_control_state.reference_altitude - _reference_altitude_prev) >
+						      FLT_EPSILON;
+
+		if ((_local_pos.z_reset_counter != _z_reset_counter) || reference_altitude_moved) {
 			// The AMSL altitude estimate jumped without the vehicle moving, either because the estimator reset
-			// its vertical position or because it moved the altitude of the local frame origin. Carry the step
-			// over to the TECS altitude reference, which is an AMSL state and would otherwise keep tracking the
-			// altitude the vehicle was at before the jump.
+			// its vertical position or because the altitude of the local frame origin moved. The first origin
+			// altitude leaves the local height where it is and so comes without a vertical position reset.
+			// Carry the step over to the TECS altitude reference, which is an AMSL state and would otherwise
+			// keep tracking the altitude the vehicle was at before the jump.
 			_tecs.handle_alt_step(_long_control_state.altitude_msl, _long_control_state.height_rate);
 		}
 
@@ -261,9 +265,10 @@ void FwLateralLongitudinalControl::Run()
 			if (PX4_ISFINITE(_lat_control_sp.course) && !PX4_ISFINITE(_lat_control_sp.airspeed_direction)) {
 				// only use the course setpoint if it's finite but airspeed_direction is not
 
+				const float true_airspeed_sp = airspeed_sp_eas * _long_control_state.eas2tas;
 				airspeed_direction_sp = _course_to_airspeed.mapCourseSetpointToHeadingSetpoint(
 								_lat_control_sp.course, _lateral_control_state.wind_speed,
-								airspeed_sp_eas);
+								true_airspeed_sp);
 
 				// Note: the here updated _min_airspeed_from_guidance is only used in the next iteration
 				// in the longitudinal controller.
@@ -344,6 +349,9 @@ void FwLateralLongitudinalControl::Run()
 
 			_attitude_sp_pub.publish(_att_sp);
 
+		} else {
+			// TECS is not in control: reset airspeed setpoint so adapt_airspeed_setpoint reinitialises when resuming
+			_airspeed_slew_rate_controller.setForcedValue(NAN);
 		}
 
 		// Publish flight phase with low rate, but immediately if updated
@@ -357,6 +365,7 @@ void FwLateralLongitudinalControl::Run()
 		}
 
 		_z_reset_counter = _local_pos.z_reset_counter;
+		_reference_altitude_prev = _long_control_state.reference_altitude;
 	}
 
 	perf_end(_loop_perf);
@@ -410,6 +419,7 @@ FwLateralLongitudinalControl::tecs_update_pitch_throttle(const float control_int
 	    && (_vehicle_status_sub.get().vehicle_type == vehicle_status_s::VEHICLE_TYPE_ROTARY_WING
 		|| _vehicle_status_sub.get().in_transition_mode)) {
 		tecs_is_running = false;
+		_airspeed_slew_rate_controller.setForcedValue(NAN);
 		return flight_phase_estimation_s::FLIGHT_PHASE_UNKNOWN;
 	}
 
@@ -653,7 +663,7 @@ void FwLateralLongitudinalControl::updateWind(hrt_abstime now) {
 
 	} else {
 		// invalidate wind estimate usage (and correspondingly NPFG, if enabled) after subscription timeout
-		_wind_valid = _wind_valid && (now - _time_wind_last_received) < WIND_EST_TIMEOUT;
+		_wind_valid = _wind_valid && (now < _time_wind_last_received + WIND_EST_TIMEOUT);
 	}
 
 	if (!_wind_valid) {
@@ -662,12 +672,14 @@ void FwLateralLongitudinalControl::updateWind(hrt_abstime now) {
 }
 
 void FwLateralLongitudinalControl::updateAltitudeAndHeightRate() {
-	float ref_alt{0.f};
 	if (_local_pos.z_global && PX4_ISFINITE(_local_pos.ref_alt)) {
-		ref_alt = _local_pos.ref_alt;
+		_long_control_state.reference_altitude = _local_pos.ref_alt;
+
+	} else {
+		_long_control_state.reference_altitude = 0.f;
 	}
 
-	_long_control_state.altitude_msl = -_local_pos.z + ref_alt; // Altitude AMSL in meters
+	_long_control_state.altitude_msl = -_local_pos.z + _long_control_state.reference_altitude; // Altitude AMSL in meters
 	_long_control_state.height_rate = -_local_pos.vz;
 
 }
@@ -739,62 +751,35 @@ float
 FwLateralLongitudinalControl::adapt_airspeed_setpoint(const float control_interval, float calibrated_airspeed_setpoint,
 		float calibrated_min_airspeed_guidance, float wind_speed)
 {
-	float system_min_airspeed = _performance_model.getMinimumCalibratedAirspeed(_load_factor_from_bank_angle, _flaps_setpoint);
+	const bool fly_trim_airspeed = !PX4_ISFINITE(calibrated_airspeed_setpoint) || calibrated_airspeed_setpoint <= FLT_EPSILON;
 
-	const float system_max_airspeed = _performance_model.getMaximumCalibratedAirspeed();
+	const float min_airspeed_perfmodel = _performance_model.getMinimumCalibratedAirspeed(_load_factor_from_bank_angle, _flaps_setpoint);
+	const float max_airspeed_perfmodel = _performance_model.getMaximumCalibratedAirspeed();
 
-	// airspeed setpoint adjustments
-	if (!PX4_ISFINITE(calibrated_airspeed_setpoint) || calibrated_airspeed_setpoint <= FLT_EPSILON) {
-		calibrated_airspeed_setpoint = _performance_model.getCalibratedTrimAirspeed();
+	// Additional option to increase the min airspeed setpoint based on wind estimate for more stability in higher winds.
+	const float wind_margin = (fly_trim_airspeed && _wind_valid && _param_fw_wind_arsp_sc.get() > FLT_EPSILON)
+				  ? _param_fw_wind_arsp_sc.get() * wind_speed : 0.f;
 
-		// Aditional option to increase the min airspeed setpoint based on wind estimate for more stability in higher winds.
-		if (_wind_valid && _param_fw_wind_arsp_sc.get() > FLT_EPSILON) {
-			system_min_airspeed = math::min(system_min_airspeed + _param_fw_wind_arsp_sc.get() *
-			wind_speed, system_max_airspeed);
-		}
-	}
+	// If min exceeds max (high load factor), prioritise the min (stall margin). Should
+	// not happen on proper configuration, checked by PerformanceModel::runSanityChecks.
+	const float max_airspeed = math::max(max_airspeed_perfmodel, min_airspeed_perfmodel);
 
-	// increase setpoint to at what's at least required for the lateral guidance
-	calibrated_airspeed_setpoint = math::max(calibrated_airspeed_setpoint, calibrated_min_airspeed_guidance);
+	const float min_airspeed = math::min(min_airspeed_perfmodel + wind_margin, max_airspeed);
 
-	// constrain airspeed to feasible range
-	calibrated_airspeed_setpoint = math::constrain(calibrated_airspeed_setpoint, system_min_airspeed, system_max_airspeed);
+	const float airspeed_setpoint_unconstrained = math::max(
+			fly_trim_airspeed ? _performance_model.getCalibratedTrimAirspeed() : calibrated_airspeed_setpoint,
+			calibrated_min_airspeed_guidance
+		);
 
-	if (!PX4_ISFINITE(_airspeed_slew_rate_controller.getState())) {
+	const float airspeed_setpoint = math::constrain(airspeed_setpoint_unconstrained, min_airspeed, max_airspeed);
 
-		// initialize the airspeed setpoint
-		if (PX4_ISFINITE(_long_control_state.airspeed_eas) && _long_control_state.airspeed_eas < system_min_airspeed) {
-			// current airpseed is below minimum - init with minimum
-			_airspeed_slew_rate_controller.setForcedValue(system_min_airspeed);
+	// Start from the current airspeed when TECS was not running, otherwise slew toward the setpoint
+	const float slewed_setpoint = PX4_ISFINITE(_airspeed_slew_rate_controller.getState())
+				      ? _airspeed_slew_rate_controller.update(airspeed_setpoint, control_interval)
+				      : _long_control_state.airspeed_eas;
 
-		} else if (PX4_ISFINITE(_long_control_state.airspeed_eas) && _long_control_state.airspeed_eas > system_max_airspeed) {
-			// current airpseed is above maximum - init with maximum
-			_airspeed_slew_rate_controller.setForcedValue(system_max_airspeed);
-
-		} else if (PX4_ISFINITE(_long_control_state.airspeed_eas)) {
-			// current airpseed is between min and max - init with current
-			_airspeed_slew_rate_controller.setForcedValue(_long_control_state.airspeed_eas);
-
-		} else {
-			// current airpseed is invalid - init with setpoint
-			_airspeed_slew_rate_controller.setForcedValue(calibrated_airspeed_setpoint);
-		}
-	} else {
-		// update slew rate state
-		if (_airspeed_slew_rate_controller.getState() < system_min_airspeed) {
-			// current airpseed setpoint is below minimum - reset to minimum
-			_airspeed_slew_rate_controller.setForcedValue(system_min_airspeed);
-
-		} else if (_airspeed_slew_rate_controller.getState() > system_max_airspeed) {
-			// current airpseed setpoint is above maximum - reset to maximum
-			_airspeed_slew_rate_controller.setForcedValue(system_max_airspeed);
-
-		} else if (PX4_ISFINITE(_long_control_state.airspeed_eas)) {
-			// current airpseed setpoint is between min and max - update
-			_airspeed_slew_rate_controller.update(calibrated_airspeed_setpoint, control_interval);
-
-		}
-	}
+	// The feasible range can move faster than the slew rate (bank angle, flaps): never command outside it
+	_airspeed_slew_rate_controller.setForcedValue(math::constrain(slewed_setpoint, min_airspeed, max_airspeed));
 
 	return _airspeed_slew_rate_controller.getState();
 }
@@ -809,11 +794,11 @@ bool FwLateralLongitudinalControl::checkLowHeightConditions() const
 void FwLateralLongitudinalControl::updateTECSAltitudeTimeConstant(const bool is_low_height, const float dt)
 {
 	// Target time constant for the TECS altitude tracker
-	float alt_tracking_tc = _param_fw_t_h_error_tc.get();
+	float alt_tracking_tc = _param_fw_t_alt_tc.get();
 
 	if (is_low_height) {
 		// If low-height conditions satisfied, compute target time constant for altitude tracking
-		alt_tracking_tc *= _param_fw_thrtc_sc.get();
+		alt_tracking_tc *= _param_fw_lnd_thrtc_sc.get();
 	}
 
 	_tecs_alt_time_const_slew_rate.update(alt_tracking_tc, dt);
@@ -852,7 +837,7 @@ float FwLateralLongitudinalControl::getCorrectedLateralAccelSetpoint(float later
 	// Warn the user when the scale is less than 90% for at least 2 seconds (disable in transition)
 
 	// If the npfg was not running before, reset the user warning variables.
-	if ((now - _time_of_last_npfg_call) > ROLL_WARNING_TIMEOUT) {
+	if (now > _time_of_last_npfg_call + ROLL_WARNING_TIMEOUT) {
 		_need_report_npfg_uncertain_condition = true;
 		_time_of_first_reduced_roll = 0U;
 	}
@@ -867,7 +852,7 @@ float FwLateralLongitudinalControl::getCorrectedLateralAccelSetpoint(float later
 			_time_of_first_reduced_roll = now;
 		}
 
-		if ((now - _time_of_first_reduced_roll) > ROLL_WARNING_TIMEOUT) {
+		if (now > _time_of_first_reduced_roll + ROLL_WARNING_TIMEOUT) {
 			_need_report_npfg_uncertain_condition = false;
 			events::send(events::ID("npfg_roll_command_uncertain"), events::Log::Warning,
 				     "Roll command reduced due to uncertain velocity/wind estimates!");
@@ -891,8 +876,8 @@ void FwLateralLongitudinalControl::setDefaultLongitudinalControlConfiguration(hr
 	_long_configuration.pitch_max = radians(_param_fw_p_lim_max.get());
 	_long_configuration.throttle_min = _param_fw_thr_min.get();
 	_long_configuration.throttle_max = _param_fw_thr_max.get();
-	_long_configuration.climb_rate_target = _param_climbrate_target.get();
-	_long_configuration.sink_rate_target = _param_sinkrate_target.get();
+	_long_configuration.climb_rate_target = _param_fw_t_clmb_r_sp.get();
+	_long_configuration.sink_rate_target = _param_fw_t_sink_r_sp.get();
 	_long_configuration.disable_underspeed_protection = false;
 	_long_configuration.enforce_low_height_condition = false;
 }
@@ -927,19 +912,19 @@ void FwLateralLongitudinalControl::updateLongitudinalControlConfiguration(const 
 	if (PX4_ISFINITE(configuration_in.climb_rate_target)) {
 		_long_configuration.climb_rate_target = math::max(0.0f, configuration_in.climb_rate_target);
 	} else {
-		_long_configuration.climb_rate_target = _param_climbrate_target.get();
+		_long_configuration.climb_rate_target = _param_fw_t_clmb_r_sp.get();
 	}
 
 	if (PX4_ISFINITE(configuration_in.sink_rate_target)) {
 		_long_configuration.sink_rate_target = math::max(0.0f, configuration_in.sink_rate_target);
 	} else {
-		_long_configuration.sink_rate_target = _param_sinkrate_target.get();
+		_long_configuration.sink_rate_target = _param_fw_t_sink_r_sp.get();
 	}
 
 	if (PX4_ISFINITE(configuration_in.speed_weight)) {
 		_long_configuration.speed_weight = math::constrain(configuration_in.speed_weight, 0.f, 2.f);
 	} else {
-		_long_configuration.speed_weight = _param_t_spdweight.get();
+		_long_configuration.speed_weight = _param_fw_t_spdweight.get();
 	}
 
 	// the landing sets this to scale the TECS altitude time constant by FW_LND_THRTC_SC

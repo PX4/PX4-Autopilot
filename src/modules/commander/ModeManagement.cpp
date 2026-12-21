@@ -34,6 +34,7 @@
 #ifndef CONSTRAINED_FLASH
 
 #include "ModeManagement.hpp"
+#include "ModeUtil/conversions.hpp"
 #include "ModeUtil/setpoint_types.hpp"
 
 #include <px4_platform_common/events.h>
@@ -208,9 +209,13 @@ void Modes::printStatus() const
 			PX4_INFO("External Mode %i: nav_state: %i, name: %s", i - vehicle_status_s::NAVIGATION_STATE_EXTERNAL1 + 1, i,
 				 cur_mode.name);
 
-			if (cur_mode.replaces_nav_state != Mode::REPLACES_NAV_STATE_NONE
+			if (cur_mode.replaces_nav_state != Mode::NAV_STATE_NONE
 			    && cur_mode.replaces_nav_state < vehicle_status_s::NAVIGATION_STATE_MAX) {
 				PX4_INFO("  Replaces mode: %s", mode_util::nav_state_names[cur_mode.replaces_nav_state]);
+			}
+
+			if (cur_mode.fallback_nav_state < vehicle_status_s::NAVIGATION_STATE_MAX) {
+				PX4_INFO("  Fallback mode: %s", mode_util::nav_state_names[cur_mode.fallback_nav_state]);
 			}
 		}
 	}
@@ -285,6 +290,17 @@ void ModeManagement::checkNewRegistrations(UpdateRequest &update_request)
 			request_valid = false;
 		}
 
+		// A replacement mode already falls back to the mode it replaces
+		if (request.enable_fallback_mode && request.enable_replace_internal_mode) {
+			PX4_ERR("Fallback mode cannot be combined with replacing an internal mode");
+			request_valid = false;
+		}
+
+		if (request.enable_fallback_mode && request.fallback_mode >= vehicle_status_s::NAVIGATION_STATE_MAX) {
+			PX4_ERR("Invalid fallback mode %i", request.fallback_mode);
+			request_valid = false;
+		}
+
 		reply.success = false;
 
 		if (request_valid) {
@@ -343,6 +359,10 @@ void ModeManagement::checkNewRegistrations(UpdateRequest &update_request)
 
 					mode.request_offboard_setpoints = request.request_offboard_setpoints;
 
+					if (request.enable_fallback_mode) {
+						mode.fallback_nav_state = request.fallback_mode;
+					}
+
 					nav_mode_id = _modes.addExternalMode(mode);
 					reply.mode_id = nav_mode_id;
 				}
@@ -374,6 +394,7 @@ void ModeManagement::checkNewRegistrations(UpdateRequest &update_request)
 				if (request.register_mode_executor && request.activate_mode_immediately && nav_mode_id != -1) {
 					update_request.change_user_intended_nav_state = true;
 					update_request.user_intended_nav_state = nav_mode_id;
+					update_request.allow_change_while_armed = false;
 				}
 			}
 		}
@@ -383,7 +404,7 @@ void ModeManagement::checkNewRegistrations(UpdateRequest &update_request)
 	}
 }
 
-void ModeManagement::checkUnregistrations(uint8_t user_intended_nav_state, UpdateRequest &update_request)
+void ModeManagement::checkUnregistrations(bool armed, uint8_t user_intended_nav_state, UpdateRequest &update_request)
 {
 	unregister_ext_component_s request;
 	int max_updates = 5;
@@ -399,24 +420,53 @@ void ModeManagement::checkUnregistrations(uint8_t user_intended_nav_state, Updat
 		}
 
 		if (request.mode_id != -1) {
+			const uint8_t fallback_nav_state = _modes.valid(request.mode_id)
+							   ? _modes.mode(request.mode_id).fallback_nav_state : Modes::Mode::NAV_STATE_NONE;
+
 			if (_modes.removeExternalMode(request.mode_id, request.name)) {
 				removeModeExecutor(request.mode_executor_id);
 				// else: if the mode was already removed (due to a timeout), the executor was also removed already
 			}
 
-			// If the removed mode is currently active, switch to Hold
+			// If the removed mode is selected:
+			// - armed with a fallback mode and no failsafe action: switch to the fallback mode
+			// - otherwise: request Hold. Commander only applies it while disarmed; while armed the failsafe reacts to
+			//   the removed mode.
 			if (user_intended_nav_state == request.mode_id) {
 				update_request.change_user_intended_nav_state = true;
-				update_request.user_intended_nav_state = vehicle_status_s::NAVIGATION_STATE_AUTO_LOITER;
+
+				if (armed && fallback_nav_state != Modes::Mode::NAV_STATE_NONE && !_failsafe_action_active) {
+					/* EVENT
+					 * @description
+					 * The application running the mode shut it down while it was selected.
+					 * The mode registered a fallback mode, which is used instead of the failsafe action.
+					 */
+					events::send(events::ID("commander_mode_fallback_unregistered"), events::Log::Warning,
+						     "External mode unregistered, switching to its fallback mode");
+					update_request.user_intended_nav_state = fallback_nav_state;
+					update_request.allow_change_while_armed = true;
+
+				} else {
+					update_request.user_intended_nav_state = vehicle_status_s::NAVIGATION_STATE_AUTO_LOITER;
+					update_request.allow_change_while_armed = false;
+				}
 			}
 		}
 	}
 }
 
-void ModeManagement::update(uint8_t vehicle_type, bool is_vtol, bool armed, uint8_t user_intended_nav_state,
-			    UpdateRequest &update_request)
+void ModeManagement::update(uint8_t vehicle_type, bool is_vtol, bool armed, bool landed, uint8_t user_intended_nav_state,
+			    uint8_t nav_state, hrt_abstime now, UpdateRequest &update_request)
 {
-	_external_checks.update();
+	_external_checks.update(now);
+
+	update_request.control_setpoint_update = checkConfigControlSetpointUpdates(vehicle_type, is_vtol);
+	checkSetpointTimeout(armed, landed, user_intended_nav_state, nav_state, now, update_request);
+
+	// After the timeout check, so a timed out mode switches to its fallback before the failsafe triggers.
+	// Before the registration handling, so the fallback switch postpones a registration's mode switch instead of
+	// overwriting it.
+	checkFallbackAndHandover(user_intended_nav_state, update_request);
 
 	bool allow_update_while_armed = _external_checks.allowUpdateWhileArmed();
 
@@ -455,11 +505,85 @@ void ModeManagement::update(uint8_t vehicle_type, bool is_vtol, bool armed, uint
 		// As we're disarmed we can use the user intended mode, as no failsafe will be active.
 		// Note that this might not be true if COM_MODE_ARM_CHK is set
 		checkNewRegistrations(update_request);
-		checkUnregistrations(user_intended_nav_state, update_request);
+		checkUnregistrations(armed, user_intended_nav_state, update_request);
 	}
 
-	update_request.control_setpoint_update = checkConfigControlSetpointUpdates(vehicle_type, is_vtol);
 	checkConfigOverrides();
+}
+
+void ModeManagement::checkFallbackAndHandover(uint8_t user_intended_nav_state, UpdateRequest &update_request)
+{
+	uint8_t new_nav_state = Modes::Mode::NAV_STATE_NONE;
+
+	// External Mode Fallback
+	for (int i = Modes::FIRST_EXTERNAL_NAV_STATE; i <= Modes::LAST_EXTERNAL_NAV_STATE; ++i) {
+		if (_modes.valid(i)) {
+			Modes::Mode &mode = _modes.mode(i);
+			const bool unresponsive = _external_checks.isUnresponsive(mode.arming_check_registration_id);
+			const bool setpoint_timed_out = _external_checks.setpointTimedOut(mode.arming_check_registration_id);
+			const bool unavailable = unresponsive || setpoint_timed_out;
+			const bool became_unavailable = unavailable && !mode.was_unavailable;
+			mode.was_unavailable = unavailable;
+
+			// During a failsafe action the failsafe defines the mode, and a mode change would count as user takeover
+			if (became_unavailable && i == user_intended_nav_state && !_failsafe_action_active
+			    && mode.fallback_nav_state != Modes::Mode::NAV_STATE_NONE) {
+				if (unresponsive) {
+					/* EVENT
+					 * @description
+					 * The application running the mode might have crashed or the CPU load is too high.
+					 * The mode registered a fallback mode, which is used instead of the failsafe action.
+					 */
+					events::send(events::ID("commander_mode_fallback_registered"), events::Log::Critical,
+						     "External mode is unresponsive, switching to its fallback mode");
+
+				} else {
+					/* EVENT
+					 * @description
+					 * The mode did not send a setpoint within the timeout it configured.
+					 * The mode registered a fallback mode, which is used instead of the failsafe action.
+					 */
+					events::send(events::ID("commander_mode_fallback_registered_setpoints"), events::Log::Critical,
+						     "External mode stopped sending setpoints, switching to its fallback mode");
+				}
+
+				new_nav_state = mode.fallback_nav_state;
+			}
+		}
+	}
+
+	// External Mode Handover
+	// An executor in charge decides itself what follows a completed mode
+	// During a failsafe action the failsafe defines the mode. The message is still consumed,
+	// so the handover does not happen late once the failsafe ends.
+	mode_completed_s mode_completed;
+
+	if (_mode_completed_sub.update(&mode_completed) && !_failsafe_action_active && mode_completed.enable_handover_mode
+	    && mode_completed.nav_state == user_intended_nav_state && _modes.valid(user_intended_nav_state)
+	    && _mode_executor_in_charge == ModeExecutors::AUTOPILOT_EXECUTOR_ID && new_nav_state == Modes::Mode::NAV_STATE_NONE) {
+		if (mode_completed.handover_mode < vehicle_status_s::NAVIGATION_STATE_MAX) {
+			events::send<events::px4::enums::navigation_mode_t, events::px4::enums::navigation_mode_t>(
+				events::ID("commander_mode_handover"), events::Log::Info,
+				"Mode {1} completed, switching to handover mode {2}",
+				mode_util::navigation_mode(user_intended_nav_state),
+				mode_util::navigation_mode(mode_completed.handover_mode));
+			new_nav_state = mode_completed.handover_mode;
+
+		} else {
+			PX4_ERR("Invalid handover mode %i", mode_completed.handover_mode);
+		}
+	}
+
+	const bool is_external = new_nav_state >= Modes::FIRST_EXTERNAL_NAV_STATE && new_nav_state <= Modes::LAST_EXTERNAL_NAV_STATE;
+
+	if (new_nav_state == Modes::Mode::NAV_STATE_NONE || new_nav_state == user_intended_nav_state
+	    || (is_external && !_modes.valid(new_nav_state))) {
+		return;
+	}
+
+	update_request.change_user_intended_nav_state = true;
+	update_request.user_intended_nav_state = new_nav_state;
+	update_request.allow_change_while_armed = true;
 }
 
 void ModeManagement::onUserIntendedNavStateChange(ModeChangeSource source, uint8_t user_intended_nav_state)
@@ -500,6 +624,20 @@ uint8_t ModeManagement::getNavStateReplacementIfValid(uint8_t nav_state, bool re
 
 					return nav_state;
 
+				} else if (_external_checks.setpointTimedOut(mode.arming_check_registration_id)) {
+					if (!mode.setpoint_timeout_reported && report_error) {
+						mode.setpoint_timeout_reported = true;
+						/* EVENT
+						 * @description
+						 * The mode did not send a setpoint within the timeout it configured. The internal mode is used
+						 * until another mode is selected or the vehicle disarms.
+						 */
+						events::send(events::ID("commander_mode_fallback_internal_setpoints"), events::Log::Critical,
+							     "External mode stopped sending setpoints, falling back to internal");
+					}
+
+					return nav_state;
+
 				} else {
 					return i;
 				}
@@ -515,7 +653,7 @@ uint8_t ModeManagement::getReplacedModeIfAny(uint8_t nav_state)
 	if (_modes.valid(nav_state)) {
 		const Modes::Mode &mode = _modes.mode(nav_state);
 
-		if (mode.replaces_nav_state != Modes::Mode::REPLACES_NAV_STATE_NONE) {
+		if (mode.replaces_nav_state != Modes::Mode::NAV_STATE_NONE) {
 			return mode.replaces_nav_state;
 		}
 	}
@@ -588,9 +726,10 @@ mode_util::SetpointType ModeManagement::getSetpointType(uint8_t nav_state)
 
 	if (mode_change) {
 		if (_modes.valid(_last_served_nav_state)) {
-			// Reset the setpoint type for the deactivated mode
+			// Reset the setpoint type and timeout for the deactivated mode
 			Modes::Mode &mode = _modes.mode(_last_served_nav_state);
 			mode.current_setpoint_type = Modes::Mode::kDefaultSetpointType;
+			mode.setpoint_timeout_ms = 0;
 		}
 
 		_last_served_nav_state = nav_state;
@@ -684,6 +823,8 @@ bool ModeManagement::checkConfigControlSetpointUpdates(uint8_t vehicle_type, boo
 
 				if (setpoint_config.should_apply) {
 					mode.current_setpoint_type = setpoint_type;
+					mode.setpoint_timeout_ms = setpoint_config.timeout_ms;
+					_setpoint_configs_applied |= 1u << setpoint_config.source_id; // restarts the setpoint timeout
 					had_update = true;
 				}
 			}
@@ -703,6 +844,94 @@ bool ModeManagement::checkConfigControlSetpointUpdates(uint8_t vehicle_type, boo
 	}
 
 	return had_update;
+}
+
+void ModeManagement::checkSetpointTimeout(bool armed, bool landed, uint8_t user_intended_nav_state, uint8_t nav_state,
+		hrt_abstime now, UpdateRequest &update_request)
+{
+	const uint32_t setpoint_configs_applied = _setpoint_configs_applied;
+	_setpoint_configs_applied = 0;
+
+	// A replacement mode is selected through the mode it replaces, which is also the user intention once it is flagged
+	const uint8_t user_intention = getReplacedModeIfAny(user_intended_nav_state);
+
+	// Keep timed out modes flagged until the user selects another mode or the vehicle disarms, also if a failsafe
+	// selected the mode. Clearing the flag when the failsafe switches away would switch straight back into the mode,
+	// which does not publish setpoints while inactive.
+	if (_setpoint_timeout_user_intention != NAV_STATE_NONE
+	    && (!armed || user_intention != _setpoint_timeout_user_intention)) {
+		for (int i = Modes::FIRST_EXTERNAL_NAV_STATE; i <= Modes::LAST_EXTERNAL_NAV_STATE; ++i) {
+			if (_modes.valid(i)) {
+				_external_checks.setSetpointTimedOut(_modes.mode(i).arming_check_registration_id, false);
+			}
+		}
+
+		_setpoint_timeout_user_intention = NAV_STATE_NONE;
+		update_request.setpoint_timeout_changed = true;
+	}
+
+	// Follow the setpoints of the selected external mode if it configured a timeout, also while disarmed, so that a
+	// setpoint the mode sends right after the arming counts, even if it arrives before the first armed update
+	if (!_modes.valid(nav_state)) {
+		_setpoint_watch_nav_state = NAV_STATE_NONE;
+		return;
+	}
+
+	Modes::Mode &mode = _modes.mode(nav_state);
+
+	if (mode.setpoint_timeout_ms == 0 || _external_checks.setpointTimedOut(mode.arming_check_registration_id)) {
+		_setpoint_watch_nav_state = NAV_STATE_NONE;
+		return;
+	}
+
+	const bool new_config = (setpoint_configs_applied & (1u << nav_state)) != 0;
+
+	if (_setpoint_watch_nav_state != nav_state || new_config) {
+		// Only samples published from now on count, also if the previous mode published on the same topics
+		mode_util::SetpointTopics topics;
+		mode_util::getSetpointTopics(mode.current_setpoint_type, topics);
+
+		for (unsigned i = 0; i < mode_util::MAX_NUM_SETPOINT_TOPICS; ++i) {
+			_setpoint_subs[i].setTopic(topics[i]);
+		}
+
+		_setpoint_watch_nav_state = nav_state;
+
+		// A new configuration starts the timeout. If instead the mode got activated with a configuration from before,
+		// the mode first has to react, so the timeout starts with its first setpoint.
+		_last_setpoint_time = new_config ? now : 0;
+	}
+
+	// A sample on any of the topics counts (servos are optional, for example)
+	bool got_setpoint = false;
+
+	for (SetpointSubscription &setpoint_sub : _setpoint_subs) {
+		if (setpoint_sub.consumeUpdates()) {
+			got_setpoint = true;
+		}
+	}
+
+	if (!armed) {
+		// Nothing runs while disarmed. After the arming the timeout starts with the first setpoint, which can be one
+		// that arrived between the arming and the first armed update.
+		_last_setpoint_time = 0;
+		return;
+	}
+
+	// The timeout only runs while the vehicle is not landed, so a mode that stops sending setpoints after landing is
+	// left to the auto-disarm. While landed the time is held, so the timeout runs from the moment the vehicle is no
+	// longer landed. A mode that did not send its first setpoint yet is still waited for.
+	if (got_setpoint || (landed && _last_setpoint_time != 0)) {
+		_last_setpoint_time = now;
+
+	} else if (_last_setpoint_time != 0 && now > _last_setpoint_time + mode.setpoint_timeout_ms * 1_ms) {
+		// The mode cannot run anymore, so the same fallback as for an unresponsive mode takes over
+		_external_checks.setSetpointTimedOut(mode.arming_check_registration_id, true);
+		_setpoint_timeout_user_intention = user_intention;
+		mode.setpoint_timeout_reported = false;
+		_setpoint_watch_nav_state = NAV_STATE_NONE;
+		update_request.setpoint_timeout_changed = true;
+	}
 }
 
 void ModeManagement::checkConfigOverrides()
@@ -751,7 +980,7 @@ void ModeManagement::getModeStatus(uint32_t &valid_nav_state_mask, uint32_t &can
 			can_set_nav_state_mask |= 1u << i;
 			const Modes::Mode &cur_mode = _modes.mode(i);
 
-			if (cur_mode.replaces_nav_state != Modes::Mode::REPLACES_NAV_STATE_NONE) {
+			if (cur_mode.replaces_nav_state != Modes::Mode::NAV_STATE_NONE) {
 				// Hide the internal mode if it's replaced
 				can_set_nav_state_mask &= ~(1u << cur_mode.replaces_nav_state);
 			}

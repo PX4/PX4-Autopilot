@@ -31,6 +31,11 @@
 #
 ############################################################################
 
+if(CONFIG_MC_RATE_CONTROL_GYROSCOPIC_COMPENSATION)
+	set(GYROSCOPIC_COMPENSATION_SRCS RotorAngularMomentum.cpp RotorAngularMomentum.hpp)
+	set(GYROSCOPIC_COMPENSATION_PARAMS gyroscopic_compensation_params.yaml)
+endif()
+
 px4_add_module(
 	MODULE modules__mc_rate_control
 	MAIN mc_rate_control
@@ -39,12 +44,18 @@ px4_add_module(
 	SRCS
 		MulticopterRateControl.cpp
 		MulticopterRateControl.hpp
+		${GYROSCOPIC_COMPENSATION_SRCS}
 	MODULE_CONFIG
 		mc_acro_params.yaml
 		mc_rate_control_params.yaml
+		${GYROSCOPIC_COMPENSATION_PARAMS}
 	DEPENDS
 		circuit_breaker
 		mathlib
 		RateControl
 		px4_work_queue
 	)
+
+if(CONFIG_MC_RATE_CONTROL_GYROSCOPIC_COMPENSATION)
+	px4_add_functional_gtest(SRC RotorAngularMomentumTest.cpp EXTRA_SRCS RotorAngularMomentum.cpp)
+endif()

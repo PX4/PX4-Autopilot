@@ -38,6 +38,7 @@
 #include <uORB/topics/vehicle_global_position.h>
 #include <uORB/topics/mount_orientation.h>
 #include <px4_platform_common/defines.h>
+#include <lib/altitude_reference/AltitudeReference.hpp>
 #include <lib/geo/geo.h>
 #include <math.h>
 #include <mathlib/mathlib.h>
@@ -175,7 +176,14 @@ void OutputBase::_handle_position_update(const ControlData &control_data, bool f
 
 	const double &lat = control_data.type_data.lonlat.lat;
 	const double &lon = control_data.type_data.lonlat.lon;
-	const float &alt = control_data.type_data.lonlat.altitude;
+	// a terrain-relative altitude is relative to the terrain below the vehicle, the one at the target is unknown
+	float alt = AltitudeReference::fromGlobalPosition(vehicle_global_position).altitudeAmsl(
+			    control_data.type_data.lonlat.altitude, control_data.type_data.lonlat.altitude_ref);
+
+	if (!PX4_ISFINITE(alt)) {
+		// no valid target altitude: look level towards it
+		alt = vehicle_global_position.alt;
+	}
 
 	float roll = PX4_ISFINITE(control_data.type_data.lonlat.roll_offset)
 		     ? control_data.type_data.lonlat.roll_offset
@@ -249,14 +257,17 @@ void OutputBase::_calculate_angle_output(const hrt_abstime &t)
 
 	for (int i = 0; i < 3; ++i) {
 
-		if (PX4_ISFINITE(euler_gimbal(i)) && compensate[i] && PX4_ISFINITE(euler_vehicle(i))) {
+		if (!_axis_actuated[i]) {
+			_angle_outputs[i] = 0.f;
+
+		} else if (PX4_ISFINITE(euler_gimbal(i)) && compensate[i] && PX4_ISFINITE(euler_vehicle(i))) {
 			_angle_outputs[i] = euler_gimbal(i) - euler_vehicle(i);
 
-		} else if (PX4_ISFINITE(euler_gimbal(i)) && !_absolute_angle[i]) {
+		} else if (PX4_ISFINITE(euler_gimbal(i)) && !compensate[i]) {
 			_angle_outputs[i] = euler_gimbal(i);
 		}
 
-		if (PX4_ISFINITE(_angle_velocity[i])) {
+		if (_axis_actuated[i] && PX4_ISFINITE(_angle_velocity[i])) {
 			_angle_outputs[i] += dt * _angle_velocity[i];
 		}
 
@@ -287,14 +298,14 @@ void OutputBase::_calculate_angle_output(const hrt_abstime &t)
 		}
 	}
 
+	set_last_valid_setpoint(compensate, euler_vehicle);
+
 	_angle_outputs_filtered.setParameters(dt, _parameters.mnt_tau);
 	matrix::Vector3f filtered_outputs = _angle_outputs_filtered.update(matrix::Vector3f(_angle_outputs));
 
 	for (int i = 0; i < 3; i++) {
 		_angle_outputs[i] = filtered_outputs(i);
 	}
-
-	set_last_valid_setpoint(compensate, euler_vehicle);
 
 }
 

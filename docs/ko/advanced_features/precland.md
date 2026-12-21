@@ -35,6 +35,8 @@ If it is not visible the vehicle immediately performs a _normal_ landing at the 
 
 ### 착륙 과정
 
+The landing point is the land waypoint of a mission or Return, or the current position when the _Precision Land_ mode is entered.
+
 정밀 착륙에는 세 단계가 있습니다.
 
 1. **Horizontal approach:** The vehicle approaches the target horizontally while keeping its current altitude.

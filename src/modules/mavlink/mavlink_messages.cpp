@@ -94,7 +94,10 @@
 #include "streams/HYGROMETER_SENSOR.hpp"
 #include "streams/LANDING_TARGET.hpp"
 #include "streams/LOCAL_POSITION_NED.hpp"
+// constrained builds without mag processing have no mag calibration to report
+#if defined(CONFIG_SENSORS_VEHICLE_MAGNETOMETER) || !defined(CONSTRAINED_FLASH)
 #include "streams/MAG_CAL_REPORT.hpp"
+#endif
 #include "streams/MANUAL_CONTROL.hpp"
 #if defined(MAVLINK_MSG_ID_MANUAL_INPUT_STATUS)
 #include "streams/MANUAL_INPUT_STATUS.hpp"
@@ -123,7 +126,13 @@
 #include "streams/STORAGE_INFORMATION.hpp"
 #include "streams/SYS_STATUS.hpp"
 #include "streams/SYSTEM_TIME.hpp"
+// Legacy: WIP in common.xml, but shipped before WIP messages were restricted to the
+// mavlink-dev variant. Remove the waiver once MAVLink releases it. Don't add new waivers:
+// guard new uses of WIP messages with PX4_MAVLINK_DEV.
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wdeprecated-declarations"
 #include "streams/TIME_ESTIMATE_TO_TARGET.hpp"
+#pragma GCC diagnostic pop
 #include "streams/TIMESYNC.hpp"
 #include "streams/VFR_HUD.hpp"
 #include "streams/VIBRATION.hpp"
@@ -147,7 +156,11 @@
 #if !defined(CONSTRAINED_FLASH)
 # include "streams/ADSB_VEHICLE.hpp"
 # include "streams/AUTOPILOT_STATE_FOR_GIMBAL_DEVICE.hpp"
+// Legacy: WIP in common.xml (see TIME_ESTIMATE_TO_TARGET above)
+# pragma GCC diagnostic push
+# pragma GCC diagnostic ignored "-Wdeprecated-declarations"
 # include "streams/BATTERY_INFO.hpp"
+# pragma GCC diagnostic pop
 # include "streams/DEBUG.hpp"
 # include "streams/DEBUG_FLOAT_ARRAY.hpp"
 # include "streams/DEBUG_VECT.hpp"
@@ -159,14 +172,17 @@
 # include "streams/GIMBAL_DEVICE_INFORMATION.hpp"
 # include "streams/GPS2_RAW.hpp"
 # include "streams/HIGH_LATENCY2.hpp"
-# include "streams/LINK_NODE_STATUS.hpp"
 # include "streams/NAMED_VALUE_FLOAT.hpp"
 # include "streams/ODOMETRY.hpp"
 # include "streams/SCALED_PRESSURE2.hpp"
 # include "streams/SCALED_PRESSURE3.hpp"
 # include "streams/UAVIONIX_ADSB_OUT_CFG.hpp"
 # include "streams/UAVIONIX_ADSB_OUT_DYNAMIC.hpp"
+# include "streams/WHEEL_DISTANCE.hpp"
 #endif // !CONSTRAINED_FLASH
+
+// The streams other modules add with px4_add_mavlink_extension()
+#include "mavlink_extension_streams.h"
 
 // ensure PX4 rotation enum and MAV_SENSOR_ROTATION align
 static_assert(MAV_SENSOR_ROTATION_NONE == static_cast<MAV_SENSOR_ORIENTATION>(ROTATION_NONE),
@@ -504,9 +520,6 @@ static constexpr StreamListItem streams_list[] = {
 #if defined(GPS_STATUS_HPP)
 	create_stream_list_item<MavlinkStreamGPSStatus>(),
 #endif // GPS_STATUS_HPP
-#if defined(LINK_NODE_STATUS_HPP)
-	create_stream_list_item<MavlinkStreamLinkNodeStatus>(),
-#endif // LINK_NODE_STATUS_HPP
 #if defined(STORAGE_INFORMATION_HPP)
 	create_stream_list_item<MavlinkStreamStorageInformation>(),
 #endif // STORAGE_INFORMATION_HPP
@@ -540,6 +553,13 @@ static constexpr StreamListItem streams_list[] = {
 #if defined(GLOBAL_POSITION_SENSOR_HPP)
 	create_stream_list_item<MavlinkStreamGlobalPositionSensor>(),
 #endif // GLOBAL_POSITION_SENSOR_HPP
+#if defined(WHEEL_DISTANCE_HPP)
+	create_stream_list_item<MavlinkStreamWheelDistance>(),
+#endif // WHEEL_DISTANCE_HPP
+#define MAVLINK_EXTENSION_STREAM_ITEM(stream, index) create_stream_list_item<stream>(),
+	MAVLINK_EXTENSION_STREAMS(MAVLINK_EXTENSION_STREAM_ITEM)
+#undef MAVLINK_EXTENSION_STREAM_ITEM
+
 };
 
 const char *get_stream_name(const uint16_t msg_id)

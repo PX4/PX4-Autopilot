@@ -17,7 +17,7 @@ The Q-Estimator can be used if you don't have GPS, and is commonly used in [mult
 
   :::warning
   LPE is deprecated.
-  （在开发 PX4 v1.14时）它是工作的，但是不再支持或维护。
+  It is still included in PX4 but is no longer supported or maintained.
 
 :::
 
@@ -33,15 +33,17 @@ The Q-Estimator can be used if you don't have GPS, and is commonly used in [mult
 
 - [EKF2_EN](../advanced_config/parameter_reference.md#EKF2_EN) - EKF2 (default/recommended)
 - [ATT_EN](../advanced_config/parameter_reference.md#ATT_EN) - Q Estimator (quaternion based attitude estimator)
-- [LPE_EN](../advanced_config/parameter_reference.md#LPE_EN) - LPE (not supported for Fixed-wing)
+- [LPE_EN](../advanced_config/parameter_reference.md#LPE_EN) - LPE (not supported for Fixed-wing).
+  LPE takes its attitude from the Q estimator, so also set `ATT_EN` to 1.
 
 :::warning
-It is important to enable one, and only one, estimator.
+It is important to enable only one estimator, or LPE together with the Q estimator.
 If more than one is enabled, the first to publish the UOrb topics [vehicle_attitude](../msg_docs/VehicleAttitude.md) or [vehicle_local_position](../msg_docs/VehicleLocalPosition.md) is used.
 如果没有启用，主题将不发布。
 :::
 
 :::info
-For FMU-v2 (only) you will also need to build PX4 to specifically include required estimator (e.g. EKF2: `make px4_fmu-v2`, LPE: `make px4_fmu-v2_lpe`).
-这是因为 FMU-v2 不具有足够的资源同时包含这两个估计器。其他的 Pixhawk FMU 版本同时拥有两个估计器。
+Many boards don't include the Q estimator or LPE in their default firmware, including FMU-v2 and FMU-v6X (FMU-v5 includes the Q estimator but not LPE).
+To use them on such a board, add `CONFIG_MODULES_ATTITUDE_ESTIMATOR_Q=y` (and `CONFIG_MODULES_LOCAL_POSITION_ESTIMATOR=y` for LPE) to the board's `default.px4board` file, or enable them in [boardconfig](../hardware/porting_guide_config.md#px4-menuconfig-setup), and then [build and upload the firmware](../dev_setup/building_px4.md).
+On FMU-v2 you may also need to disable other modules, such as `CONFIG_MODULES_EKF2`, to fit the firmware into 1MB flash.
 :::

@@ -44,6 +44,7 @@
 #include "mission_item_utils.h"
 
 #include <px4_platform_common/log.h>
+#include <uORB/topics/vtol_vehicle_status.h>
 
 namespace mission_route
 {
@@ -67,21 +68,14 @@ bool ActiveJumpAnchor::valid() const
 	return jump_item_index >= 0;
 }
 
-bool ActiveJumpAnchor::validForMission(int mission_count) const
-{
-	return empty() || (valid() && jump_item_index < mission_count);
-}
-
 bool MissionResumePlan::valid() const
 {
-	return join_position.valid() && first_mission_item_index >= 0
-	       && (active_jump_anchor.empty() || active_jump_anchor.valid());
+	return join_position.valid() && first_mission_item_index >= 0;
 }
 
 bool RtlRoutePlan::valid() const
 {
-	if (!join_position.valid() || first_mission_item_index < 0 || goal_type == GoalType::kNone
-	    || !goal_position.valid() || (!active_jump_anchor.empty() && !active_jump_anchor.valid())) {
+	if (!MissionResumePlan::valid() || !goal_position.valid()) {
 		return false;
 	}
 
@@ -92,8 +86,10 @@ bool RtlRoutePlan::valid() const
 	case GoalType::kSafePoint:
 		return safe_point_index >= 0 && branch_off_position.valid() && branch_off_mission_item_index >= 0;
 
+	case GoalType::kHome:
+		return safe_point_index < 0 && branch_off_position.valid() && branch_off_mission_item_index >= 0;
+
 	case GoalType::kMissionLand:
-	case GoalType::kMissionTakeoff:
 		return safe_point_index < 0 && !branch_off_position.valid() && branch_off_mission_item_index < 0;
 	}
 
@@ -110,10 +106,61 @@ bool isTakeoffCmd(uint16_t nav_cmd)
 	return nav_cmd == NAV_CMD_TAKEOFF || nav_cmd == NAV_CMD_VTOL_TAKEOFF;
 }
 
+VtolTransitionAction vtolTransitionActionForState(uint8_t target_vtol_state, bool fw_like)
+{
+	// The target needs MC while the vehicle flies FW or transitions to it.
+	if (target_vtol_state == vtol_vehicle_status_s::VEHICLE_VTOL_STATE_MC && fw_like) {
+		return VtolTransitionAction::kBackTransition;
+	}
+
+	// The target needs FW while the vehicle flies MC or transitions back to it.
+	if (target_vtol_state == vtol_vehicle_status_s::VEHICLE_VTOL_STATE_FW && !fw_like) {
+		return VtolTransitionAction::kFrontTransition;
+	}
+
+	return VtolTransitionAction::kNone;
+}
+
+bool updateVtolStateFromMissionItem(const mission_item_s &mission_item, uint8_t &state, bool before_transition)
+{
+	if (mission_item.nav_cmd == NAV_CMD_VTOL_TAKEOFF && !before_transition) {
+		state = vtol_vehicle_status_s::VEHICLE_VTOL_STATE_FW;
+		return true;
+	}
+
+	if (mission_item.nav_cmd != NAV_CMD_DO_VTOL_TRANSITION) {
+		return false;
+	}
+
+	const float target = roundf(mission_item.params[0]);
+
+	if (target >= 0.f && target <= UINT8_MAX) {
+		const uint8_t target_state = static_cast<uint8_t>(target);
+
+		if (target_state == vtol_vehicle_status_s::VEHICLE_VTOL_STATE_MC
+		    || target_state == vtol_vehicle_status_s::VEHICLE_VTOL_STATE_FW) {
+			if (before_transition) {
+				state = target_state == vtol_vehicle_status_s::VEHICLE_VTOL_STATE_FW
+					? vtol_vehicle_status_s::VEHICLE_VTOL_STATE_MC : vtol_vehicle_status_s::VEHICLE_VTOL_STATE_FW;
+
+			} else {
+				state = target_state;
+			}
+		}
+	}
+
+	return true;
+}
+
 float getAbsoluteAltitudeForMissionItem(const mission_item_s &mission_item, float home_altitude_amsl)
 {
-	if (mission_item.altitude_is_relative) {
+	if (mission_item_altitude_is_relative(mission_item)) {
 		return PX4_ISFINITE(home_altitude_amsl) ? mission_item.altitude + home_altitude_amsl : NAN;
+	}
+
+	if (mission_item_altitude_is_terrain(mission_item)) {
+		// the terrain below the item is unknown: no route is planned through it
+		return NAN;
 	}
 
 	return mission_item.altitude;
@@ -139,13 +186,13 @@ bool extractSafePointPosition(const mission_item_s &safe_point_item, float home_
 
 	// Rally-point safe points are expected in global AMSL or global-relative-altitude frames.
 	switch (safe_point_item.frame) {
-	case NAV_FRAME_GLOBAL:
-	case NAV_FRAME_GLOBAL_INT:
+	case navigator_mission_item_s::FRAME_GLOBAL:
+	case navigator_mission_item_s::FRAME_GLOBAL_INT:
 		position.alt = safe_point_item.altitude;
 		break;
 
-	case NAV_FRAME_GLOBAL_RELATIVE_ALT:
-	case NAV_FRAME_GLOBAL_RELATIVE_ALT_INT:
+	case navigator_mission_item_s::FRAME_GLOBAL_RELATIVE_ALT:
+	case navigator_mission_item_s::FRAME_GLOBAL_RELATIVE_ALT_INT:
 		if (!PX4_ISFINITE(home_altitude_amsl)) {
 			return false;
 		}
@@ -163,19 +210,6 @@ bool extractSafePointPosition(const mission_item_s &safe_point_item, float home_
 	return position.valid();
 }
 
-bool copyPositionToYawSetpoint(const Position &position, PositionYawSetpoint &setpoint)
-{
-	if (!position.valid()) {
-		return false;
-	}
-
-	setpoint.lat = position.lat;
-	setpoint.lon = position.lon;
-	setpoint.alt = position.alt;
-	setpoint.yaw = NAN;
-	return true;
-}
-
 loiter_point_s makeVtolLandApproachPoint(const mission_item_s &mission_item, float home_altitude_amsl)
 {
 	const Position position{mission_item.lat, mission_item.lon,
@@ -191,72 +225,6 @@ loiter_point_s makeVtolLandApproachPoint(const mission_item_s &mission_item, flo
 	approach.height_m = position.alt;
 	approach.loiter_radius_m = mission_item.loiter_radius;
 	return approach;
-}
-
-const char *failureReasonString(FailureReason failure_reason)
-{
-	switch (failure_reason) {
-	case FailureReason::kNone:
-		return "None";
-
-	case FailureReason::kNoValidGlobalPos:
-		return "NoValidGlobalPos";
-
-	case FailureReason::kInvalidRequest:
-		return "InvalidRequest";
-
-	case FailureReason::kNoValidWaypoints:
-		return "NoValidWaypoints";
-
-	case FailureReason::kNoValidSafePoints:
-		return "NoValidSafePoints";
-
-	case FailureReason::kNoValidPath:
-		return "NoValidPath";
-
-	case FailureReason::kNoSegmentsFound:
-		return "NoSegmentsFound";
-
-	case FailureReason::kInternalError:
-		return "InternalError";
-
-	case FailureReason::kLoadFailed:
-		return "LoadFailed";
-
-	case FailureReason::kInvalidProjectionContext:
-		return "InvalidProjectionContext";
-
-	case FailureReason::kNoLocalMinFound:
-		return "NoLocalMinFound";
-
-	case FailureReason::kPositionItemInvalid:
-		return "PositionItemInvalid";
-
-	case FailureReason::kNoValidCandidateFound:
-		return "NoValidCandidateFound";
-
-	case FailureReason::kUnknown:
-	default:
-		return "Unknown";
-	}
-}
-
-const char *goalTypeString(GoalType goal_type)
-{
-	switch (goal_type) {
-	case GoalType::kSafePoint:
-		return "safe_point";
-
-	case GoalType::kMissionLand:
-		return "mission_land";
-
-	case GoalType::kMissionTakeoff:
-		return "mission_takeoff";
-
-	case GoalType::kNone:
-	default:
-		return "none";
-	}
 }
 
 } // namespace mission_route

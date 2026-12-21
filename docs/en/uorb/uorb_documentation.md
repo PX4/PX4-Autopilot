@@ -16,7 +16,7 @@ The [AirspeedValidated](../msg_docs/AirspeedValidated.md) message shown below is
 # Provides information about airspeed (indicated, true, calibrated) and the source of the data.
 # Used by controllers, estimators and for airspeed reporting to operator.
 
-uint32 MESSAGE_VERSION = 1
+uint32 MESSAGE_VERSION = 2
 
 uint64 timestamp # [us] Time since system start
 
@@ -33,10 +33,7 @@ int8 SOURCE_SENSOR_3 = 3 # Sensor 3
 int8 SOURCE_SYNTHETIC = 4 # Synthetic airspeed
 
 float32 calibrated_ground_minus_wind_m_s # [m/s] [@invalid NaN] CAS calculated from groundspeed - windspeed, where windspeed is estimated based on a zero-sideslip assumption
-float32 calibraded_airspeed_synth_m_s # [m/s] [@invalid NaN] Synthetic airspeed
-float32 airspeed_derivative_filtered # [m/s^2] Filtered indicated airspeed derivative
-float32 throttle_filtered # [-] Filtered fixed-wing throttle
-float32 pitch_filtered # [rad] Filtered pitch
+float32 calibrated_airspeed_synth_m_s # [m/s] [@invalid NaN] Synthetic airspeed
 ```
 
 The main things to note are:
@@ -109,7 +106,7 @@ Field comments must all be on the same line as the field, and consist of optiona
   - Information about the field units and allowed values:
     - `[<unit>]`
       - The unit of measurement inside square brackets (note, no `@` delineator indicates a unit), such as `[m]` for metres.
-        - Allowed units include: `m`, `m/s`, `m/s^2`, `rad`, `rad/s`, `rpm`, `V`, `A`, `mA`, `mAh`, `W`, `dBm`, `s`, `ms`, `us`, `Ohm`, `MB`, `Kb/s`, `degC`, `Pa`.
+        - Allowed units include: `m`, `m/s`, `m/s^2`, `rad`, `deg`, `rad/s`, `rpm`, `V`, `A`, `mA`, `mAh`, `W`, `dBm`, `s`, `ms`, `us`, `Ohm`, `MB`, `Kb/s`, `degC`, `Pa`.
         - Units are required unless clearly invalid, such as when the field is a boolean, or is an enum value.
         - Unitless values should be specified as `[-]`.
           Note though that units are not required for boolean fields or enum fields.

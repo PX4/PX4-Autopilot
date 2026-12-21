@@ -72,6 +72,7 @@
 #include <uORB/topics/mission_result.h>
 #include <uORB/topics/offboard_control_mode.h>
 #include <uORB/topics/parameter_update.h>
+#include <uORB/topics/position_setpoint_triplet.h>
 #include <uORB/topics/power_button_state.h>
 #include <uORB/topics/rtl_time_estimate.h>
 #include <uORB/topics/sensor_gnss.h>
@@ -208,7 +209,7 @@ private:
 
 	void handleCommandsFromModeExecutors();
 
-	void modeManagementUpdate();
+	void modeManagementUpdate(hrt_abstime now);
 
 	static void onFailsafeNotifyUserTrampoline(void *arg);
 	void onFailsafeNotifyUser();
@@ -268,6 +269,7 @@ private:
 	hrt_abstime _led_armed_state_toggle {0};
 #endif
 	hrt_abstime _led_overload_toggle {0};
+	bool _led_off{false};
 
 	hrt_abstime _last_health_and_arming_check{0};
 
@@ -284,6 +286,7 @@ private:
 	bool _mode_switch_mapped{false};
 
 	float _last_manual_throttle{-1.f};
+	manual_control_setpoint_s _last_manual_control_setpoint{};
 	bool _manual_control_lost_prev{false}; ///< previous manual_control_signal_lost state, for edge detection
 
 	bool _arm_tune_played{false};
@@ -320,6 +323,7 @@ private:
 
 	uORB::SubscriptionData<mission_result_s>		_mission_result_sub{ORB_ID(mission_result)};
 	uORB::SubscriptionData<offboard_control_mode_s>		_offboard_control_mode_sub{ORB_ID(offboard_control_mode)};
+	uORB::SubscriptionData<position_setpoint_triplet_s>	_position_setpoint_triplet_sub{ORB_ID(position_setpoint_triplet)};
 
 	// Publications
 	uORB::Publication<actuator_armed_s>			_actuator_armed_pub{ORB_ID(actuator_armed)};
@@ -337,6 +341,8 @@ private:
 	// optional parameters
 	param_t _param_mav_type{PARAM_INVALID};
 	param_t _param_rc_map_fltmode{PARAM_INVALID};
+	param_t _param_ro_stick_map{PARAM_INVALID};
+	param_t _param_ca_airframe{PARAM_INVALID};
 
 	DEFINE_PARAMETERS(
 		(ParamFloat<px4::params::COM_DISARM_LAND>)  _param_com_disarm_land,
@@ -353,6 +359,7 @@ private:
 		(ParamFloat<px4::params::COM_CPU_MAX>)      _param_com_cpu_max,
 		(ParamBool<px4::params::COM_ARM_ON_BOOT>)   _param_com_arm_on_boot,
 		(ParamInt<px4::params::COM_FLTMODE_BOOT>)   _param_com_fltmode_boot,
-		(ParamInt<px4::params::NAV_RCL_ACT>)        _param_nav_rcl_act
+		(ParamInt<px4::params::NAV_RCL_ACT>)        _param_nav_rcl_act,
+		(ParamBool<px4::params::SYS_LED_OFF>)       _param_sys_led_off
 	)
 };

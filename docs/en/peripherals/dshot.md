@@ -92,12 +92,15 @@ With [Extended DShot Telemetry (EDT)](#extended-dshot-telemetry-edt) enabled, BD
 ### Hardware Support
 
 BDShot requires a flight controller with DMA-capable timers.
-Any FMU output on a supported timer can be used for BDShot — multiple timers are supported through sequential burst/capture.
+FMU outputs on a timer channel with capture DMA can be used for BDShot — multiple timers are supported through sequential burst/capture.
 
 Supported processors:
 
-- **STM32H7**: All FMU outputs on DMA-capable timers
+- **STM32H7**: All FMU outputs on DMA-capable timers, except timer 4 channel 4 and timer 15 channel 2, which have no capture DMA
 - **i.MXRT** (V6X-RT & Tropic): All FMU outputs
+
+Motors on an output without capture DMA still spin, but PX4 gets no RPM from them and reports their ESCs as offline.
+`dshot status` shows `No DMA` for these outputs.
 
 ::: info
 The ESC must be connected to FMU outputs only.
@@ -130,20 +133,34 @@ When both serial telemetry and BDShot/EDT are enabled, the driver merges data fr
 
 ## AM32 ESC Settings (EEPROM)
 
-PX4 can read and write AM32 ESC firmware settings (EEPROM) via a ground station, enabling remote ESC configuration without connecting directly to each ESC.
+PX4 logs the AM32 ESC firmware settings (EEPROM), and a ground station can read and write them without connecting to each ESC.
 
 ### Requirements
 
 - ESCs running [AM32 firmware](https://github.com/am32-firmware/AM32) with serial telemetry connected ([DSHOT_TEL_CFG](../advanced_config/parameter_reference.md#DSHOT_TEL_CFG))
 - `DSHOT_ESC_TYPE` set to `1` (AM32)
-- Ground station with ESC EEPROM support (QGroundControl feature in development)
-- MAVLink development dialect enabled on the flight controller
+- For ground station access only:
+  - Ground station with ESC EEPROM support (QGroundControl feature in development)
+  - MAVLink development dialect enabled on the flight controller
 
 ### How It Works
 
-PX4 automatically reads the full EEPROM from each ESC on boot.
+PX4 reads the full EEPROM from each ESC while disarmed: at boot, when the ESC reconnects, after its settings are saved, and when a ground station requests it.
 The ground station can then display individual settings and allow the user to modify them.
 Changes are written back to the ESC one byte at a time using the DShot programming protocol.
+
+### Logged Settings
+
+The last settings read from each ESC are logged in the `esc_eeprom_read` topic when they are read, and again every 10 seconds.
+Decode them with `Tools/esc_eeprom_decode.py` and the AM32 EEPROM layout schema, [`schema/eeprom.json`](https://github.com/ARK-Electronics/ARK32/blob/main/schema/eeprom.json) in the ARK32 firmware:
+
+```sh
+pip install pyulog
+curl -O https://raw.githubusercontent.com/ARK-Electronics/ARK32/main/schema/eeprom.json
+Tools/esc_eeprom_decode.py <log.ulg> --schema eeprom.json --esc 1
+```
+
+Omit `--esc` to decode every ESC.
 
 ## ESC Serial Passthrough
 

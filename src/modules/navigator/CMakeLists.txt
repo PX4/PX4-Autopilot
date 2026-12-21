@@ -116,6 +116,16 @@ if(CONFIG_NAVIGATOR_GEOFENCE_AVOIDANCE)
 	list(APPEND NAVIGATOR_MODULE_CONFIG geofence_avoidance_params.yaml)
 endif()
 
+if(CONFIG_NAVIGATOR_GEOFENCE_PATH_CHECKS)
+	list(APPEND NAVIGATOR_MODULE_CONFIG geofence_contingency_margin_params.yaml)
+endif()
+
+if(CONFIG_NAVIGATOR_FULL_MISSION_CACHE_SIZE)
+	list(APPEND NAVIGATOR_SOURCES mission_route_geofence.cpp mission_route_join.cpp rtl_mission_safe_point_follow.cpp rtl_route.cpp)
+	list(APPEND NAVIGATOR_DEPENDS navigator_mission_route_planner)
+	list(APPEND NAVIGATOR_MODULE_CONFIG mission_route_params.yaml)
+endif()
+
 if(CONFIG_MODULES_VISION_TARGET_ESTIMATOR)
 	list(APPEND NAVIGATOR_SOURCES prec_takeoff.cpp)
 	list(APPEND NAVIGATOR_MODULE_CONFIG prec_takeoff_params.yaml)

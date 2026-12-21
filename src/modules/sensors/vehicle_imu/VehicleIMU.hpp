@@ -76,6 +76,19 @@ public:
 
 	void PrintStatus();
 
+	/**
+	 * True once no further accel sample can fall inside the gyro window, i.e. the latest accel sample is less than one
+	 * accel interval behind the latest gyro sample. A small margin absorbs timestamp jitter, so with a shared FIFO
+	 * (same timestamps) the matching accel sample is still consumed.
+	 * Uses integer timestamp differences, since floats lose precision on large absolute timestamps.
+	 */
+	static bool AccelCaughtUp(hrt_abstime accel_timestamp_sample, hrt_abstime gyro_timestamp_sample, float accel_interval_us)
+	{
+		const int64_t accel_lag_us = static_cast<int64_t>(gyro_timestamp_sample) - static_cast<int64_t>(accel_timestamp_sample);
+		const int64_t margin_us = math::min(static_cast<int64_t>(0.25f * accel_interval_us), static_cast<int64_t>(200));
+		return accel_lag_us < static_cast<int64_t>(accel_interval_us) - margin_us;
+	}
+
 private:
 	bool ParametersUpdate(bool force = false);
 	bool Publish();
@@ -201,7 +214,7 @@ private:
 	DEFINE_PARAMETERS(
 		(ParamInt<px4::params::IMU_INTEG_RATE>) _param_imu_integ_rate,
 		(ParamBool<px4::params::SENS_IMU_AUTOCAL>) _param_sens_imu_autocal,
-		(ParamBool<px4::params::SENS_IMU_CLPNOTI>) _param_sens_imu_notify_clipping
+		(ParamBool<px4::params::SENS_IMU_CLPNOTI>) _param_sens_imu_clpnoti
 	)
 };
 

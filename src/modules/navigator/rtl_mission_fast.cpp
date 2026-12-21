@@ -98,6 +98,9 @@ void RtlMissionFast::on_activation()
 		}
 	}
 
+	// Used once: an activation without an inactive cycle before it starts at the closest item.
+	_mission_index_prior_rtl = INT32_C(-1);
+
 	if (_land_detected_sub.get().landed) {
 		// already landed, no need to do anything, invalidad the position mission item.
 		_is_current_planned_mission_item_valid = false;
@@ -163,14 +166,7 @@ void RtlMissionFast::setActiveMissionItems()
 			handleLanding(new_work_item_type, next_mission_items, num_found_items);
 
 		} else {
-			// convert mission item to a simple waypoint, keep loiter to alt
-			if (_mission_item.nav_cmd != NAV_CMD_LOITER_TO_ALT) {
-				_mission_item.nav_cmd = NAV_CMD_WAYPOINT;
-			}
-
-			_mission_item.autocontinue = true;
-			_mission_item.time_inside = 0.0f;
-
+			makeRtlPositionItem(_mission_item);
 		}
 
 		if (num_found_items > 0) {
@@ -179,12 +175,7 @@ void RtlMissionFast::setActiveMissionItems()
 
 		mission_item_to_position_setpoint(_mission_item, &pos_sp_triplet->current);
 
-		// Only set the previous position item if the current one really changed
-		if ((_work_item_type != WorkItemType::WORK_ITEM_TYPE_MOVE_TO_LAND) &&
-		    (_work_item_type != WorkItemType::WORK_ITEM_TYPE_ALIGN_TO_LAND) &&
-		    !position_setpoint_equal(&pos_sp_triplet->current, &current_setpoint_copy)) {
-			pos_sp_triplet->previous = current_setpoint_copy;
-		}
+		updatePreviousSetpointIfChanged(current_setpoint_copy);
 
 		const bool fw_on_mission_landing = _vehicle_status_sub.get().vehicle_type == vehicle_status_s::VEHICLE_TYPE_FIXED_WING
 						   && isLanding() &&
@@ -199,24 +190,12 @@ void RtlMissionFast::setActiveMissionItems()
 		}
 	}
 
-	issue_command(_mission_item);
-
-	/* set current work item type */
-	_work_item_type = new_work_item_type;
-
-	reset_mission_item_reached();
-
-	if (_mission_type == MissionType::MISSION_TYPE_MISSION) {
-		set_mission_result();
-	}
-
-	publish_navigator_mission_item(); // for logging
-	_navigator->set_position_setpoint_triplet_updated();
+	activateWorkItem(new_work_item_type);
 }
 
 rtl_time_estimate_s RtlMissionFast::calc_rtl_time_estimate()
 {
-	rtl_time_estimate_s time_estimate;
+	rtl_time_estimate_s time_estimate{};
 	time_estimate.valid = false;
 	time_estimate.timestamp = hrt_absolute_time();
 

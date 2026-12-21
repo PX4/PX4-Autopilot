@@ -65,6 +65,7 @@ list2string(HEXAGON_START_LINK_FLAGS
 	-L${TOOLSLIB}
 	-Bsymbolic
 	${TOOLSLIB}/libgcc.a
+	--wrap=access
 	--wrap=malloc
 	--wrap=calloc
 	--wrap=free
@@ -166,6 +167,7 @@ list2string(CMAKE_EXE_LINKER_FLAGS
 	-fpic
 	-shared
 	-Wl,-Bsymbolic
+	-Wl,--wrap=access
 	-Wl,--wrap=malloc
 	-Wl,--wrap=calloc
 	-Wl,--wrap=free

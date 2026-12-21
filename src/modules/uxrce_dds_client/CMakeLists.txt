@@ -43,6 +43,11 @@ else()
 	endif()
 	set(microxrceddsclient_build_dir ${CMAKE_CURRENT_BINARY_DIR})
 
+	# Upper bound for the UDP receive buffer
+	if(CONFIG_NET_ETH_PKTSIZE)
+		set(microxrceddsclient_udp_mtu_arg -DUCLIENT_UDP_TRANSPORT_MTU:STRING=${CONFIG_NET_ETH_PKTSIZE})
+	endif()
+
 	px4_add_git_submodule(TARGET git_micro_xrce_dds_client PATH "${microxrceddsclient_src_dir}")
 
 	# If a toolchain file is given, explicitly define its path when building the Micro-XRCE-DDS-CLient
@@ -70,8 +75,8 @@ else()
 		set(c_flags_with_includes "${c_flags_with_includes} -Wno-cast-align -D__PX4_NUTTX")
 	endif()
 
-	# Match UXRCE_DDS_CLIENT_UDP in uxrce_dds_client.h: NuttX targets without networking have no UDP transport
-	if(PX4_PLATFORM STREQUAL "nuttx" AND NOT CONFIG_NET)
+	# Match UXRCE_DDS_CLIENT_UDP in uxrce_dds_client.h: NuttX targets without Ethernet have no UDP transport
+	if(PX4_PLATFORM STREQUAL "nuttx" AND NOT CONFIG_NET_ETHERNET)
 		set(uclient_profile_udp OFF)
 	else()
 		set(uclient_profile_udp ON)
@@ -93,6 +98,7 @@ else()
 			-DUCLIENT_PIC:BOOL=OFF
 			-DUCLIENT_PROFILE_TCP:BOOL=OFF
 			-DUCLIENT_PROFILE_UDP:BOOL=${uclient_profile_udp}
+			${microxrceddsclient_udp_mtu_arg}
 			-DUCLIENT_PROFILE_SERIAL:BOOL=ON
 			-DUCLIENT_PROFILE_DISCOVERY:BOOL=OFF
 			-DUCLIENT_PROFILE_CUSTOM_TRANSPORT:BOOL=OFF
@@ -129,14 +135,22 @@ else()
 	target_include_directories(microxrceddsclient INTERFACE ${microxrceddsclient_build_dir}/include)
 
 
+	# PX4's topics, then those of out-of-tree messages listed in $EXTERNAL_MODULES_LOCATION/msg/dds_topics.yaml
+	include(px4_dds_topics)
+	px4_get_dds_topics_files(
+		BASE_FILE ${CMAKE_CURRENT_SOURCE_DIR}/dds_topics.yaml
+		FILES dds_topics_files
+		ARGS dds_topics_args
+	)
+
 	add_custom_command(OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/dds_topics.h
 		COMMAND ${PYTHON_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/generate_dds_topics.py
 			--client-outdir ${CMAKE_CURRENT_BINARY_DIR}
-			--dds-topics-file ${CMAKE_CURRENT_SOURCE_DIR}/dds_topics.yaml
+			${dds_topics_args}
 			--template_file ${CMAKE_CURRENT_SOURCE_DIR}/dds_topics.h.em
 		DEPENDS
 			${CMAKE_CURRENT_SOURCE_DIR}/generate_dds_topics.py
-			${CMAKE_CURRENT_SOURCE_DIR}/dds_topics.yaml
+			${dds_topics_files}
 			${CMAKE_CURRENT_SOURCE_DIR}/dds_topics.h.em
 		COMMENT "Generating XRCE-DDS topic bridge"
 	)

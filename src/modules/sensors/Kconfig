@@ -45,4 +45,11 @@ if MODULES_SENSORS
         bool "Include vehicle optical flow"
         default y
 
+    config SENSORS_IMU_INCONSISTENCY_CHECK
+        bool "Include the IMU inconsistency check"
+        default y if !BOARD_CONSTRAINED_FLASH
+        ---help---
+            Report a gyro or an accelerometer that differs from those of the
+            other IMUs in sensors_status_imu. The EKF2 selector needs it.
+
 endif #MODULES_SENSORS

@@ -38,10 +38,14 @@
  */
 
 #include "mission_route_planner.h"
+#include "mission_route_path_checker.h"
 #include "mission_route_projection.h"
 #include "support/mission_route_test_helpers.h"
 #include "test_mission_route_data.h"
 
+#include <functional>
+
+using mission_route::RouteShortcut;
 using navigator_test::route_test_reference::kAlt;
 using navigator_test::route_test_reference::kBaseLat;
 using navigator_test::route_test_reference::kBaseLon;
@@ -50,26 +54,54 @@ static constexpr uint16_t kSafePointBatchSize{CONFIG_NAVIGATOR_SAFE_POINT_BATCH_
 
 class MissionRoutePlannerTest : public ::testing::Test {};
 
-class MissionLoadCountingProvider : public VectorProvider
+class RecordingPathChecker : public mission_route::PathChecker
 {
 public:
-	MissionLoadCountingProvider(const std::vector<mission_item_s> &mission_items,
-				    const std::vector<mission_item_s> &safe_point_items)
+	std::function<bool(const mission_route::ProjectionReference &, const mission_route::RouteProjectionCandidate &)>
+	candidate_clear = [](const auto &, const auto &) { return true; };
+	std::function<bool(const mission_route::ProjectionReferenceBatch &)>
+	batch_available = [](const auto &) { return true; };
+	std::function<bool(const mission_route::Position &)> endpoint_clear = [](const auto &) { return true; };
+	bool path_available{true};
+	bool path_clear{true};
+	mutable std::vector<unsigned> batch_sizes;
+	mutable unsigned path_checks{0};
+	mutable mission_route::Position checked_start{};
+	mutable mission_route::Position checked_end{};
+
+	bool pruneCandidates(mission_route::ProjectionReferenceBatch &batch) const override
 	{
-		setMissionItems(mission_items);
-		setSafePointItems(safe_point_items);
+		batch_sizes.push_back(batch.count);
+
+		if (!batch_available(batch)) {
+			return false;
+		}
+
+		for (uint8_t i = 0; i < batch.count; ++i) {
+			auto &reference = batch.items[i];
+			auto &buffer = reference.candidate_buffer;
+			uint8_t retained = 0;
+
+			for (uint8_t j = 0; j < buffer.count; ++j) {
+				if (candidate_clear(reference, buffer.candidates[j])) {
+					buffer.candidates[retained++] = buffer.candidates[j];
+				}
+			}
+
+			buffer.count = retained;
+		}
+
+		return true;
 	}
 
-	bool loadMissionItem(int index, mission_item_s &mission_item) const override
+	bool checkPath(const mission_route::Position &start, const mission_route::Position &end, bool &clear) const override
 	{
-		_mission_load_count++;
-		return VectorProvider::loadMissionItem(index, mission_item);
+		++path_checks;
+		checked_start = start;
+		checked_end = end;
+		clear = path_available && path_clear && endpoint_clear(end);
+		return path_available;
 	}
-
-	int missionLoadCount() const { return _mission_load_count; }
-
-private:
-	mutable int _mission_load_count{0};
 };
 
 static mission_route::MissionResumeRequest makeMissionResumeRequest(const mission_route::Position &vehicle_position,
@@ -99,6 +131,15 @@ static mission_route::RtlRouteRequest makeRtlRouteRequest(const mission_route::P
 	return request;
 }
 
+// Home at an offset from the base position. A request without it has no Home position, so Home is no goal.
+static void setHome(mission_route::RtlRouteRequest &request, float north_m, float east_m, float altitude)
+{
+	const mission_route::Position home = makePositionFromOffset(kBaseLat, kBaseLon, north_m, east_m, altitude);
+	request.home_lat = home.lat;
+	request.home_lon = home.lon;
+	request.home_altitude_amsl = home.alt;
+}
+
 // Injects one mission read failure after a chosen safe-point record is loaded.
 class OneShotSafePointScanFailureProvider : public mission_route::Provider
 {
@@ -116,14 +157,14 @@ public:
 
 	int missionCount() const override { return _delegate.missionCount(); }
 
-	bool loadMissionItem(int index, mission_item_s &mission_item) const override
+	const mission_item_s *missionItem(int index) const override
 	{
 		if (_failure_armed && !_failure_injected && index == _failed_mission_index) {
 			_failure_injected = true;
-			return false;
+			return nullptr;
 		}
 
-		return _delegate.loadMissionItem(index, mission_item);
+		return _delegate.missionItem(index);
 	}
 
 	int safePointCount() const override { return _delegate.safePointCount(); }
@@ -192,6 +233,337 @@ private:
 	MissionRoutePlanner _planner;
 };
 
+TEST_F(MissionRoutePlannerTest, GeofencePrunesVehicleCandidatesBeforeContinuitySelection)
+{
+	// Two nearby parallel legs: each remains usable when the preferred leg is blocked.
+	const std::vector<mission_item_s> mission{
+		makePositionItemFromOffset(kBaseLat, kBaseLon, 0.f, 0.f, kAlt),
+		makePositionItemFromOffset(kBaseLat, kBaseLon, 0.f, 1000.f, kAlt),
+		makePositionItemFromOffset(kBaseLat, kBaseLon, 100.f, 1000.f, kAlt),
+		makePositionItemFromOffset(kBaseLat, kBaseLon, 100.f, 0.f, kAlt),
+	};
+	VectorProvider provider = makeRouteProvider(mission, {});
+	const auto vehicle = makePositionFromOffset(kBaseLat, kBaseLon, 10.f, 500.f, kAlt);
+
+	for (int32_t blocked_end : {1, 3}) {
+		SCOPED_TRACE(blocked_end);
+		auto request = makeMissionResumeRequest(vehicle, blocked_end);
+		request.projection_search_distance_m = 150.f;
+		mission_route::MissionResumePlan baseline{};
+		ASSERT_EQ(MissionRoutePlanner{provider}.planMissionResumeJoin(request, baseline), mission_route::FailureReason::kNone);
+		ASSERT_EQ(baseline.first_mission_item_index, blocked_end);
+
+		RecordingPathChecker checker;
+		checker.candidate_clear = [blocked_end](const auto &, const auto & candidate) {
+			return candidate.segment.end.idx != blocked_end;
+		};
+		MissionRoutePlanner planner{provider, &checker};
+		mission_route::MissionResumePlan plan{};
+		ASSERT_EQ(planner.planMissionResumeJoin(request, plan), mission_route::FailureReason::kNone);
+		ASSERT_TRUE(plan.valid());
+		EXPECT_EQ(plan.first_mission_item_index, blocked_end == 1 ? 3 : 1);
+		EXPECT_EQ(checker.batch_sizes, std::vector<unsigned>({1}));
+	}
+}
+
+// The prune removes every vehicle candidate: no route, and no second walk of the route.
+TEST_F(MissionRoutePlannerTest, GeofenceRejectsAllVehicleCandidates)
+{
+	const std::vector<mission_item_s> mission{
+		makeTakeoffItemFromOffset(kBaseLat, kBaseLon, 0.f, 0.f, kAlt),
+		makePositionItemFromOffset(kBaseLat, kBaseLon, 200.f, 0.f, kAlt),
+		makeLandItemFromOffset(kBaseLat, kBaseLon, 400.f, 0.f, kAlt),
+	};
+	VectorProvider baseline_provider = makeRouteProvider(mission);
+	const auto request = makeMissionResumeRequest(vehicleOnFirstSegment(), 1);
+	mission_route::MissionResumePlan plan{};
+	ASSERT_EQ(MissionRoutePlanner{baseline_provider}.planMissionResumeJoin(request, plan),
+		  mission_route::FailureReason::kNone);
+
+	RecordingPathChecker checker;
+	checker.candidate_clear = [](const auto &, const auto &) { return false; };
+	VectorProvider provider = makeRouteProvider(mission);
+	MissionRoutePlanner planner{provider, &checker};
+	EXPECT_EQ(planner.planMissionResumeJoin(request, plan), mission_route::FailureReason::kNoValidCandidateFound);
+	EXPECT_FALSE(plan.valid());
+	EXPECT_LE(provider.missionLoadCount(), baseline_provider.missionLoadCount());
+
+	auto rtl_request = makeRtlRouteRequest(request.vehicle_position, 1);
+	mission_route::RtlRoutePlan rtl_plan{};
+	EXPECT_EQ(planner.planRtlRoute(rtl_request, rtl_plan), mission_route::FailureReason::kNoValidCandidateFound);
+	EXPECT_FALSE(rtl_plan.valid());
+}
+
+TEST_F(MissionRoutePlannerTest, UnavailableGeofenceRejectsVehicleJoinForMissionAndRtl)
+{
+	const std::vector<mission_item_s> mission{
+		makeTakeoffItemFromOffset(kBaseLat, kBaseLon, 0.f, 0.f, kAlt),
+		makeLandItemFromOffset(kBaseLat, kBaseLon, 200.f, 0.f, kAlt),
+	};
+	VectorProvider provider = makeRouteProvider(mission, {});
+	RecordingPathChecker checker;
+	checker.batch_available = [](const auto &) { return false; };
+	MissionRoutePlanner planner{provider, &checker};
+	mission_route::MissionResumePlan mission_plan{};
+	EXPECT_EQ(planner.planMissionResumeJoin(makeMissionResumeRequest(vehicleOnFirstSegment(), 1), mission_plan),
+		  mission_route::FailureReason::kGeofenceUnavailable);
+	EXPECT_FALSE(mission_plan.valid());
+
+	auto request = makeRtlRouteRequest(vehicleOnFirstSegment(), 1);
+	mission_route::RtlRoutePlan rtl_plan{};
+	EXPECT_EQ(planner.planRtlRoute(request, rtl_plan), mission_route::FailureReason::kGeofenceUnavailable);
+	EXPECT_FALSE(rtl_plan.valid());
+}
+
+// Blocked safe points in the first batch lose to a clear one in the next batch, with one walk per batch.
+TEST_F(MissionRoutePlannerTest, GeofencePrunesCheaperSafePointsAcrossBatches)
+{
+	const std::vector<mission_item_s> mission{
+		makePositionItemFromOffset(kBaseLat, kBaseLon, 0.f, 0.f, kAlt),
+		makePositionItemFromOffset(kBaseLat, kBaseLon, 1000.f, 0.f, kAlt),
+	};
+	std::vector<mission_item_s> safe_points;
+
+	for (uint16_t i = 0; i < kSafePointBatchSize; ++i) {
+		safe_points.push_back(makeSafePointFromOffset(kBaseLat, kBaseLon, 110.f, 5.f, kAlt));
+	}
+
+	safe_points.push_back(makeSafePointFromOffset(kBaseLat, kBaseLon, 200.f, 20.f, kAlt));
+	const auto vehicle = makePositionFromOffset(kBaseLat, kBaseLon, 100.f, 0.f, kAlt);
+	const auto request = makeRtlRouteRequest(vehicle, 1);
+	VectorProvider baseline_provider = makeRouteProvider(mission, safe_points);
+	mission_route::RtlRoutePlan baseline{};
+	ASSERT_EQ(MissionRoutePlanner{baseline_provider}.planRtlRoute(request, baseline), mission_route::FailureReason::kNone);
+	ASSERT_LT(baseline.safe_point_index, kSafePointBatchSize);
+
+	RecordingPathChecker checker;
+	checker.candidate_clear = [](const auto & reference, const auto &) {
+		return reference.source_index < 0 || reference.source_index >= kSafePointBatchSize;
+	};
+	VectorProvider provider = makeRouteProvider(mission, safe_points);
+	MissionRoutePlanner planner{provider, &checker};
+	mission_route::RtlRoutePlan plan{};
+	ASSERT_EQ(planner.planRtlRoute(request, plan), mission_route::FailureReason::kNone);
+	ASSERT_TRUE(plan.valid());
+	EXPECT_EQ(plan.goal_type, mission_route::GoalType::kSafePoint);
+	EXPECT_EQ(plan.safe_point_index, kSafePointBatchSize);
+	EXPECT_EQ(checker.batch_sizes, std::vector<unsigned>({1, kSafePointBatchSize, 1}));
+	EXPECT_LE(provider.missionLoadCount(), baseline_provider.missionLoadCount());
+}
+
+TEST_F(MissionRoutePlannerTest, GeofenceBlockedSafePointsFallBackToMissionLand)
+{
+	const std::vector<mission_item_s> mission{
+		makePositionItemFromOffset(kBaseLat, kBaseLon, 0.f, 0.f, kAlt),
+		makePositionItemFromOffset(kBaseLat, kBaseLon, 200.f, 0.f, kAlt),
+		makeLandItemFromOffset(kBaseLat, kBaseLon, 400.f, 0.f, kAlt),
+	};
+	VectorProvider provider = makeRouteProvider(mission,
+	{makeSafePointFromOffset(kBaseLat, kBaseLon, 100.f, 20.f, kAlt)});
+	RecordingPathChecker checker;
+	checker.candidate_clear = [](const auto & reference, const auto &) { return reference.source_index < 0; };
+	MissionRoutePlanner planner{provider, &checker};
+	auto request = makeRtlRouteRequest(vehicleOnFirstSegment(), 1);
+	mission_route::RtlRoutePlan plan{};
+	ASSERT_EQ(planner.planRtlRoute(request, plan), mission_route::FailureReason::kNone);
+	ASSERT_TRUE(plan.valid());
+	EXPECT_EQ(plan.goal_type, mission_route::GoalType::kMissionLand);
+	EXPECT_EQ(plan.safe_point_index, -1);
+}
+
+TEST_F(MissionRoutePlannerTest, UnavailableLaterGeofenceBatchDiscardsEarlierWinnerAndEndpointFallback)
+{
+	const std::vector<mission_item_s> mission{
+		makeTakeoffItemFromOffset(kBaseLat, kBaseLon, 0.f, 0.f, kAlt),
+		makePositionItemFromOffset(kBaseLat, kBaseLon, 200.f, 0.f, kAlt),
+		makeLandItemFromOffset(kBaseLat, kBaseLon, 400.f, 0.f, kAlt),
+	};
+	const std::vector<mission_item_s> safe_points(static_cast<size_t>(kSafePointBatchSize) + 1,
+			makeSafePointFromOffset(kBaseLat, kBaseLon, 100.f, 20.f, kAlt));
+	VectorProvider provider = makeRouteProvider(mission, safe_points);
+	RecordingPathChecker checker;
+	checker.batch_available = [](const auto & batch) {
+		return batch.items[0].source_index < kSafePointBatchSize;
+	};
+	MissionRoutePlanner planner{provider, &checker};
+	auto request = makeRtlRouteRequest(vehicleOnFirstSegment(), 1);
+	mission_route::RtlRoutePlan plan{};
+	ASSERT_EQ(MissionRoutePlanner{provider}.planRtlRoute(request, plan), mission_route::FailureReason::kNone);
+	ASSERT_EQ(plan.goal_type, mission_route::GoalType::kSafePoint);
+	EXPECT_EQ(planner.planRtlRoute(request, plan), mission_route::FailureReason::kGeofenceUnavailable);
+	EXPECT_FALSE(plan.valid());
+	EXPECT_EQ(plan.goal_type, mission_route::GoalType::kNone);
+	EXPECT_EQ(checker.batch_sizes, std::vector<unsigned>({1, kSafePointBatchSize, 1}));
+}
+
+TEST_F(MissionRoutePlannerTest, GeofenceChecksDirectShortcutFromVehicleToSelectedGoal)
+{
+	const std::vector<mission_item_s> mission{
+		makePositionItemFromOffset(kBaseLat, kBaseLon, 0.f, 0.f, kAlt),
+		makePositionItemFromOffset(kBaseLat, kBaseLon, 100.f, 0.f, kAlt),
+	};
+	VectorProvider provider = makeRouteProvider(mission,
+	{makeSafePointFromOffset(kBaseLat, kBaseLon, 12.f, 1.f, kAlt)});
+	RecordingPathChecker checker;
+	MissionRoutePlanner planner{provider, &checker};
+	const auto request = makeRtlRouteRequest(vehicleOnFirstSegment(), 1);
+	mission_route::RtlRoutePlan plan{};
+	ASSERT_EQ(planner.planRtlRoute(request, plan), mission_route::FailureReason::kNone);
+	ASSERT_TRUE(plan.skipsRoute());
+	ASSERT_EQ(checker.path_checks, 1u);
+	EXPECT_DOUBLE_EQ(checker.checked_start.lat, request.vehicle_position.lat);
+	EXPECT_DOUBLE_EQ(checker.checked_start.lon, request.vehicle_position.lon);
+	EXPECT_FLOAT_EQ(checker.checked_start.alt, request.vehicle_position.alt);
+	EXPECT_DOUBLE_EQ(checker.checked_end.lat, plan.goal_position.lat);
+	EXPECT_DOUBLE_EQ(checker.checked_end.lon, plan.goal_position.lon);
+	EXPECT_FLOAT_EQ(checker.checked_end.alt, plan.goal_position.alt);
+
+	checker.path_clear = false;
+	ASSERT_EQ(planner.planRtlRoute(request, plan), mission_route::FailureReason::kNone);
+	EXPECT_TRUE(plan.valid());
+	EXPECT_EQ(plan.goal_type, mission_route::GoalType::kSafePoint);
+	EXPECT_FALSE(plan.skipsRoute());
+
+	checker.path_available = false;
+	EXPECT_EQ(planner.planRtlRoute(request, plan), mission_route::FailureReason::kGeofenceUnavailable);
+	EXPECT_FALSE(plan.valid());
+}
+
+TEST_F(MissionRoutePlannerTest, BlockedShortcutToHomeChecksTheJoinToTakeoff)
+{
+	const std::vector<mission_item_s> mission{
+		makeTakeoffItemFromOffset(kBaseLat, kBaseLon, 0.f, 0.f, kAlt),
+		makePositionItemFromOffset(kBaseLat, kBaseLon, 200.f, 0.f, kAlt),
+	};
+	const auto provider = makeRouteProvider(mission);
+	RecordingPathChecker checker;
+	MissionRoutePlanner planner{provider, &checker};
+	// Within 10 m of both TAKEOFF and its final leg to Home, 300 m east.
+	auto request = makeRtlRouteRequest(makePositionFromOffset(kBaseLat, kBaseLon, 3.f, 4.f, kAlt + 20.f), 1);
+	setHome(request, 0.f, 300.f, kAlt - 50.f);
+	mission_route::RtlRoutePlan plan{};
+
+	// A clear shortcut to Home never checks the unused join to TAKEOFF.
+	checker.endpoint_clear = [&](const auto & end) { return fabs(end.lon - request.home_lon) < kLatLonToleranceDeg; };
+	ASSERT_EQ(planner.planRtlRoute(request, plan), mission_route::FailureReason::kNone);
+	ASSERT_EQ(plan.goal_type, mission_route::GoalType::kHome);
+	EXPECT_EQ(plan.shortcut, RouteShortcut::kDirectToLegAltitude);
+	EXPECT_EQ(checker.path_checks, 1u);
+
+	// A blocked shortcut can still reach Home by joining the route at TAKEOFF.
+	checker.path_checks = 0;
+	checker.endpoint_clear = [&](const auto & end) { return fabs(end.lon - mission[0].lon) < kLatLonToleranceDeg; };
+	ASSERT_EQ(planner.planRtlRoute(request, plan), mission_route::FailureReason::kNone);
+	EXPECT_EQ(plan.goal_type, mission_route::GoalType::kHome);
+	EXPECT_EQ(plan.shortcut, RouteShortcut::kNone);
+	EXPECT_EQ(plan.first_mission_item_index, 0);
+	EXPECT_TRUE(plan.use_current_altitude);
+	EXPECT_EQ(checker.path_checks, 2u);
+	EXPECT_DOUBLE_EQ(checker.checked_end.lon, mission[0].lon);
+
+	checker.path_checks = 0;
+	checker.path_clear = false;
+	EXPECT_EQ(planner.planRtlRoute(request, plan), mission_route::FailureReason::kNoValidPath);
+	EXPECT_FALSE(plan.valid());
+	EXPECT_EQ(checker.path_checks, 2u);
+}
+
+// Near LAND the join keeps the live altitude and flies to the landing item. That segment gets its own fence check,
+// ending above the item at the landing leg's altitude.
+TEST_F(MissionRoutePlannerTest, GeofenceChecksMissionLandingShortcutAtCurrentAltitude)
+{
+	const std::vector<mission_item_s> mission{
+		makePositionItemFromOffset(kBaseLat, kBaseLon, 0.f, 0.f, kAlt),
+		makeLandItemFromOffset(kBaseLat, kBaseLon, 100.f, 0.f, kAlt - 50.f),
+	};
+	VectorProvider provider = makeRouteProvider(mission, {});
+	const auto vehicle = makePositionFromOffset(kBaseLat, kBaseLon, 95.f, 0.f, kAlt + 75.f);
+	const auto request = makeMissionResumeRequest(vehicle, 1);
+	mission_route::MissionResumePlan plan{};
+
+	// Without a fence checker the join is the same, with nothing to check.
+	ASSERT_EQ(MissionRoutePlanner{provider}.planMissionResumeJoin(request, plan), mission_route::FailureReason::kNone);
+	EXPECT_TRUE(plan.use_current_altitude);
+
+	RecordingPathChecker checker;
+	MissionRoutePlanner planner{provider, &checker};
+	ASSERT_EQ(planner.planMissionResumeJoin(request, plan), mission_route::FailureReason::kNone);
+	ASSERT_TRUE(plan.use_current_altitude);
+	EXPECT_EQ(plan.first_mission_item_index, 1);
+	EXPECT_FLOAT_EQ(plan.join_position.alt, vehicle.alt);
+	ASSERT_EQ(checker.path_checks, 1u);
+	EXPECT_FLOAT_EQ(checker.checked_start.alt, vehicle.alt);
+	EXPECT_FLOAT_EQ(checker.checked_end.alt, kAlt); // the landing leg's altitude
+	EXPECT_DOUBLE_EQ(checker.checked_end.lat, mission[1].lat);
+	EXPECT_DOUBLE_EQ(checker.checked_end.lon, mission[1].lon);
+
+	checker.path_clear = false;
+	EXPECT_EQ(planner.planMissionResumeJoin(request, plan), mission_route::FailureReason::kNoValidPath);
+	EXPECT_FALSE(plan.valid());
+
+	checker.path_available = false;
+	EXPECT_EQ(planner.planMissionResumeJoin(request, plan), mission_route::FailureReason::kGeofenceUnavailable);
+	EXPECT_FALSE(plan.valid());
+}
+
+TEST_F(MissionRoutePlannerTest, OverflyingTheLandingSiteKeepsTheWaypointAhead)
+{
+	// The outbound leg passes over LAND and continues 100 m before turning back.
+	const std::vector<mission_item_s> mission{
+		makePositionItemFromOffset(kBaseLat, kBaseLon, 0.f, 0.f, kAlt),
+		makePositionItemFromOffset(kBaseLat, kBaseLon, 200.f, 0.f, kAlt),
+		makeLandItemFromOffset(kBaseLat, kBaseLon, 100.f, 0.f, kAlt - 50.f),
+	};
+	TestPlanner planner(mission);
+	auto request = makeRtlRouteRequest(makePositionFromOffset(kBaseLat, kBaseLon, 100.f, 0.f, kAlt), 1);
+	setHome(request, -500.f, 0.f, kAlt - 50.f);
+	mission_route::RtlRoutePlan plan{};
+	ASSERT_EQ(planner.planRtlRoute(request, plan), mission_route::FailureReason::kNone);
+	EXPECT_EQ(plan.goal_type, mission_route::GoalType::kMissionLand);
+	EXPECT_EQ(plan.first_mission_item_index, 1);
+	EXPECT_FALSE(plan.skipsRoute());
+
+	// At the same position on the inbound leg, LAND is next and Return can land immediately.
+	request.mission_index = 2;
+	ASSERT_EQ(planner.planRtlRoute(request, plan), mission_route::FailureReason::kNone);
+	EXPECT_EQ(plan.goal_type, mission_route::GoalType::kMissionLand);
+	EXPECT_EQ(plan.first_mission_item_index, 2);
+	EXPECT_EQ(plan.shortcut, RouteShortcut::kDirect);
+}
+
+TEST_F(MissionRoutePlannerTest, BlockedDirectLandingCannotFallBackToAnAlreadyReachedRouteJoin)
+{
+	const std::vector<mission_item_s> mission{
+		makePositionItemFromOffset(kBaseLat, kBaseLon, 0.f, 0.f, kAlt),
+		makeLandItemFromOffset(kBaseLat, kBaseLon, 100.f, 0.f, kAlt - 50.f),
+	};
+	VectorProvider provider = makeRouteProvider(mission, {});
+	const auto vehicle = makePositionFromOffset(kBaseLat, kBaseLon, 95.f, 0.f, kAlt + 75.f);
+	auto request = makeRtlRouteRequest(vehicle, 1);
+	mission_route::RtlRoutePlan plan{};
+	ASSERT_EQ(MissionRoutePlanner{provider}.planRtlRoute(request, plan), mission_route::FailureReason::kNone);
+	ASSERT_TRUE(plan.skipsRoute());
+	ASSERT_TRUE(plan.use_current_altitude);
+	ASSERT_EQ(plan.goal_type, mission_route::GoalType::kMissionLand);
+
+	// Model an altitude restriction: joining horizontally at current altitude is clear,
+	// but descending to the selected endpoint is blocked. The nearby join cannot detour it.
+	class NoDescentPathChecker : public RecordingPathChecker
+	{
+	public:
+		bool checkPath(const mission_route::Position &start, const mission_route::Position &end, bool &clear) const override
+		{
+			const bool available = RecordingPathChecker::checkPath(start, end, clear);
+			clear = clear && end.alt >= start.alt;
+			return available;
+		}
+	} checker;
+	MissionRoutePlanner planner{provider, &checker};
+	EXPECT_EQ(planner.planRtlRoute(request, plan), mission_route::FailureReason::kNoValidPath);
+	EXPECT_FALSE(plan.valid());
+	EXPECT_EQ(plan.goal_type, mission_route::GoalType::kNone);
+}
+
 // ---- Mission resume join ----
 
 // Mission resume follows the route in nominal direction toward the mission endpoint.
@@ -216,28 +588,6 @@ TEST_F(MissionRoutePlannerTest, PlansNominalMissionResumeJoinToNextItem)
 	EXPECT_FALSE(plan.direction_reversed);
 	EXPECT_EQ(plan.first_mission_item_index, 1);
 	EXPECT_FALSE(plan.use_current_altitude);
-}
-
-// When the projected join directly targets LAND, execution keeps the vehicle's live altitude.
-TEST_F(MissionRoutePlannerTest, MissionResumeNearLandUsesCurrentAltitudeForJoin)
-{
-	std::vector<mission_item_s> mission{
-		makePositionItemFromOffset(kBaseLat, kBaseLon, 0.f, 0.f, kAlt),
-		makeLandItemFromOffset(kBaseLat, kBaseLon, 100.f, 0.f, kAlt - 50.f),
-	};
-	TestPlanner planner(mission);
-	const mission_route::Position vehicle_position =
-		makePositionFromOffset(kBaseLat, kBaseLon, 95.f, 0.f, kAlt + 75.f);
-	const mission_route::MissionResumeRequest request = makeMissionResumeRequest(vehicle_position, 1);
-	mission_route::MissionResumePlan plan{};
-
-	const mission_route::FailureReason status = planner.planMissionResumeJoin(request, plan);
-
-	ASSERT_EQ(status, mission_route::FailureReason::kNone) << mission_route::failureReasonString(status);
-	ASSERT_TRUE(plan.valid());
-	EXPECT_EQ(plan.first_mission_item_index, 1);
-	EXPECT_TRUE(plan.use_current_altitude);
-	EXPECT_FLOAT_EQ(plan.join_position.alt, vehicle_position.alt);
 }
 
 // An exhausted selected jump keeps its identity without forcing another repeat.
@@ -265,6 +615,56 @@ TEST_F(MissionRoutePlannerTest, ExhaustedJumpKeepsIdentityWithoutForcingRepeat)
 	EXPECT_EQ(plan.active_jump_anchor.jump_item_index, 3);
 	EXPECT_EQ(plan.first_mission_item_index, 2);
 	EXPECT_FALSE(plan.direction_reversed);
+}
+
+// Paused during a release at 1, on leg 1-3: the join runs it at 1 only from a branch-in point within the acceptance
+// radius (10 m) of 1. Farther along the leg it continues to 3 and skips the release, instead of flying back.
+TEST_F(MissionRoutePlannerTest, CurrentCommandRunsOnlyWithoutFlyingBack)
+{
+	mission_item_s release{};
+	release.nav_cmd = NAV_CMD_DO_GRIPPER;
+	const std::vector<mission_item_s> mission{
+		makePositionItemFromOffset(kBaseLat, kBaseLon, 0.f, 0.f, kAlt),
+		makePositionItemFromOffset(kBaseLat, kBaseLon, 200.f, 0.f, kAlt),
+		release,
+		makePositionItemFromOffset(kBaseLat, kBaseLon, 200.f, 200.f, kAlt),
+	};
+	TestPlanner planner(mission);
+
+	struct Row {
+		float along_m;
+		int32_t first_item;
+	};
+
+	for (const Row &row : {Row{1.f, 1}, Row{9.f, 1}, Row{11.f, 3}, Row{100.f, 3}}) {
+		SCOPED_TRACE(row.along_m);
+		// 5 m off leg 1-3.
+		const auto vehicle = makePositionFromOffset(kBaseLat, kBaseLon, 205.f, row.along_m, kAlt);
+		mission_route::MissionResumePlan plan{};
+		ASSERT_EQ(planner.planMissionResumeJoin(makeMissionResumeRequest(vehicle, 2), plan),
+			  mission_route::FailureReason::kNone);
+		EXPECT_EQ(plan.first_mission_item_index, row.first_item);
+	}
+}
+
+// Paused during the descent onto a stacked LAND, 2 m aside: the join lands from the current altitude, without a climb.
+TEST_F(MissionRoutePlannerTest, JoinDuringStackedLandingKeepsCurrentAltitude)
+{
+	const std::vector<mission_item_s> mission{
+		makePositionItemFromOffset(kBaseLat, kBaseLon, 0.f, 0.f, kAlt),
+		makePositionItemFromOffset(kBaseLat, kBaseLon, 100.f, 0.f, kAlt + 50.f),
+		makePositionItemFromOffset(kBaseLat, kBaseLon, 100.f, 0.f, kAlt + 75.f),
+		makeLandItemFromOffset(kBaseLat, kBaseLon, 100.f, 0.f, kAlt - 50.f),
+	};
+	TestPlanner planner(mission);
+	const auto vehicle = makePositionFromOffset(kBaseLat, kBaseLon, 98.f, 0.5f, kAlt + 10.f);
+	mission_route::MissionResumePlan plan{};
+
+	ASSERT_EQ(planner.planMissionResumeJoin(makeMissionResumeRequest(vehicle, 3), plan),
+		  mission_route::FailureReason::kNone);
+	EXPECT_EQ(plan.first_mission_item_index, 3);
+	EXPECT_TRUE(plan.use_current_altitude);
+	EXPECT_FLOAT_EQ(plan.join_position.alt, vehicle.alt);
 }
 
 // ---- Safe-point cost selection ----
@@ -320,7 +720,7 @@ TEST_F(MissionRoutePlannerTest, DirectShortcutUsesSelectedSafePointNotUploadOrde
 
 	ASSERT_EQ(status, mission_route::FailureReason::kNone) << mission_route::failureReasonString(status);
 	EXPECT_EQ(plan.goal_type, mission_route::GoalType::kSafePoint);
-	EXPECT_TRUE(plan.fly_direct_to_goal);
+	EXPECT_TRUE(plan.skipsRoute());
 	EXPECT_EQ(plan.safe_point_index, 1);
 }
 
@@ -359,9 +759,7 @@ TEST_F(MissionRoutePlannerTest, LowerCostSafePointInLaterBatchWins)
 	EXPECT_EQ(plan.safe_point_index, best_index);
 }
 
-// Route following is skipped only when the vehicle is close to the selected branch leg
-// in both cross-track and altitude.
-TEST_F(MissionRoutePlannerTest, SelectedBranchLegShortcutRequiresCrosstrackAndAltitudeProximity)
+TEST_F(MissionRoutePlannerTest, SelectedRallyLegShortcutRequiresHorizontalProximity)
 {
 	std::vector<mission_item_s> mission{
 		makePositionItemFromOffset(kBaseLat, kBaseLon, 0.f, 0.f, kAlt),
@@ -390,7 +788,7 @@ TEST_F(MissionRoutePlannerTest, SelectedBranchLegShortcutRequiresCrosstrackAndAl
 	EXPECT_FALSE(get_distance_to_next_waypoint(vehicle_position.lat, vehicle_position.lon,
 			close_plan.goal_position.lat, close_plan.goal_position.lon)
 		     < request.direct_goal_acceptance_radius_m);
-	EXPECT_TRUE(close_plan.fly_direct_to_goal);
+	EXPECT_TRUE(close_plan.skipsRoute());
 
 	// At the correct altitude but outside the cross-track tolerance, no skip.
 	const mission_route::Position off_leg_position =
@@ -404,9 +802,9 @@ TEST_F(MissionRoutePlannerTest, SelectedBranchLegShortcutRequiresCrosstrackAndAl
 	EXPECT_FALSE(get_distance_to_next_waypoint(off_leg_position.lat, off_leg_position.lon,
 			off_leg_plan.goal_position.lat, off_leg_plan.goal_position.lon)
 		     < request.direct_goal_acceptance_radius_m);
-	EXPECT_FALSE(off_leg_plan.fly_direct_to_goal);
+	EXPECT_FALSE(off_leg_plan.skipsRoute());
 
-	// On the branch leg but outside the altitude tolerance, no skip.
+	// From above the leg, descend towards its planned altitude on the way to the rally point.
 	mission_route::Position high_position = vehicle_position;
 	high_position.alt += 5.f * request.altitude_acceptance_radius_m;
 	request.vehicle_position = high_position;
@@ -415,72 +813,54 @@ TEST_F(MissionRoutePlannerTest, SelectedBranchLegShortcutRequiresCrosstrackAndAl
 	ASSERT_EQ(high_status, mission_route::FailureReason::kNone)
 			<< mission_route::failureReasonString(high_status);
 	ASSERT_EQ(high_plan.goal_type, mission_route::GoalType::kSafePoint);
-	EXPECT_FALSE(high_plan.fly_direct_to_goal);
+	EXPECT_EQ(high_plan.shortcut, RouteShortcut::kDirectToLegAltitude);
 }
 
-// ---- VTOL approach requirements ----
-
-// An approach block belongs to the rally right before it in the file. Rally 0 is closer to the
-// vehicle but has no approach of its own, so with require_vtol_approach rally 1 must win.
-TEST_F(MissionRoutePlannerTest, RequiredVtolApproachSelectsFartherEligibleSafePoint)
+// On the rally leg, approach at the branch-off altitude. Near the goal, land from any altitude.
+TEST_F(MissionRoutePlannerTest, BranchLegShortcutUsesBranchOffAltitude)
 {
 	std::vector<mission_item_s> mission{
 		makePositionItemFromOffset(kBaseLat, kBaseLon, 0.f, 0.f, kAlt),
-		makePositionItemFromOffset(kBaseLat, kBaseLon, 100.f, 0.f, kAlt),
-		makePositionItemFromOffset(kBaseLat, kBaseLon, 200.f, 0.f, kAlt),
+		makePositionItemFromOffset(kBaseLat, kBaseLon, 600.f, 0.f, kAlt),
 	};
+
 	std::vector<mission_item_s> safe_points{
-		makeSafePointFromOffset(kBaseLat, kBaseLon, 30.f, 15.f, kAlt), // closer rally, no approach
-		makeSafePointFromOffset(kBaseLat, kBaseLon, 80.f, 20.f, kAlt), // farther rally, owns the approach below
-		makeVtolApproachFromOffset(95.f, 20.f, kAlt + 20.f),
+		makeSafePointFromOffset(kBaseLat, kBaseLon, 300.f, 50.f, kAlt - 50.f),
 	};
 
-	TestPlanner planner(mission, safe_points);
-	const mission_route::Position vehicle_position = vehicleOnFirstSegment();
-	mission_route::RtlRouteRequest request = makeRtlRouteRequest(vehicle_position, 1);
-	request.require_vtol_approach = true;
+	VectorProvider provider = makeRouteProvider(mission, safe_points);
+	RecordingPathChecker checker;
+	MissionRoutePlanner planner{provider, &checker};
+
+	// Halfway along the leg at the branch-off altitude.
+	mission_route::RtlRouteRequest request = makeRtlRouteRequest(
+				makePositionFromOffset(kBaseLat, kBaseLon, 300.f, 25.f, kAlt), 0);
+	request.direct_goal_acceptance_radius_m = 20.f;
+	request.acceptance_radius_m = 20.f;
 	mission_route::RtlRoutePlan plan{};
+	ASSERT_EQ(planner.planRtlRoute(request, plan), mission_route::FailureReason::kNone);
+	ASSERT_EQ(plan.goal_type, mission_route::GoalType::kSafePoint);
+	EXPECT_EQ(plan.shortcut, RouteShortcut::kDirectToLegAltitude);
 
-	const mission_route::FailureReason status = planner.planRtlRoute(request, plan);
+	// Below the level leg, climb in place before taking the shortcut.
+	request.vehicle_position.alt = kAlt - 25.f;
+	ASSERT_EQ(planner.planRtlRoute(request, plan), mission_route::FailureReason::kNone);
+	ASSERT_EQ(plan.goal_type, mission_route::GoalType::kSafePoint);
+	EXPECT_EQ(plan.shortcut, RouteShortcut::kClimbThenDirect);
+	EXPECT_FLOAT_EQ(plan.branch_off_position.alt, kAlt);
 
-	ASSERT_EQ(status, mission_route::FailureReason::kNone) << mission_route::failureReasonString(status);
-	EXPECT_EQ(plan.goal_type, mission_route::GoalType::kSafePoint);
-	EXPECT_EQ(plan.safe_point_index, 1);
+	// A fence blocking the direct path keeps the original route.
+	checker.path_clear = false;
+	ASSERT_EQ(planner.planRtlRoute(request, plan), mission_route::FailureReason::kNone);
+	EXPECT_EQ(plan.shortcut, RouteShortcut::kNone);
+
+	checker.path_clear = true;
+	request.vehicle_position = makePositionFromOffset(kBaseLat, kBaseLon, 300.f, 49.f, kAlt - 25.f);
+	ASSERT_EQ(planner.planRtlRoute(request, plan), mission_route::FailureReason::kNone);
+	EXPECT_EQ(plan.shortcut, RouteShortcut::kDirect);
 }
 
-// If no rally has the required approach, normal endpoint fallback remains available.
-TEST_F(MissionRoutePlannerTest, RequiredVtolApproachFallsBackToMissionEndpoint)
-{
-	std::vector<mission_item_s> mission{
-		makeTakeoffItemFromOffset(kBaseLat, kBaseLon, 0.f, 0.f, kAlt),
-		makePositionItemFromOffset(kBaseLat, kBaseLon, 200.f, 0.f, kAlt),
-		makeLandItemFromOffset(kBaseLat, kBaseLon, 400.f, 0.f, kAlt - 10.f),
-	};
-	std::vector<mission_item_s> safe_points{
-		makeSafePointFromOffset(kBaseLat, kBaseLon, 250.f, 15.f, kAlt),
-		makeSafePointFromOffset(kBaseLat, kBaseLon, 320.f, 20.f, kAlt),
-	};
-	const int32_t land_index = 2;
-
-	TestPlanner planner(mission, safe_points);
-	const mission_route::Position vehicle_position =
-		makePositionFromOffset(kBaseLat, kBaseLon, 350.f, 0.f, kAlt);
-	mission_route::RtlRouteRequest request = makeRtlRouteRequest(vehicle_position, 1);
-	request.mission_land_index = land_index;
-	request.require_vtol_approach = true;
-	mission_route::RtlRoutePlan plan{};
-
-	const mission_route::FailureReason status = planner.planRtlRoute(request, plan);
-
-	ASSERT_EQ(status, mission_route::FailureReason::kNone) << mission_route::failureReasonString(status);
-	EXPECT_TRUE(plan.valid());
-	EXPECT_EQ(plan.goal_type, mission_route::GoalType::kMissionLand);
-	EXPECT_NEAR(plan.goal_position.lat, mission[land_index].lat, kLatLonToleranceDeg);
-	EXPECT_NEAR(plan.goal_position.lon, mission[land_index].lon, kLatLonToleranceDeg);
-}
-
-// Invalid approach records do not end a rally block when a valid approach follows.
-TEST_F(MissionRoutePlannerTest, RequiredVtolApproachScansTheWholeRallyBlock)
+TEST_F(MissionRoutePlannerTest, CloserRallyPointWinsWithoutALandingApproach)
 {
 	std::vector<mission_item_s> mission{
 		makePositionItemFromOffset(kBaseLat, kBaseLon, 0.f, 0.f, kAlt),
@@ -489,26 +869,25 @@ TEST_F(MissionRoutePlannerTest, RequiredVtolApproachScansTheWholeRallyBlock)
 	};
 
 	mission_item_s invalid_relative_approach = makeVtolApproachFromOffset(45.f, 15.f, 20.f);
-	invalid_relative_approach.frame = NAV_FRAME_GLOBAL_RELATIVE_ALT;
-	invalid_relative_approach.altitude_is_relative = true;
+	invalid_relative_approach.frame = navigator_mission_item_s::FRAME_GLOBAL_RELATIVE_ALT;
 	std::vector<mission_item_s> safe_points{
-		makeSafePointFromOffset(kBaseLat, kBaseLon, 30.f, 15.f, kAlt),
+		makeSafePointFromOffset(kBaseLat, kBaseLon, 120.f, 10.f, kAlt),
 		invalid_relative_approach,
 		makeVtolApproachFromOffset(55.f, 20.f, kAlt + 20.f),
-		makeSafePointFromOffset(kBaseLat, kBaseLon, 120.f, 10.f, kAlt),
+		makeSafePointFromOffset(kBaseLat, kBaseLon, 30.f, 15.f, kAlt),
 	};
 
 	TestPlanner planner(mission, safe_points);
 	const mission_route::Position vehicle_position = vehicleOnFirstSegment();
 	mission_route::RtlRouteRequest request = makeRtlRouteRequest(vehicle_position, 1);
-	request.require_vtol_approach = true;
 	request.home_altitude_amsl = NAN;
 	mission_route::RtlRoutePlan plan{};
 
 	const mission_route::FailureReason status = planner.planRtlRoute(request, plan);
 
 	ASSERT_EQ(status, mission_route::FailureReason::kNone) << mission_route::failureReasonString(status);
-	EXPECT_EQ(plan.safe_point_index, 0);
+	ASSERT_EQ(plan.goal_type, mission_route::GoalType::kSafePoint);
+	EXPECT_EQ(plan.safe_point_index, 3); // The closer rally has no approach records.
 }
 
 // Approach records do not consume rally-point slots in a projection batch.
@@ -527,11 +906,10 @@ TEST_F(MissionRoutePlannerTest, ApproachRecordsDoNotConsumeSafePointBatchCapacit
 		safe_points.push_back(makeVtolApproachFromOffset(20.f + i, 30.f, kAlt + 20.f));
 	}
 
-	MissionLoadCountingProvider provider{mission, safe_points};
+	VectorProvider provider = makeRouteProvider(mission, safe_points);
 	MissionRoutePlanner planner{provider};
 	const mission_route::Position vehicle_position = vehicleOnFirstSegment();
 	mission_route::RtlRouteRequest request = makeRtlRouteRequest(vehicle_position, 1);
-	request.require_vtol_approach = true;
 	mission_route::RtlRoutePlan plan{};
 
 	const mission_route::FailureReason status = planner.planRtlRoute(request, plan);
@@ -541,59 +919,240 @@ TEST_F(MissionRoutePlannerTest, ApproachRecordsDoNotConsumeSafePointBatchCapacit
 	EXPECT_LE(provider.missionLoadCount(), 4 * static_cast<int>(mission.size()));
 }
 
-// ---- LAND and mission endpoint fallback ----
+// ---- Home and mission landing fallback ----
 
-// The published index points to a waypoint even though a later LAND exists. The planner must
-// reject that exact item and use takeoff fallback instead of rescanning the mission for LAND.
-TEST_F(MissionRoutePlannerTest, MissionEndpointFallbackDoesNotRescanNonLandConfiguredIndex)
+// WHY: Mission climbs where the vehicle stands and then flies to the first position item, so a TAKEOFF item can be far
+// from Home and is no place to land. Return to Home flies that leg back, as RTL_TYPE 2 and 4 do.
+// WHAT: Home 300 m east of the first position item, a TAKEOFF or a waypoint: back along the route to the item at its
+// altitude, then to Home.
+TEST_F(MissionRoutePlannerTest, HomeIsReachedThroughTheFirstPositionItem)
 {
-	std::vector<mission_item_s> mission{
-		makeTakeoffItemFromOffset(kBaseLat, kBaseLon, 0.f, 0.f, kAlt),
-		makePositionItemFromOffset(kBaseLat, kBaseLon, 200.f, 0.f, kAlt),
-		makePositionItemFromOffset(kBaseLat, kBaseLon, 300.f, 0.f, kAlt),
-		makeLandItemFromOffset(kBaseLat, kBaseLon, 400.f, 0.f, kAlt - 10.f),
-	};
-	const int32_t non_land_index = 2;
+	for (const uint16_t first_cmd : {NAV_CMD_TAKEOFF, NAV_CMD_WAYPOINT}) {
+		for (const bool preceding_command : {false, true}) {
+			SCOPED_TRACE(::testing::Message() << "first item " << first_cmd << ", preceding command " << preceding_command);
+			std::vector<mission_item_s> mission{
+				makePositionItemFromOffset(kBaseLat, kBaseLon, 0.f, 0.f, kAlt, first_cmd),
+				makePositionItemFromOffset(kBaseLat, kBaseLon, 200.f, 0.f, kAlt),
+			};
 
-	TestPlanner planner(mission);
-	const mission_route::Position vehicle_position =
-		makePositionFromOffset(kBaseLat, kBaseLon, 350.f, 0.f, kAlt);
-	mission_route::RtlRouteRequest request = makeRtlRouteRequest(vehicle_position, 2);
-	request.mission_land_index = non_land_index;
-	mission_route::RtlRoutePlan plan{};
+			if (preceding_command) {
+				mission_item_s speed_change{};
+				speed_change.nav_cmd = NAV_CMD_DO_CHANGE_SPEED;
+				mission.insert(mission.begin(), speed_change);
+			}
 
-	const mission_route::FailureReason status = planner.planRtlRoute(request, plan);
+			const int32_t first_index = preceding_command ? 1 : 0;
+			TestPlanner planner(mission);
+			mission_route::RtlRouteRequest request = makeRtlRouteRequest(makePositionFromOffset(kBaseLat, kBaseLon, 50.f, 0.f,
+					kAlt), first_index + 1);
+			setHome(request, 0.f, 300.f, kAlt - 100.f);
+			mission_route::RtlRoutePlan plan{};
 
-	ASSERT_EQ(status, mission_route::FailureReason::kNone) << mission_route::failureReasonString(status);
-	EXPECT_EQ(plan.goal_type, mission_route::GoalType::kMissionTakeoff);
-	EXPECT_NEAR(plan.goal_position.lat, mission[0].lat, kLatLonToleranceDeg);
-	EXPECT_NEAR(plan.goal_position.lon, mission[0].lon, kLatLonToleranceDeg);
+			ASSERT_EQ(planner.planRtlRoute(request, plan), mission_route::FailureReason::kNone);
+			ASSERT_TRUE(plan.valid());
+			EXPECT_EQ(plan.goal_type, mission_route::GoalType::kHome);
+			EXPECT_EQ(plan.safe_point_index, -1);
+			EXPECT_NEAR(plan.goal_position.lat, request.home_lat, kLatLonToleranceDeg);
+			EXPECT_NEAR(plan.goal_position.lon, request.home_lon, kLatLonToleranceDeg);
+			EXPECT_FLOAT_EQ(plan.goal_position.alt, request.home_altitude_amsl);
+			EXPECT_TRUE(plan.direction_reversed);
+			EXPECT_FALSE(plan.skipsRoute());
+			EXPECT_EQ(plan.first_mission_item_index, first_index);
+			EXPECT_EQ(plan.branch_off_mission_item_index, first_index);
+			EXPECT_NEAR(plan.branch_off_position.lat, mission[first_index].lat, kLatLonToleranceDeg);
+			EXPECT_NEAR(plan.branch_off_position.lon, mission[first_index].lon, kLatLonToleranceDeg);
+			EXPECT_FLOAT_EQ(plan.branch_off_position.alt, kAlt);
+		}
+	}
 }
 
-// Returning to TAKEOFF uses home altitude, never the takeoff item's climb altitude.
-TEST_F(MissionRoutePlannerTest, MissionTakeoffFallbackRequiresHomeAltitude)
+// WHY: the leg from the first position item to Home is flown level. From an item at or below Home's altitude it would
+// end in the ground, for example from a first waypoint in a valley below Home.
+// WHAT: Home is a goal only with a position, an altitude, and a first position item above it.
+TEST_F(MissionRoutePlannerTest, HomeIsAGoalOnlyBelowTheFirstPositionItem)
 {
-	std::vector<mission_item_s> mission{
-		makeTakeoffItemFromOffset(kBaseLat, kBaseLon, 0.f, 0.f, kAlt),
+	const std::vector<mission_item_s> mission{
+		makePositionItemFromOffset(kBaseLat, kBaseLon, 0.f, 0.f, kAlt),
 		makePositionItemFromOffset(kBaseLat, kBaseLon, 200.f, 0.f, kAlt),
 	};
 	TestPlanner planner(mission);
-	mission_route::RtlRouteRequest request = makeRtlRouteRequest(vehicleOnFirstSegment(), 1);
-	request.home_altitude_amsl = kAlt - 100.f;
+	mission_route::RtlRouteRequest request = makeRtlRouteRequest(makePositionFromOffset(kBaseLat, kBaseLon, 50.f, 0.f,
+			kAlt), 1);
 	mission_route::RtlRoutePlan plan{};
 
-	ASSERT_EQ(planner.planRtlRoute(request, plan), mission_route::FailureReason::kNone);
-	ASSERT_TRUE(plan.valid());
-	EXPECT_EQ(plan.goal_type, mission_route::GoalType::kMissionTakeoff);
-	EXPECT_FLOAT_EQ(plan.goal_position.alt, request.home_altitude_amsl);
-
-	request.home_altitude_amsl = NAN;
+	// GIVEN: no Home position
+	request.home_altitude_amsl = kAlt - 100.f;
 	EXPECT_EQ(planner.planRtlRoute(request, plan), mission_route::FailureReason::kNoValidSafePoints);
 	EXPECT_FALSE(plan.valid());
-	EXPECT_EQ(plan.goal_type, mission_route::GoalType::kNone);
+
+	// GIVEN: Home without an altitude, above the item, at its altitude and 1 m below it
+	for (const float home_alt : {NAN, kAlt + 1.f, kAlt, kAlt - 1.f}) {
+		SCOPED_TRACE(::testing::Message() << "Home altitude " << home_alt);
+		setHome(request, 0.f, 300.f, home_alt);
+		const bool home_is_goal = home_alt < kAlt;
+
+		EXPECT_EQ(planner.planRtlRoute(request, plan), home_is_goal ? mission_route::FailureReason::kNone
+			  : mission_route::FailureReason::kNoValidSafePoints);
+		EXPECT_EQ(plan.goal_type, home_is_goal ? mission_route::GoalType::kHome : mission_route::GoalType::kNone);
+
+		if (home_is_goal) {
+			EXPECT_FLOAT_EQ(plan.branch_off_position.alt, kAlt);
+		}
+	}
 }
 
-// Without home altitude, an absolute-altitude LAND still works even when TAKEOFF is closer.
+// WHY: the flight to Home does not end at the first position item: the leg from there to Home counts too.
+// WHAT: Home 300 m east of the first item of a 400 m route to a landing. 150 m along the route the landing is the
+// shorter flight (250 m against 450 m); 20 m along it Home is (320 m against 380 m).
+TEST_F(MissionRoutePlannerTest, HomeAndMissionLandingCompareTheWholeFlight)
+{
+	constexpr float land_north_m = 400.f;
+	constexpr float home_east_m = 300.f;
+	const std::vector<mission_item_s> mission{
+		makeTakeoffItemFromOffset(kBaseLat, kBaseLon, 0.f, 0.f, kAlt),
+		makePositionItemFromOffset(kBaseLat, kBaseLon, 200.f, 0.f, kAlt),
+		makeLandItemFromOffset(kBaseLat, kBaseLon, land_north_m, 0.f, kAlt - 100.f),
+	};
+	TestPlanner planner(mission);
+
+	for (const float north_m : {20.f, 75.f, 150.f}) {
+		SCOPED_TRACE(::testing::Message() << north_m << " m along the route");
+		mission_route::RtlRouteRequest request = makeRtlRouteRequest(makePositionFromOffset(kBaseLat, kBaseLon, north_m, 0.f,
+				kAlt), 1);
+		setHome(request, 0.f, home_east_m, kAlt - 100.f);
+		mission_route::RtlRoutePlan plan{};
+		const bool home_is_shorter = north_m + home_east_m < land_north_m - north_m;
+
+		ASSERT_EQ(planner.planRtlRoute(request, plan), mission_route::FailureReason::kNone);
+		ASSERT_TRUE(plan.valid());
+		EXPECT_EQ(plan.goal_type, home_is_shorter ? mission_route::GoalType::kHome : mission_route::GoalType::kMissionLand);
+		EXPECT_EQ(plan.direction_reversed, home_is_shorter);
+		EXPECT_EQ(plan.branch_off_mission_item_index, home_is_shorter ? 0 : -1);
+	}
+}
+
+// WHY: no mission leg runs from the first position item to Home, so only Return can check that leg against the
+// geofence. It is flown level, so the point above Home is at the altitude of the item.
+// WHAT: the leg is checked as the leg to a rally point is. Blocked, Return has no route or lands at the mission
+// landing; with the geofence unavailable it has no route.
+TEST_F(MissionRoutePlannerTest, GeofenceChecksTheLegToHome)
+{
+	std::vector<mission_item_s> mission{
+		makeTakeoffItemFromOffset(kBaseLat, kBaseLon, 0.f, 0.f, kAlt),
+		makePositionItemFromOffset(kBaseLat, kBaseLon, 200.f, 0.f, kAlt),
+	};
+	VectorProvider provider = makeRouteProvider(mission);
+	RecordingPathChecker checker;
+	MissionRoutePlanner planner{provider, &checker};
+	mission_route::RtlRouteRequest request = makeRtlRouteRequest(makePositionFromOffset(kBaseLat, kBaseLon, 50.f, 0.f,
+			kAlt), 1);
+	request.safe_point_arrival_height_m = 30.f;
+	setHome(request, 0.f, 300.f, kAlt - 100.f);
+	mission_route::RtlRoutePlan plan{};
+
+	// Without rally points, Home is the only reference that is not the vehicle.
+	mission_route::Position checked_home{};
+	mission_route::Position checked_leg_start{};
+	float checked_height{NAN};
+	bool leg_clear{true};
+	bool leg_check_available{true};
+	checker.candidate_clear = [&](const auto & reference, const auto & candidate) {
+		if (reference.source_index < 0) {
+			return true;
+		}
+
+		checked_home = reference.position;
+		checked_leg_start = candidate.projection;
+		return leg_clear;
+	};
+	checker.batch_available = [&](const auto & batch) {
+		if (batch.items[0].source_index < 0) {
+			return true;
+		}
+
+		checked_height = batch.safe_point_arrival_height_m;
+		return leg_check_available;
+	};
+
+	// WHEN: the leg is clear
+	ASSERT_EQ(planner.planRtlRoute(request, plan), mission_route::FailureReason::kNone);
+
+	// THEN: Home is the goal, checked from the item to Home with the point above Home at the item's altitude
+	EXPECT_EQ(plan.goal_type, mission_route::GoalType::kHome);
+	EXPECT_NEAR(checked_home.lat, request.home_lat, kLatLonToleranceDeg);
+	EXPECT_NEAR(checked_home.lon, request.home_lon, kLatLonToleranceDeg);
+	EXPECT_FLOAT_EQ(checked_home.alt, request.home_altitude_amsl);
+	EXPECT_NEAR(checked_leg_start.lat, mission[0].lat, kLatLonToleranceDeg);
+	EXPECT_NEAR(checked_leg_start.lon, mission[0].lon, kLatLonToleranceDeg);
+	EXPECT_FLOAT_EQ(checked_height, 100.f);
+
+	// WHEN: the leg is blocked, without and with a mission landing
+	leg_clear = false;
+	EXPECT_EQ(planner.planRtlRoute(request, plan), mission_route::FailureReason::kNoValidSafePoints);
+	EXPECT_FALSE(plan.valid());
+
+	mission.push_back(makeLandItemFromOffset(kBaseLat, kBaseLon, 400.f, 0.f, kAlt - 100.f));
+	provider.setMissionItems(mission);
+	ASSERT_EQ(planner.planRtlRoute(request, plan), mission_route::FailureReason::kNone);
+	EXPECT_EQ(plan.goal_type, mission_route::GoalType::kMissionLand);
+
+	// WHEN: the leg cannot be checked
+	leg_check_available = false;
+	EXPECT_EQ(planner.planRtlRoute(request, plan), mission_route::FailureReason::kGeofenceUnavailable);
+	EXPECT_FALSE(plan.valid());
+}
+
+// WHY: next to Home, or on the leg between Home and the first position item, flying back to the route first is a
+// detour. Example: Return on the way from Home to a TAKEOFF item 300 m away.
+TEST_F(MissionRoutePlannerTest, ShortcutToHomeUsesTheFinalLeg)
+{
+	// Home 300 m south of the TAKEOFF item and 100 m below it.
+	const std::vector<mission_item_s> mission{
+		makeTakeoffItemFromOffset(kBaseLat, kBaseLon, 300.f, 0.f, kAlt),
+		makePositionItemFromOffset(kBaseLat, kBaseLon, 500.f, 0.f, kAlt),
+	};
+	VectorProvider provider = makeRouteProvider(mission);
+	RecordingPathChecker checker;
+	MissionRoutePlanner planner{provider, &checker};
+
+	const struct {
+		const char *vehicle;
+		float north_m;
+		float alt;
+		RouteShortcut expected;
+	} cases[] {
+		{"climbing above Home", 2.f, kAlt - 90.f, RouteShortcut::kDirect},
+		{"near Home and 19 m below the leg", 2.f, kAlt - 19.f, RouteShortcut::kDirect},
+		{"near Home and 30 m above the leg", 2.f, kAlt + 30.f, RouteShortcut::kDirect},
+		{"on the leg to Home", 150.f, kAlt, RouteShortcut::kDirectToLegAltitude},
+		{"19 m below the leg", 150.f, kAlt - 19.f, RouteShortcut::kDirectToLegAltitude},
+		{"20 m below the leg", 150.f, kAlt - 20.f, RouteShortcut::kDirectToLegAltitude},
+		{"21 m below the leg", 150.f, kAlt - 21.f, RouteShortcut::kClimbThenDirect},
+		{"30 m above the leg", 150.f, kAlt + 30.f, RouteShortcut::kDirectToLegAltitude},
+	};
+
+	for (const auto &c : cases) {
+		SCOPED_TRACE(c.vehicle);
+		mission_route::RtlRouteRequest request = makeRtlRouteRequest(makePositionFromOffset(kBaseLat, kBaseLon, c.north_m,
+				0.f, c.alt), 0);
+		setHome(request, 0.f, 0.f, kAlt - 100.f);
+		request.altitude_acceptance_radius_m = 20.f;
+		mission_route::RtlRoutePlan plan{};
+
+		checker.path_clear = true;
+		ASSERT_EQ(planner.planRtlRoute(request, plan), mission_route::FailureReason::kNone);
+		EXPECT_EQ(plan.goal_type, mission_route::GoalType::kHome);
+		EXPECT_EQ(plan.shortcut, c.expected);
+
+		checker.path_clear = false;
+		ASSERT_EQ(planner.planRtlRoute(request, plan), mission_route::FailureReason::kNone);
+		EXPECT_EQ(plan.goal_type, mission_route::GoalType::kHome);
+		EXPECT_FALSE(plan.skipsRoute());
+		EXPECT_EQ(plan.branch_off_mission_item_index, 0);
+	}
+}
+
+// Without the Home altitude Home is no goal. An absolute-altitude LAND is, also when the route start is closer.
 TEST_F(MissionRoutePlannerTest, MissingHomeAltitudeKeepsAbsoluteMissionLandFallback)
 {
 	std::vector<mission_item_s> mission{
@@ -603,8 +1162,7 @@ TEST_F(MissionRoutePlannerTest, MissingHomeAltitudeKeepsAbsoluteMissionLandFallb
 	};
 	TestPlanner planner(mission);
 	mission_route::RtlRouteRequest request = makeRtlRouteRequest(vehicleOnFirstSegment(), 1);
-	request.home_altitude_amsl = NAN;
-	request.mission_land_index = 2;
+	setHome(request, 0.f, 0.f, NAN);
 	mission_route::RtlRoutePlan plan{};
 
 	const mission_route::FailureReason status = planner.planRtlRoute(request, plan);
@@ -645,19 +1203,19 @@ TEST_F(MissionRoutePlannerTest, MissionEndpointFallbackUsesLandRouteDistance)
 {
 	std::vector<mission_item_s> mission{
 		makeTakeoffItemFromOffset(kBaseLat, kBaseLon, 0.f, 0.f, kAlt),
-		makeVtolTransitionItem(vtol_vehicle_status_s::VEHICLE_VTOL_STATE_FW),
+		makeVtolTransitionItem(kVtolFw),
 		makePositionItemFromOffset(kBaseLat, kBaseLon, 200.f, 0.f, kAlt),
 		makeLandItemFromOffset(kBaseLat, kBaseLon, 400.f, 0.f, kAlt - 10.f),
 		makePositionItemFromOffset(kBaseLat, kBaseLon, 1000.f, 0.f, kAlt),
 	};
 	const int32_t land_index = 3;
 
-	MissionLoadCountingProvider provider{mission, {}};
+	VectorProvider provider = makeRouteProvider(mission);
+	provider.setMissionLoadFailures({4}); // reading the waypoint after LAND would fail the plan
 	MissionRoutePlanner planner{provider};
 	const mission_route::Position vehicle_position =
 		makePositionFromOffset(kBaseLat, kBaseLon, 350.f, 0.f, kAlt);
 	mission_route::RtlRouteRequest request = makeRtlRouteRequest(vehicle_position, 2);
-	request.mission_land_index = land_index;
 	mission_route::RtlRoutePlan plan{};
 
 	const mission_route::FailureReason status = planner.planRtlRoute(request, plan);
@@ -667,14 +1225,15 @@ TEST_F(MissionRoutePlannerTest, MissionEndpointFallbackUsesLandRouteDistance)
 	EXPECT_FALSE(plan.direction_reversed);
 	EXPECT_NEAR(plan.goal_position.lat, mission[land_index].lat, kLatLonToleranceDeg);
 	EXPECT_NEAR(plan.goal_position.lon, mission[land_index].lon, kLatLonToleranceDeg);
-	EXPECT_EQ(provider.missionLoadCount(), 6); // the waypoint after LAND is never loaded
+	// One route scan, the branch-in segment's two items and the landing lookup.
+	EXPECT_LE(provider.missionLoadCount(), 7);
 }
 
 // LAND as the first position leaves no route segment to plan.
 TEST_F(MissionRoutePlannerTest, MissionLandAsFirstPositionHasNoRouteSegment)
 {
 	std::vector<mission_item_s> mission{
-		makeVtolTransitionItem(vtol_vehicle_status_s::VEHICLE_VTOL_STATE_MC),
+		makeVtolTransitionItem(kVtolMc),
 		makeLandItemFromOffset(kBaseLat, kBaseLon, 0.f, 0.f, kAlt),
 		makePositionItemFromOffset(kBaseLat, kBaseLon, 500.f, 0.f, kAlt),
 	};
@@ -684,13 +1243,12 @@ TEST_F(MissionRoutePlannerTest, MissionLandAsFirstPositionHasNoRouteSegment)
 	const mission_route::Position vehicle_position =
 		makePositionFromOffset(kBaseLat, kBaseLon, 0.f, 0.f, kAlt);
 	mission_route::RtlRouteRequest request = makeRtlRouteRequest(vehicle_position, land_index);
-	request.mission_land_index = land_index;
 	mission_route::RtlRoutePlan plan{};
 	plan.goal_type = mission_route::GoalType::kMissionLand;
 
 	const mission_route::FailureReason status = planner.planRtlRoute(request, plan);
 
-	EXPECT_EQ(status, mission_route::FailureReason::kNoSegmentsFound);
+	EXPECT_EQ(status, mission_route::FailureReason::kNoValidWaypoints);
 	EXPECT_FALSE(plan.valid());
 	EXPECT_EQ(plan.goal_type, mission_route::GoalType::kNone);
 }
@@ -713,7 +1271,6 @@ TEST_F(MissionRoutePlannerTest, SafePointAfterMissionLandBranchesFromLandEndpoin
 	const mission_route::Position vehicle_position =
 		makePositionFromOffset(kBaseLat, kBaseLon, 350.f, 0.f, kAlt);
 	mission_route::RtlRouteRequest request = makeRtlRouteRequest(vehicle_position, 1);
-	request.mission_land_index = land_index;
 	mission_route::RtlRoutePlan plan{};
 
 	const mission_route::FailureReason status = planner.planRtlRoute(request, plan);
@@ -762,7 +1319,7 @@ TEST_F(MissionRoutePlannerTest, StackedLandKeepsInteriorSafePointBranchOff)
 	ASSERT_TRUE(plan.valid());
 	EXPECT_EQ(plan.goal_type, mission_route::GoalType::kSafePoint);
 	EXPECT_EQ(plan.safe_point_index, 0);
-	EXPECT_FALSE(plan.fly_direct_to_goal);
+	EXPECT_FALSE(plan.skipsRoute());
 	EXPECT_TRUE(plan.direction_reversed);
 	// In reverse, Q replaces the target A (index 0) on the A -> B segment.
 	EXPECT_EQ(plan.branch_off_mission_item_index, 0);
@@ -805,12 +1362,57 @@ TEST_F(MissionRoutePlannerTest, StackedTakeoffKeepsInteriorSafePointBranchOff)
 	ASSERT_TRUE(plan.valid());
 	EXPECT_EQ(plan.goal_type, mission_route::GoalType::kSafePoint);
 	EXPECT_EQ(plan.safe_point_index, 0);
-	EXPECT_FALSE(plan.fly_direct_to_goal);
+	EXPECT_FALSE(plan.skipsRoute());
 	EXPECT_FALSE(plan.direction_reversed);
 	// In nominal direction, Q replaces the target C (index 3) on the T2 -> C segment.
 	EXPECT_EQ(plan.branch_off_mission_item_index, 3);
 	EXPECT_NEAR(plan.branch_off_position.lat, safe_points[0].lat, kLatLonToleranceDeg);
 	EXPECT_NEAR(plan.branch_off_position.lon, mission[0].lon, kLatLonToleranceDeg);
+}
+
+// WHY: Return flies the leg from the branch-off point to the rally point level and waits there. Arriving lower than the
+// arrival height above the rally point, it would reach a rally point on a hill at ground level.
+// WHAT: the branch-off point is at the route altitude, or the arrival height above the rally point if that is higher.
+TEST_F(MissionRoutePlannerTest, BranchOffIsAtLeastTheArrivalHeightAboveItsRallyPoint)
+{
+	// A (0) ------- Q (100) ------- B (200), 50 m above kAlt, with the rally point R 30 m east of Q.
+	const std::vector<mission_item_s> mission{
+		makePositionItemFromOffset(kBaseLat, kBaseLon, 0.f, 0.f, kAlt + 50.f),
+		makePositionItemFromOffset(kBaseLat, kBaseLon, 200.f, 0.f, kAlt + 50.f),
+	};
+
+	// Far below the route, 10 m below it, above it.
+	for (const float rally_alt : {kAlt, kAlt + 40.f, kAlt + 70.f}) {
+		SCOPED_TRACE(::testing::Message() << "rally point " << rally_alt - kAlt << " m above kAlt");
+		const std::vector<mission_item_s> safe_points{makeSafePointFromOffset(kBaseLat, kBaseLon, 100.f, 30.f, rally_alt)};
+		TestPlanner planner(mission, safe_points);
+		mission_route::RtlRouteRequest request = makeRtlRouteRequest(makePositionFromOffset(kBaseLat, kBaseLon, 20.f, 0.f,
+				kAlt + 50.f), 1);
+		request.safe_point_arrival_height_m = 30.f;
+		mission_route::RtlRoutePlan plan{};
+
+		ASSERT_EQ(planner.planRtlRoute(request, plan), mission_route::FailureReason::kNone);
+		ASSERT_EQ(plan.goal_type, mission_route::GoalType::kSafePoint);
+		EXPECT_FALSE(plan.skipsRoute());
+		EXPECT_NEAR(plan.branch_off_position.alt, math::max(kAlt + 50.f, rally_alt + 30.f), 0.01f);
+	}
+}
+
+TEST_F(MissionRoutePlannerTest, RejectsInvalidSafePointArrivalHeight)
+{
+	const std::vector<mission_item_s> mission{
+		makePositionItemFromOffset(kBaseLat, kBaseLon, 0.f, 0.f, kAlt),
+		makePositionItemFromOffset(kBaseLat, kBaseLon, 200.f, 0.f, kAlt, NAV_CMD_LAND),
+	};
+	TestPlanner planner(mission);
+	auto request = makeRtlRouteRequest(makePositionFromOffset(kBaseLat, kBaseLon, 20.f, 0.f, kAlt), 1);
+	mission_route::RtlRoutePlan plan{};
+
+	for (const float height : {-1.f, NAN, INFINITY}) {
+		request.safe_point_arrival_height_m = height;
+		EXPECT_EQ(planner.planRtlRoute(request, plan), mission_route::FailureReason::kInvalidRequest);
+		EXPECT_FALSE(plan.valid());
+	}
 }
 
 // RTL during the descent onto a stacked LAND with the mission landing as goal: a small drift toward
@@ -827,7 +1429,6 @@ TEST_F(MissionRoutePlannerTest, RtlDuringStackedLandingKeepsCurrentAltitude)
 	const mission_route::Position vehicle_position =
 		makePositionFromOffset(kBaseLat, kBaseLon, 98.f, 0.5f, kAlt + 10.f);
 	mission_route::RtlRouteRequest request = makeRtlRouteRequest(vehicle_position, 3);
-	request.mission_land_index = 3;
 	mission_route::RtlRoutePlan plan{};
 
 	const mission_route::FailureReason status = planner.planRtlRoute(request, plan);
@@ -838,13 +1439,13 @@ TEST_F(MissionRoutePlannerTest, RtlDuringStackedLandingKeepsCurrentAltitude)
 	EXPECT_EQ(plan.first_mission_item_index, 3);
 	EXPECT_FALSE(plan.direction_reversed);
 	EXPECT_TRUE(plan.use_current_altitude);
-	EXPECT_TRUE(plan.fly_direct_to_goal);
+	EXPECT_TRUE(plan.skipsRoute());
 	EXPECT_FLOAT_EQ(plan.join_position.alt, vehicle_position.alt);
 }
 
 // While TAKEOFF is the current item no segment contains its index, since nothing precedes it.
-// Inward drift must still return to TAKEOFF at the current altitude instead of climbing first.
-TEST_F(MissionRoutePlannerTest, RtlDuringInitialStackedTakeoffKeepsCurrentAltitude)
+// Inward drift above Home must still fly straight to Home instead of joining the route first.
+TEST_F(MissionRoutePlannerTest, RtlDuringInitialStackedTakeoffFliesStraightToHome)
 {
 	for (const bool preceding_command : {false, true}) {
 		std::vector<mission_item_s> mission{
@@ -867,23 +1468,24 @@ TEST_F(MissionRoutePlannerTest, RtlDuringInitialStackedTakeoffKeepsCurrentAltitu
 		for (const float east_m : {0.f, 0.5f}) {
 			SCOPED_TRACE(::testing::Message() << "TAKEOFF index=" << takeoff_index << ", east=" << east_m);
 			const auto vehicle_position = makePositionFromOffset(kBaseLat, kBaseLon, 2.f, east_m, kAlt + 10.f);
-			const auto request = makeRtlRouteRequest(vehicle_position, takeoff_index);
+			auto request = makeRtlRouteRequest(vehicle_position, takeoff_index);
+			setHome(request, 0.f, 0.f, kAlt);
 			mission_route::RtlRoutePlan plan{};
 			ASSERT_EQ(planner.planRtlRoute(request, plan), mission_route::FailureReason::kNone);
 			ASSERT_TRUE(plan.valid());
-			EXPECT_EQ(plan.goal_type, mission_route::GoalType::kMissionTakeoff);
+			EXPECT_EQ(plan.goal_type, mission_route::GoalType::kHome);
 			EXPECT_EQ(plan.first_mission_item_index, takeoff_index);
 			EXPECT_TRUE(plan.direction_reversed);
 			EXPECT_TRUE(plan.use_current_altitude);
-			EXPECT_TRUE(plan.fly_direct_to_goal);
+			EXPECT_TRUE(plan.skipsRoute());
 			EXPECT_FLOAT_EQ(plan.join_position.alt, vehicle_position.alt);
 		}
 	}
 }
 
-// RTL during the climb above TAKEOFF with the takeoff location as goal: the vehicle returns at its
-// current altitude instead of first climbing to the top of the stack.
-TEST_F(MissionRoutePlannerTest, RtlDuringStackedTakeoffClimbKeepsCurrentAltitude)
+// RTL during the climb above TAKEOFF with Home below it as goal: the vehicle flies straight to Home
+// instead of first climbing to the top of the stack.
+TEST_F(MissionRoutePlannerTest, RtlDuringStackedTakeoffClimbFliesStraightToHome)
 {
 	std::vector<mission_item_s> mission{
 		makeTakeoffItemFromOffset(kBaseLat, kBaseLon, 0.f, 0.f, kAlt),
@@ -894,19 +1496,50 @@ TEST_F(MissionRoutePlannerTest, RtlDuringStackedTakeoffClimbKeepsCurrentAltitude
 	TestPlanner planner(mission);
 	const mission_route::Position vehicle_position =
 		makePositionFromOffset(kBaseLat, kBaseLon, 2.f, 0.5f, kAlt + 20.f);
-	const mission_route::RtlRouteRequest request = makeRtlRouteRequest(vehicle_position, 1);
+	mission_route::RtlRouteRequest request = makeRtlRouteRequest(vehicle_position, 1);
+	setHome(request, 0.f, 0.f, kAlt - 10.f);
 	mission_route::RtlRoutePlan plan{};
 
 	const mission_route::FailureReason status = planner.planRtlRoute(request, plan);
 
 	ASSERT_EQ(status, mission_route::FailureReason::kNone) << mission_route::failureReasonString(status);
 	ASSERT_TRUE(plan.valid());
-	EXPECT_EQ(plan.goal_type, mission_route::GoalType::kMissionTakeoff);
+	EXPECT_EQ(plan.goal_type, mission_route::GoalType::kHome);
 	EXPECT_EQ(plan.first_mission_item_index, 0);
 	EXPECT_TRUE(plan.direction_reversed);
 	EXPECT_TRUE(plan.use_current_altitude);
-	EXPECT_TRUE(plan.fly_direct_to_goal);
+	EXPECT_TRUE(plan.skipsRoute());
 	EXPECT_FLOAT_EQ(plan.join_position.alt, vehicle_position.alt);
+}
+
+// Above the TAKEOFF end of the Home leg, Return descends towards that leg's altitude on the way to Home.
+TEST_F(MissionRoutePlannerTest, RtlDuringStackedTakeoffClimbToFarHomeTargetsLegAltitude)
+{
+	std::vector<mission_item_s> mission{
+		makeTakeoffItemFromOffset(kBaseLat, kBaseLon, 0.f, 0.f, kAlt),
+		makePositionItemFromOffset(kBaseLat, kBaseLon, 0.f, 0.f, kAlt + 50.f),
+		makePositionItemFromOffset(kBaseLat, kBaseLon, 0.f, 0.f, kAlt + 75.f),
+		makePositionItemFromOffset(kBaseLat, kBaseLon, 100.f, 0.f, kAlt + 75.f),
+	};
+	TestPlanner planner(mission);
+	const mission_route::Position vehicle_position =
+		makePositionFromOffset(kBaseLat, kBaseLon, 2.f, 0.5f, kAlt + 20.f);
+	mission_route::RtlRouteRequest request = makeRtlRouteRequest(vehicle_position, 1);
+	setHome(request, -300.f, 0.f, kAlt - 10.f);
+	mission_route::RtlRoutePlan plan{};
+
+	const mission_route::FailureReason status = planner.planRtlRoute(request, plan);
+
+	ASSERT_EQ(status, mission_route::FailureReason::kNone) << mission_route::failureReasonString(status);
+	ASSERT_TRUE(plan.valid());
+	EXPECT_EQ(plan.goal_type, mission_route::GoalType::kHome);
+	EXPECT_EQ(plan.first_mission_item_index, 0);
+	EXPECT_EQ(plan.branch_off_mission_item_index, 0);
+	EXPECT_TRUE(plan.direction_reversed);
+	EXPECT_EQ(plan.shortcut, RouteShortcut::kDirectToLegAltitude);
+	EXPECT_TRUE(plan.use_current_altitude);
+	EXPECT_FLOAT_EQ(plan.join_position.alt, vehicle_position.alt);
+	EXPECT_FLOAT_EQ(plan.branch_off_position.alt, mission[0].altitude);
 }
 
 // All safe points have an invalid frame and no mission endpoint is available as a fallback.
@@ -961,7 +1594,6 @@ TEST_F(MissionRoutePlannerTest, SafePointScanFailureFallsBackToMissionEndpoint)
 	const mission_route::Position vehicle_position =
 		makePositionFromOffset(kBaseLat, kBaseLon, 350.f, 0.f, kAlt);
 	mission_route::RtlRouteRequest request = makeRtlRouteRequest(vehicle_position, 1);
-	request.mission_land_index = land_index;
 	mission_route::RtlRoutePlan plan{};
 
 	const mission_route::FailureReason status = planner.planRtlRoute(request, plan);
@@ -1076,7 +1708,7 @@ TEST_F(MissionRoutePlannerTest, RelativeAltitudeSafePointUsesHomeAltitude)
 	};
 
 	std::vector<mission_item_s> safe_points{
-		makeSafePointFromOffset(kBaseLat, kBaseLon, 90.f, 15.f, 40.f, NAV_FRAME_GLOBAL_RELATIVE_ALT),
+		makeSafePointFromOffset(kBaseLat, kBaseLon, 90.f, 15.f, 40.f, navigator_mission_item_s::FRAME_GLOBAL_RELATIVE_ALT),
 	};
 
 	TestPlanner planner(mission, safe_points);
@@ -1129,7 +1761,7 @@ TEST_F(MissionRoutePlannerTest, RejectsInvalidActiveJumpAnchorsAndClearsPlans)
 		mission_route::RtlRoutePlan route_plan{};
 		route_plan.join_position = vehicle_position;
 		route_plan.first_mission_item_index = 1;
-		route_plan.goal_type = mission_route::GoalType::kMissionTakeoff;
+		route_plan.goal_type = mission_route::GoalType::kMissionLand;
 		route_plan.goal_position = vehicle_position;
 		ASSERT_TRUE(route_plan.valid());
 
@@ -1171,7 +1803,7 @@ TEST_F(MissionRoutePlannerTest, RejectsStaleJumpAnchorAfterCommandChanges)
 	mission_route::RtlRoutePlan route_plan{};
 	route_plan.join_position = vehicle_position;
 	route_plan.first_mission_item_index = 1;
-	route_plan.goal_type = mission_route::GoalType::kMissionTakeoff;
+	route_plan.goal_type = mission_route::GoalType::kMissionLand;
 	route_plan.goal_position = vehicle_position;
 	ASSERT_TRUE(route_plan.valid());
 
@@ -1237,7 +1869,8 @@ TEST_F(MissionRoutePlannerTest, MissionHonorsAndRtlIgnoresActiveJumpRepeats)
 }
 
 // Even an unusable jump defines the geometric search window, matching pre-flight projections.
-TEST_F(MissionRoutePlannerTest, InactiveJumpStillDefinesSafePointProjectionWindow)
+// Once the vehicle flies the jump, the jump is also a usable branch-off.
+TEST_F(MissionRoutePlannerTest, JumpDefinesSafePointProjectionWindow)
 {
 	std::vector<mission_item_s> mission{
 		makePositionItemFromOffset(kBaseLat, kBaseLon, 0.f, 0.f, kAlt),
@@ -1268,32 +1901,12 @@ TEST_F(MissionRoutePlannerTest, InactiveJumpStillDefinesSafePointProjectionWindo
 	EXPECT_EQ(plan.safe_point_index, 0);
 	EXPECT_EQ(plan.branch_off_mission_item_index, 1);
 	EXPECT_TRUE(plan.active_jump_anchor.empty());
-}
 
-// The selected jump remains a usable branch-off when both vehicle and safe point project onto it.
-TEST_F(MissionRoutePlannerTest, ActiveJumpRemainsAvailableForSafePointProjection)
-{
-	std::vector<mission_item_s> mission{
-		makePositionItemFromOffset(kBaseLat, kBaseLon, 0.f, 0.f, kAlt),
-		makePositionItemFromOffset(kBaseLat, kBaseLon, 1000.f, 0.f, kAlt),
-		makePositionItemFromOffset(kBaseLat, kBaseLon, 1000.f, 1000.f, kAlt),
-		makeDoJump(0, 3, 0),
-		makePositionItemFromOffset(kBaseLat, kBaseLon, 0.f, 1000.f, kAlt),
-	};
-	std::vector<mission_item_s> safe_points{
-		makeSafePointFromOffset(kBaseLat, kBaseLon, 300.f, 300.f, kAlt),
-	};
-	TestPlanner planner(mission, safe_points);
-	const mission_route::Position vehicle_position =
-		makePositionFromOffset(kBaseLat, kBaseLon, 100.f, 100.f, kAlt);
-	mission_route::RtlRouteRequest request = makeRtlRouteRequest(vehicle_position, 0);
+	// Zero margin again, with the vehicle on the jump it flies: vehicle and safe point both project onto it.
+	request = makeRtlRouteRequest(makePositionFromOffset(kBaseLat, kBaseLon, 100.f, 100.f, kAlt), 0);
 	request.active_jump_anchor = {3};
 	request.safe_point_projection_search_distance_m = 0.f;
-	mission_route::RtlRoutePlan plan{};
-
-	const mission_route::FailureReason status = planner.planRtlRoute(request, plan);
-
-	ASSERT_EQ(status, mission_route::FailureReason::kNone) << mission_route::failureReasonString(status);
+	ASSERT_EQ(planner.planRtlRoute(request, plan), mission_route::FailureReason::kNone);
 	ASSERT_TRUE(plan.valid());
 	EXPECT_EQ(plan.goal_type, mission_route::GoalType::kSafePoint);
 	EXPECT_EQ(plan.safe_point_index, 0);
@@ -1303,89 +1916,200 @@ TEST_F(MissionRoutePlannerTest, ActiveJumpRemainsAvailableForSafePointProjection
 	EXPECT_EQ(plan.branch_off_mission_item_index, 2);
 }
 
-// Loop case where the cheapest path is nominal: rally 3, branch-off on [7-9].
-TEST_F(MissionRoutePlannerTest, LoopScenarioSelectsRally3OnSegment7To9)
+// Square A-B-C-D closed by a DO_JUMP from D back to A, then on to E.
+static std::vector<mission_item_s> squareLoopMission()
 {
-	// A safe point lies on the active jump segment 7->2 while the vehicle is inside that loop.
-	TestPlanner planner(corner_dataset::mission(), corner_dataset::safePoints());
+	return {
+		makePositionItemFromOffset(kBaseLat, kBaseLon, 0.f, 0.f, kAlt),     // 0 A
+		makePositionItemFromOffset(kBaseLat, kBaseLon, 0.f, 200.f, kAlt),   // 1 B
+		makePositionItemFromOffset(kBaseLat, kBaseLon, 200.f, 200.f, kAlt), // 2 C
+		makePositionItemFromOffset(kBaseLat, kBaseLon, 200.f, 0.f, kAlt),   // 3 D
+		makeDoJump(0, 3, 0),                                                // 4 jump D -> A
+		makePositionItemFromOffset(kBaseLat, kBaseLon, 300.f, 0.f, kAlt),   // 5 E
+	};
+}
 
-	const mission_route::Position vehicle_position = makePositionAbsolute(46.10225, 2.31670, kAlt + 150.f);
-	mission_route::RtlRouteRequest request = makeRtlRouteRequest(vehicle_position, 7);
-	request.velocity_north_m_s = corner_dataset::kVelDiag;
-	request.velocity_east_m_s = corner_dataset::kVelDiag;
-	request.active_jump_anchor = {8};
-	mission_route::RtlRoutePlan plan{};
+// The closing edge bounds the window as before the flight, and on the vehicle's own loop it is also a branch-off.
+// From just past D, corner D (102 m off) costs less than the edge (20 m off), but only a wide margin admits it.
+TEST_F(MissionRoutePlannerTest, ActiveJumpStillNarrowsSafePointProjectionWindow)
+{
+	std::vector<mission_item_s> safe_points{
+		makeSafePointFromOffset(kBaseLat, kBaseLon, 100.f, -20.f, kAlt),
+	};
+	TestPlanner planner(squareLoopMission(), safe_points);
+	mission_route::RtlRouteRequest request =
+		makeRtlRouteRequest(makePositionFromOffset(kBaseLat, kBaseLon, 199.f, 0.f, kAlt), 0);
+	request.active_jump_anchor = {4};
 
-	const mission_route::FailureReason status = planner.planRtlRoute(request, plan);
+	struct MarginCase {
+		float margin_m;
+		int32_t first_mission_item_index;
+		int32_t branch_off_mission_item_index;
+	};
 
-	ASSERT_EQ(status, mission_route::FailureReason::kNone) << mission_route::failureReasonString(status);
-	ASSERT_TRUE(plan.active_jump_anchor.valid());
-	EXPECT_EQ(plan.active_jump_anchor.jump_item_index, 8);
-	EXPECT_EQ(plan.goal_type, mission_route::GoalType::kSafePoint);
-	EXPECT_EQ(plan.safe_point_index, 3);
-	EXPECT_TRUE(plan.goal_position.valid());
-	EXPECT_TRUE(plan.branch_off_position.valid());
-	EXPECT_EQ(plan.branch_off_mission_item_index, 9);
+	// 30 m: along the jump edge toward A. 200 m: back to D, then branch off at corner D on [D-E].
+	for (const MarginCase &margin_case : {MarginCase{30.f, 0, 0}, MarginCase{200.f, 3, 5}}) {
+		SCOPED_TRACE(::testing::Message() << "margin " << margin_case.margin_m);
+		request.safe_point_projection_search_distance_m = margin_case.margin_m;
+		mission_route::RtlRoutePlan plan{};
+		const mission_route::FailureReason status = planner.planRtlRoute(request, plan);
+
+		ASSERT_EQ(status, mission_route::FailureReason::kNone) << mission_route::failureReasonString(status);
+		ASSERT_TRUE(plan.valid());
+		EXPECT_EQ(plan.goal_type, mission_route::GoalType::kSafePoint);
+		EXPECT_EQ(plan.safe_point_index, 0);
+		EXPECT_EQ(plan.active_jump_anchor.jump_item_index, 4);
+		EXPECT_FALSE(plan.direction_reversed);
+		EXPECT_EQ(plan.first_mission_item_index, margin_case.first_mission_item_index);
+		EXPECT_EQ(plan.branch_off_mission_item_index, margin_case.branch_off_mission_item_index);
+	}
+}
+
+// A DO_JUMP over commands only: its edge [1->4] and the nominal leg [1->4] are twins. On either, the safe
+// point branches off ahead on [1->4], not after flying to item 4 and back.
+TEST_F(MissionRoutePlannerTest, ActiveJumpEdgeTwinBranchesOffAhead)
+{
+	mission_item_s speed_change{};
+	speed_change.nav_cmd = NAV_CMD_DO_CHANGE_SPEED;
+	std::vector<mission_item_s> mission{
+		makePositionItemFromOffset(kBaseLat, kBaseLon, 0.f, 0.f, kAlt),   // 0
+		makePositionItemFromOffset(kBaseLat, kBaseLon, 100.f, 0.f, kAlt), // 1
+		speed_change,                                                     // 2 jump target
+		makeDoJump(2, 2, 2),                                              // 3 exhausted, edge [1->4]
+		makePositionItemFromOffset(kBaseLat, kBaseLon, 200.f, 0.f, kAlt), // 4
+	};
+	std::vector<mission_item_s> safe_points{
+		makeSafePointFromOffset(kBaseLat, kBaseLon, 175.f, 40.f, kAlt),
+	};
+	TestPlanner planner(mission, safe_points);
+	mission_route::RtlRouteRequest request =
+		makeRtlRouteRequest(makePositionFromOffset(kBaseLat, kBaseLon, 150.f, 5.f, kAlt), 4);
+
+	for (const int32_t anchor : {3, -1}) {
+		SCOPED_TRACE(::testing::Message() << "anchor " << anchor);
+		request.active_jump_anchor = {anchor};
+		mission_route::RtlRoutePlan plan{};
+		const mission_route::FailureReason status = planner.planRtlRoute(request, plan);
+
+		ASSERT_EQ(status, mission_route::FailureReason::kNone) << mission_route::failureReasonString(status);
+		ASSERT_TRUE(plan.valid());
+		EXPECT_EQ(plan.goal_type, mission_route::GoalType::kSafePoint);
+		EXPECT_EQ(plan.active_jump_anchor.jump_item_index, anchor);
+		EXPECT_FALSE(plan.direction_reversed);
+		EXPECT_EQ(plan.first_mission_item_index, 4);
+		EXPECT_EQ(plan.branch_off_mission_item_index, 4);
+	}
 }
 
 // ---- Realistic dataset scenarios ----
 
+struct DatasetScenario {
+	const char *name;
+	bool corner_mission; // otherwise the default mission
+	mission_route::Position vehicle_position;
+	int32_t mission_index;
+	float velocity_north;
+	float velocity_east;
+	bool is_fixed_wing;
+	bool flying_reverse;
+	int32_t active_jump_item_index; // -1: no jump flown
+	int expected_safe_point_index;
+	int expected_reversed; // -1: not checked
+	int32_t expected_branch_off_index; // -1: not checked
+};
+
+class MissionRoutePlannerDatasetTest : public ::testing::Test,
+	public ::testing::WithParamInterface<DatasetScenario> {};
+
+TEST_P(MissionRoutePlannerDatasetTest, SelectsExpectedRally)
+{
+	const DatasetScenario &scenario = GetParam();
+	TestPlanner planner(scenario.corner_mission ? corner_dataset::mission() : default_dataset::mission(),
+			    scenario.corner_mission ? corner_dataset::safePoints() : default_dataset::safePoints());
+
+	mission_route::RtlRouteRequest request = makeRtlRouteRequest(scenario.vehicle_position, scenario.mission_index);
+	request.velocity_north_m_s = scenario.velocity_north;
+	request.velocity_east_m_s = scenario.velocity_east;
+	request.is_fixed_wing = scenario.is_fixed_wing;
+	request.current_route_direction_reversed = scenario.flying_reverse;
+	request.active_jump_anchor = {scenario.active_jump_item_index};
+	mission_route::RtlRoutePlan plan{};
+
+	const mission_route::FailureReason status = planner.planRtlRoute(request, plan);
+
+	ASSERT_EQ(status, mission_route::FailureReason::kNone) << mission_route::failureReasonString(status);
+	EXPECT_EQ(plan.goal_type, mission_route::GoalType::kSafePoint);
+	EXPECT_EQ(plan.safe_point_index, scenario.expected_safe_point_index);
+	EXPECT_TRUE(plan.goal_position.valid());
+	EXPECT_EQ(plan.active_jump_anchor.jump_item_index, scenario.active_jump_item_index);
+
+	if (scenario.expected_reversed >= 0) {
+		EXPECT_EQ(plan.direction_reversed, scenario.expected_reversed == 1);
+	}
+
+	if (scenario.expected_branch_off_index >= 0) {
+		EXPECT_EQ(plan.branch_off_mission_item_index, scenario.expected_branch_off_index);
+		EXPECT_TRUE(plan.branch_off_position.valid());
+	}
+}
+
+static constexpr float kVelDiag{corner_dataset::kVelDiag};
+
+INSTANTIATE_TEST_SUITE_P(Datasets, MissionRoutePlannerDatasetTest, ::testing::Values(
+// Loop case where the cheapest path is nominal: rally 3, branch-off on [7-9].
+// A safe point lies on the active jump segment 7->2 while the vehicle is inside that loop.
+DatasetScenario{
+	"LoopScenarioSelectsRally3OnSegment7To9", true, {46.10225, 2.31670, kAlt + 150.f}, 7,
+	kVelDiag, kVelDiag, false, false, 8, 3, -1, 9
+},
 // MC picks the closest rally even when it is behind the vehicle (rally 1, reversed).
-TEST_F(MissionRoutePlannerTest, DefaultMissionClosestBehindReverseMC)
-{
-	TestPlanner planner(default_dataset::mission(), default_dataset::safePoints());
-
-	const mission_route::Position vehicle_position =
-		makePositionAbsolute(46.10508903154495, 2.302372024012729, 463.0f);
-	mission_route::RtlRouteRequest request = makeRtlRouteRequest(vehicle_position, 2);
-	request.velocity_north_m_s = 15.f;
-	request.velocity_east_m_s = 15.f;
-	mission_route::RtlRoutePlan plan{};
-
-	const mission_route::FailureReason status = planner.planRtlRoute(request, plan);
-
-	ASSERT_EQ(status, mission_route::FailureReason::kNone) << mission_route::failureReasonString(status);
-	EXPECT_EQ(plan.safe_point_index, 1);
-	EXPECT_TRUE(plan.direction_reversed);
-}
-
+DatasetScenario{
+	"DefaultMissionClosestBehindReverseMC", false, {46.10508903154495, 2.302372024012729, 463.f}, 2,
+	15.f, 15.f, false, false, -1, 1, 1, -1
+},
 // MC picks the closest rally when it is ahead (rally 0).
-TEST_F(MissionRoutePlannerTest, DefaultMissionClosestForwardAheadMC)
-{
-	TestPlanner planner(default_dataset::mission(), default_dataset::safePoints());
-
-	const mission_route::Position vehicle_position =
-		makePositionAbsolute(46.10795279737903, 2.299475977516394, 454.4f);
-	mission_route::RtlRouteRequest request = makeRtlRouteRequest(vehicle_position, 5);
-	request.velocity_north_m_s = 15.f;
-	request.velocity_east_m_s = -15.f;
-	mission_route::RtlRoutePlan plan{};
-
-	const mission_route::FailureReason status = planner.planRtlRoute(request, plan);
-
-	ASSERT_EQ(status, mission_route::FailureReason::kNone) << mission_route::failureReasonString(status);
-	EXPECT_EQ(plan.safe_point_index, 0);
-	EXPECT_FALSE(plan.direction_reversed);
-}
-
+DatasetScenario{
+	"DefaultMissionClosestForwardAheadMC", false, {46.10795279737903, 2.299475977516394, 454.4f}, 5,
+	15.f, -15.f, false, false, -1, 0, 0, -1
+},
 // All rallies are behind, so MC picks the closest one in reverse (rally 0).
-TEST_F(MissionRoutePlannerTest, DefaultMissionAllBehindMC)
+DatasetScenario{
+	"DefaultMissionAllBehindMC", false, {46.112843317707494, 2.3059421291432525, 455.4f}, 15,
+	15.f, 15.f, false, false, -1, 0, 1, -1
+},
+// On the corner mission, MC picks the closest rally in reverse (rally 1).
+DatasetScenario{
+	"CornerMissionRallyOnCornerMC", true, {46.103348739288705, 2.3235968076446945, 600.f}, 2,
+	-kVelDiag, -kVelDiag, false, false, -1, 1, 1, -1
+},
+// Same vehicle as above as FW: it picks the route-nearer rally 0 and branches off on [4-5].
+DatasetScenario{
+	"CornerMissionCornerProjectionHandledFW", true, {46.103348739288705, 2.3235968076446945, 600.f}, 2,
+	-kVelDiag, -kVelDiag, true, false, -1, 0, 0, 5
+},
+// Near a transition boundary, a rally with an invalid loop candidate still wins via its nominal projection (rally 3).
+DatasetScenario{
+	"CornerMissionBackNoTransitionMC", true, {46.102107841234414, 2.31680521490218, 650.f}, 7,
+	kVelDiag, -kVelDiag, false, false, -1, 3, -1, -1
+},
+// Small end-of-mission segments must not hide valid rally points (rally 5).
+DatasetScenario{
+	"CornerMissionSmallSegmentFrontMC", true, {46.10361319095525, 2.3183349874167636, 510.f}, 13,
+	kVelDiag, kVelDiag, false, false, -1, 5, -1, -1
+},
+// Reverse-flight corner case: rally 2, branch-off on [5-7].
+DatasetScenario{
+	"CornerMissionReverseCornerScenarioSelectsRally2OnSegment5To7", true, {46.10205080248656, 2.318838207366314, 650.f}, 5,
+	-kVelDiag, -kVelDiag, false, true, -1, 2, -1, 7
+},
+// A rally can branch from a stacked zero-length LAND segment.
+DatasetScenario{
+	"CornerMissionLandCornerScenarioSelectsRally6OnSegment14To15", true, {46.10368934085859, 2.3183612137416754, 510.f}, 13,
+	kVelDiag, kVelDiag, true, false, -1, 6, -1, 15
+}), [](const ::testing::TestParamInfo<DatasetScenario> &param_info)
 {
-	TestPlanner planner(default_dataset::mission(), default_dataset::safePoints());
-
-	const mission_route::Position vehicle_position =
-		makePositionAbsolute(46.112843317707494, 2.3059421291432525, 455.4f);
-	mission_route::RtlRouteRequest request = makeRtlRouteRequest(vehicle_position, 15);
-	request.velocity_north_m_s = 15.f;
-	request.velocity_east_m_s = 15.f;
-	mission_route::RtlRoutePlan plan{};
-
-	const mission_route::FailureReason status = planner.planRtlRoute(request, plan);
-
-	ASSERT_EQ(status, mission_route::FailureReason::kNone) << mission_route::failureReasonString(status);
-	EXPECT_EQ(plan.safe_point_index, 0);
-	EXPECT_TRUE(plan.direction_reversed);
-}
+	return param_info.param.name;
+});
 
 enum class UturnVehicle { Multicopter, FixedWing, TransitionToFw };
 
@@ -1453,83 +2177,7 @@ UturnPenaltyCase{
 	return param_info.param.name;
 });
 
-// ---- VTOL segment state and transition actions ----
-
-static constexpr uint8_t kVtolUndefined = vtol_vehicle_status_s::VEHICLE_VTOL_STATE_UNDEFINED;
-static constexpr uint8_t kVtolMc = vtol_vehicle_status_s::VEHICLE_VTOL_STATE_MC;
-static constexpr uint8_t kVtolFw = vtol_vehicle_status_s::VEHICLE_VTOL_STATE_FW;
-
-static mission_route::Segment makeRouteSegment(int32_t start_idx, int32_t end_idx, int32_t jump_item_index = -1)
-{
-	mission_route::Segment segment{};
-	segment.start.idx = start_idx;
-	segment.start.nav_cmd = NAV_CMD_WAYPOINT;
-	segment.end.idx = end_idx;
-	segment.end.nav_cmd = NAV_CMD_WAYPOINT;
-	segment.jump_item_index = jump_item_index;
-	return segment;
-}
-
-// Mission with a front transition before wp 3 and a back transition before wp 5.
-static std::vector<mission_item_s> missionWithTransitions()
-{
-	return {
-		makeTakeoffItemFromOffset(kBaseLat, kBaseLon, 0.f, 0.f, kAlt),
-		makePositionItemFromOffset(kBaseLat, kBaseLon, 100.f, 0.f, kAlt),
-		makeVtolTransitionItem(kVtolFw),
-		makePositionItemFromOffset(kBaseLat, kBaseLon, 200.f, 0.f, kAlt),
-		makeVtolTransitionItem(kVtolMc),
-		makePositionItemFromOffset(kBaseLat, kBaseLon, 300.f, 0.f, kAlt),
-	};
-}
-
-// The segment state comes from the last DO_VTOL_TRANSITION before it, else the upload state.
-TEST_F(MissionRoutePlannerTest, VtolStateForSegmentUsesLastTransitionBeforeSegment)
-{
-	VectorProvider provider = makeRouteProvider(missionWithTransitions(), {});
-
-	EXPECT_EQ(mission_route::vtolStateForSegment(provider, makeRouteSegment(0, 1), kVtolMc), kVtolMc);
-	EXPECT_EQ(mission_route::vtolStateForSegment(provider, makeRouteSegment(0, 1), kVtolUndefined), kVtolUndefined);
-	EXPECT_EQ(mission_route::vtolStateForSegment(provider, makeRouteSegment(1, 3), kVtolMc), kVtolFw);
-	EXPECT_EQ(mission_route::vtolStateForSegment(provider, makeRouteSegment(3, 5), kVtolFw), kVtolMc);
-}
-
-// Loop jump segments use the state reached before DO_JUMP, including the route to its source.
-TEST_F(MissionRoutePlannerTest, VtolStateForSegmentLoopUsesStateBeforeJump)
-{
-	const std::vector<mission_item_s> mission{
-		makeTakeoffItemFromOffset(kBaseLat, kBaseLon, 0.f, 0.f, kAlt),
-		makePositionItemFromOffset(kBaseLat, kBaseLon, 100.f, 0.f, kAlt),
-		makePositionItemFromOffset(kBaseLat, kBaseLon, 200.f, 0.f, kAlt),
-		makeVtolTransitionItem(kVtolFw),
-		makePositionItemFromOffset(kBaseLat, kBaseLon, 300.f, 0.f, kAlt),
-		makeDoJump(1, 2),
-	};
-	VectorProvider provider = makeRouteProvider(mission, {});
-
-	// Anchoring on the loop end (item 1) would miss the transition at 3 and return the MC upload state.
-	EXPECT_EQ(mission_route::vtolStateForSegment(provider, makeRouteSegment(4, 1, 5), kVtolMc), kVtolFw);
-}
-
-// Invalid or out-of-range segments fall back to the upload state.
-TEST_F(MissionRoutePlannerTest, VtolStateForSegmentFallsBackForInvalidSegments)
-{
-	VectorProvider provider = makeRouteProvider(missionWithTransitions(), {});
-
-	EXPECT_EQ(mission_route::vtolStateForSegment(provider, mission_route::Segment{}, kVtolMc), kVtolMc);
-	EXPECT_EQ(mission_route::vtolStateForSegment(provider, makeRouteSegment(3, 99), kVtolFw), kVtolFw);
-	EXPECT_EQ(mission_route::vtolStateForSegment(provider, makeRouteSegment(3, 1, 99), kVtolFw), kVtolFw);
-}
-
-// An unreadable item is skipped and the scan continues toward the route start.
-TEST_F(MissionRoutePlannerTest, VtolStateForSegmentSkipsUnreadableItems)
-{
-	VectorProvider provider = makeRouteProvider(missionWithTransitions(), {});
-	provider.setMissionLoadFailures({4});
-
-	// The back transition at 4 is unreadable, so the front transition at 2 wins.
-	EXPECT_EQ(mission_route::vtolStateForSegment(provider, makeRouteSegment(3, 5), kVtolMc), kVtolFw);
-}
+// ---- VTOL transition actions ----
 
 // U-turn penalty mission (straight north, rallies behind and ahead), with an optional
 // DO_VTOL_TRANSITION inserted at index 1 so every segment past the takeoff shares its state.
@@ -1556,7 +2204,6 @@ TEST_F(MissionRoutePlannerTest, VtolUturnPenaltyAcrossTransitionStates)
 		bool is_fixed_wing;
 		bool in_transition_to_fw;
 		uint8_t transition_target; // kVtolUndefined = no transition item in the mission
-		uint8_t upload_state;
 		int expected_safe_point_index;
 		bool expected_reversed;
 		mission_route::VtolTransitionAction expected_action;
@@ -1566,21 +2213,21 @@ TEST_F(MissionRoutePlannerTest, VtolUturnPenaltyAcrossTransitionStates)
 
 	const VtolUturnCase cases[] = {
 		// FW on an MC segment: no penalty (a u-turn would BT + FT, then re-BT at the segment).
-		{"FwOnMcSegmentSkipsPenalty", true, true, false, kVtolMc, kVtolUndefined, 0, true, Action::kBackTransition},
+		{"FwOnMcSegmentSkipsPenalty", true, true, false, kVtolMc, 0, true, Action::kBackTransition},
 		// Transitioning to FW toward an MC segment: same skip as FW.
-		{"TransitionToFwOnMcSegmentSkipsPenalty", true, false, true, kVtolMc, kVtolUndefined, 0, true, Action::kBackTransition},
+		{"TransitionToFwOnMcSegmentSkipsPenalty", true, false, true, kVtolMc, 0, true, Action::kBackTransition},
 		// MC never u-turns and needs no transition for an MC segment.
-		{"McOnMcSegmentNoPenaltyNoAction", true, false, false, kVtolMc, kVtolUndefined, 0, true, Action::kNone},
+		{"McOnMcSegmentNoPenaltyNoAction", true, false, false, kVtolMc, 0, true, Action::kNone},
 		// MC toward a FW segment: still no penalty, the front transition comes at branch-in.
-		{"McOnFwSegmentRequestsFrontTransition", true, false, false, kVtolFw, kVtolUndefined, 0, true, Action::kFrontTransition},
-		// No transition items: the MC upload state drives the same result.
-		{"McWithMcUploadStateNoAction", true, false, false, kVtolUndefined, kVtolMc, 0, true, Action::kNone},
+		{"McOnFwSegmentRequestsFrontTransition", true, false, false, kVtolFw, 0, true, Action::kFrontTransition},
+		// Without transition items, the vehicle stays in MC and keeps the closest route.
+		{"McWithUndefinedSegmentStateNoAction", true, false, false, kVtolUndefined, 0, true, Action::kNone},
 		// FW on a FW segment: penalty applies, nothing to transition.
-		{"FwOnFwSegmentKeepsPenalty", true, true, false, kVtolFw, kVtolUndefined, 1, false, Action::kNone},
+		{"FwOnFwSegmentKeepsPenalty", true, true, false, kVtolFw, 1, false, Action::kNone},
 		// Unknown segment state never suppresses the penalty or requests a transition.
-		{"FwWithUnknownSegmentStateKeepsPenalty", true, true, false, kVtolUndefined, kVtolUndefined, 1, false, Action::kNone},
+		{"FwWithUnknownSegmentStateKeepsPenalty", true, true, false, kVtolUndefined, 1, false, Action::kNone},
 		// Non-VTOL: the segment state stays unresolved, so transition items change nothing.
-		{"NonVtolKeepsPenaltyOnMcSegment", false, true, false, kVtolMc, kVtolUndefined, 1, false, Action::kNone},
+		{"NonVtolKeepsPenaltyOnMcSegment", false, true, false, kVtolMc, 1, false, Action::kNone},
 	};
 
 	for (const VtolUturnCase &test_case : cases) {
@@ -1595,7 +2242,6 @@ TEST_F(MissionRoutePlannerTest, VtolUturnPenaltyAcrossTransitionStates)
 		request.is_vtol = test_case.is_vtol;
 		request.is_fixed_wing = test_case.is_fixed_wing;
 		request.in_transition_to_fw = test_case.in_transition_to_fw;
-		request.vtol_state_on_mission_upload = test_case.upload_state;
 		request.velocity_north_m_s = 15.f;
 		request.velocity_east_m_s = 0.f;
 		mission_route::RtlRoutePlan plan{};
@@ -1630,7 +2276,48 @@ TEST_F(MissionRoutePlannerTest, MissionResumePlanRequestsFrontTransitionOnFwSegm
 	EXPECT_EQ(plan.vtol_transition_action, mission_route::VtolTransitionAction::kNone);
 }
 
-// VTOL takeoff already performs the front transition even when the mission was uploaded in MC.
+// Returning to the initial route prefix restores the mode before its first transition.
+TEST_F(MissionRoutePlannerTest, MissionAndRtlJoinInferModeBeforeFirstTransition)
+{
+	for (const uint8_t transition_target : {kVtolFw, kVtolMc}) {
+		SCOPED_TRACE(static_cast<int>(transition_target));
+		TestPlanner planner({
+			makePositionItemFromOffset(kBaseLat, kBaseLon, 0.f, 0.f, kAlt),
+			makePositionItemFromOffset(kBaseLat, kBaseLon, 200.f, 0.f, kAlt),
+			makeVtolTransitionItem(transition_target),
+			makePositionItemFromOffset(kBaseLat, kBaseLon, 400.f, 0.f, kAlt),
+		}, {
+			makeSafePointFromOffset(kBaseLat, kBaseLon, 150.f, 20.f, kAlt),
+		});
+		const mission_route::Position vehicle_position =
+			makePositionFromOffset(kBaseLat, kBaseLon, 50.f, 20.f, kAlt);
+		const bool is_fixed_wing = transition_target == kVtolFw;
+		const auto expected_action = is_fixed_wing ? mission_route::VtolTransitionAction::kBackTransition :
+					     mission_route::VtolTransitionAction::kFrontTransition;
+		mission_route::MissionResumeRequest resume_request = makeMissionResumeRequest(vehicle_position, 1);
+		resume_request.is_vtol = true;
+		resume_request.is_fixed_wing = is_fixed_wing;
+		mission_route::MissionResumePlan resume_plan{};
+
+		ASSERT_EQ(planner.planMissionResumeJoin(resume_request, resume_plan), mission_route::FailureReason::kNone);
+		ASSERT_TRUE(resume_plan.valid());
+		EXPECT_EQ(resume_plan.first_mission_item_index, 1);
+		EXPECT_EQ(resume_plan.vtol_transition_action, expected_action);
+
+		mission_route::RtlRouteRequest rtl_request = makeRtlRouteRequest(vehicle_position, 1);
+		rtl_request.is_vtol = true;
+		rtl_request.is_fixed_wing = is_fixed_wing;
+		mission_route::RtlRoutePlan rtl_plan{};
+
+		ASSERT_EQ(planner.planRtlRoute(rtl_request, rtl_plan), mission_route::FailureReason::kNone);
+		ASSERT_TRUE(rtl_plan.valid());
+		EXPECT_FALSE(rtl_plan.skipsRoute());
+		EXPECT_EQ(rtl_plan.first_mission_item_index, 1);
+		EXPECT_EQ(rtl_plan.vtol_transition_action, expected_action);
+	}
+}
+
+// VTOL takeoff defines the following segments as FW.
 TEST_F(MissionRoutePlannerTest, MissionResumeAfterVtolTakeoffKeepsFw)
 {
 	std::vector<mission_item_s> mission = uturn_penalty_dataset::mission();
@@ -1640,153 +2327,9 @@ TEST_F(MissionRoutePlannerTest, MissionResumeAfterVtolTakeoffKeepsFw)
 		makeMissionResumeRequest(uturn_penalty_dataset::vehiclePosition(), 1);
 	request.is_vtol = true;
 	request.is_fixed_wing = true;
-	request.vtol_state_on_mission_upload = kVtolMc;
 	mission_route::MissionResumePlan plan{};
 
 	ASSERT_EQ(planner.planMissionResumeJoin(request, plan), mission_route::FailureReason::kNone);
 	ASSERT_TRUE(plan.valid());
 	EXPECT_EQ(plan.vtol_transition_action, mission_route::VtolTransitionAction::kNone);
-}
-
-// Transition states are not settled configurations: the consumer must resolve them to MC or FW.
-TEST_F(MissionRoutePlannerTest, RejectsMidTransitionVtolUploadState)
-{
-	TestPlanner planner(uturn_penalty_dataset::mission(), uturn_penalty_dataset::safePoints());
-
-	mission_route::RtlRouteRequest rtl_request =
-		makeRtlRouteRequest(uturn_penalty_dataset::vehiclePosition(), 1);
-	rtl_request.vtol_state_on_mission_upload = vtol_vehicle_status_s::VEHICLE_VTOL_STATE_TRANSITION_TO_FW;
-	mission_route::RtlRoutePlan rtl_plan{};
-
-	EXPECT_EQ(planner.planRtlRoute(rtl_request, rtl_plan), mission_route::FailureReason::kInvalidRequest);
-
-	mission_route::MissionResumeRequest resume_request =
-		makeMissionResumeRequest(uturn_penalty_dataset::vehiclePosition(), 1);
-	resume_request.vtol_state_on_mission_upload = vtol_vehicle_status_s::VEHICLE_VTOL_STATE_TRANSITION_TO_MC;
-	mission_route::MissionResumePlan resume_plan{};
-
-	EXPECT_EQ(planner.planMissionResumeJoin(resume_request, resume_plan), mission_route::FailureReason::kInvalidRequest);
-}
-
-// On the corner mission, MC picks the closest rally in reverse (rally 1).
-TEST_F(MissionRoutePlannerTest, CornerMissionRallyOnCornerMC)
-{
-	TestPlanner planner(corner_dataset::mission(), corner_dataset::safePoints());
-
-	const mission_route::Position vehicle_position =
-		makePositionAbsolute(46.103348739288705, 2.3235968076446945, 600.f);
-	mission_route::RtlRouteRequest request = makeRtlRouteRequest(vehicle_position, 2);
-	request.velocity_north_m_s = -corner_dataset::kVelDiag;
-	request.velocity_east_m_s = -corner_dataset::kVelDiag;
-	mission_route::RtlRoutePlan plan{};
-
-	const mission_route::FailureReason status = planner.planRtlRoute(request, plan);
-
-	ASSERT_EQ(status, mission_route::FailureReason::kNone) << mission_route::failureReasonString(status);
-	EXPECT_EQ(plan.safe_point_index, 1);
-	EXPECT_TRUE(plan.direction_reversed);
-}
-
-// FW picks the route-nearer rally 0 and branches off on [4-5].
-TEST_F(MissionRoutePlannerTest, CornerMissionCornerProjectionHandledFW)
-{
-	// Same vehicle position as CornerMissionRallyOnCornerMC, FW instead of MC.
-	TestPlanner planner(corner_dataset::mission(), corner_dataset::safePoints());
-
-	const mission_route::Position vehicle_position =
-		makePositionAbsolute(46.103348739288705, 2.3235968076446945, 600.f);
-	mission_route::RtlRouteRequest request = makeRtlRouteRequest(vehicle_position, 2);
-	request.is_fixed_wing = true;
-	request.velocity_north_m_s = -corner_dataset::kVelDiag;
-	request.velocity_east_m_s = -corner_dataset::kVelDiag;
-	mission_route::RtlRoutePlan plan{};
-
-	const mission_route::FailureReason status = planner.planRtlRoute(request, plan);
-
-	ASSERT_EQ(status, mission_route::FailureReason::kNone) << mission_route::failureReasonString(status);
-	EXPECT_EQ(plan.goal_type, mission_route::GoalType::kSafePoint);
-	EXPECT_EQ(plan.safe_point_index, 0);
-	EXPECT_EQ(plan.branch_off_mission_item_index, 5);
-	EXPECT_TRUE(plan.branch_off_position.valid());
-	EXPECT_FALSE(plan.direction_reversed);
-}
-
-// A rally with an invalid loop candidate still wins via its nominal projection (rally 3).
-TEST_F(MissionRoutePlannerTest, CornerMissionBackNoTransitionMC)
-{
-	// Vehicle near a transition boundary.
-	TestPlanner planner(corner_dataset::mission(), corner_dataset::safePoints());
-
-	const mission_route::Position vehicle_position =
-		makePositionAbsolute(46.102107841234414, 2.31680521490218, 650.f);
-	mission_route::RtlRouteRequest request = makeRtlRouteRequest(vehicle_position, 7);
-	request.velocity_north_m_s = corner_dataset::kVelDiag;
-	request.velocity_east_m_s = -corner_dataset::kVelDiag;
-	mission_route::RtlRoutePlan plan{};
-
-	const mission_route::FailureReason status = planner.planRtlRoute(request, plan);
-
-	ASSERT_EQ(status, mission_route::FailureReason::kNone) << mission_route::failureReasonString(status);
-	EXPECT_EQ(plan.safe_point_index, 3);
-}
-
-// Small end-of-mission segments must not hide valid rally points (rally 5).
-TEST_F(MissionRoutePlannerTest, CornerMissionSmallSegmentFrontMC)
-{
-	TestPlanner planner(corner_dataset::mission(), corner_dataset::safePoints());
-
-	const mission_route::Position vehicle_position =
-		makePositionAbsolute(46.10361319095525, 2.3183349874167636, 510.f);
-	mission_route::RtlRouteRequest request = makeRtlRouteRequest(vehicle_position, 13);
-	request.velocity_north_m_s = corner_dataset::kVelDiag;
-	request.velocity_east_m_s = corner_dataset::kVelDiag;
-	mission_route::RtlRoutePlan plan{};
-
-	const mission_route::FailureReason status = planner.planRtlRoute(request, plan);
-
-	ASSERT_EQ(status, mission_route::FailureReason::kNone) << mission_route::failureReasonString(status);
-	EXPECT_EQ(plan.safe_point_index, 5);
-}
-
-// Reverse-flight corner case: rally 2, branch-off on [5-7].
-TEST_F(MissionRoutePlannerTest, CornerMissionReverseCornerScenarioSelectsRally2OnSegment5To7)
-{
-	TestPlanner planner(corner_dataset::mission(), corner_dataset::safePoints());
-
-	const mission_route::Position vehicle_position =
-		makePositionAbsolute(46.10205080248656, 2.318838207366314, 650.f);
-	mission_route::RtlRouteRequest request = makeRtlRouteRequest(vehicle_position, 5);
-	request.current_route_direction_reversed = true;
-	request.velocity_north_m_s = -corner_dataset::kVelDiag;
-	request.velocity_east_m_s = -corner_dataset::kVelDiag;
-	mission_route::RtlRoutePlan plan{};
-
-	const mission_route::FailureReason status = planner.planRtlRoute(request, plan);
-
-	ASSERT_EQ(status, mission_route::FailureReason::kNone) << mission_route::failureReasonString(status);
-	EXPECT_EQ(plan.goal_type, mission_route::GoalType::kSafePoint);
-	EXPECT_EQ(plan.safe_point_index, 2);
-	EXPECT_EQ(plan.branch_off_mission_item_index, 7);
-	EXPECT_TRUE(plan.branch_off_position.valid());
-}
-
-// A rally can branch from a stacked zero-length LAND segment.
-TEST_F(MissionRoutePlannerTest, CornerMissionLandCornerScenarioSelectsRally6OnSegment14To15)
-{
-	TestPlanner planner(corner_dataset::mission(), corner_dataset::safePoints());
-	const mission_route::Position vehicle_position =
-		makePositionAbsolute(46.10368934085859, 2.3183612137416754, 510.f);
-	mission_route::RtlRouteRequest request = makeRtlRouteRequest(vehicle_position, 13);
-	request.is_fixed_wing = true;
-	request.velocity_north_m_s = corner_dataset::kVelDiag;
-	request.velocity_east_m_s = corner_dataset::kVelDiag;
-	mission_route::RtlRoutePlan plan{};
-
-	const mission_route::FailureReason status = planner.planRtlRoute(request, plan);
-
-	ASSERT_EQ(status, mission_route::FailureReason::kNone) << mission_route::failureReasonString(status);
-	EXPECT_EQ(plan.goal_type, mission_route::GoalType::kSafePoint);
-	EXPECT_EQ(plan.safe_point_index, 6);
-	EXPECT_EQ(plan.branch_off_mission_item_index, 15);
-	EXPECT_TRUE(plan.branch_off_position.valid());
 }

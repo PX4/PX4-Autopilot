@@ -68,9 +68,10 @@
 #endif
 
 #include <lib/drivers/device/Device.hpp> // For DeviceId union
+#include <containers/Bitset.hpp>
 #include <containers/LockGuard.hpp>
 
-#ifdef CONFIG_NET
+#if defined(CONFIG_NET) || defined(CONFIG_NETWORKING)
 #define MAVLINK_RECEIVER_NET_ADDED_STACK 1360
 #else
 #define MAVLINK_RECEIVER_NET_ADDED_STACK 0
@@ -215,7 +216,12 @@ MavlinkReceiver::handle_message(mavlink_message_t *msg)
 		break;
 
 	case MAVLINK_MSG_ID_DISTANCE_SENSOR:
-		handle_message_distance_sensor(msg);
+
+		// The peer streams its ranges back on this link, ours among them, and the stream would send them out again
+		if (_mavlink.get_mode() != Mavlink::MAVLINK_MODE::MAVLINK_MODE_DISTANCE_SENSOR) {
+			handle_message_distance_sensor(msg);
+		}
+
 		break;
 
 	case MAVLINK_MSG_ID_FOLLOW_TARGET:
@@ -465,6 +471,11 @@ MavlinkReceiver::handle_message(mavlink_message_t *msg)
 
 	/* handle packet with parent object */
 	_mavlink.handle_message(msg);
+
+	/* handle packet with the handlers other modules add */
+#define MAVLINK_EXTENSION_HANDLER_CALL(handler, index) _extension_handler_##index.handle_message(msg);
+	MAVLINK_EXTENSION_HANDLERS(MAVLINK_EXTENSION_HANDLER_CALL)
+#undef MAVLINK_EXTENSION_HANDLER_CALL
 }
 
 static bool gimbal_mode_command_allowed(uint16_t command)
@@ -670,13 +681,8 @@ MavlinkReceiver::handle_message_command_int(mavlink_message_t *msg)
 	vcmd.param3 = cmd_mavlink.param3;
 	vcmd.param4 = cmd_mavlink.param4;
 
-	if (cmd_mavlink.x == INT32_MAX && cmd_mavlink.y == INT32_MAX) {
-		// INT32_MAX for x and y means to ignore it.
-		vcmd.param5 = (double)NAN;
-		vcmd.param6 = (double)NAN;
-
-	} else if (command_has_location(cmd_mavlink.command)
-		   || cmd_mavlink.command == MAV_CMD_DO_SET_ACTUATOR) { // actuator values use 1e7 scaling
+	if (command_has_location(cmd_mavlink.command)
+	    || cmd_mavlink.command == MAV_CMD_DO_SET_ACTUATOR) { // actuator values use 1e7 scaling
 		if (cmd_mavlink.frame == MAV_FRAME_LOCAL_NED
 		    || cmd_mavlink.frame == MAV_FRAME_LOCAL_ENU
 		    || cmd_mavlink.frame == MAV_FRAME_LOCAL_OFFSET_NED
@@ -699,6 +705,15 @@ MavlinkReceiver::handle_message_command_int(mavlink_message_t *msg)
 		vcmd.param6 = (double)cmd_mavlink.y;
 	}
 
+	// Each of x and y is ignored on its own when unset, e.g. DO_SET_ACTUATOR setting only actuator 5.
+	if (mavlink_cmd_params::int_param_is_unset(cmd_mavlink.x)) {
+		vcmd.param5 = (double)NAN;
+	}
+
+	if (mavlink_cmd_params::int_param_is_unset(cmd_mavlink.y)) {
+		vcmd.param6 = (double)NAN;
+	}
+
 	vcmd.param7 = cmd_mavlink.z;
 	vcmd.command = cmd_mavlink.command;
 	vcmd.target_system = mavlink_target_system(msg, cmd_mavlink.target_system);
@@ -707,6 +722,35 @@ MavlinkReceiver::handle_message_command_int(mavlink_message_t *msg)
 	vcmd.source_component = msg->compid;
 	vcmd.confirmation = false;
 	vcmd.from_external = true;
+
+	// The frame is not passed on to Commander, which takes the DO_SET_HOME altitude as AMSL.
+	// The frame only matters if the location is given (param1 MAV_BOOL_FALSE), not when the
+	// current position is used (MAV_BOOL_TRUE). Other param1 values are denied by Commander.
+	if (cmd_mavlink.command == MAV_CMD_DO_SET_HOME && fabsf(cmd_mavlink.param1) < FLT_EPSILON
+	    && evaluate_target_ok(vcmd.command, vcmd.target_system, vcmd.target_component)) {
+		if (cmd_mavlink.frame == MAV_FRAME_GLOBAL || cmd_mavlink.frame == MAV_FRAME_GLOBAL_INT) {
+			// already AMSL
+
+		} else if (cmd_mavlink.frame == MAV_FRAME_GLOBAL_RELATIVE_ALT
+			   || cmd_mavlink.frame == MAV_FRAME_GLOBAL_RELATIVE_ALT_INT) {
+			home_position_s home_position{};
+			_home_position_sub.copy(&home_position);
+
+			if (!home_position.valid_alt) {
+				// the altitude is relative to a home that is not set yet
+				acknowledge(msg->sysid, msg->compid, cmd_mavlink.command,
+					    vehicle_command_ack_s::VEHICLE_CMD_RESULT_TEMPORARILY_REJECTED);
+				return;
+			}
+
+			vcmd.param7 = home_position.alt + cmd_mavlink.z;
+
+		} else {
+			acknowledge(msg->sysid, msg->compid, cmd_mavlink.command,
+				    vehicle_command_ack_s::VEHICLE_CMD_RESULT_UNSUPPORTED_MAV_FRAME);
+			return;
+		}
+	}
 
 	handle_message_command_both(msg, vcmd);
 }
@@ -1033,7 +1077,7 @@ MavlinkReceiver::handle_message_optical_flow_rad(mavlink_message_t *msg)
 
 	sensor_optical_flow_s sensor_optical_flow{};
 
-	sensor_optical_flow.timestamp_sample = hrt_absolute_time();
+	sensor_optical_flow.timestamp_sample = _mavlink_timesync.sync_stamp(flow.time_usec);
 	sensor_optical_flow.device_id = device_id.devid;
 
 	sensor_optical_flow.pixel_flow[0] = flow.integrated_x;
@@ -1158,7 +1202,8 @@ MavlinkReceiver::handle_message_distance_sensor(mavlink_message_t *msg)
 	ds.min_distance     = static_cast<float>(dist_sensor.min_distance) * 1e-2f;     /* cm to m */
 	ds.max_distance     = static_cast<float>(dist_sensor.max_distance) * 1e-2f;     /* cm to m */
 	ds.current_distance = static_cast<float>(dist_sensor.current_distance) * 1e-2f; /* cm to m */
-	ds.variance         = dist_sensor.covariance * 1e-4f;                           /* cm^2 to m^2 */
+	// MAVLink covariance: UINT8_MAX means unknown (0 in uORB), otherwise cm^2 to m^2
+	ds.variance         = dist_sensor.covariance == UINT8_MAX ? 0.f : dist_sensor.covariance * 1e-4f;
 	ds.h_fov            = dist_sensor.horizontal_fov;
 	ds.v_fov            = dist_sensor.vertical_fov;
 	ds.q[0]             = dist_sensor.quaternion[0];
@@ -1381,23 +1426,26 @@ MavlinkReceiver::handle_message_set_position_target_global_int(mavlink_message_t
 			const double lon = target_global_int.lon_int / 1e7;
 			global_local_proj_ref.project(lat, lon, setpoint.position[0], setpoint.position[1]);
 
-			if (target_global_int.coordinate_frame == MAV_FRAME_GLOBAL_INT) {
+			if (target_global_int.coordinate_frame == MAV_FRAME_GLOBAL
+			    || target_global_int.coordinate_frame == MAV_FRAME_GLOBAL_INT) {
 				setpoint.position[2] = local_pos.ref_alt - target_global_int.alt;
 
-			} else if (target_global_int.coordinate_frame == MAV_FRAME_GLOBAL_RELATIVE_ALT_INT) {
+			} else if (target_global_int.coordinate_frame == MAV_FRAME_GLOBAL_RELATIVE_ALT
+				   || target_global_int.coordinate_frame == MAV_FRAME_GLOBAL_RELATIVE_ALT_INT) {
 				home_position_s home_position{};
 				_home_position_sub.copy(&home_position);
 
 				if (home_position.valid_alt) {
-					const float alt = home_position.alt - target_global_int.alt;
-					setpoint.position[2] = alt - local_pos.ref_alt;
+					const float alt = home_position.alt + target_global_int.alt;
+					setpoint.position[2] = local_pos.ref_alt - alt;
 
 				} else {
 					// home altitude required
 					return;
 				}
 
-			} else if (target_global_int.coordinate_frame == MAV_FRAME_GLOBAL_TERRAIN_ALT_INT) {
+			} else if (target_global_int.coordinate_frame == MAV_FRAME_GLOBAL_TERRAIN_ALT
+				   || target_global_int.coordinate_frame == MAV_FRAME_GLOBAL_TERRAIN_ALT_INT) {
 				vehicle_global_position_s vehicle_global_position{};
 				_vehicle_global_position_sub.copy(&vehicle_global_position);
 
@@ -1659,14 +1707,32 @@ MavlinkReceiver::handle_message_odometry(mavlink_message_t *msg)
 	// q: the quaternion of the ODOMETRY msg represents a rotation from body frame to a local frame
 	if (matrix::Quatf(odom_in.q).isAllFinite()) {
 
-		odom.q[0] = odom_in.q[0];
-		odom.q[1] = odom_in.q[1];
-		odom.q[2] = odom_in.q[2];
-		odom.q[3] = odom_in.q[3];
+		// The position above is converted to NED/FRD, so the attitude has to be too, otherwise the
+		// estimator fuses an ENU/FLU yaw as if it were NED. ENU and FLU frames follow ROS REP 103,
+		// where the body frame is FLU.
+		const matrix::Quatf q_ned_enu{0.f, M_SQRT1_2_F, M_SQRT1_2_F, 0.f};
+		const matrix::Quatf q_flu_frd{0.f, 1.f, 0.f, 0.f}; // also FRD from FLU
+		const matrix::Quatf q_in{odom_in.q};
+		matrix::Quatf q{q_in};
+
+		switch (odom_in.frame_id) {
+		case MAV_FRAME_LOCAL_ENU:
+			q = q_ned_enu * q_in * q_flu_frd;
+			break;
+
+		case MAV_FRAME_LOCAL_FLU:
+			q = q_flu_frd * q_in * q_flu_frd;
+			break;
+
+		default:
+			break;
+		}
+
+		q.copyTo(odom.q);
 
 		// pose_covariance (roll, pitch, yaw)
 		//  states: x, y, z, roll, pitch, yaw; first six entries are the first ROW, next five entries are the second ROW, etc.
-		//  TODO: fix pose_covariance for MAV_FRAME_LOCAL_ENU, MAV_FRAME_LOCAL_FLU
+		//  The ENU/FLU conversion only flips the sign of angle axes, so the variances are unchanged.
 		if (odom_in.estimator_type != MAV_ESTIMATOR_TYPE_NAIVE) {
 			odom.orientation_variance[0] = odom_in.pose_covariance[15]; // R  row 3, col 3
 			odom.orientation_variance[1] = odom_in.pose_covariance[18]; // P  row 4, col 4
@@ -1759,9 +1825,12 @@ MavlinkReceiver::handle_message_odometry(mavlink_message_t *msg)
 	    && PX4_ISFINITE(odom_in.pitchspeed)
 	    && PX4_ISFINITE(odom_in.yawspeed)) {
 
+		// Same FLU body frame as assumed for the attitude above
+		const bool body_flu = (odom_in.frame_id == MAV_FRAME_LOCAL_ENU) || (odom_in.frame_id == MAV_FRAME_LOCAL_FLU);
+
 		odom.angular_velocity[0] = odom_in.rollspeed;
-		odom.angular_velocity[1] = odom_in.pitchspeed;
-		odom.angular_velocity[2] = odom_in.yawspeed;
+		odom.angular_velocity[1] = body_flu ? -odom_in.pitchspeed : odom_in.pitchspeed;
+		odom.angular_velocity[2] = body_flu ? -odom_in.yawspeed : odom_in.yawspeed;
 	}
 
 	odom.reset_counter = odom_in.reset_counter;
@@ -1876,6 +1945,13 @@ MavlinkReceiver::handle_message_set_attitude_target(mavlink_message_t *msg)
 			// Drop the whole message, including the offboard heartbeat, so the offboard loss failsafe
 			// still triggers if a companion only sends unusable attitudes.
 			// Keep in sync with the check in AttitudeControl::setAttitudeSetpoint().
+			return;
+		}
+
+		// A non-finite thrust setpoint stops the motors on that axis (see VehicleThrustSetpoint.msg), so drop the
+		// whole message for the same reason as an unusable attitude.
+		if ((thrust_body && !matrix::Vector3f(attitude_target.thrust_body).isAllFinite())
+		    || (!thrust_body && thrust && !PX4_ISFINITE(attitude_target.thrust))) {
 			return;
 		}
 
@@ -2046,6 +2122,90 @@ MavlinkReceiver::handle_message_ping(mavlink_message_t *msg)
 }
 
 void
+MavlinkReceiver::publish_battery_status(uint8_t component_id, battery_status_s &battery)
+{
+	struct BatteryPublication {
+		orb_advert_t handle;
+		int instance;
+		uint8_t component_id;
+		uint8_t id;
+	};
+
+	// Share publishers across links. Keep them after a link stops to detect battery timeouts.
+	// Entries are filled in order and never removed.
+	static BatteryPublication publications[battery_status_s::MAX_INSTANCES] {};
+	static constexpr unsigned BATTERY_ID_COUNT = UINT8_MAX + 1;
+	static px4::Bitset<BATTERY_ID_COUNT> warned_ids;
+	static pthread_mutex_t mutex = PTHREAD_MUTEX_INITIALIZER;
+	_failure_config.update();
+	LockGuard lock{mutex};
+
+	const auto warn_id_collision = [&]() {
+		const uint8_t mavlink_id = battery.id - 1;
+
+		// Warn once per conflicting MAVLink ID across all links, including the reporting component.
+		if (!warned_ids[mavlink_id]) {
+			warned_ids.set(mavlink_id);
+			mavlink_log_warning(&_mavlink_log_pub, "Battery %u comp %u ignored: ID in use", mavlink_id, component_id);
+		}
+	};
+
+	for (auto &publication : publications) {
+		if (publication.handle != nullptr && publication.id != battery.id) {
+			continue;
+		}
+
+		const bool newly_admitted = (publication.handle == nullptr);
+
+		if (newly_admitted) {
+			// Do not reuse an ID already used by another battery driver.
+			for (uint8_t i = 0; i < battery_status_s::MAX_INSTANCES; ++i) {
+				uORB::Subscription sub{ORB_ID(battery_status), i};
+				battery_status_s existing;
+
+				if (sub.copy(&existing) && existing.id == battery.id) {
+					warn_id_collision();
+					return;
+				}
+			}
+
+			int instance = 0;
+			orb_advert_t handle = orb_advertise_multi(ORB_ID(battery_status), nullptr, &instance);
+
+			if (handle == nullptr) {
+				return;
+			}
+
+			// uORB allows more instances than the battery checks read.
+			if (instance >= battery_status_s::MAX_INSTANCES) {
+				orb_unadvertise(handle);
+				return;
+			}
+
+			publication = {handle, instance, component_id, battery.id};
+
+		} else if (publication.component_id != component_id) {
+			warn_id_collision();
+			return;
+		}
+
+		// Failure injection uses the uORB instance, not the battery ID.
+		if (!failure_injection::process_battery(_failure_config, publication.instance + 1, battery)) {
+			if (!newly_admitted) {
+				return;
+			}
+
+			// If Off is already set, replace any old sample with a disconnected battery.
+			battery.connected = false;
+			battery.warning = battery_status_s::WARNING_NONE;
+		}
+
+		orb_publish(ORB_ID(battery_status), publication.handle, &battery);
+		return;
+	}
+}
+
+void
 MavlinkReceiver::handle_message_battery_status(mavlink_message_t *msg)
 {
 	if ((msg->sysid != mavlink_system.sysid) || (msg->compid == mavlink_system.compid)) {
@@ -2057,8 +2217,19 @@ MavlinkReceiver::handle_message_battery_status(mavlink_message_t *msg)
 	mavlink_battery_status_t battery_mavlink;
 	mavlink_msg_battery_status_decode(msg, &battery_mavlink);
 
+	if (battery_mavlink.battery_function == MAV_BATTERY_FUNCTION_PAYLOAD) {
+		// Payload batteries do not power the vehicle.
+		return;
+	}
+
+	if (battery_mavlink.id == UINT8_MAX) {
+		// uORB battery IDs start at 1, so MAVLink ID 255 would wrap to 0.
+		return;
+	}
+
 	battery_status_s battery_status{};
 	battery_status.timestamp = hrt_absolute_time();
+	battery_status.id = battery_mavlink.id + 1;
 
 	float voltage_sum = 0.0f;
 	uint8_t cell_count = 0;
@@ -2079,6 +2250,7 @@ MavlinkReceiver::handle_message_battery_status(mavlink_message_t *msg)
 	battery_status.temperature = (battery_mavlink.temperature == INT16_MAX) ?
 				     NAN : (float)battery_mavlink.temperature / 100.0f;
 	battery_status.connected = true;
+	battery_status.source = battery_status_s::SOURCE_EXTERNAL;
 	battery_status.time_remaining_s = (battery_mavlink.time_remaining > 0) ? static_cast<float>(battery_mavlink.time_remaining) : NAN;
 
 	// Set the battery warning based on remaining charge, if available.
@@ -2095,13 +2267,7 @@ MavlinkReceiver::handle_message_battery_status(mavlink_message_t *msg)
 		}
 	}
 
-	_failure_config.update();
-
-	if (!failure_injection::process_battery(_failure_config, 1, battery_status)) {
-		return;
-	}
-
-	_battery_pub.publish(battery_status);
+	publish_battery_status(msg->compid, battery_status);
 }
 
 void
@@ -2131,7 +2297,8 @@ MavlinkReceiver::handle_message_serial_control(mavlink_message_t *msg)
 		SerialPassthrough::startForDevice(serial_control_mavlink.device, serial_control_mavlink.baudrate);
 		SerialPassthrough *sp = SerialPassthrough::get_instance_for_device(serial_control_mavlink.device);
 
-		if (sp && serial_control_mavlink.count > 0) {
+		if (sp && serial_control_mavlink.count > 0 &&
+		    serial_control_mavlink.count <= sizeof(serial_control_mavlink.data)) {
 			sp->pushFromMavlink(serial_control_mavlink.data,
 					    serial_control_mavlink.count,
 					    msg->sysid, msg->compid,
@@ -2157,7 +2324,7 @@ MavlinkReceiver::handle_message_serial_control(mavlink_message_t *msg)
 	}
 
 	if (shell) {
-		// Only this thread creates and deletes the shell, so it can be used without the lock.
+		// While this thread runs, only it creates and deletes the shell, so it can be used without the lock.
 		// Do not hold the lock while writing: the write blocks while a shell pipe is full, and
 		// the output pipe is drained by Mavlink::handleMavlinkShellOutput(), which needs the lock.
 		// we ignore the timeout, EXCLUSIVE & BLOCKING flags of the SERIAL_CONTROL message
@@ -2180,11 +2347,7 @@ MavlinkReceiver::handle_message_logging_ack(mavlink_message_t *msg)
 	mavlink_logging_ack_t logging_ack;
 	mavlink_msg_logging_ack_decode(msg, &logging_ack);
 
-	MavlinkULog *ulog_streaming = _mavlink.get_ulog_streaming();
-
-	if (ulog_streaming) {
-		ulog_streaming->handle_ack(logging_ack);
-	}
+	_mavlink.handle_ulog_ack(logging_ack);
 }
 
 void
@@ -2505,6 +2668,7 @@ MavlinkReceiver::handle_message_heartbeat(mavlink_message_t *msg)
 
 			case MAV_TYPE_ADSB:
 				_heartbeat_type_adsb = now;
+				_adsb_component_id = msg->compid;
 				break;
 
 			case MAV_TYPE_FLARM:
@@ -2521,14 +2685,18 @@ MavlinkReceiver::handle_message_heartbeat(mavlink_message_t *msg)
 
 			case MAV_TYPE_PARACHUTE:
 				_heartbeat_type_parachute = now;
+				_mavlink.lock_telemetry_status();
 				_mavlink.telemetry_status().parachute_system_healthy =
 					(hb.system_status == MAV_STATE_STANDBY) || (hb.system_status == MAV_STATE_ACTIVE);
+				_mavlink.unlock_telemetry_status();
 				break;
 
 			case MAV_TYPE_ODID:
 				_heartbeat_type_open_drone_id = now;
+				_mavlink.lock_telemetry_status();
 				_mavlink.telemetry_status().open_drone_id_system_healthy =
 					(hb.system_status == MAV_STATE_STANDBY) || (hb.system_status == MAV_STATE_ACTIVE);
+				_mavlink.unlock_telemetry_status();
 				break;
 
 			default:
@@ -2742,11 +2910,12 @@ MavlinkReceiver::publish_hil_battery()
 	battery_status_s hil_battery_status{};
 
 	hil_battery_status.timestamp = hrt_absolute_time();
+	hil_battery_status.id = 1; // MAVLink battery ID 0
 
-	hil_battery_status.cell_count = _param_bat_cells_count.get();
+	hil_battery_status.cell_count = _param_bat1_n_cells.get();
 	hil_battery_status.remaining = 0.70f;
-	float cells_v = _param_bat_v_empty.get() * (1.f - hil_battery_status.remaining)
-			+ hil_battery_status.remaining * _param_bat_v_charged.get();
+	float cells_v = _param_bat1_v_empty.get() * (1.f - hil_battery_status.remaining)
+			+ hil_battery_status.remaining * _param_bat1_v_charged.get();
 
 	hil_battery_status.voltage_v = hil_battery_status.cell_count * cells_v;
 	hil_battery_status.current_a = 10.0f;
@@ -2758,13 +2927,7 @@ MavlinkReceiver::publish_hil_battery()
 		hil_battery_status.voltage_cell_v[cell_count] = cells_v;
 	}
 
-	_failure_config.update();
-
-	if (!failure_injection::process_battery(_failure_config, 1, hil_battery_status)) {
-		return;
-	}
-
-	_battery_pub.publish(hil_battery_status);
+	publish_battery_status(mavlink_system.compid, hil_battery_status);
 }
 
 void
@@ -3007,6 +3170,11 @@ MavlinkReceiver::handle_message_adsb_vehicle(mavlink_message_t *msg)
 
 	if (!failure_injection::process(_failure_config, failure_injection_s::FAILURE_UNIT_SYSTEM_TRAFFIC_AVOIDANCE, 0)) {
 		return;
+	}
+
+	// Some receivers (e.g. pingRX Pro) starve their HEARTBEAT under heavy traffic, count reports from the identified ADS-B receiver as alive
+	if ((_heartbeat_type_adsb != 0) && (msg->sysid == mavlink_system.sysid) && (msg->compid == _adsb_component_id)) {
+		_heartbeat_type_adsb = t.timestamp;
 	}
 
 	_transponder_report_pub.publish(t);
@@ -3922,10 +4090,10 @@ MavlinkReceiver::run()
 	// poll timeout in ms. Also defines the max update frequency of the mission & param manager, etc.
 	const int timeout = 10;
 
-#if defined(__PX4_POSIX)
+#if defined(__PX4_POSIX) && !defined(__PX4_ZEPHYR)
 	/* 1500 is the Wifi MTU, so we make sure to fit a full packet */
 	uint8_t buf[1600 * 5];
-#elif defined(CONFIG_NET)
+#elif defined(CONFIG_NET) || defined(CONFIG_NETWORKING)
 	/* 1500 is the Wifi MTU, so we make sure to fit a full packet */
 	uint8_t buf[1000];
 #else
@@ -4056,11 +4224,33 @@ MavlinkReceiver::run()
 					// which busy-waits for the Mavlink main thread — and that thread may be
 					// waiting for lock_send(), producing a circular wait. Individual handlers
 					// that actually send take lock_send() locally.
+					//
+					// With signing active, mavlink_frame_char() also checks signatures against the
+					// replay table shared by all instances. It only does so on the last byte of a
+					// signature, so take the table lock for that byte only, inside the send lock,
+					// which also protects the parser state read here.
+					const bool signing_active = _mavlink.is_signing_active();
 					_mavlink.lock_send();
+
+					const mavlink_status_t *parser_status = mavlink_get_channel_status(_mavlink.get_channel());
+					const bool checks_signature = signing_active
+								      && (parser_status->parse_state == MAVLINK_PARSE_STATE_SIGNATURE_WAIT
+									  || parser_status->parse_state == MAVLINK_PARSE_STATE_SIGNATURE_WAIT_BAD_CRC)
+								      && parser_status->signature_wait == 1;
+
+					if (checks_signature) {
+						MavlinkSignControl::lock_streams();
+					}
+
 					const uint8_t framing = mavlink_frame_char(_mavlink.get_channel(), buf[i], &msg, &_status);
+
+					if (checks_signature) {
+						MavlinkSignControl::unlock_streams();
+					}
+
 					const FrameCheck frame_check = check_frame(framing, msg);
 
-					if (frame_check == FrameCheck::Invalid) {
+					if (frame_check == FrameCheck::BadCrc || frame_check == FrameCheck::Invalid) {
 						reset_parser_after_rejected_frame(buf[i]);
 					}
 
@@ -4105,6 +4295,11 @@ MavlinkReceiver::run()
 
 					} else if (frame_check == FrameCheck::BadSignature) {
 						_bad_signature_counter++;
+
+					} else if (frame_check == FrameCheck::BadCrc && msg.sysid != 0 && msg.compid != 0
+						   && component_was_seen(msg.sysid, msg.compid)) {
+						// Header may be corrupted too: count only known senders (0 is a wildcard)
+						_bad_crc_counter++;
 					}
 
 					if (frame_check == FrameCheck::Ok || frame_check == FrameCheck::ForwardOnly) {
@@ -4124,6 +4319,7 @@ MavlinkReceiver::run()
 					tstatus.rx_message_lost_count = _total_lost_counter;
 					tstatus.rx_unknown_message_count = _unknown_message_counter;
 					tstatus.rx_bad_signature_count = _bad_signature_counter;
+					tstatus.rx_bad_crc_count = _bad_crc_counter;
 					const uint64_t total_messages = _total_received_counter + _total_lost_counter;
 					tstatus.rx_message_lost_rate = (total_messages > 0)
 								       ? static_cast<float>(_total_lost_counter) / static_cast<float>(total_messages) : 0.f;
@@ -4159,7 +4355,7 @@ MavlinkReceiver::run()
 
 		CheckHeartbeats(t);
 
-		if (t - last_send_update > timeout * 1000) {
+		if (t > last_send_update + timeout * 1000) {
 			_mission_manager.check_active_mission();
 			_mavlink.lock_send();
 			_mission_manager.send();
@@ -4185,6 +4381,9 @@ MavlinkReceiver::run()
 			_tune_publisher->publish_next_tune(t);
 		}
 	}
+
+	// Release files opened by this thread while still in its task group (see close_files())
+	_mavlink_log_handler.close_files();
 }
 
 MavlinkReceiver::FrameCheck MavlinkReceiver::check_frame(uint8_t framing, const mavlink_message_t &message)
@@ -4205,9 +4404,13 @@ MavlinkReceiver::FrameCheck MavlinkReceiver::check_frame(uint8_t framing, const 
 		return FrameCheck::Incomplete;
 	}
 
-	// Messages which are not in our dialect can't have their CRC checked and
-	// are reported as bad CRC by the parser. They can still be forwarded.
-	if ((mavlink_get_msg_entry(message.msgid) != nullptr) || (_status.flags & MAVLINK_STATUS_FLAG_IN_MAVLINK1)) {
+	// Known message: corrupted frame or different message definition on the sender
+	if (mavlink_get_msg_entry(message.msgid) != nullptr) {
+		return FrameCheck::BadCrc;
+	}
+
+	// Unknown MAVLink 1 message
+	if (_status.flags & MAVLINK_STATUS_FLAG_IN_MAVLINK1) {
 		return FrameCheck::Invalid;
 	}
 

@@ -3,7 +3,7 @@
 The QuadRanger VTOL is a standard tailplane aircraft based on the Volantex Ranger-Ex that has been retrofitted with a QuadCopter system.
 The Ranger-Ex is an easy to fly FPV platform that is widely available.
 It is also available from HobbyKing where it is rebranded as the Quanum Observer.
-The plasic fuselage and 2 meter EPO wing makes it a rugged airframe with a lot of payload capacity.
+The plastic fuselage and 2 meter EPO wing makes it a rugged airframe with a lot of payload capacity.
 
 Key information:
 

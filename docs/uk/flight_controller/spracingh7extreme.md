@@ -2,10 +2,10 @@
 
 :::warning
 PX4 не розробляє цей (або будь-який інший) автопілот.
-Contact the [manufacturer](https://shop.seriouslypro.com) for hardware support or compliance issues.
+Contact the [manufacturer](http://seriouslypro.com) for hardware support or compliance issues.
 :::
 
-The [SPRacingH7EXTREME](https://shop.seriouslypro.com/sp-racing-h7-extreme) is a feature packed FC/PDB with DUAL ICM20602 gyros, H7 400/480Mhz(+) CPU, high-precision BMP388 barometer, SD Card socket, current sensor, 8 easily accessible motor outputs, OSD, Microphone, Audio output, and more.
+The [SPRacingH7EXTREME](http://seriouslypro.com/products/spracingh7extreme) is a feature packed FC/PDB with DUAL ICM20602 gyros, H7 400/480Mhz(+) CPU, high-precision BMP388 barometer, SD Card socket, current sensor, 8 easily accessible motor outputs, OSD, Microphone, Audio output, and more.
 
 Це може бути легко використовувати для невеликих і великих квадрокоптерів, літаків, восьмикоптерів та більш розвинених конструкцій.
 Найкраще використовувати з окремими ESC, оскільки він має вбудовану плату розподілу живлення (PDB).
@@ -69,7 +69,7 @@ This flight controller is [manufacturer supported](../flight_controller/autopilo
   - Також працює з Betaflight 4.x +, Cleanflight 4.x +.
   - Розроблено Домініком Кліфтоном, хлопцем, що створив Cleanflight
 - Розміри
-  - 36x36 мм із зразком кріплення 30.5\*30.5, отвори M4.
+  - 36x36mm with 30.5\*30.5 mounting pattern, M4 holes.
   - Втулки з м’яким кріпленням від M4 до M3 постачаються.
 
 ## Where to Buy {#store}

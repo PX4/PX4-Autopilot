@@ -40,8 +40,7 @@
 #include "commander_helper.h"
 
 HomePosition::HomePosition(const failsafe_flags_s &failsafe_flags): ModuleParams(nullptr),
-	_failsafe_flags(failsafe_flags),
-	_param_ekf2_gps_ctrl_handle(param_find("EKF2_GPS_CTRL"))
+	_failsafe_flags(failsafe_flags)
 {
 	int32_t ekf2_hgt_ref = kHeightReferenceGnss;
 	const param_t param_ekf2_hgt_ref_handle = param_find("EKF2_HGT_REF");
@@ -69,7 +68,8 @@ bool HomePosition::hasMovedFromCurrentHomeLocation()
 		epv = _local_position_sub.get().epv;
 
 	} else if (_home_position_pub.get().valid_hpos && _home_position_pub.get().valid_alt) {
-		if (_valid) {
+		// Same source order as setHomePosition()
+		if (!_failsafe_flags.global_position_invalid) {
 			const vehicle_global_position_s &gpos = _global_position_sub.get();
 
 			get_distance_to_point_global_wgs84(_home_position_pub.get().lat, _home_position_pub.get().lon,
@@ -155,6 +155,7 @@ bool HomePosition::setHomePosition(bool force)
 	}
 
 	if (updated) {
+		resetHomeAltitudeCorrection();
 		home.timestamp = hrt_absolute_time();
 		home.manual_home = false;
 		home.update_count = _home_position_pub.get().update_count + 1U;
@@ -224,8 +225,9 @@ void HomePosition::setInAirHomePosition()
 			double home_lon;
 			ref_pos.reproject(home.x - lpos.x, home.y - lpos.y, home_lat, home_lon);
 
-			const float home_alt = gpos.alt + home.z;
+			const float home_alt = gpos.alt + lpos.z - home.z;
 			fillGlobalHomePos(home, home_lat, home_lon, (double)home_alt);
+			resetHomeAltitudeCorrection();
 
 			setHomePosValid();
 			home.timestamp = hrt_absolute_time();
@@ -243,8 +245,9 @@ void HomePosition::setInAirHomePosition()
 			double home_lon;
 			ref_pos.reproject(home.x - lpos.x, home.y - lpos.y, home_lat, home_lon);
 
-			const double home_alt = _gps_alt + (double)home.z;
+			const double home_alt = _gps_alt + static_cast<double>(lpos.z - home.z);
 			fillGlobalHomePos(home, home_lat, home_lon, (double)home_alt);
+			resetHomeAltitudeCorrection();
 
 			setHomePosValid();
 			home.timestamp = hrt_absolute_time();
@@ -303,6 +306,7 @@ bool HomePosition::setManually(double lat, double lon, float alt, float roll, fl
 	ref_pos.project(lat, lon, home.x, home.y);
 	home.z = -(alt - vehicle_local_position.ref_alt);
 	home.valid_lpos = vehicle_local_position.xy_valid && vehicle_local_position.z_valid;
+	resetHomeAltitudeCorrection();
 
 	home.roll = roll;
 	home.pitch = pitch;
@@ -317,6 +321,14 @@ bool HomePosition::setManually(double lat, double lon, float alt, float roll, fl
 }
 
 
+void HomePosition::resetHomeAltitudeCorrection()
+{
+	// The applied offset is relative to the velocity integral reference: both are re-established
+	// together on the next valid GNSS sample, without undoing what is already stored in home
+	_gps_vel_integral = NAN;
+	_home_altitude_offset_applied = 0.f;
+}
+
 void HomePosition::setHomePosValid()
 {
 	// play tune first time we initialize HOME
@@ -330,15 +342,8 @@ void HomePosition::setHomePosValid()
 
 bool HomePosition::isGpsPositionFusionEnabled()
 {
-	// If parameter doesn't exist, allow GPS usage
-	if (_param_ekf2_gps_ctrl_handle == PARAM_INVALID) {
-		return true;
-	}
-
-	// Raw GNSS home position uses both horizontal position and altitude.
-	int32_t ekf2_gps_ctrl = 0;
-	param_get(_param_ekf2_gps_ctrl_handle, &ekf2_gps_ctrl);
-	return (ekf2_gps_ctrl & kGpsCtrlHorizontalAndAltitude) == kGpsCtrlHorizontalAndAltitude;
+	estimator_fusion_control_s fusion_control;
+	return _estimator_fusion_control_sub.copy(&fusion_control) && fusion_control.gps_intended[0];
 }
 
 void HomePosition::updateHomePositionYaw(float yaw)
@@ -417,13 +422,13 @@ void HomePosition::update(bool set_automatically, bool check_if_changed)
 
 				const float offset_new = baro_alt_corrected - gps_alt - _home_altitude_offset_applied;
 
-				if (fabsf(offset_new) > kAltitudeDifferenceThreshold) {
+				// A manually set home is not derived from the GNSS altitude and is left untouched
+				if (!_home_position_pub.get().manual_home && fabsf(offset_new) > kAltitudeDifferenceThreshold) {
 
 					home_position_s home = _home_position_pub.get();
 					home.alt -= offset_new;
 					home.z += offset_new;
 					home.timestamp = now;
-					home.manual_home = false;
 					home.update_count = _home_position_pub.get().update_count + 1U;
 
 					_home_position_pub.update(home);
@@ -432,7 +437,7 @@ void HomePosition::update(bool set_automatically, bool check_if_changed)
 			}
 
 		} else {
-			_gps_vel_integral = NAN;
+			resetHomeAltitudeCorrection();
 		}
 
 		_last_gps_timestamp = vehicle_gnss.timestamp;
