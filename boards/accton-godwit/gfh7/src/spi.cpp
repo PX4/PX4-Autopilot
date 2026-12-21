@@ -46,8 +46,6 @@ constexpr px4_spi_bus_t px4_spi_buses[SPI_BUS_MAX_BUS_ITEMS] = {
 		SPI::DRDY{GPIO::PortD, GPIO::Pin11}),
 	}),
 	initSPIBus(SPI::Bus::SPI4, {
-		// The ICM-42688-P footprint can hold the pin-compatible LSM6DSK320X instead.
-		// Both parts signal data ready on INT1 (pin 4).
 		initSPIDevice(DRV_IMU_DEVTYPE_ICM42688P, SPI::CS{GPIO::PortE, GPIO::Pin4},
 		SPI::DRDY{GPIO::PortD, GPIO::Pin10}),
 		initSPIDevice(DRV_IMU_DEVTYPE_ST_LSM6DSV, SPI::CS{GPIO::PortE, GPIO::Pin4},
@@ -79,9 +77,7 @@ extern "C" __EXPORT bool board_spi4_imu_is_st(void)
 	SPI_SETMODE(spi, SPIDEV_MODE3);
 	SPI_SETBITS(spi, 8);
 
-	// Like the lsm6dsv probe, retry: the first transfer after power-up can return
-	// garbage while the ST interface latches onto SPI.
-	for (int attempt = 0; attempt < 10 && !is_st; attempt++) {
+	for (int attempt = 0; attempt < 3 && !is_st; attempt++) {
 		uint8_t buf[2] {static_cast<uint8_t>(static_cast<uint8_t>(ST_LSM6DSV::Register::WHO_AM_I) | ST_LSM6DSV::DIR_READ), 0};
 
 		SPI_SELECT(spi, devid, true);

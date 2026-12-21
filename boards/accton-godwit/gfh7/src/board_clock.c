@@ -47,14 +47,7 @@
  * own crystal (X2), and R80, which would route MCO1 to it, is not fitted.
  */
 
-/* ICM-42688-P CLKIN: 240 MHz / (15 * 500) = 32 kHz on TIM4_CH3/PD14.
- *
- * PD14 goes to pin 9 of the SPI4 IMU footprint. Pin 9 is CLKIN on the
- * ICM-42688-P but INT2 on the pin-compatible LSM6DSK320X, a push-pull output
- * that is driven low after reset. board_app_initialize() calls this only when
- * no ST part answers on that footprint; otherwise PD14 stays in its reset
- * (analog, high-impedance) state.
- */
+/* ICM-42688-P CLKIN: 240 MHz / (15 * 500) = 32 kHz on TIM4_CH3/PD14 (only for non-ST SPI4 IMUs). */
 void board_imu_clkin_start(void)
 {
 	modifyreg32(STM32_RCC_APB1LENR, 0, RCC_APB1LENR_TIM4EN);

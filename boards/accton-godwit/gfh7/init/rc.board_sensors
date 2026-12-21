@@ -1,7 +1,5 @@
 #!/bin/sh
 
-# SPI4 IMU: ICM-42688-P or LSM6DSK320X. Try the ST part first: the icm42688p
-# probe writes a reserved register on it. Rotation 6 = ROTATION_YAW_270 for both.
 if ! lsm6dsv -R 6 -s -b 4 -q start
 then
 	icm42688p -R 6 -C 32000 -s -b 4 start

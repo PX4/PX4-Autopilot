@@ -151,9 +151,7 @@ __EXPORT int board_app_initialize(uintptr_t arg)
 		syslog(LOG_ERR, "[boot] DMA alloc FAILED\n");
 	}
 
-	/* The SPI4 IMU footprint holds an ICM-42688-P or an LSM6DSK320X. Drive the
-	 * ICM-42688-P CLKIN only when no ST part answers, because pin 9 is an
-	 * output (INT2) on the LSM6DSK320X. */
+	/* Drive the ICM-42688-P CLKIN only when no ST part answers on SPI4. */
 	if (board_spi4_imu_is_st()) {
 		PX4_INFO_RAW("[boot] SPI4 IMU: ST part, CLKIN off\n");
 
