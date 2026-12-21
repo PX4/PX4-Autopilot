@@ -47,7 +47,6 @@
 #include <uORB/topics/parameter_update.h>
 
 #include "zenoh_config.hpp"
-#include "zenoh_namespace.hpp"
 #include "publishers/uorb_publisher.hpp"
 #include "subscribers/uorb_subscriber.hpp"
 
@@ -101,7 +100,6 @@ private:
 	int generate_rmw_zenoh_topic_keyexpr(const char *topic, const uint8_t *rihs_hash, char *type, char *keyexpr);
 	int generate_rmw_zenoh_topic_liveliness_keyexpr(const z_id_t *id, const char *topic, const uint8_t *rihs_hash,
 			char *type, char *keyexpr, const char *entity_str);
-	bool applyNamespace(char *topic, size_t topic_size);
 	int setupSession();
 	int setupTopics(px4_pollfd_struct_t *pfds);
 	void cleanupSession();
@@ -126,9 +124,8 @@ private:
 
 	px4_guid_t _px4_guid{};
 
+	// with its leading slash, e.g. "/uav_1", or empty
 	char _namespace[ZENOH_NAMESPACE_SIZE] {};
-	// liveliness token form of _namespace, e.g. "%" or "%uav_1"
-	char _namespace_lv[ZENOH_NAMESPACE_SIZE + 1] {};
 
 };
 
