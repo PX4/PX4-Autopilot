@@ -3563,12 +3563,15 @@ Mavlink::start(int argc, char *argv[])
 
 		if (!_event_buffer) {
 			events::EventBuffer *buffer = new events::EventBuffer();
-			int ret;
 
-			if (buffer && (ret = buffer->init()) != 0) {
-				PX4_ERR("EventBuffer init failed (%i)", ret);
-				delete buffer;
-				buffer = nullptr;
+			if (buffer) {
+				const int ret = buffer->init();
+
+				if (ret != 0) {
+					PX4_ERR("EventBuffer init failed (%i)", ret);
+					delete buffer;
+					buffer = nullptr;
+				}
 			}
 
 			if (!buffer) {
