@@ -119,11 +119,14 @@ VENV_DIR="$ROOT_DIR/.venv"
 # which is too old for pymavlink (requires >= 3.10).
 BREW_PYTHON="$(brew --prefix python)/bin/python3"
 
-# Recreate a venv that is broken or was created from a python older than
-# 3.10, so that machines set up before this fix get repaired as well.
+# A venv from before this fix may have been created from a python older than
+# 3.10. Stop instead of removing it: it is the user's to remove, not this
+# script's, and installing the requirements into it would fail anyway.
 if [ -d "$VENV_DIR" ] && ! "$VENV_DIR/bin/python" -c 'import sys; sys.exit(sys.version_info < (3, 10))' &> /dev/null; then
-	echo "[macos.sh] Removing Python virtual environment at $VENV_DIR (python missing or older than 3.10)"
-	rm -rf "$VENV_DIR"
+	echo "[macos.sh] WARNING: the Python virtual environment at $VENV_DIR is broken or older than python 3.10."
+	echo "[macos.sh] To recreate it, remove it and run this script again:"
+	echo "[macos.sh]     rm -rf \"$VENV_DIR\""
+	exit 1
 fi
 
 # Create virtual environment if it doesn't exist
