@@ -235,6 +235,7 @@ Please continue reading for [upgrade instructions](#upgrade-guide).
   See the [Upgrade Guide](#upgrade-guide).
 - Arming messages now say "vehicle", to distinguish vehicle arming from payload arming: for example, "Armed by RC switch" is now "Vehicle armed by RC switch", and "Arming denied: calibrating" is now "Vehicle arming denied: calibrating".
   See [Vehicle Arming vs Payload Arming](../advanced_config/prearm_arm_disarm.md#vehicle_vs_payload_arming). ([PX4-Autopilot#29868](https://github.com/PX4/PX4-Autopilot/pull/29868))
+- The ESC offline, fault and temperature messages now also name the motor the ESC drives, for example "ESC 2 (Motor 6) offline".
 
 ### Estimation
 

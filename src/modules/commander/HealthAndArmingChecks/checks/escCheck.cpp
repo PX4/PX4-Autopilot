@@ -174,7 +174,7 @@ uint16_t EscChecks::checkEscOnline(const Context &context, Report &reporter, con
 {
 	// Check if one or more the ESCs are offline
 	uint16_t mask = 0;
-	char esc_fail_msg[esc_status_s::CONNECTED_ESC_MAX * 6 + 1] = "";
+	char esc_fail_msg[esc_status_s::CONNECTED_ESC_MAX * 12 + 1] = "";
 
 	for (int esc_index = 0; esc_index < esc_status_s::CONNECTED_ESC_MAX; esc_index++) {
 		if (!math::isInRange(esc_status.esc[esc_index].actuator_function,
@@ -190,16 +190,18 @@ uint16_t EscChecks::checkEscOnline(const Context &context, Report &reporter, con
 		if (esc_telemetry_timeout || is_offline) {
 			mask |= (1u << actuator_function_index);
 
-			uint8_t esc_nr = esc_index + 1;
+			// The motor number alone would not tell two ESCs on the same motor apart
+			const uint8_t esc_nr = esc_index + 1;
+			const uint8_t motor_nr = actuator_function_index + 1;
 			/* EVENT
 			 * @description
 			 * <profile name="dev">
 			 * This check can be configured via <param>COM_ARM_CHK_ESCS</param> parameter.
 			 * </profile>
 			 */
-			reporter.healthFailure<uint8_t>(NavModes::All, health_component_t::motors_escs, events::ID("check_escs_offline"),
-							events::Log::Critical, "ESC {1} offline", esc_nr);
-			snprintf(esc_fail_msg + strlen(esc_fail_msg), sizeof(esc_fail_msg) - strlen(esc_fail_msg), "ESC%d ", esc_nr);
+			reporter.healthFailure<uint8_t, uint8_t>(NavModes::All, health_component_t::motors_escs, events::ID("check_escs_offline"),
+					events::Log::Critical, "ESC {1} (Motor {2}) offline", esc_nr, motor_nr);
+			snprintf(esc_fail_msg + strlen(esc_fail_msg), sizeof(esc_fail_msg) - strlen(esc_fail_msg), "ESC%d (M%d) ", esc_nr, motor_nr);
 			esc_fail_msg[sizeof(esc_fail_msg) - 1] = '\0';
 		}
 	}
@@ -260,12 +262,12 @@ uint16_t EscChecks::checkEscStatus(const Context &context, Report &reporter, con
 			 * This check can be configured via <param>COM_ARM_CHK_ESCS</param> parameter.
 			 * </profile>
 			 */
-			reporter.healthFailure<uint8_t, events::px4::enums::esc_fault_reason_t, events::px4::enums::suggested_action_t>(
+			reporter.healthFailure<uint8_t, events::px4::enums::esc_fault_reason_t, events::px4::enums::suggested_action_t, uint8_t>(
 				NavModes::All, health_component_t::motors_escs, events::ID("check_failure_detector_arm_esc"),
-				events::Log::Critical, "ESC {1}: {2}", esc_index + 1, fault_reason_index, action);
+				events::Log::Critical, "ESC {1} (Motor {4}): {2}", esc_index + 1, fault_reason_index, action, actuator_function_index + 1);
 
 			if (reporter.mavlink_log_pub()) {
-				mavlink_log_emergency(reporter.mavlink_log_pub(), "ESC%d: %s. %s \t", esc_index + 1,
+				mavlink_log_emergency(reporter.mavlink_log_pub(), "ESC%d (Motor %d): %s. %s \t", esc_index + 1, actuator_function_index + 1,
 						      esc_fault_reason_str(fault_reason_index), user_action);
 			}
 		}
@@ -377,6 +379,7 @@ void EscChecks::checkEscTemperature(Report &reporter, const esc_status_s &esc_st
 			continue;
 		}
 
+		const uint8_t actuator_function_index = esc_status.esc[esc_index].actuator_function - esc_report_s::ACTUATOR_FUNCTION_MOTOR1;
 		const float temperature = esc_status.esc[esc_index].esc_temperature;
 
 		if (!PX4_ISFINITE(temperature)) {
@@ -395,11 +398,12 @@ void EscChecks::checkEscTemperature(Report &reporter, const esc_status_s &esc_st
 			* Configured by <param>ESC_TEMP_WARN_TH</param>
 			* </profile>
 			*/
-			reporter.healthFailure<uint8_t, uint8_t>(NavModes::None, health_component_t::motors_escs,
+			reporter.healthFailure<uint8_t, uint8_t, uint8_t>(NavModes::None, health_component_t::motors_escs,
 					events::ID("check_esc_over_temperature"),
 					events::Log::Warning,
-					"ESC {1} temperature warning, {2:C}",
-					static_cast<uint8_t>(esc_index + 1), static_cast<uint8_t>(temperature));
+					"ESC {1} (Motor {3}) temperature warning, {2:C}",
+					static_cast<uint8_t>(esc_index + 1), static_cast<uint8_t>(temperature),
+					static_cast<uint8_t>(actuator_function_index + 1));
 		}
 	}
 
