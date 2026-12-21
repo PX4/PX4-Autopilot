@@ -35,6 +35,7 @@
 
 #include <array>
 #include <cmath>
+#include <utility>
 
 #include "checks/escCheck.hpp"
 
@@ -172,18 +173,18 @@ public:
 		reporter.report(true);
 	}
 
-	// The ESC number in the last reported event with this ID, 0 if there is none.
-	// It follows the modes (uint32) and the health component (uint8).
-	int reportedEsc(uint32_t event_id)
+	// The first and the given argument of the last reported event with this ID: the ESC and the motor number, 0 if there is none.
+	// The arguments, all uint8 here, follow the modes (uint32) and the health component (uint8).
+	std::pair<int, int> reportedEscAndMotor(uint32_t event_id, int motor_argument)
 	{
-		int esc = 0;
+		std::pair<int, int> reported{0, 0};
 		event_s event;
 
 		while (_event_sub.update(&event)) {
-			if (event.id == event_id) { esc = event.arguments[5]; }
+			if (event.id == event_id) { reported = {event.arguments[5], event.arguments[4 + motor_argument]}; }
 		}
 
-		return esc;
+		return reported;
 	}
 
 	// Publish a quad ESC status with the given RPM per motor and the stuck fault on `stuck_index`, plus the motor commands
@@ -282,13 +283,14 @@ TEST_F(EscChecksTest, EscOnlineFlagIndexesByActuatorFunctionNotEscPosition)
 	EXPECT_TRUE(_failsafe_flags.fd_motor_failure);
 }
 
-// An ESC is reported with the number of the motor it drives: here entry 0 is Motor 3
-TEST_F(EscChecksTest, EscReportedByMotorNumber)
+// The messages name the ESC and the motor it drives: here ESC 1 is on Motor 3
+TEST_F(EscChecksTest, EscReportedWithItsMotor)
 {
 	static constexpr uint8_t functions[4] {kMotor1 + 2, kMotor1 + 3, kMotor1, kMotor1 + 1};
+	const std::pair<int, int> esc1_motor3{1, 3};
 	publishWithStaleEsc(0, EscChecks::ESC_OFFLINE_TIMEOUT_US + 50_ms, 0b1111, functions);
 	runCheck();
-	EXPECT_EQ(reportedEsc(events::ID("check_escs_offline")), 3);
+	EXPECT_EQ(reportedEscAndMotor(events::ID("check_escs_offline"), 2), esc1_motor3);
 
 	esc_status_s esc_status{};
 	esc_status.timestamp = hrt_absolute_time();
@@ -304,13 +306,13 @@ TEST_F(EscChecksTest, EscReportedByMotorNumber)
 	esc_status.esc[0].failures = 1u << esc_report_s::FAILURE_OVER_CURRENT;
 	_esc_status_pub.publish(esc_status);
 	runCheck();
-	EXPECT_EQ(reportedEsc(events::ID("check_failure_detector_arm_esc")), 3);
+	EXPECT_EQ(reportedEscAndMotor(events::ID("check_failure_detector_arm_esc"), 4), esc1_motor3);
 
 	esc_status.esc[0].failures = 0;
 	esc_status.esc[0].esc_temperature = 150.f;
 	_esc_status_pub.publish(esc_status);
 	runCheck();
-	EXPECT_EQ(reportedEsc(events::ID("check_esc_over_temperature")), 3);
+	EXPECT_EQ(reportedEscAndMotor(events::ID("check_esc_over_temperature"), 3), esc1_motor3);
 }
 
 TEST_F(EscChecksTest, EscOnlineInsideOfflineTimeout)
