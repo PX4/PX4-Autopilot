@@ -265,6 +265,7 @@ See [Gazebo Worlds](../sim_gazebo_gz/worlds.md) for available worlds.
 | `PX4_ROS2_MIDDLEWARE` | ROS 2 middleware: `uxrce_dds`, `zenoh` or `none` (see [ROS 2 Integration](#ros-2-integration)) | (unset: `ZENOH_ENABLE` decides)     |
 | `PX4_UXRCE_DDS_PORT`  | uXRCE-DDS agent UDP port                                                                       | `8888`                              |
 | `PX4_UXRCE_DDS_NS`    | uXRCE-DDS ROS namespace                                                                        | (none)                              |
+| `PX4_ZENOH_NS`        | Zenoh ROS namespace                                                                            | `uav_<instance>` for instances > 0  |
 | `PX4_ZENOH_LOCATOR`   | Zenoh router locator (e.g. `tcp/192.168.1.5:7447`)                                             | stored config, `tcp/127.0.0.1:7447` |
 | `XDG_DATA_HOME`       | Base directory for per-instance working data (parameters, dataman)                             | `$HOME/.local/share`                |
 
@@ -282,7 +283,7 @@ PX4_SIM_MODEL=sihsim_quadx px4 -i 1
 ```
 
 MAVLink and uXRCE-DDS port numbers are automatically offset by the instance number.
-Zenoh does not support multiple instances yet: every instance publishes the same topics without a namespace, so use uXRCE-DDS for multi-vehicle ROS 2 setups.
+With uXRCE-DDS and Zenoh, instances above 0 use the ROS 2 namespace `uav_<instance>` (see [Multi-Vehicle Simulation with ROS 2](../ros2/multi_vehicle.md)).
 
 Each package (`px4` and `px4-gazebo`) is a standalone install. Do not mix instances from the two packages in the same session.
 
@@ -361,6 +362,7 @@ RMW_IMPLEMENTATION=rmw_zenoh_cpp ros2 topic list
 
 Set `PX4_ZENOH_LOCATOR` to reach a router elsewhere, for example `PX4_ZENOH_LOCATOR=tcp/192.168.1.5:7447`.
 The locator is written to the instance's Zenoh network configuration, so it persists for later runs.
+Set `PX4_ZENOH_NS` to change the [namespace](../middleware/zenoh.md#namespace), for example `PX4_ZENOH_NS=drone1`.
 `ROS_DOMAIN_ID`, when set, is applied to [ZENOH_DOMAIN_ID](../advanced_config/parameter_reference.md#ZENOH_DOMAIN_ID).
 
 ::: warning
