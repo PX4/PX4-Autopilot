@@ -265,6 +265,7 @@ Please continue reading for [upgrade instructions](#upgrade-guide).
 ### uXRCE-DDS / Zenoh / ROS 2
 
 - (uXRCE-DDS): SITL multi vehicle automatic namespace prefix is now `uav_{px4_instance}` and it is aligned with the behaviour of `UXRCE_DDS_NS_IDX`. ([PX4-Autopilot#28338](https://github.com/PX4/PX4-Autopilot/pull/28338))
+- (Zenoh): Vehicles can have their own ROS 2 [namespace](../middleware/zenoh.md#namespace), set with `zenoh start -n`, [ZENOH_NS_IDX](../advanced_config/parameter_reference.md#ZENOH_NS_IDX) or, in simulation, `PX4_ZENOH_NS`. SITL instances above 0 now use `uav_{px4_instance}`, as with uXRCE-DDS. ([PX4-Autopilot#30506](https://github.com/PX4/PX4-Autopilot/pull/30506))
 - (uXRCE-DDS): RTK corrections can be published from ROS 2 on `/fmu/in/rtcm_corrections` ([RtcmData](../msg_docs/RtcmData.md)); see [Corrections from ROS 2](../advanced/rtk_gps.md#corrections-from-ros-2). ([PX4-Autopilot#29368](https://github.com/PX4/PX4-Autopilot/pull/29368))
 
 ### MAVLink
