@@ -66,7 +66,7 @@ VtxMenu::Request VtxMenu::update(uint64_t now, const Sticks &sticks, bool disarm
 			_gesture_since = now;
 		}
 
-		if (now - _gesture_since >= GESTURE_HOLD_US) {
+		if (now >= _gesture_since + GESTURE_HOLD_US) {
 			_gesture_held = false;
 			_gesture_released = false;
 			return Request::OPEN;
@@ -95,7 +95,7 @@ VtxMenu::Request VtxMenu::update(uint64_t now, const Sticks &sticks, bool disarm
 		_exit_held = true;
 		_exit_since = now;
 
-	} else if (now - _exit_since >= GESTURE_HOLD_US) {
+	} else if (now >= _exit_since + GESTURE_HOLD_US) {
 		close();
 		return Request::CLOSED;
 	}
@@ -161,7 +161,7 @@ VtxMenu::Request VtxMenu::update(uint64_t now, const Sticks &sticks, bool disarm
 		}
 
 		// anything else, or nothing for a while, backs out without changing anything
-		if (action != Action::NONE || now - _confirm_since >= CONFIRM_TIMEOUT_US) {
+		if (action != Action::NONE || now >= _confirm_since + CONFIRM_TIMEOUT_US) {
 			_mode = Mode::BROWSE;
 		}
 
@@ -190,7 +190,7 @@ VtxMenu::Request VtxMenu::update(uint64_t now, const Sticks &sticks, bool disarm
 		break;
 	}
 
-	if (_mode != Mode::WAIT && now - _last_activity >= IDLE_TIMEOUT_US) {
+	if (_mode != Mode::WAIT && now >= _last_activity + IDLE_TIMEOUT_US) {
 		close();
 		return Request::CLOSED;
 	}
@@ -399,7 +399,7 @@ void VtxMenu::evaluate(uint64_t now, const VtxReport &vtx)
 		}
 	}
 
-	if (outcome == Outcome::NONE && now - _apply_since >= APPLY_TIMEOUT_US) {
+	if (outcome == Outcome::NONE && now >= _apply_since + APPLY_TIMEOUT_US) {
 		outcome = (vtx.valid && vtx.readback) ? Outcome::TIMEOUT : Outcome::NO_REPLY;
 	}
 
