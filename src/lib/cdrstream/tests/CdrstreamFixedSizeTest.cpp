@@ -69,57 +69,57 @@ static const uint32_t kBodySize = 160;
 // Nested struct (EXT) and array of structs (ARR|STU) shaped like the
 // generated PositionSetpointTriplet and EscStatus ops.
 static const uint32_t nested_ops[] = {
-	DDS_OP_ADR | DDS_OP_TYPE_8BY, 0u,
-	DDS_OP_ADR | DDS_OP_TYPE_EXT, 8u, (3u << 16u) + 4u,
+	static_cast<uint32_t>(DDS_OP_ADR) | static_cast<uint32_t>(DDS_OP_TYPE_8BY), 0u,
+	static_cast<uint32_t>(DDS_OP_ADR) | static_cast<uint32_t>(DDS_OP_TYPE_EXT), 8u, (3u << 16u) + 4u,
 	DDS_OP_RTS,
 	/* nested struct */
-	DDS_OP_ADR | DDS_OP_TYPE_BLN, 0u,
-	DDS_OP_ADR | DDS_OP_TYPE_4BY | DDS_OP_FLAG_FP, 4u,
-	DDS_OP_ADR | DDS_OP_TYPE_8BY | DDS_OP_FLAG_FP, 8u,
+	static_cast<uint32_t>(DDS_OP_ADR) | static_cast<uint32_t>(DDS_OP_TYPE_BLN), 0u,
+	static_cast<uint32_t>(DDS_OP_ADR) | static_cast<uint32_t>(DDS_OP_TYPE_4BY) | static_cast<uint32_t>(DDS_OP_FLAG_FP), 4u,
+	static_cast<uint32_t>(DDS_OP_ADR) | static_cast<uint32_t>(DDS_OP_TYPE_8BY) | static_cast<uint32_t>(DDS_OP_FLAG_FP), 8u,
 	DDS_OP_RTS
 };
 
 static const uint32_t struct_array_ops[] = {
-	DDS_OP_ADR | DDS_OP_TYPE_8BY, 0u,
-	DDS_OP_ADR | DDS_OP_TYPE_2BY, 8u,
-	DDS_OP_ADR | DDS_OP_TYPE_1BY, 10u,
-	DDS_OP_ADR | DDS_OP_TYPE_1BY, 11u,
-	DDS_OP_ADR | DDS_OP_TYPE_2BY, 12u,
-	DDS_OP_ADR | DDS_OP_TYPE_2BY, 14u,
-	DDS_OP_ADR | DDS_OP_TYPE_ARR | DDS_OP_SUBTYPE_STU, 16u, 12u, (5u << 16u) + 6u, 24u,
+	static_cast<uint32_t>(DDS_OP_ADR) | static_cast<uint32_t>(DDS_OP_TYPE_8BY), 0u,
+	static_cast<uint32_t>(DDS_OP_ADR) | static_cast<uint32_t>(DDS_OP_TYPE_2BY), 8u,
+	static_cast<uint32_t>(DDS_OP_ADR) | static_cast<uint32_t>(DDS_OP_TYPE_1BY), 10u,
+	static_cast<uint32_t>(DDS_OP_ADR) | static_cast<uint32_t>(DDS_OP_TYPE_1BY), 11u,
+	static_cast<uint32_t>(DDS_OP_ADR) | static_cast<uint32_t>(DDS_OP_TYPE_2BY), 12u,
+	static_cast<uint32_t>(DDS_OP_ADR) | static_cast<uint32_t>(DDS_OP_TYPE_2BY), 14u,
+	static_cast<uint32_t>(DDS_OP_ADR) | static_cast<uint32_t>(DDS_OP_TYPE_ARR) | static_cast<uint32_t>(DDS_OP_SUBTYPE_STU), 16u, 12u, (5u << 16u) + 6u, 24u,
 	DDS_OP_RTS,
 	/* array element */
-	DDS_OP_ADR | DDS_OP_TYPE_8BY, 0u,
-	DDS_OP_ADR | DDS_OP_TYPE_4BY, 8u,
-	DDS_OP_ADR | DDS_OP_TYPE_4BY | DDS_OP_FLAG_FP, 12u,
-	DDS_OP_ADR | DDS_OP_TYPE_2BY, 16u,
-	DDS_OP_ADR | DDS_OP_TYPE_1BY, 18u,
-	DDS_OP_ADR | DDS_OP_TYPE_1BY, 19u,
+	static_cast<uint32_t>(DDS_OP_ADR) | static_cast<uint32_t>(DDS_OP_TYPE_8BY), 0u,
+	static_cast<uint32_t>(DDS_OP_ADR) | static_cast<uint32_t>(DDS_OP_TYPE_4BY), 8u,
+	static_cast<uint32_t>(DDS_OP_ADR) | static_cast<uint32_t>(DDS_OP_TYPE_4BY) | static_cast<uint32_t>(DDS_OP_FLAG_FP), 12u,
+	static_cast<uint32_t>(DDS_OP_ADR) | static_cast<uint32_t>(DDS_OP_TYPE_2BY), 16u,
+	static_cast<uint32_t>(DDS_OP_ADR) | static_cast<uint32_t>(DDS_OP_TYPE_1BY), 18u,
+	static_cast<uint32_t>(DDS_OP_ADR) | static_cast<uint32_t>(DDS_OP_TYPE_1BY), 19u,
 	DDS_OP_RTS
 };
 
 static const uint32_t bool_array_ops[] = {
-	DDS_OP_ADR | DDS_OP_TYPE_8BY, 0u,
-	DDS_OP_ADR | DDS_OP_TYPE_BLN, 8u,
-	DDS_OP_ADR | DDS_OP_TYPE_ARR | DDS_OP_SUBTYPE_BLN, 9u, 5u,
+	static_cast<uint32_t>(DDS_OP_ADR) | static_cast<uint32_t>(DDS_OP_TYPE_8BY), 0u,
+	static_cast<uint32_t>(DDS_OP_ADR) | static_cast<uint32_t>(DDS_OP_TYPE_BLN), 8u,
+	static_cast<uint32_t>(DDS_OP_ADR) | static_cast<uint32_t>(DDS_OP_TYPE_ARR) | static_cast<uint32_t>(DDS_OP_SUBTYPE_BLN), 9u, 5u,
 	DDS_OP_RTS
 };
 
 static const uint32_t enum_ops[] = {
-	DDS_OP_ADR | DDS_OP_TYPE_8BY, 0u,
-	DDS_OP_ADR | DDS_OP_TYPE_ENU, 8u, 3u,
+	static_cast<uint32_t>(DDS_OP_ADR) | static_cast<uint32_t>(DDS_OP_TYPE_8BY), 0u,
+	static_cast<uint32_t>(DDS_OP_ADR) | static_cast<uint32_t>(DDS_OP_TYPE_ENU), 8u, 3u,
 	DDS_OP_RTS
 };
 
 static const uint32_t string_ops[] = {
-	DDS_OP_ADR | DDS_OP_TYPE_8BY, 0u,
-	DDS_OP_ADR | DDS_OP_TYPE_STR, 8u,
+	static_cast<uint32_t>(DDS_OP_ADR) | static_cast<uint32_t>(DDS_OP_TYPE_8BY), 0u,
+	static_cast<uint32_t>(DDS_OP_ADR) | static_cast<uint32_t>(DDS_OP_TYPE_STR), 8u,
 	DDS_OP_RTS
 };
 
 static const uint32_t optional_ops[] = {
-	DDS_OP_ADR | DDS_OP_TYPE_8BY, 0u,
-	DDS_OP_ADR | DDS_OP_TYPE_4BY | DDS_OP_FLAG_OPT, 8u,
+	static_cast<uint32_t>(DDS_OP_ADR) | static_cast<uint32_t>(DDS_OP_TYPE_8BY), 0u,
+	static_cast<uint32_t>(DDS_OP_ADR) | static_cast<uint32_t>(DDS_OP_TYPE_4BY) | static_cast<uint32_t>(DDS_OP_FLAG_OPT), 8u,
 	DDS_OP_RTS
 };
 
