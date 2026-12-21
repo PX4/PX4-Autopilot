@@ -174,6 +174,8 @@ public:
 	void request_stop() { _should_exit.store(true); }
 
 private:
+	friend class MavlinkManualControlTest;
+
 	static void *start_trampoline(void *context);
 	void run();
 

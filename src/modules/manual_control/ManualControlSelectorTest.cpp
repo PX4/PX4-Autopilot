@@ -32,6 +32,7 @@
  ****************************************************************************/
 
 #include "ManualControlSelector.hpp"
+#include <cmath>
 #include <gtest/gtest.h>
 #include <drivers/drv_hrt.h>
 
@@ -762,6 +763,52 @@ TEST(ManualControlSelector, PriorityMavlinkDescendingThenRc)
 	input.data_source = SOURCE_RC;
 	input.timestamp_sample = timestamp;
 	selector.updateWithNewInputSample(timestamp, input, 0);
+
+	EXPECT_TRUE(selector.setpoint().valid);
+	EXPECT_EQ(selector.setpoint().data_source, SOURCE_RC);
+	EXPECT_EQ(selector.instance(), 0);
+}
+
+TEST(ManualControlSelector, NonFinitePrimaryAxesRejected)
+{
+	ManualControlSelector selector;
+	selector.setRcInMode(2); // RcOrMavlinkWithFallback
+	selector.setTimeout(500_ms);
+
+	uint64_t timestamp = SOME_TIME;
+
+	manual_control_setpoint_s input {};
+	input.data_source = SOURCE_MAVLINK_0;
+	input.valid = true;
+	input.timestamp_sample = timestamp;
+
+	// Non-finite primary axes must be rejected even if the sender set valid = true
+	input.roll = NAN;
+	selector.updateWithNewInputSample(timestamp, input, 1);
+	EXPECT_FALSE(selector.setpoint().valid);
+	EXPECT_EQ(selector.instance(), -1);
+
+	input.roll = 0.f;
+	input.pitch = NAN;
+	selector.updateWithNewInputSample(timestamp, input, 1);
+	EXPECT_FALSE(selector.setpoint().valid);
+
+	input.pitch = 0.f;
+	input.yaw = NAN;
+	selector.updateWithNewInputSample(timestamp, input, 1);
+	EXPECT_FALSE(selector.setpoint().valid);
+
+	input.yaw = 0.f;
+	input.throttle = NAN;
+	selector.updateWithNewInputSample(timestamp, input, 1);
+	EXPECT_FALSE(selector.setpoint().valid);
+
+	// Valid RC input should still be accepted as fallback
+	manual_control_setpoint_s rc_input {};
+	rc_input.data_source = SOURCE_RC;
+	rc_input.valid = true;
+	rc_input.timestamp_sample = timestamp;
+	selector.updateWithNewInputSample(timestamp, rc_input, 0);
 
 	EXPECT_TRUE(selector.setpoint().valid);
 	EXPECT_EQ(selector.setpoint().data_source, SOURCE_RC);
