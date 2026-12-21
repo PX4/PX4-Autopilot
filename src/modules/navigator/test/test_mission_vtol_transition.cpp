@@ -103,6 +103,16 @@ public:
 	int32_t currentSequenceForTest() const { return _mission.current_seq; }
 };
 
+// Navigator's existing test friend, used here to latch a quad-chute.
+class MissionBaseTestNavigator
+{
+public:
+	static void setFrontTransitionInhibited(Navigator &navigator, bool inhibited)
+	{
+		navigator._front_transition_inhibited = inhibited;
+	}
+};
+
 /**
  * @brief Fixture driving the real Mission class with dataman-backed mission data.
  */
@@ -461,12 +471,89 @@ TEST_F(MissionVtolTransitionTest, FrontTransitionDuringTakeoffKeepsTheTakeoffWay
 			mission.on_active();
 		}
 
-		EXPECT_EQ(mission.workItemTypeForTest(), MissionTestPeer::WorkItemType::WORK_ITEM_TYPE_TRANSITION_AFTER_TAKEOFF);
+		EXPECT_EQ(mission.workItemTypeForTest(), MissionTestPeer::WorkItemType::WORK_ITEM_TYPE_DEFAULT);
 
+		// Even when the transition ends before the next check, the takeoff flies to its waypoint.
 		publishVehicleStatus(vehicle_status_s::VEHICLE_TYPE_FIXED_WING);
 		mission.on_active();
 		EXPECT_EQ(mission.currentSequenceForTest(), 0);
-		EXPECT_EQ(mission.currentMissionItemForTest().nav_cmd, NAV_CMD_WAYPOINT);
 		EXPECT_DOUBLE_EQ(_navigator.get_position_setpoint_triplet()->current.lat, takeoff.lat);
+
+		// Only reaching the takeoff waypoint completes the takeoff.
+		publishGlobalPosition(makePositionFromOffset(takeoff.lat, takeoff.lon, 0.f, 0.f, kAlt));
+		mission.on_active();
+		mission.on_active();
+		EXPECT_EQ(mission.currentSequenceForTest(), 1);
+	}
+}
+
+TEST_F(MissionVtolTransitionTest, QuadchuteDuringTakeoffTransitionKeepsTheTakeoffWaypoint)
+{
+	// A quad-chute during the takeoff's own front transition returns the vehicle to multicopter mode. The takeoff
+	// still flies to its waypoint, instead of completing at its altitude.
+	MissionTestPeer mission(&_navigator);
+	const auto position = makePositionFromOffset(kBaseLat, kBaseLon, 0.f, 0.f, kAlt);
+	auto takeoff = waypointAt(100.f, 0.f);
+	takeoff.nav_cmd = NAV_CMD_VTOL_TAKEOFF;
+
+	// Already facing the takeoff waypoint: the alignment ends at once and the transition is sent.
+	setAirborneVehicle(position, vehicle_status_s::VEHICLE_TYPE_ROTARY_WING, 0.f);
+	prepareExecution(mission, {takeoff, waypointAt(300.f, 0.f)}, MissionTestPeer::WorkItemType::WORK_ITEM_TYPE_CLIMB);
+	ASSERT_EQ(mission.workItemTypeForTest(), MissionTestPeer::WorkItemType::WORK_ITEM_TYPE_ALIGN_HEADING);
+	mission.on_active();
+	ASSERT_EQ(mission.currentMissionItemForTest().nav_cmd, NAV_CMD_DO_VTOL_TRANSITION);
+	ASSERT_EQ(mission.workItemTypeForTest(), MissionTestPeer::WorkItemType::WORK_ITEM_TYPE_TRANSITION_AFTER_TAKEOFF);
+	vehicle_command_s command{};
+	ASSERT_TRUE(_command_sub.update(&command));
+	ASSERT_EQ(command.command, vehicle_command_s::VEHICLE_CMD_DO_VTOL_TRANSITION);
+
+	// The transition runs, then the quad-chute ends it in multicopter mode.
+	publishVehicleStatus(vehicle_status_s::VEHICLE_TYPE_ROTARY_WING, true);
+	mission.on_active();
+	MissionBaseTestNavigator::setFrontTransitionInhibited(_navigator, true);
+	publishVehicleStatus(vehicle_status_s::VEHICLE_TYPE_ROTARY_WING);
+	mission.on_active();
+
+	// The takeoff becomes a waypoint to its position, without a new transition.
+	const auto &triplet = *_navigator.get_position_setpoint_triplet();
+	EXPECT_EQ(mission.currentSequenceForTest(), 0);
+	EXPECT_EQ(mission.currentMissionItemForTest().nav_cmd, NAV_CMD_WAYPOINT);
+	EXPECT_EQ(mission.workItemTypeForTest(), MissionTestPeer::WorkItemType::WORK_ITEM_TYPE_DEFAULT);
+	EXPECT_DOUBLE_EQ(triplet.current.lat, takeoff.lat);
+	EXPECT_DOUBLE_EQ(triplet.current.lon, takeoff.lon);
+	EXPECT_FALSE(_command_sub.updated());
+
+	// At its altitude but away from its waypoint, the takeoff is not complete.
+	mission.on_active();
+	EXPECT_EQ(mission.currentSequenceForTest(), 0);
+
+	publishGlobalPosition(makePositionFromOffset(takeoff.lat, takeoff.lon, 0.f, 0.f, kAlt));
+	mission.on_active();
+	EXPECT_EQ(mission.currentSequenceForTest(), 1);
+}
+
+TEST_F(MissionVtolTransitionTest, VtolTakeoffInFixedWingCompletesAtItsWaypoint)
+{
+	// A front transition from the ground station or RC can end in fixed-wing flight before the takeoff climb or
+	// alignment is done. The takeoff then flies to its waypoint instead of completing at once.
+	MissionTestPeer mission(&_navigator);
+	const auto position = makePositionFromOffset(kBaseLat, kBaseLon, 0.f, 0.f, kAlt);
+	auto takeoff = waypointAt(100.f, 0.f);
+	takeoff.nav_cmd = NAV_CMD_VTOL_TAKEOFF;
+
+	using WorkItemType = MissionTestPeer::WorkItemType;
+
+	for (const auto work : {WorkItemType::WORK_ITEM_TYPE_CLIMB, WorkItemType::WORK_ITEM_TYPE_ALIGN_HEADING}) {
+		SCOPED_TRACE(static_cast<int>(work));
+		setAirborneVehicle(position, vehicle_status_s::VEHICLE_TYPE_FIXED_WING);
+		prepareExecution(mission, {takeoff, waypointAt(300.f, 0.f)}, work);
+
+		mission.on_active();
+		EXPECT_EQ(mission.currentSequenceForTest(), 0);
+		EXPECT_DOUBLE_EQ(_navigator.get_position_setpoint_triplet()->current.lat, takeoff.lat);
+
+		publishGlobalPosition(makePositionFromOffset(takeoff.lat, takeoff.lon, 0.f, 0.f, kAlt));
+		mission.on_active();
+		EXPECT_EQ(mission.currentSequenceForTest(), 1);
 	}
 }

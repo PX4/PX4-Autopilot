@@ -140,6 +140,8 @@ MissionBlock::is_mission_item_reached_or_completed()
 		}
 
 	case NAV_CMD_VTOL_TAKEOFF:
+
+		// Accepted at once in fixed-wing flight, so its takeoff setpoint cannot start a fixed-wing takeoff.
 		if (_navigator->get_vstatus()->vehicle_type == vehicle_status_s::VEHICLE_TYPE_FIXED_WING) {
 			return true;
 		}
