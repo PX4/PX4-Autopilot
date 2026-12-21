@@ -1,6 +1,6 @@
 /****************************************************************************
  *
- *   Copyright (c) 2013-2018 PX4 Development Team. All rights reserved.
+ *   Copyright (c) 2013-2026 PX4 Development Team. All rights reserved.
  *
  * Redistribution and use in source and binary forms, with or without
  * modification, are permitted provided that the following conditions
@@ -35,6 +35,8 @@
  * @file LandingTargetEstimator.h
  * Landing target position estimator. Filter and publish the position of a landing target on the ground as observed by an onboard sensor.
  *
+ * The target source (IR-LOCK or UWB) is selected at start-up with "-s irlock|uwb".
+ *
  * @author Nicolas de Palezieux (Sunflower Labs) <ndepal@gmail.com>
  * @author Mohammed Kabir <kabir@uasys.io>
  *
@@ -42,9 +44,11 @@
 
 #pragma once
 
-#include <px4_platform_common/workqueue.h>
+#include <px4_platform_common/defines.h>
+#include <px4_platform_common/module.h>
+#include <px4_platform_common/module_params.h>
+#include <px4_platform_common/px4_work_queue/ScheduledWorkItem.hpp>
 #include <drivers/drv_hrt.h>
-#include <parameters/param.h>
 #include <uORB/Publication.hpp>
 #include <uORB/Subscription.hpp>
 #include <uORB/SubscriptionInterval.hpp>
@@ -52,6 +56,7 @@
 #include <uORB/topics/vehicle_attitude.h>
 #include <uORB/topics/vehicle_local_position.h>
 #include <uORB/topics/irlock_report.h>
+#include <uORB/topics/sensor_uwb.h>
 #include <uORB/topics/landing_target_pose.h>
 #include <uORB/topics/landing_target_innovations.h>
 #include <uORB/topics/parameter_update.h>
@@ -66,17 +71,38 @@ using namespace time_literals;
 namespace landing_target_estimator
 {
 
-class LandingTargetEstimator
+class LandingTargetEstimator : public ModuleBase, public ModuleParams, public px4::ScheduledWorkItem
 {
 public:
+	static Descriptor desc;
 
-	LandingTargetEstimator();
-	virtual ~LandingTargetEstimator() = default;
+	/* Target source, fixed at start-up with the -s flag */
+	enum class TargetSource {
+		IrLock = 0,
+		Uwb
+	};
+
+	explicit LandingTargetEstimator(TargetSource source);
+	~LandingTargetEstimator() override = default;
+
+	/** @see ModuleBase */
+	static int task_spawn(int argc, char *argv[]);
+
+	/** @see ModuleBase */
+	static int custom_command(int argc, char *argv[]);
+
+	/** @see ModuleBase */
+	static int print_usage(const char *reason = nullptr);
+
+	/** @see ModuleBase::print_status() */
+	int print_status() override;
 
 	/*
-	 * Get new measurements and update the state estimate
+	 * Start the periodic schedule (50 Hz).
 	 */
-	void update();
+	bool init();
+
+	static const char *source_name(TargetSource source);
 
 protected:
 
@@ -85,13 +111,11 @@ protected:
 	 */
 	void _update_topics();
 
-	/*
-	 * Update parameters.
-	 */
-	void _update_params();
-
 	/* timeout after which filter is reset if target not seen */
 	static constexpr uint32_t landing_target_estimator_TIMEOUT_US = 2000000;
+
+	/* Valid UWB angle of arrival range, in degrees, for both azimuth and elevation */
+	static constexpr float max_uwb_aoa_angle_degree = 60.0f;
 
 	uORB::Publication<landing_target_pose_s> _targetPosePub{ORB_ID(landing_target_pose)};
 	landing_target_pose_s _target_pose{};
@@ -103,64 +127,51 @@ protected:
 
 private:
 
+	void Run() override;
+
+	/*
+	 * Get new measurements and update the state estimate
+	 */
+	void update();
+
+	/*
+	 * Build one measurement from the selected target source.
+	 */
+	void _update_irlock();
+	void _update_uwb();
+
 	enum class TargetMode {
 		Moving = 0,
 		Stationary
 	};
 
-	/**
-	* Handles for parameters
-	**/
-	struct {
-		param_t acc_unc;
-		param_t meas_unc;
-		param_t pos_unc_init;
-		param_t vel_unc_init;
-		param_t mode;
-		param_t scale_x;
-		param_t scale_y;
-		param_t offset_x;
-		param_t offset_y;
-		param_t offset_z;
-		param_t sensor_yaw;
-	} _paramHandle;
-
-	struct {
-		float acc_unc;
-		float meas_unc;
-		float pos_unc_init;
-		float vel_unc_init;
-		TargetMode mode;
-		float scale_x;
-		float scale_y;
-		float offset_x;
-		float offset_y;
-		float offset_z;
-		enum Rotation sensor_yaw;
-	} _params;
+	const TargetSource _source;
 
 	struct {
 		hrt_abstime timestamp;
 		float rel_pos_x;
 		float rel_pos_y;
 		float rel_pos_z;
-	} _target_position_report;
+		float variance; // measurement variance for the x and y filter updates [m^2]
+	} _target_position_report{};
 
 	uORB::Subscription _vehicleLocalPositionSub{ORB_ID(vehicle_local_position)};
 	uORB::Subscription _attitudeSub{ORB_ID(vehicle_attitude)};
 	uORB::Subscription _vehicle_acceleration_sub{ORB_ID(vehicle_acceleration)};
 	uORB::Subscription _irlockReportSub{ORB_ID(irlock_report)};
+	uORB::Subscription _sensorUwbSub{ORB_ID(sensor_uwb)};
 
 	vehicle_local_position_s	_vehicleLocalPosition{};
 	vehicle_attitude_s		_vehicleAttitude{};
 	vehicle_acceleration_s		_vehicle_acceleration{};
 	irlock_report_s			_irlockReport{};
+	sensor_uwb_s			_sensorUwb{};
 
 	// keep track of which topics we have received
 	bool _vehicleLocalPosition_valid{false};
 	bool _vehicleAttitude_valid{false};
 	bool _vehicle_acceleration_valid{false};
-	bool _new_irlockReport{false};
+	bool _new_measurement{false};
 	bool _new_sensorReport{false};
 	bool _estimator_initialized{false};
 	// keep track of whether last measurement was rejected
@@ -175,8 +186,20 @@ private:
 	hrt_abstime _last_update{0}; // timestamp of last filter update (used to check timeout)
 	float _dist_z{1.0f};
 
-	void _check_params(const bool force);
-
 	void _update_state();
+
+	DEFINE_PARAMETERS(
+		(ParamFloat<px4::params::LTEST_ACC_UNC>) _param_ltest_acc_unc,
+		(ParamFloat<px4::params::LTEST_MEAS_UNC>) _param_ltest_meas_unc,
+		(ParamFloat<px4::params::LTEST_POS_UNC_IN>) _param_ltest_pos_unc_in,
+		(ParamFloat<px4::params::LTEST_VEL_UNC_IN>) _param_ltest_vel_unc_in,
+		(ParamInt<px4::params::LTEST_MODE>) _param_ltest_mode,
+		(ParamFloat<px4::params::LTEST_SCALE_X>) _param_ltest_scale_x,
+		(ParamFloat<px4::params::LTEST_SCALE_Y>) _param_ltest_scale_y,
+		(ParamInt<px4::params::LTEST_SENS_ROT>) _param_ltest_sens_rot,
+		(ParamFloat<px4::params::LTEST_SENS_POS_X>) _param_ltest_sens_pos_x,
+		(ParamFloat<px4::params::LTEST_SENS_POS_Y>) _param_ltest_sens_pos_y,
+		(ParamFloat<px4::params::LTEST_SENS_POS_Z>) _param_ltest_sens_pos_z
+	)
 };
 } // namespace landing_target_estimator

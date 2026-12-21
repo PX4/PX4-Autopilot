@@ -1,6 +1,6 @@
 /****************************************************************************
  *
- *   Copyright (c) 2013-2018 PX4 Development Team. All rights reserved.
+ *   Copyright (c) 2013-2026 PX4 Development Team. All rights reserved.
  *
  * Redistribution and use in source and binary forms, with or without
  * modification, are permitted provided that the following conditions
@@ -31,6 +31,7 @@
  *
  ****************************************************************************/
 
+
 /**
  * @file landing_target_estimator_main.cpp
  * Landing target position estimator. Filter and publish the position of a landing target on the ground as observed by an onboard sensor.
@@ -42,112 +43,112 @@
 
 #include <px4_platform_common/px4_config.h>
 #include <px4_platform_common/defines.h>
-#include <px4_platform_common/tasks.h>
-#include <px4_platform_common/posix.h>
-#include <unistd.h>
-#include <stdio.h>
+#include <px4_platform_common/getopt.h>
+#include <px4_platform_common/log.h>
 #include <string.h>
-#include <stdlib.h>
-#include <errno.h>
-#include <drivers/drv_hrt.h>
-#include <systemlib/err.h>
 
 #include "LandingTargetEstimator.h"
-
 
 namespace landing_target_estimator
 {
 
-static bool thread_should_exit = false;	/**< daemon exit flag */
-static bool thread_running = false;		/**< daemon status flag */
-static int daemon_task;			/**< Handle of daemon task / thread */
-
-/* Run main loop at this rate in Hz. */
-static constexpr uint32_t landing_target_estimator_UPDATE_RATE_HZ = 50;
-
-/**
- * Landing target position estimator app start / stop handling function
- * This makes the module accessible from the nuttx shell
- * @ingroup apps
- */
-extern "C" __EXPORT int landing_target_estimator_main(int argc, char *argv[]);
-
-/**
- * Mainloop of daemon.
- */
-int landing_target_estimator_thread_main(int argc, char *argv[]);
-
-/**
-* Main entry point for this module
-**/
-int landing_target_estimator_main(int argc, char *argv[])
+int LandingTargetEstimator::task_spawn(int argc, char *argv[])
 {
+	TargetSource source = TargetSource::IrLock;
 
-	if (argc < 2) {
-		goto exiterr;
+	int ch;
+	int myoptind = 1;
+	const char *myoptarg = nullptr;
+
+	while ((ch = px4_getopt(argc, argv, "s:", &myoptind, &myoptarg)) != EOF) {
+		switch (ch) {
+		case 's':
+			if (strcmp(myoptarg, "uwb") == 0) {
+				source = TargetSource::Uwb;
+
+			} else if (strcmp(myoptarg, "irlock") == 0) {
+				source = TargetSource::IrLock;
+
+			} else {
+				print_usage("unknown target source");
+				return PX4_ERROR;
+			}
+
+			break;
+
+		default:
+			print_usage("unrecognized flag");
+			return PX4_ERROR;
+		}
 	}
 
-	if (argc >= 2 && !strcmp(argv[1], "start")) {
-		if (thread_running) {
-			PX4_INFO("already running");
-			/* this is not an error */
-			return 0;
+	LandingTargetEstimator *instance = new LandingTargetEstimator(source);
+
+	if (instance) {
+		desc.object.store(instance);
+		desc.task_id = task_id_is_work_queue;
+
+		if (instance->init()) {
+			PX4_INFO("target source: %s", source_name(source));
+			return PX4_OK;
 		}
 
-		thread_should_exit = false;
-		daemon_task = px4_task_spawn_cmd("landing_target_estimator",
-						 SCHED_DEFAULT,
-						 SCHED_PRIORITY_DEFAULT,
-						 2100,
-						 landing_target_estimator_thread_main,
-						 (argv) ? (char *const *)&argv[2] : nullptr);
-		return 0;
+	} else {
+		PX4_ERR("alloc failed");
 	}
 
-	if (!strcmp(argv[1], "stop")) {
-		thread_should_exit = true;
+	delete instance;
+	desc.object.store(nullptr);
+	desc.task_id = -1;
 
-		if (!thread_running) {
-			PX4_WARN("landing_target_estimator not running");
-		}
-
-		return 0;
-	}
-
-	if (!strcmp(argv[1], "status")) {
-		if (thread_running) {
-			PX4_INFO("running");
-
-		} else {
-			PX4_INFO("not started");
-		}
-
-		return 0;
-	}
-
-exiterr:
-	PX4_WARN("usage: landing_target_estimator {start|stop|status}");
-	return 1;
+	return PX4_ERROR;
 }
 
-int landing_target_estimator_thread_main(int argc, char *argv[])
+int LandingTargetEstimator::custom_command(int argc, char *argv[])
 {
-	PX4_DEBUG("starting");
+	return print_usage("unknown command");
+}
 
-	thread_running = true;
+int LandingTargetEstimator::print_status()
+{
+	PX4_INFO("running, target source: %s, filter %s", source_name(_source),
+		 _estimator_initialized ? "initialized" : "not initialized");
+	return 0;
+}
 
-	LandingTargetEstimator est;
-
-	while (!thread_should_exit) {
-		est.update();
-		px4_usleep(1000000 / landing_target_estimator_UPDATE_RATE_HZ);
+int LandingTargetEstimator::print_usage(const char *reason)
+{
+	if (reason) {
+		PX4_WARN("%s\n", reason);
 	}
 
-	PX4_DEBUG("exiting");
+	PRINT_MODULE_DESCRIPTION(
+		R"DESCR_STR(
+### Description
+Landing target position estimator. Filters the position of a landing target relative to the vehicle
+and publishes `landing_target_pose`.
 
-	thread_running = false;
+The target source is chosen explicitly at start-up and is fixed until the module is restarted:
+- `irlock`: IR-LOCK beacon (`irlock_report`), uses the LTEST_SCALE_*, LTEST_SENS_ROT and LTEST_SENS_POS_* parameters.
+- `uwb`: UWB range and angle of arrival (`sensor_uwb`), uses the orientation and offset fields of `sensor_uwb`.
+
+The module runs at 50 Hz on the nav_and_controllers work queue.
+
+### Examples
+$ landing_target_estimator start -s uwb
+)DESCR_STR");
+
+	PRINT_MODULE_USAGE_NAME("landing_target_estimator", "estimator");
+	PRINT_MODULE_USAGE_COMMAND("start");
+	PRINT_MODULE_USAGE_PARAM_STRING('s', "irlock", "irlock|uwb", "Target source", true);
+	PRINT_MODULE_USAGE_DEFAULT_COMMANDS();
 
 	return 0;
 }
 
+extern "C" __EXPORT int landing_target_estimator_main(int argc, char *argv[])
+{
+	return ModuleBase::main(LandingTargetEstimator::desc, argc, argv);
 }
+
+} // namespace landing_target_estimator

@@ -62,7 +62,7 @@ parameters:
       description:
         short: Scale factor for sensor measurements in sensor x axis
         long: Landing target x measurements are scaled by this factor before being
-          used
+          used. IR-LOCK only (landing_target_estimator start -s irlock).
       type: float
       default: 1.0
       min: 0.01
@@ -71,7 +71,7 @@ parameters:
       description:
         short: Scale factor for sensor measurements in sensor y axis
         long: Landing target y measurements are scaled by this factor before being
-          used
+          used. IR-LOCK only (landing_target_estimator start -s irlock).
       type: float
       default: 1.0
       min: 0.01
@@ -79,7 +79,8 @@ parameters:
     LTEST_SENS_ROT:
       description:
         short: Rotation of IRLOCK sensor relative to airframe
-        long: "Default orientation of Yaw 90\xB0"
+        long: "Default orientation of Yaw 90\xB0. IR-LOCK only (landing_target_estimator
+          start -s irlock). For UWB the orientation comes from UWB_SENS_ROT."
       type: enum
       values:
         0: No rotation
@@ -97,6 +98,8 @@ parameters:
     LTEST_SENS_POS_X:
       description:
         short: X Position of IRLOCK in body frame (forward)
+        long: IR-LOCK only (landing_target_estimator start -s irlock). For UWB the
+          offset comes from the UWB_INIT_OFF_* parameters.
       type: float
       default: 0.0
       reboot_required: true
@@ -105,6 +108,8 @@ parameters:
     LTEST_SENS_POS_Y:
       description:
         short: Y Position of IRLOCK in body frame (right)
+        long: IR-LOCK only (landing_target_estimator start -s irlock). For UWB the
+          offset comes from the UWB_INIT_OFF_* parameters.
       type: float
       default: 0.0
       reboot_required: true
@@ -113,6 +118,8 @@ parameters:
     LTEST_SENS_POS_Z:
       description:
         short: Z Position of IRLOCK in body frame (downward)
+        long: IR-LOCK only (landing_target_estimator start -s irlock). For UWB the
+          offset comes from the UWB_INIT_OFF_* parameters.
       type: float
       default: 0.0
       reboot_required: true
