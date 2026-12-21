@@ -219,7 +219,7 @@ void DShotTelemetry::settingsReadFailed()
 		_settings_retry_after = hrt_absolute_time() + SETTINGS_RETRY_INTERVAL;
 
 		if (++_settings_attempts[esc_index] >= SETTINGS_MAX_ATTEMPTS) {
-			PX4_WARN("ESC%d: no settings after %d requests", _motor_index[esc_index] + 1, SETTINGS_MAX_ATTEMPTS);
+			PX4_WARN("ESC%d (Motor %d): no settings after %d requests", esc_index + 1, _motor_index[esc_index] + 1, SETTINGS_MAX_ATTEMPTS);
 			_settings_request_mask &= ~(1u << esc_index);
 		}
 	}

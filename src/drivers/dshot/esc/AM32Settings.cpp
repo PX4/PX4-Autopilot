@@ -90,7 +90,7 @@ bool AM32Settings::decodeInfoResponse(const uint8_t *buf, int size)
 		return false;
 	}
 
-	PX4_DEBUG("Successfully received AM32 settings from ESC%d", _esc_index + 1);
+	PX4_DEBUG("Successfully received AM32 settings from Motor %d", _esc_index + 1);
 
 	memcpy(&_eeprom_data, buf, EEPROM_SIZE);
 	_timestamp_sample = hrt_absolute_time();

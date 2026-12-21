@@ -232,7 +232,7 @@ bool DShot::queue_eeprom_write()
 			return false;
 		}
 
-		PX4_DEBUG("ESC%u: starting programming", _eeprom_write.index + 1);
+		PX4_DEBUG("Motor %u: starting programming", _eeprom_write.index + 1);
 		_eeprom_write_next = 0;
 	}
 
@@ -243,7 +243,7 @@ bool DShot::queue_eeprom_write()
 		const int index = _eeprom_write_next++;
 
 		if (_eeprom_write.write_mask[index / 32] & (1u << (index % 32))) {
-			PX4_DEBUG("ESC%u: writing setting %d = %u", _eeprom_write.index + 1, index, _eeprom_write.data[index]);
+			PX4_DEBUG("Motor %u: writing setting %d = %u", _eeprom_write.index + 1, index, _eeprom_write.data[index]);
 			queue_command(DSHOT_CMD_ENTER_PROGRAMMING_MODE, _eeprom_write_esc_mask, 6, true);
 			queue_command(index, _eeprom_write_esc_mask, 1, true);
 			queue_command(_eeprom_write.data[index], _eeprom_write_esc_mask, 1, true);
@@ -253,7 +253,7 @@ bool DShot::queue_eeprom_write()
 		}
 	}
 
-	PX4_DEBUG("ESC%u: all settings written, saving", _eeprom_write.index + 1);
+	PX4_DEBUG("Motor %u: all settings written, saving", _eeprom_write.index + 1);
 	DShotCommand save{};
 	save.command = DSHOT_CMD_SAVE_SETTINGS;
 	save.esc_mask = _eeprom_write_esc_mask;
@@ -290,7 +290,8 @@ bool DShot::queue_edt_request()
 		if (_bdshot_edt_attempts[esc_index] >= BDSHOT_EDT_MAX_ATTEMPTS) {
 			// Warn once, a retry interval after the last attempt went unanswered
 			if (_bdshot_edt_attempts[esc_index] == BDSHOT_EDT_MAX_ATTEMPTS) {
-				PX4_WARN("ESC%d: no EDT frames after %d enable requests", motor_index_from_esc(esc_index) + 1, BDSHOT_EDT_MAX_ATTEMPTS);
+				PX4_WARN("ESC%d (Motor %d): no EDT frames after %d enable requests", esc_index + 1, motor_index_from_esc(esc_index) + 1,
+					 BDSHOT_EDT_MAX_ATTEMPTS);
 				_bdshot_edt_attempts[esc_index]++;
 			}
 
@@ -300,7 +301,8 @@ bool DShot::queue_edt_request()
 		queue_command(DSHOT_EXTENDED_TELEMETRY_ENABLE, 1 << esc_index, 10);
 		_bdshot_edt_attempts[esc_index]++;
 		_bdshot_edt_last_request[esc_index] = now;
-		PX4_DEBUG("ESC%d: requesting EDT (attempt %d)", motor_index_from_esc(esc_index) + 1, _bdshot_edt_attempts[esc_index]);
+		PX4_DEBUG("ESC%d (Motor %d): requesting EDT (attempt %d)", esc_index + 1, motor_index_from_esc(esc_index) + 1,
+			  _bdshot_edt_attempts[esc_index]);
 		return true;
 	}
 
@@ -327,7 +329,7 @@ bool DShot::queue_settings_request()
 	read.num_repetitions = 6;
 	read.expect_response = true;
 	_command_queue.push(read);
-	PX4_DEBUG("ESC%d: requesting settings", motor_index_from_esc(esc_index) + 1);
+	PX4_DEBUG("ESC%d (Motor %d): requesting settings", esc_index + 1, motor_index_from_esc(esc_index) + 1);
 	return true;
 }
 
@@ -611,7 +613,7 @@ bool DShot::process_serial_telemetry()
 			break;
 
 		case TelemetryStatus::ParseError:
-			PX4_WARN("Telem parse error, ESC%d", motor_index_from_esc(esc_index) + 1);
+			PX4_WARN("Telem parse error, ESC%d (Motor %d)", esc_index + 1, motor_index_from_esc(esc_index) + 1);
 			_serial_telem_errors[esc_index]++;
 			serial_telemetry_failed(esc_index);
 			all_telem_sampled = set_next_telemetry_index();
@@ -678,7 +680,7 @@ void DShot::serial_telemetry_failed(int esc_index)
 	if (failures == SERIAL_TELEM_SKIP_THRESHOLD) {
 		_serial_telem_skip_mask |= (1 << esc_index);
 		_telemetry.invalidateSettings(1u << esc_index);
-		PX4_DEBUG("ESC%d serial telemetry lost, skipping", motor_index_from_esc(esc_index) + 1);
+		PX4_DEBUG("ESC%d (Motor %d) serial telemetry lost, skipping", esc_index + 1, motor_index_from_esc(esc_index) + 1);
 	}
 }
 
