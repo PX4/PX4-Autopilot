@@ -51,6 +51,8 @@ DShot::DShot() :
 	// Avoid using the PWM failsafe params
 	_mixing_output.setAllFailsafeValues(UINT16_MAX);
 
+	memset(_esc_index, -1, sizeof(_esc_index));
+
 	// Advertise early to ensure we beat uavcan
 	_esc_status_pub.advertise();
 }
@@ -109,7 +111,6 @@ void DShot::Run()
 
 	if (serial_updated || bdshot_updated) {
 		_esc_status.timestamp = hrt_absolute_time();
-		_esc_status.esc_count = _motor_count;
 		_esc_status.counter++;
 		_esc_status_pub.publish(_esc_status);
 	}
@@ -133,7 +134,7 @@ void DShot::Run()
 
 bool DShot::updateOutputs(float *outputs, unsigned num_outputs, unsigned num_control_groups_updated)
 {
-	if (!_hardware_initialized || !_motor_count) {
+	if (!_hardware_initialized || !_output_mask) {
 		return false;
 	}
 
@@ -143,8 +144,7 @@ bool DShot::updateOutputs(float *outputs, unsigned num_outputs, unsigned num_con
 		hw_outputs[i] = static_cast<uint16_t>(lroundf(outputs[i]));
 	}
 
-	_esc_status.esc_armed_flags = esc_armed_mask(hw_outputs, num_outputs);
-	bool armed = _esc_status.esc_armed_flags != 0;
+	const bool armed = update_armed_flags(hw_outputs, num_outputs);
 
 	if (!_armed_prev && armed) {
 		restart_interrupted_command();
@@ -155,7 +155,7 @@ bool DShot::updateOutputs(float *outputs, unsigned num_outputs, unsigned num_con
 		_waiting_for_motor_stop = true;
 
 		// Bluejay drops EDT when the motor stops, so it has to be re-enabled after every flight.
-		for (int i = 0; i < DSHOT_MAX_MOTORS; i++) {
+		for (int i = 0; i < DSHOT_MAX_ESCS; i++) {
 			clear_edt_confirmation(i);
 		}
 	}
@@ -219,14 +219,10 @@ bool DShot::queue_eeprom_write()
 			PX4_ERR("esc_eeprom_write lost, generation %u -> %u", last_generation, _esc_eeprom_write_sub.get_last_generation());
 		}
 
-		// A command for a motor without an output is never sent and would never finish
-		_eeprom_write_motor_mask = _motor_mask;
+		// The index is a motor number. A command for a motor without an output is never sent and would never finish
+		_eeprom_write_esc_mask = _eeprom_write.index == 255 ? _esc_mask : esc_mask_from_motor(_eeprom_write.index);
 
-		if (_eeprom_write.index != 255) {
-			_eeprom_write_motor_mask = _eeprom_write.index < DSHOT_MAX_MOTORS ? (_motor_mask & (1u << _eeprom_write.index)) : 0;
-		}
-
-		if (_eeprom_write_motor_mask == 0) {
+		if (_eeprom_write_esc_mask == 0) {
 			PX4_ERR("esc_eeprom_write: invalid index %u", _eeprom_write.index);
 			return false;
 		}
@@ -236,7 +232,7 @@ bool DShot::queue_eeprom_write()
 			return false;
 		}
 
-		PX4_DEBUG("ESC%u: starting programming", _eeprom_write.index + 1);
+		PX4_DEBUG("Motor %u: starting programming", _eeprom_write.index + 1);
 		_eeprom_write_next = 0;
 	}
 
@@ -247,20 +243,20 @@ bool DShot::queue_eeprom_write()
 		const int index = _eeprom_write_next++;
 
 		if (_eeprom_write.write_mask[index / 32] & (1u << (index % 32))) {
-			PX4_DEBUG("ESC%u: writing setting %d = %u", _eeprom_write.index + 1, index, _eeprom_write.data[index]);
-			queue_command(DSHOT_CMD_ENTER_PROGRAMMING_MODE, _eeprom_write_motor_mask, 6, true);
-			queue_command(index, _eeprom_write_motor_mask, 1, true);
-			queue_command(_eeprom_write.data[index], _eeprom_write_motor_mask, 1, true);
-			queue_command(DSHOT_CMD_EXIT_PROGRAMMING_MODE, _eeprom_write_motor_mask, 1, true);
+			PX4_DEBUG("Motor %u: writing setting %d = %u", _eeprom_write.index + 1, index, _eeprom_write.data[index]);
+			queue_command(DSHOT_CMD_ENTER_PROGRAMMING_MODE, _eeprom_write_esc_mask, 6, true);
+			queue_command(index, _eeprom_write_esc_mask, 1, true);
+			queue_command(_eeprom_write.data[index], _eeprom_write_esc_mask, 1, true);
+			queue_command(DSHOT_CMD_EXIT_PROGRAMMING_MODE, _eeprom_write_esc_mask, 1, true);
 			_eeprom_write_setting = index;
 			return true;
 		}
 	}
 
-	PX4_DEBUG("ESC%u: all settings written, saving", _eeprom_write.index + 1);
+	PX4_DEBUG("Motor %u: all settings written, saving", _eeprom_write.index + 1);
 	DShotCommand save{};
 	save.command = DSHOT_CMD_SAVE_SETTINGS;
-	save.motor_mask = _eeprom_write_motor_mask;
+	save.esc_mask = _eeprom_write_esc_mask;
 	save.num_repetitions = 6;
 	save.saves_settings = true;
 	_command_queue.push(save);
@@ -268,44 +264,45 @@ bool DShot::queue_eeprom_write()
 	return true;
 }
 
-// One EDT enable for the first bidirectional motor that needs it and can take it
+// One EDT enable for the first bidirectional ESC that needs it and can take it
 bool DShot::queue_edt_request()
 {
 	if (!_bdshot_edt_enabled) {
 		return false;
 	}
 
-	// Motor-order masks
-	const uint16_t motors_to_request = _bdshot_motor_mask & _bdshot_telem_online_mask & ~_bdshot_edt_confirmed_mask;
+	const uint16_t escs_to_request = _bdshot_esc_mask & _bdshot_telem_online_mask & ~_bdshot_edt_confirmed_mask;
 	const hrt_abstime now = hrt_absolute_time();
 
-	for (int motor_index = 0; motor_index < DSHOT_MAX_MOTORS; motor_index++) {
-		if (!(motors_to_request & (1 << motor_index))) {
+	for (int esc_index = 0; esc_index < DSHOT_MAX_ESCS; esc_index++) {
+		if (!(escs_to_request & (1 << esc_index))) {
 			continue;
 		}
 
 		// The ESC only takes commands once it has seen zero throttle for a while (AM32: one second plus
 		// its arming tune), so hold off after it comes online and space the retries.
-		if (_bdshot_telem_online_timestamps[motor_index] == 0
-		    || (now - _bdshot_telem_online_timestamps[motor_index]) < 1_s
-		    || (now - _bdshot_edt_last_request[motor_index]) < BDSHOT_EDT_RETRY_INTERVAL) {
+		if (_bdshot_telem_online_timestamps[esc_index] == 0
+		    || (now - _bdshot_telem_online_timestamps[esc_index]) < 1_s
+		    || (now - _bdshot_edt_last_request[esc_index]) < BDSHOT_EDT_RETRY_INTERVAL) {
 			continue;
 		}
 
-		if (_bdshot_edt_attempts[motor_index] >= BDSHOT_EDT_MAX_ATTEMPTS) {
+		if (_bdshot_edt_attempts[esc_index] >= BDSHOT_EDT_MAX_ATTEMPTS) {
 			// Warn once, a retry interval after the last attempt went unanswered
-			if (_bdshot_edt_attempts[motor_index] == BDSHOT_EDT_MAX_ATTEMPTS) {
-				PX4_WARN("ESC%d: no EDT frames after %d enable requests", motor_index + 1, BDSHOT_EDT_MAX_ATTEMPTS);
-				_bdshot_edt_attempts[motor_index]++;
+			if (_bdshot_edt_attempts[esc_index] == BDSHOT_EDT_MAX_ATTEMPTS) {
+				PX4_WARN("ESC%d (Motor %d): no EDT frames after %d enable requests", esc_index + 1, motor_index_from_esc(esc_index) + 1,
+					 BDSHOT_EDT_MAX_ATTEMPTS);
+				_bdshot_edt_attempts[esc_index]++;
 			}
 
 			continue;
 		}
 
-		queue_command(DSHOT_EXTENDED_TELEMETRY_ENABLE, 1 << motor_index, 10);
-		_bdshot_edt_attempts[motor_index]++;
-		_bdshot_edt_last_request[motor_index] = now;
-		PX4_DEBUG("ESC%d: requesting EDT (attempt %d)", motor_index + 1, _bdshot_edt_attempts[motor_index]);
+		queue_command(DSHOT_EXTENDED_TELEMETRY_ENABLE, 1 << esc_index, 10);
+		_bdshot_edt_attempts[esc_index]++;
+		_bdshot_edt_last_request[esc_index] = now;
+		PX4_DEBUG("ESC%d (Motor %d): requesting EDT (attempt %d)", esc_index + 1, motor_index_from_esc(esc_index) + 1,
+			  _bdshot_edt_attempts[esc_index]);
 		return true;
 	}
 
@@ -320,27 +317,27 @@ bool DShot::queue_settings_request()
 		return false;
 	}
 
-	const int motor_index = _telemetry.getSettingsRequest(_motor_mask & _serial_telem_online_mask);
+	const int esc_index = _telemetry.getSettingsRequest(_esc_mask & _serial_telem_online_mask);
 
-	if (motor_index < 0) {
+	if (esc_index < 0) {
 		return false;
 	}
 
 	DShotCommand read{};
 	read.command = DSHOT_CMD_ESC_INFO;
-	read.motor_mask = 1 << motor_index;
+	read.esc_mask = 1 << esc_index;
 	read.num_repetitions = 6;
 	read.expect_response = true;
 	_command_queue.push(read);
-	PX4_DEBUG("ESC%d: requesting settings", motor_index + 1);
+	PX4_DEBUG("ESC%d (Motor %d): requesting settings", esc_index + 1, motor_index_from_esc(esc_index) + 1);
 	return true;
 }
 
-void DShot::queue_command(uint16_t command, uint16_t motor_mask, uint8_t num_repetitions, bool programming)
+void DShot::queue_command(uint16_t command, uint16_t esc_mask, uint8_t num_repetitions, bool programming)
 {
 	DShotCommand queued{};
 	queued.command = command;
-	queued.motor_mask = motor_mask;
+	queued.esc_mask = esc_mask;
 	queued.num_repetitions = num_repetitions;
 	queued.programming = programming;
 	_command_queue.push(queued);
@@ -372,14 +369,13 @@ void DShot::restart_interrupted_command()
 void DShot::update_motor_outputs(uint16_t outputs[MAX_ACTUATORS], int num_outputs)
 {
 	for (int i = 0; i < num_outputs; i++) {
-		int motor_index = motor_index_from_output(i);
-
-		if (motor_index < 0) {
+		if (motor_index_from_output(i) < 0) {
 			up_dshot_motor_command(i, DSHOT_CMD_MOTOR_STOP, false);
 			continue;
 		}
 
-		bool set_telemetry_bit = (_telemetry_motor_index == motor_index
+		bool set_telemetry_bit = (_esc_index[i] >= 0
+					  && _telemetry_esc_index == _esc_index[i]
 					  && _serial_telemetry_enabled
 					  && _telemetry.telemetryResponseFinished()
 					  && _telemetry.commandResponseFinished()
@@ -412,11 +408,11 @@ void DShot::update_motor_commands(int num_outputs)
 
 	for (int i = 0; i < num_outputs; i++) {
 		uint16_t command = DSHOT_CMD_MOTOR_STOP;
-		int motor_index = motor_index_from_output(i);
+		const int esc_index = _esc_index[i];
 
-		if (motor_index >= 0 && (_current_command.motor_mask & (1 << motor_index))) {
+		if (esc_index >= 0 && (_current_command.esc_mask & (1 << esc_index))) {
 			if (_current_command.expect_response) {
-				_telemetry.setExpectCommandResponse(motor_index, _current_command.command);
+				_telemetry.setExpectCommandResponse(esc_index, _current_command.command);
 			}
 
 			command = _current_command.command;
@@ -431,8 +427,8 @@ void DShot::update_motor_commands(int num_outputs)
 	}
 
 	if (!command_sent) {
-		// No configured motor carries it, so it would never finish
-		PX4_DEBUG("command %u for no motor dropped", _current_command.command);
+		// No configured ESC takes it, so it would never finish
+		PX4_DEBUG("command %u for no ESC dropped", _current_command.command);
 		_current_command = {};
 		return;
 	}
@@ -441,7 +437,7 @@ void DShot::update_motor_commands(int num_outputs)
 
 	if (_current_command.finished() && _current_command.saves_settings) {
 		// The ESC writes its flash now, so hold the telemetry requests, and the cached settings are stale until re-read
-		_telemetry.invalidateSettings(_current_command.motor_mask);
+		_telemetry.invalidateSettings(_current_command.esc_mask);
 		_serial_telem_delay_until = hrt_absolute_time() + 500_ms;
 	}
 
@@ -464,11 +460,11 @@ bool DShot::motors_stopped() const
 		return true;
 	}
 
-	for (int motor_index = 0; motor_index < DSHOT_MAX_MOTORS; motor_index++) {
-		const uint16_t motor_bit = 1u << motor_index;
+	for (int esc_index = 0; esc_index < DSHOT_MAX_ESCS; esc_index++) {
+		const uint16_t esc_bit = 1u << esc_index;
 
-		if ((_motor_mask & motor_bit)
-		    && (!(_esc_status.esc_online_flags & motor_bit) || _esc_status.esc[motor_index].esc_rpm != 0)) {
+		if ((_esc_mask & esc_bit)
+		    && (!(_esc_status.esc_online_flags & esc_bit) || _esc_status.esc[esc_index].esc_rpm != 0)) {
 			return false;
 		}
 	}
@@ -476,26 +472,43 @@ bool DShot::motors_stopped() const
 	return true;
 }
 
-void DShot::clear_edt_confirmation(int motor_index)
+void DShot::clear_edt_confirmation(int esc_index)
 {
-	_bdshot_edt_confirmed_mask &= ~(1 << motor_index);
-	_bdshot_edt_attempts[motor_index] = 0;
-	_bdshot_edt_last_request[motor_index] = hrt_absolute_time();
+	_bdshot_edt_confirmed_mask &= ~(1 << esc_index);
+	_bdshot_edt_attempts[esc_index] = 0;
+	_bdshot_edt_last_request[esc_index] = hrt_absolute_time();
 }
 
-uint16_t DShot::esc_armed_mask(uint16_t *outputs, uint8_t num_outputs)
+uint16_t DShot::esc_mask_from_motor(int motor_index) const
 {
 	uint16_t mask = 0;
 
-	for (uint8_t i = 0; i < num_outputs; i++) {
-		int motor_index = motor_index_from_output(i);
-
-		if (motor_index >= 0 && outputs[i] != DSHOT_DISARM_VALUE) {
-			mask |= (1 << motor_index);
+	for (int esc_index = 0; esc_index < DSHOT_MAX_ESCS; esc_index++) {
+		if ((_esc_mask & (1 << esc_index)) && motor_index_from_esc(esc_index) == motor_index) {
+			mask |= (1 << esc_index);
 		}
 	}
 
 	return mask;
+}
+
+// Returns whether any motor is driven
+bool DShot::update_armed_flags(const uint16_t *outputs, int num_outputs)
+{
+	bool armed = false;
+	_esc_status.esc_armed_flags = 0;
+
+	for (int i = 0; i < num_outputs; i++) {
+		if (motor_index_from_output(i) >= 0 && outputs[i] != DSHOT_DISARM_VALUE) {
+			armed = true;
+
+			if (_esc_index[i] >= 0) {
+				_esc_status.esc_armed_flags |= (1 << _esc_index[i]);
+			}
+		}
+	}
+
+	return armed;
 }
 
 uint16_t DShot::calculate_output_value(uint16_t raw, int index)
@@ -519,16 +532,14 @@ bool DShot::process_serial_telemetry()
 		return false;
 	}
 
-	// Periodically retry skipped motors when disarmed so channels that came online late
+	// Periodically retry skipped ESCs when disarmed so channels that came online late
 	// (e.g. ESC power-cycled after boot) can recover. We don't retry while armed to avoid
 	// timeout blips on healthy channels during flight.
-	bool armed = _esc_status.esc_armed_flags != 0;
-
-	if (!armed && _serial_telem_skip_mask != 0
+	if (!_armed_prev && _serial_telem_skip_mask != 0
 	    && hrt_elapsed_time(&_serial_telem_last_retry) > SERIAL_TELEM_RETRY_INTERVAL) {
 		_serial_telem_skip_mask = 0;
 
-		for (int i = 0; i < DSHOT_MAX_MOTORS; i++) {
+		for (int i = 0; i < DSHOT_MAX_ESCS; i++) {
 			_serial_telem_consecutive_timeouts[i] = 0;
 		}
 
@@ -542,21 +553,26 @@ bool DShot::process_serial_telemetry()
 			_telemetry.parseCommandResponse();
 		}
 
-	} else if (_telemetry_motor_index < 0) {
-		// Bootstrap: pick the first motor to poll
+	} else if (_telemetry_esc_index < 0) {
+		// Bootstrap: pick the first ESC to poll
 		set_next_telemetry_index();
 
 	} else {
 
-		int motor_index = _telemetry_motor_index;
+		int esc_index = _telemetry_esc_index;
 
 		EscData esc {};
 		esc.source = TelemetrySource::Serial;
-		esc.motor_index = motor_index;
+		esc.esc_index = esc_index;
 
 		switch (_telemetry.parseTelemetryPacket(&esc)) {
 		case TelemetryStatus::NotStarted:
-			// no-op, should not hit this case
+
+			// Its output is no longer a motor, so the request would never go out
+			if (!(_esc_mask & (1 << esc_index))) {
+				set_next_telemetry_index();
+			}
+
 			break;
 
 		case TelemetryStatus::NotReady:
@@ -566,11 +582,10 @@ bool DShot::process_serial_telemetry()
 		case TelemetryStatus::Ready:
 
 			// Reset consecutive timeout counter on any successful response
-			_serial_telem_consecutive_timeouts[motor_index] = 0;
-			_serial_telem_skip_mask &= ~(1 << motor_index);
+			_serial_telem_consecutive_timeouts[esc_index] = 0;
+			_serial_telem_skip_mask &= ~(1 << esc_index);
 
-			// Online mask is in motor order for consistency with BDShot
-			if (_serial_telem_online_mask & (1 << motor_index)) {
+			if (_serial_telem_online_mask & (1 << esc_index)) {
 				consume_esc_data(esc);
 				all_telem_sampled = set_next_telemetry_index();
 				perf_count(_serial_telem_success_perf);
@@ -578,30 +593,29 @@ bool DShot::process_serial_telemetry()
 			} else {
 				hrt_abstime now = hrt_absolute_time();
 
-				// Timestamps are in actuator order to match _esc_status.esc[]
-				if (_serial_telem_online_timestamps[motor_index] == 0) {
-					_serial_telem_online_timestamps[motor_index] = now;
+				if (_serial_telem_online_timestamps[esc_index] == 0) {
+					_serial_telem_online_timestamps[esc_index] = now;
 				}
 
 				// Mark as online only after 100_ms without errors
-				if (now - _serial_telem_online_timestamps[motor_index] > 100_ms) {
-					_serial_telem_online_mask |= (1 << motor_index);
+				if (now - _serial_telem_online_timestamps[esc_index] > 100_ms) {
+					_serial_telem_online_mask |= (1 << esc_index);
 				}
 			}
 
 			break;
 
 		case TelemetryStatus::Timeout:
-			_serial_telem_errors[motor_index]++;
-			serial_telemetry_failed(motor_index);
+			_serial_telem_errors[esc_index]++;
+			serial_telemetry_failed(esc_index);
 			all_telem_sampled = set_next_telemetry_index();
 			perf_count(_serial_telem_timeout_perf);
 			break;
 
 		case TelemetryStatus::ParseError:
-			PX4_WARN("Telem parse error, ESC %d", motor_index);
-			_serial_telem_errors[motor_index]++;
-			serial_telemetry_failed(motor_index);
+			PX4_WARN("Telem parse error, ESC%d (Motor %d)", esc_index + 1, motor_index_from_esc(esc_index) + 1);
+			_serial_telem_errors[esc_index]++;
+			serial_telemetry_failed(esc_index);
 			all_telem_sampled = set_next_telemetry_index();
 			_serial_telem_delay_until = hrt_absolute_time() + 1_s;
 			perf_count(_serial_telem_error_perf);
@@ -614,33 +628,30 @@ bool DShot::process_serial_telemetry()
 
 bool DShot::set_next_telemetry_index()
 {
-	// Round-robin through motor indices (Motor1=0, Motor2=1, ...).
-	// _telemetry_motor_index and _telemetry_requested_mask are in motor-index domain.
+	// Round-robin through the ESCs that exist and aren't being skipped
+	uint16_t active_esc_mask = _esc_mask & ~_serial_telem_skip_mask;
 
-	// Active motors are those that exist and aren't being skipped
-	uint16_t active_motor_mask = _motor_mask & ~_serial_telem_skip_mask;
-
-	if (active_motor_mask == 0) {
-		_telemetry_motor_index = -1;
+	if (active_esc_mask == 0) {
+		_telemetry_esc_index = -1;
 		_telemetry_requested_mask = 0;
 		return true;
 	}
 
-	int start = (_telemetry_motor_index < 0) ? 0 : (_telemetry_motor_index + 1) % DSHOT_MAX_MOTORS;
-	int motor = start;
+	int start = (_telemetry_esc_index < 0) ? 0 : (_telemetry_esc_index + 1) % DSHOT_MAX_ESCS;
+	int esc_index = start;
 
 	do {
-		if ((active_motor_mask & (1 << motor)) && !(_telemetry_requested_mask & (1 << motor))) {
-			_telemetry_motor_index = motor;
-			_telemetry_requested_mask |= (1 << motor);
+		if ((active_esc_mask & (1 << esc_index)) && !(_telemetry_requested_mask & (1 << esc_index))) {
+			_telemetry_esc_index = esc_index;
+			_telemetry_requested_mask |= (1 << esc_index);
 			return false;
 		}
 
-		motor = (motor + 1) % DSHOT_MAX_MOTORS;
-	} while (motor != start);
+		esc_index = (esc_index + 1) % DSHOT_MAX_ESCS;
+	} while (esc_index != start);
 
-	// All active motors have been sampled
-	_telemetry_motor_index = -1;
+	// All active ESCs have been sampled
+	_telemetry_esc_index = -1;
 	_telemetry_requested_mask = 0;
 	perf_count(_serial_telem_allsampled_perf);
 	return true;
@@ -648,28 +659,28 @@ bool DShot::set_next_telemetry_index()
 
 // One missed or garbled response keeps the last values and the online state, so a dropout publishes no zero
 // voltage, current or temperature and does not hold the ESC offline for the 100 ms it takes to come back.
-void DShot::serial_telemetry_failed(int motor_index)
+void DShot::serial_telemetry_failed(int esc_index)
 {
-	if (_serial_telem_consecutive_timeouts[motor_index] < SERIAL_TELEM_SKIP_THRESHOLD) {
-		_serial_telem_consecutive_timeouts[motor_index]++;
+	if (_serial_telem_consecutive_timeouts[esc_index] < SERIAL_TELEM_SKIP_THRESHOLD) {
+		_serial_telem_consecutive_timeouts[esc_index]++;
 	}
 
-	const int failures = _serial_telem_consecutive_timeouts[motor_index];
+	const int failures = _serial_telem_consecutive_timeouts[esc_index];
 
 	if (failures == SERIAL_TELEM_OFFLINE_THRESHOLD) {
-		_serial_telem_online_mask &= ~(1 << motor_index);
-		_serial_telem_online_timestamps[motor_index] = 0;
+		_serial_telem_online_mask &= ~(1 << esc_index);
+		_serial_telem_online_timestamps[esc_index] = 0;
 
 		EscData esc{};
 		esc.source = TelemetrySource::Serial;
-		esc.motor_index = motor_index;
+		esc.esc_index = esc_index;
 		consume_esc_data(esc);
 	}
 
 	if (failures == SERIAL_TELEM_SKIP_THRESHOLD) {
-		_serial_telem_skip_mask |= (1 << motor_index);
-		_telemetry.invalidateSettings(1u << motor_index);
-		PX4_DEBUG("ESC%d serial telemetry lost, skipping", motor_index + 1);
+		_serial_telem_skip_mask |= (1 << esc_index);
+		_telemetry.invalidateSettings(1u << esc_index);
+		PX4_DEBUG("ESC%d (Motor %d) serial telemetry lost, skipping", esc_index + 1, motor_index_from_esc(esc_index) + 1);
 	}
 }
 
@@ -696,28 +707,27 @@ bool DShot::process_bdshot_telemetry()
 			continue;
 		}
 
-		int motor_index = motor_index_from_output(output_channel);
+		const int esc_index = _esc_index[output_channel];
 
-		if (motor_index < 0) {
+		if (esc_index < 0) {
 			continue;
 		}
 
 		EscData esc = {};
 		esc.source = TelemetrySource::BDShot;
-		esc.motor_index = motor_index;
+		esc.esc_index = esc_index;
 		esc.timestamp = now;
 
-		_bdshot_telem_errors[motor_index] = up_bdshot_num_errors(output_channel);
+		_bdshot_telem_errors[esc_index] = up_bdshot_num_errors(output_channel);
 
 		if (up_bdshot_channel_online(output_channel)) {
 
-			// Record when this motor first came online
-			if (!(_bdshot_telem_online_mask & (1 << motor_index))) {
-				_bdshot_telem_online_timestamps[motor_index] = now;
+			// Record when this ESC first came online
+			if (!(_bdshot_telem_online_mask & (1 << esc_index))) {
+				_bdshot_telem_online_timestamps[esc_index] = now;
 			}
 
-			// Online mask is in motor order for command/request logic
-			_bdshot_telem_online_mask |= (1 << motor_index);
+			_bdshot_telem_online_mask |= (1 << esc_index);
 
 			// Only update RPM if online
 			int erpm = 0;
@@ -726,9 +736,9 @@ bool DShot::process_bdshot_telemetry()
 				esc.erpm = erpm * 100;
 
 			} else {
-				// Use previous value (esc_status is indexed by motor_index)
-				int pole_count = math::max(get_pole_count(motor_index), 2); // constrain to 2 to avoid divide by zero
-				esc.erpm = _esc_status.esc[motor_index].esc_rpm * (pole_count / 2);
+				// Use previous value
+				int pole_count = math::max(get_pole_count(esc_index), 2); // constrain to 2 to avoid divide by zero
+				esc.erpm = _esc_status.esc[esc_index].esc_rpm * (pole_count / 2);
 			}
 
 			// Extended DShot Telemetry
@@ -744,7 +754,7 @@ bool DShot::process_bdshot_telemetry()
 					edt_frame = true;
 
 				} else {
-					esc.temperature = _esc_status.esc[motor_index].esc_temperature; // use previous
+					esc.temperature = _esc_status.esc[esc_index].esc_temperature; // use previous
 				}
 
 				if (up_bdshot_get_extended_telemetry(output_channel, DSHOT_EDT_VOLTAGE, &value) == PX4_OK) {
@@ -752,7 +762,7 @@ bool DShot::process_bdshot_telemetry()
 					edt_frame = true;
 
 				} else {
-					esc.voltage = _esc_status.esc[motor_index].esc_voltage; // use previous
+					esc.voltage = _esc_status.esc[esc_index].esc_voltage; // use previous
 				}
 
 				if (up_bdshot_get_extended_telemetry(output_channel, DSHOT_EDT_CURRENT, &value) == PX4_OK) {
@@ -760,20 +770,20 @@ bool DShot::process_bdshot_telemetry()
 					edt_frame = true;
 
 				} else {
-					esc.current = _esc_status.esc[motor_index].esc_current; // use previous
+					esc.current = _esc_status.esc[esc_index].esc_current; // use previous
 				}
 
 				// Only frames after our own request count, or one still in flight at the disarm edge would
 				// hide Bluejay dropping EDT with the motor stop.
-				if (edt_frame && _bdshot_edt_attempts[motor_index] > 0) {
-					_bdshot_edt_confirmed_mask |= (1 << motor_index);
+				if (edt_frame && _bdshot_edt_attempts[esc_index] > 0) {
+					_bdshot_edt_confirmed_mask |= (1 << esc_index);
 				}
 			}
 
 		} else {
-			_bdshot_telem_online_mask &= ~(1 << motor_index);
-			_bdshot_telem_online_timestamps[motor_index] = 0;
-			clear_edt_confirmation(motor_index);
+			_bdshot_telem_online_mask &= ~(1 << esc_index);
+			_bdshot_telem_online_timestamps[esc_index] = 0;
+			clear_edt_confirmation(esc_index);
 			perf_count(_bdshot_error_perf);
 		}
 
@@ -787,56 +797,56 @@ bool DShot::process_bdshot_telemetry()
 
 void DShot::consume_esc_data(const EscData &esc)
 {
-	int motor_index = esc.motor_index;
+	int esc_index = esc.esc_index;
 
-	if (!math::isInRange(motor_index, 0, DSHOT_MAX_MOTORS - 1)) {
+	// A response can still arrive after its output stopped being a motor
+	if (!math::isInRange(esc_index, 0, DSHOT_MAX_ESCS - 1) || !(_esc_mask & (1 << esc_index))) {
 		return;
 	}
 
-	// Determine if this motor is online based on its telemetry sources.
+	// Determine if this ESC is online based on its telemetry sources.
 	// Intentionally conservative: when both BDShot and serial telemetry are enabled,
-	// both must report online. A motor reporting offline on either source indicates
+	// both must report online. An ESC reporting offline on either source indicates
 	// a degraded setup that should be surfaced to the operator.
-	uint16_t motor_bit = 1u << motor_index;
-	bool is_bdshot = _bdshot_motor_mask & motor_bit;
+	uint16_t esc_bit = 1u << esc_index;
+	bool is_bdshot = _bdshot_esc_mask & esc_bit;
 
 	// Both sources must report online when enabled (conservative)
-	bool motor_online = (!is_bdshot || (_bdshot_telem_online_mask & motor_bit))
-			    && (!_serial_telemetry_enabled || (_serial_telem_online_mask & motor_bit));
+	bool esc_online = (!is_bdshot || (_bdshot_telem_online_mask & esc_bit))
+			  && (!_serial_telemetry_enabled || (_serial_telem_online_mask & esc_bit));
 
-	if (motor_online) {
-		_esc_status.esc_online_flags |= motor_bit;
+	if (esc_online) {
+		_esc_status.esc_online_flags |= esc_bit;
 
 	} else {
-		_esc_status.esc_online_flags &= ~motor_bit;
+		_esc_status.esc_online_flags &= ~esc_bit;
 	}
 
-	// esc_status is indexed by motor_index (Motor1=0, Motor2=1, ...)
-	_esc_status.esc[motor_index].esc_errorcount = _serial_telem_errors[motor_index] +
-			_bdshot_telem_errors[motor_index];
+	_esc_status.esc[esc_index].esc_errorcount = _serial_telem_errors[esc_index] +
+			_bdshot_telem_errors[esc_index];
 
 	if (esc.source == TelemetrySource::Serial) {
 		// Only use SerialTelemetry eRPM when BDShot is disabled
 		if (!is_bdshot) {
-			_esc_status.esc[motor_index].timestamp = esc.timestamp;
-			int pole_count = math::max(get_pole_count(motor_index), 2); // constrain to 2 to avoid divide by zero
-			_esc_status.esc[motor_index].esc_rpm = esc.erpm / (pole_count / 2);
+			_esc_status.esc[esc_index].timestamp = esc.timestamp;
+			int pole_count = math::max(get_pole_count(esc_index), 2); // constrain to 2 to avoid divide by zero
+			_esc_status.esc[esc_index].esc_rpm = esc.erpm / (pole_count / 2);
 		}
 
-		_esc_status.esc[motor_index].esc_voltage = esc.voltage;
-		_esc_status.esc[motor_index].esc_current = esc.current;
-		_esc_status.esc[motor_index].esc_temperature = esc.temperature;
+		_esc_status.esc[esc_index].esc_voltage = esc.voltage;
+		_esc_status.esc[esc_index].esc_current = esc.current;
+		_esc_status.esc[esc_index].esc_temperature = esc.temperature;
 
 	} else if (esc.source == TelemetrySource::BDShot) {
-		_esc_status.esc[motor_index].timestamp = esc.timestamp;
-		int pole_count = math::max(get_pole_count(motor_index), 2); // constrain to 2 to avoid divide by zero
-		_esc_status.esc[motor_index].esc_rpm = esc.erpm / (pole_count / 2);
+		_esc_status.esc[esc_index].timestamp = esc.timestamp;
+		int pole_count = math::max(get_pole_count(esc_index), 2); // constrain to 2 to avoid divide by zero
+		_esc_status.esc[esc_index].esc_rpm = esc.erpm / (pole_count / 2);
 
 		// Only use BDShot Volt/Curr/Temp when Serial Telemetry is disabled
 		if (!_serial_telemetry_enabled) {
-			_esc_status.esc[motor_index].esc_voltage = esc.voltage;
-			_esc_status.esc[motor_index].esc_current = esc.current;
-			_esc_status.esc[motor_index].esc_temperature = esc.temperature;
+			_esc_status.esc[esc_index].esc_voltage = esc.voltage;
+			_esc_status.esc[esc_index].esc_current = esc.current;
+			_esc_status.esc[esc_index].esc_temperature = esc.temperature;
 		}
 	}
 }
@@ -908,15 +918,7 @@ void DShot::handle_configure_actuator(const vehicle_command_s &command)
 		function += 100;
 	}
 
-	int motor_index = -1;
-
-	if (function >= (int)OutputFunction::Motor1 && function < ((int)OutputFunction::Motor1 + DSHOT_MAXIMUM_CHANNELS)) {
-		for (int i = 0; i < DSHOT_MAXIMUM_CHANNELS; ++i) {
-			if ((int)_mixing_output.outputFunction(i) == function && motor_index_from_output(i) >= 0) {
-				motor_index = motor_index_from_output(i);
-			}
-		}
-	}
+	const uint16_t esc_mask = esc_mask_from_motor(function - (int)OutputFunction::Motor1);
 
 	vehicle_command_ack_s command_ack = {};
 	command_ack.command = command.command;
@@ -924,12 +926,12 @@ void DShot::handle_configure_actuator(const vehicle_command_s &command)
 	command_ack.target_component = command.source_component;
 	command_ack.result = vehicle_command_ack_s::VEHICLE_CMD_RESULT_UNSUPPORTED;
 
-	if ((motor_index >= 0) && (motor_index < DSHOT_MAX_MOTORS)) {
+	if (esc_mask != 0) {
 		const int type = lroundf(command.param1);
-		PX4_DEBUG("motor_index: %i type: %i", motor_index, type);
+		PX4_DEBUG("esc_mask: 0x%x type: %i", esc_mask, type);
 
 		DShotCommand actuator_command{};
-		actuator_command.motor_mask = 1 << motor_index;
+		actuator_command.esc_mask = esc_mask;
 		actuator_command.num_repetitions = 10;
 		bool save = false;
 
@@ -990,19 +992,22 @@ void DShot::handle_esc_request_eeprom(const vehicle_command_s &command)
 	PX4_DEBUG("Received ESC_REQUEST_EEPROM");
 	PX4_DEBUG("esc_index: %d", (int)command.param2);
 
-	int esc_index = lroundf(command.param2);
+	// MAVLink counts the ESCs by motor number
+	const int motor_index = lroundf(command.param2);
 
-	if (esc_index != 255 && (esc_index < 0 || esc_index >= DSHOT_MAX_MOTORS)) {
-		PX4_ERR("ESC_REQUEST_EEPROM: invalid esc_index %d", esc_index);
+	if (motor_index != 255 && (motor_index < 0 || motor_index >= esc_status_s::CONNECTED_ESC_MAX)) {
+		PX4_ERR("ESC_REQUEST_EEPROM: invalid esc_index %d", motor_index);
 		return;
 	}
 
-	_telemetry.requestSettings(esc_index == 255 ? _motor_mask : (1u << esc_index));
+	_telemetry.requestSettings(motor_index == 255 ? _esc_mask : esc_mask_from_motor(motor_index));
 }
 
-int DShot::get_pole_count(int motor_index) const
+int DShot::get_pole_count(int esc_index) const
 {
-	if (motor_index >= 0 && motor_index < DSHOT_MAX_MOTORS) {
+	const int motor_index = motor_index_from_esc(esc_index);
+
+	if (motor_index >= 0 && motor_index < esc_status_s::CONNECTED_ESC_MAX) {
 		return _pole_count_params[motor_index];
 	}
 
@@ -1050,7 +1055,7 @@ void DShot::update_params()
 	apply_min_values(_mixing_output.reversibleOutputs());
 
 	// Update per-motor pole count param handles and cached values
-	for (int i = 0; i < DSHOT_MAX_MOTORS; i++) {
+	for (int i = 0; i < esc_status_s::CONNECTED_ESC_MAX; i++) {
 		char name[20];
 		snprintf(name, sizeof(name), "DSHOT_MOT_POL%d", i + 1);
 		_param_pole_count_handles[i] = param_find(name);
@@ -1067,53 +1072,29 @@ void DShot::mixerChanged()
 
 	_esc_status.esc_connectiontype = esc_status_s::ESC_CONNECTION_TYPE_DSHOT;
 
-	// Build actuator-order and motor-order masks from actual motor assignments
-	uint32_t new_output_mask = 0;
-	uint32_t new_motor_mask = 0;
-
-	for (int actuator_channel = 0; actuator_channel < DSHOT_MAXIMUM_CHANNELS; actuator_channel++) {
-		int motor_index = motor_index_from_output(actuator_channel);
-
-		if (motor_index >= 0) {
-			new_output_mask |= (1 << actuator_channel);
-			new_motor_mask |= (1 << motor_index);
-			_esc_status.esc[motor_index].actuator_function = (uint8_t)_mixing_output.outputFunction(actuator_channel);
-		}
-	}
-
 	// Check if we need to (re)initialize hardware
 	// bool needs_init = !_hardware_initialized || (new_output_mask != _output_mask);
 
 	if (!_hardware_initialized) {
+		uint32_t new_output_mask = 0;
+
+		for (int actuator_channel = 0; actuator_channel < DSHOT_MAXIMUM_CHANNELS; actuator_channel++) {
+			if (motor_index_from_output(actuator_channel) >= 0) {
+				new_output_mask |= (1 << actuator_channel);
+			}
+		}
+
 		PX4_DEBUG("Output mask changed: 0x%" PRIx32 " -> 0x%" PRIx32, _output_mask, new_output_mask);
 		_output_mask = new_output_mask;
-		_motor_mask = new_motor_mask;
-		_motor_count = __builtin_popcount(_output_mask);
 
 		uint32_t new_bdshot_output_mask = _bdshot_timer_channels & _output_mask;
 		PX4_DEBUG("BDShot Output mask changed: 0x%" PRIx32 " -> 0x%" PRIx32, _bdshot_output_mask, new_bdshot_output_mask);
 		_bdshot_output_mask = new_bdshot_output_mask;
 
-		// Compute motor-order BDShot mask
-		uint32_t new_bdshot_motor_mask = 0;
-
-		for (int actuator_channel = 0; actuator_channel < DSHOT_MAXIMUM_CHANNELS; actuator_channel++) {
-			int motor_index = motor_index_from_output(actuator_channel);
-
-			if (motor_index >= 0 && (new_bdshot_output_mask & (1 << actuator_channel))) {
-				new_bdshot_motor_mask |= (1 << motor_index);
-			}
-		}
-
-		_bdshot_motor_mask = new_bdshot_motor_mask;
-		PX4_DEBUG("Motor mask: 0x%" PRIx32 ", BDShot motor mask: 0x%" PRIx32, _motor_mask, _bdshot_motor_mask);
-
 		const int claimed_mask = up_dshot_init(_output_mask, _bdshot_output_mask, _dshot_frequency, _bdshot_edt_enabled);
 
 		if (claimed_mask < 0) {
 			_output_mask = 0;
-			_motor_mask = 0;
-			_motor_count = 0;
 			return;
 		}
 
@@ -1122,6 +1103,47 @@ void DShot::mixerChanged()
 		up_dshot_arm(true);
 		_hardware_initialized = true;
 	}
+
+	update_esc_entries();
+}
+
+// The entries follow the initialized outputs, so an ESC keeps its entry when another motor is assigned to its output
+void DShot::update_esc_entries()
+{
+	_esc_mask = 0;
+	_bdshot_esc_mask = 0;
+	int next_esc_index = 0;
+
+	for (int actuator_channel = 0; actuator_channel < DSHOT_MAXIMUM_CHANNELS; actuator_channel++) {
+		_esc_index[actuator_channel] = -1;
+
+		if (!(_output_mask & (1u << actuator_channel)) || next_esc_index >= DSHOT_MAX_ESCS) {
+			continue;
+		}
+
+		const int esc_index = next_esc_index++;
+		const int motor_index = motor_index_from_output(actuator_channel);
+
+		if (motor_index < 0) {
+			// No longer a motor
+			_esc_status.esc[esc_index] = {};
+			_esc_status.esc_online_flags &= ~(1 << esc_index);
+			continue;
+		}
+
+		_esc_index[actuator_channel] = esc_index;
+		_esc_mask |= (1 << esc_index);
+
+		if (_bdshot_output_mask & (1u << actuator_channel)) {
+			_bdshot_esc_mask |= (1 << esc_index);
+		}
+
+		_esc_status.esc[esc_index].actuator_function = (uint8_t)_mixing_output.outputFunction(actuator_channel);
+		_telemetry.setMotorIndex(esc_index, motor_index);
+	}
+
+	_esc_status.esc_count = __builtin_popcount(_esc_mask);
+	PX4_DEBUG("ESC mask: 0x%x, BDShot ESC mask: 0x%x", _esc_mask, _bdshot_esc_mask);
 }
 
 bool DShot::initialize_dshot()
@@ -1209,8 +1231,8 @@ bool DShot::init_telemetry(const char *device, bool swap_rxtx)
 		return true;
 	}
 
-	// The settings handlers are created per motor, and the mask is only known once the mixer has run
-	if (_motor_mask == 0) {
+	// The settings handlers are created per ESC, and the mask is only known once the mixer has run
+	if (_esc_mask == 0) {
 		return false;
 	}
 
@@ -1224,7 +1246,7 @@ bool DShot::init_telemetry(const char *device, bool swap_rxtx)
 
 	// Initialize ESC settings handlers based on ESC type
 	ESCType esc_type = static_cast<ESCType>(_param_dshot_esc_type.get());
-	_telemetry.initSettingsHandlers(esc_type, _motor_mask);
+	_telemetry.initSettingsHandlers(esc_type, _esc_mask);
 
 	return true;
 }
@@ -1246,7 +1268,7 @@ int DShot::print_status()
 
 	// Configuration
 	PX4_INFO("Configuration:");
-	PX4_INFO("  Output Mask:        0x%02lx (%u channels)", (unsigned long)_output_mask, _motor_count);
+	PX4_INFO("  Output Mask:        0x%02lx (%u channels)", (unsigned long)_output_mask, __builtin_popcount(_output_mask));
 	PX4_INFO("  BDShot Telemetry:   %s", _bdshot_output_mask ? "Enabled" : "Disabled");
 	PX4_INFO("  Serial Telemetry:   %s", _serial_telemetry_enabled ? "Enabled" : "Disabled");
 	PX4_INFO("  Extended DShot:     %s", _bdshot_edt_enabled ? "Enabled" : "Disabled");
@@ -1265,9 +1287,9 @@ int DShot::print_status()
 	// Per-motor pole counts
 	PX4_INFO("  Motor Poles:");
 
-	for (int i = 0; i < DSHOT_MAX_MOTORS; i++) {
-		if (_motor_mask & (1 << i)) {
-			PX4_INFO("    Motor %d: %d poles", i + 1, get_pole_count(i));
+	for (int i = 0; i < DSHOT_MAX_ESCS; i++) {
+		if (_esc_mask & (1 << i)) {
+			PX4_INFO("    Motor %d: %d poles", motor_index_from_esc(i) + 1, get_pole_count(i));
 		}
 	}
 
@@ -1278,41 +1300,39 @@ int DShot::print_status()
 		PX4_INFO("  %-4s %-6s %-8s %-8s %-12s %-12s", "Ch", "Motor", "BDShot", "Serial", "BDShot Err", "Serial Err");
 
 		for (int actuator_channel = 0; actuator_channel < DSHOT_MAXIMUM_CHANNELS; actuator_channel++) {
-			int motor_index = motor_index_from_output(actuator_channel);
+			const int esc_index = _esc_index[actuator_channel];
 
-			if (motor_index < 0) {
+			if (esc_index < 0) {
 				continue;
 			}
 
 			const char *bdshot_status = "-";
 			const char *serial_status = "-";
 
-			// Online masks are in motor order
 			if (_bdshot_output_mask & (1 << actuator_channel)) {
 				if (!up_bdshot_channel_capture_supported(actuator_channel)) {
 					bdshot_status = "No DMA";
 
 				} else {
-					bdshot_status = (_bdshot_telem_online_mask & (1 << motor_index)) ? "Online" : "Offline";
+					bdshot_status = (_bdshot_telem_online_mask & (1 << esc_index)) ? "Online" : "Offline";
 				}
 			}
 
 			if (_serial_telemetry_enabled) {
-				serial_status = (_serial_telem_online_mask & (1 << motor_index)) ? "Online" : "Offline";
+				serial_status = (_serial_telem_online_mask & (1 << esc_index)) ? "Online" : "Offline";
 			}
 
-			// Error arrays are in actuator order
 			PX4_INFO("  %-4d %-6d %-8s %-8s %-12lu %-12lu",
 				 actuator_channel + 1,
-				 motor_index + 1,
+				 motor_index_from_esc(esc_index) + 1,
 				 bdshot_status,
 				 serial_status,
-				 (unsigned long)_bdshot_telem_errors[motor_index],
-				 (unsigned long)_serial_telem_errors[motor_index]);
+				 (unsigned long)_bdshot_telem_errors[esc_index],
+				 (unsigned long)_serial_telem_errors[esc_index]);
 		}
 
 		if (_bdshot_output_mask && _bdshot_edt_enabled) {
-			PX4_INFO("  EDT Confirmed Mask (motor order): 0x%02x", _bdshot_edt_confirmed_mask);
+			PX4_INFO("  EDT Confirmed Mask (output order): 0x%02x", _bdshot_edt_confirmed_mask);
 		}
 	}
 
