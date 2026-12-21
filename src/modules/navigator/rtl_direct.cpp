@@ -118,8 +118,16 @@ void RtlDirect::on_active()
 {
 	_global_pos_sub.update();
 	_vehicle_status_sub.update();
+	_land_detected_sub.update();
 
 	parameters_update();
+
+	if (_rtl_state == RTLState::IDLE
+	    && !_land_detected_sub.get().landed
+	    && _vehicle_status_sub.get().arming_state == vehicle_status_s::ARMING_STATE_ARMED) {
+		_rtl_state = getActivationState(_rtl_alt);
+		set_rtl_item();
+	}
 
 	if (_rtl_state != RTLState::IDLE && is_mission_item_reached_or_completed()) {
 		_updateRtlState();
