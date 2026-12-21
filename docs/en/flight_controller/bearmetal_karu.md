@@ -154,6 +154,10 @@ The 2.54 mm headers mark their rows `-`, `+` and `S`.
 Row A is GND (`-`), row B is power (`+`) and row C is the signal (`S`).
 Pins are numbered by position and row, so 3C is the signal pin of position 3.
 
+The `MCU pin` column names the i.MX RT1176 pad, and the `PX4 definition` column names the pin definition in the board source
+(`boards/bearmetal/karu-vmu/nuttx-config/include/board.h` and `boards/bearmetal/karu-vmu/src/board_config.h`).
+A `-` means that PX4 does not define the pin: it is a supply pin, or a pin with a fixed MCU function.
+
 ### POWER1, POWER2
 
 | Pin | Signal  | Volt  |
@@ -164,6 +168,11 @@ Pins are numbered by position and row, so 3C is the signal pin of position 3.
 | 4   | `SDA`   | +3.3V |
 | 5   | `GND`   | GND   |
 | 6   | `GND`   | GND   |
+
+| Port     | Bus  | SCL                              | SDA                              |
+| -------- | ---- | -------------------------------- | -------------------------------- |
+| `POWER1` | I2C1 | `GPIO_AD_08` (`GPIO_LPI2C1_SCL`) | `GPIO_AD_09` (`GPIO_LPI2C1_SDA`) |
+| `POWER2` | I2C2 | `GPIO_AD_18` (`GPIO_LPI2C2_SCL`) | `GPIO_AD_19` (`GPIO_LPI2C2_SDA`) |
 
 Pins 3 and 4 connect the voltage and current monitor of the power module to I2C1 (`POWER1`) or I2C2 (`POWER2`).
 
@@ -181,6 +190,23 @@ Outputs 1 to 8 support DShot.
 The board does not power `VDD_SERVO`.
 Supply this rail from an external source.
 The `VDD_SERVO` voltage measurement is valid up to 9.9 V.
+
+The outputs are defined in `boards/bearmetal/karu-vmu/src/timer_config.cpp`:
+
+| Output     | MCU pin          | Timer    | Submodule |
+| ---------- | ---------------- | -------- | --------- |
+| `FMU_CH1`  | `GPIO_EMC_B1_23` | FlexPWM1 | 0         |
+| `FMU_CH2`  | `GPIO_EMC_B1_25` | FlexPWM1 | 1         |
+| `FMU_CH3`  | `GPIO_EMC_B1_27` | FlexPWM1 | 2         |
+| `FMU_CH4`  | `GPIO_EMC_B1_06` | FlexPWM2 | 0         |
+| `FMU_CH5`  | `GPIO_EMC_B1_08` | FlexPWM2 | 1         |
+| `FMU_CH6`  | `GPIO_EMC_B1_10` | FlexPWM2 | 2         |
+| `FMU_CH7`  | `GPIO_EMC_B1_19` | FlexPWM2 | 3         |
+| `FMU_CH8`  | `GPIO_EMC_B1_29` | FlexPWM3 | 0         |
+| `FMU_CH9`  | `GPIO_EMC_B1_31` | FlexPWM3 | 1         |
+| `FMU_CH10` | `GPIO_EMC_B1_21` | FlexPWM3 | 3         |
+| `FMU_CH11` | `GPIO_EMC_B1_00` | FlexPWM4 | 0         |
+| `FMU_CH12` | `GPIO_EMC_B1_02` | FlexPWM4 | 1         |
 
 ### RC IN / AUX
 
@@ -208,6 +234,14 @@ Position 1 is an SBUS output.
 | 5   | RTS (out) | +3.3V |
 | 6   | `GND`     | GND   |
 
+| Port     | UART     | TX                | RX                | CTS               | RTS               |
+| -------- | -------- | ----------------- | ----------------- | ----------------- | ----------------- |
+| `TELEM1` | LPUART4  | `GPIO_DISP_B1_06` | `GPIO_DISP_B1_04` | `GPIO_DISP_B1_05` | `GPIO_DISP_B1_07` |
+| `TELEM2` | LPUART8  | `GPIO_AD_02`      | `GPIO_AD_03`      | `GPIO_AD_04`      | `GPIO_AD_05`      |
+| `TELEM3` | LPUART10 | `GPIO_AD_15`      | `GPIO_AD_33`      | `GPIO_AD_34`      | `GPIO_AD_35`      |
+
+The PX4 definitions are `GPIO_LPUART<n>_TX`, `GPIO_LPUART<n>_RX`, `GPIO_LPUART<n>_CTS` and `GPIO_LPUART<n>_RTS`.
+
 Pin 1 of `TELEM1` is on `VDD_5V_HIPOWER`.
 Pin 1 of `TELEM2` and `TELEM3` is on `VDD_5V_PERIPH`.
 
@@ -220,6 +254,14 @@ Pin 1 of `TELEM2` and `TELEM3` is on `VDD_5V_PERIPH`.
 | 3   | CAN L  | +3.3V |
 | 4   | `GND`  | GND   |
 
+Each port has a CAN transceiver between the MCU and the connector:
+
+| Port   | Controller | TX                                  | RX                                  |
+| ------ | ---------- | ----------------------------------- | ----------------------------------- |
+| `CAN1` | FLEXCAN1   | `GPIO_AD_06` (`GPIO_FLEXCAN1_TX`)   | `GPIO_AD_07` (`GPIO_FLEXCAN1_RX`)   |
+| `CAN2` | FLEXCAN2   | `GPIO_AD_00` (`GPIO_FLEXCAN2_TX`)   | `GPIO_AD_01` (`GPIO_FLEXCAN2_RX`)   |
+| `CAN3` | FLEXCAN3   | `GPIO_LPSR_00` (`GPIO_FLEXCAN3_TX`) | `GPIO_LPSR_01` (`GPIO_FLEXCAN3_RX`) |
+
 ### T1-ETH
 
 | Pin | Signal  | Volt         |
@@ -227,80 +269,97 @@ Pin 1 of `TELEM2` and `TELEM3` is on `VDD_5V_PERIPH`.
 | 1   | `TRX_P` | differential |
 | 2   | `TRX_N` | differential |
 
+The MCU connects to the PHY with RMII:
+
+| RMII signal      | MCU pin           | PX4 definition         |
+| ---------------- | ----------------- | ---------------------- |
+| TX data 0        | `GPIO_DISP_B1_09` | `GPIO_ENET2_TX_DATA00` |
+| TX data 1        | `GPIO_DISP_B1_08` | `GPIO_ENET2_TX_DATA01` |
+| TX enable        | `GPIO_DISP_B1_10` | `GPIO_ENET2_TX_EN`     |
+| Reference clock  | `GPIO_DISP_B1_11` | `GPIO_ENET2_TX_CLK`    |
+| RX data 0        | `GPIO_EMC_B2_15`  | `GPIO_ENET2_RX_DATA00` |
+| RX data 1        | `GPIO_EMC_B2_16`  | `GPIO_ENET2_RX_DATA01` |
+| RX enable        | `GPIO_DISP_B1_00` | `GPIO_ENET2_RX_EN`     |
+| RX error         | `GPIO_DISP_B1_01` | `GPIO_ENET2_RX_ER`     |
+| MDIO             | `GPIO_EMC_B2_20`  | `GPIO_ENET2_MDIO`      |
+| MDC              | `GPIO_EMC_B2_19`  | `GPIO_ENET2_MDC`       |
+| PHY interrupt    | `GPIO_DISP_B2_09` | `GPIO_ETH_PHY_nINT`    |
+| PHY power enable | `GPIO_DISP_B2_08` | `GPIO_ETH_POWER_EN`    |
+
 100BASE-T1 uses one twisted pair for the two directions.
 The PHY is the master, so the link partner must be the slave.
 A computer with a standard RJ45 port needs a 100BASE-T1 to 100BASE-TX media converter.
 
 ### UART & I2C
 
-| Pin | Signal     | Volt  |
-| --- | ---------- | ----- |
-| 1   | `VCC`      | +5V   |
-| 2   | TX (out)   | +3.3V |
-| 3   | RX (in)    | +3.3V |
-| 4   | SCL (I2C6) | +3.3V |
-| 5   | SDA (I2C6) | +3.3V |
-| 6   | `NFC_GPIO` | +3.3V |
-| 7   | `GND`      | GND   |
+| Pin | Signal     | Volt  | MCU pin          | PX4 definition     |
+| --- | ---------- | ----- | ---------------- | ------------------ |
+| 1   | `VCC`      | +5V   | -                | -                  |
+| 2   | TX (out)   | +3.3V | `GPIO_LPSR_04`   | `GPIO_LPUART11_TX` |
+| 3   | RX (in)    | +3.3V | `GPIO_LPSR_05`   | `GPIO_LPUART11_RX` |
+| 4   | SCL (I2C6) | +3.3V | `GPIO_LPSR_07`   | `GPIO_LPI2C6_SCL`  |
+| 5   | SDA (I2C6) | +3.3V | `GPIO_LPSR_06`   | `GPIO_LPI2C6_SDA`  |
+| 6   | `NFC_GPIO` | +3.3V | `GPIO_EMC_B1_04` | `GPIO_NFC_GPIO`    |
+| 7   | `GND`      | GND   | -                | -                  |
 
 ### USB Header
 
-| Pin | Signal | Volt         |
-| --- | ------ | ------------ |
-| 1   | `VBUS` | +5V          |
-| 2   | DM     | differential |
-| 3   | DP     | differential |
-| 4   | `GND`  | GND          |
+| Pin | Signal | Volt         | MCU pin         | PX4 definition |
+| --- | ------ | ------------ | --------------- | -------------- |
+| 1   | `VBUS` | +5V          | `USB_OTG1_VBUS` | -              |
+| 2   | DM     | differential | `USB_OTG1_DN`   | -              |
+| 3   | DP     | differential | `USB_OTG1_DP`   | -              |
+| 4   | `GND`  | GND          | -               | -              |
 
 The header has the same signals as the USB-C receptacle.
 Use only one of the two.
 
 ### GPS1
 
-| Pin | Signal              | Volt     |
-| --- | ------------------- | -------- |
-| 1   | `VCC`               | +5V      |
-| 2   | TX (out)            | +3.3V    |
-| 3   | RX (in)             | +3.3V    |
-| 4   | SCL (I2C1)          | +3.3V    |
-| 5   | SDA (I2C1)          | +3.3V    |
-| 6   | `SAFETY_SWITCH`     | +3.3V    |
-| 7   | `SAFETY_SWITCH_LED` | +3.3V    |
-| 8   | `VDD_3V3`           | +3.3V    |
-| 9   | `BUZZER`            | 0 to 5 V |
-| 10  | `GND`               | GND      |
+| Pin | Signal              | Volt     | MCU pin          | PX4 definition                |
+| --- | ------------------- | -------- | ---------------- | ----------------------------- |
+| 1   | `VCC`               | +5V      | -                | -                             |
+| 2   | TX (out)            | +3.3V    | `GPIO_AD_30`     | `GPIO_LPUART3_TX`             |
+| 3   | RX (in)             | +3.3V    | `GPIO_AD_31`     | `GPIO_LPUART3_RX`             |
+| 4   | SCL (I2C1)          | +3.3V    | `GPIO_AD_08`     | `GPIO_LPI2C1_SCL`             |
+| 5   | SDA (I2C1)          | +3.3V    | `GPIO_AD_09`     | `GPIO_LPI2C1_SDA`             |
+| 6   | `SAFETY_SWITCH`     | +3.3V    | `GPIO_EMC_B1_24` | `GPIO_SAFETY_SWITCH_IN`       |
+| 7   | `SAFETY_SWITCH_LED` | +3.3V    | `GPIO_EMC_B1_03` | `GPIO_nSAFETY_SWITCH_LED_OUT` |
+| 8   | `VDD_3V3`           | +3.3V    | -                | -                             |
+| 9   | `BUZZER`            | 0 to 5 V | `GPIO_EMC_B2_09` | `GPIO_BUZZER_1`               |
+| 10  | `GND`               | GND      | -                | -                             |
 
 Connect the buzzer between pin 9 and a 5 V pin.
 Pin 9 switches to GND to sound the buzzer.
 
 ### GPS2
 
-| Pin | Signal     | Volt  |
-| --- | ---------- | ----- |
-| 1   | `VCC`      | +5V   |
-| 2   | TX (out)   | +3.3V |
-| 3   | RX (in)    | +3.3V |
-| 4   | SCL (I2C2) | +3.3V |
-| 5   | SDA (I2C2) | +3.3V |
-| 6   | `GND`      | GND   |
+| Pin | Signal     | Volt  | MCU pin      | PX4 definition    |
+| --- | ---------- | ----- | ------------ | ----------------- |
+| 1   | `VCC`      | +5V   | -            | -                 |
+| 2   | TX (out)   | +3.3V | `GPIO_AD_28` | `GPIO_LPUART5_TX` |
+| 3   | RX (in)    | +3.3V | `GPIO_AD_29` | `GPIO_LPUART5_RX` |
+| 4   | SCL (I2C2) | +3.3V | `GPIO_AD_18` | `GPIO_LPI2C2_SCL` |
+| 5   | SDA (I2C2) | +3.3V | `GPIO_AD_19` | `GPIO_LPI2C2_SDA` |
+| 6   | `GND`      | GND   | -            | -                 |
 
 Pin 1 is on `VDD_5V_HIPOWER`.
 
 ### SPI
 
-| Pin | Signal       | Volt  |
-| --- | ------------ | ----- |
-| 1   | `VCC`        | +5V   |
-| 2   | `SPI_SCK`    | +3.3V |
-| 3   | `SPI_MISO`   | +3.3V |
-| 4   | `SPI_MOSI`   | +3.3V |
-| 5   | `SPI_CS1`    | +3.3V |
-| 6   | `SPI_CS2`    | +3.3V |
-| 7   | `SPI_SYNC`   | +3.3V |
-| 8   | `SPI_DRDY1`  | +3.3V |
-| 9   | `SPI_DRDY2`  | +3.3V |
-| 10  | `SPI_nRESET` | +3.3V |
-| 11  | `GND`        | GND   |
+| Pin | Signal       | Volt  | MCU pin          | PX4 definition                  |
+| --- | ------------ | ----- | ---------------- | ------------------------------- |
+| 1   | `VCC`        | +5V   | -                | -                               |
+| 2   | `SPI_SCK`    | +3.3V | `GPIO_LPSR_10`   | `GPIO_LPSPI6_SCK`               |
+| 3   | `SPI_MISO`   | +3.3V | `GPIO_LPSR_12`   | `GPIO_LPSPI6_MISO`              |
+| 4   | `SPI_MOSI`   | +3.3V | `GPIO_LPSR_11`   | `GPIO_LPSPI6_MOSI`              |
+| 5   | `SPI_CS1`    | +3.3V | `GPIO_LPSR_09`   | `px4_spi_buses` (`src/spi.cpp`) |
+| 6   | `SPI_CS2`    | +3.3V | `GPIO_LPSR_08`   | `px4_spi_buses` (`src/spi.cpp`) |
+| 7   | `SPI_SYNC`   | +3.3V | `GPIO_EMC_B1_18` | `GPIO_SPIX_SYNC`                |
+| 8   | `SPI_DRDY1`  | +3.3V | `GPIO_EMC_B1_05` | `GPIO_SPI6_DRDY1_EXTERNAL1`     |
+| 9   | `SPI_DRDY2`  | +3.3V | `GPIO_EMC_B1_07` | `GPIO_SPI6_DRDY2_EXTERNAL1`     |
+| 10  | `SPI_nRESET` | +3.3V | `GPIO_EMC_B1_11` | `GPIO_SPI6_nRESET_EXTERNAL1`    |
+| 11  | `GND`        | GND   | -                | -                               |
 
 ### DSM
 
@@ -312,25 +371,25 @@ Pin 1 is on `VDD_5V_HIPOWER`.
 
 ### I2C
 
-| Pin | Signal     | Volt  |
-| --- | ---------- | ----- |
-| 1   | `VCC`      | +5V   |
-| 2   | SCL (I2C6) | +3.3V |
-| 3   | SDA (I2C6) | +3.3V |
-| 4   | `GND`      | GND   |
+| Pin | Signal     | Volt  | MCU pin        | PX4 definition    |
+| --- | ---------- | ----- | -------------- | ----------------- |
+| 1   | `VCC`      | +5V   | -              | -                 |
+| 2   | SCL (I2C6) | +3.3V | `GPIO_LPSR_07` | `GPIO_LPI2C6_SCL` |
+| 3   | SDA (I2C6) | +3.3V | `GPIO_LPSR_06` | `GPIO_LPI2C6_SDA` |
+| 4   | `GND`      | GND   | -              | -                 |
 
 ### AD & IO
 
-| Pin | Signal           | Volt       |
-| --- | ---------------- | ---------- |
-| 1   | `VCC`            | +5V        |
-| 2   | `FMU_CAP`        | +3.3V      |
-| 3   | `FMU_BOOTLOADER` | +3.3V      |
-| 4   | `FMU_RST_REQ`    | +3.3V      |
-| 5   | `NARMED`         | +3.3V      |
-| 6   | `ADC1_3V3`       | 0 to 3.3 V |
-| 7   | `ADC1_6V6`       | 0 to 6.6 V |
-| 8   | `GND`            | GND        |
+| Pin | Signal           | Volt       | MCU pin          | PX4 definition        |
+| --- | ---------------- | ---------- | ---------------- | --------------------- |
+| 1   | `VCC`            | +5V        | -                | -                     |
+| 2   | `FMU_CAP`        | +3.3V      | `GPIO_EMC_B1_20` | `GPIO_FMU_CAP1`       |
+| 3   | `FMU_BOOTLOADER` | +3.3V      | -                | -                     |
+| 4   | `FMU_RST_REQ`    | +3.3V      | -                | -                     |
+| 5   | `NARMED`         | +3.3V      | `GPIO_EMC_B1_17` | `GPIO_nARMED`         |
+| 6   | `ADC1_3V3`       | 0 to 3.3 V | `GPIO_AD_16`     | `ADC_ADC_3V3_CHANNEL` |
+| 7   | `ADC1_6V6`       | 0 to 6.6 V | `GPIO_AD_14`     | `ADC_ADC_6V6_CHANNEL` |
+| 8   | `GND`            | GND        | -                | -                     |
 
 Pin 2, `FMU_CAP`, is the [camera capture pin](../camera/fc_connected_camera.md#camera-capture-configuration).
 Pin 7 shares an ADC channel with the `VDD_SERVO` measurement.
@@ -367,6 +426,14 @@ The ports and protocols are:
 
 The two ports share one input. Connect a receiver to one port only.
 
+The RC signals of the MCU are:
+
+| Input                                         | MCU pin          | PX4 definition                   |
+| --------------------------------------------- | ---------------- | -------------------------------- |
+| Serial RC (SBUS, DSM), single wire on LPUART6 | `GPIO_EMC_B1_40` | `GPIO_LPUART6_TX`                |
+| PPM                                           | `GPIO_EMC_B1_09` | `GPIO_PPM_IN`                    |
+| `VDD_3V3_SPEKTRUM` enable                     | `GPIO_EMC_B1_38` | `GPIO_VDD_3V3_SPEKTRUM_POWER_EN` |
+
 ## Building Firmware
 
 To [build PX4](../dev_setup/building_px4.md) for this target:
@@ -380,18 +447,18 @@ make bearmetal_karu-vmu_default
 The [PX4 System Console](../debug/system_console.md) and the [SWD interface](../debug/swd_debug.md) use the `DEBUG` port.
 The pinout and connector comply with the [Pixhawk Debug Full](../debug/swd_debug.md#pixhawk-debug-full) interface (JST SH 1 mm pitch, 10 pins).
 
-| Pin | Signal           | Volt  |
-| --- | ---------------- | ----- |
-| 1   | `FMU_VDD_3V3`    | +3.3V |
-| 2   | `FMU_USART_TX`   | +3.3V |
-| 3   | `FMU_USART_RX`   | +3.3V |
-| 4   | `FMU_SWD_IO`     | +3.3V |
-| 5   | `FMU_SWD_CK`     | +3.3V |
-| 6   | `SPI6_MOSI`      | +3.3V |
-| 7   | `NFC_GPIO`       | +3.3V |
-| 8   | `GPIO_EMC_B2_12` | +3.3V |
-| 9   | `FMU_nRST`       | +3.3V |
-| 10  | `GND`            | GND   |
+| Pin | Signal           | Volt  | MCU pin           | PX4 definition        |
+| --- | ---------------- | ----- | ----------------- | --------------------- |
+| 1   | `FMU_VDD_3V3`    | +3.3V | -                 | -                     |
+| 2   | `FMU_USART_TX`   | +3.3V | `GPIO_DISP_B1_02` | `GPIO_LPUART1_TX`     |
+| 3   | `FMU_USART_RX`   | +3.3V | `GPIO_DISP_B1_03` | `GPIO_LPUART1_RX`     |
+| 4   | `FMU_SWD_IO`     | +3.3V | -                 | -                     |
+| 5   | `FMU_SWD_CK`     | +3.3V | -                 | -                     |
+| 6   | `SPI6_MOSI`      | +3.3V | `GPIO_LPSR_11`    | `GPIO_LPSPI6_MOSI`    |
+| 7   | `NFC_GPIO`       | +3.3V | `GPIO_EMC_B1_04`  | `GPIO_NFC_GPIO`       |
+| 8   | `GPIO_EMC_B2_12` | +3.3V | `GPIO_EMC_B2_12`  | `GPIO_GPIO_EMC_B2_12` |
+| 9   | `FMU_nRST`       | +3.3V | -                 | -                     |
+| 10  | `GND`            | GND   | -                 | -                     |
 
 ## Further info
 
