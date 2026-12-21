@@ -90,11 +90,15 @@ void toCamelCase(char *input)
 }
 
 
-ZENOH::ZENOH():
+ZENOH::ZENOH(const char *ros_namespace):
 	ModuleParams(nullptr)
 {
 	z_internal_null(&_s);
 	z_internal_liveliness_token_null(&_node_token);
+
+	// cannot fail: the liveliness form is one byte longer than _namespace
+	snprintf(_namespace, sizeof(_namespace), "%s", ros_namespace);
+	zenoh_namespace_liveliness(_namespace, _namespace_lv, sizeof(_namespace_lv));
 }
 
 ZENOH::~ZENOH()
@@ -105,11 +109,12 @@ ZENOH::~ZENOH()
 int ZENOH::generate_rmw_zenoh_node_liveliness_keyexpr(const z_id_t *id, char *keyexpr)
 {
 	return snprintf(keyexpr, KEYEXPR_SIZE,
-			"@ros2_lv/0/%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x/0/0/NN/%%/%%/"
+			"@ros2_lv/0/%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x/0/0/NN/%%/%s/"
 			"px4_%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x",
 			id->id[0], id->id[1],  id->id[2], id->id[3], id->id[4], id->id[5], id->id[6],
 			id->id[7], id->id[8],  id->id[9], id->id[10], id->id[11], id->id[12], id->id[13],
 			id->id[14], id->id[15],
+			_namespace_lv,
 			_px4_guid[0], _px4_guid[1], _px4_guid[2], _px4_guid[3],
 			_px4_guid[4], _px4_guid[5], _px4_guid[6], _px4_guid[7],
 			_px4_guid[8], _px4_guid[9], _px4_guid[10], _px4_guid[11],
@@ -174,7 +179,7 @@ int ZENOH::generate_rmw_zenoh_topic_liveliness_keyexpr(const z_id_t *id, const c
 	return snprintf(keyexpr, KEYEXPR_SIZE,
 			"@ros2_lv/%" PRId32 "/"
 			"%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x/"
-			"0/11/%s/%%/%%/px4_%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x/%s/"
+			"0/11/%s/%%/%s/px4_%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x/%s/"
 			KEYEXPR_MSG_NAME "%s_/RIHS01_"
 			"%02x%02x%02x%02x%02x%02x%02x%02x"
 			"%02x%02x%02x%02x%02x%02x%02x%02x"
@@ -185,7 +190,7 @@ int ZENOH::generate_rmw_zenoh_topic_liveliness_keyexpr(const z_id_t *id, const c
 			id->id[0], id->id[1],  id->id[2], id->id[3], id->id[4], id->id[5], id->id[6],
 			id->id[7], id->id[8],  id->id[9], id->id[10], id->id[11], id->id[12], id->id[13],
 			id->id[14], id->id[15],
-			entity_str,
+			entity_str, _namespace_lv,
 			_px4_guid[0], _px4_guid[1], _px4_guid[2], _px4_guid[3],
 			_px4_guid[4], _px4_guid[5], _px4_guid[6], _px4_guid[7],
 			_px4_guid[8], _px4_guid[9], _px4_guid[10], _px4_guid[11],
@@ -204,14 +209,14 @@ int ZENOH::generate_rmw_zenoh_topic_liveliness_keyexpr(const z_id_t *id, const c
 	return snprintf(keyexpr, KEYEXPR_SIZE,
 			"@ros2_lv/%" PRId32 "/"
 			"%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x/"
-			"0/11/%s/%%/%%/px4_%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x/%s/"
+			"0/11/%s/%%/%s/px4_%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x/%s/"
 			KEYEXPR_MSG_NAME "%s_/TypeHashNotSupported"
 			"/::,7:,:,:,,",
 			_param_zenoh_domain_id.get(),
 			id->id[0], id->id[1],  id->id[2], id->id[3], id->id[4], id->id[5], id->id[6],
 			id->id[7], id->id[8],  id->id[9], id->id[10], id->id[11], id->id[12], id->id[13],
 			id->id[14], id->id[15],
-			entity_str,
+			entity_str, _namespace_lv,
 			_px4_guid[0], _px4_guid[1], _px4_guid[2], _px4_guid[3],
 			_px4_guid[4], _px4_guid[5], _px4_guid[6], _px4_guid[7],
 			_px4_guid[8], _px4_guid[9], _px4_guid[10], _px4_guid[11],
@@ -295,6 +300,18 @@ bool ZENOH::sleepUnlessStopped(uint32_t timeout_ms)
 	}
 
 	return !should_exit();
+}
+
+bool ZENOH::applyNamespace(char *topic, size_t topic_size)
+{
+	if (zenoh_namespace_prefix_topic(_namespace, topic, topic_size) != 0) {
+		// a mapping line can leave the topic unterminated
+		PX4_ERR("Topic not absolute or over %u characters with namespace: %.*s", (unsigned)(topic_size - 1),
+			(int)(topic_size - 1), topic);
+		return false;
+	}
+
+	return true;
 }
 
 int ZENOH::setupSession()
@@ -407,6 +424,7 @@ int ZENOH::setupTopics(px4_pollfd_struct_t *pfds)
 				const uint8_t *rihs_hash = getRIHS01_Hash(type);
 
 				if (rihs_hash != nullptr && _zenoh_subscribers[i] != nullptr &&
+				    applyNamespace(topic, sizeof(topic)) &&
 				    generate_rmw_zenoh_topic_keyexpr(topic, rihs_hash, type, keyexpr) > 0) {
 					if (_zenoh_subscribers[i]->declare_subscriber(_s, keyexpr) < 0) {
 						return -1;
@@ -490,6 +508,7 @@ int ZENOH::setupTopics(px4_pollfd_struct_t *pfds)
 				const uint8_t *rihs_hash = getRIHS01_Hash(type);
 
 				if (rihs_hash && _zenoh_publishers[i] != nullptr &&
+				    applyNamespace(topic, sizeof(topic)) &&
 				    generate_rmw_zenoh_topic_keyexpr(topic, rihs_hash, type, keyexpr) > 0) {
 #ifdef CONFIG_ZENOH_PUB_OPTION_OVERRIDE
 					z_publisher_options_t *opts = &pub_opts;
@@ -711,6 +730,9 @@ int ZENOH::print_usage(const char *reason)
 Zenoh demo bridge
 	)DESC_STR");
 	PRINT_MODULE_USAGE_COMMAND("start");
+	PRINT_MODULE_USAGE_PARAM_STRING('n', nullptr, nullptr,
+					"ROS 2 namespace of all topics, e.g. uav_1. If not provided but ZENOH_NS_IDX is between 0 and 9999 inclusive, then uav_ + ZENOH_NS_IDX will be used",
+					true);
 	PRINT_MODULE_USAGE_COMMAND("stop");
 	PRINT_MODULE_USAGE_COMMAND("status");
 	PRINT_MODULE_USAGE_COMMAND("config");
@@ -741,6 +763,8 @@ int ZENOH::print_status()
 	} else {
 		PX4_INFO("Connecting");
 	}
+
+	PX4_INFO("Namespace: /%s", _namespace);
 
 	PX4_INFO("Publishers");
 
@@ -795,7 +819,47 @@ int ZENOH::task_spawn(int argc, char *argv[])
 
 ZENOH *ZENOH::instantiate(int argc, char *argv[])
 {
-	return new ZENOH();
+	int myoptind = 1;
+	int ch;
+	const char *myoptarg = nullptr;
+	const char *ros_namespace = nullptr;
+
+	while ((ch = px4_getopt(argc, argv, "n:", &myoptind, &myoptarg)) != EOF) {
+		switch (ch) {
+		case 'n':
+			ros_namespace = myoptarg;
+			break;
+
+		default:
+			print_usage("unrecognized flag");
+			return nullptr;
+		}
+	}
+
+	int32_t ns_idx = -1;
+
+	if (ros_namespace == nullptr) {
+		param_get(param_find("ZENOH_NS_IDX"), &ns_idx);
+	}
+
+	// An unusable namespace is reported and the client runs without one, as uXRCE-DDS does for the index
+	char resolved_namespace[ZENOH_NAMESPACE_SIZE] {};
+
+	if (ros_namespace != nullptr && myoptind < argc) {
+		// on POSIX, a namespace with spaces arrives split into several arguments
+		PX4_WARN("unexpected argument '%s'; ignoring the namespace", argv[myoptind]);
+
+	} else if (zenoh_namespace_resolve(ros_namespace, ns_idx, resolved_namespace, sizeof(resolved_namespace)) != 0) {
+		if (ros_namespace != nullptr) {
+			PX4_WARN("invalid namespace '%s' (letters, digits and _ separated by /, not starting with a digit, up to %u characters); ignoring it",
+				 ros_namespace, (unsigned)(ZENOH_NAMESPACE_SIZE - 1));
+
+		} else {
+			PX4_WARN("namespace index must be between 0 and 9999 inclusive; ignoring index-based namespace");
+		}
+	}
+
+	return new ZENOH(resolved_namespace);
 }
 
 int zenoh_main(int argc, char *argv[])

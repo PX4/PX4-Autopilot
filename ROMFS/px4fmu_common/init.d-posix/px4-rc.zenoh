@@ -2,6 +2,22 @@
 # shellcheck disable=SC2154
 
 # Start the Zenoh client (sourced by rcS when selected)
+zenoh_ns=""
+if [ "$px4_instance" -ne "0" ]
+then
+	# for multi instances setup, add namespace prefix
+	zenoh_ns="-n uav_$px4_instance"
+fi
+if [ "${PX4_ZENOH_NS+x}" ]; then
+	# Override, as variable is set (empty or not)
+	if [ -n "$PX4_ZENOH_NS" ]; then
+		# Override namespace if environment variable is non-empty
+		zenoh_ns="-n $PX4_ZENOH_NS"
+	else
+		# Clear namespace if variable is empty
+		zenoh_ns=""
+	fi
+fi
 if [ -n "$ROS_DOMAIN_ID" ]
 then
 	# Match ZENOH_DOMAIN_ID with ROS_DOMAIN_ID, if defined
@@ -14,4 +30,4 @@ then
 	# Connect to the Zenoh router at this locator, e.g. tcp/192.168.1.5:7447
 	zenoh config net client "$PX4_ZENOH_LOCATOR"
 fi
-zenoh start
+zenoh start $zenoh_ns
