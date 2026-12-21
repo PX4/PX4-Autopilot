@@ -602,7 +602,7 @@ bool dsm_decode(hrt_abstime frame_time, bool *dsm_11_bit, unsigned channel_count
 		int8_t *rssi_percent)
 {
 	// If we haven't seen a new frame recently or haven't guessed the DSM encoding, try to guess
-	if (((frame_time - dsm_last_frame_time) > 1000000) && (dsm_channel_shift != 0)) {
+	if ((frame_time > dsm_last_frame_time + 1000000) && (dsm_channel_shift != 0)) {
 		dsm_guess_format(true);
 	}
 
@@ -837,7 +837,7 @@ bool dsm_parse(const uint64_t now, const uint8_t *frame, const unsigned len, uin
 		case DSM_DECODE_STATE_DESYNC:
 
 			/* we are de-synced and only interested in the frame marker */
-			if ((now - dsm_last_rx_time) > 5000) {
+			if (now > dsm_last_rx_time + 5000) {
 				dsm_decode_state = DSM_DECODE_STATE_SYNC;
 				dsm_partial_frame_count = 0;
 				dsm_frame[dsm_partial_frame_count++] = frame[d];
@@ -881,7 +881,7 @@ bool dsm_parse(const uint64_t now, const uint8_t *frame, const unsigned len, uin
 	if (channel_data_available) {
 		// Check if any channels have been absent for too long
 		for (unsigned i = 0; i < dsm_chan_count; i++) {
-			if (now - channel_buffer[i].last_seen > 50 * 1000) {
+			if (now > channel_buffer[i].last_seen + 50 * 1000) {
 				return false;
 			}
 		}

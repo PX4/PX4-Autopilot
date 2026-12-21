@@ -1382,7 +1382,7 @@ void EKF2::PublishEventFlags(const hrt_abstime &timestamp)
 
 void EKF2::PublishGlobalPosition(const hrt_abstime &timestamp, const LatLonAlt &lla)
 {
-	if (_ekf.global_origin_valid() && _ekf.control_status().flags.yaw_align) {
+	if (_ekf.global_origin_valid()) {
 		// generate and publish global position data
 		vehicle_global_position_s global_pos{};
 		global_pos.timestamp_sample = timestamp;
@@ -1390,7 +1390,8 @@ void EKF2::PublishGlobalPosition(const hrt_abstime &timestamp, const LatLonAlt &
 		// Position GPS / WGS84 frame
 		global_pos.lat = lla.latitude_deg();
 		global_pos.lon = lla.longitude_deg();
-		global_pos.lat_lon_valid = _ekf.isGlobalHorizontalPositionValid();
+		// Without yaw alignment motion is integrated in a frame of unknown heading
+		global_pos.lat_lon_valid = _ekf.isGlobalHorizontalPositionValid() && _ekf.control_status_flags().yaw_align;
 
 		global_pos.alt = lla.altitude();
 		global_pos.alt_valid = _ekf.isGlobalVerticalPositionValid();
@@ -1417,7 +1418,8 @@ void EKF2::PublishGlobalPosition(const hrt_abstime &timestamp, const LatLonAlt &
 
 		// Terrain altitude in m, WGS84
 		global_pos.terrain_alt = _ekf.getEkfGlobalOriginAltitude() - _ekf.getTerrainVertPos();
-		global_pos.terrain_alt_valid = _ekf.isTerrainEstimateValid();
+		// also valid with the range finder as height reference: the ground is the datum, the terrain constant
+		global_pos.terrain_alt_valid = _ekf.isHeightAboveGroundEstimateValid();
 
 		float delta_hagl = 0.f;
 		_ekf.get_hagl_reset(&delta_hagl, &global_pos.terrain_reset_counter);
@@ -2716,7 +2718,7 @@ void EKF2::UpdateRangeSample(ekf2_timestamps_s &ekf2_timestamps)
 				ekf2_timestamps.timestamp);
 	}
 
-	if (_last_range_sensor_update < ekf2_timestamps.timestamp - 1_s) {
+	if (ekf2_timestamps.timestamp > _last_range_sensor_update + 1_s) {
 		// force reselection after timeout
 		_distance_sensor_selected = -1;
 	}

@@ -43,7 +43,7 @@ void ModeChecks::checkAndReport(const Context &context, Report &reporter)
 			*/
 			reporter.armingCheckFailure((NavModes)reporter.failsafeFlags().mode_req_prevent_arming, health_component_t::system,
 						    events::ID("check_modes_cannot_takeoff"),
-						    events::Log::Info, "Mode not suitable for arming");
+						    events::Log::Info, "Mode not suitable for vehicle arming");
 		}
 	}
 
@@ -190,7 +190,7 @@ void ModeChecks::checkAndReport(const Context &context, Report &reporter)
 	}
 
 	if (reporter.failsafeFlags().mode_req_other != 0) {
-		// Here we expect there is already an event reported for the failing check (this is for external modes)
+		// Checks that set this requirement do their own reporting.
 		reporter.clearCanRunBits((NavModes)reporter.failsafeFlags().mode_req_other);
 	}
 

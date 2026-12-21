@@ -299,7 +299,7 @@ int LogWriterFile::thread_start()
 #ifdef CONFIG_FS_LITTLEFS
 	pthread_attr_setstacksize(&thr_attr, PX4_STACK_ADJUSTED(1800));  /* littlefs needs more stack */
 #else
-	pthread_attr_setstacksize(&thr_attr, PX4_STACK_ADJUSTED(1170));
+	pthread_attr_setstacksize(&thr_attr, PX4_STACK_ADJUSTED(1400));
 #endif
 
 	int ret = pthread_create(&_thread, &thr_attr, &LogWriterFile::run_helper, this);
@@ -366,7 +366,7 @@ void LogWriterFile::run()
 			const hrt_abstime now = hrt_absolute_time();
 
 			/* call fsync periodically to minimize potential loss of data */
-			const bool call_fsync = ++poll_count >= 100 || now - last_fsync > 1_s || _want_fsync.load();
+			const bool call_fsync = ++poll_count >= 100 || (now > last_fsync + 1_s) || _want_fsync.load();
 			_want_fsync.store(false);
 
 			if (call_fsync) {

@@ -52,10 +52,14 @@ struct Scenario {
 	double disturbance_us{0.0};          // size of the remote clock correction
 	double disturbance_start_s{180.0};
 	double disturbance_duration_s{0.0};  // 0: step, > 0: ramp
+	double bad_samples_s{0.0};           // > 0: only the samples are off by disturbance_us for this long, not the clock
 	double duration_s{1800.0};
+	int64_t noise_us{500};               // uniform observed offset noise amplitude
 };
 
 struct Result {
+	double converged_s{-1.0};             // time of the first converged sample, -1 if never
+	double error_at_convergence_us{0.0};
 	double max_error_before_disturbance_us{0.0};
 	double last_error_above_10ms_s{0.0}; // time after the disturbance start
 	double last_error_above_1ms_s{0.0};
@@ -65,7 +69,6 @@ Result runScenario(const Scenario &scenario)
 {
 	static constexpr double OFFSET_US = -1000e6; // remote clock 1000 s ahead
 	static constexpr double DRIFT_PPM = 7.0;
-	static constexpr int64_t NOISE_US = 500;
 	static constexpr double BURST_INTERVAL_US = 15e3;
 
 	std::mt19937 rng(1);
@@ -74,7 +77,7 @@ Result runScenario(const Scenario &scenario)
 	double time_us = 1e6;
 
 	for (uint32_t sample = 0; time_us < scenario.duration_s * 1e6; sample++) {
-		const bool in_burst = scenario.burst && (sample < CONVERGENCE_WINDOW);
+		const bool in_burst = scenario.burst && !timesync.sync_converged();
 		time_us += in_burst ? BURST_INTERVAL_US : 1e6 / scenario.rate_hz;
 		const double time_s = time_us * 1e-6;
 		const double since_disturbance_s = time_s - scenario.disturbance_start_s;
@@ -87,9 +90,11 @@ Result runScenario(const Scenario &scenario)
 			disturbance_us = progress * scenario.disturbance_us;
 		}
 
-		const double true_offset_us = OFFSET_US + DRIFT_PPM * time_s + disturbance_us;
-		const int64_t noise_us = static_cast<int64_t>(rng() % (2 * NOISE_US + 1)) - NOISE_US;
-		const int64_t observed_offset_us = llround(true_offset_us) + noise_us;
+		const bool bad_samples = (scenario.bad_samples_s > 0.0);
+		const bool bad_sample = bad_samples && (since_disturbance_s >= 0.0) && (since_disturbance_s < scenario.bad_samples_s);
+		const double true_offset_us = OFFSET_US + DRIFT_PPM * time_s + (bad_samples ? 0.0 : disturbance_us);
+		const int64_t noise_us = static_cast<int64_t>(rng() % (2 * scenario.noise_us + 1)) - scenario.noise_us;
+		const int64_t observed_offset_us = llround(true_offset_us + (bad_sample ? disturbance_us : 0.0)) + noise_us;
 
 		// Zero round-trip time
 		const uint64_t now_us = static_cast<uint64_t>(time_us);
@@ -101,6 +106,11 @@ Result runScenario(const Scenario &scenario)
 		}
 
 		const double error_us = std::fabs(static_cast<double>(timesync.offset()) - true_offset_us);
+
+		if (result.converged_s < 0.0) {
+			result.converged_s = time_s;
+			result.error_at_convergence_us = error_us;
+		}
 
 		if (since_disturbance_s < 0.0) {
 			if (time_s > 60.0) {
@@ -169,4 +179,55 @@ TEST(TimesyncTest, IndependentOfSampleRate)
 	const Result result = runScenario(scenario);
 	EXPECT_LT(result.max_error_before_disturbance_us, 1500.0);
 	expectRecovery(result);
+}
+
+TEST(TimesyncTest, ConvergesQuickly)
+{
+	// uXRCE-DDS: burst then 1 Hz, and MAVLink: constant 10 Hz
+	for (const bool burst : {true, false}) {
+		Scenario scenario{};
+		scenario.rate_hz = burst ? 1.0 : 10.0;
+		scenario.burst = burst;
+		scenario.disturbance_start_s = 1e9; // never
+		scenario.duration_s = 120.0;
+		const Result result = runScenario(scenario);
+		EXPECT_GT(result.converged_s, 0.0);
+		EXPECT_LT(result.converged_s, 3.0);
+		EXPECT_LT(result.error_at_convergence_us, 1500.0);
+		EXPECT_LT(result.max_error_before_disturbance_us, 1500.0);
+	}
+}
+
+TEST(TimesyncTest, ConvergesOnlyOnConsistentSamples)
+{
+	// MAVLink at 10 Hz: 3 samples 30 ms off before convergence pull the estimate, it converges once samples agree again
+	Scenario scenario{};
+	scenario.rate_hz = 10.0;
+	scenario.burst = false;
+	scenario.disturbance_us = 30e3;
+	scenario.disturbance_start_s = 1.45;
+	scenario.bad_samples_s = 0.3;
+	scenario.duration_s = 120.0;
+	const Result result = runScenario(scenario);
+	EXPECT_GT(result.converged_s, 0.0);
+	EXPECT_LT(result.error_at_convergence_us, 1500.0);
+}
+
+TEST(TimesyncTest, ConvergesOnSlowOrNoisyLinks)
+{
+	// Falls back to CONVERGENCE_WINDOW samples: MAVLink at 0.1 Hz, where the offset std stays above
+	// CONVERGED_OFFSET_STD, and at 10 Hz with 2 ms offset noise std, where the NIS stays above CONVERGED_MAX_NIS
+	for (const bool slow : {true, false}) {
+		Scenario scenario{};
+		scenario.rate_hz = slow ? 0.1 : 10.0;
+		scenario.burst = false;
+		scenario.noise_us = slow ? 500 : 3464; // uniform: std = amplitude / sqrt(3)
+		scenario.disturbance_start_s = 1e9; // never
+		scenario.duration_s = 1.5 * CONVERGENCE_WINDOW / scenario.rate_hz;
+		const Result result = runScenario(scenario);
+		EXPECT_GT(result.converged_s, 0.0);
+		EXPECT_LE(result.converged_s, 1.0 + CONVERGENCE_WINDOW / scenario.rate_hz);
+		EXPECT_LT(result.error_at_convergence_us, 1500.0);
+		EXPECT_LT(result.max_error_before_disturbance_us, 1500.0);
+	}
 }

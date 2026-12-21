@@ -68,6 +68,7 @@ void LoggedTopics::add_default_topics()
 #endif // CONFIG_NAVIGATOR_ADSB
 	add_topic("distance_sensor_mode_change_request");
 	add_topic("device_information", 900);
+	add_optional_topic("dronecan_tunnel_rx");
 	add_topic_multi("dronecan_node_status", 250);
 	add_optional_topic("external_ins_attitude");
 	add_optional_topic("external_ins_global_position");
@@ -177,7 +178,7 @@ void LoggedTopics::add_default_topics()
 	// multi topics
 	add_optional_topic_multi("actuator_outputs", 100, 3);
 	add_topic_multi("airspeed", 1000, 3);
-	add_optional_topic_multi("airspeed_wind", 1000, 4);
+	add_optional_topic_multi("airspeed_validator_status", 1000, 4);
 	add_optional_topic_multi("control_allocator_status", 200, 2);
 	add_topic_multi("fuel_tank_status", 200, 3);
 	add_optional_topic_multi("rate_ctrl_status", 200, 2);

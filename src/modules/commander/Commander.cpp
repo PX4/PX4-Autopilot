@@ -195,7 +195,7 @@ static bool wait_for_vehicle_command_reply(const uint32_t cmd,
 {
 	hrt_abstime start = hrt_absolute_time();
 
-	while (hrt_absolute_time() - start < 100_ms) {
+	while (hrt_absolute_time() < start + 100_ms) {
 		if (vehicle_command_ack_sub.update()) {
 			if (vehicle_command_ack_sub.get().command == cmd) {
 				return vehicle_command_ack_sub.get().result == vehicle_command_ack_s::VEHICLE_CMD_RESULT_ACCEPTED;
@@ -676,9 +676,9 @@ transition_result_t Commander::arm(arm_disarm_reason_t calling_reason, bool run_
 	    || _vehicle_status.rc_calibration_in_progress
 	    || _actuator_armed.in_esc_calibration_mode) {
 
-		mavlink_log_critical(&_mavlink_log_pub, "Arming denied: calibrating\t");
+		mavlink_log_critical(&_mavlink_log_pub, "Vehicle arming denied: calibrating\t");
 		events::send(events::ID("commander_arm_denied_calibrating"), {events::Log::Critical, events::LogInternal::Info},
-			     "Arming denied: calibrating");
+			     "Vehicle arming denied: calibrating");
 		tune_negative(true);
 		return TRANSITION_DENIED;
 	}
@@ -728,9 +728,9 @@ transition_result_t Commander::arm(arm_disarm_reason_t calling_reason, bool run_
 				}
 
 				if (!throttle_safe) {
-					mavlink_log_critical(&_mavlink_log_pub, "Arming denied: throttle not in safe position\t");
+					mavlink_log_critical(&_mavlink_log_pub, "Vehicle arming denied: throttle not in safe position\t");
 					events::send(events::ID("commander_arm_denied_throttle_unsafe"), {events::Log::Critical, events::LogInternal::Info},
-						     "Arming denied: throttle not in safe position");
+						     "Vehicle arming denied: throttle not in safe position");
 					tune_negative(true);
 					return TRANSITION_DENIED;
 				}
@@ -741,12 +741,12 @@ transition_result_t Commander::arm(arm_disarm_reason_t calling_reason, bool run_
 
 		if (!_health_and_arming_checks.canArm(_vehicle_status.nav_state)) {
 			tune_negative(true);
-			mavlink_log_critical(&_mavlink_log_pub, "Arming denied: Resolve system health failures first\t");
+			mavlink_log_critical(&_mavlink_log_pub, "Vehicle arming denied: Resolve system health failures first\t");
 			/* EVENT
 			 * @type append_health_and_arming_messages
 			 */
 			events::send<uint32_t>(events::ID("commander_arm_denied_resolve_failures"), {events::Log::Critical, events::LogInternal::Info},
-					       "Arming denied: Resolve system health failures first", get_px4_custom_mode(_vehicle_status.nav_state).data);
+					       "Vehicle arming denied: Resolve system health failures first", get_px4_custom_mode(_vehicle_status.nav_state).data);
 			return TRANSITION_DENIED;
 		}
 	}
@@ -764,9 +764,9 @@ transition_result_t Commander::arm(arm_disarm_reason_t calling_reason, bool run_
 	_vehicle_status.arming_state = vehicle_status_s::ARMING_STATE_ARMED;
 	_vehicle_status.latest_arming_reason = (uint8_t)calling_reason;
 
-	mavlink_log_info(&_mavlink_log_pub, "Armed by %s\t", arm_disarm_reason_str(calling_reason));
+	mavlink_log_info(&_mavlink_log_pub, "Vehicle armed by %s\t", arm_disarm_reason_str(calling_reason));
 	events::send<events::px4::enums::arm_disarm_reason_t>(events::ID("commander_armed_by"), events::Log::Info,
-			"Armed by {1}", calling_reason);
+			"Vehicle armed by {1}", calling_reason);
 
 	_status_changed = true;
 
@@ -791,10 +791,10 @@ transition_result_t Commander::disarm(arm_disarm_reason_t calling_reason, bool f
 
 		if (!landed && !(mc_manual_thrust_mode && commanded_by_rc)) {
 			if (calling_reason != arm_disarm_reason_t::stick_gesture) {
-				mavlink_log_critical(&_mavlink_log_pub, "Disarming denied: not landed\t");
+				mavlink_log_critical(&_mavlink_log_pub, "Vehicle disarming denied: not landed\t");
 				events::send(events::ID("commander_disarm_denied_not_landed"),
 				{events::Log::Critical, events::LogInternal::Info},
-				"Disarming denied: not landed");
+				"Vehicle disarming denied: not landed");
 			}
 
 			return TRANSITION_DENIED;
@@ -812,9 +812,9 @@ transition_result_t Commander::disarm(arm_disarm_reason_t calling_reason, bool f
 
 	_user_mode_intention.onDisarm();
 
-	mavlink_log_info(&_mavlink_log_pub, "Disarmed by %s\t", arm_disarm_reason_str(calling_reason));
+	mavlink_log_info(&_mavlink_log_pub, "Vehicle disarmed by %s\t", arm_disarm_reason_str(calling_reason));
 	events::send<events::px4::enums::arm_disarm_reason_t>(events::ID("commander_disarmed_by"), events::Log::Info,
-			"Disarmed by {1}", calling_reason);
+			"Vehicle disarmed by {1}", calling_reason);
 
 	if (_param_com_force_safety.get()) {
 		_safety.activateSafety();
@@ -848,6 +848,9 @@ Commander::Commander() :
 
 	// default for vtol is rotary wing
 	_vtol_vehicle_status.vehicle_vtol_state = vtol_vehicle_status_s::VEHICLE_VTOL_STATE_MC;
+
+	// Check if FMU LED off mode is enabled
+	_led_off = _param_sys_led_off.get();
 
 	param_t param_mav_comp_id = param_find("MAV_COMP_ID");
 	param_t param_mav_sys_id = param_find("MAV_SYS_ID");
@@ -2005,6 +2008,12 @@ void Commander::run()
 {
 	/* initialize */
 	led_init();
+
+	// Turn off the FMU LEDs if LED off mode is enabled
+	if (_led_off) {
+		led_all_off();
+	}
+
 	buzzer_init();
 
 #if defined(BOARD_HAS_POWER_CONTROL)
@@ -2087,7 +2096,7 @@ void Commander::run()
 		dataLinkCheck();
 
 		// Check for failure detector status
-		if (_failure_detector.update(_vehicle_status, _vehicle_control_mode)) {
+		if (_failure_detector.update(_vehicle_status, _vehicle_control_mode, _vehicle_land_detected, hrt_absolute_time())) {
 			_status_changed = true;
 		}
 
@@ -2778,6 +2787,11 @@ void Commander::control_status_leds(bool changed, const uint8_t battery_warning)
 	}
 
 	_last_overload = overload;
+
+	// If LED off mode is enabled do not turn on any FMU LED
+	if (_led_off) {
+		return;
+	}
 
 #if !defined(CONFIG_ARCH_LEDS) && defined(BOARD_HAS_CONTROL_STATUS_LEDS)
 

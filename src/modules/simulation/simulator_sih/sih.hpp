@@ -60,13 +60,13 @@
 #include <px4_platform_common/module.h>
 #include <px4_platform_common/module_params.h>
 #include <px4_platform_common/posix.h>
+#include <px4_platform_common/px4_config.h>
 
 #include <matrix/matrix/math.hpp>   // matrix, vectors, dcm, quaterions
+#include "imu/SihImu.hpp"
 #include <conversion/rotation.h>    // math::radians,
 #include <lib/atmosphere/atmosphere.h>        // to get the physical constants
 #include <drivers/drv_hrt.h>        // to get the real time
-#include <lib/drivers/accelerometer/PX4Accelerometer.hpp>
-#include <lib/drivers/gyroscope/PX4Gyroscope.hpp>
 #include <lib/drivers/rangefinder/PX4Rangefinder.hpp>
 #include <lib/geo/geo.h>
 #include <lib/lat_lon_alt/lat_lon_alt.hpp>
@@ -136,9 +136,7 @@ private:
 	void updateFailureConfig();
 
 	// simulated sensors
-	static constexpr uint8_t IMU_COUNT_MAX = 3;
-	PX4Accelerometer *_px4_accel[IMU_COUNT_MAX] {}; // only SIH_IMU_COUNT constructed, see run()
-	PX4Gyroscope     *_px4_gyro[IMU_COUNT_MAX] {};
+	SihImu *_imu[SihImu::MAX_INSTANCES] {}; // only SIH_IMU_COUNT constructed, see run()
 	uint8_t _imu_count{0};
 	PX4Rangefinder   _px4_rangefinder{10092548}; // 10092548: DRV_DIST_DEVTYPE_SIM, BUS: 0, ADDR: 0, TYPE: SIMULATION
 	uORB::Publication<airspeed_s>            _airspeed_pub{ORB_ID(airspeed)};
@@ -207,6 +205,11 @@ private:
 	static constexpr float RP = 0.1f; 	// radius of the propeller [m]
 	static constexpr float FLAP_MAX = M_PI_F / 12.0f; // 15 deg, maximum control surface deflection
 
+	// Ducted fan sized after the flight logs of the 15001 airframe: hover at 25000 rpm and half the maximum thrust
+	static constexpr float DF_RPM_MAX = 35400.f;
+	static constexpr float DF_THRUST_CURVE = 0.6f; // thrust ratio = 0.6 u^2 + 0.4 u, fitted on the same logs (THR_MDL_FAC)
+	static constexpr float DF_SERVO_TAU = 0.02f; // [s] vane servo time constant, faster than the fan spool-up (SIH_T_TAU)
+
 	// read the motor signals outputted from the mixer
 	void read_motors(const float dt);
 	void publish_esc_status();
@@ -221,7 +224,7 @@ private:
 	void equations_of_motion(const float dt);
 
 	// reconstruct the noisy sensor signals
-	void reconstruct_sensors_signals(const hrt_abstime &time_now_us);
+	void reconstruct_sensors_signals(const hrt_abstime &time_now_us, const float dt);
 	void send_airspeed(const hrt_abstime &time_now_us);
 	void send_dist_snsr(const hrt_abstime &time_now_us);
 	void accumulate_optical_flow(const float dt);
@@ -233,6 +236,9 @@ private:
 	void generate_ts_aerodynamics();
 	void generate_rover_ackermann_dynamics(const float throttle_cmd, const float steering_cmd, const float dt);
 	void generate_rover_differential_dynamics(const float right_cmd, const float left_cmd);
+	void generate_ducted_fan_dynamics(const float dt);
+	// ducted fan rotor speed relative to DF_RPM_MAX for a motor command in [0, 1]
+	static float ducted_fan_rotor_speed_ratio(const float throttle);
 	void sensor_step();
 
 	void ecefToNed();
@@ -335,9 +341,21 @@ private:
 	float       _T[NUM_DYN_THRUSTER] {};         // thruster forces (N)
 	float       _Q[NUM_DYN_THRUSTER] {};         // thruster torque (Nm)
 	Thruster    _thruster[NUM_DYN_THRUSTER] {};	// thruster objects
+	float _ducted_fan_rotor_speed{0.f}; // [rad/s]
 
-	enum class VehicleType {Quadcopter, FixedWing, TailsitterVTOL, StandardVTOL, Hexacopter, RoverAckermann, RoverDifferential, First = Quadcopter, Last = RoverDifferential}; // numbering dependent on parameter SIH_VEHICLE_TYPE
+	// The ducted fan can only fly with the thrust vectoring airframe of the control allocator
+#if defined(CONFIG_CONTROL_ALLOCATOR_THRUST_VECTORING)
+	static constexpr bool DUCTED_FAN_SUPPORTED = true;
+#else
+	static constexpr bool DUCTED_FAN_SUPPORTED = false;
+#endif // CONFIG_CONTROL_ALLOCATOR_THRUST_VECTORING
+
+	// numbering dependent on parameter SIH_VEHICLE_TYPE
+	enum class VehicleType {Quadcopter, FixedWing, TailsitterVTOL, StandardVTOL, Hexacopter, RoverAckermann, RoverDifferential, DuctedFan,
+				First = Quadcopter, Last = DUCTED_FAN_SUPPORTED ? DuctedFan : RoverDifferential
+			       };
 	VehicleType _vehicle = VehicleType::Quadcopter;
+	bool is_ducted_fan() const { return DUCTED_FAN_SUPPORTED && _vehicle == VehicleType::DuctedFan; }
 
 	// aerodynamic segments for the fixedwing
 	AeroSeg _wing_l = AeroSeg(SPAN / 2.0f, MAC, -4.0f, matrix::Vector3f(0.0f, -SPAN / 4.0f, 0.0f), 3.0f,
@@ -431,6 +449,7 @@ private:
 		(ParamInt<px4::params::SIH_IMU_COUNT>) _param_sih_imu_count,
 		(ParamFloat<px4::params::SIH_WIND_N>) _param_sih_wind_n,
 		(ParamFloat<px4::params::SIH_WIND_E>) _param_sih_wind_e,
+		(ParamFloat<px4::params::SIH_PLAT_VN>) _param_sih_plat_vn,
 		(ParamFloat<px4::params::SIH_RNGBC_NOISE>) _param_sih_rngbc_noise
 	)
 };

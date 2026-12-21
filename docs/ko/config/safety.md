@@ -41,6 +41,8 @@ Note that different types of failsafe may not support all of these actions.
 If multiple failsafes are triggered, the more severe action is taken.
 For example if both RC and GPS are lost, and manual control loss is set to [Return mode](#act_return) and GCS link loss to [Land](#act_land), Land is executed.
 
+If the action is Return but Return cannot run, for example without a valid Home position or with [RTL_TYPE](../advanced_config/parameter_reference.md#RTL_TYPE) `5` and no rally point, the vehicle switches to Hold mode instead, centered around current position.
+
 :::tip
 The exact behavior when different failsafes are triggered can be tested with the [Failsafe State Machine Simulation](safety_simulation.md).
 :::
@@ -151,6 +153,16 @@ It also never triggers with [RTL_TYPE](../advanced_config/parameter_reference.md
 The vehicle is then only protected by the [battery level failsafe](#battery-level-failsafe).
 :::
 
+### Battery Count Failsafe
+
+On a vehicle with several batteries, [SYS_HAS_NUM_BAT](../advanced_config/parameter_reference.md#SYS_HAS_NUM_BAT) sets how many batteries must be connected and reporting.
+While fewer are present, arming is blocked with "N of M batteries connected", or "Battery N timed out" if a connected battery stopped reporting.
+If a battery is lost in flight and the count was met at arming, it is reported as "Battery N timed out" or "Battery N disconnected" and a [critical battery warning](#COM_LOW_BAT_ACT) is raised.
+The warning stays until the vehicle is disarmed, even if the battery reports again.
+
+A battery counts if its `battery_status` is connected and was updated within the last 5 seconds.
+Every battery publisher counts, whichever driver or link it comes from, and at most 3 batteries are tracked.
+
 ### Maximum Flight Time Failsafe
 
 The maximum flight time failsafe ([COM_FLT_TIME_MAX](#COM_FLT_TIME_MAX)) allows you to set a maximum flight time after takeoff, at which the vehicle will automatically enter Return mode (it will also "warn" at 90% of this time).
@@ -160,6 +172,20 @@ The feature is disabled by default.
 | 설정                                                               | Parameter                                                                                                                                     | 설명                                                                                                                                                                       |
 | ---------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | <a id="COM_FLT_TIME_MAX"></a> Maximum flight time failsafe level | [COM_FLT_TIME_MAX](../advanced_config/parameter_reference.md#COM_FLT_TIME_MAX) | Maximum allowed flight time before Return mode will be engaged, in seconds. `-1`: Disabled (default). |
+
+### Battery Check Circuit Breaker
+
+Setting [CBRK_BAT_CHK](../advanced_config/parameter_reference.md#CBRK_BAT_CHK) to `284953` disables the battery checks.
+When it is set:
+
+- The battery level is still sent to the ground station.
+- PX4 gives no low battery warning, tune or LED indication.
+- Arming isn't blocked by a low, missing or faulty battery, or by one with unknown charge.
+- The [battery level](#battery-level-failsafe) and [distance-aware return](#distance-aware-return-failsafe) failsafes never trigger.
+  The [maximum flight time failsafe](#COM_FLT_TIME_MAX) still works.
+
+Only set it for bench testing without a battery or with a faulty battery monitor.
+The HITL and SIH airframes set it by default.
 
 ## Manual Control Loss Failsafe
 
@@ -237,6 +263,11 @@ Setting `GF_ACTION` to terminate will kill the vehicle on a breach of the fence.
 Due to the inherent danger of this, this function is disabled using [CBRK_FLIGHTTERM](#CBRK_FLIGHTTERM), which needs to be reset to 0 to really shut down the system.
 :::
 
+When a breach ends, for example because the vehicle is back inside, PX4 reports `Emergency geofence breach ended`.
+Nothing is reported with `GF_ACTION` set to `None`, or while the vehicle is disarmed.
+While the vehicle holds after a geofence breach, the breach stays active, even if a fixed-wing loiter circle crosses back inside on every orbit.
+It ends once the vehicle is inside after you have switched to another mode or sent it a new target, for example with _Go to location_.
+
 다음 설정도 가능하지만 QGC UI에 표시되지 않습니다.
 
 | 설정                                                                 | Parameter                                                                                         | 설명                                                                       |
@@ -312,6 +343,7 @@ When the vehicle breaches the contingency geofence:
   Switch to another mode to take over.
   The action is triggered again the next time the vehicle breaches the contingency geofence.
 - Arming is denied.
+- When the breach ends, PX4 reports `Contingency geofence breach ended`, in the same way as for the emergency geofence.
 - If the vehicle breaches the emergency geofence as well, the more severe of the two actions is taken, as for other failsafes.
   This also applies after you have taken over.
   If both actions are `Hold`, a vehicle that is still holding after the contingency geofence breach keeps that hold position.
@@ -486,7 +518,7 @@ The parameters that control when the quad-chute will trigger are listed in the t
 | <a id="VT_FW_QC_HMAX"></a>[VT_FW_QC_HMAX](../advanced_config/parameter_reference.md#VT_FW_QC_HMAX)                               | Maximum quad-chute height, below which the quad-chute failsafe cannot trigger. This prevents high altitude quad-chute descent, which can drain the battery (and itself cause a crash). The height is relative to ground, home, or the local origin (in preference order, depending on what is available).                                                                                                                                                                                                                                                                                                                                                                                                                         |
 | <a id="VT_QC_ALT_LOSS"></a>[VT_QC_ALT_LOSS](../advanced_config/parameter_reference.md#VT_QC_ALT_LOSS)                            | Uncommanded descent quad-chute altitude threshold.<br><br>In altitude controlled modes, such as [Hold mode](../flight_modes_fw/hold.md), [Cruise mode](../flight_modes_fw/cruise.md), [Altitude mode](../flight_modes_fw/altitude.md), or [Mission mode](../flight_modes_fw/mission.md), a vehicle should track its current "commanded" altitude setpoint. The quad chute failsafe is triggered if the vehicle falls too far below the commanded setpoint (by the amount defined in this parameter).<br><br>Note that the quad-chute is only triggered if the vehicle continuously loses altitude below the commanded setpoint; it is not triggered if the commanded altitude setpoint increases faster than the vehicle can follow. |
 | <a id="VT_QC_T_ALT_LOSS"></a>[VT_QC_T_ALT_LOSS](../advanced_config/parameter_reference.md#VT_QC_T_ALT_LOSS) | Altitude loss threshold for quad-chute triggering during VTOL transition to fixed-wing flight. The quad-chute is triggered if the vehicle falls this far below its initial altitude before completing the transition.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
-| <a id="VT_FW_MIN_ALT"></a>[VT_FW_MIN_ALT](../advanced_config/parameter_reference.md#VT_FW_MIN_ALT)                               | Minimum altitude above Home for fixed-wing flight. When the altitude drops below this value in fixed-wing flight the vehicle a quad-chute is triggered.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| <a id="VT_FW_MIN_ALT"></a>[VT_FW_MIN_ALT](../advanced_config/parameter_reference.md#VT_FW_MIN_ALT)                               | Minimum height above the local estimator origin for fixed-wing flight (not above Home or terrain). In fixed-wing flight, dropping below this height can trigger a quad-chute.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
 | <a id="VT_FW_QC_R"></a>[VT_FW_QC_R](../advanced_config/parameter_reference.md#VT_FW_QC_R)                                        | Absolute roll threshold for quad-chute triggering in FW mode.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
 | <a id="VT_FW_QC_P"></a>[VT_FW_QC_P](../advanced_config/parameter_reference.md#VT_FW_QC_P)                                        | Absolute pitch threshold for quad-chute triggering in FW mode.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
 | <a id="VT_EF_TIME"></a>[VT_EF_TIME](../advanced_config/parameter_reference.md#VT_EF_TIME)                                                             | Pusher failure detection time for standard VTOLs using pusher assist ([VT\_FWD\_THRUST\_EN][VT_FWD_THRUST_EN]). In multicopter mode, the failure detection triggers if, for this time, the pusher assist throttle is above [VT\_EF\_THROT][VT_EF_THROT] but the forward velocity stays more than [VT\_EF\_VEL\_ERR][VT_EF_VEL_ERR] below its setpoint. It blocks front transitions until reboot. A working pusher that cannot keep up, as in a strong headwind, may be reported too. A failure is only detected once pusher assist is needed. Prior to detection, a front transition will still be executed but fail. Set to 0 to disable; in flight this allows front transitions again.                                                                                                                               |
@@ -539,13 +571,13 @@ Acting on a detected failure during flight is deactivated by default (enable by 
 During **takeoff** the failure detector [attitude trigger](#attitude-trigger) invokes the [disarm action](#act_disarm) if the vehicle flips (disarm kills the motors but, unlike flight termination, will not launch a parachute or perform other failure actions).
 Note that this check is _always enabled on takeoff_, irrespective of the `CBRK_FLIGHTTERM` parameter.
 
-The failure detector is active in all vehicle types and modes, except for those where the vehicle is _expected_ to do flips (i.e. [Acro mode (MC)](../flight_modes_mc/acro.md), [Acro mode (FW)](../flight_modes_fw/acro.md), and [Manual (FW)](../flight_modes_fw/manual.md)).
+Each trigger only runs in flight modes that control what it compares against, as described in the sections below.
 
 ### Altitude Loss Trigger {#altitude-loss-trigger}
 
 <Badge type="tip" text="PX4 v1.18" /> <Badge type="tip" text="MC, VTOL only" />
 
-The failure detector can be configured to trigger if a rotary-wing vehicle loses too much altitude while in an altitude-controlled flight mode (such as [Position mode](../flight_modes_mc/position.md) or [Altitude mode](../flight_modes_mc/altitude.md)).
+The failure detector can be configured to trigger if a rotary-wing vehicle loses too much altitude while in a flight mode that controls the climb rate (such as [Position mode](../flight_modes_mc/position.md), [Altitude mode](../flight_modes_mc/altitude.md) or missions, but not [Stabilized mode](../flight_modes_mc/manual_stabilized.md) or [Acro mode](../flight_modes_mc/acro.md)).
 
 If the vehicle descends more than [FD_ALT_LOSS](#FD_ALT_LOSS) metres below its reference altitude, [flight termination](../advanced_config/flight_termination.md) is triggered, which may deploy a [parachute](../peripherals/parachute.md).
 The reference altitude depends on what the vehicle is commanded to do:
@@ -565,7 +597,8 @@ The reference altitude depends on what the vehicle is commanded to do:
 The failure detector can be configured to trigger if the vehicle tilt deviates from the attitude setpoint by more than a predefined angle, in any direction, for longer than a specified time.
 Without a recent attitude setpoint, for example on rovers, the tilt away from level is checked instead.
 Before arming the attitude setpoint is level, so a vehicle lying on its side or upside down cannot arm.
-The check only runs in modes that control attitude, so it is not active in [Acro mode](../flight_modes_mc/acro.md).
+The check only runs in modes that control attitude, so it is not active in [Acro mode (MC)](../flight_modes_mc/acro.md), [Acro mode (FW)](../flight_modes_fw/acro.md) and [Manual mode (FW)](../flight_modes_fw/manual.md).
+Because the error is relative to the setpoint, a commanded flip, for example by an external mode, does not trigger it.
 It is paused for the first 5 seconds after a VTOL switches to multicopter mode without back-transition, i.e. a [quad-chute](#quad-chute-failsafe) or an aborted front transition, while the vehicle recovers from fixed-wing flight.
 
 관련된 매개 변수는 다음과 같습니다.
@@ -575,6 +608,34 @@ It is paused for the first 5 seconds after a VTOL switches to multicopter mode w
 | <a id="CBRK_FLIGHTTERM"></a>[CBRK_FLIGHTTERM](../advanced_config/parameter_reference.md#CBRK_FLIGHTTERM)                                           | 비행 종료 회로 차단기. 고장 감지기 또는 FMU 손실로 인한 비행 종료를 활성화하려면, 121212 (기본값)에서 설정을 해제합니다.                                  |
 | <a id="FD_TILT_ERROR"></a>[FD_TILT_ERROR](../advanced_config/parameter_reference.md#FD_TILT_ERROR)                            | Maximum allowed tilt error (in degrees).                                                                                     |
 | <a id="FD_TILT_ERROR_T"></a>[FD_TILT_ERROR_T](../advanced_config/parameter_reference.md#FD_TILT_ERROR_T) | Time to exceed [FD_TILT_ERROR](#FD_TILT_ERROR) for failure detection (default 1s). |
+
+### Rate Tracking Trigger
+
+<Badge type="tip" text="main (PX4 v2.0)" />
+
+The failure detector can be configured to trigger if the vehicle does not follow its roll and pitch rate setpoint.
+This is the case, for example, when the vehicle has crashed and lies on the ground with the motors still running, or when it has lost a motor.
+It does not require ESC telemetry, and can trigger before the vehicle reaches the limits of the [attitude trigger](#attitude-trigger).
+
+The check triggers if the combined roll and pitch rate error stays above [FD_RATE_ERR](#FD_RATE_ERR) for longer than [FD_RATE_ERR_T](#FD_RATE_ERR_T), and then causes the same action as the attitude trigger.
+Yaw is not checked, because a multicopter gives up yaw control first when its motors saturate, and many fixed-wing vehicles have little or no yaw control.
+
+It is not checked while the vehicle is landed or in a VTOL transition.
+Like the [attitude trigger](#attitude-trigger), it is paused for the first 5 seconds after a VTOL switches to multicopter mode without back-transition.
+Unlike the attitude trigger it also runs in Acro mode ([MC](../flight_modes_mc/acro.md), [FW](../flight_modes_fw/acro.md)), where the rate setpoint comes directly from the sticks, so the threshold and [FD_RATE_ERR_T](#FD_RATE_ERR_T) must also tolerate the rate error of fast stick inputs.
+
+The check is disabled by default.
+The threshold must be above the rate error seen in normal aggressive flight, which can be read from the rate setpoint and angular velocity in a flight log.
+It must also be below the roll and pitch rate limits to detect a vehicle that cannot rotate (for example one pinned on the ground after a crash), because the rate setpoint, and therefore the error of a vehicle that does not rotate, is limited to those values.
+These are [MC_ROLLRATE_MAX](../advanced_config/parameter_reference.md#MC_ROLLRATE_MAX) and [MC_PITCHRATE_MAX](../advanced_config/parameter_reference.md#MC_PITCHRATE_MAX) for multicopters, and [FW_R_RMAX](../advanced_config/parameter_reference.md#FW_R_RMAX), [FW_P_RMAX_POS](../advanced_config/parameter_reference.md#FW_P_RMAX_POS) and [FW_P_RMAX_NEG](../advanced_config/parameter_reference.md#FW_P_RMAX_NEG) for fixed-wing flight.
+In Acro mode the limits are [MC_ACRO_R_MAX](../advanced_config/parameter_reference.md#MC_ACRO_R_MAX) and [MC_ACRO_P_MAX](../advanced_config/parameter_reference.md#MC_ACRO_P_MAX), or [FW_ACRO_X_MAX](../advanced_config/parameter_reference.md#FW_ACRO_X_MAX) and [FW_ACRO_Y_MAX](../advanced_config/parameter_reference.md#FW_ACRO_Y_MAX).
+On a VTOL the threshold must be below the smallest of them to cover both flight phases.
+A vehicle that rotates when it should not, such as after losing a motor, is detected regardless of these limits.
+
+| Parameter                                                                                                                                                         | 설명                                                                                                                            |
+| ----------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| <a id="FD_RATE_ERR"></a>[FD_RATE_ERR](../advanced_config/parameter_reference.md#FD_RATE_ERR)                            | Roll and pitch rate tracking error threshold (deg/s). 비활성화 하려면 0으로 설정하십시오. |
+| <a id="FD_RATE_ERR_T"></a>[FD_RATE_ERR_T](../advanced_config/parameter_reference.md#FD_RATE_ERR_T) | Time (s) the error must stay above the threshold before the failure is declared.           |
 
 ### Motor Failure Trigger
 
@@ -626,6 +687,7 @@ ESCs that report no RPM for a motor (for example, a DShot output with neither bi
 ### External Automatic Trigger System (ATS)
 
 The [failure detector](#failure-detector), if [enabled](#CBRK_FLIGHTTERM), can also be triggered by an external ATS system.
+The trigger does not depend on any setpoint, so it is checked in all flight modes, and also prevents arming while it is active.
 The external trigger system must be connected to flight controller port AUX5 (or MAIN5 on boards that do not have AUX ports), and is configured using the parameters below.
 
 :::info
@@ -729,9 +791,11 @@ These parameters can be used to set conditions that prevent arming.
 | <a id="COM_ARM_BAT_MIN"></a>[COM_ARM_BAT_MIN](../advanced_config/parameter_reference.md#COM_ARM_BAT_MIN)    | Minimum battery level for arming. A negative value (default `-1`) uses `BAT_CRIT_THR`, so arming is blocked at the "Failsafe" (critical) level. `0`: Disabled. Values: `-1`-`0.9`,                                                              |
 | <a id="COM_ARM_WO_GPS"></a>[COM_ARM_WO_GPS](../advanced_config/parameter_reference.md#COM_ARM_WO_GPS)       | Enable arming without GPS. `0`: Disabled, `1`: Enabled (default).                                                                                                                                                                                                                  |
 | <a id="COM_ARM_MIS_REQ"></a>[COM_ARM_MIS_REQ](../advanced_config/parameter_reference.md#COM_ARM_MIS_REQ)    | Require valid mission to arm. `0`: Disabled (default), `1`: Enabled .                                                                                                                                                                                                              |
-| <a id="COM_ARM_RTL_REQ"></a>[COM_ARM_RTL_REQ](../advanced_config/parameter_reference.md#COM_ARM_RTL_REQ)    | Require a Return destination to arm. Currently only `RTL_TYPE` `5` without a rally point. `0`: Warning only, `1`: Deny arming (default).                                                                                                                           |
+| <a id="COM_ARM_RTL_REQ"></a>[COM_ARM_RTL_REQ](../advanced_config/parameter_reference.md#COM_ARM_RTL_REQ)    | `RTL_TYPE=5` requires a rally point. `RTL_TYPE=7` requires a multicopter, firmware with the mission route cache and a usable route. `0`: Warning only, `1`: Deny arming (default).                                                                                 |
 | <a id="COM_ARM_AUTH_REQ"></a>[COM_ARM_AUTH_REQ](../advanced_config/parameter_reference.md#COM_ARM_AUTH_REQ) | Requires arm authorisation from an external (MAVLink) system. Flag to allow arming (at all). `1`: Enabled, `0`: Disabled (default). Associated configuration parameters are prefixed with `COM_ARM_AUTH_`.   |
 | <a id="COM_ARM_ODID"></a>[COM_ARM_ODID](../advanced_config/parameter_reference.md#COM_ARM_ODID)                                  | Remote ID arming check and in-flight failsafe. `0`: Disabled (default), `1`: Warning only, `2`: Error only, `3`: Return, `4`: Land, `5`: Terminate. See [Remote ID Failsafe](#remote-id-failsafe). |
+| <a id="CBRK_SUPPLY_CHK"></a>[CBRK_SUPPLY_CHK](../advanced_config/parameter_reference.md#CBRK_SUPPLY_CHK)                         | Disables flight controller power supply checks (5V rail, power module, [COM_POWER_COUNT](../advanced_config/parameter_reference.md#COM_POWER_COUNT)). Only set for bench testing.                                                                                        |
+| <a id="CBRK_BAT_CHK"></a>[CBRK_BAT_CHK](../advanced_config/parameter_reference.md#CBRK_BAT_CHK)                                  | Disables the battery checks and failsafes. See [Battery Check Circuit Breaker](#battery-check-circuit-breaker).                                                                                                                                                                                                                       |
 
 In addition there are a number of parameters that configure system and sensor limits that make prevent arming if exceeded: [COM_CPU_MAX](../advanced_config/parameter_reference.md#COM_CPU_MAX), [COM_ARM_IMU_ACC](../advanced_config/parameter_reference.md#COM_ARM_IMU_ACC), [COM_ARM_IMU_GYR](../advanced_config/parameter_reference.md#COM_ARM_IMU_GYR), [COM_ARM_MAG_ANG](../advanced_config/parameter_reference.md#COM_ARM_MAG_ANG), [COM_ARM_MAG_STR](../advanced_config/parameter_reference.md#COM_ARM_MAG_STR).
 

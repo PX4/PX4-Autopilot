@@ -29,7 +29,7 @@ void BlockLocalPositionEstimator::sonarInit()
 			mavlink_log_info(&mavlink_log_pub, "[lpe] sonar init std > min");
 			_sonarStats.reset();
 
-		} else if ((_timeStamp - _time_init_sonar) > SONAR_TIMEOUT) {
+		} else if (_timeStamp > _time_init_sonar + SONAR_TIMEOUT) {
 			mavlink_log_info(&mavlink_log_pub, "[lpe] sonar init timeout ");
 			_sonarStats.reset();
 
@@ -147,7 +147,7 @@ void BlockLocalPositionEstimator::sonarCorrect()
 
 void BlockLocalPositionEstimator::sonarCheckTimeout()
 {
-	if (_timeStamp - _time_last_sonar > SONAR_TIMEOUT) {
+	if (_timeStamp > _time_last_sonar + SONAR_TIMEOUT) {
 		if (!(_sensorTimeout & SENSOR_SONAR)) {
 			_sensorTimeout |= SENSOR_SONAR;
 			_sonarStats.reset();

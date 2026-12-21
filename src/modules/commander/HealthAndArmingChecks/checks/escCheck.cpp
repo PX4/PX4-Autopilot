@@ -77,8 +77,8 @@ void EscChecks::checkAndReport(const Context &context, Report &reporter)
 
 	// On ground a missing required battery is reported and blocks arming: skip the ESC checks, its ESCs are unpowered,
 	// and give them ESC_INIT_TIME_US to boot once it connects, during which arming stays blocked.
-	// CBRK_SUPPLY_CHK disables that report, so the ESC checks then stay the only ones to block arming.
-	if (!context.isArmed() && !circuit_breaker_enabled_by_val(_param_cbrk_supply_chk.get(), CBRK_SUPPLY_CHK_KEY)) {
+	// CBRK_BAT_CHK disables that report, so the ESC checks then stay the only ones to block arming.
+	if (!context.isArmed() && !circuit_breaker_enabled_by_val(_param_cbrk_bat_chk.get(), CBRK_BAT_CHK_KEY)) {
 		bool required_battery_missing = false;
 
 		for (auto &battery_sub : _battery_status_subs) {
@@ -182,12 +182,13 @@ uint16_t EscChecks::checkEscOnline(const Context &context, Report &reporter, con
 			continue; // Skip unmapped ESC status entries
 		}
 
+		const uint8_t actuator_function_index = esc_status.esc[esc_index].actuator_function - esc_report_s::ACTUATOR_FUNCTION_MOTOR1;
 		const bool esc_telemetry_timeout = now > esc_status.esc[esc_index].timestamp + ESC_OFFLINE_TIMEOUT_US;
 		const bool is_offline = (esc_status.esc_online_flags & (1 << esc_index)) == 0;
 
 		// Set failure bits for this motor
 		if (esc_telemetry_timeout || is_offline) {
-			mask |= (1u << esc_index);
+			mask |= (1u << actuator_function_index);
 
 			uint8_t esc_nr = esc_index + 1;
 			/* EVENT

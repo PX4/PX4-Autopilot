@@ -106,7 +106,7 @@ void GnssSelector::updateReceiverTimeouts(uint64_t hrt_now_us)
 
 		if (timestamp > _time_prev_us[i]) {
 			// the first sample of a receiver has no previous one to compute an interval from
-			if ((_time_prev_us[i] > 0) && (timestamp - _time_prev_us[i] < GNSS_TIMEOUT_US)) {
+			if ((_time_prev_us[i] > 0) && (timestamp < _time_prev_us[i] + GNSS_TIMEOUT_US)) {
 				const uint64_t interval_us = timestamp - _time_prev_us[i];
 				interval.late = interval_us > lateIntervalUs(i);
 

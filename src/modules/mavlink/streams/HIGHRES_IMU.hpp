@@ -133,18 +133,21 @@ private:
 					if ((bias.mag_device_id != 0) && (bias.mag_device_id == magnetometer.device_id)) {
 						mag_bias = Vector3f{bias.mag_bias};
 
-					} else {
+					} else if (bias.mag_device_id != 0) {
 						// find primary mag
 						uORB::SubscriptionMultiArray<vehicle_magnetometer_s> mag_subs{ORB_ID::vehicle_magnetometer};
 
 						for (int i = 0; i < mag_subs.size(); i++) {
-							if (mag_subs[i].advertised() && mag_subs[i].copy(&magnetometer)) {
-								if (magnetometer.device_id == bias.mag_device_id) {
+							vehicle_magnetometer_s mag_candidate{};
+
+							if (mag_subs[i].advertised() && mag_subs[i].copy(&mag_candidate)) {
+								if (mag_candidate.device_id == bias.mag_device_id) {
+									magnetometer = mag_candidate;
+									mag_bias = Vector3f{bias.mag_bias};
 									_magnetometer_sub.ChangeInstance(i);
 									break;
 								}
 							}
-
 						}
 					}
 				}

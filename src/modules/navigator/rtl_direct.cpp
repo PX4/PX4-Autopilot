@@ -335,7 +335,7 @@ void RtlDirect::set_rtl_item()
 			}
 
 			pos_sp_triplet->next.valid = true;
-			pos_sp_triplet->next.alt = _rtl_alt;
+			set_setpoint_altitude_amsl(pos_sp_triplet->next, _rtl_alt);
 			pos_sp_triplet->next.type = position_setpoint_s::SETPOINT_TYPE_POSITION;
 
 			if (next_point.isAllFinite()) {
@@ -446,7 +446,7 @@ void RtlDirect::set_rtl_item()
 			// location and land location after exiting the loiter circle
 			pos_sp_triplet->previous.lat = _land_approach.lat;
 			pos_sp_triplet->previous.lon = _land_approach.lon;
-			pos_sp_triplet->previous.alt = get_absolute_altitude_for_item(_mission_item);
+			set_setpoint_altitude_amsl(pos_sp_triplet->previous, get_absolute_altitude_for_item(_mission_item));
 			pos_sp_triplet->previous.valid = true;
 
 			break;
@@ -478,7 +478,9 @@ void RtlDirect::set_rtl_item()
 			_mission_item.land_precision = _param_rtl_pld_md.get();
 
 			if (_mission_item.land_precision > 0) {
-				startPrecLand(_mission_item.land_precision);
+				// Landing at the current position, the destination altitude is the altitude Return started
+				// at, not the ground. Leave the ground altitude unknown.
+				startPrecLand(_destination_is_current_position ? NAN : _destination.alt);
 			}
 
 			mavlink_log_info(_navigator->get_mavlink_log_pub(), "Return: land at destination\t");
@@ -667,10 +669,10 @@ rtl_time_estimate_s RtlDirect::estimateReturnFromState(const Target &target, con
 				if (start_state_for_estimate == RTLState::LAND
 				    && _vehicle_status_sub.get().vehicle_type == vehicle_status_s::VEHICLE_TYPE_ROVER) {
 					matrix::Vector2f direction{};
-					get_vector_to_next_waypoint(_global_pos_sub.get().lat, _global_pos_sub.get().lon, _destination.lat,
-								    _destination.lon, &direction(0), &direction(1));
+					get_vector_to_next_waypoint(_global_pos_sub.get().lat, _global_pos_sub.get().lon, destination.lat,
+								    destination.lon, &direction(0), &direction(1));
 					_rtl_time_estimator.addDistance(get_distance_to_next_waypoint(_global_pos_sub.get().lat,
-									_global_pos_sub.get().lon, _destination.lat, _destination.lon), direction, 0.f);
+									_global_pos_sub.get().lon, destination.lat, destination.lon), direction, 0.f);
 				}
 
 				float initial_altitude;

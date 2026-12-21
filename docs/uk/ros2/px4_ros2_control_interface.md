@@ -593,6 +593,11 @@ The SetpointTypes exposed through the control interface are combinations of thes
 
 &check; are the setpoints we publish, and (&check;) are generated internally by the PX4 rover modules according to the hierarchy above.
 
+A mode can switch between these setpoint types while it is active, for example from `SurfaceVehicleSpeedAttitudeSetpointType` to `SurfaceVehicleSpeedRateSetpointType`.
+PX4 resets only the controllers that start or stop being used (here the attitude controller), so the speed and rate controllers carry on without interruption.
+
+Apart from these and the [DirectActuatorsSetpointType](#direct-actuator-control-setpoint-directactuatorssetpointtype), PX4 rejects the registration of a rover mode that uses any other setpoint type (such as the multicopter trajectory, attitude or rate setpoints), because the rover modules would ignore those setpoints.
+
 :::info
 In PX4 v1.17 and v1.18 these setpoint types are named `Rover*SetpointType` (for example `RoverSpeedRateSetpointType`).
 The `SurfaceVehicle*SetpointType` names are only available in later PX4 versions, together with a matching version of the PX4 ROS 2 Interface Library.
@@ -716,8 +721,8 @@ _manual_control_input = std::make_shared<px4_ros2::ManualControlInput>(*this);
 - коли вже озброєний, режим не можна вибрати
 - коли озброєний і обраний режим, відповідний аварійний режим спрацьовує (наприклад, втрата RC для вимоги до керування вручну).
   Перевірте [сторінку безпеки](../config/safety.md), щоб налаштувати безпечну поведінку.
-  Аварійний режим також спрацьовує, коли режим аварійно завершується або стає несприйнятливим, коли він обраний.
-  If the mode sets a setpoint timeout (`timeout_ms` in [SetpointConfig](../msg_docs/SetpointConfig.md)), the same happens when it sends no setpoint for longer than that while the vehicle is armed and not landed.
+  A failsafe is also triggered when the mode crashes or becomes unresponsive while it is selected, unless the mode registered a [fallback mode](#fallback-and-handover-modes) that can run.
+  If the mode sets a setpoint timeout (`timeout_ms` in [SetpointConfig](../msg_docs/SetpointConfig.md)), a failsafe is also triggered, unless the mode registered a fallback mode that can run, when it sends no setpoint for longer than that while the vehicle is armed and not landed.
   The mode can then only be selected again after another mode was selected or the vehicle disarmed.
   A mode that stops sending setpoints while it stays selected, for example after it completed and until the next mode takes over, has to set the timeout back to 0 first.
   On a fixed-wing vehicle this includes the rollout, as the vehicle only counts as landed after it.
@@ -764,6 +769,24 @@ modeRequirements().home_position = true;
 PX4 забезпечує, що певний режим завжди призначається тому ж індексу, зберігаючи хеш назви режиму.
 This makes it independent of startup ordering in case of multiple external modes.
 :::
+
+### Fallback and Handover Modes
+
+An external mode can define which mode PX4 switches to when it stops:
+
+- **Fallback mode**: set with the registration request ([RegisterExtComponentRequest](../msg_docs/RegisterExtComponentRequest.md) fields `enable_fallback_mode`, `fallback_mode`).
+  PX4 switches to this mode when the external mode crashes, becomes unresponsive or stops sending setpoints within its setpoint timeout while it is selected, instead of triggering a failsafe.
+  It also switches to this mode when the external mode unregisters while it is selected and the vehicle is armed, which is only possible with [COM_MODE_ARM_CHK](../advanced_config/parameter_reference.md#COM_MODE_ARM_CHK) enabled.
+  While disarmed, an unregistering mode switches to [Hold mode](../flight_modes_mc/hold.md) as without a fallback mode.
+  If the fallback mode cannot run, the failsafe is triggered as without a fallback mode.
+  A mode that [replaces an internal mode](#replacing-an-internal-mode) always falls back to the internal one and cannot register a fallback mode.
+  While a failsafe action is active, the failsafe defines the mode and the fallback mode is not used.
+- **Handover mode**: set with the completion message ([ModeCompleted](../msg_docs/ModeCompleted.md) fields `enable_handover_mode`, `handover_mode`), so the mode can choose it depending on how it completed.
+  PX4 switches to this mode when no mode executor is in charge.
+  When an executor is in charge, it decides which mode comes next and the handover mode is ignored.
+  While a failsafe action is active, the failsafe defines the mode and the handover mode is not used.
+
+Both switches also happen while armed, but only if the target mode can run.
 
 ### Заміна внутрішнього режиму
 

@@ -93,9 +93,15 @@ parameters:
       reboot_required: true
     GPS_SAT_INFO:
       description:
-        short: Enable sat info (if available)
-      type: boolean
+        short: Satellite info (if available)
+        long: Per signal is only output for logging the raw receiver data, e.g. with GPS_DUMP_COMM or the DroneCAN tunnel.
+      type: bitmask
+      bit:
+        0: Per satellite
+        1: Per signal (u-blox NAV-SIG)
       default: 0
+      min: 0
+      max: 3
       reboot_required: true
     GPS_UBX_SPECTRUM:
       description:

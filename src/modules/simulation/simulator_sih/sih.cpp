@@ -97,9 +97,8 @@ Sih::~Sih()
 	perf_free(_loop_perf);
 	perf_free(_loop_interval_perf);
 
-	for (uint8_t i = 0; i < IMU_COUNT_MAX; i++) {
-		delete _px4_accel[i];
-		delete _px4_gyro[i];
+	for (uint8_t i = 0; i < SihImu::MAX_INSTANCES; i++) {
+		delete _imu[i];
 	}
 
 	delete _terrain; // free the DEM
@@ -109,26 +108,17 @@ Sih::~Sih()
 void Sih::run()
 {
 	// construct only the configured IMUs: each advertises on construction, and sensors starts a pipeline per advertised IMU
-	static constexpr uint32_t imu_device_ids[IMU_COUNT_MAX] {
-		1310988, // DRV_IMU_DEVTYPE_SIM, BUS: 1, ADDR: 1, TYPE: SIMULATION
-		1310996, // DRV_IMU_DEVTYPE_SIM, BUS: 2, ADDR: 1, TYPE: SIMULATION
-		1311004, // DRV_IMU_DEVTYPE_SIM, BUS: 3, ADDR: 1, TYPE: SIMULATION
-	};
-
 	const int32_t imu_count = constrain(_param_sih_imu_count.get(), static_cast<int32_t>(1),
-					    static_cast<int32_t>(IMU_COUNT_MAX));
+					    static_cast<int32_t>(SihImu::MAX_INSTANCES));
 
 	for (int32_t i = 0; i < imu_count; i++) {
-		_px4_accel[i] = new PX4Accelerometer(imu_device_ids[i]);
-		_px4_gyro[i] = new PX4Gyroscope(imu_device_ids[i]);
+		_imu[i] = new SihImu(static_cast<uint8_t>(i), T1_C);
 
-		if ((_px4_accel[i] == nullptr) || (_px4_gyro[i] == nullptr)) {
+		if (_imu[i] == nullptr) {
 			PX4_ERR("IMU %" PRId32 " allocation failed", i + 1);
 			break;
 		}
 
-		_px4_accel[i]->set_temperature(T1_C);
-		_px4_gyro[i]->set_temperature(T1_C);
 		_imu_count++;
 	}
 
@@ -235,7 +225,7 @@ void Sih::lockstep_loop()
 			constexpr uint64_t actuator_wait_timeout_us = 10'000'000; // 10s wall time
 
 			while (!_actuator_out_sub.updated() && !should_exit()) {
-				if (micros() - wait_start_us > actuator_wait_timeout_us) {
+				if (micros() > wait_start_us + actuator_wait_timeout_us) {
 					PX4_WARN("SIH lockstep: timed out waiting for actuator_outputs_sim");
 					break;
 				}
@@ -347,18 +337,18 @@ void Sih::sensor_step()
 	equations_of_motion(dt);
 #endif // __PX4_POSIX
 
-	reconstruct_sensors_signals(now);
+	reconstruct_sensors_signals(now, dt);
 
 	if ((_vehicle == VehicleType::FixedWing
 	     || _vehicle == VehicleType::TailsitterVTOL
 	     || _vehicle == VehicleType::StandardVTOL)
-	    && now - _airspeed_time >= 50_ms) {
+	    && (now >= _airspeed_time + 50_ms)) {
 		_airspeed_time = now;
 		send_airspeed(now);
 	}
 
 	// distance sensor published at 50 Hz
-	if (_param_sih_distsnsr_en.get() && now - _dist_snsr_time >= 20_ms) {
+	if (_param_sih_distsnsr_en.get() && (now >= _dist_snsr_time + 20_ms)) {
 		_dist_snsr_time = now;
 		send_dist_snsr(now);
 	}
@@ -371,7 +361,7 @@ void Sih::sensor_step()
 		if (_last_actuator_output_time > 0) {
 			accumulate_optical_flow(dt);
 
-			if (now - _optical_flow_time >= _optical_flow_interval_us) {
+			if (now >= _optical_flow_time + _optical_flow_interval_us) {
 				_optical_flow_time = now;
 				send_optical_flow(now);
 			}
@@ -383,7 +373,7 @@ void Sih::sensor_step()
 	}
 
 	// ranging beacon published at 2 Hz (each beacon at 0.5 Hz)
-	if (now - _ranging_beacon_time >= 500_ms) {
+	if (now >= _ranging_beacon_time + 500_ms) {
 		_ranging_beacon_time = now;
 		send_ranging_beacon(now);
 	}
@@ -454,6 +444,7 @@ void Sih::parameters_updated()
 
 		const Dcmf R_E2N = _lla.computeRotEcefToNed();
 		_R_N2E = R_E2N.transpose();
+		_v_N = Vector3f(_param_sih_plat_vn.get(), 0.f, 0.f); // start on the platform
 		_v_E = _R_N2E * _v_N;
 		_q = Quatf(Eulerf(0.f, 0.f, _param_sih_loc_yaw0.get()));
 		_q_E = Quatf(_R_N2E) * _q;
@@ -482,6 +473,10 @@ void Sih::parameters_updated()
 	_T_TAU = _param_sih_t_tau.get();
 
 	_v_wind_N = Vector3f(_param_sih_wind_n.get(), _param_sih_wind_e.get(), 0.f);
+
+	for (uint8_t i = 0; i < _imu_count; i++) {
+		_imu[i]->update_parameters();
+	}
 }
 
 void Sih::read_motors(const float dt)
@@ -494,6 +489,9 @@ void Sih::read_motors(const float dt)
 		for (int i = 0; i < NUM_ACTUATORS_MAX; i++) { // saturate the motor signals
 			if ((_vehicle == VehicleType::FixedWing && i < 3) || (_vehicle == VehicleType::TailsitterVTOL && i > 3)) {
 				_u[i] = actuators_out.output[i];
+
+			} else if (is_ducted_fan() && i > 0) {
+				_u[i] = _u[i] + dt / DF_SERVO_TAU * (actuators_out.output[i] - _u[i]);
 
 			} else {
 				const int motor_index = motor_index_from_actuator(i);
@@ -529,6 +527,8 @@ uint8_t Sih::num_motors() const
 
 	case VehicleType::RoverDifferential: return 2; // right wheel at 0, left wheel at 1
 
+	case VehicleType::DuctedFan:      return 1;                // fan at index 0, vanes at 1..4
+
 	default:                          return 0;
 	}
 }
@@ -546,6 +546,8 @@ int Sih::motor_index_from_actuator(int actuator_index) const
 		return actuator_index == 7 ? 4 : -1;              // pusher (Motor5) at 7, surfaces at 4..6
 
 	case VehicleType::RoverAckermann: return actuator_index == 0 ? -1 : actuator_index - 1; // steering at 0
+
+	case VehicleType::DuctedFan:      return actuator_index == 0 ? 0 : -1;                 // vanes after the fan
 
 	default:                          return actuator_index;
 	}
@@ -572,7 +574,9 @@ void Sih::publish_esc_status()
 		_esc_status.esc[motor_idx].timestamp = hrt_absolute_time();
 		_esc_status.esc[motor_idx].actuator_function = esc_report_s::ACTUATOR_FUNCTION_MOTOR1 + motor_idx;
 		_esc_status.esc[motor_idx].esc_temperature = 50.f;
-		_esc_status.esc[motor_idx].esc_rpm = (int32_t)roundf(Thruster::throttle_to_rpm(_u[i], max_rpm));
+		const float rpm = is_ducted_fan() ? ducted_fan_rotor_speed_ratio(_u[i]) * DF_RPM_MAX
+				  : Thruster::throttle_to_rpm(_u[i], max_rpm);
+		_esc_status.esc[motor_idx].esc_rpm = (int32_t)roundf(rpm);
 		_esc_status.esc_online_flags |= 1u << motor_idx;
 
 		if (_u[i] > FLT_EPSILON) {
@@ -663,6 +667,9 @@ void Sih::generate_force_and_torques(const float dt)
 
 	} else if (_vehicle == VehicleType::RoverDifferential) {
 		generate_rover_differential_dynamics(_u[0], _u[1]);
+
+	} else if (is_ducted_fan()) {
+		generate_ducted_fan_dynamics(dt);
 	}
 }
 
@@ -815,6 +822,76 @@ void Sih::generate_rover_differential_dynamics(const float right_cmd, const floa
 	_Ma_B = -_KDW * _w_B; // [Nm] First order angular damper
 }
 
+float Sih::ducted_fan_rotor_speed_ratio(const float throttle)
+{
+	// the thrust grows with the square of the rotor speed
+	const float u = constrain(throttle, 0.f, 1.f);
+	return sqrtf(DF_THRUST_CURVE * u * u + (1.f - DF_THRUST_CURVE) * u);
+}
+
+void Sih::generate_ducted_fan_dynamics(const float dt)
+{
+	// Single ducted fan thrusting along -z, with four vanes in its exhaust below the centre of mass. Momentum theory
+	// gives an exhaust dynamic pressure of T / (2 A_exit), so the vane forces scale with the thrust.
+	static constexpr float VANE_ARM = 0.12f;    // [m] Height of the vane centre of pressure below the centre of mass
+	// [m] Effective yaw arm of the vanes, fitted on the flight logs of the 15001 airframe (a unit yaw torque setpoint
+	// accelerates it by about 2 rad/s^2); it only affects the yaw torque
+	static constexpr float VANE_RADIUS = 0.0024f;
+	// [-] Side force of one vane at full deflection over the thrust: S_vane / (2 A_exit) * CL_alpha * delta_max,
+	// with a 30x35 mm vane, a 90 mm exit, CL_alpha = 4 /rad and delta_max = 20 deg
+	static constexpr float VANE_SIDE_FORCE = 0.11f;
+	// [deg] Vane azimuths reproducing the signs and ratios of the vane torque coefficients of the 15001 airframe
+	static constexpr float VANE_AZIMUTH_DEG[4] {135.f, 45.f, -45.f, -135.f};
+	// [kg m^2] Fan and motor rotor inertia, sized so that the MC_PRECESS_GAIN of the 15001 airframe cancels the
+	// gyroscopic torque: J = gain * tau_unit * 60 / (2 pi), with tau_unit = VANE_ARM * VANE_SIDE_FORCE * hover thrust
+	// the roll torque of a unit torque setpoint at 25000 rpm
+	static constexpr float ROTOR_INERTIA = 3.4e-5f;
+	static constexpr float EXIT_AREA = 6.4e-3f; // [m^2] 90 mm duct exit
+	// [m] Height above the centre of mass where the momentum drag acts, lumping the moment of the inlet lip lift
+	// (estimate, not identified from flight data)
+	static constexpr float MOMENTUM_DRAG_HEIGHT = 0.15f;
+
+	const float rotor_speed_ratio = ducted_fan_rotor_speed_ratio(_u[0]);
+	const float thrust = _T_MAX * rotor_speed_ratio * rotor_speed_ratio;
+
+	Vector3f vane_force{};
+	Vector3f vane_moment{};
+
+	for (int i = 0; i < 4; i++) {
+		const float azimuth = radians(VANE_AZIMUTH_DEG[i]);
+		const Vector3f tangent(-sinf(azimuth), cosf(azimuth), 0.f);
+		const Vector3f position(VANE_RADIUS * cosf(azimuth), VANE_RADIUS * sinf(azimuth), VANE_ARM);
+		// a positive deflection turns the exhaust along the tangent, the vane is pushed the other way
+		const Vector3f force = -VANE_SIDE_FORCE * thrust * constrain(_u[1 + i], -1.f, 1.f) * tangent;
+		vane_force += force;
+		vane_moment += position.cross(force);
+	}
+
+	// The fan turns counter-clockwise seen from above (CA_ROTOR0_KM > 0), its angular momentum points up
+	const float rotor_speed = rotor_speed_ratio * DF_RPM_MAX * (2.f * M_PI_F / 60.f);
+	const Vector3f rotor_momentum(0.f, 0.f, -ROTOR_INERTIA * rotor_speed);
+	const float rotor_acceleration = (dt > FLT_EPSILON) ? (rotor_speed - _ducted_fan_rotor_speed) / dt : 0.f;
+	const Vector3f rotor_momentum_rate(0.f, 0.f, -ROTOR_INERTIA * rotor_acceleration);
+	_ducted_fan_rotor_speed = rotor_speed;
+
+	// The stators take out most of the fan reaction torque, SIH_Q_MAX is what is left at full thrust
+	const Vector3f residual_reaction_moment(0.f, 0.f, _Q_MAX * thrust / fmaxf(_T_MAX, FLT_EPSILON));
+
+	// The duct turns the air crossing it along its axis: the momentum drag is the mass flow times the airspeed across
+	// the axis, with the mass flow sqrt(rho A_exit T) from momentum theory. Acting above the centre of mass, it pitches
+	// the vehicle up away from its airspeed.
+	const float mass_flow = sqrtf(RHO * EXIT_AREA * thrust);
+	const Vector3f momentum_drag(-mass_flow * _v_B(0), -mass_flow * _v_B(1), 0.f);
+	const Vector3f momentum_drag_position(0.f, 0.f, -MOMENTUM_DRAG_HEIGHT);
+
+	_T_B = Vector3f(0.f, 0.f, -thrust) + vane_force + momentum_drag;
+	_Mt_B = vane_moment - _w_B.cross(rotor_momentum) - rotor_momentum_rate + residual_reaction_moment
+		+ momentum_drag_position.cross(momentum_drag);
+
+	_Fa_E = -_KDV * _R_N2E * _v_apparent_N; // body drag
+	_Ma_B = -_KDW * _w_B; // first order angular damper
+}
+
 void Sih::equations_of_motion(const float dt)
 {
 	const Vector3f gravity_acceleration_E = Vector3f(_R_N2E.col(2)) * LatLonAlt::Wgs84::gravity(
@@ -828,39 +905,28 @@ void Sih::equations_of_motion(const float dt)
 	const float force_down = Vector3f(_R_N2E.transpose() * sum_of_forces_E)(2);
 	Vector3f ground_force_E;
 
-	if (_lla.altitude() < _ground_alt && force_down > 0.f) {
+	const bool ground_contact = (_lla.altitude() < _ground_alt) && (force_down > 0.f);
+
+	if (ground_contact) {
 		if (_vehicle == VehicleType::Quadcopter
 		    || _vehicle == VehicleType::Hexacopter
 		    || _vehicle == VehicleType::TailsitterVTOL
-		    || _vehicle == VehicleType::StandardVTOL) {
-			ground_force_E = -sum_of_forces_E;
-
-			if (!_grounded) {
-				// if we just hit the floor
-				// compute the force that will stop the vehicle in one time step
-				ground_force_E += -_v_E / dt * _MASS;
-			}
-
-			_grounded = true;
+		    || _vehicle == VehicleType::StandardVTOL
+		    || is_ducted_fan()) {
+			// cancel all forces and match the velocity of the ground, which moves north with SIH_PLAT_VN
+			const Vector3f platform_velocity_N(_param_sih_plat_vn.get(), 0.f, 0.f);
+			ground_force_E = -sum_of_forces_E + (_R_N2E * platform_velocity_N - _v_E) / dt * _MASS;
 
 		} else if (_vehicle == VehicleType::FixedWing
 			   || _vehicle == VehicleType::RoverAckermann
 			   || _vehicle == VehicleType::RoverDifferential) {
 			Vector3f down_u = _R_N2E.col(2);
-			ground_force_E = -down_u * sum_of_forces_E * down_u;
-
-			if (!_grounded) {
-				// if we just hit the floor
-				// compute the force that will stop the vehicle in one time step
-				ground_force_E += down_u * (-_v_N(2) / dt) * _MASS;
-			}
-
-			_grounded = true;
+			// cancel the vertical forces and stop the vertical motion within one time step
+			ground_force_E = -down_u * sum_of_forces_E * down_u + down_u * (-_v_N(2) / dt) * _MASS;
 		}
-
-	} else {
-		_grounded = false;
 	}
+
+	_grounded = ground_contact;
 
 	sum_of_forces_E += ground_force_E;
 	const Vector3f acceleration_E = sum_of_forces_E / _MASS;
@@ -886,6 +952,12 @@ void Sih::equations_of_motion(const float dt)
 
 	const Vector3f w_B_dot = _Im1 * (_Mt_B + _Ma_B - _w_B.cross(_I * _w_B)); // conservation of angular momentum
 	_w_B = constrain(_w_B + w_B_dot * dt, -6.0f * M_PI_F, 6.0f * M_PI_F);
+
+	if (_grounded && is_ducted_fan()) {
+		// standing on its legs: at idle the gyroscopic torque of the fan would otherwise tip it over, the vanes being
+		// too weak at low rotor speed to hold it
+		_w_B.setZero();
+	}
 
 	ecefToNed();
 
@@ -1044,37 +1116,15 @@ void Sih::ecefToNed()
 	_q.normalize();
 }
 
-void Sih::reconstruct_sensors_signals(const hrt_abstime &time_now_us)
+void Sih::reconstruct_sensors_signals(const hrt_abstime &time_now_us, const float dt)
 {
-	// The sensor signals reconstruction and noise levels are from [1]
-	// [1] Bulka, Eitan, and Meyer Nahon. "Autonomous fixed-wing aerobatics: from theory to flight."
-	//     In 2018 IEEE International Conference on Robotics and Automation (ICRA), pp. 6573-6580. IEEE, 2018.
-
-	// IMU
+	// IMU: every IMU measures the same motion, each with its own errors
 	const Dcmf R_E2B(_q_E.inversed());
 	const Vector3f specific_force_B = R_E2B * _specific_force_E;
-	const Vector3f earth_spin_rate_B = R_E2B * Vector3f(0.f, 0.f, CONSTANTS_EARTH_SPIN_RATE);
+	const Vector3f angular_rate_B = _w_B + R_E2B * Vector3f(0.f, 0.f, CONSTANTS_EARTH_SPIN_RATE);
 
-	// update every IMU every iteration, each with its own noise
 	for (uint8_t i = 0; i < _imu_count; i++) {
-		Vector3f accel_noise;
-		Vector3f gyro_noise;
-
-		if (false && _T_B.longerThan(FLT_EPSILON)) { // too much noise at least for the low update rate O.O
-			accel_noise = math::noiseGauss3f(0.5f, 1.7f, 1.4f);
-			gyro_noise = math::noiseGauss3f(0.14f, 0.07f, 0.03f);
-
-		} else {
-			// Lower noise when not armed
-			accel_noise = math::noiseGauss3f(0.1f, 0.1f, 0.1f);
-			gyro_noise = math::noiseGauss3f(0.01f, 0.01f, 0.01f);
-		}
-
-		const Vector3f accel = specific_force_B + accel_noise;
-		const Vector3f gyro = _w_B + earth_spin_rate_B + gyro_noise;
-
-		_px4_accel[i]->update(time_now_us, accel(0), accel(1), accel(2));
-		_px4_gyro[i]->update(time_now_us, gyro(0), gyro(1), gyro(2));
+		_imu[i]->update(time_now_us, dt, specific_force_B, angular_rate_B);
 	}
 }
 
@@ -1394,6 +1444,10 @@ int Sih::print_status()
 
 	} else if (_vehicle == VehicleType::RoverDifferential) {
 		PX4_INFO("Rover Differential");
+
+	} else if (is_ducted_fan()) {
+		PX4_INFO("Ducted Fan");
+		PX4_INFO("rotor speed: %.0f rpm", (double)(_ducted_fan_rotor_speed * 60.f / (2.f * M_PI_F)));
 	}
 
 	_terrain->printStatus();
@@ -1471,7 +1525,8 @@ bool Sih::load_terrain(int argc, char *argv[])
 	    && vehicle != VehicleType::Hexacopter
 	    && vehicle != VehicleType::FixedWing
 	    && vehicle != VehicleType::TailsitterVTOL
-	    && vehicle != VehicleType::StandardVTOL) {
+	    && vehicle != VehicleType::StandardVTOL
+	    && vehicle != VehicleType::DuctedFan) {
 		PX4_ERR("terrain is not supported for SIH_VEHICLE_TYPE %" PRId32, vehicle_type);
 		return false;
 	}
@@ -1590,6 +1645,9 @@ signals given by the control allocation module.
 
 This simulator publishes the sensors signals corrupted with realistic noise
 in order to incorporate the state estimator in the loop.
+Built with `CONFIG_SIMULATOR_SIH_IMU_ERROR_MODEL` (default on POSIX), the IMU signals carry
+white noise and a drifting bias independent of the loop rate, configured per IMU with the
+`SIH_ACC<i>_*` and `SIH_GYR<i>_*` parameters.
 
 ### Implementation
 The simulator implements the equations of motion using matrix algebra.

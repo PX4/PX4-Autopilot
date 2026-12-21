@@ -394,7 +394,7 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 
 ## Actuator Outputs
 
-<div class="param-group" style="--param-count: 772">
+<div class="param-group" style="--param-count: 775">
 
 <div class="param">
 
@@ -1566,12 +1566,12 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 
 Put the selected channels into Duty-Cycle output mode.
 
-The driver will output standard pulse-width encoded signal without this bit set.
+The driver will output a standard pulse-width encoded signal without this bit set.
 To make PCA9685 output in duty-cycle fashion, please enable the corresponding
-channel bit here and adjusting standard params to suit your need.
-The driver will have 12bits resolution for duty-cycle output. That means to achieve 0% to 100%
+channel bit here and adjust the standard params to suit your need.
+The driver will have 12-bit resolution for duty-cycle output. That means to achieve 0% to 100%
 output range on one channel, the corresponding params MIN and MAX for the channel should be set
-to 0 and 4096. Other standard params follows the same rule.
+to 0 and 4096. Other standard params follow the same rule.
 
 
 
@@ -3353,6 +3353,43 @@ The default failsafe value is set according to the selected function:
 Reboot | minValue | maxValue | increment | default | unit | Read-Only
 --- | --- | --- | --- | --- | --- | ---
 &nbsp; |  |  |  | 0 |  | &nbsp;
+
+</div>
+
+<div class="param">
+
+### PCA9685_GPIO_EN (`INT32`) {#PCA9685_GPIO_EN}
+
+<Badge type="warning" text="This parameter is only present on some boards." />
+
+Enable GPIO output mode per channel.
+
+On if the output is above the midpoint of PCA9685_MINn and PCA9685_MAXn, otherwise off. Overrides PCA9685_DUTY_EN.
+
+
+**Bitmask:**
+
+- `0`: Put CH1 in GPIO mode
+- `1`: Put CH2 in GPIO mode
+- `2`: Put CH3 in GPIO mode
+- `3`: Put CH4 in GPIO mode
+- `4`: Put CH5 in GPIO mode
+- `5`: Put CH6 in GPIO mode
+- `6`: Put CH7 in GPIO mode
+- `7`: Put CH8 in GPIO mode
+- `8`: Put CH9 in GPIO mode
+- `9`: Put CH10 in GPIO mode
+- `10`: Put CH11 in GPIO mode
+- `11`: Put CH12 in GPIO mode
+- `12`: Put CH13 in GPIO mode
+- `13`: Put CH14 in GPIO mode
+- `14`: Put CH15 in GPIO mode
+- `15`: Put CH16 in GPIO mode
+
+
+Reboot | minValue | maxValue | increment | default | unit | Read-Only
+--- | --- | --- | --- | --- | --- | ---
+&nbsp; | 0 | 65535 |  | 0 |  | &nbsp;
 
 </div>
 
@@ -5653,6 +5690,43 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 
 <div class="param">
 
+### PWM_AUX_GPIO_EN (`INT32`) {#PWM_AUX_GPIO_EN}
+
+<Badge type="warning" text="This parameter is only present on some boards." />
+
+Enable GPIO output mode per channel on PWM Aux.
+
+High if the output is above the midpoint of PWM_AUX_MINn and PWM_AUX_MAXn, otherwise low. Not supported on DShot timers.
+
+
+**Bitmask:**
+
+- `0`: Put CH1 in GPIO mode
+- `1`: Put CH2 in GPIO mode
+- `2`: Put CH3 in GPIO mode
+- `3`: Put CH4 in GPIO mode
+- `4`: Put CH5 in GPIO mode
+- `5`: Put CH6 in GPIO mode
+- `6`: Put CH7 in GPIO mode
+- `7`: Put CH8 in GPIO mode
+- `8`: Put CH9 in GPIO mode
+- `9`: Put CH10 in GPIO mode
+- `10`: Put CH11 in GPIO mode
+- `11`: Put CH12 in GPIO mode
+- `12`: Put CH13 in GPIO mode
+- `13`: Put CH14 in GPIO mode
+- `14`: Put CH15 in GPIO mode
+- `15`: Put CH16 in GPIO mode
+
+
+Reboot | minValue | maxValue | increment | default | unit | Read-Only
+--- | --- | --- | --- | --- | --- | ---
+&check; | 0 | 65535 |  | 0 |  | &nbsp;
+
+</div>
+
+<div class="param">
+
 ### PWM_AUX_MAX1 (`INT32`) {#PWM_AUX_MAX1}
 
 <Badge type="warning" text="This parameter is only present on some boards." />
@@ -7368,6 +7442,43 @@ The default failsafe value is set according to the selected function:
 Reboot | minValue | maxValue | increment | default | unit | Read-Only
 --- | --- | --- | --- | --- | --- | ---
 &nbsp; |  |  |  | 0 |  | &nbsp;
+
+</div>
+
+<div class="param">
+
+### PWM_MAIN_GPIO_EN (`INT32`) {#PWM_MAIN_GPIO_EN}
+
+<Badge type="warning" text="This parameter is only present on some boards." />
+
+Enable GPIO output mode per channel on PWM Main.
+
+High if the output is above the midpoint of PWM_MAIN_MINn and PWM_MAIN_MAXn, otherwise low. Not supported on DShot timers.
+
+
+**Bitmask:**
+
+- `0`: Put CH1 in GPIO mode
+- `1`: Put CH2 in GPIO mode
+- `2`: Put CH3 in GPIO mode
+- `3`: Put CH4 in GPIO mode
+- `4`: Put CH5 in GPIO mode
+- `5`: Put CH6 in GPIO mode
+- `6`: Put CH7 in GPIO mode
+- `7`: Put CH8 in GPIO mode
+- `8`: Put CH9 in GPIO mode
+- `9`: Put CH10 in GPIO mode
+- `10`: Put CH11 in GPIO mode
+- `11`: Put CH12 in GPIO mode
+- `12`: Put CH13 in GPIO mode
+- `13`: Put CH14 in GPIO mode
+- `14`: Put CH15 in GPIO mode
+- `15`: Put CH16 in GPIO mode
+
+
+Reboot | minValue | maxValue | increment | default | unit | Read-Only
+--- | --- | --- | --- | --- | --- | ---
+&check; | 0 | 65535 |  | 0 |  | &nbsp;
 
 </div>
 
@@ -26402,7 +26513,7 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 
 ## Airspeed Validator
 
-<div class="param-group" style="--param-count: 15">
+<div class="param-group" style="--param-count: 16">
 
 <div class="param">
 
@@ -26412,16 +26523,16 @@ Enable checks on airspeed sensors.
 
 Controls which checks are run to check airspeed data for validity. Only applied if ASPD_PRIMARY > 0.
 
-Note: The missing data check (bit 0) is implicitly always enabled when ASPD_DO_CHECKS > 0, even if bit 0 is not explicitly set.
+Clearing a bit clears a failure of that check.
 
 
 **Bitmask:**
 
-- `0`: Only data missing check (triggers if more than 1s no data)
+- `0`: Data missing check (triggers if more than 1s no data. Always on, bit is ignored)
 - `1`: Data stuck (triggers if data is exactly constant for 2s in FW mode)
 - `2`: Innovation check (see ASPD_FS_INNOV)
 - `3`: Load factor check (triggers if measurement is below stall speed)
-- `4`: First principle check (airspeed change vs. throttle and pitch)
+- `4`: First principle check (TECS integrators, see ASPD_FP_THR)
 
 
 Reboot | minValue | maxValue | increment | default | unit | Read-Only
@@ -26451,20 +26562,31 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 
 <div class="param">
 
-### ASPD_FP_T_WINDOW (`FLOAT`) {#ASPD_FP_T_WINDOW}
+### ASPD_FP_PTCH (`FLOAT`) {#ASPD_FP_PTCH}
 
-First principle airspeed check time window.
+First principle check, pitch integrator limit.
 
-Window for comparing airspeed change to throttle and pitch change.
-Triggers when the airspeed change within this window is negative while throttle increases
-and the vehicle pitches down.
-Is meant to catch degrading airspeed blockages as can happen when flying through icing conditions.
-Relies on  FW_THR_TRIM being set accurately.
+See ASPD_FP_THR.
 
 
 Reboot | minValue | maxValue | increment | default | unit | Read-Only
 --- | --- | --- | --- | --- | --- | ---
-&nbsp; | 0 |  |  | 2.0 | s | &nbsp;
+&nbsp; | -1.0 | 0.0 |  | -0.2 | rad | &nbsp;
+
+</div>
+
+<div class="param">
+
+### ASPD_FP_THR (`FLOAT`) {#ASPD_FP_THR}
+
+First principle check, throttle integrator limit.
+
+The first principle check fails when throttle_integ > ASPD_FP_THR and pitch_integ < ASPD_FP_PTCH, using the TECS integrators after 60 s of level flight on the selected airspeed sensor with FW_USE_AIRSPD enabled. A failure persists until bit 4 of ASPD_DO_CHECKS is cleared.
+
+
+Reboot | minValue | maxValue | increment | default | unit | Read-Only
+--- | --- | --- | --- | --- | --- | ---
+&nbsp; | 0.0 | 1.0 |  | 0.2 | norm | &nbsp;
 
 </div>
 
@@ -28084,7 +28206,22 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 
 ## Circuit Breaker
 
-<div class="param-group" style="--param-count: 6">
+<div class="param-group" style="--param-count: 7">
+
+<div class="param">
+
+### CBRK_BAT_CHK (`INT32`) {#CBRK_BAT_CHK}
+
+Circuit breaker for battery checks.
+
+Setting this parameter to 284953 disables the battery warnings, arming checks and failsafes. WARNING: ENABLING THIS CIRCUIT BREAKER IS AT OWN RISK
+
+
+Reboot | minValue | maxValue | increment | default | unit | Read-Only
+--- | --- | --- | --- | --- | --- | ---
+&nbsp; | 0 | 284953 |  | 0 |  | &nbsp;
+
+</div>
 
 <div class="param">
 
@@ -28128,9 +28265,7 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 
 Circuit breaker for power supply check.
 
-Setting this parameter to 894281 will disable the power valid
-checks in the commander.
-WARNING: ENABLING THIS CIRCUIT BREAKER IS AT OWN RISK
+Setting this parameter to 894281 disables the flight controller power supply checks: 5V rail voltage, 5V overcurrent, power module connected and COM_POWER_COUNT. Boards that can't sense their supply skip these checks without it. The battery checks are disabled with CBRK_BAT_CHK. WARNING: ENABLING THIS CIRCUIT BREAKER IS AT OWN RISK
 
 
 Reboot | minValue | maxValue | increment | default | unit | Read-Only
@@ -28525,7 +28660,7 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 
 Require a Return destination to arm.
 
-Only used when RTL_TYPE is 5 (rally points only), where Return has no destination without a rally point. Set to 0 to only warn.
+RTL_TYPE 5 requires a rally point. RTL_TYPE 7 requires a multicopter, firmware with the mission route cache and a usable mission route. Set to 0 to only warn when arming.
 
 
 **Values:**
@@ -35764,7 +35899,7 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 
 ## Failure Detector
 
-<div class="param-group" style="--param-count: 7">
+<div class="param-group" style="--param-count: 9">
 
 <div class="param">
 
@@ -35851,6 +35986,33 @@ Setting this value to 0 disables the feature.
 Reboot | minValue | maxValue | increment | default | unit | Read-Only
 --- | --- | --- | --- | --- | --- | ---
 &nbsp; | 0 | 1000 | 1 | 30 |  | &nbsp;
+
+</div>
+
+<div class="param">
+
+### FD_RATE_ERR (`FLOAT`) {#FD_RATE_ERR}
+
+Roll and pitch rate tracking error threshold.
+
+Exceeding it for FD_RATE_ERR_T triggers like FD_TILT_ERROR. Not checked when landed or in VTOL transition. Below MC_{ROLL,PITCH}RATE_MAX and FW_{R,P}_RMAX* to also detect a vehicle that cannot rotate. 0 to disable.
+
+
+Reboot | minValue | maxValue | increment | default | unit | Read-Only
+--- | --- | --- | --- | --- | --- | ---
+&nbsp; | 0.0 | 1000.0 | 5 | 0.0 | deg/s | &nbsp;
+
+</div>
+
+<div class="param">
+
+### FD_RATE_ERR_T (`FLOAT`) {#FD_RATE_ERR_T}
+
+Rate tracking failure trigger time.
+
+Reboot | minValue | maxValue | increment | default | unit | Read-Only
+--- | --- | --- | --- | --- | --- | ---
+&nbsp; | 0.02 | 5.0 |  | 0.5 | s | &nbsp;
 
 </div>
 
@@ -36397,7 +36559,7 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 
 ## GPS
 
-<div class="param-group" style="--param-count: 23">
+<div class="param-group" style="--param-count: 24">
 
 <div class="param">
 
@@ -36666,9 +36828,12 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 
 <div class="param">
 
-### GPS_SAT_INFO (`INT32`) {#GPS_SAT_INFO}
+### GPS_PUB_TUN (`INT32`) {#GPS_PUB_TUN}
 
-Enable sat info (if available).
+Send the receiver output over the DroneCAN tunnel.
+
+Everything the receiver outputs, whatever its protocol, goes to the flight controller's log (UAVCAN_SUB_TUN), at the lowest CAN priority and as fast as the bus allows.
+
 
 **Values:**
 
@@ -36678,6 +36843,27 @@ Enable sat info (if available).
 Reboot | minValue | maxValue | increment | default | unit | Read-Only
 --- | --- | --- | --- | --- | --- | ---
 &check; |  |  |  | Disabled (0) |  | &nbsp;
+
+</div>
+
+<div class="param">
+
+### GPS_SAT_INFO (`INT32`) {#GPS_SAT_INFO}
+
+Satellite info (if available).
+
+Per signal is only output for logging the raw receiver data, e.g. with GPS_DUMP_COMM or the DroneCAN tunnel.
+
+
+**Bitmask:**
+
+- `0`: Per satellite
+- `1`: Per signal (u-blox NAV-SIG)
+
+
+Reboot | minValue | maxValue | increment | default | unit | Read-Only
+--- | --- | --- | --- | --- | --- | ---
+&check; | 0 | 3 |  | 0 |  | &nbsp;
 
 </div>
 
@@ -37125,7 +37311,7 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 
 ## Geometry
 
-<div class="param-group" style="--param-count: 261">
+<div class="param-group" style="--param-count: 262">
 
 <div class="param">
 
@@ -37158,6 +37344,7 @@ Some are generic, while others are specifically fit to a certain vehicle with a 
 - `13`: Rover (Mecanum)
 - `14`: Spacecraft 2D
 - `15`: Spacecraft 3D
+- `16`: Thrust Vectoring
 
 
 Reboot | minValue | maxValue | increment | default | unit | Read-Only
@@ -41322,6 +41509,21 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 
 <div class="param">
 
+### CA_TVC_RPM_TRIM (`FLOAT`) {#CA_TVC_RPM_TRIM}
+
+Thrust vectoring trim rotor speed.
+
+Rotor speed at which the vane torque coefficients are defined, typically the hover one. Used by the Thrust Vectoring airframe to scale the vane deflections with the airflow, which is proportional to the square of the rotor speed reported by the ESC of Motor 1. Set to 0, or without ESC telemetry, the airflow is taken proportional to the thrust setpoint divided by the hover thrust.
+
+
+Reboot | minValue | maxValue | increment | default | unit | Read-Only
+--- | --- | --- | --- | --- | --- | ---
+&nbsp; | 0 | 100000 | 100 | 0 | rpm | &nbsp;
+
+</div>
+
+<div class="param">
+
 ### SIM_GZ_SV_MAXA1 (`FLOAT`) {#SIM_GZ_SV_MAXA1}
 
 Servo 1 Angle at Maximum.
@@ -41596,7 +41798,7 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 
 ## Hiwonder EMM
 
-<div class="param-group" style="--param-count: 1">
+<div class="param-group" style="--param-count: 6">
 
 <div class="param">
 
@@ -41612,6 +41814,97 @@ Enable the Hiwonder Encoder Motor Module (EMM) motor driver.
 Reboot | minValue | maxValue | increment | default | unit | Read-Only
 --- | --- | --- | --- | --- | --- | ---
 &check; |  |  |  | Disabled (0) |  | &nbsp;
+
+</div>
+
+<div class="param">
+
+### HWNDR_EMM_CPR (`INT32`) {#HWNDR_EMM_CPR}
+
+Encoder counts per motor shaft revolution.
+
+Four times the encoder pulses per revolution of the motor shaft, e.g. 44 for the 11 pulse encoder of the JGB37-520.
+
+
+Reboot | minValue | maxValue | increment | default | unit | Read-Only
+--- | --- | --- | --- | --- | --- | ---
+&nbsp; | 1 | 10000 |  | 44 |  | &nbsp;
+
+</div>
+
+<div class="param">
+
+### HWNDR_EMM_ENCPOL (`INT32`) {#HWNDR_EMM_ENCPOL}
+
+Invert encoder polarity.
+
+Enable if the motors run at full speed or stall in Velocity mode, which means the encoder counts in the opposite direction of the motor.
+
+
+**Values:**
+
+- `0`: Disabled
+- `1`: Enabled
+
+Reboot | minValue | maxValue | increment | default | unit | Read-Only
+--- | --- | --- | --- | --- | --- | ---
+&nbsp; |  |  |  | Disabled (0) |  | &nbsp;
+
+</div>
+
+<div class="param">
+
+### HWNDR_EMM_GEAR (`FLOAT`) {#HWNDR_EMM_GEAR}
+
+Gearbox ratio of the motors.
+
+Motor shaft revolutions per wheel revolution, from the motor label, e.g. 90 for JGB37-520 12V 110RPM. Used with HWNDR_EMM_CPR to convert the encoder counts to wheel rotation.
+
+
+Reboot | minValue | maxValue | increment | default | unit | Read-Only
+--- | --- | --- | --- | --- | --- | ---
+&nbsp; | 0.01 | 10000 |  | 90 |  | &nbsp;
+
+</div>
+
+<div class="param">
+
+### HWNDR_EMM_MTYPE (`INT32`) {#HWNDR_EMM_MTYPE}
+
+Motor type connected to the module.
+
+**Values:**
+
+- `0`: Without encoder
+- `1`: TT encoder motor
+- `2`: N20 encoder motor
+- `3`: JGB37-520 encoder motor (any gear ratio)
+
+
+Reboot | minValue | maxValue | increment | default | unit | Read-Only
+--- | --- | --- | --- | --- | --- | ---
+&nbsp; |  |  |  | 3 |  | &nbsp;
+
+</div>
+
+<div class="param">
+
+### HWNDR_EMM_OPMODE (`INT32`) {#HWNDR_EMM_OPMODE}
+
+Motor control mode.
+
+Use Effort for motors without encoders or for high speed, low gear ratio motors that shake at low speed in Velocity mode.
+
+
+**Values:**
+
+- `0`: Velocity (closed loop, uses encoders)
+- `1`: Effort (open loop PWM duty cycle)
+
+
+Reboot | minValue | maxValue | increment | default | unit | Read-Only
+--- | --- | --- | --- | --- | --- | ---
+&nbsp; |  |  |  | 0 |  | &nbsp;
 
 </div>
 
@@ -44240,11 +44533,7 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 
 Deadzone for sticks (only specific use cases).
 
-Range around stick center ignored to prevent
-vehicle drift from stick hardware inaccuracy.
-
-Does not apply to any precise constant input like
-throttle and attitude or rate piloting.
+Range around stick center ignored to prevent vehicle drift from stick hardware inaccuracy. Multicopters do not apply it to precise constant input like throttle and attitude or rate piloting. Rover manual modes apply it to every stick.
 
 
 Reboot | minValue | maxValue | increment | default | unit | Read-Only
@@ -44357,9 +44646,9 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 Leg search margin of the multicopter mission rejoin.
 
 Mission legs up to this much farther from the vehicle than the nearest leg
-are also considered for the rejoin (MIS_ROUTE_JOIN). Example: with the
-nearest leg 10 m away and the current leg 35 m away, 30 m rejoins the
-current leg.
+are also considered for the rejoin (MIS_ROUTE_JOIN) and for the Return
+along the route (RTL_TYPE 7). Example: with the nearest leg 10 m away and
+the current leg 35 m away, 30 m rejoins the current leg.
 
 
 Reboot | minValue | maxValue | increment | default | unit | Read-Only
@@ -44398,9 +44687,7 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 
 Rejoin the mission route when Mission starts or resumes in flight.
 
-A multicopter joins the route near it instead of flying to the
-current item. Skipped items do not run. Keep this off for camera
-surveys, which would miss images.
+A multicopter joins the route near it instead of flying to the current item. If it cannot join, it holds and retries. Skipped items do not run. Keep this off for camera surveys, which would miss images.
 
 
 **Values:**
@@ -47049,7 +47336,7 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 
 ## Multicopter Rate Control
 
-<div class="param-group" style="--param-count: 22">
+<div class="param-group" style="--param-count: 23">
 
 <div class="param">
 
@@ -47194,6 +47481,21 @@ Pitch rate proportional gain, i.e. control output for angular speed error 1 rad/
 Reboot | minValue | maxValue | increment | default | unit | Read-Only
 --- | --- | --- | --- | --- | --- | ---
 &nbsp; | 0.01 | 0.6 | 0.01 | 0.15 |  | &nbsp;
+
+</div>
+
+<div class="param">
+
+### MC_PRECESS_GAIN (`FLOAT`) {#MC_PRECESS_GAIN}
+
+Gyroscopic torque compensation gain.
+
+Cancels the gyroscopic torque that the angular momentum of the rotors exerts on the body when it rotates, using the rotor speeds reported by the ESCs. Dominant on single-rotor vehicles; on multirotors it only matters when the CW and CCW rotors spin at different speeds. Set to 0 to disable.
+
+
+Reboot | minValue | maxValue | increment | default | unit | Read-Only
+--- | --- | --- | --- | --- | --- | ---
+&nbsp; | 0.0 | 1.0 |  | 0.0 |  | &nbsp;
 
 </div>
 
@@ -50679,7 +50981,7 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 
 ## Return Mode
 
-<div class="param-group" style="--param-count: 11">
+<div class="param-group" style="--param-count: 12">
 
 <div class="param">
 
@@ -50825,6 +51127,24 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 
 <div class="param">
 
+### RTL_RP_SEG_DIST (`FLOAT`) {#RTL_RP_SEG_DIST}
+
+Leg search margin for rally points of the route Return.
+
+With RTL_TYPE 7, the Return can leave the mission route for a rally point
+on its nearest leg, and on legs up to this much farther from it. Example:
+with the nearest leg 10 m away and another leg 35 m away, 30 m considers
+both.
+
+
+Reboot | minValue | maxValue | increment | default | unit | Read-Only
+--- | --- | --- | --- | --- | --- | ---
+&nbsp; | 0 |  | 1 | 30.0 | m | &nbsp;
+
+</div>
+
+<div class="param">
+
 ### RTL_TIME_FACTOR (`FLOAT`) {#RTL_TIME_FACTOR}
 
 Return time estimate safety margin factor.
@@ -50875,6 +51195,8 @@ Return mode destination and flight path (home location, rally point, mission lan
 
 - 6 (Home if battery allows, else rally point): Return to home if time estimate to home is less than battery remaining estimate. Otherwise, or if battery remaining estimate is not available, return to the closest safe point (home or rally point).
 
+- 7 (Mission route to rally point, landing or home): On multicopters with the mission route cache, follow the route to a rally point. Without a usable rally point, follow the route to the mission landing or back to its start and then to home. Other configurations use type 0.
+
 
 **Values:**
 
@@ -50885,6 +51207,7 @@ Return mode destination and flight path (home location, rally point, mission lan
 - `4`: Mission path, closest of landing or home
 - `5`: Direct to rally point only
 - `6`: Home if battery allows, else rally point
+- `7`: Mission route to rally point, landing or home
 
 
 Reboot | minValue | maxValue | increment | default | unit | Read-Only
@@ -51309,7 +51632,7 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 
 ## Rover Rate Control
 
-<div class="param-group" style="--param-count: 10">
+<div class="param-group" style="--param-count: 9">
 
 <div class="param">
 
@@ -51431,21 +51754,6 @@ The minimum threshold for the yaw rate measurement not to be interpreted as zero
 Reboot | minValue | maxValue | increment | default | unit | Read-Only
 --- | --- | --- | --- | --- | --- | ---
 &nbsp; | 0 | 100 | 0.01 | 3.0 | deg/s | &nbsp;
-
-</div>
-
-<div class="param">
-
-### RO_YAW_STICK_DZ (`FLOAT`) {#RO_YAW_STICK_DZ}
-
-Yaw stick deadzone.
-
-Percentage of stick input range that will be interpreted as zero around the stick centered value.
-
-
-Reboot | minValue | maxValue | increment | default | unit | Read-Only
---- | --- | --- | --- | --- | --- | ---
-&nbsp; | 0 | 1 | 0.01 | 0.1 |  | &nbsp;
 
 </div>
 
@@ -55062,10 +55370,7 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 
 Optical flow sensor 0 measurement delay relative to IMU.
 
-Assumes measurement is timestamped at trailing edge of integration
-period. Applied to timestamp_sample of the published data. The default
-matches a DroneCAN flow node, whose frame reaches the flight controller
-about 7 ms after its integration window closes.
+Time from the end of the flow integration interval to the sample timestamp. Must include the transport latency if samples are stamped on arrival, e.g. DroneCAN nodes or MAVLink sensors without timesync. The default matches a DroneCAN flow node.
 
 
 Reboot | minValue | maxValue | increment | default | unit | Read-Only
@@ -55193,10 +55498,7 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 
 Optical flow sensor 1 measurement delay relative to IMU.
 
-Assumes measurement is timestamped at trailing edge of integration
-period. Applied to timestamp_sample of the published data. The default
-matches a DroneCAN flow node, whose frame reaches the flight controller
-about 7 ms after its integration window closes.
+Time from the end of the flow integration interval to the sample timestamp. Must include the transport latency if samples are stamped on arrival, e.g. DroneCAN nodes or MAVLink sensors without timesync. The default matches a DroneCAN flow node.
 
 
 Reboot | minValue | maxValue | increment | default | unit | Read-Only
@@ -62697,7 +62999,133 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 
 ## Simulation In Hardware
 
-<div class="param-group" style="--param-count: 42">
+<div class="param-group" style="--param-count: 61">
+
+<div class="param">
+
+### SIH_ACC0_B_STD (`FLOAT`) {#SIH_ACC0_B_STD}
+
+IMU 0 accelerometer bias standard deviation.
+
+Steady-state standard deviation of the drifting bias, a first-order Gauss-Markov process. Set to 0 to disable.
+
+
+Reboot | minValue | maxValue | increment | default | unit | Read-Only
+--- | --- | --- | --- | --- | --- | ---
+&nbsp; | 0.0 | 1.0 |  | 0.03 | m/s^2 | &nbsp;
+
+</div>
+
+<div class="param">
+
+### SIH_ACC0_B_TAU (`FLOAT`) {#SIH_ACC0_B_TAU}
+
+IMU 0 accelerometer bias correlation time.
+
+Reboot | minValue | maxValue | increment | default | unit | Read-Only
+--- | --- | --- | --- | --- | --- | ---
+&nbsp; | 1.0 | 100000.0 |  | 300.0 | s | &nbsp;
+
+</div>
+
+<div class="param">
+
+### SIH_ACC0_NOISE (`FLOAT`) {#SIH_ACC0_NOISE}
+
+IMU 0 accelerometer white noise density.
+
+Independent of the simulation rate. Set to 0 to disable.
+
+
+Reboot | minValue | maxValue | increment | default | unit | Read-Only
+--- | --- | --- | --- | --- | --- | ---
+&nbsp; | 0.0 | 1.0 |  | 0.007 | m/s^2/sqrt(Hz) | &nbsp;
+
+</div>
+
+<div class="param">
+
+### SIH_ACC1_B_STD (`FLOAT`) {#SIH_ACC1_B_STD}
+
+IMU 1 accelerometer bias standard deviation.
+
+Steady-state standard deviation of the drifting bias, a first-order Gauss-Markov process. Set to 0 to disable.
+
+
+Reboot | minValue | maxValue | increment | default | unit | Read-Only
+--- | --- | --- | --- | --- | --- | ---
+&nbsp; | 0.0 | 1.0 |  | 0.03 | m/s^2 | &nbsp;
+
+</div>
+
+<div class="param">
+
+### SIH_ACC1_B_TAU (`FLOAT`) {#SIH_ACC1_B_TAU}
+
+IMU 1 accelerometer bias correlation time.
+
+Reboot | minValue | maxValue | increment | default | unit | Read-Only
+--- | --- | --- | --- | --- | --- | ---
+&nbsp; | 1.0 | 100000.0 |  | 300.0 | s | &nbsp;
+
+</div>
+
+<div class="param">
+
+### SIH_ACC1_NOISE (`FLOAT`) {#SIH_ACC1_NOISE}
+
+IMU 1 accelerometer white noise density.
+
+Independent of the simulation rate. Set to 0 to disable.
+
+
+Reboot | minValue | maxValue | increment | default | unit | Read-Only
+--- | --- | --- | --- | --- | --- | ---
+&nbsp; | 0.0 | 1.0 |  | 0.007 | m/s^2/sqrt(Hz) | &nbsp;
+
+</div>
+
+<div class="param">
+
+### SIH_ACC2_B_STD (`FLOAT`) {#SIH_ACC2_B_STD}
+
+IMU 2 accelerometer bias standard deviation.
+
+Steady-state standard deviation of the drifting bias, a first-order Gauss-Markov process. Set to 0 to disable.
+
+
+Reboot | minValue | maxValue | increment | default | unit | Read-Only
+--- | --- | --- | --- | --- | --- | ---
+&nbsp; | 0.0 | 1.0 |  | 0.03 | m/s^2 | &nbsp;
+
+</div>
+
+<div class="param">
+
+### SIH_ACC2_B_TAU (`FLOAT`) {#SIH_ACC2_B_TAU}
+
+IMU 2 accelerometer bias correlation time.
+
+Reboot | minValue | maxValue | increment | default | unit | Read-Only
+--- | --- | --- | --- | --- | --- | ---
+&nbsp; | 1.0 | 100000.0 |  | 300.0 | s | &nbsp;
+
+</div>
+
+<div class="param">
+
+### SIH_ACC2_NOISE (`FLOAT`) {#SIH_ACC2_NOISE}
+
+IMU 2 accelerometer white noise density.
+
+Independent of the simulation rate. Set to 0 to disable.
+
+
+Reboot | minValue | maxValue | increment | default | unit | Read-Only
+--- | --- | --- | --- | --- | --- | ---
+&nbsp; | 0.0 | 1.0 |  | 0.007 | m/s^2/sqrt(Hz) | &nbsp;
+
+</div>
 
 <div class="param">
 
@@ -62926,6 +63354,132 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 
 <div class="param">
 
+### SIH_GYR0_B_STD (`FLOAT`) {#SIH_GYR0_B_STD}
+
+IMU 0 gyroscope bias standard deviation.
+
+Steady-state standard deviation of the drifting bias, a first-order Gauss-Markov process. Set to 0 to disable.
+
+
+Reboot | minValue | maxValue | increment | default | unit | Read-Only
+--- | --- | --- | --- | --- | --- | ---
+&nbsp; | 0.0 | 0.1 |  | 0.003 | rad/s | &nbsp;
+
+</div>
+
+<div class="param">
+
+### SIH_GYR0_B_TAU (`FLOAT`) {#SIH_GYR0_B_TAU}
+
+IMU 0 gyroscope bias correlation time.
+
+Reboot | minValue | maxValue | increment | default | unit | Read-Only
+--- | --- | --- | --- | --- | --- | ---
+&nbsp; | 1.0 | 100000.0 |  | 1000.0 | s | &nbsp;
+
+</div>
+
+<div class="param">
+
+### SIH_GYR0_NOISE (`FLOAT`) {#SIH_GYR0_NOISE}
+
+IMU 0 gyroscope white noise density.
+
+Independent of the simulation rate. Set to 0 to disable.
+
+
+Reboot | minValue | maxValue | increment | default | unit | Read-Only
+--- | --- | --- | --- | --- | --- | ---
+&nbsp; | 0.0 | 0.1 |  | 0.0007 | rad/s/sqrt(Hz) | &nbsp;
+
+</div>
+
+<div class="param">
+
+### SIH_GYR1_B_STD (`FLOAT`) {#SIH_GYR1_B_STD}
+
+IMU 1 gyroscope bias standard deviation.
+
+Steady-state standard deviation of the drifting bias, a first-order Gauss-Markov process. Set to 0 to disable.
+
+
+Reboot | minValue | maxValue | increment | default | unit | Read-Only
+--- | --- | --- | --- | --- | --- | ---
+&nbsp; | 0.0 | 0.1 |  | 0.003 | rad/s | &nbsp;
+
+</div>
+
+<div class="param">
+
+### SIH_GYR1_B_TAU (`FLOAT`) {#SIH_GYR1_B_TAU}
+
+IMU 1 gyroscope bias correlation time.
+
+Reboot | minValue | maxValue | increment | default | unit | Read-Only
+--- | --- | --- | --- | --- | --- | ---
+&nbsp; | 1.0 | 100000.0 |  | 1000.0 | s | &nbsp;
+
+</div>
+
+<div class="param">
+
+### SIH_GYR1_NOISE (`FLOAT`) {#SIH_GYR1_NOISE}
+
+IMU 1 gyroscope white noise density.
+
+Independent of the simulation rate. Set to 0 to disable.
+
+
+Reboot | minValue | maxValue | increment | default | unit | Read-Only
+--- | --- | --- | --- | --- | --- | ---
+&nbsp; | 0.0 | 0.1 |  | 0.0007 | rad/s/sqrt(Hz) | &nbsp;
+
+</div>
+
+<div class="param">
+
+### SIH_GYR2_B_STD (`FLOAT`) {#SIH_GYR2_B_STD}
+
+IMU 2 gyroscope bias standard deviation.
+
+Steady-state standard deviation of the drifting bias, a first-order Gauss-Markov process. Set to 0 to disable.
+
+
+Reboot | minValue | maxValue | increment | default | unit | Read-Only
+--- | --- | --- | --- | --- | --- | ---
+&nbsp; | 0.0 | 0.1 |  | 0.003 | rad/s | &nbsp;
+
+</div>
+
+<div class="param">
+
+### SIH_GYR2_B_TAU (`FLOAT`) {#SIH_GYR2_B_TAU}
+
+IMU 2 gyroscope bias correlation time.
+
+Reboot | minValue | maxValue | increment | default | unit | Read-Only
+--- | --- | --- | --- | --- | --- | ---
+&nbsp; | 1.0 | 100000.0 |  | 1000.0 | s | &nbsp;
+
+</div>
+
+<div class="param">
+
+### SIH_GYR2_NOISE (`FLOAT`) {#SIH_GYR2_NOISE}
+
+IMU 2 gyroscope white noise density.
+
+Independent of the simulation rate. Set to 0 to disable.
+
+
+Reboot | minValue | maxValue | increment | default | unit | Read-Only
+--- | --- | --- | --- | --- | --- | ---
+&nbsp; | 0.0 | 0.1 |  | 0.0007 | rad/s/sqrt(Hz) | &nbsp;
+
+</div>
+
+<div class="param">
+
 ### SIH_IMU_COUNT (`INT32`) {#SIH_IMU_COUNT}
 
 Number of simulated IMUs.
@@ -63050,7 +63604,7 @@ The maximum freefall velocity can be computed as V=10*MASS/KDV [m/s]
 
 Reboot | minValue | maxValue | increment | default | unit | Read-Only
 --- | --- | --- | --- | --- | --- | ---
-&nbsp; | 0.0 |  | 0.05 | 1.0 | N/(m/s) | &nbsp;
+&nbsp; | 0.0 |  | 0.05 | 0.5 | N/(m/s) | &nbsp;
 
 </div>
 
@@ -63268,6 +63822,22 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 
 <div class="param">
 
+### SIH_PLAT_VN (`FLOAT`) {#SIH_PLAT_VN}
+
+Platform velocity towards north.
+
+Velocity of the ground, to simulate taking off from and landing on a moving platform.
+While on the ground, a multicopter or VTOL moves with it.
+
+
+Reboot | minValue | maxValue | increment | default | unit | Read-Only
+--- | --- | --- | --- | --- | --- | ---
+&nbsp; |  |  |  | 0 | m/s | &nbsp;
+
+</div>
+
+<div class="param">
+
 ### SIH_Q_MAX (`FLOAT`) {#SIH_Q_MAX}
 
 Max multicopter propeller torque.
@@ -63342,6 +63912,9 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 
 Vehicle type.
 
+The ducted fan is only available in builds that include the thrust vectoring airframe (CONFIG_CONTROL_ALLOCATOR_THRUST_VECTORING).
+
+
 **Values:**
 
 - `0`: Quadcopter
@@ -63351,6 +63924,7 @@ Vehicle type.
 - `4`: Hexacopter
 - `5`: Rover Ackermann
 - `6`: Rover Differential
+- `7`: Ducted Fan
 
 
 Reboot | minValue | maxValue | increment | default | unit | Read-Only
@@ -64394,7 +64968,7 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 
 ## System
 
-<div class="param-group" style="--param-count: 27">
+<div class="param-group" style="--param-count: 29">
 
 <div class="param">
 
@@ -64759,6 +65333,21 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 
 <div class="param">
 
+### SYS_HAS_NUM_BAT (`INT32`) {#SYS_HAS_NUM_BAT}
+
+Control how many batteries are required.
+
+Set to 0 to disable. Arming requires this many batteries that are connected and reported within the last 5 s. If the count drops below this value in flight and was met at arming, a critical battery warning is raised until disarm (action per COM_LOW_BAT_ACT). Not checked while CBRK_BAT_CHK is set.
+
+
+Reboot | minValue | maxValue | increment | default | unit | Read-Only
+--- | --- | --- | --- | --- | --- | ---
+&nbsp; | 0 | 3 |  | 0 |  | &nbsp;
+
+</div>
+
+<div class="param">
+
 ### SYS_HAS_NUM_DIST (`INT32`) {#SYS_HAS_NUM_DIST}
 
 Number of distance sensors to check being available.
@@ -64857,6 +65446,26 @@ value, which can be used for log analysis).
 Reboot | minValue | maxValue | increment | default | unit | Read-Only
 --- | --- | --- | --- | --- | --- | ---
 &check; |  |  |  | 0 |  | &nbsp;
+
+</div>
+
+<div class="param">
+
+### SYS_LED_OFF (`INT32`) {#SYS_LED_OFF}
+
+Turn off the board status LEDs.
+
+The LEDs are still on during boot, until PX4 has started.
+
+
+**Values:**
+
+- `0`: Disabled
+- `1`: Enabled
+
+Reboot | minValue | maxValue | increment | default | unit | Read-Only
+--- | --- | --- | --- | --- | --- | ---
+&check; |  |  |  | Disabled (0) |  | &nbsp;
 
 </div>
 
@@ -68239,7 +68848,7 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 
 ## UAVCAN
 
-<div class="param-group" style="--param-count: 53">
+<div class="param-group" style="--param-count: 54">
 
 <div class="param">
 
@@ -68631,8 +69240,7 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 
 CAN1 CAN FD data bit rate.
 
-0 runs CAN1 as classic CAN. A rate runs it as CAN FD, with UAVCAN_BITRATE for arbitration and this rate for the data phase; every node on that bus has to support CAN FD. A rate the board's CAN clock can't make, such as 5 or 8 Mbit/s on a 16 MHz clock, leaves the port classic and logs an error at boot.
-
+UAVCAN_BITRATE sets the arbitration rate. Every node on the bus must support CAN FD. A rate the board's CAN clock can't make leaves the port classic and logs an error.
 
 
 **Values:**
@@ -68657,8 +69265,7 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 
 CAN2 CAN FD data bit rate.
 
-0 runs CAN2 as classic CAN. A rate runs it as CAN FD, with UAVCAN_BITRATE for arbitration and this rate for the data phase; every node on that bus has to support CAN FD. A rate the board's CAN clock can't make, such as 5 or 8 Mbit/s on a 16 MHz clock, leaves the port classic and logs an error at boot.
-
+UAVCAN_BITRATE sets the arbitration rate. Every node on the bus must support CAN FD. A rate the board's CAN clock can't make leaves the port classic and logs an error.
 
 
 **Values:**
@@ -69263,6 +69870,27 @@ subscription range finder.
 
 Enable UAVCAN range finder subscription.
 uavcan::equipment::range_sensor::Measurement
+
+
+**Values:**
+
+- `0`: Disabled
+- `1`: Enabled
+
+Reboot | minValue | maxValue | increment | default | unit | Read-Only
+--- | --- | --- | --- | --- | --- | ---
+&check; |  |  |  | Disabled (0) |  | &nbsp;
+
+</div>
+
+<div class="param">
+
+### UAVCAN_SUB_TUN (`INT32`) {#UAVCAN_SUB_TUN}
+
+subscription tunnel.
+
+Enable UAVCAN tunnel subscription and log the received data as dronecan_tunnel_rx.
+uavcan::tunnel::Broadcast
 
 
 **Values:**

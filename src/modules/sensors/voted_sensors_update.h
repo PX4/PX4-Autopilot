@@ -96,8 +96,9 @@ public:
 
 	/**
 	 * read new sensor data
+	 * @param armed	an IMU that first publishes while armed joins the vote once disarmed, unless none is selected yet
 	 */
-	void sensorsPoll(sensor_combined_s &raw);
+	void sensorsPoll(sensor_combined_s &raw, bool armed = false);
 
 	/**
 	 * set the relative timestamps of each sensor timestamp, based on the last sensorsPoll,
@@ -136,6 +137,11 @@ private:
 	void updatePriority(SensorData &sensor, uint8_t index, int32_t priority_configured, bool armed);
 
 	/**
+	 * Apply the configured priorities of one IMU, found by the device ids it publishes
+	 */
+	void updateImuPriorities(uint8_t index, uint32_t accel_device_id, uint32_t gyro_device_id, bool armed);
+
+	/**
 	 * Take an IMU out of the vote without a failover
 	 */
 	void disableImu(uint8_t index);
@@ -146,7 +152,7 @@ private:
 	 * @param raw	Combined sensor data structure into which
 	 *		data should be returned.
 	 */
-	void imuPoll(sensor_combined_s &raw);
+	void imuPoll(sensor_combined_s &raw, bool armed);
 
 	/**
 	 * Check & handle failover of a sensor

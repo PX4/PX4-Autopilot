@@ -1260,7 +1260,7 @@ Mavlink::handle_message(const mavlink_message_t *msg)
 
 		if (vehicle_status_sub.copy(&vehicle_status)
 		    && vehicle_status.arming_state == vehicle_status_s::ARMING_STATE_ARMED) {
-			send_statustext_critical("MAVLink signing: rejected while armed");
+			send_statustext_critical("MAVLink signing: rejected while vehicle armed");
 			return;
 		}
 
@@ -1641,7 +1641,7 @@ Mavlink::update_rate_mult()
 	 * former and at 10 Hz for the latter instead of polling every stream on every loop. */
 	const hrt_abstime now = hrt_absolute_time();
 
-	if (_streams_changed || (now - _streams_rate_update >= 100_ms)) {
+	if (_streams_changed || (now >= _streams_rate_update + 100_ms)) {
 		_streams_const_rate = 0.f;
 		_streams_rate = 0.f;
 

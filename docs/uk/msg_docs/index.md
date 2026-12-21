@@ -58,6 +58,7 @@ Graphs showing how these are used [can be found here](../middleware/uorb_graph.m
 
 - [ActuatorServosV0](ActuatorServosV0.md) — Servo control message.
 - [AirspeedValidatedV0](AirspeedValidatedV0.md)
+- [AirspeedValidatedV1](AirspeedValidatedV1.md) — Validated airspeed.
 - [ArmingCheckReplyV0](ArmingCheckReplyV0.md)
 - [ArmingCheckRequestV0](ArmingCheckRequestV0.md) — Arming check request.
 - [BatteryStatusV0](BatteryStatusV0.md) — Battery status.
@@ -67,9 +68,11 @@ Graphs showing how these are used [can be found here](../middleware/uorb_graph.m
 - [HomePositionV1](HomePositionV1.md) — GPS home position in WGS84 coordinates.
 - [ManualControlSetpointV0](ManualControlSetpointV0.md)
 - [ManualControlSetpointV1](ManualControlSetpointV1.md) — Manual control input.
+- [ModeCompletedV0](ModeCompletedV0.md) — Mode completion result, published by an active mode. Можливі значення nav_state визначені в повідомленні VehicleStatus. Note that this is not always published (e.g. when a user switches modes or on. failsafe activation).
 - [RegisterExtComponentReplyV0](RegisterExtComponentReplyV0.md)
 - [RegisterExtComponentRequestV0](RegisterExtComponentRequestV0.md) — Request to register an external component.
 - [RegisterExtComponentRequestV1](RegisterExtComponentRequestV1.md) — Request to register an external component.
+- [RegisterExtComponentRequestV2](RegisterExtComponentRequestV2.md) — Request to register an external component.
 - [VehicleAttitudeSetpointV0](VehicleAttitudeSetpointV0.md)
 - [VehicleCommandAckV0](VehicleCommandAckV0.md) — Vehicle Command Ackonwledgement uORB message. Used for acknowledging the vehicle command being received. Follows the MAVLink COMMAND_ACK message definition.
 - [VehicleCommandAckV1](VehicleCommandAckV1.md) — Vehicle Command Acknowledgement uORB message.
@@ -92,7 +95,7 @@ Graphs showing how these are used [can be found here](../middleware/uorb_graph.m
 - [ActuatorTest](ActuatorTest.md)
 - [AdcReport](AdcReport.md) — ADC raw data.
 - [Airspeed](Airspeed.md) — Airspeed data from sensors.
-- [AirspeedWind](AirspeedWind.md) — Wind estimate (from airspeed_selector).
+- [AirspeedValidatorStatus](AirspeedValidatorStatus.md) — Airspeed validator status (from airspeed_selector).
 - [AutotuneAttitudeControlStatus](AutotuneAttitudeControlStatus.md) — Autotune attitude control status.
 - [BatteryInfo](BatteryInfo.md) — Battery information.
 - [ButtonEvent](ButtonEvent.md)
@@ -117,6 +120,7 @@ Graphs showing how these are used [can be found here](../middleware/uorb_graph.m
 - [DistanceSensor](DistanceSensor.md) — DISTANCE_SENSOR message data.
 - [DistanceSensorModeChangeRequest](DistanceSensorModeChangeRequest.md)
 - [DronecanNodeStatus](DronecanNodeStatus.md)
+- [DronecanTunnel](DronecanTunnel.md) — Opaque byte stream carried over the DroneCAN tunnel (uavcan.tunnel.Broadcast).
 - [Ekf2Timestamps](Ekf2Timestamps.md) — this message contains the (relative) timestamps of the sensor inputs used by EKF2. Це може бути використано для відтворення.
 - [EscEepromRead](EscEepromRead.md)
 - [EscEepromWrite](EscEepromWrite.md)
@@ -196,7 +200,7 @@ Graphs showing how these are used [can be found here](../middleware/uorb_graph.m
 - [Mission](Mission.md)
 - [MissionResult](MissionResult.md)
 - [MountOrientation](MountOrientation.md)
-- [NavigatorMissionItem](NavigatorMissionItem.md)
+- [NavigatorMissionItem](NavigatorMissionItem.md) — Navigator mission item.
 - [NavigatorStatus](NavigatorStatus.md) — Current status of a Navigator mode. Можливі значення nav_state визначені в повідомленні VehicleStatus.
 - [NeuralControl](NeuralControl.md) — Neural control.
 - [NfsUp](NfsUp.md)
@@ -221,7 +225,7 @@ Graphs showing how these are used [can be found here](../middleware/uorb_graph.m
 - [Ping](Ping.md)
 - [PositionControllerLandingStatus](PositionControllerLandingStatus.md)
 - [PositionControllerStatus](PositionControllerStatus.md)
-- [PositionSetpoint](PositionSetpoint.md) — this file is only used in the position_setpoint triple as a dependency.
+- [PositionSetpoint](PositionSetpoint.md) — Global position setpoint.
 - [PositionSetpointTriplet](PositionSetpointTriplet.md) — Global position setpoint triplet in WGS84 coordinates. Ось наступні три способи вказівань (або просто наступні два або один).
 - [PowerButtonState](PowerButtonState.md) — power button state notification message.
 - [PowerMonitor](PowerMonitor.md) — power monitor message.

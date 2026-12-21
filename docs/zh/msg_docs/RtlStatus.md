@@ -19,13 +19,14 @@ pageClass: is-wide-page
 
 ## Constants
 
-| 参数名                                                                                                                                                                                                  | 类型      | 值 | 描述                                                                                                                                                                                          |
-| ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------- | - | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| <a id="#RTL_STATUS_TYPE_NONE"></a> RTL_STATUS_TYPE_NONE                                                                               | `uint8` | 0 | pending if evaluation can't pe performed currently e.g. when it is still loading the safe points                                                            |
-| <a id="#RTL_STATUS_TYPE_DIRECT_SAFE_POINT"></a> RTL_STATUS_TYPE_DIRECT_SAFE_POINT           | `uint8` | 1 | chosen to directly go to a safe point or home position                                                                                                                                      |
-| <a id="#RTL_STATUS_TYPE_DIRECT_MISSION_LAND"></a> RTL_STATUS_TYPE_DIRECT_MISSION_LAND       | `uint8` | 2 | going straight to the beginning of the mission landing                                                                                                                                      |
-| <a id="#RTL_STATUS_TYPE_FOLLOW_MISSION"></a> RTL_STATUS_TYPE_FOLLOW_MISSION                                      | `uint8` | 3 | Following the mission from start index to mission landing. Start index is current WP if in Mission mode, and closest WP otherwise.                          |
-| <a id="#RTL_STATUS_TYPE_FOLLOW_MISSION_REVERSE"></a> RTL_STATUS_TYPE_FOLLOW_MISSION_REVERSE | `uint8` | 4 | Following the mission in reverse from start index to the beginning of the mission. Start index is previous WP if in Mission mode, and closest WP otherwise. |
+| 参数名                                                                                                                                                                                                                             | 类型      | 值 | 描述                                                                                                                                                                                          |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------- | - | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| <a id="#RTL_STATUS_TYPE_NONE"></a> RTL_STATUS_TYPE_NONE                                                                                                          | `uint8` | 0 | Evaluation pending (e.g. rally points loading), or RTL_TYPE 7 has no route                                          |
+| <a id="#RTL_STATUS_TYPE_DIRECT_SAFE_POINT"></a> RTL_STATUS_TYPE_DIRECT_SAFE_POINT                                      | `uint8` | 1 | chosen to directly go to a safe point or home position                                                                                                                                      |
+| <a id="#RTL_STATUS_TYPE_DIRECT_MISSION_LAND"></a> RTL_STATUS_TYPE_DIRECT_MISSION_LAND                                  | `uint8` | 2 | going straight to the beginning of the mission landing                                                                                                                                      |
+| <a id="#RTL_STATUS_TYPE_FOLLOW_MISSION"></a> RTL_STATUS_TYPE_FOLLOW_MISSION                                                                 | `uint8` | 3 | Following the mission from start index to mission landing. Start index is current WP if in Mission mode, and closest WP otherwise.                          |
+| <a id="#RTL_STATUS_TYPE_FOLLOW_MISSION_REVERSE"></a> RTL_STATUS_TYPE_FOLLOW_MISSION_REVERSE                            | `uint8` | 4 | Following the mission in reverse from start index to the beginning of the mission. Start index is previous WP if in Mission mode, and closest WP otherwise. |
+| <a id="#RTL_STATUS_TYPE_FOLLOW_MISSION_SAFE_POINT"></a> RTL_STATUS_TYPE_FOLLOW_MISSION_SAFE_POINT | `uint8` | 5 | Following the mission route to a rally point, the mission landing or Home (RTL_TYPE 7). NONE while it has no route. |
 
 ## Source Message
 
@@ -45,11 +46,12 @@ bool has_vtol_approach 		      # flag if approaches are defined for current RTL_
 uint8 rtl_type	      		      # Selected Return type
 uint8 safe_point_index 		      # index of the chosen safe point, UINT8_MAX if no rally point was chosen
 
-uint8 RTL_STATUS_TYPE_NONE=0       		# pending if evaluation can't pe performed currently e.g. when it is still loading the safe points
+uint8 RTL_STATUS_TYPE_NONE=0       		# Evaluation pending (e.g. rally points loading), or RTL_TYPE 7 has no route
 uint8 RTL_STATUS_TYPE_DIRECT_SAFE_POINT=1 	# chosen to directly go to a safe point or home position
 uint8 RTL_STATUS_TYPE_DIRECT_MISSION_LAND=2 	# going straight to the beginning of the mission landing
 uint8 RTL_STATUS_TYPE_FOLLOW_MISSION=3 		# Following the mission from start index to mission landing. Start index is current WP if in Mission mode, and closest WP otherwise.
 uint8 RTL_STATUS_TYPE_FOLLOW_MISSION_REVERSE=4 	# Following the mission in reverse from start index to the beginning of the mission. Start index is previous WP if in Mission mode, and closest WP otherwise.
+uint8 RTL_STATUS_TYPE_FOLLOW_MISSION_SAFE_POINT=5 # Following the mission route to a rally point, the mission landing or Home (RTL_TYPE 7). NONE while it has no route.
 ```
 
 :::

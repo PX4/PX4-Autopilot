@@ -177,10 +177,6 @@ private:
 	void PublishBaroBias(const hrt_abstime &timestamp);
 #endif // CONFIG_EKF2_BAROMETER
 
-#if defined(CONFIG_EKF2_RANGE_FINDER)
-	void PublishRngHgtBias(const hrt_abstime &timestamp);
-#endif // CONFIG_EKF2_RANGE_FINDER
-
 #if defined(CONFIG_EKF2_EXTERNAL_VISION)
 	void PublishEvPosBias(const hrt_abstime &timestamp);
 #endif // CONFIG_EKF2_EXTERNAL_VISION

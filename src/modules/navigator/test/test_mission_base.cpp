@@ -97,6 +97,7 @@ public:
 		_mission_store.setItems(items);
 		_mission.count = static_cast<int32_t>(_mission_store.itemCount());
 		_mission.current_seq = 0;
+		_is_current_planned_mission_item_valid = _mission.count > 0;
 	}
 
 	void loadTestMission(const std::vector<mission_item_s> &items, const mission_s &mission)
@@ -358,6 +359,23 @@ protected:
 		add_vector_to_global_position(kBaseLat, kBaseLon, north_m, 0.f, &item.lat, &item.lon);
 		return _dataman_client.writeSync(DM_KEY_WAYPOINTS_OFFBOARD_0, 0,
 						 reinterpret_cast<uint8_t *>(&item), sizeof(item));
+	}
+
+	void uploadMission(std::vector<mission_item_s> items)
+	{
+		for (size_t index = 0; index < items.size(); ++index) {
+			items[index].autocontinue = true;
+			ASSERT_TRUE(_dataman_client.writeSync(DM_KEY_WAYPOINTS_OFFBOARD_0, index,
+							      reinterpret_cast<uint8_t *>(&items[index]), sizeof(mission_item_s)));
+		}
+
+		mission_s mission{};
+		mission.timestamp = hrt_absolute_time();
+		mission.mission_id = 2;
+		mission.geofence_id = 1; // the fence of MissionBaseFeasibilityTest
+		mission.mission_dataman_id = DM_KEY_WAYPOINTS_OFFBOARD_0;
+		mission.count = items.size();
+		_mission_pub.publish(mission);
 	}
 
 	DatamanClient _dataman_client{};
@@ -629,8 +647,7 @@ struct MissionReplacementCase {
 	bool accepted;
 };
 
-class MissionReplacementFeasibilityTest : public MissionBaseFeasibilityTest,
-	public ::testing::WithParamInterface<MissionReplacementCase>
+class AirborneMissionFeasibilityTest : public MissionBaseFeasibilityTest
 {
 protected:
 	void SetUp() override
@@ -653,6 +670,60 @@ protected:
 	uORB::Publication<vehicle_global_position_s> _global_position_pub{ORB_ID(vehicle_global_position)};
 	uORB::Publication<vehicle_land_detected_s> _land_detected_pub{ORB_ID(vehicle_land_detected)};
 };
+
+TEST_F(AirborneMissionFeasibilityTest, ClearingFenceKeepsCompletedMissionInHold)
+{
+	mission_item_s waypoint = makePositionItem(kBaseLat, kBaseLon, kAlt);
+	waypoint.autocontinue = true;
+	ASSERT_TRUE(_dataman_client.writeSync(DM_KEY_WAYPOINTS_OFFBOARD_0, 0,
+					      reinterpret_cast<uint8_t *>(&waypoint), sizeof(waypoint)));
+	vehicle_status_s &status = *_navigator.get_vstatus();
+	status.arming_state = vehicle_status_s::ARMING_STATE_ARMED;
+	_status_pub.publish(status);
+	Mission mission{&_navigator};
+	mission.run(false);
+	mission.run(true);
+	ASSERT_EQ(_navigator.get_position_setpoint_triplet()->current.type, position_setpoint_s::SETPOINT_TYPE_POSITION);
+	mission.run(true); // Reach the last waypoint while airborne.
+	ASSERT_TRUE(_navigator.get_mission_result()->finished);
+	mission.run(false);
+
+	// Go To another position in Hold, then clear only the fence through MAVLink.
+	vehicle_global_position_s &position = *_navigator.get_global_position();
+	add_vector_to_global_position(kBaseLat, kBaseLon, 40.f, 0.f, &position.lat, &position.lon);
+	_global_position_pub.publish(position);
+	mission_stats_entry_s empty_fence{};
+	empty_fence.dataman_id = DM_KEY_FENCE_POINTS_1;
+	ASSERT_TRUE(_dataman_client.writeSync(DM_KEY_FENCE_POINTS_STATE, 0,
+					      reinterpret_cast<uint8_t *>(&empty_fence), sizeof(empty_fence)));
+	mission_s update{};
+	ASSERT_TRUE(uORB::Subscription{ORB_ID(mission)}.copy(&update));
+	update.timestamp = hrt_absolute_time();
+	update.current_seq = _navigator.get_mission_result()->seq_current;
+	update.fence_dataman_id = empty_fence.dataman_id;
+	update.geofence_id = 0;
+	_mission_pub.publish(update);
+	_navigator.get_geofence().updateFence();
+	ASSERT_TRUE(finishFenceUpdate());
+	mission.run(false);
+
+	mission.run(true);
+	const position_setpoint_s &target = _navigator.get_position_setpoint_triplet()->current;
+	ASSERT_TRUE(target.valid);
+	EXPECT_EQ(target.type, position_setpoint_s::SETPOINT_TYPE_LOITER);
+	EXPECT_DOUBLE_EQ(target.lat, position.lat);
+	EXPECT_DOUBLE_EQ(target.lon, position.lon);
+	EXPECT_TRUE(_navigator.get_mission_result()->finished);
+
+	// An explicit reset at the same index still commands the last waypoint.
+	ASSERT_TRUE(mission.set_current_mission_index(0, true));
+	EXPECT_EQ(target.type, position_setpoint_s::SETPOINT_TYPE_POSITION);
+	EXPECT_DOUBLE_EQ(target.lat, kBaseLat);
+	EXPECT_DOUBLE_EQ(target.lon, kBaseLon);
+}
+
+class MissionReplacementFeasibilityTest : public AirborneMissionFeasibilityTest,
+	public ::testing::WithParamInterface<MissionReplacementCase> {};
 
 TEST_P(MissionReplacementFeasibilityTest, CommandsReplacementOnlyAfterValidation)
 {
@@ -759,23 +830,6 @@ protected:
 		add_vector_to_global_position(kBaseLat, kBaseLon, north_m, 0.f, &item.lat, &item.lon);
 		item.yaw = NAN;
 		return item;
-	}
-
-	void uploadMission(std::vector<mission_item_s> items)
-	{
-		for (size_t index = 0; index < items.size(); ++index) {
-			items[index].autocontinue = true;
-			ASSERT_TRUE(_dataman_client.writeSync(DM_KEY_WAYPOINTS_OFFBOARD_0, index,
-							      reinterpret_cast<uint8_t *>(&items[index]), sizeof(mission_item_s)));
-		}
-
-		mission_s mission{};
-		mission.timestamp = hrt_absolute_time();
-		mission.mission_id = 2;
-		mission.geofence_id = 1; // the fence of MissionBaseFeasibilityTest
-		mission.mission_dataman_id = DM_KEY_WAYPOINTS_OFFBOARD_0;
-		mission.count = items.size();
-		_mission_pub.publish(mission);
 	}
 
 	bool transitionCommanded()
@@ -1101,6 +1155,32 @@ TEST_F(MissionHomeUpdateTest, HomeUpdatesAfterTakeoffKeepTheVerdict)
 	_mission.run(true);
 	EXPECT_FALSE(checkedWithCurrentHome());
 	EXPECT_TRUE(_navigator.get_mission_result()->valid);
+}
+
+TEST_F(MissionHomeUpdateTest, HomeUpdateKeepsPrecisionLandingAcquisitionAltitude)
+{
+	setLanded(false);
+	_navigator.get_vstatus()->nav_state = vehicle_status_s::NAVIGATION_STATE_AUTO_MISSION;
+	publishStatus(vehicle_status_s::ARMING_STATE_ARMED, hrt_absolute_time());
+	_navigator.get_global_position()->alt = kAlt;
+	_global_position_pub.publish(*_navigator.get_global_position());
+
+	// Start required precision landing above the land waypoint, with no target in sight.
+	mission_item_s land = makePositionItem(kBaseLat, kBaseLon, _navigator.get_home_position()->alt);
+	land.nav_cmd = NAV_CMD_LAND;
+	land.land_precision = 2;
+	uploadMission({land});
+	_mission.run(false);
+	_mission.run(true);
+	ASSERT_TRUE(_navigator.get_precland()->is_activated());
+	const position_setpoint_s &current = _navigator.get_position_setpoint_triplet()->current;
+	ASSERT_EQ(current.type, position_setpoint_s::SETPOINT_TYPE_POSITION);
+	ASSERT_FLOAT_EQ(current.alt, kAlt);
+
+	moveHome(1.5f);
+	_mission.run(true);
+	EXPECT_EQ(current.type, position_setpoint_s::SETPOINT_TYPE_POSITION);
+	EXPECT_FLOAT_EQ(current.alt, kAlt);
 }
 
 #if CONFIG_NAVIGATOR_FULL_MISSION_CACHE_SIZE > 0
