@@ -17,8 +17,8 @@ It is not compatible with analog power ports.
 ## Specifications {#specifications}
 
 - **Input voltage:** 2S–12S (50V max)
-- **Continuous current:** 200A
-- **Burst current:** 300A (<60s)
+- **Continuous current:** 150A
+- **Short-time current:** 200A (up to 500s)
 - **Power monitor:** I2C, TI INA228
 - **Shunt resistor:** 0.1mΩ
 - **Flight controller supply:** 5V, 3A max (switching regulator)

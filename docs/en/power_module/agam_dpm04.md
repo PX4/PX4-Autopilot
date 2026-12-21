@@ -19,15 +19,16 @@ Order this module from:
 ## Specifications {#specifications}
 
 - **Input voltage:** 6S–14S
-- **Continuous current:** 300A (the usable current is limited by the wires and connectors you use)
-- **Burst current:** 500A
+- **Continuous current:** 300A
+- **Burst current:** 500A (up to 60s)
 - **Power monitor:** I2C, TI INA228
 - **Shunt resistor:** Two 0.2mΩ shunt resistors in parallel (0.1mΩ combined), 15W rated each
 - **Flight controller supply:** 5V, from the left BEC
 - **Power outputs:**
   - Left BEC: 5V
   - Right BEC: 12V by default, 5V or 24V on request
-  - 8A continuous, 10A burst (<1500s) per BEC (6A for the 24V version)
+  - 5V and 12V: 8A continuous, 10A short-time (up to 1500s) per BEC
+  - 24V: 5A continuous, 6A short-time (up to 1500s)
 - **Power distribution:**
   - 10 XT90 female outputs on the bottom side (not all fitted on every unit)
   - 4 vertical XT60 male outputs on the top side
@@ -40,6 +41,12 @@ Order this module from:
 - **Mounting hole spacing:** 108 x 76mm, M3 (3.2mm holes)
 - **Weight:** approximately 224g (with all connectors, brass inserts, BECs and both capacitors fitted)
 - **Origin:** Designed, manufactured and assembled in India
+
+::: warning
+The continuous and burst current ratings are for the PCB and shunt resistors.
+The supplied connectors and wires may not support more than 150A.
+Above 150A, you are responsible for choosing connectors and wires rated for the current you draw.
+:::
 
 ## Package Contents {#package_contents}
 

@@ -25,7 +25,7 @@ It is not compatible with analog power ports.
 
 - **Input voltage:** 36V max (DPM01-6S), 50V max (DPM01-12S)
 - **Continuous current:** 60A
-- **Burst current:** 120A (<60s)
+- **Burst current:** 120A (up to 60s)
 - **Power monitor:** I2C, TI INA226 (DPM01-6S), TI INA228 (DPM01-12S)
 - **Shunt resistor:** 0.5mΩ
 - **Flight controller supply:** 5V, 3A max (switching regulator)
