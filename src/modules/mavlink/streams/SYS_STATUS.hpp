@@ -192,6 +192,7 @@ private:
 				} else {
 					msg.voltage_battery = UINT16_MAX;
 				}
+
 				msg.current_battery = (fabsf(lowest_battery.current_a + 1.f) > FLT_EPSILON) ? lowest_battery.current_a * 100.0f : -1;
 				msg.battery_remaining = (fabsf(lowest_battery.remaining + 1.f) > FLT_EPSILON) ? ceilf(lowest_battery.remaining * 100.0f) : -1;
 
