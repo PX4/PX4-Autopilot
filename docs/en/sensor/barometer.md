@@ -29,6 +29,39 @@ If needed, you can:
 - Enable/Disable barometers as data source for [Height estimation](../advanced_config/tuning_the_ecl_ekf.md#height) using the [EKF2_BARO_CTRL](../advanced_config/parameter_reference.md#EKF2_BARO_CTRL) parameter.
 - Change the selection order of barometers using the [CAL_BAROx_PRIO](../advanced_config/parameter_reference.md#CAL_BARO0_PRIO) parameters for each barometer.
 - Disable a barometer by setting its [CAL_BAROx_PRIO](../advanced_config/parameter_reference.md#CAL_BARO0_PRIO) value to `0`.
+- Correct the baro altitude for the outside air temperature (see [Outside Air Temperature Correction](#outside-air-temperature-correction)).
+
+## Outside Air Temperature Correction
+
+<Badge type="tip" text="main (PX4 v2.0)" />
+
+The baro altitude is calculated using the standard atmosphere, which assumes 15 °C at sea level and a temperature that decreases by 6.5 °C per 1000 m of height.
+In colder air the pressure falls faster with height, so climbs read higher than they are, and in warmer air they read lower.
+For example, a 100 m climb from sea level in -5 °C air reads about 107.5 m.
+
+To correct this, set the outside air temperature at the takeoff location:
+
+1. Set [SENS_OAT_SRC](../advanced_config/parameter_reference.md#SENS_OAT_SRC) to `1` (Parameter SENS_BARO_OAT).
+   This parameter selects the source of the outside air temperature, and currently the parameter `SENS_BARO_OAT` is the only source.
+   The default `0` disables the correction.
+2. Set [SENS_BARO_OAT](../advanced_config/parameter_reference.md#SENS_BARO_OAT) to the outside air temperature.
+
+The baro altitude change from the takeoff level is then calculated from this temperature, assuming the standard decrease of temperature with height.
+The altitude of the takeoff level itself is unchanged, and still follows [SENS_BARO_QNH](../advanced_config/parameter_reference.md#SENS_BARO_QNH) and the baro calibration.
+
+Notes:
+
+- `SENS_BARO_OAT` is not updated automatically.
+  Update it regularly, for example before each flight, so a stale temperature from an earlier day or season is not used.
+- The temperature is read at arming.
+  A change of `SENS_BARO_OAT` while armed takes effect after the next disarm, so it can't step the altitude in flight.
+- The temperature, decreasing with height above takeoff, is also used for the air density.
+  It is logged as `vehicle_air_data.ambient_temperature` with `temperature_source` set to `3`.
+
+::: warning
+Use the temperature of the outside air.
+A temperature warmer than the outside air makes the baro over-read climbs, and a colder one makes it under-read them.
+:::
 
 ## Baro Auto-Calibration (Developers)
 
