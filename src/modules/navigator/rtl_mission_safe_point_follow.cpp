@@ -428,8 +428,9 @@ void RtlMissionSafePointFollow::addRemainingLegsToTimeEstimate()
 	const WorkItemType step = active ? _work_item_type : WorkItemType::WORK_ITEM_TYPE_DEFAULT;
 	const bool landing = active && mission_route::isLandingCmd(_mission_item.nav_cmd);
 	const bool waiting = step == WorkItemType::WORK_ITEM_TYPE_LAND_DELAY;
-	const bool goal_steps = landing || waiting || (step == WorkItemType::WORK_ITEM_TYPE_BRANCH_OFF)
-				|| (step == WorkItemType::WORK_ITEM_TYPE_MOVE_TO_LAND) || (step == WorkItemType::WORK_ITEM_TYPE_ALIGN_TO_LAND);
+	const bool approaching = step == WorkItemType::WORK_ITEM_TYPE_MOVE_TO_LAND
+				 || step == WorkItemType::WORK_ITEM_TYPE_ALIGN_TO_LAND;
+	const bool goal_steps = landing || waiting || approaching || step == WorkItemType::WORK_ITEM_TYPE_BRANCH_OFF;
 	const float final_leg_alt = _plan.finalApproachPosition().alt;
 	int32_t index = active ? _mission.current_seq : _plan.first_mission_item_index;
 	mission_item_s item{};
@@ -480,8 +481,9 @@ void RtlMissionSafePointFollow::addRemainingLegsToTimeEstimate()
 	}
 
 	if (_plan.goal_type == mission_route::GoalType::kMissionLand) {
-		// The move above the mission landing at the current altitude, then the descent.
-		add_leg(item.lat, item.lon, alt);
+		// Left to fly: the move above the landing, then the descent. item is the LAND item, at ground altitude.
+		// During the move, _mission_item is the waypoint above it, which the vehicle may still be climbing to.
+		add_leg(item.lat, item.lon, approaching ? get_absolute_altitude_for_item(_mission_item) : alt);
 		add_leg(item.lat, item.lon, math::min(get_absolute_altitude_for_item(item), alt));
 		return;
 	}
