@@ -49,6 +49,7 @@ ALTITUDE_M = 20
 HOME_DROP_M = 5
 RADIUS_M = 2.0
 ALT_RADIUS_M = 0.8
+POSITION_RATE_HZ = 50
 
 
 class _Sample(NamedTuple):
@@ -75,6 +76,7 @@ def _check_recovery(tester: AutopilotTester, target: CoordinateTransformation,
         now_ms = pos["time_boot_ms"]
         if now_ms <= last_ms:
             continue
+        gap_ms = now_ms - last_ms
         last_ms = now_ms
         if start_ms is None:
             start_ms = now_ms
@@ -82,8 +84,6 @@ def _check_recovery(tester: AutopilotTester, target: CoordinateTransformation,
             f"WP2 recovery timed out ({new_home_mm=}, {missed=}, {returned=}, {sequence=})"
         if sequence > 2:
             assert missed, "Mission advanced without a confirmed WP2 miss"
-            assert returned, "Mission advanced before re-entering WP2"
-            return
 
         north, east = target.local_from_global(pos["lat"] / 1e7, pos["lon"] / 1e7)
         pending = sequence == 2 and in_mission
@@ -99,27 +99,32 @@ def _check_recovery(tester: AutopilotTester, target: CoordinateTransformation,
                                          param1=MAVLINK_MSG_ID_HOME_POSITION)
             continue
 
-        if missed and not returned:
-            assert pending, "Left Mission mode before recovering WP2"
-
         # Require the new home as well as the command ACK. Its report may lag the crossing.
-        if abs(home["altitude"] - new_home_mm) >= 150:
-            outward_start = None
-            continue
+        home_confirmed = abs(home["altitude"] - new_home_mm) < 150
         altitude_ok = abs(error_mm) <= ALT_RADIUS_M * 1000
         if not missed:
-            if pending and north > 2.1 and not altitude_ok:
+            if pending and home_confirmed and north > 2.1 and not altitude_ok:
                 missed = True
                 log(f"Missed WP2 by {north:.2f} m north, altitude error {error_mm / 1000:.2f} m")
             continue
 
         distance = math.hypot(north, east)
-        if pending and altitude_ok and distance <= RADIUS_M and not returned:
-            returned = True
-            log(f"Re-entered WP2 at {distance:.2f} m, altitude error {error_mm / 1000:.2f} m")
+        if not returned:
+            assert in_mission, "Left Mission mode before recovering WP2"
+            # MISSION_CURRENT can advance between GLOBAL_POSITION_INT samples.
+            # Check the first WP3 sample too, but never bridge a telemetry gap.
+            transition = sequence == 3 and gap_ms <= 5 * 1000 / POSITION_RATE_HZ
+            if (pending or transition) and home_confirmed and altitude_ok and distance <= RADIUS_M:
+                returned = True
+                log(f"Re-entered WP2 at {distance:.2f} m, altitude error {error_mm / 1000:.2f} m"
+                    f" (seq={sequence}, gap={gap_ms} ms)")
+
+        if sequence > 2:
+            assert returned, "Mission advanced before re-entering WP2"
+            return
 
         # Allow the initial overshoot. Fail on sustained outward motion at the correct altitude.
-        if pending and altitude_ok and distance > 2.1:
+        if pending and home_confirmed and altitude_ok and distance > 2.1:
             radial_speed = (north * pos["vx"] + east * pos["vy"]) / (100 * distance)
             if radial_speed > 0.3:
                 if outward_start is None:
@@ -140,7 +145,7 @@ def test_missed_waypoint_recovery(tester: AutopilotTester) -> None:
                         ("MPC_Z_V_AUTO_DN", 1.0)):
         tester.set_param_float(name, value)
         assert abs(tester.get_param_float(name) - value) < 0.01
-    tester._telemetry.set_rate_position(50)
+    tester._telemetry.set_rate_position(POSITION_RATE_HZ)
     origin = tester.get_coordinate_transformation()
 
     def item(seq: int, command: int, north_m: float, altitude_m: float = ALTITUDE_M) -> Any:
