@@ -24,5 +24,5 @@ icm42688p -R 0 -s start
 # External IMU on SPI
 iim42652 -R 0 -s -b 4 start
 
-# External magnetometer on I2C (roll 180 = 8)
+# Internal magnetometer on I2C4 (roll 180 = 8)
 bmm350 -R 8 -I -b 4 -a 0x14 start
