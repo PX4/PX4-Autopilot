@@ -481,7 +481,8 @@ void RtlMissionSafePointFollow::addRemainingLegsToTimeEstimate()
 	}
 
 	if (_plan.goal_type == mission_route::GoalType::kMissionLand) {
-		// The previous waypoint can be accepted before the vehicle reaches the commanded approach altitude.
+		// Left to fly: the move above the landing, then the descent. item is the LAND item, at ground altitude.
+		// During the move, _mission_item is the waypoint above it, which the vehicle may still be climbing to.
 		add_leg(item.lat, item.lon, approaching ? get_absolute_altitude_for_item(_mission_item) : alt);
 		add_leg(item.lat, item.lon, math::min(get_absolute_altitude_for_item(item), alt));
 		return;
