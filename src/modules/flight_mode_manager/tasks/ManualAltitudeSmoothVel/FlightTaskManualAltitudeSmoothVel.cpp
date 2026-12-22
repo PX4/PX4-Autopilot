@@ -63,6 +63,7 @@ bool FlightTaskManualAltitudeSmoothVel::activate(const trajectory_setpoint_s &la
 
 void FlightTaskManualAltitudeSmoothVel::_ekfResetHandlerPositionZ(float delta_z)
 {
+	FlightTaskManualAltitude::_ekfResetHandlerPositionZ(delta_z);
 	_smoothing.setCurrentPosition(_position(2));
 }
 

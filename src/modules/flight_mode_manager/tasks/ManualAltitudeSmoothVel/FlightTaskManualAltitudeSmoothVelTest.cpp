@@ -65,7 +65,7 @@ protected:
 		_task.reloadParams();
 	}
 
-	void publishLocalPosition(float z, float dist_bottom, bool dist_bottom_valid = true)
+	void publishLocalPosition(float z, float dist_bottom, bool dist_bottom_valid = true, uint8_t z_reset_counter = 2)
 	{
 		vehicle_local_position_s lpos{};
 		lpos.timestamp = hrt_absolute_time();
@@ -74,6 +74,7 @@ protected:
 		lpos.v_xy_valid = true;
 		lpos.v_z_valid = true;
 		lpos.z = z;
+		lpos.z_reset_counter = z_reset_counter;
 		lpos.dist_bottom = dist_bottom;
 		lpos.dist_bottom_valid = dist_bottom_valid;
 		lpos.hagl_min = 0.2f;
@@ -194,6 +195,64 @@ TEST_F(FlightTaskManualAltitudeSmoothVelTest, UsesCurrentPositionWhenRangefinder
 	stepTask();
 
 	EXPECT_FALSE(_task.terrainHoldActive());
+	EXPECT_FALSE(_task.zSetpointFromTerrain());
+	EXPECT_NEAR(_task.getTrajectorySetpoint().position[2], -current_alt, 1e-4f);
+}
+
+TEST_F(FlightTaskManualAltitudeSmoothVelTest, PreservesHeightErrorAfterEkfZResetDuringTerrainHold)
+{
+	const float target_alt = 2.0f;
+	const float current_alt = 1.9082f;
+	enterTerrainHoldWithAltitudeError(target_alt, current_alt);
+
+	// EKF Z reset occurs while in terrain hold (z_reset_counter increments 2 -> 3).
+	publishLocalPosition(-current_alt, current_alt, true, 3);
+	publishSticks(0.f, 0.f, 0.f, 0.f);
+	stepTask();
+	ASSERT_TRUE(_task.terrainHoldActive());
+	ASSERT_TRUE(_task.zSetpointFromTerrain());
+	ASSERT_NEAR(_task.getTrajectorySetpoint().position[2], -target_alt, 1e-4f);
+
+	// Leaving terrain hold via horizontal stick must still preserve the height error.
+	publishLocalPosition(-current_alt, current_alt, true, 3);
+	publishSticks(0.5f, 0.f, 0.f, 0.f);
+	stepTask();
+
+	EXPECT_FALSE(_task.terrainHoldActive());
+	EXPECT_FALSE(_task.zSetpointFromTerrain());
+	EXPECT_NEAR(_task.getTrajectorySetpoint().position[2], -target_alt, 1e-4f);
+}
+
+TEST_F(FlightTaskManualAltitudeSmoothVelTest, UsesCurrentPositionWhenRangefinderLostInTerrainFollowingMode)
+{
+	int32_t alt_mode = 1; // Continuous terrain following
+	ASSERT_EQ(param_set(param_find("MPC_ALT_MODE"), &alt_mode), 0);
+	_task.reloadParams();
+
+	const float target_alt = 2.0f;
+	const float current_alt = 1.9082f;
+	publishLocalPosition(-target_alt, target_alt, true);
+	publishSticks(0.f, 0.f, 0.f, 0.f);
+
+	trajectory_setpoint_s last_sp{};
+	last_sp.position[2] = -target_alt;
+	ASSERT_TRUE(_task.updateInitialize());
+	ASSERT_TRUE(_task.activate(last_sp));
+
+	// Lock terrain following at target_alt, then create a height error.
+	stepTask();
+	ASSERT_TRUE(_task.zSetpointFromTerrain());
+	publishLocalPosition(-current_alt, current_alt, true);
+	publishSticks(0.f, 0.f, 0.f, 0.f);
+	stepTask();
+	ASSERT_TRUE(_task.zSetpointFromTerrain());
+	ASSERT_NEAR(_task.getTrajectorySetpoint().position[2], -target_alt, 1e-4f);
+
+	// Rangefinder drops out -> must fall back to current altitude, matching MPC_ALT_MODE=2.
+	publishLocalPosition(-current_alt, NAN, false);
+	publishSticks(0.f, 0.f, 0.f, 0.f);
+	stepTask();
+
 	EXPECT_FALSE(_task.zSetpointFromTerrain());
 	EXPECT_NEAR(_task.getTrajectorySetpoint().position[2], -current_alt, 1e-4f);
 }
