@@ -1,5 +1,5 @@
 /************************************************************************************
- * nuttx-configs/px4_fmu-v6x/include/board.h
+ * nuttx-configs/cyberx/cube/include/board.h
  *
  *   Copyright (C) 2016-2019 Gregory Nutt. All rights reserved.
  *   Authors: David Sidrane <david.sidrane@nscdg.com>
@@ -32,8 +32,8 @@
  * POSSIBILITY OF SUCH DAMAGE.
  *
  ************************************************************************************/
-#ifndef __NUTTX_CONFIG_PX4_FMU_V6X_INCLUDE_BOARD_H
-#define __NUTTX_CONFIG_PX4_FMU_V6X_INCLUDE_BOARD_H
+#ifndef __NUTTX_CONFIG_CYBERX_CUBE_INCLUDE_BOARD_H
+#define __NUTTX_CONFIG_CYBERX_CUBE_INCLUDE_BOARD_H
 
 /************************************************************************************
  * Included Files
@@ -55,7 +55,7 @@
  ************************************************************************************/
 
 /* Clocking *************************************************************************/
-/* The px4_fmu-v6X  board provides the following clock sources:
+/* The cyberx-cube board provides the following clock sources:
  *
  *   X1: 16 MHz crystal for HSE
  *
@@ -563,4 +563,4 @@
 # define PROBE_MARK(n)
 #endif
 
-#endif  /*__NUTTX_CONFIG_PX4_FMU_V6X_INCLUDE_BOARD_H  */
+#endif  /*__NUTTX_CONFIG_CYBERX_CUBE_INCLUDE_BOARD_H  */
