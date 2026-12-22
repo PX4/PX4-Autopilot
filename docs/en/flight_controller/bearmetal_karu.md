@@ -38,8 +38,8 @@ This flight controller is [manufacturer supported](../flight_controller/autopilo
   - [Bosch BMM350 magnetometer](https://www.bosch-sensortec.com/media/boschsensortec/downloads/datasheets/bst-bmm350-ds001.pdf)
   - 2x [Bosch BMP390 barometer](https://www.bosch-sensortec.com/media/boschsensortec/downloads/datasheets/bst-bmp390-ds002.pdf)
 
-PX4 uses one IMU for estimation and keeps the other two as fallback.
-To run one estimator for each IMU, set `SENS_IMU_MODE` to `0`, reboot, set `EKF2_MULTI_IMU` to `3` and reboot again.
+PX4 runs one estimator instance for each IMU by default ([EKF2_MULTI_IMU](../advanced_config/parameter_reference.md#EKF2_MULTI_IMU) is `3`, [SENS_IMU_MODE](../advanced_config/parameter_reference.md#SENS_IMU_MODE) is `0`) and selects the instance to use.
+See [Running Multiple EKF Instances](../advanced_config/tuning_the_ecl_ekf.md#running-multiple-ekf-instances).
 
 ### Electrical data
 
