@@ -95,7 +95,7 @@ add_custom_command(OUTPUT ${component_general_json} ${component_general_json}.xz
 		${component_general_json}
 		--skip-if-no-schema # mavlink submodule might not exist for current target if built in CI
 	COMMAND ${PYTHON_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/generate_crc.py
-		${component_general_json}
+		${component_general_json}.xz
 		${PX4_BINARY_DIR}/events/all_events.json.xz
 		--output ${component_information_header}
 	DEPENDS
