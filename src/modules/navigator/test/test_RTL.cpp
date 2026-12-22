@@ -1924,6 +1924,102 @@ public:
 	const mission_item_s &missionItem() const { return _mission_item; }
 };
 
+struct LoiterSetpointCase {
+	const char *test_name;
+	uint8_t vehicle_type;
+	bool in_transition_to_fw;
+	float distance_m; ///< to the setpoint, with NAV_ACC_RAD 10 m and NAV_LOITER_RAD 80 m
+	bool established;
+};
+
+class LoiterSetpointTest : public RTLTest, public ::testing::WithParamInterface<LoiterSetpointCase>
+{
+protected:
+	// A vehicle in flight at the origin with a loiter setpoint to the north, as a Go-to or a mission loiter leaves it
+	position_setpoint_s flyTowardsSetpoint(uint8_t vehicle_type, bool in_transition_to_fw, float distance_m)
+	{
+		publishVehicleStatus(false, vehicle_type);
+		_navigator.get_vstatus()->vehicle_type = vehicle_type;
+		_navigator.get_vstatus()->in_transition_to_fw = in_transition_to_fw;
+		publishLandDetected(false);
+		_navigator.get_land_detected()->landed = false;
+		publishGlobalPosition(kBaseLat, kBaseLon, kAlt);
+		_navigator.get_global_position()->lat = kBaseLat;
+		_navigator.get_global_position()->lon = kBaseLon;
+		_navigator.get_global_position()->alt = kAlt;
+
+		const PositionYawSetpoint target = makePositionYawSetpointFromOffset(kBaseLat, kBaseLon, distance_m, 0.f, kAlt);
+		position_setpoint_s setpoint{};
+		setpoint.valid = true;
+		setpoint.type = position_setpoint_s::SETPOINT_TYPE_LOITER;
+		setpoint.loiter_pattern = position_setpoint_s::LOITER_TYPE_ORBIT;
+		setpoint.loiter_radius = _navigator.get_default_loiter_rad();
+		setpoint.lat = target.lat;
+		setpoint.lon = target.lon;
+		set_setpoint_altitude_amsl(setpoint, kAlt + 5.f);
+		return setpoint;
+	}
+};
+
+// WHY: Only a fixed-wing, or a VTOL in front transition, circles a loiter setpoint. Any other vehicle stops on it, so within
+// the loiter radius it can still be on its way there and must stop when it is told to hold or to climb for Return.
+// WHAT: The check that Pause uses and both direct Returns keep the setpoint only if the vehicle is established on it.
+TEST_P(LoiterSetpointTest, IsKeptOnlyIfEstablished)
+{
+	const position_setpoint_s setpoint = flyTowardsSetpoint(GetParam().vehicle_type, GetParam().in_transition_to_fw,
+					     GetParam().distance_m);
+	position_setpoint_s &current = _navigator.get_position_setpoint_triplet()->current;
+	const double expected_lat = GetParam().established ? setpoint.lat : kBaseLat;
+
+	EXPECT_EQ(_navigator.is_established_on_loiter(setpoint), GetParam().established);
+
+	// A rover does not climb for a direct Return
+	if (GetParam().vehicle_type != vehicle_status_s::VEHICLE_TYPE_ROVER) {
+		current = setpoint;
+		RtlDirectTestPeer rtl_direct{&_navigator};
+		rtl_direct.setRtlAlt(kAlt + 30.f);
+		rtl_direct.setRtlPosition(makePositionYawSetpointFromOffset(kBaseLat, kBaseLon, -300.f, 0.f, kAlt), loiter_point_s{});
+		rtl_direct.on_activation();
+		ASSERT_EQ(rtl_direct.missionItem().nav_cmd, NAV_CMD_LOITER_TO_ALT);
+		EXPECT_NEAR(rtl_direct.missionItem().lat, expected_lat, 1e-7) << "Return";
+	}
+
+	mission_item_s land_start{};
+	land_start.nav_cmd = NAV_CMD_DO_LAND_START;
+	land_start.autocontinue = true;
+	mission_s mission{};
+	mission.timestamp = hrt_absolute_time();
+	mission.mission_id = 1;
+	mission.count = 2;
+	mission.land_start_index = 0;
+	mission.land_index = 1;
+	mission.mission_dataman_id = DM_KEY_WAYPOINTS_OFFBOARD_1;
+	publishMission(mission);
+	setMissionResultValid(mission);
+	current = setpoint;
+	RtlDirectMissionLandTestPeer rtl_mission_land{&_navigator, mission};
+	const mission_item_s land = makeSafePointItem(kBaseLat, kBaseLon, kAlt, navigator_mission_item_s::FRAME_GLOBAL, NAV_CMD_LAND);
+	rtl_mission_land.loadTestMission({land_start, land});
+	rtl_mission_land.setRtlAlt(kAlt + 30.f);
+	rtl_mission_land.activateForTest();
+	ASSERT_TRUE(rtl_mission_land.isClimbing());
+	EXPECT_NEAR(rtl_mission_land.activeItem().lat, expected_lat, 1e-7) << "Return to the mission landing";
+}
+
+INSTANTIATE_TEST_SUITE_P(
+	Vehicles, LoiterSetpointTest,
+	::testing::Values(
+		LoiterSetpointCase{"MulticopterOnTheWay", vehicle_status_s::VEHICLE_TYPE_ROTARY_WING, false, 11.f, false},
+		LoiterSetpointCase{"MulticopterArrived", vehicle_status_s::VEHICLE_TYPE_ROTARY_WING, false, 9.f, true},
+		LoiterSetpointCase{"VtolInFrontTransition", vehicle_status_s::VEHICLE_TYPE_ROTARY_WING, true, 85.f, true},
+		LoiterSetpointCase{"RoverOnTheWay", vehicle_status_s::VEHICLE_TYPE_ROVER, false, 40.f, false},
+		LoiterSetpointCase{"FixedWingOnItsCircle", vehicle_status_s::VEHICLE_TYPE_FIXED_WING, false, 85.f, true},
+		LoiterSetpointCase{"FixedWingOnTheWay", vehicle_status_s::VEHICLE_TYPE_FIXED_WING, false, 95.f, false}),
+	[](const ::testing::TestParamInfo<LoiterSetpointTest::ParamType> &param_info)
+{
+	return std::string(param_info.param.test_name);
+});
+
 // WHY: On the land approach loiter force_heading makes a fixed-wing leave the circle on course to the landing point.
 // A multicopter, e.g. a VTOL that back-transitioned during the Return, would read it as a heading it must reach.
 // WHAT: Return forces the heading on the descend loiter only in fixed-wing flight, and the flag does not carry over

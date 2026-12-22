@@ -1275,13 +1275,14 @@ void Navigator::geofence_breach_check()
 {
 	static constexpr hrt_abstime GEOFENCE_CHECK_INTERVAL_US = 200_ms;
 
-	// reset the post-breach loiter latch if we left AUTO_LOITER (and 100ms after it was triggered)
-	if (_vstatus.nav_state != vehicle_status_s::NAVIGATION_STATE_AUTO_LOITER
-	    && hrt_elapsed_time(&_time_loitering_after_gf_breach) > 100_ms) {
-		_time_loitering_after_gf_breach = 0;
-	}
-
 	if (hrt_elapsed_time(&_last_geofence_check) > GEOFENCE_CHECK_INTERVAL_US) {
+
+		// Reset the post-breach loiter latch if we left AUTO_LOITER, but not before the first check after the breach:
+		// Commander checks for a breach at 10 Hz and can need more than 100 ms to switch to Hold.
+		if (_vstatus.nav_state != vehicle_status_s::NAVIGATION_STATE_AUTO_LOITER) {
+			_time_loitering_after_gf_breach = 0;
+		}
+
 		double current_latitude = _global_pos.lat;
 		double current_longitude = _global_pos.lon;
 		float current_altitude = _global_pos.alt;
@@ -1586,7 +1587,17 @@ bool Navigator::is_established_on_loiter(const position_setpoint_s &sp) const
 
 	const float dist_to_center = get_distance_to_next_waypoint(sp.lat, sp.lon, _global_pos.lat, _global_pos.lon);
 
-	return dist_to_center <= (get_acceptance_radius() + fabsf(sp.loiter_radius));
+	// A fixed-wing circles the setpoint, and so will a VTOL in front transition, although it is reported as rotary-wing.
+	const bool circles = _vstatus.vehicle_type == vehicle_status_s::VEHICLE_TYPE_FIXED_WING || _vstatus.in_transition_to_fw;
+
+	// Any other vehicle stops at the center. A loiter radius away it is still on its way there, for example to a Go-to target.
+	// Exception: a Return during a geofence breach goes there first. Climbing on the spot can keep the vehicle outside the fence.
+	const bool return_during_breach = _vstatus.nav_state == vehicle_status_s::NAVIGATION_STATE_AUTO_RTL
+					  && (_geofence_emer_breach_reported || _geofence_cont_breach_reported);
+
+	const float circle_radius = (circles || return_during_breach) ? fabsf(sp.loiter_radius) : 0.f;
+
+	return dist_to_center <= (get_acceptance_radius() + circle_radius);
 }
 
 bool Navigator::get_yaw_to_be_accepted(float mission_item_yaw)

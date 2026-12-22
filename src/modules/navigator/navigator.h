@@ -253,9 +253,10 @@ public:
 	 * defined by the given setpoint.
 	 *
 	 * True only if the setpoint is a valid ORBIT-pattern loiter and the vehicle is within
-	 * one acceptance radius of the loiter circle. Used to decide whether a Hold/pause,
-	 * geofence loiter or return climb should continue the existing orbit instead of
-	 * re-centering it on the current position.
+	 * one acceptance radius of the loiter circle. A vehicle that stops at the center instead of
+	 * circling has to be within one acceptance radius of the center, except for a Return during
+	 * a geofence breach. Used to decide whether a Hold/pause, geofence loiter or return climb
+	 * should continue the existing loiter instead of re-centering it on the current position.
 	 *
 	 * @param sp the loiter setpoint to test against
 	 * @return true if the vehicle is established on the orbit described by sp
@@ -436,8 +437,8 @@ private:
 	hrt_abstime _last_geofence_check{0};
 	bool _geofence_emer_reposition_sent{false};	/**< reposition triplet sent for the current emergency geofence breach */
 	bool _geofence_cont_reposition_sent{false};	/**< reposition triplet sent for the current contingency geofence breach */
-	bool _geofence_emer_breach_reported{false};	/**< the last check found a reported emergency geofence breach */
-	bool _geofence_cont_breach_reported{false};	/**< the last check found a reported contingency geofence breach */
+	bool _geofence_emer_breach_reported{false};	/**< the last check found a reported emergency geofence breach, see also is_established_on_loiter() */
+	bool _geofence_cont_breach_reported{false};	/**< the last check found a reported contingency geofence breach, see also is_established_on_loiter() */
 	hrt_abstime _time_loitering_after_gf_breach{0};	/**< latches breach state while loitering, prevents reposition center walking */
 #if CONFIG_NAVIGATOR_GEOFENCE_AVOIDANCE
 	GeofenceAvoidancePlanner _geofence_avoidance_planner; /**< Return path planner that routes around fences (visibility graph + Dijkstra) */
