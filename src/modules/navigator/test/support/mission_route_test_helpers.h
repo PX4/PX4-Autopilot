@@ -61,6 +61,9 @@ inline const char *failureReasonString(FailureReason failure_reason)
 	case FailureReason::kNone:
 		return "None";
 
+	case FailureReason::kInputsNotReady:
+		return "InputsNotReady";
+
 	case FailureReason::kNoValidGlobalPos:
 		return "NoValidGlobalPos";
 

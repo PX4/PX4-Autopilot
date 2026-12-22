@@ -135,8 +135,9 @@ public:
 	void startEvaluationIntervalForTest() { _destination_check_time = hrt_absolute_time(); }
 
 	// The retry interval without a route starts now, or has passed.
-	void startRetryIntervalForTest() { _route_status_time = hrt_absolute_time(); }
-	void expireRetryIntervalForTest() { _route_status_time = hrt_absolute_time() - 3_s; }
+	void startRetryIntervalForTest() { _route_retry_start = hrt_absolute_time(); }
+	void expireRetryIntervalForTest() { _route_retry_start = hrt_absolute_time() - 3_s; }
+	hrt_abstime retryStartForTest() const { return _route_retry_start; }
 
 	RtlType rtlTypeForTest() const { return _rtl_type; }
 
@@ -1527,8 +1528,7 @@ class RtlRouteHoldTest : public RtlRouteReturnTest, public ::testing::WithParamI
 
 // WHY: RTL plans only on a checked mission with its items, rally points and fence loaded. Without a route it plans in
 // the cycle an upload is loaded, and every 2 s.
-// WHAT: Return holds while one input is missing. It flies the route in the cycle after the input is loaded, or at the
-// first retry after Mission accepts a mission that it had rejected.
+// WHAT: Return holds while one input is missing. It flies the route in the cycle after the input is there.
 TEST_P(RtlRouteHoldTest, HoldResumesOnceTheRouteCanBePlanned)
 {
 	// 20 m beside the route, so the join point is not reached in the cycle that plans it.
@@ -1596,13 +1596,6 @@ TEST_P(RtlRouteHoldTest, HoldResumesOnceTheRouteCanBePlanned)
 	_rtl.startRetryIntervalForTest();
 	_rtl.run(true);
 
-	if (GetParam().missing == MissingInput::MissionCheck) {
-		// Nothing was loading: a rejected mission that Mission then accepts is found at the retry.
-		expectHold();
-		_rtl.expireRetryIntervalForTest();
-		_rtl.run(true);
-	}
-
 	// THEN: it flies the route to the rally point. The hold ended at its first plan, so nothing was reported.
 	EXPECT_EQ(status().rtl_type, rtl_status_s::RTL_STATUS_TYPE_FOLLOW_MISSION_SAFE_POINT);
 	EXPECT_EQ(status().safe_point_index, 0);
@@ -1653,6 +1646,29 @@ TEST_F(RtlRouteReturnTest, HoldKeepsItsPointUntilARouteIsFound)
 	EXPECT_FLOAT_EQ(currentSetpoint().alt, hold.alt);
 }
 
+// WHY: planning costs CPU time, so Return does not repeat a failed plan in every cycle.
+// WHAT: Home is above the first waypoint, so Return has no goal and holds. Once commander corrects the Home altitude,
+// Return flies to Home at the next 2 s retry, not before.
+TEST_F(RtlRouteReturnTest, FailedPlanIsRepeatedOnlyAtTheRetry)
+{
+	std::vector<mission_item_s> mission_without_landing = squareMission();
+	mission_without_landing.pop_back();
+	publishHomePosition(makePositionFromOffset(kBaseLat, kBaseLon, 0.f, 0.f, kRouteAlt + 10.f));
+	moveTo(60.f, 0.f, kRouteAlt);
+	loadRoute(mission_without_landing, {}, 1);
+	_rtl.run(true);
+	expectHold();
+
+	publishHomePosition(makePositionFromOffset(kBaseLat, kBaseLon, 0.f, 0.f, kHomeAlt));
+	_rtl.run(true);
+	expectHold();
+
+	_rtl.expireRetryIntervalForTest();
+	_rtl.run(true);
+	EXPECT_EQ(status().rtl_type, rtl_status_s::RTL_STATUS_TYPE_FOLLOW_MISSION_SAFE_POINT);
+	EXPECT_EQ(_rtl.follower().plan().goal_type, mission_route::GoalType::kHome);
+}
+
 // WHY: an upload is usually loaded and checked within moments. A critical message for that short hold would alarm
 // the operator about something expected, so the hold is reported only if the retry 2 s later fails too.
 // WHAT: no message when the hold starts, one when the first retry fails, none at the next failed retry, and
@@ -1669,14 +1685,16 @@ TEST_F(RtlRouteReturnTest, HoldIsReportedOnceItsFirstRetryFails)
 	_rtl.run(true);
 	expectHold();
 	_rtl.run(true);
-	// A status would restart the interval of the retry, so none is published before the retry is due.
-	EXPECT_FALSE(_rtl_status_sub.updated());
+	EXPECT_FALSE(_rtl_status_sub.updated()); // Each retry publishes a status.
 	EXPECT_FALSE(hold_events.sent(events::ID("rtl_route_unavailable")));
 
-	// WHEN: the first retry fails, then the second
+	// WHEN: the first retry fails, then the second, a full interval later
 	_rtl.expireRetryIntervalForTest();
 	_rtl.run(true);
 	EXPECT_TRUE(hold_events.sent(events::ID("rtl_route_unavailable")));
+	EXPECT_TRUE(_rtl_status_sub.update());
+	_rtl.run(true);
+	EXPECT_FALSE(_rtl_status_sub.updated());
 	_rtl.expireRetryIntervalForTest();
 	_rtl.run(true);
 
@@ -1842,7 +1860,7 @@ TEST_P(RtlRouteUploadTest, UploadDuringTheRouteReplans)
 
 	navigator_test::EventRecorder events;
 	navigator_test::EventRecorder hold_events;
-	// The last route status is older than the retry interval when the upload arrives.
+	// The route was flown for longer than the retry interval when the upload arrives.
 	_rtl.expireRetryIntervalForTest();
 	_rtl.run(true);
 	// "route found" only ends a reported hold.
@@ -1869,7 +1887,7 @@ TEST_P(RtlRouteUploadTest, UploadDuringTheRouteReplans)
 		EXPECT_EQ(status().rtl_type, rtl_status_s::RTL_STATUS_TYPE_FOLLOW_MISSION_SAFE_POINT);
 		EXPECT_EQ(FollowerPeer::workItem(_rtl.follower()), WorkItemType::WORK_ITEM_TYPE_JOIN_ROUTE);
 		EXPECT_EQ(FollowerPeer::missionId(_rtl.follower()), mission.mission_id);
-		EXPECT_TRUE(_rtl.follower().plannedOn(mission));
+		EXPECT_TRUE(_rtl.follower().isPlanUpToDate(mission));
 	}
 }
 
@@ -1914,7 +1932,7 @@ TEST_F(RtlRouteReturnTest, NewHomeDuringTheRouteReplans)
 	EXPECT_NEAR(plan.goal_position.lat, new_home.lat, 1e-7);
 	EXPECT_NEAR(plan.goal_position.lon, new_home.lon, 1e-7);
 	EXPECT_EQ(FollowerPeer::workItem(_rtl.follower()), WorkItemType::WORK_ITEM_TYPE_JOIN_ROUTE);
-	EXPECT_TRUE(_rtl.follower().plannedOn(mission));
+	EXPECT_TRUE(_rtl.follower().isPlanUpToDate(mission));
 }
 
 // Commander can correct the Home altitude after takeoff. A new plan would pick up the corrected Home altitude.
@@ -1943,7 +1961,7 @@ TEST_F(RtlRouteReturnTest, HomeAltitudeCorrectionKeepsThePlan)
 	// THEN: no replan, the vehicle flies on to Home
 	EXPECT_FLOAT_EQ(_rtl.follower().plan().goal_position.alt, kHomeAlt);
 	EXPECT_EQ(FollowerPeer::workItem(_rtl.follower()), WorkItemType::WORK_ITEM_TYPE_MOVE_TO_LAND);
-	EXPECT_TRUE(_rtl.follower().plannedOn(mission));
+	EXPECT_TRUE(_rtl.follower().isPlanUpToDate(mission));
 }
 
 class RtlRouteLoadingTest : public RtlRouteReturnTest, public ::testing::WithParamInterface<HoldCase> {};
@@ -2034,7 +2052,7 @@ TEST_P(RtlRouteLoadingTest, UploadIsFlownOnceItIsLoaded)
 	_rtl.run(true);
 
 	// THEN: Return flies the new route, without a message
-	EXPECT_TRUE(_rtl.follower().plannedOn(mission));
+	EXPECT_TRUE(_rtl.follower().isPlanUpToDate(mission));
 	EXPECT_EQ(status().rtl_type, rtl_status_s::RTL_STATUS_TYPE_FOLLOW_MISSION_SAFE_POINT);
 	EXPECT_EQ(FollowerPeer::workItem(_rtl.follower()), WorkItemType::WORK_ITEM_TYPE_JOIN_ROUTE);
 	EXPECT_FALSE(hold_events.sent(events::ID("rtl_route_unavailable")));
@@ -2086,13 +2104,13 @@ TEST_F(RtlRouteReturnTest, UploadDuringTheHoldIsFlownOnceItIsLoaded)
 	// THEN: Return flies the route and reports it
 	EXPECT_EQ(status().rtl_type, rtl_status_s::RTL_STATUS_TYPE_FOLLOW_MISSION_SAFE_POINT);
 	EXPECT_EQ(FollowerPeer::workItem(_rtl.follower()), WorkItemType::WORK_ITEM_TYPE_JOIN_ROUTE);
-	EXPECT_TRUE(_rtl.follower().plannedOn(mission));
+	EXPECT_TRUE(_rtl.follower().isPlanUpToDate(mission));
 	EXPECT_TRUE(found_events.sent(events::ID("rtl_route_found")));
 }
 
 // WHY: a ground station uploads the mission, the geofence and the rally points one after the other. A plan can fail
 // on the first part and succeed once the last one is loaded. So a failed plan on a loaded upload changes nothing: no
-// message, the same hold point, and no status, which would postpone the retry that reports the hold.
+// message, no status, the same hold point, and the retry that reports the hold is not postponed.
 // WHAT: a mission upload during the route that Mission rejects once it is loaded, then a geofence upload with which
 // Mission accepts it: Return holds at the same point without a message or a status, then flies the route.
 TEST_F(RtlRouteReturnTest, FailedPlanOnALoadedUploadChangesNothing)
@@ -2115,11 +2133,13 @@ TEST_F(RtlRouteReturnTest, FailedPlanOnALoadedUploadChangesNothing)
 	_navigator.get_mission_result()->valid = false;
 	moveTo(210.f, 60.f, kRouteAlt);
 	_rtl.startRetryIntervalForTest();
+	const hrt_abstime retry_start = _rtl.retryStartForTest();
 	(void)status();
 	_rtl.run(true);
 
-	// THEN: Return holds at the same point, without a status
+	// THEN: Return holds at the same point, without a status, and the retry is not postponed
 	EXPECT_FALSE(_rtl_status_sub.updated());
+	EXPECT_EQ(_rtl.retryStartForTest(), retry_start);
 	expectHold();
 	EXPECT_DOUBLE_EQ(currentSetpoint().lat, hold.lat);
 	EXPECT_DOUBLE_EQ(currentSetpoint().lon, hold.lon);
@@ -2133,7 +2153,7 @@ TEST_F(RtlRouteReturnTest, FailedPlanOnALoadedUploadChangesNothing)
 
 	// THEN: Return flies the route, and the hold had no message
 	EXPECT_EQ(status().rtl_type, rtl_status_s::RTL_STATUS_TYPE_FOLLOW_MISSION_SAFE_POINT);
-	EXPECT_TRUE(_rtl.follower().plannedOn(mission));
+	EXPECT_TRUE(_rtl.follower().isPlanUpToDate(mission));
 	EXPECT_FALSE(hold_events.sent(events::ID("rtl_route_unavailable")));
 	EXPECT_FALSE(found_events.sent(events::ID("rtl_route_found")));
 }
@@ -2203,7 +2223,7 @@ TEST_P(RtlRouteLandingTest, RallyUploadDuringDescentHoldsThenFliesToTheNewSite)
 	const auto &plan = _rtl.follower().plan();
 	ASSERT_TRUE(plan.valid());
 	EXPECT_EQ(plan.goal_type, mission_route::GoalType::kSafePoint);
-	EXPECT_TRUE(_rtl.follower().plannedOn(mission));
+	EXPECT_TRUE(_rtl.follower().isPlanUpToDate(mission));
 	ASSERT_FALSE(FollowerPeer::isDescending(_rtl.follower()));
 
 	for (int step = 0; step < 10 && !FollowerPeer::isDescending(_rtl.follower()); ++step) {
@@ -2284,7 +2304,7 @@ TEST_F(RtlRouteReturnTest, MovingHomeDuringTheFinalDescentReplansToTheNewHome)
 	EXPECT_EQ(plan.goal_type, mission_route::GoalType::kHome);
 	EXPECT_DOUBLE_EQ(plan.goal_position.lat, new_home.lat);
 	EXPECT_DOUBLE_EQ(plan.goal_position.lon, new_home.lon);
-	EXPECT_TRUE(_rtl.follower().plannedOn(mission));
+	EXPECT_TRUE(_rtl.follower().isPlanUpToDate(mission));
 	EXPECT_FALSE(FollowerPeer::isDescending(_rtl.follower()));
 }
 
@@ -2547,7 +2567,7 @@ TEST_F(RtlRouteReturnTest, UploadDuringTheBranchOffReplans)
 	_rtl.run(true);
 
 	EXPECT_EQ(FollowerPeer::missionId(_rtl.follower()), 32u);
-	EXPECT_TRUE(_rtl.follower().plannedOn(mission));
+	EXPECT_TRUE(_rtl.follower().isPlanUpToDate(mission));
 }
 
 // WHY: RTL plans before the follower runs. Otherwise the follower would first advance on the old mission and publish it
