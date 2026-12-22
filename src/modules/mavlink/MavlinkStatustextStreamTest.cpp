@@ -109,7 +109,15 @@ protected:
 		}
 	}
 
-	std::string text_of_chunk(size_t i) const { return std::string(sent_chunks[i].text, strnlen(sent_chunks[i].text, chunk_size)); }
+	std::string text_of_chunk(size_t i) const
+	{
+		if (i >= sent_chunks.size()) {
+			ADD_FAILURE() << "missing chunk " << i;
+			return {};
+		}
+
+		return std::string(sent_chunks[i].text, strnlen(sent_chunks[i].text, chunk_size));
+	}
 
 	Mavlink _transport;
 	std::unique_ptr<MavlinkStream> _stream{MavlinkStreamStatustext::new_instance(&_transport)};
