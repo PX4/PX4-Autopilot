@@ -56,6 +56,7 @@ jobs:
       matrix:
         check: [
           "px4_fmu-v5_default shellcheck",
+          "check_param_sources",
           "module_documentation",
           "check_mavlink_dialect",
           "check_mavlink_wip_commands",

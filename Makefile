@@ -580,7 +580,7 @@ python_coverage:
 # static analyzers (scan-build, clang-tidy, cppcheck)
 # --------------------------------------------------------------------
 .PHONY: scan-build px4_sitl_default-clang px4_sitl_default-clang-test clang-tidy clang-tidy-fix
-.PHONY: cppcheck shellcheck_all validate_module_configs check_mavlink_dialect check_mavlink_wip_commands
+.PHONY: cppcheck shellcheck_all validate_module_configs check_mavlink_dialect check_mavlink_wip_commands check_param_sources
 
 scan-build:
 	@export CCC_CC=clang
@@ -661,6 +661,9 @@ check_mavlink_dialect:
 check_mavlink_wip_commands:
 	@"$(SRC_DIR)"/Tools/check_submodules.sh src/modules/mavlink/mavlink
 	@"$(SRC_DIR)"/Tools/ci/check_mavlink_wip_commands.py
+
+check_param_sources:
+	@"$(SRC_DIR)"/Tools/ci/check_param_sources.py
 
 # Cleanup
 # --------------------------------------------------------------------
