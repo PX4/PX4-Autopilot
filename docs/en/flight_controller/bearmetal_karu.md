@@ -73,7 +73,7 @@ To run one estimator for each IMU, set `SENS_IMU_MODE` to `0`, reboot, set `EKF2
 
 ## Where To Buy {#store}
 
-Order from the [Bear Metal shop](https://bearmetal.shop/).
+Order from the [Karu product page](https://bearmetal.eu/products/karu-vm/). Karu comes to the [Bear Metal shop](https://bearmetal.shop/) soon.
 
 ## Block Diagram
 
