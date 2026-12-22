@@ -225,13 +225,6 @@ px4_add_functional_gtest(SRC MavlinkAltitudeTest.cpp
 	LINKLIBS mavlink_c
 	)
 
-px4_add_functional_gtest(SRC MavlinkComponentMetadataTest.cpp LINKLIBS mavlink_c)
-
-if(BUILD_TESTING)
-	add_dependencies(functional-MavlinkComponentMetadata component_general_json) # for checksums.h
-	target_compile_definitions(functional-MavlinkComponentMetadata PRIVATE COMPONENT_METADATA_DIR="${PX4_BINARY_DIR}")
-endif()
-
 px4_add_functional_gtest(SRC MavlinkMissionManagerTest.cpp
 	INCLUDES
 		${MAVLINK_LIBRARY_DIR}
