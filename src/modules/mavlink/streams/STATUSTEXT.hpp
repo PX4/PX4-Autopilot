@@ -98,10 +98,12 @@ private:
 
 						msg.id = _id;
 
+						unsigned text_size = strlen(text);
+
 						// an empty text sends nothing
-						if (text[0] != '\0') {
+						if (text_size > 0) {
 							while (true) {
-								const unsigned chunk_size = math::min((unsigned)strlen(text), max_chunk_size);
+								const unsigned chunk_size = math::min(text_size, max_chunk_size);
 								memcpy(&msg.text[0], text, chunk_size);
 								// pad with zeros; after a full chunk the next pass sends an empty chunk, so the message always ends with a NUL
 								memset(&msg.text[0] + chunk_size, 0, max_chunk_size - chunk_size);
@@ -113,6 +115,7 @@ private:
 								}
 
 								text += max_chunk_size;
+								text_size -= max_chunk_size;
 								msg.chunk_seq += 1;
 							}
 						}
