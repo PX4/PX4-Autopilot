@@ -38,5 +38,5 @@ jobs:
         working-directory: Tools/ci
         run: python3 -m unittest -v test_check_usb_ids test_usb_ids_runner
 
-      - name: Check USB IDs against the Dronecode registry
+      - name: Check USB IDs against the Dronecode registry and other boards
         run: python3 Tools/ci/usb_ids_runner.py

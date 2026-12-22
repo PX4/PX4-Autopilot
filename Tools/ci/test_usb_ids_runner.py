@@ -101,7 +101,7 @@ class ChangedFilesTest(unittest.TestCase):
 
 
 class MainTest(unittest.TestCase):
-    def run_main(self, paths: List[str]
+    def run_main(self, paths: List[str], duplicates: int = 0
                  ) -> Tuple[int, str, mock.MagicMock, mock.MagicMock]:
         out = io.StringIO()
         env = {'GITHUB_EVENT_NAME': 'workflow_dispatch'}
@@ -111,6 +111,10 @@ class MainTest(unittest.TestCase):
                 mock.patch.object(check_usb_ids, 'load_registry') as load, \
                 mock.patch.object(check_usb_ids, 'cmd_check',
                                   return_value=0) as check, \
+                mock.patch.object(check_usb_ids, 'cmd_duplicates',
+                                  return_value=duplicates) as self.dup, \
+                mock.patch.object(usb_ids_runner, 'all_defconfigs',
+                                  return_value=ALL), \
                 contextlib.redirect_stdout(out):
             rc = usb_ids_runner.main()
         return rc, out.getvalue(), load, check
@@ -127,6 +131,12 @@ class MainTest(unittest.TestCase):
         rc, _, _, check = self.run_main(ignored + wanted)
         self.assertEqual(rc, 0)
         self.assertEqual(check.call_args.args[1], wanted)
+        self.dup.assert_called_once_with(ALL, wanted)
+
+    def test_duplicate_fails_even_if_the_registry_check_passes(self) -> None:
+        rc, _, _, check = self.run_main([KEPT], duplicates=1)
+        self.assertEqual(rc, 1)
+        check.assert_called_once()
 
     def test_no_defconfigs_exits_before_fetching_the_registry(self) -> None:
         rc, out, load, check = self.run_main(['Tools/ci/usb_ids_runner.py'])

@@ -9,10 +9,11 @@ import contextlib
 import io
 from pathlib import Path
 import tempfile
-from typing import List, Tuple
+from typing import Dict, List, Optional, Set, Tuple
 import unittest
 
-from check_usb_ids import cmd_check, cmd_lookup, load_registry
+from check_usb_ids import (cmd_check, cmd_lookup, find_duplicates,
+                           load_registry)
 
 REGISTRY = """
 vid: "0x3643"
@@ -142,6 +143,88 @@ class CheckUsbIdsTest(unittest.TestCase):
             self.lookup("boards/px4/fmu-v6xrt"),
             (0, "boards/px4/: PX4/Dronecode, PIDs: 0x001D, 0x001E"))
         self.assertEqual(self.lookup("boards/acme/fc")[0], 1)
+
+
+class FindDuplicatesTest(unittest.TestCase):
+    PAIR = (0x1B8C, 0x0036)
+
+    def setUp(self) -> None:
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.root = Path(directory.name)
+        self.tree: List[str] = []
+
+    def add(self, board: str, vid: str, pid: str, config: str = "nsh") -> str:
+        path = self.root / "boards" / board / "nuttx-config" / config
+        path.mkdir(parents=True)
+        defconfig = path / "defconfig"
+        defconfig.write_text(f"CONFIG_CDCACM_PRODUCTID={pid}\n"
+                             f"CONFIG_CDCACM_VENDORID={vid}\n")
+        self.tree.append(str(defconfig))
+        return str(defconfig)
+
+    def find(self, *changed: str,
+             known: Optional[Dict[Tuple[int, int], Set[str]]] = None
+             ) -> List[str]:
+        return find_duplicates(self.tree, list(changed), known or {})
+
+    def test_new_board_copying_a_pair_fails(self) -> None:
+        # hex case differs, as it does between real boards
+        self.add("px4/fmu-v6u", "0x1B8C", "0x0036")
+        new = self.add("acme/fc1", "0x1b8c", "0x0036")
+        violations = self.find(new)
+        self.assertEqual(len(violations), 1, violations)
+        self.assertIn(new, violations[0])
+        self.assertIn("0x1B8C:0x0036 is already used by px4/fmu-v6u",
+                      violations[0])
+
+    def test_copying_a_known_duplicate_pair_still_fails(self) -> None:
+        self.add("px4/fmu-v6u", "0x1B8C", "0x0036")
+        self.add("matek/h743", "0x1B8C", "0x0036")
+        new = self.add("acme/fc1", "0x1B8C", "0x0036")
+        known = {self.PAIR: {"px4/fmu-v6u", "matek/h743"}}
+        self.assertEqual(len(self.find(new, known=known)), 1)
+
+    def test_bootloader_copying_another_boards_firmware_fails(self) -> None:
+        self.add("px4/fmu-v6u", "0x1B8C", "0x0036")
+        new = self.add("acme/fc1", "0x1B8C", "0x0036", "bootloader")
+        self.assertEqual(len(self.find(new)), 1)
+
+    def test_one_board_may_reuse_its_own_pair(self) -> None:
+        nsh = self.add("acme/fc1", "0x1B8C", "0x0036")
+        bootloader = self.add("acme/fc1", "0x1B8C", "0x0036", "bootloader")
+        self.assertEqual(self.find(nsh, bootloader), [])
+
+    def test_same_pid_under_another_vid_passes(self) -> None:
+        self.add("px4/fmu-v6u", "0x1B8C", "0x0036")
+        self.assertEqual(self.find(self.add("acme/fc1", "0x1209", "0x0036")),
+                         [])
+
+    def test_known_duplicate_passes(self) -> None:
+        self.add("px4/fmu-v6u", "0x1B8C", "0x0036")
+        old = self.add("matek/h743", "0x1B8C", "0x0036")
+        known = {self.PAIR: {"px4/fmu-v6u", "matek/h743"}}
+        self.assertEqual(self.find(old, known=known), [])
+
+    def test_duplicates_elsewhere_do_not_block_a_change(self) -> None:
+        self.add("px4/fmu-v6u", "0x1B8C", "0x0036")
+        self.add("matek/h743", "0x1B8C", "0x0036")
+        self.assertEqual(self.find(self.add("acme/fc1", "0x1209", "0x0001")),
+                         [])
+
+    def test_known_duplicate_that_moved_must_leave_the_list(self) -> None:
+        self.add("px4/fmu-v6u", "0x1B8C", "0x0036")
+        moved = self.add("matek/h743", "0x1209", "0x0001")
+        known = {self.PAIR: {"px4/fmu-v6u", "matek/h743"}}
+        violations = self.find(moved, known=known)
+        self.assertEqual(len(violations), 1, violations)
+        self.assertIn("remove it from KNOWN_DUPLICATES", violations[0])
+
+    def test_malformed_id_is_reported_not_skipped(self) -> None:
+        bad = self.add("acme/fc1", "0x1209", "0xZZ")
+        violations = self.find(bad)
+        self.assertEqual(len(violations), 1, violations)
+        self.assertIn("must both be set to hex", violations[0])
 
 
 if __name__ == "__main__":

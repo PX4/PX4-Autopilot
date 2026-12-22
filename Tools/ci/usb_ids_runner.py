@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Check board defconfigs against the Dronecode USB ID registry
-(https://github.com/Dronecode/usb-ids).
+(https://github.com/Dronecode/usb-ids) and against each other, so that no
+two boards share a USB VID/PID pair.
 
 Meant for the usb_ids.yml workflow; run from the repository root.
 A pull request checks the defconfigs it adds or modifies, or every board
@@ -71,7 +72,11 @@ def main() -> int:
     else:
         print('Changed defconfigs:')
         print('\n'.join(defconfigs))
-    return check_usb_ids.cmd_check(check_usb_ids.load_registry(), defconfigs)
+    # needs no network, so it reports even if the registry fetch fails
+    duplicates = check_usb_ids.cmd_duplicates(all_defconfigs(), defconfigs)
+    registry = check_usb_ids.cmd_check(check_usb_ids.load_registry(),
+                                       defconfigs)
+    return 1 if duplicates or registry else 0
 
 
 if __name__ == '__main__':

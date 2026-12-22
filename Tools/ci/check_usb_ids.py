@@ -7,6 +7,9 @@ https://github.com/Dronecode/usb-ids whose px4_board is exactly
 <vendor>/<board>. Boards using other vendor IDs are ignored. The USB
 vendor string is not checked; the registry does not govern it.
 
+cmd_duplicates, run by usb_ids_runner.py, covers every vendor ID: no two
+boards may use the same VID/PID pair, except those in KNOWN_DUPLICATES.
+
 Usage:
   check_usb_ids.py check <defconfig> [<defconfig> ...]
   check_usb_ids.py lookup <0xNNNN | boards/<vendor>[/...]>
@@ -21,7 +24,7 @@ import argparse
 import re
 import sys
 import urllib.request
-from typing import Dict, List, Optional, TypedDict
+from typing import Dict, List, Optional, Set, Tuple, TypedDict
 
 import yaml
 
@@ -32,6 +35,100 @@ REGISTRY_URL = (
 CONFIG_RE = re.compile(
     r'^CONFIG_CDCACM_(VENDORID|PRODUCTID)=("?)(.*?)\2\s*$'
 )
+
+GUIDE_URL = "https://docs.px4.io/main/en/hardware/board_support_guide"
+
+UsbPair = Tuple[int, int]  # (VID, PID)
+
+# Boards that already shared a VID/PID pair when the duplicate check was
+# added. Only ever remove boards from this list (or rename one whose
+# directory moved): a new board needs a pair of its own.
+KNOWN_DUPLICATES: Dict[UsbPair, Set[str]] = {
+    (0x1B8C, 0x0036): {
+        "avianautomata/305ap",
+        "corvon/743v1",
+        "hkust/nxt-dual",
+        "hkust/nxt-v1",
+        "matek/h743",
+        "matek/h743-mini",
+        "micoair/h743",
+        "micoair/h743-aio",
+        "micoair/h743-lite",
+        "micoair/h743-v2",
+        "px4/fmu-v6u",
+        "x-mav/ap-h743r1",
+        "x-mav/ap-h743v2",
+        "x-mav/ap-h743v3",
+    },
+    (0x1FC9, 0x001C): {
+        "nxp/fmuk66-e",
+        "nxp/fmuk66-v3",
+    },
+    (0x26AC, 0x0001): {
+        "diatone/mamba-f405-mk2",
+        "flywoo/gn-f405",
+        "omnibus/f4sd",
+    },
+    (0x26AC, 0x0011): {
+        "px4/fmu-v2",
+        "px4/fmu-v3",
+    },
+    (0x26AC, 0x0012): {
+        "px4/fmu-v4",
+        "uvify/core",
+    },
+    (0x26AC, 0x0016): {
+        "bitcraze/crazyflie",
+        "bitcraze/crazyflie21",
+        "freefly/can-rtk-gps",
+    },
+    (0x26AC, 0x0032): {
+        "px4/fmu-v5",
+        "radiolink/PIX6",
+    },
+    (0x26AC, 0x0050): {
+        "gearup/airbrainh743",
+        "holybro/kakutef7",
+    },
+    (0x26AC, 0x008D): {
+        "mro/ctrl-zero-f7",
+        "mro/ctrl-zero-f7-oem",
+    },
+    (0x3162, 0x004B): {
+        "corvon/743v1",
+        "hkust/nxt-dual",
+        "hkust/nxt-v1",
+        "holybro/durandal-v1",
+        "matek/h743",
+        "matek/h743-mini",
+        "micoair/h743",
+        "micoair/h743-aio",
+        "micoair/h743-lite",
+        "micoair/h743-v2",
+        "spracing/h7extreme",
+    },
+    (0x3162, 0x0050): {
+        "holybro/kakuteh7",
+        "holybro/kakuteh7-wing",
+        "holybro/kakuteh7dualimu",
+        "holybro/kakuteh7mini",
+        "holybro/kakuteh7v2",
+    },
+    (0x3163, 0x004C): {
+        "cuav/7-nano",
+        "cuav/fmu-v6x",
+        "cuav/nora",
+        "cuav/x25-evo",
+        "cuav/x25-mega",
+        "cuav/x25-super",
+        "cuav/x7pro",
+        "narinfc/h7",
+    },
+    (0x3185, 0x003C): {
+        "ark/fmu-v6s",
+        "ark/fmu-v6xrt",
+    },
+}
 
 
 class PidEntry(TypedDict):
@@ -163,6 +260,68 @@ def cmd_check(registry: Registry, paths: List[str]) -> int:
     print(
         f"checked {checked} defconfig(s) with VID 0x3643, "
         f"{len(violations)} violation(s)"
+    )
+    return 1 if violations else 0
+
+
+def find_duplicates(tree: List[str], changed: List[str],
+                    known: Dict[UsbPair, Set[str]]) -> List[str]:
+    """Return the violations for the boards that own the changed defconfigs.
+
+    tree is every board defconfig. Boards the change does not touch are
+    compared against but never reported, so they cannot block it.
+    """
+    violations: List[str] = []
+    users: Dict[UsbPair, Dict[str, List[str]]] = {}  # pair -> board -> paths
+    boards = {board_path(path) for path in changed}
+
+    for path in sorted(set(tree) | set(changed)):
+        board = board_path(path)
+        values = parse_defconfig(path)
+        if board is None or not values:
+            continue
+        vid = parse_hex(values.get("VENDORID", ""))
+        pid = parse_hex(values.get("PRODUCTID", ""))
+        if vid is None or pid is None:
+            if board in boards:
+                violations.append(
+                    f"{path}: CONFIG_CDCACM_VENDORID and "
+                    "CONFIG_CDCACM_PRODUCTID must both be set to hex values"
+                )
+            continue
+        users.setdefault((vid, pid), {}).setdefault(board, []).append(path)
+
+    for pair, by_board in sorted(users.items()):
+        name = f"0x{pair[0]:04X}:0x{pair[1]:04X}"
+        for board, paths in sorted(by_board.items()):
+            others = sorted(set(by_board) - {board})
+            if (board in boards and others
+                    and board not in known.get(pair, set())):
+                violations.append(
+                    f"{', '.join(paths)}: USB VID/PID {name} is already used "
+                    f"by {', '.join(others)}; each board needs its own pair, "
+                    f"see {GUIDE_URL}"
+                )
+
+    # An outdated entry would let the board go back to the shared pair
+    for pair, known_boards in sorted(known.items()):
+        for board in sorted(known_boards & boards):
+            if board not in users.get(pair, {}):
+                violations.append(
+                    f"boards/{board}/ no longer uses USB VID/PID "
+                    f"0x{pair[0]:04X}:0x{pair[1]:04X}; remove it from "
+                    "KNOWN_DUPLICATES in Tools/ci/check_usb_ids.py"
+                )
+    return violations
+
+
+def cmd_duplicates(tree: List[str], changed: List[str]) -> int:
+    violations = find_duplicates(tree, changed, KNOWN_DUPLICATES)
+    for v in violations:
+        print(f"error: {v}", file=sys.stderr)
+    print(
+        f"compared {len(changed)} defconfig(s) with {len(tree)} in the tree, "
+        f"{len(violations)} duplicate VID/PID violation(s)"
     )
     return 1 if violations else 0
 
