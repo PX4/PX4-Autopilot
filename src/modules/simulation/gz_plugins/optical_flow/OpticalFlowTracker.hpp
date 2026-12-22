@@ -1,6 +1,6 @@
 /****************************************************************************
  *
- *   Copyright (c) 2025 PX4 Development Team. All rights reserved.
+ *   Copyright (c) 2026 PX4 Development Team. All rights reserved.
  *
  * Redistribution and use in source and binary forms, with or without
  * modification, are permitted provided that the following conditions
@@ -33,43 +33,48 @@
 
 #pragma once
 
-#include <gz/sensors/Sensor.hh>
-#include <gz/sensors/CameraSensor.hh>
-#include <gz/sensors/SensorTypes.hh>
-#include <gz/transport/Node.hh>
-#include <gz/msgs/image.pb.h>
-#include <opencv2/opencv.hpp>
-#include <numeric>
-#include <vector>
-#include <memory>
+#include <opencv2/core.hpp>
 
-#include "flow_opencv.hpp"
+#include <vector>
 
 namespace custom
 {
-class OpticalFlowSensor : public gz::sensors::Sensor
+
+/**
+ * Estimates the image translation between consecutive camera frames.
+ *
+ * The whole image is aligned coarse-to-fine by minimizing the brightness difference (Lucas-Kanade
+ * with a single translation). This only needs the OpenCV core and imgproc modules. All state is
+ * kept in the instance, so several sensors can run in one process.
+ */
+class OpticalFlowTracker
 {
 public:
-	virtual bool Load(const sdf::Sensor &_sdf) override;
-	virtual bool Update(const std::chrono::steady_clock::duration &_now) override;
+	struct Result {
+		cv::Point2f translation{0.f, 0.f}; ///< Motion of the image content [px]
+		int quality{0};                    ///< 0: bad, 255: maximum quality
+	};
+
+	/**
+	 * @param image 8 bit grayscale image
+	 * @return motion since the previous image, quality 0 for the first image
+	 */
+	Result update(const cv::Mat &image);
+
+	void reset() { _previous.clear(); }
 
 private:
-	void OnImage(const gz::msgs::Image &_msg);
+	static constexpr int MAX_LEVELS = 4;          ///< Image pyramid levels, including full resolution
+	static constexpr int MIN_LEVEL_SIZE = 12;     ///< Smallest image side in the pyramid [px]
+	static constexpr int MAX_ITERATIONS = 10;     ///< Iterations per pyramid level
+	static constexpr int QUALITY_BLOCKS = 5;      ///< The quality is checked on a grid of blocks per axis
+	static constexpr double MIN_CONTRAST = 1.0;   ///< Minimum brightness standard deviation in a block
+	static constexpr double MIN_CORRELATION = 0.8; ///< Minimum correlation for a block to match
 
-	gz::transport::Node _node;
-	gz::transport::Node::Publisher _publisher;
+	static bool align(const cv::Mat &previous, const cv::Mat &current, cv::Point2f &translation);
+	static int quality(const cv::Mat &previous, const cv::Mat &current, const cv::Point2f &translation);
 
-	// Flow
-	std::shared_ptr<OpticalFlowOpenCV> _optical_flow {nullptr};
-	int _integration_time_us;
-
-	// Camera
-	//double _horizontal_fov {0.0};
-	//double _vertical_fov {0.0};
-
-	cv::Mat _last_image_gray;
-	uint32_t _last_image_timestamp {0};
-	bool _new_image_available {false};
+	std::vector<cv::Mat> _previous; ///< Image pyramid of the previous frame, full resolution first
 };
 
 } // end namespace custom

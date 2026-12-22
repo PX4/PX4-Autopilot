@@ -253,6 +253,7 @@ Please continue reading for [upgrade instructions](#upgrade-guide).
 - jMAVSim has been removed in favour of [SIH](../sim_sih/index.md) with the [Hawkeye](../sim_hawkeye/index.md) visualizer. See the [Upgrade Guide](#upgrade-guide).
 - SIH can simulate up to three IMUs, each with its own noise, to test IMU redundancy and failover: set [SIH_IMU_COUNT](../advanced_config/parameter_reference.md#SIH_IMU_COUNT) (default `1`). See [SIH > Multiple IMUs](../sim_sih/index.md#multiple-imus). ([PX4-Autopilot#30086](https://github.com/PX4/PX4-Autopilot/pull/30086))
 - Gazebo: the GNSS failure injection commands (`failure gps off`, `stuck` and `wrong`) now apply to the NavSat data published by the gz bridge, consistent with the other simulator paths. ([PX4-Autopilot#28398](https://github.com/PX4/PX4-Autopilot/pull/28398))
+- Gazebo: optical flow is now a sensor plugin that is attached to the camera in the vehicle model, instead of a world plugin in `server.config`. Custom models with an optical flow sensor need to add it to their camera, see [Gazebo Plugins > Sensor Plugins](../sim_gazebo_gz/plugins.md#sensor-plugins).
 
 ### Debug & Logging
 
