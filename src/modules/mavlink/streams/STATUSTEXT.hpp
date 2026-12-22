@@ -90,31 +90,34 @@ private:
 						constexpr unsigned max_chunk_size = sizeof(msg.text);
 						msg.severity = mavlink_log.severity;
 						msg.chunk_seq = 0;
-						msg.id = _id++;
-						unsigned text_size;
 
-						while ((text_size = strlen(text)) > 0) {
-							unsigned chunk_size = math::min(text_size, max_chunk_size);
+						// id 0 marks a STATUSTEXT that is not chunked, so skip it, also when the counter wraps
+						if (++_id == 0) {
+							++_id;
+						}
 
-							if (chunk_size < max_chunk_size) {
-								memcpy(&msg.text[0], &text[0], chunk_size);
-								// pad with zeros
+						msg.id = _id;
+
+						unsigned text_size = strlen(text);
+
+						// an empty text sends nothing
+						if (text_size > 0) {
+							while (true) {
+								const unsigned chunk_size = math::min(text_size, max_chunk_size);
+								memcpy(&msg.text[0], text, chunk_size);
+								// pad with zeros; after a full chunk the next pass sends an empty chunk, so the message always ends with a NUL
 								memset(&msg.text[0] + chunk_size, 0, max_chunk_size - chunk_size);
 
-							} else {
-								memcpy(&msg.text[0], &text[0], chunk_size);
-							}
+								mavlink_msg_statustext_send_struct(_mavlink->get_channel(), &msg);
 
-							mavlink_msg_statustext_send_struct(_mavlink->get_channel(), &msg);
+								if (chunk_size < max_chunk_size) {
+									break;
+								}
 
-							if (text_size <= max_chunk_size) {
-								break;
-
-							} else {
 								text += max_chunk_size;
+								text_size -= max_chunk_size;
+								msg.chunk_seq += 1;
 							}
-
-							msg.chunk_seq += 1;
 						}
 
 						return true;
