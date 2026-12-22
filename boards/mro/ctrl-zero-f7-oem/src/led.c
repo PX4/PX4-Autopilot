@@ -65,26 +65,35 @@ __END_DECLS
 static uint32_t g_ledmap[] = {
 	GPIO_nLED_BLUE,                     // Indexed by LED_BLUE
 	GPIO_nLED_RED,                      // Indexed by LED_RED
+	0,                                  // Indexed by LED_SAFETY (not fitted)
 	GPIO_nLED_GREEN,                    // Indexed by LED_GREEN
 };
 
 __EXPORT void led_init(void)
 {
 	for (size_t l = 0; l < (sizeof(g_ledmap) / sizeof(g_ledmap[0])); l++) {
-		stm32_configgpio(g_ledmap[l]);
+		if (g_ledmap[l] != 0) {
+			stm32_configgpio(g_ledmap[l]);
+		}
 	}
 }
 
 static void phy_set_led(int led, bool state)
 {
 	/* Drive Low to switch on */
-	stm32_gpiowrite(g_ledmap[led], !state);
+	if (g_ledmap[led] != 0) {
+		stm32_gpiowrite(g_ledmap[led], !state);
+	}
 }
 
 static bool phy_get_led(int led)
 {
 	/* If Low it is on */
-	return !stm32_gpioread(g_ledmap[led]);
+	if (g_ledmap[led] != 0) {
+		return !stm32_gpioread(g_ledmap[led]);
+	}
+
+	return false;
 }
 
 __EXPORT void led_on(int led)

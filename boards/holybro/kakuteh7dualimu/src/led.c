@@ -83,6 +83,8 @@ static bool g_led_inverted[] = {
 static uint32_t g_ledmap[] = {
 	GPIO_nLED_BLUE,                     // Indexed by LED_BLUE
 	GPIO_LED_RED,                       // Indexed by LED_RED
+	0,                  // Indexed by LED_SAFETY
+	0,                  // Indexed by LED_GREEN
 };
 
 static bool g_led_inverted[] = {
