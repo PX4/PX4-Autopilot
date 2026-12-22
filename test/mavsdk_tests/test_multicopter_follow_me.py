@@ -36,7 +36,8 @@ def test_follow_target_velocity_streaming_only(tester_follow_me: AutopilotTester
     tester.stream_velocity_only()
     tester.land()
     tester.wait_until_disarmed(300)
-    tester.check_home_within(1.0)
+    # Drifts by up to ~1.3 m with the simulated IMU bias. Following the target ends ~27 m away.
+    tester.check_home_within(2.0)
 
 
 @pytest.mark.multicopter
