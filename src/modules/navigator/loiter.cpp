@@ -267,8 +267,9 @@ Loiter::followPositionResets()
 			updated = true;
 		}
 
+		// The terrain estimate moves with an altitude reset, so a height above the terrain stays
 		if (_follow_z_resets && (local_pos.z_reset_counter != _position_reset_state.z_reset_counter) && !alt_origin_moved
-		    && PX4_ISFINITE(local_pos.delta_z)) {
+		    && setpoint_altitude_is_amsl(current) && PX4_ISFINITE(local_pos.delta_z)) {
 			current.alt -= local_pos.delta_z;
 			updated = true;
 		}

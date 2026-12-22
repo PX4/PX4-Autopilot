@@ -125,7 +125,7 @@ protected:
 		reposition->current.type = position_setpoint_s::SETPOINT_TYPE_LOITER;
 		reposition->current.lat = lat;
 		reposition->current.lon = lon;
-		reposition->current.alt = alt;
+		set_setpoint_altitude_amsl(reposition->current, alt);
 		*_navigator.get_reposition_sources() = {source_xy, source_z};
 	}
 
@@ -229,6 +229,30 @@ TEST_F(LoiterTest, fixedWingHoldFollowsOnlyAltitudeReset)
 	expectSetpointShift(hold, 0.f, 0.f, 0.8f);
 }
 
+TEST_F(LoiterTest, terrainRelativeHoldKeepsItsHeight)
+{
+	// GIVEN: a fixed-wing put into Hold on a mission loiter 60 m above the terrain
+	_navigator.get_vstatus()->vehicle_type = vehicle_status_s::VEHICLE_TYPE_FIXED_WING;
+	position_setpoint_s &mission_loiter = _navigator.get_position_setpoint_triplet()->current;
+	mission_loiter.valid = true;
+	mission_loiter.type = position_setpoint_s::SETPOINT_TYPE_LOITER;
+	mission_loiter.loiter_pattern = position_setpoint_s::LOITER_TYPE_ORBIT;
+	mission_loiter.loiter_radius = 80.f;
+	mission_loiter.lat = kLat;
+	mission_loiter.lon = kLon;
+	set_setpoint_altitude_terrain(mission_loiter, 60.f);
+	_loiter.on_activation();
+	runCycle();
+	ASSERT_TRUE(setpoint_altitude_is_terrain(currentSetpoint()));
+
+	// WHEN: the altitude estimate resets, which moves the terrain estimate with it
+	resetEstimate(0.f, 0.f, -0.8f);
+	runCycle();
+
+	// THEN: the height above the terrain stays
+	EXPECT_FLOAT_EQ(currentSetpoint().alt, 60.f);
+}
+
 TEST_F(LoiterTest, holdIgnoresMovedOrigin)
 {
 	// GIVEN: a vehicle holding where it is
@@ -279,7 +303,7 @@ TEST_F(LoiterTest, repositionTargetIgnoresEstimateReset)
 	reposition->current.type = position_setpoint_s::SETPOINT_TYPE_LOITER;
 	reposition->current.lat = kLat + 0.001;
 	reposition->current.lon = kLon;
-	reposition->current.alt = kAlt + 10.f;
+	set_setpoint_altitude_amsl(reposition->current, kAlt + 10.f);
 	runCycle();
 
 	const position_setpoint_s target = currentSetpoint();
