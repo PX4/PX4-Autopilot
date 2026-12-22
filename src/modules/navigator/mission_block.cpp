@@ -139,13 +139,16 @@ MissionBlock::is_mission_item_reached_or_completed()
 			return false;
 		}
 
+	case NAV_CMD_TAKEOFF:
 	case NAV_CMD_VTOL_TAKEOFF:
 
-		// Accepted at once in fixed-wing flight, so its takeoff setpoint cannot start a fixed-wing takeoff.
-		if (_navigator->get_vstatus()->vehicle_type == vehicle_status_s::VEHICLE_TYPE_FIXED_WING) {
+		// An externally triggered front transition completes a multicopter takeoff, so that the takeoff setpoint can't
+		// start a fixed-wing takeoff sequence. Note: Mission's own transition runs as a DO_VTOL_TRANSITION item.
+		if (_navigator->get_vstatus()->in_transition_to_fw && !_navigator->get_land_detected()->landed) {
 			return true;
 		}
 
+		// NAV_CMD_TAKEOFF waypoints that started in FW mode are expected to follow the full FW sequence.
 		break;
 
 	case NAV_CMD_DELAY:
