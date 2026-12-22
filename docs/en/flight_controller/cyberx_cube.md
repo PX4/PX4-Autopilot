@@ -17,7 +17,7 @@ The CyberX-Cube is a separate-flight-core autopilot with an STM32H743 FMU and an
 This flight controller is [manufacturer supported](../flight_controller/autopilot_manufacturer_supported.md).
 :::
 
-## Specifications
+## Specifications {#specifications}
 
 - **Processor**
   - STM32H743IIK6 32-bit main processor (400MHz, 2MB Flash, 1MB RAM)
@@ -45,15 +45,15 @@ This flight controller is [manufacturer supported](../flight_controller/autopilo
   - size: 85mm x 45mm x 29.8mm
   - weight: 95.4g
 
-## Where to Buy
+## Where to Buy {#store}
 
 [CyberCraft International Limited](http://int.woocoo.vip/)
 
-## Pinout
+## Pinout {#pinout}
 
 ![CyberX-Cube Pinout](../../assets/flight_controller/cyberx_cube/cyberx_cube_pinout.png)
 
-## UART Mapping
+## UART Mapping {#uart_mapping}
 
 The UARTs are marked RX and TX in the above pinouts. The RX pin is the receive pin for the UART. The TX pin is the transmit pin.
 
@@ -65,20 +65,28 @@ The UARTs are marked RX and TX in the above pinouts. The RX pin is the receive p
 | UART4  | /dev/ttyS3 | `UART4&I2C`                         | No           |
 | UART5  | /dev/ttyS4 | `TELEM 2`                           | Yes          |
 | USART6 | /dev/ttyS5 | PX4IO/RC                            | No           |
-| UART7  | /dev/ttyS6 | `TELEM 1`                           | No           |
+| UART7  | /dev/ttyS6 | `TELEM 1`                           | Yes           |
 | UART8  | /dev/ttyS7 | `GPS 2`                             | No           |
 
-## RC Input
+## RC Input {#rc_input}
 
-RC input is configured on the port marked DSM/SBUS RC (via the IO co-processor) and PPM IN, and supports all unidirectional RC protocols.
+A remote control (RC) radio system is required only if you want to fly the vehicle manually.
+See [Radio Control Systems](../getting_started/rc_transmitter_receiver.md) for more information.
 
-For bi-directional or half-duplex protocols, such as CRSF/ELRS, a full UART should be used with its `SERIALx_PROTOCOL` set to 23. See [RC systems](https://ardupilot.org/copter/docs/common-rc-systems.html) for details for each protocol.
+- `SBUS RC` connects to the PX4IO, which detects the [protocols it supports](../modules/modules_driver.md#px4io) automatically.
+- The port also provides an RSSI input (`IO_RSSI_IN`).
+- [CRSF](../telemetry/crsf_telemetry.md) and GHST receivers cannot be decoded by the PX4IO.
+  Connect them to a free FMU serial port, such as `TELEM 2`, and set [RC_PORT_CONFIG](../advanced_config/parameter_reference.md#RC_PORT_CONFIG) to that port.
+- Only one FMU RC serial port can be active at a time.
+- PWM receivers with individual channel wires require a [PPM encoder](../getting_started/rc_transmitter_receiver.md#connecting-receivers).
+- The separate `PPM` connector is connected to the FMU (PI5/TIM8_CH1), but is not supported by the default firmware when PX4IO is running.
+  For PPM-Sum receivers, use the `SBUS RC` input, which is decoded by the PX4IO.
 
-## SBUS OUT
+## SBUS OUT {#sbus_out}
 
 The SBUS OUT port is attached to the IO co-processor and can be used to output all servo channels via SBUS.
 
-## PWM Output
+## PWM Output {#pwm_output}
 
 The CyberX-Cube has 16 PWM outputs: 8 PX4IO outputs (`MAIN`) and 8 FMU outputs (`AUX`).
 `AUX` 1-6 are on the servo rail, and `AUX` 7-8 are `TIM12_CH1` and `TIM12_CH2` on the `AD&IO` port.
@@ -102,43 +110,50 @@ All outputs within the same group must use the same output protocol and rate.
 
 `FMU_CAP1` (`TIM1_CH2`) on the `AD&IO` port is a capture input.
 
-## CAN
+## CAN {#can}
 
 The CyberX-Cube has two independent CAN buses, enabled by default. See the CAN1 and CAN2 connectors.
 
-## SPI6
+## SPI6 {#spi6}
 
 The CyberX-Cube has a dedicated SPI6 port for connecting to external devices. The SPI6 port is available on the 11-pin connector marked SPI6 in the pinout diagram above.
 
 SPI6 is not enabled in the standard firmware, so the SPI6 connector can only be used with a custom build.
 
-## Ethernet
+## Ethernet {#ethernet}
 
-The board provides a 100Mbps Ethernet port (ETH connector). See [Networking](https://ardupilot.org/copter/docs/common-network.html) for setup.
+The `ETH` port provides 100Mbps transformerless Ethernet.
+By default [MAVLink instance](../peripherals/mavlink_peripherals.md#mavlink-instances) 2 runs on Ethernet, broadcasting on UDP port 14550.
+See [PX4 Ethernet Setup](../advanced_config/ethernet_setup.md).
 
 ## Power {#power}
 
 `POWER 1` and `POWER 2` are DroneCAN power inputs: each carries 5V and a CAN bus (CAN1 on `POWER 1`, CAN2 on `POWER 2`).
 `POWER 1` has higher priority.
 Battery voltage and current are read from DroneCAN power modules.
-DroneCAN is disabled by default (see [CAN](#can)).
+DroneCAN is enabled by default (see [CAN](#can)).
 
 The output rail must be [separately powered](../peripherals/pwm_escs_and_servo.md) if it needs to power servos or other hardware.
 
 See [Battery and Power Module Setup](../config/battery.md).
 
-## Compass
+## Compass {#compass}
 
 The CyberX-Cube has a built-in IST8310 compass. Due to potential interference, the autopilot is usually used with an external I2C compass as part of a GPS/compass combination.
 
-## Safety Switch
+## Safety Switch {#safety_switch}
 
 The safety switch is disabled by default.
 
-## Firmware
+## Building Firmware {#building_firmware}
 
-Firmware for the CyberX-Cube can be found [here](https://firmware.ardupilot.org/) in sub-folders labeled "CyberX-Cube".
+::: tip
+Most users will not need to build this firmware (from PX4 v2.0).
+It is pre-built and automatically installed by _QGroundControl_ when appropriate hardware is connected.
+:::
 
-## Loading Firmware
+To [build PX4](../dev_setup/building_px4.md) for this target:
 
-The board comes pre-installed with an ArduPilot compatible bootloader, allowing the loading of `*.apj` firmware files with any ArduPilot compatible ground station.
+```sh
+ make cyberx_cube_default
+```
