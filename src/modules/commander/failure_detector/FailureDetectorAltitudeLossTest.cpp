@@ -43,21 +43,23 @@
 
 using namespace time_literals;
 
-class FailureDetectorAltitudeLossTest : public ::testing::Test
+// The fixture is the detector's parameter parent, like Commander in flight
+class FailureDetectorAltitudeLossTest : public ::testing::Test, public ModuleParams
 {
 public:
+	FailureDetectorAltitudeLossTest() : ModuleParams(nullptr) {}
+
 	void SetUp() override
 	{
 		param_control_autosave(false);
+		setParams(5.f, 0.f);
+	}
 
-		// FD_ALT_LOSS = 5m, FD_ALT_LOSS_T = 0s
-		param_t param = param_handle(px4::params::FD_ALT_LOSS);
-		float threshold = 5.f;
-		param_set(param, &threshold);
-
-		param = param_handle(px4::params::FD_ALT_LOSS_T);
-		float ttri = 0.f;
-		param_set(param, &ttri);
+	void setParams(float threshold, float trigger_time_s)
+	{
+		param_set(param_handle(px4::params::FD_ALT_LOSS), &threshold);
+		param_set(param_handle(px4::params::FD_ALT_LOSS_T), &trigger_time_s);
+		updateParams();
 	}
 
 	// Publish position and setpoint, then run the detector. Returns the alt flag state.
@@ -90,9 +92,10 @@ public:
 
 		vehicle_control_mode_s control_mode{};
 		control_mode.flag_control_attitude_enabled = true;
-		control_mode.flag_control_altitude_enabled = true;
+		control_mode.flag_control_altitude_enabled = _altitude_control;
+		control_mode.flag_control_climb_rate_enabled = _climb_rate_control;
 
-		_fd.update(status, control_mode);
+		_fd.update(status, control_mode, vehicle_land_detected_s{}, _timestamp);
 
 		return _fd.getStatus().flags.alt;
 	}
@@ -109,8 +112,11 @@ public:
 		return update(lpos_z, NAN, 0.f, 0, NAN, false);
 	}
 
+	bool _altitude_control{true};
+	bool _climb_rate_control{true};
+
 private:
-	FailureDetector _fd{nullptr};
+	FailureDetector _fd{this};
 	hrt_abstime _timestamp{1_s};
 
 	uORB::Publication<vehicle_local_position_s> _lpos_pub{ORB_ID(vehicle_local_position)};
@@ -119,9 +125,7 @@ private:
 
 TEST_F(FailureDetectorAltitudeLossTest, NoTriggerWhenDisabled)
 {
-	param_t param = param_handle(px4::params::FD_ALT_LOSS);
-	float threshold = 0.f;
-	param_set(param, &threshold);
+	setParams(0.f, 0.f);
 
 	EXPECT_FALSE(update(-90.f, -100.f));
 }
@@ -305,4 +309,32 @@ TEST_F(FailureDetectorAltitudeLossTest, TriggerOnFallFasterThanCommandedDescentW
 	}
 
 	EXPECT_TRUE(update(-64.f, -63.5f, 0.f, 0, 3.f, true, 6.f)); // drop = 6m, triggers
+}
+
+TEST_F(FailureDetectorAltitudeLossTest, NoTriggerWithoutClimbRateControl)
+{
+	// e.g. Stabilized mode
+	_altitude_control = false;
+	_climb_rate_control = false;
+	EXPECT_FALSE(update(-100.f, -100.f));
+	EXPECT_FALSE(update(-90.f, -100.f));
+}
+
+TEST_F(FailureDetectorAltitudeLossTest, TriggerWithClimbRateControlOnly)
+{
+	// e.g. Descend mode, which controls the climb rate but no altitude
+	_altitude_control = false;
+	EXPECT_FALSE(updateVelocity(-100.f, 0.f));
+	EXPECT_TRUE(updateVelocity(-94.f, 0.f));
+}
+
+TEST_F(FailureDetectorAltitudeLossTest, ResetWithoutClimbRateControl)
+{
+	EXPECT_FALSE(updateVelocity(-100.f, 0.f));
+	EXPECT_TRUE(updateVelocity(-94.f, 0.f));
+	_climb_rate_control = false;
+	EXPECT_FALSE(updateVelocity(-94.f, 0.f));
+	// the reference starts over at the current altitude
+	_climb_rate_control = true;
+	EXPECT_FALSE(updateVelocity(-94.f, 0.f));
 }

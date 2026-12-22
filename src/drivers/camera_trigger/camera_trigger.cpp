@@ -167,6 +167,7 @@ private:
 	float			_min_interval{1.f};
 	float 			_distance{25.f};
 	uint32_t 		_trigger_seq{0};
+	uint8_t			_seq_reset_counter{0};
 	hrt_abstime		_last_trigger_timestamp{0};
 	bool			_trigger_enabled{false};
 	bool			_trigger_paused{false};
@@ -371,7 +372,8 @@ CameraTrigger::update_distance()
 
 		hrt_abstime now = hrt_absolute_time();
 
-		if (!_CAMPOS_updated_roll_angle && _CAMPOS_num_poses > 0 && (now - _last_trigger_timestamp > _min_interval * 1000)) {
+		if (!_CAMPOS_updated_roll_angle && _CAMPOS_num_poses > 0
+		    && (now > _last_trigger_timestamp + static_cast<hrt_abstime>(_min_interval * 1000))) {
 			adjust_roll();
 			_CAMPOS_updated_roll_angle = true;
 		}
@@ -529,19 +531,19 @@ CameraTrigger::Run()
 			need_ack = true;
 			hrt_abstime now = hrt_absolute_time();
 
-			if (now - _last_trigger_timestamp < _min_interval * 1000) {
+			if (now < _last_trigger_timestamp + static_cast<hrt_abstime>(_min_interval * 1000)) {
 				// triggering too fast, abort
 				cmd_result = vehicle_command_ack_s::VEHICLE_CMD_RESULT_TEMPORARILY_REJECTED;
 
 			} else {
-				if (commandParamToInt(cmd.param7) == 1) {
-					// test shots are not logged or forwarded to GCS for geotagging
-					_test_shot = true;
-				}
-
 				if (commandParamToInt((float)cmd.param5) == 1) {
 					// Schedule shot
 					_one_shot = true;
+
+					// Test shots are not logged or forwarded to GCS for geotagging. A MAVLink camera is
+					// triggered by the camera_trigger message itself, so there it has to be sent.
+					_test_shot = (commandParamToInt(cmd.param7) == 1)
+						     && (_camera_interface_mode != CAMERA_INTERFACE_MODE_MAVLINK);
 				}
 
 				cmd_result = vehicle_command_ack_s::VEHICLE_CMD_RESULT_ACCEPTED;
@@ -562,6 +564,7 @@ CameraTrigger::Run()
 			if (commandParamToInt(cmd.param2) == 1) {
 				// reset trigger sequence
 				_trigger_seq = 0;
+				_seq_reset_counter++;
 			}
 
 			if (commandParamToInt(cmd.param1) == 1) {
@@ -759,10 +762,6 @@ unknown_cmd:
 		// One-shot trigger
 		shoot_once();
 		_one_shot = false;
-
-		if (_test_shot) {
-			_test_shot = false;
-		}
 	}
 
 	// Command ACK handling
@@ -811,9 +810,13 @@ CameraTrigger::engage(void *arg)
 {
 	CameraTrigger *trig = static_cast<CameraTrigger *>(arg);
 
+	// The shot is scheduled, so the flag can only be cleared here and not where it is scheduled
+	const bool test_shot = trig->_test_shot;
+	trig->_test_shot = false;
+
 	hrt_abstime now = hrt_absolute_time();
 
-	if ((trig->_last_trigger_timestamp > 0) && (now - trig->_last_trigger_timestamp < trig->_min_interval * 1000)) {
+	if ((trig->_last_trigger_timestamp > 0) && (now < trig->_last_trigger_timestamp + static_cast<hrt_abstime>(trig->_min_interval * 1000))) {
 		return;
 	}
 
@@ -822,7 +825,7 @@ CameraTrigger::engage(void *arg)
 	// set last timestamp
 	trig->_last_trigger_timestamp = now;
 
-	if (trig->_test_shot) {
+	if (test_shot) {
 		// do not send messages or increment frame count for test shots
 		return;
 	}
@@ -851,6 +854,7 @@ CameraTrigger::engage(void *arg)
 
 	trigger.seq = trig->_trigger_seq;
 	trigger.feedback = false;
+	trigger.seq_reset_counter = trig->_seq_reset_counter;
 	trigger.timestamp = hrt_absolute_time();
 
 	orb_publish(ORB_ID(camera_trigger), trig->_trigger_pub, &trigger);

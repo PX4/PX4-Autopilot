@@ -1,0 +1,16 @@
+module_name: mc_rate_control
+parameters:
+- group: Multicopter Rate Control
+  definitions:
+    MC_PRECESS_GAIN:
+      description:
+        short: Gyroscopic torque compensation gain
+        long: Cancels the gyroscopic torque that the angular momentum of the rotors
+          exerts on the body when it rotates, using the rotor speeds reported by the
+          ESCs. Dominant on single-rotor vehicles; on multirotors it only matters when
+          the CW and CCW rotors spin at different speeds. Set to 0 to disable.
+      type: float
+      default: 0.0
+      min: 0.0
+      max: 1.0
+      decimal: 8

@@ -35,8 +35,10 @@
 
 #include "GZBridge.hpp"
 
+#include <mathlib/mathlib.h>
 #include <uORB/Publication.hpp>
 #include <uORB/Subscription.hpp>
+#include <uORB/topics/differential_pressure.h>
 #include <uORB/topics/failure_injection.h>
 #include <uORB/topics/sensor_gnss.h>
 #include <uORB/topics/vehicle_odometry.h>
@@ -44,6 +46,11 @@
 class GZBridgeTestPeer
 {
 public:
+	static void poseInfoCallback(GZBridge &bridge, const gz::msgs::Pose_V &message)
+	{
+		bridge.poseInfoCallback(message);
+	}
+
 	static void navSatCallback(GZBridge &bridge, const gz::msgs::NavSat &message)
 	{
 		bridge.navSatCallback(message, 0);
@@ -53,10 +60,29 @@ public:
 	{
 		bridge.odometryCallback(message);
 	}
+
+	static void airspeedCallback(GZBridge &bridge, const gz::msgs::AirSpeed &message)
+	{
+		bridge.airspeedCallback(message);
+	}
 };
 
 namespace
 {
+
+gz::msgs::Pose_V modelPose(const gz::math::Quaterniond &orientation, uint64_t timestamp_us)
+{
+	gz::msgs::Pose_V message;
+	message.mutable_header()->mutable_stamp()->set_sec(timestamp_us / 1000000);
+	message.mutable_header()->mutable_stamp()->set_nsec((timestamp_us % 1000000) * 1000);
+	gz::msgs::Pose *pose = message.add_pose();
+	pose->set_name("x500");
+	pose->mutable_orientation()->set_w(orientation.W());
+	pose->mutable_orientation()->set_x(orientation.X());
+	pose->mutable_orientation()->set_y(orientation.Y());
+	pose->mutable_orientation()->set_z(orientation.Z());
+	return message;
+}
 
 gz::msgs::NavSat navSat(double latitude_deg, double longitude_deg)
 {
@@ -88,6 +114,14 @@ gz::msgs::OdometryWithCovariance odometry(double east, double north, double up)
 	return message;
 }
 
+gz::msgs::AirSpeed airSpeed(double diff_pressure)
+{
+	gz::msgs::AirSpeed message;
+	message.set_diff_pressure(diff_pressure);
+	message.set_temperature(288.15);
+	return message;
+}
+
 failure_injection_s sensorFailure(uint8_t unit, uint8_t failure_type)
 {
 	failure_injection_s config{};
@@ -113,7 +147,54 @@ failure_injection_s vioFailure(uint8_t failure_type)
 	return sensorFailure(failure_injection_s::FAILURE_UNIT_SENSOR_VIO, failure_type);
 }
 
+failure_injection_s airspeedFailure(uint8_t failure_type)
+{
+	return sensorFailure(failure_injection_s::FAILURE_UNIT_SENSOR_AIRSPEED, failure_type);
+}
+
 } // namespace
+
+TEST(GZBridge, GroundTruthAngularVelocityAcrossHeadingWrap)
+{
+	GZBridge bridge{"default", "x500"};
+	uORB::Subscription angular_velocity_sub{ORB_ID(vehicle_angular_velocity_groundtruth)};
+	vehicle_angular_velocity_s angular_velocity{};
+	angular_velocity_sub.copy(&angular_velocity);
+
+	// Gazebo ENU angles of -89 and -91 degrees correspond to NED headings of +179 and -179 degrees.
+	GZBridgeTestPeer::poseInfoCallback(bridge, modelPose(gz::math::Quaterniond{0., 0., math::radians(-89.)}, 1_s));
+	EXPECT_FALSE(angular_velocity_sub.updated());
+
+	GZBridgeTestPeer::poseInfoCallback(bridge, modelPose(gz::math::Quaterniond{0., 0., math::radians(-91.)}, 1_s + 20_ms));
+	ASSERT_TRUE(angular_velocity_sub.update(&angular_velocity));
+	EXPECT_EQ(angular_velocity.timestamp_sample, 1_s + 20_ms);
+	EXPECT_NEAR(angular_velocity.xyz[0], 0.f, 1e-4f);
+	EXPECT_NEAR(angular_velocity.xyz[1], 0.f, 1e-4f);
+	EXPECT_NEAR(angular_velocity.xyz[2], math::radians(2.f) / .02f, 1e-4f);
+}
+
+TEST(GZBridge, GroundTruthAngularVelocityInBodyFrame)
+{
+	GZBridge bridge{"default", "x500"};
+	uORB::Subscription angular_velocity_sub{ORB_ID(vehicle_angular_velocity_groundtruth)};
+	const gz::math::Quaterniond initial_orientation{0.4, 0.6, 0.8};
+	const gz::math::Vector3d angular_velocity_flu{0.1, 0.15, -0.2};
+	const gz::math::Quaterniond rotation{angular_velocity_flu.Normalized(), angular_velocity_flu.Length() * 0.02};
+	const gz::math::Quaterniond final_orientation = initial_orientation * rotation;
+
+	GZBridgeTestPeer::poseInfoCallback(bridge, modelPose(initial_orientation, 1_s));
+
+	// Either quaternion sign represents the same final orientation.
+	const gz::math::Quaterniond final_orientation_negated{-final_orientation.W(), -final_orientation.X(),
+			-final_orientation.Y(), -final_orientation.Z()};
+	GZBridgeTestPeer::poseInfoCallback(bridge, modelPose(final_orientation_negated, 1_s + 20_ms));
+
+	vehicle_angular_velocity_s angular_velocity{};
+	ASSERT_TRUE(angular_velocity_sub.update(&angular_velocity));
+	EXPECT_NEAR(angular_velocity.xyz[0], 0.1f, 1e-4f);
+	EXPECT_NEAR(angular_velocity.xyz[1], -0.15f, 1e-4f);
+	EXPECT_NEAR(angular_velocity.xyz[2], 0.2f, 1e-4f);
+}
 
 TEST(GZBridge, AppliesGpsFailureInjectionAtNavSatPublication)
 {
@@ -204,4 +285,44 @@ TEST(GZBridge, AppliesVioFailureInjectionAtOdometryPublication)
 	EXPECT_FLOAT_EQ(recovered.position[0], 22.f);
 	EXPECT_FLOAT_EQ(recovered.position[1], 21.f);
 	EXPECT_FLOAT_EQ(recovered.position[2], -23.f);
+}
+
+TEST(GZBridge, AppliesAirspeedFailureInjectionAtAirspeedPublication)
+{
+	GZBridge bridge{"default", "x500"};
+	uORB::Publication<failure_injection_s> failure_pub{ORB_ID(failure_injection)};
+	uORB::Subscription differential_pressure_sub{ORB_ID(differential_pressure)};
+
+	GZBridgeTestPeer::airspeedCallback(bridge, airSpeed(100.0));
+
+	differential_pressure_s baseline{};
+	ASSERT_TRUE(differential_pressure_sub.update(&baseline));
+	EXPECT_FLOAT_EQ(baseline.differential_pressure_pa, 100.f);
+
+	ASSERT_TRUE(failure_pub.publish(airspeedFailure(failure_injection_s::FAILURE_TYPE_STUCK)));
+	GZBridgeTestPeer::airspeedCallback(bridge, airSpeed(200.0));
+
+	differential_pressure_s stuck{};
+	ASSERT_TRUE(differential_pressure_sub.update(&stuck));
+	EXPECT_FLOAT_EQ(stuck.differential_pressure_pa, baseline.differential_pressure_pa);
+
+	// Wrong starts the pitot blockage ramp, so the first sample is still unscaled
+	// (the ramp itself is covered by the process_airspeed() tests).
+	ASSERT_TRUE(failure_pub.publish(airspeedFailure(failure_injection_s::FAILURE_TYPE_WRONG)));
+	GZBridgeTestPeer::airspeedCallback(bridge, airSpeed(200.0));
+
+	differential_pressure_s wrong{};
+	ASSERT_TRUE(differential_pressure_sub.update(&wrong));
+	EXPECT_FLOAT_EQ(wrong.differential_pressure_pa, 200.f);
+
+	ASSERT_TRUE(failure_pub.publish(airspeedFailure(failure_injection_s::FAILURE_TYPE_OFF)));
+	GZBridgeTestPeer::airspeedCallback(bridge, airSpeed(200.0));
+	EXPECT_FALSE(differential_pressure_sub.updated());
+
+	ASSERT_TRUE(failure_pub.publish(airspeedFailure(failure_injection_s::FAILURE_TYPE_OK)));
+	GZBridgeTestPeer::airspeedCallback(bridge, airSpeed(200.0));
+
+	differential_pressure_s recovered{};
+	ASSERT_TRUE(differential_pressure_sub.update(&recovered));
+	EXPECT_FLOAT_EQ(recovered.differential_pressure_pa, 200.f);
 }

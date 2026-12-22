@@ -81,7 +81,8 @@ EKF 实例的总数是 [EKF2_MULTI_IMU](../advanced_config/parameter_reference.m
 多 EKF 实例的设置由以下参数控制：
 
 - [SENS_IMU_MODE](../advanced_config/parameter_reference.md#SENS_IMU_MODE):
-  如果是以 IMU 传感器多样性运行多个 EKF 实例，即 [EKF2_MULTI_IMU](../advanced_config/parameter_reference.md#EKF2_MULTI_IMU) > 1，则设置为 0。
+  Set to 0 if running multiple EKF instances with IMU sensor diversity, ie [EKF2_MULTI_IMU](../advanced_config/parameter_reference.md#EKF2_MULTI_IMU) > 1.
+  Set to 3 to also fly the rate controller on the median of all gyros.
 
   当设置为 1（单个 EKF 的默认值）时，传感器模块选择 EKF 使用的 IMU 数据。这提供了针对传感器数据丢失的保护，但不提供针对错误传感器数据的保护。当设置为 0 时，传感器模块不进行选择。
 
@@ -281,6 +282,7 @@ GSF 应用于各个 3 状态 EKF 输出的权重位于 `weight` 字段中。
 | vpos 漂移率                           | <&nbsp;0.2 ([GNSS_REQ_VDRIFT](../advanced_config/parameter_reference.md#GNSS_REQ_VDRIFT)) | 0.02                   | 米/秒                           | 静止时基于 GNSS 高度计算的漂移率。                                                                                                                                                                                                                          |
 | hspd                               | <&nbsp;0.1 ([GNSS_REQ_HDRIFT](../advanced_config/parameter_reference.md#GNSS_REQ_HDRIFT)) | 0.01                   | 米/秒                           | 报告的 GNSS 水平速度的滤波幅值。                                                                                                                                                                                                                           |
 | 报告的 GNSS 垂直速度的滤波幅值。                | <&nbsp;0.2 ([GNSS_REQ_VDRIFT](../advanced_config/parameter_reference.md#GNSS_REQ_VDRIFT)) | 0.02                   | 米/秒                           | 所报告的全球导航卫星系统垂直速度的滤波量级。                                                                                                                                                                                                                        |
+| hkin inconsistency                 | <&nbsp;2.0 ([GNSS_REQ_HKIN](../advanced_config/parameter_reference.md#GNSS_REQ_HKIN))     | -                                      | 米/秒                           | Filtered rate of change of the reported horizontal position minus the reported horizontal velocity, also in flight.                                                                                                           |
 
 :::info
 `hpos_drift_rate`、`vpos_drift_rate` 和 `hspd` 是在 10 秒的时间段内计算的，并在 `ekf2_gps_drift` 主题中发布。注意 `ekf2_gps_drift` 不会被记录！
@@ -449,11 +451,13 @@ EKF 可以使用垂直速度估计值与测距仪数据数值导数之间的运�
 如果满足以下条件，将使用 [光流](../sensor/optical_flow.md) 数据：
 
 - 有效的测距仪数据可用。
-- [EKF2_OF_CTRL](../advanced_config/parameter_reference.md#EKF2_OF_CTRL) 已设置。
-- 流量传感器返回的质量指标大于 [EKF2_OF_QMIN](../advanced_config/parameter_reference.md#EKF2_OF_QMIN) 参数设置的最低要求。
+- [EKF2_OF0_CTRL](../advanced_config/parameter_reference.md#EKF2_OF0_CTRL) is set.
+- The quality metric returned by the flow sensor is greater than the minimum requirement set by the [EKF2_OF0_QMIN](../advanced_config/parameter_reference.md#EKF2_OF0_QMIN) parameter.
+- For a second flow sensor [EKF2_OF1_CTRL](../advanced_config/parameter_reference.md#EKF2_OF1_CTRL) is set and the quality metric is greater than [EKF2_OF1_QMIN](../advanced_config/parameter_reference.md#EKF2_OF1_QMIN).
 
-为了获得更好的性能，请按照 [此处](../sensor/optical_flow.md#ekf2) 所述设置光流传感器的位置。
+Up to two optical flow sensors can be fused at the same time, each with its own set of `EKF2_OFn_*` parameters (see [Optical Flow > Multiple Optical Flow Sensors](../sensor/optical_flow.md#multiple-flow-sensors)).
 
+For better performance, set the location of the optical flow sensor as described in [Optical Flow > EKF2](../sensor/optical_flow.md#ekf2).
 如果在低空（< 10m）可以实现稳定的悬停，但在较高高度出现缓慢振荡，请考虑调整 [光流比例因子](../sensor/optical_flow.md#scale-factor)。
 
 ### 外部视觉系统
@@ -512,12 +516,12 @@ EKF 输出、状态和状态数据发布到许多 uORB 主题，这些主题在�
 - 姿态输出数据位于 [VehicleAttitude](https://github.com/PX4/PX4-Autopilot/blob/main/msg/versioned/VehicleAttitude.msg) 消息中。
 - 局部位置输出数据位于 [VehicleLocalPosition](https://github.com/PX4/PX4-Autopilot/blob/main/msg/versioned/VehicleLocalPosition.msg) 消息中。
 - 全局 (WGS-84) 输出数据位于 [VehicleGlobalPosition](https://github.com/PX4/PX4-Autopilot/blob/main/msg/versioned/VehicleGlobalPosition.msg) 消息中。
-- 风速输出数据位于 [AirspeedWind.msg](https://github.com/PX4/PX4-Autopilot/blob/main/msg/AirspeedWind.msg)消息中。
+- Wind velocity output data is found in the [AirspeedValidatorStatus.msg](https://github.com/PX4/PX4-Autopilot/blob/main/msg/AirspeedValidatorStatus.msg) message.
 
 ### 状态
 
-参考 [EstimatorStates](https://github.com/PX4/PX4-Autopilot/blob/main/msg/EstimatorStates.msg) 中的 states\[24\]。
-states\[24\] 的索引映射如下：
+Refer to states\[25\] in [EstimatorStates](https://github.com/PX4/PX4-Autopilot/blob/main/msg/EstimatorStates.msg).
+The index map for states\[25\] is as follows:
 
 - \[0 ... 3\] 四元数
 - \[4 ... 6\] 速度 NED \(m/s\)
@@ -527,20 +531,22 @@ states\[24\] 的索引映射如下：
 - \[16 ... 18\] 地球磁场 NED \(gauss\)
 - \[19 ... 21\] 机体磁场 XYZ \(gauss\)
 - \[22 ... 23\] 风速 NE \(m/s\)
+- \[24\] Terrain altitude, AMSL downpositive \(m\)
 
 ### 状态变量
 
 参考 [EstimatorStates](https://github.com/PX4/PX4-Autopilot/blob/main/msg/EstimatorStates.msg) 中的 covariances\[24\]。
 covariances\[24\] 的索引映射如下：
 
-- \[0 ... 3\] 四元数
-- \[4 ... 6\] 速度 NED \(m/s\)^2
-- \[7 ... 9\] 位置 NED \(m^2\)
-- \[10 ... 12\] IMU 角度增量零偏 XYZ \(rad^2\)
-- \[13 ... 15\] IMU 速度增量零偏 XYZ \(m/s\)^2
-- \[16 ... 18\] 地球磁场 NED \(gauss^2\)
-- \[19 ... 21\] 机体磁场 XYZ \(gauss^2\)
-- \[22 ... 23\] 风速 NE \(m/s\)^2
+- \[0 ... 2\] Quaternions
+- \[3 ... 5\] Velocity NED \(m/s\)^2
+- \[6 ... 8\] Position NED \(m^2\)
+- \[9 ... 11\] IMU delta angle bias XYZ \(rad^2\)
+- \[12 ... 14\] IMU delta velocity bias XYZ \(m/s\)^2
+- \[15 ... 17\] Earth magnetic field NED \(gauss^2\)
+- \[18 ... 20\] Body magnetic field XYZ \(gauss^2\)
+- \[21 ... 22\] Wind velocity NE \(m/s\)^2
+- \[23\] Terrain altitude \(m\)
 
 ### 观测新息与新息方差
 

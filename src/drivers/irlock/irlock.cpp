@@ -175,7 +175,11 @@ bool IRLOCK::sync_device()
 	}
 
 	if (sync_word == IRLOCK_RESYNC) {
-		transfer(nullptr, 0, &sync_byte, 1);
+		if (transfer(nullptr, 0, &sync_byte, 1) != PX4_OK) {
+			// transfer leaves sync_byte untouched on failure, and the comparison
+			// below would then read an uninitialised value.
+			return false;
+		}
 
 		if (sync_byte == IRLOCK_ADJUST) {
 			return true;
@@ -286,18 +290,5 @@ extern "C" __EXPORT int irlock_main(int argc, char *argv[])
 
 	BusInstanceIterator iterator(MODULE_NAME, cli, DRV_SENS_DEVTYPE_IRLOCK);
 
-	if (!strcmp(verb, "start")) {
-		return ThisDriver::module_start(cli, iterator);
-	}
-
-	if (!strcmp(verb, "stop")) {
-		return ThisDriver::module_stop(iterator);
-	}
-
-	if (!strcmp(verb, "status")) {
-		return ThisDriver::module_status(iterator);
-	}
-
-	ThisDriver::print_usage();
-	return -1;
+	return ThisDriver::module_main(verb, cli, iterator);
 }

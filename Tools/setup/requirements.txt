@@ -1,8 +1,10 @@
 argcomplete
+astyle-py==1.1.0
 cerberus
 coverage
 empy>=3.3,<4
 future
+imgtool>=2.0.0
 jinja2>=2.8
 jsonschema
 kconfiglib
@@ -14,6 +16,7 @@ nunavut>=1.1.0
 packaging
 pandas>=0.21
 pkgconfig
+prek
 psutil
 pycryptodome
 pygments

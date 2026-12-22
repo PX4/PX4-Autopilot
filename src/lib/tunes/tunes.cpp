@@ -200,7 +200,7 @@ Tunes::Status Tunes::get_next_note(unsigned &frequency, unsigned &duration, unsi
 
 	// Make sure we still have a tune.
 	if ((_next_tune == nullptr) || (_tune == nullptr)) {
-		return tune_error();
+		return tune_error(nullptr);
 	}
 
 	// Parse characters out of the string until we have resolved a note.
@@ -211,7 +211,13 @@ Tunes::Status Tunes::get_next_note(unsigned &frequency, unsigned &duration, unsi
 		// we always need at least one character from the string.
 		int c = next_char();
 
+		// Errors are reported from here, the parser has moved past the token by then.
+		const char *const token = _next_tune;
+
 		if (c == 0) {
+			// A repeating tune continues with a zero-length rest, so leave nothing undefined
+			frequency = 0;
+			duration = 0;
 			silence = 0;
 			return tune_end();
 		}
@@ -230,7 +236,7 @@ Tunes::Status Tunes::get_next_note(unsigned &frequency, unsigned &duration, unsi
 			_note_length = next_number();
 
 			if (_note_length < 1) {
-				return tune_error();
+				return tune_error(token);
 			}
 
 			break;
@@ -262,7 +268,7 @@ Tunes::Status Tunes::get_next_note(unsigned &frequency, unsigned &duration, unsi
 			c = next_char();
 
 			if (c == 0) {
-				return tune_error();
+				return tune_error(token);
 			}
 
 			_next_tune++;
@@ -289,7 +295,7 @@ Tunes::Status Tunes::get_next_note(unsigned &frequency, unsigned &duration, unsi
 				break;
 
 			default:
-				return tune_error();
+				return tune_error(token);
 			}
 
 			break;
@@ -309,7 +315,7 @@ Tunes::Status Tunes::get_next_note(unsigned &frequency, unsigned &duration, unsi
 					_tempo = nt;
 
 				} else {
-					return tune_error();
+					return tune_error(token);
 				}
 
 				break;
@@ -319,11 +325,13 @@ Tunes::Status Tunes::get_next_note(unsigned &frequency, unsigned &duration, unsi
 			note = next_number();
 
 			if (note > 84) {
-				return tune_error();
+				return tune_error(token);
 			}
 
 			if (note == 0) {
 				// This is a rest - pause for the current note length.
+				frequency = 0;
+				duration = 0;
 				silence = rest_duration(_note_length, next_dots());
 				return Tunes::Status::Continue;
 			}
@@ -367,7 +375,7 @@ Tunes::Status Tunes::get_next_note(unsigned &frequency, unsigned &duration, unsi
 			break;
 
 		default:
-			return tune_error();
+			return tune_error(token);
 		}
 	}
 
@@ -397,15 +405,15 @@ Tunes::Status Tunes::tune_end()
 	}
 }
 
-Tunes::Status Tunes::tune_error()
+Tunes::Status Tunes::tune_error(const char *position)
 {
 	if (_tunes_disabled) {
 		return Tunes::Status::Stop;
 	}
 
 	// The tune appears to be bad (unexpected EOF, bad character, etc.).
-	if (_next_tune != nullptr) {
-		PX4_WARN("Tune error at: %s", _next_tune);
+	if (position != nullptr) {
+		PX4_WARN("Tune error at: %s", position);
 	}
 
 	_repeat = false;	// Don't loop on error.

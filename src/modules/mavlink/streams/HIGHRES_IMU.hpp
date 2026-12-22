@@ -78,11 +78,11 @@ private:
 		sensor_selection_s sensor_selection{};
 		_sensor_selection_sub.copy(&sensor_selection);
 
-		vehicle_imu_s imu;
+		vehicle_imu_s imu_gyro;
 
 		for (auto &imu_sub : _vehicle_imu_subs) {
-			if (imu_sub.update(&imu)) {
-				if (imu.accel_device_id == sensor_selection.accel_device_id) {
+			if (imu_sub.update(&imu_gyro)) {
+				if (imu_gyro.gyro_device_id == sensor_selection.gyro_device_id) {
 					updated = true;
 					break;
 				}
@@ -90,6 +90,21 @@ private:
 		}
 
 		if (updated) {
+			vehicle_imu_s imu_accel = imu_gyro;
+
+			if ((sensor_selection.accel_device_id != 0) && (imu_accel.accel_device_id != sensor_selection.accel_device_id)) {
+				for (auto &imu_sub : _vehicle_imu_subs) {
+					vehicle_imu_s imu_candidate;
+
+					if (imu_sub.copy(&imu_candidate)
+					    && (imu_candidate.accel_device_id == sensor_selection.accel_device_id)
+					    && (imu_candidate.delta_velocity_dt > 0)) {
+						imu_accel = imu_candidate;
+						break;
+					}
+				}
+			}
+
 			uint16_t fields_updated = 0;
 
 			fields_updated |= (1 << 0) | (1 << 1) | (1 << 2); // accel
@@ -122,29 +137,32 @@ private:
 				estimator_sensor_bias_s bias;
 
 				if (_estimator_sensor_bias_sub.copy(&bias)) {
-					if ((bias.accel_device_id != 0) && (bias.accel_device_id == imu.accel_device_id)) {
+					if ((bias.accel_device_id != 0) && (bias.accel_device_id == imu_accel.accel_device_id)) {
 						accel_bias = Vector3f{bias.accel_bias};
 					}
 
-					if ((bias.gyro_device_id != 0) && (bias.gyro_device_id == imu.gyro_device_id)) {
+					if ((bias.gyro_device_id != 0) && (bias.gyro_device_id == imu_gyro.gyro_device_id)) {
 						gyro_bias = Vector3f{bias.gyro_bias};
 					}
 
 					if ((bias.mag_device_id != 0) && (bias.mag_device_id == magnetometer.device_id)) {
 						mag_bias = Vector3f{bias.mag_bias};
 
-					} else {
+					} else if (bias.mag_device_id != 0) {
 						// find primary mag
 						uORB::SubscriptionMultiArray<vehicle_magnetometer_s> mag_subs{ORB_ID::vehicle_magnetometer};
 
 						for (int i = 0; i < mag_subs.size(); i++) {
-							if (mag_subs[i].advertised() && mag_subs[i].copy(&magnetometer)) {
-								if (magnetometer.device_id == bias.mag_device_id) {
+							vehicle_magnetometer_s mag_candidate{};
+
+							if (mag_subs[i].advertised() && mag_subs[i].copy(&mag_candidate)) {
+								if (mag_candidate.device_id == bias.mag_device_id) {
+									magnetometer = mag_candidate;
+									mag_bias = Vector3f{bias.mag_bias};
 									_magnetometer_sub.ChangeInstance(i);
 									break;
 								}
 							}
-
 						}
 					}
 				}
@@ -172,15 +190,15 @@ private:
 				_differential_pressure_sub.copy(&differential_pressure);
 			}
 
-			const float accel_dt_inv = 1.e6f / (float)imu.delta_velocity_dt;
-			const Vector3f accel = (Vector3f{imu.delta_velocity} * accel_dt_inv) - accel_bias;
+			const float accel_dt_inv = 1.e6f / (float)imu_accel.delta_velocity_dt;
+			const Vector3f accel = (Vector3f{imu_accel.delta_velocity} * accel_dt_inv) - accel_bias;
 
-			const float gyro_dt_inv = 1.e6f / (float)imu.delta_angle_dt;
-			const Vector3f gyro = (Vector3f{imu.delta_angle} * gyro_dt_inv) - gyro_bias;
+			const float gyro_dt_inv = 1.e6f / (float)imu_gyro.delta_angle_dt;
+			const Vector3f gyro = (Vector3f{imu_gyro.delta_angle} * gyro_dt_inv) - gyro_bias;
 
 			mavlink_highres_imu_t msg{};
 
-			msg.time_usec = imu.timestamp_sample;
+			msg.time_usec = imu_gyro.timestamp_sample;
 			msg.xacc = accel(0);
 			msg.yacc = accel(1);
 			msg.zacc = accel(2);

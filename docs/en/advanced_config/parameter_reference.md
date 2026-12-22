@@ -394,7 +394,7 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 
 ## Actuator Outputs
 
-<div class="param-group" style="--param-count: 770">
+<div class="param-group" style="--param-count: 775">
 
 <div class="param">
 
@@ -1221,6 +1221,25 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 
 <div class="param">
 
+### PCA9685_CLK_FREQ (`INT32`) {#PCA9685_CLK_FREQ}
+
+<Badge type="warning" text="This parameter is only present on some boards." />
+
+Clock frequency of PCA9685.
+
+Frequency of the active clock source of the PCA9685: the internal oscillator
+or the external clock, depending on PCA9685_EXT_CLK.
+
+
+
+Reboot | minValue | maxValue | increment | default | unit | Read-Only
+--- | --- | --- | --- | --- | --- | ---
+&check; | 1000000 | 50000000 |  | 25000000 | Hz | &nbsp;
+
+</div>
+
+<div class="param">
+
 ### PCA9685_DIS1 (`INT32`) {#PCA9685_DIS1}
 
 <Badge type="warning" text="This parameter is only present on some boards." />
@@ -1547,12 +1566,12 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 
 Put the selected channels into Duty-Cycle output mode.
 
-The driver will output standard pulse-width encoded signal without this bit set.
+The driver will output a standard pulse-width encoded signal without this bit set.
 To make PCA9685 output in duty-cycle fashion, please enable the corresponding
-channel bit here and adjusting standard params to suit your need.
-The driver will have 12bits resolution for duty-cycle output. That means to achieve 0% to 100%
+channel bit here and adjust the standard params to suit your need.
+The driver will have 12-bit resolution for duty-cycle output. That means to achieve 0% to 100%
 output range on one channel, the corresponding params MIN and MAX for the channel should be set
-to 0 and 4096. Other standard params follows the same rule.
+to 0 and 4096. Other standard params follow the same rule.
 
 
 
@@ -1596,7 +1615,32 @@ The integer refers to the I2C bus number where PCA9685 is connected.
 
 Reboot | minValue | maxValue | increment | default | unit | Read-Only
 --- | --- | --- | --- | --- | --- | ---
-&nbsp; | 0 | 10 |  | 0 |  | &nbsp;
+&check; | 0 | 10 |  | 0 |  | &nbsp;
+
+</div>
+
+<div class="param">
+
+### PCA9685_EXT_CLK (`INT32`) {#PCA9685_EXT_CLK}
+
+<Badge type="warning" text="This parameter is only present on some boards." />
+
+Use external clock for PCA9685.
+
+Use the clock on the EXTCLK pin instead of the internal oscillator.
+Without a clock on that pin there is no PWM output.
+EXTCLK is sticky: switching back to internal needs a power cycle of the PCA9685 board.
+
+
+
+**Values:**
+
+- `0`: Disabled
+- `1`: Enabled
+
+Reboot | minValue | maxValue | increment | default | unit | Read-Only
+--- | --- | --- | --- | --- | --- | ---
+&check; |  |  |  | Disabled (0) |  | &nbsp;
 
 </div>
 
@@ -3309,6 +3353,43 @@ The default failsafe value is set according to the selected function:
 Reboot | minValue | maxValue | increment | default | unit | Read-Only
 --- | --- | --- | --- | --- | --- | ---
 &nbsp; |  |  |  | 0 |  | &nbsp;
+
+</div>
+
+<div class="param">
+
+### PCA9685_GPIO_EN (`INT32`) {#PCA9685_GPIO_EN}
+
+<Badge type="warning" text="This parameter is only present on some boards." />
+
+Enable GPIO output mode per channel.
+
+On if the output is above the midpoint of PCA9685_MINn and PCA9685_MAXn, otherwise off. Overrides PCA9685_DUTY_EN.
+
+
+**Bitmask:**
+
+- `0`: Put CH1 in GPIO mode
+- `1`: Put CH2 in GPIO mode
+- `2`: Put CH3 in GPIO mode
+- `3`: Put CH4 in GPIO mode
+- `4`: Put CH5 in GPIO mode
+- `5`: Put CH6 in GPIO mode
+- `6`: Put CH7 in GPIO mode
+- `7`: Put CH8 in GPIO mode
+- `8`: Put CH9 in GPIO mode
+- `9`: Put CH10 in GPIO mode
+- `10`: Put CH11 in GPIO mode
+- `11`: Put CH12 in GPIO mode
+- `12`: Put CH13 in GPIO mode
+- `13`: Put CH14 in GPIO mode
+- `14`: Put CH15 in GPIO mode
+- `15`: Put CH16 in GPIO mode
+
+
+Reboot | minValue | maxValue | increment | default | unit | Read-Only
+--- | --- | --- | --- | --- | --- | ---
+&nbsp; | 0 | 65535 |  | 0 |  | &nbsp;
 
 </div>
 
@@ -5609,6 +5690,43 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 
 <div class="param">
 
+### PWM_AUX_GPIO_EN (`INT32`) {#PWM_AUX_GPIO_EN}
+
+<Badge type="warning" text="This parameter is only present on some boards." />
+
+Enable GPIO output mode per channel on PWM Aux.
+
+High if the output is above the midpoint of PWM_AUX_MINn and PWM_AUX_MAXn, otherwise low. Not supported on DShot timers.
+
+
+**Bitmask:**
+
+- `0`: Put CH1 in GPIO mode
+- `1`: Put CH2 in GPIO mode
+- `2`: Put CH3 in GPIO mode
+- `3`: Put CH4 in GPIO mode
+- `4`: Put CH5 in GPIO mode
+- `5`: Put CH6 in GPIO mode
+- `6`: Put CH7 in GPIO mode
+- `7`: Put CH8 in GPIO mode
+- `8`: Put CH9 in GPIO mode
+- `9`: Put CH10 in GPIO mode
+- `10`: Put CH11 in GPIO mode
+- `11`: Put CH12 in GPIO mode
+- `12`: Put CH13 in GPIO mode
+- `13`: Put CH14 in GPIO mode
+- `14`: Put CH15 in GPIO mode
+- `15`: Put CH16 in GPIO mode
+
+
+Reboot | minValue | maxValue | increment | default | unit | Read-Only
+--- | --- | --- | --- | --- | --- | ---
+&check; | 0 | 65535 |  | 0 |  | &nbsp;
+
+</div>
+
+<div class="param">
+
 ### PWM_AUX_MAX1 (`INT32`) {#PWM_AUX_MAX1}
 
 <Badge type="warning" text="This parameter is only present on some boards." />
@@ -7324,6 +7442,43 @@ The default failsafe value is set according to the selected function:
 Reboot | minValue | maxValue | increment | default | unit | Read-Only
 --- | --- | --- | --- | --- | --- | ---
 &nbsp; |  |  |  | 0 |  | &nbsp;
+
+</div>
+
+<div class="param">
+
+### PWM_MAIN_GPIO_EN (`INT32`) {#PWM_MAIN_GPIO_EN}
+
+<Badge type="warning" text="This parameter is only present on some boards." />
+
+Enable GPIO output mode per channel on PWM Main.
+
+High if the output is above the midpoint of PWM_MAIN_MINn and PWM_MAIN_MAXn, otherwise low. Not supported on DShot timers.
+
+
+**Bitmask:**
+
+- `0`: Put CH1 in GPIO mode
+- `1`: Put CH2 in GPIO mode
+- `2`: Put CH3 in GPIO mode
+- `3`: Put CH4 in GPIO mode
+- `4`: Put CH5 in GPIO mode
+- `5`: Put CH6 in GPIO mode
+- `6`: Put CH7 in GPIO mode
+- `7`: Put CH8 in GPIO mode
+- `8`: Put CH9 in GPIO mode
+- `9`: Put CH10 in GPIO mode
+- `10`: Put CH11 in GPIO mode
+- `11`: Put CH12 in GPIO mode
+- `12`: Put CH13 in GPIO mode
+- `13`: Put CH14 in GPIO mode
+- `14`: Put CH15 in GPIO mode
+- `15`: Put CH16 in GPIO mode
+
+
+Reboot | minValue | maxValue | increment | default | unit | Read-Only
+--- | --- | --- | --- | --- | --- | ---
+&check; | 0 | 65535 |  | 0 |  | &nbsp;
 
 </div>
 
@@ -26358,7 +26513,7 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 
 ## Airspeed Validator
 
-<div class="param-group" style="--param-count: 15">
+<div class="param-group" style="--param-count: 16">
 
 <div class="param">
 
@@ -26368,16 +26523,16 @@ Enable checks on airspeed sensors.
 
 Controls which checks are run to check airspeed data for validity. Only applied if ASPD_PRIMARY > 0.
 
-Note: The missing data check (bit 0) is implicitly always enabled when ASPD_DO_CHECKS > 0, even if bit 0 is not explicitly set.
+Clearing a bit clears a failure of that check.
 
 
 **Bitmask:**
 
-- `0`: Only data missing check (triggers if more than 1s no data)
+- `0`: Data missing check (triggers if more than 1s no data. Always on, bit is ignored)
 - `1`: Data stuck (triggers if data is exactly constant for 2s in FW mode)
 - `2`: Innovation check (see ASPD_FS_INNOV)
 - `3`: Load factor check (triggers if measurement is below stall speed)
-- `4`: First principle check (airspeed change vs. throttle and pitch)
+- `4`: First principle check (TECS integrators, see ASPD_FP_THR)
 
 
 Reboot | minValue | maxValue | increment | default | unit | Read-Only
@@ -26407,20 +26562,31 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 
 <div class="param">
 
-### ASPD_FP_T_WINDOW (`FLOAT`) {#ASPD_FP_T_WINDOW}
+### ASPD_FP_PTCH (`FLOAT`) {#ASPD_FP_PTCH}
 
-First principle airspeed check time window.
+First principle check, pitch integrator limit.
 
-Window for comparing airspeed change to throttle and pitch change.
-Triggers when the airspeed change within this window is negative while throttle increases
-and the vehicle pitches down.
-Is meant to catch degrading airspeed blockages as can happen when flying through icing conditions.
-Relies on  FW_THR_TRIM being set accurately.
+See ASPD_FP_THR.
 
 
 Reboot | minValue | maxValue | increment | default | unit | Read-Only
 --- | --- | --- | --- | --- | --- | ---
-&nbsp; | 0 |  |  | 2.0 | s | &nbsp;
+&nbsp; | -1.0 | 0.0 |  | -0.2 | rad | &nbsp;
+
+</div>
+
+<div class="param">
+
+### ASPD_FP_THR (`FLOAT`) {#ASPD_FP_THR}
+
+First principle check, throttle integrator limit.
+
+The first principle check fails when throttle_integ > ASPD_FP_THR and pitch_integ < ASPD_FP_PTCH, using the TECS integrators after 60 s of level flight on the selected airspeed sensor with FW_USE_AIRSPD enabled. A failure persists until bit 4 of ASPD_DO_CHECKS is cleared.
+
+
+Reboot | minValue | maxValue | increment | default | unit | Read-Only
+--- | --- | --- | --- | --- | --- | ---
+&nbsp; | 0.0 | 1.0 |  | 0.2 | norm | &nbsp;
 
 </div>
 
@@ -27013,7 +27179,7 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 
 ### BAT1_A_PER_V (`FLOAT`) {#BAT1_A_PER_V}
 
-Battery 1 current per volt (A/V).
+Battery 1 current per volt.
 
 The voltage seen by the ADC multiplied by this factor
 will determine the battery current. A value of -1 means to use
@@ -27023,7 +27189,7 @@ the board default.
 
 Reboot | minValue | maxValue | increment | default | unit | Read-Only
 --- | --- | --- | --- | --- | --- | ---
-&check; |  |  |  | -1.0 |  | &nbsp;
+&check; |  |  |  | -1.0 | A/V | &nbsp;
 
 </div>
 
@@ -27067,12 +27233,12 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 
 Battery 1 idle current overwrite.
 
-While disarmed, replaces the measured current with this value in amps, for ESCs that measure current inaccurately at no load. Set to 0 or less to disable.
+While disarmed, replaces the measured current with this value, for ESCs that measure current inaccurately at no load. Set to 0 or less to disable.
 
 
 Reboot | minValue | maxValue | increment | default | unit | Read-Only
 --- | --- | --- | --- | --- | --- | ---
-&nbsp; |  |  |  | 0 |  | &nbsp;
+&nbsp; |  |  |  | 0 | A | &nbsp;
 
 </div>
 
@@ -27137,7 +27303,7 @@ Battery 1 monitoring source.
 
 Power Module / Analog: board ADC inputs (onboard or external analog power module) or an I2C power monitor (e.g. INA226).
 External: MAVLink or CAN battery status messages, or an external driver.
-ESCs: esc_status from ESC telemetry; requires voltage and current.
+ESCs: esc_status from ESC telemetry, which must report voltage and current.
 
 
 **Values:**
@@ -27249,7 +27415,7 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 
 ### BAT2_A_PER_V (`FLOAT`) {#BAT2_A_PER_V}
 
-Battery 2 current per volt (A/V).
+Battery 2 current per volt.
 
 The voltage seen by the ADC multiplied by this factor
 will determine the battery current. A value of -1 means to use
@@ -27259,7 +27425,7 @@ the board default.
 
 Reboot | minValue | maxValue | increment | default | unit | Read-Only
 --- | --- | --- | --- | --- | --- | ---
-&check; |  |  |  | -1.0 |  | &nbsp;
+&check; |  |  |  | -1.0 | A/V | &nbsp;
 
 </div>
 
@@ -27303,12 +27469,12 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 
 Battery 2 idle current overwrite.
 
-While disarmed, replaces the measured current with this value in amps, for ESCs that measure current inaccurately at no load. Set to 0 or less to disable.
+While disarmed, replaces the measured current with this value, for ESCs that measure current inaccurately at no load. Set to 0 or less to disable.
 
 
 Reboot | minValue | maxValue | increment | default | unit | Read-Only
 --- | --- | --- | --- | --- | --- | ---
-&nbsp; |  |  |  | 0 |  | &nbsp;
+&nbsp; |  |  |  | 0 | A | &nbsp;
 
 </div>
 
@@ -27373,7 +27539,7 @@ Battery 2 monitoring source.
 
 Power Module / Analog: board ADC inputs (onboard or external analog power module) or an I2C power monitor (e.g. INA226).
 External: MAVLink or CAN battery status messages, or an external driver.
-ESCs: esc_status from ESC telemetry; requires voltage and current.
+ESCs: esc_status from ESC telemetry, which must report voltage and current.
 
 
 **Values:**
@@ -27503,12 +27669,12 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 
 Battery 3 idle current overwrite.
 
-While disarmed, replaces the measured current with this value in amps, for ESCs that measure current inaccurately at no load. Set to 0 or less to disable.
+While disarmed, replaces the measured current with this value, for ESCs that measure current inaccurately at no load. Set to 0 or less to disable.
 
 
 Reboot | minValue | maxValue | increment | default | unit | Read-Only
 --- | --- | --- | --- | --- | --- | ---
-&nbsp; |  |  |  | 0 |  | &nbsp;
+&nbsp; |  |  |  | 0 | A | &nbsp;
 
 </div>
 
@@ -27573,7 +27739,7 @@ Battery 3 monitoring source.
 
 Power Module / Analog: board ADC inputs (onboard or external analog power module) or an I2C power monitor (e.g. INA226).
 External: MAVLink or CAN battery status messages, or an external driver.
-ESCs: esc_status from ESC telemetry; requires voltage and current.
+ESCs: esc_status from ESC telemetry, which must report voltage and current.
 
 
 **Values:**
@@ -27699,7 +27865,7 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 
 ### BAT_V_OFFS_CURR (`FLOAT`) {#BAT_V_OFFS_CURR}
 
-Offset in volt as seen by the ADC input of the current sensor.
+Offset as seen by the ADC input of the current sensor.
 
 This offset will be subtracted before calculating the battery
 current based on the voltage.
@@ -27707,7 +27873,7 @@ current based on the voltage.
 
 Reboot | minValue | maxValue | increment | default | unit | Read-Only
 --- | --- | --- | --- | --- | --- | ---
-&nbsp; |  |  |  | 0.0 |  | &nbsp;
+&nbsp; |  |  |  | 0.0 | V | &nbsp;
 
 </div>
 
@@ -28040,7 +28206,22 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 
 ## Circuit Breaker
 
-<div class="param-group" style="--param-count: 6">
+<div class="param-group" style="--param-count: 7">
+
+<div class="param">
+
+### CBRK_BAT_CHK (`INT32`) {#CBRK_BAT_CHK}
+
+Circuit breaker for battery checks.
+
+Setting this parameter to 284953 disables the battery warnings, arming checks and failsafes. WARNING: ENABLING THIS CIRCUIT BREAKER IS AT OWN RISK
+
+
+Reboot | minValue | maxValue | increment | default | unit | Read-Only
+--- | --- | --- | --- | --- | --- | ---
+&nbsp; | 0 | 284953 |  | 0 |  | &nbsp;
+
+</div>
 
 <div class="param">
 
@@ -28084,9 +28265,7 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 
 Circuit breaker for power supply check.
 
-Setting this parameter to 894281 will disable the power valid
-checks in the commander.
-WARNING: ENABLING THIS CIRCUIT BREAKER IS AT OWN RISK
+Setting this parameter to 894281 disables the flight controller power supply checks: 5V rail voltage, 5V overcurrent, power module connected and COM_POWER_COUNT. Boards that can't sense their supply skip these checks without it. The battery checks are disabled with CBRK_BAT_CHK. WARNING: ENABLING THIS CIRCUIT BREAKER IS AT OWN RISK
 
 
 Reboot | minValue | maxValue | increment | default | unit | Read-Only
@@ -28154,7 +28333,7 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 
 ## Commander
 
-<div class="param-group" style="--param-count: 74">
+<div class="param-group" style="--param-count: 77">
 
 <div class="param">
 
@@ -28472,6 +28651,26 @@ Has no effect if COM_ARMABLE is 0.
 Reboot | minValue | maxValue | increment | default | unit | Read-Only
 --- | --- | --- | --- | --- | --- | ---
 &check; |  |  |  | Disabled (0) |  | &nbsp;
+
+</div>
+
+<div class="param">
+
+### COM_ARM_RTL_REQ (`INT32`) {#COM_ARM_RTL_REQ}
+
+Require a Return destination to arm.
+
+RTL_TYPE 5 requires a rally point. RTL_TYPE 7 requires a multicopter, firmware with the mission route cache and a usable mission route. Set to 0 to only warn when arming.
+
+
+**Values:**
+
+- `0`: Disabled
+- `1`: Enabled
+
+Reboot | minValue | maxValue | increment | default | unit | Read-Only
+--- | --- | --- | --- | --- | --- | ---
+&nbsp; |  |  |  | Enabled (1) |  | &nbsp;
 
 </div>
 
@@ -29031,9 +29230,9 @@ GNSS loss failsafe mode.
 
 Action the system takes when a GNSS failure is detected during flight.
 Triggers when the active GNSS count drops below SYS_HAS_NUM_GNSS (disabled
-when SYS_HAS_NUM_GNSS=0), or when two receivers report positions inconsistent
-with their reported accuracy and SYS_HAS_NUM_GNSS=2 (otherwise warning only).
-The reported accuracy of each receiver is floored with EKF2_GPS_P_NOISE.
+when SYS_HAS_NUM_GNSS=0), or when two receivers disagree by more than
+COM_GNSS_H_MAX or COM_GNSS_V_MAX and SYS_HAS_NUM_GNSS=2 (otherwise warning only).
+Return and Land are skipped if the failure clears during the COM_FAIL_ACT_T Hold.
 Any value above Warning also blocks arming.
 
 
@@ -29049,6 +29248,44 @@ Any value above Warning also blocks arming.
 Reboot | minValue | maxValue | increment | default | unit | Read-Only
 --- | --- | --- | --- | --- | --- | ---
 &nbsp; |  |  |  | 0 |  | &nbsp;
+
+</div>
+
+<div class="param">
+
+### COM_GNSS_H_MAX (`FLOAT`) {#COM_GNSS_H_MAX}
+
+Maximum horizontal disagreement between GNSS receivers.
+
+Two receivers diverge when their horizontal positions disagree by more than
+this, after their antenna positions. The default suits standalone receivers.
+Detecting swapped antennas needs a limit below twice the distance between them.
+It also needs a heading that doesn't come from these two receivers.
+Until the heading is aligned, a limit that low also reports a divergence.
+Before arming a divergence is reported at once and clears after 2 s of
+agreement. In flight it has to persist for 2 s. See COM_GNSSLOSS_ACT for the action.
+
+
+Reboot | minValue | maxValue | increment | default | unit | Read-Only
+--- | --- | --- | --- | --- | --- | ---
+&nbsp; | 0.1 | 20.0 | 0.1 | 5.0 | m | &nbsp;
+
+</div>
+
+<div class="param">
+
+### COM_GNSS_V_MAX (`FLOAT`) {#COM_GNSS_V_MAX}
+
+Maximum vertical disagreement between GNSS receivers.
+
+Two receivers diverge when their heights disagree by more than this, after
+their antenna positions. The default suits standalone receivers.
+Same timing and action as COM_GNSS_H_MAX.
+
+
+Reboot | minValue | maxValue | increment | default | unit | Read-Only
+--- | --- | --- | --- | --- | --- | ---
+&nbsp; | 0.1 | 20.0 | 0.1 | 10.0 | m | &nbsp;
 
 </div>
 
@@ -29074,6 +29311,8 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 Home position enabled.
 
 Set home position automatically if possible.
+
+If disabled, home is only set manually with MAV_CMD_DO_SET_HOME.
 
 During missions, the latitude/longitude of the home position is locked and will not reset during intermediate landings.
 It will only update once the mission is complete or landed outside of a mission.
@@ -29580,7 +29819,7 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 
 Manual control input source configuration.
 
-RC receiver or MAVLink joystick (MANUAL_CONTROL). Priority modes switch to a higher-priority source as soon as it becomes valid. MAVL 1 is the lower MAVLink instance.
+RC receiver or MAVLink joystick (MANUAL_CONTROL message). Priority modes switch to a higher-priority source as soon as it becomes valid. MAVL 1 is the lower MAVLink instance.
 
 
 **Values:**
@@ -30572,7 +30811,15 @@ Configure on which serial port to run DShot Driver.
 **Values:**
 
 - `0`: Disabled
+- `1`: UART 1
+- `2`: UART 2
+- `3`: UART 3
+- `4`: UART 4
+- `5`: UART 5
 - `6`: UART 6
+- `7`: UART 7
+- `8`: UART 8
+- `9`: UART 9
 - `101`: TELEM 1
 - `102`: TELEM 2
 - `103`: TELEM 3
@@ -30887,7 +31134,7 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 
 ## EKF2
 
-<div class="param-group" style="--param-count: 154">
+<div class="param-group" style="--param-count: 153">
 
 <div class="param">
 
@@ -31531,7 +31778,7 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 
 X-axis ballistic coefficient used for multi-rotor wind estimation.
 
-Bluff body drag along the forward/reverse axis, which scales with speed squared. Rotor drag is set by EKF2_MCOEF. Only used when EKF2_DRAG_CTRL is enabled. Set to 0 to disable for this axis.
+Bluff body drag along the forward/reverse axis, which scales with speed squared. Rotor drag is set by EKF2_MCOEF. Only used when EKF2_DRAG_CTRL is enabled. Set to 1 or less to disable for this axis.
 
 
 Reboot | minValue | maxValue | increment | default | unit | Read-Only
@@ -31546,7 +31793,7 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 
 Y-axis ballistic coefficient used for multi-rotor wind estimation.
 
-Bluff body drag along the right/left axis, which scales with speed squared. Rotor drag is set by EKF2_MCOEF. Only used when EKF2_DRAG_CTRL is enabled. Set to 0 to disable for this axis.
+Bluff body drag along the right/left axis, which scales with speed squared. Rotor drag is set by EKF2_MCOEF. Only used when EKF2_DRAG_CTRL is enabled. Set to 1 or less to disable for this axis.
 
 
 Reboot | minValue | maxValue | increment | default | unit | Read-Only
@@ -32447,7 +32694,7 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 
 Multi-EKF IMUs.
 
-Maximum number of IMUs to use for Multi-EKF. Set 0 to disable. Requires SENS_IMU_MODE 0.
+Maximum number of IMUs to use for Multi-EKF. Set 0 to disable. Requires SENS_IMU_MODE 0 or 3.
 
 
 Reboot | minValue | maxValue | increment | default | unit | Read-Only
@@ -32500,11 +32747,11 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 
 <div class="param">
 
-### EKF2_OF_CTRL (`INT32`) {#EKF2_OF_CTRL}
+### EKF2_OF0_CTRL (`INT32`) {#EKF2_OF0_CTRL}
 
-Optical flow aiding.
+Optical flow sensor 0 aiding.
 
-Enable optical flow fusion.
+Enable optical flow fusion for sensor slot 0.
 
 
 **Values:**
@@ -32520,26 +32767,9 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 
 <div class="param">
 
-### EKF2_OF_DELAY (`FLOAT`) {#EKF2_OF_DELAY}
+### EKF2_OF0_GATE (`FLOAT`) {#EKF2_OF0_GATE}
 
-Optical flow measurement delay relative to IMU measurements.
-
-Assumes measurement is timestamped at trailing edge of integration
-period. The default matches a DroneCAN flow node, whose frame reaches
-the flight controller about 7 ms after its integration window closes.
-
-
-Reboot | minValue | maxValue | increment | default | unit | Read-Only
---- | --- | --- | --- | --- | --- | ---
-&check; | 0 | 300 |  | 7 | ms | &nbsp;
-
-</div>
-
-<div class="param">
-
-### EKF2_OF_GATE (`FLOAT`) {#EKF2_OF_GATE}
-
-Gate size for optical flow fusion.
+Gate size for optical flow sensor 0 fusion.
 
 Sets the number of standard deviations used by the innovation consistency test.
 
@@ -32552,9 +32782,9 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 
 <div class="param">
 
-### EKF2_OF_GYR_SRC (`INT32`) {#EKF2_OF_GYR_SRC}
+### EKF2_OF0_GYR_SRC (`INT32`) {#EKF2_OF0_GYR_SRC}
 
-Optical flow angular rate compensation source.
+Optical flow sensor 0 angular rate compensation source.
 
 Auto: use gyro from optical flow message if available, internal gyro otherwise. Internal: always use internal gyro
 
@@ -32573,9 +32803,9 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 
 <div class="param">
 
-### EKF2_OF_N_MAX (`FLOAT`) {#EKF2_OF_N_MAX}
+### EKF2_OF0_N_MAX (`FLOAT`) {#EKF2_OF0_N_MAX}
 
-Optical flow maximum noise.
+Optical flow sensor 0 maximum noise.
 
 Measurement noise for the optical flow sensor when it's reported quality metric is at the minimum
 
@@ -32588,9 +32818,9 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 
 <div class="param">
 
-### EKF2_OF_N_MIN (`FLOAT`) {#EKF2_OF_N_MIN}
+### EKF2_OF0_N_MIN (`FLOAT`) {#EKF2_OF0_N_MIN}
 
-Optical flow minimum noise.
+Optical flow sensor 0 minimum noise.
 
 Measurement noise for the optical flow sensor when it's reported quality metric is at the maximum
 
@@ -32603,56 +32833,11 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 
 <div class="param">
 
-### EKF2_OF_POS_X (`FLOAT`) {#EKF2_OF_POS_X}
+### EKF2_OF0_QMIN (`INT32`) {#EKF2_OF0_QMIN}
 
-X position of optical flow focal point in body frame.
+In air optical flow sensor 0 minimum quality.
 
-Forward axis with origin relative to vehicle centre of gravity
-
-
-Reboot | minValue | maxValue | increment | default | unit | Read-Only
---- | --- | --- | --- | --- | --- | ---
-&nbsp; |  |  |  | 0.0 | m | &nbsp;
-
-</div>
-
-<div class="param">
-
-### EKF2_OF_POS_Y (`FLOAT`) {#EKF2_OF_POS_Y}
-
-Y position of optical flow focal point in body frame.
-
-Forward axis with origin relative to vehicle centre of gravity
-
-
-Reboot | minValue | maxValue | increment | default | unit | Read-Only
---- | --- | --- | --- | --- | --- | ---
-&nbsp; |  |  |  | 0.0 | m | &nbsp;
-
-</div>
-
-<div class="param">
-
-### EKF2_OF_POS_Z (`FLOAT`) {#EKF2_OF_POS_Z}
-
-Z position of optical flow focal point in body frame.
-
-Forward axis with origin relative to vehicle centre of gravity
-
-
-Reboot | minValue | maxValue | increment | default | unit | Read-Only
---- | --- | --- | --- | --- | --- | ---
-&nbsp; |  |  |  | 0.0 | m | &nbsp;
-
-</div>
-
-<div class="param">
-
-### EKF2_OF_QMIN (`INT32`) {#EKF2_OF_QMIN}
-
-In air optical flow minimum quality.
-
-Optical Flow data will only be used in air if the sensor reports a quality metric >= EKF2_OF_QMIN
+Optical Flow data will only be used in air if the sensor reports a quality metric >= EKF2_OF0_QMIN
 
 
 Reboot | minValue | maxValue | increment | default | unit | Read-Only
@@ -32663,11 +32848,127 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 
 <div class="param">
 
-### EKF2_OF_QMIN_GND (`INT32`) {#EKF2_OF_QMIN_GND}
+### EKF2_OF0_QMINGND (`INT32`) {#EKF2_OF0_QMINGND}
 
-On ground optical flow minimum quality.
+On ground optical flow sensor 0 minimum quality.
 
-Optical Flow data will only be used on the ground if the sensor reports a quality metric >= EKF2_OF_QMIN_GND
+Optical Flow data will only be used on the ground if the sensor reports a quality metric >= EKF2_OF0_QMINGND
+
+
+Reboot | minValue | maxValue | increment | default | unit | Read-Only
+--- | --- | --- | --- | --- | --- | ---
+&nbsp; | 0 | 255 |  | 0 |  | &nbsp;
+
+</div>
+
+<div class="param">
+
+### EKF2_OF1_CTRL (`INT32`) {#EKF2_OF1_CTRL}
+
+Optical flow sensor 1 aiding.
+
+Enable optical flow fusion for sensor slot 1.
+
+
+**Values:**
+
+- `0`: Disabled
+- `1`: Enabled
+
+Reboot | minValue | maxValue | increment | default | unit | Read-Only
+--- | --- | --- | --- | --- | --- | ---
+&nbsp; |  |  |  | Disabled (0) |  | &nbsp;
+
+</div>
+
+<div class="param">
+
+### EKF2_OF1_GATE (`FLOAT`) {#EKF2_OF1_GATE}
+
+Gate size for optical flow sensor 1 fusion.
+
+Sets the number of standard deviations used by the innovation consistency test.
+
+
+Reboot | minValue | maxValue | increment | default | unit | Read-Only
+--- | --- | --- | --- | --- | --- | ---
+&nbsp; | 1.0 |  |  | 3.0 | SD | &nbsp;
+
+</div>
+
+<div class="param">
+
+### EKF2_OF1_GYR_SRC (`INT32`) {#EKF2_OF1_GYR_SRC}
+
+Optical flow sensor 1 angular rate compensation source.
+
+Auto: use gyro from optical flow message if available, internal gyro otherwise. Internal: always use internal gyro
+
+
+**Values:**
+
+- `0`: Auto
+- `1`: Internal
+
+
+Reboot | minValue | maxValue | increment | default | unit | Read-Only
+--- | --- | --- | --- | --- | --- | ---
+&nbsp; |  |  |  | 0 |  | &nbsp;
+
+</div>
+
+<div class="param">
+
+### EKF2_OF1_N_MAX (`FLOAT`) {#EKF2_OF1_N_MAX}
+
+Optical flow sensor 1 maximum noise.
+
+Measurement noise for the optical flow sensor when it's reported quality metric is at the minimum
+
+
+Reboot | minValue | maxValue | increment | default | unit | Read-Only
+--- | --- | --- | --- | --- | --- | ---
+&nbsp; | 0.05 |  |  | 0.5 | rad/s | &nbsp;
+
+</div>
+
+<div class="param">
+
+### EKF2_OF1_N_MIN (`FLOAT`) {#EKF2_OF1_N_MIN}
+
+Optical flow sensor 1 minimum noise.
+
+Measurement noise for the optical flow sensor when it's reported quality metric is at the maximum
+
+
+Reboot | minValue | maxValue | increment | default | unit | Read-Only
+--- | --- | --- | --- | --- | --- | ---
+&nbsp; | 0.05 |  |  | 0.15 | rad/s | &nbsp;
+
+</div>
+
+<div class="param">
+
+### EKF2_OF1_QMIN (`INT32`) {#EKF2_OF1_QMIN}
+
+In air optical flow sensor 1 minimum quality.
+
+Optical Flow data will only be used in air if the sensor reports a quality metric >= EKF2_OF1_QMIN
+
+
+Reboot | minValue | maxValue | increment | default | unit | Read-Only
+--- | --- | --- | --- | --- | --- | ---
+&nbsp; | 0 | 255 |  | 1 |  | &nbsp;
+
+</div>
+
+<div class="param">
+
+### EKF2_OF1_QMINGND (`INT32`) {#EKF2_OF1_QMINGND}
+
+On ground optical flow sensor 1 minimum quality.
+
+Optical Flow data will only be used on the ground if the sensor reports a quality metric >= EKF2_OF1_QMINGND
 
 
 Reboot | minValue | maxValue | increment | default | unit | Read-Only
@@ -32885,7 +33186,7 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 
 Range sensor height aiding.
 
-WARNING: range finders are less reliable and can have unexpected errors. For accurate height above ground, use MPC_ALT_MODE instead, unless baro errors cause problems at takeoff and landing. Fuses range as an additional height source. Conditional mode only fuses it below EKF2_RNG_A_VMAX speed and EKF2_RNG_A_HMAX height, where rotor wash corrupts the baro; for vertical takeoff and landing with no horizontal flight below EKF2_RNG_A_HMAX.
+WARNING: range finders are less reliable and can have unexpected errors. For accurate height above ground, use MPC_ALT_MODE instead, unless baro errors cause problems at takeoff and landing. Conditional mode fuses range only below EKF2_RNG_A_VMAX speed and EKF2_RNG_A_HMAX height, where rotor wash corrupts the baro. Conditional mode is intended for vertical takeoff and landing with no horizontal flight below EKF2_RNG_A_HMAX.
 
 
 **Values:**
@@ -33069,66 +33370,6 @@ EKF2 instances have to be better than the selected by at least this amount befor
 Reboot | minValue | maxValue | increment | default | unit | Read-Only
 --- | --- | --- | --- | --- | --- | ---
 &nbsp; |  |  |  | 0.2 |  | &nbsp;
-
-</div>
-
-<div class="param">
-
-### EKF2_SEL_IMU_ACC (`FLOAT`) {#EKF2_SEL_IMU_ACC}
-
-Selector acceleration threshold.
-
-EKF2 selector acceleration error threshold for comparing accelerometers. Acceleration vector differences larger than this will result in accumulated velocity error.
-
-
-Reboot | minValue | maxValue | increment | default | unit | Read-Only
---- | --- | --- | --- | --- | --- | ---
-&nbsp; |  |  |  | 1.0 | m/s^2 | &nbsp;
-
-</div>
-
-<div class="param">
-
-### EKF2_SEL_IMU_ANG (`FLOAT`) {#EKF2_SEL_IMU_ANG}
-
-Selector angular threshold.
-
-EKF2 selector maximum accumulated angular error threshold for comparing gyros. Accumulated angular error larger than this will result in the sensor being declared faulty.
-
-
-Reboot | minValue | maxValue | increment | default | unit | Read-Only
---- | --- | --- | --- | --- | --- | ---
-&nbsp; |  |  |  | 15.0 | deg | &nbsp;
-
-</div>
-
-<div class="param">
-
-### EKF2_SEL_IMU_RAT (`FLOAT`) {#EKF2_SEL_IMU_RAT}
-
-Selector angular rate threshold.
-
-EKF2 selector angular rate error threshold for comparing gyros. Angular rate vector differences larger than this will result in accumulated angular error.
-
-
-Reboot | minValue | maxValue | increment | default | unit | Read-Only
---- | --- | --- | --- | --- | --- | ---
-&nbsp; |  |  |  | 7.0 | deg/s | &nbsp;
-
-</div>
-
-<div class="param">
-
-### EKF2_SEL_IMU_VEL (`FLOAT`) {#EKF2_SEL_IMU_VEL}
-
-Selector angular threshold.
-
-EKF2 selector maximum accumulated velocity threshold for comparing accelerometers. Accumulated velocity error larger than this will result in the sensor being declared faulty.
-
-
-Reboot | minValue | maxValue | increment | default | unit | Read-Only
---- | --- | --- | --- | --- | --- | ---
-&nbsp; |  |  |  | 2.0 | m/s | &nbsp;
 
 </div>
 
@@ -34467,7 +34708,7 @@ Maximum slew rate for the commanded throttle
 
 Reboot | minValue | maxValue | increment | default | unit | Read-Only
 --- | --- | --- | --- | --- | --- | ---
-&nbsp; | 0.0 | 1.0 | 0.01 | 0.0 |  | &nbsp;
+&nbsp; | 0.0 | 1.0 | 0.01 | 0.0 | 1/s | &nbsp;
 
 </div>
 
@@ -34479,7 +34720,7 @@ Altitude error time constant.
 
 Reboot | minValue | maxValue | increment | default | unit | Read-Only
 --- | --- | --- | --- | --- | --- | ---
-&nbsp; | 2.0 |  | 0.5 | 5.0 |  | &nbsp;
+&nbsp; | 2.0 |  | 0.5 | 5.0 | s | &nbsp;
 
 </div>
 
@@ -34495,7 +34736,7 @@ A negative value disables fast descend.
 
 Reboot | minValue | maxValue | increment | default | unit | Read-Only
 --- | --- | --- | --- | --- | --- | ---
-&nbsp; | -1.0 |  |  | -1.0 |  | &nbsp;
+&nbsp; | -1.0 |  |  | -1.0 | m | &nbsp;
 
 </div>
 
@@ -34591,7 +34832,7 @@ This filter is applied to the specific total energy rate used for throttle dampi
 
 Reboot | minValue | maxValue | increment | default | unit | Read-Only
 --- | --- | --- | --- | --- | --- | ---
-&nbsp; | 0.0 | 2 | 0.01 | 0.4 |  | &nbsp;
+&nbsp; | 0.0 | 2 | 0.01 | 0.4 | s | &nbsp;
 
 </div>
 
@@ -34603,7 +34844,7 @@ True airspeed error time constant.
 
 Reboot | minValue | maxValue | increment | default | unit | Read-Only
 --- | --- | --- | --- | --- | --- | ---
-&nbsp; | 2.0 |  | 0.5 | 5.0 |  | &nbsp;
+&nbsp; | 2.0 |  | 0.5 | 5.0 | s | &nbsp;
 
 </div>
 
@@ -34955,7 +35196,7 @@ Set to 0 to disable mapping of airspeed to trim throttle.
 
 Reboot | minValue | maxValue | increment | default | unit | Read-Only
 --- | --- | --- | --- | --- | --- | ---
-&nbsp; | 0 | 1 | 0.01 | 0.0 |  | &nbsp;
+&nbsp; | 0 | 1 | 0.01 | 0.0 | norm | &nbsp;
 
 </div>
 
@@ -34972,7 +35213,7 @@ Set to 0 to disable mapping of airspeed to trim throttle below FW_AIRSPD_TRIM.
 
 Reboot | minValue | maxValue | increment | default | unit | Read-Only
 --- | --- | --- | --- | --- | --- | ---
-&nbsp; | 0 | 1 | 0.01 | 0.0 |  | &nbsp;
+&nbsp; | 0 | 1 | 0.01 | 0.0 | norm | &nbsp;
 
 </div>
 
@@ -35732,78 +35973,6 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 
 <div class="param">
 
-### FD_FAIL_P (`INT32`) {#FD_FAIL_P}
-
-FailureDetector Max Pitch.
-
-Maximum pitch angle before FailureDetector triggers the attitude_failure flag.
-The flag triggers flight termination (if @CBRK_FLIGHTTERM = 0),
-which sets outputs to their failsafe values.
-On takeoff the flag triggers lockdown (irrespective of @CBRK_FLIGHTTERM),
-which disarms motors but does not set outputs to failsafe values.
-
-Setting this parameter to 0 disables the check
-
-
-Reboot | minValue | maxValue | increment | default | unit | Read-Only
---- | --- | --- | --- | --- | --- | ---
-&nbsp; | 0 | 180 |  | 60 | deg | &nbsp;
-
-</div>
-
-<div class="param">
-
-### FD_FAIL_P_TTRI (`FLOAT`) {#FD_FAIL_P_TTRI}
-
-Pitch failure trigger time.
-
-Seconds (decimal) that pitch has to exceed FD_FAIL_P before being considered as a failure.
-
-
-Reboot | minValue | maxValue | increment | default | unit | Read-Only
---- | --- | --- | --- | --- | --- | ---
-&nbsp; | 0.02 | 5 |  | 0.3 | s | &nbsp;
-
-</div>
-
-<div class="param">
-
-### FD_FAIL_R (`INT32`) {#FD_FAIL_R}
-
-FailureDetector Max Roll.
-
-Maximum roll angle before FailureDetector triggers the attitude_failure flag.
-The flag triggers flight termination (if @CBRK_FLIGHTTERM = 0),
-which sets outputs to their failsafe values.
-On takeoff the flag triggers lockdown (irrespective of @CBRK_FLIGHTTERM),
-which disarms motors but does not set outputs to failsafe values.
-
-Setting this parameter to 0 disables the check
-
-
-Reboot | minValue | maxValue | increment | default | unit | Read-Only
---- | --- | --- | --- | --- | --- | ---
-&nbsp; | 0 | 180 |  | 60 | deg | &nbsp;
-
-</div>
-
-<div class="param">
-
-### FD_FAIL_R_TTRI (`FLOAT`) {#FD_FAIL_R_TTRI}
-
-Roll failure trigger time.
-
-Seconds (decimal) that roll has to exceed FD_FAIL_R before being considered as a failure.
-
-
-Reboot | minValue | maxValue | increment | default | unit | Read-Only
---- | --- | --- | --- | --- | --- | ---
-&nbsp; | 0.02 | 5 |  | 0.3 | s | &nbsp;
-
-</div>
-
-<div class="param">
-
 ### FD_IMB_PROP_THR (`INT32`) {#FD_IMB_PROP_THR}
 
 Imbalanced propeller check threshold.
@@ -35820,11 +35989,76 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 
 </div>
 
+<div class="param">
+
+### FD_RATE_ERR (`FLOAT`) {#FD_RATE_ERR}
+
+Roll and pitch rate tracking error threshold.
+
+Exceeding it for FD_RATE_ERR_T triggers like FD_TILT_ERROR. Not checked when landed or in VTOL transition. Below MC_{ROLL,PITCH}RATE_MAX and FW_{R,P}_RMAX* to also detect a vehicle that cannot rotate. 0 to disable.
+
+
+Reboot | minValue | maxValue | increment | default | unit | Read-Only
+--- | --- | --- | --- | --- | --- | ---
+&nbsp; | 0.0 | 1000.0 | 5 | 0.0 | deg/s | &nbsp;
+
+</div>
+
+<div class="param">
+
+### FD_RATE_ERR_T (`FLOAT`) {#FD_RATE_ERR_T}
+
+Rate tracking failure trigger time.
+
+Reboot | minValue | maxValue | increment | default | unit | Read-Only
+--- | --- | --- | --- | --- | --- | ---
+&nbsp; | 0.02 | 5.0 |  | 0.5 | s | &nbsp;
+
+</div>
+
+<div class="param">
+
+### FD_TILT_ERROR (`FLOAT`) {#FD_TILT_ERROR}
+
+FailureDetector Max Tilt Error.
+
+Maximum angle between the vehicle tilt and the attitude setpoint tilt before FailureDetector triggers the attitude_failure flag.
+Without a recent attitude setpoint, e.g. on rovers, the tilt from level is checked instead.
+The flag triggers flight termination (if @CBRK_FLIGHTTERM = 0),
+which sets outputs to their failsafe values.
+On takeoff the flag triggers lockdown (irrespective of @CBRK_FLIGHTTERM),
+which disarms motors but does not set outputs to failsafe values.
+The check is paused for the first 5 s after a VTOL quad-chute or aborted front transition.
+
+Set to -1 to disable.
+
+
+Reboot | minValue | maxValue | increment | default | unit | Read-Only
+--- | --- | --- | --- | --- | --- | ---
+&nbsp; | -1 | 180 |  | 60 | deg | &nbsp;
+
+</div>
+
+<div class="param">
+
+### FD_TILT_ERROR_T (`FLOAT`) {#FD_TILT_ERROR_T}
+
+Tilt failure trigger time.
+
+Seconds (decimal) that the tilt error has to exceed FD_TILT_ERROR before being considered as a failure.
+
+
+Reboot | minValue | maxValue | increment | default | unit | Read-Only
+--- | --- | --- | --- | --- | --- | ---
+&nbsp; | 0.02 | 5 |  | 1.0 | s | &nbsp;
+
+</div>
+
 </div>
 
 ## Failure Injection
 
-<div class="param-group" style="--param-count: 8">
+<div class="param-group" style="--param-count: 15">
 
 <div class="param">
 
@@ -35845,6 +36079,51 @@ WARNING: the failures can easily cause crashes and are to be used with caution!
 Reboot | minValue | maxValue | increment | default | unit | Read-Only
 --- | --- | --- | --- | --- | --- | ---
 &check; |  |  |  | Disabled (0) |  | &nbsp;
+
+</div>
+
+<div class="param">
+
+### SYS_FAIL_A_BIAS (`FLOAT`) {#SYS_FAIL_A_BIAS}
+
+Accel bias failure injection offset.
+
+Constant offset added to every axis while an accel 'wrong' failure injection is active.
+
+
+Reboot | minValue | maxValue | increment | default | unit | Read-Only
+--- | --- | --- | --- | --- | --- | ---
+&nbsp; |  |  |  | 0.2 | m/s^2 | &nbsp;
+
+</div>
+
+<div class="param">
+
+### SYS_FAIL_A_DRIFT (`FLOAT`) {#SYS_FAIL_A_DRIFT}
+
+Accel drift failure injection rate.
+
+Rate at which the offset added to every axis grows while an accel 'drift' failure injection is active.
+
+
+Reboot | minValue | maxValue | increment | default | unit | Read-Only
+--- | --- | --- | --- | --- | --- | ---
+&nbsp; |  |  |  | 0.005 | m/s^3 | &nbsp;
+
+</div>
+
+<div class="param">
+
+### SYS_FAIL_A_NOISE (`FLOAT`) {#SYS_FAIL_A_NOISE}
+
+Accel noise failure injection magnitude.
+
+Amplitude of the uniform noise added to every axis while an accel 'garbage' failure injection is active.
+
+
+Reboot | minValue | maxValue | increment | default | unit | Read-Only
+--- | --- | --- | --- | --- | --- | ---
+&nbsp; | 0 |  |  | 1.0 | m/s^2 | &nbsp;
 
 </div>
 
@@ -35930,6 +36209,51 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 
 <div class="param">
 
+### SYS_FAIL_G_BIAS (`FLOAT`) {#SYS_FAIL_G_BIAS}
+
+Gyro bias failure injection offset.
+
+Constant offset added to every axis while a gyro 'wrong' failure injection is active.
+
+
+Reboot | minValue | maxValue | increment | default | unit | Read-Only
+--- | --- | --- | --- | --- | --- | ---
+&nbsp; |  |  |  | 0.01 | rad/s | &nbsp;
+
+</div>
+
+<div class="param">
+
+### SYS_FAIL_G_DRIFT (`FLOAT`) {#SYS_FAIL_G_DRIFT}
+
+Gyro drift failure injection rate.
+
+Rate at which the offset added to every axis grows while a gyro 'drift' failure injection is active.
+
+
+Reboot | minValue | maxValue | increment | default | unit | Read-Only
+--- | --- | --- | --- | --- | --- | ---
+&nbsp; |  |  |  | 0.001 | rad/s^2 | &nbsp;
+
+</div>
+
+<div class="param">
+
+### SYS_FAIL_G_NOISE (`FLOAT`) {#SYS_FAIL_G_NOISE}
+
+Gyro noise failure injection magnitude.
+
+Amplitude of the uniform noise added to every axis while a gyro 'garbage' failure injection is active.
+
+
+Reboot | minValue | maxValue | increment | default | unit | Read-Only
+--- | --- | --- | --- | --- | --- | ---
+&nbsp; | 0 |  |  | 0.05 | rad/s | &nbsp;
+
+</div>
+
+<div class="param">
+
 ### SYS_FAIL_RC_INST (`INT32`) {#SYS_FAIL_RC_INST}
 
 Instances failed by the RC switch.
@@ -35984,11 +36308,38 @@ unsupported (unit, type) pairs are ignored.
 - `5`: Slow
 - `6`: Delayed
 - `7`: Intermittent
+- `8`: Drift
 
 
 Reboot | minValue | maxValue | increment | default | unit | Read-Only
 --- | --- | --- | --- | --- | --- | ---
 &check; |  |  |  | 0 |  | &nbsp;
+
+</div>
+
+<div class="param">
+
+### SYS_FAIL_RC_RST (`INT32`) {#SYS_FAIL_RC_RST}
+
+RC aux input that clears all failures.
+
+Every switch position change clears all active failures, including those injected over MAVLink or the console. The SYS_FAIL_RC_SRC switch must be cycled to inject again. Mapped via RC_MAP_AUXn, gated by SYS_FAILURE_EN, and disabled if equal to SYS_FAIL_RC_SRC.
+
+
+**Values:**
+
+- `0`: Disabled
+- `1`: AUX1
+- `2`: AUX2
+- `3`: AUX3
+- `4`: AUX4
+- `5`: AUX5
+- `6`: AUX6
+
+
+Reboot | minValue | maxValue | increment | default | unit | Read-Only
+--- | --- | --- | --- | --- | --- | ---
+&check; | 0 | 6 |  | 0 |  | &nbsp;
 
 </div>
 
@@ -36140,7 +36491,7 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 
 ### FLW_TGT_FA (`FLOAT`) {#FLW_TGT_FA}
 
-Follow Angle setting in degrees.
+Follow Angle setting.
 
 Angle to follow the target from. 0.0 Equals straight in front of the target's
 course (direction of motion) and the angle increases in clockwise direction,
@@ -36152,7 +36503,7 @@ wrapped (e.g. 480 -> 120) in the range to gracefully handle the out of range.
 
 Reboot | minValue | maxValue | increment | default | unit | Read-Only
 --- | --- | --- | --- | --- | --- | ---
-&nbsp; | -180.0 | 180.0 |  | 180.0 |  | &nbsp;
+&nbsp; | -180.0 | 180.0 |  | 180.0 | deg | &nbsp;
 
 </div>
 
@@ -36185,7 +36536,7 @@ an orbit angle setpoint changes. Higher value means more aggressive follow behav
 
 Reboot | minValue | maxValue | increment | default | unit | Read-Only
 --- | --- | --- | --- | --- | --- | ---
-&nbsp; | 0.0 | 20.0 |  | 5.0 |  | &nbsp;
+&nbsp; | 0.0 | 20.0 |  | 5.0 | m/s | &nbsp;
 
 </div>
 
@@ -36208,7 +36559,7 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 
 ## GPS
 
-<div class="param-group" style="--param-count: 23">
+<div class="param-group" style="--param-count: 24">
 
 <div class="param">
 
@@ -36224,7 +36575,15 @@ Configure on which serial port to run Main GPS.
 **Values:**
 
 - `0`: Disabled
+- `1`: UART 1
+- `2`: UART 2
+- `3`: UART 3
+- `4`: UART 4
+- `5`: UART 5
 - `6`: UART 6
+- `7`: UART 7
+- `8`: UART 8
+- `9`: UART 9
 - `101`: TELEM 1
 - `102`: TELEM 2
 - `103`: TELEM 3
@@ -36323,7 +36682,15 @@ Configure on which serial port to run Secondary GPS.
 **Values:**
 
 - `0`: Disabled
+- `1`: UART 1
+- `2`: UART 2
+- `3`: UART 3
+- `4`: UART 4
+- `5`: UART 5
 - `6`: UART 6
+- `7`: UART 7
+- `8`: UART 8
+- `9`: UART 9
 - `101`: TELEM 1
 - `102`: TELEM 2
 - `103`: TELEM 3
@@ -36461,9 +36828,12 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 
 <div class="param">
 
-### GPS_SAT_INFO (`INT32`) {#GPS_SAT_INFO}
+### GPS_PUB_TUN (`INT32`) {#GPS_PUB_TUN}
 
-Enable sat info (if available).
+Send the receiver output over the DroneCAN tunnel.
+
+Everything the receiver outputs, whatever its protocol, goes to the flight controller's log (UAVCAN_SUB_TUN), at the lowest CAN priority and as fast as the bus allows.
+
 
 **Values:**
 
@@ -36473,6 +36843,27 @@ Enable sat info (if available).
 Reboot | minValue | maxValue | increment | default | unit | Read-Only
 --- | --- | --- | --- | --- | --- | ---
 &check; |  |  |  | Disabled (0) |  | &nbsp;
+
+</div>
+
+<div class="param">
+
+### GPS_SAT_INFO (`INT32`) {#GPS_SAT_INFO}
+
+Satellite info (if available).
+
+Per signal is only output for logging the raw receiver data, e.g. with GPS_DUMP_COMM or the DroneCAN tunnel.
+
+
+**Bitmask:**
+
+- `0`: Per satellite
+- `1`: Per signal (u-blox NAV-SIG)
+
+
+Reboot | minValue | maxValue | increment | default | unit | Read-Only
+--- | --- | --- | --- | --- | --- | ---
+&check; | 0 | 3 |  | 0 |  | &nbsp;
 
 </div>
 
@@ -36775,16 +37166,16 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 
 ## Geofence
 
-<div class="param-group" style="--param-count: 5">
+<div class="param-group" style="--param-count: 7">
 
 <div class="param">
 
 ### GF_ACTION (`INT32`) {#GF_ACTION}
 
-Geofence violation action.
+Emergency geofence breach action.
 
 Note: Setting this value to 4 enables flight termination,
-which will kill the vehicle on violation of the fence.
+which will kill the vehicle on a breach of the fence.
 
 
 **Values:**
@@ -36826,12 +37217,50 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 
 <div class="param">
 
+### GF_CONT_ACTION (`INT32`) {#GF_CONT_ACTION}
+
+Contingency geofence breach action.
+
+If the emergency geofence is breached as well, the more severe of this action and GF_ACTION is taken.
+
+
+**Values:**
+
+- `0`: None
+- `1`: Warning
+- `2`: Hold mode
+- `3`: Return mode
+- `5`: Land mode
+
+
+Reboot | minValue | maxValue | increment | default | unit | Read-Only
+--- | --- | --- | --- | --- | --- | ---
+&nbsp; | 0 | 5 |  | 2 |  | &nbsp;
+
+</div>
+
+<div class="param">
+
+### GF_CONT_H_MARGIN (`FLOAT`) {#GF_CONT_H_MARGIN}
+
+Contingency geofence horizontal margin.
+
+Triggers GF_CONT_ACTION within this horizontal distance of GF_MAX_HOR_DIST, or of a polygon or circle of the geofence plan. Disabled if 0.
+
+
+Reboot | minValue | maxValue | increment | default | unit | Read-Only
+--- | --- | --- | --- | --- | --- | ---
+&nbsp; | 0 | 10000 | 10 | 0.0 | m | &nbsp;
+
+</div>
+
+<div class="param">
+
 ### GF_MAX_HOR_DIST (`FLOAT`) {#GF_MAX_HOR_DIST}
 
 Max horizontal distance from Home.
 
-Maximum horizontal distance in meters the vehicle can be from Home before triggering a geofence action.
-Disabled if 0.
+Triggers GF_ACTION beyond this distance. Disabled if 0.
 
 
 Reboot | minValue | maxValue | increment | default | unit | Read-Only
@@ -36846,8 +37275,7 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 
 Max vertical distance from Home.
 
-Maximum vertical distance in meters the vehicle can be from Home before triggering a geofence action.
-Disabled if 0.
+Triggers GF_ACTION above this height over Home. Disabled if 0.
 
 
 Reboot | minValue | maxValue | increment | default | unit | Read-Only
@@ -36883,7 +37311,7 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 
 ## Geometry
 
-<div class="param-group" style="--param-count: 261">
+<div class="param-group" style="--param-count: 262">
 
 <div class="param">
 
@@ -36916,6 +37344,7 @@ Some are generic, while others are specifically fit to a certain vehicle with a 
 - `13`: Rover (Mecanum)
 - `14`: Spacecraft 2D
 - `15`: Spacecraft 3D
+- `16`: Thrust Vectoring
 
 
 Reboot | minValue | maxValue | increment | default | unit | Read-Only
@@ -41080,6 +41509,21 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 
 <div class="param">
 
+### CA_TVC_RPM_TRIM (`FLOAT`) {#CA_TVC_RPM_TRIM}
+
+Thrust vectoring trim rotor speed.
+
+Rotor speed at which the vane torque coefficients are defined, typically the hover one. Used by the Thrust Vectoring airframe to scale the vane deflections with the airflow, which is proportional to the square of the rotor speed reported by the ESC of Motor 1. Set to 0, or without ESC telemetry, the airflow is taken proportional to the thrust setpoint divided by the hover thrust.
+
+
+Reboot | minValue | maxValue | increment | default | unit | Read-Only
+--- | --- | --- | --- | --- | --- | ---
+&nbsp; | 0 | 100000 | 100 | 0 | rpm | &nbsp;
+
+</div>
+
+<div class="param">
+
 ### SIM_GZ_SV_MAXA1 (`FLOAT`) {#SIM_GZ_SV_MAXA1}
 
 Servo 1 Angle at Maximum.
@@ -41354,7 +41798,7 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 
 ## Hiwonder EMM
 
-<div class="param-group" style="--param-count: 1">
+<div class="param-group" style="--param-count: 6">
 
 <div class="param">
 
@@ -41370,6 +41814,97 @@ Enable the Hiwonder Encoder Motor Module (EMM) motor driver.
 Reboot | minValue | maxValue | increment | default | unit | Read-Only
 --- | --- | --- | --- | --- | --- | ---
 &check; |  |  |  | Disabled (0) |  | &nbsp;
+
+</div>
+
+<div class="param">
+
+### HWNDR_EMM_CPR (`INT32`) {#HWNDR_EMM_CPR}
+
+Encoder counts per motor shaft revolution.
+
+Four times the encoder pulses per revolution of the motor shaft, e.g. 44 for the 11 pulse encoder of the JGB37-520.
+
+
+Reboot | minValue | maxValue | increment | default | unit | Read-Only
+--- | --- | --- | --- | --- | --- | ---
+&nbsp; | 1 | 10000 |  | 44 |  | &nbsp;
+
+</div>
+
+<div class="param">
+
+### HWNDR_EMM_ENCPOL (`INT32`) {#HWNDR_EMM_ENCPOL}
+
+Invert encoder polarity.
+
+Enable if the motors run at full speed or stall in Velocity mode, which means the encoder counts in the opposite direction of the motor.
+
+
+**Values:**
+
+- `0`: Disabled
+- `1`: Enabled
+
+Reboot | minValue | maxValue | increment | default | unit | Read-Only
+--- | --- | --- | --- | --- | --- | ---
+&nbsp; |  |  |  | Disabled (0) |  | &nbsp;
+
+</div>
+
+<div class="param">
+
+### HWNDR_EMM_GEAR (`FLOAT`) {#HWNDR_EMM_GEAR}
+
+Gearbox ratio of the motors.
+
+Motor shaft revolutions per wheel revolution, from the motor label, e.g. 90 for JGB37-520 12V 110RPM. Used with HWNDR_EMM_CPR to convert the encoder counts to wheel rotation.
+
+
+Reboot | minValue | maxValue | increment | default | unit | Read-Only
+--- | --- | --- | --- | --- | --- | ---
+&nbsp; | 0.01 | 10000 |  | 90 |  | &nbsp;
+
+</div>
+
+<div class="param">
+
+### HWNDR_EMM_MTYPE (`INT32`) {#HWNDR_EMM_MTYPE}
+
+Motor type connected to the module.
+
+**Values:**
+
+- `0`: Without encoder
+- `1`: TT encoder motor
+- `2`: N20 encoder motor
+- `3`: JGB37-520 encoder motor (any gear ratio)
+
+
+Reboot | minValue | maxValue | increment | default | unit | Read-Only
+--- | --- | --- | --- | --- | --- | ---
+&nbsp; |  |  |  | 3 |  | &nbsp;
+
+</div>
+
+<div class="param">
+
+### HWNDR_EMM_OPMODE (`INT32`) {#HWNDR_EMM_OPMODE}
+
+Motor control mode.
+
+Use Effort for motors without encoders or for high speed, low gear ratio motors that shake at low speed in Velocity mode.
+
+
+**Values:**
+
+- `0`: Velocity (closed loop, uses encoders)
+- `1`: Effort (open loop PWM duty cycle)
+
+
+Reboot | minValue | maxValue | increment | default | unit | Read-Only
+--- | --- | --- | --- | --- | --- | ---
+&nbsp; |  |  |  | 0 |  | &nbsp;
 
 </div>
 
@@ -41754,7 +42289,15 @@ Configure on which serial port to run Iridium (with MAVLink).
 **Values:**
 
 - `0`: Disabled
+- `1`: UART 1
+- `2`: UART 2
+- `3`: UART 3
+- `4`: UART 4
+- `5`: UART 5
 - `6`: UART 6
+- `7`: UART 7
+- `8`: UART 8
+- `9`: UART 9
 - `101`: TELEM 1
 - `102`: TELEM 2
 - `103`: TELEM 3
@@ -42795,7 +43338,15 @@ Configure on which serial port to run MAVLink.
 **Values:**
 
 - `0`: Disabled
+- `1`: UART 1
+- `2`: UART 2
+- `3`: UART 3
+- `4`: UART 4
+- `5`: UART 5
 - `6`: UART 6
+- `7`: UART 7
+- `8`: UART 8
+- `9`: UART 9
 - `101`: TELEM 1
 - `102`: TELEM 2
 - `103`: TELEM 3
@@ -43063,7 +43614,15 @@ Configure on which serial port to run MAVLink.
 **Values:**
 
 - `0`: Disabled
+- `1`: UART 1
+- `2`: UART 2
+- `3`: UART 3
+- `4`: UART 4
+- `5`: UART 5
 - `6`: UART 6
+- `7`: UART 7
+- `8`: UART 8
+- `9`: UART 9
 - `101`: TELEM 1
 - `102`: TELEM 2
 - `103`: TELEM 3
@@ -43331,7 +43890,15 @@ Configure on which serial port to run MAVLink.
 **Values:**
 
 - `0`: Disabled
+- `1`: UART 1
+- `2`: UART 2
+- `3`: UART 3
+- `4`: UART 4
+- `5`: UART 5
 - `6`: UART 6
+- `7`: UART 7
+- `8`: UART 8
+- `9`: UART 9
 - `101`: TELEM 1
 - `102`: TELEM 2
 - `103`: TELEM 3
@@ -43901,7 +44468,9 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 Enable online mag bias calibration.
 
 This enables continuous calibration of the magnetometers
-before takeoff using gyro data.
+before takeoff using gyro data. Rotate the vehicle by hand while
+disarmed, away from metal objects, vehicles and electronics that
+disturb the magnetic field.
 
 
 **Values:**
@@ -43911,7 +44480,7 @@ before takeoff using gyro data.
 
 Reboot | minValue | maxValue | increment | default | unit | Read-Only
 --- | --- | --- | --- | --- | --- | ---
-&check; |  |  |  | Enabled (1) |  | &nbsp;
+&check; |  |  |  | Disabled (0) |  | &nbsp;
 
 </div>
 
@@ -43964,11 +44533,7 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 
 Deadzone for sticks (only specific use cases).
 
-Range around stick center ignored to prevent
-vehicle drift from stick hardware inaccuracy.
-
-Does not apply to any precise constant input like
-throttle and attitude or rate piloting.
+Range around stick center ignored to prevent vehicle drift from stick hardware inaccuracy. Multicopters do not apply it to precise constant input like throttle and attitude or rate piloting. Rover manual modes apply it to every stick.
 
 
 Reboot | minValue | maxValue | increment | default | unit | Read-Only
@@ -44002,7 +44567,7 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 
 Manual control override speed threshold.
 
-Stick velocity above which the pilot regains control by switching to Position mode (or Altitude if position is unavailable). Unit: normalized stick travel per second — at 1.0, moving a stick half its range in ~0.5s triggers it. A negative value disables the feature. Only applies to multicopters and VTOLs in MC mode.
+Stick velocity above which the pilot regains control by switching to Position mode (or Altitude if position is unavailable). Unit: normalized stick travel per second — at 1.0, moving a stick half its range in ~0.5s triggers it. A negative value disables the feature. Applies to Auto, Offboard, and registered external modes that do not require manual control, on multicopters and VTOLs in MC mode.
 
 
 Reboot | minValue | maxValue | increment | default | unit | Read-Only
@@ -44015,7 +44580,7 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 
 ## Mission
 
-<div class="param-group" style="--param-count: 24">
+<div class="param-group" style="--param-count: 26">
 
 <div class="param">
 
@@ -44076,6 +44641,24 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 
 <div class="param">
 
+### MIS_MC_SEG_DIST (`FLOAT`) {#MIS_MC_SEG_DIST}
+
+Leg search margin of the multicopter mission rejoin.
+
+Mission legs up to this much farther from the vehicle than the nearest leg
+are also considered for the rejoin (MIS_ROUTE_JOIN) and for the Return
+along the route (RTL_TYPE 7). Example: with the nearest leg 10 m away and
+the current leg 35 m away, 30 m rejoins the current leg.
+
+
+Reboot | minValue | maxValue | increment | default | unit | Read-Only
+--- | --- | --- | --- | --- | --- | ---
+&nbsp; | 0 |  | 1 | 30.0 | m | &nbsp;
+
+</div>
+
+<div class="param">
+
 ### MIS_MNT_YAW_CTL (`INT32`) {#MIS_MNT_YAW_CTL}
 
 Enable gimbal yaw control in missions and Hold.
@@ -44095,6 +44678,26 @@ If disabled, the vehicle will yaw towards the ROI in Mission and Hold mode.
 Reboot | minValue | maxValue | increment | default | unit | Read-Only
 --- | --- | --- | --- | --- | --- | ---
 &nbsp; | 0 | 1 |  | 0 |  | &nbsp;
+
+</div>
+
+<div class="param">
+
+### MIS_ROUTE_JOIN (`INT32`) {#MIS_ROUTE_JOIN}
+
+Rejoin the mission route when Mission starts or resumes in flight.
+
+A multicopter joins the route near it instead of flying to the current item. If it cannot join, it holds and retries. Skipped items do not run. Keep this off for camera surveys, which would miss images.
+
+
+**Values:**
+
+- `0`: Disabled
+- `1`: Enabled
+
+Reboot | minValue | maxValue | increment | default | unit | Read-Only
+--- | --- | --- | --- | --- | --- | ---
+&nbsp; |  |  |  | Disabled (0) |  | &nbsp;
 
 </div>
 
@@ -44196,17 +44799,18 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 
 Waypoint heading timeout.
 
-Time in seconds we wait on reaching target heading at a waypoint if it is forced
+Time from commanding a waypoint heading until a multicopter continues without reaching it,
+to not get stuck with low yaw authority.
 
-If set > 0 it will ignore the target heading for normal waypoint acceptance. If the
-waypoint forces the heading the timeout will matter. For example on VTOL forwards transition.
-Mainly useful for VTOLs that have less yaw authority and might not reach target
-yaw in wind. Disabled by default.
+A forced heading (e.g. before a VTOL transition) is never skipped: a mission fails instead,
+other modes keep waiting.
+VTOLs only wait for forced headings.
+0: don't wait, -1: wait indefinitely
 
 
 Reboot | minValue | maxValue | increment | default | unit | Read-Only
 --- | --- | --- | --- | --- | --- | ---
-&nbsp; | -1 | 20 | 1 | -1.0 | s | &nbsp;
+&nbsp; | -1 | 60 | 1 | 10.0 | s | &nbsp;
 
 </div>
 
@@ -44973,7 +45577,7 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 
 Time constant for open-loop AUX gimbal control.
 
-Alpha filter time constant defining the convergence rate (in seconds) for open-loop AUX mount control
+Alpha filter time constant defining the convergence rate for open-loop AUX mount control
 
 Use when no angular position feedback is available.
 With MNT_MODE_OUT set to AUX, the mount operates in open-loop and directly commands the servo output.
@@ -44982,7 +45586,7 @@ Parameters must be tuned for the specific servo to approximate its speed and res
 
 Reboot | minValue | maxValue | increment | default | unit | Read-Only
 --- | --- | --- | --- | --- | --- | ---
-&nbsp; | 0.0 |  |  | 0.3 |  | &nbsp;
+&nbsp; | 0.0 |  |  | 0.3 | s | &nbsp;
 
 </div>
 
@@ -46088,7 +46692,7 @@ time-stretch.
 
 Reboot | minValue | maxValue | increment | default | unit | Read-Only
 --- | --- | --- | --- | --- | --- | ---
-&nbsp; | 0 | 10 | 1 | 2.0 |  | &nbsp;
+&nbsp; | 0 | 10 | 1 | 2.0 | m | &nbsp;
 
 </div>
 
@@ -46132,7 +46736,7 @@ If set to a negative value, the existing individual parameters are used.
 
 Reboot | minValue | maxValue | increment | default | unit | Read-Only
 --- | --- | --- | --- | --- | --- | ---
-&nbsp; | -20 | 20 | 1 | -10.0 |  | &nbsp;
+&nbsp; | -20 | 20 | 1 | -10.0 | m/s | &nbsp;
 
 </div>
 
@@ -46215,7 +46819,7 @@ time-stretch.
 
 Reboot | minValue | maxValue | increment | default | unit | Read-Only
 --- | --- | --- | --- | --- | --- | ---
-&nbsp; | 0 | 10 | 0.1 | 1.0 |  | &nbsp;
+&nbsp; | 0 | 10 | 0.1 | 1.0 | m | &nbsp;
 
 </div>
 
@@ -46247,7 +46851,7 @@ If set to a negative value, the existing individual parameters are used.
 
 Reboot | minValue | maxValue | increment | default | unit | Read-Only
 --- | --- | --- | --- | --- | --- | ---
-&nbsp; | -3 | 8 | 0.5 | -3.0 |  | &nbsp;
+&nbsp; | -3 | 8 | 0.5 | -3.0 | m/s | &nbsp;
 
 </div>
 
@@ -46732,7 +47336,7 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 
 ## Multicopter Rate Control
 
-<div class="param-group" style="--param-count: 22">
+<div class="param-group" style="--param-count: 23">
 
 <div class="param">
 
@@ -46877,6 +47481,21 @@ Pitch rate proportional gain, i.e. control output for angular speed error 1 rad/
 Reboot | minValue | maxValue | increment | default | unit | Read-Only
 --- | --- | --- | --- | --- | --- | ---
 &nbsp; | 0.01 | 0.6 | 0.01 | 0.15 |  | &nbsp;
+
+</div>
+
+<div class="param">
+
+### MC_PRECESS_GAIN (`FLOAT`) {#MC_PRECESS_GAIN}
+
+Gyroscopic torque compensation gain.
+
+Cancels the gyroscopic torque that the angular momentum of the rotors exerts on the body when it rotates, using the rotor speeds reported by the ESCs. Dominant on single-rotor vehicles; on multirotors it only matters when the CW and CCW rotors spin at different speeds. Set to 0 to disable.
+
+
+Reboot | minValue | maxValue | increment | default | unit | Read-Only
+--- | --- | --- | --- | --- | --- | ---
+&nbsp; | 0.0 | 1.0 |  | 0.0 |  | &nbsp;
 
 </div>
 
@@ -47183,6 +47802,9 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 
 Enable or disable setting the trajectory setpoint with manual control.
 
+When enabled, the mode requires manual control input to arm or to be selected. When disabled, moving the sticks switches out of the mode (see MAN_OVERRIDE_SPD).
+
+
 **Values:**
 
 - `0`: Disabled
@@ -47205,7 +47827,7 @@ The maximum RPM of the motors. Used to normalize the output of the neural networ
 
 Reboot | minValue | maxValue | increment | default | unit | Read-Only
 --- | --- | --- | --- | --- | --- | ---
-&nbsp; | 0 | 80000 |  | 22000 |  | &nbsp;
+&nbsp; | 0 | 80000 |  | 22000 | rpm | &nbsp;
 
 </div>
 
@@ -47220,7 +47842,7 @@ The minimum RPM of the motors. Used to normalize the output of the neural networ
 
 Reboot | minValue | maxValue | increment | default | unit | Read-Only
 --- | --- | --- | --- | --- | --- | ---
-&nbsp; | 0 | 80000 |  | 1000 |  | &nbsp;
+&nbsp; | 0 | 80000 |  | 1000 | rpm | &nbsp;
 
 </div>
 
@@ -47259,7 +47881,15 @@ Configure on which serial port to run MSP OSD.
 **Values:**
 
 - `0`: Disabled
+- `1`: UART 1
+- `2`: UART 2
+- `3`: UART 3
+- `4`: UART 4
+- `5`: UART 5
 - `6`: UART 6
+- `7`: UART 7
+- `8`: UART 8
+- `9`: UART 9
 - `101`: TELEM 1
 - `102`: TELEM 2
 - `103`: TELEM 3
@@ -47341,15 +47971,15 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 
 ### OSD_DWELL_TIME (`INT32`) {#OSD_DWELL_TIME}
 
-OSD Dwell Time (ms).
+OSD Dwell Time.
 
-Amount of time in milliseconds to dwell at the beginning of the display, when scrolling.
+Amount of time to dwell at the beginning of the display, when scrolling.
 
 
 
 Reboot | minValue | maxValue | increment | default | unit | Read-Only
 --- | --- | --- | --- | --- | --- | ---
-&nbsp; | 100 | 10000 |  | 500 |  | &nbsp;
+&nbsp; | 100 | 10000 |  | 500 | ms | &nbsp;
 
 </div>
 
@@ -47389,16 +48019,16 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 
 ### OSD_SCROLL_RATE (`INT32`) {#OSD_SCROLL_RATE}
 
-OSD Scroll Rate (ms).
+OSD Scroll Rate.
 
-Scroll rate in milliseconds for OSD messages longer than available character width.
+Scroll rate for OSD messages longer than available character width.
 This is lower-bounded by the nominal loop rate of this module.
 
 
 
 Reboot | minValue | maxValue | increment | default | unit | Read-Only
 --- | --- | --- | --- | --- | --- | ---
-&nbsp; | 100 | 1000 |  | 125 |  | &nbsp;
+&nbsp; | 100 | 1000 |  | 125 | ms | &nbsp;
 
 </div>
 
@@ -50351,7 +50981,7 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 
 ## Return Mode
 
-<div class="param-group" style="--param-count: 11">
+<div class="param-group" style="--param-count: 12">
 
 <div class="param">
 
@@ -50497,6 +51127,24 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 
 <div class="param">
 
+### RTL_RP_SEG_DIST (`FLOAT`) {#RTL_RP_SEG_DIST}
+
+Leg search margin for rally points of the route Return.
+
+With RTL_TYPE 7, the Return can leave the mission route for a rally point
+on its nearest leg, and on legs up to this much farther from it. Example:
+with the nearest leg 10 m away and another leg 35 m away, 30 m considers
+both.
+
+
+Reboot | minValue | maxValue | increment | default | unit | Read-Only
+--- | --- | --- | --- | --- | --- | ---
+&nbsp; | 0 |  | 1 | 30.0 | m | &nbsp;
+
+</div>
+
+<div class="param">
+
 ### RTL_TIME_FACTOR (`FLOAT`) {#RTL_TIME_FACTOR}
 
 Return time estimate safety margin factor.
@@ -50545,7 +51193,9 @@ Return mode destination and flight path (home location, rally point, mission lan
 
 - 5 (Direct to rally point only): Return directly to safe landing point (do not consider mission landing and Home).
 
-- 6 (Home if battery allows, else rally point): Return to home if time estimate to home is less than battery remaining estimate, else return to the closest rally point. If battery remaining estimate is not available, return to the closest safe point (home or rally point).
+- 6 (Home if battery allows, else rally point): Return to home if time estimate to home is less than battery remaining estimate. Otherwise, or if battery remaining estimate is not available, return to the closest safe point (home or rally point).
+
+- 7 (Mission route to rally point, landing or home): On multicopters with the mission route cache, follow the route to a rally point. Without a usable rally point, follow the route to the mission landing or back to its start and then to home. Other configurations use type 0.
 
 
 **Values:**
@@ -50557,6 +51207,7 @@ Return mode destination and flight path (home location, rally point, mission lan
 - `4`: Mission path, closest of landing or home
 - `5`: Direct to rally point only
 - `6`: Home if battery allows, else rally point
+- `7`: Mission route to rally point, landing or home
 
 
 Reboot | minValue | maxValue | increment | default | unit | Read-Only
@@ -50585,7 +51236,15 @@ Configure on which serial port to run Roboclaw Driver.
 **Values:**
 
 - `0`: Disabled
+- `1`: UART 1
+- `2`: UART 2
+- `3`: UART 3
+- `4`: UART 4
+- `5`: UART 5
 - `6`: UART 6
+- `7`: UART 7
+- `8`: UART 8
+- `9`: UART 9
 - `101`: TELEM 1
 - `102`: TELEM 2
 - `103`: TELEM 3
@@ -50873,7 +51532,7 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 
 ## Rover Manual Control
 
-<div class="param-group" style="--param-count: 1">
+<div class="param-group" style="--param-count: 2">
 
 <div class="param">
 
@@ -50888,6 +51547,29 @@ Scales the stick inputs that are mapped to motor commands in Manual Parking mode
 Reboot | minValue | maxValue | increment | default | unit | Read-Only
 --- | --- | --- | --- | --- | --- | ---
 &nbsp; | 0 | 1 | 0.01 | 0.3 | norm | &nbsp;
+
+</div>
+
+<div class="param">
+
+### RO_STICK_MAP (`INT32`) {#RO_STICK_MAP}
+
+Stick mapping for the manual modes.
+
+Follows the RC transmitter modes 1-4 with the pitch stick driving forwards/backwards, the roll stick sideways and the yaw stick turning, assuming the RC channels are mapped as for a mode 2 transmitter. Ackermann and differential rovers ignore the sideways assignment. In the tank-style Manual Parking mode of differential and mecanum rovers only the sideways assignment applies.
+
+
+**Values:**
+
+- `1`: Mode 1: forward and turn on left stick, sideways on right stick
+- `2`: Mode 2: turn on left stick, forward and sideways on right stick
+- `3`: Mode 3: forward and sideways on left stick, turn on right stick
+- `4`: Mode 4: sideways on left stick, forward and turn on right stick
+
+
+Reboot | minValue | maxValue | increment | default | unit | Read-Only
+--- | --- | --- | --- | --- | --- | ---
+&nbsp; |  |  |  | 3 |  | &nbsp;
 
 </div>
 
@@ -50950,7 +51632,7 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 
 ## Rover Rate Control
 
-<div class="param-group" style="--param-count: 10">
+<div class="param-group" style="--param-count: 9">
 
 <div class="param">
 
@@ -51077,21 +51759,6 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 
 <div class="param">
 
-### RO_YAW_STICK_DZ (`FLOAT`) {#RO_YAW_STICK_DZ}
-
-Yaw stick deadzone.
-
-Percentage of stick input range that will be interpreted as zero around the stick centered value.
-
-
-Reboot | minValue | maxValue | increment | default | unit | Read-Only
---- | --- | --- | --- | --- | --- | ---
-&nbsp; | 0 | 1 | 0.01 | 0.1 |  | &nbsp;
-
-</div>
-
-<div class="param">
-
 ### RO_YAW_SUPEXPO (`FLOAT`) {#RO_YAW_SUPEXPO}
 
 Yaw rate super expo factor.
@@ -51113,7 +51780,7 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 
 ## Rover Velocity Control
 
-<div class="param-group" style="--param-count: 9">
+<div class="param-group" style="--param-count: 10">
 
 <div class="param">
 
@@ -51254,6 +51921,23 @@ The minimum threshold for the speed measurement not to be interpreted as zero.
 Reboot | minValue | maxValue | increment | default | unit | Read-Only
 --- | --- | --- | --- | --- | --- | ---
 &nbsp; | 0 | 100 | 0.01 | 0.1 | m/s | &nbsp;
+
+</div>
+
+<div class="param">
+
+### RO_WHEEL_RAD (`FLOAT`) {#RO_WHEEL_RAD}
+
+Wheel radius in meters.
+
+Used to convert wheel encoder counts to the distance travelled by each wheel
+for the MAVLink WHEEL_DISTANCE message:
+distance = 2 * pi * RO_WHEEL_RAD * encoder_counts / counts_per_rev
+
+
+Reboot | minValue | maxValue | increment | default | unit | Read-Only
+--- | --- | --- | --- | --- | --- | ---
+&nbsp; | 0.01 | 10 | 0.001 | 0.1 | m | &nbsp;
 
 </div>
 
@@ -51453,7 +52137,7 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 
 Maximum number of log directories to keep.
 
-At log start, oldest log directories are deleted to stay within this count. Independent of SDLOG_ROTATE and SDLOG_MAX_SIZE, e.g. to cap logs by count in SITL. Set to 0 to disable.
+At log start, the oldest log directories are deleted to stay within this count. This cleanup is independent of SDLOG_ROTATE and SDLOG_MAX_SIZE. Set to 0 to disable.
 
 
 Reboot | minValue | maxValue | increment | default | unit | Read-Only
@@ -51566,7 +52250,7 @@ Each additional set increases bandwidth and log size.
 
 - `0`: Default set (general log analysis)
 - `1`: Estimator replay (EKF2, full rate)
-- `2`: Thermal calibration (high-rate raw IMU and baro)
+- `2`: Thermal calibration (low-rate raw IMU, baro and mag)
 - `3`: System identification (high-rate actuator and IMU)
 - `4`: High rate (RC, attitude, rates and actuators)
 - `5`: Debug (debug_*.msg topics)
@@ -51590,7 +52274,7 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 
 Maximum disk usage percentage.
 
-The limit includes the log being written. Oldest logs are deleted at log start (not boot), leaving room for a file of up to SDLOG_MAX_SIZE, so logs can be downloaded before deletion. 100 lets logs fill the disk. Set to 0 to disable.
+The limit includes the log being written. The oldest logs are deleted at log start, not boot, so logs can be downloaded first; room is left for a file of up to SDLOG_MAX_SIZE. 100 lets logs fill the disk. Set to 0 to disable.
 
 
 Reboot | minValue | maxValue | increment | default | unit | Read-Only
@@ -51777,7 +52461,7 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 
 ## Sensor Calibration
 
-<div class="param-group" style="--param-count: 157">
+<div class="param-group" style="--param-count: 170">
 
 <div class="param">
 
@@ -52510,7 +53194,7 @@ Barometer 0 offset.
 
 Reboot | minValue | maxValue | increment | default | unit | Read-Only
 --- | --- | --- | --- | --- | --- | ---
-&nbsp; |  |  |  | 0.0 |  | &nbsp;
+&nbsp; |  |  |  | 0.0 | Pa | &nbsp;
 
 </div>
 
@@ -52560,7 +53244,7 @@ Barometer 1 offset.
 
 Reboot | minValue | maxValue | increment | default | unit | Read-Only
 --- | --- | --- | --- | --- | --- | ---
-&nbsp; |  |  |  | 0.0 |  | &nbsp;
+&nbsp; |  |  |  | 0.0 | Pa | &nbsp;
 
 </div>
 
@@ -52610,7 +53294,7 @@ Barometer 2 offset.
 
 Reboot | minValue | maxValue | increment | default | unit | Read-Only
 --- | --- | --- | --- | --- | --- | ---
-&nbsp; |  |  |  | 0.0 |  | &nbsp;
+&nbsp; |  |  |  | 0.0 | Pa | &nbsp;
 
 </div>
 
@@ -52660,7 +53344,7 @@ Barometer 3 offset.
 
 Reboot | minValue | maxValue | increment | default | unit | Read-Only
 --- | --- | --- | --- | --- | --- | ---
-&nbsp; |  |  |  | 0.0 |  | &nbsp;
+&nbsp; |  |  |  | 0.0 | Pa | &nbsp;
 
 </div>
 
@@ -52708,12 +53392,12 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 
 Differential pressure sensor 0 offset.
 
-The zero-reading of this differential pressure sensor, in Pascal.
+The zero-reading of this differential pressure sensor.
 
 
 Reboot | minValue | maxValue | increment | default | unit | Read-Only
 --- | --- | --- | --- | --- | --- | ---
-&nbsp; |  |  |  | 0.0 |  | &nbsp;
+&nbsp; |  |  |  | 0.0 | Pa | &nbsp;
 
 </div>
 
@@ -52738,12 +53422,12 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 
 Differential pressure sensor 1 offset.
 
-The zero-reading of this differential pressure sensor, in Pascal.
+The zero-reading of this differential pressure sensor.
 
 
 Reboot | minValue | maxValue | increment | default | unit | Read-Only
 --- | --- | --- | --- | --- | --- | ---
-&nbsp; |  |  |  | 0.0 |  | &nbsp;
+&nbsp; |  |  |  | 0.0 | Pa | &nbsp;
 
 </div>
 
@@ -52768,12 +53452,12 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 
 Differential pressure sensor 2 offset.
 
-The zero-reading of this differential pressure sensor, in Pascal.
+The zero-reading of this differential pressure sensor.
 
 
 Reboot | minValue | maxValue | increment | default | unit | Read-Only
 --- | --- | --- | --- | --- | --- | ---
-&nbsp; |  |  |  | 0.0 |  | &nbsp;
+&nbsp; |  |  |  | 0.0 | Pa | &nbsp;
 
 </div>
 
@@ -54629,7 +55313,7 @@ Differential pressure sensor analog scaling.
 
 Pick the appropriate scaling from the datasheet.
 this number defines the (linear) conversion from voltage
-to Pascal (pa). For the MPXV7002DP this is 1000.
+to pressure. For the MPXV7002DP this is 1000.
 
 NOTE: If the sensor always registers zero, try switching
 the static and dynamic tubes.
@@ -54637,7 +55321,7 @@ the static and dynamic tubes.
 
 Reboot | minValue | maxValue | increment | default | unit | Read-Only
 --- | --- | --- | --- | --- | --- | ---
-&nbsp; |  |  |  | 0 |  | &nbsp;
+&nbsp; |  |  |  | 0 | Pa/V | &nbsp;
 
 </div>
 
@@ -54647,7 +55331,7 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 
 Differential pressure sensor offset of the first airspeed sensor.
 
-The offset (zero-reading) in Pascal of the sensor holding calibration slot 0.
+The offset (zero-reading) of the sensor holding calibration slot 0.
 
 Kept as a mirror of CAL_DPRES0_OFF so that ground stations can still detect whether
 airspeed has been calibrated. The firmware applies CAL_DPRESx_OFF, not this value.
@@ -54655,7 +55339,7 @@ airspeed has been calibrated. The firmware applies CAL_DPRESx_OFF, not this valu
 
 Reboot | minValue | maxValue | increment | default | unit | Read-Only
 --- | --- | --- | --- | --- | --- | ---
-&nbsp; |  |  |  | 0.0 |  | &nbsp;
+&nbsp; |  |  |  | 0.0 | Pa | &nbsp;
 
 </div>
 
@@ -54682,9 +55366,24 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 
 <div class="param">
 
-### SENS_FLOW_MAXHGT (`FLOAT`) {#SENS_FLOW_MAXHGT}
+### SENS_FLOW0_DELAY (`FLOAT`) {#SENS_FLOW0_DELAY}
 
-Maximum height above ground when reliant on optical flow.
+Optical flow sensor 0 measurement delay relative to IMU.
+
+Time from the end of the flow integration interval to the sample timestamp. Must include the transport latency if samples are stamped on arrival, e.g. DroneCAN nodes or MAVLink sensors without timesync. The default matches a DroneCAN flow node.
+
+
+Reboot | minValue | maxValue | increment | default | unit | Read-Only
+--- | --- | --- | --- | --- | --- | ---
+&check; | 0 | 300 |  | 7.0 | ms | &nbsp;
+
+</div>
+
+<div class="param">
+
+### SENS_FLOW0_HMAX (`FLOAT`) {#SENS_FLOW0_HMAX}
+
+Maximum height above ground when reliant on optical flow 0.
 
 This parameter defines the maximum distance from ground at which the optical flow sensor operates reliably.
 The height setpoint will be limited to be no greater than this value when the navigation system
@@ -54700,9 +55399,40 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 
 <div class="param">
 
-### SENS_FLOW_MAXR (`FLOAT`) {#SENS_FLOW_MAXR}
+### SENS_FLOW0_HMIN (`FLOAT`) {#SENS_FLOW0_HMIN}
 
-Max angular flow rate measurable by sensor.
+Minimum height above ground when reliant on optical flow 0.
+
+This parameter defines the minimum distance from ground at which the optical flow sensor operates reliably.
+The sensor may be usable below this height, but accuracy will progressively reduce to loss of focus.
+
+
+Reboot | minValue | maxValue | increment | default | unit | Read-Only
+--- | --- | --- | --- | --- | --- | ---
+&nbsp; | 0.0 | 1.0 | 0.1 | 0.08 | m | &nbsp;
+
+</div>
+
+<div class="param">
+
+### SENS_FLOW0_ID (`INT32`) {#SENS_FLOW0_ID}
+
+Optical flow sensor 0 ID.
+
+Device ID of the flow sensor configured by the SENS_FLOW0_* parameters. Set to 0 to automatically bind the first unbound sensor reporting data.
+
+
+Reboot | minValue | maxValue | increment | default | unit | Read-Only
+--- | --- | --- | --- | --- | --- | ---
+&check; |  |  |  | 0 |  | &nbsp;
+
+</div>
+
+<div class="param">
+
+### SENS_FLOW0_MAXR (`FLOAT`) {#SENS_FLOW0_MAXR}
+
+Max angular flow rate measurable by sensor 0.
 
 Magnitude of maximum angular flow rate reliably measurable by the optical flow sensor
 
@@ -54719,9 +55449,87 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 
 <div class="param">
 
-### SENS_FLOW_MINHGT (`FLOAT`) {#SENS_FLOW_MINHGT}
+### SENS_FLOW0_POS_X (`FLOAT`) {#SENS_FLOW0_POS_X}
 
-Minimum height above ground when reliant on optical flow.
+X position of optical flow sensor 0 focal point in body frame.
+
+Forward axis with origin relative to vehicle centre of gravity
+
+
+Reboot | minValue | maxValue | increment | default | unit | Read-Only
+--- | --- | --- | --- | --- | --- | ---
+&nbsp; |  |  |  | 0.0 | m | &nbsp;
+
+</div>
+
+<div class="param">
+
+### SENS_FLOW0_POS_Y (`FLOAT`) {#SENS_FLOW0_POS_Y}
+
+Y position of optical flow sensor 0 focal point in body frame.
+
+Right axis with origin relative to vehicle centre of gravity
+
+
+Reboot | minValue | maxValue | increment | default | unit | Read-Only
+--- | --- | --- | --- | --- | --- | ---
+&nbsp; |  |  |  | 0.0 | m | &nbsp;
+
+</div>
+
+<div class="param">
+
+### SENS_FLOW0_POS_Z (`FLOAT`) {#SENS_FLOW0_POS_Z}
+
+Z position of optical flow sensor 0 focal point in body frame.
+
+Down axis with origin relative to vehicle centre of gravity
+
+
+Reboot | minValue | maxValue | increment | default | unit | Read-Only
+--- | --- | --- | --- | --- | --- | ---
+&nbsp; |  |  |  | 0.0 | m | &nbsp;
+
+</div>
+
+<div class="param">
+
+### SENS_FLOW1_DELAY (`FLOAT`) {#SENS_FLOW1_DELAY}
+
+Optical flow sensor 1 measurement delay relative to IMU.
+
+Time from the end of the flow integration interval to the sample timestamp. Must include the transport latency if samples are stamped on arrival, e.g. DroneCAN nodes or MAVLink sensors without timesync. The default matches a DroneCAN flow node.
+
+
+Reboot | minValue | maxValue | increment | default | unit | Read-Only
+--- | --- | --- | --- | --- | --- | ---
+&check; | 0 | 300 |  | 7.0 | ms | &nbsp;
+
+</div>
+
+<div class="param">
+
+### SENS_FLOW1_HMAX (`FLOAT`) {#SENS_FLOW1_HMAX}
+
+Maximum height above ground when reliant on optical flow 1.
+
+This parameter defines the maximum distance from ground at which the optical flow sensor operates reliably.
+The height setpoint will be limited to be no greater than this value when the navigation system
+is completely reliant on optical flow data and the height above ground estimate is valid.
+The sensor may be usable above this height, but accuracy will progressively degrade.
+
+
+Reboot | minValue | maxValue | increment | default | unit | Read-Only
+--- | --- | --- | --- | --- | --- | ---
+&nbsp; | 1.0 | 100.0 | 0.1 | 100.0 | m | &nbsp;
+
+</div>
+
+<div class="param">
+
+### SENS_FLOW1_HMIN (`FLOAT`) {#SENS_FLOW1_HMIN}
+
+Minimum height above ground when reliant on optical flow 1.
 
 This parameter defines the minimum distance from ground at which the optical flow sensor operates reliably.
 The sensor may be usable below this height, but accuracy will progressively reduce to loss of focus.
@@ -54733,11 +55541,90 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 
 </div>
 
+<div class="param">
+
+### SENS_FLOW1_ID (`INT32`) {#SENS_FLOW1_ID}
+
+Optical flow sensor 1 ID.
+
+Device ID of the flow sensor configured by the SENS_FLOW1_* parameters. Set to 0 to automatically bind the first unbound sensor reporting data.
+
+
+Reboot | minValue | maxValue | increment | default | unit | Read-Only
+--- | --- | --- | --- | --- | --- | ---
+&check; |  |  |  | 0 |  | &nbsp;
+
+</div>
+
+<div class="param">
+
+### SENS_FLOW1_MAXR (`FLOAT`) {#SENS_FLOW1_MAXR}
+
+Max angular flow rate measurable by sensor 1.
+
+Magnitude of maximum angular flow rate reliably measurable by the optical flow sensor
+
+Optical flow data will not fused by the estimators if the magnitude of the flow rate exceeds this value and
+control loops will be instructed to limit ground speed such that the flow rate produced by movement over ground
+is less than 50% of this value.
+
+
+Reboot | minValue | maxValue | increment | default | unit | Read-Only
+--- | --- | --- | --- | --- | --- | ---
+&nbsp; | 1.0 |  |  | 8.0 | rad/s | &nbsp;
+
+</div>
+
+<div class="param">
+
+### SENS_FLOW1_POS_X (`FLOAT`) {#SENS_FLOW1_POS_X}
+
+X position of optical flow sensor 1 focal point in body frame.
+
+Forward axis with origin relative to vehicle centre of gravity
+
+
+Reboot | minValue | maxValue | increment | default | unit | Read-Only
+--- | --- | --- | --- | --- | --- | ---
+&nbsp; |  |  |  | 0.0 | m | &nbsp;
+
+</div>
+
+<div class="param">
+
+### SENS_FLOW1_POS_Y (`FLOAT`) {#SENS_FLOW1_POS_Y}
+
+Y position of optical flow sensor 1 focal point in body frame.
+
+Right axis with origin relative to vehicle centre of gravity
+
+
+Reboot | minValue | maxValue | increment | default | unit | Read-Only
+--- | --- | --- | --- | --- | --- | ---
+&nbsp; |  |  |  | 0.0 | m | &nbsp;
+
+</div>
+
+<div class="param">
+
+### SENS_FLOW1_POS_Z (`FLOAT`) {#SENS_FLOW1_POS_Z}
+
+Z position of optical flow sensor 1 focal point in body frame.
+
+Down axis with origin relative to vehicle centre of gravity
+
+
+Reboot | minValue | maxValue | increment | default | unit | Read-Only
+--- | --- | --- | --- | --- | --- | ---
+&nbsp; |  |  |  | 0.0 | m | &nbsp;
+
+</div>
+
 </div>
 
 ## Sensors
 
-<div class="param-group" style="--param-count: 265">
+<div class="param-group" style="--param-count: 275">
 
 <div class="param">
 
@@ -54919,11 +55806,12 @@ Each threshold value is defined by the parameter indicated next to the check. Dr
 - `9`: Spoofing
 - `10`: GNSS fix type (GNSS_REQ_FIX)
 - `11`: Jamming
+- `12`: Horizontal kinematic consistency (GNSS_REQ_HKIN)
 
 
 Reboot | minValue | maxValue | increment | default | unit | Read-Only
 --- | --- | --- | --- | --- | --- | ---
-&nbsp; | 0 | 4095 |  | 2047 |  | &nbsp;
+&nbsp; | 0 | 8191 |  | 6143 |  | &nbsp;
 
 </div>
 
@@ -54986,6 +55874,21 @@ Maximum horizontal drift speed to use GNSS.
 Reboot | minValue | maxValue | increment | default | unit | Read-Only
 --- | --- | --- | --- | --- | --- | ---
 &nbsp; | 0.1 | 1.0 |  | 0.1 | m/s | &nbsp;
+
+</div>
+
+<div class="param">
+
+### GNSS_REQ_HKIN (`FLOAT`) {#GNSS_REQ_HKIN}
+
+Maximum horizontal kinematic inconsistency to use GNSS.
+
+The rate of change of the reported horizontal position, minus the reported horizontal velocity, filtered over 1 s.
+
+
+Reboot | minValue | maxValue | increment | default | unit | Read-Only
+--- | --- | --- | --- | --- | --- | ---
+&nbsp; | 0.1 | 20.0 |  | 2.0 | m/s | &nbsp;
 
 </div>
 
@@ -55632,14 +56535,7 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 
 Cutoff frequency for angular acceleration (D-Term filter).
 
-The cutoff frequency for the 2nd order butterworth filter used on
-the time derivative of the measured angular velocity, also known as
-the D-term filter in the rate controller. The D-term uses the derivative of
-the rate and thus is the most susceptible to noise. Therefore, using
-a D-term filter allows to increase IMU_GYRO_CUTOFF, which
-leads to reduced control latency and permits to increase the P gains.
-
-A value of 0 disables the filter.
+The cutoff frequency for the 1st order low pass filter on the time derivative of the measured angular velocity (the D-term filter in the rate controller). The D-term is the most noise-sensitive part of the rate controller, so filtering it lets IMU_GYRO_CUTOFF be raised, which reduces control latency and allows higher P gains. A value of 0 disables the filter.
 
 
 Reboot | minValue | maxValue | increment | default | unit | Read-Only
@@ -55817,9 +56713,12 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 
 IMU gyro FFT SNR.
 
+Minimum signal-to-noise ratio to start tracking a new peak, as 10 log10 of the peak magnitude over the mean magnitude of the other FFT bins.
+
+
 Reboot | minValue | maxValue | increment | default | unit | Read-Only
 --- | --- | --- | --- | --- | --- | ---
-&nbsp; | 1 | 30 |  | 10.0 |  | &nbsp;
+&nbsp; | -2 | 30 |  | 7.0 |  | &nbsp;
 
 </div>
 
@@ -55971,7 +56870,7 @@ INA220 Power Monitor Battery Max Current.
 
 Reboot | minValue | maxValue | increment | default | unit | Read-Only
 --- | --- | --- | --- | --- | --- | ---
-&nbsp; | 0.1 | 500.0 | 0.1 | 164.0 |  | &nbsp;
+&nbsp; | 0.1 | 500.0 | 0.1 | 164.0 | A | &nbsp;
 
 </div>
 
@@ -55983,7 +56882,7 @@ INA220 Power Monitor Regulator Max Current.
 
 Reboot | minValue | maxValue | increment | default | unit | Read-Only
 --- | --- | --- | --- | --- | --- | ---
-&nbsp; | 0.1 | 500.0 | 0.1 | 164.0 |  | &nbsp;
+&nbsp; | 0.1 | 500.0 | 0.1 | 164.0 | A | &nbsp;
 
 </div>
 
@@ -55995,7 +56894,7 @@ INA220 Power Monitor Battery Shunt.
 
 Reboot | minValue | maxValue | increment | default | unit | Read-Only
 --- | --- | --- | --- | --- | --- | ---
-&nbsp; | 1e-09 | 0.1 | 1e-09 | 0.0005 |  | &nbsp;
+&nbsp; | 1e-09 | 0.1 | 1e-09 | 0.0005 | Ohm | &nbsp;
 
 </div>
 
@@ -56007,7 +56906,7 @@ INA220 Power Monitor Regulator Shunt.
 
 Reboot | minValue | maxValue | increment | default | unit | Read-Only
 --- | --- | --- | --- | --- | --- | ---
-&nbsp; | 1e-09 | 0.1 | 1e-09 | 0.0005 |  | &nbsp;
+&nbsp; | 1e-09 | 0.1 | 1e-09 | 0.0005 | Ohm | &nbsp;
 
 </div>
 
@@ -56019,7 +56918,7 @@ INA226 Power Monitor Max Current.
 
 Reboot | minValue | maxValue | increment | default | unit | Read-Only
 --- | --- | --- | --- | --- | --- | ---
-&check; | 0.1 | 200.0 | 0.1 | 164.0 |  | &nbsp;
+&check; | 0.1 | 200.0 | 0.1 | 164.0 | A | &nbsp;
 
 </div>
 
@@ -56031,7 +56930,7 @@ INA226 Power Monitor Shunt.
 
 Reboot | minValue | maxValue | increment | default | unit | Read-Only
 --- | --- | --- | --- | --- | --- | ---
-&check; | 1e-09 | 0.1 | 1e-09 | 0.0005 |  | &nbsp;
+&check; | 1e-09 | 0.1 | 1e-09 | 0.0005 | Ohm | &nbsp;
 
 </div>
 
@@ -56043,7 +56942,7 @@ INA228 Power Monitor Max Current.
 
 Reboot | minValue | maxValue | increment | default | unit | Read-Only
 --- | --- | --- | --- | --- | --- | ---
-&check; | 0.1 | 1638.4 | 0.1 | 327.68 |  | &nbsp;
+&check; | 0.1 | 1638.4 | 0.1 | 327.68 | A | &nbsp;
 
 </div>
 
@@ -56055,7 +56954,7 @@ INA228 Power Monitor Shunt.
 
 Reboot | minValue | maxValue | increment | default | unit | Read-Only
 --- | --- | --- | --- | --- | --- | ---
-&check; | 1e-09 | 0.1 | 1e-09 | 0.0005 |  | &nbsp;
+&check; | 1e-09 | 0.1 | 1e-09 | 0.0005 | Ohm | &nbsp;
 
 </div>
 
@@ -56067,7 +56966,7 @@ INA238 Power Monitor Max Current.
 
 Reboot | minValue | maxValue | increment | default | unit | Read-Only
 --- | --- | --- | --- | --- | --- | ---
-&check; | 0.1 | 1638.4 | 0.1 | 327.68 |  | &nbsp;
+&check; | 0.1 | 1638.4 | 0.1 | 327.68 | A | &nbsp;
 
 </div>
 
@@ -56079,7 +56978,7 @@ INA238 Power Monitor Shunt.
 
 Reboot | minValue | maxValue | increment | default | unit | Read-Only
 --- | --- | --- | --- | --- | --- | ---
-&check; | 1e-09 | 0.1 | 1e-09 | 0.0005 |  | &nbsp;
+&check; | 1e-09 | 0.1 | 1e-09 | 0.0005 | Ohm | &nbsp;
 
 </div>
 
@@ -56130,14 +57029,14 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 
 MicroStrain barometer data rate.
 
-Barometer data rate (Hz).
+Barometer data rate.
 Valid rates: 0 or any factor of 1000.
 
 
 
 Reboot | minValue | maxValue | increment | default | unit | Read-Only
 --- | --- | --- | --- | --- | --- | ---
-&check; | 0 | 1000 |  | 50 |  | &nbsp;
+&check; | 0 | 1000 |  | 50 | Hz | &nbsp;
 
 </div>
 
@@ -56147,14 +57046,14 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 
 MicroStrain External Heading Orientation (Yaw).
 
-The orientation of the device (Radians) with respect to the vehicle frame around the z axis.
+The orientation of the device with respect to the vehicle frame around the z axis.
 Requires MS_EXT_HEAD_EN to be enabled to be used.
 
 
 
 Reboot | minValue | maxValue | increment | default | unit | Read-Only
 --- | --- | --- | --- | --- | --- | ---
-&check; |  |  |  | 0.0 |  | &nbsp;
+&check; |  |  |  | 0.0 | rad | &nbsp;
 
 </div>
 
@@ -56164,14 +57063,14 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 
 MicroStrain External Magnetometer Orientation (Pitch).
 
-The orientation of the device (Radians) with respect to the vehicle frame around the y axis.
+The orientation of the device with respect to the vehicle frame around the y axis.
 Requires MS_EXT_MAG_EN to be enabled to be used.
 
 
 
 Reboot | minValue | maxValue | increment | default | unit | Read-Only
 --- | --- | --- | --- | --- | --- | ---
-&check; |  |  |  | 0.0 |  | &nbsp;
+&check; |  |  |  | 0.0 | rad | &nbsp;
 
 </div>
 
@@ -56181,14 +57080,14 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 
 MicroStrain External Magnetometer Orientation (Roll).
 
-The orientation of the device (Radians) with respect to the vehicle frame around the x axis.
+The orientation of the device with respect to the vehicle frame around the x axis.
 Requires MS_EXT_MAG_EN to be enabled to be used.
 
 
 
 Reboot | minValue | maxValue | increment | default | unit | Read-Only
 --- | --- | --- | --- | --- | --- | ---
-&check; |  |  |  | 0.0 |  | &nbsp;
+&check; |  |  |  | 0.0 | rad | &nbsp;
 
 </div>
 
@@ -56198,14 +57097,14 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 
 MicroStrain external magnetometer uncertainty.
 
-The 1-sigma uncertainty (in Gauss) for all axes, which will remain constant across all aiding measurements.
+The 1-sigma uncertainty for all axes, which will remain constant across all aiding measurements.
 Requires MS_EXT_MAG_EN to be enabled to be used.
 
 
 
 Reboot | minValue | maxValue | increment | default | unit | Read-Only
 --- | --- | --- | --- | --- | --- | ---
-&check; |  |  |  | 0.1 |  | &nbsp;
+&check; |  |  |  | 0.1 | gauss | &nbsp;
 
 </div>
 
@@ -56215,14 +57114,14 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 
 MicroStrain External Magnetometer Orientation (Yaw).
 
-The orientation of the device (Radians) with respect to the vehicle frame around the z axis.
+The orientation of the device with respect to the vehicle frame around the z axis.
 Requires MS_EXT_MAG_EN to be enabled to be used.
 
 
 
 Reboot | minValue | maxValue | increment | default | unit | Read-Only
 --- | --- | --- | --- | --- | --- | ---
-&check; |  |  |  | 0.0 |  | &nbsp;
+&check; |  |  |  | 0.0 | rad | &nbsp;
 
 </div>
 
@@ -56277,14 +57176,14 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 
 MicroStrain EKF data rate.
 
-The rate at which the INS data is published (Hz).
+The rate at which the INS data is published.
 Valid rates: 0 or any factor of 1000.
 
 
 
 Reboot | minValue | maxValue | increment | default | unit | Read-Only
 --- | --- | --- | --- | --- | --- | ---
-&check; | 0 | 1000 |  | 250 |  | &nbsp;
+&check; | 0 | 1000 |  | 250 | Hz | &nbsp;
 
 </div>
 
@@ -56318,14 +57217,14 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 
 MicroStrain GNSS lever arm offset 1 (X).
 
-Lever arm offset (m) in the X direction for the external GNSS receiver.
+Lever arm offset in the X direction for the external GNSS receiver.
 In the case of a dual antenna setup, this is antenna 1.
 
 
 
 Reboot | minValue | maxValue | increment | default | unit | Read-Only
 --- | --- | --- | --- | --- | --- | ---
-&check; |  |  |  | 0.0 |  | &nbsp;
+&check; |  |  |  | 0.0 | m | &nbsp;
 
 </div>
 
@@ -56335,14 +57234,14 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 
 MicroStrain GNSS lever arm offset 1 (Y).
 
-Lever arm offset (m) in the Y direction for the external GNSS receiver.
+Lever arm offset in the Y direction for the external GNSS receiver.
 In the case of a dual antenna setup, this is antenna 1.
 
 
 
 Reboot | minValue | maxValue | increment | default | unit | Read-Only
 --- | --- | --- | --- | --- | --- | ---
-&check; |  |  |  | 0.0 |  | &nbsp;
+&check; |  |  |  | 0.0 | m | &nbsp;
 
 </div>
 
@@ -56352,14 +57251,14 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 
 MicroStrain GNSS lever arm offset 1 (Z).
 
-Lever arm offset (m) in the Z direction for the external GNSS receiver.
+Lever arm offset in the Z direction for the external GNSS receiver.
 In the case of a dual antenna setup, this is antenna 1.
 
 
 
 Reboot | minValue | maxValue | increment | default | unit | Read-Only
 --- | --- | --- | --- | --- | --- | ---
-&check; |  |  |  | 0.0 |  | &nbsp;
+&check; |  |  |  | 0.0 | m | &nbsp;
 
 </div>
 
@@ -56369,14 +57268,14 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 
 MicroStrain GNSS lever arm offset 2 (X).
 
-Lever arm offset (m) in the X direction for antenna 2
+Lever arm offset in the X direction for antenna 2
 This will only be used if the device supports a dual antenna setup.
 
 
 
 Reboot | minValue | maxValue | increment | default | unit | Read-Only
 --- | --- | --- | --- | --- | --- | ---
-&check; |  |  |  | 0.0 |  | &nbsp;
+&check; |  |  |  | 0.0 | m | &nbsp;
 
 </div>
 
@@ -56386,14 +57285,14 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 
 MicroStrain GNSS lever arm offset 2 (Y).
 
-Lever arm offset (m) in the Y direction for antenna 2.
+Lever arm offset in the Y direction for antenna 2.
 This will only be used if the device supports a dual antenna setup.
 
 
 
 Reboot | minValue | maxValue | increment | default | unit | Read-Only
 --- | --- | --- | --- | --- | --- | ---
-&check; |  |  |  | 0.0 |  | &nbsp;
+&check; |  |  |  | 0.0 | m | &nbsp;
 
 </div>
 
@@ -56403,14 +57302,14 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 
 MicroStrain GNSS lever arm offset 2 (Z).
 
-Lever arm offset (m) in the X direction for antenna 2.
+Lever arm offset in the Z direction for antenna 2.
 This will only be used if the device supports a dual antenna setup.
 
 
 
 Reboot | minValue | maxValue | increment | default | unit | Read-Only
 --- | --- | --- | --- | --- | --- | ---
-&check; |  |  |  | 0.0 |  | &nbsp;
+&check; |  |  |  | 0.0 | m | &nbsp;
 
 </div>
 
@@ -56420,14 +57319,14 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 
 MicroStrain GNSS data rate.
 
-GNSS receiver 1 and 2 data rate (Hz).
+GNSS receiver 1 and 2 data rate.
 Valid rates: 0, 1 or 5.
 
 
 
 Reboot | minValue | maxValue | increment | default | unit | Read-Only
 --- | --- | --- | --- | --- | --- | ---
-&check; | 0 | 5 |  | 5 |  | &nbsp;
+&check; | 0 | 5 |  | 5 | Hz | &nbsp;
 
 </div>
 
@@ -56454,14 +57353,14 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 
 MicroStrain IMU data rate.
 
-Accelerometer and Gyroscope data rate (Hz).
+Accelerometer and Gyroscope data rate.
 Valid rates: 0 or any factor of 1000.
 
 
 
 Reboot | minValue | maxValue | increment | default | unit | Read-Only
 --- | --- | --- | --- | --- | --- | ---
-&check; | 0 | 1000 |  | 500 |  | &nbsp;
+&check; | 0 | 1000 |  | 500 | Hz | &nbsp;
 
 </div>
 
@@ -56516,14 +57415,14 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 
 MicroStrain magnetometer data rate.
 
-Magnetometer data rate (Hz).
+Magnetometer data rate.
 Valid rates: 0 or any factor of 1000.
 
 
 
 Reboot | minValue | maxValue | increment | default | unit | Read-Only
 --- | --- | --- | --- | --- | --- | ---
-&check; | 0 | 1000 |  | 50 |  | &nbsp;
+&check; | 0 | 1000 |  | 50 | Hz | &nbsp;
 
 </div>
 
@@ -56556,14 +57455,14 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 
 MicroStrain optical flow offset (X).
 
-Offset (m) in the X direction if an Optical Flow sensor is connected.
+Offset in the X direction if an Optical Flow sensor is connected.
 Requires MS_OPT_FLOW_EN to be enabled to be used.
 
 
 
 Reboot | minValue | maxValue | increment | default | unit | Read-Only
 --- | --- | --- | --- | --- | --- | ---
-&check; |  |  |  | 0.0 |  | &nbsp;
+&check; |  |  |  | 0.0 | m | &nbsp;
 
 </div>
 
@@ -56573,14 +57472,14 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 
 MicroStrain optical flow offset (Y).
 
-Offset (m) in the Y direction if an Optical Flow sensor is connected.
+Offset in the Y direction if an Optical Flow sensor is connected.
 Requires MS_OPT_FLOW_EN to be enabled to be used.
 
 
 
 Reboot | minValue | maxValue | increment | default | unit | Read-Only
 --- | --- | --- | --- | --- | --- | ---
-&check; |  |  |  | 0.0 |  | &nbsp;
+&check; |  |  |  | 0.0 | m | &nbsp;
 
 </div>
 
@@ -56590,14 +57489,14 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 
 MicroStrain optical flow offset (Z).
 
-Offset (m) in the Z direction if an Optical Flow sensor is connected.
+Offset in the Z direction if an Optical Flow sensor is connected.
 Requires MS_OPT_FLOW_EN to be enabled to be used.
 
 
 
 Reboot | minValue | maxValue | increment | default | unit | Read-Only
 --- | --- | --- | --- | --- | --- | ---
-&check; |  |  |  | 0.0 |  | &nbsp;
+&check; |  |  |  | 0.0 | m | &nbsp;
 
 </div>
 
@@ -56607,7 +57506,7 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 
 MicroStrain optical flow uncertainty.
 
-The 1-sigma uncertainty (in m/s) for the X and Y axes, which will remain constant across all aiding measurements.
+The 1-sigma uncertainty for the X and Y axes, which will remain constant across all aiding measurements.
 The Z axis is not used for aiding.
 Requires MS_OPT_FLOW_EN to be enabled to be used.
 
@@ -56615,7 +57514,7 @@ Requires MS_OPT_FLOW_EN to be enabled to be used.
 
 Reboot | minValue | maxValue | increment | default | unit | Read-Only
 --- | --- | --- | --- | --- | --- | ---
-&check; |  |  |  | 0.1 |  | &nbsp;
+&check; |  |  |  | 0.1 | m/s | &nbsp;
 
 </div>
 
@@ -56648,14 +57547,14 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 
 MicroStrain Sensor to Vehicle Transform (Pitch).
 
-The orientation of the device (Radians) with respect to the vehicle frame around the y axis.
+The orientation of the device with respect to the vehicle frame around the y axis.
 Requires MS_SVT_EN to be enabled to be used.
 
 
 
 Reboot | minValue | maxValue | increment | default | unit | Read-Only
 --- | --- | --- | --- | --- | --- | ---
-&check; |  |  |  | 0.0 |  | &nbsp;
+&check; |  |  |  | 0.0 | deg | &nbsp;
 
 </div>
 
@@ -56665,14 +57564,14 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 
 MicroStrain Sensor to vehicle transform (Roll).
 
-The orientation of the device (Radians) with respect to the vehicle frame around the x axis.
+The orientation of the device with respect to the vehicle frame around the x axis.
 Requires MS_SVT_EN to be enabled to be used.
 
 
 
 Reboot | minValue | maxValue | increment | default | unit | Read-Only
 --- | --- | --- | --- | --- | --- | ---
-&check; |  |  |  | 0.0 |  | &nbsp;
+&check; |  |  |  | 0.0 | deg | &nbsp;
 
 </div>
 
@@ -56682,14 +57581,14 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 
 MicroStrain Sensor to Vehicle Transform (Yaw).
 
-The orientation of the device (Radians) with respect to the vehicle frame around the z axis.
+The orientation of the device with respect to the vehicle frame around the z axis.
 Requires MS_SVT_EN to be enabled to be used.
 
 
 
 Reboot | minValue | maxValue | increment | default | unit | Read-Only
 --- | --- | --- | --- | --- | --- | ---
-&check; |  |  |  | 0.0 |  | &nbsp;
+&check; |  |  |  | 0.0 | deg | &nbsp;
 
 </div>
 
@@ -57052,7 +57951,15 @@ Configure on which serial port to run Sony AS-DT1 Rangefinder.
 **Values:**
 
 - `0`: Disabled
+- `1`: UART 1
+- `2`: UART 2
+- `3`: UART 3
+- `4`: UART 4
+- `5`: UART 5
 - `6`: UART 6
+- `7`: UART 7
+- `8`: UART 8
+- `9`: UART 9
 - `101`: TELEM 1
 - `102`: TELEM 2
 - `103`: TELEM 3
@@ -57129,7 +58036,15 @@ Configure on which serial port to run EULER-NAV BAHRS.
 **Values:**
 
 - `0`: Disabled
+- `1`: UART 1
+- `2`: UART 2
+- `3`: UART 3
+- `4`: UART 4
+- `5`: UART 5
 - `6`: UART 6
+- `7`: UART 7
+- `8`: UART 8
+- `9`: UART 9
 - `101`: TELEM 1
 - `102`: TELEM 2
 - `103`: TELEM 3
@@ -57182,7 +58097,8 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 
 Barometer auto calibration.
 
-Automatically calibrate barometer based on the GNSS height
+Automatically calibrate barometer based on the GNSS height.
+Keeps recalibrating while landed and disarmed when the baro drifts away from the GNSS height.
 
 
 **Values:**
@@ -57320,7 +58236,15 @@ Configure on which serial port to run Lanbao PSK-CM8JL65-CC5.
 **Values:**
 
 - `0`: Disabled
+- `1`: UART 1
+- `2`: UART 2
+- `3`: UART 3
+- `4`: UART 4
+- `5`: UART 5
 - `6`: UART 6
+- `7`: UART 7
+- `8`: UART 8
+- `9`: UART 9
 - `101`: TELEM 1
 - `102`: TELEM 2
 - `103`: TELEM 3
@@ -57596,7 +58520,15 @@ Configure on which serial port to run Lightware GRF Rangefinder (serial).
 **Values:**
 
 - `0`: Disabled
+- `1`: UART 1
+- `2`: UART 2
+- `3`: UART 3
+- `4`: UART 4
+- `5`: UART 5
 - `6`: UART 6
+- `7`: UART 7
+- `8`: UART 8
+- `9`: UART 9
 - `101`: TELEM 1
 - `102`: TELEM 2
 - `103`: TELEM 3
@@ -58057,7 +58989,15 @@ Configure on which serial port to run Lightware SF45 Rangefinder (serial).
 **Values:**
 
 - `0`: Disabled
+- `1`: UART 1
+- `2`: UART 2
+- `3`: UART 3
+- `4`: UART 4
+- `5`: UART 5
 - `6`: UART 6
+- `7`: UART 7
+- `8`: UART 8
+- `9`: UART 9
 - `101`: TELEM 1
 - `102`: TELEM 2
 - `103`: TELEM 3
@@ -58279,9 +59219,9 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 
 <div class="param">
 
-### SENS_FLOW_RATE (`FLOAT`) {#SENS_FLOW_RATE}
+### SENS_FLOW0_RATE (`FLOAT`) {#SENS_FLOW0_RATE}
 
-Optical flow max rate.
+Optical flow 0 max rate.
 
 Optical flow data maximum publication rate. This is an upper bound,
 actual optical flow data rate is still dependent on the sensor.
@@ -58295,9 +59235,9 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 
 <div class="param">
 
-### SENS_FLOW_ROT (`INT32`) {#SENS_FLOW_ROT}
+### SENS_FLOW0_ROT (`INT32`) {#SENS_FLOW0_ROT}
 
-Optical flow rotation.
+Optical flow 0 rotation.
 
 This parameter defines the yaw rotation of the optical flow relative to the vehicle body frame.
 Zero rotation is defined as X on flow board pointing towards front of vehicle.
@@ -58323,9 +59263,65 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 
 <div class="param">
 
-### SENS_FLOW_SCALE (`FLOAT`) {#SENS_FLOW_SCALE}
+### SENS_FLOW0_SCALE (`FLOAT`) {#SENS_FLOW0_SCALE}
 
-Optical flow scale factor.
+Optical flow 0 scale factor.
+
+Reboot | minValue | maxValue | increment | default | unit | Read-Only
+--- | --- | --- | --- | --- | --- | ---
+&nbsp; | 0.5 | 1.5 |  | 1.0 |  | &nbsp;
+
+</div>
+
+<div class="param">
+
+### SENS_FLOW1_RATE (`FLOAT`) {#SENS_FLOW1_RATE}
+
+Optical flow 1 max rate.
+
+Optical flow data maximum publication rate. This is an upper bound,
+actual optical flow data rate is still dependent on the sensor.
+
+
+Reboot | minValue | maxValue | increment | default | unit | Read-Only
+--- | --- | --- | --- | --- | --- | ---
+&check; | 1 | 200 |  | 70.0 | Hz | &nbsp;
+
+</div>
+
+<div class="param">
+
+### SENS_FLOW1_ROT (`INT32`) {#SENS_FLOW1_ROT}
+
+Optical flow 1 rotation.
+
+This parameter defines the yaw rotation of the optical flow relative to the vehicle body frame.
+Zero rotation is defined as X on flow board pointing towards front of vehicle.
+
+
+**Values:**
+
+- `0`: No rotation
+- `1`: Yaw 45°
+- `2`: Yaw 90°
+- `3`: Yaw 135°
+- `4`: Yaw 180°
+- `5`: Yaw 225°
+- `6`: Yaw 270°
+- `7`: Yaw 315°
+
+
+Reboot | minValue | maxValue | increment | default | unit | Read-Only
+--- | --- | --- | --- | --- | --- | ---
+&nbsp; |  |  |  | 0 |  | &nbsp;
+
+</div>
+
+<div class="param">
+
+### SENS_FLOW1_SCALE (`FLOAT`) {#SENS_FLOW1_SCALE}
+
+Optical flow 1 scale factor.
 
 Reboot | minValue | maxValue | increment | default | unit | Read-Only
 --- | --- | --- | --- | --- | --- | ---
@@ -58347,7 +59343,15 @@ Configure on which serial port to run FT Technologies Digital Wind Sensor (seria
 **Values:**
 
 - `0`: Disabled
+- `1`: UART 1
+- `2`: UART 2
+- `3`: UART 3
+- `4`: UART 4
+- `5`: UART 5
 - `6`: UART 6
+- `7`: UART 7
+- `8`: UART 8
+- `9`: UART 9
 - `101`: TELEM 1
 - `102`: TELEM 2
 - `103`: TELEM 3
@@ -58733,7 +59737,15 @@ Configure on which serial port to run InertialLabs.
 **Values:**
 
 - `0`: Disabled
+- `1`: UART 1
+- `2`: UART 2
+- `3`: UART 3
+- `4`: UART 4
+- `5`: UART 5
 - `6`: UART 6
+- `7`: UART 7
+- `8`: UART 8
+- `9`: UART 9
 - `101`: TELEM 1
 - `102`: TELEM 2
 - `103`: TELEM 3
@@ -58794,6 +59806,66 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 
 <div class="param">
 
+### SENS_IMU_INC_ACC (`FLOAT`) {#SENS_IMU_INC_ACC}
+
+IMU inconsistency acceleration threshold.
+
+Acceleration difference between an accelerometer and the mean of the other accelerometers above which velocity error accumulates.
+
+
+Reboot | minValue | maxValue | increment | default | unit | Read-Only
+--- | --- | --- | --- | --- | --- | ---
+&nbsp; |  |  |  | 1.5 | m/s^2 | &nbsp;
+
+</div>
+
+<div class="param">
+
+### SENS_IMU_INC_ANG (`FLOAT`) {#SENS_IMU_INC_ANG}
+
+IMU inconsistency angle limit.
+
+Accumulated angular error above which a gyro is reported inconsistent. The EKF2 selector then leaves the instances that use it.
+
+
+Reboot | minValue | maxValue | increment | default | unit | Read-Only
+--- | --- | --- | --- | --- | --- | ---
+&nbsp; |  |  |  | 22.5 | deg | &nbsp;
+
+</div>
+
+<div class="param">
+
+### SENS_IMU_INC_RAT (`FLOAT`) {#SENS_IMU_INC_RAT}
+
+IMU inconsistency angular rate threshold.
+
+Angular rate difference between a gyro and the mean of the other gyros above which angular error accumulates.
+
+
+Reboot | minValue | maxValue | increment | default | unit | Read-Only
+--- | --- | --- | --- | --- | --- | ---
+&nbsp; |  |  |  | 10.5 | deg/s | &nbsp;
+
+</div>
+
+<div class="param">
+
+### SENS_IMU_INC_VEL (`FLOAT`) {#SENS_IMU_INC_VEL}
+
+IMU inconsistency velocity limit.
+
+Accumulated velocity error above which an accelerometer is reported inconsistent. The EKF2 selector then leaves the instances that use it.
+
+
+Reboot | minValue | maxValue | increment | default | unit | Read-Only
+--- | --- | --- | --- | --- | --- | ---
+&nbsp; |  |  |  | 3.0 | m/s | &nbsp;
+
+</div>
+
+<div class="param">
+
 ### SENS_IMU_MODE (`INT32`) {#SENS_IMU_MODE}
 
 Sensors hub IMU mode.
@@ -58802,6 +59874,8 @@ Sensors hub IMU mode.
 
 - `0`: Disabled
 - `1`: Publish primary IMU selection
+- `2`: Publish primary IMU selection, rate control on the median of all gyros
+- `3`: Disabled (multi-EKF selection), rate control on the median of all gyros
 
 
 Reboot | minValue | maxValue | increment | default | unit | Read-Only
@@ -58824,7 +59898,15 @@ Configure on which serial port to run LeddarOne Rangefinder.
 **Values:**
 
 - `0`: Disabled
+- `1`: UART 1
+- `2`: UART 2
+- `3`: UART 3
+- `4`: UART 4
+- `5`: UART 5
 - `6`: UART 6
+- `7`: UART 7
+- `8`: UART 8
+- `9`: UART 9
 - `101`: TELEM 1
 - `102`: TELEM 2
 - `103`: TELEM 3
@@ -58877,7 +59959,7 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 
 Magnetometer auto calibration.
 
-Automatically initialize magnetometer calibration from bias estimate if available. The estimate only captures hard-iron offsets, so a full calibration is still recommended. Mainly intended for remote nodes (e.g. CAN GPS units) that cannot be calibrated from a ground station.
+Automatically initialize magnetometer calibration from bias estimate if available. The estimate only captures hard-iron offsets, so a full calibration is still recommended.
 
 
 **Values:**
@@ -59639,7 +60721,15 @@ Configure on which serial port to run MICROSTRAIN.
 **Values:**
 
 - `0`: Disabled
+- `1`: UART 1
+- `2`: UART 2
+- `3`: UART 3
+- `4`: UART 4
+- `5`: UART 5
 - `6`: UART 6
+- `7`: UART 7
+- `8`: UART 8
+- `9`: UART 9
 - `101`: TELEM 1
 - `102`: TELEM 2
 - `103`: TELEM 3
@@ -59678,6 +60768,72 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 
 <div class="param">
 
+### SENS_PTGL100_CFG (`INT32`) {#SENS_PTGL100_CFG}
+
+Serial Configuration for JRT PTGL-100 Rangefinder.
+
+Configure on which serial port to run JRT PTGL-100 Rangefinder.
+
+
+
+
+**Values:**
+
+- `0`: Disabled
+- `1`: UART 1
+- `2`: UART 2
+- `3`: UART 3
+- `4`: UART 4
+- `5`: UART 5
+- `6`: UART 6
+- `7`: UART 7
+- `8`: UART 8
+- `9`: UART 9
+- `101`: TELEM 1
+- `102`: TELEM 2
+- `103`: TELEM 3
+- `104`: TELEM/SERIAL 4
+- `201`: GPS 1
+- `202`: GPS 2
+- `203`: GPS 3
+- `300`: Radio Controller
+- `301`: Wifi Port
+- `401`: EXT2
+
+
+Reboot | minValue | maxValue | increment | default | unit | Read-Only
+--- | --- | --- | --- | --- | --- | ---
+&check; |  |  |  | 0 |  | &nbsp;
+
+</div>
+
+<div class="param">
+
+### SENS_PTGL100_ROT (`INT32`) {#SENS_PTGL100_ROT}
+
+PTGL-100 sensor orientation.
+
+Orientation as MAV_SENSOR_ORIENTATION enum.
+
+
+**Values:**
+
+- `0`: Forward facing
+- `2`: Right facing
+- `4`: Backward facing
+- `6`: Left facing
+- `24`: Upward facing
+- `25`: Downward facing
+
+
+Reboot | minValue | maxValue | increment | default | unit | Read-Only
+--- | --- | --- | --- | --- | --- | ---
+&check; | 0 | 25 |  | 25 |  | &nbsp;
+
+</div>
+
+<div class="param">
+
 ### SENS_SBG_CFG (`INT32`) {#SENS_SBG_CFG}
 
 Serial Configuration for sbgECom.
@@ -59690,7 +60846,15 @@ Configure on which serial port to run sbgECom.
 **Values:**
 
 - `0`: Disabled
+- `1`: UART 1
+- `2`: UART 2
+- `3`: UART 3
+- `4`: UART 4
+- `5`: UART 5
 - `6`: UART 6
+- `7`: UART 7
+- `8`: UART 8
+- `9`: UART 9
 - `101`: TELEM 1
 - `102`: TELEM 2
 - `103`: TELEM 3
@@ -59723,7 +60887,15 @@ Configure on which serial port to run Lightware Laser Rangefinder (serial).
 **Values:**
 
 - `0`: Disabled
+- `1`: UART 1
+- `2`: UART 2
+- `3`: UART 3
+- `4`: UART 4
+- `5`: UART 5
 - `6`: UART 6
+- `7`: UART 7
+- `8`: UART 8
+- `9`: UART 9
 - `101`: TELEM 1
 - `102`: TELEM 2
 - `103`: TELEM 3
@@ -59756,7 +60928,15 @@ Configure on which serial port to run ThoneFlow-3901U optical flow sensor.
 **Values:**
 
 - `0`: Disabled
+- `1`: UART 1
+- `2`: UART 2
+- `3`: UART 3
+- `4`: UART 4
+- `5`: UART 5
 - `6`: UART 6
+- `7`: UART 7
+- `8`: UART 8
+- `9`: UART 9
 - `101`: TELEM 1
 - `102`: TELEM 2
 - `103`: TELEM 3
@@ -59789,7 +60969,15 @@ Configure on which serial port to run Benewake TFmini Rangefinder.
 **Values:**
 
 - `0`: Disabled
+- `1`: UART 1
+- `2`: UART 2
+- `3`: UART 3
+- `4`: UART 4
+- `5`: UART 5
 - `6`: UART 6
+- `7`: UART 7
+- `8`: UART 8
+- `9`: UART 9
 - `101`: TELEM 1
 - `102`: TELEM 2
 - `103`: TELEM 3
@@ -59819,15 +61007,16 @@ Models differ in range and FoV.
 
 **Values:**
 
-- `1`: TFMINI / TFMINI-S
+- `1`: TFMINI (discontinued)
 - `2`: ISTRA24
 - `3`: ISTRA24_100m
 - `4`: TFMINI Plus
+- `5`: TFMINI-S
 
 
 Reboot | minValue | maxValue | increment | default | unit | Read-Only
 --- | --- | --- | --- | --- | --- | ---
-&check; | 1 | 4 |  | 1 |  | &nbsp;
+&check; | 1 | 5 |  | 5 |  | &nbsp;
 
 </div>
 
@@ -59845,7 +61034,15 @@ Configure on which serial port to run uLanding Radar.
 **Values:**
 
 - `0`: Disabled
+- `1`: UART 1
+- `2`: UART 2
+- `3`: UART 3
+- `4`: UART 4
+- `5`: UART 5
 - `6`: UART 6
+- `7`: UART 7
+- `8`: UART 8
+- `9`: UART 9
 - `101`: TELEM 1
 - `102`: TELEM 2
 - `103`: TELEM 3
@@ -59878,7 +61075,15 @@ Configure on which serial port to run VectorNav (VN-100, VN-200, VN-300).
 **Values:**
 
 - `0`: Disabled
+- `1`: UART 1
+- `2`: UART 2
+- `3`: UART 3
+- `4`: UART 4
+- `5`: UART 5
 - `6`: UART 6
+- `7`: UART 7
+- `8`: UART 8
+- `9`: UART 9
 - `101`: TELEM 1
 - `102`: TELEM 2
 - `103`: TELEM 3
@@ -60078,7 +61283,7 @@ VOXL Power Monitor Shunt, Battery.
 
 Reboot | minValue | maxValue | increment | default | unit | Read-Only
 --- | --- | --- | --- | --- | --- | ---
-&check; | 1e-09 | 0.1 | 1e-09 | 0.00063 |  | &nbsp;
+&check; | 1e-09 | 0.1 | 1e-09 | 0.00063 | Ohm | &nbsp;
 
 </div>
 
@@ -60090,7 +61295,7 @@ VOXL Power Monitor Shunt, Regulator.
 
 Reboot | minValue | maxValue | increment | default | unit | Read-Only
 --- | --- | --- | --- | --- | --- | ---
-&check; | 1e-09 | 0.1 | 1e-09 | 0.0056 |  | &nbsp;
+&check; | 1e-09 | 0.1 | 1e-09 | 0.0056 | Ohm | &nbsp;
 
 </div>
 
@@ -60312,7 +61517,15 @@ Configure on which serial port to run GPS Port.
 **Values:**
 
 - `0`: Disabled
+- `1`: UART 1
+- `2`: UART 2
+- `3`: UART 3
+- `4`: UART 4
+- `5`: UART 5
 - `6`: UART 6
+- `7`: UART 7
+- `8`: UART 8
+- `9`: UART 9
 - `101`: TELEM 1
 - `102`: TELEM 2
 - `103`: TELEM 3
@@ -60345,7 +61558,15 @@ Configure on which serial port to run Secondary GPS port.
 **Values:**
 
 - `0`: Disabled
+- `1`: UART 1
+- `2`: UART 2
+- `3`: UART 3
+- `4`: UART 4
+- `5`: UART 5
 - `6`: UART 6
+- `7`: UART 7
+- `8`: UART 8
+- `9`: UART 9
 - `101`: TELEM 1
 - `102`: TELEM 2
 - `103`: TELEM 3
@@ -60425,7 +61646,7 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 
 ## Serial
 
-<div class="param-group" style="--param-count: 17">
+<div class="param-group" style="--param-count: 25">
 
 <div class="param">
 
@@ -60441,7 +61662,15 @@ Crossfire RC (CRSF) driver.
 **Values:**
 
 - `0`: Disabled
+- `1`: UART 1
+- `2`: UART 2
+- `3`: UART 3
+- `4`: UART 4
+- `5`: UART 5
 - `6`: UART 6
+- `7`: UART 7
+- `8`: UART 8
+- `9`: UART 9
 - `101`: TELEM 1
 - `102`: TELEM 2
 - `103`: TELEM 3
@@ -60474,7 +61703,15 @@ DSM RC (Spektrum) driver.
 **Values:**
 
 - `0`: Disabled
+- `1`: UART 1
+- `2`: UART 2
+- `3`: UART 3
+- `4`: UART 4
+- `5`: UART 5
 - `6`: UART 6
+- `7`: UART 7
+- `8`: UART 8
+- `9`: UART 9
 - `101`: TELEM 1
 - `102`: TELEM 2
 - `103`: TELEM 3
@@ -60507,7 +61744,15 @@ Ghost (GHST) RC driver.
 **Values:**
 
 - `0`: Disabled
+- `1`: UART 1
+- `2`: UART 2
+- `3`: UART 3
+- `4`: UART 4
+- `5`: UART 5
 - `6`: UART 6
+- `7`: UART 7
+- `8`: UART 8
+- `9`: UART 9
 - `101`: TELEM 1
 - `102`: TELEM 2
 - `103`: TELEM 3
@@ -60540,7 +61785,15 @@ Setting this to 'Disabled' will use a board-specific default port for RC input.
 **Values:**
 
 - `0`: Disabled
+- `1`: UART 1
+- `2`: UART 2
+- `3`: UART 3
+- `4`: UART 4
+- `5`: UART 5
 - `6`: UART 6
+- `7`: UART 7
+- `8`: UART 8
+- `9`: UART 9
 - `101`: TELEM 1
 - `102`: TELEM 2
 - `103`: TELEM 3
@@ -60573,7 +61826,15 @@ SBUS RC driver.
 **Values:**
 
 - `0`: Disabled
+- `1`: UART 1
+- `2`: UART 2
+- `3`: UART 3
+- `4`: UART 4
+- `5`: UART 5
 - `6`: UART 6
+- `7`: UART 7
+- `8`: UART 8
+- `9`: UART 9
 - `101`: TELEM 1
 - `102`: TELEM 2
 - `103`: TELEM 3
@@ -61047,11 +62308,387 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 
 <div class="param">
 
+### SER_URT1_BAUD (`INT32`) {#SER_URT1_BAUD}
+
+Baudrate for the UART 1 Serial Port.
+
+Configure the Baudrate for the UART 1 Serial Port.
+
+Note: certain drivers such as the GPS can determine the Baudrate automatically.
+
+
+**Values:**
+
+- `0`: Auto
+- `50`: 50 8N1
+- `75`: 75 8N1
+- `110`: 110 8N1
+- `134`: 134 8N1
+- `150`: 150 8N1
+- `200`: 200 8N1
+- `300`: 300 8N1
+- `600`: 600 8N1
+- `1200`: 1200 8N1
+- `1800`: 1800 8N1
+- `2400`: 2400 8N1
+- `4800`: 4800 8N1
+- `9600`: 9600 8N1
+- `19200`: 19200 8N1
+- `38400`: 38400 8N1
+- `57600`: 57600 8N1
+- `115200`: 115200 8N1
+- `230400`: 230400 8N1
+- `460800`: 460800 8N1
+- `500000`: 500000 8N1
+- `921600`: 921600 8N1
+- `1000000`: 1000000 8N1
+- `1500000`: 1500000 8N1
+- `2000000`: 2000000 8N1
+- `3000000`: 3000000 8N1
+
+
+Reboot | minValue | maxValue | increment | default | unit | Read-Only
+--- | --- | --- | --- | --- | --- | ---
+&check; |  |  |  | 57600 |  | &nbsp;
+
+</div>
+
+<div class="param">
+
+### SER_URT2_BAUD (`INT32`) {#SER_URT2_BAUD}
+
+Baudrate for the UART 2 Serial Port.
+
+Configure the Baudrate for the UART 2 Serial Port.
+
+Note: certain drivers such as the GPS can determine the Baudrate automatically.
+
+
+**Values:**
+
+- `0`: Auto
+- `50`: 50 8N1
+- `75`: 75 8N1
+- `110`: 110 8N1
+- `134`: 134 8N1
+- `150`: 150 8N1
+- `200`: 200 8N1
+- `300`: 300 8N1
+- `600`: 600 8N1
+- `1200`: 1200 8N1
+- `1800`: 1800 8N1
+- `2400`: 2400 8N1
+- `4800`: 4800 8N1
+- `9600`: 9600 8N1
+- `19200`: 19200 8N1
+- `38400`: 38400 8N1
+- `57600`: 57600 8N1
+- `115200`: 115200 8N1
+- `230400`: 230400 8N1
+- `460800`: 460800 8N1
+- `500000`: 500000 8N1
+- `921600`: 921600 8N1
+- `1000000`: 1000000 8N1
+- `1500000`: 1500000 8N1
+- `2000000`: 2000000 8N1
+- `3000000`: 3000000 8N1
+
+
+Reboot | minValue | maxValue | increment | default | unit | Read-Only
+--- | --- | --- | --- | --- | --- | ---
+&check; |  |  |  | 57600 |  | &nbsp;
+
+</div>
+
+<div class="param">
+
+### SER_URT3_BAUD (`INT32`) {#SER_URT3_BAUD}
+
+Baudrate for the UART 3 Serial Port.
+
+Configure the Baudrate for the UART 3 Serial Port.
+
+Note: certain drivers such as the GPS can determine the Baudrate automatically.
+
+
+**Values:**
+
+- `0`: Auto
+- `50`: 50 8N1
+- `75`: 75 8N1
+- `110`: 110 8N1
+- `134`: 134 8N1
+- `150`: 150 8N1
+- `200`: 200 8N1
+- `300`: 300 8N1
+- `600`: 600 8N1
+- `1200`: 1200 8N1
+- `1800`: 1800 8N1
+- `2400`: 2400 8N1
+- `4800`: 4800 8N1
+- `9600`: 9600 8N1
+- `19200`: 19200 8N1
+- `38400`: 38400 8N1
+- `57600`: 57600 8N1
+- `115200`: 115200 8N1
+- `230400`: 230400 8N1
+- `460800`: 460800 8N1
+- `500000`: 500000 8N1
+- `921600`: 921600 8N1
+- `1000000`: 1000000 8N1
+- `1500000`: 1500000 8N1
+- `2000000`: 2000000 8N1
+- `3000000`: 3000000 8N1
+
+
+Reboot | minValue | maxValue | increment | default | unit | Read-Only
+--- | --- | --- | --- | --- | --- | ---
+&check; |  |  |  | 57600 |  | &nbsp;
+
+</div>
+
+<div class="param">
+
+### SER_URT4_BAUD (`INT32`) {#SER_URT4_BAUD}
+
+Baudrate for the UART 4 Serial Port.
+
+Configure the Baudrate for the UART 4 Serial Port.
+
+Note: certain drivers such as the GPS can determine the Baudrate automatically.
+
+
+**Values:**
+
+- `0`: Auto
+- `50`: 50 8N1
+- `75`: 75 8N1
+- `110`: 110 8N1
+- `134`: 134 8N1
+- `150`: 150 8N1
+- `200`: 200 8N1
+- `300`: 300 8N1
+- `600`: 600 8N1
+- `1200`: 1200 8N1
+- `1800`: 1800 8N1
+- `2400`: 2400 8N1
+- `4800`: 4800 8N1
+- `9600`: 9600 8N1
+- `19200`: 19200 8N1
+- `38400`: 38400 8N1
+- `57600`: 57600 8N1
+- `115200`: 115200 8N1
+- `230400`: 230400 8N1
+- `460800`: 460800 8N1
+- `500000`: 500000 8N1
+- `921600`: 921600 8N1
+- `1000000`: 1000000 8N1
+- `1500000`: 1500000 8N1
+- `2000000`: 2000000 8N1
+- `3000000`: 3000000 8N1
+
+
+Reboot | minValue | maxValue | increment | default | unit | Read-Only
+--- | --- | --- | --- | --- | --- | ---
+&check; |  |  |  | 57600 |  | &nbsp;
+
+</div>
+
+<div class="param">
+
+### SER_URT5_BAUD (`INT32`) {#SER_URT5_BAUD}
+
+Baudrate for the UART 5 Serial Port.
+
+Configure the Baudrate for the UART 5 Serial Port.
+
+Note: certain drivers such as the GPS can determine the Baudrate automatically.
+
+
+**Values:**
+
+- `0`: Auto
+- `50`: 50 8N1
+- `75`: 75 8N1
+- `110`: 110 8N1
+- `134`: 134 8N1
+- `150`: 150 8N1
+- `200`: 200 8N1
+- `300`: 300 8N1
+- `600`: 600 8N1
+- `1200`: 1200 8N1
+- `1800`: 1800 8N1
+- `2400`: 2400 8N1
+- `4800`: 4800 8N1
+- `9600`: 9600 8N1
+- `19200`: 19200 8N1
+- `38400`: 38400 8N1
+- `57600`: 57600 8N1
+- `115200`: 115200 8N1
+- `230400`: 230400 8N1
+- `460800`: 460800 8N1
+- `500000`: 500000 8N1
+- `921600`: 921600 8N1
+- `1000000`: 1000000 8N1
+- `1500000`: 1500000 8N1
+- `2000000`: 2000000 8N1
+- `3000000`: 3000000 8N1
+
+
+Reboot | minValue | maxValue | increment | default | unit | Read-Only
+--- | --- | --- | --- | --- | --- | ---
+&check; |  |  |  | 57600 |  | &nbsp;
+
+</div>
+
+<div class="param">
+
 ### SER_URT6_BAUD (`INT32`) {#SER_URT6_BAUD}
 
 Baudrate for the UART 6 Serial Port.
 
 Configure the Baudrate for the UART 6 Serial Port.
+
+Note: certain drivers such as the GPS can determine the Baudrate automatically.
+
+
+**Values:**
+
+- `0`: Auto
+- `50`: 50 8N1
+- `75`: 75 8N1
+- `110`: 110 8N1
+- `134`: 134 8N1
+- `150`: 150 8N1
+- `200`: 200 8N1
+- `300`: 300 8N1
+- `600`: 600 8N1
+- `1200`: 1200 8N1
+- `1800`: 1800 8N1
+- `2400`: 2400 8N1
+- `4800`: 4800 8N1
+- `9600`: 9600 8N1
+- `19200`: 19200 8N1
+- `38400`: 38400 8N1
+- `57600`: 57600 8N1
+- `115200`: 115200 8N1
+- `230400`: 230400 8N1
+- `460800`: 460800 8N1
+- `500000`: 500000 8N1
+- `921600`: 921600 8N1
+- `1000000`: 1000000 8N1
+- `1500000`: 1500000 8N1
+- `2000000`: 2000000 8N1
+- `3000000`: 3000000 8N1
+
+
+Reboot | minValue | maxValue | increment | default | unit | Read-Only
+--- | --- | --- | --- | --- | --- | ---
+&check; |  |  |  | 57600 |  | &nbsp;
+
+</div>
+
+<div class="param">
+
+### SER_URT7_BAUD (`INT32`) {#SER_URT7_BAUD}
+
+Baudrate for the UART 7 Serial Port.
+
+Configure the Baudrate for the UART 7 Serial Port.
+
+Note: certain drivers such as the GPS can determine the Baudrate automatically.
+
+
+**Values:**
+
+- `0`: Auto
+- `50`: 50 8N1
+- `75`: 75 8N1
+- `110`: 110 8N1
+- `134`: 134 8N1
+- `150`: 150 8N1
+- `200`: 200 8N1
+- `300`: 300 8N1
+- `600`: 600 8N1
+- `1200`: 1200 8N1
+- `1800`: 1800 8N1
+- `2400`: 2400 8N1
+- `4800`: 4800 8N1
+- `9600`: 9600 8N1
+- `19200`: 19200 8N1
+- `38400`: 38400 8N1
+- `57600`: 57600 8N1
+- `115200`: 115200 8N1
+- `230400`: 230400 8N1
+- `460800`: 460800 8N1
+- `500000`: 500000 8N1
+- `921600`: 921600 8N1
+- `1000000`: 1000000 8N1
+- `1500000`: 1500000 8N1
+- `2000000`: 2000000 8N1
+- `3000000`: 3000000 8N1
+
+
+Reboot | minValue | maxValue | increment | default | unit | Read-Only
+--- | --- | --- | --- | --- | --- | ---
+&check; |  |  |  | 57600 |  | &nbsp;
+
+</div>
+
+<div class="param">
+
+### SER_URT8_BAUD (`INT32`) {#SER_URT8_BAUD}
+
+Baudrate for the UART 8 Serial Port.
+
+Configure the Baudrate for the UART 8 Serial Port.
+
+Note: certain drivers such as the GPS can determine the Baudrate automatically.
+
+
+**Values:**
+
+- `0`: Auto
+- `50`: 50 8N1
+- `75`: 75 8N1
+- `110`: 110 8N1
+- `134`: 134 8N1
+- `150`: 150 8N1
+- `200`: 200 8N1
+- `300`: 300 8N1
+- `600`: 600 8N1
+- `1200`: 1200 8N1
+- `1800`: 1800 8N1
+- `2400`: 2400 8N1
+- `4800`: 4800 8N1
+- `9600`: 9600 8N1
+- `19200`: 19200 8N1
+- `38400`: 38400 8N1
+- `57600`: 57600 8N1
+- `115200`: 115200 8N1
+- `230400`: 230400 8N1
+- `460800`: 460800 8N1
+- `500000`: 500000 8N1
+- `921600`: 921600 8N1
+- `1000000`: 1000000 8N1
+- `1500000`: 1500000 8N1
+- `2000000`: 2000000 8N1
+- `3000000`: 3000000 8N1
+
+
+Reboot | minValue | maxValue | increment | default | unit | Read-Only
+--- | --- | --- | --- | --- | --- | ---
+&check; |  |  |  | 57600 |  | &nbsp;
+
+</div>
+
+<div class="param">
+
+### SER_URT9_BAUD (`INT32`) {#SER_URT9_BAUD}
+
+Baudrate for the UART 9 Serial Port.
+
+Configure the Baudrate for the UART 9 Serial Port.
 
 Note: certain drivers such as the GPS can determine the Baudrate automatically.
 
@@ -61362,13 +62999,161 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 
 ## Simulation In Hardware
 
-<div class="param-group" style="--param-count: 35">
+<div class="param-group" style="--param-count: 61">
+
+<div class="param">
+
+### SIH_ACC0_B_STD (`FLOAT`) {#SIH_ACC0_B_STD}
+
+IMU 0 accelerometer bias standard deviation.
+
+Steady-state standard deviation of the drifting bias, a first-order Gauss-Markov process. Set to 0 to disable.
+
+
+Reboot | minValue | maxValue | increment | default | unit | Read-Only
+--- | --- | --- | --- | --- | --- | ---
+&nbsp; | 0.0 | 1.0 |  | 0.03 | m/s^2 | &nbsp;
+
+</div>
+
+<div class="param">
+
+### SIH_ACC0_B_TAU (`FLOAT`) {#SIH_ACC0_B_TAU}
+
+IMU 0 accelerometer bias correlation time.
+
+Reboot | minValue | maxValue | increment | default | unit | Read-Only
+--- | --- | --- | --- | --- | --- | ---
+&nbsp; | 1.0 | 100000.0 |  | 300.0 | s | &nbsp;
+
+</div>
+
+<div class="param">
+
+### SIH_ACC0_NOISE (`FLOAT`) {#SIH_ACC0_NOISE}
+
+IMU 0 accelerometer white noise density.
+
+Independent of the simulation rate. Set to 0 to disable.
+
+
+Reboot | minValue | maxValue | increment | default | unit | Read-Only
+--- | --- | --- | --- | --- | --- | ---
+&nbsp; | 0.0 | 1.0 |  | 0.007 | m/s^2/sqrt(Hz) | &nbsp;
+
+</div>
+
+<div class="param">
+
+### SIH_ACC1_B_STD (`FLOAT`) {#SIH_ACC1_B_STD}
+
+IMU 1 accelerometer bias standard deviation.
+
+Steady-state standard deviation of the drifting bias, a first-order Gauss-Markov process. Set to 0 to disable.
+
+
+Reboot | minValue | maxValue | increment | default | unit | Read-Only
+--- | --- | --- | --- | --- | --- | ---
+&nbsp; | 0.0 | 1.0 |  | 0.03 | m/s^2 | &nbsp;
+
+</div>
+
+<div class="param">
+
+### SIH_ACC1_B_TAU (`FLOAT`) {#SIH_ACC1_B_TAU}
+
+IMU 1 accelerometer bias correlation time.
+
+Reboot | minValue | maxValue | increment | default | unit | Read-Only
+--- | --- | --- | --- | --- | --- | ---
+&nbsp; | 1.0 | 100000.0 |  | 300.0 | s | &nbsp;
+
+</div>
+
+<div class="param">
+
+### SIH_ACC1_NOISE (`FLOAT`) {#SIH_ACC1_NOISE}
+
+IMU 1 accelerometer white noise density.
+
+Independent of the simulation rate. Set to 0 to disable.
+
+
+Reboot | minValue | maxValue | increment | default | unit | Read-Only
+--- | --- | --- | --- | --- | --- | ---
+&nbsp; | 0.0 | 1.0 |  | 0.007 | m/s^2/sqrt(Hz) | &nbsp;
+
+</div>
+
+<div class="param">
+
+### SIH_ACC2_B_STD (`FLOAT`) {#SIH_ACC2_B_STD}
+
+IMU 2 accelerometer bias standard deviation.
+
+Steady-state standard deviation of the drifting bias, a first-order Gauss-Markov process. Set to 0 to disable.
+
+
+Reboot | minValue | maxValue | increment | default | unit | Read-Only
+--- | --- | --- | --- | --- | --- | ---
+&nbsp; | 0.0 | 1.0 |  | 0.03 | m/s^2 | &nbsp;
+
+</div>
+
+<div class="param">
+
+### SIH_ACC2_B_TAU (`FLOAT`) {#SIH_ACC2_B_TAU}
+
+IMU 2 accelerometer bias correlation time.
+
+Reboot | minValue | maxValue | increment | default | unit | Read-Only
+--- | --- | --- | --- | --- | --- | ---
+&nbsp; | 1.0 | 100000.0 |  | 300.0 | s | &nbsp;
+
+</div>
+
+<div class="param">
+
+### SIH_ACC2_NOISE (`FLOAT`) {#SIH_ACC2_NOISE}
+
+IMU 2 accelerometer white noise density.
+
+Independent of the simulation rate. Set to 0 to disable.
+
+
+Reboot | minValue | maxValue | increment | default | unit | Read-Only
+--- | --- | --- | --- | --- | --- | ---
+&nbsp; | 0.0 | 1.0 |  | 0.007 | m/s^2/sqrt(Hz) | &nbsp;
+
+</div>
+
+<div class="param">
+
+### SIH_DISTSNSR_EN (`INT32`) {#SIH_DISTSNSR_EN}
+
+Enable the simulated downward facing distance sensor.
+
+**Values:**
+
+- `0`: Disabled
+- `1`: Enabled
+
+
+Reboot | minValue | maxValue | increment | default | unit | Read-Only
+--- | --- | --- | --- | --- | --- | ---
+&nbsp; |  |  |  | 1 |  | &nbsp;
+
+</div>
 
 <div class="param">
 
 ### SIH_DISTSNSR_MAX (`FLOAT`) {#SIH_DISTSNSR_MAX}
 
 distance sensor maximum range.
+
+The signal quality degrades over the last 20% of the range. Beyond the maximum range
+the sensor reports a saturated reading with a zero signal quality.
+
 
 Reboot | minValue | maxValue | increment | default | unit | Read-Only
 --- | --- | --- | --- | --- | --- | ---
@@ -61382,9 +63167,29 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 
 distance sensor minimum range.
 
+Readings closer than this saturate at the minimum range
+and are reported with a zero signal quality.
+
+
 Reboot | minValue | maxValue | increment | default | unit | Read-Only
 --- | --- | --- | --- | --- | --- | ---
 &nbsp; | 0.0 | 10.0 | 0.01 | 0.0 | m | &nbsp;
+
+</div>
+
+<div class="param">
+
+### SIH_DISTSNSR_NOI (`FLOAT`) {#SIH_DISTSNSR_NOI}
+
+Distance sensor measurement noise standard deviation.
+
+Gaussian noise added to the simulated distance sensor measurements.
+Set to 0 to disable noise.
+
+
+Reboot | minValue | maxValue | increment | default | unit | Read-Only
+--- | --- | --- | --- | --- | --- | ---
+&nbsp; | 0.0 | 10.0 |  | 0.01 | m | &nbsp;
 
 </div>
 
@@ -61394,7 +63199,7 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 
 if >= 0 the distance sensor measures will be overridden by this value.
 
-Absolute value superior to 10000 will disable distance sensor
+Set SIH_DISTSNSR_EN to 0 to disable the distance sensor.
 
 
 Reboot | minValue | maxValue | increment | default | unit | Read-Only
@@ -61549,6 +63354,147 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 
 <div class="param">
 
+### SIH_GYR0_B_STD (`FLOAT`) {#SIH_GYR0_B_STD}
+
+IMU 0 gyroscope bias standard deviation.
+
+Steady-state standard deviation of the drifting bias, a first-order Gauss-Markov process. Set to 0 to disable.
+
+
+Reboot | minValue | maxValue | increment | default | unit | Read-Only
+--- | --- | --- | --- | --- | --- | ---
+&nbsp; | 0.0 | 0.1 |  | 0.003 | rad/s | &nbsp;
+
+</div>
+
+<div class="param">
+
+### SIH_GYR0_B_TAU (`FLOAT`) {#SIH_GYR0_B_TAU}
+
+IMU 0 gyroscope bias correlation time.
+
+Reboot | minValue | maxValue | increment | default | unit | Read-Only
+--- | --- | --- | --- | --- | --- | ---
+&nbsp; | 1.0 | 100000.0 |  | 1000.0 | s | &nbsp;
+
+</div>
+
+<div class="param">
+
+### SIH_GYR0_NOISE (`FLOAT`) {#SIH_GYR0_NOISE}
+
+IMU 0 gyroscope white noise density.
+
+Independent of the simulation rate. Set to 0 to disable.
+
+
+Reboot | minValue | maxValue | increment | default | unit | Read-Only
+--- | --- | --- | --- | --- | --- | ---
+&nbsp; | 0.0 | 0.1 |  | 0.0007 | rad/s/sqrt(Hz) | &nbsp;
+
+</div>
+
+<div class="param">
+
+### SIH_GYR1_B_STD (`FLOAT`) {#SIH_GYR1_B_STD}
+
+IMU 1 gyroscope bias standard deviation.
+
+Steady-state standard deviation of the drifting bias, a first-order Gauss-Markov process. Set to 0 to disable.
+
+
+Reboot | minValue | maxValue | increment | default | unit | Read-Only
+--- | --- | --- | --- | --- | --- | ---
+&nbsp; | 0.0 | 0.1 |  | 0.003 | rad/s | &nbsp;
+
+</div>
+
+<div class="param">
+
+### SIH_GYR1_B_TAU (`FLOAT`) {#SIH_GYR1_B_TAU}
+
+IMU 1 gyroscope bias correlation time.
+
+Reboot | minValue | maxValue | increment | default | unit | Read-Only
+--- | --- | --- | --- | --- | --- | ---
+&nbsp; | 1.0 | 100000.0 |  | 1000.0 | s | &nbsp;
+
+</div>
+
+<div class="param">
+
+### SIH_GYR1_NOISE (`FLOAT`) {#SIH_GYR1_NOISE}
+
+IMU 1 gyroscope white noise density.
+
+Independent of the simulation rate. Set to 0 to disable.
+
+
+Reboot | minValue | maxValue | increment | default | unit | Read-Only
+--- | --- | --- | --- | --- | --- | ---
+&nbsp; | 0.0 | 0.1 |  | 0.0007 | rad/s/sqrt(Hz) | &nbsp;
+
+</div>
+
+<div class="param">
+
+### SIH_GYR2_B_STD (`FLOAT`) {#SIH_GYR2_B_STD}
+
+IMU 2 gyroscope bias standard deviation.
+
+Steady-state standard deviation of the drifting bias, a first-order Gauss-Markov process. Set to 0 to disable.
+
+
+Reboot | minValue | maxValue | increment | default | unit | Read-Only
+--- | --- | --- | --- | --- | --- | ---
+&nbsp; | 0.0 | 0.1 |  | 0.003 | rad/s | &nbsp;
+
+</div>
+
+<div class="param">
+
+### SIH_GYR2_B_TAU (`FLOAT`) {#SIH_GYR2_B_TAU}
+
+IMU 2 gyroscope bias correlation time.
+
+Reboot | minValue | maxValue | increment | default | unit | Read-Only
+--- | --- | --- | --- | --- | --- | ---
+&nbsp; | 1.0 | 100000.0 |  | 1000.0 | s | &nbsp;
+
+</div>
+
+<div class="param">
+
+### SIH_GYR2_NOISE (`FLOAT`) {#SIH_GYR2_NOISE}
+
+IMU 2 gyroscope white noise density.
+
+Independent of the simulation rate. Set to 0 to disable.
+
+
+Reboot | minValue | maxValue | increment | default | unit | Read-Only
+--- | --- | --- | --- | --- | --- | ---
+&nbsp; | 0.0 | 0.1 |  | 0.0007 | rad/s/sqrt(Hz) | &nbsp;
+
+</div>
+
+<div class="param">
+
+### SIH_IMU_COUNT (`INT32`) {#SIH_IMU_COUNT}
+
+Number of simulated IMUs.
+
+Each IMU has its own noise. Failure injection instance 1 to 3 targets IMU 1 to 3.
+
+
+Reboot | minValue | maxValue | increment | default | unit | Read-Only
+--- | --- | --- | --- | --- | --- | ---
+&check; | 1 | 3 |  | 1 |  | &nbsp;
+
+</div>
+
+<div class="param">
+
 ### SIH_IXX (`FLOAT`) {#SIH_IXX}
 
 Vehicle inertia about X axis.
@@ -61658,7 +63604,7 @@ The maximum freefall velocity can be computed as V=10*MASS/KDV [m/s]
 
 Reboot | minValue | maxValue | increment | default | unit | Read-Only
 --- | --- | --- | --- | --- | --- | ---
-&nbsp; | 0.0 |  | 0.05 | 1.0 | N/(m/s) | &nbsp;
+&nbsp; | 0.0 |  | 0.05 | 0.5 | N/(m/s) | &nbsp;
 
 </div>
 
@@ -61806,6 +63752,92 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 
 <div class="param">
 
+### SIH_OF_EN (`INT32`) {#SIH_OF_EN}
+
+Enable the simulated optical flow sensor.
+
+The simulated sensor reports the integrated flow only. The flow module completes the
+sample with the vehicle gyro and the downward facing distance sensor, which therefore
+has to be enabled as well (SIH_DISTSNSR_EN) for the flow to be usable by the estimator.
+
+
+**Values:**
+
+- `0`: Disabled
+- `1`: Enabled
+
+
+Reboot | minValue | maxValue | increment | default | unit | Read-Only
+--- | --- | --- | --- | --- | --- | ---
+&nbsp; |  |  |  | 0 |  | &nbsp;
+
+</div>
+
+<div class="param">
+
+### SIH_OF_H_MAX (`FLOAT`) {#SIH_OF_H_MAX}
+
+Optical flow maximum ground distance.
+
+Above this distance to the ground the simulated sensor cannot track the ground image
+anymore and reports a zero quality.
+
+
+Reboot | minValue | maxValue | increment | default | unit | Read-Only
+--- | --- | --- | --- | --- | --- | ---
+&nbsp; | 1.0 |  |  | 30.0 | m | &nbsp;
+
+</div>
+
+<div class="param">
+
+### SIH_OF_NOISE (`FLOAT`) {#SIH_OF_NOISE}
+
+Optical flow measurement noise standard deviation.
+
+Gaussian noise added to the simulated flow rate.
+Set to 0 to disable noise.
+
+
+Reboot | minValue | maxValue | increment | default | unit | Read-Only
+--- | --- | --- | --- | --- | --- | ---
+&nbsp; | 0.0 | 5.0 |  | 0.05 | rad/s | &nbsp;
+
+</div>
+
+<div class="param">
+
+### SIH_OF_RATE (`FLOAT`) {#SIH_OF_RATE}
+
+Optical flow publication rate.
+
+The simulated sensor integrates the flow over one publication interval.
+
+
+Reboot | minValue | maxValue | increment | default | unit | Read-Only
+--- | --- | --- | --- | --- | --- | ---
+&nbsp; | 1.0 | 100.0 |  | 12.0 | Hz | &nbsp;
+
+</div>
+
+<div class="param">
+
+### SIH_PLAT_VN (`FLOAT`) {#SIH_PLAT_VN}
+
+Platform velocity towards north.
+
+Velocity of the ground, to simulate taking off from and landing on a moving platform.
+While on the ground, a multicopter or VTOL moves with it.
+
+
+Reboot | minValue | maxValue | increment | default | unit | Read-Only
+--- | --- | --- | --- | --- | --- | ---
+&nbsp; |  |  |  | 0 | m/s | &nbsp;
+
+</div>
+
+<div class="param">
+
 ### SIH_Q_MAX (`FLOAT`) {#SIH_Q_MAX}
 
 Max multicopter propeller torque.
@@ -61880,6 +63912,9 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 
 Vehicle type.
 
+The ducted fan is only available in builds that include the thrust vectoring airframe (CONFIG_CONTROL_ALLOCATOR_THRUST_VECTORING).
+
+
 **Values:**
 
 - `0`: Quadcopter
@@ -61888,6 +63923,8 @@ Vehicle type.
 - `3`: Standard VTOL
 - `4`: Hexacopter
 - `5`: Rover Ackermann
+- `6`: Rover Differential
+- `7`: Ducted Fan
 
 
 Reboot | minValue | maxValue | increment | default | unit | Read-Only
@@ -61956,7 +63993,7 @@ simulated barometer pressure offset.
 
 Reboot | minValue | maxValue | increment | default | unit | Read-Only
 --- | --- | --- | --- | --- | --- | ---
-&nbsp; |  |  |  | 0.0 |  | &nbsp;
+&nbsp; |  |  |  | 0.0 | Pa | &nbsp;
 
 </div>
 
@@ -62353,7 +64390,7 @@ If set to a negative value, the existing individual parameters are used.
 
 Reboot | minValue | maxValue | increment | default | unit | Read-Only
 --- | --- | --- | --- | --- | --- | ---
-&nbsp; | -20 | 20 | 1 | -10.0 |  | &nbsp;
+&nbsp; | -20 | 20 | 1 | -10.0 | m/s | &nbsp;
 
 </div>
 
@@ -62931,7 +64968,7 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 
 ## System
 
-<div class="param-group" style="--param-count: 27">
+<div class="param-group" style="--param-count: 29">
 
 <div class="param">
 
@@ -63296,6 +65333,21 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 
 <div class="param">
 
+### SYS_HAS_NUM_BAT (`INT32`) {#SYS_HAS_NUM_BAT}
+
+Control how many batteries are required.
+
+Set to 0 to disable. Arming requires this many batteries that are connected and reported within the last 5 s. If the count drops below this value in flight and was met at arming, a critical battery warning is raised until disarm (action per COM_LOW_BAT_ACT). Not checked while CBRK_BAT_CHK is set.
+
+
+Reboot | minValue | maxValue | increment | default | unit | Read-Only
+--- | --- | --- | --- | --- | --- | ---
+&nbsp; | 0 | 3 |  | 0 |  | &nbsp;
+
+</div>
+
+<div class="param">
+
 ### SYS_HAS_NUM_DIST (`INT32`) {#SYS_HAS_NUM_DIST}
 
 Number of distance sensors to check being available.
@@ -63394,6 +65446,26 @@ value, which can be used for log analysis).
 Reboot | minValue | maxValue | increment | default | unit | Read-Only
 --- | --- | --- | --- | --- | --- | ---
 &check; |  |  |  | 0 |  | &nbsp;
+
+</div>
+
+<div class="param">
+
+### SYS_LED_OFF (`INT32`) {#SYS_LED_OFF}
+
+Turn off the board status LEDs.
+
+The LEDs are still on during boot, until PX4 has started.
+
+
+**Values:**
+
+- `0`: Disabled
+- `1`: Enabled
+
+Reboot | minValue | maxValue | increment | default | unit | Read-Only
+--- | --- | --- | --- | --- | --- | ---
+&check; |  |  |  | Disabled (0) |  | &nbsp;
 
 </div>
 
@@ -63512,7 +65584,15 @@ Configure on which serial port to run FrSky Telemetry.
 **Values:**
 
 - `0`: Disabled
+- `1`: UART 1
+- `2`: UART 2
+- `3`: UART 3
+- `4`: UART 4
+- `5`: UART 5
 - `6`: UART 6
+- `7`: UART 7
+- `8`: UART 8
+- `9`: UART 9
 - `101`: TELEM 1
 - `102`: TELEM 2
 - `103`: TELEM 3
@@ -63545,7 +65625,15 @@ Configure on which serial port to run HoTT Telemetry.
 **Values:**
 
 - `0`: Disabled
+- `1`: UART 1
+- `2`: UART 2
+- `3`: UART 3
+- `4`: UART 4
+- `5`: UART 5
 - `6`: UART 6
+- `7`: UART 7
+- `8`: UART 8
+- `9`: UART 9
 - `101`: TELEM 1
 - `102`: TELEM 2
 - `103`: TELEM 3
@@ -63812,7 +65900,7 @@ Accelerometer calibration maximum temperature.
 
 Reboot | minValue | maxValue | increment | default | unit | Read-Only
 --- | --- | --- | --- | --- | --- | ---
-&nbsp; |  |  |  | 100.0 |  | &nbsp;
+&nbsp; |  |  |  | 100.0 | celcius | &nbsp;
 
 </div>
 
@@ -63824,7 +65912,7 @@ Accelerometer calibration minimum temperature.
 
 Reboot | minValue | maxValue | increment | default | unit | Read-Only
 --- | --- | --- | --- | --- | --- | ---
-&nbsp; |  |  |  | 0.0 |  | &nbsp;
+&nbsp; |  |  |  | 0.0 | celcius | &nbsp;
 
 </div>
 
@@ -63836,7 +65924,7 @@ Accelerometer calibration reference temperature.
 
 Reboot | minValue | maxValue | increment | default | unit | Read-Only
 --- | --- | --- | --- | --- | --- | ---
-&nbsp; |  |  |  | 25.0 |  | &nbsp;
+&nbsp; |  |  |  | 25.0 | celcius | &nbsp;
 
 </div>
 
@@ -64004,7 +66092,7 @@ Accelerometer calibration maximum temperature.
 
 Reboot | minValue | maxValue | increment | default | unit | Read-Only
 --- | --- | --- | --- | --- | --- | ---
-&nbsp; |  |  |  | 100.0 |  | &nbsp;
+&nbsp; |  |  |  | 100.0 | celcius | &nbsp;
 
 </div>
 
@@ -64016,7 +66104,7 @@ Accelerometer calibration minimum temperature.
 
 Reboot | minValue | maxValue | increment | default | unit | Read-Only
 --- | --- | --- | --- | --- | --- | ---
-&nbsp; |  |  |  | 0.0 |  | &nbsp;
+&nbsp; |  |  |  | 0.0 | celcius | &nbsp;
 
 </div>
 
@@ -64028,7 +66116,7 @@ Accelerometer calibration reference temperature.
 
 Reboot | minValue | maxValue | increment | default | unit | Read-Only
 --- | --- | --- | --- | --- | --- | ---
-&nbsp; |  |  |  | 25.0 |  | &nbsp;
+&nbsp; |  |  |  | 25.0 | celcius | &nbsp;
 
 </div>
 
@@ -64196,7 +66284,7 @@ Accelerometer calibration maximum temperature.
 
 Reboot | minValue | maxValue | increment | default | unit | Read-Only
 --- | --- | --- | --- | --- | --- | ---
-&nbsp; |  |  |  | 100.0 |  | &nbsp;
+&nbsp; |  |  |  | 100.0 | celcius | &nbsp;
 
 </div>
 
@@ -64208,7 +66296,7 @@ Accelerometer calibration minimum temperature.
 
 Reboot | minValue | maxValue | increment | default | unit | Read-Only
 --- | --- | --- | --- | --- | --- | ---
-&nbsp; |  |  |  | 0.0 |  | &nbsp;
+&nbsp; |  |  |  | 0.0 | celcius | &nbsp;
 
 </div>
 
@@ -64220,7 +66308,7 @@ Accelerometer calibration reference temperature.
 
 Reboot | minValue | maxValue | increment | default | unit | Read-Only
 --- | --- | --- | --- | --- | --- | ---
-&nbsp; |  |  |  | 25.0 |  | &nbsp;
+&nbsp; |  |  |  | 25.0 | celcius | &nbsp;
 
 </div>
 
@@ -64388,7 +66476,7 @@ Accelerometer calibration maximum temperature.
 
 Reboot | minValue | maxValue | increment | default | unit | Read-Only
 --- | --- | --- | --- | --- | --- | ---
-&nbsp; |  |  |  | 100.0 |  | &nbsp;
+&nbsp; |  |  |  | 100.0 | celcius | &nbsp;
 
 </div>
 
@@ -64400,7 +66488,7 @@ Accelerometer calibration minimum temperature.
 
 Reboot | minValue | maxValue | increment | default | unit | Read-Only
 --- | --- | --- | --- | --- | --- | ---
-&nbsp; |  |  |  | 0.0 |  | &nbsp;
+&nbsp; |  |  |  | 0.0 | celcius | &nbsp;
 
 </div>
 
@@ -64412,7 +66500,7 @@ Accelerometer calibration reference temperature.
 
 Reboot | minValue | maxValue | increment | default | unit | Read-Only
 --- | --- | --- | --- | --- | --- | ---
-&nbsp; |  |  |  | 25.0 |  | &nbsp;
+&nbsp; |  |  |  | 25.0 | celcius | &nbsp;
 
 </div>
 
@@ -64597,7 +66685,7 @@ Barometer calibration maximum temperature.
 
 Reboot | minValue | maxValue | increment | default | unit | Read-Only
 --- | --- | --- | --- | --- | --- | ---
-&nbsp; |  |  |  | 75.0 |  | &nbsp;
+&nbsp; |  |  |  | 75.0 | celcius | &nbsp;
 
 </div>
 
@@ -64609,7 +66697,7 @@ Barometer calibration minimum temperature.
 
 Reboot | minValue | maxValue | increment | default | unit | Read-Only
 --- | --- | --- | --- | --- | --- | ---
-&nbsp; |  |  |  | 5.0 |  | &nbsp;
+&nbsp; |  |  |  | 5.0 | celcius | &nbsp;
 
 </div>
 
@@ -64621,7 +66709,7 @@ Barometer calibration reference temperature.
 
 Reboot | minValue | maxValue | increment | default | unit | Read-Only
 --- | --- | --- | --- | --- | --- | ---
-&nbsp; |  |  |  | 40.0 |  | &nbsp;
+&nbsp; |  |  |  | 40.0 | celcius | &nbsp;
 
 </div>
 
@@ -64717,7 +66805,7 @@ Barometer calibration maximum temperature.
 
 Reboot | minValue | maxValue | increment | default | unit | Read-Only
 --- | --- | --- | --- | --- | --- | ---
-&nbsp; |  |  |  | 75.0 |  | &nbsp;
+&nbsp; |  |  |  | 75.0 | celcius | &nbsp;
 
 </div>
 
@@ -64729,7 +66817,7 @@ Barometer calibration minimum temperature.
 
 Reboot | minValue | maxValue | increment | default | unit | Read-Only
 --- | --- | --- | --- | --- | --- | ---
-&nbsp; |  |  |  | 5.0 |  | &nbsp;
+&nbsp; |  |  |  | 5.0 | celcius | &nbsp;
 
 </div>
 
@@ -64741,7 +66829,7 @@ Barometer calibration reference temperature.
 
 Reboot | minValue | maxValue | increment | default | unit | Read-Only
 --- | --- | --- | --- | --- | --- | ---
-&nbsp; |  |  |  | 40.0 |  | &nbsp;
+&nbsp; |  |  |  | 40.0 | celcius | &nbsp;
 
 </div>
 
@@ -64837,7 +66925,7 @@ Barometer calibration maximum temperature.
 
 Reboot | minValue | maxValue | increment | default | unit | Read-Only
 --- | --- | --- | --- | --- | --- | ---
-&nbsp; |  |  |  | 75.0 |  | &nbsp;
+&nbsp; |  |  |  | 75.0 | celcius | &nbsp;
 
 </div>
 
@@ -64849,7 +66937,7 @@ Barometer calibration minimum temperature.
 
 Reboot | minValue | maxValue | increment | default | unit | Read-Only
 --- | --- | --- | --- | --- | --- | ---
-&nbsp; |  |  |  | 5.0 |  | &nbsp;
+&nbsp; |  |  |  | 5.0 | celcius | &nbsp;
 
 </div>
 
@@ -64861,7 +66949,7 @@ Barometer calibration reference temperature.
 
 Reboot | minValue | maxValue | increment | default | unit | Read-Only
 --- | --- | --- | --- | --- | --- | ---
-&nbsp; |  |  |  | 40.0 |  | &nbsp;
+&nbsp; |  |  |  | 40.0 | celcius | &nbsp;
 
 </div>
 
@@ -64957,7 +67045,7 @@ Barometer calibration maximum temperature.
 
 Reboot | minValue | maxValue | increment | default | unit | Read-Only
 --- | --- | --- | --- | --- | --- | ---
-&nbsp; |  |  |  | 75.0 |  | &nbsp;
+&nbsp; |  |  |  | 75.0 | celcius | &nbsp;
 
 </div>
 
@@ -64969,7 +67057,7 @@ Barometer calibration minimum temperature.
 
 Reboot | minValue | maxValue | increment | default | unit | Read-Only
 --- | --- | --- | --- | --- | --- | ---
-&nbsp; |  |  |  | 5.0 |  | &nbsp;
+&nbsp; |  |  |  | 5.0 | celcius | &nbsp;
 
 </div>
 
@@ -64981,7 +67069,7 @@ Barometer calibration reference temperature.
 
 Reboot | minValue | maxValue | increment | default | unit | Read-Only
 --- | --- | --- | --- | --- | --- | ---
-&nbsp; |  |  |  | 40.0 |  | &nbsp;
+&nbsp; |  |  |  | 40.0 | celcius | &nbsp;
 
 </div>
 
@@ -65094,7 +67182,7 @@ Gyro calibration maximum temperature.
 
 Reboot | minValue | maxValue | increment | default | unit | Read-Only
 --- | --- | --- | --- | --- | --- | ---
-&nbsp; |  |  |  | 100.0 |  | &nbsp;
+&nbsp; |  |  |  | 100.0 | celcius | &nbsp;
 
 </div>
 
@@ -65106,7 +67194,7 @@ Gyro calibration minimum temperature.
 
 Reboot | minValue | maxValue | increment | default | unit | Read-Only
 --- | --- | --- | --- | --- | --- | ---
-&nbsp; |  |  |  | 0.0 |  | &nbsp;
+&nbsp; |  |  |  | 0.0 | celcius | &nbsp;
 
 </div>
 
@@ -65118,7 +67206,7 @@ Gyro calibration reference temperature.
 
 Reboot | minValue | maxValue | increment | default | unit | Read-Only
 --- | --- | --- | --- | --- | --- | ---
-&nbsp; |  |  |  | 25.0 |  | &nbsp;
+&nbsp; |  |  |  | 25.0 | celcius | &nbsp;
 
 </div>
 
@@ -65286,7 +67374,7 @@ Gyro calibration maximum temperature.
 
 Reboot | minValue | maxValue | increment | default | unit | Read-Only
 --- | --- | --- | --- | --- | --- | ---
-&nbsp; |  |  |  | 100.0 |  | &nbsp;
+&nbsp; |  |  |  | 100.0 | celcius | &nbsp;
 
 </div>
 
@@ -65298,7 +67386,7 @@ Gyro calibration minimum temperature.
 
 Reboot | minValue | maxValue | increment | default | unit | Read-Only
 --- | --- | --- | --- | --- | --- | ---
-&nbsp; |  |  |  | 0.0 |  | &nbsp;
+&nbsp; |  |  |  | 0.0 | celcius | &nbsp;
 
 </div>
 
@@ -65310,7 +67398,7 @@ Gyro calibration reference temperature.
 
 Reboot | minValue | maxValue | increment | default | unit | Read-Only
 --- | --- | --- | --- | --- | --- | ---
-&nbsp; |  |  |  | 25.0 |  | &nbsp;
+&nbsp; |  |  |  | 25.0 | celcius | &nbsp;
 
 </div>
 
@@ -65478,7 +67566,7 @@ Gyro calibration maximum temperature.
 
 Reboot | minValue | maxValue | increment | default | unit | Read-Only
 --- | --- | --- | --- | --- | --- | ---
-&nbsp; |  |  |  | 100.0 |  | &nbsp;
+&nbsp; |  |  |  | 100.0 | celcius | &nbsp;
 
 </div>
 
@@ -65490,7 +67578,7 @@ Gyro calibration minimum temperature.
 
 Reboot | minValue | maxValue | increment | default | unit | Read-Only
 --- | --- | --- | --- | --- | --- | ---
-&nbsp; |  |  |  | 0.0 |  | &nbsp;
+&nbsp; |  |  |  | 0.0 | celcius | &nbsp;
 
 </div>
 
@@ -65502,7 +67590,7 @@ Gyro calibration reference temperature.
 
 Reboot | minValue | maxValue | increment | default | unit | Read-Only
 --- | --- | --- | --- | --- | --- | ---
-&nbsp; |  |  |  | 25.0 |  | &nbsp;
+&nbsp; |  |  |  | 25.0 | celcius | &nbsp;
 
 </div>
 
@@ -65670,7 +67758,7 @@ Gyro calibration maximum temperature.
 
 Reboot | minValue | maxValue | increment | default | unit | Read-Only
 --- | --- | --- | --- | --- | --- | ---
-&nbsp; |  |  |  | 100.0 |  | &nbsp;
+&nbsp; |  |  |  | 100.0 | celcius | &nbsp;
 
 </div>
 
@@ -65682,7 +67770,7 @@ Gyro calibration minimum temperature.
 
 Reboot | minValue | maxValue | increment | default | unit | Read-Only
 --- | --- | --- | --- | --- | --- | ---
-&nbsp; |  |  |  | 0.0 |  | &nbsp;
+&nbsp; |  |  |  | 0.0 | celcius | &nbsp;
 
 </div>
 
@@ -65694,7 +67782,7 @@ Gyro calibration reference temperature.
 
 Reboot | minValue | maxValue | increment | default | unit | Read-Only
 --- | --- | --- | --- | --- | --- | ---
-&nbsp; |  |  |  | 25.0 |  | &nbsp;
+&nbsp; |  |  |  | 25.0 | celcius | &nbsp;
 
 </div>
 
@@ -65879,7 +67967,7 @@ Magnetometer calibration maximum temperature.
 
 Reboot | minValue | maxValue | increment | default | unit | Read-Only
 --- | --- | --- | --- | --- | --- | ---
-&nbsp; |  |  |  | 100.0 |  | &nbsp;
+&nbsp; |  |  |  | 100.0 | celcius | &nbsp;
 
 </div>
 
@@ -65891,7 +67979,7 @@ Magnetometer calibration minimum temperature.
 
 Reboot | minValue | maxValue | increment | default | unit | Read-Only
 --- | --- | --- | --- | --- | --- | ---
-&nbsp; |  |  |  | 0.0 |  | &nbsp;
+&nbsp; |  |  |  | 0.0 | celcius | &nbsp;
 
 </div>
 
@@ -65903,7 +67991,7 @@ Magnetometer calibration reference temperature.
 
 Reboot | minValue | maxValue | increment | default | unit | Read-Only
 --- | --- | --- | --- | --- | --- | ---
-&nbsp; |  |  |  | 25.0 |  | &nbsp;
+&nbsp; |  |  |  | 25.0 | celcius | &nbsp;
 
 </div>
 
@@ -66071,7 +68159,7 @@ Magnetometer calibration maximum temperature.
 
 Reboot | minValue | maxValue | increment | default | unit | Read-Only
 --- | --- | --- | --- | --- | --- | ---
-&nbsp; |  |  |  | 100.0 |  | &nbsp;
+&nbsp; |  |  |  | 100.0 | celcius | &nbsp;
 
 </div>
 
@@ -66083,7 +68171,7 @@ Magnetometer calibration minimum temperature.
 
 Reboot | minValue | maxValue | increment | default | unit | Read-Only
 --- | --- | --- | --- | --- | --- | ---
-&nbsp; |  |  |  | 0.0 |  | &nbsp;
+&nbsp; |  |  |  | 0.0 | celcius | &nbsp;
 
 </div>
 
@@ -66095,7 +68183,7 @@ Magnetometer calibration reference temperature.
 
 Reboot | minValue | maxValue | increment | default | unit | Read-Only
 --- | --- | --- | --- | --- | --- | ---
-&nbsp; |  |  |  | 25.0 |  | &nbsp;
+&nbsp; |  |  |  | 25.0 | celcius | &nbsp;
 
 </div>
 
@@ -66263,7 +68351,7 @@ Magnetometer calibration maximum temperature.
 
 Reboot | minValue | maxValue | increment | default | unit | Read-Only
 --- | --- | --- | --- | --- | --- | ---
-&nbsp; |  |  |  | 100.0 |  | &nbsp;
+&nbsp; |  |  |  | 100.0 | celcius | &nbsp;
 
 </div>
 
@@ -66275,7 +68363,7 @@ Magnetometer calibration minimum temperature.
 
 Reboot | minValue | maxValue | increment | default | unit | Read-Only
 --- | --- | --- | --- | --- | --- | ---
-&nbsp; |  |  |  | 0.0 |  | &nbsp;
+&nbsp; |  |  |  | 0.0 | celcius | &nbsp;
 
 </div>
 
@@ -66287,7 +68375,7 @@ Magnetometer calibration reference temperature.
 
 Reboot | minValue | maxValue | increment | default | unit | Read-Only
 --- | --- | --- | --- | --- | --- | ---
-&nbsp; |  |  |  | 25.0 |  | &nbsp;
+&nbsp; |  |  |  | 25.0 | celcius | &nbsp;
 
 </div>
 
@@ -66455,7 +68543,7 @@ Magnetometer calibration maximum temperature.
 
 Reboot | minValue | maxValue | increment | default | unit | Read-Only
 --- | --- | --- | --- | --- | --- | ---
-&nbsp; |  |  |  | 100.0 |  | &nbsp;
+&nbsp; |  |  |  | 100.0 | celcius | &nbsp;
 
 </div>
 
@@ -66467,7 +68555,7 @@ Magnetometer calibration minimum temperature.
 
 Reboot | minValue | maxValue | increment | default | unit | Read-Only
 --- | --- | --- | --- | --- | --- | ---
-&nbsp; |  |  |  | 0.0 |  | &nbsp;
+&nbsp; |  |  |  | 0.0 | celcius | &nbsp;
 
 </div>
 
@@ -66479,7 +68567,7 @@ Magnetometer calibration reference temperature.
 
 Reboot | minValue | maxValue | increment | default | unit | Read-Only
 --- | --- | --- | --- | --- | --- | ---
-&nbsp; |  |  |  | 25.0 |  | &nbsp;
+&nbsp; |  |  |  | 25.0 | celcius | &nbsp;
 
 </div>
 
@@ -66707,7 +68795,15 @@ Configure on which serial port to run Sagetech MXS Serial Port.
 **Values:**
 
 - `0`: Disabled
+- `1`: UART 1
+- `2`: UART 2
+- `3`: UART 3
+- `4`: UART 4
+- `5`: UART 5
 - `6`: UART 6
+- `7`: UART 7
+- `8`: UART 8
+- `9`: UART 9
 - `101`: TELEM 1
 - `102`: TELEM 2
 - `103`: TELEM 3
@@ -66752,7 +68848,7 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 
 ## UAVCAN
 
-<div class="param-group" style="--param-count: 50">
+<div class="param-group" style="--param-count: 54">
 
 <div class="param">
 
@@ -67113,6 +69209,21 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 
 <div class="param">
 
+### UAVCAN_ESC_RPMSC (`FLOAT`) {#UAVCAN_ESC_RPMSC}
+
+ESC RPM telemetry scale.
+
+Multiplies the RPM reported in uavcan.equipment.esc.Status by this factor before publishing, for ESCs that report RPM off by a fixed factor (e.g. electrical instead of mechanical RPM). Applies to all DroneCAN ESCs.
+
+
+Reboot | minValue | maxValue | increment | default | unit | Read-Only
+--- | --- | --- | --- | --- | --- | ---
+&check; | 0.001 | 100.0 | 0.01 | 1.0 |  | &nbsp;
+
+</div>
+
+<div class="param">
+
 ### UAVCAN_ESC_RTMAX (`INT32`) {#UAVCAN_ESC_RTMAX}
 
 Maximum UAVCAN ESC output rate.
@@ -67120,6 +69231,56 @@ Maximum UAVCAN ESC output rate.
 Reboot | minValue | maxValue | increment | default | unit | Read-Only
 --- | --- | --- | --- | --- | --- | ---
 &check; | 1 | 1000 |  | 400 | Hz | &nbsp;
+
+</div>
+
+<div class="param">
+
+### UAVCAN_FD_RATE1 (`INT32`) {#UAVCAN_FD_RATE1}
+
+CAN1 CAN FD data bit rate.
+
+UAVCAN_BITRATE sets the arbitration rate. Every node on the bus must support CAN FD. A rate the board's CAN clock can't make leaves the port classic and logs an error.
+
+
+**Values:**
+
+- `0`: Classic CAN
+- `1000000`: 1 Mbit/s
+- `2000000`: 2 Mbit/s
+- `4000000`: 4 Mbit/s
+- `5000000`: 5 Mbit/s
+- `8000000`: 8 Mbit/s
+
+
+Reboot | minValue | maxValue | increment | default | unit | Read-Only
+--- | --- | --- | --- | --- | --- | ---
+&check; |  |  |  | 0 |  | &nbsp;
+
+</div>
+
+<div class="param">
+
+### UAVCAN_FD_RATE2 (`INT32`) {#UAVCAN_FD_RATE2}
+
+CAN2 CAN FD data bit rate.
+
+UAVCAN_BITRATE sets the arbitration rate. Every node on the bus must support CAN FD. A rate the board's CAN clock can't make leaves the port classic and logs an error.
+
+
+**Values:**
+
+- `0`: Classic CAN
+- `1000000`: 1 Mbit/s
+- `2000000`: 2 Mbit/s
+- `4000000`: 4 Mbit/s
+- `5000000`: 5 Mbit/s
+- `8000000`: 8 Mbit/s
+
+
+Reboot | minValue | maxValue | increment | default | unit | Read-Only
+--- | --- | --- | --- | --- | --- | ---
+&check; |  |  |  | 0 |  | &nbsp;
 
 </div>
 
@@ -67724,6 +69885,27 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 
 <div class="param">
 
+### UAVCAN_SUB_TUN (`INT32`) {#UAVCAN_SUB_TUN}
+
+subscription tunnel.
+
+Enable UAVCAN tunnel subscription and log the received data as dronecan_tunnel_rx.
+uavcan::tunnel::Broadcast
+
+
+**Values:**
+
+- `0`: Disabled
+- `1`: Enabled
+
+Reboot | minValue | maxValue | increment | default | unit | Read-Only
+--- | --- | --- | --- | --- | --- | ---
+&check; |  |  |  | Disabled (0) |  | &nbsp;
+
+</div>
+
+<div class="param">
+
 ### UAVCAN_SV_RTMAX (`INT32`) {#UAVCAN_SV_RTMAX}
 
 Maximum UAVCAN servo output rate.
@@ -67831,7 +70013,7 @@ maximum Height distance controlled by manual input. Diff between actual and desi
 
 Reboot | minValue | maxValue | increment | default | unit | Read-Only
 --- | --- | --- | --- | --- | --- | ---
-&nbsp; |  |  |  | 0.3 |  | &nbsp;
+&nbsp; |  |  |  | 0.3 | m | &nbsp;
 
 </div>
 
@@ -68055,11 +70237,11 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 
 ### UUV_SP_MAX_AGE (`FLOAT`) {#UUV_SP_MAX_AGE}
 
-Maximum time (in seconds) before resetting setpoint.
+Maximum time before resetting setpoint.
 
 Reboot | minValue | maxValue | increment | default | unit | Read-Only
 --- | --- | --- | --- | --- | --- | ---
-&nbsp; |  |  |  | 2.0 |  | &nbsp;
+&nbsp; |  |  |  | 2.0 | s | &nbsp;
 
 </div>
 
@@ -68329,7 +70511,15 @@ Configure on which serial port to run Ultrawideband position sensor driver.
 **Values:**
 
 - `0`: Disabled
+- `1`: UART 1
+- `2`: UART 2
+- `3`: UART 3
+- `4`: UART 4
+- `5`: UART 5
 - `6`: UART 6
+- `7`: UART 7
+- `8`: UART 8
+- `9`: UART 9
 - `101`: TELEM 1
 - `102`: TELEM 2
 - `103`: TELEM 3
@@ -68448,7 +70638,15 @@ Configure on which serial port to run UXRCE-DDS Client.
 **Values:**
 
 - `0`: Disabled
+- `1`: UART 1
+- `2`: UART 2
+- `3`: UART 3
+- `4`: UART 4
+- `5`: UART 5
 - `6`: UART 6
+- `7`: UART 7
+- `8`: UART 8
+- `9`: UART 9
 - `101`: TELEM 1
 - `102`: TELEM 2
 - `103`: TELEM 3
@@ -69143,7 +71341,7 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 
 ## VTOL Attitude Control
 
-<div class="param-group" style="--param-count: 35">
+<div class="param-group" style="--param-count: 38">
 
 <div class="param">
 
@@ -69151,7 +71349,7 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 
 Transition blending airspeed.
 
-Airspeed at which we can start blending both fw and mc controls. Set to 0 to disable.
+Calibrated airspeed at which we start blending down MC control in the transition to FW (FW control is always fully applied). Scaled by the square root of the weight ratio (WEIGHT_GROSS / WEIGHT_BASE), like VT_ARSP_TRANS. Set >= VT_ARSP_TRANS to keep MC control fully active up to transition airspeed. If airspeed is not measured, we assume constant acceleration from 0 m/s (start of transition) to VT_ARSP_TRANS (after VT_F_TR_OL_TM).
 
 
 Reboot | minValue | maxValue | increment | default | unit | Read-Only
@@ -69166,7 +71364,7 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 
 Transition airspeed.
 
-Airspeed at which we can switch to fw mode
+Calibrated airspeed at which the front transition can complete. Scaled by the square root of the weight ratio (WEIGHT_GROSS / WEIGHT_BASE).
 
 
 Reboot | minValue | maxValue | increment | default | unit | Read-Only
@@ -69250,11 +71448,56 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 
 <div class="param">
 
+### VT_EF_THROT (`FLOAT`) {#VT_EF_THROT}
+
+Pusher failure detection throttle threshold.
+
+Has to be below the highest pusher assist throttle, which VT_FWD_THRUST_SC, VT_PITCH_MIN and MPC_TILTMAX_AIR set.
+
+
+Reboot | minValue | maxValue | increment | default | unit | Read-Only
+--- | --- | --- | --- | --- | --- | ---
+&nbsp; | 0.0 | 0.9 | 0.01 | 0.4 |  | &nbsp;
+
+</div>
+
+<div class="param">
+
+### VT_EF_TIME (`FLOAT`) {#VT_EF_TIME}
+
+Pusher failure detection time.
+
+A pusher failure is detected in multicopter mode when, for this time, the pusher assist throttle is above VT_EF_THROT, but the forward velocity stays more than VT_EF_VEL_ERR below its setpoint. It is handled as a quad-chute that blocks front transitions until reboot or until disabled. Only used by standard VTOLs when VT_FWD_THRUST_EN is enabled. Set to 0 to disable.
+
+
+Reboot | minValue | maxValue | increment | default | unit | Read-Only
+--- | --- | --- | --- | --- | --- | ---
+&nbsp; | 0.0 | 20.0 | 0.1 | 5.0 | s | &nbsp;
+
+</div>
+
+<div class="param">
+
+### VT_EF_VEL_ERR (`FLOAT`) {#VT_EF_VEL_ERR}
+
+Pusher failure detection forward velocity error.
+
+Forward velocity setpoint minus forward velocity above which pusher assist above VT_EF_THROT is considered ineffective, see VT_EF_TIME.
+
+
+Reboot | minValue | maxValue | increment | default | unit | Read-Only
+--- | --- | --- | --- | --- | --- | ---
+&nbsp; | 0.5 | 10.0 | 0.1 | 3.5 | m/s | &nbsp;
+
+</div>
+
+<div class="param">
+
 ### VT_ELEV_MC_LOCK (`INT32`) {#VT_ELEV_MC_LOCK}
 
 Lock control surfaces in hover.
 
-If set to 1 the control surfaces are locked at the disarmed value in multicopter mode.
+If set to 1 the control surfaces are locked at their trim position in multicopter mode.
 
 
 **Values:**
@@ -69457,9 +71700,9 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 
 ### VT_F_TRANS_DUR (`FLOAT`) {#VT_F_TRANS_DUR}
 
-Duration of a front transition.
+Front transition tilt or pitch-down duration.
 
-Time in seconds used for a transition
+Tiltrotor: time to tilt the rotors from VT_TILT_MC to VT_TILT_TRANS. Tailsitter: time to pitch down by 90 degrees. Not used by standard VTOL.
 
 
 Reboot | minValue | maxValue | increment | default | unit | Read-Only
@@ -69479,7 +71722,7 @@ Scaled by the square root of the weight ratio (WEIGHT_GROSS / WEIGHT_BASE).
 
 Reboot | minValue | maxValue | increment | default | unit | Read-Only
 --- | --- | --- | --- | --- | --- | ---
-&nbsp; | 0.0 | 1.0 | 0.01 | 1.0 |  | &nbsp;
+&nbsp; | 0.0 | 1.0 | 0.01 | 1.0 | norm | &nbsp;
 
 </div>
 
@@ -69849,7 +72092,7 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 
 ### VTX_FREQUENCY (`INT32`) {#VTX_FREQUENCY}
 
-VTX frequency in MHz.
+VTX frequency.
 
 If the VTX frequency is set, it will overwrite the band and channel
 settings. Set to 0 to use band and channel settings.
@@ -69858,7 +72101,7 @@ settings. Set to 0 to use band and channel settings.
 
 Reboot | minValue | maxValue | increment | default | unit | Read-Only
 --- | --- | --- | --- | --- | --- | ---
-&nbsp; | 0 | 32000 |  | 0 |  | &nbsp;
+&nbsp; | 0 | 32000 |  | 0 | MHz | &nbsp;
 
 </div>
 
@@ -69982,7 +72225,15 @@ Configure on which serial port to run VTX Serial Port.
 **Values:**
 
 - `0`: Disabled
+- `1`: UART 1
+- `2`: UART 2
+- `3`: UART 3
+- `4`: UART 4
+- `5`: UART 5
 - `6`: UART 6
+- `7`: UART 7
+- `8`: UART 8
+- `9`: UART 9
 - `101`: TELEM 1
 - `102`: TELEM 2
 - `103`: TELEM 3
@@ -70021,7 +72272,15 @@ Configure on which serial port to run Vertiq IO.
 **Values:**
 
 - `0`: Disabled
+- `1`: UART 1
+- `2`: UART 2
+- `3`: UART 3
+- `4`: UART 4
+- `5`: UART 5
 - `6`: UART 6
+- `7`: UART 7
+- `8`: UART 8
+- `9`: UART 9
 - `101`: TELEM 1
 - `102`: TELEM 2
 - `103`: TELEM 3
@@ -70068,13 +72327,13 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 
 The IQUART driver's baud rate.
 
-The baud rate (in bits per second) used by the serial port connected with IQUART communication
+The baud rate used by the serial port connected with IQUART communication
 
 
 
 Reboot | minValue | maxValue | increment | default | unit | Read-Only
 --- | --- | --- | --- | --- | --- | ---
-&check; |  |  |  | 115200 |  | &nbsp;
+&check; |  |  |  | 115200 | bit/s | &nbsp;
 
 </div>
 
@@ -70196,7 +72455,7 @@ Only relevant in Voltage Mode. This is the voltage the controller will command a
 
 Reboot | minValue | maxValue | increment | default | unit | Read-Only
 --- | --- | --- | --- | --- | --- | ---
-&nbsp; |  |  |  | 0 |  | &nbsp;
+&nbsp; |  |  |  | 0 | V | &nbsp;
 
 </div>
 
@@ -70253,7 +72512,7 @@ This sets the max pulsing voltage limit when in Voltage Limit Mode.
 
 Reboot | minValue | maxValue | increment | default | unit | Read-Only
 --- | --- | --- | --- | --- | --- | ---
-&nbsp; |  |  |  | 0 |  | &nbsp;
+&nbsp; |  |  |  | 0 | V | &nbsp;
 
 </div>
 

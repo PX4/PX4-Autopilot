@@ -147,13 +147,6 @@ public:
 
 	virtual void overrideCruiseSpeed(const float cruise_speed_m_s) {}
 
-	void updateVelocityControllerFeedback(const matrix::Vector3f &vel_sp,
-					      const matrix::Vector3f &acc_sp)
-	{
-		_velocity_setpoint_feedback = vel_sp;
-		_acceleration_setpoint_feedback = acc_sp;
-	}
-
 protected:
 	uORB::SubscriptionData<vehicle_local_position_s> _sub_vehicle_local_position{ORB_ID(vehicle_local_position)};
 	uORB::SubscriptionData<home_position_s> _sub_home_position{ORB_ID(home_position)};
@@ -166,6 +159,16 @@ protected:
 	void _evaluateVehicleLocalPosition();
 	void _evaluateVehicleLocalPositionSetpoint();
 	void _evaluateDistanceToGround();
+
+	/**
+	 * Continue a trajectory from setpoints that may be unknown (NAN): unknown positions and velocities
+	 * start from the current state, unknown accelerations from zero.
+	 */
+	void _fillUnknownSetpoints(matrix::Vector3f &acceleration, matrix::Vector3f &velocity,
+				   matrix::Vector3f &position) const;
+
+	/** @return true once high enough above the ground to raise the landing gear */
+	bool _highEnoughForLandingGear() const { return _dist_to_ground > 2.f; }
 
 	/** Set constraints to default values */
 	virtual void _setDefaultConstraints();
@@ -194,14 +197,12 @@ protected:
 
 	float _deltatime{}; /**< passed time in seconds since the task was last updated */
 
-	hrt_abstime _time_stamp_activate{}; /**< time stamp when task was activated */
 	hrt_abstime _time_stamp_current{}; /**< time stamp at the beginning of the current task update */
 	hrt_abstime _time_stamp_last{}; /**< time stamp when task was last updated */
 
 	/* Current vehicle state */
 	matrix::Vector3f _position; /**< current vehicle position */
 	matrix::Vector3f _velocity; /**< current vehicle velocity */
-	matrix::Vector3f _acceleration; /**< current vehicle acceleration (derivative of velocity) */
 
 	float _yaw{}; /**< current vehicle yaw heading */
 	float _unaided_yaw{};
@@ -221,7 +222,6 @@ protected:
 	matrix::Vector3f _velocity_setpoint;
 	matrix::Vector3f _velocity_setpoint_feedback;
 	matrix::Vector3f _acceleration_setpoint;
-	matrix::Vector3f _acceleration_setpoint_feedback;
 	matrix::Vector3f _jerk_setpoint;
 
 	float _yaw_setpoint{};

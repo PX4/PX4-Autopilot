@@ -1,5 +1,10 @@
 # 모듈 참조: 드라이버
 
+:::info
+**This page is [auto-generated](https://github.com/PX4/PX4-Autopilot/blob/main/Tools/px4moduledoc/markdownout.py) from the source code** using the build command: `make module_documentation`.
+Do not edit it directly; fix the module documentation in the [PX4-Autopilot](https://github.com/PX4/PX4-Autopilot) source instead.
+:::
+
 하위 카테고리:
 
 - [Adc](modules_driver_adc.md)
@@ -223,6 +228,44 @@ dshot <command> [arguments...]
    status        print status info
 ```
 
+## esc_4way
+
+Source: [drivers/esc_4way](https://github.com/PX4/PX4-Autopilot/tree/main/src/drivers/esc_4way)
+
+### 설명
+
+ESC configuration server for the BLHeli/AM32 ESC configurators (am32.ca, esc-configurator.com).
+
+It answers MSP and the 4way interface on a serial device and runs the ESC bootloader protocol
+on the outputs assigned to motors. At the first valid request it stops the dshot and pwm_out drivers; the
+session ends with a reboot when the configurator disconnects, the USB host closes the port or
+the serial device goes away. Requests are ignored while armed.
+
+Started by cdcacm_autostart on the USB port when `SYS_USB_AUTO` is 1 and an ESC configurator
+connects first, or manually on any serial port.
+
+### 예
+
+```
+esc_4way start -d /dev/ttyACM0
+```
+
+### Usage {#esc_4way_usage}
+
+```
+esc_4way <command> [arguments...]
+ Commands:
+   start
+     -d <val>    Serial device
+                 values: <file:dev>
+     [-r <val>]  Request bytes already read from the device, answered first
+                 values: <hex>
+
+   stop
+
+   status        print status info
+```
+
 ## fake_gps
 
 Source: [examples/fake_gps](https://github.com/PX4/PX4-Autopilot/tree/main/src/examples/fake_gps)
@@ -358,6 +401,27 @@ gimbal <command> [arguments...]
    status        print status info
 ```
 
+## gpio_out
+
+Source: [drivers/gpio_out](https://github.com/PX4/PX4-Autopilot/tree/main/src/drivers/gpio_out)
+
+### 설명
+
+Claims the FMU channels selected via PWM_MAIN_GPIO_EN / PWM_AUX_GPIO_EN and drives
+them as plain digital (on/off) outputs.
+
+### Usage {#gpio_out_usage}
+
+```
+gpio_out <command> [arguments...]
+ Commands:
+   start
+
+   stop
+
+   status        print status info
+```
+
 ## gps
 
 Source: [drivers/gps](https://github.com/PX4/PX4-Autopilot/tree/main/src/drivers/gps)
@@ -447,8 +511,12 @@ Source: [drivers/hiwonder_emm](https://github.com/PX4/PX4-Autopilot/tree/main/sr
 ### 설명
 
 I2C driver for the Hiwonder 4-Channel Encoder Motor Module (EMM), a small motor controller that drives up to
-four brushed DC motors with on-board encoder feedback. Communicates with the EMM on the first external I2C
-bus at address 0x34.
+four brushed DC motors with on-board encoder feedback. By default the driver probes every external I2C bus
+of the board (at the fixed address 0x34) and uses the first bus on which the EMM responds. Use `-b` to pin a
+specific bus.
+
+The encoder counts of the four channels are published as `wheel_encoders` at 10 Hz; set `HWNDR_EMM_GEAR` and
+`HWNDR_EMM_CPR` to the motor's gearbox ratio and encoder resolution so counts convert to wheel rotation.
 
 To use this driver, the board configuration must include `CONFIG_DRIVERS_HIWONDER_EMM=y` so the driver is
 compiled into the firmware. At runtime, the driver is enabled by setting the `HIWONDER_EMM_EN` parameter to
@@ -463,6 +531,7 @@ The command to start this driver manually is: `$ hiwonder_emm start`
 hiwonder_emm <command> [arguments...]
  Commands:
    start         Start the task
+     [-b <val>]  I2C bus (default: scan all external buses)
 
    stop
 
@@ -526,6 +595,9 @@ Multiple instances can run simultaneously on separate buses or different I2C add
 If the device is not powered at startup, pass `-k` (keep_running) and the driver
 will retry initialization every 500 ms so the battery can be plugged in later.
 
+The device is sampled at 100 Hz. Every sample is triggered by the driver, so the latency
+from the measurement to the publication is the same for every sample.
+
 ### Usage {#ina226_usage}
 
 ```
@@ -557,16 +629,17 @@ Source: [drivers/power_monitor/ina228](https://github.com/PX4/PX4-Autopilot/tree
 
 ### 설명
 
-Driver for the INA228 power monitor.
+Driver for the Texas Instruments INA228 power monitor.
 
-Multiple instances of this driver can run simultaneously, if each instance has a separate bus OR I2C address.
+Multiple instances can run simultaneously on separate buses or different I2C addresses.
 
-For example, one instance can run on Bus 2, address 0x45, and one can run on Bus 2, address 0x45.
+If the device is not powered at startup, pass `-k` (keep_running) and the driver
+will retry initialization every 500 ms so the battery can be plugged in later.
 
-If the INA228 module is not powered, then by default, initialization of the driver will fail. To change this, use
-the -f flag. If this flag is set, then if initialization fails, the driver will keep trying to initialize again
-every 0.5 seconds. With this flag set, you can plug in a battery after the driver starts, and it will work. Without
-this flag set, the battery must be plugged in before starting the driver.
+The device is sampled at 100 Hz. Every sample is triggered by the driver, so the latency
+from the measurement to the publication is the same for every sample. The configuration
+registers are read back periodically and rewritten if the device was reset (e.g. by a
+brown-out while plugging the battery).
 
 ### Usage {#ina228_usage}
 
@@ -605,6 +678,9 @@ Multiple instances can run simultaneously on separate buses or different I2C add
 
 If the device is not powered at startup, pass `-k` (keep_running) and the driver
 will retry initialization every 500 ms so the battery can be plugged in later.
+
+The device is sampled at 100 Hz. Every sample is triggered by the driver, so the latency
+from the measurement to the publication is the same for every sample.
 
 ### Usage {#ina238_usage}
 

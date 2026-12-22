@@ -55,6 +55,7 @@
 #include <lib/perf/perf_counter.h>
 #include <lib/slew_rate/SlewRate.hpp>
 #include <lib/sticks/Sticks.hpp>
+#include <lib/altitude_reference/AltitudeReference.hpp>
 #include <px4_platform_common/px4_config.h>
 #include <px4_platform_common/defines.h>
 #include <px4_platform_common/module.h>
@@ -413,6 +414,9 @@ private:
 
 	hrt_abstime _time_in_fixed_bank_loiter{0}; // [us]
 	FirstOrderHoldAltitudeState _foh_altitude_state{};
+
+	HoldingAltitudeResolver _altitude_resolver; ///< altitude of terrain-relative setpoints (ALT_REF_TERRAIN)
+	float _terrain_alt{NAN}; ///< [m AMSL] terrain altitude below the vehicle, NAN if its estimate is not valid
 	bool _foh_altitude_active{false}; ///< whether the altitude FOH ran on the current cycle (else its state is reset)
 
 #ifdef CONFIG_FIGURE_OF_EIGHT
@@ -676,6 +680,11 @@ private:
 	void reset_takeoff_state();
 	void reset_landing_state();
 
+	/**
+	 * @return FW_THR_MAX while the TECS height-rate reference ramps up after launch detection (once flying), NAN otherwise
+	 */
+	float getLaunchThrottleMin() const;
+
 	void publishTakeoffStatus(const bool waiting_for_launch, const float clearance_altitude_amsl);
 
 	/**
@@ -731,6 +740,21 @@ private:
 	 */
 	float getLandingTerrainAltitudeEstimate(const hrt_abstime &now, const float land_point_altitude,
 						const bool abort_on_terrain_measurement_timeout, const bool abort_on_terrain_timeout);
+
+	/**
+	 * @brief Update the terrain altitude for terrain-relative setpoints and notify about holding the altitude
+	 */
+	void updateTerrainAltitude();
+
+	/**
+	 * @brief Altitude setpoint ramped with calculateFirstOrderHoldAltitude(), in height above the terrain while
+	 * following it
+	 *
+	 * @param pos_sp current position setpoint
+	 * @param acc_rad [m] distance to the setpoint at which its altitude is reached
+	 * @return [m AMSL] altitude setpoint
+	 */
+	float firstOrderHoldAltitude(const position_setpoint_s &pos_sp, const float acc_rad);
 
 	/**
 	 * @brief Initializes landing states
@@ -863,11 +887,11 @@ private:
 
 		(ParamFloat<px4::params::NPFG_PERIOD>) _param_npfg_period,
 		(ParamFloat<px4::params::NPFG_DAMPING>) _param_npfg_damping,
-		(ParamBool<px4::params::NPFG_LB_PERIOD>) _param_npfg_en_period_lb,
-		(ParamBool<px4::params::NPFG_UB_PERIOD>) _param_npfg_en_period_ub,
-		(ParamFloat<px4::params::NPFG_ROLL_TC>) _param_npfg_roll_time_const,
-		(ParamFloat<px4::params::NPFG_SW_DST_MLT>) _param_npfg_switch_distance_multiplier,
-		(ParamFloat<px4::params::NPFG_PERIOD_SF>) _param_npfg_period_safety_factor,
+		(ParamBool<px4::params::NPFG_LB_PERIOD>) _param_npfg_lb_period,
+		(ParamBool<px4::params::NPFG_UB_PERIOD>) _param_npfg_ub_period,
+		(ParamFloat<px4::params::NPFG_ROLL_TC>) _param_npfg_roll_tc,
+		(ParamFloat<px4::params::NPFG_SW_DST_MLT>) _param_npfg_sw_dst_mlt,
+		(ParamFloat<px4::params::NPFG_PERIOD_SF>) _param_npfg_period_sf,
 
 		(ParamFloat<px4::params::FW_WP_RST_DIST>) _param_fw_wp_rst_dist,
 
@@ -884,8 +908,8 @@ private:
 
 		(ParamFloat<px4::params::FW_P_LIM_MAX>) _param_fw_p_lim_max,
 		(ParamFloat<px4::params::FW_P_LIM_MIN>) _param_fw_p_lim_min,
-		(ParamFloat<px4::params::FW_T_CLMB_R_SP>) _param_climbrate_target,
-		(ParamFloat<px4::params::FW_T_SINK_R_SP>) _param_sinkrate_target,
+		(ParamFloat<px4::params::FW_T_CLMB_R_SP>) _param_fw_t_clmb_r_sp,
+		(ParamFloat<px4::params::FW_T_SINK_R_SP>) _param_fw_t_sink_r_sp,
 		(ParamFloat<px4::params::FW_THR_IDLE>) _param_fw_thr_idle,
 		(ParamFloat<px4::params::FW_THR_MAX>) _param_fw_thr_max,
 		(ParamFloat<px4::params::FW_THR_MIN>) _param_fw_thr_min,
@@ -893,9 +917,9 @@ private:
 		(ParamFloat<px4::params::FW_FLAPS_TO_SCL>) _param_fw_flaps_to_scl,
 		(ParamFloat<px4::params::FW_SPOILERS_LND>) _param_fw_spoilers_lnd,
 		(ParamInt<px4::params::FW_POS_STK_CONF>) _param_fw_pos_stk_conf,
-		(ParamInt<px4::params::FW_GPSF_LT>) _param_nav_gpsf_lt,
-		(ParamFloat<px4::params::FW_GPSF_R>) _param_nav_gpsf_r,
-		(ParamFloat<px4::params::FW_T_SPDWEIGHT>) _param_t_spdweight,
+		(ParamInt<px4::params::FW_GPSF_LT>) _param_fw_gpsf_lt,
+		(ParamFloat<px4::params::FW_GPSF_R>) _param_fw_gpsf_r,
+		(ParamFloat<px4::params::FW_T_SPDWEIGHT>) _param_fw_t_spdweight,
 
 		// Launch detection parameters
 		(ParamBool<px4::params::FW_LAUN_DETCN_ON>) _param_fw_laun_detcn_on,
@@ -905,7 +929,7 @@ private:
 		// external parameters
 		(ParamBool<px4::params::FW_USE_AIRSPD>) _param_fw_use_airspd,
 		(ParamFloat<px4::params::NAV_LOITER_RAD>) _param_nav_loiter_rad,
-		(ParamFloat<px4::params::FW_TKO_PITCH_MIN>) _takeoff_pitch_min,
+		(ParamFloat<px4::params::FW_TKO_PITCH_MIN>) _param_fw_tko_pitch_min,
 		(ParamFloat<px4::params::NAV_FW_ALT_RAD>) _param_nav_fw_alt_rad,
 		(ParamFloat<px4::params::FW_WING_SPAN>) _param_fw_wing_span,
 		(ParamFloat<px4::params::FW_WING_HEIGHT>) _param_fw_wing_height,
@@ -922,7 +946,9 @@ private:
 		(ParamFloat<px4::params::FW_AIRSPD_MAX>) _param_fw_airspd_max,
 		(ParamFloat<px4::params::FW_AIRSPD_MIN>) _param_fw_airspd_min,
 		(ParamFloat<px4::params::FW_AIRSPD_TRIM>) _param_fw_airspd_trim,
-		(ParamFloat<px4::params::FW_T_CLMB_MAX>) _param_fw_t_clmb_max
+		(ParamFloat<px4::params::FW_T_CLMB_MAX>) _param_fw_t_clmb_max,
+		(ParamFloat<px4::params::FW_T_SINK_MAX>) _param_fw_t_sink_max,
+		(ParamFloat<px4::params::FW_T_VERT_ACC>) _param_fw_t_vert_acc
 	)
 };
 

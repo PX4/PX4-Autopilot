@@ -8,7 +8,7 @@ Multicopters use a [home/rally point return type](../flight_modes/return.md#rtl_
 In this return type vehicles ascend to a safe altitude above obstructions if needed, fly to the closest safe landing point (a rally point or the home position) via the shortest horizontal [geofence-aware path](../flight_modes/return.md#geofence_awareness), and then land.
 The return altitude, descent altitude, and landing delay are normally set to conservative "safe" values, but can be changed if needed.
 
-Multicopter supports the [other PX4 return types](../flight_modes/return.md#return_types), including mission landing, mission path and closest safe destination.
+Multicopter supports the [other PX4 return types](../flight_modes/return.md#return_types), including mission landing, mission path, closest safe destination and [route-following return](../flight_modes/return.md#rtl_type_7).
 The default type is recommended.
 
 ::: info
@@ -37,6 +37,9 @@ For this return type the copter:
   The path is chosen to be the shortest horizontal [geofence-aware path](../flight_modes/return.md#geofence_awareness).
 - On arrival at its destination, it lands.
   If [RTL_LAND_DELAY](#RTL_LAND_DELAY) is not 0 (the default), it first descends to the "descent altitude" ([RTL_DESCEND_ALT](#RTL_DESCEND_ALT)) and waits there for that time, which may be used for deploying landing gear.
+
+Unless weather vane ([WV_EN](../advanced_config/parameter_reference.md#WV_EN)) is enabled, the copter turns to the heading of the destination (for example the heading of Home) and may wait to reach it before it descends or lands.
+If the heading cannot be reached, for example because a motor failure has left the vehicle without yaw control, it continues without it once [MIS_YAW_TMT](../flight_modes_mc/mission.md#waypoint-heading-timeout) has elapsed since the heading was commanded.
 
 <!-- AUTO-GENERATED: mode_requirements_rotary_wing_auto_rtl -->
 

@@ -15,6 +15,7 @@ parameters:
           sets the part of the action range the motor can reproduce, which the module
           reports at startup.
       type: int32
+      unit: rpm
       default: 22000
       min: 0
       max: 80000
@@ -24,6 +25,7 @@ parameters:
         long: The minimum RPM of the motors. Used to normalize the output of the neural
           network. Actions that ask for less than this idle the motor.
       type: int32
+      unit: rpm
       default: 1000
       min: 0
       max: 80000
@@ -39,6 +41,9 @@ parameters:
     MC_NN_MANL_CTRL:
       description:
         short: Enable or disable setting the trajectory setpoint with manual control
+        long: When enabled, the mode requires manual control input to arm or to be
+          selected. When disabled, moving the sticks switches out of the mode (see
+          MAN_OVERRIDE_SPD).
       type: boolean
       default: 1
       reboot_required: true

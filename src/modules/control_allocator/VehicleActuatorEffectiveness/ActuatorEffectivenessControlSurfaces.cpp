@@ -60,7 +60,7 @@ ActuatorEffectivenessControlSurfaces::ActuatorEffectivenessControlSurfaces(Modul
 		_param_handles[i].scale_spoiler = param_find(buffer);
 	}
 
-	_flaps_setpoint_with_slewrate.setSlewRate(_param_ca_flap_slew.get());
+	_flaps_setpoint_with_slewrate.setSlewRate(_param_ca_sv_flap_slew.get());
 	_spoilers_setpoint_with_slewrate.setSlewRate(kSpoilersSlewRate);
 
 	_count_handle = param_find("CA_SV_CS_COUNT");
@@ -86,7 +86,7 @@ void ActuatorEffectivenessControlSurfaces::updateParams()
 	}
 
 	// Update flap slewrates
-	_flaps_setpoint_with_slewrate.setSlewRate(_param_ca_flap_slew.get());
+	_flaps_setpoint_with_slewrate.setSlewRate(_param_ca_sv_flap_slew.get());
 
 	// Helper to check if a PWM center parameter is enabled, and clamp it to valid range
 	auto check_pwm_center = [](const char *prefix, int channel) -> bool {
@@ -266,5 +266,20 @@ void ActuatorEffectivenessControlSurfaces::applyLaunchLock(int first_actuator_id
 		if (_param_ca_cs_laun_lk & (1u << i)) {
 			actuator_sp(i + first_actuator_idx) = NAN;
 		}
+	}
+}
+
+void ActuatorEffectivenessControlSurfaces::applyEffectivenessScale(float effectiveness_scale, int first_actuator_idx,
+		ActuatorVector &actuator_sp, ActuatorVector &applied_effectiveness_scale) const
+{
+	if (!PX4_ISFINITE(effectiveness_scale) || (effectiveness_scale < FLT_EPSILON)) {
+		effectiveness_scale = 1.f;
+	}
+
+	for (int i = 0; i < _count; ++i) {
+		const int idx = i + first_actuator_idx;
+		const float trim = _params[i].trim;
+		actuator_sp(idx) = trim + (actuator_sp(idx) - trim) / effectiveness_scale;
+		applied_effectiveness_scale(idx) = effectiveness_scale;
 	}
 }

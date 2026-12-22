@@ -18,6 +18,7 @@ boards/cuav/fmu-v6x/pwm_voltage/parameters.yaml
 boards/cuav/x25-evo/pwm_voltage/parameters.yaml
 boards/cuav/x25-mega/pwm_voltage/parameters.yaml
 boards/cuav/x25-super/pwm_voltage/parameters.yaml
+boards/droneer/x6/pwm_voltage/parameters.yaml
 boards/modalai/voxl2/src/drivers/qurt/ghst_rc/module.yaml  # RC_GHST_PRT_CFG, as in src/drivers/rc/ghst_rc
 boards/siyi/unifc-6-pico/pwm_voltage/parameters.yaml
 boards/svehicle/e2/pwm_voltage/parameters.yaml

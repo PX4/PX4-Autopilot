@@ -32,11 +32,11 @@
 #
 ############################################################################
 
-import math
-import numpy
 import json
-import statistics
+import numpy
+import os
 import sys
+import urllib.parse
 import urllib.request
 
 SAMPLING_RES = 10
@@ -44,9 +44,6 @@ SAMPLING_MIN_LAT = -90
 SAMPLING_MAX_LAT = 90
 SAMPLING_MIN_LON = -180
 SAMPLING_MAX_LON = 180
-
-def constrain(n, nmin, nmax):
-    return max(min(nmin, n), nmax)
 
 header = """/****************************************************************************
  *
@@ -82,7 +79,15 @@ header = """/*******************************************************************
  ****************************************************************************/
 """
 
-key=sys.argv[1] # NOAA key (https://www.ngdc.noaa.gov/geomag/CalcSurvey.shtml)
+# Register at https://www.ngdc.noaa.gov/geomag/CalcSurvey.shtml and export the key of the
+# magnetic field component grid calculator as NOAA_API_KEY in the shell running the build.
+# From the repo root:
+#   cmake --build build/px4_sitl_default --target world_magnetic_model_update
+#   cmake --build build/px4_sitl_default --target world_magnetic_model_tests_update
+# .github/workflows/world_magnetic_model_update.yml runs both every January.
+key = sys.argv[1] if len(sys.argv) > 1 else os.getenv("NOAA_API_KEY")
+if not key:
+    sys.exit("Set NOAA_API_KEY or pass the NOAA key as the first argument.")
 
 print(header)
 
@@ -105,57 +110,28 @@ print('// *INDENT-OFF*\n\n\n')
 
 
 
-# build the world magnetic model dictionary
-world_magnitude_model = {} # lat/lon dictionary with grid result
-
-params = urllib.parse.urlencode({'lat1': 0, 'lon1': 0, 'resultFormat': 'json'})
-f = urllib.request.urlopen("https://www.ngdc.noaa.gov/geomag-web/calculators/calculateIgrfwmm?key=%s&%s" % (key, params))
-data = json.loads(f.read())
-
-world_magnitude_model_units = data['units']
-
-for latitude in range(SAMPLING_MIN_LAT, SAMPLING_MAX_LAT+1, SAMPLING_RES):
-    world_magnitude_model[latitude] = {}
-
-    for longitude in range(SAMPLING_MIN_LON, SAMPLING_MAX_LON+1, SAMPLING_RES):
-        params = urllib.parse.urlencode({'lat1': latitude, 'lon1': longitude, 'lon2': SAMPLING_MAX_LON, 'resultFormat': 'json'})
-        f = urllib.request.urlopen("https://www.ngdc.noaa.gov/geomag-web/calculators/calculateIgrfwmm?key=%s&%s" % (key, params))
-        data = json.loads(f.read())
-        #print(json.dumps(data, indent = 4)) # debugging
-
-        world_magnitude_model[latitude][longitude] = data['result'][0]
-        #print(world_magnitude_model[latitude][longitude])
+def fetch_grid(component):
+    """Whole lookup grid of one magnetic field component."""
+    params = urllib.parse.urlencode({'key': key, 'model': 'WMM', 'magneticComponent': component, 'resultFormat': 'json',
+        'lat1': SAMPLING_MIN_LAT, 'lat2': SAMPLING_MAX_LAT, 'latStepSize': SAMPLING_RES,
+        'lon1': SAMPLING_MIN_LON, 'lon2': SAMPLING_MAX_LON, 'lonStepSize': SAMPLING_RES})
+    return json.loads(urllib.request.urlopen("https://www.ngdc.noaa.gov/geomag-web/calculators/calculateIgrfgrid?" + params).read())
 
 
-def print_wmm_table(key_name):
+def print_wmm_table(key_name, component, units_str):
+    data = fetch_grid(component)
+    grid = {(round(p['latitude']), round(p['longitude'])): p for p in data['result']}
+    latitudes = range(SAMPLING_MIN_LAT, SAMPLING_MAX_LAT+1, SAMPLING_RES)
+    longitudes = range(SAMPLING_MIN_LON, SAMPLING_MAX_LON+1, SAMPLING_RES)
+    values = numpy.array([[grid[(lat, lon)][key_name] for lon in longitudes] for lat in latitudes])
 
-    value_min = float('inf')
-    value_min_lat_lon = ()
-
-    value_max = float('-inf')
-    value_max_lat_lon = ()
-
-    for latitude, lat_row in world_magnitude_model.items():
-        #print(latitude, lat_row)
-        for longitude, result in lat_row.items():
-            #print(result)
-
-            value = float(result[key_name])
-
-            if (value > value_max):
-                value_max = value
-                value_max_lat_lon = (latitude, longitude)
-
-            if (value < value_min):
-                value_min = value
-                value_min_lat_lon = (latitude, longitude)
+    value_min_lat, value_min_lon = numpy.unravel_index(numpy.argmin(values), values.shape)
+    value_max_lat, value_max_lon = numpy.unravel_index(numpy.argmax(values), values.shape)
+    value_min = values.min()
+    value_max = values.max()
 
     # scale the values to fit into int16_t
-    value_scale_max = abs(numpy.iinfo(numpy.int16).max) / abs(value_max)
-    value_scale_min = abs(numpy.iinfo(numpy.int16).min) / abs(value_min)
-    value_scale = min(value_scale_max, value_scale_min)
-
-    units_str = world_magnitude_model_units[key_name].split(' ')[0]
+    value_scale = min(abs(numpy.iinfo(numpy.int16).max) / abs(value_max), abs(numpy.iinfo(numpy.int16).min) / abs(value_min))
 
     # print the table
     print('// Magnetic {} data in {:.4g} {}'.format(key_name, 1.0 / value_scale, units_str))
@@ -163,44 +139,23 @@ def print_wmm_table(key_name):
     print('// Version: {},'.format(data['version']))
     print('// Date: {},'.format(data['result'][0]['date']))
     print('static constexpr const int16_t {}_table[{}][{}]'.format(key_name, LAT_DIM, LON_DIM) + " {")
-    print('\t//    LONGITUDE: ', end='')
-    for l in range(SAMPLING_MIN_LON, SAMPLING_MAX_LON+1, SAMPLING_RES):
-        print('{0:6d},'.format(l), end='')
-    print('')
+    print('\t//    LONGITUDE: ' + ''.join('{0:6d},'.format(lon) for lon in longitudes))
 
-    for latitude, lat_row in world_magnitude_model.items():
-        print('\t/* LAT: {0:3d} */'.format(latitude) + ' { ', end='')
-        latitude_blackout_zone = False
-
-        for longitude, result in lat_row.items():
-
-            value = float(result[key_name])
-
-            # value scaled to fit into int16_t
-            value_int = int(round(value * value_scale))
-            print('{0:6d},'.format(value_int), end='')
-
-            # blackout warning at this latitude
-            try:
-                if result['warning']:
-                    latitude_blackout_zone = True
-
-            except:
-                pass
-
-        if latitude_blackout_zone:
-            print(' }, // WARNING! black out zone')
-        else:
-            print(' },')
+    for row, lat in zip(values, latitudes):
+        # boz_warning: black out zone or the caution zone around it, as defined by the WMM military specification
+        blackout_zone = any('boz_warning' in grid[(lat, lon)] for lon in longitudes)
+        print('\t/* LAT: {0:3d} */ {{ {1} }},{2}'.format(lat, ''.join('{0:6d},'.format(int(round(v * value_scale))) for v in row),
+              ' // WARNING! black out zone' if blackout_zone else ''))
 
     print("};")
 
     print('static constexpr float WMM_{}_SCALE_TO_{} = {:.9g}f;'.format(key_name.upper(), units_str.upper(), 1.0 / value_scale))
-    print('static constexpr float WMM_{}_MIN_{} = {:.1f}f; // latitude: {:.0f}, longitude: {:.0f}'.format(key_name.upper(), units_str.upper(), value_min, value_min_lat_lon[0], value_min_lat_lon[1]))
-    print('static constexpr float WMM_{}_MAX_{} = {:.1f}f; // latitude: {:.0f}, longitude: {:.0f}'.format(key_name.upper(), units_str.upper(), value_max, value_max_lat_lon[0], value_max_lat_lon[1]))
-    print("\n")
+    print('static constexpr float WMM_{}_MIN_{} = {:.1f}f; // latitude: {:.0f}, longitude: {:.0f}'.format(key_name.upper(), units_str.upper(), value_min, latitudes[value_min_lat], longitudes[value_min_lon]))
+    print('static constexpr float WMM_{}_MAX_{} = {:.1f}f; // latitude: {:.0f}, longitude: {:.0f}'.format(key_name.upper(), units_str.upper(), value_max, latitudes[value_max_lat], longitudes[value_max_lon]))
 
 
-print_wmm_table('declination')
-print_wmm_table('inclination')
-print_wmm_table('totalintensity')
+print_wmm_table('declination', 'd', 'degrees')
+print('\n')
+print_wmm_table('inclination', 'i', 'degrees')
+print('\n')
+print_wmm_table('totalintensity', 'f', 'nanoTesla')

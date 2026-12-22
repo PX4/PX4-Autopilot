@@ -184,7 +184,8 @@ void MissionRouteCache::updateMissionLandItemCache(const mission_s &mission)
 	const bool valid_land_index = mission.land_index >= 0 && mission.land_index < mission.count;
 	const int32_t land_index = (valid_dataman_id && valid_land_index) ? mission.land_index : -1;
 
-	if (!missionLandMatchesCache(mission) || land_index != state.index) {
+	if (mission.mission_id != state.mission_id || mission.mission_dataman_id != state.dataman_id
+	    || land_index != state.index || mission.count != state.count) {
 		state = {};
 		state.mission_id = mission.mission_id;
 		state.dataman_id = mission.mission_dataman_id;
@@ -365,11 +366,4 @@ void MissionRouteCache::updateSafePointCache(const mission_s &mission)
 			break;
 		}
 	}
-}
-
-bool MissionRouteCache::missionLandMatchesCache(const mission_s &mission) const
-{
-	return _mission_land.mission_id == mission.mission_id
-	       && _mission_land.count == mission.count
-	       && _mission_land.dataman_id == mission.mission_dataman_id;
 }

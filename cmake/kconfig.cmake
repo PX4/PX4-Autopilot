@@ -41,6 +41,11 @@ file(GLOB zenoh_catalog_msg_files
 	${PX4_SOURCE_DIR}/msg/*.msg
 	${PX4_SOURCE_DIR}/msg/versioned/*.msg
 )
+# Out-of-tree messages, so that Zenoh can bridge them too
+if(EXTERNAL_MODULES_LOCATION)
+	file(GLOB zenoh_catalog_external_msg_files ${EXTERNAL_MODULES_LOCATION}/msg/*.msg)
+	list(APPEND zenoh_catalog_msg_files ${zenoh_catalog_external_msg_files})
+endif()
 execute_process(
 	COMMAND ${PYTHON_EXECUTABLE} ${PX4_SOURCE_DIR}/Tools/zenoh/px_generate_zenoh_topic_files.py
 		--zenoh-config
@@ -342,9 +347,11 @@ if(EXISTS ${BOARD_DEFCONFIG})
 
 	# Serial ports
 	set(board_serial_ports)
-	if(SERIAL_URT6)
-		list(APPEND board_serial_ports URT6:${SERIAL_URT6})
-	endif()
+	foreach(urt_index RANGE 1 9)
+		if(SERIAL_URT${urt_index})
+			list(APPEND board_serial_ports URT${urt_index}:${SERIAL_URT${urt_index}})
+		endif()
+	endforeach()
 	if(SERIAL_GPS1)
 		list(APPEND board_serial_ports GPS1:${SERIAL_GPS1})
 	endif()
@@ -390,10 +397,8 @@ if(EXISTS ${BOARD_DEFCONFIG})
 		set(config_romfs_root ${ROMFSROOT} CACHE INTERNAL "ROMFS root" FORCE)
 	endif()
 
-	# ADDITIONAL INIT
-	if(ADDITIONAL_INIT)
-		set(config_additional_init ${ADDITIONAL_INIT} CACHE INTERNAL "additional init" FORCE)
-	endif()
+	# ADDITIONAL INIT (set unconditionally so clearing the option takes effect in an existing build)
+	set(config_additional_init "${ADDITIONAL_INIT}" CACHE INTERNAL "additional init" FORCE)
 
 	if(UAVCAN_INTERFACES)
 		set(config_uavcan_num_ifaces ${UAVCAN_INTERFACES} CACHE INTERNAL "UAVCAN interfaces" FORCE)

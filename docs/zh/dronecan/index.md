@@ -41,7 +41,9 @@ DroneCAN 以前称为 UAVCAN v0（或简称 UAVCAN）。该名称于 2022 年更
 - 用于 GNSS（GPS、GLONASS、北斗等）的 GNSS 接收机
   - [ARK GPS](../dronecan/ark_gps.md)
   - [ARK RTK GPS](../dronecan/ark_rtk_gps.md)
-  - [CubePilot Here3](https://www.cubepilot.org/#/here/here3)
+  - [CubePilot Here3/Here3+](https://docs.cubepilot.org/here-3-3+/here-3-manual)
+  - [CubePilot Here4](../dronecan/cubepilot_here4.md)
+  - [CubePilot HerePro](https://docs.cubepilot.org/herepro/herepro-manual)
   - [CUAV NEO v2 Pro GNSS](https://doc.cuav.net/gps/neo-series-gnss/en/neo-v2-pro.html)
   - [CUAV NEO 3 Pro GPS](../gps_compass/gps_cuav_neo_3pro.md)
   - [CUAV NEO 3X GPS](../gps_compass/gps_cuav_neo_3x.md)
@@ -66,7 +68,7 @@ DroneCAN 以前称为 UAVCAN v0（或简称 UAVCAN）。该名称于 2022 年更
 - 距离传感器
   - [ARK Dist](ark_dist.md)
   - [Ark Dist MR](ark_dist_mr.md)
-  - [Avionics Anonymous 激光高度计 UAVCAN 接口](../dronecan/avanon_laser_interface.md)
+  - [LightWare DroneCAN Adapter](../sensor/sfxx_lidar.md#dronecan_setup)
   - [RaccoonLab uRangefidner 和测距仪适配器](https://docs.raccoonlab.co/guide/rangefinder/)
   - [Smartmicro 无人机高度计](smartmicro_t132.md)
 
@@ -132,7 +134,7 @@ PX4 的节点 ID 可以通过 [UAVCAN_NODE_ID](../advanced_config/parameter_refe
 :::info
 只有启用相应的 DroneCAN [传感器订阅](#sensors)后，相关传感器参数才可能存在（在 QGC 中可见）！
 
-例如，只有启用 [UAVCAN_SUB_FLOW](../advanced_config/parameter_reference.md#UAVCAN_SUB_FLOW) 后，[SENS_FLOW_MINHGT](../advanced_config/parameter_reference.md#SENS_FLOW_MINHGT) 参数才会出现。
+For example, [SENS_FLOW0_HMIN](../advanced_config/parameter_reference.md#SENS_FLOW0_HMIN) does not exist until [UAVCAN_SUB_FLOW](../advanced_config/parameter_reference.md#UAVCAN_SUB_FLOW) is enabled.
 :::
 
 例如，要使用已连接的 DroneCAN 智能电池，需要启用 [UAVCAN_SUB_BAT](../advanced_config/parameter_reference.md#UAVCAN_SUB_BAT) 参数，使 PX4 订阅并接收 [BatteryInfo](https://dronecan.github.io/Specification/7._List_of_standard_data_types/#batteryinfo) DroneCAN 消息。如果使用的外设需要知道 PX4 是否已解锁，则需要设置 [UAVCAN_PUB_ARM](../advanced_config/parameter_reference.md#UAVCAN_PUB_ARM) 参数，使 PX4 开始发布 [ArmingStatus](https://dronecan.github.io/Specification/7._List_of_standard_data_types/#armingstatus) 消息。当 [UAVCAN_ENABLE](../advanced_config/parameter_reference.md#UAVCAN_ENABLE) 为 `3`（电调输出）时，会自动发布 ArmingStatus。
@@ -209,6 +211,30 @@ PX4 DroneCAN 参数：
 
 在自动驾驶仪上，将流动站对应槽位（由 [SENS_GNSSn_ID](../advanced_config/parameter_reference.md#SENS_GNSS0_ID) 匹配）的 [SENS_GNSSn_HDG](../advanced_config/parameter_reference.md#SENS_GNSS0_HDG) 设为 `Moving base rover`，并设置两个节点的天线偏移量（参见[航向基线](../gps_compass/rtk_gps.md#configuring-gps-as-yaw-heading-source)）。运行旧版固件的节点会减去自身的 `GPS_YAW_OFFSET`；请将该参数保持为 0。
 
+#### Logging the Receiver Output
+
+A GPS node can forward everything its receiver outputs to the flight controller log, over the DroneCAN tunnel ([tunnel.Broadcast](https://dronecan.github.io/Specification/7._List_of_standard_data_types/#broadcast)), while it keeps publishing the position as usual.
+With a u-blox receiver this logs the RF spectrum (UBX-MON-SPAN), the interference monitor (UBX-MON-RF) and the C/N0 of every satellite and signal (UBX-NAV-SAT, UBX-NAV-SIG).
+
+| 设备                | Parameter                                                                                                                | 值                                                     |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------- |
+| GPS node          | [GPS_PUB_TUN](../advanced_config/parameter_reference.md#GPS_PUB_TUN)           | `1`                                                   |
+| GPS node          | [GPS_SAT_INFO](../advanced_config/parameter_reference.md#GPS_SAT_INFO)         | `3` (per satellite and per signal) |
+| GPS node          | [GPS_UBX_SPECTRUM](../advanced_config/parameter_reference.md#GPS_UBX_SPECTRUM) | `1` (u-blox MON-SPAN)              |
+| Flight controller | [UAVCAN_SUB_TUN](../advanced_config/parameter_reference.md#UAVCAN_SUB_TUN)     | `1`                                                   |
+
+`GPS_PUB_TUN` exists only in node firmware built with `CONFIG_UAVCANNODE_TUNNEL` (ARK X20 and ARK GPS), and `GPS_UBX_SPECTRUM` also needs `CONFIG_GPS_UBX_SPAN`.
+`UAVCAN_SUB_TUN` exists only in flight controller firmware built with `CONFIG_UAVCAN_TUNNEL` (ARK flight controllers).
+
+The data is logged as [DronecanTunnel](../msg_docs/DronecanTunnel.md) (`dronecan_tunnel_rx`).
+`Tools/gnss/dronecan_tunnel_extract.py <log.ulg>` writes it to a `.ubx` or `.sbf` file for u-center or RTKLIB, and reports any data lost on the way.
+`Tools/gnss/ubx_analyzer.py <log.ulg> [--reference <good.ulg>]` reports on a u-blox stream: findings in `summary.txt`, and figures that each explain how to read them.
+`--reference` takes a log of a known-good installation to compare signal strength and spectrum against.
+
+The node sends the stream at the lowest CAN priority, as fast as the bus allows.
+An ARK X20 with all of the above produces about 6 kB/s, which takes about 12 % of a 1 Mbit/s bus.
+The flight controller logs its estimate of each bus's load in `can_interface_status` and warns once if it stays above 80 %.
+
 #### Barometer
 
 PX4 DroneCAN 参数：
@@ -241,11 +267,11 @@ PX4 DroneCAN 参数：
 
 其他 PX4 参数：
 
-- 设置 [SENS_FLOW_MINHGT](../advanced_config/parameter_reference.md#SENS_FLOW_MINHGT) 和 [SENS_FLOW_MAXHGT](../advanced_config/parameter_reference.md#SENS_FLOW_MAXHGT)，即光流传感器的最小和最大工作高度。
-- 设置 [SENS_FLOW_MAXR](../advanced_config/parameter_reference.md#SENS_FLOW_MAXR)，即传感器的最大光流角速率。
-- 通过设置 [EKF2_OF_CTRL](../advanced_config/parameter_reference.md#EKF2_OF_CTRL) 启用光流融合。
+- Set [SENS_FLOW0_HMIN](../advanced_config/parameter_reference.md#SENS_FLOW0_HMIN) and [SENS_FLOW0_HMAX](../advanced_config/parameter_reference.md#SENS_FLOW0_HMAX), the minimum and maximum height of the flow sensor.
+- Set [SENS_FLOW0_MAXR](../advanced_config/parameter_reference.md#SENS_FLOW0_MAXR) the maximum angular flow rate of the sensor.
+- Enable optical flow fusion by setting [EKF2_OF0_CTRL](../advanced_config/parameter_reference.md#EKF2_OF0_CTRL).
 - 要禁用 GPS 辅助（可选），请将 [EKF2_GPS_CTRL](../advanced_config/parameter_reference.md#EKF2_GPS_CTRL) 设为 `0`。
-- 如果光流模块未安装在机体重心处，可以使用 [EKF2_OF_POS_X](../advanced_config/parameter_reference.md#EKF2_OF_POS_X)、[EKF2_OF_POS_Y](../advanced_config/parameter_reference.md#EKF2_OF_POS_Y) 和 [EKF2_OF_POS_Z](../advanced_config/parameter_reference.md#EKF2_OF_POS_Z) 补偿偏移。
+- If the optical flow unit is not positioned at the vehicle centre of gravity you can account for the offset using [SENS_FLOW0_POS_X](../advanced_config/parameter_reference.md#SENS_FLOW0_POS_X), [SENS_FLOW0_POS_Y](../advanced_config/parameter_reference.md#SENS_FLOW0_POS_Y) and [SENS_FLOW0_POS_Z](../advanced_config/parameter_reference.md#SENS_FLOW0_POS_Z).
 
 光流传感器需要测距仪数据。不过，测距仪不必集成在同一模块中；若为独立设备，也可以不通过 DroneCAN 连接。如果测距仪通过 DroneCAN 连接（无论是内置还是独立设备），还需要按[距离传感器部分](#distance-sensor-range-finder)（见上文）所述启用它。
 
@@ -268,65 +294,91 @@ DroneCAN 夹爪不需要设置任何 `UAVCAN_SUB_*`、`UAVCAN_PUB_*`、`CANNODE_
 
 使用 [UAVCAN_ESC_IFACE](../advanced_config/parameter_reference.md#UAVCAN_ESC_IFACE) 参数选择用于电调数据输出的 CAN 接口（默认选择所有接口）。请注意，DroneCAN 电调应使用独立的专用 CAN 接口，因为电调消息可能占满总线，使其他节点无法获得足够的带宽。
 
-### 灯光
+### CAN FD
 
-PX4 可以使用标准 DroneCAN [LightsCommand](https://dronecan.github.io/Specification/7._List_of_standard_data_types/#lightscommand) 消息，控制已连接的 DroneCAN 外设上的外部 LED。最多可控制 2 个灯。每个灯均可独立显示[系统状态颜色](../getting_started/led_meanings.md#ui-led)、固定颜色（通常用于指示飞行器朝向），或根据解锁状态在两者之间切换。
+<Badge type="tip" text="main (PX4 v2.0)" />
 
-完整配置说明请参阅 [DroneCAN 灯光](lights.md)。
+Boards built with `CONFIG_UAVCAN_CANFD`, such as the ARK FPV, ARK FMU-v6X and ARK FMU-v6XRT, can run a CAN port as CAN FD.
+Set that port's `UAVCAN_FD_RATEn` (for example [UAVCAN_FD_RATE1](../advanced_config/parameter_reference.md#UAVCAN_FD_RATE1) for CAN1) to the data bit rate.
+[UAVCAN_BITRATE](../advanced_config/parameter_reference.md#UAVCAN_BITRATE) stays the arbitration rate, and `0` keeps the port on classic CAN.
 
-## QGC CANNODE 参数配置
+On a CAN FD port PX4 sends ESC commands (`uavcan.equipment.esc.RawCommand`) as CAN FD frames, which fit 8 ESCs in one frame.
+It answers each request in the format the request came in, so a node that asks in CAN FD, such as an ESC bootloader reading its firmware during an update, gets CAN FD answers.
+Everything else PX4 sends stays classic, and it receives both formats.
 
-QGroundControl 可以查看和修改连接到飞行控制器的 CAN 设备参数，前提是这些设备在 QGC 启动之前已连接到飞行控制器。
+Every node on a CAN FD bus must support CAN FD.
+A data rate the board's CAN clock can't make leaves the port on classic CAN and logs an error.
+On the ARK FMU-v6XRT we recommend 4 Mbit/s or less.
+`uavcan status` shows each port's data rate and the CAN FD frames it sent and received.
 
-CAN 节点在[机体设置 > 参数](../advanced_config/parameters.md)中以独立分区显示，名称为 _Component X_，其中 X 为节点 ID。例如，下面的截图显示了节点 ID 为 125 的 CAN GPS 的参数（位于 _Standard_、_System_ 和 _Developer_ 参数分组之后）。
+### Lights
 
-![QGC 参数页面中选中的 DroneCAN 节点](../../assets/can/dronecan/qgc_can_parameters.png)
+PX4 可以使用标准 DroneCAN [LightsCommand](https://dronecan.github.io/Specification/7._List_of_standard_data_types/#lightscommand) 消息，控制已连接的 DroneCAN 外设上的外部 LED。
+Up to 2 lights acan be controlled.
+Each light can independently show [system status colours](../getting_started/led_meanings.md#ui-led), a fixed colour (commonly used for indicating aircraft orientation), or switch between both depending on arm state.
 
-可配置的常用 CANNODE 参数包括：
+See [DroneCAN Lights](lights.md) for full configuration details.
 
-- [CANNODE_NODE_ID](../advanced_config/parameter_reference.md#CANNODE_NODE_ID)：设置静态节点 ID（1-125），或设为 0 以使用动态分配。更多信息请参阅 [PX4 DroneCAN 固件 > 静态节点 ID](px4_cannode_fw.md#static-node-id)。
-- [CANNODE_TERM](../advanced_config/parameter_reference.md#CANNODE_TERM)：在总线的最后一个节点上启用 CAN 总线终端电阻。
+## QGC CANNODE Parameter Configuration
+
+QGroundControl can inspect and modify parameters belonging to CAN devices attached to the flight controller, provided the device are connected to the flight controller before QGC is started.
+
+CAN nodes are displayed separate sections in [Vehicle Settings > Parameters](../advanced_config/parameters.md) named _Component X_, where X is the node ID.
+For example, the screenshot below shows the parameters for a CAN GPS with node id 125 (after the _Standard_, _System_, and _Developer_ parameter groupings).
+
+![QGC Parameter showing selected DroneCAN node](../../assets/can/dronecan/qgc_can_parameters.png)
+
+Common CANNODE parameters that you can configure include:
+
+- [CANNODE_NODE_ID](../advanced_config/parameter_reference.md#CANNODE_NODE_ID): Set a static node ID (1-125) or use 0 for dynamic allocation. See [PX4 DroneCAN Firmware > Static Node ID](px4_cannode_fw.md#static-node-id) for more information.
+- [CANNODE_TERM](../advanced_config/parameter_reference.md#CANNODE_TERM): Enable CAN bus termination on the last node in the bus.
 
 ## 设备专用设置
 
-除非设备专用文档中特别说明，否则大多数 DroneCAN 节点不需要进一步设置。
+Most DroneCAN nodes require no further setup, unless specifically noted in their device-specific documentation.
 
 ## 固件更新
 
-PX4 可以通过 DroneCAN 升级设备固件。
+PX4 can upgrade device firmware over DroneCAN.
 
 :::info
-PX4 通过检查是否存在 **APDescriptor** 来识别有效的固件二进制文件（`.bin`）。APDescriptor 是嵌入在 `.bin` 文件中的元数据块，包含目标板 ID、固件版本和校验和。
-PX4 使用此描述符将各个二进制文件与正确的节点匹配，并确定是否需要更新。
+PX4 identifies valid firmware binaries (`.bin`) based on the presence of an **APDescriptor** — a metadata block embedded in the `.bin` file that contains the target board ID, firmware version, and a checksum.
+PX4 uses this descriptor to match each binary to the correct node and to determine whether an update is needed.
 :::
 
-### 获取固件
+### Getting Firmware
 
-每个 PX4 发布版本都会将由 PX4 构建的 CAN 节点固件以 `<target>.uavcan.bin` 的形式发布（例如 `cuav_can-gps-v1_default.uavcan.bin`），并作为附件提供在 [GitHub 发布页面](https://github.com/PX4/PX4-Autopilot/releases)中。使用 `make <target>` 自行构建 CAN 节点目标时，`.uavcan.bin` 文件会写入 `build/<target>/`。
+Every PX4 release publishes the firmware for CAN nodes built by PX4 as `<target>.uavcan.bin` (for example `cuav_can-gps-v1_default.uavcan.bin`), attached to the [GitHub release](https://github.com/PX4/PX4-Autopilot/releases).
+When you build a CAN node target yourself with `make <target>`, the `.uavcan.bin` file is written to `build/<target>/`.
 
 :::info
-飞行控制器构建已无法在其 ROMFS 中嵌入 CAN 节点固件。
-`CONFIG_BOARD_UAVCAN_PERIPHERALS` 板级选项及使用该选项的 `px4_fmu-v5_uavcanv0periph` 构建（嵌入 CUAV CAN GPS v1 固件）已在 PX4 v1.18 之后移除。请改为按下文所述，将节点的 `.uavcan.bin` 文件复制到 SD 卡。
+Flight controller builds can no longer embed CAN node firmware in their ROMFS.
+The `CONFIG_BOARD_UAVCAN_PERIPHERALS` board option and the `px4_fmu-v5_uavcanv0periph` build that used it (embedding CUAV CAN GPS v1 firmware) were removed after PX4 v1.18.
+Copy the node's `.uavcan.bin` to the SD card as described below instead.
 :::
 
-### 固件目录
+### Firmware Directories
 
-重启之前，请将固件二进制文件放入 SD 卡上的以下任一位置：
+Place firmware binaries in one of these locations on the SD card before rebooting:
 
-- **SD 卡根目录**（`/fs/microsd/`）：手动更新最简单的选择。
-- **暂存目录**（`/fs/microsd/ufw_staging/`）：远程更新或通过程序更新的首选位置。启动时，在刷写任何节点之前，文件会被移至 `/fs/microsd/ufw/`，以避免在机体运行期间上传固件造成写入冲突。
+- **SD card root** (`/fs/microsd/`): Simplest option for manual updates.
+- **Staging directory** (`/fs/microsd/ufw_staging/`): Preferred for remote/programmatic updates.
+  Files are moved to `/fs/microsd/ufw/` at boot before any node is flashed, avoiding write conflicts if firmware is uploaded while the vehicle is running.
 
-启动时，PX4 会扫描这两个位置，从每个文件的 _APDescriptor_ 中读取板 ID，并将文件复制到 `/fs/microsd/ufw/<board_id>.bin`。随后会删除源文件。然后，对于已连接且运行版本与固件不匹配的节点，会通过 CAN 总线刷写固件。
+On boot, PX4 scans both locations, reads the board ID from the _APDescriptor_ of each file, and copies them to `/fs/microsd/ufw/<board_id>.bin`.
+The source file is then deleted.
+Any connected node whose running version does not match is then flashed over the CAN bus.
 
-### 远程更新
+### Remote Update
 
-将对应的 bin 文件上传到 `/fs/microsd/ufw_staging/`，即可进行远程更新。
-PX4 将在下次启动时更新固件。
+Remote updates can be made by uploading the corresponding bin files to `/fs/microsd/ufw_staging/`.
+PX4 will then update firmware on next boot.
 
-这种方法可以从归档文件（包含目标 CAN 节点 `.bin` 文件的 `.zip` 或 `.tar` 文件）中高效地批量更新二进制固件。
+This approach enables efficient mass-update of binaries from archives (`.zip` or `.tar` that contains `.bin` files for the target CAN nodes).
 
 :::info
-Auterion 使用此工作流程的一种形式，为基于 SkyNode 的设备更新 CAN 固件。通过为 `upload_skynode.sh` 脚本指定多个 `--ext-fw` 选项，可以将多个固件文件打包并上传到伴随计算机侧的某个目录。
+Auterion uses a form of this workflow to update CAN firmware to SkyNode based devices.
+The `upload_skynode.sh` script with multiple `--ext-fw` flags is used to bundle a number of firmware files and upload them to a directory on the companion-computer part.
 
 ```sh
 ./Tools/auterion/upload_skynode.sh \
@@ -336,39 +388,39 @@ Auterion 使用此工作流程的一种形式，为基于 SkyNode 的设备更�
   --ext-fw=build/auterion_canio_default/some_other_default.uavcan.bin
 ```
 
-随后，另一个工具会通过本地数据库检查哪些文件已上传，并仅将相关文件提取到 PX4 固件暂存区。
+Another tool then checks which files were already uploaded using a local database and extracts just the relevant files to the PX4 firmware staging area.
 :::
 
 ## 故障处理
 
-**问**：我的 DroneCAN 设备无法工作。
+**Q**: My DroneCAN devices aren't working.
 
-**答**：检查 `UAVCAN_ENABLE` 参数是否设置正确。要查看 PX4 在 CAN 总线上检测到的设备或节点列表，请打开 NSH（即进入 QGroundControl 的 MAVLink 控制台）并输入 `uavcan status`。
-
----
-
-**问**：DNA 服务器没有分配节点 ID。
-
-**答**：PX4 需要 SD 卡才能执行动态节点分配。请确认已插入一张 SD 卡（且能正常工作），然后重启。
+**A**: Check that the `UAVCAN_ENABLE` parameter is set correctly. To see a list of devices/nodes that PX4 has detected on the CAN bus, open NSH (i.e. go to the QGroundControl MAVLink Console) and type `uavcan status`.
 
 ---
 
-**问**：解锁后电机不转。
+**Q**: The DNA server isn't giving out node IDs.
 
-**答**：
-
-- 请确保将 `UAVCAN_ENABLE` 设为 `3`，以启用 DroneCAN 电调输出。
-- 请确保已设置 `UAVCAN_ESC_IFACE`，以启用电调所用的 CAN 接口。
+**A**: PX4 requires an SD card to perform dynamic node allocation. Make sure you have (a working) one inserted and reboot.
 
 ---
 
-**问**：只有增大油门后电机才开始转动。
+**Q**: The motors aren't spinning when armed.
 
-**答**：使用[执行器 > 执行器测试](../config/actuators.md#actuator-testing)，确认电机输出的最小值设置正确。
+**A**:
+
+- Make sure `UAVCAN_ENABLE` is set to `3` to enable DroneCAN ESC output.
+- Make sure `UAVCAN_ESC_IFACE` is set to enable the CAN interface(s) used for ESCs.
+
+---
+
+**Q**: The motors don't spin until throttle is increased.
+
+**A**: Use [Acutator > Actuator Testing](../config/actuators.md#actuator-testing) to confirm that the motor outputs are set to the correct minimum values.
 
 ## 实用链接
 
-- [主页](https://dronecan.github.io)（dronecan.github.io）
-- [协议规范](https://dronecan.github.io/Specification/1._Introduction/)（dronecan.github.io）
-- [实现](https://dronecan.github.io/Implementations/)（dronecan.github.io）
-- [Cyphal/CAN 设备互连](https://wiki.zubax.com/public/cyphal/CyphalCAN-device-interconnection?pageId=2195476)（kb.zubax.com）
+- [Home Page](https://dronecan.github.io) (dronecan.github.io)
+- [Protocol Specification](https://dronecan.github.io/Specification/1._Introduction/) (dronecan.github.io)
+- [Implementations](https://dronecan.github.io/Implementations/) (dronecan.github.io)
+- [Cyphal/CAN Device Interconnection](https://wiki.zubax.com/public/cyphal/CyphalCAN-device-interconnection?pageId=2195476) (kb.zubax.com)

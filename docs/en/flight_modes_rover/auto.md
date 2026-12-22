@@ -15,14 +15,12 @@ The following commands can be used in missions at time of writing (PX4 v1.16):
 
 | QGC mission item    | Command                                     | Description                                       |
 | ------------------- | ------------------------------------------- | ------------------------------------------------- |
-| Mission start       | [MAV_CMD_MISSION_START]                     | Starts the mission.                               |
 | Waypoint            | [MAV_CMD_NAV_WAYPOINT]                      | Navigate to waypoint.                             |
 | Return to launch    | [MAV_CMD_NAV_RETURN_TO_LAUNCH]              | Return to the launch location.                    |
 | Change speed        | [MAV_CMD_DO_CHANGE_SPEED]                   | Change the speed setpoint                         |
 | Set launch location | [MAV_CMD_DO_SET_HOME]                       | Changes launch location to specified coordinates. |
 | Jump to item (all)  | [MAV_CMD_DO_JUMP] (and other jump commands) | Jump to specified mission item.                   |
 
-[MAV_CMD_MISSION_START]: https://mavlink.io/en/messages/common.html#MAV_CMD_MISSION_START
 [MAV_CMD_NAV_WAYPOINT]: https://mavlink.io/en/messages/common.html#MAV_CMD_NAV_WAYPOINT
 [MAV_CMD_NAV_RETURN_TO_LAUNCH]: https://mavlink.io/en/messages/common.html#MAV_CMD_NAV_RETURN_TO_LAUNCH
 [MAV_CMD_DO_CHANGE_SPEED]: https://mavlink.io/en/messages/common.html#MAV_CMD_DO_CHANGE_SPEED
@@ -46,7 +44,7 @@ While the mode is active, the course and speed can be changed with these MAVLink
 
 - [MAV_CMD_GUIDED_CHANGE_HEADING](https://mavlink.io/en/messages/common.html#MAV_CMD_GUIDED_CHANGE_HEADING): Set a new course over ground (degrees, 0 = north) with `HEADING_TYPE = 0` (Course over Ground). Other heading types are rejected.
 - [MAV_CMD_DO_CHANGE_SPEED](https://mavlink.io/en/messages/common.html#MAV_CMD_DO_CHANGE_SPEED): Set a new ground speed via param2 (m/s), applied immediately and limited to [RO_SPEED_LIM](../advanced_config/parameter_reference.md#RO_SPEED_LIM).
-  `0` stops the rover, negative values keep the current speed setpoint. |
+  `0` stops the rover, negative values keep the current speed setpoint.
 
 The rover tries to track the commanded course over ground.
 Ackermann and differential rovers correct their heading by the estimated drift angle so that their course over ground matches the course setpoint, the way a fixed-wing vehicle crabs into the wind.

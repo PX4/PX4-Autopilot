@@ -1,5 +1,10 @@
 # Modules Reference: Distance Sensor (Driver)
 
+::: info
+**This page is [auto-generated](https://github.com/PX4/PX4-Autopilot/blob/main/Tools/px4moduledoc/markdownout.py) from the source code** using the build command: `make module_documentation`.
+Do not edit it directly; fix the module documentation in the [PX4-Autopilot](https://github.com/PX4/PX4-Autopilot) source instead.
+:::
+
 ## afbrs50
 
 Source: [drivers/distance_sensor/broadcom/afbrs50](https://github.com/PX4/PX4-Autopilot/tree/main/src/drivers/distance_sensor/broadcom/afbrs50)
@@ -396,6 +401,43 @@ pga460 <command> [arguments...]
    stop
 
    help
+```
+
+## ptgl100
+
+Source: [drivers/distance_sensor/ptgl100](https://github.com/PX4/PX4-Autopilot/tree/main/src/drivers/distance_sensor/ptgl100)
+
+### Description
+
+Serial driver for the JRT PTGL-100 laser rangefinder (460800 baud, 8N1).
+Set SENS_PTGL100_CFG to an unused serial port and reboot to start automatically.
+SENS_PTGL100_ROT selects orientation (downward by default).
+
+Publishes distance_sensor for MAVLink DISTANCE_SENSOR and the default ULog profile.
+Use `listener distance_sensor` to view data, and `ptgl100 status` for its instance.
+Uses the revised 0x68/0x69 protocol with 24-bit distances in millimetres.
+
+### Examples
+
+```
+ptgl100 start -d /dev/ttyS1
+ptgl100 status
+ptgl100 stop
+```
+
+### Usage {#ptgl100_usage}
+
+```
+ptgl100 <command> [arguments...]
+ Commands:
+   start
+     -d <val>    Serial device
+     [-R <val>]  Sensor rotation
+                 default: 25
+
+   stop
+
+   status        print status info
 ```
 
 ## sony_asdt1

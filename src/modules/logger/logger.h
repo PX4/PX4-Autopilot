@@ -79,6 +79,7 @@ struct LoggerSubscription : public uORB::SubscriptionInterval {
 	{}
 
 	uint8_t msg_id{MSG_ID_INVALID};
+	bool enabled{true}; ///< if false, the topic is not written to the log
 };
 
 class Logger : public ModuleBase, public ModuleParams
@@ -170,6 +171,7 @@ private:
 
 	static constexpr int		MAX_MISSION_TOPICS_NUM = 5; /**< Maximum number of mission topics */
 	static constexpr unsigned	MAX_NO_LOGFILE = 999;	/**< Maximum number of log files */
+	static constexpr unsigned	MAX_QUEUED_MESSAGES_PER_LOOP = 8; /**< Most messages of one queued topic written per loop */
 	static constexpr const char	*LOG_ROOT[(int)LogType::Count] = {
 		PX4_STORAGEDIR "/log",
 		CONFIG_BOARD_ROOT_PATH "/mission_log"
@@ -225,6 +227,14 @@ private:
 	 * Get log file name with directory (create it if necessary)
 	 */
 	int get_log_file_name(LogType type, char *file_name, size_t file_name_size, bool notify);
+
+	/**
+	 * Point the sensor_gyro_fifo/sensor_accel_fifo subscriptions to the instance of the currently selected IMU
+	 */
+	void select_imu_fifo_instances();
+
+	template<typename T>
+	void select_fifo_instance(int sub_idx, uint32_t device_id);
 
 	void start_log_file(LogType type);
 
@@ -371,6 +381,8 @@ private:
 
 	LoggerSubscription	 			*_subscriptions{nullptr}; ///< all subscriptions for full & mission log (in front)
 	int						_num_subscriptions{0};
+	int						_gyro_fifo_sub_idx{-1}; ///< sensor_gyro_fifo subscription added by the logging profile
+	int						_accel_fifo_sub_idx{-1}; ///< sensor_accel_fifo subscription added by the logging profile
 	MissionSubscription 				_mission_subscriptions[MAX_MISSION_TOPICS_NUM] {}; ///< additional data for mission subscriptions
 	int						_num_mission_subs{0};
 	LoggerSubscription				_event_subscription; ///< Subscription for the event topic (handled separately)
@@ -420,9 +432,9 @@ private:
 		(ParamBool<px4::params::SDLOG_BOOT_BAT>) _param_sdlog_boot_bat,
 		(ParamBool<px4::params::SDLOG_UUID>) _param_sdlog_uuid
 #if defined(PX4_CRYPTO)
-		, (ParamInt<px4::params::SDLOG_ALGORITHM>) _param_sdlog_crypto_algorithm,
-		(ParamInt<px4::params::SDLOG_KEY>) _param_sdlog_crypto_key,
-		(ParamInt<px4::params::SDLOG_EXCH_KEY>) _param_sdlog_crypto_exchange_key
+		, (ParamInt<px4::params::SDLOG_ALGORITHM>) _param_sdlog_algorithm,
+		(ParamInt<px4::params::SDLOG_KEY>) _param_sdlog_key,
+		(ParamInt<px4::params::SDLOG_EXCH_KEY>) _param_sdlog_exch_key
 #endif // PX4_CRYPTO
 	)
 };

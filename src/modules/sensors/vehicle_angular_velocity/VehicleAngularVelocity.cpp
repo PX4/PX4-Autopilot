@@ -33,6 +33,7 @@
 
 #include "VehicleAngularVelocity.hpp"
 
+#include <lib/instance_param/InstanceParam.hpp>
 #include <px4_platform_common/log.h>
 
 #include <uORB/topics/vehicle_imu_status.h>
@@ -42,11 +43,16 @@ using namespace matrix;
 namespace sensors
 {
 
-VehicleAngularVelocity::VehicleAngularVelocity() :
+VehicleAngularVelocity::VehicleAngularVelocity(int8_t imu_instance) :
 	ModuleParams(nullptr),
-	ScheduledWorkItem(MODULE_NAME, px4::wq_configurations::rate_ctrl)
+	ScheduledWorkItem(MODULE_NAME, px4::wq_configurations::rate_ctrl),
+	_imu_instance(imu_instance)
 {
 	_vehicle_angular_velocity_pub.advertise();
+
+	if (_imu_instance >= 0) {
+		_vehicle_angular_velocity_imu_pub.advertise();
+	}
 }
 
 VehicleAngularVelocity::~VehicleAngularVelocity()
@@ -203,22 +209,32 @@ void VehicleAngularVelocity::ResetFilters(const hrt_abstime &time_now_us)
 
 void VehicleAngularVelocity::SensorBiasUpdate(bool force)
 {
-	// find corresponding estimated sensor bias
 	if (_estimator_selector_status_sub.updated()) {
 		estimator_selector_status_s estimator_selector_status;
 
 		if (_estimator_selector_status_sub.copy(&estimator_selector_status)) {
-			_estimator_sensor_bias_sub.ChangeInstance(estimator_selector_status.primary_instance);
+			_estimator_primary_instance = estimator_selector_status.primary_instance;
+			force = true;
 		}
 	}
 
-	if (_estimator_sensor_bias_sub.updated() || force) {
-		estimator_sensor_bias_s bias;
+	// bias of the filtered gyro: from the primary estimator if it estimates this gyro, otherwise from the first one that does
+	// (with SENS_IMU_MODE 3 and EKF2_MULTI_IMU every gyro has its own estimator, so each removes its own bias before the median)
+	if (_estimator_sensor_bias_subs.updated() || force) {
+		bool found = false;
 
-		if (_estimator_sensor_bias_sub.copy(&bias) && (bias.gyro_device_id == _selected_sensor_device_id)) {
-			_bias = Vector3f{bias.gyro_bias};
+		// copy every instance so that updated() only fires again on new data
+		for (int i = 0; i < _estimator_sensor_bias_subs.size(); i++) {
+			estimator_sensor_bias_s bias;
 
-		} else {
+			if (_estimator_sensor_bias_subs[i].copy(&bias) && (bias.gyro_device_id == _selected_sensor_device_id)
+			    && (!found || (i == _estimator_primary_instance))) {
+				_bias = Vector3f{bias.gyro_bias};
+				found = true;
+			}
+		}
+
+		if (!found) {
 			_bias.zero();
 		}
 	}
@@ -257,6 +273,20 @@ bool VehicleAngularVelocity::SensorSelectionUpdate(const hrt_abstime &time_now_u
 		// if no gyro selected or healthy then use fallback
 		if ((device_id == 0) || !selected_device_id_valid) {
 			device_id = device_id_first_valid_imu;
+		}
+
+		_sensor_selection_gyro_device_id = sensor_selection.gyro_device_id;
+
+		if (_imu_instance >= 0) {
+			// always filter the same gyro, the selection only decides which instance publishes the median
+			const sensor_gyro_s gyro = uORB::SubscriptionData<sensor_gyro_s> {ORB_ID(sensor_gyro), (uint8_t)_imu_instance} .get();
+
+			// wait quietly while this gyro is missing instead of reporting it on every retry
+			if ((gyro.device_id == 0) || (time_now_us > gyro.timestamp + 1_s)) {
+				return false;
+			}
+
+			device_id = gyro.device_id;
 		}
 
 		if ((_selected_sensor_device_id != device_id) || force) {
@@ -403,19 +433,14 @@ void VehicleAngularVelocity::ParametersUpdate(bool force)
 		}
 
 		// gyro notch filter frequency or bandwidth changed
-		static constexpr FloatParamInstances<NUM_NOTCH_FILTERS> nf_freq_params{"IMU_GYRO_NF", "_FRQ"};
-		static constexpr FloatParamInstances<NUM_NOTCH_FILTERS> nf_bw_params{"IMU_GYRO_NF", "_BW"};
-
-		static_assert(nf_freq_params.allFound() && nf_bw_params.allFound(),
-			      "NUM_NOTCH_FILTERS larger than num_notch_filters in imu_gyro_parameters.yaml");
-		static_assert(findFloatParamInstance("IMU_GYRO_NF", NUM_NOTCH_FILTERS, "_FRQ") == PARAM_INVALID,
-			      "NUM_NOTCH_FILTERS smaller than num_notch_filters in imu_gyro_parameters.yaml");
+		static constexpr instance_param::Family<float, NUM_NOTCH_FILTERS> nf_freq_params{"IMU_GYRO_NF${i}_FRQ"};
+		static constexpr instance_param::Family<float, NUM_NOTCH_FILTERS> nf_bw_params{"IMU_GYRO_NF${i}_BW"};
 
 		for (int i = 0; i < NUM_NOTCH_FILTERS; i++) {
 			float nf_freq = 0.f;
 			float nf_bw = 0.f;
-			param_get_mark_used(nf_freq_params.handle[i], &nf_freq);
-			param_get_mark_used(nf_bw_params.handle[i], &nf_bw);
+			param_get_mark_used(nf_freq_params.handles[i], &nf_freq);
+			param_get_mark_used(nf_bw_params.handles[i], &nf_bw);
 
 			const bool nf_enabled_prev = (_notch_filter_freq_param[i] > 0.f) && (_notch_filter_bw_param[i] > 0.f);
 			const bool nf_enabled = (nf_freq > 0.f) && (nf_bw > 0.f);
@@ -686,11 +711,13 @@ void VehicleAngularVelocity::UpdateDynamicNotchFFT(const hrt_abstime &time_now_u
 		sensor_gyro_fft_s sensor_gyro_fft;
 
 		if (_sensor_gyro_fft_sub.copy(&sensor_gyro_fft)
-		    && (sensor_gyro_fft.device_id == _selected_sensor_device_id)
-		    && (time_now_us < sensor_gyro_fft.timestamp + DYNAMIC_NOTCH_FITLER_TIMEOUT)
-		    && ((fabsf(sensor_gyro_fft.sensor_sample_rate_hz - _filter_sample_rate_hz) / _filter_sample_rate_hz) < 0.02f)) {
+		    && ((sensor_gyro_fft.device_id == _selected_sensor_device_id) || (_imu_instance >= 0)) // FFT of the selected gyro
+		    && (time_now_us < sensor_gyro_fft.timestamp + DYNAMIC_NOTCH_FITLER_TIMEOUT)) {
 
 			static constexpr float peak_freq_min = 10.f; // lower bound TODO: configurable?
+
+			// the peaks are physical frequencies, a gyro sampled at another rate can notch them below its own Nyquist frequency
+			const float peak_freq_max = 0.5f * _filter_sample_rate_hz;
 
 			const float bandwidth = math::constrain(sensor_gyro_fft.resolution_hz, 8.f, 30.f); // TODO: base on numerical limits?
 
@@ -703,7 +730,7 @@ void VehicleAngularVelocity::UpdateDynamicNotchFFT(const hrt_abstime &time_now_u
 
 					auto &nf = _dynamic_notch_filter_fft[axis][peak];
 
-					if (peak_freq > peak_freq_min) {
+					if ((peak_freq > peak_freq_min) && (peak_freq < peak_freq_max)) {
 						// update filter parameters if frequency changed or forced
 						if (force || !nf.initialized() || (fabsf(nf.getNotchFreq() - peak_freq) > 0.1f)) {
 							nf.setParameters(_filter_sample_rate_hz, peak_freq, bandwidth);
@@ -929,7 +956,6 @@ bool VehicleAngularVelocity::CalibrateAndPublish(const hrt_abstime &timestamp_sa
 {
 	if (timestamp_sample >= _last_publish + _publish_interval_min_us) {
 
-		// Publish vehicle_angular_velocity
 		vehicle_angular_velocity_s angular_velocity;
 		angular_velocity.timestamp_sample = timestamp_sample;
 
@@ -941,8 +967,24 @@ bool VehicleAngularVelocity::CalibrateAndPublish(const hrt_abstime &timestamp_sa
 		_angular_acceleration = _calibration.rotation() * angular_acceleration_uncalibrated;
 		_angular_acceleration.copyTo(angular_velocity.xyz_derivative);
 
-		angular_velocity.timestamp = hrt_absolute_time();
-		_vehicle_angular_velocity_pub.publish(angular_velocity);
+		bool publish = true;
+
+		if (_imu_instance >= 0) {
+			angular_velocity.timestamp = hrt_absolute_time();
+			_vehicle_angular_velocity_imu_pub.publish(angular_velocity);
+
+			// only the instance of the selected gyro publishes, the median of all IMUs
+			publish = (_selected_sensor_device_id == _sensor_selection_gyro_device_id);
+
+			if (publish) {
+				ApplyImuMedian(angular_velocity);
+			}
+		}
+
+		if (publish) {
+			angular_velocity.timestamp = hrt_absolute_time();
+			_vehicle_angular_velocity_pub.publish(angular_velocity);
+		}
 
 		// shift last publish time forward, but don't let it get further behind than the interval
 		_last_publish = math::constrain(_last_publish + _publish_interval_min_us,
@@ -952,6 +994,29 @@ bool VehicleAngularVelocity::CalibrateAndPublish(const hrt_abstime &timestamp_sa
 	}
 
 	return false;
+}
+
+void VehicleAngularVelocity::ApplyImuMedian(vehicle_angular_velocity_s &angular_velocity)
+{
+	// latest output of two other recent IMUs
+	vehicle_angular_velocity_s imu[2];
+	int count = 0;
+
+	for (int i = 0; (i < MAX_SENSOR_COUNT) && (count < 2); i++) {
+		if ((i != _vehicle_angular_velocity_imu_pub.get_instance()) && _vehicle_angular_velocity_imu_subs[i].copy(&imu[count])
+		    && (angular_velocity.timestamp_sample < imu[count].timestamp_sample + IMU_MEDIAN_SAMPLE_TIMEOUT_US)) {
+			count++;
+		}
+	}
+
+	if (count == 2) {
+		// per-axis median of three
+		for (int axis = 0; axis < 3; axis++) {
+			angular_velocity.xyz[axis] = median3(angular_velocity.xyz[axis], imu[0].xyz[axis], imu[1].xyz[axis]);
+			angular_velocity.xyz_derivative[axis] = median3(angular_velocity.xyz_derivative[axis], imu[0].xyz_derivative[axis],
+								imu[1].xyz_derivative[axis]);
+		}
+	}
 }
 
 void VehicleAngularVelocity::PrintStatus()

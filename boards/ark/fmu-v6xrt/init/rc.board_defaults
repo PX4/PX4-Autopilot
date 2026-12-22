@@ -33,6 +33,17 @@ then
 	param set-default HEATER1_SENS_ID 3407882
 fi
 
+if ver hwtypecmp ARKV6XRT001
+then
+	# Rev 2.0: the LSM6DSV32X on SPI1 takes the same role, primary IMU and
+	# heater reference.
+	param set-default CAL_ACC0_ID 1245194
+	param set-default CAL_GYRO0_ID 1245194
+	param set-default CAL_ACC0_PRIO 100
+	param set-default CAL_GYRO0_PRIO 100
+	param set-default HEATER1_SENS_ID 1245194
+fi
+
 param set-default RC_CRSF_PRT_CFG 300
 param set-default RC_SBUS_PRT_CFG 0
 

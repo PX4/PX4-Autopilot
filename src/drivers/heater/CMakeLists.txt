@@ -38,4 +38,6 @@ px4_add_module(
 		heater.cpp
 	MODULE_CONFIG
 		module.yaml
+	DEPENDS
+		InstanceParam
 	)

@@ -17,3 +17,11 @@ menuconfig CONTROL_ALLOCATOR_RPM_CONTROL
 	depends on MODULES_CONTROL_ALLOCATOR
 	---help---
 		Add support for controlling the helicopter main rotor rpm
+
+menuconfig CONTROL_ALLOCATOR_THRUST_VECTORING
+	bool "Include the thrust vectoring airframe"
+	default n
+	depends on MODULES_CONTROL_ALLOCATOR
+	select MC_RATE_CONTROL_GYROSCOPIC_COMPENSATION if MODULES_MC_RATE_CONTROL
+	---help---
+		Add support for a single rotor whose wake is deflected by vanes (CA_AIRFRAME 16)

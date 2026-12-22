@@ -169,7 +169,7 @@ void DetectAndAvoid::process_traffic()
 
 	const hrt_abstime now = hrt_absolute_time();
 
-	if ((_time_last_buffer_clean == 0) || ((now - _time_last_buffer_clean) > kOwnshipPositionTimeout)) {
+	if ((_time_last_buffer_clean == 0) || (now > _time_last_buffer_clean + kOwnshipPositionTimeout)) {
 		_time_last_buffer_clean = now;
 
 		if (_conflict_tracker.remove_stale_conflicts(now,
@@ -253,7 +253,7 @@ bool DetectAndAvoid::transponder_data_valid(const transponder_report_s &report, 
 	const hrt_abstime local_age = now - report.timestamp;
 	const hrt_abstime source_age = static_cast<hrt_abstime>(report.tslc) * 1_s;
 
-	if (local_age > timeout_us || source_age > (timeout_us - local_age)) {
+	if (local_age > timeout_us || (source_age + local_age > timeout_us)) {
 		PX4_DEBUG("DAA: transponder data rejected, too old.");
 		return false;
 	}
@@ -431,11 +431,11 @@ void DetectAndAvoid::evaluate_and_publish_action()
 void DetectAndAvoid::refresh_ownship_ids()
 {
 	_ownship_ids = {};
-	_ownship_ids.icao = _vehicle_adsb_icao.get();
-	_ownship_ids.icao_2 = _vehicle_adsb_icao_2.get();
+	_ownship_ids.icao = _param_adsb_icao_id.get();
+	_ownship_ids.icao_2 = _param_adsb_icao_id_2.get();
 
-	_ownship_ids.callsign = DaaEncodedId::callsign_params_to_uint64(_vehicle_adsb_callsign_1.get(),
-				_vehicle_adsb_callsign_2.get());
+	_ownship_ids.callsign = DaaEncodedId::callsign_params_to_uint64(_param_adsb_callsign_1.get(),
+				_param_adsb_callsign_2.get());
 
 #ifndef BOARD_HAS_NO_UUID
 	px4_guid_t px4_guid {};
@@ -537,7 +537,6 @@ void DetectAndAvoid::publish_action_command(const DaaAction requested_action)
 		}
 
 	case DaaAction::kReturnMode: {
-			_navigator->set_rtl_return_alt_min(true);
 			vcmd.command = vehicle_command_s::VEHICLE_CMD_NAV_RETURN_TO_LAUNCH;
 			break;
 		}
