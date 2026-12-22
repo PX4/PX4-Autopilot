@@ -581,10 +581,9 @@ UavcanNode::init(uavcan::NodeID node_id, UAVCAN_DRIVER::BusEvent &bus_events)
 
 	int ret;
 
-#if defined(CONFIG_UAVCAN_ARMING_CONTROLLER) || defined(CONFIG_UAVCAN_OUTPUTS_CONTROLLER)
+	// Read in every configuration: the UavcanServers start below uses it too
 	int32_t uavcan_enable = 0;
 	(void)param_get(param_find("UAVCAN_ENABLE"), &uavcan_enable);
-#endif
 
 	// Publish ArmingStatus when ESC output is enabled. Many DroneCAN ESCs
 	// ignore RawCommand unless they see STATUS_FULLY_ARMED, including during actuator tests.
