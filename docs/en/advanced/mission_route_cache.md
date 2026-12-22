@@ -48,7 +48,7 @@ For each rally point, the planner searches the route for places where the vehicl
 Caching these positions reduces the CPU time needed for repeated checks, especially on long missions with many rally points.
 
 If these checks take too long on your flight controller, enable `CONFIG_NAVIGATOR_RALLY_PROJECTION_CACHE=y` in the board configuration and check that the firmware fits in flash and RAM.
-This option requires the full mission cache and is off by default.
+This option requires the full mission cache and is off by default; `px4_fmu-v6c_visionTargetEstStatic` enables it.
 It reserves about 8.3 KiB of extra static RAM even when no rally points are loaded.
 Leave it off if you do not use route-following Return with rally points.
 
