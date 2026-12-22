@@ -442,6 +442,29 @@ To [build PX4](../dev_setup/building_px4.md) for this target:
 make bearmetal_karu-vmu_default
 ```
 
+## Bootloader
+
+The Karu VMU has its own bootloader, with board ID 63 and the USB product string `Bear Metal BL Karu VMU`.
+The bootloader accepts only firmware with the same board ID, which is `bearmetal_karu-vmu` firmware.
+
+To build the bootloader:
+
+```sh
+make bearmetal_karu-vmu_bootloader
+```
+
+The output is `build/bearmetal_karu-vmu_bootloader/bearmetal_karu-vmu_bootloader.bin`.
+A prebuilt binary is in the PX4 source tree: `boards/bearmetal/karu-vmu/extras/bearmetal_karu-vmu_bootloader.bin`.
+
+To write the bootloader over USB, do the procedure in [Bootloader Update Pixhawk V6X-RT via USB](../advanced_config/bootloader_update_v6xrt.md).
+Use the Karu bootloader binary in place of `px4_fmu-v6xrt_bootloader.bin`.
+The procedure erases the flash, so upload the `bearmetal_karu-vmu` firmware after it.
+
+::: warning
+Do not write the `px4_fmu-v6xrt` bootloader to a Karu VMU.
+That bootloader has board ID 35, and the board then accepts only `px4_fmu-v6xrt` firmware.
+:::
+
 ## Debug Port {#debug_port}
 
 The [PX4 System Console](../debug/system_console.md) and the [SWD interface](../debug/swd_debug.md) use the `DEBUG` port.
@@ -463,7 +486,6 @@ The pinout and connector comply with the [Pixhawk Debug Full](../debug/swd_debug
 ## Further info
 
 - [Karu documentation](https://bearmetal.help/karu/01/) (Bear Metal)
-- [Update Pixhawk 6X-RT Bootloader](../advanced_config/bootloader_update_v6xrt.md)
 - [Pixhawk Autopilot v6X-RT Standard](https://github.com/pixhawk/Pixhawk-Standards/blob/master/DS-020%20Pixhawk%20Autopilot%20v6X-RT%20Standard.pdf)
 - [Pixhawk Autopilot Bus Standard](https://github.com/pixhawk/Pixhawk-Standards/blob/master/DS-010%20Pixhawk%20Autopilot%20Bus%20Standard.pdf)
 - [Pixhawk Connector Standard](https://github.com/pixhawk/Pixhawk-Standards/blob/master/DS-009%20Pixhawk%20Connector%20Standard.pdf)
