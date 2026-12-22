@@ -142,8 +142,7 @@ bool GeofencePathChecker::pruneCandidates(ProjectionReferenceBatch &batch) const
 
 		float margin{0.f};
 
-		// The reference is the vehicle (no source index).
-		if (reference.source_index < 0) {
+		if (batch.source == ProjectionSource::kVehicle) {
 			// A vehicle in recovery keeps all its candidates unchecked: set bits 0 to count - 1.
 			if (!vehiclePathNeedsCheck(anchor, margin)) {
 				shared_paths.valid_masks[i] = static_cast<uint8_t>((1U << reference.candidate_buffer.count) - 1U);
@@ -151,7 +150,6 @@ bool GeofencePathChecker::pruneCandidates(ProjectionReferenceBatch &batch) const
 			}
 
 		} else {
-			// The reference is a safe point.
 			if (!isGoalInsideFence(_geofence, anchor, anchor.alt + batch.safe_point_arrival_height_m)) {
 				continue;
 			}

@@ -45,6 +45,7 @@
 
 #include <functional>
 
+using mission_route::ProjectionSource;
 using mission_route::RouteShortcut;
 using navigator_test::route_test_reference::kAlt;
 using navigator_test::route_test_reference::kBaseLat;
@@ -57,8 +58,9 @@ class MissionRoutePlannerTest : public ::testing::Test {};
 class RecordingPathChecker : public mission_route::PathChecker
 {
 public:
-	std::function<bool(const mission_route::ProjectionReference &, const mission_route::RouteProjectionCandidate &)>
-	candidate_clear = [](const auto &, const auto &) { return true; };
+	std::function<bool(const mission_route::RouteProjectionCandidate &)>
+	vehicle_candidate_clear = [](const auto &) { return true; };
+	std::function<bool(int32_t)> safe_point_clear = [](int32_t) { return true; };
 	std::function<bool(const mission_route::ProjectionReferenceBatch &)>
 	batch_available = [](const auto &) { return true; };
 	std::function<bool(const mission_route::Position &)> endpoint_clear = [](const auto &) { return true; };
@@ -88,7 +90,10 @@ public:
 			uint8_t retained = 0;
 
 			for (uint8_t j = 0; j < buffer.count; ++j) {
-				if (candidate_clear(reference, buffer.candidates[j])) {
+				const bool clear = batch.source == ProjectionSource::kVehicle
+						   ? vehicle_candidate_clear(buffer.candidates[j]) : safe_point_clear(reference.safe_point_index);
+
+				if (clear) {
 					buffer.candidates[retained++] = buffer.candidates[j];
 				}
 			}
@@ -267,7 +272,7 @@ TEST_F(MissionRoutePlannerTest, GeofencePrunesVehicleCandidatesBeforeContinuityS
 		ASSERT_EQ(baseline.first_mission_item_index, blocked_end);
 
 		RecordingPathChecker checker;
-		checker.candidate_clear = [blocked_end](const auto &, const auto & candidate) {
+		checker.vehicle_candidate_clear = [blocked_end](const auto & candidate) {
 			return candidate.segment.end.idx != blocked_end;
 		};
 		MissionRoutePlanner planner{provider, &checker};
@@ -294,7 +299,7 @@ TEST_F(MissionRoutePlannerTest, GeofenceRejectsAllVehicleCandidates)
 		  mission_route::FailureReason::kNone);
 
 	RecordingPathChecker checker;
-	checker.candidate_clear = [](const auto &, const auto &) { return false; };
+	checker.vehicle_candidate_clear = [](const auto &) { return false; };
 	VectorProvider provider = makeRouteProvider(mission);
 	MissionRoutePlanner planner{provider, &checker};
 	EXPECT_EQ(planner.planMissionResumeJoin(request, plan), mission_route::FailureReason::kNoValidCandidateFound);
@@ -350,9 +355,7 @@ TEST_F(MissionRoutePlannerTest, GeofencePrunesCheaperSafePointsAcrossBatches)
 	ASSERT_LT(baseline.safe_point_index, kSafePointBatchSize);
 
 	RecordingPathChecker checker;
-	checker.candidate_clear = [](const auto & reference, const auto &) {
-		return reference.source_index < 0 || reference.source_index >= kSafePointBatchSize;
-	};
+	checker.safe_point_clear = [](int32_t index) { return index >= kSafePointBatchSize; };
 	VectorProvider provider = makeRouteProvider(mission, safe_points);
 	MissionRoutePlanner planner{provider, &checker};
 	mission_route::RtlRoutePlan plan{};
@@ -374,7 +377,7 @@ TEST_F(MissionRoutePlannerTest, GeofenceBlockedSafePointsFallBackToMissionLand)
 	VectorProvider provider = makeRouteProvider(mission,
 	{makeSafePointFromOffset(kBaseLat, kBaseLon, 100.f, 20.f, kAlt)});
 	RecordingPathChecker checker;
-	checker.candidate_clear = [](const auto & reference, const auto &) { return reference.source_index < 0; };
+	checker.safe_point_clear = [](int32_t) { return false; };
 	MissionRoutePlanner planner{provider, &checker};
 	auto request = makeRtlRouteRequest(vehicleOnFirstSegment(), 1);
 	mission_route::RtlRoutePlan plan{};
@@ -396,7 +399,7 @@ TEST_F(MissionRoutePlannerTest, UnavailableLaterGeofenceBatchDiscardsEarlierWinn
 	VectorProvider provider = makeRouteProvider(mission, safe_points);
 	RecordingPathChecker checker;
 	checker.batch_available = [](const auto & batch) {
-		return batch.items[0].source_index < kSafePointBatchSize;
+		return batch.source == ProjectionSource::kVehicle || batch.items[0].safe_point_index < kSafePointBatchSize;
 	};
 	MissionRoutePlanner planner{provider, &checker};
 	auto request = makeRtlRouteRequest(vehicleOnFirstSegment(), 1);

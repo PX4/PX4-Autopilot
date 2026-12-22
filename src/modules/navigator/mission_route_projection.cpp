@@ -1019,10 +1019,9 @@ FailureReason MissionRouteProjection::collectVehicleProjection(const MissionResu
 		return FailureReason::kInvalidRequest;
 	}
 
-	// The vehicle reuses the batched safe point scan as a batch of one, which resets its candidates.
+	batch.source = ProjectionSource::kVehicle;
 	batch.count = 1;
 	batch.items[0].position = request.vehicle_position;
-	batch.items[0].source_index = -1;
 
 	// The vehicle scan also locates the current segment used for the branch-in selection score.
 	ProjectionScanRequest scan_request{};

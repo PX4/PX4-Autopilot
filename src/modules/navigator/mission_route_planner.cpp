@@ -303,6 +303,7 @@ void loadSafePointBatch(const Provider &provider,
 			int &safe_point_cursor,
 			ProjectionReferenceBatch &batch)
 {
+	batch.source = ProjectionSource::kSafePoint;
 	batch.count = 0;
 	batch.safe_point_arrival_height_m = request.safe_point_arrival_height_m;
 
@@ -326,7 +327,7 @@ void loadSafePointBatch(const Provider &provider,
 		}
 
 		batch.items[batch.count].position = safe_point_position;
-		batch.items[batch.count].source_index = safe_point_index;
+		batch.items[batch.count].safe_point_index = safe_point_index;
 		batch.count++;
 	}
 }
@@ -375,7 +376,7 @@ void selectLowestCostSafePoint(const RtlRouteRequest &request, const ProjectionC
 				goal_path = path;
 				plan.goal_type = GoalType::kSafePoint;
 				plan.goal_position = reference.position;
-				plan.safe_point_index = reference.source_index;
+				plan.safe_point_index = reference.safe_point_index;
 				plan.branch_off_position = branch_off.projection;
 				// The leg to the rally point is flown level, at least the arrival height above it. Example: a rally
 				// point on a hill above the route.
