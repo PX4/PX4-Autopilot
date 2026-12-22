@@ -193,7 +193,7 @@ Please continue reading for [upgrade instructions](#upgrade-guide).
 - [Avian Automata 305AP](../flight_controller/avianautomata_305ap.md): new STM32H743 flight controller with two IMU slots, two CAN buses and eight DShot outputs. ([PX4-Autopilot#29689](https://github.com/PX4/PX4-Autopilot/pull/29689))
 - [Droneer X6](../flight_controller/droneer_x6.md): Pixhawk FMUv6X-based flight controller (STM32H753) with triple ICM-45686 IMUs, dual ICP-20100 barometers, and an RM3100 compass. ([PX4-Autopilot#27745](https://github.com/PX4/PX4-Autopilot/pull/27745))
 - [Tustin MACH](../flight_controller/tustin_mach.md): new STM32H743 flight controller with dual IMUs (BMI088, ICM-45686), eight bidirectional DShot outputs, CAN and an analogue OSD. The default firmware includes the MS4525DO differential pressure sensor driver. ([PX4-Autopilot#28234](https://github.com/PX4/PX4-Autopilot/pull/28234), [PX4-Autopilot#28881](https://github.com/PX4/PX4-Autopilot/pull/28881))
-- [Pixon Technologies Pixon v1](../flight_controller/pixon_v1.md): new FMUv2-class flight controller (STM32F427 with PX4IO) with an ICM-40609-D IMU, an I3G4250D gyroscope, an LSM303AGR accelerometer and magnetometer, and an MS5611 barometer.
+- [Pixon Technologies Pixon v1](../flight_controller/pixon_v1.md): new FMUv2-class flight controller (STM32F427 with PX4IO) with an ICM-40609-D IMU, an I3G4250D gyroscope, an LSM303AGR accelerometer and magnetometer, and an MS5611 barometer. ([PX4-Autopilot#30529](https://github.com/PX4/PX4-Autopilot/pull/30529))
 
 ### Common
 
