@@ -78,7 +78,7 @@ enum class VtolTransitionAction : uint8_t {
 
 enum class FailureReason : uint8_t {
 	kNone = 0,
-	kInputsNotReady, /**< Not planned: mission not accepted, or mission, fence or rally points not loaded. */
+	kInputsNotReady,
 	kNoValidGlobalPos,
 	kInvalidRequest,
 	kNoValidWaypoints,
