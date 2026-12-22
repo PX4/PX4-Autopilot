@@ -172,6 +172,7 @@ protected:
 	void updateParams() override;
 
 private:
+	void updateVehicleStatus();
 	float calculateStateOfChargeVoltageBased(const float voltage_v, const float current_a);
 	void estimateStateOfCharge();
 	uint16_t determineFaults();
