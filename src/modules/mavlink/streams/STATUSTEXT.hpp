@@ -97,37 +97,24 @@ private:
 						}
 
 						msg.id = _id;
-						unsigned text_size;
 
-						while ((text_size = strlen(text)) > 0) {
-							unsigned chunk_size = math::min(text_size, max_chunk_size);
-
-							if (chunk_size < max_chunk_size) {
-								memcpy(&msg.text[0], &text[0], chunk_size);
-								// pad with zeros
+						// an empty text sends nothing
+						if (text[0] != '\0') {
+							while (true) {
+								const unsigned chunk_size = math::min((unsigned)strlen(text), max_chunk_size);
+								memcpy(&msg.text[0], text, chunk_size);
+								// pad with zeros; after a full chunk the next pass sends an empty chunk, so the message always ends with a NUL
 								memset(&msg.text[0] + chunk_size, 0, max_chunk_size - chunk_size);
 
-							} else {
-								memcpy(&msg.text[0], &text[0], chunk_size);
-							}
+								mavlink_msg_statustext_send_struct(_mavlink->get_channel(), &msg);
 
-							mavlink_msg_statustext_send_struct(_mavlink->get_channel(), &msg);
-
-							if (text_size <= max_chunk_size) {
-								if (text_size == max_chunk_size) {
-									// a full chunk has no NUL to end the message, so send an empty chunk after it
-									msg.chunk_seq += 1;
-									memset(&msg.text[0], 0, max_chunk_size);
-									mavlink_msg_statustext_send_struct(_mavlink->get_channel(), &msg);
+								if (chunk_size < max_chunk_size) {
+									break;
 								}
 
-								break;
-
-							} else {
 								text += max_chunk_size;
+								msg.chunk_seq += 1;
 							}
-
-							msg.chunk_seq += 1;
 						}
 
 						return true;
