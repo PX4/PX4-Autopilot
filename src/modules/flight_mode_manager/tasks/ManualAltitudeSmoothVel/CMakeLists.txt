@@ -37,3 +37,5 @@ px4_add_library(FlightTaskManualAltitudeSmoothVel
 
 target_link_libraries(FlightTaskManualAltitudeSmoothVel PUBLIC FlightTaskManualAltitude FlightTaskUtility)
 target_include_directories(FlightTaskManualAltitudeSmoothVel PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
+
+px4_add_functional_gtest(SRC FlightTaskManualAltitudeSmoothVelTest.cpp LINKLIBS FlightTaskManualAltitudeSmoothVel FlightTask geo)

@@ -114,8 +114,10 @@ void FlightTaskManualAltitudeSmoothVel::_setOutputState()
 
 	} else {
 		if (_z_setpoint_from_terrain_prev) {
-			// Transitioning off terrain-driven Z: reset smoothing to current position
-			_smoothing.setCurrentPosition(_position(2));
+			// Transitioning off terrain-driven Z: preserve a valid parent setpoint,
+			// otherwise fall back to current position.
+			const float z_handoff = PX4_ISFINITE(_position_setpoint(2)) ? _position_setpoint(2) : _position(2);
+			_smoothing.setCurrentPosition(z_handoff);
 		}
 
 		_position_setpoint(2) = _smoothing.getCurrentPosition();
