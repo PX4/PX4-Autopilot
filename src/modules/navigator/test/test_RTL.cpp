@@ -47,6 +47,7 @@
 
 #include <drivers/drv_hrt.h>
 #include <lib/geo/geo.h>
+#include <lib/rtl/rtl_time_estimator.h>
 #include <parameters/param.h>
 #include <px4_platform_common/posix.h>
 #include <uORB/Subscription.hpp>
@@ -3546,6 +3547,59 @@ TEST_F(RTLGeofenceAvoidanceTest, Type6UsesDirectRallyEstimateWhileHomeHasADetour
 	orb_unadvertise(battery_pub);
 }
 #endif // CONFIG_NAVIGATOR_GEOFENCE_AVOIDANCE
+
+// WHY: The time estimator keeps its parameters between updates, so a change must reach the next estimate.
+// WHAT: The same cruise, climb and descent take half the time after the multicopter speeds double. A new margin applies too.
+TEST_F(RTLTest, TimeEstimateFollowsChangedParameters)
+{
+	const auto set_speeds = [](float cruise, float climb, float descent) {
+		ASSERT_EQ(param_set(param_find("MPC_XY_CRUISE"), &cruise), PX4_OK);
+		ASSERT_EQ(param_set(param_find("MPC_Z_V_AUTO_UP"), &climb), PX4_OK);
+		ASSERT_EQ(param_set(param_find("MPC_Z_V_AUTO_DN"), &descent), PX4_OK);
+	};
+
+	ASSERT_NO_FATAL_FAILURE(set_speeds(5.f, 2.f, 1.f));
+	RtlTimeEstimator estimator; // reads the parameters on construction
+	const auto estimate = [&estimator]() {
+		estimator.reset();
+		estimator.addDistance(100.f, {}, 0.f);
+		estimator.addVertDistance(20.f);
+		estimator.addVertDistance(-10.f);
+		return estimator.getEstimate().time_estimate;
+	};
+	EXPECT_FLOAT_EQ(estimate(), 20.f + 10.f + 10.f);
+
+	ASSERT_NO_FATAL_FAILURE(set_speeds(10.f, 4.f, 2.f));
+	const int32_t margin = 1000;
+	ASSERT_EQ(param_set(param_find("RTL_TIME_MARGIN"), &margin), PX4_OK);
+	estimator.update();
+	EXPECT_FLOAT_EQ(estimate(), 10.f + 5.f + 5.f);
+	EXPECT_GT(estimator.getEstimate().safe_time_estimate, margin);
+}
+
+// WHY: A VTOL cruises as a fixed-wing and lands as a multicopter within one Return estimate.
+// WHAT: Each leg takes the time given by the parameters of the vehicle type that flies it.
+TEST_F(RTLTest, VtolTimeEstimateUsesTheSpeedsOfEachVehicleType)
+{
+	const auto set_speed = [](const char *name, float speed) { ASSERT_EQ(param_set(param_find(name), &speed), PX4_OK); };
+	ASSERT_NO_FATAL_FAILURE(set_speed("FW_AIRSPD_TRIM", 15.f));
+	ASSERT_NO_FATAL_FAILURE(set_speed("FW_GND_SPD_MIN", 6.f));
+	ASSERT_NO_FATAL_FAILURE(set_speed("FW_T_CLMB_R_SP", 5.f));
+	ASSERT_NO_FATAL_FAILURE(set_speed("FW_T_SINK_R_SP", 4.f));
+	ASSERT_NO_FATAL_FAILURE(set_speed("MPC_Z_V_AUTO_DN", 1.f));
+
+	RtlTimeEstimator estimator;
+	estimator.setVehicleType(vehicle_status_s::VEHICLE_TYPE_FIXED_WING);
+	publishWind(-5.f, 0.f);
+	estimator.addDistance(150.f, {1.f, 0.f}, 0.f); // 15 m/s airspeed - 5 m/s headwind
+	publishWind(-12.f, 0.f);
+	estimator.addDistance(150.f, {1.f, 0.f}, 0.f); // the minimum ground speed applies
+	estimator.addVertDistance(20.f);
+	estimator.addVertDistance(-8.f);
+	estimator.setVehicleType(vehicle_status_s::VEHICLE_TYPE_ROTARY_WING);
+	estimator.addVertDistance(-10.f);
+	EXPECT_FLOAT_EQ(estimator.getEstimate().time_estimate, 15.f + 25.f + 4.f + 2.f + 10.f);
+}
 
 // WHY: A stop that never lands must not count a landing in the remaining time estimate.
 // WHAT: The RTL_TYPE 5 stop of a multicopter with RTL_CONE_ANG 0 has the same estimate with RTL_LAND_DELAY 0 as with -1.
