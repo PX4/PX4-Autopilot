@@ -1848,7 +1848,7 @@ TEST_P(RtlRouteUploadTest, UploadDuringTheRouteReplans)
 		EXPECT_EQ(status().rtl_type, rtl_status_s::RTL_STATUS_TYPE_FOLLOW_MISSION_SAFE_POINT);
 		EXPECT_EQ(FollowerPeer::workItem(_rtl.follower()), WorkItemType::WORK_ITEM_TYPE_JOIN_ROUTE);
 		EXPECT_EQ(FollowerPeer::missionId(_rtl.follower()), mission.mission_id);
-		EXPECT_TRUE(_rtl.follower().plannedOn(mission));
+		EXPECT_TRUE(_rtl.follower().isPlanUpToDate(mission));
 	}
 }
 
@@ -1893,7 +1893,7 @@ TEST_F(RtlRouteReturnTest, NewHomeDuringTheRouteReplans)
 	EXPECT_NEAR(plan.goal_position.lat, new_home.lat, 1e-7);
 	EXPECT_NEAR(plan.goal_position.lon, new_home.lon, 1e-7);
 	EXPECT_EQ(FollowerPeer::workItem(_rtl.follower()), WorkItemType::WORK_ITEM_TYPE_JOIN_ROUTE);
-	EXPECT_TRUE(_rtl.follower().plannedOn(mission));
+	EXPECT_TRUE(_rtl.follower().isPlanUpToDate(mission));
 }
 
 // Commander can correct the Home altitude after takeoff. A new plan would pick up the corrected Home altitude.
@@ -1922,7 +1922,7 @@ TEST_F(RtlRouteReturnTest, HomeAltitudeCorrectionKeepsThePlan)
 	// THEN: no replan, the vehicle flies on to Home
 	EXPECT_FLOAT_EQ(_rtl.follower().plan().goal_position.alt, kHomeAlt);
 	EXPECT_EQ(FollowerPeer::workItem(_rtl.follower()), WorkItemType::WORK_ITEM_TYPE_MOVE_TO_LAND);
-	EXPECT_TRUE(_rtl.follower().plannedOn(mission));
+	EXPECT_TRUE(_rtl.follower().isPlanUpToDate(mission));
 }
 
 class RtlRouteLoadingTest : public RtlRouteReturnTest, public ::testing::WithParamInterface<HoldCase> {};
@@ -2013,7 +2013,7 @@ TEST_P(RtlRouteLoadingTest, UploadIsFlownOnceItIsLoaded)
 	_rtl.run(true);
 
 	// THEN: Return flies the new route, without a message
-	EXPECT_TRUE(_rtl.follower().plannedOn(mission));
+	EXPECT_TRUE(_rtl.follower().isPlanUpToDate(mission));
 	EXPECT_EQ(status().rtl_type, rtl_status_s::RTL_STATUS_TYPE_FOLLOW_MISSION_SAFE_POINT);
 	EXPECT_EQ(FollowerPeer::workItem(_rtl.follower()), WorkItemType::WORK_ITEM_TYPE_JOIN_ROUTE);
 	EXPECT_FALSE(hold_events.sent(events::ID("rtl_route_unavailable")));
@@ -2065,7 +2065,7 @@ TEST_F(RtlRouteReturnTest, UploadDuringTheHoldIsFlownOnceItIsLoaded)
 	// THEN: Return flies the route and reports it
 	EXPECT_EQ(status().rtl_type, rtl_status_s::RTL_STATUS_TYPE_FOLLOW_MISSION_SAFE_POINT);
 	EXPECT_EQ(FollowerPeer::workItem(_rtl.follower()), WorkItemType::WORK_ITEM_TYPE_JOIN_ROUTE);
-	EXPECT_TRUE(_rtl.follower().plannedOn(mission));
+	EXPECT_TRUE(_rtl.follower().isPlanUpToDate(mission));
 	EXPECT_TRUE(found_events.sent(events::ID("rtl_route_found")));
 }
 
@@ -2114,7 +2114,7 @@ TEST_F(RtlRouteReturnTest, FailedPlanOnALoadedUploadChangesNothing)
 
 	// THEN: Return flies the route, and the hold had no message
 	EXPECT_EQ(status().rtl_type, rtl_status_s::RTL_STATUS_TYPE_FOLLOW_MISSION_SAFE_POINT);
-	EXPECT_TRUE(_rtl.follower().plannedOn(mission));
+	EXPECT_TRUE(_rtl.follower().isPlanUpToDate(mission));
 	EXPECT_FALSE(hold_events.sent(events::ID("rtl_route_unavailable")));
 	EXPECT_FALSE(found_events.sent(events::ID("rtl_route_found")));
 }
@@ -2184,7 +2184,7 @@ TEST_P(RtlRouteLandingTest, RallyUploadDuringDescentHoldsThenFliesToTheNewSite)
 	const auto &plan = _rtl.follower().plan();
 	ASSERT_TRUE(plan.valid());
 	EXPECT_EQ(plan.goal_type, mission_route::GoalType::kSafePoint);
-	EXPECT_TRUE(_rtl.follower().plannedOn(mission));
+	EXPECT_TRUE(_rtl.follower().isPlanUpToDate(mission));
 	ASSERT_FALSE(FollowerPeer::isDescending(_rtl.follower()));
 
 	for (int step = 0; step < 10 && !FollowerPeer::isDescending(_rtl.follower()); ++step) {
@@ -2265,7 +2265,7 @@ TEST_F(RtlRouteReturnTest, MovingHomeDuringTheFinalDescentReplansToTheNewHome)
 	EXPECT_EQ(plan.goal_type, mission_route::GoalType::kHome);
 	EXPECT_DOUBLE_EQ(plan.goal_position.lat, new_home.lat);
 	EXPECT_DOUBLE_EQ(plan.goal_position.lon, new_home.lon);
-	EXPECT_TRUE(_rtl.follower().plannedOn(mission));
+	EXPECT_TRUE(_rtl.follower().isPlanUpToDate(mission));
 	EXPECT_FALSE(FollowerPeer::isDescending(_rtl.follower()));
 }
 
@@ -2528,7 +2528,7 @@ TEST_F(RtlRouteReturnTest, UploadDuringTheBranchOffReplans)
 	_rtl.run(true);
 
 	EXPECT_EQ(FollowerPeer::missionId(_rtl.follower()), 32u);
-	EXPECT_TRUE(_rtl.follower().plannedOn(mission));
+	EXPECT_TRUE(_rtl.follower().isPlanUpToDate(mission));
 }
 
 // WHY: RTL plans before the follower runs. Otherwise the follower would first advance on the old mission and publish it

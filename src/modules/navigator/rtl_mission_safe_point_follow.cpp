@@ -104,7 +104,7 @@ bool RtlMissionSafePointFollow::matchesMissionSource(const mission_s &mission) c
 	return mission.mission_id == _mission.mission_id && mission.mission_dataman_id == _mission.mission_dataman_id;
 }
 
-bool RtlMissionSafePointFollow::plannedOn(const mission_s &mission) const
+bool RtlMissionSafePointFollow::isPlanUpToDate(const mission_s &mission) const
 {
 	if (_plan_failure == mission_route::FailureReason::kInputsNotReady) {
 		return false;

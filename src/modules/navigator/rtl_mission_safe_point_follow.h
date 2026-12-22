@@ -74,7 +74,7 @@ public:
 	mission_route::FailureReason planFailure() const { return _plan_failure; }
 
 	/** The last plan, found or not, used this mission, these rally points, this fence and this Home position. */
-	bool plannedOn(const mission_s &mission) const;
+	bool isPlanUpToDate(const mission_s &mission) const;
 
 private:
 	friend class RtlMissionSafePointFollowTestPeer;

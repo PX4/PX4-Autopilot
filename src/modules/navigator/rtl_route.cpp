@@ -74,7 +74,7 @@ void RTL::updateRoute()
 	const bool had_route = follower.plan().valid();
 	const bool retry_due = !had_route && hrt_elapsed_time(&_route_retry_start) > RTL_REPLAN_INTERVAL;
 
-	if (follower.plannedOn(mission) && !retry_due) {
+	if (follower.isPlanUpToDate(mission) && !retry_due) {
 		return;
 	}
 
