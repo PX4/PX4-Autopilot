@@ -135,8 +135,9 @@ public:
 	void startEvaluationIntervalForTest() { _destination_check_time = hrt_absolute_time(); }
 
 	// The retry interval without a route starts now, or has passed.
-	void startRetryIntervalForTest() { _route_status_time = hrt_absolute_time(); }
-	void expireRetryIntervalForTest() { _route_status_time = hrt_absolute_time() - 3_s; }
+	void startRetryIntervalForTest() { _route_retry_start = hrt_absolute_time(); }
+	void expireRetryIntervalForTest() { _route_retry_start = hrt_absolute_time() - 3_s; }
+	hrt_abstime retryStartForTest() const { return _route_retry_start; }
 
 	RtlType rtlTypeForTest() const { return _rtl_type; }
 
@@ -1645,15 +1646,16 @@ TEST_F(RtlRouteReturnTest, HoldIsReportedOnceItsFirstRetryFails)
 	_rtl.run(true);
 	expectHold();
 	_rtl.run(true);
-	// A status would restart the interval of the retry, so none is published before the retry is due.
-	EXPECT_FALSE(_rtl_status_sub.updated());
+	EXPECT_FALSE(_rtl_status_sub.updated()); // Each retry publishes a status.
 	EXPECT_FALSE(hold_events.sent(events::ID("rtl_route_unavailable")));
 
-	// WHEN: the first retry fails, then the second
+	// WHEN: the first retry fails, then the second, a full interval later
 	_rtl.expireRetryIntervalForTest();
 	_rtl.run(true);
 	EXPECT_TRUE(hold_events.sent(events::ID("rtl_route_unavailable")));
-	EXPECT_TRUE(_rtl_status_sub.updated()); // This status starts the interval of the second retry.
+	EXPECT_TRUE(_rtl_status_sub.update());
+	_rtl.run(true);
+	EXPECT_FALSE(_rtl_status_sub.updated());
 	_rtl.expireRetryIntervalForTest();
 	_rtl.run(true);
 
@@ -1819,7 +1821,7 @@ TEST_P(RtlRouteUploadTest, UploadDuringTheRouteReplans)
 
 	navigator_test::EventRecorder events;
 	navigator_test::EventRecorder hold_events;
-	// The last route status is older than the retry interval when the upload arrives.
+	// The route was flown for longer than the retry interval when the upload arrives.
 	_rtl.expireRetryIntervalForTest();
 	_rtl.run(true);
 	// "route found" only ends a reported hold.
@@ -2069,7 +2071,7 @@ TEST_F(RtlRouteReturnTest, UploadDuringTheHoldIsFlownOnceItIsLoaded)
 
 // WHY: a ground station uploads the mission, the geofence and the rally points one after the other. A plan can fail
 // on the first part and succeed once the last one is loaded. So a failed plan on a loaded upload changes nothing: no
-// message, the same hold point, and no status, which would postpone the retry that reports the hold.
+// message, no status, the same hold point, and the retry that reports the hold is not postponed.
 // WHAT: a mission upload during the route that Mission rejects once it is loaded, then a geofence upload with which
 // Mission accepts it: Return holds at the same point without a message or a status, then flies the route.
 TEST_F(RtlRouteReturnTest, FailedPlanOnALoadedUploadChangesNothing)
@@ -2092,11 +2094,13 @@ TEST_F(RtlRouteReturnTest, FailedPlanOnALoadedUploadChangesNothing)
 	_navigator.get_mission_result()->valid = false;
 	moveTo(210.f, 60.f, kRouteAlt);
 	_rtl.startRetryIntervalForTest();
+	const hrt_abstime retry_start = _rtl.retryStartForTest();
 	(void)status();
 	_rtl.run(true);
 
-	// THEN: Return holds at the same point, without a status
+	// THEN: Return holds at the same point, without a status, and the retry is not postponed
 	EXPECT_FALSE(_rtl_status_sub.updated());
+	EXPECT_EQ(_rtl.retryStartForTest(), retry_start);
 	expectHold();
 	EXPECT_DOUBLE_EQ(currentSetpoint().lat, hold.lat);
 	EXPECT_DOUBLE_EQ(currentSetpoint().lon, hold.lon);

@@ -72,41 +72,48 @@ void RTL::updateRoute()
 	// Plan again when the mission, rally points, fence or Home position changed, also during the final descent.
 	// Without a route, also retry every 2 s.
 	const bool had_route = follower.plan().valid();
-	const bool retry_due = !had_route && hrt_elapsed_time(&_route_status_time) > RTL_REPLAN_INTERVAL;
+	const bool retry_due = !had_route && hrt_elapsed_time(&_route_retry_start) > RTL_REPLAN_INTERVAL;
 
 	if (follower.plannedOn(mission) && !retry_due) {
 		return;
 	}
 
 	follower.planRoute(mission);
-	const bool has_route = follower.plan().valid();
 
-	if (had_route || has_route) {
-		// runExecutors() will activate the new route or start a hold. Restarting an existing hold would move its point.
+	if (follower.plan().valid()) {
+		// Stop the old route or hold. runExecutors() then starts the new route.
 		follower.run(false);
+		publishRouteStatus();
 
-		if (has_route && _route_hold_reported) {
+		if (_route_hold_reported) {
 			_route_hold_reported = false;
 			mavlink_log_info(_navigator->get_mavlink_log_pub(), "Return: mission route found\t");
 			events::send(events::ID("rtl_route_found"), events::Log::Info, "Return: mission route found");
 		}
 
-	} else if (!retry_due) {
-		// Publishing status after a failed early attempt would postpone the timed retry.
-		return;
+	} else if (had_route) {
+		// Stop the old route. runExecutors() then starts a hold where the vehicle can stop.
+		follower.run(false);
+		publishRouteStatus();
+		_route_retry_start = hrt_absolute_time();
 
-	} else if (!_route_hold_reported) {
-		// A short wait for an upload is normal. Warn only if the first timed retry fails.
-		_route_hold_reported = true;
-		mavlink_log_critical(_navigator->get_mavlink_log_pub(), "Return: no mission route, holding\t");
-		events::send(events::ID("rtl_route_unavailable"), {events::Log::Critical, events::LogInternal::Warning},
-			     "Return: no mission route, holding");
-		// A FailureReason number: the names would cost flash for one console line.
-		PX4_WARN("Return route unavailable: planner failure %d (0: inputs not ready)",
-			 static_cast<int>(follower.planFailure()));
+	} else if (retry_due) {
+		// Keep holding: a restart would move the hold point.
+		// A plan that fails before the retry is due, e.g. on the first part of an upload, changes nothing.
+		publishRouteStatus();
+		_route_retry_start = hrt_absolute_time();
+
+		if (!_route_hold_reported) {
+			// A short wait for an upload is normal. Warn only if the first timed retry fails.
+			_route_hold_reported = true;
+			mavlink_log_critical(_navigator->get_mavlink_log_pub(), "Return: no mission route, holding\t");
+			events::send(events::ID("rtl_route_unavailable"), {events::Log::Critical, events::LogInternal::Warning},
+				     "Return: no mission route, holding");
+			// A FailureReason number: the names would cost flash for one console line.
+			PX4_WARN("Return route unavailable: planner failure %d (1: inputs not ready)",
+				 static_cast<int>(follower.planFailure()));
+		}
 	}
-
-	publishRouteStatus();
 }
 
 void RTL::publishRouteStatus()
@@ -118,6 +125,5 @@ void RTL::publishRouteStatus()
 	const uint8_t safe_point_index = (plan.goal_type == mission_route::GoalType::kSafePoint)
 					 ? static_cast<uint8_t>(plan.safe_point_index) : RTL_STATUS_NO_SAFE_POINT;
 
-	// This status starts the 2 s interval of updateRoute().
-	_route_status_time = publishStatus(rtl_type, safe_point_index, /*has_vtol_approach=*/false);
+	publishStatus(rtl_type, safe_point_index, /*has_vtol_approach=*/false);
 }

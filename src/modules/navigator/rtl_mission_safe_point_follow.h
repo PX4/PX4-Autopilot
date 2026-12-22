@@ -70,7 +70,7 @@ public:
 
 	const mission_route::RtlRoutePlan &plan() const { return _plan; }
 
-	/** Why the last planRoute() found no route; kNone if it did not plan: the mission is not accepted or not loaded. */
+	/** Why the last planRoute() found no route, kNone if it found one. */
 	mission_route::FailureReason planFailure() const { return _plan_failure; }
 
 	/** The last plan, found or not, used this mission, these rally points, this fence and this Home position. */
@@ -130,7 +130,7 @@ private:
 	void addRemainingLegsToTimeEstimate();
 
 	mission_route::RtlRoutePlan _plan{};
-	mission_route::FailureReason _plan_failure{mission_route::FailureReason::kNone};
+	mission_route::FailureReason _plan_failure{mission_route::FailureReason::kInputsNotReady};
 	matrix::Vector2d _planned_home_lat_lon{}; ///< Home position the route was planned with [deg]
 
 	RtlTimeEstimator _rtl_time_estimator;

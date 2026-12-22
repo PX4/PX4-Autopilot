@@ -61,7 +61,7 @@ void RtlMissionSafePointFollow::planRoute(const mission_s &mission)
 
 	// Drop the old plan first: an upload that is still loading must not keep the route of the mission it replaced.
 	_plan = {};
-	_plan_failure = mission_route::FailureReason::kNone;
+	_plan_failure = mission_route::FailureReason::kInputsNotReady;
 
 	// Mission accepted this mission with its fence, and the fence, items and rally points are loaded.
 	const MissionRouteCache &route_cache = _navigator->get_mission_route_cache();
@@ -106,8 +106,7 @@ bool RtlMissionSafePointFollow::matchesMissionSource(const mission_s &mission) c
 
 bool RtlMissionSafePointFollow::plannedOn(const mission_s &mission) const
 {
-	// Neither a route nor a failure: planRoute() did not plan, as the mission was not loaded or not accepted.
-	if (!_plan.valid() && _plan_failure == mission_route::FailureReason::kNone) {
+	if (_plan_failure == mission_route::FailureReason::kInputsNotReady) {
 		return false;
 	}
 
