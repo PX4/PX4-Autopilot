@@ -21,6 +21,8 @@ public:
 
 	Vector() = default;
 
+	explicit Vector(Uninitialized tag) : MatrixM1(tag) {}
+
 	Vector(const MatrixM1 &other) :
 		MatrixM1(other)
 	{
@@ -38,7 +40,8 @@ public:
 	}
 
 	template<size_t P, size_t Q, size_t DUMMY = 1>
-	Vector(const Slice<Type, 1, M, P, Q> &slice_in)
+	Vector(const Slice<Type, 1, M, P, Q> &slice_in) :
+		MatrixM1(Uninitialized{})
 	{
 		Vector &self(*this);
 
@@ -54,7 +57,8 @@ public:
 	}
 
 	template<size_t P, size_t Q, size_t DUMMY = 1>
-	Vector(const ConstSlice<Type, 1, M, P, Q> &slice_in)
+	Vector(const ConstSlice<Type, 1, M, P, Q> &slice_in) :
+		MatrixM1(Uninitialized{})
 	{
 		Vector &self(*this);
 
@@ -153,7 +157,7 @@ public:
 	Vector sqrt() const
 	{
 		const Vector &a(*this);
-		Vector r;
+		Vector r{Uninitialized{}};
 
 		for (size_t i = 0; i < M; i++) {
 			r(i) = Type(std::sqrt(a(i)));

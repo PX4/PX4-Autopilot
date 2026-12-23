@@ -54,6 +54,8 @@ public:
 
 	Vector4() = default;
 
+	explicit Vector4(Uninitialized tag) : Vector<Type, 4>(tag) {}
+
 	Vector4(const Matrix41 &other) :
 		Vector<Type, 4>(other)
 	{
@@ -64,7 +66,7 @@ public:
 	{
 	}
 
-	Vector4(Type x1, Type x2, Type x3, Type x4)
+	Vector4(Type x1, Type x2, Type x3, Type x4) : Vector<Type, 4>(Uninitialized{})
 	{
 		Vector4 &v(*this);
 		v(0) = x1;

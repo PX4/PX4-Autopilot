@@ -18,15 +18,21 @@
 namespace matrix
 {
 
+/** Tag to construct a matrix whose elements are all written right after */
+struct Uninitialized {};
+
 template<typename Type, size_t M, size_t N>
 class Matrix
 {
-	Type _data[M][N] {};
+	// zeroed by the default constructor only: the other ones write every element
+	Type _data[M][N];
 
 public:
 
 	// Constructors
-	Matrix() = default;
+	constexpr Matrix() : _data{} {}
+
+	explicit Matrix(Uninitialized) {}
 
 	explicit Matrix(const Type data_[M * N])
 	{
@@ -159,13 +165,17 @@ public:
 	Matrix<Type, M, P> operator*(const Matrix<Type, N, P> &other) const
 	{
 		const Matrix<Type, M, N> &self = *this;
-		Matrix<Type, M, P> res{};
+		Matrix<Type, M, P> res{Uninitialized{}};
 
 		for (size_t i = 0; i < M; i++) {
 			for (size_t k = 0; k < P; k++) {
+				Type sum{};
+
 				for (size_t j = 0; j < N; j++) {
-					res(i, k) += self(i, j) * other(j, k);
+					sum += self(i, j) * other(j, k);
 				}
+
+				res(i, k) = sum;
 			}
 		}
 
@@ -176,14 +186,18 @@ public:
 	template<size_t P>
 	Matrix<Type, M, M> multiplyByTranspose(const Matrix<Type, P, N> &other) const
 	{
-		Matrix<Type, M, P> res;
+		Matrix<Type, M, P> res{Uninitialized{}};
 		const Matrix<Type, M, N> &self = *this;
 
 		for (size_t i = 0; i < M; i++) {
 			for (size_t k = 0; k < P; k++) {
+				Type sum{};
+
 				for (size_t j = 0; j < N; j++) {
-					res(i, k) += self(i, j) * other(k, j);
+					sum += self(i, j) * other(k, j);
 				}
+
+				res(i, k) = sum;
 			}
 		}
 
@@ -193,7 +207,7 @@ public:
 	// Element-wise multiplication
 	Matrix<Type, M, N> emult(const Matrix<Type, M, N> &other) const
 	{
-		Matrix<Type, M, N> res;
+		Matrix<Type, M, N> res{Uninitialized{}};
 		const Matrix<Type, M, N> &self = *this;
 
 		for (size_t i = 0; i < M; i++) {
@@ -208,7 +222,7 @@ public:
 	// Element-wise division
 	Matrix<Type, M, N> edivide(const Matrix<Type, M, N> &other) const
 	{
-		Matrix<Type, M, N> res;
+		Matrix<Type, M, N> res{Uninitialized{}};
 		const Matrix<Type, M, N> &self = *this;
 
 		for (size_t i = 0; i < M; i++) {
@@ -222,7 +236,7 @@ public:
 
 	Matrix<Type, M, N> operator+(const Matrix<Type, M, N> &other) const
 	{
-		Matrix<Type, M, N> res;
+		Matrix<Type, M, N> res{Uninitialized{}};
 		const Matrix<Type, M, N> &self = *this;
 
 		for (size_t i = 0; i < M; i++) {
@@ -236,7 +250,7 @@ public:
 
 	Matrix<Type, M, N> operator-(const Matrix<Type, M, N> &other) const
 	{
-		Matrix<Type, M, N> res;
+		Matrix<Type, M, N> res{Uninitialized{}};
 		const Matrix<Type, M, N> &self = *this;
 
 		for (size_t i = 0; i < M; i++) {
@@ -251,7 +265,7 @@ public:
 	// unary minus
 	Matrix<Type, M, N> operator-() const
 	{
-		Matrix<Type, M, N> res;
+		Matrix<Type, M, N> res{Uninitialized{}};
 		const Matrix<Type, M, N> &self = *this;
 
 		for (size_t i = 0; i < M; i++) {
@@ -298,7 +312,7 @@ public:
 
 	Matrix<Type, M, N> operator*(Type scalar) const
 	{
-		Matrix<Type, M, N> res;
+		Matrix<Type, M, N> res{Uninitialized{}};
 		const Matrix<Type, M, N> &self = *this;
 
 		for (size_t i = 0; i < M; i++) {
@@ -317,7 +331,7 @@ public:
 
 	Matrix<Type, M, N> operator+(Type scalar) const
 	{
-		Matrix<Type, M, N> res;
+		Matrix<Type, M, N> res{Uninitialized{}};
 		const Matrix<Type, M, N> &self = *this;
 
 		for (size_t i = 0; i < M; i++) {
@@ -450,7 +464,7 @@ public:
 
 	Matrix<Type, N, M> transpose() const
 	{
-		Matrix<Type, N, M> res;
+		Matrix<Type, N, M> res{Uninitialized{}};
 		const Matrix<Type, M, N> &self = *this;
 
 		for (size_t i = 0; i < M; i++) {
@@ -620,7 +634,7 @@ public:
 
 	Matrix<Type, M, N> abs() const
 	{
-		Matrix<Type, M, N> r;
+		Matrix<Type, M, N> r{Uninitialized{}};
 
 		for (size_t i = 0; i < M; i++) {
 			for (size_t j = 0; j < N; j++) {
@@ -798,7 +812,7 @@ Type constrain(const Type x, const Type lower_bound, const Type upper_bound)
 template<typename Type, size_t  M, size_t N>
 Matrix<Type, M, N> min(const Matrix<Type, M, N> &x, const Type scalar_upper_bound)
 {
-	Matrix<Type, M, N> m;
+	Matrix<Type, M, N> m{Uninitialized{}};
 
 	for (size_t i = 0; i < M; i++) {
 		for (size_t j = 0; j < N; j++) {
@@ -818,7 +832,7 @@ Matrix<Type, M, N> min(const Type scalar_upper_bound, const Matrix<Type, M, N> &
 template<typename Type, size_t  M, size_t N>
 Matrix<Type, M, N> min(const Matrix<Type, M, N> &x1, const Matrix<Type, M, N> &x2)
 {
-	Matrix<Type, M, N> m;
+	Matrix<Type, M, N> m{Uninitialized{}};
 
 	for (size_t i = 0; i < M; i++) {
 		for (size_t j = 0; j < N; j++) {
@@ -832,7 +846,7 @@ Matrix<Type, M, N> min(const Matrix<Type, M, N> &x1, const Matrix<Type, M, N> &x
 template<typename Type, size_t  M, size_t N>
 Matrix<Type, M, N> max(const Matrix<Type, M, N> &x, const Type scalar_lower_bound)
 {
-	Matrix<Type, M, N> m;
+	Matrix<Type, M, N> m{Uninitialized{}};
 
 	for (size_t i = 0; i < M; i++) {
 		for (size_t j = 0; j < N; j++) {
@@ -852,7 +866,7 @@ Matrix<Type, M, N> max(const Type scalar_lower_bound, const Matrix<Type, M, N> &
 template<typename Type, size_t  M, size_t N>
 Matrix<Type, M, N> max(const Matrix<Type, M, N> &x1, const Matrix<Type, M, N> &x2)
 {
-	Matrix<Type, M, N> m;
+	Matrix<Type, M, N> m{Uninitialized{}};
 
 	for (size_t i = 0; i < M; i++) {
 		for (size_t j = 0; j < N; j++) {
@@ -868,7 +882,7 @@ Matrix<Type, M, N> constrain(const Matrix<Type, M, N> &x,
 			     const Type scalar_lower_bound,
 			     const Type scalar_upper_bound)
 {
-	Matrix<Type, M, N> m;
+	Matrix<Type, M, N> m{Uninitialized{}};
 
 	if (scalar_lower_bound > scalar_upper_bound) {
 		m.setNaN();
@@ -889,7 +903,7 @@ Matrix<Type, M, N> constrain(const Matrix<Type, M, N> &x,
 			     const Matrix<Type, M, N> &x_lower_bound,
 			     const Matrix<Type, M, N> &x_upper_bound)
 {
-	Matrix<Type, M, N> m;
+	Matrix<Type, M, N> m{Uninitialized{}};
 
 	for (size_t i = 0; i < M; i++) {
 		for (size_t j = 0; j < N; j++) {

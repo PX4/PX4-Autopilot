@@ -10,6 +10,7 @@
 
 #include <float.h> // FLT_EPSILON
 
+#include "Matrix.hpp"
 #include "Slice.hpp"
 
 namespace matrix
@@ -20,6 +21,8 @@ class SquareMatrix : public Matrix<Type, M, M>
 {
 public:
 	SquareMatrix() = default;
+
+	explicit SquareMatrix(Uninitialized tag) : Matrix<Type, M, M>(tag) {}
 
 	explicit SquareMatrix(const Type data_[M][M]) :
 		Matrix<Type, M, M>(data_)
@@ -87,7 +90,7 @@ public:
 
 	Vector<Type, M> diag() const
 	{
-		Vector<Type, M> res;
+		Vector<Type, M> res{Uninitialized{}};
 		const SquareMatrix<Type, M> &self = *this;
 
 		for (size_t i = 0; i < M; i++) {
@@ -100,7 +103,7 @@ public:
 	// get matrix upper right triangle in a row-major vector format
 	Vector < Type, M *(M + 1) / 2 > upper_right_triangle() const
 	{
-		Vector < Type, M * (M + 1) / 2 > res;
+		Vector < Type, M * (M + 1) / 2 > res{Uninitialized{}};
 		const SquareMatrix<Type, M> &self = *this;
 
 		unsigned idx = 0;

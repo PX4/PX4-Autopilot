@@ -33,7 +33,7 @@ public:
 	{
 	}
 
-	Vector2(Type x, Type y)
+	Vector2(Type x, Type y) : Vector<Type, 2>(Uninitialized{})
 	{
 		Vector2 &v(*this);
 		v(0) = x;
@@ -43,7 +43,7 @@ public:
 	using base = Vector<Type, 2>;
 	using base::base;
 
-	explicit Vector2(const Vector3 &other)
+	explicit Vector2(const Vector3 &other) : Vector<Type, 2>(Uninitialized{})
 	{
 		Vector2 &v(*this);
 		v(0) = other(0);
