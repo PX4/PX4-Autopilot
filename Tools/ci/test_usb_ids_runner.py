@@ -13,7 +13,7 @@ import os
 from pathlib import Path
 import subprocess
 import tempfile
-from typing import List, Tuple
+from typing import Dict, List, Tuple
 import unittest
 from unittest import mock
 
@@ -134,6 +134,84 @@ class MainTest(unittest.TestCase):
         self.assertIn('No board defconfig changes', out)
         load.assert_not_called()
         check.assert_not_called()
+
+    def test_new_duplicate_fails_a_pull_request(self) -> None:
+        with mock.patch.dict(os.environ, PR_ENV), \
+                mock.patch.object(usb_ids_runner, 'changed_files',
+                                  return_value=([KEPT], False)), \
+                mock.patch.object(usb_ids_runner, 'check_new_duplicates',
+                                  return_value=1), \
+                mock.patch.object(check_usb_ids, 'load_registry'), \
+                mock.patch.object(check_usb_ids, 'cmd_check',
+                                  return_value=0), \
+                contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(usb_ids_runner.main(), 1)
+
+
+class NewDuplicatesTest(unittest.TestCase):
+    SHARED = '0x1B8C:0x0036'
+    BASE = {'px4/fmu-v6u/nsh': SHARED, 'matek/h743/nsh': SHARED,
+            'ark/fpv/nsh': '0x3185:0x003B'}
+
+    def setUp(self) -> None:
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        cwd = os.getcwd()
+        os.chdir(tmp.name)
+        self.addCleanup(os.chdir, cwd)
+        self.git('init', '-q')
+
+    def git(self, *args: str) -> None:
+        subprocess.run(['git', '-c', 'user.name=t', '-c', 'user.email=t@t',
+                        *args], check=True, capture_output=True)
+
+    def commit(self, boards: Dict[str, str]) -> None:
+        self.git('rm', '-rq', '--ignore-unmatch', '.')
+        for name, pair in boards.items():
+            board, config = name.rsplit('/', 1)
+            path = Path('boards', board, 'nuttx-config', config, 'defconfig')
+            path.parent.mkdir(parents=True, exist_ok=True)
+            vid, pid = pair.split(':')
+            path.write_text(f'CONFIG_CDCACM_PRODUCTID={pid}\n'
+                            f'CONFIG_CDCACM_VENDORID={vid}\n')
+        self.git('add', '.')
+        self.git('commit', '-q', '--allow-empty', '-m', 'x')
+
+    def run_pr(self, head: Dict[str, str]) -> Tuple[int, str]:
+        self.commit(self.BASE)
+        self.commit(head)
+        err = io.StringIO()
+        with contextlib.redirect_stdout(io.StringIO()), \
+                contextlib.redirect_stderr(err):
+            rc = usb_ids_runner.check_new_duplicates()
+        return rc, err.getvalue()
+
+    def test_existing_duplicates_pass(self) -> None:
+        head = {**self.BASE, 'acme/fc1/nsh': '0x1209:0x0001'}
+        self.assertEqual(self.run_pr(head), (0, ''))
+
+    def test_joining_an_already_shared_pair_fails(self) -> None:
+        # hex case differs, as it does between real boards
+        rc, err = self.run_pr({**self.BASE, 'acme/fc1/nsh': '0x1b8c:0x0036'})
+        self.assertEqual(rc, 1)
+        self.assertIn('0x1B8C:0x0036 of acme/fc1 is shared by 3 boards', err)
+
+    def test_copying_a_unique_pair_fails(self) -> None:
+        # a bootloader is compared with the firmware of other boards
+        rc, err = self.run_pr({**self.BASE,
+                               'acme/fc1/bootloader': '0x3185:0x003B'})
+        self.assertEqual(rc, 1)
+        self.assertIn('of acme/fc1 is shared by 2 boards', err)
+
+    def test_one_board_may_reuse_its_own_pair(self) -> None:
+        head = {**self.BASE, 'acme/fc1/nsh': '0x1209:0x0001',
+                'acme/fc1/bootloader': '0x1209:0x0001'}
+        self.assertEqual(self.run_pr(head), (0, ''))
+
+    def test_renaming_a_board_that_shares_a_pair_passes(self) -> None:
+        head = {**self.BASE, 'matek/h743-slim/nsh': self.SHARED}
+        del head['matek/h743/nsh']
+        self.assertEqual(self.run_pr(head), (0, ''))
 
 
 if __name__ == '__main__':
