@@ -105,8 +105,14 @@ private:
 							_escs[index].failure_flags = esc.esc[j].failures;
 							_escs[index].error_count = esc.esc[j].esc_errorcount;
 							_escs[index].timestamp = esc.esc[j].timestamp;
-							_escs[index].temperature = esc.esc[j].esc_temperature * 100.f;
 							_escs[index].connectiontype = esc.esc_connectiontype;
+
+							if (PX4_ISFINITE(esc.esc[j].esc_temperature)) {
+								_escs[index].temperature = esc.esc[j].esc_temperature * 100.f;
+
+							} else {
+								_escs[index].temperature = INT16_MAX; // not supplied by the ESC
+							}
 						}
 					}
 				}
