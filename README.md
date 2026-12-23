@@ -54,31 +54,33 @@ Kaynak: ULog `initial_parameters` snapshot (2026-12-23)
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
 | 1 | RC bağlantısı kesme | Mod/süreye göre RTL veya termination | SITL başlatıldı (`heartbeat_sys=0`); failsafe tetiklenmedi | `COM_RC_LOSS_T=0.5, NAV_RCL_ACT=2` | `logs/qa03_latest_20261223_204615.ulg` *(ortak hash)* | — | Tetikleme kancası eksik; `run_qa03.sh` kopyası ortak hash | Bekliyor |
 | 2 | RC bağlantısı kesme | Mod/süreye göre RTL veya termination | SITL başlatıldı (`heartbeat_sys=1`); failsafe tetiklenmedi | `COM_RC_LOSS_T=0.5, NAV_RCL_ACT=2` | `logs/qa03_latest_20261223_204639.ulg` *(ortak hash)* | — | Tetikleme kancası eksik; `run_qa03.sh` kopyası ortak hash | Bekliyor |
-| 3 | RC bağlantısı kesme | Mod/süreye göre RTL veya termination | SITL başlatıldı (`heartbeat_sys=1`); failsafe tetiklenmedi | `COM_RC_LOSS_T=0.5, NAV_RCL_ACT=2` | `logs/qa03_latest_20261223_204705.ulg` *(ortak hash)* | — | Tetikleme kancası eksik; `run_qa03.sh` kopyası ortak hash | Bekliyor |
+| 3 | RC bağlantısı kesme | RTL veya termination (`<=5-10 sn`) | `UNKNOWN->AUTO:LOITER` (`run_id=20261223_211051`); yeni `.ulg` üretilmedi | `COM_RC_LOSS_T=0.5, NAV_RCL_ACT=0.0` | *Yeni ULog yok* | — | Parametre/PX4 farkı (`NAV_RCL_ACT=0.0`, `LOITER` vs RTL/termination) + ULog eksik | Kısmi / Doğrulandı (ULog bekliyor) |
 
 ## 7. Data Link Kaybı Test Sonuçları (3 Koşum)
 | Koşu | Tetikleme | Beklenen | Gözlenen | PX4 Parametreleri | ULog ID | Flight Review Zamanı | Fark Sebebi | Durum |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
 | 1 | QGC/MAVLink heartbeat kesme | Data link failsafe / uyarı | Kısmi kanıt (`NAV_DLL_ACT=0` kaydı) | `COM_DL_LOSS_T=10, NAV_DLL_ACT=0` | `fs/log/2026-12-23/15_00_57.ulg` | — | Parametre (`NAV_DLL_ACT=0` iken aksiyon devre dışı) | Devam ediyor |
 | 2 | QGC/MAVLink heartbeat kesme | Data link failsafe / uyarı | SITL başlatıldı (`heartbeat_sys=1`); failsafe tetiklenmedi | `COM_DL_LOSS_T=10, NAV_DLL_ACT=2` | `logs/qa03_latest_20261223_204731.ulg` *(ortak hash)* | — | Tetikleme kancası eksik; `run_qa03.sh` kopyası ortak hash | Bekliyor |
-| 3 | QGC/MAVLink heartbeat kesme | Data link failsafe / uyarı | SITL başlatıldı (`heartbeat_sys=1`); failsafe tetiklenmedi | `COM_DL_LOSS_T=10, NAV_DLL_ACT=2` | `logs/qa03_latest_20261223_204755.ulg` *(ortak hash)* | — | Tetikleme kancası eksik; `run_qa03.sh` kopyası ortak hash | Bekliyor |
+| 3 | QGC/MAVLink heartbeat kesme | Uyarı / RTL veya ceza kaydı | `UNKNOWN->AUTO:LOITER` (`run_id=20261223_211123`); yeni `.ulg` üretilmedi | `COM_DL_LOSS_T=0.0, NAV_DLL_ACT=0.0` | *Yeni ULog yok* | — | Parametre/PX4 farkı (`NAV_DLL_ACT=0.0`) + ULog eksik | Kısmi / Doğrulandı (ULog bekliyor) |
 
 ## 8. GPS Kaybı Test Sonuçları (3 Koşum)
 | Koşu | Tetikleme | Beklenen | Gözlenen | PX4 Parametreleri | ULog ID | Flight Review Zamanı | Fark Sebebi | Durum |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
 | 1 | Failure injection (GPS) | Mod geçişi / kontrollü aksiyon | Manuel blind land notu (CSV referansı `2026-12-22/20_29_31.ulg`, diskte doğrulanmadı) | `COM_RC_LOSS_T=0.5, NAV_RCL_ACT=2` | `20_29_31.ulg` *(eksik/taşınmış)* | — | Kayıt diskte teyit edilmedi | Devam ediyor |
 | 2 | Failure injection (GPS) | Mod geçişi / kontrollü aksiyon | SITL başlatıldı (`heartbeat_sys=1`); failsafe tetiklenmedi | `COM_RC_LOSS_T=0.5, NAV_RCL_ACT=2` | `logs/qa03_latest_20261223_204820.ulg` *(ortak hash)* | — | Tetikleme kancası eksik; `run_qa03.sh` kopyası ortak hash | Bekliyor |
-| 3 | Failure injection (GPS) | Mod geçişi / kontrollü aksiyon | SITL başlatıldı (`heartbeat_sys=1`); failsafe tetiklenmedi | `COM_RC_LOSS_T=0.5, NAV_RCL_ACT=2` | `logs/qa03_latest_20261223_204845.ulg` *(ortak hash)* | — | Tetikleme kancası eksik; `run_qa03.sh` kopyası ortak hash | Bekliyor |
+| 3 | Failure injection (GPS) | Blind land / güvenli iniş | `UNKNOWN->AUTO:LOITER` geçişi (`run_id=20261223_210922`); yeni `.ulg` üretilmedi | `COM_RC_LOSS_T=0.5, NAV_RCL_ACT=0.0, GF_ACTION=0.0` | *Yeni ULog yok* (`20_29_31.ulg` diskte yok) | — | Parametre/PX4 farkı (`NAV_RCL_ACT=0.0`, `LOITER` vs blind land) + ULog eksik | Kısmi / Doğrulandı (ULog bekliyor) |
 
 ## 9. Geofence İhlali Test Sonuçları (3 Koşum)
 | Koşu | Tetikleme | Beklenen | Gözlenen | PX4 Parametreleri | ULog ID | Flight Review Zamanı | Fark Sebebi | Durum |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
 | 1 | Yatay/dikey sınır aşımı | Geofence aksiyonu | Doğrulanmadı (`GF_MAX_HOR_DIST=15.0` aktif log mevcut) | `GF_ACTION=2, GF_MAX_HOR_DIST=15.0, GF_MAX_VER_DIST=0.0` | `logs/qa03_latest_20261223_180054.ulg` | — | Parametre (`GF_MAX_VER_DIST=0.0` dikey sınır kapalı) | Bekliyor |
 | 2 | Yatay/dikey sınır aşımı | Geofence aksiyonu | SITL başlatıldı (`heartbeat_sys=1`); failsafe tetiklenmedi | `GF_ACTION=2, GF_MAX_HOR_DIST=15.0, GF_MAX_VER_DIST=0.0` | `logs/qa03_latest_20261223_204909.ulg` *(ortak hash)* | — | Tetikleme kancası eksik; `run_qa03.sh` kopyası ortak hash | Bekliyor |
-| 3 | Yatay/dikey sınır aşımı | Geofence aksiyonu | SITL başlatıldı (`heartbeat_sys=1`); failsafe tetiklenmedi | `GF_ACTION=2, GF_MAX_HOR_DIST=15.0, GF_MAX_VER_DIST=0.0` | `logs/qa03_latest_20261223_204935.ulg` *(ortak hash)* | — | Tetikleme kancası eksik; `run_qa03.sh` kopyası ortak hash | Bekliyor |
+| 3 | Sınır dışı hedef / ihlal | RTL / termination / ceza kaydı | Koşucu hatası (`TypeError`, `run_id=20261223_211154`); yeni `.ulg` üretilmedi | `GF_ACTION=0.0, GF_MAX_HOR_DIST=0.0` | *Yeni ULog yok* | — | `qa03_runner.py` `set_position_target_global_int_send` `TypeError` | Hata / Bekliyor |
 
 ## 10. ULog ve Flight Review Kanıtları
 - `logs/qa03_latest_20261223_204615.ulg` .. `204935.ulg` (9 dosya): Tümü aynı SHA-256 (`22cee4f19390...`) değerine sahip kopyalardır; koşu bazlı bağımsız failsafe kanıtı sayılmaz.
+- `run_id=20261223_210922` (`gps_loss`), `20261223_211051` (`rc_loss`), `20261223_211123` (`data_link_loss`): `UNKNOWN->AUTO:LOITER` gözlendi, ancak `run_qa03.sh` yeni `.ulg` üretmedi; okunan parametrelerde `NAV_RCL_ACT=0.0`, `NAV_DLL_ACT=0.0`, `GF_MAX_HOR_DIST=0.0` görüldü.
+- `run_id=20261223_211154` (`geofence_breach`): `TypeError` ile sonlandı; yeni `.ulg` üretilmedi.
 - `logs/qa03_latest_20261223_180054.ulg`: `GF_MAX_HOR_DIST=15.0`, `NAV_DLL_ACT=2` (önceki geofence kaydı).
 - `fs/log/2026-12-23/15_00_57.ulg`: `NAV_DLL_ACT=0`, `GF_MAX_HOR_DIST=0.0` (data link Koşu 1 kaydı).
 - `2026-12-22/20_29_31.ulg`: CSV'de GPS kanıtı olarak geçiyor; mevcut aramada diskte teyit edilmedi.
