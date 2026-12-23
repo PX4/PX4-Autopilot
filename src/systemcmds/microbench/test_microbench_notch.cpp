@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 
 // SCALAR runs the raw packed kernel. BANK runs the production bank, including its dispatch.
+// SEQUENTIAL runs one NotchFilter per slot and skips the disabled ones, as the gyro path did before the bank.
 
 #include <drivers/drv_hrt.h>
 #include <mathlib/math/filter/MedianFilter.hpp>
@@ -27,7 +28,7 @@ private:
 	static constexpr float Bandwidth = 20.f;
 	static constexpr float Tolerance = 1e-5f;
 
-	enum Path { Scalar, Bank, Paths };
+	enum Path { Scalar, Bank, Sequential, Paths };
 
 	static uint64_t nowNs()
 	{
@@ -85,12 +86,18 @@ private:
 	bool measure(math::NotchFilterBank<N, Channels> &bank, const char *layout, int stages, int stride)
 	{
 		ut_assert("stage layout fits bank", (stages - 1) * stride < N);
-		constexpr const char *names[] {"SCALAR", "BANK"};
+		constexpr const char *names[] {"SCALAR", "BANK", "SEQUENTIAL"};
 		// Gyro callbacks see 1 sample without a FIFO and 4-32 with one. 3 runs the odd tail after the paired loop.
 		constexpr int batches[] {1, 3, 4, 8, 16, 32};
 		constexpr int samples_per_channel = Samples / Channels;
 		bank = {};
 		memcpy(_expected, _input, sizeof(_input));
+
+		for (int channel = 0; channel < Channels; ++channel) {
+			for (int slot = 0; slot < N; ++slot) {
+				_sequential[channel][slot].disable();
+			}
+		}
 
 		// Dense and sparse layouts use the same coefficients in the same order.
 		for (int i = 0; i < stages; ++i) {
@@ -103,6 +110,7 @@ private:
 			ut_assert("reference tuning", reference.setParameters(SampleRate, frequency, Bandwidth));
 
 			for (int channel = 0; channel < Channels; ++channel) {
+				ut_assert("sequential tuning", _sequential[channel][i * stride].setParameters(SampleRate, frequency, Bandwidth));
 				reference.reset(0.f);
 				reference.applyArray(&_expected[channel * samples_per_channel], samples_per_channel);
 			}
@@ -127,7 +135,7 @@ private:
 							math::notch::applyScalar(data, count, stages, _coefficients, _state[channel]);
 						});
 
-					} else {
+					} else if (path == Bank) {
 						// Seed each channel before timing, without keeping a second bank on the stack.
 						for (int i = 0; i < stages; ++i) {
 							bank.reset(i * stride);
@@ -140,6 +148,21 @@ private:
 
 						duration = timeBatches<Channels>(samples, batch, [&bank](float * data, int count, int channel) {
 							bank.applyArray(data, count, channel);
+						});
+
+					} else {
+						for (int channel = 0; channel < Channels; ++channel) {
+							for (int i = 0; i < stages; ++i) {
+								_sequential[channel][i * stride].reset(0.f);
+							}
+						}
+
+						duration = timeBatches<Channels>(samples, batch, [this](float * data, int count, int channel) {
+							for (int i = 0; i < N; ++i) {
+								if (_sequential[channel][i].getNotchFreq() > 0.f) {
+									_sequential[channel][i].applyArray(data, count);
+								}
+							}
 						});
 					}
 
@@ -181,8 +204,10 @@ private:
 #if !defined(CONSTRAINED_FLASH)
 	math::NotchFilterBank<5> _axis_bank;
 	math::NotchFilterBank<Stages, 3> _esc_bank;
+	math::NotchFilter<float> _sequential[3][Stages];
 #else
 	math::NotchFilterBank<2> _axis_bank;
+	math::NotchFilter<float> _sequential[1][2];
 #endif
 };
 
