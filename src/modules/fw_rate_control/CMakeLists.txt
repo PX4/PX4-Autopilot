@@ -44,3 +44,5 @@ px4_add_module(
 		RateControl
 		SlewRate
 	)
+
+px4_add_functional_gtest(SRC FixedwingRateControlTest.cpp LINKLIBS modules__fw_rate_control)
