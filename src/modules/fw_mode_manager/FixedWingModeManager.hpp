@@ -685,7 +685,7 @@ private:
 	 */
 	float getLaunchThrottleMin() const;
 
-	void publishTakeoffStatus(const bool waiting_for_launch, const float clearance_altitude_amsl);
+	void publishTakeoffStatus(const bool waiting_for_launch, const float clearance_altitude_amsl, const bool vtol_in_front_transition = false);
 
 	/**
 	 * @brief Releases the parachute by triggering flight termination.
