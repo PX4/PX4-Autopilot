@@ -122,6 +122,12 @@ MavlinkStream::update(const hrt_abstime &t)
 			return 0;
 
 		} else {
+			// Nothing to send: do not try again on every loop. The delay is short compared to the interval, so
+			// the stream still follows its data closely. Unlimited rate streams have to send without delay.
+			if (!unlimited_rate) {
+				_next_attempt = t + math::min(interval / 10, MAX_RETRY_DELAY_US);
+			}
+
 			return -1;
 		}
 	}

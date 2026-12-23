@@ -613,6 +613,7 @@ public:
 
 private:
 	friend class MavlinkMissionManagerTest;
+	friend class MavlinkStreamTest;
 
 	MavlinkReceiver 	_receiver;
 
