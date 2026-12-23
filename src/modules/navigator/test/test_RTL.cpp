@@ -3568,9 +3568,10 @@ TEST_F(RTLTest, TimeEstimateFollowsChangedParameters)
 		return estimator.getEstimate().time_estimate;
 	};
 	EXPECT_FLOAT_EQ(estimate(), 20.f + 10.f + 10.f);
+	const int32_t margin = 1000;
+	EXPECT_LT(estimator.getEstimate().safe_time_estimate, margin);
 
 	ASSERT_NO_FATAL_FAILURE(set_speeds(10.f, 4.f, 2.f));
-	const int32_t margin = 1000;
 	ASSERT_EQ(param_set(param_find("RTL_TIME_MARGIN"), &margin), PX4_OK);
 	estimator.update();
 	EXPECT_FLOAT_EQ(estimate(), 10.f + 5.f + 5.f);
