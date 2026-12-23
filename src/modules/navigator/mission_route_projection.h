@@ -82,7 +82,7 @@ struct CandidateSearchState {
 
 struct ProjectionReference {
 	Position position{};
-	int32_t safe_point_index{0}; /**< Original rally point index. Unused for the vehicle. */
+	int32_t safe_point_index{UINT8_MAX}; /**< Original rally point index. Unused for the vehicle. */
 	ProjectionCandidateBuffer candidate_buffer{};
 	CandidateSearchState search_state{}; /**< Scratch used by findProjectionCandidates, no meaning after the scan. */
 };

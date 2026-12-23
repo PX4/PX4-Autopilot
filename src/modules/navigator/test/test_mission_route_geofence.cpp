@@ -670,13 +670,14 @@ TEST_F(MissionRouteGeofenceTest, LegFromTheFirstItemToHomeIsChecked)
 	EXPECT_FALSE(plan.valid());
 }
 
-TEST_F(MissionRouteGeofenceTest, HomeLegKeepsTheMarginEvenWhenTheVehicleMayRecover)
+TEST_F(MissionRouteGeofenceTest, HomeLegRequiresTheFullContingencyMargin)
 {
 	ASSERT_TRUE(loadFence(exclusionSquare()));
 	setMargin(40.f);
 	const GeofencePathChecker checker{_fence};
 	const Position home = routePosition(0.f, 0.f, kAltitude - 100.f);
-	const Position near_fence = routePosition(0.f, 220.f); // 30 m from the fence
+	// The vehicle is 30 m inside the emergency fence, within the 40 m contingency margin.
+	const Position near_fence = routePosition(0.f, 220.f);
 	bool clear = false;
 	ASSERT_TRUE(checker.checkPath(near_fence, home, clear));
 	EXPECT_TRUE(clear);
