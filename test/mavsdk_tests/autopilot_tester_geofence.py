@@ -130,7 +130,8 @@ class AutopilotTesterGeofence(AutopilotTesterLoiter):
         self._send_manual_control(1, 0.0, 0.0, 0.5, 0.0)
         self._manual_control.start_position_control()
         self._send_manual_control(1, 0.0, 0.0, 0.5, 0.0)
-        assert self._telemetry.flight_mode() == FlightMode.POSCTL, "Not in Position mode"
+        # The mode is reported by the heartbeat, once per second
+        self.wait_for_flight_mode(FlightMode.POSCTL, 5)
 
         log("Flying with forward {} and throttle {}".format(forward, throttle))
         start_us = self._autopilot_time_us()
