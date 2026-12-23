@@ -100,6 +100,8 @@ public:
 	bool init();
 
 private:
+	friend class FixedwingRateControlTest;
+
 	void Run() override;
 
 	uORB::SubscriptionCallbackWorkItem _vehicle_angular_velocity_sub{this, ORB_ID(vehicle_angular_velocity)};
