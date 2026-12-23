@@ -399,7 +399,7 @@ TEST_F(GeofenceTest, NonFinitePathRejectsWholeBatch)
 {
 	ASSERT_TRUE(loadFence(exclusionSquare()));
 	Geofence::PathCheck paths[] {path({100.f, 100.f}, {100.f, 500.f}), path({0.f, 100.f}, {0.f, 500.f})};
-	paths[1].end(0) = NAN;
+	paths[1].end(0) = static_cast<double>(NAN);
 	bool clear[2] {true, true};
 	EXPECT_FALSE(_fence.checkPathBatch(paths, 2, clear));
 	EXPECT_FALSE(clear[0]);
@@ -587,8 +587,8 @@ TEST_P(GeofenceCircleRoundingTest, RejectsContactInEitherCalculation)
 INSTANTIATE_TEST_SUITE_P(CircleRounding, GeofenceCircleRoundingTest, ::testing::Values(
 				 // Float puts this point on the 100 m boundary; double puts it just inside.
 				 CircleRoundingCase{"RoundedOntoBoundary", 100.f, {99.99484f, 1.0154841f}, false},
-				 // A scaled 3-4-5 triangle: exactly on the circle, but float rounds it inside.
-				 CircleRoundingCase{"RoundedInsideBoundary", 90.8984375f, {54.5390625f, 72.71875f}, true}),
+				 // A scaled 5-12-13 triangle: exactly on the circle, but float rounds it inside, with or without FMA.
+				 CircleRoundingCase{"RoundedInsideBoundary", 141.0703125f, {54.2578125f, 130.21875f}, true}),
 			 [](const ::testing::TestParamInfo<CircleRoundingCase> &test_info)
 {
 	return test_info.param.name;
@@ -758,7 +758,7 @@ TEST_P(InvalidGeofenceLoadTest, RejectsFenceWhenLoading)
 		break;
 
 	case InvalidFenceItem::NonFiniteVertex:
-		points[2].lon = NAN;
+		points[2].lon = static_cast<double>(NAN);
 		break;
 
 	case InvalidFenceItem::LocalFrame:

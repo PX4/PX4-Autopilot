@@ -93,6 +93,10 @@ int PTGL100::open_port()
 	config.c_cc[VMIN] = 0;
 	config.c_cc[VTIME] = 0;
 
+#ifndef B460800
+#define B460800 460800
+#endif
+
 	if (cfsetispeed(&config, B460800) != 0 || cfsetospeed(&config, B460800) != 0
 	    || tcsetattr(_fd, TCSANOW, &config) != 0 || tcflush(_fd, TCIOFLUSH) != 0) {
 		const int error = errno;
