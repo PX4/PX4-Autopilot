@@ -254,6 +254,16 @@ protected:
 		_vehicle_status = status;
 	}
 
+	// The fence of this mission is loaded, as after an upload.
+	void publishFenceReady(const mission_s &mission)
+	{
+		geofence_status_s fence_status{};
+		fence_status.timestamp = hrt_absolute_time();
+		fence_status.geofence_id = mission.geofence_id;
+		fence_status.status = geofence_status_s::GF_STATUS_READY;
+		_fence_status_pub.publish(fence_status);
+	}
+
 	void publishNavState(uint8_t nav_state)
 	{
 		_vehicle_status.timestamp = hrt_absolute_time();
@@ -514,6 +524,7 @@ protected:
 	uORB::Publication<vehicle_global_position_s> _vehicle_global_position_pub{ORB_ID(vehicle_global_position)};
 	uORB::Publication<vehicle_local_position_s> _vehicle_local_position_pub{ORB_ID(vehicle_local_position)};
 	uORB::Publication<home_position_s> _home_position_pub{ORB_ID(home_position)};
+	uORB::Publication<geofence_status_s> _fence_status_pub{ORB_ID(geofence_status)};
 
 	vehicle_status_s _vehicle_status{};
 	vehicle_land_detected_s _land_detected{};
@@ -1432,6 +1443,7 @@ TEST_F(MissionRouteJoinTest, FixedWingJoinsOutsideItsLandingSequence)
 
 		EXPECT_NE(mission.workItemTypeForTest(), MissionTestPeer::WorkItemType::WORK_ITEM_TYPE_WAIT_FOR_ROUTE);
 		EXPECT_EQ(mission.joinPositionForTest().valid(), joins);
+		EXPECT_EQ(_navigator.get_position_setpoint_triplet()->previous.valid, joins); // only a join needs a line from here
 
 		if (joins) {
 			const mission_route::Position branch_in = makePositionFromOffset(kBaseLat, kBaseLon, row.branch_in.north_m,
@@ -1592,12 +1604,7 @@ TEST_F(MissionRouteJoinTest, FeasibilityRefreshKeepsJoin)
 		ASSERT_EQ(mission.currentSequenceForTest(), 2);
 		const mission_item_s flown = mission.currentMissionItemForTest();
 
-		geofence_status_s fence_status{};
-		fence_status.timestamp = hrt_absolute_time();
-		fence_status.geofence_id = mission_state.geofence_id;
-		fence_status.status = geofence_status_s::GF_STATUS_READY;
-		uORB::Publication<geofence_status_s> fence_status_pub{ORB_ID(geofence_status)};
-		fence_status_pub.publish(fence_status);
+		publishFenceReady(mission_state);
 		mission.requestFeasibilityCheckForTest();
 
 		mission.run(true);
@@ -1609,6 +1616,52 @@ TEST_F(MissionRouteJoinTest, FeasibilityRefreshKeepsJoin)
 		EXPECT_FLOAT_EQ(mission.currentMissionItemForTest().altitude, flown.altitude);
 		EXPECT_NEAR(flown.altitude, kAlt + 10.f, 1.f);
 	}
+}
+
+// WHY: a fixed-wing that passes beside a point and turns back to it can circle around it for good, so it follows a line to
+// the branch-in point.
+// WHAT: a geofence upload sets the branch-in point again, here with a new speed, and then the first waypoint is at the same
+// place. Both keep the line. Passing the point 39 m beside it reaches both.
+TEST_F(MissionRouteJoinTest, FixedWingFollowsOneLineToTheBranchInPoint)
+{
+	setIntParam("MIS_ROUTE_JOIN", 1);
+	const std::vector<mission_item_s> items{
+		makePositionItemFromOffset(kBaseLat, kBaseLon, 0.f, 0.f, kAlt),
+		makePositionItemFromOffset(kBaseLat, kBaseLon, 1000.f, 0.f, kAlt),
+	};
+	const mission_route::Position start = makePositionFromOffset(kBaseLat, kBaseLon, 1060.f, 40.f, kAlt);
+	const position_setpoint_triplet_s &triplet = *_navigator.get_position_setpoint_triplet();
+	MissionTestPeer mission(&_navigator);
+	publishAirborneFixedWing(start);
+	const mission_s state = publishMissionItems(items, 520, 1);
+	updateRouteCacheUntilReady(state);
+	mission.on_inactive();
+	markMissionResultValid();
+
+	const auto expectLineFromStart = [&](MissionTestPeer::WorkItemType work_item) {
+		EXPECT_EQ(mission.workItemTypeForTest(), work_item);
+		EXPECT_LT(get_distance_to_next_waypoint(triplet.current.lat, triplet.current.lon, items[1].lat, items[1].lon), 1.f);
+		EXPECT_DOUBLE_EQ(triplet.previous.lat, start.lat);
+		EXPECT_DOUBLE_EQ(triplet.previous.lon, start.lon);
+	};
+
+	mission.run(true);
+	expectLineFromStart(MissionTestPeer::WorkItemType::WORK_ITEM_TYPE_JOIN_ROUTE);
+
+	_navigator.set_cruising_speed(20.f);
+	publishFenceReady(state);
+	mission.requestFeasibilityCheckForTest();
+	mission.run(true);
+	expectLineFromStart(MissionTestPeer::WorkItemType::WORK_ITEM_TYPE_JOIN_ROUTE);
+	EXPECT_FLOAT_EQ(triplet.current.cruising_speed, 20.f);
+
+	publishGlobalPosition(makePositionFromOffset(kBaseLat, kBaseLon, 975.f, -30.f, kAlt));
+	primeNavigatorState();
+	mission.run(true);
+	expectLineFromStart(MissionTestPeer::WorkItemType::WORK_ITEM_TYPE_DEFAULT);
+
+	mission.run(true);
+	EXPECT_EQ(_navigator.get_mission_result()->seq_reached, 1);
 }
 
 TEST_F(MissionRouteJoinTest, ExhaustedJumpRejoinResumesNominalExecutionWithoutAnotherRepeat)

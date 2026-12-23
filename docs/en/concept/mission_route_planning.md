@@ -235,8 +235,9 @@ Keep smart rejoin off for camera surveys.
 
 A fixed-wing rejoins like a multicopter, with these differences:
 
-- It climbs and holds on a circle, which is not checked against the geofence.
+- It climbs, descends and holds on a circle, which is not checked against the geofence.
   It climbs first if it is more than [NAV_FW_ALT_RAD] below the branch-in point.
+  If it arrives there more than [NAV_FW_ALT_RAD] too high, it circles down first.
 - Near the `TAKEOFF` item it joins at the altitude of that item: from above it descends to it, from below it first climbs on a circle where it is.
   Gain a safe height before you switch to Mission.
 - It does not join its landing sequence, which starts at the `DO_LAND_START` item, or at the landing item if there is none.

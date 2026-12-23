@@ -298,6 +298,7 @@ void Mission::setActiveMissionItems()
 
 	position_setpoint_triplet_s *pos_sp_triplet = _navigator->get_position_setpoint_triplet();
 	const position_setpoint_s current_setpoint_copy = pos_sp_triplet->current;
+	const bool joining_route = joiningRoute(); // before handleJoinRoute() ends the join at the branch-in point
 
 	/* Skip VTOL/FW Takeoff item if in air, fixed-wing and didn't start the takeoff already*/
 	if ((_mission_item.nav_cmd == NAV_CMD_VTOL_TAKEOFF || _mission_item.nav_cmd == NAV_CMD_TAKEOFF) &&
@@ -396,7 +397,7 @@ void Mission::setActiveMissionItems()
 		handleVtolTransition(new_work_item_type, next_mission_items, num_found_items);
 	}
 
-	updatePreviousSetpointIfChanged(current_setpoint_copy);
+	updatePreviousSetpointIfChanged(current_setpoint_copy, joining_route);
 
 	activateWorkItem(new_work_item_type);
 }
