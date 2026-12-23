@@ -70,6 +70,7 @@ Kaynak: ULog `initial_parameters` snapshot (2026-12-23)
 | 2 | Failure injection (GPS) | Mod geçişi / kontrollü aksiyon | SITL başlatıldı (`heartbeat_sys=1`); failsafe tetiklenmedi | `COM_RC_LOSS_T=0.5, NAV_RCL_ACT=2` | `logs/qa03_latest_20261223_204820.ulg` *(ortak hash)* | — | Tetikleme kancası eksik; `run_qa03.sh` kopyası ortak hash | Bekliyor |
 | 3 | Failure injection (GPS) | Blind land / güvenli iniş | `UNKNOWN->AUTO:LOITER` geçişi (`run_id=20261223_210922`); yeni `.ulg` üretilmedi | `COM_RC_LOSS_T=0.5, NAV_RCL_ACT=0.0, GF_ACTION=0.0` | *Yeni ULog yok* (`rootfs/fs/log/2026-12-22/20_29_31.ulg` mevcut) | — | Parametre/PX4 farkı (`NAV_RCL_ACT=0.0`, `LOITER` vs blind land) + ULog eksik | Kısmi / Doğrulandı (ULog bekliyor) |
 - `fs/log` SHA-256 doğrulaması: `18_09_26.ulg` (`7b2aec46...`), `18_10_54.ulg` (`73d84b1a...`), `18_11_26.ulg` (`741d6dd0...`) ve `18_18_02.ulg` (`ff29bf8f...`) ayrı koşu kayıtlarıdır; Flight Review zaman damgaları harici yükleme yapılmadığı için boş bırakılmıştır.
+- `fs/log` SHA-256 doğrulaması: `18_09_26.ulg` (`7b2aec46...`), `18_10_54.ulg` (`73d84b1a...`), `18_11_26.ulg` (`741d6dd0...`) ve `18_18_02.ulg` (`ff29bf8f...`) ayrı koşu kayıtlarıdır; Flight Review zaman damgaları harici yükleme yapılmadığı için boş bırakılmıştır.
 
 ## 9. Geofence İhlali Test Sonuçları (3 Koşum)
 | Koşu | Tetikleme | Beklenen | Gözlenen | PX4 Parametreleri | ULog ID | Flight Review Zamanı | Fark Sebebi | Durum |
