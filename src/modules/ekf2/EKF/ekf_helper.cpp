@@ -1128,14 +1128,7 @@ void Ekf::accumulateDirectStateMeasurement(const float innov, const float innov_
 		P_temp_H(i) = P(i, state_index) - K(i) * PH(state_index);
 	}
 
-	for (unsigned i = 0; i < State::size; i++) {
-		for (unsigned j = 0; j <= i; j++) {
-			// P_temp is not symmetric if K is not optimal (e.g.: some gains have been zeroed)
-			const float P_temp = P(i, j) - K(i) * PH(j);
-			P(i, j) = P_temp - P_temp_H(i) * K(j) + K(i) * R * K(j);
-			P(j, i) = P(i, j);
-		}
-	}
+	updateCovarianceJoseph(K, PH, P_temp_H, R);
 
 #endif
 
@@ -1163,6 +1156,37 @@ Ekf::VectorState Ekf::computeKalmanGain(const VectorState &H, const float innov_
 	return multiplySparse(P, H, NonZeroIndices(H)) / innov_var;
 }
 
+void Ekf::updateCovarianceJoseph(const VectorState &K, const VectorState &PH, const VectorState &P_temp_H, const float R)
+{
+	// Two rows are updated per pass, so that each element of K and PH is loaded once for both.
+	static_assert(State::size % 2 == 0, "the rows are updated in pairs");
+
+	for (unsigned i = 0; i < State::size; i += 2) {
+		const float K_0 = K(i);
+		const float K_1 = K(i + 1);
+		const float P_temp_H_0 = P_temp_H(i);
+		const float P_temp_H_1 = P_temp_H(i + 1);
+		const float KR_0 = K_0 * R;
+		const float KR_1 = K_1 * R;
+
+		// P_temp is not symmetric if K is not optimal (e.g.: some gains have been zeroed)
+		for (unsigned j = 0; j <= i; j++) {
+			const float K_j = K(j);
+			const float PH_j = PH(j);
+			const float P_0 = P(i, j) - K_0 * PH_j - P_temp_H_0 * K_j + KR_0 * K_j;
+			const float P_1 = P(i + 1, j) - K_1 * PH_j - P_temp_H_1 * K_j + KR_1 * K_j;
+
+			P(i, j) = P_0;
+			P(i + 1, j) = P_1;
+			P(j, i) = P_0;
+			P(j, i + 1) = P_1;
+		}
+
+		// the second row is one element longer
+		P(i + 1, i + 1) = P(i + 1, i + 1) - K_1 * PH(i + 1) - P_temp_H_1 * K_1 + KR_1 * K_1;
+	}
+}
+
 bool Ekf::accumulateMeasurementUpdate(VectorState &K, const VectorState &H, const float R, const float innovation,
 				      VectorState &state_correction)
 {
@@ -1188,7 +1212,6 @@ bool Ekf::accumulateMeasurementUpdate(VectorState &K, const VectorState &H, cons
 	// P_temp = P - K * PH^T is never stored: each entry is evaluated where it is used, first in
 	// P_temp * H (only its columns selected by H), then in the stabilized update of the lower
 	// triangle, which is mirrored to the upper one. This is the same arithmetic as storing P_temp first.
-	const VectorState K_local = K; // stores to P cannot alias the gain
 	const NonZeroIndices H_nz(H);
 	const VectorState PH = multiplySparse(P, H, H_nz); // H is stored as a column vector. H is in fact H.T
 	VectorState P_temp_H;
@@ -1198,21 +1221,14 @@ bool Ekf::accumulateMeasurementUpdate(VectorState &K, const VectorState &H, cons
 
 		for (unsigned k = 0; k < H_nz.count; k++) {
 			const unsigned j = H_nz.idx[k];
-			const float P_temp = P(i, j) - K_local(i) * PH(j);
+			const float P_temp = P(i, j) - K(i) * PH(j);
 			sum += P_temp * H(j);
 		}
 
 		P_temp_H(i) = sum;
 	}
 
-	for (unsigned i = 0; i < State::size; i++) {
-		for (unsigned j = 0; j <= i; j++) {
-			// P_temp is not symmetrical if K is not optimal (e.g.: some gains have been zeroed)
-			const float P_temp = P(i, j) - K_local(i) * PH(j);
-			P(i, j) = P_temp - P_temp_H(i) * K_local(j) + K_local(i) * R * K_local(j);
-			P(j, i) = P(i, j);
-		}
-	}
+	updateCovarianceJoseph(K, PH, P_temp_H, R);
 
 #endif
 
