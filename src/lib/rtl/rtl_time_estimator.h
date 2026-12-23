@@ -44,7 +44,6 @@
 #include <px4_platform_common/module_params.h>
 
 #include <uORB/Subscription.hpp>
-#include <uORB/SubscriptionInterval.hpp>
 #include <uORB/topics/parameter_update.h>
 #include <uORB/topics/rtl_time_estimate.h>
 #include <uORB/topics/vehicle_status.h>
@@ -129,7 +128,7 @@ private:
 	Speeds _rover_speeds{};
 	float _fw_gnd_spd_min{5.f};
 
-	uORB::SubscriptionInterval _parameter_update_sub{ORB_ID(parameter_update), 1_s}; /**< Parameter update topic */
+	uORB::Subscription _parameter_update_sub{ORB_ID(parameter_update)}; /**< Parameter update topic */
 	uORB::SubscriptionData<wind_s>		_wind_sub{ORB_ID(wind)};		/**< wind topic */
 };
 
