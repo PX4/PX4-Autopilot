@@ -1538,6 +1538,51 @@ TEST_F(MissionRouteJoinTest, VtolJoinsItsLandingSequenceOnlyToLandVertically)
 	}
 }
 
+// Until a VTOL has reached its takeoff waypoint, it does not join the landing: above the pad, where the last leg ends, it
+// would land at once. In hover it goes on with the takeoff, in forward flight with the next waypoint.
+TEST_F(MissionRouteJoinTest, VtolDoesNotJoinTheLandingBeforeItsTakeoff)
+{
+	setIntParam("MIS_ROUTE_JOIN", 1);
+	static constexpr uint8_t kHover = vehicle_status_s::VEHICLE_TYPE_ROTARY_WING;
+	static constexpr uint8_t kForwardFlight = vehicle_status_s::VEHICLE_TYPE_FIXED_WING;
+	// Takeoff waypoint 300 m north of the pad, landing on the pad.
+	const std::vector<mission_item_s> items{
+		makeCameraTriggerItem(0.f),
+		makePositionItemFromOffset(kBaseLat, kBaseLon, 300.f, 0.f, kAlt, NAV_CMD_VTOL_TAKEOFF),
+		makePositionItemFromOffset(kBaseLat, kBaseLon, 1300.f, 0.f, kAlt),
+		makePositionItemFromOffset(kBaseLat, kBaseLon, 0.f, 1000.f, kAlt),
+		makePositionItemFromOffset(kBaseLat, kBaseLon, 0.f, 0.f, kAlt - 60.f, NAV_CMD_VTOL_LAND),
+	};
+
+	struct Row {
+		const char *name;
+		uint8_t vehicle_type;
+		float north_m; // of the pad
+		int32_t current_item;
+		int32_t first_item;
+	};
+
+	const Row rows[] {
+		{"hover, takeoff current", kHover, 0.f, 1, 1},
+		{"hover, command before the takeoff current", kHover, 0.f, 0, 0},
+		{"hover, takeoff done", kHover, 0.f, 2, 4},
+		{"hover, takeoff current, beside the leg after it", kHover, 800.f, 1, 2},
+		{"forward flight, takeoff current", kForwardFlight, 0.f, 1, 2},
+		{"forward flight, takeoff done", kForwardFlight, 0.f, 2, 4},
+	};
+
+	uint32_t mission_id = 600;
+
+	for (const Row &row : rows) {
+		SCOPED_TRACE(row.name);
+		MissionTestPeer mission(&_navigator);
+		publishAirborneVtol(makePositionFromOffset(kBaseLat, kBaseLon, row.north_m, 5.f, kAlt - 40.f), row.vehicle_type);
+		loadMission(mission, items, ++mission_id, row.current_item, 4);
+		mission.on_activation();
+		EXPECT_EQ(mission.currentSequenceForTest(), row.first_item);
+	}
+}
+
 // A VTOL flies to the branch-in point in its current flight mode and changes there to the mode of the joined leg. It turns
 // towards the joined item before a front transition, and starts a back transition early enough to stop at the point.
 TEST_F(MissionRouteJoinTest, VtolChangesToTheFlightModeOfTheJoinedLeg)

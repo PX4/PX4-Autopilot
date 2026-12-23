@@ -110,9 +110,16 @@ void Mission::activateMissionWithRouteJoin()
 					       || plan.vtol_transition_action == mission_route::VtolTransitionAction::kFrontTransition;
 		const bool lands_as_fixed_wing = in_forward_flight && !(status.is_vtol && _navigator->get_nav_force_vt_param());
 
+		// Before its takeoff waypoint, a VTOL does not join the landing. Example: Mission starts in the climb above the pad, and
+		// the takeoff waypoint is 300 m away. The nearest leg is the last one, to the landing on the pad.
+		int32_t next_position_index{-1};
+		findNextPositionIndex(_mission.current_seq, next_position_index, traversalType());
+		const mission_item_s *next_position_item = _navigator->get_mission_route_cache().missionItem(next_position_index);
+		const bool takeoff_is_next = next_position_item && next_position_item->nav_cmd == NAV_CMD_VTOL_TAKEOFF;
+
 		// A fixed-wing needs its whole landing sequence to line up and descend, so it does not join a leg of it.
 		// Example: sent beside the final approach on the way to item 2, it flies on to item 2.
-		const bool joins_landing_sequence = lands_as_fixed_wing && hasMissionLandStart()
+		const bool joins_landing_sequence = (lands_as_fixed_wing || takeoff_is_next) && hasMissionLandStart()
 						    && plan.first_mission_item_index >= _mission.land_start_index;
 
 		if (!never_has_route && !joins_landing_sequence) {

@@ -269,6 +269,8 @@ A VTOL rejoins like a multicopter in multicopter mode and like a fixed-wing in f
 - A transition resets the speed, so the vehicle flies at its default speed until the next speed item.
 - It joins inside its landing sequence only to land vertically: with [NAV_FORCE_VT](../advanced_config/parameter_reference.md#NAV_FORCE_VT) enabled (the default), or if it stays in multicopter mode.
   Otherwise it flies to the current mission item, like a fixed-wing.
+- Before it has reached its `VTOL_TAKEOFF` waypoint, it does not join inside its landing sequence, but goes on with the takeoff.
+  Above the pad, where the mission often ends, it would otherwise land at once.
 
 ## Route-Following Return {#route-following-return}
 
