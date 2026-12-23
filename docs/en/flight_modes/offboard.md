@@ -19,7 +19,7 @@ The setpoints may be provided using MAVLink (or a MAVLink API such as [MAVSDK](h
 
 ## Technical Summary
 
-PX4 requires that the external controller provides a continuous 2Hz "proof of life" signal, by streaming any of the supported MAVLink setpoint messages or the ROS 2 [OffboardControlMode](../msg_docs/OffboardControlMode.md) message.
+PX4 requires that the external controller provides a continuous 2Hz "proof of life" signal, by streaming any of the supported MAVLink setpoint messages or the ROS 2 [OffboardControlMode](../msg_docs/OffboardControlMode.md) message (with at least one field set to `true`).
 The stream should be active before switching to Offboard mode, and PX4 will trigger the configured Offboard-loss failsafe action ([COM_OBL_RC_ACT](../advanced_config/parameter_reference.md#COM_OBL_RC_ACT)) if proof-of-life messages are not received within the timeout configured by [COM_OF_LOSS_T](#COM_OF_LOSS_T).
 
 ::: info
@@ -121,6 +121,10 @@ bool body_rate
 bool thrust_and_torque
 bool direct_actuator
 ```
+
+At least one field must be `true`.
+If they are all `false`, PX4 treats the offboard signal as lost, even while messages keep arriving.
+It won't arm in Offboard mode or switch to it in flight, and it triggers the Offboard-loss failsafe if the vehicle is already in Offboard mode.
 
 ::: warning
 The following list shows the `OffboardControlMode` options for copter, fixed-wing, and VTOL.
