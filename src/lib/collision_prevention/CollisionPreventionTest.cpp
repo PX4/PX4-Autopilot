@@ -1222,6 +1222,58 @@ TEST_F(CollisionPreventionTest, adaptSetpointDirection_flat_minimum)
 	EXPECT_FLOAT_EQ(setpoint_dir(1), 0.17364818f);
 }
 
+TEST_F(CollisionPreventionTest, setpointDirectionMatchesSensorCoverage)
+{
+	// GIVEN: a sensor that only covers the bin around the nose, +-2.5 deg, and sees no obstacle
+	param_t param = param_handle(px4::params::CP_DIST);
+	float cp_dist = 1.f;
+	param_set(param, &cp_dist);
+
+	// AND: no guidance, so the setpoint stays in the commanded direction
+	param = param_handle(px4::params::CP_GUIDE_ANG);
+	float cp_guide_ang = 0.f;
+	param_set(param, &cp_guide_ang);
+
+	vehicle_attitude_s attitude{};
+	attitude.timestamp = hrt_absolute_time();
+	attitude.q[0] = 1.f;
+
+	obstacle_distance_s message{};
+	message.timestamp = hrt_absolute_time();
+	message.frame = message.MAV_FRAME_BODY_FRD;
+	message.increment = bin_size;
+	message.min_distance = 20;
+	message.max_distance = 3000;
+
+	for (uint i = 0; i < bin_count; i++) {
+		message.distances[i] = UINT16_MAX;
+	}
+
+	message.distances[0] = message.max_distance + 1;
+
+	orb_advert_t obstacle_distance_pub = orb_advertise(ORB_ID(obstacle_distance), &message);
+	orb_advert_t vehicle_attitude_pub = orb_advertise(ORB_ID(vehicle_attitude), &attitude);
+
+	for (const float angle_deg : {-4.f, -2.f, -1.f, 0.f, 1.f, 2.f, 4.f}) {
+		TestCollisionPrevention cp;
+		cp.paramsChanged();
+		orb_publish(ORB_ID(obstacle_distance), obstacle_distance_pub, &message);
+		orb_publish(ORB_ID(vehicle_attitude), vehicle_attitude_pub, &attitude);
+
+		// WHEN: the stick points slightly to the left or right of the nose
+		const Vector2f setpoint(cosf(math::radians(angle_deg)), sinf(math::radians(angle_deg)));
+		Vector2f modified_setpoint = setpoint;
+		cp.modifySetpoint(modified_setpoint, Vector2f(0.f, 0.f));
+
+		// THEN: it passes unchanged inside the covered bin and is stopped outside, the same on both sides
+		const bool covered = fabsf(angle_deg) < bin_size / 2.f;
+		EXPECT_FLOAT_EQ(modified_setpoint.norm(), covered ? 1.f : 0.f) << "at " << angle_deg << " deg";
+	}
+
+	orb_unadvertise(obstacle_distance_pub);
+	orb_unadvertise(vehicle_attitude_pub);
+}
+
 TEST_F(CollisionPreventionTest, overlappingSensors)
 {
 	// GIVEN: a simple setup condition
