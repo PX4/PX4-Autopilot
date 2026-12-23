@@ -281,3 +281,12 @@ TEST_F(ParameterTest, testImportTombstoneResets)
 	ASSERT_EQ(0, param_get(param_handle(px4::params::RC1_REV), &rev));
 	EXPECT_EQ(-1, rev);
 }
+
+// Erased flash reads as 0xff. The decoder must report it as missing data, not as a broken document.
+TEST(TinyBson, ErasedFlashIsNoData)
+{
+	uint8_t document[] {8, 0, 0, 0, 0xff, 0xff, 0xff, 0xff};
+	bson_decoder_s decoder{};
+	ASSERT_EQ(0, bson_decoder_init_buf(&decoder, document, sizeof(document), [](bson_decoder_t, bson_node_t) { return 1; }));
+	EXPECT_EQ(-ENODATA, bson_decoder_next(&decoder));
+}

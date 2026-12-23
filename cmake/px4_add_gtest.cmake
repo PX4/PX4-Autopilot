@@ -40,6 +40,13 @@ function(add_filtered_test_dependencies TESTNAME)
 	endif()
 endfunction()
 
+# Makes a test fail when the sanitizer the build uses reports an error.
+function(fail_gtest_on_sanitizer_error TESTNAME)
+	if(COMMAND sanitizer_fail_test_on_error)
+		sanitizer_fail_test_on_error(${TESTNAME})
+	endif()
+endfunction()
+
 #=============================================================================
 #
 #	px4_setup_gtest_without_fuzztest
@@ -105,6 +112,7 @@ function(px4_add_unit_gtest)
 		add_test(NAME ${TESTNAME}
 		         COMMAND ${TESTNAME}
 		         WORKING_DIRECTORY ${PX4_BINARY_DIR})
+		fail_gtest_on_sanitizer_error(${TESTNAME})
 
 		# attach it to the unit test target
 		add_filtered_test_dependencies(${TESTNAME})
@@ -184,6 +192,7 @@ function(px4_add_functional_gtest)
 		         # functional tests need to run in a new process for each test,
 		         # since they set up and tear down system components
 		         COMMAND ${PX4_BINARY_DIR}/${TESTNAME})
+		fail_gtest_on_sanitizer_error(${TESTNAME})
 
 		# attach it to the unit test target
 		add_filtered_test_dependencies(${TESTNAME})

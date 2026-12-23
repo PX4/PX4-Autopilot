@@ -76,7 +76,7 @@ Result runScenario(const Scenario &scenario)
 	Result result{};
 	double time_us = 1e6;
 
-	for (uint32_t sample = 0; time_us < scenario.duration_s * 1e6; sample++) {
+	while (time_us < scenario.duration_s * 1e6) {
 		const bool in_burst = scenario.burst && !timesync.sync_converged();
 		time_us += in_burst ? BURST_INTERVAL_US : 1e6 / scenario.rate_hz;
 		const double time_s = time_us * 1e-6;
