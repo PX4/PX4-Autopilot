@@ -225,6 +225,13 @@ px4_add_functional_gtest(SRC MavlinkAltitudeTest.cpp
 	LINKLIBS mavlink_c
 	)
 
+px4_add_functional_gtest(SRC MavlinkDebugNamesTest.cpp
+	COMPILE_FLAGS
+		# Exercise the private receive dispatcher without exposing firmware test APIs.
+		-fno-access-control
+	LINKLIBS modules__mavlink mavlink_c
+	)
+
 px4_add_functional_gtest(SRC MavlinkMissionManagerTest.cpp
 	INCLUDES
 		${MAVLINK_LIBRARY_DIR}
