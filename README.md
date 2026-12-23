@@ -34,13 +34,14 @@ Bu doküman; RC kaybı, veri bağı (data link) kaybı, GPS kaybı ve geofence i
 | 2026 SUAS | Failsafe / Op. | Yerel failsafe & manuel devir | Yerel / anında | Bulutsuz RTL/RTH, termination; manuel devirde tur başına dönüş | `NAV_RCL_ACT`, `NAV_DLL_ACT` | Saha / Operasyon |
 
 ## 4. PX4 Parametre Listesi ve Test Öncesi Değerleri
-- `COM_RC_LOSS_T`: *(test öncesi okunan değer)*
-- `NAV_RCL_ACT`: *(test öncesi okunan değer)*
-- `COM_DL_LOSS_T`: *(test öncesi okunan değer)*
-- `NAV_DLL_ACT`: *(test öncesi okunan değer)*
-- `GF_ACTION`: *(test öncesi okunan değer)*
-- `GF_MAX_HOR_DIST`: *(test öncesi okunan değer — `0` geofence'i devre dışı bırakır; testte sıfır dışı değer kullanılmalı)*
-- `GF_MAX_VER_DIST`: *(test öncesi okunan değer)*
+Kaynak: ULog `initial_parameters` snapshot (2026-12-23)
+- `COM_RC_LOSS_T`: `0.5` (tüm 4 logda aynı)
+- `NAV_RCL_ACT`: `2` (tüm 4 logda aynı)
+- `COM_DL_LOSS_T`: `10` (tüm 4 logda aynı)
+- `NAV_DLL_ACT`: `2` (`logs/qa03_latest_20261223_180054.ulg`, `logs/qa03_17_31_40.ulg`) / `0` (`fs/log/2026-12-23/15_00_57.ulg`, `15_01_35.ulg`)
+- `GF_ACTION`: `2` (tüm 4 logda aynı)
+- `GF_MAX_HOR_DIST`: `15.0` (`logs/qa03_latest_20261223_180054.ulg`) / `0.0` (diğer 3 logda devre dışı)
+- `GF_MAX_VER_DIST`: `0.0` (tüm 4 logda devre dışı)
 - Not: `COM_FLT_MIC_EN` bu matriste doğrudan failsafe aksiyonu olarak yazılmamıştır; davranış ilişkisi ayrıca doğrulanacaktır.
 
 ## 5. SITL Test Ortamı ve Sürüm Bilgisi
@@ -51,34 +52,37 @@ Bu doküman; RC kaybı, veri bağı (data link) kaybı, GPS kaybı ve geofence i
 ## 6. RC Kaybı Test Sonuçları (3 Koşum)
 | Koşu | Tetikleme | Beklenen | Gözlenen | PX4 Parametreleri | ULog ID | Flight Review Zamanı | Fark Sebebi | Durum |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| 1 | RC bağlantısı kesme | Mod/süreye göre RTL veya termination | — | — | — | — | — | Bekliyor |
-| 2 | RC bağlantısı kesme | Mod/süreye göre RTL veya termination | — | — | — | — | — | Bekliyor |
-| 3 | RC bağlantısı kesme | Mod/süreye göre RTL veya termination | — | — | — | — | — | Bekliyor |
+| 1 | RC bağlantısı kesme | Mod/süreye göre RTL veya termination | — | `COM_RC_LOSS_T=0.5, NAV_RCL_ACT=2` | — | — | — | Bekliyor |
+| 2 | RC bağlantısı kesme | Mod/süreye göre RTL veya termination | — | `COM_RC_LOSS_T=0.5, NAV_RCL_ACT=2` | — | — | — | Bekliyor |
+| 3 | RC bağlantısı kesme | Mod/süreye göre RTL veya termination | — | `COM_RC_LOSS_T=0.5, NAV_RCL_ACT=2` | — | — | — | Bekliyor |
 
 ## 7. Data Link Kaybı Test Sonuçları (3 Koşum)
 | Koşu | Tetikleme | Beklenen | Gözlenen | PX4 Parametreleri | ULog ID | Flight Review Zamanı | Fark Sebebi | Durum |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| 1 | QGC/MAVLink heartbeat kesme | Data link failsafe / uyarı | Kısmi kanıt | — | Mevcut loglar | — | — | Devam ediyor |
-| 2 | QGC/MAVLink heartbeat kesme | Data link failsafe / uyarı | — | — | — | — | — | Bekliyor |
+| 1 | QGC/MAVLink heartbeat kesme | Data link failsafe / uyarı | Kısmi kanıt (`NAV_DLL_ACT=0` kaydı) | `COM_DL_LOSS_T=10, NAV_DLL_ACT=0` | `fs/log/2026-12-23/15_00_57.ulg` | — | Parametre (`NAV_DLL_ACT=0` iken aksiyon devre dışı) | Devam ediyor |
+| 2 | QGC/MAVLink heartbeat kesme | Data link failsafe / uyarı | — | `COM_DL_LOSS_T=10, NAV_DLL_ACT=2` | `logs/qa03_17_31_40.ulg` *(kontrol edilecek)* | — | — | Bekliyor |
 | 3 | QGC/MAVLink heartbeat kesme | Data link failsafe / uyarı | — | — | — | — | — | Bekliyor |
 
 ## 8. GPS Kaybı Test Sonuçları (3 Koşum)
 | Koşu | Tetikleme | Beklenen | Gözlenen | PX4 Parametreleri | ULog ID | Flight Review Zamanı | Fark Sebebi | Durum |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| 1 | Failure injection (GPS) | Mod geçişi / kontrollü aksiyon | Manuel blind land kanıtı | — | `20_29_31.ulg` | — | — | Devam ediyor |
+| 1 | Failure injection (GPS) | Mod geçişi / kontrollü aksiyon | Manuel blind land kanıtı (`20_29_31.ulg` diskte doğrulanmadı) | `COM_RC_LOSS_T=0.5, NAV_RCL_ACT=2` | `20_29_31.ulg` *(eksik/taşınmış)* | — | — | Devam ediyor |
 | 2 | Failure injection (GPS) | Mod geçişi / kontrollü aksiyon | — | — | — | — | — | Bekliyor |
 | 3 | Failure injection (GPS) | Mod geçişi / kontrollü aksiyon | — | — | — | — | — | Bekliyor |
 
 ## 9. Geofence İhlali Test Sonuçları (3 Koşum)
 | Koşu | Tetikleme | Beklenen | Gözlenen | PX4 Parametreleri | ULog ID | Flight Review Zamanı | Fark Sebebi | Durum |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| 1 | Yatay/dikey sınır aşımı | Geofence aksiyonu | Doğrulanmadı | — | Mevcut loglar | — | — | Bekliyor |
+| 1 | Yatay/dikey sınır aşımı | Geofence aksiyonu | Doğrulanmadı (`GF_MAX_HOR_DIST=15.0` aktif log mevcut) | `GF_ACTION=2, GF_MAX_HOR_DIST=15.0, GF_MAX_VER_DIST=0.0` | `logs/qa03_latest_20261223_180054.ulg` | — | Parametre (`GF_MAX_VER_DIST=0.0` dikey sınır kapalı) | Bekliyor |
 | 2 | Yatay/dikey sınır aşımı | Geofence aksiyonu | — | — | — | — | — | Bekliyor |
 | 3 | Yatay/dikey sınır aşımı | Geofence aksiyonu | — | — | — | — | — | Bekliyor |
 
 ## 10. ULog ve Flight Review Kanıtları
-- `20_29_31.ulg`: GPS kaybı — Koşu 1 (manuel blind land kanıtı); Flight Review zaman damgası log incelemesi sonrası eklenecek.
-- Mevcut data link / geofence logları: *(dosya adları ve ilgili koşu eşleşmeleri eklenecek)*
+- `logs/qa03_latest_20261223_180054.ulg`: `GF_MAX_HOR_DIST=15.0`, `NAV_DLL_ACT=2` (geofence adayı; FR zamanı incelenecek).
+- `logs/qa03_17_31_40.ulg`: `GF_MAX_HOR_DIST=0.0`, `NAV_DLL_ACT=2` (koşu eşleşmesi doğrulanacak).
+- `fs/log/2026-12-23/15_00_57.ulg`: `NAV_DLL_ACT=0`, `GF_MAX_HOR_DIST=0.0` (data link Koşu 1 adayı).
+- `fs/log/2026-12-23/15_01_35.ulg`: `NAV_DLL_ACT=0`, `GF_MAX_HOR_DIST=0.0` (koşu eşleşmesi doğrulanacak).
+- `20_29_31.ulg`: Mevcut aramada bulunamadı; farklı dizindeyse yolu eklenmeli.
 
 ## 11. Şartname–PX4 Uyumsuzlukları
 - Manuel RC kopmasında şartnamenin istediği "uçuş sonlandırma / kontrol yüzeyi pozisyonu" ile PX4'ün `NAV_RCL_ACT` aksiyonu birebir aynı değildir; donanım/yazılım uyarlaması gerekir.
