@@ -41,6 +41,7 @@
 #include "util.h"
 #include <px4_platform_common/defines.h>
 #include <drivers/drv_hrt.h>
+#include <lib/external_params/external_params.hpp>
 #include <version/version.h>
 #include <parameters/param.h>
 #include <px4_platform_common/printload.h>
@@ -296,10 +297,27 @@ private:
 	template<typename T>
 	void write_info_template(LogType type, const char *name, T value, const char *type_str);
 
-	void write_parameters(LogType type);
+	bool write_parameter(LogType type, const char *prefix, const char *name, param_type_t ptype, const void *value);
+
+	/**
+	 * Write the autopilot's parameters.
+	 * @param only_changed only those with an unsaved change
+	 */
+	void write_parameters(LogType type, bool only_changed = false);
+
+	bool write_external_parameter(LogType type, const external_params::Entry &entry);
+
+	/**
+	 * Write the parameters of all other devices, at the start of a log.
+	 */
+	void write_external_parameters(LogType type);
+
+	/**
+	 * Write the next parameter of another device that the running log doesn't have.
+	 */
+	void write_changed_external_parameters(LogType type);
 	void write_parameter_defaults(LogType type);
 
-	void write_changed_parameters(LogType type);
 	void write_events_file(LogType type);
 
 	inline bool copy_if_updated(int sub_idx, void *buffer, bool try_to_subscribe);
