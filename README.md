@@ -75,12 +75,12 @@ Kaynak: ULog `initial_parameters` snapshot (2026-12-23)
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
 | 1 | Yatay/dikey sınır aşımı | Geofence aksiyonu | Doğrulanmadı (`GF_MAX_HOR_DIST=15.0` aktif log mevcut) | `GF_ACTION=2, GF_MAX_HOR_DIST=15.0, GF_MAX_VER_DIST=0.0` | `logs/qa03_latest_20261223_180054.ulg` | — | Parametre (`GF_MAX_VER_DIST=0.0` dikey sınır kapalı) | Bekliyor |
 | 2 | Yatay/dikey sınır aşımı | Geofence aksiyonu | SITL başlatıldı (`heartbeat_sys=1`); failsafe tetiklenmedi | `GF_ACTION=2, GF_MAX_HOR_DIST=15.0, GF_MAX_VER_DIST=0.0` | `logs/qa03_latest_20261223_204909.ulg` *(ortak hash)* | — | Tetikleme kancası eksik; `run_qa03.sh` kopyası ortak hash | Bekliyor |
-| 3 | Sınır dışı hedef / ihlal | RTL / termination / ceza kaydı | Koşucu hatası (`TypeError`, `run_id=20261223_211154`); yeni `.ulg` üretilmedi | `GF_ACTION=0.0, GF_MAX_HOR_DIST=0.0` | *Yeni ULog yok* | — | `qa03_runner.py` `set_position_target_global_int_send` `TypeError` | Hata / Bekliyor |
+| 3 | Sınır dışı hedef / ihlal | RTL / termination / ceza kaydı | `UNKNOWN->AUTO:LOITER` (`run_id=20261223_211801`; önceki `211154`/`211628` `TypeError` giderildi); yeni `.ulg` üretilmedi | `GF_ACTION=0.0, GF_MAX_HOR_DIST=0.0` | *Yeni ULog yok* | — | Parametre/PX4 farkı (`GF_ACTION=0.0`, `LOITER` vs RTL/termination) + ULog eksik | Kısmi / Doğrulandı (ULog bekliyor) |
 
 ## 10. ULog ve Flight Review Kanıtları
 - `logs/qa03_latest_20261223_204615.ulg` .. `204935.ulg` (9 dosya): Tümü aynı SHA-256 (`22cee4f19390...`) değerine sahip kopyalardır; koşu bazlı bağımsız failsafe kanıtı sayılmaz.
-- `run_id=20261223_210922` (`gps_loss`), `20261223_211051` (`rc_loss`), `20261223_211123` (`data_link_loss`): `UNKNOWN->AUTO:LOITER` gözlendi, ancak `run_qa03.sh` yeni `.ulg` üretmedi; okunan parametrelerde `NAV_RCL_ACT=0.0`, `NAV_DLL_ACT=0.0`, `GF_MAX_HOR_DIST=0.0` görüldü.
-- `run_id=20261223_211154` (`geofence_breach`): `TypeError` ile sonlandı; yeni `.ulg` üretilmedi.
+- `run_id=20261223_210922` (`gps_loss`), `20261223_211051` (`rc_loss`), `20261223_211123` (`data_link_loss`), `20261223_211801` (`geofence_breach`): `UNKNOWN->AUTO:LOITER` doğrulandı, ancak `run_qa03.sh` yeni `.ulg` üretmedi; okunan parametrelerde `NAV_RCL_ACT=0.0`, `NAV_DLL_ACT=0.0`, `GF_MAX_HOR_DIST=0.0` görüldü.
+- `run_id=20261223_211154` ve `20261223_211628` (`geofence_breach`): `qa03_runner.py` 16-argüman düzeltmesi öncesi `TypeError` ile sonlandı.
 - `logs/qa03_latest_20261223_180054.ulg`: `GF_MAX_HOR_DIST=15.0`, `NAV_DLL_ACT=2` (önceki geofence kaydı).
 - `fs/log/2026-12-23/15_00_57.ulg`: `NAV_DLL_ACT=0`, `GF_MAX_HOR_DIST=0.0` (data link Koşu 1 kaydı).
 - `2026-12-22/20_29_31.ulg`: CSV'de GPS kanıtı olarak geçiyor; mevcut aramada diskte teyit edilmedi.
