@@ -160,6 +160,11 @@ assert offset == struct_size
 
 static inline bool ucdr_deserialize_@(topic)(ucdrBuffer& buf, @(uorb_struct)& topic, int64_t time_offset = 0)
 {
+	if (buf.iterator > buf.final || static_cast<size_t>(buf.final - buf.iterator) < @(struct_size)) {
+		buf.error = true;
+		return false;
+	}
+
 	const uint8_t* const in = buf.iterator;
 @{
 offset = 0
