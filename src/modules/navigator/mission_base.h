@@ -454,6 +454,11 @@ protected:
 	bool do_need_move_to_item();
 
 	/**
+	 * Returns true if we need to move to waypoint location after vtol takeoff
+	 */
+	bool do_need_move_to_takeoff();
+
+	/**
 	 * @brief Handle landing
 	 *
 	 * @param new_work_item_type new work item type state machine to be set
@@ -462,6 +467,17 @@ protected:
 	 */
 	void handleLanding(WorkItemType &new_work_item_type, mission_item_s next_mission_items[],
 			   size_t &num_found_items);
+
+	/**
+	 * @brief Handle a VTOL takeoff or transition item: before a front transition, turn towards the next waypoint
+	 *
+	 * @param new_work_item_type new work item type state machine to be set
+	 * @param next_mission_items the next mission items after the current mission item
+	 * @param num_found_items number of found next mission items
+	 */
+	void handleVtolTransition(WorkItemType &new_work_item_type, mission_item_s next_mission_items[],
+				  size_t &num_found_items);
+
 	/**
 	 * @brief I position setpoint equal
 	 *
