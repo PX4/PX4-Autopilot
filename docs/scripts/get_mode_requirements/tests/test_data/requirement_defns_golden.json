@@ -42,7 +42,7 @@
   "mode_req_offboard_signal": {
     "text": "Offboard heartbeat",
     "sensor": "",
-    "detail": "MAVLink messages SET_ATTITUDE_TARGET or SET_POSITION_TARGET_LOCAL_NED or SET_POSITION_TARGET_GLOBAL_INT not timing out. Offboard mode specific requirement."
+    "detail": "MAVLink messages SET_ATTITUDE_TARGET or SET_POSITION_TARGET_LOCAL_NED or SET_POSITION_TARGET_GLOBAL_INT, or the ROS 2 [OffboardControlMode](../msg_docs/OffboardControlMode.md) message with at least one field set to `true`, not timing out. Offboard mode specific requirement."
   },
   "mode_req_home_position": {
     "text": "Global home reference must be set",
