@@ -148,7 +148,7 @@ static constexpr rot_lookup_t rot_lookup[ROTATION_MAX] = {
 };
 
 /**
- * Get the rotation matrix
+ * Get the rotation matrix, identity if the rotation is not in the lookup table
  */
 __EXPORT matrix::Dcmf get_rot_matrix(enum Rotation rot);
 
@@ -159,13 +159,21 @@ __EXPORT matrix::Quatf get_rot_quaternion(enum Rotation rot);
 
 /**
  * rotate a 3 element int16_t vector in-place
+ *
+ * @param rot_matrix get_rot_matrix(rot), used if the rotation is not a direct swap of axes.
+ *                   Compute it once, not for every sample: it takes six trigonometric calls.
  */
-__EXPORT void rotate_3i(enum Rotation rot, int16_t &x, int16_t &y, int16_t &z);
+__EXPORT void rotate_3i(enum Rotation rot, const matrix::Dcmf &rot_matrix, int16_t &x, int16_t &y, int16_t &z);
 
 /**
  * rotate a 3 element float vector in-place
  */
 __EXPORT void rotate_3f(enum Rotation rot, float &x, float &y, float &z);
+
+/**
+ * rotate a 3 element float vector in-place, with the matrix computed once by the caller (see rotate_3i)
+ */
+__EXPORT void rotate_3f(enum Rotation rot, const matrix::Dcmf &rot_matrix, float &x, float &y, float &z);
 
 template<typename T>
 static bool rotate_3(enum Rotation rot, T &x, T &y, T &z)

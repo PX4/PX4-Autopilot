@@ -73,6 +73,7 @@ PX4Gyroscope::PX4Gyroscope(uint32_t device_id, enum Rotation rotation) :
 PX4Gyroscope::PX4Gyroscope(uint32_t device_id, enum Rotation rotation, bool external) :
 	_device_id{device_id},
 	_rotation{rotation},
+	_rotation_matrix{get_rot_matrix(rotation)},
 	_is_external{external},
 	_external_forced{true}
 {
@@ -135,7 +136,7 @@ void PX4Gyroscope::set_scale(float scale)
 void PX4Gyroscope::update(const hrt_abstime &timestamp_sample, float x, float y, float z)
 {
 	// Apply rotation (before scaling)
-	rotate_3f(_rotation, x, y, z);
+	rotate_3f(_rotation, _rotation_matrix, x, y, z);
 
 	sensor_gyro_s report;
 
@@ -168,7 +169,7 @@ void PX4Gyroscope::updateFIFO(sensor_gyro_fifo_s &sample)
 	// rotate all raw samples and publish fifo
 	if (_rotation != ROTATION_NONE) {
 		for (int n = 0; n < sample.samples; n++) {
-			rotate_3i(_rotation, sample.x[n], sample.y[n], sample.z[n]);
+			rotate_3i(_rotation, _rotation_matrix, sample.x[n], sample.y[n], sample.z[n]);
 		}
 	}
 
