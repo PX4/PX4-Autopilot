@@ -31,8 +31,7 @@ PX4_CUSTOM_MAIN_MODE_AUTO = 4
 PX4_CUSTOM_SUB_MODE_AUTO_PRECLAND = 9
 MAVLINK_MSG_ID_LANDING_TARGET = 149
 LANDING_TARGET_TYPE_VISION_FIDUCIAL = 2
-TARGET_OBS_FRAME_OTHER = 3
-TARGET_ABSOLUTE_SENSOR_CAPABILITY_POSITION = 1
+MAV_FRAME_GLOBAL = 0
 
 MISSION_OFFSET_NORTH_M = -3.0
 TARGET_YAW_DEG = 120.0
@@ -308,31 +307,41 @@ class AutopilotTesterVisionTarget(AutopilotTester):
             sin_half_yaw = math.sin(math.radians(TARGET_YAW_DEG) / 2)
             q_target_wy = 0.5 * (cos_half_yaw + sin_half_yaw)
             q_target_xz = 0.5 * (sin_half_yaw - cos_half_yaw)
+            # Unknown (NaN) uncertainties make PX4 fall back to the VTE noise floors.
+            std = math.nan if scenario == Scenario.VISION else 0.1
             self._send_target_message("TARGET_RELATIVE", {
-                "frame": TARGET_OBS_FRAME_OTHER,
+                "frame": 0,  # Unused when q_sensor is set.
                 "type": LANDING_TARGET_TYPE_VISION_FIDUCIAL,
                 "x": target_sensor_m[0], "y": target_sensor_m[1], "z": target_sensor_m[2],
-                "pos_std": [0.1, 0.1, 0.1],
+                "position_std": [std, std, std],
                 "q_sensor": [0.5, 0.5, -0.5, 0.5],
                 "q_target": [q_target_wy, q_target_xz, q_target_wy, q_target_xz],
-                "yaw_std": 0.1,
+                "yaw_std": std,
             })
 
         if scenario not in (Scenario.VISION, Scenario.MISSION):
             latitude_deg, longitude_deg = target_frame.global_from_local(
                 0.0, gnss_offset_east_m)
             self._send_target_message("TARGET_ABSOLUTE", {
-                "sensor_capabilities": TARGET_ABSOLUTE_SENSOR_CAPABILITY_POSITION,
+                "frame": MAV_FRAME_GLOBAL,
                 "lat": round(latitude_deg * 1e7),
                 "lon": round(longitude_deg * 1e7),
                 "alt": self._target_altitude_m,
                 "position_std": [0.1, 0.1],
+                "acc": [math.nan] * 3,
+                "acc_std": [math.nan] * 3,
+                "rates": [math.nan] * 3,
             })
 
     def _send_target_message(self, name: str, fields: Dict[str, Any]) -> None:
-        # Generate observations immediately, with UNIX timestamps as required by TARGET_*.
+        # Generate observations immediately, with UNIX timestamps.
         # No TIMESYNC: these flight tests use PX4's unsynchronized arrival-time fallback.
-        self.send_mavlink_message(name, {"timestamp": int(time.time() * 1e6), **fields})
+        self.send_mavlink_message(name, {
+            "time_usec": int(time.time() * 1e6),
+            "vel": [math.nan] * 3,
+            "vel_std": [math.nan] * 3,
+            **fields,
+        })
 
     def _check_target_yaw(self) -> None:
         attitude = self._telemetry.attitude_euler()
