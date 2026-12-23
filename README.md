@@ -90,3 +90,7 @@ Kaynak: ULog `initial_parameters` snapshot (2026-12-23)
 ## 11. Şartname–PX4 Uyumsuzlukları
 - Manuel RC kopmasında şartnamenin istediği "uçuş sonlandırma / kontrol yüzeyi pozisyonu" ile PX4'ün `NAV_RCL_ACT` aksiyonu birebir aynı değildir; donanım/yazılım uyarlaması gerekir.
 - Hakem komutu, fiziksel güç kesme, puan cezaları ve hakem tarafından indirme kuralları PX4 parametresiyle tek başına doğrulanamaz.
+
+## Parametre Değişikliği İnceleme Kaydı
+- 1. İnceleme (İrem / teknik kontrol): Bekliyor — `NAV_RCL_ACT`, `NAV_DLL_ACT`, `GF_ACTION` snapshot ve `0.0` okuma farkı.
+- 2. İnceleme (kapanış doğrulaması): Bekliyor — `run_qa03.sh` 3x tekrar (`QA03_REPEAT=3`) ve `fs/log` ULog eşleşmesi sonrası.
