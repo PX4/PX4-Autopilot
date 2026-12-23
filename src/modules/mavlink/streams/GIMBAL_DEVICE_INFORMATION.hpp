@@ -77,6 +77,7 @@ private:
 			msg.hardware_version = gimbal_device_information.hardware_version;
 			msg.uid = gimbal_device_information.uid;
 			msg.cap_flags = gimbal_device_information.cap_flags;
+			msg.custom_cap_flags = gimbal_device_information.custom_cap_flags;
 			msg.roll_min = gimbal_device_information.roll_min;
 			msg.roll_max = gimbal_device_information.roll_max;
 			msg.pitch_min = gimbal_device_information.pitch_min;
