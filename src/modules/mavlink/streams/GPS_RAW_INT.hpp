@@ -116,7 +116,8 @@ private:
 
 			msg.cog = math::degrees(matrix::wrap_2pi(gnss.course)) * 1e2f;
 			msg.satellites_visible = gnss.satellites_used;
-			msg.alt_ellipsoid = static_cast<int32_t>(round(gnss.altitude_ellipsoid * 1e3)); // convert [m] to [mm]
+			msg.alt_ellipsoid = PX4_ISFINITE(gnss.altitude_ellipsoid) ? static_cast<int32_t>(round(gnss.altitude_ellipsoid * 1e3)) :
+					    0; // convert [m] to [mm], 0 if unknown
 			msg.h_acc = gnss.eph * 1e3f;              // position uncertainty in mm
 			msg.v_acc = gnss.epv * 1e3f;              // altitude uncertainty in mm
 			msg.vel_acc = gnss.speed_accuracy * 1e3f; // speed uncertainty in mm
