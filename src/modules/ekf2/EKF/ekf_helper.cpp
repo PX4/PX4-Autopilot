@@ -1158,32 +1158,55 @@ Ekf::VectorState Ekf::computeKalmanGain(const VectorState &H, const float innov_
 
 void Ekf::updateCovarianceJoseph(const VectorState &K, const VectorState &PH, const VectorState &P_temp_H, const float R)
 {
-	// Two rows are updated per pass, so that each element of K and PH is loaded once for both.
-	static_assert(State::size % 2 == 0, "the rows are updated in pairs");
+	// Four rows are updated per pass, so that each element of K and PH is loaded once for all of them.
+	static_assert(State::size % 4 == 0, "the rows are updated in groups of four");
 
-	for (unsigned i = 0; i < State::size; i += 2) {
-		const float K_0 = K(i);
-		const float K_1 = K(i + 1);
-		const float P_temp_H_0 = P_temp_H(i);
-		const float P_temp_H_1 = P_temp_H(i + 1);
-		const float KR_0 = K_0 * R;
-		const float KR_1 = K_1 * R;
+	struct Row {
+		float K;
+		float P_temp_H;
+		float KR;
 
 		// P_temp is not symmetric if K is not optimal (e.g.: some gains have been zeroed)
+		float update(const float P_ij, const float K_j, const float PH_j) const
+		{
+			return P_ij - K * PH_j - P_temp_H * K_j + KR * K_j;
+		}
+	};
+
+	for (unsigned i = 0; i < State::size; i += 4) {
+		const Row row0{K(i), P_temp_H(i), K(i) *R};
+		const Row row1{K(i + 1), P_temp_H(i + 1), K(i + 1) *R};
+		const Row row2{K(i + 2), P_temp_H(i + 2), K(i + 2) *R};
+		const Row row3{K(i + 3), P_temp_H(i + 3), K(i + 3) *R};
+
+		// the columns up to the diagonal of the first row
 		for (unsigned j = 0; j <= i; j++) {
 			const float K_j = K(j);
 			const float PH_j = PH(j);
-			const float P_0 = P(i, j) - K_0 * PH_j - P_temp_H_0 * K_j + KR_0 * K_j;
-			const float P_1 = P(i + 1, j) - K_1 * PH_j - P_temp_H_1 * K_j + KR_1 * K_j;
+			const float P_0 = row0.update(P(i, j), K_j, PH_j);
+			const float P_1 = row1.update(P(i + 1, j), K_j, PH_j);
+			const float P_2 = row2.update(P(i + 2, j), K_j, PH_j);
+			const float P_3 = row3.update(P(i + 3, j), K_j, PH_j);
 
 			P(i, j) = P_0;
 			P(i + 1, j) = P_1;
+			P(i + 2, j) = P_2;
+			P(i + 3, j) = P_3;
 			P(j, i) = P_0;
 			P(j, i + 1) = P_1;
+			P(j, i + 2) = P_2;
+			P(j, i + 3) = P_3;
 		}
 
-		// the second row is one element longer
-		P(i + 1, i + 1) = P(i + 1, i + 1) - K_1 * PH(i + 1) - P_temp_H_1 * K_1 + KR_1 * K_1;
+		// the other three rows continue up to their own diagonal
+		P(i + 1, i + 1) = row1.update(P(i + 1, i + 1), row1.K, PH(i + 1));
+		P(i + 2, i + 1) = P(i + 1, i + 2) = row2.update(P(i + 2, i + 1), row1.K, PH(i + 1));
+		P(i + 3, i + 1) = P(i + 1, i + 3) = row3.update(P(i + 3, i + 1), row1.K, PH(i + 1));
+
+		P(i + 2, i + 2) = row2.update(P(i + 2, i + 2), row2.K, PH(i + 2));
+		P(i + 3, i + 2) = P(i + 2, i + 3) = row3.update(P(i + 3, i + 2), row2.K, PH(i + 2));
+
+		P(i + 3, i + 3) = row3.update(P(i + 3, i + 3), row3.K, PH(i + 3));
 	}
 }
 
