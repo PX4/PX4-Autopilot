@@ -413,8 +413,12 @@ protected:
 	 */
 	virtual void setActiveMissionItems() = 0;
 
-	/** Update the previous setpoint before activating the next work item. */
-	void updatePreviousSetpointIfChanged(const position_setpoint_s &old_current);
+	/**
+	 * Update the previous setpoint before activating the next work item.
+	 * joining_route: from the start of a route join up to its first route item. A fixed-wing then follows a line to the
+	 * branch-in point.
+	 */
+	void updatePreviousSetpointIfChanged(const position_setpoint_s &old_current, bool joining_route = false);
 
 	/** Start the prepared work item and publish its mission progress and setpoints. */
 	void activateWorkItem(WorkItemType work_item_type);

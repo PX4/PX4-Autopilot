@@ -298,6 +298,7 @@ void RtlMissionSafePointFollow::setActiveMissionItems()
 	size_t num_found_items{0u};
 	position_setpoint_triplet_s *pos_sp_triplet = _navigator->get_position_setpoint_triplet();
 	const position_setpoint_s current_setpoint_copy = pos_sp_triplet->current;
+	const bool joining_route = joiningRoute(); // before handleJoinRoute() ends the join at the branch-in point
 
 	// A pending join flies the branch-in point first, toward the loaded item.
 	handleJoinRoute(new_work_item_type, next_mission_items, num_found_items);
@@ -334,7 +335,7 @@ void RtlMissionSafePointFollow::setActiveMissionItems()
 		_navigator->reset_position_setpoint(pos_sp_triplet->next);
 	}
 
-	updatePreviousSetpointIfChanged(current_setpoint_copy);
+	updatePreviousSetpointIfChanged(current_setpoint_copy, joining_route);
 
 	if (isFixedWing() && isDescending() && _plan.branchesOff()) {
 		// With a previous setpoint, the fixed-wing controller would fly a straight landing approach instead of a circle.

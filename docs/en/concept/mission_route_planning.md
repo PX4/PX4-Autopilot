@@ -378,7 +378,8 @@ Once the vehicle touches down, an update does not start another flight.
 A fixed-wing follows the rules above, with these differences:
 
 - It circles where a multicopter climbs in place or holds without a plan.
-  The radius is [NAV_LOITER_RAD](../advanced_config/parameter_reference.md#NAV_LOITER_RAD), and this circle is not checked against the geofence.
+  It also circles at the branch-in point to lose height, if it arrives there more than [NAV_FW_ALT_RAD](../advanced_config/parameter_reference.md#NAV_FW_ALT_RAD) too high.
+  The radius is [NAV_LOITER_RAD](../advanced_config/parameter_reference.md#NAV_LOITER_RAD), and these circles are not checked against the geofence.
 - On the route it avoids U-turns: turning back counts as [MIS_FW_UTURN_PEN](../advanced_config/parameter_reference.md#MIS_FW_UTURN_PEN) longer.
   For example, with one rally point 1 km behind the vehicle and another 3 km ahead, the default of 4000 m sends the vehicle to the one ahead.
   Farther beside the route than the waypoint acceptance radius, the vehicle has to turn towards the route first, so both directions cost the same.
