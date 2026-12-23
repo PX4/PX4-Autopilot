@@ -35,7 +35,7 @@ public:
 	{
 	}
 
-	Vector3(Type x, Type y, Type z)
+	Vector3(Type x, Type y, Type z) : Vector<Type, 3>(Uninitialized{})
 	{
 		Vector3 &v(*this);
 		v(0) = x;

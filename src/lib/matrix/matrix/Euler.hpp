@@ -64,7 +64,7 @@ public:
 	 * @param theta_ rotation angle about Y axis
 	 * @param psi_ rotation angle about Z axis
 	 */
-	Euler(Type phi_, Type theta_, Type psi_) : Vector<Type, 3>()
+	Euler(Type phi_, Type theta_, Type psi_) : Vector<Type, 3>(Uninitialized{})
 	{
 		phi() = phi_;
 		theta() = theta_;
@@ -81,7 +81,7 @@ public:
 	 *
 	 * @param dcm Direction cosine matrix
 	*/
-	Euler(const Dcm<Type> &dcm)
+	Euler(const Dcm<Type> &dcm) : Vector<Type, 3>(Uninitialized{})
 	{
 		theta() = std::asin(-dcm(2, 0));
 
