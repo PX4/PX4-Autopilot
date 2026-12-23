@@ -1567,6 +1567,65 @@ TEST_F(RtlRouteFixedWingTest, PassingTheBranchInPointEndsTheJoin)
 	expectStep({Step::Route, 200.f, 200.f, kRouteAlt, 2, true}, follower);
 }
 
+// WHY: the branch-in point can also be the first route waypoint. Example: above the landing leg, Return flies back to the
+// approach waypoint. Setting that waypoint must not end the line, or a vehicle that passed beside it turns back and can
+// circle around it for good.
+// WHAT: it passes the approach waypoint 30 m beside it and lands.
+TEST_F(RtlRouteFixedWingTest, PassingTheApproachWaypointStartsTheLanding)
+{
+	std::vector<mission_item_s> items = squareMission();
+	items[3].acceptance_radius = 25.f; // so its setpoint differs from the one of the branch-in point
+	RtlMissionSafePointFollow follower{&_navigator};
+	moveTo(0.f, 120.f, kRouteAlt);
+	start(follower, loadRoute(items, {}, 4));
+	expectStep({Step::Join, 0.f, 200.f, kRouteAlt, 3, false}, follower);
+
+	moveTo(30.f, 205.f, kRouteAlt);
+	follower.run(true);
+	expectStep({Step::Route, 0.f, 200.f, kRouteAlt, 3, true}, follower);
+	expectLineFrom(0.f, 120.f);
+
+	follower.run(true);
+	expectStep({Step::Land, 0.f, 100.f, kHomeAlt, 4, true}, follower);
+}
+
+// WHAT: the same at a route corner, here with the branch-in point 0.5 m before it.
+TEST_F(RtlRouteFixedWingTest, PassingARouteCornerContinuesOnTheRoute)
+{
+	RtlMissionSafePointFollow follower{&_navigator};
+	moveTo(199.5f, 230.f, kRouteAlt);
+	start(follower, loadRoute(squareMission(), {rallyPoint(100.f, -30.f)}, 3));
+	expectStep({Step::Join, 199.5f, 200.f, kRouteAlt, 2, false}, follower);
+
+	moveTo(170.f, 195.f, kRouteAlt);
+	follower.run(true);
+	expectStep({Step::Route, 200.f, 200.f, kRouteAlt, 2, true}, follower);
+	expectLineFrom(199.5f, 230.f);
+
+	follower.run(true);
+	expectStep({Step::Route, 200.f, 0.f, kRouteAlt, 1, true}, follower);
+}
+
+// WHAT: after the join each line starts at the last waypoint, as in Mission, also if the next one is at the same place.
+TEST_F(RtlRouteFixedWingTest, LineAfterTheJoinStartsAtTheLastWaypoint)
+{
+	std::vector<mission_item_s> items = squareMission();
+	items.insert(items.begin() + 2, items[2]);
+	items[3].acceptance_radius = 25.f; // so the setpoints of the two waypoints differ
+	RtlMissionSafePointFollow follower{&_navigator};
+	moveTo(220.f, 150.f, kRouteAlt);
+	start(follower, loadRoute(items, {rallyPoint(100.f, 230.f)}, 2));
+	expectStep({Step::Join, 200.f, 150.f, kRouteAlt, 2, false}, follower);
+
+	reachStep(follower);
+	expectStep({Step::Route, 200.f, 200.f, kRouteAlt, 2, true}, follower);
+	expectLineFrom(200.f, 150.f);
+
+	reachStep(follower);
+	expectStep({Step::Route, 200.f, 200.f, kRouteAlt, 3, true}, follower);
+	expectLineFrom(200.f, 200.f);
+}
+
 // WHAT: after a climb on a circle the line starts at the centre of the circle, from where the path was checked.
 TEST_F(RtlRouteFixedWingTest, LineAfterAClimbStartsAtTheCentreOfTheCircle)
 {
