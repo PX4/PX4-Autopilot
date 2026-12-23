@@ -113,20 +113,10 @@ private:
 		(ParamInt<px4::params::RTL_TIME_MARGIN>)   _param_rtl_time_margin   /**< Safety margin for safe time estimate */
 	)
 
-	param_t		_param_mpc_z_v_auto_up{PARAM_INVALID}; 	/**< MC climb velocity parameter */
-	param_t		_param_mpc_z_v_auto_dn{PARAM_INVALID};  /**< MC descend velocity parameter */
-	param_t		_param_fw_climb_rate{PARAM_INVALID};    /**< FW climb speed parameter */
-	param_t		_param_fw_sink_rate{PARAM_INVALID};     /**< FW descend speed parameter */
-
-	param_t 	_param_fw_airspeed_trim{PARAM_INVALID}; /**< FW cruise airspeed parameter */
-	param_t 	_param_fw_gnd_spd_min{PARAM_INVALID}; /**< FW min groundspeed parameter */
-	param_t 	_param_mpc_xy_cruise{PARAM_INVALID};  	/**< MC horizontal cruise speed parameter */
-	param_t 	_param_rover_cruise_speed{PARAM_INVALID}; /**< Rover cruise speed parameter */
-
 	Speeds _mc_speeds{};
 	Speeds _fw_speeds{};
 	Speeds _rover_speeds{};
-	float _fw_gnd_spd_min{5.f};
+	float _fw_gnd_spd_min{5.f}; /**< Minimum ground speed of a fixed-wing [m/s]; 5 if the parameter is not in this build */
 
 	uORB::Subscription _parameter_update_sub{ORB_ID(parameter_update)}; /**< Parameter update topic */
 	uORB::SubscriptionData<wind_s>		_wind_sub{ORB_ID(wind)};		/**< wind topic */

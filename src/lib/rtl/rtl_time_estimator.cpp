@@ -50,23 +50,15 @@
 // A speed whose parameter is not in this build adds almost no time.
 static constexpr float kUnavailableSpeed = 1e6f;
 
-static float readSpeed(param_t handle)
+static float readSpeed(const char *name)
 {
+	const param_t handle = param_find(name);
 	float speed{};
 	return (handle != PARAM_INVALID && param_get(handle, &speed) == PX4_OK) ? speed : kUnavailableSpeed;
 }
 
 RtlTimeEstimator::RtlTimeEstimator() : ModuleParams(nullptr)
 {
-	_param_mpc_z_v_auto_up = param_find("MPC_Z_V_AUTO_UP");
-	_param_mpc_z_v_auto_dn = param_find("MPC_Z_V_AUTO_DN");
-	_param_fw_climb_rate = param_find("FW_T_CLMB_R_SP");
-	_param_fw_sink_rate = param_find("FW_T_SINK_R_SP");
-	_param_fw_airspeed_trim = param_find("FW_AIRSPD_TRIM");
-	_param_fw_gnd_spd_min = param_find("FW_GND_SPD_MIN");
-	_param_mpc_xy_cruise = param_find("MPC_XY_CRUISE");
-	_param_rover_cruise_speed = param_find("RO_SPEED_LIM");
-
 	updateParams();
 };
 
@@ -74,12 +66,14 @@ void RtlTimeEstimator::updateParams()
 {
 	ModuleParams::updateParams();
 
-	_mc_speeds = {readSpeed(_param_mpc_xy_cruise), readSpeed(_param_mpc_z_v_auto_up), readSpeed(_param_mpc_z_v_auto_dn)};
-	_fw_speeds = {readSpeed(_param_fw_airspeed_trim), readSpeed(_param_fw_climb_rate), readSpeed(_param_fw_sink_rate)};
-	_rover_speeds = {readSpeed(_param_rover_cruise_speed), kUnavailableSpeed, kUnavailableSpeed};
+	_mc_speeds = {readSpeed("MPC_XY_CRUISE"), readSpeed("MPC_Z_V_AUTO_UP"), readSpeed("MPC_Z_V_AUTO_DN")};
+	_fw_speeds = {readSpeed("FW_AIRSPD_TRIM"), readSpeed("FW_T_CLMB_R_SP"), readSpeed("FW_T_SINK_R_SP")};
+	_rover_speeds = {readSpeed("RO_SPEED_LIM"), kUnavailableSpeed, kUnavailableSpeed};
 
-	if (_param_fw_gnd_spd_min != PARAM_INVALID) {
-		param_get(_param_fw_gnd_spd_min, &_fw_gnd_spd_min);
+	const param_t handle = param_find("FW_GND_SPD_MIN");
+
+	if (handle != PARAM_INVALID) {
+		param_get(handle, &_fw_gnd_spd_min);
 	}
 }
 
