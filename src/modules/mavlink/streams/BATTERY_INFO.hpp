@@ -102,12 +102,15 @@ private:
 				msg.cycle_count = battery_status.cycle_count;
 
 				if (battery_status.manufacture_date) {
-					uint16_t day = battery_status.manufacture_date % 32;
-					uint16_t month = (battery_status.manufacture_date >> 5) % 16;
-					uint16_t year = (80 + (battery_status.manufacture_date >> 9));
+					// Source format: Day + Month*32 + (Year-1980)*512
+					const unsigned day = battery_status.manufacture_date & 0x1F;
+					const unsigned month = (battery_status.manufacture_date >> 5) & 0x0F;
+					const unsigned year = 1980 + (battery_status.manufacture_date >> 9);
 
-					//Formatted as 'ddmmyyyy' (maxed 9 chars)
-					snprintf(msg.manufacture_date, sizeof(msg.manufacture_date), "%d%d%d", day, month, year);
+					// MAVLink format: 'DDMMYYYY', left empty (not provided) if day or month is out of range
+					if (day >= 1 && day <= 31 && month >= 1 && month <= 12) {
+						snprintf(msg.manufacture_date, sizeof(msg.manufacture_date), "%02u%02u%04u", day, month, year);
+					}
 				}
 
 				// Not supported by PX4 (not in battery_status uorb topic)
