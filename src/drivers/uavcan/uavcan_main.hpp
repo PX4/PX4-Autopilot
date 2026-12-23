@@ -99,12 +99,16 @@
 #include <uavcan/protocol/param/GetSet.hpp>
 #include <uavcan/protocol/RestartNode.hpp>
 
+#include <containers/Bitset.hpp>
 #include <uORB/Publication.hpp>
 #include <uORB/Subscription.hpp>
 #include <uORB/SubscriptionInterval.hpp>
 #include <uORB/topics/can_interface_status.h>
 #include <uORB/topics/actuator_armed.h>
+#include <uORB/topics/dronecan_node_parameter.h>
+#include <uORB/topics/dronecan_node_parameter_ack.h>
 #include <uORB/topics/dronecan_node_status.h>
+#include <uORB/topics/logger_status.h>
 #include <uORB/topics/uavcan_firmware_update.h>
 #include <uORB/topics/parameter_update.h>
 #include <uORB/topics/uavcan_parameter_request.h>
@@ -430,7 +434,47 @@ private:
 	void clear_node_params_dirty(uint8_t node_id) { _param_dirty_bitmap[node_id >> 5] &= ~(1 << (node_id & 31)); }
 	bool are_node_params_dirty(uint8_t node_id) const { return bool((_param_dirty_bitmap[node_id >> 5] >> (node_id & 31)) & 1); }
 
+	void log_node_parameters();
+	void finish_node_log_dump();
+	void start_param_count(uint8_t node_id);
+	void publish_node_parameter(uint8_t node_id, uavcan::protocol::param::GetSet::Response param); // by value: Value::to<>() is non-const
+
+	static constexpr size_t NODE_ID_BITSET_SIZE = uavcan::NodeID::Max + 1;
+
+	uORB::Subscription _logger_status_sub{ORB_ID(logger_status), 0}; // instance 0: full log
+	uORB::Publication<dronecan_node_parameter_s> _node_param_pub{ORB_ID(dronecan_node_parameter)};
+
+	px4::Bitset<NODE_ID_BITSET_SIZE> _node_params_logged; // nodes dumped into the current log file
+	static constexpr hrt_abstime LOG_DUMP_RETRY_DELAY{2_s};
+	static constexpr hrt_abstime LOG_NODE_RETRY_DELAY{30_s};
+	hrt_abstime _node_log_retry_time[NODE_ID_BITSET_SIZE] {};
+	bool _log_dump_stale{false}; // the running dump belongs to the previous log file
+	hrt_abstime _log_dump_retry_time{0};
+	// The logger acknowledges every row, so only a few are in flight: a logger stall (MAVLink log start) cannot overflow the topic queue
+	static constexpr uint32_t LOG_DUMP_WINDOW{4}; // rows in flight, half the topic queue length
+	static constexpr hrt_abstime LOG_DUMP_ACK_TIMEOUT{5_s};
+	uORB::Subscription _node_param_ack_sub{ORB_ID(dronecan_node_parameter_ack)};
+	uint32_t _node_param_sequence{0}; // last row sent
+	uint32_t _node_param_acked{0};    // last row the logger acknowledged
+	hrt_abstime _log_dump_last_publish{0};
+
+	static constexpr hrt_abstime LOG_COUNT_STABLE_TIME{2_s};       // parameter count unchanged for this long before dumping
+	static constexpr hrt_abstime LOG_COUNT_RECHECK_INTERVAL{500_ms};
+	static constexpr hrt_abstime LOG_COUNT_TIMEOUT{15_s};           // dump anyway after this long
+	uint8_t _stable_node{UINT8_MAX};
+	uint8_t _stable_count{0};
+	hrt_abstime _stable_start{0};
+	hrt_abstime _stable_since{0};
+	uint32_t _log_dump_published{0};
+	uint32_t _log_dump_errors{0};
+	hrt_abstime _log_file_start_time{0}; // start time of the open log file, 0 if none
+	bool _param_list_to_log{false}; // route the running param list to the log instead of MAVLink
+
 	bool _check_fw{false};
 
 	UavcanServers   *_servers{nullptr};
+
+	DEFINE_PARAMETERS(
+		(ParamBool<px4::params::UAVCAN_LOG_PARAM>) _param_uavcan_log_param
+	)
 };
