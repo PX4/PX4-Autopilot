@@ -252,8 +252,6 @@ public:
 		_esc_status.counter++;
 		_esc_status.esc_connectiontype = esc_status_s::ESC_CONNECTION_TYPE_CAN;
 		_esc_status.esc_armed_flags = (1 << _esc_status.esc_count) - 1;
-		_esc_status.timestamp = hrt_absolute_time();
-		_esc_status_pub.publish(_esc_status);
 
 		_esc_status.esc_online_flags = 0;
 		const hrt_abstime now = hrt_absolute_time();
@@ -263,6 +261,9 @@ public:
 				_esc_status.esc_online_flags |= (1 << index);
 			}
 		}
+
+		_esc_status.timestamp = hrt_absolute_time();
+		_esc_status_pub.publish(_esc_status);
 	};
 
 private:
