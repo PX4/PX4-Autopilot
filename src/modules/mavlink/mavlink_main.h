@@ -613,6 +613,7 @@ public:
 
 private:
 	friend class MavlinkMissionManagerTest;
+	friend class MavlinkStreamTest;
 
 	MavlinkReceiver 	_receiver;
 
@@ -687,6 +688,7 @@ private:
 	float			_streams_rate{0.f};		///< theoretical bandwidth of the other streams, B/s
 	hrt_abstime		_streams_rate_update{0};	///< when the stream bandwidths were last computed
 	bool			_streams_changed{true};		///< stream set or interval changed since then
+	float			_streams_rate_mult{0.f};	///< rate multiplier the streams were scheduled with
 	float			_high_latency_freq{0.015f};	///< frequency of HIGH_LATENCY2 stream
 
 	bool			_radio_status_available{false};

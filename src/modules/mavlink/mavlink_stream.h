@@ -66,7 +66,7 @@ public:
 	 *
 	 * @param interval the interval in microseconds (us) between messages
 	 */
-	void set_interval(const int interval) { _interval = interval; }
+	void set_interval(const int interval) { _interval = interval; reschedule(); }
 
 	/**
 	 * Get the interval
@@ -81,25 +81,14 @@ public:
 	int update(const hrt_abstime &t);
 
 	/**
-	 * True if update(t) would only call update_data() and return: the stream was sent before and is not due
-	 * yet at its nominal interval. The rate multiplier is at most 1, so it can only lengthen the interval: a
-	 * stream that is not due at its nominal interval is not due at all (exact up to 2^24 us, the integer range
-	 * of a float).
-	 * @param margin the margin of update(), 30% of the main loop delay
+	 * @return false if update(t) would do nothing, so that the module can skip the call
 	 */
-	bool not_due(const hrt_abstime &t, int64_t margin) const
-	{
-		return (_last_sent != 0)
-		       && ((_last_sent > t)
-			   || ((_interval > 0) && (_interval >= margin) && (_interval <= (1 << 24))
-			       && ((int64_t)(t - _last_sent) <= _interval - margin)));
-	}
+	bool needs_update(const hrt_abstime &t) const { return t >= _next_update; }
 
 	/**
-	 * True once update_data() was found to be the default one, which does nothing: then update() can be
-	 * skipped while the stream is not due.
+	 * Determine again when the stream is due. Must be called when the rate multiplier changes.
 	 */
-	bool default_update_data() const { return _default_update_data; }
+	void reschedule() { _next_update = 0; }
 
 	virtual const char *get_name() const = 0;
 	virtual uint16_t get_id() = 0;
@@ -142,12 +131,18 @@ public:
 	 * Reset the time of last sent to 0. Can be used if a message over this
 	 * stream needs to be sent immediately.
 	 */
-	void reset_last_sent() { _last_sent = 0; }
+	void reset_last_sent() { _last_sent = 0; reschedule(); }
 
 protected:
 	Mavlink      *const _mavlink;
 	int _interval{1000000};		///< if set to negative value = unlimited rate
 
+private:
+	/// Earliest time update() has to be called again, 0 for the next loop. Checked for all streams on every loop,
+	/// so it is kept next to the list pointer.
+	hrt_abstime _next_update{0};
+
+protected:
 	virtual bool send() = 0;
 
 	/**
@@ -161,7 +156,16 @@ protected:
 	virtual void update_data() { _default_update_data = true; }
 
 private:
+	/**
+	 * Skip update() until the given time, unless the stream has to collect data on every loop
+	 */
+	void skip_until(const hrt_abstime &time) { _next_update = _default_update_data ? time : 0; }
+
+	/// Longest time a due stream that had nothing to send waits before it tries again
+	static constexpr int MAX_RETRY_DELAY_US{20000};
+
 	hrt_abstime _last_sent{0};
+	hrt_abstime _next_attempt{0};	///< set when a due stream had nothing to send
 	bool _first_message_sent{false};
 	bool _default_update_data{false};
 };

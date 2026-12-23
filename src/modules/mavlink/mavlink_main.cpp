@@ -2968,11 +2968,17 @@ Mavlink::task_main(int argc, char *argv[])
 		// other lock_send() callers inside the send path is safe.
 		lock_send();
 
-		const int64_t stream_margin = (get_main_loop_delay() / 10) * 3;
+		// The streams calculated when they are due with the previous rate multiplier
+		const bool reschedule_streams = fabsf(_rate_mult - _streams_rate_mult) > 0.f;
+		_streams_rate_mult = _rate_mult;
 
 		for (const auto &stream : _streams) {
+			if (reschedule_streams) {
+				stream->reschedule();
+			}
+
 			// skip the call when it would do nothing (most streams are not due on a given loop)
-			if (!stream->default_update_data() || !stream->not_due(t, stream_margin)) {
+			if (stream->needs_update(t)) {
 				stream->update(t);
 			}
 
