@@ -80,7 +80,7 @@ QGC allows users to set some aspects of the landing behaviour, such as the time 
 ### Battery level failsafe
 
 The battery level failsafe is triggered when the battery capacity drops below battery failsafe level values.
-You can configure both the levels and the failsafe actions at each level in QGroundControl.
+You can configure both the levels and the failsafe actions at each level in _QGroundControl_.
 
 ![Safety - Battery (QGC)](../../assets/qgc/setup/safety/safety_battery.png)
 
@@ -188,7 +188,7 @@ A [Manual Control Loss Failsafe](../config/safety.md#manual-control-loss-failsaf
 
 ![Safety - RC Loss (QGC)](../../assets/qgc/setup/safety/safety_rc_loss.png)
 
-The QGCroundControl Safety UI allows you to set the [failsafe action](#failsafe-actions) and [manual control loss timeout](#COM_RC_LOSS_T).
+The _QGroundControl_ Safety UI allows you to set the [failsafe action](#failsafe-actions) and [manual control loss timeout](#COM_RC_LOSS_T).
 Users that want to disable this failsafe in specific modes can do so using the parameter [COM_RCL_EXCEPT](#COM_RCL_EXCEPT).
 
 ::: info
@@ -216,7 +216,7 @@ If another failsafe would fall back to a manual mode while manual control is los
 
 ## Data Link Loss Failsafe
 
-The Data Link Loss failsafe is triggered if the connection to the last MAVLink ground station like QGroundControl is lost.
+The Data Link Loss failsafe is triggered if the connection to the last MAVLink ground station like _QGroundControl_ is lost.
 Users that want to disable this failsafe in specific modes can do so using the parameter [COM_DLL_EXCEPT](#COM_DLL_EXCEPT).
 
 ![Safety - Data Link Loss (QGC)](../../assets/qgc/setup/safety/safety_data_link_loss.png)
@@ -422,7 +422,7 @@ Triggers on either of:
 - **Position divergence**: a receiver disagrees with the selected one by more than [COM_GNSS_H_MAX](#COM_GNSS_H_MAX) horizontally or [COM_GNSS_V_MAX](#COM_GNSS_V_MAX) vertically, after their antenna positions ([SENS_GNSS0_OFFX/Y/Z](../advanced_config/parameter_reference.md#SENS_GNSS0_OFFX), [SENS_GNSS1_OFFX/Y/Z](../advanced_config/parameter_reference.md#SENS_GNSS1_OFFX)). Only triggers a failsafe action if `SYS_HAS_NUM_GNSS=2`.
   Swapped antennas are detected with a limit below twice the antenna separation and a heading that doesn't come from these two receivers.
   Until the heading is aligned, a limit that low also reports a divergence.
-  Before arming a divergence is reported at once and clears after 2 s of agreement. In flight it has to persist for 2 s.
+  Before arming a divergence is reported at once and clears after 2s of agreement. In flight it has to persist for 2s.
 
 At least a warning is emitted, additional failsafe actions can be configured using [COM_GNSSLOSS_ACT](#COM_GNSSLOSS_ACT).
 Loss of a single GPS when none are required is handled by other GPS health checks.
@@ -437,8 +437,8 @@ Once `Return` or `Land` has started, it continues even if the GNSS failure clear
 | ----------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | <a id="SYS_HAS_NUM_GNSS"></a>[SYS_HAS_NUM_GNSS](../advanced_config/parameter_reference.md#SYS_HAS_NUM_GNSS) | Number of usable GNSS receivers required. If two are required then they also need to be consistent.                                                                                       |
 | <a id="COM_GNSSLOSS_ACT"></a>[COM_GNSSLOSS_ACT](../advanced_config/parameter_reference.md#COM_GNSSLOSS_ACT) | Failsafe action when a GNSS failure is detected. `0`: Warning only (default), `1`: Return, `2`: Land, `3`: Terminate, `4`: Warning, block arming. Values above Warning also block arming. |
-| <a id="COM_GNSS_H_MAX"></a>[COM_GNSS_H_MAX](../advanced_config/parameter_reference.md#COM_GNSS_H_MAX)       | Horizontal disagreement between two receivers above which they diverge (default 5 m).                                                                                                     |
-| <a id="COM_GNSS_V_MAX"></a>[COM_GNSS_V_MAX](../advanced_config/parameter_reference.md#COM_GNSS_V_MAX)       | Vertical disagreement between two receivers above which they diverge (default 10 m).                                                                                                      |
+| <a id="COM_GNSS_H_MAX"></a>[COM_GNSS_H_MAX](../advanced_config/parameter_reference.md#COM_GNSS_H_MAX)       | Horizontal disagreement between two receivers above which they diverge (default 5m).                                                                                                      |
+| <a id="COM_GNSS_V_MAX"></a>[COM_GNSS_V_MAX](../advanced_config/parameter_reference.md#COM_GNSS_V_MAX)       | Vertical disagreement between two receivers above which they diverge (default 10m).                                                                                                       |
 
 ## Offboard Loss Failsafe
 
@@ -475,6 +475,7 @@ See [Detect and Avoid](../advanced_features/detect_and_avoid.md) for conflict-mo
 <Badge type="tip" text="PX4 v1.18" />
 
 The Remote ID failsafe is triggered when the [Remote ID (Open Drone ID)](../peripherals/remote_id.md) module is not detected or reports as unhealthy while the vehicle is armed.
+Detection and health both come from the module's MAVLink `HEARTBEAT` messages, so a module that is connected only via DroneCAN is reported as not detected (see [Remote ID > Arming Check and Failsafe](../peripherals/remote_id.md#arming-check-and-failsafe)).
 
 The failsafe action and arming behaviour are both configured by the `COM_ARM_ODID` parameter:
 
@@ -579,7 +580,7 @@ The reference altitude depends on what the vehicle is commanded to do:
 
 - With an altitude setpoint (for example when holding altitude or flying a mission), the reference is the highest altitude reached while below the setpoint.
 - Without an altitude setpoint but with a commanded vertical speed (for example while the pilot moves the throttle stick), the reference is the highest altitude reached.
-  It is only lowered at the commanded descent rate plus a 2 m/s margin, so altitude loss is detected while climbing, holding or descending manually, without triggering on a commanded descent.
+  It is only lowered at the commanded descent rate plus a 2m/s margin, so altitude loss is detected while climbing, holding or descending manually, without triggering on a commanded descent.
   A commanded climb never raises the reference above the altitude actually reached, so a vehicle that climbs slower than commanded (or cannot climb at all) does not trigger, as long as it does not lose altitude.
 
 | Parameter                                                                                          | Description                                                                                                                                     |
@@ -693,7 +694,7 @@ One example of an ATS device is the [FruityChutes Sentinel Automatic Trigger Sys
 | Parameter                                                                                                | Description                                                                                                                                      |
 | -------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
 | <a id="FD_EXT_ATS_EN"></a>[FD_EXT_ATS_EN](../advanced_config/parameter_reference.md#FD_EXT_ATS_EN)       | Enable PWM input on AUX5 or MAIN5 (depending on board) for engaging failsafe from an external automatic trigger system (ATS). Default: Disabled. |
-| <a id="FD_EXT_ATS_TRIG"></a>[FD_EXT_ATS_TRIG](../advanced_config/parameter_reference.md#FD_EXT_ATS_TRIG) | The PWM threshold from external automatic trigger system for engaging failsafe. Default: 1900 ms.                                                |
+| <a id="FD_EXT_ATS_TRIG"></a>[FD_EXT_ATS_TRIG](../advanced_config/parameter_reference.md#FD_EXT_ATS_TRIG) | The PWM threshold from external automatic trigger system for engaging failsafe. Default: 1900us.                                                 |
 
 ## Mission Feasibility Checks
 
@@ -792,7 +793,7 @@ These parameters can be used to set conditions that prevent arming.
 | <a id="CBRK_SUPPLY_CHK"></a>[CBRK_SUPPLY_CHK](../advanced_config/parameter_reference.md#CBRK_SUPPLY_CHK)    | Disables flight controller power supply checks (5V rail, power module, [COM_POWER_COUNT](../advanced_config/parameter_reference.md#COM_POWER_COUNT)). Only set for bench testing.                          |
 | <a id="CBRK_BAT_CHK"></a>[CBRK_BAT_CHK](../advanced_config/parameter_reference.md#CBRK_BAT_CHK)             | Disables the battery checks and failsafes. See [Battery Check Circuit Breaker](#battery-check-circuit-breaker).                                                                                            |
 
-In addition there are a number of parameters that configure system and sensor limits that make prevent arming if exceeded: [COM_CPU_MAX](../advanced_config/parameter_reference.md#COM_CPU_MAX), [COM_ARM_IMU_ACC](../advanced_config/parameter_reference.md#COM_ARM_IMU_ACC), [COM_ARM_IMU_GYR](../advanced_config/parameter_reference.md#COM_ARM_IMU_GYR), [COM_ARM_MAG_ANG](../advanced_config/parameter_reference.md#COM_ARM_MAG_ANG), [COM_ARM_MAG_STR](../advanced_config/parameter_reference.md#COM_ARM_MAG_STR).
+In addition there are a number of parameters that configure system and sensor limits that may prevent arming if exceeded: [COM_CPU_MAX](../advanced_config/parameter_reference.md#COM_CPU_MAX), [COM_ARM_IMU_ACC](../advanced_config/parameter_reference.md#COM_ARM_IMU_ACC), [COM_ARM_IMU_GYR](../advanced_config/parameter_reference.md#COM_ARM_IMU_GYR), [COM_ARM_MAG_ANG](../advanced_config/parameter_reference.md#COM_ARM_MAG_ANG), [COM_ARM_MAG_STR](../advanced_config/parameter_reference.md#COM_ARM_MAG_STR).
 
 ## Further Information
 
