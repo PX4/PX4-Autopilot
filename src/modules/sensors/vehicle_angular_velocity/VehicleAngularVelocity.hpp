@@ -169,9 +169,11 @@ private:
 	// ESC RPM
 	static constexpr int MAX_NUM_ESCS = sizeof(esc_status_s::esc) / sizeof(esc_status_s::esc[0]);
 
-	// One bank per configured harmonic, with one stage per ESC.
-	using EscNotchGroup = math::NotchFilterBank<MAX_NUM_ESCS, 3>;
-	EscNotchGroup *_dynamic_notch_filter_esc_rpm{nullptr};
+	static constexpr int MAX_NUM_ESC_HARMONICS = 7; // has to match the maximum of IMU_GYRO_DNF_HMC
+
+	// One bank per ESC, with one stage per harmonic.
+	using EscNotchBank = math::NotchFilterBank<MAX_NUM_ESC_HARMONICS, 3>;
+	EscNotchBank *_dynamic_notch_filter_esc_rpm{nullptr}; // MAX_NUM_ESCS banks if enabled
 
 	int _esc_rpm_harmonics{0};
 	px4::Bitset<MAX_NUM_ESCS> _esc_available{};

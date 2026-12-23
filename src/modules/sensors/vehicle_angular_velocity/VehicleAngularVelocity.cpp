@@ -471,7 +471,8 @@ void VehicleAngularVelocity::ParametersUpdate(bool force)
 
 		if (_param_imu_gyro_dnf_en.get() & DynamicNotch::EscRpm) {
 
-			const int32_t esc_rpm_harmonics = math::constrain(_param_imu_gyro_dnf_hmc.get(), (int32_t)1, (int32_t)10);
+			const int32_t esc_rpm_harmonics = math::constrain(_param_imu_gyro_dnf_hmc.get(), (int32_t)1,
+							  (int32_t)MAX_NUM_ESC_HARMONICS);
 
 			if (_dynamic_notch_filter_esc_rpm && (esc_rpm_harmonics != _esc_rpm_harmonics)) {
 				delete[] _dynamic_notch_filter_esc_rpm;
@@ -481,7 +482,7 @@ void VehicleAngularVelocity::ParametersUpdate(bool force)
 
 			if (_dynamic_notch_filter_esc_rpm == nullptr) {
 
-				_dynamic_notch_filter_esc_rpm = new EscNotchGroup[esc_rpm_harmonics];
+				_dynamic_notch_filter_esc_rpm = new EscNotchBank[MAX_NUM_ESCS];
 
 				if (_dynamic_notch_filter_esc_rpm) {
 					_esc_rpm_harmonics = esc_rpm_harmonics;
@@ -567,10 +568,10 @@ void VehicleAngularVelocity::DisableDynamicNotchEscRpm()
 #if !defined(CONSTRAINED_FLASH)
 
 	if (_dynamic_notch_filter_esc_rpm) {
-		for (int harmonic = 0; harmonic < _esc_rpm_harmonics; harmonic++) {
+		for (int esc = 0; esc < MAX_NUM_ESCS; esc++) {
 			// Remove from the packed tail so no remaining histories need to move.
-			for (int esc = MAX_NUM_ESCS - 1; esc >= 0; esc--) {
-				_dynamic_notch_filter_esc_rpm[harmonic].disable(esc);
+			for (int harmonic = _esc_rpm_harmonics - 1; harmonic >= 0; harmonic--) {
+				_dynamic_notch_filter_esc_rpm[esc].disable(harmonic);
 				perf_count(_dynamic_notch_filter_esc_rpm_disable_perf);
 			}
 		}
@@ -632,17 +633,18 @@ void VehicleAngularVelocity::UpdateDynamicNotchEscRpm(const hrt_abstime &time_no
 						//  keep harmonics separated by half the notch filter bandwidth
 						const float frequency_hz = math::max(esc_hz * (harmonic + 1), freq_min + (harmonic * 0.5f * bandwidth_hz));
 
-						auto &nf = _dynamic_notch_filter_esc_rpm[harmonic];
-						const float notch_freq_delta = fabsf(nf.getNotchFreq(esc) - frequency_hz);
+						auto &nf = _dynamic_notch_filter_esc_rpm[esc];
+						const float notch_freq_delta = fabsf(nf.getNotchFreq(harmonic) - frequency_hz);
 
 						// Only allow one stage to reinitialize across all three axes per update.
-						const bool allow_update = !stage_changed || (nf.initialized(esc) && notch_freq_delta < nf.getBandwidth(esc));
+						const bool allow_update = !stage_changed || (nf.initialized(harmonic)
+									  && notch_freq_delta < nf.getBandwidth(harmonic));
 
 						if ((force_update || notch_freq_delta > 0.1f) && allow_update
-						    && nf.setParameters(esc, _filter_sample_rate_hz, frequency_hz, bandwidth_hz)) {
+						    && nf.setParameters(harmonic, _filter_sample_rate_hz, frequency_hz, bandwidth_hz)) {
 							perf_count(_dynamic_notch_filter_esc_rpm_update_perf);
 
-							if (!nf.initialized(esc)) {
+							if (!nf.initialized(harmonic)) {
 								perf_count(_dynamic_notch_filter_esc_rpm_init_perf);
 								stage_changed = true;
 							}
@@ -662,15 +664,15 @@ void VehicleAngularVelocity::UpdateDynamicNotchEscRpm(const hrt_abstime &time_no
 
 				// disable notch filters from highest frequency to lowest
 				for (int harmonic = _esc_rpm_harmonics - 1; harmonic >= 0; harmonic--) {
-					auto &nf = _dynamic_notch_filter_esc_rpm[harmonic];
+					auto &nf = _dynamic_notch_filter_esc_rpm[esc];
 
-					if (nf.initialized(esc) && !stage_changed) {
-						nf.disable(esc);
+					if (nf.initialized(harmonic) && !stage_changed) {
+						nf.disable(harmonic);
 						perf_count(_dynamic_notch_filter_esc_rpm_disable_perf);
 						stage_changed = true;
 					}
 
-					if (nf.getNotchFreq(esc) > 0.f) {
+					if (nf.getNotchFreq(harmonic) > 0.f) {
 						all_disabled = false;
 					}
 				}
@@ -751,8 +753,10 @@ float VehicleAngularVelocity::FilterAngularVelocity(int axis, float data[], int 
 {
 #if !defined(CONSTRAINED_FLASH)
 
-	for (int harmonic = 0; harmonic < _esc_rpm_harmonics; harmonic++) {
-		_dynamic_notch_filter_esc_rpm[harmonic].applyArray(data, N, axis);
+	if (_dynamic_notch_filter_esc_rpm) {
+		for (int esc = 0; esc < MAX_NUM_ESCS; esc++) {
+			_dynamic_notch_filter_esc_rpm[esc].applyArray(data, N, axis);
+		}
 	}
 
 #endif

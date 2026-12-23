@@ -48,7 +48,7 @@ protected:
 		gyro.ParametersUpdate(true);
 		gyro.ResetFilters(now);
 
-		// Three harmonics each on ESCs 0 and 4 leave disabled stages between them in every harmonic bank.
+		// Three harmonics each on ESCs 0 and 4 leave empty banks between them.
 		uORB::Publication<esc_status_s> esc_pub{ORB_ID(esc_status)};
 		esc_status_s esc{};
 		esc.timestamp = now;
@@ -77,10 +77,10 @@ protected:
 			if (block < 6) {
 				// The gyro initializes at most one new ESC notch per axis per update.
 				gyro.UpdateDynamicNotchEscRpm(now, true);
-				// Updates visit ESC then harmonic. Filtering visits harmonic then ESC.
+				// Updates and filtering both visit ESC then harmonic.
 				const int harmonic = block % 3;
 				const float frequency = (block < 3 ? 110.f : 160.f) * (1 + harmonic);
-				ASSERT_TRUE(reference[2 * harmonic + block / 3].setParameters(2000.f, frequency, 15.f));
+				ASSERT_TRUE(reference[block].setParameters(2000.f, frequency, 15.f));
 
 			} else if (block == 7) {
 				setParam("IMU_GYRO_DNF_EN", 0);
@@ -168,13 +168,13 @@ protected:
 
 			for (int axis = 0; axis < 3; ++axis) {
 				for (int stage = 0; stage < stages; ++stage) {
-					// Filtering visits harmonic then ESC. Startup enables one ESC then harmonic per update.
-					const int harmonic = stage / motors;
-					const int motor = stage % motors;
+					// Startup enables one stage per update, in filtering order: ESC then harmonic.
+					const int motor = stage / harmonics;
+					const int harmonic = stage % harmonics;
 					// Remove highest harmonic first, re-enable lowest first, one per update.
 					const bool lost = motor == 1 && frame >= dropout + harmonics - 1 - harmonic && frame < recovery + harmonic;
 
-					if (motor * harmonics + harmonic > frame || lost) {
+					if (stage > frame || lost) {
 						reference[axis][stage].disable();
 
 					} else {
@@ -183,7 +183,7 @@ protected:
 					}
 
 					if (axis == 0) {
-						ASSERT_FLOAT_EQ(gyro._dynamic_notch_filter_esc_rpm[harmonic].getNotchFreq(motor),
+						ASSERT_FLOAT_EQ(gyro._dynamic_notch_filter_esc_rpm[motor].getNotchFreq(harmonic),
 								reference[axis][stage].getNotchFreq()) << frame << " stage " << stage;
 					}
 				}
