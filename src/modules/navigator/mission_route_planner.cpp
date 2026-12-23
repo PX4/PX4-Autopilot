@@ -42,6 +42,7 @@
 
 #include "mission_route_planner.h"
 
+#include "mission_item_utils.h"
 #include "mission_route_path_checker.h"
 #include "mission_route_projection.h"
 #include "mission_route_provider.h"
@@ -634,6 +635,45 @@ void fillRouteJoinPlan(MissionResumePlan &plan, const MissionResumeRequest &requ
 	}
 }
 
+// A front transition takes about 120 m, and slowing down for a change to hover or for the landing up to 100 m. With less
+// forward flight ahead, a VTOL stays in hover. Example: paused 100 m before a delivery point, it would fly past the point.
+bool enoughForwardFlightAhead(const Provider &provider, const MissionResumePlan &plan)
+{
+	static constexpr float kMinForwardFlightDistanceM = 300.f;
+	Position last_position = plan.join_position;
+	float distance_m = 0.f;
+
+	for (int32_t i = plan.first_mission_item_index; i < provider.missionCount(); ++i) {
+		const mission_item_s *item = provider.missionItem(i);
+
+		if (item == nullptr) {
+			return false;
+		}
+
+		if (mission_item_contains_position(*item)) {
+			distance_m += get_distance_to_next_waypoint(last_position.lat, last_position.lon, item->lat, item->lon);
+			last_position.lat = item->lat;
+			last_position.lon = item->lon;
+		}
+
+		// A loop that is flown again counts as enough, so that the vehicle does not hover through it.
+		const bool repeats_loop = item->nav_cmd == NAV_CMD_DO_JUMP && item->do_jump_current_count < item->do_jump_repeat_count;
+
+		if (repeats_loop || distance_m >= kMinForwardFlightDistanceM) {
+			return true;
+		}
+
+		uint8_t vtol_state = vtol_vehicle_status_s::VEHICLE_VTOL_STATE_FW;
+		updateVtolStateFromMissionItem(*item, vtol_state);
+
+		if (vtol_state == vtol_vehicle_status_s::VEHICLE_VTOL_STATE_MC || isLandingCmd(item->nav_cmd)) {
+			return false;
+		}
+	}
+
+	return true; // the mission ends in forward flight
+}
+
 // A current-altitude join can skip the branch-in and fly straight to the first item.
 FailureReason checkJoinShortcut(const PathChecker *path_checker, const MissionResumePlan &plan,
 				const Position &vehicle_position, const RoutePath &path)
@@ -714,6 +754,11 @@ FailureReason MissionRoutePlanner::planMissionResumeJoin(const MissionResumeRequ
 
 	if (!candidate.valid()) {
 		return FailureReason::kNoValidPath;
+	}
+
+	if (candidate.vtol_transition_action == VtolTransitionAction::kFrontTransition
+	    && !enoughForwardFlightAhead(_provider, candidate)) {
+		candidate.vtol_transition_action = VtolTransitionAction::kNone;
 	}
 
 	const FailureReason status = checkJoinShortcut(_path_checker, candidate, request.vehicle_position, path);

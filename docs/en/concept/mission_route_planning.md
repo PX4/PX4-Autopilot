@@ -260,6 +260,7 @@ A VTOL rejoins like a multicopter in multicopter mode and like a fixed-wing in f
   If that waypoint is within `NAV_ACC_RAD`, it turns towards the one after it, so that the transition goes along the route.
   The transition flies straight on for about 120 m, also past a closer waypoint: a command there then runs up to 120 m late, as after a planned transition.
   After a [quad-chute](../config/safety.md#quad-chute-failsafe) it stays in multicopter mode.
+  It also stays in multicopter mode with less than 300 m to the landing or to the next transition to multicopter mode: it would otherwise fly past that point.
 - To change to multicopter mode, it starts the transition before the branch-in point, so that it slows down near it.
 - If it [goes back to the waypoint at the start of the leg](#where-the-mission-continues) to run the current command there, it does so in the flight mode that the mission has at that waypoint, for example a winch in multicopter mode.
   The other commands at that waypoint run again too: after a pause in the transition that follows a winch, the winch runs again.

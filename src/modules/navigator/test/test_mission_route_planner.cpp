@@ -2367,9 +2367,9 @@ TEST_F(MissionRoutePlannerTest, MissionAndRtlJoinInferModeBeforeFirstTransition)
 		SCOPED_TRACE(static_cast<int>(transition_target));
 		TestPlanner planner({
 			makePositionItemFromOffset(kBaseLat, kBaseLon, 0.f, 0.f, kAlt),
-			makePositionItemFromOffset(kBaseLat, kBaseLon, 200.f, 0.f, kAlt),
+			makePositionItemFromOffset(kBaseLat, kBaseLon, 500.f, 0.f, kAlt),
 			makeVtolTransitionItem(transition_target),
-			makePositionItemFromOffset(kBaseLat, kBaseLon, 400.f, 0.f, kAlt),
+			makePositionItemFromOffset(kBaseLat, kBaseLon, 700.f, 0.f, kAlt),
 		}, {
 			makeSafePointFromOffset(kBaseLat, kBaseLon, 150.f, 20.f, kAlt),
 		});
@@ -2441,6 +2441,7 @@ TEST_F(MissionRoutePlannerTest, CurrentCommandRunsAgainInItsFlightMode)
 		{"forward flight, 3 m past the delay", delay_in_forward_flight, 2, 1003.f, true, 1, Action::kNone},
 		{"hover, 3 m past the delay", delay_in_forward_flight, 2, 1003.f, false, 1, Action::kFrontTransition},
 		{"forward flight, 3 m past the waypoint before the change to hover", change_to_hover, 2, 1003.f, true, 1, Action::kNone},
+		{"hover, 3 m past the waypoint before the change to hover", change_to_hover, 2, 1003.f, false, 1, Action::kNone},
 	};
 
 	for (const Row &row : rows) {
@@ -2528,6 +2529,58 @@ TEST_F(MissionRoutePlannerTest, OnAJumpEdgeVtolGoesBackOnlyBeforeTheJump)
 				request.active_jump_anchor = plan.active_jump_anchor;
 			}
 		}
+	}
+}
+
+// With less than 300 m of forward flight ahead, the join does not change to forward flight: the vehicle hovers.
+TEST_F(MissionRoutePlannerTest, FrontTransitionNeedsForwardFlightAhead)
+{
+	using Action = mission_route::VtolTransitionAction;
+	const auto item = [](float north_m, uint16_t nav_cmd = NAV_CMD_WAYPOINT) {
+		return makePositionItemFromOffset(kBaseLat, kBaseLon, north_m, 0.f, kAlt, nav_cmd);
+	};
+
+	// Forward flight to 1000 m, a delivery in hover at 1200 m, then forward flight to the landing at 3000 m.
+	TestPlanner delivery({
+		item(0.f, NAV_CMD_VTOL_TAKEOFF), item(1000.f), makeVtolTransitionItem(kVtolMc), item(1200.f),
+		makeVtolTransitionItem(kVtolFw), item(2900.f), item(3000.f, NAV_CMD_VTOL_LAND),
+	});
+	// A loop between 400 m and 800 m, with one or no repeat left, then the landing at 900 m.
+	TestPlanner repeated_loop({
+		item(0.f, NAV_CMD_VTOL_TAKEOFF), item(400.f), item(800.f), makeDoJump(1, 2, 1), item(900.f, NAV_CMD_VTOL_LAND),
+	});
+	TestPlanner finished_loop({
+		item(0.f, NAV_CMD_VTOL_TAKEOFF), item(400.f), item(800.f), makeDoJump(1, 2, 2), item(900.f, NAV_CMD_VTOL_LAND),
+	});
+	TestPlanner no_landing({item(0.f, NAV_CMD_VTOL_TAKEOFF), item(1000.f)});
+
+	struct Row {
+		const char *name;
+		TestPlanner &planner;
+		float along_m; // 5 m beside the route
+		int32_t first_item;
+		Action action;
+	};
+
+	const Row rows[] {
+		{"305 m before the change to hover", delivery, 695.f, 1, Action::kFrontTransition},
+		{"295 m before the change to hover", delivery, 705.f, 1, Action::kNone},
+		{"305 m before the landing", delivery, 2695.f, 5, Action::kFrontTransition},
+		{"295 m before the landing, on the leg before it", delivery, 2705.f, 5, Action::kNone},
+		{"15 m before the landing", delivery, 2985.f, 6, Action::kNone},
+		{"200 m before the landing, but the loop is flown again", repeated_loop, 700.f, 2, Action::kFrontTransition},
+		{"200 m before the landing, all loops flown", finished_loop, 700.f, 2, Action::kNone},
+		{"200 m before the end of a mission without a landing", no_landing, 800.f, 1, Action::kFrontTransition},
+	};
+
+	for (const Row &row : rows) {
+		SCOPED_TRACE(row.name);
+		auto request = makeMissionResumeRequest(makePositionFromOffset(kBaseLat, kBaseLon, row.along_m, 5.f, kAlt), row.first_item);
+		request.is_vtol = true;
+		mission_route::MissionResumePlan plan{};
+		ASSERT_EQ(row.planner.planMissionResumeJoin(request, plan), mission_route::FailureReason::kNone);
+		EXPECT_EQ(plan.first_mission_item_index, row.first_item);
+		EXPECT_EQ(plan.vtol_transition_action, row.action);
 	}
 }
 
