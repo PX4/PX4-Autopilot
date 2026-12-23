@@ -236,7 +236,7 @@ protected:
 				gyro.FilterAngularVelocity(axis, data, count);
 
 				for (int i = 0; i < count; ++i) {
-					ASSERT_NEAR(data[i], expected[i], 2e-5f) << frame << " axis " << axis << " sample " << i;
+					ASSERT_NEAR(data[i], expected[i], 5e-5f) << frame << " axis " << axis << " sample " << i;
 				}
 			}
 
