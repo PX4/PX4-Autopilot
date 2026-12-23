@@ -236,6 +236,7 @@ private:
 	int _num_pings_missed{0};
 	int32_t _num_tx_rate_zero{0};
 	int32_t _num_rx_rate_zero{0};
+	int32_t _num_idle_seconds{0};
 	uint32_t _last_num_payload_sent{0};
 	uint32_t _last_num_payload_received{0};
 	int _last_payload_tx_rate{}; ///< in B/s

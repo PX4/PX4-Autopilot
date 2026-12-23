@@ -52,6 +52,7 @@
 static constexpr char NAMESPACE_PREFIX[] = "uav_";
 #define PARTICIPANT_XML_SIZE 512
 static constexpr uint8_t TIMESYNC_MAX_TIMEOUTS = 10;
+static constexpr int32_t IDLE_SESSION_TIMEOUT_S = 5;
 
 using namespace time_literals;
 
@@ -139,6 +140,8 @@ bool UxrceddsClient::init()
 			PX4_ERR("open %s failed (%i)", _device, errno);
 			return false;
 		}
+
+		tcflush(fd, TCIOFLUSH);
 
 		_transport_serial = new uxrSerialTransport();
 
@@ -361,9 +364,10 @@ bool UxrceddsClient::setupSession(uxrSession *session)
 	uint8_t sync_timeouts = 0;
 
 	// Spin until in sync with the Agent or the session time sync has multiple timeouts
-	while (_synchronize_timestamps) {
+	while (_synchronize_timestamps && !should_exit()) {
 		if (uxr_sync_session(session, 1000)) {
 			if (_timesync.sync_converged()) {
+				_timesync_converged = true;
 				PX4_INFO("synchronized with time offset %-5" PRId64 "us", session->time_offset / 1000);
 
 				if (_param_uxrce_dds_syncc.get() > 0) {
@@ -385,6 +389,10 @@ bool UxrceddsClient::setupSession(uxrSession *session)
 		}
 
 		px4_usleep(10'000);
+	}
+
+	if (should_exit()) {
+		return false;
 	}
 
 	if (!_pubs->init(session, _reliable_out, reliable_in, _participant_id, _client_namespace)) {
@@ -421,7 +429,7 @@ void UxrceddsClient::deleteSession(uxrSession *session)
 
 	if (_session_created) {
 		// During shutdown, avoid blocking retries (can hang stop if transport is unhealthy).
-		const uint8_t retries = (_connected && !should_exit()) ? 1 : 0;
+		const uint8_t retries = ((_connected || _previous_session_found) && !should_exit()) ? 1 : 0;
 		uxr_delete_session_retries(session, retries);
 		_session_created = false;
 	}
@@ -431,7 +439,9 @@ void UxrceddsClient::deleteSession(uxrSession *session)
 	}
 
 	_connected = false;
+	_timesync_converged = false;
 	_last_payload_tx_rate = 0;
+	_last_payload_rx_rate = 0;
 	_timesync.reset_filter();
 }
 
@@ -547,6 +557,10 @@ void UxrceddsClient::checkConnectivity(uxrSession *session)
 		_num_rx_rate_zero = 0;
 	}
 
+	if (_last_payload_tx_rate > 0 || _last_payload_rx_rate > 0) {
+		_num_idle_seconds = 0;
+	}
+
 	const hrt_abstime now = hrt_absolute_time();
 
 	// Start ping and tx/rx rate monitoring, unless we're actively sending & receiving payloads successfully
@@ -565,6 +579,10 @@ void UxrceddsClient::checkConnectivity(uxrSession *session)
 			// Check payload rx rate
 			if (_last_payload_rx_rate == 0) {
 				_num_rx_rate_zero++;
+			}
+
+			if (_last_payload_tx_rate == 0 && _last_payload_rx_rate == 0) {
+				_num_idle_seconds++;
 			}
 
 			// Check ping
@@ -592,6 +610,11 @@ void UxrceddsClient::checkConnectivity(uxrSession *session)
 		int32_t tx_timeout = _param_uxrce_dds_tx_to.get();
 		int32_t rx_timeout = _param_uxrce_dds_rx_to.get();
 
+		if ((tx_timeout > 0 || rx_timeout > 0) && _num_idle_seconds >= IDLE_SESSION_TIMEOUT_S) {
+			PX4_ERR("No payload TX/RX activity, disconnecting");
+			_connected = false;
+		}
+
 		if (tx_timeout > 0 && _num_tx_rate_zero >= tx_timeout) {
 			PX4_ERR("Payload TX rate zero for too long, disconnecting");
 			_connected = false;
@@ -614,6 +637,7 @@ void UxrceddsClient::resetConnectivityCounters()
 	_last_num_payload_received = 0;
 	_num_tx_rate_zero = 0;
 	_num_rx_rate_zero = 0;
+	_num_idle_seconds = 0;
 }
 
 void UxrceddsClient::syncSystemClock(uxrSession *session)
@@ -674,6 +698,7 @@ void UxrceddsClient::run()
 
 			if (!setupSession(&session)) {
 				deleteSession(&session);
+				deinit();
 				px4_usleep(1'000'000);
 
 				if (!_previous_session_found) {
@@ -689,6 +714,7 @@ void UxrceddsClient::run()
 		}
 
 		if (should_exit()) {
+			deinit();
 			return;
 		}
 
@@ -823,6 +849,7 @@ void UxrceddsClient::run()
 
 		PX4_INFO("session disconnected, attempting to reconnect...");
 		deleteSession(&session);
+		deinit();
 	}
 }
 
