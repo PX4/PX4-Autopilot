@@ -3,3 +3,16 @@ menuconfig DRIVERS_OSD_ATXXXX
 	default n
 	---help---
 		Enable support for atxxxx
+
+if DRIVERS_OSD_ATXXXX
+
+	config OSD_ATXXXX_VTX_MENU
+		bool "Stick menu to set the VTX band and channel"
+		depends on DRIVERS_VTX
+		default y
+		---help---
+			While disarmed, hold the throttle centred, yaw left and pitch forward for
+			a second to open an OSD menu that sets VTX_BAND and VTX_CHANNEL from the
+			VTX table. Throttle down for a second closes it. Adds about 5 KB of flash.
+
+endif # DRIVERS_OSD_ATXXXX
