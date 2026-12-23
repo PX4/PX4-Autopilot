@@ -102,7 +102,7 @@ EscBattery::Run()
 		float average_voltage_v = 0.0f;
 		float total_current_a = 0.0f;
 
-		for (unsigned i = 0; i < esc_status.esc_count; ++i) {
+		for (unsigned i = 0; i < esc_status_s::CONNECTED_ESC_MAX; ++i) {
 			if ((1 << i) & esc_status.esc_online_flags) {
 				average_voltage_v += esc_status.esc[i].esc_voltage;
 				total_current_a += esc_status.esc[i].esc_current;

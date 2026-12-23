@@ -615,7 +615,7 @@ void VehicleAngularVelocity::UpdateDynamicNotchEscRpm(const hrt_abstime &time_no
 			const float bandwidth_hz = _param_imu_gyro_dnf_bw.get();
 			const float freq_min = math::max(_param_imu_gyro_dnf_min.get(), bandwidth_hz);
 
-			for (size_t esc = 0; esc < math::min(esc_status.esc_count, (uint8_t)MAX_NUM_ESCS); esc++) {
+			for (size_t esc = 0; esc < MAX_NUM_ESCS; esc++) {
 				const esc_report_s &esc_report = esc_status.esc[esc];
 
 				const bool esc_connected = (esc_status.esc_online_flags & (1 << esc)) || (esc_report.esc_rpm != 0);
