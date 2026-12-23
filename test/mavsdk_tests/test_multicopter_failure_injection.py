@@ -18,6 +18,8 @@ MOTOR_INSTANCE = 1  # 1-based
 IMU_INSTANCE = 1  # 1-based, SIH has a single IMU
 IMU_FAILURE_DURATION_S = 20
 IMU_WINDOW_S = 3
+# The default of 0.05 raises the standard deviation in hover only about 2.4 times
+GYRO_NOISE_RAD_S = 0.1
 
 
 @pytest.mark.multicopter
@@ -147,11 +149,13 @@ def imu_std(tester: AutopilotTester, unit: FailureUnit) -> List[float]:
                                   pytest.param(FailureUnit.SENSOR_ACCEL, id="accel")])
 def test_hold_altitude_through_imu_failure(tester: AutopilotTester, unit: FailureUnit) -> None:
     """IMU bias, noise and drift (`failure gyro|accel wrong|garbage|drift`) in turn, with the
-    default SYS_FAIL_{G,A}_* magnitudes: the vehicle must hold altitude throughout.
+    default SYS_FAIL_{G,A}_* magnitudes except for the gyro noise: the vehicle must hold
+    altitude throughout.
 
     The noise is also checked in the IMU data, which shows that the injection reaches it. Bias
     and drift are not: the controllers react to them and partly hide them in flight."""
     tester.wait_until_ready()
+    tester.set_param_float("SYS_FAIL_G_NOISE", GYRO_NOISE_RAD_S)
     take_off_and_hover(tester)
     tester.start_checking_altitude(ALTITUDE_TOLERANCE_M)
 
