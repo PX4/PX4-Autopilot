@@ -167,7 +167,7 @@ See [Radio Control Systems](../getting_started/rc_transmitter_receiver.md) for m
 - `GPS & SAFETY` (GPS1): USART1, I2C1, safety switch input (`SAFETY_IN`) and safety LED (`LED_SAFETY`).
 - `GPS 2`: UART8 and I2C2.
 - The safety switch is disabled by default.
-  To enable it, set [CBRK_IO_SAFETY](../advanced_config/parameter_reference.md#CBRK_IO_SAFETY) to `0`.
+  To enable it, set [COM_SAFETY_MODE](../advanced_config/parameter_reference.md#COM_SAFETY_MODE) to `1` (physical switch or MAVLink command) or `2` (physical switch only).
 
 The flight controller has an onboard RM3100 magnetometer.
 See [Mounting a GPS/Compass](../assembly/mount_gps_compass.md).
