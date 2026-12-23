@@ -5,7 +5,7 @@ parameters:
     MIS_ROUTE_JOIN:
       description:
         short: Rejoin the mission route when Mission starts or resumes in flight
-        long: A multicopter or fixed-wing joins the route near it instead of flying to the current item.
+        long: A multicopter, fixed-wing or VTOL joins the route near it instead of flying to the current item.
           If it cannot join, it holds and retries. Skipped items do not run.
           A fixed-wing does not join its landing sequence or a mission with terrain-relative altitudes.
           Keep this off for camera surveys, which would miss images.
@@ -28,7 +28,7 @@ parameters:
     MIS_FW_SEG_DIST:
       description:
         short: Leg search margin of the fixed-wing mission rejoin
-        long: As MIS_MC_SEG_DIST, for a fixed-wing. Set it above NAV_LOITER_RAD, so that a vehicle on a circle keeps to its leg.
+        long: As MIS_MC_SEG_DIST, in fixed-wing flight. Set it above NAV_LOITER_RAD, so that a vehicle on a circle keeps to its leg.
       type: float
       default: 150.0
       unit: m

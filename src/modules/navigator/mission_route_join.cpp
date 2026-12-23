@@ -53,7 +53,7 @@ bool Mission::routeJoinEnabled() const
 {
 	// A VTOL reports one of these types too: ROTARY_WING in hover and in both transitions.
 	const vehicle_status_s &status = _vehicle_status_sub.get();
-	return (_param_mis_route_join.get() != 0) && !status.is_vtol
+	return (_param_mis_route_join.get() != 0)
 	       && (status.vehicle_type == vehicle_status_s::VEHICLE_TYPE_ROTARY_WING
 		   || status.vehicle_type == vehicle_status_s::VEHICLE_TYPE_FIXED_WING);
 }
@@ -104,9 +104,15 @@ void Mission::activateMissionWithRouteJoin()
 			return;
 		}
 
+		// A VTOL in forward flight, also after the front transition of the join, lands as a fixed-wing without NAV_FORCE_VT.
+		const vehicle_status_s &status = _vehicle_status_sub.get();
+		const bool in_forward_flight = isFixedWing() || status.in_transition_to_fw
+					       || plan.vtol_transition_action == mission_route::VtolTransitionAction::kFrontTransition;
+		const bool lands_as_fixed_wing = in_forward_flight && !(status.is_vtol && _navigator->get_nav_force_vt_param());
+
 		// A fixed-wing needs its whole landing sequence to line up and descend, so it does not join a leg of it.
 		// Example: sent beside the final approach on the way to item 2, it flies on to item 2.
-		const bool joins_landing_sequence = isFixedWing() && hasMissionLandStart()
+		const bool joins_landing_sequence = lands_as_fixed_wing && hasMissionLandStart()
 						    && plan.first_mission_item_index >= _mission.land_start_index;
 
 		if (!never_has_route && !joins_landing_sequence) {
@@ -177,6 +183,7 @@ void Mission::applyRouteJoin(const mission_route::MissionResumePlan &plan)
 	}
 
 	_route_join_position = plan.join_position;
+	_route_join_transition = plan.vtol_transition_action;
 
 	PX4_DEBUG("Mission route join: target=%d", static_cast<int>(plan.first_mission_item_index));
 

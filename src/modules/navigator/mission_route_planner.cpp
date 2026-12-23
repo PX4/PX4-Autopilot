@@ -242,7 +242,7 @@ RoutePath solveShortestRoutePath(float goal_dist_along_route_m, const MissionRes
 	return path;
 }
 
-RoutePath solveShortestRoutePathFromActiveLoop(float goal_dist_along_route_m,
+RoutePath solveShortestRoutePathFromActiveLoop(float goal_dist_along_route_m, const MissionResumeRequest &request,
 		const ProjectionContext &projection_context, PathDirectionMode direction_mode)
 {
 	// The u-turn check uses the direction flown on the loop jump itself, not the direction
@@ -261,13 +261,20 @@ RoutePath solveShortestRoutePathFromActiveLoop(float goal_dist_along_route_m,
 				  + fabsf(goal_dist_along_route_m - projection_context.loop_bounds.start_dist_along_route_m)
 				  + projection_context.u_turn_cost_reverse_m;
 
+	const RouteProjectionCandidate &loop_edge = projection_context.route_projection;
+	const bool resume = direction_mode == PathDirectionMode::kResume;
+
 	// With repeats left, backtracking to the jump source would only jump back. The pass in progress
 	// is not counted, so a pause on the last pass may skip it. Return ignores repeats.
-	const bool use_path_a = (direction_mode == PathDirectionMode::kResume
-				 && projection_context.route_projection.segment.has_remaining_repeats)
-				|| path_a_cost < path_b_cost;
+	bool use_path_a = (resume && loop_edge.segment.has_remaining_repeats) || path_a_cost < path_b_cost;
 
-	const RouteProjectionCandidate &loop_edge = projection_context.route_projection;
+	if (resume && request.is_vtol) {
+		// Near the waypoint before the jump, a VTOL goes back there until it has taken the jump. Example: paused while a winch runs
+		// there, before or behind the DO_JUMP item. After the jump it flies on, so that the winch does not run twice.
+		const bool jump_taken = request.active_jump_anchor.jump_item_index == loop_edge.segment.jump_item_index;
+		use_path_a = jump_taken || dist_jump_travelled >= request.acceptance_radius_m;
+	}
+
 	RoutePath path{};
 
 	if (use_path_a) {
@@ -294,7 +301,7 @@ RoutePath findShortestPathAlongRoute(float goal_dist_along_route_m, const Missio
 			&& goal_projection_location != GoalProjectionLocation::kOnActiveLoopJump;
 
 	return on_jump_segment_and_goal_elsewhere
-	       ? solveShortestRoutePathFromActiveLoop(goal_dist_along_route_m, projection_context, direction_mode)
+	       ? solveShortestRoutePathFromActiveLoop(goal_dist_along_route_m, request, projection_context, direction_mode)
 	       : solveShortestRoutePath(goal_dist_along_route_m, request, projection_context, direction_mode);
 }
 
@@ -690,6 +697,18 @@ FailureReason MissionRoutePlanner::planMissionResumeJoin(const MissionResumeRequ
 
 	const RoutePath path = findShortestPathAlongRoute(projection_context.route_length, request, projection_context,
 			       PathDirectionMode::kResume, GoalProjectionLocation::kOutsideActiveLoopJump);
+
+	Segment &joined_segment = projection_context.route_projection.segment;
+
+	if (request.is_vtol && path.first_item.index == joined_segment.start.idx) {
+		// The VTOL goes back to the start of its leg, for example to run a winch again. This needs the flight mode in which the
+		// mission arrives there, so leave out the transition items after the waypoint, and the jump.
+		joined_segment.end.idx = joined_segment.start.idx + 1;
+		joined_segment.jump_item_index = -1;
+		joined_segment.has_remaining_repeats = false;
+		projection_context.projected_segment_vtol_state = vtolStateForSegment(_provider, joined_segment);
+	}
+
 	MissionResumePlan candidate{};
 	fillRouteJoinPlan(candidate, request, projection_context, path);
 

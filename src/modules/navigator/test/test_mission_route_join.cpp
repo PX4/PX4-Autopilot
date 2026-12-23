@@ -88,6 +88,14 @@ static mission_item_s makeCameraTriggerItem(float distance_m)
 	return item;
 }
 
+// Navigator's friend for the mission tests.
+class MissionBaseTestNavigator : public Navigator
+{
+public:
+	using Navigator::updateParams;
+	void setFrontTransitionInhibited(bool inhibited) { _front_transition_inhibited = inhibited; }
+};
+
 /**
  * @brief Mission peer that exposes smart-rejoin state for navigator-level tests.
  */
@@ -453,6 +461,14 @@ protected:
 		primeNavigatorState();
 	}
 
+	// An airborne VTOL at position, with Home as for a fixed-wing. It reports ROTARY_WING in hover and in both transitions.
+	void publishAirborneVtol(const mission_route::Position &position, uint8_t vehicle_type, bool in_transition_to_fw = false)
+	{
+		publishAirborneFixedWing(position);
+		publishVehicleStatus(true, vehicle_type, in_transition_to_fw);
+		primeNavigatorState();
+	}
+
 	void publishArmed(bool armed)
 	{
 		_vehicle_status.timestamp = hrt_absolute_time();
@@ -516,7 +532,7 @@ protected:
 	}
 
 	mission_s _mission_state{};
-	Navigator _navigator{};
+	MissionBaseTestNavigator _navigator{};
 	DatamanClient _dataman_client{};
 	uORB::Publication<mission_s> _mission_pub{ORB_ID(mission)};
 	uORB::Publication<vehicle_status_s> _vehicle_status_pub{ORB_ID(vehicle_status)};
@@ -1475,6 +1491,307 @@ TEST_F(MissionRouteJoinTest, FixedWingJoinsOutsideItsLandingSequence)
 	}
 }
 
+// The landing rule of the fixed-wing holds for a VTOL that lands as one: with NAV_FORCE_VT 0, in forward flight, during a
+// front transition, or when the join would transition. Without the join it flies to the current item.
+TEST_F(MissionRouteJoinTest, VtolJoinsItsLandingSequenceOnlyToLandVertically)
+{
+	setIntParam("MIS_ROUTE_JOIN", 1);
+	static constexpr uint8_t kHover = vehicle_status_s::VEHICLE_TYPE_ROTARY_WING;
+	static constexpr uint8_t kForwardFlight = vehicle_status_s::VEHICLE_TYPE_FIXED_WING;
+	// Hover on 0-1, forward flight to the landing on 1-3.
+	const std::vector<mission_item_s> items{
+		makePositionItemFromOffset(kBaseLat, kBaseLon, 0.f, 0.f, kAlt),
+		makePositionItemFromOffset(kBaseLat, kBaseLon, 1000.f, 0.f, kAlt),
+		makeVtolTransitionItem(vtol_vehicle_status_s::VEHICLE_VTOL_STATE_FW),
+		makeLandItemFromOffset(kBaseLat, kBaseLon, 1000.f, 1500.f, kAlt - 60.f),
+	};
+
+	struct Row {
+		const char *name;
+		uint8_t vehicle_type;
+		bool in_transition_to_fw;
+		bool force_vertical_landing;
+		bool joins;
+	};
+
+	const Row rows[] {
+		{"forward flight, lands vertically", kForwardFlight, false, true, true},
+		{"forward flight", kForwardFlight, false, false, false},
+		{"front transition, lands vertically", kHover, true, true, true},
+		{"front transition", kHover, true, false, false},
+		{"hover, lands vertically", kHover, false, true, true},
+		{"hover", kHover, false, false, false},
+	};
+
+	uint32_t mission_id = 580;
+
+	for (const Row &row : rows) {
+		SCOPED_TRACE(row.name);
+		setIntParam("NAV_FORCE_VT", row.force_vertical_landing);
+		_navigator.updateParams();
+		MissionTestPeer mission(&_navigator);
+		publishAirborneVtol(makePositionFromOffset(kBaseLat, kBaseLon, 980.f, 700.f, kAlt), row.vehicle_type, row.in_transition_to_fw);
+		loadMission(mission, items, ++mission_id, 1, 3);
+		mission.on_activation();
+		EXPECT_EQ(mission.joinPositionForTest().valid(), row.joins);
+		EXPECT_EQ(mission.currentSequenceForTest(), row.joins ? 3 : 1);
+	}
+}
+
+// A VTOL flies to the branch-in point in its current flight mode and changes there to the mode of the joined leg. It turns
+// towards the joined item before a front transition, and starts a back transition early enough to stop at the point.
+TEST_F(MissionRouteJoinTest, VtolChangesToTheFlightModeOfTheJoinedLeg)
+{
+	setIntParam("MIS_ROUTE_JOIN", 1);
+	using WorkItem = MissionTestPeer::WorkItemType;
+	static constexpr uint8_t kHover = vehicle_status_s::VEHICLE_TYPE_ROTARY_WING;
+	static constexpr uint8_t kForwardFlight = vehicle_status_s::VEHICLE_TYPE_FIXED_WING;
+	static constexpr uint8_t kNone = vtol_vehicle_status_s::VEHICLE_VTOL_STATE_UNDEFINED;
+	static constexpr uint8_t kToHover = vtol_vehicle_status_s::VEHICLE_VTOL_STATE_MC;
+	static constexpr uint8_t kToForwardFlight = vtol_vehicle_status_s::VEHICLE_VTOL_STATE_FW;
+
+	// Hover north on 0-1, forward flight east on 1-3, hover south to the landing on 3-5.
+	const std::vector<mission_item_s> items{
+		makePositionItemFromOffset(kBaseLat, kBaseLon, 0.f, 0.f, kAlt),
+		makePositionItemFromOffset(kBaseLat, kBaseLon, 1000.f, 0.f, kAlt),
+		makeVtolTransitionItem(kToForwardFlight),
+		makePositionItemFromOffset(kBaseLat, kBaseLon, 1000.f, 1000.f, kAlt),
+		makeVtolTransitionItem(kToHover),
+		makeLandItemFromOffset(kBaseLat, kBaseLon, 0.f, 1000.f, kAlt - 60.f),
+	};
+
+	struct Leg {
+		int32_t end_item;
+		mission_route::Position vehicle;
+		mission_route::Position branch_in;
+	};
+
+	const Leg hover_leg{1, makePositionFromOffset(kBaseLat, kBaseLon, 500.f, 20.f, kAlt), makePositionFromOffset(kBaseLat, kBaseLon, 500.f, 0.f, kAlt)};
+	const Leg end_of_hover_leg{1, makePositionFromOffset(kBaseLat, kBaseLon, 995.f, -20.f, kAlt), makePositionFromOffset(kBaseLat, kBaseLon, 995.f, 0.f, kAlt)};
+	const Leg forward_flight_leg{3, makePositionFromOffset(kBaseLat, kBaseLon, 980.f, 500.f, kAlt), makePositionFromOffset(kBaseLat, kBaseLon, 1000.f, 500.f, kAlt)};
+	const Leg landing_leg{5, makePositionFromOffset(kBaseLat, kBaseLon, 200.f, 980.f, kAlt), makePositionFromOffset(kBaseLat, kBaseLon, 200.f, 1000.f, kAlt)};
+
+	struct Row {
+		const char *name;
+		uint8_t vehicle_type;
+		bool in_transition_to_fw;
+		const Leg &leg;
+		uint8_t transition;
+	};
+
+	const Row rows[] {
+		{"hover, forward-flight leg", kHover, false, forward_flight_leg, kToForwardFlight},
+		{"forward flight, hover leg", kForwardFlight, false, hover_leg, kToHover},
+		{"forward flight, hover leg to LAND", kForwardFlight, false, landing_leg, kToHover},
+		{"hover, hover leg", kHover, false, hover_leg, kNone},
+		{"hover, 5 m before the end of a hover leg", kHover, false, end_of_hover_leg, kNone},
+		{"forward flight, forward-flight leg", kForwardFlight, false, forward_flight_leg, kNone},
+		{"front transition running, forward-flight leg", kHover, true, forward_flight_leg, kNone},
+	};
+
+	const position_setpoint_triplet_s &triplet = *_navigator.get_position_setpoint_triplet();
+	uORB::Subscription commands{ORB_ID(vehicle_command)};
+	vehicle_command_s command{};
+	uint32_t mission_id = 540;
+
+	for (const Row &row : rows) {
+		SCOPED_TRACE(row.name);
+		const mission_route::Position &branch_in = row.leg.branch_in;
+		const mission_item_s &joined_item = items[row.leg.end_item];
+		MissionTestPeer mission(&_navigator);
+		publishAirborneVtol(row.leg.vehicle, row.vehicle_type, row.in_transition_to_fw);
+		loadMission(mission, items, ++mission_id, 1, 5);
+
+		while (commands.update(&command)) {}
+
+		mission.on_activation();
+
+		ASSERT_EQ(mission.workItemTypeForTest(), WorkItem::WORK_ITEM_TYPE_JOIN_ROUTE);
+		EXPECT_EQ(mission.currentSequenceForTest(), row.leg.end_item);
+		EXPECT_EQ(mission.currentMissionItemForTest().vtol_back_transition, row.transition == kToHover);
+		// In hover it flies to the point, otherwise it follows the line to it, like a fixed-wing.
+		EXPECT_EQ(triplet.previous.valid, row.vehicle_type == kForwardFlight || row.in_transition_to_fw);
+
+		// Only the turn for a front transition needs a stop there. Otherwise it flies on to the joined item.
+		EXPECT_EQ(triplet.next.valid, row.transition != kToForwardFlight);
+
+		if (triplet.next.valid) {
+			EXPECT_DOUBLE_EQ(triplet.next.lat, joined_item.lat);
+			EXPECT_DOUBLE_EQ(triplet.next.lon, joined_item.lon);
+		}
+
+		if (row.transition == kToForwardFlight) {
+			// 5 m before the point it still flies there, although NAV_ACC_RAD is 10 m.
+			publishGlobalPosition(makePositionFromOffset(kBaseLat, kBaseLon, 995.f, 500.f, kAlt));
+			primeNavigatorState();
+			mission.on_active();
+			ASSERT_EQ(mission.workItemTypeForTest(), WorkItem::WORK_ITEM_TYPE_JOIN_ROUTE);
+		}
+
+		reachWorkItem(mission);
+
+		if (row.transition == kToForwardFlight) {
+			ASSERT_EQ(mission.workItemTypeForTest(), WorkItem::WORK_ITEM_TYPE_ALIGN_HEADING);
+			EXPECT_NEAR(triplet.current.yaw, M_PI_2_F, 1e-3f);
+			// It turns in place.
+			publishLocalPosition(triplet.current.yaw);
+			primeNavigatorState();
+			mission.on_active();
+		}
+
+		if (row.transition != kNone) {
+			// The transition starts at the branch-in point.
+			ASSERT_EQ(mission.workItemTypeForTest(), WorkItem::WORK_ITEM_TYPE_ROUTE_TRANSITION);
+			EXPECT_LT(get_distance_to_next_waypoint(triplet.current.lat, triplet.current.lon, branch_in.lat, branch_in.lon), 1.f);
+			publishVehicleStatus(true, row.transition == kToForwardFlight ? kForwardFlight : kHover);
+			primeNavigatorState();
+			mission.on_active();
+		}
+
+		// Then it flies along the leg. A landing begins as after any waypoint, with the flight to the point above LAND.
+		EXPECT_DOUBLE_EQ(triplet.current.lat, joined_item.lat);
+		EXPECT_DOUBLE_EQ(triplet.current.lon, joined_item.lon);
+
+		if (joined_item.nav_cmd == NAV_CMD_LAND) {
+			EXPECT_EQ(mission.workItemTypeForTest(), WorkItem::WORK_ITEM_TYPE_MOVE_TO_LAND);
+
+		} else {
+			EXPECT_EQ(mission.workItemTypeForTest(), WorkItem::WORK_ITEM_TYPE_DEFAULT);
+			EXPECT_LT(get_distance_to_next_waypoint(triplet.previous.lat, triplet.previous.lon, branch_in.lat, branch_in.lon), 1.f);
+		}
+
+		// No step of the join reports the joined item.
+		EXPECT_EQ(_navigator.get_mission_result()->seq_reached, -1);
+		std::vector<int> transitions;
+
+		while (commands.update(&command)) {
+			if (command.command == vehicle_command_s::VEHICLE_CMD_DO_VTOL_TRANSITION) {
+				transitions.push_back(static_cast<int>(command.param1));
+			}
+		}
+
+		EXPECT_EQ(transitions, row.transition == kNone ? std::vector<int> {} : std::vector<int> {row.transition});
+	}
+}
+
+// A front transition flies straight on, so next to a waypoint the VTOL turns towards the one after it. Then it flies to the
+// waypoint, for example to run a delay item there.
+TEST_F(MissionRouteJoinTest, VtolTurnsAlongTheRouteNextToAWaypoint)
+{
+	setIntParam("MIS_ROUTE_JOIN", 1);
+	using WorkItem = MissionTestPeer::WorkItemType;
+
+	mission_item_s delay{};
+	delay.nav_cmd = NAV_CMD_DELAY;
+	delay.time_inside = 20.f;
+	delay.autocontinue = true;
+
+	// A triangle in forward flight, flown twice: north to 2 with a delay there, east to 4, back to 0.
+	const std::vector<mission_item_s> items{
+		makePositionItemFromOffset(kBaseLat, kBaseLon, 0.f, 0.f, kAlt),
+		makeVtolTransitionItem(vtol_vehicle_status_s::VEHICLE_VTOL_STATE_FW),
+		makePositionItemFromOffset(kBaseLat, kBaseLon, 1000.f, 0.f, kAlt),
+		delay,
+		makePositionItemFromOffset(kBaseLat, kBaseLon, 1000.f, 1000.f, kAlt),
+		makeDoJump(0, 1),
+		makePositionItemFromOffset(kBaseLat, kBaseLon, 1000.f, 3000.f, kAlt),
+	};
+
+	struct Row {
+		const char *name;
+		int32_t current_item;
+		float north_m;
+		float east_m;
+		int32_t joined_item;
+		float heading_deg;
+	};
+
+	const Row rows[] {
+		{"20 m before the corner: towards the corner", 2, 980.f, 0.f, 2, 0.f},
+		{"5 m before the corner: along the next leg", 2, 995.f, 0.f, 2, 90.f},
+		{"3 m past the corner, back for the delay: along the leg", 3, 1000.f, 3.f, 2, 90.f},
+		{"5 m before the waypoint before the jump: along the jump edge", 4, 1000.f, 995.f, 4, -135.f},
+		{"5 m before the last waypoint: towards it", 6, 1000.f, 2995.f, 6, 90.f},
+	};
+
+	const position_setpoint_triplet_s &triplet = *_navigator.get_position_setpoint_triplet();
+	uint32_t mission_id = 580;
+
+	for (const Row &row : rows) {
+		SCOPED_TRACE(row.name);
+		const mission_item_s &joined_item = items[row.joined_item];
+		MissionTestPeer mission(&_navigator);
+		publishAirborneVtol(makePositionFromOffset(kBaseLat, kBaseLon, row.north_m, row.east_m, kAlt),
+				    vehicle_status_s::VEHICLE_TYPE_ROTARY_WING);
+		loadMission(mission, items, ++mission_id, row.current_item);
+		mission.on_activation();
+		ASSERT_EQ(mission.workItemTypeForTest(), WorkItem::WORK_ITEM_TYPE_JOIN_ROUTE);
+		ASSERT_EQ(mission.currentSequenceForTest(), row.joined_item);
+
+		reachWorkItem(mission);
+		ASSERT_EQ(mission.workItemTypeForTest(), WorkItem::WORK_ITEM_TYPE_ALIGN_HEADING);
+		EXPECT_NEAR(triplet.current.yaw, math::radians(row.heading_deg), 0.01f);
+
+		publishLocalPosition(triplet.current.yaw);
+		primeNavigatorState();
+		mission.on_active();
+		ASSERT_EQ(mission.workItemTypeForTest(), WorkItem::WORK_ITEM_TYPE_ROUTE_TRANSITION);
+
+		publishVehicleStatus(true, vehicle_status_s::VEHICLE_TYPE_FIXED_WING);
+		primeNavigatorState();
+		mission.on_active();
+		EXPECT_EQ(mission.currentSequenceForTest(), row.joined_item);
+		EXPECT_DOUBLE_EQ(triplet.current.lat, joined_item.lat);
+		EXPECT_DOUBLE_EQ(triplet.current.lon, joined_item.lon);
+	}
+}
+
+// After a quad-chute, also one while the VTOL turns towards the joined item, the join skips its front transition and the
+// mission goes on in hover.
+TEST_F(MissionRouteJoinTest, VtolJoinSkipsItsFrontTransitionAfterAQuadchute)
+{
+	setIntParam("MIS_ROUTE_JOIN", 1);
+	const std::vector<mission_item_s> items{
+		makePositionItemFromOffset(kBaseLat, kBaseLon, 0.f, 0.f, kAlt),
+		makeVtolTransitionItem(vtol_vehicle_status_s::VEHICLE_VTOL_STATE_FW),
+		makePositionItemFromOffset(kBaseLat, kBaseLon, 1000.f, 0.f, kAlt),
+	};
+	uORB::Subscription commands{ORB_ID(vehicle_command)};
+	vehicle_command_s command{};
+	uint32_t mission_id = 560;
+
+	for (const bool while_turning : {false, true}) {
+		SCOPED_TRACE(while_turning);
+		MissionTestPeer mission(&_navigator);
+		publishAirborneVtol(makePositionFromOffset(kBaseLat, kBaseLon, 500.f, 20.f, kAlt), vehicle_status_s::VEHICLE_TYPE_ROTARY_WING);
+		loadMission(mission, items, ++mission_id, 2);
+		mission.on_activation();
+
+		if (while_turning) {
+			reachWorkItem(mission);
+			ASSERT_EQ(mission.workItemTypeForTest(), MissionTestPeer::WorkItemType::WORK_ITEM_TYPE_ALIGN_HEADING);
+		}
+
+		while (commands.update(&command)) {}
+
+		navigator_test::EventRecorder events;
+		_navigator.setFrontTransitionInhibited(true);
+		reachWorkItem(mission);
+
+		EXPECT_EQ(mission.workItemTypeForTest(), MissionTestPeer::WorkItemType::WORK_ITEM_TYPE_ROUTE_TRANSITION);
+		EXPECT_TRUE(events.sent(events::ID("navigator_front_transition_skipped")));
+		reachWorkItem(mission);
+		EXPECT_EQ(mission.workItemTypeForTest(), MissionTestPeer::WorkItemType::WORK_ITEM_TYPE_DEFAULT);
+		EXPECT_DOUBLE_EQ(_navigator.get_position_setpoint_triplet()->current.lat, items[2].lat);
+
+		while (commands.update(&command)) {
+			EXPECT_NE(command.command, vehicle_command_s::VEHICLE_CMD_DO_VTOL_TRANSITION);
+		}
+
+		_navigator.setFrontTransitionInhibited(false);
+	}
+}
+
 // A fixed-wing that does not join leaves the hold for its current item as soon as the route cache is loaded: beside its
 // final approach, and in a mission with a terrain-relative waypoint, whose altitude the planner does not know.
 TEST_F(MissionRouteJoinTest, FixedWingThatDoesNotJoinLeavesTheHold)
@@ -1720,7 +2037,7 @@ TEST_F(MissionRouteJoinTest, ExhaustedJumpRejoinResumesNominalExecutionWithoutAn
 }
 
 // A vehicle without the join, as commander publishes it: a VTOL reports ROTARY_WING in hover. The gate reads only
-// the vehicle type and is_vtol. The multicopter row has MIS_ROUTE_JOIN off; the other rows also fly with it on.
+// the vehicle type. The rover also flies with MIS_ROUTE_JOIN on; the other rows have it off.
 struct UntouchedVehicle {
 	const char *name;
 	bool is_vtol;
@@ -1924,7 +2241,7 @@ protected:
 	}
 };
 
-// Vehicles without the join run Mission as on boards without the mission cache, whatever MIS_ROUTE_JOIN is.
+// Vehicles without the join run Mission as on boards without the mission cache.
 TEST_P(MissionRouteJoinUntouchedTest, MissionRunsAsWithoutTheJoin)
 {
 	uint32_t mission_id = 300;
@@ -1952,8 +2269,8 @@ static std::string untouchedVehicleName(const ::testing::TestParamInfo<Untouched
 
 INSTANTIATE_TEST_SUITE_P(Vehicles, MissionRouteJoinUntouchedTest, ::testing::Values(
 				 UntouchedVehicle{"FixedWingJoinOff", false, vehicle_status_s::VEHICLE_TYPE_FIXED_WING, false},
-				 UntouchedVehicle{"VtolHover", true, vehicle_status_s::VEHICLE_TYPE_ROTARY_WING, true},
-				 UntouchedVehicle{"VtolForwardFlight", true, vehicle_status_s::VEHICLE_TYPE_FIXED_WING, true},
+				 UntouchedVehicle{"VtolHoverJoinOff", true, vehicle_status_s::VEHICLE_TYPE_ROTARY_WING, false},
+				 UntouchedVehicle{"VtolForwardFlightJoinOff", true, vehicle_status_s::VEHICLE_TYPE_FIXED_WING, false},
 				 UntouchedVehicle{"Rover", false, vehicle_status_s::VEHICLE_TYPE_ROVER, true},
 				 UntouchedVehicle{"MulticopterJoinOff", false, vehicle_status_s::VEHICLE_TYPE_ROTARY_WING, false}),
 			 untouchedVehicleName);

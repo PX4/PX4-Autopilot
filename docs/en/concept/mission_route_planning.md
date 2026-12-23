@@ -5,7 +5,7 @@
 Mission route planning lets a vehicle use the uploaded mission as a _route_: the path through the position items of the mission, up to the first landing item.
 Two features use the route:
 
-- [Smart mission rejoin](#smart-mission-rejoin), for multicopters and fixed-wings: rejoin the mission after leaving it, for example after manual repositioning or a GoTo.
+- [Smart mission rejoin](#smart-mission-rejoin), for multicopters, fixed-wings and VTOL vehicles: rejoin the mission after leaving it, for example after manual repositioning or a GoTo.
   Enable it with [MIS_ROUTE_JOIN](../advanced_config/parameter_reference.md#MIS_ROUTE_JOIN) (off by default).
 - [Route-following Return](#route-following-return), for multicopters and fixed-wings: follow the mission route to a [rally point](../flying/plan_safety_points.md), to the mission landing, or back to Home.
   Select it with [RTL_TYPE=7](../flight_modes/return.md#rtl_type_7).
@@ -27,15 +27,15 @@ When Mission resumes, the vehicle joins that later leg and skips the legs in bet
    SITL builds include it, but most flight controller builds do not: without it the parameters below do not exist.
 2. Set [MIS_ROUTE_JOIN](../advanced_config/parameter_reference.md#MIS_ROUTE_JOIN) to `1`.
 
-Multicopters, including helicopters and coaxials, and fixed-wings rejoin.
-Other vehicles, including VTOL vehicles in every flight phase, resume the mission as they do without smart rejoin.
+Multicopters, including helicopters and coaxials, fixed-wings and VTOL vehicles rejoin.
+Other vehicles resume the mission as they do without smart rejoin.
 
 #### Tune
 
 [MIS_MC_SEG_DIST](../advanced_config/parameter_reference.md#MIS_MC_SEG_DIST) (default 30 m) sets how strongly the vehicle keeps to the leg it was flying.
 A leg is a candidate when it is at most this much farther from the vehicle than the nearest leg, and the leg the vehicle was flying wins among the candidates.
 
-A fixed-wing uses [MIS_FW_SEG_DIST] (default 150 m) instead.
+A fixed-wing, and a VTOL in fixed-wing mode, use [MIS_FW_SEG_DIST] (default 150 m) instead.
 Set it above [NAV_LOITER_RAD]: otherwise a vehicle on a circle can join another leg than the one it was flying.
 After an aborted landing it could then repeat a part of the mission instead of the landing.
 
@@ -141,7 +141,7 @@ The rest of this page explains each rule:
 
 ## Smart Mission Rejoin {#smart-mission-rejoin}
 
-This section describes a multicopter; [Fixed-Wing](#rejoin-fixed-wing) lists what a fixed-wing does differently.
+This section describes a multicopter; [Fixed-Wing](#rejoin-fixed-wing) and [VTOL](#rejoin-vtol) list what those vehicles do differently.
 
 When Mission mode resumes a mission in flight with smart rejoin enabled, the vehicle:
 
@@ -175,7 +175,7 @@ After the branch-in point:
 - Skipped items do not run, but their speed, camera and gimbal settings still apply, as on any Mission resume.
 - If the joined leg is before the current item, the legs from there are flown again, with their commands.
 
-The current item is a command only when it was selected, or when Mission paused while it ran: during a delay item, or during a gripper, winch or gimbal command while [MIS_COMMAND_TOUT](../advanced_config/parameter_reference.md#MIS_COMMAND_TOUT) is set.
+The current item is a command only when it was selected, or when Mission paused while it ran: during a delay item or a VTOL transition, or during a gripper, winch or gimbal command while [MIS_COMMAND_TOUT](../advanced_config/parameter_reference.md#MIS_COMMAND_TOUT) is set.
 
 Example: the mission has waypoint 6, a gripper release 7 and waypoint 8.
 
@@ -248,6 +248,26 @@ A fixed-wing rejoins like a multicopter, with these differences:
 - On the jump edge of a `DO_JUMP` loop with no repeats left, turning back can need a U-turn.
   The vehicle then flies the loop once more if this is less than [MIS_FW_UTURN_PEN] longer.
 - It does not join during the climbout of [Takeoff mode](../flight_modes_fw/takeoff.md): Mission then starts as without smart rejoin.
+
+### VTOL {#rejoin-vtol}
+
+A VTOL rejoins like a multicopter in multicopter mode and like a fixed-wing in fixed-wing mode, with these differences:
+
+- It flies to the branch-in point in its current flight mode, and changes there to the flight mode of the joined leg.
+  The `VTOL_TAKEOFF` and `DO_VTOL_TRANSITION` items of the mission set the flight mode of each leg.
+  In a mission without these items, the vehicle keeps its current flight mode.
+- To change to fixed-wing mode, it stops at the branch-in point, turns towards the next waypoint, and then transitions.
+  If that waypoint is within `NAV_ACC_RAD`, it turns towards the one after it, so that the transition goes along the route.
+  The transition flies straight on for about 120 m, also past a closer waypoint: a command there then runs up to 120 m late, as after a planned transition.
+  After a [quad-chute](../config/safety.md#quad-chute-failsafe) it stays in multicopter mode.
+- To change to multicopter mode, it starts the transition before the branch-in point, so that it slows down near it.
+- If it [goes back to the waypoint at the start of the leg](#where-the-mission-continues) to run the current command there, it does so in the flight mode that the mission has at that waypoint, for example a winch in multicopter mode.
+  The other commands at that waypoint run again too: after a pause in the transition that follows a winch, the winch runs again.
+- On the jump edge of a [`DO_JUMP` loop](#do-jump-loops) it flies on to the jump target and flies the loop from there, even with no repeats left.
+  Exception: if it has not taken the jump yet and is within `NAV_ACC_RAD` of the waypoint before the `DO_JUMP`, it goes back to that waypoint, for example to run an interrupted winch again.
+- A transition resets the speed, so the vehicle flies at its default speed until the next speed item.
+- It joins inside its landing sequence only to land vertically: with [NAV_FORCE_VT](../advanced_config/parameter_reference.md#NAV_FORCE_VT) enabled (the default), or if it stays in multicopter mode.
+  Otherwise it flies to the current mission item, like a fixed-wing.
 
 ## Route-Following Return {#route-following-return}
 
@@ -435,6 +455,7 @@ For a fixed-wing, so is the circle it flies around them.
 
 The other checks cover straight segments.
 Leave clearance around exclusion zones because the vehicle can start turning within the waypoint acceptance radius.
+A VTOL also flies straight on during a front transition, past a waypoint that is close.
 
 The check depends on where the vehicle is, relative to these polygons and circles:
 

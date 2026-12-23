@@ -318,6 +318,9 @@ Please continue reading for [upgrade instructions](#upgrade-guide).
 - [Tailsitters](../frames_vtol/tailsitter.md) and [tiltrotors](../frames_vtol/tiltrotor.md) now restart the front transition when fixed-wing flight is requested during a [back-transition](../config_vtol/vtol_back_transition_tuning.md), as standard VTOLs already do.
   Before, they switched to fixed-wing mode at once, even after the vehicle had slowed down or a tiltrotor had tilted its rotors back.
   A tiltrotor still switches at once while its rotors are tilted at least as far forward as [VT_TILT_TRANS](../advanced_config/parameter_reference.md#VT_TILT_TRANS). ([PX4-Autopilot#29608](https://github.com/PX4/PX4-Autopilot/pull/29608), [PX4-Autopilot#29609](https://github.com/PX4/PX4-Autopilot/pull/29609))
+- Added smart mission rejoin for VTOL vehicles ([MIS_ROUTE_JOIN](../advanced_config/parameter_reference.md#MIS_ROUTE_JOIN), off by default), as on [multicopters](#multi-rotor) and [fixed-wings](#fixed-wing).
+  The vehicle changes to the flight mode of the joined leg where it joins the route.
+  See [Smart Mission Rejoin](../flight_modes_vtol/mission.md#smart-mission-rejoin).
 
 ### Fixed-wing
 
