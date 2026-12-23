@@ -96,7 +96,7 @@ Then configure the actuators:
 1. Navigate to [Actuators Configuration & Testing](../config/actuators.md) in QGroundControl.
 2. Select the Hiwonder EMM driver from the list of _Actuator Outputs_.
 
-   Assign the two populated channels of the motor controller board to `Throttle`.
+   Assign one of the populated channels of the motor controller board to `Throttle` and the other to `Throttle 2`.
    The channels are noted on the motor controller board (alternatively randomly assign the channels and use the actuator testing tab to find the correct assignments).
 
    ![Motor Setup](../../assets/airframes/rover/hiwonder_rovers/hiwonder_ackermann_motors.png)

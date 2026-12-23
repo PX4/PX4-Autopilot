@@ -335,6 +335,8 @@ Please continue reading for [upgrade instructions](#upgrade-guide).
   Ackermann rovers correct the heading once they drive. ([PX4-Autopilot#30382](https://github.com/PX4/PX4-Autopilot/pull/30382))
 - The manual modes apply [MAN_DEADZONE](../advanced_config/parameter_reference.md#MAN_DEADZONE) to every stick, so Stabilized and Position mode also hold the heading with the turn stick slightly off center.
   `RO_YAW_STICK_DZ` is removed: set `MAN_DEADZONE` instead. ([PX4-Autopilot#30382](https://github.com/PX4/PX4-Autopilot/pull/30382))
+- Ackermann and differential rovers with more than one motor per throttle or side can give each motor its own number instead of assigning one function to several outputs.
+  Ackermann rovers drive all motors with the throttle, and differential rovers drive odd motor numbers on the right and even ones on the left.
 
 ### ROS 2
 

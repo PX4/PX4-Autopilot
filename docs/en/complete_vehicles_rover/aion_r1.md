@@ -74,7 +74,7 @@ Then configure the actuator configuration:
 
    ![RoboClaw QGC](../../assets/airframes/rover/aion_r1/roboclaw_actuator_config_qgc.png)
 
-   For systems with more than two motors, it is possible to assign the same function to several motors.
+   For systems with more than two motors, assign the additional motors on the right to `Right Motor 2` and `Right Motor 3`, and those on the left to `Left Motor 2` and `Left Motor 3`.
    The reason for the unusual values, can be found in the [RoboClaw User Manual](https://downloads.basicmicro.com/docs/roboclaw_user_manual.pdf) under `Compatibility Commands` for `Packet Serial`:
 
    ```plain
