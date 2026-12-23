@@ -169,9 +169,7 @@ void PX4Accelerometer::updateFIFO(sensor_accel_fifo_s &sample)
 {
 	// rotate all raw samples and publish fifo
 	if (_rotation != ROTATION_NONE) {
-		for (int n = 0; n < sample.samples; n++) {
-			rotate_3i(_rotation, _rotation_matrix, sample.x[n], sample.y[n], sample.z[n]);
-		}
+		rotate_3i(_rotation, _rotation_matrix, sample.x, sample.y, sample.z, sample.samples);
 	}
 
 	sample.device_id = _device_id;

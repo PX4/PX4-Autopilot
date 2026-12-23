@@ -158,12 +158,14 @@ __EXPORT matrix::Dcmf get_rot_matrix(enum Rotation rot);
 __EXPORT matrix::Quatf get_rot_quaternion(enum Rotation rot);
 
 /**
- * rotate a 3 element int16_t vector in-place
+ * rotate int16_t vectors in-place, given as one array per axis like the samples of a sensor FIFO
  *
  * @param rot_matrix get_rot_matrix(rot), used if the rotation is not a direct swap of axes.
- *                   Compute it once, not for every sample: it takes six trigonometric calls.
+ *                   Compute it once, not for every call: it takes six trigonometric calls.
+ * @param samples number of vectors
  */
-__EXPORT void rotate_3i(enum Rotation rot, const matrix::Dcmf &rot_matrix, int16_t &x, int16_t &y, int16_t &z);
+__EXPORT void rotate_3i(enum Rotation rot, const matrix::Dcmf &rot_matrix, int16_t x[], int16_t y[], int16_t z[],
+			unsigned samples);
 
 /**
  * rotate a 3 element float vector in-place
