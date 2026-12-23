@@ -20,9 +20,9 @@ from autopilot_tester import (
     TEST_DIR, AutopilotTester, log, raw_mission_item)
 from geometry import CoordinateTransformation
 
-# TODO: Change development.xml to common.xml when TARGET_* are promoted.
+# Load PX4's common.xml because MAVSDK's built-in dialect predates these messages.
 MAVLINK_XML = os.path.join(TEST_DIR, "..", "..", "src", "modules", "mavlink", "mavlink",
-                           "message_definitions", "v1.0", "development.xml")
+                           "message_definitions", "v1.0", "common.xml")
 
 MAV_CMD_DO_SET_MODE = 176
 MAV_CMD_SET_MESSAGE_INTERVAL = 511
