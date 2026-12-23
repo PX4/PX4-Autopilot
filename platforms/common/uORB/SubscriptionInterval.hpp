@@ -177,6 +177,19 @@ public:
 	 * @param t should be in range [now, now - _interval_us]
 	 */
 	void		set_last_update(hrt_abstime t) { _last_update.store(t); }
+
+	/**
+	 * Check if an update is due at the given time, regardless of new data.
+	 * Does not read the clock, to check many subscriptions with a single timestamp.
+	 * @param now The current time
+	 * @return true with no interval set, or once the interval has elapsed since the last update.
+	 */
+	bool interval_elapsed(hrt_abstime now) const
+	{
+		const uint32_t interval_us = _interval_us.load();
+		return (interval_us == 0) || (now >= _last_update.load() + interval_us);
+	}
+
 protected:
 
 	// True with no interval set, or once the interval has elapsed since the last
