@@ -44,8 +44,9 @@ target_compile_options(vehicle_angular_velocity
 )
 
 target_link_libraries(vehicle_angular_velocity
-	PRIVATE
+	PUBLIC
 		mathlib
+	PRIVATE
 		px4_work_queue
 		sensor_calibration
 )

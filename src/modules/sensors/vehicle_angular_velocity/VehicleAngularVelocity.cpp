@@ -180,9 +180,9 @@ void VehicleAngularVelocity::ResetFilters(const hrt_abstime &time_now_us)
 
 			// angular velocity notches
 			for (int i = 0; i < NUM_NOTCH_FILTERS; i++) {
-				_notch_filter_velocity[i][axis].setParameters(_filter_sample_rate_hz, _notch_filter_freq_param[i],
-						_notch_filter_bw_param[i]);
-				_notch_filter_velocity[i][axis].reset();
+				_notch_filter_velocity[axis].setParameters(MAX_NUM_FFT_PEAKS + i, _filter_sample_rate_hz,
+						_notch_filter_freq_param[i], _notch_filter_bw_param[i]);
+				_notch_filter_velocity[axis].reset(MAX_NUM_FFT_PEAKS + i);
 			}
 
 			// angular acceleration low pass
@@ -448,9 +448,9 @@ void VehicleAngularVelocity::ParametersUpdate(bool force)
 			_notch_filter_freq_param[i] = nf_freq;
 			_notch_filter_bw_param[i] = nf_bw;
 
-			for (auto &nf : _notch_filter_velocity[i]) {
-				const bool nf_freq_changed = (fabsf(nf.getNotchFreq() - nf_freq) > 0.01f);
-				const bool nf_bw_changed   = (fabsf(nf.getBandwidth() - nf_bw) > 0.01f);
+			for (const auto &nf : _notch_filter_velocity) {
+				const bool nf_freq_changed = (fabsf(nf.getNotchFreq(MAX_NUM_FFT_PEAKS + i) - nf_freq) > 0.01f);
+				const bool nf_bw_changed   = (fabsf(nf.getBandwidth(MAX_NUM_FFT_PEAKS + i) - nf_bw) > 0.01f);
 
 				if ((nf_enabled_prev != nf_enabled) || (nf_enabled && (nf_freq_changed || nf_bw_changed))) {
 					_reset_filters = true;
@@ -471,7 +471,8 @@ void VehicleAngularVelocity::ParametersUpdate(bool force)
 
 		if (_param_imu_gyro_dnf_en.get() & DynamicNotch::EscRpm) {
 
-			const int32_t esc_rpm_harmonics = math::constrain(_param_imu_gyro_dnf_hmc.get(), (int32_t)1, (int32_t)10);
+			const int32_t esc_rpm_harmonics = math::constrain(_param_imu_gyro_dnf_hmc.get(), (int32_t)1,
+							  (int32_t)MAX_NUM_ESC_HARMONICS);
 
 			if (_dynamic_notch_filter_esc_rpm && (esc_rpm_harmonics != _esc_rpm_harmonics)) {
 				delete[] _dynamic_notch_filter_esc_rpm;
@@ -481,7 +482,7 @@ void VehicleAngularVelocity::ParametersUpdate(bool force)
 
 			if (_dynamic_notch_filter_esc_rpm == nullptr) {
 
-				_dynamic_notch_filter_esc_rpm = new NotchFilterHarmonic[esc_rpm_harmonics];
+				_dynamic_notch_filter_esc_rpm = new EscNotchBank[MAX_NUM_ESCS];
 
 				if (_dynamic_notch_filter_esc_rpm) {
 					_esc_rpm_harmonics = esc_rpm_harmonics;
@@ -567,15 +568,15 @@ void VehicleAngularVelocity::DisableDynamicNotchEscRpm()
 #if !defined(CONSTRAINED_FLASH)
 
 	if (_dynamic_notch_filter_esc_rpm) {
-		for (int harmonic = 0; harmonic < _esc_rpm_harmonics; harmonic++) {
-			for (int axis = 0; axis < 3; axis++) {
-				for (int esc = 0; esc < MAX_NUM_ESCS; esc++) {
-					_dynamic_notch_filter_esc_rpm[harmonic][axis][esc].disable();
-					_esc_available.set(esc, false);
-					perf_count(_dynamic_notch_filter_esc_rpm_disable_perf);
-				}
+		for (int esc = 0; esc < MAX_NUM_ESCS; esc++) {
+			// Remove from the packed tail so no remaining histories need to move.
+			for (int harmonic = _esc_rpm_harmonics - 1; harmonic >= 0; harmonic--) {
+				_dynamic_notch_filter_esc_rpm[esc].disable(harmonic);
+				perf_count(_dynamic_notch_filter_esc_rpm_disable_perf);
 			}
 		}
+
+		_esc_available.reset();
 	}
 
 #endif // !CONSTRAINED_FLASH
@@ -588,7 +589,7 @@ void VehicleAngularVelocity::DisableDynamicNotchFFT()
 	if (_dynamic_notch_fft_available) {
 		for (int axis = 0; axis < 3; axis++) {
 			for (int peak = 0; peak < MAX_NUM_FFT_PEAKS; peak++) {
-				_dynamic_notch_filter_fft[axis][peak].disable();
+				_notch_filter_velocity[axis].disable(peak);
 				perf_count(_dynamic_notch_filter_fft_disable_perf);
 			}
 		}
@@ -606,7 +607,7 @@ void VehicleAngularVelocity::UpdateDynamicNotchEscRpm(const hrt_abstime &time_no
 
 	if (enabled && (_esc_status_sub.updated() || force)) {
 
-		bool axis_init[3] {false, false, false};
+		bool stage_changed = false;
 
 		esc_status_s esc_status;
 
@@ -632,26 +633,20 @@ void VehicleAngularVelocity::UpdateDynamicNotchEscRpm(const hrt_abstime &time_no
 						//  keep harmonics separated by half the notch filter bandwidth
 						const float frequency_hz = math::max(esc_hz * (harmonic + 1), freq_min + (harmonic * 0.5f * bandwidth_hz));
 
-						// update filter parameters if frequency changed or forced
-						for (int axis = 0; axis < 3; axis++) {
-							auto &nf = _dynamic_notch_filter_esc_rpm[harmonic][axis][esc];
+						auto &nf = _dynamic_notch_filter_esc_rpm[esc];
+						const float notch_freq_delta = fabsf(nf.getNotchFreq(harmonic) - frequency_hz);
 
-							const float notch_freq_delta = fabsf(nf.getNotchFreq() - frequency_hz);
+						// Only allow one stage to reinitialize across all three axes per update.
+						const bool allow_update = !stage_changed || (nf.initialized(harmonic)
+									  && notch_freq_delta < nf.getBandwidth(harmonic));
 
-							const bool notch_freq_changed = (notch_freq_delta > 0.1f);
+						if ((force_update || notch_freq_delta > 0.1f) && allow_update
+						    && nf.setParameters(harmonic, _filter_sample_rate_hz, frequency_hz, bandwidth_hz)) {
+							perf_count(_dynamic_notch_filter_esc_rpm_update_perf);
 
-							// only allow initializing one new filter per axis each iteration
-							const bool allow_update = !axis_init[axis] || (nf.initialized() && notch_freq_delta < nf.getBandwidth());
-
-							if ((force_update || notch_freq_changed) && allow_update) {
-								if (nf.setParameters(_filter_sample_rate_hz, frequency_hz, bandwidth_hz)) {
-									perf_count(_dynamic_notch_filter_esc_rpm_update_perf);
-
-									if (!nf.initialized()) {
-										perf_count(_dynamic_notch_filter_esc_rpm_init_perf);
-										axis_init[axis] = true;
-									}
-								}
+							if (!nf.initialized(harmonic)) {
+								perf_count(_dynamic_notch_filter_esc_rpm_init_perf);
+								stage_changed = true;
 							}
 						}
 					}
@@ -669,20 +664,16 @@ void VehicleAngularVelocity::UpdateDynamicNotchEscRpm(const hrt_abstime &time_no
 
 				// disable notch filters from highest frequency to lowest
 				for (int harmonic = _esc_rpm_harmonics - 1; harmonic >= 0; harmonic--) {
-					for (int axis = 0; axis < 3; axis++) {
-						auto &nf = _dynamic_notch_filter_esc_rpm[harmonic][axis][esc];
+					auto &nf = _dynamic_notch_filter_esc_rpm[esc];
 
-						if (nf.getNotchFreq() > 0.f) {
-							if (nf.initialized() && !axis_init[axis]) {
-								nf.disable();
-								perf_count(_dynamic_notch_filter_esc_rpm_disable_perf);
-								axis_init[axis] = true;
-							}
-						}
+					if (nf.initialized(harmonic) && !stage_changed) {
+						nf.disable(harmonic);
+						perf_count(_dynamic_notch_filter_esc_rpm_disable_perf);
+						stage_changed = true;
+					}
 
-						if (nf.getNotchFreq() > 0.f) {
-							all_disabled = false;
-						}
+					if (nf.getNotchFreq(harmonic) > 0.f) {
+						all_disabled = false;
 					}
 				}
 
@@ -728,12 +719,13 @@ void VehicleAngularVelocity::UpdateDynamicNotchFFT(const hrt_abstime &time_now_u
 
 					const float peak_freq = peak_frequencies[axis][peak];
 
-					auto &nf = _dynamic_notch_filter_fft[axis][peak];
+					auto &nf = _notch_filter_velocity[axis];
+					const int stage = MAX_NUM_FFT_PEAKS - 1 - peak;
 
 					if ((peak_freq > peak_freq_min) && (peak_freq < peak_freq_max)) {
 						// update filter parameters if frequency changed or forced
-						if (force || !nf.initialized() || (fabsf(nf.getNotchFreq() - peak_freq) > 0.1f)) {
-							nf.setParameters(_filter_sample_rate_hz, peak_freq, bandwidth);
+						if (force || !nf.initialized(stage) || (fabsf(nf.getNotchFreq(stage) - peak_freq) > 0.1f)) {
+							nf.setParameters(stage, _filter_sample_rate_hz, peak_freq, bandwidth);
 							perf_count(_dynamic_notch_filter_fft_update_perf);
 						}
 
@@ -741,8 +733,8 @@ void VehicleAngularVelocity::UpdateDynamicNotchFFT(const hrt_abstime &time_now_u
 
 					} else {
 						// disable this notch filter (if it isn't already)
-						if (nf.getNotchFreq() > 0.f) {
-							nf.disable();
+						if (nf.getNotchFreq(stage) > 0.f) {
+							nf.disable(stage);
 							perf_count(_dynamic_notch_filter_fft_disable_perf);
 						}
 					}
@@ -764,33 +756,14 @@ float VehicleAngularVelocity::FilterAngularVelocity(int axis, float data[], int 
 	// Apply dynamic notch filter from ESC RPM
 	if (_dynamic_notch_filter_esc_rpm) {
 		for (int esc = 0; esc < MAX_NUM_ESCS; esc++) {
-			if (_esc_available[esc]) {
-				for (int harmonic = 0; harmonic < _esc_rpm_harmonics; harmonic++) {
-					if (_dynamic_notch_filter_esc_rpm[harmonic][axis][esc].getNotchFreq() > 0.f) {
-						_dynamic_notch_filter_esc_rpm[harmonic][axis][esc].applyArray(data, N);
-					}
-				}
-			}
-		}
-	}
-
-	// Apply dynamic notch filter from FFT
-	if (_dynamic_notch_fft_available) {
-		for (int peak = MAX_NUM_FFT_PEAKS - 1; peak >= 0; peak--) {
-			if (_dynamic_notch_filter_fft[axis][peak].getNotchFreq() > 0.f) {
-				_dynamic_notch_filter_fft[axis][peak].applyArray(data, N);
-			}
+			_dynamic_notch_filter_esc_rpm[esc].applyArray(data, N, axis);
 		}
 	}
 
 #endif // !CONSTRAINED_FLASH
 
-	// Apply general notch filters (IMU_GYRO_NF${i}_FRQ)
-	for (auto &nf : _notch_filter_velocity) {
-		if (nf[axis].getNotchFreq() > 0.f) {
-			nf[axis].applyArray(data, N);
-		}
-	}
+	// Apply dynamic notch filter from FFT, then general notch filters (IMU_GYRO_NF${i}_FRQ)
+	_notch_filter_velocity[axis].applyArray(data, N);
 
 	// Apply general low-pass filter (IMU_GYRO_CUTOFF)
 	_lp_filter_velocity[axis].applyArray(data, N);
