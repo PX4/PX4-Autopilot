@@ -96,10 +96,8 @@ protected:
 	// Run the stream like the main loop of the module does, which skips update() if it would do nothing
 	void run(hrt_abstime duration)
 	{
-		const int64_t margin = (_mavlink->get_main_loop_delay() / 10) * 3;
-
 		for (const hrt_abstime end = _now + duration; _now < end; _now += LOOP_INTERVAL) {
-			if (!_stream.default_update_data() || !_stream.not_due(_now, margin)) {
+			if (_stream.needs_update(_now)) {
 				_stream.update(_now);
 			}
 		}

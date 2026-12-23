@@ -75,8 +75,9 @@ MavlinkStream::update(const hrt_abstime &t)
 		return 0;
 	}
 
-	// Most streams are not due on a given loop, so check that first.
-	if (not_due(t, (_mavlink->get_main_loop_delay() / 10) * 3)) {
+	// The stream was due but had nothing to send
+	if (_next_attempt > t) {
+		skip_until(_next_attempt);
 		return -1;
 	}
 
@@ -105,7 +106,9 @@ MavlinkStream::update(const hrt_abstime &t)
 	// This method is not theoretically optimal but a suitable
 	// stopgap as it hits its deadlines well (0.5 Hz, 50 Hz and 250 Hz)
 
-	if (unlimited_rate || (dt > (interval - (_mavlink->get_main_loop_delay() / 10) * 3))) {
+	const int64_t margin = (_mavlink->get_main_loop_delay() / 10) * 3;
+
+	if (unlimited_rate || (dt > interval - margin)) {
 		// interval expired, send message
 
 		// If the interval is non-zero and dt is smaller than 1.5 times the interval
@@ -132,5 +135,7 @@ MavlinkStream::update(const hrt_abstime &t)
 		}
 	}
 
+	// Not due yet: the first time dt exceeds the limit above
+	skip_until(_last_sent + (interval - margin) + 1);
 	return -1;
 }
