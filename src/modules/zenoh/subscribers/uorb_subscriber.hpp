@@ -54,7 +54,8 @@ public:
 	uORB_Zenoh_Subscriber(const orb_metadata *meta, const uint32_t *ops, int d_instance) :
 		Zenoh_Subscriber(),
 		_uorb_meta{meta},
-		_cdr_ops(ops)
+		_cdr_ops(ops),
+		_cdr_body_size(dds_stream_fixed_size_xcdr1(ops))
 	{
 		if (d_instance < 0) { // default=-1; allocate a new instance
 			int instance;
@@ -85,7 +86,7 @@ public:
 		// Allow the CDR_SAFETY_MARGIN the publisher budgets for padding (see dds_serializer.h).
 		const size_t max_payload_size = _uorb_meta->o_size + 4 + CDR_SAFETY_MARGIN;
 
-		if (len > max_payload_size || len < 4) {
+		if (len > max_payload_size || len < 4 || len - 4 < _cdr_body_size) {
 			perf_count(_payload_drop_perf);
 			return;
 		}
@@ -149,5 +150,6 @@ private:
 	const orb_metadata *_uorb_meta;
 	orb_advert_t _uorb_pub_handle;
 	const uint32_t *_cdr_ops;
+	const uint32_t _cdr_body_size;
 	perf_counter_t _payload_drop_perf{perf_alloc(PC_COUNT, "zenoh: rx invalid size")};
 };
