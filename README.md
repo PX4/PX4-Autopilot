@@ -94,3 +94,8 @@ Kaynak: ULog `initial_parameters` snapshot (2026-12-23)
 ## Parametre Değişikliği İnceleme Kaydı
 - 1. İnceleme (İrem / teknik kontrol): Bekliyor — `NAV_RCL_ACT`, `NAV_DLL_ACT`, `GF_ACTION` snapshot ve `0.0` okuma farkı.
 - 2. İnceleme (kapanış doğrulaması): Bekliyor — `run_qa03.sh` 3x tekrar (`QA03_REPEAT=3`) ve `fs/log` ULog eşleşmesi sonrası.
+
+## 20261223_213730 (gps_loss 3x) Doğrulama Özeti
+- Koşu kimliği: `20261223_213730` (`QA03_REPEAT=3`, `exit=0`), ULog: `fs/log/2026-12-23/18_37_33.ulg`.
+- `r1` / `r2`: `mav_ok=True (heartbeat_sys=1)` — `qa03_results_20261223_213730_r1.csv`, `r2.csv` ve ilgili `.md` dosyaları üretildi.
+- `r3`: `mav_ok=True (heartbeat_sys=0)` — 3. turda sistem heartbeat'i `0` okundu; tam 3x tutarlılık için `r3` ayrı notlandı.
