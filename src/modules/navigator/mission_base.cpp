@@ -1140,6 +1140,8 @@ void MissionBase::publish_navigator_mission_item()
 	navigator_mission_item.autocontinue = _mission_item.autocontinue;
 	navigator_mission_item.vtol_back_transition = _mission_item.vtol_back_transition;
 
+	navigator_mission_item.work_item_type = static_cast<uint8_t>(_work_item_type);
+
 	navigator_mission_item.timestamp = hrt_absolute_time();
 
 	_navigator_mission_item_pub.publish(navigator_mission_item);
