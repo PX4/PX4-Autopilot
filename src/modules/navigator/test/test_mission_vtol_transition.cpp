@@ -579,8 +579,9 @@ TEST_F(MissionVtolTransitionTest, VtolTakeoffInFixedWingCompletesAtItsWaypoint)
 TEST_F(MissionVtolTransitionTest, TakeoffClimbEndsWhenAFrontTransitionStarts)
 {
 	// From the ground when in MC mode, a takeoff or VTOL takeoff starts with a climb step, a TAKEOFF item at the launch position.
-	// A front transition from the ground station or RC ends that climb, already while it runs: the takeoff setpoint
-	// must not start a fixed-wing takeoff. The takeoff then flies to its waypoint at its altitude.
+	// A front transition from the ground station or RC ends that climb, already while it runs: the fixed-wing mode
+	// manager reports the takeoff as completed, so that its setpoint does not start a fixed-wing takeoff. The takeoff
+	// then flies to its waypoint at its altitude.
 	MissionTestPeer mission(&_navigator);
 	const auto ground = makePositionFromOffset(kBaseLat, kBaseLon, 0.f, 0.f, kAlt - 50.f);
 
@@ -590,6 +591,7 @@ TEST_F(MissionVtolTransitionTest, TakeoffClimbEndsWhenAFrontTransitionStarts)
 		takeoff.nav_cmd = nav_cmd;
 		setAirborneVehicle(ground, vehicle_status_s::VEHICLE_TYPE_ROTARY_WING);
 		publishLanded(true);
+		publishFixedWingClimbout(false);
 		prepareExecution(mission, {takeoff, waypointAt(300.f, 0.f)}, MissionTestPeer::WorkItemType::WORK_ITEM_TYPE_DEFAULT,
 				 takeoff.altitude);
 
@@ -599,10 +601,16 @@ TEST_F(MissionVtolTransitionTest, TakeoffClimbEndsWhenAFrontTransitionStarts)
 		ASSERT_EQ(triplet.current.type, position_setpoint_s::SETPOINT_TYPE_TAKEOFF);
 		EXPECT_DOUBLE_EQ(triplet.current.lat, ground.lat);
 
-		// Airborne, well below the takeoff altitude, when the transition starts.
+		// Airborne, well below the takeoff altitude, when the transition starts. The climb waits for the mode manager.
 		publishLanded(false);
 		publishGlobalPosition(makePositionFromOffset(ground.lat, ground.lon, 0.f, 0.f, ground.alt + 5.f));
 		publishVehicleStatus(vehicle_status_s::VEHICLE_TYPE_ROTARY_WING, true);
+		mission.on_active();
+		EXPECT_EQ(mission.currentMissionItemForTest().nav_cmd, NAV_CMD_TAKEOFF);
+		EXPECT_EQ(mission.workItemTypeForTest(), MissionTestPeer::WorkItemType::WORK_ITEM_TYPE_CLIMB);
+
+		// The mode manager reports the takeoff as completed as soon as it sees the front transition.
+		publishFixedWingClimbout(true);
 		mission.on_active();
 
 		EXPECT_EQ(mission.currentSequenceForTest(), 0);
