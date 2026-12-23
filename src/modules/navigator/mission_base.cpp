@@ -535,6 +535,21 @@ void MissionBase::updatePreviousSetpointIfChanged(const position_setpoint_s &old
 	    !position_setpoint_equal(&triplet->current, &old_current)) {
 		triplet->previous = old_current;
 	}
+
+#if CONFIG_NAVIGATOR_FULL_MISSION_CACHE_SIZE > 0
+
+	if (isFixedWing() && _route_join_position.valid() && !triplet->previous.valid) {
+		// Follow the line to the branch-in point that was checked against the geofence. Without it, a vehicle that turns
+		// wide can keep circling around a point close beside it.
+		const vehicle_global_position_s &position = *_navigator->get_global_position();
+		triplet->previous.lat = position.lat;
+		triplet->previous.lon = position.lon;
+		set_setpoint_altitude_amsl(triplet->previous, position.alt);
+		triplet->previous.type = position_setpoint_s::SETPOINT_TYPE_POSITION;
+		triplet->previous.valid = true;
+	}
+
+#endif // CONFIG_NAVIGATOR_FULL_MISSION_CACHE_SIZE
 }
 
 void MissionBase::activateWorkItem(WorkItemType work_item_type)
@@ -824,11 +839,42 @@ bool MissionBase::position_setpoint_equal(const position_setpoint_s *p1, const p
 #if CONFIG_NAVIGATOR_FULL_MISSION_CACHE_SIZE > 0
 void MissionBase::holdForRoute()
 {
-	setLoiterItemFromCurrentPositionWithBraking(&_mission_item);
+	if (isFixedWing()) {
+		setLoiterItemFromCurrentPosition(_mission_item);
+
+	} else {
+		setLoiterItemFromCurrentPositionWithBraking(&_mission_item);
+	}
+
 	// The current altitude, without Hold mode's climb to at least NAV_MIN_LTR_ALT above Home.
 	_mission_item.altitude = _navigator->get_global_position()->alt;
 	mission_item_to_position_setpoint(_mission_item, &_navigator->get_position_setpoint_triplet()->current);
 	_navigator->set_position_setpoint_triplet_updated();
+}
+
+bool MissionBase::isFixedWing() const
+{
+	return _navigator->get_vstatus()->vehicle_type == vehicle_status_s::VEHICLE_TYPE_FIXED_WING;
+}
+
+void MissionBase::fillRouteRequest(mission_route::MissionResumeRequest &request) const
+{
+	const vehicle_global_position_s &global_position = *_navigator->get_global_position();
+	const vehicle_local_position_s &local_position = *_navigator->get_local_position();
+	const home_position_s &home_position = *_navigator->get_home_position();
+
+	request.vehicle_position = {global_position.lat, global_position.lon, global_position.alt};
+	request.home_altitude_amsl = home_position.valid_alt ? home_position.alt : NAN;
+	request.acceptance_radius_m = _navigator->get_acceptance_radius();
+	request.is_fixed_wing = isFixedWing();
+	request.projection_search_distance_m = request.is_fixed_wing ? _param_mis_fw_seg_dist.get()
+					       : _param_mis_mc_seg_dist.get();
+	request.fw_u_turn_penalty_m = _param_mis_fw_uturn_pen.get();
+
+	if (local_position.v_xy_valid) {
+		request.velocity_north_m_s = local_position.vx;
+		request.velocity_east_m_s = local_position.vy;
+	}
 }
 
 void MissionBase::resetJoinRouteState()
@@ -1096,13 +1142,15 @@ MissionBase::do_abort_landing()
 			    "Holding at {1:.0m_v} above landing waypoint", alt_sp - alt_landing);
 
 	// reset mission index to start of landing
-	if (hasMissionLandStart()) {
-		_is_current_planned_mission_item_valid = true;
-		setMissionIndex(_mission.land_start_index);
+	if (abortRestartsMissionLanding()) {
+		if (hasMissionLandStart()) {
+			_is_current_planned_mission_item_valid = true;
+			setMissionIndex(_mission.land_start_index);
 
-	} else {
-		// move mission index back (landing approach point)
-		_is_current_planned_mission_item_valid = (goToPreviousItem(MissionTraversalType::IgnoreDoJump) == PX4_OK);
+		} else {
+			// move mission index back (landing approach point)
+			_is_current_planned_mission_item_valid = (goToPreviousItem(MissionTraversalType::IgnoreDoJump) == PX4_OK);
+		}
 	}
 
 	// send reposition cmd to get out of mission

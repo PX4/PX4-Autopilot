@@ -64,7 +64,7 @@ enum class GoalType : uint8_t {
 /** @brief How the vehicle skips the route when it is near the goal or on the final leg to it. */
 enum class RouteShortcut : uint8_t {
 	kNone, /**< No shortcut: Return follows the route. */
-	kDirect, /**< Start the landing sequence from the current altitude when already near the goal. */
+	kDirect, /**< Start the landing sequence at once when already near the goal. */
 	kDirectToLegAltitude, /**< Fly straight to the point above the goal at branch_off_position.alt. */
 	kClimbThenDirect /**< Climb in place to branch_off_position.alt first, then as kDirectToLegAltitude. */
 };
@@ -129,7 +129,8 @@ struct MissionResumeRequest {
 /** @brief Inputs for the RTL route-following return: the join inputs plus goal selection. */
 struct RtlRouteRequest : MissionResumeRequest {
 	float safe_point_projection_search_distance_m{0.f};
-	float safe_point_arrival_height_m{0.f}; /**< The leg to a rally point is flown at least this high above it. */
+	/** The leg to a rally point, for a fixed-wing also the leg to Home, is flown at least this high above it. */
+	float safe_point_arrival_height_m{0.f};
 	float direct_goal_acceptance_radius_m{0.f};
 	float altitude_acceptance_radius_m{0.f};
 	/** Home position, a goal only without a usable safe point (altitude: home_altitude_amsl). NAN without Home. */

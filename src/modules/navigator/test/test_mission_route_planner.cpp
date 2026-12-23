@@ -580,6 +580,52 @@ TEST_F(MissionRoutePlannerTest, BlockedDirectLandingCannotFallBackToAnAlreadyRea
 	EXPECT_EQ(plan.goal_type, mission_route::GoalType::kNone);
 }
 
+// WHY: a fixed-wing needs the whole leg to the LAND item to line up and descend.
+// WHAT: halfway along that leg and above the land point, Return goes back to the start of the leg, if the way there is
+// clear of the fence. A multicopter joins where it is. Beside the leg before, a fixed-wing joins there too.
+TEST_F(MissionRoutePlannerTest, FixedWingFliesTheWholeLandingLeg)
+{
+	const std::vector<mission_item_s> mission{
+		makePositionItemFromOffset(kBaseLat, kBaseLon, 0.f, 0.f, kAlt),
+		makePositionItemFromOffset(kBaseLat, kBaseLon, 0.f, 600.f, kAlt),
+		makeLandItemFromOffset(kBaseLat, kBaseLon, 600.f, 600.f, kAlt - 50.f),
+	};
+	const VectorProvider provider = makeRouteProvider(mission, {});
+	const auto approach_start = makePositionFromOffset(kBaseLat, kBaseLon, 0.f, 600.f, kAlt);
+	mission_route::RtlRoutePlan plan{};
+
+	for (const float north_m : {300.f, 600.f}) {
+		SCOPED_TRACE(north_m);
+		auto request = makeRtlRouteRequest(makePositionFromOffset(kBaseLat, kBaseLon, north_m, 605.f, kAlt), 2);
+		ASSERT_EQ(MissionRoutePlanner{provider}.planRtlRoute(request, plan), mission_route::FailureReason::kNone);
+		EXPECT_EQ(plan.first_mission_item_index, 2);
+
+		request.is_fixed_wing = true;
+		RecordingPathChecker checker;
+		const MissionRoutePlanner planner{provider, &checker};
+		ASSERT_EQ(planner.planRtlRoute(request, plan), mission_route::FailureReason::kNone);
+		EXPECT_EQ(plan.goal_type, mission_route::GoalType::kMissionLand);
+		EXPECT_EQ(plan.first_mission_item_index, 1);
+		EXPECT_FALSE(plan.skipsRoute());
+		EXPECT_NEAR(plan.join_position.lat, approach_start.lat, 1e-7);
+		EXPECT_NEAR(plan.join_position.lon, approach_start.lon, 1e-7);
+		EXPECT_FLOAT_EQ(plan.join_position.alt, approach_start.alt);
+		EXPECT_EQ(checker.path_checks, 1u);
+		EXPECT_DOUBLE_EQ(checker.checked_end.lat, plan.join_position.lat);
+		EXPECT_DOUBLE_EQ(checker.checked_end.lon, plan.join_position.lon);
+
+		checker.path_clear = false;
+		EXPECT_EQ(planner.planRtlRoute(request, plan), mission_route::FailureReason::kNoValidPath);
+		EXPECT_FALSE(plan.valid());
+	}
+
+	auto request = makeRtlRouteRequest(makePositionFromOffset(kBaseLat, kBaseLon, 5.f, 300.f, kAlt), 1);
+	request.is_fixed_wing = true;
+	ASSERT_EQ(MissionRoutePlanner{provider}.planRtlRoute(request, plan), mission_route::FailureReason::kNone);
+	EXPECT_EQ(plan.first_mission_item_index, 1);
+	EXPECT_NEAR(plan.join_position.lon, makePositionFromOffset(kBaseLat, kBaseLon, 0.f, 300.f, kAlt).lon, 1e-6);
+}
+
 // ---- Mission resume join ----
 
 // Mission resume follows the route in nominal direction toward the mission endpoint.
@@ -1014,6 +1060,40 @@ TEST_F(MissionRoutePlannerTest, HomeIsAGoalOnlyBelowTheFirstPositionItem)
 		if (home_is_goal) {
 			EXPECT_FLOAT_EQ(plan.branch_off_position.alt, kAlt);
 		}
+	}
+}
+
+// WHY: a fixed-wing circles above Home, and a TAKEOFF item can be only 25 m above it.
+// WHAT: its leg to Home is flown, and checked against the fence, as high above Home as a leg to a rally point, or at the
+// altitude of a higher first item. A multicopter keeps the altitude of the first item.
+TEST_F(MissionRoutePlannerTest, FixedWingArrivesAtHomeAsHighAsAtARallyPoint)
+{
+	const std::vector<mission_item_s> mission{
+		makePositionItemFromOffset(kBaseLat, kBaseLon, 0.f, 0.f, kAlt, NAV_CMD_TAKEOFF),
+		makePositionItemFromOffset(kBaseLat, kBaseLon, 200.f, 0.f, kAlt),
+	};
+	const VectorProvider provider = makeRouteProvider(mission, {});
+	const RecordingPathChecker checker;
+	const MissionRoutePlanner planner{provider, &checker};
+	auto request = makeRtlRouteRequest(makePositionFromOffset(kBaseLat, kBaseLon, 150.f, 0.f, kAlt), 1);
+	setHome(request, 0.f, 300.f, kAlt - 25.f);
+
+	struct Case {
+		bool is_fixed_wing;
+		float arrival_height_m;
+		float leg_altitude;
+	};
+
+	for (const Case &c : {Case{false, 100.f, kAlt}, Case{true, 100.f, kAlt + 75.f}, Case{true, 10.f, kAlt}}) {
+		SCOPED_TRACE(::testing::Message() << "fixed-wing " << c.is_fixed_wing << ", arrival height " << c.arrival_height_m);
+		request.is_fixed_wing = c.is_fixed_wing;
+		request.safe_point_arrival_height_m = c.arrival_height_m;
+		mission_route::RtlRoutePlan plan{};
+
+		ASSERT_EQ(planner.planRtlRoute(request, plan), mission_route::FailureReason::kNone);
+		EXPECT_EQ(plan.goal_type, mission_route::GoalType::kHome);
+		EXPECT_FLOAT_EQ(plan.branch_off_position.alt, c.leg_altitude);
+		EXPECT_FLOAT_EQ(checker.checked_home_leg_start.alt, c.leg_altitude);
 	}
 }
 

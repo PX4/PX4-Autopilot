@@ -65,12 +65,13 @@ void RTL::updateRoute()
 	const mission_s &mission = _mission_sub.get();
 
 	// Nothing to plan on the ground. Return stays idle after landing, also if the vehicle is then lifted by hand.
-	if (_navigator->get_land_detected()->landed || follower.isIdle()) {
+	// A fixed-wing on its final descent lands: a new route would start with a circle near the ground.
+	if (_navigator->get_land_detected()->landed || follower.isIdle() || follower.isCommittedToLand()) {
 		return;
 	}
 
-	// Plan again when the mission, rally points, fence or Home position changed, also during the final descent.
-	// Without a route, also retry every 2 s.
+	// Plan again when the mission, rally points, fence or Home position changed. A multicopter does so even in its final
+	// descent. Without a route, also retry every 2 s.
 	const bool had_route = follower.plan().valid();
 	const bool retry_due = !had_route && hrt_elapsed_time(&_route_retry_start) > RTL_REPLAN_INTERVAL;
 

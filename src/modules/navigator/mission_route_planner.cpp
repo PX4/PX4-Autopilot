@@ -459,6 +459,11 @@ FailureReason selectHomeOrMissionLanding(const Provider &provider,
 	// above Home, as the leg to Home is flown at its altitude.
 	if (start_item != nullptr && extractMissionPosition(*start_item, home_altitude_amsl, route_start)
 	    && (route_start.alt > home.alt)) {
+		if (request.is_fixed_wing) {
+			// It circles above Home, so it arrives as high as above a rally point. Example: not at the 25 m of a TAKEOFF item.
+			route_start.alt = math::max(route_start.alt, home.alt + request.safe_point_arrival_height_m);
+		}
+
 		bool leg_clear = true;
 
 		if (path_checker && !path_checker->checkHomeLeg(route_start, home, leg_clear)) {
@@ -562,7 +567,7 @@ RouteShortcut shortcutToSelectedGoal(const RtlRouteRequest &request, const RtlRo
 		return plan.use_current_altitude ? RouteShortcut::kDirect : RouteShortcut::kNone;
 	}
 
-	// Already over a rally point or Home, start the landing sequence from the current altitude.
+	// Already over a rally point or Home, start the landing sequence at once.
 	const float dist_to_goal_m = get_distance_to_next_waypoint(vehicle_position.lat, vehicle_position.lon,
 				     plan.goal_position.lat, plan.goal_position.lon);
 
@@ -728,6 +733,26 @@ FailureReason MissionRoutePlanner::planRtlRoute(const RtlRouteRequest &request,
 
 	if (selection_status != FailureReason::kNone) {
 		return selection_status;
+	}
+
+	// A fixed-wing needs the whole leg to the LAND item to line up and descend, so it joins at the start of that leg,
+	// never halfway. Example: circling above the land point after an aborted landing.
+	const bool joins_on_final_approach = request.is_fixed_wing && candidate.goal_type == GoalType::kMissionLand
+					     && isLandingCmd(goal_path.first_item.nav_cmd);
+
+	if (joins_on_final_approach) {
+		const Position &approach_start = projection_context.route_segment_positions.start;
+		goal_path.first_item = firstRouteItem(projection_context.route_projection.segment.start, approach_start);
+		projection_context.route_projection.projection = approach_start;
+
+		// Pruning only checked the path to the replaced branch-in point.
+		if (_path_checker) {
+			const FailureReason approach_status = checkDirectPath(*_path_checker, request.vehicle_position, approach_start);
+
+			if (approach_status != FailureReason::kNone) {
+				return approach_status;
+			}
+		}
 	}
 
 	fillRouteJoinPlan(candidate, request, projection_context, goal_path);
