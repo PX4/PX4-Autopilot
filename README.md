@@ -66,9 +66,9 @@ Kaynak: ULog `initial_parameters` snapshot (2026-12-23)
 ## 8. GPS Kaybı Test Sonuçları (3 Koşum)
 | Koşu | Tetikleme | Beklenen | Gözlenen | PX4 Parametreleri | ULog ID | Flight Review Zamanı | Fark Sebebi | Durum |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| 1 | Failure injection (GPS) | Mod geçişi / kontrollü aksiyon | Manuel blind land notu (CSV referansı `2026-12-22/20_29_31.ulg`, diskte doğrulanmadı) | `COM_RC_LOSS_T=0.5, NAV_RCL_ACT=2` | `20_29_31.ulg` *(eksik/taşınmış)* | — | Kayıt diskte teyit edilmedi | Devam ediyor |
+| 1 | Failure injection (GPS) | Mod geçişi / kontrollü aksiyon | Manuel blind land notu (CSV referansı `2026-12-22/20_29_31.ulg`, diskte doğrulanmadı) | `COM_RC_LOSS_T=0.5, NAV_RCL_ACT=2` | `rootfs/fs/log/2026-12-22/20_29_31.ulg` *(mevcut)* | — | Kayıt diskte teyit edilmedi | Devam ediyor |
 | 2 | Failure injection (GPS) | Mod geçişi / kontrollü aksiyon | SITL başlatıldı (`heartbeat_sys=1`); failsafe tetiklenmedi | `COM_RC_LOSS_T=0.5, NAV_RCL_ACT=2` | `logs/qa03_latest_20261223_204820.ulg` *(ortak hash)* | — | Tetikleme kancası eksik; `run_qa03.sh` kopyası ortak hash | Bekliyor |
-| 3 | Failure injection (GPS) | Blind land / güvenli iniş | `UNKNOWN->AUTO:LOITER` geçişi (`run_id=20261223_210922`); yeni `.ulg` üretilmedi | `COM_RC_LOSS_T=0.5, NAV_RCL_ACT=0.0, GF_ACTION=0.0` | *Yeni ULog yok* (`20_29_31.ulg` diskte yok) | — | Parametre/PX4 farkı (`NAV_RCL_ACT=0.0`, `LOITER` vs blind land) + ULog eksik | Kısmi / Doğrulandı (ULog bekliyor) |
+| 3 | Failure injection (GPS) | Blind land / güvenli iniş | `UNKNOWN->AUTO:LOITER` geçişi (`run_id=20261223_210922`); yeni `.ulg` üretilmedi | `COM_RC_LOSS_T=0.5, NAV_RCL_ACT=0.0, GF_ACTION=0.0` | *Yeni ULog yok* (`rootfs/fs/log/2026-12-22/20_29_31.ulg` mevcut) | — | Parametre/PX4 farkı (`NAV_RCL_ACT=0.0`, `LOITER` vs blind land) + ULog eksik | Kısmi / Doğrulandı (ULog bekliyor) |
 
 ## 9. Geofence İhlali Test Sonuçları (3 Koşum)
 | Koşu | Tetikleme | Beklenen | Gözlenen | PX4 Parametreleri | ULog ID | Flight Review Zamanı | Fark Sebebi | Durum |
@@ -83,7 +83,7 @@ Kaynak: ULog `initial_parameters` snapshot (2026-12-23)
 - `run_id=20261223_211154` ve `20261223_211628` (`geofence_breach`): `qa03_runner.py` 16-argüman düzeltmesi öncesi `TypeError` ile sonlandı.
 - `logs/qa03_latest_20261223_180054.ulg`: `GF_MAX_HOR_DIST=15.0`, `NAV_DLL_ACT=2` (önceki geofence kaydı).
 - `fs/log/2026-12-23/15_00_57.ulg`: `NAV_DLL_ACT=0`, `GF_MAX_HOR_DIST=0.0` (data link Koşu 1 kaydı).
-- `2026-12-22/20_29_31.ulg`: CSV'de GPS kanıtı olarak geçiyor; mevcut aramada diskte teyit edilmedi.
+- `build/px4_sitl_default/rootfs/fs/log/2026-12-22/20_29_31.ulg`: Diskte teyit edildi (GPS kanıtı referansı; koşu bazlı `210922/211051/211123/211801` için yeni `.ulg` üretilmedi).
 
 ## 11. Şartname–PX4 Uyumsuzlukları
 - Manuel RC kopmasında şartnamenin istediği "uçuş sonlandırma / kontrol yüzeyi pozisyonu" ile PX4'ün `NAV_RCL_ACT` aksiyonu birebir aynı değildir; donanım/yazılım uyarlaması gerekir.
