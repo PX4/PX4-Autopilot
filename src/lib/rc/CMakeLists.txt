@@ -51,6 +51,20 @@ if(PX4_TESTING AND (${PX4_PLATFORM} MATCHES "posix"))
 	add_subdirectory(rc_tests)
 endif()
 
+if(TARGET fuzztest::fuzztest)
+	px4_add_functional_gtest(SRC rc_fuzz_tests.cpp
+		LINKLIBS
+			rc
+		COMPILE_FLAGS
+			# These warnings come from within fuzztest
+			-Wno-float-equal
+			-Wno-sign-compare
+			-Wno-shadow
+			-Wno-extra
+			-Wno-non-template-friend
+	)
+endif()
+
 if(${PX4_PLATFORM} MATCHES "nuttx")
 	target_link_libraries(rc PRIVATE nuttx_fs)
 endif()
