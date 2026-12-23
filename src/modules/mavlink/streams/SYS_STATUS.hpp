@@ -184,7 +184,15 @@ private:
 			const battery_status_s &lowest_battery = battery_status[lowest_battery_index];
 
 			if (lowest_battery.connected) {
-				msg.voltage_battery = lowest_battery.voltage_v * 1000.0f;
+				const float voltage_mv = roundf(lowest_battery.voltage_v * 1000.0f);
+
+				if (PX4_ISFINITE(voltage_mv) && (voltage_mv >= 1.f) && (voltage_mv < static_cast<float>(UINT16_MAX))) {
+					msg.voltage_battery = static_cast<uint16_t>(voltage_mv);
+
+				} else {
+					msg.voltage_battery = UINT16_MAX;
+				}
+
 				msg.current_battery = (fabsf(lowest_battery.current_a + 1.f) > FLT_EPSILON) ? lowest_battery.current_a * 100.0f : -1;
 				msg.battery_remaining = (fabsf(lowest_battery.remaining + 1.f) > FLT_EPSILON) ? ceilf(lowest_battery.remaining * 100.0f) : -1;
 
