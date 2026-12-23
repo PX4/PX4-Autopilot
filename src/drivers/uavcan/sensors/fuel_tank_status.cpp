@@ -67,6 +67,11 @@ int UavcanFuelTankStatusBridge::init()
 
 	param_get(param_find("UAVCAN_ECU_FUELT"), &_fuel_type);
 
+	if (_fuel_type != fuel_tank_status_s::MAV_FUEL_TYPE_LIQUID) {
+		DEVICE_LOG("fuel_tank_status reports volume only; using MAV_FUEL_TYPE_LIQUID instead of %d", (int)_fuel_type);
+		_fuel_type = fuel_tank_status_s::MAV_FUEL_TYPE_LIQUID;
+	}
+
 	return 0;
 }
 
@@ -80,7 +85,8 @@ void UavcanFuelTankStatusBridge::fuel_tank_status_sub_cb(const
 	fuel_tank_status_s report{};
 	report.timestamp = hrt_absolute_time();
 	report.maximum_fuel_capacity = _max_fuel_capacity[msg.fuel_tank_id] * 1000.0f; // convert to ml
-	report.fuel_type = _fuel_type;
+	// uavcan::equipment::ice::FuelTankStatus carries volume (cm3/ml), which matches MAV_FUEL_TYPE_LIQUID.
+	report.fuel_type = fuel_tank_status_s::MAV_FUEL_TYPE_LIQUID;
 	report.consumed_fuel = NAN; // only the remaining fuel is measured
 	report.fuel_consumption_rate = msg.fuel_consumption_rate_cm3pm / 60.0f; // convert to ml/s
 	report.percent_remaining = msg.available_fuel_volume_percent;
