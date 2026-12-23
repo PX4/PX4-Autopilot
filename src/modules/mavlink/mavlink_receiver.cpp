@@ -2592,43 +2592,58 @@ MavlinkReceiver::handle_message_manual_control(mavlink_message_t *msg)
 
 	manual_control_setpoint_s manual_control_setpoint{};
 
-	if (math::isInRange((int)mavlink_manual_control.x, -1000, 1000)) { manual_control_setpoint.pitch = mavlink_manual_control.x / 1000.f; }
+	manual_control_setpoint.pitch = math::isInRange((int)mavlink_manual_control.x, -1000, 1000)
+					? (mavlink_manual_control.x / 1000.f) : NAN;
 
-	if (math::isInRange((int)mavlink_manual_control.y, -1000, 1000)) { manual_control_setpoint.roll = mavlink_manual_control.y / 1000.f; }
+	manual_control_setpoint.roll = math::isInRange((int)mavlink_manual_control.y, -1000, 1000)
+				       ? (mavlink_manual_control.y / 1000.f) : NAN;
 
 	// For backwards compatibility we need to interpret throttle in range [0,1000]
 	// Convert from [0, 1000] to internal range [-1, 1]
 	// (([0, 1000] / 1000 * 2) - 1 = [-1, 1]
-	if (math::isInRange((int)mavlink_manual_control.z, 0, 1000)) { manual_control_setpoint.throttle = (mavlink_manual_control.z / 500.f) - 1.f; }
+	manual_control_setpoint.throttle = math::isInRange((int)mavlink_manual_control.z, 0, 1000)
+					   ? ((mavlink_manual_control.z / 500.f) - 1.f) : NAN;
 
-	if (math::isInRange((int)mavlink_manual_control.r, -1000, 1000)) { manual_control_setpoint.yaw = mavlink_manual_control.r / 1000.f; }
+	manual_control_setpoint.yaw = math::isInRange((int)mavlink_manual_control.r, -1000, 1000)
+				      ? (mavlink_manual_control.r / 1000.f) : NAN;
+
+	manual_control_setpoint.flaps = NAN;
 
 	// Pass along the button states
 	manual_control_setpoint.buttons = mavlink_manual_control.buttons;
 
-	if (mavlink_manual_control.enabled_extensions & (1u << 2)
-	    && math::isInRange((int)mavlink_manual_control.aux1, -1000, 1000)) { manual_control_setpoint.aux1 = mavlink_manual_control.aux1 / 1000.0f; }
+	manual_control_setpoint.aux1 = ((mavlink_manual_control.enabled_extensions & (1u << 2))
+					&& math::isInRange((int)mavlink_manual_control.aux1, -1000, 1000))
+				       ? (mavlink_manual_control.aux1 / 1000.0f) : NAN;
 
-	if (mavlink_manual_control.enabled_extensions & (1u << 3)
-	    && math::isInRange((int)mavlink_manual_control.aux2, -1000, 1000)) { manual_control_setpoint.aux2 = mavlink_manual_control.aux2 / 1000.0f; }
+	manual_control_setpoint.aux2 = ((mavlink_manual_control.enabled_extensions & (1u << 3))
+					&& math::isInRange((int)mavlink_manual_control.aux2, -1000, 1000))
+				       ? (mavlink_manual_control.aux2 / 1000.0f) : NAN;
 
-	if (mavlink_manual_control.enabled_extensions & (1u << 4)
-	    && math::isInRange((int)mavlink_manual_control.aux3, -1000, 1000)) { manual_control_setpoint.aux3 = mavlink_manual_control.aux3 / 1000.0f; }
+	manual_control_setpoint.aux3 = ((mavlink_manual_control.enabled_extensions & (1u << 4))
+					&& math::isInRange((int)mavlink_manual_control.aux3, -1000, 1000))
+				       ? (mavlink_manual_control.aux3 / 1000.0f) : NAN;
 
-	if (mavlink_manual_control.enabled_extensions & (1u << 5)
-	    && math::isInRange((int)mavlink_manual_control.aux4, -1000, 1000)) { manual_control_setpoint.aux4 = mavlink_manual_control.aux4 / 1000.0f; }
+	manual_control_setpoint.aux4 = ((mavlink_manual_control.enabled_extensions & (1u << 5))
+					&& math::isInRange((int)mavlink_manual_control.aux4, -1000, 1000))
+				       ? (mavlink_manual_control.aux4 / 1000.0f) : NAN;
 
-	if (mavlink_manual_control.enabled_extensions & (1u << 6)
-	    && math::isInRange((int)mavlink_manual_control.aux5, -1000, 1000)) { manual_control_setpoint.aux5 = mavlink_manual_control.aux5 / 1000.0f; }
+	manual_control_setpoint.aux5 = ((mavlink_manual_control.enabled_extensions & (1u << 6))
+					&& math::isInRange((int)mavlink_manual_control.aux5, -1000, 1000))
+				       ? (mavlink_manual_control.aux5 / 1000.0f) : NAN;
 
-	if (mavlink_manual_control.enabled_extensions & (1u << 7)
-	    && math::isInRange((int)mavlink_manual_control.aux6, -1000, 1000)) { manual_control_setpoint.aux6 = mavlink_manual_control.aux6 / 1000.0f; }
+	manual_control_setpoint.aux6 = ((mavlink_manual_control.enabled_extensions & (1u << 7))
+					&& math::isInRange((int)mavlink_manual_control.aux6, -1000, 1000))
+				       ? (mavlink_manual_control.aux6 / 1000.0f) : NAN;
 
 	manual_control_setpoint.data_source = manual_control_setpoint_s::SOURCE_MAVLINK_0 + _mavlink.get_instance_id();
 	manual_control_setpoint.source_system_id = msg->sysid;
 	manual_control_setpoint.source_component_id = msg->compid;
 	manual_control_setpoint.timestamp = manual_control_setpoint.timestamp_sample = hrt_absolute_time();
-	manual_control_setpoint.valid = true;
+	manual_control_setpoint.valid = PX4_ISFINITE(manual_control_setpoint.pitch)
+					&& PX4_ISFINITE(manual_control_setpoint.roll)
+					&& PX4_ISFINITE(manual_control_setpoint.throttle)
+					&& PX4_ISFINITE(manual_control_setpoint.yaw);
 	_manual_control_input_pub.publish(manual_control_setpoint);
 }
 
