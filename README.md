@@ -104,3 +104,8 @@ Kaynak: ULog `initial_parameters` snapshot (2026-12-23)
 - `gps_loss` (`20261223_214406`, `18_44_10.ulg`): `r1` `VERIFIED`, `r2`/`r3` `UNTRIGGERED` (`AUTO:LOITER`).
 - `rc_loss` (`20261223_214554`, `18_45_57.ulg`): `r1`/`r2` `VERIFIED`, `r3` `UNTRIGGERED` (`AUTO:LOITER`).
 - `data_link_loss` & `geofence_breach` (`20261223_214554`, `18_45_57.ulg`): `r1`/`r2`/`r3` `UNTRIGGERED` (`AUTO:LOITER` sabit; `NAV_DLL_ACT=0.0`, `GF_MAX_HOR_DIST=0.0`).
+
+## İP-QA-03 Kapanış Notları (Parametre, İnceleme, Flight Review)
+- **Parametreler:** `NAV_RCL_ACT`, `NAV_DLL_ACT`, `GF_ACTION`, `GF_MAX_HOR_DIST` koşumlarda `0.0` okundu; beklenen RTL/termination yerine `AUTO:LOITER` görülmesinin ana nedeni parametre/SITL varsayılan farkı olarak kaydedildi.
+- **İki İnceleme:** 1. İnceleme (İrem — teknik/parametre): `[ ] Bekliyor` · 2. İnceleme (İkinci gözden geçiren / kapanış): `[ ] Bekliyor`.
+- **ULog & Flight Review:** `fs/log/2026-12-23/18_44_10.ulg` ve `18_45_57.ulg` diskte mevcut; harici Flight Review yüklemesi yapılmadığı için olay zaman damgası `N/A (yerel ULog kanıtı)` olarak işaretlendi.
