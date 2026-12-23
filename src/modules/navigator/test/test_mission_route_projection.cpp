@@ -939,8 +939,13 @@ TEST_F(MissionRouteProjectionCandidateSelectionTest, BatchedPointsShareMissionIt
 	ASSERT_EQ(two_point_status, mission_route::FailureReason::kNone)
 			<< mission_route::failureReasonString(two_point_status);
 
-	for (uint8_t i = 0; i < two_point_batch.count; ++i) {
-		ASSERT_GT(two_point_batch.items[i].candidate_buffer.count, 0U) << "point " << static_cast<int>(i);
+	// The points 50 m and 150 m north project onto segments [0->1] and [1->2], respectively.
+	for (uint8_t i = 0; i < kTwoPointBatchSize; ++i) {
+		SCOPED_TRACE(static_cast<int>(i));
+		const auto &buffer = two_point_batch.items[i].candidate_buffer;
+		ASSERT_GT(buffer.count, 0U);
+		EXPECT_EQ(buffer.candidates[0].segment.start.idx, i);
+		EXPECT_EQ(buffer.candidates[0].segment.end.idx, i + 1);
 	}
 
 	EXPECT_EQ(one_point_summary.route_end_index, 3);
