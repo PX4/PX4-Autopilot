@@ -63,7 +63,7 @@ private:
 	static constexpr uint8_t MAX_ESC_OUTPUTS = 12; // See output_functions.hpp
 	static constexpr uint8_t ESCS_PER_MSG = MAVLINK_MSG_ESC_STATUS_FIELD_RPM_LEN;
 	static constexpr uint8_t MAX_NUM_MSGS = MAX_ESC_OUTPUTS / ESCS_PER_MSG;
-	static constexpr hrt_abstime ESC_TIMEOUT = 100000;
+	static constexpr hrt_abstime ESC_TIMEOUT = 300000;
 
 	struct EscStatus {
 		hrt_abstime timestamp;
