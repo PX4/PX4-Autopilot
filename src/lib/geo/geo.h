@@ -211,8 +211,8 @@ public:
 			sin_lat(sin(math::radians(degrees))),
 			cos_lat(cos(math::radians(degrees))) {}
 
-		double sin_lat{0.0};
-		double cos_lat{1.0};
+		double sin_lat{static_cast<double>(NAN)};
+		double cos_lat{static_cast<double>(NAN)};
 	};
 
 	/** Project using precomputed latitude terms and longitude in degrees. */
