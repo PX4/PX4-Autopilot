@@ -753,16 +753,22 @@ float VehicleAngularVelocity::FilterAngularVelocity(int axis, float data[], int 
 {
 #if !defined(CONSTRAINED_FLASH)
 
+	// Apply dynamic notch filter from ESC RPM
 	if (_dynamic_notch_filter_esc_rpm) {
 		for (int esc = 0; esc < MAX_NUM_ESCS; esc++) {
 			_dynamic_notch_filter_esc_rpm[esc].applyArray(data, N, axis);
 		}
 	}
 
-#endif
+#endif // !CONSTRAINED_FLASH
 
+	// Apply dynamic notch filter from FFT, then general notch filters (IMU_GYRO_NF${i}_FRQ)
 	_notch_filter_velocity[axis].applyArray(data, N);
+
+	// Apply general low-pass filter (IMU_GYRO_CUTOFF)
 	_lp_filter_velocity[axis].applyArray(data, N);
+
+	// return last filtered sample
 	return data[N - 1];
 }
 

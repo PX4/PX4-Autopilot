@@ -71,7 +71,7 @@ const struct {
 	{"microbench_hrt",	test_microbench_hrt,	0},
 	{"microbench_math",	test_microbench_math,	0},
 	{"microbench_matrix",	test_microbench_matrix,	0},
-	{"notch",		test_microbench_notch,	0},
+	{"microbench_notch",	test_microbench_notch,	0},
 	{"microbench_uorb",	test_microbench_uorb,	0},
 	{"microbench_perf",	test_microbench_perf,	0},
 
