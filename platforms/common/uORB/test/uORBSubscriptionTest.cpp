@@ -39,6 +39,7 @@
 #include <uORB/Subscription.hpp>
 #include <uORB/uORB.h>
 #include <uORB/topics/orb_test.h>
+#include <uORB/topics/orb_test_large.h>
 #include <uORB/topics/orb_test_medium.h>
 
 namespace uORB
@@ -50,7 +51,7 @@ namespace test
 class uORBSubscriptionTestable  : public  uORB::Subscription
 {
 public:
-	uORBSubscriptionTestable() : Subscription(ORB_ID(orb_test), 0)
+	explicit uORBSubscriptionTestable(const orb_metadata *meta = ORB_ID(orb_test)) : Subscription(meta)
 	{
 	}
 
@@ -95,12 +96,21 @@ protected:
 
 TEST_F(uORBSubscriptionTest, updateWhenSubscribedThenNotSubscribedTwice)
 {
-	int anyValue = 1;
-	testable.setNodeValue(&anyValue);
+	// the node of another topic, to tell it from the one a new subscription would find
+	orb_test_large_s message{};
+	orb_advert_t pub = orb_advertise(ORB_ID(orb_test_large), &message);
+	ASSERT_NE(pub, nullptr);
+	uORBSubscriptionTestable other{ORB_ID(orb_test_large)};
+	ASSERT_TRUE(other.subscribe());
+	void *const other_node = other.getNodeValue();
+	testable.setNodeValue(other_node);
 
 	testable.updated();
 
-	ASSERT_EQ(testable.getNodeValue(), &anyValue) << "Original node value don't have to be overrwiten";
+	EXPECT_EQ(testable.getNodeValue(), other_node) << "Original node value must not be overwritten";
+
+	testable.setNodeValue(nullptr);
+	orb_unadvertise(pub);
 }
 
 TEST_F(uORBSubscriptionTest, updateWhenNotSubscribedThenSubscribed)

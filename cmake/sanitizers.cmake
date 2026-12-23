@@ -102,6 +102,8 @@ elseif (CMAKE_BUILD_TYPE STREQUAL ThreadSanitizer)
 elseif (CMAKE_BUILD_TYPE STREQUAL UndefinedBehaviorSanitizer)
 	message(STATUS "UndefinedBehaviorSanitizer enabled")
 
+	# float-divide-by-zero is left out on purpose: IEEE 754 defines the result, and PX4 checks for it with PX4_ISFINITE()
+
 	add_compile_options(
 		-g3
 		-fsanitize=alignment
@@ -109,7 +111,6 @@ elseif (CMAKE_BUILD_TYPE STREQUAL UndefinedBehaviorSanitizer)
 		-fsanitize=bounds
 		-fsanitize=enum
 		-fsanitize=float-cast-overflow
-		-fsanitize=float-divide-by-zero
 		-fsanitize=integer-divide-by-zero
 		-fsanitize=nonnull-attribute
 		-fsanitize=null

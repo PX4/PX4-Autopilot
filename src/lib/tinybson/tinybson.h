@@ -48,7 +48,8 @@
 #include <stdbool.h>
 
 /** subset of the BSON node types we might care about */
-typedef enum {
+// One byte, as in the encoded document, so any type byte read from storage is a valid value
+typedef enum : uint8_t {
 	BSON_EOO       = 0,
 	BSON_DOUBLE    = 1,
 	BSON_STRING    = 2,

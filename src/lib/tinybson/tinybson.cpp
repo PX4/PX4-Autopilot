@@ -227,7 +227,7 @@ bson_decoder_next(bson_decoder_t decoder)
 		CODER_KILL(decoder, "read error on type byte");
 	}
 
-	decoder->node.type = (bson_type_t)tbyte;
+	decoder->node.type = (bson_type_t)(uint8_t)tbyte;
 	decoder->pending = 0;
 
 	debug("got type byte 0x%02x", decoder->node.type);
@@ -236,7 +236,7 @@ bson_decoder_next(bson_decoder_t decoder)
 	if (decoder->node.type == BSON_EOO) {
 		decoder->node.name[0] = '\0';
 
-	} else if ((int)decoder->node.type == 0xff) { // indicates erased FLASH
+	} else if (decoder->node.type == 0xff) { // indicates erased FLASH
 		decoder->dead = true;
 		return -ENODATA;
 

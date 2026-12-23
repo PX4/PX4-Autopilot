@@ -104,7 +104,7 @@ TEST_F(ImuErrorModelTest, BiasStatisticsIndependentOfSampleTime)
 
 			while (t < tau) {
 				// irregular steps between 0.5 dt and 1.5 dt
-				const float step = irregular ? dt * (0.5f + static_cast<float>(rand()) / RAND_MAX) : dt;
+				const float step = irregular ? dt * (0.5f + static_cast<float>(rand()) / static_cast<float>(RAND_MAX)) : dt;
 
 				for (int m = 0; m < models; m++) {
 					model[m].sample(step);
