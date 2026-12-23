@@ -30,9 +30,8 @@ static constexpr hrt_abstime POLL_INTERVAL = 5_ms;
 /** Retry interval while the port cannot be opened. */
 static constexpr hrt_abstime RETRY_INTERVAL = 1_s;
 /**
- * Reopen the port when no checksum-valid frame arrives for this long (30 frames at 100 Hz). Covers a
- * sensor that is unplugged or power cycled, and a port that stays silent after being opened at boot
- * while the sensor powers up.
+ * Reopen the port when no checksum-valid frame arrives for this long (30 frames at 100 Hz), for
+ * example after the sensor was unplugged or lost power.
  */
 static constexpr hrt_abstime NO_FRAME_TIMEOUT = 300_ms;
 
@@ -127,15 +126,9 @@ void TF02PROSerial::close_port()
 
 int TF02PROSerial::init()
 {
-	_last_open_attempt = hrt_absolute_time();
-	const int result = open_port();
-
-	if (result != PX4_OK) {
-		PX4_ERR("cannot open %s: %d", _port, result);
-		return result;
-	}
-
-	_last_frame = hrt_absolute_time();
+	// The port is opened in Run(), on the work queue. On NuttX a file descriptor belongs to the
+	// task that opened it, so a port opened here (in the starting task) cannot be read in Run().
+	_last_open_attempt = 0;
 	ScheduleOnInterval(POLL_INTERVAL);
 	return PX4_OK;
 }
