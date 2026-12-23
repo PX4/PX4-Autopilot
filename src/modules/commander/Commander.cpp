@@ -1135,7 +1135,8 @@ Commander::handle_command(const vehicle_command_s &cmd)
 						    "Unsupported ARM_DISARM param: {1:.3}", cmd.param1);
 
 			} else {
-				// Arm is forced (checks skipped) when param2 is set to a magic number.
+				// A magic number in param2 forces the command: a disarm skips the landed check and an arm skips
+				// the preflight checks. External commands (e.g. MAVLink) can't force an arm.
 				const bool forced = (static_cast<int>(lroundf(cmd.param2)) == 21196);
 
 				transition_result_t arming_res = TRANSITION_DENIED;
