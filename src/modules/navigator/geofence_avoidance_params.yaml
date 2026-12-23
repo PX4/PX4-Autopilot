@@ -11,7 +11,8 @@ parameters:
           If the fence needs more vertices, Return flies directly and ignores the geofence.
           Replanning time (on geofence / safety margin change) is cubic, RAM usage quadratic in this number
           (about 2 * N^2 bytes, e.g. 20 kB for 100 nodes).
-          The maximum of 200 is sufficient for any fence that can be stored.
+          The planner handles at most 16 polygons and circles, contingency geofence areas included.
+          Within that limit, the maximum of 200 is enough for any fence that fits the default storage of 64 fence items.
           Set to 0 to disable geofence avoidance in Return.
       type: int32
       default: 100
