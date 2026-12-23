@@ -121,7 +121,7 @@ private:
 	/** False if normal Mission activation should handle takeoff, resumption or completion. */
 	bool shouldJoinRoute() const;
 
-	bool planRouteJoin(mission_route::MissionResumePlan &plan) const;
+	mission_route::FailureReason planRouteJoin(mission_route::MissionResumePlan &plan) const;
 	void applyRouteJoin(const mission_route::MissionResumePlan &plan);
 
 	hrt_abstime _last_route_join_attempt{0};

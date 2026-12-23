@@ -677,6 +677,18 @@ TEST_F(MissionRoutePlannerTest, ExhaustedJumpKeepsIdentityWithoutForcingRepeat)
 	EXPECT_EQ(plan.active_jump_anchor.jump_item_index, 3);
 	EXPECT_EQ(plan.first_mission_item_index, 2);
 	EXPECT_FALSE(plan.direction_reversed);
+
+	// A fixed-wing flying along that jump edge flies the loop once more, 400 m longer, unless a U-turn costs less.
+	request.is_fixed_wing = true;
+	request.velocity_north_m_s = -10.f;
+	request.velocity_east_m_s = -10.f;
+
+	for (const float u_turn_penalty_m : {500.f, 300.f}) {
+		SCOPED_TRACE(u_turn_penalty_m);
+		request.fw_u_turn_penalty_m = u_turn_penalty_m;
+		ASSERT_EQ(planner.planMissionResumeJoin(request, plan), mission_route::FailureReason::kNone);
+		EXPECT_EQ(plan.first_mission_item_index, u_turn_penalty_m > 400.f ? 0 : 2);
+	}
 }
 
 // Paused during a release at 1, on leg 1-3: the join runs it at 1 only from a branch-in point within the acceptance
