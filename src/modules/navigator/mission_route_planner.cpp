@@ -303,6 +303,7 @@ void loadSafePointBatch(const Provider &provider,
 			int &safe_point_cursor,
 			ProjectionReferenceBatch &batch)
 {
+	batch.source = ProjectionSource::kSafePoint;
 	batch.count = 0;
 	batch.safe_point_arrival_height_m = request.safe_point_arrival_height_m;
 
@@ -326,7 +327,7 @@ void loadSafePointBatch(const Provider &provider,
 		}
 
 		batch.items[batch.count].position = safe_point_position;
-		batch.items[batch.count].source_index = safe_point_index;
+		batch.items[batch.count].safe_point_index = safe_point_index;
 		batch.count++;
 	}
 }
@@ -375,7 +376,7 @@ void selectLowestCostSafePoint(const RtlRouteRequest &request, const ProjectionC
 				goal_path = path;
 				plan.goal_type = GoalType::kSafePoint;
 				plan.goal_position = reference.position;
-				plan.safe_point_index = reference.source_index;
+				plan.safe_point_index = reference.safe_point_index;
 				plan.branch_off_position = branch_off.projection;
 				// The leg to the rally point is flown level, at least the arrival height above it. Example: a rally
 				// point on a hill above the route.
@@ -440,34 +441,12 @@ FailureReason selectSafePoint(const Provider &provider,
 	return plan.goal_type != GoalType::kNone ? FailureReason::kNone : scan_failure_reason;
 }
 
-// The leg from the route start to Home, under the fence rules of a leg to a rally point. It is flown level, so the
-// point checked above Home is at the altitude of the route start. Returns false if the checks are unavailable.
-bool checkHomeLeg(const PathChecker &path_checker, ProjectionReferenceBatch &batch, const Position &route_start,
-		  const Position &home, bool &clear)
-{
-	ProjectionReference &reference = batch.items[0];
-	batch.count = 1;
-	batch.safe_point_arrival_height_m = route_start.alt - home.alt;
-	reference.position = home;
-	reference.source_index = 0; // Not a rally point: 0 only tells pruneCandidates() this is not the vehicle.
-	reference.candidate_buffer.candidates[0].projection = route_start;
-	reference.candidate_buffer.count = 1;
-
-	if (!path_checker.pruneCandidates(batch)) {
-		return false;
-	}
-
-	clear = reference.candidate_buffer.count == 1;
-	return true;
-}
-
 // Fill the empty plan with Home or the mission landing, whichever is the shorter flight.
 // Returns kGeofenceUnavailable when the leg to Home cannot be checked.
 FailureReason selectHomeOrMissionLanding(const Provider &provider,
 		const PathChecker *path_checker,
 		const RtlRouteRequest &request,
 		const ProjectionContext &projection_context,
-		ProjectionReferenceBatch &batch,
 		RtlRoutePlan &plan,
 		RoutePath &goal_path)
 {
@@ -482,7 +461,7 @@ FailureReason selectHomeOrMissionLanding(const Provider &provider,
 	    && (route_start.alt > home.alt)) {
 		bool leg_clear = true;
 
-		if (path_checker && !checkHomeLeg(*path_checker, batch, route_start, home, leg_clear)) {
+		if (path_checker && !path_checker->checkHomeLeg(route_start, home, leg_clear)) {
 			return FailureReason::kGeofenceUnavailable;
 		}
 
@@ -539,7 +518,7 @@ FailureReason selectBestGoal(const Provider &provider,
 	}
 
 	const FailureReason fallback_status = selectHomeOrMissionLanding(provider, path_checker, request, projection_context,
-					      batch, plan, goal_path);
+					      plan, goal_path);
 
 	if (fallback_status != FailureReason::kNone) {
 		return fallback_status;

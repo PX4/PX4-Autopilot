@@ -343,6 +343,7 @@ TEST_F(MissionRouteProjectionLocalSegmentTest, JumpEdgeWithNominalTwinRespectsAn
 					projection.collectVehicleProjection(vehicle, mission_index, config, batch, projection_context);
 
 				ASSERT_EQ(status, mission_route::FailureReason::kNone) << mission_route::failureReasonString(status);
+				EXPECT_EQ(batch.source, mission_route::ProjectionSource::kVehicle);
 				EXPECT_EQ(projection_context.route_projection.segment.isLoop(), anchored);
 				EXPECT_EQ(projection_context.route_projection.segment.jump_item_index, anchored ? 3 : -1);
 				EXPECT_EQ(projection_context.route_projection.segment.start.idx, 1);
@@ -354,7 +355,7 @@ TEST_F(MissionRouteProjectionLocalSegmentTest, JumpEdgeWithNominalTwinRespectsAn
 
 	// A safe point scan has no anchor: at the same point it keeps only the nominal twin, whatever the vehicle flies.
 	auto batch = singleReferenceBatch(vehicle);
-	batch.items[0].source_index = 0;
+	batch.source = mission_route::ProjectionSource::kSafePoint;
 	mission_route::RouteDistanceSummary distances{};
 	ASSERT_EQ(projection.findProjectionCandidates(scanRequest(0.f), batch, distances),
 		  mission_route::FailureReason::kNone);

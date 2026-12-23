@@ -54,6 +54,14 @@ public:
 	virtual bool pruneCandidates(ProjectionReferenceBatch &batch) const = 0;
 
 	/**
+	 * Check that the vehicle can fly level from the first route point to Home
+	 * while keeping the contingency margin. Home must be inside the geofence
+	 * at both the arrival and landing altitudes.
+	 * Return false if unavailable. Otherwise, clear indicates whether all checks pass.
+	 */
+	virtual bool checkHomeLeg(const Position &route_start, const Position &home, bool &clear) const = 0;
+
+	/**
 	 * Check one segment from the vehicle. Return false if unavailable; otherwise clear says whether it passes.
 	 * Never pass another start point: a vehicle in breach may pass unchecked so it can recover.
 	 */
