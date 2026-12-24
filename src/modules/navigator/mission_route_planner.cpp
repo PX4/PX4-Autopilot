@@ -42,6 +42,7 @@
 
 #include "mission_route_planner.h"
 
+#include "mission_item_utils.h"
 #include "mission_route_path_checker.h"
 #include "mission_route_projection.h"
 #include "mission_route_provider.h"
@@ -449,8 +450,9 @@ FailureReason selectHomeOrMissionLanding(const Provider &provider,
 	// Fly back to the first position item, then level to Home. At Home altitude that leg would arrive at ground level.
 	if (start_item != nullptr && extractMissionPosition(*start_item, home_altitude_amsl, route_start)
 	    && (route_start.alt > home.alt)) {
-		if (request.is_fixed_wing) {
+		if (request.is_fixed_wing || request.is_vtol) {
 			// It circles above Home, so it arrives as high as above a rally point. Example: not at the 25 m of a TAKEOFF item.
+			// A VTOL that hovers now can arrive in forward flight.
 			route_start.alt = math::max(route_start.alt, home.alt + request.safe_point_arrival_height_m);
 		}
 
@@ -483,7 +485,8 @@ FailureReason selectHomeOrMissionLanding(const Provider &provider,
 					 GoalProjectionLocation::kOutsideActiveLoopJump);
 
 		const RouteProjectionCandidate &projection = projection_context.route_projection;
-		const bool join_on_landing_leg = request.is_fixed_wing && isLandingCmd(path_to_land.first_item.nav_cmd);
+		const bool join_on_landing_leg = request.is_fixed_wing && request.lands_as_fixed_wing
+						 && path_to_land.first_item.nav_cmd == NAV_CMD_LAND;
 		const bool returns_to_approach = join_on_landing_leg && projection.dist.along_segment_m > request.acceptance_radius_m;
 
 		// The projection has the approach waypoint's altitude. Use the waypoint as the start of the descent
@@ -673,6 +676,54 @@ FailureReason buildProjectionContext(const Provider &provider, const MissionResu
 
 } // namespace
 
+namespace mission_route
+{
+
+// The same limit as for a rejoin. Example: with a rally point beside the start of a hover leg, a VTOL that comes back over
+// that leg stays in hover for the last metres.
+bool enoughForwardFlightToGoal(const Provider &provider, const RtlRoutePlan &plan, const Position &position, int32_t next_index)
+{
+	static constexpr float kMinForwardFlightDistanceM = 300.f;
+	Position last_position = position;
+	float distance_m = 0.f;
+
+	const auto fly_to = [&](double lat, double lon) {
+		distance_m += get_distance_to_next_waypoint(last_position.lat, last_position.lon, lat, lon);
+		last_position.lat = lat;
+		last_position.lon = lon;
+	};
+
+	for (int32_t i = next_index; i != plan.branch_off_mission_item_index; i += plan.direction_reversed ? -1 : 1) {
+		const mission_item_s *item = provider.missionItem(i);
+
+		if (item == nullptr) {
+			return false;
+		}
+
+		if (!mission_item_contains_position(*item)) {
+			continue;
+		}
+
+		fly_to(item->lat, item->lon);
+
+		if (distance_m >= kMinForwardFlightDistanceM) {
+			return true;
+		}
+
+		if (isLandingCmd(item->nav_cmd)
+		    || vtolStateAfterWaypoint(provider, i, plan.direction_reversed) == vtol_vehicle_status_s::VEHICLE_VTOL_STATE_MC) {
+			return false;
+		}
+	}
+
+	// The vehicle leaves the route for a rally point or Home.
+	fly_to(plan.branch_off_position.lat, plan.branch_off_position.lon);
+	fly_to(plan.goal_position.lat, plan.goal_position.lon);
+	return distance_m >= kMinForwardFlightDistanceM;
+}
+
+} // namespace mission_route
+
 MissionRoutePlanner::MissionRoutePlanner(const Provider &provider, const PathChecker *path_checker) :
 	_provider(provider), _path_checker(path_checker)
 {
@@ -753,6 +804,10 @@ FailureReason MissionRoutePlanner::planRtlRoute(const RtlRouteRequest &request,
 		return selection_status;
 	}
 
+	// A VTOL in hover stays in hover if LAND is next.
+	const bool joins_on_final_approach = request.lands_as_fixed_wing && candidate.goal_type == GoalType::kMissionLand
+					     && goal_path.first_item.nav_cmd == NAV_CMD_LAND;
+
 	fillRouteJoinPlan(candidate, request, projection_context, goal_path);
 
 	if (!candidate.valid()) {
@@ -773,6 +828,28 @@ FailureReason MissionRoutePlanner::planRtlRoute(const RtlRouteRequest &request,
 
 	if (!candidate.skipsRoute()) {
 		status = checkJoinShortcut(_path_checker, candidate, request.vehicle_position, goal_path);
+	}
+
+	if (candidate.vtol_transition_action == VtolTransitionAction::kFrontTransition
+	    && (joins_on_final_approach
+		|| !enoughForwardFlightToGoal(_provider, candidate, candidate.join_position, candidate.first_mission_item_index))) {
+		candidate.vtol_transition_action = VtolTransitionAction::kNone;
+	}
+
+	const Position &first_waypoint = goal_path.first_item.position;
+	const bool transitions_at_waypoint = candidate.vtol_transition_action == VtolTransitionAction::kFrontTransition
+					     && get_distance_to_next_waypoint(candidate.join_position.lat, candidate.join_position.lon,
+							     first_waypoint.lat, first_waypoint.lon) < request.acceptance_radius_m;
+
+	if (transitions_at_waypoint && candidate.first_mission_item_index != candidate.branch_off_mission_item_index) {
+		// The front transition flies about 120 m past this waypoint. Return runs no commands, so it goes on to the next one
+		// instead of coming back. Example: Return starts above a delivery point.
+		const mission_item_s *next_item{nullptr};
+
+		do {
+			candidate.first_mission_item_index += candidate.direction_reversed ? -1 : 1;
+			next_item = _provider.missionItem(candidate.first_mission_item_index);
+		} while (next_item != nullptr && !mission_item_contains_position(*next_item));
 	}
 
 	if (status == FailureReason::kNone) {
