@@ -106,6 +106,12 @@ void MissionBase::updateMavlinkMission()
 	const bool mission_data_changed = mission_items_changed
 					  || (new_mission.mission_dataman_id != _mission.mission_dataman_id)
 					  || (new_mission.current_seq != _mission.current_seq);
+
+	if (new_mission.safe_points_id != _mission.safe_points_id
+	    || new_mission.safepoint_dataman_id != _mission.safepoint_dataman_id || geofence_changed) {
+		_safe_points_check_pending = true;
+	}
+
 	_mission = new_mission;
 
 	if (mission_items_changed) {
@@ -155,6 +161,7 @@ void MissionBase::updateMissionInputs()
 	parameters_update();
 
 	updateMavlinkMission();
+	checkSafePointsValid();
 
 	/* Check the mission */
 	if (_mission_check_state != MissionCheckState::Complete) {
@@ -272,6 +279,7 @@ MissionBase::on_active()
 	updateMavlinkMission();
 	updateDatamanCache();
 	updateMissionAltAfterHomeChanged();
+	checkSafePointsValid();
 
 	/* Check the mission */
 	if (_mission_check_state != MissionCheckState::Complete) {
@@ -969,6 +977,91 @@ MissionBase::check_mission_valid(bool forced)
 	}
 
 	_mission_check_state = MissionCheckState::Complete;
+}
+
+void
+MissionBase::checkSafePointsValid()
+{
+	if (_navigator->get_home_position()->update_count != _safe_points_home_counter) {
+		// Relative rally point altitudes depend on Home.
+		_safe_points_home_counter = _navigator->get_home_position()->update_count;
+		_safe_points_check_pending = true;
+	}
+
+	Geofence &geofence = _navigator->get_geofence();
+
+	if (!_safe_points_check_pending || geofence.isFenceUpdatePending() || !geofence.isReadyForPathChecks()
+	    || !_navigator->home_alt_valid()) {
+		return; // retry once the fence and Home are available
+	}
+
+	_safe_points_check_pending = false;
+
+	mission_stats_entry_s stats{};
+
+	if (!_dataman_client.readSync(DM_KEY_SAFE_POINTS_STATE, 0, reinterpret_cast<uint8_t *>(&stats), sizeof(stats))
+	    || stats.opaque_id != _mission.safe_points_id || stats.num_items > DM_KEY_SAFE_POINTS_MAX
+	    || (stats.num_items > 0 && stats.dataman_id != _mission.safepoint_dataman_id)) {
+		return; // not the rally points of this mission, a newer update follows
+	}
+
+	bool point_valid[DM_KEY_SAFE_POINTS_MAX] {};
+
+	if (!_mission_feasibility_checker.checkSafePointsFeasible(stats.dataman_id, stats.num_items, point_valid)) {
+		_safe_points_check_pending = true; // could not check, try again on the next update
+		return;
+	}
+
+	uint16_t kept = 0;
+
+	for (uint16_t i = 0; i < stats.num_items; i++) {
+		kept += point_valid[i] ? 1 : 0;
+	}
+
+	if (kept == stats.num_items) {
+		return;
+	}
+
+	// Remove only the rally points that breach the geofence. The others keep their order, in the other storage.
+	const dm_item_t target = stats.dataman_id == DM_KEY_SAFE_POINTS_0 ? DM_KEY_SAFE_POINTS_1 : DM_KEY_SAFE_POINTS_0;
+	uint16_t out = 0;
+
+	for (uint16_t i = 0; i < stats.num_items; i++) {
+		if (!point_valid[i]) {
+			continue;
+		}
+
+		mission_item_s item{};
+
+		if (!_dataman_client.readSync(static_cast<dm_item_t>(stats.dataman_id), i, reinterpret_cast<uint8_t *>(&item),
+					      sizeof(item))
+		    || !_dataman_client.writeSync(target, out, reinterpret_cast<uint8_t *>(&item), sizeof(item))) {
+			PX4_ERR("Could not prune rally points");
+			_safe_points_check_pending = true;
+			return;
+		}
+
+		out++;
+	}
+
+	mission_stats_entry_s pruned{};
+	pruned.opaque_id = stats.opaque_id + 1;
+	pruned.num_items = out;
+	pruned.dataman_id = target;
+
+	_mission.safepoint_dataman_id = pruned.dataman_id;
+	_mission.safe_points_id = pruned.opaque_id;
+
+	if (!_dataman_client.writeSync(DM_KEY_SAFE_POINTS_STATE, 0, reinterpret_cast<uint8_t *>(&pruned), sizeof(pruned))
+	    || !_dataman_client.writeSync(DM_KEY_MISSION_STATE, 0, reinterpret_cast<uint8_t *>(&_mission), sizeof(mission_s))) {
+		PX4_ERR("Could not update pruned rally points");
+		return;
+	}
+
+	_mission.timestamp = hrt_absolute_time();
+	_mission_pub.publish(_mission);
+
+	mavlink_log_warning(_navigator->get_mavlink_log_pub(), "Rally points removed: breach the geofence\t");
 }
 
 void
