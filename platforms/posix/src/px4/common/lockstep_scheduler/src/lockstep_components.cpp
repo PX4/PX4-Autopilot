@@ -79,54 +79,20 @@ void LockstepComponents::unregister_component(int component)
 		return;
 	}
 
-	_components_progress_bitset.fetch_and(~component);
-	_components_used_bitset.fetch_and(~component);
+	// The last component releases the waiter. This also runs while nothing is waiting, so don't let releases pile up.
+	if (_components_used_bitset.fetch_and(~component) == component) {
+		int value;
 
-	int components_used_bitset = _components_used_bitset;
-
-	if (_components_progress_bitset == components_used_bitset) {
-		_components_progress_bitset = 0;
-		release_waiter();
-	}
-}
-
-void LockstepComponents::lockstep_progress(int component)
-{
-	if (component <= 0) {
-		return;
-	}
-
-	// Use a bitset to mark progress of each component. We could also use a simple counter,
-	// but this is more robust (e.g. if a component calls this multiple times per cycle).
-	int prev_value = _components_progress_bitset.fetch_or(component);
-
-	// proceed if this is the last component setting its bit
-	if ((prev_value | component) == _components_used_bitset) {
-		// Note: there's a minimal race condtion here during startup: if a thread is here, and another calls
-		// register_component and is fast enough it can land here as well, thus leading to 2 unlocks in a cycle.
-		// That is acceptable though.
-		_components_progress_bitset = 0;
-		release_waiter();
-	}
-}
-
-void LockstepComponents::release_waiter()
-{
-	// This also runs while nothing is waiting, e.g. before wait_for_components() is first called, or every time
-	// a work queue goes idle while no other component is registered. Each banked post would let the waiter
-	// through one barrier without waiting.
-	int value;
-
-	if (px4_sem_getvalue(&_components_sem, &value) == 0 && value < 1) {
-		px4_sem_post(&_components_sem);
+		if (px4_sem_getvalue(&_components_sem, &value) == 0 && value < 1) {
+			px4_sem_post(&_components_sem);
+		}
 	}
 }
 
 void LockstepComponents::wait_for_components()
 {
-	if (_components_used_bitset == 0) {
-		return;
+	// The release can be from before the current components registered, so check again
+	while (_components_used_bitset != 0) {
+		px4_sem_wait(&_components_sem);
 	}
-
-	while (px4_sem_wait(&_components_sem) != 0) {}
 }

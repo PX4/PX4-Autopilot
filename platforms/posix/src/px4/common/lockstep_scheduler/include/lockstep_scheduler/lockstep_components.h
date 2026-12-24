@@ -40,8 +40,10 @@
 
 /**
  * @class LockstepComponents
- * Allows to register components (threads) that need to be updated or waited for in every lockstep cycle (barrier).
- * Registered components need to ensure they poll on topics that is updated in every lockstep cycle.
+ * Keeps simulated time from advancing while there is work to do at the current time (barrier).
+ * A component stands for such work, e.g. a work queue that isn't empty. Register it when the work is handed over, before
+ * the thread that does so unregisters its own component, and unregister it when the work is done. A registered component
+ * must not wait for time.
  */
 class LockstepComponents
 {
@@ -57,22 +59,13 @@ public:
 	void unregister_component(int component);
 
 	/**
-	 * signal an update from a component
-	 * @param component component ID
-	 */
-	void lockstep_progress(int component);
-
-	/**
-	 * Wait for all registered components to call lockstep_progress()
+	 * Wait until no component is registered
 	 * Note: only 1 thread can call this
 	 */
 	void wait_for_components();
 
 private:
-	void release_waiter();
-
 	px4_sem_t _components_sem;
 
 	std::atomic_int _components_used_bitset{0};
-	std::atomic_int _components_progress_bitset{0};
 };

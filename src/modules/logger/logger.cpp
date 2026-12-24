@@ -718,8 +718,8 @@ void Logger::run()
 	hrt_abstime next_subscribe_check = 0;
 	int next_subscribe_topic_index = -1; // this is used to distribute the checks over time
 
-	if (orb_sub_valid(polling_topic_sub)) {
-		_lockstep_component = px4_lockstep_register_component();
+	if (orb_sub_valid(polling_topic_sub) && !_lockstep_hold.start(_polling_topic_meta)) {
+		PX4_ERR("lockstep callback registration failed");
 	}
 
 	bool was_started = false;
@@ -951,7 +951,7 @@ void Logger::run()
 
 		// wait for next loop iteration...
 		if (orb_sub_valid(polling_topic_sub)) {
-			px4_lockstep_progress(_lockstep_component);
+			_lockstep_hold.release();
 
 			px4_pollfd_struct_t fds[1];
 			fds[0].fd = polling_topic_sub;
@@ -968,6 +968,8 @@ void Logger::run()
 				}
 			}
 
+			_lockstep_hold.acquire();
+
 		} else {
 			/*
 			 * We wait on the semaphore, which periodically gets updated by a high-resolution timer.
@@ -980,7 +982,7 @@ void Logger::run()
 		}
 	}
 
-	px4_lockstep_unregister_component(_lockstep_component);
+	_lockstep_hold.stop();
 
 	stop_log_file(LogType::Full);
 	stop_log_file(LogType::Mission);
@@ -1678,8 +1680,7 @@ void Logger::start_log_mavlink()
 	select_imu_fifo_instances();
 
 	// mavlink log does not work in combination with lockstep, it leads to dead-locks
-	px4_lockstep_unregister_component(_lockstep_component);
-	_lockstep_component = -1;
+	_lockstep_hold.stop();
 
 	// initialize cpu load as early as possible to get more data
 	initialize_load_output(PrintLoadReason::Preflight);

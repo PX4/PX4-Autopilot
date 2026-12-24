@@ -36,31 +36,41 @@ private:
 
 } // namespace
 
-TEST(LockstepComponents, IdleComponentsBankAtMostOneRelease)
+TEST(LockstepComponents, EarlierReleaseDoesNotPassABusyComponent)
 {
 	LockstepComponents components;
 
-	// A work queue picking up and finishing work while nothing waits yet, as before the simulator
-	// engages lockstep.
+	// GIVEN: a work queue that picked up and finished work while nothing was waiting, as before the simulator
+	// engages lockstep, and that has just picked up new work
 	for (int i = 0; i < 10; ++i) {
 		components.unregister_component(components.register_component());
 	}
 
 	const int busy = components.register_component();
-	int passed_while_busy = 0;
 
-	for (int i = 0; i < 3; ++i) {
-		Waiter waiter(components);
+	// WHEN: the simulator waits
+	Waiter waiter(components);
 
-		if (waiter.returned_within(100ms)) {
-			++passed_while_busy;
+	// THEN: it waits until the new work is done
+	EXPECT_FALSE(waiter.returned_within(100ms));
+	components.unregister_component(busy);
+	EXPECT_TRUE(waiter.returned_within(5s));
+}
 
-		} else {
-			components.unregister_component(busy);
-			EXPECT_TRUE(waiter.returned_within(5s));
-			break;
-		}
-	}
+TEST(LockstepComponents, WorkHandedOverIsWaitedFor)
+{
+	LockstepComponents components;
 
-	EXPECT_LE(passed_while_busy, 1);
+	// GIVEN: the simulator waits for a publisher
+	const int publisher = components.register_component();
+	Waiter waiter(components);
+
+	// WHEN: the publisher registers a component on behalf of a subscriber, and is done itself
+	const int subscriber = components.register_component();
+	components.unregister_component(publisher);
+
+	// THEN: the simulator waits until the subscriber is done as well
+	EXPECT_FALSE(waiter.returned_within(100ms));
+	components.unregister_component(subscriber);
+	EXPECT_TRUE(waiter.returned_within(5s));
 }
