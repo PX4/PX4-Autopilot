@@ -465,7 +465,9 @@ ControlAllocator::Run()
 			}
 
 			if (_has_slew_rate) {
-				_control_allocation[i]->applySlewRateLimit(dt);
+				// Motors are the first actuators of allocation 0, see ActuatorEffectiveness::Configuration::addActuator()
+				const int num_motors = (i == 0) ? _num_actuators[(int)ActuatorType::MOTORS] : 0;
+				_control_allocation[i]->applySlewRateLimit(dt, num_motors);
 			}
 
 			_control_allocation[i]->clipActuatorSetpoint();
