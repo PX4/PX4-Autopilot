@@ -78,6 +78,9 @@
 
 #include "Publishers/UavcanPublisherBase.hpp"
 #include "Subscribers/UavcanSubscriberBase.hpp"
+#if defined(CONFIG_UAVCANNODE_FILE_SERVER)
+# include "FileExportServer.hpp"
+#endif
 
 using namespace time_literals;
 
@@ -181,6 +184,9 @@ private:
 		BeginFirmwareUpdateCallBack;
 
 	uavcan::ServiceServer<BeginFirmwareUpdate, BeginFirmwareUpdateCallBack> _fw_update_listner;
+#if defined(CONFIG_UAVCANNODE_FILE_SERVER)
+	FileExportServer _file_export_server;
+#endif
 	void cb_beginfirmware_update(const uavcan::ReceivedDataStructure<UavcanNode::BeginFirmwareUpdate::Request> &req,
 				     uavcan::ServiceResponseDataStructure<UavcanNode::BeginFirmwareUpdate::Response> &rsp);
 
