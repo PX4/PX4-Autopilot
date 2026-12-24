@@ -152,7 +152,7 @@ TEST_F(UbxTest, ChecksumKnownVector)
 
 TEST_F(UbxTest, SingleMinimalFrame)
 {
-	// UBX-MGA class is 0x13; any class/id is fine for framing
+	// UBX-MGA class is 0x13
 	auto frame = buildUbxFrame(0x13, 0x00, {0xAA, 0xBB});
 	parser.addData(frame.data(), frame.size());
 
@@ -171,7 +171,7 @@ TEST_F(UbxTest, SingleMinimalFrame)
 
 TEST_F(UbxTest, EmptyPayloadFrame)
 {
-	auto frame = buildUbxFrame(0x05, 0x01, {});
+	auto frame = buildUbxFrame(UBX_CLASS_MGA, 0x01, {});
 	parser.addData(frame.data(), frame.size());
 
 	size_t len = 0;
@@ -179,6 +179,48 @@ TEST_F(UbxTest, EmptyPayloadFrame)
 	EXPECT_EQ(len, UBX_HEADER_LEN + UBX_CK_LEN);
 	parser.consumeMessage(len);
 	EXPECT_EQ(parser.getStats().ubx_messages, 1u);
+}
+
+TEST_F(UbxTest, RejectsNonMgaClass)
+{
+	// UBX-CFG-RST (class 0x06, id 0x04) is a receiver command, not correction data.
+	auto frame = buildUbxFrame(0x06, 0x04, {0xFF, 0xFF, 0x02, 0x00});
+	parser.addData(frame.data(), frame.size());
+
+	size_t len = 0;
+	EXPECT_EQ(parser.getNextMessage(&len), nullptr);
+	EXPECT_EQ(parser.getStats().ubx_messages, 0u);
+	EXPECT_EQ(parser.getStats().bytes_discarded, frame.size());
+}
+
+TEST_F(UbxTest, RejectsNonMgaThenAcceptsMga)
+{
+	auto cfg = buildUbxFrame(0x06, 0x04, {0xFF, 0xFF, 0x02, 0x00});
+	auto mga = buildUbxFrame(UBX_CLASS_MGA, 0x00, {0xAA, 0xBB});
+	std::vector<uint8_t> stream = cfg;
+	stream.insert(stream.end(), mga.begin(), mga.end());
+
+	const uint8_t *frame = nullptr;
+	size_t len = 0;
+	CorrectionProtocol protocol = CorrectionProtocol::Rtcm3;
+
+	// Feed one byte at a time so the class check also sees split headers.
+	for (uint8_t byte : stream) {
+		parser.addData(&byte, 1);
+		frame = parser.getNextMessage(&len, &protocol);
+
+		if (frame != nullptr) {
+			break;
+		}
+	}
+
+	ASSERT_NE(frame, nullptr);
+	EXPECT_EQ(protocol, CorrectionProtocol::Ubx);
+	EXPECT_EQ(len, mga.size());
+	EXPECT_EQ(std::memcmp(frame, mga.data(), mga.size()), 0);
+	parser.consumeMessage(len);
+	EXPECT_EQ(parser.getStats().ubx_messages, 1u);
+	EXPECT_EQ(parser.getStats().bytes_discarded, cfg.size());
 }
 
 TEST_F(UbxTest, MultipleFrames)
