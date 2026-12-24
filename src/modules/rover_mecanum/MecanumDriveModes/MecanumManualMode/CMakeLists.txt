@@ -36,4 +36,4 @@ px4_add_library(MecanumManualMode
 )
 
 target_include_directories(MecanumManualMode PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
-target_link_libraries(MecanumManualMode PUBLIC Sticks)
+target_link_libraries(MecanumManualMode PUBLIC Sticks StickYaw)
