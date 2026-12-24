@@ -14,6 +14,6 @@ float32 throttle_min # [norm] [@range 0,1] Defaults to FW_THR_MIN if NAN.
 float32 throttle_max # [norm] [@range 0,1] Defaults to FW_THR_MAX if NAN.
 float32 climb_rate_target # [m/s] Target climbrate to change altitude. Defaults to FW_T_CLMB_R_SP if NAN. Not used if height_rate is directly set in FixedWingLongitudinalSetpoint.
 float32 sink_rate_target # [m/s] Target sinkrate to change altitude. Defaults to FW_T_SINK_R_SP if NAN. Not used if height_rate is directly set in FixedWingLongitudinalSetpoint.
-float32 speed_weight # [-] [@range 0,2] 0=pitch controls altitude only, 2=pitch controls airspeed only
+float32 speed_weight # [-] [@range 0,2] Split of a total energy rate shortfall the throttle cannot remove. 0: all into airspeed, altitude is held. 2: all into altitude, airspeed is held. Defaults to FW_T_SPDWEIGHT if NAN.
 bool enforce_low_height_condition # If true, the altitude controller is configured with an alternative timeconstant for tighter altitude tracking
 bool disable_underspeed_protection # If true, underspeed handling is disabled in the altitude controller

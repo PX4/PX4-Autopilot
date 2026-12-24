@@ -223,7 +223,7 @@ public:
 		float tas_min;				///< True airspeed demand lower limit [m/s].
 		float tas_stall;			///< True stall airspeed [m/s].
 		float tas_max;				///< True airspeed demand upper limit [m/s].
-		float tas_trim;				///< True airspeed trim [m/s].
+		float tas_trim;				///< True trim airspeed [m/s].
 		float pitch_max;			///< Maximum absolute pitch angle setpoint [rad].
 		float pitch_min;			///< Minimum absolute pitch angle setpoint [rad].
 		float level_flight_pitch;		///< Pitch angle in level flight at trim airspeed, fed forward at zero climb angle [rad].
@@ -240,7 +240,6 @@ public:
 
 		// Energy control param
 		float ste_rate_time_const;				///< Filter time constant for specific total energy rate (damping path) [s].
-		float seb_rate_ff;					///< Specific energy balance rate feedforward gain.
 
 		// Pitch control param
 		float pitch_speed_weight;				///< Speed control weighting used by pitch demand calculation.
@@ -271,6 +270,7 @@ public:
 		float energy_balance_rate_sp;			///< Energy balance rate setpoint [m²/s³].
 		float pitch_integrator;				///< Pitch control integrator state, a correction added to the pitch setpoint [rad].
 		float throttle_integrator;			///< Throttle control integrator state [-].
+		float pitch_speed_weight;			///< Speed weight the pitch loop applies after underspeed, fast descend and altitude priority [0,2].
 	};
 
 	/**
@@ -482,43 +482,23 @@ private:
 	/**
 	 * @brief Update specific energy balance weights.
 	 *
+	 * @param setpoint is the control setpoints.
+	 * @param input is the current input measurement of the UAS.
 	 * @param param is the control parameters.
 	 * @param flag is the control flags.
 	 * @return Weights used for the specific energy balance.
 	 */
-	SpecificEnergyWeighting _updateSpeedAltitudeWeights(const Param &param, const Flag &flag);
+	SpecificEnergyWeighting _updateSpeedAltitudeWeights(const Setpoint &setpoint, const Input &input, const Param &param,
+			const Flag &flag) const;
 	/**
-	 * @brief Calculate the specific kinetic energy rate setpoint used by the pitch loop.
+	 * @brief Altitude priority between trim airspeed and a higher airspeed setpoint.
 	 *
 	 * @param setpoint is the control setpoints.
 	 * @param input is the current input measurement of the UAS.
-	 * @param limit is the specific total energy rate limits in [m²/s³].
 	 * @param param is the control parameters.
-	 * @param flag is the control flags.
-	 * @param weight is the weighting use of the potential and kinetic energy.
-	 * @return specific kinetic energy rate setpoint in [m²/s³].
+	 * @return Ratio [0,1] by which the nominal speed weight is lowered towards 0.
 	 */
-	float _calcPitchControlSkeRateSetpoint(const Setpoint &setpoint, const Input &input, const STERateLimit &limit,
-					       const Param &param, const Flag &flag, const SpecificEnergyWeighting &weight) const;
-	/**
-	 * @brief Specific energy rates as seen by the pitch loop.
-	 *
-	 * The airspeed setpoint is capped as in _calcPitchControlSkeRateSetpoint, and between trim airspeed and the
-	 * airspeed setpoint the kinetic energy rate estimate is removed as well, so that pitch does not counter the
-	 * throttle's acceleration.
-	 *
-	 * @param setpoint is the control setpoints.
-	 * @param input is the current input measurement of the UAS.
-	 * @param limit is the specific total energy rate limits in [m²/s³].
-	 * @param specific_energy_rates is the specific energy rates of the outer loops in [m²/s³].
-	 * @param param is the control parameters.
-	 * @param flag is the control flags.
-	 * @param weight is the weighting use of the potential and kinetic energy.
-	 * @return specific energy rates for the pitch loop in [m²/s³].
-	 */
-	SpecificEnergyRates _calcPitchControlEnergyRates(const Setpoint &setpoint, const Input &input,
-			const STERateLimit &limit, const SpecificEnergyRates &specific_energy_rates, const Param &param,
-			const Flag &flag, const SpecificEnergyWeighting &weight) const;
+	static float _altitudePriorityRatio(const Setpoint &setpoint, const Input &input, const Param &param);
 	/**
 	 * @brief Calculate pitch control.
 	 *
@@ -555,26 +535,49 @@ private:
 	void _calcPitchControlUpdate(float dt, const Input &input, const ControlValues &seb_rate, const Param &param);
 
 	/**
-	 * @brief Derivative of the specific energy balance rate with respect to the climb angle.
+	 * @brief Climb angle that realises a specific energy balance rate.
+	 *
+	 * The balance rate depends on the throttle as well as on the climb angle, SEB rate = 2 g V gamma - STE rate,
+	 * so the total energy rate the throttle flies has to be added back. With the speed weight w the balance rate is
+	 * SEB rate = 2 g V gamma - w STE rate, so gamma = (SEB rate + w STE rate) / (2 g V).
+	 * For a balance rate increment at unchanged throttle pass a zero total energy rate.
 	 *
 	 * Uses the filtered true airspeed, which is trim airspeed without a valid measurement, floored at the minimum
 	 * airspeed so the conversion stays well conditioned at low or invalid airspeed.
 	 *
+	 * @param seb_rate is the specific energy balance rate to realise in [m²/s³].
+	 * @param ste_rate is the specific total energy rate the throttle flies in [m²/s³].
+	 * @param speed_weight is the speed weight w of the balance rate, the kinetic energy weighting [0, 2].
 	 * @param input is the current input measurement of the UAS.
 	 * @param param is the control parameters.
-	 * @return climb angle to specific energy balance rate gain in [m²/s³/rad].
+	 * @return climb angle in [rad].
 	 */
-	static float _climbAngleToSebRate(const Input &input, const Param &param);
+	static float _sebRateToClimbAngle(float seb_rate, float ste_rate, float speed_weight, const Input &input,
+					  const Param &param);
+
+	/**
+	 * @brief Specific total energy rate the pitch assumes the throttle flies.
+	 *
+	 * @param limit is the specific total energy rate limits in [m²/s³].
+	 * @param pitch_specific_energy_rates is the specific energy rates of the pitch loop.
+	 * @param param is the control parameters.
+	 * @return specific total energy rate in [m²/s³].
+	 */
+	float _calcPitchControlSteRate(const STERateLimit &limit, const SpecificEnergyRates &pitch_specific_energy_rates,
+				       const Param &param) const;
 
 	/**
 	 * @brief Calculate the pitch control output function.
 	 *
 	 * @param input is the current input measurement of the UAS.
 	 * @param seb_rate is the specific energy balance rate in [m²/s³].
+	 * @param ste_rate_setpoint is the specific total energy rate setpoint the throttle flies in [m²/s³].
+	 * @param weight is the speed and altitude weighting of the balance rate.
 	 * @param param is the control parameters.
 	 * @return absolute pitch setpoint [rad].
 	 */
-	float _calcPitchControlOutput(const Input &input, const ControlValues &seb_rate, const Param &param) const;
+	float _calcPitchControlOutput(const Input &input, const ControlValues &seb_rate, float ste_rate_setpoint,
+				      const SpecificEnergyWeighting &weight, const Param &param) const;
 
 	/**
 	 * @brief Update controlled throttle setpoint.
@@ -742,8 +745,6 @@ public:
 
 	void set_ste_rate_time_const(float time_const) { _control_param.ste_rate_time_const = time_const; }
 
-	void set_seb_rate_ff_gain(float ff_gain) { _control_param.seb_rate_ff = ff_gain; }
-
 	/**
 	 * Set the pitch angle in level flight at trim airspeed [rad], fed forward as the pitch at zero climb angle
 	 */
@@ -860,7 +861,6 @@ private:
 		.altitude_setpoint_gain_ff = 0.0f,
 		.airspeed_error_gain = 0.1f,
 		.ste_rate_time_const = 0.1f,
-		.seb_rate_ff = 1.0f,
 		.pitch_speed_weight = 1.0f,
 		.integrator_gain_pitch = 0.0f,
 		.pitch_damping_gain = 0.0f,
