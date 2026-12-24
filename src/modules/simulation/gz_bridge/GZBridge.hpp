@@ -203,6 +203,7 @@ private:
 	matrix::Vector3d _velocity_prev{};
 	matrix::Quatf _attitude_prev{};
 	hrt_abstime _timestamp_prev{};
+	bool _have_previous_velocity{false};
 
 	const std::string _world_name;
 	const std::string _model_name;

@@ -154,6 +154,36 @@ failure_injection_s airspeedFailure(uint8_t failure_type)
 
 } // namespace
 
+TEST(GZBridge, GroundTruthLinearDerivativesAtStartup)
+{
+	GZBridge bridge{"default", "x500"};
+	uORB::Subscription position_sub{ORB_ID(vehicle_local_position_groundtruth)};
+	vehicle_local_position_s position{};
+	position_sub.copy(&position);
+
+	auto publish_position = [&](uint64_t timestamp, double north) {
+		auto message = modelPose(gz::math::Quaterniond::Identity, timestamp);
+		message.mutable_pose(0)->mutable_position()->set_y(north);
+		GZBridgeTestPeer::poseInfoCallback(bridge, message);
+		return position_sub.update(&position);
+	};
+
+	// The initial position is an offset from the world origin, not a displacement.
+	ASSERT_TRUE(publish_position(100_ms, 10.0));
+	EXPECT_FLOAT_EQ(position.x, 10.f);
+	EXPECT_FLOAT_EQ(position.vx, 0.f);
+	EXPECT_FLOAT_EQ(position.ax, 0.f);
+
+	// Two poses give the first velocity, three give the first acceleration.
+	ASSERT_TRUE(publish_position(200_ms, 10.2));
+	EXPECT_FLOAT_EQ(position.vx, 2.f);
+	EXPECT_FLOAT_EQ(position.ax, 0.f);
+
+	ASSERT_TRUE(publish_position(300_ms, 10.5));
+	EXPECT_FLOAT_EQ(position.vx, 3.f);
+	EXPECT_FLOAT_EQ(position.ax, 10.f);
+}
+
 TEST(GZBridge, GroundTruthAngularVelocityAcrossHeadingWrap)
 {
 	GZBridge bridge{"default", "x500"};
