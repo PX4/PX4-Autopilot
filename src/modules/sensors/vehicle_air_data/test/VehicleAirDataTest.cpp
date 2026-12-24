@@ -41,6 +41,8 @@
 
 #include <drivers/drv_hrt.h>
 #include <hrt_work.h>
+#include <lib/atmosphere/atmosphere.h>
+#include <lib/geo/geo.h>
 #include <parameters/param.h>
 #include <px4_platform_common/time.h>
 #include <uORB/Publication.hpp>
@@ -48,6 +50,7 @@
 #include <uORB/topics/estimator_status_flags.h>
 #include <uORB/topics/parameter_update.h>
 #include <uORB/topics/sensor_baro.h>
+#include <uORB/topics/vehicle_air_data.h>
 #include <uORB/topics/vehicle_command.h>
 #include <uORB/topics/vehicle_gnss.h>
 #include <uORB/topics/vehicle_status.h>
@@ -102,6 +105,9 @@ public:
 
 		// a new subscriber reads the last published command, which must not be the external altitude of another test
 		_vehicle_command_pub.publish(vehicle_command_s{});
+
+		setParam("SENS_OAT_SRC", 0);
+		setParamFloat("SENS_BARO_OAT", 15.f);
 	}
 
 	static void setParam(const char *name, int32_t value)
@@ -187,6 +193,7 @@ public:
 		vehicle_status_s status{};
 		status.timestamp = hrt_absolute_time();
 		status.arming_state = armed ? vehicle_status_s::ARMING_STATE_ARMED : vehicle_status_s::ARMING_STATE_DISARMED;
+		status.armed_time = armed ? status.timestamp : 0;
 		_vehicle_status_pub.publish(status);
 	}
 
@@ -451,4 +458,199 @@ TEST_F(VehicleAirDataTest, ExternalAltitudeIgnoredWhileArmed)
 
 	EXPECT_GT(offset, 150.f);
 	EXPECT_LT(offset, 210.f);
+}
+
+TEST_F(VehicleAirDataTest, OutsideAirTemperatureScalesAltitudeFromTakeoff)
+{
+	setPriority(0, 75);
+	setParam("SENS_BAR_AUTOCAL", 0);
+	setParam("SENS_OAT_SRC", 1);
+	setParamFloat("SENS_BARO_OAT", -5.f);
+
+	VehicleAirDataTestable module;
+	uORB::Subscription vehicle_air_data_sub{ORB_ID(vehicle_air_data)};
+
+	// a little noise, as the voter flags a long run of identical samples as stale
+	int sample_count = 0;
+	auto feed = [&](float pressure_pa, bool armed) {
+		publishSample(0, pressure_pa + ((sample_count++ % 2) ? 0.5f : -0.5f));
+		publishEstimatorStatusFlags(armed);
+	};
+
+	publishVehicleStatus(false);
+	runFor(module, 1_s, [&]() { feed(kPressurePa, false); });
+
+	vehicle_air_data_s air_data{};
+	ASSERT_TRUE(vehicle_air_data_sub.copy(&air_data));
+	EXPECT_NEAR(air_data.baro_alt_meter, 0.f, 0.05f);
+
+	// pressure 100 m above takeoff in a -5 degC air column with the standard lapse rate
+	const float temperature_takeoff = -5.f - atmosphere::kAbsoluteNullCelsius;
+	const float pressure_air = kPressurePa * powf((temperature_takeoff + atmosphere::kTempGradient * 100.f) / temperature_takeoff,
+				   -CONSTANTS_ONE_G / (atmosphere::kTempGradient * atmosphere::kAirGasConstant));
+
+	// the standard atmosphere alone would show about 106 m
+	ASSERT_GT(atmosphere::getAltitudeFromPressure(pressure_air, kPressurePa), 105.f);
+
+	publishVehicleStatus(true);
+
+	// pressure disturbed after arming, e.g. by prop wash, must not move the pre-arm reference
+	runFor(module, 1_s, [&]() { feed(kPressurePa + 60.f, true); });
+	runFor(module, 1_s, [&]() { feed(pressure_air, true); });
+
+	ASSERT_TRUE(vehicle_air_data_sub.copy(&air_data));
+	EXPECT_NEAR(air_data.baro_alt_meter, 100.f, 0.1f);
+
+	publishVehicleStatus(false);
+}
+
+TEST_F(VehicleAirDataTest, OutsideAirTemperatureOffByDefault)
+{
+	setPriority(0, 75);
+	setParam("SENS_BAR_AUTOCAL", 0);
+	setParamFloat("SENS_BARO_OAT", -5.f);
+
+	VehicleAirDataTestable module;
+	uORB::Subscription vehicle_air_data_sub{ORB_ID(vehicle_air_data)};
+
+	int sample_count = 0;
+	auto feed = [&](float pressure_pa, bool armed) {
+		publishSample(0, pressure_pa + ((sample_count++ % 2) ? 0.5f : -0.5f));
+		publishEstimatorStatusFlags(armed);
+	};
+
+	publishVehicleStatus(false);
+	runFor(module, 1_s, [&]() { feed(kPressurePa, false); });
+
+	publishVehicleStatus(true);
+
+	const float pressure_air = kPressurePa - 1200.f;
+	runFor(module, 1_s, [&]() { feed(pressure_air, true); });
+
+	vehicle_air_data_s air_data{};
+	ASSERT_TRUE(vehicle_air_data_sub.copy(&air_data));
+	EXPECT_NEAR(air_data.baro_alt_meter, atmosphere::getAltitudeFromPressure(pressure_air, kPressurePa), 0.1f);
+	EXPECT_NE(air_data.temperature_source, 3);
+
+	publishVehicleStatus(false);
+}
+
+TEST_F(VehicleAirDataTest, OutsideAirTemperatureIgnoresCalibrationOffset)
+{
+	setPriority(0, 75);
+	setParam("SENS_BAR_AUTOCAL", 0);
+	setParam("SENS_OAT_SRC", 1);
+	setParamFloat("SENS_BARO_OAT", -5.f);
+
+	// an offset as GNSS calibration leaves it on a day with a QNH of about 1030 hPa
+	setParamFloat(kOffsetParams[0], 1700.f);
+
+	VehicleAirDataTestable module;
+	uORB::Subscription vehicle_air_data_sub{ORB_ID(vehicle_air_data)};
+
+	int sample_count = 0;
+	auto feed = [&](float pressure_pa, bool armed) {
+		publishSample(0, pressure_pa + ((sample_count++ % 2) ? 0.5f : -0.5f));
+		publishEstimatorStatusFlags(armed);
+	};
+
+	publishVehicleStatus(false);
+	runFor(module, 1_s, [&]() { feed(kPressurePa, false); });
+
+	vehicle_air_data_s air_data{};
+	ASSERT_TRUE(vehicle_air_data_sub.copy(&air_data));
+	const float altitude_takeoff = air_data.baro_alt_meter;
+
+	// pressure 100 m above takeoff in a -5 degC air column with the standard lapse rate
+	const float temperature_takeoff = -5.f - atmosphere::kAbsoluteNullCelsius;
+	const float pressure_air = kPressurePa * powf((temperature_takeoff + atmosphere::kTempGradient * 100.f) / temperature_takeoff,
+				   -CONSTANTS_ONE_G / (atmosphere::kTempGradient * atmosphere::kAirGasConstant));
+
+	publishVehicleStatus(true);
+	runFor(module, 1_s, [&]() { feed(pressure_air, true); });
+
+	// a ratio of offset pressures would read about 1.7 m more
+	ASSERT_TRUE(vehicle_air_data_sub.copy(&air_data));
+	EXPECT_NEAR(air_data.baro_alt_meter - altitude_takeoff, 100.f, 0.1f);
+
+	publishVehicleStatus(false);
+}
+
+TEST_F(VehicleAirDataTest, OutsideAirTemperatureChangeWhileArmedWaitsForDisarm)
+{
+	setPriority(0, 75);
+	setParam("SENS_BAR_AUTOCAL", 0);
+	setParam("SENS_OAT_SRC", 1);
+	setParamFloat("SENS_BARO_OAT", -5.f);
+
+	VehicleAirDataTestable module;
+	uORB::Subscription vehicle_air_data_sub{ORB_ID(vehicle_air_data)};
+
+	int sample_count = 0;
+	auto feed = [&](float pressure_pa, bool armed) {
+		publishSample(0, pressure_pa + ((sample_count++ % 2) ? 0.5f : -0.5f));
+		publishEstimatorStatusFlags(armed);
+	};
+
+	publishVehicleStatus(false);
+	runFor(module, 1_s, [&]() { feed(kPressurePa, false); });
+
+	// pressure 100 m above takeoff in a -5 degC air column with the standard lapse rate
+	const float temperature_takeoff = -5.f - atmosphere::kAbsoluteNullCelsius;
+	const float pressure_air = kPressurePa * powf((temperature_takeoff + atmosphere::kTempGradient * 100.f) / temperature_takeoff,
+				   -CONSTANTS_ONE_G / (atmosphere::kTempGradient * atmosphere::kAirGasConstant));
+
+	publishVehicleStatus(true);
+	runFor(module, 1_s, [&]() { feed(pressure_air, true); });
+
+	// 20 K warmer would read about 7.5 m higher, long enough for the throttled parameter update
+	setParamFloat("SENS_BARO_OAT", 15.f);
+	publishParameterUpdate();
+	runFor(module, 1200_ms, [&]() { feed(pressure_air, true); });
+
+	vehicle_air_data_s air_data{};
+	ASSERT_TRUE(vehicle_air_data_sub.copy(&air_data));
+	EXPECT_NEAR(air_data.baro_alt_meter, 100.f, 0.1f);
+
+	publishVehicleStatus(false);
+}
+
+TEST_F(VehicleAirDataTest, OutsideAirTemperatureSetsAmbientTemperature)
+{
+	setPriority(0, 75);
+	setParam("SENS_BAR_AUTOCAL", 0);
+	setParam("SENS_OAT_SRC", 1);
+	setParamFloat("SENS_BARO_OAT", -5.f);
+
+	VehicleAirDataTestable module;
+	uORB::Subscription vehicle_air_data_sub{ORB_ID(vehicle_air_data)};
+
+	int sample_count = 0;
+	auto feed = [&](float pressure_pa, bool armed) {
+		publishSample(0, pressure_pa + ((sample_count++ % 2) ? 0.5f : -0.5f));
+		publishEstimatorStatusFlags(armed);
+	};
+
+	publishVehicleStatus(false);
+	runFor(module, 1_s, [&]() { feed(kPressurePa, false); });
+
+	// the test barometer is external, its own 20 degC would be used otherwise
+	vehicle_air_data_s air_data{};
+	ASSERT_TRUE(vehicle_air_data_sub.copy(&air_data));
+	EXPECT_NEAR(air_data.ambient_temperature, -5.f, 0.01f);
+	EXPECT_EQ(air_data.temperature_source, 3);
+
+	// pressure 100 m above takeoff in a -5 degC air column with the standard lapse rate
+	const float temperature_takeoff = -5.f - atmosphere::kAbsoluteNullCelsius;
+	const float pressure_air = kPressurePa * powf((temperature_takeoff + atmosphere::kTempGradient * 100.f) / temperature_takeoff,
+				   -CONSTANTS_ONE_G / (atmosphere::kTempGradient * atmosphere::kAirGasConstant));
+
+	publishVehicleStatus(true);
+	runFor(module, 1_s, [&]() { feed(pressure_air, true); });
+
+	ASSERT_TRUE(vehicle_air_data_sub.copy(&air_data));
+	EXPECT_NEAR(air_data.ambient_temperature, -5.65f, 0.01f);
+	EXPECT_NEAR(air_data.rho, atmosphere::getDensityFromPressureAndTemp(air_data.baro_pressure_pa, -5.65f), 0.001f);
+
+	publishVehicleStatus(false);
 }

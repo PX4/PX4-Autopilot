@@ -89,6 +89,7 @@ private:
 		DEFAULT_TEMP = 0,
 		EXTERNAL_BARO = 1,
 		AIRSPEED = 2,
+		OUTSIDE_AIR = 3,
 	};
 
 	float AirTemperatureUpdate(const float temperature_baro, TemperatureSource &source, const hrt_abstime time_now_us);
@@ -143,6 +144,10 @@ private:
 
 	float _sensor_diff[MAX_SENSOR_COUNT] {}; // filtered differences between sensor instances
 
+	float _pressure_takeoff[MAX_SENSOR_COUNT] {}; // reference for the outside air temperature, last sample before arming
+	hrt_abstime _armed_time{0};
+	float _outside_air_temperature{NAN}; // [degC] selected source as of the last disarmed cycle, NAN for none
+
 	uint8_t _priority[MAX_SENSOR_COUNT] {};
 
 	int8_t _selected_sensor_sub_index{-1};
@@ -162,7 +167,9 @@ private:
 	DEFINE_PARAMETERS(
 		(ParamFloat<px4::params::SENS_BARO_QNH>) _param_sens_baro_qnh,
 		(ParamFloat<px4::params::SENS_BARO_RATE>) _param_sens_baro_rate,
-		(ParamBool<px4::params::SENS_BAR_AUTOCAL>) _param_sens_bar_autocal
+		(ParamBool<px4::params::SENS_BAR_AUTOCAL>) _param_sens_bar_autocal,
+		(ParamFloat<px4::params::SENS_BARO_OAT>) _param_sens_baro_oat,
+		(ParamInt<px4::params::SENS_OAT_SRC>) _param_sens_oat_src
 	)
 };
 }; // namespace sensors
