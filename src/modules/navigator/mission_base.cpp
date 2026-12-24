@@ -907,16 +907,17 @@ void MissionBase::handleJoinRoute(WorkItemType &new_work_item_type, mission_item
 		return;
 	}
 
-	using mission_route::VtolTransitionAction;
 	const bool at_branch_in = _work_item_type == WorkItemType::WORK_ITEM_TYPE_JOIN_ROUTE
 				  || _work_item_type == WorkItemType::WORK_ITEM_TYPE_ALIGN_HEADING;
 
 	// Reloaded after the last step of the join: fly the item as a fresh one.
-	if ((at_branch_in && _route_join_transition == VtolTransitionAction::kNone)
+	if ((at_branch_in && _route_join_transition == mission_route::VtolTransitionAction::kNone)
 	    || _work_item_type == WorkItemType::WORK_ITEM_TYPE_ROUTE_TRANSITION) {
 		resetJoinRouteState();
 		return;
 	}
+
+	const bool front_transition = _route_join_transition == mission_route::VtolTransitionAction::kFrontTransition;
 
 	// A front transition flies straight on for about 120 m, so it goes along the route: next to a waypoint, the vehicle turns
 	// towards the one after it. Example: it hovers 3 m past waypoint 6 and goes back there for a delay item, so it turns to 8.
@@ -933,15 +934,15 @@ void MissionBase::handleJoinRoute(WorkItemType &new_work_item_type, mission_item
 	if (at_branch_in) {
 		// Flown by handleVtolTransition(), which turns towards the next item before a front transition.
 		new_work_item_type = WorkItemType::WORK_ITEM_TYPE_ROUTE_TRANSITION;
-		set_vtol_transition_item(&_mission_item, _route_join_transition == VtolTransitionAction::kFrontTransition
-					 ? vtol_vehicle_status_s::VEHICLE_VTOL_STATE_FW : vtol_vehicle_status_s::VEHICLE_VTOL_STATE_MC);
+		set_vtol_transition_item(&_mission_item, front_transition ? vtol_vehicle_status_s::VEHICLE_VTOL_STATE_FW
+					 : vtol_vehicle_status_s::VEHICLE_VTOL_STATE_MC);
 
 	} else {
 		new_work_item_type = WorkItemType::WORK_ITEM_TYPE_JOIN_ROUTE;
 		setWaypointMissionItem(_mission_item, _route_join_position);
-		_mission_item.vtol_back_transition = _route_join_transition == VtolTransitionAction::kBackTransition;
+		_mission_item.vtol_back_transition = _route_join_transition == mission_route::VtolTransitionAction::kBackTransition;
 
-		if (_route_join_transition == VtolTransitionAction::kFrontTransition) {
+		if (front_transition) {
 			// Stop at the point (no next item) before the turn: in sideways flight the airflow can hold the nose until
 			// MIS_YAW_TMT fails the mission.
 			static constexpr float kStopRadiusM = 2.f;
