@@ -111,6 +111,20 @@ set_tests_properties(dyn PROPERTIES PASS_REGULAR_EXPRESSION "1: PASSED")
 sanitizer_fail_test_on_error(dyn)
 
 
+# Status output reaches the client that asks for it
+add_test(NAME sitl-mavlink_status
+	COMMAND $<TARGET_FILE:px4>
+		-s ${PX4_SOURCE_DIR}/posix-configs/SITL/init/test/test_mavlink_status
+		-t ${PX4_SOURCE_DIR}/test_data
+		${PX4_SOURCE_DIR}/ROMFS/px4fmu_test
+	WORKING_DIRECTORY ${SITL_WORKING_DIR}
+)
+
+set_tests_properties(sitl-mavlink_status PROPERTIES FAIL_REGULAR_EXPRESSION "mavlink_status FAILED")
+set_tests_properties(sitl-mavlink_status PROPERTIES PASS_REGULAR_EXPRESSION "mavlink_status PASSED")
+sanitizer_fail_test_on_error(sitl-mavlink_status)
+
+
 # run arbitrary commands
 set(test_cmds
 	hrt_test
