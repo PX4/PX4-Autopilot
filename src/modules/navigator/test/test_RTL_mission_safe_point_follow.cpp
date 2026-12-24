@@ -123,6 +123,7 @@ class MissionBaseTestNavigator : public Navigator
 public:
 	using Navigator::updateParams;
 	void setFrontTransitionInhibited(bool inhibited) { _front_transition_inhibited = inhibited; }
+	void setBackTransitionDeceleration(float deceleration) { _param_back_trans_dec_mss = deceleration; } // no VTOL module in this build
 };
 
 class RTLTestPeer : public RTL
@@ -159,8 +160,8 @@ namespace
 {
 
 enum class Step : uint8_t {
-	Climb, Join, Route, BranchOff, MoveToLand, MoveToLoiter, Wait, Land, PrecisionLand,
-	Align, FrontTransition, BackTransition, TransitionToLand // only a VTOL
+	UTurn, Climb, Join, Route, BranchOff, MoveToLand, MoveToLoiter, Wait, Land, PrecisionLand,
+	Align, FrontTransition, BackTransition, TransitionToLand, UTurnInHover, Stop // only a VTOL
 };
 
 struct ExpectedStep {
@@ -175,6 +176,8 @@ struct ExpectedStep {
 const char *stepName(Step step)
 {
 	switch (step) {
+	case Step::UTurn: return "u-turn";
+
 	case Step::Climb: return "climb";
 
 	case Step::Join: return "join";
@@ -200,6 +203,10 @@ const char *stepName(Step step)
 	case Step::BackTransition: return "back transition";
 
 	case Step::TransitionToLand: return "transition to land";
+
+	case Step::UTurnInHover: return "u-turn in hover";
+
+	case Step::Stop: return "stop";
 	}
 
 	return "?";
@@ -449,6 +456,12 @@ protected:
 		uint16_t nav_cmd{NAV_CMD_WAYPOINT};
 
 		switch (expected.step) {
+		case Step::UTurn: work_item = WorkItemType::WORK_ITEM_TYPE_U_TURN; nav_cmd = NAV_CMD_LOITER_TIME_LIMIT; break;
+
+		case Step::UTurnInHover: work_item = WorkItemType::WORK_ITEM_TYPE_U_TURN; nav_cmd = NAV_CMD_DO_VTOL_TRANSITION; break;
+
+		case Step::Stop: work_item = WorkItemType::WORK_ITEM_TYPE_CLIMB; break;
+
 		case Step::Climb: work_item = WorkItemType::WORK_ITEM_TYPE_CLIMB; nav_cmd = NAV_CMD_LOITER_TO_ALT; break;
 
 		case Step::Join: work_item = WorkItemType::WORK_ITEM_TYPE_JOIN_ROUTE; break;
@@ -2326,12 +2339,96 @@ TEST_F(RtlRouteVtolTest, ForwardFlightDescendsAtTheLandingApproach)
 	expectStep({Step::Wait, 300.f, 1530.f, kHomeAlt + 30.f, 4, false}, follower, 5.f);
 
 	publishVehicle(false, true, vehicle_status_s::VEHICLE_TYPE_FIXED_WING);
+	publishLocalPosition(kAirspeed);
 	moveTo(0.f, 1000.f, kRouteAlt);
 	start(follower, mission);
 	reachStep(follower);
 	reachStep(follower);
 	reachStep(follower);
 	expectStep({Step::MoveToLoiter, 300.f, 1530.f, kRouteAlt, 4, false}, follower);
+}
+
+// WHY: Return often goes back where the vehicle came from. In forward flight, that needs space to turn around.
+// WHAT: 24 m from an area beside its circle, a VTOL turns on the circle in calm air. With 6 m/s of wind, towards the area or along it,
+// or without a wind estimate, the circle does not fit, so it turns in hover. If it cannot reach the heading there, it goes on in hover.
+TEST_F(RtlRouteVtolTest, TurnsAroundBeforeTheRoute)
+{
+	struct Row {
+		const char *name;
+		bool wind_known;
+		float wind_north;
+		float wind_east;
+		bool heading_reached;
+		std::vector<ExpectedStep> steps;
+	};
+
+	const ExpectedStep circle{Step::UTurn, 0.f, 1396.f, kRouteAlt, 1, false};
+	const ExpectedStep brake{Step::UTurnInHover, 0.f, 1356.f, kRouteAlt, 1, false};
+	const ExpectedStep stop{Step::Stop, 0.f, 1350.f, kRouteAlt, 1, false};
+	const ExpectedStep align{Step::Align, 0.f, 1350.f, kRouteAlt, 1, false};
+	const ExpectedStep front_transition{Step::FrontTransition, 0.f, 1350.f, kRouteAlt, 1, false};
+	const ExpectedStep join{Step::Join, 0.f, 1300.f, kRouteAlt, 1, false};
+	const ExpectedStep branch_off{Step::BranchOff, 0.f, 600.f, kRouteAlt, 1, false};
+	const Row rows[] {
+		{"calm", true, 0.f, 0.f, true, {circle, join, branch_off}},
+		{"6 m/s of wind towards the area", true, 0.f, 6.f, true, {brake, stop, align, front_transition, join, branch_off}},
+		{"6 m/s of wind along the area", true, 6.f, 0.f, true, {brake, stop, align, front_transition, join, branch_off}},
+		{"wind unknown", false, 0.f, 0.f, true, {brake, stop, align, front_transition, join, branch_off}},
+		{"6 m/s of wind, heading not reached", true, 0.f, 6.f, false, {brake, stop, align, join, branch_off}},
+	};
+
+	loadExclusionCircle(0.f, 1600.f, 100.f);
+	_navigator.setBackTransitionDeceleration(2.f);
+	uORB::Publication<wind_s> wind_pub{ORB_ID(wind)};
+	uint32_t mission_id = 60;
+
+	for (const Row &row : rows) {
+		SCOPED_TRACE(row.name);
+		wind_s wind{};
+		wind.timestamp = row.wind_known ? hrt_absolute_time() : 0;
+		wind.windspeed_north = row.wind_north;
+		wind.windspeed_east = row.wind_east;
+		wind_pub.publish(wind);
+
+		// Flying east, with the rally point behind.
+		RtlMissionSafePointFollow follower{&_navigator};
+		setFlightMode(true);
+		moveTo(0.f, 1300.f, kRouteAlt);
+		publishLocalPosition(kAirspeed);
+		start(follower, loadRoute(vtolMissionInForwardFlight(), {rallyPoint(100.f, 600.f)}, 3, ++mission_id));
+
+		for (const ExpectedStep &step : row.steps) {
+			SCOPED_TRACE(stepName(step.step));
+			expectStep(step, follower);
+
+			if (step.step == Step::UTurn) {
+				// It leaves the circle towards the branch-in point, not towards the branch-off point after it.
+				float north_m = NAN;
+				float east_m = NAN;
+				offsetOf(_navigator.get_position_setpoint_triplet()->next.lat, _navigator.get_position_setpoint_triplet()->next.lon,
+					 north_m, east_m);
+				EXPECT_NEAR(east_m, join.east_m, 1.f);
+				publishLocalPosition(-kAirspeed);
+
+			} else if (step.step == Step::UTurnInHover) {
+				moveTo(0.f, stop.east_m, kRouteAlt);
+				publishLocalPosition();
+
+			} else if (step.step == Step::Align) {
+				EXPECT_NEAR(FollowerPeer::missionItem(follower).yaw, -M_PI_2_F, 0.01f);
+			}
+
+			if (step.step == Step::Align && !row.heading_reached) {
+				follower.run(true); // the timeout starts
+				setParam("MIS_YAW_TMT", 0.f);
+				_navigator.updateParams();
+				follower.run(true);
+
+			} else {
+				reachVtolStep(follower);
+			}
+		}
+	}
 }
 
 // WHY: a quad-chute can happen 300 m beside the rally point, on the way to its landing approach or on the circle there.
@@ -2734,7 +2831,7 @@ INSTANTIATE_TEST_SUITE_P(
 		// Flying east on the second leg, one rally point 180 m back and one 230 m ahead: a U-turn costs a fixed-wing
 		// MIS_FW_UTURN_PEN of extra route, a multicopter nothing.
 		ActivationCase{"FixedWingFliesOnInsteadOfAUTurn", 200.f, 100.f, 2, {rallyPoint(150.f, -30.f), rallyPoint(100.f, 230.f)}, {Step::Join, 200.f, 100.f, kRouteAlt, 2, false}, 1, 30.f, 50.f, kFixedWing, 30.f, 15.f},
-		ActivationCase{"FixedWingTurnsForACheapUTurn", 200.f, 100.f, 2, {rallyPoint(150.f, -30.f), rallyPoint(100.f, 230.f)}, {Step::Join, 200.f, 100.f, kRouteAlt, 1, false}, 0, 30.f, 50.f, kFixedWing, 30.f, 15.f, 20.f},
+		ActivationCase{"FixedWingTurnsForACheapUTurn", 200.f, 100.f, 2, {rallyPoint(150.f, -30.f), rallyPoint(100.f, 230.f)}, {Step::UTurn, 200.f, 196.f, kRouteAlt, 1, false}, 0, 30.f, 50.f, kFixedWing, 30.f, 15.f, 20.f},
 		ActivationCase{"MulticopterTurnsBack", 200.f, 100.f, 2, {rallyPoint(150.f, -30.f), rallyPoint(100.f, 230.f)}, {Step::Join, 200.f, 100.f, kRouteAlt, 1, false}, 0, 30.f, 50.f, kMulticopter, 30.f, 15.f},
 		// Halfway along the last leg: a fixed-wing goes back to its start, for the whole approach.
 		ActivationCase{"FixedWingStartsTheApproachAgain", 0.f, 150.f, 4, {}, {Step::Join, 0.f, 200.f, kRouteAlt, 3, false}, UINT8_MAX, 30.f, 30.f, kFixedWing}),

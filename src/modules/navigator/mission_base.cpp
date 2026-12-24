@@ -994,6 +994,7 @@ void MissionBase::resetJoinRouteState()
 {
 	_route_join_position = {};
 	_route_join_transition = mission_route::VtolTransitionAction::kNone;
+	_route_u_turn = {};
 
 	if (_work_item_type == WorkItemType::WORK_ITEM_TYPE_JOIN_ROUTE
 	    || _work_item_type == WorkItemType::WORK_ITEM_TYPE_ROUTE_TRANSITION) {
@@ -1004,7 +1005,7 @@ void MissionBase::resetJoinRouteState()
 void MissionBase::handleJoinRoute(WorkItemType &new_work_item_type, mission_item_s next_mission_items[],
 				  size_t &num_found_items)
 {
-	if (!_route_join_position.valid()) {
+	if (!_route_join_position.valid() || handleUTurn(new_work_item_type, next_mission_items, num_found_items)) {
 		return;
 	}
 
@@ -1045,7 +1046,6 @@ void MissionBase::handleJoinRoute(WorkItemType &new_work_item_type, mission_item
 		if (_route_join_transition == VtolTransitionAction::kFrontTransition) {
 			// Stop at the point (no next item) before the turn: in sideways flight the airflow can hold the nose until
 			// MIS_YAW_TMT fails the mission.
-			static constexpr float kStopRadiusM = 2.f;
 			_mission_item.acceptance_radius = kStopRadiusM;
 			num_found_items = 0u;
 		}
@@ -1875,9 +1875,11 @@ void MissionBase::checkClimbRequired(int32_t mission_item_index)
 	// Below the branch-in point of a join, climb in place to its altitude first, as before a higher item.
 	// Not to the item's altitude: the leg to the item starts at the branch-in point.
 	if (_route_join_position.valid()) {
+		// A U-turn climbs too, so it needs no climb before.
 		const float below_branch_in_m = _route_join_position.alt - _navigator->get_global_position()->alt;
-		_mission_init_climb_altitude_amsl = mission_route::requiresInitialClimb(below_branch_in_m, _navigator->get_altitude_acceptance_radius())
-						    ? _route_join_position.alt : NAN;
+		const bool climb = _route_u_turn.type == mission_route::UTurnType::kNone
+				   && mission_route::requiresInitialClimb(below_branch_in_m, _navigator->get_altitude_acceptance_radius());
+		_mission_init_climb_altitude_amsl = climb ? _route_join_position.alt : NAN;
 		return;
 	}
 

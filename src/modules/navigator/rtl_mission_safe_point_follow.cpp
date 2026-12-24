@@ -208,6 +208,7 @@ void RtlMissionSafePointFollow::on_activation()
 	if (!_plan.skipsRoute()) {
 		_route_join_position = _plan.join_position;
 		_route_join_transition = _plan.vtol_transition_action;
+		_route_u_turn = _plan.u_turn;
 	}
 
 	_waited_at_goal = false;
@@ -415,7 +416,7 @@ void RtlMissionSafePointFollow::setActiveMissionItems()
 			prepareRouteLookahead(_mission.current_seq, next_mission_items[0u]);
 			handleInitialClimb(new_work_item_type, next_mission_items, num_found_items);
 
-		} else {
+		} else if (new_work_item_type == WorkItemType::WORK_ITEM_TYPE_ROUTE_TRANSITION) {
 			// Before a front transition it turns along the route, also where it leaves the route soon after.
 			handleVtolTransition(new_work_item_type, next_mission_items, num_found_items);
 			num_found_items = 0u; // with a next setpoint, it would fly through the point while it turns

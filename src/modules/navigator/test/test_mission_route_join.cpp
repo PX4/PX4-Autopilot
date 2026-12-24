@@ -94,6 +94,7 @@ class MissionBaseTestNavigator : public Navigator
 public:
 	using Navigator::updateParams;
 	void setFrontTransitionInhibited(bool inhibited) { _front_transition_inhibited = inhibited; }
+	void setBackTransitionDeceleration(float deceleration) { _param_back_trans_dec_mss = deceleration; } // no VTOL module in this build
 };
 
 /**
@@ -1834,6 +1835,313 @@ TEST_F(MissionRouteJoinTest, VtolJoinSkipsItsFrontTransitionAfterAQuadchute)
 		}
 
 		_navigator.setFrontTransitionInhibited(false);
+	}
+}
+
+// The vehicle flies south, away from the route: a leg 3000 m north, with a vertical landing 100 m farther.
+class MissionRouteUTurnStepsTest : public MissionRouteJoinTest
+{
+protected:
+	using WorkItem = MissionTestPeer::WorkItemType;
+	static constexpr uint8_t kHover = vehicle_status_s::VEHICLE_TYPE_ROTARY_WING;
+	static constexpr uint8_t kForwardFlight = vehicle_status_s::VEHICLE_TYPE_FIXED_WING;
+
+	void SetUp() override
+	{
+		MissionRouteJoinTest::SetUp();
+		setIntParam("MIS_ROUTE_JOIN", 1);
+		_items[2].loiter_exit_xtrack = true; // as in a landing pattern: leaves its own circle on the tangent
+	}
+
+	void startAwayFromTheRoute(MissionTestPeer &mission, float north_m, float altitude = kAlt, bool is_vtol = true)
+	{
+		publishAirborneVtol(makePositionFromOffset(kBaseLat, kBaseLon, north_m, 40.f, altitude), kForwardFlight);
+		publishVehicleStatus(is_vtol, kForwardFlight);
+		publishLocalPosition(M_PI_F, -15.f, 0.f);
+		primeNavigatorState();
+
+		if (is_vtol) {
+			loadMission(mission, _items, ++_mission_id, 2, 3);
+
+		} else {
+			loadMission(mission, {_items[0], _items[2]}, ++_mission_id, 1);
+		}
+
+		mission.run(true);
+		ASSERT_EQ(mission.workItemTypeForTest(), WorkItem::WORK_ITEM_TYPE_U_TURN);
+	}
+
+	// Another place and course, at 15 m/s.
+	void flyOn(MissionTestPeer &mission, const mission_route::Position &position, float course)
+	{
+		publishGlobalPosition(position);
+		publishLocalPosition(course, 15.f * cosf(course), 15.f * sinf(course));
+		primeNavigatorState();
+		mission.run(true);
+	}
+
+	static void expectSetpoint(const position_setpoint_s &setpoint, float north_m, float east_m, float altitude = kAlt)
+	{
+		const mission_route::Position expected = makePositionFromOffset(kBaseLat, kBaseLon, north_m, east_m, altitude);
+		EXPECT_TRUE(setpoint.valid);
+		EXPECT_LT(get_distance_to_next_waypoint(setpoint.lat, setpoint.lon, expected.lat, expected.lon), 1.f);
+		EXPECT_NEAR(setpoint.alt, expected.alt, 0.1f);
+	}
+
+	void expectCircle(float north_m, float east_m, float radius_m, bool counter_clockwise)
+	{
+		expectSetpoint(_triplet.current, north_m, east_m);
+		EXPECT_EQ(_triplet.current.type, position_setpoint_s::SETPOINT_TYPE_LOITER);
+		EXPECT_FLOAT_EQ(_triplet.current.loiter_radius, radius_m);
+		EXPECT_EQ(_triplet.current.loiter_direction_counter_clockwise, counter_clockwise);
+	}
+
+	std::vector<mission_item_s> _items{
+		makePositionItemFromOffset(kBaseLat, kBaseLon, 0.f, 0.f, kAlt),
+		makeVtolTransitionItem(vtol_vehicle_status_s::VEHICLE_VTOL_STATE_FW),
+		makePositionItemFromOffset(kBaseLat, kBaseLon, 3000.f, 0.f, kAlt, NAV_CMD_LOITER_TO_ALT),
+		makePositionItemFromOffset(kBaseLat, kBaseLon, 3100.f, 0.f, kAlt - 30.f, NAV_CMD_VTOL_LAND),
+	};
+	uint32_t _mission_id{600};
+	const position_setpoint_triplet_s &_triplet{*_navigator.get_position_setpoint_triplet()};
+};
+
+// WHY: in forward flight, a vehicle that flies away from the route needs space to turn around.
+// WHAT: it first flies a circle ahead, also to climb. It leaves the circle at the altitude of the route, once its course is within
+// 45° of the line from the centre to the branch-in point, and follows this line.
+TEST_F(MissionRouteUTurnStepsTest, TurnsOnACircle)
+{
+	// The circle is 96 m ahead. From there, the branch-in point is 96 m north and 40 m west.
+	const float exit_course = atan2f(-40.f, 96.f);
+	const auto on_circle = [](float altitude) { return makePositionFromOffset(kBaseLat, kBaseLon, 904.f, -40.f, altitude); };
+
+	for (const bool is_vtol : {false, true}) {
+		SCOPED_TRACE(is_vtol);
+		MissionTestPeer mission(&_navigator);
+		navigator_test::EventRecorder events;
+		startAwayFromTheRoute(mission, 1000.f, kAlt - 30.f, is_vtol);
+		EXPECT_TRUE(events.sent(events::ID("mission_route_u_turn")));
+		expectCircle(904.f, 40.f, 80.f, false);
+		expectSetpoint(_triplet.next, 1000.f, 0.f);
+
+		flyOn(mission, on_circle(kAlt - 11.f), exit_course);
+		EXPECT_EQ(mission.workItemTypeForTest(), WorkItem::WORK_ITEM_TYPE_U_TURN);
+
+		for (const float off_course_deg : {46.f, -46.f}) {
+			flyOn(mission, on_circle(kAlt), exit_course + math::radians(off_course_deg));
+			EXPECT_EQ(mission.workItemTypeForTest(), WorkItem::WORK_ITEM_TYPE_U_TURN);
+		}
+
+		flyOn(mission, on_circle(kAlt), exit_course + math::radians(44.f));
+		ASSERT_EQ(mission.workItemTypeForTest(), WorkItem::WORK_ITEM_TYPE_JOIN_ROUTE);
+		expectSetpoint(_triplet.previous, 904.f, 40.f);
+		expectSetpoint(_triplet.current, 1000.f, 0.f);
+		expectSetpoint(_triplet.next, 3000.f, 0.f);
+
+		reachWorkItem(mission);
+		EXPECT_EQ(mission.workItemTypeForTest(), WorkItem::WORK_ITEM_TYPE_DEFAULT);
+		expectSetpoint(_triplet.current, 3000.f, 0.f);
+	}
+}
+
+// WHY: without space for the circle, a VTOL turns in hover.
+// WHAT: it brakes straight ahead, stops where the back transition ends, climbs, turns towards the branch-in point and changes to
+// forward flight on the way there. The transition takes it past the point and higher, and it does not turn back.
+// Near the landing it goes on in hover. Next to the branch-in point it changes there, along the route.
+TEST_F(MissionRouteUTurnStepsTest, VtolTurnsInHover)
+{
+	setIntParam("MIS_UTURN_TYPE", 1);
+	_navigator.setBackTransitionDeceleration(2.f);
+	constexpr WorkItem kStop = WorkItem::WORK_ITEM_TYPE_CLIMB;
+	constexpr WorkItem kAlign = WorkItem::WORK_ITEM_TYPE_ALIGN_HEADING;
+	constexpr WorkItem kTransition = WorkItem::WORK_ITEM_TYPE_ROUTE_TRANSITION;
+	constexpr WorkItem kJoin = WorkItem::WORK_ITEM_TYPE_JOIN_ROUTE;
+
+	struct Row {
+		const char *name;
+		float north_m;
+		mission_route::Position stop;
+		std::vector<WorkItem> steps;
+		float heading_deg;
+	};
+
+	const auto stop = [](float north_m, float east_m) { return makePositionFromOffset(kBaseLat, kBaseLon, north_m, east_m, kAlt - 30.f); };
+	const Row rows[] {
+		{"far from the landing", 1000.f, stop(960.f, 40.f), {kStop, kAlign, kTransition, kJoin}, -45.f},
+		{"200 m before the landing", 2900.f, stop(2860.f, 40.f), {kStop, kJoin}, NAN},
+		{"stops 9 m from the branch-in point", 1000.f, stop(991.f, 0.f), {kStop, kJoin, kAlign, kTransition}, 0.f},
+	};
+
+	uORB::Subscription commands{ORB_ID(vehicle_command)};
+	std::vector<int> transitions;
+	const auto readTransitions = [&]() {
+		vehicle_command_s command{};
+
+		while (commands.update(&command)) {
+			if (command.command == vehicle_command_s::VEHICLE_CMD_DO_VTOL_TRANSITION) {
+				transitions.push_back(static_cast<int>(command.param1));
+			}
+		}
+	};
+
+	for (const Row &row : rows) {
+		SCOPED_TRACE(row.name);
+		_navigator.get_position_setpoint_triplet()->current.valid = false; // not near the loiter point of the row before
+		MissionTestPeer mission(&_navigator);
+		readTransitions();
+		transitions.clear();
+		startAwayFromTheRoute(mission, row.north_m, kAlt - 30.f);
+		readTransitions();
+		EXPECT_EQ(transitions, std::vector<int>({vtol_vehicle_status_s::VEHICLE_VTOL_STATE_MC}));
+		// It brakes from 15 m/s with 2 m/s^2.
+		expectSetpoint(_triplet.current, row.north_m - 56.f, 40.f);
+		publishVehicleStatus(true, kHover, false, true);
+		primeNavigatorState();
+		mission.run(true);
+		EXPECT_EQ(mission.workItemTypeForTest(), WorkItem::WORK_ITEM_TYPE_U_TURN);
+
+		publishGlobalPosition(row.stop);
+		publishLocalPosition(M_PI_F);
+		publishVehicleStatus(true, kHover);
+		primeNavigatorState();
+		mission.run(true);
+
+		const mission_route::Position past_branch_in = makePositionFromOffset(kBaseLat, kBaseLon, row.north_m + 60.f, -60.f, kAlt + 40.f);
+
+		for (const WorkItem step : row.steps) {
+			ASSERT_EQ(mission.workItemTypeForTest(), step);
+			mission_route::Position after_step{_triplet.current.lat, _triplet.current.lon, _triplet.current.alt};
+
+			if (step == kStop) {
+				EXPECT_LT(get_distance_to_next_waypoint(_triplet.current.lat, _triplet.current.lon, row.stop.lat, row.stop.lon), 1.f);
+				EXPECT_FLOAT_EQ(_triplet.current.alt, kAlt);
+				EXPECT_FALSE(_triplet.next.valid);
+
+				// It does not turn before it is back within 2 m, for example after a gust.
+				double lat{0.0};
+				double lon{0.0};
+				waypoint_from_heading_and_distance(row.stop.lat, row.stop.lon, 0.f, 3.f, &lat, &lon);
+				publishGlobalPosition({lat, lon, kAlt});
+				primeNavigatorState();
+				mission.run(true);
+				EXPECT_EQ(mission.workItemTypeForTest(), kStop);
+
+			} else if (step == kAlign) {
+				EXPECT_NEAR(_triplet.current.yaw, math::radians(row.heading_deg), 0.02f);
+				publishLocalPosition(_triplet.current.yaw);
+
+			} else if (step == kTransition) {
+				publishVehicleStatus(true, kForwardFlight);
+				after_step = past_branch_in;
+
+			} else if (_navigator.get_vstatus()->vehicle_type == kForwardFlight) {
+				expectSetpoint(_triplet.current, row.north_m, 0.f, kAlt + 40.f);
+				after_step = past_branch_in;
+
+			} else {
+				expectSetpoint(_triplet.current, row.north_m, 0.f);
+			}
+
+			publishGlobalPosition(after_step);
+			primeNavigatorState();
+			mission.run(true);
+		}
+
+		EXPECT_FALSE(mission.joinPositionForTest().valid());
+		readTransitions();
+		EXPECT_EQ(transitions.size(), PX4_ISFINITE(row.heading_deg) ? 2u : 1u);
+		EXPECT_EQ(transitions.back(), PX4_ISFINITE(row.heading_deg) ? vtol_vehicle_status_s::VEHICLE_VTOL_STATE_FW
+			  : vtol_vehicle_status_s::VEHICLE_VTOL_STATE_MC);
+	}
+}
+
+// A front transition away from the route changes back to hover first, without turning.
+TEST_F(MissionRouteUTurnStepsTest, FrontTransitionStopsBeforeTheTurn)
+{
+	MissionTestPeer mission(&_navigator);
+	publishAirborneVtol(makePositionFromOffset(kBaseLat, kBaseLon, 1000.f, 40.f, kAlt), kHover, true);
+	publishLocalPosition(M_PI_F, -15.f, 0.f);
+	primeNavigatorState();
+	loadMission(mission, _items, ++_mission_id, 2, 3);
+	mission.run(true);
+	EXPECT_EQ(mission.workItemTypeForTest(), WorkItem::WORK_ITEM_TYPE_U_TURN);
+	EXPECT_EQ(mission.currentMissionItemForTest().nav_cmd, NAV_CMD_DO_VTOL_TRANSITION);
+	EXPECT_FLOAT_EQ(mission.currentMissionItemForTest().params[0], vtol_vehicle_status_s::VEHICLE_VTOL_STATE_MC);
+}
+
+// A quad-chute ends the circle at once: the VTOL hovers to the branch-in point, not to the centre of the circle.
+TEST_F(MissionRouteUTurnStepsTest, QuadchuteEndsTheCircle)
+{
+	MissionTestPeer mission(&_navigator);
+	startAwayFromTheRoute(mission, 1000.f, kAlt - 30.f);
+	publishVehicleStatus(true, kHover);
+	primeNavigatorState();
+	mission.run(true);
+	EXPECT_EQ(mission.workItemTypeForTest(), WorkItem::WORK_ITEM_TYPE_JOIN_ROUTE);
+	expectSetpoint(_triplet.current, 1000.f, 0.f);
+}
+
+// WHY: the turn is one step of the join, so whatever keeps or ends the join does the same with the turn.
+// WHAT: a new mission check starts the same turn again. After a pause, the vehicle stays on the circle of the pause, here a larger,
+// counter-clockwise one. Another item ends the turn.
+TEST_F(MissionRouteUTurnStepsTest, TurnGoesOnAfterACheckAndAPause)
+{
+	MissionTestPeer mission(&_navigator);
+	startAwayFromTheRoute(mission, 1000.f);
+	flyOn(mission, makePositionFromOffset(kBaseLat, kBaseLon, 904.f, 120.f, kAlt), math::radians(135.f));
+	publishFenceReady(_mission_state);
+	mission.requestFeasibilityCheckForTest();
+	mission.run(true);
+	EXPECT_EQ(mission.workItemTypeForTest(), WorkItem::WORK_ITEM_TYPE_U_TURN);
+	expectCircle(904.f, 40.f, 80.f, false);
+
+	mission.run(false);
+	position_setpoint_s &hold = _navigator.get_position_setpoint_triplet()->current;
+	const mission_route::Position hold_center = makePositionFromOffset(kBaseLat, kBaseLon, 904.f, 220.f, kAlt);
+	hold.lat = hold_center.lat;
+	hold.lon = hold_center.lon;
+	hold.loiter_radius = 100.f;
+	hold.loiter_direction_counter_clockwise = true;
+	mission.run(true);
+	EXPECT_EQ(mission.workItemTypeForTest(), WorkItem::WORK_ITEM_TYPE_U_TURN);
+	expectCircle(904.f, 220.f, 100.f, true);
+
+	ASSERT_TRUE(mission.set_current_mission_index(3));
+	EXPECT_EQ(mission.currentSequenceForTest(), 3);
+	EXPECT_NE(mission.workItemTypeForTest(), WorkItem::WORK_ITEM_TYPE_U_TURN);
+	EXPECT_FALSE(mission.joinPositionForTest().valid());
+}
+
+// WHY: at high speed, the first lap around a Hold point is wide. In SIH at 29 m/s it went to 264 m from the centre, with a radius of 150 m.
+// WHAT: up to twice the radius from the centre, the vehicle is on this circle and stays on it. Farther away, or on the way to a waypoint,
+// it flies a new one ahead.
+TEST_F(MissionRouteUTurnStepsTest, StaysOnTheCircleInAWideFirstLap)
+{
+	struct Row {
+		float from_center_m;
+		uint8_t type;
+		bool stays;
+	};
+
+	for (const Row &row : {
+		     Row{158.f, position_setpoint_s::SETPOINT_TYPE_LOITER, true},
+		     Row{162.f, position_setpoint_s::SETPOINT_TYPE_LOITER, false},
+		     Row{100.f, position_setpoint_s::SETPOINT_TYPE_POSITION, false}
+	     }) {
+		SCOPED_TRACE(row.from_center_m);
+		position_setpoint_s &hold = _navigator.get_position_setpoint_triplet()->current;
+		const mission_route::Position center = makePositionFromOffset(kBaseLat, kBaseLon, 1000.f + row.from_center_m, 40.f, kAlt);
+		hold = {};
+		hold.valid = true;
+		hold.type = row.type;
+		hold.lat = center.lat;
+		hold.lon = center.lon;
+		hold.alt = center.alt;
+		hold.loiter_radius = 80.f;
+
+		MissionTestPeer mission(&_navigator);
+		startAwayFromTheRoute(mission, 1000.f);
+		expectCircle(row.stays ? 1000.f + row.from_center_m : 904.f, 40.f, 80.f, false);
 	}
 }
 

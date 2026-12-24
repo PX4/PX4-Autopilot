@@ -146,6 +146,14 @@ MissionBlock::is_mission_item_reached_or_completed()
 
 		break;
 
+	case NAV_CMD_LOITER_TIME_LIMIT:
+		if (_mission_item.u_turn && _navigator->get_vstatus()->vehicle_type == vehicle_status_s::VEHICLE_TYPE_ROTARY_WING) {
+			// A quad-chute ends the circle, so that the vehicle does not hover to its centre.
+			return true;
+		}
+
+		break;
+
 	case NAV_CMD_DELAY:
 		// Set reached flags directly such that only the delay time is considered
 		_waypoint_position_reached = true;
@@ -474,18 +482,22 @@ MissionBlock::is_mission_item_reached_or_completed()
 
 			if (enforce_exit_course && exit_course_is_reachable) {
 
-				float vehicle_position_to_next_waypoint_north;
-				float vehicle_position_to_next_waypoint_east;
-				get_vector_to_next_waypoint(_navigator->get_global_position()->lat, _navigator->get_global_position()->lon, next_sp.lat,
-							    next_sp.lon, &vehicle_position_to_next_waypoint_north,  &vehicle_position_to_next_waypoint_east);
+				// After a U-turn, the vehicle follows the line from the centre of the circle. From its own position, the bearing would not
+				// work: in strong wind it can drift around the waypoint, and its course then never points there.
+				const bool u_turn = _mission_item.u_turn;
+				const double exit_line_lat = u_turn ? curr_sp_new->lat : _navigator->get_global_position()->lat;
+				const double exit_line_lon = u_turn ? curr_sp_new->lon : _navigator->get_global_position()->lon;
+				const float cosine_threshold = u_turn ? kCosineUTurnExitThreshold : kCosineExitCourseThreshold;
 
 				// this vector defines the exit bearing
-				const matrix::Vector2f vector_vehicle_position_to_next_waypoint = {vehicle_position_to_next_waypoint_north, vehicle_position_to_next_waypoint_east};
+				matrix::Vector2f vector_to_next_waypoint;
+				get_vector_to_next_waypoint(exit_line_lat, exit_line_lon, next_sp.lat, next_sp.lon,
+							    &vector_to_next_waypoint(0), &vector_to_next_waypoint(1));
 
 				const matrix::Vector2f vehicle_ground_velocity = {_navigator->get_local_position()->vx, _navigator->get_local_position()->vy};
 
-				exit_course_reached = vector_vehicle_position_to_next_waypoint.dot(vehicle_ground_velocity) >
-						      vector_vehicle_position_to_next_waypoint.norm() * vehicle_ground_velocity.norm() * kCosineExitCourseThreshold;
+				exit_course_reached = vector_to_next_waypoint.dot(vehicle_ground_velocity) >
+						      vector_to_next_waypoint.norm() * vehicle_ground_velocity.norm() * cosine_threshold;
 
 			} else {
 				exit_course_reached = true;

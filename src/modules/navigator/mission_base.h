@@ -94,6 +94,7 @@ protected:
 		WORK_ITEM_TYPE_CLIMB,		/**< takeoff before moving to waypoint */
 #if CONFIG_NAVIGATOR_FULL_MISSION_CACHE_SIZE > 0
 		WORK_ITEM_TYPE_WAIT_FOR_ROUTE,	/**< hold until Mission can join the route */
+		WORK_ITEM_TYPE_U_TURN,		/**< turn around on a circle, or change to hover for it, before flying to the branch-in point */
 		WORK_ITEM_TYPE_JOIN_ROUTE,	/**< fly a virtual branch-in waypoint before resuming the route */
 		WORK_ITEM_TYPE_ROUTE_TRANSITION,	/**< VTOL: change to the flight mode of the route leg */
 		WORK_ITEM_TYPE_BRANCH_OFF,	/**< fly the virtual waypoint where Return leaves the route */
@@ -127,6 +128,12 @@ protected:
 
 	/** Transition of a VTOL at the branch-in point. Return uses the same steps at a waypoint where the planned mode changes. */
 	mission_route::VtolTransitionAction _route_join_transition{mission_route::VtolTransitionAction::kNone};
+
+	/** A VTOL stops within this radius before it turns for a front transition. */
+	static constexpr float kStopRadiusM{2.f};
+
+	/** U-turn before the branch-in point, valid until it is flown. */
+	mission_route::UTurn _route_u_turn{};
 
 	/** DO_JUMP edge being flown, so a rejoin stays on an active loop. */
 	mission_route::ActiveJumpAnchor _active_jump_anchor{};
@@ -501,6 +508,13 @@ protected:
 	 */
 	void handleJoinRoute(WorkItemType &new_work_item_type, mission_item_s next_mission_items[],
 			     size_t &num_found_items);
+
+	/**
+	 * @brief The U-turn before the branch-in point: a circle, or stop, turn in hover and transition to forward flight
+	 *
+	 * @return true while the turn is flown, false once the vehicle can fly to the branch-in point
+	 */
+	bool handleUTurn(WorkItemType &new_work_item_type, mission_item_s next_mission_items[], size_t &num_found_items);
 
 	/** Onboard waypoint at a route position. */
 	void setWaypointMissionItem(mission_item_s &mission_item, const mission_route::Position &position) const;
