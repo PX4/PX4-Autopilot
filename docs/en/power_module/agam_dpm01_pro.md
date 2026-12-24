@@ -1,6 +1,6 @@
 # Agam DPM01 Pro Power Module
 
-The [Agam DPM01 Pro](https://www.agamrobotics.com/product-page/dpm01-pro-2s-12s-digital-power-module) is the high-current version of the [Agam DPM01](agam_dpm01.md): a digital power module for 2S–12S batteries.
+The [Agam DPM01 Pro](https://www.agamrobotics.com/product-page/dpm01-pro-2s-12s-digital-power-module) is the high-current version of the [Agam DPM01](agam_dpm01.md): a digital power module for 2S–12S batteries, rated at 150A continuous.
 It powers the flight controller with a 5V, 3A supply and measures battery voltage and current using a TI INA228 power monitor.
 
 ::: info
@@ -22,7 +22,7 @@ It is not compatible with analog power ports.
 - **Power monitor:** I2C, TI INA228
 - **Shunt resistor:** 0.1mΩ
 - **Flight controller supply:** 5V, 3A max (switching regulator)
-- **Connectors:** XT90 or AS150, pre-soldered on both sides, and a Molex interface connector
+- **Connectors:** XT90 or AS150, pre-soldered on both sides, and a 6-pin Molex CLIK-Mate (flight controller)
 - **Capacitor:** 270µF 63V electrolytic
 - **Weight:** 70g
 - **Origin:** Designed, manufactured and assembled in India
