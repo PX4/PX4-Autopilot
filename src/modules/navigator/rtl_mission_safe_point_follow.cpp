@@ -240,6 +240,7 @@ void RtlMissionSafePointFollow::on_activation()
 	if (!_plan.skipsRoute()) {
 		_route_join_position = _plan.join_position;
 		_route_join_transition = _plan.vtol_transition_action;
+		_route_u_turn = _plan.u_turn;
 	}
 
 	_waited_at_goal = false;
@@ -435,18 +436,21 @@ void RtlMissionSafePointFollow::setActiveMissionItems()
 		handleVtolTransition(new_work_item_type, next_mission_items, num_found_items);
 		num_found_items = 0u; // Hold position while turning for a front transition.
 
-	} else if (isGoal(_mission.current_seq, _mission_item)) {
-		num_found_items = 0u; // it does not fly on along the route
-		handleGoal(new_work_item_type, next_mission_items, num_found_items);
+	} else if (new_work_item_type == WorkItemType::WORK_ITEM_TYPE_DEFAULT) {
+		// handleJoinRoute() has already set the mission item for a U-turn or a climb.
+		if (isGoal(_mission.current_seq, _mission_item)) {
+			num_found_items = 0u; // it does not fly on along the route
+			handleGoal(new_work_item_type, next_mission_items, num_found_items);
 
-	} else {
-		// Fly through route waypoints without waiting. Slow down before a back transition.
-		makeRtlPositionItem(_mission_item);
-		const auto transition = transitionAfterWaypoint(_mission.current_seq, isFixedWing());
-		_mission_item.vtol_back_transition = transition == mission_route::VtolTransitionAction::kBackTransition;
+		} else {
+			// Fly through route waypoints without waiting. Slow down before a back transition.
+			makeRtlPositionItem(_mission_item);
+			const auto transition = transitionAfterWaypoint(_mission.current_seq, isFixedWing());
+			_mission_item.vtol_back_transition = transition == mission_route::VtolTransitionAction::kBackTransition;
 
-		if (has_next_item) {
-			prepareRouteLookahead(next_index, next_mission_items[0u]);
+			if (has_next_item) {
+				prepareRouteLookahead(next_index, next_mission_items[0u]);
+			}
 		}
 	}
 
