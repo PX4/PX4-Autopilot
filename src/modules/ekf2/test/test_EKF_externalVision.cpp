@@ -388,3 +388,58 @@ TEST_F(EkfExternalVisionTest, positionFrameLocal)
 	EXPECT_NEAR(pos_earth_est(0), pos_earth(0), 0.1f);
 	EXPECT_NEAR(pos_earth_est(1), pos_earth(1), 0.1f);
 }
+
+TEST_F(EkfExternalVisionTest, bodyVelocityHeightRecovery)
+{
+	// Horizontal flight with a pitched vehicle has a nonzero body Z velocity.
+	const Quatf attitude{Eulerf{0.f, math::radians(30.f), 0.f}};
+	_sensor_simulator.simulateOrientation(attitude);
+	_sensor_simulator.runSeconds(_tilt_align_time);
+	_ekf->set_vehicle_at_rest(false);
+	_ekf->set_in_air_status(true);
+
+	auto &vio = _sensor_simulator._vio;
+	vio.setVelocityFrameToBody();
+	vio.setVelocity(Dcmf(attitude).transpose() * Vector3f(4.f, 0.f, 0.f));
+	vio.setVelocityVariance(Vector3f(0.16f, 0.04f, 0.04f));
+	_ekf_wrapper.enableExternalVisionVelocityFusion();
+	_sensor_simulator.startExternalVision();
+	_sensor_simulator.runSeconds(2.f);
+	ASSERT_TRUE(_ekf_wrapper.isIntendingExternalVisionVelocityFusion());
+
+	const uint8_t resets = _ekf->get_velD_reset_count();
+	_sensor_simulator.stopBaro();
+	_sensor_simulator.runSeconds(5.5f);
+
+	ASSERT_GT(_ekf->get_velD_reset_count(), resets);
+	EXPECT_NEAR(_ekf->state().vel(2), 0.f, 0.02f);
+	// Down variance after rotation and the same inflation as a full body velocity reset.
+	EXPECT_NEAR(_ekf->getVelocityVariance()(2), 5.f * (0.25f * 0.16f + 0.75f * 0.04f), 0.005f);
+}
+
+TEST_F(EkfExternalVisionTest, poorVisionQualityCannotResetVerticalVelocity)
+{
+	_sensor_simulator.runSeconds(_tilt_align_time);
+	_ekf->set_vehicle_at_rest(false);
+	_ekf->set_in_air_status(true);
+	_ekf->getParamHandle()->ekf2_ev_qmin = 50;
+	auto sample = _sensor_simulator._vio.dataAtRest();
+	sample.quality = 90;
+	sample.vel_frame = VelocityFrame::LOCAL_FRAME_NED;
+	_sensor_simulator._vio.setData(sample);
+	_ekf_wrapper.enableExternalVisionVelocityFusion();
+	_sensor_simulator.startExternalVision();
+	_sensor_simulator.runSeconds(2.f);
+	ASSERT_TRUE(_ekf_wrapper.isIntendingExternalVisionVelocityFusion());
+
+	_sensor_simulator.stopBaro();
+	_sensor_simulator.runSeconds(5.5f);
+	sample.quality = 1;
+	sample.vel(2) = 8.f;
+	_sensor_simulator._vio.setData(sample);
+	_sensor_simulator.runSeconds(0.2f);
+
+	ASSERT_TRUE(_ekf_wrapper.isIntendingExternalVisionVelocityFusion());
+	ASSERT_TRUE(_ekf->aid_src_ev_vel().innovation_rejected);
+	EXPECT_NEAR(_ekf->state().vel(2), 0.f, 0.02f);
+}
