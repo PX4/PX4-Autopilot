@@ -509,6 +509,9 @@ By default the vehicle turns on a circle with the radius `NAV_LOITER_RAD`:
 If the branch-in point is inside the circle, it moves along the leg to where the leg leaves the circle.
 
 The planner checks a new circle, and the line on which the vehicle leaves any circle, against the geofence.
+A new circle is checked with a radius of at least twice the smallest turn radius of the vehicle, V² / (9.81 × tan([FW_R_LIM](../advanced_config/parameter_reference.md#FW_R_LIM))).
+A fast vehicle needs this space, because it flies towards the centre and then has to swing onto the circle.
+For example, 29 m/s and a roll limit of 35° need a radius of 245 m.
 Wind of 15 m/s or more, or unknown wind, doubles the radius of the circle in this check.
 Weaker wind adds less, and the circle also moves downwind by the added length.
 For example, with a radius of 80 m and a wind of 6 m/s, the check uses a radius of 112 m and moves the circle 32 m downwind.
@@ -548,10 +551,6 @@ With less than 300 m left in fixed-wing mode, it stays in multicopter mode, as f
   After a circle it loses the remaining height where it joins the route, and after a transition along the route.
 - After a turn in hover beside the route, the transition can take the vehicle across the route.
   In simulation it flew up to 60 m past it at 15 m/s, and 210 m at 29 m/s.
-- The vehicle must be able to fly the circle.
-  Set `NAV_LOITER_RAD` to at least twice its smallest turn radius, V² / (9.81 × tan(roll limit)).
-  For example, 20 m/s and a roll limit of 45° need a radius of 82 m.
-  With a smaller radius the vehicle swings out of the checked area: at 29 m/s, a roll limit of 35° and a radius of 150 m, by 60 m.
 - These are not checked against the geofence:
   - A circle that the vehicle is already on, or that it flies to after a GoTo.
   - The turn of a fixed-wing that has no room for the circle.

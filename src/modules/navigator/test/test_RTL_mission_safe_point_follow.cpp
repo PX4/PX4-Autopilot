@@ -124,6 +124,7 @@ public:
 	using Navigator::updateParams;
 	void setFrontTransitionInhibited(bool inhibited) { _front_transition_inhibited = inhibited; }
 	void setBackTransitionDeceleration(float deceleration) { _param_back_trans_dec_mss = deceleration; } // no VTOL module in this build
+	void setRollLimit(float roll_limit_deg) { _param_fw_r_lim = roll_limit_deg; }
 };
 
 class RTLTestPeer : public RTL
@@ -2350,7 +2351,8 @@ TEST_F(RtlRouteVtolTest, ForwardFlightDescendsAtTheLandingApproach)
 
 // WHY: Return often goes back where the vehicle came from. In forward flight, that needs space to turn around.
 // WHAT: 24 m from an area beside its circle, a VTOL turns on the circle in calm air. With 6 m/s of wind, towards the area or along it,
-// or without a wind estimate, the circle does not fit, so it turns in hover. If it cannot reach the heading there, it goes on in hover.
+// without a wind estimate, or with a roll limit that only allows wide turns, the circle does not fit, so it turns in hover. If it
+// cannot reach the heading there, it goes on in hover.
 TEST_F(RtlRouteVtolTest, TurnsAroundBeforeTheRoute)
 {
 	struct Row {
@@ -2360,6 +2362,7 @@ TEST_F(RtlRouteVtolTest, TurnsAroundBeforeTheRoute)
 		float wind_east;
 		bool heading_reached;
 		std::vector<ExpectedStep> steps;
+		float roll_limit_deg{50.f};
 	};
 
 	const ExpectedStep circle{Step::UTurn, 0.f, 1396.f, kRouteAlt, 1, false};
@@ -2375,6 +2378,7 @@ TEST_F(RtlRouteVtolTest, TurnsAroundBeforeTheRoute)
 		{"6 m/s of wind along the area", true, 6.f, 0.f, true, {brake, stop, align, front_transition, join, branch_off}},
 		{"wind unknown", false, 0.f, 0.f, true, {brake, stop, align, front_transition, join, branch_off}},
 		{"6 m/s of wind, heading not reached", true, 0.f, 6.f, false, {brake, stop, align, join, branch_off}},
+		{"calm, 20 degrees of roll", true, 0.f, 0.f, true, {brake, stop, align, front_transition, join, branch_off}, 20.f},
 	};
 
 	loadExclusionCircle(0.f, 1600.f, 100.f);
@@ -2389,6 +2393,7 @@ TEST_F(RtlRouteVtolTest, TurnsAroundBeforeTheRoute)
 		wind.windspeed_north = row.wind_north;
 		wind.windspeed_east = row.wind_east;
 		wind_pub.publish(wind);
+		_navigator.setRollLimit(row.roll_limit_deg);
 
 		// Flying east, with the rally point behind.
 		RtlMissionSafePointFollow follower{&_navigator};

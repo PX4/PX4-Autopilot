@@ -762,21 +762,27 @@ FailureReason joinFromCircle(const Provider &provider, const PathChecker *path_c
 	return status == FailureReason::kNoValidPath ? FailureReason::kNone : status;
 }
 
-// Check the line on which the vehicle leaves the circle, and a new circle, too. In wind the checked circle is larger: 15 m/s, or an
-// unknown wind, doubles the radius. A known wind also moves it downwind by the added length. Example: 6 m/s make a circle of 80 m
-// 112 m wide and move it by 32 m.
+// Check the line on which the vehicle leaves the circle, and a new circle, too. The checked circle is at least twice as wide as the
+// tightest turn: the vehicle flies straight at the centre and then has to swing onto the circle. Example: 29 m/s with 35° of roll need
+// 245 m. In wind it is larger: 15 m/s, or an unknown wind, doubles the radius. A known wind also moves it downwind by the added length.
+// Example: 6 m/s make a circle of 80 m 112 m wide and move it by 32 m.
 bool checkUTurnCircle(const PathChecker &path_checker, const MissionResumeRequest &request, const UTurn &circle, bool is_new,
 		      const Position &branch_in, bool &fits)
 {
 	UTurn new_circle{};
 
 	if (is_new) {
+		static constexpr float kTightestTurnFactor = 2.f;
 		static constexpr float kDoubleRadiusWindSpeed = 15.f;
 		const matrix::Vector2f wind{request.wind_north_m_s, request.wind_east_m_s};
 		const bool wind_known = wind.isAllFinite();
-		const float added_radius_m = circle.radius_m * (wind_known ? math::min(wind.norm() / kDoubleRadiusWindSpeed, 1.f) : 1.f);
+		const matrix::Vector2f velocity{request.velocity_north_m_s, request.velocity_east_m_s};
+		const float airspeed_squared = (wind_known ? velocity - wind : velocity).norm_squared();
+		const float tightest_radius_m = airspeed_squared / (CONSTANTS_ONE_G * tanf(request.fw_roll_limit_rad));
+		const float radius_m = math::max(circle.radius_m, kTightestTurnFactor * tightest_radius_m);
+		const float added_radius_m = radius_m * (wind_known ? math::min(wind.norm() / kDoubleRadiusWindSpeed, 1.f) : 1.f);
 		const matrix::Vector2f downwind_m = wind_known ? wind.unit_or_zero() * added_radius_m : matrix::Vector2f{};
-		new_circle = {UTurnType::kCircle, circle.position, circle.radius_m + added_radius_m};
+		new_circle = {UTurnType::kCircle, circle.position, radius_m + added_radius_m};
 		add_vector_to_global_position(circle.position.lat, circle.position.lon, downwind_m(0), downwind_m(1),
 					      &new_circle.position.lat, &new_circle.position.lon);
 	}

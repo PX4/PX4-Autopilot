@@ -139,6 +139,7 @@ struct MissionResumeRequest {
 	float velocity_east_m_s{NAN}; /**< NAN when horizontal velocity is unavailable. */
 	float fw_u_turn_penalty_m{4000.f}; /**< FW-only cost of a u-turn, default estimated from turn time and route deviation. */
 	float loiter_radius_m{0.f}; /**< Radius of a new U-turn circle, which is flown clockwise. */
+	float fw_roll_limit_rad{0.87f}; /**< FW_R_LIM, 50 degrees by default. */
 	UTurn current_circle{}; /**< The circle that a fixed-wing is on already, for example in Hold. */
 	bool u_turn_in_hover{false}; /**< A VTOL turns in hover also where a circle fits. */
 	float braking_distance_m{0.f}; /**< Of a VTOL, from its speed now to hover. */

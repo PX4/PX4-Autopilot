@@ -3205,6 +3205,37 @@ TEST_F(MissionRouteUTurnTest, VtolTurnsInHoverWithoutSpaceForTheCircle)
 	}
 }
 
+// WHY: a fast vehicle that flies straight at the centre cannot swing onto the circle in time, and crosses it.
+// WHAT: the checked circle is at least twice as wide as its tightest turn. The flown circle stays the same.
+TEST_F(MissionRouteUTurnTest, CheckedCircleHasRoomForTheTightestTurn)
+{
+	struct Row {
+		const char *name;
+		float airspeed;
+		float roll_limit_deg;
+		float wind_north;
+		float radius_m;
+	};
+
+	const Row rows[] {
+		{"15 m/s, 50 degrees: 19 m", 15.f, 50.f, 0.f, 80.f},
+		{"29 m/s, 35 degrees: 122 m", 29.f, 35.f, 0.f, 244.9f},
+		{"the same with 7.5 m/s from ahead", 29.f, 35.f, 7.5f, 1.5f * 244.9f},
+	};
+
+	for (const Row &row : rows) {
+		SCOPED_TRACE(row.name);
+		auto request = flyingSouth(true);
+		request.velocity_north_m_s = -row.airspeed + row.wind_north;
+		request.fw_roll_limit_rad = math::radians(row.roll_limit_deg);
+		request.wind_north_m_s = row.wind_north;
+		mission_route::MissionResumePlan plan{};
+		ASSERT_EQ(_planner.planMissionResumeJoin(request, plan), mission_route::FailureReason::kNone);
+		EXPECT_NEAR(_checker.checked_u_turn.radius_m, row.radius_m, 0.5f);
+		EXPECT_FLOAT_EQ(plan.u_turn.radius_m, 80.f);
+	}
+}
+
 // WHY: wind carries the vehicle out of its circle.
 // WHAT: the checked circle is larger, 15 m/s or an unknown wind double it, and lies downwind by the added length. The flown circle
 // stays the same, and so does the checked line from its centre to the branch-in point, on which the vehicle leaves it.
@@ -3223,7 +3254,7 @@ TEST_F(MissionRouteUTurnTest, CheckedCircleGrowsWithTheWind)
 		{"calm", 0.f, 0.f, 80.f, 0.f, 0.f},
 		{"6 m/s to the east", 0.f, 6.f, 112.f, 0.f, 32.f},
 		{"5 m/s to the south-west", -3.f, -4.f, 106.7f, -16.f, -21.3f},
-		{"30 m/s to the north", 30.f, 0.f, 160.f, 80.f, 0.f},
+		{"30 m/s to the south", -30.f, 0.f, 160.f, -80.f, 0.f},
 		{"unknown", NAN, NAN, 160.f, 0.f, 0.f},
 	};
 
