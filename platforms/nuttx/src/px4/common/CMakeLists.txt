@@ -48,7 +48,7 @@ if(NOT PX4_BOARD MATCHES "io-v2")
 		px4_manifest.cpp
 		px4_mtd.cpp
 		px4_24xxxx_mtd.c
-		px4_crypto.cpp
+		${PX4_SOURCE_DIR}/platforms/common/px4_crypto.cpp
 		progmem_dump.c
 	)
 
