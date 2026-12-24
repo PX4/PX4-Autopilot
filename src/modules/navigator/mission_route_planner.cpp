@@ -772,7 +772,7 @@ bool checkUTurnCircle(const PathChecker &path_checker, const MissionResumeReques
 	if (is_new) {
 		static constexpr float kTightestTurnFactor = 2.f;
 		static constexpr float kDoubleRadiusWindSpeed = 15.f;
-		const matrix::Vector2f wind{request.wind_north_m_s, request.wind_east_m_s};
+		const matrix::Vector2f &wind = request.wind_ne_m_s;
 		const bool wind_known = wind.isAllFinite();
 		const matrix::Vector2f &velocity = request.velocity_ne_m_s;
 		const float airspeed_squared = (wind_known ? velocity - wind : velocity).norm_squared();

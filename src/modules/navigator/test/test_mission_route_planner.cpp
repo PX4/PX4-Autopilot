@@ -2733,8 +2733,7 @@ protected:
 		request.acceptance_radius_m = 34.f;
 		request.loiter_radius_m = 80.f;
 		request.braking_distance_m = 56.f;
-		request.wind_north_m_s = 0.f;
-		request.wind_east_m_s = 0.f;
+		request.wind_ne_m_s = {0.f, 0.f};
 	}
 
 	static mission_route::MissionResumeRequest flyingSouth(bool is_vtol, float east_m = 0.f, float climb_m = 0.f)
@@ -3218,7 +3217,7 @@ TEST_F(MissionRouteUTurnTest, CheckedCircleHasRoomForTheTightestTurn)
 		auto request = flyingSouth(true);
 		request.velocity_ne_m_s = {-row.airspeed + row.wind_north, 0.f};
 		request.fw_roll_limit_rad = math::radians(row.roll_limit_deg);
-		request.wind_north_m_s = row.wind_north;
+		request.wind_ne_m_s = {row.wind_north, 0.f};
 		mission_route::MissionResumePlan plan{};
 		ASSERT_EQ(_planner.planMissionResumeJoin(request, plan), mission_route::FailureReason::kNone);
 		EXPECT_NEAR(_checker.checked_u_turn.radius_m, row.radius_m, 0.5f);
@@ -3251,8 +3250,7 @@ TEST_F(MissionRouteUTurnTest, CheckedCircleGrowsWithTheWind)
 	for (const Row &row : rows) {
 		SCOPED_TRACE(row.name);
 		auto request = flyingSouth(true);
-		request.wind_north_m_s = row.wind_north;
-		request.wind_east_m_s = row.wind_east;
+		request.wind_ne_m_s = {row.wind_north, row.wind_east};
 		mission_route::MissionResumePlan plan{};
 		ASSERT_EQ(_planner.planMissionResumeJoin(request, plan), mission_route::FailureReason::kNone);
 		expectPosition(_checker.checked_u_turn_vehicle, 1000.f, 0.f, kAlt);
