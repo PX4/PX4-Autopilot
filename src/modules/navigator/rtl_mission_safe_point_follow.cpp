@@ -92,6 +92,7 @@ void RtlMissionSafePointFollow::planRoute(const mission_s &mission)
 					       : _param_mis_mc_seg_dist.get();
 	request.fw_u_turn_penalty_m = _param_mis_fw_uturn_pen.get();
 	request.loiter_radius_m = _navigator->get_default_loiter_rad();
+	request.fw_roll_limit_rad = _navigator->get_fw_roll_limit();
 	request.u_turn_in_hover = _param_mis_uturn_type.get() == 1;
 	request.safe_point_projection_search_distance_m = _param_rtl_rp_seg_dist.get();
 	request.safe_point_arrival_height_m = _param_rtl_descend_alt.get();

@@ -173,6 +173,7 @@ mission_route::FailureReason Mission::planRouteJoin(mission_route::MissionResume
 					       : _param_mis_mc_seg_dist.get();
 	request.fw_u_turn_penalty_m = _param_mis_fw_uturn_pen.get();
 	request.loiter_radius_m = _navigator->get_default_loiter_rad();
+	request.fw_roll_limit_rad = _navigator->get_fw_roll_limit();
 	request.u_turn_in_hover = _param_mis_uturn_type.get() == 1;
 	request.acceptance_radius_m = _navigator->get_acceptance_radius();
 	request.home_altitude_amsl = home_position.valid_alt ? home_position.alt : NAN;

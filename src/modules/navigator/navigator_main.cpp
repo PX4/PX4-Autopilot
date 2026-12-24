@@ -207,6 +207,7 @@ Navigator::Navigator() :
 #endif // CONFIG_NAVIGATOR_GEOFENCE_AVOIDANCE
 
 	_handle_back_trans_dec_mss = param_find("VT_B_DEC_MSS");
+	_handle_fw_r_lim = param_find("FW_R_LIM");
 
 	_handle_mpc_jerk_auto = param_find("MPC_JERK_AUTO");
 	_handle_mpc_acc_hor = param_find("MPC_ACC_HOR");
@@ -244,6 +245,10 @@ void Navigator::params_update()
 
 	if (_handle_back_trans_dec_mss != PARAM_INVALID) {
 		param_get(_handle_back_trans_dec_mss, &_param_back_trans_dec_mss);
+	}
+
+	if (_handle_fw_r_lim != PARAM_INVALID) {
+		param_get(_handle_fw_r_lim, &_param_fw_r_lim);
 	}
 
 	if (_handle_mpc_jerk_auto != PARAM_INVALID) {
