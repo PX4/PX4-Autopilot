@@ -106,7 +106,7 @@ private:
 	bool matchesMissionSource(const mission_s &mission) const;
 
 	/** Choose the landing approach of the planned rally point for a VTOL, none if the geofence blocks it. */
-	void selectLandingApproach(const mission_route::RtlRouteRequest &request);
+	loiter_point_s selectLandingApproach(const mission_route::RtlRouteRequest &request) const;
 
 	/** Where forward flight descends and waits: at the landing approach of a VTOL, else around the goal. */
 	loiter_point_s goalCircle() const;

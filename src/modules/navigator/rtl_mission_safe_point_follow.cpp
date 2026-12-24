@@ -104,24 +104,23 @@ void RtlMissionSafePointFollow::planRoute(const mission_s &mission)
 	const mission_route::GeofencePathChecker path_checker{_navigator->get_geofence(), can_arrive_in_forward_flight ? circle_radius_m : 0.f};
 	const MissionRoutePlanner planner{route_cache, &path_checker};
 	_plan_failure = planner.planRtlRoute(request, _plan);
-	selectLandingApproach(request);
+
+	_wind_sub.update();
+	_landing_approach = selectLandingApproach(request);
 }
 
-void RtlMissionSafePointFollow::selectLandingApproach(const mission_route::RtlRouteRequest &request)
+loiter_point_s RtlMissionSafePointFollow::selectLandingApproach(const mission_route::RtlRouteRequest &request) const
 {
-	_landing_approach.reset();
-
 	if (!request.is_vtol) {
-		return;
+		return {};
 	}
 
 	// The one that heads into the wind, as in the direct Return. Home and the mission landing have none.
-	_wind_sub.update();
 	loiter_point_s approach = mission_route::chooseBestLandingApproach(mission_route::getVtolLandApproachesAtSafePointIndex(
 					  _navigator->get_mission_route_cache(), _plan.safe_point_index, request.home_altitude_amsl), _wind_sub.get());
 
 	if (!approach.isValid()) {
-		return;
+		return {};
 	}
 
 	if (!PX4_ISFINITE(approach.loiter_radius_m) || fabsf(approach.loiter_radius_m) < FLT_EPSILON) {
@@ -140,8 +139,10 @@ void RtlMissionSafePointFollow::selectLandingApproach(const mission_route::RtlRo
 
 	if (circle_checker.checkGoalLeg(leg_start, approach_position, approach_clear) && approach_clear
 	    && leg_checker.checkGoalLeg(approach_position, _plan.goal_position, goal_clear) && goal_clear) {
-		_landing_approach = approach;
+		return approach;
 	}
+
+	return {};
 }
 
 loiter_point_s RtlMissionSafePointFollow::goalCircle() const
