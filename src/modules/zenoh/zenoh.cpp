@@ -464,6 +464,7 @@ int ZENOH::setupTopics(px4_pollfd_struct_t *pfds)
 		char topic[TOPIC_INFO_SIZE];
 		char type[TOPIC_INFO_SIZE];
 		int instance;
+		float rate_limit;
 		z_publisher_options_t global_opts;
 		z_publisher_options_default(&global_opts);
 		global_opts.congestion_control = (z_congestion_control_t)_param_zenoh_pub_cc.get();
@@ -477,14 +478,11 @@ int ZENOH::setupTopics(px4_pollfd_struct_t *pfds)
 
 #ifdef CONFIG_ZENOH_PUB_OPTION_OVERRIDE
 			z_publisher_options_t pub_opts = global_opts;
-#endif
 
-#ifdef CONFIG_ZENOH_PUB_OPTION_OVERRIDE
-
-			if (_config.getPublisherMapping(topic, type, &instance, &pub_opts)) {
+			if (_config.getPublisherMapping(topic, type, &instance, &rate_limit, &pub_opts) > 0) {
 #else
 
-			if (_config.getPublisherMapping(topic, type, &instance)) {
+			if (_config.getPublisherMapping(topic, type, &instance, &rate_limit) > 0) {
 #endif
 				_zenoh_publishers[i] = genPublisher(type, instance);
 				const uint8_t *rihs_hash = getRIHS01_Hash(type);
@@ -501,6 +499,7 @@ int ZENOH::setupTopics(px4_pollfd_struct_t *pfds)
 						return -1;
 					}
 
+					_zenoh_publishers[i]->setRateLimit(rate_limit);
 					_zenoh_publishers[i]->setPollFD(&pfds[i]);
 #ifdef CONFIG_ZENOH_RMW_LIVELINESS
 
@@ -533,7 +532,7 @@ int ZENOH::setupTopics(px4_pollfd_struct_t *pfds)
 			}
 		}
 
-		if (_config.getPublisherMapping(topic, type, &instance) < 0) {
+		if (_config.getPublisherMapping(topic, type, &instance, &rate_limit) < 0) {
 			PX4_WARN("Publisher mapping parsing error");
 		}
 
@@ -716,12 +715,12 @@ Zenoh demo bridge
 	PRINT_MODULE_USAGE_COMMAND("config");
 
 #ifdef CONFIG_ZENOH_PUB_OPTION_OVERRIDE
-	PX4_INFO_RAW("     add publisher  <zenoh_topic> <uorb_topic> [uorb_instance] [options]  Publish uORB topic to Zenoh\n");
+	PX4_INFO_RAW("     add publisher  <zenoh_topic> <uorb_topic> [uorb_instance] [rate_limit_hz] [options]  Publish uORB topic to Zenoh\n");
 	PX4_INFO_RAW("          [options]  key=value pairs: cc=drop|block, express=true|false,\n");
 	PX4_INFO_RAW("                                      prio=real_time|interactive_high|interactive_low|data_high|data|data_low|background,\n");
 	PX4_INFO_RAW("                                      rel=reliable|best_effort (e.g. \"cc=block,express=true\")\n");
 #else
-	PX4_INFO_RAW("     add publisher  <zenoh_topic> <uorb_topic> <optional uorb_instance>  Publish uORB topic to Zenoh\n");
+	PX4_INFO_RAW("     add publisher  <zenoh_topic> <uorb_topic> [uorb_instance] [rate_limit_hz]  Publish uORB topic to Zenoh\n");
 #endif
 	PX4_INFO_RAW("     add subscriber <zenoh_topic> <uorb_topic> <optional uorb_instance>  Publish Zenoh topic to uORB\n");
 	PX4_INFO_RAW("     delete publisher  <zenoh_topic>\n");
