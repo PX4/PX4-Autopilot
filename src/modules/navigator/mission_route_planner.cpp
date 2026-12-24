@@ -170,10 +170,8 @@ bool uTurnRequired(const MissionResumeRequest &request, const ProjectionContext 
 		return false;
 	}
 
-	const matrix::Vector2f velocity_ne{request.velocity_north_m_s, request.velocity_east_m_s};
-
 	// Without valid vel, cannot compare current course to desired course
-	if (!velocity_ne.isAllFinite()) {
+	if (!request.velocity_ne_m_s.isAllFinite()) {
 		return false;
 	}
 
@@ -184,12 +182,12 @@ bool uTurnRequired(const MissionResumeRequest &request, const ProjectionContext 
 	}
 
 	// If static, u-turn is done in place
-	if (velocity_ne.norm_squared() <= FLT_EPSILON || desired_course.norm_squared() <= FLT_EPSILON) {
+	if (request.velocity_ne_m_s.norm_squared() <= FLT_EPSILON || desired_course.norm_squared() <= FLT_EPSILON) {
 		return false;
 	}
 
 	// Velocity opposing the desired course requires a u-turn.
-	return velocity_ne.dot(desired_course) < 0.f;
+	return request.velocity_ne_m_s.dot(desired_course) < 0.f;
 }
 
 FirstRouteItem firstRouteItem(const SegmentEndpoint &endpoint, const Position &position)
