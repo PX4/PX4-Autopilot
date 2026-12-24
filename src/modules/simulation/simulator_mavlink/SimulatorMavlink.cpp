@@ -1306,8 +1306,18 @@ void SimulatorMavlink::run()
 
 	} else if (!_hostname.empty()) {
 		/* resolve hostname */
-		struct hostent *host;
-		host = gethostbyname(_hostname.c_str());
+		struct hostent *host = gethostbyname(_hostname.c_str());
+
+		if (host == nullptr) {
+			PX4_ERR("Failed to resolve host '%s', retrying", _hostname.c_str());
+		}
+
+		// Wait for the host, like for the connection below
+		while (host == nullptr) {
+			system_usleep(500000);
+			host = gethostbyname(_hostname.c_str());
+		}
+
 		memcpy(&_myaddr.sin_addr, host->h_addr_list[0], host->h_length);
 
 		char ip[30];
