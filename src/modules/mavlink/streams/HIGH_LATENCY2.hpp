@@ -158,26 +158,16 @@ private:
 					_airspeed_sp.get_scaled(msg.airspeed_sp, 5.0f);
 				}
 
-				int lowest = 0;
+				float lowest_remaining = INFINITY;
 
-				for (int i = 1; i < battery_status_s::MAX_INSTANCES; i++) {
-					const bool battery_connected = _batteries[i].connected && _batteries[i].analyzer.valid();
-					const bool battery_is_lowest = _batteries[i].analyzer.get_scaled(100.0f) <= _batteries[lowest].analyzer.get_scaled(
-									       100.0f);
-
-					if (battery_connected && battery_is_lowest) {
-						lowest = i;
+				for (int i = 0; i < battery_status_s::MAX_INSTANCES; i++) {
+					// msg.battery stays at -1 (unavailable) if no connected battery has been sampled since the last message
+					if (_batteries[i].connected && _batteries[i].analyzer.valid()
+					    && _batteries[i].analyzer.get() < lowest_remaining) {
+						lowest_remaining = _batteries[i].analyzer.get();
+						_batteries[i].analyzer.get_scaled(msg.battery, 100.0f);
 					}
-
 				}
-
-				if (_batteries[lowest].connected) {
-					_batteries[lowest].analyzer.get_scaled(msg.battery, 100.0f);
-
-				} else {
-					msg.battery = -1;
-				}
-
 
 				if (_climb_rate.valid()) {
 					_climb_rate.get_scaled(msg.climb_rate, 10.0f);
@@ -560,7 +550,11 @@ private:
 		for (int i = 0; i < battery_status_s::MAX_INSTANCES; i++) {
 			if (_batteries[i].subscription.update(&battery)) {
 				_batteries[i].connected = battery.connected;
-				_batteries[i].analyzer.add_value(battery.remaining, _update_rate_filtered);
+
+				// remaining is only meaningful while connected, and -1 if unknown
+				if (battery.connected && battery.remaining >= 0.f) {
+					_batteries[i].analyzer.add_value(battery.remaining, _update_rate_filtered);
+				}
 			}
 		}
 	}
