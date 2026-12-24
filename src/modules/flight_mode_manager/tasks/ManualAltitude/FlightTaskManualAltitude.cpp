@@ -161,6 +161,11 @@ void FlightTaskManualAltitude::_updateAltitudeLock()
 
 	} else {
 		// normal mode where height is dependent on local frame
+		if (PX4_ISFINITE(_dist_to_ground_lock)) {
+			// Lost rangefinder while terrain following (e.g. MPC_ALT_MODE=1 or min-altitude floor)
+			_position_setpoint(2) = _position(2);
+			_dist_to_ground_lock = NAN;
+		}
 
 		if (apply_brake && stopped && !PX4_ISFINITE(_position_setpoint(2))) {
 			// lock position
@@ -176,12 +181,7 @@ void FlightTaskManualAltitude::_updateAltitudeLock()
 			}
 
 		} else if (PX4_ISFINITE(_position_setpoint(2)) && apply_brake) {
-			// Position is locked but check if a reset event has happened.
-			// We will shift the setpoints.
-			if (_sub_vehicle_local_position.get().z_reset_counter != _reset_counter) {
-				_position_setpoint(2) = _position(2);
-				_reset_counter = _sub_vehicle_local_position.get().z_reset_counter;
-			}
+			// Position is locked; EKF Z resets are handled in _ekfResetHandlerPositionZ().
 
 		} else  {
 			// user demands velocity change
@@ -262,6 +262,13 @@ void FlightTaskManualAltitude::_respectGroundSlowdown()
 				       _param_mpc_land_alt2.get(), _param_mpc_land_alt1.get(),
 				       _param_mpc_tko_speed.get(), _constraints.speed_up);
 		_velocity_setpoint(2) = math::constrain(_velocity_setpoint(2), -limit_up, limit_down);
+	}
+}
+
+void FlightTaskManualAltitude::_ekfResetHandlerPositionZ(float delta_z)
+{
+	if (PX4_ISFINITE(_position_setpoint(2))) {
+		_position_setpoint(2) = _position(2);
 	}
 }
 
