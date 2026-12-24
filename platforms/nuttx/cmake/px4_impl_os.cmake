@@ -114,7 +114,7 @@ function(px4_os_add_flags)
 			-ffixed-r10
 			-finstrument-functions
 			# instrumenting PX4 Matrix and Param methods is too burdensome
-			-finstrument-functions-exclude-file-list=matrix/Matrix.hpp,px4_platform_common/param.h,modules__ekf2_unity.cpp
+			-finstrument-functions-exclude-file-list=matrix/Matrix.hpp,px4_platform_common/param.h,src/modules/ekf2/
 		)
 	endif()
 
