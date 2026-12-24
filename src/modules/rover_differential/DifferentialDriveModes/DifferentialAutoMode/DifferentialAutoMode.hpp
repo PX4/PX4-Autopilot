@@ -38,6 +38,7 @@
 
 // Libraries
 #include <lib/rover_control/RoverControl.hpp>
+#include <lib/rover_control/RoverModeInterfaces.hpp>
 #include <math.h>
 
 // uORB includes
@@ -51,7 +52,7 @@
 /**
  * @brief Class for differential auto mode.
  */
-class DifferentialAutoMode : public ModuleParams
+class DifferentialAutoMode : public ModuleParams, public RoverAutoModeInterface
 {
 public:
 	/**
@@ -64,24 +65,24 @@ public:
 	/**
 	 * @brief Generate and publish surfaceVehiclePositionSetpoint from positionSetpointTriplet.
 	 */
-	void autoControl();
+	void autoControl() override;
 
 	/**
 	 * @brief Generate and publish surfaceVehicleCourseSetpoint from the course of the positionSetpointTriplet (Guided Course mode).
 	 * Like the fixed wing course hold, only the course over ground is controlled, there is no desired track to return to after a sideways offset.
 	 */
-	void guidedCourse();
+	void guidedCourse() override;
 
 	/**
 	 * @brief Set the Guided Course speed (MAV_CMD_DO_CHANGE_SPEED), zero stops the rover.
 	 * @param speed Speed [m/s], negative values are treated as zero.
 	 */
-	void setCourseSpeed(const float speed) { _course_speed = math::max(speed, 0.f); }
+	void setCourseSpeed(const float speed) override { _course_speed = math::max(speed, 0.f); }
 
 	/**
 	 * @brief Reset the Guided Course speed, so it is taken from the forward speed again on the next course setpoint.
 	 */
-	void reset() { _course_speed = NAN; }
+	void reset() override { _course_speed = NAN; }
 
 protected:
 	/**

@@ -33,26 +33,8 @@
 
 #pragma once
 
-// PX4 includes
-#include <px4_platform_common/px4_config.h>
-#include <px4_platform_common/defines.h>
-#include <px4_platform_common/module.h>
-#include <px4_platform_common/module_params.h>
-#include <px4_platform_common/px4_work_queue/ScheduledWorkItem.hpp>
+#include <lib/rover_control/RoverModule.hpp>
 
-// Library includes
-#include <math.h>
-
-// uORB includes
-#include <uORB/Subscription.hpp>
-#include <uORB/SubscriptionCallback.hpp>
-#include <uORB/Publication.hpp>
-#include <uORB/topics/parameter_update.h>
-#include <uORB/topics/vehicle_command.h>
-#include <uORB/topics/vehicle_control_mode.h>
-#include <uORB/topics/vehicle_status.h>
-
-// Local includes
 #include "AckermannActControl/AckermannActControl.hpp"
 #include "AckermannRateControl/AckermannRateControl.hpp"
 #include "AckermannAttControl/AckermannAttControl.hpp"
@@ -62,15 +44,11 @@
 #include "AckermannDriveModes/AckermannManualMode/AckermannManualMode.hpp"
 #include "AckermannDriveModes/AckermannOffboardMode/AckermannOffboardMode.hpp"
 
-class RoverAckermann : public ModuleBase, public ModuleParams,
-	public px4::ScheduledWorkItem
+class RoverAckermann : public RoverModule
 {
 public:
 	static Descriptor desc;
 
-	/**
-	 * @brief Constructor for RoverAckermann
-	 */
 	RoverAckermann();
 	~RoverAckermann() override = default;
 
@@ -83,87 +61,13 @@ public:
 	/** @see ModuleBase */
 	static int print_usage(const char *reason = nullptr);
 
-	bool init();
-
-protected:
-	/**
-	 * @brief Update the parameters of the module.
-	 */
-	void updateParams() override;
-
 private:
-	void Run() override;
-
-	/**
-	 * @brief Update the parameters, the navigation state and the control mode, resetting what they changed.
-	 */
-	void updateSubscriptions();
-
-	/**
-	 * @brief Generate rover setpoints from supported PX4 internal modes
-	 * @return false if the navigation state is not supported, the vehicle is then stopped
-	 */
-	bool generateSetpoints();
-
-	/**
-	 * @brief Enable the controllers the active control mode needs.
-	 *
-	 * Each controller runs on its own trigger topic, see the controller classes, and only the enabled ones are woken by it.
-	 * They share this module's work queue, so enabling and resetting them here never overlaps with their Run().
-	 * When not driving, only the actuator controller stays enabled, to publish the stop outputs.
-	 *
-	 * @param driving false disables all controllers but the actuator controller
-	 */
-	void enableControllers(bool driving);
-
-	/**
-	 * @brief Check proper parameter setup for the controllers
-	 *
-	 * Modifies:
-	 *
-	 *   - _sanity_checks_passed: true if checks for all active controllers pass
-	 */
-	void runSanityChecks();
-
-	/**
-	 * @brief Reset the controllers whose control mode flag toggled, or all of them on arming and disarming.
-	 *
-	 * A controller that was idle holds the state and pending setpoints of an earlier mode. One that stays enabled
-	 * keeps its state, e.g. when an external mode changes its setpoint type, only its input changes.
-	 *
-	 * @return true if a controller was reset
-	 */
-	bool resetToggledControllers(const vehicle_control_mode_s &previous, const vehicle_control_mode_s &current);
-
-	/**
-	 * @brief Reset controllers and manual mode variables.
-	 */
-	void reset();
-
-	// uORB subscriptions
-	uORB::Subscription _parameter_update_sub{ORB_ID(parameter_update)};
-	uORB::Subscription _vehicle_status_sub{ORB_ID(vehicle_status)};
-	uORB::Subscription _vehicle_command_sub{ORB_ID(vehicle_command)};
-	uORB::Subscription _vehicle_control_mode_sub{ORB_ID(vehicle_control_mode)};
-	vehicle_control_mode_s _vehicle_control_mode{};
-
-	// Class instances
-	AckermannActControl  _ackermann_act_control{this};
+	AckermannActControl _ackermann_act_control{this};
 	AckermannRateControl _ackermann_rate_control{this};
-	AckermannAttControl  _ackermann_att_control{this};
-	AckermannSpeedControl  _ackermann_speed_control{this};
-	AckermannPosControl  _ackermann_pos_control{this};
-	AckermannAutoMode	     _auto_mode{this};
-	AckermannManualMode 	     _manual_mode{this};
-	AckermannOffboardMode 	     _offboard_mode{this};
-
-	// The modes only turn sticks and navigation setpoints into controller setpoints, the controllers run on their own
-	// trigger topics. 50 Hz is about the rate of stick input.
-	static constexpr hrt_abstime SCHEDULE_INTERVAL_US{20000};
-
-	// Variables
-	bool _sanity_checks_passed{true}; // True if checks for all active controllers pass
-	uint8_t _nav_state{vehicle_status_s::NAVIGATION_STATE_MAX}; // Active mode, to detect mode changes
-	bool _unsupported_nav_state_logged{false}; // Warn once per entry into an unsupported mode
-	bool _controller_registration_failed{false}; // True while a controller trigger callback is not registered
+	AckermannAttControl _ackermann_att_control{this};
+	AckermannSpeedControl _ackermann_speed_control{this};
+	AckermannPosControl _ackermann_pos_control{this};
+	AckermannAutoMode _auto_mode{this};
+	AckermannManualMode _manual_mode{this};
+	AckermannOffboardMode _offboard_mode{this};
 };

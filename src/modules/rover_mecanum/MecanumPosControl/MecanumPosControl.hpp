@@ -79,12 +79,12 @@ public:
 	 * @brief Check if the necessary parameters are set.
 	 * @return True if all checks pass.
 	 */
-	bool runSanityChecks();
+	bool runSanityChecks() override;
 
 	/**
 	 * @brief Reset position controller and drop pending setpoints.
 	 */
-	void reset();
+	void reset() override;
 
 protected:
 
@@ -95,7 +95,7 @@ protected:
 	void updateParams() override;
 
 private:
-	void runController() override { updatePosControl(); }
+	void runController(float) override { updatePosControl(); } // Follows the path geometry, no time step
 
 	/**
 	 * @brief Update uORB subscriptions used in position controller.

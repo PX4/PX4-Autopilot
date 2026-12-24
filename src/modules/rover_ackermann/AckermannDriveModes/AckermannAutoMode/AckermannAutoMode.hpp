@@ -38,6 +38,7 @@
 
 // Libraries
 #include <lib/rover_control/RoverControl.hpp>
+#include <lib/rover_control/RoverModeInterfaces.hpp>
 #include <math.h>
 
 // uORB includes
@@ -52,7 +53,7 @@
 /**
  * @brief Class for ackermann auto mode.
  */
-class AckermannAutoMode : public ModuleParams
+class AckermannAutoMode : public ModuleParams, public RoverAutoModeInterface
 {
 public:
 	/**
@@ -65,24 +66,24 @@ public:
 	/**
 	 * @brief Generate and publish surfaceVehiclePositionSetpoint from positionSetpointTriplet.
 	 */
-	void autoControl();
+	void autoControl() override;
 
 	/**
 	 * @brief Generate and publish surfaceVehicleCourseSetpoint from the course of the positionSetpointTriplet (Guided Course mode).
 	 * Like the fixed wing course hold, only the course over ground is controlled, there is no desired track to return to after a sideways offset.
 	 */
-	void guidedCourse();
+	void guidedCourse() override;
 
 	/**
 	 * @brief Set the Guided Course speed (MAV_CMD_DO_CHANGE_SPEED), zero stops the rover.
 	 * @param speed Speed [m/s], negative values are treated as zero.
 	 */
-	void setCourseSpeed(const float speed) { _course_speed = math::max(speed, 0.f); }
+	void setCourseSpeed(const float speed) override { _course_speed = math::max(speed, 0.f); }
 
 	/**
 	 * @brief Reset the Guided Course speed, so it is taken from the forward speed again on the next course setpoint.
 	 */
-	void reset() { _course_speed = NAN; }
+	void reset() override { _course_speed = NAN; }
 
 protected:
 	/**
@@ -93,8 +94,9 @@ protected:
 private:
 	/**
 	 * @brief Update global/NED waypoint coordinates and acceptance radius.
+	 * @param timestamp Time of the current mode call, the timestamp of the published status [us]
 	 */
-	void updateWaypointsAndAcceptanceRadius();
+	void updateWaypointsAndAcceptanceRadius(hrt_abstime timestamp);
 
 	/**
 	 * @brief Publish the acceptance radius for current waypoint based on the angle between a line segment
@@ -105,10 +107,12 @@ private:
 	 * @param acceptance_radius_max Maximum value for the acceptance radius [m].
 	 * @param wheel_base Rover wheelbase [m].
 	 * @param max_steer_angle Rover maximum steer angle [rad].
+	 * @param timestamp Time of the current mode call, the timestamp of the published status [us]
 	 * @return Updated acceptance radius [m].
 	 */
 	float updateAcceptanceRadius(float waypoint_transition_angle, float default_acceptance_radius,
-				     float acceptance_radius_gain, float acceptance_radius_max, float wheel_base, float max_steer_angle);
+				     float acceptance_radius_gain, float acceptance_radius_max, float wheel_base, float max_steer_angle,
+				     hrt_abstime timestamp);
 
 	/**
 	 * @brief Calculate the speed at which the rover should arrive at the current waypoint based on the upcoming corner.

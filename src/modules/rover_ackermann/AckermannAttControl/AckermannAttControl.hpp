@@ -68,19 +68,20 @@ public:
 
 	/**
 	 * @brief Generate and publish surfaceVehicleRateSetpoint from surfaceVehicleAttitudeSetpoint.
+	 * @param dt time since the previous run [s]
 	 */
-	void updateAttControl();
+	void updateAttControl(float dt);
 
 	/**
 	 * @brief Reset attitude controller and drop pending setpoints.
 	 */
-	void reset();
+	void reset() override;
 
 	/**
 	 * @brief Check if the necessary parameters are set.
 	 * @return True if all checks pass.
 	 */
-	bool runSanityChecks();
+	bool runSanityChecks() override;
 
 protected:
 	/**
@@ -89,8 +90,7 @@ protected:
 	void updateParams() override;
 
 private:
-	void runController() override { updateAttControl(); }
-	void onEnable() override { _timestamp = hrt_absolute_time(); } // The first dt after (re-)enabling must not span the time spent disabled
+	void runController(float dt) override { updateAttControl(dt); }
 
 	/**
 	 * @brief Update uORB subscriptions used in attitude controller.
@@ -108,7 +108,6 @@ private:
 
 	// Variables
 	float _vehicle_yaw{0.f};
-	hrt_abstime _timestamp{0};
 	float _max_yaw_rate{0.f};
 	float _estimated_speed_body_x{0.f}; /*Vehicle speed estimated by interpolating [actuatorMotorSetpoint,  _estimated_speed_body_x]
 					       between [0, 0] and [1, _param_ro_max_thr_speed].*/
