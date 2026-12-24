@@ -126,8 +126,6 @@ failure gps off
 
 int inject_failure(const FailureUnit& unit, const FailureType& type, uint8_t instance, int32_t mask)
 {
-	uORB::Subscription command_ack_sub{ORB_ID(vehicle_command_ack)};
-
 	uORB::Publication<vehicle_command_s> command_pub{ORB_ID(vehicle_command)};
 	vehicle_command_s command{};
 
@@ -147,10 +145,13 @@ int inject_failure(const FailureUnit& unit, const FailureType& type, uint8_t ins
 		command.param3 = static_cast<float>(instance);
 	}
 
+	// Consume the previous ACK before publishing. All failure commands share the same command ID.
+	uORB::Subscription command_ack_sub{ORB_ID(vehicle_command_ack)};
+	vehicle_command_ack_s ack;
+	command_ack_sub.update(&ack);
+
 	command.timestamp = hrt_absolute_time();
 	command_pub.publish(command);
-
-	vehicle_command_ack_s ack;
 
 	while (hrt_elapsed_time(&command.timestamp) < 1_s) {
 		if (command_ack_sub.update(&ack)) {
