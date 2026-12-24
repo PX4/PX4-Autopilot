@@ -265,15 +265,14 @@ RoutePath solveShortestRoutePathFromActiveLoop(float goal_dist_along_route_m, co
 
 	// With repeats left, backtracking to the jump source would only jump back. The pass in progress
 	// is not counted, so a pause on the last pass may skip it. Return ignores repeats.
-	bool use_path_a = (resume && loop_edge.segment.has_remaining_repeats) || path_a_cost < path_b_cost;
+	const bool path_a_is_better = (resume && loop_edge.segment.has_remaining_repeats) || path_a_cost < path_b_cost;
 
-	if (resume && request.is_vtol) {
-		// Near the waypoint before the jump, a VTOL goes back there until it has taken the jump. Example: paused while a winch runs
-		// there, before or behind the DO_JUMP item. After the jump it flies on, so that the winch does not run twice.
-		const bool jump_taken = request.active_jump_anchor.jump_item_index == loop_edge.segment.jump_item_index;
-		use_path_a = jump_taken || dist_jump_travelled >= request.acceptance_radius_m;
-	}
+	// Near the waypoint before the jump, a VTOL goes back there until it has taken the jump. Example: paused while a winch runs
+	// there, before or behind the DO_JUMP item. After the jump it flies on, so that the winch does not run twice.
+	const bool jump_taken = request.active_jump_anchor.jump_item_index == loop_edge.segment.jump_item_index;
+	const bool vtol_flies_on = jump_taken || dist_jump_travelled >= request.acceptance_radius_m;
 
+	const bool use_path_a = (resume && request.is_vtol) ? vtol_flies_on : path_a_is_better;
 	RoutePath path{};
 
 	if (use_path_a) {
