@@ -2878,6 +2878,7 @@ TEST_F(MissionRouteUTurnTest, StaysOnTheCircleItIsOn)
 		float radius_m;
 		float join_north_m;
 		bool stays{true};
+		bool way_clear{true};
 	};
 
 	const Row rows[] {
@@ -2888,6 +2889,7 @@ TEST_F(MissionRouteUTurnTest, StaysOnTheCircleItIsOn)
 		{"leg beside the circle, centre behind", 1000.f, -26.f, 970.f, -100.f, 80.f, 1000.f},
 		{"leg ends 85 m from the centre", 2915.f, 0.f, 2915.f, 0.f, -80.f, 3000.f},
 		{"leg ends 83 m from the centre", 2917.f, 0.f, 2917.f, 0.f, -80.f, 3000.f, false},
+		{"way out blocked, circle 120 m ahead on the leg", 1000.f, 0.f, 1120.f, 0.f, 80.f, 1000.f, true, false},
 	};
 
 	// The first leg climbs 100 m per 1000 m.
@@ -2899,6 +2901,7 @@ TEST_F(MissionRouteUTurnTest, StaysOnTheCircleItIsOn)
 
 	for (const Row &row : rows) {
 		SCOPED_TRACE(row.name);
+		_checker.path_clear = row.way_clear;
 		auto request = flyingSouth(true);
 		request.vehicle_position = makePositionFromOffset(kBaseLat, kBaseLon, row.north_m, row.east_m, kAlt + 0.1f * row.north_m);
 		request.current_circle = circleAt(row.center_north_m, row.center_east_m, row.radius_m);
@@ -2926,6 +2929,7 @@ TEST_F(MissionRouteUTurnTest, JoinsWhereTheLegLeavesANewCircle)
 	ASSERT_EQ(plan.u_turn.type, UTurnType::kCircle);
 	expectPosition(plan.u_turn.position, 1000.f - 67.9f, 70.f - 67.9f, kAlt);
 	expectPosition(plan.join_position, 1000.f - 67.9f + 88.f, 0.f, kAlt);
+	expectPosition(_checker.checked_exit_end, 1000.f - 67.9f + 88.f, 0.f, kAlt);
 }
 
 // The vehicle flies across the route, and Return leaves the route 20 m farther on. The circle ahead contains both points, so it leads to

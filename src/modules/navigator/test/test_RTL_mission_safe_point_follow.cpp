@@ -2376,6 +2376,7 @@ TEST_F(RtlRouteVtolTest, TurnsAroundBeforeTheRoute)
 		{"calm", true, 0.f, 0.f, true, {circle, join, branch_off}},
 		{"6 m/s of wind towards the area", true, 0.f, 6.f, true, {brake, stop, align, front_transition, join, branch_off}},
 		{"6 m/s of wind along the area", true, 6.f, 0.f, true, {brake, stop, align, front_transition, join, branch_off}},
+		{"6 m/s of wind away from the area", true, 0.f, -6.f, true, {circle, join, branch_off}},
 		{"wind unknown", false, 0.f, 0.f, true, {brake, stop, align, front_transition, join, branch_off}},
 		{"6 m/s of wind, heading not reached", true, 0.f, 6.f, false, {brake, stop, align, join, branch_off}},
 		{"calm, 20 degrees of roll", true, 0.f, 0.f, true, {brake, stop, align, front_transition, join, branch_off}, 20.f},
