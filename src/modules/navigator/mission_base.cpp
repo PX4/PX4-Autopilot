@@ -720,11 +720,13 @@ void MissionBase::handleLanding(WorkItemType &new_work_item_type, mission_item_s
 				  (_mission_item.nav_cmd == NAV_CMD_VTOL_LAND) &&
 				  !_land_detected_sub.get().landed;
 
-	// Start the approach on entry to the landing item, after an inserted climb, or after reaching Return's branch-off.
+	// Start the approach on entry to the landing item, after an inserted climb, or after Return's branch-off or circle.
 	// Outside the landing site's acceptance radius, MOVE_TO_LAND flies the multicopter level to a point above the site.
 	const bool starts_landing = _work_item_type == WorkItemType::WORK_ITEM_TYPE_DEFAULT
 #if CONFIG_NAVIGATOR_FULL_MISSION_CACHE_SIZE > 0
 				    || _work_item_type == WorkItemType::WORK_ITEM_TYPE_BRANCH_OFF
+				    || _work_item_type == WorkItemType::WORK_ITEM_TYPE_MOVE_TO_LOITER
+				    || (_work_item_type == WorkItemType::WORK_ITEM_TYPE_LAND_DELAY && _vehicle_status_sub.get().is_vtol)
 #endif // CONFIG_NAVIGATOR_FULL_MISSION_CACHE_SIZE
 				    || _work_item_type == WorkItemType::WORK_ITEM_TYPE_CLIMB;
 

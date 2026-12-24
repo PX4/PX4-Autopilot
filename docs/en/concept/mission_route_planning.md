@@ -7,7 +7,7 @@ Two features use the route:
 
 - [Smart mission rejoin](#smart-mission-rejoin), for multicopters, fixed-wings and VTOL vehicles: rejoin the mission after leaving it, for example after manual repositioning or a GoTo.
   Enable it with [MIS_ROUTE_JOIN](../advanced_config/parameter_reference.md#MIS_ROUTE_JOIN) (off by default).
-- [Route-following Return](#route-following-return), for multicopters and fixed-wings: follow the mission route to a [rally point](../flying/plan_safety_points.md), to the mission landing, or back to Home.
+- [Route-following Return](#route-following-return), for multicopters, fixed-wings and VTOL vehicles: follow the mission route to a [rally point](../flying/plan_safety_points.md), to the mission landing, or back to Home.
   Select it with [RTL_TYPE=7](../flight_modes/return.md#rtl_type_7).
 
 ## Quick Start {#quick-start}
@@ -77,7 +77,7 @@ These parameters also act on the rejoin:
 
 ### Route-Following Return {#quick-start-return}
 
-Route-following Return makes a multicopter or a fixed-wing return along the mission route instead of in a straight line.
+Route-following Return makes a multicopter, a fixed-wing or a VTOL return along the mission route instead of in a straight line.
 The vehicle joins the route as with smart rejoin, follows it, and leaves it for a [rally point](../flying/plan_safety_points.md).
 Without a usable rally point it follows the route to the mission landing, or back to the start of the route and then to [Home](#route-following-goals).
 
@@ -95,13 +95,13 @@ Without a usable rally point it follows the route to the mission landing, or bac
 
 | Parameter          | Effect on the Return                                                                                                                                            |
 | ------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| [MIS_MC_SEG_DIST]  | Which leg a multicopter joins, as for the rejoin.                                                                                                               |
-| [MIS_FW_SEG_DIST]  | The same for a fixed-wing.                                                                                                                                      |
-| [MIS_FW_UTURN_PEN] | How much extra route a fixed-wing flies to avoid a U-turn. See [Fixed-Wing](#route-following-fixed-wing).                                                       |
+| [MIS_MC_SEG_DIST]  | Which leg a multicopter, or a VTOL in multicopter mode, joins, as for the rejoin.                                                                               |
+| [MIS_FW_SEG_DIST]  | The same for a fixed-wing, and a VTOL in fixed-wing mode.                                                                                                       |
+| [MIS_FW_UTURN_PEN] | How much extra route a fixed-wing, or a VTOL in fixed-wing mode, flies to avoid a U-turn. See [Fixed-Wing](#route-following-fixed-wing).                        |
 | [RTL_RP_SEG_DIST]  | Which legs the vehicle can leave for a rally point: the leg nearest to the rally point, and legs at most this much farther from the rally point.                |
 | [RTL_DESCEND_ALT]  | When the vehicle leaves the route for a rally point, it flies at least this high above the rally point. It waits at most this high above a rally point or Home. |
 | [RTL_LAND_DELAY]   | The wait above a rally point or Home before landing. A negative value holds there without landing. Not used at the mission landing.                             |
-| [RTL_LOITER_RAD]   | The radius of the circle that a fixed-wing flies around a rally point or Home.                                                                                  |
+| [RTL_LOITER_RAD]   | The radius of the circle that a fixed-wing, or a VTOL in fixed-wing mode, flies around a rally point or Home.                                                   |
 
 [MIS_FW_SEG_DIST]: ../advanced_config/parameter_reference.md#MIS_FW_SEG_DIST
 [MIS_FW_UTURN_PEN]: ../advanced_config/parameter_reference.md#MIS_FW_UTURN_PEN
@@ -125,7 +125,7 @@ Without a usable rally point it follows the route to the mission landing, or bac
 - `Return: mission route found`: after the message above, Return has a plan again and continues.
 - `Return: out of memory for mission route, holding` means Return could not allocate its route follower on activation.
   It uses the current position as the direct Return destination and may climb before holding there if `RTL_CONE_ANG` is zero.
-- `RTL_TYPE 7 unavailable` means the vehicle is a VTOL or another unsupported type, or its firmware lacks the mission route cache.
+- `RTL_TYPE 7 unavailable` means the vehicle is not a multicopter, fixed-wing or VTOL, or its firmware lacks the mission route cache.
   With the default `COM_ARM_RTL_REQ=1`, this blocks arming in every mode.
   With `COM_ARM_RTL_REQ=0` or once armed, the check only warns and Return uses the [type 0 destination rules](../flight_modes/return.md#rtl_type_0).
 
@@ -276,9 +276,9 @@ A VTOL rejoins like a multicopter in multicopter mode and like a fixed-wing in f
 
 With `RTL_TYPE=7`, Return uses the mission route as its return path.
 Like smart rejoin, it needs firmware built with the [mission route cache](#parameters-and-build-configuration).
-It supports multicopters and fixed-wings.
+It supports multicopters, fixed-wings and VTOL vehicles.
 On other configurations, [the preflight check](#return-messages) reports that type 7 is unavailable.
-The rules below describe a multicopter; [Fixed-Wing](#route-following-fixed-wing) lists what a fixed-wing does differently.
+The rules below describe a multicopter; [Fixed-Wing](#route-following-fixed-wing) and [VTOL](#route-following-vtol) list what those vehicles do differently.
 
 The _plan_ describes where the vehicle joins the route from its current position, which part of the route it follows, and where it lands or waits.
 
@@ -446,6 +446,24 @@ A fixed-wing follows the rules above, with these differences:
 - If an upload or a new Home arrives during its final descent, it finishes the landing instead of holding near the ground.
   At a mission landing, the final descent is the whole leg to the landing item.
 
+### VTOL {#route-following-vtol}
+
+A VTOL returns like a multicopter in multicopter mode and like a fixed-wing in fixed-wing mode, with these differences:
+
+- It flies each leg in the flight mode that the mission sets for it, also backwards along the route.
+  It changes the mode at the branch-in point, as in [Smart Mission Rejoin](#rejoin-vtol), and at the waypoints where the mission changes it.
+- It changes to fixed-wing mode only if it can then fly at least 300 m in that mode, up to the goal or the next change to multicopter mode.
+  Otherwise it would fly past that point, so it continues in multicopter mode until the mission next changes to fixed-wing mode.
+- If it changes to fixed-wing mode within `NAV_ACC_RAD` of a waypoint, for example above a delivery point where Return started, it goes on to the next waypoint.
+  The transition flies past the first one, and Return runs no commands there.
+- At a rally point or Home it lands vertically.
+  In fixed-wing mode it circles there like a fixed-wing, then flies to the goal and transitions to multicopter mode.
+  In multicopter mode it waits above the goal, like a multicopter.
+- A rally point or Home is not used if the circle around it leaves the geofence, also while the vehicle is in multicopter mode: it can still arrive in fixed-wing mode.
+- It lands at a mission landing as in Mission mode.
+  With [NAV_FORCE_VT](../advanced_config/parameter_reference.md#NAV_FORCE_VT) disabled, it lands on a `LAND` item as a fixed-wing if it arrives in fixed-wing mode.
+- After a [quad-chute](../config/safety.md#quad-chute-failsafe) it continues in multicopter mode, and needs no room for the circle.
+
 ## Geofence Checks {#geofence-checks}
 
 Before selecting a branch-in point, the planner checks the leg from the vehicle to that point against the polygons and circles of the loaded geofence.
@@ -454,7 +472,7 @@ A leg that touches or crosses a fence boundary is rejected.
 With a [contingency geofence](../config/safety.md#contingency-geofence), the leg must also stay [GF_CONT_H_MARGIN](../advanced_config/parameter_reference.md#GF_CONT_H_MARGIN) away from these boundaries, like a mission leg.
 Mission legs passed the altitude and distance-from-home limits in the mission check, so points on them are not checked against those limits again.
 Rally points and Home are checked against every limit.
-For a fixed-wing, so is the circle it flies around them.
+For a fixed-wing or a VTOL, so is the circle it flies around them.
 
 The other checks cover straight segments.
 Leave clearance around exclusion zones because the vehicle can start turning within the waypoint acceptance radius.

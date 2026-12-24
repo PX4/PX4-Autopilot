@@ -109,11 +109,12 @@ public:
 
 using FollowerPeer = RtlMissionSafePointFollowTestPeer;
 
-// Applies changed Navigator parameters, also the geofence's.
-class RouteTestNavigator : public Navigator
+// Applies changed Navigator parameters, also the geofence's. Navigator's friend for the mission tests.
+class MissionBaseTestNavigator : public Navigator
 {
 public:
 	using Navigator::updateParams;
+	void setFrontTransitionInhibited(bool inhibited) { _front_transition_inhibited = inhibited; }
 };
 
 class RTLTestPeer : public RTL
@@ -149,7 +150,10 @@ public:
 namespace
 {
 
-enum class Step : uint8_t { Climb, Join, Route, BranchOff, MoveToLand, MoveToLoiter, Wait, Land, PrecisionLand };
+enum class Step : uint8_t {
+	Climb, Join, Route, BranchOff, MoveToLand, MoveToLoiter, Wait, Land, PrecisionLand,
+	Align, FrontTransition, BackTransition, TransitionToLand // only a VTOL
+};
 
 struct ExpectedStep {
 	Step step;
@@ -180,6 +184,14 @@ const char *stepName(Step step)
 	case Step::Land: return "land";
 
 	case Step::PrecisionLand: return "precision land";
+
+	case Step::Align: return "align";
+
+	case Step::FrontTransition: return "front transition";
+
+	case Step::BackTransition: return "back transition";
+
+	case Step::TransitionToLand: return "transition to land";
 	}
 
 	return "?";
@@ -446,9 +458,25 @@ protected:
 			nav_cmd = land_delay < 0.f ? NAV_CMD_LOITER_UNLIMITED : NAV_CMD_LOITER_TIME_LIMIT;
 			break;
 
-		case Step::Land: nav_cmd = NAV_CMD_LAND; break;
+		case Step::Land:
+		case Step::PrecisionLand:
+			work_item = expected.step == Step::Land ? WorkItemType::WORK_ITEM_TYPE_DEFAULT : WorkItemType::WORK_ITEM_TYPE_PRECISION_LAND;
+			// The mission landing keeps its LAND item, also for a VTOL that hovers.
+			nav_cmd = _navigator.get_vstatus()->is_vtol && follower.plan().branchesOff() ? NAV_CMD_VTOL_LAND : NAV_CMD_LAND;
+			break;
 
-		case Step::PrecisionLand: work_item = WorkItemType::WORK_ITEM_TYPE_PRECISION_LAND; nav_cmd = NAV_CMD_LAND; break;
+		case Step::Align: work_item = WorkItemType::WORK_ITEM_TYPE_ALIGN_HEADING; break;
+
+		case Step::FrontTransition:
+		case Step::BackTransition:
+			work_item = WorkItemType::WORK_ITEM_TYPE_ROUTE_TRANSITION;
+			nav_cmd = NAV_CMD_DO_VTOL_TRANSITION;
+			break;
+
+		case Step::TransitionToLand:
+			work_item = WorkItemType::WORK_ITEM_TYPE_MOVE_TO_LAND_AFTER_TRANSITION;
+			nav_cmd = NAV_CMD_DO_VTOL_TRANSITION;
+			break;
 		}
 
 		EXPECT_EQ(FollowerPeer::workItem(follower), work_item);
@@ -456,10 +484,20 @@ protected:
 		EXPECT_EQ(FollowerPeer::index(follower), expected.index);
 		float north_m = NAN;
 		float east_m = NAN;
-		offsetOf(item.lat, item.lon, north_m, east_m);
+
+		if (nav_cmd == NAV_CMD_DO_VTOL_TRANSITION) {
+			// The setpoint stays where the transition starts.
+			offsetOf(currentSetpoint().lat, currentSetpoint().lon, north_m, east_m);
+			EXPECT_NEAR(currentSetpoint().alt, expected.alt, 0.5f);
+			EXPECT_FLOAT_EQ(item.params[0], expected.step == Step::FrontTransition ? kVtolFw : kVtolMc);
+
+		} else {
+			offsetOf(item.lat, item.lon, north_m, east_m);
+			EXPECT_NEAR(MissionBlock::get_absolute_altitude_for_item(item, kHomeAlt), expected.alt, 0.5f);
+		}
+
 		EXPECT_NEAR(north_m, expected.north_m, 1.f);
 		EXPECT_NEAR(east_m, expected.east_m, 1.f);
-		EXPECT_NEAR(MissionBlock::get_absolute_altitude_for_item(item, kHomeAlt), expected.alt, 0.5f);
 
 		// Route items are flown through, without their hold time.
 		if (expected.step == Step::Route) {
@@ -480,8 +518,8 @@ protected:
 		for (int cycle = 0; cycle < 10; ++cycle) {
 			const position_setpoint_s &setpoint = currentSetpoint();
 
-			if (nav_cmd == NAV_CMD_LAND) {
-				publishVehicle(true, true, vehicle_type);
+			if (mission_route::isLandingCmd(nav_cmd)) {
+				publishVehicle(true, true, vehicle_type, _navigator.get_vstatus()->is_vtol);
 
 			} else if (vehicle_type == vehicle_status_s::VEHICLE_TYPE_FIXED_WING
 				   && setpoint.type == position_setpoint_s::SETPOINT_TYPE_LOITER) {
@@ -512,7 +550,7 @@ protected:
 		get_vector_to_next_waypoint(kBaseLat, kBaseLon, lat, lon, &north_m, &east_m);
 	}
 
-	RouteTestNavigator _navigator{};
+	MissionBaseTestNavigator _navigator{};
 	DatamanClient _dataman_client{};
 	uORB::Publication<mission_s> _mission_pub{ORB_ID(mission)};
 	uORB::Publication<vehicle_status_s> _vehicle_status_pub{ORB_ID(vehicle_status)};
@@ -1640,7 +1678,8 @@ TEST_F(RtlRouteFixedWingTest, LineAfterAClimbStartsAtTheCentreOfTheCircle)
 }
 
 // WHY: a fixed-wing circles around its goal, so a goal close to the fence does not suit it.
-// WHAT: a rally point 29 m inside the maximum distance to Home: a multicopter uses it, a fixed-wing on a 60 m circle not.
+// WHAT: a rally point 29 m inside the maximum distance to Home: a multicopter uses it, a fixed-wing on a 60 m circle not, nor
+// a VTOL that hovers now, as it can arrive in forward flight. After a quad-chute it cannot.
 TEST_F(RtlRouteFixedWingTest, RallyPointNeedsRoomForTheCircle)
 {
 	setParam("GF_MAX_HOR_DIST", 280.f);
@@ -1648,15 +1687,28 @@ TEST_F(RtlRouteFixedWingTest, RallyPointNeedsRoomForTheCircle)
 	moveTo(200.f, 60.f, kRouteAlt);
 	const mission_s mission = loadRoute(squareMission(), {rallyPoint(100.f, 230.f)}, 2);
 
-	for (const uint8_t vehicle_type : {vehicle_status_s::VEHICLE_TYPE_ROTARY_WING, vehicle_status_s::VEHICLE_TYPE_FIXED_WING}) {
-		SCOPED_TRACE(::testing::Message() << "vehicle type " << static_cast<int>(vehicle_type));
-		publishVehicle(false, true, vehicle_type);
+	struct Vehicle {
+		uint8_t type;
+		bool is_vtol;
+		bool quadchute;
+		bool uses_rally_point;
+	};
+
+	for (const Vehicle &vehicle : {
+		     Vehicle{vehicle_status_s::VEHICLE_TYPE_ROTARY_WING, false, false, true},
+		     Vehicle{vehicle_status_s::VEHICLE_TYPE_FIXED_WING, false, false, false},
+		     Vehicle{vehicle_status_s::VEHICLE_TYPE_ROTARY_WING, true, false, false},
+		     Vehicle{vehicle_status_s::VEHICLE_TYPE_ROTARY_WING, true, true, true}
+	     }) {
+		SCOPED_TRACE(::testing::Message() << "vehicle type " << static_cast<int>(vehicle.type) << ", VTOL " << vehicle.is_vtol
+			     << ", quad-chute " << vehicle.quadchute);
+		publishVehicle(false, true, vehicle.type, vehicle.is_vtol);
+		_navigator.setFrontTransitionInhibited(vehicle.quadchute);
 		RtlMissionSafePointFollow follower{&_navigator};
 		follower.planRoute(mission);
 
 		ASSERT_TRUE(follower.plan().valid());
-		EXPECT_EQ(follower.plan().goal_type == mission_route::GoalType::kSafePoint,
-			  vehicle_type == vehicle_status_s::VEHICLE_TYPE_ROTARY_WING);
+		EXPECT_EQ(follower.plan().goal_type == mission_route::GoalType::kSafePoint, vehicle.uses_rally_point);
 	}
 }
 
@@ -1720,6 +1772,544 @@ TEST_F(RtlRouteFixedWingTest, EstimateCountsTheLandingLegOnce)
 	follower.planRoute(mission);
 	ASSERT_EQ(follower.plan().goal_type, mission_route::GoalType::kMissionLand);
 	EXPECT_NEAR(follower.calc_rtl_time_estimate().time_estimate, (10.f + 50.f) / kAirspeed + 60.f / kSinkRate, 0.1f);
+}
+
+namespace
+{
+
+// Takeoff at Home and 500 m in hover, forward flight around a corner, 500 m in hover again and a landing.
+std::vector<mission_item_s> vtolMission()
+{
+	std::vector<mission_item_s> items{
+		makePositionItemFromOffset(kBaseLat, kBaseLon, 0.f, 0.f, kRouteAlt, NAV_CMD_TAKEOFF),
+		makePositionItemFromOffset(kBaseLat, kBaseLon, 0.f, 500.f, kRouteAlt),
+		makeVtolTransitionItem(kVtolFw),
+		makePositionItemFromOffset(kBaseLat, kBaseLon, 0.f, 1500.f, kRouteAlt),
+		makePositionItemFromOffset(kBaseLat, kBaseLon, 500.f, 1500.f, kRouteAlt),
+		makeVtolTransitionItem(kVtolMc),
+		makePositionItemFromOffset(kBaseLat, kBaseLon, 500.f, 1000.f, kRouteAlt),
+		makePositionItemFromOffset(kBaseLat, kBaseLon, 500.f, 800.f, kHomeAlt, NAV_CMD_LAND),
+	};
+
+	for (mission_item_s &item : items) {
+		item.yaw = NAN;
+	}
+
+	return items;
+}
+
+// The same without the change to hover: forward flight to above the landing.
+std::vector<mission_item_s> vtolMissionInForwardFlight()
+{
+	std::vector<mission_item_s> items = vtolMission();
+	items.erase(items.begin() + 5);
+	return items;
+}
+
+struct VtolCase {
+	const char *test_name;
+	std::vector<mission_item_s> items;
+	bool in_forward_flight;
+	float vehicle_north_m;
+	float vehicle_east_m;
+	int32_t current_seq;
+	std::vector<mission_item_s> rally_points;
+	float land_delay;
+	std::vector<ExpectedStep> steps;
+};
+
+bool isTransition(Step step)
+{
+	return step == Step::FrontTransition || step == Step::BackTransition || step == Step::TransitionToLand;
+}
+
+} // namespace
+
+class RtlRouteVtolTest : public RtlRouteTest, public ::testing::WithParamInterface<VtolCase>
+{
+protected:
+	static constexpr float kLoiterRadius = 60.f;
+	static constexpr float kAirspeed = 15.f;
+	static constexpr float kSinkRate = 3.f;
+
+	void SetUp() override
+	{
+		RtlRouteTest::SetUp();
+		setParam("RTL_LOITER_RAD", kLoiterRadius);
+		setParam("RTL_DESCEND_ALT", 30.f);
+		setParam("FW_AIRSPD_TRIM", kAirspeed);
+		setParam("FW_T_SINK_R_SP", kSinkRate);
+	}
+
+	void setFlightMode(bool forward_flight)
+	{
+		publishVehicle(false, true, forward_flight ? vehicle_status_s::VEHICLE_TYPE_FIXED_WING
+			       : vehicle_status_s::VEHICLE_TYPE_ROTARY_WING, true);
+	}
+
+	// Also turns to the heading of the step and changes the flight mode.
+	void reachVtolStep(RtlMissionSafePointFollow &follower)
+	{
+		const mission_item_s &item = FollowerPeer::missionItem(follower);
+
+		if (item.nav_cmd == NAV_CMD_DO_VTOL_TRANSITION) {
+			setFlightMode(item.params[0] > kVtolMc);
+			follower.run(true);
+			return;
+		}
+
+		if (PX4_ISFINITE(item.yaw)) {
+			_navigator.get_local_position()->heading = item.yaw;
+		}
+
+		reachStep(follower);
+	}
+};
+
+// WHY: a VTOL returns along its mission in the flight mode of each leg, and lands vertically like the direct Return.
+// WHAT: it changes the flight mode where the mission does, backward in reverse, and turns to the next leg before a change to
+// forward flight. In forward flight it descends and waits on a circle around the goal, then changes to hover above it.
+TEST_P(RtlRouteVtolTest, FliesEachLegInItsFlightModeAndLandsInHover)
+{
+	const VtolCase &c = GetParam();
+	setParam("RTL_LAND_DELAY", c.land_delay);
+	RtlMissionSafePointFollow follower{&_navigator};
+	setFlightMode(c.in_forward_flight);
+	moveTo(c.vehicle_north_m, c.vehicle_east_m, kRouteAlt);
+	start(follower, loadRoute(c.items, c.rally_points, c.current_seq));
+	int32_t reported = _navigator.get_mission_result()->seq_reached;
+
+	for (size_t i = 0; i < c.steps.size(); ++i) {
+		const ExpectedStep &expected = c.steps[i];
+		SCOPED_TRACE(::testing::Message() << "step " << i << ": " << stepName(expected.step));
+		expectStep(expected, follower, c.land_delay);
+
+		// The point flown to after this step: a turn and a transition happen on the way there.
+		const ExpectedStep *flown_next = nullptr;
+
+		for (size_t j = i + 1; j < c.steps.size() && !flown_next; ++j) {
+			flown_next = (c.steps[j].step == Step::Align || isTransition(c.steps[j].step)) ? nullptr : &c.steps[j];
+		}
+
+		const position_setpoint_s &next = _navigator.get_position_setpoint_triplet()->next;
+
+		if (expected.step == Step::Align || expected.step == Step::FrontTransition || expected.step == Step::BackTransition
+		    || (expected.step == Step::Join && c.steps[i + 1].step == Step::Align)) {
+			// It stops at the branch-in point and stands still while it turns.
+			EXPECT_FALSE(next.valid);
+
+		} else if (expected.step == Step::Join || expected.step == Step::Route || expected.step == Step::BranchOff) {
+			float north_m = NAN;
+			float east_m = NAN;
+			offsetOf(next.lat, next.lon, north_m, east_m);
+			EXPECT_TRUE(next.valid);
+			EXPECT_NEAR(north_m, flown_next->north_m, 1.f);
+			EXPECT_NEAR(east_m, flown_next->east_m, 1.f);
+		}
+
+		const mission_item_s &item = FollowerPeer::missionItem(follower);
+
+		if (expected.step == Step::Align) {
+			EXPECT_TRUE(item.force_heading);
+			EXPECT_NEAR(matrix::wrap_pi(item.yaw - atan2f(flown_next->east_m - expected.east_m, flown_next->north_m - expected.north_m)),
+				    0.f, 0.01f);
+
+		} else if (!isTransition(expected.step)) {
+			// Only before a change to hover it slows down on the way to the point.
+			const Step following = i + 1 < c.steps.size() ? c.steps[i + 1].step : Step::Land;
+			EXPECT_EQ(item.vtol_back_transition, following == Step::BackTransition || following == Step::TransitionToLand);
+		}
+
+		EXPECT_EQ(follower.isLanding(), expected.step == Step::MoveToLoiter || expected.step == Step::Wait
+			  || expected.step == Step::MoveToLand || expected.step == Step::TransitionToLand || expected.step == Step::Land);
+
+		reachVtolStep(follower);
+		reported = expected.reports_reached ? expected.index : reported;
+		EXPECT_EQ(_navigator.get_mission_result()->seq_reached, reported);
+	}
+
+	if (c.land_delay < 0.f) {
+		expectStep(c.steps.back(), follower, c.land_delay);
+
+	} else {
+		EXPECT_EQ(FollowerPeer::missionItem(follower).nav_cmd, NAV_CMD_IDLE);
+	}
+}
+
+static const VtolCase kVtolCases[] = {
+	{
+		"ForwardFlightToRallyPoint", vtolMission(), true, 10.f, 1000.f, 3, {rallyPoint(300.f, 1530.f)}, 5.f, {
+			{Step::Join, 0.f, 1000.f, kRouteAlt, 3, false},
+			{Step::Route, 0.f, 1500.f, kRouteAlt, 3, true},
+			{Step::BranchOff, 300.f, 1500.f, kRouteAlt, 4, false},
+			{Step::MoveToLoiter, 300.f, 1530.f, kRouteAlt, 4, false},
+			{Step::Wait, 300.f, 1530.f, kHomeAlt + 30.f, 4, false},
+			// The vehicle is 3 m low on the circle. Above the goal it does not wait again.
+			{Step::MoveToLand, 300.f, 1530.f, kHomeAlt + 27.f, 4, false},
+			{Step::TransitionToLand, 300.f, 1530.f, kHomeAlt + 27.f, 4, false},
+			{Step::Land, 300.f, 1530.f, kHomeAlt, 4, false},
+		}
+	},
+	{
+		"ForwardFlightToRallyPointHolds", vtolMission(), true, 10.f, 1000.f, 3, {rallyPoint(300.f, 1530.f)}, -1.f, {
+			{Step::Join, 0.f, 1000.f, kRouteAlt, 3, false},
+			{Step::Route, 0.f, 1500.f, kRouteAlt, 3, true},
+			{Step::BranchOff, 300.f, 1500.f, kRouteAlt, 4, false},
+			{Step::MoveToLoiter, 300.f, 1530.f, kRouteAlt, 4, false},
+			{Step::Wait, 300.f, 1530.f, kHomeAlt + 30.f, 4, false},
+		}
+	},
+	// Started on the leg to the rally point: it does not climb back to that leg after the circle.
+	{
+		"ForwardFlightOnTheLegToTheRallyPoint", vtolMission(), true, 300.f, 1600.f, 4, {rallyPoint(300.f, 1800.f)}, 5.f, {
+			{Step::MoveToLoiter, 300.f, 1800.f, kRouteAlt, 4, false},
+			{Step::Wait, 300.f, 1800.f, kHomeAlt + 30.f, 4, false},
+			{Step::MoveToLand, 300.f, 1800.f, kHomeAlt + 27.f, 4, false},
+			{Step::TransitionToLand, 300.f, 1800.f, kHomeAlt + 27.f, 4, false},
+			{Step::Land, 300.f, 1800.f, kHomeAlt, 4, false},
+		}
+	},
+	// The 300 m are only for a change to forward flight: here the change to hover comes 180 m before the goal.
+	{
+		"ForwardFlightToHoverNearTheRallyPoint", vtolMission(), true, 0.f, 1000.f, 3, {rallyPoint(470.f, 1350.f)}, 0.f, {
+			{Step::Join, 0.f, 1000.f, kRouteAlt, 3, false},
+			{Step::Route, 0.f, 1500.f, kRouteAlt, 3, true},
+			{Step::Route, 500.f, 1500.f, kRouteAlt, 4, true},
+			{Step::BackTransition, 500.f, 1500.f, kRouteAlt, 6, false},
+			{Step::BranchOff, 500.f, 1350.f, kRouteAlt, 6, false},
+			{Step::MoveToLand, 470.f, 1350.f, kRouteAlt, 6, false},
+			{Step::Land, 470.f, 1350.f, kHomeAlt, 6, false},
+		}
+	},
+	// Backward, the change to forward flight at item 1 becomes a change to hover.
+	{
+		"ForwardFlightBackToHoverAndHome", vtolMission(), true, 0.f, 1000.f, 3, {}, 5.f, {
+			{Step::Join, 0.f, 1000.f, kRouteAlt, 1, false},
+			{Step::Route, 0.f, 500.f, kRouteAlt, 1, true},
+			{Step::BackTransition, 0.f, 500.f, kRouteAlt, 0, false},
+			{Step::BranchOff, 0.f, 0.f, kRouteAlt, 0, false},
+			{Step::Wait, 0.f, 0.f, kHomeAlt + 30.f, 0, false},
+			{Step::Land, 0.f, 0.f, kHomeAlt, 0, false},
+		}
+	},
+	// Backward, the change to hover at item 4 becomes a change to forward flight.
+	{
+		"HoverBackToForwardFlight", vtolMission(), false, 500.f, 1200.f, 6, {rallyPoint(-30.f, 800.f)}, 0.f, {
+			{Step::Join, 500.f, 1200.f, kRouteAlt, 4, false},
+			{Step::Route, 500.f, 1500.f, kRouteAlt, 4, true},
+			{Step::Align, 500.f, 1500.f, kRouteAlt, 3, false},
+			{Step::FrontTransition, 500.f, 1500.f, kRouteAlt, 3, false},
+			{Step::Route, 0.f, 1500.f, kRouteAlt, 3, true},
+			{Step::BranchOff, 0.f, 800.f, kRouteAlt, 1, false},
+			{Step::MoveToLoiter, -30.f, 800.f, kRouteAlt, 1, false},
+			{Step::Wait, -30.f, 800.f, kHomeAlt + 30.f, 1, false},
+			{Step::MoveToLand, -30.f, 800.f, kHomeAlt + 27.f, 1, false},
+			{Step::TransitionToLand, -30.f, 800.f, kHomeAlt + 27.f, 1, false},
+			{Step::Land, -30.f, 800.f, kHomeAlt, 1, false},
+		}
+	},
+	// In hover beside a forward flight leg, for example after Hold: it joins the leg, then changes the flight mode twice.
+	{
+		"HoverToMissionLanding", vtolMission(), false, 100.f, 1510.f, 4, {}, 5.f, {
+			{Step::Join, 100.f, 1500.f, kRouteAlt, 4, false},
+			{Step::Align, 100.f, 1500.f, kRouteAlt, 4, false},
+			{Step::FrontTransition, 100.f, 1500.f, kRouteAlt, 4, false},
+			{Step::Route, 500.f, 1500.f, kRouteAlt, 4, true},
+			{Step::BackTransition, 500.f, 1500.f, kRouteAlt, 6, false},
+			{Step::Route, 500.f, 1000.f, kRouteAlt, 6, true},
+			{Step::MoveToLand, 500.f, 800.f, kRouteAlt, 7, false},
+			{Step::Land, 500.f, 800.f, kHomeAlt, 7, true},
+		}
+	},
+	// Joined on the leg where Return leaves the route.
+	{
+		"HoverOnTheBranchOffLeg", vtolMission(), false, 0.f, 1400.f, 3, {rallyPoint(-30.f, 800.f)}, -1.f, {
+			{Step::Join, 0.f, 1400.f, kRouteAlt, 1, false},
+			{Step::Align, 0.f, 1400.f, kRouteAlt, 1, false},
+			{Step::FrontTransition, 0.f, 1400.f, kRouteAlt, 1, false},
+			{Step::BranchOff, 0.f, 800.f, kRouteAlt, 1, false},
+			{Step::MoveToLoiter, -30.f, 800.f, kRouteAlt, 1, false},
+			{Step::Wait, -30.f, 800.f, kHomeAlt + 30.f, 1, false},
+		}
+	},
+	{
+		"ForwardFlightOntoAHoverLeg", vtolMission(), true, 490.f, 1200.f, 6, {}, 0.f, {
+			{Step::Join, 500.f, 1200.f, kRouteAlt, 6, false},
+			{Step::BackTransition, 500.f, 1200.f, kRouteAlt, 6, false},
+			{Step::Route, 500.f, 1000.f, kRouteAlt, 6, true},
+			{Step::MoveToLand, 500.f, 800.f, kRouteAlt, 7, false},
+			{Step::Land, 500.f, 800.f, kHomeAlt, 7, true},
+		}
+	},
+	{
+		"ForwardFlightToMissionLanding", vtolMissionInForwardFlight(), true, 500.f, 1200.f, 5, {}, 5.f, {
+			{Step::Join, 500.f, 1200.f, kRouteAlt, 5, false},
+			{Step::Route, 500.f, 1000.f, kRouteAlt, 5, true},
+			{Step::MoveToLand, 500.f, 800.f, kRouteAlt, 6, false},
+			{Step::TransitionToLand, 500.f, 800.f, kRouteAlt, 6, false},
+			{Step::Land, 500.f, 800.f, kHomeAlt, 6, true},
+		}
+	},
+	// 130 m before the rally point: too close for a change to forward flight.
+	{
+		"HoverNearTheRallyPoint", vtolMission(), false, 0.f, 900.f, 3, {rallyPoint(30.f, 800.f)}, 5.f, {
+			{Step::Join, 0.f, 900.f, kRouteAlt, 1, false},
+			{Step::BranchOff, 0.f, 800.f, kRouteAlt, 1, false},
+			{Step::MoveToLand, 30.f, 800.f, kRouteAlt, 1, false},
+			{Step::Wait, 30.f, 800.f, kHomeAlt + 30.f, 1, false},
+			{Step::Land, 30.f, 800.f, kHomeAlt, 1, false},
+		}
+	},
+	// Back over the hover leg to a rally point beside its start: too close for the change to forward flight there.
+	{
+		"HoverBackToARallyPointNearby", vtolMission(), false, 500.f, 1200.f, 6, {rallyPoint(400.f, 1530.f)}, 0.f, {
+			{Step::Join, 500.f, 1200.f, kRouteAlt, 4, false},
+			{Step::Route, 500.f, 1500.f, kRouteAlt, 4, true},
+			{Step::BranchOff, 400.f, 1500.f, kRouteAlt, 3, false},
+			{Step::MoveToLand, 400.f, 1530.f, kRouteAlt, 3, false},
+			{Step::Land, 400.f, 1530.f, kHomeAlt, 3, false},
+		}
+	},
+	// 42 m from the rally point: in hover it is not at the goal yet, in forward flight it is already on the circle.
+	{
+		"HoverBesideTheRallyPoint", vtolMission(), false, 60.f, 830.f, 3, {rallyPoint(30.f, 800.f)}, 0.f, {
+			{Step::Join, 0.f, 830.f, kRouteAlt, 1, false},
+			{Step::BranchOff, 0.f, 800.f, kRouteAlt, 1, false},
+			{Step::MoveToLand, 30.f, 800.f, kRouteAlt, 1, false},
+			{Step::Land, 30.f, 800.f, kHomeAlt, 1, false},
+		}
+	},
+	{
+		"ForwardFlightBesideTheRallyPoint", vtolMission(), true, 60.f, 830.f, 3, {rallyPoint(30.f, 800.f)}, 0.f, {
+			{Step::Wait, 30.f, 800.f, kHomeAlt + 30.f, 1, false},
+			{Step::MoveToLand, 30.f, 800.f, kHomeAlt + 27.f, 1, false},
+			{Step::TransitionToLand, 30.f, 800.f, kHomeAlt + 27.f, 1, false},
+			{Step::Land, 30.f, 800.f, kHomeAlt, 1, false},
+		}
+	},
+};
+
+INSTANTIATE_TEST_SUITE_P(
+	RTL,
+	RtlRouteVtolTest,
+	::testing::ValuesIn(kVtolCases),
+	[](const ::testing::TestParamInfo<VtolCase> &param_info)
+{
+	return std::string(param_info.param.test_name);
+});
+
+// WHY: a front transition flies straight on for about 120 m, so it has to go along the route.
+// WHAT: next to a waypoint, the VTOL turns towards the one after it and flies on there, forward and backward. Where it leaves the
+// route, it turns along the route too, then flies to the branch-off point.
+TEST_F(RtlRouteVtolTest, TurnsAlongTheRouteBeforeAFrontTransition)
+{
+	struct Row {
+		const char *name;
+		float north_m;
+		float east_m;
+		mission_item_s rally_point;
+		float heading_deg;
+		ExpectedStep after_transition;
+	};
+
+	const Row rows[] {
+		{"20 m before the corner", -20.f, 1480.f, rallyPoint(300.f, 1530.f), 90.f, {Step::Route, 0.f, 1500.f, kRouteAlt, 3, true}},
+		{"5 m before the corner", -20.f, 1495.f, rallyPoint(300.f, 1530.f), 0.f, {Step::BranchOff, 300.f, 1500.f, kRouteAlt, 4, false}},
+		{"5 m before the corner, backward", 5.f, 1520.f, rallyPoint(-30.f, 800.f), -90.f, {Step::BranchOff, 0.f, 800.f, kRouteAlt, 1, false}},
+		{"5 m before the corner, near the branch-off point", 20.f, 1495.f, rallyPoint(-400.f, 1497.f), 0.f, {Step::BranchOff, 0.f, 1497.f, kRouteAlt, 3, false}},
+		{"at the branch-off point", 480.f, 1300.f, rallyPoint(900.f, 1300.f), -90.f, {Step::BranchOff, 500.f, 1300.f, kRouteAlt, 5, false}},
+	};
+
+	uint32_t mission_id = 40;
+
+	for (const Row &row : rows) {
+		SCOPED_TRACE(row.name);
+		RtlMissionSafePointFollow follower{&_navigator};
+		setFlightMode(false);
+		moveTo(row.north_m, row.east_m, kRouteAlt);
+		start(follower, loadRoute(vtolMissionInForwardFlight(), {row.rally_point}, 3, ++mission_id));
+		ASSERT_EQ(follower.plan().vtol_transition_action, mission_route::VtolTransitionAction::kFrontTransition);
+
+		reachVtolStep(follower);
+		const mission_item_s &item = FollowerPeer::missionItem(follower);
+		EXPECT_TRUE(item.force_heading);
+		EXPECT_NEAR(item.yaw, math::radians(row.heading_deg), 0.02f);
+
+		reachVtolStep(follower);
+		reachVtolStep(follower);
+		expectStep(row.after_transition, follower);
+	}
+}
+
+// WHY: a quad-chute can happen at any time, also on the circle around the goal, and the vehicle must still land at the goal.
+// WHAT: after a quad-chute on the way to the circle or on it, the VTOL waits once above the goal in hover and lands there.
+TEST_F(RtlRouteVtolTest, QuadchuteNearTheGoalLandsInHover)
+{
+	setParam("RTL_LAND_DELAY", 5.f);
+	const mission_s mission = loadRoute(vtolMission(), {rallyPoint(300.f, 1530.f)}, 3);
+
+	for (const Step quadchute_step : {Step::MoveToLoiter, Step::Wait}) {
+		SCOPED_TRACE(stepName(quadchute_step));
+		RtlMissionSafePointFollow follower{&_navigator};
+		setFlightMode(true);
+		moveTo(0.f, 1000.f, kRouteAlt);
+		start(follower, mission);
+
+		for (int step = 0; step < (quadchute_step == Step::Wait ? 4 : 3); ++step) {
+			reachVtolStep(follower);
+		}
+
+		setFlightMode(false);
+
+		if (quadchute_step == Step::MoveToLoiter) {
+			expectStep({Step::MoveToLoiter, 300.f, 1530.f, kRouteAlt, 4, false}, follower);
+			reachVtolStep(follower);
+		}
+
+		expectStep({Step::Wait, 300.f, 1530.f, kHomeAlt + 30.f, 4, false}, follower, 5.f);
+		reachVtolStep(follower);
+		expectStep({Step::Land, 300.f, 1530.f, kHomeAlt, 4, false}, follower);
+	}
+}
+
+// WHY: the back transition can end beside the goal, and lower than it started.
+// WHAT: 40 m beside the goal and 5 m low, the VTOL hovers to above the goal at any altitude, does not wait again, and lands,
+// with RTL_PLD_MD as a precision landing. The next Return waits again.
+TEST_F(RtlRouteVtolTest, BackTransitionBesideTheGoalLandsAboveIt)
+{
+	setParam("RTL_LAND_DELAY", 5.f);
+	const mission_s mission = loadRoute(vtolMission(), {rallyPoint(300.f, 1530.f)}, 4);
+	RtlMissionSafePointFollow follower{&_navigator};
+
+	for (const int32_t precision_landing : {0, 1}) {
+		SCOPED_TRACE(precision_landing);
+		setParam("RTL_PLD_MD", precision_landing);
+		setFlightMode(true);
+		moveTo(300.f, 1530.f + kLoiterRadius, kHomeAlt + 30.f);
+		start(follower, mission);
+		expectStep({Step::Wait, 300.f, 1530.f, kHomeAlt + 30.f, 3, false}, follower, 5.f);
+		reachVtolStep(follower);
+		reachVtolStep(follower);
+		expectStep({Step::TransitionToLand, 300.f, 1530.f, kHomeAlt + 27.f, 3, false}, follower);
+
+		moveTo(300.f, 1490.f, kHomeAlt + 22.f);
+		setFlightMode(false);
+		follower.run(true);
+		expectStep({Step::MoveToLand, 300.f, 1530.f, kHomeAlt + 27.f, 3, false}, follower);
+		EXPECT_FLOAT_EQ(currentSetpoint().alt_acceptance_radius, FLT_MAX);
+		EXPECT_FALSE(_navigator.get_position_setpoint_triplet()->previous.valid);
+
+		reachVtolStep(follower);
+		expectStep({precision_landing ? Step::PrecisionLand : Step::Land, 300.f, 1530.f, kHomeAlt, 3, false}, follower);
+	}
+}
+
+// WHY: the start of Return stops a front transition (vtol_att_control), so the vehicle hovers on a leg for forward flight.
+// WHAT: Return plans a new front transition when it starts. The one it commands itself later goes on, also if it plans again.
+TEST_F(RtlRouteVtolTest, FrontTransitionStoppedByReturnIsPlannedAgain)
+{
+	RtlMissionSafePointFollow follower{&_navigator};
+	setFlightMode(false);
+	_navigator.get_vstatus()->in_transition_to_fw = true;
+	_navigator.get_vstatus()->in_transition_mode = true;
+	moveTo(0.f, 1000.f, kRouteAlt);
+	const mission_s mission = loadRoute(vtolMission(), {rallyPoint(300.f, 1530.f)}, 3);
+	start(follower, mission);
+	EXPECT_EQ(follower.plan().vtol_transition_action, mission_route::VtolTransitionAction::kFrontTransition);
+
+	follower.planRoute(mission);
+	EXPECT_EQ(follower.plan().vtol_transition_action, mission_route::VtolTransitionAction::kNone);
+}
+
+// WHY: after a quad-chute no front transition starts by itself.
+// WHAT: the VTOL follows the route in hover, without turning towards each leg first.
+TEST_F(RtlRouteVtolTest, HoversAlongTheRouteAfterAQuadchute)
+{
+	_navigator.setFrontTransitionInhibited(true);
+	RtlMissionSafePointFollow follower{&_navigator};
+	setFlightMode(false);
+	moveTo(0.f, 1000.f, kRouteAlt);
+	start(follower, loadRoute(vtolMission(), {rallyPoint(300.f, 1530.f)}, 3));
+	expectStep({Step::Join, 0.f, 1000.f, kRouteAlt, 3, false}, follower);
+	reachStep(follower);
+	expectStep({Step::FrontTransition, 0.f, 1000.f, kRouteAlt, 3, false}, follower);
+	reachStep(follower); // skipped
+	expectStep({Step::Route, 0.f, 1500.f, kRouteAlt, 3, true}, follower);
+}
+
+// WHY: with NAV_FORCE_VT 0 a VTOL lands at a LAND item as a fixed-wing, which needs the whole last leg to descend.
+// WHAT: halfway along the last leg it goes back to the start of that leg. With NAV_FORCE_VT 1 it joins where it is.
+TEST_F(RtlRouteVtolTest, RunwayLandingStartsWithTheWholeLastLeg)
+{
+	const mission_s mission = loadRoute(vtolMissionInForwardFlight(), {}, 6);
+
+	for (const int32_t force_vtol_landing : {0, 1}) {
+		SCOPED_TRACE(force_vtol_landing);
+		setParam("NAV_FORCE_VT", force_vtol_landing);
+		_navigator.updateParams();
+		RtlMissionSafePointFollow follower{&_navigator};
+		setFlightMode(true);
+		moveTo(500.f, 900.f, kRouteAlt);
+		start(follower, mission);
+
+		if (force_vtol_landing) {
+			expectStep({Step::Join, 500.f, 900.f, kRouteAlt, 6, false}, follower);
+
+		} else {
+			expectStep({Step::Join, 500.f, 1000.f, kRouteAlt, 5, false}, follower);
+		}
+	}
+}
+
+// WHY: the distance-aware return failsafe compares the battery with this estimate, and hover legs are flown slower.
+// WHAT: from the hover leg, 300 m in hover and 1200 m in forward flight to a rally point, then the descent and the wait on the
+// circle, and the landing in hover. Later only the legs left count. A VTOL lands in hover at the mission landing too.
+TEST_F(RtlRouteVtolTest, EstimateCountsEachLegInItsFlightMode)
+{
+	static constexpr float kWait = 5.f;
+	setParam("RTL_LAND_DELAY", kWait);
+	RtlMissionSafePointFollow follower{&_navigator};
+	setFlightMode(false);
+	moveTo(500.f, 1200.f, kRouteAlt);
+	const mission_s mission = loadRoute(vtolMission(), {rallyPoint(-30.f, 800.f)}, 6);
+	follower.run(false);
+	follower.planRoute(mission);
+	const float landing_s = 30.f / kSinkRate + kWait + expectedTime({{0.f, -30.f, 0.f}});
+	EXPECT_NEAR(follower.calc_rtl_time_estimate().time_estimate,
+	expectedTime({{300.f, 0.f, 0.f}}) + (500.f + 700.f + 30.f) / kAirspeed + landing_s, 0.2f);
+
+	// During the turn before the front transition.
+	start(follower, mission);
+	reachVtolStep(follower);
+	reachVtolStep(follower);
+	expectStep({Step::Align, 500.f, 1500.f, kRouteAlt, 3, false}, follower);
+	EXPECT_NEAR(follower.calc_rtl_time_estimate().time_estimate, (500.f + 700.f + 30.f) / kAirspeed + landing_s, 0.2f);
+
+	// After a quad-chute the rest is flown in hover.
+	_navigator.setFrontTransitionInhibited(true);
+	EXPECT_NEAR(follower.calc_rtl_time_estimate().time_estimate,
+	expectedTime({{500.f + 700.f + 30.f, 0.f, 0.f}, {0.f, -30.f, kWait}, {0.f, -30.f, 0.f}}), 0.2f);
+	_navigator.setFrontTransitionInhibited(false);
+
+	// After the wait on the circle, then above the rally point.
+	for (int step = 0; step < 6; ++step) {
+		reachVtolStep(follower);
+	}
+
+	expectStep({Step::MoveToLand, -30.f, 800.f, kHomeAlt + 27.f, 1, false}, follower);
+	const float descent_s = expectedTime({{0.f, -27.f, 0.f}});
+	EXPECT_NEAR(follower.calc_rtl_time_estimate().time_estimate, kLoiterRadius / kAirspeed + descent_s, 0.2f);
+	reachVtolStep(follower);
+	expectStep({Step::TransitionToLand, -30.f, 800.f, kHomeAlt + 27.f, 1, false}, follower);
+	EXPECT_NEAR(follower.calc_rtl_time_estimate().time_estimate, descent_s, 0.2f);
+
+	// Level to above the mission landing, then down in hover.
+	setFlightMode(true);
+	moveTo(500.f, 1200.f, kRouteAlt);
+	const mission_s mission_with_landing = loadRoute(vtolMissionInForwardFlight(), {}, 5, 32);
+	follower.run(false);
+	follower.planRoute(mission_with_landing);
+	EXPECT_NEAR(follower.calc_rtl_time_estimate().time_estimate, 400.f / kAirspeed + expectedTime({{0.f, -60.f, 0.f}}), 0.2f);
 }
 
 // Return with RTL_TYPE 7, on a multicopter unless a test sets the vehicle type.
@@ -3296,9 +3886,10 @@ struct VehicleCase {
 
 class RtlRouteVehicleTest : public RtlRouteReturnTest, public ::testing::WithParamInterface<VehicleCase> {};
 
-// WHY: route-following Return is for multicopters and fixed-wings. Other vehicles use the type 0 destination rules.
-// WHAT: RTL_TYPE 7 selects as RTL_TYPE 0: here the closer rally point, flown directly.
-TEST_P(RtlRouteVehicleTest, OtherVehiclesReturnAsWithType0)
+// WHY: route-following Return is for vehicles that fly. A rover uses the type 0 destination rules.
+// WHAT: with RTL_TYPE 7 a VTOL follows the route in each flight mode. A rover selects as with RTL_TYPE 0: here the closer rally
+// point, driven to directly.
+TEST_P(RtlRouteVehicleTest, OnlyARoverReturnsAsWithType0)
 {
 	moveTo(200.f, 60.f, kRouteAlt);
 	loadRoute(squareMission(), {rallyPoint(100.f, 230.f)}, 2);
@@ -3310,8 +3901,10 @@ TEST_P(RtlRouteVehicleTest, OtherVehiclesReturnAsWithType0)
 		_rtl.refreshParametersForTest();
 		_rtl.evaluateForTest();
 
-		EXPECT_EQ(_rtl.rtlTypeForTest(), RTL::RtlType::RTL_DIRECT);
-		EXPECT_EQ(status().rtl_type, rtl_status_s::RTL_STATUS_TYPE_DIRECT_SAFE_POINT);
+		const bool follows_route = (rtl_type == 7) && GetParam().is_vtol;
+		EXPECT_EQ(_rtl.rtlTypeForTest(), follows_route ? RTL::RtlType::RTL_MISSION_SAFE_POINT_FOLLOW : RTL::RtlType::RTL_DIRECT);
+		EXPECT_EQ(status().rtl_type, follows_route ? rtl_status_s::RTL_STATUS_TYPE_FOLLOW_MISSION_SAFE_POINT
+			  : rtl_status_s::RTL_STATUS_TYPE_DIRECT_SAFE_POINT);
 		EXPECT_EQ(status().safe_point_index, 0);
 	}
 }

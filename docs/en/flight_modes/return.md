@@ -60,7 +60,7 @@ At high level these are:
   If no rally point is defined, hold at the current position.
 - [Battery-aware home priority return](#rtl_type_6) (`RTL_TYPE=6`): Return to home if the estimated flight time is within the remaining battery time, otherwise return to the closest rally point if it is closer than home.
   Falls back to the closest safe point (home or rally) if the remaining battery time is unknown/unavailable.
-- [Route-following return](#rtl_type_7) (`RTL_TYPE=7`): A multicopter or fixed-wing follows the uploaded mission route to a rally point.
+- [Route-following return](#rtl_type_7) (`RTL_TYPE=7`): A multicopter, fixed-wing or VTOL follows the uploaded mission route to a rally point.
   Without a usable rally point it follows the route to the mission landing, or back to the start of the route and then to Home.
 
 More detailed explanations for each of the types are provided in the following sections.
@@ -219,7 +219,7 @@ The [distance-aware return failsafe](../config/safety.md#distance-aware-return-f
 
 <Badge type="tip" text="main (PX4 v2.0)" />
 
-In [route-following Return](../concept/mission_route_planning.md#route-following-return), a multicopter or fixed-wing uses the uploaded mission as its return path.
+In [route-following Return](../concept/mission_route_planning.md#route-following-return), a multicopter, fixed-wing or VTOL uses the uploaded mission as its return path.
 The vehicle:
 
 - Joins the mission route using [vehicle projection](../concept/mission_route_planning.md#vehicle-projection).
@@ -233,6 +233,7 @@ The vehicle:
   At the mission landing it lands as Mission mode does, without the landing delay.
 
 A fixed-wing circles around the rally point or Home, and avoids U-turns on the way there; see [Fixed-Wing](../concept/mission_route_planning.md#route-following-fixed-wing).
+A VTOL flies each leg in the flight mode that the mission sets for it, and lands vertically at a rally point or Home; see [VTOL](../concept/mission_route_planning.md#route-following-vtol).
 
 The rally points need no landing approach.
 A rally point is not used if the geofence blocks the flight from the route to `RTL_DESCEND_ALT` above it.
@@ -244,7 +245,7 @@ It flies at the default cruise speed ([MPC_XY_CRUISE](../advanced_config/paramet
 
 ::: warning
 
-- Route following requires a multicopter or fixed-wing, and firmware built with the [mission route cache](../advanced/mission_route_cache.md).
+- Route following requires a multicopter, fixed-wing or VTOL, and firmware built with the [mission route cache](../advanced/mission_route_cache.md).
   SITL builds include the cache, while most flight controller builds omit it.
   On other configurations the preflight checks report `RTL_TYPE 7 unavailable` and deny arming by default.
   With [COM_ARM_RTL_REQ](../advanced_config/parameter_reference.md#COM_ARM_RTL_REQ) set to `0`, or once armed, the checks only warn and Return uses the [Home/rally point rules (`RTL_TYPE=0`)](#rtl_type_0).

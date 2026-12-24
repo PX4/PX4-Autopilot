@@ -34,8 +34,9 @@
 /**
  * @file rtl_mission_safe_point_follow.h
  *
- * Return along the mission route (RTL_TYPE 7, multicopters and fixed-wings): join the route, follow it to the mission
- * landing or leave it for a rally point or Home, and land there. Built only with the mission route cache.
+ * Return along the mission route (RTL_TYPE 7): join the route, follow it to the mission landing or leave it for a rally point
+ * or Home, and land there. A VTOL flies each leg in its planned flight mode and lands vertically. Built only with the mission
+ * route cache.
  *
  * @author Jonas Perolini <jonspero@me.com>
  */
@@ -119,12 +120,15 @@ private:
 	/** The next position item in the direction of the plan, DO_JUMP items ignored. */
 	bool findAdjacentRouteIndex(int32_t from_index, int32_t &adjacent_index);
 
-	/** The route item after the current one, or the branch-off point in place of its item. */
-	bool loadNextRouteItem(mission_item_s &mission_item);
+	/**
+	 * Transition of a VTOL at this waypoint: the mission changes the flight mode here, Return backward changes it back. In
+	 * hover close to the goal, it stays in hover.
+	 */
+	mission_route::VtolTransitionAction transitionAfterWaypoint(int32_t index, const mission_item_s &waypoint, bool in_forward_flight);
 
 	/**
 	 * Set the lookahead to what Return flies next: the route waypoint, the branch-off point, or for the mission landing
-	 * the point above it (multicopter) or the landing itself (fixed-wing).
+	 * the point above it (in hover) or the landing itself (in forward flight).
 	 */
 	void prepareRouteLookahead(int32_t index, mission_item_s &item) const;
 
@@ -132,15 +136,15 @@ private:
 	void handleInitialClimb(WorkItemType &new_work_item_type, mission_item_s next_mission_items[], size_t &num_found_items);
 
 	/**
-	 * The steps at the goal: the branch-off point, the move above the goal (a fixed-wing: to a circle around it),
-	 * RTL_LAND_DELAY and the landing.
+	 * The steps at the goal: the branch-off point, the move above the goal (in forward flight: to a circle around it),
+	 * RTL_LAND_DELAY and the landing. A VTOL on the circle changes to hover above the goal.
 	 */
 	void handleGoal(WorkItemType &new_work_item_type, mission_item_s next_mission_items[], size_t &num_found_items);
 
 	/** The landing at a rally point or at Home. */
 	void setGoalLandItem(mission_item_s &mission_item) const;
 
-	/** Wait RTL_DESCEND_ALT above the goal. A multicopter that arrives lower waits there instead of climbing. */
+	/** Wait RTL_DESCEND_ALT above the goal. In hover, a vehicle that arrives lower waits there instead of climbing. */
 	float waitAltitude(float vehicle_altitude) const;
 
 	void addRemainingLegsToTimeEstimate();
@@ -148,6 +152,7 @@ private:
 	mission_route::RtlRoutePlan _plan{};
 	mission_route::FailureReason _plan_failure{mission_route::FailureReason::kInputsNotReady};
 	matrix::Vector2d _planned_home_lat_lon{}; ///< Home position the route was planned with [deg]
+	bool _waited_at_goal{false}; ///< The wait is over. A VTOL that waited on the circle does not wait again in hover.
 
 	RtlTimeEstimator _rtl_time_estimator;
 
