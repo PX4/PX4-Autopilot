@@ -69,8 +69,8 @@ bool FixedwingLandDetector::_get_ground_contact_state()
 					    && (ground_speed_high || !ground_speed_valid)
 					    && (airspeed_high || !airspeed_valid);
 
-	return _ground_impact_detector.update(hrt_absolute_time(), _acceleration.norm(),
-					      _armed && !_landed_hysteresis.get_state(), speed_indicates_flight);
+	return _ground_impact_detector.update(hrt_absolute_time(), _acceleration.norm(), _armed,
+					      _landed_hysteresis.get_state(), speed_indicates_flight);
 }
 
 bool FixedwingLandDetector::_get_landed_state()
@@ -185,10 +185,17 @@ bool FixedwingLandDetector::_get_landed_state()
 		const float max_rotation_threshold = (!_vehicle_local_position.v_xy_valid
 						      && _airspeed_invalid) ? math::radians(_param_lndfw_rot_max.get()) : INFINITY;
 
+		// A parachute opens with a jerk and then sinks at low ground speed.
+		const bool terminated = _vehicle_status.nav_state == vehicle_status_s::NAVIGATION_STATE_TERMINATION;
+
+		// An impact can clip the accelerometer and leave the vertical speed estimate off for many seconds.
+		const bool vertical_speed_unreliable = _ground_impact_detector.impactDetected()
+						       && _vehicle_local_position.v_xy_valid && !terminated;
+
 		// Crude land detector for fixedwing.
 		landDetected = _airspeed_filtered         < _param_lndfw_airspd_max.get()
 			       && _velocity_xy_filtered   < vel_xy_max_threshold
-			       && _velocity_z_filtered    < _param_lndfw_vel_z_max.get()
+			       && (_velocity_z_filtered   < _param_lndfw_vel_z_max.get() || vertical_speed_unreliable)
 			       && _xy_accel_filtered      < _param_lndfw_xyacc_max.get()
 			       && _velocity_rot_filtered  < max_rotation_threshold;
 
