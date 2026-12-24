@@ -26,17 +26,17 @@ This flight controller is [manufacturer supported](../flight_controller/autopilo
 
 ### Sensors {#sensors}
 
-- **IMU:** [IIM-42652](https://www.invensense.tdk.com/en-us/products/6-axis/iim-42652) (SPI2), 2x [ICM-42688-P](https://www.invensense.tdk.com/en-us/products/6-axis/icm-42688-p) (SPI1, SPI2), one of which is vibration isolated
+- **IMU:** [IIM-42652](https://www.invensense.tdk.com/en-us/products/6-axis/iim-42652) (SPI2), 2x [ICM-42688-P](https://www.invensense.tdk.com/en-us/products/6-axis/icm-42688-p) (SPI1, SPI2; one is vibration isolated)
 - **IMU synchronisation:** triple synced IMUs
 - **Barometer:** [BMP581](https://www.bosch-sensortec.com/en/products/environmental-sensors/pressure-sensors/bmp581) (SPI3), [ICP-20100](https://www.invensense.tdk.com/en-us/products/smartindustrial/icp-20100) (I2C4)
 - **Magnetometer:** [IST8310](https://www.isentek.com/en/products/oo-MMAw5N5) (I2C4)
-- **Heater:** approximately 1W, keeps the IMUs at a constant temperature
+- **Heater:** approximately 1W, for constant-temperature IMU heating (off by default: set [SENS_EN_THERMAL](../advanced_config/parameter_reference.md#SENS_EN_THERMAL) to `1` to enable it)
 
 ### Interfaces {#interfaces}
 
 - **PWM outputs:** 16 (8 IO + 8 FMU)
-- **Serial ports:** 8 (`GPS&SAFETY` (GPS1), `GPS 2`, `TELEM1`, `TELEM2`, `TELEM3`, `UART 4`, PX4IO, Debug Console), `TELEM1`, `TELEM2` and `TELEM3` with flow control
-- **I2C buses:** 4 (I2C4 internal, the rest external)
+- **Serial ports:** 8 (`GPS&SAFETY` (GPS1), `GPS 2`, `TELEM1`, `TELEM2`, `TELEM3`, `UART 4`, PX4IO, Debug Console); flow control on `TELEM1`, `TELEM2` and `TELEM3`
+- **I2C buses:** 4 (I2C4 internal, the rest external on `GPS&SAFETY`, `GPS 2` and `UART 4`)
 - **SPI buses:** 5, of which SPI6 is external with 2 chip selects and 2 data-ready lines
 - **CAN buses:** 2
 - **Ethernet:** 100Mbps, transformerless
@@ -115,13 +115,13 @@ The 8 `AUX` outputs are in 3 groups:
 
 All outputs within the same group must use the same output protocol and rate.
 
-`FMU_CAP1` (`TIM1_CH2`) on the `AD&IO` port is a capture input, shown in the [actuator configuration](../config/actuators.md) as `PWM Capture 1`.
+`FMU_CAP1` (`TIM1_CH2`) on the `AD&IO` port is a capture input, shown in the [actuator configuration](../config/actuators.md) as `CAP 1`.
 It can also be used as an extra PWM or OneShot output, but not DShot.
 
 ### SBUS OUT {#sbus_out}
 
-The `SBUS OUT` port is attached to the IO co-processor and can be used to output all servo channels via SBUS.
-It is disabled by default: set [PWM_SBUS_MODE](../advanced_config/parameter_reference.md#PWM_SBUS_MODE) to `1` to enable it, which disables the analog RSSI input.
+The `SBUS OUT` port is attached to the IO co-processor and can be used to output the 8 `MAIN` channels via SBUS.
+It is disabled by default: set [PWM_SBUS_MODE](../advanced_config/parameter_reference.md#PWM_SBUS_MODE) to `1` to enable it.
 
 ## Ethernet {#ethernet}
 
@@ -195,7 +195,7 @@ See [Mounting a GPS/Compass](../assembly/mount_gps_compass.md).
 #### Safety Switch {#safety_switch}
 
 The safety switch is disabled by default.
-Set [COM_SAFETY_MODE](../advanced_config/parameter_reference.md#COM_SAFETY_MODE) to enable it.
+Set [COM_SAFETY_MODE](../advanced_config/parameter_reference.md#COM_SAFETY_MODE) to `1` or `2` to enable it.
 
 ### Telemetry Radios (Optional) {#telemetry}
 
@@ -232,7 +232,7 @@ The board also has the build variants `cyberx_cube_multicopter` and `cyberx_cube
 
 ## Debug Port {#debug_port}
 
-The [PX4 System Console](../debug/system_console.md) (USART3) and the FMU [SWD interface](../debug/swd_debug.md) are on the 10-pin `FMU DEBUG` port.
+The [PX4 System Console](../debug/system_console.md) (USART3) and the FMU [SWD interface](../debug/swd_debug.md) are on the 10-pin `FMU DEBUG` port, which has the [Pixhawk Debug Full](../debug/swd_debug.md#pixhawk-debug-full) pinout.
 The IO processor has a separate 10-pin `IO DEBUG` port.
 The [pinouts](#pinouts) show the signals on each port.
 
