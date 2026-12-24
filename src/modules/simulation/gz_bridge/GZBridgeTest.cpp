@@ -41,6 +41,7 @@
 #include <uORB/topics/differential_pressure.h>
 #include <uORB/topics/failure_injection.h>
 #include <uORB/topics/sensor_gnss.h>
+#include <uORB/topics/vehicle_global_position.h>
 #include <uORB/topics/vehicle_odometry.h>
 
 class GZBridgeTestPeer
@@ -194,6 +195,22 @@ TEST(GZBridge, GroundTruthAngularVelocityInBodyFrame)
 	EXPECT_NEAR(angular_velocity.xyz[0], 0.1f, 1e-4f);
 	EXPECT_NEAR(angular_velocity.xyz[1], -0.15f, 1e-4f);
 	EXPECT_NEAR(angular_velocity.xyz[2], 0.2f, 1e-4f);
+}
+
+TEST(GZBridge, GlobalPositionGroundTruthIsMarkedValid)
+{
+	GZBridge bridge{"default", "x500"};
+	uORB::Subscription global_position_sub{ORB_ID(vehicle_global_position_groundtruth)};
+	vehicle_global_position_s global_position{};
+	global_position_sub.copy(&global_position);
+
+	GZBridgeTestPeer::navSatCallback(bridge, navSat(47.397742, 8.545594)); // initializes the map reference
+	GZBridgeTestPeer::navSatCallback(bridge, navSat(47.407742, 8.555594));
+
+	ASSERT_TRUE(global_position_sub.update(&global_position));
+	EXPECT_DOUBLE_EQ(global_position.lat, 47.407742);
+	EXPECT_TRUE(global_position.lat_lon_valid);
+	EXPECT_TRUE(global_position.alt_valid);
 }
 
 TEST(GZBridge, AppliesGpsFailureInjectionAtNavSatPublication)
