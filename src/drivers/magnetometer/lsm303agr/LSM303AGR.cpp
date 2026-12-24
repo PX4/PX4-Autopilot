@@ -34,7 +34,7 @@
 /**
  * @file LSM303AGR.cpp
  * Driver for the ST LSM303AGR MEMS accelerometer / magnetometer connected via SPI.
- * NOTE: currently only the mag is implemented
+ * This driver covers the mag, the accel is in src/drivers/imu/st/lsm303agr_accel
  */
 
 #include "LSM303AGR.hpp"
