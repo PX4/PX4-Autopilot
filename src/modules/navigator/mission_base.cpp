@@ -919,36 +919,40 @@ void MissionBase::handleJoinRoute(WorkItemType &new_work_item_type, mission_item
 
 	const bool front_transition = _route_join_transition == mission_route::VtolTransitionAction::kFrontTransition;
 
-	// A front transition flies straight on for about 120 m, so it goes along the route: next to a waypoint, the vehicle turns
-	// towards the one after it. Example: it hovers 3 m past waypoint 6 and goes back there for a delay item, so it turns to 8.
-	const bool turns_to_following_item = at_branch_in && num_found_items > 0u
-					     && get_distance_to_next_waypoint(_route_join_position.lat, _route_join_position.lon,
-							     _mission_item.lat, _mission_item.lon) < _navigator->get_acceptance_radius();
-
-	if (!turns_to_following_item) {
-		// The loaded item comes after the branch-in waypoint and the transition.
-		num_found_items = 1u;
-		next_mission_items[0u] = _mission_item;
-	}
-
 	if (at_branch_in) {
 		// Flown by handleVtolTransition(), which turns towards the next item before a front transition.
 		new_work_item_type = WorkItemType::WORK_ITEM_TYPE_ROUTE_TRANSITION;
+
+		// A front transition flies straight on for about 120 m, so it goes along the route: next to a waypoint, the vehicle turns
+		// towards the one after it. Example: it hovers 3 m past waypoint 6 and goes back there for a delay item, so it turns to 8.
+		const bool turns_to_following_item = num_found_items > 0u
+						     && get_distance_to_next_waypoint(_route_join_position.lat, _route_join_position.lon,
+								     _mission_item.lat, _mission_item.lon) < _navigator->get_acceptance_radius();
+
+		if (!turns_to_following_item) {
+			num_found_items = 1u;
+			next_mission_items[0u] = _mission_item;
+		}
+
 		set_vtol_transition_item(&_mission_item, front_transition ? vtol_vehicle_status_s::VEHICLE_VTOL_STATE_FW
 					 : vtol_vehicle_status_s::VEHICLE_VTOL_STATE_MC);
+		return;
+	}
 
-	} else {
-		new_work_item_type = WorkItemType::WORK_ITEM_TYPE_JOIN_ROUTE;
-		setWaypointMissionItem(_mission_item, _route_join_position);
-		_mission_item.vtol_back_transition = _route_join_transition == mission_route::VtolTransitionAction::kBackTransition;
+	new_work_item_type = WorkItemType::WORK_ITEM_TYPE_JOIN_ROUTE;
 
-		if (front_transition) {
-			// Stop at the point (no next item) before the turn: in sideways flight the airflow can hold the nose until
-			// MIS_YAW_TMT fails the mission.
-			static constexpr float kStopRadiusM = 2.f;
-			_mission_item.acceptance_radius = kStopRadiusM;
-			num_found_items = 0u;
-		}
+	// Fly the branch-in waypoint first, with the loaded item as the next one.
+	num_found_items = 1u;
+	next_mission_items[0u] = _mission_item;
+	setWaypointMissionItem(_mission_item, _route_join_position);
+	_mission_item.vtol_back_transition = _route_join_transition == mission_route::VtolTransitionAction::kBackTransition;
+
+	if (front_transition) {
+		// Stop at the point (no next item) before the turn: in sideways flight the airflow can hold the nose until
+		// MIS_YAW_TMT fails the mission.
+		static constexpr float kStopRadiusM = 2.f;
+		_mission_item.acceptance_radius = kStopRadiusM;
+		num_found_items = 0u;
 	}
 }
 
