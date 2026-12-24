@@ -65,10 +65,19 @@ sudo pacman -Sy --noconfirm --needed \
 	;
 
 # Python dependencies
+# They go into a virtual environment in the source tree, leaving the system
+# and user Python installs alone. CMake picks it up without activation. It
+# sees the system site-packages, so pacman/AUR Python bindings stay importable.
 echo "Installing PX4 Python3 dependencies"
-pip install --break-system-packages -r ${DIR}/${REQUIREMENTS_FILE}
+# Outside a source tree (arch.sh downloaded on its own) it goes next to the script.
+VENV_DIR="$(git -C "$DIR" rev-parse --show-toplevel 2>/dev/null || (cd "$DIR" && pwd))/.venv"
+if [ ! -x "$VENV_DIR/bin/python" ]; then
+	echo "Creating Python virtual environment at $VENV_DIR"
+	python -m venv --system-site-packages "$VENV_DIR"
+fi
+"$VENV_DIR/bin/python" -m pip install -r "${DIR}/${REQUIREMENTS_FILE}"
 if [[ -f "${DIR}/test-requirements.txt" ]]; then
-	pip install --break-system-packages -r ${DIR}/test-requirements.txt
+	"$VENV_DIR/bin/python" -m pip install -r "${DIR}/test-requirements.txt"
 fi
 
 # NuttX toolchain (arm-none-eabi-gcc)
@@ -139,3 +148,9 @@ if [[ $INSTALL_NUTTX == "true" ]]; then
 	echo
 	echo "Reboot or logout, login computer before attempting to flash NuttX targets"
 fi
+
+echo
+echo "Python dependencies were installed into a virtual environment at:"
+echo "    $VENV_DIR"
+echo "The build finds it on its own. To run PX4 Python scripts directly, activate it first (in each new terminal):"
+echo "    source $VENV_DIR/bin/activate"

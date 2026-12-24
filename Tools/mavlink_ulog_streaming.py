@@ -20,8 +20,10 @@ try:
 except ImportError as e:
     print("Failed to import pymavlink: " + str(e))
     print("")
-    print("You may need to install it with:")
-    print("    pip3 install --user pymavlink")
+    print("Activate the PX4 Python venv and install it:")
+    print("    source .venv/bin/activate  # in the PX4-Autopilot directory")
+    print("    pip install pymavlink")
+    print("See https://docs.px4.io/main/en/dev_setup/building_px4.html#failed-to-import-python-packages")
     print("")
     sys.exit(1)
 

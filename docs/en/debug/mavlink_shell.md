@@ -23,10 +23,10 @@ The easiest way to access shell is to use the [QGroundControl MAVLink Console](h
 You can also access the shell in a terminal using the **mavlink_shell.py** script:
 
 1. Shut down _QGroundControl_.
-1. Install dependencies:
+1. Activate the PX4 Python venv, which has the dependencies installed (in the PX4-Autopilot directory):
 
    ```sh
-   pip3 install --user pymavlink pyserial
+   source .venv/bin/activate
    ```
 
 1. Open terminal (in PX4-Autopilot directory) and start the shell:

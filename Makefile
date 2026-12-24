@@ -166,6 +166,19 @@ endif
 # Otherwise leave PYTHON_EXECUTABLE unset and let CMake resolve Python.
 ifneq ($(strip $(VIRTUAL_ENV)),)
 	PYTHON_EXECUTABLE ?= $(VIRTUAL_ENV)/bin/python
+else
+	# Without an active venv, find the one the setup scripts install into,
+	# in the same order as CMakeLists.txt does, and put it first on PATH. The
+	# recipes below that run Python scripts directly (format,
+	# validate_module_configs, tests, ...) then find their packages too.
+	ifneq ($(RUNS_IN_DOCKER),true)
+		PX4_MAIN_CLONE_DIR := $(shell cd "$(SRC_DIR)" && d=$$(git rev-parse --git-common-dir 2>/dev/null) && cd "$$d/.." && pwd)
+		PX4_VENV_CANDIDATES := $(SRC_DIR)/.venv $(if $(PX4_MAIN_CLONE_DIR),$(PX4_MAIN_CLONE_DIR)/.venv)
+	endif
+	PX4_VENV := $(firstword $(foreach v,$(PX4_VENV_CANDIDATES) /opt/px4-venv,$(if $(wildcard $(v)/bin/python),$(v))))
+	ifneq ($(PX4_VENV),)
+		export PATH := $(PX4_VENV)/bin:$(PATH)
+	endif
 endif
 
 # Pick up specific Python path if set

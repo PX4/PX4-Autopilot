@@ -91,17 +91,16 @@ For more information see [PilotPi with Raspberry Pi OS Developer Quick Start > A
 
 To get the common dependencies for Raspberry Pi:
 
-1. Download [ubuntu.sh](https://github.com/PX4/PX4-Autopilot/blob/main/Tools/setup/ubuntu.sh) <!-- NEED px4_version --> and [requirements.txt](https://github.com/PX4/PX4-Autopilot/blob/main/Tools/setup/requirements.txt) from the PX4 source repository (**/Tools/setup/**): <!-- NEED px4_version -->
+1. [Download PX4 Source Code](../dev_setup/building_px4.md):
 
    ```sh
-   wget https://raw.githubusercontent.com/PX4/PX4-Autopilot/main/Tools/setup/ubuntu.sh
-   wget https://raw.githubusercontent.com/PX4/PX4-Autopilot/main/Tools/setup/requirements.txt
+   git clone https://github.com/PX4/PX4-Autopilot.git --recursive
    ```
 
 1. Run **ubuntu.sh** in a terminal to get just the common dependencies:
 
    ```sh
-   bash ubuntu.sh --no-nuttx --no-sim-tools
+   bash ./PX4-Autopilot/Tools/setup/ubuntu.sh --no-nuttx --no-sim-tools
    ```
 
 1. Then setup a cross-compiler (either GCC or clang) as described in the following sections.

@@ -149,10 +149,11 @@ To perform an EKF2 replay:
 
 ### Adjusting EKF2-specific Parameters for the Replay
 
-First install `pyulog`:
+`pyulog` is needed, which is installed into the PX4 Python venv by the setup scripts.
+Activate it (in the PX4-Autopilot directory):
 
 ```sh
-pip install --user pyulog
+source .venv/bin/activate
 ```
 
 Extract the original log's parameters to `replay_params.txt`:

@@ -18,22 +18,20 @@ You can additionally install the [Gazebo Classic](../sim_gazebo_classic/index.md
 The instructions have been tested on [Manjaro](https://manjaro.org/) (Arch based distribution) as it is much easier to set up than Arch Linux.
 :::
 
-To get and run the scripts, do either of:
+To get and run the scripts, [download PX4 Source Code](../dev_setup/building_px4.md) and run the scripts in place:
 
-- [Download PX4 Source Code](../dev_setup/building_px4.md) and run the scripts in place:
+```sh
+git clone https://github.com/PX4/PX4-Autopilot.git
+bash PX4-Autopilot/Tools/setup/arch.sh
+```
 
-  ```sh
-  git clone https://github.com/PX4/PX4-Autopilot.git
-  bash PX4-Autopilot/Tools/setup/arch.sh
-  ```
+The script installs the PX4 Python dependencies into a Python virtual environment (venv) in `PX4-Autopilot/.venv`.
+`make` builds use it automatically.
+To run PX4 Python scripts directly, activate it first (in each new terminal):
 
-- Download just the needed scripts and then run them:
-
-  ```sh
-  wget https://raw.githubusercontent.com/PX4/PX4-Autopilot/main/Tools/setup/arch.sh
-  wget https://raw.githubusercontent.com/PX4/PX4-Autopilot/main/Tools/setup/requirements.txt
-  bash arch.sh
-  ```
+```sh
+source PX4-Autopilot/.venv/bin/activate
+```
 
 The script takes the following optional parameters:
 

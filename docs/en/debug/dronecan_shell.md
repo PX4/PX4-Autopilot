@@ -26,10 +26,11 @@ Access the shell from a terminal using the `dronecan_shell.py` script.
 - A computer running Linux or macOS.
   The script uses `termios` for terminal handling, so it does not run on Windows.
 - A USB-CAN adapter that supports SLCAN, connected to the same CAN bus as the node.
-- The `dronecan` and `pyserial` Python packages:
+- The `dronecan` and `pyserial` Python packages, installed into the PX4 Python venv (in the PX4-Autopilot directory):
 
   ```sh
-  pip3 install --user dronecan pyserial
+  source .venv/bin/activate
+  pip install dronecan pyserial
   ```
 
 #### Command
