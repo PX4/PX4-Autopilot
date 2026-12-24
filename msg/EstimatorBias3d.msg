@@ -10,5 +10,7 @@ float32[3] innov                # innovation of the last measurement fusion (m)
 float32[3] innov_var            # innovation variance of the last measurement fusion (m^2)
 float32[3] innov_test_ratio     # normalized innovation squared test ratio
 
+# estimator_gnss_pos_offset: bias is the offset EKF2 removes from the GNSS position after a solution step (NED, m), the other fields are unused
 # TOPICS estimator_bias3d
 # TOPICS estimator_ev_pos_bias
+# TOPICS estimator_gnss_pos_offset

@@ -73,7 +73,7 @@ void Ekf::controlGnssHeightFusion(const gnssSample &gps_sample)
 		const Vector3f pos_offset_earth = _R_to_earth * pos_offset_body;
 		const float gnss_alt = gps_sample.alt + pos_offset_earth(2);
 
-		const float measurement = gnss_alt;
+		const float measurement = gnss_alt - _gnss_hgt_offset;
 		const float measurement_var = sq(noise);
 
 		const bool measurement_valid = PX4_ISFINITE(measurement) && PX4_ISFINITE(measurement_var);
@@ -94,6 +94,7 @@ void Ekf::controlGnssHeightFusion(const gnssSample &gps_sample)
 				&& common_conditions_passing;
 
 		const bool starting_conditions_passing = continuing_conditions_passing
+				&& !_gnss_hgt_accuracy_hold
 				&& isNewestSampleRecent(_time_last_gps_buffer_push, 2 * GNSS_MAX_INTERVAL);
 
 		// The new receiver can report a height offset from the previous one (correction source, geoid model)
@@ -121,6 +122,14 @@ void Ekf::controlGnssHeightFusion(const gnssSample &gps_sample)
 
 				resetAidSourceStatusZeroInnovation(aid_src);
 
+			} else if (continuing_conditions_passing && _gnss_hgt_accuracy_hold) {
+				ECL_INFO("GNSS vertical accuracy too poor, stopping %s height fusion", HGT_SRC_NAME);
+				stopGpsHgtFusion();
+				_gnss_hgt_stopped_for_accuracy = true;
+
+				// the resumption sets the offset from the state, or uses the raw solution once the hold expires
+				_gnss_hgt_offset = 0.f;
+
 			} else if (continuing_conditions_passing) {
 
 				// update the bias estimator before updating the main filter but after
@@ -129,7 +138,10 @@ void Ekf::controlGnssHeightFusion(const gnssSample &gps_sample)
 				bias_est.setProcessNoiseSpectralDensity(_params.gps_hgt_bias_nsd);
 				bias_est.fuseBias(measurement - _gpos.altitude(), measurement_var + P(State::pos.idx + 2, State::pos.idx + 2));
 
-				fuseVerticalPosition(aid_src);
+				// skipping the sample a step was latched on keeps the fusion timeout running
+				if (!_gnss_step_skip_hgt_fusion) {
+					fuseVerticalPosition(aid_src);
+				}
 
 				const bool is_fusion_failing = isTimedOut(aid_src.time_last_fuse, _params.hgt_fusion_timeout_max);
 
@@ -213,6 +225,7 @@ void Ekf::controlGnssHeightFusion(const gnssSample &gps_sample)
 							bias_est.setFusionActive();
 							_control_status.flags.gps_hgt = true;
 							_control_status.flags.gnss_hgt_fault = false;
+							_gnss_hgt_stopped_for_accuracy = false;
 						}
 
 					} else {
@@ -222,6 +235,7 @@ void Ekf::controlGnssHeightFusion(const gnssSample &gps_sample)
 						bias_est.setFusionActive();
 						_control_status.flags.gps_hgt = true;
 						_control_status.flags.gnss_hgt_fault = false;
+						_gnss_hgt_stopped_for_accuracy = false;
 					}
 				}
 			}
