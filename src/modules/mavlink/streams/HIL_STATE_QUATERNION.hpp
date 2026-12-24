@@ -66,7 +66,10 @@ private:
 	{
 		if (_angular_velocity_sub.updated() || _att_sub.updated() || _gpos_sub.updated() || _lpos_sub.updated()) {
 			vehicle_attitude_s att{};
-			_att_sub.copy(&att);
+
+			if (!_att_sub.copy(&att)) {
+				return false;
+			}
 
 			vehicle_global_position_s gpos{};
 			_gpos_sub.copy(&gpos);
