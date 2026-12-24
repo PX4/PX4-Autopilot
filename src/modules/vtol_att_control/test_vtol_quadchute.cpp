@@ -170,15 +170,31 @@ protected:
 		attc.get_local_pos_sp()->vx = forward_velocity_setpoint;
 	}
 
-	void commandFrontTransition(VtolAttitudeControl &attc)
+	void commandTransition(VtolAttitudeControl &attc, uint8_t vtol_state, bool from_external)
 	{
 		vehicle_command_s command{};
 		command.timestamp = hrt_absolute_time();
 		command.command = vehicle_command_s::VEHICLE_CMD_DO_VTOL_TRANSITION;
-		command.param1 = vtol_vehicle_status_s::VEHICLE_VTOL_STATE_FW;
+		command.param1 = vtol_state;
+		command.from_external = from_external;
 		uORB::Publication<vehicle_command_s> command_pub{ORB_ID(vehicle_command)};
 		ASSERT_TRUE(command_pub.publish(command));
 		attc.vehicle_cmd_poll();
+	}
+
+	void commandFrontTransition(VtolAttitudeControl &attc)
+	{
+		commandTransition(attc, vtol_vehicle_status_s::VEHICLE_VTOL_STATE_FW, false);
+	}
+
+	void setNavState(VtolAttitudeControl &attc, uint8_t nav_state)
+	{
+		vehicle_status_s status{};
+		status.timestamp = hrt_absolute_time();
+		status.nav_state = nav_state;
+		uORB::Publication<vehicle_status_s> status_pub{ORB_ID(vehicle_status)};
+		ASSERT_TRUE(status_pub.publish(status));
+		attc.vehicle_status_poll();
 	}
 
 	// Fly multicopter mode until the quad-chute or the timeout, returns the flight time
@@ -278,6 +294,21 @@ TEST_F(VtolPusherFailureTest, PusherAssistBelowThresholdIsNoPusherFailure)
 
 	fly(attc, standard, 300_ms);
 	EXPECT_FALSE(attc.is_fixed_wing_system_failure());
+}
+
+// Return along the mission route changes to forward flight itself. A front transition commanded from outside would fly the
+// vehicle away from its goal, as in the other Return types.
+TEST_F(VtolPusherFailureTest, ReturnAcceptsOnlyItsOwnFrontTransition)
+{
+	VtolAttitudeControl attc;
+	commandTransition(attc, vtol_vehicle_status_s::VEHICLE_VTOL_STATE_MC, false); // after the command of an earlier test
+	setNavState(attc, vehicle_status_s::NAVIGATION_STATE_AUTO_RTL);
+
+	commandTransition(attc, vtol_vehicle_status_s::VEHICLE_VTOL_STATE_FW, true);
+	EXPECT_FALSE(attc.is_fixed_wing_requested());
+
+	commandTransition(attc, vtol_vehicle_status_s::VEHICLE_VTOL_STATE_FW, false);
+	EXPECT_TRUE(attc.is_fixed_wing_requested());
 }
 
 // The quad-chute altitude loss check follows jumps of the altitude (AMSL) the vehicle doesn't fly.
