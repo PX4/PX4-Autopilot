@@ -1,0 +1,20 @@
+#!/bin/sh
+# PX4 commands need the 'px4-' prefix in bash.
+# (px4-alias.sh is expected to be in the PATH)
+. px4-alias.sh
+
+dataman start
+
+# GIVEN: one running MAVLink instance
+mavlink start -x -u 14556 -r 2000000
+
+# WHEN: a client asks for the status and for the streams
+# THEN: the client itself receives them (the pipe does not see server output)
+if mavlink status | grep -q "mavlink chan: #0" && mavlink status streams | grep -q "HEARTBEAT"; then
+	echo "mavlink_status PASSED"
+
+else
+	echo "mavlink_status FAILED"
+fi
+
+shutdown
