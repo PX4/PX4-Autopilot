@@ -105,7 +105,7 @@ void Mission::activateMissionWithRouteJoin()
 		}
 
 		// A VTOL in forward flight, also after the front transition of the join, lands as a fixed-wing without NAV_FORCE_VT.
-		const vehicle_status_s &status = _vehicle_status_sub.get();
+		const vehicle_status_s &status = *_navigator->get_vstatus();
 		const bool in_forward_flight = isFixedWing() || status.in_transition_to_fw
 					       || plan.vtol_transition_action == mission_route::VtolTransitionAction::kFrontTransition;
 		const bool lands_as_fixed_wing = in_forward_flight && !(status.is_vtol && _navigator->get_nav_force_vt_param());
