@@ -403,8 +403,22 @@ void MspOsd::Run()
 
 		if (enabled(SymbolIndex::GPS_SPEED)) {
 			const auto msg = msp_osd::construct_rendor_GPS_SPEED(vehicle_gnss);
-			this->Send(MSP_CMD_DISPLAYPORT, &msg, sizeof(msp_rendor_gps_speed_t));
+			this->Send(MSP_CMD_DISPLAYPORT, &msg, sizeof(msp_rendor_speed_t));
 		}
+	}
+
+	if (enabled(SymbolIndex::AIRSPEED)) {
+		airspeed_validated_s airspeed{};
+		_airspeed_validated_sub.copy(&airspeed);
+		const auto msg = msp_osd::construct_rendor_AIRSPEED(airspeed);
+		this->Send(MSP_CMD_DISPLAYPORT, &msg, sizeof(msg));
+	}
+
+	if (enabled(SymbolIndex::THROTTLE)) {
+		manual_control_setpoint_s manual_control{};
+		_manual_control_setpoint_sub.copy(&manual_control);
+		const auto msg = msp_osd::construct_rendor_THROTTLE(manual_control);
+		this->Send(MSP_CMD_DISPLAYPORT, &msg, sizeof(msg));
 	}
 
 	// MSP_COMP_GPS
