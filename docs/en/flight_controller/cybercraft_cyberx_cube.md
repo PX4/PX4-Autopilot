@@ -7,7 +7,7 @@ PX4 does not manufacture this (or any) autopilot.
 Contact the [manufacturer](https://int.woocoo.vip/) for hardware support or compliance issues.
 :::
 
-The CyberX-Cube is manufactured by [CyberCraft International Limited](http://int.woocoo.vip/).
+The CyberX-Cube is manufactured by [CyberCraft International Limited](https://int.woocoo.vip/).
 
 The CyberX-Cube is a separate-flight-core autopilot with an STM32H743 FMU and an STM32F103 IO co-processor.
 
@@ -60,7 +60,7 @@ This flight controller is [manufacturer supported](../flight_controller/autopilo
 
 ## Where to Buy {#store}
 
-[CyberCraft International Limited](http://int.woocoo.vip/)
+Order from [CyberCraft International Limited](https://int.woocoo.vip/).
 
 ## Pinouts {#pinouts}
 
@@ -68,46 +68,60 @@ This flight controller is [manufacturer supported](../flight_controller/autopilo
 
 ## Power {#power}
 
-`POWER 1` and `POWER 2` are DroneCAN power inputs: each carries 5V and a CAN bus (CAN1 on `POWER 1`, CAN2 on `POWER 2`).
-`POWER 1` has higher priority.
+`POWER C1` and `POWER C2` are 6-pin DroneCAN power inputs: each carries 5V and a CAN bus (CAN1 on `POWER C1`, CAN2 on `POWER C2`).
+`POWER C1` has higher priority.
+
 Battery voltage and current are read from DroneCAN power modules.
-DroneCAN is enabled by default (see [CAN](#can)).
-
-The output rail must be [separately powered](../peripherals/pwm_escs_and_servo.md) if it needs to power servos or other hardware.
-
+DroneCAN is enabled by default (see [CAN](#can)), but battery monitoring is not: set [UAVCAN_SUB_BAT](../advanced_config/parameter_reference.md#UAVCAN_SUB_BAT) to `Raw data` or `Filter data` to enable it.
 See [Battery and Power Module Setup](../config/battery.md).
+
+The PWM output ports are not powered by the `POWER C1` and `POWER C2` ports.
+The output rail must be [separately powered](../peripherals/pwm_escs_and_servo.md) if it needs to power servos or other hardware.
 
 ## Voltage Ratings {#voltage_ratings}
 
-<!-- TBD: normal operation and absolute maximum ratings for POWER C1, POWER C2, USB and the servo rail -->
+**Normal Operation Maximum Ratings**
+
+Under these conditions all power sources will be used in this order to power the system:
+
+1. `POWER C1` input (4.5V to 5.5V)
+2. `POWER C2` input (4.5V to 5.5V)
+3. `USB` input (4.75V to 5.25V)
+
+**Absolute Maximum Ratings**
+
+<!-- TBD: range each input (POWER C1, POWER C2, USB, servo rail) survives undamaged -->
 
 ## PWM Outputs {#pwm_outputs}
 
-The CyberX-Cube has 16 PWM outputs: 8 PX4IO outputs (`MAIN`) and 8 FMU outputs (`AUX`).
+The CyberX-Cube has 16 PWM outputs: 8 PX4IO outputs (`MAIN`, labelled `M1` to `M8`) and 8 FMU outputs (`AUX`, labelled `A1` to `A8`).
 `AUX` 1-6 are on the servo rail, and `AUX` 7-8 are `TIM12_CH1` and `TIM12_CH2` on the `AD&IO` port.
 
 All 16 outputs support PWM.
 `AUX` 1-6 support [DShot](../peripherals/dshot.md) and [bidirectional DShot](../peripherals/dshot.md#bidirectional-dshot-telemetry).
+`AUX` 7-8 and the `MAIN` outputs do not support DShot.
 
 The 8 `MAIN` outputs are in 3 groups:
 
-- Outputs 1 and 2 in group1
-- Outputs 3 and 4 in group2
-- Outputs 5, 6, 7 and 8 in group3
+- Outputs 1 and 2 in group 1
+- Outputs 3 and 4 in group 2
+- Outputs 5, 6, 7 and 8 in group 3
 
 The 8 `AUX` outputs are in 3 groups:
 
-- Outputs `AUX` 1-4 in group1
-- Outputs `AUX` 5-6 in group2
-- Outputs `AUX` 7-8 in group3
+- Outputs `AUX` 1-4 in group 1 (Timer5)
+- Outputs `AUX` 5-6 in group 2 (Timer4)
+- Outputs `AUX` 7-8 in group 3 (Timer12)
 
 All outputs within the same group must use the same output protocol and rate.
 
-`FMU_CAP1` (`TIM1_CH2`) on the `AD&IO` port is a capture input.
+`FMU_CAP1` (`TIM1_CH2`) on the `AD&IO` port is a capture input, shown in the [actuator configuration](../config/actuators.md) as `PWM Capture 1`.
+It can also be used as an extra PWM or OneShot output, but not DShot.
 
 ### SBUS OUT {#sbus_out}
 
-The SBUS OUT port is attached to the IO co-processor and can be used to output all servo channels via SBUS.
+The `SBUS OUT` port is attached to the IO co-processor and can be used to output all servo channels via SBUS.
+It is disabled by default: set [PWM_SBUS_MODE](../advanced_config/parameter_reference.md#PWM_SBUS_MODE) to `1` to enable it, which disables the analog RSSI input.
 
 ## Ethernet {#ethernet}
 
@@ -117,28 +131,34 @@ See [PX4 Ethernet Setup](../advanced_config/ethernet_setup.md).
 
 ## SD Card (Optional) {#sd_card}
 
-<!-- TBD: microSD card slot location, and link to SD card information -->
+The board has a microSD card slot.
+SD cards are used for [log files and for storing missions](../getting_started/px4_basic_concepts.md#sd-cards-removable-memory).
 
 ## SPI6 {#spi6}
 
-The CyberX-Cube has a dedicated SPI6 port for connecting to external devices. The SPI6 port is available on the 11-pin connector marked SPI6 in the pinout diagram above.
+The CyberX-Cube has a dedicated SPI6 port for connecting to external devices.
+The port is the 11-pin connector marked `SPI6` in the [pinout diagram](#pinouts).
 
-SPI6 is not enabled in the standard firmware, so the SPI6 connector can only be used with a custom build.
+SPI6 is enabled in the default firmware as an external SPI bus with two chip selects, but no driver is started on it by default.
 
 ## Serial Port Mapping {#serial_port_mapping}
 
-The UARTs are marked RX and TX in the above pinouts. The RX pin is the receive pin for the UART. The TX pin is the transmit pin.
+| UART   | Device     | Port                        | Flow Control |
+| ------ | ---------- | --------------------------- | ------------ |
+| USART1 | /dev/ttyS0 | `GPS&SAFETY` (GPS1)         | No           |
+| USART2 | /dev/ttyS1 | `TELEM3`                    | Yes          |
+| USART3 | /dev/ttyS2 | Debug Console (`FMU DEBUG`) | No           |
+| UART4  | /dev/ttyS3 | `UART 4` (EXT2)             | No           |
+| UART5  | /dev/ttyS4 | `TELEM2`                    | Yes          |
+| USART6 | /dev/ttyS5 | PX4IO/RC                    | No           |
+| UART7  | /dev/ttyS6 | `TELEM1`                    | Yes          |
+| UART8  | /dev/ttyS7 | `GPS 2`                     | No           |
 
-| UART   | Device     | Port                                | Flow Control |
-| ------ | ---------- | ----------------------------------- | ------------ |
-| USART1 | /dev/ttyS0 | `GPS & SAFETY` (GPS1)               | No           |
-| USART2 | /dev/ttyS1 | `TELEM 3`                           | Yes          |
-| USART3 | /dev/ttyS2 | Debug Console (not user-accessible) | No           |
-| UART4  | /dev/ttyS3 | `UART4&I2C`                         | No           |
-| UART5  | /dev/ttyS4 | `TELEM 2`                           | Yes          |
-| USART6 | /dev/ttyS5 | PX4IO/RC                            | No           |
-| UART7  | /dev/ttyS6 | `TELEM 1`                           | Yes          |
-| UART8  | /dev/ttyS7 | `GPS 2`                             | No           |
+The RX and TX pins in the [pinouts](#pinouts) are the receive and transmit pins of each UART.
+
+::: info
+The bootloader enables only UART5, so `TELEM2` is the only serial port that [px4_uploader.py](https://github.com/PX4/PX4-Autopilot/blob/main/Tools/px4_uploader.py) can flash firmware over.
+:::
 
 ## Assembly {#assembly}
 
@@ -147,34 +167,53 @@ The UARTs are marked RX and TX in the above pinouts. The RX pin is the receive p
 A remote control (RC) radio system is required only if you want to fly the vehicle manually.
 See [Radio Control Systems](../getting_started/rc_transmitter_receiver.md) for more information.
 
-- `SBUS RC` connects to the PX4IO, which detects the [protocols it supports](../modules/modules_driver.md#px4io) automatically.
-- The port also provides an RSSI input (`IO_RSSI_IN`).
-- [CRSF](../telemetry/crsf_telemetry.md) and GHST receivers cannot be decoded by the PX4IO.
-  Connect them to a free FMU serial port, such as `TELEM 2`, and set [RC_PORT_CONFIG](../advanced_config/parameter_reference.md#RC_PORT_CONFIG) to that port.
-- Only one FMU RC serial port can be active at a time.
-- PWM receivers with individual channel wires require a [PPM encoder](../getting_started/rc_transmitter_receiver.md#connecting-receivers).
-- The separate `PPM` connector is connected to the FMU (PI5/TIM8_CH1), but is not supported by the default firmware when PX4IO is running.
-  For PPM-Sum receivers, use the `SBUS RC` input, which is decoded by the PX4IO.
+The RC connectors are:
+
+- `DSM/SBUS RC` (5-pin) connects to the PX4IO, which detects the [protocols it supports](../modules/modules_driver.md#px4io) with no configuration.
+  Use it for SBUS, DSM (Spektrum) and PPM-Sum receivers.
+  The port has a 3.3V supply for DSM receivers (`SPEKTRUM_3V3`) and an RSSI input (`RSSI_IN`).
+- `PPM IN` (3-pin) connects to the FMU (PI5/TIM8_CH1), and is not supported by the default firmware.
+
+[CRSF](../telemetry/crsf_telemetry.md) and GHST receivers cannot be decoded by the PX4IO.
+Connect them to a free FMU serial port, such as `TELEM2`, and set [RC_CRSF_PRT_CFG](../advanced_config/parameter_reference.md#RC_CRSF_PRT_CFG) or [RC_GHST_PRT_CFG](../advanced_config/parameter_reference.md#RC_GHST_PRT_CFG) to that port.
+No FMU RC protocol is enabled by default, and only one can be enabled on a port.
+
+PWM receivers with individual channel wires require a [PPM encoder](../getting_started/rc_transmitter_receiver.md#connecting-receivers).
 
 ### GPS & Compass {#gps_compass}
 
-The CyberX-Cube has a built-in IST8310 compass. Due to potential interference, the autopilot is usually used with an external I2C compass as part of a GPS/compass combination.
+The GPS ports are:
+
+- `GPS&SAFETY` (10-pin): GPS1, with UART, I2C (for an external compass), safety switch, safety LED and buzzer.
+- `GPS 2` (6-pin): UART and I2C (for an external compass).
+  Set [GPS_2_CONFIG](../advanced_config/parameter_reference.md#GPS_2_CONFIG) to `GPS 2` to use it.
+
+The CyberX-Cube has a built-in IST8310 compass.
+Due to potential interference, the autopilot is usually used with an external I2C compass as part of a GPS/compass combination.
+See [Mounting a GPS/Compass](../assembly/mount_gps_compass.md).
 
 #### Safety Switch {#safety_switch}
 
 The safety switch is disabled by default.
+Set [COM_SAFETY_MODE](../advanced_config/parameter_reference.md#COM_SAFETY_MODE) to enable it.
 
 ### Telemetry Radios (Optional) {#telemetry}
 
-<!-- TBD: TELEM ports, and which needs no configuration -->
+[Telemetry radios](../telemetry/index.md) can be connected to `TELEM1`, `TELEM2` or `TELEM3`.
+If connected to `TELEM1`, no further configuration is required.
 
 ### CAN {#can}
 
-The CyberX-Cube has two independent CAN buses, enabled by default. See the CAN1 and CAN2 connectors.
+The CyberX-Cube has two independent CAN buses, which can be used for [DroneCAN](../dronecan/index.md) peripherals.
+They are on the `CAN1` and `CAN2` ports (4-pin), and are shared with the `POWER C1` (CAN1) and `POWER C2` (CAN2) ports.
+
+DroneCAN is enabled by default for sensors ([UAVCAN_ENABLE](../advanced_config/parameter_reference.md#UAVCAN_ENABLE) is `2`).
+Set it to `3` to use DroneCAN ESCs.
 
 ### OSD {#osd}
 
-<!-- TBD: MSP OSD connection and the port parameter -->
+The default firmware includes the [MSP OSD](../peripherals/osd.md#msp-osd) driver.
+Connect the video transmitter to a free serial port, such as `UART 4`, and set [MSP_OSD_CONFIG](../advanced_config/parameter_reference.md#MSP_OSD_CONFIG) to that port (`EXT2` for `UART 4`).
 
 ## Building Firmware {#building_firmware}
 
@@ -186,13 +225,17 @@ It is pre-built and automatically installed by _QGroundControl_ when appropriate
 To [build PX4](../dev_setup/building_px4.md) for this target:
 
 ```sh
- make cyberx_cube_default
+make cyberx_cube_default
 ```
+
+The board also has the build variants `cyberx_cube_multicopter` and `cyberx_cube_rover`.
 
 ## Debug Port {#debug_port}
 
-<!-- TBD: FMU DEBUG and IO DEBUG ports: signals, connector type, and whether they follow a Pixhawk debug standard -->
+The [PX4 System Console](../debug/system_console.md) (USART3) and the FMU [SWD interface](../debug/swd_debug.md) are on the 10-pin `FMU DEBUG` port.
+The IO processor has a separate 10-pin `IO DEBUG` port.
+The [pinouts](#pinouts) show the signals on each port.
 
 ## Further Information {#further_information}
 
-<!-- TBD: manufacturer documentation links -->
+- [CyberCraft International Limited](https://int.woocoo.vip/) (manufacturer)
