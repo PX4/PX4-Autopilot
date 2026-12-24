@@ -731,6 +731,32 @@ uint8_t vtolStateForSegment(const Provider &provider, const Segment &segment)
 	return state;
 }
 
+uint8_t vtolStateAfterWaypoint(const Provider &provider, int32_t waypoint_index, bool direction_reversed)
+{
+	uint8_t state = vtol_vehicle_status_s::VEHICLE_VTOL_STATE_UNDEFINED;
+	bool mode_changes = false;
+
+	for (int32_t i = waypoint_index; i < provider.missionCount(); ++i) {
+		const mission_item_s *mission_item = provider.missionItem(i);
+
+		if (mission_item == nullptr || (i > waypoint_index && mission_item_contains_position(*mission_item))) {
+			break;
+		}
+
+		mode_changes |= updateVtolStateFromMissionItem(*mission_item, state);
+	}
+
+	if (mode_changes && direction_reversed) {
+		// Only the end of a nominal segment decides its mode.
+		Segment next_leg{};
+		next_leg.start = {waypoint_index - 1, NAV_CMD_WAYPOINT};
+		next_leg.end = {waypoint_index, NAV_CMD_WAYPOINT};
+		return vtolStateForSegment(provider, next_leg);
+	}
+
+	return state;
+}
+
 // After the geofence check, the closest candidate left sets the search window. Positive margins include the
 // boundary. Zero margin keeps only that candidate and the nominal twin of a jump edge: without its anchor the
 // jump edge is not flown, nor scored as a branch-off.

@@ -180,6 +180,13 @@ bool isIndexInProjectionSegment(const Segment &segment, int32_t mission_index, b
  */
 uint8_t vtolStateForSegment(const Provider &provider, const Segment &segment);
 
+/**
+ * @brief Required VEHICLE_VTOL_STATE on the next leg where the mission changes the mode at this waypoint, else
+ * VEHICLE_VTOL_STATE_UNDEFINED. The change is a transition command between this waypoint and the next one, or a VTOL_TAKEOFF
+ * waypoint. In reverse, the next leg is the one that ends here in the mission, so the change is undone.
+ */
+uint8_t vtolStateAfterWaypoint(const Provider &provider, int32_t waypoint_index, bool direction_reversed);
+
 class MissionRouteProjection
 {
 public:

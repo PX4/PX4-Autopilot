@@ -1443,6 +1443,58 @@ TEST_F(MissionRouteProjectionTestBase, VtolStateForSegmentUsesLastTransitionBefo
 	EXPECT_EQ(mission_route::vtolStateForSegment(provider, makeRouteSegment(3, 5)), kVtolMc);
 }
 
+// A waypoint changes the mode only with a transition before the next one, also if other commands or a DO_JUMP are in between,
+// or as VTOL_TAKEOFF. Backward, the mode of the leg before it in the mission is needed, if it is known.
+TEST_F(MissionRouteProjectionTestBase, VtolStateAfterWaypointIsTheModeOfTheNextLeg)
+{
+	const auto item = [](float north_m, uint16_t nav_cmd = NAV_CMD_WAYPOINT) {
+		return makePositionItemFromOffset(kBaseLat, kBaseLon, north_m, 0.f, kAlt, nav_cmd);
+	};
+	mission_item_s speed_change{};
+	speed_change.nav_cmd = NAV_CMD_DO_CHANGE_SPEED;
+	const mission_item_s to_fw = makeVtolTransitionItem(kVtolFw);
+	const mission_item_s to_mc = makeVtolTransitionItem(kVtolMc);
+
+	const VectorProvider hover_takeoff = makeRouteProvider({
+		item(0.f, NAV_CMD_TAKEOFF), item(100.f), speed_change, to_fw, item(200.f), item(300.f), makeDoJump(4, 2), to_mc,
+		speed_change, item(400.f), item(500.f, NAV_CMD_VTOL_LAND),
+	}, {});
+	const VectorProvider vtol_takeoff = makeRouteProvider({
+		item(0.f, NAV_CMD_VTOL_TAKEOFF), item(100.f), to_mc, item(200.f), to_mc, item(300.f), to_mc, to_fw, item(400.f),
+	}, {});
+	// The first leg has no known mode: the next transition does not say how the vehicle flies before it.
+	const VectorProvider unknown_start = makeRouteProvider({item(0.f), makeVtolTransitionItem(7), item(100.f), item(200.f)}, {});
+
+	struct Row {
+		const char *name;
+		const VectorProvider &provider;
+		int32_t waypoint_index;
+		uint8_t state_forward;
+		uint8_t state_backward;
+	};
+
+	const Row rows[] {
+		{"hover takeoff", hover_takeoff, 0, kVtolUndefined, kVtolUndefined},
+		{"start of the forward flight", hover_takeoff, 1, kVtolFw, kVtolMc},
+		{"in the forward flight", hover_takeoff, 4, kVtolUndefined, kVtolUndefined},
+		{"end of the forward flight, after a loop", hover_takeoff, 5, kVtolMc, kVtolFw},
+		{"before the landing", hover_takeoff, 9, kVtolUndefined, kVtolUndefined},
+		{"landing", hover_takeoff, 10, kVtolUndefined, kVtolUndefined},
+		{"VTOL takeoff, no leg before it", vtol_takeoff, 0, kVtolFw, kVtolUndefined},
+		{"after the VTOL takeoff", vtol_takeoff, 1, kVtolMc, kVtolFw},
+		{"transition to the mode it flies already", vtol_takeoff, 3, kVtolMc, kVtolMc},
+		{"the last of two transitions counts", vtol_takeoff, 5, kVtolFw, kVtolMc},
+		{"invalid transition", unknown_start, 0, kVtolUndefined, kVtolUndefined},
+		{"no item", vtol_takeoff, 9, kVtolUndefined, kVtolUndefined},
+	};
+
+	for (const Row &row : rows) {
+		SCOPED_TRACE(row.name);
+		EXPECT_EQ(mission_route::vtolStateAfterWaypoint(row.provider, row.waypoint_index, false), row.state_forward);
+		EXPECT_EQ(mission_route::vtolStateAfterWaypoint(row.provider, row.waypoint_index, true), row.state_backward);
+	}
+}
+
 // Invalid or out-of-range segments have no defined mode.
 TEST_F(MissionRouteProjectionTestBase, VtolStateForSegmentIsUndefinedForInvalidSegments)
 {

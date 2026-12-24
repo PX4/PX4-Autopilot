@@ -51,6 +51,12 @@ namespace mission_route
 {
 class Provider;
 class PathChecker;
+
+/**
+ * @brief True if a VTOL that returns in hover should change to forward flight at this position, on the way to the item at
+ * next_index: at least 300 m to the goal and to the next change to hover.
+ */
+bool enoughForwardFlightToGoal(const Provider &provider, const RtlRoutePlan &plan, const Position &position, int32_t next_index);
 }
 
 class MissionRoutePlanner

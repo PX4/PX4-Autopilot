@@ -82,6 +82,7 @@ void RtlMissionSafePointFollow::planRoute(const mission_s &mission)
 	// A fixed-wing waits and lands on a circle around a rally point or Home, a multicopter above it.
 	const float goal_circle_radius_m = request.is_fixed_wing ? _param_rtl_loiter_rad.get() : 0.f;
 	request.direct_goal_acceptance_radius_m = goal_circle_radius_m + request.acceptance_radius_m;
+	request.lands_as_fixed_wing = request.is_vtol ? !_navigator->get_nav_force_vt_param() : request.is_fixed_wing;
 	request.altitude_acceptance_radius_m = _navigator->get_altitude_acceptance_radius();
 
 	if (home_position.valid_hpos) {
