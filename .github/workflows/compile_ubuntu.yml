@@ -61,7 +61,7 @@ jobs:
         id: ccache
         with:
           cache-key-prefix: ccache-ubuntu-${{ matrix.version }}
-          max-size: 200M
+          max-size: 400M
 
       - name: Build px4_sitl_default
         run: make px4_sitl_default

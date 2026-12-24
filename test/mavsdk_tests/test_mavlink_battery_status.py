@@ -17,7 +17,9 @@ TEMPERATURE_UNKNOWN = 32767
 
 
 @pytest.mark.multicopter
-def test_mavlink_batteries_keep_ids_and_instances(tester: AutopilotTester) -> None:
+def test_mavlink_batteries_keep_ids_and_instances(tester: AutopilotTester,
+                                                  request: pytest.FixtureRequest) -> None:
+    px4_instance: int = request.config.getoption("px4_instance")
     system_id = tester._target_system_id()
     observer = tester._mavlink_direct
     temperatures: Dict[Tuple[int, int], int] = {}
@@ -40,9 +42,9 @@ def test_mavlink_batteries_keep_ids_and_instances(tester: AutopilotTester) -> No
 
         configuration = Configuration.create_manual(system_id, MAV_COMP_ID_BATTERY, False)
         with Mavsdk(configuration) as battery_sdk:
-            # Payload link from init.d-posix/px4-rc.mavlink, SITL instance 0.
+            # Payload link from init.d-posix/px4-rc.mavlink.
             assert battery_sdk.add_any_connection(
-                "udpout://127.0.0.1:14280") == ConnectionResult.SUCCESS
+                "udpout://127.0.0.1:{}".format(14280 + px4_instance)) == ConnectionResult.SUCCESS
             sender = MavlinkDirectServer(
                 battery_sdk.server_component_by_id(MAV_COMP_ID_BATTERY))
 

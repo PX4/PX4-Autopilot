@@ -39,9 +39,13 @@ import sys
 import os
 import tempfile
 import json
+from multiprocessing import Pool
+
+from rosidl_parser.definition import IdlLocator
+from rosidl_parser.parser import parse_idl_file
 
 try:
-    from rosidl_generator_type_description import generate_type_hash
+    import rosidl_generator_type_description
 except ImportError:
     # modifying sys.path and importing the Python package with the same
     # name as this script does not work on Windows
@@ -54,7 +58,12 @@ except ImportError:
 
     loader = SourceFileLoader('rosidl_generator_type_description', rosidl_generator_type_description_module)
     rosidl_generator_type_description = loader.load_module()
-    generate_type_hash = rosidl_generator_type_description.generate_type_hash
+
+
+def parse_idl_tuple(idl_tuple):
+    locator = IdlLocator(*idl_tuple.rsplit(':', 1))
+    return locator.get_absolute_path(), parse_idl_file(locator)
+
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(
@@ -87,4 +96,11 @@ if __name__ == '__main__':
     json.dump(type_hash_arguments, json_file)
     json_file.flush()
 
-    generate_type_hash(json_file.name)
+    # Parsing dominates the runtime and is independent per file, so do it up front in parallel
+    with Pool() as pool:
+        parsed = dict(pool.map(parse_idl_tuple, idl_files))
+
+    rosidl_generator_type_description.parse_idl_file = \
+        lambda locator: parsed[locator.get_absolute_path()]
+
+    rosidl_generator_type_description.generate_type_hash(json_file.name)

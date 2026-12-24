@@ -9,7 +9,7 @@ import subprocess
 import sys
 from integration_test_runner import test_runner, logger_helper
 import integration_test_runner.process_helper as ph
-from typing import Any, Dict, List, NoReturn
+from typing import Any, Dict, List, NoReturn, Tuple
 
 TEST_DIR = os.path.dirname(os.path.abspath(__file__))
 
@@ -17,7 +17,14 @@ TEST_DIR = os.path.dirname(os.path.abspath(__file__))
 PYTEST_NO_TESTS_COLLECTED = 5
 
 
+# MAVLink offboard port of PX4 instance 0, see init.d-posix/px4-rc.mavlink.
+OFFBOARD_PORT = 14540
+
+
 class TesterInterfaceMavsdk(test_runner.TesterInterface):
+
+    def __init__(self, px4_instance: int = 0):
+        self._px4_instance = px4_instance
 
     def query_test_cases(self, build_dir: str, filter: str) -> List[str]:
         """Return the pytest node IDs matching a marker expression."""
@@ -52,13 +59,20 @@ class TesterInterfaceMavsdk(test_runner.TesterInterface):
             log_dir,
             model,
             case,
-            config['mavlink_connection'],
+            config['mavlink_connection'].replace(
+                str(OFFBOARD_PORT), str(OFFBOARD_PORT + self._px4_instance)),
             speed_factor,
             verbose,
-            build_dir)
+            build_dir,
+            self._px4_instance)
 
     def rootfs_base_dirname(self) -> str:
-        return "tmp_mavsdk_tests"
+        if self._px4_instance == 0:
+            return "tmp_mavsdk_tests"
+        return "tmp_mavsdk_tests_{}".format(self._px4_instance)
+
+    def px4_instance(self) -> int:
+        return self._px4_instance
 
 
 def main() -> NoReturn:
@@ -86,6 +100,10 @@ def main() -> NoReturn:
                         help="Force colorized output")
     parser.add_argument("--verbose", default=False, action='store_true',
                         help="enable more verbose output")
+    parser.add_argument("--shard", type=parse_shard, default=(0, 1), metavar="I/N",
+                        help="only run every N-th case, starting at case I, "
+                             "on PX4 instance I. Start one runner for each "
+                             "I < N to run the cases in parallel")
     parser.add_argument("config_file", help="JSON config file to use")
     parser.add_argument("--build-dir", type=str,
                         default='build/px4_sitl_default/',
@@ -103,14 +121,16 @@ def main() -> NoReturn:
               .format(config["mode"]))
         sys.exit(1)
 
-    if not is_everything_ready(config, args.build_dir):
+    shard_index, shard_count = args.shard
+
+    if not is_everything_ready(config, args.build_dir, shard_count == 1):
         sys.exit(1)
 
     if args.verbose:
         print("Creating directory: {}".format(args.log_dir))
     os.makedirs(args.log_dir, exist_ok=True)
 
-    tester_interface = TesterInterfaceMavsdk()
+    tester_interface = TesterInterfaceMavsdk(shard_index)
     tester = test_runner.Tester(
         config,
         args.iterations,
@@ -126,9 +146,34 @@ def main() -> NoReturn:
         args.build_dir,
         tester_interface
     )
+    had_cases = tester.num_cases() > 0
+    select_shard(tester.tests, shard_index, shard_count)
+    if had_cases and tester.num_cases() == 0:
+        print("No test case left for shard {}/{}".format(shard_index, shard_count))
+        sys.exit(0)
     signal.signal(signal.SIGINT, tester.sigint_handler)
 
     sys.exit(0 if tester.run() else 1)
+
+
+def parse_shard(value: str) -> Tuple[int, int]:
+    try:
+        index, count = (int(part) for part in value.split("/"))
+    except ValueError:
+        raise argparse.ArgumentTypeError("expected I/N, got '{}'".format(value))
+    if not 0 <= index < count:
+        raise argparse.ArgumentTypeError("need 0 <= I < N, got '{}'".format(value))
+    return index, count
+
+
+def select_shard(tests: List[Dict[str, Any]], index: int, count: int) -> None:
+    """Deselect all selected cases except every count-th one, starting at index."""
+    position = 0
+    for test in tests:
+        for case in test['cases'].values():
+            if case['selected']:
+                case['selected'] = position % count == index
+                position += 1
 
 
 def is_running(process_name: str) -> bool:
@@ -138,11 +183,13 @@ def is_running(process_name: str) -> bool:
     return False
 
 
-def is_everything_ready(config: Dict[str, str], build_dir: str) -> bool:
+def is_everything_ready(config: Dict[str, str], build_dir: str,
+                        require_no_px4: bool = True) -> bool:
     result = True
 
     if config['mode'] == 'sitl':
-        if is_running('px4'):
+        # The other shards run their own PX4 instance.
+        if require_no_px4 and is_running('px4'):
             print("px4 process already running\n"
                   "run `killall px4` and try again")
             result = False
