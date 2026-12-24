@@ -76,6 +76,13 @@ enum class VtolTransitionAction : uint8_t {
 	kBackTransition
 };
 
+/** @brief How a vehicle that flies away from the route turns around before the branch-in point. */
+enum class UTurnType : uint8_t {
+	kNone = 0, /**< Fly straight to the branch-in point. */
+	kCircle, /**< Fly a circle and leave it towards the branch-in point. */
+	kHover /**< VTOL: stop, turn on the spot and speed up again. */
+};
+
 enum class FailureReason : uint8_t {
 	kNone = 0,
 	kInputsNotReady,
@@ -108,6 +115,13 @@ struct ActiveJumpAnchor {
 	bool valid() const;
 };
 
+/** @brief A planned U-turn. */
+struct UTurn {
+	UTurnType type{UTurnType::kNone};
+	Position position{}; /**< Centre of the circle, or the point straight ahead where a VTOL stops. */
+	float radius_m{0.f}; /**< Of the circle. Negative: counter-clockwise, as in a mission item. */
+};
+
 /** @brief Inputs for planning a join back into the mission route, shared with RTL route planning. */
 struct MissionResumeRequest {
 	Position vehicle_position{};
@@ -124,6 +138,12 @@ struct MissionResumeRequest {
 	float velocity_north_m_s{NAN}; /**< NAN when horizontal velocity is unavailable. */
 	float velocity_east_m_s{NAN}; /**< NAN when horizontal velocity is unavailable. */
 	float fw_u_turn_penalty_m{4000.f}; /**< FW-only cost of a u-turn, default estimated from turn time and route deviation. */
+	float loiter_radius_m{0.f}; /**< Radius of a new U-turn circle, which is flown clockwise. */
+	UTurn current_circle{}; /**< The circle that a fixed-wing is on already, for example in Hold. */
+	bool u_turn_in_hover{false}; /**< A VTOL turns in hover also where a circle fits. */
+	float braking_distance_m{0.f}; /**< Of a VTOL, from its speed now to hover. */
+	float wind_north_m_s{NAN}; /**< NAN without a wind estimate. */
+	float wind_east_m_s{NAN}; /**< NAN without a wind estimate. */
 };
 
 /** @brief Inputs for the RTL route-following return: the join inputs plus goal selection. */
@@ -148,8 +168,12 @@ struct MissionResumePlan {
 	bool use_current_altitude{false}; /**< Join at current altitude near LAND or a TAKEOFF approached in reverse. */
 	ActiveJumpAnchor active_jump_anchor{};
 	VtolTransitionAction vtol_transition_action{VtolTransitionAction::kNone}; /**< Transition to command when joining the route. */
+	UTurn u_turn{}; /**< Flown first. */
 
 	bool valid() const;
+
+	/** Where a front transition starts: where the vehicle turns in hover, else at the branch-in point. */
+	const Position &frontTransitionPosition() const { return u_turn.type == UTurnType::kHover ? u_turn.position : join_position; }
 };
 
 /** @brief RTL route-following plan produced by the planner: the route join plus the selected goal. */

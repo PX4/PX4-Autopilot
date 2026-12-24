@@ -4104,7 +4104,8 @@ TEST_F(RtlRouteReturnTest, FixedWingCirclesUntilARouteIsFound)
 	markMissionChecked(mission);
 	_rtl.expireRetryIntervalForTest();
 	_rtl.run(true);
-	expectStep({Step::Join, 200.f, 140.f, kRouteAlt, 2, false}, _rtl.follower());
+	// The leg is 20 m beside the centre and leaves the circle 88 m from it.
+	expectStep({Step::Join, 200.f, 145.7f, kRouteAlt, 2, false}, _rtl.follower());
 }
 
 namespace

@@ -96,7 +96,8 @@ bool validDistance(float distance_m)
 bool validJoinRequest(const MissionResumeRequest &request)
 {
 	return validDistance(request.projection_search_distance_m) && validDistance(request.acceptance_radius_m)
-	       && validDistance(request.fw_u_turn_penalty_m);
+	       && validDistance(request.fw_u_turn_penalty_m) && validDistance(request.loiter_radius_m)
+	       && validDistance(request.braking_distance_m);
 }
 
 bool validRtlRequest(const RtlRouteRequest &request)
@@ -127,13 +128,13 @@ bool mustFlyReverse(float goal_dist_along_route_m, float proj_dist_along_route_m
  * Course the vehicle is about to fly, compared against its velocity to detect a needed u-turn:
  *    - Far from the route (or on a degenerate segment): follow the vector to the branch-in projection,
  *      since the vehicle joins the route first
- *    - Close to route: follow the current route leg
+ *    - Close to route, also within the loiter radius beside it: follow the current route leg
  */
 matrix::Vector2f computeDesiredCourseVector(const MissionResumeRequest &request,
 		const ProjectionContext &projection_context, bool will_fly_reverse)
 {
 	static constexpr float kSmallLengthM = 5.f;
-	const float far_from_route_m = math::max(request.acceptance_radius_m, kSmallLengthM);
+	const float far_from_route_m = math::max(request.acceptance_radius_m, request.loiter_radius_m, kSmallLengthM);
 	matrix::Vector2f desired_course_vec{};
 
 	if (projection_context.route_projection.dist.segment_length_m < kSmallLengthM
@@ -213,6 +214,7 @@ RoutePath solveShortestRoutePath(float goal_dist_along_route_m, const MissionRes
 		fabsf(goal_dist_along_route_m - projection_context.route_projection.dist.along_route_m);
 
 	path.direction_reversed = will_fly_reverse;
+	path.leg_reversed = will_fly_reverse;
 	path.total_cost_m = abs_distance_projection_to_goal
 			    + (will_fly_reverse ? projection_context.u_turn_cost_reverse_m : projection_context.u_turn_cost_nominal_m);
 
@@ -289,6 +291,7 @@ RoutePath solveShortestRoutePathFromActiveLoop(float goal_dist_along_route_m, co
 		path.first_item = firstRouteItem(loop_edge.segment.start, projection_context.route_segment_positions.start);
 		path.direction_reversed = mustFlyReverse(goal_dist_along_route_m,
 					  projection_context.loop_bounds.start_dist_along_route_m, direction_mode);
+		path.leg_reversed = true;
 		path.total_cost_m = path_b_cost;
 	}
 
@@ -642,13 +645,199 @@ void fillRouteJoinPlan(MissionResumePlan &plan, const MissionResumeRequest &requ
 	}
 }
 
+// A point straight ahead on the ground course, at the altitude of the vehicle.
+Position positionAhead(const MissionResumeRequest &request, float distance_m)
+{
+	const float course = atan2f(request.velocity_east_m_s, request.velocity_north_m_s);
+	Position ahead = request.vehicle_position;
+	waypoint_from_heading_and_distance(ahead.lat, ahead.lon, course, distance_m, &ahead.lat, &ahead.lon);
+	return ahead;
+}
+
+// A new circle, centred slightly farther ahead than its radius, so that the vehicle flies onto it without crossing it.
+UTurn circleAhead(const MissionResumeRequest &request)
+{
+	static constexpr float kLookaheadFactor = 1.2f;
+	const float ahead_m = kLookaheadFactor * math::max(request.loiter_radius_m, request.acceptance_radius_m);
+	return {UTurnType::kCircle, positionAhead(request, ahead_m), request.loiter_radius_m};
+}
+
+// The vehicle joins the route where the leg leaves the circle, or at the branch-in point if that comes later. Example: a failsafe
+// Return starts after 5 s of Hold, and the branch-in point is still inside the Hold circle.
+Position branchInAfterCircle(const UTurn &circle, const Position &branch_in, const Position &leg_end)
+{
+	matrix::Vector2f leg{};
+	matrix::Vector2f from_center{};
+	get_vector_to_next_waypoint(branch_in.lat, branch_in.lon, leg_end.lat, leg_end.lon, &leg(0), &leg(1));
+	get_vector_to_next_waypoint(circle.position.lat, circle.position.lon, branch_in.lat, branch_in.lon,
+				    &from_center(0), &from_center(1));
+
+	const matrix::Vector2f direction = leg.unit_or_zero();
+	const float beside_m = from_center.cross(direction);
+	const float outside_m = 1.1f * circle.radius_m; // clearly more than leadsTo() asks for
+	const float exit_m = sqrtf(math::max(outside_m * outside_m - beside_m * beside_m, 0.f)); // along the leg, from the centre
+	const float distance_m = math::constrain(exit_m - from_center.dot(direction), 0.f, leg.norm());
+
+	Position after_circle = branch_in;
+	add_vector_to_global_position(branch_in.lat, branch_in.lon, distance_m * direction(0), distance_m * direction(1),
+				      &after_circle.lat, &after_circle.lon);
+	after_circle.alt = math::interpolate(distance_m, 0.f, leg.norm(), branch_in.alt, leg_end.alt);
+	return after_circle;
+}
+
+// No circle leads to a point inside of it. MissionBlock has the same limit for the exit of a loiter.
+bool leadsTo(const UTurn &circle, const Position &position)
+{
+	static constexpr float kReachableFactor = 1.05f;
+	return get_distance_to_next_waypoint(circle.position.lat, circle.position.lon, position.lat, position.lon)
+	       > kReachableFactor * fabsf(circle.radius_m);
+}
+
+// The next waypoint of a Return, which runs no commands.
+int32_t nextWaypoint(const Provider &provider, int32_t index, bool direction_reversed)
+{
+	const mission_item_s *item{nullptr};
+
+	do {
+		index += direction_reversed ? -1 : 1;
+		item = provider.missionItem(index);
+	} while (item != nullptr && !mission_item_contains_position(*item));
+
+	return index;
+}
+
+bool fliesAwayFrom(const MissionResumeRequest &request, const Position &position)
+{
+	matrix::Vector2f to_position{};
+	get_vector_to_next_waypoint(request.vehicle_position.lat, request.vehicle_position.lon, position.lat, position.lon,
+				    &to_position(0), &to_position(1));
+	return to_position.dot(matrix::Vector2f{request.velocity_north_m_s, request.velocity_east_m_s}) < 0.f;
+}
+
+// Not on a leg planned in hover: the VTOL slows down where it joins that leg.
+bool joinsFromCircle(const MissionResumeRequest &request, const MissionResumePlan &plan)
+{
+	return request.current_circle.type != UTurnType::kNone && plan.vtol_transition_action != VtolTransitionAction::kBackTransition;
+}
+
+// On a circle, for example in Hold, the vehicle joins the route where the route leaves the circle. To the point beside it, it would fly
+// at a right angle: at 29 m/s it then flew 160 m past the route.
+// Return runs no commands, so it goes past the waypoints inside of the circle, up to last. It does not go past a landing or a change of
+// the flight mode, and does not join on a landing leg. Mission sets last to first.
+FailureReason joinFromCircle(const Provider &provider, const PathChecker *path_checker, const MissionResumeRequest &request,
+			     const FirstRouteItem &last, MissionResumePlan &plan, FirstRouteItem &first, bool &u_turn_required)
+{
+	Position join_position = plan.join_position;
+	FirstRouteItem waypoint = first;
+
+	while (waypoint.index != last.index && !leadsTo(request.current_circle, waypoint.position)) {
+		const bool mode_changes = vtolStateAfterWaypoint(provider, waypoint.index, plan.direction_reversed)
+					  != vtol_vehicle_status_s::VEHICLE_VTOL_STATE_UNDEFINED;
+		FirstRouteItem next{nextWaypoint(provider, waypoint.index, plan.direction_reversed)};
+		const mission_item_s *next_item = provider.missionItem(next.index);
+
+		if (mode_changes || isLandingCmd(waypoint.nav_cmd) || next_item == nullptr || isLandingCmd(next_item->nav_cmd)
+		    || !extractMissionPosition(*next_item, request.home_altitude_amsl, next.position)) {
+			break;
+		}
+
+		next.nav_cmd = next_item->nav_cmd;
+		join_position = waypoint.position;
+		waypoint = next;
+	}
+
+	const Position &leg_end = waypoint.index == last.index ? last.position : waypoint.position;
+	join_position = branchInAfterCircle(request.current_circle, join_position, leg_end);
+	const FailureReason status = path_checker ? checkDirectPath(*path_checker, request.vehicle_position, join_position)
+				     : FailureReason::kNone;
+
+	if (status == FailureReason::kNone) {
+		plan.join_position = join_position;
+		plan.first_mission_item_index = waypoint.index;
+		first = waypoint;
+		u_turn_required = fliesAwayFrom(request, join_position);
+	}
+
+	// If the way is blocked, join beside the vehicle: that way is clear.
+	return status == FailureReason::kNoValidPath ? FailureReason::kNone : status;
+}
+
+// Check the line on which the vehicle leaves the circle, and a new circle, too. In wind the checked circle is larger: 15 m/s, or an
+// unknown wind, doubles the radius. A known wind also moves it downwind by the added length. Example: 6 m/s make a circle of 80 m
+// 112 m wide and move it by 32 m.
+bool checkUTurnCircle(const PathChecker &path_checker, const MissionResumeRequest &request, const UTurn &circle, bool is_new,
+		      const Position &branch_in, bool &fits)
+{
+	UTurn new_circle{};
+
+	if (is_new) {
+		static constexpr float kDoubleRadiusWindSpeed = 15.f;
+		const matrix::Vector2f wind{request.wind_north_m_s, request.wind_east_m_s};
+		const bool wind_known = wind.isAllFinite();
+		const float added_radius_m = circle.radius_m * (wind_known ? math::min(wind.norm() / kDoubleRadiusWindSpeed, 1.f) : 1.f);
+		const matrix::Vector2f downwind_m = wind_known ? wind.unit_or_zero() * added_radius_m : matrix::Vector2f{};
+		new_circle = {UTurnType::kCircle, circle.position, circle.radius_m + added_radius_m};
+		add_vector_to_global_position(circle.position.lat, circle.position.lon, downwind_m(0), downwind_m(1),
+					      &new_circle.position.lat, &new_circle.position.lon);
+	}
+
+	return path_checker.checkUTurn(request.vehicle_position, new_circle, circle.position, branch_in, fits);
+}
+
+// The vehicle flies away from the route: turn around at a place that is known and checked. Without space for the circle, a VTOL turns
+// in hover and a fixed-wing flies straight to the branch-in point.
+FailureReason planUTurn(const PathChecker *path_checker, const MissionResumeRequest &request, const Position &leg_end,
+			MissionResumePlan &plan)
+{
+	// A front transition also goes back to hover.
+	if (!request.is_vtol || !(request.u_turn_in_hover || request.in_transition_to_fw)) {
+		// Stay on the current circle, for example in Hold. If the branch-in point is inside of it, fly a new one.
+		UTurn circle = request.current_circle;
+		Position branch_in = plan.join_position;
+		const bool is_new = circle.type == UTurnType::kNone || !leadsTo(circle, branch_in);
+
+		if (is_new) {
+			circle = circleAhead(request);
+			branch_in = branchInAfterCircle(circle, plan.join_position, leg_end);
+		}
+
+		bool fits = leadsTo(circle, branch_in);
+
+		if (fits && path_checker && !checkUTurnCircle(*path_checker, request, circle, is_new, branch_in, fits)) {
+			return FailureReason::kGeofenceUnavailable;
+		}
+
+		if (fits) {
+			plan.u_turn = circle;
+			plan.join_position = branch_in;
+
+		} else if (!request.is_vtol) {
+			return FailureReason::kNone;
+		}
+	}
+
+	if (plan.u_turn.type == UTurnType::kNone) {
+		// Brake straight ahead, turn, and speed up on the way to the branch-in point.
+		plan.u_turn = {UTurnType::kHover, positionAhead(request, request.braking_distance_m), 0.f};
+		plan.vtol_transition_action = VtolTransitionAction::kFrontTransition;
+	}
+
+	// Climb during the turn, but descend only at the branch-in point: the ground on the way there is unknown.
+	const Position &vehicle = request.vehicle_position;
+	const Position &branch_in = plan.join_position;
+	const bool near_branch_in = get_distance_to_next_waypoint(vehicle.lat, vehicle.lon, branch_in.lat, branch_in.lon)
+				    < request.acceptance_radius_m;
+	plan.u_turn.position.alt = near_branch_in ? branch_in.alt : math::max(vehicle.alt, branch_in.alt);
+	return FailureReason::kNone;
+}
+
 // A front transition takes about 120 m, and slowing down for a change to hover or for the landing up to 100 m. With less
 // forward flight ahead, a VTOL stays in hover. Example: paused 100 m before a delivery point, it would fly past the point.
 static constexpr float kMinForwardFlightDistanceM = 300.f;
 
 bool enoughForwardFlightAhead(const Provider &provider, const MissionResumePlan &plan)
 {
-	Position last_position = plan.join_position;
+	Position last_position = plan.frontTransitionPosition();
 	float distance_m = 0.f;
 
 	for (int32_t i = plan.first_mission_item_index; i < provider.missionCount(); ++i) {
@@ -790,8 +979,8 @@ FailureReason MissionRoutePlanner::planMissionResumeJoin(const MissionResumeRequ
 		return projection_status;
 	}
 
-	const RoutePath path = findShortestPathAlongRoute(projection_context.route_length, request, projection_context,
-			       PathDirectionMode::kResume, GoalProjectionLocation::kOutsideActiveLoopJump);
+	RoutePath path = findShortestPathAlongRoute(projection_context.route_length, request, projection_context,
+			 PathDirectionMode::kResume, GoalProjectionLocation::kOutsideActiveLoopJump);
 
 	Segment &joined_segment = projection_context.route_projection.segment;
 
@@ -811,12 +1000,24 @@ FailureReason MissionRoutePlanner::planMissionResumeJoin(const MissionResumeRequ
 		return FailureReason::kNoValidPath;
 	}
 
+	FailureReason status = checkJoinShortcut(_path_checker, candidate, request.vehicle_position, path);
+
+	// Asked again: the flight mode to arrive in may have changed above.
+	bool u_turn_required = uTurnRequired(request, projection_context, path.leg_reversed);
+
+	if (status == FailureReason::kNone && joinsFromCircle(request, candidate)) {
+		const FirstRouteItem last = path.first_item;
+		status = joinFromCircle(_provider, _path_checker, request, last, candidate, path.first_item, u_turn_required);
+	}
+
+	if (status == FailureReason::kNone && !candidate.use_current_altitude && u_turn_required) {
+		status = planUTurn(_path_checker, request, path.first_item.position, candidate);
+	}
+
 	if (candidate.vtol_transition_action == VtolTransitionAction::kFrontTransition
 	    && !enoughForwardFlightAhead(_provider, candidate)) {
 		candidate.vtol_transition_action = VtolTransitionAction::kNone;
 	}
-
-	const FailureReason status = checkJoinShortcut(_path_checker, candidate, request.vehicle_position, path);
 
 	if (status == FailureReason::kNone) {
 		plan = candidate;
@@ -864,6 +1065,8 @@ FailureReason MissionRoutePlanner::planRtlRoute(const RtlRouteRequest &request,
 		const Position &approach_start = projection_context.route_segment_positions.start;
 		goal_path.first_item = firstRouteItem(projection_context.route_projection.segment.start, approach_start);
 		projection_context.route_projection.projection = approach_start;
+		projection_context.route_projection.dist.xtrack_m = get_distance_to_next_waypoint(request.vehicle_position.lat,
+				request.vehicle_position.lon, approach_start.lat, approach_start.lon);
 
 		// Pruning only checked the path to the replaced branch-in point.
 		if (_path_checker) {
@@ -895,28 +1098,39 @@ FailureReason MissionRoutePlanner::planRtlRoute(const RtlRouteRequest &request,
 
 	if (!candidate.skipsRoute()) {
 		status = checkJoinShortcut(_path_checker, candidate, request.vehicle_position, goal_path);
+
+		bool u_turn_required = uTurnRequired(request, projection_context, goal_path.leg_reversed);
+		FirstRouteItem &first = goal_path.first_item;
+		FirstRouteItem last{candidate.branch_off_mission_item_index};
+		last.position = candidate.branch_off_position;
+
+		if (status == FailureReason::kNone && joinsFromCircle(request, candidate)) {
+			status = joinFromCircle(_provider, _path_checker, request, last, candidate, first, u_turn_required);
+		}
+
+		if (status == FailureReason::kNone && u_turn_required) {
+			status = planUTurn(_path_checker, request, first.index == last.index ? last.position : first.position, candidate);
+		}
 	}
 
 	if (candidate.vtol_transition_action == VtolTransitionAction::kFrontTransition
-	    && (joins_on_final_approach
-		|| !enoughForwardFlightToGoal(_provider, candidate, candidate.join_position, candidate.first_mission_item_index))) {
+	    && ((joins_on_final_approach && !request.is_fixed_wing)
+		|| !enoughForwardFlightToGoal(_provider, candidate, candidate.frontTransitionPosition(), candidate.first_mission_item_index))) {
 		candidate.vtol_transition_action = VtolTransitionAction::kNone;
 	}
 
+	// After a turn in hover the transition starts elsewhere, so ask here if forward flight goes on after the waypoint. Example: not
+	// after the landing.
 	const Position &first_waypoint = goal_path.first_item.position;
 	const bool transitions_at_waypoint = candidate.vtol_transition_action == VtolTransitionAction::kFrontTransition
 					     && get_distance_to_next_waypoint(candidate.join_position.lat, candidate.join_position.lon,
-							     first_waypoint.lat, first_waypoint.lon) < request.acceptance_radius_m;
+							     first_waypoint.lat, first_waypoint.lon) < request.acceptance_radius_m
+					     && enoughForwardFlightToGoal(_provider, candidate, candidate.join_position, candidate.first_mission_item_index);
 
 	if (transitions_at_waypoint && candidate.first_mission_item_index != candidate.branch_off_mission_item_index) {
 		// The front transition flies about 120 m past this waypoint. Return runs no commands, so it goes on to the next one
 		// instead of coming back. Example: Return starts above a delivery point.
-		const mission_item_s *next_item{nullptr};
-
-		do {
-			candidate.first_mission_item_index += candidate.direction_reversed ? -1 : 1;
-			next_item = _provider.missionItem(candidate.first_mission_item_index);
-		} while (next_item != nullptr && !mission_item_contains_position(*next_item));
+		candidate.first_mission_item_index = nextWaypoint(_provider, candidate.first_mission_item_index, candidate.direction_reversed);
 	}
 
 	if (status == FailureReason::kNone) {

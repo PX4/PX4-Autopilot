@@ -38,6 +38,7 @@ namespace mission_route
 
 struct Position;
 struct ProjectionReferenceBatch;
+struct UTurn;
 
 /**
  * Path checks used by the planner, independent of the Navigator geofence implementation.
@@ -66,6 +67,14 @@ public:
 	 * Never pass another start point: a vehicle in breach may pass unchecked so it can recover.
 	 */
 	virtual bool checkPath(const Position &vehicle, const Position &end, bool &clear) const = 0;
+
+	/**
+	 * Check a U-turn of the vehicle: the line from exit_start to the branch-in point, on which it leaves the circle, and a new
+	 * circle with the way to its centre. Type kNone if the vehicle is on its circle already.
+	 * Return false if unavailable; otherwise clear says whether all of them pass.
+	 */
+	virtual bool checkUTurn(const Position &vehicle, const UTurn &new_circle, const Position &exit_start, const Position &branch_in,
+				bool &clear) const = 0;
 };
 
 } // namespace mission_route
