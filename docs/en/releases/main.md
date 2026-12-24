@@ -324,6 +324,9 @@ Please continue reading for [upgrade instructions](#upgrade-guide).
 - Added `RTL_TYPE=7` for VTOL vehicles with the mission route cache: as on [multicopters](#multi-rotor) and [fixed-wings](#fixed-wing), Return follows the uploaded route to a rally point, the mission landing or Home.
   The vehicle flies each leg in its planned flight mode and lands vertically at a rally point or Home.
   See [Route-Following Return](../concept/mission_route_planning.md#route-following-vtol).
+- A VTOL in fixed-wing mode that flies away from the mission route turns around before it joins the route, with smart mission rejoin and `RTL_TYPE=7`.
+  It turns on a circle that is checked against the geofence, or in hover if the circle does not fit or [MIS_UTURN_TYPE](../advanced_config/parameter_reference.md#MIS_UTURN_TYPE) is `1`.
+  See [U-Turn](../concept/mission_route_planning.md#u-turn).
 
 ### Fixed-wing
 
@@ -333,6 +336,8 @@ Please continue reading for [upgrade instructions](#upgrade-guide).
 - Added `RTL_TYPE=7` for fixed-wings with the mission route cache: as on [multicopters](#multi-rotor), Return follows the uploaded route to a rally point, the mission landing or Home.
   A fixed-wing circles around a rally point or Home instead of stopping above it, and flies some extra route to avoid a U-turn ([MIS_FW_UTURN_PEN](../advanced_config/parameter_reference.md#MIS_FW_UTURN_PEN)).
   See [Route-Following Return](../concept/mission_route_planning.md#route-following-fixed-wing).
+- A fixed-wing that flies away from the mission route turns around on a circle that is checked against the geofence before it joins the route, with smart mission rejoin and `RTL_TYPE=7`.
+  See [U-Turn](../concept/mission_route_planning.md#u-turn).
 - TECS underspeed protection now starts at the minimum airspeed ([FW_AIRSPD_MIN](../advanced_config/parameter_reference.md#FW_AIRSPD_MIN)) and is fully active at 90% of it, or halfway to [FW_AIRSPD_STALL](../advanced_config/parameter_reference.md#FW_AIRSPD_STALL) if that is higher. Previously it only started 15% of trim airspeed below the minimum airspeed. The roll angle is limited towards 20° (or [FW_R_LIM](../advanced_config/parameter_reference.md#FW_R_LIM) if lower) while undersped, and the altitude reference is reset to avoid a pitch-up on recovery. ([PX4-Autopilot#26859](https://github.com/PX4/PX4-Autopilot/pull/26859))
 - Fixed-wing course control now maps the course setpoint to a heading using the [true airspeed](../config_fw/airspeed_scale_handling.md#airspeed-in-px4) setpoint, so the wind triangle against the estimated wind is also correct at altitude. Previously it used the equivalent airspeed setpoint, which at 3000m and 15m/s airspeed pointed the heading about 7° too far into a 10m/s crosswind and left the vehicle a few metres upwind of its track. ([PX4-Autopilot#29567](https://github.com/PX4/PX4-Autopilot/pull/29567))
 
