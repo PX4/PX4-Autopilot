@@ -1110,6 +1110,26 @@ TEST_F(RtlRouteTest, EstimateCountsOnlyTheRemainingSteps)
 	EXPECT_NEAR(follower.calc_rtl_time_estimate().time_estimate, expectedTime({{0.f, -30.f, 0.f}}), 0.1f);
 }
 
+// WHY: wind can push a multicopter away from the goal during RTL_LAND_DELAY, and it must not descend beside it.
+// WHAT: 30 m beside the rally point when the wait ends, it flies back above it, does not wait again, and lands.
+TEST_F(RtlRouteTest, LandsFromAboveTheGoalAfterADrift)
+{
+	setParam("RTL_LAND_DELAY", 5.f);
+	RtlMissionSafePointFollow follower{&_navigator};
+	moveTo(100.f, 230.f, kHomeAlt + 30.f);
+	start(follower, loadRoute(squareMission(), {rallyPoint(100.f, 230.f)}, 3));
+	expectStep({Step::Wait, 100.f, 230.f, kHomeAlt + 30.f, 3, false}, follower, 5.f);
+
+	follower.run(true);
+	FollowerPeer::ageWaypointReached(follower, 10.f);
+	moveTo(100.f, 260.f, kHomeAlt + 30.f);
+	follower.run(true);
+	expectStep({Step::MoveToLand, 100.f, 230.f, kHomeAlt + 30.f, 3, false}, follower);
+
+	reachStep(follower);
+	expectStep({Step::Land, 100.f, 230.f, kHomeAlt, 3, false}, follower);
+}
+
 TEST_F(RtlRouteTest, MissionLandingEstimateUsesTheCommandedApproachAltitude)
 {
 	setParam("NAV_MC_ALT_RAD", 20.f);
