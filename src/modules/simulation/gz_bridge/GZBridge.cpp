@@ -787,8 +787,9 @@ void GZBridge::odometryCallback(const gz::msgs::OdometryWithCovariance &msg)
 	report.orientation_variance[1] = msg.pose_with_covariance().covariance().data(28); // P  row 4, col 4
 	report.orientation_variance[2] = msg.pose_with_covariance().covariance().data(35); // Y  row 5, col 5
 
-	report.velocity_variance[0] = msg.twist_with_covariance().covariance().data(7);  // Y  row 1, col 1
-	report.velocity_variance[1] = msg.twist_with_covariance().covariance().data(0);  // X  row 0, col 0
+	// Body FLU to FRD changes signs only, so each velocity variance stays on its axis.
+	report.velocity_variance[0] = msg.twist_with_covariance().covariance().data(0);  // X  row 0, col 0
+	report.velocity_variance[1] = msg.twist_with_covariance().covariance().data(7);  // Y  row 1, col 1
 	report.velocity_variance[2] = msg.twist_with_covariance().covariance().data(14); // Z  row 2, col 2
 
 	// report.reset_counter = vpe.reset_counter;
