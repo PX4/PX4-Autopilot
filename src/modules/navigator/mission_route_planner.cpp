@@ -739,7 +739,7 @@ FailureReason MissionRoutePlanner::planMissionResumeJoin(const MissionResumeRequ
 
 	if (request.is_vtol && path.first_item.index == joined_segment.start.idx) {
 		// The VTOL goes back to the start of its leg, for example to run a winch again. This needs the flight mode in which the
-		// mission arrives there, so leave out the transition items after the waypoint, and the jump.
+		// mission arrives there, so leave out the transition items after the waypoint. The plan names no jump: it is not taken yet.
 		joined_segment.end.idx = joined_segment.start.idx + 1;
 		joined_segment.jump_item_index = -1;
 		joined_segment.has_remaining_repeats = false;
