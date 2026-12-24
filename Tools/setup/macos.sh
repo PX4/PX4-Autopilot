@@ -127,8 +127,8 @@ fi
 
 # Optional, but recommended additional simulation tools:
 if [[ $INSTALL_SIM == "--sim-tools" ]]; then
-	# Gazebo and everything the gz modules link against (OpenCV for
-	# PX4-OpticalFlow, GStreamer for the camera plugin) come from the
+	# Gazebo and everything the gz modules link against (OpenCV for the
+	# optical flow plugin, GStreamer for the camera plugin) come from the
 	# locked conda-forge environment in macos/pixi.toml instead of
 	# Homebrew. conda-forge never removes or rebuilds a published
 	# package, so the lock keeps installing the same gz, protobuf and
