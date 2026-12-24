@@ -1,0 +1,29 @@
+#!/bin/sh
+#
+# board specific sensors init
+#------------------------------------------------------------------------------
+
+# Status RGB LED on the internal I2C2. OUT1/OUT2/OUT3 drive blue/red/green, hence -o 231.
+# RevA has SCL and SDA of I2C2 crossed. Boards are reworked before they ship; on an
+# unmodified board this driver finds no device.
+rgbled_is31fl3193 start -I -o 231
+
+board_adc start
+
+# Internal SPI bus
+ms5611 -s -b 1 start
+
+# -R 14 (ROLL_180_YAW_270), the same as the IMU on a Pixhawk 1
+icm40609d -s -b 1 -R 14 start
+
+# Without this delay the ICM-40609-D was seen to stop answering on SPI after boot until
+# the board was power cycled. The cause is not confirmed. The delay keeps the l3gd20 and
+# lsm303agr starts below out of its first reset and configuration (about 31 ms).
+usleep 100000
+
+# I3G4250D
+l3gd20 -s -b 1 start
+
+# Both halves of the LSM303AGR are in the same frame as the ICM-40609-D
+lsm303agr -s -b 1 -R 14 start
+lsm303agr_accel -s -b 1 -R 14 start
