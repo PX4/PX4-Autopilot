@@ -71,8 +71,11 @@ param set-default CA_ROTOR4_KM -0.05
 # Control Surfaces (FW mode)
 param set-default CA_SV_CS0_TRQ_R -0.5   # Left Aileron
 param set-default CA_SV_CS0_TYPE 1
+# Match the neutral position of the X-Plane ailerons.
+param set-default CA_SV_CS0_TRIM -0.3333333333
 param set-default CA_SV_CS1_TRQ_R 0.5    # Right Aileron
 param set-default CA_SV_CS1_TYPE 2
+param set-default CA_SV_CS1_TRIM -0.3333333333
 param set-default CA_SV_CS2_TRQ_P 1.0    # Elevator
 param set-default CA_SV_CS2_TYPE 3
 param set-default CA_SV_CS3_TRQ_Y 1.0    # Rudder
@@ -249,6 +252,7 @@ param set-default MPC_XY_ERR_MAX 10
 # Yaw Control
 param set-default MPC_MAN_Y_MAX 30
 param set-default MPC_YAWRAUTO_MAX 30
+param set-default WV_YRATE_MAX 10
 
 # Advanced Options
 param set-default MPC_ALT_MODE 0
@@ -268,7 +272,8 @@ param set-default MPC_LAND_ALT1 8
 param set-default MPC_LAND_ALT2 3
 param set-default MPC_LAND_SPEED 0.6
 param set-default MPC_LAND_RADIUS 1000
-param set-default MPC_LAND_RC_HELP 1
+# Keep autonomous landing without pilot nudging.
+param set-default MPC_AUTO_NUDGING 0
 
 # Land Detector
 param set-default COM_DISARM_LAND 1.5
@@ -284,7 +289,7 @@ param set-default VT_TYPE 2              # Current PX4 airframe type used by thi
 # Transition airspeeds. Match the FW trim schedule so the pusher/TECS handoff
 # does not enter FW already overspeeding and above the mission altitude.
 param set-default VT_ARSP_BLEND 22.0
-param set-default VT_ARSP_TRANS 40.0
+param set-default VT_ARSP_TRANS 48
 param set-default VT_F_TRANS_THR 0.95
 param set-default VT_PSHER_SLEW 0.45
 
@@ -293,9 +298,9 @@ param set-default VT_F_TRANS_DUR 45.0
 param set-default VT_F_TR_OL_TM 55.0
 
 # Back Transition (FW -> MC)
-param set-default VT_B_TRANS_DUR 28.0
+param set-default VT_B_TRANS_DUR 40
 param set-default VT_B_DEC_MSS 2.0
-param set-default VT_B_DEC_I 0.25
+param set-default VT_B_DEC_I 0.08
 param set-default VT_B_TRANS_RAMP 10.0   # Smooth MC motor ramp-up for this large SITL eVTOL
 
 # Transition Safety
@@ -322,6 +327,7 @@ param set-default VT_PITCH_MIN -5.0
 param set-default FW_RR_P 0.47
 param set-default FW_RR_I 0.05
 param set-default FW_RR_D 0.1
+param set-default FW_RR_FF 1.5
 param set-default FW_R_RMAX 16.0
 param set-default FW_R_TC 0.85
 param set-default FW_R_LIM 20.0
@@ -333,7 +339,7 @@ param set-default FW_PR_FF 3.6
 param set-default FW_PSP_OFF 2.0
 param set-default FW_P_LIM_MAX 24.0
 param set-default FW_P_LIM_MIN -2.0
-param set-default FW_P_TC 0.40
+param set-default FW_P_TC 1.0
 param set-default FW_PN_R_SLEW_MAX 50.0
 
 # Yaw Rate Control (High-speed cruise mode)
