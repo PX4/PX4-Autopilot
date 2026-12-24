@@ -48,6 +48,8 @@
 #include <uORB/topics/position_controller_status.h>
 #include <uORB/topics/surface_vehicle_position_setpoint.h>
 #include <uORB/topics/surface_vehicle_course_setpoint.h>
+#include <uORB/topics/surface_vehicle_thrust_setpoint.h>
+#include <uORB/topics/surface_vehicle_steering_setpoint.h>
 
 /**
  * @brief Class for ackermann auto mode.
@@ -72,6 +74,11 @@ public:
 	 * Like the fixed wing course hold, only the course over ground is controlled, there is no desired track to return to after a sideways offset.
 	 */
 	void guidedCourse();
+
+	/**
+	 * @brief Brake to a stop and stay there (Hold mode).
+	 */
+	void hold();
 
 	/**
 	 * @brief Set the Guided Course speed (MAV_CMD_DO_CHANGE_SPEED), zero stops the rover.
@@ -131,6 +138,8 @@ private:
 	// uORB publications
 	uORB::Publication<surface_vehicle_position_setpoint_s>    _surface_vehicle_position_setpoint_pub{ORB_ID(surface_vehicle_position_setpoint)};
 	uORB::Publication<surface_vehicle_course_setpoint_s>    _surface_vehicle_course_setpoint_pub{ORB_ID(surface_vehicle_course_setpoint)};
+	uORB::Publication<surface_vehicle_thrust_setpoint_s>    _surface_vehicle_thrust_setpoint_pub{ORB_ID(surface_vehicle_thrust_setpoint)};
+	uORB::Publication<surface_vehicle_steering_setpoint_s>  _surface_vehicle_steering_setpoint_pub{ORB_ID(surface_vehicle_steering_setpoint)};
 	uORB::Publication<position_controller_status_s>	_position_controller_status_pub{ORB_ID(position_controller_status)};
 
 	// Variables

@@ -155,6 +155,20 @@ float AckermannAutoMode::arrivalSpeed(const float cruising_speed, const float mi
 	return cruising_speed; // Fallthrough
 }
 
+void AckermannAutoMode::hold()
+{
+	surface_vehicle_thrust_setpoint_s surface_vehicle_thrust_setpoint{};
+	surface_vehicle_thrust_setpoint.timestamp = hrt_absolute_time();
+	surface_vehicle_thrust_setpoint.x = 0.f;
+	surface_vehicle_thrust_setpoint.y = 0.f;
+	_surface_vehicle_thrust_setpoint_pub.publish(surface_vehicle_thrust_setpoint);
+
+	surface_vehicle_steering_setpoint_s surface_vehicle_steering_setpoint{};
+	surface_vehicle_steering_setpoint.timestamp = hrt_absolute_time();
+	surface_vehicle_steering_setpoint.normalized_steering_setpoint = 0.f;
+	_surface_vehicle_steering_setpoint_pub.publish(surface_vehicle_steering_setpoint);
+}
+
 void AckermannAutoMode::guidedCourse()
 {
 	position_setpoint_triplet_s position_setpoint_triplet{};
