@@ -11,7 +11,7 @@ The CyberX-Cube is manufactured by [CyberCraft International Limited](http://int
 
 The CyberX-Cube is a separate-flight-core autopilot with an STM32H743 FMU and an STM32F103 IO co-processor.
 
-![CyberX-Cube Board](../../assets/flight_controller/cyberx_cube/cyberx_cube.png)
+![CyberX-Cube Board](../../assets/flight_controller/cybercraft_cyberx_cube/cyberx_cube.png)
 
 ::: info
 This flight controller is [manufacturer supported](../flight_controller/autopilot_manufacturer_supported.md).
@@ -51,7 +51,7 @@ This flight controller is [manufacturer supported](../flight_controller/autopilo
 
 ## Pinout {#pinout}
 
-![CyberX-Cube Pinout](../../assets/flight_controller/cyberx_cube/cyberx_cube_pinout.png)
+![CyberX-Cube Pinout](../../assets/flight_controller/cybercraft_cyberx_cube/cyberx_cube_pinout.png)
 
 ## UART Mapping {#uart_mapping}
 
