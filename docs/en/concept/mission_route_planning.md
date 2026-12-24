@@ -456,6 +456,8 @@ A VTOL returns like a multicopter in multicopter mode and like a fixed-wing in f
   Otherwise it would fly past that point, so it continues in multicopter mode until the mission next changes to fixed-wing mode.
 - If it changes to fixed-wing mode within `NAV_ACC_RAD` of a waypoint, for example above a delivery point where Return started, it goes on to the next waypoint.
   The transition flies past the first one, and Return runs no commands there.
+- If it cannot turn towards the next waypoint within [MIS_YAW_TMT](../advanced_config/parameter_reference.md#MIS_YAW_TMT), for example in strong wind, it continues in multicopter mode too.
+  The same if the operator stops the transition.
 - At a rally point or Home it lands vertically.
   In fixed-wing mode it circles there like a fixed-wing, then flies to the goal and transitions to multicopter mode.
   In multicopter mode it waits above the goal, like a multicopter.

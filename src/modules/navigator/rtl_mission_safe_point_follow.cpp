@@ -47,6 +47,7 @@
 #include "navigator.h"
 
 #include <mathlib/mathlib.h>
+#include <px4_platform_common/events.h>
 
 RtlMissionSafePointFollow::RtlMissionSafePointFollow(Navigator *navigator) :
 	// The items come from the route cache, so no Dataman window.
@@ -159,6 +160,27 @@ void RtlMissionSafePointFollow::on_activation()
 	update_mission();
 	checkClimbRequired(_mission.current_seq);
 	set_mission_items();
+}
+
+void RtlMissionSafePointFollow::on_active()
+{
+	RtlBase::on_active();
+
+	// Mission fails if the vehicle cannot turn for a front transition, for example in strong wind, and waits if the operator stops the
+	// transition. Return waits for neither: it goes on in hover, as after the transition.
+	static constexpr hrt_abstime kTransitionStartTime = 1_s; // more than the command needs to take effect
+	const vehicle_status_s &status = *_navigator->get_vstatus();
+	const bool cannot_turn = _work_item_type == WorkItemType::WORK_ITEM_TYPE_ALIGN_HEADING && yawTimedOut();
+	const bool transition_stopped = _work_item_type == WorkItemType::WORK_ITEM_TYPE_ROUTE_TRANSITION
+					&& status.vehicle_type == vehicle_status_s::VEHICLE_TYPE_ROTARY_WING && !status.in_transition_mode
+					&& _time_item_started != 0 && hrt_elapsed_time(&_time_item_started) > kTransitionStartTime;
+
+	if (cannot_turn || transition_stopped) {
+		events::send(events::ID("rtl_front_transition_not_completed"), events::Log::Warning,
+			     "Front transition not completed, continuing in multicopter mode");
+		_work_item_type = WorkItemType::WORK_ITEM_TYPE_ROUTE_TRANSITION;
+		set_mission_items();
+	}
 }
 
 void RtlMissionSafePointFollow::completeReturnOnGround(bool mark_mission_finished)

@@ -105,6 +105,14 @@ public:
 			follower._time_wp_reached -= static_cast<hrt_abstime>(seconds * 1e6f);
 		}
 	}
+
+	// The current step started this much earlier.
+	static void ageStep(RtlMissionSafePointFollow &follower, float seconds)
+	{
+		if (follower._time_item_started != 0) {
+			follower._time_item_started -= static_cast<hrt_abstime>(seconds * 1e6f);
+		}
+	}
 };
 
 using FollowerPeer = RtlMissionSafePointFollowTestPeer;
@@ -2234,6 +2242,65 @@ TEST_F(RtlRouteVtolTest, HoversAlongTheRouteAfterAQuadchute)
 	reachStep(follower);
 	expectStep({Step::FrontTransition, 0.f, 1000.f, kRouteAlt, 3, false}, follower);
 	reachStep(follower); // skipped
+	expectStep({Step::Route, 0.f, 1500.f, kRouteAlt, 3, true}, follower);
+}
+
+// WHY: a mission fails if the vehicle cannot turn for a front transition, for example in strong wind. Return then needs the
+// same turn, and would wait for it until the battery is empty.
+// WHAT: Return waits MIS_YAW_TMT, then follows the route in hover.
+TEST_F(RtlRouteVtolTest, HoversAlongTheRouteIfItCannotTurn)
+{
+	RtlMissionSafePointFollow follower{&_navigator};
+	setFlightMode(false);
+	moveTo(0.f, 1000.f, kRouteAlt);
+	start(follower, loadRoute(vtolMission(), {rallyPoint(300.f, 1530.f)}, 3));
+	reachStep(follower);
+	follower.run(true);
+	expectStep({Step::Align, 0.f, 1000.f, kRouteAlt, 3, false}, follower);
+
+	setParam("MIS_YAW_TMT", 0.f);
+	_navigator.updateParams();
+	follower.run(true);
+	expectStep({Step::Route, 0.f, 1500.f, kRouteAlt, 3, true}, follower);
+
+	// Only a turn has this limit.
+	reachStep(follower);
+	follower.run(true);
+	follower.run(true);
+	expectStep({Step::BranchOff, 300.f, 1500.f, kRouteAlt, 4, false}, follower);
+}
+
+// WHY: the operator can stop the front transition of Return, but cannot command another one: only Return may start one.
+// WHAT: Return waits 1 s for its transition to start, and as long as it goes on. Once it is stopped, Return goes on in hover.
+TEST_F(RtlRouteVtolTest, HoversAlongTheRouteIfItsTransitionIsStopped)
+{
+	RtlMissionSafePointFollow follower{&_navigator};
+	setFlightMode(false);
+	moveTo(0.f, 1000.f, kRouteAlt);
+	start(follower, loadRoute(vtolMission(), {rallyPoint(300.f, 1530.f)}, 3));
+	reachVtolStep(follower);
+	reachVtolStep(follower);
+	const ExpectedStep transition{Step::FrontTransition, 0.f, 1000.f, kRouteAlt, 3, false};
+	expectStep(transition, follower);
+
+	const auto runLater = [&follower](float seconds) {
+		follower.run(true);
+		FollowerPeer::ageStep(follower, seconds);
+		follower.run(true);
+	};
+
+	runLater(0.9f);
+	expectStep(transition, follower);
+
+	vehicle_status_s &status = *_navigator.get_vstatus();
+	status.in_transition_mode = true;
+	status.in_transition_to_fw = true;
+	runLater(10.f);
+	expectStep(transition, follower);
+
+	status.in_transition_mode = false;
+	status.in_transition_to_fw = false;
+	runLater(0.f);
 	expectStep({Step::Route, 0.f, 1500.f, kRouteAlt, 3, true}, follower);
 }
 
