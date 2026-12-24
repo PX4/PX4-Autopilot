@@ -377,16 +377,16 @@ bool RtlMissionSafePointFollow::setNextMissionItem()
 mission_route::VtolTransitionAction RtlMissionSafePointFollow::transitionAfterWaypoint(int32_t index,
 		const mission_item_s &waypoint, bool in_forward_flight)
 {
-	using mission_route::VtolTransitionAction;
 	const MissionRouteCache &route_cache = _navigator->get_mission_route_cache();
 	const uint8_t next_leg_state = mission_route::vtolStateAfterWaypoint(route_cache, index, _plan.direction_reversed);
-	const VtolTransitionAction transition = mission_route::vtolTransitionActionForState(next_leg_state, in_forward_flight);
+	const mission_route::VtolTransitionAction transition = mission_route::vtolTransitionActionForState(next_leg_state,
+			in_forward_flight);
 	int32_t next_index{-1};
 
-	if (transition == VtolTransitionAction::kFrontTransition
+	if (transition == mission_route::VtolTransitionAction::kFrontTransition
 	    && (!findAdjacentRouteIndex(index, next_index)
 		|| !mission_route::enoughForwardFlightToGoal(route_cache, _plan, {waypoint.lat, waypoint.lon, NAN}, next_index))) {
-		return VtolTransitionAction::kNone;
+		return mission_route::VtolTransitionAction::kNone;
 	}
 
 	return transition;
