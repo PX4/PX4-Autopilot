@@ -127,8 +127,7 @@ void RtlMissionSafePointFollow::planRoute(const mission_s &mission)
 	_wind_sub.update();
 
 	if (_wind_sub.get().timestamp != 0) {
-		request.wind_north_m_s = _wind_sub.get().windspeed_north;
-		request.wind_east_m_s = _wind_sub.get().windspeed_east;
+		request.wind_ne_m_s = {_wind_sub.get().windspeed_north, _wind_sub.get().windspeed_east};
 	}
 
 	if (home_position.valid_hpos) {

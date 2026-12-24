@@ -201,8 +201,7 @@ mission_route::FailureReason Mission::planRouteJoin(mission_route::MissionResume
 	const uORB::SubscriptionData<wind_s> wind_sub{ORB_ID(wind)};
 
 	if (wind_sub.get().timestamp != 0) {
-		request.wind_north_m_s = wind_sub.get().windspeed_north;
-		request.wind_east_m_s = wind_sub.get().windspeed_east;
+		request.wind_ne_m_s = {wind_sub.get().windspeed_north, wind_sub.get().windspeed_east};
 	}
 
 	const mission_route::GeofencePathChecker path_checker{_navigator->get_geofence()};

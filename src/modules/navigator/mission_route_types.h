@@ -143,8 +143,7 @@ struct MissionResumeRequest {
 	UTurn current_circle{}; /**< The circle that a fixed-wing is on already, for example in Hold. */
 	bool u_turn_in_hover{false}; /**< A VTOL turns in hover also where a circle fits. */
 	float braking_distance_m{0.f}; /**< Of a VTOL, from its speed now to hover. */
-	float wind_north_m_s{NAN}; /**< NAN without a wind estimate. */
-	float wind_east_m_s{NAN}; /**< NAN without a wind estimate. */
+	matrix::Vector2f wind_ne_m_s{NAN, NAN}; /**< NAN without a wind estimate. */
 };
 
 /** @brief Inputs for the RTL route-following return: the join inputs plus goal selection. */
