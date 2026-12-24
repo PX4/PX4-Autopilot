@@ -2130,9 +2130,25 @@ void Commander::run()
 							&& hrt_elapsed_time(&_boot_timestamp) > 5_s
 							&& pre_flight_checks_pass;
 
-			if (should_arm_on_boot) {
-				if (arm(arm_disarm_reason_t::mission_start, false) != TRANSITION_DENIED) {
-					_arm_on_boot_done = true;
+			if (should_arm_on_boot && !_arm_on_boot_auth_attempted) {
+				// COM_ARM_AUTH_REQ must gate the boot auto-arm too (#23790 follow-up). Run the
+				// authorization check exactly once; if not authorized, don't arm and don't retry,
+				// so a denied request isn't re-sent (and blocking) on every loop.
+				_arm_on_boot_auth_attempted = true;
+
+				int32_t arm_auth_req = 0;
+				const param_t arm_auth_req_param = param_find("COM_ARM_AUTH_REQ");
+
+				if (arm_auth_req_param != PARAM_INVALID) {
+					param_get(arm_auth_req_param, &arm_auth_req);
+				}
+
+				if (arm_auth_req == 0
+				    || arm_auth_check() == vehicle_command_ack_s::VEHICLE_CMD_RESULT_ACCEPTED) {
+
+					if (arm(arm_disarm_reason_t::mission_start, false) != TRANSITION_DENIED) {
+						_arm_on_boot_done = true;
+					}
 				}
 			}
 		}
