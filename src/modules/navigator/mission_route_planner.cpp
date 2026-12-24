@@ -672,7 +672,8 @@ Position branchInAfterCircle(const UTurn &circle, const Position &branch_in, con
 
 	const matrix::Vector2f direction = leg.unit_or_zero();
 	const float beside_m = from_center.cross(direction);
-	const float outside_m = 1.1f * circle.radius_m; // clearly more than leadsTo() asks for
+	static constexpr float kOutsideFactor = 1.1f; // clearly more than leadsTo() asks for
+	const float outside_m = kOutsideFactor * circle.radius_m;
 	const float exit_m = sqrtf(math::max(outside_m * outside_m - beside_m * beside_m, 0.f)); // along the leg, from the centre
 	const float distance_m = math::constrain(exit_m - from_center.dot(direction), 0.f, leg.norm());
 

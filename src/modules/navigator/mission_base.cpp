@@ -972,8 +972,9 @@ void MissionBase::fillRouteRequest(mission_route::MissionResumeRequest &request)
 	}
 
 	// On a circle, or on its first lap, which is wide at high speed: 264 m from the centre at 29 m/s with a radius of 150 m.
+	static constexpr float kFirstLapFactor = 2.f;
 	const position_setpoint_s &setpoint = _navigator->get_position_setpoint_triplet()->current;
-	const float near_circle_m = 2.f * setpoint.loiter_radius;
+	const float near_circle_m = kFirstLapFactor * setpoint.loiter_radius;
 
 	if (request.is_fixed_wing && setpoint.valid && setpoint.type == position_setpoint_s::SETPOINT_TYPE_LOITER
 	    && setpoint.loiter_pattern == position_setpoint_s::LOITER_TYPE_ORBIT
