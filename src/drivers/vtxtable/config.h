@@ -407,7 +407,7 @@ public:
 		int fd = open(filename, O_WRONLY | O_CREAT | O_TRUNC, 0666);
 
 		if (fd < 0) {
-			return errno;
+			return -errno;
 		}
 
 		// first write the magic/version
@@ -435,7 +435,7 @@ public:
 		int fd = open(filename, O_RDONLY, 0666);
 
 		if (fd < 0) {
-			return errno;
+			return -errno;
 		}
 
 		// Check file size first
