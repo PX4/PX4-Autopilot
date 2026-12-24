@@ -235,7 +235,7 @@ The vehicle:
 A fixed-wing circles around the rally point or Home, and avoids U-turns on the way there; see [Fixed-Wing](../concept/mission_route_planning.md#route-following-fixed-wing).
 A VTOL flies each leg in the flight mode that the mission sets for it, and lands vertically at a rally point or Home; see [VTOL](../concept/mission_route_planning.md#route-following-vtol).
 
-The rally points need no landing approach.
+The rally points need no landing approach, unless [RTL_APPR_FORCE](#RTL_APPR_FORCE) is enabled on a VTOL.
 A rally point is not used if the geofence blocks the flight from the route to `RTL_DESCEND_ALT` above it.
 Home is not used if the geofence blocks the leg from the first position item to Home.
 See [Goals](../concept/mission_route_planning.md#route-following-goals) for the rules.

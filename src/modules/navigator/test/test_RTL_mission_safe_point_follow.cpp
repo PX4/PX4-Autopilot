@@ -1814,6 +1814,14 @@ std::vector<mission_item_s> vtolMissionInForwardFlight()
 	return items;
 }
 
+// A landing approach of the rally point before it in the list, with a circle of 80 m.
+mission_item_s landingApproach(float north_m, float east_m, float alt)
+{
+	mission_item_s item = makePositionItemFromOffset(kBaseLat, kBaseLon, north_m, east_m, alt, NAV_CMD_LOITER_TO_ALT);
+	item.loiter_radius = 80.f;
+	return item;
+}
+
 struct VtolCase {
 	const char *test_name;
 	std::vector<mission_item_s> items;
@@ -1855,6 +1863,25 @@ protected:
 			       : vehicle_status_s::VEHICLE_TYPE_ROTARY_WING, true);
 	}
 
+	void loadExclusionCircle(float north_m, float east_m, float radius_m)
+	{
+		const mission_route::Position center = makePositionFromOffset(kBaseLat, kBaseLon, north_m, east_m, 0.f);
+		mission_fence_point_s circle{};
+		circle.nav_cmd = NAV_CMD_FENCE_CIRCLE_EXCLUSION;
+		circle.frame = navigator_mission_item_s::FRAME_GLOBAL;
+		circle.lat = center.lat;
+		circle.lon = center.lon;
+		circle.circle_radius = radius_m;
+		mission_stats_entry_s stats{};
+		stats.opaque_id = ++_fence_id;
+		stats.num_items = 1;
+		stats.dataman_id = DM_KEY_FENCE_POINTS_0;
+		ASSERT_TRUE(_dataman_client.writeSync(DM_KEY_FENCE_POINTS_0, 0, reinterpret_cast<uint8_t *>(&circle), sizeof(circle)));
+		ASSERT_TRUE(_dataman_client.writeSync(DM_KEY_FENCE_POINTS_STATE, 0, reinterpret_cast<uint8_t *>(&stats), sizeof(stats)));
+		_navigator.get_geofence().updateFence();
+		loadFence();
+	}
+
 	// Also turns to the heading of the step and changes the flight mode.
 	void reachVtolStep(RtlMissionSafePointFollow &follower)
 	{
@@ -1872,6 +1899,8 @@ protected:
 
 		reachStep(follower);
 	}
+
+	uint32_t _fence_id{0}; ///< an upload has its own, else the geofence keeps the loaded items
 };
 
 // WHY: a VTOL returns along its mission in the flight mode of each leg, and lands vertically like the direct Return.
@@ -2095,6 +2124,14 @@ static const VtolCase kVtolCases[] = {
 			{Step::Land, 30.f, 800.f, kHomeAlt, 1, false},
 		}
 	},
+	// With a landing approach it first flies level to the circle there.
+	{
+		"ForwardFlightBesideTheRallyPointWithAnApproach", vtolMission(), true, 60.f, 830.f, 3,
+		{rallyPoint(30.f, 800.f), landingApproach(30.f, 1100.f, kHomeAlt + 20.f)}, -1.f, {
+			{Step::MoveToLoiter, 30.f, 1100.f, kRouteAlt, 1, false},
+			{Step::Wait, 30.f, 1100.f, kHomeAlt + 20.f, 1, false},
+		}
+	},
 };
 
 INSTANTIATE_TEST_SUITE_P(
@@ -2209,6 +2246,175 @@ TEST_F(RtlRouteVtolTest, BackTransitionBesideTheGoalLandsAboveIt)
 
 		reachVtolStep(follower);
 		expectStep({precision_landing ? Step::PrecisionLand : Step::Land, 300.f, 1530.f, kHomeAlt, 3, false}, follower);
+	}
+}
+
+// WHY: landing approaches let a VTOL come in against the wind, and the direct Return uses them too.
+// WHAT: in forward flight, it descends and waits at the approach downwind of the rally point, and leaves the circle towards the
+// rally point. In hover, it flies straight to the rally point and waits there. A fixed-wing has no use for the approaches.
+TEST_F(RtlRouteVtolTest, ForwardFlightDescendsAtTheLandingApproach)
+{
+	setParam("RTL_LAND_DELAY", 5.f);
+	uORB::Publication<wind_s> wind_pub{ORB_ID(wind)};
+	wind_s wind{};
+	wind.windspeed_east = -5.f;
+	wind_pub.publish(wind);
+	RtlMissionSafePointFollow follower{&_navigator};
+	wind.windspeed_east = 5.f; // it turns before Return is planned
+	wind_pub.publish(wind);
+	const mission_s mission = loadRoute(vtolMission(), {rallyPoint(300.f, 1530.f), landingApproach(300.f, 1230.f, kHomeAlt + 20.f),
+					    landingApproach(300.f, 1830.f, kHomeAlt + 40.f)
+							   }, 3);
+	setFlightMode(true);
+	moveTo(0.f, 1000.f, kRouteAlt);
+	follower.run(false);
+	follower.planRoute(mission);
+	// To the branch-off point, to the approach, 20 m down on its circle, 5 s, to the rally point and down in hover.
+	const std::vector<Leg> hover_descent{{0.f, -40.f, 0.f}};
+	EXPECT_NEAR(follower.calc_rtl_time_estimate().time_estimate,
+		    (500.f + 300.f + 330.f) / kAirspeed + 20.f / kSinkRate + 5.f + 300.f / kAirspeed + expectedTime(hover_descent), 0.2f);
+
+	start(follower, mission);
+	reachVtolStep(follower);
+	reachVtolStep(follower);
+	reachVtolStep(follower);
+	expectStep({Step::MoveToLoiter, 300.f, 1830.f, kRouteAlt, 4, false}, follower);
+	EXPECT_FLOAT_EQ(currentSetpoint().loiter_radius, 80.f);
+	reachVtolStep(follower);
+	expectStep({Step::Wait, 300.f, 1830.f, kHomeAlt + 40.f, 4, false}, follower, 5.f);
+	EXPECT_FLOAT_EQ(currentSetpoint().loiter_radius, 80.f);
+
+	// The wait is over, but it still flies away from the rally point.
+	_navigator.get_local_position()->vy = kAirspeed;
+	reachVtolStep(follower);
+	expectStep({Step::Wait, 300.f, 1830.f, kHomeAlt + 40.f, 4, false}, follower, 5.f);
+	_navigator.get_local_position()->vy = -kAirspeed;
+	_navigator.get_local_position()->vx = -4.f;
+	reachVtolStep(follower);
+	expectStep({Step::MoveToLand, 300.f, 1530.f, kHomeAlt + 37.f, 4, false}, follower);
+	EXPECT_TRUE(FollowerPeer::missionItem(follower).vtol_back_transition);
+
+	setFlightMode(false);
+	moveTo(300.f, 1480.f, kRouteAlt);
+	start(follower, mission);
+	reachVtolStep(follower);
+	reachVtolStep(follower);
+	expectStep({Step::MoveToLand, 300.f, 1530.f, kRouteAlt, 4, false}, follower);
+	EXPECT_NEAR(follower.calc_rtl_time_estimate().time_estimate,
+	expectedTime({{30.f, 0.f, 0.f}, {0.f, -30.f, 5.f}, {0.f, -30.f, 0.f}}), 0.2f);
+	reachVtolStep(follower);
+	expectStep({Step::Wait, 300.f, 1530.f, kHomeAlt + 30.f, 4, false}, follower, 5.f);
+
+	publishVehicle(false, true, vehicle_status_s::VEHICLE_TYPE_FIXED_WING);
+	moveTo(0.f, 1000.f, kRouteAlt);
+	start(follower, mission);
+	reachStep(follower);
+	reachStep(follower);
+	reachStep(follower);
+	expectStep({Step::MoveToLoiter, 300.f, 1530.f, kRouteAlt, 4, false}, follower);
+}
+
+// WHY: a quad-chute can happen 300 m beside the rally point, on the way to its landing approach or on the circle there.
+// WHAT: the VTOL hovers from the approach to above the rally point before it lands.
+TEST_F(RtlRouteVtolTest, QuadchuteAtTheLandingApproachLandsAtTheRallyPoint)
+{
+	setParam("RTL_LAND_DELAY", 0.f);
+	const mission_s mission = loadRoute(vtolMission(), {rallyPoint(300.f, 1530.f), landingApproach(300.f, 1830.f, kHomeAlt + 40.f)}, 3);
+
+	for (const Step quadchute_step : {Step::MoveToLoiter, Step::Wait}) {
+		SCOPED_TRACE(stepName(quadchute_step));
+		const float approach_alt = quadchute_step == Step::Wait ? kHomeAlt + 40.f : kRouteAlt;
+		RtlMissionSafePointFollow follower{&_navigator};
+		setFlightMode(true);
+		moveTo(0.f, 1000.f, kRouteAlt);
+		start(follower, mission);
+
+		for (int step = 0; step < (quadchute_step == Step::Wait ? 4 : 3); ++step) {
+			reachVtolStep(follower);
+		}
+
+		setFlightMode(false);
+		expectStep({quadchute_step, 300.f, 1830.f, approach_alt, 4, false}, follower);
+		reachVtolStep(follower);
+		expectStep({Step::MoveToLand, 300.f, 1530.f, approach_alt, 4, false}, follower);
+		reachVtolStep(follower);
+		expectStep({Step::Land, 300.f, 1530.f, kHomeAlt, 4, false}, follower);
+	}
+}
+
+// WHY: Return adds the legs over a landing approach to the route, so they must keep inside the fence like its other legs.
+// WHAT: with an exclusion area on the leg to the approach, on its circle, or on the leg from there to the rally point, the VTOL
+// circles around the rally point instead. The approach is uploaded without a radius, so its circle has RTL_LOITER_RAD. It is
+// higher than the leg to it, and the VTOL does not climb.
+TEST_F(RtlRouteVtolTest, FenceBlocksALandingApproach)
+{
+	mission_item_s approach = landingApproach(0.f, 1700.f, kRouteAlt + 20.f);
+	approach.loiter_radius = 0.f;
+	const mission_s mission = loadRoute(vtolMission(), {rallyPoint(300.f, 1700.f), approach}, 3);
+
+	struct Row {
+		const char *exclusion_area;
+		float north_m;
+		float east_m;
+		bool starts_on_rally_leg; // and flies straight from there to the approach
+		bool uses_approach;
+	};
+
+	for (const Row &row : {
+		     Row{"far away", 1000.f, 0.f, false, true}, Row{"on the leg to the approach", 150.f, 1600.f, false, false},
+		     Row{"on its circle", -70.f, 1700.f, false, false}, Row{"on the leg to the rally point", 150.f, 1700.f, false, false},
+		     Row{"on the way to the approach", 150.f, 1650.f, true, false},
+		     Row{"on the leg from the route", 150.f, 1600.f, true, true}
+	     }) {
+		SCOPED_TRACE(row.exclusion_area);
+		loadExclusionCircle(row.north_m, row.east_m, 20.f);
+		RtlMissionSafePointFollow follower{&_navigator};
+		setFlightMode(true);
+		moveTo(row.starts_on_rally_leg ? 300.f : 0.f, row.starts_on_rally_leg ? 1600.f : 1000.f, kRouteAlt);
+		start(follower, mission);
+
+		if (!row.starts_on_rally_leg) {
+			reachVtolStep(follower);
+			reachVtolStep(follower);
+			expectStep({Step::BranchOff, 300.f, 1500.f, kRouteAlt, 4, false}, follower);
+			reachVtolStep(follower);
+		}
+
+		const float circle_north_m = row.uses_approach ? 0.f : 300.f;
+		expectStep({Step::MoveToLoiter, circle_north_m, 1700.f, kRouteAlt, 4, false}, follower);
+		EXPECT_FLOAT_EQ(currentSetpoint().loiter_radius, kLoiterRadius);
+		reachVtolStep(follower);
+		expectStep({Step::Wait, circle_north_m, 1700.f, row.uses_approach ? kRouteAlt : kHomeAlt + 30.f, 4, false}, follower);
+	}
+}
+
+// WHY: with RTL_APPR_FORCE 1, a VTOL in forward flight only lands where it has a landing approach. A VTOL that hovers after a
+// quad-chute needs none, and takes the closest rally point. So does a fixed-wing.
+TEST_F(RtlRouteVtolTest, ForcedLandingApproachSkipsOtherRallyPoints)
+{
+	const mission_s mission = loadRoute(vtolMission(), {rallyPoint(30.f, 1200.f), rallyPoint(300.f, 1530.f),
+					    landingApproach(300.f, 1830.f, kHomeAlt + 40.f)
+							   }, 3);
+	moveTo(0.f, 1000.f, kRouteAlt);
+
+	struct Row {
+		int32_t force_approach;
+		bool is_vtol;
+		bool quadchute;
+		int safe_point_index;
+	};
+
+	for (const Row &row : {Row{0, true, false, 0}, Row{1, true, false, 1}, Row{1, true, true, 0}, Row{1, false, false, 0}}) {
+		SCOPED_TRACE(::testing::Message() << "RTL_APPR_FORCE " << row.force_approach << ", VTOL " << row.is_vtol << ", quad-chute "
+			     << row.quadchute);
+		setParam("RTL_APPR_FORCE", row.force_approach);
+		_navigator.setFrontTransitionInhibited(row.quadchute);
+		publishVehicle(false, true, row.quadchute ? vehicle_status_s::VEHICLE_TYPE_ROTARY_WING
+			       : vehicle_status_s::VEHICLE_TYPE_FIXED_WING, row.is_vtol);
+		RtlMissionSafePointFollow follower{&_navigator};
+		follower.planRoute(mission);
+		ASSERT_EQ(follower.plan().goal_type, mission_route::GoalType::kSafePoint);
+		EXPECT_EQ(follower.plan().safe_point_index, row.safe_point_index);
 	}
 }
 
@@ -2557,6 +2763,25 @@ TEST_F(RtlRouteReturnTest, DisarmedUploadReplansAtOnce)
 	_rtl.run(false);
 
 	EXPECT_EQ(status().rtl_type, rtl_status_s::RTL_STATUS_TYPE_NONE);
+}
+
+// WHY: with MIS_TKO_LAND_REQ 5, a mission without a landing is accepted in the air only with a VTOL landing approach.
+// WHAT: rtl_status reports a rally point with an approach, also if Return takes another rally point.
+TEST_F(RtlRouteReturnTest, StatusReportsALandingApproach)
+{
+	moveTo(200.f, 60.f, kRouteAlt);
+	std::vector<mission_item_s> rally_points{rallyPoint(100.f, 230.f), rallyPoint(-500.f, 0.f)};
+
+	for (const bool has_approach : {false, true}) {
+		if (has_approach) {
+			rally_points.push_back(landingApproach(-500.f, 300.f, kRouteAlt));
+		}
+
+		loadRoute(squareMission(), rally_points, 2, has_approach ? 32 : 31);
+		_rtl.evaluateForTest();
+		EXPECT_EQ(status().safe_point_index, 0);
+		EXPECT_EQ(status().has_vtol_approach, has_approach);
+	}
 }
 
 TEST_F(RtlRouteReturnTest, ActivationReplansAfterAnUnsuccessfulInactiveEvaluation)

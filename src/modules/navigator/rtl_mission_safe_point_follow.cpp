@@ -42,6 +42,7 @@
 #include "mission_item_utils.h"
 #include "mission_route_cache.h"
 #include "mission_route_geofence.h"
+#include "mission_route_land_approaches.h"
 #include "mission_route_planner.h"
 #include "mission_route_projection.h"
 #include "navigator.h"
@@ -97,11 +98,64 @@ void RtlMissionSafePointFollow::planRoute(const mission_s &mission)
 	// A VTOL that hovers now can arrive in forward flight, for example at the check before takeoff, but not after a quad-chute.
 	const bool can_arrive_in_forward_flight = request.is_fixed_wing
 			|| (request.is_vtol && !_navigator->front_transition_inhibited());
+	request.require_vtol_approach = request.is_vtol && can_arrive_in_forward_flight && (_param_rtl_appr_force.get() == 1);
 
 	// A rally point or Home that the vehicle cannot reach or wait above inside the fence is not used.
 	const mission_route::GeofencePathChecker path_checker{_navigator->get_geofence(), can_arrive_in_forward_flight ? circle_radius_m : 0.f};
 	const MissionRoutePlanner planner{route_cache, &path_checker};
 	_plan_failure = planner.planRtlRoute(request, _plan);
+	selectLandingApproach(request);
+}
+
+void RtlMissionSafePointFollow::selectLandingApproach(const mission_route::RtlRouteRequest &request)
+{
+	_landing_approach.reset();
+
+	if (!request.is_vtol) {
+		return;
+	}
+
+	// The one that heads into the wind, as in the direct Return. Home and the mission landing have none.
+	_wind_sub.update();
+	loiter_point_s approach = mission_route::chooseBestLandingApproach(mission_route::getVtolLandApproachesAtSafePointIndex(
+					  _navigator->get_mission_route_cache(), _plan.safe_point_index, request.home_altitude_amsl), _wind_sub.get());
+
+	if (!approach.isValid()) {
+		return;
+	}
+
+	if (!PX4_ISFINITE(approach.loiter_radius_m) || fabsf(approach.loiter_radius_m) < FLT_EPSILON) {
+		approach.loiter_radius_m = _param_rtl_loiter_rad.get();
+	}
+
+	approach.height_m = math::min(approach.height_m, _plan.finalApproachPosition().alt); // it arrives level and only descends
+
+	// The geofence must allow the leg to the approach, its circle, and the leg from there to the rally point.
+	const mission_route::Position &leg_start = _plan.skipsRoute() ? request.vehicle_position : _plan.branch_off_position;
+	const mission_route::Position approach_position{approach.lat, approach.lon, approach.height_m};
+	const mission_route::GeofencePathChecker circle_checker{_navigator->get_geofence(), fabsf(approach.loiter_radius_m)};
+	const mission_route::GeofencePathChecker leg_checker{_navigator->get_geofence()};
+	bool approach_clear = false;
+	bool goal_clear = false;
+
+	if (circle_checker.checkGoalLeg(leg_start, approach_position, approach_clear) && approach_clear
+	    && leg_checker.checkGoalLeg(approach_position, _plan.goal_position, goal_clear) && goal_clear) {
+		_landing_approach = approach;
+	}
+}
+
+loiter_point_s RtlMissionSafePointFollow::goalCircle() const
+{
+	if (_landing_approach.isValid()) {
+		return _landing_approach;
+	}
+
+	loiter_point_s circle{};
+	circle.lat = _plan.goal_position.lat;
+	circle.lon = _plan.goal_position.lon;
+	circle.height_m = _plan.goal_position.alt + _param_rtl_descend_alt.get();
+	circle.loiter_radius_m = _param_rtl_loiter_rad.get();
+	return circle;
 }
 
 bool RtlMissionSafePointFollow::matchesMissionSource(const mission_s &mission) const
@@ -455,16 +509,16 @@ void RtlMissionSafePointFollow::handleGoal(WorkItemType &new_work_item_type, mis
 	// Above a rally point or Home, wait RTL_LAND_DELAY first (see waitAltitude()). The mission landing lands as in Mission.
 	if (_plan.branchesOff() && !_waited_at_goal) {
 		const mission_route::Position approach = _plan.finalApproachPosition();
+		const loiter_point_s circle = goalCircle();
 		const float land_delay = _param_rtl_land_delay.get();
 		const bool fixed_wing = isFixedWing();
 		const bool on_circle = (_work_item_type == WorkItemType::WORK_ITEM_TYPE_MOVE_TO_LOITER)
-				       || (_plan.shortcut == mission_route::RouteShortcut::kDirect);
+				       || (_plan.shortcut == mission_route::RouteShortcut::kDirect && !_landing_approach.isValid());
 
 		if (fixed_wing && !on_circle) {
-			// Fly level to a circle around the goal.
+			// Fly level to the circle.
 			new_work_item_type = WorkItemType::WORK_ITEM_TYPE_MOVE_TO_LOITER;
-			setLoiterHoldMissionItem(_mission_item, {approach.lat, approach.lon, approach.alt, NAN}, 0.f,
-						 _param_rtl_loiter_rad.get());
+			setLoiterHoldMissionItem(_mission_item, {circle.lat, circle.lon, approach.alt, NAN}, 0.f, circle.loiter_radius_m);
 			return;
 		}
 
@@ -473,7 +527,7 @@ void RtlMissionSafePointFollow::handleGoal(WorkItemType &new_work_item_type, mis
 						 && !_land_detected_sub.get().landed);
 
 		if (wait) {
-			const float wait_alt = waitAltitude(_navigator->get_global_position()->alt);
+			const float wait_alt = waitAltitude(fixed_wing, _navigator->get_global_position()->alt);
 
 			if (fixed_wing && land_delay > -FLT_EPSILON) {
 				// With the landing as the next item, it can already configure for it on the circle (FW_LND_EARLYCFG).
@@ -482,8 +536,10 @@ void RtlMissionSafePointFollow::handleGoal(WorkItemType &new_work_item_type, mis
 			}
 
 			new_work_item_type = WorkItemType::WORK_ITEM_TYPE_LAND_DELAY;
-			setLoiterHoldMissionItem(_mission_item, {approach.lat, approach.lon, wait_alt, NAN}, land_delay,
-						 _param_rtl_loiter_rad.get());
+			const PositionYawSetpoint above_goal{approach.lat, approach.lon, wait_alt, NAN};
+			const PositionYawSetpoint on_goal_circle{circle.lat, circle.lon, wait_alt, NAN};
+			setLoiterHoldMissionItem(_mission_item, fixed_wing ? on_goal_circle : above_goal, land_delay, circle.loiter_radius_m);
+			_mission_item.force_heading = fixed_wing; // leave a landing approach towards the goal
 			return;
 		}
 	}
@@ -508,10 +564,10 @@ void RtlMissionSafePointFollow::setGoalLandItem(mission_item_s &mission_item) co
 	}
 }
 
-float RtlMissionSafePointFollow::waitAltitude(float vehicle_altitude) const
+float RtlMissionSafePointFollow::waitAltitude(bool forward_flight, float vehicle_altitude) const
 {
-	const float descend_altitude = _plan.goal_position.alt + _param_rtl_descend_alt.get();
-	return isFixedWing() ? descend_altitude : math::min(descend_altitude, vehicle_altitude);
+	return forward_flight ? goalCircle().height_m
+	       : math::min(_plan.goal_position.alt + _param_rtl_descend_alt.get(), vehicle_altitude);
 }
 
 rtl_time_estimate_s RtlMissionSafePointFollow::calc_rtl_time_estimate()
@@ -652,25 +708,30 @@ void RtlMissionSafePointFollow::addRemainingLegsToTimeEstimate()
 		arrival_alt = final_leg_alt;
 	}
 
-	add_leg(goal.lat, goal.lon, arrival_alt);
+	const bool waits = !landing && !(active && _waited_at_goal);
+	const bool on_circle = waits && forward_flight;
+	const loiter_point_s circle = goalCircle();
+	const double arrival_lat = on_circle ? circle.lat : goal.lat;
+	const double arrival_lon = on_circle ? circle.lon : goal.lon;
+	add_leg(arrival_lat, arrival_lon, arrival_alt);
 
-	const float land_delay = _param_rtl_land_delay.get();
-
-	if (!landing && !(active && _waited_at_goal)) {
-		const float wait_alt = waitAltitude(alt);
+	if (waits) {
+		const float land_delay = _param_rtl_land_delay.get();
 		float wait_s = land_delay;
 
 		if (waiting && (_time_wp_reached != 0)) {
 			wait_s = math::max(land_delay - hrt_elapsed_time(&_time_wp_reached) * 1e-6f, 0.f);
 		}
 
-		add_leg(goal.lat, goal.lon, wait_alt);
+		add_leg(arrival_lat, arrival_lon, waitAltitude(forward_flight, alt));
 		_rtl_time_estimator.addWait(wait_s);
 
 		// A negative delay holds above the goal: the estimate ends there.
 		if (land_delay < -FLT_EPSILON) {
 			return;
 		}
+
+		add_leg(goal.lat, goal.lon, alt); // from a landing approach
 	}
 
 	if (is_vtol) {

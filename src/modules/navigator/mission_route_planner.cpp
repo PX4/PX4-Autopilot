@@ -43,6 +43,7 @@
 #include "mission_route_planner.h"
 
 #include "mission_item_utils.h"
+#include "mission_route_land_approaches.h"
 #include "mission_route_path_checker.h"
 #include "mission_route_projection.h"
 #include "mission_route_provider.h"
@@ -334,6 +335,11 @@ void loadSafePointBatch(const Provider &provider,
 			continue;
 		}
 
+		if (request.require_vtol_approach
+		    && !hasVtolLandApproachesAtSafePointIndex(provider, safe_point_index, request.home_altitude_amsl)) {
+			continue;
+		}
+
 		batch.items[batch.count].position = safe_point_position;
 		batch.items[batch.count].safe_point_index = safe_point_index;
 		batch.count++;
@@ -475,7 +481,7 @@ FailureReason selectHomeOrMissionLanding(const Provider &provider,
 
 		bool leg_clear = true;
 
-		if (path_checker && !path_checker->checkHomeLeg(route_start, home, leg_clear)) {
+		if (path_checker && !path_checker->checkGoalLeg(route_start, home, leg_clear)) {
 			return FailureReason::kGeofenceUnavailable;
 		}
 

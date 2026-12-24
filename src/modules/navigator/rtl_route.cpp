@@ -41,6 +41,7 @@
  */
 
 #include "rtl.h"
+#include "mission_route_land_approaches.h"
 #include "navigator.h"
 #include "rtl_mission_safe_point_follow.h"
 
@@ -126,5 +127,8 @@ void RTL::publishRouteStatus()
 	const uint8_t safe_point_index = (plan.goal_type == mission_route::GoalType::kSafePoint)
 					 ? static_cast<uint8_t>(plan.safe_point_index) : RTL_STATUS_NO_SAFE_POINT;
 
-	publishStatus(rtl_type, safe_point_index, /*has_vtol_approach=*/false);
+	const bool has_vtol_approach = mission_route::anySafePointHasVtolLandApproach(_navigator->get_mission_route_cache(),
+				       homeAltitudeForRelativeItems());
+
+	publishStatus(rtl_type, safe_point_index, has_vtol_approach);
 }

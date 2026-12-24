@@ -68,7 +68,7 @@ public:
 		_geofence(geofence), _goal_circle_radius_m(goal_circle_radius_m) {}
 
 	bool pruneCandidates(ProjectionReferenceBatch &batch) const override;
-	bool checkHomeLeg(const Position &route_start, const Position &home, bool &clear) const override;
+	bool checkGoalLeg(const Position &start, const Position &goal, bool &clear) const override;
 	bool checkPath(const Position &vehicle, const Position &end, bool &clear) const override;
 
 private:

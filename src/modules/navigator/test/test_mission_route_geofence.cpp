@@ -681,27 +681,27 @@ TEST_F(MissionRouteGeofenceTest, HomeLegRequiresTheFullContingencyMargin)
 	bool clear = false;
 	ASSERT_TRUE(checker.checkPath(near_fence, home, clear));
 	EXPECT_TRUE(clear);
-	ASSERT_TRUE(checker.checkHomeLeg(near_fence, home, clear));
+	ASSERT_TRUE(checker.checkGoalLeg(near_fence, home, clear));
 	EXPECT_FALSE(clear);
 
 	const Position start = routePosition(0.f, 100.f);
-	ASSERT_TRUE(checker.checkHomeLeg(start, home, clear));
+	ASSERT_TRUE(checker.checkGoalLeg(start, home, clear));
 	EXPECT_TRUE(clear);
 
 	// The vehicle arrives above Home at the altitude of the route start: above the band, then inside it.
 	GeofenceTestPeer::setAltitudeBand(_fence, home.alt - 10.f, start.alt - 10.f);
-	ASSERT_TRUE(checker.checkHomeLeg(start, home, clear));
+	ASSERT_TRUE(checker.checkGoalLeg(start, home, clear));
 	EXPECT_FALSE(clear);
-	ASSERT_TRUE(checker.checkHomeLeg(routePosition(0.f, 100.f, start.alt - 20.f), home, clear));
+	ASSERT_TRUE(checker.checkGoalLeg(routePosition(0.f, 100.f, start.alt - 20.f), home, clear));
 	EXPECT_TRUE(clear);
 
 	// Home itself is below the band.
 	GeofenceTestPeer::setAltitudeBand(_fence, home.alt + 10.f, start.alt + 10.f);
-	ASSERT_TRUE(checker.checkHomeLeg(start, home, clear));
+	ASSERT_TRUE(checker.checkGoalLeg(start, home, clear));
 	EXPECT_FALSE(clear);
 
 	_fence.updateFence();
-	EXPECT_FALSE(checker.checkHomeLeg(start, home, clear));
+	EXPECT_FALSE(checker.checkGoalLeg(start, home, clear));
 	EXPECT_FALSE(clear);
 }
 
@@ -718,7 +718,7 @@ TEST_F(MissionRouteGeofenceTest, GoalCircleStaysInsideTheFence)
 		SCOPED_TRACE(circle_radius);
 		const GeofencePathChecker checker{_fence, circle_radius};
 		bool clear = false;
-		ASSERT_TRUE(checker.checkHomeLeg(route_point, goal, clear));
+		ASSERT_TRUE(checker.checkGoalLeg(route_point, goal, clear));
 		EXPECT_EQ(clear, circle_radius < 50.f);
 
 		for (const ProjectionSource source : {ProjectionSource::kSafePoint, ProjectionSource::kVehicle}) {

@@ -102,12 +102,14 @@ Without a usable rally point it follows the route to the mission landing, or bac
 | [RTL_DESCEND_ALT]  | When the vehicle leaves the route for a rally point, it flies at least this high above the rally point. It waits at most this high above a rally point or Home. |
 | [RTL_LAND_DELAY]   | The wait above a rally point or Home before landing. A negative value holds there without landing. Not used at the mission landing.                             |
 | [RTL_LOITER_RAD]   | The radius of the circle that a fixed-wing, or a VTOL in fixed-wing mode, flies around a rally point or Home.                                                   |
+| [RTL_APPR_FORCE]   | A VTOL only uses rally points with a landing approach. See [VTOL](#route-following-vtol).                                                                       |
 
 [MIS_FW_SEG_DIST]: ../advanced_config/parameter_reference.md#MIS_FW_SEG_DIST
 [MIS_FW_UTURN_PEN]: ../advanced_config/parameter_reference.md#MIS_FW_UTURN_PEN
 [RTL_DESCEND_ALT]: ../advanced_config/parameter_reference.md#RTL_DESCEND_ALT
 [RTL_LAND_DELAY]: ../advanced_config/parameter_reference.md#RTL_LAND_DELAY
 [RTL_LOITER_RAD]: ../advanced_config/parameter_reference.md#RTL_LOITER_RAD
+[RTL_APPR_FORCE]: ../advanced_config/parameter_reference.md#RTL_APPR_FORCE
 
 #### Keep in Mind {#return-keep-in-mind}
 
@@ -461,10 +463,16 @@ A VTOL returns like a multicopter in multicopter mode and like a fixed-wing in f
 - At a rally point or Home it lands vertically.
   In fixed-wing mode it circles there like a fixed-wing, then flies to the goal and transitions to multicopter mode.
   In multicopter mode it waits above the goal, like a multicopter.
+- If a rally point has [landing approaches](../flight_modes_vtol/return.md#vtol-rally-point-approach-loiters), it circles at one of them instead, in fixed-wing mode.
+  PX4 chooses it for the wind when it plans the Return.
+  If the geofence blocks its circle, or the leg to or from it, the vehicle circles around the rally point instead.
+  With [RTL_APPR_FORCE] enabled, rally points without a landing approach are not used, except after a quad-chute.
+  Home needs no landing approach, and is used if no rally point is left.
 - A rally point or Home is not used if the circle around it leaves the geofence, also while the vehicle is in multicopter mode: it can still arrive in fixed-wing mode.
 - It lands at a mission landing as in Mission mode.
   With [NAV_FORCE_VT](../advanced_config/parameter_reference.md#NAV_FORCE_VT) disabled, it lands on a `LAND` item as a fixed-wing if it arrives in fixed-wing mode.
 - After a [quad-chute](../config/safety.md#quad-chute-failsafe) it continues in multicopter mode, and needs no room for the circle.
+  On the way to a landing approach, it first flies on to the approach, then back to the rally point.
 
 ## Geofence Checks {#geofence-checks}
 

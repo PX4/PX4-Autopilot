@@ -101,7 +101,7 @@ bool GeofencePathChecker::vehiclePathNeedsCheck(const Position &vehicle, float &
 	return true;
 }
 
-bool GeofencePathChecker::checkHomeLeg(const Position &route_start, const Position &home, bool &clear) const
+bool GeofencePathChecker::checkGoalLeg(const Position &start, const Position &goal, bool &clear) const
 {
 	clear = false;
 
@@ -109,12 +109,12 @@ bool GeofencePathChecker::checkHomeLeg(const Position &route_start, const Positi
 		return false;
 	}
 
-	if (!route_start.valid() || !home.valid() || !isGoalInsideFence(_geofence, home, route_start.alt)) {
+	if (!start.valid() || !goal.valid() || !isGoalInsideFence(_geofence, goal, start.alt)) {
 		return true;
 	}
 
 	const float margin = _geofence.getContGeofencePlanMargin();
-	const Geofence::PathCheck path{{route_start.lat, route_start.lon}, {home.lat, home.lon}, _goal_circle_radius_m, margin};
+	const Geofence::PathCheck path{{start.lat, start.lon}, {goal.lat, goal.lon}, _goal_circle_radius_m, margin};
 	return _geofence.checkPathBatch(&path, 1, &clear);
 }
 

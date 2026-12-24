@@ -45,8 +45,10 @@
 
 #include "mission_route_types.h"
 #include "rtl_base.h"
+#include "safe_point_land.hpp"
 
 #include <lib/rtl/rtl_time_estimator.h>
+#include <uORB/topics/wind.h>
 
 class RtlMissionSafePointFollow : public RtlBase
 {
@@ -103,6 +105,12 @@ private:
 
 	bool matchesMissionSource(const mission_s &mission) const;
 
+	/** Choose the landing approach of the planned rally point for a VTOL, none if the geofence blocks it. */
+	void selectLandingApproach(const mission_route::RtlRouteRequest &request);
+
+	/** Where forward flight descends and waits: at the landing approach of a VTOL, else around the goal. */
+	loiter_point_s goalCircle() const;
+
 	/** False once an upload replaced the flown mission, even if it is the same one again. */
 	bool fliesUploadedMission();
 
@@ -137,7 +145,7 @@ private:
 	void handleInitialClimb(WorkItemType &new_work_item_type, mission_item_s next_mission_items[], size_t &num_found_items);
 
 	/**
-	 * The steps at the goal: the branch-off point, the move above the goal (in forward flight: to a circle around it),
+	 * The steps at the goal: the branch-off point, the move above the goal (in forward flight: to goalCircle()),
 	 * RTL_LAND_DELAY and the landing. A VTOL on the circle changes to hover above the goal.
 	 */
 	void handleGoal(WorkItemType &new_work_item_type, mission_item_s next_mission_items[], size_t &num_found_items);
@@ -145,17 +153,22 @@ private:
 	/** The landing at a rally point or at Home. */
 	void setGoalLandItem(mission_item_s &mission_item) const;
 
-	/** Wait RTL_DESCEND_ALT above the goal. In hover, a vehicle that arrives lower waits there instead of climbing. */
-	float waitAltitude(float vehicle_altitude) const;
+	/**
+	 * Wait RTL_DESCEND_ALT above the goal, or at the altitude of the landing approach. In hover, a vehicle that arrives lower
+	 * waits there instead of climbing.
+	 */
+	float waitAltitude(bool forward_flight, float vehicle_altitude) const;
 
 	void addRemainingLegsToTimeEstimate();
 
 	mission_route::RtlRoutePlan _plan{};
 	mission_route::FailureReason _plan_failure{mission_route::FailureReason::kInputsNotReady};
 	matrix::Vector2d _planned_home_lat_lon{}; ///< Home position the route was planned with [deg]
+	loiter_point_s _landing_approach{}; ///< Of the planned rally point, for a VTOL. Not valid without one.
 	bool _waited_at_goal{false}; ///< The wait is over. A VTOL that waited on the circle does not wait again in hover.
 
 	RtlTimeEstimator _rtl_time_estimator;
+	uORB::SubscriptionData<wind_s> _wind_sub{ORB_ID(wind)};
 
 	DEFINE_PARAMETERS_CUSTOM_PARENT(
 		RtlBase,
@@ -163,6 +176,7 @@ private:
 		(ParamFloat<px4::params::RTL_DESCEND_ALT>) _param_rtl_descend_alt,
 		(ParamFloat<px4::params::RTL_LAND_DELAY>) _param_rtl_land_delay,
 		(ParamFloat<px4::params::RTL_LOITER_RAD>) _param_rtl_loiter_rad,
-		(ParamInt<px4::params::RTL_PLD_MD>) _param_rtl_pld_md
+		(ParamInt<px4::params::RTL_PLD_MD>) _param_rtl_pld_md,
+		(ParamInt<px4::params::RTL_APPR_FORCE>) _param_rtl_appr_force
 	)
 };
