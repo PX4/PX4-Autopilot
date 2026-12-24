@@ -76,7 +76,10 @@ static uint32_t g_ledmap[] = {
 
 #  define xlat(p) (p)
 static uint32_t g_ledmap[] = {
-	GPIO_nLED_RED                      // Indexed by LED_RED
+	GPIO_nLED_RED,      // Indexed by LED_BLUE (defaulted to an output)
+	0,                  // Indexed by LED_RED, LED_AMBER
+	0,                  // Indexed by LED_SAFETY
+	0,                  // Indexed by LED_GREEN
 };
 
 #endif

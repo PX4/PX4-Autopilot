@@ -66,6 +66,8 @@ __END_DECLS
 static uint32_t g_ledmap[] = {
 	GPIO_nLED_BLUE,        // Indexed by LED_BLUE
 	GPIO_nLED_RED,         // Indexed by LED_RED, LED_AMBER
+	0,                  // Indexed by LED_SAFETY
+	0,                  // Indexed by LED_GREEN
 };
 
 __EXPORT void led_init(void)
