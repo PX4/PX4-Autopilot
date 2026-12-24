@@ -201,10 +201,7 @@ void Mission::applyRouteJoin(const mission_route::MissionResumePlan &plan)
 
 bool MissionBase::handleUTurn(WorkItemType &new_work_item_type, mission_item_s next_mission_items[], size_t &num_found_items)
 {
-	using mission_route::UTurnType;
-	using mission_route::VtolTransitionAction;
-
-	if (_route_u_turn.type == UTurnType::kNone) {
+	if (_route_u_turn.type == mission_route::UTurnType::kNone) {
 		return false;
 	}
 
@@ -221,7 +218,7 @@ bool MissionBase::handleUTurn(WorkItemType &new_work_item_type, mission_item_s n
 		mavlink_log_info(_navigator->get_mavlink_log_pub(), "U-turn before joining the route\t");
 		events::send(events::ID("mission_route_u_turn"), events::Log::Info, "U-turn before joining the route");
 
-		if (_route_u_turn.type == UTurnType::kCircle) {
+		if (_route_u_turn.type == mission_route::UTurnType::kCircle) {
 			_mission_item = {}; // it is the route item, whose exit from its own loiter must not count here
 			setLoiterHoldMissionItem(_mission_item, {position.lat, position.lon, position.alt, NAN}, 0.f, _route_u_turn.radius_m);
 			_mission_item.force_heading = true;
@@ -238,7 +235,7 @@ bool MissionBase::handleUTurn(WorkItemType &new_work_item_type, mission_item_s n
 		return true;
 
 	case WorkItemType::WORK_ITEM_TYPE_U_TURN:
-		if (_route_u_turn.type == UTurnType::kHover) {
+		if (_route_u_turn.type == mission_route::UTurnType::kHover) {
 			// In hover: stop right here and climb if the branch-in point is higher.
 			new_work_item_type = WorkItemType::WORK_ITEM_TYPE_CLIMB;
 			setWaypointMissionItem(_mission_item, position);
@@ -254,7 +251,7 @@ bool MissionBase::handleUTurn(WorkItemType &new_work_item_type, mission_item_s n
 	case WorkItemType::WORK_ITEM_TYPE_ALIGN_HEADING:
 
 		// Speed up on the way to the branch-in point. If it is right here, the vehicle instead speeds up along the route.
-		if (_route_join_transition == VtolTransitionAction::kFrontTransition
+		if (_route_join_transition == mission_route::VtolTransitionAction::kFrontTransition
 		    && get_distance_to_next_waypoint(vehicle.lat, vehicle.lon, _route_join_position.lat, _route_join_position.lon)
 		    > _navigator->get_acceptance_radius()) {
 			new_work_item_type = WorkItemType::WORK_ITEM_TYPE_ROUTE_TRANSITION;
@@ -268,7 +265,7 @@ bool MissionBase::handleUTurn(WorkItemType &new_work_item_type, mission_item_s n
 		// Any altitude will do at the branch-in point, as after a planned transition. Example: the vehicle flew past the point and
 		// climbed 20 m meanwhile. It flies on along the route, and does not turn back to descend.
 		_route_join_position.alt = vehicle.alt;
-		_route_join_transition = VtolTransitionAction::kNone;
+		_route_join_transition = mission_route::VtolTransitionAction::kNone;
 		break;
 	}
 
