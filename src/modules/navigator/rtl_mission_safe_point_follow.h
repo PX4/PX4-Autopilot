@@ -54,6 +54,7 @@ public:
 	explicit RtlMissionSafePointFollow(Navigator *navigator);
 
 	void on_activation() override;
+	void on_active() override;
 
 	/** The move to the landing point, the wait and the descent. Navigator turns on the distance sensor then. */
 	bool isLanding() override;
