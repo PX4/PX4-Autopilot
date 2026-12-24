@@ -70,6 +70,8 @@ public:
 	bool pruneCandidates(ProjectionReferenceBatch &batch) const override;
 	bool checkGoalLeg(const Position &start, const Position &goal, bool &clear) const override;
 	bool checkPath(const Position &vehicle, const Position &end, bool &clear) const override;
+	bool checkUTurn(const Position &vehicle, const UTurn &new_circle, const Position &exit_start, const Position &branch_in,
+			bool &clear) const override;
 
 private:
 	/** Writes the required horizontal margin only when the vehicle's path needs checking (returns true). */

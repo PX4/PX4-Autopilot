@@ -150,6 +150,7 @@ struct FirstRouteItem {
 /** @brief One scored route path to a goal. */
 struct RoutePath {
 	bool direction_reversed{false}; /**< True when flying towards the mission start (takeoff) */
+	bool leg_reversed{false}; /**< The same on the joined leg. Differs on a jump edge, which can be left at either end. */
 	FirstRouteItem first_item{};
 	float total_cost_m{FLT_MAX};
 

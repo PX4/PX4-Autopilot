@@ -222,4 +222,31 @@ bool GeofencePathChecker::checkPath(const Position &vehicle, const Position &end
 	return _geofence.checkPathBatch(&path, 1, &clear);
 }
 
+bool GeofencePathChecker::checkUTurn(const Position &vehicle, const UTurn &new_circle, const Position &exit_start,
+				     const Position &branch_in, bool &clear) const
+{
+	clear = false;
+
+	if (!_geofence.isReadyForPathChecks()) {
+		return false;
+	}
+
+	float margin{0.f};
+
+	if (!vehiclePathNeedsCheck(vehicle, margin)) {
+		clear = true;
+		return true;
+	}
+
+	const Geofence::PathCheck paths[] {
+		{{exit_start.lat, exit_start.lon}, {branch_in.lat, branch_in.lon}, 0.f, margin},
+		{{vehicle.lat, vehicle.lon}, {new_circle.position.lat, new_circle.position.lon}, new_circle.radius_m, margin}
+	};
+	const bool has_new_circle = new_circle.type != UTurnType::kNone;
+	bool results[2] {false, !has_new_circle};
+	const bool available = _geofence.checkPathBatch(paths, has_new_circle ? 2 : 1, results);
+	clear = results[0] && results[1];
+	return available;
+}
+
 } // namespace mission_route

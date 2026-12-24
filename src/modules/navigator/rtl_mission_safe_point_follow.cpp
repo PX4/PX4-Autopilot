@@ -91,6 +91,8 @@ void RtlMissionSafePointFollow::planRoute(const mission_s &mission)
 	request.projection_search_distance_m = request.is_fixed_wing ? _param_mis_fw_seg_dist.get()
 					       : _param_mis_mc_seg_dist.get();
 	request.fw_u_turn_penalty_m = _param_mis_fw_uturn_pen.get();
+	request.loiter_radius_m = _navigator->get_default_loiter_rad();
+	request.u_turn_in_hover = _param_mis_uturn_type.get() == 1;
 	request.safe_point_projection_search_distance_m = _param_rtl_rp_seg_dist.get();
 	request.safe_point_arrival_height_m = _param_rtl_descend_alt.get();
 	request.acceptance_radius_m = _navigator->get_acceptance_radius();
@@ -103,6 +105,29 @@ void RtlMissionSafePointFollow::planRoute(const mission_s &mission)
 
 	if (local_position.v_xy_valid) {
 		request.velocity_ne_m_s = {local_position.vx, local_position.vy};
+
+		const float speed_squared = request.velocity_ne_m_s.norm_squared();
+		const float deceleration = _navigator->get_vtol_back_trans_deceleration();
+		request.braking_distance_m = deceleration > FLT_EPSILON ? speed_squared / (2.f * deceleration) : 0.f;
+	}
+
+	// On a circle, or on its first lap, which is wide at high speed: 264 m from the centre at 29 m/s with a radius of 150 m.
+	static constexpr float kFirstLapFactor = 2.f;
+	const position_setpoint_s &setpoint = _navigator->get_position_setpoint_triplet()->current;
+	const float near_circle_m = kFirstLapFactor * setpoint.loiter_radius;
+
+	if (request.is_fixed_wing && setpoint.valid && setpoint.type == position_setpoint_s::SETPOINT_TYPE_LOITER
+	    && setpoint.loiter_pattern == position_setpoint_s::LOITER_TYPE_ORBIT
+	    && get_distance_to_next_waypoint(setpoint.lat, setpoint.lon, global_position.lat, global_position.lon) < near_circle_m) {
+		const float radius_m = setpoint.loiter_direction_counter_clockwise ? -setpoint.loiter_radius : setpoint.loiter_radius;
+		request.current_circle = {mission_route::UTurnType::kCircle, {setpoint.lat, setpoint.lon, global_position.alt}, radius_m};
+	}
+
+	_wind_sub.update();
+
+	if (_wind_sub.get().timestamp != 0) {
+		request.wind_north_m_s = _wind_sub.get().windspeed_north;
+		request.wind_east_m_s = _wind_sub.get().windspeed_east;
 	}
 
 	if (home_position.valid_hpos) {
@@ -120,7 +145,6 @@ void RtlMissionSafePointFollow::planRoute(const mission_s &mission)
 	const MissionRoutePlanner planner{route_cache, &path_checker};
 	_plan_failure = planner.planRtlRoute(request, _plan);
 
-	_wind_sub.update();
 	_landing_approach = selectLandingApproach(request);
 }
 
