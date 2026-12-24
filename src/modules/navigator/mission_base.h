@@ -97,7 +97,7 @@ protected:
 		WORK_ITEM_TYPE_JOIN_ROUTE,	/**< fly a virtual branch-in waypoint before resuming the route */
 		WORK_ITEM_TYPE_ROUTE_TRANSITION,	/**< VTOL: change to the flight mode of the route leg */
 		WORK_ITEM_TYPE_BRANCH_OFF,	/**< fly the virtual waypoint where Return leaves the route */
-		WORK_ITEM_TYPE_MOVE_TO_LOITER,	/**< fixed-wing: fly to the circle above the Return destination */
+		WORK_ITEM_TYPE_MOVE_TO_LOITER,	/**< forward flight: fly to the circle above the Return destination */
 		WORK_ITEM_TYPE_LAND_DELAY,	/**< wait above the Return destination before landing */
 #endif // CONFIG_NAVIGATOR_FULL_MISSION_CACHE_SIZE
 		WORK_ITEM_TYPE_MOVE_TO_LAND,	/**< move to land waypoint before descent */
@@ -125,7 +125,7 @@ protected:
 	 */
 	mission_route::Position _route_join_position{};
 
-	/** Transition of a VTOL at the branch-in point. */
+	/** Transition of a VTOL at the branch-in point. Return uses the same steps at a waypoint where the planned mode changes. */
 	mission_route::VtolTransitionAction _route_join_transition{mission_route::VtolTransitionAction::kNone};
 
 	/** DO_JUMP edge being flown, so a rejoin stays on an active loop. */

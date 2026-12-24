@@ -307,7 +307,7 @@ parameters:
     COM_ARM_RTL_REQ:
       description:
         short: Require a Return destination to arm
-        long: RTL_TYPE 5 requires a rally point. RTL_TYPE 7 requires a multicopter or fixed-wing, firmware with the mission route cache and a usable mission route. Set to 0 to only warn when arming.
+        long: RTL_TYPE 5 requires a rally point. RTL_TYPE 7 requires a multicopter, fixed-wing or VTOL, firmware with the mission route cache and a usable mission route. Set to 0 to only warn when arming.
       type: boolean
       default: 1
     COM_ARM_AUTH_REQ:
