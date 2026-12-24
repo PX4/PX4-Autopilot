@@ -134,6 +134,7 @@ struct RtlRouteRequest : MissionResumeRequest {
 	float direct_goal_acceptance_radius_m{0.f};
 	float altitude_acceptance_radius_m{0.f};
 	bool lands_as_fixed_wing{false}; /**< At a LAND item of the mission. A VTOL usually lands vertically (NAV_FORCE_VT). */
+	bool require_vtol_approach{false}; /**< Skip rally points without a VTOL landing approach (RTL_APPR_FORCE). */
 	/** Home position, a goal only without a usable safe point (altitude: home_altitude_amsl). NAN without Home. */
 	double home_lat{static_cast<double>(NAN)};
 	double home_lon{static_cast<double>(NAN)};

@@ -104,7 +104,7 @@ public:
 		return true;
 	}
 
-	bool checkHomeLeg(const mission_route::Position &route_start, const mission_route::Position &home, bool &clear) const override
+	bool checkGoalLeg(const mission_route::Position &route_start, const mission_route::Position &home, bool &clear) const override
 	{
 		checked_home = home;
 		checked_home_leg_start = route_start;
