@@ -885,8 +885,7 @@ void MissionBase::fillRouteRequest(mission_route::MissionResumeRequest &request)
 	request.fw_u_turn_penalty_m = _param_mis_fw_uturn_pen.get();
 
 	if (local_position.v_xy_valid) {
-		request.velocity_north_m_s = local_position.vx;
-		request.velocity_east_m_s = local_position.vy;
+		request.velocity_ne_m_s = {local_position.vx, local_position.vy};
 	}
 }
 
