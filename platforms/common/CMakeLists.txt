@@ -76,3 +76,7 @@ else()
 endif()
 
 px4_add_unit_gtest(SRC board_identity_test.cpp LINKLIBS px4_platform)
+
+if("${PX4_PLATFORM}" STREQUAL "posix" AND "${CMAKE_SYSTEM_NAME}" STREQUAL "Linux")
+	px4_add_functional_gtest(SRC SerialAttachTest.cpp)
+endif()

@@ -69,6 +69,31 @@ bool Serial::close()
 	return _impl.close();
 }
 
+bool Serial::attach()
+{
+	return _impl.attach();
+}
+
+bool Serial::detach()
+{
+	return _impl.detach();
+}
+
+bool Serial::isDetached() const
+{
+	return _impl.isDetached();
+}
+
+ssize_t Serial::writeAttached(const void *buffer, size_t buffer_size)
+{
+	return _impl.writeAttached(buffer, buffer_size);
+}
+
+ssize_t Serial::txSpaceAvailableAttached()
+{
+	return _impl.txSpaceAvailableAttached();
+}
+
 ssize_t Serial::bytesAvailable()
 {
 	return _impl.bytesAvailable();

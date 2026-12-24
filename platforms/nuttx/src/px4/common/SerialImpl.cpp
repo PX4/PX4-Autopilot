@@ -285,6 +285,59 @@ bool SerialImpl::close()
 	return true;
 }
 
+bool SerialImpl::attach()
+{
+	if (!isDetached()) {
+		errno = EBUSY;
+		return false;
+	}
+
+	if (!isOpen()) {
+		errno = EBADF;
+		return false;
+	}
+
+	_attached_fd = ::open(_port, O_WRONLY | O_NOCTTY | O_NONBLOCK);
+	return _attached_fd >= 0;
+}
+
+bool SerialImpl::detach()
+{
+	if (isDetached()) {
+		return true;
+	}
+
+	const int ret = ::close(_attached_fd);
+	_attached_fd = -1;
+	return ret == 0;
+}
+
+ssize_t SerialImpl::writeAttached(const void *buffer, size_t buffer_size)
+{
+	if (isDetached()) {
+		errno = EBADF;
+		return -1;
+	}
+
+	return ::write(_attached_fd, buffer, buffer_size);
+}
+
+ssize_t SerialImpl::txSpaceAvailableAttached()
+{
+	if (isDetached()) {
+		errno = EBADF;
+		return -1;
+	}
+
+	int space_available = 0;
+
+	if (::ioctl(_attached_fd, FIONSPACE, &space_available) < 0) {
+		return -1;
+	}
+
+	return space_available;
+}
+
 ssize_t SerialImpl::bytesAvailable()
 {
 	if (!_open) {

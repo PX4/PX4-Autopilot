@@ -61,6 +61,17 @@ public:
 
 	bool close();
 
+	// One write-only attachment to this open port, without changing its configuration.
+	// attach() fails with EBUSY if already attached. Release it explicitly with detach();
+	// close() and destruction only close the primary connection.
+	// Callers synchronize attachment operations with each other and with port reconfiguration.
+	// On NuttX, use and detach the attachment in the task group that called attach().
+	bool attach();
+	bool detach();
+	bool isDetached() const;
+	ssize_t writeAttached(const void *buffer, size_t buffer_size);
+	ssize_t txSpaceAvailableAttached();
+
 	ssize_t bytesAvailable();
 	ssize_t txSpaceAvailable();
 	ssize_t read(uint8_t *buffer, size_t buffer_size);

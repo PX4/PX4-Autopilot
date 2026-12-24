@@ -399,7 +399,8 @@ GPS::GPS(const char *path, gps_driver_mode_t mode, GPSHelper::Interface interfac
 	_mode(mode),
 	_interface(interface),
 	_instance(instance),
-	_injector(MODULE_NAME, path)
+	_injector(MODULE_NAME, path, _uart, interface == GPSHelper::Interface::SPI ?
+		  gnss::CorrectionInjector::Interface::SPI : gnss::CorrectionInjector::Interface::UART)
 {
 	/* store port name */
 	if (path != nullptr) {
