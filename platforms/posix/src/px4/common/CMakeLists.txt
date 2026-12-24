@@ -69,3 +69,5 @@ if(BUILD_TESTING)
 	add_subdirectory(test_stubs)
 	add_subdirectory(gtest_runner)
 endif()
+
+px4_add_functional_gtest(SRC px4_sem_test.cpp)

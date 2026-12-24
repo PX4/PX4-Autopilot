@@ -55,10 +55,11 @@ int px4_sem_init(px4_sem_t *s, int pshared, unsigned value)
 	// We do not used the process shared arg
 	(void)pshared;
 	s->value = value;
-	pthread_cond_init(&(s->wait), nullptr);
 	pthread_mutex_init(&(s->lock), nullptr);
 
-#if !defined(__PX4_DARWIN)
+#if defined(__PX4_DARWIN)
+	pthread_cond_init(&(s->wait), nullptr);
+#else
 	// We want to use CLOCK_MONOTONIC if possible but we can't on macOS
 	// because it's not available.
 	pthread_condattr_t attr;
@@ -135,6 +136,11 @@ int px4_sem_timedwait(px4_sem_t *s, const struct timespec *abstime)
 
 	if (s->value < 0) {
 		ret = px4_pthread_cond_timedwait(&(s->wait), &(s->lock), abstime);
+
+		if (ret != 0) {
+			// This wait is over: a post that comes later, or came with the timeout, is for the next one
+			s->value++;
+		}
 
 	} else {
 		ret = 0;
