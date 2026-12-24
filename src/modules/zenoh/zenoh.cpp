@@ -89,12 +89,27 @@ void toCamelCase(char *input)
 	input[j] = '\0'; // Null-terminate the input string
 }
 
+// rmw_zenoh liveliness tokens carry names with '%' in place of '/'
+static void mangleName(char *name)
+{
+	while (*name) {
+		if (*name == '/') {
+			*name = '%';
+		}
 
-ZENOH::ZENOH():
+		name++;
+	}
+}
+
+ZENOH::ZENOH(const char *ros_namespace):
 	ModuleParams(nullptr)
 {
 	z_internal_null(&_s);
 	z_internal_liveliness_token_null(&_node_token);
+
+	if (ros_namespace != nullptr) {
+		snprintf(_namespace, sizeof(_namespace), "/%s", ros_namespace);
+	}
 }
 
 ZENOH::~ZENOH()
@@ -104,12 +119,19 @@ ZENOH::~ZENOH()
 
 int ZENOH::generate_rmw_zenoh_node_liveliness_keyexpr(const z_id_t *id, char *keyexpr)
 {
+	char namespace_lv[ZENOH_NAMESPACE_SIZE];
+
+	snprintf(namespace_lv, sizeof(namespace_lv), "%s", _namespace[0] ? _namespace : "/");
+	mangleName(namespace_lv);
+
 	return snprintf(keyexpr, KEYEXPR_SIZE,
-			"@ros2_lv/0/%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x/0/0/NN/%%/%%/"
+			"@ros2_lv/%" PRId32 "/%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x/0/0/NN/%%/%s/"
 			"px4_%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x",
+			_param_zenoh_domain_id.get(),
 			id->id[0], id->id[1],  id->id[2], id->id[3], id->id[4], id->id[5], id->id[6],
 			id->id[7], id->id[8],  id->id[9], id->id[10], id->id[11], id->id[12], id->id[13],
 			id->id[14], id->id[15],
+			namespace_lv,
 			_px4_guid[0], _px4_guid[1], _px4_guid[2], _px4_guid[3],
 			_px4_guid[4], _px4_guid[5], _px4_guid[6], _px4_guid[7],
 			_px4_guid[8], _px4_guid[9], _px4_guid[10], _px4_guid[11],
@@ -125,13 +147,13 @@ int ZENOH::generate_rmw_zenoh_topic_keyexpr(const char *topic, const uint8_t *ri
 		toCamelCase(type); // Convert uORB type to camel case
 
 #ifdef CONFIG_ZENOH_KEY_TYPE_HASH
-		return snprintf(keyexpr, KEYEXPR_SIZE, "%" PRId32 "%s/"
+		return snprintf(keyexpr, KEYEXPR_SIZE, "%" PRId32 "%s%s/"
 				KEYEXPR_MSG_NAME "%s_/RIHS01_"
 				"%02x%02x%02x%02x%02x%02x%02x%02x"
 				"%02x%02x%02x%02x%02x%02x%02x%02x"
 				"%02x%02x%02x%02x%02x%02x%02x%02x"
 				"%02x%02x%02x%02x%02x%02x%02x%02x",
-				_param_zenoh_domain_id.get(), topic, type,
+				_param_zenoh_domain_id.get(), _namespace, topic, type,
 				rihs_hash[0], rihs_hash[1], rihs_hash[2], rihs_hash[3],
 				rihs_hash[4], rihs_hash[5], rihs_hash[6], rihs_hash[7],
 				rihs_hash[8], rihs_hash[9], rihs_hash[10], rihs_hash[11],
@@ -142,9 +164,9 @@ int ZENOH::generate_rmw_zenoh_topic_keyexpr(const char *topic, const uint8_t *ri
 				rihs_hash[28], rihs_hash[29], rihs_hash[30], rihs_hash[31]
 			       );
 #else
-		return snprintf(keyexpr, KEYEXPR_SIZE, "%" PRId32 "%s/"
+		return snprintf(keyexpr, KEYEXPR_SIZE, "%" PRId32 "%s%s/"
 				KEYEXPR_MSG_NAME "%s_/TypeHashNotSupported",
-				_param_zenoh_domain_id.get(), topic, type);
+				_param_zenoh_domain_id.get(), _namespace, topic, type);
 #endif
 	}
 
@@ -157,24 +179,19 @@ int ZENOH::generate_rmw_zenoh_topic_liveliness_keyexpr(const z_id_t *id, const c
 	// NOT REALLY COMPLIANT WITH RMW_ZENOH_CPP but get's the job done
 	// TODO build a correct keyexpr
 
-	char topic_lv[TOPIC_INFO_SIZE];
-	char *str = &topic_lv[0];
+	char namespace_lv[ZENOH_NAMESPACE_SIZE];
+	char topic_lv[ZENOH_NAMESPACE_SIZE + TOPIC_INFO_SIZE];
 
-	strncpy(topic_lv, topic, sizeof(topic_lv));
-
-	while (*str) {
-		if (*str == '/') {
-			*str = '%';
-		}
-
-		str++;
-	}
+	snprintf(namespace_lv, sizeof(namespace_lv), "%s", _namespace[0] ? _namespace : "/");
+	mangleName(namespace_lv);
+	snprintf(topic_lv, sizeof(topic_lv), "%s%s", _namespace, topic);
+	mangleName(topic_lv);
 
 #ifdef CONFIG_ZENOH_KEY_TYPE_HASH
 	return snprintf(keyexpr, KEYEXPR_SIZE,
 			"@ros2_lv/%" PRId32 "/"
 			"%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x/"
-			"0/11/%s/%%/%%/px4_%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x/%s/"
+			"0/11/%s/%%/%s/px4_%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x/%s/"
 			KEYEXPR_MSG_NAME "%s_/RIHS01_"
 			"%02x%02x%02x%02x%02x%02x%02x%02x"
 			"%02x%02x%02x%02x%02x%02x%02x%02x"
@@ -185,7 +202,7 @@ int ZENOH::generate_rmw_zenoh_topic_liveliness_keyexpr(const z_id_t *id, const c
 			id->id[0], id->id[1],  id->id[2], id->id[3], id->id[4], id->id[5], id->id[6],
 			id->id[7], id->id[8],  id->id[9], id->id[10], id->id[11], id->id[12], id->id[13],
 			id->id[14], id->id[15],
-			entity_str,
+			entity_str, namespace_lv,
 			_px4_guid[0], _px4_guid[1], _px4_guid[2], _px4_guid[3],
 			_px4_guid[4], _px4_guid[5], _px4_guid[6], _px4_guid[7],
 			_px4_guid[8], _px4_guid[9], _px4_guid[10], _px4_guid[11],
@@ -204,14 +221,14 @@ int ZENOH::generate_rmw_zenoh_topic_liveliness_keyexpr(const z_id_t *id, const c
 	return snprintf(keyexpr, KEYEXPR_SIZE,
 			"@ros2_lv/%" PRId32 "/"
 			"%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x/"
-			"0/11/%s/%%/%%/px4_%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x/%s/"
+			"0/11/%s/%%/%s/px4_%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x/%s/"
 			KEYEXPR_MSG_NAME "%s_/TypeHashNotSupported"
 			"/::,7:,:,:,,",
 			_param_zenoh_domain_id.get(),
 			id->id[0], id->id[1],  id->id[2], id->id[3], id->id[4], id->id[5], id->id[6],
 			id->id[7], id->id[8],  id->id[9], id->id[10], id->id[11], id->id[12], id->id[13],
 			id->id[14], id->id[15],
-			entity_str,
+			entity_str, namespace_lv,
 			_px4_guid[0], _px4_guid[1], _px4_guid[2], _px4_guid[3],
 			_px4_guid[4], _px4_guid[5], _px4_guid[6], _px4_guid[7],
 			_px4_guid[8], _px4_guid[9], _px4_guid[10], _px4_guid[11],
@@ -711,6 +728,9 @@ int ZENOH::print_usage(const char *reason)
 Zenoh demo bridge
 	)DESC_STR");
 	PRINT_MODULE_USAGE_COMMAND("start");
+	PRINT_MODULE_USAGE_PARAM_STRING('n', nullptr, nullptr,
+					"ROS 2 namespace of all topics, e.g. uav_1. If not provided but ZENOH_NS_IDX is between 0 and 9999 inclusive, then uav_ + ZENOH_NS_IDX will be used",
+					true);
 	PRINT_MODULE_USAGE_COMMAND("stop");
 	PRINT_MODULE_USAGE_COMMAND("status");
 	PRINT_MODULE_USAGE_COMMAND("config");
@@ -741,6 +761,8 @@ int ZENOH::print_status()
 	} else {
 		PX4_INFO("Connecting");
 	}
+
+	PX4_INFO("Namespace: %s", _namespace[0] ? _namespace : "/");
 
 	PX4_INFO("Publishers");
 
@@ -795,7 +817,41 @@ int ZENOH::task_spawn(int argc, char *argv[])
 
 ZENOH *ZENOH::instantiate(int argc, char *argv[])
 {
-	return new ZENOH();
+	int myoptind = 1;
+	int ch;
+	const char *myoptarg = nullptr;
+	const char *ros_namespace = nullptr;
+
+	while ((ch = px4_getopt(argc, argv, "n:", &myoptind, &myoptarg)) != EOF) {
+		switch (ch) {
+		case 'n':
+			ros_namespace = myoptarg;
+			break;
+
+		default:
+			print_usage("unrecognized flag");
+			return nullptr;
+		}
+	}
+
+	char index_namespace[sizeof("uav_") + 4];
+
+	if (ros_namespace == nullptr) {
+		int32_t ns_idx = -1;
+		param_get(param_find("ZENOH_NS_IDX"), &ns_idx);
+
+		if (ns_idx > -1) {
+			if (ns_idx < 10000) {
+				snprintf(index_namespace, sizeof(index_namespace), "uav_%u", (uint16_t)ns_idx);
+				ros_namespace = index_namespace;
+
+			} else {
+				PX4_WARN("namespace index must be between 0 and 9999 inclusive; ignoring index-based namespace");
+			}
+		}
+	}
+
+	return new ZENOH(ros_namespace);
 }
 
 int zenoh_main(int argc, char *argv[])
