@@ -652,14 +652,6 @@ Position positionAhead(const MissionResumeRequest &request, float distance_m)
 	return ahead;
 }
 
-// A new circle, centred slightly farther ahead than its radius, so that the vehicle flies onto it without crossing it.
-UTurn circleAhead(const MissionResumeRequest &request)
-{
-	static constexpr float kLookaheadFactor = 1.2f;
-	const float ahead_m = kLookaheadFactor * math::max(request.loiter_radius_m, request.acceptance_radius_m);
-	return {UTurnType::kCircle, positionAhead(request, ahead_m), request.loiter_radius_m};
-}
-
 // The vehicle joins the route where the leg leaves the circle, or at the branch-in point if that comes later. Example: a failsafe
 // Return starts after 5 s of Hold, and the branch-in point is still inside the Hold circle.
 Position branchInAfterCircle(const UTurn &circle, const Position &branch_in, const Position &leg_end)
@@ -787,38 +779,36 @@ UTurn checkedCircle(const MissionResumeRequest &request, const UTurn &circle)
 FailureReason planUTurn(const PathChecker *path_checker, const MissionResumeRequest &request, const Position &leg_end,
 			MissionResumePlan &plan)
 {
+	// Stay on the current circle, for example in Hold. If the branch-in point is inside of it, fly a new one, centred slightly farther
+	// ahead than its radius, so that the vehicle flies onto it without crossing it.
+	static constexpr float kLookaheadFactor = 1.2f;
+	const float ahead_m = kLookaheadFactor * math::max(request.loiter_radius_m, request.acceptance_radius_m);
+	const bool is_new = request.current_circle.type == UTurnType::kNone || !leadsTo(request.current_circle, plan.join_position);
+	const UTurn circle = is_new ? UTurn{UTurnType::kCircle, positionAhead(request, ahead_m), request.loiter_radius_m}
+			     : request.current_circle;
+	const UTurn checked_circle = is_new ? checkedCircle(request, circle) : UTurn{}; // the vehicle is on the current one already
+	const Position after_circle = is_new ? branchInAfterCircle(circle, plan.join_position, leg_end) : plan.join_position;
+
 	// A front transition also goes back to hover.
-	if (!request.is_vtol || !(request.u_turn_in_hover || request.in_transition_to_fw)) {
-		// Stay on the current circle, for example in Hold. If the branch-in point is inside of it, fly a new one.
-		UTurn circle = request.current_circle;
-		Position branch_in = plan.join_position;
-		const bool is_new = circle.type == UTurnType::kNone || !leadsTo(circle, branch_in);
+	const bool turns_in_hover = request.is_vtol && (request.u_turn_in_hover || request.in_transition_to_fw);
+	bool fits = !turns_in_hover && leadsTo(circle, after_circle);
 
-		if (is_new) {
-			circle = circleAhead(request);
-			branch_in = branchInAfterCircle(circle, plan.join_position, leg_end);
-		}
-
-		bool fits = leadsTo(circle, branch_in);
-
-		if (fits && path_checker && !path_checker->checkUTurn(request.vehicle_position, is_new ? checkedCircle(request, circle) : UTurn{},
-				circle.position, branch_in, fits)) {
-			return FailureReason::kGeofenceUnavailable;
-		}
-
-		if (fits) {
-			plan.u_turn = circle;
-			plan.join_position = branch_in;
-
-		} else if (!request.is_vtol) {
-			return FailureReason::kNone;
-		}
+	if (fits && path_checker
+	    && !path_checker->checkUTurn(request.vehicle_position, checked_circle, circle.position, after_circle, fits)) {
+		return FailureReason::kGeofenceUnavailable;
 	}
 
-	if (plan.u_turn.type == UTurnType::kNone) {
+	if (fits) {
+		plan.u_turn = circle;
+		plan.join_position = after_circle;
+
+	} else if (request.is_vtol) {
 		// Brake straight ahead, turn, and speed up on the way to the branch-in point.
 		plan.u_turn = {UTurnType::kHover, positionAhead(request, request.braking_distance_m), 0.f};
 		plan.vtol_transition_action = VtolTransitionAction::kFrontTransition;
+
+	} else {
+		return FailureReason::kNone;
 	}
 
 	// Climb during the turn, but descend only at the branch-in point: the ground on the way there is unknown.
