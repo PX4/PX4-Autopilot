@@ -19,31 +19,44 @@ This flight controller is [manufacturer supported](../flight_controller/autopilo
 
 ## Specifications {#specifications}
 
-- **Processor**
-  - STM32H743IIK6 32-bit main processor (400MHz, 2MB Flash, 1MB RAM)
-  - STM32F103 IO co-processor (72MHz, 128KB Flash, 20KB SRAM)
-- **Sensors**
-  - IMU1: IIM-42652
-  - IMU2: ICM-42688-P
-  - IMU3: ICM-42688-P (vibration isolated)
-  - Triple synced IMUs, constant-temperature IMU heating (~1W)
-  - Baro1: BMP581, Baro2: ICP-20100
-  - Magnetometer: IST8310 (internal)
-- **Interfaces**
-  - microSD card slot
-  - USB-C
-  - 16 PWM outputs (8 IO + 8 FMU)
-  - 7 UARTs (TELEM1/TELEM2/TELEM3 with flow control) plus dedicated RC input
-  - Dual CAN
-  - 100Mbps Ethernet
-  - Two power-monitor inputs
-  - Analog/RSSI/ADC inputs
-- **Power**
-  - Power Voltage: 4.5V - 5.5V
-  - USB Input: 4.75V - 5.25V
-- **Dimensions**
-  - size: 85mm x 45mm x 29.8mm
-  - weight: 95.4g
+### Processor {#processor}
+
+- **Main FMU processor:** [STM32H743IIK6](https://www.st.com/en/microcontrollers-microprocessors/stm32h743ii.html) (32-bit Arm® Cortex®-M7, 480MHz, 2MB flash, 1MB RAM)
+- **IO processor:** [STM32F103](https://www.st.com/en/microcontrollers-microprocessors/stm32f103.html) (PX4IO v2; 32-bit Arm® Cortex®-M3, 24MHz, 128KB flash, 20KB SRAM)
+
+### Sensors {#sensors}
+
+- **IMU:** [IIM-42652](https://www.invensense.tdk.com/en-us/products/6-axis/iim-42652) (SPI2), 2x [ICM-42688-P](https://www.invensense.tdk.com/en-us/products/6-axis/icm-42688-p) (SPI1, SPI2), one of which is vibration isolated
+- **IMU synchronisation:** triple synced IMUs
+- **Barometer:** [BMP581](https://www.bosch-sensortec.com/en/products/environmental-sensors/pressure-sensors/bmp581) (SPI3), [ICP-20100](https://www.invensense.tdk.com/en-us/products/smartindustrial/icp-20100) (I2C4)
+- **Magnetometer:** [IST8310](https://www.isentek.com/en/products/oo-MMAw5N5) (I2C4)
+- **Heater:** approximately 1W, keeps the IMUs at a constant temperature
+
+### Interfaces {#interfaces}
+
+- **PWM outputs:** 16 (8 IO + 8 FMU)
+- **Serial ports:** 8 (`GPS&SAFETY` (GPS1), `GPS 2`, `TELEM1`, `TELEM2`, `TELEM3`, `UART 4`, PX4IO, Debug Console), `TELEM1`, `TELEM2` and `TELEM3` with flow control
+- **I2C buses:** 4 (I2C4 internal, the rest external)
+- **SPI buses:** 5, of which SPI6 is external with 2 chip selects and 2 data-ready lines
+- **CAN buses:** 2
+- **Ethernet:** 100Mbps, transformerless
+- **USB:** USB-C
+- **RC input:** `DSM/SBUS RC`, through the PX4IO
+- **Analog inputs:** RSSI on `DSM/SBUS RC`, and 2 ADC inputs on `AD&IO` (3.3V and 6.6V)
+- **Parameter storage:** FRAM (FM25V02A) on SPI5
+- **SD card:** microSD card slot
+
+### Electrical Data {#electrical_data}
+
+- **Input voltage:** 4.5V to 5.5V (`POWER C1`, `POWER C2`)
+- **USB power input:** 4.75V to 5.25V
+- **Current draw:** <!-- TBD -->
+- **Power monitoring:** 2 DroneCAN power inputs
+
+### Mechanical Data {#mechanical_data}
+
+- **Dimensions:** 85 x 45 x 29.8mm
+- **Weight:** 95.4g
 
 ## Where to Buy {#store}
 
