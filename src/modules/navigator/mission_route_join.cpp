@@ -201,10 +201,6 @@ void Mission::applyRouteJoin(const mission_route::MissionResumePlan &plan)
 
 bool MissionBase::handleUTurn(WorkItemType &new_work_item_type, mission_item_s next_mission_items[], size_t &num_found_items)
 {
-	if (_route_u_turn.type == mission_route::UTurnType::kNone) {
-		return false;
-	}
-
 	const mission_route::Position &position = _route_u_turn.position;
 	const vehicle_global_position_s &vehicle = *_navigator->get_global_position();
 
@@ -262,15 +258,8 @@ bool MissionBase::handleUTurn(WorkItemType &new_work_item_type, mission_item_s n
 		break;
 
 	case WorkItemType::WORK_ITEM_TYPE_ROUTE_TRANSITION:
-		// Any altitude will do at the branch-in point, as after a planned transition. Example: the vehicle flew past the point and
-		// climbed 20 m meanwhile. It flies on along the route, and does not turn back to descend.
-		_route_join_position.alt = vehicle.alt;
-		_route_join_transition = mission_route::VtolTransitionAction::kNone;
 		break;
 	}
 
-	// The turn is over.
-	_route_u_turn = {};
-	_work_item_type = WorkItemType::WORK_ITEM_TYPE_DEFAULT;
-	return false;
+	return false; // no step left
 }

@@ -510,9 +510,9 @@ protected:
 			     size_t &num_found_items);
 
 	/**
-	 * @brief The U-turn before the branch-in point: a circle, or stop, turn in hover and transition to forward flight
+	 * @brief Set the next step of the U-turn: a circle, or stop, turn in hover and transition to forward flight
 	 *
-	 * @return true while the turn is flown, false once the vehicle can fly to the branch-in point
+	 * @return false after the last step, when the vehicle can fly to the branch-in point
 	 */
 	bool handleUTurn(WorkItemType &new_work_item_type, mission_item_s next_mission_items[], size_t &num_found_items);
 
