@@ -704,8 +704,7 @@ TEST_F(MissionRoutePlannerTest, ExhaustedJumpKeepsIdentityWithoutForcingRepeat)
 
 	// A fixed-wing flying along that jump edge flies the loop once more, 400 m longer, unless a U-turn costs less.
 	request.is_fixed_wing = true;
-	request.velocity_north_m_s = -10.f;
-	request.velocity_east_m_s = -10.f;
+	request.velocity_ne_m_s = {-10.f, -10.f};
 
 	for (const float u_turn_penalty_m : {500.f, 300.f}) {
 		SCOPED_TRACE(u_turn_penalty_m);
@@ -720,8 +719,7 @@ TEST_F(MissionRoutePlannerTest, ExhaustedJumpKeepsIdentityWithoutForcingRepeat)
 	mission_route::RtlRouteRequest rtl_request = makeRtlRouteRequest(vehicle_position, 0);
 	rtl_request.active_jump_anchor = {3};
 	rtl_request.is_fixed_wing = true;
-	rtl_request.velocity_north_m_s = -10.f;
-	rtl_request.velocity_east_m_s = -10.f;
+	rtl_request.velocity_ne_m_s = {-10.f, -10.f};
 	rtl_request.fw_u_turn_penalty_m = 300.f;
 	mission_route::RtlRoutePlan rtl_plan{};
 	ASSERT_EQ(rtl_planner.planRtlRoute(rtl_request, rtl_plan), mission_route::FailureReason::kNone);
@@ -889,8 +887,7 @@ TEST_F(MissionRoutePlannerTest, SelectedRallyLegShortcutRequiresHorizontalProxim
 	mission_route::RtlRouteRequest request = makeRtlRouteRequest(vehicle_position, 0);
 	request.direct_goal_acceptance_radius_m = 20.f;
 	request.acceptance_radius_m = 20.f;
-	request.velocity_north_m_s = 5.f;
-	request.velocity_east_m_s = 0.f;
+	request.velocity_ne_m_s = {5.f, 0.f};
 	mission_route::RtlRoutePlan close_plan{};
 
 	const mission_route::FailureReason close_status = planner.planRtlRoute(request, close_plan);
@@ -1804,8 +1801,7 @@ TEST_F(MissionRoutePlannerTest, DefaultMissionInvalidRallyPointSkipped)
 	const mission_route::Position vehicle_position =
 		makePositionAbsolute(46.11057010025454, 2.2972410253925846, 461.4f);
 	mission_route::RtlRouteRequest request = makeRtlRouteRequest(vehicle_position, 13);
-	request.velocity_north_m_s = -15.f;
-	request.velocity_east_m_s = 15.f;
+	request.velocity_ne_m_s = {-15.f, 15.f};
 
 	// Baseline: with valid data rally 2 is the winner.
 	mission_route::RtlRoutePlan baseline_plan{};
@@ -2157,8 +2153,7 @@ TEST_P(MissionRoutePlannerDatasetTest, SelectsExpectedRally)
 			    scenario.corner_mission ? corner_dataset::safePoints() : default_dataset::safePoints());
 
 	mission_route::RtlRouteRequest request = makeRtlRouteRequest(scenario.vehicle_position, scenario.mission_index);
-	request.velocity_north_m_s = scenario.velocity_north;
-	request.velocity_east_m_s = scenario.velocity_east;
+	request.velocity_ne_m_s = {scenario.velocity_north, scenario.velocity_east};
 	request.is_fixed_wing = scenario.is_fixed_wing;
 	request.current_route_direction_reversed = scenario.flying_reverse;
 	request.active_jump_anchor = {scenario.active_jump_item_index};
@@ -2264,8 +2259,7 @@ TEST_P(MissionRoutePlannerUturnPenaltyTest, SelectsRallyAccordingToUturnPenalty)
 		makeRtlRouteRequest(vehicle_position, uturn_penalty_dataset::kMissionIndex);
 	request.is_fixed_wing = scenario.vehicle == UturnVehicle::FixedWing;
 	request.in_transition_to_fw = scenario.vehicle == UturnVehicle::TransitionToFw;
-	request.velocity_north_m_s = scenario.velocity_north;
-	request.velocity_east_m_s = scenario.velocity_east;
+	request.velocity_ne_m_s = {scenario.velocity_north, scenario.velocity_east};
 	mission_route::RtlRoutePlan plan{};
 
 	const mission_route::FailureReason status = planner.planRtlRoute(request, plan);
@@ -2371,8 +2365,7 @@ TEST_F(MissionRoutePlannerTest, VtolUturnPenaltyAcrossTransitionStates)
 		request.is_vtol = test_case.is_vtol;
 		request.is_fixed_wing = test_case.is_fixed_wing;
 		request.in_transition_to_fw = test_case.in_transition_to_fw;
-		request.velocity_north_m_s = 15.f;
-		request.velocity_east_m_s = 0.f;
+		request.velocity_ne_m_s = {15.f, 0.f};
 		mission_route::RtlRoutePlan plan{};
 
 		const mission_route::FailureReason status = planner.planRtlRoute(request, plan);
@@ -2736,8 +2729,7 @@ protected:
 	{
 		request.is_vtol = is_vtol;
 		request.is_fixed_wing = true;
-		request.velocity_north_m_s = velocity_north;
-		request.velocity_east_m_s = velocity_east;
+		request.velocity_ne_m_s = {velocity_north, velocity_east};
 		request.acceptance_radius_m = 34.f;
 		request.loiter_radius_m = 80.f;
 		request.braking_distance_m = 56.f;
@@ -2806,8 +2798,7 @@ TEST_F(MissionRouteUTurnTest, TurnsWhenItFliesAwayFromTheRoute)
 		auto request = flyingSouth(row.vehicle != Vehicle::kAirplane && row.vehicle != Vehicle::kMulticopter, row.east_m);
 		request.is_fixed_wing = row.vehicle == Vehicle::kAirplane || row.vehicle == Vehicle::kForwardFlight;
 		request.in_transition_to_fw = row.vehicle == Vehicle::kFrontTransition;
-		request.velocity_north_m_s = row.velocity_north;
-		request.velocity_east_m_s = row.velocity_east;
+		request.velocity_ne_m_s = {row.velocity_north, row.velocity_east};
 		mission_route::MissionResumePlan plan{};
 		ASSERT_EQ(_planner.planMissionResumeJoin(request, plan), mission_route::FailureReason::kNone);
 		EXPECT_EQ(plan.u_turn.type, row.u_turn);
@@ -2856,8 +2847,7 @@ TEST_F(MissionRouteUTurnTest, CircleLiesAheadAndClimbs)
 	for (const Row &row : rows) {
 		SCOPED_TRACE(row.name);
 		auto request = flyingSouth(true, row.east_m, row.climb_m);
-		request.velocity_north_m_s = -12.f;
-		request.velocity_east_m_s = 9.f;
+		request.velocity_ne_m_s = {-12.f, 9.f};
 		request.acceptance_radius_m = row.acceptance_radius_m;
 		mission_route::MissionResumePlan plan{};
 		ASSERT_EQ(_planner.planMissionResumeJoin(request, plan), mission_route::FailureReason::kNone);
@@ -2925,7 +2915,7 @@ TEST_F(MissionRouteUTurnTest, StaysOnTheCircleItIsOn)
 TEST_F(MissionRouteUTurnTest, JoinsWhereTheLegLeavesANewCircle)
 {
 	auto request = flyingSouth(true, 70.f);
-	request.velocity_north_m_s = request.velocity_east_m_s = -10.f;
+	request.velocity_ne_m_s = {-10.f, -10.f};
 	mission_route::MissionResumePlan plan{};
 	ASSERT_EQ(_planner.planMissionResumeJoin(request, plan), mission_route::FailureReason::kNone);
 	ASSERT_EQ(plan.u_turn.type, UTurnType::kCircle);
@@ -3226,7 +3216,7 @@ TEST_F(MissionRouteUTurnTest, CheckedCircleHasRoomForTheTightestTurn)
 	for (const Row &row : rows) {
 		SCOPED_TRACE(row.name);
 		auto request = flyingSouth(true);
-		request.velocity_north_m_s = -row.airspeed + row.wind_north;
+		request.velocity_ne_m_s = {-row.airspeed + row.wind_north, 0.f};
 		request.fw_roll_limit_rad = math::radians(row.roll_limit_deg);
 		request.wind_north_m_s = row.wind_north;
 		mission_route::MissionResumePlan plan{};

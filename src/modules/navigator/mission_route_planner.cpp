@@ -171,10 +171,8 @@ bool uTurnRequired(const MissionResumeRequest &request, const ProjectionContext 
 		return false;
 	}
 
-	const matrix::Vector2f velocity_ne{request.velocity_north_m_s, request.velocity_east_m_s};
-
 	// Without valid vel, cannot compare current course to desired course
-	if (!velocity_ne.isAllFinite()) {
+	if (!request.velocity_ne_m_s.isAllFinite()) {
 		return false;
 	}
 
@@ -185,12 +183,12 @@ bool uTurnRequired(const MissionResumeRequest &request, const ProjectionContext 
 	}
 
 	// If static, u-turn is done in place
-	if (velocity_ne.norm_squared() <= FLT_EPSILON || desired_course.norm_squared() <= FLT_EPSILON) {
+	if (request.velocity_ne_m_s.norm_squared() <= FLT_EPSILON || desired_course.norm_squared() <= FLT_EPSILON) {
 		return false;
 	}
 
 	// Velocity opposing the desired course requires a u-turn.
-	return velocity_ne.dot(desired_course) < 0.f;
+	return request.velocity_ne_m_s.dot(desired_course) < 0.f;
 }
 
 FirstRouteItem firstRouteItem(const SegmentEndpoint &endpoint, const Position &position)
@@ -648,7 +646,7 @@ void fillRouteJoinPlan(MissionResumePlan &plan, const MissionResumeRequest &requ
 // A point straight ahead on the ground course, at the altitude of the vehicle.
 Position positionAhead(const MissionResumeRequest &request, float distance_m)
 {
-	const float course = atan2f(request.velocity_east_m_s, request.velocity_north_m_s);
+	const float course = atan2f(request.velocity_ne_m_s(1), request.velocity_ne_m_s(0));
 	Position ahead = request.vehicle_position;
 	waypoint_from_heading_and_distance(ahead.lat, ahead.lon, course, distance_m, &ahead.lat, &ahead.lon);
 	return ahead;
@@ -711,7 +709,7 @@ bool fliesAwayFrom(const MissionResumeRequest &request, const Position &position
 	matrix::Vector2f to_position{};
 	get_vector_to_next_waypoint(request.vehicle_position.lat, request.vehicle_position.lon, position.lat, position.lon,
 				    &to_position(0), &to_position(1));
-	return to_position.dot(matrix::Vector2f{request.velocity_north_m_s, request.velocity_east_m_s}) < 0.f;
+	return to_position.dot(request.velocity_ne_m_s) < 0.f;
 }
 
 // Not on a leg planned in hover: the VTOL slows down where it joins that leg.
@@ -776,7 +774,7 @@ bool checkUTurnCircle(const PathChecker &path_checker, const MissionResumeReques
 		static constexpr float kDoubleRadiusWindSpeed = 15.f;
 		const matrix::Vector2f wind{request.wind_north_m_s, request.wind_east_m_s};
 		const bool wind_known = wind.isAllFinite();
-		const matrix::Vector2f velocity{request.velocity_north_m_s, request.velocity_east_m_s};
+		const matrix::Vector2f &velocity = request.velocity_ne_m_s;
 		const float airspeed_squared = (wind_known ? velocity - wind : velocity).norm_squared();
 		const float tightest_radius_m = airspeed_squared / (CONSTANTS_ONE_G * tanf(request.fw_roll_limit_rad));
 		const float radius_m = math::max(circle.radius_m, kTightestTurnFactor * tightest_radius_m);

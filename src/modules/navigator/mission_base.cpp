@@ -964,10 +964,9 @@ void MissionBase::fillRouteRequest(mission_route::MissionResumeRequest &request)
 	request.u_turn_in_hover = _param_mis_uturn_type.get() == 1;
 
 	if (local_position.v_xy_valid) {
-		request.velocity_north_m_s = local_position.vx;
-		request.velocity_east_m_s = local_position.vy;
+		request.velocity_ne_m_s = {local_position.vx, local_position.vy};
 
-		const float speed_squared = matrix::Vector2f{local_position.vx, local_position.vy}.norm_squared();
+		const float speed_squared = request.velocity_ne_m_s.norm_squared();
 		const float deceleration = _navigator->get_vtol_back_trans_deceleration();
 		request.braking_distance_m = deceleration > FLT_EPSILON ? speed_squared / (2.f * deceleration) : 0.f;
 	}

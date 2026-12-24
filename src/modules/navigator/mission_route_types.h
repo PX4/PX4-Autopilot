@@ -47,6 +47,7 @@
 #include <math.h>
 #include <stdint.h>
 
+#include <matrix/math.hpp>
 #include <px4_platform_common/defines.h>
 
 namespace mission_route
@@ -135,8 +136,7 @@ struct MissionResumeRequest {
 	bool is_fixed_wing{false};
 	bool in_transition_to_fw{false};
 	bool is_vtol{false};
-	float velocity_north_m_s{NAN}; /**< NAN when horizontal velocity is unavailable. */
-	float velocity_east_m_s{NAN}; /**< NAN when horizontal velocity is unavailable. */
+	matrix::Vector2f velocity_ne_m_s{NAN, NAN}; /**< NAN when horizontal velocity is unavailable. */
 	float fw_u_turn_penalty_m{4000.f}; /**< FW-only cost of a u-turn, default estimated from turn time and route deviation. */
 	float loiter_radius_m{0.f}; /**< Radius of a new U-turn circle, which is flown clockwise. */
 	float fw_roll_limit_rad{0.87f}; /**< FW_R_LIM, 50 degrees by default. */
