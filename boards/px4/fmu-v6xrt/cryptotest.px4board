@@ -1,0 +1,11 @@
+# Test configuration for the crypto backend: not for flight.
+# The keys are the public test keys from Tools/test_keys. The private keys
+# are in the same directory, so this firmware gives no confidentiality.
+
+CONFIG_BOARD_CRYPTO=y
+CONFIG_DRIVERS_STUB_KEYSTORE=y
+CONFIG_DRIVERS_SW_CRYPTO=y
+CONFIG_PUBLIC_KEY0="../../../Tools/test_keys/key0.pub"
+CONFIG_PUBLIC_KEY1="../../../Tools/test_keys/rsa2048.pub"
+CONFIG_PUBLIC_KEY2="../../../Tools/test_keys/rsa2048.pub"
+CONFIG_SYSTEMCMDS_TESTS=y
