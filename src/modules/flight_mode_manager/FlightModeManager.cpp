@@ -109,6 +109,7 @@ void FlightModeManager::Run()
 		_vehicle_control_mode_sub.update();
 		_vehicle_land_detected_sub.update();
 		_vehicle_status_sub.update();
+		_health_report_sub.update();
 
 		start_flight_task();
 
@@ -155,7 +156,8 @@ void FlightModeManager::start_flight_task()
 	bool found_some_task = false;
 	bool matching_task_running = true;
 	bool task_failure = false;
-	const bool nav_state_descend = (_vehicle_status_sub.get().nav_state == vehicle_status_s::NAVIGATION_STATE_DESCEND);
+	const uint8_t nav_state = _vehicle_status_sub.get().nav_state;
+	const bool nav_state_descend = (nav_state == vehicle_status_s::NAVIGATION_STATE_DESCEND);
 	const bool nav_state_takeoff = (_vehicle_status_sub.get().nav_state == vehicle_status_s::NAVIGATION_STATE_AUTO_TAKEOFF);
 	bool takeoff_task_running = false;
 
@@ -184,7 +186,7 @@ void FlightModeManager::start_flight_task()
 		FlightTaskError error = FlightTaskError::InvalidTask;
 
 #if !defined(CONSTRAINED_FLASH)
-		error = switchTask(FlightTaskIndex::AutoFollowTarget);
+		error = switchTaskIfModeCanRun(FlightTaskIndex::AutoFollowTarget, nav_state);
 #endif // !CONSTRAINED_FLASH
 
 		if (error != FlightTaskError::NoError) {
@@ -200,7 +202,7 @@ void FlightModeManager::start_flight_task()
 		FlightTaskError error = FlightTaskError::InvalidTask;
 
 #if !defined(CONSTRAINED_FLASH)
-		error = switchTask(FlightTaskIndex::Orbit);
+		error = switchTaskIfModeCanRun(FlightTaskIndex::Orbit, nav_state);
 #endif // !CONSTRAINED_FLASH
 
 		if (error != FlightTaskError::NoError) {
@@ -214,7 +216,7 @@ void FlightModeManager::start_flight_task()
 	if ((nav_state_takeoff || (_vehicle_control_mode_sub.get().flag_control_auto_enabled && _takeoff_setpoint))
 	    && !nav_state_descend && !precision_takeoff) {
 		found_some_task = true;
-		takeoff_task_running = (switchTask(FlightTaskIndex::Takeoff) == FlightTaskError::NoError);
+		takeoff_task_running = (switchTaskIfModeCanRun(FlightTaskIndex::Takeoff, nav_state) == FlightTaskError::NoError);
 	}
 
 	// Navigator interface for autonomous modes
@@ -222,7 +224,7 @@ void FlightModeManager::start_flight_task()
 	    && !nav_state_descend && !takeoff_task_running) {
 		found_some_task = true;
 
-		if (switchTask(FlightTaskIndex::Auto) != FlightTaskError::NoError) {
+		if (switchTaskIfModeCanRun(FlightTaskIndex::Auto, nav_state) != FlightTaskError::NoError) {
 			matching_task_running = false;
 			task_failure = true;
 		}
@@ -231,7 +233,8 @@ void FlightModeManager::start_flight_task()
 	// position slow mode
 	if (_vehicle_status_sub.get().nav_state == vehicle_status_s::NAVIGATION_STATE_POSITION_SLOW) {
 		found_some_task = true;
-		FlightTaskError error = switchTask(FlightTaskIndex::ManualAccelerationSlow);
+		FlightTaskError error = switchTaskIfModeCanRun(FlightTaskIndex::ManualAccelerationSlow,
+					vehicle_status_s::NAVIGATION_STATE_POSITION_SLOW);
 		task_failure = error != FlightTaskError::NoError;
 	}
 
@@ -242,7 +245,7 @@ void FlightModeManager::start_flight_task()
 
 		switch (_param_mpc_pos_mode.get()) {
 		case 0:
-			error = switchTask(FlightTaskIndex::ManualPosition);
+			error = switchTaskIfModeCanRun(FlightTaskIndex::ManualPosition, vehicle_status_s::NAVIGATION_STATE_POSCTL);
 			break;
 
 		case 4:
@@ -253,7 +256,7 @@ void FlightModeManager::start_flight_task()
 				_param_mpc_pos_mode.commit();
 			}
 
-			error = switchTask(FlightTaskIndex::ManualAcceleration);
+			error = switchTaskIfModeCanRun(FlightTaskIndex::ManualAcceleration, vehicle_status_s::NAVIGATION_STATE_POSCTL);
 			break;
 		}
 
@@ -268,12 +271,12 @@ void FlightModeManager::start_flight_task()
 
 		switch (_param_mpc_pos_mode.get()) {
 		case 0:
-			error = switchTask(FlightTaskIndex::ManualAltitude);
+			error = switchTaskIfModeCanRun(FlightTaskIndex::ManualAltitude, vehicle_status_s::NAVIGATION_STATE_ALTCTL);
 			break;
 
 		case 3:
 		default:
-			error = switchTask(FlightTaskIndex::ManualAltitudeSmoothVel);
+			error = switchTaskIfModeCanRun(FlightTaskIndex::ManualAltitudeSmoothVel, vehicle_status_s::NAVIGATION_STATE_ALTCTL);
 			break;
 		}
 
@@ -286,7 +289,7 @@ void FlightModeManager::start_flight_task()
 		found_some_task = true;
 		FlightTaskError error = FlightTaskError::NoError;
 
-		error = switchTask(FlightTaskIndex::AltitudeCruise);
+		error = switchTaskIfModeCanRun(FlightTaskIndex::AltitudeCruise, nav_state);
 
 		task_failure = (error != FlightTaskError::NoError);
 		matching_task_running = matching_task_running && !task_failure;
@@ -443,6 +446,16 @@ FlightTaskError FlightModeManager::switchTask(FlightTaskIndex new_task_index)
 	_command_failed = false;
 
 	return FlightTaskError::NoError;
+}
+
+FlightTaskError FlightModeManager::switchTaskIfModeCanRun(FlightTaskIndex new_task_index, uint8_t nav_state)
+{
+	// Armed, commander already falls back from a navigation state that cannot run, the task's own checks apply.
+	// The health report is rate limited to 2s, which only delays a task switch while disarmed.
+	const bool can_run = _vehicle_control_mode_sub.get().flag_armed
+			     || (_health_report_sub.get().can_run_mode_flags & (1ull << nav_state));
+
+	return can_run ? switchTask(new_task_index) : FlightTaskError::ActivationFailed;
 }
 
 FlightTaskError FlightModeManager::switchTask(int new_task_index)

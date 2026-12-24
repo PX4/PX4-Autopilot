@@ -44,6 +44,7 @@
 #include <uORB/Subscription.hpp>
 #include <uORB/SubscriptionCallback.hpp>
 #include <uORB/Publication.hpp>
+#include <uORB/topics/health_report.h>
 #include <uORB/topics/landing_gear.h>
 #include <uORB/topics/parameter_update.h>
 #include <uORB/topics/position_setpoint_triplet.h>
@@ -104,6 +105,15 @@ private:
 	FlightTaskError switchTask(int new_task_index);
 
 	/**
+	 * Switch to a task only if commander reports that its navigation state can run.
+	 * While disarmed commander accepts any mode and denies arming instead. Without this check a task that cannot
+	 * activate would be constructed, fail and be destroyed again on every update.
+	 * @param new_task_index index to switch to
+	 * @param nav_state navigation state (vehicle_status_s::NAVIGATION_STATE_*) the task implements
+	 */
+	FlightTaskError switchTaskIfModeCanRun(FlightTaskIndex new_task_index, uint8_t nav_state);
+
+	/**
 	 * Check if any task is active
 	 * @return true if a task is active, false if not
 	 */
@@ -141,6 +151,7 @@ private:
 
 	uORB::SubscriptionInterval _parameter_update_sub{ORB_ID(parameter_update), 1_s};
 
+	uORB::SubscriptionData<health_report_s> _health_report_sub{ORB_ID(health_report)};
 	uORB::Subscription _position_setpoint_triplet_sub{ORB_ID(position_setpoint_triplet)};
 	uORB::Subscription _takeoff_status_sub{ORB_ID(takeoff_status)};
 	uORB::Subscription _vehicle_attitude_setpoint_sub{ORB_ID(vehicle_attitude_setpoint)};
