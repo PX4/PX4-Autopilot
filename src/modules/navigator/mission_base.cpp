@@ -529,37 +529,41 @@ void MissionBase::updatePreviousSetpointIfChanged(const position_setpoint_s &old
 {
 	position_setpoint_triplet_s *triplet = _navigator->get_position_setpoint_triplet();
 
-	// Keep the landing approach's previous setpoint as we leave either of these work items.
-	bool keep_previous = (_work_item_type == WorkItemType::WORK_ITEM_TYPE_MOVE_TO_LAND)
-			     || (_work_item_type == WorkItemType::WORK_ITEM_TYPE_ALIGN_TO_LAND);
-
 #if CONFIG_NAVIGATOR_FULL_MISSION_CACHE_SIZE > 0
-	// The first route item can be at the branch-in point, for example at a route corner. Keep the line to it: a vehicle that
-	// passed beside the point would otherwise turn back to it.
-	static constexpr float kSamePointM = 1.f;
-	const bool follows_line = joining_route && isFixedWing();
-	keep_previous |= follows_line && get_distance_to_next_waypoint(old_current.lat, old_current.lon, triplet->current.lat,
-			 triplet->current.lon) < kSamePointM;
+
+	if (joining_route && isFixedWing()) {
+		// The first route item can be at the branch-in point, for example at a route corner. Keep the line to it: a vehicle
+		// that passed beside the point would otherwise turn back to it.
+		static constexpr float kSamePointM = 1.f;
+		const bool same_point = get_distance_to_next_waypoint(old_current.lat, old_current.lon, triplet->current.lat,
+					triplet->current.lon) < kSamePointM;
+
+		if (!same_point) {
+			triplet->previous = old_current;
+		}
+
+		if (!triplet->previous.valid) {
+			// Follow the line to the branch-in point that was checked against the geofence. Without it, a vehicle that
+			// turns wide can keep circling around a point close beside it.
+			const vehicle_global_position_s &position = *_navigator->get_global_position();
+			triplet->previous.lat = position.lat;
+			triplet->previous.lon = position.lon;
+			set_setpoint_altitude_amsl(triplet->previous, position.alt);
+			triplet->previous.type = position_setpoint_s::SETPOINT_TYPE_POSITION;
+			triplet->previous.valid = true;
+		}
+
+		return;
+	}
+
 #endif // CONFIG_NAVIGATOR_FULL_MISSION_CACHE_SIZE
 
-	if (!keep_previous && !position_setpoint_equal(&triplet->current, &old_current)) {
+	// Keep the landing approach's previous setpoint as we leave either of these work items.
+	if ((_work_item_type != WorkItemType::WORK_ITEM_TYPE_MOVE_TO_LAND) &&
+	    (_work_item_type != WorkItemType::WORK_ITEM_TYPE_ALIGN_TO_LAND) &&
+	    !position_setpoint_equal(&triplet->current, &old_current)) {
 		triplet->previous = old_current;
 	}
-
-#if CONFIG_NAVIGATOR_FULL_MISSION_CACHE_SIZE > 0
-
-	if (follows_line && !triplet->previous.valid) {
-		// Follow the line to the branch-in point that was checked against the geofence. Without it, a vehicle that turns
-		// wide can keep circling around a point close beside it.
-		const vehicle_global_position_s &position = *_navigator->get_global_position();
-		triplet->previous.lat = position.lat;
-		triplet->previous.lon = position.lon;
-		set_setpoint_altitude_amsl(triplet->previous, position.alt);
-		triplet->previous.type = position_setpoint_s::SETPOINT_TYPE_POSITION;
-		triplet->previous.valid = true;
-	}
-
-#endif // CONFIG_NAVIGATOR_FULL_MISSION_CACHE_SIZE
 }
 
 void MissionBase::activateWorkItem(WorkItemType work_item_type)
