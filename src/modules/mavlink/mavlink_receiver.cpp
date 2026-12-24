@@ -4024,6 +4024,10 @@ void MavlinkReceiver::handle_message_open_drone_id_operator_id(
 {
 	mavlink_open_drone_id_operator_id_t odid_module;
 	mavlink_msg_open_drone_id_operator_id_decode(msg, &odid_module);
+	if (mavlink_target_system(msg, odid_module.target_system) != mavlink_system.sysid ||
+	    (odid_module.target_component != mavlink_system.compid && odid_module.target_component != MAV_COMP_ID_ALL)) {
+		return;
+	}
 
 	open_drone_id_operator_id_s odid_operator_id{};
 	memset(&odid_operator_id, 0, sizeof(odid_operator_id));
@@ -4040,6 +4044,10 @@ void MavlinkReceiver::handle_message_open_drone_id_self_id(mavlink_message_t *ms
 {
 	mavlink_open_drone_id_self_id_t odid_module;
 	mavlink_msg_open_drone_id_self_id_decode(msg, &odid_module);
+	if (mavlink_target_system(msg, odid_module.target_system) != mavlink_system.sysid ||
+	    (odid_module.target_component != mavlink_system.compid && odid_module.target_component != MAV_COMP_ID_ALL)) {
+		return;
+	}
 
 	open_drone_id_self_id_s odid_self_id{};
 	memset(&odid_self_id, 0, sizeof(odid_self_id));
@@ -4057,6 +4065,10 @@ void MavlinkReceiver::handle_message_open_drone_id_system(
 {
 	mavlink_open_drone_id_system_t odid_module;
 	mavlink_msg_open_drone_id_system_decode(msg, &odid_module);
+	if (mavlink_target_system(msg, odid_module.target_system) != mavlink_system.sysid ||
+	    (odid_module.target_component != mavlink_system.compid && odid_module.target_component != MAV_COMP_ID_ALL)) {
+		return;
+	}
 
 	open_drone_id_system_s odid_system{};
 	memset(&odid_system, 0, sizeof(odid_system));
