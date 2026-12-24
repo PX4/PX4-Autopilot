@@ -106,10 +106,7 @@ private:
 	bool matchesMissionSource(const mission_s &mission) const;
 
 	/** Choose the landing approach of the planned rally point for a VTOL, none if the geofence blocks it. */
-	void selectLandingApproach(const mission_route::RtlRouteRequest &request);
-
-	/** Where forward flight descends and waits: at the landing approach of a VTOL, else around the goal. */
-	loiter_point_s goalCircle() const;
+	loiter_point_s selectLandingApproach(const mission_route::RtlRouteRequest &request) const;
 
 	/** False once an upload replaced the flown mission, even if it is the same one again. */
 	bool fliesUploadedMission();
@@ -145,7 +142,7 @@ private:
 	void handleInitialClimb(WorkItemType &new_work_item_type, mission_item_s next_mission_items[], size_t &num_found_items);
 
 	/**
-	 * The steps at the goal: the branch-off point, the move above the goal (in forward flight: to goalCircle()),
+	 * The steps at the goal: the branch-off point, the move above the goal (in forward flight: to the circle),
 	 * RTL_LAND_DELAY and the landing. A VTOL on the circle changes to hover above the goal.
 	 */
 	void handleGoal(WorkItemType &new_work_item_type, mission_item_s next_mission_items[], size_t &num_found_items);
@@ -154,10 +151,10 @@ private:
 	void setGoalLandItem(mission_item_s &mission_item) const;
 
 	/**
-	 * Wait RTL_DESCEND_ALT above the goal, or at the altitude of the landing approach. In hover, a vehicle that arrives lower
-	 * waits there instead of climbing.
+	 * Wait RTL_DESCEND_ALT above the goal, or in forward flight at the landing approach of a VTOL. In hover, a vehicle that
+	 * arrives lower waits there instead of climbing.
 	 */
-	float waitAltitude(bool forward_flight, float vehicle_altitude) const;
+	PositionYawSetpoint waitPosition(bool forward_flight, float vehicle_altitude) const;
 
 	void addRemainingLegsToTimeEstimate();
 

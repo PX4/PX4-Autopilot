@@ -2173,9 +2173,7 @@ TEST_F(MissionRouteJoinTest, FixedWingThatDoesNotJoinLeavesTheHold)
 		items[0].frame = row.first_waypoint_frame;
 		MissionTestPeer mission(&_navigator);
 		publishAirborneFixedWing(makePositionFromOffset(kBaseLat, kBaseLon, row.north_m, row.east_m, kAlt));
-		mission_s state = publishMissionItems(items, ++mission_id, 1, 3);
-		state.land_start_index = 3;
-		publishMission(state);
+		const mission_s state = publishMissionItems(items, ++mission_id, 1, 3);
 		mission.on_inactive();
 		markMissionResultValid();
 		mission.on_activation();
@@ -2303,10 +2301,7 @@ TEST_F(MissionRouteJoinTest, FixedWingFollowsOneLineToTheBranchInPoint)
 	const position_setpoint_triplet_s &triplet = *_navigator.get_position_setpoint_triplet();
 	MissionTestPeer mission(&_navigator);
 	publishAirborneFixedWing(start);
-	const mission_s state = publishMissionItems(items, 520, 1);
-	updateRouteCacheUntilReady(state);
-	mission.on_inactive();
-	markMissionResultValid();
+	const mission_s state = loadMission(mission, items, 520, 1);
 
 	const auto expectLineFromStart = [&](MissionTestPeer::WorkItemType work_item) {
 		EXPECT_EQ(mission.workItemTypeForTest(), work_item);

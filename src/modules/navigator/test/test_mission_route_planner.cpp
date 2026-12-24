@@ -1991,6 +1991,12 @@ TEST_F(MissionRoutePlannerTest, MissionHonorsAndRtlIgnoresActiveJumpRepeats)
 	EXPECT_EQ(rtl_plan.first_mission_item_index, 2);
 	EXPECT_TRUE(rtl_plan.direction_reversed);
 	EXPECT_EQ(rtl_plan.branch_off_mission_item_index, 1);
+
+	// So does a VTOL: its rule to fly on after a jump is only for Mission.
+	rtl_request.is_vtol = true;
+	mission_route::RtlRoutePlan vtol_plan{};
+	ASSERT_EQ(planner.planRtlRoute(rtl_request, vtol_plan), mission_route::FailureReason::kNone);
+	EXPECT_EQ(vtol_plan.first_mission_item_index, 2);
 }
 
 // Even an unusable jump defines the geometric search window, matching pre-flight projections.
