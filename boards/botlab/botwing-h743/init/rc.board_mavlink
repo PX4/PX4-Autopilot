@@ -1,0 +1,18 @@
+#!/bin/sh
+#
+# BOTWING-H743 board specific MAVLink startup
+#------------------------------------------------------------------------------
+
+# Intentionally empty.
+# MAVLink is started automatically by rcS using the MAV_* parameters.
+# TEL1 = /dev/ttyS2 (USART3), TEL2 = /dev/ttyS5 (UART7)
+
+# Start MAVLink on USART1 (TEL1) at 57600 baud
+# USART1: PB14 TX, PB15 RX
+# Intentionally empty.
+# MAVLink is started automatically by rcS using the MAV_* parameters.
+#mavlink start -d /dev/ttyS0 -b 115200 -m normal
+#mavlink start -d /dev/ttyS2 -b 115200
+#mavlink start -d /dev/ttyACM0 -b 57600 -m normal
+#mavlink start -d /dev/ttyACM0 -b 57600 -m onboard -r 80000 -x
+#mavlink start -d /dev/ttyACM0 -b 57600 -m onboard
