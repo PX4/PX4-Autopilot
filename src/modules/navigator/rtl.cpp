@@ -370,8 +370,8 @@ void RTL::selectHomeIfReachable(ReturnSelection &selection)
 		// If no rally points are closer (or none are defined), fall back to home (already set as the destination)
 
 	} else if (has_rally_point) {
-		// The planner holds Home's path until the rally point is selected.
-		const rtl_time_estimate_s fallback = estimateDirectReturn(rally_point, /*follow_avoidance_path=*/false);
+		// Keep Home's path and estimate only the direct leg to the fallback.
+		const rtl_time_estimate_s fallback = estimateDirectReturn(rally_point, /*plan_avoidance_path=*/false);
 
 		if (fallback.valid && fallback.safe_time_estimate < time_to_home.safe_time_estimate) {
 			selection.fallback_safe_time_estimate = fallback.safe_time_estimate;
@@ -396,12 +396,38 @@ loiter_point_s RTL::landingLoiter(const PositionYawSetpoint &destination) const
 	return landing_loiter;
 }
 
-rtl_time_estimate_s RTL::estimateDirectReturn(const PositionYawSetpoint &destination, bool follow_avoidance_path)
+rtl_time_estimate_s RTL::estimateDirectReturn(const PositionYawSetpoint &destination, bool plan_avoidance_path)
 {
 	RtlDirect::Target target{destination, landingLoiter(destination), computeReturnAltitude(destination)};
-	target.follow_avoidance_path = follow_avoidance_path;
+
+#if CONFIG_NAVIGATOR_GEOFENCE_AVOIDANCE
+	// The previous evaluation may have planned for a different destination.
+	target.follow_avoidance_path = plan_avoidance_path
+				       && updateGeofenceAvoidancePath({target.approach.lat, target.approach.lon});
+#endif // CONFIG_NAVIGATOR_GEOFENCE_AVOIDANCE
+
 	return _rtl_direct.estimateReturnTo(target);
 }
+
+#if CONFIG_NAVIGATOR_GEOFENCE_AVOIDANCE
+bool RTL::updateGeofenceAvoidancePath(const matrix::Vector2d &destination)
+{
+	GeofenceAvoidancePlanner &planner = _navigator->get_geofence_avoidance_planner();
+
+	if (destination.isAllFinite()) {
+		planner.updateDestination(destination);
+	}
+
+	const vehicle_global_position_s &gpos = _global_pos_sub.get();
+
+	if (gpos.timestamp > 0 && hrt_elapsed_time(&gpos.timestamp) < 10_s) {
+		planner.updateStartAndFillPath({gpos.lat, gpos.lon});
+		return destination.isAllFinite() && planner.hasMore();
+	}
+
+	return false;
+}
+#endif // CONFIG_NAVIGATOR_GEOFENCE_AVOIDANCE
 
 void RTL::applyReturn(const ReturnSelection &selection)
 {
@@ -451,7 +477,6 @@ void RTL::applyReturn(const ReturnSelection &selection)
 	// Update destination of geofence avoidance planner. Depending on the
 	// Return type it is the position of the loiter or mission landing.
 
-	GeofenceAvoidancePlanner &planner = _navigator->get_geofence_avoidance_planner();
 	matrix::Vector2d planner_destination{(double)NAN, (double)NAN};
 
 	if (new_rtl_type == RtlType::RTL_DIRECT) {
@@ -461,17 +486,7 @@ void RTL::applyReturn(const ReturnSelection &selection)
 		planner_destination = _rtl_mission_type_handle->getRtlPlannerDestination();
 	}
 
-	if (planner_destination.isAllFinite()) {
-		planner.updateDestination(planner_destination);
-	}
-
-	const vehicle_global_position_s &gpos = _global_pos_sub.get();
-
-	const bool gpos_recent = gpos.timestamp > 0 && hrt_elapsed_time(&gpos.timestamp) < 10_s;
-
-	if (gpos_recent) {
-		planner.updateStartAndFillPath(matrix::Vector2d(_global_pos_sub.get().lat, _global_pos_sub.get().lon));
-	}
+	updateGeofenceAvoidancePath(planner_destination);
 
 #endif // CONFIG_NAVIGATOR_GEOFENCE_AVOIDANCE
 
