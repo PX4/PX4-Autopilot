@@ -388,3 +388,32 @@ TEST_F(EkfExternalVisionTest, positionFrameLocal)
 	EXPECT_NEAR(pos_earth_est(0), pos_earth(0), 0.1f);
 	EXPECT_NEAR(pos_earth_est(1), pos_earth(1), 0.1f);
 }
+
+TEST_F(EkfExternalVisionTest, attitudeErrorFilterTimeConstantAtLowVisionRate)
+{
+	// GIVEN: 10 Hz vision in its own frame, much slower than the EKF update rate, moving along the vision x axis
+	_sensor_simulator._vio.setRateHz(10);
+	_sensor_simulator._vio.setVelocityFrameToLocalFRD();
+	_sensor_simulator._vio.setVelocity(Vector3f(1.f, 0.f, 0.f));
+	_sensor_simulator.runSeconds(_tilt_align_time);
+	_ekf->set_vehicle_at_rest(false);
+	_ekf_wrapper.enableExternalVisionVelocityFusion();
+	_sensor_simulator.startExternalVision();
+	_sensor_simulator.runSeconds(2.f);
+	ASSERT_TRUE(_ekf_wrapper.isIntendingExternalVisionVelocityFusion());
+
+	const auto heading_error = [this]() {
+		return atan2f(_ekf->aid_src_ev_vel().observation[1], _ekf->aid_src_ev_vel().observation[0]);
+	};
+
+	const float heading_error_before = heading_error();
+
+	// WHEN: the vision frame rotates by 20 deg without reporting a reset
+	const float rotation = math::radians(20.f);
+	_sensor_simulator._vio.setOrientation(Quatf(Eulerf(0.f, 0.f, -rotation)));
+	_sensor_simulator.runSeconds(10.f);
+	ASSERT_TRUE(_ekf_wrapper.isIntendingExternalVisionVelocityFusion());
+
+	// THEN: the filtered rotation to the EKF frame covers 63% of the step in one time constant (10 s)
+	EXPECT_NEAR(matrix::wrap_pi(heading_error() - heading_error_before) / rotation, 0.63f, 0.05f);
+}

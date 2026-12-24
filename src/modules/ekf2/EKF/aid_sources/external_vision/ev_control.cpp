@@ -128,6 +128,8 @@ void Ekf::updateEvAttitudeErrorFilter(extVisionSample &ev_sample, bool ev_reset)
 		_ev_q_error_initialized = true;
 
 	} else {
-		_ev_q_error_filt.update(q_error);
+		_ev_q_error_filt.update(q_error, ev_sample.time_us - _ev_q_error_filt_time_last_us);
 	}
+
+	_ev_q_error_filt_time_last_us = ev_sample.time_us;
 }
