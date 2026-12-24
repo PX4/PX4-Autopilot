@@ -415,6 +415,7 @@ A fixed-wing follows the rules above, with these differences:
   On this circle it descends to `RTL_DESCEND_ALT` above the goal, waits for `RTL_LAND_DELAY`, and lands as in [Land mode](../flight_modes_fw/land.md).
   Fixed-wing airframes set `RTL_LAND_DELAY` to -1 by default: the vehicle then keeps circling and does not land.
   A rally point or Home is not used if this circle leaves the geofence.
+  If you change `RTL_LOITER_RAD` during Return, switch to another mode and back to Return, so that the new circle is checked.
 - If Return starts within `RTL_LOITER_RAD` plus the waypoint acceptance radius of the rally point or Home, the vehicle is already on the circle and continues from there.
   Below `RTL_DESCEND_ALT` above the goal, it climbs on the circle first.
 - At a mission landing, it needs the whole leg to the landing item to line up and descend, so it joins that leg only at its start.
