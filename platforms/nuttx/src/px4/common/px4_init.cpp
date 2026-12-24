@@ -135,7 +135,7 @@ int px4_platform_init()
 
 	if (fd_buf >= 0) {
 		dup2(fd_buf, 1);
-		// keep stderr(2) untouched: the buffered console will use it to output to the original console
+		// stderr(2) stays untouched (the buffered console forwards to /dev/console itself)
 		close(fd_buf);
 	}
 
