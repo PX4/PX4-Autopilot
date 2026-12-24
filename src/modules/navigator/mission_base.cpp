@@ -940,8 +940,27 @@ void MissionBase::handleJoinRoute(WorkItemType &new_work_item_type, mission_item
 {
 	// The steps of a join are work items: JOIN_ROUTE to the branch-in point, then ROUTE_TRANSITION if a transition is planned there.
 	// Other handlers can put CLIMB before the first and ALIGN_HEADING before the second. Each call sets the step after _work_item_type.
-	if (!_route_join_position.valid() || handleUTurn(new_work_item_type, next_mission_items, num_found_items)) {
+	if (!_route_join_position.valid()) {
 		return;
+	}
+
+	if (_route_u_turn.type != mission_route::UTurnType::kNone) {
+		if (handleUTurn(new_work_item_type, next_mission_items, num_found_items)) {
+			return;
+		}
+
+		const bool cancelled_turn = _work_item_type == WorkItemType::WORK_ITEM_TYPE_ALIGN_HEADING
+					    && _route_join_transition == mission_route::VtolTransitionAction::kNone;
+
+		if (cancelled_turn || _work_item_type == WorkItemType::WORK_ITEM_TYPE_ROUTE_TRANSITION) {
+			// Keep the current altitude on the way to the branch-in point, even if alignment timed out.
+			_route_join_position.alt = _navigator->get_global_position()->alt;
+			_route_join_transition = mission_route::VtolTransitionAction::kNone;
+		}
+
+		// The turn is over: the branch-in point comes next.
+		_route_u_turn = {};
+		_work_item_type = WorkItemType::WORK_ITEM_TYPE_DEFAULT;
 	}
 
 	// A transition starts at the branch-in point or at a waypoint reached along the route.
