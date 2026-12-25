@@ -111,6 +111,11 @@ void RtlMissionFast::on_activation()
 
 bool RtlMissionFast::setNextMissionItem()
 {
+	if (_navigator->isMissionReturn() && _land_detected_sub.get().landed) {
+		// Mission Return ends at a landing, also if the mission flies on after it, for example after a delivery.
+		return false;
+	}
+
 	return (goToNextPositionItem() == PX4_OK);
 }
 

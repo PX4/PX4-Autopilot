@@ -41,6 +41,7 @@
 
 #include "rtl_mission_fast_reverse.h"
 #include "mission_item_utils.h"
+#include "mission_route_types.h"
 #include "navigator.h"
 
 #include <drivers/drv_hrt.h>
@@ -71,25 +72,39 @@ void RtlMissionFastReverse::on_inactivation()
 void RtlMissionFastReverse::on_activation()
 {
 	_home_pos_sub.update();
+	const float distance_to_home_m = get_distance_to_next_waypoint(_global_pos_sub.get().lat, _global_pos_sub.get().lon,
+					 _home_pos_sub.get().lat, _home_pos_sub.get().lon);
+	_above_home = _navigator->isMissionReturn()
+		      && _vehicle_status_sub.get().vehicle_type != vehicle_status_s::VEHICLE_TYPE_FIXED_WING
+		      && distance_to_home_m < _navigator->get_acceptance_radius();
 
 	// Discard the saved index if the mission was replaced.
 	if (_mission.mission_id != _mission_id_prior_rtl) {
 		_mission_index_prior_rtl = INT32_C(-1);
 	}
 
+	if (_above_home) {
+		// Already there, for example during the takeoff: do not fly to a waypoint first.
+		_mission_index_prior_rtl = 0;
+	}
+
 	// set mission item to closest item if not already in mission. If we are in mission, set to the previous item.
 	if (_mission_index_prior_rtl < INT32_C(0)) {
 		_is_current_planned_mission_item_valid = setMissionToClosestItem(_global_pos_sub.get().lat, _global_pos_sub.get().lon,
-				_global_pos_sub.get().alt, _home_pos_sub.get().alt, _vehicle_status_sub.get()) == PX4_OK;
+				_global_pos_sub.get().alt, _home_pos_sub.get().alt, _vehicle_status_sub.get(), _navigator->isMissionReturn()) == PX4_OK;
 
 	} else {
-		int32_t previous_mission_item_index;
+		int32_t start_index;
 		size_t num_found_items{0U};
-		getPreviousPositionItems(_mission_index_prior_rtl, &previous_mission_item_index,
-					 num_found_items, UINT8_C(1));
+		getPreviousPositionItems(_mission_index_prior_rtl, &start_index, num_found_items, UINT8_C(1));
+
+		if (num_found_items == 0U && _navigator->isMissionReturn()) {
+			// No waypoint passed yet: turn at the first one.
+			getNextPositionItems(_mission_index_prior_rtl, &start_index, num_found_items, UINT8_C(1));
+		}
 
 		if (num_found_items > 0U) {
-			setMissionIndex(previous_mission_item_index);
+			setMissionIndex(start_index);
 			_is_current_planned_mission_item_valid = isMissionValid();
 
 		} else {
@@ -125,15 +140,44 @@ void RtlMissionFastReverse::setActiveMissionItems()
 	WorkItemType new_work_item_type{WorkItemType::WORK_ITEM_TYPE_DEFAULT};
 	position_setpoint_triplet_s *pos_sp_triplet = _navigator->get_position_setpoint_triplet();
 
-	if (mission_item_contains_position(_mission_item)) {
+	if (_navigator->isMissionReturn() && PX4_ISFINITE(_mission_init_climb_altitude_amsl) && !_above_home
+	    && _vehicle_status_sub.get().vehicle_type == vehicle_status_s::VEHICLE_TYPE_ROTARY_WING) {
+		// Mission Return can start close to the ground, for example on the mission landing: climb in place first.
+		const vehicle_global_position_s &position = _global_pos_sub.get();
+		setLoiterToAltMissionItem(_mission_item, {position.lat, position.lon, _mission_init_climb_altitude_amsl, NAN},
+					  _navigator->get_default_loiter_rad());
+		mission_item_to_position_setpoint(_mission_item, &pos_sp_triplet->current);
+		new_work_item_type = WorkItemType::WORK_ITEM_TYPE_CLIMB;
+
+	} else if (mission_item_contains_position(_mission_item)) {
 		int32_t next_mission_item_index;
 		size_t num_found_items = 0;
 		getPreviousPositionItems(_mission.current_seq, &next_mission_item_index, num_found_items, 1u);
+
+		mission_item_s next_mission_item{};
+		const bool has_next_item = num_found_items > 0 && loadMissionItemFromCache(next_mission_item_index, next_mission_item);
+
+		if (_navigator->isMissionReturn()
+		    && (_mission_item.nav_cmd == NAV_CMD_LOITER_TO_ALT || mission_route::isLandingCmd(_mission_item.nav_cmd))) {
+			// The mission descended here, for example to a delivery. Fly over it, not lower than the mission came to it.
+			_mission_item.nav_cmd = NAV_CMD_WAYPOINT;
+			_mission_item.altitude = math::max(get_absolute_altitude_for_item(_mission_item), _global_pos_sub.get().alt);
+			_mission_item.frame = navigator_mission_item_s::FRAME_GLOBAL;
+
+			if (has_next_item) {
+				_mission_item.altitude = math::max(get_absolute_altitude_for_item(next_mission_item), _mission_item.altitude);
+			}
+		}
 
 		// If the current item is a takeoff item or there is no further position item start landing.
 		if (_mission_item.nav_cmd == NAV_CMD_TAKEOFF ||
 		    _mission_item.nav_cmd == NAV_CMD_VTOL_TAKEOFF ||
 		    num_found_items == 0) {
+			if (!_in_landing_phase) {
+				// The first landing step flies to this item, also after a climb in place. The next one flies to Home.
+				_work_item_type = _above_home ? WorkItemType::WORK_ITEM_TYPE_CLIMB : WorkItemType::WORK_ITEM_TYPE_DEFAULT;
+			}
+
 			handleLanding(new_work_item_type);
 			_in_landing_phase = true;
 
@@ -145,16 +189,8 @@ void RtlMissionFastReverse::setActiveMissionItems()
 			_in_landing_phase = false;
 		}
 
-		if (num_found_items > 0) {
-
-			const dm_item_t mission_dataman_id = static_cast<dm_item_t>(_mission.mission_dataman_id);
-			mission_item_s next_mission_item;
-			bool success = _dataman_cache.loadWait(mission_dataman_id, next_mission_item_index,
-							       reinterpret_cast<uint8_t *>(&next_mission_item), sizeof(mission_item_s), MAX_DATAMAN_LOAD_WAIT);
-
-			if (success) {
-				mission_item_to_position_setpoint(next_mission_item, &pos_sp_triplet->next);
-			}
+		if (has_next_item) {
+			mission_item_to_position_setpoint(next_mission_item, &pos_sp_triplet->next);
 		}
 
 		mission_item_to_position_setpoint(_mission_item, &pos_sp_triplet->current);
@@ -166,6 +202,9 @@ void RtlMissionFastReverse::setActiveMissionItems()
 			pos_sp_triplet->current.alt_acceptance_radius = FLT_MAX;
 		}
 	}
+
+	// Only climb at the start: a VTOL that started in forward flight does not climb once it hovers.
+	_mission_init_climb_altitude_amsl = NAN;
 
 	activateWorkItem(new_work_item_type);
 }

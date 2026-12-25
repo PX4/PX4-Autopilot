@@ -71,6 +71,7 @@
 #include "rtl_mission_fast_reverse.h"
 #include "mission_route_land_approaches.h"
 #include "mission_route_types.h"
+#include "support/event_recorder.h"
 #include "support/mission_route_cache_test_peer.h"
 #include "support/mission_route_test_helpers.h"
 #include "support/vector_mission_item_store.h"
@@ -330,10 +331,17 @@ using RtlDirectMissionLandTestPeer = RtlMissionTestPeer<RtlDirectMissionLand>;
 using RtlMissionFastTestPeer = RtlMissionTestPeer<RtlMissionFast>;
 using RtlMissionFastReverseTestPeer = RtlMissionTestPeer<RtlMissionFastReverse>;
 
+// Applies changed Navigator parameters.
+class RTLTestNavigator : public Navigator
+{
+public:
+	using Navigator::updateParams;
+};
+
 class RTLTest : public NavigatorDatamanTestBase
 {
 protected:
-	Navigator _navigator{};
+	RTLTestNavigator _navigator{};
 	RTLTestPeer _rtl{&_navigator};
 
 	void SetUp() override
@@ -3025,6 +3033,425 @@ TEST_F(RTLTest, QuickReturnReentryFollowsTheMissionFromTheClosestItem)
 
 	// the dataman is shared by every case in this binary, so leave the mission slot as it was found
 	EXPECT_TRUE(_dataman_client.clearSync(DM_KEY_WAYPOINTS_OFFBOARD_0));
+}
+
+// Mission Return of a VTOL in hover, which flies the mission path without the route cache.
+class MissionReturnTest : public RTLTest
+{
+protected:
+	// Home, waypoints 0 to 3 at 100, 200, 300 and 400 m north of it, then the landing (item 5) at 500 m
+	static constexpr float kPathAlt = kAlt + 50.f;
+
+	void SetUp() override
+	{
+		RTLTest::SetUp();
+
+		for (int i = 0; i < 4; ++i) {
+			const PositionYawSetpoint waypoint = makePositionYawSetpointFromOffset(kBaseLat, kBaseLon, 100.f * (i + 1), 0.f, kPathAlt);
+			_items.push_back(makeSafePointItem(waypoint.lat, waypoint.lon, kPathAlt, navigator_mission_item_s::FRAME_GLOBAL, NAV_CMD_WAYPOINT));
+		}
+
+		mission_item_s land_start{};
+		land_start.nav_cmd = NAV_CMD_DO_LAND_START;
+		_items.push_back(land_start);
+		const PositionYawSetpoint land = makePositionYawSetpointFromOffset(kBaseLat, kBaseLon, 500.f, 0.f, kAlt);
+		_items.push_back(makeSafePointItem(land.lat, land.lon, kAlt, navigator_mission_item_s::FRAME_GLOBAL, NAV_CMD_LAND));
+
+		for (mission_item_s &item : _items) {
+			item.autocontinue = true;
+		}
+
+		writeMissionToDataman(DM_KEY_WAYPOINTS_OFFBOARD_0, _items);
+		publishLandDetected(false);
+	}
+
+	// A delivery: the mission lands at item 2, 300 m north of Home, then flies on
+	void landOnTheWay()
+	{
+		_items[2].nav_cmd = NAV_CMD_LAND;
+		_items[2].altitude = kAlt;
+		_items[2].yaw = NAN;
+		writeMissionToDataman(DM_KEY_WAYPOINTS_OFFBOARD_0, _items);
+		_land_start_index = _land_index = 2;
+	}
+
+	void TearDown() override
+	{
+		// the dataman is shared by every case in this binary
+		EXPECT_TRUE(_dataman_client.clearSync(DM_KEY_WAYPOINTS_OFFBOARD_0));
+		RTLTest::TearDown();
+	}
+
+	void setParam(const char *name, int32_t value)
+	{
+		ASSERT_EQ(param_set(param_find(name), &value), PX4_OK);
+		_navigator.updateParams();
+		_rtl.updateParamsForTest();
+	}
+
+	void setNavState(uint8_t nav_state, uint8_t nav_state_user_intention, bool failsafe = false)
+	{
+		publishVehicleStatus(true, _vehicle_type, nav_state);
+		primeNavigatorState();
+		_navigator.get_vstatus()->nav_state_user_intention = nav_state_user_intention;
+		_navigator.get_vstatus()->failsafe = failsafe;
+	}
+
+	// The last cycle before Mission Return, with the mission at this item
+	void runBefore(float north_m, int32_t current_seq, uint8_t nav_state = vehicle_status_s::NAVIGATION_STATE_AUTO_MISSION,
+		       float alt = kPathAlt, uint32_t mission_id = 41)
+	{
+		mission_s mission = makeMissionHeader(mission_id, current_seq, 6);
+		mission.mission_dataman_id = DM_KEY_WAYPOINTS_OFFBOARD_0;
+		mission.land_start_index = _land_start_index;
+		mission.land_index = _land_index;
+		publishMission(mission);
+		setMissionResultValid(mission);
+		publishGlobalPosition(makePositionYawSetpointFromOffset(kBaseLat, kBaseLon, north_m, 0.f, alt));
+		setNavState(nav_state, nav_state);
+		_rtl.run(false);
+	}
+
+	void runMissionReturn(bool failsafe = false)
+	{
+		setNavState(vehicle_status_s::NAVIGATION_STATE_AUTO_RTL, vehicle_status_s::NAVIGATION_STATE_AUTO_MISSION_RETURN, failsafe);
+		_rtl.run(true);
+	}
+
+	void expectFliesTo(float north_m, float alt)
+	{
+		const PositionYawSetpoint expected = makePositionYawSetpointFromOffset(kBaseLat, kBaseLon, north_m, 0.f, alt);
+		const position_setpoint_s &current = _navigator.get_position_setpoint_triplet()->current;
+		EXPECT_TRUE(current.valid);
+		EXPECT_NEAR(current.lat, expected.lat, 1e-7);
+		EXPECT_NEAR(current.lon, expected.lon, 1e-7);
+		EXPECT_NEAR(current.alt, expected.alt, 0.1f);
+	}
+
+	std::vector<mission_item_s> _items;
+	int32_t _land_start_index{4};
+	int32_t _land_index{5};
+	uint8_t _vehicle_type{vehicle_status_s::VEHICLE_TYPE_ROTARY_WING};
+};
+
+// WHY: Mission Return flies along the mission with every RTL_TYPE. MIS_RTN_GOAL sets where it ends, and says so to the
+// operator. The checks that read rtl_status need the Return that RTL_TYPE sets.
+// WHAT: goal 0 flies back to Home, also when the landing is closer. Goal 1 takes the closer end. rtl_status stays.
+TEST_F(MissionReturnTest, FollowsTheMissionToItsGoalWithEveryReturnType)
+{
+	const struct {
+		int32_t goal;
+		int32_t current_seq;
+		bool to_landing;
+	} cases[] {{0, 1, false}, {0, 3, false}, {1, 1, false}, {1, 3, true}};
+
+	for (const int32_t rtl_type : {0, 2, 4, 5, 7}) {
+		for (const auto &c : cases) {
+			SCOPED_TRACE(::testing::Message() << "RTL_TYPE " << rtl_type << ", MIS_RTN_GOAL " << c.goal << ", item " << c.current_seq);
+			setParam("RTL_TYPE", rtl_type);
+			setParam("MIS_RTN_GOAL", c.goal);
+			runBefore(100.f * c.current_seq + 50.f, c.current_seq);
+			uORB::SubscriptionData<rtl_status_s> rtl_status_sub{ORB_ID(rtl_status)};
+			navigator_test::EventRecorder events;
+
+			runMissionReturn();
+
+			EXPECT_EQ(_rtl.rtlTypeForTest(), c.to_landing ? RTL::RtlType::RTL_MISSION_FAST : RTL::RtlType::RTL_MISSION_FAST_REVERSE);
+			EXPECT_TRUE(events.sent(c.to_landing ? events::ID("rtl_mission_return_to_landing") : events::ID("rtl_mission_return_to_home")));
+			EXPECT_FALSE(rtl_status_sub.update());
+			_rtl.run(false);
+		}
+	}
+
+	// On the ground it does not fly anywhere
+	publishLandDetected(true);
+	runBefore(0.f, 0);
+	navigator_test::EventRecorder events;
+	runMissionReturn();
+	EXPECT_FALSE(events.sent(events::ID("rtl_mission_return_to_home")));
+}
+
+// WHY: started from Mission, also after a pause in Hold, the vehicle is between two waypoints and must not first fly on
+// to the wrong one. The mission can end close to its start: the way back must not begin at a waypoint far ahead.
+// WHAT: from Mission it starts at the waypoint behind or ahead, also when the other one is closer. From another mode it
+// starts at the closest waypoint. For the way back, the ones after the current item do not count, unless it is the first.
+TEST_F(MissionReturnTest, StartsAtTheWaypointBehindOrAhead)
+{
+	static constexpr uint8_t kMission = vehicle_status_s::NAVIGATION_STATE_AUTO_MISSION;
+	static constexpr uint8_t kHold = vehicle_status_s::NAVIGATION_STATE_AUTO_LOITER;
+	static constexpr uint8_t kPosition = vehicle_status_s::NAVIGATION_STATE_POSCTL;
+	const struct {
+		int32_t goal;
+		int32_t current_seq;
+		uint8_t nav_states_before[2];
+		float north_m;
+		float first_waypoint_m;
+	} cases[] {
+		{0, 2, {kMission, kMission}, 280.f, 200.f},
+		{0, 2, {kMission, kHold}, 280.f, 200.f},
+		{0, 2, {kPosition, kPosition}, 280.f, 300.f},
+		{0, 2, {kPosition, kHold}, 280.f, 300.f},
+		{0, 1, {kPosition, kPosition}, 390.f, 200.f},
+		{0, 0, {kPosition, kPosition}, 390.f, 400.f},
+		{0, 5, {kPosition, kPosition}, 500.f, 400.f}, // not the landing
+		{1, 3, {kMission, kMission}, 320.f, 400.f},
+		{1, 3, {kMission, kHold}, 320.f, 400.f},
+		{1, 3, {kPosition, kPosition}, 320.f, 300.f},
+	};
+
+	// With RTL_TYPE 4, the executor of the last Return is still there when Mission Return starts
+	for (const int32_t rtl_type : {0, 4}) {
+		for (const auto &c : cases) {
+			SCOPED_TRACE(::testing::Message() << "RTL_TYPE " << rtl_type << ", MIS_RTN_GOAL " << c.goal << ", " << c.north_m
+				     << " m north, nav_state " << (int)c.nav_states_before[0] << " then " << (int)c.nav_states_before[1]);
+			setParam("RTL_TYPE", rtl_type);
+			setParam("MIS_RTN_GOAL", c.goal);
+
+			for (const uint8_t nav_state : c.nav_states_before) {
+				runBefore(c.north_m, c.current_seq, nav_state);
+			}
+
+			runMissionReturn();
+
+			expectFliesTo(c.first_waypoint_m, kPathAlt);
+			_rtl.run(false);
+		}
+	}
+}
+
+// WHY: Commander can publish the new mode while Navigator still runs its last cycle in Mission mode.
+// WHAT: the vehicle still starts at the waypoint behind it, not at the closest one.
+TEST_F(MissionReturnTest, StartsBehindWhenTheModeChangesDuringACycle)
+{
+	runBefore(280.f, 2);
+	publishVehicleStatus(true, _vehicle_type, vehicle_status_s::NAVIGATION_STATE_AUTO_RTL);
+	_rtl.run(false);
+
+	runMissionReturn();
+	expectFliesTo(200.f, kPathAlt);
+}
+
+// WHY: an upload sets the current item to 0. Taken as progress, the vehicle would fly straight to the first waypoint.
+// WHAT: after an upload during a pause it starts at the closest waypoint. The same mission again changes nothing.
+TEST_F(MissionReturnTest, StartsAtTheClosestWaypointAfterAnUpload)
+{
+	const struct {
+		uint32_t mission_id;
+		float first_waypoint_m;
+	} cases[] {{42, 300.f}, {41, 200.f}};
+
+	for (const auto &c : cases) {
+		SCOPED_TRACE(::testing::Message() << "uploaded mission " << c.mission_id);
+		runBefore(280.f, 2);
+		runBefore(280.f, 0, vehicle_status_s::NAVIGATION_STATE_AUTO_LOITER, kPathAlt, c.mission_id);
+		runMissionReturn();
+		expectFliesTo(c.first_waypoint_m, kPathAlt);
+		_rtl.run(false);
+	}
+}
+
+// WHY: the operator can also pause Mission Return itself, and PX4 lands or descends while the position is lost. If the
+// mission ends close to its first leg, the closest waypoint can be the last one: the whole mission backwards.
+// WHAT: after the pause it goes on to the same waypoint, also on the last leg.
+TEST_F(MissionReturnTest, GoesOnAfterAPause)
+{
+	_items[3].lat = makePositionYawSetpointFromOffset(kBaseLat, kBaseLon, 150.f, 0.f, kPathAlt).lat;
+	writeMissionToDataman(DM_KEY_WAYPOINTS_OFFBOARD_0, _items);
+	runBefore(280.f, 2);
+	runMissionReturn();
+	expectFliesTo(200.f, kPathAlt);
+
+	runBefore(240.f, 1, vehicle_status_s::NAVIGATION_STATE_AUTO_LOITER);
+	runMissionReturn();
+	expectFliesTo(200.f, kPathAlt);
+
+	publishGlobalPosition(makePositionYawSetpointFromOffset(kBaseLat, kBaseLon, 200.f, 0.f, kPathAlt));
+	runMissionReturn();
+	expectFliesTo(100.f, kPathAlt);
+
+	for (const uint8_t pause : {
+		     vehicle_status_s::NAVIGATION_STATE_AUTO_LOITER, vehicle_status_s::NAVIGATION_STATE_AUTO_LAND,
+		     vehicle_status_s::NAVIGATION_STATE_DESCEND
+	     }) {
+		SCOPED_TRACE(::testing::Message() << "nav_state " << (int)pause);
+		runBefore(160.f, 0, pause);
+		runBefore(160.f, 0, pause);
+		runMissionReturn();
+		expectFliesTo(100.f, kPathAlt);
+	}
+}
+
+// WHY: above Home the vehicle has arrived, for example when the operator stops the mission during the takeoff.
+// WHAT: a vehicle that hovers there lands at once, from any mode and at any item.
+TEST_F(MissionReturnTest, LandsWhenItHoversAboveHome)
+{
+	const struct {
+		uint8_t nav_state;
+		int32_t current_seq;
+	} cases[] {
+		{vehicle_status_s::NAVIGATION_STATE_AUTO_MISSION, 0},
+		{vehicle_status_s::NAVIGATION_STATE_AUTO_MISSION, 3},
+		{vehicle_status_s::NAVIGATION_STATE_POSCTL, 0},
+	};
+
+	for (const auto &c : cases) {
+		SCOPED_TRACE(::testing::Message() << "nav_state " << (int)c.nav_state << ", item " << c.current_seq);
+		runBefore(2.f, c.current_seq, c.nav_state, kAlt + 20.f);
+		runMissionReturn();
+		expectFliesTo(0.f, kAlt);
+		EXPECT_EQ(_navigator.get_position_setpoint_triplet()->current.type, position_setpoint_s::SETPOINT_TYPE_LAND);
+		_rtl.run(false);
+	}
+}
+
+// WHY: a direct flight to Home would leave the mission path. A fixed-wing needs height and distance before it turns.
+// WHAT: before the first waypoint, the vehicle turns back at this waypoint, a fixed-wing also when it is above Home.
+TEST_F(MissionReturnTest, TurnsBackAtTheFirstWaypoint)
+{
+	runBefore(50.f, 0);
+	runMissionReturn();
+	expectFliesTo(100.f, kPathAlt);
+	_rtl.run(false);
+
+	_vehicle_type = vehicle_status_s::VEHICLE_TYPE_FIXED_WING;
+	runBefore(2.f, 0, vehicle_status_s::NAVIGATION_STATE_AUTO_MISSION, kAlt + 20.f);
+	runMissionReturn();
+	expectFliesTo(100.f, kPathAlt);
+}
+
+// WHY: a delivery mission lands at the customer and flies on. On the way back that landing is only a point on the path.
+// WHAT: the vehicle flies over it at the altitude of the waypoint before it, or stays higher, then flies on. It climbs to
+// that altitude if it starts there close to the ground.
+TEST_F(MissionReturnTest, FliesOverALandingOnTheWayBack)
+{
+	landOnTheWay();
+
+	for (const float alt : {kPathAlt + 30.f, kPathAlt, kAlt + 5.f}) {
+		SCOPED_TRACE(::testing::Message() << "starts " << alt - kAlt << " m high");
+		const float alt_over_landing = std::max(alt, kPathAlt);
+		runBefore(320.f, 3, vehicle_status_s::NAVIGATION_STATE_AUTO_MISSION, alt);
+		runMissionReturn();
+		expectFliesTo(300.f, alt_over_landing);
+		const position_setpoint_s &next = _navigator.get_position_setpoint_triplet()->next; // it does not stop above the landing
+		EXPECT_TRUE(next.valid);
+		EXPECT_NEAR(next.lat, makePositionYawSetpointFromOffset(kBaseLat, kBaseLon, 200.f, 0.f, kPathAlt).lat, 1e-7);
+
+		publishGlobalPosition(makePositionYawSetpointFromOffset(kBaseLat, kBaseLon, 300.f, 0.f, alt_over_landing));
+		runMissionReturn();
+		expectFliesTo(200.f, kPathAlt);
+		_rtl.run(false);
+	}
+}
+
+// WHY: a landing often starts with a loiter that descends. Mission flew there higher, for example over a hill.
+// WHAT: on the way back to the loiter, the vehicle climbs to the altitude of the waypoint before it, then flies on.
+TEST_F(MissionReturnTest, ClimbsToALoiterThatDescended)
+{
+	_items[3].nav_cmd = NAV_CMD_LOITER_TO_ALT;
+	_items[3].altitude = kAlt + 20.f;
+	writeMissionToDataman(DM_KEY_WAYPOINTS_OFFBOARD_0, _items);
+	runBefore(450.f, 5, vehicle_status_s::NAVIGATION_STATE_AUTO_MISSION, kAlt + 20.f);
+	runMissionReturn();
+	expectFliesTo(400.f, kPathAlt);
+
+	publishGlobalPosition(makePositionYawSetpointFromOffset(kBaseLat, kBaseLon, 400.f, 0.f, kPathAlt));
+	runMissionReturn();
+	expectFliesTo(300.f, kPathAlt);
+}
+
+// WHY: Mission takes off again after a delivery. Mission Return ends at the landing, where people can be close.
+// WHAT: with goal 1 the vehicle lands at the customer and stays on the ground.
+TEST_F(MissionReturnTest, StaysOnTheGroundAfterALandingOnTheWay)
+{
+	landOnTheWay();
+	setParam("MIS_RTN_GOAL", 1);
+	runBefore(300.f, 2);
+	runMissionReturn();
+	EXPECT_EQ(_navigator.get_position_setpoint_triplet()->current.type, position_setpoint_s::SETPOINT_TYPE_LAND);
+
+	publishLandDetected(true);
+	runMissionReturn();
+	EXPECT_EQ(_navigator.get_position_setpoint_triplet()->current.type, position_setpoint_s::SETPOINT_TYPE_LAND);
+}
+
+// WHY: while Mission checks a new geofence, Return flies directly to Home. Mission Return never leaves the mission path.
+// WHAT: with a geofence that Mission has not checked yet, it still flies back over the waypoints.
+TEST_F(MissionReturnTest, FollowsTheMissionWhileAGeofenceLoads)
+{
+	runBefore(280.f, 2);
+	mission_s mission = uORB::SubscriptionData<mission_s> {ORB_ID(mission)}.get();
+	mission.geofence_id++;
+	publishMission(mission);
+
+	runMissionReturn();
+	EXPECT_EQ(_rtl.rtlTypeForTest(), RTL::RtlType::RTL_MISSION_FAST_REVERSE);
+	expectFliesTo(200.f, kPathAlt);
+}
+
+// WHY: the operator can start Mission Return to Home just above the landing, where obstacles can be close.
+// WHAT: below the waypoint it flies back to, the vehicle climbs in place first.
+TEST_F(MissionReturnTest, ClimbsBeforeItLeavesTheLanding)
+{
+	runBefore(500.f, 5, vehicle_status_s::NAVIGATION_STATE_AUTO_MISSION, kAlt + 2.f);
+	runMissionReturn();
+	runMissionReturn();
+	expectFliesTo(500.f, kPathAlt);
+
+	publishGlobalPosition(makePositionYawSetpointFromOffset(kBaseLat, kBaseLon, 500.f, 0.f, kPathAlt));
+	runMissionReturn();
+	expectFliesTo(400.f, kPathAlt);
+}
+
+// WHY: the first waypoint can be away from Home. A direct flight to Home after the climb would leave the mission path.
+// WHAT: below the last leg, the vehicle climbs in place, then flies to the first waypoint, then to Home.
+TEST_F(MissionReturnTest, FliesOverTheFirstWaypointAfterTheClimb)
+{
+	runBefore(150.f, 1, vehicle_status_s::NAVIGATION_STATE_AUTO_MISSION, kAlt + 2.f);
+	runMissionReturn();
+	runMissionReturn();
+	expectFliesTo(150.f, kPathAlt);
+
+	publishGlobalPosition(makePositionYawSetpointFromOffset(kBaseLat, kBaseLon, 150.f, 0.f, kPathAlt));
+	runMissionReturn();
+	expectFliesTo(100.f, kPathAlt);
+
+	publishGlobalPosition(makePositionYawSetpointFromOffset(kBaseLat, kBaseLon, 100.f, 0.f, kPathAlt));
+	runMissionReturn();
+	expectFliesTo(0.f, kPathAlt);
+}
+
+// WHY: a VTOL climbs on its way in forward flight. A climb to the altitude of the first leg once it hovers costs energy.
+// WHAT: it starts in forward flight below the path, hovers after a quad-chute and flies on without a climb.
+TEST_F(MissionReturnTest, ClimbsOnlyAtTheStart)
+{
+	_vehicle_type = vehicle_status_s::VEHICLE_TYPE_FIXED_WING;
+	runBefore(280.f, 2, vehicle_status_s::NAVIGATION_STATE_AUTO_MISSION, kAlt + 20.f);
+	runMissionReturn();
+	expectFliesTo(200.f, kPathAlt);
+
+	_vehicle_type = vehicle_status_s::VEHICLE_TYPE_ROTARY_WING;
+	publishGlobalPosition(makePositionYawSetpointFromOffset(kBaseLat, kBaseLon, 200.f, 0.f, kPathAlt));
+	runMissionReturn();
+	expectFliesTo(100.f, kPathAlt);
+}
+
+// WHY: Mission Return and Return share the nav_state, so for Navigator a change between them is no mode change.
+// WHAT: a failsafe starts the Return of RTL_TYPE, here direct to Home. After it, Mission Return starts at the closest waypoint.
+TEST_F(MissionReturnTest, FailsafeReplacesItWithTheReturnOfReturnType)
+{
+	runBefore(280.f, 2);
+	runMissionReturn();
+	ASSERT_EQ(_rtl.rtlTypeForTest(), RTL::RtlType::RTL_MISSION_FAST_REVERSE);
+
+	runMissionReturn(true);
+	EXPECT_EQ(_rtl.rtlTypeForTest(), RTL::RtlType::RTL_DIRECT);
+	EXPECT_TRUE(_rtl.directActiveForTest());
+
+	publishGlobalPosition(makePositionYawSetpointFromOffset(kBaseLat, kBaseLon, 120.f, 0.f, kPathAlt));
+	runMissionReturn();
+	EXPECT_EQ(_rtl.rtlTypeForTest(), RTL::RtlType::RTL_MISSION_FAST_REVERSE);
+	EXPECT_FALSE(_rtl.directActiveForTest());
+	expectFliesTo(100.f, kPathAlt);
 }
 
 #if defined(CONFIG_MODULES_VTOL_ATT_CONTROL) && CONFIG_MODULES_VTOL_ATT_CONTROL

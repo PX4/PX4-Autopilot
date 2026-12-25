@@ -1057,6 +1057,10 @@ void Navigator::run()
 		/* Do stuff according to navigation state set by commander */
 		NavigatorMode *navigation_mode_new{nullptr};
 
+		// Mission Return to Home also leaves a mission landing. Only a fixed-wing that cannot hover finishes its approach.
+		const bool can_hover = _vstatus.is_vtol || _vstatus.vehicle_type != vehicle_status_s::VEHICLE_TYPE_FIXED_WING;
+		const bool leave_mission_landing = isMissionReturn() && !missionReturnConsidersLanding() && can_hover;
+
 		switch (_vstatus.nav_state) {
 		case vehicle_status_s::NAVIGATION_STATE_AUTO_MISSION:
 			_pos_sp_triplet_published_invalid_once = false;
@@ -1078,7 +1082,7 @@ void Navigator::run()
 		case vehicle_status_s::NAVIGATION_STATE_AUTO_RTL:
 
 			// If we are already in mission landing, do not switch.
-			if (_navigation_mode == &_mission && _mission.isLanding()) {
+			if (_navigation_mode == &_mission && _mission.isLanding() && !leave_mission_landing) {
 				navigation_mode_new = &_mission;
 				break;
 
@@ -2015,7 +2019,9 @@ void Navigator::mode_completed(uint8_t nav_state, uint8_t result)
 	mode_completed_s mode_completed{};
 	mode_completed.timestamp = hrt_absolute_time();
 	mode_completed.result = result;
-	mode_completed.nav_state = nav_state;
+	// A mode executor waits for the mode that it started.
+	mode_completed.nav_state = (nav_state == vehicle_status_s::NAVIGATION_STATE_AUTO_RTL && isMissionReturn())
+				   ? vehicle_status_s::NAVIGATION_STATE_AUTO_MISSION_RETURN : nav_state;
 	_mode_completed_pub.publish(mode_completed);
 }
 

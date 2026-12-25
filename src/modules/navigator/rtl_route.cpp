@@ -48,6 +48,13 @@
 #include <px4_platform_common/events.h>
 #include <systemlib/mavlink_log.h>
 
+bool RTL::canFollowRoute() const
+{
+	// A VTOL also reports ROTARY_WING in hover and in both transitions.
+	return !_vehicle_status_sub.get().is_vtol
+	       && _vehicle_status_sub.get().vehicle_type == vehicle_status_s::VEHICLE_TYPE_ROTARY_WING;
+}
+
 void RTL::selectRoute(ReturnSelection &selection)
 {
 	// The follower plans and flies the route. This destination is used only if the follower cannot be allocated:
@@ -89,6 +96,10 @@ void RTL::updateRoute()
 			_route_hold_reported = false;
 			mavlink_log_info(_navigator->get_mavlink_log_pub(), "Return: mission route found\t");
 			events::send(events::ID("rtl_route_found"), events::Log::Info, "Return: mission route found");
+		}
+
+		if (_mission_return) {
+			reportMissionReturnGoal();
 		}
 
 	} else if (had_route) {

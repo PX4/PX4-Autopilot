@@ -1,3 +1,5 @@
+# What a Return with the current RTL_TYPE does. Mission Return does not update it.
+
 uint64 timestamp                      # time since system start (microseconds)
 
 uint32 safe_points_id 		      # unique ID of active set of safe_point_items

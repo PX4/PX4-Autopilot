@@ -352,6 +352,7 @@ protected:
 		status.is_vtol = is_vtol;
 		status.arming_state = armed ? vehicle_status_s::ARMING_STATE_ARMED : vehicle_status_s::ARMING_STATE_DISARMED;
 		status.nav_state = vehicle_status_s::NAVIGATION_STATE_AUTO_RTL;
+		status.nav_state_user_intention = _nav_state_user_intention;
 		_vehicle_status_pub.publish(status);
 		*_navigator.get_vstatus() = status;
 
@@ -494,6 +495,7 @@ protected:
 	}
 
 	RouteTestNavigator _navigator{};
+	uint8_t _nav_state_user_intention{vehicle_status_s::NAVIGATION_STATE_AUTO_RTL};
 	DatamanClient _dataman_client{};
 	uORB::Publication<mission_s> _mission_pub{ORB_ID(mission)};
 	uORB::Publication<vehicle_status_s> _vehicle_status_pub{ORB_ID(vehicle_status)};
@@ -1933,6 +1935,51 @@ TEST_F(RtlRouteReturnTest, NewHomeDuringTheRouteReplans)
 	EXPECT_NEAR(plan.goal_position.lon, new_home.lon, 1e-7);
 	EXPECT_EQ(FollowerPeer::workItem(_rtl.follower()), WorkItemType::WORK_ITEM_TYPE_JOIN_ROUTE);
 	EXPECT_TRUE(_rtl.follower().isPlanUpToDate(mission));
+}
+
+// WHY: Mission Return ends at Home or at the mission landing (MIS_RTN_GOAL), never at a rally point. A mode executor
+// waits for the mode that it started.
+// WHAT: a rally point is closest, then the landing, then Home. Goal 0 flies back to Home, goal 1 on to the landing. It
+// says so at the start and after an upload, and completes as Mission Return. rtl_status keeps the Return of RTL_TYPE.
+TEST_F(RtlRouteReturnTest, MissionReturnFollowsTheRouteToItsGoal)
+{
+	setParam("RTL_TYPE", int32_t{0});
+	_nav_state_user_intention = vehicle_status_s::NAVIGATION_STATE_AUTO_MISSION_RETURN;
+	uORB::SubscriptionData<mode_completed_s> mode_completed_sub{ORB_ID(mode_completed)};
+
+	for (const int32_t goal : {0, 1}) {
+		SCOPED_TRACE(::testing::Message() << "MIS_RTN_GOAL " << goal);
+		setParam("MIS_RTN_GOAL", goal);
+		_navigator.updateParams();
+		const uint32_t goal_event = goal == 1 ? events::ID("rtl_mission_return_to_landing") : events::ID("rtl_mission_return_to_home");
+		publishVehicle(false);
+		moveTo(50.f, 200.f, kRouteAlt);
+		mission_s mission = loadRoute(squareMission(), {rallyPoint(50.f, 230.f)}, 3);
+		(void)_rtl_status_sub.update();
+		(void)mode_completed_sub.update();
+		navigator_test::EventRecorder events;
+
+		_rtl.run(true);
+
+		ASSERT_EQ(_rtl.rtlTypeForTest(), RTL::RtlType::RTL_MISSION_SAFE_POINT_FOLLOW);
+		EXPECT_EQ(_rtl.follower().plan().goal_type, goal == 1 ? mission_route::GoalType::kMissionLand : mission_route::GoalType::kHome);
+		EXPECT_TRUE(events.sent(goal_event));
+
+		mission = uploadCopy(mission, 32, DM_KEY_WAYPOINTS_OFFBOARD_1);
+		loadRouteCache(mission);
+		markMissionChecked(mission);
+		_rtl.run(true);
+		EXPECT_TRUE(events.sent(goal_event));
+
+		for (int step = 0; (step < 10) && (FollowerPeer::missionItem(_rtl.follower()).nav_cmd != NAV_CMD_IDLE); ++step) {
+			reachStep();
+		}
+
+		ASSERT_TRUE(mode_completed_sub.update());
+		EXPECT_EQ(mode_completed_sub.get().nav_state, vehicle_status_s::NAVIGATION_STATE_AUTO_MISSION_RETURN);
+		EXPECT_FALSE(_rtl_status_sub.update());
+		_rtl.run(false);
+	}
 }
 
 // Commander can correct the Home altitude after takeoff. A new plan would pick up the corrected Home altitude.

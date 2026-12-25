@@ -135,6 +135,8 @@ struct RtlRouteRequest : MissionResumeRequest {
 	/** Home position, a goal only without a usable safe point (altitude: home_altitude_amsl). NAN without Home. */
 	double home_lat{static_cast<double>(NAN)};
 	double home_lon{static_cast<double>(NAN)};
+	bool use_safe_points{true};
+	bool use_mission_landing{true};
 };
 
 /** @brief Mission join plan produced by the planner. */

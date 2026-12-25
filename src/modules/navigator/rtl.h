@@ -139,8 +139,10 @@ private:
 	/** Selects the destination of the current RTL_TYPE, then applies it. */
 	void setRtlTypeAndDestination();
 
-	/** Starts at Home, then lets the policy of the current RTL_TYPE change the selection. */
+	/** Starts at Home, then lets the policy of Mission Return or of the current RTL_TYPE change the selection. */
 	ReturnSelection selectReturn();
+	/** Mission Return: along the mission path, whatever RTL_TYPE is. MIS_RTN_GOAL sets where it ends. */
+	void selectMissionReturn(ReturnSelection &selection);
 	/** RTL_TYPE 0, 1 and 3: the closest allowed of Home, the mission landing and the rally points. */
 	void selectClosest(int32_t rtl_type, ReturnSelection &selection);
 	/** RTL_TYPE 2 and 4: follow the mission, or go to Home without a valid mission. */
@@ -213,8 +215,12 @@ private:
 	/** Runs the selected executor active, then the other one inactive. */
 	void runExecutors();
 
+	/** Tells the operator where Mission Return ends. */
+	void reportMissionReturnGoal();
+
 #if CONFIG_NAVIGATOR_FULL_MISSION_CACHE_SIZE > 0
-	/** RTL_TYPE 7 on a multicopter with the mission route cache. */
+	/** RTL_TYPE 7 and Mission Return follow the route on a multicopter with the mission route cache. */
+	bool canFollowRoute() const;
 	void selectRoute(ReturnSelection &selection);
 
 	/**
@@ -239,6 +245,9 @@ private:
 	loiter_point_s selectLandingApproach(const PositionYawSetpoint &destination) const;
 
 	hrt_abstime _destination_check_time{0};
+	bool _mission_return{false}; ///< the active Return is a Mission Return
+	int32_t _flown_mission_index{-1}; ///< the item ahead on the mission path, kept during a pause, or -1
+	uint32_t _flown_mission_id{0}; ///< the mission of this item, an upload can replace it during the pause
 
 	RtlBase *_rtl_mission_type_handle{nullptr};
 	RtlType _rtl_type{RtlType::RTL_DIRECT};

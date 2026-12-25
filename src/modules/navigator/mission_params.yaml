@@ -100,6 +100,17 @@ parameters:
       default: 30
       unit: m
       min: 0
+    MIS_RTN_GOAL:
+      description:
+        short: Where Mission Return ends
+        long: |-
+          Mission Return flies along the mission path, whatever RTL_TYPE is, and does not use rally points.
+          If the mission also lands on the way, for example for a delivery, use 0: with 1 the vehicle can end there.
+      type: enum
+      values:
+        0: Home
+        1: Home or the mission landing, whichever is closer along the path
+      default: 0
     MIS_COMMAND_TOUT:
       description:
         short: Timeout to allow the payload to execute the mission command

@@ -70,11 +70,8 @@ private:
 	MissionTraversalType traversalType() const override { return MissionTraversalType::IgnoreDoJump; }
 	void handleLanding(WorkItemType &new_work_item_type);
 
-	// Mission target recorded before RTL and the mission it belongs to.
-	int32_t _mission_index_prior_rtl{INT32_C(-1)};
-	uint32_t _mission_id_prior_rtl{0};
-
 	bool _in_landing_phase{false};
+	bool _above_home{false}; ///< Mission Return started in hover above Home: land there
 
 	uORB::SubscriptionData<home_position_s> _home_pos_sub{ORB_ID(home_position)};		/**< home position subscription */
 	DEFINE_PARAMETERS_CUSTOM_PARENT(

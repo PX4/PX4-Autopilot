@@ -61,6 +61,13 @@ public:
 	/** Refresh the cached mission before RTL selects the destination and activates this mode. */
 	void refreshMission() { updateMavlinkMission(); }
 
+	/** Mission Return: the item ahead on the mission path and its mission, or -1 to start at the closest item. */
+	void setMissionIndexPriorRtl(int32_t mission_index, uint32_t mission_id)
+	{
+		_mission_index_prior_rtl = mission_index;
+		_mission_id_prior_rtl = mission_id;
+	}
+
 #if CONFIG_NAVIGATOR_GEOFENCE_AVOIDANCE
 	virtual matrix::Vector2d getRtlPlannerDestination() { return {(double)NAN, (double)NAN}; }
 #endif // CONFIG_NAVIGATOR_GEOFENCE_AVOIDANCE
@@ -79,4 +86,8 @@ protected:
 		item.autocontinue = true;
 		item.time_inside = 0.f;
 	}
+
+	// Mission target recorded before RTL and the mission it belongs to.
+	int32_t _mission_index_prior_rtl{INT32_C(-1)};
+	uint32_t _mission_id_prior_rtl{0};
 };

@@ -86,6 +86,24 @@ void RTL::on_inactive()
 	_home_pos_sub.update();
 	_wind_sub.update();
 
+	// Navigator's status of this cycle: the one read above can already contain the next mode.
+	switch (_navigator->get_vstatus()->nav_state) {
+	case vehicle_status_s::NAVIGATION_STATE_AUTO_MISSION:
+		_flown_mission_index = _mission_sub.get().current_seq;
+		_flown_mission_id = _mission_sub.get().mission_id;
+		break;
+
+	case vehicle_status_s::NAVIGATION_STATE_AUTO_LOITER:
+	case vehicle_status_s::NAVIGATION_STATE_AUTO_LAND:
+	case vehicle_status_s::NAVIGATION_STATE_DESCEND:
+		// A pause, or a short loss of the position: the vehicle is still at the same place on the mission.
+		break;
+
+	default:
+		_flown_mission_index = -1;
+		break;
+	}
+
 	parameters_update();
 
 	if (_rtl_mission_type_handle) {
@@ -121,6 +139,19 @@ void RTL::on_inactivation()
 	}
 
 	_rtl_direct.run(false);
+
+	_flown_mission_index = -1;
+
+	if (_mission_return && _rtl_mission_type_handle) {
+		// After a pause it goes on to the same waypoint. On the way back, the item ahead is the one after it.
+		_mission_sub.update();
+		_flown_mission_index = _mission_sub.get().current_seq;
+		_flown_mission_id = _mission_sub.get().mission_id;
+
+		if (_rtl_type == RtlType::RTL_MISSION_FAST_REVERSE) {
+			++_flown_mission_index;
+		}
+	}
 }
 
 void RTL::publishRemainingTimeEstimate(float fallback_safe_time_estimate)
@@ -168,11 +199,20 @@ void RTL::on_activation()
 		_rtl_mission_type_handle->refreshMission();
 	}
 
+	_mission_return = _navigator->isMissionReturn();
 	_init_failure_reported = RtlType::NONE;
 	setRtlTypeAndDestination();
 
+	if (_mission_return && _rtl_mission_type_handle) {
+		_rtl_mission_type_handle->setMissionIndexPriorRtl(_flown_mission_index, _flown_mission_id);
+	}
+
 	switch (_init_failure_reported) {
 	case RtlType::NONE:
+		if (_mission_return) {
+			reportMissionReturnGoal();
+		}
+
 		break;
 
 #if CONFIG_NAVIGATOR_FULL_MISSION_CACHE_SIZE > 0
@@ -203,6 +243,13 @@ void RTL::on_active()
 	_mission_sub.update();
 	_home_pos_sub.update();
 	_wind_sub.update();
+
+	if (_mission_return != _navigator->isMissionReturn()) {
+		// Return and Mission Return replaced each other: start again, as they may go to different places.
+		on_inactivation();
+		on_activation();
+		return;
+	}
 
 #if CONFIG_NAVIGATOR_FULL_MISSION_CACHE_SIZE > 0
 
@@ -264,6 +311,11 @@ RTL::ReturnSelection RTL::selectReturn()
 	ReturnSelection selection{};
 	selection.destination = homeDestination();
 
+	if (_navigator->isMissionReturn()) {
+		selectMissionReturn(selection);
+		return selection;
+	}
+
 	switch (rtl_type) {
 	case RTL_TYPE_MISSION_FAST:
 	case RTL_TYPE_MISSION_FAST_OR_REVERSE:
@@ -281,9 +333,7 @@ RTL::ReturnSelection RTL::selectReturn()
 	case RTL_TYPE_ROUTE_SAFE_POINT:
 #if CONFIG_NAVIGATOR_FULL_MISSION_CACHE_SIZE > 0
 
-		// A VTOL also reports ROTARY_WING in hover and in both transitions.
-		if (!_vehicle_status_sub.get().is_vtol
-		    && _vehicle_status_sub.get().vehicle_type == vehicle_status_s::VEHICLE_TYPE_ROTARY_WING) {
+		if (canFollowRoute()) {
 			selectRoute(selection);
 			break;
 		}
@@ -300,6 +350,54 @@ RTL::ReturnSelection RTL::selectReturn()
 	}
 
 	return selection;
+}
+
+void RTL::selectMissionReturn(ReturnSelection &selection)
+{
+#if CONFIG_NAVIGATOR_FULL_MISSION_CACHE_SIZE > 0
+
+	if (canFollowRoute()) {
+		selectRoute(selection);
+		return;
+	}
+
+#endif // CONFIG_NAVIGATOR_FULL_MISSION_CACHE_SIZE
+
+	// Never direct to Home: without a usable mission the executor holds, and Commander starts a Return.
+	const bool to_mission_landing = _navigator->missionReturnConsidersLanding() && hasMissionLandStart() && reverseIsFurther();
+	selection.executor = to_mission_landing ? RtlType::RTL_MISSION_FAST : RtlType::RTL_MISSION_FAST_REVERSE;
+}
+
+void RTL::reportMissionReturnGoal()
+{
+	if (_navigator->get_land_detected()->landed) {
+		return;
+	}
+
+	bool to_mission_landing = _rtl_type == RtlType::RTL_MISSION_FAST;
+
+#if CONFIG_NAVIGATOR_FULL_MISSION_CACHE_SIZE > 0
+
+	if (_rtl_type == RtlType::RTL_MISSION_SAFE_POINT_FOLLOW) {
+		if (!_route_follower->plan().valid()) {
+			// Reported once a route is found.
+			return;
+		}
+
+		to_mission_landing = _route_follower->plan().goal_type == mission_route::GoalType::kMissionLand;
+	}
+
+#endif // CONFIG_NAVIGATOR_FULL_MISSION_CACHE_SIZE
+
+	if (to_mission_landing) {
+		mavlink_log_info(_navigator->get_mavlink_log_pub(), "Mission Return: flying to the mission landing\t");
+		events::send(events::ID("rtl_mission_return_to_landing"), events::Log::Info,
+			     "Mission Return: flying to the mission landing");
+
+	} else {
+		mavlink_log_info(_navigator->get_mavlink_log_pub(), "Mission Return: flying to Home\t");
+		events::send(events::ID("rtl_mission_return_to_home"), events::Log::Info, "Mission Return: flying to Home");
+	}
 }
 
 float RTL::homeAltitudeForRelativeItems() const
@@ -496,6 +594,11 @@ void RTL::applyReturn(const ReturnSelection &selection)
 
 void RTL::publishStatus(uint8_t rtl_type, uint8_t safe_point_index, bool has_vtol_approach)
 {
+	if (_navigator->isMissionReturn()) {
+		// The checks that read rtl_status ask what a Return with the current RTL_TYPE would do.
+		return;
+	}
+
 	const MissionRouteCache &mission_route_cache = _navigator->get_mission_route_cache();
 
 	rtl_status_s rtl_status{};

@@ -330,6 +330,16 @@ public:
 	// Return
 	bool in_rtl_state() const { return _vstatus.nav_state == vehicle_status_s::NAVIGATION_STATE_AUTO_RTL; }
 
+	/** Mission Return is selected and no failsafe replaced it. Its nav_state is AUTO_RTL, as for a Return. */
+	bool isMissionReturn() const
+	{
+		return _vstatus.nav_state_user_intention == vehicle_status_s::NAVIGATION_STATE_AUTO_MISSION_RETURN
+		       && !_vstatus.failsafe;
+	}
+
+	/** Mission Return may end at the mission landing (MIS_RTN_GOAL 1), else it always flies to Home. */
+	bool missionReturnConsidersLanding() const { return _param_mis_rtn_goal.get() == 1; }
+
 	bool abort_landing();
 
 	void geofence_breach_check();
@@ -534,6 +544,7 @@ private:
 		(ParamFloat<px4::params::MIS_YAW_TMT>)        _param_mis_yaw_tmt,
 		(ParamFloat<px4::params::MIS_YAW_ERR>)        _param_mis_yaw_err,
 		(ParamInt<px4::params::MIS_LND_ABRT_ALT>)     _param_mis_lnd_abrt_alt,
+		(ParamInt<px4::params::MIS_RTN_GOAL>)         _param_mis_rtn_goal,
 		(ParamFloat<px4::params::MIS_COMMAND_TOUT>) _param_mis_command_tout
 	)
 };

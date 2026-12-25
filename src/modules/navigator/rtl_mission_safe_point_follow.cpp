@@ -92,6 +92,11 @@ void RtlMissionSafePointFollow::planRoute(const mission_s &mission)
 		request.home_lon = home_position.lon;
 	}
 
+	if (_navigator->isMissionReturn()) {
+		request.use_safe_points = false;
+		request.use_mission_landing = _navigator->missionReturnConsidersLanding();
+	}
+
 	// A rally point or Home that the vehicle cannot reach or wait above inside the fence is not used.
 	const mission_route::GeofencePathChecker path_checker{_navigator->get_geofence()};
 	const MissionRoutePlanner planner{route_cache, &path_checker};
