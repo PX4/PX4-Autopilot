@@ -281,6 +281,15 @@ function(px4_os_add_flags)
 
 	add_compile_options($<$<COMPILE_LANGUAGE:C>:-Wbad-function-cast>)
 
+	if("${CMAKE_CXX_COMPILER_ID}" MATCHES "Clang")
+		# GNU extensions that C++ has another way for: case 1 ... 5, typeof, #define NAME(args...)
+		add_compile_options(
+			$<$<COMPILE_LANGUAGE:CXX>:-Wgnu-case-range>
+			$<$<COMPILE_LANGUAGE:CXX>:-Wlanguage-extension-token>
+			$<$<COMPILE_LANGUAGE:CXX>:-Wvariadic-macros>
+		)
+	endif()
+
 endfunction()
 
 #=============================================================================

@@ -1025,7 +1025,14 @@ Commander::handle_command(const vehicle_command_s &cmd)
 							desired_nav_state = vehicle_status_s::NAVIGATION_STATE_GUIDED_COURSE;
 							break;
 
-						case PX4_CUSTOM_SUB_MODE_EXTERNAL1...PX4_CUSTOM_SUB_MODE_EXTERNAL8:
+						case PX4_CUSTOM_SUB_MODE_EXTERNAL1:
+						case PX4_CUSTOM_SUB_MODE_EXTERNAL2:
+						case PX4_CUSTOM_SUB_MODE_EXTERNAL3:
+						case PX4_CUSTOM_SUB_MODE_EXTERNAL4:
+						case PX4_CUSTOM_SUB_MODE_EXTERNAL5:
+						case PX4_CUSTOM_SUB_MODE_EXTERNAL6:
+						case PX4_CUSTOM_SUB_MODE_EXTERNAL7:
+						case PX4_CUSTOM_SUB_MODE_EXTERNAL8:
 							desired_nav_state = vehicle_status_s::NAVIGATION_STATE_EXTERNAL1 + (custom_sub_mode - PX4_CUSTOM_SUB_MODE_EXTERNAL1);
 							break;
 
