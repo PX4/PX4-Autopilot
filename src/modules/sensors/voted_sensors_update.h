@@ -225,12 +225,12 @@ private:
 	bool _parameter_update{false};
 
 	DEFINE_PARAMETERS(
-#if defined(CONFIG_SENSORS_IMU_INCONSISTENCY_CHECK)
+		PARAMS_IF(CONFIG_SENSORS_IMU_INCONSISTENCY_CHECK)
 		(ParamFloat<px4::params::SENS_IMU_INC_RAT>) _param_sens_imu_inc_rat,
 		(ParamFloat<px4::params::SENS_IMU_INC_ANG>) _param_sens_imu_inc_ang,
 		(ParamFloat<px4::params::SENS_IMU_INC_ACC>) _param_sens_imu_inc_acc,
 		(ParamFloat<px4::params::SENS_IMU_INC_VEL>) _param_sens_imu_inc_vel,
-#endif // CONFIG_SENSORS_IMU_INCONSISTENCY_CHECK
+		PARAMS_ENDIF // CONFIG_SENSORS_IMU_INCONSISTENCY_CHECK
 		(ParamInt<px4::params::SENS_IMU_MODE>) _param_sens_imu_mode
 	)
 

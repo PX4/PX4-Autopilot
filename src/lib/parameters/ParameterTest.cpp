@@ -248,6 +248,51 @@ TEST_F(ParameterTest, testDefineParametersTableCustomParent)
 	EXPECT_EQ(autostart2, child._param_sys_autostart.get());
 }
 
+// Parts of a list that depend on build options. The dropped parts name a parameter that
+// does not exist, so the class only compiles if nothing of them is left.
+#define PARAM_TABLE_OPTION_SET 1
+
+class ParamTableOptions : public ModuleParams
+{
+public:
+	ParamTableOptions() : ModuleParams(nullptr) {}
+
+	DEFINE_PARAMETERS(
+		PARAMS_IF(PARAM_TABLE_OPTION_SET)
+		(ParamFloat<px4::params::CP_DIST>) _param_cp_dist,
+		PARAMS_IF(PARAM_TABLE_OPTION_NOT_SET)
+		(ParamFloat<px4::params::NO_PARAMETER>) _param_no_parameter,
+		PARAMS_ENDIF
+		PARAMS_ENDIF
+		PARAMS_IF_NOT(PARAM_TABLE_OPTION_SET)
+		(ParamFloat<px4::params::NO_PARAMETER>) _param_no_parameter,
+		PARAMS_ENDIF
+		(ParamInt<px4::params::SYS_AUTOSTART>) _param_sys_autostart
+		PARAMS_IF_NOT(PARAM_TABLE_OPTION_NOT_SET)
+		, (ParamFloat<px4::params::CP_DELAY>) _param_cp_delay
+		PARAMS_ENDIF
+	)
+};
+
+TEST_F(ParameterTest, testDefineParametersOptions)
+{
+	const float dist = 3.5f, delay = 0.25f;
+	const int32_t autostart = 4001;
+
+	// GIVEN: non-default values for the parameters that are in the list
+	ASSERT_EQ(0, param_set(param_handle(px4::params::CP_DIST), &dist));
+	ASSERT_EQ(0, param_set(param_handle(px4::params::SYS_AUTOSTART), &autostart));
+	ASSERT_EQ(0, param_set(param_handle(px4::params::CP_DELAY), &delay));
+
+	// WHEN: the module is constructed
+	ParamTableOptions module;
+
+	// THEN: they are loaded
+	EXPECT_FLOAT_EQ(dist, module._param_cp_dist.get());
+	EXPECT_EQ(autostart, module._param_sys_autostart.get());
+	EXPECT_FLOAT_EQ(delay, module._param_cp_delay.get());
+}
+
 // A BSON null in an import resets the param (a delta tombstone on flash boards).
 TEST_F(ParameterTest, testImportTombstoneResets)
 {
