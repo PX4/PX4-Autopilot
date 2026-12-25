@@ -68,6 +68,7 @@ set_property(SOURCE logged_topics.cpp util_parse.cpp APPEND PROPERTY
 )
 
 px4_add_unit_gtest(SRC ULogMessagesTest.cpp)
+px4_add_functional_gtest(SRC LogWriterFileTest.cpp LINKLIBS modules__logger version)
 
 if(BUILD_TESTING)
 	# Separate library for pure parsing functions (testable without PX4 dependencies)

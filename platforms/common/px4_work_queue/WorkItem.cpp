@@ -108,7 +108,7 @@ void WorkItem::Deinit()
 		// which would deadlock waiting on ourselves.
 		if (!pthread_equal(pthread_self(), wq_temp->runner_tid())) {
 			while (wq_temp->is_running(this)) {
-				px4_usleep(100);
+				system_usleep(100); // lockstep time can stand still until this thread goes on
 			}
 		}
 
