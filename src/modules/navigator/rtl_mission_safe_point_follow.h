@@ -86,6 +86,7 @@ public:
 private:
 	friend class RtlMissionSafePointFollowTestPeer;
 
+	/** Also sets up a planned VTOL transition at the waypoint just reached. handleJoinRoute() then sets its steps. */
 	bool setNextMissionItem() override;
 	void setActiveMissionItems() override;
 	void onMissionItemReached() override;

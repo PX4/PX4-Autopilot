@@ -354,6 +354,7 @@ bool RtlMissionSafePointFollow::setNextMissionItem()
 
 	if (_route_join_transition != mission_route::VtolTransitionAction::kNone) {
 		// The steps of a join change the flight mode at the waypoint just reached: turn, transition, fly on.
+		// That waypoint takes the place of the branch-in point, so JOIN_ROUTE counts as flown.
 		_route_join_position = {_mission_item.lat, _mission_item.lon, get_absolute_altitude_for_item(_mission_item)};
 		_work_item_type = WorkItemType::WORK_ITEM_TYPE_JOIN_ROUTE;
 	}
@@ -517,7 +518,7 @@ void RtlMissionSafePointFollow::handleGoal(WorkItemType &new_work_item_type, mis
 
 		if (wait) {
 			if (fixed_wing && land_delay > -FLT_EPSILON) {
-				// With the landing as the next item, it can already configure for it on the circle (FW_LND_EARLYCFG).
+				// Show the landing to FW_LND_EARLYCFG only if the wait ends automatically.
 				num_found_items = 1u;
 				next_mission_items[0u] = _mission_item;
 			}

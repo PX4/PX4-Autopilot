@@ -119,10 +119,10 @@ void Mission::activateMissionWithRouteJoin()
 
 		// A fixed-wing needs its whole landing sequence to line up and descend, so it does not join a leg of it.
 		// Example: sent beside the final approach on the way to item 2, it flies on to item 2.
-		const bool joins_landing_sequence = (lands_as_fixed_wing || takeoff_is_next) && hasMissionLandStart()
-						    && plan.first_mission_item_index >= _mission.land_start_index;
+		const bool may_join_landing_sequence = !lands_as_fixed_wing && !takeoff_is_next;
+		const bool joins_landing_sequence = hasMissionLandStart() && plan.first_mission_item_index >= _mission.land_start_index;
 
-		if (!never_has_route && !joins_landing_sequence) {
+		if (!never_has_route && (!joins_landing_sequence || may_join_landing_sequence)) {
 			applyRouteJoin(plan);
 		}
 	}

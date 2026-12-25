@@ -298,7 +298,7 @@ TEST_F(VtolPusherFailureTest, PusherAssistBelowThresholdIsNoPusherFailure)
 
 // Return along the mission route changes to forward flight itself. A front transition commanded from outside would fly the
 // vehicle away from its goal, as in the other Return types.
-TEST_F(VtolPusherFailureTest, ReturnAcceptsOnlyItsOwnFrontTransition)
+TEST_F(VtolPusherFailureTest, ReturnDeniesOnlyExternalFrontTransitions)
 {
 	VtolAttitudeControl attc;
 	commandTransition(attc, vtol_vehicle_status_s::VEHICLE_VTOL_STATE_MC, false); // after the command of an earlier test

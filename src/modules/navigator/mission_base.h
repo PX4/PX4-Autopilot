@@ -149,7 +149,10 @@ protected:
 	/** Holding for a join or flying to its branch-in point. */
 	bool joiningRoute() const { return waitingForRoute() || _route_join_position.valid(); }
 
-	/** Also true for a VTOL in forward flight. */
+	/**
+	 * True for a fixed-wing, and for a VTOL in forward flight, but not during a transition. Reads get_vstatus() of Navigator.
+	 * _vehicle_status_sub of this class is updated at other times, so do not test both in one condition.
+	 */
 	bool isFixedWing() const;
 
 	/** The planner inputs that Mission and Return share: where the vehicle is, how it flies and its leg search margin. */
