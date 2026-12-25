@@ -981,6 +981,8 @@ void MissionBase::resetJoinRouteState()
 void MissionBase::handleJoinRoute(WorkItemType &new_work_item_type, mission_item_s next_mission_items[],
 				  size_t &num_found_items)
 {
+	// The steps of a join are work items: JOIN_ROUTE to the branch-in point, then ROUTE_TRANSITION if a transition is planned there.
+	// Other handlers can put CLIMB before the first and ALIGN_HEADING before the second. Each call sets the step after _work_item_type.
 	if (!_route_join_position.valid()) {
 		return;
 	}
@@ -998,7 +1000,8 @@ void MissionBase::handleJoinRoute(WorkItemType &new_work_item_type, mission_item
 	const bool front_transition = _route_join_transition == mission_route::VtolTransitionAction::kFrontTransition;
 
 	if (at_branch_in) {
-		// Flown by handleVtolTransition(), which turns towards the next item before a front transition.
+		// Flown by handleVtolTransition(). It can set ALIGN_HEADING instead, to turn the vehicle towards the next item first.
+		// After that turn, this step is set again.
 		new_work_item_type = WorkItemType::WORK_ITEM_TYPE_ROUTE_TRANSITION;
 
 		// A front transition flies straight on for about 120 m, so it goes along the route: next to a waypoint, the vehicle turns
