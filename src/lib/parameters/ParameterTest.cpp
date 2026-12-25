@@ -33,11 +33,14 @@
 
 #include <lib/tinybson/tinybson.h>
 #include <px4_platform_common/module_params.h>
+#include <px4_platform_common/workqueue.h>
 #include <uORB/Subscription.hpp>
 #include <uORB/topics/obstacle_distance.h>
 #include <uORB/uORBManager.hpp>
 
 #include <gtest/gtest.h>
+#include <atomic>
+#include <thread>
 #include <fcntl.h>
 #include <unistd.h>
 
@@ -280,4 +283,44 @@ TEST_F(ParameterTest, testImportTombstoneResets)
 	int32_t rev = 0;
 	ASSERT_EQ(0, param_get(param_handle(px4::params::RC1_REV), &rev));
 	EXPECT_EQ(-1, rev);
+}
+
+// In lockstep, a save runs on a work queue, and simulated time stands still until that is done.
+TEST_F(ParameterTest, testFailedSaveWhileTimeStandsStill)
+{
+	work_queues_init(); // for the shutdown lock
+
+	// GIVEN: simulated time that stands still, and a file that can't be written
+	timespec now{1, 0};
+	px4_clock_settime(CLOCK_MONOTONIC, &now);
+	ASSERT_EQ(0, param_set_default_file("/dev/null/parameters.bson"));
+
+	// WHEN: we save the parameters
+	std::atomic<int> result{0};
+	std::thread thread([&result]() {
+		const int ret = param_save_default(true);
+		result = (ret == 0) ? 1 : -1;
+	});
+
+	for (int ms = 0; ms < 2000 && result == 0; ++ms) {
+		system_usleep(1000);
+	}
+
+	// THEN: it fails, instead of waiting for the time
+	EXPECT_EQ(-1, result);
+
+	// If it waits, it needs the time to go on
+	std::atomic<bool> joined{false};
+	std::thread clock([&]() {
+		while (!joined) {
+			now.tv_sec++;
+			px4_clock_settime(CLOCK_MONOTONIC, &now);
+			system_usleep(1000);
+		}
+	});
+
+	thread.join();
+	joined = true;
+	clock.join();
+	ASSERT_EQ(0, param_set_default_file(nullptr));
 }
