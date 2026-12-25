@@ -58,6 +58,15 @@ After transitioning the vehicle heads towards the 3D position defined in the mis
 
 A VTOL mission requires a `VTOL Takeoff` mission item (`MAV_CMD_NAV_VTOL_TAKEOFF`) to takeoff (or a `MAV_CMD_NAV_TAKEOFF` when the vehicle is in MC mode); if however the vehicle is already flying when the mission is started the takeoff item will be treated as a normal waypoint.
 
+## Smart Mission Rejoin {#smart-mission-rejoin}
+
+<Badge type="tip" text="main (PX4 v2.0)" />
+
+Enable [MIS_ROUTE_JOIN](../advanced_config/parameter_reference.md#MIS_ROUTE_JOIN) to rejoin the uploaded route when Mission mode resumes a mission while airborne, for example after a GoTo.
+The vehicle flies to a nearby mission leg in its current flight mode, changes there to the flight mode of that leg, and continues the mission.
+Otherwise it rejoins like a [multicopter](../flight_modes_mc/mission.md#smart-mission-rejoin) in multicopter mode and like a [fixed-wing](../flight_modes_fw/mission.md#smart-mission-rejoin) in fixed-wing mode.
+See the [Quick Start](../concept/mission_route_planning.md#quick-start) for setup and tuning, and [VTOL](../concept/mission_route_planning.md#rejoin-vtol) for the transitions.
+
 ## See Also
 
 - [Mission Mode (MC)](../flight_modes_mc/mission.md)

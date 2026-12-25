@@ -95,6 +95,7 @@ protected:
 #if CONFIG_NAVIGATOR_FULL_MISSION_CACHE_SIZE > 0
 		WORK_ITEM_TYPE_WAIT_FOR_ROUTE,	/**< hold until Mission can join the route */
 		WORK_ITEM_TYPE_JOIN_ROUTE,	/**< fly a virtual branch-in waypoint before resuming the route */
+		WORK_ITEM_TYPE_ROUTE_TRANSITION,	/**< VTOL: change to the flight mode of the route leg */
 		WORK_ITEM_TYPE_BRANCH_OFF,	/**< fly the virtual waypoint where Return leaves the route */
 		WORK_ITEM_TYPE_MOVE_TO_LOITER,	/**< fixed-wing: fly to the circle above the Return destination */
 		WORK_ITEM_TYPE_LAND_DELAY,	/**< wait above the Return destination before landing */
@@ -119,10 +120,13 @@ protected:
 
 #if CONFIG_NAVIGATOR_FULL_MISSION_CACHE_SIZE > 0
 	/**
-	 * Branch-in point of a pending route join, valid until the waypoint is reached or the join is cancelled.
+	 * Branch-in point of a pending route join, valid until the vehicle flies on from there or the join is cancelled.
 	 * In MissionBase so that other mission modes, such as a Return along the route, can join the route too.
 	 */
 	mission_route::Position _route_join_position{};
+
+	/** Transition of a VTOL at the branch-in point. */
+	mission_route::VtolTransitionAction _route_join_transition{mission_route::VtolTransitionAction::kNone};
 
 	/** DO_JUMP edge being flown, so a rejoin stays on an active loop. */
 	mission_route::ActiveJumpAnchor _active_jump_anchor{};
@@ -472,11 +476,11 @@ protected:
 	bool position_setpoint_equal(const position_setpoint_s *p1, const position_setpoint_s *p2) const;
 
 #if CONFIG_NAVIGATOR_FULL_MISSION_CACHE_SIZE > 0
-	/** Cancel a pending route join and end its branch-in work item. */
+	/** Cancel a pending route join and end its work item. */
 	void resetJoinRouteState();
 
 	/**
-	 * @brief Handle a pending route join: fly the branch-in waypoint before the loaded item
+	 * @brief Handle a pending route join: before the loaded item, fly the branch-in waypoint and change the flight mode there
 	 *
 	 * @param new_work_item_type new work item type state machine to be set
 	 * @param next_mission_items the next mission items after the current mission item
