@@ -3204,6 +3204,18 @@ TEST_F(MissionRouteUTurnTest, VtolTurnsInHoverWithoutSpaceForTheCircle)
 	}
 }
 
+// With MIS_UTURN_TYPE 1 a VTOL flies no circle, so the fence check of the circle is not asked.
+TEST_F(MissionRouteUTurnTest, TurnInHoverByParameterAsksNoCircleCheck)
+{
+	_checker.u_turn_available = false;
+	auto request = flyingSouth(true);
+	request.u_turn_in_hover = true;
+	mission_route::MissionResumePlan plan{};
+	ASSERT_EQ(_planner.planMissionResumeJoin(request, plan), mission_route::FailureReason::kNone);
+	EXPECT_EQ(plan.u_turn.type, UTurnType::kHover);
+	EXPECT_FALSE(_checker.checked_u_turn_vehicle.valid());
+}
+
 // WHY: a fast vehicle that flies straight at the centre cannot swing onto the circle in time, and crosses it.
 // WHAT: the checked circle is at least twice as wide as its tightest turn. The flown circle stays the same.
 TEST_F(MissionRouteUTurnTest, CheckedCircleHasRoomForTheTightestTurn)
