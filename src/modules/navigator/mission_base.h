@@ -93,9 +93,10 @@ protected:
 		WORK_ITEM_TYPE_DEFAULT,		/**< default mission item */
 		WORK_ITEM_TYPE_CLIMB,		/**< takeoff before moving to waypoint */
 #if CONFIG_NAVIGATOR_FULL_MISSION_CACHE_SIZE > 0
-		WORK_ITEM_TYPE_WAIT_FOR_ROUTE,	/**< brake and hold until Mission can join the route */
+		WORK_ITEM_TYPE_WAIT_FOR_ROUTE,	/**< hold until Mission can join the route */
 		WORK_ITEM_TYPE_JOIN_ROUTE,	/**< fly a virtual branch-in waypoint before resuming the route */
 		WORK_ITEM_TYPE_BRANCH_OFF,	/**< fly the virtual waypoint where Return leaves the route */
+		WORK_ITEM_TYPE_MOVE_TO_LOITER,	/**< fixed-wing: fly to the circle above the Return destination */
 		WORK_ITEM_TYPE_LAND_DELAY,	/**< wait above the Return destination before landing */
 #endif // CONFIG_NAVIGATOR_FULL_MISSION_CACHE_SIZE
 		WORK_ITEM_TYPE_MOVE_TO_LAND,	/**< move to land waypoint before descent */
@@ -126,13 +127,25 @@ protected:
 	/** DO_JUMP edge being flown, so a rejoin stays on an active loop. */
 	mission_route::ActiveJumpAnchor _active_jump_anchor{};
 
-	/** Brake and hold where the vehicle stops, at its current altitude. Sets only the current setpoint. */
+	/**
+	 * Hold at the current altitude: a multicopter brakes and stops, a fixed-wing circles around its position.
+	 * Sets only the current setpoint.
+	 */
 	void holdForRoute();
 
 	bool waitingForRoute() const { return _work_item_type == WorkItemType::WORK_ITEM_TYPE_WAIT_FOR_ROUTE; }
 
 	/** Holding for a join or flying to its branch-in point. */
 	bool joiningRoute() const { return waitingForRoute() || _route_join_position.valid(); }
+
+	/**
+	 * True for a fixed-wing, and for a VTOL in forward flight, but not during a transition. Reads get_vstatus() of Navigator.
+	 * _vehicle_status_sub of this class is updated at other times, so do not test both in one condition.
+	 */
+	bool isFixedWing() const;
+
+	/** The planner inputs that Mission and Return share: where the vehicle is, how it flies and its leg search margin. */
+	void fillRouteRequest(mission_route::MissionResumeRequest &request) const;
 #else
 	static constexpr bool waitingForRoute() { return false; }
 	static constexpr bool joiningRoute() { return false; }
@@ -149,6 +162,14 @@ protected:
 	virtual void onMissionItemReached();
 #else
 	void onMissionItemReached();
+#endif // CONFIG_NAVIGATOR_FULL_MISSION_CACHE_SIZE
+
+	/** After an aborted landing, the mission continues at the start of its landing sequence. */
+#if CONFIG_NAVIGATOR_FULL_MISSION_CACHE_SIZE > 0
+	// Virtual, because the route Return can also abort a landing at a rally point or Home.
+	virtual bool abortRestartsMissionLanding() { return true; }
+#else
+	static constexpr bool abortRestartsMissionLanding() { return true; }
 #endif // CONFIG_NAVIGATOR_FULL_MISSION_CACHE_SIZE
 
 	void finishReachedItem(bool report_reached);
@@ -395,8 +416,12 @@ protected:
 	 */
 	virtual void setActiveMissionItems() = 0;
 
-	/** Update the previous setpoint before activating the next work item. */
-	void updatePreviousSetpointIfChanged(const position_setpoint_s &old_current);
+	/**
+	 * Update the previous setpoint before activating the next work item.
+	 * joining_route: from the start of a route join up to its first route item. A fixed-wing then follows a line to the
+	 * branch-in point.
+	 */
+	void updatePreviousSetpointIfChanged(const position_setpoint_s &old_current, bool joining_route = false);
 
 	/** Start the prepared work item and publish its mission progress and setpoints. */
 	void activateWorkItem(WorkItemType work_item_type);
@@ -664,6 +689,11 @@ private:
 
 	DEFINE_PARAMETERS_CUSTOM_PARENT(
 		ModuleParams,
+#if CONFIG_NAVIGATOR_FULL_MISSION_CACHE_SIZE > 0
+		(ParamFloat<px4::params::MIS_MC_SEG_DIST>) _param_mis_mc_seg_dist,
+		(ParamFloat<px4::params::MIS_FW_SEG_DIST>) _param_mis_fw_seg_dist,
+		(ParamFloat<px4::params::MIS_FW_UTURN_PEN>) _param_mis_fw_uturn_pen,
+#endif // CONFIG_NAVIGATOR_FULL_MISSION_CACHE_SIZE
 		(ParamInt<px4::params::MIS_MNT_YAW_CTL>) _param_mis_mnt_yaw_ctl
 	)
 

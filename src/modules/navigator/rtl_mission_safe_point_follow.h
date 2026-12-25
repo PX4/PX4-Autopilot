@@ -34,8 +34,8 @@
 /**
  * @file rtl_mission_safe_point_follow.h
  *
- * Return along the mission route (RTL_TYPE 7, multicopters): join the route, follow it to the mission landing or leave
- * it for a rally point or Home, and land there. Built only with the mission route cache.
+ * Return along the mission route (RTL_TYPE 7, multicopters and fixed-wings): join the route, follow it to the mission
+ * landing or leave it for a rally point or Home, and land there. Built only with the mission route cache.
  *
  * @author Jonas Perolini <jonspero@me.com>
  */
@@ -60,6 +60,9 @@ public:
 	/** Idle on the ground: Return started there or landed at its goal. */
 	bool isIdle() const { return _mission_item.nav_cmd == NAV_CMD_IDLE; }
 
+	/** A fixed-wing on its final descent. It cannot stop near the ground, so it lands even if the route is outdated. */
+	bool isCommittedToLand() const { return isFixedWing() && isDescending(); }
+
 	rtl_time_estimate_s calc_rtl_time_estimate() override;
 
 	/**
@@ -82,6 +85,7 @@ private:
 	bool setNextMissionItem() override;
 	void setActiveMissionItems() override;
 	void onMissionItemReached() override;
+	bool abortRestartsMissionLanding() override;
 
 	/** Only the final descent onto the goal, also a precision landing. */
 	bool isDescending() const;
@@ -92,7 +96,13 @@ private:
 	 */
 	void completeReturnOnGround(bool mark_mission_finished);
 
+	/** A fixed-wing on the approach waypoints or the final descent of the mission landing. */
+	bool isOnFixedWingMissionLanding();
+
 	bool matchesMissionSource(const mission_s &mission) const;
+
+	/** False once an upload replaced the flown mission, even if it is the same one again. */
+	bool fliesUploadedMission();
 
 	/** RTL supplies the mission when it replans, including after an upload. */
 	void updateMavlinkMission() override {}
@@ -112,20 +122,26 @@ private:
 	/** The route item after the current one, or the branch-off point in place of its item. */
 	bool loadNextRouteItem(mission_item_s &mission_item);
 
-	/** Set the lookahead to what Return flies next: the route waypoint, the branch-off point or the point above the landing. */
+	/**
+	 * Set the lookahead to what Return flies next: the route waypoint, the branch-off point, or for the mission landing
+	 * the point above it (multicopter) or the landing itself (fixed-wing).
+	 */
 	void prepareRouteLookahead(int32_t index, mission_item_s &item) const;
 
 	/** A climb in place before flying to the branch-in waypoint or directly to a rally point or Home. */
 	void handleInitialClimb(WorkItemType &new_work_item_type, mission_item_s next_mission_items[], size_t &num_found_items);
 
-	/** The steps at the goal: the branch-off point, the move above the goal, RTL_LAND_DELAY and the landing. */
+	/**
+	 * The steps at the goal: the branch-off point, the move above the goal (a fixed-wing: to a circle around it),
+	 * RTL_LAND_DELAY and the landing.
+	 */
 	void handleGoal(WorkItemType &new_work_item_type, mission_item_s next_mission_items[], size_t &num_found_items);
 
 	/** The landing at a rally point or at Home. */
 	void setGoalLandItem(mission_item_s &mission_item) const;
 
-	/** Wait at the lower of the arrival altitude and RTL_DESCEND_ALT above the goal. */
-	float waitAltitude(float arrival_altitude) const;
+	/** Wait RTL_DESCEND_ALT above the goal. A multicopter that arrives lower waits there instead of climbing. */
+	float waitAltitude(float vehicle_altitude) const;
 
 	void addRemainingLegsToTimeEstimate();
 
@@ -137,10 +153,10 @@ private:
 
 	DEFINE_PARAMETERS_CUSTOM_PARENT(
 		RtlBase,
-		(ParamFloat<px4::params::MIS_MC_SEG_DIST>) _param_mis_mc_seg_dist,
 		(ParamFloat<px4::params::RTL_RP_SEG_DIST>) _param_rtl_rp_seg_dist,
 		(ParamFloat<px4::params::RTL_DESCEND_ALT>) _param_rtl_descend_alt,
 		(ParamFloat<px4::params::RTL_LAND_DELAY>) _param_rtl_land_delay,
+		(ParamFloat<px4::params::RTL_LOITER_RAD>) _param_rtl_loiter_rad,
 		(ParamInt<px4::params::RTL_PLD_MD>) _param_rtl_pld_md
 	)
 };

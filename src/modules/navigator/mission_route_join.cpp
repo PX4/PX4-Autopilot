@@ -130,16 +130,10 @@ bool Mission::shouldJoinRoute() const
 
 bool Mission::planRouteJoin(mission_route::MissionResumePlan &plan) const
 {
-	const vehicle_global_position_s &global_position = _global_pos_sub.get();
-
 	mission_route::MissionResumeRequest request{};
-	request.vehicle_position = {global_position.lat, global_position.lon, global_position.alt};
+	fillRouteRequest(request);
 	request.mission_index = _mission.current_seq;
 	request.active_jump_anchor = _active_jump_anchor;
-	request.projection_search_distance_m = _param_mis_mc_seg_dist.get();
-	request.acceptance_radius_m = _navigator->get_acceptance_radius();
-	request.home_altitude_amsl = _navigator->get_home_position()->valid_alt
-				     ? _navigator->get_home_position()->alt : NAN;
 
 	const mission_route::GeofencePathChecker path_checker{_navigator->get_geofence()};
 	MissionRoutePlanner planner{_navigator->get_mission_route_cache(), &path_checker};

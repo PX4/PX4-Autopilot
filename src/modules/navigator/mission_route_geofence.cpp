@@ -114,7 +114,7 @@ bool GeofencePathChecker::checkHomeLeg(const Position &route_start, const Positi
 	}
 
 	const float margin = _geofence.getContGeofencePlanMargin();
-	const Geofence::PathCheck path{{home.lat, home.lon}, {route_start.lat, route_start.lon}, 0.f, margin};
+	const Geofence::PathCheck path{{route_start.lat, route_start.lon}, {home.lat, home.lon}, _goal_circle_radius_m, margin};
 	return _geofence.checkPathBatch(&path, 1, &clear);
 }
 
@@ -141,6 +141,7 @@ bool GeofencePathChecker::pruneCandidates(ProjectionReferenceBatch &batch) const
 		}
 
 		float margin{0.f};
+		float circle_radius_m{0.f};
 
 		if (batch.source == ProjectionSource::kVehicle) {
 			// A vehicle in recovery keeps all its candidates unchecked: set bits 0 to count - 1.
@@ -155,6 +156,7 @@ bool GeofencePathChecker::pruneCandidates(ProjectionReferenceBatch &batch) const
 			}
 
 			margin = _geofence.getContGeofencePlanMargin();
+			circle_radius_m = _goal_circle_radius_m;
 		}
 
 		for (uint8_t j = 0; j < reference.candidate_buffer.count; ++j) {
@@ -164,7 +166,7 @@ bool GeofencePathChecker::pruneCandidates(ProjectionReferenceBatch &batch) const
 				continue;
 			}
 
-			shared_paths.paths[shared_paths.count] = {{anchor.lat, anchor.lon}, {projection.lat, projection.lon}, 0.f, margin};
+			shared_paths.paths[shared_paths.count] = {{projection.lat, projection.lon}, {anchor.lat, anchor.lon}, circle_radius_m, margin};
 			shared_paths.reference_indices[shared_paths.count] = i;
 			shared_paths.candidate_indices[shared_paths.count] = j;
 			++shared_paths.count;

@@ -281,9 +281,10 @@ RTL::ReturnSelection RTL::selectReturn()
 	case RTL_TYPE_ROUTE_SAFE_POINT:
 #if CONFIG_NAVIGATOR_FULL_MISSION_CACHE_SIZE > 0
 
-		// A VTOL also reports ROTARY_WING in hover and in both transitions.
+		// Multicopters and fixed-wings. A VTOL reports one of these types too, depending on its flight phase.
 		if (!_vehicle_status_sub.get().is_vtol
-		    && _vehicle_status_sub.get().vehicle_type == vehicle_status_s::VEHICLE_TYPE_ROTARY_WING) {
+		    && (_vehicle_status_sub.get().vehicle_type == vehicle_status_s::VEHICLE_TYPE_ROTARY_WING
+			|| _vehicle_status_sub.get().vehicle_type == vehicle_status_s::VEHICLE_TYPE_FIXED_WING)) {
 			selectRoute(selection);
 			break;
 		}

@@ -2,12 +2,12 @@
 
 <Badge type="tip" text="main (PX4 v2.0)" />
 
-Mission route planning lets a multicopter use the uploaded mission as a _route_: the path through the position items of the mission, up to the first landing item.
+Mission route planning lets a vehicle use the uploaded mission as a _route_: the path through the position items of the mission, up to the first landing item.
 Two features use the route:
 
-- [Smart mission rejoin](#smart-mission-rejoin): rejoin the mission after leaving it, for example after manual repositioning or a GoTo.
+- [Smart mission rejoin](#smart-mission-rejoin), for multicopters: rejoin the mission after leaving it, for example after manual repositioning or a GoTo.
   Enable it with [MIS_ROUTE_JOIN](../advanced_config/parameter_reference.md#MIS_ROUTE_JOIN) (off by default).
-- [Route-following Return](#route-following-return): follow the mission route to a [rally point](../flying/plan_safety_points.md), to the mission landing, or back to Home.
+- [Route-following Return](#route-following-return), for multicopters and fixed-wings: follow the mission route to a [rally point](../flying/plan_safety_points.md), to the mission landing, or back to Home.
   Select it with [RTL_TYPE=7](../flight_modes/return.md#rtl_type_7).
 
 ## Quick Start {#quick-start}
@@ -70,7 +70,7 @@ These parameters also act on the rejoin:
 
 ### Route-Following Return {#quick-start-return}
 
-Route-following Return makes a multicopter return along the mission route instead of in a straight line.
+Route-following Return makes a multicopter or a fixed-wing return along the mission route instead of in a straight line.
 The vehicle joins the route as with smart rejoin, follows it, and leaves it for a [rally point](../flying/plan_safety_points.md).
 Without a usable rally point it follows the route to the mission landing, or back to the start of the route and then to [Home](#route-following-goals).
 
@@ -86,15 +86,21 @@ Without a usable rally point it follows the route to the mission landing, or bac
 
 #### Tune {#return-tune}
 
-| Parameter         | Effect on the Return                                                                                                                                            |
-| ----------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| [MIS_MC_SEG_DIST] | Which leg the vehicle joins, as for the rejoin.                                                                                                                 |
-| [RTL_RP_SEG_DIST] | Which legs the vehicle can leave for a rally point: the leg nearest to the rally point, and legs at most this much farther from the rally point.                |
-| [RTL_DESCEND_ALT] | When the vehicle leaves the route for a rally point, it flies at least this high above the rally point. It waits at most this high above a rally point or Home. |
-| [RTL_LAND_DELAY]  | The wait above a rally point or Home before landing. A negative value holds there without landing. Not used at the mission landing.                             |
+| Parameter          | Effect on the Return                                                                                                                                            |
+| ------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [MIS_MC_SEG_DIST]  | Which leg a multicopter joins, as for the rejoin.                                                                                                               |
+| [MIS_FW_SEG_DIST]  | The same for a fixed-wing.                                                                                                                                      |
+| [MIS_FW_UTURN_PEN] | How much extra route a fixed-wing flies to avoid a U-turn. See [Fixed-Wing](#route-following-fixed-wing).                                                       |
+| [RTL_RP_SEG_DIST]  | Which legs the vehicle can leave for a rally point: the leg nearest to the rally point, and legs at most this much farther from the rally point.                |
+| [RTL_DESCEND_ALT]  | When the vehicle leaves the route for a rally point, it flies at least this high above the rally point. It waits at most this high above a rally point or Home. |
+| [RTL_LAND_DELAY]   | The wait above a rally point or Home before landing. A negative value holds there without landing. Not used at the mission landing.                             |
+| [RTL_LOITER_RAD]   | The radius of the circle that a fixed-wing flies around a rally point or Home.                                                                                  |
 
+[MIS_FW_SEG_DIST]: ../advanced_config/parameter_reference.md#MIS_FW_SEG_DIST
+[MIS_FW_UTURN_PEN]: ../advanced_config/parameter_reference.md#MIS_FW_UTURN_PEN
 [RTL_DESCEND_ALT]: ../advanced_config/parameter_reference.md#RTL_DESCEND_ALT
 [RTL_LAND_DELAY]: ../advanced_config/parameter_reference.md#RTL_LAND_DELAY
+[RTL_LOITER_RAD]: ../advanced_config/parameter_reference.md#RTL_LOITER_RAD
 
 #### Keep in Mind {#return-keep-in-mind}
 
@@ -112,7 +118,7 @@ Without a usable rally point it follows the route to the mission landing, or bac
 - `Return: mission route found`: after the message above, Return has a plan again and continues.
 - `Return: out of memory for mission route, holding` means Return could not allocate its route follower on activation.
   It uses the current position as the direct Return destination and may climb before holding there if `RTL_CONE_ANG` is zero.
-- `RTL_TYPE 7 unavailable` means the vehicle is not a multicopter or its firmware lacks the mission route cache.
+- `RTL_TYPE 7 unavailable` means the vehicle is a VTOL or another unsupported type, or its firmware lacks the mission route cache.
   With the default `COM_ARM_RTL_REQ=1`, this blocks arming in every mode.
   With `COM_ARM_RTL_REQ=0` or once armed, the check only warns and Return uses the [type 0 destination rules](../flight_modes/return.md#rtl_type_0).
 
@@ -219,8 +225,10 @@ Keep smart rejoin off for camera surveys.
 ## Route-Following Return {#route-following-return}
 
 With `RTL_TYPE=7`, Return uses the mission route as its return path.
-Like smart rejoin, it needs firmware built with the [mission route cache](#parameters-and-build-configuration) and supports multicopters only.
+Like smart rejoin, it needs firmware built with the [mission route cache](#parameters-and-build-configuration).
+It supports multicopters and fixed-wings.
 On other configurations, [the preflight check](#return-messages) reports that type 7 is unavailable.
+The rules below describe a multicopter; [Fixed-Wing](#route-following-fixed-wing) lists what a fixed-wing does differently.
 
 The _plan_ describes where the vehicle joins the route from its current position, which part of the route it follows, and where it lands or waits.
 
@@ -308,7 +316,7 @@ If Return is selected while Mission is already flying a [recognised landing patt
 
 - Waypoint hold times and loiter times are skipped; a `LOITER_TO_ALT` item still changes altitude.
 - Return ignores `DO_JUMP` items: after the last item of a loop it flies on to the item after the jump, and the repeat counts do not change.
-- Speed changes, camera and gimbal commands of the mission are not applied again: Return flies at the default cruise speed, [MPC_XY_CRUISE](../advanced_config/parameter_reference.md#MPC_XY_CRUISE), which its time estimate also assumes.
+- Speed changes, camera and gimbal commands of the mission are not applied again: Return flies at the default cruise speed, [MPC_XY_CRUISE](../advanced_config/parameter_reference.md#MPC_XY_CRUISE) or, on a fixed-wing, [FW_AIRSPD_TRIM](../advanced_config/parameter_reference.md#FW_AIRSPD_TRIM), which its time estimate also assumes.
 - The current mission item moves along with the route.
   Return reports reached items for positions it flies on the route and for touchdown at the uploaded mission landing.
   Landing at a rally point or Home completes Return and leaves the current item and jump counts unchanged at touchdown.
@@ -323,6 +331,7 @@ Return has no plan when:
 - The vehicle has no global position or no Home position yet: Mission checks the mission only once it has both.
 - No mission is uploaded, or Mission has not checked it against the current geofence yet, or rejected it.
 - The mission or the rally points are still loading into the route cache, or the mission does not fit in the cache.
+- The mission has an item with a [terrain-relative altitude](../flight_modes_fw/mission.md#terrain-relative-altitude), which only fixed-wings support: the altitude of that item is not known in advance.
 - The geofence is loading or unavailable.
 - No goal can be reached through the route, for example because every leg to the route crosses the geofence.
 - No rally point is usable, the mission has no landing, and Home is not used, for example because the first position item is not higher than Home.
@@ -364,6 +373,29 @@ If Return was waiting above a rally point or Home and selects it again, the full
 For example, moving Home during the descent can send the vehicle to the new Home if that goal wins again.
 Once the vehicle touches down, an update does not start another flight.
 
+### Fixed-Wing {#route-following-fixed-wing}
+
+A fixed-wing follows the rules above, with these differences:
+
+- It circles where a multicopter climbs in place or holds without a plan.
+  It also circles at the branch-in point to lose height, if it arrives there more than [NAV_FW_ALT_RAD](../advanced_config/parameter_reference.md#NAV_FW_ALT_RAD) too high.
+  The radius is [NAV_LOITER_RAD](../advanced_config/parameter_reference.md#NAV_LOITER_RAD), and these circles are not checked against the geofence.
+- On the route it avoids U-turns: turning back counts as [MIS_FW_UTURN_PEN](../advanced_config/parameter_reference.md#MIS_FW_UTURN_PEN) longer.
+  For example, with one rally point 1 km behind the vehicle and another 3 km ahead, the default of 4000 m sends the vehicle to the one ahead.
+  Farther beside the route than the waypoint acceptance radius, the vehicle has to turn towards the route first, so both directions cost the same.
+- It flies the final leg at least `RTL_DESCEND_ALT` above the goal, also for Home.
+- At a rally point or Home, it flies to a circle with the radius [RTL_LOITER_RAD](../advanced_config/parameter_reference.md#RTL_LOITER_RAD) around the goal.
+  On this circle it descends to `RTL_DESCEND_ALT` above the goal, waits for `RTL_LAND_DELAY`, and lands as in [Land mode](../flight_modes_fw/land.md).
+  Fixed-wing airframes set `RTL_LAND_DELAY` to -1 by default: the vehicle then keeps circling and does not land.
+  A rally point or Home is not used if this circle leaves the geofence.
+  If you change `RTL_LOITER_RAD` during Return, switch to another mode and back to Return, so that the new circle is checked.
+- If Return starts within `RTL_LOITER_RAD` plus the waypoint acceptance radius of the rally point or Home, the vehicle is already on the circle and continues from there.
+  Below `RTL_DESCEND_ALT` above the goal, it climbs on the circle first.
+- At a mission landing, it needs the whole leg to the landing item to line up and descend, so it joins that leg only at its start.
+  For example, if Return starts above the landing point after an aborted landing, the vehicle first flies back to the last waypoint before the landing item.
+- If an upload or a new Home arrives during its final descent, it finishes the landing instead of holding near the ground.
+  At a mission landing, the final descent is the whole leg to the landing item.
+
 ## Geofence Checks {#geofence-checks}
 
 Before selecting a branch-in point, the planner checks the leg from the vehicle to that point against the polygons and circles of the loaded geofence.
@@ -372,8 +404,9 @@ A leg that touches or crosses a fence boundary is rejected.
 With a [contingency geofence](../config/safety.md#contingency-geofence), the leg must also stay [GF_CONT_H_MARGIN](../advanced_config/parameter_reference.md#GF_CONT_H_MARGIN) away from these boundaries, like a mission leg.
 Mission legs passed the altitude and distance-from-home limits in the mission check, so points on them are not checked against those limits again.
 Rally points and Home are checked against every limit.
+For a fixed-wing, so is the circle it flies around them.
 
-These checks cover straight segments.
+The other checks cover straight segments.
 Leave clearance around exclusion zones because the vehicle can start turning within the waypoint acceptance radius.
 
 The check depends on where the vehicle is, relative to these polygons and circles:
@@ -512,7 +545,7 @@ This is the projection step of the [Vehicle Projection](#vehicle-projection) and
 
 The planner draws a perpendicular projection from the point onto every route segment and keeps the four closest as candidates.
 After the [Geofence Checks](#geofence-checks), a candidate is kept only if its cross-track distance is within a search margin of the closest candidate left.
-The search margin is [MIS_MC_SEG_DIST](../advanced_config/parameter_reference.md#MIS_MC_SEG_DIST) for the vehicle and [RTL_RP_SEG_DIST](../advanced_config/parameter_reference.md#RTL_RP_SEG_DIST) for rally points.
+The search margin is [MIS_MC_SEG_DIST](../advanced_config/parameter_reference.md#MIS_MC_SEG_DIST) for a multicopter, [MIS_FW_SEG_DIST](../advanced_config/parameter_reference.md#MIS_FW_SEG_DIST) for a fixed-wing, and [RTL_RP_SEG_DIST](../advanced_config/parameter_reference.md#RTL_RP_SEG_DIST) for rally points.
 Projections beyond the four closest are dropped, even inside the margin.
 They are never checked against the geofence either, which limits the planner in two cases:
 
@@ -577,12 +610,14 @@ It flies that path at the approach altitude.
 
 ## Parameters and Build Configuration
 
-| Setting           | Purpose                                                       | Default |
-| ----------------- | ------------------------------------------------------------- | ------- |
-| [MIS_ROUTE_JOIN]  | Enable smart rejoin when Mission resumes a mission in flight. | `0`     |
-| [MIS_MC_SEG_DIST] | Search margin for the leg to rejoin, also for Return.         | 30 m    |
-| [RTL_TYPE]        | `7` selects route-following Return.                           | `0`     |
-| [RTL_RP_SEG_DIST] | Search margin for the leg next to each rally point.           | 30 m    |
+| Setting            | Purpose                                                               | Default |
+| ------------------ | --------------------------------------------------------------------- | ------- |
+| [MIS_ROUTE_JOIN]   | Enable smart rejoin when Mission resumes a mission in flight.         | `0`     |
+| [MIS_MC_SEG_DIST]  | Multicopter: search margin for the leg to rejoin, also for Return.    | 30 m    |
+| [MIS_FW_SEG_DIST]  | Fixed-wing: search margin for the leg that Return joins.              | 150 m   |
+| [MIS_FW_UTURN_PEN] | Fixed-wing: extra route length that Return accepts to avoid a U-turn. | 4000 m  |
+| [RTL_TYPE]         | `7` selects route-following Return.                                   | `0`     |
+| [RTL_RP_SEG_DIST]  | Search margin for the leg next to each rally point.                   | 30 m    |
 
 [MIS_ROUTE_JOIN]: ../advanced_config/parameter_reference.md#MIS_ROUTE_JOIN
 [MIS_MC_SEG_DIST]: ../advanced_config/parameter_reference.md#MIS_MC_SEG_DIST
