@@ -75,6 +75,7 @@ static int test_corruption(const char *filename, uint32_t write_chunk, uint32_t 
 	printf("Testing on %s with write_chunk=%" PRIu32 " write_size=%" PRIu32 "\n",
 	       filename, write_chunk, write_size);
 
+	uint8_t buffer[MAX_WRITE_CHUNK];
 	uint32_t ofs = 0;
 	int fd = open(filename, O_CREAT | O_RDWR | O_TRUNC, PX4_O_MODE_666);
 
@@ -87,14 +88,12 @@ static int test_corruption(const char *filename, uint32_t write_chunk, uint32_t 
 	uint8_t counter = 0;
 
 	while (ofs < write_size) {
-		uint8_t buffer[write_chunk];
-
 		for (uint16_t j = 0; j < write_chunk; j++) {
 			buffer[j] = get_value(ofs);
 			ofs++;
 		}
 
-		if (write(fd, buffer, sizeof(buffer)) != (int)sizeof(buffer)) {
+		if (write(fd, buffer, write_chunk) != (int)write_chunk) {
 			printf("write failed at offset %" PRIu32 "\n", ofs);
 			return 1;
 		}
@@ -126,15 +125,13 @@ static int test_corruption(const char *filename, uint32_t write_chunk, uint32_t 
 	ofs = 0;
 
 	while (ofs < write_size) {
-		uint8_t buffer[write_chunk];
-
 		if (counter % 100 == 0) {
 			printf("read ofs=%" PRIu32 "\r", ofs);
 		}
 
 		counter++;
 
-		if (read(fd, buffer, sizeof(buffer)) != (int)sizeof(buffer)) {
+		if (read(fd, buffer, write_chunk) != (int)write_chunk) {
 			printf("read failed at offset %" PRIu32 "\n", ofs);
 			close(fd);
 			return 1;
