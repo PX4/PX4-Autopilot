@@ -784,6 +784,19 @@ TEST_F(MissionRouteGeofenceTest, UTurnStaysInsideTheFence)
 	EXPECT_FALSE(clear);
 }
 
+// WHY: in wind the circle is checked downwind of the one that is flown, but the vehicle is sent to the centre of the flown one.
+// WHAT: an exclusion on that way blocks the U-turn, although the way to the checked circle passes beside it.
+TEST_F(MissionRouteGeofenceTest, UTurnChecksTheWayToTheFlownCircle)
+{
+	ASSERT_TRUE(loadFence(circle(false, {40.f, 0.f}, 5.f)));
+	const mission_route::UTurn checked_circle{mission_route::UTurnType::kCircle, routePosition(120.f, 20.f), 70.f};
+	const Position flown_centre = routePosition(120.f, 0.f);
+	const GeofencePathChecker checker{_fence};
+	bool clear = true;
+	ASSERT_TRUE(checker.checkUTurn(routePosition(0.f, 0.f), checked_circle, flown_centre, routePosition(0.f, 80.f), clear));
+	EXPECT_FALSE(clear);
+}
+
 // Within the acceptance radius of LAND, the vehicle keeps its altitude and may fly straight to it. That hop crosses
 // a wall that no pruned segment touches, so neither Return nor the mission join may use it.
 TEST_F(MissionRouteGeofenceTest, CurrentAltitudeHopToLandingIsChecked)
