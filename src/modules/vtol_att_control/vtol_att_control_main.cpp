@@ -154,8 +154,8 @@ void VtolAttitudeControl::vehicle_cmd_poll()
 
 			const int transition_command_param1 = static_cast<int>(lround(vehicle_command.param1));
 
-			// deny transition from MC to FW in Takeoff, Land, Return, Orbit and Follow Target
-			// Return along the mission route commands its own transitions
+			// deny transition from MC to FW in Takeoff, Land, Orbit and Follow Target
+			// In Return, deny only external front transitions: Return along the mission route commands its own transitions
 			if (transition_command_param1 == vtol_vehicle_status_s::VEHICLE_VTOL_STATE_FW &&
 			    (_vehicle_status.nav_state == vehicle_status_s::NAVIGATION_STATE_AUTO_TAKEOFF
 			     || _vehicle_status.nav_state == vehicle_status_s::NAVIGATION_STATE_AUTO_LAND
