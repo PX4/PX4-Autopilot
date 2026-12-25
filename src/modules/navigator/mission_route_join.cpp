@@ -221,7 +221,8 @@ bool MissionBase::handleUTurn(WorkItemType &new_work_item_type, mission_item_s n
 			_mission_item.u_turn = true;
 
 		} else {
-			// Brake straight ahead. Without a next item, so that a front transition does not turn first.
+			// Brake straight ahead, without a next item. With one, Mission would not brake a vehicle that is still in its
+			// front transition, but set a turn towards that item: handleVtolTransition() treats it as a multicopter.
 			setWaypointMissionItem(_mission_item, position);
 			mission_item_to_position_setpoint(_mission_item, &_navigator->get_position_setpoint_triplet()->current);
 			set_vtol_transition_item(&_mission_item, vtol_vehicle_status_s::VEHICLE_VTOL_STATE_MC);
