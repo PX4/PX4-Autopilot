@@ -635,6 +635,14 @@ void RtlMissionSafePointFollow::addRemainingLegsToTimeEstimate()
 			const float climb_m = join.alt - alt;
 			const bool climb_in_place = active ? step == WorkItemType::WORK_ITEM_TYPE_CLIMB
 						    : mission_route::requiresInitialClimb(climb_m, _navigator->get_altitude_acceptance_radius());
+			const mission_route::VtolTransitionAction transition = active ? _route_join_transition
+					: _plan.vtol_transition_action;
+
+			// After a U-turn in hover the vehicle flies on in hover, unless a front transition is planned after the turn.
+			if ((active ? _route_u_turn : _plan.u_turn).type == mission_route::UTurnType::kHover
+			    && transition != mission_route::VtolTransitionAction::kFrontTransition) {
+				change_flight_mode(mission_route::VtolTransitionAction::kBackTransition);
+			}
 
 			if (climb_in_place && climb_m > 0.f) {
 				_rtl_time_estimator.addVertDistance(climb_m);
@@ -642,7 +650,7 @@ void RtlMissionSafePointFollow::addRemainingLegsToTimeEstimate()
 			}
 
 			add_leg(join.lat, join.lon, join.alt);
-			change_flight_mode(active ? _route_join_transition : _plan.vtol_transition_action);
+			change_flight_mode(transition);
 
 		} else if (_plan.shortcut == mission_route::RouteShortcut::kClimbThenDirect && final_leg_alt > alt) {
 			_rtl_time_estimator.addVertDistance(final_leg_alt - alt);
