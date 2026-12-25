@@ -55,12 +55,15 @@ These parameters also act on the rejoin:
 | [NAV_ACC_RAD]      | A multicopter closer than this to the landing it joins lands directly, without climbing back first.            |
 | [NAV_MC_ALT_RAD]   | A multicopter more than this below the branch-in point climbs in place first.                                  |
 | [NAV_FW_ALT_RAD]   | The same for a fixed-wing, which climbs on a circle.                                                           |
+| [NAV_LOITER_RAD]   | The radius of the circle on which a fixed-wing, or a VTOL in fixed-wing mode, [turns around](#u-turn).         |
+| [MIS_UTURN_TYPE]   | Whether a VTOL in fixed-wing mode turns around on a circle or [in hover](#u-turn-hover).                       |
 | [GF_CONT_H_MARGIN] | The leg to the branch-in point keeps this distance from the geofence; see [Geofence Checks](#geofence-checks). |
 
 [NAV_ACC_RAD]: ../advanced_config/parameter_reference.md#NAV_ACC_RAD
 [NAV_MC_ALT_RAD]: ../advanced_config/parameter_reference.md#NAV_MC_ALT_RAD
 [NAV_FW_ALT_RAD]: ../advanced_config/parameter_reference.md#NAV_FW_ALT_RAD
 [NAV_LOITER_RAD]: ../advanced_config/parameter_reference.md#NAV_LOITER_RAD
+[MIS_UTURN_TYPE]: ../advanced_config/parameter_reference.md#MIS_UTURN_TYPE
 [GF_CONT_H_MARGIN]: ../advanced_config/parameter_reference.md#GF_CONT_H_MARGIN
 
 #### When to Keep It Off
@@ -98,6 +101,7 @@ Without a usable rally point it follows the route to the mission landing, or bac
 | [MIS_MC_SEG_DIST]  | Which leg a multicopter, or a VTOL in multicopter mode, joins, as for the rejoin.                                                                               |
 | [MIS_FW_SEG_DIST]  | The same for a fixed-wing, and a VTOL in fixed-wing mode.                                                                                                       |
 | [MIS_FW_UTURN_PEN] | How much extra route a fixed-wing, or a VTOL in fixed-wing mode, flies to avoid a U-turn. See [Fixed-Wing](#route-following-fixed-wing).                        |
+| [MIS_UTURN_TYPE]   | Whether a VTOL in fixed-wing mode turns around on a circle or [in hover](#u-turn-hover), as for the rejoin.                                                     |
 | [RTL_RP_SEG_DIST]  | Which legs the vehicle can leave for a rally point: the leg nearest to the rally point, and legs at most this much farther from the rally point.                |
 | [RTL_DESCEND_ALT]  | When the vehicle leaves the route for a rally point, it flies at least this high above the rally point. It waits at most this high above a rally point or Home. |
 | [RTL_LAND_DELAY]   | The wait above a rally point or Home before landing. A negative value holds there without landing. Not used at the mission landing.                             |
@@ -136,6 +140,7 @@ Without a usable rally point it follows the route to the mission landing, or bac
 The rest of this page explains each rule:
 
 - [Smart Mission Rejoin](#smart-mission-rejoin): what the vehicle flies, where the mission continues, `DO_JUMP` loops, selections and landings.
+- [U-Turn](#u-turn): how a fixed-wing, or a VTOL in fixed-wing mode, turns around before it joins the route.
 - [Geofence Checks](#geofence-checks): which legs are checked, and how a vehicle outside the geofence gets back in.
 - [Vehicle Projection](#vehicle-projection) and [Point Projection](#point-projection): how the branch-in point is chosen.
 - [Route-Following Return](#route-following-return), [Safe-Point Scoring](#safe-point-scoring) and [Route-Skip Shortcuts](#route-skip-shortcuts): the Return along the mission route (`RTL_TYPE=7`).
@@ -237,6 +242,7 @@ Keep smart rejoin off for camera surveys.
 
 A fixed-wing rejoins like a multicopter, with these differences:
 
+- If it flies away from the route, it first makes a [U-turn](#u-turn).
 - It climbs, descends and holds on a circle, which is not checked against the geofence.
   It climbs first if it is more than [NAV_FW_ALT_RAD] below the branch-in point.
   If it arrives there more than [NAV_FW_ALT_RAD] too high, it circles down first.
@@ -258,6 +264,7 @@ A VTOL rejoins like a multicopter in multicopter mode and like a fixed-wing in f
 - It flies to the branch-in point in its current flight mode, and changes there to the flight mode of the joined leg.
   The `VTOL_TAKEOFF` and `DO_VTOL_TRANSITION` items of the mission set the flight mode of each leg.
   In a mission without these items, the vehicle keeps its current flight mode.
+  After a [U-turn in hover](#u-turn-hover) it already changes to fixed-wing mode on the way to the branch-in point.
 - To change to fixed-wing mode, it stops at the branch-in point, turns towards the next waypoint, and then transitions.
   If that waypoint is within `NAV_ACC_RAD`, it turns towards the one after it, so that the transition goes along the route.
   The transition flies straight on for about 120 m, also past a closer waypoint: a command there then runs up to 120 m late, as after a planned transition.
@@ -434,7 +441,8 @@ A fixed-wing follows the rules above, with these differences:
   The radius is [NAV_LOITER_RAD](../advanced_config/parameter_reference.md#NAV_LOITER_RAD), and these circles are not checked against the geofence.
 - On the route it avoids U-turns: turning back counts as [MIS_FW_UTURN_PEN](../advanced_config/parameter_reference.md#MIS_FW_UTURN_PEN) longer.
   For example, with one rally point 1 km behind the vehicle and another 3 km ahead, the default of 4000 m sends the vehicle to the one ahead.
-  Farther beside the route than the waypoint acceptance radius, the vehicle has to turn towards the route first, so both directions cost the same.
+  Farther beside the route than `NAV_LOITER_RAD` and the waypoint acceptance radius, the vehicle has to turn towards the route first, so both directions cost the same.
+- If it has to turn back anyway, it first makes a [U-turn](#u-turn).
 - It flies the final leg at least `RTL_DESCEND_ALT` above the goal, also for Home.
 - At a rally point or Home, it flies to a circle with the radius [RTL_LOITER_RAD](../advanced_config/parameter_reference.md#RTL_LOITER_RAD) around the goal.
   On this circle it descends to `RTL_DESCEND_ALT` above the goal, waits for `RTL_LAND_DELAY`, and lands as in [Land mode](../flight_modes_fw/land.md).
@@ -474,6 +482,82 @@ A VTOL returns like a multicopter in multicopter mode and like a fixed-wing in f
 - After a [quad-chute](../config/safety.md#quad-chute-failsafe) it continues in multicopter mode, and needs no room for the circle.
   On the way to a landing approach, it first flies on to the approach, then back to the rally point.
 
+## U-Turn {#u-turn}
+
+A fixed-wing, or a VTOL in fixed-wing mode, needs room to turn around.
+If it joins the route while it flies away from it, it first makes a U-turn at a place that the planner has checked against the geofence.
+Then it flies to the branch-in point.
+Smart mission rejoin and route-following Return do this in the same way.
+
+The vehicle makes a U-turn if its course over ground points more than 90° away from:
+
+- The direction in which it will follow the joined leg, if the leg is within [NAV_LOITER_RAD] or, if larger, the waypoint acceptance radius.
+- The direction to the branch-in point, if the leg is farther away, or if the vehicle [already circles](#u-turn-hold).
+
+For example, a fixed-wing flies from waypoint 4 to waypoint 5 when Return starts.
+To return to a rally point near waypoint 3, it has to fly back along the leg, so it makes a U-turn.
+To return to a rally point near waypoint 6, it flies on along the leg without a U-turn.
+
+### On a Circle {#u-turn-circle}
+
+By default the vehicle turns on a circle with the radius `NAV_LOITER_RAD`:
+
+1. It flies clockwise around a point straight ahead of it, 1.2 times the radius away.
+2. If the branch-in point is higher, it climbs to that altitude on the circle.
+3. It leaves the circle when its course is within 45° of the line from the centre of the circle to the branch-in point, and follows that line.
+
+If the branch-in point is inside the circle, it moves along the leg to where the leg leaves the circle.
+
+The planner checks a new circle, and the line on which the vehicle leaves any circle, against the geofence.
+A new circle is checked with a radius of at least twice the smallest turn radius of the vehicle, V² / (9.81 × tan([FW_R_LIM](../advanced_config/parameter_reference.md#FW_R_LIM))).
+A fast vehicle needs this space, because it flies towards the centre and then has to swing onto the circle.
+For example, 29 m/s and a roll limit of 35° need a radius of 245 m.
+Wind of 15 m/s or more, or unknown wind, doubles the radius of the circle in this check.
+Weaker wind adds less, and the circle also moves downwind by the added length.
+For example, with a radius of 80 m and a wind of 6 m/s, the check uses a radius of 112 m and moves the circle 32 m downwind.
+
+If there is no room inside the geofence, a VTOL [turns in hover](#u-turn-hover).
+A fixed-wing then flies straight to the branch-in point, and turns where it is.
+
+### From Hold {#u-turn-hold}
+
+In Hold, a fixed-wing, or a VTOL in fixed-wing mode, already flies on a circle.
+From there it joins the route where the route leaves the circle, also if it needs no U-turn.
+If it needs one, it stays on the Hold circle until its course fits, as in step 3 above.
+Every failsafe Return starts like this, because the vehicle first holds for a few seconds ([COM_FAIL_ACT_T](../advanced_config/parameter_reference.md#COM_FAIL_ACT_T)).
+
+If there is a waypoint inside the circle, Return goes past it and joins the leg after it.
+In these cases the route is joined inside the circle, and for a U-turn the vehicle flies a new circle ahead:
+
+- Mission has a waypoint inside the circle, because its commands have to run.
+- Return leaves the route inside the circle, or only has the landing leg left after it.
+- The mission changes the flight mode of a VTOL at a waypoint inside the circle.
+
+### In Hover {#u-turn-hover}
+
+A VTOL turns in hover if there is no room for the circle, or always if [MIS_UTURN_TYPE] is `1`.
+It also turns in hover if it is still in the transition to fixed-wing mode.
+
+1. It transitions to multicopter mode and brakes straight ahead.
+2. It stops, and climbs if the branch-in point is higher.
+3. It turns towards the branch-in point and transitions to fixed-wing mode on the way there.
+   Within the waypoint acceptance radius of the branch-in point, it turns along the route instead.
+
+With less than 300 m left in fixed-wing mode, it stays in multicopter mode, as for [any rejoin](#rejoin-vtol).
+
+### Limits {#u-turn-limits}
+
+- The vehicle does not descend during the turn, except within the waypoint acceptance radius of the branch-in point.
+  After a circle it loses the remaining height where it joins the route, and after a transition along the route.
+- After a turn in hover beside the route, the transition can take the vehicle across the route.
+  In simulation it flew up to 60 m past it at 15 m/s, and 210 m at 29 m/s.
+- These are not checked against the geofence:
+  - A circle that the vehicle is already on, or that it flies to after a GoTo.
+  - The turn of a fixed-wing that has no room for the circle.
+  - A turn in hover: the distance that the VTOL needs to brake, the way from there to the branch-in point, and the transition.
+  - Any turn that starts outside the geofence.
+- The time estimate of Return does not include the turn.
+
 ## Geofence Checks {#geofence-checks}
 
 Before selecting a branch-in point, the planner checks the leg from the vehicle to that point against the polygons and circles of the loaded geofence.
@@ -483,6 +567,9 @@ With a [contingency geofence](../config/safety.md#contingency-geofence), the leg
 Mission legs passed the altitude and distance-from-home limits in the mission check, so points on them are not checked against those limits again.
 Rally points and Home are checked against every limit.
 For a fixed-wing or a VTOL, so is the circle it flies around them.
+
+The circle of a [U-turn](#u-turn) is checked before the vehicle flies it: the way to a new circle, the circle, and the line from there to the branch-in point.
+If there is no room inside the geofence, the vehicle turns in another way.
 
 The other checks cover straight segments.
 Leave clearance around exclusion zones because the vehicle can start turning within the waypoint acceptance radius.
@@ -695,6 +782,7 @@ It flies that path at the approach altitude.
 | [MIS_MC_SEG_DIST]  | Multicopter: search margin for the leg to rejoin, also for Return. | 30 m    |
 | [MIS_FW_SEG_DIST]  | Fixed-wing: search margin for the leg to rejoin, also for Return.  | 150 m   |
 | [MIS_FW_UTURN_PEN] | Fixed-wing: extra route length accepted to avoid a U-turn.         | 4000 m  |
+| [MIS_UTURN_TYPE]   | `1`: a VTOL makes its [U-turns](#u-turn) in hover.                 | `0`     |
 | [RTL_TYPE]         | `7` selects route-following Return.                                | `0`     |
 | [RTL_RP_SEG_DIST]  | Search margin for the leg next to each rally point.                | 30 m    |
 

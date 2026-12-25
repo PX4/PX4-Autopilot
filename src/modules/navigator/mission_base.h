@@ -91,9 +91,10 @@ protected:
 	// Work Item corresponds to the sub-mode set on the "MAV_CMD_DO_SET_MODE" MAVLink message
 	enum class WorkItemType {
 		WORK_ITEM_TYPE_DEFAULT,		/**< default mission item */
-		WORK_ITEM_TYPE_CLIMB,		/**< takeoff before moving to waypoint */
+		WORK_ITEM_TYPE_CLIMB,		/**< takeoff or climb before moving to waypoint, or the stop of a U-turn in hover */
 #if CONFIG_NAVIGATOR_FULL_MISSION_CACHE_SIZE > 0
 		WORK_ITEM_TYPE_WAIT_FOR_ROUTE,	/**< hold until Mission can join the route */
+		WORK_ITEM_TYPE_U_TURN,		/**< turn around on a circle, or change to hover for it, before flying to the branch-in point */
 		WORK_ITEM_TYPE_JOIN_ROUTE,	/**< fly a virtual branch-in waypoint before resuming the route */
 		WORK_ITEM_TYPE_ROUTE_TRANSITION,	/**< VTOL: change to the flight mode of the route leg */
 		WORK_ITEM_TYPE_BRANCH_OFF,	/**< fly the virtual waypoint where Return leaves the route */
@@ -127,6 +128,12 @@ protected:
 
 	/** Transition of a VTOL at the branch-in point. Return uses the same steps at a waypoint where the planned mode changes. */
 	mission_route::VtolTransitionAction _route_join_transition{mission_route::VtolTransitionAction::kNone};
+
+	/** A VTOL stops within this radius before it turns for a front transition. */
+	static constexpr float kStopRadiusM{2.f};
+
+	/** U-turn before the branch-in point, valid until it is flown. */
+	mission_route::UTurn _route_u_turn{};
 
 	/** DO_JUMP edge being flown, so a rejoin stays on an active loop. */
 	mission_route::ActiveJumpAnchor _active_jump_anchor{};
@@ -505,6 +512,13 @@ protected:
 	void handleJoinRoute(WorkItemType &new_work_item_type, mission_item_s next_mission_items[],
 			     size_t &num_found_items);
 
+	/**
+	 * @brief Set the next step of the U-turn: a circle, or stop, turn in hover and transition to forward flight
+	 *
+	 * @return false after the last step, when the vehicle can fly to the branch-in point
+	 */
+	bool handleUTurn(WorkItemType &new_work_item_type, mission_item_s next_mission_items[], size_t &num_found_items);
+
 	/** Onboard waypoint at a route position. */
 	void setWaypointMissionItem(mission_item_s &mission_item, const mission_route::Position &position) const;
 #endif // CONFIG_NAVIGATOR_FULL_MISSION_CACHE_SIZE
@@ -713,6 +727,7 @@ private:
 		(ParamFloat<px4::params::MIS_MC_SEG_DIST>) _param_mis_mc_seg_dist,
 		(ParamFloat<px4::params::MIS_FW_SEG_DIST>) _param_mis_fw_seg_dist,
 		(ParamFloat<px4::params::MIS_FW_UTURN_PEN>) _param_mis_fw_uturn_pen,
+		(ParamInt<px4::params::MIS_UTURN_TYPE>) _param_mis_uturn_type,
 #endif // CONFIG_NAVIGATOR_FULL_MISSION_CACHE_SIZE
 		(ParamInt<px4::params::MIS_MNT_YAW_CTL>) _param_mis_mnt_yaw_ctl
 	)

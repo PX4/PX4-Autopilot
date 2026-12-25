@@ -34,8 +34,8 @@
 /**
  * @file mission_route_join.cpp
  *
- * Mission's route join on activation. Built only with the mission cache, so its events stay out of the metadata
- * of boards without it.
+ * Mission's route join on activation, and the U-turn before the branch-in point, also for Return. Built only with the
+ * mission cache, so its events stay out of the metadata of boards without it.
  *
  * @author Jonas Perolini <jonspero@me.com>
  */
@@ -191,9 +191,76 @@ void Mission::applyRouteJoin(const mission_route::MissionResumePlan &plan)
 
 	_route_join_position = plan.join_position;
 	_route_join_transition = plan.vtol_transition_action;
+	_route_u_turn = plan.u_turn;
 
 	PX4_DEBUG("Mission route join: target=%d", static_cast<int>(plan.first_mission_item_index));
 
 	mavlink_log_info(_navigator->get_mavlink_log_pub(), "Rejoining mission route\t");
 	events::send(events::ID("mission_route_rejoin"), events::Log::Info, "Rejoining mission route");
+}
+
+bool MissionBase::handleUTurn(WorkItemType &new_work_item_type, mission_item_s next_mission_items[], size_t &num_found_items)
+{
+	const mission_route::Position &position = _route_u_turn.position;
+	const vehicle_global_position_s &vehicle = *_navigator->get_global_position();
+
+	// The branch-in point comes next: the vehicle leaves the circle towards it, or turns towards it in hover.
+	setWaypointMissionItem(next_mission_items[0u], _route_join_position);
+	num_found_items = 1u;
+
+	switch (_work_item_type) {
+	default:
+		new_work_item_type = WorkItemType::WORK_ITEM_TYPE_U_TURN;
+		mavlink_log_info(_navigator->get_mavlink_log_pub(), "U-turn before joining the route\t");
+		events::send(events::ID("mission_route_u_turn"), events::Log::Info, "U-turn before joining the route");
+
+		if (_route_u_turn.type == mission_route::UTurnType::kCircle) {
+			_mission_item = {}; // it is the route item, whose exit from its own loiter must not count here
+			setLoiterHoldMissionItem(_mission_item, {position.lat, position.lon, position.alt, NAN}, 0.f, _route_u_turn.radius_m);
+			_mission_item.force_heading = true;
+			_mission_item.u_turn = true;
+
+		} else {
+			// Brake straight ahead, without a next item. With one, Mission would not brake a vehicle that is still in its
+			// front transition, but set a turn towards that item: handleVtolTransition() treats it as a multicopter.
+			setWaypointMissionItem(_mission_item, position);
+			mission_item_to_position_setpoint(_mission_item, &_navigator->get_position_setpoint_triplet()->current);
+			set_vtol_transition_item(&_mission_item, vtol_vehicle_status_s::VEHICLE_VTOL_STATE_MC);
+			num_found_items = 0u;
+		}
+
+		return true;
+
+	case WorkItemType::WORK_ITEM_TYPE_U_TURN:
+		if (_route_u_turn.type == mission_route::UTurnType::kHover) {
+			// In hover: stop right here and climb if the branch-in point is higher.
+			new_work_item_type = WorkItemType::WORK_ITEM_TYPE_CLIMB;
+			setWaypointMissionItem(_mission_item, position);
+			_navigator->preproject_stop_point(_mission_item.lat, _mission_item.lon);
+			_mission_item.acceptance_radius = kStopRadiusM;
+			num_found_items = 0u;
+			return true;
+		}
+
+		break;
+
+	case WorkItemType::WORK_ITEM_TYPE_CLIMB:
+	case WorkItemType::WORK_ITEM_TYPE_ALIGN_HEADING: // set by handleVtolTransition() before the front transition below
+
+		// Speed up on the way to the branch-in point. If it is right here, the vehicle instead speeds up along the route.
+		if (_route_join_transition == mission_route::VtolTransitionAction::kFrontTransition
+		    && get_distance_to_next_waypoint(vehicle.lat, vehicle.lon, _route_join_position.lat, _route_join_position.lon)
+		    > _navigator->get_acceptance_radius()) {
+			new_work_item_type = WorkItemType::WORK_ITEM_TYPE_ROUTE_TRANSITION;
+			set_vtol_transition_item(&_mission_item, vtol_vehicle_status_s::VEHICLE_VTOL_STATE_FW);
+			return true;
+		}
+
+		break;
+
+	case WorkItemType::WORK_ITEM_TYPE_ROUTE_TRANSITION:
+		break;
+	}
+
+	return false; // no step left
 }

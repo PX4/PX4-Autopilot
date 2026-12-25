@@ -195,6 +195,7 @@ void RtlMissionSafePointFollow::on_activation()
 	if (!_plan.skipsRoute()) {
 		_route_join_position = _plan.join_position;
 		_route_join_transition = _plan.vtol_transition_action;
+		_route_u_turn = _plan.u_turn;
 	}
 
 	_waited_at_goal = false;
@@ -403,7 +404,7 @@ void RtlMissionSafePointFollow::setActiveMissionItems()
 			prepareRouteLookahead(_mission.current_seq, next_mission_items[0u]);
 			handleInitialClimb(new_work_item_type, next_mission_items, num_found_items);
 
-		} else {
+		} else if (new_work_item_type == WorkItemType::WORK_ITEM_TYPE_ROUTE_TRANSITION) {
 			// Before a front transition it turns along the route, also where it leaves the route soon after.
 			handleVtolTransition(new_work_item_type, next_mission_items, num_found_items);
 			num_found_items = 0u; // with a next setpoint, it would fly through the point while it turns
@@ -629,11 +630,19 @@ void RtlMissionSafePointFollow::addRemainingLegsToTimeEstimate()
 	if (!goal_steps) {
 		const mission_route::Position &join = active ? _route_join_position : _plan.join_position;
 
-		// The climb in place below the branch-in point, then the leg to it.
+		// The climb in place below the branch-in point, then the leg to it. The time of a U-turn is not included.
 		if (active ? _route_join_position.valid() : !_plan.skipsRoute()) {
 			const float climb_m = join.alt - alt;
 			const bool climb_in_place = active ? step == WorkItemType::WORK_ITEM_TYPE_CLIMB
 						    : mission_route::requiresInitialClimb(climb_m, _navigator->get_altitude_acceptance_radius());
+			const mission_route::VtolTransitionAction transition = active ? _route_join_transition
+					: _plan.vtol_transition_action;
+
+			// After a U-turn in hover the vehicle flies on in hover, unless a front transition is planned after the turn.
+			if ((active ? _route_u_turn : _plan.u_turn).type == mission_route::UTurnType::kHover
+			    && transition != mission_route::VtolTransitionAction::kFrontTransition) {
+				change_flight_mode(mission_route::VtolTransitionAction::kBackTransition);
+			}
 
 			if (climb_in_place && climb_m > 0.f) {
 				_rtl_time_estimator.addVertDistance(climb_m);
@@ -641,7 +650,7 @@ void RtlMissionSafePointFollow::addRemainingLegsToTimeEstimate()
 			}
 
 			add_leg(join.lat, join.lon, join.alt);
-			change_flight_mode(active ? _route_join_transition : _plan.vtol_transition_action);
+			change_flight_mode(transition);
 
 		} else if (_plan.shortcut == mission_route::RouteShortcut::kClimbThenDirect && final_leg_alt > alt) {
 			_rtl_time_estimator.addVertDistance(final_leg_alt - alt);

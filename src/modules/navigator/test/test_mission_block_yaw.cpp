@@ -251,6 +251,44 @@ TEST_F(MissionBlockYawTest, VtolAwaitsForcedHeading)
 	EXPECT_FALSE(_block.reached());
 }
 
+// With a forced exit course, a fixed-wing leaves a loiter within 5° of the direction to the next waypoint, and the circle of a U-turn
+// within 45° of the line from its centre.
+TEST_F(MissionBlockYawTest, FixedWingLeavesALoiterOnCourse)
+{
+	struct Row {
+		bool u_turn;
+		float course_deg;
+		bool leaves;
+	};
+	// It is 80 m north-west of the centre, so the next waypoint, 500 m north-east of the centre, lies in direction 54°.
+	const Row rows[] {
+		{false, 50.f, true}, {false, 48.f, false}, {false, 58.f, true}, {false, 60.f, false},
+		{true, 89.f, true}, {true, 91.f, false}, {true, 1.f, true}, {true, -1.f, false},
+	};
+	_navigator.get_vstatus()->vehicle_type = vehicle_status_s::VEHICLE_TYPE_FIXED_WING;
+	vehicle_global_position_s &vehicle = *_navigator.get_global_position();
+	waypoint_from_heading_and_distance(kLat, kLon, math::radians(-45.f), 80.f, &vehicle.lat, &vehicle.lon);
+	position_setpoint_triplet_s &triplet = *_navigator.get_position_setpoint_triplet();
+	triplet.current.lat = kLat;
+	triplet.current.lon = kLon;
+	triplet.current.type = position_setpoint_s::SETPOINT_TYPE_LOITER;
+	triplet.current.loiter_radius = 80.f;
+	waypoint_from_heading_and_distance(kLat, kLon, math::radians(45.f), 500.f, &triplet.next.lat, &triplet.next.lon);
+	triplet.current.valid = triplet.next.valid = true;
+
+	for (const Row &row : rows) {
+		SCOPED_TRACE(row.course_deg);
+		_block.item().nav_cmd = NAV_CMD_LOITER_TIME_LIMIT;
+		_block.item().loiter_radius = 80.f;
+		_block.item().force_heading = true;
+		_block.item().u_turn = row.u_turn;
+		_block.reset();
+		_navigator.get_local_position()->vx = 15.f * cosf(math::radians(row.course_deg));
+		_navigator.get_local_position()->vy = 15.f * sinf(math::radians(row.course_deg));
+		EXPECT_EQ(_block.reached(), row.leaves);
+	}
+}
+
 TEST_F(MissionBlockYawTest, VtolTakeoffTransitionsOnceAligned)
 {
 	VtolTakeoff takeoff{&_navigator};

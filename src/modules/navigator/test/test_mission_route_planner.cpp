@@ -76,6 +76,13 @@ public:
 	mutable mission_route::Position checked_home{};
 	mutable mission_route::Position checked_home_leg_start{};
 
+	bool u_turn_available{true};
+	bool u_turn_clear{true};
+	mutable mission_route::Position checked_u_turn_vehicle{};
+	mutable mission_route::UTurn checked_u_turn{};
+	mutable mission_route::Position checked_exit_start{};
+	mutable mission_route::Position checked_exit_end{};
+
 	bool pruneCandidates(mission_route::ProjectionReferenceBatch &batch) const override
 	{
 		batch_sizes.push_back(batch.count);
@@ -119,6 +126,17 @@ public:
 		checked_end = end;
 		clear = path_available && path_clear && endpoint_clear(end);
 		return path_available;
+	}
+
+	bool checkUTurn(const mission_route::Position &vehicle, const mission_route::UTurn &new_circle,
+			const mission_route::Position &exit_start, const mission_route::Position &branch_in, bool &clear) const override
+	{
+		checked_u_turn_vehicle = vehicle;
+		checked_u_turn = new_circle;
+		checked_exit_start = exit_start;
+		checked_exit_end = branch_in;
+		clear = u_turn_available && u_turn_clear;
+		return u_turn_available;
 	}
 };
 
@@ -693,7 +711,20 @@ TEST_F(MissionRoutePlannerTest, ExhaustedJumpKeepsIdentityWithoutForcingRepeat)
 		request.fw_u_turn_penalty_m = u_turn_penalty_m;
 		ASSERT_EQ(planner.planMissionResumeJoin(request, plan), mission_route::FailureReason::kNone);
 		EXPECT_EQ(plan.first_mission_item_index, u_turn_penalty_m > 400.f ? 0 : 2);
+		EXPECT_EQ(plan.u_turn.type, u_turn_penalty_m > 400.f ? mission_route::UTurnType::kNone : mission_route::UTurnType::kCircle);
 	}
+
+	// Return to a rally point behind the loop does the same.
+	TestPlanner rtl_planner(mission, {makeSafePointFromOffset(kBaseLat, kBaseLon, 400.f, 210.f, kAlt)});
+	mission_route::RtlRouteRequest rtl_request = makeRtlRouteRequest(vehicle_position, 0);
+	rtl_request.active_jump_anchor = {3};
+	rtl_request.is_fixed_wing = true;
+	rtl_request.velocity_ne_m_s = {-10.f, -10.f};
+	rtl_request.fw_u_turn_penalty_m = 300.f;
+	mission_route::RtlRoutePlan rtl_plan{};
+	ASSERT_EQ(rtl_planner.planRtlRoute(rtl_request, rtl_plan), mission_route::FailureReason::kNone);
+	EXPECT_EQ(rtl_plan.first_mission_item_index, 2);
+	EXPECT_EQ(rtl_plan.u_turn.type, mission_route::UTurnType::kCircle);
 }
 
 // Paused during a release at 1, on leg 1-3: the join runs it at 1 only from a branch-in point within the acceptance
@@ -2678,6 +2709,717 @@ TEST_F(MissionRoutePlannerTest, ReturnNeedsForwardFlightAheadForAFrontTransition
 		EXPECT_EQ(plan.first_mission_item_index, row.first_item);
 		// Also in hover it joins the route where it is, not at the start of the last leg.
 		EXPECT_NEAR(plan.join_position.lat, request.vehicle_position.lat, 1e-6);
+	}
+}
+
+// ---- U-turn before the branch-in point ----
+
+// Forward flight 3000 m north, then the landing 1000 m farther. The vehicle joins 1000 m along the first leg.
+class MissionRouteUTurnTest : public ::testing::Test
+{
+protected:
+	using UTurnType = mission_route::UTurnType;
+
+	static std::vector<mission_item_s> northMission(uint16_t land_cmd = NAV_CMD_VTOL_LAND)
+	{
+		return {
+			makePositionItemFromOffset(kBaseLat, kBaseLon, 0.f, 0.f, kAlt, NAV_CMD_VTOL_TAKEOFF),
+			makePositionItemFromOffset(kBaseLat, kBaseLon, 3000.f, 0.f, kAlt),
+			makePositionItemFromOffset(kBaseLat, kBaseLon, 4000.f, 0.f, kAlt, land_cmd),
+		};
+	}
+
+	// In forward flight at 15 m/s, with a loiter radius of 80 m, in calm air.
+	template<typename Request>
+	static void setForwardFlight(Request &request, bool is_vtol, float velocity_north, float velocity_east)
+	{
+		request.is_vtol = is_vtol;
+		request.is_fixed_wing = true;
+		request.velocity_ne_m_s = {velocity_north, velocity_east};
+		request.acceptance_radius_m = 34.f;
+		request.loiter_radius_m = 80.f;
+		request.braking_distance_m = 56.f;
+		request.wind_ne_m_s = {0.f, 0.f};
+	}
+
+	static mission_route::MissionResumeRequest flyingSouth(bool is_vtol, float east_m = 0.f, float climb_m = 0.f)
+	{
+		auto request = makeMissionResumeRequest(makePositionFromOffset(kBaseLat, kBaseLon, 1000.f, east_m, kAlt + climb_m), 1);
+		setForwardFlight(request, is_vtol, -15.f, 0.f);
+		return request;
+	}
+
+	static mission_route::UTurn circleAt(float north_m, float east_m, float radius_m)
+	{
+		return {UTurnType::kCircle, makePositionFromOffset(kBaseLat, kBaseLon, north_m, east_m, kAlt), radius_m};
+	}
+
+	static void expectPosition(const mission_route::Position &position, float north_m, float east_m, float altitude)
+	{
+		const mission_route::Position expected = makePositionFromOffset(kBaseLat, kBaseLon, north_m, east_m, altitude);
+		EXPECT_LT(get_distance_to_next_waypoint(position.lat, position.lon, expected.lat, expected.lon), 0.5f);
+		EXPECT_NEAR(position.alt, expected.alt, 0.1f);
+	}
+
+	VectorProvider _provider{makeRouteProvider(northMission())};
+	RecordingPathChecker _checker;
+	MissionRoutePlanner _planner{_provider, &_checker};
+};
+
+// WHY: in forward flight, a vehicle that flies away from the route needs space to turn around.
+// WHAT: more than 90° off, it turns first. Within the loiter radius beside the leg, the direction of the leg counts, farther away
+// the direction to the branch-in point. In hover it turns on the spot.
+TEST_F(MissionRouteUTurnTest, TurnsWhenItFliesAwayFromTheRoute)
+{
+	enum class Vehicle { kAirplane, kForwardFlight, kFrontTransition, kHover, kMulticopter };
+
+	struct Row {
+		const char *name;
+		Vehicle vehicle;
+		float east_m;
+		float velocity_north;
+		float velocity_east;
+		UTurnType u_turn;
+		float join_north_m{1000.f};
+	};
+
+	const Row rows[] {
+		{"airplane, against the leg", Vehicle::kAirplane, 0.f, -15.f, 0.f, UTurnType::kCircle},
+		{"VTOL, against the leg", Vehicle::kForwardFlight, 0.f, -15.f, 0.f, UTurnType::kCircle},
+		{"VTOL in a front transition, against the leg", Vehicle::kFrontTransition, 0.f, -15.f, 0.f, UTurnType::kHover},
+		{"VTOL in hover, against the leg", Vehicle::kHover, 0.f, -15.f, 0.f, UTurnType::kNone},
+		{"multicopter, against the leg", Vehicle::kMulticopter, 0.f, -15.f, 0.f, UTurnType::kNone},
+		{"along the leg", Vehicle::kForwardFlight, 0.f, 15.f, 0.f, UTurnType::kNone},
+		{"89 degrees off", Vehicle::kForwardFlight, 0.f, 0.3f, 15.f, UTurnType::kNone},
+		{"91 degrees off", Vehicle::kForwardFlight, 0.f, -0.3f, 15.f, UTurnType::kCircle},
+		{"78 m beside, against the leg and towards it", Vehicle::kForwardFlight, 78.f, -15.f, -1.f, UTurnType::kCircle},
+		{"82 m beside, against the leg and towards it", Vehicle::kForwardFlight, 82.f, -15.f, -1.f, UTurnType::kNone},
+		{"78 m beside, along the leg and away from it", Vehicle::kForwardFlight, 78.f, 15.f, 1.f, UTurnType::kNone},
+		{"82 m beside, along the leg and away from it", Vehicle::kForwardFlight, 82.f, 15.f, 1.f, UTurnType::kCircle, 1095.8f},
+	};
+
+	for (const Row &row : rows) {
+		SCOPED_TRACE(row.name);
+		auto request = flyingSouth(row.vehicle != Vehicle::kAirplane && row.vehicle != Vehicle::kMulticopter, row.east_m);
+		request.is_fixed_wing = row.vehicle == Vehicle::kAirplane || row.vehicle == Vehicle::kForwardFlight;
+		request.in_transition_to_fw = row.vehicle == Vehicle::kFrontTransition;
+		request.velocity_ne_m_s = {row.velocity_north, row.velocity_east};
+		mission_route::MissionResumePlan plan{};
+		ASSERT_EQ(_planner.planMissionResumeJoin(request, plan), mission_route::FailureReason::kNone);
+		EXPECT_EQ(plan.u_turn.type, row.u_turn);
+		// Also after the turn it joins the route where it was, or beside the centre of its circle if that comes later.
+		expectPosition(plan.join_position, row.join_north_m, 0.f, kAlt);
+	}
+}
+
+// Within the acceptance radius of its landing, the vehicle lands without a branch-in point, so there is nothing to turn to.
+TEST_F(MissionRouteUTurnTest, NoTurnNextToTheLanding)
+{
+	for (const float to_landing_m : {30.f, 40.f}) {
+		SCOPED_TRACE(to_landing_m);
+		auto request = flyingSouth(true);
+		request.vehicle_position = makePositionFromOffset(kBaseLat, kBaseLon, 4000.f - to_landing_m, 0.f, kAlt);
+		request.mission_index = 2;
+		mission_route::MissionResumePlan plan{};
+		ASSERT_EQ(_planner.planMissionResumeJoin(request, plan), mission_route::FailureReason::kNone);
+		EXPECT_EQ(plan.use_current_altitude, to_landing_m < 34.f);
+		EXPECT_EQ(plan.u_turn.type, to_landing_m < 34.f ? UTurnType::kNone : UTurnType::kCircle);
+	}
+}
+
+// WHY: the place of the turn is known before it starts.
+// WHAT: a clockwise circle, its centre 1.2 times the larger of radius and acceptance radius ahead. It climbs to a higher branch-in
+// point, and keeps the altitude above a lower one, unless that is within the acceptance radius (34 m).
+TEST_F(MissionRouteUTurnTest, CircleLiesAheadAndClimbs)
+{
+	struct Row {
+		const char *name;
+		float east_m;
+		float climb_m;
+		float acceptance_radius_m;
+		float ahead_m;
+		float circle_climb_m;
+	};
+
+	const Row rows[] {
+		{"at the altitude of the route", 40.f, 0.f, 34.f, 96.f, 0.f},
+		{"60 m below the route", 40.f, -60.f, 34.f, 96.f, 0.f},
+		{"60 m above the route, 40 m beside it", 40.f, 60.f, 34.f, 96.f, 60.f},
+		{"60 m above the route, 30 m beside it", 30.f, 60.f, 34.f, 96.f, 0.f},
+		{"with an acceptance radius of 100 m", 40.f, 0.f, 100.f, 120.f, 0.f},
+	};
+
+	for (const Row &row : rows) {
+		SCOPED_TRACE(row.name);
+		auto request = flyingSouth(true, row.east_m, row.climb_m);
+		request.velocity_ne_m_s = {-12.f, 9.f};
+		request.acceptance_radius_m = row.acceptance_radius_m;
+		mission_route::MissionResumePlan plan{};
+		ASSERT_EQ(_planner.planMissionResumeJoin(request, plan), mission_route::FailureReason::kNone);
+		ASSERT_EQ(plan.u_turn.type, UTurnType::kCircle);
+		EXPECT_FLOAT_EQ(plan.u_turn.radius_m, 80.f);
+		expectPosition(plan.u_turn.position, 1000.f - 0.8f * row.ahead_m, row.east_m + 0.6f * row.ahead_m, kAlt + row.circle_climb_m);
+	}
+}
+
+// WHY: every failsafe Return starts after some seconds of Hold. The vehicle then is on a circle, or still inside of it, and a new
+// circle would need more space.
+// WHAT: it stays on this circle and leaves it along the leg. It joins 1.1 times the radius from the centre, where the leg leaves the
+// circle, or at the branch-in point if that comes later. Only the line on which it leaves the circle is checked. No circle leads to a
+// point inside of it, so if the leg ends there, the vehicle flies a new circle ahead and joins at the end of the leg.
+TEST_F(MissionRouteUTurnTest, StaysOnTheCircleItIsOn)
+{
+	struct Row {
+		const char *name;
+		float north_m;
+		float east_m;
+		float center_north_m;
+		float center_east_m;
+		float radius_m;
+		float join_north_m;
+		bool stays{true};
+		bool way_clear{true};
+	};
+
+	const Row rows[] {
+		{"5 s after Hold started on the leg", 1000.f, 0.f, 1075.f, 0.f, 80.f, 1163.f},
+		{"leg 60 m beside the centre", 1000.f, 20.f, 1000.f, -60.f, 80.f, 1064.4f},
+		{"counter-clockwise", 1000.f, -20.f, 1000.f, 60.f, -80.f, 1064.4f},
+		{"leg beside the circle, centre ahead", 1000.f, -26.f, 1030.f, -100.f, 80.f, 1030.f},
+		{"leg beside the circle, centre behind", 1000.f, -26.f, 970.f, -100.f, 80.f, 1000.f},
+		{"leg ends 85 m from the centre", 2915.f, 0.f, 2915.f, 0.f, -80.f, 3000.f},
+		{"leg ends 83 m from the centre", 2917.f, 0.f, 2917.f, 0.f, -80.f, 3000.f, false},
+		{"way out blocked, circle 120 m ahead on the leg", 1000.f, 0.f, 1120.f, 0.f, 80.f, 1000.f, true, false},
+	};
+
+	// The first leg climbs 100 m per 1000 m.
+	std::vector<mission_item_s> mission = northMission();
+	mission[1].altitude += 300.f;
+	mission[2].altitude += 300.f;
+	const VectorProvider provider = makeRouteProvider(mission);
+	const MissionRoutePlanner planner{provider, &_checker};
+
+	for (const Row &row : rows) {
+		SCOPED_TRACE(row.name);
+		_checker.path_clear = row.way_clear;
+		auto request = flyingSouth(true);
+		request.vehicle_position = makePositionFromOffset(kBaseLat, kBaseLon, row.north_m, row.east_m, kAlt + 0.1f * row.north_m);
+		request.current_circle = circleAt(row.center_north_m, row.center_east_m, row.radius_m);
+		mission_route::MissionResumePlan plan{};
+		ASSERT_EQ(planner.planMissionResumeJoin(request, plan), mission_route::FailureReason::kNone);
+		ASSERT_EQ(plan.u_turn.type, UTurnType::kCircle);
+		expectPosition(plan.join_position, row.join_north_m, 0.f, kAlt + 0.1f * row.join_north_m);
+		const float center_north_m = row.stays ? row.center_north_m : row.north_m - 96.f;
+		expectPosition(plan.u_turn.position, center_north_m, row.center_east_m, plan.join_position.alt);
+		EXPECT_FLOAT_EQ(plan.u_turn.radius_m, row.stays ? row.radius_m : 80.f);
+
+		EXPECT_EQ(_checker.checked_u_turn.type, row.stays ? UTurnType::kNone : UTurnType::kCircle);
+		expectPosition(_checker.checked_exit_start, center_north_m, row.center_east_m, _checker.checked_exit_start.alt);
+		expectPosition(_checker.checked_exit_end, row.join_north_m, 0.f, plan.join_position.alt);
+	}
+}
+
+// A new circle can contain the branch-in point, too: here the vehicle is 70 m beside the leg and flies towards it, against the route.
+TEST_F(MissionRouteUTurnTest, JoinsWhereTheLegLeavesANewCircle)
+{
+	auto request = flyingSouth(true, 70.f);
+	request.velocity_ne_m_s = {-10.f, -10.f};
+	mission_route::MissionResumePlan plan{};
+	ASSERT_EQ(_planner.planMissionResumeJoin(request, plan), mission_route::FailureReason::kNone);
+	ASSERT_EQ(plan.u_turn.type, UTurnType::kCircle);
+	expectPosition(plan.u_turn.position, 1000.f - 67.9f, 70.f - 67.9f, kAlt);
+	expectPosition(plan.join_position, 1000.f - 67.9f + 88.f, 0.f, kAlt);
+	expectPosition(_checker.checked_exit_end, 1000.f - 67.9f + 88.f, 0.f, kAlt);
+}
+
+// The vehicle flies across the route, and Return leaves the route 20 m farther on. The circle ahead contains both points, so it leads to
+// neither: a VTOL turns in hover, and an airplane flies straight to the branch-in point.
+TEST_F(MissionRouteUTurnTest, NoCircleAroundThePartOfTheRouteThatReturnFlies)
+{
+	const VectorProvider provider = makeRouteProvider(northMission(), {makeSafePointFromOffset(kBaseLat, kBaseLon, 1480.f, 300.f, kAlt - 50.f)});
+
+	for (const bool is_vtol : {true, false}) {
+		SCOPED_TRACE(is_vtol);
+		auto request = makeRtlRouteRequest(makePositionFromOffset(kBaseLat, kBaseLon, 1500.f, -60.f, kAlt), 1);
+		setForwardFlight(request, is_vtol, 2.6f, 14.8f);
+		request.fw_u_turn_penalty_m = 0.f;
+		mission_route::RtlRoutePlan plan{};
+		ASSERT_EQ(MissionRoutePlanner(provider, &_checker).planRtlRoute(request, plan), mission_route::FailureReason::kNone);
+		ASSERT_FALSE(plan.skipsRoute());
+		EXPECT_EQ(plan.u_turn.type, is_vtol ? UTurnType::kHover : UTurnType::kNone);
+		expectPosition(plan.join_position, 1500.f, 0.f, kAlt);
+	}
+}
+
+// 5 s after Hold started on the leg, Return goes back to a rally point behind the vehicle. If it leaves the route inside the circle, it
+// flies a new one ahead.
+TEST_F(MissionRouteUTurnTest, LeavesTheCircleBeforeReturnLeavesTheRoute)
+{
+	struct Row {
+		const char *name;
+		float north_m;
+		float rally_north_m;
+		float center_north_m;
+		float join_north_m;
+	};
+
+	const Row rows[] {
+		{"leaves the route after the circle", 2000.f, 1700.f, 1925.f, 1837.f},
+		{"leaves the route where the circle ends", 2000.f, 1839.f, 1925.f, 1839.f},
+		{"leaves the route inside the circle", 2000.f, 1843.f, 2096.f, 1843.f},
+	};
+
+	for (const Row &row : rows) {
+		SCOPED_TRACE(row.name);
+		const VectorProvider provider = makeRouteProvider(northMission(), {makeSafePointFromOffset(kBaseLat, kBaseLon, row.rally_north_m, 300.f, kAlt - 50.f)});
+		auto request = makeRtlRouteRequest(makePositionFromOffset(kBaseLat, kBaseLon, row.north_m, 0.f, kAlt), 1);
+		setForwardFlight(request, false, 15.f, 0.f);
+		request.current_circle = circleAt(row.north_m - 75.f, 0.f, 80.f);
+		request.fw_u_turn_penalty_m = 0.f;
+		mission_route::RtlRoutePlan plan{};
+		ASSERT_EQ(MissionRoutePlanner(provider, &_checker).planRtlRoute(request, plan), mission_route::FailureReason::kNone);
+		ASSERT_FALSE(plan.skipsRoute());
+		ASSERT_EQ(plan.u_turn.type, UTurnType::kCircle);
+		expectPosition(plan.u_turn.position, row.center_north_m, 0.f, kAlt);
+		expectPosition(plan.join_position, row.join_north_m, 0.f, kAlt);
+	}
+}
+
+// WHY: with a waypoint inside the Hold circle, a new circle needs more space, and a turn in hover starts beside the route. In SIH at
+// 29 m/s, the front transition after such a turn flew across the route and out of the geofence.
+// WHAT: Return runs no commands, so it goes past the waypoint and leaves the circle along the next leg. Not past a landing, a change of
+// the flight mode or the point where it leaves the route, and not onto a landing leg.
+TEST_F(MissionRouteUTurnTest, ReturnGoesPastWaypointsInsideItsCircle)
+{
+	const auto waypoint = [](float north_m, uint16_t nav_cmd = NAV_CMD_WAYPOINT) { return makePositionItemFromOffset(kBaseLat, kBaseLon, north_m, 0.f, kAlt, nav_cmd); };
+	const mission_item_s takeoff = waypoint(0.f, NAV_CMD_VTOL_TAKEOFF);
+	mission_item_s landing = waypoint(4000.f, NAV_CMD_VTOL_LAND);
+	landing.altitude -= 50.f;
+	const std::vector<mission_item_s> plain{takeoff, waypoint(1000.f), waypoint(3000.f), landing};
+	mission_item_s winch{};
+	winch.nav_cmd = NAV_CMD_DO_WINCH;
+
+	struct Row {
+		const char *name;
+		std::vector<mission_item_s> mission;
+		float rally_north_m; // NAN: Return goes to the mission landing
+		float north_m; // flies away from the goal, Hold started 75 m earlier
+		float join_north_m;
+		int32_t first_index;
+		bool stays{true};
+		bool in_hover{false};
+	};
+
+	const Row rows[] {
+		{"one waypoint", plain, 500.f, 1090.f, 927.f, 0},
+		{"two waypoints and a command", {takeoff, waypoint(500.f), waypoint(1000.f), winch, waypoint(1060.f), waypoint(3000.f), landing}, 200.f, 1090.f, 927.f, 1},
+		{"waypoint outside", plain, 500.f, 1160.f, 1000.f, 1},
+		{"towards the landing", plain, NAN, 910.f, 1073.f, 2},
+		{"leaves the route before the waypoint", plain, 1005.f, 1090.f, 1005.f, 1, false},
+		{"planned in hover after the waypoint", {takeoff, makeVtolTransitionItem(kVtolMc), waypoint(1000.f), makeVtolTransitionItem(kVtolFw), waypoint(3000.f), landing}, 500.f, 1090.f, 1000.f, 2, false},
+		{"landing leg after the waypoint", plain, NAN, 2910.f, 3000.f, 2, false},
+		{"landing, and the mission goes on", {takeoff, waypoint(3000.f), landing, waypoint(5000.f), waypoint(6000.f)}, NAN, 3910.f, 4000.f, 2, false},
+		{"turns in hover", plain, 500.f, 1090.f, 927.f, 0, false, true},
+		{"turns in hover, joins close to the waypoint", {takeoff, waypoint(500.f), waypoint(955.f), waypoint(3000.f), landing}, 200.f, 1090.f, 927.f, 1, false, true},
+	};
+
+	for (const Row &row : rows) {
+		SCOPED_TRACE(row.name);
+		std::vector<mission_item_s> rally_points{};
+
+		if (PX4_ISFINITE(row.rally_north_m)) {
+			rally_points.push_back(makeSafePointFromOffset(kBaseLat, kBaseLon, row.rally_north_m, 300.f, kAlt - 50.f));
+		}
+
+		const float away = rally_points.empty() ? -1.f : 1.f;
+		const VectorProvider provider = makeRouteProvider(row.mission, rally_points);
+		auto request = makeRtlRouteRequest(makePositionFromOffset(kBaseLat, kBaseLon, row.north_m, 0.f, kAlt), 1);
+		setForwardFlight(request, true, away * 15.f, 0.f);
+		request.current_circle = circleAt(row.north_m - away * 75.f, 0.f, 80.f);
+		request.fw_u_turn_penalty_m = 0.f;
+		request.u_turn_in_hover = row.in_hover;
+		mission_route::RtlRoutePlan plan{};
+		ASSERT_EQ(MissionRoutePlanner(provider, &_checker).planRtlRoute(request, plan), mission_route::FailureReason::kNone);
+		ASSERT_FALSE(plan.skipsRoute());
+		EXPECT_EQ(plan.first_mission_item_index, row.first_index);
+		expectPosition(plan.join_position, row.join_north_m, 0.f, kAlt);
+		ASSERT_EQ(plan.u_turn.type, row.in_hover ? UTurnType::kHover : UTurnType::kCircle);
+
+		if (!row.in_hover) {
+			expectPosition(plan.u_turn.position, row.stays ? row.north_m - away * 75.f : row.north_m + away * 96.f, 0.f, kAlt);
+		}
+	}
+}
+
+// WHY: on a circle, the point of the route beside the vehicle is too close. In SIH at 29 m/s, a VTOL flew there at a right angle, and
+// then 160 m past the route.
+// WHAT: it joins where the route leaves the circle, also if it needs no U-turn. A VTOL still joins a leg planned in hover beside it,
+// because it slows down there. If the way is blocked, it joins beside it too, goes past no waypoint and needs no turn along the leg.
+TEST_F(MissionRouteUTurnTest, JoinsAfterTheCircleWithoutATurn)
+{
+	using mission_route::FailureReason;
+	const auto waypoint = [](float north_m, uint16_t nav_cmd = NAV_CMD_WAYPOINT) { return makePositionItemFromOffset(kBaseLat, kBaseLon, north_m, 0.f, kAlt, nav_cmd); };
+	const mission_item_s takeoff = waypoint(0.f, NAV_CMD_VTOL_TAKEOFF);
+	const mission_item_s landing = waypoint(4000.f, NAV_CMD_VTOL_LAND);
+	const std::vector<mission_item_s> plain{takeoff, waypoint(1000.f), waypoint(3000.f), landing};
+	const std::vector<mission_item_s> in_hover{takeoff, makeVtolTransitionItem(kVtolMc), waypoint(1000.f), waypoint(3000.f), landing};
+
+	struct Row {
+		const char *name;
+		std::vector<mission_item_s> mission;
+		float center_north_m;
+		float join_north_m;
+		int32_t first_index;
+		bool way_clear{true};
+		bool fence_available{true};
+		float vehicle_east_m{80.f};
+		float velocity_east_m_s{-2.6f}; // slightly towards the route
+	};
+
+	const Row rows[] {
+		{"waypoint outside", plain, 1160.f, 1072.f, 1},
+		{"waypoint inside", plain, 1040.f, 952.f, 0},
+		{"waypoint inside, way blocked", plain, 1040.f, 1040.f, 1, false},
+		{"way blocked, slightly away from the route", plain, 1040.f, 1040.f, 1, false, true, 70.f, 2.6f},
+		{"no fence to check against", plain, 1040.f, NAN, -1, false, false},
+		{"leg planned in hover", in_hover, 1040.f, 1040.f, 2},
+	};
+
+	for (const Row &row : rows) {
+		SCOPED_TRACE(row.name);
+		_checker.path_clear = row.way_clear;
+		_checker.path_available = row.fence_available;
+		const VectorProvider provider = makeRouteProvider(row.mission, {makeSafePointFromOffset(kBaseLat, kBaseLon, 500.f, 300.f, kAlt - 50.f)});
+		// East of the centre, on the way south.
+		auto request = makeRtlRouteRequest(makePositionFromOffset(kBaseLat, kBaseLon, row.center_north_m, row.vehicle_east_m, kAlt), 3);
+		setForwardFlight(request, true, -14.8f, row.velocity_east_m_s);
+		request.current_circle = circleAt(row.center_north_m, 0.f, 80.f);
+		mission_route::RtlRoutePlan plan{};
+		ASSERT_EQ(MissionRoutePlanner(provider, &_checker).planRtlRoute(request, plan),
+			  row.fence_available ? FailureReason::kNone : FailureReason::kGeofenceUnavailable);
+		EXPECT_EQ(plan.first_mission_item_index, row.first_index);
+		EXPECT_EQ(plan.u_turn.type, UTurnType::kNone);
+
+		if (row.fence_available) {
+			expectPosition(plan.join_position, row.join_north_m, 0.f, kAlt);
+		}
+	}
+}
+
+// Mission runs the commands of every waypoint, so it joins at the one inside of its circle at the latest.
+TEST_F(MissionRouteUTurnTest, MissionJoinsAfterTheCircleWithoutATurn)
+{
+	struct Row {
+		const char *name;
+		float center_north_m;
+		float join_north_m;
+	};
+
+	for (const Row &row : {Row{"waypoint outside", 1000.f, 1088.f}, Row{"waypoint inside", 2960.f, 3000.f}}) {
+		SCOPED_TRACE(row.name);
+		// West of the centre, on the way north.
+		auto request = makeMissionResumeRequest(makePositionFromOffset(kBaseLat, kBaseLon, row.center_north_m, -80.f, kAlt), 1);
+		setForwardFlight(request, true, 15.f, 0.f);
+		request.current_circle = circleAt(row.center_north_m, 0.f, 80.f);
+		mission_route::MissionResumePlan plan{};
+		ASSERT_EQ(_planner.planMissionResumeJoin(request, plan), mission_route::FailureReason::kNone);
+		EXPECT_EQ(plan.first_mission_item_index, 1);
+		EXPECT_EQ(plan.u_turn.type, UTurnType::kNone);
+		expectPosition(plan.join_position, row.join_north_m, 0.f, kAlt);
+	}
+}
+
+// The vehicle circles at a sharp corner of the route and flies along the present leg, but the next leg leads back behind it. It stays on
+// the circle until its course fits, and joins that leg.
+TEST_F(MissionRouteUTurnTest, TurnsTowardsTheLegAfterTheCorner)
+{
+	const VectorProvider provider = makeRouteProvider({
+		makePositionItemFromOffset(kBaseLat, kBaseLon, 2000.f, -300.f, kAlt, NAV_CMD_VTOL_TAKEOFF),
+		makePositionItemFromOffset(kBaseLat, kBaseLon, 1000.f, 0.f, kAlt),
+		makePositionItemFromOffset(kBaseLat, kBaseLon, 3000.f, 0.f, kAlt),
+	}, {makeSafePointFromOffset(kBaseLat, kBaseLon, 1900.f, -500.f, kAlt - 50.f)});
+	auto request = makeRtlRouteRequest(makePositionFromOffset(kBaseLat, kBaseLon, 1040.f, 70.f, kAlt), 2);
+	setForwardFlight(request, true, -15.f, 0.f);
+	request.projection_search_distance_m = 0.f;
+	request.current_circle = circleAt(1040.f, 0.f, 80.f);
+	mission_route::RtlRoutePlan plan{};
+	ASSERT_EQ(MissionRoutePlanner(provider, &_checker).planRtlRoute(request, plan), mission_route::FailureReason::kNone);
+	EXPECT_EQ(plan.first_mission_item_index, 0);
+	expectPosition(plan.join_position, 1120.2f, -36.f, kAlt);
+	ASSERT_EQ(plan.u_turn.type, UTurnType::kCircle);
+	expectPosition(plan.u_turn.position, 1040.f, 0.f, kAlt);
+}
+
+// WHY: a VTOL can also turn in hover, an airplane cannot.
+// WHAT: without space for the circle, or with MIS_UTURN_TYPE 1, a VTOL brakes straight ahead, turns, and speeds up again. An
+// airplane without space flies straight to the branch-in point. The same if a vehicle is in Hold and the way from its circle is
+// blocked. Without a fence to check against there is no plan.
+TEST_F(MissionRouteUTurnTest, VtolTurnsInHoverWithoutSpaceForTheCircle)
+{
+	struct Row {
+		const char *name;
+		bool is_vtol;
+		bool in_hover;
+		bool fits;
+		UTurnType u_turn;
+	};
+
+	const Row rows[] {
+		{"VTOL, the circle fits", true, false, true, UTurnType::kCircle},
+		{"VTOL, no space", true, false, false, UTurnType::kHover},
+		{"VTOL, in hover by parameter", true, true, true, UTurnType::kHover},
+		{"airplane, no space", false, false, false, UTurnType::kNone},
+		{"airplane, in hover by parameter", false, true, true, UTurnType::kCircle},
+	};
+
+	for (const bool in_hold : {false, true}) {
+		for (const Row &row : rows) {
+			SCOPED_TRACE(::testing::Message() << row.name << ", in Hold " << in_hold);
+			_checker.u_turn_clear = row.fits;
+			auto request = flyingSouth(row.is_vtol);
+			request.u_turn_in_hover = row.in_hover;
+
+			if (in_hold) {
+				request.current_circle = circleAt(1075.f, 0.f, 80.f);
+			}
+
+			mission_route::MissionResumePlan plan{};
+			ASSERT_EQ(_planner.planMissionResumeJoin(request, plan), mission_route::FailureReason::kNone);
+			ASSERT_EQ(plan.u_turn.type, row.u_turn);
+			expectPosition(plan.join_position, in_hold ? 1163.f : 1000.f, 0.f, kAlt);
+			const bool turns_in_hover = row.u_turn == UTurnType::kHover;
+			EXPECT_EQ(plan.vtol_transition_action, turns_in_hover ? mission_route::VtolTransitionAction::kFrontTransition
+				  : mission_route::VtolTransitionAction::kNone);
+
+			if (turns_in_hover) {
+				expectPosition(plan.u_turn.position, 1000.f - 56.f, 0.f, kAlt);
+				continue;
+			}
+
+			_checker.u_turn_available = false;
+			EXPECT_EQ(_planner.planMissionResumeJoin(request, plan), mission_route::FailureReason::kGeofenceUnavailable);
+			EXPECT_FALSE(plan.valid());
+			_checker.u_turn_available = true;
+		}
+	}
+}
+
+// With MIS_UTURN_TYPE 1 a VTOL flies no circle, so the fence check of the circle is not asked.
+TEST_F(MissionRouteUTurnTest, TurnInHoverByParameterAsksNoCircleCheck)
+{
+	_checker.u_turn_available = false;
+	auto request = flyingSouth(true);
+	request.u_turn_in_hover = true;
+	mission_route::MissionResumePlan plan{};
+	ASSERT_EQ(_planner.planMissionResumeJoin(request, plan), mission_route::FailureReason::kNone);
+	EXPECT_EQ(plan.u_turn.type, UTurnType::kHover);
+	EXPECT_FALSE(_checker.checked_u_turn_vehicle.valid());
+}
+
+// WHY: a fast vehicle that flies straight at the centre cannot swing onto the circle in time, and crosses it.
+// WHAT: the checked circle is at least twice as wide as its tightest turn. The flown circle stays the same.
+TEST_F(MissionRouteUTurnTest, CheckedCircleHasRoomForTheTightestTurn)
+{
+	struct Row {
+		const char *name;
+		float airspeed;
+		float roll_limit_deg;
+		float wind_north;
+		float radius_m;
+	};
+
+	const Row rows[] {
+		{"15 m/s, 50 degrees: 19 m", 15.f, 50.f, 0.f, 80.f},
+		{"29 m/s, 35 degrees: 122 m", 29.f, 35.f, 0.f, 244.9f},
+		{"the same with 7.5 m/s from ahead", 29.f, 35.f, 7.5f, 1.5f * 244.9f},
+	};
+
+	for (const Row &row : rows) {
+		SCOPED_TRACE(row.name);
+		auto request = flyingSouth(true);
+		request.velocity_ne_m_s = {-row.airspeed + row.wind_north, 0.f};
+		request.fw_roll_limit_rad = math::radians(row.roll_limit_deg);
+		request.wind_ne_m_s = {row.wind_north, 0.f};
+		mission_route::MissionResumePlan plan{};
+		ASSERT_EQ(_planner.planMissionResumeJoin(request, plan), mission_route::FailureReason::kNone);
+		EXPECT_NEAR(_checker.checked_u_turn.radius_m, row.radius_m, 0.5f);
+		EXPECT_FLOAT_EQ(plan.u_turn.radius_m, 80.f);
+	}
+}
+
+// WHY: wind carries the vehicle out of its circle.
+// WHAT: the checked circle is larger, 15 m/s or an unknown wind double it, and lies downwind by the added length. The flown circle
+// stays the same, and so does the checked line from its centre to the branch-in point, on which the vehicle leaves it.
+TEST_F(MissionRouteUTurnTest, CheckedCircleGrowsWithTheWind)
+{
+	struct Row {
+		const char *name;
+		float wind_north;
+		float wind_east;
+		float radius_m;
+		float north_m;
+		float east_m;
+	};
+
+	const Row rows[] {
+		{"calm", 0.f, 0.f, 80.f, 0.f, 0.f},
+		{"6 m/s to the east", 0.f, 6.f, 112.f, 0.f, 32.f},
+		{"5 m/s to the south-west", -3.f, -4.f, 106.7f, -16.f, -21.3f},
+		{"30 m/s to the south", -30.f, 0.f, 160.f, -80.f, 0.f},
+		{"unknown", NAN, NAN, 160.f, 0.f, 0.f},
+	};
+
+	for (const Row &row : rows) {
+		SCOPED_TRACE(row.name);
+		auto request = flyingSouth(true);
+		request.wind_ne_m_s = {row.wind_north, row.wind_east};
+		mission_route::MissionResumePlan plan{};
+		ASSERT_EQ(_planner.planMissionResumeJoin(request, plan), mission_route::FailureReason::kNone);
+		expectPosition(_checker.checked_u_turn_vehicle, 1000.f, 0.f, kAlt);
+		EXPECT_NEAR(_checker.checked_u_turn.radius_m, row.radius_m, 0.1f);
+		expectPosition(_checker.checked_u_turn.position, 1000.f - 96.f + row.north_m, row.east_m, kAlt);
+		expectPosition(_checker.checked_exit_start, 1000.f - 96.f, 0.f, kAlt);
+		expectPosition(_checker.checked_exit_end, 1000.f, 0.f, kAlt);
+		EXPECT_FLOAT_EQ(plan.u_turn.radius_m, 80.f);
+		expectPosition(plan.u_turn.position, 1000.f - 96.f, 0.f, kAlt);
+	}
+}
+
+// Back to a command that runs in hover, the VTOL brakes before the branch-in point, so it needs no turn. Back to one that runs in
+// forward flight, it does.
+TEST_F(MissionRouteUTurnTest, NoTurnBeforeACommandInHover)
+{
+	mission_item_s winch{};
+	winch.nav_cmd = NAV_CMD_DO_WINCH;
+
+	for (const uint8_t vtol_state : {kVtolMc, kVtolFw}) {
+		SCOPED_TRACE(static_cast<int>(vtol_state));
+		// The winch runs at 200 m, then the mission flies on in forward flight.
+		TestPlanner planner({
+			makePositionItemFromOffset(kBaseLat, kBaseLon, 0.f, 0.f, kAlt, NAV_CMD_VTOL_TAKEOFF), makeVtolTransitionItem(vtol_state),
+			makePositionItemFromOffset(kBaseLat, kBaseLon, 200.f, 0.f, kAlt), winch, makeVtolTransitionItem(kVtolFw),
+			makePositionItemFromOffset(kBaseLat, kBaseLon, 2000.f, 0.f, kAlt),
+		});
+		auto request = makeMissionResumeRequest(makePositionFromOffset(kBaseLat, kBaseLon, 203.f, 0.f, kAlt), 3);
+		setForwardFlight(request, true, -15.f, 0.f);
+		mission_route::MissionResumePlan plan{};
+		ASSERT_EQ(planner.planMissionResumeJoin(request, plan), mission_route::FailureReason::kNone);
+		EXPECT_EQ(plan.first_mission_item_index, 2);
+		EXPECT_EQ(plan.u_turn.type, vtol_state == kVtolFw ? UTurnType::kCircle : UTurnType::kNone);
+	}
+}
+
+// After a turn in hover, the front transition also needs 300 m of forward flight ahead, here to the landing. It starts where the
+// vehicle has turned, 56 m behind the branch-in point.
+TEST_F(MissionRouteUTurnTest, StaysInHoverAfterTheTurnOverAShortDistance)
+{
+	const std::vector<mission_item_s> rally_point{makeSafePointFromOffset(kBaseLat, kBaseLon, 1000.f, 5.f, kAlt - 50.f)};
+
+	for (const float to_landing_m : {250.f, 238.f}) {
+		SCOPED_TRACE(to_landing_m);
+		const auto expected_action = to_landing_m + 56.f > 300.f ? mission_route::VtolTransitionAction::kFrontTransition
+					     : mission_route::VtolTransitionAction::kNone;
+		_checker.u_turn_clear = false;
+
+		auto request = flyingSouth(true);
+		request.vehicle_position = makePositionFromOffset(kBaseLat, kBaseLon, 4000.f - to_landing_m, 0.f, kAlt);
+		request.mission_index = 2;
+		mission_route::MissionResumePlan plan{};
+		ASSERT_EQ(_planner.planMissionResumeJoin(request, plan), mission_route::FailureReason::kNone);
+		EXPECT_EQ(plan.u_turn.type, UTurnType::kHover);
+		EXPECT_EQ(plan.vtol_transition_action, expected_action);
+
+		// The same for Return, back to a rally point 5 m beside the route.
+		const VectorProvider provider = makeRouteProvider(northMission(), rally_point);
+		auto rtl_request = makeRtlRouteRequest(makePositionFromOffset(kBaseLat, kBaseLon, 1000.f + to_landing_m, 0.f, kAlt), 1);
+		setForwardFlight(rtl_request, true, 15.f, 0.f);
+		mission_route::RtlRoutePlan rtl_plan{};
+		ASSERT_EQ(MissionRoutePlanner(provider, &_checker).planRtlRoute(rtl_request, rtl_plan), mission_route::FailureReason::kNone);
+		ASSERT_FALSE(rtl_plan.skipsRoute());
+		EXPECT_EQ(rtl_plan.u_turn.type, UTurnType::kHover);
+		EXPECT_EQ(rtl_plan.vtol_transition_action, expected_action);
+	}
+}
+
+// WHY: after a turn in hover, the front transition starts far from the branch-in point. A waypoint at this point is flown past, but
+// it can also be the landing, or the place where the mission changes to hover.
+// WHAT: Return goes on to the next waypoint only if forward flight goes on there, too.
+TEST_F(MissionRouteUTurnTest, TurnInHoverKeepsAWaypointThatEndsForwardFlight)
+{
+	const auto waypoint = [](float north_m, float east_m, uint16_t nav_cmd = NAV_CMD_WAYPOINT) {
+		return makePositionItemFromOffset(kBaseLat, kBaseLon, north_m, east_m, kAlt, nav_cmd);
+	};
+
+	struct Row {
+		const char *name;
+		float north_m;
+		float east_m;
+		float velocity_east;
+		uint16_t landing_cmd;
+		int32_t first_item;
+	};
+
+	// The vehicle flies away from the route, and the branch-in point is less than 34 m from a waypoint.
+	const Row rows[] {
+		{"forward flight goes on", 990.f, 500.f, 15.f, NAV_CMD_VTOL_LAND, 2},
+		{"change to hover", 1990.f, 500.f, 15.f, NAV_CMD_VTOL_LAND, 2},
+		{"landing", 2000.f, -2900.f, -15.f, NAV_CMD_VTOL_LAND, 7},
+		{"start of a final approach in forward flight", 2000.f, -1900.f, -15.f, NAV_CMD_LAND, 7},
+	};
+
+	for (const Row &row : rows) {
+		SCOPED_TRACE(row.name);
+		const VectorProvider provider = makeRouteProvider({
+			waypoint(0.f, 0.f, NAV_CMD_VTOL_TAKEOFF), waypoint(1000.f, 0.f), waypoint(2000.f, 0.f), makeVtolTransitionItem(kVtolMc),
+			waypoint(2000.f, -400.f), makeVtolTransitionItem(kVtolFw), waypoint(2000.f, -1400.f), waypoint(2000.f, -2400.f, row.landing_cmd),
+		});
+		auto request = makeRtlRouteRequest(makePositionFromOffset(kBaseLat, kBaseLon, row.north_m, row.east_m, kAlt), row.first_item);
+		setForwardFlight(request, true, 0.f, row.velocity_east);
+		request.u_turn_in_hover = true;
+		request.lands_as_fixed_wing = true;
+		mission_route::RtlRoutePlan plan{};
+		ASSERT_EQ(MissionRoutePlanner(provider, &_checker).planRtlRoute(request, plan), mission_route::FailureReason::kNone);
+		EXPECT_EQ(plan.goal_type, mission_route::GoalType::kMissionLand);
+		EXPECT_EQ(plan.u_turn.type, UTurnType::kHover);
+		EXPECT_EQ(plan.vtol_transition_action, mission_route::VtolTransitionAction::kFrontTransition);
+		EXPECT_EQ(plan.first_mission_item_index, row.first_item);
+	}
+}
+
+// WHY: Return follows the route in both directions, or flies straight to a near goal.
+// WHAT: flying north, it turns for a goal behind it, not for one ahead, and not for a straight flight. A fixed-wing that goes back
+// to the start of its final approach turns, too: this point is behind it, although the approach goes in its direction.
+TEST_F(MissionRouteUTurnTest, ReturnTurnsForAGoalBehind)
+{
+	struct Row {
+		const char *name;
+		float north_m;
+		std::vector<mission_item_s> rally_points;
+		bool skips_route;
+		float join_north_m;
+		UTurnType u_turn;
+	};
+
+	const Row rows[] {
+		{"rally point behind", 2000.f, {makeSafePointFromOffset(kBaseLat, kBaseLon, 500.f, 60.f, kAlt)}, false, 2000.f, UTurnType::kCircle},
+		{"rally point ahead", 1000.f, {makeSafePointFromOffset(kBaseLat, kBaseLon, 2500.f, 60.f, kAlt)}, false, 1000.f, UTurnType::kNone},
+		{"rally point behind, 20 m from the vehicle", 2000.f, {makeSafePointFromOffset(kBaseLat, kBaseLon, 1980.f, 0.f, kAlt)}, true, 2000.f, UTurnType::kNone},
+		{"start of the final approach behind", 3500.f, {}, false, 3000.f, UTurnType::kCircle},
+	};
+
+	for (const Row &row : rows) {
+		SCOPED_TRACE(row.name);
+		const VectorProvider provider = makeRouteProvider(northMission(NAV_CMD_LAND), row.rally_points);
+		auto request = makeRtlRouteRequest(makePositionFromOffset(kBaseLat, kBaseLon, row.north_m, 0.f, kAlt), row.north_m > 3000.f ? 2 : 1);
+		setForwardFlight(request, false, 15.f, 0.f);
+		request.direct_goal_acceptance_radius_m = request.acceptance_radius_m;
+		request.lands_as_fixed_wing = true;
+		request.fw_u_turn_penalty_m = 0.f;
+		mission_route::RtlRoutePlan plan{};
+		ASSERT_EQ(MissionRoutePlanner(provider, &_checker).planRtlRoute(request, plan), mission_route::FailureReason::kNone);
+		EXPECT_EQ(plan.skipsRoute(), row.skips_route);
+		expectPosition(plan.join_position, row.join_north_m, 0.f, kAlt);
+		EXPECT_EQ(plan.u_turn.type, row.u_turn);
 	}
 }
 

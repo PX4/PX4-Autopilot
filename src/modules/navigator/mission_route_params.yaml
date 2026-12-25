@@ -45,6 +45,15 @@ parameters:
       min: 0
       decimal: 1
       increment: 100
+    MIS_UTURN_TYPE:
+      description:
+        short: U-turn before joining the mission route
+        long: How a fixed-wing or a VTOL in forward flight turns around when it flies away from the route that it joins (MIS_ROUTE_JOIN and RTL_TYPE 7). The circle has the radius NAV_LOITER_RAD. If it does not fit inside the geofence, a VTOL turns in hover and a fixed-wing flies straight to the route.
+      type: enum
+      values:
+        0: On a circle
+        1: A VTOL turns in hover
+      default: 0
 - group: Return Mode
   definitions:
     RTL_RP_SEG_DIST:

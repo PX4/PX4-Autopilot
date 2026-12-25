@@ -46,6 +46,8 @@
 
 #include "navigator.h"
 
+#include <uORB/topics/wind.h>
+
 MissionBase::MissionBase(Navigator *navigator, int32_t dataman_cache_size_signed, uint8_t navigator_state_id) :
 	MissionBlock(navigator, navigator_state_id),
 	ModuleParams(navigator),
@@ -961,9 +963,34 @@ void MissionBase::fillRouteRequest(mission_route::MissionResumeRequest &request)
 	request.projection_search_distance_m = request.is_fixed_wing ? _param_mis_fw_seg_dist.get()
 					       : _param_mis_mc_seg_dist.get();
 	request.fw_u_turn_penalty_m = _param_mis_fw_uturn_pen.get();
+	request.loiter_radius_m = _navigator->get_default_loiter_rad();
+	request.fw_roll_limit_rad = _navigator->get_fw_roll_limit();
+	request.u_turn_in_hover = _param_mis_uturn_type.get() == 1;
 
 	if (local_position.v_xy_valid) {
 		request.velocity_ne_m_s = {local_position.vx, local_position.vy};
+
+		const float speed_squared = request.velocity_ne_m_s.norm_squared();
+		const float deceleration = _navigator->get_vtol_back_trans_deceleration();
+		request.braking_distance_m = deceleration > FLT_EPSILON ? speed_squared / (2.f * deceleration) : 0.f;
+	}
+
+	// On a circle, or on its first lap, which is wide at high speed: 264 m from the centre at 29 m/s with a radius of 150 m.
+	static constexpr float kFirstLapFactor = 2.f;
+	const position_setpoint_s &setpoint = _navigator->get_position_setpoint_triplet()->current;
+	const float near_circle_m = kFirstLapFactor * setpoint.loiter_radius;
+
+	if (request.is_fixed_wing && setpoint.valid && setpoint.type == position_setpoint_s::SETPOINT_TYPE_LOITER
+	    && setpoint.loiter_pattern == position_setpoint_s::LOITER_TYPE_ORBIT
+	    && get_distance_to_next_waypoint(setpoint.lat, setpoint.lon, global_position.lat, global_position.lon) < near_circle_m) {
+		const float radius_m = setpoint.loiter_direction_counter_clockwise ? -setpoint.loiter_radius : setpoint.loiter_radius;
+		request.current_circle = {mission_route::UTurnType::kCircle, {setpoint.lat, setpoint.lon, global_position.alt}, radius_m};
+	}
+
+	const uORB::SubscriptionData<wind_s> wind_sub{ORB_ID(wind)};
+
+	if (wind_sub.get().timestamp != 0) {
+		request.wind_ne_m_s = {wind_sub.get().windspeed_north, wind_sub.get().windspeed_east};
 	}
 }
 
@@ -971,6 +998,7 @@ void MissionBase::resetJoinRouteState()
 {
 	_route_join_position = {};
 	_route_join_transition = mission_route::VtolTransitionAction::kNone;
+	_route_u_turn = {};
 
 	if (_work_item_type == WorkItemType::WORK_ITEM_TYPE_JOIN_ROUTE
 	    || _work_item_type == WorkItemType::WORK_ITEM_TYPE_ROUTE_TRANSITION) {
@@ -985,6 +1013,25 @@ void MissionBase::handleJoinRoute(WorkItemType &new_work_item_type, mission_item
 	// Other handlers can put CLIMB before the first and ALIGN_HEADING before the second. Each call sets the step after _work_item_type.
 	if (!_route_join_position.valid()) {
 		return;
+	}
+
+	// A planned U-turn comes before JOIN_ROUTE. In hover it can include the front transition: ROUTE_TRANSITION then comes before
+	// JOIN_ROUTE, not after it.
+	if (_route_u_turn.type != mission_route::UTurnType::kNone) {
+		if (handleUTurn(new_work_item_type, next_mission_items, num_found_items)) {
+			return;
+		}
+
+		if (_work_item_type == WorkItemType::WORK_ITEM_TYPE_ROUTE_TRANSITION) {
+			// Any altitude will do at the branch-in point, as after a planned transition. Example: the vehicle flew past the point and
+			// climbed 20 m meanwhile. It flies on along the route, and does not turn back to descend.
+			_route_join_position.alt = _navigator->get_global_position()->alt;
+			_route_join_transition = mission_route::VtolTransitionAction::kNone;
+		}
+
+		// The turn is over: the branch-in point comes next.
+		_route_u_turn = {};
+		_work_item_type = WorkItemType::WORK_ITEM_TYPE_DEFAULT;
 	}
 
 	const bool at_branch_in = _work_item_type == WorkItemType::WORK_ITEM_TYPE_JOIN_ROUTE
@@ -1031,7 +1078,6 @@ void MissionBase::handleJoinRoute(WorkItemType &new_work_item_type, mission_item
 	if (front_transition) {
 		// Stop at the point (no next item) before the turn: in sideways flight the airflow can hold the nose until
 		// MIS_YAW_TMT fails the mission.
-		static constexpr float kStopRadiusM = 2.f;
 		_mission_item.acceptance_radius = kStopRadiusM;
 		num_found_items = 0u;
 	}
@@ -1860,9 +1906,11 @@ void MissionBase::checkClimbRequired(int32_t mission_item_index)
 	// Below the branch-in point of a join, climb in place to its altitude first, as before a higher item.
 	// Not to the item's altitude: the leg to the item starts at the branch-in point.
 	if (_route_join_position.valid()) {
+		// A U-turn climbs too, so it needs no climb before.
 		const float below_branch_in_m = _route_join_position.alt - _navigator->get_global_position()->alt;
-		_mission_init_climb_altitude_amsl = mission_route::requiresInitialClimb(below_branch_in_m, _navigator->get_altitude_acceptance_radius())
-						    ? _route_join_position.alt : NAN;
+		const bool climb = _route_u_turn.type == mission_route::UTurnType::kNone
+				   && mission_route::requiresInitialClimb(below_branch_in_m, _navigator->get_altitude_acceptance_radius());
+		_mission_init_climb_altitude_amsl = climb ? _route_join_position.alt : NAN;
 		return;
 	}
 

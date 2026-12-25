@@ -232,7 +232,7 @@ The vehicle:
 - [Lands or waits](#loiter-landing-at-destination) at the rally point or Home as the other return types do.
   At the mission landing it lands as Mission mode does, without the landing delay.
 
-A fixed-wing circles around the rally point or Home, and avoids U-turns on the way there; see [Fixed-Wing](../concept/mission_route_planning.md#route-following-fixed-wing).
+A fixed-wing circles around the rally point or Home, and avoids [U-turns](../concept/mission_route_planning.md#u-turn) on the way there; see [Fixed-Wing](../concept/mission_route_planning.md#route-following-fixed-wing).
 A VTOL flies each leg in the flight mode that the mission sets for it, and lands vertically at a rally point or Home; see [VTOL](../concept/mission_route_planning.md#route-following-vtol).
 
 The rally points need no landing approach, unless [RTL_APPR_FORCE](#RTL_APPR_FORCE) is enabled on a VTOL.

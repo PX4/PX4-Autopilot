@@ -734,6 +734,69 @@ TEST_F(MissionRouteGeofenceTest, GoalCircleStaysInsideTheFence)
 	}
 }
 
+// WHY: a U-turn is checked before it starts: the way to its circle, the circle, and the line on which the vehicle leaves it.
+// WHAT: each of them stays inside the fence, with its margin. In wind the checked circle is moved, but not the line. If the vehicle is
+// on its circle already, only the line is checked. A vehicle already in breach turns without a check.
+TEST_F(MissionRouteGeofenceTest, UTurnStaysInsideTheFence)
+{
+	const mission_route::UTurn circle{mission_route::UTurnType::kCircle, routePosition(100.f, 0.f), 80.f};
+	const Position exit_start = routePosition(60.f, 0.f);
+	const Position branch_in = routePosition(60.f, 300.f);
+	const GeofencePathChecker checker{_fence};
+	const auto box = [this](float north, float east) {
+		return polygon(false, {{north - 5.f, east - 5.f}, {north + 5.f, east - 5.f}, {north + 5.f, east + 5.f}, {north - 5.f, east + 5.f}});
+	};
+
+	struct Row {
+		const char *name;
+		FencePoints fence;
+		float margin;
+		bool clear;
+		bool clear_on_circle;
+	};
+
+	const Row rows[] {
+		{"without a fence", {}, 0.f, true, true},
+		{"on the way to the circle", box(-50.f, 0.f), 0.f, false, true},
+		{"on the circle", box(180.f, 0.f), 0.f, false, true},
+		{"on the way to the branch-in point", box(60.f, 200.f), 0.f, false, false},
+		{"beside the way to the branch-in point", box(100.f, 200.f), 0.f, true, true},
+		{"35 m beside the way to the branch-in point, with a margin of 40 m", box(100.f, 200.f), 40.f, false, false},
+		{"15 m beside the circle", box(200.f, 0.f), 0.f, true, true},
+		{"15 m beside the circle, with a margin of 20 m", box(200.f, 0.f), 20.f, false, true},
+		{"around the vehicle", box(-100.f, 0.f), 0.f, true, true},
+	};
+
+	bool clear = false;
+
+	for (const Row &row : rows) {
+		SCOPED_TRACE(row.name);
+		ASSERT_TRUE(loadFence(row.fence));
+		setMargin(row.margin);
+		ASSERT_TRUE(checker.checkUTurn(routePosition(-100.f, 0.f), circle, exit_start, branch_in, clear));
+		EXPECT_EQ(clear, row.clear);
+		ASSERT_TRUE(checker.checkUTurn(routePosition(-100.f, 0.f), {}, exit_start, branch_in, clear));
+		EXPECT_EQ(clear, row.clear_on_circle);
+	}
+
+	_fence.updateFence();
+	EXPECT_FALSE(checker.checkUTurn(routePosition(-100.f, 0.f), circle, exit_start, branch_in, clear));
+	EXPECT_FALSE(clear);
+}
+
+// WHY: in wind the circle is checked downwind of the one that is flown, but the vehicle is sent to the centre of the flown one.
+// WHAT: an exclusion on that way blocks the U-turn, although the way to the checked circle passes beside it.
+TEST_F(MissionRouteGeofenceTest, UTurnChecksTheWayToTheFlownCircle)
+{
+	ASSERT_TRUE(loadFence(circle(false, {40.f, 0.f}, 5.f)));
+	const mission_route::UTurn checked_circle{mission_route::UTurnType::kCircle, routePosition(120.f, 20.f), 70.f};
+	const Position flown_centre = routePosition(120.f, 0.f);
+	const GeofencePathChecker checker{_fence};
+	bool clear = true;
+	ASSERT_TRUE(checker.checkUTurn(routePosition(0.f, 0.f), checked_circle, flown_centre, routePosition(0.f, 80.f), clear));
+	EXPECT_FALSE(clear);
+}
+
 // Within the acceptance radius of LAND, the vehicle keeps its altitude and may fly straight to it. That hop crosses
 // a wall that no pruned segment touches, so neither Return nor the mission join may use it.
 TEST_F(MissionRouteGeofenceTest, CurrentAltitudeHopToLandingIsChecked)
