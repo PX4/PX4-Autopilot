@@ -93,6 +93,20 @@ public:
 	void write_key_and_timestamp();
 
 	/**
+	 * Get the current key and the time of the latest message signed with it, for save_timestamp().
+	 * Call it with lock_send() held.
+	 * @return 0 without a key or a message
+	 */
+	uint64_t get_latest_timestamp(uint8_t key[]) const;
+
+	/**
+	 * Stores the time of the latest message, so that a restart does not make older ones valid again.
+	 * It can block on the SD card: call it without lock_send(), and not from the receiver thread.
+	 * @return false if another instance is using the file: try again later
+	 */
+	static bool save_timestamp(const uint8_t key[], uint64_t timestamp);
+
+	/**
 	 * Checks whether an unsigned message should be accepted
 	 * @param traffic_link true if the link is configured for a traffic receiver, which may
 	 *                     send traffic messages unsigned
@@ -117,6 +131,7 @@ public:
 
 private:
 	static pthread_mutex_t _streams_mutex;
+	static pthread_mutex_t _file_mutex; ///< held while changing the key file, which all instances share
 
 	mavlink_signing_t _mavlink_signing {};
 	mavlink_status_t *_mavlink_status{nullptr};

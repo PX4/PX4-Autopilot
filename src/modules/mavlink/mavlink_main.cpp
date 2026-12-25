@@ -88,6 +88,7 @@
 #define FLOW_CONTROL_DISABLE_THRESHOLD 40              ///< picked so that some messages still would fit it.
 #define MAX_DATA_RATE                  10000000        ///< max data rate in bytes/s
 #define MAIN_LOOP_DELAY                10000           ///< 100 Hz @ 1000 bytes/s data rate
+#define SIGNING_SAVE_INTERVAL          30_s            ///< the MAVLink guide asks for at least once a minute
 
 static pthread_mutex_t mavlink_module_mutex = PTHREAD_MUTEX_INITIALIZER;
 static pthread_mutex_t mavlink_event_buffer_mutex = PTHREAD_MUTEX_INITIALIZER;
@@ -180,6 +181,18 @@ void Mavlink::check_signing_key_dirty()
 		_sign_control.reload_key();
 		unlock_send();
 	}
+}
+
+bool Mavlink::save_signing_timestamp()
+{
+	uint8_t key[MAVLINK_SECRET_KEY_LENGTH];
+
+	lock_send();
+	const uint64_t timestamp = _sign_control.get_latest_timestamp(key);
+	unlock_send();
+
+	// Without the lock, which the receiver thread needs for every byte: the SD card can take long.
+	return timestamp == 0 || MavlinkSignControl::save_timestamp(key, timestamp);
 }
 
 static bool accept_unsigned_callback(const mavlink_status_t *status, uint32_t message_id)
@@ -2649,12 +2662,17 @@ Mavlink::task_main(int argc, char *argv[])
 	_receiver.start();
 
 	uint16_t event_sequence_offset = 0; // offset to account for skipped events, not sent via MAVLink
+	hrt_abstime last_signing_save = 0;
 
 	_task_running.store(true);
 
 	while (!should_exit()) {
 		/* main loop */
 		px4_usleep(_main_loop_delay);
+
+		if (hrt_elapsed_time(&last_signing_save) > SIGNING_SAVE_INTERVAL && save_signing_timestamp()) {
+			last_signing_save = hrt_absolute_time();
+		}
 
 		if (!should_transmit()) {
 			check_requested_subscriptions();
