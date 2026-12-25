@@ -56,7 +56,7 @@
 
 // cosine of maximal course error to exit loiter if exit course is enforced (fixed-wing only)
 static constexpr float kCosineExitCourseThreshold = 0.99619f; // cos(5°)
-// the same for the circle of a U-turn, left earlier because the vehicle then turns onto the line from its centre
+// the same for the circle of a U-turn, exited earlier because the vehicle then turns onto the line from its centre
 static constexpr float kCosineUTurnExitThreshold = 0.70711f; // cos(45°)
 
 class Navigator;
