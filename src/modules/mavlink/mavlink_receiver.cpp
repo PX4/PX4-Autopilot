@@ -4269,6 +4269,10 @@ MavlinkReceiver::run()
 							_mavlink.setProtocolVersion(2);
 						}
 
+						// Before the message is handled: the main thread can take the acknowledgement of a command
+						// at once, and drops it if the sender was not seen yet.
+						update_rx_stats(msg, true);
+
 						switch (_mavlink.get_mode()) {
 						case Mavlink::MAVLINK_MODE::MAVLINK_MODE_GIMBAL:
 							handle_messages_in_gimbal_mode(msg);
@@ -4280,7 +4284,6 @@ MavlinkReceiver::run()
 						}
 
 						_mavlink.set_has_received_messages(true); // Received first message, unlock wait to transmit '-w' command-line flag
-						update_rx_stats(msg, true);
 
 						if (_message_statistics_enabled) {
 							update_message_statistics(msg);
