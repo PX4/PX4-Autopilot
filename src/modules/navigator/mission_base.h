@@ -91,7 +91,7 @@ protected:
 	// Work Item corresponds to the sub-mode set on the "MAV_CMD_DO_SET_MODE" MAVLink message
 	enum class WorkItemType {
 		WORK_ITEM_TYPE_DEFAULT,		/**< default mission item */
-		WORK_ITEM_TYPE_CLIMB,		/**< takeoff before moving to waypoint */
+		WORK_ITEM_TYPE_CLIMB,		/**< takeoff or climb before moving to waypoint, or the stop of a U-turn in hover */
 #if CONFIG_NAVIGATOR_FULL_MISSION_CACHE_SIZE > 0
 		WORK_ITEM_TYPE_WAIT_FOR_ROUTE,	/**< hold until Mission can join the route */
 		WORK_ITEM_TYPE_U_TURN,		/**< turn around on a circle, or change to hover for it, before flying to the branch-in point */

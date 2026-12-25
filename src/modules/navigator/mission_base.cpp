@@ -1015,6 +1015,8 @@ void MissionBase::handleJoinRoute(WorkItemType &new_work_item_type, mission_item
 		return;
 	}
 
+	// A planned U-turn comes before JOIN_ROUTE. In hover it can include the front transition: ROUTE_TRANSITION then comes before
+	// JOIN_ROUTE, not after it.
 	if (_route_u_turn.type != mission_route::UTurnType::kNone) {
 		if (handleUTurn(new_work_item_type, next_mission_items, num_found_items)) {
 			return;

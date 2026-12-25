@@ -244,7 +244,7 @@ bool MissionBase::handleUTurn(WorkItemType &new_work_item_type, mission_item_s n
 		break;
 
 	case WorkItemType::WORK_ITEM_TYPE_CLIMB:
-	case WorkItemType::WORK_ITEM_TYPE_ALIGN_HEADING:
+	case WorkItemType::WORK_ITEM_TYPE_ALIGN_HEADING: // set by handleVtolTransition() before the front transition below
 
 		// Speed up on the way to the branch-in point. If it is right here, the vehicle instead speeds up along the route.
 		if (_route_join_transition == mission_route::VtolTransitionAction::kFrontTransition
