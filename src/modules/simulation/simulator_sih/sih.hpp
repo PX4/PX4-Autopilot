@@ -450,6 +450,7 @@ private:
 		(ParamFloat<px4::params::SIH_WIND_N>) _param_sih_wind_n,
 		(ParamFloat<px4::params::SIH_WIND_E>) _param_sih_wind_e,
 		(ParamFloat<px4::params::SIH_PLAT_VN>) _param_sih_plat_vn,
-		(ParamFloat<px4::params::SIH_RNGBC_NOISE>) _param_sih_rngbc_noise
+		(ParamFloat<px4::params::SIH_RNGBC_NOISE>) _param_sih_rngbc_noise,
+		(ParamInt<px4::params::SIM_NOISE_SEED>) _param_sim_noise_seed
 	)
 };

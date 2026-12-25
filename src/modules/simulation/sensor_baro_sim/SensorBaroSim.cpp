@@ -43,7 +43,7 @@ SensorBaroSim::SensorBaroSim() :
 	ModuleParams(nullptr),
 	ScheduledWorkItem(MODULE_NAME, px4::wq_configurations::hp_default)
 {
-	srand(1234); // initialize the random seed once before calling math::generate_wgn()
+	srand(_param_sim_noise_seed.get()); // initialize the random seed once before calling math::generate_wgn()
 }
 
 SensorBaroSim::~SensorBaroSim()
