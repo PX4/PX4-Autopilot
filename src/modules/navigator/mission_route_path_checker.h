@@ -70,8 +70,8 @@ public:
 
 	/**
 	 * Check a U-turn of the vehicle: the line from exit_start to the branch-in point, on which it leaves the circle, and a new
-	 * circle with the way to its centre. Type kNone if the vehicle is on its circle already.
-	 * Return false if unavailable; otherwise clear says whether all of them pass.
+	 * circle with the ways to its centre and to exit_start, the centre of the circle that is flown. Type kNone if the vehicle is
+	 * on its circle already. Return false if unavailable; otherwise clear says whether all of them pass.
 	 */
 	virtual bool checkUTurn(const Position &vehicle, const UTurn &new_circle, const Position &exit_start, const Position &branch_in,
 				bool &clear) const = 0;
