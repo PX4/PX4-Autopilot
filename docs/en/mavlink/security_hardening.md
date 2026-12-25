@@ -101,6 +101,10 @@ If your threat model includes physical access, secure the SD card slot and debug
 - **Allowlisted messages**:
   A small set of [safety-critical messages](message_signing.md#unsigned-message-allowlist) is accepted unsigned: `HEARTBEAT` and `RADIO_STATUS` on all links, and `ADSB_VEHICLE` and `COLLISION` only on links in `ADS-B/Traffic (uAvionix)` mode.
   An attacker could spoof these specific messages where they are accepted.
+- **Replay after a reboot**:
+  PX4 stores the time of the latest signed message every 30 seconds.
+  A message that was recorded after that can be replayed after a reboot, until PX4 receives a newer message from the same sender.
+  See [Message Signing: Other considerations](message_signing.md#other-considerations) for details.
 - **Key management**:
   There is no automatic key rotation.
   Keys must be reprovisioned manually via a signed `SETUP_SIGNING` message.
