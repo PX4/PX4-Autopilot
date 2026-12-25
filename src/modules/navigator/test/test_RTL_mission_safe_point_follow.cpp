@@ -2708,6 +2708,42 @@ TEST_F(RtlRouteVtolTest, EstimateCountsEachLegInItsFlightMode)
 	EXPECT_NEAR(follower.calc_rtl_time_estimate().time_estimate, 400.f / kAirspeed + expectedTime({{0.f, -60.f, 0.f}}), 0.2f);
 }
 
+// WHY: after a U-turn in hover with less than 300 m of forward flight left, the vehicle stays in hover, which is slower.
+// WHAT: in forward flight before the turn, the estimate counts the 243 m to the rally point in hover. It is the same once
+// the vehicle hovers. With a front transition after the turn, the way to the branch-in point counts in forward flight.
+TEST_F(RtlRouteVtolTest, EstimateCountsHoverAfterAUTurnInHover)
+{
+	setParam("MIS_UTURN_TYPE", int32_t{1});
+	setParam("RTL_LAND_DELAY", 5.f);
+	setParam("MPC_XY_CRUISE", 5.f);
+	_navigator.updateParams();
+	_navigator.setBackTransitionDeceleration(2.f);
+	RtlMissionSafePointFollow follower{&_navigator};
+	setFlightMode(true);
+	moveTo(0.f, 1300.f, kRouteAlt);
+	publishLocalPosition(kAirspeed);
+	const mission_s mission = loadRoute(vtolMissionInForwardFlight(), {rallyPoint(5.f, 1062.f)}, 3);
+	follower.run(false);
+	follower.planRoute(mission);
+	ASSERT_EQ(follower.plan().goal_type, mission_route::GoalType::kSafePoint);
+	ASSERT_EQ(follower.plan().u_turn.type, mission_route::UTurnType::kHover);
+	ASSERT_EQ(follower.plan().vtol_transition_action, mission_route::VtolTransitionAction::kNone);
+	const float in_hover_s = expectedTime({{243.f, 0.f, 0.f}, {0.f, -30.f, 5.f}, {0.f, -30.f, 0.f}});
+	EXPECT_NEAR(follower.calc_rtl_time_estimate().time_estimate, in_hover_s, 0.2f);
+	setFlightMode(false);
+	EXPECT_NEAR(follower.calc_rtl_time_estimate().time_estimate, in_hover_s, 0.2f);
+
+	// 500 m beside the route, enough forward flight is left: the vehicle speeds up after the turn.
+	setFlightMode(true);
+	moveTo(250.f, 2000.f, kRouteAlt);
+	follower.run(false);
+	follower.planRoute(mission);
+	ASSERT_EQ(follower.plan().u_turn.type, mission_route::UTurnType::kHover);
+	ASSERT_EQ(follower.plan().vtol_transition_action, mission_route::VtolTransitionAction::kFrontTransition);
+	const float forward_s = (500.f + 250.f + 438.f + 5.f) / kAirspeed + 30.f / kSinkRate + 5.f + expectedTime({{0.f, -30.f, 0.f}});
+	EXPECT_NEAR(follower.calc_rtl_time_estimate().time_estimate, forward_s, 0.2f);
+}
+
 // Return with RTL_TYPE 7, on a multicopter unless a test sets the vehicle type.
 class RtlRouteReturnTest : public RtlRouteTest
 {
