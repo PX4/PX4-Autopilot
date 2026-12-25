@@ -72,6 +72,8 @@ public:
 	bool sending_data() const { return _state == LogHandlerState::SendingData; }
 
 private:
+	friend class MavlinkLogHandlerTest;
+
 	struct LogEntry {
 		uint16_t id{0xffff};
 		uint32_t time_utc{};
@@ -119,6 +121,7 @@ private:
 
 	// Log request data
 	bool log_entry_from_id(uint16_t log_id, LogEntry *entry);
+	static bool is_in_log_dir(const char *path);
 
 	// Log erase
 	void delete_all_logs(const char *dir, unsigned depth = 0);
