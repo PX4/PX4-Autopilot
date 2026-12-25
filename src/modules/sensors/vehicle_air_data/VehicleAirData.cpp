@@ -559,12 +559,20 @@ bool VehicleAirData::BaroGNSSAltitudeOffset()
 		}
 	}
 
+	if (!PX4_ISFINITE(offset)) {
+		return false;
+	}
+
 	// add new offset to existing relative offsets
 	for (int instance = 0; instance < MAX_SENSOR_COUNT; ++instance) {
 		if (_calibration[instance].device_id() != 0 && _data_sum_count[instance] > 0) {
 			_calibration[instance].set_offset(_calibration[instance].offset() + offset);
 			_calibration[instance].ParametersSave(instance);
 			param_notify_changes();
+
+			// apply to samples accumulated with the old offset
+			_data_sum[instance] -= offset * _data_sum_count[instance];
+			_last_data[instance] -= offset;
 		}
 	}
 
