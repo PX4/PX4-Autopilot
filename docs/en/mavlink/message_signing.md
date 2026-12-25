@@ -82,7 +82,8 @@ If the file exists and contains a non-zero key or timestamp, signing is activate
 
 ::: info
 The timestamp in the file is set when `SETUP_SIGNING` is received.
-A graceful shutdown also writes the current timestamp back, but in practice most vehicles are powered off by pulling the battery, so the on-disk timestamp will typically remain at the value from the last key provisioning.
+After that, PX4 updates it every 30 seconds to the time of the latest signed message (see [Replay protection](#other-considerations)).
+Without a key, PX4 does not write the file.
 :::
 
 ::: info
@@ -98,6 +99,7 @@ Note that this requires physical access to the vehicle.
 2. The `/mavlink/` directory is created if it doesn't exist.
 3. The `mavlink-signing-key.bin` file is opened if it exists.
 4. If a valid key is found (non-zero key or timestamp), signing is activated: the signing struct is wired into the MAVLink library and outgoing messages are signed.
+   The time of PX4 starts one minute after the stored timestamp, because the library accepts the first message of a sender up to one minute behind it.
 5. If no valid key is found, the signing struct is left disconnected, and the MAVLink library operates with zero signing overhead.
 
 ### Outgoing Messages
@@ -168,8 +170,14 @@ Physical access to the SD card or debug port is required.
 - **SD card access**: Anyone with physical access to the SD card can read or modify the `mavlink-signing-key.bin` file, or remove the card entirely to disable signing.
   Ensure physical security of the vehicle if signing is used as a security control.
 - **Replay protection**: The MAVLink signing protocol includes a timestamp that prevents replay attacks.
-  The on-disk timestamp is updated when a new key is provisioned via `SETUP_SIGNING`.
-  A graceful shutdown also persists the current timestamp, but since most vehicles are powered off by pulling the battery, the on-disk timestamp will typically remain at the value from the last key provisioning on reboot.
+  After a reboot, PX4 only accepts signed messages that are newer than the timestamp in the key file, which is updated every 30 seconds.
+  A message that was recorded after the last update can still be replayed after a reboot, until PX4 receives a newer message from the same sender.
+  This applies to messages from the last 30 seconds before the reboot or power loss, from a run that was shorter than 30 seconds, and from the time when PX4 was off.
+  A sender whose clock is behind that of another sender has to adopt the later time in the messages of PX4, as the [MAVLink signing specification](https://mavlink.io/en/guide/message_signing.html#timestamp) asks.
+  _QGroundControl_ and MAVSDK do this.
+  If a ground station does not, PX4 can ignore its commands after a reboot until its clock has caught up, although it still receives telemetry.
+  The stored time can also be ahead of the real time: by up to a minute for each reboot in quick succession, or by any amount if a sender had a wrong clock.
+  To go back to the right time, correct that clock, delete the key file and provision a new key.
 - **No encryption**: Message signing provides **authentication and integrity only**.
   Messages are still sent in plaintext.
   An eavesdropper can read all message contents (telemetry, commands, parameters, missions) but cannot forge or modify them without the key.
@@ -183,6 +191,7 @@ Physical access to the SD card or debug port is required.
 | Eavesdropping                                         | Messages are not encrypted                                              |
 | SD card extraction                                    | Key file is readable by anyone with physical access                     |
 | Spoofed `HEARTBEAT`/`RADIO_STATUS`/`ADSB`/`COLLISION` | These are allowlisted unsigned (traffic only on traffic receiver links) |
+| Replay of messages from right before a reboot         | The time of the latest message is only stored every 30 seconds          |
 | Lost key without SD card access                       | Requires SWD reflash                                                    |
 | Key rotation                                          | No automatic mechanism; manual re-provisioning required                 |
 | In-flight key changes                                 | `SETUP_SIGNING` rejected while armed                                    |

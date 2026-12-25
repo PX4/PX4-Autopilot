@@ -780,6 +780,12 @@ private:
 	bool set_instance_id();
 
 	/**
+	 * Store the time of the latest signed message, see MavlinkSignControl::save_timestamp().
+	 * @return false if another instance is using the key file: try again later
+	 */
+	bool save_signing_timestamp();
+
+	/**
 	 * Main mavlink task.
 	 */
 	int task_main(int argc, char *argv[]);
