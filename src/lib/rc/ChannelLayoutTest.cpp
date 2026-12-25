@@ -40,6 +40,7 @@
 
 #include <gtest/gtest.h>
 
+#include <utility>
 #include <vector>
 
 #include "common_rc.h"
@@ -56,7 +57,7 @@ constexpr unsigned kMaxValue = 0x7FF; // both parsers work with 11 bits
 class Frame
 {
 public:
-	explicit Frame(std::vector<uint8_t> header) : _bytes(header) {}
+	explicit Frame(std::vector<uint8_t> header) : _bytes(std::move(header)) {}
 
 	void append(unsigned value, unsigned width)
 	{
