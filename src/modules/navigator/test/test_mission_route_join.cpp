@@ -56,6 +56,7 @@
 #include <px4_platform_common/posix.h>
 #include <uORB/Publication.hpp>
 #include <uORB/Subscription.hpp>
+#include <uORB/topics/fixed_wing_takeoff_status.h>
 #include <uORB/topics/home_position.h>
 #include <uORB/topics/mission.h>
 #include <uORB/topics/takeoff_status.h>
@@ -253,6 +254,16 @@ protected:
 		_vehicle_status = status;
 	}
 
+	// The fence of this mission is loaded, as after an upload.
+	void publishFenceReady(const mission_s &mission)
+	{
+		geofence_status_s fence_status{};
+		fence_status.timestamp = hrt_absolute_time();
+		fence_status.geofence_id = mission.geofence_id;
+		fence_status.status = geofence_status_s::GF_STATUS_READY;
+		_fence_status_pub.publish(fence_status);
+	}
+
 	void publishNavState(uint8_t nav_state)
 	{
 		_vehicle_status.timestamp = hrt_absolute_time();
@@ -434,6 +445,14 @@ protected:
 		_navigator.get_takeoff_status()->takeoff_state = takeoff_status_s::TAKEOFF_STATE_FLIGHT;
 	}
 
+	// An airborne fixed-wing at position, with Home 60 m below the missions of the tests.
+	void publishAirborneFixedWing(const mission_route::Position &position)
+	{
+		publishAirborneMulticopter(position, makePositionFromOffset(kBaseLat, kBaseLon, -50.f, 0.f, kAlt - 60.f));
+		publishVehicleStatus(false, vehicle_status_s::VEHICLE_TYPE_FIXED_WING);
+		primeNavigatorState();
+	}
+
 	void publishArmed(bool armed)
 	{
 		_vehicle_status.timestamp = hrt_absolute_time();
@@ -505,6 +524,7 @@ protected:
 	uORB::Publication<vehicle_global_position_s> _vehicle_global_position_pub{ORB_ID(vehicle_global_position)};
 	uORB::Publication<vehicle_local_position_s> _vehicle_local_position_pub{ORB_ID(vehicle_local_position)};
 	uORB::Publication<home_position_s> _home_position_pub{ORB_ID(home_position)};
+	uORB::Publication<geofence_status_s> _fence_status_pub{ORB_ID(geofence_status)};
 
 	vehicle_status_s _vehicle_status{};
 	vehicle_land_detected_s _land_detected{};
@@ -1355,6 +1375,203 @@ TEST_F(MissionRouteJoinTest, PausedLandingLandsNearbyOrClimbsBackToTheApproach)
 	}
 }
 
+// A fixed-wing joins the nearest leg like a multicopter, but never inside its landing sequence: there it flies to the
+// current item at once, without holding. The sequence starts at DO_LAND_START, or at the LAND item without that marker.
+TEST_F(MissionRouteJoinTest, FixedWingJoinsOutsideItsLandingSequence)
+{
+	setIntParam("MIS_ROUTE_JOIN", 1);
+	mission_item_s land_start{};
+	land_start.nav_cmd = NAV_CMD_DO_LAND_START;
+	land_start.autocontinue = true;
+	std::vector<mission_item_s> items{
+		makePositionItemFromOffset(kBaseLat, kBaseLon, 0.f, 0.f, kAlt),
+		makePositionItemFromOffset(kBaseLat, kBaseLon, 1000.f, 0.f, kAlt),
+		land_start,
+		makePositionItemFromOffset(kBaseLat, kBaseLon, 1000.f, 1500.f, kAlt),
+		makeLandItemFromOffset(kBaseLat, kBaseLon, 0.f, 1500.f, kAlt - 60.f),
+	};
+
+	struct Offset {
+		float north_m;
+		float east_m;
+	};
+
+	const Offset beside_first_leg{500.f, 100.f};
+	const Offset beside_second_leg{900.f, 700.f};
+	const Offset beside_final_approach{300.f, 1400.f};
+	const Offset none{NAN, NAN};
+
+	struct Row {
+		const char *name;
+		int32_t current_item;
+		Offset vehicle;
+		float altitude;
+		Offset branch_in; // none: no join
+		int32_t target_index;
+		bool land_start_marker;
+	};
+
+	const Row rows[] {
+		{"first leg", 1, beside_first_leg, kAlt, {500.f, 0.f}, 1, true},
+		{"first leg, 20 m too low", 1, beside_first_leg, kAlt - 20.f, {500.f, 0.f}, 1, true},
+		{"first leg, landing paused", 4, beside_first_leg, kAlt, {500.f, 0.f}, 1, true},
+		{"leg to the landing sequence", 1, beside_second_leg, kAlt, none, 1, true},
+		{"final approach", 1, beside_final_approach, kAlt, none, 1, true},
+		{"final approach, landing aborted", 2, beside_final_approach, kAlt, none, 3, true},
+		{"final approach, landing paused", 4, beside_final_approach, kAlt, none, 4, true},
+		{"no marker, second leg", 1, beside_second_leg, kAlt, {1000.f, 700.f}, 3, false},
+		{"no marker, final approach", 1, beside_final_approach, kAlt, none, 1, false},
+	};
+
+	const position_setpoint_s &setpoint = _navigator.get_position_setpoint_triplet()->current;
+	uint32_t mission_id = 500;
+
+	for (const Row &row : rows) {
+		SCOPED_TRACE(row.name);
+		const bool joins = PX4_ISFINITE(row.branch_in.north_m);
+		MissionTestPeer mission(&_navigator);
+		publishAirborneFixedWing(makePositionFromOffset(kBaseLat, kBaseLon, row.vehicle.north_m, row.vehicle.east_m, row.altitude));
+		items[2] = row.land_start_marker ? land_start : makeCameraTriggerItem(0.f);
+		mission_s state = publishMissionItems(items, ++mission_id, row.current_item, 4);
+		state.land_start_index = row.land_start_marker ? 2 : 4;
+		publishMission(state);
+		updateRouteCacheUntilReady(state);
+		mission.on_inactive();
+		markMissionResultValid();
+
+		mission.on_activation();
+
+		EXPECT_NE(mission.workItemTypeForTest(), MissionTestPeer::WorkItemType::WORK_ITEM_TYPE_WAIT_FOR_ROUTE);
+		EXPECT_EQ(mission.joinPositionForTest().valid(), joins);
+		EXPECT_EQ(_navigator.get_position_setpoint_triplet()->previous.valid, joins); // only a join needs a line from here
+
+		if (joins) {
+			const mission_route::Position branch_in = makePositionFromOffset(kBaseLat, kBaseLon, row.branch_in.north_m,
+					row.branch_in.east_m, kAlt);
+
+			if (row.altitude < kAlt) {
+				// Climbs on a circle first.
+				EXPECT_EQ(setpoint.type, position_setpoint_s::SETPOINT_TYPE_LOITER);
+				EXPECT_EQ(mission.currentMissionItemForTest().nav_cmd, NAV_CMD_LOITER_TO_ALT);
+				EXPECT_FLOAT_EQ(mission.currentMissionItemForTest().altitude, kAlt);
+				reachWorkItem(mission);
+			}
+
+			ASSERT_EQ(mission.workItemTypeForTest(), MissionTestPeer::WorkItemType::WORK_ITEM_TYPE_JOIN_ROUTE);
+			EXPECT_LT(get_distance_to_next_waypoint(setpoint.lat, setpoint.lon, branch_in.lat, branch_in.lon), 1.f);
+			reachWorkItem(mission);
+		}
+
+		if (mission.currentMissionItemForTest().nav_cmd == NAV_CMD_DO_LAND_START) {
+			mission.on_active();
+		}
+
+		EXPECT_EQ(mission.currentSequenceForTest(), row.target_index);
+		EXPECT_EQ(mission.workItemTypeForTest(), MissionTestPeer::WorkItemType::WORK_ITEM_TYPE_DEFAULT);
+		EXPECT_EQ(setpoint.type, row.target_index == 4 ? position_setpoint_s::SETPOINT_TYPE_LAND
+			  : position_setpoint_s::SETPOINT_TYPE_POSITION);
+		EXPECT_DOUBLE_EQ(setpoint.lat, items[row.target_index].lat);
+		EXPECT_DOUBLE_EQ(setpoint.lon, items[row.target_index].lon);
+	}
+}
+
+// A fixed-wing that does not join leaves the hold for its current item as soon as the route cache is loaded: beside its
+// final approach, and in a mission with a terrain-relative waypoint, whose altitude the planner does not know.
+TEST_F(MissionRouteJoinTest, FixedWingThatDoesNotJoinLeavesTheHold)
+{
+	struct Row {
+		const char *name;
+		float north_m;
+		float east_m;
+		uint8_t first_waypoint_frame;
+	};
+	constexpr Row rows[] {
+		{"beside the final approach", 300.f, 1400.f, navigator_mission_item_s::FRAME_GLOBAL},
+		{"terrain-relative waypoint", 500.f, 100.f, navigator_mission_item_s::FRAME_GLOBAL_TERRAIN_ALT},
+	};
+	setIntParam("MIS_ROUTE_JOIN", 1);
+	uint32_t mission_id = 540;
+
+	for (const Row &row : rows) {
+		SCOPED_TRACE(row.name);
+		std::vector<mission_item_s> items{
+			makePositionItemFromOffset(kBaseLat, kBaseLon, 0.f, 0.f, kAlt),
+			makePositionItemFromOffset(kBaseLat, kBaseLon, 1000.f, 0.f, kAlt),
+			makePositionItemFromOffset(kBaseLat, kBaseLon, 1000.f, 1500.f, kAlt),
+			makeLandItemFromOffset(kBaseLat, kBaseLon, 0.f, 1500.f, kAlt - 60.f),
+		};
+		items[0].frame = row.first_waypoint_frame;
+		MissionTestPeer mission(&_navigator);
+		publishAirborneFixedWing(makePositionFromOffset(kBaseLat, kBaseLon, row.north_m, row.east_m, kAlt));
+		const mission_s state = publishMissionItems(items, ++mission_id, 1, 3);
+		mission.on_inactive();
+		markMissionResultValid();
+		mission.on_activation();
+		ASSERT_EQ(mission.workItemTypeForTest(), MissionTestPeer::WorkItemType::WORK_ITEM_TYPE_WAIT_FOR_ROUTE);
+
+		updateRouteCacheUntilReady(state);
+		mission.on_active();
+
+		EXPECT_EQ(mission.workItemTypeForTest(), MissionTestPeer::WorkItemType::WORK_ITEM_TYPE_DEFAULT);
+		EXPECT_FALSE(mission.joinPositionForTest().valid());
+		EXPECT_EQ(mission.currentSequenceForTest(), 1);
+		const position_setpoint_s &setpoint = _navigator.get_position_setpoint_triplet()->current;
+		EXPECT_DOUBLE_EQ(setpoint.lat, items[1].lat);
+		EXPECT_DOUBLE_EQ(setpoint.lon, items[1].lon);
+	}
+}
+
+// Mission started during a takeoff does not join: a multicopter still ramps up, for example on a moving deck, or a
+// fixed-wing still climbs out in Takeoff mode and would circle near the ground.
+TEST_F(MissionRouteJoinTest, JoinsOnlyAfterTheTakeoff)
+{
+	struct Row {
+		const char *name;
+		uint8_t vehicle_type;
+		bool takeoff_completed;
+		int32_t target_index;
+		uint8_t setpoint_type;
+	};
+	constexpr Row rows[] {
+		{"multicopter ramps up", vehicle_status_s::VEHICLE_TYPE_ROTARY_WING, false, 0, position_setpoint_s::SETPOINT_TYPE_TAKEOFF},
+		{"fixed-wing climbs out", vehicle_status_s::VEHICLE_TYPE_FIXED_WING, false, 1, position_setpoint_s::SETPOINT_TYPE_POSITION},
+		{"fixed-wing after its climbout", vehicle_status_s::VEHICLE_TYPE_FIXED_WING, true, 1, position_setpoint_s::SETPOINT_TYPE_LOITER},
+	};
+	setIntParam("MIS_ROUTE_JOIN", 1);
+	const std::vector<mission_item_s> items{
+		makeTakeoffItemFromOffset(kBaseLat, kBaseLon, 200.f, 0.f, kAlt),
+		makePositionItemFromOffset(kBaseLat, kBaseLon, 1000.f, 0.f, kAlt),
+		makePositionItemFromOffset(kBaseLat, kBaseLon, 1000.f, 1000.f, kAlt),
+	};
+	uORB::Publication<fixed_wing_takeoff_status_s> takeoff_status_pub{ORB_ID(fixed_wing_takeoff_status)};
+	uint32_t mission_id = 520;
+
+	for (const Row &row : rows) {
+		SCOPED_TRACE(row.name);
+		MissionTestPeer mission(&_navigator);
+		publishAirborneFixedWing(makePositionFromOffset(kBaseLat, kBaseLon, 100.f, 0.f, kAlt - 40.f));
+		publishVehicleStatus(false, row.vehicle_type);
+		primeNavigatorState();
+		loadMission(mission, items, ++mission_id, 0);
+		position_setpoint_triplet_s &triplet = *_navigator.get_position_setpoint_triplet();
+		triplet.timestamp = hrt_absolute_time();
+		triplet.current.type = position_setpoint_s::SETPOINT_TYPE_TAKEOFF;
+		triplet.current.valid = true;
+		_navigator.get_takeoff_status()->takeoff_state = row.takeoff_completed ? takeoff_status_s::TAKEOFF_STATE_FLIGHT
+				: takeoff_status_s::TAKEOFF_STATE_RAMPUP;
+		fixed_wing_takeoff_status_s takeoff_status{};
+		takeoff_status.climbout_completed = row.vehicle_type == vehicle_status_s::VEHICLE_TYPE_ROTARY_WING || row.takeoff_completed;
+		takeoff_status.timestamp = triplet.timestamp + 1;
+		takeoff_status_pub.publish(takeoff_status);
+
+		mission.on_activation();
+
+		EXPECT_EQ(mission.joinPositionForTest().valid(), row.takeoff_completed);
+		EXPECT_EQ(mission.currentSequenceForTest(), row.target_index);
+		EXPECT_EQ(triplet.current.type, row.setpoint_type);
+	}
+}
+
 // A feasibility check during the join, for example after a fence upload, keeps the join. A check during the climb
 // before the branch-in point still climbs to the branch-in altitude, not to the altitude of the item.
 TEST_F(MissionRouteJoinTest, FeasibilityRefreshKeepsJoin)
@@ -1385,12 +1602,7 @@ TEST_F(MissionRouteJoinTest, FeasibilityRefreshKeepsJoin)
 		ASSERT_EQ(mission.currentSequenceForTest(), 2);
 		const mission_item_s flown = mission.currentMissionItemForTest();
 
-		geofence_status_s fence_status{};
-		fence_status.timestamp = hrt_absolute_time();
-		fence_status.geofence_id = mission_state.geofence_id;
-		fence_status.status = geofence_status_s::GF_STATUS_READY;
-		uORB::Publication<geofence_status_s> fence_status_pub{ORB_ID(geofence_status)};
-		fence_status_pub.publish(fence_status);
+		publishFenceReady(mission_state);
 		mission.requestFeasibilityCheckForTest();
 
 		mission.run(true);
@@ -1402,6 +1614,49 @@ TEST_F(MissionRouteJoinTest, FeasibilityRefreshKeepsJoin)
 		EXPECT_FLOAT_EQ(mission.currentMissionItemForTest().altitude, flown.altitude);
 		EXPECT_NEAR(flown.altitude, kAlt + 10.f, 1.f);
 	}
+}
+
+// WHY: a fixed-wing that passes beside a point and turns back to it can circle around it for good, so it follows a line to
+// the branch-in point.
+// WHAT: a geofence upload sets the branch-in point again, here with a new speed, and then the first waypoint is at the same
+// place. Both keep the line. Passing the point 39 m beside it reaches both.
+TEST_F(MissionRouteJoinTest, FixedWingFollowsOneLineToTheBranchInPoint)
+{
+	setIntParam("MIS_ROUTE_JOIN", 1);
+	const std::vector<mission_item_s> items{
+		makePositionItemFromOffset(kBaseLat, kBaseLon, 0.f, 0.f, kAlt),
+		makePositionItemFromOffset(kBaseLat, kBaseLon, 1000.f, 0.f, kAlt),
+	};
+	const mission_route::Position start = makePositionFromOffset(kBaseLat, kBaseLon, 1060.f, 40.f, kAlt);
+	const position_setpoint_triplet_s &triplet = *_navigator.get_position_setpoint_triplet();
+	MissionTestPeer mission(&_navigator);
+	publishAirborneFixedWing(start);
+	const mission_s state = loadMission(mission, items, 520, 1);
+
+	const auto expectLineFromStart = [&](MissionTestPeer::WorkItemType work_item) {
+		EXPECT_EQ(mission.workItemTypeForTest(), work_item);
+		EXPECT_LT(get_distance_to_next_waypoint(triplet.current.lat, triplet.current.lon, items[1].lat, items[1].lon), 1.f);
+		EXPECT_DOUBLE_EQ(triplet.previous.lat, start.lat);
+		EXPECT_DOUBLE_EQ(triplet.previous.lon, start.lon);
+	};
+
+	mission.run(true);
+	expectLineFromStart(MissionTestPeer::WorkItemType::WORK_ITEM_TYPE_JOIN_ROUTE);
+
+	_navigator.set_cruising_speed(20.f);
+	publishFenceReady(state);
+	mission.requestFeasibilityCheckForTest();
+	mission.run(true);
+	expectLineFromStart(MissionTestPeer::WorkItemType::WORK_ITEM_TYPE_JOIN_ROUTE);
+	EXPECT_FLOAT_EQ(triplet.current.cruising_speed, 20.f);
+
+	publishGlobalPosition(makePositionFromOffset(kBaseLat, kBaseLon, 975.f, -30.f, kAlt));
+	primeNavigatorState();
+	mission.run(true);
+	expectLineFromStart(MissionTestPeer::WorkItemType::WORK_ITEM_TYPE_DEFAULT);
+
+	mission.run(true);
+	EXPECT_EQ(_navigator.get_mission_result()->seq_reached, 1);
 }
 
 TEST_F(MissionRouteJoinTest, ExhaustedJumpRejoinResumesNominalExecutionWithoutAnotherRepeat)
@@ -1691,8 +1946,9 @@ static std::string untouchedVehicleName(const ::testing::TestParamInfo<Untouched
 }
 
 INSTANTIATE_TEST_SUITE_P(Vehicles, MissionRouteJoinUntouchedTest, ::testing::Values(
-				 UntouchedVehicle{"FixedWing", false, vehicle_status_s::VEHICLE_TYPE_FIXED_WING, true},
+				 UntouchedVehicle{"FixedWingJoinOff", false, vehicle_status_s::VEHICLE_TYPE_FIXED_WING, false},
 				 UntouchedVehicle{"VtolHover", true, vehicle_status_s::VEHICLE_TYPE_ROTARY_WING, true},
+				 UntouchedVehicle{"VtolForwardFlight", true, vehicle_status_s::VEHICLE_TYPE_FIXED_WING, true},
 				 UntouchedVehicle{"Rover", false, vehicle_status_s::VEHICLE_TYPE_ROVER, true},
 				 UntouchedVehicle{"MulticopterJoinOff", false, vehicle_status_s::VEHICLE_TYPE_ROTARY_WING, false}),
 			 untouchedVehicleName);

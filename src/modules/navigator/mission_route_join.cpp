@@ -51,10 +51,11 @@
 
 bool Mission::routeJoinEnabled() const
 {
-	// Multicopters only. A VTOL reports ROTARY_WING in hover and in both transitions.
+	// A VTOL reports one of these types too: ROTARY_WING in hover and in both transitions.
 	const vehicle_status_s &status = _vehicle_status_sub.get();
-	return (_param_mis_route_join.get() != 0)
-	       && status.vehicle_type == vehicle_status_s::VEHICLE_TYPE_ROTARY_WING && !status.is_vtol;
+	return (_param_mis_route_join.get() != 0) && !status.is_vtol
+	       && (status.vehicle_type == vehicle_status_s::VEHICLE_TYPE_ROTARY_WING
+		   || status.vehicle_type == vehicle_status_s::VEHICLE_TYPE_FIXED_WING);
 }
 
 void Mission::activateMissionWithRouteJoin()
@@ -73,8 +74,13 @@ void Mission::activateMissionWithRouteJoin()
 		}
 
 		mission_route::MissionResumePlan plan{};
+		const mission_route::FailureReason failure = inputs_ready ? planRouteJoin(plan)
+				: mission_route::FailureReason::kInputsNotReady;
+		// The altitude of a terrain-relative item is unknown, so a mission with one never has a route. Do not hold for it:
+		// fly to the current item, as without the join.
+		const bool never_has_route = failure == mission_route::FailureReason::kPositionItemInvalid;
 
-		if (!inputs_ready || !planRouteJoin(plan)) {
+		if (failure != mission_route::FailureReason::kNone && !never_has_route) {
 			_last_route_join_attempt = hrt_absolute_time();
 
 			// Start the hold once and keep its stopping point on failed retries.
@@ -98,7 +104,14 @@ void Mission::activateMissionWithRouteJoin()
 			return;
 		}
 
-		applyRouteJoin(plan);
+		// A fixed-wing needs its whole landing sequence to line up and descend, so it does not join a leg of it.
+		// Example: sent beside the final approach on the way to item 2, it flies on to item 2.
+		const bool joins_landing_sequence = isFixedWing() && hasMissionLandStart()
+						    && plan.first_mission_item_index >= _mission.land_start_index;
+
+		if (!never_has_route && !joins_landing_sequence) {
+			applyRouteJoin(plan);
+		}
 	}
 
 	if (waitingForRoute()) {
@@ -119,8 +132,12 @@ bool Mission::shouldJoinRoute() const
 	}
 
 	// Leave ground starts and the takeoff ramp to handleTakeoff(). On a moving deck the land detector
-	// can report flying immediately after arming.
-	if (!waitingForRoute() && (_land_detected_sub.get().landed || !_navigator->mc_takeoff_completed())) {
+	// can report flying immediately after arming. A fixed-wing may still be climbing out in Takeoff mode:
+	// fw_climbout_completed(-INFINITY) is true unless a takeoff is being flown.
+	const bool takeoff_completed = isFixedWing() ? _navigator->fw_climbout_completed(-INFINITY)
+				       : _navigator->mc_takeoff_completed();
+
+	if (!waitingForRoute() && (_land_detected_sub.get().landed || !takeoff_completed)) {
 		return false;
 	}
 
@@ -128,7 +145,7 @@ bool Mission::shouldJoinRoute() const
 	return routeJoinEnabled();
 }
 
-bool Mission::planRouteJoin(mission_route::MissionResumePlan &plan) const
+mission_route::FailureReason Mission::planRouteJoin(mission_route::MissionResumePlan &plan) const
 {
 	mission_route::MissionResumeRequest request{};
 	fillRouteRequest(request);
@@ -142,10 +159,9 @@ bool Mission::planRouteJoin(mission_route::MissionResumePlan &plan) const
 	if (failure_reason != mission_route::FailureReason::kNone) {
 		// A FailureReason number: the names would cost flash for one console line.
 		PX4_DEBUG("Mission route rejoin unavailable: planner failure %d", static_cast<int>(failure_reason));
-		return false;
 	}
 
-	return true;
+	return failure_reason;
 }
 
 void Mission::applyRouteJoin(const mission_route::MissionResumePlan &plan)

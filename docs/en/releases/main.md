@@ -321,6 +321,9 @@ Please continue reading for [upgrade instructions](#upgrade-guide).
 
 ### Fixed-wing
 
+- Added smart mission rejoin for fixed-wings ([MIS_ROUTE_JOIN](../advanced_config/parameter_reference.md#MIS_ROUTE_JOIN), off by default), as on [multicopters](#multi-rotor).
+  A fixed-wing does not join inside its landing sequence: there it flies to the current mission item, as without the rejoin.
+  See [Smart Mission Rejoin](../flight_modes_fw/mission.md#smart-mission-rejoin).
 - Added `RTL_TYPE=7` for fixed-wings with the mission route cache: as on [multicopters](#multi-rotor), Return follows the uploaded route to a rally point, the mission landing or Home.
   A fixed-wing circles around a rally point or Home instead of stopping above it, and flies some extra route to avoid a U-turn ([MIS_FW_UTURN_PEN](../advanced_config/parameter_reference.md#MIS_FW_UTURN_PEN)).
   See [Route-Following Return](../concept/mission_route_planning.md#route-following-fixed-wing).
