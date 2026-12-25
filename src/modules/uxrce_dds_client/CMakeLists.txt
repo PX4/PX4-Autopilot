@@ -61,9 +61,10 @@ else()
 	get_property(include_dirs DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR} PROPERTY INCLUDE_DIRECTORIES)
 	set(c_flags_with_includes "${CMAKE_C_FLAGS}")
 	set(cxx_flags_with_includes "${CMAKE_CXX_FLAGS}")
+	# Two levels of quotes: ExternalProject_Add() writes the flags into a CMake string without escaping them
 	foreach(dir ${include_dirs})
-		set(c_flags_with_includes "${c_flags_with_includes} -I${dir}")
-		set(cxx_flags_with_includes "${cxx_flags_with_includes} -I${dir}")
+		set(c_flags_with_includes "${c_flags_with_includes} -I\\\"${dir}\\\"")
+		set(cxx_flags_with_includes "${cxx_flags_with_includes} -I\\\"${dir}\\\"")
 	endforeach()
 
 	set(lib_dir ${CMAKE_INSTALL_LIBDIR})
