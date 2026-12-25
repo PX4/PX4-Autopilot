@@ -55,6 +55,20 @@ int ModuleBase::print_status()
 	return 0;
 }
 
+// A task creates the object of its module itself, some time after it has been started.
+// Returns false if it takes too long. Call this with px4_modules_mutex locked.
+static bool wait_for_object(ModuleBase::Descriptor &desc)
+{
+	if (desc.task_id >= 0 && !desc.object.load()) {
+		// A task that can't create the object needs the mutex to clean up
+		pthread_mutex_unlock(&px4_modules_mutex);
+		ModuleBase::wait_until_running(desc);
+		pthread_mutex_lock(&px4_modules_mutex);
+	}
+
+	return desc.task_id < 0 || desc.object.load();
+}
+
 int ModuleBase::main(Descriptor &desc, int argc, char *argv[])
 {
 	if (argc <= 1 ||
@@ -79,7 +93,7 @@ int ModuleBase::main(Descriptor &desc, int argc, char *argv[])
 	}
 
 	pthread_mutex_lock(&px4_modules_mutex);
-	int ret = desc.custom_command(argc - 1, argv + 1);
+	int ret = wait_for_object(desc) ? desc.custom_command(argc - 1, argv + 1) : -1;
 	pthread_mutex_unlock(&px4_modules_mutex);
 
 	return ret;
@@ -111,7 +125,11 @@ int ModuleBase::stop_command(Descriptor &desc)
 	int ret = 0;
 	pthread_mutex_lock(&px4_modules_mutex);
 
-	if (is_running(desc)) {
+	if (!wait_for_object(desc)) {
+		// Still starting. It must not look stopped: nothing could stop it then, and 'start' would add a second one.
+		ret = -1;
+
+	} else if (is_running(desc)) {
 		ModuleBase *object = desc.object.load();
 
 		if (object) {
@@ -158,6 +176,7 @@ int ModuleBase::status_command(Descriptor &desc)
 {
 	int ret = -1;
 	pthread_mutex_lock(&px4_modules_mutex);
+	wait_for_object(desc);
 
 	if (is_running(desc) && desc.object.load()) {
 		ModuleBase *object = desc.object.load();
