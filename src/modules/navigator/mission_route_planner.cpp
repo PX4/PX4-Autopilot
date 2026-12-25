@@ -775,14 +775,15 @@ FailureReason planUTurn(const PathChecker *path_checker, const MissionResumeRequ
 
 	// A front transition also goes back to hover.
 	const bool turns_in_hover = request.is_vtol && (request.u_turn_in_hover || request.in_transition_to_fw);
-	bool fits = !turns_in_hover && leadsTo(circle, after_circle);
+	const bool try_circle = !turns_in_hover && leadsTo(circle, after_circle);
+	bool circle_clear = true;
 
-	if (fits && path_checker
-	    && !path_checker->checkUTurn(request.vehicle_position, checked_circle, circle.position, after_circle, fits)) {
+	if (try_circle && path_checker
+	    && !path_checker->checkUTurn(request.vehicle_position, checked_circle, circle.position, after_circle, circle_clear)) {
 		return FailureReason::kGeofenceUnavailable;
 	}
 
-	if (fits) {
+	if (try_circle && circle_clear) {
 		plan.u_turn = circle;
 		plan.join_position = after_circle;
 
