@@ -381,7 +381,7 @@ Before sending a vehicle command, PX4 maps the current navigator state into the 
 | ------------------------------------------------------------------------------------------------------------------------- | --------------------- | -------------------------------------------------- |
 | `AUTO_MISSION`, `AUTO_TAKEOFF`, `AUTO_FOLLOW_TARGET`, `AUTO_VTOL_TAKEOFF`, `GUIDED_COURSE`                                | `DISABLED`            | Any automatic DAA action may still escalate        |
 | `ORBIT`, `AUTO_LOITER`                                                                                                    | `POSITION_HOLD_MODE`  | Only `Return`, `Land`, or `Terminate` can escalate |
-| `AUTO_RTL`                                                                                                                | `RETURN_MODE`         | Only `Land` or `Terminate` can escalate            |
+| `AUTO_RTL` (Return and Mission Return)                                                                                    | `RETURN_MODE`         | Only `Land` or `Terminate` can escalate            |
 | `AUTO_LAND`, `DESCEND`, `AUTO_PRECLAND`, `MANUAL`, `ALTCTL`, `ALTITUDE_CRUISE`, `POSCTL`, `POSITION_SLOW`, `ACRO`, `STAB` | `LAND_MODE`           | Only `Terminate` can escalate                      |
 | `TERMINATION`                                                                                                             | `TERMINATE`           | No stronger DAA action exists                      |
 | `OFFBOARD`, `EXTERNAL1` through `EXTERNAL8`, and unknown states                                                           | `MAX_ACTION_VALUE`    | PX4 will not inject an automatic DAA mode change   |

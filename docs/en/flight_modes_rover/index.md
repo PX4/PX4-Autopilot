@@ -23,10 +23,11 @@ If a rover still ends up in such a mode, it stops and PX4 logs a warning.
 
 ## Auto Modes
 
-| Mode                            | Description                                                             |
-| ------------------------------- | ----------------------------------------------------------------------- |
-| [Mission](auto.md#mission-mode) | Automatic mode that causes the vehicle to execute a predefined mission. |
-| [Return](auto.md#return-mode)   | Automatic mode that returns the vehicle to the launch position.         |
+| Mode                                                | Description                                                                 |
+| --------------------------------------------------- | --------------------------------------------------------------------------- |
+| [Mission](auto.md#mission-mode)                     | Automatic mode that causes the vehicle to execute a predefined mission.     |
+| [Return](auto.md#return-mode)                       | Automatic mode that returns the vehicle to the launch position.             |
+| [Mission Return](../flight_modes/mission_return.md) | Automatic mode that drives the vehicle back along the mission path to Home. |
 
 ## External Modes
 

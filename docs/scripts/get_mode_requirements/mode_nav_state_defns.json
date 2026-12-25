@@ -64,6 +64,10 @@
             "label": "Return Mode",
             "doc": "../flight_modes_fw/return.md"
         },
+        "NAVIGATION_STATE_AUTO_MISSION_RETURN": {
+            "label": "Mission Return Mode",
+            "doc": "../flight_modes/mission_return.md"
+        },
         "NAVIGATION_STATE_AUTO_MISSION": {
             "label": "Mission Mode",
             "doc": "../flight_modes_fw/mission.md"
@@ -145,6 +149,10 @@
         "NAVIGATION_STATE_AUTO_RTL": {
             "label": "Return Mode",
             "doc": "../flight_modes_mc/return.md"
+        },
+        "NAVIGATION_STATE_AUTO_MISSION_RETURN": {
+            "label": "Mission Return Mode",
+            "doc": "../flight_modes/mission_return.md"
         },
         "NAVIGATION_STATE_AUTO_MISSION": {
             "label": "Mission Mode",

@@ -128,6 +128,17 @@ This allows PX4 automatic flight modes that require a global position to be used
 - [`mode_req_local_position_relaxed`](#mode_req_local_position_relaxed)
 - [`mode_req_prevent_arming`](#mode_req_prevent_arming)
 
+### [Mission Return Mode](../flight_modes/mission_return.md) (NAVIGATION_STATE_AUTO_MISSION_RETURN)
+
+- [`mode_req_angular_velocity`](#mode_req_angular_velocity)
+- [`mode_req_attitude`](#mode_req_attitude)
+- [`mode_req_global_position_relaxed`](#mode_req_global_position_relaxed)
+- [`mode_req_home_position`](#mode_req_home_position)
+- [`mode_req_local_alt`](#mode_req_local_alt)
+- [`mode_req_local_position_relaxed`](#mode_req_local_position_relaxed)
+- [`mode_req_mission`](#mode_req_mission)
+- [`mode_req_prevent_arming`](#mode_req_prevent_arming)
+
 ### [Mission Mode](../flight_modes_fw/mission.md) (NAVIGATION_STATE_AUTO_MISSION)
 
 - [`mode_req_angular_velocity`](#mode_req_angular_velocity)
@@ -258,6 +269,17 @@ The following internal navigation states have no distinct user-facing behaviour 
 - [`mode_req_home_position`](#mode_req_home_position)
 - [`mode_req_local_alt`](#mode_req_local_alt)
 - [`mode_req_local_position`](#mode_req_local_position)
+- [`mode_req_prevent_arming`](#mode_req_prevent_arming)
+
+### [Mission Return Mode](../flight_modes/mission_return.md) (NAVIGATION_STATE_AUTO_MISSION_RETURN)
+
+- [`mode_req_angular_velocity`](#mode_req_angular_velocity)
+- [`mode_req_attitude`](#mode_req_attitude)
+- [`mode_req_global_position`](#mode_req_global_position)
+- [`mode_req_home_position`](#mode_req_home_position)
+- [`mode_req_local_alt`](#mode_req_local_alt)
+- [`mode_req_local_position`](#mode_req_local_position)
+- [`mode_req_mission`](#mode_req_mission)
 - [`mode_req_prevent_arming`](#mode_req_prevent_arming)
 
 ### [Mission Mode](../flight_modes_mc/mission.md) (NAVIGATION_STATE_AUTO_MISSION)

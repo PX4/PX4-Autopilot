@@ -270,6 +270,9 @@ A rally point is not used if:
 
 Without a usable rally point, the goal is the mission landing or Home, whichever is the shorter flight from the branch-in point.
 
+[Mission Return mode](../flight_modes/mission_return.md) plans on the same route, but never uses a rally point.
+By default its only goal is Home.
+
 The distance to Home includes both the route back to the first position item (often `TAKEOFF`) and the horizontal leg from that item to Home.
 For example, if the first item is 150 m back along the route and Home is another 300 m from it, a mission landing 250 m ahead wins.
 The mission landing also wins a tie.

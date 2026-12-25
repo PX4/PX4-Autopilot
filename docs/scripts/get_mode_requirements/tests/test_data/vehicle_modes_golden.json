@@ -62,6 +62,16 @@
       "mode_req_local_position_relaxed",
       "mode_req_prevent_arming"
     ],
+    "NAVIGATION_STATE_AUTO_MISSION_RETURN": [
+      "mode_req_angular_velocity",
+      "mode_req_attitude",
+      "mode_req_global_position_relaxed",
+      "mode_req_home_position",
+      "mode_req_local_alt",
+      "mode_req_local_position_relaxed",
+      "mode_req_mission",
+      "mode_req_prevent_arming"
+    ],
     "NAVIGATION_STATE_ACRO": [
       "mode_req_angular_velocity",
       "mode_req_manual_control"
@@ -187,6 +197,16 @@
       "mode_req_home_position",
       "mode_req_local_alt",
       "mode_req_local_position",
+      "mode_req_prevent_arming"
+    ],
+    "NAVIGATION_STATE_AUTO_MISSION_RETURN": [
+      "mode_req_angular_velocity",
+      "mode_req_attitude",
+      "mode_req_global_position",
+      "mode_req_home_position",
+      "mode_req_local_alt",
+      "mode_req_local_position",
+      "mode_req_mission",
       "mode_req_prevent_arming"
     ],
     "NAVIGATION_STATE_ACRO": [

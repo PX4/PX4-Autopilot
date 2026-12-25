@@ -145,6 +145,7 @@ Without a remaining flight time estimate, the distance-aware return failsafe nev
 This is the case if `BATn_CAPACITY` is not set (the default is `-1`), if a DroneCAN battery sends only `BatteryInfo`, or if a MAVLink battery does not fill in `time_remaining`.
 This also applies when there is no valid home position or global position estimate.
 It also never triggers with [RTL_TYPE](../advanced_config/parameter_reference.md#RTL_TYPE) = 2 or 4 while a valid mission is loaded: these Return types do not estimate the time to follow the mission.
+The same is true in [Mission Return mode](../flight_modes/mission_return.md), except for a multicopter with the [mission route cache](../advanced/mission_route_cache.md).
 The vehicle is then only protected by the [battery level failsafe](#battery-level-failsafe).
 :::
 

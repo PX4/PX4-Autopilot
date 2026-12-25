@@ -36,6 +36,9 @@ All vehicles _nominally_ support all of these mechanisms, but not all of them ma
 For example, a multicopter can land virtually anywhere, so it doesn't make sense for it to use a landing sequence except in rare cases.
 Similarly, a fixed-wing vehicle needs to fly a safe landing path: it can use the home location as a return point, but it won't try and land on it by default.
 
+The destination depends on the configuration.
+To fly back along the mission path to Home instead, use [Mission Return mode](../flight_modes/mission_return.md).
+
 This topic covers all the possible return types that any vehicle _might_ be configured to use — the vehicle-specific return mode topics cover the default/recommended return type and configuration for each vehicle.
 
 The following sections explain how to configure the [return type](#return_types), [minimum return altitude](#minimum-return-altitude) and [landing/arrival behaviour](#loiter-landing-at-destination).
