@@ -165,7 +165,7 @@ struct mission_item_s {
 			 _reserved0 : 1,			/**< was altitude_is_relative, kept so the stored dataman layout doesn't change */
 			 autocontinue : 1,			/**< true if next waypoint should follow after this one */
 			 vtol_back_transition : 1,		/**< part of the vtol back transition sequence */
-			 u_turn : 1,				/**< circle of a U-turn: left on the line to the next waypoint, and at once in hover */
+			 u_turn : 1,				/**< circle of a U-turn: exited towards the next waypoint, and at once in hover */
 			 _padding0 : 3;				/**< padding remaining unused bits  */
 	};
 
