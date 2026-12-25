@@ -43,6 +43,7 @@
 #include "mission_route_planner.h"
 
 #include "mission_item_utils.h"
+#include "mission_route_land_approaches.h"
 #include "mission_route_path_checker.h"
 #include "mission_route_projection.h"
 #include "mission_route_provider.h"
@@ -331,6 +332,11 @@ void loadSafePointBatch(const Provider &provider,
 			continue;
 		}
 
+		if (request.require_vtol_approach
+		    && !hasVtolLandApproachesAtSafePointIndex(provider, safe_point_index, request.home_altitude_amsl)) {
+			continue;
+		}
+
 		batch.items[batch.count].position = safe_point_position;
 		batch.items[batch.count].safe_point_index = safe_point_index;
 		batch.count++;
@@ -464,14 +470,15 @@ FailureReason selectHomeOrMissionLanding(const Provider &provider,
 	// above Home, as the leg to Home is flown at its altitude.
 	if (start_item != nullptr && extractMissionPosition(*start_item, home_altitude_amsl, route_start)
 	    && (route_start.alt > home.alt)) {
-		if (request.is_fixed_wing) {
+		if (request.is_fixed_wing || request.is_vtol) {
 			// It circles above Home, so it arrives as high as above a rally point. Example: not at the 25 m of a TAKEOFF item.
+			// A VTOL that hovers now can arrive in forward flight.
 			route_start.alt = math::max(route_start.alt, home.alt + request.safe_point_arrival_height_m);
 		}
 
 		bool leg_clear = true;
 
-		if (path_checker && !path_checker->checkHomeLeg(route_start, home, leg_clear)) {
+		if (path_checker && !path_checker->checkGoalLeg(route_start, home, leg_clear)) {
 			return FailureReason::kGeofenceUnavailable;
 		}
 
@@ -634,9 +641,10 @@ void fillRouteJoinPlan(MissionResumePlan &plan, const MissionResumeRequest &requ
 
 // A front transition takes about 120 m, and slowing down for a change to hover or for the landing up to 100 m. With less
 // forward flight ahead, a VTOL stays in hover. Example: paused 100 m before a delivery point, it would fly past the point.
+static constexpr float kMinForwardFlightDistanceM = 300.f;
+
 bool enoughForwardFlightAhead(const Provider &provider, const MissionResumePlan &plan)
 {
-	static constexpr float kMinForwardFlightDistanceM = 300.f;
 	Position last_position = plan.join_position;
 	float distance_m = 0.f;
 
@@ -709,6 +717,53 @@ FailureReason buildProjectionContext(const Provider &provider, const MissionResu
 }
 
 } // namespace
+
+namespace mission_route
+{
+
+// The same limit as for a rejoin. Example: with a rally point beside the start of a hover leg, a VTOL that comes back over
+// that leg stays in hover for the last metres.
+bool enoughForwardFlightToGoal(const Provider &provider, const RtlRoutePlan &plan, const Position &position, int32_t next_index)
+{
+	Position last_position = position;
+	float distance_m = 0.f;
+
+	const auto fly_to = [&](double lat, double lon) {
+		distance_m += get_distance_to_next_waypoint(last_position.lat, last_position.lon, lat, lon);
+		last_position.lat = lat;
+		last_position.lon = lon;
+	};
+
+	for (int32_t i = next_index; i != plan.branch_off_mission_item_index; i += plan.direction_reversed ? -1 : 1) {
+		const mission_item_s *item = provider.missionItem(i);
+
+		if (item == nullptr) {
+			return false;
+		}
+
+		if (!mission_item_contains_position(*item)) {
+			continue;
+		}
+
+		fly_to(item->lat, item->lon);
+
+		if (distance_m >= kMinForwardFlightDistanceM) {
+			return true;
+		}
+
+		if (isLandingCmd(item->nav_cmd)
+		    || vtolStateAfterWaypoint(provider, i, plan.direction_reversed) == vtol_vehicle_status_s::VEHICLE_VTOL_STATE_MC) {
+			return false;
+		}
+	}
+
+	// The vehicle leaves the route for a rally point or Home.
+	fly_to(plan.branch_off_position.lat, plan.branch_off_position.lon);
+	fly_to(plan.goal_position.lat, plan.goal_position.lon);
+	return distance_m >= kMinForwardFlightDistanceM;
+}
+
+} // namespace mission_route
 
 MissionRoutePlanner::MissionRoutePlanner(const Provider &provider, const PathChecker *path_checker) :
 	_provider(provider), _path_checker(path_checker)
@@ -797,11 +852,12 @@ FailureReason MissionRoutePlanner::planRtlRoute(const RtlRouteRequest &request,
 	}
 
 	// A fixed-wing needs the whole leg to the LAND item to line up and descend, so it joins at the start of that leg,
-	// never halfway. Example: circling above the land point after an aborted landing.
-	const bool joins_on_final_approach = request.is_fixed_wing && candidate.goal_type == GoalType::kMissionLand
-					     && isLandingCmd(goal_path.first_item.nav_cmd);
+	// never halfway. Example: circling above the land point after an aborted landing. A VTOL in hover stays in hover there and
+	// lands vertically. A VTOL_LAND item is always landed vertically.
+	const bool joins_on_final_approach = request.lands_as_fixed_wing && candidate.goal_type == GoalType::kMissionLand
+					     && goal_path.first_item.nav_cmd == NAV_CMD_LAND;
 
-	if (joins_on_final_approach) {
+	if (joins_on_final_approach && request.is_fixed_wing) {
 		const Position &approach_start = projection_context.route_segment_positions.start;
 		goal_path.first_item = firstRouteItem(projection_context.route_projection.segment.start, approach_start);
 		projection_context.route_projection.projection = approach_start;
@@ -836,6 +892,28 @@ FailureReason MissionRoutePlanner::planRtlRoute(const RtlRouteRequest &request,
 
 	if (!candidate.skipsRoute()) {
 		status = checkJoinShortcut(_path_checker, candidate, request.vehicle_position, goal_path);
+	}
+
+	if (candidate.vtol_transition_action == VtolTransitionAction::kFrontTransition
+	    && (joins_on_final_approach
+		|| !enoughForwardFlightToGoal(_provider, candidate, candidate.join_position, candidate.first_mission_item_index))) {
+		candidate.vtol_transition_action = VtolTransitionAction::kNone;
+	}
+
+	const Position &first_waypoint = goal_path.first_item.position;
+	const bool transitions_at_waypoint = candidate.vtol_transition_action == VtolTransitionAction::kFrontTransition
+					     && get_distance_to_next_waypoint(candidate.join_position.lat, candidate.join_position.lon,
+							     first_waypoint.lat, first_waypoint.lon) < request.acceptance_radius_m;
+
+	if (transitions_at_waypoint && candidate.first_mission_item_index != candidate.branch_off_mission_item_index) {
+		// The front transition flies about 120 m past this waypoint. Return runs no commands, so it goes on to the next one
+		// instead of coming back. Example: Return starts above a delivery point.
+		const mission_item_s *next_item{nullptr};
+
+		do {
+			candidate.first_mission_item_index += candidate.direction_reversed ? -1 : 1;
+			next_item = _provider.missionItem(candidate.first_mission_item_index);
+		} while (next_item != nullptr && !mission_item_contains_position(*next_item));
 	}
 
 	if (status == FailureReason::kNone) {

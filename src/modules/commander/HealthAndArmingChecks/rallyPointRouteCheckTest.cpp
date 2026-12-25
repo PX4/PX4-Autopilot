@@ -150,6 +150,7 @@ TEST_P(RallyPointRouteCheckTest, RouteAvailabilityGatesArming)
 
 static constexpr uint8_t kMulticopter = vehicle_status_s::VEHICLE_TYPE_ROTARY_WING;
 [[maybe_unused]] static constexpr uint8_t kFixedWing = vehicle_status_s::VEHICLE_TYPE_FIXED_WING;
+[[maybe_unused]] static constexpr uint8_t kRover = vehicle_status_s::VEHICLE_TYPE_ROVER;
 
 static const RouteCheckCase kRouteCheckCases[] = {
 #if CONFIG_NAVIGATOR_FULL_MISSION_CACHE_SIZE > 0
@@ -160,13 +161,14 @@ static const RouteCheckCase kRouteCheckCases[] = {
 	RouteCheckCase{"ArmedWithoutRouteWarnOnly", kMulticopter, false, RouteStatus::kNoRoute, true, 0, false, false, false},
 	RouteCheckCase{"FixedWingWithRoute", kFixedWing, false, RouteStatus::kRoute, false, 1, false, false, false},
 	RouteCheckCase{"FixedWingWithoutRoute", kFixedWing, false, RouteStatus::kNoRoute, false, 1, true, true, false},
-	RouteCheckCase{"VtolInFixedWing", kFixedWing, true, RouteStatus::kNoRoute, true, 1, false, false, true},
-	RouteCheckCase{"Rover", vehicle_status_s::VEHICLE_TYPE_ROVER, false, RouteStatus::kNoRoute, true, 1, false, false, true},
-	RouteCheckCase{"VtolInHover", kMulticopter, true, RouteStatus::kNoRoute, true, 1, false, false, true},
-	RouteCheckCase{"VtolDisarmed", kMulticopter, true, RouteStatus::kRoute, false, 1, false, true, false},
-	RouteCheckCase{"VtolDisarmedWarnOnly", kMulticopter, true, RouteStatus::kRoute, false, 0, false, false, true},
+	RouteCheckCase{"VtolWithRoute", kMulticopter, true, RouteStatus::kRoute, false, 1, false, false, false},
+	RouteCheckCase{"VtolWithoutRoute", kMulticopter, true, RouteStatus::kNoRoute, false, 1, true, true, false},
+	RouteCheckCase{"VtolArmedInFixedWing", kFixedWing, true, RouteStatus::kNoRoute, true, 1, false, false, false},
+	RouteCheckCase{"Rover", kRover, false, RouteStatus::kNoRoute, true, 1, false, false, true},
+	RouteCheckCase{"RoverDisarmed", kRover, false, RouteStatus::kRoute, false, 1, false, true, false},
+	RouteCheckCase{"RoverDisarmedWarnOnly", kRover, false, RouteStatus::kRoute, false, 0, false, false, true},
 	RouteCheckCase{"ReplacedByExternalMode", kMulticopter, false, RouteStatus::kNoRoute, false, 1, false, false, false, true},
-	RouteCheckCase{"VtolDisarmedReplacedByExternalMode", kMulticopter, true, RouteStatus::kRoute, false, 1, false, false, false, true},
+	RouteCheckCase{"RoverDisarmedReplacedByExternalMode", kRover, false, RouteStatus::kRoute, false, 1, false, false, false, true},
 #else
 	// Without the mission route cache, type 7 is not available on any vehicle.
 	RouteCheckCase{"WithoutRouteCache", kMulticopter, false, RouteStatus::kRoute, true, 1, false, false, true},

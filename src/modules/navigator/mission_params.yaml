@@ -67,7 +67,7 @@ parameters:
           to not get stuck with low yaw authority.
 
           A forced heading (e.g. before a VTOL transition) is never skipped: a mission fails instead,
-          other modes keep waiting.
+          a Return along the mission route goes on in hover, other modes keep waiting.
           VTOLs only wait for forced headings.
           0: don't wait, -1: wait indefinitely
       type: float

@@ -321,6 +321,9 @@ Please continue reading for [upgrade instructions](#upgrade-guide).
 - Added smart mission rejoin for VTOL vehicles ([MIS_ROUTE_JOIN](../advanced_config/parameter_reference.md#MIS_ROUTE_JOIN), off by default), as on [multicopters](#multi-rotor) and [fixed-wings](#fixed-wing).
   The vehicle changes to the flight mode of the joined leg where it joins the route.
   See [Smart Mission Rejoin](../flight_modes_vtol/mission.md#smart-mission-rejoin).
+- Added `RTL_TYPE=7` for VTOL vehicles with the mission route cache: as on [multicopters](#multi-rotor) and [fixed-wings](#fixed-wing), Return follows the uploaded route to a rally point, the mission landing or Home.
+  The vehicle flies each leg in its planned flight mode and lands vertically at a rally point or Home.
+  See [Route-Following Return](../concept/mission_route_planning.md#route-following-vtol).
 
 ### Fixed-wing
 

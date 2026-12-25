@@ -88,11 +88,6 @@ private:
 	void recheckAfterHomeUpdateOnGround();
 
 	/**
-	 * Returns true if we need to move to waypoint location after vtol takeoff
-	 */
-	bool do_need_move_to_takeoff();
-
-	/**
 	 * Calculate takeoff height for mission item considering ground clearance
 	 */
 	float calculate_takeoff_altitude(struct mission_item_s *mission_item);
@@ -105,9 +100,6 @@ private:
 	void setActiveMissionItems() override;
 
 	void handleTakeoff(WorkItemType &new_work_item_type, mission_item_s next_mission_items[], size_t &num_found_items);
-
-	void handleVtolTransition(WorkItemType &new_work_item_type, mission_item_s next_mission_items[],
-				  size_t &num_found_items);
 
 	bool _need_mission_save{false};
 

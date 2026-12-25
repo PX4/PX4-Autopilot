@@ -696,6 +696,20 @@ bool MissionBase::do_need_move_to_item()
 	return d_current > _navigator->get_acceptance_radius();
 }
 
+bool MissionBase::do_need_move_to_takeoff()
+{
+	if (_vehicle_status_sub.get().vehicle_type == vehicle_status_s::VEHICLE_TYPE_ROTARY_WING
+	    && _mission_item.nav_cmd == NAV_CMD_VTOL_TAKEOFF) {
+
+		float d_current = get_distance_to_next_waypoint(_mission_item.lat, _mission_item.lon,
+				  _global_pos_sub.get().lat, _global_pos_sub.get().lon);
+
+		return d_current > _navigator->get_acceptance_radius();
+	}
+
+	return false;
+}
+
 void MissionBase::handleLanding(WorkItemType &new_work_item_type, mission_item_s next_mission_items[],
 				size_t &num_found_items)
 {
@@ -710,11 +724,13 @@ void MissionBase::handleLanding(WorkItemType &new_work_item_type, mission_item_s
 				  (_mission_item.nav_cmd == NAV_CMD_VTOL_LAND) &&
 				  !_land_detected_sub.get().landed;
 
-	// Start the approach on entry to the landing item, after an inserted climb, or after reaching Return's branch-off.
+	// Start the approach on entry to the landing item, after an inserted climb, or after Return's branch-off, circle or wait.
 	// Outside the landing site's acceptance radius, MOVE_TO_LAND flies the multicopter level to a point above the site.
 	const bool starts_landing = _work_item_type == WorkItemType::WORK_ITEM_TYPE_DEFAULT
 #if CONFIG_NAVIGATOR_FULL_MISSION_CACHE_SIZE > 0
 				    || _work_item_type == WorkItemType::WORK_ITEM_TYPE_BRANCH_OFF
+				    || _work_item_type == WorkItemType::WORK_ITEM_TYPE_MOVE_TO_LOITER
+				    || _work_item_type == WorkItemType::WORK_ITEM_TYPE_LAND_DELAY
 #endif // CONFIG_NAVIGATOR_FULL_MISSION_CACHE_SIZE
 				    || _work_item_type == WorkItemType::WORK_ITEM_TYPE_CLIMB;
 
@@ -827,6 +843,64 @@ void MissionBase::handleLanding(WorkItemType &new_work_item_type, mission_item_s
 				startPrecLand();
 			}
 		}
+	}
+}
+
+void MissionBase::handleVtolTransition(WorkItemType &new_work_item_type, mission_item_s next_mission_items[],
+				       size_t &num_found_items)
+{
+	position_setpoint_triplet_s *pos_sp_triplet = _navigator->get_position_setpoint_triplet();
+
+	// A VTOL takeoff turns towards its own waypoint, a DO_VTOL_TRANSITION item towards the next one.
+	// Once turned, the work item is ALIGN_HEADING and the reloaded item sends the transition.
+	const bool vtol_takeoff = _mission_item.nav_cmd == NAV_CMD_VTOL_TAKEOFF;
+
+	if (_work_item_type != WorkItemType::WORK_ITEM_TYPE_ALIGN_HEADING) {
+		/* turn towards the waypoint before MC to FW transition, unless it is skipped after a quadchute */
+		if (_vehicle_status_sub.get().vehicle_type == vehicle_status_s::VEHICLE_TYPE_ROTARY_WING
+		    && !_land_detected_sub.get().landed
+		    && (vtol_takeoff || num_found_items > 0u)
+		    && !_navigator->front_transition_inhibited()) {
+
+			new_work_item_type = WorkItemType::WORK_ITEM_TYPE_ALIGN_HEADING;
+
+			if (vtol_takeoff) {
+				/* set yaw setpoint to heading of VTOL_TAKEOFF wp against current position */
+				_mission_item.yaw = get_bearing_to_next_waypoint(
+							    _global_pos_sub.get().lat, _global_pos_sub.get().lon,
+							    _mission_item.lat, _mission_item.lon);
+
+				_mission_item.force_heading = true;
+
+				/* set position setpoint to current while aligning */
+				_mission_item.lat = _global_pos_sub.get().lat;
+				_mission_item.lon = _global_pos_sub.get().lon;
+
+			} else {
+				set_align_mission_item(&_mission_item, &next_mission_items[0u]);
+
+				/* hold position and align heading towards the next waypoint */
+				mission_item_to_position_setpoint(_mission_item, &pos_sp_triplet->current);
+			}
+		}
+
+	} else {
+		/* heading is aligned now, prepare transition */
+		if (vtol_takeoff) {
+			/* check if the vtol_takeoff waypoint is on top of us */
+			if (do_need_move_to_takeoff()) {
+				new_work_item_type = WorkItemType::WORK_ITEM_TYPE_TRANSITION_AFTER_TAKEOFF;
+			}
+
+			set_vtol_transition_item(&_mission_item, vtol_vehicle_status_s::VEHICLE_VTOL_STATE_FW);
+			_mission_item.yaw = NAN;
+
+		} else {
+			pos_sp_triplet->previous = pos_sp_triplet->current;
+		}
+
+		// keep current setpoints (FW position controller generates wp to track during transition)
+		pos_sp_triplet->current.type = position_setpoint_s::SETPOINT_TYPE_POSITION;
 	}
 }
 
