@@ -54,3 +54,5 @@ endif()
 if(${PX4_PLATFORM} MATCHES "nuttx")
 	target_link_libraries(rc PRIVATE nuttx_fs)
 endif()
+
+px4_add_unit_gtest(SRC ChannelLayoutTest.cpp LINKLIBS rc)

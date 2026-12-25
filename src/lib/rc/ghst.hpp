@@ -80,31 +80,23 @@ struct ghst_frame_t {
 	uint8_t payload[GHST_PAYLOAD_MAX_SIZE + 1U];	// payload data including 1 byte CRC at the end
 };
 
-// Channel data (1-4)
-typedef struct {
-	unsigned int chan1: 12;
-	unsigned int chan2: 12;
-	unsigned int chan3: 12;
-	unsigned int chan4: 12;
-} __attribute__((__packed__)) ghstChannelData_t;
-
 // Payload data
 typedef struct {
-	ghstChannelData_t chan1to4;
-	unsigned int chanA: 8;
-	unsigned int chanB: 8;
-	unsigned int chanC: 8;
-	unsigned int chanD: 8;
-} __attribute__((__packed__)) ghstPayloadData_t;
+	uint8_t chan1to4[6];		// channel data (1-4), 12 bits per channel
+	uint8_t chanA;
+	uint8_t chanB;
+	uint8_t chanC;
+	uint8_t chanD;
+} ghstPayloadData_t;
 
 // Payload data - RSSI frame type
 typedef struct {
-	ghstChannelData_t chan1to4;
-	unsigned int lq: 8;		// link quality
-	unsigned int rssidBm: 8;	// RSSI [dBm]
-	unsigned int rfMode: 8;		// RF mode
-	int txPowerdBm: 8;		// Tx power [dBm]
-} __attribute__((__packed__)) ghstPayloadRssi_t;
+	uint8_t chan1to4[6];		// channel data (1-4), 12 bits per channel
+	uint8_t lq;			// link quality
+	uint8_t rssidBm;		// RSSI [dBm]
+	uint8_t rfMode;			// RF mode
+	int8_t txPowerdBm;		// Tx power [dBm]
+} ghstPayloadRssi_t;
 
 // Link statistics for internal transport
 typedef struct {
