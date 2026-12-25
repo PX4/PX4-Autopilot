@@ -630,7 +630,7 @@ void RtlMissionSafePointFollow::addRemainingLegsToTimeEstimate()
 	if (!goal_steps) {
 		const mission_route::Position &join = active ? _route_join_position : _plan.join_position;
 
-		// The climb in place below the branch-in point, then the leg to it.
+		// The climb in place below the branch-in point, then the leg to it. The time of a U-turn is not included.
 		if (active ? _route_join_position.valid() : !_plan.skipsRoute()) {
 			const float climb_m = join.alt - alt;
 			const bool climb_in_place = active ? step == WorkItemType::WORK_ITEM_TYPE_CLIMB
