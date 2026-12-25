@@ -407,7 +407,7 @@ void RtlMissionSafePointFollow::handleGoal(WorkItemType &new_work_item_type, mis
 			const float wait_alt = waitAltitude(_navigator->get_global_position()->alt);
 
 			if (fixed_wing && land_delay > -FLT_EPSILON) {
-				// With the landing as the next item, it can already configure for it on the circle (FW_LND_EARLYCFG).
+				// Show the landing to FW_LND_EARLYCFG only if the wait ends automatically.
 				num_found_items = 1u;
 				next_mission_items[0u] = _mission_item;
 			}
