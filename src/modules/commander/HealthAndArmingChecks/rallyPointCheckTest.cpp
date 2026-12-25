@@ -81,6 +81,7 @@ public:
 		status.arming_state = _armed ? vehicle_status_s::ARMING_STATE_ARMED : vehicle_status_s::ARMING_STATE_DISARMED;
 		status.nav_state = nav_state;
 		status.nav_state_user_intention = user_intention;
+		status.nav_state_display = _nav_state_display;
 		Context context{status};
 		_check.updateParams();
 		Report reporter{_failsafe_flags, 0};
@@ -117,6 +118,7 @@ public:
 
 	bool _armed{false};
 	bool _return_replaced{false}; // an external mode replaces Return
+	uint8_t _nav_state_display{vehicle_status_s::NAVIGATION_STATE_MANUAL};
 	failsafe_flags_s _failsafe_flags{};
 	health_report_s _report{};
 	NavModes _can_arm{NavModes::None};
@@ -185,6 +187,17 @@ TEST_F(RallyPointChecksTest, ActiveReturnKeepsRunningWithoutRallyPoint)
 	EXPECT_TRUE(returnCanRun());
 	EXPECT_FALSE(returnBlockedForFailsafes());
 	EXPECT_TRUE(armingError());
+}
+
+// WHY: Mission Return has the nav_state of Return. A switch from it to Return would only hold without a rally point.
+// WHAT: Return is blocked during Mission Return, as during any other mode.
+TEST_F(RallyPointChecksTest, MissionReturnIsNotAnActiveReturn)
+{
+	_nav_state_display = vehicle_status_s::NAVIGATION_STATE_AUTO_MISSION_RETURN;
+	runCheck(kNoRallyPoint, vehicle_status_s::NAVIGATION_STATE_AUTO_RTL,
+		 vehicle_status_s::NAVIGATION_STATE_AUTO_MISSION_RETURN);
+	EXPECT_FALSE(returnCanRun());
+	EXPECT_TRUE(returnBlockedForFailsafes());
 }
 
 // WHY: a Return interrupted by a failsafe must not resume without a rally point; blocked, it resumes as Hold.

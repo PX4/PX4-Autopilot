@@ -1191,6 +1191,7 @@ TEST_F(FailsafeTest, RoverSupportsOnlyTheModesTheRoverModulesHandle)
 				     | (1u << vehicle_status_s::NAVIGATION_STATE_AUTO_MISSION)
 				     | (1u << vehicle_status_s::NAVIGATION_STATE_AUTO_LOITER)
 				     | (1u << vehicle_status_s::NAVIGATION_STATE_AUTO_RTL)
+				     | (1u << vehicle_status_s::NAVIGATION_STATE_AUTO_MISSION_RETURN) // flown as AUTO_RTL
 				     | (1u << vehicle_status_s::NAVIGATION_STATE_AUTO_LAND)
 				     | (1u << vehicle_status_s::NAVIGATION_STATE_GUIDED_COURSE)
 				     | (1u << vehicle_status_s::NAVIGATION_STATE_OFFBOARD)
@@ -1202,6 +1203,45 @@ TEST_F(FailsafeTest, RoverSupportsOnlyTheModesTheRoverModulesHandle)
 
 	// THEN: exactly these modes are offered, every other one is marked as not supported
 	EXPECT_EQ(mode_util::getValidNavStates(rover_flags.mode_not_supported), rover_modes);
+}
+
+TEST_F(FailsafeTest, MissionReturnFailsafes)
+{
+	// Mission Return needs a mission. Apart from that, its failsafes act as in the other automatic modes.
+	// Act at once, without the Hold set in SetUp()
+	float com_fail_act_t = 0.f;
+	param_set(param_handle(px4::params::COM_FAIL_ACT_T), &com_fail_act_t);
+	int32_t com_qc_act = 2; // Hold
+	param_set(param_handle(px4::params::COM_QC_ACT), &com_qc_act);
+	int32_t nav_rcl_act = 2; // Return
+	param_set(param_handle(px4::params::NAV_RCL_ACT), &nav_rcl_act);
+
+	auto selectedActionFor = [](bool failsafe_flags_s::*failure, int32_t com_rcl_except) {
+		param_set(param_handle(px4::params::COM_RCL_EXCEPT), &com_rcl_except);
+		Failsafe failsafe(nullptr);
+
+		failsafe_flags_s failsafe_flags{};
+		mode_util::getModeRequirements(vehicle_status_s::VEHICLE_TYPE_ROTARY_WING, failsafe_flags);
+
+		FailsafeBase::State state{};
+		state.armed = true;
+		state.vehicle_type = vehicle_status_s::VEHICLE_TYPE_ROTARY_WING;
+		state.user_intended_mode = vehicle_status_s::NAVIGATION_STATE_AUTO_MISSION_RETURN;
+
+		failsafe.update(5_s, state, false, false, failsafe_flags);
+		EXPECT_EQ(failsafe.selectedAction(), FailsafeBase::Action::None);
+
+		failsafe_flags.*failure = true;
+		failsafe.update(5_s + 10_ms, state, false, false, failsafe_flags);
+		return failsafe.selectedAction();
+	};
+
+	EXPECT_EQ(selectedActionFor(&failsafe_flags_s::auto_mission_missing, 0), FailsafeBase::Action::RTL);
+	EXPECT_EQ(selectedActionFor(&failsafe_flags_s::vtol_fixed_wing_system_failure, 0), FailsafeBase::Action::Hold);
+	EXPECT_EQ(selectedActionFor(&failsafe_flags_s::navigator_failure, 0), FailsafeBase::Action::Land);
+	EXPECT_EQ(selectedActionFor(&failsafe_flags_s::manual_control_signal_lost, 0), FailsafeBase::Action::RTL);
+	// With "Auto modes" in COM_RCL_EXCEPT it flies on
+	EXPECT_EQ(selectedActionFor(&failsafe_flags_s::manual_control_signal_lost, 2), FailsafeBase::Action::None);
 }
 
 TEST_F(FailsafeTest, FixedWingMissionTakeoffWithoutPosition)

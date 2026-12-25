@@ -131,8 +131,10 @@ void RallyPointChecks::checkAndReport(const Context &context, Report &reporter)
 			}
 		}
 
-		// A Return already running holds where it is on its own; blocking it would end that hold
-		if (context.status().nav_state == vehicle_status_s::NAVIGATION_STATE_AUTO_RTL) {
+		// A Return already running holds where it is on its own; blocking it would end that hold.
+		// Mission Return has the same nav_state, but does not hold without a rally point.
+		if (context.status().nav_state == vehicle_status_s::NAVIGATION_STATE_AUTO_RTL
+		    && context.status().nav_state_display != vehicle_status_s::NAVIGATION_STATE_AUTO_MISSION_RETURN) {
 			return;
 		}
 
