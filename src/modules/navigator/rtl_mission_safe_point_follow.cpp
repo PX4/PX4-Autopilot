@@ -353,6 +353,7 @@ bool RtlMissionSafePointFollow::setNextMissionItem()
 
 	if (_route_join_transition != mission_route::VtolTransitionAction::kNone) {
 		// The steps of a join change the flight mode at the waypoint just reached: turn, transition, fly on.
+		// That waypoint takes the place of the branch-in point, so JOIN_ROUTE counts as flown.
 		_route_join_position = {_mission_item.lat, _mission_item.lon, get_absolute_altitude_for_item(_mission_item)};
 		_work_item_type = WorkItemType::WORK_ITEM_TYPE_JOIN_ROUTE;
 	}
