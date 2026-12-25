@@ -340,17 +340,13 @@ void LogWriterFile::run()
 	while (!_exit_thread.load()) {
 		// Outer endless loop
 		// Wait for _should_run flag
-		while (!_exit_thread.load()) {
-			bool start = false;
-			pthread_mutex_lock(&_mtx);
-			pthread_cond_wait(&_cv, &_mtx);
-			start = _buffers[0]._should_run.load() || _buffers[1]._should_run.load();
-			pthread_mutex_unlock(&_mtx);
+		pthread_mutex_lock(&_mtx);
 
-			if (start) {
-				break;
-			}
+		while (!_exit_thread.load() && !_buffers[0]._should_run.load() && !_buffers[1]._should_run.load()) {
+			pthread_cond_wait(&_cv, &_mtx);
 		}
+
+		pthread_mutex_unlock(&_mtx);
 
 		if (_exit_thread.load()) {
 			break;
