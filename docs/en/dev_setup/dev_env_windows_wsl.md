@@ -40,7 +40,7 @@ From PX4 v1.18, you can upload PX4 firmware over USB from the WSL command line u
 :::
 
 ::: info
-The approach is similar to installing PX4 in your _own_ virtual machine, as described in [Windows VM-Hosted Toolchain](../dev_setup/dev_env_windows_vm.md).
+The approach is similar to installing PX4 in your _own_ [virtual machine](../dev_setup/dev_env_linux_ubuntu.md#virtual_machine), which you can do instead if you are not able to use WSL2.
 The benefit of WSL2 is that its virtual machine is deeply integrated into Windows, system-managed, and performance optimised.
 :::
 
