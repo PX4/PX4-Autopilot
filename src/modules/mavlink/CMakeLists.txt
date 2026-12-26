@@ -237,6 +237,8 @@ px4_add_functional_gtest(SRC MavlinkMissionManagerTest.cpp
 		modules__mavlink
 	)
 
+px4_add_functional_gtest(SRC MavlinkReceiverTest.cpp LINKLIBS modules__mavlink mavlink_c)
+
 if(CONFIG_NET AND "${PX4_PLATFORM}" MATCHES "nuttx")
 	target_link_libraries(modules__mavlink PRIVATE nuttx_apps) # netlib_get_ipv4netmask
 endif()

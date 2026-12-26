@@ -101,6 +101,8 @@ function(px4_add_common_flags)
 
 			-Qunused-arguments
 
+			-Wembedded-directive # #if inside the arguments of a macro is undefined behaviour
+
 			-Wno-c99-designator
 			-Wno-unknown-warning-option
 			-Wno-unused-const-variable

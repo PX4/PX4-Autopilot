@@ -4,43 +4,7 @@
 #include <atomic>
 #include <random>
 #include <iostream>
-#include <functional>
 #include <chrono>
-
-class TestThread
-{
-public:
-	TestThread(const std::function<void()> &f)
-		: _f(f)
-	{
-		_thread = std::thread(std::bind(&TestThread::execute, this));
-	}
-
-	void join(LockstepScheduler &ls)
-	{
-		// The unit-tests do not reflect the real usage, where
-		// set_absolute_time() is called regularly and can do some
-		// cleanup tasks. We simulate that here by waiting until
-		// the given task returns (which is expected to happen quickly)
-		// and then call set_absolute_time(), which can do the cleanup,
-		// and _thread can then exit as well.
-		while (!_done) {
-			std::this_thread::yield(); // usleep is too slow here
-		}
-
-		ls.set_absolute_time(ls.get_absolute_time());
-		_thread.join();
-	}
-private:
-	void execute()
-	{
-		_f();
-		_done = true;
-	}
-	std::function<void()> _f;
-	std::atomic<bool> _done{false};
-	std::thread _thread;
-};
 
 constexpr uint64_t some_time_us = 12345678;
 
@@ -69,7 +33,7 @@ void test_condition_timing_out()
 	// The thread that calls cond_timedwait must also lock the mutex,
 	// otherwise set_absolute_time() would re-lock the main thread's
 	// own mutex in its broadcast phase, causing a deadlock.
-	TestThread thread([&ls, &cond, &lock, &should_have_timed_out]() {
+	std::thread thread([&ls, &cond, &lock, &should_have_timed_out]() {
 		pthread_mutex_lock(&lock);
 		EXPECT_EQ(ls.cond_timedwait(&cond, &lock, some_time_us + 1000), ETIMEDOUT);
 		EXPECT_TRUE(should_have_timed_out);
@@ -81,7 +45,7 @@ void test_condition_timing_out()
 	should_have_timed_out = true;
 	ls.set_absolute_time(some_time_us + 1500);
 
-	thread.join(ls);
+	thread.join();
 
 	pthread_mutex_destroy(&lock);
 	pthread_cond_destroy(&cond);
@@ -105,7 +69,7 @@ void test_locked_semaphore_getting_unlocked()
 
 	// The thread locks the mutex itself (POSIX requires the calling thread
 	// to own the mutex passed to pthread_cond_wait).
-	TestThread thread([&ls, &cond, &lock, &thread_locked]() {
+	std::thread thread([&ls, &cond, &lock, &thread_locked]() {
 		pthread_mutex_lock(&lock);
 		thread_locked = true;
 		ls.set_absolute_time(some_time_us + 500);
@@ -124,7 +88,7 @@ void test_locked_semaphore_getting_unlocked()
 	pthread_cond_broadcast(&cond);
 	pthread_mutex_unlock(&lock);
 
-	thread.join(ls);
+	thread.join();
 
 	pthread_mutex_destroy(&lock);
 	pthread_cond_destroy(&cond);
@@ -151,7 +115,7 @@ public:
 
 	void run()
 	{
-		_thread = std::make_shared<TestThread>([this]() {
+		_thread = std::make_shared<std::thread>([this]() {
 			pthread_mutex_lock(&_lock);
 			_thread_ready = true;
 			_result = _ls.cond_timedwait(&_cond, &_lock, _timeout);
@@ -189,13 +153,13 @@ public:
 			pthread_mutex_unlock(&_lock);
 			_is_done = true;
 			// We can be sure that this triggers.
-			_thread->join(_ls);
+			_thread->join();
 			EXPECT_EQ(_result, 0);
 		}
 
 		else if (timeout_reached) {
 			_is_done = true;
-			_thread->join(_ls);
+			_thread->join();
 			EXPECT_EQ(_result, ETIMEDOUT);
 		}
 	}
@@ -210,7 +174,7 @@ private:
 	std::atomic<bool> _is_done{false};
 	std::atomic<bool> _thread_ready{false};
 	std::atomic<int> _result {INITIAL_RESULT};
-	std::shared_ptr<TestThread> _thread{};
+	std::shared_ptr<std::thread> _thread{};
 };
 
 int random_number(int min, int max)
@@ -315,7 +279,7 @@ void test_usleep()
 
 	std::atomic<Step> step{Step::Init};
 
-	TestThread thread([&step, &ls]() {
+	std::thread thread([&step, &ls]() {
 		step = Step::ThreadStarted;
 
 		WAIT_FOR(step == Step::BeforeUsleep);
@@ -333,7 +297,7 @@ void test_usleep()
 
 	EXPECT_EQ(ls.usleep_until(some_time_us + 1000), 0);
 	EXPECT_EQ(step, Step::UsleepTriggered);
-	thread.join(ls);
+	thread.join();
 }
 
 TEST(LockstepScheduler, All)
@@ -346,4 +310,70 @@ TEST(LockstepScheduler, All)
 		test_usleep();
 		test_multiple_semaphores_waiting();
 	}
+}
+
+// Threads that have waited have to be able to end while the time stands still
+class LockstepSchedulerThreadEnd : public ::testing::Test
+{
+public:
+	void SetUp() override
+	{
+		_ls.set_absolute_time(some_time_us);
+
+		// GIVEN: a thread that waits with a timeout
+		_thread = std::thread([this]() {
+			pthread_mutex_lock(&_lock);
+			_thread_locked = true;
+			_ls.cond_timedwait(&_cond, &_lock, some_time_us + 1000);
+			pthread_mutex_unlock(&_lock);
+		});
+
+		WAIT_FOR(_thread_locked);
+		pthread_mutex_lock(&_lock); // the thread holds it until it waits
+		pthread_mutex_unlock(&_lock);
+	}
+
+	bool thread_ends()
+	{
+		std::atomic<bool> ended{false};
+		std::thread joiner([&]() {
+			_thread.join();
+			ended = true;
+		});
+
+		for (int i = 0; i < 2000 && !ended; ++i) {
+			std::this_thread::sleep_for(std::chrono::milliseconds(1));
+		}
+
+		const bool ret = ended;
+		_ls.set_absolute_time(some_time_us + 2000); // lets the thread go if it could not end
+		joiner.join();
+		return ret;
+	}
+
+	LockstepScheduler _ls;
+	std::thread _thread;
+	std::atomic<bool> _thread_locked{false};
+	pthread_cond_t _cond = PTHREAD_COND_INITIALIZER;
+	pthread_mutex_t _lock = PTHREAD_MUTEX_INITIALIZER;
+};
+
+TEST_F(LockstepSchedulerThreadEnd, AfterTimeout)
+{
+	// WHEN: the time reaches the timeout and then stands still
+	_ls.set_absolute_time(some_time_us + 1000);
+
+	// THEN: the thread can end
+	EXPECT_TRUE(thread_ends());
+}
+
+TEST_F(LockstepSchedulerThreadEnd, AfterCancellation)
+{
+	// WHEN: the thread is cancelled while it waits
+	pthread_cancel(_thread.native_handle());
+
+	// THEN: the thread can end, and nobody has to wait for its mutex
+	EXPECT_TRUE(thread_ends());
+	EXPECT_EQ(pthread_mutex_trylock(&_lock), 0);
+	pthread_mutex_unlock(&_lock);
 }

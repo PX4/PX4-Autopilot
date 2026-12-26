@@ -156,9 +156,9 @@ private:
 	uORB::Publication<vehicle_constraints_s> _vehicle_constraints_pub{ORB_ID(vehicle_constraints)};
 
 	DEFINE_PARAMETERS(
-#if defined(CONFIG_MODULES_VISION_TARGET_ESTIMATOR) && CONFIG_MODULES_VISION_TARGET_ESTIMATOR
+		PARAMS_IF(CONFIG_MODULES_VISION_TARGET_ESTIMATOR)
 		(ParamBool<px4::params::MIS_TKO_PREC>) _param_mis_tko_prec,
-#endif // CONFIG_MODULES_VISION_TARGET_ESTIMATOR
+		PARAMS_ENDIF // CONFIG_MODULES_VISION_TARGET_ESTIMATOR
 		(ParamInt<px4::params::MPC_POS_MODE>) _param_mpc_pos_mode
 	);
 };
