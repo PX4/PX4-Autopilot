@@ -321,23 +321,28 @@ public:
 		_ls.set_absolute_time(some_time_us);
 
 		// GIVEN: a thread that waits with a timeout
-		_thread = std::thread([this]() {
-			pthread_mutex_lock(&_lock);
-			_thread_locked = true;
-			_ls.cond_timedwait(&_cond, &_lock, some_time_us + 1000);
-			pthread_mutex_unlock(&_lock);
-		});
+		ASSERT_EQ(pthread_create(&_thread, nullptr, wait_with_timeout, this), 0);
 
 		WAIT_FOR(_thread_locked);
 		pthread_mutex_lock(&_lock); // the thread holds it until it waits
 		pthread_mutex_unlock(&_lock);
 	}
 
+	static void *wait_with_timeout(void *context)
+	{
+		LockstepSchedulerThreadEnd *test = static_cast<LockstepSchedulerThreadEnd *>(context);
+		pthread_mutex_lock(&test->_lock);
+		test->_thread_locked = true;
+		test->_ls.cond_timedwait(&test->_cond, &test->_lock, some_time_us + 1000);
+		pthread_mutex_unlock(&test->_lock);
+		return nullptr;
+	}
+
 	bool thread_ends()
 	{
 		std::atomic<bool> ended{false};
 		std::thread joiner([&]() {
-			_thread.join();
+			pthread_join(_thread, nullptr);
 			ended = true;
 		});
 
@@ -352,7 +357,7 @@ public:
 	}
 
 	LockstepScheduler _ls;
-	std::thread _thread;
+	pthread_t _thread; // not a std::thread, which is no pthread with some compilers for Windows
 	std::atomic<bool> _thread_locked{false};
 	pthread_cond_t _cond = PTHREAD_COND_INITIALIZER;
 	pthread_mutex_t _lock = PTHREAD_MUTEX_INITIALIZER;
@@ -370,7 +375,7 @@ TEST_F(LockstepSchedulerThreadEnd, AfterTimeout)
 TEST_F(LockstepSchedulerThreadEnd, AfterCancellation)
 {
 	// WHEN: the thread is cancelled while it waits
-	pthread_cancel(_thread.native_handle());
+	pthread_cancel(_thread);
 
 	// THEN: the thread can end, and nobody has to wait for its mutex
 	EXPECT_TRUE(thread_ends());

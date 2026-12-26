@@ -95,7 +95,7 @@ class MissionTestPeer : public Mission
 public:
 	explicit MissionTestPeer(Navigator *navigator) : Mission(navigator) {}
 
-	using MissionBase::WorkItemType;
+	using WorkItemType = MissionBase::WorkItemType;
 
 	const mission_route::ActiveJumpAnchor &jumpAnchorForTest() const { return _active_jump_anchor; }
 	bool plannedItemValidForTest() const { return _is_current_planned_mission_item_valid; }

@@ -7,8 +7,8 @@ on:
     paths-ignore:
       - 'docs/**'
   # Pull requests cross compile px4.exe and fly it with Wine, both on Linux. The
-  # runners with Windows only join in when the port or the build system changes;
-  # main and the weekly run catch the rest.
+  # runners with Windows and the conformance suite of the POSIX layer only join in
+  # when the port or the build system changes; main and the weekly run catch the rest.
   pull_request:
     branches:
     - '**'
@@ -73,6 +73,23 @@ jobs:
       - name: Build px4_sitl_mingw
         run: make px4_sitl_mingw
 
+      - name: Build the conformance suite
+        if: steps.scope.outputs.all
+        run: |
+          cmake -S platforms/posix/test/conformance -B build/conformance -G Ninja -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_TOOLCHAIN_FILE="$PWD/platforms/posix/cmake/Toolchain-x86_64-w64-mingw32.cmake"
+          cmake --build build/conformance
+
+      - uses: actions/upload-artifact@v7
+        if: steps.scope.outputs.all
+        with:
+          name: conformance-mingw
+          path: |
+            build/conformance/unit-test_*.exe
+            build/conformance/conformance_module*
+          if-no-files-found: error
+          retention-days: 7
+
       - uses: actions/upload-artifact@v7
         with:
           name: px4-windows-mingw
@@ -93,7 +110,7 @@ jobs:
     needs: cross
     if: ${{ !cancelled() && needs.cross.outputs.all }}
     runs-on: windows-2022 # with Visual Studio 2022
-    timeout-minutes: 45
+    timeout-minutes: 90
     strategy:
       fail-fast: false
       matrix:
@@ -152,9 +169,56 @@ jobs:
         timeout-minutes: 3
         run: cmd /c "echo shutdown| pixi run --locked -m Tools\setup\windows -e $env:ENVIRONMENT make px4_sitl_sih sihsim_quadx"
 
+      - name: Run the conformance suite
+        env:
+          CONFORMANCE_PORT: COM2 # A serial port of the runner with nothing connected to it
+        run: >
+          pixi run --locked -m Tools\setup\windows -e $env:ENVIRONMENT
+          ctest --build-and-test platforms\posix\test\conformance build\conformance --build-generator Ninja
+          --build-options -DCMAKE_BUILD_TYPE=Release --test-command ctest -j 4 --output-on-failure
+
+      # With the conformance suite once more, as a part of PX4's build
+      - name: Run PX4's unit tests
+        if: env.ALL_TESTS == 'true' && matrix.toolchain == 'gcc'
+        timeout-minutes: 60
+        run: pixi run --locked -m Tools\setup\windows -e $env:ENVIRONMENT make tests
+
       - name: Say where to get help
         if: failure()
         run: echo "::error title=What to do about a failed Windows job::$env:HELP"
+
+  # The POSIX layer on the newest versions of Windows, with the newest Visual Studio. PX4 has no build for
+  # Arm, but a processor that orders memory in another way finds other mistakes in the use of threads
+  conformance:
+    name: Testing POSIX Layer (${{ matrix.system }})
+    needs: cross
+    if: ${{ !cancelled() && needs.cross.outputs.all }}
+    runs-on: ${{ matrix.system }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        system: [windows-2025, windows-11-arm]
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+
+      - name: Run the conformance suite
+        env:
+          CONFORMANCE_PORT: ${{ matrix.system == 'windows-2025' && 'COM2' || '' }} # The other one has no port
+        run: |
+          cmake -S platforms/posix/test/conformance -B build/conformance
+          cmake --build build/conformance --config RelWithDebInfo --parallel 4
+          ctest --test-dir build/conformance -C RelWithDebInfo -j 4 --output-on-failure
+
+      - name: Say where to get help
+        if: failure()
+        run: echo "::error title=What to do about a failed Windows job::$HELP"
 
   # Wine has no compiler and no debug runtime, so a px4.exe that needs one of their DLLs does not
   # start there
@@ -205,6 +269,21 @@ jobs:
         with:
           name: px4-windows-${{ matrix.px4 }}
           path: build/px4_sitl_windows
+
+      - uses: actions/download-artifact@v8
+        if: matrix.px4 == 'mingw' && needs.cross.outputs.all
+        with:
+          name: conformance-mingw
+          path: build/conformance
+
+      - name: Run the conformance suite
+        if: matrix.px4 == 'mingw' && needs.cross.outputs.all
+        working-directory: build/conformance
+        env:
+          CONFORMANCE_PORT: ${{ matrix.system == 'Windows' && 'COM2' || '' }}
+        run: |
+          printf '%s\n' unit-test_*.exe | xargs -P 4 -I{} sh -c \
+            '$WINE ./{} > {}.log 2>&1 || { cat {}.log; echo "{} failed"; exit 1; }'
 
       # The programs px4-<command>.exe are links to px4.exe. px4-shutdown returns 255, on Linux too
       - name: Use PX4 from a second window

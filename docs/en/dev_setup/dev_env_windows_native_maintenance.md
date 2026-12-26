@@ -101,6 +101,7 @@ The [README of the layer](https://github.com/PX4/PX4-Autopilot/blob/main/platfor
 | `platforms/posix/src/px4/windows/`              | Windows POSIX layer, and what `px4.exe` needs besides it |
 | `platforms/posix/src/px4/common/startup_shell/` | Shell for the startup scripts                            |
 | `platforms/posix/cmake/windows*.cmake`          | Compiler and linker options                              |
+| `platforms/posix/test/conformance/`             | Tests of the POSIX layer                                 |
 | `Tools/setup/windows/`                          | List of the tools that Pixi installs                     |
 | `.github/workflows/compile_windows.yml`         | CI jobs                                                  |
 
@@ -126,6 +127,8 @@ These are the differences that matter most for PX4:
 | `symlink()`                     | A link to a file needs administrator rights, or the _Developer Mode_ of Windows.<br>A link to a directory always works.                                                                                                                    |
 | `chmod()`, `umask()`            | Only the permission to write is kept.                                                                                                                                                                                                      |
 
+[known_limits.h](https://github.com/PX4/PX4-Autopilot/blob/main/platforms/posix/test/conformance/known_limits.h) lists more of them, each with its reason.
+
 Windows does not support these interfaces at all, so code that uses them does not compile:
 
 | Interface                                         | Use instead                                                               |
@@ -136,19 +139,39 @@ Windows does not support these interfaces at all, so code that uses them does no
 | `sem_open()`, `PTHREAD_PROCESS_SHARED`            | An `AF_UNIX` socket, if two processes have to work together               |
 | `mlockall()`, `setuid()`, `setsid()`, `setpgid()` | There is no replacement                                                   |
 
+[absent.cpp](https://github.com/PX4/PX4-Autopilot/blob/main/platforms/posix/test/conformance/absent.cpp) lists all of them.
+
 ### Adding a POSIX Interface {#add_interface}
 
-The [README of the layer](https://github.com/PX4/PX4-Autopilot/blob/main/platforms/posix/src/px4/windows/README.md) explains where a function belongs.
-Test it [with Wine](#linux) and on Windows, including the errors.
-Wine alone is not enough, because it does not behave like Windows in every detail.
+1. Add tests for the function to the [conformance tests](#tests), for success and for every error that POSIX describes.
+2. Run the tests on Linux.
+   They must pass there, which shows that the tests are correct.
+3. Add the function to the layer.
+   Its [README](https://github.com/PX4/PX4-Autopilot/blob/main/platforms/posix/src/px4/windows/README.md) explains where a function belongs.
+4. Run the tests on Windows, for example by pushing your branch, so that CI runs them.
+   Tests [with Wine](#linux) are faster, but Wine does not behave like Windows in every detail.
+
+If Windows supports only a part of what POSIX describes, add the difference to `known_limits.h`.
+If it does not support the function at all, do not declare it, and add it to `absent.cpp`.
 
 ## Running the Tests {#tests}
+
+The conformance tests compare the POSIX layer with the behaviour that POSIX describes.
+On Linux and macOS they test the functions of the operating system:
+
+```sh
+cmake -S platforms/posix/test/conformance -B build/posix_conformance -G Ninja
+cmake --build build/posix_conformance
+ctest --test-dir build/posix_conformance -j4
+```
+
+On Windows, run them in the [PX4 environment](../dev_setup/dev_env_windows_native.md#environment) with the same commands.
 
 The [MAVSDK integration tests](../test_and_ci/integration_testing_mavsdk.md) fly PX4 on Windows and with Wine too.
 
 In CI, the [Windows workflow](https://github.com/PX4/PX4-Autopilot/blob/main/.github/workflows/compile_windows.yml) builds `px4.exe` on Linux for each pull request that changes PX4 code, and flies it with Wine.
-If the pull request changes the Windows port or the build system, the workflow also builds PX4 with each compiler on Windows, and flies on both systems.
-It does the same on `main`, and every Monday with all flight tests and the newest version of Wine.
+If the pull request changes the Windows port or the build system, the workflow also builds PX4 with each compiler on Windows, runs the conformance tests, and flies on both systems.
+It does the same on `main`, and every Monday with all flight tests, PX4's unit tests, and the newest version of Wine.
 Maintainers can run all flight tests for any branch: select **Actions > Windows build > Run workflow**.
 
 The workflow sets PX4 up with the same commands as the [setup guide](../dev_setup/dev_env_windows_native.md), so change them in both places.
