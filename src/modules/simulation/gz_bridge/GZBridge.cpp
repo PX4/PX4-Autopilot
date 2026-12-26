@@ -71,14 +71,18 @@ int GZBridge::init()
 
 	// We must wait for clock before subscribing to other topics. This is because
 	// if we publish a 0 timestamp it screws up the EKF.
-	while (1) {
-		px4_usleep(25000);
-
-		if (_realtime_clock_set) {
-			px4_usleep(25000);
-			break;
+	// Until then px4_usleep() sleeps in real time: give up if the world sends no
+	// clock for a minute, for example because the Gazebo server stopped.
+	for (int waited_ms = 0; !_realtime_clock_set; waited_ms += 25) {
+		if (waited_ms >= 60000) {
+			PX4_ERR("timed out waiting for the clock of Gazebo world %s", _world_name.c_str());
+			return PX4_ERROR;
 		}
+
+		px4_usleep(25000);
 	}
+
+	px4_usleep(25000);
 
 	if (!subscribePoseInfo(true)) {
 		return PX4_ERROR;
