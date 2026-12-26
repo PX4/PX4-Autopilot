@@ -76,6 +76,11 @@ To build:
 
 After building at least once you can now use [code completion](#code completion) and other _VSCode_ features.
 
+::: info
+When using the [Windows Native Development Environment](../dev_setup/dev_env_windows_native.md), enter the [PX4 environment](../dev_setup/dev_env_windows_native.md#environment) in the _VSCode_ terminal (**Terminal > New Terminal**), and build PX4 there instead.
+To debug PX4, see [Simulation Debugging > Windows](../debug/simulation_debugging.md#windows).
+:::
+
 ## Debugging
 
 <a id="debugging_sitl"></a>

@@ -183,9 +183,9 @@ protected:
 					(ParamFloat<px4::params::MPC_LAND_ALT3>) _param_mpc_land_alt3,
 					(ParamFloat<px4::params::MPC_Z_V_AUTO_UP>) _param_mpc_z_v_auto_up,
 					(ParamFloat<px4::params::MPC_Z_V_AUTO_DN>) _param_mpc_z_v_auto_dn,
-#if defined(CONFIG_MODULES_VISION_TARGET_ESTIMATOR) && CONFIG_MODULES_VISION_TARGET_ESTIMATOR
+					PARAMS_IF(CONFIG_MODULES_VISION_TARGET_ESTIMATOR)
 					(ParamFloat<px4::params::MIS_TKO_PREC_DLY>) _param_mis_tko_prec_dly,
-#endif // CONFIG_MODULES_VISION_TARGET_ESTIMATOR
+					PARAMS_ENDIF // CONFIG_MODULES_VISION_TARGET_ESTIMATOR
 					(ParamFloat<px4::params::MPC_TKO_SPEED>) _param_mpc_tko_speed,
 					(ParamFloat<px4::params::MPC_TKO_RAMP_T>) _param_mpc_tko_ramp_t
 				       );

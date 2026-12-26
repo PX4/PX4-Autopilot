@@ -143,6 +143,7 @@ function(px4_add_module)
 		set_target_properties(${MODULE} PROPERTIES
 			PREFIX ""
 			SUFFIX ".px4mod"
+			WINDOWS_EXPORT_ALL_SYMBOLS ON # for px4_module_main: Microsoft's linker exports nothing by itself
 			)
 		target_link_libraries(${MODULE} PRIVATE px4)
 		if(APPLE)

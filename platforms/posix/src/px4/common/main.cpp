@@ -80,6 +80,10 @@
 #include "px4_daemon/server.h"
 #include "px4_daemon/pxh.h"
 
+#ifdef __PX4_WINDOWS
+#include "../windows/px4/px4_windows.h"
+#endif
+
 #define MODULE_NAME "px4"
 
 static const char *LOCK_FILE_PATH = "/tmp/px4_lock";
@@ -532,6 +536,10 @@ void register_sig_handler()
 
 	sigaction(SIGTERM, &sig_int, nullptr);
 	sigaction(SIGPIPE, &sig_pipe, nullptr);
+
+#ifdef __PX4_WINDOWS
+	sigaction(SIGHUP, &sig_int, nullptr); // the console window is closed
+#endif
 }
 
 void sig_int_handler(int sig_num)
@@ -574,14 +582,23 @@ std::string get_absolute_binary_path(const std::string &argv0)
 		return base;
 	}
 
+#ifdef __PX4_WINDOWS
+	// absolute path that starts with a drive
+	return base;
+#else
 	// relative path
 	return pwd() + "/" + base;
+#endif
 }
 
 int run_startup_script(const std::string &commands_file, const std::string &absolute_binary_path,
 		       int instance)
 {
+#ifdef __PX4_WINDOWS
+	std::string shell_command; // px4 runs the script itself
+#else
 	std::string shell_command("/bin/sh ");
+#endif
 
 	shell_command += commands_file + ' ' + std::to_string(instance);
 
@@ -626,7 +643,11 @@ int run_startup_script(const std::string &commands_file, const std::string &abso
 	int ret = 0;
 
 	if (!shell_command.empty()) {
+#ifdef __PX4_WINDOWS
+		ret = px4_windows::run_startup_script(commands_file, instance, [] { return _exit_requested; });
+#else
 		ret = system(shell_command.c_str());
+#endif
 
 		if (ret == 0) {
 			PX4_INFO("Startup script returned successfully");

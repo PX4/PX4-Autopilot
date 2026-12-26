@@ -311,14 +311,17 @@ private:
 		}
 	};
 
-	struct __attribute__((__packed__)) EventBufferHeader {
+#pragma pack(push, 1)
+	struct EventBufferHeader {
 		uint8_t size; ///< arguments size
 		uint32_t id;
 		uint8_t log_levels;
 #ifdef CONSOLE_PRINT_ARMING_CHECK_EVENT
 		const char *message;
 #endif
-	};
+	} __attribute__((packed));
+#pragma pack(pop)
+	static_assert(alignof(EventBufferHeader) == 1, "it starts anywhere in the event buffer");
 
 	void healthFailure(NavModes required_modes, HealthComponentIndex component, events::Log log_level);
 	void armingCheckFailure(NavModes required_modes, HealthComponentIndex component, events::Log log_level);

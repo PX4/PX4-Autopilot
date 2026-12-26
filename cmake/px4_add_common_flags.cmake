@@ -101,6 +101,8 @@ function(px4_add_common_flags)
 
 			-Qunused-arguments
 
+			-Wembedded-directive # #if inside the arguments of a macro is undefined behaviour
+
 			-Wno-c99-designator
 			-Wno-unknown-warning-option
 			-Wno-unused-const-variable
@@ -142,8 +144,6 @@ function(px4_add_common_flags)
 
 	elseif ("${CMAKE_CXX_COMPILER_ID}" STREQUAL "Intel")
 		message(FATAL_ERROR "Intel compiler not yet supported")
-	elseif ("${CMAKE_CXX_COMPILER_ID}" STREQUAL "MSVC")
-		message(FATAL_ERROR "MS compiler not yet supported")
 	endif()
 
 	# C only flags

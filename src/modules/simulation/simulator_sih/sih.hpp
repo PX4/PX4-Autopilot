@@ -88,10 +88,6 @@
 #include <uORB/topics/vehicle_local_position.h>
 #include <uORB/topics/ranging_beacon.h>
 
-#if defined(ENABLE_LOCKSTEP_SCHEDULER)
-#include <sys/time.h>
-#endif
-
 #if defined(SIH_TERRAIN_DEM)
 #include "terrain/TerrainDem.hpp"
 using Terrain = TerrainDem;
@@ -280,7 +276,6 @@ private:
 
 #if defined(ENABLE_LOCKSTEP_SCHEDULER)
 	void lockstep_loop();
-	int _lockstep_component{-1};
 	uint64_t _current_simulation_time_us{0};
 	float _achieved_speedup{0.f};
 #endif

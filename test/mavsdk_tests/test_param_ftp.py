@@ -1,4 +1,5 @@
 import struct
+import sys
 from pathlib import Path
 from typing import Dict, List, NamedTuple, Tuple
 
@@ -10,6 +11,13 @@ from autopilot_tester import AutopilotTester
 PCK_MAGIC = (0x671B, 0x671C)
 PCK_TYPE_INT32 = 3
 PCK_TYPE_FLOAT = 4
+
+PARAM_FILE = "@PARAM/param.pck?withdefaults=1"
+
+if sys.platform == "win32":
+    # MAVSDK names the downloaded file after the text behind the last slash, and Windows has no "?"
+    # in file names. PX4 ignores query parameters that it does not know.
+    PARAM_FILE += "&/param.pck"
 
 
 class PackedParam(NamedTuple):
@@ -77,8 +85,8 @@ def compare_downloads(tester: AutopilotTester, local_dir: Path) -> List[str]:
     assert len(all_params.int_params) + len(all_params.float_params) > 100
 
     local_dir.mkdir()
-    tester.ftp_download("@PARAM/param.pck?withdefaults=1", str(local_dir))
-    data = (local_dir / "param.pck?withdefaults=1").read_bytes()
+    tester.ftp_download(PARAM_FILE, str(local_dir))
+    data = (local_dir / PARAM_FILE.rpartition("/")[2]).read_bytes()
 
     num, total, packed = decode_param_pck(data)
     assert num == total
@@ -114,7 +122,8 @@ def test_parameters_upload_via_ftp(tester: AutopilotTester, tmp_path: Path) -> N
     local_file = tmp_path / "param.pck"
     local_file.write_bytes(encode_one_float(name, updated))
 
-    tester.ftp_upload(str(local_file), "@PARAM")
+    # With the slash at the end, because MAVSDK would add a backslash on Windows
+    tester.ftp_upload(str(local_file), "@PARAM/")
 
     assert tester.get_param_float(name) == pytest.approx(updated)
 

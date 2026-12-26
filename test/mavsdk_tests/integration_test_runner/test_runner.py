@@ -505,7 +505,7 @@ class Tester:
                       .format(r.status_code))
 
     def start_combined_log(self, filename: str) -> None:
-        self.log_fd = open(filename, 'w')
+        self.log_fd = open(filename, 'w', encoding='utf-8')
 
     def stop_combined_log(self) -> None:
         if self.log_fd:
@@ -515,7 +515,7 @@ class Tester:
         self.log_fd.write(output)
 
     def get_combined_log(self, filename: str) -> str:
-        with open(filename, 'r') as f:
+        with open(filename, 'r', encoding='utf-8') as f:
             return f.read()
 
     @staticmethod

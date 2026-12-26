@@ -117,6 +117,9 @@
 #define MSP_MODE_AUTOTRIM    29
 #define MSP_CMD_DISPLAYPORT 182
 
+// Packs every struct in this file, also those inside of others. The attributes do the same with GCC and Clang only
+#pragma pack(push, 1)
+
 struct msp_esc_sensor_data_t {
 	uint8_t motor_count;
 	uint8_t temperature;
@@ -242,7 +245,7 @@ struct msp_servo_t {
 
 // MSP_SERVO_CONFIGURATIONS reply
 struct msp_servo_configurations_t {
-	__attribute__((packed)) struct {
+	struct {
 		uint16_t min;
 		uint16_t max;
 		uint16_t middle;
@@ -984,6 +987,8 @@ struct msp_set_vtxtable_band_t {
 	uint8_t channel_count;
 	uint16_t frequency[8];
 } __attribute__((packed));
+
+#pragma pack(pop)
 
 
 

@@ -45,14 +45,19 @@ endforeach(f)
 set(generated_events_dir ${PX4_BINARY_DIR}/events)
 set(generated_events_px4_file ${generated_events_dir}/px4.json)
 set(generated_events_common_enums_file ${generated_events_dir}/common_with_enums.json)
+# The list is too long for a command line on Windows
+set(events_src_files ${CMAKE_CURRENT_BINARY_DIR}/px4_src_files.txt)
+string(REPLACE ";" "\n" all_px4_src_files_lines "${all_px4_src_files_relative}")
+file(GENERATE OUTPUT ${events_src_files} CONTENT "${all_px4_src_files_lines}\n")
 add_custom_command(OUTPUT ${generated_events_px4_file}
 	COMMAND ${CMAKE_COMMAND} -E make_directory ${generated_events_dir}
 	COMMAND ${PYTHON_EXECUTABLE} ${PX4_SOURCE_DIR}/Tools/px_process_events.py
 		--base-path ${PX4_SOURCE_DIR}/src
-		--src-path ${all_px4_src_files_relative}
+		--src-path @${events_src_files}
 		--json ${generated_events_px4_file} #--verbose
 	DEPENDS
 		${all_px4_src_files}
+		${events_src_files}
 		${PX4_SOURCE_DIR}/Tools/px_process_events.py
 		${PX4_SOURCE_DIR}/Tools/px4events/jsonout.py
 		${PX4_SOURCE_DIR}/Tools/px4events/srcparser.py

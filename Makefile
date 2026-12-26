@@ -74,10 +74,26 @@ endef
 FIRST_ARG := $(firstword $(MAKECMDGOALS))
 ARGS := $(wordlist 2,$(words $(MAKECMDGOALS)),$(MAKECMDGOALS))
 
+# Windows: the recipes need a POSIX shell and its tools, and "find" is another program there
+ifeq ($(OS),Windows_NT)
+    ifneq ($(word 2,$(CONDA_PREFIX)),)
+        $(error The toolchain does not work in a directory with spaces. Move PX4 to another one, for example C:\px4)
+    endif
+    # make, GCC and ccache cannot use the directories of a user whose name has letters that the code page lacks
+    ifeq ($(wildcard $(subst $(space),\$(space),$(subst \,/,$(TMP)))),)
+        export TMP := $(CURDIR)/Tools/setup/windows/.pixi
+        export TEMP := $(TMP)
+        export CCACHE_DIR := $(TMP)/ccache
+    endif
+    ifeq ($(word 2,$(shell sh -c "find Makefile && command -v cmake")),)
+        $(error No toolchain in this window. Run "pixi run -m Tools\setup\windows powershell", see https://docs.px4.io/main/en/dev_setup/dev_env_windows_native)
+    endif
+endif
+
 # Get -j or --jobs argument as suggested in:
 # https://stackoverflow.com/a/33616144/8548472
 MAKE_PID := $(shell echo $$PPID)
-j := $(shell ps T | sed -n 's|.*$(MAKE_PID).*$(MAKE).* \(-j\|--jobs\) *\([0-9][0-9]*\).*|\2|p')
+j := $(shell ps T 2>/dev/null | sed -n 's|.*$(MAKE_PID).*$(MAKE).* \(-j\|--jobs\) *\([0-9][0-9]*\).*|\2|p')
 
 # Default j for clang-tidy
 j_clang_tidy := $(or $(j),4)
@@ -122,11 +138,16 @@ endif
 
 SRC_DIR := $(shell dirname "$(realpath $(lastword $(MAKEFILE_LIST)))")
 
+# Windows: make and the programs of the shell encode letters outside ASCII in different ways
+ifeq ($(OS)$(wildcard $(SRC_DIR)/Makefile),Windows_NT)
+    $(error The toolchain does not work in a directory with special characters. Move PX4 to another one, for example C:\px4)
+endif
+
 # check if replay env variable is set & set build dir accordingly
 ifdef replay
 	BUILD_DIR_SUFFIX := _replay
 else
-	BUILD_DIR_SUFFIX :=
+	BUILD_DIR_SUFFIX ?=
 endif
 
 CMAKE_ARGS ?=
@@ -493,8 +514,9 @@ tests_daa_crosstrack:
 	$(eval UBSAN_OPTIONS += color=always)
 	$(call cmake-build,px4_sitl_test-daa-crosstrack)
 
+# px4_sitl_vtest-moving runs in lockstep, px4_sitl_test does not. The tests that need it run here as well.
 tests_vtest_moving:
-	$(eval override CMAKE_ARGS += -DTESTFILTER=$(if $(TESTFILTER),$(TESTFILTER),VTE))
+	$(eval override CMAKE_ARGS += -DTESTFILTER=$(if $(TESTFILTER),$(TESTFILTER),'VTE|functional-WorkItem|functional-LogWriterFile|functional-Parameter'))
 	$(eval override CMAKE_ARGS += -DCMAKE_TESTING=ON)
 	$(eval ARGS += test_results)
 	$(eval ASAN_OPTIONS += color=always:check_initialization_order=1:detect_stack_use_after_return=1)

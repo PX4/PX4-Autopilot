@@ -1,0 +1,114 @@
+# Toolchain for PX4 SITL on Windows 10 and 11, without administrator rights. Install Pixi once
+# (https://pixi.prefix.dev, or "winget install prefix-dev.pixi"), then open a window with the
+# toolchain. The first time installs it. In that window make works as on Linux:
+#
+#   pixi run -m Tools\setup\windows powershell
+#   make px4_sitl_sih sihsim_quadx
+#
+# With "bash" instead of "powershell" the window takes the commands for Linux as the guide prints them.
+#
+# That is GCC. "pixi run -e msvc ..." and "pixi run -e clang ..." have Visual C++ and Clang, and need
+# an installed Visual Studio 2022 or 2026, or its Build Tools. Every compiler has its own build directory.
+#
+# "pixi shell" only works in the command prompt: for PowerShell it runs a script, which Windows blocks
+# by default, and leaves a window without the toolchain.
+#
+# Everything comes from conda-forge, which keeps every build it has published, so pixi.lock installs
+# the same compiler, tools and Python packages until someone updates it on purpose. It is installed in
+# Tools\setup\windows\.pixi.
+#
+# The directory of PX4 must have no spaces: the package m2-filesystem writes it into the fstab of
+# the shell, where a space ends the entry, and then the shell does not find cmake.
+#
+# Update the lock with: pixi update -m Tools/setup/windows
+
+[workspace]
+name = "px4-windows"
+channels = ["conda-forge"]
+platforms = ["win-64"]
+requires-pixi = ">=0.68" # reads this version of the lock file
+
+[dependencies]
+ccache = "*"
+cmake = ">=3.25,<4"
+make = "*"
+ninja = "*"
+
+# The POSIX shell and tools that the Makefile and PX4's build scripts use
+m2-bash = "*"
+m2-coreutils = "*"
+m2-findutils = "*"
+m2-gawk = "*"
+m2-grep = "*"
+m2-sed = "*"
+
+# The code generators, see ../requirements.txt
+python = "3.12.*"
+empy = "3.3.*"
+future = "*"
+jinja2 = "*"
+jsonschema = "*"
+kconfiglib = "*"
+lark = "*"
+lxml = "*"
+pyyaml = "*"
+windows-curses = "*" # the curses module that menuconfig imports, Python on Windows has none
+
+# For the packages of the flight tests and of the scripts in Tools/, which are not in this list:
+# python -m pip install -r Tools/setup/test-requirements.txt
+pip = "*"
+
+[pypi-dependencies]
+pyros-genmsg = "*"
+
+[activation.env]
+# The generators read and write UTF-8 files without naming the encoding
+PYTHONUTF8 = "1"
+# ccache takes the list of headers from the compiler and does not run the preprocessor, which would
+# make the first build a third slower on Windows
+CCACHE_DEPEND = "1"
+
+# GCC (MinGW-w64, UCRT): complete, needs nothing else on the computer
+[feature.gcc.dependencies]
+gxx = "15.*"
+
+# CMake takes the names of ar, windres and the other tools from the name of the compiler, and
+# conda-forge has them with this prefix only
+[feature.gcc.activation.env]
+CC = "x86_64-w64-mingw32-gcc"
+CXX = "x86_64-w64-mingw32-g++"
+BUILD_DIR_SUFFIX = ""
+
+# Visual C++: uses an installed Visual Studio 2022 or 2026, or its Build Tools, with the workload "Desktop
+# development with C++". The package takes the compiler of 2022 if there is one, and the newest otherwise
+[feature.msvc.dependencies]
+vs2022_win-64 = "*"
+
+# Clang with the headers and libraries of that Visual Studio, the ABI of prebuilt C++ libraries
+[feature.clang.dependencies]
+clang = ">=20"
+clangxx = ">=20"
+lld = "*"
+vs2022_win-64 = "*"
+
+# vs2022_win-64 also picks a generator and a build type, which PX4 does itself
+[feature.msvc.activation.env]
+BUILD_DIR_SUFFIX = "_msvc"
+CMAKE_ARGS = ""
+CMAKE_GENERATOR = ""
+CMAKE_GENERATOR_PLATFORM = ""
+CMAKE_GENERATOR_TOOLSET = ""
+
+[feature.clang.activation.env]
+CC = "clang-cl"
+CXX = "clang-cl"
+BUILD_DIR_SUFFIX = "_clang"
+CMAKE_ARGS = ""
+CMAKE_GENERATOR = ""
+CMAKE_GENERATOR_PLATFORM = ""
+CMAKE_GENERATOR_TOOLSET = ""
+
+[environments]
+default = ["gcc"]
+msvc = ["msvc"]
+clang = ["clang"]

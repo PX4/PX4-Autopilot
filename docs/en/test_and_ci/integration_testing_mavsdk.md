@@ -18,7 +18,7 @@ This is the recommended integration test framework for PX4.
 
 If you haven't done so already:
 
-- Install the development toolchain for [Linux](../dev_setup/dev_env_linux_ubuntu.md) or [macOS](../dev_setup/dev_env_mac.md) (Windows not supported).
+- Install the development toolchain for [Linux](../dev_setup/dev_env_linux_ubuntu.md), [macOS](../dev_setup/dev_env_mac.md), or [Windows](../dev_setup/dev_env_windows_native.md).
 - [Get the PX4 source code](../dev_setup/building_px4.md#download-the-px4-source-code):
 
   ```sh
@@ -53,6 +53,8 @@ To run all SITL tests using the SIH simulator as defined in [sih-sitl.json](http
 ```sh
 test/mavsdk_tests/mavsdk_test_runner.py test/mavsdk_tests/configs/sih-sitl.json --speed-factor 10
 ```
+
+On Windows, put `python` in front of this command.
 
 This will list all the tests and then run them sequentially.
 Each test case is run against a freshly started PX4 instance.

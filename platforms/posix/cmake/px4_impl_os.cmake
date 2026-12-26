@@ -183,7 +183,7 @@ function(px4_posix_generate_alias)
 			)
 		endif()
 	endforeach()
-	configure_file(${PX4_SOURCE_DIR}/platforms/posix/src/px4/common/px4-alias.sh_in ${OUT})
+	configure_file(${PX4_SOURCE_DIR}/platforms/posix/src/px4/common/px4-alias.sh_in ${OUT} NEWLINE_STYLE UNIX)
 endfunction()
 
 
@@ -216,6 +216,8 @@ function(px4_posix_generate_symlinks)
 		REQUIRED TARGET PREFIX MODULE_LIST
 		ARGN ${ARGN})
 
+	set(ln_names)
+
 	foreach(module ${MODULE_LIST})
 
 		foreach(property MAIN STACK PRIORITY)
@@ -226,14 +228,21 @@ function(px4_posix_generate_symlinks)
 		endforeach()
 
 		if (MAIN)
-			set(ln_name "${PREFIX}${MAIN}")
+			list(APPEND ln_names "${PREFIX}${MAIN}")
+		endif()
+	endforeach()
+
+	if(WIN32)
+		px4_windows_create_command_links(${TARGET} ${ln_names})
+	else()
+		foreach(ln_name ${ln_names})
 			add_custom_command(TARGET ${TARGET}
 				POST_BUILD
 				COMMAND ${CMAKE_COMMAND} -E create_symlink ${TARGET} ${ln_name}
 				WORKING_DIRECTORY "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}"
 			)
-		endif()
-	endforeach()
+		endforeach()
+	endif()
 endfunction()
 
 
@@ -273,6 +282,9 @@ function(px4_os_add_flags)
 				-D__USE_LINUX_IOCTL_DEFS
 				-U__CUSTOM_FILE_IO__
 				)
+		elseif(WIN32)
+			include(windows)
+			px4_windows_add_flags()
 		else()
 			add_definitions(-D__PX4_LINUX)
 		endif()
@@ -280,6 +292,15 @@ function(px4_os_add_flags)
 	endif()
 
 	add_compile_options($<$<COMPILE_LANGUAGE:C>:-Wbad-function-cast>)
+
+	if("${CMAKE_CXX_COMPILER_ID}" MATCHES "Clang")
+		# GNU extensions that C++ has another way for: case 1 ... 5, typeof, #define NAME(args...)
+		add_compile_options(
+			$<$<COMPILE_LANGUAGE:CXX>:-Wgnu-case-range>
+			$<$<COMPILE_LANGUAGE:CXX>:-Wlanguage-extension-token>
+			$<$<COMPILE_LANGUAGE:CXX>:-Wvariadic-macros>
+		)
+	endif()
 
 endfunction()
 

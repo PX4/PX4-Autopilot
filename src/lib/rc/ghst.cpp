@@ -264,13 +264,13 @@ static bool ghst_parse_buffer(uint16_t *values, ghstLinkStatistics_t *link_stats
 			*num_values = MIN(max_channels, GHST_MAX_NUM_CHANNELS);
 
 			// all frames contain data from chan1to4
-			if (max_channels > 0U) { values[0] = convert_channel_value(rcChannels->chan1to4.chan1 >> 1U); }
+			if (max_channels > 0U) { values[0] = convert_channel_value(rc_get_bits(rcChannels->chan1to4, 0, 12) >> 1U); }
 
-			if (max_channels > 1U) { values[1] = convert_channel_value(rcChannels->chan1to4.chan2 >> 1U); }
+			if (max_channels > 1U) { values[1] = convert_channel_value(rc_get_bits(rcChannels->chan1to4, 12, 12) >> 1U); }
 
-			if (max_channels > 2U) { values[2] = convert_channel_value(rcChannels->chan1to4.chan3 >> 1U); }
+			if (max_channels > 2U) { values[2] = convert_channel_value(rc_get_bits(rcChannels->chan1to4, 24, 12) >> 1U); }
 
-			if (max_channels > 3U) { values[3] = convert_channel_value(rcChannels->chan1to4.chan4 >> 1U); }
+			if (max_channels > 3U) { values[3] = convert_channel_value(rc_get_bits(rcChannels->chan1to4, 36, 12) >> 1U); }
 
 			if (ghst_frame.type == static_cast<uint8_t>(ghstFrameType::frameType5to8)) {
 				if (max_channels > 4U) { values[4] = convert_channel_value(rcChannels->chanA << 3U); }

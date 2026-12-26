@@ -34,6 +34,7 @@
 
 add_subdirectory(px4_daemon)
 add_subdirectory(lockstep_scheduler)
+add_subdirectory(startup_shell EXCLUDE_FROM_ALL)
 
 set(EXTRA_DEPENDS)
 
