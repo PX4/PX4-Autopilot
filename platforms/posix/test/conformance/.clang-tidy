@@ -1,0 +1,17 @@
+---
+# The suite calls every function that the POSIX layer for Windows declares, also those that clang-tidy advises against:
+#
+#   bugprone-unsafe-functions              asctime(), bcmp(), bcopy(), bzero(), rewind(), setbuf()
+#   cert-msc24-c                           the same check under another name
+#   clang-analyzer-security.insecureAPI.*  bcmp(), bcopy(), bzero()
+#   cert-err52-cpp                         setjmp(), longjmp()
+#
+InheritParentConfig: true
+Checks: '-bugprone-unsafe-functions,
+         -cert-msc24-c,
+         -cert-err52-cpp,
+         -clang-analyzer-security.insecureAPI.bcmp,
+         -clang-analyzer-security.insecureAPI.bcopy,
+         -clang-analyzer-security.insecureAPI.bzero,
+        '
+...
