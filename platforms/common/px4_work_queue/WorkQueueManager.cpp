@@ -147,7 +147,7 @@ device_bus_to_wq(uint32_t device_id_int)
 	union device::Device::DeviceId device_id;
 	device_id.devid = device_id_int;
 
-	const device::Device::DeviceBusType bus_type = device_id.devid_s.bus_type;
+	const uint8_t bus_type = device_id.devid_s.bus_type;
 	const uint8_t bus = device_id.devid_s.bus;
 
 	if (bus_type == device::Device::DeviceBusType_I2C) {

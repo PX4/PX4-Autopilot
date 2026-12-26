@@ -46,9 +46,9 @@
 #include "tinybson.h"
 
 #if 0
-# define debug(fmt, args...)		do { PX4_INFO("BSON: " fmt, ##args); } while(0)
+# define debug(fmt, ...)		do { PX4_INFO("BSON: " fmt, ##__VA_ARGS__); } while(0)
 #else
-# define debug(fmt, args...)		do { } while(0)
+# define debug(fmt, ...)		do { } while(0)
 #endif
 
 #define CODER_CHECK(_c)		do { if ((_c)->dead) { PX4_ERR("coder dead"); return -1; }} while(0)
