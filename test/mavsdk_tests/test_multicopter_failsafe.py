@@ -68,3 +68,12 @@ def test_continue_on_baro_stuck_during_mission(tester: AutopilotTester,
     start_mission_and_inject_failure(tester, FailureUnit.SENSOR_BARO, FailureType.STUCK)
     tester.wait_for_mission_finished(90)
     tester.wait_until_disarmed(180)
+
+
+@pytest.mark.multicopter
+def test_flight_termination(tester: AutopilotTester) -> None:
+    tester.wait_until_ready()
+    tester.arm_and_take_off(10.0)
+    tester.terminate()
+    # Termination turns off all controllers. The simulation has to keep running without them.
+    tester.sleep_for(5)

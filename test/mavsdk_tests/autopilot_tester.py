@@ -413,6 +413,9 @@ class AutopilotTester:
     def execute_rtl(self) -> None:
         self._action.return_to_launch()
 
+    def terminate(self) -> None:
+        self._action.terminate()
+
     def transition_to_fixedwing(self) -> None:
         self._action.transition_to_fixedwing()
 
