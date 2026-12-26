@@ -15,6 +15,8 @@ Questions about these tools should be raised on the [discussion forums](../contr
 - Development Platforms/Setups
   - [CentOS Linux](../dev_setup/dev_env_linux_centos.md)
   - [Arch Linux](../dev_setup/dev_env_linux_arch.md)
+  - [Windows Native (CMD/PowerShell)](../dev_setup/dev_env_windows_native.md): PX4 with SIH simulation on Windows 11, without WSL2 or a virtual machine.
+    - [Maintaining Windows Native Support](../dev_setup/dev_env_windows_native_maintenance.md)
   - [Windows VM Toolchain](../dev_setup/dev_env_windows_vm.md) — Ubuntu setup running in VM on Windows.
   - [Windows Cygwin Toolchain](../dev_setup/dev_env_windows_cygwin.md) — Windows setup only works to PX4 v1.12
     - [Windows Cygwin Toolchain Maintenance](../dev_setup/dev_env_windows_cygwin_packager_setup.md)

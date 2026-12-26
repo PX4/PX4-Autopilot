@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 688 430" width="688" height="430" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif">
+  <title>How PX4 runs on Windows</title>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 7" refX="10" refY="3.5" markerWidth="9" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 3.5 L 0 7 z" fill="#4a5568"/>
+    </marker>
+  </defs>
+
+  <!-- White background, so that the text is readable in dark mode -->
+  <rect x="0" y="0" width="688" height="430" rx="8" ry="8" fill="#ffffff"/>
+
+  <!-- Shared by all platforms -->
+  <rect x="24" y="20" width="640" height="62" rx="8" ry="8" fill="#edf2f7" stroke="#4a5568" stroke-width="2"/>
+  <text x="344" y="46" font-size="16" fill="#2d3748" font-weight="600" text-anchor="middle">PX4 modules, drivers and libraries</text>
+  <text x="344" y="68" font-size="13" fill="#4a5568" text-anchor="middle">the same source code on every platform</text>
+
+  <line x1="344" y1="82" x2="344" y2="104" stroke="#4a5568" stroke-width="2" marker-end="url(#arrow)"/>
+
+  <rect x="24" y="106" width="640" height="62" rx="8" ry="8" fill="#edf2f7" stroke="#4a5568" stroke-width="2"/>
+  <text x="344" y="132" font-size="16" fill="#2d3748" font-weight="600" text-anchor="middle">POSIX platform</text>
+  <text x="344" y="154" font-size="13" fill="#4a5568" text-anchor="middle">tasks, work queues, clock, PX4 shell (platforms/posix)</text>
+
+  <!-- Calls -->
+  <line x1="178" y1="168" x2="178" y2="248" stroke="#4a5568" stroke-width="2" marker-end="url(#arrow)"/>
+  <line x1="510" y1="168" x2="510" y2="248" stroke="#4a5568" stroke-width="2" marker-end="url(#arrow)"/>
+  <text x="344" y="196" font-size="13" fill="#2d3748" font-weight="500" text-anchor="middle">the same POSIX functions</text>
+  <text x="344" y="216" font-size="13" fill="#4a5568" text-anchor="middle" font-family="ui-monospace, Menlo, Consolas, monospace">open()  poll()  socket()</text>
+  <text x="344" y="234" font-size="13" fill="#4a5568" text-anchor="middle" font-family="ui-monospace, Menlo, Consolas, monospace">pthread_create()</text>
+
+  <!-- Linux and macOS -->
+  <rect x="24" y="250" width="308" height="70" rx="8" ry="8" fill="#edf2f7" stroke="#4a5568" stroke-width="2"/>
+  <text x="178" y="280" font-size="16" fill="#2d3748" font-weight="600" text-anchor="middle">C library</text>
+  <text x="178" y="302" font-size="13" fill="#4a5568" text-anchor="middle">part of the operating system</text>
+  <line x1="178" y1="320" x2="178" y2="344" stroke="#4a5568" stroke-width="2" marker-end="url(#arrow)"/>
+  <rect x="24" y="346" width="308" height="62" rx="8" ry="8" fill="#ffffff" stroke="#4a5568" stroke-width="2"/>
+  <text x="178" y="382" font-size="16" fill="#2d3748" font-weight="600" text-anchor="middle">Linux or macOS</text>
+
+  <!-- Windows: the only part that is specific to Windows is blue -->
+  <rect x="356" y="250" width="308" height="70" rx="8" ry="8" fill="#ebf8ff" stroke="#2b6cb0" stroke-width="3"/>
+  <text x="510" y="280" font-size="16" fill="#2a4365" font-weight="600" text-anchor="middle">Windows POSIX layer</text>
+  <text x="510" y="302" font-size="13" fill="#2a4365" text-anchor="middle">the part written for Windows</text>
+  <line x1="510" y1="320" x2="510" y2="344" stroke="#4a5568" stroke-width="2" marker-end="url(#arrow)"/>
+  <rect x="356" y="346" width="308" height="62" rx="8" ry="8" fill="#ffffff" stroke="#4a5568" stroke-width="2"/>
+  <text x="510" y="374" font-size="16" fill="#2d3748" font-weight="600" text-anchor="middle">Windows</text>
+  <text x="510" y="394" font-size="13" fill="#4a5568" text-anchor="middle">or Wine on Linux</text>
+</svg>

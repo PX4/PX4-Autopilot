@@ -51,6 +51,9 @@ cd <PX4-Autopilot>/build/px4_sitl_default/bin
 ./px4-listener sensor_accel
 ```
 
+On Windows this works in the same way, with programs such as `px4-commander.exe`.
+The differences are explained in [How PX4 Runs on Windows](../dev_setup/dev_env_windows_native_maintenance.md#architecture).
+
 ### Dynamic Modules
 
 Normally, all modules are compiled into a single PX4 executable.
