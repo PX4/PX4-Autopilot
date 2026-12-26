@@ -73,6 +73,7 @@ excluded_labels = [
     'stackcheck',
     'nolockstep', 'replay', 'test', 'test-nocache',
     'uavcanv1', # TODO: fix and enable
+    'mingw', # needs MinGW-w64, built by compile_windows.yml
     ]
 
 # Labels that mark isolated/special builds (poor cache reuse with normal builds)

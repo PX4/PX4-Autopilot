@@ -113,7 +113,7 @@ test_file(int argc, char *argv[])
 			printf("\n");
 			printf("----- alignment test: %u bytes -----\n", a);
 
-			uint8_t write_buf[max_chunk_size + alignments] __attribute__((aligned(64)));
+			_Alignas(64) uint8_t write_buf[max_chunk_size + alignments];
 
 			/* fill write buffer with known values */
 			for (size_t i = 0; i < sizeof(write_buf); i++) {
@@ -121,7 +121,7 @@ test_file(int argc, char *argv[])
 				write_buf[i] = i + 11;
 			}
 
-			uint8_t read_buf[max_chunk_size + alignments] __attribute__((aligned(64)));
+			_Alignas(64) uint8_t read_buf[max_chunk_size + alignments];
 			hrt_abstime start, end;
 
 			int fd = open(PX4_STORAGEDIR "/testfile", O_TRUNC | O_WRONLY | O_CREAT, 0600);

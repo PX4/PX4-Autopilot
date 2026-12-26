@@ -138,6 +138,8 @@ public:
 	unsigned get_size();
 
 private:
+	friend class MavlinkFtpPathTest;
+
 	char		*_data_as_cstring(PayloadHeader *payload);
 
 	void		_process_request(mavlink_file_transfer_protocol_t *ftp_req, uint32_t target_system_id, uint8_t target_comp_id);

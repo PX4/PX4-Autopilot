@@ -266,7 +266,7 @@ include(platforms/${PX4_PLATFORM}/cmake/px4_impl_os.cmake)
 set(CMAKE_MODULE_PATH ${PX4_SOURCE_DIR}/platforms/${PX4_PLATFORM}/cmake ${CMAKE_MODULE_PATH})
 
 if(EXISTS "${PX4_SOURCE_DIR}/platforms/${PX4_PLATFORM}/cmake/init.cmake")
-	include(init)
+	include(init NO_POLICY_SCOPE) # Windows sets policies that project() reads
 endif()
 
 #=============================================================================

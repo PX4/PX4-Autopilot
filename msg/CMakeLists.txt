@@ -346,6 +346,7 @@ set(uorb_headers)
 set(uorb_sources)
 set(uorb_ucdr_headers)
 set(uorb_json_files)
+set(uorb_json_names)
 foreach(msg_file ${msg_files})
 	get_filename_component(msg ${msg_file} NAME_WE)
 
@@ -358,6 +359,7 @@ foreach(msg_file ${msg_files})
 	list(APPEND uorb_sources ${msg_source_out_path}/${msg}.cpp)
 	list(APPEND uorb_ucdr_headers ${ucdr_out_path}/${msg}.h)
 	list(APPEND uorb_json_files ${msg_source_out_path}/${msg}.json)
+	list(APPEND uorb_json_names ${msg}.json)
 endforeach()
 
 # set parent scope msg_files for ROS
@@ -413,14 +415,14 @@ add_custom_command(
 		${uorb_message_fields_cpp_file}
 		${uorb_message_fields_header_file}
 	COMMAND ${PYTHON_EXECUTABLE} ${PX4_SOURCE_DIR}/Tools/msg/px_generate_uorb_compressed_fields.py
-		-f ${uorb_json_files}
+		-f ${uorb_json_names} # with their directory, the list gets too long for a command line on Windows
 		--source-output-file ${uorb_message_fields_cpp_file}
 		--header-output-file ${uorb_message_fields_header_file}
 	DEPENDS
 		${uorb_json_files}
 		${PX4_SOURCE_DIR}/Tools/msg/px_generate_uorb_compressed_fields.py
 	COMMENT "Generating uORB compressed fields"
-	WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
+	WORKING_DIRECTORY ${msg_source_out_path}
 	VERBATIM
 )
 
