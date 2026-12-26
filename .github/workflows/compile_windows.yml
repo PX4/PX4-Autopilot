@@ -1,0 +1,246 @@
+name: Windows build
+
+on:
+  push:
+    branches:
+    - 'main'
+    paths-ignore:
+      - 'docs/**'
+  # Pull requests cross compile px4.exe and fly it with Wine, both on Linux. The
+  # runners with Windows only join in when the port or the build system changes;
+  # main and the weekly run catch the rest.
+  pull_request:
+    branches:
+    - '**'
+    paths:
+      - '**'
+      - '!docs/**'
+      - '!boards/**'
+      - 'boards/px4/sitl/**'
+      - '!platforms/nuttx/**'
+  schedule:
+    - cron: '0 6 * * 1' # Every Monday at 06:00 UTC, with all flight tests
+  workflow_dispatch: # By hand, for example on a branch that fixes the weekly run
+
+permissions:
+  contents: read
+
+# With the event, or the next push to main would cancel the weekly run
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}-${{ github.event_name }}
+  cancel-in-progress: true
+
+env:
+  PX4_SBOM_DISABLE: 1
+  CCACHE_DISABLE: 1 # nothing is kept between runs, so it only costs time
+  # A download of git that stands still ends after a minute and is tried again. Some took 5 to 20 min
+  GIT_HTTP_LOW_SPEED_LIMIT: 1000
+  GIT_HTTP_LOW_SPEED_TIME: 60
+  ALL_TESTS: ${{ github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' }}
+  HELP: You need no Windows computer, see https://docs.px4.io/main/en/dev_setup/dev_env_windows_native_maintenance#ci_failure
+
+jobs:
+  # px4.exe from MinGW-w64, as contributors without a Windows computer build it
+  cross:
+    name: Build [windows][mingw]
+    runs-on: ubuntu-24.04
+    container:
+      image: ghcr.io/px4/px4-dev:v1.17.0-rc2
+    timeout-minutes: 45
+    outputs:
+      all: ${{ steps.scope.outputs.all }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+
+      - name: Configure Git Safe Directory
+        run: git config --system --add safe.directory '*'
+
+      # Everything, except in pull requests that change neither the port nor the build system
+      - name: Decide what to run
+        id: scope
+        run: |
+          if [ "$GITHUB_EVENT_NAME" != pull_request ] || ! git diff --quiet HEAD^1 -- boards/px4/sitl cmake \
+            CMakeLists.txt Makefile platforms/posix Tools/setup/windows .github/workflows/compile_windows.yml; then
+            echo "all=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Install MinGW-w64
+        run: apt-get update && apt-get install -y --no-install-recommends g++-mingw-w64-x86-64-posix
+
+      - name: Build px4_sitl_mingw
+        run: make px4_sitl_mingw
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: px4-windows-mingw
+          path: |
+            build/px4_sitl_mingw/bin/px4.exe
+            build/px4_sitl_mingw/bin/px4-alias.sh
+            build/px4_sitl_mingw/etc
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Say where to get help
+        if: failure()
+        run: echo "::error title=What to do about a failed Windows job::$HELP"
+
+  # The compilers on Windows, with the commands of the guide
+  native:
+    name: Build [windows][${{ matrix.toolchain }}]
+    needs: cross
+    if: ${{ !cancelled() && needs.cross.outputs.all }}
+    runs-on: windows-2022 # with Visual Studio 2022
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        toolchain: [gcc, msvc, clang]
+    defaults:
+      run:
+        shell: powershell # of every Windows 10 and 11
+        working-directory: ${{ env.DIRECTORY }}
+    env:
+      # As long as many paths of users are: with D:\a\PX4-Autopilot\PX4-Autopilot in front, 60 characters, the
+      # longest path that the build allows. A fork with another name builds at the top
+      DIRECTORY: ${{ endsWith(github.repository, '/PX4-Autopilot') && 'firstname.lastname/projects' || '.' }}
+      ENVIRONMENT: ${{ matrix.toolchain == 'gcc' && 'default' || matrix.toolchain }}
+      BUILD_DIR: build/px4_sitl_sih${{ matrix.toolchain != 'gcc' && format('_{0}', matrix.toolchain) || '' }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          path: ${{ env.DIRECTORY }}
+          fetch-depth: 1
+          persist-credentials: false
+
+      # A new computer has Windows and Git on its PATH. The runner's compilers, make and Python would
+      # hide what the toolchain lacks. And a file name ends after 259 characters there
+      - name: Install Pixi
+        env:
+          PIXI_VERSION: 0.87.0
+        run: |
+          reg.exe add HKLM\SYSTEM\CurrentControlSet\Control\FileSystem /v LongPathsEnabled /t REG_DWORD /d 0 /f
+          irm -useb https://pixi.sh/install.ps1 | iex
+          $path = "$env:USERPROFILE\.pixi\bin", "$env:SystemRoot\System32", $env:SystemRoot,
+            "$env:SystemRoot\System32\WindowsPowerShell\v1.0", "$env:ProgramFiles\Git\cmd" -join ';'
+          "PATH=$path" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+
+      # Twice, because a download breaks off now and then. Pixi keeps what has arrived
+      - name: Install the toolchain
+        run: |
+          $install = 'install', '--locked', '-m', 'Tools\setup\windows', '-e', $env:ENVIRONMENT
+          pixi $install
+          if ($LASTEXITCODE) { pixi $install }
+
+      - name: Build px4_sitl_sih
+        run: pixi run --locked -m Tools\setup\windows -e $env:ENVIRONMENT make px4_sitl_sih
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: px4-windows-${{ matrix.toolchain }}
+          path: |
+            ${{ env.DIRECTORY }}/${{ env.BUILD_DIR }}/bin/px4.exe
+            ${{ env.DIRECTORY }}/${{ env.BUILD_DIR }}/bin/px4-alias.sh
+            ${{ env.DIRECTORY }}/${{ env.BUILD_DIR }}/etc
+          if-no-files-found: error
+          retention-days: 7
+
+      # With the echo of cmd, because PowerShell sends a byte order mark first
+      - name: Start PX4 and end it at its prompt
+        timeout-minutes: 3
+        run: cmd /c "echo shutdown| pixi run --locked -m Tools\setup\windows -e $env:ENVIRONMENT make px4_sitl_sih sihsim_quadx"
+
+      - name: Say where to get help
+        if: failure()
+        run: echo "::error title=What to do about a failed Windows job::$env:HELP"
+
+  # Wine has no compiler and no debug runtime, so a px4.exe that needs one of their DLLs does not
+  # start there
+  fly:
+    name: Testing PX4 on ${{ matrix.system }} (${{ matrix.px4 }})
+    needs: [cross, native]
+    if: ${{ !cancelled() && needs.cross.result == 'success' }}
+    runs-on: ${{ matrix.system == 'Windows' && 'windows-2025' || 'ubuntu-24.04' }}
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        px4: ${{ fromJSON(needs.cross.outputs.all && '["mingw", "gcc", "msvc", "clang"]' || '["mingw"]') }}
+        system: ${{ fromJSON(needs.cross.outputs.all && '["Windows", "Wine"]' || '["Wine"]') }}
+    defaults:
+      run:
+        shell: bash
+    env:
+      PIP_BREAK_SYSTEM_PACKAGES: 1
+      PYTHONUNBUFFERED: 1
+      WINE: ${{ matrix.system == 'Wine' && 'wine' || '' }}
+      WINEDEBUG: fixme-all # keeps the errors, such as the name of a missing DLL
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+
+      # The current stable release, because Wine 9.0 of Ubuntu 24.04 cannot create the link to "etc" that
+      # px4 needs. Its version is fixed, and the weekly run takes the newest one
+      - name: Install Wine
+        if: matrix.system == 'Wine'
+        timeout-minutes: 8
+        run: |
+          sudo dpkg --add-architecture i386
+          sudo mkdir -p /etc/apt/keyrings
+          sudo wget -qO /etc/apt/keyrings/winehq-archive.key https://dl.winehq.org/wine-builds/winehq.key
+          sudo wget -qP /etc/apt/sources.list.d https://dl.winehq.org/wine-builds/ubuntu/dists/noble/winehq-noble.sources
+          if [ "$ALL_TESTS" != true ]; then
+            printf 'Package: wine*\nPin: version 11.0.*\nPin-Priority: 1001\n' | sudo tee /etc/apt/preferences.d/wine
+          fi
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends winehq-stable
+          wine --version
+          WINEDEBUG=-all wineboot --init
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: px4-windows-${{ matrix.px4 }}
+          path: build/px4_sitl_windows
+
+      # The programs px4-<command>.exe are links to px4.exe. px4-shutdown returns 255, on Linux too
+      - name: Use PX4 from a second window
+        working-directory: build/px4_sitl_windows/bin
+        timeout-minutes: 3
+        env:
+          PX4_SIM_MODEL: sihsim_quadx
+        run: |
+          ln px4.exe px4-commander.exe
+          ln px4.exe px4-shutdown.exe
+          $WINE ./px4.exe -d ../etc &
+          until $WINE ./px4-commander.exe status; do sleep 1; kill -0 $!; done
+          $WINE ./px4-shutdown.exe || true
+          wait $!
+
+      - name: Install MAVSDK tests requirements
+        run: python -m pip install -r Tools/setup/test-requirements.txt
+
+      # A limit for the step, because after the limit of the job no other step would run
+      - name: Fly
+        timeout-minutes: 60
+        run: >
+          python test/mavsdk_tests/mavsdk_test_runner.py --speed-factor 5 --verbose --force-color
+          --build-dir build/px4_sitl_windows test/mavsdk_tests/configs/sih-sitl.json
+          ${{ env.ALL_TESTS != 'true' && '--abort-early --model quadx --case "test_multicopter_mission.py::*"' || '' }}
+
+      - name: Upload failed logs
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: failed-windows-logs-${{ matrix.px4 }}-${{ matrix.system }}
+          path: |
+            logs
+            build/px4_sitl_windows/tmp_mavsdk_tests/rootfs/fs/log/**/*.ulg
+          if-no-files-found: ignore
+
+      - name: Say where to get help
+        if: failure()
+        run: echo "::error title=What to do about a failed Windows job::$HELP"
