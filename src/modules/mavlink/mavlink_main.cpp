@@ -60,6 +60,11 @@
 #include <uORB/topics/event.h>
 #include "mavlink_receiver.h"
 #include "mavlink_main.h"
+
+#if defined(MAVLINK_EXTERNAL_MODULES)
+#include "mavlink_ext_send.h"
+#endif
+
 #include "mavlink_parameters.h"
 #include "mavlink_ftp.h"
 
@@ -670,6 +675,70 @@ Mavlink::forward_message(const mavlink_message_t *msg, Mavlink *self)
 		}
 	}
 }
+
+#if defined(MAVLINK_EXTERNAL_MODULES)
+// Callbacks queued by mavlink_ext_send(), one queue per instance, allocated on first use.
+struct ExtSend {
+	mavlink_ext_send_fn fn;
+	alignas(8) uint8_t data[MAVLINK_EXT_SEND_DATA_MAX];
+};
+
+static constexpr size_t EXT_SEND_QUEUE_SIZE = 1024;
+static pthread_mutex_t ext_send_mutex = PTHREAD_MUTEX_INITIALIZER;
+static VariableLengthRingbuffer ext_send_queues[MAVLINK_COMM_NUM_BUFFERS];
+static bool ext_send_queue_allocated[MAVLINK_COMM_NUM_BUFFERS] {};
+
+int mavlink_ext_send(mavlink_ext_send_fn fn, const void *data, size_t len)
+{
+	if (fn == nullptr || len > MAVLINK_EXT_SEND_DATA_MAX || (data == nullptr && len > 0)) {
+		return -1;
+	}
+
+	ExtSend item{};
+	item.fn = fn;
+
+	if (len > 0) {
+		memcpy(item.data, data, len);
+	}
+
+	int queued = 0;
+	LockGuard lg{mavlink_module_mutex};
+	LockGuard lg_queue{ext_send_mutex};
+
+	for (int i = 0; i < MAVLINK_COMM_NUM_BUFFERS; i++) {
+		const Mavlink *inst = mavlink_module_instances[i];
+
+		if (inst == nullptr || !inst->running()) {
+			continue;
+		}
+
+		if (!ext_send_queue_allocated[i]) {
+			ext_send_queue_allocated[i] = ext_send_queues[i].allocate(EXT_SEND_QUEUE_SIZE);
+		}
+
+		if (ext_send_queue_allocated[i]
+		    && ext_send_queues[i].push_back(reinterpret_cast<const uint8_t *>(&item), offsetof(ExtSend, data) + len)) {
+			queued++;
+		}
+	}
+
+	return queued;
+}
+
+static bool ext_send_pop(int instance, ExtSend &item)
+{
+	LockGuard lg{ext_send_mutex};
+	return ext_send_queue_allocated[instance]
+	       && ext_send_queues[instance].pop_front(reinterpret_cast<uint8_t *>(&item), sizeof(item)) > 0;
+}
+
+static void ext_send_clear(int instance)
+{
+	LockGuard lg{ext_send_mutex};
+	ext_send_queues[instance].deallocate();
+	ext_send_queue_allocated[instance] = false;
+}
+#endif // MAVLINK_EXTERNAL_MODULES
 
 int
 Mavlink::mavlink_open_uart(const int baud, const char *uart_name, const FLOW_CONTROL_MODE flow_control)
@@ -3053,6 +3122,16 @@ Mavlink::task_main(int argc, char *argv[])
 			}
 		}
 
+#if defined(MAVLINK_EXTERNAL_MODULES)
+		// One per iteration, like the forwarded messages.
+		ExtSend ext_send;
+
+		if (ext_send_pop(get_instance_id(), ext_send)) {
+			ext_send.fn(static_cast<uint8_t>(get_channel()), ext_send.data);
+		}
+
+#endif
+
 		unlock_send();
 
 		/* update TX/RX rates*/
@@ -3119,6 +3198,10 @@ Mavlink::task_main(int argc, char *argv[])
 	PX4_INFO("exiting channel %i", (int)_channel);
 
 	_task_running.store(false);
+
+#if defined(MAVLINK_EXTERNAL_MODULES)
+	ext_send_clear(get_instance_id());
+#endif
 
 	return OK;
 }

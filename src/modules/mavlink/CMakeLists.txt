@@ -152,12 +152,19 @@ foreach(kind handler stream)
 	configure_file(mavlink_extension_${kind}s.h.in ${CMAKE_CURRENT_BINARY_DIR}/mavlink_extension_${kind}s.h @ONLY)
 endforeach()
 
+# mavlink_ext_send() exists only in builds with external modules, so other firmware stays byte-identical
+set(MAVLINK_EXT_FLAGS)
+if(NOT "${EXTERNAL_MODULES_LOCATION}" STREQUAL "")
+	set(MAVLINK_EXT_FLAGS -DMAVLINK_EXTERNAL_MODULES)
+endif()
+
 px4_add_module(
 	MODULE modules__mavlink
 	MAIN mavlink
 	COMPILE_FLAGS
 		-Wno-enum-compare # ROTATION <-> MAV_SENSOR_ROTATION
 		#-DDEBUG_BUILD
+		${MAVLINK_EXT_FLAGS}
 	SRCS
 		mavlink.c
 		mavlink_command_sender.cpp
