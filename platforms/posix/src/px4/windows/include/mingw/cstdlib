@@ -1,0 +1,16 @@
+/*
+ * Copyright (c) 2026 PX4 Development Team. All rights reserved.
+ * SPDX-License-Identifier: BSD-3-Clause
+ */
+
+// The <cstdlib> of GCC looks for <stdlib.h> behind its own directory. That skips the POSIX layer and
+// declares getenv() and system() of the C runtime, which clash with those of the layer. So this file
+// comes first and includes the right one. <bits/std_abs.h> has the same reason.
+
+#pragma once
+
+#pragma GCC system_header // #include_next is an extension
+
+#include <stdlib.h>
+
+#include_next <cstdlib>
