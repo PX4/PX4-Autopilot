@@ -67,3 +67,5 @@ if (${PX4_PLATFORM} STREQUAL "nuttx")
 endif()
 
 target_link_libraries(drivers__device PRIVATE cdev)
+
+px4_add_unit_gtest(SRC DeviceIdTest.cpp)

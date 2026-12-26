@@ -840,12 +840,12 @@ InputMavlinkGimbalV2::_process_command(ControlData &control_data, const vehicle_
 		const int param_compid = roundf(vehicle_command.param2);
 
 		uint8_t new_sysid_primary_control = [&]() {
-			switch (param_sysid) {
-
-			case 0 ... 255:
+			if (param_sysid >= 0 && param_sysid <= 255) {
 				// Valid new sysid.
 				return (uint8_t) param_sysid;
+			}
 
+			switch (param_sysid) {
 			case -1:
 				// leave unchanged
 				return control_data.sysid_primary_control;
@@ -871,11 +871,12 @@ InputMavlinkGimbalV2::_process_command(ControlData &control_data, const vehicle_
 		}();
 
 		uint8_t new_compid_primary_control = [&]() {
-			switch (param_compid) {
-			case 0 ... 255:
+			if (param_compid >= 0 && param_compid <= 255) {
 				// Valid new compid.
 				return (uint8_t) param_compid;
+			}
 
+			switch (param_compid) {
 			case -1:
 				// leave unchanged
 				return control_data.compid_primary_control;

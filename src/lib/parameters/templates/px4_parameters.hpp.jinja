@@ -47,6 +47,7 @@ static constexpr params parameters_volatile[] = {
 {% endfor %}
 };
 
+{% if readonly_params -%}
 static constexpr params parameters_readonly[] = {
 {% for param in params %}
 	{%- if param.attrib["name"] in readonly_params %}
@@ -54,6 +55,13 @@ static constexpr params parameters_readonly[] = {
 	{%- endif -%}
 {% endfor %}
 };
+{%- else -%}
+// A range without an element: C++ has no empty arrays
+static constexpr struct {
+	constexpr const params *begin() const { return nullptr; }
+	constexpr const params *end() const { return nullptr; }
+} parameters_readonly{};
+{%- endif %}
 
 
 } // namespace px4

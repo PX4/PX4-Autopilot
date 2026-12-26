@@ -233,10 +233,12 @@ struct QualityIndicator {
 		BaseStationMeasurements = 30,
 		RTKPostProcessing       = 31,
 	};
-	Type type: 8;
-	uint16_t value: 4;
-	uint16_t reserved: 4;
+	Type type;
+	uint8_t value: 4;
+	uint8_t reserved: 4;
 };
+
+static_assert(sizeof(QualityIndicator) == 2, "size on the wire");
 
 struct QualityInd {
 	uint8_t n;

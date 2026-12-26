@@ -164,6 +164,7 @@ Derive your class from `ModuleParams`, and use `DEFINE_PARAMETERS` to specify a 
 The names of the parameters must be the same as their parameter metadata definitions.
 Name each parameter attribute `_param_` followed by the lower case parameter name (e.g. `_param_sys_autostart` for `SYS_AUTOSTART`), so that searching for a parameter name also finds the code that uses it.
 `make check_format` enforces this convention, and `make format` renames attributes that do not follow it.
+Put parameters that depend on a build option between `PARAMS_IF(option)` and `PARAMS_ENDIF`, because C++ does not allow `#if` inside the list.
 
 ```cpp
 class MyModule : ..., public ModuleParams

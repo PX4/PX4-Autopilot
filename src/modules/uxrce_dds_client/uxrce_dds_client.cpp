@@ -65,7 +65,7 @@ static void configure_udp_socket_nonblocking(int fd)
 	// Prevent deadlocks in send() under RX buffer starvation by making the socket non-blocking.
 	int nonblock = 1;
 
-	if (ioctl(fd, FIONBIO, (unsigned long)&nonblock) != OK) {
+	if (ioctl(fd, FIONBIO, (px4_ioctl_arg_t)&nonblock) != OK) {
 		PX4_WARN("failed to set non-blocking (%i)", errno);
 	}
 }
@@ -773,7 +773,7 @@ void UxrceddsClient::run()
 				int fd_bytes_available = 0;
 
 				if ((_fd < 0)
-				    || (ioctl(_fd, FIONREAD, (unsigned long)&fd_bytes_available) != OK)
+				    || (ioctl(_fd, FIONREAD, (px4_ioctl_arg_t)&fd_bytes_available) != OK)
 				    || (fd_bytes_available <= 0)) {
 					break;
 				}

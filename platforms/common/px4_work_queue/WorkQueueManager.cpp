@@ -128,7 +128,7 @@ WorkQueueFindOrCreate(const wq_config_t &new_wq)
 		while (wq == nullptr && t < 10_s) {
 			// Wait up to 10 seconds, checking every 1 ms
 			t += 1_ms;
-			px4_usleep(1_ms);
+			system_usleep(1_ms); // lockstep time can stand still until this thread goes on
 
 			wq = FindWorkQueueByName(new_wq.name);
 		}
@@ -147,7 +147,7 @@ device_bus_to_wq(uint32_t device_id_int)
 	union device::Device::DeviceId device_id;
 	device_id.devid = device_id_int;
 
-	const device::Device::DeviceBusType bus_type = device_id.devid_s.bus_type;
+	const uint8_t bus_type = device_id.devid_s.bus_type;
 	const uint8_t bus = device_id.devid_s.bus;
 
 	if (bus_type == device::Device::DeviceBusType_I2C) {
