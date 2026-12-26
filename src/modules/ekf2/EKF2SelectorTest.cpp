@@ -365,3 +365,33 @@ TEST_F(EKF2SelectorTest, faultOnPrimaryAccelSwitchesAway)
 	EXPECT_EQ(primaryInstance(), 1);
 	EXPECT_LT(switched_after, 100_ms);
 }
+
+// attributed IMU fault on the primary must switch away immediately even when
+// all candidates have a sustained warning (e.g. GNSS lost)
+TEST_F(EKF2SelectorTest, faultOnPrimaryGyroSwitchesAwayDespiteSustainedWarning)
+{
+	setImuCount(3);
+	runFor(2_s, kWarned, kWarned);
+	ASSERT_EQ(primaryInstance(), 0);
+
+	_imu_status.gyro_health[0] = sensors_status_imu_s::HEALTH_INCONSISTENT;
+
+	const hrt_abstime switched_after = runUntilPrimary(1, 3_s, kWarned, kWarned);
+
+	EXPECT_EQ(primaryInstance(), 1);
+	EXPECT_LT(switched_after, 100_ms);
+}
+
+TEST_F(EKF2SelectorTest, faultOnPrimaryAccelSwitchesAwayDespiteSustainedWarning)
+{
+	setImuCount(3);
+	runFor(2_s, kWarned, kWarned);
+	ASSERT_EQ(primaryInstance(), 0);
+
+	_imu_status.accel_health[0] = sensors_status_imu_s::HEALTH_INCONSISTENT;
+
+	const hrt_abstime switched_after = runUntilPrimary(1, 3_s, kWarned, kWarned);
+
+	EXPECT_EQ(primaryInstance(), 1);
+	EXPECT_LT(switched_after, 100_ms);
+}
