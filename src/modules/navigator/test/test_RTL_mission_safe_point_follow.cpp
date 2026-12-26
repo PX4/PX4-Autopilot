@@ -88,7 +88,7 @@ static mission_item_s rallyPoint(float north_m, float east_m, float alt = kHomeA
 class RtlMissionSafePointFollowTestPeer : public RtlMissionSafePointFollow
 {
 public:
-	using MissionBase::WorkItemType;
+	using WorkItemType = MissionBase::WorkItemType;
 
 	static WorkItemType workItem(const RtlMissionSafePointFollow &follower) { return follower._work_item_type; }
 	static const mission_item_s &missionItem(const RtlMissionSafePointFollow &follower) { return follower._mission_item; }

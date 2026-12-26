@@ -209,7 +209,7 @@ public:
 	using MissionBase::goToNextItem;
 	using MissionBase::goToNextPositionItem;
 	using MissionBase::goToPreviousPositionItem;
-	using MissionBase::MissionTraversalType;
+	using MissionTraversalType = MissionBase::MissionTraversalType;
 	using MissionBase::resetMissionJumpCounter;
 
 private:
