@@ -381,3 +381,19 @@ TEST_F(SimulationPrograms, LeaveTheAirspeedToPx4IfTheyAskForIt)
 	// THEN: PX4 makes the pressure that belongs to it, 0.5 * 1.17 kg/m^3 * (20 m/s)^2
 	EXPECT_NEAR(airspeed.latest().differential_pressure_pa, 234.f, 20.f);
 }
+
+TEST_F(SimulationPrograms, AreOnlyTheClockForSih)
+{
+	// GIVEN: a program without a vehicle of its own. PX4's simulator SIH is the vehicle, and makes the sensors
+	options.airframe = "sihsim_quadx";
+	const auto accel = vehicle.reader<SensorAccel>();
+	ASSERT_EQ(vehicle.start(options), Result::Ok) << vehicle.problem();
+
+	for (uint64_t time = 4000; time <= 2000000; time += 4000) {
+		// WHEN: it moves the time
+		ASSERT_EQ(vehicle.step(time), Result::Ok) << vehicle.problem();
+
+		// THEN: SIH has worked in this step, and has not moved the time itself
+		ASSERT_EQ(accel.latest().timestamp_sample, time);
+	}
+}

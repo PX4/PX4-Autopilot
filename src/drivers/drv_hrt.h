@@ -246,6 +246,15 @@ __EXPORT extern void px4_lockstep_wait_for_components(void);
 /** @return true if the program that has started px4 moves the time, see simulator_link */
 __EXPORT extern bool px4_lockstep_has_program(void);
 
+/**
+ * Sleep until a time, for a thread whose work belongs to the step that reaches this time. The step does not end before the
+ * thread sleeps again.
+ *
+ * @param component 0 in the first call, then what the last call has returned
+ * @return the registered component of this thread
+ */
+__EXPORT extern int px4_lockstep_sleep_until(hrt_abstime time, int component);
+
 #else
 static inline int px4_lockstep_register_component(void) { return 0; }
 static inline void px4_lockstep_unregister_component(int component) { (void)component; }

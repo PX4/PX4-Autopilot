@@ -98,6 +98,11 @@ void LockstepScheduler::set_absolute_time(uint64_t time_us)
 			if (timed_wait->time_us <= time_us &&
 			    !timed_wait->timeout) {
 				timed_wait->timeout = true;
+
+				if (timed_wait->component != nullptr) {
+					*timed_wait->component = _components.register_component();
+				}
+
 				timed_wait->signal_next = to_signal_head;
 				to_signal_head = timed_wait;
 			}
@@ -128,11 +133,12 @@ void LockstepScheduler::set_absolute_time(uint64_t time_us)
 	}
 }
 
-int LockstepScheduler::cond_timedwait(pthread_cond_t *cond, pthread_mutex_t *lock, uint64_t time_us)
+int LockstepScheduler::cond_timedwait(pthread_cond_t *cond, pthread_mutex_t *lock, uint64_t time_us, int *component)
 {
 	// A TimedWait object might still be in timed_waits_ after we return, so its lifetime needs to be
 	// longer. And using thread_local is more efficient than malloc.
 	static thread_local TimedWait timed_wait;
+	int last_component = 0;
 	{
 		std::lock_guard<std::mutex> lock_timed_waits(_timed_waits_mutex);
 
@@ -141,7 +147,13 @@ int LockstepScheduler::cond_timedwait(pthread_cond_t *cond, pthread_mutex_t *loc
 			return ETIMEDOUT;
 		}
 
+		if (component != nullptr) {
+			last_component = *component;
+			*component = 0;
+		}
+
 		timed_wait.time_us = time_us;
+		timed_wait.component = component;
 		timed_wait.passed_cond = cond;
 		timed_wait.passed_lock = lock;
 		timed_wait.timeout = false;
@@ -155,6 +167,9 @@ int LockstepScheduler::cond_timedwait(pthread_cond_t *cond, pthread_mutex_t *loc
 			_timed_waits = &timed_wait;
 		}
 	}
+
+	// Time can go on from here, and finds this thread in the list
+	_components.unregister_component(last_component);
 
 	// A single wait, returned on any wakeup. The caller holds 'lock' from
 	// before registering until pthread_cond_wait releases it, and
@@ -229,14 +244,14 @@ void LockstepScheduler::wait_cancelled(void *arg)
 	timed_wait->scheduler->remove(*timed_wait);
 }
 
-int LockstepScheduler::usleep_until(uint64_t time_us)
+int LockstepScheduler::usleep_until(uint64_t time_us, int *component)
 {
 	pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
 	pthread_cond_t cond = PTHREAD_COND_INITIALIZER;
 
 	pthread_mutex_lock(&lock);
 
-	int result = cond_timedwait(&cond, &lock, time_us);
+	int result = cond_timedwait(&cond, &lock, time_us, component);
 
 	if (result == ETIMEDOUT) {
 		// This is expected because we never notified to the condition.

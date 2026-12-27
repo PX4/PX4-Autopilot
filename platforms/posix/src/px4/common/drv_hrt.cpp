@@ -563,6 +563,12 @@ bool px4_lockstep_has_program()
 	return lockstep_scheduler.has_boot_time();
 }
 
+int px4_lockstep_sleep_until(hrt_abstime time, int component)
+{
+	lockstep_scheduler.usleep_until(time, &component);
+	return component;
+}
+
 int px4_lockstep_register_component()
 {
 	return lockstep_scheduler.components().register_component();

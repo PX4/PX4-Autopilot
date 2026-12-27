@@ -173,6 +173,22 @@ void Sih::lockstep_loop()
 	// 200 - 2000 Hz
 	int sim_interval_us = math::constrain(int(roundf(1e6f / rate)), 500, 5000);
 
+	if (px4_lockstep_has_program()) {
+		int component = 0;
+
+		while (!should_exit()) {
+			// At multiples of the interval, so that the steps of the program and those of SIH meet
+			component = px4_lockstep_sleep_until((hrt_absolute_time() / sim_interval_us + 1) * sim_interval_us, component);
+			perf_count(_loop_interval_perf);
+			perf_begin(_loop_perf);
+			sensor_step();
+			perf_end(_loop_perf);
+		}
+
+		px4_lockstep_unregister_component(component);
+		return;
+	}
+
 	float speed_factor = 1.f;
 	const char *speedup = getenv("PX4_SIM_SPEED_FACTOR");
 
