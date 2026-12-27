@@ -87,6 +87,39 @@ target_link_libraries(px4 PRIVATE uORB)
 
 if(WIN32)
 	px4_windows_configure_executable(px4)
+
+elseif(TARGET modules__simulation__simulator_link)
+	# PX4 inside of a simulation program, for systems on which a program cannot start another one, see px4_library.h
+	add_library(px4_library SHARED EXCLUDE_FROM_ALL
+		src/px4/common/main.cpp
+		src/px4/common/px4_library.cpp
+		src/px4/common/startup_script.cpp
+		apps.cpp
+	)
+	set_target_properties(px4_library PROPERTIES OUTPUT_NAME px4 LIBRARY_OUTPUT_DIRECTORY ${CMAKE_RUNTIME_OUTPUT_DIRECTORY})
+
+	target_compile_definitions(px4_library PRIVATE PX4_LIBRARY __PX4_SITL_MAIN_OVERRIDE SITL_MAIN=px4_main)
+	target_link_libraries(px4_library PRIVATE $<TARGET_PROPERTY:px4,LINK_LIBRARIES> ${CMAKE_DL_LIBS})
+
+	# The program sees the four functions and nothing else: it has functions with the names of PX4's, first of all exit()
+	if(APPLE)
+		target_link_options(px4_library PRIVATE LINKER:-exported_symbol,_px4_sitl_*)
+
+	else()
+		file(WRITE ${CMAKE_CURRENT_BINARY_DIR}/px4_library.map "{ global: px4_sitl_*; local: *; };\n")
+		target_link_options(px4_library PRIVATE LINKER:--version-script=${CMAKE_CURRENT_BINARY_DIR}/px4_library.map)
+	endif()
+
+	if(BUILD_TESTING)
+		# PX4 runs once in a process, so CTest starts the program again for each test
+		include(GoogleTest)
+		add_executable(unit-Px4Library EXCLUDE_FROM_ALL src/px4/common/Px4LibraryTest.cpp)
+		target_include_directories(unit-Px4Library PRIVATE ${PX4_SOURCE_DIR}/src/modules/simulation/simulator_link)
+		target_link_libraries(unit-Px4Library PRIVATE px4_library)
+		link_fuzztest(unit-Px4Library)
+		gtest_discover_tests(unit-Px4Library TEST_PREFIX unit- DISCOVERY_MODE PRE_TEST)
+		add_filtered_test_dependencies(unit-Px4Library)
+	endif()
 endif()
 
 #=============================================================================
@@ -127,6 +160,10 @@ px4_posix_generate_symlinks(
 if(config_romfs_root)
 	add_subdirectory(${PX4_SOURCE_DIR}/ROMFS ${PX4_BINARY_DIR}/ROMFS)
 	add_dependencies(px4 romfs_gen_files_target)
+
+	if(TARGET px4_library)
+		add_dependencies(px4_library romfs_gen_files_target)
+	endif()
 endif()
 
 

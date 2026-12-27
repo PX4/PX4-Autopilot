@@ -61,6 +61,7 @@ namespace
 
 px4::atomic<bool> has_topics{false};
 px4::atomic<bool> booted{false};
+px4::atomic<bool> waiting{false};
 
 } // namespace
 
@@ -100,6 +101,8 @@ static std::vector<size_t> find_bools(const char *fields)
 static bool is_gyroscope(const orb_metadata *topic) { return topic == ORB_ID(sensor_gyro) || topic == ORB_ID(sensor_gyro_fifo); }
 
 bool LinkSession::has_topics_of_program() { return has_topics.load(); }
+void LinkSession::set_waiting() { waiting.store(true); }
+bool LinkSession::is_waiting() { return waiting.load(); }
 void LinkSession::set_booted() { booted.store(true); }
 bool LinkSession::is_booted() { return booted.load(); }
 

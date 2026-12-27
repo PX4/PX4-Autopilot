@@ -48,6 +48,7 @@
 #include <pthread.h>
 
 #include <platforms/posix/apps.h>
+#include <px4_platform_common/px4_config.h>
 #include "history.h"
 
 namespace px4_daemon
@@ -77,6 +78,15 @@ public:
 	 */
 	void run_remote_pxh(int remote_in_fd, int remote_out_fd);
 
+#if defined(CONFIG_MODULES_SIMULATION_SIMULATOR_LINK)
+	/**
+	 * The same for PX4 inside of another program. It gets what its commands say, while run_remote_pxh() takes the output of the
+	 * whole process, which belongs to the program here.
+	 */
+	void run_remote_pxh_in_program(int remote_in_fd, int remote_out_fd);
+	static void set_in_program() { _in_program = true; }
+#endif
+
 	/**
 	 * Can be called to stop all pxh shells.
 	 */
@@ -101,6 +111,10 @@ private:
 	static apps_map_type _apps;
 	static pthread_once_t _apps_once;
 	static Pxh *_instance;
+
+#if defined(CONFIG_MODULES_SIMULATION_SIMULATOR_LINK)
+	static bool _in_program;
+#endif
 };
 
 

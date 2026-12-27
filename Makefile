@@ -516,7 +516,7 @@ tests_daa_crosstrack:
 
 # px4_sitl_vtest-moving runs in lockstep, px4_sitl_test does not. The tests that need it run here as well.
 tests_vtest_moving:
-	$(eval override CMAKE_ARGS += -DTESTFILTER=$(if $(TESTFILTER),$(TESTFILTER),'VTE|functional-(WorkItem|LogWriterFile|Parameter|BadTurns|DatamanInTheBoot|LinkSession|SensorInput|SimulatorLink|SocketPort|SockProtocol|WorkerThread|lockstep_repeat)'))
+	$(eval override CMAKE_ARGS += -DTESTFILTER=$(if $(TESTFILTER),$(TESTFILTER),'VTE|functional-(WorkItem|LogWriterFile|Parameter|BadTurns|DatamanInTheBoot|LinkSession|SensorInput|SimulatorLink|SocketPort|SockProtocol|WorkerThread|lockstep_repeat|PxhInProgram)|unit-Px4Library'))
 	$(eval override CMAKE_ARGS += -DCMAKE_TESTING=ON)
 	$(eval ARGS += test_results)
 	$(eval ASAN_OPTIONS += color=always:check_initialization_order=1:detect_stack_use_after_return=1)

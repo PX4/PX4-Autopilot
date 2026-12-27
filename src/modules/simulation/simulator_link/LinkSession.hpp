@@ -85,6 +85,10 @@ public:
 	/** The first turn has been answered: the modules can start */
 	static bool has_topics_of_program();
 
+	/** `simulator_link start` waits for the first turn, or has got it. A program that has PX4 inside sends it now */
+	static void set_waiting();
+	static bool is_waiting();
+
 	/** The startup script has ended. Whoever calls answer() waits for this before the second turn */
 	static void set_booted();
 	static bool is_booted();

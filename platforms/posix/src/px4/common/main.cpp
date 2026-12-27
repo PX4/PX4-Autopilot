@@ -98,6 +98,12 @@ static const char *LOCK_FILE_PATH = "/tmp/px4_lock";
 
 static volatile bool _exit_requested = false;
 
+#ifdef PX4_LIBRARY
+static constexpr bool owns_process = false; // it belongs to the program that uses PX4 as a library
+#else
+static constexpr bool owns_process = true;
+#endif
+
 
 namespace px4
 {
@@ -372,7 +378,8 @@ int main(int argc, char **argv)
 			return -1;
 		}
 
-		register_sig_handler();
+		if (owns_process) { register_sig_handler(); }
+
 		set_cpu_scaling();
 
 		ret = create_dirs();
@@ -389,8 +396,14 @@ int main(int argc, char **argv)
 		px4::init_once();
 		px4::init(argc, argv, "px4");
 
+#ifdef PX4_LIBRARY
+		// No clients: they could end the program with this px4. The object keeps the output of each command, also after this function
+		px4_daemon::Pxh::set_in_program();
+		new px4_daemon::Server(instance);
+#else
 		px4_daemon::Server server(instance);
 		server.start();
+#endif
 
 		// Don't set this up until PX4 is up and running
 		ret = set_server_running(instance);

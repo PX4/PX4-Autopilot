@@ -178,7 +178,7 @@ static bool is_stepped_by_program()
 int simulator_link_main(int argc, char *argv[])
 {
 	if (argc == 2 && strcmp(argv[1], "start") == 0) {
-		if (px4_task_is_running("simulator_link")) {
+		if (LinkSession::is_waiting()) {
 			PX4_ERR("already running");
 			return 1;
 		}
@@ -188,12 +188,17 @@ int simulator_link_main(int argc, char *argv[])
 			return 1;
 		}
 
-		if (px4_task_spawn_cmd("simulator_link", SCHED_DEFAULT, SCHED_PRIORITY_MAX, PX4_STACK_ADJUSTED(8000), run, nullptr) < 0) {
+		// The library form needs no connection: the program calls LinkSession::answer() itself
+		const char *const descriptor = getenv("PX4_SIM_FD");
+		const bool is_inside = descriptor != nullptr && strcmp(descriptor, "inside") == 0;
+
+		if (!is_inside && px4_task_spawn_cmd("simulator_link", SCHED_DEFAULT, SCHED_PRIORITY_MAX, PX4_STACK_ADJUSTED(8000), run, nullptr) < 0) {
 			PX4_ERR("task start failed");
 			return 1;
 		}
 
 		px4_lockstep_leave();
+		LinkSession::set_waiting();
 
 		while (!LinkSession::has_topics_of_program()) { // simulated time stands still
 			system_usleep(500);
