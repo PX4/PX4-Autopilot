@@ -37,8 +37,7 @@ Companion utilities (`px4-commander`, `px4-listener`, etc.) are created as addit
 Before you start, you need:
 
 - _Windows 11_ (_Windows 10_ is untested).
-- About 5 GB of free disk space for SIH.
-  Gazebo needs additional space for the simulator and its toolchain.
+- About 5 GB of free disk space, and 6 GB more for [Gazebo](#gazebo), which also needs _Visual Studio_.
 - _QGroundControl_ ([download](https://docs.qgroundcontrol.com/master/en/qgc-user-guide/getting_started/download_and_install.html#windows)) for the Gazebo x500 flight below.
   It is optional for SIH.
 
@@ -105,7 +104,7 @@ Write `pwsh` instead of `powershell` for _PowerShell 7_, or `cmd` for the _Comma
    make px4_sitl_sih sihsim_quadx
    ```
 
-   The first build can take several minutes.
+   The first build takes about 5 to 15 minutes.
    PX4 then starts and shows its `pxh>` prompt.
 
    ::: info
@@ -126,7 +125,7 @@ Write `pwsh` instead of `powershell` for _PowerShell 7_, or `cmd` for the _Comma
 4. Enter `commander land` to land, and `shutdown` to stop PX4.
 
 Subsequent builds are incremental and finish in seconds.
-If the compiler runs out of memory, limit the number of parallel jobs with `make j=2 px4_sitl_sih sihsim_quadx`.
+If the compiler runs out of memory, limit the number of parallel jobs with `make j=4 px4_sitl_sih sihsim_quadx`.
 
 You can fly other vehicles in the same way: see [SIH > Supported Vehicle Types](../sim_sih/index.md#supported-vehicle-types).
 
@@ -142,37 +141,46 @@ $env:PX4_SIM_MODEL = "sihsim_quadx"
 
 ## Run Gazebo Harmonic {#gazebo}
 
-The optional `gazebo` environment uses Clang with the Microsoft C++ ABI to link to the prebuilt [Gazebo Harmonic](../sim_gazebo_gz/index.md) libraries.
-Install [Visual Studio or its Build Tools](#compilers) with **Desktop development with C++**.
+PX4 also flies in [Gazebo Harmonic](../sim_gazebo_gz/index.md), which has a PX4 environment of its own.
 
-Open a new PowerShell window in the PX4 source directory and enter the Gazebo environment.
+1. Install _Visual Studio 2022_ or _2026_, or their _Build Tools_, with the workload **Desktop development with C++** (this needs administrator rights).
+2. Start _QGroundControl_.
+   Without a ground station the x500 does not take off.
+3. Open a new _PowerShell_ window, and enter the Gazebo environment:
 
-```powershell
-pixi run -e gazebo -m Tools\setup\windows powershell
-```
+   ```powershell
+   cd C:\px4
+   pixi run -e gazebo -m Tools\setup\windows powershell
+   ```
 
-Start _QGroundControl_ so the x500 has a ground station connection before takeoff.
-In the Gazebo environment, build PX4 and start the x500 quadcopter.
+   The first time, this downloads 1.1 GB.
 
-```powershell
-make px4_sitl gz_x500
-```
+4. Build PX4, and start it with the x500 quadcopter:
 
-To run without the Gazebo window, set `$env:HEADLESS = "1"` before running `make`.
-If memory is limited, use `make j=1 px4_sitl gz_x500`.
-Use the same [takeoff and landing commands](#first_flight) as for SIH.
-Enter `shutdown` at the `pxh>` prompt to stop PX4 and the Gazebo processes it started.
+   ```powershell
+   make px4_sitl gz_x500
+   ```
 
-::: tip
-If Pixi rejects the environment because FFmpeg requires `__cuda >=12.8`, you can run the x500 simulation without CUDA.
-In PowerShell 7.6, set `$env:CONDA_OVERRIDE_CUDA = ""` before running Pixi in that window.
-Close the window afterwards to discard the setting.
-:::
+   The first build takes about 5 to 15 minutes.
+   PX4 and Gazebo then start.
+
+   ::: info
+   At the first start, Windows may ask whether `px4`, `gz-transport-topic`, `gz-transport-service` and a _Ruby interpreter_, which runs Gazebo, can use your networks.
+   You can select **Cancel** for each of them.
+
+   Gazebo also prints two errors in red about `libOpticalFlowSystem.so` and `libGstCameraSystem.so`, which this environment does not have.
+   You can ignore them.
+   :::
+
+5. Take off and land with the [same commands](#first_flight) as in SIH.
+   `shutdown` stops PX4 and Gazebo.
+
+To start Gazebo without its window, enter `$env:HEADLESS = "1"` before the `make` command.
 
 ## Enter Commands for Linux and macOS {#bash}
 
 The other pages of this guide show commands for Linux and macOS.
-In the [PX4 environment](#environment), the `make` commands for SIH are the same.
+In the [PX4 environment](#environment), the `make` commands for SIH are the same, and in the [Gazebo environment](#gazebo) those for Gazebo.
 To enter other commands as they are printed, start _bash_ instead of _PowerShell_:
 
 ```powershell
@@ -191,6 +199,7 @@ In _bash_ and at the `pxh>` prompt, write paths with `/` instead of `\`.
 ## Limitations
 
 - The Windows Gazebo environment omits the GStreamer camera and OpenCV optical flow plugins.
+- [Standalone mode](../sim_gazebo_gz/index.md#standalone-mode) of Gazebo does not work, because the script `simulation-gazebo` needs a Linux shell.
 - [Zenoh](../middleware/zenoh.md) and [SIH terrain](../sim_sih/index.md#terrain) are not included.
 - Only one program at a time can use a serial port, such as `COM3`.
 

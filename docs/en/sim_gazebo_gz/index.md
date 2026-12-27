@@ -36,6 +36,8 @@ Until November 2024 it is possible to [install Gazebo Garden](https://gazebosim.
 After that date Garden will reach end-of-life and should not be used.
 :::
 
+When using the [Windows Native Development Environment](../dev_setup/dev_env_windows_native.md), see [Run Gazebo Harmonic](../dev_setup/dev_env_windows_native.md#gazebo) instead.
+
 ## Running the Simulation
 
 Gazebo SITL simulation can be conveniently run using a `make` command as shown below:
