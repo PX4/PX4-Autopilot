@@ -48,7 +48,10 @@ static mavlink_signing_streams_t global_mavlink_signing_streams = {};
 
 pthread_mutex_t MavlinkSignControl::_streams_mutex = PTHREAD_MUTEX_INITIALIZER;
 pthread_mutex_t MavlinkSignControl::_file_mutex = PTHREAD_MUTEX_INITIALIZER;
-uint64_t MavlinkSignControl::_saved_timestamp = 0;
+uint64_t MavlinkSignControl::_first_timestamp = 0;
+MavlinkSignControl::KeyFile MavlinkSignControl::_stored{};
+hrt_abstime MavlinkSignControl::_next_save = 0;
+unsigned MavlinkSignControl::_save_failures = 0;
 
 // Messages accepted without signing on every link, per MAVLink spec recommendation.
 // HEARTBEAT is required for link discovery/interop but allows spoofed phantom vehicles on GCS.
@@ -87,6 +90,7 @@ void MavlinkSignControl::start(int instance_id, mavlink_status_t *mavlink_status
 		PX4_ERR("failed creating module storage dir: %s (%i)", MAVLINK_FOLDER_PATH, errno);
 
 	} else {
+		LockGuard lg{_file_mutex};
 		int fd = ::open(MAVLINK_SECRET_FILE, O_RDONLY);
 
 		if (fd == -1) {
@@ -104,15 +108,21 @@ void MavlinkSignControl::start(int instance_id, mavlink_status_t *mavlink_status
 					if (_mavlink_signing.timestamp != 0 || !is_array_all_zeros(_mavlink_signing.secret_key, MAVLINK_SECRET_KEY_LENGTH)) {
 						_is_signing_initialized = true;
 
-						{
-							LockGuard lg{_file_mutex};
-							_saved_timestamp = _mavlink_signing.timestamp;
+						// A message that was accepted before is at most SAVE_MARGIN newer than the stored time.
+						const uint64_t stored_timestamp = _mavlink_signing.timestamp;
+						_mavlink_signing.timestamp += SAVE_MARGIN + 1;
+
+						// Only the first instance after a boot. Later ones, on USB for example, have the
+						// table of senders for everything since then.
+						if (is_array_all_zeros(_stored.key, sizeof(_stored.key))) {
+							LockGuard streams_lg{_streams_mutex};
+							_first_timestamp = _mavlink_signing.timestamp;
 						}
 
-						// The library accepts the first message of a sender up to MAVLINK_SIGNING_TIMESTAMP_LIMIT
-						// seconds behind our time. Start that far ahead (in 10 us), plus SAVE_MARGIN, by which an
-						// accepted message can be newer than the stored time, so that it has to be newer than both.
-						_mavlink_signing.timestamp += MAVLINK_SIGNING_TIMESTAMP_LIMIT * 100000ULL + SAVE_MARGIN + 1;
+						memcpy(_stored.key, _mavlink_signing.secret_key, sizeof(_stored.key));
+						_stored.timestamp = stored_timestamp;
+						_save_failures = 0;
+						_next_save = 0;
 					}
 				}
 			}
@@ -160,14 +170,15 @@ MavlinkSignControl::SetupSigningResult MavlinkSignControl::check_for_signing(con
 		_is_signing_initialized = false;
 
 		_update_signing_state();
-		write_key_and_timestamp();
-
-		return SIGNING_DISABLED;
+		return write_key_and_timestamp() ? SIGNING_DISABLED : KEY_NOT_SAVED;
 	}
 
 	if (memcmp(_mavlink_signing.secret_key, setup_signing.secret_key, MAVLINK_SECRET_KEY_LENGTH) != 0) {
 		memcpy(_mavlink_signing.secret_key, setup_signing.secret_key, MAVLINK_SECRET_KEY_LENGTH);
 		_mavlink_signing.timestamp = 0;
+
+		LockGuard lg{_streams_mutex};
+		_first_timestamp = 0; // that was for messages with the old key
 	}
 
 	// If it is the same key again, the time must not go back: that makes older messages valid again.
@@ -175,9 +186,7 @@ MavlinkSignControl::SetupSigningResult MavlinkSignControl::check_for_signing(con
 	_is_signing_initialized = true;
 
 	_update_signing_state();
-	write_key_and_timestamp();
-
-	return KEY_ACCEPTED;
+	return write_key_and_timestamp() ? KEY_ACCEPTED : KEY_NOT_SAVED;
 }
 
 void MavlinkSignControl::reload_key()
@@ -228,9 +237,17 @@ void MavlinkSignControl::_update_signing_state()
 	}
 }
 
-void MavlinkSignControl::write_key_and_timestamp()
+bool MavlinkSignControl::write_key_and_timestamp()
 {
 	LockGuard lg{_file_mutex};
+	KeyFile file{};
+	memcpy(file.key, _mavlink_signing.secret_key, sizeof(file.key));
+	file.timestamp = _mavlink_signing.timestamp;
+
+	// If it is the same key again, another instance can have stored a later time.
+	if (_is_signing_initialized && memcmp(file.key, _stored.key, sizeof(file.key)) == 0) {
+		file.timestamp = math::max(file.timestamp, _stored.timestamp);
+	}
 
 	// Overwrite in place, without O_TRUNC: a power cut must not leave an empty file, which disables signing.
 	int fd = ::open(MAVLINK_SECRET_FILE, O_CREAT | O_WRONLY, PX4_O_MODE_600);
@@ -240,28 +257,32 @@ void MavlinkSignControl::write_key_and_timestamp()
 			PX4_ERR("failed opening mavlink secret key file for writing: %s (%i)", MAVLINK_SECRET_FILE, errno);
 		}
 
-	} else {
-		ssize_t bytes_write = ::write(fd, _mavlink_signing.secret_key, MAVLINK_SECRET_KEY_LENGTH);
-
-		if (bytes_write == MAVLINK_SECRET_KEY_LENGTH) {
-			bytes_write = ::write(fd, &_mavlink_signing.timestamp, MAVLINK_SECRET_KEY_TIMESTAMP_LENGTH);
-
-			if (bytes_write == MAVLINK_SECRET_KEY_TIMESTAMP_LENGTH) {
-				_saved_timestamp = _mavlink_signing.timestamp;
-			}
-		}
-
-		::fsync(fd);
-		close(fd);
+		return false;
 	}
+
+	// FAT writes the sector in fsync(), so that is the call that fails
+	const bool success = ::write(fd, &file, sizeof(file)) == sizeof(file) && ::fsync(fd) == 0;
+
+	if (success) {
+		_stored = file;
+		_save_failures = 0;
+		_next_save = 0;
+	}
+
+	close(fd);
+	return success;
 }
 
 uint64_t MavlinkSignControl::get_latest_timestamp(uint8_t key[]) const
 {
+	if (!_is_signing_initialized) {
+		return 0;
+	}
+
 	memcpy(key, _mavlink_signing.secret_key, MAVLINK_SECRET_KEY_LENGTH);
 
 	uint64_t latest = 0;
-	lock_streams();
+	pthread_mutex_lock(&_streams_mutex);
 
 	for (const auto &stream : global_mavlink_signing_streams.stream) {
 		// Anybody can send our own messages back to us, and they have our own time
@@ -274,60 +295,93 @@ uint64_t MavlinkSignControl::get_latest_timestamp(uint8_t key[]) const
 		latest = math::max(latest, timestamp);
 	}
 
-	unlock_streams();
+	pthread_mutex_unlock(&_streams_mutex);
 
 	// Our own time alone would be wrong: it is ahead of all messages after a start. But the table can
 	// have later times from an earlier key, which our own time does not include.
 	return math::min(latest, _mavlink_signing.timestamp);
 }
 
-MavlinkSignControl::SaveResult MavlinkSignControl::save_timestamp(const uint8_t key[], uint64_t timestamp)
+bool MavlinkSignControl::save_timestamp(const uint8_t key[], uint64_t timestamp, hrt_abstime now)
 {
-	// All instances save at the same time. Try again later instead of waiting, so that a slow SD card
+	// Another instance is using the file. Try again in the next loop instead of waiting, so that a slow SD card
 	// stops one link and not all of them.
 	if (pthread_mutex_trylock(&_file_mutex) != 0) {
-		return SaveResult::Busy;
+		return true;
 	}
 
-	SaveResult result = SaveResult::Done;
+	bool report_failure = false;
 
-	// Up to SAVE_MARGIN past the stored time, a message is rejected after a start without a save.
-	if (timestamp > SAVE_MARGIN && timestamp - SAVE_MARGIN > _saved_timestamp) {
-		result = SaveResult::Failed;
+	// Up to SAVE_MARGIN past the stored time, a message is rejected after a start without a save. With another key,
+	// this instance has not loaded the one yet that another instance has set.
+	if (memcmp(key, _stored.key, sizeof(_stored.key)) == 0
+	    && timestamp > _stored.timestamp + SAVE_MARGIN && now >= _next_save) {
+		const hrt_abstime start = hrt_absolute_time();
 
-		// Keep the lock from reading to writing: FAT writes back the whole sector that it has read, with the key.
-		int fd = ::open(MAVLINK_SECRET_FILE, O_RDWR); // don't create it again: deleting the file disables signing
-
-		if (fd != -1) {
-			struct {
-				uint8_t key[MAVLINK_SECRET_KEY_LENGTH];
-				uint64_t timestamp;
-			} stored;
-
-			if (::read(fd, &stored, sizeof(stored)) == sizeof(stored)) {
-				if (memcmp(stored.key, key, sizeof(stored.key)) != 0) {
-					// Another instance has changed the key, and this one reloads it
-					result = SaveResult::Done;
-
-				} else if (stored.timestamp >= timestamp) {
-					// Another instance has stored a later time
-					_saved_timestamp = stored.timestamp;
-					result = SaveResult::Done;
-
-				} else if (::lseek(fd, sizeof(stored.key), SEEK_SET) >= 0
-					   && ::write(fd, &timestamp, sizeof(timestamp)) == sizeof(timestamp)
-					   && ::fsync(fd) == 0) {
-					_saved_timestamp = timestamp;
-					result = SaveResult::Done;
-				}
-			}
-
-			close(fd);
+		if (!update_file(timestamp)) {
+			// The telemetry of this link has stopped for that long: spend no more than 5 % of the time on it
+			_next_save = now + math::max(SAVE_RETRY_INTERVAL, 20 * hrt_elapsed_time(&start));
+			report_failure = ++_save_failures == 2;
 		}
 	}
 
 	pthread_mutex_unlock(&_file_mutex);
-	return result;
+	return !report_failure;
+}
+
+bool MavlinkSignControl::update_file(uint64_t timestamp)
+{
+	int fd = ::open(MAVLINK_SECRET_FILE, O_RDWR); // don't create it again: deleting the file disables signing
+
+	if (fd == -1) {
+		return false;
+	}
+
+	// The lock is held from reading to writing: FAT writes back the whole sector that it has read, with the key.
+	KeyFile file;
+	bool success = ::read(fd, &file, sizeof(file)) == sizeof(file)
+		       && memcmp(file.key, _stored.key, sizeof(file.key)) == 0;
+
+	if (success && file.timestamp < timestamp) {
+		file.timestamp = timestamp;
+		success = ::lseek(fd, sizeof(file.key), SEEK_SET) >= 0
+			  && ::write(fd, &file.timestamp, sizeof(file.timestamp)) == sizeof(file.timestamp)
+			  && ::fsync(fd) == 0;
+	}
+
+	if (success) {
+		_stored.timestamp = file.timestamp;
+		_save_failures = 0;
+		_next_save = 0;
+	}
+
+	close(fd);
+	return success;
+}
+
+uint64_t MavlinkSignControl::begin_signature_check()
+{
+	pthread_mutex_lock(&_streams_mutex);
+
+	// The library accepts the first message of a sender up to MAVLINK_SIGNING_TIMESTAMP_LIMIT seconds behind our time
+	// (in 10 us). Put it that far ahead, so that this message has to be newer than the ones from before the start. Do it
+	// only for this check: stations adopt the time of our messages, and would then be ahead of all others.
+	const uint64_t limit = MAVLINK_SIGNING_TIMESTAMP_LIMIT * 100000ULL;
+	const uint64_t own_timestamp = _mavlink_signing.timestamp;
+	_mavlink_signing.timestamp = math::max(own_timestamp, _first_timestamp + limit);
+	return own_timestamp;
+}
+
+void MavlinkSignControl::end_signature_check(uint64_t own_timestamp, const mavlink_message_t *buffer)
+{
+	uint64_t timestamp = 0;
+
+	if (_mavlink_signing.last_status == MAVLINK_SIGNING_STATUS_OK) {
+		memcpy(&timestamp, &buffer->signature[1], 6);
+	}
+
+	_mavlink_signing.timestamp = math::max(own_timestamp, timestamp);
+	pthread_mutex_unlock(&_streams_mutex);
 }
 
 bool MavlinkSignControl::accept_unsigned(uint32_t message_id, bool traffic_link)

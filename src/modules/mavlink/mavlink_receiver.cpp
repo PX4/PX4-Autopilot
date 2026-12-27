@@ -3891,8 +3891,8 @@ MavlinkReceiver::run()
 					//
 					// With signing active, mavlink_frame_char() also checks signatures against the
 					// replay table shared by all instances. It only does so on the last byte of a
-					// signature, so take the table lock for that byte only, inside the send lock,
-					// which also protects the parser state read here.
+					// signature, so call begin_signature_check(), which takes the table lock, for that byte
+					// only, inside the send lock, which also protects the parser state read here.
 					const bool signing_active = _mavlink.is_signing_active();
 					_mavlink.lock_send();
 
@@ -3902,14 +3902,11 @@ MavlinkReceiver::run()
 									  || parser_status->parse_state == MAVLINK_PARSE_STATE_SIGNATURE_WAIT_BAD_CRC)
 								      && parser_status->signature_wait == 1;
 
-					if (checks_signature) {
-						MavlinkSignControl::lock_streams();
-					}
-
+					const uint64_t own_timestamp = checks_signature ? _mavlink.begin_signature_check() : 0;
 					const uint8_t parsed = mavlink_parse_char(_mavlink.get_channel(), buf[i], &msg, &_status);
 
 					if (checks_signature) {
-						MavlinkSignControl::unlock_streams();
+						_mavlink.end_signature_check(own_timestamp);
 					}
 
 					_mavlink.unlock_send();
