@@ -30,6 +30,7 @@ This flight controller is [manufacturer supported](../flight_controller/autopilo
 ### Sensors {#sensors}
 
 - **IMU:** [TDK InvenSense ICM-42688-P](https://invensense.tdk.com/products/motion-tracking/6-axis/icm-42688-p/) (SPI4), [STMicroelectronics LSM6DSK320X](https://www.st.com/en/mems-and-sensors/lsm6dsk320x.html) (SPI2)
+  - The SPI4 position can hold a pin-compatible LSM6DSK320X instead of the ICM-42688-P. PX4 detects the fitted part at boot.
 - **Barometer:** [Infineon DPS368](https://www.infineon.com/cms/en/product/sensor/pressure-sensors/pressure-sensors-for-iot/dps368/) (I2C1)
 - **Magnetometer:** [iSentek IST8310](https://assets.isentek.com/public/documents/datasheet/HFH0n8I7hQ-IST8310_Datasheet_V1.8_Web.pdf) (I2C1)
 - **Heater:** resistive IMU heater, off by default (see [IMU Heater](#imu_heater))
