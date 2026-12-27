@@ -1,0 +1,7 @@
+/*
+ * Copyright (c) 2026 PX4 Development Team. All rights reserved.
+ * SPDX-License-Identifier: BSD-3-Clause
+ */
+
+// The manifest of a program (1) as a resource (24), for linkers that take no manifest
+1 24 "utf8.manifest"
