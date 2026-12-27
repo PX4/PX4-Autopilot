@@ -6,8 +6,9 @@ If you have a simulator, a game or a training system of your own, PX4 can fly th
 In each simulation step your program gives PX4 the values of the sensors and the new time, and PX4 answers with the motor outputs.
 
 You compile a few C++17 source files into your program, and the normal PX4 program runs next to it.
-This works in the same way on Linux, macOS and Windows, and your program can be closed source.
+This works in the same way on Linux, macOS and Windows, and your program can be closed source and use another compiler than PX4.
 If it is a product, see also [Shipping PX4 with Your Simulator](custom_simulator_shipping.md).
+On iOS and Android, see [PX4 Inside of Your Program](custom_simulator_inside.md).
 
 ::: info
 Use the [Simulator MAVLink API](index.md#custom_simulator) instead if your simulator runs on another computer, or if it also has to work with a real flight controller ([HITL](hitl.md)).
@@ -28,15 +29,16 @@ Your program and PX4 exchange [uORB topics](../middleware/uorb.md), which are th
 So your program can also read what PX4 knows and does, such as the estimated position or the flight mode.
 
 Your simulator does not replace the ground control station.
-_QGroundControl_, [MAVSDK](https://mavsdk.mavlink.io) and [ROS 2](../ros2/user_guide.md) connect to PX4 itself, on the [same ports](index.md#default-px4-mavlink-udp-ports) as in every simulation.
+[_QGroundControl_](https://qgroundcontrol.com), [MAVSDK](https://mavsdk.mavlink.io) and [ROS 2](../ros2/user_guide.md) connect to PX4 itself, on the [same ports](index.md#default-px4-mavlink-udp-ports) as in every simulation.
 Missions, flight modes and parameters go that way.
 By default only programs on the same computer can connect, see [Who Can Connect](#ports).
 
 ## First Flight
 
-You need a [PX4 development environment](../dev_setup/dev_env.md).
+You need a [PX4 development environment](../dev_setup/dev_env.md), even if you do not change PX4.
+On Ubuntu, `Tools/setup/ubuntu.sh --no-nuttx --no-sim-tools` installs enough for this page.
 On Windows, use the [native one](../dev_setup/dev_env_windows_native.md): WSL builds a `px4` for Linux, which a Windows program cannot start.
-Run these commands in the PX4 directory:
+Run these commands in the PX4 directory, in `cmd` with `\` in the paths:
 
 1. Build PX4:
 
@@ -118,7 +120,8 @@ int main()
         speed = on_ground ? 0.f : speed + (lift - 9.8f) * .004f;
         height = std::max(height + speed * .004f, 0.f);
 
-        // The sensors. z points down, so it is -9.8 on the ground
+        // The sensors. An accelerometer measures what holds the
+        // vehicle up, and z points down, so z is -9.8 on the ground
         const float force = on_ground ? 9.8f : lift;
         accel.write({0, noise(.1f), noise(.1f), noise(.1f) - force});
         gyro.write({0, noise(.01f), noise(.01f), noise(.01f)});
@@ -146,7 +149,8 @@ int main()
 }
 ```
 
-It is one of the examples that you have built:
+It is one of the examples that you have built.
+It prints nothing, and runs until you press **Ctrl+C**:
 
 ```sh
 build/px4_sitl_examples/header_example
@@ -166,9 +170,12 @@ build/px4_sitl_examples/real_time build/px4_sitl_sih/bin/px4 flight
 To add the source files to a program that is built with CMake:
 
 ```cmake
-add_subdirectory(px4_sitl)
+add_subdirectory(/path/to/PX4-Autopilot/Tools/simulation/px4_sitl px4_sitl)
 target_link_libraries(my_simulator PRIVATE px4_sitl::px4_sitl)
 ```
+
+In another build system, compile the files in its `src`, on Windows without `process_posix.cpp`, elsewhere without `process_windows.cpp`.
+The include directories are its `include` and `src`, and `src/modules/simulation/simulator_link` of PX4, and Windows needs the library `ws2_32.lib`.
 
 ## Motors and Servos
 
@@ -184,7 +191,8 @@ These are the rotors of the default airframe `none_iris`:
 | `output[2]` | Front left  | 0.1515      | -0.245    | Clockwise               |
 | `output[3]` | Rear right  | -0.1515     | 0.1875    | Clockwise               |
 
-If your model has them in another order, the vehicle flips over at takeoff.
+If your model has them in another order, or a sign of the gyroscope is wrong, the vehicle flips over at takeoff.
+Each rotor turns the body the other way, in the example with 0.05 N m for each N of thrust: with the wrong sign, the vehicle spins faster and faster.
 
 - A motor gets 0 to 1 of its full thrust, or -1 to 1 if it can turn backwards.
   The thrust is proportional to the value.
@@ -194,13 +202,13 @@ If your model has them in another order, the vehicle flips over at takeoff.
 
 ## Sensors
 
-PX4 needs the first five sensors of this table before it can take off:
+PX4 needs the first five sensors of this table before it can take off, but it can make the magnetometer, the barometer and the GNSS receiver [itself](#sensors-from-the-ground-truth):
 
 | Sensor        | Struct                 | Samples per second | Values                                                                                  |
 | ------------- | ---------------------- | ------------------ | --------------------------------------------------------------------------------------- |
-| Accelerometer | `SensorAccel`          | 250                | Specific force in m/s², body frame: (0, 0, -9.81) on level ground                       |
-| Gyroscope     | `SensorGyro`           | 250                | rad/s, body frame                                                                       |
-| Magnetometer  | `SensorMag`            | 50                 | Gauss, body frame                                                                       |
+| Accelerometer | `SensorAccel`          | 250                | Acceleration minus gravity in m/s², body frame: (0, 0, -9.81) on level ground           |
+| Gyroscope     | `SensorGyro`           | 250                | rad/s, body frame: positive if the right side goes down, the nose up, the nose right    |
+| Magnetometer  | `SensorMag`            | 50                 | Gauss, body frame: the field at the position that the GNSS receiver gives               |
 | Barometer     | `SensorBaro`           | 50                 | Static pressure in Pa                                                                   |
 | GNSS          | `SensorGnss`           | 10                 | Position in degrees, altitude in m, velocity in m/s to the north, to the east, and down |
 | Airspeed      | `DifferentialPressure` | 10                 | Pa, for planes and VTOLs                                                                |
@@ -208,8 +216,12 @@ PX4 needs the first five sensors of this table before it can take off:
 | Odometry      | `VehicleOdometry`      | 30 to 50           | Position and attitude from cameras or motion capture, in m and as a quaternion          |
 
 The body frame is FRD (forward, right, down) and the world frame is NED (north, east, down), see [Terminology](../contribute/notation.md).
+If your engine has left-handed axes, as Unity and Unreal do, map its angular velocity like a velocity, and then change all three signs, because it counts rotations the other way round.
+Check your world too: for somebody who looks north, east is on the right.
 
 - Add noise to every sensor, because PX4 takes one that never changes for broken.
+- Get the magnetic field of your place from a [calculator](https://www.ngdc.noaa.gov/geomag/calculators/magcalc.shtml).
+  With the numbers of the example, which are for Zurich, PX4 does not arm in Sydney.
 - Write what is new, and call `step()`.
   PX4 gives the samples the time of the step, unless you set `timestamp_sample`.
 - The accelerometer saturates at 16 g and the gyroscope at 2000 deg/s for each axis, as real ones do.
@@ -230,7 +242,7 @@ Set `Options::sensors_from_ground_truth`, and write the true state of the vehicl
 - `writer<px4_sitl::VehicleLocalPosition>("vehicle_local_position_groundtruth")`
 - `writer<px4_sitl::VehicleGlobalPosition>("vehicle_global_position_groundtruth")`
 
-PX4 only makes the sensors that your program does not write itself.
+PX4 only makes the sensors for which your program has no `writer()`.
 For planes it also makes the airspeed, if you put `PX4_PARAM_SENS_EN_ARSPDSIM=1` into `Options::environment`.
 
 Even without this option it is worth writing the true state, because PX4 puts it into the flight log next to its estimates.
@@ -245,9 +257,10 @@ In a program with frames, run as many steps in each frame as fit into it:
 ![Frames of a program, steps of PX4, and the simulated time, with a pause](../../assets/simulation/custom_simulator/time.svg)
 
 Do not make a step as long as a frame, because PX4's estimators and controllers run once for each step.
+Your physics can run once per frame, unless the vehicle is small and strong: write its last values in each step, with new noise.
 
 - Slower than real time: there is nothing to do, PX4 waits for the next step.
-- Faster than real time: set `Options::speed_factor` to the highest speed that you want to reach, so that PX4 waits longer for a ground control station.
+- Faster than real time: set `Options::speed_factor` to the highest speed that you want to reach, or PX4 may take the ground control station for lost.
 - Pause: do not call `step()`.
   After about 5 seconds _QGroundControl_ shows **Comms Lost**, and it is back by itself when you go on.
 
@@ -293,7 +306,13 @@ The directory in `Options::folder` has the rest:
 If the vehicle does not arm, connect _QGroundControl_, which shows the reason.
 `px4.log` does not always have it.
 Your program can read the topic `health_report`, as the example [pilot.hpp](https://github.com/PX4/PX4-Autopilot/blob/main/Tools/simulation/px4_sitl/examples/pilot.hpp) does, which prints for example `PX4 lacks: barometer`.
-The most common reasons are a missing sensor, a sensor without noise, and an accelerometer with the wrong unit or sign.
+The most common reasons are a missing sensor, a sensor without noise, an accelerometer with the wrong unit or sign, and an IMU with less than 50 samples a second.
+If PX4 gives no reason at all, check that your time is in microseconds.
+
+If the vehicle arms, and then flips, spins or flies away, print your position and attitude next to `VehicleLocalPosition` and `VehicleAttitude`.
+If PX4 believes that the vehicle tilts to the other side, a sign of the gyroscope is wrong, and if both tilt to the same side, look at the motors.
+A constant factor between the positions is a wrong unit, and swapped numbers are swapped axes.
+If both agree, look at the velocity of the GNSS receiver.
 
 ::: details What each call does before, during and after a flight
 
@@ -314,12 +333,10 @@ After that PX4 is killed, and the end of its flight log is missing.
 
 ### PX4's Commands
 
-The [px4-&lt;command&gt; programs](../concept/system_startup.md#posix-linux-macos) look for PX4 in `/tmp`, but each vehicle of your program keeps its connection for them in its own directory.
-Run them there, and say so with `PX4_RUNTIME_DIR`:
+The [px4-&lt;command&gt; programs](../concept/system_startup.md#posix-linux-macos) find a vehicle of your program if `PX4_RUNTIME_DIR` names its directory:
 
 ```sh
-cd flight
-PX4_RUNTIME_DIR=. ../build/px4_sitl_sih/bin/px4-listener vehicle_status
+PX4_RUNTIME_DIR=flight build/px4_sitl_sih/bin/px4-listener vehicle_status
 ```
 
 For another vehicle than the first one, add its `Options::instance` directly after the name of the command, for example `--instance 2`.
@@ -333,6 +350,7 @@ The vehicle follows the sticks in a mode for a pilot, such as [Position mode](..
 
 For flights without a pilot, such as automated tests, your program can also write a [VehicleCommand](../msg_docs/VehicleCommand.md) and read its answer, the [VehicleCommandAck](../msg_docs/VehicleCommandAck.md).
 The example `pilot.hpp` arms, takes off and lands in this way.
+To fly to a point, write the command 192 (`DO_REPOSITION`) with 1 in `param2`, and latitude, longitude and altitude above sea level in `param5` to `param7`.
 
 ## Who Can Connect {#ports}
 
@@ -480,7 +498,8 @@ For more changes, copy `10016_none_iris` in `etc/init.d-posix/airframes` to a ne
 You do not have to build PX4 again for it.
 See [Adding a Frame Configuration](../dev_airframes/adding_a_new_frame.md) for what goes into the file, and [Actuator Configuration](../config/actuators.md) for the geometry.
 
-PX4's controllers have to fit your vehicle, as they do for a real one: see [Multicopter PID Tuning](../config_mc/pid_tuning_guide_multicopter.md).
+For a first flight, leave the parameters as they are: `none_iris` has flown quadcopters from 0.6 to 12 kg.
+If yours swings, see [Multicopter PID Tuning](../config_mc/pid_tuning_guide_multicopter.md).
 
 ## Other Topics
 

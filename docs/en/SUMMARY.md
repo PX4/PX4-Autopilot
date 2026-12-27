@@ -536,6 +536,7 @@
       - [Multi-Vehicle Sim](sim_gazebo_classic/multi_vehicle_simulation.md)
     - [PX4 in Your Own Simulator](simulation/custom_simulator.md)
       - [Shipping PX4 with Your Simulator](simulation/custom_simulator_shipping.md)
+      - [PX4 Inside of Your Program](simulation/custom_simulator_inside.md)
     - [Simulate Failsafes](simulation/failsafes.md)
     - [Pre-built Packages](simulation/px4_sitl_prebuilt_packages.md)
       - [Gazebo Container GUI](simulation/gazebo_container_gui.md)

@@ -15,6 +15,9 @@ From the build directory, such as `build/px4_sitl_sih`, your product needs:
 | `bin/px4-alias.sh` | The names of PX4's commands for startup scripts | 6 kB                            |
 | `etc/`             | Startup scripts and airframes                   | 0.5 MB                          |
 
+If PX4 runs [inside of your program](custom_simulator_inside.md), you need `bin/libpx4.so` instead of `bin/px4`.
+On iOS, `bin/px4.framework` contains all of these files.
+
 You can put `bin` and `etc` into any directory, also into one that is read-only, because PX4 writes only into `Options::folder`.
 If they are not next to each other, set `Options::etc`.
 
@@ -113,11 +116,22 @@ Your product has to contain their notices or licence texts, for example in its d
 | Runtime libraries of GCC         | GPL-3.0 with the GCC Runtime Library Exception | Windows (GCC) |
 | MinGW-w64                        | ZPL-2.1 and other permissive licences          | Windows (GCC) |
 
+PX4 inside of an app for iOS or Android contains the parts that are marked with "All".
+On Android it also contains the runtime libraries of LLVM (Apache-2.0 with the LLVM exception), which do not ask for a notice.
+
 This is a technical list and no legal advice.
 
 Every build also writes a [software bill of materials](../contribute/sbom.md) to `build/px4_sitl_sih/px4_sitl_sih.sbom.spdx.json`.
 It names one licence for each directory of the source code, so it does not replace this list.
 The LGPL-3.0 in it belongs to the code generator of MAVLink, which is not part of `px4`.
+
+## App Store
+
+Nobody has brought an app with PX4 into the App Store yet.
+These rules of Apple concern it:
+
+- The framework needs a [privacy manifest](https://developer.apple.com/documentation/bundleresources/describing-use-of-required-reason-api) that gives the reasons for `stat()` (`C617.1`) and `statfs()` (`E174.1`).
+- If a ground control station on another computer has to connect, the app needs `NSLocalNetworkUsageDescription`, see [Understanding local network privacy](https://developer.apple.com/documentation/technotes/tn3179-understanding-local-network-privacy).
 
 ## Versions
 
