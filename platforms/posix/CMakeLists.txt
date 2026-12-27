@@ -79,6 +79,10 @@ endif()
 
 target_link_libraries(px4 PRIVATE uORB)
 
+if(WIN32)
+	px4_windows_configure_executable(px4)
+endif()
+
 #=============================================================================
 # install
 #
