@@ -17,12 +17,11 @@ Use it if you cannot install WSL2, or if you want PX4 to run next to other Windo
 This environment can be used to build PX4 for:
 
 - [SIH Simulation](../sim_sih/index.md)
+- [Gazebo Harmonic](#gazebo) with the optional Clang toolchain
 - [Your own simulator](../simulation/index.md#custom_simulator)
 
 ::: warning
-[Gazebo](../sim_gazebo_gz/index.md) is not available in this environment: the included simulator is SIH.
-You also cannot build firmware for flight controllers.
-Use the [WSL2-based environment](../dev_setup/dev_env_windows_wsl.md) for both.
+Use the [WSL2-based environment](../dev_setup/dev_env_windows_wsl.md) to build firmware for flight controllers.
 :::
 
 ## Overview
@@ -38,8 +37,10 @@ Companion utilities (`px4-commander`, `px4-listener`, etc.) are created as addit
 Before you start, you need:
 
 - _Windows 11_ (_Windows 10_ is untested).
-- About 5 GB of free disk space.
-- _QGroundControl_ ([download](https://docs.qgroundcontrol.com/master/en/qgc-user-guide/getting_started/download_and_install.html#windows)).
+- About 5 GB of free disk space for SIH.
+  Gazebo needs additional space for the simulator and its toolchain.
+- _QGroundControl_ ([download](https://docs.qgroundcontrol.com/master/en/qgc-user-guide/getting_started/download_and_install.html#windows)) for the Gazebo x500 flight below.
+  It is optional for SIH.
 
 ### Get the PX4 Source Code
 
@@ -53,7 +54,8 @@ Before you start, you need:
 
    If `winget` does not work on your computer, download the installers of [Git](https://git-scm.com/downloads/win) and [Pixi](https://pixi.prefix.dev/latest/installation/) instead.
 
-   _Pixi_ will install the compiler and all other tools that the build needs.
+   _Pixi_ will install the compiler and other tools for the default SIH build.
+   [Gazebo](#gazebo) also requires the Microsoft C++ build tools.
 
    ::: info
    The installer of _Git_ needs administrator rights.
@@ -96,14 +98,14 @@ Write `pwsh` instead of `powershell` for _PowerShell 7_, or `cmd` for the _Comma
 
 ## Build PX4 and Fly {#first_flight}
 
-1. Start _QGroundControl_.
+1. Optionally, start _QGroundControl_.
 2. In the [PX4 environment](#environment), build and start PX4:
 
    ```powershell
    make px4_sitl_sih sihsim_quadx
    ```
 
-   The first build takes about 5 to 10 minutes.
+   The first build can take several minutes.
    PX4 then starts and shows its `pxh>` prompt.
 
    ::: info
@@ -124,6 +126,7 @@ Write `pwsh` instead of `powershell` for _PowerShell 7_, or `cmd` for the _Comma
 4. Enter `commander land` to land, and `shutdown` to stop PX4.
 
 Subsequent builds are incremental and finish in seconds.
+If the compiler runs out of memory, limit the number of parallel jobs with `make j=2 px4_sitl_sih sihsim_quadx`.
 
 You can fly other vehicles in the same way: see [SIH > Supported Vehicle Types](../sim_sih/index.md#supported-vehicle-types).
 
@@ -136,6 +139,35 @@ cd C:\px4
 $env:PX4_SIM_MODEL = "sihsim_quadx"
 .\build\px4_sitl_sih\bin\px4.exe -i 1
 ```
+
+## Run Gazebo Harmonic {#gazebo}
+
+The optional `gazebo` environment uses Clang with the Microsoft C++ ABI to link to the prebuilt [Gazebo Harmonic](../sim_gazebo_gz/index.md) libraries.
+Install [Visual Studio or its Build Tools](#compilers) with **Desktop development with C++**.
+
+Open a new PowerShell window in the PX4 source directory and enter the Gazebo environment.
+
+```powershell
+pixi run -e gazebo -m Tools\setup\windows powershell
+```
+
+Start _QGroundControl_ so the x500 has a ground station connection before takeoff.
+In the Gazebo environment, build PX4 and start the x500 quadcopter.
+
+```powershell
+make px4_sitl gz_x500
+```
+
+To run without the Gazebo window, set `$env:HEADLESS = "1"` before running `make`.
+If memory is limited, use `make j=1 px4_sitl gz_x500`.
+Use the same [takeoff and landing commands](#first_flight) as for SIH.
+Enter `shutdown` at the `pxh>` prompt to stop PX4 and the Gazebo processes it started.
+
+::: tip
+If Pixi rejects the environment because FFmpeg requires `__cuda >=12.8`, you can run the x500 simulation without CUDA.
+In PowerShell 7.6, set `$env:CONDA_OVERRIDE_CUDA = ""` before running Pixi in that window.
+Close the window afterwards to discard the setting.
+:::
 
 ## Enter Commands for Linux and macOS {#bash}
 
@@ -158,6 +190,7 @@ In _bash_ and at the `pxh>` prompt, write paths with `/` instead of `\`.
 
 ## Limitations
 
+- The Windows Gazebo environment omits the GStreamer camera and OpenCV optical flow plugins.
 - [Zenoh](../middleware/zenoh.md) and [SIH terrain](../sim_sih/index.md#terrain) are not included.
 - Only one program at a time can use a serial port, such as `COM3`.
 

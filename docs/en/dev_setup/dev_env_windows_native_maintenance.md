@@ -164,5 +164,5 @@ pixi update -m Tools/setup/windows
 
 ## Limitations
 
-- [Gazebo](../sim_gazebo_gz/index.md) is not available: the included simulator is [SIH](../sim_sih/index.md).
+- [Gazebo Harmonic](../dev_setup/dev_env_windows_native.md#gazebo) requires the optional `gazebo` environment with Clang and the Microsoft C++ toolchain.
 - There is no native version for Windows on Arm, which runs the x64 version instead.
