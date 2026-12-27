@@ -54,6 +54,7 @@
 #include <sys/types.h>
 #include <string>
 
+#include <drivers/drv_hrt.h>
 #include <px4_platform_common/tasks.h>
 #include <px4_platform_common/posix.h>
 #include <systemlib/err.h>
@@ -242,13 +243,13 @@ px4_task_t px4_task_spawn_cmd(const char *name, int scheduler, int priority, int
 		return -ENOSPC;
 	}
 
-	rv = pthread_create(&taskmap[taskid].pid, &attr, &entry_adapter, (void *) taskdata);
+	rv = px4_pthread_create(&taskmap[taskid].pid, &attr, &entry_adapter, (void *) taskdata);
 
 	if (rv != 0) {
 
 		if (rv == EPERM) {
 			//printf("WARNING: NOT RUNING AS ROOT, UNABLE TO RUN REALTIME THREADS\n");
-			rv = pthread_create(&taskmap[taskid].pid, nullptr, &entry_adapter, (void *) taskdata);
+			rv = px4_pthread_create(&taskmap[taskid].pid, nullptr, &entry_adapter, (void *) taskdata);
 
 			if (rv != 0) {
 				PX4_ERR("px4_task_spawn_cmd: failed to create thread for %s (%i): %s", name, rv, strerror(rv));
@@ -281,7 +282,10 @@ int px4_task_join(px4_task_t id)
 		pthread_mutex_unlock(&task_mutex);
 
 		if (pid != 0) {
-			return pthread_join(pid, nullptr);
+			px4_lockstep_leave(); // the task can need the turn to end
+			const int ret = pthread_join(pid, nullptr);
+			px4_lockstep_enter();
+			return ret;
 		}
 	}
 

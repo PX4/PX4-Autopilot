@@ -81,6 +81,7 @@ static void shut_down()
 
 static int run(int, char *[])
 {
+	px4_lockstep_leave(); // this thread waits for the program, and takes part in a step only while it answers
 	const int connection = SocketPort::connect();
 
 	if (connection < 0) {
@@ -116,7 +117,10 @@ static int run(int, char *[])
 			break;
 		}
 
-		open = port.send(session.answer(turn, size));
+		px4_lockstep_enter();
+		const LinkSession::Bytes &answer = session.answer(turn, size);
+		px4_lockstep_leave();
+		open = port.send(answer);
 	}
 
 	if (port.is_broken()) {
@@ -189,10 +193,13 @@ int simulator_link_main(int argc, char *argv[])
 			return 1;
 		}
 
+		px4_lockstep_leave();
+
 		while (!LinkSession::has_topics_of_program()) { // simulated time stands still
 			system_usleep(500);
 		}
 
+		px4_lockstep_enter();
 		set_number_of_estimators();
 		return 0;
 	}

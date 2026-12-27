@@ -255,11 +255,31 @@ __EXPORT extern bool px4_lockstep_has_program(void);
  */
 __EXPORT extern int px4_lockstep_sleep_until(hrt_abstime time, int component);
 
+/**
+ * With PX4_SIM_REPEAT=1 the threads of PX4 run one at a time, each until it waits in a function of PX4, so that a flight
+ * repeats. Otherwise these two do nothing.
+ *
+ * leave() goes before a wait that only something outside of PX4 can end, such as a message on a socket, and enter() behind
+ * it. The other threads go on meanwhile, and what this one does afterwards does not repeat. A wait that ends by itself, such
+ * as writing a file, needs neither.
+ *
+ * A thread that PX4 has not created takes no part. It calls them the other way round: enter() before it uses PX4, leave()
+ * when it is done. Pairs can be nested, each one restores what was before.
+ */
+__EXPORT extern void px4_lockstep_leave(void);
+__EXPORT extern void px4_lockstep_enter(void);
+
+/** @return false in a thread that takes no part. What it publishes comes at another time in each flight */
+__EXPORT extern bool px4_lockstep_takes_part(void);
+
 #else
 static inline int px4_lockstep_register_component(void) { return 0; }
 static inline void px4_lockstep_unregister_component(int component) { (void)component; }
 static inline void px4_lockstep_wait_for_components(void) { }
 static inline bool px4_lockstep_has_program(void) { return false; }
+static inline void px4_lockstep_leave(void) { }
+static inline void px4_lockstep_enter(void) { }
+static inline bool px4_lockstep_takes_part(void) { return true; }
 #endif /* defined(ENABLE_LOCKSTEP_SCHEDULER) */
 
 

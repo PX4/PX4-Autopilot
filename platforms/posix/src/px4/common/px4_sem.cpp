@@ -86,7 +86,7 @@ int px4_sem_wait(px4_sem_t *s)
 	s->value--;
 
 	if (s->value < 0) {
-		ret = pthread_cond_wait(&(s->wait), &(s->lock));
+		ret = px4_pthread_cond_wait(&(s->wait), &(s->lock));
 
 	} else {
 		ret = 0;
@@ -171,7 +171,7 @@ int px4_sem_post(px4_sem_t *s)
 	s->value++;
 
 	if (s->value <= 0) {
-		ret = pthread_cond_signal(&(s->wait));
+		ret = px4_pthread_cond_signal(&(s->wait));
 
 	} else {
 		ret = 0;

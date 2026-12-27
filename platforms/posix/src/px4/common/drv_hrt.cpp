@@ -60,6 +60,7 @@
 #if defined(ENABLE_LOCKSTEP_SCHEDULER)
 #include <new>
 #include <lockstep_scheduler/lockstep_scheduler.h>
+#include <lockstep_scheduler/lockstep_turns.h>
 
 // Never destroyed: shutdown calls exit() while module threads are still
 // running, so a static destructor would destroy the scheduler's mutexes and
@@ -529,8 +530,16 @@ int px4_clock_settime(clockid_t clk_id, const struct timespec *ts)
 int px4_usleep(useconds_t usec)
 {
 	if (!lockstep_scheduler.has_started()) {
+		if (LockstepTurns::has_created_this_thread()) {
+			// Not in wall time, so that a thread goes on at the same moment of each boot
+			return lockstep_scheduler.usleep_until(LockstepTurns::FIRST_STEP);
+		}
+
 		// Until the time is set by the simulator, we fallback to the normal usleep
-		return system_usleep(usec);
+		px4_lockstep_leave();
+		const int ret = system_usleep(usec);
+		px4_lockstep_enter();
+		return ret;
 	}
 
 	const uint64_t time_finished = lockstep_scheduler.get_absolute_time() + usec;
@@ -558,6 +567,40 @@ int px4_pthread_cond_timedwait(pthread_cond_t *cond,
 	return lockstep_scheduler.cond_timedwait(cond, mutex, scheduled);
 }
 
+int px4_lockstep_usleep(useconds_t usec)
+{
+	// The other thread needs a turn, and who sleeps in wall time keeps it. Simulated time does not stand still then
+	return LockstepTurns::instance() ? px4_usleep(usec) : system_usleep(usec);
+}
+
+int px4_pthread_cond_wait(pthread_cond_t *cond, pthread_mutex_t *mutex)
+{
+	if (LockstepTurns *const turns = LockstepTurns::instance()) {
+		return turns->wait(cond, mutex);
+	}
+
+	return pthread_cond_wait(cond, mutex);
+}
+
+int px4_pthread_cond_signal(pthread_cond_t *cond)
+{
+	if (LockstepTurns *const turns = LockstepTurns::instance()) {
+		turns->signal(cond);
+		return 0;
+	}
+
+	return pthread_cond_signal(cond);
+}
+
+int px4_pthread_create(pthread_t *thread, const pthread_attr_t *attr, void *(*start_routine)(void *), void *arg)
+{
+	if (LockstepTurns *const turns = LockstepTurns::instance()) {
+		return turns->create_thread(thread, attr, start_routine, arg);
+	}
+
+	return pthread_create(thread, attr, start_routine, arg);
+}
+
 bool px4_lockstep_has_program()
 {
 	return lockstep_scheduler.has_boot_time();
@@ -581,6 +624,30 @@ void px4_lockstep_unregister_component(int component)
 
 void px4_lockstep_wait_for_components()
 {
+	if (LockstepTurns *const turns = LockstepTurns::instance()) {
+		turns->wait_for_others();
+		return;
+	}
+
 	lockstep_scheduler.components().wait_for_components();
+}
+
+void px4_lockstep_leave()
+{
+	if (LockstepTurns *const turns = LockstepTurns::instance()) {
+		turns->leave();
+	}
+}
+
+void px4_lockstep_enter()
+{
+	if (LockstepTurns *const turns = LockstepTurns::instance()) {
+		turns->enter();
+	}
+}
+
+bool px4_lockstep_takes_part()
+{
+	return LockstepTurns::instance() == nullptr || LockstepTurns::this_thread_takes_part();
 }
 #endif

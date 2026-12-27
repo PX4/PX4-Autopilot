@@ -206,4 +206,11 @@ __EXPORT int px4_prctl(int option, const char *arg2, px4_task_t pid);
 /** return the name of the current task */
 __EXPORT const char *px4_get_taskname(void);
 
+#if defined(ENABLE_LOCKSTEP_SCHEDULER)
+/** As pthread_create(), for a thread that takes part in repeated flights, see px4_lockstep_enter() */
+__EXPORT int px4_pthread_create(pthread_t *thread, const pthread_attr_t *attr, void *(*start_routine)(void *), void *arg);
+#else
+#define px4_pthread_create pthread_create
+#endif
+
 __END_DECLS

@@ -52,6 +52,8 @@
 
 #include "pxh.h"
 
+#include <drivers/drv_hrt.h>
+
 namespace px4_daemon
 {
 
@@ -118,7 +120,9 @@ int Pxh::process_line(const std::string &line, bool silently_fail)
 		// Explicitly set this nullptr.
 		arg[words.size()] = nullptr;
 
+		px4_lockstep_enter(); // while it runs a command, a thread takes part in the steps of the simulation
 		int retval = _apps[command](words.size(), arg);
+		px4_lockstep_leave();
 
 		if (retval) {
 			if (!silently_fail) {

@@ -71,7 +71,7 @@ public:
 	{
 		// signal immediately if no interval, otherwise only if interval has elapsed
 		if (interval_elapsed()) {
-			pthread_cond_signal(&_cv);
+			px4_pthread_cond_signal(&_cv);
 		}
 	}
 
@@ -98,7 +98,7 @@ public:
 
 			if (timeout_us == 0) {
 				// wait with no timeout
-				if (pthread_cond_wait(&_cv, &_mutex) == 0) {
+				if (px4_pthread_cond_wait(&_cv, &_mutex) == 0) {
 					return updated();
 				}
 

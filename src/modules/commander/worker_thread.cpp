@@ -46,9 +46,11 @@
 #endif
 #include "rc_calibration.h"
 
+#include <drivers/drv_hrt.h>
 #include <px4_platform_common/events.h>
 #include <px4_platform_common/log.h>
 #include <px4_platform_common/shutdown.h>
+#include <px4_platform_common/tasks.h>
 #include <parameters/param.h>
 
 
@@ -58,7 +60,9 @@ WorkerThread::~WorkerThread()
 {
 	if (_state.load() == (int)State::Running) {
 		/* wait for thread to complete */
+		px4_lockstep_leave(); // it needs turns for that
 		int ret = pthread_join(_thread_handle, nullptr);
+		px4_lockstep_enter();
 
 		if (ret) {
 			PX4_ERR("join failed: %d", ret);
@@ -101,7 +105,7 @@ void WorkerThread::startTask(Request request)
 	param.sched_priority = SCHED_PRIORITY_DEFAULT - 50;
 	pthread_attr_setschedparam(&low_prio_attr, &param);
 
-	int ret = pthread_create(&_thread_handle, &low_prio_attr, &threadEntryTrampoline, this);
+	int ret = px4_pthread_create(&_thread_handle, &low_prio_attr, &threadEntryTrampoline, this);
 	pthread_attr_destroy(&low_prio_attr);
 
 	if (ret == 0) {

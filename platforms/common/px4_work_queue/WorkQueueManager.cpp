@@ -128,7 +128,7 @@ WorkQueueFindOrCreate(const wq_config_t &new_wq)
 		while (wq == nullptr && t < 10_s) {
 			// Wait up to 10 seconds, checking every 1 ms
 			t += 1_ms;
-			system_usleep(1_ms); // lockstep time can stand still until this thread goes on
+			px4_lockstep_usleep(1_ms); // lockstep time can stand still until this thread goes on
 
 			wq = FindWorkQueueByName(new_wq.name);
 		}
@@ -368,7 +368,7 @@ WorkQueueManagerRun(int, char **)
 
 			// create thread
 			pthread_t thread;
-			int ret_create = pthread_create(&thread, &attr, WorkQueueRunner, (void *)wq);
+			int ret_create = px4_pthread_create(&thread, &attr, WorkQueueRunner, (void *)wq);
 
 			if (ret_create == 0) {
 				PX4_DEBUG("starting: %s, priority: %d, stack: %zu bytes", wq->name, param.sched_priority, stacksize);

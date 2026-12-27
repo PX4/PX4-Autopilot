@@ -32,6 +32,7 @@
  ****************************************************************************/
 
 #include <lockstep_scheduler/lockstep_scheduler.h>
+#include <lockstep_scheduler/lockstep_turns.h>
 
 #include <px4_platform_common/log.h>
 
@@ -54,6 +55,11 @@ void LockstepScheduler::set_absolute_time(uint64_t time_us)
 	}
 
 	_time_us = time_us;
+
+	if (LockstepTurns *const turns = LockstepTurns::instance()) {
+		turns->set_time(time_us);
+		return;
+	}
 
 	// Hold _signaling_mutex across the whole operation so that waiters which
 	// enter the dance cannot race past us by acquiring it before we do.
@@ -135,6 +141,10 @@ void LockstepScheduler::set_absolute_time(uint64_t time_us)
 
 int LockstepScheduler::cond_timedwait(pthread_cond_t *cond, pthread_mutex_t *lock, uint64_t time_us, int *component)
 {
+	if (LockstepTurns *const turns = LockstepTurns::instance()) {
+		return turns->wait(cond, lock, time_us);
+	}
+
 	// A TimedWait object might still be in timed_waits_ after we return, so its lifetime needs to be
 	// longer. And using thread_local is more efficient than malloc.
 	static thread_local TimedWait timed_wait;

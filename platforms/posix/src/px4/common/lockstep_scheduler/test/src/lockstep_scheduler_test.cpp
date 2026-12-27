@@ -1,10 +1,12 @@
 #include <lockstep_scheduler/lockstep_scheduler.h>
+#include <lockstep_scheduler/lockstep_turns.h>
 #include <gtest/gtest.h>
 #include <thread>
 #include <atomic>
 #include <random>
 #include <iostream>
 #include <chrono>
+#include <cstdlib>
 
 constexpr uint64_t some_time_us = 12345678;
 
@@ -298,6 +300,16 @@ void test_usleep()
 	EXPECT_EQ(ls.usleep_until(some_time_us + 1000), 0);
 	EXPECT_EQ(step, Step::UsleepTriggered);
 	thread.join();
+}
+
+TEST(LockstepSchedulerTurns, AreOffByDefault) // the first test, because px4 looks at the variable only once
+{
+	// GIVEN: a px4 that a program steps, without PX4_SIM_REPEAT
+	setenv("PX4_SIM_PORT", "1", 1);
+
+	// WHEN: its threads wait and wake each other
+	// THEN: nobody gives them turns
+	EXPECT_EQ(LockstepTurns::instance(), nullptr);
 }
 
 TEST(LockstepScheduler, All)

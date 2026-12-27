@@ -32,6 +32,15 @@ set LOGGER_BUF 1000
 
 set RUN_MINIMAL_SHELL no
 
+# What comes over the network comes at another time in every flight, and a thread that waits for it would stop all others.
+# The variable only has an effect if a program steps PX4
+if [ "$PX4_SIM_REPEAT" = "1" ] && [ -n "$PX4_SIM_FD$PX4_SIM_PORT" ]
+then
+	echo "INFO  [init] repeatable flight: no MAVLink and no ROS 2"
+	PX4_SIM_NETWORK=none
+	PX4_ROS2_MIDDLEWARE=none
+fi
+
 set SYS_AUTOSTART=0
 
 if [ "$PX4_SIM_MODEL" = "shell" ]
@@ -383,7 +392,7 @@ if param compare -s EKF2_EN 1
 then
 	ekf2 start &
 
-	# A program makes its first step when this script has ended, and ekf2 has to be ready then. It finds the IMUs at once
+	# While time stands still it finds the IMUs at once. The modules behind it start one after the other then, always in this order
 	if [ -n "$PX4_SIM_FD$PX4_SIM_PORT" ]
 	then
 		wait
