@@ -38,13 +38,28 @@
 
 #include "sock_protocol.h"
 
+#include <stdlib.h>
+
 namespace px4_daemon
 {
 
+#if defined(CONFIG_MODULES_SIMULATION_SIMULATOR_LINK)
+std::string get_runtime_dir()
+{
+	const char *const folder = getenv("PX4_RUNTIME_DIR");
+	return folder != nullptr && folder[0] != '\0' ? folder : "/tmp";
+}
+
+std::string get_socket_path(int instance_id)
+{
+	return get_runtime_dir() + "/px4-sock-" + std::to_string(instance_id);
+}
+#else
 std::string get_socket_path(int instance_id)
 {
 	// TODO: Use /var/run/px4/$instance/sock (or /var/run/user/$UID/... for non-root).
 	return "/tmp/px4-sock-" + std::to_string(instance_id);
 }
+#endif
 
 } // namespace px4_daemon

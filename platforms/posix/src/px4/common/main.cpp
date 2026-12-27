@@ -79,12 +79,17 @@
 #include "px4_daemon/client.h"
 #include "px4_daemon/server.h"
 #include "px4_daemon/pxh.h"
+#include "px4_daemon/sock_protocol.h"
 
 #include "startup_script.h"
 
 #define MODULE_NAME "px4"
 
+#if defined(CONFIG_MODULES_SIMULATION_SIMULATOR_LINK)
+#define LOCK_FILE_PATH (px4_daemon::get_runtime_dir() + "/px4_lock")
+#else
 static const char *LOCK_FILE_PATH = "/tmp/px4_lock";
+#endif
 
 #ifndef PATH_MAX
 #define PATH_MAX 1024

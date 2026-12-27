@@ -39,3 +39,7 @@ px4_add_library(px4_daemon
 		server_io.cpp
 		sock_protocol.cpp
 	)
+
+if(CONFIG_MODULES_SIMULATION_SIMULATOR_LINK)
+	px4_add_functional_gtest(SRC SockProtocolTest.cpp LINKLIBS px4_daemon)
+endif()

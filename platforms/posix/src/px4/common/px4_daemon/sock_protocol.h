@@ -37,11 +37,22 @@
  */
 #pragma once
 
+#include <px4_platform_common/px4_config.h>
+
 #include <string>
 
 namespace px4_daemon
 {
 
 std::string get_socket_path(int instance_id);
+
+#if defined(CONFIG_MODULES_SIMULATION_SIMULATOR_LINK)
+/**
+ * Where the processes of one instance find each other, with a lock and a socket: /tmp, or the folder that PX4_RUNTIME_DIR
+ * names. Vehicles with folders of their own never meet, even with the same number. px4 uses it when it has changed to its
+ * working folder, so "." is that one.
+ */
+std::string get_runtime_dir();
+#endif
 
 } // namespace px4_daemon
