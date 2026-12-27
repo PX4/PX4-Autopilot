@@ -157,13 +157,19 @@ else()
 	file(GLOB gz_worlds ${PX4_SOURCE_DIR}/Tools/simulation/gz/worlds/*.sdf)
 	file(GLOB gz_airframes ${PX4_SOURCE_DIR}/ROMFS/px4fmu_common/init.d-posix/airframes/*_gz_*)
 
+	if(WIN32)
+		set(gz_instructions "https://docs.px4.io/main/en/dev_setup/dev_env_windows_native#gazebo")
+	else()
+		set(gz_instructions "https://gazebosim.org/docs/harmonic/install_ubuntu/")
+	endif()
+
 	foreach(gz_airframe IN LISTS gz_airframes)
 		set(model_name)
 		string(REGEX REPLACE ".*_gz_" "" model_name ${gz_airframe})
 
 		add_custom_target(gz_${model_name}
 			COMMAND ${CMAKE_COMMAND} -E echo "ERROR: Gazebo simulation dependencies not found!"
-			COMMAND ${CMAKE_COMMAND} -E echo "  - For installation instructions, see: https://gazebosim.org/docs/harmonic/install_ubuntu/"
+			COMMAND ${CMAKE_COMMAND} -E echo "  - For installation instructions, see: ${gz_instructions}"
 			COMMAND ${CMAKE_COMMAND} -E false
 			VERBATIM
 		)
@@ -174,7 +180,7 @@ else()
 			if(NOT world_name STREQUAL "default")
 				add_custom_target(gz_${model_name}_${world_name}
 					COMMAND ${CMAKE_COMMAND} -E echo "ERROR: Gazebo simulation dependencies not found!"
-					COMMAND ${CMAKE_COMMAND} -E echo "  - For installation instructions, see: https://gazebosim.org/docs/harmonic/install_ubuntu/"
+					COMMAND ${CMAKE_COMMAND} -E echo "  - For installation instructions, see: ${gz_instructions}"
 					COMMAND ${CMAKE_COMMAND} -E false
 					VERBATIM
 				)
