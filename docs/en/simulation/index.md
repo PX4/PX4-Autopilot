@@ -65,6 +65,7 @@ For a detailed analysis of PX4 simulation user needs, priorities, and pain point
 - **Full-featured simulation with 3D rendering, custom worlds, camera/lidar sensors, or rich sensor ecosystems:** Use [Gazebo](../sim_gazebo_gz/index.md). Largest ecosystem, custom models and plugins, photorealistic rendering, extensive sensor library, large community.
 - **Fast headless iteration, controls research, or zero-dependency setup:** Use [SIH](../sim_sih/index.md). Runs entirely inside PX4 with no external dependencies, headless by default for maximum speed, physics parameters directly tunable via `SIH_*` params. Supports ROS 2 via uXRCE-DDS.
 - **Hardware integration testing without propellers:** Use [SIH on flight controller hardware](../sim_sih/index.md#sih-on-flight-controller-hardware) (`SYS_HITL=2`).
+- **You have a simulator already:** See [Connecting Your Own Simulator](#custom_simulator).
 
 :::info
 SIH is headless by default. For optional 3D visualization, you can use the [Hawkeye](../sim_hawkeye/index.md) visualizer or monitor the vehicle in QGroundControl's map view.
@@ -116,8 +117,16 @@ PX4 directly uses the [Gazebo API](https://gazebosim.org/docs/) to interface wit
 
 ### Connecting Your Own Simulator {#custom_simulator}
 
-You can use the Simulator MAVLink API to connect PX4 to your own simulator, on Linux, macOS and Windows.
-The simulator is a TCP server, and PX4 connects to it:
+There are two ways to fly PX4 in a simulator of your own, on Linux, macOS and Windows:
+
+| Way                                              | Use it if                                                                                                                                                                                           |
+| ------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [PX4 in Your Own Simulator](custom_simulator.md) | PX4 and the simulator run on the same computer.<br>Your program compiles a few C++ files, which start and stop PX4, run it step by step, and give you the motor outputs and any other value of PX4. |
+| Simulator MAVLink API over TCP (described below) | PX4 runs on another computer, your simulator also has to work with a real flight controller ([HITL](../simulation/hitl.md)), or it has the API already.                                             |
+
+With both, your simulator can run slower than real time or pause.
+
+For the second way, the simulator is a TCP server, and PX4 connects to it:
 
 1. Listen for an IPv4 connection on TCP port `4560`.
 2. Start PX4 without a simulator of its own:
@@ -317,6 +326,15 @@ For Gazebo-specific environment variables (such as `PX4_GZ_WORLD`, `PX4_GZ_STAND
 
   This sets the `-n` flag on all `mavlink start` commands in [/ROMFS/px4fmu_common/init.d-posix/px4-rc.mavlink](https://github.com/PX4/PX4-Autopilot/blob/main/ROMFS/px4fmu_common/init.d-posix/px4-rc.mavlink), binding MAVLink to the specified interface.
   When `PX4_NET_INTERFACE` is not set, MAVLink binds to all interfaces (default behaviour).
+
+- `PX4_SIM_NETWORK`:
+  Set to `localhost` to let only programs on the same computer connect over MAVLink, or to `none` to start no MAVLink at all.
+  It takes precedence over `PX4_NET_INTERFACE`, and PX4 does not start with any other word, so a typing error does not open the ports.
+
+- `PX4_RUNTIME_DIR`:
+  The directory for the lock file and the command socket of PX4, `/tmp` by default.
+  With a directory for each, vehicles without MAVLink can have the same instance number.
+  The `px4-<command>` programs need the same value.
 
 - `PX4_SIM_AUDIO`:
   Set to `1` to play the tone alarm on the host's audio output, including [system tunes](../getting_started/tunes.md) and tunes sent with the MAVLink [PLAY_TUNE](https://mavlink.io/en/messages/common.html#PLAY_TUNE) or [PLAY_TUNE_V2](https://mavlink.io/en/messages/common.html#PLAY_TUNE_V2) messages.

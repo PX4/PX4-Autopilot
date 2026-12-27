@@ -1,0 +1,59 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 688 348" width="688" height="348" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif">
+  <title>Rotors of the airframe none_iris, seen from above</title>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 7" refX="10" refY="3.5" markerWidth="9" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 3.5 L 0 7 z" fill="#4a5568"/>
+    </marker>
+    <marker id="blue" viewBox="0 0 10 7" refX="6" refY="3.5" markerWidth="5" markerHeight="4" orient="auto">
+      <path d="M 0 0 L 10 3.5 L 0 7 z" fill="#2b6cb0"/>
+    </marker>
+    <marker id="orange" viewBox="0 0 10 7" refX="6" refY="3.5" markerWidth="5" markerHeight="4" orient="auto">
+      <path d="M 0 0 L 10 3.5 L 0 7 z" fill="#c05621"/>
+    </marker>
+  </defs>
+
+  <!-- White background, so that the text is readable in dark mode -->
+  <rect x="0" y="0" width="688" height="348" rx="8" ry="8" fill="#ffffff"/>
+
+  <!-- Frame -->
+  <line x1="344" y1="190" x2="488.55" y2="100.615" stroke="#a0aec0" stroke-width="8" stroke-linecap="round"/>
+  <line x1="344" y1="190" x2="233.375" y2="279.385" stroke="#a0aec0" stroke-width="8" stroke-linecap="round"/>
+  <line x1="344" y1="190" x2="199.45" y2="100.615" stroke="#a0aec0" stroke-width="8" stroke-linecap="round"/>
+  <line x1="344" y1="190" x2="454.625" y2="279.385" stroke="#a0aec0" stroke-width="8" stroke-linecap="round"/>
+  <rect x="318" y="144" width="52" height="92" rx="16" ry="16" fill="#edf2f7" stroke="#4a5568" stroke-width="2"/>
+
+  <!-- Axes of the body -->
+  <line x1="344" y1="190" x2="344" y2="40" stroke="#4a5568" stroke-width="2" marker-end="url(#arrow)"/>
+  <text x="344" y="28" font-size="13" fill="#2d3748" font-weight="600" text-anchor="middle">forward</text>
+  <line x1="344" y1="190" x2="420" y2="190" stroke="#4a5568" stroke-width="2" marker-end="url(#arrow)"/>
+  <text x="427" y="195" font-size="13" fill="#2d3748" font-weight="600" text-anchor="start">right</text>
+
+  <!-- output[0] -->
+  <circle cx="488.55" cy="100.615" r="54" fill="#ebf8ff" stroke="#2b6cb0" stroke-width="1.5"/>
+  <path d="M 528.4 84.5 A 43 43 0 0 0 447.2 88.8" fill="none" stroke="#2b6cb0" stroke-width="3" marker-end="url(#blue)"/>
+  <text x="488.55" y="112.615" font-size="14" fill="#2a4365" font-weight="600" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" text-anchor="middle">output[0]</text>
+  <text x="556.55" y="98.615" font-size="13" fill="#2d3748" text-anchor="start">counterclockwise</text>
+  <text x="556.55" y="116.615" font-size="13" fill="#4a5568" text-anchor="start">front right</text>
+
+  <!-- output[1] -->
+  <circle cx="233.375" cy="279.385" r="54" fill="#ebf8ff" stroke="#2b6cb0" stroke-width="1.5"/>
+  <path d="M 273.2 263.3 A 43 43 0 0 0 192.0 267.5" fill="none" stroke="#2b6cb0" stroke-width="3" marker-end="url(#blue)"/>
+  <text x="233.375" y="291.385" font-size="14" fill="#2a4365" font-weight="600" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" text-anchor="middle">output[1]</text>
+  <text x="165.375" y="277.385" font-size="13" fill="#2d3748" text-anchor="end">counterclockwise</text>
+  <text x="165.375" y="295.385" font-size="13" fill="#4a5568" text-anchor="end">rear left</text>
+
+  <!-- output[2] -->
+  <circle cx="199.45" cy="100.615" r="54" fill="#fffaf0" stroke="#c05621" stroke-width="1.5"/>
+  <path d="M 159.6 84.5 A 43 43 0 0 1 240.8 88.8" fill="none" stroke="#c05621" stroke-width="3" marker-end="url(#orange)"/>
+  <text x="199.45" y="112.615" font-size="14" fill="#7b341e" font-weight="600" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" text-anchor="middle">output[2]</text>
+  <text x="131.45" y="98.615" font-size="13" fill="#2d3748" text-anchor="end">clockwise</text>
+  <text x="131.45" y="116.615" font-size="13" fill="#4a5568" text-anchor="end">front left</text>
+
+  <!-- output[3] -->
+  <circle cx="454.625" cy="279.385" r="54" fill="#fffaf0" stroke="#c05621" stroke-width="1.5"/>
+  <path d="M 414.8 263.3 A 43 43 0 0 1 496.0 267.5" fill="none" stroke="#c05621" stroke-width="3" marker-end="url(#orange)"/>
+  <text x="454.625" y="291.385" font-size="14" fill="#7b341e" font-weight="600" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" text-anchor="middle">output[3]</text>
+  <text x="522.625" y="277.385" font-size="13" fill="#2d3748" text-anchor="start">clockwise</text>
+  <text x="522.625" y="295.385" font-size="13" fill="#4a5568" text-anchor="start">rear right</text>
+</svg>
