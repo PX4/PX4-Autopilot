@@ -31,15 +31,8 @@ if [ -n "${PX4_GZ_SCRIPT}" ]; then
 	# names of topics and services into Windows paths.
 	export MSYS_NO_PATHCONV=1 MSYS2_ARG_CONV_EXCL="*"
 
-	# Gazebo runs inside the Ruby that runs gz. ruby.exe reads paths in the
-	# ANSI code page, while px4 and these scripts use UTF-8: the build makes
-	# a copy of ruby.exe that uses UTF-8 as well (gz_plugins/CMakeLists.txt),
-	# so that Gazebo also opens files in a path that isn't ASCII.
-	PX4_GZ_RUBY="@PX4_BINARY_DIR@/gz_ruby/ruby.exe"
-	[ -f "${PX4_GZ_RUBY}" ] || PX4_GZ_RUBY=ruby
-
 	gz() {
-		"${PX4_GZ_RUBY}" "${PX4_GZ_SCRIPT}" "$@"
+		ruby "${PX4_GZ_SCRIPT}" "$@"
 	}
 else
 	export GZ_SIM_RESOURCE_PATH=$GZ_SIM_RESOURCE_PATH:$PX4_GZ_MODELS:$PX4_GZ_WORLDS
