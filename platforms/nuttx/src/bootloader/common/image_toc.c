@@ -97,7 +97,15 @@ bool find_toc(const uint8_t *buf, size_t buf_len,
 		    toc_end_u32 < (uintptr_t)entry[0].end &&
 		    (uintptr_t)entry[0].start == flash_start &&
 		    (uintptr_t)entry[0].end <= (flash_end - sizeof(uintptr_t)) &&
-		    (uintptr_t)entry[0].end > (uintptr_t)entry[0].start) {
+		    (uintptr_t)entry[0].end > (uintptr_t)entry[0].start &&
+		    /* The first entry authenticates the TOC, which the bootloader
+		     * has already parsed in place at this fixed location, so it
+		     * must be hashed where it lies and may not relocate its
+		     * hashed region elsewhere. Reject a first entry carrying a
+		     * copy/decrypt target: otherwise its signature could cover an
+		     * unrelated blob while the parsed, trusted TOC stays unsigned. */
+		    entry[0].target == NULL &&
+		    !(entry[0].flags1 & (TOC_FLAG1_COPY | TOC_FLAG1_DECRYPT))) {
 			sig_idx = entry[0].signature_idx;
 
 			/* The signature idx for the first app must be within the TOC, and

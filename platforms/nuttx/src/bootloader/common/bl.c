@@ -425,13 +425,22 @@ jump_to_app()
 			continue;
 		}
 
+		/* Only an entry whose bytes were authenticated may provide the
+		 * boot or vector address: entry 0 is verified above, and any
+		 * later entry must carry a signature check (a failed one would
+		 * have continued the loop before reaching here). An entry with
+		 * no TOC_FLAG1_CHECK_SIGNATURE was never verified, so refuse to
+		 * hand control to it even if it claims to be bootable. */
+		const bool authenticated = (i == 0) ||
+					   (toc_entries[i].flags1 & TOC_FLAG1_CHECK_SIGNATURE);
+
 		/* Check if this app is bootable, if so set the app_base */
-		if (toc_entries[i].flags1 & TOC_FLAG1_BOOT) {
+		if (authenticated && (toc_entries[i].flags1 & TOC_FLAG1_BOOT)) {
 			app_base = get_base_addr(&toc_entries[i]);
 		}
 
 		/* Check if this app has vectors, if so set the vec_base */
-		if (toc_entries[i].flags1 & TOC_FLAG1_VTORS) {
+		if (authenticated && (toc_entries[i].flags1 & TOC_FLAG1_VTORS)) {
 			vec_base = get_base_addr(&toc_entries[i]);
 		}
 	}
