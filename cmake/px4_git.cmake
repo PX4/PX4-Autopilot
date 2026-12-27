@@ -69,8 +69,17 @@ if(px4_git_dir AND "$ENV{GIT_SUBMODULES_ARE_EVIL}" STREQUAL "")
 		set(px4_submodules_lock)
 	endif()
 endif()
+# Windows only runs a script through its shell. sh, since bash may be the one of WSL; Git for Windows
+# has one next to git that finds its other tools.
+set(px4_sh)
+if(CMAKE_HOST_WIN32)
+	find_package(Git REQUIRED)
+	get_filename_component(git_dir ${GIT_EXECUTABLE} DIRECTORY)
+	find_program(PX4_SH sh HINTS ${git_dir}/../bin REQUIRED)
+	set(px4_sh ${PX4_SH})
+endif()
 execute_process(
-	COMMAND Tools/check_submodules.sh ${PX4_GIT_SUBMODULES}
+	COMMAND ${px4_sh} Tools/check_submodules.sh ${PX4_GIT_SUBMODULES}
 	WORKING_DIRECTORY ${PX4_SOURCE_DIR}
 	RESULT_VARIABLE check_submodules_result
 	)

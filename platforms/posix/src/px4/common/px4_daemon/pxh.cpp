@@ -92,6 +92,10 @@ int Pxh::process_line(const std::string &line, bool silently_fail)
 
 	// First arg should be the command.
 	while (line_stream >> word) {
+#ifdef __PX4_WINDOWS
+		// Its users write a path as backup\x.bson. PX4 finds nothing there, and "param select" does not even say so
+		std::replace(word.begin(), word.end(), '\\', '/');
+#endif
 		words.push_back(word);
 	}
 

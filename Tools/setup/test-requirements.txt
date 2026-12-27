@@ -2,3 +2,6 @@
 # pinned to a patch range so test behaviour only changes with a deliberate bump.
 mavsdk~=4.2.0
 pytest>=8,<10
+# Imported by the test runner
+psutil
+requests

@@ -306,6 +306,8 @@ uint32_t px4_os_version(void)
 {
 #if defined(__PX4_DARWIN) || defined(__PX4_CYGWIN) || defined(__PX4_QURT)
 	return 0; //TODO: implement version for Darwin, Cygwin, QuRT
+#elif defined(__PX4_WINDOWS)
+	return version_tag_to_number("10.0.0"); // Windows 10 and 11. The build number, such as 26100, does not fit into 8 bits
 #elif defined(__PX4_LINUX)
 	struct utsname name;
 
@@ -358,6 +360,8 @@ const char *px4_os_name(void)
 	return "Cygwin";
 #elif defined(__PX4_ZEPHYR)
 	return "Zephyr";
+#elif defined(__PX4_WINDOWS)
+	return "Windows";
 #else
 # error "px4_os_name not implemented for current OS"
 #endif

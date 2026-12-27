@@ -56,7 +56,7 @@ __EXPORT void mavlink_vasprintf(int severity, orb_advert_t *mavlink_log_pub, con
 #if !defined(__PX4_QURT) && !defined(PRINTF_LOG) && !defined(TRACE_BUILD) && !defined(DEBUG_BUILD) && !defined(RELEASE_BUILD)
 #define MAVLINK_LOG_AND_PRINT 1
 __EXPORT void mavlink_log_and_print(int severity, int log_level, const char *module_name,
-				    orb_advert_t *mavlink_log_pub, const char *fmt, ...) __attribute__((format(printf, 5, 6)));
+				    orb_advert_t *mavlink_log_pub, const char *fmt, ...) __attribute__((format(__printf__, 5, 6)));
 #endif
 #ifdef __cplusplus
 }
