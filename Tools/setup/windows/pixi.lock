@@ -283,7 +283,7 @@ environments:
       - conda: https://conda.anaconda.org/conda-forge/win-64/eigen-abi-devel-5.0.1.100-hae67d6e_3.conda
       - conda: https://conda.anaconda.org/conda-forge/win-64/expat-2.11.0-h5461014_0.conda
       - conda: https://conda.anaconda.org/conda-forge/win-64/fcl-0.7.0-h413f77c_9.conda
-      - conda: https://conda.anaconda.org/conda-forge/win-64/ffmpeg-9.1.0-gpl_h8daf787_900.conda
+      - conda: https://conda.anaconda.org/conda-forge/win-64/ffmpeg-9.1.0-gpl_h09f6aa1_100.conda
       - conda: https://conda.anaconda.org/conda-forge/win-64/fmt-12.1.0-h1ced75a_1.conda
       - conda: https://conda.anaconda.org/conda-forge/win-64/fontconfig-2.18.4-hbf4c354_0.conda
       - conda: https://conda.anaconda.org/conda-forge/win-64/freeglut-3.2.2-hac47afa_4.conda
@@ -1854,9 +1854,9 @@ packages:
     - fcl >=0.7.0,<0.8.0a0
   size: 1030720
   timestamp: 1788019560094
-- conda: https://conda.anaconda.org/conda-forge/win-64/ffmpeg-9.1.0-gpl_h8daf787_900.conda
-  sha256: 6442af3523333eff79d2a1994a2098acbec64201df6a62ac24d86357081123a9
-  md5: 5ee1ba155879380086b51a1e4e05fff9
+- conda: https://conda.anaconda.org/conda-forge/win-64/ffmpeg-9.1.0-gpl_h09f6aa1_100.conda
+  sha256: 9a9326e88a369bbf3b840b54360a474277edd1ac2e36d3be58d77b65169d015f
+  md5: 240f992fcde1bf163cfcc738633b82a6
   depends:
   - aom >=3.15.3,<3.16.0a0
   - bzip2 >=1.0.8,<2.0a0
@@ -1889,16 +1889,14 @@ packages:
   - vc14_runtime >=14.44.35208
   - x264 >=1!164.3095,<1!165
   - x265 >=3.5,<3.6.0a0
-  constrains:
-  - __cuda  >=12.8
   license: GPL-2.0-or-later
   license_family: GPL
   purls: []
   run_exports:
     weak:
     - ffmpeg >=9.1.0,<10.0a0
-  size: 12383085
-  timestamp: 1795373152658
+  size: 12175688
+  timestamp: 1795373071138
 - conda: https://conda.anaconda.org/conda-forge/win-64/fmt-12.1.0-h1ced75a_1.conda
   sha256: 1d6d6f1bf284e50cf617ce9a6250e0bf70bd0d30b068568364d6b1852aad9466
   md5: ca8fa0e01ed34bb161f4e8e86dfda22e
