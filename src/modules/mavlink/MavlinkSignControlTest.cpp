@@ -41,6 +41,7 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <array>
 #include <csignal>
 #include <cstdio>
@@ -92,6 +93,14 @@ static std::vector<uint8_t> command(const Key &key, uint64_t timestamp, uint8_t 
 	return bytes;
 }
 
+// The time in the signature of a message
+static uint64_t signingTimestamp(const std::vector<uint8_t> &bytes)
+{
+	uint64_t timestamp = 0;
+	memcpy(&timestamp, &bytes[bytes.size() - MAVLINK_SIGNATURE_BLOCK_LEN + 1], 6);
+	return timestamp;
+}
+
 // One MAVLink instance of the vehicle, which loads the key file when it is created
 class Instance
 {
@@ -119,11 +128,11 @@ public:
 		_sign_control.check_for_signing(&msg);
 	}
 
-	void save()
+	MavlinkSignControl::SaveResult save()
 	{
 		uint8_t key[MAVLINK_SECRET_KEY_LENGTH];
 		const uint64_t timestamp = _sign_control.get_latest_timestamp(key);
-		MavlinkSignControl::save_timestamp(key, timestamp);
+		return MavlinkSignControl::save_timestamp(key, timestamp);
 	}
 
 	// Telemetry as PX4 sends it, signed with its own time
@@ -222,15 +231,45 @@ TEST_F(MavlinkSignControlTest, RecordedMessageIsRejectedAfterRestart)
 	EXPECT_FALSE(_instance->accepts(recorded));
 }
 
+TEST_F(MavlinkSignControlTest, MessageAfterLastSaveIsRejectedAfterPowerCut)
+{
+	// GIVEN: a vehicle that has saved the time of a command, and then accepted the next one, a reboot say
+	ASSERT_TRUE(_instance->accepts(command(KEY, NOW + 100 * SECOND)));
+	_instance->save();
+	const auto recorded = command(KEY, NOW + 100 * SECOND + 1);
+	ASSERT_TRUE(_instance->accepts(recorded));
+
+	// WHEN: the vehicle restarts before the next save, after a power cut say
+	restart();
+
+	// THEN: it rejects the recorded command
+	EXPECT_FALSE(_instance->accepts(recorded));
+}
+
+TEST_F(MavlinkSignControlTest, FailedSaveIsReported)
+{
+	// GIVEN: a vehicle that heard a message, and a key file that can no longer be written
+	ASSERT_TRUE(_instance->accepts(command(KEY, NOW + 100 * SECOND)));
+	ASSERT_EQ(remove(MAVLINK_SECRET_FILE), 0);
+
+	// WHEN: it saves
+	const MavlinkSignControl::SaveResult result = _instance->save();
+
+	// THEN: the save is not reported as done, so that it is tried again and reported
+	EXPECT_EQ(result, MavlinkSignControl::SaveResult::Failed);
+}
+
 TEST_F(MavlinkSignControlTest, NextMessageIsAcceptedAfterQuickRestarts)
 {
-	// GIVEN: a station that signs each command with the next timestamp
+	// GIVEN: a station that signs each command with the next timestamp, after the later one of the vehicle,
+	// as the MAVLink signing specification asks
 	uint64_t timestamp = NOW;
 	int accepted = 0;
 
 	// WHEN: the vehicle restarts after each command
 	for (int i = 0; i < 10; i++) {
-		accepted += _instance->accepts(command(KEY, ++timestamp));
+		timestamp = std::max(timestamp, signingTimestamp(_instance->telemetry())) + 1;
+		accepted += _instance->accepts(command(KEY, timestamp));
 		_instance->save();
 		restart();
 	}
@@ -263,7 +302,7 @@ TEST_F(MavlinkSignControlTest, PowerCutDuringKeyChangeKeepsSigningActive)
 
 	// THEN: signing is still active with the old key
 	EXPECT_FALSE(_instance->accepts(command(NO_KEY, 0)));
-	EXPECT_TRUE(_instance->accepts(command(KEY, NOW + SECOND)));
+	EXPECT_TRUE(_instance->accepts(command(KEY, NOW + 100 * SECOND)));
 }
 
 TEST_F(MavlinkSignControlTest, StoredTimeDoesNotGoBack)

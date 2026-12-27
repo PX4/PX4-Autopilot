@@ -88,7 +88,7 @@
 #define FLOW_CONTROL_DISABLE_THRESHOLD 40              ///< picked so that some messages still would fit it.
 #define MAX_DATA_RATE                  10000000        ///< max data rate in bytes/s
 #define MAIN_LOOP_DELAY                10000           ///< 100 Hz @ 1000 bytes/s data rate
-#define SIGNING_SAVE_INTERVAL          30_s            ///< the MAVLink guide asks for at least once a minute
+#define SIGNING_SAVE_RETRY             1_s             ///< after a failed save of the signing time
 
 static pthread_mutex_t mavlink_module_mutex = PTHREAD_MUTEX_INITIALIZER;
 static pthread_mutex_t mavlink_event_buffer_mutex = PTHREAD_MUTEX_INITIALIZER;
@@ -183,7 +183,7 @@ void Mavlink::check_signing_key_dirty()
 	}
 }
 
-bool Mavlink::save_signing_timestamp()
+MavlinkSignControl::SaveResult Mavlink::save_signing_timestamp()
 {
 	uint8_t key[MAVLINK_SECRET_KEY_LENGTH];
 
@@ -191,8 +191,12 @@ bool Mavlink::save_signing_timestamp()
 	const uint64_t timestamp = _sign_control.get_latest_timestamp(key);
 	unlock_send();
 
+	if (timestamp == 0) {
+		return MavlinkSignControl::SaveResult::Done;
+	}
+
 	// Without the lock, which the receiver thread needs for every byte: the SD card can take long.
-	return timestamp == 0 || MavlinkSignControl::save_timestamp(key, timestamp);
+	return MavlinkSignControl::save_timestamp(key, timestamp);
 }
 
 static bool accept_unsigned_callback(const mavlink_status_t *status, uint32_t message_id)
@@ -2662,7 +2666,8 @@ Mavlink::task_main(int argc, char *argv[])
 	_receiver.start();
 
 	uint16_t event_sequence_offset = 0; // offset to account for skipped events, not sent via MAVLink
-	hrt_abstime last_signing_save = 0;
+	hrt_abstime signing_save_retry = 0;
+	bool signing_save_failed = false;
 
 	_task_running.store(true);
 
@@ -2670,8 +2675,21 @@ Mavlink::task_main(int argc, char *argv[])
 		/* main loop */
 		px4_usleep(_main_loop_delay);
 
-		if (hrt_elapsed_time(&last_signing_save) > SIGNING_SAVE_INTERVAL && save_signing_timestamp()) {
-			last_signing_save = hrt_absolute_time();
+		// Every loop, so that a newer message is saved before a reboot or power cut can make it valid again
+		if (hrt_absolute_time() >= signing_save_retry) {
+			const MavlinkSignControl::SaveResult result = save_signing_timestamp();
+
+			if (result == MavlinkSignControl::SaveResult::Failed) {
+				if (!signing_save_failed) {
+					mavlink_log_critical(&_mavlink_log_pub, "MAVLink signing: time not saved, replay possible after reboot");
+				}
+
+				signing_save_failed = true;
+				signing_save_retry = hrt_absolute_time() + SIGNING_SAVE_RETRY;
+
+			} else if (result == MavlinkSignControl::SaveResult::Done) {
+				signing_save_failed = false;
+			}
 		}
 
 		if (!should_transmit()) {
