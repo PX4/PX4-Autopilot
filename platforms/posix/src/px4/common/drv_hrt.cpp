@@ -46,6 +46,7 @@
 #include <drivers/drv_hrt.h>
 
 #include <semaphore.h>
+#include <stdlib.h>
 #include <time.h>
 #include <string.h>
 #include <errno.h>
@@ -224,6 +225,20 @@ void	hrt_init()
 	pthread_mutexattr_destroy(&attr);
 
 	memset(&_hrt_work, 0, sizeof(_hrt_work));
+
+#if defined(ENABLE_LOCKSTEP_SCHEDULER)
+
+	// The program that has started px4 makes its first step when PX4 has booted. In many places a time stamp of 0 means "never".
+	// An empty variable is one that is not set, as for the startup scripts
+	for (const char *const name : {"PX4_SIM_FD", "PX4_SIM_PORT"}) {
+		const char *const value = getenv(name);
+
+		if (value != nullptr && value[0] != '\0') {
+			lockstep_scheduler.set_boot_time(1);
+		}
+	}
+
+#endif // ENABLE_LOCKSTEP_SCHEDULER
 }
 
 static void
@@ -513,7 +528,7 @@ int px4_clock_settime(clockid_t clk_id, const struct timespec *ts)
 
 int px4_usleep(useconds_t usec)
 {
-	if (lockstep_scheduler.get_absolute_time() == 0) {
+	if (!lockstep_scheduler.has_started()) {
 		// Until the time is set by the simulator, we fallback to the normal usleep
 		return system_usleep(usec);
 	}
@@ -525,7 +540,7 @@ int px4_usleep(useconds_t usec)
 
 unsigned int px4_sleep(unsigned int seconds)
 {
-	if (lockstep_scheduler.get_absolute_time() == 0) {
+	if (!lockstep_scheduler.has_started()) {
 		// Until the time is set by the simulator, we fallback to the normal sleep
 		return system_sleep(seconds);
 	}
@@ -541,6 +556,11 @@ int px4_pthread_cond_timedwait(pthread_cond_t *cond,
 {
 	const uint64_t scheduled = ts_to_abstime(ts);
 	return lockstep_scheduler.cond_timedwait(cond, mutex, scheduled);
+}
+
+bool px4_lockstep_has_program()
+{
+	return lockstep_scheduler.has_boot_time();
 }
 
 int px4_lockstep_register_component()

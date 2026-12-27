@@ -243,10 +243,14 @@ __EXPORT extern int px4_lockstep_register_component(void);
 __EXPORT extern void px4_lockstep_unregister_component(int component);
 __EXPORT extern void px4_lockstep_wait_for_components(void);
 
+/** @return true if the program that has started px4 moves the time, see simulator_link */
+__EXPORT extern bool px4_lockstep_has_program(void);
+
 #else
 static inline int px4_lockstep_register_component(void) { return 0; }
 static inline void px4_lockstep_unregister_component(int component) { (void)component; }
 static inline void px4_lockstep_wait_for_components(void) { }
+static inline bool px4_lockstep_has_program(void) { return false; }
 #endif /* defined(ENABLE_LOCKSTEP_SCHEDULER) */
 
 

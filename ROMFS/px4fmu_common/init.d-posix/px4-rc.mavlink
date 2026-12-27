@@ -12,7 +12,14 @@ udp_gcs_port_local=$((18570+px4_instance))
 
 # GCS link
 mavlink_network_interface_arg=""
-if [ -n "$PX4_NET_INTERFACE" ]; then
+# shellcheck disable=SC2034
+mavlink_broadcast_arg="-p" # for the links in the .post files of airframes
+if [ "$PX4_SIM_NETWORK" = "localhost" ]; then
+	# Only programs on this computer can connect. lo is the loopback address on every system, and without -p nothing is broadcast.
+	mavlink_network_interface_arg="-n lo"
+	# shellcheck disable=SC2034
+	mavlink_broadcast_arg="-n lo"
+elif [ -n "$PX4_NET_INTERFACE" ]; then
 	# Adding  -n $PX4_NET_INTERFACE to bind MAVLink to a specific interface.
 	# And -p to enable broadcasting on that interface, and not be in localhost mode only.
 	mavlink_network_interface_arg="-n $PX4_NET_INTERFACE -p"

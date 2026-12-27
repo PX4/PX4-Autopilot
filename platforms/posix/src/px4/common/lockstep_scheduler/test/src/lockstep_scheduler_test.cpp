@@ -377,3 +377,41 @@ TEST_F(LockstepSchedulerThreadEnd, AfterCancellation)
 	EXPECT_EQ(pthread_mutex_trylock(&_lock), 0);
 	pthread_mutex_unlock(&_lock);
 }
+
+TEST(LockstepSchedulerBoot, StartsWithTheFirstTimeOfTheSimulation)
+{
+	// GIVEN: a clock that nobody has set yet
+	LockstepScheduler ls;
+	EXPECT_EQ(ls.get_absolute_time(), 0u);
+	EXPECT_FALSE(ls.has_boot_time());
+	EXPECT_FALSE(ls.has_started());
+
+	// WHEN: the simulation says that the time is 0
+	ls.set_absolute_time(0);
+
+	// THEN: it has not started
+	EXPECT_FALSE(ls.has_started());
+
+	// WHEN: it goes on
+	ls.set_absolute_time(some_time_us);
+
+	// THEN: it has started
+	EXPECT_TRUE(ls.has_started());
+}
+
+TEST(LockstepSchedulerBoot, StandsAtTheBootTime)
+{
+	// GIVEN: a clock with a boot time that can be told from "never"
+	LockstepScheduler ls;
+	ls.set_boot_time(1);
+	EXPECT_TRUE(ls.has_boot_time());
+	EXPECT_EQ(ls.get_absolute_time(), 1u);
+	EXPECT_FALSE(ls.has_started());
+
+	// WHEN: the simulation makes its first step
+	ls.set_absolute_time(4000);
+
+	// THEN: the time is that of the step
+	EXPECT_EQ(ls.get_absolute_time(), 4000u);
+	EXPECT_TRUE(ls.has_started());
+}
