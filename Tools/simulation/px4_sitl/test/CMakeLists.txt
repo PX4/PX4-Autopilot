@@ -60,11 +60,11 @@ if(PX4)
 	add_test(NAME header_example COMMAND program_tests --gtest_filter=HeaderExample.*)
 	add_test(NAME real_time COMMAND real_time ${PX4} "flight in real time" 2 2) # nobody flies it here
 
-	foreach(example one_vehicle four_vehicles program_in_c)
+	foreach(example one_vehicle four_vehicles program_in_c same_flight_twice)
 		add_test(NAME ${example} COMMAND ${example} ${PX4} "flight of ${example}")
 	endforeach()
 
-	set_tests_properties(header_example real_time one_vehicle four_vehicles program_in_c PROPERTIES RESOURCE_LOCK "PX4 number 0")
+	set_tests_properties(header_example real_time one_vehicle four_vehicles program_in_c same_flight_twice PROPERTIES RESOURCE_LOCK "PX4 number 0")
 endif()
 
 # The interface next to headers that turn common words into macros, before and behind them. It only has to compile

@@ -36,8 +36,9 @@ if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
 	add_executable(one_vehicle examples/one_vehicle.cpp)
 	add_executable(four_vehicles examples/four_vehicles.cpp)
 	add_executable(real_time examples/real_time.cpp)
+	add_executable(same_flight_twice examples/same_flight_twice.cpp)
 
-	foreach(example header_example one_vehicle four_vehicles real_time)
+	foreach(example header_example one_vehicle four_vehicles real_time same_flight_twice)
 		target_link_libraries(${example} PRIVATE px4_sitl)
 	endforeach()
 
