@@ -305,7 +305,7 @@ TEST_F(ShellTest, StartupScriptsNeedNoOtherShell)
 {
 	const std::regex problem("[0-9]: (unsupported|syntax error).*$");
 	const std::regex command("\\(([^ ()]+)");
-	const std::set<std::string> not_on_windows{"px4-rc.gzsim", "px4-rc.rotorpy", "px4-rc.zenoh"}; // free to use any program
+	const std::set<std::string> not_on_windows{"px4-rc.rotorpy", "px4-rc.zenoh"}; // free to use any program
 
 	for (const char *const directory : {"ROMFS/px4fmu_common/init.d-posix", "posix-configs/SITL"}) {
 		for (const auto &entry : std::filesystem::recursive_directory_iterator(source(directory))) {
