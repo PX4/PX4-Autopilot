@@ -55,6 +55,7 @@ static constexpr int MAX_ANALOG_BATTERIES = 2;
 static constexpr instance_param::Family<float, MAX_ANALOG_BATTERIES, 1> V_DIV{"BAT${i}_V_DIV"};
 static constexpr instance_param::Family<float, MAX_ANALOG_BATTERIES, 1> A_PER_V{"BAT${i}_A_PER_V"};
 static constexpr instance_param::Family<int32_t, MAX_ANALOG_BATTERIES, 1> V_CHANNEL{"BAT${i}_V_CHANNEL"};
+static constexpr instance_param::Family<int32_t, MAX_ANALOG_BATTERIES, 1> I_CHANNEL{"BAT${i}_I_CHANNEL"};
 static constexpr instance_param::Family<float, MAX_ANALOG_BATTERIES, 1> V_FILT{"BAT${i}_V_FILT"};
 static constexpr instance_param::Family<float, MAX_ANALOG_BATTERIES, 1> I_FILT{"BAT${i}_I_FILT"};
 
@@ -68,6 +69,7 @@ AnalogBattery::AnalogBattery(int index, ModuleParams *parent, const int sample_i
 	_analog_param_handles.v_div = V_DIV.find(index);
 	_analog_param_handles.a_per_v = A_PER_V.find(index);
 	_analog_param_handles.v_channel = V_CHANNEL.find(index);
+	_analog_param_handles.i_channel = I_CHANNEL.find(index);
 	_analog_param_handles.v_filt = V_FILT.find(index);
 	_analog_param_handles.i_filt = I_FILT.find(index);
 }
@@ -140,7 +142,12 @@ int AnalogBattery::get_voltage_channel()
 
 int AnalogBattery::get_current_channel()
 {
-	return DEFAULT_I_CHANNEL[_index - 1];
+	if (_analog_params.i_channel >= 0) {
+		return _analog_params.i_channel;
+
+	} else {
+		return DEFAULT_I_CHANNEL[_index - 1];
+	}
 }
 
 void
@@ -149,6 +156,7 @@ AnalogBattery::updateParams()
 	param_get(_analog_param_handles.v_div, &_analog_params.v_div);
 	param_get(_analog_param_handles.a_per_v, &_analog_params.a_per_v);
 	param_get(_analog_param_handles.v_channel, &_analog_params.v_channel);
+	param_get(_analog_param_handles.i_channel, &_analog_params.i_channel);
 	param_get(_analog_param_handles.v_offs_cur, &_analog_params.v_offs_cur);
 	param_get(_analog_param_handles.v_filt, &_analog_params.v_filt);
 	param_get(_analog_param_handles.i_filt, &_analog_params.i_filt);
