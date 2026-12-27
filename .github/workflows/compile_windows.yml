@@ -63,7 +63,8 @@ jobs:
         id: scope
         run: |
           if [ "$GITHUB_EVENT_NAME" != pull_request ] || ! git diff --quiet HEAD^1 -- boards/px4/sitl cmake \
-            CMakeLists.txt Makefile platforms/posix Tools/setup/windows .github/workflows/compile_windows.yml; then
+            CMakeLists.txt Makefile platforms/posix Tools/setup/windows .github/workflows/compile_windows.yml \
+            src/modules/simulation/gz_* ROMFS/px4fmu_common/init.d-posix/px4-rc.gzsim; then
             echo "all=true" >> "$GITHUB_OUTPUT"
           fi
 
@@ -97,7 +98,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        toolchain: [gcc, msvc, clang]
+        toolchain: [gcc, msvc, clang, gazebo]
     defaults:
       run:
         shell: powershell # of every Windows 10 and 11
@@ -107,7 +108,10 @@ jobs:
       # longest path that the build allows. A fork with another name builds at the top
       DIRECTORY: ${{ endsWith(github.repository, '/PX4-Autopilot') && 'firstname.lastname/projects' || '.' }}
       ENVIRONMENT: ${{ matrix.toolchain == 'gcc' && 'default' || matrix.toolchain }}
+      TARGET: ${{ matrix.toolchain == 'gazebo' && 'px4_sitl' || 'px4_sitl_sih' }}
+      VEHICLE: ${{ matrix.toolchain == 'gazebo' && 'gz_x500' || 'sihsim_quadx' }}
       BUILD_DIR: build/px4_sitl_sih${{ matrix.toolchain != 'gcc' && format('_{0}', matrix.toolchain) || '' }}
+      HEADLESS: 1 # the runners have no graphics card for the window of Gazebo
     steps:
       - uses: actions/checkout@v6
         with:
@@ -134,10 +138,11 @@ jobs:
           pixi $install
           if ($LASTEXITCODE) { pixi $install }
 
-      - name: Build px4_sitl_sih
-        run: pixi run --locked -m Tools\setup\windows -e $env:ENVIRONMENT make px4_sitl_sih
+      - name: Build PX4
+        run: pixi run --locked -m Tools\setup\windows -e $env:ENVIRONMENT make $env:TARGET
 
       - uses: actions/upload-artifact@v7
+        if: matrix.toolchain != 'gazebo' # the flights below are with SIH
         with:
           name: px4-windows-${{ matrix.toolchain }}
           path: |
@@ -150,7 +155,7 @@ jobs:
       # With the echo of cmd, because PowerShell sends a byte order mark first
       - name: Start PX4 and end it at its prompt
         timeout-minutes: 3
-        run: cmd /c "echo shutdown| pixi run --locked -m Tools\setup\windows -e $env:ENVIRONMENT make px4_sitl_sih sihsim_quadx"
+        run: cmd /c "echo shutdown| pixi run --locked -m Tools\setup\windows -e $env:ENVIRONMENT make $env:TARGET $env:VEHICLE"
 
       - name: Say where to get help
         if: failure()
