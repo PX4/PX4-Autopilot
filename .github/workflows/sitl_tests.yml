@@ -105,6 +105,25 @@ jobs:
         run: test/mavsdk_tests/mavsdk_test_runner.py --speed-factor 10 --abort-early --model ${{matrix.config.model}} --build-dir build/${PX4_SITL_TARGET}/ test/mavsdk_tests/configs/${PX4_TEST_CONFIG} --verbose --force-color
         timeout-minutes: 45
 
+      # What steps PX4 from another program, see docs/en/simulation/custom_simulator.md. One of these programs breaks every rule
+      - name: Test PX4 in a simulator of one's own
+        if: matrix.config.build_type == 'AddressSanitizer' || matrix.config.build_type == 'UndefinedBehaviorSanitizer'
+        env:
+          ASAN_OPTIONS: detect_leaks=0 # the search takes longer than px4 has to end
+        run: |
+          cmake -S Tools/simulation/px4_sitl -B build/px4_sitl -DBUILD_TESTING=ON -DPX4=$PWD/build/px4_sitl_default/bin/px4
+          cmake --build build/px4_sitl --parallel
+          ctest --test-dir build/px4_sitl --parallel 4 --output-on-failure
+        timeout-minutes: 15
+
+      # In place of SIH a small simulator steps PX4. Whoever flies it notices no difference
+      - name: Fly a mission in a simulator of one's own
+        if: matrix.config.build_type == 'AddressSanitizer'
+        run: |
+          build/px4_sitl/real_time build/px4_sitl_default/bin/px4 logs/real_time 600 5 &
+          python3 -m pytest test/mavsdk_tests/test_multicopter_mission.py -k square_mission_with_return --speed-factor 5
+        timeout-minutes: 10
+
       - name: Upload failed logs
         if: failure()
         uses: actions/upload-artifact@v7

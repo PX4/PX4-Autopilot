@@ -96,6 +96,18 @@ jobs:
             --log-dir logs/ros-sih-${{ matrix.middleware }}
         timeout-minutes: 45
 
+      # In place of SIH a small simulator steps PX4, see docs/en/simulation/custom_simulator.md. Whoever flies it notices no difference
+      - name: Fly with ROS 2 in a simulator of one's own
+        if: matrix.middleware == 'uxrce_dds'
+        run: |
+          source /opt/px4_ros2_ci/install/setup.bash
+          cmake -S Tools/simulation/px4_sitl -B build/px4_sitl_object
+          cmake --build build/px4_sitl_object
+          MicroXRCEAgent udp4 -p 8888 > logs/agent.log &
+          build/px4_sitl_object/real_time build/px4_sitl_sih/bin/px4 logs/real_time 600 &
+          /opt/px4_ros2_ci/build/px4_ros2_cpp/integration_tests --gtest_filter=ModesTest.runExecutorAutonomous
+        timeout-minutes: 10
+
       - uses: ./.github/actions/save-ccache
         if: always() && steps.ccache.outcome == 'success'
         with:

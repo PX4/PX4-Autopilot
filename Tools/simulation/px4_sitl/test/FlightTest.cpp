@@ -356,3 +356,28 @@ TEST_F(SimulationPrograms, StartAgainAtOnce)
 	std::nth_element(times.begin(), times.begin() + 20, times.end());
 	RecordProperty("start", to_ms(times[20]));
 }
+
+TEST_F(SimulationPrograms, LeaveTheAirspeedToPx4IfTheyAskForIt)
+{
+	// GIVEN: a program that has the true state of a plane and no airspeed sensor, which not every vehicle has
+	auto attitude = vehicle.writer<VehicleAttitude>("vehicle_attitude_groundtruth");
+	auto position = vehicle.writer<VehicleLocalPosition>("vehicle_local_position_groundtruth");
+	auto global_position = vehicle.writer<VehicleGlobalPosition>("vehicle_global_position_groundtruth");
+	const auto airspeed = vehicle.reader<DifferentialPressure>();
+	options.sensors_from_ground_truth = true;
+	options.environment = {"PX4_PARAM_SENS_EN_ARSPDSIM=1"};
+	ASSERT_EQ(vehicle.start(options), Result::Ok) << vehicle.problem();
+
+	// WHEN: the plane flies north at 20 m/s
+	for (uint64_t time = 4000; time <= 1000000; time += 4000) {
+		attitude.write({0, {1.f, 0.f, 0.f, 0.f}});
+		VehicleLocalPosition local;
+		local.vx = 20.f;
+		position.write(local);
+		global_position.write({0, 47.397742, 8.545594, 488.f, 0.f, 0.f, {}});
+		ASSERT_EQ(vehicle.step(time), Result::Ok) << vehicle.problem();
+	}
+
+	// THEN: PX4 makes the pressure that belongs to it, 0.5 * 1.17 kg/m^3 * (20 m/s)^2
+	EXPECT_NEAR(airspeed.latest().differential_pressure_pa, 234.f, 20.f);
+}

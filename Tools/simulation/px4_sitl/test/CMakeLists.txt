@@ -54,6 +54,8 @@ target_link_libraries(program_in_c PRIVATE vehicle $<$<PLATFORM_ID:Linux>:m>)
 
 if(PX4)
 	add_tests(flight_tests FlightTest.cpp)
+	add_tests(bad_program_tests BadProgramTest.cpp)
+	target_include_directories(bad_program_tests PRIVATE ../../../../src/modules/simulation/simulator_link/test) # its other half
 	add_tests(program_tests ProgramTest.cpp)
 	add_test(NAME header_example COMMAND program_tests --gtest_filter=HeaderExample.*)
 	add_test(NAME real_time COMMAND real_time ${PX4} "flight in real time" 2 2) # nobody flies it here
