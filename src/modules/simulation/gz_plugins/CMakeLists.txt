@@ -90,10 +90,10 @@ if (gz-transport_FOUND)
 
     set(px4_gz_plugin_targets MovingPlatformController TemplatePlugin GenericMotorModelPlugin BuoyancySystemPlugin SpacecraftThrusterModelPlugin MotorFailurePlugin AirSpeedPlugin)
 
-    # The optical flow plugin needs OpenCV, which not every Gazebo installation
-    # brings along (the conda-forge environment for Windows does not).
+    # The optical flow plugin needs OpenCV, which the Gazebo environment for
+    # Windows does not bring along. Elsewhere the plugin stops the build without it.
     find_package(OpenCV QUIET COMPONENTS core imgproc)
-    if (OpenCV_FOUND)
+    if (OpenCV_FOUND OR NOT WIN32)
         add_subdirectory(optical_flow)
         list(APPEND px4_gz_plugin_targets OpticalFlowSystem)
     else()
