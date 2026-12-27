@@ -265,6 +265,7 @@ These are the estimators, the controllers and the outputs, so the motor outputs 
 The commander (arming and flight modes), the navigator (missions), MAVLink and timers run in threads of their own, and on a busy computer they can come some steps later.
 So do not expect a new flight mode or an answer to a command in a certain step.
 Wait for it, and look at its `timestamp` if you have to know when it was sent.
+With `Options::repeatable` they have finished as well, see [Repeat a Flight](#repeat).
 
 ## Errors and Logs
 
@@ -393,6 +394,65 @@ These options help if you fly thousands of times, for tests or for training:
   PX4 saves parameters, missions and the state of its calibration in there, so a second flight in the same directory does not begin like the first one.
 - `ports`: Set it to `px4_sitl::Ports::Closed` if no ground control station has to connect.
 - `environment`: `PX4_PARAM_SDLOG_BACKEND=0` switches off the flight logs, which take more than 10 MB for each simulated minute.
+
+## Repeat a Flight {#repeat}
+
+Two flights with the same sensors differ a little, because the threads of PX4 run side by side.
+Set `Options::repeatable`, and PX4 runs them one at a time and always in the same order.
+The same start and the same input then give the same flight, down to the last bit.
+This only holds for the same `px4` on the same type of processor.
+
+You can repeat a flight in which something went wrong, or compare two versions of your own code.
+
+The example [same_flight_twice.cpp](https://github.com/PX4/PX4-Autopilot/blob/main/Tools/simulation/px4_sitl/examples/same_flight_twice.cpp) flies twice, the second time on a busy computer, and compares every sample:
+
+```sh
+build/px4_sitl_examples/same_flight_twice build/px4_sitl_sih/bin/px4 flights
+```
+
+For your own program:
+
+- Set `Options::ports` to `px4_sitl::Ports::Closed`, because messages from outside come at another time in each flight.
+  `start()` refuses a flight that repeats with open ports.
+- Begin each flight with a copy of the same directory, or with a new one.
+- Use the same random numbers for the noise of your sensors.
+
+A finished step then means that all threads of PX4 have finished their work, also commander and navigator.
+A step takes longer than without this option.
+
+You can compare every value of every topic, except for `cpuload` and `logger_status`, which measure your computer.
+Compare the texts of `log_message` and `mavlink_log` only up to their first zero, because PX4 does not clear the bytes behind them.
+
+### Missions Without a Ground Control Station
+
+No ground control station can connect to a flight that repeats.
+To fly a mission in it:
+
+1. Start PX4 once with the default ports, and upload the mission.
+   Read the topic `mission` while you do this, and keep its last message.
+2. Call `stop()`, and keep the directory of the vehicle.
+3. For each flight, copy the directory, start PX4 in the copy, and write the kept message in the first step, with `timestamp` 0.
+4. Select mission mode and arm with [VehicleCommand](../msg_docs/VehicleCommand.md).
+
+### Modules in a Flight That Repeats
+
+This section is for you if you write modules for PX4: they take part in the turns as well.
+A thread keeps its turn until it waits in a function of PX4, such as `px4_usleep()`, `px4_poll()` or `px4_sem_wait()`, or until the `Run()` of its work item returns.
+Follow these rules:
+
+- Use a work queue, `px4_task_spawn_cmd()` or `px4_pthread_create()`.
+  What a thread from `pthread_create()` or `std::thread` does comes at another time in each flight.
+- Wait for another thread of PX4 only with the functions above.
+  In a loop with `usleep()`, or with `pthread_cond_wait()`, your thread keeps its turn, and the other one never gets one.
+- Do not hold a `pthread_mutex_t` while you wait.
+  The next thread that locks it keeps its turn for ever.
+- If only something outside of PX4 can end the wait, such as a message on a socket, call `px4_lockstep_leave()` before it and `px4_lockstep_enter()` after it.
+  What your thread does after that does not repeat.
+
+A wait that ends by itself, such as writing a file, needs nothing: the step takes longer, and the flight still repeats.
+
+If a thread keeps its turn, the simulation stands still, and PX4 prints after 5 seconds that `my_module has kept its turn for 5 s`.
+This can also be a thread that waits for a mutex, while the thread that has the mutex waits for its turn.
 
 ## Airframes
 
