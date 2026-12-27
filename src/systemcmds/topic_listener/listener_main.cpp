@@ -114,7 +114,7 @@ void listener(const orb_id_t &id, unsigned num_msgs, int topic_instance,
 		fds[1].fd = sub;
 		fds[1].events = POLLIN;
 
-		while (msgs_received < num_msgs) {
+		while (msgs_received < num_msgs && !px4_client_disconnected()) {
 
 			if (px4_poll(&fds[0], 2, int(MESSAGE_TIMEOUT_S * 1000)) > 0) {
 

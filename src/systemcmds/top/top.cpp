@@ -82,7 +82,7 @@ extern "C" __EXPORT int top_main(int argc, char *argv[])
 		return 0;
 	}
 
-	for (;;) {
+	while (!px4_client_disconnected()) {
 		print_load(STDOUT_FILENO, &load);
 
 		/* Sleep 200 ms waiting for user input five times ~ 1s */

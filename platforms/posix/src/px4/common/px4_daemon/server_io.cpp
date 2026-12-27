@@ -49,6 +49,7 @@
 #include <sys/types.h>
 
 #include <px4_platform_common/log.h>
+#include <px4_platform_common/tasks.h>
 
 #include "server.h"
 #include <px4_daemon/server_io.h>
@@ -82,4 +83,16 @@ FILE *get_stdout(bool *isatty_)
 	if (isatty_) { *isatty_ = thread_data_ptr->is_atty; }
 
 	return thread_data_ptr->thread_stdout;
+}
+
+bool px4_client_disconnected()
+{
+	if (!Server::is_running() || !Server::has_pthread_key()) {
+		return false;
+	}
+
+	Server::CmdThreadSpecificData *thread_data_ptr = static_cast<Server::CmdThreadSpecificData *>(pthread_getspecific(
+				Server::get_pthread_key()));
+
+	return thread_data_ptr != nullptr && thread_data_ptr->client_disconnected.load();
 }

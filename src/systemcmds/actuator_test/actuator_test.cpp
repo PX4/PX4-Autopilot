@@ -44,6 +44,7 @@
 #include <uORB/Publication.hpp>
 #include <uORB/topics/actuator_test.h>
 #include <math.h>
+#include <poll.h>
 
 extern "C" __EXPORT int actuator_test_main(int argc, char *argv[]);
 
@@ -154,11 +155,19 @@ int actuator_test_main(int argc, char *argv[])
 
 				/* stop on any user request */
 				PX4_INFO("Press Enter to stop");
-				char c;
-				ssize_t ret = read(0, &c, 1);
+				struct pollfd fds {};
+				fds.fd = 0; /* stdin */
+				fds.events = POLLIN;
 
-				if (ret < 0) {
-					PX4_ERR("read failed: %i", errno);
+				while (!px4_client_disconnected() && poll(&fds, 1, 200) == 0) {}
+
+				if (fds.revents & POLLIN) {
+					char c;
+					ssize_t ret = read(0, &c, 1);
+
+					if (ret < 0) {
+						PX4_ERR("read failed: %i", errno);
+					}
 				}
 
 				actuator_test(function, NAN, 0, true);
@@ -169,7 +178,7 @@ int actuator_test_main(int argc, char *argv[])
 
 		} else if (strcmp("iterate-motors", argv[myoptind]) == 0) {
 			value = 0.15f;
-			for (int i = 0; i < actuator_test_s::MAX_NUM_MOTORS; ++i) {
+			for (int i = 0; i < actuator_test_s::MAX_NUM_MOTORS && !px4_client_disconnected(); ++i) {
 				PX4_INFO("Motor %i (%.0f%%)", i, (double)(value*100.f));
 				actuator_test(actuator_test_s::FUNCTION_MOTOR1+i, value, 400, false);
 				px4_usleep(600000);
@@ -178,7 +187,7 @@ int actuator_test_main(int argc, char *argv[])
 
 		} else if (strcmp("iterate-servos", argv[myoptind]) == 0) {
 			value = 0.3f;
-			for (int i = 0; i < actuator_test_s::MAX_NUM_SERVOS; ++i) {
+			for (int i = 0; i < actuator_test_s::MAX_NUM_SERVOS && !px4_client_disconnected(); ++i) {
 				PX4_INFO("Servo %i (%.0f%%)", i, (double)(value*100.f));
 				actuator_test(actuator_test_s::FUNCTION_SERVO1+i, value, 800, false);
 				px4_usleep(1000000);

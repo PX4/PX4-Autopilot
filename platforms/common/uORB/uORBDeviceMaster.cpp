@@ -331,7 +331,7 @@ void uORB::DeviceMaster::showTop(char **topic_filter, int num_filters)
 
 	hrt_abstime start_time = hrt_absolute_time();
 
-	while (!quit) {
+	while (!quit && !px4_client_disconnected()) {
 
 #ifndef __PX4_QURT
 

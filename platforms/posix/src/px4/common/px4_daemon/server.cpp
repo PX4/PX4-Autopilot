@@ -191,17 +191,21 @@ Server::_server_main()
 				setvbuf(thread_stdout, nullptr, _IOLBF, BUFSIZ);
 
 				// Start a new thread to handle the client.
-				pthread_t *thread = &_fd_to_thread[client];
-				int ret = pthread_create(thread, nullptr, Server::_handle_client, thread_stdout);
+				CmdThreadSpecificData *thread_data = new CmdThreadSpecificData;
+				thread_data->thread_stdout = thread_stdout;
+				pthread_t thread;
+				int ret = pthread_create(&thread, nullptr, Server::_handle_client, thread_data);
 
 				if (ret != 0) {
 					PX4_ERR("could not start pthread (%i)", ret);
-					_fd_to_thread.erase(client);
+					delete thread_data;
 					fclose(thread_stdout);
 
 				} else {
+					_fd_to_thread[client] = thread_data;
+
 					// We won't join the thread, so detach to automatically release resources at its end
-					pthread_detach(*thread);
+					pthread_detach(thread);
 
 					// Start listening for the client hanging up.
 					poll_fds.push_back(pollfd {client, POLLHUP, 0});
@@ -219,13 +223,15 @@ Server::_server_main()
 				auto thread = _fd_to_thread.find(poll_fds[i].fd);
 
 				if (thread != _fd_to_thread.end()) {
-					// Thread is still running, so we cancel it.
-					// TODO: use a more graceful exit method to avoid resource leaks
-					pthread_cancel(thread->second);
+					// Thread is still running. We can't cancel it: it may hold a lock, or a topic may
+					// refer to its stack. So let the command end, the thread then closes the connection.
+					thread->second->client_disconnected.store(true);
 					_fd_to_thread.erase(thread);
+
+				} else {
+					fclose(stdouts[i - 1]);
 				}
 
-				fclose(stdouts[i - 1]);
 				stdouts.erase(stdouts.begin() + i - 1);
 				poll_fds.erase(poll_fds.begin() + i);
 
@@ -245,7 +251,11 @@ Server::_server_main()
 void
 *Server::_handle_client(void *arg)
 {
-	FILE *out = (FILE *)arg;
+	// We register thread specific data. This is used for PX4_INFO (etc.) log calls.
+	CmdThreadSpecificData *thread_data = static_cast<CmdThreadSpecificData *>(arg);
+	(void)pthread_setspecific(_instance->_key, (void *)thread_data);
+
+	FILE *out = thread_data->thread_stdout;
 	int fd = fileno(out);
 
 	// Read until the end of the incoming stream.
@@ -257,7 +267,7 @@ void
 		ssize_t n_read = read(fd, &cmd[n], cmd.size() - n);
 
 		if (n_read <= 0) {
-			_cleanup(fd);
+			_cleanup(thread_data);
 			return nullptr;
 		}
 
@@ -270,24 +280,13 @@ void
 	}
 
 	if (cmd.size() < 2) {
-		_cleanup(fd);
+		_cleanup(thread_data);
 		return nullptr;
 	}
 
 	// Last byte is 'isatty'.
-	uint8_t isatty = cmd.back();
+	thread_data->is_atty = cmd.back();
 	cmd.pop_back();
-
-	// We register thread specific data. This is used for PX4_INFO (etc.) log calls.
-	CmdThreadSpecificData *thread_data_ptr = static_cast<CmdThreadSpecificData *>(pthread_getspecific(_instance->_key));
-
-	if (thread_data_ptr == nullptr) {
-		thread_data_ptr = new CmdThreadSpecificData;
-		thread_data_ptr->thread_stdout = out;
-		thread_data_ptr->is_atty = isatty;
-
-		(void)pthread_setspecific(_instance->_key, (void *)thread_data_ptr);
-	}
 
 	// Run the actual command.
 	int retval = Pxh::process_line(cmd, true);
@@ -302,24 +301,34 @@ void
 	// Flush the FILE*'s buffer before we shut down the connection.
 	fflush(out);
 
-	_cleanup(fd);
+	_cleanup(thread_data);
 	return nullptr;
 }
 
 void
-Server::_cleanup(int fd)
+Server::_cleanup(CmdThreadSpecificData *thread_data)
 {
-	_instance->_lock();
-	_instance->_fd_to_thread.erase(fd);
-	_instance->_unlock();
+	FILE *out = thread_data->thread_stdout;
+	int fd = fileno(out);
 
-	// We can't close() the fd here, since the main thread is probably
-	// polling for it: close()ing it causes a race condition.
-	// So, we only call shutdown(), which causes the main thread to register a
-	// 'POLLHUP', such that the main thread can close() it for us.
-	// We already removed this thread from _fd_to_thread, so there is no risk
-	// of the main thread trying to cancel this thread after it already exited.
-	shutdown(fd, SHUT_RDWR);
+	_instance->_lock();
+
+	if (thread_data->client_disconnected.load()) {
+		// The main thread does not poll for the fd anymore.
+		fclose(out);
+
+	} else {
+		// We can't close() the fd here, since the main thread is probably
+		// polling for it: close()ing it causes a race condition.
+		// So, we only call shutdown(), which causes the main thread to register a
+		// 'POLLHUP', such that the main thread can close() it for us.
+		// We remove this thread from _fd_to_thread, so there is no risk of the
+		// main thread using thread_data after this thread already exited.
+		_instance->_fd_to_thread.erase(fd);
+		shutdown(fd, SHUT_RDWR);
+	}
+
+	_instance->_unlock();
 }
 
 } //namespace px4_daemon

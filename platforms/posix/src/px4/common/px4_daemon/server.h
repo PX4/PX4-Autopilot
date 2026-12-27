@@ -55,6 +55,8 @@
 #include <pthread.h>
 #include <map>
 
+#include <px4_platform_common/atomic.h>
+
 #include "sock_protocol.h"
 
 
@@ -77,7 +79,8 @@ public:
 
 	struct CmdThreadSpecificData {
 		FILE *thread_stdout; // stdout of this thread
-		bool is_atty; // whether file descriptor refers to a terminal
+		bool is_atty{false}; // whether file descriptor refers to a terminal
+		px4::atomic_bool client_disconnected{false}; // set if the client hangs up before the command ends
 	};
 
 	static bool is_running()
@@ -110,11 +113,11 @@ private:
 	}
 
 	static void *_handle_client(void *arg);
-	static void _cleanup(int fd);
+	static void _cleanup(CmdThreadSpecificData *thread_data);
 
 	pthread_t _server_main_pthread;
 
-	std::map<int, pthread_t> _fd_to_thread;
+	std::map<int, CmdThreadSpecificData *> _fd_to_thread;
 	pthread_mutex_t _mutex; ///< Protects _fd_to_thread.
 
 	pthread_key_t _key{};
