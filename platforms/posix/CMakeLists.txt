@@ -69,6 +69,12 @@ target_link_libraries(px4
 		parameters
 )
 
+# A shell inside of px4, for simulations. A px4 for a real vehicle has /bin/sh
+if(WIN32 OR TARGET modules__simulation__simulator_link)
+	target_sources(px4 PRIVATE src/px4/common/startup_script.cpp)
+	target_link_libraries(px4 PRIVATE px4_startup_shell)
+endif()
+
 if((NOT APPLE) AND (NOT ANDROID))
 	target_link_libraries(px4 PRIVATE rt)
 endif()
