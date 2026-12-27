@@ -139,6 +139,7 @@ private:
 	bool timestamp_last_local_position_set = false, timestamp_last_angular_velocity_set = false, timestamp_last_attitude_set = false,
 	     timestamp_last_trajectory_setpoint_set = false, timestamp_last_vehicle_status_set = false;
 	bool timeout_message_sent = false;
+	bool nonfinite_action_message_sent = false;
 	bool previous_trajectory_setpoint_stale = false;
 	bool previous_active = false;
 
