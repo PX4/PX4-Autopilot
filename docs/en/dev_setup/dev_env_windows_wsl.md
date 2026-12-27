@@ -14,6 +14,8 @@ The environment should in theory be able to build any target that can be built o
 The list above are those targets that are regularly tested.
 :::
 
+If you cannot install WSL2, see the community supported [Windows Native Development Environment](../dev_setup/dev_env_windows_native.md), which runs PX4 with [SIH](../sim_sih/index.md) simulation.
+
 ## Overview
 
 The [Windows Subsystem for Linux](https://learn.microsoft.com/en-us/windows/wsl/about) ([WSL2](https://learn.microsoft.com/en-us/windows/wsl/compare-versions)) allows users to install and run the [Ubuntu Development Environment](../dev_setup/dev_env_linux_ubuntu.md) on Windows, _almost_ as though we were running it on a Linux computer.

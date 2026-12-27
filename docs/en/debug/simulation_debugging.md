@@ -170,6 +170,31 @@ You can also start your simulation, and _then_ attach `gdb`:
 
    You should now have a GDB interface to debug with.
 
+## Windows {#windows}
+
+In the [Windows Native Development Environment](../dev_setup/dev_env_windows_native.md) you can debug PX4 with LLDB.
+Pixi installs it when you use it for the first time:
+
+```powershell
+cd C:\px4
+$env:PX4_SIM_MODEL = "sihsim_quadx"
+pixi exec -s lldb lldb .\build\px4_sitl_sih\bin\px4.exe
+```
+
+For example, to stop at the start of the `commander` command, enter these commands in LLDB:
+
+```sh
+breakpoint set --name commander_main
+run
+```
+
+PX4 and its shell run in a second window.
+To stop PX4 while it runs, press **CTRL+C** in the LLDB window.
+
+If you build PX4 with [Visual C++ or Clang](../dev_setup/dev_env_windows_native.md#compilers), you can use _Visual Studio_ instead.
+Start PX4 as usual, and then select **Debug > Attach to Process**, `px4.exe`, and **Attach**.
+You can then open PX4 source files and set breakpoints in them.
+
 ## Compiler optimization
 
 It is possible to suppress compiler optimization for given executables and/or modules (as added by cmake with `add_executable` or `add_library`) when configuring

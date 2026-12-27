@@ -16,6 +16,8 @@ Questions about these tools should be raised on the [discussion forums](../contr
   - [CentOS Linux](../dev_setup/dev_env_linux_centos.md)
   - [Arch Linux](../dev_setup/dev_env_linux_arch.md)
   - [Virtual Machine](../dev_setup/dev_env_linux_ubuntu.md#virtual_machine): Ubuntu in a virtual machine, for example on Windows.
+  - [Windows Native (CMD/PowerShell)](../dev_setup/dev_env_windows_native.md): PX4 with SIH simulation on Windows 11, without WSL2 or a virtual machine.
+    - [Maintaining Windows Native Support](../dev_setup/dev_env_windows_native_maintenance.md)
 - IDEs
   - [Qt Creator IDE](../dev_setup/qtcreator.md)
 - [Simulators](../simulation/community_supported_simulators.md) — [Simulation-In-Hardware](../sim_sih/index.md), [FlightGear](../sim_flightgear/index.md), [JSBSim](../sim_jsbsim/index.md), [AirSim](../sim_airsim/index.md), [HITL](../simulation/hitl.md)

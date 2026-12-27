@@ -251,6 +251,7 @@ Please continue reading for [upgrade instructions](#upgrade-guide).
 - SIH can simulate up to three IMUs, each with its own noise, to test IMU redundancy and failover: set [SIH_IMU_COUNT](../advanced_config/parameter_reference.md#SIH_IMU_COUNT) (default `1`). See [SIH > Multiple IMUs](../sim_sih/index.md#multiple-imus). ([PX4-Autopilot#30086](https://github.com/PX4/PX4-Autopilot/pull/30086))
 - SIH can load the terrain elevation from a GeoTIFF file, set with the `PX4_SIH_TERRAIN` environment variable (rovers are not supported). The `terrain_alt` field of `vehicle_global_position_groundtruth` is now the terrain altitude, instead of the vehicle's height above its start position, also on flat ground. See [SIH > Terrain Elevation (DEM)](../sim_sih/index.md#terrain). ([PX4-Autopilot#29619](https://github.com/PX4/PX4-Autopilot/pull/29619))
 - Gazebo: the GNSS failure injection commands (`failure gps off`, `stuck` and `wrong`) now apply to the NavSat data published by the gz bridge, consistent with the other simulator paths. ([PX4-Autopilot#28398](https://github.com/PX4/PX4-Autopilot/pull/28398))
+- <Badge type="warning" text="Experimental" /> SITL: [Windows Native Development Environment (CMD/PowerShell)](../dev_setup/dev_env_windows_native.md) for building and running PX4 on Windows without WSL2, with [SIH](../sim_sih/index.md) or [your own simulator](../simulation/index.md#custom_simulator). It is community supported, and does not support Gazebo. ([PX4-Autopilot#27297](https://github.com/PX4/PX4-Autopilot/pull/27297))
 
 ### Debug & Logging
 
