@@ -10,6 +10,7 @@ cmake_minimum_required(VERSION 3.22) # gtest_discover_tests(TEST_FILTER)
 
 set(PX4 "" CACHE FILEPATH "The program bin/px4 of a build of PX4, or the library, for the tests that fly")
 set(PX4_ETC "" CACHE PATH "PX4's folder etc for the library, if it does not lie next to bin")
+set(PX4_LIBRARY "" CACHE FILEPATH "If PX4 is the program: the library of the same build, for the test that compares both")
 
 include(FetchContent)
 include(GoogleTest)
@@ -67,6 +68,12 @@ elseif(PX4)
 	add_tests(bad_program_tests BadProgramTest.cpp)
 	target_include_directories(bad_program_tests PRIVATE ../../../../src/modules/simulation/simulator_link/test) # its other half
 	add_tests(program_tests ProgramTest.cpp)
+
+	if(PX4_LIBRARY)
+		add_tests(inside_tests InsideTest.cpp)
+		target_compile_definitions(inside_tests PRIVATE PX4_LIBRARY="${PX4_LIBRARY}")
+	endif()
+
 	add_test(NAME header_example COMMAND program_tests --gtest_filter=HeaderExample.*)
 	add_test(NAME real_time COMMAND real_time ${PX4} "flight in real time" 2 2) # nobody flies it here
 

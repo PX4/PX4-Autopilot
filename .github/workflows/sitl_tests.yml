@@ -105,6 +105,17 @@ jobs:
         run: test/mavsdk_tests/mavsdk_test_runner.py --speed-factor 10 --abort-early --model ${{matrix.config.model}} --build-dir build/${PX4_SITL_TARGET}/ test/mavsdk_tests/configs/${PX4_TEST_CONFIG} --verbose --force-color
         timeout-minutes: 45
 
+      # In one configuration of the matrix: a C++ program flies PX4, with a px4 beside it and with PX4 inside. It comes after the MAVSDK
+      # tests: they do not start while the list of processes has a px4, and this step leaves dead ones in it
+      - name: Run the tests of Tools/simulation/px4_sitl
+        if: matrix.config.model == 'quadx_flow'
+        run: |
+          cmake --build build/px4_sitl_default --target px4_library
+          cmake -S Tools/simulation/px4_sitl -B build/px4_sitl -G Ninja -DBUILD_TESTING=ON \
+            -DPX4=$PWD/build/px4_sitl_default/bin/px4 -DPX4_LIBRARY=$PWD/build/px4_sitl_default/bin/libpx4.so
+          cmake --build build/px4_sitl
+          ctest --test-dir build/px4_sitl --output-on-failure
+
       # What steps PX4 from another program, see docs/en/simulation/custom_simulator.md. One of these programs breaks every rule
       - name: Test PX4 in a simulator of one's own
         if: matrix.config.build_type == 'AddressSanitizer' || matrix.config.build_type == 'UndefinedBehaviorSanitizer'

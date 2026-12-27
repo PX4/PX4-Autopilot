@@ -1,0 +1,81 @@
+name: Android library
+
+on:
+  push:
+    branches:
+      - 'main'
+    paths-ignore:
+      - 'docs/**'
+  # Five minutes. Pull requests only wait for it if they change what no other job builds or flies like this. main catches the rest
+  pull_request:
+    branches:
+      - '**'
+    paths:
+      - 'boards/px4/sitl/android.px4board'
+      - 'platforms/posix/**'
+      - 'src/modules/simulation/simulator_link/**'
+      - 'Tools/simulation/px4_sitl/**'
+      - '.github/workflows/compile_android.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # PX4 as a library for an Android app. The object's flight tests run in the emulator, each in a process of its own
+  android:
+    name: Android
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      PX4_SBOM_DISABLE: 1
+      IMAGE: system-images;android-35;default;x86_64
+      NDK: 28.2.13676358 # the oldest one that PX4 supports. The one that GitHub calls the latest changes without notice
+      ON_PHONE: /data/local/tmp/px4
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          submodules: recursive
+
+      - name: Install the NDK, Ninja and Python packages
+        run: |
+          (yes || true) | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --install "ndk;$NDK" > /dev/null
+          sudo apt-get update
+          sudo apt-get install -y ninja-build
+          python3 -m venv .venv
+          .venv/bin/pip install -r Tools/setup/requirements.txt
+          echo "$PWD/.venv/bin" >> $GITHUB_PATH
+
+      - name: Build libpx4.so and the flight tests
+        run: |
+          ANDROID="-G Ninja -DCMAKE_TOOLCHAIN_FILE=$ANDROID_HOME/ndk/$NDK/build/cmake/android.toolchain.cmake -DANDROID_ABI=x86_64 -DANDROID_PLATFORM=android-28 -DANDROID_STL=c++_static"
+          cmake -S . -B build/px4_sitl_android $ANDROID -DCONFIG=px4_sitl_android
+          cmake --build build/px4_sitl_android --target px4_library
+          cmake -S Tools/simulation/px4_sitl -B build/android_flights $ANDROID -DBUILD_TESTING=ON -DCMAKE_GTEST_DISCOVER_TESTS_DISCOVERY_MODE=PRE_TEST -DPX4=$ON_PHONE/bin/libpx4.so
+          cmake --build build/android_flights --target flight_tests
+
+      - name: Start the emulator
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          echo "$ANDROID_HOME/platform-tools" >> $GITHUB_PATH
+          export ANDROID_AVD_HOME=$HOME/avd # without it one tool writes the phone where the other one does not look
+          mkdir $ANDROID_AVD_HOME
+          (yes || true) | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --install platform-tools emulator "$IMAGE" > /dev/null
+          echo no | $ANDROID_HOME/cmdline-tools/latest/bin/avdmanager create avd -n px4 -k "$IMAGE"
+          nohup $ANDROID_HOME/emulator/emulator -avd px4 -no-window -no-audio -no-boot-anim -no-snapshot > emulator.log 2>&1 &
+          timeout 300 $ANDROID_HOME/platform-tools/adb wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 1; done' || { cat emulator.log; exit 1; }
+
+      - name: Fly with PX4 inside of the program
+        run: |
+          adb shell mkdir -p $ON_PHONE/bin
+          adb push build/px4_sitl_android/bin/libpx4.so build/px4_sitl_android/bin/px4-alias.sh $ON_PHONE/bin
+          adb push build/px4_sitl_android/etc build/android_flights/test/flight_tests $ON_PHONE
+          tests=$(adb shell $ON_PHONE/flight_tests --gtest_list_tests | grep '^  ') # the step fails if there are none
+          for test in $tests; do
+            adb shell "cd $ON_PHONE && ./flight_tests --gtest_filter=SimulationPrograms.$test"
+          done

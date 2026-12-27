@@ -16,6 +16,10 @@ on:
       - 'Tools/setup/macos/**'
       - 'Tools/setup/requirements.txt'
       - '.github/workflows/compile_macos.yml'
+      - 'boards/px4/sitl/ios.px4board'
+      - 'platforms/posix/src/px4/common/px4_library.*'
+      - 'src/modules/simulation/simulator_link/**'
+      - 'Tools/simulation/px4_sitl/**'
   schedule:
     - cron: '0 6 * * 1' # Every Monday at 06:00 UTC
   workflow_dispatch:
@@ -68,6 +72,15 @@ jobs:
         source .venv/bin/activate
         make px4_sitl
 
+    # A C++ program flies PX4, with a px4 beside it and with PX4 inside
+    - name: Run the tests of Tools/simulation/px4_sitl
+      run: |
+        cmake --build build/px4_sitl_default --target px4_library
+        cmake -S Tools/simulation/px4_sitl -B build/px4_sitl -G Ninja -DBUILD_TESTING=ON \
+          -DPX4=$PWD/build/px4_sitl_default/bin/px4 -DPX4_LIBRARY=$PWD/build/px4_sitl_default/bin/libpx4.dylib
+        cmake --build build/px4_sitl
+        ctest --test-dir build/px4_sitl --output-on-failure
+
     - name: Cache - Stats after px4_sitl
       run: ccache -s
 
@@ -84,3 +97,41 @@ jobs:
       if: always() && github.event_name != 'pull_request'
       with:
         cache-primary-key: ${{ steps.ccache.outputs.cache-primary-key }}
+
+  # PX4 as a framework of an iOS app, which cannot start another program. The object's flight tests run in the simulator
+  ios:
+    runs-on: macos-15
+    timeout-minutes: 30
+    env:
+      PX4_SBOM_DISABLE: 1
+      IOS: >-
+        -G Ninja -DCMAKE_SYSTEM_NAME=iOS -DCMAKE_OSX_SYSROOT=iphonesimulator -DCMAKE_OSX_ARCHITECTURES=arm64
+        -DCMAKE_OSX_DEPLOYMENT_TARGET=17.0 -DCMAKE_MACOSX_BUNDLE=OFF
+    steps:
+    - uses: actions/checkout@v6
+      with:
+        submodules: recursive
+
+    - name: Install Python packages
+      run: |
+        python3 -m venv .venv
+        .venv/bin/pip install -r Tools/setup/requirements.txt
+        echo "$PWD/.venv/bin" >> $GITHUB_PATH
+
+    - name: Build px4.framework
+      run: |
+        cmake -S . -B build/px4_sitl_ios $IOS -DCONFIG=px4_sitl_ios
+        cmake --build build/px4_sitl_ios --target px4_library
+        plutil -extract MinimumOSVersion raw build/px4_sitl_ios/bin/px4.framework/Info.plist | grep -x 17.0 # App Store Connect asks for it
+
+    - name: Start an iPhone
+      run: |
+        xcrun simctl create px4 "iPhone 16"
+        xcrun simctl bootstatus px4 -b
+
+    - name: Fly with PX4 inside of the program
+      run: |
+        cmake -S Tools/simulation/px4_sitl -B build/ios_flights $IOS -DBUILD_TESTING=ON "-DCMAKE_CROSSCOMPILING_EMULATOR=xcrun;simctl;spawn;px4" \
+          -DPX4=$PWD/build/px4_sitl_ios/bin/px4.framework/px4 -DPX4_ETC=$PWD/build/px4_sitl_ios/bin/px4.framework/etc
+        cmake --build build/ios_flights --target flight_tests
+        ctest --test-dir build/ios_flights -R SimulationPrograms --no-tests=error --output-on-failure
