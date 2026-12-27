@@ -140,6 +140,25 @@ int Descriptors::add(int fd, int opened)
 	return 0;
 }
 
+/** fchdir must see the child's copy of a descriptor after earlier open, close or dup2 actions. */
+int copy_directory(const Object &object)
+{
+	if (object.kind != Kind::directory) {
+		return fail(ENOTDIR);
+	}
+
+	const auto &source = static_cast<const Directory &>(object);
+	HANDLE handle;
+
+	if (!DuplicateHandle(GetCurrentProcess(), source.handle(), GetCurrentProcess(), &handle, 0, FALSE, DUPLICATE_SAME_ACCESS)) {
+		return fail_windows();
+	}
+
+	Handle copy(handle);
+	auto *directory = new (std::nothrow) Directory(copy.take(), O_RDONLY, source.path());
+	return directory ? install(directory, O_CLOEXEC) : fail(ENOMEM);
+}
+
 int Descriptors::apply(const px4_posix_spawn_actions::Action &action, int &directory)
 {
 	using Kind = px4_posix_spawn_actions::Kind;
@@ -162,8 +181,12 @@ int Descriptors::apply(const px4_posix_spawn_actions::Action &action, int &direc
 		return is_open ? 0 : EBADF;
 
 	default:
+		if (action.kind == Kind::fchdir && !is_open) {
+			return EBADF;
+		}
+
 		const int next = action.kind == Kind::chdir ? px4_posix_open(directory, action.path.c_str(), O_RDONLY | O_DIRECTORY | O_CLOEXEC, 0)
-				 : px4_posix_fcntl(action.fd, F_DUPFD_CLOEXEC, 0);
+				 : copy_directory(*found->second.object);
 
 		if (next == -1) {
 			return errno;
@@ -243,8 +266,12 @@ std::vector<std::shared_ptr<Child>> children;
 
 /** The arguments of CreateProcessW(). */
 struct Program {
+	const char *name{nullptr}; ///< name given to spawn, or null if prepare_shell() already set path
+	bool searches{false};
 	std::wstring path;
 	std::wstring command_line;
+
+	int resolve(int directory);
 };
 
 /** Starts a program. Returns an error number. */
@@ -256,6 +283,11 @@ int start(Program &program, char *const variables[], Descriptors &descriptors, c
 
 	for (const px4_posix_spawn_actions::Action &action : actions) {
 		error = error != 0 ? error : descriptors.apply(action, directory);
+	}
+
+	// A relative executable or PATH entry starts in the child's directory after all file actions.
+	if (error == 0 && program.name != nullptr) {
+		error = program.resolve(directory);
 	}
 
 	Path directory_path;
@@ -351,11 +383,11 @@ bool add_argument(std::wstring &line, const char *text)
 }
 
 /** Looks for a program under its name and with ".exe". Returns an error number. */
-int find_file(const std::string &path, std::wstring &result)
+int find_file(int directory, const std::string &path, std::wstring &result)
 {
 	Path file;
 
-	if (!translate(AT_FDCWD, path.c_str(), file)) {
+	if (!translate(directory, path.c_str(), file)) {
 		return errno;
 	}
 
@@ -382,12 +414,12 @@ int find_file(const std::string &path, std::wstring &result)
 	return ENOENT;
 }
 
-int search(const std::string &name, std::wstring &result)
+int search(int directory, const std::string &name, std::wstring &result)
 {
 	int error = ENOENT;
 
-	for (const std::string &directory : search_path()) {
-		const int reason = find_file(directory + '/' + name, result);
+	for (const std::string &entry : search_path()) {
+		const int reason = find_file(directory, entry + '/' + name, result);
 
 		if (reason == 0) {
 			return 0;
@@ -405,11 +437,11 @@ struct Shell {
 	bool is_posix; ///< or it is cmd.exe
 };
 
-Shell find_shell()
+Shell find_shell(int directory)
 {
 	Shell shell{L"", true};
 
-	if (search("sh", shell.path) == 0) {
+	if (search(directory, "sh", shell.path) == 0) {
 		return shell;
 	}
 
@@ -418,7 +450,7 @@ Shell find_shell()
 
 	for (const HKEY root : {HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE}) {
 		if (RegGetValueW(root, L"SOFTWARE\\GitForWindows", L"InstallPath", RRF_RT_REG_SZ, nullptr, git, &size) == ERROR_SUCCESS
-		    && find_file(to_posix(git) + "/bin/sh", shell.path) == 0) {
+		    && find_file(directory, to_posix(git) + "/bin/sh", shell.path) == 0) {
 			return shell;
 		}
 
@@ -430,10 +462,21 @@ Shell find_shell()
 	return {std::wstring(system) + L"\\cmd.exe", false};
 }
 
+int Program::resolve(int directory)
+{
+	if (strcmp(name, "/bin/sh") == 0) {
+		const Shell shell = find_shell(directory);
+		path = shell.path;
+		return shell.is_posix ? 0 : ENOENT;
+	}
+
+	return searches && strpbrk(name, "/\\:") == nullptr ? search(directory, name, path) : find_file(directory, name, path);
+}
+
 /** Prepares a shell with a command. Returns an error number. */
 int prepare_shell(const char *command, Program &program)
 {
-	const Shell shell = find_shell();
+	const Shell shell = find_shell(AT_FDCWD);
 	program.path = shell.path;
 
 	if (shell.is_posix) {
@@ -597,17 +640,10 @@ int px4_posix_spawn(pid_t *pid, const char *path, int searches, const posix_spaw
 {
 	const int saved = errno; // these functions return an error number and leave errno alone
 	Program program;
+	program.name = path;
+	program.searches = searches != 0;
 	pid_t child = -1;
-	int error;
-
-	if (strcmp(path, "/bin/sh") == 0) {
-		const Shell shell = find_shell();
-		program.path = shell.path;
-		error = shell.is_posix ? 0 : ENOENT;
-
-	} else {
-		error = searches && strpbrk(path, "/\\:") == nullptr ? search(path, program.path) : find_file(path, program.path);
-	}
+	int error = 0;
 
 	for (char *const *argument = argv; error == 0 && *argument != nullptr; argument++) {
 		error = add_argument(program.command_line, *argument) ? 0 : EILSEQ;
