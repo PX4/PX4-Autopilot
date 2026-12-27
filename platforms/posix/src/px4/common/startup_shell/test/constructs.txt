@@ -1,0 +1,1626 @@
+Small scripts for ShellTest.cpp, in the order of chapter 2 of the POSIX shell standard (XCU). Each one follows a line with its
+title, and a line with its result ends it: the exit status, "error" if there is a message, and the output. "refused" stands for
+a script that this shell cannot run. A script runs with the arguments "first" and "second one" in a directory that has only the
+file "script". Those with "unix:" need programs, paths or permissions that Windows does not have, and those
+with "user:" permissions that hold for every user but root.
+
+The results are those of dash. For a new script, write any result and run the test on Linux: it shows what dash does.
+
+#### 2.2.1 a backslash protects characters
+echo \$a \\ \" \' a\ \ b \| \& \; \( \) \< \> \* \? \# \~ \a
+==> 0 "$a \ " ' a  b | & ; ( ) < > * ? # ~ a\n"
+#### 2.2.1 a backslash at the end of a line joins the lines
+echo one\
+two "three\
+four" fi\
+ve
+ec\
+ho six
+==> 0 "onetwo threefour five\nsix\n"
+#### 2.2.1 a backslash joins lines inside an operator and a parameter
+true &\
+& echo a
+a=1; echo $\
+a ${\
+a} $\
+{a} $(\
+echo b) $\
+(echo c) $(\
+(1 + 2)\
+)
+cat <\
+<E
+x
+E
+==> 0 "a\n1 1 1 b c 3\nx\n"
+#### 2.2.1 a backslash at the end of the script
+echo a\
+==> 0 "a\n"
+#### 2.2.1 two backslashes at the end of a line
+echo a\\
+echo b
+==> 0 "a\\nb\n"
+#### 2.2.2 single quotes
+echo 'a  $b `c` "d" \e \\ * #' ''x'' 'one
+two' 'a\
+b'
+==> 0 "a  $b `c` "d" \033 \ * # x one\ntwo a\\nb\n"
+#### 2.2.3 double quotes
+a=1; echo "a  $a ${a}b `echo c` $(echo d) $((1+1)) \$a \`e\` \"f\" \\ \g \* 'h' * #" ""x""
+==> 0 "a  1 1b c d 2 $a `e` "f" \ \g \* 'h' * # x\n"
+#### 2.2.3 a dollar sign without a meaning
+echo $ "$" "a$" "$ b" $% "$%" a$ $. "$'x'"
+==> 0 "$ $ a$ $ b $% $% a$ $. $'x'\n"
+#### 2.2.3 quotes inside a command substitution inside quotes
+echo "$(echo "a  b")" "$(echo 'c"d')" "$(echo ")")" "$(echo "$(echo "e  f")")"
+==> 0 "a  b c"d ) e  f\n"
+#### 2.2.3 a word in braces inside quotes
+echo "${x-a b}" "${x-'q'}" "${x-\}}" "${x-\"}" "${x-\a}" "${x-$(echo "c d")}" "${x-"e  f"}" "${x:-"$(echo "g  h")"}"
+==> 0 "a b 'q' } " \007 c d e  f g  h\n"
+#### 2.2.3 an escaped brace in quotes in braces
+echo "${u-"a\}b"}" ${u-"c\}d"} ${u-"${v-"e\}f"}"} "$(echo ${u-"g\}h"})"; u='a}b'; echo ${u%"\}b"} "${u%"\}b"}" "${u%\}b}"
+==> 0 "a}b c}d e}f g}h\na a a\n"
+#### 2.2.3 the pattern in braces inside quotes has its own quotes
+a='x*y*z'; echo "${a#x'*'}" "${a#x"*"}" "${a%'*'z}" "${a#*}" "${a##*\*}"
+==> 0 "y*z y*z x*y x*y*z z\n"
+#### 2.2 quotes in the middle of a word
+a=1; echo a'b c'd"$a e"f\ g
+==> 0 "ab cd1 ef g\n"
+#### 2.2 an empty argument
+set -- "" '' a""b "$nothing" $nothing; echo $#
+==> 0 "4\n"
+#### 2.2.4 dollar and single quotes
+echo $'a\tb'
+==> refused
+#### 2.3 operators without spaces
+echo a;echo b&&echo c||echo d
+(echo e;echo f)|cat>g;cat<g
+==> 0 "a\nb\nc\ne\nf\n"
+#### 2.3 comments
+# a comment
+echo a # b
+echo c#d '#e' "#f" \#g # `not run` "
+#h
+echo i;#j
+echo k&&#l
+echo m
+==> 0 "a\nc#d #e #f #g\ni\nk\nm\n"
+#### 2.3 a line continuation does not go on in a comment
+# a \
+echo b
+==> 0 "b\n"
+#### 2.3 blanks at the end of a line
+eval "$(printf 'echo a \t\n \t\necho b\t')"
+==> 0 "a\nb\n"
+#### 2.3 white space
+	 echo   a	b  	c	#
+==> 0 "a b c\n"
+#### 2.3 a word that contains a number is not a descriptor
+echo a2>f; cat f; echo 2 >f; cat f; echo 2>f; echo \2>f; cat f; echo "2">f; cat f
+==> 0 "a2\n2\n\n2\n2\n"
+#### 2.3 the script is read command by command
+echo a
+exit 3
+if (
+==> 3 "a\n"
+#### 2.3 a command line is read as a whole
+echo a; if (
+==> 2 error ""
+#### 2.3 an error after some commands
+echo a
+echo b; )
+echo c
+==> 2 error "a\n"
+#### 2.3.1 an alias
+alias e='echo a'
+e b
+e
+echo e; "e"; \e; 'e'
+==> 127 error "a b\na\ne\n"
+#### 2.3.1 an alias counts from the next line on
+alias e='echo a'; e
+e
+==> 0 error "a\n"
+#### 2.3.1 aliases do not repeat themselves
+alias echo='echo a' e='echo b' x=y y=x
+echo 1
+e 2
+x
+==> 127 error "a 1\na b 2\n"
+#### 2.3.1 an alias with several commands and operators
+alias two='echo a; echo b |' three='&& echo c'
+two cat
+true three
+three
+==> 2 error "a\nb\n"
+#### 2.3.1 an alias that ends with a blank
+alias e='echo ' a='b ' b=c c='d'
+e a a a
+e x a
+==> 0 "d d d\nx a\n"
+#### 2.3.1 an alias after assignments and redirections
+alias e='echo a'
+x=1 e
+>f e; cat f
+x=1 >f y=2 e b; cat f
+==> 0 "a\na\na b\n"
+#### 2.3.1 an alias can start and end a compound command
+alias begin='{' end='}' if1='if true; then' fi1='fi'
+begin echo a; end
+if1 echo b; fi1
+==> 0 "a\nb\n"
+#### 2.3.1 an alias in a function
+alias e='echo a'
+f() { e b; }
+alias e='echo c'
+f
+e d
+==> 0 "a b\nc d\n"
+#### 2.3.1 an alias in a substitution
+alias e='echo a'
+echo $(e) `e` "$(e)"
+==> 0 "a a a\n"
+#### 2.3.1 reserved words come before aliases
+alias if='echo a' then='echo b'
+if true; then echo c; fi
+echo if
+==> 0 "c\nif\n"
+#### 2.3.1 an empty alias
+alias n= s=' '
+n
+n echo a
+s echo b
+echo $?
+==> 0 "a\nb\n0\n"
+#### 2.3.1 an alias with quotes
+alias q='echo "a  b" $x' x='echo '\''c  d'\'
+x=1
+q; x
+==> 0 "a  b 1\nc  d\n"
+#### 2.3.1 an alias with a parameter
+alias p='echo $1-$x-'
+x=y
+p a
+==> 0 "first-y- a\n"
+#### 2.3.1 an alias in the parts of other commands
+alias t=true e='echo a'
+if t; then e; fi; while t; do e; break; done; ! e; { e; }; (e); e | cat; t && e || e
+case x in x) e;; esac
+for i in e; do e $i; done
+==> 0 "a\na\na\na\na\na\na\na\na e\n"
+#### 2.3.1 an alias that is changed while it is used
+alias a='alias a="echo b"; echo c'
+a
+a
+==> 0 "c\nb\n"
+#### 2.4 reserved words are only special in front of a command
+echo if then else elif fi do done case esac while until for { } ! in
+for in in in; do echo $in; done
+case in in in) echo a;; esac
+case esac in (esac) echo b;; esac
+==> 0 "if then else elif fi do done case esac while until for { } ! in\nin\na\nb\n"
+#### 2.4 quoted reserved words
+\if 2>&1 | cat > /dev/null; 'then' 2> /dev/null; echo $?
+==> 0 "127\n"
+#### 2.4 braces are words
+echo {a} {} }
+{ echo a; }
+{ echo b
+}
+{echo 2>/dev/null; echo $?
+==> 0 "{a} {} }\na\nb\n127\n"
+#### 2.5.1 positional parameters
+echo $1 "$2" $3 ${1} "${2}" ${3} $# $0
+set a b c d e f g h i j k
+echo $1 $10 ${10} ${11} $# ${010} ${12}
+==> 0 "first second one first second one 2 script\na a0 j k 11 j\n"
+#### 2.5.2 $@ and $*
+set -- "a b" "" c
+for i in "$@"; do echo "[$i]"; done
+for i in $@; do echo "[$i]"; done
+for i in "$*"; do echo "[$i]"; done
+for i in $*; do echo "[$i]"; done
+for i in "x$@y"; do echo "[$i]"; done
+for i in x$*y; do echo "[$i]"; done
+==> 0 "[a b]\n[]\n[c]\n[a]\n[b]\n[c]\n[a b  c]\n[a]\n[b]\n[c]\n[xa b]\n[]\n[cy]\n[xa]\n[b]\n[cy]\n"
+#### 2.5.2 $@ without parameters
+set --
+for i in "$@" $@ $* "$*" ""$@ "$@"""; do echo "[$i]"; done
+set -- "$@"; echo $#
+set -- a"$@"b; echo $# $1
+==> 0 "[]\n[]\n[]\n0\n1 ab\n"
+#### 2.5.2 $* uses the first separator
+set a b c
+IFS=-+; echo "$*" $* "$@"
+IFS=; echo "$*" $* "$@"
+unset IFS; echo "$*" $* "$@"
+IFS='	 '; echo "$*"
+==> 0 "a-b-c a b c a b c\nabc a b c a b c\na b c a b c a b c\na\011b\011c\n"
+#### 2.5.2 $@ and $* in assignments
+set a "b  c"
+x=$*; y=$@; z="$*"; echo "$x|$y|$z"
+IFS=:; x=$*; z="$*"; echo "$x|$z"
+==> 0 "a b  c|a b  c|a b  c\na:b  c|a:b  c\n"
+#### 2.5.2 $# $? $- $0
+echo $# $? "[$-]" $0
+false; echo $? $?
+set -eu; echo $-; set +e; echo $-; set -fax; echo $-
+==> 0 error "2 0 [] script\n1 1\nue\nu\nuaxf\n"
+#### 2.5.2 the status in a subshell
+false; (echo $?); false; echo $(echo $?) `echo $?`; true; (false); echo $?
+==> 0 "1\n1 1\n1\n"
+#### 2.5.2 $$ is the same in a subshell
+[ "$$" = "$(echo $$)" ] && (true; [ "$$" = "`echo $$`" ]) && [ $$ -gt 1 ] && echo same
+==> 0 "same\n"
+#### 2.5.2 $! without a background command
+echo "[$!]" "${!-none}"
+==> 0 "[] none\n"
+#### 2.5.2 $! after one
+true &
+echo $!
+==> refused
+#### 2.5.3 IFS has a default
+echo "$IFS" | tr -d ' '; echo "[$PS4]" $OPTIND
+==> 0 "\011\n\n[+ ] 1\n"
+#### 2.5.3 the line number
+echo $LINENO
+==> refused
+#### 2.5.3 LINENO as a variable of the script
+LINENO=5; echo $LINENO
+==> 0 "5\n"
+#### 2.5.3 the variables PWD and OLDPWD
+[ "$PWD" = "$(pwd)" ] && echo same; echo "[$OLDPWD]"
+cd /; echo $PWD; [ "$OLDPWD" != / ] && echo other
+==> 0 "same\n[]\n/\nother\n"
+#### 2.6.1 tilde
+echo ~ ~/a ~/"b" "~" \~ a~ ~"" ~'/a' '~'/a ~$x ~\a
+==> 0 "/home/px4 /home/px4/a /home/px4/b ~ ~ a~ ~ ~/a ~/a ~ ~a\n"
+#### 2.6.1 tilde in assignments
+a=~ b=~/x:~/y:a~:~ c="~" d=x:"~":~; echo $a $b $c $d
+export e=~:~/z; echo $e
+==> 0 "/home/px4 /home/px4/x:/home/px4/y:a~:/home/px4 ~ x:~:/home/px4\n/home/px4:/home/px4/z\n"
+#### 2.6.1 tilde in an argument that looks like an assignment
+echo a=~ a=b:~
+==> 0 "a=~ a=b:~\n"
+#### 2.6.1 tilde in braces, patterns and redirections
+echo ${x-~} ${x-~/a} "${x-~}" ${x-a~}
+case /home/px4 in ~) echo a;; esac
+case ~/b in /home/px4/b) echo b;; esac
+HOME=.; echo c > ~/f; cat f
+==> 0 "/home/px4 /home/px4/a ~ a~\na\nb\nc\n"
+#### 2.6.1 tilde without a value and with an empty one
+HOME=; echo "a"~ ~/a
+unset HOME; echo ~ ~/a
+==> 0 "a~ /a\n~ ~/a\n"
+#### 2.6.1 the result of a tilde is not split
+HOME='/a  b *'; echo ~ ~/c
+==> 0 "/a  b * /a  b */c\n"
+#### 2.6.1 the directory of another user
+echo ~root
+==> refused
+#### 2.6.2 the end of a name
+a=1 ab=2 _=3 a1=4; echo $a $ab $a-b $a.b ${a}b $a1 ${a}1 $a$ab "$a"b $a/b
+==> 0 "1 2 1-b 1.b 1b 4 11 12 1b 1/b\n"
+#### 2.6.2 default values
+e= s=x
+echo "[${u-1}] [${e-1}] [${s-1}] [${u:-1}] [${e:-1}] [${s:-1}]"
+echo "[${u+1}] [${e+1}] [${s+1}] [${u:+1}] [${e:+1}] [${s:+1}]"
+echo "[${u-}] [${u:-}] [${s+}] [${s:+}]"
+==> 0 "[1] [] [x] [1] [1] [x]\n[] [1] [1] [] [] [1]\n[] [] [] []\n"
+#### 2.6.2 assignment of default values
+e= f= s=x
+echo ${u=1} ${e=1} ${s=1} ${v:=2} ${f:=2} ${s:=2}
+echo "[$u] [$e] [$s] [$v] [$f]"
+echo ${w=a b} "${y=c  d}"; echo "$w|$y"
+==> 0 "1 x 2 2 x\n[1] [] [x] [2] [2]\na b c  d\na b|c  d\n"
+#### 2.6.2 an error for a missing value
+s=x e=; echo ${s?a} ${s:?b} "[${e?c}]"
+echo "${u?is missing}"
+echo not reached
+==> 2 error "x x []\n"
+#### 2.6.2 an error for an empty value
+e=; (echo ${e:?}); echo $?
+: ${e:?message $0}
+echo not reached
+==> 2 error "2\n"
+#### 2.6.2 the word is only expanded if it is needed
+s=x; echo ${s-$(echo a >&2)} ${u+$(echo b >&2)} ${s:=$((1/0))} ${s?${u?}}
+==> 0 "x x x\n"
+#### 2.6.2 words in words
+a=1; echo ${u-${v-${a}}} ${u:-"${v:-$(echo "b  c")}"} "${u-${v-"d  e"}}" ${u-a${v-b}c}
+==> 0 "1 b  c d  e abc\n"
+#### 2.6.2 the closing brace
+echo ${u-a}} ${u-\}} ${u-'}'} ${u-"}"} "${u-a}}" ${u-$(echo })} ${u-`echo }`}
+==> 0 "a} } } } a} } }\n"
+#### 2.6.2 length
+a=hello; echo ${#a} ${#u} ${#1} ${#} ${#0} ${##} ${#?} ${#-}; set -- a b; echo ${#}
+b='a b
+c'; echo ${#b}
+==> 0 "5 0 5 2 6 1 1 0\n2\n5\n"
+#### 2.6.2 operators on $#
+echo ${#-x} ${#:-x} ${#+y} ${##2} ${##x} ${#%2} ${#?z}
+==> 0 "2 2 y 2 2\n"
+#### 2.6.2 operators on special and positional parameters
+echo ${1-a} ${3-b} ${3:-c} ${2+d} ${?-e} ${?:+f} ${1#f} ${2% *} ${0%t}
+==> 0 "first b c d 0 f irst second scrip\n"
+#### 2.6.2 the end of a value
+f=a.b.c; echo ${f%.*} ${f%%.*} ${f%.b} ${f%c} ${f%} ${f%%} ${f%*} ${f%%*} ${f%?} ${f%%[!a]*} ${f%.[a-c]}
+==> 0 "a.b a a.b.c a.b. a.b.c a.b.c a.b.c a.b. a a.b\n"
+#### 2.6.2 the start of a value
+f=a.b.c; echo ${f#*.} ${f##*.} ${f#b} ${f#a} ${f#} ${f##} ${f#*} ${f##*} ${f#?} ${f##*[!c]} ${f#[a-c].}
+==> 0 "b.c c a.b.c .b.c a.b.c a.b.c a.b.c .b.c c b.c\n"
+#### 2.6.2 patterns from variables and quotes
+f='a*b*c'; p='*' q='\*'
+echo ${f#*$p} ${f##*"$p"} ${f#a"*"} ${f#a\*} ${f##*$q} ${f%'*'*} "${f%%"$p"*}"
+==> 0 "a*b*c c b*c b*c c a*b a\n"
+#### unix: 2.6.2 a slash is an ordinary character in these patterns
+p=/usr/local/bin; echo ${p##*/} ${p%/*} ${p#/*/} ${p%%/*} ${p#?}
+==> 0 "bin /usr/local local/bin usr/local/bin\n"
+#### 2.6.2 an operator that does not exist
+echo a
+echo ${a/b/c}
+echo b
+==> 2 error "a\n"
+#### 2.6.2 an operator that does not exist in a part that does not run
+false && echo ${a/b/c} ${a:1:2} ${!a} ${a^} ${} ${a!}; echo b
+==> 0 "b\n"
+#### 2.6.2 an assignment to a positional parameter
+echo ${1=a} ${3=b}
+==> 2 error ""
+#### 2.6.2 operators on all parameters
+echo ${@#f}
+==> refused
+#### 2.6.2 the length of all parameters
+echo ${#*}
+==> refused
+#### 2.6.2 set -u
+set -u; a=; echo "$a" ${b-1} ${b+2} $1 "$@" $# ${#a}
+(echo $b; echo no); echo $?; (echo ${#b}; echo no); echo $?; (echo ${b#x}); echo $?; (echo $3); echo $?
+echo $c; echo no
+==> 2 error " 1 first first second one 2 0\n2\n2\n2\n2\n"
+#### 2.6.3 command substitution
+echo $(echo a) "$(echo b)" `echo c` "`echo d`" $(echo e; echo f) "$(echo g; echo h)"
+==> 0 "a b c d e f g\nh\n"
+#### 2.6.3 newlines at the end are removed
+a=$(printf 'a\n\nb\n\n\n'); echo "[$a]"; b=$(echo); echo "[$b]"; c=$(printf '\n\na'); echo "[$c]"
+==> 0 "[a\n\nb]\n[]\n[\n\na]\n"
+#### 2.6.3 an empty substitution
+echo a$()b "$( )" $(
+) `` "` `" $(# comment
+)
+==> 0 "ab  \n"
+#### 2.6.3 the status of a substitution
+a=$(exit 3); echo $?; a=$(exit 4)$(exit 5); echo $?; a=$(false) true; echo $?; echo $(false); echo $?
+$(exit 6); echo $?; a=`exit 7`; echo $?; false; a=b; echo $?; false; $nothing; echo $?; >f; echo $?
+==> 0 "3\n5\n0\n\n0\n6\n7\n0\n0\n0\n"
+#### 2.6.3 parentheses in a substitution
+echo $(echo ')' \) ")"; echo a # )
+) $( (echo b) ) $(case x in x) echo c;; (y) echo d;; esac) $(f() { echo e; }; f)
+==> 0 ") ) ) a b c e\n"
+#### 2.6.3 a here-document in a substitution
+echo "$(cat <<E
+a )
+$(echo b)
+E
+)" $(cat <<\E
+'"`
+E
+)
+==> 0 "a )\nb '"`\n"
+#### 2.6.3 backquotes in backquotes
+echo `echo a \`echo b \\\`echo c\\\`\`` "`echo \"d  e\"`" `echo '\$x' \\\\ \$1` `echo "\""`
+==> 0 "a b c d  e $x \ first "\n"
+#### 2.6.3 nested substitutions
+echo $(echo $(echo $(echo a) b) c) $(echo "$(echo "$(echo "d  e")")")
+==> 0 "a b c d e\n"
+#### 2.6.3 a substitution is a subshell
+a=1; b=$(a=2; echo $a; cd /; exit 5); echo $a $b $?; [ "$PWD" != / ] && echo stays
+==> 0 "1 2 5\nstays\n"
+#### 2.6.3 a long output
+i=0; a=$(while [ $i -lt 3000 ]; do echo 0123456789012345678901234567890123456789; i=$((i+1)); done)
+echo ${#a}
+==> 0 "122999\n"
+#### 2.6.3 a substitution as a command
+$(echo echo a) b; `echo echo` c; a=$(echo d) $(echo echo) e
+==> 0 "a b\nc\ne\n"
+#### 2.6.3 a substitution that is only a redirection
+echo a > f; echo $(< f)
+==> refused
+#### 2.6.4 operators
+echo $((1+2*3)) $(((1+2)*3)) $((7/2)) $((-7/2)) $((7%3)) $((-7%3)) $((7-10)) $((2-3-4)) $((100/10/5))
+echo $((1<<4)) $((256>>4)) $((-8>>1)) $((6&3)) $((6|3)) $((6^3)) $((~5)) $((!5)) $((!0)) $((-5)) $((+5)) $((- -5)) $((!!7))
+echo $((1<2)) $((2<=2)) $((1>2)) $((2>=3)) $((1==1)) $((1!=1)) $((1&&0)) $((1||0)) $((0||0)) $((2&&3))
+==> 0 "7 9 3 -3 1 -1 -3 -5 2\n16 16 -4 2 7 5 -6 0 1 -5 5 5 1\n1 1 0 0 1 0 0 1 0 1\n"
+#### 2.6.4 precedence
+echo $((1+2<<3)) $((1<<2+3)) $((1|2^3&4)) $((1<2==1)) $((1==1&1)) $((0&&1||1)) $((1||0&&0)) $((!1+1)) $((~1+1)) $((-2*-3))
+echo $((2*3%4)) $((1<2<3)) $((3>2>1)) $((5&3==3)) $((8>>1+1)) $((1?2:3?4:5)) $((0?2:0?4:5)) $((1?0?1:2:3)) $((1+(2)))
+==> 0 "24 32 3 1 1 1 1 1 -1 6\n2 1 0 1 2 2 5 2 3\n"
+#### 2.6.4 white space
+echo $(( 1 + 2 )) $((	1
++
+2 )) $((1 +2)) "$(( 3 ))"
+==> 0 "3 3 3 3\n"
+#### 2.6.4 constants
+echo $((010)) $((0x1F)) $((0XaB)) $((0)) $((00)) $((9223372036854775807)) $((-9223372036854775807-1)) $((0x7fffffffffffffff))
+==> 0 "8 31 171 0 0 9223372036854775807 -9223372036854775808 9223372036854775807\n"
+#### 2.6.4 overflow wraps around
+echo $((9223372036854775807+1)) $((9223372036854775807*2)) $((-9223372036854775807-2)) $((99999999999999999999))
+==> 0 "-9223372036854775808 -2 9223372036854775807 9223372036854775807\n"
+#### 2.6.4 variables
+a=5 b=" 7 " c=-3 d=0x10 e=; echo $((a+1)) $((b*2)) $((c)) $(($c)) $((-c)) $((d)) $((e)) $((u+1)) $((a*b)) $(($a$a)) $((${a}0)) $(($1x+1)) 2>/dev/null
+echo $((a+1)) $((b*2)) $((c)) $(($c)) $((d)) $((e)) $((u+1)) $((a*b)) $(($a$a)) $((${a}0)) $(($#+1)) $((${u-4}))
+==> 0 "6 14 -3 -3 3 16 0 1 35 55 50 1\n6 14 -3 -3 16 0 1 35 55 50 3 4\n"
+#### 2.6.4 assignments
+echo $((a=5)) $a $((a+=2)) $((a-=1)) $((a*=3)) $((a/=2)) $((a%=5)) $((a<<=3)) $((a>>=1)) $((a|=3)) $((a&=6)) $((a^=5)) $a
+echo $((b=c=7)) $b $c $((d=(e=2)+1)) $d $e $((f = 3)) $f
+==> 0 "5 5 7 6 18 9 4 32 16 19 2 7 7\n7 7 7 3 3 2 3 3\n"
+#### 2.6.4 parts without an effect
+a=1; echo $((0 && (a=2))) $((1 || (a=3))) $((1 ? 4 : (a=5))) $((0 ? (a=6) : 7)) $((0 && 1/0)) $((1 || 1/0)) $((1 ? 2 : 1/0)) $a
+==> 0 "0 1 4 7 0 1 2 1\n"
+#### 2.6.4 substitutions and quotes
+echo $(($(echo 3)+`echo 4`)) $((\$1)) 2>/dev/null
+echo $(($(echo 3)+`echo 4`)) $(( $((1+1)) * 2 )) $((1 \
++ 1))
+==> 2 error ""
+#### 2.6.4 division by zero
+echo $((1/0)); echo not reached
+==> 2 error ""
+#### 2.6.4 the rest of a division by zero
+echo $((1%0)); echo not reached
+==> 2 error ""
+#### 2.6.4 not a number
+a=x; echo $((a)); echo not reached
+==> 2 error ""
+#### 2.6.4 a number with a fraction
+a=0.5; echo $((a*2)); echo not reached
+==> 2 error ""
+#### 2.6.4 a missing operand
+echo $((1+)); echo not reached
+==> 2 error ""
+#### 2.6.4 a missing operator
+echo $((1 2)); echo not reached
+==> 2 error ""
+#### 2.6.4 a missing parenthesis in an expression
+echo $(((1+2)); echo not reached
+==> 2 error ""
+#### 2.6.4 an octal number with a wrong digit
+echo $((08)); echo not reached
+==> 2 error ""
+#### 2.6.4 an empty expression
+echo $(()); echo not reached
+==> 2 error ""
+#### 2.6.4 a quote in an expression
+echo $(("1"+1)); echo not reached
+==> 2 error ""
+#### 2.6.4 an assignment to a number
+echo $((1=2)); echo not reached
+==> 2 error ""
+#### 2.6.4 no increment
+a=1; echo $((a++)); echo not reached
+==> 2 error ""
+#### 2.6.4 an incomplete condition
+echo $((1?2)); echo not reached
+==> 2 error ""
+#### 2.6.4 the result is split
+IFS=2; echo $((121)) "$((121))"
+==> 0 "1 1 121\n"
+#### 2.6.5 field splitting
+a='  a  b	c
+d  '
+for i in $a; do echo "[$i]"; done; for i in "$a"; do echo "[$i]"; done
+for i in x$a; do echo "[$i]"; done; for i in $a""; do echo "[$i]"; done; for i in ""$a; do echo "[$i]"; done
+==> 0 "[a]\n[b]\n[c]\n[d]\n[  a  b\011c\nd  ]\n[x]\n[a]\n[b]\n[c]\n[d]\n[a]\n[b]\n[c]\n[d]\n[]\n[]\n[a]\n[b]\n[c]\n[d]\n"
+#### 2.6.5 separators that are not white space
+IFS=:; a='a::b:c:' b=':a' c='::' d=: ; for v in 1; do
+for i in $a; do echo "[$i]"; done; for i in $b; do echo "<$i>"; done; for i in $c; do echo "($i)"; done; for i in $d$d; do echo "{$i}"; done
+done
+==> 0 "[a]\n[]\n[b]\n[c]\n<>\n<a>\n()\n()\n{}\n{}\n"
+#### 2.6.5 white space next to separators
+IFS=' :'; a=' a : b  c :: d : '; for i in $a; do echo "[$i]"; done; a=' : '; for i in $a; do echo "<$i>"; done
+==> 0 "[a]\n[b]\n[c]\n[]\n[d]\n<>\n"
+#### 2.6.5 an empty IFS and none
+a='a b:c'; IFS=; for i in $a; do echo "[$i]"; done; unset IFS; for i in $a; do echo "<$i>"; done
+IFS=; e=; set -- $e "$e" $a; echo $#
+==> 0 "[a b:c]\n<a>\n<b:c>\n2\n"
+#### 2.6.5 only results of expansions are split
+IFS=x; a=axb; echo axb $a "$a" a$a ${u-cxd} ${u-"cxd"} "${u-cxd}" $(echo exf) "$(echo exf)" `echo gxh`; set -- axb $a; echo $#
+==> 0 "axb a b axb aa b c d cxd cxd e f exf g h\n3\n"
+#### 2.6.5 splitting next to other text
+a=' a b '; set -- x$a; echo $# "$1|$2|$3"; set -- $a$a; echo $#; set -- $a"$a"$a; echo $# "$1|$2|$3|$4|$5"; set -- "x"$a"y"; echo $# "$1|$2|$3|$4"
+==> 0 "3 x|a|b\n4\n5 a|b| a b |a|b\n4 x|a|b|y\n"
+#### 2.6.5 no splitting in assignments, case and redirections
+a='b  c'; d=$a; echo "$d"; case $a in 'b  c') echo e;; esac; echo f > $a; cat "b  c"
+==> 0 "b  c\ne\nf\n"
+#### 2.6.5 a backslash in a value
+a='a\ b\\c' ; echo $a "$a"; for i in $a; do echo "[$i]"; done
+==> 0 "a\ b\c a\ b\c\n[a\]\n[b\c]\n"
+#### 2.6.6 pathname expansion
+>a1; >a2; >b1; >.h; >'c d'
+echo a* ?1 [ab]1 [!a]1 [a-b]2 * .h* x* 'a*' "a"* a"*" \a* a\* [a]* [xyz]* a[1-2] a[]1]
+==> 0 "a1 a2 a1 b1 a1 b1 b1 a2 a1 a2 b1 c d script .h x* a* a1 a2 a* a1 a2 a* a1 a2 [xyz]* a1 a2 a1\n"
+#### 2.6.6 pathname expansion of values
+>a1; >a2; p='a*' q='a\*' r='[ab]1'; echo $p "$p" $q "$q" $r x$p ${u-a*} "${u-a*}" ${u-"a*"} $(echo 'a*') a$(echo '*')
+==> 0 "a1 a2 a* a\* a\* a1 xa* a1 a2 a* a* a1 a2 a1 a2\n"
+#### unix: 2.6.6 directories in patterns
+/bin/mkdir -p d/e f; >d/1; >d/2; >d/e/3; >f/1
+echo d/* */1 */*/* d/e/* ./d/? d*/ x/* */x d/[1/2] /nowhere/* "d"/* */ d//*
+==> 0 "d/1 d/2 d/e d/1 f/1 d/e/3 d/e/3 ./d/1 ./d/2 ./d/e d/ x/* */x d/[1/2] /nowhere/* d/1 d/2 d/e d/ f/ d//1 d//2 d//e\n"
+#### 2.6.6 slashes in patterns stay
+>a1; >a2; echo .//a*; echo "./"/a?; echo .///./a*; echo a*/; echo a*//; echo ./*/; echo *//a1; echo .*//a1
+==> 0 ".//a1 .//a2\n.//a1 .//a2\n.///./a1 .///./a2\na*/\na*//\n./*/\n*//a1\n.//a1\n"
+#### unix: 2.6.6 no pathname expansion in these places
+>a1; >a2; a=a*; echo "$a"; case 'a*' in a\*) echo b;; esac; echo x > a*; echo a*; for i in a[12]; do echo $i; done
+==> 0 "a*\nb\na* a1 a2\na1\na2\n"
+#### 2.6.6 set -f
+>a1; set -f; echo a* $u*; set +f; echo a*
+==> 0 "a* *\na1\n"
+#### 2.6.6 a pattern with an open bracket
+>a; echo [a [a* a] '['a] [] [!] [a
+==> 0 "[a [a* a] [a] [] [!] [a\n"
+#### 2.6.6 a circumflex in brackets
+case b in [^a]) echo b;; esac
+==> refused
+#### 2.6.7 quote removal does not touch results
+a='"b" '\''c'\'' \d'; echo $a "$a" ${u-"e"} "${u-'f'}"
+==> 0 ""b" 'c' \d "b" 'c' \d e 'f'\n"
+#### 2.7 redirections anywhere in a command
+>f echo a b; echo c >>f d; >>f echo e; <f cat; cat <f >g; cat g
+==> 0 "a b\nc d\ne\na b\nc d\ne\n"
+#### 2.7 several redirections
+echo a >f >g; echo "[`cat f`][`cat g`]"; echo b 2>&1 >f | cat; cat f; { echo c; echo d >&2; } >f 2>&1; cat f; { echo e; echo g >&2; } 2>&1 >f | cat; cat f
+==> 0 "[][a]\nb\nc\nd\ng\ne\n"
+#### 2.7 redirections of compound commands
+{ echo a; echo b; } >f; (echo c; echo d) >>f; if true; then echo e; fi >>f; for i in 1 2; do echo $i; done >>f
+while read -r l; do echo "[$l]"; done <f; case x in x) echo g;; esac >h; cat h; until true; do :; done >i; cat i
+==> 0 "[a]\n[b]\n[c]\n[d]\n[e]\n[1]\n[2]\ng\n"
+#### 2.7 a redirection of a function
+f() { echo a; echo $1; } >f
+f b; cat f; f c; cat f
+==> 0 "a\nb\na\nc\n"
+#### 2.7 a redirection without a command
+>f; [ -f f ] && echo a; x=1 >g; echo $x; [ -f g ] && echo b
+==> 0 "a\n1\nb\n"
+#### 2.7 redirections do not stay
+echo a >f; echo b; { echo c; } >f; echo d; : >f; echo e; . ./f >g; echo h
+==> 0 "b\nd\ne\nh\n"
+#### 2.7.1 a file that does not exist
+cat <x; echo $?; { echo a; } <x; echo $?; read y <x; echo $?; (echo b) <x; echo $?; echo c | cat <x; echo $?
+==> 0 error "2\n2\n2\n2\n2\n"
+#### 2.7.1 a file that does not exist ends the shell for a special built-in
+: <x; echo not reached
+==> 2 error ""
+#### unix: 2.7.1 the same for the others
+/bin/echo a <x; echo $?; f() { echo b; }; f <x; echo $?; x=1 <y; echo $? $x; if true; then echo c; fi <x; echo $?; while :; do echo; done <x; echo $?
+==> 0 error "2\n2\n2\n2\n2\n"
+#### 2.7.2 a file that cannot be written
+echo a >/nowhere/f; echo $?; echo b >.; echo $?
+==> 0 error "2\n2\n"
+#### 2.7.2 >| and >
+echo a >f; echo b >|f; cat f
+==> 0 "b\n"
+#### 2.7.3 appending
+echo a >>f; echo b >>f; cat f; { echo c >>f; echo d >>f; } ; cat f
+==> 0 "a\nb\na\nb\nc\nd\n"
+#### 2.7.4 a here-document
+a=1; cat <<E
+a $a ${a}b $(echo c) `echo d` $((a+1)) \$a \\ \` \" " ' \x
+	tab ~ * #
+E
+echo done
+==> 0 "a 1 1b c d 2 $a \ ` \" " ' \x\n\011tab ~ * #\ndone\n"
+#### 2.7.4 a quoted delimiter
+a=1; cat <<'E'
+$a `b` \$ \\ \
+E
+cat <<"E F"
+$a
+E F
+cat <<\E
+$a
+E
+cat <<E'F'
+$a
+EF
+==> 0 "$a `b` \$ \\ \\n$a\n$a\n$a\n"
+#### 2.7.4 a delimiter with special characters
+cat <<$x; cat <<`a b`
+a
+$x
+b
+`a b`
+cat <<-"	E"
+	c
+	E
+==> 2 error ""
+#### 2.7.4 tabs in front of the lines
+cat <<-E
+	a
+		b
+  c
+	E
+x=1; cat <<-E
+	$x	d \
+	e
+E
+==> 0 "a\nb\n  c\n1\011d \011e\n"
+#### 2.7.4 line continuation
+cat <<E
+a\
+b\\
+c\\\
+d
+\
+E
+E
+cat <<'E'
+a\
+E
+==> 0 error "ab\\nc\d\na\\n"
+#### 2.7.4 several here-documents
+cat <<A; cat <<B; cat <<A - <<B
+a
+A
+b
+B
+c
+A
+d
+B
+==> 0 "a\nb\nd\n"
+#### 2.7.4 here-documents of compound commands and pipelines
+while read -r x; do echo "[$x]"; done <<E | cat
+a
+b
+E
+{ cat; echo x; } <<E
+c
+E
+cat <<E | while read -r y; do echo "($y)"; done
+d
+E
+if cat; then echo e; fi <<E && echo f
+g
+E
+==> 0 "[a]\n[b]\nc\nx\n(d)\ng\ne\nf\n"
+#### 2.7.4 a here-document in a function and a loop
+f() { cat <<E
+$1 $2
+E
+}
+f a b; for i in 1 2; do cat <<E; f $i; done
+i $i
+E
+==> 0 "a b\ni 1\n1 \ni 2\n2 \n"
+#### 2.7.4 a here-document on another descriptor
+cat <&3 3<<E
+a
+E
+==> 2 error ""
+#### 2.7.4 the word in braces in a here-document
+cat <<E
+${u-a b} ${u-'c'} ${u-$(echo "d  e")} ${u-\}}
+E
+==> 0 "a b 'c' d  e }\n"
+#### 2.7.4 a long here-document
+a=0123456789012345678901234567890123456789012345678901234567890123456789
+b=$a$a$a$a$a$a$a$a$a$a; c=$b$b$b$b$b$b$b$b$b$b
+x=$(cat <<E
+$c$c$c$c$c$c$c$c$c$c
+$c$c$c$c$c$c$c$c$c$c
+E
+); echo ${#x}; : <<E
+$c$c$c$c$c$c$c$c$c$c$c$c$c$c$c$c$c$c$c$c$c$c$c$c$c$c$c$c$c$c
+E
+echo end
+==> 0 "140001\nend\n"
+#### 2.7.4 a here-document that no command reads
+true <<E; echo a
+b
+E
+==> 0 "a\n"
+#### 2.7.4 a here-document without an end
+cat <<E
+a
+b
+==> 0 "a\nb\n"
+#### 2.7.4 an expansion error before an assignment in a here-document
+set -u; cat <<E
+${a=$b}
+E
+echo $?; echo $a; echo not reached
+==> 2 error "2\n"
+#### 2.7.4 an empty here-document
+cat <<E; echo a; cat <<''
+E
+
+echo b
+==> 0 "a\nb\n"
+#### 2.7.4 an expansion error in a here-document
+cat <<E
+${u?}
+E
+echo $?
+==> 0 error "2\n"
+#### 2.7.5 and 2.7.6 copies of descriptors
+echo a >&2 2>/dev/null; { echo b >&3; } 3>&1; { echo c 1>&2; } 2>&1; echo d 3>f >&3; cat f; cat <&4 4<f; { echo e; } 3>&1 >&3 3>&-
+==> 0 error "b\nc\nd\ne\n"
+#### 2.7.6 descriptors change places
+{ echo a; echo b >&2; } 3>&1 1>&2 2>&3 3>&- >f; cat f; { { echo c; echo d >&2; } 3>&1 1>&2 2>&3; } 2>g | cat; cat g
+==> 0 "b\na\nd\nc\n"
+#### 2.7.6 closed descriptors
+echo a >&-; echo $?; cat <&-; echo $?; { echo b; } >&-; echo $?; read x <&-; echo $?; : >&- <&-; echo c 5>&-
+==> 0 error "1\n1\n1\n1\nc\n"
+#### 2.7.6 a descriptor that is not open
+echo a >&7; echo $?; cat <&7; echo $?
+==> 0 error "2\n2\n"
+#### 2.7.6 a descriptor from a value
+a=2; echo b 2>&1 >&$a; echo c 3>&1 >&${u-3}; d=-; echo e 3>&1 3>&$d
+==> 0 "b\nc\ne\n"
+#### 2.7.6 not a descriptor
+echo a >&f; echo not reached
+==> 2 error ""
+#### 2.7 a descriptor with two digits
+echo a 10>f
+==> refused
+#### 2.7.7 reading and writing
+echo abc >f; read x <>f; echo $x; <>g; [ -f g ] && echo new; echo x 1<>f; cat f
+==> 0 "abc\nnew\nx\nc\n"
+#### 2.7 the target is one word
+a='b c'; echo d >$a; cat 'b c'; echo e >"$u"; echo $?; echo $(echo g) >$(echo h); cat h
+==> 0 error "d\n2\ng\n"
+#### 2.7 a target that is missing
+echo a > ; echo b
+==> 2 error ""
+#### 2.8.1 an expansion error ends only a subshell
+(echo ${u?}; echo no); echo $?; x=$(echo ${u?}; echo no); echo $?; echo a | (echo ${u?}; echo no); echo $?
+==> 0 error "2\n2\n2\n"
+#### 2.8.1 a syntax error in eval ends the shell
+(eval 'if'; echo no); echo $?; eval 'echo a; )'; echo no
+==> 2 error "2\n"
+#### unix: 2.8.2 the status of commands
+nothing; echo $?; /nothing/x; echo $?; ./script; echo $?; /; echo $?; /bin/sh -c 'exit 300'; echo $?; /bin/sh -c 'kill -9 $$'; echo $?
+==> 0 error "127\n127\n126\n126\n44\n137\n"
+#### 2.9.1 the command from an expansion
+a='echo b'; $a c; $u echo d; $u$u; echo $?; "$a" 2>/dev/null; echo $?; e=echo; $e f; ${u-echo} g; "e"cho h
+==> 0 "b c\nd\n0\n127\nf\ng\nh\n"
+#### 2.9.1 assignments
+a=1 b=$a c=$((a+1)) d="$a $b"; echo $a $b $c $d; a=2 b=$a; echo $b; a= ; echo "[$a]"; a=b=c; echo $a; a='x y' b=$a; echo "$b"; a=1b=2; echo $a
+==> 0 "1 1 2 1 1\n2\n[]\nb=c\nx y\n1b=2\n"
+#### 2.9.1 words that are not assignments
+"a"=1 2>/dev/null; echo $? $a; 1a=2 2>/dev/null; echo $?; echo a=3 $a; =b 2>/dev/null; echo $?; a+=1 2>/dev/null; echo $?; \a=1 2>/dev/null; echo $?; a-b=1 2>/dev/null; echo $?
+==> 0 "127\n127\na=3\n127\n127\n127\n127\n"
+#### unix: 2.9.1.2 assignments in front of a program
+a=1; a=2 b=3 /bin/sh -c 'echo $a $b'; echo $a "[$b]"; a=2 echo $a; a=4 b=$a /bin/sh -c 'echo $b'
+==> 0 "2 3\n1 []\n1\n4\n"
+#### 2.9.1.2 assignments in front of a special built-in
+a=1 :; echo $a; b=2 export c=3; echo $b $c; d=4 eval 'echo $d'; echo $d; e=5 set -- x; echo $e; f=6 . ./script2 2>/dev/null; echo not reached
+==> 2 "1\n2 3\n4\n4\n5\n"
+#### 2.9.1.2 assignments in front of a function
+f() { echo $a; a=3; b=4; }; a=1; a=2 f; echo $a $b; c=5 f; echo "[$c]"
+==> 0 "2\n1 4\n1\n[]\n"
+#### unix: 2.9.1.2 assignments in front of a built-in
+a=1; a=2 read b <<E
+x
+E
+echo $a $b; IFS=: read c d <<E
+y:z w
+E
+echo "$c|$d"; echo "$IFS" | cat; a=5 true; echo $a; HOME=/usr cd; pwd; echo $HOME
+==> 0 "1 x\ny|z w\n \011\n\n1\n/usr\n/home/px4\n"
+#### unix: 2.9.1.2 the environment of programs
+a=1; b=2; export b; for v in a b c; do c=3 /usr/bin/env | grep "^$v="; done; export a; a=4; /usr/bin/env | grep '^a='; unset a; /usr/bin/env | grep -c '^a='
+==> 1 "b=2\nc=3\na=4\n0\n"
+#### unix: 2.9.1.4 the order of search
+echo() { printf '%s\n' "f $1"; }; echo a; unset -f echo; echo a; true() { return 5; }; true; echo $?; /bin/echo b
+==> 0 "f a\na\n5\nb\n"
+#### 2.9.1.4 a function has the name of a special built-in
+export() { echo a; }
+echo not reached
+==> 2 error ""
+#### unix: 2.9.1.4 a program with a path
+/bin/echo a; ../../../../../../../bin/echo b; PATH=/usr/bin:/bin; printf 'x\n' >f; ./f; echo $?; nothing; echo $?
+==> 0 error "a\nb\n126\n127\n"
+#### unix: 2.9.1.4 a program from PATH
+PATH=/nothing:/usr/bin:/bin; factor 6; PATH=; factor 6 2>/dev/null; echo $?
+==> 0 "6: 2 3\n127\n"
+#### 2.9.1.4 a program that Windows does not have
+mkdir a
+==> refused
+#### 2.9.1.4 one of them in a subshell with its messages hidden
+x=$(wc script 2>/dev/null); echo $x
+==> refused
+#### 2.9.1.4 one of them in the background
+expr 1 + 1 & wait; echo a
+==> refused
+#### unix: 2.9.1.4 a script as a command
+printf 'echo a\n' >f; /bin/chmod +x f; ./f
+==> refused
+#### 2.9.2 pipelines
+echo a | cat; echo b | cat | cat | cat; echo c | { read x; echo "[$x]"; }; echo $x; printf '1\n2\n' | while read -r i; do echo $i$i; done
+==> 0 "a\nb\n[c]\n\n11\n22\n"
+#### 2.9.2 the status of a pipeline
+true | false; echo $?; false | true; echo $?; ! true; echo $?; ! false; echo $?; ! true | false; echo $?; exit 3 | exit 4; echo $?; echo a | nothing 2>/dev/null; echo $?
+==> 0 "1\n0\n1\n0\n0\n4\n127\n"
+#### 2.9.2 pipelines over several lines
+echo a |
+cat |
+
+cat
+==> 0 "a\n"
+#### 2.9.2 all commands of a pipeline are subshells
+a=1; echo b | a=2; echo $a; echo c | read a; echo $a; : | cd /; [ "$PWD" = / ] || echo stays; : | exit 3; echo $?; : | { a=4; exit 5; }; echo $? $a
+==> 0 "1\n1\nstays\n3\n5 1\n"
+#### 2.9.2 a redirection comes after the pipe
+echo a >f | cat; cat f; echo b | cat <f; echo c 2>&1 >f | cat; { echo d >&2; } 2>&1 | cat
+==> 0 "a\na\nd\n"
+#### unix: 2.9.2 a command that stops reading
+i=0; while :; do echo $i; i=$((i+1)); done | head -n 2; /usr/bin/yes 2>/dev/null | head -n 1; echo a
+==> 0 "0\n1\ny\na\n"
+#### 2.9.2 a large amount of data
+i=0; while [ $i -lt 5000 ]; do echo "line $i of the data that goes through the pipe"; i=$((i+1)); done | grep -c data
+==> 0 "5000\n"
+#### 2.9.3 AND and OR lists
+true && echo a; false && echo b; false || echo c; true || echo d; false && echo e || echo f; true || echo g && echo h; false && true; echo $?
+true &&
+echo i ||
+
+echo j
+==> 0 "a\nc\nf\nh\n1\ni\n"
+#### 2.9.3 lists
+echo a; echo b; { echo c; echo d; }; (echo e; echo f;)
+==> 0 "a\nb\nc\nd\ne\nf\n"
+#### 2.9.3.1 a command in the background
+{ echo a >f; } & wait; cat f; false & wait; echo $?; echo b & wait; (echo c; echo d) & wait; x=1 & wait; echo "[$x]"
+==> 0 "a\n0\nb\nc\nd\n[]\n"
+#### 2.9.3.1 the input of a command in the background
+echo a | { cat & wait; echo b; }; echo c >f; cat <f & wait
+==> 0 "b\nc\n"
+#### 2.9.3.1 a list in the background
+false || echo a & wait; true && echo b & wait; echo c; { echo d; exit 3; } & wait; echo $?
+==> 0 "a\nb\nc\nd\n0\n"
+#### unix: 2.9.3.1 a program in the background
+/bin/sh -c '/bin/sleep 0.1; echo a' & echo b; wait; echo c
+==> 0 "b\na\nc\n"
+#### unix: 2.9.3.1 a function and a substitution in the background
+f() { /bin/sleep 0.1; /bin/echo a; }; f & wait; /bin/echo $(/bin/sleep 0.1; /bin/echo b; /bin/sleep 0.1; exit 3) & wait; eval '/bin/sleep 0.1; echo c' & wait
+x=$(/bin/sh -c 'exit 5') /bin/sh -c 'exit $x' & wait; echo d
+==> 0 "a\nb\nc\nd\n"
+#### unix: 2.9.3.1 the shell does not wait
+/bin/sleep 0.2 & echo a
+==> 0 "a\n"
+#### unix: 2.9.4.1 groups
+{ echo a; b=1; cd /; }; echo $b $PWD; (c=2; cd /usr; exit 3); echo "$? [$c]" $PWD; { { echo d; }; (echo e); }; ( (echo f) )
+==> 0 "a\n1 /\n3 [] /\nd\ne\nf\n"
+#### 2.9.4.1 exit in a subshell
+(exit 3); echo $?; (echo a; exit; echo b); echo $?; (false; exit); echo $?; { (exit 4); }; echo $?
+==> 0 "3\na\n0\n1\n4\n"
+#### 2.9.4.2 for
+for i in a "b c" $1 "$2" $u; do echo "[$i]"; done; echo $i
+for i; do echo "<$i>"; done
+for i do echo "($i)"; done
+for i
+do echo "{$i}"; done
+for i in; do echo no; done; echo $?
+for i
+in x y
+do
+echo $i
+done
+==> 0 "[a]\n[b c]\n[first]\n[second one]\nsecond one\n<first>\n<second one>\n(first)\n(second one)\n{first}\n{second one}\n0\nx\ny\n"
+#### 2.9.4.2 the status of for
+for i in 1; do false; done; echo $?; false; for i in; do :; done; echo $?; for i in 1 2; do (exit $i); done; echo $?
+==> 0 "1\n0\n2\n"
+#### 2.9.4.2 the list is expanded once
+a='1 2'; for i in $a; do a='3 4 5'; echo $i; done; echo $a; for i in 1 2; do i=x; echo $i; done
+==> 0 "1\n2\n3 4 5\nx\nx\n"
+#### 2.9.4.2 for with a wrong name
+for 1a in b; do echo c; done
+echo not reached
+==> 2 error ""
+#### 2.9.4.3 case
+for i in a b abc '' '*' x 1 'a b' /a/b; do case $i in a) echo 1;; b|c) echo 2;; a*c) echo 3;; '') echo 4;; \*) echo 5;; [0-9]) echo 6;; a\ b) echo 7;; */*) echo 8;; *) echo 9;; esac; done
+==> 0 "1\n2\n3\n4\n5\n9\n6\n7\n8\n"
+#### 2.9.4.3 the forms of case
+case a in a) echo 1; esac; case a in (a) echo 2;; esac; case a in a) ;; esac; echo $?; case a in esac; case a in b) echo;; esac; echo $?
+case a
+in
+
+(a | b)
+
+echo 3
+;;
+c)
+esac
+case a in b) ;; a) echo 4 ;; esac; false; case a in a) esac; echo $?; case a in a) false;; esac; echo $?
+==> 0 "1\n2\n0\n0\n3\n4\n0\n1\n"
+#### 2.9.4.3 patterns with expansions
+p='a*' q='b'; case abc in $p) echo 1;; esac; case 'a*' in "$p") echo 2;; esac; case abc in "$p") echo 3;; *) echo 4;; esac; case b in a|$q) echo 5;; esac; case x$(echo y) in x`echo y`) echo 6;; esac; case a in ${u-a}) echo 7;; esac; case '' in $u) echo 8;; esac; case '\' in '\') echo 9;; esac; case 'a\b' in a\\b) echo 10;; esac
+==> 0 "1\n2\n4\n5\n6\n7\n8\n9\n10\n"
+#### 2.9.4.3 only the first match runs, and the patterns after it are not expanded
+case a in a) echo 1;; a) echo 2;; esac; case a in a|$(echo x >&2)) echo 3;; $(echo y >&2)) echo 4;; esac
+==> 0 "1\n3\n"
+#### 2.9.4.3 a pattern over the whole text
+case abc in b) echo 1;; ab) echo 2;; *b*) echo 3;; esac; case "a
+b" in a*b) echo 4;; esac; case .a in *) echo 5;; esac; case /a in ?a) echo 6;; esac
+==> 0 "3\n4\n5\n6\n"
+#### 2.9.4.4 if
+if true; then echo a; fi; if false; then echo b; else echo c; fi; if false; then echo d; elif true; then echo e; else echo f; fi
+if false; then echo g; elif false; then echo h; fi; echo $?
+if
+echo i
+false; true
+then
+
+echo j
+fi
+if ! true; then echo k; elif ! false; then echo l; fi; if false || true; then echo m; fi; if (exit 1); then echo n; else echo $?; fi
+==> 0 "a\nc\ne\n0\ni\nj\nl\nm\n1\n"
+#### 2.9.4.4 the status of if
+if true; then false; fi; echo $?; if false; then :; fi; echo $?; if false; then :; else (exit 3); fi; echo $?; false; if true; then echo $?; fi
+==> 0 "1\n0\n3\n0\n"
+#### 2.9.4.5 while
+i=0; while [ $i -lt 3 ]; do echo $i; i=$((i+1)); done; echo $?; while false; do :; done; echo $?; while [ $i -gt 0 ]; do i=$((i-1)); (exit $i); done; echo $?
+==> 0 "0\n1\n2\n0\n0\n0\n"
+#### 2.9.4.6 until
+i=0; until [ $i -ge 3 ]; do echo $i; i=$((i+1)); done; until true; do echo no; done; echo $?; until i=$((i+1)); [ $i -gt 5 ]; do echo $i; done
+==> 0 "0\n1\n2\n0\n4\n5\n"
+#### 2.9.5 functions
+f() { echo "$# $1 [$2] $0"; set -- x; echo $1; }; f a "b c"; echo $1 $#; f; g()
+{
+echo g
+}
+g; h () ( a=1; echo $a; exit 4 ); a=0; h; echo $? $a; i() if [ $1 = 1 ]; then echo one; else echo more; fi; i 1; i 2; j() for k in "$@"; do echo $k; done; j 1 2
+==> 0 "2 a [b c] script\nx\nfirst 2\n0  [] script\nx\ng\n1\n4 0\none\nmore\n1\n2\n"
+#### 2.9.5 return
+f() { return 3; echo no; }; f; echo $?; g() { false; return; }; g; echo $?; h() { false; }; h; echo $?; i() { for x in 1 2; do while :; do return $x; done; done; }; i; echo $?; j() { return 0; }; false; j; echo $?
+==> 0 "3\n1\n1\n1\n0\n"
+#### 2.9.5 variables of functions
+f() { a=2; b=3; }; a=1; f; echo $a $b; g() { echo $a; }; a=4 g; echo $a
+==> 0 "2 3\n4\n2\n"
+#### 2.9.5 functions that change functions
+f() { f() { echo b; }; echo a; }; f; f; g() { unset -f g; echo c; }; g; g 2>/dev/null; echo $?
+==> 0 "a\nb\nc\n127\n"
+#### 2.9.5 functions that call themselves
+f() { [ $1 -eq 0 ] && return; echo $1; f $(($1-1)); }; f 4; g() { if [ $1 -le 1 ]; then echo 1; else echo $(($1 * $(g $(($1-1))))); fi; }; g 6
+==> 0 "4\n3\n2\n1\n720\n"
+#### 2.9.5 functions and variables have different names
+f=1; f() { echo $f; }; f; unset f; f; unset -f f; f 2>/dev/null; echo $?
+==> 0 "1\n\n127\n"
+#### 2.9.5 functions in subshells
+f() { echo a; }; (f; f() { echo b; }; f); f; echo $(f; f() { echo c; }; f); f | cat; : | f
+==> 0 "a\nb\na\na c\na\na\n"
+#### 2.9.5 a name that is not possible
+a-b() { echo c; }
+echo not reached
+==> 2 error ""
+#### 2.9.5 a function without an end
+f() { f; }; f
+echo a
+==> refused
+#### 2.10 syntax error: fi
+fi
+==> 2 error ""
+#### 2.10 syntax error: then without if
+echo a; then
+==> 2 error ""
+#### 2.10 syntax error: no then
+if true; echo a; fi
+==> 2 error ""
+#### 2.10 syntax error: an empty then
+if true; then fi
+==> 2 error ""
+#### 2.10 syntax error: an empty condition
+if ; then echo a; fi
+==> 2 error ""
+#### 2.10 syntax error: an empty group
+{ }
+==> 2 error ""
+#### 2.10 syntax error: an empty subshell
+( )
+==> 2 error ""
+#### 2.10 syntax error: two semicolons
+echo a;; echo b
+==> 2 error ""
+#### 2.10 syntax error: a semicolon alone
+;
+==> 2 error ""
+#### 2.10 syntax error: && at the start
+&& echo a
+==> 2 error ""
+#### 2.10 syntax error: && at the end
+echo a &&
+==> 2 error ""
+#### 2.10 syntax error: a pipe at the end
+echo a |
+==> 2 error ""
+#### 2.10 syntax error: a missing quote
+echo "a
+b
+==> 2 error ""
+#### 2.10 syntax error: a missing single quote
+echo 'a
+b
+==> 2 error ""
+#### 2.10 syntax error: a missing backquote
+echo `a
+b
+==> 2 error ""
+#### 2.10 syntax error: a missing parenthesis
+echo $(a
+b
+==> 2 error ""
+#### 2.10 syntax error: a missing brace
+echo ${a
+b
+==> 2 error ""
+#### 2.10 syntax error: a missing end of an expression
+echo $((1+1
+b
+==> 2 error ""
+#### 2.10 syntax error: a missing done
+while true; do echo a; break
+==> 2 error ""
+#### 2.10 syntax error: a missing do
+while true; echo a; done
+==> 2 error ""
+#### 2.10 syntax error: a missing esac
+case a in a) echo b;;
+==> 2 error ""
+#### 2.10 syntax error: a missing in
+case a a) echo b;; esac
+==> 2 error ""
+#### 2.10 syntax error: a missing pattern
+case a in ) echo b;; esac
+==> 2 error ""
+#### 2.10 syntax error: a parenthesis after a word
+echo a (b)
+==> 2 error ""
+#### 2.10 syntax error: a parenthesis after an assignment
+a=1 b()
+==> 2 error ""
+#### 2.10 syntax error: ! alone
+!
+==> 2 error ""
+#### 2.10 syntax error: two !
+! ! true
+==> 2 error ""
+#### 2.10 syntax error: & after ;
+echo a; & echo b
+==> 2 error ""
+#### 2.10 syntax error: a redirection to an operator
+echo a > | cat
+==> 2 error ""
+#### 2.10 syntax error: a compound command as an argument
+true if true; then echo a; fi
+==> 2 error ""
+#### 2.10 syntax error: something after a compound command
+{ echo a; } echo b
+==> 2 error ""
+#### 2.10 separators
+echo a & wait; echo b;
+echo c
+
+  # no command
+; echo d
+==> 2 error "a\nb\nc\n"
+#### 2.10 & is a separator
+true & true & wait; { true & }; (true &); if true & then echo a; fi; for i in 1; do true & done; wait
+==> 0 "a\n"
+#### 2.10 newlines in compound commands
+for i in a
+do
+
+echo $i
+
+done; {
+
+echo b
+
+}
+(
+
+echo c
+
+)
+f()
+
+{
+echo d; }
+f
+==> 0 "a\nb\nc\nd\n"
+#### 2.13 what a subshell does not change
+a=1; f() { echo f; }; alias e='echo e'; set a b
+(a=2; f() { echo g; }; alias e='echo h'; set c; set -f; cd /; shift 0)
+echo $a $1 $#; f; echo *
+e
+==> 0 "1 a 2\nf\nscript\ne\n"
+#### 2.14 brackets in patterns
+for c in a b - ] '[' '!' '\' '^' 5 Z; do
+case $c in [a]) echo 1;; [!a-z]) echo 2;; *) echo 3;; esac; case $c in []-]) echo 4;; ['a'"b"]) echo 5;; [\[]) echo 6;; ['!^']) echo 7;; [[:digit:]]) echo 8;; [[:upper:][:lower:]]) echo 9;; [\\]) echo 10;; *) echo 11;; esac
+done
+==> 0 "1\n5\n3\n5\n2\n4\n2\n4\n2\n6\n2\n7\n2\n10\n2\n7\n2\n8\n2\n9\n"
+#### 2.14 quoted ranges and brackets that are none
+case - in [a'-'z]) echo 1;; esac; case b in [a'-'z]) echo 2;; *) echo 3;; esac; case '[a' in [a) echo 4;; esac; case '[]' in []) echo 5;; esac; case 'a]' in a]) echo 6;; esac; case '[' in [[]) echo 7;; esac
+==> 0 "1\n3\n4\n5\n6\n7\n"
+#### 2.14 asterisks and question marks
+case abcabc in a*c) echo 1;; esac; case aXbXc in a*b*c) echo 2;; esac; case a in a*) echo 3;; esac; case '' in *) echo 4;; esac; case '' in ?) echo 5;; *) echo 6;; esac; case ab in ??) echo 7;; esac; case aaab in *a?) echo 8;; esac
+==> 0 "1\n2\n3\n4\n6\n7\n8\n"
+#### unix: . finds files in PATH and by their path
+echo 'echo a "$1" $#; x=2' >f; /bin/mkdir d; cp f d/g; . ./f; echo $x; PATH=$PWD/d:$PATH; . g; . d/g; PATH=; . f 2>/dev/null
+echo not reached
+==> 0 "a first 2\n2\na first 2\na first 2\na first 2\nnot reached\n"
+#### . return and exit
+echo 'echo a; return 5; echo b' >f; . ./f; echo $?; echo 'false; return' >f; . ./f; echo $?; >f; false; . ./f; echo $?; echo 'exit 6; echo c' >f; (. ./f); echo $?; . ./f; echo no
+==> 6 "a\n5\n1\n0\n6\n"
+#### . in a function and a loop
+echo 'echo $1; break; echo no' >f; g() { . ./f; echo h; }; for i in 1 2; do . ./f; echo no; done; g x; echo 'return 3' >f; g() { . ./f; echo $?; return 4; }; g; echo $?
+==> 0 "first\nx\nno\nh\n3\n4\n"
+#### . sets aliases, functions and options
+echo 'alias a="echo b"
+c() { echo d; }
+set -f' >f; . ./f
+a; c; echo *
+==> 0 "b\nd\n*\n"
+#### . a file that does not exist
+. ./f; echo not reached
+==> 2 error ""
+#### . a file that is not in PATH
+. script; echo not reached
+==> 2 error ""
+#### . a file with a syntax error
+echo 'echo a
+if' >f; . ./f; echo not reached
+==> 2 error "a\n"
+#### . nothing
+.
+echo a $?
+==> 0 "a 0\n"
+#### . a file that includes itself a few times
+echo 'n=$((n+1)); [ $n -lt 5 ] && . ./f; echo $n' >f; . ./f
+==> 0 "5\n5\n5\n5\n5\n"
+#### : true false
+: a b $(echo c >&2); echo $?; true a; echo $?; false a; echo $?
+==> 0 error "0\n0\n1\n"
+#### alias and its output
+alias a=b 'c=d  e' f="g'h"; alias a c f; alias x 2>/dev/null; echo $?; alias y a 2>/dev/null; echo $?; alias a=2; alias a; alias =b; alias z=; alias z
+==> 0 error "a='b'\nc='d  e'\nf='g'"'"'h'\n1\na='b'\n1\na='2'\nz=''\n"
+#### break and continue
+for i in 1 2 3; do for j in 1 2 3; do [ $j = 2 ] && continue; [ $i = 2 ] && break; echo $i$j; done; done
+for i in 1 2; do for j in 1 2; do echo $i$j; break 2; done; done; for i in 1 2; do for j in 1 2; do echo $i$j; continue 2; done; done; for i in 1 2; do break 9; done; echo $i; while :; do while :; do break 2; done; echo no; done; echo $?
+==> 0 "11\n13\n31\n33\n11\n11\n21\n1\n0\n"
+#### break outside of a loop and in a function
+break; echo $?; continue 2; echo $?; f() { break; echo a; }; for i in 1 2; do f; echo $i; done; for i in 1 2; do eval break; echo no; done; echo $i
+==> 0 "0\n0\na\n1\na\n2\n1\n"
+#### break and continue in conditions
+i=0; while i=$((i+1)); [ $i = 2 ] && continue; [ $i = 4 ] && break; [ $i -lt 9 ]; do echo $i; done; echo $i; until break; do echo no; done; if true; then for i in 1 2; do if [ $i = 1 ]; then continue; fi; echo $i; done; fi
+==> 0 "1\n3\n4\n2\n"
+#### break with a wrong number
+for i in 1; do break x; done; echo not reached
+==> 2 error ""
+#### break 0
+for i in 1; do break 0; done; echo not reached
+==> 2 error ""
+#### unix: cd and pwd
+/bin/mkdir -p d/e "f g"; a=$PWD; cd d; pwd | grep -c '/d$'; cd e; [ "$PWD" = "$a/d/e" ] && echo b; cd ..; [ "$OLDPWD" = "$a/d/e" ] && echo c; cd - | grep -c '/d/e$'; cd "$a/f g"; pwd | grep -c '/f g$'; cd ./../d/./e/..; [ "$(pwd)" = "$a/d" ] && echo d; >x; echo *; cat <x; . ./x; [ -f x ] && echo e; [ -f e/x ] || echo f; echo g >e/y; cat e/y; ls; cp e/y z; ls | grep z; echo e/*
+==> 0 "1\nb\nc\n1\n1\nd\ne x\ne\nf\ng\ne\nx\nz\ne/y\n"
+#### unix: cd to the root and home
+cd /; pwd; cd usr; pwd; cd /usr/../usr//bin/; pwd; cd ..; pwd; cd ../..; pwd; HOME=/usr; cd; pwd; cd ""; pwd; cd .; pwd; unset HOME; cd; pwd
+==> 0 "/\n/usr\n/usr/bin\n/usr\n/\n/usr\n/usr\n/usr\n/usr\n"
+#### unix: cd and patterns
+cd /; echo b*n us*; echo /b*n; cd usr; echo b?n; cd ../usr/bin; echo ../b?n en[v]
+==> 0 "bin usr\n/bin\nbin\n../bin env\n"
+#### unix: cd without a former directory and without a home
+cd - >f; echo $?; grep -c "^$PWD\$" f; unset HOME; cd; echo $?; cd ''; echo $?; cd /usr; cd -; echo $?
+==> 0 "0\n1\n0\n0\n<directory>\n0\n"
+#### unix: cd with two slashes at the start
+cd //usr; pwd; cd bin; pwd; cd ..; cd ..; pwd; cd usr//bin; pwd; cd ///usr; pwd; cd //..; pwd; cd /; cd usr; pwd; cd ////; pwd
+==> 0 "//usr\n//usr/bin\n//\n//usr/bin\n/usr\n//\n/usr\n/\n"
+#### cd to nothing
+cd x; echo $?; >f; cd f; echo $?; cd /nowhere/x; echo $?; [ "$PWD" = / ] || echo stays
+==> 0 error "2\n2\n2\nstays\n"
+#### unix: cd with CDPATH
+CDPATH=/usr; cd bin
+==> refused
+#### unix: cd and programs
+cd /usr; /bin/pwd; /bin/sh -c 'pwd'; (cd /bin; /bin/pwd | grep -c bin); /bin/pwd
+==> 0 "/usr\n/usr\n1\n/usr\n"
+#### cd with an option
+cd -P /
+==> refused
+#### echo
+echo; echo a  b; echo -n c; echo; echo -n; echo -e d; echo - e; echo -- f; echo -n -n g; echo; echo "-n h"; echo -nn i; echo "" j ""
+==> 0 "\na b\nc\n-e d\n- e\n-- f\n-n g\n-n h\n-nn i\n j \n"
+#### echo with escape sequences
+echo 'a\tb\nc\\d\0101e\101f\61\0061g\e[0m' '\q\x41\8\' ; echo 'a\cb' c; echo; echo -n 'x\ny\c' z; echo; echo '\1234' '\012a' '\a\b\f\v\r' | cat -u
+==> 0 "a\011b\nc\dAeAf11g\033[0m \q\x41\8\\na\nx\ny\nS4 \na \007\010\014\013\015\n"
+#### eval
+eval echo a '$1' "'b  c'"; eval; echo $?; eval 'x=1; echo $x
+y=2'; echo $y; eval "eval 'echo \$y'"; eval 'exit 3' | cat; eval false; echo $?; eval ''; echo $?; a='echo b; echo c'; $a; eval "$a"; eval 'for i in 1 2' '; do echo $i; done'; eval 'echo a\' 'b\'
+==> 0 "a first b  c\n0\n1\n2\n2\n1\n0\nb; echo c\nb\nc\n1\n2\na b\\n"
+#### eval and return
+f() { eval 'return 3'; echo no; }; f; echo $?; eval 'f() { echo g; }'; f; eval 'alias h="echo i"'
+h
+==> 0 "3\ng\ni\n"
+#### exit
+(exit 5); echo $?; (false; exit); echo $?; (exit 255); echo $?; (exit 256); echo $?; f() { return 300; }; f; echo $?; (f); echo $?; $(f); echo $?; f() { exit 7; }; (f); echo $?; exit 9
+echo no
+==> 9 "5\n1\n255\n0\n300\n44\n44\n7\n"
+#### exit without a number
+false
+exit
+==> 1 ""
+#### the end of a script
+echo a; false
+==> 1 "a\n"
+#### exit with a wrong number
+exit x
+==> 2 error ""
+#### exit with a negative number
+exit -1
+==> 2 error ""
+#### unix: export
+a=1; export a b=2 c="3  4"; /bin/sh -c 'echo $a $b "$c" [$d]'; export d; d=5; /bin/sh -c 'echo $d'; export | grep '^export [abcd]='; export -p | grep '^export b='; export e; /bin/sh -c 'echo ${e-unset}'; e=; /bin/sh -c 'echo ${e-unset}'
+==> 0 "1 2 3  4 []\n5\nexport a='1'\nexport b='2'\nexport c='3  4'\nexport d='5'\nexport b='2'\nunset\n\n"
+#### unix: export and values with quotes
+a="b'c" d='e
+f' g='$h "i"'; export a d g; export | grep -v '=./'; /bin/sh -c 'echo "$a" "$d" "$g"'
+==> 0 "export LANG='C'\nexport a='b'"'"'c'\nexport d='e\nf'\nexport g='$h "i"'\nb'c e\nf $h "i"\n"
+#### export with a wrong name
+export 1a=b; echo not reached
+==> 2 error ""
+#### export without a name
+export =b; echo not reached
+==> 2 error ""
+#### printf
+printf 'a %s b %d\n' x 5 y 6; printf '%s-%s|' 1 2 3; printf '\n'; printf 'no newline'; printf '\n%s\n'; printf '%d %i %o %u %x %X %c %%\n' -5 +6 8 9 255 255 abc
+printf '%5d|%-5d|%05d|%+d|% d|%x|%#x|%#o\n' 42 42 42 42 42 42 42 42; printf '%5s|%-5s|%.2s|%5.1s|%s\n' ab ab abc abc 'a  b'; printf '%*d|%-*d|%.*s\n' 5 1 5 2 2 abc; printf '%.3d|%8.3d\n' 5 5
+==> 0 "a x b 5\na y b 6\n1-2|3-|\nno newline\n\n-5 6 10 9 ff FF a %\n   42|42   |00042|+42| 42|2a|0x2a|052\n   ab|ab   |ab|    a|a  b\n    1|2    |ab\n005|     005\n"
+#### printf with escape sequences
+printf 'a\tb\\c\101\x\q\0101\n'; printf '%b|%s\n' 'a\tb\0101' 'a\tb'; printf '%b' 'a\cb' c; printf '\n%b\n' '\\' '\101'; printf '%b|%5b|%-5b|%.2b|' 'a\0b' 'a\0b' 'a\0b' 'a\0b'; printf 'c\000d\n'; printf '[%5b]\n' 'a\n'; printf 'a\cb\n'; printf '\1012\n'
+==> 0 "a\011b\cA\x\q\0101\na\011bA|a\tb\na\n\\n\nA\na\000b|  a\000b|a\000b  |a\000|c\000d\n[   a\n]\na\cb\nA2\n"
+#### printf with numbers
+printf '%d %d %d %d %d\n' 0x1f 010 "'a" '"b' \"; printf '%d\n' '' ; printf '%d\n' x; echo $?; printf '%d\n' 5x; echo $?; printf '%d\n' 99999999999999999999; echo $?; printf '%u\n' -1; printf '%d %s\n' 1; printf '%s\n' a b c; printf 'x\n' a b
+==> 0 error "31 8 97 98 0\n0\n0\n1\n5\n1\n9223372036854775807\n1\n18446744073709551615\n1 \na\nb\nc\nx\n"
+#### printf with fractions
+printf '%f %.2f %e %g %G %8.3f|%-8.1f|\n' 1.5 2.345 12345.678 0.0001 1e10 3.14159 2.5; printf '%f\n' x; echo $?; printf '%.0f %5.1f\n' 2.5 .25
+==> 0 error "1.500000 2.35 1.234568e+04 0.0001 1E+10    3.142|2.5     |\n0.000000\n1\n2   0.2\n"
+#### printf without a format or with a wrong one
+printf; echo $?; printf '%z\n' a; echo $?; printf '%'; echo $?; printf 'a%'; echo $?; printf '%5 d|' 5; echo $?; printf '%.5.5d|' 5; echo $?; printf '%.*d|%.-5d' -5 5 6; echo $?; printf '%5'; echo $?
+==> 0 error "2\n2\n2\na2\n2\n2\n5|2\n2\n"
+#### printf with an option
+printf -v a b
+==> refused
+#### unix: pwd in another directory
+cd /usr/bin; pwd; pwd -L
+==> 0 "/usr/bin\n/usr/bin\n"
+#### read
+printf 'a b c\nd\n\n  e  f  \n' >f; { read x; echo "[$x]"; read x y; echo "[$x][$y]"; read x; echo "$? [$x]"; read x y z; echo "[$x][$y][$z]"; read x; echo "$? [$x]"; } <f; printf 'g' | { read x; echo "$? [$x]"; }; printf 'h i j\nk' | { read x y; echo "[$x][$y]"; cat; echo; }
+==> 0 "[a b c]\n[d][]\n0 []\n[e][f][]\n1 []\n1 [g]\n[h][i j]\nk\n"
+#### read and backslashes
+printf 'a\\b\\\\c\\ d e\\\nf\n' | { read x y; echo "[$x][$y]"; }; printf 'a\\b\\\\c\\ d e\\\nf\n' | { read -r x y; printf '%s\n' "[$x][$y]"; }; printf 'a\\' | { read x; echo "$? [$x]"; }; printf ' a\\ \n' | { read x; echo "[$x]"; }
+==> 0 "[ab[a\b\\c\][d e\]\n1 [a]\n[a ]\n"
+#### read and separators
+for s in ':' ' :' ' ' ''; do for l in 'a:b:c' ':a' 'a::' 'a:b:' ' a : b ' ':' ' a  b  c ' 'a b:'; do
+echo "$l" | { IFS=$s read -r x; echo "[$x]"; }; echo "$l" | { IFS=$s read -r x y; echo "[$x|$y]"; }; echo "$l" | { IFS=$s read -r x y z; echo "[$x|$y|$z]"; }; done; done | tr -d '
+'
+==> 0 "[a:b:c][a|b:c][a|b|c][:a][|a][|a|][a::][a|][a||][a:b:][a|b][a|b|][ a : b ][ a | b ][ a | b |][][|][||][ a  b  c ][ a  b  c |][ a  b  c ||][a b][a b|][a b||][a:b:c][a|b:c][a|b|c][:a][|a][|a|][a::][a|][a||][a:b:][a|b][a|b|][a : b][a|b][a|b|][][|][||][a  b  c][a|b  c][a|b|c][a b:][a|b][a|b|][a:b:c][a:b:c|][a:b:c||][:a][:a|][:a||][a::][a::|][a::||][a:b:][a:b:|][a:b:||][a : b][a|: b][a|:|b][:][:|][:||][a  b  c][a|b  c][a|b|c][a b:][a|b:][a|b:|][a:b:c][a:b:c|][a:b:c||][:a][:a|][:a||][a::][a::|][a::||][a:b:][a:b:|][a:b:||][ a : b ][ a : b |][ a : b ||][:][:|][:||][ a  b  c ][ a  b  c |][ a  b  c ||][a b:][a b:|][a b:||]"
+#### read without a name
+echo a | read; echo $?; echo a | read 1x; echo $?
+==> 0 error "2\n2\n"
+#### unix: read leaves the rest
+printf 'a\nb\nc\n' | { read x; /bin/cat; }; printf 'a\nb\nc\n' >f; { read x; /bin/cat; } <f; { read x; cat; } <f; { head -n 1; echo -; cat; } <f; { head -n 1 >g; read x; echo $x; } <f; { grep -m 1 b; echo -; cat; } <f
+==> 0 "b\nc\nb\nc\nb\nc\na\n-\nb\nc\nb\nb\n-\nc\n"
+#### read with an option
+echo a | { read -p b c; echo $c; }
+==> refused
+#### return outside of a function
+echo a; return 3; echo no
+==> 3 "a\n"
+#### return with a wrong number
+f() { return x; }; f; echo not reached
+==> 2 error ""
+#### set and positional parameters
+set a b c; echo $# $1; set -- -x -y; echo $1; set --; echo $#; set -- a; set -f b; echo $1 $#; set +f; echo $1; set -f; echo $#; set -- "$@" "c d"; echo $# "$2"; set -e -- x y; echo $1; set +e z; echo $1
+==> 0 "3 a\n-x\n0\nb 1\nb\n1\n2 c d\nx\nz\n"
+#### set and its output
+set | grep '^IFS=' ; a="b  c"; d="e'f"; set | grep '^[ad]='
+==> 0 "IFS=' \011\na='b  c'\nd='e'"'"'f'\n"
+#### set -o
+set -o noglob; echo *; set +o noglob; echo *; set -o errexit; false; echo not reached
+==> 1 "*\nscript\n"
+#### set with an option for people at a terminal
+set -m
+==> refused
+#### set pipefail
+set -o pipefail
+==> refused
+#### unix: set -a
+set -a; a=1; b=2; set +a; c=3; /bin/sh -c 'echo $a $b [$c]'
+==> 0 "1 2 []\n"
+#### set -e
+set -e; if false; then :; fi; while false; do :; done; false || echo a; false && echo b; ! true; true && ! true; echo c; (echo d; false; echo no) || echo e; f() { false; echo f; }; f || echo no; if f; then echo g; fi; ! f; { false; echo h; } || :; x=$(false; echo i) || echo "j[$x]"; echo k | false || echo l; false | echo m; false; echo not reached
+==> 1 "a\nc\nd\nno\nf\nf\ng\nf\nh\nj[]\nl\nm\n"
+#### set -e and a subshell
+set -e; echo a; (echo b; false; echo no); echo not reached
+==> 1 "a\nb\n"
+#### set -e and a pipeline
+set -e; false | true; echo a; true | false; echo not reached
+==> 1 "a\n"
+#### set -e and an assignment
+set -e; a=$(true); echo a; echo $(false); b=$(false); echo not reached
+==> 1 "a\n\n"
+#### set -e and a function
+set -e; f() { echo a; false; echo no; }; f; echo not reached
+==> 1 "a\n"
+#### set -e and case, if and for
+set -e; case a in a) false && true;; esac; echo a; for i in 1; do false || true; done; if true; then (exit 3); fi; echo not reached
+==> 3 "a\n"
+#### set -e and . and eval
+echo 'false; echo a' >f; set -e; eval 'false || echo b'; (. ./f || echo c); echo $?; eval 'false; echo d' || echo e; eval false; echo not reached
+==> 1 "b\n"
+#### set -e and the background
+set -e; false & wait; echo a; { false; echo no; } & wait; echo b; ! { false; echo c; }; echo d
+==> 0 "a\nb\nc\nd\n"
+#### set -u in arithmetic and lists
+set -u; set --; for i in "$@" $*; do echo no; done; echo $# "$*"; echo $((nothing + 1)); echo ${nothing}; echo not reached
+==> 2 error "0 \n1\n"
+#### set -x
+{ set -x; a=1; b=2 echo $a "c d" >f; >f; for i in 1; do $i 2>/dev/null; done; set +x; } 2>&1; PS4='> $a '; { set -x; echo x; } 2>&1
+==> 0 "+ a=1\n+ b=2 echo 1 c d\n+ \n+ 1\n+ set +x\n> 1 echo x\nx\n"
+#### shift
+set a b c d; shift; echo $1 $#; shift 2; echo $1; shift 0; echo $#; shift; echo $#; shift; echo not reached
+==> 2 error "b 3\nd\n1\n0\n"
+#### shift with a wrong number
+shift x; echo not reached
+==> 2 error ""
+#### test: strings and numbers
+t() { if "$@"; then echo yes; else echo "no $?"; fi; }
+for a in "" a -n = !; do t test "$a"; t [ -n "$a" ]; t [ -z "$a" ]; t [ ! "$a" ]; t [ "$a" = a ]; t [ "$a" != a ]; done
+for a in 1 2 03 -1 ' 2 '; do t [ "$a" -eq 2 ]; t [ "$a" -ne 2 ]; t [ "$a" -gt 2 ]; t [ "$a" -ge 2 ]; t [ "$a" -lt 2 ]; t [ "$a" -le 2 ]; done; t [ a \< b ]; t [ b \< a ]; t [ a \> b ]
+==> 0 "no 1\nno 1\nyes\nyes\nno 1\nyes\nyes\nyes\nno 1\nno 1\nyes\nno 1\nyes\nyes\nno 1\nno 1\nno 1\nyes\nyes\nyes\nno 1\nno 1\nno 1\nyes\nyes\nyes\nno 1\nno 1\nno 1\nyes\nno 1\nyes\nno 1\nno 1\nyes\nyes\nyes\nno 1\nno 1\nyes\nno 1\nyes\nno 1\nyes\nyes\nyes\nno 1\nno 1\nno 1\nyes\nno 1\nno 1\nyes\nyes\nyes\nno 1\nno 1\nyes\nno 1\nyes\nyes\nno 1\nno 1\n"
+#### test: errors
+[ 1 -eq a ]; echo $?; [ a -eq 1 ]; echo $?; [ 1 -eq "" ]; echo $?; [ 1.5 -gt 1 ]; echo $?; [ a b ]; echo $?; [ a b c ]; echo $?; [ a = b c ]; echo $?; [ a; echo $?; [; echo $?; test a b c d e; echo $?; [ 99999999999999999999 -gt 1 ]; echo $?; if [ x -gt 1 ]; then echo a; else echo b; fi
+==> 0 error "2\n2\n2\n2\n2\n2\n2\n2\n2\n2\n2\nb\n"
+#### unix: test: files
+>f; echo a >g; /bin/mkdir d; /bin/ln -s f l; /bin/ln -s x m; for i in f g d l m x /dev/null ''; do for o in b c d e f h L p r S s u g w x; do [ -$o "$i" ] && echo "$i $o"; done; done; [ -t 0 ]; echo $?; [ -t 9 ]; echo $?
+==> 0 "f e\nf f\nf r\nf w\ng e\ng f\ng r\ng s\ng w\nd d\nd e\nd r\nd s\nd w\nd x\nl e\nl f\nl h\nl L\nl r\nl w\nm h\nm L\n/dev/null c\n/dev/null e\n/dev/null r\n/dev/null w\n1\n1\n"
+#### user: test: a file without permissions
+echo a >g; /bin/chmod 000 g; for o in e f r s w x; do [ -$o g ] && echo $o; done; cat g; echo $?
+==> 0 error "e\nf\ns\n1\n"
+#### test for a newer file
+[ script -nt script ]
+==> refused
+#### test: with more arguments
+t() { if "$@"; then echo yes; else echo "no $?"; fi; }
+t [ a -a b ]; t [ a -a "" ]; t [ "" -o b ]; t [ "" -o "" ]; t [ a = a -a b = b ]; t [ a = b -o b = b ]; t [ ! a = a ]; t [ ! a = b ]; t [ ! a = a -o b = b ]; t [ \( a = a \) ]; t [ \( a = b \) -o a ]; t [ \( a \) ]; t [ \( "" \) ]; t [ ! ! a ]; t [ ! \( a = a \) ]; t [ a = a -a \( b = c -o c = c \) ]; t [ -n a -a -z "" ]
+==> 0 "yes\nno 1\nyes\nno 1\nyes\nyes\nno 1\nyes\nyes\nyes\nyes\nyes\nno 1\nyes\nno 1\nyes\nyes\n"
+#### test: operators as strings
+t() { if "$@"; then echo yes; else echo "no $?"; fi; }
+t [ -f = -f ]; t [ ! = ! ]; t [ \( = \( ]; t [ = ]; t [ -a ]; t [ -o ]; t [ -f ]; t [ ! ]; t [ ]; t [ "" ]; t [ \( ]; t [ = = = ]; t [ -z = x ]; t [ ! -f ]; t [ ! ! ]; t [ -n = ]; t [ -n -n ]; t [ -n ! ]
+==> 0 "yes\nyes\nyes\nyes\nyes\nyes\nyes\nyes\nno 1\nno 1\nyes\nyes\nno 1\nno 1\nno 1\nyes\nyes\nyes\n"
+#### test for a sticky bit
+[ -k script ]
+==> refused
+#### unset
+a=1 b=2; unset a; echo "[$a]" ${a-none} $b; unset b c; echo "[$b]"; f() { echo f; }; unset f; f; unset -f f; f 2>/dev/null; echo $?; g=1; unset -v g; echo "[$g]"; unset; echo $?
+==> 0 "[] none 2\n[]\nf\n127\n[]\n0\n"
+#### unset with a wrong name
+unset 1a; echo not reached
+==> 2 error ""
+#### wait
+{ echo a >f; } & { echo b >g; } & wait; cat f g; wait; echo $?; (true & wait; echo c)
+==> 0 "a\nb\n0\nc\n"
+#### wait for a number
+true & wait 1
+==> refused
+#### trap
+trap 'echo a' EXIT; echo b
+==> refused
+#### 2.9.4 leaving a condition
+for i in 1 2; do if break; then echo no; else echo no; fi; done; echo $?
+f() { if return 3; then echo no; fi; echo no; }; f; echo $?
+if exit 4; then echo no; fi; echo no
+==> 4 "0\n3\n"
+#### 2.9.1 an error in an assignment
+a=${b?gone} c=d; echo no
+==> 2 error ""
+#### 2.6.4 a parenthesis that is open in a value
+a='(1'; echo $(($a)); echo no
+==> 2 error ""
+#### export prints a variable without a value
+export a; export -p | grep 'a$'; unset a; export -p | grep 'a$'; echo $?
+==> 0 "export a\n1\n"
+#### test with a parenthesis too few
+[ '(' a = a ]; echo $?
+==> 0 error "2\n"
+#### grep without an expression
+grep; echo $?
+==> 0 error "2\n"
+#### unix: 2.7.5 a program without standard input
+/bin/cat <&-; echo $?
+==> 0 error "1\n"
+#### alias prints all
+alias a='b  c'; alias
+==> 0 "a='b  c'\n"
+#### exec
+exec echo a
+==> refused
+#### readonly
+readonly a=1; echo $a
+==> refused
+#### local
+f() { local a=1; echo $a; }; f
+==> refused
+#### command
+command -v echo
+==> refused
+#### getopts
+getopts a b; echo $?
+==> refused
+#### umask
+umask 022; echo a
+==> refused
+#### awk: fields
+printf 'a b  c\n\td e\n\nf' >f; awk '{print $1}' f; awk '{ print $2 }' <f; awk '{print $0}' f; awk '{print $9}' f; awk '{print $2}' f f; echo a,b,,c | awk -F, '{print $2}'; echo a,b,,c | awk -F',' '{print $3}'; echo a:b | awk -F : '{print $2}'; echo 'a b,c' | awk -F, '{print $1}'
+==> 0 "a\nd\n\nf\nb\ne\n\n\na b  c\n\011d e\n\nf\n\n\n\n\nb\ne\n\n\nb\ne\n\n\nb\n\nb\na b\n"
+#### awk: products
+for f in 0.5 5.0 20 1 0 .1 1e3 0.0001 123456 1000000 0.333333 -2 abc '' '5 '; do awk -v f="$f" 'BEGIN{print f * 10}'; awk -v f="$f" 'BEGIN{print f * 1.0}'; awk -v f="$f" 'BEGIN { print f * 0.123456789 }'; done
+==> 0 "5\n0.5\n0.0617284\n50\n5\n0.617284\n200\n20\n2.46914\n10\n1\n0.123457\n0\n0\n0\n1\n0.1\n0.0123457\n10000\n1000\n123.457\n0.001\n0.0001\n1.23457e-05\n1234560\n123456\n15241.5\n10000000\n1000000\n123457\n3.33333\n0.333333\n0.0411522\n-20\n-2\n-0.246914\n0\n0\n0\n0\n0\n0\n50\n5\n0.617284\n"
+#### awk with another program
+echo a b | awk '{print $2, $1}'
+==> refused
+#### awk with a letter as the separator
+echo atb | awk -Ft '{print $1}'
+==> refused
+#### basename
+for i in a a/b /a/b/ / // a// '' a.b /a.b/; do basename "$i"; done; basename a/b.c .c; basename .c .c; basename a.c c; basename a.c x; basename /a/b/ b; basename 'a b' b; basename -- -a
+==> 0 "a\nb\nb\n/\n/\na\n\na.b\na.b\nb\n.c\na.\na.c\nb\na \n-a\n"
+#### basename without an operand
+basename
+==> refused
+#### cat
+printf 'a\nb' >f; echo c >g; cat f g; cat <f; echo d | cat f - g; cat x f; echo $?; cat -- f; cat ./f f; echo | cat
+==> 0 error "a\nbc\na\nba\nbd\nc\na\nb1\na\nba\nba\nb\n"
+#### cat and grep with the same file as input and output
+echo a >f; cat f >>f; echo $?; cat <f >>f; echo $?; cat f f >f; echo $?; echo b >g; grep b g >>g; echo $?; cat f g; echo c 1<>g; cat g; grep -c b <g >>g; head -n 1 <g >>g; cat g
+==> 0 error "1\n1\n0\n2\nb\nc\nc\n0\nc\n"
+#### cat with an option
+cat -n script
+==> refused
+#### unix: cp to a full disk
+echo a >f; cp f /dev/full; echo $?
+==> 0 error "1\n"
+#### unix: cp
+echo a >f; cp f g; cat g; echo b >f; cp f g; cat g f; /bin/mkdir d; cp f d; cat d/f; cp f d/h; cat d/h; cp x y; echo $?; cp f f; echo $?; cat f; cp f x/y; echo $?; cp d e; echo $?; cp ./f ./k; [ -f k ] && echo c; /bin/chmod 640 f; cp f n; /bin/ls -l n | /usr/bin/cut -c1-10
+==> 0 error "a\nb\nb\nb\nb\n1\n1\nb\n1\n1\nc\n-rw-r-----\n"
+#### cp with an option
+cp -r a b
+==> refused
+#### env
+a=1; export b=2; c=3 env | grep '^c='; env | grep '^[ab]='; env | grep -c '^HOME='; unset b; env | grep -c '^b='
+==> 1 "c=3\nb=2\n1\n0\n"
+#### unix: env with a command
+env a=1 /bin/echo b
+==> refused
+#### grep
+printf 'abc\nabd\nx.y\n\nabc\n' >f; grep ab f; grep -c ab f; grep -m 1 ab f; grep -m1 'b[cd]' f; grep -q ab f; echo $?; grep -q z f; echo $?; grep z f; echo $?; grep -v ab f; grep -e abd -e x f; grep '^$' f; grep -c '' f; grep 'x\.y' f; grep 'x.y' <f; grep '^ab.$' f; grep -vc ab f; grep a x; echo $?; printf 'a\nb' | grep b; grep -m 0 a f; echo $?; grep -e ab -m 1 f
+==> 0 error "abc\nabd\nabc\n3\nabc\nabc\n0\n1\n1\nx.y\n\nabd\nx.y\n\n5\nx.y\nx.y\nabc\nabd\nabc\n2\n2\nb\n1\nabc\n"
+#### grep: expressions
+for e in 'a*b' '^b' 'b$' 'a.c' '.*' '[abc]*' '[^a]' '[a-c]b' '*b' 'a\*b' 'ab*' '^*a' 'a\.b' '\(a\)b' '\(a*\)\(b\)' '[]]' '[^]]' '[a-]' 'a$b' 'a^b' '\\' '[.]' '[*]b' 'x*' '\[' '\]' '\^' '\$' '$' '^' '^a*b*$'; do
+n=0; for t in ab aab b a 'a*b' '*b' acb 'a.b' ']' '[' '-' '\' 'a$b' 'a^b' '' c '^a'; do n=$((n*2)); echo "$t" | grep -q -e "$e" && n=$((n+1)); done; printf '%x ' $n; done
+==> 0 "1de18 4000 1de18 0 1ffff 1ffff 1dffb 18400 1800 1000 1b619 0 200 18000 1de18 100 1fefb 1b659 10 8 20 200 1800 1ffff 80 100 9 10 1ffff 1ffff 1e004 "
+#### grep with a repeated group
+echo abab | grep '\(ab\)*'
+==> refused
+#### grep with a back-reference
+echo abab | grep '\(ab\)\1'
+==> refused
+#### grep with an alternative
+echo a | grep 'a\|b'
+==> refused
+#### grep with a group that does not end
+echo a | grep '\(a'
+==> refused
+#### grep with a character class
+echo a | grep '[[:alpha:]]'
+==> refused
+#### grep with a range that runs backwards
+echo a | grep '[b-a]'
+==> refused
+#### grep with an interval
+echo aa | grep 'a\{2\}'
+==> refused
+#### grep with a class
+echo 1 | grep '[[:digit:]]'
+==> refused
+#### grep -i
+echo A | grep -i a
+==> refused
+#### head
+i=0; while [ $i -lt 12 ]; do echo $i; i=$((i+1)); done >f; head f; head -n 2 f; head -n1 <f; head -n 0 f; head -n 20 f; printf 'a\nb' | head -n 2; echo; head x; echo $?; cat f | head -n 1
+==> 0 error "0\n1\n2\n3\n4\n5\n6\n7\n8\n9\n0\n1\n0\n0\n1\n2\n3\n4\n5\n6\n7\n8\n9\n10\n11\na\nb\n1\n0\n"
+#### head with a fraction
+head -n 1.5 script
+==> refused
+#### awk without a program
+awk
+==> refused
+#### awk -x
+awk -x
+==> refused
+#### head -c
+head -c 5 script
+==> refused
+#### unix: ls
+>b; >a; >.c; /bin/mkdir d; >d/f; >d/e; ls; ls d; ls a; ls ./a; ls x; echo $?; ls /nowhere 2>/dev/null; echo $?; ls . | grep a; (cd d; ls; ls ..)
+==> 0 error "a\nb\nd\nscript\ne\nf\na\n./a\n2\n2\na\ne\nf\na\nb\nd\nscript\n"
+#### ls -l
+ls -l
+==> refused
+#### sed
+printf 'abcabc\nxyz\n' >f; sed s/b/X/ f; sed 's/b/X/g' f; sed -n 's/b/X/p' f; sed -e 's/a/1/' -e 's/1/2/' f; sed 's/a/1/; s/b/2/g' <f; sed 's/a/1/;s/c/3/' f; sed 's|a|/|' f; sed 's/a/[&&]/' f; sed 's/a/\&/' f; sed 's/\(a\)\(b\)/\2\1/' f; sed 's/\(a\)b\(c\)/<\1|\2>/g' f; sed 's/^/>/' f; sed 's/$/</' f; sed 's/.*/-/' f; sed 's/x*/-/g' f; sed 's/b*/-/g' f; printf 'a' | sed 's/a/b/'; echo; sed 's/a/\//;s/\/b/c/' f; sed 's,a\,,b,' f; sed 's/z//' x f; echo $?; sed '' f; sed 's/a/1/
+s/b/2/' f; echo 'a\b' | sed 's/\\/\\\\/'
+==> 0 error "aXcabc\nxyz\naXcaXc\nxyz\naXcabc\n2bcabc\nxyz\n12ca2c\nxyz\n1b3abc\nxyz\n/bcabc\nxyz\n[aa]bcabc\nxyz\n&bcabc\nxyz\nbacabc\nxyz\n<a|c><a|c>\nxyz\n>abcabc\n>xyz\nabcabc<\nxyz<\n-\n-\n-a-b-c-a-b-c-\n-y-z-\n-a-c-a-c-\n-x-y-z-\nb\nccabc\nxyz\nabcabc\nxyz\nabcabc\nxy\n2\nabcabc\nxyz\n12cabc\nxyz\na\010\n"
+#### sed as in the startup scripts
+printf '1_a\n12_ab\n3_a.post\nx4_a\n5_a\n' | sed -n 's/^\([0-9][0-9]*\)_'a'$/\1/p'; echo /world/w/clock | sed 's/\/world\///g; s/\/clock//g'; echo '  <g>1 2 3</g> <!-- x -->' | sed -e 's|.*<g>||' -e 's|</g>.*||'
+==> 0 "1\n5\nw\n1 2 3\n"
+#### sed with another command
+echo a | sed d
+==> refused
+#### sed with an address
+echo a | sed 1s/a/b/
+==> refused
+#### sed with a number
+echo aa | sed s/a/b/2
+==> refused
+#### sed with an escape sequence in the replacement
+echo ab | sed 's/a/\n/'
+==> refused
+#### sed without an end
+echo a | sed s/a/b
+==> refused
+#### sed with a group that does not exist
+echo a | sed 's/a/\1/'
+==> refused
+#### sed with an empty expression
+echo a | sed 's//b/'
+==> refused
+#### sed with groups in each other
+echo ab | sed 's/\(a\(b\)\)/\2/'
+==> refused
+#### sed -i
+sed -i s/a/b/ script
+==> refused
+#### sleep
+sleep 0; sleep 0.01; echo $?; sleep .01; echo a
+==> 0 "0\na\n"
+#### sleep with a unit
+sleep 0m
+==> refused
+#### sort -V
+printf '8.10.0\n8.9.0\n8.9\n08.9.0\n10\n9\n1.0\n1\n1.00\n' | sort -V; printf '2\n1' | sort -V; printf '1.0\n1.0\n' >f; sort -V f; sort -V f x; echo $?
+==> 0 error "1\n1.0\n1.00\n8.9\n08.9.0\n8.9.0\n8.10.0\n9\n10\n1\n2\n1.0\n1.0\n2\n"
+#### sort without -V
+echo a | sort
+==> refused
+#### sort -V with names
+printf '1.0.rc1\n1.0.rc2\n' | sort -V
+==> refused
+#### sort -V with a version that is not final
+printf '9.0.0~pre1\n9.0.0\n' | sort -V
+==> refused
+#### sort -V with an empty line
+printf '1\n\n' | sort -V
+==> refused
+#### tr
+echo ' a b ' | tr -d ' '; echo abcabc | tr -d ab; printf 'a\nb\n' | tr -d b; echo abc | tr -d x
+==> 0 "ab\ncc\na\n\nabc\n"
+#### tr without -d
+echo abc | tr a b
+==> refused
+#### tr with a range
+echo abc | tr -d a-c
+==> refused
+#### a program that is not there, although its messages are hidden
+{ find . ; } 2>/dev/null; echo a
+==> refused
