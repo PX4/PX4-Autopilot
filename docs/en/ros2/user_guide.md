@@ -72,6 +72,11 @@ The supported and recommended ROS 2 platform for working with PX4 is ROS 2 "Jazz
 If you're working on Ubuntu 22.04 you can use ROS 2 "Humble" LTS instead.
 :::
 
+::: info
+The commands on this page are for Ubuntu.
+When using the [Windows Native Development Environment](../dev_setup/dev_env_windows_native.md), install ROS 2 with its [instructions for Windows](https://docs.ros.org/en/jazzy/Installation/Windows-Install-Binary.html), and the agent as explained in [uXRCE-DDS > Windows](../middleware/uxrce_dds.md#agent_windows).
+:::
+
 To setup ROS 2 for use with PX4:
 
 - [Install PX4](#install-px4) (to use the PX4 simulator)

@@ -283,6 +283,8 @@ Then use the multi-instance launch script:
 ./Tools/simulation/sitl_multiple_run.sh 3 sihsim_quadx px4_sitl_sih
 ```
 
+When using the [Windows Native Development Environment](../dev_setup/dev_env_windows_native.md), see [Multiple Instances](../dev_setup/dev_env_windows_native.md#multiple-instances) instead.
+
 Or launch instances manually:
 
 ```sh

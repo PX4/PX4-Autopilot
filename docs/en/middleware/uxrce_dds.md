@@ -135,6 +135,31 @@ Don't forget to set `UXRCE_DDS_CLIENT_USE_DDS_V3` before building PX4 when using
 There are various build configuration options linked from the corresponding topic in the [official guide](https://micro-xrce-dds.docs.eprosima.com/en/latest/installation.html#installing-the-agent-standalone), but these have not been tested.
 :::
 
+#### Windows {#agent_windows}
+
+When using the [Windows Native Development Environment](../dev_setup/dev_env_windows_native.md), build the Agent with Visual C++:
+
+1. Install _Visual Studio 2022_ or its _Build Tools_, with the workload **Desktop development with C++**.
+2. Open **Developer PowerShell for VS 2022** from the **Start** menu, and enter these commands:
+
+   ```powershell
+   git clone -b v2.4.3 https://github.com/eProsima/Micro-XRCE-DDS-Agent.git C:\px4-agent
+   cd C:\px4-agent
+   cmake -S . -B build -DCMAKE_INSTALL_PREFIX=C:\px4-agent\install
+   cmake --build build --config Release
+   cmake --install build --config Release
+   ```
+
+   The build takes about 15 minutes.
+
+3. Start the Agent for the PX4 simulator:
+
+   ```powershell
+   C:\px4-agent\install\bin\MicroXRCEAgent.exe udp4 -p 8888
+   ```
+
+On Windows the clock of the Agent starts with the computer, so the `timestamp` of messages from PX4 does not match the ROS 2 time.
+
 ### Build/Run within ROS 2 Workspace
 
 The agent can be built and launched within a ROS 2 workspace (or built standalone and launched from a workspace).
@@ -674,7 +699,6 @@ List them in `$EXTERNAL_MODULES_LOCATION/msg/dds_topics.yaml`, which has the sam
 
 ```yaml
 publications:
-
   - topic: /fmu/out/my_message
     type: px4_msgs::msg::MyMessage
 ```

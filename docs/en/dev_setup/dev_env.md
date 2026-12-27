@@ -26,6 +26,8 @@ The table below shows what PX4 targets you can build on each OS.
 
 Experienced Docker users can also build with the containers used by our continuous integration system: [Docker Containers](../test_and_ci/docker.md)
 
+There are also a number of [community supported development environments](../advanced/community_supported_dev_env.md), including one that runs PX4 [on Windows without WSL2](../dev_setup/dev_env_windows_native.md).
+
 ## Next Steps
 
 Once you have finished setting up one of the command-line toolchains above:
