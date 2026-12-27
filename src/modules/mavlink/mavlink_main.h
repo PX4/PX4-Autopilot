@@ -607,6 +607,8 @@ public:
 
 	bool accept_unsigned(uint32_t message_id) { return _sign_control.accept_unsigned(message_id, _mode == MAVLINK_MODE_UAVIONIX); }
 	bool is_signing_active() const { return _sign_control.is_signing_active(); }
+	uint64_t begin_signature_check() { return _sign_control.begin_signature_check(); }
+	void end_signature_check(uint64_t own_timestamp) { _sign_control.end_signature_check(own_timestamp, get_buffer()); }
 	void set_signing_key_dirty() { _signing_key_dirty.store(true); }
 	void check_signing_key_dirty();
 
@@ -870,8 +872,9 @@ private:
 
 	/**
 	 * Store the time of the latest signed message, see MavlinkSignControl::save_timestamp().
+	 * @return false if a failure to save it has to be reported
 	 */
-	MavlinkSignControl::SaveResult save_signing_timestamp();
+	bool save_signing_timestamp();
 
 	/**
 	 * Main mavlink task.

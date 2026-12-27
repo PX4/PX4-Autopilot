@@ -72,6 +72,7 @@ public:
 		NOT_SETUP_SIGNING = 0,  ///< Message was not SETUP_SIGNING
 		KEY_ACCEPTED,           ///< New key provisioned successfully
 		SIGNING_DISABLED,       ///< Signing disabled via signed blank key
+		KEY_NOT_SAVED,          ///< Writing the file has failed: the change only applies to this link, until a restart
 		BLANK_KEY_REJECTED      ///< Blank key rejected (unsigned or signing not active)
 	};
 
@@ -89,8 +90,9 @@ public:
 
 	/**
 	 * Stores the key and timestamp from memory to file
+	 * @return false if that failed
 	 */
-	void write_key_and_timestamp();
+	bool write_key_and_timestamp();
 
 	/**
 	 * Get the current key and the time of the latest message signed with it, for save_timestamp().
@@ -100,23 +102,32 @@ public:
 	uint64_t get_latest_timestamp(uint8_t key[]) const;
 
 	/**
-	 * A message can be this far (in 10 us) past the stored time before it is saved. A start begins this far
-	 * ahead too, so that a power cut before a save does not make a message valid again.
+	 * A message can be this far (in 10 us) past the stored time before it is saved. After a start, messages have to
+	 * be this far past it too, so that a power cut before a save does not make one valid again. A station that only
+	 * uses its own clock is ignored until then.
 	 */
-	static constexpr uint64_t SAVE_MARGIN = 30 * 100000ULL;
+	static constexpr uint64_t SAVE_MARGIN = 10 * 100000ULL;
 
-	enum class SaveResult {
-		Done,   ///< saved, or within SAVE_MARGIN of the stored time
-		Busy,   ///< another instance is using the file: try again later
-		Failed  ///< the file could not be read or written
-	};
+	/// Time to the next attempt after a failed one, longer if the card has timed out.
+	static constexpr hrt_abstime SAVE_RETRY_INTERVAL = 10 * 1000000ULL;
 
 	/**
 	 * Stores the time of the latest message if it is more than SAVE_MARGIN past the stored one, so that a
 	 * restart does not make older ones valid again. Call it often: it only accesses the file to save.
 	 * It can block on the SD card: call it without lock_send(), and not from the receiver thread.
+	 * @return false if it has failed twice in a row now, so that a card that is only busy is not reported, and a
+	 *         broken one once and not by every instance
 	 */
-	static SaveResult save_timestamp(const uint8_t key[], uint64_t timestamp);
+	static bool save_timestamp(const uint8_t key[], uint64_t timestamp, hrt_abstime now);
+
+	/**
+	 * Call these two around mavlink_frame_char() for the last byte of a signature, which the library checks then. It does
+	 * not know the messages that were accepted before the start. Call them with lock_send() held, which has to stay held
+	 * in between. The library is not called from here, because that compiles the parser in a second time (5 KB of flash).
+	 * @return the time for end_signature_check()
+	 */
+	uint64_t begin_signature_check();
+	void end_signature_check(uint64_t own_timestamp, const mavlink_message_t *buffer);
 
 	/**
 	 * Checks whether an unsigned message should be accepted
@@ -132,24 +143,30 @@ public:
 
 	static bool is_array_all_zeros(uint8_t arr[], size_t size);
 
-	/**
-	 * Lock the signing stream table shared by all instances.
-	 * mavlink_frame_char() reads and updates it when checking a signature,
-	 * so a receiver with signing active must hold this lock while parsing.
-	 * Take it inside lock_send(), never the other way round.
-	 */
-	static void lock_streams() { pthread_mutex_lock(&_streams_mutex); }
-	static void unlock_streams() { pthread_mutex_unlock(&_streams_mutex); }
-
 private:
-	static pthread_mutex_t _streams_mutex;
-	static pthread_mutex_t _file_mutex; ///< held while changing the key file, which all instances share
-	static uint64_t _saved_timestamp; ///< the time in the key file, guarded by _file_mutex
+	struct KeyFile {
+		uint8_t key[MAVLINK_SECRET_KEY_LENGTH];
+		uint64_t timestamp;
+	};
+
+	static pthread_mutex_t _streams_mutex; ///< for the table of senders. Take it inside lock_send(), never the other way round
+	static uint64_t _first_timestamp; ///< after a boot, the first message of a sender is at least this new. Same lock
+
+	static pthread_mutex_t _file_mutex; ///< for the key file, which all instances share, and for these three:
+	static KeyFile _stored; ///< the content of the file, as far as known
+	static hrt_abstime _next_save; ///< no attempt before this time after a failed one
+	static unsigned _save_failures; ///< failed saves in a row
 
 	mavlink_signing_t _mavlink_signing {};
 	mavlink_status_t *_mavlink_status{nullptr};
 
 	bool _is_signing_initialized{false};
+
+	/**
+	 * Overwrites the time in the key file, unless it has a later one. Call it with _file_mutex held.
+	 * @return false if the file does not have the current key, or could not be read or written
+	 */
+	static bool update_file(uint64_t timestamp);
 
 	/**
 	 * Wire or unwire the signing struct into the mavlink status based on key state.

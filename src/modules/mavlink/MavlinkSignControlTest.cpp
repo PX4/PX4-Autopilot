@@ -43,12 +43,14 @@
 
 #include <algorithm>
 #include <array>
+#include <atomic>
 #include <csignal>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <memory>
 #include <string>
+#include <thread>
 #include <vector>
 
 #include <fcntl.h>
@@ -73,7 +75,7 @@ struct KeyFile {
 };
 
 // A command as the station sends it, unsigned without a key
-static std::vector<uint8_t> command(const Key &key, uint64_t timestamp, uint8_t link_id = 0)
+static std::vector<uint8_t> command(const Key &key, uint64_t timestamp, uint8_t link_id = 0, uint8_t sysid = 255)
 {
 	mavlink_signing_t signing{};
 	signing.flags = MAVLINK_SIGNING_FLAG_SIGN_OUTGOING;
@@ -85,7 +87,7 @@ static std::vector<uint8_t> command(const Key &key, uint64_t timestamp, uint8_t 
 	status.signing = (key == NO_KEY) ? nullptr : &signing;
 
 	mavlink_message_t msg;
-	mavlink_msg_command_long_pack_status(255, MAV_COMP_ID_MISSIONPLANNER, &status, &msg, 1, MAV_COMP_ID_AUTOPILOT1,
+	mavlink_msg_command_long_pack_status(sysid, MAV_COMP_ID_MISSIONPLANNER, &status, &msg, 1, MAV_COMP_ID_AUTOPILOT1,
 					     MAV_CMD_COMPONENT_ARM_DISARM, 0, 1.f, 0.f, 0.f, 0.f, 0.f, 0.f, 0.f);
 
 	std::vector<uint8_t> bytes(MAVLINK_MAX_PACKET_LEN);
@@ -112,27 +114,36 @@ public:
 		uint8_t framing = MAVLINK_FRAMING_INCOMPLETE;
 
 		for (uint8_t byte : bytes) {
+			// As in MavlinkReceiver::run()
+			const bool checks_signature = _sign_control.is_signing_active()
+						      && _status.parse_state == MAVLINK_PARSE_STATE_SIGNATURE_WAIT && _status.signature_wait == 1;
+			const uint64_t own_timestamp = checks_signature ? _sign_control.begin_signature_check() : 0;
 			framing = mavlink_frame_char_buffer(&_buffer, &_status, byte, nullptr, nullptr);
+
+			if (checks_signature) {
+				_sign_control.end_signature_check(own_timestamp, &_buffer);
+			}
 		}
 
 		return framing == MAVLINK_FRAMING_OK;
 	}
 
-	void setUpSigning(const Key &key, uint64_t timestamp)
+	MavlinkSignControl::SetupSigningResult setUpSigning(const Key &key, uint64_t timestamp)
 	{
 		mavlink_status_t status{};
 		mavlink_message_t msg;
 		mavlink_msg_setup_signing_pack_status(255, MAV_COMP_ID_MISSIONPLANNER, &status, &msg, 1, MAV_COMP_ID_AUTOPILOT1,
 						      key.data(), timestamp);
 		msg.incompat_flags |= MAVLINK_IFLAG_SIGNED; // the receiver has checked the signature already
-		_sign_control.check_for_signing(&msg);
+		return _sign_control.check_for_signing(&msg);
 	}
 
-	MavlinkSignControl::SaveResult save()
+	// Saves after the retry interval if no time is given. Returns false if a failure has to be reported.
+	bool save(hrt_abstime now = _now += MavlinkSignControl::SAVE_RETRY_INTERVAL)
 	{
 		uint8_t key[MAVLINK_SECRET_KEY_LENGTH];
 		const uint64_t timestamp = _sign_control.get_latest_timestamp(key);
-		return MavlinkSignControl::save_timestamp(key, timestamp);
+		return MavlinkSignControl::save_timestamp(key, timestamp, now);
 	}
 
 	// Telemetry as PX4 sends it, signed with its own time
@@ -145,13 +156,18 @@ public:
 		return bytes;
 	}
 
+	void reloadKey() { _sign_control.reload_key(); }
+
 	mavlink_signing_streams_t *streams() { return _status.signing_streams; }
 
 private:
+	static hrt_abstime _now;
 	MavlinkSignControl _sign_control;
 	mavlink_status_t _status{};
 	mavlink_message_t _buffer{};
 };
+
+hrt_abstime Instance::_now = 0;
 
 class MavlinkSignControlTest : public ::testing::Test
 {
@@ -175,6 +191,9 @@ protected:
 
 	void TearDown() override
 	{
+		// Also makes PX4 forget the stored key and time, as a restart does
+		_instance->setUpSigning(NO_KEY, 0);
+
 		remove(MAVLINK_SECRET_FILE);
 		remove(MAVLINK_FOLDER_PATH);
 		remove(CONFIG_BOARD_ROOT_PATH);
@@ -183,16 +202,19 @@ protected:
 		close(_previous_directory);
 	}
 
-	// Only the key file is left after a restart. The table with the time of each sender is in RAM.
+	// Only the key file is left after a restart. The rest is in RAM, also the time of each sender.
 	void restart()
 	{
+		const KeyFile file = readKeyFile();
+		_instance->setUpSigning(NO_KEY, 0); // makes PX4 forget the stored key and time
+		writeKeyFile(file);
 		*_streams = {};
 		_instance = std::make_unique<Instance>();
 	}
 
 	// Cut the power while `write` runs, before more than `size` bytes of the file have reached the card
 	template<typename F>
-	void cutPower(rlim_t size, F write)
+	void cutPower(rlim_t size, F write, bool with_restart = true)
 	{
 		rlimit limit;
 		ASSERT_EQ(getrlimit(RLIMIT_FSIZE, &limit), 0);
@@ -201,7 +223,49 @@ protected:
 		ASSERT_EQ(setrlimit(RLIMIT_FSIZE, &cut), 0);
 		write();
 		ASSERT_EQ(setrlimit(RLIMIT_FSIZE, &limit), 0);
-		restart();
+
+		if (with_restart) {
+			restart();
+		}
+	}
+
+	// Save on a card that does not answer until `meanwhile` is done, or for 5 s. Reading a pipe waits for data.
+	// Returns false if it took the 5 s.
+	template<typename F>
+	bool saveOnSlowCard(const KeyFile &answer, F meanwhile, hrt_abstime now = 1)
+	{
+		EXPECT_EQ(remove(MAVLINK_SECRET_FILE), 0);
+		EXPECT_EQ(mkfifo(MAVLINK_SECRET_FILE, S_IRUSR | S_IWUSR), 0);
+		std::thread save([this, now]() { _instance->save(now); });
+		int fd = -1;
+
+		for (int ms = 0; fd == -1 && ms < 5000; ms++) {
+			usleep(1000);
+			fd = open(MAVLINK_SECRET_FILE, O_WRONLY | O_NONBLOCK); // works once it is open for reading
+		}
+
+		std::atomic<bool> done{false};
+		bool timeout = false;
+		std::thread card([&]() {
+			for (int ms = 0; !done && ms < 5000; ms++) { usleep(1000); }
+
+			timeout = !done;
+			EXPECT_EQ(write(fd, &answer, sizeof(answer)), 40);
+		});
+		meanwhile();
+		done = true;
+		card.join();
+		save.join();
+		close(fd);
+		EXPECT_EQ(remove(MAVLINK_SECRET_FILE), 0);
+		return !timeout;
+	}
+
+	static void writeKeyFile(const KeyFile &file)
+	{
+		const int fd = open(MAVLINK_SECRET_FILE, O_CREAT | O_WRONLY, S_IRUSR | S_IWUSR);
+		EXPECT_EQ(write(fd, &file, sizeof(file)), 40);
+		close(fd);
 	}
 
 	static KeyFile readKeyFile()
@@ -248,17 +312,126 @@ TEST_F(MavlinkSignControlTest, MessageAfterLastSaveIsRejectedAfterPowerCut)
 	EXPECT_FALSE(_instance->accepts(recorded));
 }
 
-TEST_F(MavlinkSignControlTest, FailedSaveIsReported)
+TEST_F(MavlinkSignControlTest, FailedSaveIsReportedOnceForAllInstances)
 {
-	// GIVEN: a vehicle that heard a message, and a key file that can no longer be written
+	// GIVEN: two instances that heard a message, and a key file that cannot be opened
+	Instance other;
 	ASSERT_TRUE(_instance->accepts(command(KEY, NOW + 100 * SECOND)));
+	ASSERT_TRUE(other.accepts(command(KEY, NOW + 100 * SECOND, 1)));
 	ASSERT_EQ(remove(MAVLINK_SECRET_FILE), 0);
 
-	// WHEN: it saves
-	const MavlinkSignControl::SaveResult result = _instance->save();
+	// WHEN: both save in each of three retry intervals
+	std::vector<bool> reports;
 
-	// THEN: the save is not reported as done, so that it is tried again and reported
-	EXPECT_EQ(result, MavlinkSignControl::SaveResult::Failed);
+	for (hrt_abstime now = 1; now < 3 * MavlinkSignControl::SAVE_RETRY_INTERVAL; now += MavlinkSignControl::SAVE_RETRY_INTERVAL) {
+		reports.push_back(!_instance->save(now));
+		reports.push_back(!other.save(now));
+	}
+
+	// THEN: only the second failure is reported, and by one of them
+	EXPECT_EQ(reports, (std::vector<bool> {false, false, true, false, false, false}));
+}
+
+TEST_F(MavlinkSignControlTest, UnsavedKeyDoesNotKeepTheCardBusy)
+{
+	// GIVEN: a vehicle that got a new key, which could not be written to the file
+	cutPower(0, [this]() { _instance->setUpSigning(NEW_KEY, NOW); }, false);
+	ASSERT_TRUE(_instance->accepts(command(NEW_KEY, NOW + 100 * SECOND)));
+
+	// WHEN: it saves twice within the retry interval, and the file gets the new key in between
+	EXPECT_TRUE(_instance->save(1));
+	writeKeyFile({NEW_KEY, NOW});
+	EXPECT_TRUE(_instance->save(2));
+
+	// THEN: the second save has not used the file
+	EXPECT_EQ(readKeyFile().timestamp, NOW);
+}
+
+TEST_F(MavlinkSignControlTest, FailedSaveIsRepeatedAfterTheRetryInterval)
+{
+	// GIVEN: a vehicle that heard a message and could not save, because the file was away
+	const char *away = "mavlink-signing-key.away";
+	const hrt_abstime failure = 1000;
+	ASSERT_TRUE(_instance->accepts(command(KEY, NOW + 100 * SECOND)));
+	ASSERT_EQ(rename(MAVLINK_SECRET_FILE, away), 0);
+	_instance->save(failure);
+	ASSERT_EQ(rename(away, MAVLINK_SECRET_FILE), 0);
+
+	// WHEN: it saves right before and right after the end of the retry interval
+	_instance->save(failure + MavlinkSignControl::SAVE_RETRY_INTERVAL - 1);
+	const uint64_t before = readKeyFile().timestamp;
+	_instance->save(failure + MavlinkSignControl::SAVE_RETRY_INTERVAL);
+	const uint64_t after = readKeyFile().timestamp;
+
+	// THEN: only the second one uses the file
+	EXPECT_EQ(before, NOW);
+	EXPECT_EQ(after, NOW + 100 * SECOND);
+}
+
+TEST_F(MavlinkSignControlTest, SlowFailureIsRepeatedLater)
+{
+	// GIVEN: a vehicle that could not save, because the card gave a wrong answer after 0.6 s
+	const hrt_abstime failure = 1000;
+	ASSERT_TRUE(_instance->accepts(command(KEY, NOW + 100 * SECOND)));
+	saveOnSlowCard({NEW_KEY, NOW}, []() { usleep(600000); }, failure);
+	writeKeyFile({KEY, NOW});
+
+	// WHEN: it saves after the retry interval, and much later
+	_instance->save(failure + MavlinkSignControl::SAVE_RETRY_INTERVAL);
+	const uint64_t after_interval = readKeyFile().timestamp;
+	_instance->save(failure + 1000 * MavlinkSignControl::SAVE_RETRY_INTERVAL);
+	const uint64_t much_later = readKeyFile().timestamp;
+
+	// THEN: only the second one uses the file
+	EXPECT_EQ(after_interval, NOW);
+	EXPECT_EQ(much_later, NOW + 100 * SECOND);
+}
+
+TEST_F(MavlinkSignControlTest, SlowCardStopsOnlyOneInstance)
+{
+	// GIVEN: two instances that heard a message, and the first one waits for the card
+	Instance other;
+	ASSERT_TRUE(_instance->accepts(command(KEY, NOW + 100 * SECOND)));
+	ASSERT_TRUE(other.accepts(command(KEY, NOW + 100 * SECOND, 1)));
+	bool report = true;
+
+	// WHEN: the other one saves in the meantime
+	const bool did_not_wait = saveOnSlowCard({KEY, NOW}, [&]() { report = !other.save(); });
+	writeKeyFile({KEY, NOW});
+
+	// THEN: it does not wait for the card, and reports no failure
+	EXPECT_TRUE(did_not_wait);
+	EXPECT_FALSE(report);
+}
+
+TEST_F(MavlinkSignControlTest, OnboardComputerWithTheSystemIdOfTheVehicleIsStored)
+{
+	// GIVEN: a message of an onboard computer, which uses the system ID of the vehicle
+	ASSERT_TRUE(_instance->accepts(command(KEY, NOW + 100 * SECOND, 0, mavlink_system.sysid)));
+
+	// WHEN: the vehicle saves
+	_instance->save();
+
+	// THEN: the time of the message is stored
+	EXPECT_EQ(readKeyFile().timestamp, NOW + 100 * SECOND);
+}
+
+TEST_F(MavlinkSignControlTest, TimeIsOnlyStoredPastTheMargin)
+{
+	// GIVEN: a vehicle with a key
+	const uint64_t margin = MavlinkSignControl::SAVE_MARGIN;
+
+	// WHEN: it hears a message at the margin, and then the first one past it
+	ASSERT_TRUE(_instance->accepts(command(KEY, NOW + margin)));
+	_instance->save();
+	const uint64_t at_margin = readKeyFile().timestamp;
+	ASSERT_TRUE(_instance->accepts(command(KEY, NOW + margin + 1)));
+	_instance->save();
+	const uint64_t past_margin = readKeyFile().timestamp;
+
+	// THEN: only the time of the second one is stored
+	EXPECT_EQ(at_margin, NOW);
+	EXPECT_EQ(past_margin, NOW + margin + 1);
 }
 
 TEST_F(MavlinkSignControlTest, NextMessageIsAcceptedAfterQuickRestarts)
@@ -278,6 +451,71 @@ TEST_F(MavlinkSignControlTest, NextMessageIsAcceptedAfterQuickRestarts)
 
 	// THEN: it accepts all of them
 	EXPECT_EQ(accepted, 10);
+}
+
+TEST_F(MavlinkSignControlTest, StationWithItsOwnClockWaitsNoLongerThanTheMargin)
+{
+	// GIVEN: a vehicle that has restarted after it stored the time of a command
+	const uint64_t stored = NOW + 100 * SECOND;
+	ASSERT_TRUE(_instance->accepts(command(KEY, stored)));
+	_instance->save();
+	restart();
+
+	// WHEN: a station goes on with its own clock and does not adopt the time of the vehicle
+	// THEN: the first command after the margin is accepted, and none before
+	EXPECT_FALSE(_instance->accepts(command(KEY, stored + MavlinkSignControl::SAVE_MARGIN)));
+	EXPECT_TRUE(_instance->accepts(command(KEY, stored + MavlinkSignControl::SAVE_MARGIN + 1)));
+}
+
+TEST_F(MavlinkSignControlTest, TelemetryIsNotSignedAheadAfterRestart)
+{
+	// GIVEN: a vehicle that has restarted after it stored the time of a command
+	const uint64_t stored = NOW + 100 * SECOND;
+	ASSERT_TRUE(_instance->accepts(command(KEY, stored)));
+	_instance->save();
+	restart();
+
+	// WHEN: it sends telemetry, before and after a message that is not from before the restart
+	const uint64_t before = signingTimestamp(_instance->telemetry());
+	ASSERT_TRUE(_instance->accepts(command(KEY, stored + 20 * SECOND)));
+	const uint64_t after = signingTimestamp(_instance->telemetry());
+
+	// THEN: stations that adopt its time do not get ahead of the others
+	EXPECT_EQ(before, stored + MavlinkSignControl::SAVE_MARGIN + 1);
+	EXPECT_EQ(after, stored + 20 * SECOND);
+}
+
+TEST_F(MavlinkSignControlTest, OnlyAcceptedMessagesChangeTheTime)
+{
+	// GIVEN: a vehicle that has restarted, and has heard a station
+	restart();
+	const auto accepted = command(KEY, NOW + 100 * SECOND);
+	ASSERT_TRUE(_instance->accepts(accepted));
+	auto forged = command(KEY, NOW + 86400 * SECOND);
+	forged.back() ^= 1;
+
+	// WHEN: it gets a message with a wrong signature and one with another key, both from a day ahead, a repeated one, and
+	// one of another sender with an older time
+	EXPECT_FALSE(_instance->accepts(forged));
+	EXPECT_FALSE(_instance->accepts(command(NEW_KEY, NOW + 86400 * SECOND)));
+	EXPECT_FALSE(_instance->accepts(accepted));
+	EXPECT_TRUE(_instance->accepts(command(KEY, NOW + 90 * SECOND, 1)));
+
+	// THEN: its time is still the one of the station
+	EXPECT_EQ(signingTimestamp(_instance->telemetry()), NOW + 100 * SECOND);
+}
+
+TEST_F(MavlinkSignControlTest, SecondStationCanBeBehindAfterRestart)
+{
+	// GIVEN: a vehicle that has restarted, and has heard a station
+	restart();
+	ASSERT_TRUE(_instance->accepts(command(KEY, NOW + 100 * SECOND)));
+
+	// WHEN: another station sends, with a clock that is half a minute behind
+	const bool accepted = _instance->accepts(command(KEY, NOW + 70 * SECOND, 0, 254));
+
+	// THEN: its first message is accepted, as the MAVLink signing specification asks
+	EXPECT_TRUE(accepted);
 }
 
 TEST_F(MavlinkSignControlTest, PowerCutDuringSaveKeepsKey)
@@ -323,6 +561,146 @@ TEST_F(MavlinkSignControlTest, StoredTimeDoesNotGoBack)
 	EXPECT_EQ(readKeyFile().timestamp, NOW + 100 * SECOND);
 }
 
+TEST_F(MavlinkSignControlTest, SameKeyAgainKeepsLaterTimeOfOtherInstance)
+{
+	// GIVEN: two instances, and the second one has stored the time of a message
+	Instance other;
+	ASSERT_TRUE(other.accepts(command(KEY, NOW + 100 * SECOND)));
+	other.save();
+
+	// WHEN: a station with a clock that is 30 s behind sets the same key again on the first one
+	_instance->setUpSigning(KEY, NOW + 70 * SECOND);
+
+	// THEN: the later time is still stored
+	EXPECT_EQ(readKeyFile().timestamp, NOW + 100 * SECOND);
+}
+
+TEST_F(MavlinkSignControlTest, InstanceWithOldKeyDoesNotStopOthers)
+{
+	// GIVEN: a vehicle that got a new key on one instance, while the other one still has the old key
+	Instance other;
+	ASSERT_TRUE(other.accepts(command(KEY, NOW + 100 * SECOND)));
+	_instance->setUpSigning(NEW_KEY, NOW);
+	ASSERT_TRUE(_instance->accepts(command(NEW_KEY, NOW + 200 * SECOND)));
+
+	// WHEN: both save at the same time, the one with the old key first
+	other.save(1);
+	_instance->save(1);
+
+	// THEN: the time of the new key is stored
+	EXPECT_EQ(readKeyFile().key, NEW_KEY);
+	EXPECT_EQ(readKeyFile().timestamp, NOW + 200 * SECOND);
+}
+
+TEST_F(MavlinkSignControlTest, UnsavedKeyIsReported)
+{
+	// GIVEN: two instances with a key
+	Instance other;
+	MavlinkSignControl::SetupSigningResult result = MavlinkSignControl::KEY_ACCEPTED;
+
+	// WHEN: a new key on the first one cannot be written to the file, and the second one hears a message with the old key
+	cutPower(0, [&]() { result = _instance->setUpSigning(NEW_KEY, NOW + 50 * SECOND); }, false);
+	ASSERT_TRUE(other.accepts(command(KEY, NOW + 100 * SECOND, 1)));
+	other.save();
+
+	// THEN: the station does not get the answer that it worked, and the time of the key in the file is still stored
+	EXPECT_EQ(result, MavlinkSignControl::KEY_NOT_SAVED);
+	EXPECT_EQ(readKeyFile().key, KEY);
+	EXPECT_EQ(readKeyFile().timestamp, NOW + 100 * SECOND);
+}
+
+TEST_F(MavlinkSignControlTest, SameKeyAgainKeepsOldMessagesRejectedOnOtherInstances)
+{
+	// GIVEN: a recorded command, and two instances after a restart
+	const auto recorded = command(KEY, NOW + 100 * SECOND);
+	ASSERT_TRUE(_instance->accepts(recorded));
+	_instance->save();
+	restart();
+	Instance other;
+
+	// WHEN: the same key is set again on the first one, and the second one loads it
+	_instance->setUpSigning(KEY, NOW + 111 * SECOND);
+	other.reloadKey();
+
+	// THEN: the second one still rejects the recorded command
+	EXPECT_FALSE(other.accepts(recorded));
+}
+
+TEST_F(MavlinkSignControlTest, LaterInstanceKnowsWhatOthersHaveAccepted)
+{
+	// GIVEN: a vehicle that has restarted and accepted a command, and then starts an instance, on USB for example
+	restart();
+	const auto recorded = command(KEY, NOW + 100 * SECOND);
+	ASSERT_TRUE(_instance->accepts(recorded));
+	_instance->save();
+	Instance later;
+
+	// WHEN: that one gets the recorded command, and a new one of a station that only uses its own clock
+	const bool accepts_recorded = later.accepts(recorded);
+	const bool accepts_new = later.accepts(command(KEY, NOW + 101 * SECOND, 1, 254));
+
+	// THEN: it only accepts the new one, although that is not SAVE_MARGIN newer than the stored time
+	EXPECT_FALSE(accepts_recorded);
+	EXPECT_TRUE(accepts_new);
+}
+
+TEST_F(MavlinkSignControlTest, NewKeyWorksOnAllInstancesAfterAWrongClock)
+{
+	// GIVEN: a vehicle that heard a station with a clock that is a day ahead, and has restarted
+	ASSERT_TRUE(_instance->accepts(command(KEY, NOW + 86400 * SECOND)));
+	_instance->save();
+	restart();
+	Instance other;
+
+	// WHEN: a new key with the right time is set on the first instance, and the second one loads it
+	EXPECT_EQ(_instance->setUpSigning(NEW_KEY, NOW), MavlinkSignControl::KEY_ACCEPTED);
+	other.reloadKey();
+
+	// THEN: both accept messages with the right time
+	EXPECT_TRUE(_instance->accepts(command(NEW_KEY, NOW + SECOND)));
+	EXPECT_TRUE(other.accepts(command(NEW_KEY, NOW + 2 * SECOND, 1)));
+}
+
+TEST_F(MavlinkSignControlTest, LaterTimeInTheFileIsKept)
+{
+	// GIVEN: a file with a later time than the vehicle knows, as if another instance has just stored it
+	ASSERT_TRUE(_instance->accepts(command(KEY, NOW + 100 * SECOND)));
+	writeKeyFile({KEY, NOW + 200 * SECOND});
+
+	// WHEN: it saves
+	_instance->save();
+
+	// THEN: the later time is still stored
+	EXPECT_EQ(readKeyFile().timestamp, NOW + 200 * SECOND);
+}
+
+TEST_F(MavlinkSignControlTest, ReplacedKeyFileIsNotChanged)
+{
+	// GIVEN: a vehicle that heard a message, and whose key file was replaced by one with another key
+	ASSERT_TRUE(_instance->accepts(command(KEY, NOW + 100 * SECOND)));
+	writeKeyFile({NEW_KEY, NOW});
+
+	// WHEN: it saves
+	_instance->save();
+
+	// THEN: the other key does not get the time of the message
+	EXPECT_EQ(readKeyFile().timestamp, NOW);
+}
+
+TEST_F(MavlinkSignControlTest, StoredTimeIsNotWrittenAgain)
+{
+	// GIVEN: a vehicle that has stored the time of a message
+	ASSERT_TRUE(_instance->accepts(command(KEY, NOW + 100 * SECOND)));
+	_instance->save();
+	writeKeyFile({KEY, NOW}); // shows whether the file is used again
+
+	// WHEN: it saves again without a newer message
+	_instance->save();
+
+	// THEN: it has not used the file
+	EXPECT_EQ(readKeyFile().timestamp, NOW);
+}
+
 TEST_F(MavlinkSignControlTest, ChangedKeyIsNotOverwritten)
 {
 	// GIVEN: two instances, and the second one has heard a message
@@ -331,9 +709,9 @@ TEST_F(MavlinkSignControlTest, ChangedKeyIsNotOverwritten)
 
 	// WHEN: the key is changed on the first one, and the second one saves before it reloads the key
 	_instance->setUpSigning(NEW_KEY, NOW + 50 * SECOND);
-	other.save();
+	EXPECT_TRUE(other.save());
 
-	// THEN: the new key and its time are still stored
+	// THEN: the new key and its time are still stored, and no failure is reported
 	EXPECT_EQ(readKeyFile().key, NEW_KEY);
 	EXPECT_EQ(readKeyFile().timestamp, NOW + 50 * SECOND);
 }
