@@ -98,6 +98,28 @@ elseif(TARGET modules__simulation__simulator_link)
 	)
 	set_target_properties(px4_library PROPERTIES OUTPUT_NAME px4 LIBRARY_OUTPUT_DIRECTORY ${CMAKE_RUNTIME_OUTPUT_DIRECTORY})
 
+	if(IOS) # an app may have no other libraries than frameworks, and this one brings along the startup scripts
+		set(version ${PX4_VERSION_MAJOR}.${PX4_VERSION_MINOR}.${PX4_VERSION_PATCH})
+
+		# App Store Connect refuses a framework that does not name its oldest iOS, and CMake's Info.plist does not
+		file(READ ${CMAKE_ROOT}/Modules/MacOSXFrameworkInfo.plist.in info)
+		string(REPLACE "</dict>" "	<key>MinimumOSVersion</key>\n	<string>${CMAKE_OSX_DEPLOYMENT_TARGET}</string>\n</dict>" info "${info}")
+		file(WRITE ${CMAKE_CURRENT_BINARY_DIR}/Info.plist.in "${info}")
+
+		set_target_properties(px4_library PROPERTIES
+			FRAMEWORK ON
+			MACOSX_FRAMEWORK_INFO_PLIST ${CMAKE_CURRENT_BINARY_DIR}/Info.plist.in
+			MACOSX_FRAMEWORK_IDENTIFIER org.px4.px4
+			MACOSX_FRAMEWORK_BUNDLE_VERSION ${version}
+			MACOSX_FRAMEWORK_SHORT_VERSION_STRING ${version}
+			LINK_DEPENDS ${PX4_BINARY_DIR}/ROMFS/romfs_extras.stamp
+		)
+		add_custom_command(TARGET px4_library POST_BUILD
+			COMMAND ${CMAKE_COMMAND} -E copy_directory ${PX4_BINARY_DIR}/etc $<TARGET_BUNDLE_DIR:px4_library>/etc
+			COMMAND ${CMAKE_COMMAND} -E copy ${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/px4-alias.sh $<TARGET_BUNDLE_DIR:px4_library>/bin/px4-alias.sh
+		)
+	endif()
+
 	target_compile_definitions(px4_library PRIVATE PX4_LIBRARY __PX4_SITL_MAIN_OVERRIDE SITL_MAIN=px4_main)
 	target_link_libraries(px4_library PRIVATE $<TARGET_PROPERTY:px4,LINK_LIBRARIES> ${CMAKE_DL_LIBS})
 

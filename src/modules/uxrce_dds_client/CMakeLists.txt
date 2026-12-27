@@ -57,6 +57,21 @@ else()
 		set(microxrceddsclient_toolchain ${PX4_SOURCE_DIR}/platforms/${PX4_PLATFORM}/cmake/${CMAKE_TOOLCHAIN_FILE}.cmake)
 	endif()
 
+	# For a phone: the client has a nested project of its own, and only a toolchain file gets to that one
+	if(ANDROID OR IOS)
+		set(phone_settings "")
+		foreach(variable ANDROID_ABI ANDROID_PLATFORM CMAKE_OSX_SYSROOT CMAKE_OSX_ARCHITECTURES CMAKE_OSX_DEPLOYMENT_TARGET)
+			string(APPEND phone_settings "set(${variable} \"${${variable}}\")\n")
+		endforeach()
+		if(ANDROID)
+			string(APPEND phone_settings "include(\"${CMAKE_TOOLCHAIN_FILE}\")\n")
+		else()
+			string(APPEND phone_settings "set(CMAKE_SYSTEM_NAME iOS)\n")
+		endif()
+		set(microxrceddsclient_toolchain ${CMAKE_CURRENT_BINARY_DIR}/phone.cmake)
+		file(WRITE ${microxrceddsclient_toolchain} "${phone_settings}set(CMAKE_FIND_ROOT_PATH_MODE_PACKAGE BOTH)\n")
+	endif()
+
 	# Include NuttX headers
 	get_property(include_dirs DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR} PROPERTY INCLUDE_DIRECTORIES)
 	set(c_flags_with_includes "${CMAKE_C_FLAGS}")

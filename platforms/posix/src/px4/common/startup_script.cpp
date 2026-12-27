@@ -22,6 +22,7 @@
 #include <unistd.h>
 
 #ifdef __APPLE__
+#include <TargetConditionals.h>
 extern char **environ; // its headers leave this to the program
 #endif
 
@@ -75,7 +76,7 @@ bool run_command(int instance, const px4_shell::Words &words, int output, int &s
 
 bool px4::uses_own_shell()
 {
-#ifdef __PX4_WINDOWS
+#if defined(__PX4_WINDOWS) || defined(__ANDROID__) || TARGET_OS_IPHONE
 	return true;
 #else
 	return px4_lockstep_has_program();

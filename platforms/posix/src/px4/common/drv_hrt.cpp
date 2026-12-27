@@ -50,6 +50,10 @@
 #include <time.h>
 #include <string.h>
 #include <errno.h>
+
+#ifdef __APPLE__
+#include <TargetConditionals.h>
+#endif
 #include "hrt_work.h"
 
 // Voxl board specific API definitions to get time
@@ -519,7 +523,12 @@ int px4_clock_gettime(clockid_t clk_id, struct timespec *tp)
 int px4_clock_settime(clockid_t clk_id, const struct timespec *ts)
 {
 	if (clk_id == CLOCK_REALTIME) {
+#if defined(__APPLE__) && TARGET_OS_IPHONE
+		errno = EPERM; // no app can set the clock of its device
+		return -1;
+#else
 		return system_clock_settime(clk_id, ts);
+#endif
 
 	} else {
 		lockstep_scheduler.set_absolute_time(ts_to_abstime(ts));

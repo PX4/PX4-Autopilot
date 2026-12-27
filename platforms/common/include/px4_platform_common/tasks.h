@@ -64,6 +64,14 @@ typedef int px4_task_t;
 #include <pthread.h>
 #include <sched.h>
 
+#ifdef __ANDROID__
+#include <errno.h>
+/** Android cannot cancel a thread. PX4 asks for it when a module does not stop in time, or when a client leaves its command */
+static inline int pthread_cancel(pthread_t thread) { (void)thread; return ENOTSUP; }
+#define PTHREAD_CANCEL_DISABLE 1
+static inline int pthread_setcancelstate(int state, int *before) { (void)state; (void)before; return ENOTSUP; }
+#endif
+
 /** Default scheduler type */
 #if defined(__PX4_ZEPHYR)
 // SCHED_FIFO threads are cooperative on Zephyr

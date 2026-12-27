@@ -83,6 +83,10 @@
 
 #include "startup_script.h"
 
+#ifdef __APPLE__
+#include <TargetConditionals.h>
+#endif
+
 #define MODULE_NAME "px4"
 
 #if defined(CONFIG_MODULES_SIMULATION_SIMULATOR_LINK)
@@ -659,7 +663,9 @@ int run_startup_script(const std::string &commands_file, const std::string &abso
 			ret = px4::run_startup_script(commands_file, instance, [] { return _exit_requested; });
 
 		} else {
+#if !TARGET_OS_IPHONE // it does not have system()
 			ret = system(shell_command.c_str());
+#endif
 		}
 
 		if (ret == 0) {

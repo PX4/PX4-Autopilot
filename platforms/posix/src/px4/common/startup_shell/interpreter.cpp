@@ -27,6 +27,10 @@
 #include <unistd.h>
 #include <utility>
 
+#ifdef __APPLE__
+#include <TargetConditionals.h>
+#endif
+
 namespace px4_shell
 {
 
@@ -660,7 +664,7 @@ int Interpreter::start_program(const std::string &program, const Words &words, J
 	if (environment.directory_changed) {
 #if defined(_WIN32) || __MAC_OS_X_VERSION_MIN_REQUIRED >= 260000
 		posix_spawn_file_actions_addchdir(&actions, environment.directory.c_str());
-#else // glibc and macOS before 26 have the function of POSIX.1-2024 under its older name
+#elif !defined(__ANDROID__) && !TARGET_OS_IPHONE // an app runs no other programs. glibc and macOS before 26 have the older name
 		posix_spawn_file_actions_addchdir_np(&actions, environment.directory.c_str());
 #endif
 	}
