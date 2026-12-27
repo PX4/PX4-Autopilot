@@ -17,7 +17,7 @@
 #include <parameters/param.h>
 
 #include <gz/msgs.hh>
-#include <gz/transport.hh>
+#include <gz/transport/Node.hh>
 
 #include <lib/matrix/matrix/Quaternion.hpp>
 #include <drivers/drv_hrt.h>

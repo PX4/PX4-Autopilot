@@ -73,6 +73,11 @@ if (gz-transport_FOUND)
     set(CMAKE_RUNTIME_OUTPUT_DIRECTORY_DEBUG ${PX4_GZ_PLUGIN_OUTPUT_DIR})
     set(CMAKE_RUNTIME_OUTPUT_DIRECTORY_RELEASE ${PX4_GZ_PLUGIN_OUTPUT_DIR})
 
+    # Windows: these are DLLs for Gazebo, which does not have the POSIX functions of px4.exe
+    if (WIN32)
+        link_libraries(px4_windows_posix)
+    endif()
+
     # Add our plugins as subdirectories
     add_subdirectory(template_plugin)
     add_subdirectory(gstreamer)
@@ -101,7 +106,7 @@ if (gz-transport_FOUND)
 
     # Windows: Gazebo runs inside the ruby.exe that runs the gz command line
     # tool, and ruby.exe reads paths in the ANSI code page, while px4 and its
-    # startup scripts use UTF-8 (platforms/posix/src/px4/windows/px4.manifest).
+    # startup scripts use UTF-8 (platforms/posix/src/px4/windows/utf8.manifest).
     # Make a copy of ruby.exe with that manifest merged into its own, which
     # gz_env.sh runs gz with, so that Gazebo opens files in a path that isn't
     # ASCII. mt.exe comes with the Windows SDK, next to rc.exe.
@@ -111,7 +116,7 @@ if (gz-transport_FOUND)
         find_program(PX4_MT_EXE mt HINTS "${windows_sdk_bin_dir}")
         if (PX4_GZ_RUBY_EXE AND PX4_MT_EXE)
             set(px4_gz_ruby ${PX4_BINARY_DIR}/gz_ruby/ruby.exe)
-            set(px4_manifest ${PX4_SOURCE_DIR}/platforms/posix/src/px4/windows/px4.manifest)
+            set(px4_manifest ${PX4_SOURCE_DIR}/platforms/posix/src/px4/windows/utf8.manifest)
             add_custom_command(OUTPUT ${px4_gz_ruby}
                 COMMAND ${CMAKE_COMMAND} -E make_directory ${PX4_BINARY_DIR}/gz_ruby
                 COMMAND ${CMAKE_COMMAND} -E copy ${PX4_GZ_RUBY_EXE} ${px4_gz_ruby}

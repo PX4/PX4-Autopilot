@@ -139,6 +139,11 @@ if (gz-transport_FOUND)
 		endforeach()
 	endforeach()
 
+	# Windows: gz is a Ruby script without an ending, which only a POSIX shell finds on PATH
+	if(WIN32)
+		find_file(PX4_GZ_SCRIPT gz PATHS ENV PATH NO_DEFAULT_PATH REQUIRED)
+	endif()
+
 	# Setup the environment variables: PX4_GZ_MODELS, PX4_GZ_WORLDS, GZ_SIM_RESOURCE_PATH
 	# @ONLY disables ${VAR} substitution so that shell $VAR references in the
 	# template are passed through untouched. A shell script keeps LF line endings,

@@ -91,6 +91,20 @@ clangxx = ">=20"
 lld = "*"
 vs2022_win-64 = "*"
 
+# Gazebo Harmonic, with Clang, because conda-forge builds its libraries with Visual C++:
+#
+#   pixi run -e gazebo -m Tools\setup\windows powershell
+#   make px4_sitl gz_x500
+[feature.gazebo.dependencies]
+gz-harmonic = "*"
+cppzmq = "*" # the CMake package of gz-transport looks for it, but does not bring it
+
+[feature.gazebo.activation.env]
+BUILD_DIR_SUFFIX = "_gazebo"
+# A directory without message descriptions. gz-msgs 10 cannot read its own on Windows, and every program
+# that uses it says so. PX4 does not need them
+GZ_MSGS_INSTALL_PREFIX = "%CONDA_PREFIX%"
+
 # vs2022_win-64 also picks a generator and a build type, which PX4 does itself
 [feature.msvc.activation.env]
 BUILD_DIR_SUFFIX = "_msvc"
@@ -112,3 +126,4 @@ CMAKE_GENERATOR_TOOLSET = ""
 default = ["gcc"]
 msvc = ["msvc"]
 clang = ["clang"]
+gazebo = ["gazebo", "clang"]

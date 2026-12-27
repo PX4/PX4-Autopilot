@@ -17,8 +17,9 @@ param set-default SENS_GNSS1_DELAY 0
 
 # Enforce minimum gz version as Harmonic (gz-sim8)
 MIN_GZ_VERSION="8.0.0"
-# (tr: on Windows, gz ends its output lines with \r\n)
-GZ_SIM_VERSION=$(gz sim --versions 2>/dev/null | head -n 1 | tr -d ' \r')
+# (cr: on Windows, gz ends its output lines with \r\n)
+cr=$(printf '\r')
+GZ_SIM_VERSION=$(gz sim --versions 2>/dev/null | head -n 1 | tr -d " ${cr}")
 
 if [ -z "$GZ_SIM_VERSION" ]; then
 	echo "ERROR [init] Gazebo gz sim not found. Please install gz-harmonic"
@@ -74,7 +75,7 @@ fi
 if [ -z "${PX4_GZ_STANDALONE}" ]; then
 
 	# Look for an already running world
-	gz_world=$( ${gz_command} topic -l 2>/dev/null | grep -m 1 -e "^/world/.*/clock" | sed 's/\/world\///g; s/\/clock//g' | tr -d '\r' )
+	gz_world=$( ${gz_command} topic -l 2>/dev/null | grep -m 1 -e "^/world/.*/clock" | sed 's/\/world\///g; s/\/clock//g' | tr -d " ${cr}" )
 
 	# shellcheck disable=SC2153
 	if [ -z "${gz_world}" ] && [ -n "${PX4_GZ_WORLD}" ]; then
@@ -89,17 +90,12 @@ if [ -z "${PX4_GZ_STANDALONE}" ]; then
 		# builds from conda-forge the race can crash the gz sim server. The
 		# systems of a model that is in the world file start together with the
 		# world's own, so put the model into a copy of the world file instead.
-		case "$(uname -s)" in
-		MINGW*|MSYS*)
-			if [ -n "${MODEL_NAME_INSTANCE}" ] && [ -f "${gz_world_file}" ]; then
-				gz_world_file="$(cygpath -m "${PWD}")/${PX4_GZ_WORLD}_${MODEL_NAME_INSTANCE}.sdf"
-				PX4_GZ_INCLUDE="<include> <name>${MODEL_NAME_INSTANCE}</name> <uri>file://${PX4_GZ_MODELS}/${MODEL_NAME}/model.sdf</uri> ${sdf_pose_str} </include>" \
-					awk '{ i = index($0, "</world>"); if (i > 0) { $0 = substr($0, 1, i - 1) ENVIRON["PX4_GZ_INCLUDE"] substr($0, i) } print }' \
-					"${PX4_GZ_WORLDS}/${PX4_GZ_WORLD}.sdf" > "${gz_world_file}"
-				model_in_world=1
-			fi
-			;;
-		esac
+		if [ -n "${PX4_GZ_SCRIPT}" ] && [ -n "${MODEL_NAME_INSTANCE}" ] && [ -f "${gz_world_file}" ]; then
+			gz_world_file="${PX4_GZ_WORLD}_${MODEL_NAME_INSTANCE}.sdf"
+			gz_include="<include> <name>${MODEL_NAME_INSTANCE}</name> <uri>file://${PX4_GZ_MODELS}/${MODEL_NAME}/model.sdf</uri> ${sdf_pose_str} </include>"
+			sed "s|</world>|${gz_include}</world>|" "${PX4_GZ_WORLDS}/${PX4_GZ_WORLD}.sdf" > "${gz_world_file}"
+			model_in_world=1
+		fi
 
 		${gz_command} ${gz_sub_command} --verbose=${GZ_VERBOSE:=1} -r -s "${gz_world_file}" &
 
@@ -122,7 +118,7 @@ fi
 # In standalone mode the world name is not known yet, so discover it from the running gz instance via the clock topic
 check_scene_info() {
 	if [ -z "${PX4_GZ_WORLD}" ]; then
-		PX4_GZ_WORLD=$( ${gz_command} topic -l 2>/dev/null | grep -m 1 -e "^/world/.*/clock" | sed 's/\/world\///g; s/\/clock//g' | tr -d '\r' )
+		PX4_GZ_WORLD=$( ${gz_command} topic -l 2>/dev/null | grep -m 1 -e "^/world/.*/clock" | sed 's/\/world\///g; s/\/clock//g' | tr -d " ${cr}" )
 		[ -z "${PX4_GZ_WORLD}" ] && return 1
 	fi
 	SERVICE_INFO=$(${gz_command} service -i --service "/world/${PX4_GZ_WORLD}/scene/info" 2>&1)
@@ -150,14 +146,12 @@ done
 
 # Windows: wait for the world to publish its clock, i.e. to run, before a
 # model is spawned into it (gz-sim 8 from conda-forge).
-case "$(uname -s)" in
-MINGW*|MSYS*)
+if [ -n "${PX4_GZ_SCRIPT}" ] && [ -z "${model_in_world}" ]; then
 	ATTEMPTS=10
-	while [ -z "${model_in_world}" ] && [ $ATTEMPTS -gt 0 ] && ! ${gz_command} topic -e -d 2 -t "/world/${PX4_GZ_WORLD}/clock" 2>/dev/null | grep -q "sim"; do
+	while [ $ATTEMPTS -gt 0 ] && ! ${gz_command} topic -e -d 2 -t "/world/${PX4_GZ_WORLD}/clock" 2>/dev/null | grep -q "sim"; do
 		ATTEMPTS=$((ATTEMPTS-1))
 	done
-	;;
-esac
+fi
 
 # World is ready, check if custom location is provided
 if [ -n "${PX4_HOME_LAT}" ] || [ -n "${PX4_HOME_LON}" ] || [ -n "${PX4_HOME_ALT}" ]; then

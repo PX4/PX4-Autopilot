@@ -16,11 +16,10 @@ export PX4_GZ_WORLDS=@PX4_SOURCE_DIR@/Tools/simulation/gz/worlds
 export PX4_GZ_PLUGINS=@PX4_BINARY_DIR@/src/modules/simulation/gz_plugins
 export PX4_GZ_SERVER_CONFIG=@PX4_SOURCE_DIR@/src/modules/simulation/gz_bridge/server.config
 
-case "$(uname -s)" in
-MINGW*|MSYS*)
-	# Windows: the sh.exe of Git for Windows (or MSYS2) runs PX4's scripts,
-	# while Gazebo (Tools/setup/windows/pixi.toml) is a native program.
-	#
+# Windows: gz is a Ruby script, and CMake fills in where it is. Elsewhere this is empty.
+PX4_GZ_SCRIPT=@PX4_GZ_SCRIPT@
+
+if [ -n "${PX4_GZ_SCRIPT}" ]; then
 	# Gazebo splits its path lists at ';' on Windows (C:/ paths contain ':').
 	# gz sim hands GZ_SIM_RESOURCE_PATH on to sdformat as SDF_PATH, which
 	# sdformat 14 still splits at ':', so that only its last entry resolves
@@ -28,38 +27,24 @@ MINGW*|MSYS*)
 	export GZ_SIM_RESOURCE_PATH="$GZ_SIM_RESOURCE_PATH;$PX4_GZ_WORLDS;$PX4_GZ_MODELS"
 	export GZ_SIM_SYSTEM_PLUGIN_PATH="$GZ_SIM_SYSTEM_PLUGIN_PATH;$PX4_GZ_PLUGINS"
 
-	# gz is a Ruby script. px4 turns off the MSYS path conversion for its
-	# scripts (MSYS_NO_PATHCONV), so the script's shebang would hand ruby a
-	# /c/... path that it cannot open: run it with ruby and a Windows path.
-	if [ -z "${PX4_GZ_SCRIPT}" ]; then
-		gz_script=$(command -v gz 2>/dev/null)
-		if [ -f "${gz_script}" ]; then
-			PX4_GZ_SCRIPT=$(cygpath -m "${gz_script}")
-		fi
-	fi
+	# With PX4_SH, the sh.exe of Git or MSYS2 runs this. It would turn the
+	# names of topics and services into Windows paths.
+	export MSYS_NO_PATHCONV=1 MSYS2_ARG_CONV_EXCL="*"
 
 	# Gazebo runs inside the Ruby that runs gz. ruby.exe reads paths in the
 	# ANSI code page, while px4 and these scripts use UTF-8: the build makes
 	# a copy of ruby.exe that uses UTF-8 as well (gz_plugins/CMakeLists.txt),
 	# so that Gazebo also opens files in a path that isn't ASCII.
-	if [ -z "${PX4_GZ_RUBY}" ]; then
-		PX4_GZ_RUBY=ruby
-		if [ -f "@PX4_BINARY_DIR@/gz_ruby/ruby.exe" ]; then
-			PX4_GZ_RUBY="@PX4_BINARY_DIR@/gz_ruby/ruby.exe"
-		fi
-	fi
+	PX4_GZ_RUBY="@PX4_BINARY_DIR@/gz_ruby/ruby.exe"
+	[ -f "${PX4_GZ_RUBY}" ] || PX4_GZ_RUBY=ruby
 
-	if [ -n "${PX4_GZ_SCRIPT}" ]; then
-		gz() {
-			"${PX4_GZ_RUBY}" "${PX4_GZ_SCRIPT}" "$@"
-		}
-	fi
-	;;
-*)
+	gz() {
+		"${PX4_GZ_RUBY}" "${PX4_GZ_SCRIPT}" "$@"
+	}
+else
 	export GZ_SIM_RESOURCE_PATH=$GZ_SIM_RESOURCE_PATH:$PX4_GZ_MODELS:$PX4_GZ_WORLDS
 	export GZ_SIM_SYSTEM_PLUGIN_PATH=$GZ_SIM_SYSTEM_PLUGIN_PATH:$PX4_GZ_PLUGINS
-	;;
-esac
+fi
 
 export GZ_SIM_SERVER_CONFIG_PATH=$PX4_GZ_SERVER_CONFIG
 
@@ -70,7 +55,7 @@ export GZ_SIM_SERVER_CONFIG_PATH=$PX4_GZ_SERVER_CONFIG
 # and preserve any existing value the user has set. With the Gazebo
 # environment from Tools/setup/macos/pixi.toml loaded, its lib dir goes
 # first, so a leftover Homebrew Gazebo is never loaded next to it.
-if [ "$(uname)" = "Darwin" ]; then
+if [ -z "${PX4_GZ_SCRIPT}" ] && [ "$(uname)" = "Darwin" ]; then
 	# Load the Gazebo environment from Tools/setup/macos/pixi.toml when the
 	# venv that normally loads it was not activated, so gz is on PATH.
 	if [ -z "$CONDA_PREFIX" ] && [ -f "@PX4_SOURCE_DIR@/.venv/bin/px4-gz-env.sh" ]; then

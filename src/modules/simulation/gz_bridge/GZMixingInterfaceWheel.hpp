@@ -36,7 +36,7 @@
 #include <lib/mixer_module/mixer_module.hpp>
 
 #include <gz/msgs.hh>
-#include <gz/transport.hh>
+#include <gz/transport/Node.hh>
 
 
 #include <uORB/PublicationMulti.hpp>
