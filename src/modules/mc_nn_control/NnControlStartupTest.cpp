@@ -104,6 +104,8 @@ class NnControlStartupTestEnvironment : public ::testing::Environment
 public:
 	void TearDown() override
 	{
+		struct timespec zero_ts {};
+		px4_clock_settime(CLOCK_MONOTONIC, &zero_ts);
 		px4::WorkQueueManagerStop();
 	}
 };
