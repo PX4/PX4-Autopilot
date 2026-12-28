@@ -7,6 +7,7 @@ param load
 
 param set BAT1_N_CELLS 3
 param set CBRK_SUPPLY_CHK 894281
+param set CBRK_BAT_CHK 284953
 param set MAV_TYPE 22
 param set VT_TYPE 2
 

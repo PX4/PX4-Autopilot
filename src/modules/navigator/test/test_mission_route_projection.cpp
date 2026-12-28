@@ -343,6 +343,7 @@ TEST_F(MissionRouteProjectionLocalSegmentTest, JumpEdgeWithNominalTwinRespectsAn
 					projection.collectVehicleProjection(vehicle, mission_index, config, batch, projection_context);
 
 				ASSERT_EQ(status, mission_route::FailureReason::kNone) << mission_route::failureReasonString(status);
+				EXPECT_EQ(batch.source, mission_route::ProjectionSource::kVehicle);
 				EXPECT_EQ(projection_context.route_projection.segment.isLoop(), anchored);
 				EXPECT_EQ(projection_context.route_projection.segment.jump_item_index, anchored ? 3 : -1);
 				EXPECT_EQ(projection_context.route_projection.segment.start.idx, 1);
@@ -354,7 +355,7 @@ TEST_F(MissionRouteProjectionLocalSegmentTest, JumpEdgeWithNominalTwinRespectsAn
 
 	// A safe point scan has no anchor: at the same point it keeps only the nominal twin, whatever the vehicle flies.
 	auto batch = singleReferenceBatch(vehicle);
-	batch.items[0].source_index = 0;
+	batch.source = mission_route::ProjectionSource::kSafePoint;
 	mission_route::RouteDistanceSummary distances{};
 	ASSERT_EQ(projection.findProjectionCandidates(scanRequest(0.f), batch, distances),
 		  mission_route::FailureReason::kNone);
@@ -938,8 +939,13 @@ TEST_F(MissionRouteProjectionCandidateSelectionTest, BatchedPointsShareMissionIt
 	ASSERT_EQ(two_point_status, mission_route::FailureReason::kNone)
 			<< mission_route::failureReasonString(two_point_status);
 
-	for (uint8_t i = 0; i < two_point_batch.count; ++i) {
-		ASSERT_GT(two_point_batch.items[i].candidate_buffer.count, 0U) << "point " << static_cast<int>(i);
+	// The points 50 m and 150 m north project onto segments [0->1] and [1->2], respectively.
+	for (uint8_t i = 0; i < kTwoPointBatchSize; ++i) {
+		SCOPED_TRACE(static_cast<int>(i));
+		const auto &buffer = two_point_batch.items[i].candidate_buffer;
+		ASSERT_GT(buffer.count, 0U);
+		EXPECT_EQ(buffer.candidates[0].segment.start.idx, i);
+		EXPECT_EQ(buffer.candidates[0].segment.end.idx, i + 1);
 	}
 
 	EXPECT_EQ(one_point_summary.route_end_index, 3);

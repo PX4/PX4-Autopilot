@@ -79,6 +79,11 @@ void Timesync::update(const uint64_t now_us, const int64_t remote_timestamp_ns, 
 				// Increment sequence counter after filter update
 				_sequence++;
 
+				// Latched until reset, as slow links (~0.5 ms std at 0.2 Hz) would otherwise toggle it
+				_converged = _converged || (_sequence >= CONVERGENCE_WINDOW)
+					     || ((_sequence > CONVERGED_MIN_SAMPLES) && (_nis_mean < CONVERGED_MAX_NIS)
+						 && (_var_offset < CONVERGED_OFFSET_STD * CONVERGED_OFFSET_STD));
+
 				// Reset high deviation count after filter update
 				_high_deviation_count = 0;
 
@@ -111,7 +116,7 @@ void Timesync::update(const uint64_t now_us, const int64_t remote_timestamp_ns, 
 uint64_t Timesync::sync_stamp(uint64_t usec)
 {
 	// Only return synchronised stamp if we have converged to a good value
-	if (sync_converged()) {
+	if (usec != 0 && sync_converged()) {
 		return usec + offset();
 
 	} else {
@@ -180,6 +185,9 @@ void Timesync::add_sample(int64_t offset_us, uint64_t now_us)
 		const double k_offset = _var_offset / innovation_var;
 		const double k_skew = _cov_offset_skew / innovation_var;
 
+		// Running mean of the normalized innovation squared (NIS), for the convergence check
+		_nis_mean += (innovation * innovation / innovation_var - _nis_mean) / CONVERGED_MIN_SAMPLES;
+
 		_time_offset += k_offset * innovation;
 		_time_skew += k_skew * innovation;
 
@@ -196,6 +204,8 @@ void Timesync::reset_filter()
 	// The filter state is initialized by the first sample after the reset (_sequence == 0).
 	// Clear the offset because it is reported before that sample arrives.
 	_sequence = 0;
+	_converged = false;
+	_nis_mean = 0.0;
 	_time_offset = 0.0;
 	_high_deviation_count = 0;
 	_high_rtt_count = 0;

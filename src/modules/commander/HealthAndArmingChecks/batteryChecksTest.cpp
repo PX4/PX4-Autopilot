@@ -75,7 +75,7 @@ public:
 	{
 		param_control_autosave(false);
 		param_reset(param_find("SYS_HAS_NUM_BAT"));
-		param_reset(param_find("CBRK_SUPPLY_CHK"));
+		param_reset(param_find("CBRK_BAT_CHK"));
 		_failsafe_flags = {};
 		publish(0, battery_status_s::WARNING_NONE);
 		publish(1, battery_status_s::WARNING_NONE);
@@ -84,7 +84,7 @@ public:
 	void TearDown() override
 	{
 		param_reset(param_find("SYS_HAS_NUM_BAT"));
-		param_reset(param_find("CBRK_SUPPLY_CHK"));
+		param_reset(param_find("CBRK_BAT_CHK"));
 	}
 
 	static void setNumBatteries(int32_t num)
@@ -405,8 +405,8 @@ TEST_F(BatteryChecksTest, BatteryShortAtArmingIsNotCritical)
 TEST_F(BatteryChecksTest, CircuitBreakerDisablesBatteryCount)
 {
 	setNumBatteries(2);
-	int32_t cbrk = CBRK_SUPPLY_CHK_KEY;
-	param_set(param_find("CBRK_SUPPLY_CHK"), &cbrk);
+	int32_t cbrk = CBRK_BAT_CHK_KEY;
+	param_set(param_find("CBRK_BAT_CHK"), &cbrk);
 	publish(1, battery_status_s::WARNING_NONE, false);
 	runCheck(false);
 	EXPECT_TRUE(_can_arm);
@@ -431,14 +431,14 @@ TEST_F(BatteryChecksTest, CircuitBreakerClearedInFlightDoesNotUseEarlierArming)
 	runCheck(false);
 	runCheck(true);
 
-	int32_t cbrk = CBRK_SUPPLY_CHK_KEY;
-	param_set(param_find("CBRK_SUPPLY_CHK"), &cbrk);
+	int32_t cbrk = CBRK_BAT_CHK_KEY;
+	param_set(param_find("CBRK_BAT_CHK"), &cbrk);
 	runCheck(true);
 	runCheck(false);
 	publish(1, battery_status_s::WARNING_NONE, false);
 	runCheck(true);
 
-	param_reset(param_find("CBRK_SUPPLY_CHK"));
+	param_reset(param_find("CBRK_BAT_CHK"));
 	runCheck(true);
 	EXPECT_EQ(_failsafe_flags.battery_warning, battery_status_s::WARNING_NONE);
 	EXPECT_FALSE(reported(events::ID("check_battery_count_low")));
@@ -500,12 +500,12 @@ TEST_F(BatteryChecksTest, BatteryCountRaisedInFlightIsNotCritical)
 TEST_F(BatteryChecksTest, CircuitBreakerClearedInFlightDetectsLaterLoss)
 {
 	setNumBatteries(2);
-	int32_t cbrk = CBRK_SUPPLY_CHK_KEY;
-	param_set(param_find("CBRK_SUPPLY_CHK"), &cbrk);
+	int32_t cbrk = CBRK_BAT_CHK_KEY;
+	param_set(param_find("CBRK_BAT_CHK"), &cbrk);
 	runCheck(false);
 	runCheck(true);
 
-	param_reset(param_find("CBRK_SUPPLY_CHK"));
+	param_reset(param_find("CBRK_BAT_CHK"));
 	runCheck(true);
 	EXPECT_EQ(_failsafe_flags.battery_warning, battery_status_s::WARNING_NONE);
 

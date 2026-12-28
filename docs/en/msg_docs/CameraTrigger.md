@@ -8,12 +8,13 @@ pageClass: is-wide-page
 
 ## Fields
 
-| Name                                        | Type     | Unit [Frame] | Range/Enum | Description                            |
-| ------------------------------------------- | -------- | ------------ | ---------- | -------------------------------------- |
-| <a id="fld_timestamp"></a>timestamp         | `uint64` |              |            | time since system start (microseconds) |
-| <a id="fld_timestamp_utc"></a>timestamp_utc | `uint64` |              |            | UTC timestamp                          |
-| <a id="fld_seq"></a>seq                     | `uint32` |              |            | Image sequence number                  |
-| <a id="fld_feedback"></a>feedback           | `bool`   |              |            | Trigger feedback from camera           |
+| Name                                                | Type     | Unit [Frame] | Range/Enum | Description                                                                      |
+| --------------------------------------------------- | -------- | ------------ | ---------- | -------------------------------------------------------------------------------- |
+| <a id="fld_timestamp"></a>timestamp                 | `uint64` |              |            | time since system start (microseconds)                                           |
+| <a id="fld_timestamp_utc"></a>timestamp_utc         | `uint64` |              |            | UTC timestamp                                                                    |
+| <a id="fld_seq"></a>seq                             | `uint32` |              |            | Image sequence number                                                            |
+| <a id="fld_feedback"></a>feedback                   | `bool`   |              |            | Trigger feedback from camera                                                     |
+| <a id="fld_seq_reset_counter"></a>seq_reset_counter | `uint8`  |              |            | Incremented each time the trigger sequence is reset, not set if feedback is true |
 
 ## Constants
 
@@ -33,6 +34,7 @@ uint64 timestamp_utc # UTC timestamp
 
 uint32 seq		# Image sequence number
 bool feedback	# Trigger feedback from camera
+uint8 seq_reset_counter	# Incremented each time the trigger sequence is reset, not set if feedback is true
 
 uint32 ORB_QUEUE_LENGTH = 2
 ```

@@ -654,7 +654,8 @@ private:
 	estimator_aid_source1d_s _aid_src_baro_hgt {};
 
 	// Variables used to perform in flight resets and switch between height sources
-	AlphaFilter<float> _baro_lpf{_dt_ekf_avg, _kSensorLpfTimeConstant};	///< filtered barometric height measurement (m)
+	AlphaFilter<float> _baro_lpf{_kSensorLpfTimeConstant};	///< filtered barometric height measurement (m)
+	uint64_t _baro_lpf_time_last_us{0};
 	uint32_t _baro_counter{0};		///< number of baro samples read during initialisation
 
 	HeightBiasEstimator _baro_b_est{HeightSensor::BARO, _height_sensor_ref};

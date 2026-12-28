@@ -155,6 +155,9 @@ set(uavcan_module_config module.yaml uavcan_params.yaml)
 if(UAVCAN_SUPPORT_CANFD)
 	list(APPEND uavcan_module_config uavcan_canfd_params.yaml)
 endif()
+if(CONFIG_UAVCAN_TUNNEL)
+	list(APPEND uavcan_module_config uavcan_tunnel_params.yaml)
+endif()
 
 px4_add_module(
 	MODULE drivers__uavcan
@@ -207,6 +210,7 @@ px4_add_module(
 		sensors/ice_status.cpp
 		sensors/hygrometer.cpp
 		sensors/safety_button.cpp
+		sensors/tunnel.cpp
 	MODULE_CONFIG
 		${uavcan_module_config}
 	DEPENDS

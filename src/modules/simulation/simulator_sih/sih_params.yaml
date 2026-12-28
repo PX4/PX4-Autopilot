@@ -336,6 +336,8 @@ parameters:
     SIH_VEHICLE_TYPE:
       description:
         short: Vehicle type
+        long: The ducted fan is only available in builds that include the thrust vectoring
+          airframe (CONFIG_CONTROL_ALLOCATOR_THRUST_VECTORING).
       type: enum
       values:
         0: Quadcopter
@@ -345,6 +347,7 @@ parameters:
         4: Hexacopter
         5: Rover Ackermann
         6: Rover Differential
+        7: Ducted Fan
       default: 0
       reboot_required: true
     SIH_IMU_COUNT:

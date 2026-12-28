@@ -155,6 +155,12 @@ At time of writing triggering only works on FMU pins:
 Захоплення/зворотний зв'язок камери вмикається в PX4 встановленням [CAM_CAP_FBACK = 1](../advanced_config/parameter_reference.md#CAM_CAP_FBACK).
 Контакт, використаний для захоплення камерою потім налаштовується на екрані налаштувань _QGroundControl_ [Приводи](../config/actuators.md), призначенням функції `Camera_Capture` на будь-який вихід FMU.
 
+When the camera signals that it has taken a photo, PX4 logs the time, vehicle position, and attitude, along with a sequence number.
+This happens for every photo, whether the camera was triggered by PX4 or by something else (such as its own timer).
+
+To restart both the trigger and capture sequence numbers from 0, send [MAV_CMD_DO_TRIGGER_CONTROL](#mav-cmd-do-trigger-control) with `param2=1`.
+The capture sequence restarts with the first photo after PX4 next triggers the camera, so it is not reset if the camera only takes photos on its own.
+
 Зверніть увагу, якщо _вивід ШІМ_ було використано як вхід захоплення камерою, уся група ШІМ не може бути використана для чого-небудь ще (ви не зможете використати інший вивід в групі для приводу, двигуна або спуску камери, оскільки таймер вже використано).
 
 :::info

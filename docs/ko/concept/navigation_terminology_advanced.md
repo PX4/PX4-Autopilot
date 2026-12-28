@@ -391,7 +391,7 @@ Where PX4 needs a signed value, it is `wrap_pi(course - heading)`: positive when
 ### Wind as a Velocity Vector
 
 The official definitions describe wind by the direction it blows _from_.
-PX4 wind estimates (`wind`, `airspeed_wind`) are velocity vectors in NED (`windspeed_north`, `windspeed_east`), which point in the direction the air moves _towards_.
+PX4 wind estimates (`wind`, `airspeed_validator_status`) are velocity vectors in NED (`windspeed_north`, `windspeed_east`), which point in the direction the air moves _towards_.
 A wind reported as "from 360°" has `windspeed_north < 0` in PX4.
 
 ### Field Names That Deviate

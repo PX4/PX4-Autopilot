@@ -10,6 +10,8 @@ CONFIG_BOARD_COMPILE_DEFINITIONS="-DUSE_S_RGB_LED_DMA"
 CONFIG_BOARD_UAVCAN_INTERFACES=1
 CONFIG_BOARD_ROMFSROOT="px4fmu_common"
 CONFIG_BOARD_ETHERNET=n
+# Run the SPI1 OSD below the IMU work queues: its startup screen clear busy-waits ~22 ms.
+CONFIG_WQ_SPI1_PRIORITY=-16
 # USART1: ESC connector telemetry pin (RX only), ESC telemetry
 CONFIG_BOARD_SERIAL_EXT2="/dev/ttyS0"
 # USART2: T2/R2 pads

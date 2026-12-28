@@ -1418,7 +1418,8 @@ void EKF2::PublishGlobalPosition(const hrt_abstime &timestamp, const LatLonAlt &
 
 		// Terrain altitude in m, WGS84
 		global_pos.terrain_alt = _ekf.getEkfGlobalOriginAltitude() - _ekf.getTerrainVertPos();
-		global_pos.terrain_alt_valid = _ekf.isTerrainEstimateValid();
+		// also valid with the range finder as height reference: the ground is the datum, the terrain constant
+		global_pos.terrain_alt_valid = _ekf.isHeightAboveGroundEstimateValid();
 
 		float delta_hagl = 0.f;
 		_ekf.get_hagl_reset(&delta_hagl, &global_pos.terrain_reset_counter);

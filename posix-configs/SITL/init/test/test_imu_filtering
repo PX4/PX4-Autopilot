@@ -5,6 +5,7 @@
 
 param load
 param set CBRK_SUPPLY_CHK 894281
+param set CBRK_BAT_CHK 284953
 
 dataman start
 

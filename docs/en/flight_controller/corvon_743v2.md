@@ -69,9 +69,7 @@ The board provides **two independent analog battery monitoring channels**:
 
 Both channels feed PX4's standard analog battery driver with a default 21.2 voltage divider and 40 A/V current ratio, supporting up to 10S LiPo batteries out of the box.
 
-::: info
-The board does not expose the 5V rail / `system_power` sensing pins that PX4's commander power checks expect, so `CBRK_SUPPLY_CHK` (894281) is set by default to bypass the power supply and battery health checks used for arming and failsafe decisions. BAT1/BAT2 voltage and current monitoring is unaffected.
-:::
+The board can't sense its 5V rail, so PX4 skips the power supply checks on it.
 
 ## Connectors & Pinouts
 

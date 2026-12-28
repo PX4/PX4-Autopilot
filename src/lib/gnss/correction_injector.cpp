@@ -176,50 +176,63 @@ void CorrectionInjector::Run()
 		}
 
 		if (_fd >= 0) {
-			if (_config.stream == Stream::MovingBaseline) {
-				drain_moving_baseline();
+			// Frames go out as their chunks come in, and a chunk is taken only while the framer has room for all of
+			// it. A backlog then waits in the uORB queue: drained in one go, it overflowed the framer, which holds
+			// only two of the largest frames.
+			bool tx_ready = inject_frames();
+			rtcm_data_s chunk;
 
-			} else {
-				drain_corrections();
+			for (unsigned n = 0; n < rtcm_data_s::ORB_QUEUE_LENGTH
+			     && (_framer.bufferedBytes() + sizeof(chunk.data) <= CorrectionFramer::BUFFER_SIZE) && next_chunk(chunk); n++) {
+				add_chunk(chunk);
+
+				if (tx_ready) {
+					tx_ready = inject_frames();
+				}
 			}
-
-			inject_frames();
 		}
 	}
 
 	pthread_mutex_unlock(&_mutex);
 }
 
-void CorrectionInjector::drain_corrections()
+// Takes the next queued chunk of the stream in use that another device published. False once there is none.
+bool CorrectionInjector::next_chunk(rtcm_data_s &chunk)
 {
-	rtcm_data_s chunk;
+	uORB::SubscriptionCallbackWorkItem *sub = &_moving_baseline_sub;
 
-	if (select_corrections_instance(chunk)) {
-		add_chunk(chunk);
+	if (_config.stream == Stream::Corrections) {
+		if (select_corrections_instance(chunk)) {
+			return true;
+		}
+
+		const int8_t selected = _selected_instance.load();
+
+		if (selected < 0) {
+			return false;
+		}
+
+		sub = &_corrections_sub[selected];
 	}
 
-	const int8_t selected = _selected_instance.load();
+	for (unsigned n = 0; n < rtcm_data_s::ORB_QUEUE_LENGTH; n++) {
+		const unsigned last_generation = sub->get_last_generation();
 
-	if (selected < 0) {
-		return;
-	}
+		if (!sub->update(&chunk)) {
+			break;
+		}
 
-	for (unsigned n = 0; n < rtcm_data_s::ORB_QUEUE_LENGTH && _corrections_sub[selected].update(&chunk); n++) {
+		// The queue overflowed while the injector was held up
+		if (sub->get_last_generation() != last_generation + 1) {
+			_chunks_lost += sub->get_last_generation() - last_generation - 1;
+		}
+
 		if (chunk.device_id != _config.own_device_id) {
-			add_chunk(chunk);
+			return true;
 		}
 	}
-}
 
-void CorrectionInjector::drain_moving_baseline()
-{
-	rtcm_data_s chunk;
-
-	for (unsigned n = 0; n < rtcm_data_s::ORB_QUEUE_LENGTH && _moving_baseline_sub.update(&chunk); n++) {
-		if (chunk.device_id != _config.own_device_id) {
-			add_chunk(chunk);
-		}
-	}
+	return false;
 }
 
 // Once the selected source has gone quiet, takes the first instance with a fresh chunk from another device. update()
@@ -256,7 +269,9 @@ void CorrectionInjector::add_chunk(const rtcm_data_s &chunk)
 	_last_chunk_time = hrt_absolute_time();
 }
 
-void CorrectionInjector::inject_frames()
+// Writes out each complete frame the TX buffer has room for. False if a frame has to wait for room, with a retry
+// scheduled.
+bool CorrectionInjector::inject_frames()
 {
 	size_t frame_len = 0;
 	CorrectionProtocol protocol = CorrectionProtocol::Rtcm3;
@@ -275,7 +290,7 @@ void CorrectionInjector::inject_frames()
 		if (tx_space >= 0 && tx_space < (ssize_t)frame_len) {
 			perf_count(_tx_buffer_full);
 			ScheduleDelayed(drain_time_us(frame_len - tx_space));
-			break;
+			return false;
 		}
 
 		const ssize_t written = ::write(_fd, frame, frame_len);
@@ -284,7 +299,7 @@ void CorrectionInjector::inject_frames()
 			// The buffer filled between the check and the write: the frame stays for the retry
 			perf_count(_tx_buffer_full);
 			ScheduleDelayed(drain_time_us(frame_len));
-			break;
+			return false;
 		}
 
 		if (written != (ssize_t)frame_len) {
@@ -299,6 +314,8 @@ void CorrectionInjector::inject_frames()
 		_framer.consumeMessage(frame_len);
 		perf_count(_injected);
 	}
+
+	return true;
 }
 
 ssize_t CorrectionInjector::tx_space_available() const
@@ -333,6 +350,7 @@ void CorrectionInjector::print_status() const
 	perf_print_counter(_injected);
 	perf_print_counter(_tx_buffer_full);
 	perf_print_counter(_framer_full);
+	PX4_INFO("chunks lost: %" PRIu32, _chunks_lost);
 	perf_print_counter(_unsupported);
 	perf_print_counter(_short_write);
 

@@ -33,8 +33,23 @@
 
 #include "powerCheck.hpp"
 #include <lib/circuit_breaker/circuit_breaker.h>
+#include <px4_platform_common/px4_config.h>
 
 using namespace time_literals;
+
+// The board ADC driver publishes system_power only on boards that define BOARD_ADC_USB_CONNECTED, and measures the
+// 5V rail only on boards that define ADC_SCALED_V5_SENSE. Checking a value the board doesn't read would block arming.
+#if defined(BOARD_ADC_USB_CONNECTED)
+static constexpr bool board_publishes_system_power = true;
+#else
+static constexpr bool board_publishes_system_power = false;
+#endif
+
+#if defined(ADC_SCALED_V5_SENSE)
+static constexpr bool board_senses_5v_rail = true;
+#else
+static constexpr bool board_senses_5v_rail = false;
+#endif
 
 PowerChecks::PowerChecks()
 {
@@ -46,7 +61,7 @@ PowerChecks::PowerChecks()
 
 void PowerChecks::checkAndReport(const Context &context, Report &reporter)
 {
-	if (circuit_breaker_enabled_by_val(_param_cbrk_supply_chk.get(), CBRK_SUPPLY_CHK_KEY)) {
+	if (!board_publishes_system_power || circuit_breaker_enabled_by_val(_param_cbrk_supply_chk.get(), CBRK_SUPPLY_CHK_KEY)) {
 		return;
 	}
 
@@ -90,8 +105,10 @@ void PowerChecks::checkAndReport(const Context &context, Report &reporter)
 			bool old_state_low = _voltage_low_hysteresis.get_state();
 			bool old_state_high = _voltage_high_hysteresis.get_state();
 
-			_voltage_low_hysteresis.set_state_and_update(avionics_power_rail_voltage < low_error_threshold, now);
-			_voltage_high_hysteresis.set_state_and_update(avionics_power_rail_voltage > high_error_threshold, now);
+			_voltage_low_hysteresis.set_state_and_update(board_senses_5v_rail && avionics_power_rail_voltage < low_error_threshold,
+					now);
+			_voltage_high_hysteresis.set_state_and_update(board_senses_5v_rail && avionics_power_rail_voltage > high_error_threshold,
+					now);
 
 			if (_voltage_low_hysteresis.get_state() && !old_state_low) {
 				_latest_low_failure_val = avionics_power_rail_voltage;

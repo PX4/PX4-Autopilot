@@ -450,7 +450,7 @@ void Navigator::run()
 					rep->previous.yaw = get_local_position()->heading;
 					rep->previous.lat = get_global_position()->lat;
 					rep->previous.lon = get_global_position()->lon;
-					rep->previous.alt = get_global_position()->alt;
+					set_setpoint_altitude_amsl(rep->previous, get_global_position()->alt);
 
 
 					rep->current.type = position_setpoint_s::SETPOINT_TYPE_LOITER;
@@ -488,10 +488,10 @@ void Navigator::run()
 						rep->current.lon = cmd.param6;
 
 						if (PX4_ISFINITE(cmd.param7)) {
-							rep->current.alt = cmd.param7;
+							set_setpoint_altitude_amsl(rep->current, cmd.param7);
 
 						} else {
-							rep->current.alt = get_global_position()->alt;
+							set_setpoint_altitude_amsl(rep->current, get_global_position()->alt);
 						}
 
 					} else if (PX4_ISFINITE(cmd.param7) || PX4_ISFINITE(cmd.param4)) {
@@ -500,16 +500,16 @@ void Navigator::run()
 						rep->current.lon = PX4_ISFINITE(curr->current.lon) ? curr->current.lon : get_global_position()->lon;
 
 						if (PX4_ISFINITE(cmd.param7)) {
-							rep->current.alt = cmd.param7;
+							set_setpoint_altitude_amsl(rep->current, cmd.param7);
 							only_alt_change_requested = true;
 
 						} else {
-							rep->current.alt = get_global_position()->alt;
+							set_setpoint_altitude_amsl(rep->current, get_global_position()->alt);
 						}
 
 					} else {
 						// All three set to NaN - pause vehicle
-						rep->current.alt = get_global_position()->alt;
+						set_setpoint_altitude_amsl(rep->current, get_global_position()->alt);
 
 						// If the vehicle is already established on a circular loiter (orbit), keep that
 						// loiter's center and shape instead of re-centering the circle on the current
@@ -651,7 +651,7 @@ void Navigator::run()
 						rep->previous.yaw = get_local_position()->heading;
 						rep->previous.lat = get_global_position()->lat;
 						rep->previous.lon = get_global_position()->lon;
-						rep->previous.alt = get_global_position()->alt;
+						set_setpoint_altitude_amsl(rep->previous, get_global_position()->alt);
 
 						rep->current.type = position_setpoint_s::SETPOINT_TYPE_LOITER;
 
@@ -672,7 +672,7 @@ void Navigator::run()
 						rep->current.lon = PX4_ISFINITE(curr->current.lon) ? curr->current.lon : get_global_position()->lon;
 
 						// set the altitude corresponding to command
-						rep->current.alt = PX4_ISFINITE(cmd.param1) ? cmd.param1 : get_global_position()->alt;
+						set_setpoint_altitude_amsl(rep->current, PX4_ISFINITE(cmd.param1) ? cmd.param1 : get_global_position()->alt);
 
 						if (PX4_ISFINITE(curr->current.loiter_radius) && curr->current.loiter_radius > FLT_EPSILON) {
 							rep->current.loiter_radius = curr->current.loiter_radius;
@@ -769,7 +769,7 @@ void Navigator::run()
 
 					rep->current.lat = position_setpoint.lat;
 					rep->current.lon = position_setpoint.lon;
-					rep->current.alt = position_setpoint.alt;
+					set_setpoint_altitude_amsl(rep->current, position_setpoint.alt);
 
 					rep->current.valid = true;
 					rep->current.timestamp = hrt_absolute_time();
@@ -826,7 +826,7 @@ void Navigator::run()
 
 					rep->current.lat = position_setpoint.lat;
 					rep->current.lon = position_setpoint.lon;
-					rep->current.alt = position_setpoint.alt;
+					set_setpoint_altitude_amsl(rep->current, position_setpoint.alt);
 
 					rep->current.valid = true;
 					rep->current.timestamp = hrt_absolute_time();
@@ -849,7 +849,7 @@ void Navigator::run()
 				rep->previous.yaw = get_local_position()->heading;
 				rep->previous.lat = get_global_position()->lat;
 				rep->previous.lon = get_global_position()->lon;
-				rep->previous.alt = get_global_position()->alt;
+				set_setpoint_altitude_amsl(rep->previous, get_global_position()->alt);
 
 				rep->current.loiter_radius = get_default_loiter_rad();
 				rep->current.loiter_direction_counter_clockwise = get_default_loiter_CCW();
@@ -888,7 +888,7 @@ void Navigator::run()
 
 				}
 
-				rep->current.alt = cmd.param7;
+				set_setpoint_altitude_amsl(rep->current, cmd.param7);
 
 				rep->current.valid = true;
 				rep->current.timestamp = hrt_absolute_time();
@@ -1395,7 +1395,7 @@ void Navigator::geofence_breach_check()
 				rep->current.yaw = NAN;
 				rep->current.lat = loiter_center_lat;
 				rep->current.lon = loiter_center_lon;
-				rep->current.alt = _global_pos.alt;
+				set_setpoint_altitude_amsl(rep->current, _global_pos.alt);
 				rep->current.valid = true;
 				rep->current.loiter_radius = get_default_loiter_rad();
 				rep->current.type = position_setpoint_s::SETPOINT_TYPE_LOITER;
