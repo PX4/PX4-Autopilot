@@ -240,6 +240,31 @@ The main operations and their commands are:
 After modifying the mappings, reboot PX4 to apply the changes.
 The updated configuration will be loaded from the SD card during startup.
 
+### Customizing the Namespace {#namespace}
+
+<Badge type="tip" text="main (PX4 v2.0)" />
+
+A namespace is a prefix that is added to all topic names of a vehicle.
+For example, with the namespace `uav_1` the topic `/fmu/out/vehicle_status` becomes `/uav_1/fmu/out/vehicle_status`.
+
+Namespaces are needed when several vehicles are on the same network.
+Without one, all vehicles use the same `/fmu/` topics, so their data is mixed.
+
+Set the namespace in one of these ways:
+
+- Start the client with the `-n` option, on real vehicles and in simulation:
+
+  ```sh
+  zenoh start -n uav_1
+  ```
+
+- Set [ZENOH_NS_IDX](../advanced_config/parameter_reference.md#ZENOH_NS_IDX) to a value between 0 and 9999 to use the namespace `uav_<index>` when the client is started without `-n`.
+- In simulation, instances above 0 get `uav_<instance>` automatically.
+  The environment variable `PX4_ZENOH_NS` sets another namespace, or none if it is empty.
+
+The namespace is added to every topic of `pub.csv` and `sub.csv` when the client starts, so all vehicles can use the same mapping.
+It is not checked: use a ROS 2 name (letters, digits and `_`, not starting with a digit) of at most 30 characters, without a leading or trailing `/`.
+
 ## Communicating with PX4 from ROS 2 via Zenoh
 
 Once your PX4 FMU is publishing data into ROS 2, you can inspect the available topics and their contents using standard ROS 2 CLI tools:
