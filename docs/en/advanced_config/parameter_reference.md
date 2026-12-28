@@ -74680,7 +74680,7 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 
 ## Miscellaneous
 
-<div class="param-group" style="--param-count: 10">
+<div class="param-group" style="--param-count: 11">
 
 <div class="param">
 
@@ -74789,6 +74789,21 @@ ROS2 RMW_ZENOH_CPP Domain id.
 Reboot | minValue | maxValue | increment | default | unit | Read-Only
 --- | --- | --- | --- | --- | --- | ---
 &nbsp; | 0 | 232 |  | 0 |  | &nbsp;
+
+</div>
+
+<div class="param">
+
+### ZENOH_NS_IDX (`INT32`) {#ZENOH_NS_IDX}
+
+Define an index-based message namespace.
+
+Puts all topics under uav_ followed by the index. Set to -1 to disable. Not used when zenoh start -n gives the namespace.
+
+
+Reboot | minValue | maxValue | increment | default | unit | Read-Only
+--- | --- | --- | --- | --- | --- | ---
+&check; | -1 | 9999 |  | -1 |  | &nbsp;
 
 </div>
 
