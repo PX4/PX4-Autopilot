@@ -627,6 +627,7 @@ void MulticopterNeuralNetworkControl::Run()
 
 	// Check if navigation mode is set to Neural Control
 	vehicle_status_s vehicle_status;
+	bool entered_neural = false;
 
 	if (_vehicle_status_sub.updated()) {
 		_vehicle_status_sub.copy(&vehicle_status);
@@ -636,13 +637,7 @@ void MulticopterNeuralNetworkControl::Run()
 		if (!prev_use_neural && _use_neural) {
 			ConfigureNeuralFlightMode(_mode_id);
 			ReportActionRange();
-
-			// Without a setpoint of its own the mode holds the position it was entered at
-			if (!PX4_ISFINITE(_trajectory_setpoint.position[0])
-			    || !PX4_ISFINITE(_trajectory_setpoint.position[1])
-			    || !PX4_ISFINITE(_trajectory_setpoint.position[2])) {
-				reset_trajectory_setpoint(_position);
-			}
+			entered_neural = true;
 		}
 	}
 
@@ -675,6 +670,11 @@ void MulticopterNeuralNetworkControl::Run()
 		_output_fault = false;
 		_reported_observation_fault = nn_control::ObservationFault::None;
 		_have_last_command = false;
+		_trajectory_setpoint.timestamp = 0;
+		_trajectory_setpoint.position[0] = NAN;
+		_trajectory_setpoint.position[1] = NAN;
+		_trajectory_setpoint.position[2] = NAN;
+		_trajectory_setpoint.yaw = NAN;
 		perf_end(_loop_perf);
 		return;
 	}
@@ -709,6 +709,15 @@ void MulticopterNeuralNetworkControl::Run()
 		HoldLastCommand();
 		perf_end(_loop_perf);
 		return;
+	}
+
+	if (entered_neural) {
+		// Without a setpoint of its own the mode holds the position it was entered at
+		if (!PX4_ISFINITE(_trajectory_setpoint.position[0])
+		    || !PX4_ISFINITE(_trajectory_setpoint.position[1])
+		    || !PX4_ISFINITE(_trajectory_setpoint.position[2])) {
+			reset_trajectory_setpoint(_position);
+		}
 	}
 
 	int32_t start_time1 = GetTime();
