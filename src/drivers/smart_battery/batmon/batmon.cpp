@@ -54,14 +54,14 @@ Batmon::Batmon(const I2CSPIDriverConfig &config, SMBus *interface):
 
 I2CSPIDriverBase *Batmon::instantiate(const I2CSPIDriverConfig &config, int runtime_instance)
 {
-	SMBus *interface = new SMBus(config.devid_driver_index, config.bus, config.i2c_address);
-
 	int32_t batmon_en_param = 0;
 	param_get(param_find("BATMON_DRIVER_EN"), &batmon_en_param);
 
 	if (batmon_en_param == 0) {	// BATMON_DRIVER_EN is set to disabled. Do not start driver
 		return nullptr;        // TODO: add option for autodetect I2C address
 	}
+
+	SMBus *interface = new SMBus(config.devid_driver_index, config.bus, config.i2c_address);
 
 	if (interface == nullptr) {
 		PX4_ERR("alloc failed");
@@ -72,6 +72,7 @@ I2CSPIDriverBase *Batmon::instantiate(const I2CSPIDriverConfig &config, int runt
 
 	if (instance == nullptr) {
 		PX4_ERR("alloc failed");
+		delete interface;
 		return nullptr;
 	}
 
