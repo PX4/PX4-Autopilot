@@ -112,7 +112,7 @@ private:
 
 	GenericInterface _iquart_interface;
 
-	uint8_t _bytes_available;
+	size_t _bytes_available{0};
 
 	//Buffers for data to transmit or that we're receiving
 	uint8_t _rx_buf[256];

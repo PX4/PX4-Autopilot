@@ -49,20 +49,28 @@ int VertiqSerialInterface::InitSerial(const char *uart_device, unsigned baud)
 	DeinitSerial();
 
 	//Populate our version of the uart device name
-	strncpy(_port_in_use, uart_device, sizeof(_port_in_use));
+	strncpy(_port_in_use, uart_device, sizeof(_port_in_use) - 1);
+	_port_in_use[sizeof(_port_in_use) - 1] = '\0';
 
 	//Open up the port with read/write permissions and O_NOCTTY which is, "/* Required by POSIX */"
 	_uart_fd = ::open(_port_in_use, O_RDWR | O_NOCTTY);
 
 	if (_uart_fd < 0) {
-		PX4_ERR("failed to open serial port: %s err: %d", uart_device, errno);
-		return -errno;
+		const int open_errno = errno;
+		PX4_ERR("failed to open serial port: %s err: %d", _port_in_use, open_errno);
+		return -open_errno;
 	}
 
 	PX4_INFO("Opened serial port successfully");
 
 	//Now that we've opened the port, fully configure it for baud/bit num
-	return ConfigureSerialPeripheral(baud);
+	int ret = ConfigureSerialPeripheral(baud);
+
+	if (ret != 0) {
+		DeinitSerial();
+	}
+
+	return ret;
 }
 
 int VertiqSerialInterface::ConfigureSerialPeripheral(unsigned baud)
@@ -175,16 +183,37 @@ int VertiqSerialInterface::ConfigureSerialPeripheral(unsigned baud)
 
 bool VertiqSerialInterface::CheckForRx()
 {
-	// read from the uart. This must be non-blocking, so check first if there is data available
-	_bytes_available = 0;
-	int ret = ioctl(_uart_fd, FIONREAD, (unsigned long)&_bytes_available);
-
-	if (ret != 0) {
-		PX4_ERR("Reading error");
-		return -1;
+	if (_uart_fd < 0) {
+		_bytes_available = 0;
+		return false;
 	}
 
-	return _bytes_available > 0;
+	// read from the uart. This must be non-blocking, so check first if there is data available
+	int bytes_available = 0;
+	int ret = ioctl(_uart_fd, FIONREAD, (unsigned long)&bytes_available);
+
+	if (ret != 0) {
+		const int ioctl_errno = errno;
+		PX4_ERR("Reading error");
+		_bytes_available = 0;
+
+		if (ioctl_errno != EINTR && ioctl_errno != EAGAIN) {
+			DeinitSerial();
+		}
+
+		return false;
+	}
+
+	if (bytes_available <= 0) {
+		_bytes_available = 0;
+		return false;
+	}
+
+	_bytes_available = (static_cast<size_t>(bytes_available) > sizeof(_rx_buf))
+			   ? sizeof(_rx_buf)
+			   : static_cast<size_t>(bytes_available);
+
+	return true;
 }
 
 uint8_t *VertiqSerialInterface::ReadAndSetRxBytes()
@@ -219,7 +248,7 @@ uint8_t *VertiqSerialInterface::ReadAndSetRxBytes()
 	}
 
 	if (total > 0) {
-		_iquart_interface.SetRxBytes(_rx_buf, total);
+		_iquart_interface.SetRxBytes(_rx_buf, static_cast<uint16_t>(total));
 		return _rx_buf;
 	}
 
@@ -231,16 +260,26 @@ void VertiqSerialInterface::ProcessSerialRx(ClientAbstract **client_array, uint8
 	//Make sure we can actually talk
 	ReOpenSerial();
 
+	if (_uart_fd < 0) {
+		return;
+	}
+
 	//We have bytes
 	while (CheckForRx()) {
 		uint8_t *data_ptr = ReadAndSetRxBytes();
 
+		if (data_ptr == nullptr) {
+			break;
+		}
+
 		//While we've got packets to look at, give the packet to each of the clients so that each
 		//can decide what to do with it
-		while (_iquart_interface.PeekPacket(&data_ptr, &_bytes_available) == 1) {
+		uint8_t packet_len = 0;
+
+		while (_iquart_interface.PeekPacket(&data_ptr, &packet_len) == 1) {
 
 			for (uint8_t i = 0; i < number_of_clients; i++) {
-				client_array[i]->ReadMsg(data_ptr, _bytes_available);
+				client_array[i]->ReadMsg(data_ptr, packet_len);
 			}
 
 			_iquart_interface.DropPacket();
@@ -260,13 +299,15 @@ void VertiqSerialInterface::ProcessSerialTx()
 
 	//while there's stuff to write, write it
 	//Clients are responsible for adding TX messages to the buffer through get/set/save commands
-	while (_iquart_interface.GetTxBytes(_tx_buf, _bytes_available)) {
+	uint8_t tx_bytes = 0;
+
+	while (_iquart_interface.GetTxBytes(_tx_buf, tx_bytes)) {
 
 		size_t total = 0;
 
-		while (total < _bytes_available) {
+		while (total < tx_bytes) {
 
-			ssize_t n = write(_uart_fd, _tx_buf + total, _bytes_available - total);
+			ssize_t n = write(_uart_fd, _tx_buf + total, tx_bytes - total);
 
 			if (n < 0) {
 
