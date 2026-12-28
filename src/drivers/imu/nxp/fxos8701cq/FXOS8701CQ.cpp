@@ -81,6 +81,8 @@ FXOS8701CQ::~FXOS8701CQ()
 	perf_free(_accel_sample_perf);
 	perf_free(_bad_registers);
 	perf_free(_accel_duplicates);
+
+	delete _interface;
 }
 
 int
