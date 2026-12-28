@@ -667,6 +667,7 @@ void ZENOH::run()
 
 	static constexpr hrt_abstime POLL_ERROR_WARN_INTERVAL = 1000000; // 1 s
 	hrt_abstime last_poll_warn = 0;
+	hrt_abstime last_pub_warn = 0;
 
 	while (!should_exit()) {
 		int pret = px4_poll(pfds, _pub_count, 100);
@@ -688,9 +689,10 @@ void ZENOH::run()
 				if (_zenoh_publishers[i] && (pfds[i].revents & POLLIN)) {
 					ret = _zenoh_publishers[i]->update();
 
-					if (ret < 0) {
+					// Every sample fails while the session is down (e.g. until the reopen), so warn at most once per second
+					if (ret < 0 && hrt_elapsed_time(&last_pub_warn) >= POLL_ERROR_WARN_INTERVAL) {
+						last_pub_warn = hrt_absolute_time();
 						PX4_WARN("%s Publisher error %i", _zenoh_publishers[i]->getName(), ret);
-
 					}
 				}
 			}
