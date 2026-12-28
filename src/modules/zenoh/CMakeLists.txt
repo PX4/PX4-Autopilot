@@ -59,10 +59,21 @@ set(Z_TRANSPORT_LEASE 60000 CACHE STRING "Link lease duration in milliseconds to
 set(Z_TRANSPORT_LEASE_EXPIRE_FACTOR 2 CACHE STRING "Link lease duration in milliseconds to announce to other zenoh nodes")
 
 set(FRAG_MAX_SIZE 512 CACHE STRING "Use this to override the maximum size for fragmented messages")
-set(BATCH_UNICAST_SIZE 256 CACHE STRING "Use this to override the maximum unicast batch size")
+if(CONFIG_ZENOH_SERIAL)
+    # zenohd's serial link (z-serial) rejects peers whose batch is below its 1500 byte MTU.
+    set(BATCH_UNICAST_SIZE 1500 CACHE STRING "Use this to override the maximum unicast batch size" FORCE)
+else()
+    set(BATCH_UNICAST_SIZE 256 CACHE STRING "Use this to override the maximum unicast batch size")
+endif()
 set(BATCH_MULTICAST_SIZE 256 CACHE STRING "Use this to override the maximum multicast batch size")
 
 set(Z_FEATURE_UNSTABLE_API 1 CACHE STRING "Toggle unstable Zenoh-C API")
+
+if(CONFIG_ZENOH_SERIAL)
+    set(Z_FEATURE_LINK_SERIAL 1 CACHE STRING "Toggle Serial links" FORCE)
+else()
+    set(Z_FEATURE_LINK_SERIAL 0 CACHE STRING "Toggle Serial links" FORCE)
+endif()
 
 px4_add_git_submodule(TARGET git_zenoh-pico PATH "zenoh-pico")
 add_subdirectory(zenoh-pico)
@@ -87,7 +98,27 @@ if(CONFIG_PLATFORM_NUTTX)
 endif()
 
 if(CONFIG_ZENOH_SERIAL)
-    target_compile_options(zenohpico_static PRIVATE -DZ_LINK_SERIAL)
+    # zenoh-pico's unix port has no serial hooks and stops the build with an #error.
+    # Build a copy of its network.c without that line, plus our hooks, so the submodule stays untouched.
+    # Tied to the upstream #error text; drop this once zenoh-pico ships unix serial support.
+    set(zenoh_unix_net ${CMAKE_CURRENT_SOURCE_DIR}/zenoh-pico/src/system/unix/network.c)
+    file(READ ${zenoh_unix_net} zenoh_unix_net_src)
+    string(REPLACE "#error \"Serial not supported yet on Unix port of Zenoh-Pico\"" "" zenoh_unix_net_patched "${zenoh_unix_net_src}")
+    if(zenoh_unix_net_patched STREQUAL zenoh_unix_net_src)
+        message(FATAL_ERROR "zenoh-pico unix/network.c no longer has the serial #error, update ${CMAKE_CURRENT_LIST_FILE}")
+    endif()
+    file(WRITE ${CMAKE_CURRENT_BINARY_DIR}/unix_network.c.tmp "${zenoh_unix_net_patched}")
+    configure_file(${CMAKE_CURRENT_BINARY_DIR}/unix_network.c.tmp ${CMAKE_CURRENT_BINARY_DIR}/unix_network.c COPYONLY)
+
+    get_target_property(zenoh_pico_srcs zenohpico_static SOURCES)
+    list(REMOVE_ITEM zenoh_pico_srcs ${zenoh_unix_net})
+    list(APPEND zenoh_pico_srcs ${CMAKE_CURRENT_BINARY_DIR}/unix_network.c ${CMAKE_CURRENT_SOURCE_DIR}/zenoh_serial.c)
+    set_property(TARGET zenohpico_static PROPERTY SOURCES ${zenoh_pico_srcs})
+    # zenoh_serial.c logs through PX4_INFO/PX4_WARN; those PX4 headers use GNU extensions that zenoh-pico's -Wpedantic rejects
+    target_include_directories(zenohpico_static PRIVATE ${PX4_SOURCE_DIR}/platforms/common/include ${PX4_BINARY_DIR}/src/lib)
+    set_source_files_properties(${CMAKE_CURRENT_SOURCE_DIR}/zenoh_serial.c TARGET_DIRECTORY zenohpico_static PROPERTIES COMPILE_OPTIONS "-Wno-pedantic")
+    add_dependencies(zenohpico_static prebuild_targets)
+    set(ZENOH_SERIAL_PARAMS zenoh_serial_params.yaml)
 endif()
 
 # PX4's topics, then those of out-of-tree messages listed in $EXTERNAL_MODULES_LOCATION/msg/dds_topics.yaml
@@ -124,6 +155,7 @@ px4_add_module(
 		MODULE_CONFIG
 			module.yaml
 			zenoh_params.yaml
+			${ZENOH_SERIAL_PARAMS}
 		DEPENDS
 			cdr
 			uorb_msgs

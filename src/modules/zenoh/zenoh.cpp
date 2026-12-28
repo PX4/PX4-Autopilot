@@ -66,6 +66,10 @@ ModuleBase::Descriptor ZENOH::desc{task_spawn, custom_command, print_usage};
 
 extern "C" __EXPORT int zenoh_main(int argc, char *argv[]);
 
+#ifdef CONFIG_ZENOH_SERIAL
+extern "C" void zenoh_serial_set_flow_control(int mode);
+#endif
+
 void toCamelCase(char *input)
 {
 	bool capitalizeNext = true; // Capitalize the first letter
@@ -328,6 +332,12 @@ int ZENOH::setupSession()
 	}
 
 	PX4_INFO("Opening session...");
+
+#ifdef CONFIG_ZENOH_SERIAL
+	int32_t ser_flow = 2;
+	param_get(param_find("ZENOH_SER_FLOW"), &ser_flow);
+	zenoh_serial_set_flow_control(ser_flow);
+#endif
 
 	while (true) {
 		z_config_default(&config);

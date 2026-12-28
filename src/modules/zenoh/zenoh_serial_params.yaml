@@ -1,0 +1,17 @@
+module_name: zenoh
+parameters:
+- group: Miscellaneous
+  definitions:
+    ZENOH_SER_FLOW:
+      description:
+        short: Zenoh serial link hardware flow control (RTS/CTS)
+        long: Only used when the Zenoh locator is a serial device. Auto enables RTS/CTS when the port supports it and disables it when transmission stalls for 500 ms.
+      type: int32
+      default: 2
+      min: 0
+      max: 2
+      values:
+        0: Force off
+        1: Force on
+        2: Auto-detected
+      reboot_required: true
