@@ -52,7 +52,7 @@ class Navigator;
 class RtlMissionFast : public RtlBase
 {
 public:
-	RtlMissionFast(Navigator *navigator, mission_s mission);
+	RtlMissionFast(Navigator *navigator, mission_s mission, uint8_t nav_state = vehicle_status_s::NAVIGATION_STATE_AUTO_RTL);
 	~RtlMissionFast() = default;
 
 	void on_activation() override;
@@ -64,10 +64,6 @@ private:
 	bool setNextMissionItem() override;
 	void setActiveMissionItems() override;
 	MissionTraversalType traversalType() const override { return MissionTraversalType::IgnoreDoJump; }
-
-	// Mission target recorded before RTL and the mission it belongs to.
-	int32_t _mission_index_prior_rtl{INT32_C(-1)};
-	uint32_t _mission_id_prior_rtl{0};
 
 	uORB::SubscriptionData<home_position_s> _home_pos_sub{ORB_ID(home_position)};		/**< home position subscription */
 };

@@ -72,6 +72,7 @@ const uint8_t kStatesEnableHold[] {
 };
 
 const uint8_t kStatesEnableRtl[] {
+	vehicle_status_s::NAVIGATION_STATE_AUTO_MISSION_RETURN,
 	vehicle_status_s::NAVIGATION_STATE_ORBIT,
 	vehicle_status_s::NAVIGATION_STATE_AUTO_LOITER,
 };

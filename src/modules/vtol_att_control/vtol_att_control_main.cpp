@@ -168,11 +168,12 @@ void VtolAttitudeControl::vehicle_cmd_poll()
 
 			const int transition_command_param1 = static_cast<int>(lround(vehicle_command.param1));
 
-			// During Return, allow front transitions only when following the mission route.
+			// Return allows front transitions only along the route. Mission Return accepts only internal requests.
 			if (transition_command_param1 == vtol_vehicle_status_s::VEHICLE_VTOL_STATE_FW &&
 			    (_vehicle_status.nav_state == vehicle_status_s::NAVIGATION_STATE_AUTO_TAKEOFF
 			     || _vehicle_status.nav_state == vehicle_status_s::NAVIGATION_STATE_AUTO_LAND
 			     || (_vehicle_status.nav_state == vehicle_status_s::NAVIGATION_STATE_AUTO_RTL && !route_return_enabled())
+			     || (_vehicle_status.nav_state == vehicle_status_s::NAVIGATION_STATE_AUTO_MISSION_RETURN && vehicle_command.from_external)
 			     || _vehicle_status.nav_state == vehicle_status_s::NAVIGATION_STATE_ORBIT
 			     || _vehicle_status.nav_state == vehicle_status_s::NAVIGATION_STATE_AUTO_FOLLOW_TARGET)) {
 

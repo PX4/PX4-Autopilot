@@ -124,6 +124,8 @@ public:
 	using Navigator::updateParams;
 	RTL &rtl() { return _rtl; }
 	Mission &mission() { return _mission; }
+	MissionReturn &missionReturn() { return _mission_return; }
+	RtlMissionSafePointFollow *missionFollower() { return _mission_return._route_follower; }
 	using Navigator::selectReturnMode;
 	using Navigator::runNavigationModes;
 	using Navigator::publish_navigator_status;
@@ -160,6 +162,9 @@ public:
 	RtlType rtlTypeForTest() const { return _rtl_type; }
 
 	RtlMissionSafePointFollow &follower() { return *_route_follower; }
+
+	static void expireEvaluation(RTL &rtl) { rtl._destination_check_time = hrt_absolute_time() - 3_s; }
+	static RtlMissionSafePointFollow *routeFollower(RTL &rtl) { return rtl._route_follower; }
 };
 
 namespace
@@ -2697,6 +2702,29 @@ TEST_F(RtlRouteVtolTest, BrakesBeforeHoverLegOrHold)
 	}
 }
 
+// WHY: Mission Return compares the flight distances to the two ends, even when it must turn in hover.
+// WHAT: Home is 1000 m away, the landing 1700 m. Ignore the closer rally point, a rally upload and the turn penalty.
+TEST_F(RtlRouteVtolTest, MissionReturnChoosesNearerEndAndBrakesForTurn)
+{
+	setParam("MIS_RTN_GOAL", 1);
+	_navigator.updateParams();
+	RtlMissionSafePointFollow follower{&_navigator, vehicle_status_s::NAVIGATION_STATE_AUTO_MISSION_RETURN};
+	setFrontTransition();
+	publishLocalPosition(kAirspeed);
+	moveTo(0.f, 1000.f, kRouteAlt);
+	mission_s mission = loadRoute(vtolMission(), {rallyPoint(300.f, 1530.f)}, 3);
+	start(follower, mission);
+	EXPECT_EQ(follower.plan().goal_type, mission_route::GoalType::kHome);
+	EXPECT_EQ(FollowerPeer::workItem(follower), WorkItemType::WORK_ITEM_TYPE_U_TURN);
+	ASSERT_EQ(FollowerPeer::missionItem(follower).nav_cmd, NAV_CMD_DO_VTOL_TRANSITION);
+	EXPECT_FLOAT_EQ(FollowerPeer::missionItem(follower).params[0], kVtolMc);
+
+	++mission.safe_points_id;
+	EXPECT_TRUE(follower.isPlanUpToDate(mission));
+	follower.planRoute(mission);
+	EXPECT_EQ(follower.plan().goal_type, mission_route::GoalType::kHome);
+}
+
 // WHY: after a quad-chute no front transition starts by itself.
 // WHAT: the VTOL follows the route in hover, without turning towards each leg first.
 TEST_F(RtlRouteVtolTest, HoversAlongTheRouteAfterAQuadchute)
@@ -3080,6 +3108,8 @@ TEST_F(RtlRouteTest, RestartDropsThePreviousFollowersPlan)
 
 TEST_F(RtlRouteReturnTest, EstablishedLandingReportsTheModeThatOwnsIt)
 {
+	setParam("MIS_RTN_GOAL", int32_t{1});
+	_navigator.updateParams();
 	moveTo(0.f, 100.f, kRouteAlt);
 	auto items = squareMission();
 	mission_item_s start{};
@@ -3094,16 +3124,147 @@ TEST_F(RtlRouteReturnTest, EstablishedLandingReportsTheModeThatOwnsIt)
 	ASSERT_TRUE(_navigator.mission().isLanding());
 
 	uORB::SubscriptionData<navigator_status_s> status_sub{ORB_ID(navigator_status)};
-	fly(_navigator.rtl());
+	fly(_navigator.missionReturn());
 	ASSERT_TRUE(_navigator.mission().isActive());
 	ASSERT_TRUE(status_sub.update());
-	EXPECT_EQ(status_sub.get().nav_state, vehicle_status_s::NAVIGATION_STATE_AUTO_RTL);
+	EXPECT_EQ(status_sub.get().nav_state, vehicle_status_s::NAVIGATION_STATE_AUTO_MISSION_RETURN);
 
 	uORB::SubscriptionData<mode_completed_s> completed{ORB_ID(mode_completed)};
 	publishVehicle(true);
 	fly(_navigator.rtl());
 	ASSERT_TRUE(completed.update());
 	EXPECT_EQ(completed.get().nav_state, vehicle_status_s::NAVIGATION_STATE_AUTO_RTL);
+}
+
+TEST_F(RtlRouteReturnTest, MissionReturnFollowsTheRouteToItsGoal)
+{
+	uORB::SubscriptionData<mode_completed_s> completed{ORB_ID(mode_completed)};
+
+	for (const int32_t goal : {0, 1}) {
+		SCOPED_TRACE(goal);
+		setParam("MIS_RTN_GOAL", goal);
+		_navigator.updateParams();
+		publishVehicle(false);
+		moveTo(50.f, 200.f, kRouteAlt);
+		mission_s mission = loadRoute(squareMission(), {rallyPoint(50.f, 230.f)}, 3);
+		(void)completed.update();
+		navigator_test::EventRecorder events;
+
+		fly(_navigator.missionReturn());
+
+		ASSERT_NE(_navigator.missionFollower(), nullptr);
+		auto &follower = *_navigator.missionFollower();
+		ASSERT_TRUE(follower.plan().valid());
+		EXPECT_EQ(follower.plan().goal_type, goal == 1 ? mission_route::GoalType::kMissionLand : mission_route::GoalType::kHome);
+		const uint32_t goal_event = goal == 1 ? events::ID("rtl_mission_return_to_landing") : events::ID("rtl_mission_return_to_home");
+		EXPECT_TRUE(events.sent(goal_event));
+
+		mission = uploadCopy(mission, 32, DM_KEY_WAYPOINTS_OFFBOARD_1);
+		loadRouteCache(mission);
+		markMissionChecked(mission);
+		fly(_navigator.missionReturn());
+		EXPECT_TRUE(events.sent(goal_event));
+
+		// A rally upload changes the emergency destination. Mission Return must preserve it as it advances.
+		mission = uploadRallyPoints(mission, 77);
+		loadRouteCache(mission);
+		uORB::SubscriptionData<mission_s> progress{ORB_ID(mission)};
+
+		for (int step = 0; step < 10 && !follower.isIdle(); ++step) {
+			RtlRouteTest::reachStep(follower, [&] { fly(_navigator.missionReturn()); });
+		}
+
+		ASSERT_TRUE(progress.update());
+		EXPECT_EQ(progress.get().safe_points_id, mission.safe_points_id);
+		ASSERT_TRUE(completed.update());
+		EXPECT_EQ(completed.get().nav_state, vehicle_status_s::NAVIGATION_STATE_AUTO_MISSION_RETURN);
+		_navigator.runNavigationModes(nullptr);
+	}
+}
+
+// The two modes use the same follower implementation, with different goals even at the same position.
+TEST_F(RtlRouteReturnTest, MissionReturnAndEmergencyReturnSwitchRoutesInBothDirections)
+{
+	_navigator.updateParams();
+	moveTo(101.f, 215.f, kRouteAlt);
+	loadRoute(squareMission(), {rallyPoint(100.f, 230.f)}, 3);
+	RTL &rtl = _navigator.rtl();
+	RTLTestPeer::expireEvaluation(rtl);
+	fly(_navigator.missionReturn());
+	ASSERT_NE(_navigator.missionFollower(), nullptr);
+	EXPECT_EQ(_navigator.missionFollower()->plan().goal_type, mission_route::GoalType::kHome);
+	EXPECT_EQ(status().safe_point_index, 0);
+
+	_navigator.get_vstatus()->failsafe = true;
+	fly(rtl);
+	EXPECT_EQ(_navigator.missionFollower(), nullptr);
+	ASSERT_NE(RTLTestPeer::routeFollower(rtl), nullptr);
+	EXPECT_EQ(RTLTestPeer::routeFollower(rtl)->plan().goal_type, mission_route::GoalType::kSafePoint);
+	expectStep({Step::MoveToLand, 100.f, 230.f, kRouteAlt, 3, false}, *RTLTestPeer::routeFollower(rtl));
+
+	_navigator.get_vstatus()->failsafe = false;
+	fly(_navigator.missionReturn());
+	EXPECT_FALSE(rtl.isActive());
+	ASSERT_NE(_navigator.missionFollower(), nullptr);
+	EXPECT_EQ(_navigator.missionFollower()->plan().goal_type, mission_route::GoalType::kHome);
+}
+
+// A failsafe changes the destination during a front transition. Both routes start along the same forward-flight leg.
+TEST_F(RtlRouteReturnTest, EmergencyReturnKeepsFrontTransitionButChangesGoal)
+{
+	setParam("MIS_RTN_GOAL", int32_t{1});
+	_navigator.updateParams();
+	publishVehicle(false, true, kMulticopter, true);
+	_navigator.get_vstatus()->in_transition_mode = true;
+	_navigator.get_vstatus()->in_transition_to_fw = true;
+	publishLocalPosition(15.f);
+	moveTo(0.f, 1400.f, kRouteAlt);
+	loadRoute(vtolMission(), {rallyPoint(300.f, 1530.f)}, 3);
+	const ExpectedStep join{Step::Join, 0.f, 1400.f, kRouteAlt, 3, false};
+	fly(_navigator.missionReturn());
+	ASSERT_NE(_navigator.missionFollower(), nullptr);
+	EXPECT_EQ(_navigator.missionFollower()->plan().goal_type, mission_route::GoalType::kMissionLand);
+	EXPECT_EQ(_navigator.missionFollower()->plan().vtol_transition_action, mission_route::VtolTransitionAction::kNone);
+	expectStep(join, *_navigator.missionFollower());
+
+	_navigator.get_vstatus()->failsafe = true;
+	fly(_navigator.rtl());
+	const auto *follower = RTLTestPeer::routeFollower(_navigator.rtl());
+	ASSERT_NE(follower, nullptr);
+	EXPECT_EQ(follower->plan().goal_type, mission_route::GoalType::kSafePoint);
+	EXPECT_EQ(follower->plan().vtol_transition_action, mission_route::VtolTransitionAction::kNone);
+	expectStep(join, *follower);
+}
+
+// The battery action switches to RTL_TYPE 5. Its reserve must cover the rally point even near the mission landing.
+TEST_F(RtlRouteReturnTest, MissionReturnReservesTimeForFailsafeDestination)
+{
+	setParam("RTL_TYPE", int32_t{5});
+	setParam("MIS_RTN_GOAL", int32_t{1});
+	_navigator.updateParams();
+	moveTo(50.f, 200.f, kRouteAlt);
+	loadRoute(squareMission(), {rallyPoint(1000.f, 230.f)}, 3);
+	RTL &rtl = _navigator.rtl();
+	uORB::SubscriptionData<rtl_time_estimate_s> reports{ORB_ID(rtl_time_estimate)};
+	RTLTestPeer::expireEvaluation(rtl);
+	fly(_navigator.missionReturn());
+	ASSERT_NE(_navigator.missionFollower(), nullptr);
+	ASSERT_EQ(_navigator.missionFollower()->plan().goal_type, mission_route::GoalType::kMissionLand);
+	const rtl_time_estimate_s landing = _navigator.missionFollower()->calc_rtl_time_estimate();
+	ASSERT_TRUE(landing.valid);
+	ASSERT_TRUE(reports.update());
+	ASSERT_TRUE(reports.get().valid);
+	const float reserve = reports.get().min_safe_time_estimate;
+	EXPECT_GT(reserve, landing.safe_time_estimate);
+	EXPECT_EQ(status().safe_point_index, 0);
+
+	_navigator.get_vstatus()->failsafe = true;
+	fly(rtl);
+	RTLTestPeer::expireEvaluation(rtl);
+	fly(rtl);
+	ASSERT_TRUE(reports.update());
+	ASSERT_TRUE(reports.get().valid);
+	EXPECT_NEAR(reserve, reports.get().min_safe_time_estimate, 0.1f);
 }
 
 // WHY: the RTL_TYPE 7 arming check uses the last route status, which must not stay on the route of the previous mission.

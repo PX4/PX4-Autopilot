@@ -1185,6 +1185,36 @@ TEST_F(MissionRoutePlannerTest, HomeAndMissionLandingCompareTheWholeFlight)
 	}
 }
 
+// WHY: Mission Return never ends at a rally point, and with MIS_RTN_GOAL 0 only at Home.
+// WHAT: the rally point is the closest goal, then the landing, then Home. With only Home allowed, no Home means no plan.
+TEST_F(MissionRoutePlannerTest, RequestCanExcludeRallyPointsAndTheMissionLanding)
+{
+	TestPlanner planner({
+		makeTakeoffItemFromOffset(kBaseLat, kBaseLon, 0.f, 0.f, kAlt),
+		makePositionItemFromOffset(kBaseLat, kBaseLon, 200.f, 0.f, kAlt),
+		makeLandItemFromOffset(kBaseLat, kBaseLon, 400.f, 0.f, kAlt - 100.f),
+	}, {makeSafePointFromOffset(kBaseLat, kBaseLon, 260.f, 20.f, kAlt - 100.f)});
+	mission_route::RtlRouteRequest request = makeRtlRouteRequest(makePositionFromOffset(kBaseLat, kBaseLon, 250.f, 0.f,
+			kAlt), 2);
+	setHome(request, 0.f, 0.f, kAlt - 100.f);
+	mission_route::RtlRoutePlan plan{};
+
+	ASSERT_EQ(planner.planRtlRoute(request, plan), mission_route::FailureReason::kNone);
+	EXPECT_EQ(plan.goal_type, mission_route::GoalType::kSafePoint);
+
+	request.goals = mission_route::RtlRouteRequest::Goals::kHomeOrMissionLanding;
+	ASSERT_EQ(planner.planRtlRoute(request, plan), mission_route::FailureReason::kNone);
+	EXPECT_EQ(plan.goal_type, mission_route::GoalType::kMissionLand);
+
+	request.goals = mission_route::RtlRouteRequest::Goals::kHome;
+	ASSERT_EQ(planner.planRtlRoute(request, plan), mission_route::FailureReason::kNone);
+	EXPECT_EQ(plan.goal_type, mission_route::GoalType::kHome);
+
+	request.home_lat = static_cast<double>(NAN);
+	EXPECT_EQ(planner.planRtlRoute(request, plan), mission_route::FailureReason::kNoValidCandidateFound);
+	EXPECT_FALSE(plan.valid());
+}
+
 // WHY: no mission leg runs from the first position item to Home, so only Return can check that leg against the
 // geofence. It is flown level, so the point above Home is at the altitude of the item.
 // WHAT: the leg is checked as the leg to a rally point is. Blocked, Return has no route or lands at the mission

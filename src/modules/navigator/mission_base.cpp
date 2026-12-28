@@ -42,6 +42,7 @@
 #include "mission_base.h"
 
 #include "mission_item_utils.h"
+#include "mission_route_types.h"
 #include "px4_platform_common/defines.h"
 
 #include "navigator.h"
@@ -216,9 +217,8 @@ MissionBase::on_activation()
 
 	update_mission();
 
-	// reset the cache and fill it with the items up to the previous item. The cache contains
-	// commands that are valid for the whole mission, not just a single waypoint.
-	if (_mission.current_seq > 0) {
+	// Mission Return skips mission commands, including camera, gimbal and speed settings before its start item.
+	if (_mission.current_seq > 0 && getNavigatorStateId() != vehicle_status_s::NAVIGATION_STATE_AUTO_MISSION_RETURN) {
 		resetItemCache();
 		updateCachedItemsUpToIndex(_mission.current_seq - 1);
 	}
@@ -1042,7 +1042,8 @@ MissionBase::checkMissionRestart()
 {
 	// A Return never restarts the mission. It runs this activation after picking its own start item, which can be
 	// the last item, for example the land item of a mission without DO_LAND_START.
-	if ((getNavigatorStateId() != vehicle_status_s::NAVIGATION_STATE_AUTO_RTL)
+	if (getNavigatorStateId() != vehicle_status_s::NAVIGATION_STATE_AUTO_RTL
+	    && getNavigatorStateId() != vehicle_status_s::NAVIGATION_STATE_AUTO_MISSION_RETURN
 	    && _system_disarmed_while_inactive && _mission_has_been_activated && (_mission.count > 0U)
 	    && ((_mission.current_seq + 1) == _mission.count)) {
 		setMissionIndex(0);
@@ -1638,12 +1639,16 @@ int MissionBase::goToNextPositionItem(MissionTraversalType traversal_type)
 }
 
 int MissionBase::setMissionToClosestItem(double lat, double lon, float alt, float home_alt,
-		const vehicle_status_s &vehicle_status)
+		const vehicle_status_s &vehicle_status, bool for_way_back)
 {
 	int32_t min_dist_index(-1);
 	float min_dist(FLT_MAX), dist_xy(FLT_MAX), dist_z(FLT_MAX);
 
-	for (int32_t mission_item_index = 0; mission_item_index < _mission.count; mission_item_index++) {
+	// The last waypoint can be close to the first leg, and the way back from there is the whole mission.
+	const bool limit_search = for_way_back && _mission.current_seq > 0 && _mission.current_seq < _mission.count;
+	const int32_t num_items = limit_search ? _mission.current_seq + 1 : _mission.count;
+
+	for (int32_t mission_item_index = 0; mission_item_index < num_items; mission_item_index++) {
 		mission_item_s mission;
 
 		const bool success = loadMissionItemFromCache(mission_item_index, mission);
@@ -1656,7 +1661,7 @@ int MissionBase::setMissionToClosestItem(double lat, double lon, float alt, floa
 			return PX4_ERROR;
 		}
 
-		if (mission_item_contains_position(mission)) {
+		if (mission_item_contains_position(mission) && !(for_way_back && mission_route::isLandingCmd(mission.nav_cmd))) {
 			// do not consider land waypoints for a fw
 			if (!((mission.nav_cmd == NAV_CMD_LAND) &&
 			      (vehicle_status.vehicle_type == vehicle_status_s::VEHICLE_TYPE_FIXED_WING) &&
@@ -1679,6 +1684,10 @@ int MissionBase::setMissionToClosestItem(double lat, double lon, float alt, floa
 				}
 			}
 		}
+	}
+
+	if (for_way_back && min_dist_index < 0) {
+		return PX4_ERROR;
 	}
 
 	setMissionIndex(min_dist_index);

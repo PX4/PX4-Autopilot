@@ -34,6 +34,7 @@ Autonomous:
 - [Hold](../flight_modes_mc/hold.md) — Vehicle stops and hovers at its current position and altitude, maintaining its position against wind and other forces.
 - [Return](../flight_modes_mc/return.md) — Vehicle ascends to a safe altitude, flies a clear path to a safe location (home or a rally point) and then lands.
   This requires a global position estimate (GPS).
+- [Mission Return](../flight_modes/mission_return.md) — Vehicle follows the mission path back to Home or on to the mission landing.
 - [Mission](../flight_modes_mc/mission.md) — Vehicle executes a [predefined mission/flight plan](../flying/missions.md) that has been uploaded to the flight controller.
   This requires a global position estimate (GPS).
 - [Takeoff](../flight_modes_mc/takeoff.md) — Vehicle takes off vertically and then switches to _Hold mode_.

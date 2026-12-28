@@ -54,6 +54,7 @@ static inline uint32_t getValidNavStates(uint32_t mode_not_supported = 0)
 		(1u << vehicle_status_s::NAVIGATION_STATE_AUTO_LOITER) |
 		(1u << vehicle_status_s::NAVIGATION_STATE_GUIDED_COURSE) |
 		(1u << vehicle_status_s::NAVIGATION_STATE_AUTO_RTL) |
+		(1u << vehicle_status_s::NAVIGATION_STATE_AUTO_MISSION_RETURN) |
 		(1u << vehicle_status_s::NAVIGATION_STATE_POSITION_SLOW) |
 		(1u << vehicle_status_s::NAVIGATION_STATE_ACRO) |
 		(1u << vehicle_status_s::NAVIGATION_STATE_TERMINATION) |
@@ -87,7 +88,7 @@ inline const char *const nav_state_names[vehicle_status_s::NAVIGATION_STATE_MAX]
 	"Termination",
 	"Offboard",
 	"Stabilized",
-	"16: UNUSED2",
+	"Mission Return",
 	"Takeoff",
 	"Land",
 	"Follow Target",

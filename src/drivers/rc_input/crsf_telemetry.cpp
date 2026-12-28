@@ -206,6 +206,10 @@ bool CRSFTelemetry::send_flight_mode()
 		flight_mode = "Return";
 		break;
 
+	case vehicle_status_s::NAVIGATION_STATE_AUTO_MISSION_RETURN:
+		flight_mode = "Mission Return";
+		break;
+
 	case vehicle_status_s::NAVIGATION_STATE_AUTO_MISSION:
 		flight_mode = "Mission";
 		break;

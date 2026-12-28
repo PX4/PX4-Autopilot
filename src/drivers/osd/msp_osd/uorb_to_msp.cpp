@@ -178,6 +178,7 @@ msp_status_BF_t construct_STATUS(const vehicle_status_s &vehicle_status)
 			break;
 
 		case vehicle_status_s::NAVIGATION_STATE_AUTO_RTL:
+		case vehicle_status_s::NAVIGATION_STATE_AUTO_MISSION_RETURN:
 			status_BF.flight_mode_flags |= RESC_BF;
 			break;
 

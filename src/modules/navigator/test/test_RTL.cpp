@@ -64,6 +64,7 @@
 
 #include "MissionFeasibility/FeasibilityChecker.hpp"
 #include "mission.h"
+#include "mission_return.h"
 #include "navigator.h"
 #include "rtl.h"
 #include "rtl_direct_mission_land.h"
@@ -330,10 +331,16 @@ using RtlDirectMissionLandTestPeer = RtlMissionTestPeer<RtlDirectMissionLand>;
 using RtlMissionFastTestPeer = RtlMissionTestPeer<RtlMissionFast>;
 using RtlMissionFastReverseTestPeer = RtlMissionTestPeer<RtlMissionFastReverse>;
 
+class RTLTestNavigator : public Navigator
+{
+public:
+	using Navigator::updateParams;
+};
+
 class RTLTest : public NavigatorDatamanTestBase
 {
 protected:
-	Navigator _navigator{};
+	RTLTestNavigator _navigator{};
 	RTLTestPeer _rtl{&_navigator};
 
 	void SetUp() override
@@ -3026,6 +3033,177 @@ TEST_F(RTLTest, QuickReturnReentryFollowsTheMissionFromTheClosestItem)
 	// the dataman is shared by every case in this binary, so leave the mission slot as it was found
 	EXPECT_TRUE(_dataman_client.clearSync(DM_KEY_WAYPOINTS_OFFBOARD_0));
 }
+
+// Exercise Mission Return's waypoint followers, including on builds where aircraft use the route cache.
+class MissionReturnWaypointTest : public RTLTest
+{
+protected:
+	static constexpr float kPathAlt = kAlt + 50.f;
+	static constexpr uint8_t kMission = vehicle_status_s::NAVIGATION_STATE_AUTO_MISSION;
+	static constexpr uint8_t kHold = vehicle_status_s::NAVIGATION_STATE_AUTO_LOITER;
+	static constexpr uint8_t kReturn = vehicle_status_s::NAVIGATION_STATE_AUTO_MISSION_RETURN;
+
+	void SetUp() override
+	{
+		RTLTest::SetUp();
+		publishLandDetected(false);
+		_status.arming_state = vehicle_status_s::ARMING_STATE_ARMED;
+#if CONFIG_NAVIGATOR_FULL_MISSION_CACHE_SIZE > 0
+		_status.vehicle_type = vehicle_status_s::VEHICLE_TYPE_ROVER;
+#else
+		_status.vehicle_type = vehicle_status_s::VEHICLE_TYPE_ROTARY_WING;
+		_status.is_vtol = true;
+#endif
+
+		for (int i = 1; i <= 4; ++i) {
+			_items.push_back(navigator_test::makePositionItemFromOffset(kBaseLat, kBaseLon, 100.f * i, 0.f, kPathAlt));
+		}
+
+		mission_item_s land_start{};
+		land_start.nav_cmd = NAV_CMD_DO_LAND_START;
+		land_start.autocontinue = true;
+		_items.push_back(land_start);
+		_items.push_back(navigator_test::makeLandItemFromOffset(kBaseLat, kBaseLon, 500.f, 0.f, kAlt));
+	}
+
+	void TearDown() override
+	{
+		EXPECT_TRUE(_dataman_client.clearSync(DM_KEY_WAYPOINTS_OFFBOARD_0));
+		RTLTest::TearDown();
+	}
+
+	void loadMission(int32_t current_seq, uint32_t mission_id = 41, dm_item_t slot = DM_KEY_WAYPOINTS_OFFBOARD_0)
+	{
+		writeMissionToDataman(slot, _items);
+		mission_s mission = makeMissionHeader(mission_id, current_seq, static_cast<uint16_t>(_items.size()));
+		mission.mission_dataman_id = slot;
+		mission.land_start_index = 4;
+		mission.land_index = 5;
+		publishMission(mission);
+		setMissionResultValid(mission);
+	}
+
+	void step(uint8_t nav_state, float north_m, float alt = kPathAlt)
+	{
+		_status.timestamp = hrt_absolute_time();
+		_status.nav_state = nav_state;
+		_status.nav_state_user_intention = nav_state;
+		orb_publish(ORB_ID(vehicle_status), _vehicle_status_pub, &_status);
+		publishGlobalPosition(makePositionYawSetpointFromOffset(kBaseLat, kBaseLon, north_m, 0.f, alt));
+		primeNavigatorState();
+		_mission_return.run(nav_state == kReturn);
+	}
+
+	void expectTarget(float north_m, float alt = kPathAlt)
+	{
+		const position_setpoint_s &current = _navigator.get_position_setpoint_triplet()->current;
+		ASSERT_TRUE(current.valid);
+		EXPECT_NEAR(current.lat, makePositionYawSetpointFromOffset(kBaseLat, kBaseLon, north_m, 0.f, alt).lat, 1e-7);
+		EXPECT_NEAR(current.alt, alt, 0.1f);
+	}
+
+	MissionReturn _mission_return{&_navigator};
+	vehicle_status_s _status{};
+	std::vector<mission_item_s> _items;
+};
+
+// From Mission, start one waypoint behind or at the active target, even when the other is closer.
+// From Position mode, use the closest waypoint within the part of the mission already flown.
+TEST_F(MissionReturnWaypointTest, SelectsTheFirstWaypointInTheDirectionOfTheGoal)
+{
+	constexpr uint8_t kPosition = vehicle_status_s::NAVIGATION_STATE_POSCTL;
+	const struct {
+		int32_t goal;
+		int32_t current_seq;
+		uint8_t mode;
+		float north_m;
+		float target_m;
+	} cases[] {
+		{0, 0, kMission, 50.f, 100.f},
+		{0, 2, kMission, 280.f, 200.f},
+		{0, 3, kMission, 320.f, 300.f},
+		{1, 1, kMission, 180.f, 100.f},
+		{1, 3, kMission, 320.f, 400.f},
+		{0, 2, kPosition, 280.f, 300.f},
+		{0, 1, kPosition, 390.f, 200.f},
+		{0, 5, kPosition, 500.f, 400.f}, // skip the landing
+	};
+
+	for (const auto &c : cases) {
+		SCOPED_TRACE(::testing::Message() << "goal " << c.goal << ", item " << c.current_seq << ", north " << c.north_m);
+		ASSERT_EQ(param_set(param_find("MIS_RTN_GOAL"), &c.goal), PX4_OK);
+		_navigator.updateParams();
+		loadMission(c.current_seq);
+		step(c.mode, c.north_m);
+		step(kReturn, c.north_m);
+		expectTarget(c.target_m);
+		_mission_return.run(false);
+	}
+}
+
+TEST_F(MissionReturnWaypointTest, HoldPreservesProgressUntilTheMissionIsReplaced)
+{
+	loadMission(2);
+	step(kMission, 280.f);
+	step(kHold, 280.f);
+	step(kReturn, 280.f);
+	expectTarget(200.f);
+	step(kHold, 280.f);
+	loadMission(0, 42);
+	step(kHold, 280.f);
+	step(kReturn, 280.f);
+	expectTarget(300.f);
+
+	// The same items uploaded again reset the mission position too.
+	step(kHold, 280.f);
+	loadMission(0, 42, DM_KEY_WAYPOINTS_OFFBOARD_1);
+	step(kReturn, 180.f);
+	expectTarget(200.f);
+	EXPECT_TRUE(_dataman_client.clearSync(DM_KEY_WAYPOINTS_OFFBOARD_1));
+}
+
+TEST_F(MissionReturnWaypointTest, OverfliesADeliveryWithoutDescending)
+{
+	_items[2].nav_cmd = NAV_CMD_LAND;
+	_items[2].altitude = kAlt;
+	loadMission(3);
+	step(kMission, 320.f, kPathAlt + 30.f);
+	step(kReturn, 320.f, kPathAlt + 30.f);
+	expectTarget(300.f, kPathAlt + 30.f);
+	step(kReturn, 300.f, kPathAlt + 30.f);
+	expectTarget(200.f);
+}
+
+#if CONFIG_NAVIGATOR_FULL_MISSION_CACHE_SIZE == 0
+TEST_F(MissionReturnWaypointTest, ClimbsInPlaceBeforeReversingADescent)
+{
+	_items[2].nav_cmd = NAV_CMD_LOITER_TO_ALT;
+	_items[2].altitude = kAlt + 20.f;
+	loadMission(3);
+	step(kMission, 320.f, kAlt + 5.f);
+	step(kReturn, 320.f, kAlt + 5.f);
+	expectTarget(320.f, kAlt + 5.f);
+	step(kReturn, 320.f, kAlt + 5.f);
+	expectTarget(320.f);
+	step(kReturn, 320.f);
+	expectTarget(300.f);
+}
+
+TEST_F(MissionReturnWaypointTest, AboveHomeLandsInHoverButContinuesAFrontTransition)
+{
+	loadMission(0);
+	step(kMission, 2.f, kAlt + 20.f);
+	step(kReturn, 2.f, kAlt + 20.f);
+	expectTarget(0.f, kAlt);
+	EXPECT_EQ(_navigator.get_position_setpoint_triplet()->current.type, position_setpoint_s::SETPOINT_TYPE_LAND);
+
+	_status.in_transition_mode = true;
+	_status.in_transition_to_fw = true;
+	step(kMission, 2.f, kAlt + 20.f);
+	step(kReturn, 2.f, kAlt + 20.f);
+	expectTarget(100.f);
+}
+#endif // CONFIG_NAVIGATOR_FULL_MISSION_CACHE_SIZE
 
 #if defined(CONFIG_MODULES_VTOL_ATT_CONTROL) && CONFIG_MODULES_VTOL_ATT_CONTROL
 // WHY: rtl_status.has_vtol_approach tells the mission check whether Return can land a VTOL on an approach.

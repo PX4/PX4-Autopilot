@@ -187,6 +187,18 @@ TEST_F(RallyPointChecksTest, ActiveReturnKeepsRunningWithoutRallyPoint)
 	EXPECT_TRUE(armingError());
 }
 
+// Mission Return can still fly Home, but the configured Return has nowhere to go.
+TEST_F(RallyPointChecksTest, MissionReturnWithoutRallyPointsBlocksOnlyReturn)
+{
+	_armed = true;
+	constexpr uint8_t mission_return = vehicle_status_s::NAVIGATION_STATE_AUTO_MISSION_RETURN;
+	runCheck(kNoRallyPoint, mission_return, mission_return);
+	EXPECT_TRUE(static_cast<uint32_t>(_can_run) & (1u << mission_return));
+	EXPECT_TRUE(_failsafe_flags.mode_req_home_position & (1u << mission_return));
+	EXPECT_FALSE(returnCanRun());
+	EXPECT_TRUE(returnBlockedForFailsafes());
+}
+
 // WHY: a Return interrupted by a failsafe must not resume without a rally point; blocked, it resumes as Hold.
 // WHAT: Return is blocked while it is only the pilot's intention.
 TEST_F(RallyPointChecksTest, InterruptedReturnIsBlockedWithoutRallyPoint)

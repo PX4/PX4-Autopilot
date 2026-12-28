@@ -46,13 +46,20 @@
 class RtlBase : public MissionBase
 {
 public:
-	RtlBase(Navigator *navigator, int32_t dataman_cache_size_signed):
-		MissionBase(navigator, dataman_cache_size_signed, vehicle_status_s::NAVIGATION_STATE_AUTO_RTL)
+	RtlBase(Navigator *navigator, int32_t dataman_cache_size_signed,
+		uint8_t nav_state = vehicle_status_s::NAVIGATION_STATE_AUTO_RTL):
+		MissionBase(navigator, dataman_cache_size_signed, nav_state)
 	{
 		// RTL creates this mode only for a mission and fence that Mission has already checked
 		_mission_check_state = MissionCheckState::Complete;
 	}
 	virtual ~RtlBase() = default;
+
+	/** Without a route cache, compare the number of items to each end of the mission. */
+	static bool landingIsCloser(const mission_s &mission)
+	{
+		return mission.land_start_index - mission.current_seq < mission.current_seq;
+	}
 
 	virtual rtl_time_estimate_s calc_rtl_time_estimate() = 0;
 
@@ -61,11 +68,21 @@ public:
 	/** Refresh the cached mission before RTL selects the destination and activates this mode. */
 	void refreshMission() { updateMavlinkMission(); }
 
+	/** A newly created waypoint executor has not received an inactive update yet. */
+	void prepareWaypoints(int32_t mission_index, uint32_t mission_id)
+	{
+		updateMissionInputs();
+		_mission_index_prior_rtl = mission_index;
+		_mission_id_prior_rtl = mission_id;
+	}
+
 #if CONFIG_NAVIGATOR_GEOFENCE_AVOIDANCE
 	virtual matrix::Vector2d getRtlPlannerDestination() { return {(double)NAN, (double)NAN}; }
 #endif // CONFIG_NAVIGATOR_GEOFENCE_AVOIDANCE
 
 protected:
+	bool isMissionReturn() const { return getNavigatorStateId() == vehicle_status_s::NAVIGATION_STATE_AUTO_MISSION_RETURN; }
+
 	/** Return never takes off, so it does not start its items while landed, also when they reload. */
 	bool canStartMission() const override { return !_land_detected_sub.get().landed; }
 
@@ -79,4 +96,8 @@ protected:
 		item.autocontinue = true;
 		item.time_inside = 0.f;
 	}
+
+	// Mission target recorded before RTL and the mission it belongs to.
+	int32_t _mission_index_prior_rtl{INT32_C(-1)};
+	uint32_t _mission_id_prior_rtl{0};
 };

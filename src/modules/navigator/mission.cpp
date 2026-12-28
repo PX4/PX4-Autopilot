@@ -73,7 +73,7 @@ Mission::Mission(Navigator *navigator) :
 
 uint8_t Mission::getNavigatorStateId() const
 {
-	// Navigator can keep Mission flying an established landing after Commander switches to Return.
+	// Navigator can keep Mission flying an established landing after Commander switches to either Return mode.
 	// Report completion and height-limit failures to the mode that now owns the landing.
 	return isActive() ? _navigator->get_vstatus()->nav_state : NavigatorMode::getNavigatorStateId();
 }

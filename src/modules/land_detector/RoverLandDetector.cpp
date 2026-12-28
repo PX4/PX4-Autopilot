@@ -63,8 +63,9 @@ bool RoverLandDetector::_get_landed_state()
 
 	}
 
-	// If we are in Return and have reached the last valid waypoint then we are landed.
-	if (_vehicle_status.nav_state == vehicle_status_s::NAVIGATION_STATE_AUTO_RTL) {
+	// Both Return modes end at the last valid waypoint.
+	if (_vehicle_status.nav_state == vehicle_status_s::NAVIGATION_STATE_AUTO_RTL
+	    || _vehicle_status.nav_state == vehicle_status_s::NAVIGATION_STATE_AUTO_MISSION_RETURN) {
 		vehicle_global_position_s vehicle_global_position{};
 		_vehicle_global_position_sub.copy(&vehicle_global_position);
 		position_setpoint_triplet_s position_setpoint_triplet{};

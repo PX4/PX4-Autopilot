@@ -412,6 +412,10 @@ OSDatxxxx::get_flight_mode(uint8_t nav_state)
 		flight_mode = "RETURN";
 		break;
 
+	case vehicle_status_s::NAVIGATION_STATE_AUTO_MISSION_RETURN:
+		flight_mode = "MIS RETURN";
+		break;
+
 	case vehicle_status_s::NAVIGATION_STATE_AUTO_MISSION:
 		flight_mode = "MISSION";
 		break;

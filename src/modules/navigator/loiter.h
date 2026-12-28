@@ -55,17 +55,14 @@ public:
 	void on_active() override;
 	void on_inactive() override;
 
+	void set_loiter_position(const position_setpoint_s &reference_setpoint);
+
 private:
 	/**
 	 * Use the stored reposition location of the navigator
 	 * to move to a new location.
 	 */
 	void reposition();
-
-	/**
-	 * Set the position to hold based on the current local position
-	 */
-	void set_loiter_position(const position_setpoint_s &reference_setpoint);
 
 	/**
 	 * Point the vehicle heading towards the ROI location (multicopter only).

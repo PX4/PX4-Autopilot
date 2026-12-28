@@ -62,6 +62,12 @@ void RTL::selectRoute(ReturnSelection &selection)
 
 bool RtlMissionSafePointFollow::updateRoute(const mission_s &mission)
 {
+	// Mission Return ignores rally uploads for planning, but setMissionIndex() republishes the whole mission.
+	if (isMissionReturn() && matchesMissionSource(mission)) {
+		_mission.safe_points_id = mission.safe_points_id;
+		_mission.safepoint_dataman_id = mission.safepoint_dataman_id;
+	}
+
 	// Nothing to plan on the ground. Return stays idle after landing, also if the vehicle is then lifted by hand.
 	// A fixed-wing on its final descent lands: a new route would start with a circle near the ground.
 	if (_navigator->get_land_detected()->landed || isIdle() || isCommittedToLand()) {

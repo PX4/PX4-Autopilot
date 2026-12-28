@@ -111,13 +111,6 @@ private:
 	bool hasMissionLandStart() const;
 	bool hasValidMission() const;
 
-	/**
-	 * @brief Check whether there are more waypoints between current waypoint
-	 *        and the takeoff location than the end/land location.
-	 * @return true if the reverse is more items away.
-	 */
-	bool reverseIsFurther() const;
-
 	static constexpr hrt_abstime RTL_REPLAN_INTERVAL{2_s};
 
 	/** rtl_status.safe_point_index if no rally point was chosen */
