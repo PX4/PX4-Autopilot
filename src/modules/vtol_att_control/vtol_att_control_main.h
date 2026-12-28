@@ -228,7 +228,7 @@ private:
 	bool		_immediate_transition{false};
 	QuadchuteReason	_quadchute_reason{QuadchuteReason::None};
 
-	uint8_t _nav_state_prev;
+	uint8_t _nav_state_prev{vehicle_status_s::NAVIGATION_STATE_MAX};
 
 	VtolType	*_vtol_type{nullptr};	// base class for different vtol types
 	mode		_previous_vtol_mode;

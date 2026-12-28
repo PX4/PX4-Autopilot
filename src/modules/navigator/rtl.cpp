@@ -162,6 +162,9 @@ void RTL::on_activation()
 	_home_pos_sub.update();
 	_wind_sub.update();
 
+	// Read the same RTL_TYPE as VTOL control at the mode change, even with a pending parameter update.
+	_param_rtl_type.update();
+
 	// Activation skips the mode's inactive update,
 	// refresh its mission before destination selection.
 	if (_rtl_mission_type_handle) {
@@ -178,6 +181,7 @@ void RTL::on_activation()
 #if CONFIG_NAVIGATOR_FULL_MISSION_CACHE_SIZE > 0
 
 	case RtlType::RTL_MISSION_SAFE_POINT_FOLLOW:
+		_navigator->abort_front_transition();
 		mavlink_log_critical(_navigator->get_mavlink_log_pub(), "Return: out of memory for mission route, holding\t");
 		events::send(events::ID("rtl_route_executor_failed"), {events::Log::Critical, events::LogInternal::Error},
 			     "Return: out of memory for mission route, holding");
@@ -206,9 +210,9 @@ void RTL::on_active()
 
 #if CONFIG_NAVIGATOR_FULL_MISSION_CACHE_SIZE > 0
 
-	if (_rtl_type == RtlType::RTL_MISSION_SAFE_POINT_FOLLOW) {
-		// Before the executors run: the follower must not advance on a mission that an upload replaced.
-		updateRoute();
+	// Replan before the executor can advance on a mission that an upload replaced.
+	if (_rtl_type == RtlType::RTL_MISSION_SAFE_POINT_FOLLOW && _route_follower->updateRoute(_mission_sub.get())) {
+		publishRouteStatus();
 	}
 
 #endif // CONFIG_NAVIGATOR_FULL_MISSION_CACHE_SIZE
@@ -481,10 +485,6 @@ void RTL::applyReturn(const ReturnSelection &selection)
 		// Inactive evaluations supply the arming check and time estimate. Plan again on entry from the current position.
 		_route_follower->planRoute(_mission_sub.get());
 		publishRouteStatus();
-
-		// If Return starts without a route, it retries 2 s later and reports the hold if that fails.
-		_route_retry_start = hrt_absolute_time();
-		_route_hold_reported = false;
 		return;
 	}
 

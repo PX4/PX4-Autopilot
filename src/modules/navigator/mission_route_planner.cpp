@@ -494,7 +494,8 @@ FailureReason selectHomeOrMissionLanding(const Provider &provider,
 					 GoalProjectionLocation::kOutsideActiveLoopJump);
 
 		const RouteProjectionCandidate &projection = projection_context.route_projection;
-		const bool join_on_landing_leg = request.is_fixed_wing && request.lands_as_fixed_wing
+		const bool join_on_landing_leg = (request.is_fixed_wing || request.in_transition_to_fw)
+						 && request.lands_as_fixed_wing
 						 && path_to_land.first_item.nav_cmd == NAV_CMD_LAND;
 		const bool returns_to_approach = join_on_landing_leg && projection.dist.along_segment_m > request.acceptance_radius_m;
 
@@ -1002,14 +1003,41 @@ FailureReason MissionRoutePlanner::planRtlRoute(const RtlRouteRequest &request,
 
 	plan = candidate;
 
+	// A hover turn already starts by braking. Otherwise distinguish the first maneuver from a transition at the join.
+	if (request.in_transition_to_fw && plan.u_turn.type == UTurnType::kNone) {
+		matrix::Vector2f to_goal{};
+		get_vector_to_next_waypoint(request.vehicle_position.lat, request.vehicle_position.lon,
+					    plan.goal_position.lat, plan.goal_position.lon, &to_goal(0), &to_goal(1));
+		const bool brake_for_landing = to_goal.norm() <= request.braking_distance_m + request.acceptance_radius_m;
+
+		if (plan.skipsRoute()) {
+			// The shortcut bypasses the route's U-turn. Brake if flying away from the goal.
+			plan.start_in_hover = plan.shortcut != RouteShortcut::kDirectToLegAltitude || brake_for_landing
+					      || to_goal.dot(request.velocity_ne_m_s) < 0.f;
+
+		} else {
+			const bool climb = requiresInitialClimb(plan.join_position.alt - request.vehicle_position.alt,
+								request.altitude_acceptance_radius_m);
+			const uint8_t leg_state = projection_context.projected_segment_vtol_state;
+			const bool landing = isLandingCmd(goal_path.first_item.nav_cmd) && brake_for_landing;
+			plan.start_in_hover = climb || leg_state == vtol_vehicle_status_s::VEHICLE_VTOL_STATE_MC || landing;
+
+			if (plan.start_in_hover) {
+				// Braking for a landing ends forward flight. After a climb the route may still need it.
+				plan.vtol_transition_action = landing ? VtolTransitionAction::kNone : vtolTransitionActionForState(leg_state, false);
+			}
+		}
+	}
+
 	if (plan.vtol_transition_action != VtolTransitionAction::kFrontTransition) {
 		return FailureReason::kNone;
 	}
 
-	// A runway landing needs the whole final leg to descend in fixed-wing mode.
+	// Check the projected leg. The first target may already be the approach waypoint instead of LAND.
 	const auto &first = goal_path.first_item;
-	const bool joins_on_final_approach = request.lands_as_fixed_wing && plan.goal_type == GoalType::kMissionLand
-					     && first.nav_cmd == NAV_CMD_LAND;
+	const bool joins_on_final_approach = !request.is_fixed_wing && request.lands_as_fixed_wing
+					     && plan.goal_type == GoalType::kMissionLand
+					     && projection_context.route_projection.segment.end.nav_cmd == NAV_CMD_LAND;
 
 	// At the branch-off point we leave the route, so the next mission leg does not apply.
 	const Position &join = plan.join_position;
@@ -1020,13 +1048,11 @@ FailureReason MissionRoutePlanner::planRtlRoute(const RtlRouteRequest &request,
 					 || vtolStateAfterWaypoint(_provider, first.index, plan.direction_reversed)
 					 == vtol_vehicle_status_s::VEHICLE_VTOL_STATE_MC);
 
-	if (joins_on_final_approach || ends_forward_flight) {
-		// After a turn in hover, the front transition is needed to reach the branch-in point.
-		if (plan.u_turn.type != UTurnType::kHover) {
-			plan.vtol_transition_action = VtolTransitionAction::kNone;
-		}
+	// After a turn in hover, the front transition can be needed to reach the branch-in point.
+	if (joins_on_final_approach || (ends_forward_flight && plan.u_turn.type != UTurnType::kHover)) {
+		plan.vtol_transition_action = VtolTransitionAction::kNone;
 
-	} else if (at_waypoint) {
+	} else if (at_waypoint && !ends_forward_flight) {
 		// Continue to the next waypoint instead of turning back after the transition.
 		plan.first_mission_item_index = nextWaypoint(_provider, first.index, plan.direction_reversed);
 	}

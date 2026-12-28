@@ -122,10 +122,13 @@ void VtolAttitudeControl::vehicle_status_poll()
 {
 	_vehicle_status_sub.copy(&_vehicle_status);
 
-	// abort front transition when Return is triggered
+	// Only a route-following Return can continue the transition. Navigator requests hover if the route needs it.
 	if (_vehicle_status.nav_state == vehicle_status_s::NAVIGATION_STATE_AUTO_RTL
 	    && _nav_state_prev != vehicle_status_s::NAVIGATION_STATE_AUTO_RTL && _vtol_type->get_mode() == mode::TRANSITION_TO_FW) {
-		_transition_command = vtol_vehicle_status_s::VEHICLE_VTOL_STATE_MC;
+		// Read the configuration on entry. The last rtl_status may still describe a previous plan.
+		if (!route_return_enabled()) {
+			_transition_command = vtol_vehicle_status_s::VEHICLE_VTOL_STATE_MC;
+		}
 	}
 
 	_nav_state_prev = _vehicle_status.nav_state;

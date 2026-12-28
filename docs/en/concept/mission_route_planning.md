@@ -480,6 +480,8 @@ A fixed-wing follows the rules above, with these differences:
 A VTOL flies each leg in the mode specified by the mission, either multicopter (MC) or fixed-wing (FW).
 At the branch-in point and at waypoints, Return uses the [same transition steps as Mission mode](#rejoin-vtol) if the next leg requires a different mode.
 
+- If Return starts during a front transition, the VTOL can finish the transition on a fixed-wing leg.
+  It brakes for a multicopter leg, a turn in hover, a climb in place, a direct landing or a hold.
 - If a front transition is skipped or interrupted, Return continues in multicopter mode.
 - When switching from MC to FW at the branch-in point, the VTOL may skip the first waypoint in the return plan to avoid turning back.
 - At Home or a rally point, the VTOL lands vertically.

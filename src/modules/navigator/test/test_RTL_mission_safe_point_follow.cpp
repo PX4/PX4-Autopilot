@@ -153,9 +153,9 @@ public:
 	void startEvaluationIntervalForTest() { _destination_check_time = hrt_absolute_time(); }
 
 	// The retry interval without a route starts now, or has passed.
-	void startRetryIntervalForTest() { _route_retry_start = hrt_absolute_time(); }
-	void expireRetryIntervalForTest() { _route_retry_start = hrt_absolute_time() - 3_s; }
-	hrt_abstime retryStartForTest() const { return _route_retry_start; }
+	void startRetryIntervalForTest() { _route_follower->_route_retry_start = hrt_absolute_time(); }
+	void expireRetryIntervalForTest() { _route_follower->_route_retry_start = hrt_absolute_time() - 3_s; }
+	hrt_abstime retryStartForTest() const { return _route_follower->_route_retry_start; }
 
 	RtlType rtlTypeForTest() const { return _rtl_type; }
 
@@ -1944,6 +1944,14 @@ protected:
 			       : vehicle_status_s::VEHICLE_TYPE_ROTARY_WING, true);
 	}
 
+	void setFrontTransition()
+	{
+		setFlightMode(false);
+		_navigator.get_vstatus()->in_transition_to_fw = true;
+		_navigator.get_vstatus()->in_transition_mode = true;
+		_vehicle_status_pub.publish(*_navigator.get_vstatus());
+	}
+
 	void loadExclusionCircle(float north_m, float east_m, float radius_m)
 	{
 		const mission_route::Position center = makePositionFromOffset(kBaseLat, kBaseLon, north_m, east_m, 0.f);
@@ -2599,21 +2607,94 @@ TEST_F(RtlRouteVtolTest, ForcedLandingApproachSkipsOtherRallyPoints)
 	}
 }
 
-// WHY: the start of Return stops a front transition (vtol_att_control), so the vehicle hovers on a leg for forward flight.
-// WHAT: Return plans a new front transition when it starts. The one it commands itself later goes on, also if it plans again.
-TEST_F(RtlRouteVtolTest, FrontTransitionStoppedByReturnIsPlannedAgain)
+// WHY: a VTOL already accelerating along the route can finish its front transition.
+// WHAT: it joins and flies on without a new transition, even after planning again. It brakes at the later hover leg.
+TEST_F(RtlRouteVtolTest, ContinuesFrontTransitionAlongRoute)
+{
+	RtlMissionSafePointFollow follower{&_navigator};
+	setFrontTransition();
+	publishLocalPosition(kAirspeed);
+	moveTo(0.f, 1000.f, kRouteAlt);
+	const mission_s mission = loadRoute(vtolMission(), {rallyPoint(470.f, 1350.f)}, 3);
+	start(follower, mission);
+	expectStep({Step::Join, 0.f, 1000.f, kRouteAlt, 3, false}, follower);
+	follower.planRoute(mission);
+	EXPECT_EQ(follower.plan().vtol_transition_action, mission_route::VtolTransitionAction::kNone);
+	reachVtolStep(follower);
+	expectStep({Step::Route, 0.f, 1500.f, kRouteAlt, 3, true}, follower);
+	setFlightMode(true);
+	reachVtolStep(follower);
+	reachVtolStep(follower);
+	expectStep({Step::BackTransition, 500.f, 1500.f, kRouteAlt, 6, false}, follower);
+}
+
+TEST_F(RtlRouteVtolTest, BrakesBeforeTheHoverLegWhileStillInFrontTransition)
+{
+	RtlMissionSafePointFollow follower{&_navigator};
+	setFrontTransition();
+	publishLocalPosition(kAirspeed);
+	_navigator.setBackTransitionDeceleration(2.f);
+	moveTo(0.f, 1000.f, kRouteAlt);
+	start(follower, loadRoute(vtolMission(), {rallyPoint(470.f, 1350.f)}, 3));
+	reachVtolStep(follower);
+	reachVtolStep(follower);
+	ASSERT_TRUE(FollowerPeer::missionItem(follower).vtol_back_transition);
+
+	// Still 40 m short of the waypoint, inside the 56 m braking distance at 15 m/s.
+	moveTo(460.f, 1500.f, kRouteAlt);
+	follower.run(true);
+	EXPECT_EQ(FollowerPeer::missionItem(follower).nav_cmd, NAV_CMD_DO_VTOL_TRANSITION);
+	EXPECT_FLOAT_EQ(FollowerPeer::missionItem(follower).params[0], kVtolMc);
+}
+
+TEST_F(RtlRouteVtolTest, FrontTransitionReportedAfterEntryBrakesForHold)
 {
 	RtlMissionSafePointFollow follower{&_navigator};
 	setFlightMode(false);
-	_navigator.get_vstatus()->in_transition_to_fw = true;
-	_navigator.get_vstatus()->in_transition_mode = true;
-	moveTo(0.f, 1000.f, kRouteAlt);
-	const mission_s mission = loadRoute(vtolMission(), {rallyPoint(300.f, 1530.f)}, 3);
-	start(follower, mission);
-	EXPECT_EQ(follower.plan().vtol_transition_action, mission_route::VtolTransitionAction::kFrontTransition);
+	follower.planRoute({});
+	follower.run(true);
+	ASSERT_EQ(FollowerPeer::missionItem(follower).nav_cmd, NAV_CMD_LOITER_UNLIMITED);
+	setFrontTransition();
+	follower.updateRoute({});
+	follower.run(true);
+	EXPECT_EQ(FollowerPeer::missionItem(follower).nav_cmd, NAV_CMD_DO_VTOL_TRANSITION);
+	EXPECT_FLOAT_EQ(FollowerPeer::missionItem(follower).params[0], kVtolMc);
+}
 
-	follower.planRoute(mission);
-	EXPECT_EQ(follower.plan().vtol_transition_action, mission_route::VtolTransitionAction::kNone);
+// WHY: entering a hover leg during a front transition needs a confirmed change to hover, as does a braking hold.
+// WHAT: keep a valid setpoint until the VTOL confirms hover, then join without a duplicate command or hold for a plan.
+TEST_F(RtlRouteVtolTest, BrakesBeforeHoverLegOrHold)
+{
+	const mission_s mission = loadRoute(vtolMission(), {}, 6);
+
+	for (const bool has_route : {true, false}) {
+		RtlMissionSafePointFollow follower{&_navigator};
+		setFrontTransition();
+		moveTo(500.f, 1200.f, kRouteAlt);
+		follower.run(false);
+		follower.planRoute(has_route ? mission : mission_s{});
+		follower.run(true);
+		follower.run(true);
+		ASSERT_EQ(FollowerPeer::missionItem(follower).nav_cmd, NAV_CMD_DO_VTOL_TRANSITION);
+		EXPECT_FLOAT_EQ(FollowerPeer::missionItem(follower).params[0], kVtolMc);
+		EXPECT_TRUE(currentSetpoint().valid);
+
+		// Even if the front transition finishes before the request arrives, wait for hover.
+		setFlightMode(true);
+		FollowerPeer::ageStep(follower, 1.1f);
+		follower.run(true);
+		EXPECT_EQ(FollowerPeer::missionItem(follower).nav_cmd, NAV_CMD_DO_VTOL_TRANSITION);
+		reachVtolStep(follower);
+
+		if (has_route) {
+			expectStep({Step::Join, 500.f, 1200.f, kRouteAlt, 6, false}, follower);
+			reachVtolStep(follower);
+			expectStep({Step::Route, 500.f, 1000.f, kRouteAlt, 6, true}, follower);
+
+		} else {
+			EXPECT_EQ(FollowerPeer::missionItem(follower).nav_cmd, NAV_CMD_LOITER_UNLIMITED);
+		}
+	}
 }
 
 // WHY: after a quad-chute no front transition starts by itself.

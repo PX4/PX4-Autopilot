@@ -75,6 +75,9 @@ public:
 	 */
 	void planRoute(const mission_s &mission);
 
+	/** Replan a changed route or retry a missing one. Returns true when the owner should report the result. */
+	bool updateRoute(const mission_s &mission);
+
 	const mission_route::RtlRoutePlan &plan() const { return _plan; }
 
 	/** Why the last planRoute() found no route, kNone if it found one. */
@@ -85,6 +88,17 @@ public:
 
 private:
 	friend class RtlMissionSafePointFollowTestPeer;
+	friend class RTLTestPeer;
+
+	hrt_abstime _route_retry_start{0};
+	bool _route_hold_reported{false};
+	bool _planned_in_front_transition{false};
+
+	/** Fly the plan, or hold for one, after any required change to hover. */
+	void startRoute();
+
+	/** Commander still reports rotary wing during a front transition. Plan the next legs in forward flight. */
+	bool inForwardFlight() const;
 
 	/** Also sets up a planned VTOL transition at the waypoint just reached. handleJoinRoute() then sets its steps. */
 	bool setNextMissionItem() override;
