@@ -59,6 +59,8 @@ public:
 	Mission(Navigator *navigator);
 	~Mission() = default;
 
+	uint8_t getNavigatorStateId() const override;
+
 	virtual void on_inactive() override;
 	virtual void on_activation() override;
 	virtual void on_active() override;
