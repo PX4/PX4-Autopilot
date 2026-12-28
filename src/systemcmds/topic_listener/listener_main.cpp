@@ -123,17 +123,39 @@ void listener(const orb_id_t &id, unsigned num_msgs, int topic_instance,
 					char c = 0;
 					int ret = read(0, &c, 1);
 
-					if (ret) {
-						return;
+					if (ret < 0) {
+						break;
 					}
+
+					if (ret == 0) {
+						// end of input, as from /dev/null: keep listening without it
+						fds[0].fd = -1;
+					}
+
+					bool quit = false;
 
 					switch (c) {
 					case 0x03: // ctrl-c
 					case 0x1b: // esc
+					case '\r': // enter
+					case '\n':
 					case 'q':
-						return;
-						/* not reached */
+					case 'Q':
+						quit = true;
+						break;
 					}
+
+					if (quit) {
+						break;
+					}
+
+				} else if (fds[0].revents & POLLHUP) {
+					// the terminal is gone
+					break;
+
+				} else if (fds[0].revents & (POLLERR | POLLNVAL)) {
+					// no usable stdin: keep listening without it
+					fds[0].fd = -1;
 				}
 
 				// Received message from subscription
