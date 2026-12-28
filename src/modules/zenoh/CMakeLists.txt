@@ -113,6 +113,11 @@ if(CONFIG_ZENOH_SERIAL)
     get_target_property(zenoh_pico_srcs zenohpico_static SOURCES)
     list(REMOVE_ITEM zenoh_pico_srcs ${zenoh_unix_net})
     list(APPEND zenoh_pico_srcs ${CMAKE_CURRENT_BINARY_DIR}/unix_network.c ${CMAKE_CURRENT_SOURCE_DIR}/zenoh_serial.c)
+    if(CONFIG_ZENOH_SERIAL_CRC_TABLE)
+        # Same _z_crc32 result as zenoh-pico's bitwise version, from a lookup table
+        list(REMOVE_ITEM zenoh_pico_srcs ${CMAKE_CURRENT_SOURCE_DIR}/zenoh-pico/src/utils/checksum.c)
+        list(APPEND zenoh_pico_srcs ${CMAKE_CURRENT_SOURCE_DIR}/zenoh_serial_crc.c)
+    endif()
     set_property(TARGET zenohpico_static PROPERTY SOURCES ${zenoh_pico_srcs})
     # zenoh_serial.c logs through PX4_INFO/PX4_WARN; those PX4 headers use GNU extensions that zenoh-pico's -Wpedantic rejects
     target_include_directories(zenohpico_static PRIVATE ${PX4_SOURCE_DIR}/platforms/common/include ${PX4_BINARY_DIR}/src/lib)
