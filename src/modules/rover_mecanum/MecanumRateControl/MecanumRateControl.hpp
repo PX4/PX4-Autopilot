@@ -77,9 +77,9 @@ public:
 	bool runSanityChecks();
 
 	/**
-	 * @brief Reset rate controller.
+	 * @brief Reset rate controller and drop pending setpoints.
 	 */
-	void reset() {_pid_yaw_rate.resetIntegral(); _yaw_rate_setpoint = NAN;};
+	void reset();
 
 protected:
 	/**

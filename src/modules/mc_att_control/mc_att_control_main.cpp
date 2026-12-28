@@ -365,8 +365,6 @@ MulticopterAttitudeControl::Run()
 
 			Vector3f rates_sp = _attitude_control.update(q);
 
-			const hrt_abstime now = hrt_absolute_time();
-
 			// the status is only published while autotuning, so copy it only when it changed
 			_autotune_attitude_control_status_sub.update(&_pid_autotune);
 
@@ -374,7 +372,7 @@ MulticopterAttitudeControl::Run()
 			     || _pid_autotune.state == autotune_attitude_control_status_s::STATE_PITCH
 			     || _pid_autotune.state == autotune_attitude_control_status_s::STATE_YAW
 			     || _pid_autotune.state == autotune_attitude_control_status_s::STATE_TEST)
-			    && ((now - _pid_autotune.timestamp) < 1_s)) {
+			    && (hrt_elapsed_time(&_pid_autotune.timestamp) < 1_s)) {
 				rates_sp += Vector3f(_pid_autotune.rate_sp);
 			}
 

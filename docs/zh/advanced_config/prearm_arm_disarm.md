@@ -13,7 +13,21 @@ Ground stations may display _disarmed_ for pre-armed vehicles.
 虽然技术上不适合预解锁的载具，但它是“安全的”。
 :::
 
-Users can control progression though these states using a [safety switch](../getting_started/px4_basic_concepts.md#safety-switch) on the vehicle (optional) _and_ an [arming switch/button](#arm_disarm_switch), [arming gesture](#arm_disarm_gestures), or _MAVLink command_ on the ground controller:
+## Vehicle Arming vs Payload Arming {#vehicle_vs_payload_arming}
+
+PX4 messages refer to the armed state as _vehicle arming_ (for example "Vehicle armed by RC switch" or "Vehicle arming denied: calibrating").
+
+Arming the vehicle enables all PX4 actuator outputs (for example PWM, DShot, DroneCAN and PX4IO outputs).
+This includes motors, control surfaces and other servos, landing gear, [grippers](../peripherals/gripper.md), [parachute](../peripherals/parachute.md) outputs, and engine ignition.
+If pre-arming is enabled ([COM_PREARM_MODE](#COM_PREARM_MODE)), all outputs except motors are already active before the vehicle is armed, including parachute, gripper and [engine](../actuators/internal_combustion_engine.md#actuator-configuration) outputs.
+
+Vehicle arming does not affect devices that PX4 controls over MAVLink rather than through an actuator output, such as MAVLink gimbals and cameras.
+It also does not cover payloads that have their own arm state and are controlled outside PX4, for example through a companion computer.
+Arming or disarming the vehicle does not change the state of such a payload.
+
+## Arming Controls {#arming_controls}
+
+Users can control progression through the disarmed, pre-armed and armed states using a [safety switch](../getting_started/px4_basic_concepts.md#safety-switch) on the vehicle (optional) _and_ an [arming switch/button](#arm_disarm_switch), [arming gesture](#arm_disarm_gestures), or _MAVLink command_ on the ground controller:
 
 - A _safety switch_ is a control _on the vehicle_ that must be engaged before the vehicle can be armed, and which may also prevent pre-arming (depending on the configuration).
   通常，安全开关被集成到 GPS 单元中，但也可能是一个单独的物理组件。
@@ -30,15 +44,13 @@ Users can control progression though these states using a [safety switch](../get
 
 - MAVLink commands can also be sent by a ground control station to pre-arm, arm, or disarm a vehicle.
 
-如果在解锁后的一段时间内没有起飞，和如果着陆后没有手动锁定， PX4 会自动锁定载具。这减少了解锁的载具在地面上的时间。
-
 PX4 allows you to configure how pre-arming, arming and disarming work using parameters (which can be edited in _QGroundControl_ via the [parameter editor](../advanced_config/parameters.md)), as described in the following sections.
 
 :::tip
 Arming/disarming parameters can be found in [Parameter Reference > Commander](../advanced_config/parameter_reference.md#commander) (search for `COM_ARM_*` and `COM_DISARM_*`).
 :::
 
-## Arming/Disarming Gestures {#arm_disarm_gestures}
+### Arming/Disarming Gestures {#arm_disarm_gestures}
 
 默认情况下，载具可以通过移动遥控器的油门/偏航摇杆到特定的位置，并保持 1 秒来解锁和锁定。
 
@@ -61,7 +73,7 @@ In manually piloted modes without altitude control, such as Stabilized, Acro, an
 | -------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | <a id="MAN_ARM_GESTURE"></a>[MAN_ARM_GESTURE](../advanced_config/parameter_reference.md#MAN_ARM_GESTURE) | Enable arm/disarm stick guesture. `0`: Disabled, `1`: Enabled (default). |
 
-## Arming Button/Switch {#arm_disarm_switch}
+### Arming Button/Switch {#arm_disarm_switch}
 
 An _arming button_ or "momentary switch" can be configured to trigger arm/disarm _instead_ of [gesture-based arming](#arm_disarm_gestures) (setting an arming switch disables arming gestures).
 The button should be held down for one second to arm (when disarmed) or disarm (when armed).
@@ -86,6 +98,7 @@ The switch can also be set as part of _QGroundControl_ [Flight Mode](../config/f
 ## 自动上锁
 
 By default vehicles will automatically disarm on landing, or if you take too long to take off after arming.
+这减少了解锁的载具在地面上的时间。
 The feature is configured using the following timeouts.
 
 | Parameter                                                                                                                                             | 描述                                                                                                                                                |

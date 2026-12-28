@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Flash PX4 to a device running AuterionOS in the local network
 if [ "$1" == "-h" ] || [ "$1" == "--help" ] || [ $# -lt 2 ]; then
-	echo "Usage: $0 -f <firmware.px4|.elf> [-c <configuration_dir>] [-x <canio_firmware.bin>] -d <IP/Device> [-u <user>] [-p <ssh_port>] [--revert]"
+	echo "Usage: $0 -f <firmware.px4|.elf> [-c <configuration_dir>] [-x <canio_firmware.bin>] -d <IP/Device> [-u <user>] [-p <ssh_port>] [-i <identity_file>] [--revert]"
 	exit 1
 fi
 
@@ -9,7 +9,7 @@ ssh_port=22
 ssh_user=root
 ssh_opts="-o UserKnownHostsFile=/dev/null -o StrictHostKeyChecking=no"
 
-while getopts ":f:c:x:d:p:u:r" opt; do
+while getopts ":f:c:x:d:p:u:i:r" opt; do
 	case ${opt} in
 		f )
 			if [ -n "$OPTARG" ]; then
@@ -59,6 +59,14 @@ while getopts ":f:c:x:d:p:u:r" opt; do
 				exit 1
 			fi
 			;;
+		i )
+			if [ -f "$OPTARG" ]; then
+				ssh_opts="$ssh_opts -i $(realpath "$OPTARG")"
+			else
+				echo "ERROR: -i requires a valid identity file path."
+				exit 1
+			fi
+			;;
 		r )
 			revert=true
 			;;
@@ -75,7 +83,7 @@ target_file_name="update-dev.tar"
 
 if [ "$revert" == true ]; then
 	# revert to the release version which was originally deployed
-	cmd="cp $target_dir/update.tar $target_dir/$target_file_name"
+	cmd="rm -f $target_dir/$target_file_name && cp $target_dir/update.tar $target_dir/$target_file_name"
 	ssh $ssh_opts -t -p $ssh_port $ssh_user@$device "$cmd"
 else
 	# create custom update-dev.tar
@@ -139,6 +147,7 @@ else
 	fi
 
 	# send it to the target to start flashing
+	ssh $ssh_opts -p $ssh_port $ssh_user@"$device" "rm -f $target_dir/$target_file_name"
 	scp $ssh_opts -P $ssh_port "$target_file_name" $ssh_user@"$device":$target_dir
 	popd &>/dev/null
 	rm -rf "$tmp_dir"

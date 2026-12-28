@@ -97,6 +97,11 @@ int led_on(int led);
 int led_off(int led);
 
 /**
+ * turn off all FMU LEDs
+ */
+void led_all_off();
+
+/**
  * set the LED color & mode
  * @param color @see led_control_s::COLOR_*
  * @param mode @see led_control_s::MODE_*

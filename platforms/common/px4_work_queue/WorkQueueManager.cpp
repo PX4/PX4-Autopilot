@@ -198,8 +198,21 @@ serial_port_to_wq(const char *serial)
 {
 	if (serial == nullptr) {
 		return wq_configurations::ttyUnknown;
+	}
 
-	} else if (strstr(serial, "ttyS0")) {
+#if defined(__PX4_QURT)
+
+	// Use the same queue names for QuRT's numeric UART ports.
+	char qurt_port[] = "ttySx";
+
+	if (serial[0] >= '0' && serial[0] <= '9' && serial[1] == '\0') {
+		qurt_port[4] = serial[0];
+		serial = qurt_port;
+	}
+
+#endif
+
+	if (strstr(serial, "ttyS0")) {
 		return wq_configurations::ttyS0;
 
 	} else if (strstr(serial, "ttyS1")) {

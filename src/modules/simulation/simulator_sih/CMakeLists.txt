@@ -31,15 +31,28 @@
 #
 ############################################################################
 
+if(CONFIG_SIMULATOR_SIH_IMU_ERROR_MODEL)
+	px4_add_library(sih_imu_error_model imu/ImuErrorModel.cpp)
+	target_link_libraries(sih_imu_error_model PRIVATE mathlib)
+
+	list(APPEND SIH_MODULE_CONFIG imu/sih_imu_params.yaml)
+	list(APPEND SIH_DEPENDS sih_imu_error_model)
+
+	px4_add_unit_gtest(SRC imu/ImuErrorModelTest.cpp LINKLIBS sih_imu_error_model mathlib)
+endif()
+
 px4_add_module(
 	MODULE modules__simulation__simulator_sih
 	MAIN simulator_sih
 	SRCS
 		aero.hpp
+		imu/SihImu.cpp
+		imu/SihImu.hpp
 		sih.cpp
 		sih.hpp
 	MODULE_CONFIG
 		sih_params.yaml
+		${SIH_MODULE_CONFIG}
 	DEPENDS
 		mathlib
 		drivers_accelerometer
@@ -47,6 +60,7 @@ px4_add_module(
 		drivers_rangefinder
 		failure_injection
 		geo
+		${SIH_DEPENDS}
 	)
 
 # optional terrain from a GeoTIFF DEM, SITL only (requires libtiff, libgeotiff and PROJ)

@@ -203,7 +203,7 @@ void BlockLocalPositionEstimator::flowCorrect()
 
 void BlockLocalPositionEstimator::flowCheckTimeout()
 {
-	if (_timeStamp - _time_last_flow > FLOW_TIMEOUT) {
+	if (_timeStamp > _time_last_flow + FLOW_TIMEOUT) {
 		if (!(_sensorTimeout & SENSOR_FLOW)) {
 			_sensorTimeout |= SENSOR_FLOW;
 			_flowQStats.reset();

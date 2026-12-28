@@ -14,7 +14,7 @@ CONFIG_BOARD_SERIAL_TEL1="/dev/ttyS0"
 CONFIG_BOARD_SERIAL_TEL2="/dev/ttyS3"
 CONFIG_BOARD_SERIAL_TEL3="/dev/ttyS4"
 CONFIG_BOARD_SERIAL_RC="/dev/ttyS5"
-CONFIG_BOARD_SERIAL_URT6="/dev/ttyS6"
+CONFIG_BOARD_SERIAL_URT7="/dev/ttyS6"
 CONFIG_BOARD_SERIAL_TEL4="/dev/ttyS7"
 
 # ============================================================================

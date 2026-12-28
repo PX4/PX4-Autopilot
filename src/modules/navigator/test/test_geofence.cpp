@@ -60,7 +60,7 @@ protected:
 	{
 		mission_fence_point_s point{};
 		point.nav_cmd = command;
-		point.frame = NAV_FRAME_GLOBAL;
+		point.frame = navigator_mission_item_s::FRAME_GLOBAL;
 		add_vector_to_global_position(kReferenceLat, kReferenceLon, north_m, east_m, &point.lat, &point.lon);
 		return point;
 	}

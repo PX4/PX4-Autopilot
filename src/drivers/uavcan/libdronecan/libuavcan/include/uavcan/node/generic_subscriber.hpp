@@ -75,6 +75,7 @@ public:
     NodeID getSrcNodeID()            const { return safeget<NodeID, &IncomingTransfer::getSrcNodeID>(); }
     uint8_t getIfaceIndex()          const { return safeget<uint8_t, &IncomingTransfer::getIfaceIndex>(); }
     bool isAnonymousTransfer()       const { return safeget<bool, &IncomingTransfer::isAnonymousTransfer>(); }
+    bool isCanFd()                   const { return safeget<bool, &IncomingTransfer::isCanFd>(); }
 };
 
 /**
@@ -114,8 +115,13 @@ protected:
      * invokes the per-type decode function on the type-erased target structure and releases the
      * transfer. Returns true if decoding succeeded, false otherwise (after failure accounting).
      */
-    bool decodeTransfer(IncomingTransfer& transfer, void* rx_struct,
-                        int (*decode_fn)(void* rx_struct, ScalarCodec& codec));
+#if UAVCAN_SUPPORT_CANFD
+    typedef int (*DecodeFunction)(void* rx_struct, ScalarCodec& codec, TailArrayOptimizationMode tao_mode);
+#else
+    typedef int (*DecodeFunction)(void* rx_struct, ScalarCodec& codec);
+#endif
+
+    bool decodeTransfer(IncomingTransfer& transfer, void* rx_struct, DecodeFunction decode_fn);
 
     /**
      * Type-specific handler for a fully received transfer (message decoding followed by dispatch
@@ -236,13 +242,25 @@ class UAVCAN_EXPORT GenericSubscriber : public GenericSubscriberOnListener<Trans
 
     void handleIncomingTransfer(IncomingTransfer& transfer) override;
 
+#if UAVCAN_SUPPORT_CANFD
+    static int decodeForwarder(void* rx_struct, ScalarCodec& codec, TailArrayOptimizationMode tao_mode);
+
+    /**
+     * The last CAN FD frame of a multi-frame transfer is zero-padded up to the next data length a DLC encodes,
+     * at most 15 bytes (48 to 64), and the padding is reassembled with the payload.
+     */
+    enum { MaxCanFdPadding = 15 };
+#else
     static int decodeForwarder(void* rx_struct, ScalarCodec& codec);
+
+    enum { MaxCanFdPadding = 0 };
+#endif
 
     int genericStart(bool (Dispatcher::*registration_method)(TransferListener*))
     {
         return BaseType::checkInitAndStart(DataTypeKind(DataSpec::DataTypeKind),
                                            DataSpec::getDataTypeFullName(),
-                                           uint16_t(BitLenToByteLen<DataStruct::MaxBitLen>::Result),
+                                           uint16_t(BitLenToByteLen<DataStruct::MaxBitLen>::Result + MaxCanFdPadding),
                                            registration_method);
     }
 
@@ -289,12 +307,22 @@ protected:
 /*
  * GenericSubscriber
  */
+#if UAVCAN_SUPPORT_CANFD
+template <typename DataSpec, typename DataStruct, typename TransferListenerType>
+int GenericSubscriber<DataSpec, DataStruct, TransferListenerType>::decodeForwarder(void* rx_struct,
+                                                                                   ScalarCodec& codec,
+                                                                                   TailArrayOptimizationMode tao_mode)
+{
+    return DataStruct::decode(*static_cast<ReceivedDataStructureSpec*>(rx_struct), codec, tao_mode);
+}
+#else
 template <typename DataSpec, typename DataStruct, typename TransferListenerType>
 int GenericSubscriber<DataSpec, DataStruct, TransferListenerType>::decodeForwarder(void* rx_struct,
                                                                                    ScalarCodec& codec)
 {
     return DataStruct::decode(*static_cast<ReceivedDataStructureSpec*>(rx_struct), codec);
 }
+#endif
 
 template <typename DataSpec, typename DataStruct, typename TransferListenerType>
 void GenericSubscriber<DataSpec, DataStruct, TransferListenerType>::handleIncomingTransfer(IncomingTransfer& transfer)

@@ -45,7 +45,7 @@ set(msg_files
 	ActuatorTest.msg
 	AdcReport.msg
 	Airspeed.msg
-	AirspeedWind.msg
+	AirspeedValidatorStatus.msg
 	AutotuneAttitudeControlStatus.msg
 	BatteryInfo.msg
 	ButtonEvent.msg
@@ -68,6 +68,7 @@ set(msg_files
 	DistanceSensor.msg
 	DistanceSensorModeChangeRequest.msg
 	DronecanNodeStatus.msg
+	DronecanTunnel.msg
 	Ekf2Timestamps.msg
 	EscEepromRead.msg
 	EscEepromWrite.msg
@@ -494,8 +495,8 @@ if(CONFIG_LIB_CDRSTREAM)
 	file(MAKE_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/idlc)
 	execute_process(COMMAND ${CMAKE_COMMAND} ${PX4_SOURCE_DIR}/src/lib/cdrstream/cyclonedds
 			-DCMAKE_C_COMPILER=/usr/bin/gcc
-			-DCMAKE_C_COMPILER_LAUNCHER=ccache
-			-DCMAKE_CXX_COMPILER_LAUNCHER=ccache
+			-DCMAKE_C_COMPILER_LAUNCHER=${CCACHE_PROGRAM}
+			-DCMAKE_CXX_COMPILER_LAUNCHER=${CCACHE_PROGRAM}
 			-DCMAKE_C_FLAGS=-Wno-maybe-uninitialized\ -Wno-unused-parameter
 			-DBUILD_EXAMPLES=OFF
 			-DENABLE_SSL=OFF

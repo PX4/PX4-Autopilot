@@ -78,12 +78,12 @@ The following image shows the port connection details, including RC, UARTs, CAN,
 | UART   | PX4 Target Config | Default Usage |
 | ------ | ----------------- | ------------- |
 | USART1 | TELEM1            | MAVLink       |
-| UART4  | TELEM2            | MAVLink       |
-| USART2 | GPS1              | GPS           |
-| USART3 | TELEM3            |               |
-| UART8  | URT6              |               |
+| USART2 | TELEM2            | MAVLink       |
+| USART3 | GPS1              | GPS           |
+| UART4  | TELEM3            |               |
 | USART6 | RC                | RC Input      |
-| UART7  | TELEM4            | ESC Telemetry |
+| UART7  | URT7              | ESC Telemetry |
+| UART8  | TELEM4            |               |
 
 ### Debug Port
 

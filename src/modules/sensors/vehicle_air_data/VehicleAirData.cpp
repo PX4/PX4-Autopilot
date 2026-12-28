@@ -90,7 +90,7 @@ float VehicleAirData::AirTemperatureUpdate(const float temperature_baro, Tempera
 	differential_pressure_s differential_pressure;
 
 	if (_differential_pressure_sub.copy(&differential_pressure)
-	    && time_now_us - differential_pressure.timestamp_sample < 1_s
+	    && time_now_us < differential_pressure.timestamp_sample + 1_s
 	    && PX4_ISFINITE(differential_pressure.temperature)) {
 		temperature = differential_pressure.temperature;
 		source = TemperatureSource::AIRSPEED;
@@ -404,7 +404,7 @@ bool VehicleAirData::UpdateRelativeCalibrations(const hrt_abstime time_now_us)
 		_calibration_t_first = time_now_us;
 	}
 
-	if (time_now_us - _calibration_t_first > 1_s && _data_sum_count[_selected_sensor_sub_index] > 0) {
+	if ((time_now_us > _calibration_t_first + 1_s) && _data_sum_count[_selected_sensor_sub_index] > 0) {
 		const float pressure_primary = _data_sum[_selected_sensor_sub_index] / _data_sum_count[_selected_sensor_sub_index];
 
 		for (int instance = 0; instance < MAX_SENSOR_COUNT; ++instance) {
@@ -601,13 +601,13 @@ bool VehicleAirData::BaroGNSSAltitudeOffset()
 	}
 
 	if (_baro_gnss_calibration_done) {
-		gnss_baro_offset_stable = (vehicle_gnss.timestamp - _calibration_t_first > kTrackingSettleTime)
+		gnss_baro_offset_stable = (vehicle_gnss.timestamp > _calibration_t_first + kTrackingSettleTime)
 					  && (fabsf(_delta_baro_gnss_lpf.getState()) > kTrackingThreshold);
 
-	} else if (vehicle_gnss.timestamp - _calibration_t_first > kLpfWindow && !PX4_ISFINITE(_baro_gnss_offset_t1)) {
+	} else if ((vehicle_gnss.timestamp > _calibration_t_first + kLpfWindow) && !PX4_ISFINITE(_baro_gnss_offset_t1)) {
 		_baro_gnss_offset_t1 = _delta_baro_gnss_lpf.getState();
 
-	} else if (vehicle_gnss.timestamp - _calibration_t_first > 2 * kLpfWindow && PX4_ISFINITE(_baro_gnss_offset_t1)) {
+	} else if ((vehicle_gnss.timestamp > _calibration_t_first + 2 * kLpfWindow) && PX4_ISFINITE(_baro_gnss_offset_t1)) {
 		if (fabsf(_delta_baro_gnss_lpf.getState() - _baro_gnss_offset_t1) > kDeltaOffsetTolerance) {
 			_baro_gnss_offset_t1 = NAN;
 			_calibration_t_first = 0;

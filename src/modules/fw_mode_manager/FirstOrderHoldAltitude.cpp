@@ -40,8 +40,13 @@
 
 float calculateFirstOrderHoldAltitude(const double target_lat, const double target_lon, const float target_altitude,
 				      const double current_lat, const double current_lon, const float current_altitude,
-				      const float acc_rad, FirstOrderHoldAltitudeState &state)
+				      const float acc_rad, FirstOrderHoldAltitudeState &state, const float terrain_altitude)
 {
+	// A terrain-relative target is ramped in height above the terrain, converted back to AMSL on return.
+	const bool terrain_relative = PX4_ISFINITE(terrain_altitude);
+	const float reference_altitude = terrain_relative ? terrain_altitude : 0.f;
+	const float vehicle_altitude = current_altitude - reference_altitude;
+
 	// The target altitude is considered reached within the acceptance radius of the target.
 	const float completion_radius = acc_rad;
 
@@ -49,13 +54,16 @@ float calculateFirstOrderHoldAltitude(const double target_lat, const double targ
 
 	// Start a new ramp whenever the target altitude changes (a genuinely new altitude setpoint). Ramp updates
 	// that keep the same target altitude leave the ongoing ramp untouched so it keeps progressing smoothly.
+	// The same number in another reference (AMSL or above the terrain) is a different altitude.
 	const bool new_target = !PX4_ISFINITE(state.target_altitude)
+				|| (terrain_relative != state.terrain_relative)
 				|| fabsf(target_altitude - state.target_altitude) > FLT_EPSILON;
 
 	if (new_target) {
 		state.target_altitude = target_altitude;
+		state.terrain_relative = terrain_relative;
 		// Always start the ramp from the current (measured) altitude.
-		state.ramp_start_altitude = current_altitude;
+		state.ramp_start_altitude = vehicle_altitude;
 		state.ramp_start_distance = d_curr;
 		state.min_distance = d_curr;
 	}
@@ -75,5 +83,5 @@ float calculateFirstOrderHoldAltitude(const double target_lat, const double targ
 		position_sp_alt = target_altitude + grad * (progress_distance - completion_radius);
 	}
 
-	return position_sp_alt;
+	return position_sp_alt + reference_altitude;
 }

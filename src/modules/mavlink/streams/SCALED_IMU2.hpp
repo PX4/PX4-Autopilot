@@ -83,16 +83,16 @@ private:
 				// Accelerometer in mG
 				const float accel_dt_inv = 1.e6f / (float)imu.delta_velocity_dt;
 				const Vector3f accel = Vector3f{imu.delta_velocity} * accel_dt_inv * 1000.0f / CONSTANTS_ONE_G;
-				msg.xacc = (int16_t)accel(0);
-				msg.yacc = (int16_t)accel(1);
-				msg.zacc = (int16_t)accel(2);
+				msg.xacc = math::constrainFloatToInt16(accel(0));
+				msg.yacc = math::constrainFloatToInt16(accel(1));
+				msg.zacc = math::constrainFloatToInt16(accel(2));
 
 				// Gyroscope in mrad/s
 				const float gyro_dt_inv = 1.e6f / (float)imu.delta_angle_dt;
 				const Vector3f gyro = Vector3f{imu.delta_angle} * gyro_dt_inv * 1000.0f;
-				msg.xgyro = gyro(0);
-				msg.ygyro = gyro(1);
-				msg.zgyro = gyro(2);
+				msg.xgyro = math::constrainFloatToInt16(gyro(0));
+				msg.ygyro = math::constrainFloatToInt16(gyro(1));
+				msg.zgyro = math::constrainFloatToInt16(gyro(2));
 
 				// IMU temperature
 				vehicle_imu_status_s vehicle_imu_status;
@@ -114,9 +114,9 @@ private:
 					msg.time_boot_ms = sensor_mag.timestamp / 1000;
 				}
 
-				msg.xmag = sensor_mag.x * 1000.0f; // Gauss -> MilliGauss
-				msg.ymag = sensor_mag.y * 1000.0f; // Gauss -> MilliGauss
-				msg.zmag = sensor_mag.z * 1000.0f; // Gauss -> MilliGauss
+				msg.xmag = math::constrainFloatToInt16(sensor_mag.x * 1000.0f); // Gauss -> MilliGauss
+				msg.ymag = math::constrainFloatToInt16(sensor_mag.y * 1000.0f); // Gauss -> MilliGauss
+				msg.zmag = math::constrainFloatToInt16(sensor_mag.z * 1000.0f); // Gauss -> MilliGauss
 
 				if (!PX4_ISFINITE(temperature) && PX4_ISFINITE(sensor_mag.temperature)) {
 					temperature = sensor_mag.temperature;

@@ -65,6 +65,7 @@ private:
 	int8_t _instance{-1}; ///< sensor_gnss instance to report, fixed by the sensors module
 	static constexpr int8_t kOrder{1}; ///< position of the reported receiver in sensors_status_gnss.order
 	hrt_abstime _last_send_ts {};
+	bool _yaw_capable{false}; ///< a heading has been reported at least once
 	static constexpr hrt_abstime kNoGpsSendInterval {1_s};
 	static constexpr hrt_abstime kHeadingTimeout {1_s};
 
@@ -132,16 +133,20 @@ private:
 			}
 
 			if (PX4_ISFINITE(heading)) {
-				if (fabsf(heading) < FLT_EPSILON) {
-					msg.yaw = 36000; // Use 36000 for north.
+				_yaw_capable = true;
 
-				} else {
-					msg.yaw = math::degrees(matrix::wrap_2pi(heading)) * 100.0f; // centidegrees
-				}
+				// 0 means the receiver never provides yaw, so headings that round to north are sent as 36000
+				const uint16_t yaw = roundf(math::degrees(matrix::wrap_2pi(heading)) * 100.f); // centidegrees
+				msg.yaw = (yaw == 0) ? 36000 : yaw;
 
 				if (PX4_ISFINITE(heading_accuracy)) {
 					msg.hdg_acc = math::degrees(heading_accuracy) * 1e5f; // Heading / track uncertainty in degE5
 				}
+
+			} else if (_yaw_capable) {
+				// 0 means the receiver never provides yaw, so a receiver that does has to
+				// report the samples it has no heading for as invalid instead
+				msg.yaw = UINT16_MAX;
 			}
 
 			mavlink_msg_gps2_raw_send_struct(_mavlink->get_channel(), &msg);
@@ -156,6 +161,11 @@ private:
 			msg.vel = UINT16_MAX;
 			msg.cog = UINT16_MAX;
 			msg.satellites_visible = UINT8_MAX;
+
+			if (_yaw_capable) {
+				msg.yaw = UINT16_MAX;
+			}
+
 			mavlink_msg_gps2_raw_send_struct(_mavlink->get_channel(), &msg);
 			_last_send_ts = now;
 

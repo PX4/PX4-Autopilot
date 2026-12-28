@@ -78,7 +78,7 @@ protected:
 			const auto coordinate = position(static_cast<float>(50.0 * cos(angle)), static_cast<float>(300.0 + 50.0 * sin(angle)));
 			mission_fence_point_s point{};
 			point.nav_cmd = NAV_CMD_FENCE_POLYGON_VERTEX_EXCLUSION;
-			point.frame = NAV_FRAME_GLOBAL;
+			point.frame = navigator_mission_item_s::FRAME_GLOBAL;
 			point.lat = coordinate(0);
 			point.lon = coordinate(1);
 			point.vertex_count = static_cast<uint16_t>(vertices);
@@ -762,7 +762,7 @@ TEST_P(InvalidGeofenceLoadTest, RejectsFenceWhenLoading)
 		break;
 
 	case InvalidFenceItem::LocalFrame:
-		points[1].frame = NAV_FRAME_LOCAL_NED;
+		points[1].frame = 1; // MAV_FRAME_LOCAL_NED, not supported by navigator
 		break;
 
 	case InvalidFenceItem::MixedVertexType:
@@ -834,7 +834,7 @@ protected:
 	{
 		mission_fence_point_s point{};
 		point.nav_cmd = nav_cmd;
-		point.frame = NAV_FRAME_GLOBAL;
+		point.frame = navigator_mission_item_s::FRAME_GLOBAL;
 		point.lat = lat;
 		point.lon = lon;
 		return point;
@@ -923,7 +923,7 @@ TEST_F(HighLatitudeGeofenceTest, LargeCircleTouchesThePolewardEdge)
 	for (const auto &vertex : vertices) {
 		mission_fence_point_s point{};
 		point.nav_cmd = NAV_CMD_FENCE_POLYGON_VERTEX_EXCLUSION;
-		point.frame = NAV_FRAME_GLOBAL;
+		point.frame = navigator_mission_item_s::FRAME_GLOBAL;
 		point.lat = vertex[0];
 		point.lon = vertex[1];
 		point.vertex_count = 3;

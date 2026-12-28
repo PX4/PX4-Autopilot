@@ -41,6 +41,7 @@
 #include <uORB/Publication.hpp>
 #include <uORB/PublicationMulti.hpp>
 #include <uORB/Subscription.hpp>
+#include <uORB/topics/estimator_selector_status.h>
 #include <uORB/topics/estimator_sensor_bias.h>
 #include <uORB/topics/estimator_status.h>
 #include <uORB/topics/estimator_status_flags.h>
@@ -648,6 +649,64 @@ TEST_F(EstimatorChecksTest, GnssIsPresentWhileTheEstimatorFusesIt)
 	runCheck(false);
 	EXPECT_FALSE(isPresent(health_component_t::gps));
 }
+
+TEST_F(EstimatorChecksTest, RequiresSelectorOnlyWhenMultiEkfIsBuilt)
+{
+	setParam("EKF2_EN", 1);
+	setParam("SYS_HAS_GPS", 0);
+
+	for (int32_t mode : {0, 3}) {
+		SCOPED_TRACE(mode);
+		setParam("SENS_IMU_MODE", mode);
+		runCheck(false);
+
+#if defined(CONFIG_EKF2_MULTI_INSTANCE)
+		EXPECT_FALSE(isPresent(health_component_t::local_position_estimate));
+		EXPECT_EQ(_report.can_arm_mode_flags, 0u);
+#else
+		EXPECT_TRUE(isPresent(health_component_t::local_position_estimate));
+		EXPECT_NE(_report.can_arm_mode_flags, 0u);
+#endif
+	}
+}
+
+#if defined(CONFIG_EKF2_MULTI_INSTANCE)
+TEST_F(EstimatorChecksTest, ChecksTheSelectedEstimator)
+{
+	setParam("SENS_IMU_MODE", 0);
+	setParam("SYS_HAS_GPS", 0);
+
+	estimator_status_s failed{};
+	failed.pre_flt_fail_innov_heading = true;
+	publishEstimatorStatus(failed);
+
+	uORB::PublicationMulti<estimator_status_s> status{ORB_ID(estimator_status)};
+	uORB::PublicationMulti<estimator_status_flags_s> flags{ORB_ID(estimator_status_flags)};
+	uORB::PublicationMulti<estimator_sensor_bias_s> bias{ORB_ID(estimator_sensor_bias)};
+	ASSERT_TRUE(status.publish({}));
+	ASSERT_TRUE(flags.advertise());
+	ASSERT_TRUE(bias.advertise());
+
+	uORB::Publication<estimator_selector_status_s> selector{ORB_ID(estimator_selector_status)};
+	estimator_selector_status_s selection{};
+	selection.primary_instance = status.get_instance();
+	ASSERT_NE(selection.primary_instance, 0);
+	ASSERT_TRUE(selector.publish(selection));
+	runCheck(false);
+	selector.unadvertise();
+
+	EXPECT_NE(_report.can_arm_mode_flags, 0u);
+}
+#else
+TEST_F(EstimatorChecksTest, MissingEstimatorIsNotReportedAsPresent)
+{
+	setParam("EKF2_EN", 1);
+	setParam("SENS_IMU_MODE", 0);
+	ASSERT_TRUE(_estimator_status_pub.unadvertise());
+	runCheck(false);
+	EXPECT_FALSE(isPresent(health_component_t::local_position_estimate));
+}
+#endif
 
 TEST_F(EstimatorChecksTest, HighSensorBiasBlocksArming)
 {

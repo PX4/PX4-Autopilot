@@ -82,6 +82,9 @@ public:
 	 *
 	 * Callbacks sharing a topic run in registration order, so this keeps a lower controller of the cascade behind an
 	 * upper controller that was enabled after it. On failure the controller is disabled and the next setEnabled() retries.
+	 * On success it also runs once right away, like on enabling, so a trigger published in between is not missed.
+	 * A trigger published before that run finds the controller already queued, so it then runs once ahead of the
+	 * upper controller instead of being skipped.
 	 *
 	 * @return true if the trigger callback could be registered again
 	 */

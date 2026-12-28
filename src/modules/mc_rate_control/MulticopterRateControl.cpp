@@ -232,6 +232,12 @@ MulticopterRateControl::Run()
 			torque_setpoint = _gain_compression.getGains().emult(torque_setpoint);
 			_gain_compression.update(torque_setpoint, dt);
 
+#if defined(CONFIG_MC_RATE_CONTROL_GYROSCOPIC_COMPENSATION)
+			// added after the gain compression as it cancels a plant term instead of shaping the loop
+			_rate_control.setRotorAngularMomentum(_rotor_angular_momentum.update(now));
+			torque_setpoint += _rate_control.gyroscopicTorqueCompensation(rates);
+#endif // CONFIG_MC_RATE_CONTROL_GYROSCOPIC_COMPENSATION
+
 			// apply low-pass filtering on yaw axis to reduce high frequency torque caused by rotor acceleration
 			torque_setpoint(2) = _output_lpf_yaw.update(torque_setpoint(2), dt);
 

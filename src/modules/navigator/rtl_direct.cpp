@@ -92,11 +92,12 @@ void RtlDirect::on_activation()
 
 	set_rtl_item();
 
-	mavlink_log_info(_navigator->get_mavlink_log_pub(), "Return: start return at %d m (%d m above destination)\t",
-			 (int)ceilf(_rtl_alt), (int)ceilf(_rtl_alt - _destination.alt));
-	events::send<int32_t, int32_t>(events::ID("vrtl_return_at"), events::Log::Info,
-				       "Return: start return at {1m_v} ({2m_v} above destination)",
-				       (int32_t)ceilf(_rtl_alt), (int32_t)ceilf(_rtl_alt - _destination.alt));
+	// Relative altitude first, so it is what ground stations read out first
+	mavlink_log_info(_navigator->get_mavlink_log_pub(), "Return: start return at %d m above destination (%d m AMSL)\t",
+			 (int)ceilf(_rtl_alt - _destination.alt), (int)ceilf(_rtl_alt));
+	events::send<int32_t, int32_t>(events::ID("rtl_return_at_above_dest"), events::Log::Info,
+				       "Return: start return at {1m_v} above destination ({2m_v} AMSL)",
+				       (int32_t)ceilf(_rtl_alt - _destination.alt), (int32_t)ceilf(_rtl_alt));
 
 #if CONFIG_NAVIGATOR_GEOFENCE_AVOIDANCE
 
@@ -183,7 +184,7 @@ bool RtlDirect::geofenceAvoidanceActive() const
 void RtlDirect::_updateRtlState()
 {
 	// RTL_LAND_DELAY > 0 -> wait seconds, < 0 wait indefinitely
-	const bool wait_at_rtl_descend_alt = fabsf(_param_rtl_land_delay.get()) > FLT_EPSILON;
+	const bool wait_at_rtl_descend_alt = fabsf(landDelay(_destination_is_current_position)) > FLT_EPSILON;
 	const bool is_multicopter = (_vehicle_status_sub.get().vehicle_type == vehicle_status_s::VEHICLE_TYPE_ROTARY_WING);
 
 	RTLState new_state{RTLState::IDLE};
@@ -334,7 +335,7 @@ void RtlDirect::set_rtl_item()
 			}
 
 			pos_sp_triplet->next.valid = true;
-			pos_sp_triplet->next.alt = _rtl_alt;
+			set_setpoint_altitude_amsl(pos_sp_triplet->next, _rtl_alt);
 			pos_sp_triplet->next.type = position_setpoint_s::SETPOINT_TYPE_POSITION;
 
 			if (next_point.isAllFinite()) {
@@ -445,7 +446,7 @@ void RtlDirect::set_rtl_item()
 			// location and land location after exiting the loiter circle
 			pos_sp_triplet->previous.lat = _land_approach.lat;
 			pos_sp_triplet->previous.lon = _land_approach.lon;
-			pos_sp_triplet->previous.alt = get_absolute_altitude_for_item(_mission_item);
+			set_setpoint_altitude_amsl(pos_sp_triplet->previous, get_absolute_altitude_for_item(_mission_item));
 			pos_sp_triplet->previous.valid = true;
 
 			break;
@@ -477,7 +478,9 @@ void RtlDirect::set_rtl_item()
 			_mission_item.land_precision = _param_rtl_pld_md.get();
 
 			if (_mission_item.land_precision > 0) {
-				startPrecLand(_mission_item.land_precision);
+				// Landing at the current position, the destination altitude is the altitude Return started
+				// at, not the ground. Leave the ground altitude unknown.
+				startPrecLand(_destination_is_current_position ? NAN : _destination.alt);
 			}
 
 			mavlink_log_info(_navigator->get_mavlink_log_pub(), "Return: land at destination\t");
@@ -525,7 +528,7 @@ RtlDirect::RTLState RtlDirect::getActivationState(const float return_alt)
 		// For safety reasons don't go into Return if landed.
 		activation_state = RTLState::IDLE;
 
-	} else if ((_global_pos_sub.get().alt < return_alt) || _enforce_rtl_alt) {
+	} else if (_global_pos_sub.get().alt < return_alt) {
 		activation_state = RTLState::CLIMBING;
 
 	} else if (geofenceAvoidanceActive()) {
@@ -576,7 +579,7 @@ rtl_time_estimate_s RtlDirect::estimateReturnFromState(const Target &target, con
 		switch (start_state_for_estimate) {
 		case RTLState::CLIMBING: {
 				// Climb segment is only relevant if the drone is below return altitude
-				if ((_global_pos_sub.get().alt < target.return_alt) || _enforce_rtl_alt) {
+				if (_global_pos_sub.get().alt < target.return_alt) {
 					_rtl_time_estimator.addVertDistance(target.return_alt - _global_pos_sub.get().alt);
 				}
 			}
@@ -662,6 +665,16 @@ rtl_time_estimate_s RtlDirect::estimateReturnFromState(const Target &target, con
 
 		// FALLTHROUGH
 		case RTLState::LAND: {
+				// Rovers start Return in this state and drive all the way to the destination
+				if (start_state_for_estimate == RTLState::LAND
+				    && _vehicle_status_sub.get().vehicle_type == vehicle_status_s::VEHICLE_TYPE_ROVER) {
+					matrix::Vector2f direction{};
+					get_vector_to_next_waypoint(_global_pos_sub.get().lat, _global_pos_sub.get().lon, destination.lat,
+								    destination.lon, &direction(0), &direction(1));
+					_rtl_time_estimator.addDistance(get_distance_to_next_waypoint(_global_pos_sub.get().lat,
+									_global_pos_sub.get().lon, destination.lat, destination.lon), direction, 0.f);
+				}
+
 				float initial_altitude;
 
 				// Add land segment (second landing phase) which comes after LOITER
@@ -709,10 +722,9 @@ void RtlDirect::parameters_update()
 
 float RtlDirect::landDelay(const bool destination_is_current_position) const
 {
-	// The current airborne altitude is not a landing altitude. MC and VTOL can descend until touchdown,
-	// but a fixed-wing landing would use this altitude to trigger the flare and idle the throttle in flight.
-	if (destination_is_current_position && !_vehicle_status_sub.get().is_vtol
-	    && _vehicle_status_sub.get().vehicle_type == vehicle_status_s::VEHICLE_TYPE_FIXED_WING) {
+	// Without a destination there is no approved spot to land at: hold, and leave the landing to the
+	// operator or the battery failsafe
+	if (destination_is_current_position) {
 		return -1.f;
 	}
 
@@ -760,7 +772,6 @@ void RtlDirect::publish_rtl_direct_navigator_mission_item()
 
 	navigator_mission_item.loiter_exit_xtrack = _mission_item.loiter_exit_xtrack;
 	navigator_mission_item.force_heading = _mission_item.force_heading;
-	navigator_mission_item.altitude_is_relative = _mission_item.altitude_is_relative;
 	navigator_mission_item.autocontinue = _mission_item.autocontinue;
 	navigator_mission_item.vtol_back_transition = _mission_item.vtol_back_transition;
 

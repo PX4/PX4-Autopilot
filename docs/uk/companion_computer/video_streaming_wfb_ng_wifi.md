@@ -39,7 +39,7 @@
   - [Камера Raspberry Pi](https://www.raspberrypi.org/products/camera-module-v2/), підключена через CSI.
   - [Logitech camera C920](https://support.logi.com/hc/en-us/articles/360024326953-Getting-started-HD-Pro-Webcam-C920) connected via USB
 
-- WiFi module [ALPHA AWUS036ACH](https://www.alfa.com.tw/products/awus036ach_1?variant=40319795789896) or any other **RTL8812au** card.
+- WiFi module [Alfa AWUS036ACH](https://www.alfa.com.tw/products/awus036ach_1?variant=40319795789896) or any other **RTL8812au** card.
 
 ### Наземна станція
 
@@ -48,18 +48,18 @@
   - Будь-який Linux комп'ютер з USB-портом (протестований на Ubuntu 18.04 x86-64)
   - Комп’ютер із будь-якою ОС із керуванням QGround та Raspberry PI, під’єднаний через Ethernet (RasPi забезпечує з’єднання Wi-Fi).
 
-- WiFi module [ALPHA AWUS036ACH](https://www.alfa.com.tw/products/awus036ach_1?variant=40319795789896) or any other **RTL8812au** card.
+- WiFi module [Alfa AWUS036ACH](https://www.alfa.com.tw/products/awus036ach_1?variant=40319795789896) or any other **RTL8812au** card.
   Див. вікі [WFB-ng > апаратне забезпечення WiFi](https://github.com/svpcom/wfb-ng/wiki/WiFi-hardware) для отримання додаткової інформації про підтримувані модулі.
 
 ## Модифікація апаратного забезпечення
 
-Alpha AWUS036ACH - це карта середньої потужності, яка використовує багато струму під час передачі.
+Alfa AWUS036ACH is a medium power card that uses a lot of current while transmitting.
 Якщо ви живите її від звичайного USB2, то на більшості **ARM-плат** вона скине порт.
 Якщо ви підключите її до порту **USB3** за допомогою **нативного кабелю USB3** до ноутбука на **Linux**, ви можете використовувати її без модифікацій.
 
 Для **Raspberry PI** (UAV або земля) її необхідно підключити безпосередньо до 5V BEC (або адаптера високої потужності для земельного pi) одним із двох способів:
 
-- Зробіть власний USB-кабель ([відірвіть провід `+5V` від USB-штепселя і підключіть його до BEC])(https://electronics.stackexchange.com/questions/218500/usb-charge-and-data-separate-cables)
+- Make a custom USB cable ([cut `+5V` wire from USB plug and connect it to BEC](https://electronics.stackexchange.com/questions/218500/usb-charge-and-data-separate-cables))
 - Відірвіть провід `+5V` на платі поруч із USB-портом і підключіть його до BEC (не робіть цього, якщо сумніваєтеся - використовуйте власний кабель).
 
 Вам також потрібно додати **конденсатор низького опору** з ємністю 470 мкФ (як у ESC) між **+5В карти та землею**, щоб фільтрувати перепади напруги.
@@ -123,9 +123,9 @@ Alpha AWUS036ACH - це карта середньої потужності, як
 
 ## Антени та інше
 
-For simple cases you can use omnidirectional antennas with linear (that bundled with wifi cards) or circular leaf ([circularly polarized Coverleaf Antenna](https://www.antenna-theory.com/antennas/cloverleaf.php)) polarization.
+For simple cases you can use omnidirectional antennas with linear (that bundled with wifi cards) or circular leaf ([circularly polarized Cloverleaf Antenna](https://www.antenna-theory.com/antennas/cloverleaf.php)) polarization.
 Якщо ви хочете налаштувати зв'язок на велику відстань, ви можете використовувати кілька WiFi адаптерів з напрямними та всенапрямленими антенами. TX/RX Підтримується різноманіття передачі/прийому для кількох адаптерів з коробки (просто додайте кілька мережевих інтерфейсів до `/etc/default/wifibroadcast`).
-Якщо ваш WiFi адаптер має дві антени (наприклад, Alfa AWU036ACH), різноманіття передачі втілено через [STBC](https://en.wikipedia.org/wiki/Space%E2%80%93time_block_code).
+If your WiFi adapter has two antennas (like Alfa AWUS036ACH) TX diversity is implemented via [STBC](https://en.wikipedia.org/wiki/Space%E2%80%93time_block_code).
 Карти з 4 портами (наприклад, Alfa AWUS1900) наразі не підтримуються.
 
 ## Часто Запитувані Питання
@@ -140,10 +140,10 @@ For simple cases you can use omnidirectional antennas with linear (that bundled 
 **A:** Wifibroadcast використовує FEC (передню корекцію помилок).
 Ви можете налаштувати його як TX так і RX одночасно!), щоб відповідати вашим потребам to fit your needs.
 
-**Q** _Яка максимальна відстань, на яку я можу летіти і все ще зберігати зв'язок?_
+**Q:** _How far I can fly and still connect?_
 
-**A**Це залежить від ваших антен та WiFi карт.
-З Alfa AWU036ACH і направленою антеною 20dBi на землі можливий польот на відстань приблизно 20 км.
+**A:** It depends on your antennas and WiFi cards.
+With Alfa AWUS036ACH and 20dBi patch antenna on the ground ~20km is possible.
 
 :::warning
 Не використовуйте діапазон, на якому працює RC TX!
@@ -161,6 +161,9 @@ Or set up Return mode properly to avoid model loss.
   Існують готові образи, але вони підтримують лише відео h264 для камер CSI.
 - Jetson Nano.
   Він підтримує h264 і h265, але вам потрібно налаштувати його самостійно за [допомогою Setup HOWTO.](https://github.com/svpcom/wfb-ng/wiki/Setup-HOWTO)
+- IP camera boards running [OpenIPC](https://github.com/OpenIPC/firmware) FPV firmware.
+  These include WFB-ng and a hardware h264/h265 encoder, so no separate companion computer is needed on the vehicle.
+  See the [OpenIPC WFB-ng quick start](https://docs.openipc.org/use-cases/fpv/wfb-ng/quick-start/) for setup, and [mavfwd](https://docs.openipc.org/use-cases/fpv/wfb-ng/mavfwd/) for forwarding MAVLink from the flight controller UART over the same link.
 
 Ви можете використовувати будь-яку іншу ARM-плату з Linux, але вам потрібно використовувати камеру Ethernet або USB з вбудованими апаратними відеокодеками (наприклад, Logitech C920).
 

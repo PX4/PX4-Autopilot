@@ -264,6 +264,13 @@ ControlAllocator::update_effectiveness_source()
 			tmp = new ActuatorEffectivenessSpacecraft(this);
 			break;
 
+#ifdef CONFIG_CONTROL_ALLOCATOR_THRUST_VECTORING
+
+		case EffectivenessSource::THRUST_VECTORING:
+			tmp = new ActuatorEffectivenessThrustVectoring(this);
+			break;
+#endif // CONFIG_CONTROL_ALLOCATOR_THRUST_VECTORING
+
 		case EffectivenessSource::ROVER_ACKERMANN: // Unreachable: Rover startup scripts don't load control_allocator. Controllers publish actuator_outputs directly.
 		case EffectivenessSource::ROVER_DIFFERENTIAL:
 		case EffectivenessSource::ROVER_MECANUM:
@@ -446,6 +453,12 @@ ControlAllocator::Run()
 			_actuator_effectiveness->updateSetpoint(c[i], i, _control_allocation[i]->_actuator_sp,
 								_control_allocation[i]->getActuatorMin(), _control_allocation[i]->getActuatorMax());
 
+			ActuatorVector effectiveness_scale;
+
+			if (_actuator_effectiveness->getActuatorEffectivenessScale(effectiveness_scale)) {
+				_control_allocation[i]->setActuatorEffectivenessScale(effectiveness_scale);
+			}
+
 			if (i == 0) {
 				// The motors are always in allocation 0
 				handle_stopped_motors(now);
@@ -466,7 +479,7 @@ ControlAllocator::Run()
 
 	// Publish status at limited rate, as it's somewhat expensive and we use it for slower dynamics
 	// (i.e. anti-integrator windup)
-	if (now - _last_status_pub >= 5_ms) {
+	if (now >= _last_status_pub + 5_ms) {
 		publish_control_allocator_status(0);
 
 		if (_num_control_allocation > 1) {

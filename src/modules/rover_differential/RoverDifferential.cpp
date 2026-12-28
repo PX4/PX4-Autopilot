@@ -46,10 +46,8 @@ RoverDifferential::RoverDifferential() :
 
 bool RoverDifferential::init()
 {
-	// The module registers its gyro callback first and keeps it, so the setpoints it generates reach the controllers in the same cycle.
 	// The controllers only check their trigger here, they register it while enabled, see enableControllers().
-	if (!_vehicle_angular_velocity_sub.registerCallback()
-	    || !_differential_pos_control.init()
+	if (!_differential_pos_control.init()
 	    || !_differential_speed_control.init()
 	    || !_differential_att_control.init()
 	    || !_differential_rate_control.init()
@@ -58,6 +56,7 @@ bool RoverDifferential::init()
 		return false;
 	}
 
+	ScheduleOnInterval(SCHEDULE_INTERVAL_US);
 	return true;
 }
 
@@ -69,15 +68,27 @@ void RoverDifferential::updateParams()
 void RoverDifferential::Run()
 {
 	if (should_exit()) {
-		_vehicle_angular_velocity_sub.unregisterCallback();
+		ScheduleClear();
 		exit_and_cleanup(desc);
 		return;
 	}
 
-	// Drain the trigger. The gyro paces the setpoint generation; its value is not used here.
-	vehicle_angular_velocity_s angular_velocity;
-	_vehicle_angular_velocity_sub.update(&angular_velocity);
+	updateSubscriptions();
 
+	const bool driving = _vehicle_control_mode.flag_armed && _sanity_checks_passed && generateSetpoints();
+
+	if (!driving) {
+		// The controllers are disabled and the actuator controller stops the vehicle. Keep them reset, so they start
+		// fresh whenever driving resumes, also after an unsupported mode or failed sanity checks while armed.
+		reset();
+	}
+
+	_differential_act_control.setStopped(!driving);
+	enableControllers(driving);
+}
+
+void RoverDifferential::updateSubscriptions()
+{
 	if (_parameter_update_sub.updated()) {
 		parameter_update_s param_update{};
 		_parameter_update_sub.copy(&param_update);
@@ -85,57 +96,35 @@ void RoverDifferential::Run()
 		runSanityChecks();
 	}
 
+	if (_vehicle_status_sub.updated()) {
+		vehicle_status_s vehicle_status{};
+		_vehicle_status_sub.copy(&vehicle_status);
+
+		// Each mode starts fresh, e.g. each entry into Guided Course takes the speed the rover is driving at
+		if (vehicle_status.nav_state != _nav_state) {
+			_nav_state = vehicle_status.nav_state;
+			_manual_mode.reset();
+			_auto_mode.reset();
+			_unsupported_nav_state_logged = false;
+		}
+	}
+
 	if (_vehicle_control_mode_sub.updated()) {
 		vehicle_control_mode_s vehicle_control_mode{};
 		_vehicle_control_mode_sub.copy(&vehicle_control_mode);
 
-		// Run sanity checks if the control mode changes (Note: This has to be done this way, because the topic is periodically updated at 2 Hz)
-		if (_vehicle_control_mode.flag_control_position_enabled != vehicle_control_mode.flag_control_position_enabled ||
-		    _vehicle_control_mode.flag_control_velocity_enabled != vehicle_control_mode.flag_control_velocity_enabled ||
-		    _vehicle_control_mode.flag_control_attitude_enabled != vehicle_control_mode.flag_control_attitude_enabled ||
-		    _vehicle_control_mode.flag_control_rates_enabled != vehicle_control_mode.flag_control_rates_enabled ||
-		    _vehicle_control_mode.flag_control_allocation_enabled != vehicle_control_mode.flag_control_allocation_enabled) {
-			_vehicle_control_mode = vehicle_control_mode;
-			runSanityChecks();
-			reset();
+		// The topic is republished periodically at 2 Hz, so only act on actual changes
+		const bool changed = resetToggledControllers(_vehicle_control_mode, vehicle_control_mode);
+		_vehicle_control_mode = vehicle_control_mode;
 
-		} else {
-			_vehicle_control_mode = vehicle_control_mode;
+		if (changed) {
+			runSanityChecks();
 		}
 	}
-
-	if (_vehicle_control_mode.flag_armed && _sanity_checks_passed) {
-
-		_was_armed = true;
-		generateSetpoints();
-		enableControllers(true);
-
-	} else if (_was_armed) { // Reset all controllers and stop the vehicle
-		enableControllers(false);
-		reset();
-		_differential_act_control.stopVehicle();
-		_was_armed = false;
-
-	} else {
-		enableControllers(false);
-		_differential_act_control.stopVehicle();
-	}
-
-	// reschedule backup
-	ScheduleDelayed(100_ms);
 }
 
-void RoverDifferential::generateSetpoints()
+bool RoverDifferential::generateSetpoints()
 {
-	vehicle_status_s vehicle_status{};
-	_vehicle_status_sub.copy(&vehicle_status);
-
-	// Each entry into Guided Course takes the speed the rover is driving at
-	if (vehicle_status.nav_state != _nav_state) {
-		_nav_state = vehicle_status.nav_state;
-		_auto_mode.reset();
-	}
-
 	// Navigator stores and acks the speed, Guided Course applies it right away
 	vehicle_command_s vehicle_command{};
 
@@ -148,7 +137,7 @@ void RoverDifferential::generateSetpoints()
 		}
 	}
 
-	switch (vehicle_status.nav_state) {
+	switch (_nav_state) {
 	case vehicle_status_s::NAVIGATION_STATE_AUTO_MISSION:
 	case vehicle_status_s::NAVIGATION_STATE_AUTO_LOITER:
 	case vehicle_status_s::NAVIGATION_STATE_AUTO_RTL:
@@ -184,13 +173,33 @@ void RoverDifferential::generateSetpoints()
 		_manual_mode.position();
 		break;
 
-	default:
+	case vehicle_status_s::NAVIGATION_STATE_EXTERNAL1:
+	case vehicle_status_s::NAVIGATION_STATE_EXTERNAL2:
+	case vehicle_status_s::NAVIGATION_STATE_EXTERNAL3:
+	case vehicle_status_s::NAVIGATION_STATE_EXTERNAL4:
+	case vehicle_status_s::NAVIGATION_STATE_EXTERNAL5:
+	case vehicle_status_s::NAVIGATION_STATE_EXTERNAL6:
+	case vehicle_status_s::NAVIGATION_STATE_EXTERNAL7:
+	case vehicle_status_s::NAVIGATION_STATE_EXTERNAL8:
+		// The external mode publishes the setpoints, the controllers it configured through the control mode flags
+		// run on their trigger topics, see enableControllers()
 		break;
+
+	default:
+
+		// Neither keep the last setpoints nor leave the rover to setpoints no mode is responsible for
+		if (!_unsupported_nav_state_logged) {
+			PX4_WARN("unsupported navigation state %d, stopping", static_cast<int>(_nav_state));
+			_unsupported_nav_state_logged = true;
+		}
+
+		return false;
 	}
 
+	return true;
 }
 
-void RoverDifferential::enableControllers(const bool enabled)
+void RoverDifferential::enableControllers(const bool driving)
 {
 	const bool pos_was_enabled = _differential_pos_control.enabled();
 	const bool speed_was_enabled = _differential_speed_control.enabled();
@@ -198,11 +207,11 @@ void RoverDifferential::enableControllers(const bool enabled)
 	const bool act_was_enabled = _differential_act_control.enabled();
 
 	// Enable top-down, so newly enabled controllers run in cascade order in this cycle
-	bool registered = _differential_pos_control.setEnabled(enabled && _vehicle_control_mode.flag_control_position_enabled);
-	registered = _differential_speed_control.setEnabled(enabled && _vehicle_control_mode.flag_control_velocity_enabled) && registered;
-	registered = _differential_att_control.setEnabled(enabled && _vehicle_control_mode.flag_control_attitude_enabled) && registered;
-	registered = _differential_rate_control.setEnabled(enabled && _vehicle_control_mode.flag_control_rates_enabled) && registered;
-	registered = _differential_act_control.setEnabled(enabled && _vehicle_control_mode.flag_control_allocation_enabled) && registered;
+	bool registered = _differential_pos_control.setEnabled(driving && _vehicle_control_mode.flag_control_position_enabled);
+	registered = _differential_speed_control.setEnabled(driving && _vehicle_control_mode.flag_control_velocity_enabled) && registered;
+	registered = _differential_att_control.setEnabled(driving && _vehicle_control_mode.flag_control_attitude_enabled) && registered;
+	registered = _differential_rate_control.setEnabled(driving && _vehicle_control_mode.flag_control_rates_enabled) && registered;
+	registered = _differential_act_control.setEnabled(!driving || _vehicle_control_mode.flag_control_allocation_enabled) && registered;
 
 	// Callbacks sharing a trigger topic run in registration order: keep the position controller ahead of the speed
 	// controller (vehicle_local_position) and the rate controller ahead of the actuator controller (vehicle_angular_velocity)
@@ -247,12 +256,39 @@ void RoverDifferential::runSanityChecks()
 	_sanity_checks_passed = true;
 }
 
+bool RoverDifferential::resetToggledControllers(const vehicle_control_mode_s &previous,
+		const vehicle_control_mode_s &current)
+{
+	if (previous.flag_armed != current.flag_armed) {
+		reset();
+		return true;
+	}
+
+	bool toggled = false;
+
+	const auto reset_if_toggled = [&toggled](const bool was_enabled, const bool is_enabled, auto & controller) {
+		if (was_enabled != is_enabled) {
+			controller.reset();
+			toggled = true;
+		}
+	};
+
+	reset_if_toggled(previous.flag_control_position_enabled, current.flag_control_position_enabled, _differential_pos_control);
+	reset_if_toggled(previous.flag_control_velocity_enabled, current.flag_control_velocity_enabled, _differential_speed_control);
+	reset_if_toggled(previous.flag_control_attitude_enabled, current.flag_control_attitude_enabled, _differential_att_control);
+	reset_if_toggled(previous.flag_control_rates_enabled, current.flag_control_rates_enabled, _differential_rate_control);
+	reset_if_toggled(previous.flag_control_allocation_enabled, current.flag_control_allocation_enabled, _differential_act_control);
+
+	return toggled;
+}
+
 void RoverDifferential::reset()
 {
 	_differential_pos_control.reset();
 	_differential_speed_control.reset();
 	_differential_att_control.reset();
 	_differential_rate_control.reset();
+	_differential_act_control.reset();
 	_manual_mode.reset();
 	_auto_mode.reset();
 }

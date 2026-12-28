@@ -97,7 +97,9 @@ _Стандартна поведінка_ полягає в тому, щоб з�
 
 Налаштування для декількох екземплярів EKF контролюються наступними параметрами:
 
-- [SENS_IMU_MODE](../advanced_config/parameter_reference.md#SENS_IMU_MODE): Встановлено на 0, якщо запускаються декілька екземплярів EKF з диверсифікацією датчика ймовірності, тобто [EKF2_MULTI_IMU](../advanced_config/parameter_reference.md#EKF2_MULTI_IMU) > 1.
+- [SENS_IMU_MODE](../advanced_config/parameter_reference.md#SENS_IMU_MODE):
+  Set to 0 if running multiple EKF instances with IMU sensor diversity, ie [EKF2_MULTI_IMU](../advanced_config/parameter_reference.md#EKF2_MULTI_IMU) > 1.
+  Set to 3 to also fly the rate controller on the median of all gyros.
 
   Коли встановлено на 1 (за замовчуванням для роботи з одним EKF), модуль датчика вибирає дані IMU, що використовуються EKF.
   Це забезпечує захист від втрати даних від датчика, але не захищає від поганих даних датчика.
@@ -601,7 +603,7 @@ The **.ulog** format data can be parsed in python by using the [PX4 pyulog libra
 - Attitude output data is found in the [VehicleAttitude](https://github.com/PX4/PX4-Autopilot/blob/main/msg/versioned/VehicleAttitude.msg) message.
 - Local position output data is found in the [VehicleLocalPosition](https://github.com/PX4/PX4-Autopilot/blob/main/msg/versioned/VehicleLocalPosition.msg) message.
 - Global \(WGS-84\) output data is found in the [VehicleGlobalPosition](https://github.com/PX4/PX4-Autopilot/blob/main/msg/versioned/VehicleGlobalPosition.msg) message.
-- Wind velocity output data is found in the [AirspeedWind.msg](https://github.com/PX4/PX4-Autopilot/blob/main/msg/AirspeedWind.msg) message.
+- Wind velocity output data is found in the [AirspeedValidatorStatus.msg](https://github.com/PX4/PX4-Autopilot/blob/main/msg/AirspeedValidatorStatus.msg) message.
 
 ### Стани
 

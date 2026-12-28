@@ -12,13 +12,13 @@ Published by external modes and PX4 will respond with SetpointConfigReply.
 
 ## Fields
 
-| Name                                      | Type     | Unit [Frame] | Range/Enum    | Description                                                                                                                                                                                                        |
-| ----------------------------------------- | -------- | ------------ | ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| <a id="fld_timestamp"></a>timestamp       | `uint64` | us           |               | Time since system start                                                                                                                                                                                            |
-| <a id="fld_type"></a>type                 | `uint16` |              | [TYPE](#TYPE) | setpoint type (corresponding to one or more setpoint messages)                                                                                                                                                     |
-| <a id="fld_source_id"></a>source_id       | `uint8`  |              |               | nav_state of the mode                                                                                                                                                                                              |
-| <a id="fld_should_apply"></a>should_apply | `bool`   |              |               | if true: apply as current setpoint configuration (mode should be active). If false: setpoint configuration is not changed (can be used to check if a setpoint can be used with the current vehicle configuration). |
-| <a id="fld_timeout_ms"></a>timeout_ms     | `uint16` |              |               | Configure setpoint timeout. If no setpoint received for this time, PX4 triggers a failsafe. 0 disables the timeout (unresponsive modes still trigger a timeout through arming checks).                             |
+| Name                                      | Type     | Unit [Frame] | Range/Enum    | Description                                                                                                                                                                                                                         |
+| ----------------------------------------- | -------- | ------------ | ------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| <a id="fld_timestamp"></a>timestamp       | `uint64` | us           |               | Time since system start                                                                                                                                                                                                             |
+| <a id="fld_type"></a>type                 | `uint16` |              | [TYPE](#TYPE) | setpoint type (corresponding to one or more setpoint messages)                                                                                                                                                                      |
+| <a id="fld_source_id"></a>source_id       | `uint8`  |              |               | nav_state of the mode                                                                                                                                                                                                               |
+| <a id="fld_should_apply"></a>should_apply | `bool`   |              |               | if true: apply as current setpoint configuration (mode should be active). If false: setpoint configuration is not changed (can be used to check if a setpoint can be used with the current vehicle configuration).                  |
+| <a id="fld_timeout_ms"></a>timeout_ms     | `uint16` |              |               | Configure setpoint timeout. If no setpoint received for this time, PX4 switches to the registered fallback mode, or triggers a failsafe. 0 disables the timeout (unresponsive modes still trigger a timeout through arming checks). |
 
 ## Enums
 
@@ -91,7 +91,7 @@ uint8 source_id # nav_state of the mode
 
 bool should_apply # if true: apply as current setpoint configuration (mode should be active). If false: setpoint configuration is not changed (can be used to check if a setpoint can be used with the current vehicle configuration).
 
-uint16 timeout_ms # Configure setpoint timeout. If no setpoint received for this time, PX4 triggers a failsafe. 0 disables the timeout (unresponsive modes still trigger a timeout through arming checks).
+uint16 timeout_ms # Configure setpoint timeout. If no setpoint received for this time, PX4 switches to the registered fallback mode, or triggers a failsafe. 0 disables the timeout (unresponsive modes still trigger a timeout through arming checks).
 ```
 
 :::

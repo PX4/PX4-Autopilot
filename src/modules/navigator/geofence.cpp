@@ -634,10 +634,10 @@ bool Geofence::_fencePointValid(const mission_fence_point_s &point) const
 	}
 
 	switch (point.frame) {
-	case NAV_FRAME_GLOBAL:
-	case NAV_FRAME_GLOBAL_INT:
-	case NAV_FRAME_GLOBAL_RELATIVE_ALT:
-	case NAV_FRAME_GLOBAL_RELATIVE_ALT_INT:
+	case navigator_mission_item_s::FRAME_GLOBAL:
+	case navigator_mission_item_s::FRAME_GLOBAL_INT:
+	case navigator_mission_item_s::FRAME_GLOBAL_RELATIVE_ALT:
+	case navigator_mission_item_s::FRAME_GLOBAL_RELATIVE_ALT_INT:
 		return true;
 
 	default:
@@ -1050,10 +1050,10 @@ bool Geofence::insidePolygon(const PolygonInfo &polygon, double lat, double lon,
 		}
 
 		switch (temp_vertex_i.frame) {
-		case NAV_FRAME_GLOBAL:
-		case NAV_FRAME_GLOBAL_INT:
-		case NAV_FRAME_GLOBAL_RELATIVE_ALT:
-		case NAV_FRAME_GLOBAL_RELATIVE_ALT_INT:
+		case navigator_mission_item_s::FRAME_GLOBAL:
+		case navigator_mission_item_s::FRAME_GLOBAL_INT:
+		case navigator_mission_item_s::FRAME_GLOBAL_RELATIVE_ALT:
+		case navigator_mission_item_s::FRAME_GLOBAL_RELATIVE_ALT_INT:
 			break;
 
 		default:
@@ -1086,10 +1086,10 @@ bool Geofence::insideCircle(const PolygonInfo &polygon, double lat, double lon, 
 	}
 
 	switch (circle_point.frame) {
-	case NAV_FRAME_GLOBAL:
-	case NAV_FRAME_GLOBAL_INT:
-	case NAV_FRAME_GLOBAL_RELATIVE_ALT:
-	case NAV_FRAME_GLOBAL_RELATIVE_ALT_INT:
+	case navigator_mission_item_s::FRAME_GLOBAL:
+	case navigator_mission_item_s::FRAME_GLOBAL_INT:
+	case navigator_mission_item_s::FRAME_GLOBAL_RELATIVE_ALT:
+	case navigator_mission_item_s::FRAME_GLOBAL_RELATIVE_ALT_INT:
 		break;
 
 	default:
@@ -1171,7 +1171,7 @@ Geofence::loadFromFile(const char *filename)
 		if (gotVertical) {
 			/* Parse the line as a geofence point */
 			mission_fence_point_s vertex{};
-			vertex.frame = NAV_FRAME_GLOBAL;
+			vertex.frame = navigator_mission_item_s::FRAME_GLOBAL;
 			vertex.nav_cmd = NAV_CMD_FENCE_POLYGON_VERTEX_INCLUSION;
 			vertex.vertex_count = 0; // this will be filled in a second pass
 			vertex.alt = 0; // alt is not used

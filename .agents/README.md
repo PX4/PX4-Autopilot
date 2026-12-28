@@ -7,7 +7,7 @@ Claude Code reads neither location directly. Each `CLAUDE.md` is a one-line `@AG
 | Skill | Use |
 | --- | --- |
 | `commit` | Conventional commit with `Assisted-by:` trailer |
-| `pr` | Pull request with Summary/Problem/Solution body |
+| `pr` | Pull request following official template |
 | `review-pr` | PR review debrief and draft comment |
 | `rebase-onto-main` | Rebase, including onto a squash-merged parent |
 | `build-px4-linux` | Board or SITL build on a Linux host |

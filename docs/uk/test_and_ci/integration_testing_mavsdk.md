@@ -57,6 +57,14 @@ test/mavsdk_tests/mavsdk_test_runner.py test/mavsdk_tests/configs/sih-sitl.json 
 This will list all the tests and then run them sequentially.
 Each test case is run against a freshly started PX4 instance.
 
+Tests that use messages from the MAVLink [development dialect](../mavlink/index.md#px4-and-mavlink), such as the vision target tests, are defined in [sih-sitl-mavlink-dev.json](https://github.com/PX4/PX4-Autopilot/blob/main/test/mavsdk_tests/configs/sih-sitl-mavlink-dev.json).
+They run against the `px4_sitl_mavlink-dev` build:
+
+```sh
+make px4_sitl_mavlink-dev
+test/mavsdk_tests/mavsdk_test_runner.py test/mavsdk_tests/configs/sih-sitl-mavlink-dev.json --speed-factor 10 --build-dir build/px4_sitl_mavlink-dev/
+```
+
 To see all possible command line arguments use the `-h` argument:
 
 ```sh

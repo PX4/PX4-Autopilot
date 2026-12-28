@@ -221,10 +221,6 @@ private:
 
 	float _air_density{atmosphere::kAirDensitySeaLevelStandardAtmos};	// [kg/m^3]
 
-#if !defined(ENABLE_LOCKSTEP_SCHEDULER)
-	hrt_abstime _last_run_timestamp {0};
-#endif // !ENABLE_LOCKSTEP_SCHEDULER
-
 	/* For multicopters it is usual to have a non-zero idle speed of the engines
 	 * for fixed wings we want to have an idle speed of zero since we do not want
 	 * to waste energy when gliding. */

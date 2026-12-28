@@ -1,0 +1,13 @@
+module_name: uavcan
+parameters:
+- group: UAVCAN
+  definitions:
+    UAVCAN_SUB_TUN:
+      description:
+        short: subscription tunnel
+        long: |-
+          Enable UAVCAN tunnel subscription and log the received data as dronecan_tunnel_rx.
+          uavcan::tunnel::Broadcast
+      type: boolean
+      default: 0
+      reboot_required: true

@@ -72,6 +72,13 @@ bool RoverControllerWorkItem::reregisterTrigger()
 
 	_trigger_sub.unregisterCallback();
 	_enabled = _trigger_sub.registerCallback();
+
+	if (_enabled) {
+		// A trigger published while the callback was unregistered would be missed. Run once right away, as on enabling.
+		// If the controller is already scheduled for the current trigger this does nothing.
+		ScheduleNow();
+	}
+
 	return _enabled;
 }
 

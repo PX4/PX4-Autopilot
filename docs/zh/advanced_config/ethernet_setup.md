@@ -24,6 +24,7 @@ PX4 supports Ethernet connectivity on [Pixhawk 5X-standard](https://github.com/p
 
 支持的飞行控制器包括:
 
+- [Agam Autopilot v6X-RT](../flight_controller/agam_v6xrt.md)
 - [ARK Electronics ARKV6X](../flight_controller/ark_v6x.md)
 - [ARK Electronics ARKV6X-RT](../flight_controller/ark_v6xrt.md)
 - [ARK Electronics ARKV6S](../flight_controller/ark_v6s.md)

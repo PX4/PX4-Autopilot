@@ -182,3 +182,13 @@ bool AckermannRateControl::runSanityChecks()
 
 	return ret;
 }
+
+void AckermannRateControl::reset()
+{
+	_pid_yaw_rate.resetIntegral();
+	_yaw_rate_setpoint = NAN;
+
+	// Drop setpoints published while the controller was idle, they belong to an earlier mode
+	surface_vehicle_rate_setpoint_s stale_rate_setpoint{};
+	_surface_vehicle_rate_setpoint_sub.update(&stale_rate_setpoint);
+}

@@ -195,6 +195,7 @@ void ExternalChecks::checkAndReport(const Context &context, Report &reporter)
 
 				if (replaces_nav_state != -1) {
 					modes = modes | reporter.getModeGroup(replaces_nav_state);
+					reporter.setReplacedByExternalMode(replaces_nav_state);
 					// Also clear the arming bits for the replaced mode, as the user intention is always set to the
 					// replaced mode.
 					// We only have to clear the bits, as for the internal/replaced mode, the bits are not cleared yet.
@@ -273,13 +274,11 @@ void ExternalChecks::checkAndReport(const Context &context, Report &reporter)
 	}
 }
 
-void ExternalChecks::update()
+void ExternalChecks::update(hrt_abstime now)
 {
 	if (_active_registrations_mask == 0) {
 		return;
 	}
-
-	const hrt_abstime now = hrt_absolute_time();
 
 	// Check for incoming replies
 	arming_check_reply_s reply;
@@ -358,7 +357,7 @@ void ExternalChecks::update()
 		// Request the state from all registered components
 		arming_check_request_s request{};
 		request.request_id = ++_current_request_id;
-		request.timestamp = hrt_absolute_time();
+		request.timestamp = now;
 		request.valid_registrations_mask = _active_registrations_mask;
 
 		// Clear unresponsive ones

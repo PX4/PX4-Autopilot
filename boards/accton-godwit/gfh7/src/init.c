@@ -48,6 +48,7 @@
 
 #include <px4_platform_common/px4_config.h>
 #include <px4_platform_common/init.h>
+#include <px4_platform_common/log.h>
 #include <px4_platform/gpio.h>
 #include <px4_platform/board_dma_alloc.h>
 #include <px4_arch/io_timer.h>
@@ -74,7 +75,8 @@ __BEGIN_DECLS
 extern void led_init(void);
 extern void led_on(int led);
 extern void led_off(int led);
-extern void board_clock_outputs_initialize(void);
+extern void board_imu_clkin_start(void);
+extern bool board_spi4_imu_is_st(void);
 __END_DECLS
 
 __EXPORT int board_app_initialize(uintptr_t arg);
@@ -129,8 +131,6 @@ __EXPORT void stm32_boardinitialize(void)
 	const uint32_t gpio[] = PX4_GPIO_INIT_LIST;
 	px4_gpio_init(gpio, arraySize(gpio));
 
-	board_clock_outputs_initialize();
-
 	/* USB OTG_FS. VBUS is not sensed on this board, see board_config.h. */
 	stm32_usbinitialize();
 }
@@ -151,10 +151,14 @@ __EXPORT int board_app_initialize(uintptr_t arg)
 		syslog(LOG_ERR, "[boot] DMA alloc FAILED\n");
 	}
 
-#if defined(SERIAL_HAVE_RXDMA)
-	static struct hrt_call serial_dma_call;
-	hrt_call_every(&serial_dma_call, 1000, 1000, (hrt_callout)stm32_serial_dma_poll, NULL);
-#endif
+	/* Drive the ICM-42688-P CLKIN only when no ST part answers on SPI4. */
+	if (board_spi4_imu_is_st()) {
+		PX4_INFO_RAW("[boot] SPI4 IMU: ST part, CLKIN off\n");
+
+	} else {
+		board_imu_clkin_start();
+		PX4_INFO_RAW("[boot] SPI4 IMU: no ST part, CLKIN 32 kHz on\n");
+	}
 
 	/* Register LED device and set initial state (all off) */
 	drv_led_start();

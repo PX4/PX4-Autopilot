@@ -77,14 +77,35 @@ then
 	# Internal SPI2 IIM-20670 Accel/Gyro
 	iim20670 -R 2 -b 2 -s start
 else
-	echo "ERROR [init] unsupported FMU hwtype, internal IMUs not started"
+	if ver hwtypecmp ARKV6XRT001
+	then
+		# Rev 2.0: an LSM6DSV32X in each IMU position, placed at the same angles as
+		# the Rev 1.0 parts, so the rotations are the same.
+
+		# Internal SPI1 LSM6DSV32X Accel/Gyro
+		lsm6dsv -R 6 -b 1 -s start
+
+		# Internal SPI2 LSM6DSV32X Accel/Gyro
+		lsm6dsv -R 2 -b 2 -s start
+
+		# Internal SPI3 LSM6DSV32X Accel/Gyro (mounted at 45deg, pin 1 bottom-left)
+		lsm6dsv -R 1 -b 3 -s start
+	else
+		echo "ERROR [init] unsupported FMU hwtype, internal IMUs not started"
+	fi
 fi
 
 # Internal magnetometer IIS2MDC on I2C3
 iis2mdc -R 4 -I -b 3 start
 
-# Onboard baro BMP390 on I2C2 (shared with the PM2 connector)
-bmp388 -I -b 2 start
+if ver hwtypecmp ARKV6XRT001
+then
+	# Onboard baro BMP390 on I2C3, with the IIS2MDC
+	bmp388 -I -b 3 start
+else
+	# Onboard baro BMP390 on I2C2 (shared with the PM2 connector)
+	bmp388 -I -b 2 start
+fi
 
 # Start an external PWM generator
 if param greater PCA9685_EN_BUS 0

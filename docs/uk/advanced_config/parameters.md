@@ -64,7 +64,7 @@ Note that the groups at the bottom named _Component X_ are attached [DroneCAN pe
 
 - Перевірте, чи можете ви оновити плату для виконання прошивки FMUv3, яка включає всі модулі: [Прошивка > Оновлення завантажувальника FMUv2](../config/firmware.md#bootloader)
 - Якщо ваша плата може працювати тільки з прошивкою FMUv2, вам потрібно [перебудувати PX4](../dev_setup/building_px4.md) з увімкненими відсутніми модулями.
-  Вам потрібно змінити конфігурацію самої прошивки PX4 через make px4_fmuv2_default boardconfig, де ви можете увімкнути/вимкнути модулі.
+  You need to reconfigure the PX4 firmware itself through [`make px4_fmu-v2_default boardconfig`](../hardware/porting_guide_config.md#px4-menuconfig-setup), where you can enable/disable modules.
 
   ::: info
   You may also need to disable other modules in order to fit the rebuilt firmware into 1MB flash.

@@ -17,7 +17,7 @@ Q-оцінювач може бути використаний, якщо у ва�
 
   :::warning
   LPE є застарілим.
-  Він працює (на момент написання, у версії PX4 v1.14), але більше не підтримується або не обслуговується.
+  It is still included in PX4 but is no longer supported or maintained.
 
 :::
 
@@ -33,16 +33,17 @@ Q-оцінювач може бути використаний, якщо у ва�
 
 - [EKF2_EN](../advanced_config/parameter_reference.md#EKF2_EN) - EKF2 (за замовчуванням/рекомендовано)
 - [ATT_EN](../advanced_config/parameter_reference.md#ATT_EN) - Q Estimator (оцінювач орієнтації на основі кватерніонів)
-- [LPE_EN](../advanced_config/parameter_reference.md#LPE_EN) - LPE (не підтримується для фіксованого крила)
+- [LPE_EN](../advanced_config/parameter_reference.md#LPE_EN) - LPE (not supported for Fixed-wing).
+  LPE takes its attitude from the Q estimator, so also set `ATT_EN` to 1.
 
 :::warning
-Важливо увімкнути один, і тільки один оцінювач.
+It is important to enable only one estimator, or LPE together with the Q estimator.
 Якщо увімкнено більше одного, використовується перший, хто публікує теми UOrb [vehicle_attitude](../msg_docs/VehicleAttitude.md) або [vehicle_local_position](../msg_docs/VehicleLocalPosition.md).
 Якщо жоден з них не увімкнено, то теми не публікуються.
 :::
 
 :::info
-Для FMU-v2 (тільки) вам також потрібно збудувати PX4 з включенням необхідного оцінювача (наприклад, EKF2: `make px4_fmu-v2`, LPE: `make px4_fmu-v2_lpe`).
-Це потрібно, оскільки FMU-v2 має недостатньо ресурсів для включення обох оцінювачів.
-Інші версії FMU для Pixhawk включають обидва оцінювачі.
+Many boards don't include the Q estimator or LPE in their default firmware, including FMU-v2 and FMU-v6X (FMU-v5 includes the Q estimator but not LPE).
+To use them on such a board, add `CONFIG_MODULES_ATTITUDE_ESTIMATOR_Q=y` (and `CONFIG_MODULES_LOCAL_POSITION_ESTIMATOR=y` for LPE) to the board's `default.px4board` file, or enable them in [boardconfig](../hardware/porting_guide_config.md#px4-menuconfig-setup), and then [build and upload the firmware](../dev_setup/building_px4.md).
+On FMU-v2 you may also need to disable other modules, such as `CONFIG_MODULES_EKF2`, to fit the firmware into 1MB flash.
 :::

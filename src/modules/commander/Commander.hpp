@@ -269,6 +269,7 @@ private:
 	hrt_abstime _led_armed_state_toggle {0};
 #endif
 	hrt_abstime _led_overload_toggle {0};
+	bool _led_off{false};
 
 	hrt_abstime _last_health_and_arming_check{0};
 
@@ -358,6 +359,7 @@ private:
 		(ParamFloat<px4::params::COM_CPU_MAX>)      _param_com_cpu_max,
 		(ParamBool<px4::params::COM_ARM_ON_BOOT>)   _param_com_arm_on_boot,
 		(ParamInt<px4::params::COM_FLTMODE_BOOT>)   _param_com_fltmode_boot,
-		(ParamInt<px4::params::NAV_RCL_ACT>)        _param_nav_rcl_act
+		(ParamInt<px4::params::NAV_RCL_ACT>)        _param_nav_rcl_act,
+		(ParamBool<px4::params::SYS_LED_OFF>)       _param_sys_led_off
 	)
 };

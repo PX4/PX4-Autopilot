@@ -31,16 +31,26 @@
  *
  ****************************************************************************/
 
+/* EVENT
+ * @skip-file
+ */
+
 #include <gtest/gtest.h>
 
 #include "support/geofence_test_helpers.h"
 
+#include <algorithm>
 #include <ostream>
+#include <string>
+#include <vector>
 
 #include <parameters/param.h>
+#include <px4_platform_common/events.h>
 #include <px4_platform_common/posix.h>
 #include <uORB/Subscription.hpp>
+#include <uORB/topics/event.h>
 #include <uORB/topics/geofence_result.h>
+#include <uORB/topics/mavlink_log.h>
 #include <uORB/topics/position_setpoint_triplet.h>
 #include <uORB/topics/vehicle_status.h>
 
@@ -97,6 +107,10 @@ protected:
 		setNavState(vehicle_status_s::NAVIGATION_STATE_AUTO_MISSION);
 		checkAt({0.f, 0.f, kAltitude});
 		clearReposition();
+
+		// Drop what earlier tests and this check sent.
+		sentTexts();
+		sentEvents();
 	}
 
 	void TearDown() override { param_reset_all(); }
@@ -200,7 +214,46 @@ protected:
 
 	bool targetAllowed(const Place &place) { return MissionBaseTestNavigator::targetAllowed(_navigator, target(place)); }
 
+	// Texts sent since the last call, without the tab that marks a text also sent as an event.
+	std::vector<std::string> sentTexts()
+	{
+		std::vector<std::string> texts;
+		mavlink_log_s log{};
+
+		while (_log_sub.update(&log)) {
+			std::string text(reinterpret_cast<const char *>(log.text));
+
+			if (!text.empty() && text.back() == '\t') {
+				text.pop_back();
+			}
+
+			texts.push_back(text);
+		}
+
+		return texts;
+	}
+
+	// IDs of the events sent since the last call.
+	std::vector<uint32_t> sentEvents()
+	{
+		std::vector<uint32_t> ids;
+		event_s event{};
+
+		while (_event_sub.update(&event)) {
+			ids.push_back(event.id);
+		}
+
+		return ids;
+	}
+
+	static bool contains(const std::vector<uint32_t> &ids, uint32_t id)
+	{
+		return std::find(ids.begin(), ids.end(), id) != ids.end();
+	}
+
 	uORB::Subscription _result_sub{ORB_ID(geofence_result)};
+	uORB::Subscription _log_sub{ORB_ID(mavlink_log)};
+	uORB::Subscription _event_sub{ORB_ID(event)};
 };
 
 enum class BreachFenceShape { InclusionPolygon, ExclusionPolygon, InclusionCircle, ExclusionCircle };
@@ -642,6 +695,74 @@ TEST_P(ContGeofenceSourceTest, StaysTriggeredWhileHolding)
 	EXPECT_FALSE(contingencyBreached(checkAt(inside())));
 	EXPECT_TRUE(sourceTriggered(checkAt(between())));
 	EXPECT_GT(reposition().timestamp, first_hold);
+}
+
+// Each geofence reports once that its breach ended.
+TEST_P(ContGeofenceSourceTest, ReportsTheEndOfABreach)
+{
+	setParam("GF_ACTION", static_cast<int32_t>(geofence_result_s::GF_ACTION_WARN));
+	setParam("GF_CONT_ACTION", static_cast<int32_t>(geofence_result_s::GF_ACTION_WARN));
+	enableContGeofence();
+
+	ASSERT_TRUE(emergencyBreached(checkAt(outside())));
+	EXPECT_TRUE(sentTexts().empty());
+
+	ASSERT_FALSE(emergencyBreached(checkAt(between())));
+	EXPECT_EQ(sentTexts(), std::vector<std::string> {"Emergency geofence breach ended"});
+	EXPECT_TRUE(contains(sentEvents(), events::ID("navigator_gf_emer_breach_ended")));
+
+	ASSERT_FALSE(contingencyBreached(checkAt(inside())));
+	EXPECT_EQ(sentTexts(), std::vector<std::string> {"Contingency geofence breach ended"});
+	EXPECT_TRUE(contains(sentEvents(), events::ID("navigator_gf_cont_breach_ended")));
+
+	checkAt(inside());
+	EXPECT_TRUE(sentTexts().empty());
+}
+
+// A loiter after a breach can cross back inside on every orbit. The end is reported once the vehicle has left Hold.
+TEST_P(ContGeofenceSourceTest, ReportsTheEndOfABreachAfterLeavingHold)
+{
+	enableContGeofence();
+
+	ASSERT_TRUE(sourceTriggered(checkAt(between())));
+	setNavState(vehicle_status_s::NAVIGATION_STATE_AUTO_LOITER);
+	ASSERT_TRUE(sourceTriggered(checkAt(inside())));
+	EXPECT_TRUE(sentTexts().empty());
+
+	setNavState(vehicle_status_s::NAVIGATION_STATE_POSCTL);
+	ASSERT_FALSE(contingencyBreached(checkAt(inside())));
+	EXPECT_EQ(sentTexts(), std::vector<std::string> {"Contingency geofence breach ended"});
+}
+
+// With the action None a breach is not reported, so its end is not either. Each geofence has its own action.
+TEST_P(ContGeofenceSourceTest, EndOfABreachFollowsItsOwnAction)
+{
+	enableContGeofence();
+
+	setParam("GF_ACTION", static_cast<int32_t>(geofence_result_s::GF_ACTION_NONE));
+	setParam("GF_CONT_ACTION", static_cast<int32_t>(geofence_result_s::GF_ACTION_WARN));
+	ASSERT_TRUE(emergencyBreached(checkAt(outside())));
+	ASSERT_FALSE(contingencyBreached(checkAt(inside())));
+	EXPECT_EQ(sentTexts(), std::vector<std::string> {"Contingency geofence breach ended"});
+
+	setParam("GF_ACTION", static_cast<int32_t>(geofence_result_s::GF_ACTION_WARN));
+	setParam("GF_CONT_ACTION", static_cast<int32_t>(geofence_result_s::GF_ACTION_NONE));
+	ASSERT_TRUE(emergencyBreached(checkAt(outside())));
+	ASSERT_FALSE(emergencyBreached(checkAt(inside())));
+	EXPECT_EQ(sentTexts(), std::vector<std::string> {"Emergency geofence breach ended"});
+}
+
+// On the ground a breach can end without a flight back. Example: Home moves to where the vehicle landed outside.
+TEST_P(ContGeofenceSourceTest, NoEndOfABreachWhileDisarmed)
+{
+	setParam("GF_ACTION", static_cast<int32_t>(geofence_result_s::GF_ACTION_WARN));
+	setParam("GF_CONT_ACTION", static_cast<int32_t>(geofence_result_s::GF_ACTION_WARN));
+	enableContGeofence();
+	ASSERT_TRUE(emergencyBreached(checkAt(outside())));
+
+	setVehicle(vehicle_status_s::VEHICLE_TYPE_ROTARY_WING, vehicle_status_s::ARMING_STATE_DISARMED);
+	ASSERT_FALSE(emergencyBreached(checkAt(inside())));
+	EXPECT_TRUE(sentTexts().empty());
 }
 
 TEST_P(ContGeofenceSourceTest, CommandedTargetsMustStayInside)

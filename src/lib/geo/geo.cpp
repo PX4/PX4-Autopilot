@@ -66,15 +66,15 @@ void MapProjection::initReference(double lat_0, double lon_0, uint64_t timestamp
 
 void MapProjection::project(double lat, double lon, float &x, float &y) const
 {
-	const double lat_rad = math::radians(lat);
+	project(Latitude{lat}, lon, x, y);
+}
+
+void MapProjection::project(const Latitude &lat, double lon, float &x, float &y) const
+{
 	const double lon_rad = math::radians(lon);
-
-	const double sin_lat = sin(lat_rad);
-	const double cos_lat = cos(lat_rad);
-
 	const double cos_d_lon = cos(lon_rad - _ref_lon);
 
-	const double arg = math::constrain(_ref_sin_lat * sin_lat + _ref_cos_lat * cos_lat * cos_d_lon, -1.0,  1.0);
+	const double arg = math::constrain(_ref_sin_lat * lat.sin_lat + _ref_cos_lat * lat.cos_lat * cos_d_lon, -1.0, 1.0);
 	const double c = acos(arg);
 
 	double k = 1.0;
@@ -83,8 +83,8 @@ void MapProjection::project(double lat, double lon, float &x, float &y) const
 		k = (c / sin(c));
 	}
 
-	x = static_cast<float>(k * (_ref_cos_lat * sin_lat - _ref_sin_lat * cos_lat * cos_d_lon) * CONSTANTS_RADIUS_OF_EARTH);
-	y = static_cast<float>(k * cos_lat * sin(lon_rad - _ref_lon) * CONSTANTS_RADIUS_OF_EARTH);
+	x = static_cast<float>(k * (_ref_cos_lat * lat.sin_lat - _ref_sin_lat * lat.cos_lat * cos_d_lon) * CONSTANTS_RADIUS_OF_EARTH);
+	y = static_cast<float>(k * lat.cos_lat * sin(lon_rad - _ref_lon) * CONSTANTS_RADIUS_OF_EARTH);
 }
 
 void MapProjection::reproject(float x, float y, double &lat, double &lon) const

@@ -183,7 +183,7 @@ void BlockLocalPositionEstimator::mocapCorrect()
 
 void BlockLocalPositionEstimator::mocapCheckTimeout()
 {
-	if (_timeStamp - _time_last_mocap > MOCAP_TIMEOUT) {
+	if (_timeStamp > _time_last_mocap + MOCAP_TIMEOUT) {
 		if (!(_sensorTimeout & SENSOR_MOCAP)) {
 			_sensorTimeout |= SENSOR_MOCAP;
 			_mocapStats.reset();

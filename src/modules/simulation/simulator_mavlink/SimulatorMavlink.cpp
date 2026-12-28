@@ -1306,8 +1306,18 @@ void SimulatorMavlink::run()
 
 	} else if (!_hostname.empty()) {
 		/* resolve hostname */
-		struct hostent *host;
-		host = gethostbyname(_hostname.c_str());
+		struct hostent *host = gethostbyname(_hostname.c_str());
+
+		// Wait for the host, like for the connection below
+		for (int attempt = 0; host == nullptr; attempt++) {
+			if (attempt % 20 == 0) { // Every 10 s, so that other output doesn't hide it
+				PX4_ERR("Failed to resolve host '%s', retrying", _hostname.c_str());
+			}
+
+			system_usleep(500000);
+			host = gethostbyname(_hostname.c_str());
+		}
+
 		memcpy(&_myaddr.sin_addr, host->h_addr_list[0], host->h_length);
 
 		char ip[30];
@@ -1528,7 +1538,8 @@ int SimulatorMavlink::publish_distance_topic(const mavlink_distance_sensor_t *di
 
 	// MAVLink signal_quality: 0 means unknown (-1 in uORB) and 1..100 remaps to 0..100.
 	const int8_t signal_quality = dist_mavlink->signal_quality == 0 ? -1 : 100 * (dist_mavlink->signal_quality - 1) / 99;
-	rangefinder->set_variance(dist_mavlink->covariance * 1e-4f); // cm^2 to m^2
+	// MAVLink covariance: UINT8_MAX means unknown (0 in uORB), otherwise cm^2 to m^2.
+	rangefinder->set_variance(dist_mavlink->covariance == UINT8_MAX ? 0.f : dist_mavlink->covariance * 1e-4f);
 	// update() applies distance-sensor failure injection internally before publishing.
 	rangefinder->update(hrt_absolute_time(), dist_mavlink->current_distance * 0.01f, signal_quality,
 			    dist_mavlink->quaternion);

@@ -43,13 +43,13 @@
 
 #define TIM4_REG(offset) (*(volatile uint32_t *)(STM32_TIM4_BASE + (offset)))
 
-void board_clock_outputs_initialize(void)
-{
-	/* PA8/MCO1 is left unused: the STM32G431 OSD co-processor runs from its
-	 * own crystal (X2), and R80, which would route MCO1 to it, is not fitted.
-	 */
+/* PA8/MCO1 is left unused: the STM32G431 OSD co-processor runs from its
+ * own crystal (X2), and R80, which would route MCO1 to it, is not fitted.
+ */
 
-	/* ICM-42688-P CLKIN: 240 MHz / (15 * 500) = 32 kHz on TIM4_CH3/PD14. */
+/* ICM-42688-P CLKIN: 240 MHz / (15 * 500) = 32 kHz on TIM4_CH3/PD14 (only for non-ST SPI4 IMUs). */
+void board_imu_clkin_start(void)
+{
 	modifyreg32(STM32_RCC_APB1LENR, 0, RCC_APB1LENR_TIM4EN);
 	TIM4_REG(STM32_GTIM_CR1_OFFSET) = 0;
 	TIM4_REG(STM32_GTIM_CCER_OFFSET) = 0;

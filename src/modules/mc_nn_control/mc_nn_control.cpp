@@ -349,7 +349,9 @@ void MulticopterNeuralNetworkControl::ReplyToArmingCheck(int8 request_id)
 	arming_check_reply.mode_req_mission = false;
 	arming_check_reply.mode_req_global_position = false;
 	arming_check_reply.mode_req_prevent_arming = false;
-	arming_check_reply.mode_req_manual_control = false;
+	// Flown with sticks only when they generate the setpoint. Otherwise moving the sticks hands control
+	// back to the pilot (see MAN_OVERRIDE_SPD).
+	arming_check_reply.mode_req_manual_control = _param_mc_nn_manl_ctrl.get();
 	_arming_check_reply_pub.publish(arming_check_reply);
 }
 

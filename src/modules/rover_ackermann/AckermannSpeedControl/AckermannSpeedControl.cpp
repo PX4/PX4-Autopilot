@@ -134,3 +134,14 @@ bool AckermannSpeedControl::runSanityChecks()
 
 	return ret;
 }
+
+void AckermannSpeedControl::reset()
+{
+	_pid_speed.resetIntegral();
+	_speed_setpoint = NAN;
+	_adjusted_speed_setpoint.setForcedValue(0.f);
+
+	// Drop setpoints published while the controller was idle, they belong to an earlier mode
+	surface_vehicle_speed_setpoint_s stale_speed_setpoint{};
+	_surface_vehicle_speed_setpoint_sub.update(&stale_speed_setpoint);
+}

@@ -31,6 +31,7 @@ Used by .github/workflows/clang-tidy.yml as a pre-filter for the
 """
 
 import argparse
+import importlib.util
 import json
 import os
 import subprocess
@@ -60,6 +61,15 @@ def load_db_files(build_dir):
     return paths
 
 
+def vendored_dirs():
+    """Vendored directories, from the gating run's list, matched on a '/' boundary."""
+    path = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'run-clang-tidy-pr.py')
+    spec = importlib.util.spec_from_file_location('run_clang_tidy_pr', path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return tuple(d.rstrip('/') + '/' for d in module.VENDORED)
+
+
 def changed_files(base_ref):
     out = subprocess.check_output(
         ['git', 'diff', '--name-only', '{}...HEAD'.format(base_ref)],
@@ -68,8 +78,10 @@ def changed_files(base_ref):
     return [line.strip() for line in out.splitlines() if line.strip()]
 
 
-def keep_file(path, db_files):
+def keep_file(path, db_files, vendored):
     """Decide whether to keep this path in the filtered diff."""
+    if path.startswith(vendored):
+        return False
     ext = os.path.splitext(path)[1].lower()
     if ext in HEADER_EXTS:
         return not path.startswith(EXCLUDED_HEADER_DIRS)
@@ -98,13 +110,14 @@ def main():
     db_files = load_db_files(args.build_dir)
     changed = changed_files(args.base_ref)
 
-    keep = [p for p in changed if keep_file(p, db_files)]
+    vendored = vendored_dirs()
+    keep = [p for p in changed if keep_file(p, db_files, vendored)]
     dropped = [p for p in changed if p not in keep]
 
     print('clang-tidy-diff-filter: kept {} of {} changed files'.format(
         len(keep), len(changed)))
     if dropped:
-        print('  dropped (not in compile_commands.json or not source/header):')
+        print('  dropped (vendored, not in compile_commands.json, or not source/header):')
         for p in dropped:
             print('    {}'.format(p))
 

@@ -69,7 +69,7 @@ Order from [Zenithra Tech](https://www.zenithratech.com/solutions/components).
 | UART5  | /dev/ttyS3 | TEL1     |
 | USART6 | /dev/ttyS4 | RC       |
 | UART7  | /dev/ttyS5 | TEL2     |
-| UART8  | /dev/ttyS6 | UART6    |
+| UART8  | /dev/ttyS6 | UART8    |
 
 ## Connectors & Pinout
 

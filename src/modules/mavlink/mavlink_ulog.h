@@ -80,11 +80,11 @@ public:
 	static MavlinkULog *try_start(int datarate, float max_rate_factor, uint32_t target_system, uint8_t target_component);
 
 	/**
-	 * stop the stream. It also deletes the singleton object, so make sure cleanup
-	 * all pointers to it.
+	 * stop the stream if stream is still the live singleton. This deletes the
+	 * singleton object, so callers must clear their pointer first.
 	 * thread-safe
 	 */
-	void stop();
+	static void stop(MavlinkULog *stream);
 
 	/**
 	 * periodic update method: check for ulog stream messages and handle retransmission.
@@ -92,8 +92,18 @@ public:
 	 */
 	int handle_update(mavlink_channel_t channel);
 
-	/** ack from mavlink for a data message */
-	void handle_ack(mavlink_logging_ack_t ack);
+	/**
+	 * ack from mavlink for a data message.
+	 * Validates stream against the live singleton under _lock before dereferencing it.
+	 */
+	static void handle_ack(MavlinkULog *stream, const mavlink_logging_ack_t &ack);
+
+	/**
+	 * Copy the current and maximum data rates if stream is still the live singleton.
+	 * The copy is done under _lock, which also protects deletion.
+	 * @return true if the rates were copied
+	 */
+	static bool get_data_rates(const MavlinkULog *stream, float &current_data_rate, float &maximum_data_rate);
 
 	/** this is called when we got an vehicle_command_ack from the logger */
 	void start_ack_received();

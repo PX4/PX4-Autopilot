@@ -34,3 +34,9 @@
 px4_add_library(arch_tone_alarm
 	ToneAlarmInterface.cpp
 )
+
+if(APPLE)
+	target_link_libraries(arch_tone_alarm PRIVATE "-framework AudioToolbox")
+else()
+	target_link_libraries(arch_tone_alarm PRIVATE ${CMAKE_DL_LIBS})
+endif()

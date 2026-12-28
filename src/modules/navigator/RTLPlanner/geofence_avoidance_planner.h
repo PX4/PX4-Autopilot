@@ -223,9 +223,8 @@ private:
 	 * @param start_local             Candidate start in the planner's local frame.
 	 * @param destination_directly_reachable Set true if the destination itself is visible from
 	 *                                start_local (no detour needed).
-	 * @return Index of the cheapest visible intermediate node (>= 1), or -1 if none is visible.
-	 *         Note: destination_directly_reachable being true with a returned -1 means the
-	 *         destination is reachable but no intermediate node is cheaper.
+	 * @return Index of the cheapest visible intermediate node (>= 1), or -1 if the
+	 *         destination is directly reachable or no detour is available.
 	 */
 	int findBestStartingNode(const matrix::Vector2f &start_local, bool &destination_directly_reachable) const;
 

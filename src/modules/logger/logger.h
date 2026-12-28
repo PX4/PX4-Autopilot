@@ -171,6 +171,7 @@ private:
 
 	static constexpr int		MAX_MISSION_TOPICS_NUM = 5; /**< Maximum number of mission topics */
 	static constexpr unsigned	MAX_NO_LOGFILE = 999;	/**< Maximum number of log files */
+	static constexpr unsigned	MAX_QUEUED_MESSAGES_PER_LOOP = 8; /**< Most messages of one queued topic written per loop */
 	static constexpr const char	*LOG_ROOT[(int)LogType::Count] = {
 		PX4_STORAGEDIR "/log",
 		CONFIG_BOARD_ROOT_PATH "/mission_log"

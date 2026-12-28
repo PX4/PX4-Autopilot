@@ -175,7 +175,7 @@ namespace
 
 std::vector<uavcan::RxFrame> serializeTransfer(const Transfer& transfer)
 {
-    const bool need_crc = transfer.payload.length() > (sizeof(uavcan::CanFrame::data) - 1);
+    const bool need_crc = transfer.payload.length() > uavcan::Frame::ClassicPayloadCapacity;
 
     std::vector<uint8_t> raw_payload;
     if (need_crc)

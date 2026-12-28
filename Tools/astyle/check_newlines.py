@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
 """
-Check that tracked text files end in exactly one newline: a missing one breaks
+Check that text files end in exactly one newline: a missing one breaks
 the POSIX definition of a line, more than one fails trailing whitespace checks.
 
 Usage:
-    check_newlines.py                 check all tracked text files outside docs/
-    check_newlines.py FILE...         check only the given files
-    check_newlines.py --fix [FILE...] add a missing or remove extra newlines
+    check_newlines.py FILE...         check the given files
+    check_newlines.py --fix FILE...   add a missing or remove extra newlines
+
+The newlines hooks in .pre-commit-config.yaml select the files.
 
 Only the last bytes of each file are read, so checking the whole tree is fast
 enough to run as part of make format.
@@ -14,20 +15,7 @@ enough to run as part of make format.
 
 import argparse
 import os
-import subprocess
 import sys
-
-
-def text_files():
-    """Tracked files git does not consider binary, excluding docs/, relative to the repository root."""
-    result = subprocess.run(['git', 'grep', '--cached', '-Il', '-z', '', '--', ':!docs/*'],
-                            capture_output=True, check=False)
-
-    if result.returncode not in (0, 1):  # 1: no match
-        sys.stderr.write(result.stderr.decode(errors='replace'))
-        sys.exit(result.returncode)
-
-    return [p.decode() for p in result.stdout.split(b'\0') if p]
 
 
 def line_ending(f, size):
@@ -84,19 +72,10 @@ def check(path, fix):
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('--fix', action='store_true', help='fix the files in place')
-    parser.add_argument('files', nargs='*', help='files to check (default: all tracked text files outside docs/)')
+    parser.add_argument('files', nargs='*', help='files to check')
     args = parser.parse_args()
 
-    if args.files:
-        files = args.files
-
-    else:
-        top = subprocess.run(['git', 'rev-parse', '--show-toplevel'],
-                             capture_output=True, text=True, check=True).stdout.strip()
-        os.chdir(top)
-        files = text_files()
-
-    ok = all([check(path, args.fix) for path in files])
+    ok = all([check(path, args.fix) for path in args.files])
     return 0 if ok else 1
 
 

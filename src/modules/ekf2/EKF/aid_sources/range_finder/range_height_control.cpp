@@ -272,12 +272,19 @@ void Ekf::controlRangeHaglFusion(const imuSample &imu_sample)
 			}
 		}
 
-	} else if ((_control_status.flags.rng_hgt || _control_status.flags.rng_terrain)
-		   && !isNewestSampleRecent(_time_last_range_buffer_push, 2 * estimator::sensor::RNG_MAX_INTERVAL)) {
-		// No data anymore. Stop until it comes back.
-		ECL_WARN("stopping %s fusion, no data", HGT_SRC_NAME);
-		stopRngHgtFusion();
-		stopRngTerrFusion();
+	} else if (_control_status.flags.rng_hgt || _control_status.flags.rng_terrain) {
+		if (!isNewestSampleRecent(_time_last_range_buffer_push, 2 * estimator::sensor::RNG_MAX_INTERVAL)) {
+			// No data anymore. Stop until it comes back.
+			ECL_WARN("stopping %s fusion, no data", HGT_SRC_NAME);
+			stopRngHgtFusion();
+			stopRngTerrFusion();
+
+		} else if (isTimedOut(_range_sensor.getSampleAddress()->time_us, 2 * estimator::sensor::RNG_MAX_INTERVAL)) {
+			// Data is still received but its timestamps do not reach the fusion time horizon
+			ECL_WARN("stopping %s fusion, data not usable", HGT_SRC_NAME);
+			stopRngHgtFusion();
+			stopRngTerrFusion();
+		}
 	}
 }
 

@@ -1077,7 +1077,7 @@ MavlinkReceiver::handle_message_optical_flow_rad(mavlink_message_t *msg)
 
 	sensor_optical_flow_s sensor_optical_flow{};
 
-	sensor_optical_flow.timestamp_sample = hrt_absolute_time();
+	sensor_optical_flow.timestamp_sample = _mavlink_timesync.sync_stamp(flow.time_usec);
 	sensor_optical_flow.device_id = device_id.devid;
 
 	sensor_optical_flow.pixel_flow[0] = flow.integrated_x;
@@ -1202,7 +1202,8 @@ MavlinkReceiver::handle_message_distance_sensor(mavlink_message_t *msg)
 	ds.min_distance     = static_cast<float>(dist_sensor.min_distance) * 1e-2f;     /* cm to m */
 	ds.max_distance     = static_cast<float>(dist_sensor.max_distance) * 1e-2f;     /* cm to m */
 	ds.current_distance = static_cast<float>(dist_sensor.current_distance) * 1e-2f; /* cm to m */
-	ds.variance         = dist_sensor.covariance * 1e-4f;                           /* cm^2 to m^2 */
+	// MAVLink covariance: UINT8_MAX means unknown (0 in uORB), otherwise cm^2 to m^2
+	ds.variance         = dist_sensor.covariance == UINT8_MAX ? 0.f : dist_sensor.covariance * 1e-4f;
 	ds.h_fov            = dist_sensor.horizontal_fov;
 	ds.v_fov            = dist_sensor.vertical_fov;
 	ds.q[0]             = dist_sensor.quaternion[0];
@@ -2296,7 +2297,8 @@ MavlinkReceiver::handle_message_serial_control(mavlink_message_t *msg)
 		SerialPassthrough::startForDevice(serial_control_mavlink.device, serial_control_mavlink.baudrate);
 		SerialPassthrough *sp = SerialPassthrough::get_instance_for_device(serial_control_mavlink.device);
 
-		if (sp && serial_control_mavlink.count > 0) {
+		if (sp && serial_control_mavlink.count > 0 &&
+		    serial_control_mavlink.count <= sizeof(serial_control_mavlink.data)) {
 			sp->pushFromMavlink(serial_control_mavlink.data,
 					    serial_control_mavlink.count,
 					    msg->sysid, msg->compid,
@@ -2345,11 +2347,7 @@ MavlinkReceiver::handle_message_logging_ack(mavlink_message_t *msg)
 	mavlink_logging_ack_t logging_ack;
 	mavlink_msg_logging_ack_decode(msg, &logging_ack);
 
-	MavlinkULog *ulog_streaming = _mavlink.get_ulog_streaming();
-
-	if (ulog_streaming) {
-		ulog_streaming->handle_ack(logging_ack);
-	}
+	_mavlink.handle_ulog_ack(logging_ack);
 }
 
 void
@@ -4357,7 +4355,7 @@ MavlinkReceiver::run()
 
 		CheckHeartbeats(t);
 
-		if (t - last_send_update > timeout * 1000) {
+		if (t > last_send_update + timeout * 1000) {
 			_mission_manager.check_active_mission();
 			_mavlink.lock_send();
 			_mission_manager.send();

@@ -366,6 +366,7 @@ CanTxQueuePerfCounters CanIOManager::getTxQueuePerfCounters(uint8_t iface_index)
     cnt.rejected_frames = tx_queues_[iface_index]->getRejectedFrameCount();
     cnt.expired_frames = tx_queues_[iface_index]->getExpiredFrameCount();
     cnt.out_of_memory_frames = tx_queues_[iface_index]->getOutOfMemoryFrameCount();
+    cnt.used_blocks = tx_queues_[iface_index]->getNumUsedBlocks();
     cnt.peak_used_blocks = tx_queues_[iface_index]->getPeakNumUsedBlocks();
     cnt.block_limit = tx_queues_[iface_index]->getBlockLimit();
     return cnt;
@@ -506,7 +507,12 @@ int CanIOManager::receive(CanRxFrame& out_frame, MonotonicTime blocking_deadline
         {
             if (masks.write & (1 << i))
             {
+#if UAVCAN_TX_DRAIN_UNTIL_REFUSED
+                // A driver with no TX-complete event gets polled only this often, so fill every free mailbox
+                while (sendFromTxQueue(i) > 0) { }
+#else
                 (void)sendFromTxQueue(i);  // It may fail, we don't care. Requested operation was receive, not send.
+#endif
             }
         }
 

@@ -1,43 +1,75 @@
-# This workflow will triage pull requests and apply labels based on the
-# PR title and paths that are modified in the pull request.
-# The path labels are set up in .github/labeler.yml, the scope label in
-# Tools/ci/label_pr_scope.py
+# Labels a PR from its title and changed files: the type label from the title,
+# path labels from .github/labeler.yml, the scope label from
+# Tools/ci/label_pr_scope.py.
+#
+# By default GitHub blocks pull_request_target in public repositories, and a
+# fork PR's token is read-only under pull_request. So this runs on
+# workflow_run once Commit Quality completes, with a write token. It must
+# never run PR code: the checkout takes Tools/ci from main, and the PR is read
+# only through the API.
 #
 # See: https://github.com/actions/labeler
 
 name: Labeler
 on:
-  pull_request_target:
-    types: [opened, edited, synchronize, reopened, ready_for_review]
+  workflow_run:
+    workflows: ["Commit Quality"]
+    types: [completed]
 
 permissions:
   contents: read
 
 # Runs that overlap would race to add and remove the scope label.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number }}
+  group: ${{ github.workflow }}-${{ github.event.workflow_run.head_repository.full_name }}-${{ github.event.workflow_run.head_branch }}
   cancel-in-progress: true
 
 jobs:
-  label:
+  find-pr:
+    if: github.event.workflow_run.event == 'pull_request' && github.event.workflow_run.conclusion != 'cancelled'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      prs: ${{ steps.find.outputs.prs }}
+    steps:
+    - uses: actions/checkout@v6
+      with:
+        sparse-checkout: Tools/ci
+        fetch-depth: 1
 
+    - id: find
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: |
+        prs="$(python3 Tools/ci/workflow_run_pr.py)"
+        echo "prs=$prs" >> "$GITHUB_OUTPUT"
+
+  label:
+    needs: find-pr
+    if: needs.find-pr.outputs.prs != '[]'
     runs-on: ubuntu-latest
     permissions:
       contents: read
       issues: write
       pull-requests: write
+    strategy:
+      matrix:
+        pr: ${{ fromJSON(needs.find-pr.outputs.prs) }}
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      PR_NUMBER: ${{ matrix.pr }}
 
     steps:
     - name: Label PR title type
-      env:
-        GH_TOKEN: ${{ github.token }}
-        GH_REPO: ${{ github.repository }}
-        PR_NUMBER: ${{ github.event.pull_request.number }}
-        PR_TITLE: ${{ github.event.pull_request.title }}
       run: |
         set -euo pipefail
 
-        if [[ ! "$PR_TITLE" =~ ^(feat|fix|docs|style|refactor|perf|test|build|ci|chore|revert)\([a-zA-Z0-9_./-]+\)!?:\ .{5,}$ ]]; then
+        pr_title="$(gh pr view "$PR_NUMBER" --json title --jq .title)"
+
+        if [[ ! "$pr_title" =~ ^(feat|fix|docs|style|refactor|perf|test|build|ci|chore|revert)\([a-zA-Z0-9_./-]+\)!?:\ .{5,}$ ]]; then
           echo "No conventional commit type detected; Commit Quality validates title format."
           exit 0
         fi
@@ -66,15 +98,12 @@ jobs:
     - uses: actions/labeler@v6
       with:
         repo-token: "${{ secrets.GITHUB_TOKEN }}"
+        pr-number: ${{ matrix.pr }}
 
-    # pull_request_target checks out the base branch: the script never runs PR code.
     - uses: actions/checkout@v6
       with:
         sparse-checkout: Tools/ci
         fetch-depth: 1
 
     - name: Label PR scope
-      env:
-        GH_TOKEN: ${{ github.token }}
-        PR_NUMBER: ${{ github.event.pull_request.number }}
       run: python3 Tools/ci/label_pr_scope.py --pr "$PR_NUMBER"

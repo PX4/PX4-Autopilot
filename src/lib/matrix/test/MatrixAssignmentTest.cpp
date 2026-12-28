@@ -74,6 +74,10 @@ TEST(MatrixAssignmentTest, Assignment)
 	EXPECT_TRUE(m_nan.isAllNan());
 	EXPECT_FALSE(m_nan.isAllFinite());
 
+	EXPECT_TRUE((nans<float, 3, 3>().isAllNan()));
+	const Vector2d v_nan = nans<double, 2, 1>();
+	EXPECT_TRUE(v_nan.isAllNan());
+
 	float data2d[3][3] = {
 		{1, 2, 3},
 		{4, 5, 6},

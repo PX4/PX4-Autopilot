@@ -35,6 +35,8 @@ If it is not visible the vehicle immediately performs a _normal_ landing at the 
 
 ### Landing Phases
 
+The landing point is the land waypoint of a mission or Return, or the current position when the _Precision Land_ mode is entered.
+
 A precision landing has three phases:
 
 1. **Horizontal approach:** The vehicle approaches the target horizontally while keeping its current altitude.

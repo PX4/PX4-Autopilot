@@ -130,6 +130,7 @@ struct ProjectionContext {
 	RouteProjectionCandidate route_projection{};
 	SegmentPositions route_segment_positions{}; /**< Both ends of route_projection's segment. A landing leg ends at its start altitude. */
 	float route_length{0.f};
+	int32_t route_start_index{-1};
 	int32_t route_end_index{-1};
 	SegmentDistanceAlong loop_bounds{}; /**< Along-route distances of both exits when route_projection is on a loop. */
 	/** Required VTOL state on the vehicle's projected segment, resolved once per planning pass. */

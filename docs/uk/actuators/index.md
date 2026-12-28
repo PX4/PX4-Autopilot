@@ -4,6 +4,8 @@
 
 - [Розподіл приводів](../config/actuators.md) — Налаштування виводів керуючого контролера для конкретних функцій та типів ЕСП/сервоприводів.
 
+- [GPIO Outputs](../config/actuators.md#gpio-outputs) — Use individual FMU PWM (or PCA9685) outputs as plain on/off outputs, for example to switch a relay or LED.
+
 - [ESCs & двигуни](../peripherals/esc_motors.md) — ESCs такі як[DShot](../peripherals/dshot.md) (рекомендовано) та DroneCAN.
 
 - [ESC Калібрування](../advanced_config/esc_calibration.md) — Калібрування для ЕСП зі звичайним PWM (не потрібно для ESC/сервоприводів з DShot/CAN).

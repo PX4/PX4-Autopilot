@@ -113,7 +113,6 @@ private:
 	status _status{};
 
 	void constrainStateVar();
-	float computeKalmanGain(float innov_var) const;
 
 	/*
 	 * Compute the ratio between the Normalized Innovation Squared (NIS)

@@ -91,8 +91,7 @@
 #define BOARD_VBUS                     MK_GPIO_INPUT(GPIO_OTGFS_VBUS)
 
 //#define USE_VBUS_PULL_DOWN
-#define INTERFACE_USART                1
-#define INTERFACE_USART_CONFIG         "/dev/ttyS0,115200"
+#define INTERFACE_USART                0
 #define BOARD_TYPE                     1225
 #define _FLASH_KBYTES                  (*(uint32_t *)0x1FF1E880)
 #define BOARD_FLASH_SECTORS            (15)
@@ -124,9 +123,9 @@
 #endif
 
 #ifndef BOOT_DEVICES_SELECTION
-#  define BOOT_DEVICES_SELECTION (USB0_DEV|SERIAL0_DEV|SERIAL1_DEV)
+#  define BOOT_DEVICES_SELECTION USB0_DEV
 #endif
 
 #ifndef BOOT_DEVICES_FILTER_ONUSB
-#  define BOOT_DEVICES_FILTER_ONUSB (USB0_DEV|SERIAL0_DEV|SERIAL1_DEV)
+#  define BOOT_DEVICES_FILTER_ONUSB USB0_DEV
 #endif

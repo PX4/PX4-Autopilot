@@ -265,7 +265,7 @@ gst-launch-1.0 -v udpsrc port=5600 \
 
 #### Multi-Sensor Simulation
 
-Gazebo can simulate multple sensor instancs for GNSS, IMU, barometer and magnetometer, which is useful for testing failover and multi-EKF.
+Gazebo can simulate multiple sensor instances for GNSS, IMU, barometer and magnetometer, which is useful for testing failover and multi-EKF.
 
 To support additional sensors they must first be added in the model sdf file following the same convention as primary sensors, but with `_1`, `_2` added at the end of their name.
 

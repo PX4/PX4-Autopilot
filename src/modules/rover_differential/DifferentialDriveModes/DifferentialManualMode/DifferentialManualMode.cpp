@@ -54,10 +54,8 @@ void DifferentialManualMode::updateParams()
 
 void DifferentialManualMode::manual()
 {
-	manual_control_setpoint_s manual_control_setpoint{};
-	_manual_control_setpoint_sub.copy(&manual_control_setpoint);
-	const RoverControl::ManualSticks sticks = RoverControl::mapSticks(manual_control_setpoint,
-			_param_ro_stick_map.get());
+	_sticks.checkAndUpdateStickInputs();
+	const RoverControl::ManualSticks sticks = _sticks.getManualSticks();
 	surface_vehicle_steering_setpoint_s surface_vehicle_steering_setpoint{};
 	surface_vehicle_steering_setpoint.timestamp = hrt_absolute_time();
 	surface_vehicle_steering_setpoint.normalized_steering_setpoint = _param_rd_yaw_stk_gain.get() * math::superexpo<float>
@@ -72,12 +70,11 @@ void DifferentialManualMode::manual()
 
 void DifferentialManualMode::manualParking()
 {
-	manual_control_setpoint_s manual_control_setpoint{};
-	_manual_control_setpoint_sub.copy(&manual_control_setpoint);
+	_sticks.checkAndUpdateStickInputs();
 
 	const float max_throttle = _param_ro_park_thr_max.get();
-	const float throttle_left = max_throttle * manual_control_setpoint.throttle;
-	const float throttle_right = max_throttle * manual_control_setpoint.pitch;
+	const float throttle_left = max_throttle * _sticks.getTankLeft();
+	const float throttle_right = max_throttle * _sticks.getTankRight();
 
 	surface_vehicle_thrust_setpoint_s surface_vehicle_thrust_setpoint{};
 	surface_vehicle_thrust_setpoint.timestamp = hrt_absolute_time();
@@ -92,10 +89,8 @@ void DifferentialManualMode::manualParking()
 
 void DifferentialManualMode::acro()
 {
-	manual_control_setpoint_s manual_control_setpoint{};
-	_manual_control_setpoint_sub.copy(&manual_control_setpoint);
-	const RoverControl::ManualSticks sticks = RoverControl::mapSticks(manual_control_setpoint,
-			_param_ro_stick_map.get());
+	_sticks.checkAndUpdateStickInputs();
+	const RoverControl::ManualSticks sticks = _sticks.getManualSticks();
 	surface_vehicle_thrust_setpoint_s surface_vehicle_thrust_setpoint{};
 	surface_vehicle_thrust_setpoint.timestamp = hrt_absolute_time();
 	surface_vehicle_thrust_setpoint.x = sticks.forward;
@@ -117,25 +112,22 @@ void DifferentialManualMode::stab()
 		_vehicle_yaw = matrix::Eulerf(vehicle_attitude_quaternion).psi();
 	}
 
-	manual_control_setpoint_s manual_control_setpoint{};
-	_manual_control_setpoint_sub.copy(&manual_control_setpoint);
-	const RoverControl::ManualSticks sticks = RoverControl::mapSticks(manual_control_setpoint,
-			_param_ro_stick_map.get());
+	_sticks.checkAndUpdateStickInputs();
+	const RoverControl::ManualSticks sticks = _sticks.getManualSticks();
 	surface_vehicle_thrust_setpoint_s surface_vehicle_thrust_setpoint{};
 	surface_vehicle_thrust_setpoint.timestamp = hrt_absolute_time();
 	surface_vehicle_thrust_setpoint.x = sticks.forward;
 	surface_vehicle_thrust_setpoint.y = 0.f;
 	_surface_vehicle_thrust_setpoint_pub.publish(surface_vehicle_thrust_setpoint);
 
-	if (fabsf(sticks.yaw) > FLT_EPSILON
-	    || fabsf(surface_vehicle_thrust_setpoint.x) < FLT_EPSILON) {
+	if (fabsf(sticks.yaw) > FLT_EPSILON) {
 		_stab_yaw_setpoint = NAN;
 
 		// Rate control
 		surface_vehicle_rate_setpoint_s surface_vehicle_rate_setpoint{};
 		surface_vehicle_rate_setpoint.timestamp = hrt_absolute_time();
-		surface_vehicle_rate_setpoint.yaw_rate_setpoint = _max_yaw_rate * math::superexpo<float>(math::deadzone(
-					sticks.yaw, _param_ro_yaw_stick_dz.get()), _param_ro_yaw_expo.get(), _param_ro_yaw_supexpo.get());
+		surface_vehicle_rate_setpoint.yaw_rate_setpoint = _max_yaw_rate * math::superexpo<float>(sticks.yaw, _param_ro_yaw_expo.get(),
+				_param_ro_yaw_supexpo.get());
 		_surface_vehicle_rate_setpoint_pub.publish(surface_vehicle_rate_setpoint);
 
 		// Set uncontrolled setpoint invalid
@@ -171,10 +163,8 @@ void DifferentialManualMode::position()
 		_curr_pos_ned = Vector2f(vehicle_local_position.x, vehicle_local_position.y);
 	}
 
-	manual_control_setpoint_s manual_control_setpoint{};
-	_manual_control_setpoint_sub.copy(&manual_control_setpoint);
-	const RoverControl::ManualSticks sticks = RoverControl::mapSticks(manual_control_setpoint,
-			_param_ro_stick_map.get());
+	_sticks.checkAndUpdateStickInputs();
+	const RoverControl::ManualSticks sticks = _sticks.getManualSticks();
 
 	const float speed_setpoint = math::interpolate<float>(sticks.forward,
 				     -1.f, 1.f, -_param_ro_speed_lim.get(), _param_ro_speed_lim.get());
@@ -192,8 +182,8 @@ void DifferentialManualMode::position()
 		// Rate control
 		surface_vehicle_rate_setpoint_s surface_vehicle_rate_setpoint{};
 		surface_vehicle_rate_setpoint.timestamp = hrt_absolute_time();
-		surface_vehicle_rate_setpoint.yaw_rate_setpoint = _max_yaw_rate * math::superexpo<float>(math::deadzone(
-					sticks.yaw, _param_ro_yaw_stick_dz.get()), _param_ro_yaw_expo.get(), _param_ro_yaw_supexpo.get());
+		surface_vehicle_rate_setpoint.yaw_rate_setpoint = _max_yaw_rate * math::superexpo<float>(sticks.yaw, _param_ro_yaw_expo.get(),
+				_param_ro_yaw_supexpo.get());
 		_surface_vehicle_rate_setpoint_pub.publish(surface_vehicle_rate_setpoint);
 
 		// Set uncontrolled setpoints invalid

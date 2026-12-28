@@ -229,7 +229,7 @@ sbus1_output(int sbus_fd, uint16_t *values, uint16_t num_values)
 
 	now = hrt_absolute_time();
 
-	if ((now - last_txframe_time) > sbus1_frame_delay) {
+	if (now > last_txframe_time + sbus1_frame_delay) {
 		last_txframe_time = now;
 		uint8_t	oframe[SBUS_FRAME_SIZE] = { 0x0f };
 

@@ -180,6 +180,11 @@ private:
 	void add_high_rate_sensors_topics();
 
 	/**
+	 * @return number of IMUs ekf2 is configured to run an instance on
+	 */
+	static uint8_t configured_ekf2_imu_instances();
+
+	/**
 	 * add a logged topic (called by add_topic() above).
 	 * @return true on success
 	 */

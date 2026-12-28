@@ -13,7 +13,21 @@ Ground stations may display _disarmed_ for pre-armed vehicles.
 시동전의 기체는 기술적으로 타당하지는 않지만, "안전"한 상태입니다.
 :::
 
-Users can control progression though these states using a [safety switch](../getting_started/px4_basic_concepts.md#safety-switch) on the vehicle (optional) _and_ an [arming switch/button](#arm_disarm_switch), [arming gesture](#arm_disarm_gestures), or _MAVLink command_ on the ground controller:
+## Vehicle Arming vs Payload Arming {#vehicle_vs_payload_arming}
+
+PX4 messages refer to the armed state as _vehicle arming_ (for example "Vehicle armed by RC switch" or "Vehicle arming denied: calibrating").
+
+Arming the vehicle enables all PX4 actuator outputs (for example PWM, DShot, DroneCAN and PX4IO outputs).
+This includes motors, control surfaces and other servos, landing gear, [grippers](../peripherals/gripper.md), [parachute](../peripherals/parachute.md) outputs, and engine ignition.
+If pre-arming is enabled ([COM_PREARM_MODE](#COM_PREARM_MODE)), all outputs except motors are already active before the vehicle is armed, including parachute, gripper and [engine](../actuators/internal_combustion_engine.md#actuator-configuration) outputs.
+
+Vehicle arming does not affect devices that PX4 controls over MAVLink rather than through an actuator output, such as MAVLink gimbals and cameras.
+It also does not cover payloads that have their own arm state and are controlled outside PX4, for example through a companion computer.
+Arming or disarming the vehicle does not change the state of such a payload.
+
+## Arming Controls {#arming_controls}
+
+Users can control progression through the disarmed, pre-armed and armed states using a [safety switch](../getting_started/px4_basic_concepts.md#safety-switch) on the vehicle (optional) _and_ an [arming switch/button](#arm_disarm_switch), [arming gesture](#arm_disarm_gestures), or _MAVLink command_ on the ground controller:
 
 - A _safety switch_ is a control _on the vehicle_ that must be engaged before the vehicle can be armed, and which may also prevent pre-arming (depending on the configuration).
   보통 안전 스위치는 GPS 장치에 붙어있으나, 별도의 부품으로 공급되기도 합니다.
@@ -30,16 +44,13 @@ Users can control progression though these states using a [safety switch](../get
 
 - MAVLink commands can also be sent by a ground control station to pre-arm, arm, or disarm a vehicle.
 
-PX4는 시동 후 일정 시간 내에 이륙하지 않고, 착륙 후 수동으로 시동 해제하지 않으면, 기체의 시동은 자동으로 해제됩니다.
-이것은 시동이 걸린 기체가 지상에서 안전사고를 유발할 수 있는 시간을 줄입니다.
-
 PX4 allows you to configure how pre-arming, arming and disarming work using parameters (which can be edited in _QGroundControl_ via the [parameter editor](../advanced_config/parameters.md)), as described in the following sections.
 
 :::tip
 Arming/disarming parameters can be found in [Parameter Reference > Commander](../advanced_config/parameter_reference.md#commander) (search for `COM_ARM_*` and `COM_DISARM_*`).
 :::
 
-## Arming/Disarming Gestures {#arm_disarm_gestures}
+### Arming/Disarming Gestures {#arm_disarm_gestures}
 
 기본적으로, 기체는 무선조종장치의 추진 제어 스틱과 방위 제어 스틱을 움직인 후  잠깐 동안 또는 1초 동안 상태를 유지하면 시동을 걸거나 시동을 해제할 수 있습니다.
 
@@ -62,7 +73,7 @@ In manually piloted modes without altitude control, such as Stabilized, Acro, an
 | -------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | <a id="MAN_ARM_GESTURE"></a>[MAN_ARM_GESTURE](../advanced_config/parameter_reference.md#MAN_ARM_GESTURE) | Enable arm/disarm stick guesture. `0`: Disabled, `1`: Enabled (default). |
 
-## Arming Button/Switch {#arm_disarm_switch}
+### Arming Button/Switch {#arm_disarm_switch}
 
 An _arming button_ or "momentary switch" can be configured to trigger arm/disarm _instead_ of [gesture-based arming](#arm_disarm_gestures) (setting an arming switch disables arming gestures).
 The button should be held down for one second to arm (when disarmed) or disarm (when armed).
@@ -87,6 +98,7 @@ The switch can also be set as part of _QGroundControl_ [Flight Mode](../config/f
 ## 자동 시동 끄기
 
 기본적으로, 기체는 착륙시 시동 해제 되며, 시동후 이륙 시간이 너무 오래 걸리면 자동으로 시동 해제됩니다.
+이것은 시동이 걸린 기체가 지상에서 안전사고를 유발할 수 있는 시간을 줄입니다.
 이 기능은 다음 시간 제한을 사용하여 설정됩니다.
 
 | Parameter                                                                                                                                             | 설명                                                                                                                                 |

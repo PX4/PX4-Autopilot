@@ -5,7 +5,7 @@ This section complements the existing [Airspeed Validation](../advanced_config/a
 :::
 
 The airspeed scale is used by PX4 to convert the measured airspeed (indicated airspeed) to the calibrated airspeed.
-This scale can be set by [ASPD_SCALE_n](../advanced_config/parameter_reference.md#ASPD_SCALE_1), and logged in [AirspeedWind.msg](../msg_docs/AirspeedWind.md).
+This scale can be set by [ASPD_SCALE_n](../advanced_config/parameter_reference.md#ASPD_SCALE_1), and logged in [AirspeedValidatorStatus.msg](../msg_docs/AirspeedValidatorStatus.md).
 
 `n` identifies the sensor by its calibration entry: `ASPD_SCALE_1` belongs to the sensor recorded in `CAL_DPRES0_ID`, `ASPD_SCALE_2` to `CAL_DPRES1_ID`, and so on.
 With a single airspeed sensor this is always `ASPD_SCALE_1`.
@@ -40,11 +40,11 @@ PX4 uses a two-stage approach to robustly estimate the scale:
 
 1. **Continuous EKF Estimation**: A wind estimator constantly compares your measured airspeed against what it expects based on ground velocity (from GNSS) and estimated wind.
    If there's a consistent bias, it adjusts the scale estimate.
-   The estimated scale is logged in the `AirspeedWind.msg` as the `tas_scale_raw`.
+   The estimated scale is logged in the `AirspeedValidatorStatus.msg` as the `tas_scale_raw`.
 2. **Validation**: To ensure robustness, PX4 collects airspeed and ground speed data across 12 different heading segments (every 30°).
    This averages out wind estimation errors.
    The validated scale is only updated when the new estimate demonstrably reduces the error between predicted and actual ground speeds across all headings.
-   The validated scale is logged in the `AirspeedWind.msg` as the `tas_scale_validated`.
+   The validated scale is logged in the `AirspeedValidatorStatus.msg` as the `tas_scale_validated`.
 
 ### Understanding the Scale: Physical Intuition
 
@@ -97,7 +97,7 @@ Follow these steps:
 
    After the flight, review the estimated scale in logs.
    Verify that:
-   - `tas_scale_validated` in `AirspeedWind.msg` converged during flight.
+   - `tas_scale_validated` in `AirspeedValidatorStatus.msg` converged during flight.
    - `true_airspeed_m_s` (TAS) in [AirspeedValidated.msg](../msg_docs/AirspeedValidated.md) is consistent with groundspeed corrected for wind.
 
 4. **Update the Airframe Configuration**

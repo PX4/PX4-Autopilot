@@ -202,7 +202,7 @@ void BlockLocalPositionEstimator::visionCorrect()
 
 void BlockLocalPositionEstimator::visionCheckTimeout()
 {
-	if (_timeStamp - _time_last_vision_p > VISION_TIMEOUT) {
+	if (_timeStamp > _time_last_vision_p + VISION_TIMEOUT) {
 		if (!(_sensorTimeout & SENSOR_VISION)) {
 			_sensorTimeout |= SENSOR_VISION;
 			_visionStats.reset();

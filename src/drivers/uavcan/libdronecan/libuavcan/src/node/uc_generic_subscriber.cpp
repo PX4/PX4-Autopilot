@@ -24,8 +24,7 @@ int GenericSubscriberBase::genericStart(TransferListener* listener,
     return 0;
 }
 
-bool GenericSubscriberBase::decodeTransfer(IncomingTransfer& transfer, void* rx_struct,
-                                           int (*decode_fn)(void* rx_struct, ScalarCodec& codec))
+bool GenericSubscriberBase::decodeTransfer(IncomingTransfer& transfer, void* rx_struct, DecodeFunction decode_fn)
 {
     /*
      * Decoding into the temporary storage
@@ -33,7 +32,12 @@ bool GenericSubscriberBase::decodeTransfer(IncomingTransfer& transfer, void* rx_
     BitStream bitstream(transfer);
     ScalarCodec codec(bitstream);
 
+#if UAVCAN_SUPPORT_CANFD
+    // A sender encodes a CAN FD transfer without tail array optimization, a classic one with it
+    const int decode_res = decode_fn(rx_struct, codec, transfer.isCanFd() ? TailArrayOptDisabled : TailArrayOptEnabled);
+#else
     const int decode_res = decode_fn(rx_struct, codec);
+#endif
 
     // We don't need the data anymore, the memory can be reused from the callback:
     transfer.release();

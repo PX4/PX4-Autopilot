@@ -69,7 +69,7 @@ This flight controller is [manufacturer supported](../flight_controller/autopilo
   - Також працює з Betaflight 4.x +, Cleanflight 4.x +.
   - Розроблено Домініком Кліфтоном, хлопцем, що створив Cleanflight
 - Розміри
-  - 36x36 мм із зразком кріплення 30.5\*30.5, отвори M4.
+  - 36x36mm with 30.5\*30.5 mounting pattern, M4 holes.
   - Втулки з м’яким кріпленням від M4 до M3 постачаються.
 
 ## Where to Buy {#store}

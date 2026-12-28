@@ -50,7 +50,7 @@ public:
 
 	unsigned get_size() override
 	{
-		if (_vehicle_gnss_sub.advertised() && _home_position_sub.advertised()) {
+		if (_home_position_sub.advertised()) {
 			return MAVLINK_MSG_ID_OPEN_DRONE_ID_SYSTEM_LEN + MAVLINK_NUM_NON_PAYLOAD_BYTES;
 		}
 
@@ -63,14 +63,30 @@ private:
 	uORB::Subscription _home_position_sub{ORB_ID(home_position)};
 	uORB::Subscription _vehicle_gnss_sub{ORB_ID(vehicle_gnss)};
 
+	float _geoid_separation{NAN}; // [m] WGS84 ellipsoid height minus AMSL altitude at the home position
+	uint32_t _geoid_separation_update_count{0}; // home_position.update_count the separation was taken for
+
 	bool send() override
 	{
-		vehicle_gnss_s vehicle_gnss;
+		vehicle_gnss_s vehicle_gnss{};
 		home_position_s home_position;
 
-		if (_vehicle_gnss_sub.update(&vehicle_gnss) && _home_position_sub.copy(&home_position)) {
-			if (vehicle_gnss.receiver.fix_type >= 3
-			    && home_position.valid_alt && home_position.valid_hpos) {
+		// Only the home position is required. GNSS converts its altitude to the geodetic frame
+		// and provides UTC time while it is current, as for the Location message.
+		if (!_vehicle_gnss_sub.copy(&vehicle_gnss) || hrt_elapsed_time(&vehicle_gnss.timestamp) >= 10_s) {
+			vehicle_gnss = {};
+		}
+
+		if (_home_position_sub.copy(&home_position)) {
+			if (home_position.valid_alt && home_position.valid_hpos) {
+
+				// The geoid separation belongs to the home position: take it when home changes,
+				// or with the first 3D fix after that
+				if (vehicle_gnss.receiver.fix_type >= 3
+				    && (home_position.update_count != _geoid_separation_update_count || !PX4_ISFINITE(_geoid_separation))) {
+					_geoid_separation = vehicle_gnss.receiver.altitude_ellipsoid - vehicle_gnss.receiver.altitude_msl;
+					_geoid_separation_update_count = home_position.update_count;
+				}
 
 				mavlink_open_drone_id_system_t msg{};
 				msg.target_component = 0; // 0 for broadcast
@@ -86,8 +102,8 @@ private:
 				msg.area_floor = -1000;
 				msg.category_eu = MAV_ODID_CATEGORY_EU_UNDECLARED;
 				msg.class_eu = MAV_ODID_CLASS_EU_UNDECLARED;
-				float wgs84_amsl_offset = vehicle_gnss.receiver.altitude_ellipsoid - vehicle_gnss.receiver.altitude_msl;
-				msg.operator_altitude_geo = home_position.alt + wgs84_amsl_offset;
+				// operator_altitude_geo: If unknown: -1000 m
+				msg.operator_altitude_geo = PX4_ISFINITE(_geoid_separation) ? home_position.alt + _geoid_separation : -1000.f;
 
 				// timestamp: 32 bit Unix Timestamp in seconds since 00:00:00 01/01/2019.
 				// Timestamp not available is indicated by 0.

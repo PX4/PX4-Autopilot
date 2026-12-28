@@ -9,6 +9,8 @@ from autopilot_tester import AutopilotTester
 
 FLIGHT_ALTITUDE_M = 10.0
 ALTITUDE_TOLERANCE_M = 1.0
+# Losing a motor drops the vehicle until the remaining ones catch it, about 1.1 m with SIH's drag
+MOTOR_FAILURE_ALTITUDE_TOLERANCE_M = 2.0
 HOVER_SPEED_TOLERANCE_M_S = 1.0
 NUM_MOTORS = 6
 MOTOR_INSTANCE = 1  # 1-based
@@ -56,7 +58,7 @@ def take_off_and_hover_for_motor_failure(tester: AutopilotTester) -> None:
 def fail_and_restore_motor(tester: AutopilotTester, failure_type: FailureType,
                            stopped_mask: int) -> None:
     # The vehicle must hold altitude through the failure and the recovery.
-    tester.start_checking_altitude(ALTITUDE_TOLERANCE_M)
+    tester.start_checking_altitude(MOTOR_FAILURE_ALTITUDE_TOLERANCE_M)
 
     tester.inject_failure(FailureUnit.SYSTEM_MOTOR, failure_type, MOTOR_INSTANCE)
     tester.sleep_for(5)

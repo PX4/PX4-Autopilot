@@ -168,7 +168,7 @@ bool MulticopterLandDetector::_get_ground_contact_state()
 {
 	const hrt_abstime time_now_us = hrt_absolute_time();
 
-	const bool lpos_available = ((time_now_us - _vehicle_local_position.timestamp) < 1_s);
+	const bool lpos_available = (time_now_us < _vehicle_local_position.timestamp + 1_s);
 
 	bool vertical_movement;
 
@@ -219,7 +219,7 @@ bool MulticopterLandDetector::_get_ground_contact_state()
 		_below_gnd_effect_hgt = false;
 	}
 
-	const bool hover_thrust_estimate_valid = ((time_now_us - _hover_thrust_estimate_last_valid) < 1_s);
+	const bool hover_thrust_estimate_valid = (time_now_us < _hover_thrust_estimate_last_valid + 1_s);
 
 	if (!_in_descend || hover_thrust_estimate_valid) {
 		// continue using valid hover thrust if it became invalid during descent
@@ -310,7 +310,7 @@ bool MulticopterLandDetector::_get_maybe_landed_state()
 	_land_detected.rotational_movement |= rotational_movement;
 
 	// If vertical velocity is available: ground contact, no thrust, no movement -> landed
-	const bool local_position_updated = (now - _vehicle_local_position.timestamp) < 1_s;
+	const bool local_position_updated = now < _vehicle_local_position.timestamp + 1_s;
 	const bool vertical_velocity_valid = _vehicle_local_position.v_z_valid;
 	const bool vertical_estimate = local_position_updated && vertical_velocity_valid;
 

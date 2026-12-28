@@ -89,3 +89,23 @@ parameters:
       max: 5.0
       unit: s
       decimal: 2
+    FD_RATE_ERR:
+      description:
+        short: Roll and pitch rate tracking error threshold
+        long: Exceeding it for FD_RATE_ERR_T triggers like FD_TILT_ERROR. Not checked when landed or in VTOL transition. Below MC_{ROLL,PITCH}RATE_MAX and FW_{R,P}_RMAX* to also detect a vehicle that cannot rotate. 0 to disable.
+      type: float
+      default: 0.0
+      min: 0.0
+      max: 1000.0
+      unit: deg/s
+      decimal: 0
+      increment: 5
+    FD_RATE_ERR_T:
+      description:
+        short: Rate tracking failure trigger time
+      type: float
+      default: 0.5
+      min: 0.02
+      max: 5.0
+      unit: s
+      decimal: 2

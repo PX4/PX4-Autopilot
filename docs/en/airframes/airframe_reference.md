@@ -469,6 +469,35 @@ div.frame_variant td, div.frame_variant th {
 </table>
 </div>
 
+### Thrust Vectoring
+
+<div class="frame_common">
+<img src="../../assets/airframes/types/AirframeUnknown.svg"/>
+<table>
+ <thead>
+   <tr><th>Common Outputs</th></tr>
+ </thead>
+ <tbody>
+<tr>
+ <td><ul><li><b>Motor1</b>: ducted fan</li><li><b>Servo1</b>: vane 1</li><li><b>Servo2</b>: vane 2</li><li><b>Servo3</b>: vane 3</li><li><b>Servo4</b>: vane 4</li></ul></td>
+</tr>
+</tbody></table>
+</div>
+
+<div class="frame_variant">
+<table>
+ <thead>
+   <tr><th>Name</th><th></th></tr>
+ </thead>
+<tbody>
+<tr id="copter_thrust_vectoring_ducted_fan_thrust_vectoring">
+ <td><a href="https://www.printables.com/model/722967-ducted-fan-thrust-vectoring-drone" target="_self">Ducted Fan Thrust Vectoring</a></td>
+ <td>Maintainer: John Doe &lt;john@example.com&gt;<p><code>SYS_AUTOSTART</code> = 15001</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+
 ### Tricopter Y+
 
 <div class="frame_common">
