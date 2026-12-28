@@ -97,6 +97,9 @@ private:
 	/** Fly the plan, or hold for one, after any required change to hover. */
 	void startRoute();
 
+	/** A missed request must not leave Return waiting for hover indefinitely without warning. */
+	void checkBackTransition();
+
 	/** Commander still reports rotary wing during a front transition. Plan the next legs in forward flight. */
 	bool inForwardFlight() const;
 
@@ -177,6 +180,7 @@ private:
 	matrix::Vector2d _planned_home_lat_lon{}; ///< Home position the route was planned with [deg]
 	loiter_point_s _landing_approach{}; ///< Of the planned rally point, for a VTOL. Not valid without one.
 	bool _waited_at_goal{false}; ///< The wait is over. A VTOL that waited on the circle does not wait again in hover.
+	uint8_t _transition_retries{0};
 
 	RtlTimeEstimator _rtl_time_estimator;
 	uORB::SubscriptionData<wind_s> _wind_sub{ORB_ID(wind)};
