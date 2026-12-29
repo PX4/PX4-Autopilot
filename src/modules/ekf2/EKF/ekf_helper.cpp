@@ -1159,8 +1159,6 @@ Ekf::VectorState Ekf::computeKalmanGain(const VectorState &H, const float innov_
 void Ekf::updateCovarianceJoseph(const VectorState &K, const VectorState &PH, const VectorState &P_temp_H, const float R)
 {
 	// Four rows are updated per pass, so that each element of K and PH is loaded once for all of them.
-	static_assert(State::size % 4 == 0, "the rows are updated in groups of four");
-
 	struct Row {
 		float K;
 		float P_temp_H;
@@ -1173,7 +1171,9 @@ void Ekf::updateCovarianceJoseph(const VectorState &K, const VectorState &PH, co
 		}
 	};
 
-	for (unsigned i = 0; i < State::size; i += 4) {
+	unsigned i = 0;
+
+	for (; i + 3 < State::size; i += 4) {
 		const Row row0{K(i), P_temp_H(i), K(i) *R};
 		const Row row1{K(i + 1), P_temp_H(i + 1), K(i + 1) *R};
 		const Row row2{K(i + 2), P_temp_H(i + 2), K(i + 2) *R};
@@ -1207,6 +1207,16 @@ void Ekf::updateCovarianceJoseph(const VectorState &K, const VectorState &PH, co
 		P(i + 3, i + 2) = P(i + 2, i + 3) = row3.update(P(i + 3, i + 2), row2.K, PH(i + 2));
 
 		P(i + 3, i + 3) = row3.update(P(i + 3, i + 3), row3.K, PH(i + 3));
+	}
+
+	// Generated state vectors without the magnetometer or wind states can have two rows left.
+	for (; i < State::size; ++i) {
+		const Row row{K(i), P_temp_H(i), K(i) *R};
+
+		for (unsigned j = 0; j <= i; ++j) {
+			P(i, j) = row.update(P(i, j), K(j), PH(j));
+			P(j, i) = P(i, j);
+		}
 	}
 }
 
