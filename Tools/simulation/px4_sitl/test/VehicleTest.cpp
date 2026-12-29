@@ -304,6 +304,10 @@ WrongOption{"NegativeInstance", [](Options & options) { options.instance = -1; }
 WrongOption{"InstanceWithThePortsOfAnother", [](Options & options) { options.ports = Ports::Localhost; options.instance = 250; },
 "Options::instance has to be 0 to 249 with open ports: vehicle 250 has ports that vehicle 0 has too"},
 WrongOption{"NoConnection", [](Options & options) { options.place = Place::Connection; }, "Options::connection has to be a socket that is connected with PX4"},
+WrongOption{"RepeatableOnLocalhost", [](Options & options) { options.repeatable = true; options.ports = Ports::Localhost; },
+"a flight cannot repeat with open ports, because what comes in there comes when it comes: set Options::ports to Ports::Closed"},
+WrongOption{"RepeatableInANetwork", [](Options & options) { options.repeatable = true; options.ports = Ports::Network; },
+"a flight cannot repeat with open ports, because what comes in there comes when it comes: set Options::ports to Ports::Closed"},
 WrongOption{"VariableWithoutValue", [](Options & options) { options.environment = {"PX4_HOME_LAT"}; },
 "Options::environment has \"PX4_HOME_LAT\", which is not NAME=value"},
 WrongOption{"VariableOfAnotherOption", [](Options & options) { options.environment = {"PX4_HOME_LAT=1", "PX4_SIM_MODEL=iris"}; },
@@ -426,6 +430,18 @@ TEST_F(VehicleTest, TakesAnyNumberWithoutPorts)
 	// WHEN: it starts PX4
 	// THEN: that is fine, because this number stands for no port
 	EXPECT_EQ(vehicle.start(options), Result::Ok) << vehicle.problem();
+}
+
+TEST_F(VehicleTest, AsksPx4ToRepeatAFlight)
+{
+	// GIVEN: a program that wants the same flight every time
+	options.repeatable = true;
+
+	// WHEN: it starts PX4
+	ASSERT_EQ(vehicle.start(options), Result::Ok);
+
+	// THEN: px4 gets to know that
+	EXPECT_TRUE(log_has("variable PX4_SIM_REPEAT=1"));
 }
 
 TEST_F(VehicleTest, AsksPx4ForTheSensorsThatTheProgramDoesNotHave)

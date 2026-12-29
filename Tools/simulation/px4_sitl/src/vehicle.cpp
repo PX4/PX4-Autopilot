@@ -97,6 +97,8 @@ std::vector<std::string> variables_of(const Options &options, const Topics &topi
 
 	if (options.ports == Ports::Localhost) { variables.emplace_back("PX4_SIM_NETWORK=localhost"); }
 
+	if (options.repeatable) { variables.emplace_back("PX4_SIM_REPEAT=1"); }
+
 	return variables;
 }
 
@@ -144,6 +146,8 @@ std::string Vehicle::Implementation::find_mistake(const Options &options) const
 	if (!bad_topic.empty()) { return bad_topic; }
 
 	if (options.place == Place::Connection) { return (options.connection < 0) ? "Options::connection has to be a socket that is connected with PX4" : ""; }
+
+	if (options.repeatable && options.ports != Ports::Closed) { return "a flight cannot repeat with open ports, because what comes in there comes when it comes: set Options::ports to Ports::Closed"; }
 
 	// The startup script multiplies time limits by it, and one of them is a whole number of seconds
 	if (!(options.speed_factor >= .1f && options.speed_factor <= 1000.f)) { return "Options::speed_factor has to be 0.1 to 1000"; }

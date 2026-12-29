@@ -167,6 +167,8 @@ struct Options {
 	Ports ports{Ports::Localhost};
 	float speed_factor{1.f};           ///< 0.1 to 1000: how much faster than real time the program will run, at most. PX4 waits longer for a ground
 	///< station by it
+	bool repeatable{false};            ///< the same input gives the same flight, bit for bit, because a step waits for all of PX4. It takes longer. Only
+	///< with Ports::Closed
 
 	/** For the startup script: "PX4_HOME_LAT=47.4", "PX4_PARAM_MIS_TAKEOFF_ALT=10". Parameters are saved in the folder, so later flights
 	 * have them too. Of the PX4_ variables that the program itself has, PX4 gets none */
@@ -307,7 +309,7 @@ public:
 	/** One step: go to this simulated time, and return when PX4's estimators, controllers and outputs have finished it. It does not wait
 	 * for the sensors that PX4 makes itself: a program that steps without an IMU can be faster, and they lose samples. Commander,
 	 * navigator and MAVLink have threads of their own: on a busy computer some of their samples come a few steps later, and their
-	 * time stamps show it.
+	 * time stamps show it. Options::repeatable waits for them as well.
 	 * @param time_us later than in the step before, by at most a second. PX4 expects steps of 4000 us, see IMU_INTEG_RATE */
 	Result step(uint64_t time_us);
 

@@ -365,6 +365,7 @@ TEST_F(SimulationPrograms, LeaveTheAirspeedToPx4IfTheyAskForIt)
 	auto global_position = vehicle.writer<VehicleGlobalPosition>("vehicle_global_position_groundtruth");
 	const auto airspeed = vehicle.reader<DifferentialPressure>();
 	options.sensors_from_ground_truth = true;
+	options.repeatable = true; // without an IMU a step would not wait for the sensor, which a timer of PX4 starts
 	options.environment = {"PX4_PARAM_SENS_EN_ARSPDSIM=1"};
 	ASSERT_EQ(vehicle.start(options), Result::Ok) << vehicle.problem();
 
