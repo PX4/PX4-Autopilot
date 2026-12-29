@@ -217,8 +217,46 @@ bool RtlMissionSafePointFollow::isPlanUpToDate(const mission_s &mission) const
 	       && mission.geofence_id == _mission.geofence_id && same_home;
 }
 
+void RtlMissionSafePointFollow::on_inactivation()
+{
+	// A new upload or MISSION_SET_CURRENT can change the published mission during final descent.
+	if (isCommittedToLand() && _plan.goal_type == mission_route::GoalType::kMissionLand
+	    && _mission_item.nav_cmd == NAV_CMD_LAND) {
+		_navigator->returnLanding() = {_mission, _mission_item};
+	}
+
+	RtlBase::on_inactivation();
+}
+
 void RtlMissionSafePointFollow::on_activation()
 {
+	// Keep the approach and the mission it belongs to. Rejoining would turn back near the ground.
+	const auto &landing = _navigator->returnLanding();
+	const auto &current = _navigator->get_position_setpoint_triplet()->current;
+
+	if (landing.item.nav_cmd == NAV_CMD_LAND && _plan.goal_type == mission_route::GoalType::kMissionLand
+	    && current.valid && current.type == position_setpoint_s::SETPOINT_TYPE_LAND
+	    && matrix::isEqual(matrix::Vector2d{current.lat, current.lon},
+			       matrix::Vector2d{_plan.goal_position.lat, _plan.goal_position.lon}, DBL_EPSILON)) {
+		if (matchesMissionSource(landing.mission)) {
+			_mission.current_seq = landing.mission.current_seq;
+
+		} else {
+			// Never mark a replacement upload finished, even at the same landing site.
+			_mission = landing.mission;
+		}
+
+		_mission_item = landing.item;
+		_mission_type = MissionType::MISSION_TYPE_MISSION;
+		_land_detected_sub.update();
+
+		if (_land_detected_sub.get().landed) {
+			onMissionItemReached();
+		}
+
+		return;
+	}
+
 	// Not MissionBase::on_activation(): Return does not restart the mission or replay its speed, camera or gimbal
 	// items. Example: after a survey at 2 m/s, Return flies at MPC_XY_CRUISE.
 	_navigator->reset_triplets();

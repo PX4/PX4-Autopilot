@@ -3107,6 +3107,30 @@ protected:
 	std::vector<mission_item_s> _items;
 };
 
+// The vehicle is closer to the second waypoint, but has not yet passed the first.
+TEST_F(MissionReturnWaypointTest, TurnsAtFirstWaypointAfterLeadingCommands)
+{
+	_items[0].nav_cmd = NAV_CMD_DO_CHANGE_SPEED;
+	_items[1].nav_cmd = NAV_CMD_DO_SET_CAM_TRIGG_DIST;
+	loadMission(1);
+	step(vehicle_status_s::NAVIGATION_STATE_POSCTL, 390.f);
+	step(kReturn, 390.f);
+	expectTarget(300.f);
+	EXPECT_FALSE(_navigator.get_mission_result()->finished);
+}
+
+TEST_F(MissionReturnWaypointTest, DoesNotSearchBeyondAnInitialLanding)
+{
+	_items[0].nav_cmd = NAV_CMD_DO_CHANGE_SPEED;
+	_items[1].nav_cmd = NAV_CMD_LAND;
+	_items[1].altitude = kAlt;
+	loadMission(1);
+	step(vehicle_status_s::NAVIGATION_STATE_POSCTL, 390.f);
+	step(kReturn, 390.f);
+	EXPECT_EQ(_navigator.get_position_setpoint_triplet()->current.type, position_setpoint_s::SETPOINT_TYPE_LOITER);
+	EXPECT_EQ(_navigator.get_mission_result()->seq_current, 1);
+}
+
 // From Mission, start one waypoint behind or at the active target, even when the other is closer.
 // From Position mode, use the closest waypoint within the part of the mission already flown.
 TEST_F(MissionReturnWaypointTest, SelectsTheFirstWaypointInTheDirectionOfTheGoal)

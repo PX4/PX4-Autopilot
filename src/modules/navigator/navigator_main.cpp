@@ -298,6 +298,11 @@ void Navigator::runNavigationModes(NavigatorMode *next)
 			mode->run(mode == next);
 		}
 	}
+
+#if CONFIG_NAVIGATOR_FULL_MISSION_CACHE_SIZE > 0
+	// Only a mode activated in the same cycle may continue the departing mode's final approach.
+	_return_landing.item.nav_cmd = NAV_CMD_INVALID;
+#endif
 }
 
 void Navigator::abort_front_transition()

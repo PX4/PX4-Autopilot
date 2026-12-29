@@ -318,7 +318,8 @@ protected:
 	 * @param[in] alt altitude of the current position
 	 * @param[in] home_alt altitude of the home position
 	 * @param[in] vehicle_status vehicle status struct
-	 * @param[in] for_way_back skip landings, and items after the current one unless it is the first
+	 * @param[in] for_way_back Skip landings. After index zero, search through the current item or the first
+	 *                         position item, whichever comes later.
 	 * @return PX4_OK if closest item is found and loaded, PX4_ERR otherwise
 	 */
 	int setMissionToClosestItem(double lat, double lon, float alt, float home_alt, const vehicle_status_s &vehicle_status,

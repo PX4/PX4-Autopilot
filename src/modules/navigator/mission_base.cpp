@@ -1646,9 +1646,14 @@ int MissionBase::setMissionToClosestItem(double lat, double lon, float alt, floa
 
 	// The last waypoint can be close to the first leg, and the way back from there is the whole mission.
 	const bool limit_search = for_way_back && _mission.current_seq > 0 && _mission.current_seq < _mission.count;
-	const int32_t num_items = limit_search ? _mission.current_seq + 1 : _mission.count;
+	bool found_position = false;
 
-	for (int32_t mission_item_index = 0; mission_item_index < num_items; mission_item_index++) {
+	for (int32_t mission_item_index = 0; mission_item_index < _mission.count; mission_item_index++) {
+		// Search past leading commands only as far as the first position, even if it is a landing.
+		if (limit_search && found_position && mission_item_index > _mission.current_seq) {
+			break;
+		}
+
 		mission_item_s mission;
 
 		const bool success = loadMissionItemFromCache(mission_item_index, mission);
@@ -1661,7 +1666,13 @@ int MissionBase::setMissionToClosestItem(double lat, double lon, float alt, floa
 			return PX4_ERROR;
 		}
 
-		if (mission_item_contains_position(mission) && !(for_way_back && mission_route::isLandingCmd(mission.nav_cmd))) {
+		if (mission_item_contains_position(mission)) {
+			found_position = true;
+
+			if (for_way_back && mission_route::isLandingCmd(mission.nav_cmd)) {
+				continue;
+			}
+
 			// do not consider land waypoints for a fw
 			if (!((mission.nav_cmd == NAV_CMD_LAND) &&
 			      (vehicle_status.vehicle_type == vehicle_status_s::VEHICLE_TYPE_FIXED_WING) &&

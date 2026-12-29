@@ -3136,6 +3136,84 @@ TEST_F(RtlRouteReturnTest, EstablishedLandingReportsTheModeThatOwnsIt)
 	EXPECT_EQ(completed.get().nav_state, vehicle_status_s::NAVIGATION_STATE_AUTO_RTL);
 }
 
+// Both routes select the same landing. The aircraft is already flying its final descent.
+TEST_F(RtlRouteReturnTest, FixedWingKeepsMissionReturnFinalOnFailsafe)
+{
+	setParam("MIS_RTN_GOAL", int32_t{1});
+	_navigator.updateParams();
+
+	enum class Change { None, SetCurrent, Reupload };
+	const struct {
+		Change change;
+		bool touchdown_at_switch;
+	} cases[] {
+		{Change::None, false}, {Change::None, true}, {Change::SetCurrent, false},
+		{Change::Reupload, false}, {Change::Reupload, true},
+	};
+
+	for (const auto &c : cases) {
+		SCOPED_TRACE(::testing::PrintToString(c.change) + (c.touchdown_at_switch ? " at touchdown" : " on final"));
+		publishVehicle(false, true, kFixedWing);
+		moveTo(0.f, 210.f, kRouteAlt);
+		mission_s mission = loadRoute(squareMission(), {}, 4);
+		fly(_navigator.missionReturn());
+		ASSERT_NE(_navigator.missionFollower(), nullptr);
+		auto &follower = *_navigator.missionFollower();
+
+		for (int step = 0; step < 6 && !FollowerPeer::isDescending(follower); ++step) {
+			RtlRouteTest::reachStep(follower, [&] { fly(_navigator.missionReturn()); });
+		}
+
+		ASSERT_TRUE(follower.isCommittedToLand());
+		ASSERT_EQ(follower.plan().goal_type, mission_route::GoalType::kMissionLand);
+		moveTo(0.f, 110.f, kHomeAlt + 5.f);
+		fly(_navigator.missionReturn());
+		ASSERT_EQ(currentSetpoint().type, position_setpoint_s::SETPOINT_TYPE_LAND);
+		const auto previous = _navigator.get_position_setpoint_triplet()->previous;
+		ASSERT_TRUE(previous.valid);
+
+		if (c.change == Change::SetCurrent) {
+			mission.timestamp = hrt_absolute_time();
+			mission.current_seq = 3;
+			publishMission(mission);
+
+		} else if (c.change == Change::Reupload) {
+			loadRoute(squareMission(), {}, 4, mission.mission_id, DM_KEY_WAYPOINTS_OFFBOARD_1);
+		}
+
+		fly(_navigator.missionReturn());
+		ASSERT_TRUE(follower.isCommittedToLand());
+
+		if (!c.touchdown_at_switch) {
+			_navigator.get_vstatus()->failsafe = true;
+			fly(_navigator.rtl());
+			ASSERT_TRUE(_navigator.rtl().isActive());
+			ASSERT_NE(RTLTestPeer::routeFollower(_navigator.rtl()), nullptr);
+			EXPECT_EQ(RTLTestPeer::routeFollower(_navigator.rtl())->plan().goal_type, mission_route::GoalType::kMissionLand);
+			EXPECT_EQ(currentSetpoint().type, position_setpoint_s::SETPOINT_TYPE_LAND);
+			fly(_navigator.rtl());
+			EXPECT_EQ(currentSetpoint().type, position_setpoint_s::SETPOINT_TYPE_LAND);
+			const auto &approach = _navigator.get_position_setpoint_triplet()->previous;
+			EXPECT_TRUE(approach.valid);
+			EXPECT_DOUBLE_EQ(approach.lat, previous.lat);
+			EXPECT_DOUBLE_EQ(approach.lon, previous.lon);
+		}
+
+		uORB::SubscriptionData<mode_completed_s> completed{ORB_ID(mode_completed)};
+		(void)completed.update();
+		publishVehicle(true, true, kFixedWing);
+		_navigator.get_vstatus()->failsafe = true;
+		fly(_navigator.rtl());
+		ASSERT_TRUE(completed.update());
+		EXPECT_EQ(completed.get().nav_state, vehicle_status_s::NAVIGATION_STATE_AUTO_RTL);
+		EXPECT_EQ(_navigator.get_mission_result()->seq_reached, c.change == Change::Reupload ? -1 : 4);
+		EXPECT_EQ(_navigator.get_mission_result()->finished, c.change != Change::Reupload);
+		fly(_navigator.rtl());
+		EXPECT_FALSE(completed.update());
+		_navigator.runNavigationModes(nullptr);
+	}
+}
+
 TEST_F(RtlRouteReturnTest, MissionReturnFollowsTheRouteToItsGoal)
 {
 	uORB::SubscriptionData<mode_completed_s> completed{ORB_ID(mode_completed)};

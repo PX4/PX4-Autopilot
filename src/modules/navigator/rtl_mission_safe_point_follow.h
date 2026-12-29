@@ -56,6 +56,7 @@ public:
 	explicit RtlMissionSafePointFollow(Navigator *navigator, uint8_t nav_state = vehicle_status_s::NAVIGATION_STATE_AUTO_RTL);
 
 	void on_activation() override;
+	void on_inactivation() override;
 	void on_active() override;
 
 	/** The move to the landing point, the wait and the descent. Navigator turns on the distance sensor then. */
