@@ -189,6 +189,21 @@ TEST_F(MavlinkStreamTest, UnlimitedRateTriesOnEveryLoop)
 	EXPECT_NEAR(_stream.attempts, 100, 1);
 }
 
+TEST_F(MavlinkStreamTest, ChangingIntervalCancelsPendingRetry)
+{
+	// A failed attempt at 1 Hz schedules the next retry 20 ms later.
+	_stream.set_interval(1_s);
+	_now += 1_s;
+	run(LOOP_INTERVAL);
+	ASSERT_EQ(_stream.attempts, 1);
+
+	// Restoring unlimited rate should send the new data on the very next loop.
+	_stream.set_interval(-1);
+	_stream.has_data = true;
+	run(LOOP_INTERVAL);
+	EXPECT_EQ(_stream.sent, 1);
+}
+
 TEST_F(MavlinkStreamTest, ResetLastSentTriesImmediately)
 {
 	// GIVEN: a stream that waits for its next attempt

@@ -66,7 +66,12 @@ public:
 	 *
 	 * @param interval the interval in microseconds (us) between messages
 	 */
-	void set_interval(const int interval) { _interval = interval; reschedule(); }
+	void set_interval(const int interval)
+	{
+		_interval = interval;
+		_next_attempt = 0;
+		reschedule();
+	}
 
 	/**
 	 * Get the interval
