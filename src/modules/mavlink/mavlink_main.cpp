@@ -3609,8 +3609,9 @@ Mavlink::start(int argc, char *argv[])
 	// Sleep 500 us between each attempt
 	const unsigned sleeptime = 500;
 
-	// Wait 100 ms max for the startup.
-	const unsigned limit = 100 * 1000 / sleeptime;
+	// Wait 100 ms max for the startup. While a program boots PX4 its computer can be busy for longer, for example with a world that it
+	// loads, and `mavlink stream` would not find the instance
+	const unsigned limit = (px4_lockstep_has_program() ? 10000 : 100) * 1000 / sleeptime;
 
 	unsigned count = 0;
 

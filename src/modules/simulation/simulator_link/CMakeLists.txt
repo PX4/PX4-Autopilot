@@ -52,6 +52,7 @@ px4_add_module(
 target_include_directories(modules__simulation__simulator_link PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 
 px4_add_functional_gtest(SRC test/BadTurnsTest.cpp LINKLIBS modules__simulation__simulator_link)
+px4_add_functional_gtest(SRC test/DatamanInTheBootTest.cpp LINKLIBS dataman_client modules__mavlink)
 px4_add_functional_gtest(SRC test/LinkSessionTest.cpp LINKLIBS modules__simulation__simulator_link)
 px4_add_functional_gtest(SRC test/SensorInputTest.cpp LINKLIBS modules__simulation__simulator_link)
 px4_add_functional_gtest(SRC test/SimulatorLinkTest.cpp LINKLIBS modules__simulation__simulator_link)
