@@ -63,7 +63,8 @@ jobs:
         id: scope
         run: |
           if [ "$GITHUB_EVENT_NAME" != pull_request ] || ! git diff --quiet HEAD^1 -- boards/px4/sitl cmake \
-            CMakeLists.txt Makefile platforms/posix Tools/setup/windows .github/workflows/compile_windows.yml; then
+            CMakeLists.txt Makefile platforms/posix Tools/setup/windows .github/workflows/compile_windows.yml \
+            Tools/simulation/px4_sitl src/modules/simulation/simulator_link; then
             echo "all=true" >> "$GITHUB_OUTPUT"
           fi
 
@@ -151,6 +152,16 @@ jobs:
       - name: Start PX4 and end it at its prompt
         timeout-minutes: 3
         run: cmd /c "echo shutdown| pixi run --locked -m Tools\setup\windows -e $env:ENVIRONMENT make px4_sitl_sih sihsim_quadx"
+
+      # The C++ files with which simulators of others start and step this px4.exe. Most of those use Visual C++
+      - name: Test px4_sitl
+        if: matrix.toolchain == 'msvc'
+        timeout-minutes: 10
+        run: >
+          pixi run --locked -m Tools\setup\windows -e $env:ENVIRONMENT
+          ctest --build-and-test Tools/simulation/px4_sitl build/px4_sitl --build-generator Ninja
+          --build-options -DBUILD_TESTING=ON "-DPX4=$PWD/$env:BUILD_DIR/bin/px4.exe"
+          --test-command ctest -j 4 --output-on-failure --no-tests=error
 
       - name: Say where to get help
         if: failure()
