@@ -189,6 +189,49 @@ TEST_F(PositionControlBasicTest, PositionControlMaxThrustLimit)
 	// EXPECT_FLOAT_EQ(_attitude.pitch_body, -asin((HORIZONTAL_THRUST_MARGIN / sqrt(2.f)) / MAXIMUM_THRUST));
 }
 
+TEST_F(PositionControlBasicTest, HorizontalMarginLimitedByTilt)
+{
+	constexpr float max_thrust = 0.25f;
+	_position_control.setThrustLimits(0.12f, max_thrust);
+	_position_control.setHoverThrust(0.2f);
+	Vector3f(10.f, 0.f, -6.f).copyTo(_input_setpoint.acceleration);
+
+	for (const float tilt : {math::radians(45.f), math::radians(20.f)}) {
+		_position_control.setTiltLimit(tilt);
+
+		// Exercise both sides of the feasible margin and the total thrust limit.
+		for (const float margin : {0.05f, 0.17f, 0.18f, 0.24f, 0.25f, 0.26f, 0.3f}) {
+			SCOPED_TRACE(::testing::Message() << "tilt=" << tilt << " margin=" << margin);
+			_position_control.setHorizontalThrustMargin(margin);
+			EXPECT_TRUE(runController());
+			const Vector3f thrust(_output_setpoint.thrust);
+			EXPECT_TRUE(thrust.isAllFinite());
+			EXPECT_FLOAT_EQ(thrust.norm(), max_thrust);
+			EXPECT_LE(atan2f(thrust.xy().norm(), -thrust(2)), tilt + 1e-6f);
+			EXPECT_NEAR(thrust(0), math::min(margin, max_thrust * sinf(tilt)), 1e-6f);
+			EXPECT_FLOAT_EQ(thrust(1), 0.f);
+		}
+	}
+}
+
+TEST_F(PositionControlBasicTest, HorizontalMarginPreservesVerticalPriority)
+{
+	_position_control.setThrustLimits(0.12f, 1.f);
+	_position_control.setTiltLimit(math::radians(45.f));
+	Vector3f(10.f, 0.f, -12.f).copyTo(_input_setpoint.acceleration);
+	ASSERT_TRUE(runController());
+	const Vector3f thrust(_output_setpoint.thrust);
+	EXPECT_FLOAT_EQ(thrust.norm(), 1.f);
+	EXPECT_NEAR(thrust(0), HORIZONTAL_THRUST_MARGIN, 1e-6f);
+
+	// A purely vertical request can use the entire thrust budget even with a large margin.
+	_position_control.setThrustLimits(0.12f, 0.25f);
+	_position_control.setHoverThrust(0.2f);
+	Vector3f(0.f, 0.f, -6.f).copyTo(_input_setpoint.acceleration);
+	ASSERT_TRUE(runController());
+	EXPECT_EQ(Vector3f(_output_setpoint.thrust), Vector3f(0.f, 0.f, -0.25f));
+}
+
 TEST_F(PositionControlBasicTest, PositionControlMinThrustLimit)
 {
 	Vector3f(10.f, 0.f, 10.f).copyTo(_input_setpoint.position);
