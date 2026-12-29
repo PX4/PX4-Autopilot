@@ -10,3 +10,10 @@ menuconfig USER_MC_RATE_CONTROL
 	depends on BOARD_PROTECTED && MODULES_MC_RATE_CONTROL
 	---help---
 		Put mc_rate_control in userspace memory
+
+menuconfig MC_RATE_CONTROL_GYROSCOPIC_COMPENSATION
+	bool "Include the gyroscopic torque compensation"
+	default n
+	depends on MODULES_MC_RATE_CONTROL
+	---help---
+		Cancel the gyroscopic torque of the rotors, using their speed from the ESC telemetry (MC_PRECESS_GAIN)

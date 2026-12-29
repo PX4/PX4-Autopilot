@@ -132,6 +132,29 @@ TEST(ModeManagementTest, VtolFixedwingSetpointRegistration)
 		  SetpointTypeResult::Success);
 }
 
+TEST(ModeManagementTest, RoverOnlyRegistersSurfaceVehicleSetpoints)
+{
+	using mode_util::SetpointType;
+	using mode_util::SetpointTypeResult;
+
+	// GIVEN: a rover
+	const uint8_t rover = vehicle_status_s::VEHICLE_TYPE_ROVER;
+
+	// WHEN: an external mode registers a setpoint type no rover controller consumes
+	// THEN: it is rejected, instead of the rover ignoring the setpoints
+	for (const SetpointType setpoint_type : {
+		     SetpointType::Trajectory, SetpointType::Rates, SetpointType::Attitude,
+		     SetpointType::ThrustAndTorque, SetpointType::PositionTriplet
+	     }) {
+		EXPECT_EQ(mode_util::isSetpointTypeValid(setpoint_type, rover, false), SetpointTypeResult::Unsupported);
+	}
+
+	// WHEN: it registers a surface vehicle setpoint type
+	// THEN: it is accepted
+	EXPECT_EQ(mode_util::isSetpointTypeValid(SetpointType::SurfaceVehicleSpeedAttitude, rover, false),
+		  SetpointTypeResult::Success);
+}
+
 TEST(ModeManagementTest, SetpointTimeout)
 {
 	// A mode that keeps answering the arming checks but stops sending setpoints (a stuck control thread)

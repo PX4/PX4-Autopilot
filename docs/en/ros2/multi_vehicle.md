@@ -45,6 +45,13 @@ The default client configuration in simulation is summarized as follows:
 | not provided       | >0             | `px4_instance+1` | `uav_${px4_instance}` |
 | provided           | >0             | `px4_instance+1` | `PX4_UXRCE_DDS_NS`    |
 
+## Zenoh
+
+<Badge type="tip" text="main (PX4 v2.0)" />
+
+With [Zenoh](../middleware/zenoh.md), all instances connect to the same Zenoh router and get a [namespace](../middleware/zenoh.md#namespace) the same way: when `px4_instance` is greater than zero, the client is started with `-n uav_$px4_instance`.
+The environment variable `PX4_ZENOH_NS`, if set, overrides this.
+
 ## Adjusting `VehicleCommand` routing fields
 
 PX4 accepts [VehicleCommand](../msg_docs/VehicleCommand.md) messages only if their `target_system` field is zero (broadcast communication) or coincides with `MAV_SYS_ID`.

@@ -685,7 +685,7 @@ void EstimatorChecks::checkEstimatorStatusFlags(const Context &context, Report &
 
 	// Only require a heading reference when a global origin is set (i.e. global ops are intended)
 	if (!context.isArmed()
-	    && (hrt_absolute_time() - estimator_status_flags.timestamp < 5_s)
+	    && (hrt_absolute_time() < estimator_status_flags.timestamp + 5_s)
 	    && !estimator_status_flags.cs_yaw_align
 	    && lpos.xy_global) {
 

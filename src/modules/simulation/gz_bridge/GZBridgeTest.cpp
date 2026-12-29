@@ -35,6 +35,7 @@
 
 #include "GZBridge.hpp"
 
+#include <mathlib/mathlib.h>
 #include <uORB/Publication.hpp>
 #include <uORB/Subscription.hpp>
 #include <uORB/topics/differential_pressure.h>
@@ -45,6 +46,11 @@
 class GZBridgeTestPeer
 {
 public:
+	static void poseInfoCallback(GZBridge &bridge, const gz::msgs::Pose_V &message)
+	{
+		bridge.poseInfoCallback(message);
+	}
+
 	static void navSatCallback(GZBridge &bridge, const gz::msgs::NavSat &message)
 	{
 		bridge.navSatCallback(message, 0);
@@ -63,6 +69,20 @@ public:
 
 namespace
 {
+
+gz::msgs::Pose_V modelPose(const gz::math::Quaterniond &orientation, uint64_t timestamp_us)
+{
+	gz::msgs::Pose_V message;
+	message.mutable_header()->mutable_stamp()->set_sec(timestamp_us / 1000000);
+	message.mutable_header()->mutable_stamp()->set_nsec((timestamp_us % 1000000) * 1000);
+	gz::msgs::Pose *pose = message.add_pose();
+	pose->set_name("x500");
+	pose->mutable_orientation()->set_w(orientation.W());
+	pose->mutable_orientation()->set_x(orientation.X());
+	pose->mutable_orientation()->set_y(orientation.Y());
+	pose->mutable_orientation()->set_z(orientation.Z());
+	return message;
+}
 
 gz::msgs::NavSat navSat(double latitude_deg, double longitude_deg)
 {
@@ -133,6 +153,48 @@ failure_injection_s airspeedFailure(uint8_t failure_type)
 }
 
 } // namespace
+
+TEST(GZBridge, GroundTruthAngularVelocityAcrossHeadingWrap)
+{
+	GZBridge bridge{"default", "x500"};
+	uORB::Subscription angular_velocity_sub{ORB_ID(vehicle_angular_velocity_groundtruth)};
+	vehicle_angular_velocity_s angular_velocity{};
+	angular_velocity_sub.copy(&angular_velocity);
+
+	// Gazebo ENU angles of -89 and -91 degrees correspond to NED headings of +179 and -179 degrees.
+	GZBridgeTestPeer::poseInfoCallback(bridge, modelPose(gz::math::Quaterniond{0., 0., math::radians(-89.)}, 1_s));
+	EXPECT_FALSE(angular_velocity_sub.updated());
+
+	GZBridgeTestPeer::poseInfoCallback(bridge, modelPose(gz::math::Quaterniond{0., 0., math::radians(-91.)}, 1_s + 20_ms));
+	ASSERT_TRUE(angular_velocity_sub.update(&angular_velocity));
+	EXPECT_EQ(angular_velocity.timestamp_sample, 1_s + 20_ms);
+	EXPECT_NEAR(angular_velocity.xyz[0], 0.f, 1e-4f);
+	EXPECT_NEAR(angular_velocity.xyz[1], 0.f, 1e-4f);
+	EXPECT_NEAR(angular_velocity.xyz[2], math::radians(2.f) / .02f, 1e-4f);
+}
+
+TEST(GZBridge, GroundTruthAngularVelocityInBodyFrame)
+{
+	GZBridge bridge{"default", "x500"};
+	uORB::Subscription angular_velocity_sub{ORB_ID(vehicle_angular_velocity_groundtruth)};
+	const gz::math::Quaterniond initial_orientation{0.4, 0.6, 0.8};
+	const gz::math::Vector3d angular_velocity_flu{0.1, 0.15, -0.2};
+	const gz::math::Quaterniond rotation{angular_velocity_flu.Normalized(), angular_velocity_flu.Length() * 0.02};
+	const gz::math::Quaterniond final_orientation = initial_orientation * rotation;
+
+	GZBridgeTestPeer::poseInfoCallback(bridge, modelPose(initial_orientation, 1_s));
+
+	// Either quaternion sign represents the same final orientation.
+	const gz::math::Quaterniond final_orientation_negated{-final_orientation.W(), -final_orientation.X(),
+			-final_orientation.Y(), -final_orientation.Z()};
+	GZBridgeTestPeer::poseInfoCallback(bridge, modelPose(final_orientation_negated, 1_s + 20_ms));
+
+	vehicle_angular_velocity_s angular_velocity{};
+	ASSERT_TRUE(angular_velocity_sub.update(&angular_velocity));
+	EXPECT_NEAR(angular_velocity.xyz[0], 0.1f, 1e-4f);
+	EXPECT_NEAR(angular_velocity.xyz[1], -0.15f, 1e-4f);
+	EXPECT_NEAR(angular_velocity.xyz[2], 0.2f, 1e-4f);
+}
 
 TEST(GZBridge, AppliesGpsFailureInjectionAtNavSatPublication)
 {

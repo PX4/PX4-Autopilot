@@ -371,9 +371,15 @@ jobs:
       needs.build-site.result == 'success' &&
       (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
     permissions:
+      contents: read
       id-token: write
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@v6
+        with:
+          sparse-checkout: Tools/ci
+          sparse-checkout-cone-mode: true
+
       - name: Download Artifact
         uses: actions/download-artifact@v8
         with:
@@ -389,16 +395,5 @@ jobs:
       - name: Sanity check AWS credentials
         run: aws sts get-caller-identity
 
-      - name: Upload HTML with short cache
-        run: |
-          aws s3 sync ~/_book/ s3://px4-docs/${{ needs.build-site.outputs.releaseversion }}/ \
-            --delete \
-            --exclude "*" --include "*.html" \
-            --cache-control "public, max-age=60"
-
-      - name: Upload assets with long cache
-        run: |
-          aws s3 sync ~/_book/ s3://px4-docs/${{ needs.build-site.outputs.releaseversion }}/ \
-            --delete \
-            --exclude "*.html" \
-            --cache-control "public, max-age=86400, immutable"
+      - name: Deploy site
+        run: Tools/ci/docs_deploy_s3.sh ~/_book px4-docs ${{ needs.build-site.outputs.releaseversion }}

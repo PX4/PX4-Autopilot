@@ -28,7 +28,7 @@ float32 eph			# Standard deviation of horizontal position error, (metres)
 float32 epv			# Standard deviation of vertical position error, (metres)
 
 float32 terrain_alt		# Terrain altitude WGS84, (metres)
-bool terrain_alt_valid		# Terrain altitude estimate is valid
+bool terrain_alt_valid		# Terrain altitude estimate is valid, also with range finder height reference (then constant)
 
 bool dead_reckoning		# True if this position is estimated through dead-reckoning
 

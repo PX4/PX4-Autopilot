@@ -47,6 +47,10 @@
 #include "mission_route_land_approaches.h"
 #include "mission_route_types.h"
 
+#if CONFIG_NAVIGATOR_FULL_MISSION_CACHE_SIZE > 0
+#include "rtl_mission_safe_point_follow.h"
+#endif // CONFIG_NAVIGATOR_FULL_MISSION_CACHE_SIZE
+
 #include <drivers/drv_hrt.h>
 #include <px4_platform_common/events.h>
 
@@ -63,7 +67,7 @@ static constexpr int RTL_TYPE_DIRECT_WITH_MISSION_LAND = 3;
 static constexpr int RTL_TYPE_MISSION_FAST_OR_REVERSE = 4;
 static constexpr int RTL_TYPE_SAFE_POINT_DIRECT = 5;
 static constexpr int RTL_TYPE_HOME_OR_SAFE_POINT_DIRECT = 6;
-static constexpr hrt_abstime RTL_REPLAN_INTERVAL{2_s};
+static constexpr int RTL_TYPE_ROUTE_SAFE_POINT = 7;
 
 
 RTL::RTL(Navigator *navigator) :
@@ -78,7 +82,7 @@ void RTL::on_inactive()
 {
 	_global_pos_sub.update();
 	_vehicle_status_sub.update();
-	_mission_sub.update();
+	const bool mission_updated = _mission_sub.update();
 	_home_pos_sub.update();
 	_wind_sub.update();
 
@@ -90,11 +94,17 @@ void RTL::on_inactive()
 
 	_rtl_direct.run(false);
 
-	// Limit inactive calculation to 0.5Hz
+	// Limit inactive calculation to 0.5Hz. While disarmed, also run after each mission topic update, e.g. an upload,
+	// so the RTL_TYPE 7 arming check does not keep the previous mission's route for up to 2 s.
+	const bool disarmed = _vehicle_status_sub.get().arming_state != vehicle_status_s::ARMING_STATE_ARMED;
 	hrt_abstime now{hrt_absolute_time()};
+	const bool evaluation_due = now > _destination_check_time + RTL_REPLAN_INTERVAL;
 
-	if ((now - _destination_check_time) > RTL_REPLAN_INTERVAL) {
+	if (evaluation_due) {
 		_destination_check_time = now;
+	}
+
+	if (evaluation_due || (mission_updated && disarmed)) {
 		const ReturnSelection selection = selectReturn();
 		applyReturn(selection);
 		publishRemainingTimeEstimate(selection.fallback_safe_time_estimate);
@@ -161,11 +171,24 @@ void RTL::on_activation()
 	_init_failure_reported = RtlType::NONE;
 	setRtlTypeAndDestination();
 
-	if (_init_failure_reported != RtlType::NONE) {
-		// The executor allocation failed: tell the pilot this Return flies directly.
+	switch (_init_failure_reported) {
+	case RtlType::NONE:
+		break;
+
+#if CONFIG_NAVIGATOR_FULL_MISSION_CACHE_SIZE > 0
+
+	case RtlType::RTL_MISSION_SAFE_POINT_FOLLOW:
+		mavlink_log_critical(_navigator->get_mavlink_log_pub(), "Return: out of memory for mission route, holding\t");
+		events::send(events::ID("rtl_route_executor_failed"), {events::Log::Critical, events::LogInternal::Error},
+			     "Return: out of memory for mission route, holding");
+		break;
+#endif // CONFIG_NAVIGATOR_FULL_MISSION_CACHE_SIZE
+
+	default:
 		mavlink_log_critical(_navigator->get_mavlink_log_pub(), "Return: cannot follow the mission; flying directly\t");
 		events::send(events::ID("rtl_mission_executor_failed"), {events::Log::Critical, events::LogInternal::Error},
 			     "Return: cannot follow the mission; flying directly");
+		break;
 	}
 
 	runExecutors();
@@ -181,12 +204,21 @@ void RTL::on_active()
 	_home_pos_sub.update();
 	_wind_sub.update();
 
+#if CONFIG_NAVIGATOR_FULL_MISSION_CACHE_SIZE > 0
+
+	if (_rtl_type == RtlType::RTL_MISSION_SAFE_POINT_FOLLOW) {
+		// Before the executors run: the follower must not advance on a mission that an upload replaced.
+		updateRoute();
+	}
+
+#endif // CONFIG_NAVIGATOR_FULL_MISSION_CACHE_SIZE
+
 	runExecutors();
 
 	// Keep publishing remaining time estimates every 2 seconds
 	hrt_abstime now{hrt_absolute_time()};
 
-	if ((now - _destination_check_time) > RTL_REPLAN_INTERVAL) {
+	if (now > _destination_check_time + RTL_REPLAN_INTERVAL) {
 		_destination_check_time = now;
 		publishRemainingTimeEstimate(NAN);
 	}
@@ -244,6 +276,21 @@ RTL::ReturnSelection RTL::selectReturn()
 
 	case RTL_TYPE_HOME_OR_SAFE_POINT_DIRECT:
 		selectHomeIfReachable(selection);
+		break;
+
+	case RTL_TYPE_ROUTE_SAFE_POINT:
+#if CONFIG_NAVIGATOR_FULL_MISSION_CACHE_SIZE > 0
+
+		// A VTOL also reports ROTARY_WING in hover and in both transitions.
+		if (!_vehicle_status_sub.get().is_vtol
+		    && _vehicle_status_sub.get().vehicle_type == vehicle_status_s::VEHICLE_TYPE_ROTARY_WING) {
+			selectRoute(selection);
+			break;
+		}
+
+#endif // CONFIG_NAVIGATOR_FULL_MISSION_CACHE_SIZE
+		// Without route following, use the default RTL_TYPE 0, as the docs and the "RTL_TYPE 7 unavailable" check say.
+		selectClosest(RTL_TYPE_CLOSEST_HOME_OR_SAFE_POINT, selection);
 		break;
 
 	default:
@@ -360,14 +407,10 @@ void RTL::applyReturn(const ReturnSelection &selection)
 {
 	RtlType new_rtl_type = selection.executor;
 	const PositionYawSetpoint &destination = selection.destination;
-	const MissionRouteCache &mission_route_cache = _navigator->get_mission_route_cache();
 
 	const float rtl_alt = computeReturnAltitude(destination);
 
-	const bool new_type_is_mission_based = (new_rtl_type == RtlType::RTL_MISSION_FAST)
-					       || (new_rtl_type == RtlType::RTL_MISSION_FAST_REVERSE)
-					       || (new_rtl_type == RtlType::RTL_DIRECT_MISSION_LAND);
-
+	const bool new_type_is_mission_based = new_rtl_type != RtlType::RTL_DIRECT;
 	const bool should_init_mission_type = new_type_is_mission_based && (_rtl_type != new_rtl_type);
 
 	if (should_init_mission_type && !initRtlMissionType(new_rtl_type)) {
@@ -385,7 +428,7 @@ void RTL::applyReturn(const ReturnSelection &selection)
 		_init_failure_reported = RtlType::NONE;
 	}
 
-	if (new_type_is_mission_based && _rtl_mission_type_handle && !_rtl_mission_type_handle->isActive()) {
+	if (new_type_is_mission_based && _rtl_mission_type_handle) {
 		// A new or kept executor takes the latest altitude at every evaluation until Return starts it.
 		_rtl_mission_type_handle->setRtlAlt(rtl_alt);
 	}
@@ -432,14 +475,36 @@ void RTL::applyReturn(const ReturnSelection &selection)
 
 #endif // CONFIG_NAVIGATOR_GEOFENCE_AVOIDANCE
 
-	// Publish rtl status
+#if CONFIG_NAVIGATOR_FULL_MISSION_CACHE_SIZE > 0
+
+	if (_rtl_type == RtlType::RTL_MISSION_SAFE_POINT_FOLLOW) {
+		// Inactive evaluations supply the arming check and time estimate. Plan again on entry from the current position.
+		_route_follower->planRoute(_mission_sub.get());
+		publishRouteStatus();
+
+		// If Return starts without a route, it retries 2 s later and reports the hold if that fails.
+		_route_retry_start = hrt_absolute_time();
+		_route_hold_reported = false;
+		return;
+	}
+
+#endif // CONFIG_NAVIGATOR_FULL_MISSION_CACHE_SIZE
+
+	publishStatus(static_cast<uint8_t>(_rtl_type), selection.safe_point_index,
+		      selection.home_has_land_approach || selection.rally_point_has_land_approach);
+}
+
+void RTL::publishStatus(uint8_t rtl_type, uint8_t safe_point_index, bool has_vtol_approach)
+{
+	const MissionRouteCache &mission_route_cache = _navigator->get_mission_route_cache();
+
 	rtl_status_s rtl_status{};
 	rtl_status.safe_points_id = mission_route_cache.safePointsId();
 	rtl_status.is_evaluation_pending = !mission_route_cache.safePointsReady()
 					   || mission_route_cache.missionLandItemUpdatePending();
-	rtl_status.has_vtol_approach = selection.home_has_land_approach || selection.rally_point_has_land_approach;
-	rtl_status.rtl_type = static_cast<uint8_t>(_rtl_type);
-	rtl_status.safe_point_index = selection.safe_point_index;
+	rtl_status.has_vtol_approach = has_vtol_approach;
+	rtl_status.rtl_type = rtl_type;
+	rtl_status.safe_point_index = safe_point_index;
 	rtl_status.timestamp = hrt_absolute_time();
 	_rtl_status_pub.publish(rtl_status);
 }
@@ -659,8 +724,7 @@ void RTL::selectSafePoint(ReturnSelection &selection) const
 
 void RTL::setLandPosAsDestination(PositionYawSetpoint &rtl_position, mission_item_s &land_mission_item) const
 {
-	rtl_position.alt = mission_item_altitude_is_relative(land_mission_item) ?	land_mission_item.altitude +
-			   _home_pos_sub.get().alt : land_mission_item.altitude;
+	rtl_position.alt = MissionBlock::get_absolute_altitude_for_item(land_mission_item, _home_pos_sub.get().alt);
 	rtl_position.lat = land_mission_item.lat;
 	rtl_position.lon = land_mission_item.lon;
 }
@@ -714,6 +778,10 @@ bool RTL::initRtlMissionType(RtlType new_rtl_type)
 		_rtl_mission_type_handle = nullptr;
 	}
 
+#if CONFIG_NAVIGATOR_FULL_MISSION_CACHE_SIZE > 0
+	_route_follower = nullptr;
+#endif // CONFIG_NAVIGATOR_FULL_MISSION_CACHE_SIZE
+
 	mission_s new_mission = _mission_sub.get();
 
 	switch (new_rtl_type) {
@@ -728,6 +796,15 @@ bool RTL::initRtlMissionType(RtlType new_rtl_type)
 	case RtlType::RTL_MISSION_FAST_REVERSE:
 		_rtl_mission_type_handle = new RtlMissionFastReverse(_navigator, new_mission);
 		break;
+
+#if CONFIG_NAVIGATOR_FULL_MISSION_CACHE_SIZE > 0
+
+	case RtlType::RTL_MISSION_SAFE_POINT_FOLLOW:
+		// Unlike the other executors, it gets its mission in planRoute().
+		_route_follower = new RtlMissionSafePointFollow(_navigator);
+		_rtl_mission_type_handle = _route_follower;
+		break;
+#endif // CONFIG_NAVIGATOR_FULL_MISSION_CACHE_SIZE
 
 	default:
 		break;

@@ -41,6 +41,7 @@ using mission_route::GeofencePathChecker;
 using mission_route::Position;
 using mission_route::ProjectionReference;
 using mission_route::ProjectionReferenceBatch;
+using mission_route::ProjectionSource;
 
 class MissionRouteGeofenceTest : public navigator_test::GeofenceTestBase
 {
@@ -127,7 +128,7 @@ TEST_F(MissionRouteGeofenceTest, PrunesCrossingSegmentsAndPreservesCandidateOrde
 	ASSERT_TRUE(loadFence(exclusionSquare()));
 	const Position vehicle = routePosition(0.f, 100.f);
 	GeofencePathChecker checker{_fence};
-	ProjectionReferenceBatch batch{};
+	ProjectionReferenceBatch batch{ProjectionSource::kVehicle};
 	batch.count = 1;
 	batch.items[0].position = vehicle;
 	addCandidate(batch.items[0], routePosition(0.f, 500.f), 1);
@@ -149,11 +150,10 @@ TEST_F(MissionRouteGeofenceTest, ChecksMoreThanOnePathBatchAndThePartialTail)
 	ASSERT_TRUE(loadFence(exclusionSquare()));
 	GeofencePathChecker checker{_fence};
 
-	// With a margin, the check of each vehicle takes the next free path of the batch, also after a full batch.
 	for (const float margin : {0.f, 40.f}) {
 		SCOPED_TRACE(margin);
 		setMargin(margin);
-		ProjectionReferenceBatch batch{};
+		ProjectionReferenceBatch batch{ProjectionSource::kSafePoint};
 		batch.count = kReferenceCount;
 
 		for (uint8_t i = 0; i < batch.count; ++i) {
@@ -190,10 +190,9 @@ TEST_F(MissionRouteGeofenceTest, RejectsSafePointWhollyInsideExclusionPolygon)
 {
 	ASSERT_TRUE(loadFence(exclusionSquare()));
 	GeofencePathChecker checker{_fence};
-	ProjectionReferenceBatch batch{};
+	ProjectionReferenceBatch batch{ProjectionSource::kSafePoint};
 	batch.count = 1;
 	batch.items[0].position = routePosition(0.f, 300.f);
-	batch.items[0].source_index = 0;
 	addCandidate(batch.items[0], routePosition(10.f, 310.f));
 
 	ASSERT_TRUE(checker.pruneCandidates(batch));
@@ -211,16 +210,40 @@ TEST_F(MissionRouteGeofenceTest, DirectShortcutMustClearTheFenceIndependently)
 	EXPECT_TRUE(clear);
 }
 
-// A safe point below the loaded altitude band keeps no candidates.
+TEST_F(MissionRouteGeofenceTest, FinalLegShortcutFromBelowTheFloorStillChecksPolygons)
+{
+	// The final leg runs due east from (300, 0) to the rally at (300, 100).
+	// A small exclusion beside that leg blocks the shortcut from 8 m north of it.
+	ASSERT_TRUE(loadFence(polygon(false, {{303.f, 64.f}, {306.f, 64.f}, {306.f, 67.f}, {303.f, 67.f}})));
+	GeofenceTestPeer::setAltitudeBand(_fence, kAltitude - 5.f, kAltitude + 20.f);
+	const auto provider = makeRouteProvider({routeItem(0.f, 0.f), routeItem(600.f, 0.f)}, {safePointItem(300.f, 100.f)});
+	const GeofencePathChecker checker{_fence};
+	MissionRoutePlanner planner{provider, &checker};
+	auto request = rtlRequest(routePosition(300.f, 40.f, kAltitude - 8.f), 1);
+	ASSERT_FALSE(_fence.isWithinAltitudeBand(request.vehicle_position.alt));
+	mission_route::RtlRoutePlan plan{};
+
+	ASSERT_EQ(planner.planRtlRoute(request, plan), mission_route::FailureReason::kNone);
+	ASSERT_EQ(plan.goal_type, mission_route::GoalType::kSafePoint);
+	EXPECT_EQ(plan.shortcut, mission_route::RouteShortcut::kDirectToLegAltitude);
+	EXPECT_FLOAT_EQ(plan.branch_off_position.alt, kAltitude);
+
+	request.vehicle_position = routePosition(308.f, 40.f, kAltitude - 8.f);
+	ASSERT_EQ(planner.planRtlRoute(request, plan), mission_route::FailureReason::kNone);
+	EXPECT_EQ(plan.goal_type, mission_route::GoalType::kSafePoint);
+	EXPECT_EQ(plan.shortcut, mission_route::RouteShortcut::kNone);
+}
+
+// The arrival is inside the altitude band, but the descent would cross the floor.
 TEST_F(MissionRouteGeofenceTest, SafePointBelowAltitudeBandKeepsNoCandidates)
 {
 	ASSERT_TRUE(loadFence(exclusionSquare()));
 	GeofenceTestPeer::setAltitudeBand(_fence, 450.f, 550.f);
 	GeofencePathChecker checker{_fence};
-	ProjectionReferenceBatch batch{};
+	ProjectionReferenceBatch batch{ProjectionSource::kSafePoint};
+	batch.safe_point_arrival_height_m = 60.f;
 	batch.count = 1;
 	batch.items[0].position = routePosition(0.f, 100.f, 400.f);
-	batch.items[0].source_index = 0;
 	addCandidate(batch.items[0], routePosition(0.f, 200.f));
 	ASSERT_TRUE(checker.pruneCandidates(batch));
 	EXPECT_EQ(batch.items[0].candidate_buffer.count, 0);
@@ -233,10 +256,9 @@ TEST_F(MissionRouteGeofenceTest, SafePointBeyondHomeDistanceKeepsNoCandidates)
 	ASSERT_EQ(param_set(param_find("GF_MAX_HOR_DIST"), &maximum_horizontal), PX4_OK);
 	_navigator.updateParams();
 	GeofencePathChecker checker{_fence};
-	ProjectionReferenceBatch batch{};
+	ProjectionReferenceBatch batch{ProjectionSource::kSafePoint};
 	batch.count = 1;
 	batch.items[0].position = routePosition(0.f, 400.f);
-	batch.items[0].source_index = 0;
 	addCandidate(batch.items[0], routePosition(0.f, 200.f));
 	ASSERT_TRUE(checker.pruneCandidates(batch));
 	EXPECT_EQ(batch.items[0].candidate_buffer.count, 0);
@@ -254,7 +276,7 @@ TEST_F(MissionRouteGeofenceTest, VehicleBeyondHomeDistanceKeepsItsCandidates)
 	const Position inside = routePosition(0.f, 200.f);
 	ASSERT_FALSE(_fence.isCloserThanMaxDistToHome(vehicle.lat, vehicle.lon, vehicle.alt));
 	GeofencePathChecker checker{_fence};
-	ProjectionReferenceBatch batch{};
+	ProjectionReferenceBatch batch{ProjectionSource::kVehicle};
 	batch.count = 1;
 	batch.items[0].position = vehicle;
 	addCandidate(batch.items[0], inside);
@@ -274,7 +296,7 @@ TEST_F(MissionRouteGeofenceTest, LoadingFenceIsUnavailable)
 	ASSERT_FALSE(_fence.isReadyForPathChecks());
 	GeofencePathChecker checker{_fence};
 	const Position vehicle = routePosition(0.f, 300.f);
-	ProjectionReferenceBatch batch{};
+	ProjectionReferenceBatch batch{ProjectionSource::kVehicle};
 	batch.count = 1;
 	batch.items[0].position = vehicle;
 	addCandidate(batch.items[0], routePosition(0.f, 100.f));
@@ -291,7 +313,7 @@ TEST_F(MissionRouteGeofenceTest, UnloadedEmptyFenceIsUnavailable)
 	ASSERT_TRUE(_fence.isEmpty());
 	ASSERT_FALSE(_fence.isReadyForPathChecks());
 	GeofencePathChecker checker{_fence};
-	ProjectionReferenceBatch batch{};
+	ProjectionReferenceBatch batch{ProjectionSource::kVehicle};
 	batch.count = 1;
 	batch.items[0].position = routePosition(0.f, 100.f);
 	addCandidate(batch.items[0], routePosition(0.f, 200.f));
@@ -307,7 +329,7 @@ TEST_F(MissionRouteGeofenceTest, UnavailableTailFailsThePrune)
 
 	ASSERT_TRUE(loadFence(exclusionSquare()));
 	GeofencePathChecker checker{_fence};
-	ProjectionReferenceBatch batch{};
+	ProjectionReferenceBatch batch{ProjectionSource::kSafePoint};
 	batch.count = kReferenceCount;
 
 	for (uint8_t i = 0; i < batch.count; ++i) {
@@ -343,22 +365,25 @@ TEST_F(MissionRouteGeofenceTest, ExistingBreachSkipsOnlyVehicleSegments)
 	ASSERT_TRUE(loadFence(exclusionSquare()));
 	const Position vehicle = routePosition(0.f, 300.f);
 	GeofencePathChecker recovery{_fence};
-	ProjectionReferenceBatch batch{};
-	batch.count = 2;
+	ProjectionReferenceBatch batch{ProjectionSource::kVehicle};
+	batch.count = 1;
 	batch.items[0].position = vehicle;
 	addCandidate(batch.items[0], routePosition(0.f, 100.f));
-	// A safe point's branch-off segments are still checked during recovery.
-	batch.items[1].position = routePosition(0.f, 100.f);
-	batch.items[1].source_index = 0;
-	addCandidate(batch.items[1], routePosition(0.f, 500.f), 1);
-	addCandidate(batch.items[1], routePosition(100.f, 100.f), 2);
 	ASSERT_TRUE(recovery.pruneCandidates(batch));
 	EXPECT_EQ(batch.items[0].candidate_buffer.count, 1);
-	ASSERT_EQ(batch.items[1].candidate_buffer.count, 1);
-	EXPECT_EQ(batch.items[1].candidate_buffer.candidates[0].segment.start.idx, 2);
 	bool clear = false;
 	ASSERT_TRUE(recovery.checkPath(vehicle, routePosition(0.f, 100.f), clear));
 	EXPECT_TRUE(clear);
+
+	// A safe point's branch-off segments are still checked during recovery.
+	batch.source = ProjectionSource::kSafePoint;
+	batch.items[0].position = routePosition(0.f, 100.f);
+	batch.items[0].candidate_buffer.count = 0;
+	addCandidate(batch.items[0], routePosition(0.f, 500.f), 1);
+	addCandidate(batch.items[0], routePosition(100.f, 100.f), 2);
+	ASSERT_TRUE(recovery.pruneCandidates(batch));
+	ASSERT_EQ(batch.items[0].candidate_buffer.count, 1);
+	EXPECT_EQ(batch.items[0].candidate_buffer.candidates[0].segment.start.idx, 2);
 
 	// Recovery never authorizes a path while the fence loads.
 	_fence.updateFence();
@@ -403,7 +428,7 @@ TEST_F(MissionRouteGeofenceTest, VehicleCandidatesInPruneAgreeWithCheckPath)
 		for (size_t spot = 0; spot < 5; ++spot) {
 			SCOPED_TRACE(::testing::Message() << "vehicle at spot " << spot);
 			const GeofencePathChecker checker{_fence};
-			ProjectionReferenceBatch batch{};
+			ProjectionReferenceBatch batch{ProjectionSource::kVehicle};
 			batch.count = 1;
 			batch.items[0].position = spots[spot];
 			bool clear[3] {};
@@ -535,11 +560,17 @@ TEST_F(MissionRouteGeofenceTest, SafePointOutsideLimitsIsNotSelected)
 	MissionRoutePlanner planner{provider, &checker};
 	mission_route::RtlRoutePlan plan{};
 
-	const mission_route::FailureReason status = planner.planRtlRoute(rtlRequest(vehicle, 1), plan);
+	auto request = rtlRequest(vehicle, 1);
+	const mission_route::FailureReason status = planner.planRtlRoute(request, plan);
 
 	ASSERT_EQ(status, mission_route::FailureReason::kNone) << mission_route::failureReasonString(status);
 	EXPECT_EQ(plan.goal_type, mission_route::GoalType::kSafePoint);
 	EXPECT_EQ(plan.safe_point_index, 1);
+
+	// The lower rally point is 100 m above Home. Arriving 60 m above it also exceeds the 150 m limit.
+	request.safe_point_arrival_height_m = 60.f;
+	EXPECT_NE(planner.planRtlRoute(request, plan), mission_route::FailureReason::kNone);
+	EXPECT_FALSE(plan.valid());
 }
 
 // The closest leg is blocked, and a leg 30 m away passes. The window comes from that leg, so it reaches the leg
@@ -615,6 +646,65 @@ TEST_F(MissionRouteGeofenceTest, FourBlockedClosestLegsHideClearLeg)
 	EXPECT_EQ(planner.planRtlRoute(rtlRequest(vehicle, 1), plan), mission_route::FailureReason::kNoValidCandidateFound);
 }
 
+// WHY: no mission leg runs from the first position item to Home, so the mission check does not cover that leg.
+// WHAT: Home 100 m west of the first item: a goal with a clear leg, none with a wall across it.
+TEST_F(MissionRouteGeofenceTest, LegFromTheFirstItemToHomeIsChecked)
+{
+	const std::vector<mission_item_s> mission{routeItem(0.f, 100.f, NAV_CMD_TAKEOFF), routeItem(600.f, 100.f)};
+	const auto provider = makeRouteProvider(mission, {});
+	const GeofencePathChecker checker{_fence};
+	MissionRoutePlanner planner{provider, &checker};
+	mission_route::RtlRouteRequest request = rtlRequest(routePosition(300.f, 100.f), 1);
+	const Position home = routePosition(0.f, 0.f, kAltitude - 100.f);
+	request.home_lat = home.lat;
+	request.home_lon = home.lon;
+	mission_route::RtlRoutePlan plan{};
+
+	const mission_route::FailureReason status = planner.planRtlRoute(request, plan);
+	ASSERT_EQ(status, mission_route::FailureReason::kNone) << mission_route::failureReasonString(status);
+	EXPECT_EQ(plan.goal_type, mission_route::GoalType::kHome);
+	EXPECT_EQ(plan.branch_off_mission_item_index, 0);
+
+	ASSERT_TRUE(loadFence(polygon(false, {{-10.f, 49.f}, {10.f, 49.f}, {10.f, 51.f}, {-10.f, 51.f}})));
+	EXPECT_EQ(planner.planRtlRoute(request, plan), mission_route::FailureReason::kNoValidSafePoints);
+	EXPECT_FALSE(plan.valid());
+}
+
+TEST_F(MissionRouteGeofenceTest, HomeLegRequiresTheFullContingencyMargin)
+{
+	ASSERT_TRUE(loadFence(exclusionSquare()));
+	setMargin(40.f);
+	const GeofencePathChecker checker{_fence};
+	const Position home = routePosition(0.f, 0.f, kAltitude - 100.f);
+	// The vehicle is 30 m inside the emergency fence, within the 40 m contingency margin.
+	const Position near_fence = routePosition(0.f, 220.f);
+	bool clear = false;
+	ASSERT_TRUE(checker.checkPath(near_fence, home, clear));
+	EXPECT_TRUE(clear);
+	ASSERT_TRUE(checker.checkHomeLeg(near_fence, home, clear));
+	EXPECT_FALSE(clear);
+
+	const Position start = routePosition(0.f, 100.f);
+	ASSERT_TRUE(checker.checkHomeLeg(start, home, clear));
+	EXPECT_TRUE(clear);
+
+	// The vehicle arrives above Home at the altitude of the route start: above the band, then inside it.
+	GeofenceTestPeer::setAltitudeBand(_fence, home.alt - 10.f, start.alt - 10.f);
+	ASSERT_TRUE(checker.checkHomeLeg(start, home, clear));
+	EXPECT_FALSE(clear);
+	ASSERT_TRUE(checker.checkHomeLeg(routePosition(0.f, 100.f, start.alt - 20.f), home, clear));
+	EXPECT_TRUE(clear);
+
+	// Home itself is below the band.
+	GeofenceTestPeer::setAltitudeBand(_fence, home.alt + 10.f, start.alt + 10.f);
+	ASSERT_TRUE(checker.checkHomeLeg(start, home, clear));
+	EXPECT_FALSE(clear);
+
+	_fence.updateFence();
+	EXPECT_FALSE(checker.checkHomeLeg(start, home, clear));
+	EXPECT_FALSE(clear);
+}
+
 // Within the acceptance radius of LAND, the vehicle keeps its altitude and may fly straight to it. That hop crosses
 // a wall that no pruned segment touches, so neither Return nor the mission join may use it.
 TEST_F(MissionRouteGeofenceTest, CurrentAltitudeHopToLandingIsChecked)
@@ -648,7 +738,7 @@ TEST_F(MissionRouteGeofenceTest, SegmentsKeepTheContingencyMargin)
 	for (const float margin : {0.f, 40.f}) {
 		SCOPED_TRACE(margin);
 		setMargin(margin);
-		ProjectionReferenceBatch batch{};
+		ProjectionReferenceBatch batch{ProjectionSource::kVehicle};
 		batch.count = 1;
 		batch.items[0].position = vehicle;
 		addCandidate(batch.items[0], far_end, 1);
@@ -668,12 +758,11 @@ TEST_F(MissionRouteGeofenceTest, SegmentsKeepTheContingencyMargin)
 // A safe point closer to the fence than the margin keeps no candidates, also for GF_MAX_HOR_DIST.
 TEST_F(MissionRouteGeofenceTest, SafePointWithinTheContingencyMarginKeepsNoCandidates)
 {
-	const auto candidates_kept = [this](const Position & anchor, const Position & projection, int32_t source_index = 0) {
+	const auto candidates_kept = [this](ProjectionSource source, const Position & anchor, const Position & projection) {
 		GeofencePathChecker checker{_fence};
-		ProjectionReferenceBatch batch{};
+		ProjectionReferenceBatch batch{source};
 		batch.count = 1;
 		batch.items[0].position = anchor;
-		batch.items[0].source_index = source_index;
 		addCandidate(batch.items[0], projection);
 		EXPECT_TRUE(checker.pruneCandidates(batch));
 		return batch.items[0].candidate_buffer.count;
@@ -681,20 +770,20 @@ TEST_F(MissionRouteGeofenceTest, SafePointWithinTheContingencyMarginKeepsNoCandi
 
 	// 30 m west of the exclusion square, with a segment that leads away from it.
 	ASSERT_TRUE(loadFence(exclusionSquare()));
-	EXPECT_EQ(candidates_kept(routePosition(0.f, 220.f), routePosition(0.f, 100.f)), 1);
+	EXPECT_EQ(candidates_kept(ProjectionSource::kSafePoint, routePosition(0.f, 220.f), routePosition(0.f, 100.f)), 1);
 	setMargin(40.f);
-	EXPECT_EQ(candidates_kept(routePosition(0.f, 220.f), routePosition(0.f, 100.f)), 0);
-	EXPECT_EQ(candidates_kept(routePosition(0.f, 200.f), routePosition(0.f, 100.f)), 1);
+	EXPECT_EQ(candidates_kept(ProjectionSource::kSafePoint, routePosition(0.f, 220.f), routePosition(0.f, 100.f)), 0);
+	EXPECT_EQ(candidates_kept(ProjectionSource::kSafePoint, routePosition(0.f, 200.f), routePosition(0.f, 100.f)), 1);
 
 	// 280 m from Home with a limit of 300 m.
 	ASSERT_TRUE(loadFence({}));
 	const float maximum_horizontal = 300.f;
 	ASSERT_EQ(param_set(param_find("GF_MAX_HOR_DIST"), &maximum_horizontal), PX4_OK);
 	_navigator.updateParams();
-	EXPECT_EQ(candidates_kept(routePosition(0.f, 280.f), routePosition(0.f, 200.f)), 0);
-	EXPECT_EQ(candidates_kept(routePosition(0.f, 250.f), routePosition(0.f, 200.f)), 1);
+	EXPECT_EQ(candidates_kept(ProjectionSource::kSafePoint, routePosition(0.f, 280.f), routePosition(0.f, 200.f)), 0);
+	EXPECT_EQ(candidates_kept(ProjectionSource::kSafePoint, routePosition(0.f, 250.f), routePosition(0.f, 200.f)), 1);
 	// A vehicle there keeps its candidate: the Return that GF_CONT_ACTION starts at the limit needs a route.
-	EXPECT_EQ(candidates_kept(routePosition(0.f, 280.f), routePosition(0.f, 200.f), -1), 1);
+	EXPECT_EQ(candidates_kept(ProjectionSource::kVehicle, routePosition(0.f, 280.f), routePosition(0.f, 200.f)), 1);
 }
 
 // A vehicle closer to the fence than the margin cannot keep it: its segments are checked against the fence itself.
@@ -707,7 +796,7 @@ TEST_F(MissionRouteGeofenceTest, VehicleWithinTheContingencyMarginIsCheckedAgain
 	const Position away = routePosition(0.f, 100.f);
 	const Position across = routePosition(0.f, 500.f);
 	GeofencePathChecker checker{_fence};
-	ProjectionReferenceBatch batch{};
+	ProjectionReferenceBatch batch{ProjectionSource::kVehicle};
 	batch.count = 1;
 	batch.items[0].position = vehicle;
 	addCandidate(batch.items[0], across, 1);

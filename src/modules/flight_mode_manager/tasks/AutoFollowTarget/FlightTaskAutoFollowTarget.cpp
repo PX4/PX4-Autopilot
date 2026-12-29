@@ -132,7 +132,7 @@ void FlightTaskAutoFollowTarget::updateTargetPositionVelocityFilter(const follow
 	const Vector3f pos_ned_est{follow_target_estimator.pos_est};
 	const Vector3f vel_ned_est{follow_target_estimator.vel_est};
 
-	const bool target_estimator_timed_out = ((follow_target_estimator.timestamp - _last_valid_target_estimator_timestamp) >
+	const bool target_estimator_timed_out = (follow_target_estimator.timestamp > _last_valid_target_estimator_timestamp +
 						TARGET_ESTIMATOR_TIMEOUT_US);
 	_last_valid_target_estimator_timestamp = follow_target_estimator.timestamp;
 

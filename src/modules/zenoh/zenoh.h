@@ -57,7 +57,7 @@ class ZENOH : public ModuleBase, public ModuleParams
 public:
 	static Descriptor desc;
 
-	ZENOH();
+	explicit ZENOH(const char *ros_namespace);
 
 	~ZENOH();
 
@@ -130,6 +130,9 @@ private:
 	px4::atomic_bool _connected{false};
 
 	px4_guid_t _px4_guid{};
+
+	// with its leading slash, e.g. "/uav_1", or empty
+	char _namespace[ZENOH_NAMESPACE_SIZE] {};
 
 };
 

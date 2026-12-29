@@ -102,7 +102,7 @@ void TerrainEstimator::measurement_update(uint64_t time_ref, const struct sensor
 		const struct vehicle_attitude_s *attitude)
 {
 	// terrain estimate is invalid if we have range sensor timeout
-	if (time_ref - distance->timestamp > DISTANCE_TIMEOUT) {
+	if (time_ref > distance->timestamp + DISTANCE_TIMEOUT) {
 		_terrain_valid = false;
 	}
 

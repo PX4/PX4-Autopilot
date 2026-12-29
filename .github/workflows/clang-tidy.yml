@@ -21,7 +21,7 @@ jobs:
   # TU in compile_commands.json. Test files are not in the DB and
   # therefore never analyzed.
   clang_tidy_push:
-    name: Clang-Tidy
+    name: Clang-Tidy (Push)
     if: github.event_name != 'pull_request'
     runs-on: [runs-on, runner=16cpu-linux-x64, "run-id=${{ github.run_id }}", "extras=s3-cache"]
     container:
@@ -58,7 +58,7 @@ jobs:
   # Results are uploaded as a `pr-review` artifact for the PR Review
   # Poster workflow to post as inline comments.
   clang_tidy_pr:
-    name: Clang-Tidy
+    name: Clang-Tidy (PR)
     if: github.event_name == 'pull_request'
     runs-on: [runs-on, runner=8cpu-linux-x64, "run-id=${{ github.run_id }}", "extras=s3-cache"]
     container:
@@ -88,10 +88,11 @@ jobs:
     # clang but not the clang compiler-rt runtime, so that link fails
     # and the configure reports a misleading "pthreads not found".
     # libclang-rt-18-dev provides libclang_rt.asan and friends.
-    - name: Install clang compiler-rt
+    # clang-tools-18 provides clang-query for run-clang-tidy-pr.py.
+    - name: Install clang compiler-rt and clang-query
       run: |
         apt-get update
-        apt-get install -y --no-install-recommends libclang-rt-18-dev
+        apt-get install -y --no-install-recommends libclang-rt-18-dev clang-tools-18
 
     # Two clang build directories, prepared one after the other so their
     # configures never fetch submodules at the same time:

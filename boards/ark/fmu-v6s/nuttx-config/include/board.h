@@ -142,9 +142,15 @@
 
 /* PLL3 */
 
+/* PLL3R runs although nothing here uses it. ArduPilot clocks I2C1-4 and the
+ * ADC from it, and after a system reset their kernel clock muxes can't switch
+ * away until it runs again, so the first I2C access would hang the bus.
+ */
+
 #define STM32_PLLCFG_PLL3CFG    (RCC_PLLCFGR_PLL3VCOSEL_WIDE | \
 				 RCC_PLLCFGR_PLL3RGE_4_8_MHZ | \
-				 RCC_PLLCFGR_DIVQ3EN)
+				 RCC_PLLCFGR_DIVQ3EN | \
+				 RCC_PLLCFGR_DIVR3EN)
 #define STM32_PLLCFG_PLL3M      RCC_PLLCKSELR_DIVM3(4)
 #define STM32_PLLCFG_PLL3N      RCC_PLL3DIVR_N3(48)
 #define STM32_PLLCFG_PLL3P      RCC_PLL3DIVR_P3(2)

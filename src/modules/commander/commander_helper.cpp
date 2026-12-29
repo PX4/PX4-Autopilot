@@ -384,6 +384,15 @@ int led_off(int led)
 	return px4_ioctl(fd_leds, LED_OFF, led);
 }
 
+void led_all_off()
+{
+	static constexpr int leds[] {LED_BLUE, LED_AMBER, LED_GREEN};
+
+	for (int led : leds) {
+		led_off(led);
+	}
+}
+
 void rgbled_set_color_and_mode(uint8_t color, uint8_t mode, uint8_t blinks, uint8_t prio)
 {
 	led_control.mode = mode;

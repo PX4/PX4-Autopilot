@@ -69,9 +69,7 @@ The board provides **two independent analog battery monitoring channels**:
 
 Both channels feed PX4's standard analog battery driver with a default 21.2 voltage divider and 40 A/V current ratio, supporting up to 10S LiPo batteries out of the box.
 
-:::info
-The board does not expose the 5V rail / `system_power` sensing pins that PX4's commander power checks expect, so `CBRK_SUPPLY_CHK` (894281) is set by default to bypass the power supply and battery health checks used for arming and failsafe decisions. BAT1/BAT2 voltage and current monitoring is unaffected.
-:::
+The board can't sense its 5V rail, so PX4 skips the power supply checks on it.
 
 ## Connectors & Pinouts
 
@@ -108,12 +106,12 @@ The next image shows the individual solder-pad signal assignments on both the to
 | UART4         | `TELEM2`                        | TELEM 2                           | MAVLink (Companion Link)                                 |
 | UART5         | `UART5`                         | **TELEM 3**                       | User Auxiliary                                                              |
 | USART6        | `RCIN`                          | RC                                | RC Input (SBUS / CRSF / ELRS)                            |
-| UART7         | `UART7`                         | **UART 6**                        | ESC Telemetry                                                               |
+| UART7         | `UART7`                         | UART 7                            | ESC Telemetry                                                               |
 | UART8         | (onboard BT) | TELEM 4                           | Bluetooth MAVLink @ 115200 (pre-configured) |
 
 :::tip
 The silk labels `UART5` and `UART7` on the PCB refer to the STM32H743's physical UART numbers.
-In QGroundControl these ports appear as `TELEM 3` and `UART 6` respectively, because of PX4's internal serial-slot abstraction.
+In QGroundControl `UART7` appears as `UART 7`, but `UART5` appears as `TELEM 3`.
 When assigning a service in QGroundControl, look up the silk label in the **PCB Silk Label** column to find the corresponding **PX4 Slot** name.
 :::
 

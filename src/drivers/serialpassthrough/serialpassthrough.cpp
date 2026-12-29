@@ -309,7 +309,7 @@ void SerialPassthrough::pushFromMavlink(const uint8_t *data, size_t len,
 	_tx_channel    = channel;
 	pthread_mutex_unlock(&_meta_mutex);
 
-	if (len == 0) {
+	if (data == nullptr || len == 0) {
 		return;
 	}
 

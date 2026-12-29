@@ -125,7 +125,7 @@ protected:
 		request.valid = true;
 		request.lat = kRefLat;
 		request.lon = kRefLon;
-		request.alt = kTakeoffAltitude;
+		set_setpoint_altitude_amsl(request, kTakeoffAltitude);
 		request.yaw = NAN;
 	}
 

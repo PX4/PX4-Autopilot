@@ -514,7 +514,7 @@ void UxrceddsClient::calculateTxRxRate()
 {
 	const hrt_abstime now = hrt_absolute_time();
 
-	if (now - _last_status_update > 1_s) {
+	if (now > _last_status_update + 1_s) {
 		float dt = (now - _last_status_update) / 1e6f;
 		_last_payload_tx_rate = (_subs->num_payload_sent - _last_num_payload_sent) / dt;
 		_last_payload_rx_rate = (_pubs->num_payload_received - _last_num_payload_received) / dt;

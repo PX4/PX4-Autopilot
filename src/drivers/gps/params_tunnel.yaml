@@ -1,0 +1,11 @@
+module_name: gps
+parameters:
+- group: GPS
+  definitions:
+    GPS_PUB_TUN:
+      description:
+        short: Send the receiver output over the DroneCAN tunnel
+        long: Everything the receiver outputs, whatever its protocol, goes to the flight controller's log (UAVCAN_SUB_TUN), at the lowest CAN priority and as fast as the bus allows.
+      type: boolean
+      default: 0
+      reboot_required: true

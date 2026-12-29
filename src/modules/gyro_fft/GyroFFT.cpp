@@ -33,9 +33,11 @@
 
 #include "GyroFFT.hpp"
 
+#include <cmsis_dsp/RfftQ15.hpp>
 #include <drivers/drv_hrt.h>
 #include <mathlib/math/Limits.hpp>
 #include <mathlib/math/Functions.hpp>
+#include <new>
 
 using namespace matrix;
 
@@ -66,106 +68,33 @@ GyroFFT::~GyroFFT()
 	delete[] _gyro_data_buffer_y;
 	delete[] _gyro_data_buffer_z;
 	delete[] _hanning_window;
-	delete[] _fft_input_buffer;
+	delete[] _fft_scratch;
 	delete[] _fft_outupt_buffer;
-	delete[] _peak_magnitudes_all;
 }
 
-bool GyroFFT::init()
+bool GyroFFT::InitFFT()
 {
-	bool buffers_allocated = false;
-
-	// arm_rfft_init_q15(&_rfft_q15, _imu_gyro_fft_len, 0, 1) manually inlined to save flash
-	_rfft_q15.pTwiddleAReal = (q15_t *) realCoefAQ15;
-	_rfft_q15.pTwiddleBReal = (q15_t *) realCoefBQ15;
-	_rfft_q15.ifftFlagR = 0;
-	_rfft_q15.bitReverseFlagR = 1;
-
-	switch (_param_imu_gyro_fft_len.get()) {
-	// case 128:
-	// 	buffers_allocated = AllocateBuffers<128>();
-	// 	_rfft_q15.fftLenReal = 128;
-	// 	_rfft_q15.twidCoefRModifier = 64U;
-	// 	_rfft_q15.pCfft = &arm_cfft_sR_q15_len64;
-	// 	break;
-
-	case 256:
-		buffers_allocated = AllocateBuffers<256>();
-		_rfft_q15.fftLenReal = 256;
-		_rfft_q15.twidCoefRModifier = 32U;
-		_rfft_q15.pCfft = &arm_cfft_sR_q15_len128;
-		break;
-
-	case 512:
-		buffers_allocated = AllocateBuffers<512>();
-		_rfft_q15.fftLenReal = 512;
-		_rfft_q15.twidCoefRModifier = 16U;
-		_rfft_q15.pCfft = &arm_cfft_sR_q15_len256;
-		break;
-
-	case 1024:
-		buffers_allocated = AllocateBuffers<1024>();
-		_rfft_q15.fftLenReal = 1024;
-		_rfft_q15.twidCoefRModifier = 8U;
-		_rfft_q15.pCfft = &arm_cfft_sR_q15_len512;
-		break;
-
-	// case 2048:
-	// 	buffers_allocated = AllocateBuffers<2048>();
-	// 	_rfft_q15.fftLenReal = 2048;
-	// 	_rfft_q15.twidCoefRModifier = 4U;
-	// 	_rfft_q15.pCfft = &arm_cfft_sR_q15_len1024;
-	// 	break;
-
-//	case 4096:
-//		buffers_allocated = AllocateBuffers<4096>();
-//		_rfft_q15.fftLenReal = 4096;
-//		_rfft_q15.twidCoefRModifier = 2U;
-//		_rfft_q15.pCfft = &arm_cfft_sR_q15_len2048;
-//		break;
-
-	// case 8192:
-	// 	buffers_allocated = AllocateBuffers<8192>();
-	// 	_rfft_q15.fftLenReal = 8192;
-	// 	_rfft_q15.twidCoefRModifier = 1U;
-	// 	_rfft_q15.pCfft = &arm_cfft_sR_q15_len4096;
-	// 	break;
-
-	default:
-		// otherwise default to 256
+	if (!cmsis_dsp::rfftQ15(_param_imu_gyro_fft_len.get(), _rfft_q15)) {
 		PX4_ERR("Invalid IMU_GYRO_FFT_LEN=%" PRId32 ", resetting", _param_imu_gyro_fft_len.get());
-		buffers_allocated = AllocateBuffers<256>();
 		_param_imu_gyro_fft_len.set(256);
 		_param_imu_gyro_fft_len.commit();
-		break;
+		cmsis_dsp::rfftQ15(256, _rfft_q15);
 	}
 
-	if (buffers_allocated) {
-		_imu_gyro_fft_len = _param_imu_gyro_fft_len.get();
+	_imu_gyro_fft_len = _rfft_q15.fftLenReal;
 
-		// init Hanning window
-		for (int n = 0; n < _imu_gyro_fft_len; n++) {
-			const float hanning_value = 0.5f * (1.f - cosf(2.f * M_PI_F * n / (_imu_gyro_fft_len - 1)));
-			arm_float_to_q15(&hanning_value, &_hanning_window[n], 1);
-		}
-
-		// Do the initial sensor selection in Run() on the work queue. Selecting here
-		// registers a callback that can trigger Run() while the selection is
-		// still being written from this thread.
-		ScheduleNow();
-
-		return true;
+	if (!AllocateBuffers(_imu_gyro_fft_len)) {
+		PX4_ERR("failed to allocate buffers");
+		return false;
 	}
 
-	PX4_ERR("failed to allocate buffers");
-	delete[] _gyro_data_buffer_x;
-	delete[] _gyro_data_buffer_y;
-	delete[] _gyro_data_buffer_z;
-	delete[] _hanning_window;
-	delete[] _fft_input_buffer;
-	delete[] _fft_outupt_buffer;
+	// init Hanning window
+	for (int n = 0; n < _imu_gyro_fft_len; n++) {
+		const float hanning_value = 0.5f * (1.f - cosf(2.f * M_PI_F * n / (_imu_gyro_fft_len - 1)));
+		arm_float_to_q15(&hanning_value, &_hanning_window[n], 1);
+	}
 
-	return false;
+	return true;
 }
 
 bool GyroFFT::SensorSelectionUpdate(bool force)
@@ -422,8 +351,10 @@ void GyroFFT::Update(const hrt_abstime &timestamp_sample, int16_t *input[], uint
 			if ((buffer_index >= _imu_gyro_fft_len) && !_fft_updated) {
 				perf_begin(_fft_perf);
 
-				arm_mult_q15(gyro_data_buffer[axis], _hanning_window, _fft_input_buffer, _imu_gyro_fft_len);
-				arm_rfft_q15(&_rfft_q15, _fft_input_buffer, _fft_outupt_buffer);
+				// Placement new switches the scratch array's type without allocating in the work queue.
+				auto *fft_input = new (_fft_scratch) q15_t[_imu_gyro_fft_len];
+				arm_mult_q15(gyro_data_buffer[axis], _hanning_window, fft_input, _imu_gyro_fft_len);
+				arm_rfft_q15(&_rfft_q15, fft_input, _fft_outupt_buffer);
 
 				_fft_updated = true;
 
@@ -444,6 +375,9 @@ void GyroFFT::Update(const hrt_abstime &timestamp_sample, int16_t *input[], uint
 void GyroFFT::FindPeaks(const hrt_abstime &timestamp_sample, int axis, q15_t *fft_outupt_buffer)
 {
 	const float resolution_hz = _gyro_sample_rate_hz / _imu_gyro_fft_len;
+	const int num_bins = _imu_gyro_fft_len / 2;
+	// The transform has consumed all N input samples. Its separate output stays live for interpolation.
+	auto *magnitudes = new (_fft_scratch) float[num_bins];
 
 	// sum total energy across all used buckets for SNR
 	float bin_mag_sum = 0;
@@ -458,13 +392,12 @@ void GyroFFT::FindPeaks(const hrt_abstime &timestamp_sample, int axis, q15_t *ff
 
 		size_t bin_index = fft_index / 2;
 
-		_peak_magnitudes_all[bin_index] = fft_magnitude;
+		magnitudes[bin_index] = fft_magnitude;
 		bin_mag_sum += fft_magnitude;
 	}
 
 
 	// find raw peaks
-	const int num_bins = _imu_gyro_fft_len / 2;
 	uint16_t raw_peak_index[MAX_NUM_PEAKS] {};
 	float peak_magnitude[MAX_NUM_PEAKS] {};
 
@@ -477,25 +410,25 @@ void GyroFFT::FindPeaks(const hrt_abstime &timestamp_sample, int axis, q15_t *ff
 
 			const float freq_hz = bin_index * resolution_hz;
 
-			if ((_peak_magnitudes_all[bin_index] > largest_peak)
+			if ((magnitudes[bin_index] > largest_peak)
 			    && (freq_hz >= _param_imu_gyro_fft_min.get())
 			    && (freq_hz <= _param_imu_gyro_fft_max.get())) {
 
-				largest_peak = _peak_magnitudes_all[bin_index];
+				largest_peak = magnitudes[bin_index];
 				largest_peak_index = bin_index;
 			}
 		}
 
 		if (largest_peak_index > 1) {
 			raw_peak_index[i] = largest_peak_index;
-			peak_magnitude[i] = _peak_magnitudes_all[largest_peak_index];
+			peak_magnitude[i] = magnitudes[largest_peak_index];
 
 			// remove peak + sides (included in frequency estimate later)
-			_peak_magnitudes_all[largest_peak_index - 1] = 0;
-			_peak_magnitudes_all[largest_peak_index]     = 0;
+			magnitudes[largest_peak_index - 1] = 0;
+			magnitudes[largest_peak_index]     = 0;
 
 			if (largest_peak_index + 1 < num_bins) {
-				_peak_magnitudes_all[largest_peak_index + 1] = 0;
+				magnitudes[largest_peak_index + 1] = 0;
 			}
 		}
 	}
@@ -645,7 +578,7 @@ void GyroFFT::UpdateOutput(const hrt_abstime &timestamp_sample, int axis, float 
 
 	// clear any stale entries
 	for (int peak_out = 0; peak_out < MAX_NUM_PEAKS; peak_out++) {
-		if (timestamp_sample - _last_update[axis][peak_out] > 100_ms) {
+		if (timestamp_sample > _last_update[axis][peak_out] + 100_ms) {
 			peak_frequencies_publish[axis][peak_out] = NAN;
 			peak_snr_publish[axis][peak_out] = NAN;
 
@@ -703,7 +636,9 @@ int GyroFFT::task_spawn(int argc, char *argv[])
 		desc.object.store(instance);
 		desc.task_id = task_id_is_work_queue;
 
-		if (instance->init()) {
+		if (instance->InitFFT()) {
+			// Select the sensor in Run(): registering its callback can trigger the work queue immediately.
+			instance->ScheduleNow();
 			return PX4_OK;
 		}
 

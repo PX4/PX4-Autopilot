@@ -127,6 +127,7 @@ public:
     /// Frames dropped with the queue out of blocks, whether this frame lost QoS arbitration or evicted one.
     uint32_t getOutOfMemoryFrameCount() const { return rejected_oom_cnt_; }
 
+    uint16_t getNumUsedBlocks() const { return allocator_.getNumUsedBlocks(); }
     uint16_t getPeakNumUsedBlocks() const { return allocator_.getPeakNumUsedBlocks(); }
     uint16_t getBlockLimit() const { return allocator_.getBlockLimit(); }
 
@@ -160,6 +161,7 @@ struct UAVCAN_EXPORT CanTxQueuePerfCounters
     uint32_t rejected_frames;
     uint32_t expired_frames;
     uint32_t out_of_memory_frames;
+    uint16_t used_blocks;
     uint16_t peak_used_blocks;
     uint16_t block_limit;
 
@@ -167,6 +169,7 @@ struct UAVCAN_EXPORT CanTxQueuePerfCounters
         : rejected_frames(0)
         , expired_frames(0)
         , out_of_memory_frames(0)
+        , used_blocks(0)
         , peak_used_blocks(0)
         , block_limit(0)
     { }

@@ -55,7 +55,7 @@ bool GZGimbal::init(const std::string &world_name, const std::string &model_name
 
 	updateParameters();
 
-	ScheduleOnInterval(200_ms); // @5Hz
+	ScheduleOnInterval(20_ms); // @50Hz
 
 	// Schedule on vehicle command messages
 	if (!_vehicle_command_sub.registerCallback()) {
@@ -69,18 +69,17 @@ void GZGimbal::Run()
 {
 	pthread_mutex_lock(&_node_mutex);
 
-	const hrt_abstime now = hrt_absolute_time();
-	const float dt = (now - _last_time_update) / 1e6f;
-	_last_time_update = now;
-
 	updateParameters();
 
 	if (pollSetpoint()) {
+		const hrt_abstime now = hrt_absolute_time();
+		const float dt = (now - _last_time_update) / 1e6f;
+		_last_time_update = now;
+
 		//TODO handle device flags
 		publishJointCommand(_gimbal_roll_cmd_publisher, _roll_stp, _roll_rate_stp, _last_roll_stp, _roll_min, _roll_max, dt);
-		publishJointCommand(_gimbal_pitch_cmd_publisher, _pitch_stp, _pitch_rate_stp, _last_pitch_stp, _mnt_min_pitch,
-				    _mnt_max_pitch,
-				    dt);
+		publishJointCommand(_gimbal_pitch_cmd_publisher, _pitch_stp, _pitch_rate_stp, _last_pitch_stp,
+				    math::radians(_mnt_min_pitch), math::radians(_mnt_max_pitch), dt);
 		publishJointCommand(_gimbal_yaw_cmd_publisher, _yaw_stp, _yaw_rate_stp, _last_yaw_stp, _yaw_min, _yaw_max, dt);
 	}
 
@@ -224,8 +223,8 @@ void GZGimbal::publishDeviceInfo()
 			device_info.custom_cap_flags = _custom_cap_flags;
 			device_info.roll_min = _roll_min;
 			device_info.roll_max = _roll_max;
-			device_info.pitch_min = _mnt_min_pitch;
-			device_info.pitch_max = _mnt_max_pitch;
+			device_info.pitch_min = math::radians(_mnt_min_pitch);
+			device_info.pitch_max = math::radians(_mnt_max_pitch);
 			device_info.yaw_min = _yaw_min;
 			device_info.yaw_max = _yaw_max;
 			device_info.gimbal_device_id = _gimbal_device_id;

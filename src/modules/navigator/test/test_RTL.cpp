@@ -47,6 +47,7 @@
 
 #include <drivers/drv_hrt.h>
 #include <lib/geo/geo.h>
+#include <lib/rtl/rtl_time_estimator.h>
 #include <parameters/param.h>
 #include <px4_platform_common/posix.h>
 #include <uORB/Subscription.hpp>
@@ -896,6 +897,7 @@ INSTANTIATE_TEST_SUITE_P(
 		ReturnSelectionCase{"Type0VtolWithoutHomeApproachUsesMissionLanding", 0, kVtolInFixedWing, -100.f, NAN, true, 300.f, 0, NAN, 1, kMissionLand, kExecutorOnly},
 		ReturnSelectionCase{"Type0VtolWithHomeApproachIgnoresMissionLanding", 0, kVtolInFixedWing, -100.f, -100.f, true, 50.f, 0, NAN, 1, kDirect, kExecutorOnly},
 		ReturnSelectionCase{"Type0VtolPrefersRallyPointToLastResortLanding", 0, kVtolInFixedWing, -100.f, 300.f, true, 100.f, 0, NAN, 1, kDirect, kRallyPointApproach},
+		ReturnSelectionCase{"Type7VtolPrefersRallyPointToLastResortLanding", 7, kVtolInFixedWing, -100.f, 300.f, true, 100.f, 0, NAN, 1, kDirect, kRallyPointApproach},
 		ReturnSelectionCase{"Type0VtolSkipsRallyPointWithoutApproach", 0, kVtolInFixedWing, -100.f, 300.f, true, 100.f, 0, NAN, 1, kMissionLand, kExecutorOnly, false},
 		ReturnSelectionCase{"Type1PrefersRallyPoint", 1, kMulticopter, -100.f, 300.f, false, NAN, 0, NAN, 0, kDirect, kRallyPoint},
 		ReturnSelectionCase{"Type1PrefersMissionLandingToCloserHome", 1, kMulticopter, -100.f, 300.f, true, 200.f, 0, NAN, 0, kMissionLand, kExecutorOnly},
@@ -919,6 +921,19 @@ INSTANTIATE_TEST_SUITE_P(
 {
 	return std::string(param_info.param.test_name);
 });
+
+#if CONFIG_NAVIGATOR_FULL_MISSION_CACHE_SIZE == 0
+// RTL_TYPE 7 needs the route cache. Without it a multicopter returns as with RTL_TYPE 0.
+INSTANTIATE_TEST_SUITE_P(
+	RTLWithoutRouteCache,
+	RTLSelectionTest,
+	::testing::Values(
+		ReturnSelectionCase{"Type7ClosestIsRallyPoint", 7, kMulticopter, -300.f, 100.f, false, NAN, 0, NAN, 0, kDirect, kRallyPoint}),
+	[](const ::testing::TestParamInfo<RTLSelectionTest::ParamType> &param_info)
+{
+	return std::string(param_info.param.test_name);
+});
+#endif // CONFIG_NAVIGATOR_FULL_MISSION_CACHE_SIZE
 
 #if defined(CONFIG_MODULES_VTOL_ATT_CONTROL) && CONFIG_MODULES_VTOL_ATT_CONTROL
 // WHY: the mission check reads rtl_status.has_vtol_approach for the Return type in use. It is set when Home
@@ -3533,6 +3548,60 @@ TEST_F(RTLGeofenceAvoidanceTest, Type6UsesDirectRallyEstimateWhileHomeHasADetour
 }
 #endif // CONFIG_NAVIGATOR_GEOFENCE_AVOIDANCE
 
+// WHY: The time estimator keeps its parameters between updates, so a change must reach the next estimate.
+// WHAT: The same cruise, climb and descent take half the time after the multicopter speeds double. A new margin applies too.
+TEST_F(RTLTest, TimeEstimateFollowsChangedParameters)
+{
+	const auto set_speeds = [](float cruise, float climb, float descent) {
+		ASSERT_EQ(param_set(param_find("MPC_XY_CRUISE"), &cruise), PX4_OK);
+		ASSERT_EQ(param_set(param_find("MPC_Z_V_AUTO_UP"), &climb), PX4_OK);
+		ASSERT_EQ(param_set(param_find("MPC_Z_V_AUTO_DN"), &descent), PX4_OK);
+	};
+
+	ASSERT_NO_FATAL_FAILURE(set_speeds(5.f, 2.f, 1.f));
+	RtlTimeEstimator estimator; // reads the parameters on construction
+	const auto estimate = [&estimator]() {
+		estimator.reset();
+		estimator.addDistance(100.f, {}, 0.f);
+		estimator.addVertDistance(20.f);
+		estimator.addVertDistance(-10.f);
+		return estimator.getEstimate().time_estimate;
+	};
+	EXPECT_FLOAT_EQ(estimate(), 20.f + 10.f + 10.f);
+	const int32_t margin = 1000;
+	EXPECT_LT(estimator.getEstimate().safe_time_estimate, margin);
+
+	ASSERT_NO_FATAL_FAILURE(set_speeds(10.f, 4.f, 2.f));
+	ASSERT_EQ(param_set(param_find("RTL_TIME_MARGIN"), &margin), PX4_OK);
+	estimator.update();
+	EXPECT_FLOAT_EQ(estimate(), 10.f + 5.f + 5.f);
+	EXPECT_GT(estimator.getEstimate().safe_time_estimate, margin);
+}
+
+// WHY: A VTOL cruises as a fixed-wing and lands as a multicopter within one Return estimate.
+// WHAT: Each leg takes the time given by the parameters of the vehicle type that flies it.
+TEST_F(RTLTest, VtolTimeEstimateUsesTheSpeedsOfEachVehicleType)
+{
+	const auto set_speed = [](const char *name, float speed) { ASSERT_EQ(param_set(param_find(name), &speed), PX4_OK); };
+	ASSERT_NO_FATAL_FAILURE(set_speed("FW_AIRSPD_TRIM", 15.f));
+	ASSERT_NO_FATAL_FAILURE(set_speed("FW_GND_SPD_MIN", 6.f));
+	ASSERT_NO_FATAL_FAILURE(set_speed("FW_T_CLMB_R_SP", 5.f));
+	ASSERT_NO_FATAL_FAILURE(set_speed("FW_T_SINK_R_SP", 4.f));
+	ASSERT_NO_FATAL_FAILURE(set_speed("MPC_Z_V_AUTO_DN", 1.f));
+
+	RtlTimeEstimator estimator;
+	estimator.setVehicleType(vehicle_status_s::VEHICLE_TYPE_FIXED_WING);
+	publishWind(-5.f, 0.f);
+	estimator.addDistance(150.f, {1.f, 0.f}, 0.f); // 15 m/s airspeed - 5 m/s headwind
+	publishWind(-12.f, 0.f);
+	estimator.addDistance(150.f, {1.f, 0.f}, 0.f); // the minimum ground speed applies
+	estimator.addVertDistance(20.f);
+	estimator.addVertDistance(-8.f);
+	estimator.setVehicleType(vehicle_status_s::VEHICLE_TYPE_ROTARY_WING);
+	estimator.addVertDistance(-10.f);
+	EXPECT_FLOAT_EQ(estimator.getEstimate().time_estimate, 15.f + 25.f + 4.f + 2.f + 10.f);
+}
+
 // WHY: A stop that never lands must not count a landing in the remaining time estimate.
 // WHAT: The RTL_TYPE 5 stop of a multicopter with RTL_CONE_ANG 0 has the same estimate with RTL_LAND_DELAY 0 as with -1.
 TEST_F(RTLTest, RallyPointReturnWithoutRallyPointEstimatesNoLanding)
@@ -3608,6 +3677,65 @@ TEST_F(RTLTest, Type6BeyondBatteryTakesOnlyCloserRallyPoint)
 		EXPECT_TRUE(rtl_status_sub.update());
 		EXPECT_EQ(rtl_status_sub.get().safe_point_index, c.takes_rally_point ? 0 : UINT8_MAX);
 	}
+
+	orb_unadvertise(battery_pub);
+}
+
+// WHY: a rover drives the whole Return, so its estimate has to measure the drive to the destination being evaluated,
+// not to the one selected last.
+// WHAT: RTL_TYPE 6 on a rover keeps the rally point while only the rally point is within battery reach, and
+// reports the drive to it as the fallback once the battery reaches Home.
+TEST_F(RTLTest, Type6RoverEstimatesTheDestinationItEvaluates)
+{
+	// GIVEN: a rover at 2 m/s, Home 300 m away and a rally point 100 m away
+	const float rover_speed = 2.f;
+	ASSERT_EQ(param_set(param_find("RO_SPEED_LIM"), &rover_speed), PX4_OK);
+	publishVehicleStatus(false, vehicle_status_s::VEHICLE_TYPE_ROVER);
+	publishGlobalPosition(kBaseLat, kBaseLon, kAlt);
+	publishLandDetected(false);
+	publishHomePosition(makePositionYawSetpointFromOffset(kBaseLat, kBaseLon, -300.f, 0.f, kAlt));
+	primeNavigatorState();
+	const PositionYawSetpoint rally_point = makePositionYawSetpointFromOffset(kBaseLat, kBaseLon, 100.f, 0.f, kAlt);
+	loadSafePointsIntoRouteCache({makeSafePointItem(rally_point.lat, rally_point.lon, kAlt, navigator_mission_item_s::FRAME_GLOBAL)});
+
+	float time_factor = NAN;
+	int32_t time_margin = 0;
+	ASSERT_EQ(param_get(param_find("RTL_TIME_FACTOR"), &time_factor), PX4_OK);
+	ASSERT_EQ(param_get(param_find("RTL_TIME_MARGIN"), &time_margin), PX4_OK);
+	const auto safe_drive_time = [&](float distance_m) { return time_factor * distance_m / rover_speed + time_margin; };
+
+	// the battery reaches the rally point but not Home
+	battery_status_s battery{};
+	battery.timestamp = hrt_absolute_time();
+	battery.connected = true;
+	battery.time_remaining_s = 0.5f * (safe_drive_time(100.f) + safe_drive_time(300.f));
+	orb_advert_t battery_pub = orb_advertise(ORB_ID(battery_status), &battery);
+	uORB::SubscriptionData<rtl_status_s> rtl_status_sub{ORB_ID(rtl_status)};
+
+	// RtlDirect reads the vehicle type, which sets the speed of its estimate, in its own inactive cycle
+	_rtl.run(false);
+
+	for (int evaluation = 0; evaluation < 3; ++evaluation) {
+		SCOPED_TRACE(::testing::Message() << "evaluation " << evaluation);
+
+		// WHEN: Return evaluates type 6, also after it selected the rally point
+		_rtl.evaluateReturnTypeForTest(6);
+
+		// THEN: Home stays out of reach, so it keeps the rally point
+		EXPECT_TRUE(rtl_status_sub.update());
+		EXPECT_EQ(rtl_status_sub.get().safe_point_index, 0);
+	}
+
+	// WHEN: the battery reaches Home
+	battery.timestamp = hrt_absolute_time();
+	battery.time_remaining_s = 3600.f;
+	orb_publish(ORB_ID(battery_status), battery_pub, &battery);
+	const float fallback = _rtl.evaluateReturnTypeForTest(6);
+
+	// THEN: it goes Home, with the drive to the rally point as the fallback
+	EXPECT_TRUE(rtl_status_sub.update());
+	EXPECT_EQ(rtl_status_sub.get().safe_point_index, UINT8_MAX);
+	EXPECT_NEAR(fallback, safe_drive_time(100.f), 0.5f);
 
 	orb_unadvertise(battery_pub);
 }

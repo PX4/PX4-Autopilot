@@ -401,6 +401,27 @@ gimbal <command> [arguments...]
    status        print status info
 ```
 
+## gpio_out
+
+Source: [drivers/gpio_out](https://github.com/PX4/PX4-Autopilot/tree/main/src/drivers/gpio_out)
+
+### 설명
+
+Claims the FMU channels selected via PWM_MAIN_GPIO_EN / PWM_AUX_GPIO_EN and drives
+them as plain digital (on/off) outputs.
+
+### Usage {#gpio_out_usage}
+
+```
+gpio_out <command> [arguments...]
+ Commands:
+   start
+
+   stop
+
+   status        print status info
+```
+
 ## gps
 
 Source: [drivers/gps](https://github.com/PX4/PX4-Autopilot/tree/main/src/drivers/gps)
@@ -490,8 +511,12 @@ Source: [drivers/hiwonder_emm](https://github.com/PX4/PX4-Autopilot/tree/main/sr
 ### 설명
 
 I2C driver for the Hiwonder 4-Channel Encoder Motor Module (EMM), a small motor controller that drives up to
-four brushed DC motors with on-board encoder feedback. Communicates with the EMM on the first external I2C
-bus at address 0x34.
+four brushed DC motors with on-board encoder feedback. By default the driver probes every external I2C bus
+of the board (at the fixed address 0x34) and uses the first bus on which the EMM responds. Use `-b` to pin a
+specific bus.
+
+The encoder counts of the four channels are published as `wheel_encoders` at 10 Hz; set `HWNDR_EMM_GEAR` and
+`HWNDR_EMM_CPR` to the motor's gearbox ratio and encoder resolution so counts convert to wheel rotation.
 
 To use this driver, the board configuration must include `CONFIG_DRIVERS_HIWONDER_EMM=y` so the driver is
 compiled into the firmware. At runtime, the driver is enabled by setting the `HIWONDER_EMM_EN` parameter to
@@ -506,6 +531,7 @@ The command to start this driver manually is: `$ hiwonder_emm start`
 hiwonder_emm <command> [arguments...]
  Commands:
    start         Start the task
+     [-b <val>]  I2C bus (default: scan all external buses)
 
    stop
 

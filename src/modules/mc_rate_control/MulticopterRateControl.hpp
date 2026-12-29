@@ -62,6 +62,10 @@
 #include <uORB/topics/vehicle_thrust_setpoint.h>
 #include <uORB/topics/vehicle_torque_setpoint.h>
 
+#if defined(CONFIG_MC_RATE_CONTROL_GYROSCOPIC_COMPENSATION)
+#include "RotorAngularMomentum.hpp"
+#endif // CONFIG_MC_RATE_CONTROL_GYROSCOPIC_COMPENSATION
+
 using namespace time_literals;
 
 class MulticopterRateControl : public ModuleBase, public ModuleParams, public px4::WorkItem
@@ -94,6 +98,11 @@ private:
 	void updateActuatorControlsStatus(const vehicle_torque_setpoint_s &vehicle_torque_setpoint, float dt);
 
 	RateControl _rate_control; ///< class for rate control calculations
+
+#if defined(CONFIG_MC_RATE_CONTROL_GYROSCOPIC_COMPENSATION)
+	RotorAngularMomentum _rotor_angular_momentum {this};
+#endif // CONFIG_MC_RATE_CONTROL_GYROSCOPIC_COMPENSATION
+
 	GainCompression3d _gain_compression; ///< reduces the loop gain when an oscillation is detected
 
 	uORB::Subscription _battery_status_sub{ORB_ID(battery_status)};

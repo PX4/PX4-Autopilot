@@ -168,3 +168,81 @@ TEST(FirstOrderHoldAltitudeTest, LoiterRadiusReachesTargetThroughAcceptanceRadiu
 			  acc_rad, state);
 	EXPECT_FLOAT_EQ(alt, kCurrAlt);
 }
+
+static constexpr float kTerrainAlt = 80.0f; // terrain altitude below the vehicle for terrain-relative targets
+
+// Complete a 100 m leg in the first reference, then start a leg to another waypoint with the same 100 m in the
+// other reference (e.g. 100 m AMSL over terrain at 80 m AMSL, which is 20 m above the terrain).
+static void expectReferenceChangeRestartsRamp(bool first_terrain_relative)
+{
+	static constexpr float kLegAlt = 100.0f;
+	const float first_terrain_alt = first_terrain_relative ? kTerrainAlt : NAN;
+	const float second_terrain_alt = first_terrain_relative ? NAN : kTerrainAlt;
+	const float alt_reached_amsl = kLegAlt + (first_terrain_relative ? kTerrainAlt : 0.0f);
+	FirstOrderHoldAltitudeState state{};
+
+	calculateFirstOrderHoldAltitude(kCurrLat, kCurrLon, kLegAlt, kVehicleLat, kVehicleLon, kStartAlt, 0.0f, state,
+					first_terrain_alt);
+	const float alt_reached = calculateFirstOrderHoldAltitude(kCurrLat, kCurrLon, kLegAlt, kCurrLat, kCurrLon,
+				  alt_reached_amsl, 0.0f, state, first_terrain_alt);
+	ASSERT_FLOAT_EQ(alt_reached, alt_reached_amsl);
+
+	// The next waypoint is ~1113 m further: the ramp starts from the current altitude instead of commanding the
+	// target altitude of the completed ramp right away.
+	const double next_lon = 2.0 * kCurrLon;
+	const float alt = calculateFirstOrderHoldAltitude(kCurrLat, next_lon, kLegAlt, kCurrLat, kCurrLon, alt_reached_amsl,
+			  0.0f, state, second_terrain_alt);
+	EXPECT_NEAR(alt, alt_reached_amsl, 1e-2f);
+	EXPECT_EQ(state.terrain_relative, !first_terrain_relative);
+}
+
+TEST(FirstOrderHoldAltitudeTest, AmslToTerrainRelativeSameValueRestartsRamp)
+{
+	expectReferenceChangeRestartsRamp(false);
+}
+
+TEST(FirstOrderHoldAltitudeTest, TerrainRelativeToAmslSameValueRestartsRamp)
+{
+	expectReferenceChangeRestartsRamp(true);
+}
+
+TEST(FirstOrderHoldAltitudeTest, SameTerrainRelativeTargetDoesNotRestartRamp)
+{
+	// Above the terrain, as in AMSL, an update that keeps the same target altitude keeps the ongoing ramp.
+	FirstOrderHoldAltitudeState state{};
+
+	calculateFirstOrderHoldAltitude(kCurrLat, kCurrLon, kCurrAlt, kVehicleLat, kVehicleLon, kStartAlt, 0.0f, state,
+					kTerrainAlt);
+	const float captured_start_alt = state.ramp_start_altitude;
+
+	calculateFirstOrderHoldAltitude(kCurrLat, kCurrLon, kCurrAlt, kVehicleLat, kVehicleLon, /*current_altitude*/ 300.0f, 0.0f,
+					state, kTerrainAlt);
+	EXPECT_FLOAT_EQ(state.ramp_start_altitude, captured_start_alt);
+	EXPECT_TRUE(state.terrain_relative);
+}
+
+TEST(FirstOrderHoldAltitudeTest, TerrainRelativeRampFollowsTerrain)
+{
+	// A terrain-relative ramp progresses in height above the terrain: a change of the terrain below the vehicle
+	// shifts the AMSL setpoint by the same amount without restarting the ramp.
+	static constexpr float kAboveTerrain = 30.0f;
+	FirstOrderHoldAltitudeState state{};
+
+	// starting 20 m above the terrain at 80 m AMSL, at the start distance the setpoint is the vehicle altitude
+	const float start = calculateFirstOrderHoldAltitude(kCurrLat, kCurrLon, kAboveTerrain, kVehicleLat, kVehicleLon,
+			    kTerrainAlt + 20.0f, 0.0f, state, kTerrainAlt);
+	EXPECT_NEAR(start, kTerrainAlt + 20.0f, 1e-2f);
+	EXPECT_NEAR(state.ramp_start_altitude, 20.0f, 1e-2f);
+
+	// halfway over terrain 10 m higher: halfway up the ramp above the terrain
+	const double half_lon = kCurrLon / 2.0;
+	const float half = calculateFirstOrderHoldAltitude(kCurrLat, kCurrLon, kAboveTerrain, kCurrLat, half_lon,
+			   kTerrainAlt + 30.0f, 0.0f, state, kTerrainAlt + 10.0f);
+	EXPECT_NEAR(half, kTerrainAlt + 10.0f + 25.0f, 0.1f);
+	EXPECT_NEAR(state.ramp_start_altitude, 20.0f, 1e-2f);
+
+	// at the target the height above the terrain is reached
+	const float end = calculateFirstOrderHoldAltitude(kCurrLat, kCurrLon, kAboveTerrain, kCurrLat, kCurrLon,
+			  kTerrainAlt, 0.0f, state, kTerrainAlt - 5.0f);
+	EXPECT_FLOAT_EQ(end, kTerrainAlt - 5.0f + kAboveTerrain);
+}

@@ -5,12 +5,6 @@
 #
 
 # ----------------------------------------------------------------------------
-# Safety / arming
-# ----------------------------------------------------------------------------
-# Disable the 5V supply check (board is powered via PM, no separate rail sense)
-param set-default CBRK_SUPPLY_CHK 894281
-
-# ----------------------------------------------------------------------------
 # Battery monitors - dual analog
 #   BAT1 = PM connector + B+ pad   (V: PC0 / I: PC1)
 #   BAT2 = B2V / B2I pads           (V: PC4 / I: PC5)

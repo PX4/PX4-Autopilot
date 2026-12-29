@@ -232,6 +232,30 @@ These parameters can be [set on moving base and rover RTK CAN nodes](#qgc-cannod
 On the autopilot, set [SENS_GNSSn_HDG](../advanced_config/parameter_reference.md#SENS_GNSS0_HDG) to `Moving base rover` for the rover's slot (matched by [SENS_GNSSn_ID](../advanced_config/parameter_reference.md#SENS_GNSS0_ID)) and the antenna offsets of both nodes (see [heading baseline](../gps_compass/rtk_gps.md#configuring-gps-as-yaw-heading-source)).
 A node running older firmware subtracts its own `GPS_YAW_OFFSET`; leave that at 0.
 
+#### Logging the Receiver Output
+
+A GPS node can forward everything its receiver outputs to the flight controller log, over the DroneCAN tunnel ([tunnel.Broadcast](https://dronecan.github.io/Specification/7._List_of_standard_data_types/#broadcast)), while it keeps publishing the position as usual.
+With a u-blox receiver this logs the RF spectrum (UBX-MON-SPAN), the interference monitor (UBX-MON-RF) and the C/N0 of every satellite and signal (UBX-NAV-SAT, UBX-NAV-SIG).
+
+| Device            | Parameter                                                                      | Value                              |
+| ----------------- | ------------------------------------------------------------------------------ | ---------------------------------- |
+| GPS node          | [GPS_PUB_TUN](../advanced_config/parameter_reference.md#GPS_PUB_TUN)           | `1`                                |
+| GPS node          | [GPS_SAT_INFO](../advanced_config/parameter_reference.md#GPS_SAT_INFO)         | `3` (per satellite and per signal) |
+| GPS node          | [GPS_UBX_SPECTRUM](../advanced_config/parameter_reference.md#GPS_UBX_SPECTRUM) | `1` (u-blox MON-SPAN)              |
+| Flight controller | [UAVCAN_SUB_TUN](../advanced_config/parameter_reference.md#UAVCAN_SUB_TUN)     | `1`                                |
+
+`GPS_PUB_TUN` exists only in node firmware built with `CONFIG_UAVCANNODE_TUNNEL` (ARK X20 and ARK GPS), and `GPS_UBX_SPECTRUM` also needs `CONFIG_GPS_UBX_SPAN`.
+`UAVCAN_SUB_TUN` exists only in flight controller firmware built with `CONFIG_UAVCAN_TUNNEL` (ARK flight controllers).
+
+The data is logged as [DronecanTunnel](../msg_docs/DronecanTunnel.md) (`dronecan_tunnel_rx`).
+`Tools/gnss/dronecan_tunnel_extract.py <log.ulg>` writes it to a `.ubx` or `.sbf` file for u-center or RTKLIB, and reports any data lost on the way.
+`Tools/gnss/ubx_analyzer.py <log.ulg> [--reference <good.ulg>]` reports on a u-blox stream: findings in `summary.txt`, and figures that each explain how to read them.
+`--reference` takes a log of a known-good installation to compare signal strength and spectrum against.
+
+The node sends the stream at the lowest CAN priority, as fast as the bus allows.
+An ARK X20 with all of the above produces about 6 kB/s, which takes about 12 % of a 1 Mbit/s bus.
+The flight controller logs its estimate of each bus's load in `can_interface_status` and warns once if it stays above 80 %.
+
 #### Barometer
 
 PX4 DroneCAN parameters:
@@ -391,6 +415,21 @@ The `upload_skynode.sh` script with multiple `--ext-fw` flags is used to bundle 
 
 Another tool then checks which files were already uploaded using a local database and extracts just the relevant files to the PX4 firmware staging area.
 :::
+
+### Bench Update
+
+`Tools/dronecan_fw_update.py` flashes nodes one after another through a flight controller on the bench.
+Connect the flight controller over USB and the node to one of its CAN ports, then pass the node's `.uavcan.bin`:
+
+```sh
+Tools/dronecan_fw_update.py cuav_can-gps-v1_default.uavcan.bin
+```
+
+The script uploads the file over MAVLink FTP, checks that every node with the file's board ID comes back with the file's image CRC, and offers to flash the next unit without a reboot.
+On exit it removes the file from the SD card, even one that was there before, so the flight controller doesn't flash it into nodes it meets later.
+With `--keep` it leaves the file, and the flight controller flashes it into every node with that board ID it meets.
+It needs PX4 v1.18 or later on the flight controller, and offers to set `UAVCAN_ENABLE` to 2 if it is lower.
+On the computer it needs MAVSDK 4.5 or later (`pip install --upgrade "mavsdk>=4.5"`).
 
 ## Troubleshooting
 

@@ -187,6 +187,14 @@ SetpointTypeResult isSetpointTypeValid(SetpointType setpoint_type, uint8_t vehic
 	case SetpointType::Trajectory:
 	case SetpointType::Rates:
 	case SetpointType::Attitude:
+	case SetpointType::ThrustAndTorque:
+	case SetpointType::PositionTriplet:
+
+		// In external modes the rover modules only run the controllers fed by the surface vehicle setpoints
+		if (vehicle_type == vehicle_status_s::VEHICLE_TYPE_ROVER) {
+			return SetpointTypeResult::Unsupported;
+		}
+
 		return SetpointTypeResult::Success;
 
 	case SetpointType::SurfaceVehiclePosition:
@@ -210,12 +218,6 @@ SetpointTypeResult isSetpointTypeValid(SetpointType setpoint_type, uint8_t vehic
 		}
 
 		return SetpointTypeResult::Unsupported;
-
-	case SetpointType::ThrustAndTorque:
-		return SetpointTypeResult::Success;
-
-	case SetpointType::PositionTriplet:
-		return SetpointTypeResult::Success;
 	}
 
 	return SetpointTypeResult::Unknown;

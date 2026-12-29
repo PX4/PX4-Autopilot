@@ -38,6 +38,7 @@
 #include "FlightTaskTakeoff.hpp"
 
 #include <lib/mathlib/math/TrajMath.hpp>
+#include <lib/altitude_reference/AltitudeReference.hpp>
 
 using namespace matrix;
 
@@ -120,7 +121,7 @@ float FlightTaskTakeoff::takeoffZ() const
 	const position_setpoint_s &current = _position_setpoint_triplet_sub.get().current;
 	const vehicle_local_position_s &local_position = _sub_vehicle_local_position.get();
 
-	if (current.valid && (current.type != position_setpoint_s::SETPOINT_TYPE_IDLE) && PX4_ISFINITE(current.alt)
+	if (current.valid && (current.type != position_setpoint_s::SETPOINT_TYPE_IDLE) && setpoint_altitude_is_amsl(current)
 	    && local_position.z_global && PX4_ISFINITE(local_position.ref_alt)) {
 		return local_position.ref_alt - current.alt;
 	}

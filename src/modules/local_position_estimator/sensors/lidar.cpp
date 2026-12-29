@@ -124,7 +124,7 @@ void BlockLocalPositionEstimator::lidarCorrect()
 
 void BlockLocalPositionEstimator::lidarCheckTimeout()
 {
-	if (_timeStamp - _time_last_lidar > LIDAR_TIMEOUT) {
+	if (_timeStamp > _time_last_lidar + LIDAR_TIMEOUT) {
 		if (!(_sensorTimeout & SENSOR_LIDAR)) {
 			_sensorTimeout |= SENSOR_LIDAR;
 			_lidarStats.reset();

@@ -248,7 +248,7 @@ bool EKF2Selector::UpdateErrorScores(const hrt_abstime now)
 				_instance[i].relative_test_ratio = 0;
 			}
 
-		} else if (!_instance[i].timeout && (now - _instance[i].timestamp_last > status_timeout)) {
+		} else if (!_instance[i].timeout && (now > _instance[i].timestamp_last + status_timeout)) {
 			_instance[i].healthy.set_state_and_update(false, now);
 			_instance[i].timeout = true;
 		}
@@ -706,7 +706,7 @@ bool EKF2Selector::Update(const hrt_abstime now)
 		// nominally healthy, but the test ratio has been failing for a while
 		const auto sustained_warning = [this, now](uint8_t i) {
 			return _instance[i].warning
-			       && (now - _instance[i].time_last_no_warning > 1_s);
+			       && (now > _instance[i].time_last_no_warning + 1_s);
 		};
 
 		// loop through all available instances to find if an alternative is available
@@ -727,7 +727,7 @@ bool EKF2Selector::Update(const hrt_abstime now)
 					alternative_error = relative_error;
 
 					// relative error less than selected instance and has not been the selected instance for at least 10 seconds
-					if ((relative_error <= -_rel_err_thresh) && (now - _instance[i].time_last_selected > 10_s)) {
+					if ((relative_error <= -_rel_err_thresh) && (now > _instance[i].time_last_selected + 10_s)) {
 						lower_error_available = true;
 					}
 				}
@@ -765,7 +765,7 @@ bool EKF2Selector::Update(const hrt_abstime now)
 			// ride out brief primary faults instead of switching to a diverged instance,
 			// but a timed out primary (frozen outputs) falls back without delay
 			const bool allow_sustained_warning_fallback = _instance[_selected_instance].timeout
-					|| (now - _selected_unhealthy_since > kWarnedFallbackDelay);
+					|| (now > _selected_unhealthy_since + kWarnedFallbackDelay);
 
 			// prefer candidates without a sustained warning, different IMU first
 			if (!SelectInstance(best_ekf_different_imu_no_sustained_warning, now)) {
@@ -779,9 +779,9 @@ bool EKF2Selector::Update(const hrt_abstime now)
 			}
 
 		} else if (lower_error_available
-			   && ((now - _last_instance_change > 10_s)
+			   && ((now > _last_instance_change + 10_s)
 			       || (_instance[_selected_instance].warning
-				   && (now - _instance[_selected_instance].time_last_no_warning > 1_s)))) {
+				   && (now > _instance[_selected_instance].time_last_no_warning + 1_s)))) {
 
 			// if this instance has a significantly lower relative error to the active primary, we consider it as a
 			// better instance and would like to switch to it even if the current primary is healthy
@@ -801,7 +801,7 @@ bool EKF2Selector::Update(const hrt_abstime now)
 		}
 
 		// publish selector status at ~1 Hz or immediately on any change
-		if (_selector_status_publish || (now - _last_status_publish > 1_s)
+		if (_selector_status_publish || (now > _last_status_publish + 1_s)
 		    || (available_instances_prev != _available_instances)
 		    || (selected_instance_prev != _selected_instance)
 		    || (instance_changed_count_prev != _instance_changed_count)

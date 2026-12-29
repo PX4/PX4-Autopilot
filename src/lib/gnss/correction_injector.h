@@ -58,8 +58,8 @@ constexpr uint8_t protocol_bit(CorrectionProtocol protocol) { return 1u << stati
 // task and a descriptor belongs to the task that opened it, so the driver's is not valid there.
 //
 // Chunks are reassembled into frames, and a frame is written only once the TX buffer has room for all of it: a frame
-// cut short would fail its CRC at the receiver. Until then it waits in the framer, and the injector comes back once
-// the buffer has drained.
+// cut short would fail its CRC at the receiver. Until then it waits in the framer, further chunks wait in the uORB
+// queue, and the injector comes back once the buffer has drained.
 class CorrectionInjector : public px4::ScheduledWorkItem
 {
 public:
@@ -98,11 +98,10 @@ public:
 
 private:
 	void Run() override;
-	void drain_corrections();
-	void drain_moving_baseline();
+	bool next_chunk(rtcm_data_s &chunk);
 	bool select_corrections_instance(rtcm_data_s &chunk);
 	void add_chunk(const rtcm_data_s &chunk);
-	void inject_frames();
+	bool inject_frames();
 	ssize_t tx_space_available() const;
 	uint32_t drain_time_us(size_t bytes) const;
 
@@ -135,6 +134,7 @@ private:
 	perf_counter_t _injected{perf_alloc(PC_COUNT, "gnss_injector: frames")};
 	perf_counter_t _tx_buffer_full{perf_alloc(PC_COUNT, "gnss_injector: tx buf full")};
 	perf_counter_t _framer_full{perf_alloc(PC_COUNT, "gnss_injector: framer full")};
+	uint32_t _chunks_lost{0};	// Run() writes, print_status() reads
 	perf_counter_t _unsupported{perf_alloc(PC_COUNT, "gnss_injector: unsupported protocol")};
 	perf_counter_t _short_write{perf_alloc(PC_COUNT, "gnss_injector: short write")};
 };
