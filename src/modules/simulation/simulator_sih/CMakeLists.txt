@@ -65,12 +65,18 @@ px4_add_module(
 
 # optional terrain from a GeoTIFF DEM, SITL only (requires libtiff, libgeotiff and PROJ)
 if(${PX4_BOARD_VENDOR}_${PX4_BOARD_MODEL} STREQUAL "px4_sitl")
+	# A px4 that is linked with these libraries does not start on a computer without them. OFF leaves them out.
+	option(SIH_TERRAIN "SIH terrain (DEM) support, if libtiff, libgeotiff and PROJ are found" ON)
+
 	find_package(TIFF QUIET)
 	find_package(PROJ CONFIG QUIET)
 	find_path(GEOTIFF_INCLUDE_DIR geotiff.h PATH_SUFFIXES geotiff libgeotiff)
 	find_library(GEOTIFF_LIBRARY NAMES geotiff geotiff_i)
 
-	if(TIFF_FOUND AND PROJ_FOUND AND GEOTIFF_INCLUDE_DIR AND GEOTIFF_LIBRARY)
+	if(NOT SIH_TERRAIN)
+		message(STATUS "SIH terrain (DEM) support disabled: SIH_TERRAIN is OFF")
+
+	elseif(TIFF_FOUND AND PROJ_FOUND AND GEOTIFF_INCLUDE_DIR AND GEOTIFF_LIBRARY)
 		message(STATUS "SIH terrain (DEM) support enabled")
 
 		px4_add_library(sih_terrain terrain/TerrainDem.cpp)

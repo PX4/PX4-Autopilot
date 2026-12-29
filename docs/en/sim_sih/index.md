@@ -236,6 +236,9 @@ Ubuntu 22.04 does not support it, either in the package or when building from so
 Without it, SIH reports an error and does not start if `PX4_SIH_TERRAIN` is set.
 When building from source, the [setup scripts](../dev_setup/dev_env.md) install the required libraries (on macOS, use the `--sim-tools` option).
 The CMake output shows `SIH terrain (DEM) support enabled` when it is available.
+This `px4` needs _libtiff_, _libgeotiff_ and _PROJ_ whenever it starts, even if you do not set a terrain.
+To run it on a computer that does not have them, build it with `make px4_sitl_sih CMAKE_ARGS=-DSIH_TERRAIN=OFF`.
+The build directory keeps this setting, `-DSIH_TERRAIN=ON` brings the terrain back.
 :::
 
 ### ROS 2 Integration
