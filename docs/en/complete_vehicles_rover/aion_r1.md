@@ -82,6 +82,14 @@ Then configure the actuator configuration:
    about half speed forward and 0 = full stop.
    ```
 
+## Simulation
+
+You can simulate the [Aion R1](../sim_gazebo_gz/vehicles.md#aion-robotics-r1-rover) in [Gazebo](../sim_gazebo_gz/index.md):
+
+```sh
+make px4_sitl gz_r1_rover
+```
+
 ## See also
 
 - [roboclaw](../modules/modules_driver.md#roboclaw) driver

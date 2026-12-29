@@ -67,7 +67,7 @@ Layout:
 
 ## Rover
 
-Rover world is optimised for rovers (and will be further optimised for rovers) and is the default world for [Ackermann Rover (4012)](../frames_rover/index.md#ackermann) (`make px4_sitl gz_rover_ackermann`) and [Differential Rover ((r1-rover (4009))](../frames_rover/index.md#differential) (`make px4_sitl gz_r1_rover`).
+Rover world is optimised for rovers (and will be further optimised for rovers) and is the default world for [Ackermann Rover (51000)](../sim_gazebo_gz/vehicles.md#ackermann-rover) (`make px4_sitl gz_rover_ackermann`) and [Aion Robotics R1 Rover (4009)](../sim_gazebo_gz/vehicles.md#aion-robotics-r1-rover) (`make px4_sitl gz_r1_rover`).
 
 [PX4-gazebo-models/main/worlds/rover.sdf](https://github.com/PX4/PX4-gazebo-models/blob/main/worlds/rover.sdf)
 
