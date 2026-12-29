@@ -412,3 +412,75 @@ TEST_F(NotchFilterTest, applyArrayEmpty)
 	_notch_vector3f.applyArray(nullptr, 0);
 	EXPECT_FALSE(_notch_vector3f.initialized());
 }
+
+TEST_F(NotchFilterTest, applyArrayMatchesApply)
+{
+	ASSERT_TRUE(_notch_float.setParameters(_sample_freq, _notch_freq, _bandwidth));
+	_notch_float.reset(0.4f);
+	NotchFilter<float> scalar_ref = _notch_float;
+
+	const int burst_sizes[] = {1, 2, 7, 16, 32};
+	int sample_idx = 0;
+
+	for (int n : burst_sizes) {
+		float batch[32] {};
+		float expected[32] {};
+
+		for (int i = 0; i < n; i++) {
+			const float x = sinf(0.19f * sample_idx) + 0.4f * cosf(0.53f * sample_idx);
+			batch[i] = x;
+			expected[i] = scalar_ref.apply(x);
+			sample_idx++;
+		}
+
+		_notch_float.applyArray(batch, n);
+
+		for (int i = 0; i < n; i++) {
+			EXPECT_FLOAT_EQ(batch[i], expected[i]);
+		}
+	}
+
+	// Verify auto-initialization from uninitialized filter on first applyArray call
+	NotchFilter<float> auto_array;
+	ASSERT_TRUE(auto_array.setParameters(_sample_freq, _notch_freq, _bandwidth));
+	NotchFilter<float> auto_scalar = auto_array;
+	float auto_batch[8] = {0.4f, 0.5f, 0.2f, -0.1f, -0.4f, -0.2f, 0.1f, 0.3f};
+	float auto_expected[8] {};
+
+	for (int i = 0; i < 8; i++) {
+		auto_expected[i] = auto_scalar.apply(auto_batch[i]);
+	}
+
+	auto_array.applyArray(auto_batch, 8);
+	EXPECT_TRUE(auto_array.initialized());
+
+	for (int i = 0; i < 8; i++) {
+		EXPECT_NEAR(auto_batch[i], auto_expected[i], 1e-5f);
+	}
+
+	ASSERT_TRUE(_notch_vector3f.setParameters(_sample_freq, _notch_freq, _bandwidth));
+	_notch_vector3f.reset(Vector3f(0.f, 1.f, -0.3f));
+	NotchFilter<Vector3f> vec_ref = _notch_vector3f;
+
+	sample_idx = 0;
+
+	for (int n : burst_sizes) {
+		Vector3f batch[32] {};
+		Vector3f expected[32] {};
+
+		for (int i = 0; i < n; i++) {
+			const Vector3f x(sinf(0.11f * sample_idx), cosf(0.29f * sample_idx), sinf(0.67f * sample_idx) - 0.3f);
+			batch[i] = x;
+			expected[i] = vec_ref.apply(x);
+			sample_idx++;
+		}
+
+		_notch_vector3f.applyArray(batch, n);
+
+		for (int i = 0; i < n; i++) {
+			EXPECT_FLOAT_EQ(batch[i](0), expected[i](0));
+			EXPECT_FLOAT_EQ(batch[i](1), expected[i](1));
+			EXPECT_FLOAT_EQ(batch[i](2), expected[i](2));
+		}
+	}
+}
