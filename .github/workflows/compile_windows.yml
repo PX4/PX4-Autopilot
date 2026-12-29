@@ -7,8 +7,8 @@ on:
     paths-ignore:
       - 'docs/**'
   # Pull requests cross compile px4.exe and fly it with Wine, both on Linux. The
-  # runners with Windows only join in when the port or the build system changes;
-  # main and the weekly run catch the rest.
+  # runners with Windows only join in when the port or the build system changes,
+  # and one of them for Gazebo's part; main and the weekly run catch the rest.
   pull_request:
     branches:
     - '**'
@@ -49,6 +49,7 @@ jobs:
     timeout-minutes: 45
     outputs:
       all: ${{ steps.scope.outputs.all }}
+      native: ${{ steps.scope.outputs.native }}
     steps:
       - uses: actions/checkout@v6
         with:
@@ -58,14 +59,18 @@ jobs:
       - name: Configure Git Safe Directory
         run: git config --system --add safe.directory '*'
 
-      # Everything, except in pull requests that change neither the port nor the build system
+      # Everything, except in pull requests that change neither the port nor the build system. For Gazebo's part
+      # of PX4 its own job is enough, because px4_sitl_sih does not have it
       - name: Decide what to run
         id: scope
         run: |
           if [ "$GITHUB_EVENT_NAME" != pull_request ] || ! git diff --quiet HEAD^1 -- boards/px4/sitl cmake \
-            CMakeLists.txt Makefile platforms/posix Tools/setup/windows .github/workflows/compile_windows.yml \
-            src/modules/simulation/gz_* ROMFS/px4fmu_common/init.d-posix/px4-rc.gzsim; then
+            CMakeLists.txt Makefile platforms/posix Tools/setup/windows .github/workflows/compile_windows.yml; then
             echo "all=true" >> "$GITHUB_OUTPUT"
+            echo 'native=["gcc", "msvc", "clang", "gazebo"]' >> "$GITHUB_OUTPUT"
+          elif ! git diff --quiet HEAD^1 -- src/modules/simulation/gz_* Tools/simulation/gz \
+            ROMFS/px4fmu_common/init.d-posix/px4-rc.gzsim ROMFS/px4fmu_common/init.d-posix/airframes/4001_gz_x500; then
+            echo 'native=["gazebo"]' >> "$GITHUB_OUTPUT"
           fi
 
       - name: Install MinGW-w64
@@ -92,13 +97,13 @@ jobs:
   native:
     name: Build [windows][${{ matrix.toolchain }}]
     needs: cross
-    if: ${{ !cancelled() && needs.cross.outputs.all }}
+    if: ${{ !cancelled() && needs.cross.outputs.native }}
     runs-on: windows-2022 # with Visual Studio 2022
     timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
-        toolchain: [gcc, msvc, clang, gazebo]
+        toolchain: ${{ fromJSON(needs.cross.outputs.native) }}
     defaults:
       run:
         shell: powershell # of every Windows 10 and 11
