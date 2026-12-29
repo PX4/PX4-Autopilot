@@ -45,8 +45,6 @@
 
 #include "LandingTargetEstimator.h"
 
-#define SEC2USEC 1000000.0f
-
 namespace landing_target_estimator
 {
 
@@ -98,7 +96,7 @@ void LandingTargetEstimator::update()
 			_estimator_initialized = false;
 
 		} else {
-			float dt = (hrt_absolute_time() - _last_predict) / SEC2USEC;
+			const float dt = (hrt_absolute_time() - _last_predict) * 1e-6f; // [us] to [s]
 
 			// predict target position with the help of accel data
 			matrix::Vector3f a{_vehicle_acceleration.xyz};
@@ -259,14 +257,14 @@ void LandingTargetEstimator::_update_irlock()
 	_R_att = matrix::Dcm<float>(q_att);
 	sensor_ray = _R_att * sensor_ray;
 
-	if (fabsf(sensor_ray(2)) < 1e-6f) {
+	if (fabsf(sensor_ray(2)) < min_irlock_ray_z) {
 		// z component of measurement unsafe, don't use this measurement
 		return;
 	}
 
 	_dist_z = _vehicleLocalPosition.dist_bottom - _param_ltest_sens_pos_z.get();
 
-	// scale the ray s.t. the z component has length of _uncertainty_scale
+	// scale the ray so that its down component is equal to the height above the target
 	_target_position_report.timestamp = _irlockReport.timestamp;
 	_target_position_report.rel_pos_x = sensor_ray(0) / sensor_ray(2) * _dist_z;
 	_target_position_report.rel_pos_y = sensor_ray(1) / sensor_ray(2) * _dist_z;

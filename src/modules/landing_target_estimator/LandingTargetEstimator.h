@@ -117,6 +117,9 @@ protected:
 	/* Valid UWB angle of arrival range, in degrees, for both azimuth and elevation */
 	static constexpr float max_uwb_aoa_angle_degree = 60.0f;
 
+	/* Smallest down component of the IR-LOCK unit ray in NED; below it the target is near the horizon and the projection to the ground is not usable */
+	static constexpr float min_irlock_ray_z = 1e-6f;
+
 	uORB::Publication<landing_target_pose_s> _targetPosePub{ORB_ID(landing_target_pose)};
 	landing_target_pose_s _target_pose{};
 
@@ -172,21 +175,17 @@ private:
 	bool _vehicleAttitude_valid{false};
 	bool _vehicle_acceleration_valid{false};
 	bool _new_measurement{false};
-	bool _new_sensorReport{false};
 	bool _estimator_initialized{false};
 	// keep track of whether last measurement was rejected
 	bool _faulty{false};
 
 	matrix::Dcmf _R_att; //Orientation of the body frame
 	matrix::Dcmf _S_att; //Orientation of the sensor relative to body frame
-	matrix::Vector2f _rel_pos;
 	KalmanFilter _kalman_filter_x;
 	KalmanFilter _kalman_filter_y;
 	hrt_abstime _last_predict{0}; // timestamp of last filter prediction
 	hrt_abstime _last_update{0}; // timestamp of last filter update (used to check timeout)
 	float _dist_z{1.0f};
-
-	void _update_state();
 
 	DEFINE_PARAMETERS(
 		(ParamFloat<px4::params::LTEST_ACC_UNC>) _param_ltest_acc_unc,

@@ -31,9 +31,10 @@ parameters:
     LTEST_MEAS_UNC:
       description:
         short: Landing target measurement uncertainty
-        long: |-
-          Variance of the landing target measurement from the driver.
-          Higher values result in less aggressive following of the measurement and a smoother output as well as fewer rejected measurements.
+        long: Variance of the landing target measurement from the driver. It is scaled
+          by the squared height above the target for IR-LOCK and by the squared range
+          for UWB. Higher values result in less aggressive following of the measurement
+          and a smoother output as well as fewer rejected measurements.
       type: float
       default: 0.005
       unit: tan(rad)^2
@@ -62,7 +63,8 @@ parameters:
       description:
         short: Scale factor for sensor measurements in sensor x axis
         long: Landing target x measurements are scaled by this factor before being
-          used. IR-LOCK only (landing_target_estimator start -s irlock).
+          used. Only used with the IR-LOCK target source (landing_target_estimator
+          start -s irlock).
       type: float
       default: 1.0
       min: 0.01
@@ -71,7 +73,8 @@ parameters:
       description:
         short: Scale factor for sensor measurements in sensor y axis
         long: Landing target y measurements are scaled by this factor before being
-          used. IR-LOCK only (landing_target_estimator start -s irlock).
+          used. Only used with the IR-LOCK target source (landing_target_estimator
+          start -s irlock).
       type: float
       default: 1.0
       min: 0.01
@@ -79,8 +82,9 @@ parameters:
     LTEST_SENS_ROT:
       description:
         short: Rotation of IRLOCK sensor relative to airframe
-        long: "Default orientation of Yaw 90\xB0. IR-LOCK only (landing_target_estimator
-          start -s irlock). For UWB the orientation comes from UWB_SENS_ROT."
+        long: "Default orientation of Yaw 90\xB0. Only used with the IR-LOCK target
+          source (landing_target_estimator start -s irlock). For UWB, set UWB_SENS_ROT
+          instead."
       type: enum
       values:
         0: No rotation
@@ -98,8 +102,8 @@ parameters:
     LTEST_SENS_POS_X:
       description:
         short: X Position of IRLOCK in body frame (forward)
-        long: IR-LOCK only (landing_target_estimator start -s irlock). For UWB the
-          offset comes from the UWB_INIT_OFF_* parameters.
+        long: Only used with the IR-LOCK target source (landing_target_estimator start
+          -s irlock). For UWB, set UWB_INIT_OFF_X instead.
       type: float
       default: 0.0
       reboot_required: true
@@ -108,8 +112,8 @@ parameters:
     LTEST_SENS_POS_Y:
       description:
         short: Y Position of IRLOCK in body frame (right)
-        long: IR-LOCK only (landing_target_estimator start -s irlock). For UWB the
-          offset comes from the UWB_INIT_OFF_* parameters.
+        long: Only used with the IR-LOCK target source (landing_target_estimator start
+          -s irlock). For UWB, set UWB_INIT_OFF_Y instead.
       type: float
       default: 0.0
       reboot_required: true
@@ -118,8 +122,8 @@ parameters:
     LTEST_SENS_POS_Z:
       description:
         short: Z Position of IRLOCK in body frame (downward)
-        long: IR-LOCK only (landing_target_estimator start -s irlock). For UWB the
-          offset comes from the UWB_INIT_OFF_* parameters.
+        long: Only used with the IR-LOCK target source (landing_target_estimator start
+          -s irlock). For UWB, set UWB_INIT_OFF_Z instead.
       type: float
       default: 0.0
       reboot_required: true
