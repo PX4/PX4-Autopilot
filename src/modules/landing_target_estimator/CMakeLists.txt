@@ -44,3 +44,5 @@ px4_add_module(
 	DEPENDS
 		conversion
 	)
+
+px4_add_unit_gtest(SRC UwbTargetGeometryTest.cpp LINKLIBS conversion)

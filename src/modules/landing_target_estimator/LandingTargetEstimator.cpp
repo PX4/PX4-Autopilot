@@ -292,38 +292,20 @@ void LandingTargetEstimator::_update_uwb()
 	}
 
 	const float r = _sensorUwb.distance;
-	const float az = math::radians(_sensorUwb.aoa_azimuth_dev);
-	const float el = math::radians(_sensorUwb.aoa_elevation_dev);
 
-	if (!PX4_ISFINITE(r) || !PX4_ISFINITE(az) || !PX4_ISFINITE(el)) {
-		PX4_DEBUG("UWB data is not finite");
-		return;
-	}
-
-	// Reject angles outside of the usable measuring range of the antenna
-	if (fabsf(_sensorUwb.aoa_azimuth_dev) > max_uwb_aoa_angle_degree
-	    || fabsf(_sensorUwb.aoa_elevation_dev) > max_uwb_aoa_angle_degree) {
-		return;
-	}
-
-	// Spherical (range, azimuth, elevation) to cartesian, in the UWB sensor frame.
-	// The sensor frame is equal to body FRD for the reference mount: antennas facing down,
-	// board parallel to the body, azimuth axis aligned with forward.
-	//   x_s: forward, positive elevation tilts the ray forward
-	//   y_s: right
-	//   z_s: down, antenna boresight (az = el = 0)
-	// Sign: the uwb_sr150 driver negates the raw SR150 angles. With that convention a
-	// positive azimuth means the target is on the left, so y_s gets a minus sign.
-	const matrix::Vector3f p_sensor{
-		r * sinf(el),
-		-r * cosf(el) *sinf(az),
-		r * cosf(el) *cosf(az)};
-
-	// Mount rotation (sensor frame to body frame), then the antenna lever arm in body frame.
+	// Mount rotation (sensor frame to body frame) and antenna lever arm (body frame).
 	// orientation is limited to the valid Rotation range by the UWB_SENS_ROT parameter of the driver.
 	const matrix::Dcmf R_mount = get_rot_matrix(static_cast<enum Rotation>(_sensorUwb.orientation));
 	const matrix::Vector3f lever_arm{_sensorUwb.offset_x, _sensorUwb.offset_y, _sensorUwb.offset_z};
-	const matrix::Vector3f p_body = R_mount * p_sensor + lever_arm;
+
+	// Range and angle of arrival to the target position in body FRD (frames and signs: UwbTargetGeometry.hpp)
+	matrix::Vector3f p_body;
+
+	if (!uwbTargetPositionBody(r, _sensorUwb.aoa_azimuth_dev, _sensorUwb.aoa_elevation_dev, max_uwb_aoa_angle_degree,
+				   R_mount, lever_arm, p_body)) {
+		PX4_DEBUG("UWB sample rejected (not finite or outside the angle range)");
+		return;
+	}
 
 	// Rotate into the navigation frame (NED)
 	const matrix::Dcmf R_att{matrix::Quatf(_vehicleAttitude.q)};

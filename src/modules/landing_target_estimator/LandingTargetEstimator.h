@@ -65,6 +65,7 @@
 #include <matrix/Matrix.hpp>
 #include <lib/conversion/rotation.h>
 #include "KalmanFilter.h"
+#include "UwbTargetGeometry.hpp"
 
 using namespace time_literals;
 
