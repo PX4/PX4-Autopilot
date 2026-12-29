@@ -169,8 +169,29 @@ Note the following requirements and behaviour:
 
 ## Simulation
 
-Optical flow can be simulated with [SIH](../sim_sih/index.md), which computes the flow from the simulated vehicle motion instead of rendering a camera image.
-As with real hardware, the simulated sensor reports the integrated flow only, so a downward facing [distance sensor](../sensor/rangefinders.md) has to be simulated alongside it — SIH provides one.
+Optical flow can be simulated with [Gazebo](#gazebo), [SIH](#sih), and [Gazebo Classic](#gazebo-classic).
+
+As with real hardware, the simulated sensor reports the integrated flow only, so a downward facing [distance sensor](../sensor/rangefinders.md) has to be simulated alongside it.
+The vehicles listed below include one.
+
+### Gazebo
+
+[Gazebo](../sim_gazebo_gz/index.md) renders the image from a downward facing camera, and calculates the flow from it.
+
+Start the [X500 quadrotor with optical flow](../sim_gazebo_gz/vehicles.md#x500-quadrotor-with-optical-flow) (GNSS is disabled):
+
+```sh
+make px4_sitl gz_x500_flow
+```
+
+The ground in the world must have a visible texture.
+The [default world](../sim_gazebo_gz/worlds.md#default) doesn't, so the vehicle can't hold position there.
+
+To add optical flow to your own vehicle, see [Add Optical Flow to a Vehicle](../sim_gazebo_gz/plugins.md#add-optical-flow-to-a-vehicle).
+
+### SIH
+
+[SIH](../sim_sih/index.md) computes the flow from the simulated vehicle motion instead of rendering a camera image.
 
 Two ready-made airframes have flow enabled and the estimator configured for it:
 
@@ -184,4 +205,12 @@ make px4_sitl_sih sihsim_standard_vtol_flow
 
 The sensor itself is configured with the [`SIH_OF_*` parameters](../sim_sih/index.md#optical-flow) (rate, noise, and maximum ground distance).
 
-Optical flow is also simulated by [Gazebo Classic](../sim_gazebo_classic/index.md), which renders the downward facing camera image and runs flow computation on it.
+### Gazebo Classic
+
+[Gazebo Classic](../sim_gazebo_classic/index.md) renders the image from a downward facing camera, and calculates the flow from it.
+
+Start the [quadrotor with optical flow](../sim_gazebo_classic/vehicles.md#quadrotor-with-optical-flow):
+
+```sh
+make px4_sitl gazebo-classic_iris_opt_flow
+```

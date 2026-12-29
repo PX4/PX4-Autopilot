@@ -50,30 +50,33 @@ This runs both the PX4 SITL instance and the Gazebo client.
 The supported vehicles and `make` commands are listed below.
 Note that all gazebo make targets have the prefix `gz_`.
 
-| Vehicle                                                                                                                       | Command                                  | `PX4_SYS_AUTOSTART` |
-| ----------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------- | ------------------- |
-| [Quadrotor (x500)](../sim_gazebo_gz/vehicles.md#x500-quadrotor)                                                               | `make px4_sitl gz_x500`                  | 4001                |
-| [X500 Quadrotor with Depth Camera (Front-facing)](../sim_gazebo_gz/vehicles.md#x500-quadrotor-with-depth-camera-front-facing) | `make px4_sitl gz_x500_depth`            | 4002                |
-| [Quadrotor(x500) with Vision Odometry](../sim_gazebo_gz/vehicles.md#x500-quadrotor-with-visual-odometry)                      | `make px4_sitl gz_x500_vision`           | 4005                |
-| [Quadrotor(x500) with 1D LIDAR (Down-facing)](../sim_gazebo_gz/vehicles.md#x500-quadrotor-with-1d-lidar-down-facing)          | `make px4_sitl gz_x500_lidar_down`       | 4016                |
-| [Quadrotor(x500) with 2D LIDAR](../sim_gazebo_gz/vehicles.md#x500-quadrotor-with-2d-lidar)                                    | `make px4_sitl gz_x500_lidar_2d`         | 4013                |
-| [Quadrotor(x500) with 1D LIDAR (Front-facing)](../sim_gazebo_gz/vehicles.md#x500-quadrotor-with-1d-lidar-front-facing)        | `make px4_sitl gz_x500_lidar_front`      | 4017                |
-| [Quadrotor(x500) with gimbal (Front-facing) in Gazebo](../sim_gazebo_gz/vehicles.md#x500-quadrotor-with-gimbal-front-facing)  | `make px4_sitl gz_x500_gimbal`           | 4019                |
-| [PX4 Vision Quadrotor](../sim_gazebo_gz/vehicles.md#px4-vision-quadrotor)                                                     | `make px4_sitl gz_px4vision`             | 4006                |
-| [Omnicopter](../sim_gazebo_gz/vehicles.md#omnicopter)                                                                         | `make px4_sitl gz_omnicopter`            | 8011                |
-| [VTOL](../sim_gazebo_gz/vehicles.md#standard-vtol)                                                                            | `make px4_sitl gz_standard_vtol`         | 4004                |
-| [Plane](../sim_gazebo_gz/vehicles.md#standard-plane)                                                                          | `make px4_sitl gz_rc_cessna`             | 4003                |
-| [Advanced Plane](../sim_gazebo_gz/vehicles.md#advanced-plane)                                                                 | `make px4_sitl gz_advanced_plane`        | 4008                |
-| [Quad Tailsitter VTOL](../sim_gazebo_gz/vehicles.md#quad-tailsitter-vtol)                                                     | `make px4_sitl gz_quadtailsitter`        | 4018                |
-| [Tiltrotor VTOL](../sim_gazebo_gz/vehicles.md#tiltrotor-vtol)                                                                 | `make px4_sitl gz_tiltrotor`             | 4020                |
-| [Differential Rover](../sim_gazebo_gz/vehicles.md#differential-rover)                                                         | `make px4_sitl gz_rover_differential`    | 50000               |
-| [Ackermann Rover](../sim_gazebo_gz/vehicles.md#ackermann-rover)                                                               | `make px4_sitl gz_rover_ackermann`       | 51000               |
-| [Mecanum Rover](../sim_gazebo_gz/vehicles.md#mecanum-rover)                                                                   | `make px4_sitl gz_rover_mecanum`         | 52000               |
-| [Aion Robotics R1 Rover](../sim_gazebo_gz/vehicles.md#aion-robotics-r1-rover)                                                 | `make px4_sitl gz_r1_rover`              | 4009                |
-| [Zero-Turn Lawnmower](../sim_gazebo_gz/vehicles.md#zero-turn-lawnmower)                                                       | `make px4_sitl gz_lawnmower`             | 4011                |
-| [BlueROV2 Heavy](../sim_gazebo_gz/vehicles.md#bluerov2-heavy)                                                                 | `make px4_sitl gz_uuv_bluerov2_heavy`    | 60002               |
-| [ATMOS](../sim_gazebo_gz/vehicles.md#atmos)                                                                                   | `make px4_sitl_spacecraft gz_atmos`      | 70000               |
-| [ATMOS Dual](../sim_gazebo_gz/vehicles.md#atmos-dual)                                                                         | `make px4_sitl_spacecraft gz_atmos_dual` | 70001               |
+| Vehicle                                                                                                                              | Command                                  | `PX4_SYS_AUTOSTART` |
+| ------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------- | ------------------- |
+| [Quadrotor (x500)](../sim_gazebo_gz/vehicles.md#x500-quadrotor)                                                                      | `make px4_sitl gz_x500`                  | 4001                |
+| [X500 Quadrotor with Depth Camera (Front-facing)](../sim_gazebo_gz/vehicles.md#x500-quadrotor-with-depth-camera-front-facing)        | `make px4_sitl gz_x500_depth`            | 4002                |
+| [Quadrotor(x500) with Vision Odometry](../sim_gazebo_gz/vehicles.md#x500-quadrotor-with-visual-odometry)                             | `make px4_sitl gz_x500_vision`           | 4005                |
+| [Quadrotor(x500) with 1D LIDAR (Down-facing)](../sim_gazebo_gz/vehicles.md#x500-quadrotor-with-1d-lidar-down-facing)                 | `make px4_sitl gz_x500_lidar_down`       | 4016                |
+| [Quadrotor(x500) with Optical Flow](../sim_gazebo_gz/vehicles.md#x500-quadrotor-with-optical-flow)                                   | `make px4_sitl gz_x500_flow`             | 4021                |
+| [Quadrotor(x500) with Monocular Camera](../sim_gazebo_gz/vehicles.md#x500-quadrotor-with-monocular-camera)                           | `make px4_sitl gz_x500_mono_cam`         | 4010                |
+| [Quadrotor(x500) with Monocular Camera (Down-facing)](../sim_gazebo_gz/vehicles.md#x500-quadrotor-with-monocular-camera-down-facing) | `make px4_sitl gz_x500_mono_cam_down`    | 4014                |
+| [Quadrotor(x500) with 2D LIDAR](../sim_gazebo_gz/vehicles.md#x500-quadrotor-with-2d-lidar)                                           | `make px4_sitl gz_x500_lidar_2d`         | 4013                |
+| [Quadrotor(x500) with 1D LIDAR (Front-facing)](../sim_gazebo_gz/vehicles.md#x500-quadrotor-with-1d-lidar-front-facing)               | `make px4_sitl gz_x500_lidar_front`      | 4017                |
+| [Quadrotor(x500) with gimbal (Front-facing) in Gazebo](../sim_gazebo_gz/vehicles.md#x500-quadrotor-with-gimbal-front-facing)         | `make px4_sitl gz_x500_gimbal`           | 4019                |
+| [PX4 Vision Quadrotor](../sim_gazebo_gz/vehicles.md#px4-vision-quadrotor)                                                            | `make px4_sitl gz_px4vision`             | 4006                |
+| [Omnicopter](../sim_gazebo_gz/vehicles.md#omnicopter)                                                                                | `make px4_sitl gz_omnicopter`            | 8011                |
+| [VTOL](../sim_gazebo_gz/vehicles.md#standard-vtol)                                                                                   | `make px4_sitl gz_standard_vtol`         | 4004                |
+| [Plane](../sim_gazebo_gz/vehicles.md#standard-plane)                                                                                 | `make px4_sitl gz_rc_cessna`             | 4003                |
+| [Advanced Plane](../sim_gazebo_gz/vehicles.md#advanced-plane)                                                                        | `make px4_sitl gz_advanced_plane`        | 4008                |
+| [Quad Tailsitter VTOL](../sim_gazebo_gz/vehicles.md#quad-tailsitter-vtol)                                                            | `make px4_sitl gz_quadtailsitter`        | 4018                |
+| [Tiltrotor VTOL](../sim_gazebo_gz/vehicles.md#tiltrotor-vtol)                                                                        | `make px4_sitl gz_tiltrotor`             | 4020                |
+| [Differential Rover](../sim_gazebo_gz/vehicles.md#differential-rover)                                                                | `make px4_sitl gz_rover_differential`    | 50000               |
+| [Ackermann Rover](../sim_gazebo_gz/vehicles.md#ackermann-rover)                                                                      | `make px4_sitl gz_rover_ackermann`       | 51000               |
+| [Mecanum Rover](../sim_gazebo_gz/vehicles.md#mecanum-rover)                                                                          | `make px4_sitl gz_rover_mecanum`         | 52000               |
+| [Aion Robotics R1 Rover](../sim_gazebo_gz/vehicles.md#aion-robotics-r1-rover)                                                        | `make px4_sitl gz_r1_rover`              | 4009                |
+| [Zero-Turn Lawnmower](../sim_gazebo_gz/vehicles.md#zero-turn-lawnmower)                                                              | `make px4_sitl gz_lawnmower`             | 4011                |
+| [BlueROV2 Heavy](../sim_gazebo_gz/vehicles.md#bluerov2-heavy)                                                                        | `make px4_sitl gz_uuv_bluerov2_heavy`    | 60002               |
+| [ATMOS](../sim_gazebo_gz/vehicles.md#atmos)                                                                                          | `make px4_sitl_spacecraft gz_atmos`      | 70000               |
+| [ATMOS Dual](../sim_gazebo_gz/vehicles.md#atmos-dual)                                                                                | `make px4_sitl_spacecraft gz_atmos_dual` | 70001               |
 
 All [vehicle models](../sim_gazebo_gz/vehicles.md) (and [worlds](#specify-world)) are included as a submodule from the [Gazebo Models Repository](../sim_gazebo_gz/gazebo_models.md) repository.
 
@@ -451,6 +454,38 @@ To add a new model:
    - If you plan to use _standalone_ mode, add your model SDF to `~/.simulation-gazebo/models/`
 
    You can of course also use both.
+
+### Adding Sensors to a Model
+
+PX4 provides many sensors as separate models, such as `airspeed` and `optical_flow`, so that the same sensor can be used on any vehicle.
+You add them by including the sensor's model in your vehicle's `model.sdf` and joining it to the vehicle.
+Other sensors are defined directly in the vehicle's model.
+
+The table shows what to add for each sensor, and a [model](https://github.com/PX4/PX4-gazebo-models/tree/main/models) to copy from.
+PX4 finds sensors by name, so use the link and sensor names shown.
+
+| To simulate                             | Add to the vehicle's model                                                                       | Link / sensor name                  | Copy from         |
+| --------------------------------------- | ------------------------------------------------------------------------------------------------ | ----------------------------------- | ----------------- |
+| IMU                                     | `imu` sensor                                                                                     | `base_link` / `imu_sensor`          | `x500_base`       |
+| Magnetometer                            | `magnetometer` sensor                                                                            | `base_link` / `magnetometer_sensor` | `x500_base`       |
+| Barometer                               | `air_pressure` sensor                                                                            | `base_link` / `air_pressure_sensor` | `x500_base`       |
+| GNSS                                    | `navsat` sensor                                                                                  | `base_link` / `navsat_sensor`       | `x500_base`       |
+| Airspeed, with wind                     | [AirSpeedPlugin](../sim_gazebo_gz/plugins.md#model-plugins)                                      | Set `link_name` to an existing link | `advanced_plane`  |
+| Airspeed, without wind                  | `airspeed` model                                                                                 | `airspeed_link` / `air_speed`       | `tiltrotor`       |
+| Distance sensor                         | `gpu_lidar` sensor with one sample                                                               | `lidar_sensor_link` / `lidar`       | `x500_lidar_down` |
+| 2D LIDAR (collision prevention)         | `lidar_2d_v2` model                                                                              | `link` / `lidar_2d_v2`              | `x500_lidar_2d`   |
+| Optical flow                            | `optical_flow` model ([instructions](../sim_gazebo_gz/plugins.md#add-optical-flow-to-a-vehicle)) | `flow_link` / `flow_camera`         | `x500_flow`       |
+| Visual odometry                         | Gazebo's `OdometryPublisher` plugin                                                              | -                                   | `x500_vision`     |
+| Camera ([video](#video-streaming) only) | `mono_cam` model                                                                                 | -                                   | `x500_mono_cam`   |
+
+The sensors that PX4 reads are enabled by default, using the `SIM_GZ_EN_*` parameters.
+To simulate more than one IMU, magnetometer, barometer, or GNSS receiver, see [Multi-Sensor Simulation](#multi-sensor-simulation).
+
+::: info
+Use only one source of airspeed.
+`AirSpeedPlugin` and the `airspeed` model publish to the same topic.
+[SENS_EN_ARSPDSIM](../advanced_config/parameter_reference.md#SENS_EN_ARSPDSIM) enables a third source inside PX4, which ignores wind.
+:::
 
 ### Adding a World
 

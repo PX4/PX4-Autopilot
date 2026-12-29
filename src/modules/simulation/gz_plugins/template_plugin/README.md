@@ -13,10 +13,12 @@ This is a template for creating new Gazebo plugins for PX4. Follow these steps t
    ```cmake
    add_custom_target(px4_gz_plugins ALL DEPENDS OpticalFlowSystem YourPluginSystem)
    ```
-6. Update the server.config file to load your plugin:
+6. Enable your plugin.
+   For a world plugin, add it to the server.config file:
    ```xml
    <plugin entity_name="*" entity_type="world" filename="libYourPluginSystem.so" name="custom::YourPluginSystem"/>
    ```
+   For a model or sensor plugin, add it to the `model.sdf` instead (see [Enabling a Plugin](https://docs.px4.io/main/en/sim_gazebo_gz/plugins.html#enabling-a-plugin)).
 
 ## Plugin Structure
 
@@ -27,4 +29,4 @@ This template follows the standard Gazebo plugin structure:
 
 ## Testing Your Plugin
 
-After building, you can test your plugin by adding it to the server.config file and running a simulation.
+After building, you can test your plugin by enabling it (step 6) and running a simulation.
