@@ -94,6 +94,11 @@ public:
 	}
 
 	/**
+	 * Wait for the advertise() that another thread is in, if there is one.
+	 */
+	void waitForAdvertise() { lock(); unlock(); }
+
+	/**
 	 * Changes every time a DeviceNode is added. Nodes are never removed, so a node lookup that
 	 * failed cannot succeed before this value changes. Starts at 1 and cannot wrap around, as at most
 	 * ORB_TOPICS_COUNT * ORB_MULTI_MAX_INSTANCES nodes exist.

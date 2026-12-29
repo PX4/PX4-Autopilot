@@ -86,6 +86,10 @@ uORB::DeviceNode::open(cdev::file_t *filp)
 	/* is this a new subscriber? */
 	if (filp->f_oflags == PX4_F_RDONLY) {
 
+		// DeviceMaster::advertise() makes our path visible a moment before it has added us, so wait until it has finished.
+		// Otherwise SubscriptionCallback::registerCallback() fails, and px4_poll() looks for us while it holds our lock.
+		uORB::Manager::get_instance()->get_device_master()->waitForAdvertise();
+
 		/* allocate subscriber data */
 		SubscriptionInterval *sd = new SubscriptionInterval(_meta, 0, _instance);
 
