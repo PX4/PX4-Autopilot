@@ -270,6 +270,12 @@ void TemperatureCompensationModule::baroPoll()
 
 void TemperatureCompensationModule::Run()
 {
+	if (should_exit()) {
+		ScheduleClear();
+		exit_and_cleanup(desc);
+		return;
+	}
+
 	perf_begin(_loop_perf);
 
 	// Check if user has requested to run the calibration routine
