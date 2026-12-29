@@ -282,7 +282,36 @@ TEST_F(ParameterTest, testImportTombstoneResets)
 	EXPECT_EQ(-1, rev);
 }
 
-// Erased flash reads as 0xff. The decoder must report it as missing data, not as a broken document.
+TEST_F(ParameterTest, ImportDistinguishesBlankStorageFromErasedNodes)
+{
+	const uint8_t blank[] {0xff, 0xff, 0xff, 0xff};
+	const uint8_t erased_first[] {8, 0, 0, 0, 0xff, 0xff, 0xff, 0xff};
+	// A valid RC1_REV followed by an erased type byte instead of the end marker.
+	const uint8_t erased_end[] {18, 0, 0, 0, BSON_INT32, 'R', 'C', '1', '_', 'R', 'E', 'V', 0, 1, 0, 0, 0, 0xff};
+
+	const struct {
+		const uint8_t *data;
+		size_t size;
+		int expected;
+	} cases[] = {
+		{blank, sizeof(blank), 1},
+		{erased_first, sizeof(erased_first), -1},
+		{erased_end, sizeof(erased_end), -1},
+	};
+
+	for (const auto &test : cases) {
+		char path[] = "/tmp/param_import_XXXXXX";
+		const int fd = mkstemp(path);
+		ASSERT_GE(fd, 0);
+		unlink(path);
+		ASSERT_EQ(write(fd, test.data, test.size), (ssize_t)test.size);
+		ASSERT_EQ(lseek(fd, 0, SEEK_SET), 0);
+		EXPECT_EQ(param_import(fd), test.expected) << test.size << " bytes";
+		close(fd);
+	}
+}
+
+// A 0xff type byte is reported to the caller, which decides how to handle it.
 TEST(TinyBson, ErasedFlashIsNoData)
 {
 	uint8_t document[] {8, 0, 0, 0, 0xff, 0xff, 0xff, 0xff};
