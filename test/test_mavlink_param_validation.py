@@ -5,7 +5,8 @@ MAVLink parameter-validation regression test.
 Verifies that PX4 rejects mission items and commands carrying non-zero
 values in parameter slots that the MAVLink spec marks as unsupported for
 that MAV_CMD, and accepts identical items/commands with those slots
-zeroed or NaN.
+zeroed or NaN. Also verifies that mission protocol requests with an
+unsupported mission_type are rejected.
 
 Usage:
     python3 test_mavlink_param_validation.py [--url udp://:14540] [--timeout 5]
@@ -28,6 +29,7 @@ except ImportError:
 # MAVLink enum constants
 
 MAV_MISSION_ACCEPTED = 0
+MAV_MISSION_UNSUPPORTED = 3
 MAV_MISSION_INVALID_PARAM1 = 6
 MAV_MISSION_INVALID_PARAM2 = 7
 MAV_MISSION_INVALID_PARAM3 = 8
@@ -35,6 +37,14 @@ MAV_MISSION_INVALID_PARAM4 = 9
 MAV_MISSION_INVALID_PARAM5 = 10
 MAV_MISSION_INVALID_PARAM6 = 11
 MAV_MISSION_INVALID_PARAM7 = 12
+
+MAV_MISSION_OPERATION_CANCELLED = 15
+
+MAV_MISSION_TYPE_MISSION = 0
+MAV_MISSION_TYPE_FENCE = 1
+MAV_MISSION_TYPE_RALLY = 2
+MAV_MISSION_TYPE_ALL = 255
+MISSION_TYPE_UNKNOWN = 9  # not defined by MAVLink
 
 MAV_RESULT_ACCEPTED = 0
 MAV_RESULT_DENIED = 2
@@ -410,6 +420,82 @@ def run_command_tests(mav: Any, timeout: float) -> None:
     )
 
 
+def _mission_reply(mav: Any, timeout: float) -> Optional[tuple[str, int, int]]:
+    """
+    Return (message name, ack type / item count / seq, mission_type) of the
+    next mission protocol reply, or None on timeout.
+    """
+    msg = mav.recv_match(
+        type=["MISSION_ACK", "MISSION_COUNT",
+              "MISSION_REQUEST_INT", "MISSION_REQUEST"],
+        blocking=True, timeout=timeout,
+    )
+    if msg is None:
+        return None
+
+    name = msg.get_type()
+    field = {"MISSION_ACK": "type", "MISSION_COUNT": "count"}.get(name, "seq")
+    return name, int(getattr(msg, field)), int(msg.mission_type)
+
+
+def run_mission_type_tests(mav: Any, timeout: float) -> None:
+    print("\n=== mission_type tests ===")
+    target = (mav.target_system, mav.target_component)
+
+    def count(n: int, mission_type: int) -> Any:
+        mav.mav.mission_count_send(*target, n, mission_type)
+        return _mission_reply(mav, timeout)
+
+    def clear_all(mission_type: int) -> Any:
+        mav.mav.mission_clear_all_send(*target, mission_type)
+        return _mission_reply(mav, timeout)
+
+    def request_list(mission_type: int) -> Any:
+        mav.mav.mission_request_list_send(*target, mission_type)
+        return _mission_reply(mav, timeout)
+
+    def cancel(mission_type: int) -> None:
+        mav.mav.mission_ack_send(
+            *target, MAV_MISSION_OPERATION_CANCELLED, mission_type,
+        )
+
+    # MAV_MISSION_TYPE_ALL is only valid in MISSION_CLEAR_ALL
+    for t in (MISSION_TYPE_UNKNOWN, MAV_MISSION_TYPE_ALL):
+        rejected = ("MISSION_ACK", MAV_MISSION_UNSUPPORTED, t)
+        _check(f"MISSION_COUNT 0 type {t} -> UNSUPPORTED",
+               count(0, t), rejected)
+        _check(f"MISSION_COUNT 2 type {t} -> UNSUPPORTED",
+               count(2, t), rejected)
+        _check(f"MISSION_REQUEST_LIST type {t} -> UNSUPPORTED",
+               request_list(t), rejected)
+
+        # The rejected requests must not leave a transfer active
+        _check(f"MISSION_COUNT 1 after rejected type {t} -> item requested",
+               (count(1, MAV_MISSION_TYPE_MISSION) or ())[1:],
+               (0, MAV_MISSION_TYPE_MISSION))
+        cancel(MAV_MISSION_TYPE_MISSION)
+
+    _check(f"MISSION_CLEAR_ALL type {MISSION_TYPE_UNKNOWN} -> UNSUPPORTED",
+           clear_all(MISSION_TYPE_UNKNOWN),
+           ("MISSION_ACK", MAV_MISSION_UNSUPPORTED, MISSION_TYPE_UNKNOWN))
+
+    # Supported types keep working
+    for t in (MAV_MISSION_TYPE_MISSION, MAV_MISSION_TYPE_FENCE,
+              MAV_MISSION_TYPE_RALLY):
+        accepted = ("MISSION_ACK", MAV_MISSION_ACCEPTED, t)
+        _check(f"MISSION_COUNT 0 type {t} -> ACCEPTED",
+               count(0, t), accepted)
+        _check(f"MISSION_CLEAR_ALL type {t} -> ACCEPTED",
+               clear_all(t), accepted)
+        _check(f"MISSION_REQUEST_LIST type {t} -> MISSION_COUNT",
+               request_list(t), ("MISSION_COUNT", 0, t))
+        cancel(t)
+
+    _check("MISSION_CLEAR_ALL type ALL -> ACCEPTED",
+           clear_all(MAV_MISSION_TYPE_ALL),
+           ("MISSION_ACK", MAV_MISSION_ACCEPTED, MAV_MISSION_TYPE_ALL))
+
+
 # Entry point
 
 
@@ -432,6 +518,7 @@ def main() -> int:
 
     run_mission_tests(mav, args.timeout)
     run_command_tests(mav, args.timeout)
+    run_mission_type_tests(mav, args.timeout)
 
     passed = sum(_results)
     total = len(_results)

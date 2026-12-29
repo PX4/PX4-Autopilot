@@ -314,11 +314,18 @@ MavlinkMissionManager::update_safepoint_count(dm_item_t safepoint_dataman_id, un
 void
 MavlinkMissionManager::send_mission_ack(uint32_t sysid, uint8_t compid, uint8_t type, uint32_t opaque_id)
 {
+	send_mission_ack(sysid, compid, type, opaque_id, _mission_type);
+}
+
+void
+MavlinkMissionManager::send_mission_ack(uint32_t sysid, uint8_t compid, uint8_t type, uint32_t opaque_id,
+					uint8_t mission_type)
+{
 	mavlink_mission_ack_t wpa{};
 
 	wpa.target_component = compid;
 	wpa.type = type;
-	wpa.mission_type = _mission_type;
+	wpa.mission_type = mission_type;
 	wpa.opaque_id = opaque_id;
 
 	_mavlink.lock_send();
@@ -448,6 +455,14 @@ MavlinkMissionManager::send_mission_item(uint32_t sysid, uint8_t compid, uint16_
 
 		PX4_DEBUG("WPM: Send MISSION_ITEM ERROR: could not read seq %u from dataman ID %i", seq, _mission_dataman_id);
 	}
+}
+
+bool
+MavlinkMissionManager::is_supported_mission_type(uint8_t mission_type)
+{
+	return mission_type == MAV_MISSION_TYPE_MISSION
+	       || mission_type == MAV_MISSION_TYPE_FENCE
+	       || mission_type == MAV_MISSION_TYPE_RALLY;
 }
 
 uint16_t
@@ -865,6 +880,12 @@ MavlinkMissionManager::handle_mission_request_list(const mavlink_message_t *msg)
 		return;
 	}
 
+	if (!is_supported_mission_type(wprl.mission_type)) {
+		PX4_DEBUG("WPM: MISSION_REQUEST_LIST ERROR: unsupported mission type %u", wprl.mission_type);
+		send_mission_ack(msg->sysid, msg->compid, MAV_MISSION_UNSUPPORTED, 0U, wprl.mission_type);
+		return;
+	}
+
 	_time_last_recv = hrt_absolute_time();
 
 	_state = MAVLINK_WPM_STATE_SENDLIST;
@@ -1008,6 +1029,12 @@ MavlinkMissionManager::handle_mission_count(const mavlink_message_t *msg)
 	}
 
 	if (_state == MAVLINK_WPM_STATE_IDLE) {
+		if (!is_supported_mission_type(wpc.mission_type)) {
+			PX4_DEBUG("WPM: MISSION_COUNT ERROR: unsupported mission type %u", wpc.mission_type);
+			send_mission_ack(msg->sysid, msg->compid, MAV_MISSION_UNSUPPORTED, 0U, wpc.mission_type);
+			return;
+		}
+
 		_time_last_recv = hrt_absolute_time();
 
 		if (!try_claim_transfer()) { // Transfer over different mavlink instance. ignore
@@ -1509,10 +1536,15 @@ MavlinkMissionManager::handle_mission_clear_all(const mavlink_message_t *msg)
 		return;
 	}
 
+	if (!is_supported_mission_type(wpca.mission_type) && wpca.mission_type != MAV_MISSION_TYPE_ALL) {
+		PX4_DEBUG("WPM: CLEAR_ALL ERROR: unsupported mission type %u", wpca.mission_type);
+		send_mission_ack(msg->sysid, msg->compid, MAV_MISSION_UNSUPPORTED, 0U, wpca.mission_type);
+		return;
+	}
+
 	/* don't touch mission items storage itself, but only items count in mission state */
 	_time_last_recv = hrt_absolute_time();
 
-	_mission_type = (MAV_MISSION_TYPE)wpca.mission_type; // this is needed for the returned ack
 	int ret = 0;
 
 	switch (wpca.mission_type) {
@@ -1545,17 +1577,16 @@ MavlinkMissionManager::handle_mission_clear_all(const mavlink_message_t *msg)
 		break;
 
 	default:
-		PX4_ERR("mission type %u not handled", _mission_type);
-		break;
+		break; // unsupported types are rejected above
 	}
 
 	if (ret == PX4_OK) {
-		PX4_DEBUG("WPM: CLEAR_ALL OK (mission_type=%i)", _mission_type);
+		PX4_DEBUG("WPM: CLEAR_ALL OK (mission_type=%u)", wpca.mission_type);
 
-		send_mission_ack(msg->sysid, msg->compid, MAV_MISSION_ACCEPTED);
+		send_mission_ack(msg->sysid, msg->compid, MAV_MISSION_ACCEPTED, 0U, wpca.mission_type);
 
 	} else {
-		send_mission_ack(msg->sysid, msg->compid, MAV_MISSION_ERROR);
+		send_mission_ack(msg->sysid, msg->compid, MAV_MISSION_ERROR, 0U, wpca.mission_type);
 	}
 }
 
