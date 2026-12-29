@@ -84,6 +84,7 @@ pixi run -m Tools\setup\windows powershell
 
 The first time, this downloads about 220 MB and installs the tools in the PX4 directory.
 It does not change `PATH` or other settings of your computer.
+If the download breaks off, enter the command again.
 
 Do this in every new window in which you want to build PX4.
 Without it, _PowerShell_ does not recognise `make`.
@@ -154,6 +155,7 @@ PX4 also flies in [Gazebo Harmonic](../sim_gazebo_gz/index.md), which has a PX4 
    ```
 
    The first time, this downloads 1.1 GB.
+   If the download breaks off, enter the command again.
 
 4. Build PX4, and start it with the x500 quadcopter:
 
@@ -168,8 +170,7 @@ PX4 also flies in [Gazebo Harmonic](../sim_gazebo_gz/index.md), which has a PX4 
    At the first start, Windows may ask whether `px4`, `gz-transport-topic`, `gz-transport-service` and a _Ruby interpreter_, which runs Gazebo, can use your networks.
    You can select **Cancel** for each of them.
 
-   Gazebo also prints two errors in red about `libOpticalFlowSystem.so` and `libGstCameraSystem.so`, which this environment does not have.
-   You can ignore them.
+   Gazebo also prints messages that you can ignore: an error about its log file `server_console.log`, warnings about `gz_frame_id`, and two errors in red about `libOpticalFlowSystem.so` and `libGstCameraSystem.so`, which this environment does not have.
    :::
 
 5. Take off and land with the [same commands](#first_flight) as in SIH.
@@ -181,7 +182,7 @@ To start Gazebo without its window, enter `$env:HEADLESS = "1"` before the `make
 
 The other pages of this guide show commands for Linux and macOS.
 In the [PX4 environment](#environment), the `make` commands for SIH are the same, and in the [Gazebo environment](#gazebo) those for Gazebo.
-To enter other commands as they are printed, start _bash_ instead of _PowerShell_:
+To enter other commands as they are printed, start _bash_ instead of _PowerShell_ (for Gazebo with `pixi run -e gazebo`):
 
 ```powershell
 cd C:\px4
@@ -200,6 +201,7 @@ In _bash_ and at the `pxh>` prompt, write paths with `/` instead of `\`.
 
 - The Windows Gazebo environment omits the GStreamer camera and OpenCV optical flow plugins.
 - [Standalone mode](../sim_gazebo_gz/index.md#standalone-mode) of Gazebo does not work, because the script `simulation-gazebo` needs a Linux shell.
+  A Gazebo server that you start by hand can crash when PX4 adds its vehicle, unless its world sets the policy [parallel_postupdates](https://gazebosim.org/api/sim/8/server_config.html) to `false`.
 - [Zenoh](../middleware/zenoh.md) and [SIH terrain](../sim_sih/index.md#terrain) are not included.
 - Only one program at a time can use a serial port, such as `COM3`.
 
