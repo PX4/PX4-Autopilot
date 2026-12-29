@@ -93,13 +93,37 @@ inline void applyScalar(float *__restrict samples, int count, int stages, const 
 	}
 }
 
+template<int N, int Channels>
+struct BankStorage {
+	static_assert(N > 0 && N <= UINT8_MAX, "Invalid number of biquad stages");
+	static constexpr int _capacity = N;
+	Stage _settings[N] {};
+	float _coefficients[CoefficientCount * N] {};
+	float _state[Channels][StateCount * N] {};
+};
+
+// A bank in a runtime-sized array borrows its slices from the array.
+template<int Channels>
+struct BankStorage<0, Channels> {
+	uint8_t _capacity{};
+	Stage *_settings{};
+	float *_coefficients{};
+	float *_state[Channels] {};
+};
+
 } // namespace notch
 
 // Channels share the packed DF1 coefficients, never the delay elements.
 template<int N, int Channels = 1>
-class NotchFilterBank
+class NotchFilterBank : private notch::BankStorage<N, Channels>
 {
-	static_assert(N > 0 && N <= UINT8_MAX, "Invalid number of biquad stages");
+	template<int, int> friend class NotchFilterBankArray;
+	using Storage = notch::BankStorage<N, Channels>;
+	using Storage::_capacity;
+	using Storage::_settings;
+	using Storage::_coefficients;
+	using Storage::_state;
+
 	static_assert(Channels > 0 && Channels <= 8, "Invalid number of notch channels");
 	static constexpr uint8_t ALL_CHANNELS = (1u << Channels) - 1;
 
@@ -155,7 +179,7 @@ public:
 		const uint8_t bit = 1u << channel;
 
 		if (_needs_initialization & bit) {
-			samples[0] = notch::initializeChannel(samples[0], _settings, N, bit, _coefficients, _state[channel]);
+			samples[0] = notch::initializeChannel(samples[0], _settings, _capacity, bit, _coefficients, _state[channel]);
 			_needs_initialization &= ~bit;
 
 			if (--count == 0) {
@@ -230,7 +254,7 @@ private:
 					notch::StateCount * moved * sizeof(float));
 			}
 
-			for (int j = i + 1; j < N; ++j) {
+			for (int j = i + 1; j < _capacity; ++j) {
 				if (getNotchFreq(j) > 0.f) {
 					_settings[j].position += delta;
 				}
@@ -238,11 +262,55 @@ private:
 		}
 	}
 
-	notch::Stage _settings[N] {};
-	float _coefficients[notch::CoefficientCount * N] {};
-	float _state[Channels][notch::StateCount * N] {};
 	uint8_t _active_count{0};
 	uint8_t _needs_initialization{0};
+};
+
+// Allocate settings and filter data once for the entire array, never per stage or channel.
+template<int Count, int Channels>
+class NotchFilterBankArray
+{
+	static_assert(Count > 0, "Invalid number of filter banks");
+
+public:
+	explicit NotchFilterBankArray(uint8_t capacity) :
+		_settings(new notch::Stage[Count * capacity] {}),
+		  _data(new float[Count * capacity * FloatsPerStage] {})
+	{
+		if (!capacity || !_settings || !_data) {
+			return;
+		}
+
+		for (int i = 0; i < Count; ++i) {
+			auto &bank = _banks[i];
+			bank._capacity = capacity;
+			bank._settings = &_settings[i * capacity];
+			bank._coefficients = &_data[i * capacity * FloatsPerStage];
+
+			for (int channel = 0; channel < Channels; ++channel) {
+				bank._state[channel] = bank._coefficients + capacity * (notch::CoefficientCount + channel * notch::StateCount);
+			}
+		}
+	}
+
+	~NotchFilterBankArray()
+	{
+		delete[] _settings;
+		delete[] _data;
+	}
+
+	NotchFilterBankArray(const NotchFilterBankArray &) = delete;
+	NotchFilterBankArray &operator=(const NotchFilterBankArray &) = delete;
+
+	bool valid() const { return capacity() > 0; }
+	int capacity() const { return _banks[0]._capacity; }
+	NotchFilterBank<0, Channels> &operator[](int i) { return _banks[i]; }
+
+private:
+	static constexpr int FloatsPerStage = notch::CoefficientCount + Channels * notch::StateCount;
+	NotchFilterBank<0, Channels> _banks[Count] {};
+	notch::Stage *_settings;
+	float *_data;
 };
 
 } // namespace math

@@ -64,7 +64,7 @@ VehicleAngularVelocity::~VehicleAngularVelocity()
 	perf_free(_selection_changed_perf);
 
 #if !defined(CONSTRAINED_FLASH)
-	delete[] _dynamic_notch_filter_esc_rpm;
+	delete _esc_notch_banks;
 	perf_free(_dynamic_notch_filter_esc_rpm_disable_perf);
 	perf_free(_dynamic_notch_filter_esc_rpm_init_perf);
 	perf_free(_dynamic_notch_filter_esc_rpm_update_perf);
@@ -474,17 +474,13 @@ void VehicleAngularVelocity::ParametersUpdate(bool force)
 			const int32_t esc_rpm_harmonics = math::constrain(_param_imu_gyro_dnf_hmc.get(), (int32_t)1,
 							  (int32_t)MAX_NUM_ESC_HARMONICS);
 
-			if (_dynamic_notch_filter_esc_rpm && (esc_rpm_harmonics != _esc_rpm_harmonics)) {
-				delete[] _dynamic_notch_filter_esc_rpm;
-				_dynamic_notch_filter_esc_rpm = nullptr;
-				_esc_rpm_harmonics = 0;
-			}
+			if (!_esc_notch_banks || esc_rpm_harmonics > _esc_notch_banks->capacity()) {
+				auto *banks = new EscNotchBanks(esc_rpm_harmonics);
 
-			if (_dynamic_notch_filter_esc_rpm == nullptr) {
-
-				_dynamic_notch_filter_esc_rpm = new EscNotchBank[MAX_NUM_ESCS];
-
-				if (_dynamic_notch_filter_esc_rpm) {
+				if (banks && banks->valid()) {
+					delete _esc_notch_banks;
+					_esc_notch_banks = banks;
+					_esc_available.reset();
 					_esc_rpm_harmonics = esc_rpm_harmonics;
 
 					if (_dynamic_notch_filter_esc_rpm_disable_perf == nullptr) {
@@ -503,16 +499,15 @@ void VehicleAngularVelocity::ParametersUpdate(bool force)
 					}
 
 				} else {
-					_esc_rpm_harmonics = 0;
-
-					perf_free(_dynamic_notch_filter_esc_rpm_disable_perf);
-					perf_free(_dynamic_notch_filter_esc_rpm_init_perf);
-					perf_free(_dynamic_notch_filter_esc_rpm_update_perf);
-
-					_dynamic_notch_filter_esc_rpm_disable_perf = nullptr;
-					_dynamic_notch_filter_esc_rpm_init_perf = nullptr;
-					_dynamic_notch_filter_esc_rpm_update_perf = nullptr;
+					// Keep the working filters if a larger allocation fails.
+					delete banks;
+					PX4_ERR("ESC notch allocation failed");
 				}
+
+			} else if (esc_rpm_harmonics != _esc_rpm_harmonics) {
+				// Clear the old cascade, including any harmonics above the new limit.
+				DisableDynamicNotchEscRpm();
+				_esc_rpm_harmonics = esc_rpm_harmonics;
 			}
 
 		} else {
@@ -567,11 +562,11 @@ void VehicleAngularVelocity::DisableDynamicNotchEscRpm()
 {
 #if !defined(CONSTRAINED_FLASH)
 
-	if (_dynamic_notch_filter_esc_rpm) {
+	if (_esc_notch_banks) {
 		for (int esc = 0; esc < MAX_NUM_ESCS; esc++) {
 			// Remove from the packed tail so no remaining histories need to move.
 			for (int harmonic = _esc_rpm_harmonics - 1; harmonic >= 0; harmonic--) {
-				_dynamic_notch_filter_esc_rpm[esc].disable(harmonic);
+				(*_esc_notch_banks)[esc].disable(harmonic);
 				perf_count(_dynamic_notch_filter_esc_rpm_disable_perf);
 			}
 		}
@@ -603,7 +598,7 @@ void VehicleAngularVelocity::DisableDynamicNotchFFT()
 void VehicleAngularVelocity::UpdateDynamicNotchEscRpm(const hrt_abstime &time_now_us, bool force)
 {
 #if !defined(CONSTRAINED_FLASH)
-	const bool enabled = _dynamic_notch_filter_esc_rpm && (_param_imu_gyro_dnf_en.get() & DynamicNotch::EscRpm);
+	const bool enabled = _esc_notch_banks && (_param_imu_gyro_dnf_en.get() & DynamicNotch::EscRpm);
 
 	if (enabled && (_esc_status_sub.updated() || force)) {
 
@@ -633,7 +628,7 @@ void VehicleAngularVelocity::UpdateDynamicNotchEscRpm(const hrt_abstime &time_no
 						//  keep harmonics separated by half the notch filter bandwidth
 						const float frequency_hz = math::max(esc_hz * (harmonic + 1), freq_min + (harmonic * 0.5f * bandwidth_hz));
 
-						auto &nf = _dynamic_notch_filter_esc_rpm[esc];
+						auto &nf = (*_esc_notch_banks)[esc];
 						const float notch_freq_delta = fabsf(nf.getNotchFreq(harmonic) - frequency_hz);
 
 						// Only allow one stage to reinitialize across all three axes per update.
@@ -664,7 +659,7 @@ void VehicleAngularVelocity::UpdateDynamicNotchEscRpm(const hrt_abstime &time_no
 
 				// disable notch filters from highest frequency to lowest
 				for (int harmonic = _esc_rpm_harmonics - 1; harmonic >= 0; harmonic--) {
-					auto &nf = _dynamic_notch_filter_esc_rpm[esc];
+					auto &nf = (*_esc_notch_banks)[esc];
 
 					if (nf.initialized(harmonic) && !stage_changed) {
 						nf.disable(harmonic);
@@ -754,9 +749,9 @@ float VehicleAngularVelocity::FilterAngularVelocity(int axis, float data[], int 
 #if !defined(CONSTRAINED_FLASH)
 
 	// Apply dynamic notch filter from ESC RPM
-	if (_dynamic_notch_filter_esc_rpm) {
+	if (_esc_notch_banks) {
 		for (int esc = 0; esc < MAX_NUM_ESCS; esc++) {
-			_dynamic_notch_filter_esc_rpm[esc].applyArray(data, N, axis);
+			(*_esc_notch_banks)[esc].applyArray(data, N, axis);
 		}
 	}
 

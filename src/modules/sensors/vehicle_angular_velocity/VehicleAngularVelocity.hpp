@@ -172,8 +172,8 @@ private:
 	static constexpr int MAX_NUM_ESC_HARMONICS = 7; // has to match the maximum of IMU_GYRO_DNF_HMC
 
 	// One bank per ESC, with one stage per harmonic.
-	using EscNotchBank = math::NotchFilterBank<MAX_NUM_ESC_HARMONICS, 3>;
-	EscNotchBank *_dynamic_notch_filter_esc_rpm{nullptr}; // MAX_NUM_ESCS banks if enabled
+	using EscNotchBanks = math::NotchFilterBankArray<MAX_NUM_ESCS, 3>;
+	EscNotchBanks *_esc_notch_banks{nullptr};
 
 	int _esc_rpm_harmonics{0};
 	px4::Bitset<MAX_NUM_ESCS> _esc_available{};

@@ -153,6 +153,32 @@ protected:
 		}
 	}
 
+	static void checkEscHarmonics()
+	{
+		setParam("IMU_GYRO_DNF_EN", 1);
+		setParam("IMU_GYRO_DNF_HMC", 1);
+		VehicleAngularVelocity gyro;
+		gyro.ParametersUpdate(true);
+		ASSERT_NE(gyro._esc_notch_banks, nullptr);
+		EXPECT_EQ(gyro._esc_notch_banks->capacity(), 1);
+
+		setParam("IMU_GYRO_DNF_HMC", 3);
+		gyro.ParametersUpdate(true);
+		auto *banks = gyro._esc_notch_banks;
+		ASSERT_NE(banks, nullptr);
+		ASSERT_EQ(banks->capacity(), 3);
+		auto &last = (*banks)[VehicleAngularVelocity::MAX_NUM_ESCS - 1];
+		ASSERT_TRUE(last.setParameters(2, 2000.f, 330.f, 15.f));
+
+		for (int harmonics : {1, 3}) {
+			setParam("IMU_GYRO_DNF_HMC", harmonics);
+			gyro.ParametersUpdate(true);
+			ASSERT_EQ(gyro._esc_notch_banks, banks);
+			EXPECT_EQ(gyro._esc_rpm_harmonics, harmonics);
+			EXPECT_FLOAT_EQ(last.getNotchFreq(2), 0.f);
+		}
+	}
+
 	static void checkEscDropout()
 	{
 		constexpr int motors = 4;
@@ -171,7 +197,7 @@ protected:
 		VehicleAngularVelocity gyro;
 		gyro._filter_sample_rate_hz = 6400.f;
 		gyro.ParametersUpdate(true);
-		ASSERT_NE(gyro._dynamic_notch_filter_esc_rpm, nullptr);
+		ASSERT_NE(gyro._esc_notch_banks, nullptr);
 		hrt_abstime now = hrt_absolute_time() + 4_s;
 		gyro.ResetFilters(now);
 
@@ -214,7 +240,7 @@ protected:
 					}
 
 					if (axis == 0) {
-						ASSERT_FLOAT_EQ(gyro._dynamic_notch_filter_esc_rpm[motor].getNotchFreq(harmonic),
+						ASSERT_FLOAT_EQ((*gyro._esc_notch_banks)[motor].getNotchFreq(harmonic),
 								reference[axis][stage].getNotchFreq()) << frame << " stage " << stage;
 					}
 				}
@@ -289,6 +315,11 @@ TEST_F(VehicleAngularVelocityTest, EscThenFftThenStaticNotches)
 TEST_F(VehicleAngularVelocityTest, SingleStaticNotchThenLowPass)
 {
 	checkSingleNotch();
+}
+
+TEST_F(VehicleAngularVelocityTest, EscBanksGrowAndReuseClearedStorage)
+{
+	checkEscHarmonics();
 }
 
 TEST_F(VehicleAngularVelocityTest, EscRetuningDropoutAndRecoveryPreserveAxisHistories)
