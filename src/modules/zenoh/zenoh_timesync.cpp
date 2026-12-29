@@ -103,7 +103,7 @@ void Zenoh_Timesync::update(hrt_abstime now)
 		}
 	}
 
-	if (_last_request != 0 && now - _last_request < kRequestInterval) {
+	if (_last_request != 0 && now < _last_request + kRequestInterval) {
 		return;
 	}
 
@@ -171,7 +171,7 @@ void Zenoh_Timesync::data_handler(const z_loaned_sample_t *sample)
 		return;
 	}
 
-	if (_last_response != 0 && now - _last_response > kResponseTimeout) {
+	if (_last_response != 0 && now > _last_response + kResponseTimeout) {
 		_timesync.reset_filter();
 	}
 
