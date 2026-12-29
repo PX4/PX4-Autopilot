@@ -1,7 +1,7 @@
 # Precision Landing
 
 PX4 supports precision landing for _multicopters_ on either stationary or moving targets.
-The target may be provided by an onboard IR sensor and a landing beacon, or by an offboard positioning system.
+The target may be provided by an onboard IR sensor and a landing beacon, an onboard ultra-wideband (UWB) sensor and a UWB beacon on the landing pad, or by an offboard positioning system.
 
 Precision landing can be [started/initiated](#initiating-a-precision-landing) as part of a [mission](#mission), in a [Return mode](#return-mode-precision-landing) landing, or by entering the [_Precision Land_ flight mode](#precision-landing-flight-mode).
 
@@ -151,6 +151,24 @@ Many infrared based range sensors do not perform well in the presence of the IR-
 Refer to the IR-LOCK guide for other compatible sensors.
 :::
 
+### UWB Sensor/Beacon Setup
+
+The UWB solution requires an NXP SR150 UWB module (initiator) on the vehicle, connected to a serial port of the flight controller, and a second UWB module (responder) on the landing pad.
+The vehicle module measures the range and the angle of arrival (azimuth and elevation) to the responder, and the `uwb_sr150` driver publishes them in the `sensor_uwb` uORB message.
+A distance sensor is not required, because the UWB module measures the range to the target directly.
+
+Mount the vehicle module with the antennas facing down, the board parallel to the vehicle body, and the azimuth axis aligned with the vehicle forward direction.
+This is the default orientation ([UWB_SENS_ROT](../advanced_config/parameter_reference.md#UWB_SENS_ROT) = `0`).
+For any other mount, set `UWB_SENS_ROT` to the rotation from the sensor frame to the vehicle body frame.
+Set [UWB_INIT_OFF_X](../advanced_config/parameter_reference.md#UWB_INIT_OFF_X), [UWB_INIT_OFF_Y](../advanced_config/parameter_reference.md#UWB_INIT_OFF_Y) and [UWB_INIT_OFF_Z](../advanced_config/parameter_reference.md#UWB_INIT_OFF_Z) to the position of the antennas relative to the vehicle centre, in the body frame (forward, right, down).
+
+Configure the serial port of the driver with [UWB_PORT_CFG](../advanced_config/parameter_reference.md#UWB_PORT_CFG) (see [Serial Port Configuration](../peripherals/serial_configuration.md)).
+
+::: tip
+Before the first flight, check the signs on the bench: hold the vehicle level and pointing north, put the landing pad below it, then move the pad forward and to the left.
+`listener landing_target_pose` must show a positive `x_rel` for a pad in front of the vehicle and a negative `y_rel` for a pad to the left.
+:::
+
 ## Offboard Positioning
 
 The offboard solution requires a positioning system that implements the MAVLink [Landing Target Protocol](https://mavlink.io/en/services/landing_target.html).
@@ -164,7 +182,7 @@ PX4 does not explicitly require a [distance sensor](../sensor/rangefinders.md) o
 
 ## Firmware Configuration
 
-Precision landing requires the modules `irlock` and `landing_target_estimator`.
+Precision landing with an IR beacon requires the modules `irlock` and `landing_target_estimator`.
 These are included in PX4 firmware by default, for most flight controllers.
 
 They are not included by default on FMUv2-based controllers.
@@ -175,10 +193,40 @@ CONFIG_DRIVERS_IRLOCK=y
 CONFIG_MODULES_LANDING_TARGET_ESTIMATOR=y
 ```
 
+Precision landing with UWB requires the `uwb_sr150` driver instead of `irlock`:
+
+```
+CONFIG_DRIVERS_UWB_UWB_SR150=y
+CONFIG_MODULES_LANDING_TARGET_ESTIMATOR=y
+```
+
+### Selecting the Target Source
+
+The `landing_target_estimator` uses one target source, which you select when you start the module:
+
+```sh
+landing_target_estimator start -s irlock # IR beacon (default)
+landing_target_estimator start -s uwb    # UWB beacon
+```
+
+The source is fixed until the module is restarted.
+`landing_target_estimator start` without `-s` uses the IR beacon, as in earlier versions.
+`landing_target_estimator status` shows the selected source.
+
+No startup script starts the estimator with the UWB source, so add the command to an [extras.txt](../concept/system_startup.md#starting-additional-applications-extras-txt) file on the SD card:
+
+```sh
+landing_target_estimator start -s uwb
+```
+
 ## PX4 Configuration (Parameters)
 
 The IR-Lock sensor is disabled by default.
 Enable it by setting [SENS_EN_IRLOCK](../advanced_config/parameter_reference.md#SENS_EN_IRLOCK) to `1` (true).
+For UWB, set the mount parameters as described in [UWB Sensor/Beacon Setup](#uwb-sensor-beacon-setup).
+
+The [LTEST_SCALE_X](../advanced_config/parameter_reference.md#LTEST_SCALE_X), [LTEST_SCALE_Y](../advanced_config/parameter_reference.md#LTEST_SCALE_Y), [LTEST_SENS_ROT](../advanced_config/parameter_reference.md#LTEST_SENS_ROT) and `LTEST_SENS_POS_*` parameters are only used with the IR beacon.
+For UWB, the orientation and the offset of the sensor come from the `UWB_SENS_ROT` and `UWB_INIT_OFF_*` parameters of the driver.
 
 [LTEST_MODE](../advanced_config/parameter_reference.md#LTEST_MODE) determines if the target is assumed to be stationary or moving.
 If `LTEST_MODE` is set to moving (e.g. it is installed on a vehicle on which the multicopter is to land), target measurements are only used to generate position setpoints in the precision landing controller.
@@ -229,15 +277,24 @@ You can change the location of the beacon either by moving it in the Gazebo Clas
 
 ### Landing Target Estimator
 
-The `landing_target_estimator` takes measurements from the `irlock` driver as well as the estimated terrain height to estimate the beacon's position relative to the vehicle.
+The `landing_target_estimator` takes measurements from the selected target source (see [Selecting the Target Source](#selecting-the-target-source)) to estimate the beacon's position relative to the vehicle.
+
+With the IR beacon, it uses the measurements from the `irlock` driver as well as the estimated terrain height.
 
 The measurements in `irlock_report` contain the tangent of the angles from the image center to the beacon.
 In other words, the measurements are the x and y components of the vector pointing towards the beacon, where the z component has length "1".
 This means that scaling the measurement by the distance from the camera to the beacon results in the vector from the camera to the beacon.
 This relative position is then rotated into the north-aligned, level body frame using the vehicle's attitude estimate.
+
+With UWB, it uses the range, azimuth and elevation in `sensor_uwb`.
+These are converted to a vector from the antennas to the beacon, which is rotated into the vehicle body frame with `UWB_SENS_ROT` and moved to the vehicle centre with `UWB_INIT_OFF_X/Y/Z`.
+This relative position is then rotated into the north-aligned, level body frame using the vehicle's attitude estimate.
+Samples that are not finite, or with an azimuth or elevation outside of ±60°, are not used.
+The measurement noise [LTEST_MEAS_UNC](../advanced_config/parameter_reference.md#LTEST_MEAS_UNC) is scaled by the squared range for UWB, and by the squared height above the target for the IR beacon.
+
 Both x and y components of the relative position measurement are filtered in separate Kalman Filters, which act as simple low-pass filters that also produce a velocity estimate and allow for outlier rejection.
 
-The `landing_target_estimator` publishes the estimated relative position and velocity whenever a new `irlock_report` is fused into the estimate.
+The `landing_target_estimator` publishes the estimated relative position and velocity whenever a new measurement from the selected source is fused into the estimate.
 Nothing is published if the beacon is not seen or beacon measurements are rejected.
 The landing target estimate is published in the `landing_target_pose` uORB message.
 
