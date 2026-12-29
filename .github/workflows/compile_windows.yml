@@ -152,10 +152,16 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
-      # With the echo of cmd, because PowerShell sends a byte order mark first
-      - name: Start PX4 and end it at its prompt
+      # With the echo of cmd, because PowerShell sends a byte order mark first. PX4 also starts if the simulator
+      # has no vehicle, but then the listener prints no values. Gazebo connects the sensors in the background, so
+      # give it 2 s of simulated time
+      - name: Start PX4, print a measurement, and end it at its prompt
         timeout-minutes: 3
-        run: cmd /c "echo shutdown| pixi run --locked -m Tools\setup\windows -e $env:ENVIRONMENT make $env:TARGET $env:VEHICLE"
+        run: |
+          cmd /c "(echo sleep 2& echo listener sensor_accel& echo shutdown)| pixi run --locked -m Tools\setup\windows -e $env:ENVIRONMENT make $env:TARGET $env:VEHICLE 2>&1" |
+            Tee-Object -Variable output
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          if (-not ($output -match '^\s+z: -?\d')) { throw 'PX4 gets no measurements from the simulator' }
 
       - name: Say where to get help
         if: failure()
