@@ -24,6 +24,8 @@
  *    rmdir() of the directory above fails until then. NFS does the same on other systems.
  *  - The working directory has at most 258 characters, or chdir() fails with ENAMETOOLONG. Other
  *    paths may have PATH_MAX.
+ *  - The working directory cannot have a dot or a space at its end, a directory with one dot at the
+ *    end above it, or the name of a device, such as "nul": ENOENT. Windows would go to another one.
  */
 
 #pragma once

@@ -329,7 +329,12 @@ int start(Program &program, char *const variables[], Descriptors &descriptors, c
 	// Wine then opens a stream that the child has to find closed, and shows no window anyway
 	const bool hides_window = GetConsoleWindow() == nullptr && !is_wine();
 	const DWORD flags = EXTENDED_STARTUPINFO_PRESENT | CREATE_UNICODE_ENVIRONMENT | (hides_window ? CREATE_NO_WINDOW : 0);
-	const std::wstring working_directory = without_prefix(directory_path.name);
+	const std::wstring working_directory = working_directory_name(directory_path.name);
+
+	if (working_directory.empty()) {
+		return errno;
+	}
+
 	std::wstring environment = environment_block(variables);
 	PROCESS_INFORMATION information{};
 
@@ -391,12 +396,23 @@ int find_file(int directory, const std::string &path, std::wstring &result)
 		return errno;
 	}
 
+	DWORD error = 0;
+
 	for (const wchar_t *extension : {L"", L".exe"}) {
 		const std::wstring name = file.name + extension;
 		const DWORD attributes = GetFileAttributesW(name.c_str());
 
 		if (attributes == INVALID_FILE_ATTRIBUTES) {
+			error = error == ERROR_ACCESS_DENIED ? error : GetLastError(); // a file that one may not see is there all the same
 			continue;
+		}
+
+		if (attributes & FILE_ATTRIBUTE_DIRECTORY) {
+			return EACCES;
+		}
+
+		if (file.is_directory) {
+			return ENOTDIR; // a slash behind the name of a program
 		}
 
 		const std::wstring end = name.substr(name.size() - 4);
@@ -405,13 +421,12 @@ int find_file(int directory, const std::string &path, std::wstring &result)
 			return ENOEXEC; // Windows would start cmd.exe, which takes the arguments for commands
 		}
 
-		// Many programs do not understand the prefix
-		const std::wstring plain = without_prefix(name);
-		result = plain.size() < MAX_PATH ? plain : name;
-		return attributes & FILE_ATTRIBUTE_DIRECTORY ? EACCES : 0;
+		result = plain_name(name); // many programs do not understand the prefix
+		return result.empty() ? ENOEXEC : 0;
 	}
 
-	return ENOENT;
+	fail_path(file.name, error);
+	return errno;
 }
 
 int search(int directory, const std::string &name, std::wstring &result)
@@ -421,8 +436,8 @@ int search(int directory, const std::string &name, std::wstring &result)
 	for (const std::string &entry : search_path()) {
 		const int reason = find_file(directory, entry + '/' + name, result);
 
-		if (reason == 0) {
-			return 0;
+		if (reason == 0 || reason == ENOEXEC) {
+			return reason;
 		}
 
 		error = reason == EACCES ? reason : error;
@@ -470,7 +485,7 @@ int Program::resolve(int directory)
 		return shell.is_posix ? 0 : ENOENT;
 	}
 
-	return searches && strpbrk(name, "/\\:") == nullptr ? search(directory, name, path) : find_file(directory, name, path);
+	return searches && *name != '\0' && strpbrk(name, "/\\:") == nullptr ? search(directory, name, path) : find_file(directory, name, path);
 }
 
 /** Prepares a shell with a command. Returns an error number. */

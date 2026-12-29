@@ -16,6 +16,8 @@
 #define quick_exit    px4_runtime_quick_exit
 #define system        px4_runtime_system
 #ifdef _MSC_VER
+#define _Exit         px4_runtime__Exit
+#define _exit         px4_runtime__exit
 #define abort         px4_runtime_abort
 #endif
 
@@ -32,5 +34,7 @@
 #undef quick_exit
 #undef system
 #ifdef _MSC_VER
+#undef _Exit
+#undef _exit
 #undef abort
 #endif

@@ -284,9 +284,11 @@ bool is_inherited(int fd);
 /**
  * Waits until one of the conditions holds, or BROKEN or HUNG_UP. In poll.cpp.
  *
+ * @param had_signal becomes true if a signal or a cancellation came too that ends the call. WRITABLE can mean no more
+ *        than that another attempt is worth it, see PipeWriter::poll(). If that finds no room, the call has to end
  * @return 1 if one does, 0 after the deadline, -1 with errno, or INTERRUPTED
  */
-int wait_until_ready(Object &object, short events, const Deadline &deadline, Restart restart);
+int wait_until_ready(Object &object, short events, const Deadline &deadline, Restart restart, bool *had_signal = nullptr);
 
 /**
  * The event for overlapped operations of the calling thread that Windows completes at once: a transfer of an
@@ -316,10 +318,11 @@ constexpr int INTERRUPTED = -2;
  * @param blocking false returns the EAGAIN of the first attempt
  * @param deadline of a call that needs several operations. The first one that waits sets it to the end of
  *        object.patience(), which is one time for all of them
+ * @param had_signal the same for a signal that ends the call. None of them waits any more after that
  * @return the result of the last attempt, -1 with errno EAGAIN after the deadline, or INTERRUPTED
  */
 template<class Attempt>
-ssize_t retry(Object &object, short events, bool blocking, Attempt attempt, Deadline &deadline)
+ssize_t retry(Object &object, short events, bool blocking, Attempt attempt, Deadline &deadline, bool &had_signal)
 {
 	ssize_t result = attempt();
 
@@ -334,29 +337,34 @@ ssize_t retry(Object &object, short events, bool blocking, Attempt attempt, Dead
 		deadline = deadline_after(patience);
 	}
 
-	do {
-		const int ready = wait_until_ready(object, events, deadline, restart);
+	while (!had_signal) {
+		const int ready = wait_until_ready(object, events, deadline, restart, &had_signal);
 
 		if (ready <= 0) {
 			return ready == 0 ? fail(EAGAIN) : ready;
 		}
 
 		result = attempt();
-	} while (result == -1 && errno == EAGAIN);
 
-	return result;
+		if (result != -1 || errno != EAGAIN) {
+			return result;
+		}
+	}
+
+	return INTERRUPTED;
 }
 
 template<class Attempt>
 ssize_t retry(Object &object, short events, bool blocking, Attempt attempt)
 {
 	Deadline deadline = NEVER;
-	return retry(object, events, blocking, attempt, deadline);
+	bool had_signal = false;
+	return retry(object, events, blocking, attempt, deadline, had_signal);
 }
 
 /**
  * Writes with an operation that takes a part of the data at a time. A blocking call returns when all of
- * it is written, another one after the first part.
+ * it is written, or after a signal when there is no more room. Another one returns after the first part.
  *
  * @param attempt gets the number of bytes that are written already and returns how many it adds
  * @return the bytes written, or the result of retry() if there are none
@@ -366,9 +374,10 @@ ssize_t retry_until_written(Object &object, size_t count, bool blocking, Attempt
 {
 	size_t written = 0;
 	Deadline deadline = NEVER;
+	bool had_signal = false;
 
 	do {
-		const ssize_t result = retry(object, WRITABLE, blocking, [&] { return attempt(written); }, deadline);
+		const ssize_t result = retry(object, WRITABLE, blocking, [&] { return attempt(written); }, deadline, had_signal);
 
 		if (result < 0) {
 			return written ? static_cast<ssize_t>(written) : result;

@@ -105,14 +105,12 @@ void *px4_posix_dlopen(const char *path, int flags)
 	if (strpbrk(path, "/\\") != nullptr) {
 		Path file;
 
-		if (!translate(AT_FDCWD, path, file)) {
+		if (!translate(AT_FDCWD, path, file) || (name = plain_name(file.name)).empty()) {
 			SetLastError(ERROR_PATH_NOT_FOUND);
 			set_error(path);
 			return nullptr;
 		}
 
-		name = without_prefix(file.name);
-		name = name.size() < MAX_PATH ? name : file.name;
 		how = LOAD_WITH_ALTERED_SEARCH_PATH; // its directory comes first for the libraries that it needs
 
 	} else if (!to_wide(path, name)) {
