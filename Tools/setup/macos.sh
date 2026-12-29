@@ -136,6 +136,7 @@ if [[ $INSTALL_SIM == "--sim-tools" ]]; then
 	PX4_SIM_BREW_PACKAGES=(
 		libgeotiff # SIH terrain elevation (GeoTIFF DEM), pulls libtiff and proj
 		pixi
+		pkgconf # pkg-config, used by CMake to find GStreamer
 	)
 
 	if [[ $REINSTALL_FORMULAS == "--reinstall" ]]; then
