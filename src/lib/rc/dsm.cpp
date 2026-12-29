@@ -471,6 +471,9 @@ int dsm_config(int fd)
 
 void dsm_proto_init()
 {
+	dsm_last_rx_time = 0;
+	dsm_last_frame_time = 0;
+	dsm_partial_frame_count = 0;
 	dsm_channel_shift = 0;
 	dsm_frame_drops = 0;
 	dsm_chan_count = 0;

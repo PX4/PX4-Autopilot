@@ -37,14 +37,16 @@ jobs:
 
       - name: Build and Run Fuzz Tests
         run: |
-          # Only build the tests
+          # Include functional tests, which are excluded from the default build.
           export CC=clang
           export CXX=clang++
-          make tests TESTFILTER=__no_tests__
+          make tests TESTFILTER=fuzz_tests
+          test -x build/px4_sitl_test/functional-rc_fuzz_tests
+          test -x build/px4_sitl_test/functional-gps_fuzz_tests
 
           # Run the fuzz tests
           for fuzz_binary in build/px4_sitl_test/*fuzz*; do
-            ./Tools/ci/run_fuzz_tests.sh $fuzz_binary 15m
+            ./Tools/ci/run_fuzz_tests.sh "$fuzz_binary" 15m
           done
 
       - uses: ./.github/actions/save-ccache

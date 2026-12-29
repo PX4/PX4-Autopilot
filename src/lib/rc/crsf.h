@@ -70,6 +70,7 @@ struct crsf_frame_t {
  * @return 0 on success, -errno otherwise
  */
 __EXPORT int	crsf_config(int uart_fd);
+__EXPORT void	crsf_reset(void);
 
 
 /**

@@ -213,12 +213,16 @@ void parse(RcProtocol protocol, uint64_t now, Bytes &data, uint16_t max_channels
 
 void ParsesAnyData(RcProtocol protocol, bool add_framing, size_t chunk_size, const std::vector<Bytes> &frames)
 {
-	// CRSF, GHST and SBUS cannot be reset. They keep a partial frame from the previous run.
+	// A case can end mid-frame. Start the next one with fresh decoder state and a fresh clock.
+	rc_decode_buf = {};
+	crsf_reset();
+	ghst_reset();
+	sbus_reset();
 	dsm_proto_init();
 	st24_reset();
 	sumd_reset();
 
-	static uint64_t now = FRAME_INTERVAL_US;
+	uint64_t now = FRAME_INTERVAL_US;
 
 	const bool dsm_format_known = add_framing && (protocol == RcProtocol::Dsm);
 	const uint8_t dsm_format = (frames.empty() || frames[0].empty()) ? 0 : frames[0][0];

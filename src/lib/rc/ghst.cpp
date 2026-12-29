@@ -93,6 +93,14 @@ static uint16_t prev_rc_vals[GHST_MAX_NUM_CHANNELS];
 static bool ghst_parse_buffer(uint16_t *values, ghstLinkStatistics_t *link_stats, uint16_t *num_values,
 			      uint16_t max_channels);
 
+void ghst_reset()
+{
+	current_frame_position = 0;
+	parser_state = ghst_parser_state_t::unsynced;
+	last_link_stats = { .rssi_pct = -1, .rssi_dbm = NAN, .link_quality = 0 };
+	memset(prev_rc_vals, 0xff, sizeof(prev_rc_vals));
+}
+
 int ghst_config(int uart_fd)
 {
 	struct termios t;
