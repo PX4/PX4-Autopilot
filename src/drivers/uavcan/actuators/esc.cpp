@@ -119,7 +119,9 @@ void UavcanEscController::update_outputs(float outputs[MAX_ACTUATORS], uint8_t o
 void UavcanEscController::set_rotor_count(uint8_t count)
 {
 	_rotor_count = count;
-	_seen_status_mask = 0; // the set of reporting ESC indices may change with the mixer configuration
+	// the set of reporting ESC indices may change with the mixer configuration
+	_seen_status_mask = 0;
+	_expected_status_mask = 0;
 }
 
 void UavcanEscController::esc_status_sub_cb(const uavcan::ReceivedDataStructure<uavcan::equipment::esc::Status> &msg)
@@ -146,11 +148,21 @@ void UavcanEscController::esc_status_sub_cb(const uavcan::ReceivedDataStructure<
 		esc_report.esc_errorcount = msg.error_count;
 		esc_report.failures = get_failures(msg.getSrcNodeID().get());
 
-		// A repeated ESC index marks the start of a new round; publish once per round.
-		const uint16_t index_bit = 1u << msg.esc_index;
+		// Publish once per round, as soon as every ESC expected in the round has reported.
+		// Publishing when an index repeats (the first message of the next round) would leave
+		// the other entries one full round old in the snapshot.
+		const uint16_t index_bit = 1u << esc_index;
 
 		if (_seen_status_mask & index_bit) {
+			// A round started before all expected ESCs reported: drop the missing indices
+			// from the expected set and restart the round with this message.
+			_expected_status_mask = _seen_status_mask;
 			_seen_status_mask = 0;
+		}
+
+		_seen_status_mask |= index_bit;
+
+		if ((_expected_status_mask != 0) && ((_seen_status_mask & _expected_status_mask) == _expected_status_mask)) {
 			_esc_status.esc_count = _rotor_count;
 			_esc_status.counter += 1;
 			_esc_status.esc_connectiontype = esc_status_s::ESC_CONNECTION_TYPE_CAN;
@@ -160,9 +172,11 @@ void UavcanEscController::esc_status_sub_cb(const uavcan::ReceivedDataStructure<
 
 			_failure_config.update();
 			_esc_status_pub.publish(failure_injection::process_esc(_failure_config, _esc_status));
-		}
 
-		_seen_status_mask |= index_bit;
+			// Learn the set of reporting ESCs for the next round
+			_expected_status_mask = _seen_status_mask;
+			_seen_status_mask = 0;
+		}
 	}
 
 	// Register device capability for each ESC channel
