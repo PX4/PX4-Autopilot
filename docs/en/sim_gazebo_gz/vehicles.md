@@ -84,6 +84,8 @@ GNSS is disabled, so that you can test navigating with optical flow only.
 make px4_sitl gz_x500_flow
 ```
 
+![x500 with optical flow sensor and down-facing LIDAR in Gazebo](../../assets/simulation/gazebo/vehicles/x500_flow.png)
+
 ::: info
 The ground in the world must have a visible texture.
 The [default world](../sim_gazebo_gz/worlds.md#default) doesn't, so the vehicle can't hold position there.

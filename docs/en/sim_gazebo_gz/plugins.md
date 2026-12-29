@@ -167,17 +167,24 @@ World plugins must also be added to `~/.simulation-gazebo/server.config`, which 
 To create a plugin:
 
 1. [**Copy the Template plugin**](https://github.com/PX4/PX4-Autopilot/tree/main/src/modules/simulation/gz_plugins/template_plugin).
+
    Follow its [README](https://github.com/PX4/PX4-Autopilot/blob/main/src/modules/simulation/gz_plugins/template_plugin/README.md) to rename it and add it to the build.
+
 2. **Name the plugin**.
+
    Put your class in the `custom` namespace, and register it as `custom::YourPluginName` (see the last line of the [example](#example-plugin-structure)).
    This is the `name` to use in the `<plugin>` element when you enable the plugin.
    The `filename` is the project name in the plugin's `CMakeLists.txt`.
+
 3. **Choose when your code runs**.
+
    Gazebo calls your plugin through interfaces, which each add one method, such as `PreUpdate()`.
    Implement the interfaces for the [methods](#plugin-methods) that you need, and list them in `GZ_ADD_PLUGIN`.
    The template implements `ISystemPreUpdate` and `ISystemPostUpdate`.
+
 4. [**Enable your Plugin**](#enabling-a-plugin).
 5. **Connect it to PX4**.
+
    PX4 only receives the Gazebo topics that it subscribes to.
    If your plugin simulates a new type of sensor, subscribe to its topic in [GZBridge.cpp](https://github.com/PX4/PX4-Autopilot/blob/main/src/modules/simulation/gz_bridge/GZBridge.cpp) and publish the data to uORB.
 
