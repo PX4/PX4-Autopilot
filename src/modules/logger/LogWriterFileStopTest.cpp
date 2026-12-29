@@ -33,6 +33,7 @@
 
 #include <gtest/gtest.h>
 
+#include <thread>
 #include <unistd.h>
 
 #include <px4_platform_common/time.h>
@@ -60,7 +61,7 @@ TEST(LogWriterFileStopTest, StopRightAfterStart)
 	// WHEN: it is stopped
 	// THEN: it ends, no matter how far it has got
 	EXPECT_EXIT({
-		alarm(60); // ends a process that hangs, with a signal
+		std::thread([]() { system_sleep(60); _exit(1); }).detach(); // ends a process that hangs
 		start_and_stop();
 		system_exit(0);
 	}, ::testing::ExitedWithCode(0), "");

@@ -85,7 +85,7 @@ class MissionTestPeer : public Mission
 public:
 	explicit MissionTestPeer(Navigator *navigator) : Mission(navigator) {}
 
-	using MissionBase::WorkItemType;
+	using WorkItemType = MissionBase::WorkItemType;
 
 	void beginItemForTest(WorkItemType work)
 	{
