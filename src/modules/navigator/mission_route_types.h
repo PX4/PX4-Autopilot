@@ -78,6 +78,7 @@ enum class VtolTransitionAction : uint8_t {
 
 enum class FailureReason : uint8_t {
 	kNone = 0,
+	kInputsNotReady,
 	kNoValidGlobalPos,
 	kInvalidRequest,
 	kNoValidWaypoints,

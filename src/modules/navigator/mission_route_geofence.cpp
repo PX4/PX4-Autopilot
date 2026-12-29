@@ -79,6 +79,14 @@ bool checkBatch(Geofence &geofence, PathBatch &batch)
 	return true;
 }
 
+// The vehicle arrives above the goal and lands on it: both points must respect every geofence limit.
+bool isGoalInsideFence(Geofence &geofence, const Position &goal, float arrival_altitude)
+{
+	return geofence.isWithinAltitudeBand(goal.alt)
+	       && geofence.checkPointAgainstAllGeofences(goal.lat, goal.lon, arrival_altitude)
+	       && geofence.isCloserThanContMaxDistToHome(goal.lat, goal.lon);
+}
+
 } // namespace
 
 bool GeofencePathChecker::vehiclePathNeedsCheck(const Position &vehicle, float &margin) const
@@ -91,6 +99,23 @@ bool GeofencePathChecker::vehiclePathNeedsCheck(const Position &vehicle, float &
 	// Inside the emergency fence but already within its contingency margin, the path may use that margin.
 	margin = _geofence.isInsideContGeofence(vehicle.lat, vehicle.lon) ? _geofence.getContGeofencePlanMargin() : 0.f;
 	return true;
+}
+
+bool GeofencePathChecker::checkHomeLeg(const Position &route_start, const Position &home, bool &clear) const
+{
+	clear = false;
+
+	if (!_geofence.isReadyForPathChecks()) {
+		return false;
+	}
+
+	if (!route_start.valid() || !home.valid() || !isGoalInsideFence(_geofence, home, route_start.alt)) {
+		return true;
+	}
+
+	const float margin = _geofence.getContGeofencePlanMargin();
+	const Geofence::PathCheck path{{home.lat, home.lon}, {route_start.lat, route_start.lon}, 0.f, margin};
+	return _geofence.checkPathBatch(&path, 1, &clear);
 }
 
 bool GeofencePathChecker::pruneCandidates(ProjectionReferenceBatch &batch) const
@@ -117,8 +142,7 @@ bool GeofencePathChecker::pruneCandidates(ProjectionReferenceBatch &batch) const
 
 		float margin{0.f};
 
-		// The reference is the vehicle (no source index).
-		if (reference.source_index < 0) {
+		if (batch.source == ProjectionSource::kVehicle) {
 			// A vehicle in recovery keeps all its candidates unchecked: set bits 0 to count - 1.
 			if (!vehiclePathNeedsCheck(anchor, margin)) {
 				shared_paths.valid_masks[i] = static_cast<uint8_t>((1U << reference.candidate_buffer.count) - 1U);
@@ -126,10 +150,7 @@ bool GeofencePathChecker::pruneCandidates(ProjectionReferenceBatch &batch) const
 			}
 
 		} else {
-			// The reference is a safe point or Home.
-			if (!_geofence.isWithinAltitudeBand(anchor.alt)
-			    || !_geofence.checkPointAgainstAllGeofences(anchor.lat, anchor.lon, anchor.alt + batch.safe_point_arrival_height_m)
-			    || !_geofence.isCloserThanContMaxDistToHome(anchor.lat, anchor.lon)) {
+			if (!isGoalInsideFence(_geofence, anchor, anchor.alt + batch.safe_point_arrival_height_m)) {
 				continue;
 			}
 

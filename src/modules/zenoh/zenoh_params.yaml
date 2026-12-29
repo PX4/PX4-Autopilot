@@ -9,6 +9,15 @@ parameters:
       default: 0
       min: 0
       max: 232
+    ZENOH_NS_IDX:
+      description:
+        short: Define an index-based message namespace
+        long: Puts all topics under uav_ followed by the index. Set to -1 to disable. Not used when zenoh start -n gives the namespace.
+      type: int32
+      default: -1
+      min: -1
+      max: 9999
+      reboot_required: true
     ZENOH_PUB_CC:
       description:
         short: Zenoh publisher congestion control (global default)

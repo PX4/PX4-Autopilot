@@ -145,7 +145,6 @@ private:
 	};
 
 	void updateMissionLandItemCache(const mission_s &mission);
-	bool missionLandMatchesCache(const mission_s &mission) const;
 	bool queueMissionLandItem();
 	void updateSafePointCache(const mission_s &mission);
 	bool missionLandItemCacheFullyLoaded() const;

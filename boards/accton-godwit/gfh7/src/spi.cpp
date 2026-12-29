@@ -33,7 +33,9 @@
 
 #include <px4_arch/spi_hw_description.h>
 #include <drivers/drv_sensor.h>
+#include <drivers/imu/st/lsm6dsv/ST_LSM6DSV_Registers.hpp>
 #include <nuttx/spi/spi.h>
+#include <unistd.h>
 
 constexpr px4_spi_bus_t px4_spi_buses[SPI_BUS_MAX_BUS_ITEMS] = {
 	initSPIBus(SPI::Bus::SPI1, {
@@ -46,7 +48,52 @@ constexpr px4_spi_bus_t px4_spi_buses[SPI_BUS_MAX_BUS_ITEMS] = {
 	initSPIBus(SPI::Bus::SPI4, {
 		initSPIDevice(DRV_IMU_DEVTYPE_ICM42688P, SPI::CS{GPIO::PortE, GPIO::Pin4},
 		SPI::DRDY{GPIO::PortD, GPIO::Pin10}),
+		initSPIDevice(DRV_IMU_DEVTYPE_ST_LSM6DSV, SPI::CS{GPIO::PortE, GPIO::Pin4},
+		SPI::DRDY{GPIO::PortD, GPIO::Pin10}),
 	}),
 };
 
 static constexpr bool unused = validateSPIConfig(px4_spi_buses);
+
+/*
+ * Returns true if an ST LSM6DSV-family part answers on the SPI4 IMU footprint.
+ *
+ * The check only reads the ST WHO_AM_I register (0x0F), so it writes nothing to
+ * either part. Called from board_app_initialize() after stm32_spiinitialize().
+ */
+extern "C" __EXPORT bool board_spi4_imu_is_st(void)
+{
+	struct spi_dev_s *spi = px4_spibus_initialize(4);
+
+	if (spi == nullptr) {
+		return false;
+	}
+
+	const uint32_t devid = PX4_SPIDEV_ID(PX4_SPI_DEVICE_ID, DRV_IMU_DEVTYPE_ST_LSM6DSV);
+	bool is_st = false;
+
+	SPI_LOCK(spi, true);
+	SPI_SETFREQUENCY(spi, 1000000);
+	SPI_SETMODE(spi, SPIDEV_MODE3);
+	SPI_SETBITS(spi, 8);
+
+	for (int attempt = 0; attempt < 3 && !is_st; attempt++) {
+		uint8_t buf[2] {static_cast<uint8_t>(static_cast<uint8_t>(ST_LSM6DSV::Register::WHO_AM_I) | ST_LSM6DSV::DIR_READ), 0};
+
+		SPI_SELECT(spi, devid, true);
+		SPI_EXCHANGE(spi, buf, buf, sizeof(buf));
+		SPI_SELECT(spi, devid, false);
+
+		is_st = (buf[1] == ST_LSM6DSV::WHO_AM_I_ID)
+			|| (buf[1] == ST_LSM6DSV::WHO_AM_I_DSK320X)
+			|| (buf[1] == ST_LSM6DSV::WHO_AM_I_HIGHG);
+
+		if (!is_st) {
+			usleep(1000);
+		}
+	}
+
+	SPI_LOCK(spi, false);
+
+	return is_st;
+}

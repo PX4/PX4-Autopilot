@@ -61,9 +61,16 @@ void RtlMissionSafePointFollow::planRoute(const mission_s &mission)
 
 	// Drop the old plan first: an upload that is still loading must not keep the route of the mission it replaced.
 	_plan = {};
-	_plan_failure = mission_route::FailureReason::kNone;
+	_plan_failure = mission_route::FailureReason::kInputsNotReady;
 
-	if (!isMissionValid() || !uploadLoaded(mission)) {
+	// Mission accepted this mission with its fence, and the fence, items and rally points are loaded.
+	const MissionRouteCache &route_cache = _navigator->get_mission_route_cache();
+	const bool inputs_ready = isMissionValid() && (_navigator->get_mission_result()->geofence_id == mission.geofence_id)
+				  && _navigator->get_geofence().isReadyForPathChecks()
+				  && route_cache.missionItemsReady(mission) && route_cache.safePointsReady()
+				  && (route_cache.safePointsId() == mission.safe_points_id);
+
+	if (!inputs_ready) {
 		return;
 	}
 
@@ -87,7 +94,7 @@ void RtlMissionSafePointFollow::planRoute(const mission_s &mission)
 
 	// A rally point or Home that the vehicle cannot reach or wait above inside the fence is not used.
 	const mission_route::GeofencePathChecker path_checker{_navigator->get_geofence()};
-	const MissionRoutePlanner planner{_navigator->get_mission_route_cache(), &path_checker};
+	const MissionRoutePlanner planner{route_cache, &path_checker};
 	_plan_failure = planner.planRtlRoute(request, _plan);
 }
 
@@ -97,8 +104,12 @@ bool RtlMissionSafePointFollow::matchesMissionSource(const mission_s &mission) c
 	return mission.mission_id == _mission.mission_id && mission.mission_dataman_id == _mission.mission_dataman_id;
 }
 
-bool RtlMissionSafePointFollow::plannedOn(const mission_s &mission) const
+bool RtlMissionSafePointFollow::isPlanUpToDate(const mission_s &mission) const
 {
+	if (_plan_failure == mission_route::FailureReason::kInputsNotReady) {
+		return false;
+	}
+
 	// Home altitude is not compared: commander corrects it after takeoff, and a replan would then stop the vehicle
 	// to climb the difference on a relative-altitude mission.
 	const home_position_s &home = *_navigator->get_home_position();
@@ -106,18 +117,6 @@ bool RtlMissionSafePointFollow::plannedOn(const mission_s &mission) const
 
 	return matchesMissionSource(mission) && mission.safe_points_id == _mission.safe_points_id
 	       && mission.geofence_id == _mission.geofence_id && same_home;
-}
-
-bool RtlMissionSafePointFollow::uploadLoaded(const mission_s &mission) const
-{
-	const mission_result_s &mission_result = *_navigator->get_mission_result();
-	const MissionRouteCache &route_cache = _navigator->get_mission_route_cache();
-
-	// mission_result.valid is not checked here: planRoute() rejects a mission that failed Mission's checks.
-	return (mission_result.mission_id == mission.mission_id) && (mission_result.geofence_id == mission.geofence_id)
-	       && _navigator->get_geofence().isReadyForPathChecks()
-	       && route_cache.missionItemsReady(mission) && route_cache.safePointsReady()
-	       && (route_cache.safePointsId() == mission.safe_points_id);
 }
 
 void RtlMissionSafePointFollow::on_activation()
@@ -428,8 +427,9 @@ void RtlMissionSafePointFollow::addRemainingLegsToTimeEstimate()
 	const WorkItemType step = active ? _work_item_type : WorkItemType::WORK_ITEM_TYPE_DEFAULT;
 	const bool landing = active && mission_route::isLandingCmd(_mission_item.nav_cmd);
 	const bool waiting = step == WorkItemType::WORK_ITEM_TYPE_LAND_DELAY;
-	const bool goal_steps = landing || waiting || (step == WorkItemType::WORK_ITEM_TYPE_BRANCH_OFF)
-				|| (step == WorkItemType::WORK_ITEM_TYPE_MOVE_TO_LAND) || (step == WorkItemType::WORK_ITEM_TYPE_ALIGN_TO_LAND);
+	const bool approaching = step == WorkItemType::WORK_ITEM_TYPE_MOVE_TO_LAND
+				 || step == WorkItemType::WORK_ITEM_TYPE_ALIGN_TO_LAND;
+	const bool goal_steps = landing || waiting || approaching || step == WorkItemType::WORK_ITEM_TYPE_BRANCH_OFF;
 	const float final_leg_alt = _plan.finalApproachPosition().alt;
 	int32_t index = active ? _mission.current_seq : _plan.first_mission_item_index;
 	mission_item_s item{};
@@ -480,8 +480,9 @@ void RtlMissionSafePointFollow::addRemainingLegsToTimeEstimate()
 	}
 
 	if (_plan.goal_type == mission_route::GoalType::kMissionLand) {
-		// The move above the mission landing at the current altitude, then the descent.
-		add_leg(item.lat, item.lon, alt);
+		// Left to fly: the move above the landing, then the descent. item is the LAND item, at ground altitude.
+		// During the move, _mission_item is the waypoint above it, which the vehicle may still be climbing to.
+		add_leg(item.lat, item.lon, approaching ? get_absolute_altitude_for_item(_mission_item) : alt);
 		add_leg(item.lat, item.lon, math::min(get_absolute_altitude_for_item(item), alt));
 		return;
 	}

@@ -172,7 +172,7 @@ repos:
         files: |
           (?x)^(
             Tools/ci/ai_review/.*|
-            Tools/ci/(check_usb_ids|usb_ids_runner|test_check_usb_ids|test_usb_ids_runner|test_pr_review_poster)|
+            Tools/ci/(check_param_sources|test_check_param_sources|check_usb_ids|usb_ids_runner|test_check_usb_ids|test_usb_ids_runner|test_pr_review_poster)|
             Tools/ros2/[^/]*|
             Tools/(migrate_param_file|test_migrate_param_file|test_copy_to_ros_ws)|
             src/modules/uxrce_dds_client/test_generate_dds_topics

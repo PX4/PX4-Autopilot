@@ -156,8 +156,8 @@ private:
 	/** Creates and configures the executor, updates the avoidance planner and publishes rtl_status. */
 	void applyReturn(const ReturnSelection &selection);
 
-	/** Publishes rtl_status, with the rally point state from the route cache. @return the status timestamp */
-	hrt_abstime publishStatus(uint8_t rtl_type, uint8_t safe_point_index, bool has_vtol_approach);
+	/** Publishes rtl_status, with the rally point state from the route cache. */
+	void publishStatus(uint8_t rtl_type, uint8_t safe_point_index, bool has_vtol_approach);
 
 	PositionYawSetpoint homeDestination() const;
 
@@ -218,15 +218,12 @@ private:
 	void selectRoute(ReturnSelection &selection);
 
 	/**
-	 * While Return flies: replan at once after a mission, rally point or fence upload or a new Home.
-	 * Without a route, retry every 2 s and once an upload is loaded.
+	 * RTL_TYPE 7, while Return flies: replan at once after a mission, rally point or fence upload or a new Home.
+	 * Without a route, also retry every 2 s.
 	 */
 	void updateRoute();
 
-	/**
-	 * Publish rtl_status for the route: its rally point, or RTL_STATUS_TYPE_NONE without a route.
-	 * Each call restarts the 2 s retry interval of updateRoute(): calling it more often would stop the retries.
-	 */
+	/** Publish rtl_status for the route: its rally point, or RTL_STATUS_TYPE_NONE without a route. */
 	void publishRouteStatus();
 #endif // CONFIG_NAVIGATOR_FULL_MISSION_CACHE_SIZE
 
@@ -254,9 +251,8 @@ private:
 
 #if CONFIG_NAVIGATOR_FULL_MISSION_CACHE_SIZE > 0
 	bool _route_hold_reported {false}; ///< the hold without a route was reported: report the route once it is found
-	bool _route_upload_loading{false}; ///< an upload was still loading in the last cycle: plan once it is loaded
 	RtlMissionSafePointFollow *_route_follower{nullptr}; ///< _rtl_mission_type_handle as the route follower, null for other types
-	hrt_abstime _route_status_time{0}; ///< time of the last route status; updateRoute() retries 2 s after it
+	hrt_abstime _route_retry_start{0}; ///< start of the 2 s retry interval while Return holds without a route
 #endif // CONFIG_NAVIGATOR_FULL_MISSION_CACHE_SIZE
 
 	RtlDirect _rtl_direct;
