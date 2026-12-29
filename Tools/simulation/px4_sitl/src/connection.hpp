@@ -13,6 +13,7 @@
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
+#include <string>
 #include <utility>
 #include <vector>
 
@@ -41,6 +42,9 @@ public:
 
 	/** Wait for PX4's next turn. The first one is its greeting. @param answer valid until the next call */
 	virtual Event receive(Deadline deadline, const uint8_t *&answer, std::size_t &size) = 0;
+
+	/** Nothing more comes, and PX4 may have ended already. If something of it goes on, `problem` gets one more sentence */
+	virtual void end(Deadline /*deadline*/, std::string &/*problem*/) {}
 };
 
 /** Owns a socket of the operating system */

@@ -13,6 +13,10 @@
 
 #include <random>
 
+#if defined(PX4_IS_LIBRARY)
+#include <signal.h>
+#endif
+
 using namespace px4_sitl;
 
 namespace
@@ -125,6 +129,9 @@ TEST_F(SimulationPrograms, FlyInAFolderWithAnyName)
 
 	// THEN: the log of the flight is there, up to its end
 	EXPECT_TRUE(std::filesystem::exists(folder / "fs" / "log"));
+#if defined(PX4_IS_LIBRARY)
+	return; // what PX4 says is in the output of this program
+#endif
 	const std::vector<std::string> lines = log_in(folder);
 	EXPECT_TRUE(std::any_of(lines.begin(), lines.end(), [](const std::string & line) { return line.find("closed logfile") != std::string::npos; }));
 }
@@ -188,6 +195,56 @@ TEST_F(SimulationPrograms, HaveThePortsBackWhenSomebodyShutsPx4Down)
 	EXPECT_EQ(result, Result::Ended) << vehicle.problem();
 	EXPECT_TRUE(closes_its_ports(options.instance));
 }
+
+#if defined(PX4_IS_LIBRARY)
+
+/** @return the socket of PX4's client for ROS 2, as soon as its thread has opened it. No other one in this program has a partner */
+static int connection_of_px4()
+{
+	for (int descriptor = 3; ; descriptor = (descriptor + 1) % 256) {
+		sockaddr_in partner {};
+		socklen_t size = sizeof(partner);
+
+		if (getpeername(descriptor, reinterpret_cast<sockaddr *>(&partner), &size) == 0 && partner.sin_family == AF_INET) { return descriptor; }
+	}
+}
+
+TEST_F(SimulationPrograms, LiveOnWhenAConnectionOfPx4Breaks)
+{
+	// GIVEN: a program that does not expect SIGPIPE, which ends all of it on macOS and iOS and not only the thread of PX4
+	signal(SIGPIPE, SIG_DFL); // whoever has started the test can ignore it, as GitHub's runner does, and that is inherited
+	options.ports = Ports::Localhost;
+	options.instance = 248;
+	ASSERT_EQ(vehicle.start(options), Result::Ok) << vehicle.problem();
+
+	// WHEN: a connection breaks, on which PX4 sends once in each second of its time
+	shutdown(connection_of_px4(), SHUT_RDWR);
+	const Deadline end = std::chrono::steady_clock::now() + std::chrono::seconds{1}; // for the thread that sends
+
+	// THEN: the flight goes on
+	for (uint64_t time = 4000; std::chrono::steady_clock::now() < end; time += 4000) {
+		ASSERT_EQ(vehicle.step(time), Result::Ok) << vehicle.problem();
+	}
+}
+
+TEST_F(SimulationPrograms, LiveOnWhenAPipeOfPx4Breaks)
+{
+	// GIVEN: the same program with a startup script of its own, in which a command writes more than anybody reads
+	signal(SIGPIPE, SIG_DFL);
+	std::filesystem::create_directories(folder / "own" / "init.d-posix");
+	std::ofstream{folder / "own" / "init.d-posix" / "rcS"}
+			<< "px4-simulator_link start\npx4-param show -a | true\npx4-simulator_link boot_complete\n";
+	options.etc = text_of(folder / "own");
+
+	// WHEN: PX4 boots with it
+	const Result result = vehicle.start(options);
+
+	// THEN: the flight begins
+	EXPECT_EQ(result, Result::Ok) << vehicle.problem();
+	EXPECT_EQ(vehicle.step(4000), Result::Ok) << vehicle.problem();
+}
+
+#endif
 
 TEST_F(SimulationPrograms, SeeNoTimeOfZeroInTheBoot)
 {
@@ -339,6 +396,9 @@ TEST_F(SimulationPrograms, GetOneAnswerForEachStep)
 
 TEST_F(SimulationPrograms, StartAgainAtOnce)
 {
+#if defined(PX4_IS_LIBRARY)
+	GTEST_SKIP() << "PX4 starts only once inside of a program";
+#endif
 	// GIVEN: a program that makes many short flights in one folder
 	std::vector<std::chrono::steady_clock::duration> times;
 

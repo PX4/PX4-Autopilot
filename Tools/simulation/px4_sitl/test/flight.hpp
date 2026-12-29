@@ -6,7 +6,7 @@
 /**
  * @file flight.hpp
  *
- * A vehicle with a real px4 and a quadrotor for it.
+ * A vehicle with a real px4 and a quadrotor for it. If PX4 is a library, it flies in the program itself.
  */
 #pragma once
 
@@ -22,6 +22,10 @@ class SimulationPrograms : public VehicleTest
 protected:
 	SimulationPrograms() : VehicleTest(PX4_PROGRAM)
 	{
+#if defined(PX4_IS_LIBRARY)
+		options.place = px4_sitl::Place::ThisProcess;
+		options.etc = PX4_ETC;
+#endif
 	}
 
 	/** For somebody who has changed a topic of PX4 and does not know who uses it */

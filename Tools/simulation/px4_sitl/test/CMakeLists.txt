@@ -8,7 +8,8 @@
 
 cmake_minimum_required(VERSION 3.22) # gtest_discover_tests(TEST_FILTER)
 
-set(PX4 "" CACHE FILEPATH "The program bin/px4 of a build of PX4, for the tests that fly")
+set(PX4 "" CACHE FILEPATH "The program bin/px4 of a build of PX4, or the library, for the tests that fly")
+set(PX4_ETC "" CACHE PATH "PX4's folder etc for the library, if it does not lie next to bin")
 
 include(FetchContent)
 include(GoogleTest)
@@ -27,23 +28,26 @@ target_compile_definitions(test_tools INTERFACE $<$<PLATFORM_ID:Windows>:_CRT_SE
 find_package(Threads REQUIRED)
 target_link_libraries(test_tools INTERFACE px4_sitl Threads::Threads $<$<PLATFORM_ID:Windows>:shell32>)
 
-# In the place of px4, in the folders of a build of PX4
+# In the place of px4, in the folders of a build of PX4, and in the place of the library
 set(stand_in_build ${CMAKE_CURRENT_BINARY_DIR}/stand_in_build)
 file(WRITE ${stand_in_build}/etc/init.d-posix/rcS "")
 add_executable(stand_in stand_in.cpp)
 set_target_properties(stand_in PROPERTIES OUTPUT_NAME px4 RUNTIME_OUTPUT_DIRECTORY ${stand_in_build}/$<1:bin>)
 target_link_libraries(stand_in PRIVATE test_tools)
+add_library(stand_in_library MODULE stand_in_library.cpp)
+target_link_libraries(stand_in_library PRIVATE test_tools)
 
 function(add_tests name)
 	add_executable(${name} ${ARGN})
 	target_link_libraries(${name} PRIVATE test_tools GTest::gtest_main)
-	target_compile_definitions(${name} PRIVATE PX4_PROGRAM="${PX4}" STAND_IN="$<TARGET_FILE:stand_in>"
+	target_compile_definitions(${name} PRIVATE PX4_PROGRAM="${PX4}" STAND_IN="$<TARGET_FILE:stand_in>" STAND_IN_LIBRARY="$<TARGET_FILE:stand_in_library>"
 				   HEADER_EXAMPLE="$<TARGET_FILE:header_example>" MESSAGES="${PROJECT_SOURCE_DIR}/include/px4_sitl/messages.hpp")
-	add_dependencies(${name} stand_in header_example)
-	gtest_discover_tests(${name} NO_PRETTY_VALUES TEST_FILTER -HeaderExample.*)
+	add_dependencies(${name} stand_in stand_in_library header_example)
+	# The first program in the simulator of a phone can take a minute to start, and CMake waits 5 s for the list of tests
+	gtest_discover_tests(${name} NO_PRETTY_VALUES TEST_FILTER -HeaderExample.* DISCOVERY_TIMEOUT 300)
 endfunction()
 
-add_tests(unit_tests ConversionTest.cpp LinkTest.cpp ProcessTest.cpp SocketTest.cpp TopicsTest.cpp VehicleTest.cpp)
+add_tests(unit_tests ConversionTest.cpp LibraryTest.cpp LinkTest.cpp ProcessTest.cpp SocketTest.cpp TopicsTest.cpp VehicleTest.cpp)
 
 # Another language calls functions in C, and the object is in a library that somebody else has built
 enable_language(C)
@@ -54,6 +58,12 @@ target_link_libraries(program_in_c PRIVATE vehicle $<$<PLATFORM_ID:Linux>:m>)
 
 if(PX4)
 	add_tests(flight_tests FlightTest.cpp)
+endif()
+
+if(PX4 MATCHES "\\.(so|dylib)$|\\.framework/")
+	target_compile_definitions(flight_tests PRIVATE PX4_IS_LIBRARY PX4_ETC="${PX4_ETC}")
+
+elseif(PX4)
 	add_tests(bad_program_tests BadProgramTest.cpp)
 	target_include_directories(bad_program_tests PRIVATE ../../../../src/modules/simulation/simulator_link/test) # its other half
 	add_tests(program_tests ProgramTest.cpp)

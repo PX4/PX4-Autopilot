@@ -34,6 +34,7 @@ public:
 
 	Result begin_step(uint64_t time_us);
 	Result finish_step(Deadline deadline);
+	void end(Deadline deadline, std::string &problem) { _connection->end(deadline, problem); }
 
 	uint64_t time_us() const { return _time_us; } ///< of the last step that has ended, 0 before the first one
 	const std::string &px4_version() const { return _px4_version; }

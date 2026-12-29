@@ -11,6 +11,7 @@ project(px4_sitl LANGUAGES CXX)
 
 add_library(px4_sitl STATIC
 	src/conversion.cpp
+	src/library.cpp
 	src/link.cpp
 	src/socket.cpp
 	src/topics.cpp
@@ -22,7 +23,7 @@ target_compile_features(px4_sitl PUBLIC cxx_std_17)
 set_target_properties(px4_sitl PROPERTIES POSITION_INDEPENDENT_CODE ON) # for a plugin or a library around it
 # link_protocol.hpp lies in PX4's module. If you copy this folder, copy that file into src
 target_include_directories(px4_sitl PUBLIC include PRIVATE src ../../../src/modules/simulation/simulator_link)
-target_link_libraries(px4_sitl PRIVATE $<$<PLATFORM_ID:Windows>:ws2_32>)
+target_link_libraries(px4_sitl PRIVATE $<$<PLATFORM_ID:Windows>:ws2_32> ${CMAKE_DL_LIBS})
 target_compile_definitions(px4_sitl PRIVATE $<$<PLATFORM_ID:Windows>:_WIN32_WINNT=0x0A00>) # an older MinGW shows only Windows XP
 
 if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)

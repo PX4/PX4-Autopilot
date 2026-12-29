@@ -144,6 +144,11 @@ enum class Place : uint8_t {
 	OwnProcess = 0,  ///< a px4 for each vehicle. If it crashes, a step returns Ended
 	Connection = 1,  ///< something else starts px4, for example a service of an Android app, and gives it PX4_SIM_FD and all the rest. Of
 	///< these options only the connection and the time limits count then
+	ThisProcess = 2, ///< a library in this program, for systems that allow no second one. One vehicle, and it starts once: on an iPhone
+	///< a restart of the flight is a restart of the app. PX4 writes to the output of the program. From
+	///< start() to stop() Options::folder is the working directory of the whole program: use absolute paths, or open
+	///< files before. A call takes as long as PX4 does, no time limit ends it. If PX4 makes sensors, it shares rand()
+	///< with the program, and start() seeds it: use <random>
 };
 
 /** Who can connect to PX4 over MAVLink. The ports are those of every SITL, counted up from Options::instance */
@@ -155,7 +160,9 @@ enum class Ports : uint8_t {
 
 struct Options {
 	Place place{Place::OwnProcess};
-	std::string px4;                   ///< the program .../bin/px4 or px4.exe
+
+	/** The program .../bin/px4 or px4.exe, for ThisProcess the library. Empty: it is linked to this program, on Linux with -Wl,--no-as-needed */
+	std::string px4;
 	std::string etc;                   ///< PX4's folder with startup scripts and airframes, next to bin. Empty: the one that belongs to px4
 	std::string folder;                ///< parameters, logs and missions of this vehicle. Created if missing. One vehicle at a time
 	int connection{-1};                ///< for Connection: this side of a pair of connected sockets. start() takes it over and closes it
@@ -317,7 +324,7 @@ public:
 	Result begin_step(uint64_t time_us);
 	Result finish_step();
 
-	/** End PX4. Nothing of it is left, and start() can begin again at time 0. */
+	/** End PX4. Nothing of it is left, and start() can begin again at time 0. ThisProcess: PX4 stands still until the program ends */
 	void stop();
 
 	uint64_t time_us() const;      ///< of the last step that has ended, 0 before the first one

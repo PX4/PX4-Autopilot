@@ -11,6 +11,7 @@
 
 #include <px4_sitl/px4_sitl.hpp>
 
+#include "library.hpp"
 #include "link.hpp"
 #include "process.hpp"
 
@@ -168,20 +169,30 @@ std::string Vehicle::Implementation::find_mistake(const Options &options) const
 		if (has_name_of(variables_of(options, topics), variable)) { return "Options::environment has \"" + variable + "\", and the object sets that itself: use the other options"; }
 	}
 
-	if (options.px4.empty()) { return "Options::px4 is empty: set it to the program bin/px4 of a build of PX4"; }
+	if (options.px4.empty() && options.place == Place::OwnProcess) { return "Options::px4 is empty: set it to the program bin/px4 of a build of PX4"; }
 
-	return options.folder.empty() ? "Options::folder is empty: set it to a folder for the parameters and logs of this vehicle" : "";
+	if (options.px4.empty() && options.etc.empty()) { return "Options::etc is empty: set it to the folder etc of a build of PX4"; }
+
+	if (options.folder.empty()) { return "Options::folder is empty: set it to a folder for the parameters and logs of this vehicle"; }
+
+	return (options.place == Place::ThisProcess) ? LibraryConnection::find_mistake() : "";
 }
 
 Result Vehicle::Implementation::prepare(const Options &options, Process::Command &command)
 {
 	const auto refuse = [this](std::string why) { return fail(Result::Refused, std::move(why)); };
 	std::error_code error;
-	command.program = fs::canonical(to_program(options.px4), error);
+	fs::path etc = to_path(options.etc);
 
-	if (error) { return refuse("there is no " + options.px4 + " (Options::px4): " + error.message()); }
+	if (!options.px4.empty()) {
+		command.program = fs::canonical(to_program(options.px4), error);
 
-	const fs::path etc = options.etc.empty() ? command.program.parent_path().parent_path() / "etc" : fs::absolute(to_path(options.etc), error);
+		if (error) { return refuse("there is no " + options.px4 + " (Options::px4): " + error.message()); }
+
+		if (etc.empty()) { etc = command.program.parent_path().parent_path() / "etc"; }
+	}
+
+	etc = fs::absolute(etc, error);
 
 	if (!fs::exists(etc / "init.d-posix" / "rcS", error)) { return refuse("there is no startup script of PX4 in " + to_text(etc) + ": set Options::etc to the folder etc of a build of PX4"); }
 
@@ -205,8 +216,10 @@ Result Vehicle::Implementation::prepare(const Options &options, Process::Command
 
 	if (!note) { return refuse("cannot write " + to_text(log) + ": this program has to be allowed to write in Options::folder"); }
 
+	// PX4 looks for px4-alias.sh next to its program. A library can lie anywhere, on iOS in a framework, so for it that is bin next to etc
+	const fs::path name = (options.place == Place::ThisProcess) ? etc.parent_path() / "bin" / "px4" : command.program;
 	command.output = log;
-	command.arguments = {to_text(command.program), "-d", "-i", std::to_string(options.instance), "-w", to_text(folder), to_text(etc)};
+	command.arguments = {to_text(name), "-d", "-i", std::to_string(options.instance), "-w", to_text(folder), to_text(etc)};
 	command.variables = variables_of(options, topics);
 	command.variables.insert(command.variables.end(), options.environment.begin(), options.environment.end());
 
@@ -227,6 +240,8 @@ Result Vehicle::Implementation::prepare(const Options &options, Process::Command
 std::unique_ptr<Connection> Vehicle::Implementation::connect(const Options &options, const Process::Command &command, Deadline deadline)
 {
 	if (options.place == Place::Connection) { return std::make_unique<SocketConnection>(Socket{options.connection}); }
+
+	if (options.place == Place::ThisProcess) { return LibraryConnection::start(command, deadline, problem); }
 
 	process = std::make_unique<Process>();
 	Socket socket = process->start(command, deadline, problem);
@@ -308,6 +323,8 @@ Result Vehicle::Implementation::finish(Result result, Deadline end_by)
 /** PX4 ends with its connection. A process that does not is made to */
 void Vehicle::Implementation::end(Deadline end_by)
 {
+	if (link) { link->end(end_by, problem); }
+
 	link.reset();
 
 	if (process) {
