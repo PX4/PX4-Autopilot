@@ -284,6 +284,9 @@ Please continue reading for [upgrade instructions](#upgrade-guide).
 - MAVLink [work-in-progress definitions](../mavlink/index.md#work-in-progress-definitions) can only be used in builds that use the `development` dialect, such as the `mavlink-dev` variants. An unguarded use of a WIP message or enum entry from `common.xml` fails to build.
 - The work-in-progress [LINK_NODE_STATUS](https://mavlink.io/en/messages/common.html#LINK_NODE_STATUS) stream has been removed, as the message is deprecated in MAVLink.
   ([PX4-Autopilot#28809](https://github.com/PX4/PX4-Autopilot/pull/28809))
+- [MAV_CMD_DO_MOUNT_CONTROL_QUAT](https://mavlink.io/en/messages/common.html#MAV_CMD_DO_MOUNT_CONTROL_QUAT) is now rejected with `MAV_RESULT_UNSUPPORTED` instead of being ignored with no response.
+  PX4 has never implemented it: use [MAV_CMD_DO_GIMBAL_MANAGER_PITCHYAW](https://mavlink.io/en/messages/common.html#MAV_CMD_DO_GIMBAL_MANAGER_PITCHYAW) instead.
+  ([PX4-Autopilot#28237](https://github.com/PX4/PX4-Autopilot/pull/28237))
 
 ### RC
 
