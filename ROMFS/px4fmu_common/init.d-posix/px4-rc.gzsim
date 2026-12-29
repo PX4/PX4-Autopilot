@@ -59,9 +59,11 @@ if [ -z "${PX4_GZ_STANDALONE}" ]; then
 
 		# Windows: when a vehicle joins a running world, gz-sim 8 ends its threads for PostUpdate() and starts new ones. They
 		# all write to the console of gz-common 5 at once, which is not thread-safe, and the server can crash. In this copy
-		# of the world it calls PostUpdate() without threads (gz-sim 8.14 and later)
+		# of the world it calls PostUpdate() without threads (gz-sim 8.14 and later). Gazebo reads only the first <gz:policies>,
+		# so in a world that has one, the setting goes there
 		if [ -n "${PX4_GZ_SCRIPT}" ] && [ -f "${gz_world_file}" ]; then
-			sed "s|</world>|<gz:policies><parallel_postupdates>false</parallel_postupdates></gz:policies></world>|" "${gz_world_file}" > "${PX4_GZ_WORLD}.sdf"
+			gz_policies="<gz:policies><parallel_postupdates>false</parallel_postupdates>"
+			sed -e "s|<gz:policies>|${gz_policies}|" -e "s|</world>|${gz_policies}</gz:policies></world>|" "${gz_world_file}" > "${PX4_GZ_WORLD}.sdf"
 			gz_world_file="${PX4_GZ_WORLD}.sdf"
 		fi
 
