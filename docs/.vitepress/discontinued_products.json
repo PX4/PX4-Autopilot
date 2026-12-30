@@ -23,6 +23,20 @@
     "supported": true,
     "lastVersion": "v1.17"
   },
+  "assembly/quick_start_pixhawk": {
+    "status": "discontinued",
+    "name": "3DR Pixhawk 1",
+    "link": "flight_controller/autopilot_discontinued",
+    "supported": true
+  },
+  "assembly/quick_start_pixhawk4": {
+    "status": "discontinued",
+    "name": "Holybro Pixhawk 4",
+    "productUrl": "https://holybro.com/products/pixhawk-4",
+    "link": "flight_controller/pixhawk4",
+    "discontinuedDate": "2026",
+    "supported": true
+  },
   "assembly/quick_start_pixhawk4_mini": {
     "status": "discontinued",
     "name": "Holybro Pixhawk 4 Mini",
@@ -410,6 +424,12 @@
     "productUrl": "https://www.seeedstudio.com/PSK-CM8JL65-CC5-Infrared-Distance-Measuring-Sensor-p-4028.html",
     "link": "sensor/cm8jl65_ir_distance_sensor",
     "supported": true
+  },
+  "sensor/px4flow": {
+    "status": "discontinued",
+    "name": "Holybro PX4FLOW",
+    "productUrl": "https://holybro.com/products/px4flow",
+    "link": "sensor/px4flow"
   },
   "sensor/teraranger": {
     "status": "discontinued",

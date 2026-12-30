@@ -1,3 +1,7 @@
+---
+discontinued: true
+---
+
 # Pixhawk 4 Wiring Quick Start
 
 :::warning
