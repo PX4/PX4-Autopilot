@@ -2573,7 +2573,7 @@ TEST_F(RtlRouteVtolTest, HoversAlongTheRouteIfItsTransitionIsStopped)
 }
 
 // WHY: with NAV_FORCE_VT 0 a VTOL lands at a LAND item as a fixed-wing, which needs the whole last leg to descend.
-// WHAT: halfway along the last leg it goes back to the start of that leg. With NAV_FORCE_VT 1 it joins where it is.
+// Both join at the projection. Only a runway landing goes back to the approach waypoint (item 5) before LAND.
 TEST_F(RtlRouteVtolTest, RunwayLandingStartsWithTheWholeLastLeg)
 {
 	const mission_s mission = loadRoute(vtolMissionInForwardFlight(), {}, 6);
@@ -2587,12 +2587,7 @@ TEST_F(RtlRouteVtolTest, RunwayLandingStartsWithTheWholeLastLeg)
 		moveTo(500.f, 900.f, kRouteAlt);
 		start(follower, mission);
 
-		if (force_vtol_landing) {
-			expectStep({Step::Join, 500.f, 900.f, kRouteAlt, 6, false}, follower);
-
-		} else {
-			expectStep({Step::Join, 500.f, 1000.f, kRouteAlt, 5, false}, follower);
-		}
+		expectStep({Step::Join, 500.f, 900.f, kRouteAlt, force_vtol_landing ? 6 : 5, false}, follower);
 	}
 }
 

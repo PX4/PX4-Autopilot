@@ -49,6 +49,7 @@
 
 #include <mathlib/mathlib.h>
 #include <px4_platform_common/events.h>
+#include <systemlib/mavlink_log.h>
 
 RtlMissionSafePointFollow::RtlMissionSafePointFollow(Navigator *navigator) :
 	// The items come from the route cache, so no Dataman window.
@@ -202,6 +203,12 @@ void RtlMissionSafePointFollow::on_activation()
 		// No route: hold, without ending Return or the mission, until RTL finds one.
 		holdForRoute();
 		return;
+	}
+
+	if (_plan.returns_to_approach) {
+		mavlink_log_warning(_navigator->get_mavlink_log_pub(), "Flying back to approach waypoint before landing\t");
+		events::send(events::ID("rtl_route_back_to_approach"), events::Log::Warning,
+			     "Flying back to approach waypoint before landing");
 	}
 
 	setMissionIndex(_plan.first_mission_item_index);
@@ -400,7 +407,6 @@ void RtlMissionSafePointFollow::setActiveMissionItems()
 	WorkItemType new_work_item_type{WorkItemType::WORK_ITEM_TYPE_DEFAULT};
 	position_setpoint_triplet_s *pos_sp_triplet = _navigator->get_position_setpoint_triplet();
 	const position_setpoint_s current_setpoint_copy = pos_sp_triplet->current;
-	const bool joining_route = joiningRoute(); // before handleJoinRoute() ends the join at the branch-in point
 
 	// The route item after the loaded one.
 	mission_item_s next_mission_items[1] {};
@@ -409,7 +415,9 @@ void RtlMissionSafePointFollow::setActiveMissionItems()
 				   && loadMissionItemFromCache(next_index, next_mission_items[0u]);
 	size_t num_found_items = has_next_item ? 1u : 0u;
 
-	// A pending join flies the branch-in point and changes the flight mode first, toward the loaded item.
+	// Save the join state before handleJoinRoute() clears it. If the first waypoint is at the branch-in point,
+	// keep the start of the join as the previous setpoint so Navigator can tell when the aircraft passes the waypoint.
+	const bool was_joining_route = joiningRoute();
 	handleJoinRoute(new_work_item_type, next_mission_items, num_found_items);
 
 	if (_route_join_position.valid()) {
@@ -423,15 +431,6 @@ void RtlMissionSafePointFollow::setActiveMissionItems()
 			handleVtolTransition(new_work_item_type, next_mission_items, num_found_items);
 			num_found_items = 0u; // with a next setpoint, it would fly through the point while it turns
 		}
-
-	} else if (_plan.shortcut == mission_route::RouteShortcut::kClimbThenDirect
-		   && _work_item_type == WorkItemType::WORK_ITEM_TYPE_DEFAULT) {
-		// More than the altitude acceptance radius below the final leg: climb in place to the leg altitude,
-		// with the point above the goal as the next waypoint. After the climb, handleGoal() flies there.
-		const mission_route::Position approach = _plan.finalApproachPosition();
-		setWaypointMissionItem(_mission_item, approach);
-		_mission_init_climb_altitude_amsl = approach.alt;
-		handleInitialClimb(new_work_item_type, next_mission_items, num_found_items);
 
 	} else if (isGoal(_mission.current_seq, _mission_item)) {
 		num_found_items = 0u; // it does not fly on along the route
@@ -457,16 +456,18 @@ void RtlMissionSafePointFollow::setActiveMissionItems()
 		_navigator->reset_position_setpoint(pos_sp_triplet->next);
 	}
 
-	updatePreviousSetpointIfChanged(current_setpoint_copy, joining_route);
+	updatePreviousSetpointIfChanged(current_setpoint_copy, was_joining_route);
 
 	if (isFixedWing() && isDescending() && _plan.branchesOff()) {
-		// With a previous setpoint, the fixed-wing controller would fly a straight landing approach instead of a circle.
+		// At Home or a rally point, the aircraft lands on the loiter circle.
+		// A valid previous setpoint would make the controller select a straight landing approach.
 		_navigator->reset_position_setpoint(pos_sp_triplet->previous);
 
 	} else if ((isOnFixedWingMissionLanding() && _mission_item.nav_cmd == NAV_CMD_WAYPOINT)
 		   || _work_item_type == WorkItemType::WORK_ITEM_TYPE_MOVE_TO_LAND_AFTER_TRANSITION) {
-		// Do not circle at an approach waypoint of the mission landing to reach its altitude, nor climb back to it after a
-		// back transition.
+		// Allow the aircraft to pass an approach waypoint above or below its target altitude.
+		// Otherwise, it could start circling to reach that altitude and lose alignment with the landing approach.
+		// After a back transition, do not climb back to the approach altitude.
 		pos_sp_triplet->current.alt_acceptance_radius = FLT_MAX;
 	}
 
@@ -494,61 +495,67 @@ void RtlMissionSafePointFollow::handleInitialClimb(WorkItemType &new_work_item_t
 void RtlMissionSafePointFollow::handleGoal(WorkItemType &new_work_item_type, mission_item_s next_mission_items[],
 		size_t &num_found_items)
 {
-	// Fly to the branch-off point, with the point above the rally point or Home as the next waypoint.
-	if (_plan.branchesOff() && !_plan.skipsRoute()
-	    && (_work_item_type == WorkItemType::WORK_ITEM_TYPE_DEFAULT)) {
-		new_work_item_type = WorkItemType::WORK_ITEM_TYPE_BRANCH_OFF;
-		setWaypointMissionItem(_mission_item, _plan.branch_off_position);
-		setWaypointMissionItem(next_mission_items[0u], _plan.finalApproachPosition());
-		num_found_items = 1u;
+	if (!_plan.branchesOff()) {
+		// The mission already provides the landing item.
+		handleLanding(new_work_item_type, next_mission_items, num_found_items);
 		return;
 	}
 
-	if (_plan.branchesOff()) {
-		setGoalLandItem(_mission_item);
-		_waited_at_goal |= _work_item_type == WorkItemType::WORK_ITEM_TYPE_LAND_DELAY;
-	}
+	// Home and rally points have no landing item in the mission. Set the goal before checking the distance to it.
+	setGoalLandItem(_mission_item);
 
-	// Above a rally point or Home, wait RTL_LAND_DELAY first (see waitPosition()). The mission landing lands as in Mission.
-	if (_plan.branchesOff() && !_waited_at_goal) {
-		const float land_delay = _param_rtl_land_delay.get();
-		const bool fixed_wing = isFixedWing();
-		const PositionYawSetpoint wait_position = waitPosition(fixed_wing, _navigator->get_global_position()->alt);
-		const float circle_radius_m = _landing_approach.isValid() ? _landing_approach.loiter_radius_m : _param_rtl_loiter_rad.get();
-		const bool on_circle = (_work_item_type == WorkItemType::WORK_ITEM_TYPE_MOVE_TO_LOITER)
-				       || (_plan.shortcut == mission_route::RouteShortcut::kDirect && !_landing_approach.isValid());
+	const mission_route::Position approach = _plan.finalApproachPosition();
+	const bool starting = _work_item_type == WorkItemType::WORK_ITEM_TYPE_DEFAULT;
+	const bool fixed_wing = isFixedWing();
+	_waited_at_goal |= _work_item_type == WorkItemType::WORK_ITEM_TYPE_LAND_DELAY;
+	const PositionYawSetpoint wait_position = waitPosition(fixed_wing, _navigator->get_global_position()->alt);
+	const float circle_radius_m = _landing_approach.isValid() ? _landing_approach.loiter_radius_m : _param_rtl_loiter_rad.get();
+	const bool on_circle = _waited_at_goal || _work_item_type == WorkItemType::WORK_ITEM_TYPE_MOVE_TO_LOITER
+			       || (_plan.shortcut == mission_route::RouteShortcut::kDirect && !_landing_approach.isValid());
 
-		if (fixed_wing && !on_circle) {
-			// Fly level to the circle.
-			new_work_item_type = WorkItemType::WORK_ITEM_TYPE_MOVE_TO_LOITER;
-			setLoiterHoldMissionItem(_mission_item, {wait_position.lat, wait_position.lon, _plan.finalApproachPosition().alt, NAN}, 0.f,
-						 circle_radius_m);
-			return;
+	// A fixed-wing uses the wait to descend on the circle, even with RTL_LAND_DELAY set to zero.
+	const float land_delay = _param_rtl_land_delay.get();
+	const bool delay_requested = fabsf(land_delay) > FLT_EPSILON;
+	const bool wait_at_goal = fixed_wing || (delay_requested && !_land_detected_sub.get().landed && !do_need_move_to_item());
+
+	// Each call prepares one step. The next call sees that step in _work_item_type.
+	if (starting && !_plan.skipsRoute()) {
+		// Fly to the point where we leave the route, then towards the goal.
+		new_work_item_type = WorkItemType::WORK_ITEM_TYPE_BRANCH_OFF;
+		setWaypointMissionItem(_mission_item, _plan.branch_off_position);
+		setWaypointMissionItem(next_mission_items[0u], approach);
+		num_found_items = 1u;
+
+	} else if (starting && _plan.shortcut == mission_route::RouteShortcut::kClimbThenDirect) {
+		// Climb in place before flying directly to the point above the goal.
+		setWaypointMissionItem(_mission_item, approach);
+		_mission_init_climb_altitude_amsl = approach.alt;
+		handleInitialClimb(new_work_item_type, next_mission_items, num_found_items);
+
+	} else if (fixed_wing && !on_circle) {
+		// Fly level to the circle.
+		new_work_item_type = WorkItemType::WORK_ITEM_TYPE_MOVE_TO_LOITER;
+		setLoiterHoldMissionItem(_mission_item, {wait_position.lat, wait_position.lon, approach.alt, NAN}, 0.f,
+					 circle_radius_m);
+
+	} else if (!_waited_at_goal && wait_at_goal) {
+		if (fixed_wing && land_delay > -FLT_EPSILON) {
+			// Show the landing to FW_LND_EARLYCFG only if the wait ends automatically.
+			num_found_items = 1u;
+			next_mission_items[0u] = _mission_item;
 		}
 
-		// A fixed-wing descends on its circle during the wait, so it waits also without a delay.
-		const bool wait = fixed_wing || ((fabsf(land_delay) > FLT_EPSILON) && !do_need_move_to_item()
-						 && !_land_detected_sub.get().landed);
+		new_work_item_type = WorkItemType::WORK_ITEM_TYPE_LAND_DELAY;
+		setLoiterHoldMissionItem(_mission_item, wait_position, land_delay, circle_radius_m);
+		_mission_item.force_heading = fixed_wing; // leave a landing approach towards the goal
 
-		if (wait) {
-			if (fixed_wing && land_delay > -FLT_EPSILON) {
-				// With the landing as the next item, it can already configure for it on the circle (FW_LND_EARLYCFG).
-				num_found_items = 1u;
-				next_mission_items[0u] = _mission_item;
-			}
+	} else {
+		handleLanding(new_work_item_type, next_mission_items, num_found_items);
 
-			new_work_item_type = WorkItemType::WORK_ITEM_TYPE_LAND_DELAY;
-			setLoiterHoldMissionItem(_mission_item, wait_position, land_delay, circle_radius_m);
-			_mission_item.force_heading = fixed_wing; // leave a landing approach towards the goal
-			return;
+		if (new_work_item_type == WorkItemType::WORK_ITEM_TYPE_MOVE_TO_LAND && _plan.usesFinalLegShortcut() && !_waited_at_goal) {
+			// Keep the planned approach altitude even when we skip the branch-off point.
+			_mission_item.altitude = approach.alt;
 		}
-	}
-
-	handleLanding(new_work_item_type, next_mission_items, num_found_items);
-
-	if (new_work_item_type == WorkItemType::WORK_ITEM_TYPE_MOVE_TO_LAND && _plan.usesFinalLegShortcut() && !_waited_at_goal) {
-		// Approach the planned leg altitude while flying towards the goal, as on a branch-in.
-		_mission_item.altitude = _plan.finalApproachPosition().alt;
 	}
 }
 
@@ -706,7 +713,7 @@ void RtlMissionSafePointFollow::addRemainingLegsToTimeEstimate()
 
 	float arrival_alt = alt;
 
-	if (step == WorkItemType::WORK_ITEM_TYPE_MOVE_TO_LAND) {
+	if (step == WorkItemType::WORK_ITEM_TYPE_MOVE_TO_LAND || step == WorkItemType::WORK_ITEM_TYPE_MOVE_TO_LOITER) {
 		arrival_alt = get_absolute_altitude_for_item(_mission_item);
 
 	} else if (!goal_steps && _plan.usesFinalLegShortcut()) {
