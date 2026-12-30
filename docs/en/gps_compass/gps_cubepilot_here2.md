@@ -1,9 +1,8 @@
-# CubePilot Here2 GPS (Discontinued)
+---
+discontinued: true
+---
 
-::: warning
-This has been superseded by newer CubePilot [DroneCAN](../dronecan/index.md) GNSS modules such as the [Here4](../dronecan/cubepilot_here4.md).
-See [RTK GNSS](../gps_compass/rtk_gps.md#supported-devices) for the current CubePilot modules.
-:::
+# CubePilot Here2 GPS (Discontinued)
 
 The _Here2 GPS receiver_ is an update to the Here GPS module from CubePilot.
 

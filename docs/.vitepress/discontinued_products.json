@@ -1,0 +1,446 @@
+{
+  "advanced/nn_module_utilities": {
+    "status": "ignore",
+    "lastVersion": "v1.17"
+  },
+  "advanced/tflm": {
+    "status": "ignore",
+    "lastVersion": "v1.17"
+  },
+  "assembly/quick_start_cuav_v5_nano": {
+    "status": "discontinued",
+    "name": "CUAV V5 nano",
+    "productUrl": "https://store.cuav.net/shop/v5-nano/",
+    "link": "flight_controller/autopilot_discontinued",
+    "supported": true,
+    "lastVersion": "v1.17"
+  },
+  "assembly/quick_start_cuav_v5_plus": {
+    "status": "discontinued",
+    "name": "CUAV V5+",
+    "productUrl": "https://doc.cuav.net/controller/v5-autopilot/en/v5+.html",
+    "link": "flight_controller/autopilot_discontinued",
+    "supported": true,
+    "lastVersion": "v1.17"
+  },
+  "assembly/quick_start_pixhawk4_mini": {
+    "status": "discontinued",
+    "name": "Holybro Pixhawk 4 Mini",
+    "productUrl": "https://holybro.com/collections/autopilot-flight-controllers/products/pixhawk4-mini",
+    "link": "flight_controller/autopilot_discontinued",
+    "supported": true,
+    "lastVersion": "v1.17"
+  },
+  "camera/camera_intel_realsense_t265_vio": {
+    "status": "discontinued",
+    "name": "Intel RealSense Tracking Camera T265",
+    "productUrl": "https://www.intelrealsense.com/tracking-camera-t265/",
+    "link": "camera/camera_intel_realsense_t265_vio"
+  },
+  "complete_vehicles_mc/betafpv_beta75x": {
+    "status": "discontinued",
+    "name": "BetaFPV Beta75X",
+    "productUrl": "https://betafpv.com/products/beta75x-2s-whoop-quadcopter",
+    "link": "flight_controller/autopilot_discontinued",
+    "lastVersion": "v1.16"
+  },
+  "complete_vehicles_mc/crazyflie2": {
+    "status": "discontinued",
+    "name": "Bitcraze Crazyflie 2.0",
+    "productUrl": "https://store.bitcraze.io/collections/kits/products/crazyflie-2-0",
+    "link": "flight_controller/autopilot_discontinued",
+    "supersededBy": {
+      "name": "Bitcraze Crazyflie 2.1",
+      "link": "complete_vehicles_mc/crazyflie21"
+    },
+    "supported": true,
+    "lastVersion": "v1.17"
+  },
+  "complete_vehicles_mc/intel_aero": {
+    "status": "discontinued",
+    "name": "Intel Aero Ready to Fly Drone",
+    "link": "flight_controller/autopilot_discontinued",
+    "lastVersion": "v1.16"
+  },
+  "complete_vehicles_rover/aion_r1": {
+    "status": "discontinued",
+    "name": "Aion Robotics R1 UGV",
+    "productUrl": "https://www.aionrobotics.com/",
+    "link": "complete_vehicles_rover/aion_r1",
+    "supported": true
+  },
+  "config_rover/ackermann": {
+    "status": "ignore",
+    "lastVersion": "v1.16"
+  },
+  "config_rover/differential": {
+    "status": "ignore",
+    "lastVersion": "v1.16"
+  },
+  "config_rover/mecanum": {
+    "status": "ignore",
+    "lastVersion": "v1.16"
+  },
+  "dronecan/avanon_laser_interface": {
+    "status": "discontinued",
+    "name": "Avionics Anonymous Laser Altimeter Interface",
+    "productUrl": "https://www.tindie.com/products/avionicsanonymous/uavcan-laser-altimeter-interface/",
+    "link": "sensor/rangefinders",
+    "lastVersion": "v1.18"
+  },
+  "dronecan/zubax_orel": {
+    "status": "discontinued",
+    "name": "Zubax Orel 20/21",
+    "productUrl": "https://zubax.com/products/orel_20",
+    "link": "dronecan/escs",
+    "lastVersion": "v1.16"
+  },
+  "flight_controller/auav_x2": {
+    "status": "discontinued",
+    "name": "mRo AUAV-X2",
+    "productUrl": "http://www.auav.com/",
+    "link": "flight_controller/autopilot_discontinued",
+    "supersededBy": {
+      "name": "mRo X2.1"
+    },
+    "lastVersion": "v1.17"
+  },
+  "flight_controller/cuav_v5": {
+    "status": "discontinued",
+    "name": "CUAV v5",
+    "productUrl": "http://doc.cuav.net/flight-controller/v5-autopilot/en/v5.html",
+    "link": "flight_controller/autopilot_discontinued",
+    "discontinuedDate": "2025-07",
+    "supported": true,
+    "lastVersion": "v1.17"
+  },
+  "flight_controller/cuav_v5_nano": {
+    "status": "discontinued",
+    "name": "CUAV V5 nano",
+    "productUrl": "https://store.cuav.net/shop/v5-nano/",
+    "link": "flight_controller/autopilot_discontinued",
+    "supported": true,
+    "lastVersion": "v1.17"
+  },
+  "flight_controller/cuav_v5_plus": {
+    "status": "discontinued",
+    "name": "CUAV V5+",
+    "productUrl": "https://doc.cuav.net/controller/v5-autopilot/en/v5+.html",
+    "link": "flight_controller/autopilot_discontinued",
+    "supported": true,
+    "lastVersion": "v1.17"
+  },
+  "flight_controller/cuav_x7": {
+    "status": "discontinued",
+    "name": "CUAV X7",
+    "productUrl": "https://doc.cuav.net/controller/x7/en/",
+    "link": "flight_controller/autopilot_discontinued",
+    "supersededBy": {
+      "name": "CUAV X7+",
+      "link": "https://doc.cuav.net/controller/x7/en/"
+    },
+    "discontinuedDate": "2025-07",
+    "supported": true,
+    "lastVersion": "v1.17"
+  },
+  "flight_controller/dropix": {
+    "status": "discontinued",
+    "name": "Drotek DroPix",
+    "productUrl": "https://store-drotek.com/888-dropix.html",
+    "link": "flight_controller/autopilot_discontinued",
+    "lastVersion": "v1.17"
+  },
+  "flight_controller/holybro_pix32": {
+    "status": "discontinued",
+    "name": "Holybro pix32",
+    "productUrl": "https://holybro.com/products/pix32pixhawk-flight-controller",
+    "link": "flight_controller/autopilot_discontinued",
+    "supported": true,
+    "lastVersion": "v1.17"
+  },
+  "flight_controller/kakutef7": {
+    "status": "discontinued",
+    "name": "Holybro Kakute F7",
+    "productUrl": "https://shop.holybro.com/kakute-f7_p1104.html",
+    "link": "flight_controller/autopilot_discontinued",
+    "supported": true,
+    "lastVersion": "v1.17"
+  },
+  "flight_controller/modalai_fc_v1": {
+    "status": "discontinued",
+    "name": "ModalAI Flight Core v1",
+    "productUrl": "https://modalai.com/flight-core",
+    "link": "flight_controller/autopilot_discontinued",
+    "supported": true,
+    "lastVersion": "v1.17"
+  },
+  "flight_controller/modalai_voxl_flight": {
+    "status": "discontinued",
+    "name": "ModalAI VOXL Flight",
+    "productUrl": "https://www.modalai.com/voxl-flight",
+    "link": "flight_controller/autopilot_discontinued",
+    "supported": true,
+    "lastVersion": "v1.17"
+  },
+  "flight_controller/mro_x2.1": {
+    "status": "discontinued",
+    "name": "mRo X2.1",
+    "productUrl": "https://store.mrobotics.io/mRo-X2-1-Rev-2-p/m10021a.htm",
+    "link": "flight_controller/autopilot_discontinued",
+    "discontinuedDate": "2025-07",
+    "supported": true,
+    "lastVersion": "v1.17"
+  },
+  "flight_controller/nxp_rddrone_fmuk66": {
+    "status": "discontinued",
+    "name": "NXP RDDRONE-FMUK66 FMU",
+    "productUrl": "https://www.nxp.com/design/design-center/development-boards-and-designs/px4-robotic-drone-vehicle-flight-management-unit-vmu-fmu-rddrone-fmuk66:RDDRONE-FMUK66",
+    "link": "flight_controller/autopilot_discontinued",
+    "supported": true,
+    "lastVersion": "v1.17"
+  },
+  "flight_controller/ocpoc_zynq": {
+    "status": "discontinued",
+    "name": "Aerotenna OcPoC-Zynq Mini",
+    "link": "flight_controller/autopilot_discontinued",
+    "lastVersion": "v1.17"
+  },
+  "flight_controller/omnibus_f4_sd": {
+    "status": "discontinued",
+    "name": "Airbot Omnibus F4 SD",
+    "productUrl": "https://store.myairbot.com/omnibusf4prov3.html",
+    "link": "flight_controller/autopilot_discontinued",
+    "supported": true,
+    "lastVersion": "v1.17"
+  },
+  "flight_controller/pixfalcon": {
+    "status": "discontinued",
+    "name": "Holybro Pixfalcon",
+    "productUrl": "https://hobbyking.com/en_us/pixfalcon-micro-px4-autopilot-plus-micro-m8n-gps-and-mega-pbd-power-module.html",
+    "link": "flight_controller/autopilot_discontinued",
+    "discontinuedDate": "2024",
+    "supported": true,
+    "lastVersion": "v1.17"
+  },
+  "flight_controller/pixhack_v3": {
+    "status": "discontinued",
+    "name": "CUAV Pixhack v3",
+    "productUrl": "http://store.cuav.net/index.php?id_product=8&id_product_attribute=0&rewrite=pixhack-v3-autopilot&controller=product&id_lang=3",
+    "link": "flight_controller/autopilot_discontinued",
+    "supported": true,
+    "lastVersion": "v1.17"
+  },
+  "flight_controller/pixhawk": {
+    "status": "discontinued",
+    "name": "3DR Pixhawk 1",
+    "link": "flight_controller/autopilot_discontinued",
+    "supported": true,
+    "lastVersion": "v1.17"
+  },
+  "flight_controller/pixhawk3_pro": {
+    "status": "discontinued",
+    "name": "Drotek Pixhawk 3 Pro",
+    "productUrl": "https://store.drotek.com/autopilots/821-pixhawk-pro-autopilot-8944595120557.html",
+    "link": "flight_controller/autopilot_discontinued",
+    "supported": true,
+    "lastVersion": "v1.17"
+  },
+  "flight_controller/pixhawk4": {
+    "status": "discontinued",
+    "name": "Holybro Pixhawk 4",
+    "productUrl": "https://holybro.com/products/pixhawk-4",
+    "link": "flight_controller/pixhawk4",
+    "discontinuedDate": "2026",
+    "supported": true
+  },
+  "flight_controller/pixhawk4_mini": {
+    "status": "discontinued",
+    "name": "Holybro Pixhawk 4 Mini",
+    "productUrl": "https://holybro.com/collections/autopilot-flight-controllers/products/pixhawk4-mini",
+    "link": "flight_controller/autopilot_discontinued",
+    "discontinuedDate": "2024",
+    "supported": true,
+    "lastVersion": "v1.17"
+  },
+  "flight_controller/pixhawk_mini": {
+    "status": "discontinued",
+    "name": "Holybro Pixhawk Mini",
+    "productUrl": "https://shop.holybro.com/c/pixhawk-mini_0461",
+    "link": "flight_controller/autopilot_discontinued",
+    "supported": true,
+    "lastVersion": "v1.17"
+  },
+  "flight_controller/snapdragon_flight": {
+    "status": "discontinued",
+    "name": "Qualcomm Snapdragon Flight",
+    "productUrl": "https://www.intrinsyc.com/",
+    "link": "flight_controller/autopilot_discontinued",
+    "lastVersion": "v1.16"
+  },
+  "flight_modes_rover/ackermann": {
+    "status": "ignore",
+    "lastVersion": "v1.16"
+  },
+  "flight_modes_rover/differential": {
+    "status": "ignore",
+    "lastVersion": "v1.16"
+  },
+  "flight_modes_rover/mecanum": {
+    "status": "ignore",
+    "lastVersion": "v1.16"
+  },
+  "frames_multicopter/holybro_qav250_pixhawk4_mini": {
+    "status": "discontinued",
+    "name": "Holybro QAV250 + Pixhawk 4 Mini",
+    "productUrl": "https://holybro.com/products/qav250-kit",
+    "link": "flight_controller/autopilot_discontinued",
+    "lastVersion": "v1.18"
+  },
+  "frames_multicopter/holybro_s500_v2_pixhawk4": {
+    "status": "ignore",
+    "lastVersion": "v1.18"
+  },
+  "frames_multicopter/holybro_x500V2_pixhawk5x": {
+    "status": "ignore",
+    "lastVersion": "v1.18"
+  },
+  "frames_multicopter/holybro_x500_pixhawk4": {
+    "status": "ignore",
+    "lastVersion": "v1.18"
+  },
+  "frames_multicopter/qav_r_5_kiss_esc_racer": {
+    "status": "ignore",
+    "lastVersion": "v1.18"
+  },
+  "frames_rover/ackermann": {
+    "status": "ignore",
+    "lastVersion": "v1.16"
+  },
+  "frames_rover/aion_r1": {
+    "status": "discontinued",
+    "name": "Aion Robotics R1 UGV",
+    "productUrl": "https://www.aionrobotics.com/",
+    "link": "complete_vehicles_rover/aion_r1",
+    "supported": true,
+    "lastVersion": "v1.16"
+  },
+  "frames_rover/differential": {
+    "status": "ignore",
+    "lastVersion": "v1.16"
+  },
+  "frames_rover/mecanum": {
+    "status": "ignore",
+    "lastVersion": "v1.16"
+  },
+  "frames_rover/rover_position_control": {
+    "status": "ignore",
+    "lastVersion": "v1.16"
+  },
+  "frames_vtol/vtol_quadplane_falcon_vertigo_hybrid_rtf_dropix": {
+    "status": "discontinued",
+    "name": "Falcon Vertigo Hybrid VTOL RTF (Dropix)",
+    "link": "frames_vtol/vtol_quadplane_falcon_vertigo_hybrid_rtf_dropix"
+  },
+  "gps_compass/gps_cubepilot_here2": {
+    "status": "discontinued",
+    "name": "CubePilot (HEX/ProfiCNC) Here2 GPS",
+    "productUrl": "http://www.proficnc.com/all-products/152-gps-module.html",
+    "link": "gps_compass/gps_cubepilot_here2",
+    "supersededBy": {
+      "name": "CubePilot Here4",
+      "link": "dronecan/cubepilot_here4"
+    },
+    "supported": true
+  },
+  "gps_compass/gps_hex_here2": {
+    "status": "discontinued",
+    "name": "CubePilot (HEX/ProfiCNC) Here2 GPS",
+    "productUrl": "http://www.proficnc.com/all-products/152-gps-module.html",
+    "link": "gps_compass/gps_cubepilot_here2",
+    "supersededBy": {
+      "name": "CubePilot Here4",
+      "link": "dronecan/cubepilot_here4"
+    },
+    "supported": true,
+    "lastVersion": "v1.17"
+  },
+  "gps_compass/rtk_gps_cubepilot_hereplus": {
+    "status": "discontinued",
+    "name": "CubePilot (HEX/ProfiCNC) Here+ RTK GPS",
+    "link": "gps_compass/rtk_gps_cubepilot_hereplus",
+    "supersededBy": {
+      "name": "CubePilot Here4",
+      "link": "dronecan/cubepilot_here4"
+    },
+    "supported": true
+  },
+  "gps_compass/rtk_gps_drotek_xl": {
+    "status": "discontinued",
+    "name": "Drotek XL RTK GPS",
+    "productUrl": "https://store-drotek.com/881-DP0503.html",
+    "link": "gps_compass/rtk_gps_drotek_xl",
+    "discontinuedDate": "2023-09",
+    "supported": true
+  },
+  "gps_compass/rtk_gps_hex_hereplus": {
+    "status": "discontinued",
+    "name": "CubePilot (HEX/ProfiCNC) Here+ RTK GPS",
+    "link": "gps_compass/rtk_gps_cubepilot_hereplus",
+    "supersededBy": {
+      "name": "CubePilot Here4",
+      "link": "dronecan/cubepilot_here4"
+    },
+    "supported": true,
+    "lastVersion": "v1.17"
+  },
+  "gps_compass/rtk_gps_holybro_h-rtk-m8p": {
+    "status": "discontinued",
+    "name": "Holybro H-RTK M8P GNSS",
+    "productUrl": "https://holybro.com/collections/standard-h-rtk-series/products/h-rtk-m8p-gnss-series",
+    "link": "gps_compass/rtk_gps_holybro_h-rtk-m8p",
+    "supersededBy": {
+      "name": "Holybro H-RTK F9P GNSS",
+      "link": "gps_compass/rtk_gps_holybro_h-rtk-f9p"
+    },
+    "supported": true
+  },
+  "sensor/cm8jl65_ir_distance_sensor": {
+    "status": "discontinued",
+    "name": "Lanbao PSK-CM8JL65-CC5",
+    "productUrl": "https://www.seeedstudio.com/PSK-CM8JL65-CC5-Infrared-Distance-Measuring-Sensor-p-4028.html",
+    "link": "sensor/cm8jl65_ir_distance_sensor",
+    "supported": true
+  },
+  "sensor/teraranger": {
+    "status": "discontinued",
+    "name": "Terabee TeraRanger Evo",
+    "productUrl": "https://www.terabee.com/shop/lidar-tof-range-finders/teraranger-evo-60m/",
+    "link": "sensor/teraranger",
+    "discontinuedDate": "2024-05",
+    "supported": true
+  },
+  "smart_batteries/rotoye_batmon": {
+    "status": "discontinued",
+    "name": "Rotoye Batmon",
+    "productUrl": "https://shop.rotoye.com/batmon/",
+    "link": "smart_batteries/rotoye_batmon",
+    "discontinuedDate": "2026-08",
+    "supported": true
+  },
+  "telemetry/3dr_telemetry_wifi": {
+    "status": "discontinued",
+    "name": "3DR WiFi Telemetry Radio",
+    "link": "telemetry/3dr_telemetry_wifi",
+    "supported": true
+  },
+  "telemetry/holybro_xbp9x_radio": {
+    "status": "discontinued",
+    "name": "Holybro XBP9X Telemetry Radio",
+    "productUrl": "https://shop.holybro.com/xbp9x-radio_p1268.html",
+    "link": "telemetry/holybro_xbp9x_radio"
+  },
+  "test_and_ci/integration_testing_ros1_mavros": {
+    "status": "ignore",
+    "lastVersion": "v1.17"
+  }
+}

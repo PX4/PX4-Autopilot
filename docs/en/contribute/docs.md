@@ -268,6 +268,116 @@ In overview:
 
 When you add a new page you must also add it to `en/SUMMARY.md`!
 
+### Keeping Old Versions Useful
+
+The documentation for each release is frozen when it is published, but some information in it goes out of date.
+The following mechanisms help readers of old versions (PX4 v1.16 and later).
+Except for the notice on discontinued products, they have no effect in the `main` version.
+
+#### Link to the Latest Version of a Page
+
+Some pages, such as release notes and support information, are only useful if they are up to date.
+Add `latestVersion` to the frontmatter at the top of the page to send readers of old versions to the page in `main`:
+
+```md
+---
+latestVersion: banner
+---
+```
+
+The value can be:
+
+- `banner`: Show a banner that links to the latest version.
+- `redirect`: Open the latest version automatically.
+
+#### Mark a Product as Discontinued
+
+Pages for discontinued products have a "Discontinued" badge and a warning below the title, and a "✘" in the sidebar.
+These are generated, in `main` and in old versions, for every page that is listed as `discontinued` in [docs/.vitepress/discontinued_products.json](https://github.com/PX4/PX4-Autopilot/blob/main/docs/.vitepress/discontinued_products.json).
+
+You won't usually need to write the entry yourself: a script adds any product page that has `discontinued` metadata, and finds pages that have been removed from `main`.
+
+When a product is discontinued:
+
+1. Update its page in `main`:
+   - If the page is still useful, keep it and add this metadata to the top of the page:
+
+     ```md
+     ---
+     discontinued: true
+     ---
+     ```
+
+   - If a flight controller or complete vehicle page is no longer needed, add the product to [Discontinued Autopilots/Vehicles](../flight_controller/autopilot_discontinued.md), and replace the page content with a redirect to that page:
+
+     ```html
+     <Redirect to="../flight_controller/autopilot_discontinued" />
+     ```
+
+   - If any other page is no longer needed, delete it, or redirect it to a related page such as the replacement product.
+
+2. Fetch the release branches from the PX4 repository, and then run the script:
+
+   ```sh
+   yarn docs:update_old_versions
+   ```
+
+3. Check the new entry in the file, and add any information that you have (see below).
+   - Deleted pages are added with the status `review`: change this to the correct status.
+   - Pages that redirect anywhere other than _Discontinued Autopilots/Vehicles_ are not added, because most of them have just moved.
+     Add an entry for these by hand.
+
+The script never changes or removes information that is already in the file.
+
+For example:
+
+```json
+"flight_controller/cuav_x7": {
+  "status": "discontinued",
+  "name": "CUAV X7",
+  "productUrl": "https://doc.cuav.net/controller/x7/en/",
+  "link": "flight_controller/autopilot_discontinued",
+  "supersededBy": {
+    "name": "CUAV X7+",
+    "link": "https://doc.cuav.net/controller/x7/en/"
+  },
+  "discontinuedDate": "2025-07",
+  "supported": true,
+  "lastVersion": "v1.17"
+}
+```
+
+The fields are:
+
+- `status`: One of:
+  - `discontinued`: Show the badge, warning and "✘".
+  - `superseded`: Show only that there is a newer product (for a product that is still sold).
+  - `review`: Added by the script, and needs a decision. Nothing is shown.
+  - `ignore`: Not a discontinued product. Nothing is shown, and the script won't add the page again.
+- `link`: Page in `main` with the latest information. Required if the status is `discontinued`.
+- `supersededBy`: Newer product, with a `name` and an optional `link` (a page in `main`, or a URL).
+- `discontinuedDate`: When the product was discontinued, as `YYYY-MM` or `YYYY`.
+  The script sets this to the current month: correct it if you can, or remove it if the date isn't known.
+- `supported`: Set to `true` if the code that the product needs, such as its board or driver, is still in the PX4 source tree.
+  This adds "It may still be supported by PX4" to the warning.
+  Leave it out if you're not sure.
+- `name` and `productUrl`: Name of the product and the manufacturer's page for it (even if the link is broken).
+  These are not shown to readers: they help us work out what the product was, and find replacement links.
+- `lastVersion`: Last release that included the page. Set by the script.
+
+#### Record External Links That Have Moved
+
+Old versions replace external links using [docs/.vitepress/external_redirects.json](https://github.com/PX4/PX4-Autopilot/blob/main/docs/.vitepress/external_redirects.json).
+After fixing external links in `main`, add the replacements by running the script with the commits that contain the fixes:
+
+```sh
+yarn docs:update_old_versions --links main..HEAD
+```
+
+Check the new entries before committing them, because a replacement might not suit older versions.
+The script lists any links that it could not match to a replacement.
+You can add these to the file by hand.
+
 ## Style Guide
 
 1. Files/file names
