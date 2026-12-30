@@ -30,72 +30,148 @@ It connects to the flight controller using I2C or a serial port (UART).
 
 ## Sensor Configuration {#sensor_configuration}
 
-<!-- TBD: how to switch the sensor to I2C mode, and how to restore the serial settings the driver needs -->
+The PX4 drivers do not change the sensor's configuration.
+If it needs to be changed, send commands to the sensor over its UART, for example using **CUSTOM COMMAND** in Benewake's _TF02-Pro GUI_ (Windows only), which you can get from [Benewake's TF02-Pro downloads](https://en.benewake.com/DataDownload/index_pid_20_lcid_74.html).
+After changing a setting, send `5A 04 11 6F` to save it, or it will not take effect.
 
-The driver uses the sensor's factory output settings: 100 Hz frames with the distance in centimetres.
-It does not change the sensor's configuration.
-If the sensor was set to millimetre output (for example with the Benewake PC software), set it back to centimetres, or the distance reads 10 times too large.
+- **I2C:** The sensor is supplied in UART mode, and must be switched to I2C mode before you connect it to an I2C port.
+  Send `5A 05 0A 01 6A`, then save.
+- **Serial:** The sensor must use its factory settings: UART mode, 115200 baud, and the `Standard 9 bytes (cm)` output format.
+  If it was set to millimetre output, distances read 10 times too large and targets beyond 4.5m are dropped.
+  Send `5A 05 05 01 65` to set it back to centimetres, then save.
+
+To restore all factory settings, send `5A 04 10 6E`.
+For more information see section 4.2 of the [user manual](#further_information).
 
 ## Hardware Setup {#hardware_setup}
 
 ### Mounting {#mounting}
 
-<!-- TBD: orientation, and what must be kept clear of the lens -->
+Mount the sensor facing down: PX4 assumes a downward-facing sensor, and the orientation cannot be configured.
+
+Remove the protective film from the lens before use, and do not cover the front of the sensor.
+Avoid metal around the lens barrel, as it can reduce accuracy at long range.
+Readings over reflective or transparent surfaces, such as water, glass and mirrors, can be wrong.
 
 ### Pinouts {#pinouts}
 
-<!-- TBD: connector type, and a table of wires and signals -->
+The sensor has an 80cm cable ending in a JST 1.25mm 4-pin connector (Molex 51021-0400).
+This is not the JST-GH connector used by flight controllers that follow the [Pixhawk Connector Standard](https://github.com/pixhawk/Pixhawk-Standards/blob/master/DS-009%20Pixhawk%20Connector%20Standard.pdf), so you will need an adapter cable to connect to those ports.
+
+| Wire colour | UART signal         | I2C signal  |
+| ----------- | ------------------- | ----------- |
+| Red         | VCC (5–12V)         | VCC (5–12V) |
+| White       | RX (receive, 3.3V)  | SDA (3.3V)  |
+| Green       | TX (transmit, 3.3V) | SCL (3.3V)  |
+| Black       | GND                 | GND         |
 
 ### Wiring {#wiring}
 
+The sensor needs a 5–12V supply that can provide 200mA (300mA peak).
+It has no over-voltage or reverse-polarity protection.
+
 #### I2C {#wiring_i2c}
 
-<!-- TBD: port, wiring table, power and address -->
+Connect the sensor to an external `I2C` port on the flight controller.
+The sensor must first be [switched to I2C mode](#sensor_configuration).
+
+| TF02-Pro wire | Connect to                |
+| ------------- | ------------------------- |
+| Red (VCC)     | 5–12V supply              |
+| White (SDA)   | Flight controller I2C SDA |
+| Green (SCL)   | Flight controller I2C SCL |
+| Black (GND)   | Flight controller GND     |
+
+PX4 expects the sensor at its default I2C address, `0x10`.
+This is also the default address of the BMM150 magnetometer, so do not connect both to the same bus.
 
 #### Serial {#wiring_serial}
 
-<!-- TBD: port, wiring table and power -->
+The TF02-Pro can be connected to any unused serial port (UART), such as `TELEM2`, `TELEM3` or `GPS2`.
+
+| TF02-Pro wire | Connect to                           |
+| ------------- | ------------------------------------ |
+| Red (VCC)     | 5–12V supply                         |
+| White (RX)    | Flight controller UART TX (optional) |
+| Green (TX)    | Flight controller UART RX            |
+| Black (GND)   | Flight controller GND                |
+
+The driver only reads from the sensor, so the sensor's RX wire does not need to be connected.
 
 ## Firmware Support {#firmware_support}
 
-The rangefinder is supported by two drivers:
+The rangefinder is supported by a different driver for each connection, as described below.
+Both are in the common set of rangefinder drivers, which is built into firmware by the [board configuration](../hardware/porting_guide_config.md) key `CONFIG_COMMON_DISTANCE_SENSOR=y`.
+Each can also be built on its own, using its own key.
 
-- [tf02pro](../modules/modules_driver_distance_sensor.md#tf02pro) for I2C.
-- [tf02pro_serial](../modules/modules_driver_distance_sensor.md#tf02pro-serial) for a serial port.
+Most boards set `CONFIG_COMMON_DISTANCE_SENSOR`, so the drivers are present in most firmware.
+To check your board, look for the keys in its configuration file, `boards/<vendor>/<board>/default.px4board`, or check whether the driver's parameter (see [PX4 Configuration](#px4_configuration)) is listed in _QGroundControl_ (parameters are only shown for drivers that are in the firmware).
 
-They are built into firmware by either of the following [board configuration](../hardware/porting_guide_config.md) keys:
+If the driver is missing, add either key to the board's `default.px4board` file, or enable it in [`boardconfig`](../hardware/porting_guide_config.md#px4-menuconfig-setup) under **Drivers > Distance sensors**, and then [build and upload the firmware](../dev_setup/building_px4.md).
 
-- `CONFIG_COMMON_DISTANCE_SENSOR=y`: the common set of rangefinder drivers, which includes both.
-- `CONFIG_DRIVERS_DISTANCE_SENSOR_TF02PRO=y` (I2C) or `CONFIG_DRIVERS_DISTANCE_SENSOR_TF02PRO_SERIAL=y` (serial): one driver on its own.
+The drivers do not start until they are enabled using the parameters in [PX4 Configuration](#px4_configuration).
+
+### I2C {#firmware_support_i2c}
+
+The driver is [tf02pro](../modules/modules_driver_distance_sensor.md#tf02pro).
+Its own key is `CONFIG_DRIVERS_DISTANCE_SENSOR_TF02PRO=y`.
+
+### Serial {#firmware_support_serial}
+
+<Badge type="tip" text="main (PX4 v2.0)" />
+
+The driver is [tf02pro_serial](../modules/modules_driver_distance_sensor.md#tf02pro-serial).
+Its own key is `CONFIG_DRIVERS_DISTANCE_SENSOR_TF02PRO_SERIAL=y`.
 
 ## PX4 Configuration {#px4_configuration}
+
+Set the parameter for your connection, as described below.
+If the parameter is not available in _QGroundControl_ then the driver is not in the firmware: see [Firmware Support](#firmware_support).
 
 The configuration that is common to all rangefinders, such as the sensor position offsets used by the estimator, is covered in [Rangefinders > Configuration/Setup](../sensor/rangefinders.md#configuration).
 
 ### I2C {#px4_configuration_i2c}
 
-Connect the sensor to an I2C bus (default address `0x10`), set [SENS_EN_TF02PRO](../advanced_config/parameter_reference.md#SENS_EN_TF02PRO) to `1` and reboot.
+Set [SENS_EN_TF02PRO](../advanced_config/parameter_reference.md#SENS_EN_TF02PRO) to `1` and reboot.
 
 ### Serial {#px4_configuration_serial}
 
-Connect the sensor to a serial port, [configure the port](../peripherals/serial_configuration.md) using [SENS_TF02PRO_CFG](../advanced_config/parameter_reference.md#SENS_TF02PRO_CFG), and reboot.
-The baud rate (115200) is set by the driver.
+<Badge type="tip" text="main (PX4 v2.0)" />
+
+[Configure the serial port](../peripherals/serial_configuration.md) on which the rangefinder will run using [SENS_TF02PRO_CFG](../advanced_config/parameter_reference.md#SENS_TF02PRO_CFG), and then reboot.
+There is no need to set the baud rate for the port, as this is configured by the driver.
+If the port is already used by another function, see [Deconflicting Ports](../peripherals/serial_configuration.md#deconflicting-ports) in _Serial Port Configuration_.
 
 ## Testing {#testing}
 
-Check that the driver is running, and see its error counters, using the _QGroundControl MAVLink Console_:
+You can check that the driver is running, and see its error counters, using the [_QGroundControl_ MAVLink Console](../debug/mavlink_shell.md#qgroundcontrol-mavlink-console):
 
 ```sh
 tf02pro status          # I2C
 tf02pro_serial status   # serial
+```
+
+You can observe the published measurements with:
+
+```sh
 listener distance_sensor
 ```
 
+The sensor type is reported as laser, with minimum and maximum distances of 0.1m and 35m.
+
+For more information see [Rangefinders > Testing](../sensor/rangefinders.md#testing).
+
 ## Developer Information {#developer_information}
 
-Weak (strength below 60) and saturated readings, and the 45 m value the sensor reports when it has no target, are dropped.
-If no valid frame arrives for 300 ms (for example when the sensor loses power), the driver reopens the serial port and continues when data returns.
+Both drivers publish the [distance_sensor](../msg_docs/DistanceSensor.md) topic.
+
+Both drop readings with a signal strength below 60, and the 45m value that the sensor reports when it has no target.
+The `tf02pro_serial` driver also drops saturated readings.
+If no frame with a correct checksum arrives for 300ms (for example when the sensor loses power), it reopens the serial port and continues when data returns.
 
 ## Further Information {#further_information}
 
-<!-- TBD: module references, datasheet and user manual -->
+- [Modules Reference: Distance Sensor (Driver): tf02pro](../modules/modules_driver_distance_sensor.md#tf02pro)
+- [Modules Reference: Distance Sensor (Driver): tf02pro_serial](../modules/modules_driver_distance_sensor.md#tf02pro-serial)
+- [TF02-Pro Datasheet](https://en.benewake.com/uploadfiles/2025/04/20250430175448637.pdf) (Benewake)
+- [TF02-Pro User Manual](https://en.benewake.com/uploadfiles/2025/04/20250430175509935.pdf) (Benewake)
