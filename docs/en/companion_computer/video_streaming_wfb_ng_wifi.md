@@ -20,7 +20,7 @@ The high level benefits of _WFB-ng_ include:
 - Bidirectional telemetry link (MAVLink).
 - TCP/IP tunnel.
 - Automatic TX diversity - use multiple cards on the ground to avoid antenna tracker.
-- Full link encryption and authentication (using [libsodium](https://doc.libsodium.org/)).
+- Full link encryption and authentication (using [libsodium](https://libsodium.gitbook.io/doc)).
 - Aggregation of MAVLink packets (pack small packets into batches before transmitting).
 - Enhanced [OSD](https://github.com/svpcom/wfb-ng-osd) for Raspberry PI or generic linux desktop with gstreamer.
 

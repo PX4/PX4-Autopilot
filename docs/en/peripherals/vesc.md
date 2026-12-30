@@ -5,7 +5,7 @@ While it can be controlled using traditional PWM input, it also supports being c
 
 ## Where to Buy
 
-[Vesc Project > Hardware](https://vesc-project.com/Hardware)
+[VESC Labs > Motor Controllers](https://www.vesclabs.com/product-category/motor-controllers/)
 
 ## Hardware Setup
 
@@ -15,7 +15,7 @@ ESCs are connected to the CAN bus using the VESC CAN connector. Note that this i
 
 ## Firmware Setup
 
-The preferred tool for motor enumeration is the [VESC tool](https://vesc-project.com/vesc_tool).
+The preferred tool for motor enumeration is the [VESC tool](https://vesc-project.com/#vesc-tool).
 In addition to the normal motor configuration that you will have to setup in the VESC tool, you will also need to properly setup the app configuration.
 The recommended app setup is as follows:
 
