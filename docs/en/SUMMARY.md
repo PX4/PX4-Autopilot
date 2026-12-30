@@ -296,7 +296,7 @@
       - [ARK Flow](dronecan/ark_flow.md)
       - [ARK Flow MR](dronecan/ark_flow_mr.md)
       - [PMW3901](sensor/pmw3901.md)
-      - [PX4FLOW (Deprecated)](sensor/px4flow.md)
+      - [PX4FLOW](sensor/px4flow.md)
     - [Tachometers (Revolution Counters)](sensor/tachometers.md)
       - [ThunderFly TFRPM01 Tachometer Sensor](sensor/thunderfly_tachometer.md)
     - [IMU Factory Calibration](advanced_config/imu_factory_calibration.md)
