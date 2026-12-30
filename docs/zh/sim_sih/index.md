@@ -1,6 +1,6 @@
 # SIH Simulation
 
-<Badge type="tip" text="PX4 v1.9 (MC)" /><Badge type="tip" text="PX4 v1.13 (MC, VTOL, FW)" /> <Badge type="tip" text="PX4 v1.16 (Rover)" />
+<Badge type="tip" text="PX4 v1.9 (MC)" /><Badge type="tip" text="PX4 v1.13 (MC, VTOL, FW)" /> <Badge type="tip" text="PX4 v1.17 (Rover)" />
 
 SIH (Simulation-In-Hardware) is a lightweight, headless simulator with zero external dependencies that runs physics directly inside PX4 via uORB messages.
 No GUI, no external processes, no rendering overhead — just PX4 running a C++ physics model.
@@ -34,11 +34,11 @@ The following vehicle types are supported:
 | Vehicle                                                                               | Make Target                                   | Status       |
 | ------------------------------------------------------------------------------------- | --------------------------------------------- | ------------ |
 | Quadrotor X <Badge type="tip" text="PX4 v1.9" />                                      | `make px4_sitl_sih sihsim_quadx`              | Stable       |
-| Hexarotor X <Badge type="tip" text="PX4 v1.16" />                                     | `make px4_sitl_sih sihsim_hex`                | Experimental |
+| Hexarotor X <Badge type="tip" text="PX4 v1.17" />                                     | `make px4_sitl_sih sihsim_hex`                | Experimental |
 | Fixed-wing (airplane) <Badge type="tip" text="PX4 v1.13" />        | `make px4_sitl_sih sihsim_airplane`           | Experimental |
 | Tailsitter VTOL <Badge type="tip" text="PX4 v1.13" />                                 | `make px4_sitl_sih sihsim_xvert`              | Experimental |
 | Standard VTOL (QuadPlane) <Badge type="tip" text="PX4 v1.16" />    | `make px4_sitl_sih sihsim_standard_vtol`      | Experimental |
-| Ackermann Rover <Badge type="tip" text="PX4 v1.16" />                                 | `make px4_sitl_sih sihsim_rover_ackermann`    | Experimental |
+| Ackermann Rover <Badge type="tip" text="PX4 v1.17" />                                 | `make px4_sitl_sih sihsim_rover_ackermann`    | Experimental |
 | Differential Rover <Badge type="tip" text="PX4 v2.0" />                               | `make px4_sitl_sih sihsim_rover_differential` | Experimental |
 | Ducted Fan (thrust vectoring) <Badge type="tip" text="PX4 v2.0" /> | `make px4_sitl_sih sihsim_ducted_fan`         | Experimental |
 | Quadrotor X with optical flow <Badge type="tip" text="PX4 v2.0" />                    | `make px4_sitl_sih sihsim_quadx_flow`         | Experimental |
