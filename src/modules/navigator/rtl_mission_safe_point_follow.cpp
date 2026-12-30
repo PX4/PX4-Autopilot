@@ -339,7 +339,7 @@ void RtlMissionSafePointFollow::handleInitialClimb(WorkItemType &new_work_item_t
 
 	const vehicle_global_position_s &position = *_navigator->get_global_position();
 	setLoiterToAltMissionItem(_mission_item, {position.lat, position.lon, _mission_init_climb_altitude_amsl, NAN},
-				  _navigator->get_default_loiter_rad());
+				  _navigator->get_default_signed_loiter_rad());
 	_mission_init_climb_altitude_amsl = NAN;
 }
 
@@ -369,7 +369,7 @@ void RtlMissionSafePointFollow::handleGoal(WorkItemType &new_work_item_type, mis
 
 			new_work_item_type = WorkItemType::WORK_ITEM_TYPE_LAND_DELAY;
 			setLoiterHoldMissionItem(_mission_item, {_plan.goal_position.lat, _plan.goal_position.lon, wait_alt, NAN},
-						 _param_rtl_land_delay.get(), _navigator->get_default_loiter_rad());
+						 _param_rtl_land_delay.get(), _navigator->get_default_signed_loiter_rad());
 			return;
 		}
 	}

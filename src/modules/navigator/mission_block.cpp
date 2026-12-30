@@ -665,7 +665,8 @@ MissionBlock::mission_item_to_position_setpoint(const mission_item_s &item, posi
 	sp->course = NAN; // mission items never command a course, only Course mode sets it
 	sp->loiter_radius = (fabsf(item.loiter_radius) > FLT_EPSILON) ? fabsf(item.loiter_radius) :
 			    _navigator->get_default_loiter_rad();
-	sp->loiter_direction_counter_clockwise = item.loiter_radius < 0;
+	sp->loiter_direction_counter_clockwise = (fabsf(item.loiter_radius) > FLT_EPSILON) ? (item.loiter_radius < 0) :
+			_navigator->get_default_loiter_CCW();
 
 	if (item.acceptance_radius > FLT_EPSILON && PX4_ISFINITE(item.acceptance_radius)) {
 		// if the mission item has a specified acceptance radius, overwrite the default one from parameters
@@ -775,7 +776,7 @@ MissionBlock::setLoiterItemFromCurrentPosition(struct mission_item_s &item)
 	}
 
 	item.altitude = loiter_altitude_amsl;
-	item.loiter_radius = _navigator->get_default_loiter_rad();
+	item.loiter_radius = _navigator->get_default_signed_loiter_rad();
 	item.yaw = NAN;
 }
 
@@ -794,7 +795,7 @@ MissionBlock::setLoiterItemFromCurrentPositionWithBraking(struct mission_item_s 
 	}
 
 	item->altitude = loiter_altitude_amsl;
-	item->loiter_radius = _navigator->get_default_loiter_rad();
+	item->loiter_radius = _navigator->get_default_signed_loiter_rad();
 	item->yaw = NAN;
 }
 
@@ -838,7 +839,7 @@ MissionBlock::set_takeoff_item(struct mission_item_s *item, float abs_altitude)
 	item->frame = navigator_mission_item_s::FRAME_GLOBAL;
 
 	item->acceptance_radius = _navigator->get_acceptance_radius();
-	item->loiter_radius = _navigator->get_default_loiter_rad();
+	item->loiter_radius = _navigator->get_default_signed_loiter_rad();
 	item->autocontinue = false;
 	item->origin = navigator_mission_item_s::ORIGIN_ONBOARD;
 }
@@ -910,7 +911,7 @@ MissionBlock::set_land_item(struct mission_item_s *item)
 
 	item->altitude = 0;
 	item->frame = navigator_mission_item_s::FRAME_GLOBAL;
-	item->loiter_radius = _navigator->get_default_loiter_rad();
+	item->loiter_radius = _navigator->get_default_signed_loiter_rad();
 	item->acceptance_radius = _navigator->get_acceptance_radius();
 	item->time_inside = 0.0f;
 	item->autocontinue = true;
@@ -926,7 +927,7 @@ MissionBlock::set_idle_item(struct mission_item_s *item)
 	item->frame = navigator_mission_item_s::FRAME_GLOBAL;
 	item->altitude = _navigator->get_home_position()->alt;
 	item->yaw = NAN;
-	item->loiter_radius = _navigator->get_default_loiter_rad();
+	item->loiter_radius = _navigator->get_default_signed_loiter_rad();
 	item->acceptance_radius = _navigator->get_acceptance_radius();
 	item->time_inside = 0.0f;
 	item->autocontinue = true;
@@ -1002,7 +1003,7 @@ MissionBlock::initialize()
 	_mission_item.lat = (double)NAN;
 	_mission_item.lon = (double)NAN;
 	_mission_item.yaw = NAN;
-	_mission_item.loiter_radius = _navigator->get_default_loiter_rad();
+	_mission_item.loiter_radius = _navigator->get_default_signed_loiter_rad();
 	_mission_item.acceptance_radius = _navigator->get_acceptance_radius();
 	_mission_item.time_inside = 0.0f;
 	_mission_item.autocontinue = true;

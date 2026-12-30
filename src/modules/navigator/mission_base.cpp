@@ -1073,7 +1073,7 @@ MissionBase::do_abort_landing()
 	_mission_item.nav_cmd = NAV_CMD_LOITER_UNLIMITED;
 	_mission_item.frame = navigator_mission_item_s::FRAME_GLOBAL;
 	_mission_item.altitude = alt_sp;
-	_mission_item.loiter_radius = _navigator->get_default_loiter_rad();
+	_mission_item.loiter_radius = _navigator->get_default_signed_loiter_rad();
 	_mission_item.acceptance_radius = _navigator->get_acceptance_radius();
 	_mission_item.autocontinue = false;
 	_mission_item.origin = navigator_mission_item_s::ORIGIN_ONBOARD;

@@ -234,7 +234,8 @@ public:
 #endif // CONFIG_NAVIGATOR_GEOFENCE_AVOIDANCE
 
 	float get_default_loiter_rad() const { return fabsf(_param_nav_loiter_rad.get()); }
-	bool get_default_loiter_CCW() { return _param_nav_loiter_rad.get() < -FLT_EPSILON; }
+	float get_default_signed_loiter_rad() const { return _param_nav_loiter_rad.get(); }
+	bool get_default_loiter_CCW() const { return _param_nav_loiter_rad.get() < -FLT_EPSILON; }
 
 	/**
 	 * Returns the default acceptance radius defined by the parameter
