@@ -2001,5 +2001,50 @@
     },
     "hideReason": "Checked 2026-12-30: site certificate can't be verified (incomplete chain). Recheck on expiry: if it still fails, ask the manufacturer (Holybro) for a working link",
     "expiry": "2027-01-30"
+  },
+  {
+    "type": "UrlToLocalSite",
+    "fileRelativeToRoot": "en\\releases\\1.18.md",
+    "link": {
+      "url": "https://docs.px4.io/v1.18/en/advanced_config/parameter_reference#MOTFAIL_OFF",
+      "text": "MOTFAIL_OFF"
+    },
+    "hideReason": "Expected link to old version"
+  },
+  {
+    "type": "UrlToLocalSite",
+    "fileRelativeToRoot": "en\\releases\\1.18.md",
+    "link": {
+      "url": "https://docs.px4.io/v1.18/en/advanced_config/parameter_reference#SENS_GPS0_OFFX",
+      "text": "SENS_GPS0_OFFX"
+    },
+    "hideReason": "Expected link to old version"
+  },
+  {
+    "type": "UrlToLocalSite",
+    "fileRelativeToRoot": "en\\releases\\1.18.md",
+    "link": {
+      "url": "https://docs.px4.io/v1.18/en/advanced_config/parameter_reference#SENS_GPS0_ID",
+      "text": "SENS_GPS0_ID"
+    },
+    "hideReason": "Expected link to old version"
+  },
+  {
+    "type": "UrlToLocalSite",
+    "fileRelativeToRoot": "en\\releases\\1.18.md",
+    "link": {
+      "url": "https://docs.px4.io/v1.18/en/advanced_config/parameter_reference#SENS_GPS0_DELAY",
+      "text": "SENS_GPS0_DELAY"
+    },
+    "hideReason": "Expected link to old version"
+  },
+  {
+    "type": "UrlToLocalSite",
+    "fileRelativeToRoot": "en\\releases\\1.18.md",
+    "link": {
+      "url": "https://docs.px4.io/v1.18/en/advanced_config/parameter_reference#SENS_GPS1_DELAY",
+      "text": "SENS_GPS1_DELAY"
+    },
+    "hideReason": "Expected link to old version"
   }
 ]
