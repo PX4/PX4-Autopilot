@@ -160,7 +160,7 @@ parameters:
                 short: Enable MicroStrain external heading aiding
                 long: |
                     Toggles external heading as an aiding measurement.
-                    If enabled, the filter will be configured to accept external heading as an aiding meaurement.
+                    If enabled, the filter will be configured to accept external heading as an aiding measurement.
             type: enum
             values:
                 0: Disabled

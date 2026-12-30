@@ -144,7 +144,7 @@ parameters:
       increment: 1
     SPC_ACC_MAX:
       description:
-        short: Maximum accelaration in autonomous modes
+        short: Maximum acceleration in autonomous modes
       type: float
       default: 5.0
       unit: m/s^2

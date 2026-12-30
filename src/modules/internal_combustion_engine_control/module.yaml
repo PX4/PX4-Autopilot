@@ -137,7 +137,7 @@ parameters:
         description:
           short: Proportional gain for idle RPM control
           long: |
-            Ratio between RPM error devided by 1000 to how much normalized output gets added to correct for it.
+            Ratio between RPM error divided by 1000 to how much normalized output gets added to correct for it.
         type: float
         decimal: 3
         increment: 0.1
@@ -149,7 +149,7 @@ parameters:
         description:
           short: Integral gain for idle RPM control
           long: |
-            Ratio between integrated RPM error devided by 1000 to how much normalized output gets added to correct for it.
+            Ratio between integrated RPM error divided by 1000 to how much normalized output gets added to correct for it.
         type: float
         decimal: 3
         increment: 0.1
