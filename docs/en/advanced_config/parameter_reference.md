@@ -33826,7 +33826,7 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 Determines the reference source of height data used by the EKF.
 
 When multiple height sources are enabled at the same time, the height estimate will always converge towards the reference height source selected by this parameter. The range sensor and vision options should only be used when for operation over a flat surface as the local NED origin will move up and down with ground level.
-If GPS is set as reference and EKF2_GPS_CTRL is not 0, the GPS altitude is still used to initiaize the bias of the other height sensors, regardless of the altitude fusion bit in EKF2_GPS_CTRL.
+If GPS is set as reference and EKF2_GPS_CTRL is not 0, the GPS altitude is still used to initialize the bias of the other height sensors, regardless of the altitude fusion bit in EKF2_GPS_CTRL.
 
 
 **Values:**
@@ -36554,7 +36554,7 @@ increase airspeed more aggressively.
 Has to be set according to the vehicle's stall speed (which should be set in FW_AIRSPD_STALL),
 with some margin between the stall speed and minimum airspeed.
 This value corresponds to the desired minimum speed with the default load factor (level flight, default weight),
-and is automatically adpated to the current load factor (calculated from roll setpoint and WEIGHT_GROSS/WEIGHT_BASE).
+and is automatically adapted to the current load factor (calculated from roll setpoint and WEIGHT_GROSS/WEIGHT_BASE).
 
 
 Reboot | minValue | maxValue | increment | default | unit | Read-Only
@@ -38425,7 +38425,7 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 
 u-blox GPS minimum satellite signal level for navigation.
 
-When set to 0 (default), default minimum satellite signal level set by u-blox wll be used.
+When set to 0 (default), default minimum satellite signal level set by u-blox will be used.
 
 
 Reboot | minValue | maxValue | increment | default | unit | Read-Only
@@ -38950,7 +38950,7 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 
 Proportional gain for rpm control.
 
-Ratio between rpm error devided by 1000 to how much normalized output gets added to correct for it.
+Ratio between rpm error divided by 1000 to how much normalized output gets added to correct for it.
 
 motor_command = throttle_curve + CA_HELI_RPM_P * (rpm_setpoint - rpm_measurement) / 1000
 
@@ -43507,7 +43507,7 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 
 Integral gain for idle RPM control.
 
-Ratio between integrated RPM error devided by 1000 to how much normalized output gets added to correct for it.
+Ratio between integrated RPM error divided by 1000 to how much normalized output gets added to correct for it.
 
 
 
@@ -43523,7 +43523,7 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 
 Proportional gain for idle RPM control.
 
-Ratio between RPM error devided by 1000 to how much normalized output gets added to correct for it.
+Ratio between RPM error divided by 1000 to how much normalized output gets added to correct for it.
 
 
 
@@ -44803,7 +44803,7 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 
 Enable serial flow control for instance 0.
 
-This is used to force flow control on or off for the the mavlink
+This is used to force flow control on or off for the mavlink
 instance. By default it is auto detected. Use when auto detection fails.
 
 
@@ -45079,7 +45079,7 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 
 Enable serial flow control for instance 1.
 
-This is used to force flow control on or off for the the mavlink
+This is used to force flow control on or off for the mavlink
 instance. By default it is auto detected. Use when auto detection fails.
 
 
@@ -45355,7 +45355,7 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 
 Enable serial flow control for instance 2.
 
-This is used to force flow control on or off for the the mavlink
+This is used to force flow control on or off for the mavlink
 instance. By default it is auto detected. Use when auto detection fails.
 
 
@@ -47703,7 +47703,7 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 
 Land crawl descend rate.
 
-Used below MPC_LAND_ALT3 if distance sensor data is availabe.
+Used below MPC_LAND_ALT3 if distance sensor data is available.
 
 
 Reboot | minValue | maxValue | increment | default | unit | Read-Only
@@ -58563,7 +58563,7 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 Enable MicroStrain external heading aiding.
 
 Toggles external heading as an aiding measurement.
-If enabled, the filter will be configured to accept external heading as an aiding meaurement.
+If enabled, the filter will be configured to accept external heading as an aiding measurement.
 
 
 
@@ -65663,7 +65663,7 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 
 ### SPC_ACC_MAX (`FLOAT`) {#SPC_ACC_MAX}
 
-Maximum accelaration in autonomous modes.
+Maximum acceleration in autonomous modes.
 
 Reboot | minValue | maxValue | increment | default | unit | Read-Only
 --- | --- | --- | --- | --- | --- | ---
