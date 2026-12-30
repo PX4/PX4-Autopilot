@@ -794,6 +794,7 @@ MavlinkFTP::_workBurst(PayloadHeader *payload, uint32_t target_system_id, uint8_
 	PX4_DEBUG("FTP: burst offset:%" PRIu32, payload->offset);
 	// Setup for streaming sends
 	_last_burst_send = 0;
+	_burst_link_debt = 0.f;
 	_session_info.stream_download = true;
 	_session_info.stream_offset = payload->offset;
 	_session_info.stream_chunk_transmitted = 0;
@@ -1252,6 +1253,7 @@ void MavlinkFTP::send()
 
 	if (datarate > 0) {
 		const hrt_abstime now = hrt_absolute_time();
+		const unsigned sent = _mavlink.tx_bytes();
 
 		// The first packet of a burst goes out immediately, after that wait
 		// until the link has earned one.
@@ -1265,18 +1267,34 @@ void MavlinkFTP::send()
 			// split this share has already been subtracted from - applying that
 			// would count the reduction twice and starve the burst into the
 			// client's inter-packet timeout.
-			const float rate = (float)datarate * _mavlink.bulk_bandwidth_share() * _mavlink.radio_status_mult();
-			const float credit = (float)(now - _last_burst_send) * rate / 1e6f;
+			const float share = _mavlink.bulk_bandwidth_share();
+			const float radio_mult = _mavlink.radio_status_mult();
+			const float elapsed = (float)(now - _last_burst_send) * 1e-6f;
+			const float packet = (float)burst_wire_size();
+			const float credit = elapsed * (float)datarate * share * radio_mult;
 
-			if (credit < (float)burst_wire_size()) {
+			// Charge all traffic on this link since the last FTP reply. If other
+			// streams do not use their reservation, a lone burst can use the
+			// remainder. Never save idle time or send faster than one packet
+			// interval at the configured rate. Keep the original reserved share
+			// when the radio is busy or multiple transfers are active.
+			const float used = fmaxf(packet, (float)(sent - _burst_tx_bytes));
+			const float debt = _burst_link_debt + used - elapsed * (float)datarate;
+
+			if (credit < packet && (debt > 0.f || share < Mavlink::kBulkBandwidthShare
+						|| !_mavlink.radio_has_spare_capacity())) {
 				return;
 			}
+
+			// A temporary spike delays borrowing, never the reserved share.
+			_burst_link_debt = math::constrain(debt, 0.f, packet);
 		}
 
 		// Exactly one packet per call, never a batch. Otherwise the loop below
 		// fills the whole UART buffer, a dozen packets back to back. A SiK
 		// radio only fits about three per transmit window and drops the rest.
 		// Credit is not banked either, so a pause cannot be spent at once.
+		_burst_tx_bytes = sent;
 		_last_burst_send = now;
 		max_bytes_to_send = burst_wire_size();
 	}

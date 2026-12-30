@@ -227,6 +227,8 @@ private:
 
 	/// Paces the burst against the link budget.
 	hrt_abstime _last_burst_send{0};
+	unsigned _burst_tx_bytes{0};
+	float _burst_link_debt{0.f};
 
 	// prepend a root directory to each file/dir access to avoid enumerating the full FS tree (e.g. on Linux).
 	// Path traversal via ".." is rejected by _validatePath().

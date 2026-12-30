@@ -1755,6 +1755,18 @@ Mavlink::radio_status_mult() const
 	return _radio_status_available ? _radio_status_mult : 1.0f;
 }
 
+bool
+Mavlink::radio_has_spare_capacity() const
+{
+	LockGuard lg{_radio_status_mutex};
+
+	// Only borrow while feedback is fresh and the radio has fully recovered.
+	// Allow half a second of jitter on a 1 Hz status stream.
+	return _use_software_mav_throttling && _radio_status_available && _radio_status_mult >= 1.f
+	       && _rstatus.txbuf > RADIO_BUFFER_HALF_PERCENTAGE && _rstatus.txbuf <= 100
+	       && hrt_elapsed_time(&_rstatus.timestamp) < 1500_ms;
+}
+
 void
 Mavlink::update_radio_status(const radio_status_s &radio_status)
 {
@@ -3060,7 +3072,11 @@ Mavlink::task_main(int argc, char *argv[])
 			if (_bytes_timestamp != 0) {
 				const float dt = (t - _bytes_timestamp) * 1e-6f;
 
-				_tstatus.tx_rate_avg = _bytes_tx.fetch_and(0) / dt;
+				// Keep a cumulative count so the FTP sender can sample the same
+				// counter across reporting intervals. Unsigned subtraction handles wrap.
+				const unsigned sent = _bytes_tx.load();
+				_tstatus.tx_rate_avg = (sent - _last_bytes_tx) / dt;
+				_last_bytes_tx = sent;
 				_tstatus.tx_error_rate_avg = _bytes_txerr.fetch_and(0) / dt;
 				_tstatus.rx_rate_avg = _bytes_rx.fetch_and(0) / dt;
 			}
