@@ -23,6 +23,9 @@ import Redirect from "./components/Redirect.vue";
 // Toast shown once per page load, announcing the current docs version
 import VersionToast from "./components/VersionToast.vue";
 
+// Banners and link repair for old versions of the docs
+import OldVersionSupport from "./components/OldVersionSupport.vue";
+
 import { createDynamicNav, DynamicNav } from "vp-dynamic-nav";
 
 // Tabs: https://github.com/Red-Asuka/vitepress-plugin-tabs
@@ -41,6 +44,7 @@ export default {
       "nav-bar-content-before": () => h(DynamicNav),
       "nav-screen-content-after": () => h(DynamicNav, { screen: true }),
       "layout-top": () => h(VersionToast),
+      "doc-before": () => h(OldVersionSupport),
     }),
   enhanceApp({ app, router, siteData }) {
     app.component("Redirect", Redirect); //Redirect plugin

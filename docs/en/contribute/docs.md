@@ -268,6 +268,74 @@ In overview:
 
 When you add a new page you must also add it to `en/SUMMARY.md`!
 
+### Keeping Old Versions Useful
+
+The documentation for each release is frozen when it is published, but some information in it goes out of date.
+The following mechanisms help readers of old versions (PX4 v1.16 and later).
+They have no effect in the `main` version.
+
+#### Link to the Latest Version of a Page
+
+Some pages, such as release notes and support information, are only useful if they are up to date.
+Add `latestVersion` to the frontmatter at the top of the page to send readers of old versions to the page in `main`:
+
+```md
+---
+latestVersion: banner
+---
+```
+
+The value can be:
+
+- `banner`: Show a banner that links to the latest version.
+- `redirect`: Open the latest version automatically.
+
+#### Mark a Product as Discontinued
+
+Old versions show a banner on pages for products that have since been discontinued.
+Old pages do not need to be changed: they get the list of discontinued pages from [docs/.vitepress/old_versions.json](https://github.com/PX4/PX4-Autopilot/blob/main/docs/.vitepress/old_versions.json) in the `main` branch.
+
+When a product is discontinued:
+
+1. Do one of the following in `main`:
+   - If the page is still useful, add `discontinued: true` to its frontmatter.
+   - Otherwise replace the page content with `<Redirect to="../flight_controller/autopilot_discontinued" />`.
+
+2. Fetch the release branches from the PX4 repository, and then update the file:
+
+   ```sh
+   yarn docs:update_old_versions
+   ```
+
+The script never changes or removes existing entries, so you can also edit the file.
+Pages that have been deleted from `main` are added with the status `review`.
+Change this to `discontinued` (and add a `link` to the page in `main` that readers should see) or to `ignore`.
+
+For example:
+
+```json
+"flight_controller/cuav_v5_nano": {
+  "status": "discontinued",
+  "link": "flight_controller/autopilot_discontinued",
+  "lastVersion": "v1.17"
+}
+```
+
+Here `lastVersion` is the last release that included the page.
+
+#### Record External Links That Have Moved
+
+Old versions replace external links using the `links` in the same file.
+After fixing external links in `main`, add the replacements by running the script with the commits that contain the fixes:
+
+```sh
+yarn docs:update_old_versions --links main..HEAD
+```
+
+Check the new entries before committing them, because a replacement might not suit older versions.
+The script lists any links that it could not match to a replacement.
+You can add these to the file by hand.
+
 ## Style Guide
 
 1. Files/file names

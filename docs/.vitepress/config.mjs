@@ -167,6 +167,10 @@ export default defineConfig({
       "https://raw.githubusercontent.com/PX4/PX4-Autopilot/main/docs/.vitepress/navbar.json",
     dynamicNavInitial: navbarData.nav,
 
+    // Discontinued pages and repaired links, used by old versions of the docs
+    oldVersionsUrl:
+      "https://raw.githubusercontent.com/PX4/PX4-Autopilot/main/docs/.vitepress/old_versions.json",
+
     socialLinks: [
       { icon: "github", link: "https://github.com/PX4/PX4-Autopilot" },
     ],
