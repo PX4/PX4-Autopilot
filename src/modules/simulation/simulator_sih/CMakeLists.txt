@@ -102,6 +102,7 @@ if(PX4_PLATFORM MATCHES "posix")
 		hex
 		rover_ackermann
 		rover_differential
+		ducted_fan
 	)
 
 	# find corresponding airframes
