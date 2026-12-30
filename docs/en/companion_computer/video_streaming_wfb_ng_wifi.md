@@ -38,7 +38,7 @@ The vehicle setup consists of:
   - [Raspberry Pi camera](https://www.raspberrypi.org/products/camera-module-v2/) connected via CSI.
   - [Logitech camera C920](https://support.logi.com/hc/en-us/articles/360024326953-Getting-started-HD-Pro-Webcam-C920) connected via USB
 
-- WiFi module [Alfa AWUS036ACH](https://www.alfa.com.tw/products/awus036ach_1?variant=40319795789896) or any other **RTL8812au** card.
+- WiFi module [Alfa AWUS036ACH](https://docs.alfa.com.tw/Product/AWUS036ACH/) or any other **RTL8812au** card.
 
 ### Ground Station
 
@@ -47,7 +47,7 @@ The vehicle setup consists of:
   - Any Linux computer with a USB port (tested on Ubuntu 18.04 x86-64)
   - A computer with any OS running QGround control and Raspberry PI connected via Ethernet (RPi provides the wifi connection).
 
-- WiFi module [Alfa AWUS036ACH](https://www.alfa.com.tw/products/awus036ach_1?variant=40319795789896) or any other **RTL8812au** card.
+- WiFi module [Alfa AWUS036ACH](https://docs.alfa.com.tw/Product/AWUS036ACH/) or any other **RTL8812au** card.
   See [WFB-ng wiki > WiFi hardware](https://github.com/svpcom/wfb-ng/wiki/WiFi-hardware) for more information on supported modules.
 
 ## Hardware Modification

@@ -25,7 +25,7 @@ This flight controller is [manufacturer supported](../flight_controller/autopilo
 
 - **Main FMU processor:** [NXP i.MX RT1176 (MIMXRT1176DVMAA)](https://www.nxp.com/products/i.MX-RT1170) (Arm® Cortex®-M7 at 996 MHz, 2 MB RAM). The second Cortex®-M4 core (400 MHz) is unused by PX4.
 - **Code store:** no internal flash. Code executes in place from a 64 MB external octal SPI flash, of which PX4 uses the first 4 MB.
-- **Secure element:** [NXP EdgeLock SE050C1](https://www.nxp.com/products/SE050) on both the FMU module and the baseboard, certified to CC EAL 6+
+- **Secure element:** [NXP EdgeLock SE050C1](https://www.nxp.com/docs/en/fact-sheet/EdgeLock-SE050-IoT-Secure-Element-product-family-Leaflet.pdf) on both the FMU module and the baseboard, certified to CC EAL 6+
 
 ### Sensors {#sensors}
 
