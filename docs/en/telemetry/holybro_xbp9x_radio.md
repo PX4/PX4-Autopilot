@@ -1,3 +1,7 @@
+---
+discontinued: true
+---
+
 # Holybro XBP9X Telemetry Radio (Discontinued)
 
 Holybro XBP9X radio can be configured easily using Digi's free XCTU software or via Digi's simplified AT or API command sets.

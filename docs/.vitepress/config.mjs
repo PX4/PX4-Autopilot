@@ -7,6 +7,14 @@ import openEditor from "open-editor"; // Open file locally via edit
 // Tabs: https://github.com/Red-Asuka/vitepress-plugin-tabs
 import tabsPlugin from "@red-asuka/vitepress-plugin-tabs";
 
+// Badge, warning and sidebar mark for discontinued products
+import discontinuedProducts from "./discontinued_products.json";
+import discontinuedPlugin from "./discontinued_plugin.mjs";
+import { markSidebar } from "./mark_sidebar.mjs";
+
+const sidebar = (lang) =>
+  markSidebar(getSidebar.sidebar(lang), discontinuedProducts);
+
 // https://vitepress.dev/reference/site-config
 export default defineConfig({
   title: "PX4 Guide (main)",
@@ -30,6 +38,7 @@ export default defineConfig({
     config: (md) => {
       // use more markdown-it plugins!
       tabsPlugin(md); //https://github.com/Red-Asuka/vitepress-plugin-tabs
+      discontinuedPlugin(md, discontinuedProducts);
     },
   },
   cleanUrls: true,
@@ -71,7 +80,7 @@ export default defineConfig({
       label: "English",
       // other locale specific properties...
       themeConfig: {
-        sidebar: getSidebar.sidebar("en"), // Generated sidebar from SUMMARY.md files
+        sidebar: sidebar("en"), // Generated sidebar from SUMMARY.md files
         editLink: {
           text:
             /* We get a github link if CI env is defined,
@@ -107,7 +116,7 @@ export default defineConfig({
       label: "中文 (Chinese)",
       lang: "zh-CN", // optional, will be added  as `lang` attribute on `html` tag
       themeConfig: {
-        sidebar: getSidebar.sidebar("zh"),
+        sidebar: sidebar("zh"),
       },
       // other locale specific properties...
     },
@@ -115,7 +124,7 @@ export default defineConfig({
       label: "한국어 (Korean)",
       lang: "ko-KR", // optional, will be added  as `lang` attribute on `html` tag
       themeConfig: {
-        sidebar: getSidebar.sidebar("ko"),
+        sidebar: sidebar("ko"),
       },
 
       // other locale specific properties...
@@ -125,7 +134,7 @@ export default defineConfig({
       label: "Мови (Ukrainian)",
       lang: "uk-UA", // optional, will be added  as `lang` attribute on `html` tag
       themeConfig: {
-        sidebar: getSidebar.sidebar("uk"),
+        sidebar: sidebar("uk"),
       },
 
       // other locale specific properties...
@@ -141,7 +150,7 @@ export default defineConfig({
   themeConfig: {
     // https://vitepress.dev/reference/default-theme-config
     logo: "/px4-logo.svg",
-    sidebar: getSidebar.sidebar("en"),
+    sidebar: sidebar("en"),
 
     editLink: {
       pattern: "https://crowdin.com/project/px4-user-guide",
@@ -168,8 +177,10 @@ export default defineConfig({
     dynamicNavInitial: navbarData.nav,
 
     // Discontinued pages and repaired links, used by old versions of the docs
-    oldVersionsUrl:
-      "https://raw.githubusercontent.com/PX4/PX4-Autopilot/main/docs/.vitepress/old_versions.json",
+    discontinuedProductsUrl:
+      "https://raw.githubusercontent.com/PX4/PX4-Autopilot/main/docs/.vitepress/discontinued_products.json",
+    externalRedirectsUrl:
+      "https://raw.githubusercontent.com/PX4/PX4-Autopilot/main/docs/.vitepress/external_redirects.json",
 
     socialLinks: [
       { icon: "github", link: "https://github.com/PX4/PX4-Autopilot" },

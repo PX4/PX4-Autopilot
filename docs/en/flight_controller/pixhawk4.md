@@ -4,12 +4,7 @@ discontinued: true
 
 # Holybro Pixhawk 4 (Discontinued)
 
-<Badge type="tip" text="PX4 v1.7" /> <Badge type="info" text="Discontinued" px4_current="v1.18" year="2026"/>
-
-::: warning
-This flight controller has been [discontinued](../flight_controller/autopilot_discontinued.md) and is no longer commercially available.
-It is still supported by PX4.
-:::
+<Badge type="tip" text="PX4 v1.7" />
 
 ::: warning
 PX4 does not manufacture this (or any) autopilot.

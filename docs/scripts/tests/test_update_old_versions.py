@@ -1,6 +1,5 @@
 """Tests for update_old_versions.py. Run with: pytest docs/scripts/tests"""
 
-import json
 import subprocess
 import sys
 from pathlib import Path
@@ -45,10 +44,10 @@ class Repo:
 
     @property
     def data(self):
-        return json.loads((self.path / uov.DATA_FILE).read_text())
+        return uov.load(self.path)
 
     def save(self, **data):
-        (self.path / uov.DATA_FILE).write_text(json.dumps(data))
+        uov.save(self.path, data)
 
     def run(self, *args):
         return uov.main(list(args), root=self.path)
@@ -67,7 +66,11 @@ def test_marked_page(repo):
     repo.write("flight_controller/board", "---\ndiscontinued: true\n---\n\n# Board\n")
     assert repo.run() == 0
     assert repo.data["pages"] == {
-        "flight_controller/board": {"status": "discontinued", "link": "flight_controller/board"}
+        "flight_controller/board": {
+            "status": "discontinued",
+            "link": "flight_controller/board",
+            "discontinuedDate": uov.this_month(),
+        }
     }
 
 
@@ -82,6 +85,7 @@ def test_stub_gets_newest_live_version(repo):
         "flight_controller/board": {
             "status": "discontinued",
             "link": "flight_controller/autopilot_discontinued",
+            "discontinuedDate": uov.this_month(),
             "lastVersion": "v1.17",
         }
     }
@@ -129,6 +133,66 @@ def test_last_version_added_when_live_page_goes(repo):
     repo.write("flight_controller/board", STUB)
     repo.run()
     assert repo.data["pages"]["flight_controller/board"] == {**entry, "lastVersion": "v1.17"}
+
+
+def test_check_finds_marked_page_not_in_file(repo, capsys):
+    repo.write("flight_controller/a", "# A\n")
+    repo.release("1.17")
+    repo.write("flight_controller/a", "---\ndiscontinued: true\n---\n\n# A\n")
+    repo.commit()
+    repo.save(pages={}, links={})
+    assert repo.run("--check") == 1
+    assert "flight_controller/a: marked as discontinued" in capsys.readouterr().out
+    repo.run()
+    assert repo.run("--check") == 0
+
+
+def test_check_date_format(repo, capsys):
+    repo.release("1.17")
+    entry = {"status": "discontinued", "link": "flight_controller/board"}
+    for date, code in (("2026-08", 0), ("2026", 0), ("2026-13", 1), ("Aug 2026", 1)):
+        repo.save(pages={"flight_controller/board": {**entry, "discontinuedDate": date}}, links={})
+        assert repo.run("--check") == code
+
+
+def test_check_supported_is_boolean(repo):
+    repo.release("1.17")
+    entry = {"status": "discontinued", "link": "flight_controller/board"}
+    for supported, code in ((True, 0), (False, 0), ("yes", 1)):
+        repo.save(pages={"flight_controller/board": {**entry, "supported": supported}}, links={})
+        assert repo.run("--check") == code
+
+
+def test_check_product_url_and_marker(repo, capsys):
+    repo.release("1.17")
+    repo.write("flight_controller/board", "---\ndiscontinued: true\n---\n\n# Board\n")
+    entry = {"status": "discontinued", "link": "flight_controller/board"}
+    for url, code in (("https://example.com/board", 0), ("example.com", 1)):
+        repo.save(pages={"flight_controller/board": {**entry, "productUrl": url}}, links={})
+        assert repo.run("--check") == code
+    assert "not marked" not in capsys.readouterr().out
+    repo.write("flight_controller/board", "# Board\n")
+    repo.run("--check")
+    assert "flight_controller/board: page in main is not marked" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("status, replacement, code", [
+    ("discontinued", None, 0),
+    ("discontinued", {"name": "New"}, 0),
+    ("superseded", {"name": "New", "link": "flight_controller/board"}, 0),
+    ("superseded", {"name": "New", "link": "https://example.com/new"}, 0),
+    ("superseded", None, 1),
+    ("superseded", "New", 1),
+    ("discontinued", {"link": "flight_controller/board"}, 1),
+    ("discontinued", {"name": "New", "link": "flight_controller/missing"}, 1),
+])
+def test_check_superseded_by(repo, status, replacement, code):
+    repo.release("1.17")
+    entry = {"status": status, "link": "flight_controller/board"}
+    if replacement:
+        entry["supersededBy"] = replacement
+    repo.save(pages={"flight_controller/board": entry}, links={})
+    assert repo.run("--check") == code
 
 
 def test_check(repo, capsys):

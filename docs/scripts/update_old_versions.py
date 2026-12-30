@@ -1,21 +1,25 @@
 #!/usr/bin/env python3
-"""Update .vitepress/old_versions.json, which keeps old versions of the docs useful.
+"""Update the files in .vitepress/ that keep old versions of the docs useful:
 
-The file is curated: this script adds candidates to it, but never removes or
+- discontinued_products.json: pages for products that have been discontinued
+- external_redirects.json: replacements for external links
+
+The files are curated: this script adds candidates to them, but never removes or
 changes what is already there, so edits made by hand are kept.
 
 Usage:
     update_old_versions.py            Add pages discontinued in, or deleted from, this checkout
     update_old_versions.py --links main..HEAD
                                       Also add external links that were replaced in those commits
-    update_old_versions.py --check    Validate the file and list what needs a decision
+    update_old_versions.py --check    Validate the files and list what needs a decision
 
 Pages in this checkout (which should be up to date with main) are compared with
 every supported release branch, so fetch those from the remote first.
-See docs/en/contribute/docs.md for the file format.
+See docs/en/contribute/docs.md for the file formats.
 """
 
 import argparse
+import datetime
 import json
 import posixpath
 import re
@@ -24,10 +28,13 @@ import sys
 from pathlib import Path
 
 DOCS_DIR = Path(__file__).resolve().parent.parent
-DATA_FILE = ".vitepress/old_versions.json"
-FIRST_RELEASE = (1, 16)  # Older versions of the docs do not read the file
+DATA_FILES = {
+    "pages": ".vitepress/discontinued_products.json",
+    "links": ".vitepress/external_redirects.json",
+}
+FIRST_RELEASE = (1, 16)  # Older versions of the docs do not read the files
 DISCONTINUED_PAGE = "flight_controller/autopilot_discontinued"
-STATUSES = ("discontinued", "review", "ignore")
+STATUSES = ("discontinued", "superseded", "review", "ignore")
 GENERATED = ("msg_docs/",)
 OWN_SITE = "https://docs.px4.io/"
 
@@ -131,11 +138,17 @@ def find_pages(docs):
     return found
 
 
+def this_month():
+    return datetime.date.today().strftime("%Y-%m")
+
+
 def merge_pages(data, found, docs):
     """Add new entries and missing versions. Returns a description of each change."""
     changes = []
     for page, entry in sorted(found.items()):
         if page not in data["pages"]:
+            if entry["status"] == "discontinued":
+                entry["discontinuedDate"] = this_month()
             data["pages"][page] = entry
             changes.append(f"added {page} ({entry['status']})")
     for page, entry in sorted(data["pages"].items()):
@@ -269,39 +282,61 @@ def check_pages(data, docs):
         if status not in STATUSES:
             errors.append(f"{page}: unknown status '{status}'")
         elif status == "review":
-            warnings.append(f"{page}: needs a decision (set status to 'discontinued' or 'ignore')")
+            warnings.append(f"{page}: needs a decision (set status to 'discontinued', 'superseded' or 'ignore')")
         elif status == "discontinued" and not entry.get("link"):
             errors.append(f"{page}: discontinued, but has no link")
+        if not re.fullmatch(r"\d{4}(-(0[1-9]|1[0-2]))?", entry.get("discontinuedDate", "2000")):
+            errors.append(f"{page}: discontinuedDate must be YYYY-MM or YYYY")
+        if not isinstance(entry.get("supported", False), bool):
+            errors.append(f"{page}: supported must be true or false")
+        if not re.fullmatch(r"https?://[^\s/]+\S*", entry.get("productUrl", "https://example.com")):
+            errors.append(f"{page}: productUrl is not an http(s) URL")
+        replacement = entry.get("supersededBy")
+        if replacement is not None or status == "superseded":
+            replacement = replacement if isinstance(replacement, dict) else {}
+            target = replacement.get("link")
+            if not replacement.get("name"):
+                errors.append(f"{page}: supersededBy must have a name")
+            if target and not re.match(r"https?://", target) and not docs.is_live(target):
+                errors.append(f"{page}: supersededBy link '{target}' is not a page in main or an http(s) URL")
+        if status == "discontinued" and docs.is_live(page) and not is_marked_discontinued(docs.text(page)):
+            warnings.append(f"{page}: page in main is not marked with 'discontinued: true'")
         if entry.get("link") and not docs.is_live(entry["link"]):
             errors.append(f"{page}: link '{entry['link']}' is not a page in main")
         if "lastVersion" in entry:
             actual = docs.last_version(page)
             if actual != entry["lastVersion"]:
                 warnings.append(f"{page}: lastVersion is {entry['lastVersion']}, but the release branches have {actual}")
+    for page in sorted(docs.pages()):
+        if page not in data["pages"] and is_marked_discontinued(docs.text(page)):
+            errors.append(f"{page}: marked as discontinued, but not in discontinued_products.json (run this script without --check)")
     return errors, warnings
 
 
-def load(path):
-    data = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
-    return {"pages": {}, "links": {}, **data}
+def load(root):
+    data = {}
+    for key, name in DATA_FILES.items():
+        path = Path(root) / name
+        data[key] = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
+    return data
 
 
-def save(path, data):
-    data = {**data, "pages": dict(sorted(data["pages"].items())), "links": dict(sorted(data["links"].items()))}
-    path.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+def save(root, data):
+    for key, name in DATA_FILES.items():
+        text = json.dumps(dict(sorted(data[key].items())), indent=2, ensure_ascii=False)
+        (Path(root) / name).write_text(text + "\n", encoding="utf-8")
 
 
 def main(argv=None, root=DOCS_DIR):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--links", nargs="+", metavar="REV", default=[],
                         help="add external links replaced in these commits, given as for 'git rev-list' (such as main..HEAD)")
-    parser.add_argument("--check", action="store_true", help="validate the file without changing it")
+    parser.add_argument("--check", action="store_true", help="validate the files without changing them")
     parser.add_argument("--remote", help="remote with the release branches (default: upstream if it exists, or origin)")
     args = parser.parse_args(argv)
 
     docs = Docs(root, args.remote)
-    path = Path(root) / DATA_FILE
-    data = load(path)
+    data = load(root)
 
     if not args.check:
         changes = merge_pages(data, find_pages(docs), docs)
@@ -310,7 +345,7 @@ def main(argv=None, root=DOCS_DIR):
             found, unclear = find_links(docs, args.links)
             link_changes, conflicts = merge_links(data, found, released_links(docs))
             changes += link_changes
-        save(path, data)
+        save(root, data)
         print("\n".join(changes) or "No changes")
         for message in conflicts:
             print(f"warning: not changed: {message}")

@@ -272,7 +272,7 @@ When you add a new page you must also add it to `en/SUMMARY.md`!
 
 The documentation for each release is frozen when it is published, but some information in it goes out of date.
 The following mechanisms help readers of old versions (PX4 v1.16 and later).
-They have no effect in the `main` version.
+Except for the notice on discontinued products, they have no effect in the `main` version.
 
 #### Link to the Latest Version of a Page
 
@@ -292,14 +292,15 @@ The value can be:
 
 #### Mark a Product as Discontinued
 
-Old versions show a banner on pages for products that have since been discontinued.
-Old pages do not need to be changed: they get the list of discontinued pages from [docs/.vitepress/old_versions.json](https://github.com/PX4/PX4-Autopilot/blob/main/docs/.vitepress/old_versions.json) in the `main` branch.
+Pages for discontinued products have a "Discontinued" badge and a warning below the title, and a "✘" in the sidebar.
+These are added automatically, in `main` and in old versions, to pages that are listed as `discontinued` in [docs/.vitepress/discontinued_products.json](https://github.com/PX4/PX4-Autopilot/blob/main/docs/.vitepress/discontinued_products.json).
+Don't write your own.
 
 When a product is discontinued:
 
 1. Do one of the following in `main`:
-   - If the page is still useful, add a warning that the product is discontinued, and add `discontinued: true` to the frontmatter.
-     This also stops later versions showing the banner as well as your warning.
+   - If the page is still useful, add `discontinued: true` to its frontmatter.
+     This tells the script below to list the page: it has no effect by itself.
    - Otherwise replace the page content with `<Redirect to="../flight_controller/autopilot_discontinued" />`.
 
 2. Fetch the release branches from the PX4 repository, and then update the file:
@@ -308,16 +309,34 @@ When a product is discontinued:
    yarn docs:update_old_versions
    ```
 
-The script never changes or removes existing entries, so you can also edit the file.
+The script sets `discontinuedDate` to the current month.
+Change it if you know when the product was discontinued, using the format `YYYY-MM` or `YYYY`, or remove it if the date is not known.
+
+Add `"supported": true` if the code that the product needs, such as its board or driver, is still in the PX4 source tree.
+This adds "It may still be supported by PX4" to the warning.
+Leave it out if you're not sure.
+
+If there is a newer product, add it as `supersededBy`, with a `name` and an optional `link` (a page in `main`, or a URL).
+This adds "It has been superseded by ..." to the warning.
+For a product that has been superseded but is still sold, set the `status` to `superseded`: the page then shows only that information, without the badge and warning.
+
+Add the product `name`, and the manufacturer's page for it as `productUrl` (even if the link is broken).
+These are not shown to readers: they help us work out what the product was, and find replacement links.
+
+The script never changes or removes existing entries, so you can also add pages to the file by hand.
 Pages that have been deleted from `main` are added with the status `review`.
-Change this to `discontinued` (and add a `link` to the page in `main` that readers should see) or to `ignore`.
+Change this to `discontinued` (and add a `link` to the page in `main` that readers should see), `superseded` or `ignore`.
 
 For example:
 
 ```json
 "flight_controller/cuav_v5_nano": {
   "status": "discontinued",
+  "name": "CUAV V5 nano",
+  "productUrl": "https://store.cuav.net/shop/v5-nano/",
   "link": "flight_controller/autopilot_discontinued",
+  "discontinuedDate": "2026-07",
+  "supported": true,
   "lastVersion": "v1.17"
 }
 ```
@@ -326,7 +345,7 @@ Here `lastVersion` is the last release that included the page.
 
 #### Record External Links That Have Moved
 
-Old versions replace external links using the `links` in the same file.
+Old versions replace external links using [docs/.vitepress/external_redirects.json](https://github.com/PX4/PX4-Autopilot/blob/main/docs/.vitepress/external_redirects.json).
 After fixing external links in `main`, add the replacements by running the script with the commits that contain the fixes:
 
 ```sh
