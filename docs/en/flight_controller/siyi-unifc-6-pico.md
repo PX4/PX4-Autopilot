@@ -4,7 +4,7 @@
 
 ::: warning
 PX4 does not manufacture this (or any) autopilot.
-Contact the [manufacturer](https://siyi.biz/) for hardware support or compliance issues.
+Contact the [manufacturer](https://www.siyi.biz/en/home/) for hardware support or compliance issues.
 :::
 
 The _SIYI UniFC 6 PICO_ is a flight controller designed by SIYI Technology.
@@ -39,7 +39,7 @@ This flight controller is [manufacturer supported](../flight_controller/autopilo
 
 ## Where to Buy
 
-Order from [SIYI](https://siyi.biz/).
+Order from [SIYI](https://www.siyi.biz/en/home/).
 
 ## Physical / Mechanical
 

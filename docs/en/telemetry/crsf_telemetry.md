@@ -153,16 +153,16 @@ RC Controllers that support TBS Crossfire and ExpressLRS TX modules:
 
 ## TBS Radio Systems
 
-[TBS Crossfire Radio Systems are listed here](https://www.team-blacksheep.com/shop/cat:cat_crossfire#product_listing).
+[TBS Crossfire Radio Systems are listed here](https://www.team-blacksheep.com/category/rc-link).
 A few options are listed below.
 
 Transmitter modules:
 
-- [TBS CROSSFIRE TX - LONG RANGE R/C TRANSMITTER](https://www.team-blacksheep.com/products/prod:crossfire_tx)
+- [TBS CROSSFIRE TX - LONG RANGE R/C TRANSMITTER](https://www.team-blacksheep.com/product/crossfire-tx)
 
 Receivers:
 
-- [TBS Crossfire Nano RX](https://www.team-blacksheep.com/products/prod:crossfire_nano_rx) - designed for small quadcopters.
+- [TBS Crossfire Nano RX](https://www.team-blacksheep.com/product/crossfire-nano-rx) - designed for small quadcopters.
 
 ## ExpressLRS Radio Systems
 

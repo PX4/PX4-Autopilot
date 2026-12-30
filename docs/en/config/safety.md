@@ -389,7 +389,7 @@ In [Descend mode (FW)](../flight_modes_fw/descend.md), the vehicle first loiters
 VTOLs follow the fixed-wing behaviour above, unless configured to land in hover ([NAV_FORCE_VT](../advanced_config/parameter_reference.md#NAV_FORCE_VT)), in which case they instead first transition to hover and then follow the multicopter behaviour.
 
 <Badge type="tip" text="main (PX4 v2.0)" />You can set [COM_POS_FS_ACT](#COM_POS_FS_ACT) to `Terminate` to engage [Flight termination](#act_term) instead of Descend mode.
-This is is intended for unpiloted vehicles that carry a parachute.
+This is intended for unpiloted vehicles that carry a parachute.
 
 The relevant parameters are:
 

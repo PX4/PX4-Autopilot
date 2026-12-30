@@ -2,5 +2,5 @@
 
 # Modules
 
-This is a placholder for modules docs.
+This is a placeholder for modules docs.
 Built but not in sidebar.

@@ -34,7 +34,7 @@ The following parts are used in this build:
   Many flight controllers require a lower voltage power supply, so if you are using a different controller you may need a DC-to-DC converter to power it from the battery — see [Power Modules & Power Distribution Boards](../power_module/index.md).
   :::
 
-- Receiver: [TBS Crossfire Nano RX](https://www.team-blacksheep.com/products/prod:crossfire_nano_rx?srsltid=AfmBOopvPF1mhPRIS11amSwdKf4OFZlt2ibj7XJwu05kVWt4S_L-ZNuD)
+- Receiver: [TBS Crossfire Nano RX](https://www.team-blacksheep.com/product/crossfire-nano-rx)
 - Power: 3S Lipo Battery
 - GNSS: [Holybro RTK F9P GPS](../gps_compass/rtk_gps_holybro_h-rtk-f9p.md)
 - I2C Splitter

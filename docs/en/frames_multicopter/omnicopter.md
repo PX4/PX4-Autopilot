@@ -24,7 +24,7 @@ The components needed for this build are:
     Any other GPS may work as well, however a helix antenna is expected to perform better for inverted flights.
     :::
   - Any RC receiver
-  - An external Magnetometer. We used the [RM-3100](https://store-drotek.com/893-professional-grade-magnetometer-rm3100.html).
+  - An external Magnetometer. We used the [RM-3100](https://siderion.io/products/rm3100-professional-grade-magnetometer).
   - Telemetry link, e.g. [WiFi](../telemetry/telemetry_wifi.md)
 - Propulsion:
   - Motors: 8x [BrotherHobby LPD 2306.5 2000KV/2450KV/2650KV](https://www.getfpv.com/brotherhobby-lpd-2306-5-2000kv-2450kv-2650kv-motor.html)
