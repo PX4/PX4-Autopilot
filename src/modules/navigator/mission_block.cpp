@@ -691,8 +691,9 @@ MissionBlock::mission_item_to_position_setpoint(const mission_item_s &item, posi
 	}
 
 
-	if (item.frame == navigator_mission_item_s::FRAME_LOCAL_NED) {
+	const bool local_frame = (item.frame == navigator_mission_item_s::FRAME_LOCAL_NED);
 
+	if (local_frame) {
 		// lat/lon/alt are meaningless in this frame; NaN them rather than leaving a stale value,
 		// since some consumers check PX4_ISFINITE(lat/lon/alt) without checking frame.
 		sp->lat = static_cast<double>(NAN);
@@ -701,98 +702,28 @@ MissionBlock::mission_item_to_position_setpoint(const mission_item_s &item, posi
 		sp->x = item.x;
 		sp->y = item.y;
 		sp->z = item.altitude;
-		sp->yaw = item.yaw;
-		sp->course = NAN; // mission items never command a course, only Course mode sets it
-		sp->loiter_radius = (fabsf(item.loiter_radius) > FLT_EPSILON) ? fabsf(item.loiter_radius) :
-				    _navigator->get_default_loiter_rad();
-		sp->loiter_direction_counter_clockwise = item.loiter_radius < 0;
-
-		if (item.acceptance_radius > FLT_EPSILON && PX4_ISFINITE(item.acceptance_radius)) {
-			// if the mission item has a specified acceptance radius, overwrite the default one from parameters
-			sp->acceptance_radius = item.acceptance_radius;
-
-		} else {
-			sp->acceptance_radius = _navigator->get_default_acceptance_radius();
-		}
-
-		// by default, FW guidance logic will take alt acceptance from NAV_FW_ALT_RAD, in some special cases
-		// we override it after this
-		sp->alt_acceptance_radius = NAN;
-
-		sp->cruising_speed = _navigator->get_cruising_speed();
-		sp->cruising_throttle = _navigator->get_cruising_throttle();
-
-		// for fixed wing we don't use cruising_throttle directly anymore, instead we command airspeed setpoints via cruising_speed
-		// we still use cruising throttle here to determine if gliding is enabled
-		sp->gliding_enabled = (_navigator->get_cruising_throttle() < FLT_EPSILON);
-
 		sp->frame = position_setpoint_s::FRAME_LOCAL_NED;
 
+	} else {
+		// Any other frame is treated as global. Most mission items carry one of the WGS84 frames,
+		// but some tools (e.g. QGroundControl's NAV_CMD_LOITER_TO_ALT) use NAV_FRAME_MISSION even
+		// though lat/lon are real coordinates, so this stays the permissive default instead of an
+		// exhaustive whitelist, matching the pre-local-frame behaviour of this function.
+		// x/y/z are meaningless in this frame; NaN them rather than leaving a stale value.
+		sp->x = NAN;
+		sp->y = NAN;
+		sp->z = NAN;
+		sp->lat = item.lat;
+		sp->lon = item.lon;
 
-		switch (item.nav_cmd) {
-		case NAV_CMD_IDLE:
-			sp->type = position_setpoint_s::SETPOINT_TYPE_IDLE;
-			break;
+		if (mission_item_altitude_is_terrain(item)) {
+			set_setpoint_altitude_terrain(*sp, item.altitude);
 
-		case NAV_CMD_TAKEOFF: {
-
-				// if already flying (armed and !landed) treat TAKEOFF like regular POSITION
-				const bool already_flying = (_navigator->get_vstatus()->arming_state == vehicle_status_s::ARMING_STATE_ARMED)
-							    && !_navigator->get_land_detected()->landed && !_navigator->get_land_detected()->maybe_landed
-							    && _navigator->mc_takeoff_completed();
-
-				if (already_flying) {
-
-					sp->type = position_setpoint_s::SETPOINT_TYPE_POSITION;
-
-				} else {
-					sp->type = position_setpoint_s::SETPOINT_TYPE_TAKEOFF;
-
-					// Don't set a yaw setpoint for takeoff, as Navigator doesn't handle the yaw reset.
-					// The yaw setpoint generation is handled by FlightTaskAuto.
-					sp->yaw = NAN;
-				}
-
-				break;
-			}
-
-		case NAV_CMD_LAND:
-			sp->type = position_setpoint_s::SETPOINT_TYPE_LAND;
-			break;
-
-		case NAV_CMD_LOITER_TIME_LIMIT:
-		case NAV_CMD_LOITER_UNLIMITED:
-
-			sp->type = position_setpoint_s::SETPOINT_TYPE_LOITER;
-			break;
-
-		default:
-			sp->type = position_setpoint_s::SETPOINT_TYPE_POSITION;
-			break;
+		} else {
+			set_setpoint_altitude_amsl(*sp, get_absolute_altitude_for_item(item));
 		}
 
-		sp->valid = true;
-		sp->timestamp = hrt_absolute_time();
-
-		return sp->valid;
-	}
-
-	// Any other frame is treated as global. Most mission items carry one of the WGS84 frames,
-	// but some tools (e.g. QGroundControl's NAV_CMD_LOITER_TO_ALT) use NAV_FRAME_MISSION even
-	// though lat/lon are real coordinates, so this stays the permissive default instead of an
-	// exhaustive whitelist, matching the pre-local-frame behaviour of this function.
-	// x/y/z are meaningless in this frame; NaN them rather than leaving a stale value.
-	sp->x = NAN;
-	sp->y = NAN;
-	sp->z = NAN;
-	sp->lat = item.lat;
-	sp->lon = item.lon;
-
-	if (mission_item_altitude_is_terrain(item)) {
-		set_setpoint_altitude_terrain(*sp, item.altitude);
-
-	} else {
-		set_setpoint_altitude_amsl(*sp, get_absolute_altitude_for_item(item));
+		sp->frame = position_setpoint_s::FRAME_GLOBAL;
 	}
 
 	sp->yaw = item.yaw;
@@ -855,7 +786,9 @@ MissionBlock::mission_item_to_position_setpoint(const mission_item_s &item, posi
 		break;
 
 	case NAV_CMD_LOITER_TO_ALT:
-		set_setpoint_altitude_amsl(*sp, _navigator->get_global_position()->alt);
+		if (!local_frame) {
+			set_setpoint_altitude_amsl(*sp, _navigator->get_global_position()->alt);
+		}
 
 	// FALLTHROUGH
 	case NAV_CMD_LOITER_TIME_LIMIT:
@@ -871,7 +804,6 @@ MissionBlock::mission_item_to_position_setpoint(const mission_item_s &item, posi
 
 	sp->valid = true;
 	sp->timestamp = hrt_absolute_time();
-	sp->frame = position_setpoint_s::FRAME_GLOBAL;
 
 	return sp->valid;
 }
