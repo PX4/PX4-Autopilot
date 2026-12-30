@@ -46,6 +46,8 @@
 #include "navigator.h"
 
 #include <mathlib/mathlib.h>
+#include <px4_platform_common/events.h>
+#include <systemlib/mavlink_log.h>
 
 RtlMissionSafePointFollow::RtlMissionSafePointFollow(Navigator *navigator) :
 	// The items come from the route cache, so no Dataman window.
@@ -74,15 +76,28 @@ void RtlMissionSafePointFollow::planRoute(const mission_s &mission)
 		return;
 	}
 
+	const vehicle_global_position_s &global_position = *_navigator->get_global_position();
+	const vehicle_local_position_s &local_position = *_navigator->get_local_position();
+
 	mission_route::RtlRouteRequest request{};
-	fillRouteRequest(request);
+	request.vehicle_position = {global_position.lat, global_position.lon, global_position.alt};
 	request.mission_index = math::max(mission.current_seq, int32_t{0});
+	request.is_fixed_wing = isFixedWing();
+	request.projection_search_distance_m = request.is_fixed_wing ? _param_mis_fw_seg_dist.get()
+					       : _param_mis_mc_seg_dist.get();
+	request.fw_u_turn_penalty_m = _param_mis_fw_uturn_pen.get();
 	request.safe_point_projection_search_distance_m = _param_rtl_rp_seg_dist.get();
 	request.safe_point_arrival_height_m = _param_rtl_descend_alt.get();
+	request.acceptance_radius_m = _navigator->get_acceptance_radius();
 	// A fixed-wing waits and lands on a circle around a rally point or Home, a multicopter above it.
 	const float goal_circle_radius_m = request.is_fixed_wing ? _param_rtl_loiter_rad.get() : 0.f;
 	request.direct_goal_acceptance_radius_m = goal_circle_radius_m + request.acceptance_radius_m;
 	request.altitude_acceptance_radius_m = _navigator->get_altitude_acceptance_radius();
+	request.home_altitude_amsl = home_position.valid_alt ? home_position.alt : NAN;
+
+	if (local_position.v_xy_valid) {
+		request.velocity_ne_m_s = {local_position.vx, local_position.vy};
+	}
 
 	if (home_position.valid_hpos) {
 		request.home_lat = home_position.lat;
@@ -137,6 +152,12 @@ void RtlMissionSafePointFollow::on_activation()
 		// No route: hold, without ending Return or the mission, until RTL finds one.
 		holdForRoute();
 		return;
+	}
+
+	if (_plan.returns_to_approach) {
+		mavlink_log_warning(_navigator->get_mavlink_log_pub(), "Flying back to approach waypoint before landing\t");
+		events::send(events::ID("rtl_route_back_to_approach"), events::Log::Warning,
+			     "Flying back to approach waypoint before landing");
 	}
 
 	setMissionIndex(_plan.first_mission_item_index);
@@ -553,7 +574,7 @@ void RtlMissionSafePointFollow::addRemainingLegsToTimeEstimate()
 
 	float arrival_alt = alt;
 
-	if (step == WorkItemType::WORK_ITEM_TYPE_MOVE_TO_LAND) {
+	if (step == WorkItemType::WORK_ITEM_TYPE_MOVE_TO_LAND || step == WorkItemType::WORK_ITEM_TYPE_MOVE_TO_LOITER) {
 		arrival_alt = get_absolute_altitude_for_item(_mission_item);
 
 	} else if (!goal_steps && _plan.usesFinalLegShortcut()) {

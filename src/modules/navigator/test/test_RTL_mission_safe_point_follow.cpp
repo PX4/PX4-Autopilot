@@ -1567,29 +1567,33 @@ TEST_F(RtlRouteFixedWingTest, PassingTheBranchInPointEndsTheJoin)
 	expectStep({Step::Route, 200.f, 200.f, kRouteAlt, 2, true}, follower);
 }
 
-// WHY: the branch-in point can also be the first route waypoint. Example: above the landing leg, Return flies back to the
-// approach waypoint. Setting that waypoint must not end the line, or a vehicle that passed beside it turns back and can
-// circle around it for good.
-// WHAT: it passes the approach waypoint 30 m beside it and lands.
+// Join the landing leg, fly back to the approach waypoint and start the descent from there.
 TEST_F(RtlRouteFixedWingTest, PassingTheApproachWaypointStartsTheLanding)
 {
-	std::vector<mission_item_s> items = squareMission();
-	items[3].acceptance_radius = 25.f; // so its setpoint differs from the one of the branch-in point
 	RtlMissionSafePointFollow follower{&_navigator};
-	moveTo(0.f, 120.f, kRouteAlt);
-	start(follower, loadRoute(items, {}, 4));
-	expectStep({Step::Join, 0.f, 200.f, kRouteAlt, 3, false}, follower);
+	moveTo(30.f, 120.f, kRouteAlt);
+	navigator_test::EventRecorder route_events;
+	follower.run(false);
+	follower.planRoute(loadRoute(squareMission(), {}, 4));
+	EXPECT_NEAR(follower.calc_rtl_time_estimate().time_estimate, (30.f + 80.f) / kAirspeed + 60.f / kSinkRate, 0.1f);
+	EXPECT_FALSE(route_events.sent(events::ID("rtl_route_back_to_approach")));
 
-	moveTo(30.f, 205.f, kRouteAlt);
 	follower.run(true);
+	expectStep({Step::Join, 0.f, 120.f, kRouteAlt, 3, false}, follower);
+	EXPECT_TRUE(route_events.sent(events::ID("rtl_route_back_to_approach")));
+	reachStep(follower);
+
 	expectStep({Step::Route, 0.f, 200.f, kRouteAlt, 3, true}, follower);
 	expectLineFrom(0.f, 120.f);
 
+	moveTo(30.f, 205.f, kRouteAlt);
 	follower.run(true);
 	expectStep({Step::Land, 0.f, 100.f, kHomeAlt, 4, true}, follower);
+	expectLineFrom(0.f, 200.f);
+	EXPECT_FALSE(route_events.sent(events::ID("rtl_route_back_to_approach")));
 }
 
-// WHAT: the same at a route corner, here with the branch-in point 0.5 m before it.
+// WHAT: a route corner with the branch-in point 0.5 m before it.
 TEST_F(RtlRouteFixedWingTest, PassingARouteCornerContinuesOnTheRoute)
 {
 	RtlMissionSafePointFollow follower{&_navigator};
@@ -1694,6 +1698,21 @@ TEST_F(RtlRouteFixedWingTest, EstimateOnTheWayToTheCircleCountsTheRemainingSteps
 	expectStep({Step::MoveToLoiter, 100.f, 230.f, kRouteAlt, 3, false}, follower);
 	moveTo(100.f, 215.f, kRouteAlt);
 	EXPECT_NEAR(follower.calc_rtl_time_estimate().time_estimate, 15.f / kAirspeed + 60.f / kSinkRate + 5.f, 0.1f);
+}
+
+// On a shortcut from above the final leg, descent starts on the way to the circle, also in the active estimate.
+TEST_F(RtlRouteFixedWingTest, EstimateKeepsTheDescentOnTheWayToTheCircle)
+{
+	setParam("RTL_LAND_DELAY", 0.f);
+	RtlMissionSafePointFollow follower{&_navigator};
+	moveTo(101.f, 215.f, kRouteAlt + 60.f);
+	follower.run(false);
+	follower.planRoute(loadRoute(squareMission(), {rallyPoint(100.f, 330.f)}, 3));
+	const auto before = follower.calc_rtl_time_estimate();
+	ASSERT_TRUE(before.valid);
+	follower.run(true);
+	ASSERT_EQ(FollowerPeer::workItem(follower), WorkItemType::WORK_ITEM_TYPE_MOVE_TO_LOITER);
+	EXPECT_NEAR(follower.calc_rtl_time_estimate().time_estimate, before.time_estimate, 0.1f);
 }
 
 // WHAT: 10 m above the rally point it climbs to RTL_DESCEND_ALT on the circle before it lands, also without a delay.
@@ -1853,8 +1872,8 @@ INSTANTIATE_TEST_SUITE_P(
 		ActivationCase{"FixedWingFliesOnInsteadOfAUTurn", 200.f, 100.f, 2, {rallyPoint(150.f, -30.f), rallyPoint(100.f, 230.f)}, {Step::Join, 200.f, 100.f, kRouteAlt, 2, false}, 1, 30.f, 50.f, kFixedWing, 30.f, 15.f},
 		ActivationCase{"FixedWingTurnsForACheapUTurn", 200.f, 100.f, 2, {rallyPoint(150.f, -30.f), rallyPoint(100.f, 230.f)}, {Step::Join, 200.f, 100.f, kRouteAlt, 1, false}, 0, 30.f, 50.f, kFixedWing, 30.f, 15.f, 20.f},
 		ActivationCase{"MulticopterTurnsBack", 200.f, 100.f, 2, {rallyPoint(150.f, -30.f), rallyPoint(100.f, 230.f)}, {Step::Join, 200.f, 100.f, kRouteAlt, 1, false}, 0, 30.f, 50.f, kMulticopter, 30.f, 15.f},
-		// Halfway along the last leg: a fixed-wing goes back to its start, for the whole approach.
-		ActivationCase{"FixedWingStartsTheApproachAgain", 0.f, 150.f, 4, {}, {Step::Join, 0.f, 200.f, kRouteAlt, 3, false}, UINT8_MAX, 30.f, 30.f, kFixedWing}),
+		// The join stays halfway along the landing leg and the first mission item is the approach waypoint.
+		ActivationCase{"FixedWingStartsTheApproachAgain", 0.f, 150.f, 4, {}, {Step::Join, 0.f, 150.f, kRouteAlt, 3, false}, UINT8_MAX, 30.f, 30.f, kFixedWing}),
 	[](const ::testing::TestParamInfo<ActivationCase> &param_info)
 {
 	return std::string(param_info.param.test_name);

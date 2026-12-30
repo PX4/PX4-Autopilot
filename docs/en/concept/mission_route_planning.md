@@ -380,10 +380,10 @@ A fixed-wing follows the rules above, with these differences:
 - It circles where a multicopter climbs in place or holds without a plan.
   It also circles at the branch-in point to lose height, if it arrives there more than [NAV_FW_ALT_RAD](../advanced_config/parameter_reference.md#NAV_FW_ALT_RAD) too high.
   The radius is [NAV_LOITER_RAD](../advanced_config/parameter_reference.md#NAV_LOITER_RAD), and these circles are not checked against the geofence.
-- On the route it avoids U-turns: turning back counts as [MIS_FW_UTURN_PEN](../advanced_config/parameter_reference.md#MIS_FW_UTURN_PEN) longer.
-  For example, with one rally point 1 km behind the vehicle and another 3 km ahead, the default of 4000 m sends the vehicle to the one ahead.
-  Farther beside the route than the waypoint acceptance radius, the vehicle has to turn towards the route first, so both directions cost the same.
-- It flies the final leg at least `RTL_DESCEND_ALT` above the goal, also for Home.
+- Return penalises U-turns by adding [MIS_FW_UTURN_PEN](../advanced_config/parameter_reference.md#MIS_FW_UTURN_PEN) to the distance it uses to compare routes.
+  For example, with the default penalty of 4000 m, Return chooses a rally point 3 km ahead over one 1 km behind.
+  When the vehicle is farther from the route than the waypoint acceptance radius (minimum 5 m), the penalty does not affect the choice of direction.
+- It flies the final leg to a rally point or Home at least `RTL_DESCEND_ALT` above the goal (a multicopter flies to Home at the altitude of the mission's first position item).
 - At a rally point or Home, it flies to a circle with the radius [RTL_LOITER_RAD](../advanced_config/parameter_reference.md#RTL_LOITER_RAD) around the goal.
   On this circle it descends to `RTL_DESCEND_ALT` above the goal, waits for `RTL_LAND_DELAY`, and lands as in [Land mode](../flight_modes_fw/land.md).
   Fixed-wing airframes set `RTL_LAND_DELAY` to -1 by default: the vehicle then keeps circling and does not land.
@@ -391,8 +391,9 @@ A fixed-wing follows the rules above, with these differences:
   If you change `RTL_LOITER_RAD` during Return, switch to another mode and back to Return, so that the new circle is checked.
 - If Return starts within `RTL_LOITER_RAD` plus the waypoint acceptance radius of the rally point or Home, the vehicle is already on the circle and continues from there.
   Below `RTL_DESCEND_ALT` above the goal, it climbs on the circle first.
-- At a mission landing, it needs the whole leg to the landing item to line up and descend, so it joins that leg only at its start.
-  For example, if Return starts above the landing point after an aborted landing, the vehicle first flies back to the last waypoint before the landing item.
+- If Return joins the leg to the mission landing, it uses the approach waypoint (the last position item before `LAND`) as the start of the planned descent.
+  If the join is more than one waypoint acceptance radius past that waypoint, Return warns the operator and flies back along the leg before turning towards the landing point.
+  Allow room for the turn at the waypoint, as the geofence check only covers the straight legs.
 - If an upload or a new Home arrives during its final descent, it finishes the landing instead of holding near the ground.
   At a mission landing, the final descent is the whole leg to the landing item.
 

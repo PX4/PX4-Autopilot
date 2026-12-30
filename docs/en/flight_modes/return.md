@@ -232,7 +232,8 @@ The vehicle:
 - [Lands or waits](#loiter-landing-at-destination) at the rally point or Home as the other return types do.
   At the mission landing it lands as Mission mode does, without the landing delay.
 
-A fixed-wing circles around the rally point or Home, and avoids U-turns on the way there; see [Fixed-Wing](../concept/mission_route_planning.md#route-following-fixed-wing).
+For a [fixed-wing](../concept/mission_route_planning.md#route-following-fixed-wing), Return penalises U-turns when comparing routes.
+The aircraft circles around the rally point or Home on arrival.
 
 The rally points need no landing approach.
 A rally point is not used if the geofence blocks the flight from the route to `RTL_DESCEND_ALT` above it.

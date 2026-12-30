@@ -143,9 +143,6 @@ protected:
 	 * _vehicle_status_sub of this class is updated at other times, so do not test both in one condition.
 	 */
 	bool isFixedWing() const;
-
-	/** The planner inputs that Mission and Return share: where the vehicle is, how it flies and its leg search margin. */
-	void fillRouteRequest(mission_route::MissionResumeRequest &request) const;
 #else
 	static constexpr bool waitingForRoute() { return false; }
 	static constexpr bool joiningRoute() { return false; }
@@ -689,11 +686,6 @@ private:
 
 	DEFINE_PARAMETERS_CUSTOM_PARENT(
 		ModuleParams,
-#if CONFIG_NAVIGATOR_FULL_MISSION_CACHE_SIZE > 0
-		(ParamFloat<px4::params::MIS_MC_SEG_DIST>) _param_mis_mc_seg_dist,
-		(ParamFloat<px4::params::MIS_FW_SEG_DIST>) _param_mis_fw_seg_dist,
-		(ParamFloat<px4::params::MIS_FW_UTURN_PEN>) _param_mis_fw_uturn_pen,
-#endif // CONFIG_NAVIGATOR_FULL_MISSION_CACHE_SIZE
 		(ParamInt<px4::params::MIS_MNT_YAW_CTL>) _param_mis_mnt_yaw_ctl
 	)
 

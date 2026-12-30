@@ -580,25 +580,26 @@ TEST_F(MissionRoutePlannerTest, BlockedDirectLandingCannotFallBackToAnAlreadyRea
 	EXPECT_EQ(plan.goal_type, mission_route::GoalType::kNone);
 }
 
-// WHY: a fixed-wing needs the whole leg to the LAND item to line up and descend.
-// WHAT: halfway along that leg and above the land point, Return goes back to the start of the leg, if the way there is
-// clear of the fence. A multicopter joins where it is. Beside the leg before, a fixed-wing joins there too.
+// A fixed-wing joins at the projection and flies back to the approach waypoint before LAND.
+// A multicopter can go straight from the projection to LAND.
 TEST_F(MissionRoutePlannerTest, FixedWingFliesTheWholeLandingLeg)
 {
 	const std::vector<mission_item_s> mission{
 		makePositionItemFromOffset(kBaseLat, kBaseLon, 0.f, 0.f, kAlt),
 		makePositionItemFromOffset(kBaseLat, kBaseLon, 0.f, 600.f, kAlt),
-		makeLandItemFromOffset(kBaseLat, kBaseLon, 600.f, 600.f, kAlt - 50.f),
+		makeLandItemFromOffset(kBaseLat, kBaseLon, 800.f, 600.f, kAlt - 50.f),
 	};
 	const VectorProvider provider = makeRouteProvider(mission, {});
-	const auto approach_start = makePositionFromOffset(kBaseLat, kBaseLon, 0.f, 600.f, kAlt);
 	mission_route::RtlRoutePlan plan{};
 
-	for (const float north_m : {300.f, 600.f}) {
+	for (const float north_m : {5.f, 400.f, 800.f}) {
 		SCOPED_TRACE(north_m);
+		const auto projection = makePositionFromOffset(kBaseLat, kBaseLon, north_m, 600.f, kAlt);
 		auto request = makeRtlRouteRequest(makePositionFromOffset(kBaseLat, kBaseLon, north_m, 605.f, kAlt), 2);
+		const bool at_approach_waypoint = north_m <= request.acceptance_radius_m;
 		ASSERT_EQ(MissionRoutePlanner{provider}.planRtlRoute(request, plan), mission_route::FailureReason::kNone);
 		EXPECT_EQ(plan.first_mission_item_index, 2);
+		EXPECT_FALSE(plan.returns_to_approach);
 
 		request.is_fixed_wing = true;
 		RecordingPathChecker checker;
@@ -607,16 +608,20 @@ TEST_F(MissionRoutePlannerTest, FixedWingFliesTheWholeLandingLeg)
 		EXPECT_EQ(plan.goal_type, mission_route::GoalType::kMissionLand);
 		EXPECT_EQ(plan.first_mission_item_index, 1);
 		EXPECT_FALSE(plan.skipsRoute());
-		EXPECT_NEAR(plan.join_position.lat, approach_start.lat, 1e-7);
-		EXPECT_NEAR(plan.join_position.lon, approach_start.lon, 1e-7);
-		EXPECT_FLOAT_EQ(plan.join_position.alt, approach_start.alt);
-		EXPECT_EQ(checker.path_checks, 1u);
-		EXPECT_DOUBLE_EQ(checker.checked_end.lat, plan.join_position.lat);
-		EXPECT_DOUBLE_EQ(checker.checked_end.lon, plan.join_position.lon);
+		EXPECT_FALSE(plan.direction_reversed);
+		EXPECT_EQ(plan.returns_to_approach, !at_approach_waypoint);
+		EXPECT_NEAR(plan.join_position.lat, projection.lat, 1e-7);
+		EXPECT_NEAR(plan.join_position.lon, projection.lon, 1e-7);
+		EXPECT_FLOAT_EQ(plan.join_position.alt, projection.alt);
+		EXPECT_EQ(checker.path_checks, 0u);
 
-		checker.path_clear = false;
-		EXPECT_EQ(planner.planRtlRoute(request, plan), mission_route::FailureReason::kNoValidPath);
-		EXPECT_FALSE(plan.valid());
+		// Home is 600 m from the approach waypoint and LAND is 800 m away. Within 10 m of the waypoint,
+		// only Home needs a U-turn, so the aircraft continues towards LAND.
+		setHome(request, 0.f, 0.f, kAlt - 50.f);
+		request.velocity_ne_m_s = {15.f, 0.f};
+		ASSERT_EQ(planner.planRtlRoute(request, plan), mission_route::FailureReason::kNone);
+		EXPECT_EQ(plan.goal_type, at_approach_waypoint ? mission_route::GoalType::kMissionLand : mission_route::GoalType::kHome);
+		EXPECT_FALSE(plan.returns_to_approach);
 	}
 
 	auto request = makeRtlRouteRequest(makePositionFromOffset(kBaseLat, kBaseLon, 5.f, 300.f, kAlt), 1);
