@@ -168,7 +168,7 @@ static int power_button_state_notification_cb(board_power_button_state_notificat
 static bool send_vehicle_command(const uint32_t cmd, const float param1 = NAN, const float param2 = NAN,
 				 const float param3 = NAN,  const float param4 = NAN, const double param5 = static_cast<double>(NAN),
 				 const double param6 = static_cast<double>(NAN), const float param7 = NAN,
-				 const uint8_t frame = vehicle_command_s::VEHICLE_FRAME_GLOBAL)
+				 const uint8_t frame = vehicle_command_s::FRAME_GLOBAL)
 {
 	vehicle_command_s vcmd{};
 	vcmd.command = cmd;
@@ -453,7 +453,7 @@ int Commander::custom_command(int argc, char *argv[])
 		uORB::SubscriptionData<vehicle_command_ack_s> vehicle_command_ack_sub{ORB_ID(vehicle_command_ack)};
 		send_vehicle_command(vehicle_command_s::VEHICLE_CMD_NAV_TAKEOFF, NAN, NAN, NAN, NAN,
 				     static_cast<double>(NAN), static_cast<double>(NAN), NAN,
-				     vehicle_command_s::VEHICLE_FRAME_LOCAL_NED);
+				     vehicle_command_s::FRAME_LOCAL_NED);
 
 		if (wait_for_vehicle_command_reply(vehicle_command_s::VEHICLE_CMD_NAV_TAKEOFF, vehicle_command_ack_sub)) {
 			send_vehicle_command(vehicle_command_s::VEHICLE_CMD_COMPONENT_ARM_DISARM,
@@ -1258,7 +1258,7 @@ Commander::handle_command(const vehicle_command_s &cmd)
 		break;
 
 	case vehicle_command_s::VEHICLE_CMD_NAV_TAKEOFF: {
-			const bool local_frame_takeoff = (cmd.frame == vehicle_command_s::VEHICLE_FRAME_LOCAL_NED);
+			const bool local_frame_takeoff = (cmd.frame == vehicle_command_s::FRAME_LOCAL_NED);
 
 			// reject takeoff commands requesting a global frame takeoff with a valid altitude setpoint but without
 			// valid global position. This is to guard against vehicle's taking off using local coordinates with

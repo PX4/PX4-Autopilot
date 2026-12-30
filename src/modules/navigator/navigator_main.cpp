@@ -844,7 +844,7 @@ void Navigator::run()
 
 			} else if (cmd.command == vehicle_command_s::VEHICLE_CMD_NAV_TAKEOFF) {
 
-				const bool explicit_local_frame = (cmd.frame == vehicle_command_s::VEHICLE_FRAME_LOCAL_NED);
+				const bool explicit_local_frame = (cmd.frame == vehicle_command_s::FRAME_LOCAL_NED);
 
 				// A rotary-wing global-frame takeoff with no altitude requested and no global
 				// position to interpret param5/param6 against falls back to a local-frame
