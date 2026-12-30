@@ -299,7 +299,7 @@ You won't usually need to write the entry yourself: a script adds any product pa
 
 When a product is discontinued:
 
-1. Update its page in `main`:
+1. Update its page in `main`, and any other page that is only about that product, such as its wiring quick start:
    - If the page is still useful, keep it and add this metadata to the top of the page:
 
      ```md
