@@ -107,6 +107,14 @@ BlueROV2 не йде з предвстановленою версією з PX4.
 
 <!-- what other tuning/testing/ etc? -->
 
+## Симуляція
+
+You can simulate the [BlueROV2 Heavy](../sim_gazebo_gz/vehicles.md#bluerov2-heavy) in [Gazebo](../sim_gazebo_gz/index.md):
+
+```sh
+make px4_sitl gz_uuv_bluerov2_heavy
+```
+
 ## Відео
 
 <lite-youtube videoid="1sUaURmlmT8" title="PX4 on BlueRov Demo"/>
