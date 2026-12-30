@@ -24,6 +24,26 @@ parameters:
       min: 0
       decimal: 1
       increment: 1
+    MIS_FW_SEG_DIST:
+      description:
+        short: Leg search margin of the fixed-wing route Return
+        long: As MIS_MC_SEG_DIST, for a fixed-wing with RTL_TYPE 7. Set it above NAV_LOITER_RAD, so that a vehicle on a circle keeps to its leg.
+      type: float
+      default: 150.0
+      unit: m
+      min: 0
+      decimal: 1
+      increment: 10
+    MIS_FW_UTURN_PEN:
+      description:
+        short: Extra route length that a fixed-wing accepts to avoid a U-turn
+        long: With RTL_TYPE 7, turning back on the route counts as this much longer. With a rally point 1 km behind and one 3 km ahead, 4000 m flies on to the one ahead.
+      type: float
+      default: 4000.0
+      unit: m
+      min: 0
+      decimal: 1
+      increment: 100
 - group: Return Mode
   definitions:
     RTL_RP_SEG_DIST:

@@ -725,8 +725,7 @@ bool FeasibilityChecker::checkDistancesBetweenWaypoints(const mission_item_s &mi
 				mission_item.lat, mission_item.lon,
 				_last_lat, _last_lon);
 
-
-		if (dist_between_waypoints < 0.05f &&
+		if (dist_between_waypoints < kMissionPointToleranceM &&
 		    (mission_item.nav_cmd == NAV_CMD_CONDITION_GATE || _last_cmd == NAV_CMD_CONDITION_GATE)) {
 
 			/* Waypoints and gate are at the exact same position, which indicates an
@@ -736,8 +735,8 @@ bool FeasibilityChecker::checkDistancesBetweenWaypoints(const mission_item_s &mi
 					     "Distance between waypoint and gate too close: %d meters\t",
 					     (int)dist_between_waypoints);
 			events::send<float, float>(events::ID("navigator_mis_wp_gate_too_close"), {events::Log::Error, events::LogInternal::Info},
-						   "Distance between waypoint and gate too close: {1:.3m} (minimum: {2:.3m})", dist_between_waypoints, 0.05f);
-
+						   "Distance between waypoint and gate too close: {1:.3m} (minimum: {2:.3m})",
+						   dist_between_waypoints, kMissionPointToleranceM);
 
 			return false;
 		}

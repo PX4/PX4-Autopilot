@@ -168,10 +168,8 @@ bool uTurnRequired(const MissionResumeRequest &request, const ProjectionContext 
 		return false;
 	}
 
-	const matrix::Vector2f velocity_ne{request.velocity_north_m_s, request.velocity_east_m_s};
-
 	// Without valid vel, cannot compare current course to desired course
-	if (!velocity_ne.isAllFinite()) {
+	if (!request.velocity_ne_m_s.isAllFinite()) {
 		return false;
 	}
 
@@ -182,21 +180,12 @@ bool uTurnRequired(const MissionResumeRequest &request, const ProjectionContext 
 	}
 
 	// If static, u-turn is done in place
-	if (velocity_ne.norm_squared() <= FLT_EPSILON || desired_course.norm_squared() <= FLT_EPSILON) {
+	if (request.velocity_ne_m_s.norm_squared() <= FLT_EPSILON || desired_course.norm_squared() <= FLT_EPSILON) {
 		return false;
 	}
 
 	// Velocity opposing the desired course requires a u-turn.
-	return velocity_ne.dot(desired_course) < 0.f;
-}
-
-FirstRouteItem firstRouteItem(const SegmentEndpoint &endpoint, const Position &position)
-{
-	FirstRouteItem item{};
-	item.index = endpoint.idx;
-	item.nav_cmd = endpoint.nav_cmd;
-	item.position = position;
-	return item;
+	return request.velocity_ne_m_s.dot(desired_course) < 0.f;
 }
 
 RoutePath solveShortestRoutePath(float goal_dist_along_route_m, const MissionResumeRequest &request,
@@ -234,10 +223,11 @@ RoutePath solveShortestRoutePath(float goal_dist_along_route_m, const MissionRes
 		choose_segment_start = will_fly_reverse;
 	}
 
-	const RouteProjectionCandidate &route_projection = projection_context.route_projection;
+	const Segment &segment = projection_context.route_projection.segment;
+	const SegmentPositions &positions = projection_context.route_segment_positions;
 	path.first_item = choose_segment_start
-			  ? firstRouteItem(route_projection.segment.start, projection_context.route_segment_positions.start)
-			  : firstRouteItem(route_projection.segment.end, projection_context.route_segment_positions.end);
+			  ? FirstRouteItem{segment.start.idx, segment.start.nav_cmd, positions.start}
+			  : FirstRouteItem{segment.end.idx, segment.end.nav_cmd, positions.end};
 
 	return path;
 }
@@ -267,17 +257,18 @@ RoutePath solveShortestRoutePathFromActiveLoop(float goal_dist_along_route_m,
 				 && projection_context.route_projection.segment.has_remaining_repeats)
 				|| path_a_cost < path_b_cost;
 
-	const RouteProjectionCandidate &loop_edge = projection_context.route_projection;
+	const Segment &segment = projection_context.route_projection.segment;
+	const SegmentPositions &positions = projection_context.route_segment_positions;
 	RoutePath path{};
 
 	if (use_path_a) {
-		path.first_item = firstRouteItem(loop_edge.segment.end, projection_context.route_segment_positions.end);
+		path.first_item = {segment.end.idx, segment.end.nav_cmd, positions.end};
 		path.direction_reversed = mustFlyReverse(goal_dist_along_route_m,
 					  projection_context.loop_bounds.end_dist_along_route_m, direction_mode);
 		path.total_cost_m = path_a_cost;
 
 	} else {
-		path.first_item = firstRouteItem(loop_edge.segment.start, projection_context.route_segment_positions.start);
+		path.first_item = {segment.start.idx, segment.start.nav_cmd, positions.start};
 		path.direction_reversed = mustFlyReverse(goal_dist_along_route_m,
 					  projection_context.loop_bounds.start_dist_along_route_m, direction_mode);
 		path.total_cost_m = path_b_cost;
@@ -441,24 +432,28 @@ FailureReason selectSafePoint(const Provider &provider,
 	return plan.goal_type != GoalType::kNone ? FailureReason::kNone : scan_failure_reason;
 }
 
-// Fill the empty plan with Home or the mission landing, whichever is the shorter flight.
-// Returns kGeofenceUnavailable when the leg to Home cannot be checked.
+// Choose the shorter route to Home or the mission landing, including any U-turn penalty.
+// The mission landing wins a tie.
 FailureReason selectHomeOrMissionLanding(const Provider &provider,
 		const PathChecker *path_checker,
 		const RtlRouteRequest &request,
 		const ProjectionContext &projection_context,
 		RtlRoutePlan &plan,
-		RoutePath &goal_path)
+		RoutePath &selected_path)
 {
 	const float home_altitude_amsl = request.home_altitude_amsl;
 	const Position home{request.home_lat, request.home_lon, home_altitude_amsl};
 	Position route_start{};
 	const mission_item_s *start_item = home.valid() ? provider.missionItem(projection_context.route_start_index) : nullptr;
 
-	// As RTL_TYPE 2 and 4: back along the route to its first position item, then level to Home. That item must be
-	// above Home, as the leg to Home is flown at its altitude.
+	// Fly back to the first position item, then level to Home. At Home altitude that leg would arrive at ground level.
 	if (start_item != nullptr && extractMissionPosition(*start_item, home_altitude_amsl, route_start)
 	    && (route_start.alt > home.alt)) {
+		if (request.is_fixed_wing) {
+			// It circles above Home, so it arrives as high as above a rally point. Example: not at the 25 m of a TAKEOFF item.
+			route_start.alt = math::max(route_start.alt, home.alt + request.safe_point_arrival_height_m);
+		}
+
 		bool leg_clear = true;
 
 		if (path_checker && !path_checker->checkHomeLeg(route_start, home, leg_clear)) {
@@ -470,30 +465,47 @@ FailureReason selectHomeOrMissionLanding(const Provider &provider,
 			plan.goal_position = home;
 			plan.branch_off_position = route_start;
 			plan.branch_off_mission_item_index = projection_context.route_start_index;
-			goal_path = findShortestPathAlongRoute(0.f, request, projection_context, PathDirectionMode::kForceReverse,
-							       GoalProjectionLocation::kOutsideActiveLoopJump);
-			goal_path.total_cost_m += get_distance_to_next_waypoint(route_start.lat, route_start.lon, home.lat, home.lon);
+			selected_path = findShortestPathAlongRoute(0.f, request, projection_context, PathDirectionMode::kForceReverse,
+					GoalProjectionLocation::kOutsideActiveLoopJump);
+			selected_path.total_cost_m += get_distance_to_next_waypoint(route_start.lat, route_start.lon, home.lat, home.lon);
 		}
 	}
 
 	const mission_item_s *land_item = provider.missionItem(projection_context.route_end_index);
 	Position land_position{};
 
-	// The route ends at the first landing item, if the mission has one.
+	// A mission can end at a waypoint without a landing command.
 	if (land_item != nullptr
 	    && isLandingCmd(land_item->nav_cmd)
 	    && extractMissionPosition(*land_item, home_altitude_amsl, land_position)) {
-		const RoutePath path_to_land = findShortestPathAlongRoute(projection_context.route_length, request,
-					       projection_context, PathDirectionMode::kForceNominal,
-					       GoalProjectionLocation::kOutsideActiveLoopJump);
+		RoutePath path_to_land = findShortestPathAlongRoute(projection_context.route_length, request,
+					 projection_context, PathDirectionMode::kForceNominal,
+					 GoalProjectionLocation::kOutsideActiveLoopJump);
 
-		// The landing wins a tie.
-		if (plan.goal_type == GoalType::kNone || path_to_land.total_cost_m <= goal_path.total_cost_m) {
+		const RouteProjectionCandidate &projection = projection_context.route_projection;
+		const bool join_on_landing_leg = request.is_fixed_wing && isLandingCmd(path_to_land.first_item.nav_cmd);
+		const bool returns_to_approach = join_on_landing_leg && projection.dist.along_segment_m > request.acceptance_radius_m;
+
+		// The projection has the approach waypoint's altitude. Use the waypoint as the start of the descent
+		// so the aircraft has the full landing leg to lose that height.
+		if (join_on_landing_leg) {
+			const SegmentEndpoint &start = projection.segment.start;
+			path_to_land.first_item = {start.idx, start.nav_cmd, projection_context.route_segment_positions.start};
+		}
+
+		// Outside the waypoint's acceptance radius, fly back to it before following the mission forwards to LAND.
+		if (returns_to_approach) {
+			path_to_land.total_cost_m = projection.dist.along_segment_m + projection.dist.segment_length_m
+						    + projection_context.u_turn_cost_reverse_m;
+		}
+
+		if (plan.goal_type == GoalType::kNone || path_to_land.total_cost_m <= selected_path.total_cost_m) {
+			plan.returns_to_approach = returns_to_approach;
 			plan.goal_type = GoalType::kMissionLand;
 			plan.goal_position = land_position;
 			plan.branch_off_position = {};
 			plan.branch_off_mission_item_index = -1;
-			goal_path = path_to_land;
+			selected_path = path_to_land;
 		}
 	}
 
@@ -562,7 +574,7 @@ RouteShortcut shortcutToSelectedGoal(const RtlRouteRequest &request, const RtlRo
 		return plan.use_current_altitude ? RouteShortcut::kDirect : RouteShortcut::kNone;
 	}
 
-	// Already over a rally point or Home, start the landing sequence from the current altitude.
+	// Already over a rally point or Home, start the landing sequence at once.
 	const float dist_to_goal_m = get_distance_to_next_waypoint(vehicle_position.lat, vehicle_position.lon,
 				     plan.goal_position.lat, plan.goal_position.lon);
 

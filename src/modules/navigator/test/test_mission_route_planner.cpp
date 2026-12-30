@@ -580,6 +580,57 @@ TEST_F(MissionRoutePlannerTest, BlockedDirectLandingCannotFallBackToAnAlreadyRea
 	EXPECT_EQ(plan.goal_type, mission_route::GoalType::kNone);
 }
 
+// A fixed-wing joins at the projection and flies back to the approach waypoint before LAND.
+// A multicopter can go straight from the projection to LAND.
+TEST_F(MissionRoutePlannerTest, FixedWingFliesTheWholeLandingLeg)
+{
+	const std::vector<mission_item_s> mission{
+		makePositionItemFromOffset(kBaseLat, kBaseLon, 0.f, 0.f, kAlt),
+		makePositionItemFromOffset(kBaseLat, kBaseLon, 0.f, 600.f, kAlt),
+		makeLandItemFromOffset(kBaseLat, kBaseLon, 800.f, 600.f, kAlt - 50.f),
+	};
+	const VectorProvider provider = makeRouteProvider(mission, {});
+	mission_route::RtlRoutePlan plan{};
+
+	for (const float north_m : {5.f, 400.f, 800.f}) {
+		SCOPED_TRACE(north_m);
+		const auto projection = makePositionFromOffset(kBaseLat, kBaseLon, north_m, 600.f, kAlt);
+		auto request = makeRtlRouteRequest(makePositionFromOffset(kBaseLat, kBaseLon, north_m, 605.f, kAlt), 2);
+		const bool at_approach_waypoint = north_m <= request.acceptance_radius_m;
+		ASSERT_EQ(MissionRoutePlanner{provider}.planRtlRoute(request, plan), mission_route::FailureReason::kNone);
+		EXPECT_EQ(plan.first_mission_item_index, 2);
+		EXPECT_FALSE(plan.returns_to_approach);
+
+		request.is_fixed_wing = true;
+		RecordingPathChecker checker;
+		const MissionRoutePlanner planner{provider, &checker};
+		ASSERT_EQ(planner.planRtlRoute(request, plan), mission_route::FailureReason::kNone);
+		EXPECT_EQ(plan.goal_type, mission_route::GoalType::kMissionLand);
+		EXPECT_EQ(plan.first_mission_item_index, 1);
+		EXPECT_FALSE(plan.skipsRoute());
+		EXPECT_FALSE(plan.direction_reversed);
+		EXPECT_EQ(plan.returns_to_approach, !at_approach_waypoint);
+		EXPECT_NEAR(plan.join_position.lat, projection.lat, 1e-7);
+		EXPECT_NEAR(plan.join_position.lon, projection.lon, 1e-7);
+		EXPECT_FLOAT_EQ(plan.join_position.alt, projection.alt);
+		EXPECT_EQ(checker.path_checks, 0u);
+
+		// Home is 600 m from the approach waypoint and LAND is 800 m away. Within 10 m of the waypoint,
+		// only Home needs a U-turn, so the aircraft continues towards LAND.
+		setHome(request, 0.f, 0.f, kAlt - 50.f);
+		request.velocity_ne_m_s = {15.f, 0.f};
+		ASSERT_EQ(planner.planRtlRoute(request, plan), mission_route::FailureReason::kNone);
+		EXPECT_EQ(plan.goal_type, at_approach_waypoint ? mission_route::GoalType::kMissionLand : mission_route::GoalType::kHome);
+		EXPECT_FALSE(plan.returns_to_approach);
+	}
+
+	auto request = makeRtlRouteRequest(makePositionFromOffset(kBaseLat, kBaseLon, 5.f, 300.f, kAlt), 1);
+	request.is_fixed_wing = true;
+	ASSERT_EQ(MissionRoutePlanner{provider}.planRtlRoute(request, plan), mission_route::FailureReason::kNone);
+	EXPECT_EQ(plan.first_mission_item_index, 1);
+	EXPECT_NEAR(plan.join_position.lon, makePositionFromOffset(kBaseLat, kBaseLon, 0.f, 300.f, kAlt).lon, 1e-6);
+}
+
 // ---- Mission resume join ----
 
 // Mission resume follows the route in nominal direction toward the mission endpoint.
@@ -793,8 +844,7 @@ TEST_F(MissionRoutePlannerTest, SelectedRallyLegShortcutRequiresHorizontalProxim
 	mission_route::RtlRouteRequest request = makeRtlRouteRequest(vehicle_position, 0);
 	request.direct_goal_acceptance_radius_m = 20.f;
 	request.acceptance_radius_m = 20.f;
-	request.velocity_north_m_s = 5.f;
-	request.velocity_east_m_s = 0.f;
+	request.velocity_ne_m_s = {5.f, 0.f};
 	mission_route::RtlRoutePlan close_plan{};
 
 	const mission_route::FailureReason close_status = planner.planRtlRoute(request, close_plan);
@@ -1014,6 +1064,40 @@ TEST_F(MissionRoutePlannerTest, HomeIsAGoalOnlyBelowTheFirstPositionItem)
 		if (home_is_goal) {
 			EXPECT_FLOAT_EQ(plan.branch_off_position.alt, kAlt);
 		}
+	}
+}
+
+// WHY: a fixed-wing circles above Home, and a TAKEOFF item can be only 25 m above it.
+// WHAT: its leg to Home is flown, and checked against the fence, as high above Home as a leg to a rally point, or at the
+// altitude of a higher first item. A multicopter keeps the altitude of the first item.
+TEST_F(MissionRoutePlannerTest, FixedWingArrivesAtHomeAsHighAsAtARallyPoint)
+{
+	const std::vector<mission_item_s> mission{
+		makePositionItemFromOffset(kBaseLat, kBaseLon, 0.f, 0.f, kAlt, NAV_CMD_TAKEOFF),
+		makePositionItemFromOffset(kBaseLat, kBaseLon, 200.f, 0.f, kAlt),
+	};
+	const VectorProvider provider = makeRouteProvider(mission, {});
+	const RecordingPathChecker checker;
+	const MissionRoutePlanner planner{provider, &checker};
+	auto request = makeRtlRouteRequest(makePositionFromOffset(kBaseLat, kBaseLon, 150.f, 0.f, kAlt), 1);
+	setHome(request, 0.f, 300.f, kAlt - 25.f);
+
+	struct Case {
+		bool is_fixed_wing;
+		float arrival_height_m;
+		float leg_altitude;
+	};
+
+	for (const Case &c : {Case{false, 100.f, kAlt}, Case{true, 100.f, kAlt + 75.f}, Case{true, 10.f, kAlt}}) {
+		SCOPED_TRACE(::testing::Message() << "fixed-wing " << c.is_fixed_wing << ", arrival height " << c.arrival_height_m);
+		request.is_fixed_wing = c.is_fixed_wing;
+		request.safe_point_arrival_height_m = c.arrival_height_m;
+		mission_route::RtlRoutePlan plan{};
+
+		ASSERT_EQ(planner.planRtlRoute(request, plan), mission_route::FailureReason::kNone);
+		EXPECT_EQ(plan.goal_type, mission_route::GoalType::kHome);
+		EXPECT_FLOAT_EQ(plan.branch_off_position.alt, c.leg_altitude);
+		EXPECT_FLOAT_EQ(checker.checked_home_leg_start.alt, c.leg_altitude);
 	}
 }
 
@@ -1667,8 +1751,7 @@ TEST_F(MissionRoutePlannerTest, DefaultMissionInvalidRallyPointSkipped)
 	const mission_route::Position vehicle_position =
 		makePositionAbsolute(46.11057010025454, 2.2972410253925846, 461.4f);
 	mission_route::RtlRouteRequest request = makeRtlRouteRequest(vehicle_position, 13);
-	request.velocity_north_m_s = -15.f;
-	request.velocity_east_m_s = 15.f;
+	request.velocity_ne_m_s = {-15.f, 15.f};
 
 	// Baseline: with valid data rally 2 is the winner.
 	mission_route::RtlRoutePlan baseline_plan{};
@@ -2020,8 +2103,7 @@ TEST_P(MissionRoutePlannerDatasetTest, SelectsExpectedRally)
 			    scenario.corner_mission ? corner_dataset::safePoints() : default_dataset::safePoints());
 
 	mission_route::RtlRouteRequest request = makeRtlRouteRequest(scenario.vehicle_position, scenario.mission_index);
-	request.velocity_north_m_s = scenario.velocity_north;
-	request.velocity_east_m_s = scenario.velocity_east;
+	request.velocity_ne_m_s = {scenario.velocity_north, scenario.velocity_east};
 	request.is_fixed_wing = scenario.is_fixed_wing;
 	request.current_route_direction_reversed = scenario.flying_reverse;
 	request.active_jump_anchor = {scenario.active_jump_item_index};
@@ -2127,8 +2209,7 @@ TEST_P(MissionRoutePlannerUturnPenaltyTest, SelectsRallyAccordingToUturnPenalty)
 		makeRtlRouteRequest(vehicle_position, uturn_penalty_dataset::kMissionIndex);
 	request.is_fixed_wing = scenario.vehicle == UturnVehicle::FixedWing;
 	request.in_transition_to_fw = scenario.vehicle == UturnVehicle::TransitionToFw;
-	request.velocity_north_m_s = scenario.velocity_north;
-	request.velocity_east_m_s = scenario.velocity_east;
+	request.velocity_ne_m_s = {scenario.velocity_north, scenario.velocity_east};
 	mission_route::RtlRoutePlan plan{};
 
 	const mission_route::FailureReason status = planner.planRtlRoute(request, plan);
@@ -2234,8 +2315,7 @@ TEST_F(MissionRoutePlannerTest, VtolUturnPenaltyAcrossTransitionStates)
 		request.is_vtol = test_case.is_vtol;
 		request.is_fixed_wing = test_case.is_fixed_wing;
 		request.in_transition_to_fw = test_case.in_transition_to_fw;
-		request.velocity_north_m_s = 15.f;
-		request.velocity_east_m_s = 0.f;
+		request.velocity_ne_m_s = {15.f, 0.f};
 		mission_route::RtlRoutePlan plan{};
 
 		const mission_route::FailureReason status = planner.planRtlRoute(request, plan);

@@ -525,9 +525,39 @@ MissionBase::set_mission_items()
 	}
 }
 
-void MissionBase::updatePreviousSetpointIfChanged(const position_setpoint_s &old_current)
+void MissionBase::updatePreviousSetpointIfChanged(const position_setpoint_s &old_current, bool joining_route)
 {
 	position_setpoint_triplet_s *triplet = _navigator->get_position_setpoint_triplet();
+
+#if CONFIG_NAVIGATOR_FULL_MISSION_CACHE_SIZE > 0
+
+	if (joining_route && isFixedWing()) {
+		// If the first waypoint is at the branch-in point, keep the incoming line to detect when the aircraft
+		// passes the waypoint. Otherwise, use the new leg even if it is short.
+		const bool same_point = get_distance_to_next_waypoint(old_current.lat, old_current.lon, triplet->current.lat,
+					triplet->current.lon) < kMissionPointToleranceM;
+
+		if (!same_point) {
+			triplet->previous = old_current;
+		}
+
+		if (!triplet->previous.valid) {
+			// At the start of Return there is no previous waypoint. Use the aircraft's position
+			// as the start of the leg to the branch-in point. This lets fixed-wing guidance
+			// follow the leg and Navigator detect when the aircraft has flown past the point,
+			// even if a wide turn takes it outside the acceptance radius.
+			const vehicle_global_position_s &position = *_navigator->get_global_position();
+			triplet->previous.lat = position.lat;
+			triplet->previous.lon = position.lon;
+			set_setpoint_altitude_amsl(triplet->previous, position.alt);
+			triplet->previous.type = position_setpoint_s::SETPOINT_TYPE_POSITION;
+			triplet->previous.valid = true;
+		}
+
+		return;
+	}
+
+#endif // CONFIG_NAVIGATOR_FULL_MISSION_CACHE_SIZE
 
 	// Keep the landing approach's previous setpoint as we leave either of these work items.
 	if ((_work_item_type != WorkItemType::WORK_ITEM_TYPE_MOVE_TO_LAND) &&
@@ -824,11 +854,22 @@ bool MissionBase::position_setpoint_equal(const position_setpoint_s *p1, const p
 #if CONFIG_NAVIGATOR_FULL_MISSION_CACHE_SIZE > 0
 void MissionBase::holdForRoute()
 {
-	setLoiterItemFromCurrentPositionWithBraking(&_mission_item);
+	if (isFixedWing()) {
+		setLoiterItemFromCurrentPosition(_mission_item);
+
+	} else {
+		setLoiterItemFromCurrentPositionWithBraking(&_mission_item);
+	}
+
 	// The current altitude, without Hold mode's climb to at least NAV_MIN_LTR_ALT above Home.
 	_mission_item.altitude = _navigator->get_global_position()->alt;
 	mission_item_to_position_setpoint(_mission_item, &_navigator->get_position_setpoint_triplet()->current);
 	_navigator->set_position_setpoint_triplet_updated();
+}
+
+bool MissionBase::isFixedWing() const
+{
+	return _navigator->get_vstatus()->vehicle_type == vehicle_status_s::VEHICLE_TYPE_FIXED_WING;
 }
 
 void MissionBase::resetJoinRouteState()
@@ -1096,13 +1137,15 @@ MissionBase::do_abort_landing()
 			    "Holding at {1:.0m_v} above landing waypoint", alt_sp - alt_landing);
 
 	// reset mission index to start of landing
-	if (hasMissionLandStart()) {
-		_is_current_planned_mission_item_valid = true;
-		setMissionIndex(_mission.land_start_index);
+	if (shouldRewindMissionOnLandingAbort()) {
+		if (hasMissionLandStart()) {
+			_is_current_planned_mission_item_valid = true;
+			setMissionIndex(_mission.land_start_index);
 
-	} else {
-		// move mission index back (landing approach point)
-		_is_current_planned_mission_item_valid = (goToPreviousItem(MissionTraversalType::IgnoreDoJump) == PX4_OK);
+		} else {
+			// move mission index back (landing approach point)
+			_is_current_planned_mission_item_valid = (goToPreviousItem(MissionTraversalType::IgnoreDoJump) == PX4_OK);
+		}
 	}
 
 	// send reposition cmd to get out of mission
