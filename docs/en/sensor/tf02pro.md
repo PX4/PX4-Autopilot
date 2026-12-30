@@ -32,6 +32,7 @@ It connects to the flight controller using I2C or a serial port (UART).
 
 The PX4 drivers do not change the sensor's configuration.
 If it needs to be changed, send commands to the sensor over its UART, for example using **CUSTOM COMMAND** in Benewake's _TF02-Pro GUI_ (Windows only), which you can get from [Benewake's TF02-Pro downloads](https://en.benewake.com/DataDownload/index_pid_20_lcid_74.html).
+You will need a 3.3V TTL-USB adapter to connect the sensor to the computer.
 After changing a setting, send `5A 04 11 6F` to save it, or it will not take effect.
 
 - **I2C:** The sensor is supplied in UART mode, and must be switched to I2C mode before you connect it to an I2C port.
@@ -87,6 +88,8 @@ This is also the default address of the BMM150 magnetometer, so do not connect b
 
 #### Serial {#wiring_serial}
 
+<Badge type="tip" text="main (PX4 v2.0)" />
+
 The TF02-Pro can be connected to any unused serial port (UART), such as `TELEM2`, `TELEM3` or `GPS2`.
 
 | TF02-Pro wire | Connect to                           |
@@ -107,7 +110,7 @@ Each can also be built on its own, using its own key.
 Most boards set `CONFIG_COMMON_DISTANCE_SENSOR`, so the drivers are present in most firmware.
 To check your board, look for the keys in its configuration file, `boards/<vendor>/<board>/default.px4board`, or check whether the driver's parameter (see [PX4 Configuration](#px4_configuration)) is listed in _QGroundControl_ (parameters are only shown for drivers that are in the firmware).
 
-If the driver is missing, add either key to the board's `default.px4board` file, or enable it in [`boardconfig`](../hardware/porting_guide_config.md#px4-menuconfig-setup) under **Drivers > Distance sensors**, and then [build and upload the firmware](../dev_setup/building_px4.md).
+If the driver is missing, add the common key or the driver's own key to the board's `default.px4board` file, or enable it in [`boardconfig`](../hardware/porting_guide_config.md#px4-menuconfig-setup) under **Drivers > Distance sensors**, and then [build and upload the firmware](../dev_setup/building_px4.md).
 
 The drivers do not start until they are enabled using the parameters in [PX4 Configuration](#px4_configuration).
 
