@@ -64,23 +64,31 @@ void Mission::activateMissionWithRouteJoin()
 	const bool inputs_ready = _mission_check_state == MissionCheckState::Complete
 				  && _navigator->get_mission_route_cache().missionItemsReady(_mission)
 				  && _navigator->get_geofence().isReadyForPathChecks();
-	const bool load_finished = inputs_ready && !_route_join_inputs_ready;
+	const bool inputs_became_ready = inputs_ready && !_route_join_inputs_ready;
 	_route_join_inputs_ready = inputs_ready;
 	const bool timed_retry = waitingForRoute() && hrt_elapsed_time(&_last_route_join_attempt) >= 2_s;
 
 	if (shouldJoinRoute()) {
-		if (waitingForRoute() && !load_finished && !timed_retry) {
+		if (waitingForRoute() && !inputs_became_ready && !timed_retry) {
 			return; // keep holding until the next attempt
 		}
 
 		mission_route::MissionResumePlan plan{};
 		const mission_route::FailureReason failure = inputs_ready ? planRouteJoin(plan)
 				: mission_route::FailureReason::kInputsNotReady;
-		// The altitude of a terrain-relative item is unknown, so a mission with one never has a route. Do not hold for it:
-		// fly to the current item, as without the join.
-		const bool never_has_route = failure == mission_route::FailureReason::kPositionItemInvalid;
 
-		if (failure != mission_route::FailureReason::kNone && !never_has_route) {
+		// A terrain-relative item has no known altitude at planning time (kPositionItemInvalid).
+		// In that case, resume at the current item. Hold and retry for other failures.
+		if (failure == mission_route::FailureReason::kNone) {
+			// A fixed-wing needs the whole landing sequence to line up and descend.
+			const bool joins_landing_sequence = isFixedWing() && hasMissionLandStart()
+							    && plan.first_mission_item_index >= _mission.land_start_index;
+
+			if (!joins_landing_sequence) {
+				applyRouteJoin(plan);
+			}
+
+		} else if (failure != mission_route::FailureReason::kPositionItemInvalid) {
 			_last_route_join_attempt = hrt_absolute_time();
 
 			// Start the hold once and keep its stopping point on failed retries.
@@ -103,15 +111,6 @@ void Mission::activateMissionWithRouteJoin()
 
 			return;
 		}
-
-		// A fixed-wing needs its whole landing sequence to line up and descend, so it does not join a leg of it.
-		// Example: sent beside the final approach on the way to item 2, it flies on to item 2.
-		const bool joins_landing_sequence = isFixedWing() && hasMissionLandStart()
-						    && plan.first_mission_item_index >= _mission.land_start_index;
-
-		if (!never_has_route && !joins_landing_sequence) {
-			applyRouteJoin(plan);
-		}
 	}
 
 	if (waitingForRoute()) {
@@ -131,9 +130,10 @@ bool Mission::shouldJoinRoute() const
 		return false;
 	}
 
-	// Leave ground starts and the takeoff ramp to handleTakeoff(). On a moving deck the land detector
-	// can report flying immediately after arming. A fixed-wing may still be climbing out in Takeoff mode:
-	// fw_climbout_completed(-INFINITY) is true unless a takeoff is being flown.
+	// Skip route joining on the ground and during takeoff. On a moving deck, the land detector
+	// can report flying before the multicopter has finished ramping up.
+	// A fixed-wing must finish its climbout before joining to avoid circling near the ground.
+	// Passing -INFINITY skips the fallback altitude check when no takeoff setpoint is active.
 	const bool takeoff_completed = isFixedWing() ? _navigator->fw_climbout_completed(-INFINITY)
 				       : _navigator->mc_takeoff_completed();
 

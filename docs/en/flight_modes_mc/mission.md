@@ -97,11 +97,13 @@ For more information about mission planning, see:
 <Badge type="tip" text="main (PX4 v2.0)" />
 
 Enable [MIS_ROUTE_JOIN](../advanced_config/parameter_reference.md#MIS_ROUTE_JOIN) to rejoin the uploaded route when Mission mode resumes a mission while airborne, for example after a GoTo.
+This parameter is available only in firmware built with the [mission route cache](../concept/mission_route_planning.md#parameters-and-build-configuration).
 The first start in the air joins the route too, so a vehicle that took off next to a later leg can skip most of the mission.
 If the mission passes its [feasibility checks](#mission-feasibility-checks) but no checked path reaches the route, the vehicle holds in Mission mode and retries until it can rejoin.
-The parameter only exists in firmware built with the mission route cache.
-A camera survey paused while triggering is joined too: the vehicle does not fly back to the previous waypoint as described above, so the rest of the paused leg has no images.
-Keep smart rejoin off for camera surveys.
+
+We recommend leaving smart rejoin off for [camera surveys](../concept/mission_route_planning.md#camera-surveys) because the vehicle skips the flight back to the previous waypoint.
+If you pause while the camera is taking photos, this can leave a gap in the survey.
+
 See the [Quick Start](../concept/mission_route_planning.md#quick-start) for setup and tuning, and [Mission Route Planning](../concept/mission_route_planning.md) for the full behaviour.
 
 ## Mission Feasibility Checks

@@ -55,6 +55,7 @@ These parameters also act on the rejoin:
 | [NAV_ACC_RAD]      | A multicopter closer than this to the landing it joins lands directly, without climbing back first.            |
 | [NAV_MC_ALT_RAD]   | A multicopter more than this below the branch-in point climbs in place first.                                  |
 | [NAV_FW_ALT_RAD]   | The same for a fixed-wing, which climbs on a circle.                                                           |
+| [MIS_FW_UTURN_PEN] | A fixed-wing uses this penalty on a `DO_JUMP` leg with no repeats left. See [Fixed-Wing](#rejoin-fixed-wing).  |
 | [GF_CONT_H_MARGIN] | The leg to the branch-in point keeps this distance from the geofence; see [Geofence Checks](#geofence-checks). |
 
 [NAV_ACC_RAD]: ../advanced_config/parameter_reference.md#NAV_ACC_RAD
@@ -227,9 +228,9 @@ Outside that radius, for example after a GoTo during a paused descent, Mission [
 
 ### Camera Surveys {#camera-surveys}
 
-A camera survey paused while triggering is joined too: the vehicle does not fly back to the previous survey waypoint, as it does without smart rejoin.
-The camera restarts only when the vehicle reaches the joined mission item, so the rest of the paused survey leg has no images.
-Keep smart rejoin off for camera surveys.
+We recommend leaving smart rejoin off for camera surveys because resuming a paused survey can leave gaps in the images.
+With smart rejoin enabled, the vehicle skips the flight back to the previous survey waypoint.
+The camera starts taking photos again only when the vehicle reaches the mission item it rejoins.
 
 ### Fixed-Wing {#rejoin-fixed-wing}
 
@@ -240,13 +241,17 @@ A fixed-wing rejoins like a multicopter, with these differences:
   If it arrives there more than [NAV_FW_ALT_RAD] too high, it circles down first.
 - Near the `TAKEOFF` item it joins at the altitude of that item: from above it descends to it, from below it first climbs on a circle where it is.
   Gain a safe height before you switch to Mission.
-- It does not join its landing sequence, which starts at the `DO_LAND_START` item, or at the landing item if there is none.
-  It needs the whole sequence to line up and descend.
-  If the leg it would join leads to an item of the landing sequence, the vehicle flies to the current mission item, as without smart rejoin.
+- A fixed-wing needs the full landing sequence to line up and descend.
+  The sequence starts at `DO_LAND_START`.
+  Without that marker, it starts at the landing item.
+  If the rejoin would target an item in the sequence, the aircraft flies to the current mission item instead.
 - It does not join a mission with a [terrain-relative](../flight_modes_fw/mission.md#terrain-relative-altitude) item, because the altitude of that item is not known in advance.
   The vehicle flies to the current mission item, as without smart rejoin.
-- On the jump edge of a `DO_JUMP` loop with no repeats left, turning back can need a U-turn.
-  The vehicle then flies the loop once more if this is less than [MIS_FW_UTURN_PEN] longer.
+- [MIS_FW_UTURN_PEN] affects smart rejoin only on the [jump leg of a `DO_JUMP` loop](#do-jump-loops) with no repeats left.
+  The aircraft compares flying the loop again with returning to the waypoint before the jump.
+  It adds the penalty to the distance for the direction that requires a U-turn.
+  For example, if returning requires a U-turn and flying the loop adds 400 m, the default penalty of 4000 m favours the loop.
+  When the aircraft is farther from the route than the waypoint acceptance radius (minimum 5 m), the penalty does not affect the choice.
 - It does not join during the climbout of [Takeoff mode](../flight_modes_fw/takeoff.md): Mission then starts as without smart rejoin.
 
 ## Route-Following Return {#route-following-return}

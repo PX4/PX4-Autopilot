@@ -93,13 +93,18 @@ For more information about mission planning, see:
 <Badge type="tip" text="main (PX4 v2.0)" />
 
 Enable [MIS_ROUTE_JOIN](../advanced_config/parameter_reference.md#MIS_ROUTE_JOIN) to rejoin the uploaded route when Mission mode resumes a mission while airborne, for example after a GoTo.
+This parameter is available only in firmware built with the [mission route cache](../concept/mission_route_planning.md#parameters-and-build-configuration).
 The first start in the air joins the route too, so a vehicle that took off next to a later leg can skip most of the mission.
-The vehicle does not join its landing sequence or a mission with a [terrain-relative](#terrain-relative-altitude) item: it then flies to the current mission item, as without smart rejoin.
+
+The aircraft does not rejoin the landing sequence or a mission with a [terrain-relative](#terrain-relative-altitude) item.
+It flies to the current mission item instead.
 If the mission passes its [feasibility checks](#mission-feasibility-checks) but no checked path reaches the route, the vehicle circles in Mission mode and retries until it can rejoin.
-The parameter only exists in firmware built with the mission route cache.
-A camera survey paused while triggering is joined too: the vehicle does not fly back to the previous waypoint as described above, so the rest of the paused leg has no images.
-Keep smart rejoin off for camera surveys.
-See the [Quick Start](../concept/mission_route_planning.md#quick-start) for setup and tuning, and [Fixed-Wing](../concept/mission_route_planning.md#rejoin-fixed-wing) for the differences to a multicopter.
+
+We recommend leaving smart rejoin off for [camera surveys](../concept/mission_route_planning.md#camera-surveys) because the aircraft skips the flight back to the previous waypoint.
+If you pause while the camera is taking photos, this can leave a gap in the survey.
+
+See the [Quick Start](../concept/mission_route_planning.md#quick-start) for setup and tuning.
+The [Fixed-Wing section](../concept/mission_route_planning.md#rejoin-fixed-wing) explains how [MIS_FW_UTURN_PEN](../advanced_config/parameter_reference.md#MIS_FW_UTURN_PEN) affects rejoining a `DO_JUMP` loop.
 
 ## Mission Feasibility Checks
 

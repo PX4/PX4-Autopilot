@@ -431,16 +431,21 @@ protected:
 		return items;
 	}
 
-	// An airborne multicopter at position.
-	void publishAirborneMulticopter(const mission_route::Position &position,
-					const mission_route::Position &home = makePositionFromOffset(kBaseLat, kBaseLon, -50.f, 0.f, kAlt))
+	void publishAirborneVehicle(uint8_t vehicle_type, const mission_route::Position &position,
+				    const mission_route::Position &home)
 	{
-		publishVehicleStatus(false, vehicle_status_s::VEHICLE_TYPE_ROTARY_WING);
+		publishVehicleStatus(false, vehicle_type);
 		publishLandDetected(false);
 		publishGlobalPosition(position);
 		publishLocalPosition(0.f, 15.f, 0.f);
 		publishHomePosition(home);
 		primeNavigatorState();
+	}
+
+	void publishAirborneMulticopter(const mission_route::Position &position,
+					const mission_route::Position &home = makePositionFromOffset(kBaseLat, kBaseLon, -50.f, 0.f, kAlt))
+	{
+		publishAirborneVehicle(vehicle_status_s::VEHICLE_TYPE_ROTARY_WING, position, home);
 		// The multicopter takeoff state machine reports flight once airborne
 		_navigator.get_takeoff_status()->takeoff_state = takeoff_status_s::TAKEOFF_STATE_FLIGHT;
 	}
@@ -448,9 +453,8 @@ protected:
 	// An airborne fixed-wing at position, with Home 60 m below the missions of the tests.
 	void publishAirborneFixedWing(const mission_route::Position &position)
 	{
-		publishAirborneMulticopter(position, makePositionFromOffset(kBaseLat, kBaseLon, -50.f, 0.f, kAlt - 60.f));
-		publishVehicleStatus(false, vehicle_status_s::VEHICLE_TYPE_FIXED_WING);
-		primeNavigatorState();
+		publishAirborneVehicle(vehicle_status_s::VEHICLE_TYPE_FIXED_WING, position,
+				       makePositionFromOffset(kBaseLat, kBaseLon, -50.f, 0.f, kAlt - 60.f));
 	}
 
 	void publishArmed(bool armed)
@@ -1544,14 +1548,14 @@ TEST_F(MissionRouteJoinTest, JoinsOnlyAfterTheTakeoff)
 		makePositionItemFromOffset(kBaseLat, kBaseLon, 1000.f, 1000.f, kAlt),
 	};
 	uORB::Publication<fixed_wing_takeoff_status_s> takeoff_status_pub{ORB_ID(fixed_wing_takeoff_status)};
+	const mission_route::Position position = makePositionFromOffset(kBaseLat, kBaseLon, 100.f, 0.f, kAlt - 40.f);
+	const mission_route::Position home = makePositionFromOffset(kBaseLat, kBaseLon, -50.f, 0.f, kAlt - 60.f);
 	uint32_t mission_id = 520;
 
 	for (const Row &row : rows) {
 		SCOPED_TRACE(row.name);
 		MissionTestPeer mission(&_navigator);
-		publishAirborneFixedWing(makePositionFromOffset(kBaseLat, kBaseLon, 100.f, 0.f, kAlt - 40.f));
-		publishVehicleStatus(false, row.vehicle_type);
-		primeNavigatorState();
+		publishAirborneVehicle(row.vehicle_type, position, home);
 		loadMission(mission, items, ++mission_id, 0);
 		position_setpoint_triplet_s &triplet = *_navigator.get_position_setpoint_triplet();
 		triplet.timestamp = hrt_absolute_time();
