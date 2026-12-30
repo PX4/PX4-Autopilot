@@ -454,6 +454,8 @@ void Navigator::run()
 
 
 					rep->current.type = position_setpoint_s::SETPOINT_TYPE_LOITER;
+					rep->current.loiter_radius = get_default_loiter_rad();
+					rep->current.loiter_direction_counter_clockwise = get_default_loiter_CCW();
 
 					bool only_alt_change_requested = false;
 
@@ -540,10 +542,11 @@ void Navigator::run()
 					if (only_alt_change_requested) {
 						if (PX4_ISFINITE(curr->current.loiter_radius) && curr->current.loiter_radius > FLT_EPSILON) {
 							rep->current.loiter_radius = curr->current.loiter_radius;
-
+							rep->current.loiter_direction_counter_clockwise = curr->current.loiter_direction_counter_clockwise;
 
 						} else {
 							rep->current.loiter_radius = get_default_loiter_rad();
+							rep->current.loiter_direction_counter_clockwise = get_default_loiter_CCW();
 						}
 
 						if (PX4_ISFINITE(curr->current.loiter_minor_radius) && fabsf(curr->current.loiter_minor_radius) > FLT_EPSILON) {
@@ -566,8 +569,6 @@ void Navigator::run()
 						} else {
 							rep->current.loiter_pattern = position_setpoint_s::LOITER_TYPE_ORBIT;
 						}
-
-						rep->current.loiter_direction_counter_clockwise = curr->current.loiter_direction_counter_clockwise;
 					}
 
 					rep->previous.timestamp = hrt_absolute_time();
@@ -676,12 +677,12 @@ void Navigator::run()
 
 						if (PX4_ISFINITE(curr->current.loiter_radius) && curr->current.loiter_radius > FLT_EPSILON) {
 							rep->current.loiter_radius = curr->current.loiter_radius;
+							rep->current.loiter_direction_counter_clockwise = curr->current.loiter_direction_counter_clockwise;
 
 						} else {
 							rep->current.loiter_radius = get_default_loiter_rad();
+							rep->current.loiter_direction_counter_clockwise = get_default_loiter_CCW();
 						}
-
-						rep->current.loiter_direction_counter_clockwise = curr->current.loiter_direction_counter_clockwise;
 
 						rep->previous.timestamp = hrt_absolute_time();
 
@@ -1398,6 +1399,7 @@ void Navigator::geofence_breach_check()
 				set_setpoint_altitude_amsl(rep->current, _global_pos.alt);
 				rep->current.valid = true;
 				rep->current.loiter_radius = get_default_loiter_rad();
+				rep->current.loiter_direction_counter_clockwise = get_default_loiter_CCW();
 				rep->current.type = position_setpoint_s::SETPOINT_TYPE_LOITER;
 				rep->current.cruising_throttle = get_cruising_throttle();
 				rep->current.acceptance_radius = get_acceptance_radius();
@@ -1537,7 +1539,7 @@ void Navigator::reset_position_setpoint(position_setpoint_s &sp)
 	sp.cruising_throttle = get_cruising_throttle();
 	sp.valid = false;
 	sp.type = position_setpoint_s::SETPOINT_TYPE_IDLE;
-	sp.loiter_direction_counter_clockwise = false;
+	sp.loiter_direction_counter_clockwise = get_default_loiter_CCW();
 }
 
 float Navigator::get_cruising_throttle()

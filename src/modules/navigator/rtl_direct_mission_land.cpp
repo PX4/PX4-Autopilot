@@ -153,7 +153,7 @@ void RtlDirectMissionLand::setActiveMissionItems()
 		// By default climb centered on the current position with the default loiter radius.
 		_mission_item.lat = _global_pos_sub.get().lat;
 		_mission_item.lon = _global_pos_sub.get().lon;
-		_mission_item.loiter_radius = _navigator->get_default_loiter_rad();
+		_mission_item.loiter_radius = _navigator->get_default_signed_loiter_rad();
 
 		// If the vehicle was already established on a loiter when Return was engaged (e.g. from Hold),
 		// keep that loiter's center and radius while climbing instead of re-centering the circle on
@@ -233,7 +233,7 @@ void RtlDirectMissionLand::setActiveMissionItems()
 		_mission_item.time_inside = 0.0f;
 		_mission_item.autocontinue = true;
 		_mission_item.origin = navigator_mission_item_s::ORIGIN_ONBOARD;
-		_mission_item.loiter_radius = _navigator->get_default_loiter_rad();
+		_mission_item.loiter_radius = _navigator->get_default_signed_loiter_rad();
 
 		mission_item_to_position_setpoint(_mission_item, &pos_sp_triplet->current);
 

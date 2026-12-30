@@ -269,7 +269,7 @@ void RtlDirect::set_rtl_item()
 			// By default climb on a loiter centered at the current position.
 			double loiter_center_lat = _global_pos_sub.get().lat;
 			double loiter_center_lon = _global_pos_sub.get().lon;
-			float loiter_radius = _navigator->get_default_loiter_rad();
+			float loiter_radius = _navigator->get_default_signed_loiter_rad();
 
 			// If the vehicle was already established on a loiter when Return was engaged (e.g. from Hold),
 			// keep that loiter's center and radius while climbing instead of re-centering the circle on
