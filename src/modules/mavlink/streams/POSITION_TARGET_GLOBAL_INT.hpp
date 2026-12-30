@@ -77,7 +77,6 @@ private:
 
 				mavlink_position_target_global_int_t msg{};
 
-
 				msg.time_boot_ms = hrt_absolute_time() / 1000;
 				msg.lat_int = pos_sp_triplet.current.lat * 1e7;
 				msg.lon_int = pos_sp_triplet.current.lon * 1e7;
