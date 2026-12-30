@@ -3,7 +3,8 @@
 <Badge type="tip" text="PX4 v1.14" />
 
 The Benewake [TF02-Pro](https://en.benewake.com/TF02Pro/index.html) is a time-of-flight LiDAR [rangefinder](../sensor/rangefinders.md) with a range of 0.1–40m (the PX4 driver limits this to 35m).
-It connects to the flight controller using I2C or a serial port (UART).
+
+It connects to the flight controller using I2C, or a serial port (UART) from PX4 v2.0.
 
 <!-- TBD: hero photo of the sensor, in docs/assets/hardware/sensors/tf02pro/ -->
 
@@ -35,7 +36,7 @@ It connects to the flight controller using I2C or a serial port (UART).
 The PX4 drivers do not change the sensor's configuration.
 If it needs to be changed, send commands to the sensor over its UART, for example using **CUSTOM COMMAND** in Benewake's _TF02-Pro GUI_ (Windows only), which you can get from [Benewake's TF02-Pro downloads](https://en.benewake.com/DataDownload/index_pid_20_lcid_74.html).
 You will need a 3.3V TTL-USB adapter to connect the sensor to the computer.
-After changing a setting, send `5A 04 11 6F` to save it, or it will not take effect.
+After changing a setting, send `5A 04 11 6F` to save it.
 
 - **I2C:** The sensor is supplied in UART mode, and must be switched to I2C mode before you connect it to an I2C port.
   Send `5A 05 0A 01 6A`, then save.
@@ -93,9 +94,7 @@ This is also the default address of the BMM150 magnetometer, so do not connect b
 
 #### Serial {#wiring_serial}
 
-<Badge type="tip" text="main (PX4 v2.0)" />
-
-The TF02-Pro can be connected to any unused serial port (UART), such as `TELEM2`, `TELEM3` or `GPS2`.
+The TF02-Pro can be connected to any unused [serial port](../peripherals/serial_configuration.md) (UART), such as `TELEM2`, `TELEM3` or `GPS2`.
 
 | TF02-Pro wire | Connect to                           |
 | ------------- | ------------------------------------ |
@@ -108,28 +107,13 @@ The driver only reads from the sensor, so the sensor's RX wire does not need to 
 
 ## Firmware Support {#firmware_support}
 
-The rangefinder is supported by a different driver for each connection, as described below.
-Both are in the common set of rangefinder drivers, which is built into firmware by the [board configuration](../hardware/porting_guide_config.md) key `CONFIG_COMMON_DISTANCE_SENSOR=y`.
-Each can also be built on its own, using its own key.
+Each connection has its own driver:
 
-Most boards set `CONFIG_COMMON_DISTANCE_SENSOR`, so the drivers are present in most firmware.
-To check your board, look for the keys in its configuration file, `boards/<vendor>/<board>/default.px4board`, or check whether the driver's parameter (see [PX4 Configuration](#px4_configuration)) is listed in _QGroundControl_ (parameters are only shown for drivers that are in the firmware).
+- **I2C:** [tf02pro](../modules/modules_driver_distance_sensor.md#tf02pro), key `CONFIG_DRIVERS_DISTANCE_SENSOR_TF02PRO=y`
+- **Serial:** [tf02pro_serial](../modules/modules_driver_distance_sensor.md#tf02pro-serial), key `CONFIG_DRIVERS_DISTANCE_SENSOR_TF02PRO_SERIAL=y`
 
-If the driver is missing, add the common key or the driver's own key to the board's `default.px4board` file, or enable it in [`boardconfig`](../hardware/porting_guide_config.md#px4-menuconfig-setup) under **Drivers > Distance sensors**, and then [build and upload the firmware](../dev_setup/building_px4.md).
-
-The drivers do not start until they are enabled using the parameters in [PX4 Configuration](#px4_configuration).
-
-### I2C {#firmware_support_i2c}
-
-The driver is [tf02pro](../modules/modules_driver_distance_sensor.md#tf02pro).
-Its own key is `CONFIG_DRIVERS_DISTANCE_SENSOR_TF02PRO=y`.
-
-### Serial {#firmware_support_serial}
-
-<Badge type="tip" text="main (PX4 v2.0)" />
-
-The driver is [tf02pro_serial](../modules/modules_driver_distance_sensor.md#tf02pro-serial).
-Its own key is `CONFIG_DRIVERS_DISTANCE_SENSOR_TF02PRO_SERIAL=y`.
+Most firmware includes both, because most boards set `CONFIG_COMMON_DISTANCE_SENSOR=y`.
+If the driver's parameter ([SENS_EN_TF02PRO](../advanced_config/parameter_reference.md#SENS_EN_TF02PRO) for I2C or [SENS_TF02PRO_CFG](../advanced_config/parameter_reference.md#SENS_TF02PRO_CFG) for serial) isn't listed in _QGroundControl_, add either the common key or the driver's key to the board's `default.px4board` file, and then [build and upload the firmware](../dev_setup/building_px4.md).
 
 ## PX4 Configuration {#px4_configuration}
 
@@ -148,7 +132,8 @@ Set [SENS_EN_TF02PRO](../advanced_config/parameter_reference.md#SENS_EN_TF02PRO)
 
 [Configure the serial port](../peripherals/serial_configuration.md) on which the rangefinder will run using [SENS_TF02PRO_CFG](../advanced_config/parameter_reference.md#SENS_TF02PRO_CFG), and then reboot.
 There is no need to set the baud rate for the port, as this is configured by the driver.
-If the port is already used by another function, see [Deconflicting Ports](../peripherals/serial_configuration.md#deconflicting-ports) in _Serial Port Configuration_.
+A port can only be used by one function.
+If the driver doesn't start, check that no other [port configuration parameter](../peripherals/serial_configuration.md#configuration-parameters) is set to the same port.
 
 ## Testing {#testing}
 
@@ -173,7 +158,8 @@ For more information see [Rangefinders > Testing](../sensor/rangefinders.md#test
 
 Both drivers publish the [distance_sensor](../msg_docs/DistanceSensor.md) topic.
 
-Both drop readings with a signal strength below 60, and the 45m value that the sensor reports when it has no target.
+Both drop readings with a signal strength below 60, and "no target" readings, which the sensor outputs as a distance of 45m.
+Measurements beyond the 35m limit are published with a `signal_quality` of 0 (invalid).
 The `tf02pro_serial` driver also drops saturated readings.
 If no frame with a correct checksum arrives for 300ms (for example when the sensor loses power), it reopens the serial port and continues when data returns.
 
