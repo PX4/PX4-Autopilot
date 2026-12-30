@@ -280,8 +280,8 @@ A VTOL rejoins like a multicopter in multicopter mode and like a fixed-wing in f
   In a mission without these items, the vehicle keeps its current flight mode.
 - To change to fixed-wing mode, it stops at the branch-in point, turns towards the next waypoint, and then transitions.
   If that waypoint is within `NAV_ACC_RAD`, it turns towards the one after it, so that the transition goes along the route.
+  On a short leg, the VTOL may overshoot the next back transition point or landing site during the front transition.
   After a [quad-chute](../config/safety.md#quad-chute-failsafe) it stays in multicopter mode.
-  It also stays in multicopter mode with less than 300 m to the landing or to the next transition to multicopter mode: it would otherwise fly past that point.
 - To change to multicopter mode, it starts the transition before the branch-in point, so that it slows down near it.
 - When [Mission resumes at the start of a leg](#where-the-mission-continues), the VTOL uses the flight mode planned for arrival at that waypoint.
   For example, if you pause during a front transition just after a winch operation, the VTOL may repeat the winch operation in hover.
