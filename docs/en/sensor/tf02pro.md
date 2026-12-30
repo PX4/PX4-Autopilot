@@ -1,19 +1,32 @@
-# Benewake TF02 Pro LiDAR
+# Benewake TF02-Pro LiDAR
 
-<!-- TBD: version badge -->
+<Badge type="tip" text="PX4 v1.14" />
 
-The Benewake [TF02 Pro](https://en.benewake.com/) is a time-of-flight LiDAR [rangefinder](../sensor/rangefinders.md) with a range of 0.1–35 m (as limited by PX4).
-It connects to the flight controller over I2C or a serial port (UART).
+The Benewake [TF02-Pro](https://en.benewake.com/TF02Pro/index.html) is a time-of-flight LiDAR [rangefinder](../sensor/rangefinders.md) with a range of 0.1–40m (PX4 caps this to 35m).
+It connects to the flight controller using I2C or a serial port (UART).
 
 <!-- TBD: hero photo of the sensor, in docs/assets/hardware/sensors/tf02pro/ -->
 
 ## Specifications {#specifications}
 
-<!-- TBD: technology, range, update rate, field of view, accuracy, interface, input voltage, current draw, dimensions, weight -->
+- **Technology:** Time-of-flight, 850nm infrared laser (VCSEL)
+- **Range:** 0.1–40m at 90% reflectivity, 0.1–13.5m at 10% reflectivity; PX4 uses 0.1–35m
+- **Update rate:** 100Hz by default, adjustable 1–1000Hz (PX4 reads the sensor at 10Hz over I2C)
+- **Field of view:** 3°
+- **Accuracy:** ±5cm from 0.1–5m, ±1% from 5–40m
+- **Resolution:** 1cm
+- **Interface:** UART (default) at 115200 baud, 8N1, or I2C at up to 400kbps (default address `0x10`); 3.3V (LVTTL)
+- **Input voltage:** 5–12V
+- **Current draw:** ≤200mA average, 300mA peak
+- **Dimensions:** 69 x 41.5 x 26mm
+- **Weight:** 50g (with cable)
+- **Operating temperature:** -20°C to 60°C
+- **Ingress protection:** IP65
+- **Laser class:** Class 1 (IEC 60825)
 
 ## Where to Buy {#store}
 
-<!-- TBD: manufacturer store or resellers -->
+- [Benewake](https://en.benewake.com/TF02Pro/index.html)
 
 ## Sensor Configuration {#sensor_configuration}
 
