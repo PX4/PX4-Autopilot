@@ -147,16 +147,24 @@ bool Mission::shouldJoinRoute() const
 
 mission_route::FailureReason Mission::planRouteJoin(mission_route::MissionResumePlan &plan) const
 {
-	const vehicle_global_position_s &global_position = _global_pos_sub.get();
+	const vehicle_global_position_s &global_position = *_navigator->get_global_position();
+	const vehicle_local_position_s &local_position = *_navigator->get_local_position();
+	const home_position_s &home_position = *_navigator->get_home_position();
 
 	mission_route::MissionResumeRequest request{};
 	request.vehicle_position = {global_position.lat, global_position.lon, global_position.alt};
 	request.mission_index = _mission.current_seq;
 	request.active_jump_anchor = _active_jump_anchor;
-	request.projection_search_distance_m = _param_mis_mc_seg_dist.get();
+	request.is_fixed_wing = isFixedWing();
+	request.projection_search_distance_m = request.is_fixed_wing ? _param_mis_fw_seg_dist.get()
+					       : _param_mis_mc_seg_dist.get();
+	request.fw_u_turn_penalty_m = _param_mis_fw_uturn_pen.get();
 	request.acceptance_radius_m = _navigator->get_acceptance_radius();
-	request.home_altitude_amsl = _navigator->get_home_position()->valid_alt
-				     ? _navigator->get_home_position()->alt : NAN;
+	request.home_altitude_amsl = home_position.valid_alt ? home_position.alt : NAN;
+
+	if (local_position.v_xy_valid) {
+		request.velocity_ne_m_s = {local_position.vx, local_position.vy};
+	}
 
 	const mission_route::GeofencePathChecker path_checker{_navigator->get_geofence()};
 	MissionRoutePlanner planner{_navigator->get_mission_route_cache(), &path_checker};

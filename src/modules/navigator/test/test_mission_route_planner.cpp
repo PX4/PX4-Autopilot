@@ -685,8 +685,7 @@ TEST_F(MissionRoutePlannerTest, ExhaustedJumpKeepsIdentityWithoutForcingRepeat)
 
 	// A fixed-wing flying along that jump edge flies the loop once more, 400 m longer, unless a U-turn costs less.
 	request.is_fixed_wing = true;
-	request.velocity_north_m_s = -10.f;
-	request.velocity_east_m_s = -10.f;
+	request.velocity_ne_m_s = {-10.f, -10.f};
 
 	for (const float u_turn_penalty_m : {500.f, 300.f}) {
 		SCOPED_TRACE(u_turn_penalty_m);
