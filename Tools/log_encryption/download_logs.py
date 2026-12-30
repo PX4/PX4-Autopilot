@@ -8,6 +8,11 @@ import threading
 from pymavlink import mavutil
 from argparse import ArgumentParser
 
+LOG_DATA_LEN = 90  # bytes in every LOG_DATA message except the last one of a log
+REQUEST_SIZE = 128 * LOG_DATA_LEN  # few enough messages to fit a default UDP receive buffer
+MAX_LIST_REQUESTS = 3
+MAX_DATA_REQUESTS = 6  # in a row without any new data
+
 class MavlinkLogDownloader:
     def __init__(self, connection_url, output_dir, baudrate=57600, source_system=254):
         self.connection_url = connection_url
@@ -61,9 +66,10 @@ class MavlinkLogDownloader:
 
 
     def download_logs(self):
-        """Downloads logs to the output_dir."""
+        """Downloads logs to the output_dir. Returns True if all of them are complete."""
         print("Request logs...")
         self.mav.mav.log_request_list_send(self.mav.target_system, self.mav.target_component, 0, 0xFFFF)
+        list_requests = 1
 
         log_entries = {}
         total_logs = None
@@ -72,26 +78,39 @@ class MavlinkLogDownloader:
 
         while True:
             current_time = time.time()
+            timed_out = False
 
-            # Case 1: If we haven't received any entries yet and we've waited more than 5 seconds
-            if not log_entries and current_time > start_time + 5:
+            # Case 1: If we haven't received any entries since the request and we've waited more than 5 seconds
+            if not last_entry_time and current_time > start_time + 5:
                 print("Timed out waiting for first log entry (5s)")
-                break
+                timed_out = True
 
             # Case 2: If we have received at least one entry and it's been more than 3 seconds since the last one
             if last_entry_time and current_time - last_entry_time > 3:
-                print(f"No new log entries received for 3 seconds. Moving on.")
-                break
+                print("No new log entries received for 3 seconds.")
+                timed_out = True
 
             # Case 3: If we've received all expected logs
             if total_logs is not None and len(log_entries) >= total_logs:
                 print(f"Received all {total_logs} log entries.")
                 break
 
+            if timed_out:
+                if list_requests >= MAX_LIST_REQUESTS:
+                    break
+
+                # The request or some of the entries may have been lost
+                self.mav.mav.log_request_list_send(self.mav.target_system, self.mav.target_component, 0, 0xFFFF)
+                list_requests += 1
+                start_time = current_time
+                last_entry_time = None
+
             msg = self.mav.recv_match(type='LOG_ENTRY', blocking=True, timeout=1)
 
-            if msg and msg.id not in log_entries:
+            if msg:
                 last_entry_time = time.time()
+
+            if msg and msg.id not in log_entries:
                 log_entries[msg.id] = msg
 
                 if total_logs is None:
@@ -101,16 +120,23 @@ class MavlinkLogDownloader:
 
         if not log_entries:
             print("No log entries found.")
-            return
+            return False
+
+        complete = len(log_entries) >= total_logs
+
+        if not complete:
+            print(f"Received only {len(log_entries)} of {total_logs} log entries.")
 
         for entry in log_entries.values():
-            self.download_log_file(entry)
+            if not self.download_log_file(entry):
+                complete = False
 
         self.classify_logs()
+        return complete
 
 
     def download_log_file(self, log_entry):
-        """Downloads a log file to the output_dir."""
+        """Downloads a log file to the output_dir. Returns False, and leaves no file, if data is missing."""
         log_id = log_entry.id
         log_size = log_entry.size
         log_date = time.strftime("%Y-%m-%d_%H-%M-%S", time.gmtime(log_entry.time_utc))
@@ -119,20 +145,57 @@ class MavlinkLogDownloader:
         print(f"Downloading log {log_id} ({log_size} bytes) to {output_filename}...")
 
         with open(output_filename, 'wb') as f:
-            self.mav.mav.log_request_data_send(self.mav.target_system, self.mav.target_component, log_id, 0, 0xFFFFFFFF)
+            complete = self.receive_log_data(f, log_id, log_size)
 
-            bytes_received = 0
-            while bytes_received < log_size:
-                msg = self.mav.recv_match(type='LOG_DATA', blocking=True, timeout=5)
-                if msg:
-                    data_bytes = bytes(msg.data[:msg.count])
-                    f.write(data_bytes)
-                    bytes_received += msg.count
-                else:
-                    print("Timeout waiting for log data.")
-                    break
+        if not complete:
+            os.remove(output_filename)
+            print(f"Failed to download log {log_id}: timeout waiting for log data.")
+            return False
 
         print(f"Finished downloading log {log_id}.")
+        return True
+
+    def receive_log_data(self, f, log_id, log_size):
+        """Writes the log data to f, requesting lost messages again. Returns False if no more data arrives."""
+        for start in range(0, log_size, REQUEST_SIZE):
+            # Offsets of the messages that have not arrived yet
+            missing = set(range(start, min(start + REQUEST_SIZE, log_size), LOG_DATA_LEN))
+            requests = 0
+
+            while missing:
+                if requests >= MAX_DATA_REQUESTS:
+                    return False
+
+                # Request the first gap
+                first = last = min(missing)
+                while last + LOG_DATA_LEN in missing:
+                    last += LOG_DATA_LEN
+
+                self.mav.mav.log_request_data_send(self.mav.target_system, self.mav.target_component, log_id,
+                                                   first, last + LOG_DATA_LEN - first)
+                requests += 1
+
+                while missing:
+                    msg = self.mav.recv_match(type='LOG_DATA', blocking=True, timeout=2)
+                    if msg is None:
+                        break
+
+                    if msg.id != log_id:
+                        continue
+
+                    # The last message can be longer than expected if the vehicle is still writing this log
+                    count = min(LOG_DATA_LEN, log_size - msg.ofs)
+
+                    if msg.ofs in missing and msg.count >= count:
+                        f.seek(msg.ofs)
+                        f.write(bytes(msg.data[:count]))
+                        missing.remove(msg.ofs)
+                        requests = 0
+
+                    if msg.ofs == last:
+                        break
+
+        return True
 
     def classify_logs(self):
         """Classifies logs as encrypted (.ulge) based on file content."""
@@ -182,9 +245,11 @@ def main():
 
 
     try:
-        log_downloader.download_logs()
+        complete = log_downloader.download_logs()
     finally:
         log_downloader.cleanup()
 
+    return 0 if complete else 1
+
 if __name__ == '__main__':
-    main()
+    sys.exit(main())
