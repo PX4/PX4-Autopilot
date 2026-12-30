@@ -173,20 +173,24 @@ PX4_GZ_WORLD=windy make px4_sitl gz_x500
 
 The [supported worlds](../sim_gazebo_gz/worlds.md) are listed below.
 
-| World             | Command                           | Description                                                 |
-| ----------------- | --------------------------------- | ----------------------------------------------------------- |
-| `default`         | `make px4_sitl *`                 | Empty world (a grey plane)                                  |
-| `aruco`           | `make px4_sitl *_aruco`           | Empty world with aruco marker for testing precision landing |
-| `baylands`        | `make px4_sitl *_baylands`        | Baylands world surrounded by water                          |
-| `lawn`            | `make px4_sitl *_lawn`            | Lawn world for testing rovers                               |
-| `rover`           | `make px4_sitl *_rover`           | Rover world (optimised/preferred)                           |
-| `ridge`           | `make px4_sitl *_ridge`           | World with a sloped ridge for testing terrain following     |
-| `walls`           | `make px4_sitl *_walls`           | Wall world for testing collision prevention                 |
-| `windy`           | `make px4_sitl *_windy`           | Empty world with wind enabled                               |
-| `moving_platform` | `make px4_sitl *_moving_platform` | World with moving takeoff / landing platform                |
+| World             | Command                           | Description                                                                   |
+| ----------------- | --------------------------------- | ----------------------------------------------------------------------------- |
+| `default`         | `make px4_sitl *`                 | Empty world (a grey plane)                                                    |
+| `aruco`           | `make px4_sitl *_aruco`           | Empty world with aruco marker for testing precision landing                   |
+| `baylands`        | `make px4_sitl *_baylands`        | Baylands world surrounded by water                                            |
+| `forest`          | `make px4_sitl *_forest`          | Clearing surrounded by trees, with a textured ground for testing optical flow |
+| `kth_marinarium`  | `make px4_sitl *_kth_marinarium`  | Enclosed water tank for testing underwater vehicles                           |
+| `kthspacelab`     | `make px4_sitl *_kthspacelab`     | KTH Space Robotics Lab for testing spacecraft                                 |
+| `lawn`            | `make px4_sitl *_lawn`            | Lawn world for testing rovers                                                 |
+| `rover`           | `make px4_sitl *_rover`           | Rover world (optimised/preferred)                                             |
+| `ridge`           | `make px4_sitl *_ridge`           | World with a sloped ridge for testing terrain following                       |
+| `underwater`      | `make px4_sitl *_underwater`      | Open water above an uneven sea floor                                          |
+| `walls`           | `make px4_sitl *_walls`           | Wall world for testing collision prevention                                   |
+| `windy`           | `make px4_sitl *_windy`           | Empty world with wind enabled                                                 |
+| `moving_platform` | `make px4_sitl *_moving_platform` | World with moving takeoff / landing platform                                  |
 
 :::warning
-Note that if no world is specified, PX4 will use the `default` world.
+Note that if no world is specified, PX4 will use the `default` world, except for [vehicles that load a specific world](../sim_gazebo_gz/worlds.md#model_specific_worlds).
 However you must not _explicitly_ specify `_default` on the model as this will prevent PX4 from launching.
 In other words, use `make px4_sitl gz_x500` instead of `make px4_sitl gz_x500_default` for the default.
 :::
