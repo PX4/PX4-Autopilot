@@ -1,3 +1,7 @@
+---
+discontinued: true
+---
+
 # Aion Robotics R1 UGV
 
 <Badge type="tip" text="PX4 v1.15" /> <Badge type="info" text="Discontinued" />

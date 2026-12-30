@@ -1,15 +1,8 @@
+---
+latestVersion: banner
+---
+
 # Support
-
-<script setup>
-import { useData } from 'vitepress'
-const { site } = useData();
-</script>
-
-<div v-if="site.title !== 'PX4 Guide (main)'">
-  <div class="custom-block danger">
-    <p class="custom-block-title">This page may be out of date. <a href="https://docs.px4.io/main/en/contribute/support" target="_self">See the latest version</a>.</p>
-  </div>
-</div>
 
 This section shows how you can get help from the core dev team and the wider community.
 

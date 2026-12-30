@@ -1,3 +1,7 @@
+---
+discontinued: true
+---
+
 # Holybro Pixhawk 4 (Discontinued)
 
 <Badge type="tip" text="PX4 v1.7" /> <Badge type="info" text="Discontinued" px4_current="v1.18" year="2026"/>

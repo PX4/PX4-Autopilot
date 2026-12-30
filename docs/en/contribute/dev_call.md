@@ -1,15 +1,8 @@
+---
+latestVersion: banner
+---
+
 # Weekly Community Q&A Call (Previously "Dev Call")
-
-<script setup>
-import { useData } from 'vitepress'
-const { site } = useData();
-</script>
-
-<div v-if="site.title !== 'PX4 Guide (main)'">
-  <div class="custom-block danger">
-    <p class="custom-block-title">This page may be out of date. <a href="https://docs.px4.io/main/en/contribute/dev_call" target="_self">See the latest version</a>.</p>
-  </div>
-</div>
 
 The PX4 dev team and community come together to discuss any topic of interest to the community, ranging from sorting out issues to satisfying your curiosity.
 
