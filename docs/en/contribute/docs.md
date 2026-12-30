@@ -298,7 +298,8 @@ Old pages do not need to be changed: they get the list of discontinued pages fro
 When a product is discontinued:
 
 1. Do one of the following in `main`:
-   - If the page is still useful, add `discontinued: true` to its frontmatter.
+   - If the page is still useful, add a warning that the product is discontinued, and add `discontinued: true` to the frontmatter.
+     This also stops later versions showing the banner as well as your warning.
    - Otherwise replace the page content with `<Redirect to="../flight_controller/autopilot_discontinued" />`.
 
 2. Fetch the release branches from the PX4 repository, and then update the file:

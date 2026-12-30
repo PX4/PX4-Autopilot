@@ -44,8 +44,9 @@ const latestUrl = computed(() =>
     : null
 );
 
+// Pages with "discontinued" in frontmatter already say so in their own text
 const discontinued = computed(() => {
-  if (!isOldVersion.value) return null;
+  if (!isOldVersion.value || frontmatter.value.discontinued) return null;
   const entry = data.value.pages[location.value.path];
   return entry?.status === "discontinued" ? entry : null;
 });
