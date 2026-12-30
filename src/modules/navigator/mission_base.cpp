@@ -542,8 +542,10 @@ void MissionBase::updatePreviousSetpointIfChanged(const position_setpoint_s &old
 		}
 
 		if (!triplet->previous.valid) {
-			// Use the aircraft's position to follow the leg checked against the geofence.
-			// Flying straight at the point can leave the aircraft circling it after a wide turn.
+			// At the start of Return there is no previous waypoint. Use the aircraft's position
+			// as the start of the leg to the branch-in point. This lets fixed-wing guidance
+			// follow the leg and Navigator detect when the aircraft has flown past the point,
+			// even if a wide turn takes it outside the acceptance radius.
 			const vehicle_global_position_s &position = *_navigator->get_global_position();
 			triplet->previous.lat = position.lat;
 			triplet->previous.lon = position.lon;
