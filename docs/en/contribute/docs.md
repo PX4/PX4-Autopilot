@@ -293,55 +293,77 @@ The value can be:
 #### Mark a Product as Discontinued
 
 Pages for discontinued products have a "Discontinued" badge and a warning below the title, and a "✘" in the sidebar.
-These are added automatically, in `main` and in old versions, to pages that are listed as `discontinued` in [docs/.vitepress/discontinued_products.json](https://github.com/PX4/PX4-Autopilot/blob/main/docs/.vitepress/discontinued_products.json).
-Don't write your own.
+These are generated, in `main` and in old versions, for every page that is listed as `discontinued` in [docs/.vitepress/discontinued_products.json](https://github.com/PX4/PX4-Autopilot/blob/main/docs/.vitepress/discontinued_products.json).
+
+You won't usually need to write the entry yourself: a script adds any product page that has `discontinued` metadata, and finds pages that have been removed from `main`.
 
 When a product is discontinued:
 
-1. Do one of the following in `main`:
-   - If the page is still useful, add `discontinued: true` to its frontmatter.
-     This tells the script below to list the page: it has no effect by itself.
-   - Otherwise replace the page content with `<Redirect to="../flight_controller/autopilot_discontinued" />`.
+1. Update its page in `main`:
+   - If the page is still useful, keep it and add this metadata to the top of the page:
 
-2. Fetch the release branches from the PX4 repository, and then update the file:
+     ```md
+     ---
+     discontinued: true
+     ---
+     ```
+
+   - If a flight controller or complete vehicle page is no longer needed, add the product to [Discontinued Autopilots/Vehicles](../flight_controller/autopilot_discontinued.md), and replace the page content with a redirect to that page:
+
+     ```html
+     <Redirect to="../flight_controller/autopilot_discontinued" />
+     ```
+
+   - If any other page is no longer needed, delete it, or redirect it to a related page such as the replacement product.
+
+2. Fetch the release branches from the PX4 repository, and then run the script:
 
    ```sh
    yarn docs:update_old_versions
    ```
 
-The script sets `discontinuedDate` to the current month.
-Change it if you know when the product was discontinued, using the format `YYYY-MM` or `YYYY`, or remove it if the date is not known.
+3. Check the new entry in the file, and add any information that you have (see below).
+   - Deleted pages are added with the status `review`: change this to the correct status.
+   - Pages that redirect anywhere other than _Discontinued Autopilots/Vehicles_ are not added, because most of them have just moved.
+     Add an entry for these by hand.
 
-Add `"supported": true` if the code that the product needs, such as its board or driver, is still in the PX4 source tree.
-This adds "It may still be supported by PX4" to the warning.
-Leave it out if you're not sure.
-
-If there is a newer product, add it as `supersededBy`, with a `name` and an optional `link` (a page in `main`, or a URL).
-This adds "It has been superseded by ..." to the warning.
-For a product that has been superseded but is still sold, set the `status` to `superseded`: the page then shows only that information, without the badge and warning.
-
-Add the product `name`, and the manufacturer's page for it as `productUrl` (even if the link is broken).
-These are not shown to readers: they help us work out what the product was, and find replacement links.
-
-The script never changes or removes existing entries, so you can also add pages to the file by hand.
-Pages that have been deleted from `main` are added with the status `review`.
-Change this to `discontinued` (and add a `link` to the page in `main` that readers should see), `superseded` or `ignore`.
+The script never changes or removes information that is already in the file.
 
 For example:
 
 ```json
-"flight_controller/cuav_v5_nano": {
+"flight_controller/cuav_x7": {
   "status": "discontinued",
-  "name": "CUAV V5 nano",
-  "productUrl": "https://store.cuav.net/shop/v5-nano/",
+  "name": "CUAV X7",
+  "productUrl": "https://doc.cuav.net/controller/x7/en/",
   "link": "flight_controller/autopilot_discontinued",
-  "discontinuedDate": "2026-07",
+  "supersededBy": {
+    "name": "CUAV X7+",
+    "link": "https://doc.cuav.net/controller/x7/en/"
+  },
+  "discontinuedDate": "2025-07",
   "supported": true,
   "lastVersion": "v1.17"
 }
 ```
 
-Here `lastVersion` is the last release that included the page.
+The fields are:
+
+- `status`: One of:
+  - `discontinued`: Show the badge, warning and "✘".
+  - `superseded`: Show only that there is a newer product (for a product that is still sold).
+  - `review`: Added by the script, and needs a decision. Nothing is shown.
+  - `ignore`: Not a discontinued product. Nothing is shown, and the script won't add the page again.
+- `link`: Page in `main` with the latest information. Required if the status is `discontinued`.
+- `supersededBy`: Newer product, with a `name` and an optional `link` (a page in `main`, or a URL).
+- `discontinuedDate`: When the product was discontinued, as `YYYY-MM` or `YYYY`.
+  The script sets this to the current month: correct it if you can, or remove it if the date isn't known.
+- `supported`: Set to `true` if the code that the product needs, such as its board or driver, is still in the PX4 source tree.
+  This adds "It may still be supported by PX4" to the warning.
+  Leave it out if you're not sure.
+- `name` and `productUrl`: Name of the product and the manufacturer's page for it (even if the link is broken).
+  These are not shown to readers: they help us work out what the product was, and find replacement links.
+- `lastVersion`: Last release that included the page. Set by the script.
 
 #### Record External Links That Have Moved
 
