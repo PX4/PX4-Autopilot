@@ -190,7 +190,7 @@ bool RtlMissionSafePointFollow::fliesUploadedMission()
 	return _mission_sub.copy(&uploaded) && matchesMissionSource(uploaded);
 }
 
-bool RtlMissionSafePointFollow::abortRestartsMissionLanding()
+bool RtlMissionSafePointFollow::shouldRewindMissionOnLandingAbort()
 {
 	// A rally point or Home is not part of the mission, and an upload brings its own index.
 	return _plan.goal_type == mission_route::GoalType::kMissionLand && fliesUploadedMission();

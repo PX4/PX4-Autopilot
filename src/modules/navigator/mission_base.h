@@ -164,9 +164,9 @@ protected:
 	/** After an aborted landing, the mission continues at the start of its landing sequence. */
 #if CONFIG_NAVIGATOR_FULL_MISSION_CACHE_SIZE > 0
 	// Virtual, because the route Return can also abort a landing at a rally point or Home.
-	virtual bool abortRestartsMissionLanding() { return true; }
+	virtual bool shouldRewindMissionOnLandingAbort() { return true; }
 #else
-	static constexpr bool abortRestartsMissionLanding() { return true; }
+	static constexpr bool shouldRewindMissionOnLandingAbort() { return true; }
 #endif // CONFIG_NAVIGATOR_FULL_MISSION_CACHE_SIZE
 
 	void finishReachedItem(bool report_reached);

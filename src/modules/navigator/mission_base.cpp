@@ -1135,7 +1135,7 @@ MissionBase::do_abort_landing()
 			    "Holding at {1:.0m_v} above landing waypoint", alt_sp - alt_landing);
 
 	// reset mission index to start of landing
-	if (abortRestartsMissionLanding()) {
+	if (shouldRewindMissionOnLandingAbort()) {
 		if (hasMissionLandStart()) {
 			_is_current_planned_mission_item_valid = true;
 			setMissionIndex(_mission.land_start_index);

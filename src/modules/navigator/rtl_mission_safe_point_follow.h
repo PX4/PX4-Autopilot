@@ -85,7 +85,7 @@ private:
 	bool setNextMissionItem() override;
 	void setActiveMissionItems() override;
 	void onMissionItemReached() override;
-	bool abortRestartsMissionLanding() override;
+	bool shouldRewindMissionOnLandingAbort() override;
 
 	/** Only the final descent onto the goal, also a precision landing. */
 	bool isDescending() const;
