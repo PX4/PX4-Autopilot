@@ -256,9 +256,9 @@ The settings and underlying [geofence parameters](../advanced_config/parameter_r
 | 最大半径       | [GF_MAX_HOR_DIST](../advanced_config/parameter_reference.md#GF_MAX_HOR_DIST) | 地理围栏圆柱体的水平半径。如果为 0，则禁用地理围栏。                                             |
 | 最大高度       | [GF_MAX_VER_DIST](../advanced_config/parameter_reference.md#GF_MAX_VER_DIST) | 地理围栏圆柱体的高度。如果为 0，则禁用地理围栏。                                               |
 
-:::info
-Setting `GF_ACTION` to terminate will kill the vehicle on a breach of the fence.
-Due to the inherent danger of this, this function is disabled using [CBRK_FLIGHTTERM](#CBRK_FLIGHTTERM), which needs to be reset to 0 to really shut down the system.
+:::warning
+Setting `GF_ACTION` to `Terminate` will kill the vehicle on a breach of the fence.
+The flight termination circuit breaker ([CBRK_FLIGHTTERM](#CBRK_FLIGHTTERM)) does not prevent this.
 :::
 
 When a breach ends, for example because the vehicle is back inside, PX4 reports `Emergency geofence breach ended`.
@@ -268,10 +268,9 @@ It ends once the vehicle is inside after you have switched to another mode or se
 
 The following settings also apply, but are not displayed in the QGC UI.
 
-| 设置                                                                 | Parameter                                                                                         | 描述                          |
-| ------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------- | --------------------------- |
-| <a id="GF_SOURCE"></a>Geofence source                              | [GF_SOURCE](../advanced_config/parameter_reference.md#GF_SOURCE)             | 设置定位是来自全局位置估计还是直接来自 GPS 设备。 |
-| <a id="CBRK_FLIGHTTERM"></a>Circuit breaker for flight termination | [CBRK_FLIGHTTERM](../advanced_config/parameter_reference.md#CBRK_FLIGHTTERM) | 启用/禁用飞行终止操作（默认禁用）。          |
+| 设置                                    | Parameter                                                                             | 描述                          |
+| ------------------------------------- | ------------------------------------------------------------------------------------- | --------------------------- |
+| <a id="GF_SOURCE"></a>Geofence source | [GF_SOURCE](../advanced_config/parameter_reference.md#GF_SOURCE) | 设置定位是来自全局位置估计还是直接来自 GPS 设备。 |
 
 ### Contingency Geofence
 

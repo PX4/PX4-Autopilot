@@ -42,6 +42,13 @@ uxrce_dds_ns="-n uav_$px4_instance"
 | not provided       | > 0            | `px4_instance+1` | `uav_${px4_instance}` |
 | provided           | > 0            | `px4_instance+1` | `PX4_UXRCE_DDS_NS`    |
 
+## Zenoh
+
+<Badge type="tip" text="main (PX4 v2.0)" />
+
+With [Zenoh](../middleware/zenoh.md), all instances connect to the same Zenoh router and get a [namespace](../middleware/zenoh.md#namespace) the same way: when `px4_instance` is greater than zero, the client is started with `-n uav_$px4_instance`.
+The environment variable `PX4_ZENOH_NS`, if set, overrides this.
+
 ## Adjusting `VehicleCommand` routing fields
 
 PX4 只在他们的 `target_system` 字段为 0`(路由通信) 或与`MAV_SYS_ID` 一致时，才接受[VehicleCommand](../msg_docs/VehicleCommand.md)。在所有其他情况下，信息都被忽视。因此，当 ROS 2 节点需向 PX4 发送`VehicleCommand`消息时，必须确保消息中填写了合适的`target_system\`字段值。
