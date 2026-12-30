@@ -28,6 +28,7 @@ It connects to the flight controller using I2C or a serial port (UART).
 ## Where to Buy {#store}
 
 - [Benewake](https://en.benewake.com/TF02Pro/index.html)
+- [Mouser](https://www.mouser.com/en/ProductDetail/Benewake/TF02-Pro-Uart?qs=DPoM0jnrROW%252BoLJwOwmOVA%3D%3D)
 
 ## Sensor Configuration {#sensor_configuration}
 
@@ -41,6 +42,7 @@ After changing a setting, send `5A 04 11 6F` to save it, or it will not take eff
 - **Serial:** The sensor must use its factory settings: UART mode, 115200 baud, and the `Standard 9 bytes (cm)` output format.
   If it was set to millimetre output, distances read 10 times too large and targets beyond 4.5m are dropped.
   Send `5A 05 05 01 65` to set it back to centimetres, then save.
+  If it was switched to I2C mode, send `5A 05 0A 00 69` over I2C to return it to UART mode, then save.
 
 To restore all factory settings, send `5A 04 10 6E`.
 For more information see section 4.2 of the [user manual](#further_information).
@@ -50,6 +52,7 @@ For more information see section 4.2 of the [user manual](#further_information).
 ### Mounting {#mounting}
 
 Mount the sensor facing down: PX4 assumes a downward-facing sensor, and the orientation cannot be configured.
+Mount it with the lens more than 10cm above the ground when landed, as closer readings are reported as invalid.
 
 Remove the protective film from the lens before use, and do not cover the front of the sensor.
 Avoid metal around the lens barrel, as it can reduce accuracy at long range.
@@ -70,7 +73,8 @@ This is not the JST-GH connector used by flight controllers that follow the [Pix
 ### Wiring {#wiring}
 
 The sensor needs a 5–12V supply that can provide 200mA (300mA peak).
-It has no over-voltage or reverse-polarity protection.
+Check that the flight controller port can supply this, or use a separate supply that shares a ground with the flight controller.
+The sensor has no over-voltage or reverse-polarity protection.
 
 #### I2C {#wiring_i2c}
 
