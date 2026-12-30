@@ -125,7 +125,7 @@ __EXPORT float calc_TAS(float total_pressure, float static_pressure, float tempe
 * Calculates air density.
 *
 * @param static_pressure ambient pressure in millibar
-* @param temperature_celcius air / ambient temperature in Celsius
+* @param temperature_celsius air / ambient temperature in Celsius
 */
 
 /**

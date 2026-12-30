@@ -363,6 +363,6 @@ TEST(NpfgTest, HeadingControl)
 	// WHEN: we compute the lateral acceleration setpoint
 	lateral_acceleration_setpoint = _airspeed_reference_controller.controlHeading(heading_sp, heading, airspeed);
 
-	// THEN: we we expect maxmimum lateral acceleration setpoint
+	// THEN: we expect maximum lateral acceleration setpoint
 	EXPECT_NEAR(lateral_acceleration_setpoint, airspeed * p_gain, 0.01f);
 }
