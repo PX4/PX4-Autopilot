@@ -1,0 +1,23 @@
+#!/bin/sh
+#
+# board specific defaults
+#------------------------------------------------------------------------------
+
+param set-default BAT1_V_DIV 10.177939394
+param set-default BAT1_A_PER_V 15.391030303
+
+# DroneCAN is compiled in for CAN1 but stays at the upstream default (off). Running
+# it takes a large share of this board's heap; check RAM use with 'free' after
+# setting UAVCAN_ENABLE.
+
+# Same trade as upstream fmu-v4 (PR #28124): the verbose estimator topics cost heap
+# this board does not have. For a flight that needs the EKF innovations, set it to 1
+# and boot that flight without USB.
+param set-default EKF2_LOG_VERBOSE 0
+
+# rc.board_arch_defaults drops the logger buffer to 6 KB only for UAVCAN_ENABLE > 1.
+# This board has less heap to spare, so the same trade applies from 1 up.
+if param greater -s UAVCAN_ENABLE 0
+then
+	set LOGGER_BUF 6
+fi

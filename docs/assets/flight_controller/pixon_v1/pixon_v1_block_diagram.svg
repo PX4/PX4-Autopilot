@@ -1,0 +1,115 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="100 10 850 595" font-family="Arial, Helvetica, sans-serif">
+<rect width="980" height="640" fill="#ffffff"/>
+<rect x="390" y="110" width="200" height="345" rx="4" fill="#dbe9f6" stroke="#34495e" stroke-width="1.3"/>
+<text x="490.0" y="263.0" font-size="13" text-anchor="middle" fill="#1b2631" font-weight="bold">FMU</text>
+<text x="490.0" y="279.0" font-size="13" text-anchor="middle" fill="#1b2631">STM32F427</text>
+<text x="490.0" y="295.0" font-size="13" text-anchor="middle" fill="#1b2631">168 MHz</text>
+<text x="490.0" y="311.0" font-size="13" text-anchor="middle" fill="#1b2631">2 MB flash, 256 KB RAM</text>
+<rect x="120" y="110" width="160" height="42" rx="4" fill="#f2f5f8" stroke="#34495e" stroke-width="1.3"/>
+<text x="200.0" y="127.5" font-size="13" text-anchor="middle" fill="#1b2631">ICM-40609-D</text>
+<text x="200.0" y="143.5" font-size="13" text-anchor="middle" fill="#1b2631">IMU</text>
+<line x1="280" y1="131" x2="390" y2="131" stroke="#34495e" stroke-width="1.3"/>
+<text x="335.0" y="126.0" font-size="12" text-anchor="middle" fill="#34495e">SPI1</text>
+<rect x="120" y="160" width="160" height="42" rx="4" fill="#f2f5f8" stroke="#34495e" stroke-width="1.3"/>
+<text x="200.0" y="177.5" font-size="13" text-anchor="middle" fill="#1b2631">I3G4250D</text>
+<text x="200.0" y="193.5" font-size="13" text-anchor="middle" fill="#1b2631">gyroscope</text>
+<line x1="280" y1="181" x2="390" y2="181" stroke="#34495e" stroke-width="1.3"/>
+<text x="335.0" y="176.0" font-size="12" text-anchor="middle" fill="#34495e">SPI1</text>
+<rect x="120" y="210" width="160" height="42" rx="4" fill="#f2f5f8" stroke="#34495e" stroke-width="1.3"/>
+<text x="200.0" y="227.5" font-size="13" text-anchor="middle" fill="#1b2631">LSM303AGR</text>
+<text x="200.0" y="243.5" font-size="13" text-anchor="middle" fill="#1b2631">accel + mag</text>
+<line x1="280" y1="231" x2="390" y2="231" stroke="#34495e" stroke-width="1.3"/>
+<text x="335.0" y="226.0" font-size="12" text-anchor="middle" fill="#34495e">SPI1</text>
+<rect x="120" y="260" width="160" height="42" rx="4" fill="#f2f5f8" stroke="#34495e" stroke-width="1.3"/>
+<text x="200.0" y="277.5" font-size="13" text-anchor="middle" fill="#1b2631">MS5611</text>
+<text x="200.0" y="293.5" font-size="13" text-anchor="middle" fill="#1b2631">barometer</text>
+<line x1="280" y1="281" x2="390" y2="281" stroke="#34495e" stroke-width="1.3"/>
+<text x="335.0" y="276.0" font-size="12" text-anchor="middle" fill="#34495e">SPI1</text>
+<rect x="120" y="310" width="160" height="42" rx="4" fill="#f2f5f8" stroke="#34495e" stroke-width="1.3"/>
+<text x="200.0" y="327.5" font-size="13" text-anchor="middle" fill="#1b2631">CY15B128Q</text>
+<text x="200.0" y="343.5" font-size="13" text-anchor="middle" fill="#1b2631">16 KB FRAM</text>
+<line x1="280" y1="331" x2="390" y2="331" stroke="#34495e" stroke-width="1.3"/>
+<text x="335.0" y="326.0" font-size="12" text-anchor="middle" fill="#34495e">SPI2</text>
+<rect x="120" y="360" width="160" height="42" rx="4" fill="#f2f5f8" stroke="#34495e" stroke-width="1.3"/>
+<text x="200.0" y="385.5" font-size="13" text-anchor="middle" fill="#1b2631">microSD slot</text>
+<line x1="280" y1="381" x2="390" y2="381" stroke="#34495e" stroke-width="1.3"/>
+<text x="335.0" y="376.0" font-size="12" text-anchor="middle" fill="#34495e">SDIO</text>
+<rect x="120" y="410" width="160" height="42" rx="4" fill="#f2f5f8" stroke="#34495e" stroke-width="1.3"/>
+<text x="200.0" y="427.5" font-size="13" text-anchor="middle" fill="#1b2631">IS31FL3193</text>
+<text x="200.0" y="443.5" font-size="13" text-anchor="middle" fill="#1b2631">RGB LED</text>
+<line x1="280" y1="431" x2="390" y2="431" stroke="#34495e" stroke-width="1.3"/>
+<text x="335.0" y="426.0" font-size="12" text-anchor="middle" fill="#34495e">I2C2</text>
+<rect x="700" y="110" width="230" height="29" rx="4" fill="#fdf3e1" stroke="#34495e" stroke-width="1.3"/>
+<text x="815.0" y="129.0" font-size="13" text-anchor="middle" fill="#1b2631">TELEM1</text>
+<line x1="590" y1="124.5" x2="700" y2="124.5" stroke="#34495e" stroke-width="1.3"/>
+<text x="645.0" y="119.5" font-size="12" text-anchor="middle" fill="#34495e">USART2</text>
+<rect x="700" y="145" width="230" height="29" rx="4" fill="#fdf3e1" stroke="#34495e" stroke-width="1.3"/>
+<text x="815.0" y="164.0" font-size="13" text-anchor="middle" fill="#1b2631">TELEM2</text>
+<line x1="590" y1="159.5" x2="700" y2="159.5" stroke="#34495e" stroke-width="1.3"/>
+<text x="645.0" y="154.5" font-size="12" text-anchor="middle" fill="#34495e">USART3</text>
+<rect x="700" y="180" width="230" height="29" rx="4" fill="#fdf3e1" stroke="#34495e" stroke-width="1.3"/>
+<text x="815.0" y="199.0" font-size="13" text-anchor="middle" fill="#1b2631">GPS</text>
+<line x1="590" y1="194.5" x2="700" y2="194.5" stroke="#34495e" stroke-width="1.3"/>
+<text x="645.0" y="189.5" font-size="12" text-anchor="middle" fill="#34495e">UART4</text>
+<rect x="700" y="215" width="230" height="29" rx="4" fill="#fdf3e1" stroke="#34495e" stroke-width="1.3"/>
+<text x="815.0" y="234.0" font-size="13" text-anchor="middle" fill="#1b2631">SERIAL 4/5 (console on UART7)</text>
+<line x1="590" y1="229.5" x2="700" y2="229.5" stroke="#34495e" stroke-width="1.3"/>
+<text x="645.0" y="224.5" font-size="12" text-anchor="middle" fill="#34495e">UART8, UART7</text>
+<rect x="700" y="250" width="230" height="29" rx="4" fill="#fdf3e1" stroke="#34495e" stroke-width="1.3"/>
+<text x="815.0" y="269.0" font-size="13" text-anchor="middle" fill="#1b2631">I2C</text>
+<line x1="590" y1="264.5" x2="700" y2="264.5" stroke="#34495e" stroke-width="1.3"/>
+<text x="645.0" y="259.5" font-size="12" text-anchor="middle" fill="#34495e">I2C1</text>
+<rect x="700" y="285" width="230" height="29" rx="4" fill="#fdf3e1" stroke="#34495e" stroke-width="1.3"/>
+<text x="815.0" y="304.0" font-size="13" text-anchor="middle" fill="#1b2631">CAN (MAX3051, 120 ohm)</text>
+<line x1="590" y1="299.5" x2="700" y2="299.5" stroke="#34495e" stroke-width="1.3"/>
+<text x="645.0" y="294.5" font-size="12" text-anchor="middle" fill="#34495e">CAN1</text>
+<rect x="700" y="320" width="230" height="29" rx="4" fill="#fdf3e1" stroke="#34495e" stroke-width="1.3"/>
+<text x="815.0" y="339.0" font-size="13" text-anchor="middle" fill="#1b2631">SPI</text>
+<line x1="590" y1="334.5" x2="700" y2="334.5" stroke="#34495e" stroke-width="1.3"/>
+<text x="645.0" y="329.5" font-size="12" text-anchor="middle" fill="#34495e">SPI4</text>
+<rect x="700" y="355" width="230" height="29" rx="4" fill="#fdf3e1" stroke="#34495e" stroke-width="1.3"/>
+<text x="815.0" y="374.0" font-size="13" text-anchor="middle" fill="#1b2631">ADC 3.3V, ADC 6.6V</text>
+<line x1="590" y1="369.5" x2="700" y2="369.5" stroke="#34495e" stroke-width="1.3"/>
+<text x="645.0" y="364.5" font-size="12" text-anchor="middle" fill="#34495e">ADC</text>
+<rect x="700" y="390" width="230" height="29" rx="4" fill="#fdf3e1" stroke="#34495e" stroke-width="1.3"/>
+<text x="815.0" y="409.0" font-size="13" text-anchor="middle" fill="#1b2631">USB-C</text>
+<line x1="590" y1="404.5" x2="700" y2="404.5" stroke="#34495e" stroke-width="1.3"/>
+<text x="645.0" y="399.5" font-size="12" text-anchor="middle" fill="#34495e">USB FS</text>
+<rect x="700" y="425" width="230" height="29" rx="4" fill="#fdf3e1" stroke="#34495e" stroke-width="1.3"/>
+<text x="815.0" y="444.0" font-size="13" text-anchor="middle" fill="#1b2631">AUX 1-6</text>
+<line x1="590" y1="439.5" x2="700" y2="439.5" stroke="#34495e" stroke-width="1.3"/>
+<text x="645.0" y="434.5" font-size="12" text-anchor="middle" fill="#34495e">TIM1, TIM4</text>
+<rect x="390" y="510" width="200" height="80" rx="4" fill="#dbe9f6" stroke="#34495e" stroke-width="1.3"/>
+<text x="490.0" y="538.5" font-size="13" text-anchor="middle" fill="#1b2631" font-weight="bold">IO</text>
+<text x="490.0" y="554.5" font-size="13" text-anchor="middle" fill="#1b2631">STM32F100</text>
+<text x="490.0" y="570.5" font-size="13" text-anchor="middle" fill="#1b2631">24 MHz</text>
+<line x1="490.0" y1="455" x2="490.0" y2="510" stroke="#34495e" stroke-width="1.3"/>
+<text x="498.0" y="487" font-size="12" fill="#34495e">USART6</text>
+<rect x="700" y="512" width="230" height="34" rx="4" fill="#fdf3e1" stroke="#34495e" stroke-width="1.3"/>
+<text x="815.0" y="533.5" font-size="13" text-anchor="middle" fill="#1b2631">MAIN 1-8 (PWM)</text>
+<line x1="590" y1="529" x2="700" y2="529" stroke="#34495e" stroke-width="1.3"/>
+<rect x="700" y="554" width="230" height="34" rx="4" fill="#fdf3e1" stroke="#34495e" stroke-width="1.3"/>
+<text x="815.0" y="575.5" font-size="13" text-anchor="middle" fill="#1b2631">SBUS out</text>
+<line x1="590" y1="571" x2="700" y2="571" stroke="#34495e" stroke-width="1.3"/>
+<rect x="120" y="506" width="160" height="26" rx="4" fill="#fdf3e1" stroke="#34495e" stroke-width="1.3"/>
+<text x="200.0" y="523.5" font-size="13" text-anchor="middle" fill="#1b2631">RC IN (S.BUS, PPM)</text>
+<line x1="280" y1="519" x2="390" y2="519" stroke="#34495e" stroke-width="1.3"/>
+<rect x="120" y="537" width="160" height="26" rx="4" fill="#fdf3e1" stroke="#34495e" stroke-width="1.3"/>
+<text x="200.0" y="554.5" font-size="13" text-anchor="middle" fill="#1b2631">SPKT/DSM</text>
+<line x1="280" y1="550" x2="390" y2="550" stroke="#34495e" stroke-width="1.3"/>
+<rect x="120" y="568" width="160" height="26" rx="4" fill="#fdf3e1" stroke="#34495e" stroke-width="1.3"/>
+<text x="200.0" y="585.5" font-size="13" text-anchor="middle" fill="#1b2631">Safety switch</text>
+<line x1="280" y1="581" x2="390" y2="581" stroke="#34495e" stroke-width="1.3"/>
+<rect x="120" y="25" width="120" height="34" rx="4" fill="#e8f5e9" stroke="#34495e" stroke-width="1.3"/>
+<text x="180.0" y="46.5" font-size="13" text-anchor="middle" fill="#1b2631">POWER (1st)</text>
+<rect x="250" y="25" width="120" height="34" rx="4" fill="#e8f5e9" stroke="#34495e" stroke-width="1.3"/>
+<text x="310.0" y="46.5" font-size="13" text-anchor="middle" fill="#1b2631">Servo rail (2nd)</text>
+<rect x="380" y="25" width="120" height="34" rx="4" fill="#e8f5e9" stroke="#34495e" stroke-width="1.3"/>
+<text x="440.0" y="46.5" font-size="13" text-anchor="middle" fill="#1b2631">USB (3rd)</text>
+<rect x="590" y="25" width="160" height="34" rx="4" fill="#e8f5e9" stroke="#34495e" stroke-width="1.3"/>
+<text x="670.0" y="46.5" font-size="13" text-anchor="middle" fill="#1b2631">LTC4417 selector</text>
+<path d="M180 59 V72 H570 V42 H590 M310 59 V72 M440 59 V72" fill="none" stroke="#34495e" stroke-width="1.3"/>
+<rect x="800" y="25" width="130" height="34" rx="4" fill="#e8f5e9" stroke="#34495e" stroke-width="1.3"/>
+<text x="865.0" y="46.5" font-size="13" text-anchor="middle" fill="#1b2631">5 V and 3.3 V rails</text>
+<line x1="750" y1="42" x2="800" y2="42" stroke="#34495e" stroke-width="1.3"/>
+</svg>
