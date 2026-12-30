@@ -910,8 +910,10 @@ void MissionBase::handleJoinRoute(WorkItemType &new_work_item_type, mission_item
 		// After that turn, this step is set again.
 		new_work_item_type = WorkItemType::WORK_ITEM_TYPE_ROUTE_TRANSITION;
 
-		// A front transition flies straight on for about 120 m, so it goes along the route: next to a waypoint, the vehicle turns
-		// towards the one after it. Example: it hovers 3 m past waypoint 6 and goes back there for a delay item, so it turns to 8.
+		// handleVtolTransition() turns towards the next position item. Since the transition command
+		// replaces the current waypoint, make that waypoint the next item.
+		// If the branch-in point is already within its acceptance radius, face the following waypoint
+		// instead to avoid transitioning back towards a waypoint we just passed.
 		const bool turns_to_following_item = num_found_items > 0u
 						     && get_distance_to_next_waypoint(_route_join_position.lat, _route_join_position.lon,
 								     _mission_item.lat, _mission_item.lon) < _navigator->get_acceptance_radius();

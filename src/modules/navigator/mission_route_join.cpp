@@ -80,24 +80,9 @@ void Mission::activateMissionWithRouteJoin()
 		// A terrain-relative item has no known altitude at planning time (kPositionItemInvalid).
 		// In that case, resume at the current item. Hold and retry for other failures.
 		if (failure == mission_route::FailureReason::kNone) {
-			// A VTOL in forward flight, also after the front transition of the join, lands as a fixed-wing without NAV_FORCE_VT.
-			const vehicle_status_s &status = *_navigator->get_vstatus();
-			const bool in_forward_flight = isFixedWing() || status.in_transition_to_fw
-						       || plan.vtol_transition_action == mission_route::VtolTransitionAction::kFrontTransition;
-			const bool lands_as_fixed_wing = in_forward_flight && !(status.is_vtol && _navigator->get_nav_force_vt_param());
-
-			// Before its takeoff waypoint, a VTOL does not join the landing. Example: Mission starts in the climb above the pad, and
-			// the takeoff waypoint is 300 m away. The nearest leg is the last one, to the landing on the pad.
-			int32_t next_position_index{-1};
-			findNextPositionIndex(_mission.current_seq, next_position_index, traversalType());
-			const mission_item_s *next_position_item = _navigator->get_mission_route_cache().missionItem(next_position_index);
-			const bool takeoff_is_next = next_position_item && next_position_item->nav_cmd == NAV_CMD_VTOL_TAKEOFF;
-
-			// A fixed-wing needs the whole landing sequence to line up and descend.
-			const bool may_join_landing_sequence = !lands_as_fixed_wing && !takeoff_is_next;
 			const bool joins_landing_sequence = hasMissionLandStart() && plan.first_mission_item_index >= _mission.land_start_index;
 
-			if (!joins_landing_sequence || may_join_landing_sequence) {
+			if (!joins_landing_sequence || canJoinLandingSequence(plan)) {
 				applyRouteJoin(plan);
 			}
 
@@ -191,6 +176,30 @@ mission_route::FailureReason Mission::planRouteJoin(mission_route::MissionResume
 	}
 
 	return failure_reason;
+}
+
+bool Mission::canJoinLandingSequence(const mission_route::MissionResumePlan &plan)
+{
+	const MissionRouteCache &cache = _navigator->get_mission_route_cache();
+
+	// When takeoff and landing share a pad, the landing leg can be closest during the initial climb.
+	int32_t next_position_index{-1};
+	findNextPositionIndex(_mission.current_seq, next_position_index, traversalType());
+	const mission_item_s *next_position_item = cache.missionItem(next_position_index);
+
+	if (next_position_item && mission_route::isTakeoffCmd(next_position_item->nav_cmd)) {
+		return false;
+	}
+
+	// A fixed-wing landing needs the full approach to line up and descend.
+	const vehicle_status_s &status = *_navigator->get_vstatus();
+	const bool in_forward_flight = isFixedWing() || status.in_transition_to_fw
+				       || plan.vtol_transition_action == mission_route::VtolTransitionAction::kFrontTransition;
+	const mission_item_s *land_item = cache.missionItem(_mission.land_index);
+	const bool vtol_landing = status.is_vtol && (_navigator->get_nav_force_vt_param()
+				  || (land_item && land_item->nav_cmd == NAV_CMD_VTOL_LAND));
+
+	return !in_forward_flight || vtol_landing;
 }
 
 void Mission::applyRouteJoin(const mission_route::MissionResumePlan &plan)

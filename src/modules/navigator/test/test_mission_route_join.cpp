@@ -1495,15 +1495,14 @@ TEST_F(MissionRouteJoinTest, FixedWingJoinsOutsideItsLandingSequence)
 	}
 }
 
-// The landing rule of the fixed-wing holds for a VTOL that lands as one: with NAV_FORCE_VT 0, in forward flight, during a
-// front transition, or when the join would transition. Without the join it flies to the current item.
+// NAV_FORCE_VT makes LAND vertical. VTOL_LAND is always vertical, even if the join includes a front transition.
 TEST_F(MissionRouteJoinTest, VtolJoinsItsLandingSequenceOnlyToLandVertically)
 {
 	setIntParam("MIS_ROUTE_JOIN", 1);
 	static constexpr uint8_t kHover = vehicle_status_s::VEHICLE_TYPE_ROTARY_WING;
 	static constexpr uint8_t kForwardFlight = vehicle_status_s::VEHICLE_TYPE_FIXED_WING;
 	// Hover on 0-1, forward flight to the landing on 1-3.
-	const std::vector<mission_item_s> items{
+	std::vector<mission_item_s> items{
 		makePositionItemFromOffset(kBaseLat, kBaseLon, 0.f, 0.f, kAlt),
 		makePositionItemFromOffset(kBaseLat, kBaseLon, 1000.f, 0.f, kAlt),
 		makeVtolTransitionItem(vtol_vehicle_status_s::VEHICLE_VTOL_STATE_FW),
@@ -1516,6 +1515,7 @@ TEST_F(MissionRouteJoinTest, VtolJoinsItsLandingSequenceOnlyToLandVertically)
 		bool in_transition_to_fw;
 		bool force_vertical_landing;
 		bool joins;
+		uint16_t land_cmd{NAV_CMD_LAND};
 	};
 
 	const Row rows[] {
@@ -1525,6 +1525,9 @@ TEST_F(MissionRouteJoinTest, VtolJoinsItsLandingSequenceOnlyToLandVertically)
 		{"front transition", kHover, true, false, false},
 		{"hover, lands vertically", kHover, false, true, true},
 		{"hover", kHover, false, false, false},
+		{"forward flight, VTOL_LAND", kForwardFlight, false, false, true, NAV_CMD_VTOL_LAND},
+		{"front transition, VTOL_LAND", kHover, true, false, true, NAV_CMD_VTOL_LAND},
+		{"hover, join starts front transition, VTOL_LAND", kHover, false, false, true, NAV_CMD_VTOL_LAND},
 	};
 
 	uint32_t mission_id = 580;
@@ -1533,6 +1536,7 @@ TEST_F(MissionRouteJoinTest, VtolJoinsItsLandingSequenceOnlyToLandVertically)
 		SCOPED_TRACE(row.name);
 		setIntParam("NAV_FORCE_VT", row.force_vertical_landing);
 		_navigator.updateParams();
+		items.back().nav_cmd = row.land_cmd;
 		MissionTestPeer mission(&_navigator);
 		publishAirborneVtol(makePositionFromOffset(kBaseLat, kBaseLon, 980.f, 700.f, kAlt), row.vehicle_type, row.in_transition_to_fw);
 		loadMission(mission, items, ++mission_id, 1, 3);
@@ -1542,24 +1546,23 @@ TEST_F(MissionRouteJoinTest, VtolJoinsItsLandingSequenceOnlyToLandVertically)
 	}
 }
 
-// Until a VTOL has reached its takeoff waypoint, it does not join the landing: above the pad, where the last leg ends, it
-// would land at once. In hover it goes on with the takeoff, in forward flight with the next waypoint.
-TEST_F(MissionRouteJoinTest, VtolDoesNotJoinTheLandingBeforeItsTakeoff)
+// Both vehicles take off and land on the same pad. The takeoff waypoint is 300 m north of it.
+TEST_F(MissionRouteJoinTest, DoesNotJoinTheLandingBeforeTakeoff)
 {
 	setIntParam("MIS_ROUTE_JOIN", 1);
 	static constexpr uint8_t kHover = vehicle_status_s::VEHICLE_TYPE_ROTARY_WING;
 	static constexpr uint8_t kForwardFlight = vehicle_status_s::VEHICLE_TYPE_FIXED_WING;
-	// Takeoff waypoint 300 m north of the pad, landing on the pad.
-	const std::vector<mission_item_s> items{
+	std::vector<mission_item_s> items{
 		makeCameraTriggerItem(0.f),
-		makePositionItemFromOffset(kBaseLat, kBaseLon, 300.f, 0.f, kAlt, NAV_CMD_VTOL_TAKEOFF),
+		makePositionItemFromOffset(kBaseLat, kBaseLon, 300.f, 0.f, kAlt),
 		makePositionItemFromOffset(kBaseLat, kBaseLon, 1300.f, 0.f, kAlt),
 		makePositionItemFromOffset(kBaseLat, kBaseLon, 0.f, 1000.f, kAlt),
-		makePositionItemFromOffset(kBaseLat, kBaseLon, 0.f, 0.f, kAlt - 60.f, NAV_CMD_VTOL_LAND),
+		makePositionItemFromOffset(kBaseLat, kBaseLon, 0.f, 0.f, kAlt - 60.f),
 	};
 
 	struct Row {
 		const char *name;
+		bool is_vtol;
 		uint8_t vehicle_type;
 		float north_m; // of the pad
 		int32_t current_item;
@@ -1567,20 +1570,29 @@ TEST_F(MissionRouteJoinTest, VtolDoesNotJoinTheLandingBeforeItsTakeoff)
 	};
 
 	const Row rows[] {
-		{"hover, takeoff current", kHover, 0.f, 1, 1},
-		{"hover, command before the takeoff current", kHover, 0.f, 0, 0},
-		{"hover, takeoff done", kHover, 0.f, 2, 4},
-		{"hover, takeoff current, beside the leg after it", kHover, 800.f, 1, 2},
-		{"forward flight, takeoff current", kForwardFlight, 0.f, 1, 2},
-		{"forward flight, takeoff done", kForwardFlight, 0.f, 2, 4},
+		{"multicopter, takeoff current", false, kHover, 0.f, 1, 1},
+		{"multicopter, command before takeoff", false, kHover, 0.f, 0, 0},
+		{"multicopter, takeoff done", false, kHover, 0.f, 2, 4},
+		{"multicopter, beside the leg after takeoff", false, kHover, 800.f, 1, 2},
+		{"VTOL in hover, takeoff current", true, kHover, 0.f, 1, 1},
+		{"VTOL in hover, command before takeoff", true, kHover, 0.f, 0, 0},
+		{"VTOL in hover, takeoff done", true, kHover, 0.f, 2, 4},
+		{"VTOL in hover, beside the leg after takeoff", true, kHover, 800.f, 1, 2},
+		{"VTOL in forward flight, takeoff current", true, kForwardFlight, 0.f, 1, 2},
+		{"VTOL in forward flight, takeoff done", true, kForwardFlight, 0.f, 2, 4},
 	};
 
 	uint32_t mission_id = 600;
+	const auto home = makePositionFromOffset(kBaseLat, kBaseLon, 0.f, 0.f, kAlt - 60.f);
 
 	for (const Row &row : rows) {
 		SCOPED_TRACE(row.name);
 		MissionTestPeer mission(&_navigator);
-		publishAirborneVtol(makePositionFromOffset(kBaseLat, kBaseLon, row.north_m, 5.f, kAlt - 40.f), row.vehicle_type);
+		const auto position = makePositionFromOffset(kBaseLat, kBaseLon, row.north_m, 5.f, kAlt - 40.f);
+		publishAirborneVehicle(row.vehicle_type, position, home, row.is_vtol);
+		_navigator.get_takeoff_status()->takeoff_state = takeoff_status_s::TAKEOFF_STATE_FLIGHT;
+		items[1].nav_cmd = row.is_vtol ? NAV_CMD_VTOL_TAKEOFF : NAV_CMD_TAKEOFF;
+		items[4].nav_cmd = row.is_vtol ? NAV_CMD_VTOL_LAND : NAV_CMD_LAND;
 		loadMission(mission, items, ++mission_id, row.current_item, 4);
 		mission.on_activation();
 		EXPECT_EQ(mission.currentSequenceForTest(), row.first_item);

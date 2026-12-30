@@ -233,7 +233,7 @@ RoutePath solveShortestRoutePath(float goal_dist_along_route_m, const MissionRes
 	return path;
 }
 
-RoutePath solveShortestRoutePathFromActiveLoop(float goal_dist_along_route_m, const MissionResumeRequest &request,
+RoutePath solveShortestRoutePathFromActiveLoop(float goal_dist_along_route_m,
 		const ProjectionContext &projection_context, PathDirectionMode direction_mode)
 {
 	// The u-turn check uses the direction flown on the loop jump itself, not the direction
@@ -252,19 +252,13 @@ RoutePath solveShortestRoutePathFromActiveLoop(float goal_dist_along_route_m, co
 				  + fabsf(goal_dist_along_route_m - projection_context.loop_bounds.start_dist_along_route_m)
 				  + projection_context.u_turn_cost_reverse_m;
 
-	const Segment &segment = projection_context.route_projection.segment;
-	const bool resume = direction_mode == PathDirectionMode::kResume;
-
 	// With repeats left, backtracking to the jump source would only jump back. The pass in progress
 	// is not counted, so a pause on the last pass may skip it. Return ignores repeats.
-	const bool path_a_is_better = (resume && segment.has_remaining_repeats) || path_a_cost < path_b_cost;
+	const bool use_path_a = (direction_mode == PathDirectionMode::kResume
+				 && projection_context.route_projection.segment.has_remaining_repeats)
+				|| path_a_cost < path_b_cost;
 
-	// Near the waypoint before the jump, a VTOL goes back there until it has taken the jump. Example: paused while a winch runs
-	// there, before or behind the DO_JUMP item. After the jump it flies on, so that the winch does not run twice.
-	const bool jump_taken = request.active_jump_anchor.jump_item_index == segment.jump_item_index;
-	const bool vtol_flies_on = jump_taken || dist_jump_travelled >= request.acceptance_radius_m;
-
-	const bool use_path_a = (resume && request.is_vtol) ? vtol_flies_on : path_a_is_better;
+	const Segment &segment = projection_context.route_projection.segment;
 	const SegmentPositions &positions = projection_context.route_segment_positions;
 	RoutePath path{};
 
@@ -292,7 +286,7 @@ RoutePath findShortestPathAlongRoute(float goal_dist_along_route_m, const Missio
 			&& goal_projection_location != GoalProjectionLocation::kOnActiveLoopJump;
 
 	return on_jump_segment_and_goal_elsewhere
-	       ? solveShortestRoutePathFromActiveLoop(goal_dist_along_route_m, request, projection_context, direction_mode)
+	       ? solveShortestRoutePathFromActiveLoop(goal_dist_along_route_m, projection_context, direction_mode)
 	       : solveShortestRoutePath(goal_dist_along_route_m, request, projection_context, direction_mode);
 }
 
@@ -641,8 +635,8 @@ void fillRouteJoinPlan(MissionResumePlan &plan, const MissionResumeRequest &requ
 	}
 }
 
-// A front transition takes about 120 m, and slowing down for a change to hover or for the landing up to 100 m. With less
-// forward flight ahead, a VTOL stays in hover. Example: paused 100 m before a delivery point, it would fly past the point.
+// Leave room for the front transition and for braking before the next landing or transition to hover.
+// The distance needed depends on the airframe.
 bool enoughForwardFlightAhead(const Provider &provider, const MissionResumePlan &plan)
 {
 	static constexpr float kMinForwardFlightDistanceM = 300.f;
@@ -744,15 +738,14 @@ FailureReason MissionRoutePlanner::planMissionResumeJoin(const MissionResumeRequ
 	const RoutePath path = findShortestPathAlongRoute(projection_context.route_length, request, projection_context,
 			       PathDirectionMode::kResume, GoalProjectionLocation::kOutsideActiveLoopJump);
 
-	Segment &joined_segment = projection_context.route_projection.segment;
+	const Segment &joined_segment = projection_context.route_projection.segment;
 
 	if (request.is_vtol && path.first_item.index == joined_segment.start.idx) {
-		// The VTOL goes back to the start of its leg, for example to run a winch again. This needs the flight mode in which the
-		// mission arrives there, so leave out the transition items after the waypoint. The plan names no jump: it is not taken yet.
-		joined_segment.end.idx = joined_segment.start.idx + 1;
-		joined_segment.jump_item_index = -1;
-		joined_segment.has_remaining_repeats = false;
-		projection_context.projected_segment_vtol_state = vtolStateForSegment(_provider, joined_segment);
+		// Use the arrival mode at the waypoint, before any transitions that follow it.
+		// Keep the original jump index in the plan in case Mission pauses again.
+		Segment arrival_segment{joined_segment.start, joined_segment.end};
+		arrival_segment.end.idx = arrival_segment.start.idx + 1;
+		projection_context.projected_segment_vtol_state = vtolStateForSegment(_provider, arrival_segment);
 	}
 
 	MissionResumePlan candidate{};
