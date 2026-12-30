@@ -205,7 +205,7 @@ parameters:
             description:
                 short: Enable serial flow control for instance ${i}
                 long: |
-                    This is used to force flow control on or off for the the mavlink
+                    This is used to force flow control on or off for the mavlink
                     instance. By default it is auto detected. Use when auto detection fails.
 
             type: enum

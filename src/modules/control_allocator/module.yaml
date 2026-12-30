@@ -600,7 +600,7 @@ parameters:
           description:
             short: Proportional gain for rpm control
             long: |
-              Ratio between rpm error devided by 1000 to how much normalized output gets added to correct for it.
+              Ratio between rpm error divided by 1000 to how much normalized output gets added to correct for it.
 
               motor_command = throttle_curve + CA_HELI_RPM_P * (rpm_setpoint - rpm_measurement) / 1000
           type: float

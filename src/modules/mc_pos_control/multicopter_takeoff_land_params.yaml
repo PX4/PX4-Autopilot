@@ -72,7 +72,7 @@ parameters:
     MPC_LAND_CRWL:
       description:
         short: Land crawl descend rate
-        long: Used below MPC_LAND_ALT3 if distance sensor data is availabe.
+        long: Used below MPC_LAND_ALT3 if distance sensor data is available.
       type: float
       default: 0.3
       unit: m/s
