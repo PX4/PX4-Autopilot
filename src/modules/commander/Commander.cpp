@@ -914,10 +914,11 @@ Commander::handle_command(const vehicle_command_s &cmd)
 
 			if (change_mode_requested) {
 				// If already in course mode, stay in course mode (navigator handles any altitude update)
-				// Only switch to loiter if a specific lat/lon target is given, or we are not in course mode.
+				// Only switch to loiter for a specific lat/lon target, a pause (all NaN), or if we are not in course mode.
 				const bool has_position_target = PX4_ISFINITE(cmd.param5) && PX4_ISFINITE(cmd.param6);
+				const bool has_altitude_target = PX4_ISFINITE(cmd.param7);
 				const bool in_course_mode = _vehicle_status.nav_state == vehicle_status_s::NAVIGATION_STATE_GUIDED_COURSE;
-				const uint8_t target_state = (in_course_mode && !has_position_target)
+				const uint8_t target_state = (in_course_mode && !has_position_target && has_altitude_target)
 							     ? vehicle_status_s::NAVIGATION_STATE_GUIDED_COURSE
 							     : vehicle_status_s::NAVIGATION_STATE_AUTO_LOITER;
 
