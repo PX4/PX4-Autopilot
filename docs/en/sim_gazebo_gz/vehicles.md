@@ -270,7 +270,7 @@ make px4_sitl gz_lawnmower
 <Badge type="tip" text="PX4 v1.17" />
 
 A model of the [BlueROV2](../frames_sub/bluerov2.md) in its Heavy Configuration, with eight thrusters.
-It uses the [underwater world](https://github.com/PX4/PX4-gazebo-models/blob/main/worlds/underwater.sdf) by default.
+It uses the [underwater world](../sim_gazebo_gz/worlds.md#underwater) by default.
 
 ```sh
 make px4_sitl gz_uuv_bluerov2_heavy
