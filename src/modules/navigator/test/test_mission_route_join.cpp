@@ -440,9 +440,9 @@ protected:
 	}
 
 	void publishAirborneVehicle(uint8_t vehicle_type, const mission_route::Position &position,
-				    const mission_route::Position &home)
+				    const mission_route::Position &home, bool is_vtol = false, bool in_transition_to_fw = false)
 	{
-		publishVehicleStatus(false, vehicle_type);
+		publishVehicleStatus(is_vtol, vehicle_type, in_transition_to_fw);
 		publishLandDetected(false);
 		publishGlobalPosition(position);
 		publishLocalPosition(0.f, 15.f, 0.f);
@@ -468,9 +468,9 @@ protected:
 	// An airborne VTOL at position, with Home as for a fixed-wing. It reports ROTARY_WING in hover and in both transitions.
 	void publishAirborneVtol(const mission_route::Position &position, uint8_t vehicle_type, bool in_transition_to_fw = false)
 	{
-		publishAirborneFixedWing(position);
-		publishVehicleStatus(true, vehicle_type, in_transition_to_fw);
-		primeNavigatorState();
+		publishAirborneVehicle(vehicle_type, position, makePositionFromOffset(kBaseLat, kBaseLon, -50.f, 0.f, kAlt - 60.f),
+				       true, in_transition_to_fw);
+		_navigator.get_takeoff_status()->takeoff_state = takeoff_status_s::TAKEOFF_STATE_FLIGHT;
 	}
 
 	void publishArmed(bool armed)
