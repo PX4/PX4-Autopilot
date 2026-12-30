@@ -153,6 +153,10 @@ Please continue reading for [upgrade instructions](#upgrade-guide).
   `OPTICAL_FLOW_RAD` samples are now stamped with the sensor's `time_usec` instead of their arrival time if the sensor answers `TIMESYNC`.
   If you tuned [SENS_FLOW0_DELAY](../advanced_config/parameter_reference.md#SENS_FLOW0_DELAY) (previously `EKF2_OF_DELAY`) for such a sensor, subtract the transport latency.
   See [Optical Flow > Measurement Delay](../sensor/optical_flow.md#measurement-delay). ([PX4-Autopilot#30060](https://github.com/PX4/PX4-Autopilot/pull/30060))
+- **Gazebo models that define their own optical flow sensor must attach the plugin to the camera.**
+  Remove the `<sensor type="custom" gz:type="optical_flow">` element and add the `OpticalFlowSystem` plugin to the `flow_camera` sensor, as shown in [Gazebo Plugins > Sensor Plugins](../sim_gazebo_gz/plugins.md#sensor-plugins).
+  Models that include the `optical_flow` model don't need to be changed.
+  If you use standalone mode, get the updated model by running `python simulation-gazebo --overwrite`, which deletes everything in the folders under `~/.simulation-gazebo`, including your own models. ([PX4-Autopilot#30523](https://github.com/PX4/PX4-Autopilot/pull/30523))
 
 ## Other changes
 
@@ -253,6 +257,7 @@ Please continue reading for [upgrade instructions](#upgrade-guide).
 - jMAVSim has been removed in favour of [SIH](../sim_sih/index.md) with the [Hawkeye](../sim_hawkeye/index.md) visualizer. See the [Upgrade Guide](#upgrade-guide).
 - SIH can simulate up to three IMUs, each with its own noise, to test IMU redundancy and failover: set [SIH_IMU_COUNT](../advanced_config/parameter_reference.md#SIH_IMU_COUNT) (default `1`). See [SIH > Multiple IMUs](../sim_sih/index.md#multiple-imus). ([PX4-Autopilot#30086](https://github.com/PX4/PX4-Autopilot/pull/30086))
 - Gazebo: the GNSS failure injection commands (`failure gps off`, `stuck` and `wrong`) now apply to the NavSat data published by the gz bridge, consistent with the other simulator paths. ([PX4-Autopilot#28398](https://github.com/PX4/PX4-Autopilot/pull/28398))
+- Gazebo: optical flow is now a sensor plugin that is attached to the camera in the vehicle model, instead of a world plugin in `server.config`. See the [Upgrade Guide](#upgrade-guide). ([PX4-Autopilot#30523](https://github.com/PX4/PX4-Autopilot/pull/30523))
 
 ### Debug & Logging
 

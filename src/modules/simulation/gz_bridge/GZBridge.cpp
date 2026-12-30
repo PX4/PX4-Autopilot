@@ -461,7 +461,7 @@ bool GZBridge::subscribeNavsat(bool required)
 
 bool GZBridge::subscribeOpticalFlow(bool required)
 {
-	std::string flow_topic = buildBaseTopic("flow_link") + "optical_flow/optical_flow";
+	std::string flow_topic = buildBaseTopic("flow_link") + "flow_camera/optical_flow";
 
 	if (!_node.Subscribe(flow_topic, &GZBridge::opticalFlowCallback, this)) {
 		PX4_ERR("failed to subscribe to %s", flow_topic.c_str());

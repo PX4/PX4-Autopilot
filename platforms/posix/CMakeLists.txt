@@ -308,13 +308,6 @@ elseif("${PX4_BOARD}" MATCHES "sitl")
 		FILES_MATCHING PATTERN "*.so"
 		PATTERN "CMakeFiles" EXCLUDE
 		)
-
-	# OpticalFlow external library (runtime dep of OpticalFlowSystem plugin)
-	install(
-		FILES ${CMAKE_BINARY_DIR}/OpticalFlow/install/lib/libOpticalFlow.so
-		DESTINATION lib/gz/plugins
-		OPTIONAL
-		)
 	endif()
 
 	endif() # DPKG_PROGRAM AND NOT emcc

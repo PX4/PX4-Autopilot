@@ -73,6 +73,24 @@ make px4_sitl gz_x500_lidar_down
 
 ![x500 with down-facing 1D LIDAR in Gazebo](../../assets/simulation/gazebo/vehicles/x500_lidar_down.png)
 
+### X500 Quadrotor with Optical Flow
+
+<Badge type="tip" text="PX4 v1.16" />
+
+This model has a downward facing camera that simulates an [optical flow](../sensor/optical_flow.md) sensor, and a downward facing LIDAR.
+GNSS is disabled, so that you can test navigating with optical flow only.
+
+```sh
+make px4_sitl gz_x500_flow
+```
+
+![x500 with optical flow sensor and down-facing LIDAR in Gazebo](../../assets/simulation/gazebo/vehicles/x500_flow.png)
+
+::: info
+The ground in the world must have a visible texture.
+The [default world](../sim_gazebo_gz/worlds.md#default) doesn't, so the vehicle can't hold position there.
+:::
+
 ### X500 Quadrotor with 1D LIDAR (Front-facing)
 
 This model has a LIDAR attached to the front, modelled on the [Lightware LW20/C](../sensor/sfxx_lidar.md).

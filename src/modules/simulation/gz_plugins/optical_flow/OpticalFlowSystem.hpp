@@ -1,6 +1,6 @@
 /****************************************************************************
  *
- *   Copyright (c) 2025 PX4 Development Team. All rights reserved.
+ *   Copyright (c) 2025-2026 PX4 Development Team. All rights reserved.
  *
  * Redistribution and use in source and binary forms, with or without
  * modification, are permitted provided that the following conditions
@@ -33,27 +33,51 @@
 
 #pragma once
 
+#include <gz/msgs/image.pb.h>
 #include <gz/sim/System.hh>
-#include <gz/sensors/Sensor.hh>
 #include <gz/transport/Node.hh>
+
+#include "OpticalFlowTracker.hpp"
 
 namespace custom
 {
+
+/**
+ * Optical flow sensor, attached to a camera sensor in the vehicle model:
+ *
+ *   <sensor name="flow_camera" type="camera">
+ *     ...
+ *     <plugin filename="OpticalFlowSystem" name="custom::OpticalFlowSystem"/>
+ *   </sensor>
+ *
+ * The flow is published on <scoped camera sensor name>/optical_flow.
+ */
 class OpticalFlowSystem:
 	public gz::sim::System,
-	public gz::sim::ISystemPreUpdate,
-	public gz::sim::ISystemPostUpdate
+	public gz::sim::ISystemConfigure,
+	public gz::sim::ISystemPreUpdate
 {
 public:
-	void PreUpdate(const gz::sim::UpdateInfo &_info,
-		       gz::sim::EntityComponentManager &_ecm) final;
+	void Configure(const gz::sim::Entity &entity,
+		       const std::shared_ptr<const sdf::Element> &sdf,
+		       gz::sim::EntityComponentManager &ecm,
+		       gz::sim::EventManager &event_manager) final;
 
-	void PostUpdate(const gz::sim::UpdateInfo &_info,
-			const gz::sim::EntityComponentManager &_ecm) final;
+	void PreUpdate(const gz::sim::UpdateInfo &info,
+		       gz::sim::EntityComponentManager &ecm) final;
 
 private:
-	void RemoveSensorEntities(const gz::sim::EntityComponentManager &_ecm);
+	void imageCallback(const gz::msgs::Image &msg);
 
-	std::unordered_map<gz::sim::Entity, std::shared_ptr<OpticalFlowSensor>> entitySensorMap;
+	gz::sim::Entity _camera_entity{gz::sim::kNullEntity};
+	bool _initialized{false};
+
+	OpticalFlowTracker _tracker;
+	double _horizontal_fov{0.}; ///< [rad]
+	int64_t _last_image_time_us{0};
+
+	gz::transport::Node::Publisher _publisher;
+	gz::transport::Node _node; // last, so that the callback stops before the other members are destroyed
 };
+
 } // end namespace custom
