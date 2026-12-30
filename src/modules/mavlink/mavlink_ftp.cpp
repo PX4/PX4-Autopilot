@@ -792,8 +792,8 @@ MavlinkFTP::_workBurst(PayloadHeader *payload, uint32_t target_system_id, uint8_
 	}
 
 	PX4_DEBUG("FTP: burst offset:%" PRIu32, payload->offset);
-	// Setup for streaming sends
-	_burst_pacing = {};
+	// Keep pacing across chunk requests. Only fresh radio feedback can renew
+	// the borrowing allowance.
 	_session_info.stream_download = true;
 	_session_info.stream_offset = payload->offset;
 	_session_info.stream_chunk_transmitted = 0;
@@ -1256,10 +1256,10 @@ void MavlinkFTP::send()
 		const unsigned packet = burst_wire_size();
 		const float share = _mavlink.bulk_bandwidth_share();
 		const float reserved_share = share * _mavlink.radio_status_mult();
-		const bool can_borrow = share >= Mavlink::kBulkBandwidthShare && _mavlink.radio_has_spare_capacity();
+		const hrt_abstime report = share >= Mavlink::kBulkBandwidthShare ? _mavlink.radio_spare_capacity_timestamp() : 0;
 
 		if (!_burst_pacing.try_send(hrt_absolute_time(), _mavlink.tx_bytes(), packet, (float)datarate, reserved_share,
-					    can_borrow)) {
+					    report)) {
 			return;
 		}
 

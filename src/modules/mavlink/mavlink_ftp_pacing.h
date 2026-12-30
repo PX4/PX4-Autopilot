@@ -36,13 +36,16 @@
 #include <cstdint>
 #include <mathlib/math/Limits.hpp>
 
-/// Byte budget for one FTP burst on a radio link.
+/// Byte budget for FTP bursts on one radio link.
 class MavlinkFtpPacing
 {
 public:
+	explicit MavlinkFtpPacing(unsigned max_borrow_bytes) : _max_borrow_bytes(max_borrow_bytes) {}
+
 	/// Call before sending a reply. Only an accepted reply advances the counters.
+	/// Pass the timestamp of the eligible radio report, or zero to use only the reserved share.
 	bool try_send(uint64_t now, unsigned tx_bytes, unsigned packet_size, float datarate, float reserved_share,
-		      bool can_borrow)
+		      uint64_t report_timestamp)
 	{
 		// Send the first reply immediately. Never save idle credit for later packets.
 		if (_last_send != 0) {
@@ -54,8 +57,27 @@ public:
 			const float used = fmaxf(packet, (float)(tx_bytes - _last_tx_bytes));
 			const float debt = _debt + used - budget;
 
-			if (budget * reserved_share < packet && (!can_borrow || debt > 0.f)) {
-				return false;
+			// A radio can slow down between reports. Only borrow the part of
+			// an early reply that the reserved share has not yet paid for.
+			const float shortfall = packet - budget * reserved_share;
+
+			if (shortfall > 0.f) {
+				if (report_timestamp == 0 || report_timestamp >= now || debt > 0.f) {
+					return false;
+				}
+
+				// Spread the allowance over one typical RADIO_STATUS interval.
+				// A new report starts at zero, even if the last one had bytes left.
+				const float report_age_s = (float)(now - report_timestamp) * 1e-6f;
+				const float allowance = _max_borrow_bytes * fminf(report_age_s, 1.f);
+				const float borrowed = (report_timestamp == _last_borrow_report) ? _borrowed : 0.f;
+
+				if (borrowed + shortfall > allowance) {
+					return false;
+				}
+
+				_last_borrow_report = report_timestamp;
+				_borrowed = borrowed + shortfall;
 			}
 
 			// Carry up to one second of traffic (one typical RADIO_STATUS
@@ -70,6 +92,9 @@ public:
 
 private:
 	uint64_t _last_send{0};
+	uint64_t _last_borrow_report{0};
 	unsigned _last_tx_bytes{0};
 	float _debt{0.f};
+	float _borrowed{0.f};
+	const float _max_borrow_bytes;
 };

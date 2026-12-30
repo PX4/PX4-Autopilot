@@ -555,7 +555,9 @@ public:
 	 * given its own share without counting the reduction twice.
 	 */
 	float radio_status_mult() const;
-	bool radio_has_spare_capacity() const;
+
+	/// Timestamp of the latest radio report, or zero if it does not permit borrowing.
+	hrt_abstime radio_spare_capacity_timestamp() const;
 	unsigned tx_bytes() const { return _bytes_tx.load(); }
 
 	bool ftp_burst_active() const { return _ftp_burst_active.load(); }

@@ -1755,16 +1755,20 @@ Mavlink::radio_status_mult() const
 	return _radio_status_available ? _radio_status_mult : 1.0f;
 }
 
-bool
-Mavlink::radio_has_spare_capacity() const
+hrt_abstime
+Mavlink::radio_spare_capacity_timestamp() const
 {
 	LockGuard lg{_radio_status_mutex};
 
 	// Only borrow while feedback is fresh and the radio has fully recovered.
 	// Allow half a second of jitter on a 1 Hz status stream.
-	return _use_software_mav_throttling && _radio_status_available && _radio_status_mult >= 1.f
-	       && _rstatus.txbuf > RADIO_BUFFER_HALF_PERCENTAGE && _rstatus.txbuf <= 100
-	       && hrt_elapsed_time(&_rstatus.timestamp) < 1500_ms;
+	if (_use_software_mav_throttling && _radio_status_available && _radio_status_mult >= 1.f
+	    && _rstatus.txbuf > RADIO_BUFFER_HALF_PERCENTAGE && _rstatus.txbuf <= 100
+	    && hrt_elapsed_time(&_rstatus.timestamp) < 1500_ms) {
+		return _rstatus.timestamp;
+	}
+
+	return 0;
 }
 
 void
