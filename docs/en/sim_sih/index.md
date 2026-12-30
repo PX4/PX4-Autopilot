@@ -128,6 +128,24 @@ SIH adds white noise and a slowly drifting bias to the simulated accelerometers 
 They are configured per IMU (`<i>` = 0, 1, 2) with [`SIH_ACC<i>_NOISE`](../advanced_config/parameter_reference.md#SIH_ACC0_NOISE), [`SIH_ACC<i>_B_STD`](../advanced_config/parameter_reference.md#SIH_ACC0_B_STD), [`SIH_ACC<i>_B_TAU`](../advanced_config/parameter_reference.md#SIH_ACC0_B_TAU), [`SIH_GYR<i>_NOISE`](../advanced_config/parameter_reference.md#SIH_GYR0_NOISE), [`SIH_GYR<i>_B_STD`](../advanced_config/parameter_reference.md#SIH_GYR0_B_STD), and [`SIH_GYR<i>_B_TAU`](../advanced_config/parameter_reference.md#SIH_GYR0_B_TAU).
 See [SIH IMU Noise and Bias](../sim_sih/imu_noise.md) for the noise model and how to derive the values from an IMU datasheet.
 
+#### Noise Seed
+
+<Badge type="tip" text="main (PX4 v2.0)" />
+
+The simulated sensor noise is generated from the seed [`SIM_NOISE_SEED`](../advanced_config/parameter_reference.md#SIM_NOISE_SEED).
+The default is the same for every start and every vehicle, so set a different seed to repeat a test with different noise:
+
+```sh
+PX4_PARAM_SIM_NOISE_SEED=57 make px4_sitl_sih sihsim_quadx
+```
+
+The value is saved with the vehicle's parameters and stays in use for later starts.
+Restore the default with `param reset SIM_NOISE_SEED` and restart.
+
+For a [multi-vehicle simulation](#multi-vehicle-simulation), start each instance manually with its own value.
+
+Runs with the same seed get closely matching noise, but are not guaranteed to be bit-identical.
+
 #### Optical Flow
 
 SIH can simulate a downward facing optical flow sensor, so that flow aided navigation can be exercised without a rendered camera image.

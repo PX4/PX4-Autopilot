@@ -15,6 +15,18 @@ parameters:
       max: 1
 - group: Simulator
   definitions:
+    SIM_NOISE_SEED:
+      description:
+        short: Simulated sensor noise seed
+        long: |-
+          Seeds the random number generator behind the simulated sensor noise.
+          Used by simulator_sih and sensor_baro_sim, no effect if neither is running (e.g. most Gazebo models).
+          Use a different value per run or per vehicle to get different noise.
+      type: int32
+      default: 1234
+      min: 1
+      max: 2147483647
+      reboot_required: true
     SIM_BARO_OFF_P:
       description:
         short: simulated barometer pressure offset

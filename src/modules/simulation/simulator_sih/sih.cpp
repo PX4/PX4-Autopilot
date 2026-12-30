@@ -82,7 +82,7 @@ static constexpr hrt_abstime ORIENT_ALL_ROTATE = 10_s;	// then rotating for the 
 Sih::Sih() :
 	ModuleParams(nullptr)
 {
-	srand(1234); // initialize the random seed once before calling generate_wgn()
+	srand(_param_sim_noise_seed.get()); // initialize the random seed once before calling generate_wgn()
 
 	device::Device::DeviceId device_id{};
 	device_id.devid_s.bus_type = device::Device::DeviceBusType::DeviceBusType_SIMULATION;

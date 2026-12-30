@@ -93,6 +93,7 @@ private:
 
 	DEFINE_PARAMETERS(
 		(ParamFloat<px4::params::SIM_BARO_OFF_P>) _param_sim_baro_off_p,
-		(ParamFloat<px4::params::SIM_BARO_OFF_T>) _param_sim_baro_off_t
+		(ParamFloat<px4::params::SIM_BARO_OFF_T>) _param_sim_baro_off_t,
+		(ParamInt<px4::params::SIM_NOISE_SEED>) _param_sim_noise_seed
 	)
 };
