@@ -1897,6 +1897,9 @@ Zenoh demo bridge
 zenoh <command> [arguments...]
  Commands:
    start
+     [-n <val>]  ROS 2 namespace of all topics, e.g. uav_1. If not provided but
+                 ZENOH_NS_IDX is between 0 and 9999 inclusive, then uav_ +
+                 ZENOH_NS_IDX will be used
 
    stop
 
