@@ -1,5 +1,5 @@
-"""Local-frame takeoff on a Non-GPS and partial GPS multicopter (sihsim_quadx_flow): MAV_CMD_NAV_TAKEOFF sent as
-a COMMAND_INT with frame = MAV_FRAME_LOCAL_NED
+"""Local-frame takeoff on a Non-GPS and partial GPS multicopter (sihsim_quadx_flow):
+MAV_CMD_NAV_TAKEOFF sent as a COMMAND_INT with frame = MAV_FRAME_LOCAL_NED
 
 test_takeoff_local_home_from_raw_gps_without_fusion
     Home valid via the raw GPS fix, fused global position never valid. Climbs and stays
@@ -25,6 +25,13 @@ test_takeoff_local_reaches_hold_when_gps_fused_mid_climb
     GNSS_REQ_EPH is restored mid-climb, early enough to settle before it finishes. The
     one-shot attempt still succeeds -- unlike the "after climb" case above, where the
     same restoration happens just too late.
+
+test_takeoff_local_reaches_commanded_xy_in_hold
+    Same start as test_takeoff_local_reaches_hold_when_gps_already_fused, but the
+    commanded x/y is nonzero. The drift checks above only prove Hold's handover didn't
+    move the vehicle far from wherever it already was -- indistinguishable from "reached
+    the target" when that target is (0, 0). This checks the vehicle actually arrives at
+    the commanded, nonzero local x/y once in Hold.
 """
 
 import math
@@ -70,6 +77,17 @@ MAX_HOLD_HANDOVER_DRIFT_M = 1.5
 # time for fusion to start and settle before the climb -- the "waypoint" completion looks at --
 # finishes.
 MIDCLIMB_TAKEOFF_ALTITUDE_M = 30.0
+
+# Target for the commanded-xy-in-hold test below: nonzero, unlike LOITER_NORTH_M/EAST_M, so
+# reaching it demands actual horizontal flight once in Hold, not just handover-drift tolerance.
+COMMANDED_NORTH_M = 10.0
+COMMANDED_EAST_M = 5.0
+
+# How close to COMMANDED_NORTH_M/EAST_M counts as "reached".
+COMMANDED_XY_ACCEPTANCE_RADIUS_M = 1.0
+
+# Generous bound on the time to fly to COMMANDED_NORTH_M/EAST_M once in Hold, at MPC_XY_CRUISE.
+COMMANDED_XY_TIMEOUT_S = 30
 
 
 def _send_local_takeoff_command(tester: AutopilotTesterFlow) -> None:
@@ -248,6 +266,39 @@ def test_takeoff_local_reaches_hold_when_gps_already_fused(
     assert drift_m < MAX_HOLD_HANDOVER_DRIFT_M, \
         "Horizontal drift {:.2f} m switching into Hold, expected < {} m".format(
             drift_m, MAX_HOLD_HANDOVER_DRIFT_M)
+
+    tester.land()
+    tester.wait_until_disarmed()
+
+
+@pytest.mark.takeoff_local_gps_already_fused
+def test_takeoff_local_reaches_commanded_xy_in_hold(tester_flow: AutopilotTesterFlow) -> None:
+    """Same SITL config as test_takeoff_local_reaches_hold_when_gps_already_fused (GPS fusion
+    already active before the takeoff is sent), but the takeoff commands a nonzero local x/y
+    instead of (0, 0).
+
+    Commander's one-shot Takeoff -> Hold switch still succeeds immediately, same as the (0, 0)
+    case. The difference is what Hold does next: Loiter::set_loiter_position() recognises the
+    handed-off setpoint as a local-frame LOITER (Takeoff's own triplet, not yet overwritten) and
+    takes its target from that via setLoiterItemFromCurrentPositionSetpoint() instead of braking
+    to wherever the vehicle already was, so FlightTaskAuto flies to the commanded x/y."""
+    tester = tester_flow
+
+    tester.send_command_int(
+        MAV_CMD_NAV_TAKEOFF, frame=FRAME_LOCAL_NED,
+        x=round(COMMANDED_NORTH_M * LOCAL_FRAME_INT_SCALE),
+        y=round(COMMANDED_EAST_M * LOCAL_FRAME_INT_SCALE),
+        z=-TAKEOFF_ALTITUDE_M)
+    tester.wait_until_armable()
+    tester.arm()
+    tester.wait_until_global_position_valid(10)
+    tester.wait_until_altitude(TAKEOFF_ALTITUDE_M, 20)
+
+    tester.wait_for_flight_mode(FlightMode.HOLD, MODE_SETTLE_S)
+
+    tester.wait_until_local_xy(
+        COMMANDED_NORTH_M, COMMANDED_EAST_M, COMMANDED_XY_ACCEPTANCE_RADIUS_M,
+        COMMANDED_XY_TIMEOUT_S)
 
     tester.land()
     tester.wait_until_disarmed()
