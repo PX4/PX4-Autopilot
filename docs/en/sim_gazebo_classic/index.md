@@ -406,26 +406,6 @@ or a quadrotor with a downward-facing depth camera:
 make px4_sitl gazebo-classic_iris_downward_depth_camera
 ```
 
-## Simulated Parachute/Flight Termination
-
-_Gazebo Classic_ can be used to simulate deploying a [parachute](../peripherals/parachute.md) during [Flight Termination](../advanced_config/flight_termination.md) (flight termination is triggered by the PWM command that is simulated in _Gazebo Classic_).
-
-The `if750a` target has a parachute attached to the vehicle.
-To simulate the vehicle, run the following command:
-
-```sh
-make px4_sitl gazebo-classic_if750a
-```
-
-To put the vehicle into flight termination state, you can force it to fail a [safety check](../config/safety.md) that has flight termination set as the failsafe action.
-For example, you could do this by forcing a [Geofence violation](../config/safety.md#geofence-failsafe).
-
-For more information see:
-
-- [Flight Termination](../advanced_config/flight_termination.md)
-- [Parachute](../peripherals/parachute.md)
-- [Safety Configuration (Failsafes)](../config/safety.md)
-
 ## Video Streaming
 
 PX4 SITL for Gazebo Classic supports UDP video streaming from a camera sensor attached to a simulated vehicle model.
