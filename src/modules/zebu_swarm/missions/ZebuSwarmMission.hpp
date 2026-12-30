@@ -56,6 +56,7 @@ private:
 	uORB::Subscription _land_sub{ORB_ID(vehicle_land_detected)};
 	uORB::Subscription _home_sub{ORB_ID(home_position)};
 	uORB::Subscription _ack_sub{ORB_ID(vehicle_command_ack)};
+	uORB::Subscription _gripper_ack_sub{ORB_ID(vehicle_command_ack)};
 	uORB::Publication<vehicle_command_s> _commands{ORB_ID(vehicle_command)};
 	uORB::Publication<offboard_control_mode_s> _offboard{ORB_ID(offboard_control_mode)};
 	uORB::Publication<trajectory_setpoint_s> _setpoints{ORB_ID(trajectory_setpoint)};
@@ -66,12 +67,14 @@ private:
 	uint64_t _since{0};
 	uint64_t _ref_timestamp{0};
 	uint64_t _command_time{0};
+	uint64_t _drop_time{0};
 	uint32_t _mission_id{0};
 	uint16_t _last_command{0};
 	float _height{0.f};
 	int _range{0};
 	bool _coordinated{false};
 	bool _planned{false};
+	bool _drop_acked{false};
 	float _yaw{NAN};
 	float _takeoff_altitude{0.f};
 	float _launch_z{0.f};

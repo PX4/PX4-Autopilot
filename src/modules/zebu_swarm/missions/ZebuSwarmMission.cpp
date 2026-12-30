@@ -73,6 +73,8 @@ bool ZebuSwarmMission::prepare(const zebu_swarm_mission_command_s &goal, const C
 	_mode_requested = false;
 	_post_landing_hold_requested = false;
 	_last_command = 0;
+	_drop_time = 0;
+	_drop_acked = false;
 	_yaw = NAN;
 	enter(Phase::Ready, now);
 	return true;
@@ -359,13 +361,49 @@ void ZebuSwarmMission::advance(uint64_t now, const Status &status, const vehicle
 		break;
 
 	case Phase::GoTo:
-	case Phase::Hold:
-		if (_phase == Phase::GoTo && (here - _route.destination()).norm() < 0.7f && height_reached) {
+		if ((here - _route.destination()).norm() < 0.7f && height_reached) {
 			enter(Phase::Hold, now);
+		}
 
-		} else if (_phase == Phase::Hold && elapsed > 3000000
-			   && _peers.ready(now, _mission_id, Drone::MISSION_HOLD, false)) {
-			enter(Phase::Return, now);
+		break;
+
+	case Phase::Hold:
+		if (_drop_time == 0) {
+			// settle for 2 s over the target, then release
+			if (elapsed > 2000000 && height_reached && (here - _route.destination()).norm() < 0.7f
+			    && Vector2f(local.vx, local.vy).norm() < 0.5f
+			    && send_command(now, status, Command::VEHICLE_CMD_DO_GRIPPER, 1.f, 0.f)) { // gripper 1, release
+				_drop_time = now;
+				_last_command = 0; // a gripper ack must not abort the flight
+				PX4_INFO("payload release sent");
+			}
+
+		} else {
+			vehicle_command_ack_s ack{};
+
+			while (_gripper_ack_sub.update(&ack)) {
+				if (!_drop_acked && ack.command == Command::VEHICLE_CMD_DO_GRIPPER && ack.timestamp >= _drop_time) {
+					if (ack.result == vehicle_command_ack_s::VEHICLE_CMD_RESULT_ACCEPTED) {
+						_drop_acked = true;
+						PX4_INFO("Gripper status: released (acknowledged)");
+
+					} else {
+						PX4_WARN("Gripper ack result: %u", (unsigned)ack.result);
+					}
+				}
+			}
+
+			// leave after the ack and at least 3 s, or after 10 s with no ack
+			const uint64_t waited = now - _drop_time;
+
+			if (((_drop_acked && waited > 3000000) || waited > 10000000)
+			    && (!_coordinated || _peers.ready(now, _mission_id, Drone::MISSION_HOLD, false))) {
+				if (!_drop_acked) {
+					PX4_WARN("Gripper status: unconfirmed, returning");
+				}
+
+				enter(Phase::Return, now);
+			}
 		}
 
 		break;
