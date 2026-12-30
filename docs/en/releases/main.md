@@ -146,6 +146,10 @@ Please continue reading for [upgrade instructions](#upgrade-guide).
   `OPTICAL_FLOW_RAD` samples are now stamped with the sensor's `time_usec` instead of their arrival time if the sensor answers `TIMESYNC`.
   If you tuned [SENS_FLOW0_DELAY](../advanced_config/parameter_reference.md#SENS_FLOW0_DELAY) (previously `EKF2_OF_DELAY`) for such a sensor, subtract the transport latency.
   See [Optical Flow > Measurement Delay](../sensor/optical_flow.md#measurement-delay). ([PX4-Autopilot#30060](https://github.com/PX4/PX4-Autopilot/pull/30060))
+- **Reconfigure AFBR-S50 rangefinder rate and range settings.**
+  `SENS_AFBR_S_RATE`, `SENS_AFBR_L_RATE`, `SENS_AFBR_THRESH` and `SENS_AFBR_HYSTER` are removed with the distance-based range switching, and are not migrated.
+  Rate and dual frequency mode are now set per module by [SENS_AFBR_PROF](../advanced_config/parameter_reference.md#SENS_AFBR_PROF), or explicitly with [SENS_AFBR_RATE](../advanced_config/parameter_reference.md#SENS_AFBR_RATE) and [SENS_AFBR_DFM](../advanced_config/parameter_reference.md#SENS_AFBR_DFM).
+  ([PX4-Autopilot#28454](https://github.com/PX4/PX4-Autopilot/pull/28454))
 
 ## Other changes
 
