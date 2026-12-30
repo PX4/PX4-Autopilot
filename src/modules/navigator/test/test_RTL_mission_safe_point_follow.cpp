@@ -1593,21 +1593,44 @@ TEST_F(RtlRouteFixedWingTest, PassingTheApproachWaypointStartsTheLanding)
 	EXPECT_FALSE(route_events.sent(events::ID("rtl_route_back_to_approach")));
 }
 
-// WHAT: a route corner with the branch-in point 0.5 m before it.
-TEST_F(RtlRouteFixedWingTest, PassingARouteCornerContinuesOnTheRoute)
+// The aircraft passes the branch-in point flying west, but is still south of the corner.
+TEST_F(RtlRouteFixedWingTest, OnlyACoincidentCornerKeepsTheJoinLine)
 {
-	RtlMissionSafePointFollow follower{&_navigator};
-	moveTo(199.5f, 230.f, kRouteAlt);
-	start(follower, loadRoute(squareMission(), {rallyPoint(100.f, -30.f)}, 3));
-	expectStep({Step::Join, 199.5f, 200.f, kRouteAlt, 2, false}, follower);
+	const mission_s mission = loadRoute(squareMission(), {rallyPoint(100.f, -30.f)}, 3);
+	const struct {
+		float distance_to_corner_m;
+		bool keep_join_line;
+	} cases[] = {{0.f, true}, {0.04f, true}, {0.06f, false}, {0.5f, false}};
 
-	moveTo(170.f, 195.f, kRouteAlt);
-	follower.run(true);
-	expectStep({Step::Route, 200.f, 200.f, kRouteAlt, 2, true}, follower);
-	expectLineFrom(199.5f, 230.f);
+	for (const auto &c : cases) {
+		SCOPED_TRACE(c.distance_to_corner_m);
+		RtlMissionSafePointFollow follower{&_navigator};
+		const float north_m = 200.f - c.distance_to_corner_m;
+		moveTo(north_m, 230.f, kRouteAlt);
+		start(follower, mission);
+		expectStep({Step::Join, north_m, 200.f, kRouteAlt, 2, false}, follower);
 
-	follower.run(true);
-	expectStep({Step::Route, 200.f, 0.f, kRouteAlt, 1, true}, follower);
+		moveTo(170.f, 195.f, kRouteAlt);
+		follower.run(true);
+		expectStep({Step::Route, 200.f, 200.f, kRouteAlt, 2, true}, follower);
+		const auto &join = follower.plan().join_position;
+		EXPECT_NEAR(get_distance_to_next_waypoint(join.lat, join.lon, currentSetpoint().lat, currentSetpoint().lon),
+			    c.distance_to_corner_m, 0.005f);
+
+		if (c.keep_join_line) {
+			expectLineFrom(north_m, 230.f);
+
+		} else {
+			// The short leg runs north. The aircraft still has to pass the corner in that direction.
+			expectLineFrom(north_m, 200.f);
+			follower.run(true);
+			expectStep({Step::Route, 200.f, 200.f, kRouteAlt, 2, true}, follower);
+			moveTo(205.f, 170.f, kRouteAlt);
+		}
+
+		follower.run(true);
+		expectStep({Step::Route, 200.f, 0.f, kRouteAlt, 1, true}, follower);
+	}
 }
 
 // WHAT: after the join each line starts at the last waypoint, as in Mission, also if the next one is at the same place.

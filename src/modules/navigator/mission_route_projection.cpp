@@ -146,9 +146,8 @@ RawSegmentProjection projectReferenceToSegment(const Position &reference_positio
 	const float t = (path_len_sq > FLT_EPSILON) ? (reference_vector.dot(segment_vector) / path_len_sq) : 0.f;
 
 	// t < 0 makes (t * len) negative, so projections before the start also count as on-start.
-	static constexpr float kCornerToleranceM = 0.05f;
-	projection.projection_on_start = (t * segment_length_m) < kCornerToleranceM;
-	projection.projection_on_end = ((1.f - t) * segment_length_m) < kCornerToleranceM;
+	projection.projection_on_start = (t * segment_length_m) < kMissionPointToleranceM;
+	projection.projection_on_end = ((1.f - t) * segment_length_m) < kMissionPointToleranceM;
 
 	projection.along_fraction = constrain(t, 0.f, 1.f);
 	projection.projection_vector = segment_vector * projection.along_fraction;

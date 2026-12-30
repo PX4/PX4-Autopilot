@@ -532,19 +532,18 @@ void MissionBase::updatePreviousSetpointIfChanged(const position_setpoint_s &old
 #if CONFIG_NAVIGATOR_FULL_MISSION_CACHE_SIZE > 0
 
 	if (joining_route && isFixedWing()) {
-		// The first route item can be at the branch-in point, for example at a route corner. Keep the line to it: a vehicle
-		// that passed beside the point would otherwise turn back to it.
-		static constexpr float kSamePointM = 1.f;
+		// If the first waypoint is at the branch-in point, keep the incoming line to detect when the aircraft
+		// passes the waypoint. Otherwise, use the new leg even if it is short.
 		const bool same_point = get_distance_to_next_waypoint(old_current.lat, old_current.lon, triplet->current.lat,
-					triplet->current.lon) < kSamePointM;
+					triplet->current.lon) < kMissionPointToleranceM;
 
 		if (!same_point) {
 			triplet->previous = old_current;
 		}
 
 		if (!triplet->previous.valid) {
-			// Follow the line to the branch-in point that was checked against the geofence. Without it, a vehicle that
-			// turns wide can keep circling around a point close beside it.
+			// Use the aircraft's position to follow the leg checked against the geofence.
+			// Flying straight at the point can leave the aircraft circling it after a wide turn.
 			const vehicle_global_position_s &position = *_navigator->get_global_position();
 			triplet->previous.lat = position.lat;
 			triplet->previous.lon = position.lon;
