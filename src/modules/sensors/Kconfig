@@ -32,6 +32,11 @@ if MODULES_SENSORS
         bool "Include vehicle gps position"
         default y
 
+    config SENSORS_VEHICLE_GNSS_HEADING
+        bool "Include vehicle GNSS heading"
+        default y if EKF2_GNSS_YAW || DRIVERS_INS_MICROSTRAIN
+        depends on SENSORS_VEHICLE_GPS_POSITION
+
     config SENSORS_VEHICLE_MAGNETOMETER
         bool "Include vehicle magnetometer"
         default y
@@ -39,5 +44,12 @@ if MODULES_SENSORS
     config SENSORS_VEHICLE_OPTICAL_FLOW
         bool "Include vehicle optical flow"
         default y
+
+    config SENSORS_IMU_INCONSISTENCY_CHECK
+        bool "Include the IMU inconsistency check"
+        default y if !BOARD_CONSTRAINED_FLASH
+        ---help---
+            Report a gyro or an accelerometer that differs from those of the
+            other IMUs in sensors_status_imu. The EKF2 selector needs it.
 
 endif #MODULES_SENSORS

@@ -41,7 +41,7 @@ To run PX4 SITL without setting up a build environment, [pre-built packages and 
 | Feature                   | Gazebo                                    | SIH                                                                 |
 | ------------------------- | ----------------------------------------- | ------------------------------------------------------------------- |
 | **Default Mode**          | GUI with 3D rendering                     | Headless (fastest iteration)                                        |
-| **3D Visualization**      | Built-in (photorealistic)                 | Optional: QGC map or jMAVSim display-only                           |
+| **3D Visualization**      | Built-in (photorealistic)                 | Optional: QGC map or [Hawkeye](../sim_hawkeye/index.md)             |
 | **Physics Engine**        | External (gz-physics)                     | Internal (C++ module, uORB)                                         |
 | **External Dependencies** | Gazebo packages, rendering libs           | None                                                                |
 | **Vehicle Types**         | Quad, VTOL, Plane, Rovers                 | Quad, Hex, Plane, Tailsitter, Std VTOL, Rover                       |
@@ -53,7 +53,7 @@ To run PX4 SITL without setting up a build environment, [pre-built packages and 
 | **Community/Ecosystem**   | Large Gazebo community, model repos       | PX4-internal                                                        |
 | **Faster-than-Realtime**  | Yes                                       | Yes                                                                 |
 | **Runs on FC Hardware**   | No                                        | Yes (SYS_HITL=2)                                                    |
-| **macOS Apple Silicon**   | Unstable (known issues)                   | Works natively                                                      |
+| **macOS Apple Silicon**   | Works (via Homebrew)                      | Works natively                                                      |
 | **Lockstep**              | Yes                                       | Yes                                                                 |
 
 :::tip
@@ -63,11 +63,11 @@ For a detailed analysis of PX4 simulation user needs, priorities, and pain point
 ### Which Simulator Should I Use?
 
 - **Full-featured simulation with 3D rendering, custom worlds, camera/lidar sensors, or rich sensor ecosystems:** Use [Gazebo](../sim_gazebo_gz/index.md). Largest ecosystem, custom models and plugins, photorealistic rendering, extensive sensor library, large community.
-- **Fast headless iteration, controls research, zero-dependency setup, or macOS:** Use [SIH](../sim_sih/index.md). Runs entirely inside PX4 with no external dependencies, headless by default for maximum speed, physics parameters directly tunable via `SIH_*` params. Supports ROS 2 via uXRCE-DDS.
+- **Fast headless iteration, controls research, or zero-dependency setup:** Use [SIH](../sim_sih/index.md). Runs entirely inside PX4 with no external dependencies, headless by default for maximum speed, physics parameters directly tunable via `SIH_*` params. Supports ROS 2 via uXRCE-DDS.
 - **Hardware integration testing without propellers:** Use [SIH on flight controller hardware](../sim_sih/index.md#sih-on-flight-controller-hardware) (`SYS_HITL=2`).
 
 :::info
-SIH is headless by default. For optional 3D visualization, you can use [jMAVSim in display-only mode](../sim_sih/index.md#visualization-optional) or monitor the vehicle in QGroundControl's map view.
+SIH is headless by default. For optional 3D visualization, you can use the [Hawkeye](../sim_hawkeye/index.md) visualizer or monitor the vehicle in QGroundControl's map view.
 :::
 
 ## Simulator MAVLink API
@@ -175,7 +175,7 @@ The syntax (simplified) looks like this:
 make px4_sitl simulator[_vehicle-model]
 ```
 
-where `simulator` is `gz` (for Gazebo), `gazebo-classic`, `jmavsim` or some other simulator, and vehicle-model is a particular vehicle type supported by that simulator ([Gazebo](../sim_gazebo_gz/index.md) and [jMAVSim](../sim_jmavsim/index.md) only support multicopters at time of writing, while [Gazebo Classic](../sim_gazebo_classic/index.md) supports many different types).
+where `simulator` is `gz` (for Gazebo), `gazebo-classic` or some other simulator, and vehicle-model is a particular vehicle type supported by that simulator ([Gazebo](../sim_gazebo_gz/index.md) only supports multicopters at time of writing, while [Gazebo Classic](../sim_gazebo_classic/index.md) supports many different types).
 
 A number of examples are shown below, and there are many more in the individual pages for each of the simulators:
 
@@ -188,9 +188,6 @@ make px4_sitl gazebo-classic_plane
 
 # Start Gazebo Classic with iris and optical flow
 make px4_sitl gazebo-classic_iris_opt_flow
-
-# Start JMavSim with iris (default vehicle model)
-make px4_sitl jmavsim
 
 # Start PX4 with no simulator (i.e. to use your own "custom" simulator)
 make px4_sitl none_iris
@@ -214,7 +211,7 @@ For more information see: [Building the Code > PX4 Make Build Targets](../dev_se
 
 ### Run Simulation Faster than Realtime {#simulation_speed}
 
-SITL can be run faster or slower than real-time when using Gazebo, Gazebo Classic, jMAVSim, or SIH.
+SITL can be run faster or slower than real-time when using Gazebo, Gazebo Classic, or SIH.
 
 The speed factor is set using the environment variable `PX4_SIM_SPEED_FACTOR`.
 
@@ -227,7 +224,6 @@ For more information see:
 
 - Gazebo: [Change Simulation Speed](../sim_gazebo_gz/index.md#change-simulation-speed)
 - Gazebo Classic: [Change Simulation Speed](../sim_gazebo_classic/index.md#change-simulation-speed) and [Lockstep](../sim_gazebo_classic/index.md#lockstep)
-- jMAVSim: [Change Simulation Speed](../sim_jmavsim/index.md#change-simulation-speed) and [Lockstep](../sim_jmavsim/index.md#lockstep)
 - SIH: Supports `PX4_SIM_SPEED_FACTOR` for faster-than-realtime simulation.
 
 ### Startup Scripts
@@ -285,6 +281,20 @@ For Gazebo-specific environment variables (such as `PX4_GZ_WORLD`, `PX4_GZ_STAND
 
   This sets the `-n` flag on all `mavlink start` commands in [/ROMFS/px4fmu_common/init.d-posix/px4-rc.mavlink](https://github.com/PX4/PX4-Autopilot/blob/main/ROMFS/px4fmu_common/init.d-posix/px4-rc.mavlink), binding MAVLink to the specified interface.
   When `PX4_NET_INTERFACE` is not set, MAVLink binds to all interfaces (default behaviour).
+
+- `PX4_SIM_AUDIO`:
+  Set to `1` to play the tone alarm on the host's audio output, including [system tunes](../getting_started/tunes.md) and tunes sent with the MAVLink [PLAY_TUNE](https://mavlink.io/en/messages/common.html#PLAY_TUNE) or [PLAY_TUNE_V2](https://mavlink.io/en/messages/common.html#PLAY_TUNE_V2) messages.
+  Audio output is off by default.
+
+  No other setup is needed on Ubuntu desktop, WSL2 or macOS, which install and run a sound server by default.
+  Other Linux hosts need a running PulseAudio or PipeWire server.
+  If no audio output is available, PX4 logs `PX4_SIM_AUDIO=1 but no audio output available` and continues without sound.
+
+  Tunes only play at the right speed when the simulation runs in [realtime](#simulation_speed).
+
+  ```sh
+  PX4_SIM_AUDIO=1 make px4_sitl gz_x500
+  ```
 
 ## HITL Simulation Environment
 

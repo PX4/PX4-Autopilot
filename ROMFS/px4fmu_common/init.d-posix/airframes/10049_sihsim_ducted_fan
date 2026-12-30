@@ -1,0 +1,82 @@
+#!/bin/sh
+#
+# @name Ducted Fan Thrust Vectoring SITL for SIH
+#
+# @type Thrust Vectoring
+#
+
+. ${R}etc/init.d/rc.mc_defaults
+
+PX4_SIMULATOR=${PX4_SIMULATOR:=sihsim}
+PX4_SIM_MODEL=${PX4_SIM_MODEL:=ducted_fan}
+
+param set-default SENS_EN_GPSSIM 1
+param set-default SENS_EN_BAROSIM 1
+param set-default SENS_EN_MAGSIM 1
+
+param set-default CA_AIRFRAME 16
+param set-default CA_ROTOR_COUNT 1
+param set-default CA_ROTOR0_PX 0
+param set-default CA_ROTOR0_PY 0
+param set-default CA_ROTOR0_KM 0.05
+
+param set-default CA_TVC_RPM_TRIM 25000
+param set-default CA_SV_CS_COUNT 4
+param set-default CA_SV_CS0_TYPE 12
+param set-default CA_SV_CS0_TRQ_R -0.707
+param set-default CA_SV_CS0_TRQ_P 0.707
+param set-default CA_SV_CS0_TRQ_Y -0.25
+param set-default CA_SV_CS1_TYPE 12
+param set-default CA_SV_CS1_TRQ_R 0.707
+param set-default CA_SV_CS1_TRQ_P 0.707
+param set-default CA_SV_CS1_TRQ_Y -0.25
+param set-default CA_SV_CS2_TYPE 12
+param set-default CA_SV_CS2_TRQ_R 0.707
+param set-default CA_SV_CS2_TRQ_P -0.707
+param set-default CA_SV_CS2_TRQ_Y -0.25
+param set-default CA_SV_CS3_TYPE 12
+param set-default CA_SV_CS3_TRQ_R -0.707
+param set-default CA_SV_CS3_TRQ_P -0.707
+param set-default CA_SV_CS3_TRQ_Y -0.25
+
+param set-default PWM_MAIN_FUNC1 101
+param set-default PWM_MAIN_FUNC2 201
+param set-default PWM_MAIN_FUNC3 202
+param set-default PWM_MAIN_FUNC4 203
+param set-default PWM_MAIN_FUNC5 204
+
+param set-default THR_MDL_FAC 0.6
+param set-default MPC_THR_HOVER 0.5
+
+param set-default MC_PRECESS_GAIN 0.00001856
+
+param set-default MC_ROLLRATE_K 2.56
+param set-default MC_ROLLRATE_P 1
+param set-default MC_ROLLRATE_I 2
+param set-default MC_ROLLRATE_D 0.005
+param set-default MC_RR_INT_LIM 1.92
+param set-default MC_PITCHRATE_K 1.92
+param set-default MC_PITCHRATE_P 1
+param set-default MC_PITCHRATE_I 1
+param set-default MC_PITCHRATE_D 0.005
+param set-default MC_PR_INT_LIM 1.92
+param set-default MC_YAWRATE_K 1.92
+param set-default MC_YAWRATE_P 1
+param set-default MC_YAWRATE_I 1
+param set-default MC_YR_INT_LIM 1.92
+param set-default MC_ROLL_P 8
+param set-default MC_PITCH_P 8
+param set-default MC_YAWRATE_MAX 90
+param set-default MPC_MAN_TILT_MAX 25
+
+param set-default SENS_GNSS0_DELAY 0
+param set-default SENS_GNSS1_DELAY 0
+
+param set SIH_VEHICLE_TYPE 7
+param set-default SIH_MASS 1.5
+param set-default SIH_IXX 0.0126
+param set-default SIH_IYY 0.0126
+param set-default SIH_IZZ 0.005
+param set-default SIH_T_MAX 29.4
+param set-default SIH_Q_MAX 0.01
+param set-default SIH_KDV 0.1

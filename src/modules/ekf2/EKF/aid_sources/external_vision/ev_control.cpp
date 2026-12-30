@@ -57,7 +57,7 @@ void Ekf::controlExternalVisionFusion(const imuSample &imu_sample)
 		bool quality_sufficient = (_params.ekf2_ev_qmin <= 0) || (ev_sample.quality >= _params.ekf2_ev_qmin);
 
 		const bool starting_conditions_passing = quality_sufficient
-				&& ((ev_sample.time_us - _ev_sample_prev.time_us) < EV_MAX_INTERVAL)
+				&& (ev_sample.time_us < _ev_sample_prev.time_us + EV_MAX_INTERVAL)
 				&& ((_params.ekf2_ev_qmin <= 0)
 				    || (_ev_sample_prev.quality >= _params.ekf2_ev_qmin)) // previous quality sufficient
 				&& ((_params.ekf2_ev_qmin <= 0)

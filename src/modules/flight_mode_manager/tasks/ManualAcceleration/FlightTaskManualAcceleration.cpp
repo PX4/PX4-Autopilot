@@ -56,7 +56,7 @@ bool FlightTaskManualAcceleration::activate(const trajectory_setpoint_s &last_se
 		_stick_acceleration_xy.resetAcceleration(Vector2f(last_setpoint.acceleration));
 
 	} else {
-		_stick_acceleration_xy.resetAcceleration(_acceleration.xy());
+		_stick_acceleration_xy.resetAcceleration(Vector2f(0.f, 0.f));
 	}
 
 	return ret;
@@ -64,7 +64,7 @@ bool FlightTaskManualAcceleration::activate(const trajectory_setpoint_s &last_se
 
 bool FlightTaskManualAcceleration::update()
 {
-	const vehicle_local_position_s vehicle_local_pos = _sub_vehicle_local_position.get();
+	const vehicle_local_position_s &vehicle_local_pos = _sub_vehicle_local_position.get();
 	setMaxDistanceToGround(vehicle_local_pos.hagl_max_xy);
 	bool ret = FlightTaskManualAltitudeSmoothVel::update();
 

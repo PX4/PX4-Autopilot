@@ -43,7 +43,8 @@ verbose = args.verbose
 def load_yaml_file(file_name):
     with open(file_name, 'r') as stream:
         try:
-            return yaml.safe_load(stream)
+            # libyaml's parser if available, the pure Python one is 10x slower
+            return yaml.load(stream, Loader=getattr(yaml, 'CSafeLoader', yaml.SafeLoader))
         except yaml.YAMLError as exc:
             print(exc)
             raise

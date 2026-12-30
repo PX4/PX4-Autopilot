@@ -47,6 +47,14 @@ extern "C" __attribute__((weak)) const char *board_get_uavcan_hw_name(void)
 #include <lib/geo/geo.h>
 #include <lib/version/version.h>
 
+#if defined(CONFIG_SYSTEMCMDS_BL_UPDATE)
+#include <lib/bl_update/bl_update_flash.h>
+#endif // CONFIG_SYSTEMCMDS_BL_UPDATE
+
+#if defined(CONFIG_UAVCANNODE_COMMAND_SHELL)
+#include <errno.h>
+#endif // CONFIG_UAVCANNODE_COMMAND_SHELL
+
 #if defined(CONFIG_UAVCANNODE_BATTERY_INFO)
 #include "Publishers/BatteryInfo.hpp"
 #endif // CONFIG_UAVCANNODE_BATTERY_INFO
@@ -59,9 +67,9 @@ extern "C" __attribute__((weak)) const char *board_get_uavcan_hw_name(void)
 #include "Publishers/FlowMeasurement.hpp"
 #endif // CONFIG_UAVCANNODE_FLOW_MEASUREMENT
 
-#if defined(UAVCANNODE_HYGROMETER_MEASUREMENT)
+#if defined(CONFIG_UAVCANNODE_HYGROMETER_MEASUREMENT)
 #include "Publishers/HygrometerMeasurement.hpp"
-#endif // UAVCANNODE_HYGROMETER_MEASUREMENT
+#endif // CONFIG_UAVCANNODE_HYGROMETER_MEASUREMENT
 
 #if defined(CONFIG_UAVCANNODE_GNSS_FIX)
 #include "Publishers/GnssFix2.hpp"
@@ -91,6 +99,10 @@ extern "C" __attribute__((weak)) const char *board_get_uavcan_hw_name(void)
 #if defined(CONFIG_UAVCANNODE_SAFETY_BUTTON)
 #include "Publishers/SafetyButton.hpp"
 #endif // CONFIG_UAVCANNODE_SAFETY_BUTTON
+
+#if defined(CONFIG_UAVCANNODE_TUNNEL)
+#include "Publishers/TunnelBroadcast.hpp"
+#endif // CONFIG_UAVCANNODE_TUNNEL
 
 #if defined(CONFIG_UAVCANNODE_STATIC_PRESSURE)
 #include "Publishers/StaticPressure.hpp"
@@ -176,6 +188,9 @@ UavcanNode::UavcanNode(CanInitHelper *can_init, uint32_t bitrate, uavcan::ICanDr
 	_node(can_driver, system_clock, _pool_allocator),
 	_time_sync_slave(_node),
 	_fw_update_listner(_node),
+#if defined(CONFIG_UAVCANNODE_COMMAND_SHELL)
+	_command_shell_server(_node),
+#endif // CONFIG_UAVCANNODE_COMMAND_SHELL
 	_param_server(_node),
 	_dyn_node_id_client(_node),
 	_reset_timer(_node)
@@ -213,6 +228,10 @@ UavcanNode::~UavcanNode()
 
 		} while (_instance);
 	}
+
+#if defined(CONFIG_UAVCANNODE_COMMAND_SHELL)
+	close_shell();
+#endif // CONFIG_UAVCANNODE_COMMAND_SHELL
 
 	_publisher_list.clear();
 	_subscriber_list.clear();
@@ -316,6 +335,8 @@ void UavcanNode::busevent_signal_trampoline()
 static void cb_reboot(const uavcan::TimerEvent &)
 {
 	watchdog_pet();
+	// Params persist only through the deferred autosave, which board_reset() does not wait for
+	param_save_default(true);
 	board_reset(0);
 }
 
@@ -356,6 +377,83 @@ void UavcanNode::cb_beginfirmware_update(const uavcan::ReceivedDataStructure<Uav
 	}
 }
 
+#if defined(CONFIG_UAVCANNODE_COMMAND_SHELL)
+
+void UavcanNode::close_shell()
+{
+	delete _shell;
+	_shell = nullptr;
+}
+
+bool UavcanNode::shell_recv(const uavcan::ReceivedDataStructure<UavcanNode::AccessCommandShell::Request> &req)
+{
+	// no early return on an empty request: write() flushes whatever is still queued,
+	// and an idle poll is the only thing that arrives while the user is not typing
+	uint8_t input_buf[decltype(req.input)::MaxSize];
+
+	for (size_t i = 0; i < req.input.size(); ++i) {
+		input_buf[i] = req.input[i];
+	}
+
+	return _shell->write(input_buf, req.input.size());
+}
+
+void UavcanNode::shell_send(uavcan::ServiceResponseDataStructure<UavcanNode::AccessCommandShell::Response> &rsp)
+{
+	uint8_t output_buf[decltype(rsp.output)::MaxSize];
+	const size_t available = _shell->available();
+	// cap to the response's max payload size
+	const size_t to_read = math::min(available, sizeof(output_buf));
+	const size_t n = to_read > 0 ? _shell->read(output_buf, to_read) : 0;
+
+	for (size_t i = 0; i < n; ++i) {
+		rsp.output.push_back(output_buf[i]);
+	}
+}
+
+void UavcanNode::cb_access_command_shell(const uavcan::ReceivedDataStructure<UavcanNode::AccessCommandShell::Request>
+		&req, uavcan::ServiceResponseDataStructure<UavcanNode::AccessCommandShell::Response> &rsp)
+{
+	const uavcan::NodeID source = req.getSrcNodeID();
+
+	// reset applies regardless of current owner; otherwise a single shared session
+	if ((req.flags & req.FLAG_RESET_SHELL) || (_shell != nullptr && _shell_owner != source)) {
+		close_shell();
+	}
+
+	if (_shell != nullptr && !_shell->is_running()) {
+		close_shell();
+	}
+
+	if (_shell == nullptr) {
+		_shell = new uavcannode::UavcanNodeShell();
+
+		if (_shell == nullptr || _shell->start() < 0) {
+			PX4_ERR("AccessCommandShell: failed to start shell");
+			delete _shell;
+			_shell = nullptr;
+			rsp.flags = rsp.FLAG_SHELL_ERROR;
+			return;
+		}
+
+		_shell_owner = source;
+	}
+
+	if (!shell_recv(req)) {
+		PX4_ERR("AccessCommandShell: shell stdin backed up, input dropped");
+		rsp.flags |= rsp.FLAG_SHELL_ERROR;
+	}
+
+	shell_send(rsp);
+
+	// shell_send() may not have drained everything that fit in one response
+	if (_shell->available() > 0) {
+		rsp.flags |= rsp.FLAG_HAS_PENDING_STDOUT;
+	}
+}
+
+#endif // CONFIG_UAVCANNODE_COMMAND_SHELL
+
 int UavcanNode::init(uavcan::NodeID node_id, UAVCAN_DRIVER::BusEvent &bus_events)
 {
 	_node.setName(board_get_uavcan_hw_name());
@@ -369,10 +467,31 @@ int UavcanNode::init(uavcan::NodeID node_id, UAVCAN_DRIVER::BusEvent &bus_events
 
 	fill_node_info();
 
+#if defined(CONFIG_SYSTEMCMDS_BL_UPDATE)
+	// Only setting SYS_BL_UPDATE while running triggers an update, never a
+	// value left over from before this boot.
+	int32_t bl_update = 0;
+
+	if (param_get(_param_sys_bl_update, &bl_update) == PX4_OK && bl_update != 0) {
+		bl_update = 0;
+		param_set(_param_sys_bl_update, &bl_update);
+	}
+
+#endif // CONFIG_SYSTEMCMDS_BL_UPDATE
+
 	if (_fw_update_listner.start(BeginFirmwareUpdateCallBack(this, &UavcanNode::cb_beginfirmware_update)) < 0) {
 		PX4_ERR("firmware update listener start failed");
 		return PX4_ERROR;
 	}
+
+#if defined(CONFIG_UAVCANNODE_COMMAND_SHELL)
+
+	if (_command_shell_server.start(AccessCommandShellCallback(this, &UavcanNode::cb_access_command_shell)) < 0) {
+		PX4_ERR("command shell server start failed");
+		return PX4_ERROR;
+	}
+
+#endif // CONFIG_UAVCANNODE_COMMAND_SHELL
 
 #if defined(CONFIG_UAVCANNODE_BATTERY_INFO)
 	_publisher_list.add(new BatteryInfo(this, _node));
@@ -386,9 +505,9 @@ int UavcanNode::init(uavcan::NodeID node_id, UAVCAN_DRIVER::BusEvent &bus_events
 	_publisher_list.add(new FlowMeasurement(this, _node));
 #endif // CONFIG_UAVCANNODE_FLOW_MEASUREMENT
 
-#if defined(UAVCANNODE_HYGROMETER_MEASUREMENT)
+#if defined(CONFIG_UAVCANNODE_HYGROMETER_MEASUREMENT)
 	_publisher_list.add(new HygrometerMeasurement(this, _node));
-#endif // UAVCANNODE_HYGROMETER_MEASUREMENT
+#endif // CONFIG_UAVCANNODE_HYGROMETER_MEASUREMENT
 
 #if defined(CONFIG_UAVCANNODE_GNSS_FIX)
 	_publisher_list.add(new GnssFix2(this, _node));
@@ -460,6 +579,11 @@ int UavcanNode::init(uavcan::NodeID node_id, UAVCAN_DRIVER::BusEvent &bus_events
 
 #endif // CONFIG_UAVCANNODE_STATIC_TEMPERATURE
 
+#if defined(CONFIG_UAVCANNODE_TUNNEL)
+	// sends only what a driver puts in the tunnel (GPS_PUB_TUN)
+	_publisher_list.add(new TunnelBroadcast(_node));
+#endif // CONFIG_UAVCANNODE_TUNNEL
+
 #if defined(CONFIG_UAVCANNODE_ARMING_STATUS)
 	_subscriber_list.add(new ArmingStatus(_node));
 #endif // CONFIG_UAVCANNODE_ARMING_STATUS
@@ -511,15 +635,34 @@ int UavcanNode::init(uavcan::NodeID node_id, UAVCAN_DRIVER::BusEvent &bus_events
 	return 1;
 }
 
+#if defined(CONFIG_SYSTEMCMDS_BL_UPDATE)
+void UavcanNode::update_bootloader()
+{
+	// The bootloader only runs at reset, so no reboot is needed. The result
+	// goes out over CAN through the log_message forwarding in Run().
+	const bl_update::Result result = bl_update::flash(UAVCANNODE_BOOTLOADER_FILE);
+
+	if (result == bl_update::Result::Updated || result == bl_update::Result::Unchanged) {
+		PX4_INFO("%s", bl_update::result_str(result));
+
+	} else {
+		PX4_ERR("bootloader update failed: %s", bl_update::result_str(result));
+	}
+}
+#endif // CONFIG_SYSTEMCMDS_BL_UPDATE
+
 // Restart handler
 class RestartRequestHandler: public uavcan::IRestartRequestHandler
 {
 	bool handleRestartRequest(uavcan::NodeID request_source) override
 	{
-		PX4_INFO("UAVCAN: Restarting by request from %i\n", int(request_source.get()));
-		usleep(20 * 1000 * 1000);
-		board_reset(0);
-		return true; // Will never be executed BTW
+		PX4_INFO("UAVCAN: Restarting by request from %i", int(request_source.get()));
+
+		// The response is only sent after this returns, so reset from a timer
+		UavcanNode *node = UavcanNode::instance();
+		node->_reset_timer.setCallback(cb_reboot);
+		node->_reset_timer.startOneShotWithDelay(uavcan::MonotonicDuration::fromMSec(1000));
+		return true;
 	}
 } restart_request_handler;
 
@@ -626,7 +769,29 @@ void UavcanNode::Run()
 		_parameter_update_sub.copy(&pupdate);
 
 		// update parameters from storage
+
+#if defined(CONFIG_SYSTEMCMDS_BL_UPDATE)
+		int32_t bl_update = 0;
+
+		if (param_get(_param_sys_bl_update, &bl_update) == PX4_OK && bl_update != 0) {
+			bl_update = 0;
+			param_set(_param_sys_bl_update, &bl_update);
+
+			// let the param set response and the autosave go out before flashing stalls everything
+			_bootloader_update_time = hrt_absolute_time() + 1_s;
+		}
+
+#endif // CONFIG_SYSTEMCMDS_BL_UPDATE
 	}
+
+#if defined(CONFIG_SYSTEMCMDS_BL_UPDATE)
+
+	if (_bootloader_update_time != 0 && hrt_absolute_time() >= _bootloader_update_time) {
+		_bootloader_update_time = 0;
+		update_bootloader();
+	}
+
+#endif // CONFIG_SYSTEMCMDS_BL_UPDATE
 
 	_node.spinOnce();
 
@@ -704,65 +869,118 @@ void UavcanNode::Run()
 
 	if (_task_should_exit.load()) {
 		ScheduleClear();
+
+#if defined(CONFIG_UAVCANNODE_COMMAND_SHELL)
+		// The shell pipes were opened on this work queue and file descriptors
+		// are per task group, so close them here rather than in the destructor
+		// (which runs in the shell calling stop). Closing gives the shell EOF.
+		close_shell();
+#endif // CONFIG_UAVCANNODE_COMMAND_SHELL
+
 		_instance = nullptr;
 	}
 }
 
 void UavcanNode::PrintInfo()
 {
+	// Copy what libuavcan holds and print it after letting go of the lock: the node sends and receives nothing while
+	// the lock is held, and printing to a 57600 baud console takes a few hundred milliseconds, long enough for
+	// queued frames to pass their transmit deadline.
+	struct IfaceStatus {
+		uint64_t hw_errors;
+		uavcan::CanIfacePerfCounters perf;
+		uavcan::CanTxQueuePerfCounters txq;
+	};
+
 	pthread_mutex_lock(&_node_mutex);
+
+	const int node_id = _node.getNodeID().get();
+	const int hw_major = _node.getHardwareVersion().major;
+	const int hw_minor = _node.getHardwareVersion().minor;
+	const int sw_major = _node.getSoftwareVersion().major;
+	const int sw_minor = _node.getSoftwareVersion().minor;
+	const uint32_t sw_commit = _node.getSoftwareVersion().vcs_commit;
+
+	const unsigned pool_hard_limit = _pool_allocator.getBlockCapacityHardLimit();
+	const unsigned pool_capacity = _pool_allocator.getBlockCapacity();
+	const unsigned pool_reserved = _pool_allocator.getNumReservedBlocks();
+	const unsigned pool_allocated = _pool_allocator.getNumAllocatedBlocks();
+
+	const uint64_t internal_failures = _node.getInternalFailureCount();
+	const uint64_t transfer_errors = _node.getDispatcher().getTransferPerfCounter().getErrorCount();
+	const uint64_t rx_transfers = _node.getDispatcher().getTransferPerfCounter().getRxTransferCount();
+	const uint64_t tx_transfers = _node.getDispatcher().getTransferPerfCounter().getTxTransferCount();
+
+	const uint64_t monotonic_time = _node.getMonotonicTime().toUSec();
+	const uint64_t utc_time = _node.getUtcTime().toUSec();
+
+#if defined(UAVCAN_KINETIS_NUTTX) || defined(UAVCAN_STM32_NUTTX) || defined(UAVCAN_STM32H7_NUTTX)
+	const uavcan_hrt_clock::SyncStatus sync = UAVCAN_DRIVER::clock::getSyncStatus();
+#endif
+
+	IfaceStatus ifaces[uavcan::MaxCanIfaces] {};
+	const unsigned num_ifaces = math::min(static_cast<unsigned>(_node.getDispatcher().getCanIOManager().getNumIfaces()),
+					      static_cast<unsigned>(uavcan::MaxCanIfaces));
+
+	for (unsigned i = 0; i < num_ifaces; i++) {
+		ifaces[i].hw_errors = _node.getDispatcher().getCanIOManager().getCanDriver().getIface(i)->getErrorCount();
+		ifaces[i].perf = _node.getDispatcher().getCanIOManager().getIfacePerfCounters(i);
+		ifaces[i].txq = _node.getDispatcher().getCanIOManager().getTxQueuePerfCounters(i);
+	}
+
+	pthread_mutex_unlock(&_node_mutex);
 
 	// Firmware version
 	printf("Hardware and software status:\n");
-	printf("\tNode ID: %d\n", int(_node.getNodeID().get()));
-	printf("\tHardware version: %d.%d\n",
-	       int(_node.getHardwareVersion().major),
-	       int(_node.getHardwareVersion().minor));
-	printf("\tSoftware version: %d.%d.%08x\n",
-	       int(_node.getSoftwareVersion().major),
-	       int(_node.getSoftwareVersion().minor),
-	       int(_node.getSoftwareVersion().vcs_commit));
+	printf("\tNode ID: %d\n", node_id);
+	printf("\tHardware version: %d.%d\n", hw_major, hw_minor);
+	printf("\tSoftware version: %d.%d.%08x\n", sw_major, sw_minor, (unsigned)sw_commit);
 
 	printf("\n");
 
 	// Memory status
 	printf("Pool allocator status:\n");
-	printf("\tCapacity hard/soft: %u/%u blocks\n",
-	       _pool_allocator.getBlockCapacityHardLimit(), _pool_allocator.getBlockCapacity());
-	printf("\tReserved:  %u blocks\n", _pool_allocator.getNumReservedBlocks());
-	printf("\tAllocated: %u blocks\n", _pool_allocator.getNumAllocatedBlocks());
+	printf("\tCapacity hard/soft: %u/%u blocks\n", pool_hard_limit, pool_capacity);
+	printf("\tReserved:  %u blocks\n", pool_reserved);
+	printf("\tAllocated: %u blocks\n", pool_allocated);
 
 	printf("\n");
 
 	// UAVCAN node perfcounters
 	printf("UAVCAN node status:\n");
-	printf("\tInternal failures: %llu\n", _node.getInternalFailureCount());
-	printf("\tTransfer errors:   %llu\n", _node.getDispatcher().getTransferPerfCounter().getErrorCount());
-	printf("\tRX transfers:      %llu\n", _node.getDispatcher().getTransferPerfCounter().getRxTransferCount());
-	printf("\tTX transfers:      %llu\n", _node.getDispatcher().getTransferPerfCounter().getTxTransferCount());
+	printf("\tInternal failures: %llu\n", internal_failures);
+	printf("\tTransfer errors:   %llu\n", transfer_errors);
+	printf("\tRX transfers:      %llu\n", rx_transfers);
+	printf("\tTX transfers:      %llu\n", tx_transfers);
 
 	printf("\n");
 
 	// UAVCAN Time
 	printf("UAVCAN Time:\n");
-	printf("\tMonotonic time: %llu\n", _node.getMonotonicTime().toUSec());
-	printf("\tUtc time:       %llu\n", _node.getUtcTime().toUSec());
+	printf("\tMonotonic time: %llu\n", monotonic_time);
+	printf("\tUtc time:       %llu\n", utc_time);
+
+#if defined(UAVCAN_KINETIS_NUTTX) || defined(UAVCAN_STM32_NUTTX) || defined(UAVCAN_STM32H7_NUTTX)
+	printf("\tSync:           %lu adjustments, last %ld us, rate %ld ppb\n", (unsigned long)sync.adjustments,
+	       (long)sync.last_adjustment_usec, (long)sync.rate_ppb);
+#endif
 
 	printf("\n");
 
 	// CAN driver status
-	for (unsigned i = 0; i < _node.getDispatcher().getCanIOManager().getCanDriver().getNumIfaces(); i++) {
-		printf("CAN%u status:\n", unsigned(i + 1));
-
-		auto iface = _node.getDispatcher().getCanIOManager().getCanDriver().getIface(i);
-		printf("\tHW errors: %llu\n", iface->getErrorCount());
-
-		auto iface_perf_cnt = _node.getDispatcher().getCanIOManager().getIfacePerfCounters(i);
-		printf("\tIO errors: %llu\n", iface_perf_cnt.errors);
-		printf("\tRX frames: %llu\n", iface_perf_cnt.frames_rx);
-		printf("\tTX frames: %llu\n", iface_perf_cnt.frames_tx);
+	for (unsigned i = 0; i < num_ifaces; i++) {
+		printf("CAN%u status:\n", i + 1);
+		printf("\tHW errors: %llu\n", ifaces[i].hw_errors);
+		printf("\tIO errors: %llu\n", ifaces[i].perf.errors);
+		printf("\tRX frames: %llu\n", ifaces[i].perf.frames_rx);
+		printf("\tTX frames: %llu\n", ifaces[i].perf.frames_tx);
+		printf("\tTX queue peak: %u/%u blocks\n", (unsigned)ifaces[i].txq.peak_used_blocks, (unsigned)ifaces[i].txq.block_limit);
+		printf("\tTX rejected:   %lu frames (%lu expired, %lu no memory)\n", (unsigned long)ifaces[i].txq.rejected_frames,
+		       (unsigned long)ifaces[i].txq.expired_frames, (unsigned long)ifaces[i].txq.out_of_memory_frames);
 	}
 
+	// The publishers and subscribers print their topics and their own counters, nothing libuavcan holds, and the
+	// lists don't change after init.
 	printf("\n");
 	printf("Publishers:\n");
 
@@ -781,8 +999,6 @@ void UavcanNode::PrintInfo()
 
 	perf_print_counter(_cycle_perf);
 	perf_print_counter(_interval_perf);
-
-	pthread_mutex_unlock(&_node_mutex);
 }
 
 void UavcanNode::shrink()

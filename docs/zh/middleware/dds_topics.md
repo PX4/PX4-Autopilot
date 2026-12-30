@@ -35,13 +35,14 @@ This document shows a markdown-rendered version of [dds_topics.yaml](https://git
 | `/fmu/out/vehicle_command_ack`           | [px4_msgs::msg::VehicleCommandAck](../msg_docs/VehicleCommandAck.md)                   |                       |
 | `/fmu/out/vehicle_control_mode`          | [px4_msgs::msg::VehicleControlMode](../msg_docs/VehicleControlMode.md)                 | 50.0  |
 | `/fmu/out/vehicle_global_position`       | [px4_msgs::msg::VehicleGlobalPosition](../msg_docs/VehicleGlobalPosition.md)           | 50.0  |
-| `/fmu/out/vehicle_gps_position`          | [px4_msgs::msg::SensorGps](../msg_docs/SensorGps.md)                                   | 50.0  |
+| `/fmu/out/vehicle_gnss`                  | [px4_msgs::msg::VehicleGnss](../msg_docs/VehicleGnss.md)                               | 50.0  |
 | `/fmu/out/vehicle_land_detected`         | [px4_msgs::msg::VehicleLandDetected](../msg_docs/VehicleLandDetected.md)               | 5.0   |
 | `/fmu/out/vehicle_local_position`        | [px4_msgs::msg::VehicleLocalPosition](../msg_docs/VehicleLocalPosition.md)             | 50.0  |
 | `/fmu/out/vehicle_odometry`              | [px4_msgs::msg::VehicleOdometry](../msg_docs/VehicleOdometry.md)                       | 100.0 |
 | `/fmu/out/vehicle_status`                | [px4_msgs::msg::VehicleStatus](../msg_docs/VehicleStatus.md)                           | 5.0   |
 | `/fmu/out/vtol_vehicle_status`           | [px4_msgs::msg::VtolVehicleStatus](../msg_docs/VtolVehicleStatus.md)                   |                       |
 | `/fmu/out/vtx`                           | [px4_msgs::msg::Vtx](../msg_docs/Vtx.md)                                               | 1.0   |
+| `/fmu/out/wheel_encoders`                | [px4_msgs::msg::WheelEncoders](../msg_docs/WheelEncoders.md)                           | 10.0  |
 | `/fmu/out/wind`                          | [px4_msgs::msg::Wind](../msg_docs/Wind.md)                                             | 1.0   |
 
 ## Subscriptions
@@ -66,14 +67,15 @@ This document shows a markdown-rendered version of [dds_topics.yaml](https://git
 | `/fmu/in/offboard_control_mode`              | [px4_msgs::msg::OffboardControlMode](../msg_docs/OffboardControlMode.md)                           |
 | `/fmu/in/onboard_computer_status`            | [px4_msgs::msg::OnboardComputerStatus](../msg_docs/OnboardComputerStatus.md)                       |
 | `/fmu/in/register_ext_component_request`     | [px4_msgs::msg::RegisterExtComponentRequest](../msg_docs/RegisterExtComponentRequest.md)           |
-| `/fmu/in/rover_attitude_setpoint`            | [px4_msgs::msg::RoverAttitudeSetpoint](../msg_docs/RoverAttitudeSetpoint.md)                       |
-| `/fmu/in/rover_position_setpoint`            | [px4_msgs::msg::RoverPositionSetpoint](../msg_docs/RoverPositionSetpoint.md)                       |
-| `/fmu/in/rover_rate_setpoint`                | [px4_msgs::msg::RoverRateSetpoint](../msg_docs/RoverRateSetpoint.md)                               |
-| `/fmu/in/rover_speed_setpoint`               | [px4_msgs::msg::RoverSpeedSetpoint](../msg_docs/RoverSpeedSetpoint.md)                             |
-| `/fmu/in/rover_steering_setpoint`            | [px4_msgs::msg::RoverSteeringSetpoint](../msg_docs/RoverSteeringSetpoint.md)                       |
-| `/fmu/in/rover_throttle_setpoint`            | [px4_msgs::msg::RoverThrottleSetpoint](../msg_docs/RoverThrottleSetpoint.md)                       |
-| `/fmu/in/sensor_optical_flow`                | [px4_msgs::msg::SensorOpticalFlow](../msg_docs/SensorOpticalFlow.md)                               |
+| `/fmu/in/sensor_gnss`                        | [px4_msgs::msg::SensorGnss](../msg_docs/SensorGnss.md)                                             |
 | `/fmu/in/setpoint_config`                    | [px4_msgs::msg::SetpointConfig](../msg_docs/SetpointConfig.md)                                     |
+| `/fmu/in/surface_vehicle_attitude_setpoint`  | [px4_msgs::msg::SurfaceVehicleAttitudeSetpoint](../msg_docs/SurfaceVehicleAttitudeSetpoint.md)     |
+| `/fmu/in/surface_vehicle_course_setpoint`    | [px4_msgs::msg::SurfaceVehicleCourseSetpoint](../msg_docs/SurfaceVehicleCourseSetpoint.md)         |
+| `/fmu/in/surface_vehicle_position_setpoint`  | [px4_msgs::msg::SurfaceVehiclePositionSetpoint](../msg_docs/SurfaceVehiclePositionSetpoint.md)     |
+| `/fmu/in/surface_vehicle_rate_setpoint`      | [px4_msgs::msg::SurfaceVehicleRateSetpoint](../msg_docs/SurfaceVehicleRateSetpoint.md)             |
+| `/fmu/in/surface_vehicle_speed_setpoint`     | [px4_msgs::msg::SurfaceVehicleSpeedSetpoint](../msg_docs/SurfaceVehicleSpeedSetpoint.md)           |
+| `/fmu/in/surface_vehicle_steering_setpoint`  | [px4_msgs::msg::SurfaceVehicleSteeringSetpoint](../msg_docs/SurfaceVehicleSteeringSetpoint.md)     |
+| `/fmu/in/surface_vehicle_thrust_setpoint`    | [px4_msgs::msg::SurfaceVehicleThrustSetpoint](../msg_docs/SurfaceVehicleThrustSetpoint.md)         |
 | `/fmu/in/telemetry_status`                   | [px4_msgs::msg::TelemetryStatus](../msg_docs/TelemetryStatus.md)                                   |
 | `/fmu/in/trajectory_setpoint`                | [px4_msgs::msg::TrajectorySetpoint](../msg_docs/TrajectorySetpoint.md)                             |
 | `/fmu/in/unregister_ext_component`           | [px4_msgs::msg::UnregisterExtComponent](../msg_docs/UnregisterExtComponent.md)                     |
@@ -91,6 +93,8 @@ This document shows a markdown-rendered version of [dds_topics.yaml](https://git
 | Topic                                                                 | 类型                                                                                                                                                        | Route Field | Max Instances |
 | --------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------- | ------------- |
 | /fmu/in/aux_global_position | [px4_msgs::msg::AuxGlobalPosition](../msg_docs/AuxGlobalPosition.md) | `id`        | 4             |
+| /fmu/in/rtcm_corrections                         | [px4_msgs::msg::RtcmData](../msg_docs/RtcmData.md)                   | `device_id` | 4             |
+| /fmu/in/sensor_optical_flow | [px4_msgs::msg::SensorOpticalFlow](../msg_docs/SensorOpticalFlow.md) | `device_id` | 2             |
 
 ## Not Exported
 
@@ -110,7 +114,8 @@ See messages
 - [AdcReport](../msg_docs/AdcReport.md)
 - [Airspeed](../msg_docs/Airspeed.md)
 - [AirspeedValidatedV0](../msg_docs/AirspeedValidatedV0.md)
-- [AirspeedWind](../msg_docs/AirspeedWind.md)
+- [AirspeedValidatedV1](../msg_docs/AirspeedValidatedV1.md)
+- [AirspeedValidatorStatus](../msg_docs/AirspeedValidatorStatus.md)
 - [ArmingCheckReplyV0](../msg_docs/ArmingCheckReplyV0.md)
 - [ArmingCheckRequestV0](../msg_docs/ArmingCheckRequestV0.md)
 - [AutotuneAttitudeControlStatus](../msg_docs/AutotuneAttitudeControlStatus.md)
@@ -137,6 +142,7 @@ See messages
 - [DifferentialPressure](../msg_docs/DifferentialPressure.md)
 - [DistanceSensorModeChangeRequest](../msg_docs/DistanceSensorModeChangeRequest.md)
 - [DronecanNodeStatus](../msg_docs/DronecanNodeStatus.md)
+- [DronecanTunnel](../msg_docs/DronecanTunnel.md)
 - [Ekf2Timestamps](../msg_docs/Ekf2Timestamps.md)
 - [EscEepromRead](../msg_docs/EscEepromRead.md)
 - [EscEepromWrite](../msg_docs/EscEepromWrite.md)
@@ -149,7 +155,6 @@ See messages
 - [EstimatorBias3d](../msg_docs/EstimatorBias3d.md)
 - [EstimatorEventFlags](../msg_docs/EstimatorEventFlags.md)
 - [EstimatorFusionControl](../msg_docs/EstimatorFusionControl.md)
-- [EstimatorGpsStatus](../msg_docs/EstimatorGpsStatus.md)
 - [EstimatorInnovations](../msg_docs/EstimatorInnovations.md)
 - [EstimatorSelectorStatus](../msg_docs/EstimatorSelectorStatus.md)
 - [EstimatorSensorBias](../msg_docs/EstimatorSensorBias.md)
@@ -157,6 +162,7 @@ See messages
 - [EstimatorStatus](../msg_docs/EstimatorStatus.md)
 - [Event](../msg_docs/Event.md)
 - [EventV0](../msg_docs/EventV0.md)
+- [ExternalGimbalManagerStatus](../msg_docs/ExternalGimbalManagerStatus.md)
 - [FailureDetectorStatus](../msg_docs/FailureDetectorStatus.md)
 - [FailureInjection](../msg_docs/FailureInjection.md)
 - [FiducialMarkerPosReport](../msg_docs/FiducialMarkerPosReport.md)
@@ -181,6 +187,7 @@ See messages
 - [GimbalManagerInformation](../msg_docs/GimbalManagerInformation.md)
 - [GimbalManagerSetAttitude](../msg_docs/GimbalManagerSetAttitude.md)
 - [GimbalManagerSetManualControl](../msg_docs/GimbalManagerSetManualControl.md)
+- [GimbalManagerSetPitchyaw](../msg_docs/GimbalManagerSetPitchyaw.md)
 - [GimbalManagerStatus](../msg_docs/GimbalManagerStatus.md)
 - [GpioConfig](../msg_docs/GpioConfig.md)
 - [GpioIn](../msg_docs/GpioIn.md)
@@ -206,11 +213,14 @@ See messages
 - [LoggerStatus](../msg_docs/LoggerStatus.md)
 - [MagWorkerData](../msg_docs/MagWorkerData.md)
 - [MagnetometerBiasEstimate](../msg_docs/MagnetometerBiasEstimate.md)
+- [ManualControlSetpointV0](../msg_docs/ManualControlSetpointV0.md)
+- [ManualControlSetpointV1](../msg_docs/ManualControlSetpointV1.md)
 - [ManualControlSwitches](../msg_docs/ManualControlSwitches.md)
 - [MavlinkLog](../msg_docs/MavlinkLog.md)
 - [MavlinkTunnel](../msg_docs/MavlinkTunnel.md)
 - [Mission](../msg_docs/Mission.md)
 - [MissionResult](../msg_docs/MissionResult.md)
+- [ModeCompletedV0](../msg_docs/ModeCompletedV0.md)
 - [MountOrientation](../msg_docs/MountOrientation.md)
 - [NavigatorMissionItem](../msg_docs/NavigatorMissionItem.md)
 - [NavigatorStatus](../msg_docs/NavigatorStatus.md)
@@ -239,6 +249,7 @@ See messages
 - [PowerMonitor](../msg_docs/PowerMonitor.md)
 - [PpsCapture](../msg_docs/PpsCapture.md)
 - [PrecLandStatus](../msg_docs/PrecLandStatus.md)
+- [PrecTakeoffStatus](../msg_docs/PrecTakeoffStatus.md)
 - [PurePursuitStatus](../msg_docs/PurePursuitStatus.md)
 - [PwmInput](../msg_docs/PwmInput.md)
 - [Px4ioStatus](../msg_docs/Px4ioStatus.md)
@@ -254,11 +265,8 @@ See messages
 - [RegisterExtComponentReplyV0](../msg_docs/RegisterExtComponentReplyV0.md)
 - [RegisterExtComponentRequestV0](../msg_docs/RegisterExtComponentRequestV0.md)
 - [RegisterExtComponentRequestV1](../msg_docs/RegisterExtComponentRequestV1.md)
-- [RoverAttitudeStatus](../msg_docs/RoverAttitudeStatus.md)
-- [RoverRateStatus](../msg_docs/RoverRateStatus.md)
-- [RoverSpeedStatus](../msg_docs/RoverSpeedStatus.md)
+- [RegisterExtComponentRequestV2](../msg_docs/RegisterExtComponentRequestV2.md)
 - [Rpm](../msg_docs/Rpm.md)
-- [RtcmData](../msg_docs/RtcmData.md)
 - [RtlStatus](../msg_docs/RtlStatus.md)
 - [RtlTimeEstimate](../msg_docs/RtlTimeEstimate.md)
 - [SatelliteInfo](../msg_docs/SatelliteInfo.md)
@@ -268,6 +276,8 @@ See messages
 - [SensorBaro](../msg_docs/SensorBaro.md)
 - [SensorCorrection](../msg_docs/SensorCorrection.md)
 - [SensorGnssRelative](../msg_docs/SensorGnssRelative.md)
+- [SensorGnssRf](../msg_docs/SensorGnssRf.md)
+- [SensorGnssSpectrum](../msg_docs/SensorGnssSpectrum.md)
 - [SensorGnssStatus](../msg_docs/SensorGnssStatus.md)
 - [SensorGyro](../msg_docs/SensorGyro.md)
 - [SensorGyroFft](../msg_docs/SensorGyroFft.md)
@@ -279,7 +289,11 @@ See messages
 - [SensorTemp](../msg_docs/SensorTemp.md)
 - [SensorUwb](../msg_docs/SensorUwb.md)
 - [SensorsStatus](../msg_docs/SensorsStatus.md)
+- [SensorsStatusGnss](../msg_docs/SensorsStatusGnss.md)
 - [SensorsStatusImu](../msg_docs/SensorsStatusImu.md)
+- [SurfaceVehicleAttitudeStatus](../msg_docs/SurfaceVehicleAttitudeStatus.md)
+- [SurfaceVehicleRateStatus](../msg_docs/SurfaceVehicleRateStatus.md)
+- [SurfaceVehicleSpeedStatus](../msg_docs/SurfaceVehicleSpeedStatus.md)
 - [SystemPower](../msg_docs/SystemPower.md)
 - [TakeoffStatus](../msg_docs/TakeoffStatus.md)
 - [TargetGnss](../msg_docs/TargetGnss.md)
@@ -298,8 +312,11 @@ See messages
 - [VehicleAngularVelocity](../msg_docs/VehicleAngularVelocity.md)
 - [VehicleAttitudeSetpointV0](../msg_docs/VehicleAttitudeSetpointV0.md)
 - [VehicleCommandAckV0](../msg_docs/VehicleCommandAckV0.md)
+- [VehicleCommandAckV1](../msg_docs/VehicleCommandAckV1.md)
+- [VehicleCommandV0](../msg_docs/VehicleCommandV0.md)
 - [VehicleConstraints](../msg_docs/VehicleConstraints.md)
 - [VehicleGlobalPositionV0](../msg_docs/VehicleGlobalPositionV0.md)
+- [VehicleGnssHeading](../msg_docs/VehicleGnssHeading.md)
 - [VehicleImu](../msg_docs/VehicleImu.md)
 - [VehicleImuStatus](../msg_docs/VehicleImuStatus.md)
 - [VehicleLocalPositionSetpoint](../msg_docs/VehicleLocalPositionSetpoint.md)
@@ -312,6 +329,7 @@ See messages
 - [VehicleStatusV1](../msg_docs/VehicleStatusV1.md)
 - [VehicleStatusV2](../msg_docs/VehicleStatusV2.md)
 - [VehicleStatusV3](../msg_docs/VehicleStatusV3.md)
+- [VehicleStatusV4](../msg_docs/VehicleStatusV4.md)
 - [VelocityLimits](../msg_docs/VelocityLimits.md)
 - [VteAidSource1d](../msg_docs/VteAidSource1d.md)
 - [VteAidSource3d](../msg_docs/VteAidSource3d.md)
@@ -319,7 +337,6 @@ See messages
 - [VteInput](../msg_docs/VteInput.md)
 - [VteOrientation](../msg_docs/VteOrientation.md)
 - [VtePosition](../msg_docs/VtePosition.md)
-- [WheelEncoders](../msg_docs/WheelEncoders.md)
 - [YawEstimatorStatus](../msg_docs/YawEstimatorStatus.md)
 
 :::

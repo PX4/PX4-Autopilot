@@ -108,6 +108,13 @@ if(CONFIG_MODULES_MC_RATE_CONTROL)
 
 		24001_dodeca_cox
 	)
+
+	if(CONFIG_CONTROL_ALLOCATOR_THRUST_VECTORING)
+		px4_add_romfs_files(
+			# [15000, 15999] Thrust vectoring
+			15001_ducted_fan_tvc
+		)
+	endif()
 endif()
 
 if(CONFIG_MODULES_FW_RATE_CONTROL)
@@ -182,5 +189,6 @@ if(CONFIG_MODULES_SPACECRAFT)
 	px4_add_romfs_files(
 		# [70000, 70999] Spacecraft
 		70000_atmos
+		70001_atmos_dual
 	)
 endif()

@@ -6,14 +6,14 @@
 
 // Translate AirspeedValidated v0 <--> v1
 #include <px4_msgs_old/msg/airspeed_validated_v0.hpp>
-#include <px4_msgs/msg/airspeed_validated.hpp>
+#include <px4_msgs_old/msg/airspeed_validated_v1.hpp>
 
 class AirspeedValidatedV1Translation {
 public:
 	using MessageOlder = px4_msgs_old::msg::AirspeedValidatedV0;
 	static_assert(MessageOlder::MESSAGE_VERSION == 0);
 
-	using MessageNewer = px4_msgs::msg::AirspeedValidated;
+	using MessageNewer = px4_msgs_old::msg::AirspeedValidatedV1;
 	static_assert(MessageNewer::MESSAGE_VERSION == 1);
 
 	static constexpr const char* kTopic = "fmu/out/airspeed_validated";

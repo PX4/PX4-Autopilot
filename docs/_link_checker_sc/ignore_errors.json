@@ -808,7 +808,7 @@
   },
   {
     "type": "UrlToLocalSite",
-    "fileRelativeToRoot": "en\\gps_compass\\rtk_gps_hex_hereplus.md",
+    "fileRelativeToRoot": "en\\gps_compass\\rtk_gps_cubepilot_hereplus.md",
     "link": {
       "url": "https://docs.px4.io/v1.11/en/gps_compass/rtk_gps_hex_hereplus.html",
       "text": "PX4v1.11 docs"
@@ -1598,7 +1598,7 @@
   },
   {
     "type": "UrlToLocalSite",
-    "fileRelativeToRoot": "en\\gps_compass\\rtk_gps_hex_hereplus.md",
+    "fileRelativeToRoot": "en\\gps_compass\\rtk_gps_cubepilot_hereplus.md",
     "link": {
       "url": "https://docs.px4.io/v1.11/en/gps_compass/rtk_gps_hex_hereplus",
       "text": "PX4v1.11 docs"
@@ -1865,5 +1865,141 @@
     },
     "hideReason": "certificate error - server does not send the full intermediate chain; resolves fine in real browsers via AIA fetching",
     "expiry": "2027-08-27"
+  },
+  {
+    "link": {
+      "url": "https://arkelectron.com/product/arkv6xrt",
+      "text": ""
+    },
+    "hideReason": "404 - no ARKV6X-RT product page found on arkelectron.com; replacement URL requested from ARK in PR #28827",
+    "expiry": "2027-03-23"
+  },
+  {
+    "link": {
+      "url": "https://raccoonlab.co",
+      "text": ""
+    },
+    "hideReason": "402/403 returned to automated requests; site is live and indexed by search engines",
+    "expiry": "2027-03-23"
+  },
+  {
+    "link": {
+      "url": "https://raccoonlab.co/store",
+      "text": ""
+    },
+    "hideReason": "402/403 returned to automated requests; site is live and indexed by search engines",
+    "expiry": "2027-03-23"
+  },
+  {
+    "link": {
+      "url": "https://gitlab.arm.com/tooling/gnu-toolchains-for-arm",
+      "text": ""
+    },
+    "hideReason": "202 with empty body returned to automated requests (bot challenge); link is valid for real browsers",
+    "expiry": "2027-03-23"
+  },
+  {
+    "link": {
+      "url": "https://svehicle.cn/",
+      "text": ""
+    },
+    "hideReason": "certificate expired 2026-09-23 (Let's Encrypt, likely a failed auto-renewal); recheck before expiry",
+    "expiry": "2027-03-23"
+  },
+  {
+    "link": {
+      "url": "https://jmarple.ai/j-fi/",
+      "text": ""
+    },
+    "hideReason": "certificate expired 2026-09-14; recheck before expiry",
+    "expiry": "2027-03-23"
+  },
+  {
+    "link": {
+      "url": "https://3dr.wiki/autopilots/control-n1/",
+      "text": ""
+    },
+    "hideReason": "TLS certificate does not cover 3dr.wiki (site serves a *.netlify.app certificate), so it fails in a browser too; vendor hosting issue, recheck at expiry",
+    "expiry": "2027-04-12"
+  },
+  {
+    "link": {
+      "url": "https://airpixel.cz/",
+      "text": ""
+    },
+    "hideReason": "401 returned to the link checker; page loads with a browser user agent",
+    "expiry": "2027-03-30"
+  },
+  {
+    "link": {
+      "url": "https://airpixel.cz/docs/tag-e-pinouts/",
+      "text": ""
+    },
+    "hideReason": "401 returned to the link checker; page loads with a browser user agent",
+    "expiry": "2027-03-30"
+  },
+  {
+    "link": {
+      "url": "https://airpixel.cz/docs/tag-e-mavlink-connection-px4/",
+      "text": ""
+    },
+    "hideReason": "401 returned to the link checker; page loads with a browser user agent",
+    "expiry": "2027-03-30"
+  },
+  {
+    "link": {
+      "url": "https://airpixel.cz/docs/gps-delay-calculation/",
+      "text": ""
+    },
+    "hideReason": "401 returned to the link checker; page loads with a browser user agent",
+    "expiry": "2027-03-30"
+  },
+  {
+    "link": {
+      "url": "https://airpixel.cz/nw/guides/px4-ilx-lr1-camera-control/",
+      "text": ""
+    },
+    "hideReason": "401 returned to the link checker; page loads with a browser user agent",
+    "expiry": "2027-03-30"
+  },
+  {
+    "link": {
+      "url": "https://airpixel.cz/docs-tag-e/",
+      "text": ""
+    },
+    "hideReason": "401 returned to the link checker; page loads with a browser user agent",
+    "expiry": "2027-03-30"
+  },
+  {
+    "link": {
+      "url": "https://product.tdk.cn/zh/search/sensor/mortion-inertial/imu/info?part_no=ICM-20689",
+      "text": ""
+    },
+    "hideReason": "567 returned to the link checker; page loads with a browser user agent",
+    "expiry": "2027-03-30"
+  },
+  {
+    "link": {
+      "url": "https://support.arm.com/documentation/ddi0403/d/Appendices/Debug-ITM-and-DWT-Packet-Protocol?lang=en",
+      "text": ""
+    },
+    "hideReason": "404 returned to the link checker; in a browser it redirects to revision ee of the manual, with a sidebar asking for login. No better page found",
+    "expiry": "2027-03-30"
+  },
+  {
+    "link": {
+      "url": "https://shop.seriouslypro.com/sp-racing-h7-extreme",
+      "text": ""
+    },
+    "hideReason": "Checked 2026-12-30: 404, and the shop home page says 'Temporarily offline'. Recheck on expiry: if the shop is still down, consider deleting the link",
+    "expiry": "2027-01-30"
+  },
+  {
+    "link": {
+      "url": "https://en.unicore.com/products/um982/",
+      "text": ""
+    },
+    "hideReason": "Checked 2026-12-30: site certificate can't be verified (incomplete chain). Recheck on expiry: if it still fails, ask the manufacturer (Holybro) for a working link",
+    "expiry": "2027-01-30"
   }
 ]

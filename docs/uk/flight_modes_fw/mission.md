@@ -68,8 +68,7 @@ The following requirements must be met to arm in this mode, or to switch to this
 6. Місія скине тільки тоді, коли транспортний засіб буде роззброєний або коли буде завантажена нова місія.
 
    :::tip
-   Щоб автоматично роззброїти транспортний засіб після посадки, у _QGroundControl_ перейдіть до [Налаштування Транспортного Засобу > Безпека](https://docs.qgroundcontrol.com/master/en/qgc-user-guide/setup_view/safety.html), перейдіть до _Налаштувань Режиму Посадки_ та позначте прапорець _Роззброювати після_.
-   Введіть час очікування після посадки перед відброюванням транспортного засобу.
+   To automatically disarm the vehicle after it lands, in _QGroundControl_ go to [Vehicle Setup > Return & Land](https://docs.qgroundcontrol.com/master/en/qgc-user-guide/setup_view/px4/return_land.html#landing) and set the _Touchdown_ disarm delay (a value of 0 or less disables it).
 
 :::
 
@@ -101,10 +100,10 @@ If any of the checks fail, the user is notified and it is not possible to start 
 
 Підмножина найважливіших перевірок перерахована нижче:
 
-- Будь-який елемент місії конфліктує з планом або безпечним геозахистом
+- Any mission item conflicts with a plan or safety geofence, or with the [contingency geofence](../config/safety.md#contingency-geofence)
 - Визначено більше одного елемента місії початку посадки ([MAV_CMD_DO_LAND_START](https://mavlink.io/en/messages/common.html#MAV_CMD_DO_LAND_START))
 - Посадка на фіксованих крилах має неможливий кут нахилу схилу ([FW_LND_ANG](#FW_LND_ANG))
-- Пункт початку посадки на землю (`MAV_CMD_DO_LAND_START`) з'являється в місії перед пунктом RTL ([MAV_CMD_NAV_RETURN_TO_LAUNCH](https://mavlink.io/en/messages/common.html#MAV_CMD_NAV_RETURN_TO_LAUNCH))
+- Land start item (`MAV_CMD_DO_LAND_START`) appears in mission before an RTL ("Return") item ([MAV_CMD_NAV_RETURN_TO_LAUNCH](https://mavlink.io/en/messages/common.html#MAV_CMD_NAV_RETURN_TO_LAUNCH))
 - Відсутній пункт зльоту та/або посадки, коли вони налаштовані як вимога ([MIS_TKO_LAND_REQ](#MIS_TKO_LAND_REQ))
 
 Additionally there is a check if the first waypoint is too far from the Home position ([MIS_DIST_1WP](#MIS_DIST_1WP)).
@@ -154,6 +153,13 @@ PX4 "приймає" наступні команди місії MAVLink у ре�
 - [MAV_CMD_NAV_TAKEOFF](https://mavlink.io/en/messages/common.html#MAV_CMD_NAV_TAKEOFF)
 - [MAV_CMD_NAV_LOITER_TO_ALT](https://mavlink.io/en/messages/common.html#MAV_CMD_NAV_LOITER_TO_ALT)
 - [MAV_CMD_DO_JUMP](https://mavlink.io/en/messages/common.html#MAV_CMD_DO_JUMP)
+  - _Param1_ (sequence number) must refer to an earlier mission item, and from that item the mission must reach a waypoint (or takeoff, land or loiter item) before it reaches any `DO_JUMP`, including this one.
+    A mission that breaks this rule is rejected, even if the repeat count is 0.
+    So a jump can't target itself, a later item or another `DO_JUMP`, and the looped items must include a waypoint.
+  - _Param2_ (repeat count) must be from 0 to 65535.
+    A mission with a negative or larger repeat count is rejected.
+  - At most 9 `DO_JUMP` items can follow one another with no other item between them.
+    A mission with more is still accepted, but ends at that point once the first 9 have used up their repeats.
 - [MAV_CMD_NAV_ROI](https://mavlink.io/en/messages/common.html#MAV_CMD_NAV_ROI)
 - [MAV_CMD_DO_SET_ROI](https://mavlink.io/en/messages/common.html#MAV_CMD_DO_SET_ROI)
 - [MAV_CMD_DO_SET_ROI_LOCATION](https://mavlink.io/en/messages/common.html#MAV_CMD_DO_SET_ROI_LOCATION)
@@ -161,6 +167,8 @@ PX4 "приймає" наступні команди місії MAVLink у ре�
 - [MAV_CMD_DO_SET_ROI_NONE](https://mavlink.io/en/messages/common.html#MAV_CMD_DO_SET_ROI_NONE)
 - [MAV_CMD_DO_CHANGE_SPEED](https://mavlink.io/en/messages/common.html#MAV_CMD_DO_CHANGE_SPEED)
 - [MAV_CMD_DO_SET_HOME](https://mavlink.io/en/messages/common.html#MAV_CMD_DO_SET_HOME)
+- [MAV_CMD_DO_WINCH](https://mavlink.io/en/messages/common.html#MAV_CMD_DO_WINCH)
+- [MAV_CMD_DO_GRIPPER](https://mavlink.io/en/messages/common.html#MAV_CMD_DO_GRIPPER)
 - [MAV_CMD_DO_SET_SERVO](https://mavlink.io/en/messages/common.html#MAV_CMD_DO_SET_SERVO)
 - [MAV_CMD_DO_LAND_START](https://mavlink.io/en/messages/common.html#MAV_CMD_DO_LAND_START)
 - [MAV_CMD_DO_TRIGGER_CONTROL](https://mavlink.io/en/messages/common.html#MAV_CMD_DO_TRIGGER_CONTROL)
@@ -174,7 +182,11 @@ PX4 "приймає" наступні команди місії MAVLink у ре�
 - [MAV_CMD_DO_SET_CAM_TRIGG_DIST](https://mavlink.io/en/messages/common.html#MAV_CMD_DO_SET_CAM_TRIGG_DIST)
 - [MAV_CMD_DO_SET_CAM_TRIGG_INTERVAL](https://mavlink.io/en/messages/common.html#MAV_CMD_DO_SET_CAM_TRIGG_INTERVAL)
 - [MAV_CMD_SET_CAMERA_MODE](https://mavlink.io/en/messages/common.html#MAV_CMD_SET_CAMERA_MODE)
+- [MAV_CMD_SET_CAMERA_SOURCE](https://mavlink.io/en/messages/common.html#MAV_CMD_SET_CAMERA_SOURCE)
 - [MAV_CMD_NAV_DELAY](https://mavlink.io/en/messages/common.html#MAV_CMD_NAV_DELAY)
+- [MAV_CMD_CONDITION_DELAY](https://mavlink.io/en/messages/common.html#MAV_CMD_CONDITION_DELAY)
+  - PX4 converts it to a `MAV_CMD_NAV_DELAY`: the vehicle stops and waits for _param1_ seconds.
+    It is also downloaded as `MAV_CMD_NAV_DELAY`.
 - [MAV_CMD_NAV_RETURN_TO_LAUNCH](https://mavlink.io/en/messages/common.html#MAV_CMD_NAV_RETURN_TO_LAUNCH)
 - [MAV_CMD_DO_CONTROL_VIDEO](https://mavlink.io/en/messages/common.html#MAV_CMD_DO_CONTROL_VIDEO)
 - [MAV_CMD_DO_GIMBAL_MANAGER_PITCHYAW](https://mavlink.io/en/messages/common.html#MAV_CMD_DO_GIMBAL_MANAGER_PITCHYAW)
@@ -182,6 +194,8 @@ PX4 "приймає" наступні команди місії MAVLink у ре�
 - [MAV_CMD_OBLIQUE_SURVEY](https://mavlink.io/en/messages/common.html#MAV_CMD_OBLIQUE_SURVEY)
 - [MAV_CMD_DO_SET_CAMERA_ZOOM](https://mavlink.io/en/messages/common.html#MAV_CMD_DO_SET_CAMERA_ZOOM)
 - [MAV_CMD_DO_SET_CAMERA_FOCUS](https://mavlink.io/en/messages/common.html#MAV_CMD_DO_SET_CAMERA_FOCUS)
+- [MAV_CMD_DO_SET_ACTUATOR](https://mavlink.io/en/messages/common.html#MAV_CMD_DO_SET_ACTUATOR)
+- [MAV_CMD_COMPONENT_ARM_DISARM](https://mavlink.io/en/messages/common.html#MAV_CMD_COMPONENT_ARM_DISARM)
 - [MAV_CMD_DO_AUTOTUNE_ENABLE](https://mavlink.io/en/messages/common.html#MAV_CMD_DO_AUTOTUNE_ENABLE)
   - Disabling autotune by setting `param1` to zero is currently not supported. To abort autotune during a mission, switch to another flight mode.
   - Axis selection specified in the MAVLink message is ignored (`param2` must be set to 0).
@@ -210,6 +224,38 @@ Please add an issue report or PR if you find a missing/incorrect message.
   Підтримка - `MavlinkMissionManager::parse_mavlink_mission_item` у [/src/modules/mavlink/mavlink_mission.cpp](https://github.com/PX4/PX4-Autopilot/blob/main/src/modules/mavlink/mavlink_mission.cpp).
 
 :::
+
+## Terrain-Relative Altitude
+
+<Badge type="tip" text="main (PX4 v2.0)" /> <Badge type="warning" text="Experimental" />
+
+:::warning
+This feature is experimental.
+Test missions that use it in simulation first, for example in [SIH with a terrain model](../sim_sih/index.md#terrain).
+:::
+
+Waypoints and loiters ([MAV_CMD_NAV_WAYPOINT](https://mavlink.io/en/messages/common.html#MAV_CMD_NAV_WAYPOINT), [MAV_CMD_NAV_LOITER_UNLIM](https://mavlink.io/en/messages/common.html#MAV_CMD_NAV_LOITER_UNLIM) and [MAV_CMD_NAV_LOITER_TIME](https://mavlink.io/en/messages/common.html#MAV_CMD_NAV_LOITER_TIME)) can set their altitude above the terrain, with the frame [MAV_FRAME_GLOBAL_TERRAIN_ALT](https://mavlink.io/en/messages/common.html#MAV_FRAME_GLOBAL_TERRAIN_ALT).
+A mission that uses this frame on any other item is rejected, as is a mission whose landing approach waypoint (the waypoint before the landing) uses it.
+Only fixed-wing vehicles support it: on multicopters and VTOL vehicles a mission that uses this frame is rejected.
+
+The vehicle then flies at that height above the terrain directly below it, as estimated by EKF2 from a [distance sensor](../sensor/rangefinders.md).
+The terrain below the waypoint is not known in advance, so the altitude follows the terrain along the whole leg.
+To follow it closely, the vehicle may climb and sink up to [FW_T_CLMB_MAX](../advanced_config/parameter_reference.md#FW_T_CLMB_MAX) and [FW_T_SINK_MAX](../advanced_config/parameter_reference.md#FW_T_SINK_MAX), instead of the default rates [FW_T_CLMB_R_SP](../advanced_config/parameter_reference.md#FW_T_CLMB_R_SP) and [FW_T_SINK_R_SP](../advanced_config/parameter_reference.md#FW_T_SINK_R_SP).
+
+A change of the height above the terrain between items is ramped as described in [Altitude Changes Between Waypoints](#altitude-changes-between-waypoints), but in height above the terrain: the ramp goes from the vehicle's current height above the terrain to the new one, and the terrain is added on top of it.
+The terrain is therefore followed along the whole leg, while the change of height is spread over it.
+
+- If [NAV_MIN_GND_DIST](../advanced_config/parameter_reference.md#NAV_MIN_GND_DIST) is set, a mission with a terrain-relative item below that height above the terrain is rejected.
+- The item is reached once the height above the terrain is within the altitude acceptance radius.
+  Without a valid distance to the ground it is reached horizontally only.
+- Without a valid terrain estimate, when a terrain-relative leg starts or after the estimate is lost during it, the vehicle holds its current altitude and a warning is shown.
+  The following terrain-relative items hold the same altitude, whatever their height above the terrain.
+  Once the estimate is valid again, a message is shown and the vehicle follows the terrain again.
+- [Hold mode](../flight_modes_fw/hold.md) entered while established on a terrain-relative loiter keeps following the terrain.
+  Other modes started from a terrain-relative item keep the vehicle's current altitude.
+- The terrain below a terrain-relative item is not known before the flight, so its altitude is not checked by the [feasibility checks](#mission-feasibility-checks): only its horizontal position is checked against the geofence.
+  The geofence altitude limits ([GF_MAX_VER_DIST](../advanced_config/parameter_reference.md#GF_MAX_VER_DIST) and the altitude range of the geofence) are only enforced in flight, by the geofence breach action.
+  Plan the mission so that the terrain plus the height above it stays within them.
 
 ## Mission Command Timeouts
 
@@ -255,6 +301,8 @@ Any remaining altitude error is then removed by climbing or sinking once the veh
 The ramp is (re)started whenever the target altitude changes; consecutive waypoints at the same altitude are held level.
 :::
 
+For [terrain-relative](#terrain-relative-altitude) waypoints the ramp applies only to the height above the terrain.
+
 ## Місія зліт
 
 Початок польотів з місією зльоту (і посадка за допомогою місії посадки) є рекомендованим способом автономної роботи літака.
@@ -276,6 +324,9 @@ The ramp is (re)started whenever the target altitude changes; consecutive waypoi
 :::info
 A fixed-wing mission requires a `Takeoff` mission item to takeoff; if however the vehicle is already flying when the mission is started the takeoff item will be treated as a normal waypoint.
 :::
+
+If the position estimate is lost during the takeoff, the vehicle keeps climbing with wings level until the takeoff item is completed, as it does in [Takeoff mode](../flight_modes_fw/takeoff.md). The takeoff is completed when its altitude is reached, or after [FW_TKO_CLMB_T](../flight_modes_fw/takeoff.md#FW_TKO_CLMB_T) seconds, if that parameter is set.
+Only then does the missing position trigger the failsafe (falling back to [Descend](../flight_modes_fw/descend.md) if no position is available).
 
 Для отримання додаткової інформації про поведінку взльоту та конфігурацію див. [Режим взльоту (FW)](../flight_modes_fw/takeoff.md).
 
@@ -325,6 +376,10 @@ A fixed-wing mission requires a `Takeoff` mission item to takeoff; if however th
 
 Висота спалаху обчислюється під час останнього підходу через "час до впливу" ([FW_LND_FL_TIME](#FW_LND_FL_TIME)) та швидкість спуску на посадку.
 Додатковий параметр безпеки [FW_LND_FLALT](#FW_LND_FLALT) встановлює мінімальну висоту, на якій транспортний засіб виконає флер (якщо висота на основі часу занадто низька для безпечного виконання флер-маневру).
+
+The flare can be disabled by setting either [FW_LND_FL_TIME](#FW_LND_FL_TIME) or [FW_LND_FLALT](#FW_LND_FLALT) to -1.
+The vehicle then keeps tracking the landing slope at the landing airspeed ([FW_LND_AIRSPD](../advanced_config/parameter_reference.md#FW_LND_AIRSPD), or [FW_AIRSPD_MIN](../advanced_config/parameter_reference.md#FW_AIRSPD_MIN) if not set) until touchdown.
+In this case also set [FW_LND_USETER](#FW_LND_USETER) to `0`, otherwise the landing may abort just before touchdown when the distance sensor stops giving valid readings close to the ground.
 
 Якщо посадка на живіт, транспортний засіб буде продовжувати перебувати в стані сповільнення до посадки, виявлення землі та подальше відключення. Для посадки на взлетно-посадочной полосе, [FW_LND_TD_TIME](#FW_LND_TD_TIME) дозволяє встановити час після початку спадання для опускання носа (наприклад, розглядайте шасі з триколісною підвіскою) на взлетно-посадочій смузі ([RWTO_PSP](#RWTO_PSP)) та уникнути стрибків. Цей час приблизно відповідає посадковому посту після спалаху, і його слід налаштувати для певної конструкції корпусу під час тільки після того, як спалах буде налаштований під час випробувань.
 

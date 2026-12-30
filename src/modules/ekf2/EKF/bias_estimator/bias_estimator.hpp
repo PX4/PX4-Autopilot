@@ -65,8 +65,8 @@ public:
 		float innov_test_ratio{INFINITY};
 	};
 
-	BiasEstimator() {}
-	BiasEstimator(float state_init, float state_var_init): _state{state_init}, _state_var{state_var_init} {};
+	BiasEstimator();
+	BiasEstimator(float state_init, float state_var_init);
 
 	virtual ~BiasEstimator() = default;
 
@@ -113,7 +113,6 @@ private:
 	status _status{};
 
 	void constrainStateVar();
-	float computeKalmanGain(float innov_var) const;
 
 	/*
 	 * Compute the ratio between the Normalized Innovation Squared (NIS)

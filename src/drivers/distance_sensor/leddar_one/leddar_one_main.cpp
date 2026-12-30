@@ -134,7 +134,7 @@ extern "C" __EXPORT int leddar_one_main(int argc, char *argv[])
 	const char *port = nullptr;
 	uint8_t rotation = distance_sensor_s::ROTATION_DOWNWARD_FACING;
 
-	while ((ch = px4_getopt(argc, argv, "d:r", &myoptind, &myoptarg)) != EOF) {
+	while ((ch = px4_getopt(argc, argv, "d:r:", &myoptind, &myoptarg)) != EOF) {
 		switch (ch) {
 		case 'd':
 			port = myoptarg;
@@ -155,6 +155,12 @@ extern "C" __EXPORT int leddar_one_main(int argc, char *argv[])
 	}
 
 	if (!strcmp(argv[myoptind], "start")) {
+		if (port == nullptr || port[0] == '\0') {
+			PX4_ERR("missing device path (-d)");
+			leddar_one::usage();
+			return PX4_ERROR;
+		}
+
 		return leddar_one::start(port, rotation);
 
 	} else if (!strcmp(argv[myoptind], "status")) {

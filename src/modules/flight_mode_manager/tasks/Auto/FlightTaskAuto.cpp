@@ -36,9 +36,11 @@
 
 #include "FlightTaskAuto.hpp"
 #include <mathlib/mathlib.h>
+#include <lib/altitude_reference/AltitudeReference.hpp>
 #include <float.h>
 
 using namespace matrix;
+using namespace time_literals;
 
 bool FlightTaskAuto::activate(const trajectory_setpoint_s &last_setpoint)
 {
@@ -58,17 +60,7 @@ bool FlightTaskAuto::activate(const trajectory_setpoint_s &last_setpoint)
 	Vector3f pos_prev{last_setpoint.position};
 	Vector3f accel_prev{last_setpoint.acceleration};
 
-	for (int i = 0; i < 3; i++) {
-		// If the position setpoint is unknown, set to the current position
-		if (!PX4_ISFINITE(pos_prev(i))) { pos_prev(i) = _position(i); }
-
-		// If the velocity setpoint is unknown, set to the current velocity
-		if (!PX4_ISFINITE(vel_prev(i))) { vel_prev(i) = _velocity(i); }
-
-		// If accel setpoint unknown, set to the current accel
-		if (!PX4_ISFINITE(accel_prev(i))) { accel_prev(i) = _acceleration(i); }
-	}
-
+	_fillUnknownSetpoints(accel_prev, vel_prev, pos_prev);
 	_position_smoothing.reset(accel_prev, vel_prev, pos_prev);
 
 	_yaw_setpoint_previous = last_setpoint.yaw;
@@ -87,8 +79,10 @@ void FlightTaskAuto::reActivate()
 {
 	FlightTask::reActivate();
 
-	// On ground, reset acceleration and velocity to zero
-	_position_smoothing.reset({0.f, 0.f, 0.f}, {0.f, 0.f, 0.7f}, _position);
+	// On ground, start from zero acceleration and a small downward velocity for a smooth takeoff.
+	// Keep the velocity within the descent limit or it triggers emergency braking, which blocks the takeoff.
+	const float initial_velocity_down = math::min(0.7f, _param_mpc_z_vel_max_dn.get());
+	_position_smoothing.reset({0.f, 0.f, 0.f}, {0.f, 0.f, initial_velocity_down}, _position);
 }
 
 bool FlightTaskAuto::updateInitialize()
@@ -97,8 +91,12 @@ bool FlightTaskAuto::updateInitialize()
 
 	_sub_home_position.update();
 	_sub_vehicle_status.update();
-	_position_setpoint_triplet_sub.update();
+#if defined(CONFIG_MODULES_VISION_TARGET_ESTIMATOR) && CONFIG_MODULES_VISION_TARGET_ESTIMATOR
+	// Read status first so setpoint_adjusted cannot be paired with an older triplet.
+	_prec_takeoff_status_sub.update();
 	_takeoff_status_sub.update();
+#endif // CONFIG_MODULES_VISION_TARGET_ESTIMATOR
+	_position_setpoint_triplet_sub.update();
 
 	// require valid reference and valid target
 	ret = ret && _evaluateGlobalReference() && _evaluatePositionSetpointTriplet();
@@ -150,24 +148,9 @@ bool FlightTaskAuto::update()
 	case WaypointType::takeoff:
 		_position_setpoint = _triplet_current;
 		_velocity_setpoint.setNaN();
-
-		if (_type_previous != WaypointType::takeoff) {
-			_takeoff_liftoff_position.setNaN();
-		}
-
-		if (_takeoff_status_sub.get().takeoff_state < takeoff_status_s::TAKEOFF_STATE_FLIGHT) {
-			_takeoff_liftoff_position = _position;
-			_position_smoothing.forceSetPosition({_position(0), _position(1), NAN});
-		}
-
-		if (Vector2f(_takeoff_liftoff_position).isAllFinite()) {
-			_position_setpoint.xy() = _takeoff_liftoff_position.xy();
-		}
-
-		if (PX4_ISFINITE(_takeoff_liftoff_position(2)) && (_takeoff_liftoff_position(2) - _position(2)) < 1.f) {
-			_position_smoothing.forceSetVelocity({_velocity(0), _velocity(1), NAN});
-		}
-
+#if defined(CONFIG_MODULES_VISION_TARGET_ESTIMATOR) && CONFIG_MODULES_VISION_TARGET_ESTIMATOR
+		_preparePrecisionTakeoffSetpoints();
+#endif // CONFIG_MODULES_VISION_TARGET_ESTIMATOR
 		break;
 
 	case WaypointType::loiter:
@@ -198,9 +181,8 @@ bool FlightTaskAuto::update()
 	_updateTrajConstraints();
 
 	if (_is_emergency_braking_active) {
-		// Re-seed the trajectory to the measured state every cycle so controller saturation doesn't
-		// cause a velocity error inversion during emergency braking.
-		_position_smoothing.forceSetVelocity(_velocity);
+		// Keep the trajectory position on the vehicle so the position error doesn't get corrected at
+		// the expense of the braking feedforward.
 		_position_smoothing.forceSetPosition(_position);
 	}
 
@@ -395,8 +377,8 @@ bool FlightTaskAuto::_evaluatePositionSetpointTriplet()
 {
 	const position_setpoint_triplet_s &position_setpoint_triplet = _position_setpoint_triplet_sub.get();
 
-	// Check if triplet is valid. There must be at least a valid altitude.
-	if (!position_setpoint_triplet.current.valid || !PX4_ISFINITE(position_setpoint_triplet.current.alt)) {
+	// Check if triplet is valid. There must be at least a valid AMSL altitude.
+	if (!position_setpoint_triplet.current.valid || !setpoint_altitude_is_amsl(position_setpoint_triplet.current)) {
 		// Best we can do is to just set all waypoints to current state
 		_triplet_previous = _triplet_current = _triplet_next = _position;
 		_type = WaypointType::loiter;
@@ -476,7 +458,8 @@ bool FlightTaskAuto::_evaluatePositionSetpointTriplet()
 			_triplet_current(2) = _position(2);
 		}
 
-		if (_isFinite(position_setpoint_triplet.previous) && position_setpoint_triplet.previous.valid) {
+		if (position_setpoint_triplet.previous.valid && setpoint_position_is_finite(position_setpoint_triplet.previous)
+		    && setpoint_altitude_is_amsl(position_setpoint_triplet.previous)) {
 			_reference_position.project(position_setpoint_triplet.previous.lat,
 						    position_setpoint_triplet.previous.lon, _triplet_previous(0), _triplet_previous(1));
 			_triplet_previous(2) = -(position_setpoint_triplet.previous.alt - _reference_altitude);
@@ -490,7 +473,8 @@ bool FlightTaskAuto::_evaluatePositionSetpointTriplet()
 		if (_type == WaypointType::loiter) {
 			_triplet_next = _triplet_current;
 
-		} else if (_isFinite(position_setpoint_triplet.next) && position_setpoint_triplet.next.valid) {
+		} else if (position_setpoint_triplet.next.valid && setpoint_position_is_finite(position_setpoint_triplet.next)
+			   && setpoint_altitude_is_amsl(position_setpoint_triplet.next)) {
 			_reference_position.project(position_setpoint_triplet.next.lat,
 						    position_setpoint_triplet.next.lon, _triplet_next(0), _triplet_next(1));
 			_triplet_next(2) = -(position_setpoint_triplet.next.alt - _reference_altitude);
@@ -532,7 +516,7 @@ bool FlightTaskAuto::_evaluatePositionSetpointTriplet()
 			const float triplet_yaw = position_setpoint_triplet.current.yaw;
 
 			if (PX4_ISFINITE(triplet_yaw)) {
-				// End of RTL changes yaw once, precision land can change it all the time
+				// End of Return changes yaw once, precision land can change it all the time
 				const bool yaw_changed = !PX4_ISFINITE(_triplet_yaw)
 							 || fabsf(wrap_pi(triplet_yaw - _triplet_yaw)) > 1e-4f;
 
@@ -616,19 +600,11 @@ void FlightTaskAuto::_set_heading_from_mode()
 	_yawspeed_setpoint = NAN;
 }
 
-bool FlightTaskAuto::_isFinite(const position_setpoint_s &sp)
-{
-	return (PX4_ISFINITE(sp.lat) && PX4_ISFINITE(sp.lon) && PX4_ISFINITE(sp.alt));
-}
-
 bool FlightTaskAuto::_evaluateGlobalReference()
 {
-	// check if reference has changed and update.
-	// Only update if reference timestamp has changed AND no valid reference altitude
-	// is available.
-	// TODO: this needs to be revisited and needs a more clear implementation
-	if (_sub_vehicle_local_position.get().ref_timestamp == _time_stamp_reference && PX4_ISFINITE(_reference_altitude)) {
-		// don't need to update anything
+	// Without a global origin the reference is the local origin, which doesn't move. With one, refresh on
+	// every cycle: EKF2 can move the altitude reference without a new ref_timestamp.
+	if (_sub_vehicle_local_position.get().ref_timestamp == 0 && PX4_ISFINITE(_reference_altitude)) {
 		return true;
 	}
 
@@ -649,8 +625,15 @@ bool FlightTaskAuto::_evaluateGlobalReference()
 		ref_lon = 0.0;
 	}
 
-	// init projection
-	_reference_position.initReference(ref_lat, ref_lon, _time_stamp_current);
+	// init the projection when its reference moved: the same reference gives the same projection.
+	// A NaN on either side counts as moved, so a valid reference always replaces a NaN one.
+	const bool reference_moved = !((fabs(ref_lat - _reference_lat) <= 0.0) && (fabs(ref_lon - _reference_lon) <= 0.0));
+
+	if (reference_moved) {
+		_reference_position.initReference(ref_lat, ref_lon, _time_stamp_current);
+		_reference_lat = ref_lat;
+		_reference_lon = ref_lon;
+	}
 
 	// check if everything is still finite
 	return PX4_ISFINITE(_reference_altitude) && PX4_ISFINITE(ref_lat) && PX4_ISFINITE(ref_lon);
@@ -681,9 +664,13 @@ void FlightTaskAuto::_ekfResetHandlerPositionXY(const matrix::Vector2f &delta_xy
 {
 	_position_smoothing.forceSetPosition({_position(0), _position(1), NAN});
 
+#if defined(CONFIG_MODULES_VISION_TARGET_ESTIMATOR) && CONFIG_MODULES_VISION_TARGET_ESTIMATOR
+
 	if (Vector2f(_takeoff_liftoff_position).isAllFinite()) {
 		_takeoff_liftoff_position.xy() += delta_xy;
 	}
+
+#endif // CONFIG_MODULES_VISION_TARGET_ESTIMATOR
 }
 
 void FlightTaskAuto::_ekfResetHandlerVelocityXY(const matrix::Vector2f &delta_vxy)
@@ -695,9 +682,13 @@ void FlightTaskAuto::_ekfResetHandlerPositionZ(const float delta_z)
 {
 	_position_smoothing.forceSetPosition({NAN, NAN, _position(2)});
 
+#if defined(CONFIG_MODULES_VISION_TARGET_ESTIMATOR) && CONFIG_MODULES_VISION_TARGET_ESTIMATOR
+
 	if (PX4_ISFINITE(_takeoff_liftoff_position(2))) {
 		_takeoff_liftoff_position(2) += delta_z;
 	}
+
+#endif // CONFIG_MODULES_VISION_TARGET_ESTIMATOR
 }
 
 void FlightTaskAuto::_ekfResetHandlerVelocityZ(const float delta_vz)
@@ -708,7 +699,7 @@ void FlightTaskAuto::_ekfResetHandlerVelocityZ(const float delta_vz)
 void FlightTaskAuto::_ekfResetHandlerHeading(const float delta_psi)
 {
 	_yaw_setpoint_previous = wrap_pi(_yaw_setpoint_previous + delta_psi);
-	_heading_smoothing.reset(wrap_pi(_heading_smoothing.getSmoothedHeading() + delta_psi));
+	_heading_smoothing.reset(_heading_smoothing.getSmoothedHeading() + delta_psi);
 
 	if (PX4_ISFINITE(_yaw_setpoint)) {
 		_yaw_setpoint = wrap_pi(_yaw_setpoint + delta_psi);
@@ -718,24 +709,54 @@ void FlightTaskAuto::_ekfResetHandlerHeading(const float delta_psi)
 void FlightTaskAuto::_checkEmergencyBraking()
 {
 	if (!_is_emergency_braking_active) {
-		// activate emergency braking if significantly outside of velocity bounds
+		// Activate emergency braking if either the vehicle or the trajectory is significantly outside of
+		// velocity bounds. activate() seeds the trajectory from the previous task's setpoint, which
+		// is not bounded by this task's limits.
 		const float factor = 1.3f;
-		const bool is_vertical_speed_exceeded = _position_smoothing.getCurrentVelocityZ() >
-							(factor * _param_mpc_z_vel_max_dn.get())
-							|| _position_smoothing.getCurrentVelocityZ() < -(factor * _param_mpc_z_vel_max_up.get());
-		const bool is_horizontal_speed_exceeded = _position_smoothing.getCurrentVelocityXY().longerThan(
-					factor * _param_mpc_xy_vel_max.get());
+		const float speed_down = math::max(_velocity(2), _position_smoothing.getCurrentVelocityZ());
+		const float speed_up = -math::min(_velocity(2), _position_smoothing.getCurrentVelocityZ());
+		const float speed_horizontal = math::max(Vector2f(_velocity).norm(),
+					       _position_smoothing.getCurrentVelocityXY().norm());
+		// _updateTrajConstraints() lets ordinary descents past MPC_Z_VEL_MAX_DN, so the margin has to be
+		// taken against what guidance can actually reach or a downdraft would trigger braking mid-mission.
+		const float max_speed_down = math::max(_param_mpc_z_vel_max_dn.get(), 1.2f * _param_mpc_z_v_auto_dn.get());
+		const bool is_vertical_speed_exceeded = (speed_down > factor * max_speed_down)
+							|| (speed_up > factor * _param_mpc_z_vel_max_up.get());
+		const bool is_horizontal_speed_exceeded = speed_horizontal > (factor * _param_mpc_xy_vel_max.get());
 
 		if (is_vertical_speed_exceeded || is_horizontal_speed_exceeded) {
 			_is_emergency_braking_active = true;
+			// Start the braking ramp from the vehicle not the reference.
+			_position_smoothing.forceSetVelocity(_velocity);
+
+			_emergency_braking_best_speed = math::max(fabsf(_velocity(2)), Vector2f(_velocity).norm());
+			_emergency_braking_progress_timestamp = _time_stamp_current;
 		}
 
 	} else {
 		// Deactivate emergency braking once slow enough for ordinary guidance to finish the stop.
-		// Must clear velocity estimate noise, otherwise braking latches and guidance never resumes.
-		if (math::isInRange(_position_smoothing.getCurrentVelocityZ(), -1.f, 1.f)
-		    && !_position_smoothing.getCurrentVelocityXY().longerThan(1.f)) {
+		// Check the measured velocity since the trajectory reaches zero well before the vehicle does.
+		const bool is_slow_enough = math::isInRange(_velocity(2), -1.f, 1.f)
+					    && !Vector2f(_velocity).longerThan(1.f);
+
+		// Track the lowest speed reached and deactivate emergency braking if it stops improving.
+		// Avoids getting stuck in emergency braking.
+		const float speed = math::max(fabsf(_velocity(2)), Vector2f(_velocity).norm());
+
+		if (speed < _emergency_braking_best_speed - 0.5f) {
+			_emergency_braking_best_speed = speed;
+			_emergency_braking_progress_timestamp = _time_stamp_current;
+		}
+
+		const bool is_not_slowing_down = _time_stamp_current > _emergency_braking_progress_timestamp + 3_s;
+
+		if (is_slow_enough || is_not_slowing_down) {
 			_is_emergency_braking_active = false;
+
+			// Hand back a trajectory that ordinary guidance can take over. Emergency braking runs the smoother at
+			// 1g right up to the release, so its acceleration state is still around 9.8 m/s^2 while its
+			// velocity state is near zero.
+			_position_smoothing.forceSetAcceleration({0.f, 0.f, 0.f});
 		}
 	}
 }
@@ -825,12 +846,6 @@ void FlightTaskAuto::_updateTrajConstraints()
 	_constraints.speed_up = math::max(_constraints.speed_up, 1.2f * _param_mpc_z_v_auto_up.get());;
 }
 
-bool FlightTaskAuto::_highEnoughForLandingGear()
-{
-	// return true if altitude is above two meters
-	return _dist_to_ground > 2.0f;
-}
-
 void FlightTaskAuto::updateParams()
 {
 	FlightTask::updateParams();
@@ -838,3 +853,40 @@ void FlightTaskAuto::updateParams()
 	// make sure that alt1 is above alt2
 	_param_mpc_land_alt1.set(math::max(_param_mpc_land_alt1.get(), _param_mpc_land_alt2.get()));
 }
+
+#if defined(CONFIG_MODULES_VISION_TARGET_ESTIMATOR) && CONFIG_MODULES_VISION_TARGET_ESTIMATOR
+void FlightTaskAuto::_preparePrecisionTakeoffSetpoints()
+{
+	if (_type_previous != WaypointType::takeoff) {
+		_takeoff_liftoff_position.setNaN();
+		_time_stamp_airborne = 0;
+	}
+
+	const bool airborne = _takeoff_status_sub.get().takeoff_state >= takeoff_status_s::TAKEOFF_STATE_FLIGHT;
+
+	if (!airborne) {
+		_takeoff_liftoff_position = _position;
+		_position_smoothing.forceSetPosition({_position(0), _position(1), NAN});
+		_time_stamp_airborne = 0;
+
+	} else if (_time_stamp_airborne == 0) {
+		_time_stamp_airborne = _time_stamp_current;
+	}
+
+	// Hold the liftoff position until airborne for MIS_TKO_PREC_DLY and Navigator has moved the setpoint onto the target.
+	if (Vector2f(_takeoff_liftoff_position).isAllFinite() && !_followPrecisionTakeoffTarget()) {
+		_position_setpoint.xy() = _takeoff_liftoff_position.xy();
+	}
+
+	if (PX4_ISFINITE(_takeoff_liftoff_position(2)) && (_takeoff_liftoff_position(2) - _position(2)) < 1.f) {
+		_position_smoothing.forceSetVelocity({_velocity(0), _velocity(1), NAN});
+	}
+}
+
+bool FlightTaskAuto::_followPrecisionTakeoffTarget() const
+{
+	const float airborne_time_s = (_time_stamp_current - _time_stamp_airborne) * 1e-6f;
+	const bool airborne_long_enough = (_time_stamp_airborne != 0) && (airborne_time_s >= _param_mis_tko_prec_dly.get());
+	return airborne_long_enough && _prec_takeoff_status_sub.get().setpoint_adjusted;
+}
+#endif // CONFIG_MODULES_VISION_TARGET_ESTIMATOR

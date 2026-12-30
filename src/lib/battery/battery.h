@@ -135,8 +135,9 @@ public:
 	uint8_t determineWarning(float state_of_charge);
 	void updateDt(const hrt_abstime &timestamp);
 
-protected:
 	static constexpr float LITHIUM_BATTERY_RECOGNITION_VOLTAGE = 2.1f;
+
+protected:
 
 	struct {
 		param_t v_empty;
@@ -189,6 +190,7 @@ private:
 	uint8_t _priority{0};
 	bool _battery_initialized{false};
 	float _voltage_v{0.f};
+	bool _voltage_valid{true};
 	AlphaFilter<float> _ocv_filter_v;
 	AlphaFilter<float> _cell_voltage_filter_v;
 	float _current_a{-1};

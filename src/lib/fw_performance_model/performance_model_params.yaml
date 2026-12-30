@@ -22,6 +22,7 @@ parameters:
 
           Set to 0 to disable mapping of airspeed to trim throttle below FW_AIRSPD_TRIM.
       type: float
+      unit: norm
       default: 0.0
       min: 0
       max: 1
@@ -35,6 +36,7 @@ parameters:
 
           Set to 0 to disable mapping of airspeed to trim throttle.
       type: float
+      unit: norm
       default: 0.0
       min: 0
       max: 1
@@ -152,7 +154,7 @@ parameters:
           Has to be set according to the vehicle's stall speed (which should be set in FW_AIRSPD_STALL),
           with some margin between the stall speed and minimum airspeed.
           This value corresponds to the desired minimum speed with the default load factor (level flight, default weight),
-          and is automatically adpated to the current load factor (calculated from roll setpoint and WEIGHT_GROSS/WEIGHT_BASE).
+          and is automatically adapted to the current load factor (calculated from roll setpoint and WEIGHT_GROSS/WEIGHT_BASE).
       type: float
       default: 10.0
       unit: m/s

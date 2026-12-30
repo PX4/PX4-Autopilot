@@ -1,6 +1,6 @@
 /****************************************************************************
  *
- *   Copyright (c) 2019-2022 PX4 Development Team. All rights reserved.
+ *   Copyright (c) 2019-2026 PX4 Development Team. All rights reserved.
  *
  * Redistribution and use in source and binary forms, with or without
  * modification, are permitted provided that the following conditions
@@ -45,8 +45,10 @@
 #include <px4_platform_common/px4_config.h>
 #include <px4_platform_common/px4_work_queue/ScheduledWorkItem.hpp>
 #include <uORB/Publication.hpp>
+#include <uORB/PublicationMulti.hpp>
 #include <uORB/Subscription.hpp>
 #include <uORB/SubscriptionCallback.hpp>
+#include <uORB/SubscriptionMultiArray.hpp>
 #include <uORB/topics/esc_status.h>
 #include <uORB/topics/estimator_selector_status.h>
 #include <uORB/topics/estimator_sensor_bias.h>
@@ -65,7 +67,11 @@ namespace sensors
 class VehicleAngularVelocity : public ModuleParams, public px4::ScheduledWorkItem
 {
 public:
-	VehicleAngularVelocity();
+	/**
+	 * @param imu_instance	-1 to filter the gyro in sensor_selection, otherwise the sensor_gyro instance to always filter,
+	 *			publishing vehicle_angular_velocity as the median of all IMUs while that gyro is selected
+	 */
+	explicit VehicleAngularVelocity(int8_t imu_instance = -1);
 	~VehicleAngularVelocity() override;
 
 	void PrintStatus();
@@ -77,6 +83,11 @@ private:
 
 	bool CalibrateAndPublish(const hrt_abstime &timestamp_sample, const matrix::Vector3f &angular_velocity_uncalibrated,
 				 const matrix::Vector3f &angular_acceleration_uncalibrated);
+
+	// replace the angular velocity and acceleration by their per-axis median with two other recent IMUs, if there are
+	void ApplyImuMedian(vehicle_angular_velocity_s &angular_velocity);
+
+	static float median3(float a, float b, float c) { return math::max(math::min(a, b), math::min(math::max(a, b), c)); }
 
 	inline float FilterAngularVelocity(int axis, float data[], int N = 1);
 	inline float FilterAngularAcceleration(int axis, float inverse_dt_s, float data[], int N = 1);
@@ -98,10 +109,17 @@ private:
 
 	static constexpr int MAX_SENSOR_COUNT = 4;
 
+	// an IMU takes part in the median while its latest sample is at most this much older than the selected one,
+	// a few sample periods at the slowest IMU publication rate
+	static constexpr hrt_abstime IMU_MEDIAN_SAMPLE_TIMEOUT_US = 20'000;
+
 	uORB::Publication<vehicle_angular_velocity_s>     _vehicle_angular_velocity_pub{ORB_ID(vehicle_angular_velocity)};
+	uORB::PublicationMulti<vehicle_angular_velocity_s> _vehicle_angular_velocity_imu_pub{ORB_ID(vehicle_angular_velocity_imu)};
+
+	uORB::SubscriptionMultiArray<vehicle_angular_velocity_s, MAX_SENSOR_COUNT> _vehicle_angular_velocity_imu_subs{ORB_ID::vehicle_angular_velocity_imu};
 
 	uORB::Subscription _estimator_selector_status_sub{ORB_ID(estimator_selector_status)};
-	uORB::Subscription _estimator_sensor_bias_sub{ORB_ID(estimator_sensor_bias)};
+	uORB::SubscriptionMultiArray<estimator_sensor_bias_s> _estimator_sensor_bias_subs{ORB_ID::estimator_sensor_bias};
 #if !defined(CONSTRAINED_FLASH)
 	uORB::Subscription _esc_status_sub {ORB_ID(esc_status)};
 	uORB::Subscription _sensor_gyro_fft_sub {ORB_ID(sensor_gyro_fft)};
@@ -130,8 +148,13 @@ private:
 
 	// angular velocity filters
 	math::LowPassFilter2p<float> _lp_filter_velocity[3] {};
-	math::NotchFilter<float> _notch_filter0_velocity[3] {};
-	math::NotchFilter<float> _notch_filter1_velocity[3] {};
+
+	// static notch filters (IMU_GYRO_NF${i}_*), has to match num_notch_filters in imu_gyro_parameters.yaml
+	static constexpr int NUM_NOTCH_FILTERS = 2;
+
+	math::NotchFilter<float> _notch_filter_velocity[NUM_NOTCH_FILTERS][3] {};
+	float _notch_filter_freq_param[NUM_NOTCH_FILTERS] {};
+	float _notch_filter_bw_param[NUM_NOTCH_FILTERS] {};
 
 #if !defined(CONSTRAINED_FLASH)
 
@@ -171,7 +194,12 @@ private:
 	// angular acceleration filter
 	AlphaFilter<float> _lp_filter_acceleration[3] {};
 
+	const int8_t _imu_instance;
+
 	uint32_t _selected_sensor_device_id{0};
+	uint32_t _sensor_selection_gyro_device_id{0};
+
+	uint8_t _estimator_primary_instance{0};
 
 	bool _reset_filters{true};
 	bool _fifo_available{false};
@@ -189,10 +217,6 @@ private:
 		(ParamFloat<px4::params::IMU_GYRO_DNF_MIN>) _param_imu_gyro_dnf_min,
 #endif // !CONSTRAINED_FLASH
 		(ParamFloat<px4::params::IMU_GYRO_CUTOFF>) _param_imu_gyro_cutoff,
-		(ParamFloat<px4::params::IMU_GYRO_NF0_FRQ>) _param_imu_gyro_nf0_frq,
-		(ParamFloat<px4::params::IMU_GYRO_NF0_BW>) _param_imu_gyro_nf0_bw,
-		(ParamFloat<px4::params::IMU_GYRO_NF1_FRQ>) _param_imu_gyro_nf1_frq,
-		(ParamFloat<px4::params::IMU_GYRO_NF1_BW>) _param_imu_gyro_nf1_bw,
 		(ParamInt<px4::params::IMU_GYRO_RATEMAX>) _param_imu_gyro_ratemax,
 		(ParamFloat<px4::params::IMU_DGYRO_CUTOFF>) _param_imu_dgyro_cutoff
 	)

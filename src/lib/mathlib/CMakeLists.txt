@@ -33,7 +33,8 @@
 
 px4_add_library(mathlib
 	math/test/test.cpp
-	math/filter/FilteredDerivative.hpp
+	math/WhiteGaussianNoise.cpp
+	math/WhiteGaussianNoise.hpp
 	math/filter/LowPassFilter2p.hpp
 	math/filter/MedianFilter.hpp
 	math/filter/NotchFilter.hpp
@@ -47,6 +48,7 @@ px4_add_unit_gtest(SRC math/test/NotchFilterTest.cpp)
 px4_add_unit_gtest(SRC math/test/second_order_reference_model_test.cpp)
 px4_add_unit_gtest(SRC math/FunctionsTest.cpp)
 px4_add_unit_gtest(SRC math/test/UtilitiesTest.cpp)
+px4_add_unit_gtest(SRC math/test/WhiteGaussianNoiseTest.cpp LINKLIBS mathlib)
 px4_add_unit_gtest(SRC math/WelfordMeanTest.cpp)
 px4_add_unit_gtest(SRC math/WelfordMeanVectorTest.cpp)
 px4_add_unit_gtest(SRC math/MaxDistanceToCircleTest.cpp)

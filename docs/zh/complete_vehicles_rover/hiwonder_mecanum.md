@@ -71,7 +71,7 @@ For the initial build you might attach components using double sided tape.
 For a longer term solution we highly recommend 3d printing mounts that you attach to the chassis using the mounting points.
 :::
 
-## Building the Firmware
+## 构建固件
 
 This frame works with the usual Rover firmware variants on most flight controllers.
 You can use either prebuilt versions or build the firmware yourself (see [Flashing the Rover Build](../config_rover/index.md#flashing-the-rover-build) and [Building Rover](../config_rover/index.md#building-rover) in _Rover Configuration/Tuning_).
@@ -100,7 +100,7 @@ Then configure the actuators:
 
    ![Motor Setup](../../assets/airframes/rover/hiwonder_rovers/hiwonder_mecanum_motors.png)
 
-3. Arm the rover in [Manual Mode](../flight_modes_rover/manual.md#manual-mode) and use the trottle stick to drive forwards.
+3. Arm the rover in [Manual Mode](../flight_modes_rover/manual.md#manual-mode) and use the throttle stick to drive forwards.
    If the rover drives backwards instead, invert the `Rev Range` checkboxes on **all** motors.
 
 You have now successfully setup your rover and can start testing all [driving modes](../flight_modes_rover/index.md) PX4 has to offer!

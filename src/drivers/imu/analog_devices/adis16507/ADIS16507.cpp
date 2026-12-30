@@ -81,6 +81,7 @@ void ADIS16507::Reset()
 	_state = STATE::RESET;
 	DataReadyInterruptDisable();
 	ScheduleClear();
+	ScheduleNow();
 }
 
 void ADIS16507::exit_and_cleanup()
@@ -103,12 +104,13 @@ int ADIS16507::probe()
 		return PX4_ERROR;
 	}
 
-	const uint16_t serial = RegisterRead(Register::SERIAL_NUM);
-	const uint16_t rev = RegisterRead(Register::FIRM_REV);
-	const uint16_t daymonth = RegisterRead(Register::FIRM_DM);
-	const uint16_t year = RegisterRead(Register::FIRM_Y);
+	_serial_number = RegisterRead(Register::SERIAL_NUM);
+	_firmware_revision = RegisterRead(Register::FIRM_REV);
+	_firmware_day_month = RegisterRead(Register::FIRM_DM);
+	_firmware_year = RegisterRead(Register::FIRM_Y);
 
-	PX4_INFO("Serial Number: 0x%X, Firmware revision: 0x%X Date: Y %X DM %X", serial, rev, year, daymonth);
+	PX4_INFO("Serial Number: 0x%X, Firmware revision: 0x%X Date: Y %X DM %X", _serial_number, _firmware_revision, _firmware_year,
+		 _firmware_day_month);
 
 	return PX4_OK;
 }
@@ -129,8 +131,8 @@ bool ADIS16507::Configure()
 		RegisterWrite(r.reg, r.val);
 	}
 
-	// Wait for changes to apply
-	px4_usleep(SPI_STALL_PERIOD);
+	// Wait for MSC_CTRL changes to apply (datasheet 200 us update time)
+	px4_udelay(200);
 
 	// Check that all are configured
 	for (const auto &r : defaults) {
@@ -151,20 +153,17 @@ bool ADIS16507::Configure()
 		const uint16_t gyro_range = (rang_mdl & (Bit3 | Bit2)) >> 2;
 
 		if (gyro_range == 0b11) {
-			PX4_DEBUG("Gyro Range ±2000°/sec");
-			// 11 = ±2000°/sec (ADIS16507-3BMLZ)
+			_model = "ADIS16507-3BMLZ (gyro ±2000°/s)";
 			_px4_gyro.set_range(math::radians(2000.f));
 			_px4_gyro.set_scale(math::radians(1.f / 10.f)); // scaling 10 LSB/°/sec -> rad/s per LSB
 
 		} else if (gyro_range == 0b01) {
-			PX4_DEBUG("Gyro Range ±500°/sec");
-			// 01 = ±500°/sec (ADIS16507-2BMLZ)
+			_model = "ADIS16507-2BMLZ (gyro ±500°/s)";
 			_px4_gyro.set_range(math::radians(500.f));
 			_px4_gyro.set_scale(math::radians(1.f / 40.f)); // scaling 40 LSB/°/sec -> rad/s per LSB
 
 		} else if (gyro_range == 0b00) {
-			PX4_DEBUG("Gyro Range ±125°/sec");
-			// 00 = ±125°/sec (ADIS16507-1BMLZ)
+			_model = "ADIS16507-1BMLZ (gyro ±125°/s)";
 			_px4_gyro.set_range(math::radians(125.f));
 			_px4_gyro.set_scale(math::radians(1.f / 160.f)); // scaling 160 LSB/°/sec -> rad/s per LSB
 		}
@@ -191,6 +190,7 @@ void ADIS16507::RunImpl()
 		GPIO_ADIS16507_RESET(0);
 #endif
 		_failure_count = 0;
+		_last_data_cntr = 65535;
 		_state = STATE::WAIT_FOR_RESET;
 		ScheduleDelayed(350_ms); // 255 ms Reset Recovery Time
 		break;
@@ -317,6 +317,48 @@ void ADIS16507::RunImpl()
 				return;
 			}
 
+			uint16_t checksum = 0;
+			uint8_t *checksum_helper = (uint8_t *)&buffer.diag_stat;
+
+			for (int i = 0; i < 18; i++) {
+				checksum += checksum_helper[i];
+			}
+
+			if (checksum == 0 || buffer.checksum != checksum) {
+				perf_count(_bad_checksum_perf);
+				_failure_count++;
+
+				if (_failure_count > 10) {
+					PX4_DEBUG("Consecutive failures!");
+					Reset();
+				}
+
+				// Don't publish or latch data_cntr if checksum fails
+				return;
+			}
+
+			// Check all Status/Error Flag Indicators (DIAG_STAT)
+			if (buffer.diag_stat != 0) {
+				perf_count(_bad_status_perf);
+				PX4_DEBUG("Error: DIAG_STAT: 0x%02x", buffer.diag_stat);
+				PrintErrorFlags(buffer.diag_stat);
+
+				if (buffer.diag_stat & Register::DIAG_STAT_BIT::Data_path_overrun) {
+					// Datasheet Table 11: initiate a reset on data path overrun
+					Reset();
+
+				} else {
+					_failure_count++;
+
+					if (_failure_count > 10) {
+						PX4_DEBUG("Consecutive failures!");
+						Reset();
+					}
+				}
+
+				return;
+			}
+
 			if (buffer.data_cntr == _last_data_cntr) {
 				// Don't publish if data counter is not incrementing
 				perf_count(_bad_data_cntr_perf);
@@ -333,26 +375,11 @@ void ADIS16507::RunImpl()
 
 			_last_data_cntr = buffer.data_cntr;
 
-			uint16_t checksum = 0;
-			uint8_t *checksum_helper = (uint8_t *)&buffer.diag_stat;
-
-			for (int i = 0; i < 18; i++) {
-				checksum += checksum_helper[i];
-			}
-
-			if (buffer.checksum != checksum) {
-				perf_count(_bad_checksum_perf);
-				// Don't publish if checksum fails
-				return;
-			}
-
-			// Check all Status/Error Flag Indicators (DIAG_STAT)
-			if (buffer.diag_stat != 0) {
-				perf_count(_bad_status_perf);
-				PX4_DEBUG("Error: DIAG_STAT: 0x%02x", buffer.diag_stat);
-				PrintErrorFlags(buffer.diag_stat);
-				return;
-			}
+			const uint64_t error_count = perf_event_count(_bad_transfer_perf)
+						     + perf_event_count(_bad_status_perf)
+						     + perf_event_count(_bad_checksum_perf);
+			_px4_accel.set_error_count(error_count);
+			_px4_gyro.set_error_count(error_count);
 
 			const float temperature = buffer.temp_out * 0.1f; // 1 LSB = 0.1°C
 			_px4_accel.set_temperature(temperature);
@@ -472,6 +499,7 @@ uint16_t ADIS16507::RegisterRead(uint16_t reg)
 	transferhword(cmd, nullptr, 1);
 	px4_udelay(SPI_STALL_PERIOD);
 	transferhword(nullptr, cmd, 1);
+	px4_udelay(SPI_STALL_PERIOD);
 
 	return cmd[0];
 }
@@ -487,6 +515,7 @@ void ADIS16507::RegisterWrite(uint16_t reg, uint16_t val)
 	transferhword(cmd, nullptr, 1);
 	px4_udelay(SPI_STALL_PERIOD);
 	transferhword(cmd + 1, nullptr, 1);
+	px4_udelay(SPI_STALL_PERIOD);
 }
 
 bool ADIS16507::RegisterCheck(uint16_t reg, uint16_t val)
@@ -504,6 +533,9 @@ bool ADIS16507::RegisterCheck(uint16_t reg, uint16_t val)
 void ADIS16507::print_status()
 {
 	I2CSPIDriverBase::print_status();
+	PX4_INFO("Model:    %s", _model);
+	PX4_INFO("Serial:   0x%X", _serial_number);
+	PX4_INFO("Firmware: revision 0x%X, date Y %X DM %X", _firmware_revision, _firmware_year, _firmware_day_month);
 
 	perf_print_counter(_reset_perf);
 	perf_print_counter(_bad_transfer_perf);

@@ -137,6 +137,24 @@
 #  define BOARD_ADC_OPEN_CIRCUIT_V  (1.5f)
 #endif
 
+/* Define the default ESC-reported battery voltage at or below which no battery is considered connected */
+
+#if !defined(BOARD_ESC_BATTERY_OPEN_CIRCUIT_V)
+#  define BOARD_ESC_BATTERY_OPEN_CIRCUIT_V  (0.0f)
+#endif
+
+/* Define the default avionics 5V rail limits for the preflight power check.
+ * A board can override these in case it has different thresholds.
+ */
+
+#if !defined(BOARD_AVIONICS_5V_MIN_V)
+#  define BOARD_AVIONICS_5V_MIN_V  (4.7f)
+#endif
+
+#if !defined(BOARD_AVIONICS_5V_MAX_V)
+#  define BOARD_AVIONICS_5V_MAX_V  (5.4f)
+#endif
+
 /* Define the default Under voltage Window on the LTC4417 as set by resistors on the
  * board. Default is that of the FMUv2 at 3.7V
  */
@@ -390,6 +408,8 @@ typedef enum PX4_SOC_ARCH_ID_t {
 	PX4_SOC_ARCH_ID_NXPS32K146     =  0x0007,
 	PX4_SOC_ARCH_ID_NXPS32K344     =  0x0008,
 	PX4_SOC_ARCH_ID_NXPIMXRT1176   =  0x0009,
+	PX4_SOC_ARCH_ID_ERBIUM         =  0x000A,
+	PX4_SOC_ARCH_ID_NXPIMX95       =  0x000B,
 
 	PX4_SOC_ARCH_ID_EAGLE          =  0x1001,
 	PX4_SOC_ARCH_ID_QURT           =  0x1002,
@@ -1134,6 +1154,21 @@ int board_get_px4_guid_formated(char *format_buffer, int size);
 #else
 __EXPORT int board_mcu_version(char *rev, const char **revstr, const char **errata);
 #endif // !defined(BOARD_OVERRIDE_CPU_VERSION)
+
+/************************************************************************************
+ * Name: board_get_flash_type_name
+ *
+ * Description:
+ *   Optional. Boards that identify their external flash at boot provide the part
+ *   name, so it can be reported next to the chip version. Weak: test the symbol
+ *   before calling it, boards that do not identify their flash do not define it.
+ *   Spelled out rather than using NuttX's weak_function, this header is also
+ *   used by builds that do not provide that macro.
+ *
+ * Returned Value:
+ *   The flash part name, or NULL if it is not known
+ */
+__EXPORT const char *board_get_flash_type_name(void) __attribute__((weak));
 
 #if defined(BOARD_HAS_POWER_CONTROL)
 /************************************************************************************

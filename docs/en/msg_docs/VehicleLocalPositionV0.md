@@ -50,7 +50,7 @@ Fused local position in NED. The coordinate system origin is the vehicle positio
 | <a id="fld_ref_lon"></a>ref_lon                                         | `float64`    |              |            | Reference point longitude, (degrees)                                                                  |
 | <a id="fld_ref_alt"></a>ref_alt                                         | `float32`    |              |            | Reference altitude AMSL, (metres)                                                                     |
 | <a id="fld_dist_bottom_valid"></a>dist_bottom_valid                     | `bool`       |              |            | true if distance to bottom surface is valid                                                           |
-| <a id="fld_dist_bottom"></a>dist_bottom                                 | `float32`    |              |            | Distance from from bottom surface to ground, (metres)                                                 |
+| <a id="fld_dist_bottom"></a>dist_bottom                                 | `float32`    |              |            | Distance from bottom surface to ground, (metres)                                                      |
 | <a id="fld_dist_bottom_var"></a>dist_bottom_var                         | `float32`    |              |            | terrain estimate variance (m^2)                                                                       |
 | <a id="fld_delta_dist_bottom"></a>delta_dist_bottom                     | `float32`    |              |            | Amount of vertical shift of dist bottom estimate in latest reset [m]                                  |
 | <a id="fld_dist_bottom_reset_counter"></a>dist_bottom_reset_counter     | `uint8`      |              |            | Index of latest dist bottom estimate reset                                                            |
@@ -141,7 +141,7 @@ float32 ref_alt				# Reference altitude AMSL, (metres)
 
 # Distance to surface
 bool dist_bottom_valid			# true if distance to bottom surface is valid
-float32 dist_bottom			# Distance from from bottom surface to ground, (metres)
+float32 dist_bottom			# Distance from bottom surface to ground, (metres)
 float32 dist_bottom_var                 # terrain estimate variance (m^2)
 
 float32 delta_dist_bottom               # Amount of vertical shift of dist bottom estimate in latest reset [m]

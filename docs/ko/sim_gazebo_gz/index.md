@@ -50,23 +50,30 @@ This runs both the PX4 SITL instance and the Gazebo client.
 The supported vehicles and `make` commands are listed below.
 Note that all gazebo make targets have the prefix `gz_`.
 
-| Vehicle                                                                                                                                                            | 통신                                    | `PX4_SYS_AUTOSTART` |
-| ------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------- | ------------------- |
-| [Quadrotor (x500)](../sim_gazebo_gz/vehicles.md#x500-quadrotor)                                                                                 | `make px4_sitl gz_x500`               | 4001                |
-| [X500 Quadrotor with Depth Camera (Front-facing)](../sim_gazebo_gz/vehicles.md#x500-quadrotor-with-depth-camera-front-facing)                   | `make px4_sitl gz_x500_depth`         | 4002                |
-| [Quadrotor(x500) with Vision Odometry](../sim_gazebo_gz/vehicles.md#x500-quadrotor-with-visual-odometry)                                        | `make px4_sitl gz_x500_vision`        | 4005                |
-| [Quadrotor(x500) with 1D LIDAR (Down-facing)](../sim_gazebo_gz/vehicles.md#x500-quadrotor-with-1d-lidar-down-facing)         | `make px4_sitl gz_x500_lidar_down`    | 4016                |
-| [Quadrotor(x500) with 2D LIDAR](../sim_gazebo_gz/vehicles.md#x500-quadrotor-with-2d-lidar)                                                      | `make px4_sitl gz_x500_lidar_2d`      | 4013                |
-| [Quadrotor(x500) with 1D LIDAR (Front-facing)](../sim_gazebo_gz/vehicles.md#x500-quadrotor-with-1d-lidar-front-facing)       | `make px4_sitl gz_x500_lidar_front`   | 4017                |
-| [Quadrotor(x500) with gimbal (Front-facing) in Gazebo](../sim_gazebo_gz/vehicles.md#x500-quadrotor-with-gimbal-front-facing) | `make px4_sitl gz_x500_gimbal`        | 4019                |
-| [VTOL](../sim_gazebo_gz/vehicles.md#standard-vtol)                                                                                                                 | `make px4_sitl gz_standard_vtol`      | 4004                |
-| [Plane](../sim_gazebo_gz/vehicles.md#standard-plane)                                                                                                               | `make px4_sitl gz_rc_cessna`          | 4003                |
-| [Advanced Plane](../sim_gazebo_gz/vehicles.md#advanced-plane)                                                                                                      | `make px4_sitl gz_advanced_plane`     | 4008                |
-| [Quad Tailsitter VTOL](../sim_gazebo_gz/vehicles.md#quad-tailsitter-vtol)                                                                                          | `make px4_sitl gz_quadtailsitter`     | 4018                |
-| [Tiltrotor VTOL](../sim_gazebo_gz/vehicles.md#tiltrotor-vtol)                                                                                                      | `make px4_sitl gz_tiltrotor`          | 4020                |
-| [Differential Rover](../sim_gazebo_gz/vehicles.md#differential-rover)                                                                                              | `make px4_sitl gz_rover_differential` | 50000               |
-| [Ackermann Rover](../sim_gazebo_gz/vehicles.md#ackermann-rover)                                                                                                    | `make px4_sitl gz_rover_ackermann`    | 51000               |
-| [Mecanum Rover](../sim_gazebo_gz/vehicles.md#mecanum-rover)                                                                                                        | `make px4_sitl gz_rover_mecanum`      | 52000               |
+| Vehicle                                                                                                                                                            | 통신                                       | `PX4_SYS_AUTOSTART` |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------- | ------------------- |
+| [Quadrotor (x500)](../sim_gazebo_gz/vehicles.md#x500-quadrotor)                                                                                 | `make px4_sitl gz_x500`                  | 4001                |
+| [X500 Quadrotor with Depth Camera (Front-facing)](../sim_gazebo_gz/vehicles.md#x500-quadrotor-with-depth-camera-front-facing)                   | `make px4_sitl gz_x500_depth`            | 4002                |
+| [Quadrotor(x500) with Vision Odometry](../sim_gazebo_gz/vehicles.md#x500-quadrotor-with-visual-odometry)                                        | `make px4_sitl gz_x500_vision`           | 4005                |
+| [Quadrotor(x500) with 1D LIDAR (Down-facing)](../sim_gazebo_gz/vehicles.md#x500-quadrotor-with-1d-lidar-down-facing)         | `make px4_sitl gz_x500_lidar_down`       | 4016                |
+| [Quadrotor(x500) with 2D LIDAR](../sim_gazebo_gz/vehicles.md#x500-quadrotor-with-2d-lidar)                                                      | `make px4_sitl gz_x500_lidar_2d`         | 4013                |
+| [Quadrotor(x500) with 1D LIDAR (Front-facing)](../sim_gazebo_gz/vehicles.md#x500-quadrotor-with-1d-lidar-front-facing)       | `make px4_sitl gz_x500_lidar_front`      | 4017                |
+| [Quadrotor(x500) with gimbal (Front-facing) in Gazebo](../sim_gazebo_gz/vehicles.md#x500-quadrotor-with-gimbal-front-facing) | `make px4_sitl gz_x500_gimbal`           | 4019                |
+| [PX4 Vision Quadrotor](../sim_gazebo_gz/vehicles.md#px4-vision-quadrotor)                                                                                          | `make px4_sitl gz_px4vision`             | 4006                |
+| [Omnicopter](../sim_gazebo_gz/vehicles.md#omnicopter)                                                                                                              | `make px4_sitl gz_omnicopter`            | 8011                |
+| [VTOL](../sim_gazebo_gz/vehicles.md#standard-vtol)                                                                                                                 | `make px4_sitl gz_standard_vtol`         | 4004                |
+| [Plane](../sim_gazebo_gz/vehicles.md#standard-plane)                                                                                                               | `make px4_sitl gz_rc_cessna`             | 4003                |
+| [Advanced Plane](../sim_gazebo_gz/vehicles.md#advanced-plane)                                                                                                      | `make px4_sitl gz_advanced_plane`        | 4008                |
+| [Quad Tailsitter VTOL](../sim_gazebo_gz/vehicles.md#quad-tailsitter-vtol)                                                                                          | `make px4_sitl gz_quadtailsitter`        | 4018                |
+| [Tiltrotor VTOL](../sim_gazebo_gz/vehicles.md#tiltrotor-vtol)                                                                                                      | `make px4_sitl gz_tiltrotor`             | 4020                |
+| [Differential Rover](../sim_gazebo_gz/vehicles.md#differential-rover)                                                                                              | `make px4_sitl gz_rover_differential`    | 50000               |
+| [Ackermann Rover](../sim_gazebo_gz/vehicles.md#ackermann-rover)                                                                                                    | `make px4_sitl gz_rover_ackermann`       | 51000               |
+| [Mecanum Rover](../sim_gazebo_gz/vehicles.md#mecanum-rover)                                                                                                        | `make px4_sitl gz_rover_mecanum`         | 52000               |
+| [Aion Robotics R1 Rover](../sim_gazebo_gz/vehicles.md#aion-robotics-r1-rover)                                                                                      | `make px4_sitl gz_r1_rover`              | 4009                |
+| [Zero-Turn Lawnmower](../sim_gazebo_gz/vehicles.md#zero-turn-lawnmower)                                                                                            | `make px4_sitl gz_lawnmower`             | 4011                |
+| [BlueROV2 Heavy](../sim_gazebo_gz/vehicles.md#bluerov2-heavy)                                                                                                      | `make px4_sitl gz_uuv_bluerov2_heavy`    | 60002               |
+| [ATMOS](../sim_gazebo_gz/vehicles.md#atmos)                                                                                                                        | `make px4_sitl_spacecraft gz_atmos`      | 70000               |
+| [ATMOS Dual](../sim_gazebo_gz/vehicles.md#atmos-dual)                                                                                                              | `make px4_sitl_spacecraft gz_atmos_dual` | 70001               |
 
 All [vehicle models](../sim_gazebo_gz/vehicles.md) (and [worlds](#specify-world)) are included as a submodule from the [Gazebo Models Repository](../sim_gazebo_gz/gazebo_models.md) repository.
 
@@ -166,20 +173,24 @@ PX4_GZ_WORLD=windy make px4_sitl gz_x500
 
 The [supported worlds](../sim_gazebo_gz/worlds.md) are listed below.
 
-| 전역                | 통신                                | 설명                                                          |
-| ----------------- | --------------------------------- | ----------------------------------------------------------- |
-| `default`         | `make px4_sitl *`                 | Empty world (a grey plane)               |
-| `aruco`           | `make px4_sitl *_aruco`           | Empty world with aruco marker for testing precision landing |
-| `baylands`        | `make px4_sitl *_baylands`        | Baylands world surrounded by water                          |
-| `lawn`            | `make px4_sitl *_lawn`            | Lawn world for testing rovers                               |
-| `rover`           | `make px4_sitl *_rover`           | Rover world (optimised/preferred)        |
-| `ridge`           | `make px4_sitl *_ridge`           | World with a sloped ridge for testing terrain following     |
-| `walls`           | `make px4_sitl *_walls`           | Wall world for testing collision prevention                 |
-| `windy`           | `make px4_sitl *_windy`           | Empty world with wind enabled                               |
-| `moving_platform` | `make px4_sitl *_moving_platform` | World with moving takeoff / landing platform                |
+| 전역                | 통신                                | 설명                                                                            |
+| ----------------- | --------------------------------- | ----------------------------------------------------------------------------- |
+| `default`         | `make px4_sitl *`                 | Empty world (a grey plane)                                 |
+| `aruco`           | `make px4_sitl *_aruco`           | Empty world with aruco marker for testing precision landing                   |
+| `baylands`        | `make px4_sitl *_baylands`        | Baylands world surrounded by water                                            |
+| `forest`          | `make px4_sitl *_forest`          | Clearing surrounded by trees, with a textured ground for testing optical flow |
+| `kth_marinarium`  | `make px4_sitl *_kth_marinarium`  | Enclosed water tank for testing underwater vehicles                           |
+| `kthspacelab`     | `make px4_sitl *_kthspacelab`     | KTH Space Robotics Lab for testing spacecraft                                 |
+| `lawn`            | `make px4_sitl *_lawn`            | Lawn world for testing rovers                                                 |
+| `rover`           | `make px4_sitl *_rover`           | Rover world (optimised/preferred)                          |
+| `ridge`           | `make px4_sitl *_ridge`           | World with a sloped ridge for testing terrain following                       |
+| `underwater`      | `make px4_sitl *_underwater`      | Open water above an uneven sea floor                                          |
+| `walls`           | `make px4_sitl *_walls`           | Wall world for testing collision prevention                                   |
+| `windy`           | `make px4_sitl *_windy`           | Empty world with wind enabled                                                 |
+| `moving_platform` | `make px4_sitl *_moving_platform` | World with moving takeoff / landing platform                                  |
 
 :::warning
-Note that if no world is specified, PX4 will use the `default` world.
+Note that if no world is specified, PX4 will use the `default` world, except for [vehicles that load a specific world](../sim_gazebo_gz/worlds.md#model_specific_worlds).
 However you must not _explicitly_ specify `_default` on the model as this will prevent PX4 from launching.
 In other words, use `make px4_sitl gz_x500` instead of `make px4_sitl gz_x500_default` for the default.
 :::
@@ -262,6 +273,19 @@ gst-launch-1.0 -v udpsrc port=5600 \
   caps='application/x-rtp, media=(string)video, clock-rate=(int)90000, encoding-name=(string)H264' \
   ! rtph264depay ! avdec_h264 ! videoconvert ! autovideosink sync=false
 ```
+
+#### Multi-Sensor Simulation
+
+Gazebo can simulate multiple sensor instances for GNSS, IMU, barometer and magnetometer, which is useful for testing failover and multi-EKF.
+
+To support additional sensors they must first be added in the model sdf file following the same convention as primary sensors, but with `_1`, `_2` added at the end of their name.
+
+Then use the appropriate parameter below to specify the number of sensors to enable:
+
+- [SIM_GZ_EN_GPS](../advanced_config/parameter_reference.md#SIM_GZ_EN_GPS)
+- [SIM_GZ_EN_IMU](../advanced_config/parameter_reference.md#SIM_GZ_EN_IMU)
+- [SIM_GZ_EN_MAG](../advanced_config/parameter_reference.md#SIM_GZ_EN_MAG)
+- [SIM_GZ_EN_BARO](../advanced_config/parameter_reference.md#SIM_GZ_EN_BARO)
 
 #### 다중 차량 시뮬레이션
 
@@ -359,7 +383,7 @@ See [Simulation > Environment Configuration](../simulation/index.md#environment-
 The PX4 Gazebo worlds and models databases [can be found on GitHub here](https://github.com/PX4/PX4-gazebo-models).
 
 :::info
-`gz_env.sh.in` is compiled and made available in `$PX4_DIR/build/px4_sitl_default/rootfs/gz_env.sh`
+`gz_env.sh.in` is compiled and made available in `$PX4_DIR/build/px4_sitl_default/gz_env.sh`
 :::
 
 ### 예

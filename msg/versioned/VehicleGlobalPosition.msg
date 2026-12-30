@@ -1,6 +1,6 @@
 # Fused global position in WGS84.
 # This struct contains global position estimation. It is not the raw GPS
-# measurement (@see vehicle_gps_position). This topic is usually published by the position
+# measurement (@see vehicle_gnss). This topic is usually published by the position
 # estimator, which will take more sources of information into account than just GPS,
 # e.g. control inputs of the vehicle in a Kalman-filter implementation.
 #
@@ -28,7 +28,7 @@ float32 eph			# Standard deviation of horizontal position error, (metres)
 float32 epv			# Standard deviation of vertical position error, (metres)
 
 float32 terrain_alt		# Terrain altitude WGS84, (metres)
-bool terrain_alt_valid		# Terrain altitude estimate is valid
+bool terrain_alt_valid		# Terrain altitude estimate is valid, also with range finder height reference (then constant)
 
 bool dead_reckoning		# True if this position is estimated through dead-reckoning
 

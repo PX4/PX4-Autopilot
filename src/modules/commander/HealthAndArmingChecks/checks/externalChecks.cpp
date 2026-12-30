@@ -72,10 +72,17 @@ int ExternalChecks::addRegistration(int8_t nav_mode_id, int8_t replaces_nav_stat
 		_registrations[free_registration_index].waiting_for_first_response = true;
 		_registrations[free_registration_index].num_no_response = 0;
 		_registrations[free_registration_index].unresponsive = false;
+		_registrations[free_registration_index].setpoint_timed_out = false;
 		_registrations[free_registration_index].total_num_unresponsive = 0;
 
 		if (!_registrations[free_registration_index].reply) {
 			_registrations[free_registration_index].reply = new arming_check_reply_s();
+		}
+
+		if (_registrations[free_registration_index].reply) {
+			// a reused slot must not carry the reply of the component that had it before
+			*_registrations[free_registration_index].reply = arming_check_reply_s{};
+			_registrations[free_registration_index].reply->registration_id = free_registration_index;
 		}
 	}
 
@@ -124,6 +131,19 @@ bool ExternalChecks::isUnresponsive(int registration_id)
 	return false;
 }
 
+void ExternalChecks::setSetpointTimedOut(int registration_id, bool timed_out)
+{
+	if (registration_id >= 0 && registration_id < MAX_NUM_REGISTRATIONS && registrationValid(registration_id)) {
+		_registrations[registration_id].setpoint_timed_out = timed_out;
+	}
+}
+
+bool ExternalChecks::setpointTimedOut(int registration_id) const
+{
+	return registration_id >= 0 && registration_id < MAX_NUM_REGISTRATIONS && registrationValid(registration_id)
+	       && _registrations[registration_id].setpoint_timed_out;
+}
+
 
 void ExternalChecks::checkAndReport(const Context &context, Report &reporter)
 {
@@ -134,6 +154,7 @@ void ExternalChecks::checkAndReport(const Context &context, Report &reporter)
 	}
 
 	NavModes unresponsive_modes{NavModes::None};
+	NavModes setpoint_timed_out_modes{NavModes::None};
 
 	for (int reg_idx = 0; reg_idx < MAX_NUM_REGISTRATIONS; ++reg_idx) {
 		if (!registrationValid(reg_idx) || !_registrations[reg_idx].reply) {
@@ -142,12 +163,19 @@ void ExternalChecks::checkAndReport(const Context &context, Report &reporter)
 
 		arming_check_reply_s &reply = *_registrations[reg_idx].reply;
 
-		int8_t nav_mode_id = _registrations[reply.registration_id].nav_mode_id;
+		int8_t nav_mode_id = _registrations[reg_idx].nav_mode_id;
 
-		if (_registrations[reply.registration_id].unresponsive) {
+		if (_registrations[reg_idx].unresponsive) {
 
 			if (nav_mode_id != -1) {
 				unresponsive_modes = unresponsive_modes | reporter.getModeGroup(nav_mode_id);
+				setOrClearRequirementBits(true, nav_mode_id, -1, reporter.failsafeFlags().mode_req_other);
+			}
+
+		} else if (_registrations[reg_idx].setpoint_timed_out) {
+			// Same fallback as an unresponsive mode
+			if (nav_mode_id != -1) {
+				setpoint_timed_out_modes = setpoint_timed_out_modes | reporter.getModeGroup(nav_mode_id);
 				setOrClearRequirementBits(true, nav_mode_id, -1, reporter.failsafeFlags().mode_req_other);
 			}
 
@@ -163,10 +191,11 @@ void ExternalChecks::checkAndReport(const Context &context, Report &reporter)
 			} else {
 				modes = reporter.getModeGroup(nav_mode_id);
 
-				int8_t replaces_nav_state = _registrations[reply.registration_id].replaces_nav_state;
+				int8_t replaces_nav_state = _registrations[reg_idx].replaces_nav_state;
 
 				if (replaces_nav_state != -1) {
 					modes = modes | reporter.getModeGroup(replaces_nav_state);
+					reporter.setReplacedByExternalMode(replaces_nav_state);
 					// Also clear the arming bits for the replaced mode, as the user intention is always set to the
 					// replaced mode.
 					// We only have to clear the bits, as for the internal/replaced mode, the bits are not cleared yet.
@@ -231,15 +260,25 @@ void ExternalChecks::checkAndReport(const Context &context, Report &reporter)
 					    events::Log::Critical, "Mode is unresponsive");
 	}
 
+	if (setpoint_timed_out_modes != NavModes::None) {
+		/* EVENT
+		 * @description
+		 * The mode did not send a setpoint within the timeout it configured. The most common causes are that
+		 * the application running the mode is stuck or crashed, that the communication with it is interrupted
+		 * or that the CPU load is too high. The mode can be selected again after selecting another mode or
+		 * disarming.
+		 */
+		reporter.armingCheckFailure(setpoint_timed_out_modes, health_component_t::system,
+					    events::ID("check_external_modes_setpoint_timeout"),
+					    events::Log::Critical, "Mode stopped sending setpoints");
+	}
 }
 
-void ExternalChecks::update()
+void ExternalChecks::update(hrt_abstime now)
 {
 	if (_active_registrations_mask == 0) {
 		return;
 	}
-
-	const hrt_abstime now = hrt_absolute_time();
 
 	// Check for incoming replies
 	arming_check_reply_s reply;
@@ -260,6 +299,15 @@ void ExternalChecks::update()
 			}
 
 			if (_registrations[reply.registration_id].reply) {
+				// num_events is a uint8 arriving on an externally writable topic, while events is
+				// a fixed-size array. Clamp it here, next to the registration_id check, so
+				// checkAndReport() cannot iterate past the end of the array.
+				static constexpr uint8_t max_num_events = sizeof(reply.events) / sizeof(reply.events[0]);
+
+				if (reply.num_events > max_num_events) {
+					reply.num_events = max_num_events;
+				}
+
 				*_registrations[reply.registration_id].reply = reply;
 			}
 
@@ -309,7 +357,7 @@ void ExternalChecks::update()
 		// Request the state from all registered components
 		arming_check_request_s request{};
 		request.request_id = ++_current_request_id;
-		request.timestamp = hrt_absolute_time();
+		request.timestamp = now;
 		request.valid_registrations_mask = _active_registrations_mask;
 
 		// Clear unresponsive ones

@@ -62,7 +62,7 @@ Zenoh_Config::Zenoh_Config()
 {
 	bool correct_config = true;
 	DIR *dir = opendir(ZENOH_ROOT_PATH);
-	fp_mapping = NULL;
+	fp_mapping = nullptr;
 
 	if (dir) {
 		/* Directory exists. */
@@ -90,12 +90,12 @@ Zenoh_Config::Zenoh_Config()
 
 Zenoh_Config::~Zenoh_Config()
 {
-	if (fp_mapping != NULL) {
+	if (fp_mapping != nullptr) {
 		fclose(fp_mapping);
 	}
 }
 
-int Zenoh_Config::AddPubSub(char *topic, char *datatype, int instance_no, const char *filename,
+int Zenoh_Config::AddPubSub(char *topic, char *datatype, int instance_no, const char *filename, float rate_limit,
 			    const char *options_str)
 {
 #ifndef CONFIG_ZENOH_PUB_OPTION_OVERRIDE
@@ -109,8 +109,8 @@ int Zenoh_Config::AddPubSub(char *topic, char *datatype, int instance_no, const 
 
 		while (getPubSubMapping(f_topic, f_type, &f_new_instance, filename) > 0) {
 			if (strcmp(topic, f_topic) == 0
-			    || strcmp(datatype, f_type) == 0) {
-				printf("Already mapped to uORB %s -> %s\n", f_type, f_topic);
+			    || (strcmp(datatype, f_type) == 0 && instance_no == f_new_instance)) {
+				printf("Already mapped to uORB %s (instance %d) -> %s\n", f_type, f_new_instance, f_topic);
 				return 0;
 			}
 
@@ -120,23 +120,26 @@ int Zenoh_Config::AddPubSub(char *topic, char *datatype, int instance_no, const 
 	for (size_t i = 0; i < orb_topics_count(); i++) {
 		const struct orb_metadata *meta = get_orb_meta((ORB_ID)i);
 
-		if (meta != NULL &&
+		if (meta != nullptr &&
 		    strcmp(meta->o_name, datatype) == 0) {
 			FILE *fp = fopen(filename, "a");
 
 			if (fp) {
+				fprintf(fp, "%s;%s;%d", topic, datatype, instance_no);
+
+				if (rate_limit >= 0.f) {
+					fprintf(fp, ";%.3f", (double)rate_limit);
+				}
+
 #ifdef CONFIG_ZENOH_PUB_OPTION_OVERRIDE
 
 				if (options_str && options_str[0] != '\0') {
-					fprintf(fp, "%s;%s;%d;%s\n", topic, datatype, instance_no, options_str);
-
-				} else {
-					fprintf(fp, "%s;%s;%d\n", topic, datatype, instance_no);
+					fprintf(fp, ";%s", options_str);
 				}
 
-#else
-				fprintf(fp, "%s;%s;%d\n", topic, datatype, instance_no);
 #endif
+
+				fprintf(fp, "\n");
 
 			} else {
 				return -1;
@@ -174,8 +177,9 @@ int Zenoh_Config::DeletePubSub(char *topic, const char *filename)
 		return -1;
 	}
 
-	char line[TOPIC_INFO_SIZE];
-	char line_copy[TOPIC_INFO_SIZE];
+	// Same line size as the mapping parser, a shorter buffer splits long lines in two
+	char line[MAX_LINE_SIZE];
+	char line_copy[MAX_LINE_SIZE];
 	const char *fields[1];  // We only need the topic
 	int found = 0;
 
@@ -231,7 +235,7 @@ int Zenoh_Config::SetNetworkConfig(char *mode, char *locator)
 	FILE *fp = fopen(ZENOH_NET_CONFIG_PATH, "w");
 
 	if (fp) {
-		if (locator == 0) {
+		if (locator == nullptr) {
 			fprintf(fp, "%s\n", mode);
 
 		} else {
@@ -264,7 +268,7 @@ int Zenoh_Config::cli(int argc, char *argv[])
 
 	} else if (argc == 3) {
 		if (strcmp(argv[1], "net") == 0) {
-			SetNetworkConfig(argv[2], 0);
+			SetNetworkConfig(argv[2], nullptr);
 
 		} else if (strcmp(argv[1], "delete") == 0) {
 			printf("The name of the resource to be deleted needs to be specified.\n");
@@ -307,71 +311,76 @@ int Zenoh_Config::cli(int argc, char *argv[])
 		if (strcmp(argv[1], "add") == 0) {
 			if (strcmp(argv[2], "publisher") == 0) {
 				int instance = 0;
+				float rate_limit = ZENOH_RATE_LIMIT_DEFAULT;
+				const char *options_str = nullptr;
+				int argi = 5;
+
+				// add publisher <zenoh_topic> <uorb_topic> [uorb_instance] [rate_limit_hz] [options]
+				if (argc > argi) {
+					char *end = nullptr;
+					long parsed_instance = strtol(argv[argi], &end, 10);
+
+					if (end != argv[argi] && *end == '\0') {
+						if (parsed_instance < 0) {
+							printf("Invalid instance %s (must be a non-negative integer)\n", argv[argi]);
+							return 0;
+						}
+
+						instance = (int)parsed_instance;
+						argi++;
+
+						if (argc > argi) {
+							const float parsed_rate = strtof(argv[argi], &end);
+
+							if (end != argv[argi] && *end == '\0') {
+								if (!(parsed_rate >= 0.f)) {
+									printf("Invalid rate limit %s (must be a positive rate in Hz, 0 for unlimited)\n", argv[argi]);
+									return 0;
+								}
+
+								rate_limit = parsed_rate;
+								argi++;
+							}
+						}
+					}
+				}
 
 #ifdef CONFIG_ZENOH_PUB_OPTION_OVERRIDE
-				const char *options_str = nullptr;
 
-				if (argc == 6) {
-					int parsed_instance;
+				if (argc > argi) {
+					options_str = argv[argi++];
 
-					if (sscanf(argv[5], "%d", &parsed_instance) == 1 && parsed_instance >= 0) {
-						instance = parsed_instance;
-
-					} else {
-						options_str = argv[5];
-					}
-
-				} else if (argc == 7) {
-					if (sscanf(argv[5], "%d", &instance) != 1 || instance < 0) {
-						printf("Invalid instance %s (must be a non-negative integer)\n", argv[5]);
+					if (!parsePublisherOptions(options_str, nullptr)) {
 						return 0;
 					}
-
-					options_str = argv[6];
-
-				} else if (argc > 7) {
-					printf("Too many arguments\n");
-					return 0;
-				}
-
-				if (options_str && !parsePublisherOptions(options_str, nullptr)) {
-					return 0;
-				}
-
-				if (AddPubSub(argv[3], argv[4], instance, ZENOH_PUB_CONFIG_PATH, options_str) > 0) {
-					if (options_str) {
-						printf("Added %s %s to publishers (instance %d, options: %s)\n", argv[3], argv[4], instance,
-						       options_str);
-
-					} else {
-						printf("Added %s %s to publishers (instance %d)\n", argv[3], argv[4], instance);
-					}
-
-				} else {
-					printf("Could not add uORB %s:%d -> %s to publishers\n",  argv[3], instance, argv[4]);
-				}
-
-#else
-
-				if (argc == 6) {
-					if (sscanf(argv[5], "%d", &instance) != 1 || instance < 0) {
-						printf("Invalid instance %s (must be a non-negative integer)\n", argv[5]);
-						return 0;
-					}
-
-				} else if (argc > 6) {
-					printf("Too many arguments\n");
-					return 0;
-				}
-
-				if (AddPubSub(argv[3], argv[4], instance, ZENOH_PUB_CONFIG_PATH) > 0) {
-					printf("Added %s %s to publishers (instance %d)\n", argv[3], argv[4], instance);
-
-				} else {
-					printf("Could not add uORB %s:%d -> %s to publishers\n",  argv[3], instance, argv[4]);
 				}
 
 #endif
+
+				if (argc > argi) {
+					printf("Invalid argument %s\n", argv[argi]);
+					return 0;
+				}
+
+				if (AddPubSub(argv[3], argv[4], instance, ZENOH_PUB_CONFIG_PATH, rate_limit, options_str) > 0) {
+					printf("Added %s %s to publishers (instance %d", argv[3], argv[4], instance);
+
+					if (rate_limit > 0.f) {
+						printf(", rate limit %.3f Hz", (double)rate_limit);
+
+					} else if (!(rate_limit < 0.f)) {
+						printf(", unlimited rate");
+					}
+
+					if (options_str) {
+						printf(", options: %s", options_str);
+					}
+
+					printf(")\n");
+
+				} else {
+					printf("Could not add uORB %s:%d -> %s to publishers\n",  argv[3], instance, argv[4]);
+				}
 
 			} else if (strcmp(argv[2], "subscriber") == 0) {
 				int instance = 0;
@@ -426,15 +435,18 @@ int Zenoh_Config::parse_csv_line(char *line, const char **fields, int max_fields
 
 		fields[field_count] = token;
 		field_count++;
-		token = strtok(NULL, ";\n\r");
+		token = strtok(nullptr, ";\n\r");
 	}
 
 	return field_count;
 }
 void Zenoh_Config::getNetworkConfig(char *mode, char *locator)
 {
+	mode[0] = '\0';
+	locator[0] = '\0';
+
 	FILE *fp;
-	char buffer[NET_CONFIG_LINE_SIZE];
+	char buffer[NET_CONFIG_LINE_SIZE] {};
 
 	fp = fopen(ZENOH_NET_CONFIG_PATH, "r");
 
@@ -455,6 +467,7 @@ void Zenoh_Config::getNetworkConfig(char *mode, char *locator)
 		if (config_mode) {
 			config_mode[strcspn(config_mode, "\n")] = 0;
 			strncpy(mode, config_mode, NET_MODE_SIZE);
+			mode[NET_MODE_SIZE - 1] = '\0';
 
 		} else {
 			mode[0] = 0;
@@ -463,6 +476,7 @@ void Zenoh_Config::getNetworkConfig(char *mode, char *locator)
 		if (nfields >= 2) {
 			const char *config_locator = fields[1];
 			strncpy(locator, config_locator, NET_LOCATOR_SIZE);
+			locator[NET_LOCATOR_SIZE - 1] = '\0';
 
 		} else {
 			locator[0] = 0;
@@ -470,6 +484,7 @@ void Zenoh_Config::getNetworkConfig(char *mode, char *locator)
 
 	} else {
 		printf("Failed to open the file\n");
+		return;
 	}
 
 	//Close the file
@@ -480,14 +495,21 @@ int Zenoh_Config::getLineCount(const char *filename)
 {
 	int lines = 0;
 	int ch;
+	bool line_start = true;
 
-	// Open file in write mode
 	FILE *fp = fopen(filename, "r");
 
+	if (!fp) {
+		return 0;
+	}
+
+	// Count the lines getPubSubMapping() parses: it skips empty lines and reads a last line without newline
 	while ((ch = fgetc(fp)) != EOF) {
-		if (ch == '\n') {
+		if (line_start && ch != '\n') {
 			lines++;
 		}
+
+		line_start = (ch == '\n');
 	}
 
 	//Close the file
@@ -498,10 +520,10 @@ int Zenoh_Config::getLineCount(const char *filename)
 
 int Zenoh_Config::closePubSubMapping()
 {
-	if (fp_mapping != NULL) {
+	if (fp_mapping != nullptr) {
 		//Close the file
 		fclose(fp_mapping);
-		fp_mapping = NULL;
+		fp_mapping = nullptr;
 		return 0;
 	}
 
@@ -625,7 +647,8 @@ bool Zenoh_Config::parsePublisherOptions(const char *options_str, z_publisher_op
 
 
 // Very rudamentary here but we've to wait for a more advanced param system
-int Zenoh_Config::getPubSubMapping(char *topic, char *type, int *instance, const char *filename, char *options_str)
+int Zenoh_Config::getPubSubMapping(char *topic, char *type, int *instance, const char *filename, float *rate_limit,
+				   char *options_str)
 {
 #ifndef CONFIG_ZENOH_PUB_OPTION_OVERRIDE
 	(void)options_str;
@@ -633,21 +656,16 @@ int Zenoh_Config::getPubSubMapping(char *topic, char *type, int *instance, const
 
 	char buffer[MAX_LINE_SIZE];
 
-	if (fp_mapping == NULL) {
+	if (fp_mapping == nullptr) {
 		fp_mapping = fopen(filename, "r");
 	}
 
 	if (fp_mapping) {
-		while (fgets(buffer, MAX_LINE_SIZE, fp_mapping) != NULL) {
+		while (fgets(buffer, MAX_LINE_SIZE, fp_mapping) != nullptr) {
 
 			if (buffer[0] != '\n') {
-#ifdef CONFIG_ZENOH_PUB_OPTION_OVERRIDE
-				const char *fields[4];
-				int nfields = parse_csv_line(buffer, fields, 4);
-#else
-				const char *fields[3];
-				int nfields = parse_csv_line(buffer, fields, 3);
-#endif
+				const char *fields[5];
+				int nfields = parse_csv_line(buffer, fields, 5);
 
 
 				if (nfields >= 2) {
@@ -661,11 +679,39 @@ int Zenoh_Config::getPubSubMapping(char *topic, char *type, int *instance, const
 						*instance = -1;
 					}
 
+					// Optional fields after the instance: [rate_limit][;options]. A numeric field is
+					// the rate limit; anything else is the options string, which keeps
+					// "topic;type;instance;options" lines written before rate_limit existed valid.
+					int next_field = 3;
+
+					if (rate_limit) {
+						*rate_limit = ZENOH_RATE_LIMIT_DEFAULT;
+					}
+
+					if (nfields > next_field) {
+						char *end = nullptr;
+						const float parsed_rate = strtof(fields[next_field], &end);
+
+						if (end != fields[next_field] && *end == '\0') {
+							if (!(parsed_rate >= 0.f)) {
+								PX4_WARN("Malformed zenoh config rate limit %s (rate limit field should be a positive rate in Hz, or 0 for unlimited, following the instance)\n",
+									 fields[next_field]);
+								return -1;
+							}
+
+							if (rate_limit) {
+								*rate_limit = parsed_rate;
+							}
+
+							next_field++;
+						}
+					}
+
 #ifdef CONFIG_ZENOH_PUB_OPTION_OVERRIDE
 
 					if (options_str != nullptr) {
-						if (nfields >= 4 && fields[3] != nullptr) {
-							strncpy(options_str, fields[3], ZENOH_PUB_OPTIONS_SIZE - 1);
+						if (nfields > next_field) {
+							strncpy(options_str, fields[next_field], ZENOH_PUB_OPTIONS_SIZE - 1);
 							options_str[ZENOH_PUB_OPTIONS_SIZE - 1] = '\0';
 
 						} else {
@@ -721,6 +767,7 @@ void Zenoh_Config::dump_config()
 		char topic[TOPIC_INFO_SIZE];
 		char type[TOPIC_INFO_SIZE];
 		int instance_no;
+		float rate_limit;
 
 #ifdef CONFIG_ZENOH_PUB_OPTION_OVERRIDE
 		char options_str[ZENOH_PUB_OPTIONS_SIZE];
@@ -728,28 +775,35 @@ void Zenoh_Config::dump_config()
 
 		printf("Publisher config:\n");
 
-
 #ifdef CONFIG_ZENOH_PUB_OPTION_OVERRIDE
 
-		while (getPubSubMapping(topic, type, &instance_no, ZENOH_PUB_CONFIG_PATH, options_str) > 0) {
+		while (getPubSubMapping(topic, type, &instance_no, ZENOH_PUB_CONFIG_PATH, &rate_limit, options_str) > 0) {
+#else
+
+		while (getPubSubMapping(topic, type, &instance_no, ZENOH_PUB_CONFIG_PATH, &rate_limit) > 0) {
+#endif
 			printf("Topic: %s\n", topic);
 			printf("Type: %s\n", type);
 			printf("Instance: %d\n", instance_no);
+
+			if (rate_limit > 0.f) {
+				printf("Rate limit: %.3f Hz\n", (double)rate_limit);
+
+			} else if (rate_limit < 0.f) {
+				printf("Rate limit: default (%d Hz)\n", 1000 / ZENOH_DEFAULT_PUBLISH_INTERVAL_MS);
+
+			} else {
+				printf("Rate limit: unlimited\n");
+			}
+
+#ifdef CONFIG_ZENOH_PUB_OPTION_OVERRIDE
 
 			if (options_str[0] != '\0') {
 				printf("Options: %s\n", options_str);
 			}
-		}
-
-#else
-
-		while (getPubSubMapping(topic, type, &instance_no, ZENOH_PUB_CONFIG_PATH) > 0) {
-			printf("Topic: %s\n", topic);
-			printf("Type: %s\n", type);
-			printf("Instance: %d\n", instance_no);
-		}
 
 #endif
+		}
 
 		printf("\nSubscriber config:\n");
 

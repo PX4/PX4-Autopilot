@@ -45,7 +45,10 @@
 #include <uORB/topics/home_position.h>
 #include <uORB/topics/manual_control_setpoint.h>
 #include <uORB/topics/vehicle_status.h>
+#if defined(CONFIG_MODULES_VISION_TARGET_ESTIMATOR) && CONFIG_MODULES_VISION_TARGET_ESTIMATOR
 #include <uORB/topics/takeoff_status.h>
+#include <uORB/topics/prec_takeoff_status.h>
+#endif // CONFIG_MODULES_VISION_TARGET_ESTIMATOR
 #include <lib/geo/geo.h>
 #include <lib/mathlib/math/filter/AlphaFilter.hpp>
 #include <lib/motion_planning/HeadingSmoothing.hpp>
@@ -110,8 +113,15 @@ protected:
 	/** determines when to trigger a takeoff (ignored in flight) */
 	bool _checkTakeoff() override { return _want_takeoff; };
 
+#if defined(CONFIG_MODULES_VISION_TARGET_ESTIMATOR) && CONFIG_MODULES_VISION_TARGET_ESTIMATOR
+	/** Hold the liftoff position during a precision takeoff, the only takeoff not run by FlightTaskTakeoff */
+	void _preparePrecisionTakeoffSetpoints();
+
+	/** true once airborne for MIS_TKO_PREC_DLY and navigator has adjusted the takeoff setpoint using a valid target */
+	bool _followPrecisionTakeoffTarget() const;
+#endif // CONFIG_MODULES_VISION_TARGET_ESTIMATOR
+
 	void _prepareLandSetpoints();
-	bool _highEnoughForLandingGear(); /**< Checks if gears can be lowered. */
 
 	void updateParams() override; /**< See ModuleParam class */
 
@@ -123,7 +133,10 @@ protected:
 	uORB::SubscriptionData<position_setpoint_triplet_s> _position_setpoint_triplet_sub{ORB_ID(position_setpoint_triplet)};
 	uORB::SubscriptionData<home_position_s> _sub_home_position{ORB_ID(home_position)};
 	uORB::SubscriptionData<vehicle_status_s> _sub_vehicle_status{ORB_ID(vehicle_status)};
-	uORB::SubscriptionData<takeoff_status_s> _takeoff_status_sub{ORB_ID(takeoff_status)};
+#if defined(CONFIG_MODULES_VISION_TARGET_ESTIMATOR) && CONFIG_MODULES_VISION_TARGET_ESTIMATOR
+	uORB::SubscriptionData<takeoff_status_s> _takeoff_status_sub {ORB_ID(takeoff_status)};
+	uORB::SubscriptionData<prec_takeoff_status_s> _prec_takeoff_status_sub {ORB_ID(prec_takeoff_status)};
+#endif // CONFIG_MODULES_VISION_TARGET_ESTIMATOR
 
 	float _target_acceptance_radius{0.0f}; /**< Acceptances radius of the target */
 
@@ -142,6 +155,8 @@ protected:
 	matrix::Vector3f _land_position;
 	WaypointType _type_previous{WaypointType::idle}; /**< Previous type of current target triplet. */
 	bool _is_emergency_braking_active{false};
+	float _emergency_braking_best_speed{0.f}; /**< lowest speed reached since braking was activated */
+	hrt_abstime _emergency_braking_progress_timestamp{}; /**< last time the braking was still slowing down */
 	bool _want_takeoff{false};
 
 	DEFINE_PARAMETERS_CUSTOM_PARENT(FlightTask,
@@ -168,14 +183,20 @@ protected:
 					(ParamFloat<px4::params::MPC_LAND_ALT3>) _param_mpc_land_alt3,
 					(ParamFloat<px4::params::MPC_Z_V_AUTO_UP>) _param_mpc_z_v_auto_up,
 					(ParamFloat<px4::params::MPC_Z_V_AUTO_DN>) _param_mpc_z_v_auto_dn,
+#if defined(CONFIG_MODULES_VISION_TARGET_ESTIMATOR) && CONFIG_MODULES_VISION_TARGET_ESTIMATOR
+					(ParamFloat<px4::params::MIS_TKO_PREC_DLY>) _param_mis_tko_prec_dly,
+#endif // CONFIG_MODULES_VISION_TARGET_ESTIMATOR
 					(ParamFloat<px4::params::MPC_TKO_SPEED>) _param_mpc_tko_speed,
 					(ParamFloat<px4::params::MPC_TKO_RAMP_T>) _param_mpc_tko_ramp_t
 				       );
 
 private:
 	matrix::Vector2f _lock_position_xy; /**< if no valid triplet is received, lock positition to current position */
+#if defined(CONFIG_MODULES_VISION_TARGET_ESTIMATOR) && CONFIG_MODULES_VISION_TARGET_ESTIMATOR
 	matrix::Vector3f _takeoff_liftoff_position; /**< tracks the position state during the takeoff ramp and is frozen at FLIGHT */
-	bool _yaw_lock{false}; /**< if within acceptance radius, lock yaw to current yaw */
+	hrt_abstime _time_stamp_airborne{0}; /**< when the takeoff state reached FLIGHT, 0 while on the ground */
+#endif // CONFIG_MODULES_VISION_TARGET_ESTIMATOR
+	bool _yaw_lock {false}; /**< if within acceptance radius, lock yaw to current yaw */
 
 	matrix::Vector3f _triplet_previous; ///< previous waypoint in triplet from navigator
 	matrix::Vector3f _triplet_current; ///< current waypoint in triplet from navigator
@@ -185,7 +206,8 @@ private:
 
 	MapProjection _reference_position{}; /**< Class used to project lat/lon setpoint into local frame. */
 	float _reference_altitude{NAN}; /**< Altitude relative to ground. */
-	hrt_abstime _time_stamp_reference{0}; /**< time stamp when last reference update occured. */
+	double _reference_lat{static_cast<double>(NAN)}; /**< latitude the projection reference was initialized with */
+	double _reference_lon{static_cast<double>(NAN)}; /**< longitude the projection reference was initialized with */
 
 	WeatherVane _weathervane{this}; /**< weathervane library, used to implement a yaw control law that turns the vehicle nose into the wind */
 
@@ -193,7 +215,6 @@ private:
 
 	void _smoothYaw(); /**< Smoothen the yaw setpoint. */
 	bool _evaluatePositionSetpointTriplet();
-	bool _isFinite(const position_setpoint_s &sp); /**< Checks if all waypoint triplets are finite. */
 	bool _evaluateGlobalReference(); /**< Check is global reference is available. */
 	bool _hasPassedCurrentWaypoint() const; /**< True if the vehicle is past the current waypoint */
 	void _set_heading_from_mode(); /**< @see  MPC_YAW_MODE */

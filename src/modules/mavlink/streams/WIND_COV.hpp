@@ -70,10 +70,10 @@ private:
 
 			msg.wind_x = wind.windspeed_north;
 			msg.wind_y = wind.windspeed_east;
-			msg.wind_z = 0.0f;
+			msg.wind_z = NAN; // vertical wind is not estimated
 
 			msg.var_horiz = wind.variance_north + wind.variance_east;
-			msg.var_vert = 0.0f;
+			msg.var_vert = NAN;
 
 			vehicle_local_position_s lpos{};
 			_local_pos_sub.copy(&lpos);

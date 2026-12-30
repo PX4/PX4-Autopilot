@@ -146,8 +146,21 @@ extern "C" __EXPORT int sd_bench_main(int argc, char *argv[])
 		}
 	}
 
-	if (block_size <= 3 || cfg.num_runs <= 0) {
-		PX4_ERR("invalid argument");
+	if (block_size < 4 || block_size > 1000000) {
+		PX4_ERR("invalid block size -b %d (valid: 4..1000000)", block_size);
+		usage();
+		return -1;
+	}
+
+	if (cfg.num_runs < 1 || cfg.num_runs > 1000) {
+		PX4_ERR("invalid number of runs -r %d (valid: 1..1000)", cfg.num_runs);
+		usage();
+		return -1;
+	}
+
+	if (cfg.run_duration < 1 || cfg.run_duration > 100000) {
+		PX4_ERR("invalid run duration -d %d (valid: 1..100000)", cfg.run_duration);
+		usage();
 		return -1;
 	}
 
@@ -231,7 +244,7 @@ void write_test(int fd, sdb_config_t *cfg, uint8_t *block, int block_size)
 		unsigned int max_write_time = 0;
 		unsigned int fsync_time = 0;
 
-		while ((int64_t)hrt_elapsed_time(&start) < cfg->run_duration * 1000) {
+		while ((int64_t)hrt_elapsed_time(&start) < (int64_t)cfg->run_duration * 1000) {
 
 			hrt_abstime write_start = hrt_absolute_time();
 			*blocknumber =  total_blocks + num_blocks;
@@ -261,9 +274,16 @@ void write_test(int fd, sdb_config_t *cfg, uint8_t *block, int block_size)
 
 		//report
 		double elapsed = hrt_elapsed_time(&start) / 1.e6;
-		PX4_INFO("  Run %2i: %8.2lf KB/s, max write time: %i ms (=%7.2lf KB/s), fsync: %i ms", run,
-			 (double)block_size * num_blocks / elapsed / 1024.,
-			 max_write_time, (double)block_size / max_write_time * 1000. / 1024., fsync_time);
+		double speed_kbs = (elapsed > 0.) ? ((double)block_size * num_blocks / elapsed / 1024.) : 0.;
+
+		if (max_write_time > 0) {
+			PX4_INFO("  Run %2i: %8.2lf KB/s, max write time: %i ms (=%7.2lf KB/s), fsync: %i ms", run,
+				 speed_kbs, max_write_time, (double)block_size / max_write_time * 1000. / 1024., fsync_time);
+
+		} else {
+			PX4_INFO("  Run %2i: %8.2lf KB/s, max write time: %i ms, fsync: %i ms", run,
+				 speed_kbs, max_write_time, fsync_time);
+		}
 
 		total_elapsed += elapsed;
 		total_blocks += num_blocks;
@@ -271,7 +291,8 @@ void write_test(int fd, sdb_config_t *cfg, uint8_t *block, int block_size)
 	}
 
 	cfg->total_blocks_written = total_blocks;
-	PX4_INFO("  Avg   : %8.2lf KB/s", (double)block_size * total_blocks / total_elapsed / 1024.);
+	double avg_speed_kbs = (total_elapsed > 0.) ? ((double)block_size * total_blocks / total_elapsed / 1024.) : 0.;
+	PX4_INFO("  Avg   : %8.2lf KB/s", avg_speed_kbs);
 	PX4_INFO("  Overall max write time: %i ms", max_max_write_time);
 }
 
@@ -317,7 +338,7 @@ int read_test(int fd, sdb_config_t *cfg, uint8_t *block, int block_size)
 		unsigned int num_blocks = 0;
 		unsigned int max_read_time = 0;
 
-		while ((int64_t)hrt_elapsed_time(&start) < cfg->run_duration * 1000
+		while ((int64_t)hrt_elapsed_time(&start) < (int64_t)cfg->run_duration * 1000
 		       && total_blocks + num_blocks < cfg->total_blocks_written) {
 
 			hrt_abstime read_start = hrt_absolute_time();
@@ -330,7 +351,7 @@ int read_test(int fd, sdb_config_t *cfg, uint8_t *block, int block_size)
 
 			if ((int)nread != block_size) {
 				PX4_ERR("Read error");
-				free(read_block);
+				free(block_alloc);
 				return -1;
 			}
 
@@ -342,7 +363,7 @@ int read_test(int fd, sdb_config_t *cfg, uint8_t *block, int block_size)
 			}
 
 
-			for (unsigned int i = sizeof(*blocknumber); i < (block_size - sizeof(*blocknumber)); ++i) {
+			for (unsigned int i = sizeof(*blocknumber); i < (unsigned int)block_size; ++i) {
 				if (block[i] != read_block[i]) {
 					PX4_ERR("Read data error at offset: %d wrote:0x%02x read:0x%02x", total_blocks + num_blocks + i, block[i],
 						read_block[i]);
@@ -354,16 +375,23 @@ int read_test(int fd, sdb_config_t *cfg, uint8_t *block, int block_size)
 
 		//report
 		double elapsed = hrt_elapsed_time(&start) / 1.e6;
-		PX4_INFO("  Run %2i: %8.2lf KB/s, max read/verify time: %i ms (=%7.2lf KB/s)", run,
-			 (double)block_size * num_blocks / elapsed / 1024.,
-			 max_read_time, (double)block_size / max_read_time * 1000. / 1024.);
+		double speed_kbs = (elapsed > 0.) ? ((double)block_size * num_blocks / elapsed / 1024.) : 0.;
+
+		if (max_read_time > 0) {
+			PX4_INFO("  Run %2i: %8.2lf KB/s, max read/verify time: %i ms (=%7.2lf KB/s)", run,
+				 speed_kbs, max_read_time, (double)block_size / max_read_time * 1000. / 1024.);
+
+		} else {
+			PX4_INFO("  Run %2i: %8.2lf KB/s, max read/verify time: %i ms", run,
+				 speed_kbs, max_read_time);
+		}
 
 		total_elapsed += elapsed;
 		total_blocks += num_blocks;
 	}
 
-	PX4_INFO("  Avg   : %8.2lf KB/s %d blocks read and verified", (double)block_size * total_blocks / total_elapsed / 1024.,
-		 total_blocks);
+	double avg_speed_kbs = (total_elapsed > 0.) ? ((double)block_size * total_blocks / total_elapsed / 1024.) : 0.;
+	PX4_INFO("  Avg   : %8.2lf KB/s %d blocks read and verified", avg_speed_kbs, total_blocks);
 	free(block_alloc);
 	return 0;
 }

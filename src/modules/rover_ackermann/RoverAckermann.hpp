@@ -48,7 +48,7 @@
 #include <uORB/SubscriptionCallback.hpp>
 #include <uORB/Publication.hpp>
 #include <uORB/topics/parameter_update.h>
-#include <uORB/topics/vehicle_angular_velocity.h>
+#include <uORB/topics/vehicle_command.h>
 #include <uORB/topics/vehicle_control_mode.h>
 #include <uORB/topics/vehicle_status.h>
 
@@ -95,14 +95,26 @@ private:
 	void Run() override;
 
 	/**
-	 * @brief Generate rover setpoints from supported PX4 internal modes
+	 * @brief Update the parameters, the navigation state and the control mode, resetting what they changed.
 	 */
-	void generateSetpoints();
+	void updateSubscriptions();
 
 	/**
-	 * @brief Update the active controllers.
+	 * @brief Generate rover setpoints from supported PX4 internal modes
+	 * @return false if the navigation state is not supported, the vehicle is then stopped
 	 */
-	void updateControllers();
+	bool generateSetpoints();
+
+	/**
+	 * @brief Enable the controllers the active control mode needs.
+	 *
+	 * Each controller runs on its own trigger topic, see the controller classes, and only the enabled ones are woken by it.
+	 * They share this module's work queue, so enabling and resetting them here never overlaps with their Run().
+	 * When not driving, only the actuator controller stays enabled, to publish the stop outputs.
+	 *
+	 * @param driving false disables all controllers but the actuator controller
+	 */
+	void enableControllers(bool driving);
 
 	/**
 	 * @brief Check proper parameter setup for the controllers
@@ -114,14 +126,24 @@ private:
 	void runSanityChecks();
 
 	/**
+	 * @brief Reset the controllers whose control mode flag toggled, or all of them on arming and disarming.
+	 *
+	 * A controller that was idle holds the state and pending setpoints of an earlier mode. One that stays enabled
+	 * keeps its state, e.g. when an external mode changes its setpoint type, only its input changes.
+	 *
+	 * @return true if a controller was reset
+	 */
+	bool resetToggledControllers(const vehicle_control_mode_s &previous, const vehicle_control_mode_s &current);
+
+	/**
 	 * @brief Reset controllers and manual mode variables.
 	 */
 	void reset();
 
 	// uORB subscriptions
-	uORB::SubscriptionCallbackWorkItem _vehicle_angular_velocity_sub{this, ORB_ID(vehicle_angular_velocity)};
 	uORB::Subscription _parameter_update_sub{ORB_ID(parameter_update)};
 	uORB::Subscription _vehicle_status_sub{ORB_ID(vehicle_status)};
+	uORB::Subscription _vehicle_command_sub{ORB_ID(vehicle_command)};
 	uORB::Subscription _vehicle_control_mode_sub{ORB_ID(vehicle_control_mode)};
 	vehicle_control_mode_s _vehicle_control_mode{};
 
@@ -135,7 +157,13 @@ private:
 	AckermannManualMode 	     _manual_mode{this};
 	AckermannOffboardMode 	     _offboard_mode{this};
 
+	// The modes only turn sticks and navigation setpoints into controller setpoints, the controllers run on their own
+	// trigger topics. 50 Hz is about the rate of stick input.
+	static constexpr hrt_abstime SCHEDULE_INTERVAL_US{20000};
+
 	// Variables
 	bool _sanity_checks_passed{true}; // True if checks for all active controllers pass
-	bool _was_armed{false}; // True if the vehicle was armed before the last reset
+	uint8_t _nav_state{vehicle_status_s::NAVIGATION_STATE_MAX}; // Active mode, to detect mode changes
+	bool _unsupported_nav_state_logged{false}; // Warn once per entry into an unsupported mode
+	bool _controller_registration_failed{false}; // True while a controller trigger callback is not registered
 };

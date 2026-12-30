@@ -1,5 +1,12 @@
-set(BOARD_DEFCONFIG ${PX4_CONFIG_FILE} CACHE FILEPATH "path to defconfig" FORCE)
-set(BOARD_CONFIG ${PX4_BINARY_DIR}/boardconfig CACHE FILEPATH "path to config" FORCE)
+# The board configuration of a subproject is kept in normal variables, out of
+# the CMake cache of the parent project.
+if(PX4_SUBPROJECT)
+	set(BOARD_DEFCONFIG ${PX4_CONFIG_FILE})
+	set(BOARD_CONFIG ${PX4_BINARY_DIR}/boardconfig)
+else()
+	set(BOARD_DEFCONFIG ${PX4_CONFIG_FILE} CACHE FILEPATH "path to defconfig" FORCE)
+	set(BOARD_CONFIG ${PX4_BINARY_DIR}/boardconfig CACHE FILEPATH "path to config" FORCE)
+endif()
 
 execute_process(COMMAND ${PYTHON_EXECUTABLE} -c "import menuconfig" RESULT_VARIABLE ret)
 if(ret EQUAL "1")
@@ -34,6 +41,11 @@ file(GLOB zenoh_catalog_msg_files
 	${PX4_SOURCE_DIR}/msg/*.msg
 	${PX4_SOURCE_DIR}/msg/versioned/*.msg
 )
+# Out-of-tree messages, so that Zenoh can bridge them too
+if(EXTERNAL_MODULES_LOCATION)
+	file(GLOB zenoh_catalog_external_msg_files ${EXTERNAL_MODULES_LOCATION}/msg/*.msg)
+	list(APPEND zenoh_catalog_msg_files ${zenoh_catalog_external_msg_files})
+endif()
 execute_process(
 	COMMAND ${PYTHON_EXECUTABLE} ${PX4_SOURCE_DIR}/Tools/zenoh/px_generate_zenoh_topic_files.py
 		--zenoh-config
@@ -127,14 +139,22 @@ if(EXISTS ${BOARD_DEFCONFIG})
 			string(REPLACE "\"" "" Value ${Value})
 
 			# Set the variable
-			set(${Name} ${Value} CACHE INTERNAL "BOARD DEFCONFIG: ${Name}" FORCE)
+			if(PX4_SUBPROJECT)
+				set(${Name} "${Value}")
+			else()
+				set(${Name} ${Value} CACHE INTERNAL "BOARD DEFCONFIG: ${Name}" FORCE)
+			endif()
 
 		else()
 			# Find boolean not set
 			string(REGEX MATCH " (CONFIG[^ ]+) is not set" Name ${NameAndValue})
 
 			if(${CMAKE_MATCH_1})
-				set(${CMAKE_MATCH_1} "" CACHE INTERNAL "BOARD DEFCONFIG: ${CMAKE_MATCH_1}" FORCE)
+				if(PX4_SUBPROJECT)
+					set(${CMAKE_MATCH_1} "")
+				else()
+					set(${CMAKE_MATCH_1} "" CACHE INTERNAL "BOARD DEFCONFIG: ${CMAKE_MATCH_1}" FORCE)
+				endif()
 			endif()
 		endif()
 
@@ -287,7 +307,7 @@ if(EXISTS ${BOARD_DEFCONFIG})
 	if(PLATFORM)
 		# set OS, and append specific platform module path
 		set(PX4_PLATFORM ${PLATFORM} CACHE STRING "PX4 board OS" FORCE)
-		list(APPEND CMAKE_MODULE_PATH ${PX4_SOURCE_DIR}/platforms/${PX4_PLATFORM}/cmake)
+		set(CMAKE_MODULE_PATH ${PX4_SOURCE_DIR}/platforms/${PX4_PLATFORM}/cmake ${CMAKE_MODULE_PATH})
 
 		# platform-specific include path
 		include_directories(${PX4_SOURCE_DIR}/platforms/${PX4_PLATFORM}/src/px4/common/include)
@@ -327,9 +347,11 @@ if(EXISTS ${BOARD_DEFCONFIG})
 
 	# Serial ports
 	set(board_serial_ports)
-	if(SERIAL_URT6)
-		list(APPEND board_serial_ports URT6:${SERIAL_URT6})
-	endif()
+	foreach(urt_index RANGE 1 9)
+		if(SERIAL_URT${urt_index})
+			list(APPEND board_serial_ports URT${urt_index}:${SERIAL_URT${urt_index}})
+		endif()
+	endforeach()
 	if(SERIAL_GPS1)
 		list(APPEND board_serial_ports GPS1:${SERIAL_GPS1})
 	endif()
@@ -373,23 +395,13 @@ if(EXISTS ${BOARD_DEFCONFIG})
 	# ROMFS
 	if(ROMFSROOT)
 		set(config_romfs_root ${ROMFSROOT} CACHE INTERNAL "ROMFS root" FORCE)
-
-		if(UAVCAN_PERIPHERALS)
-			set(config_uavcan_peripheral_firmware ${UAVCAN_PERIPHERALS} CACHE INTERNAL "UAVCAN peripheral firmware" FORCE)
-		endif()
 	endif()
 
-	# ADDITIONAL INIT
-	if(ADDITIONAL_INIT)
-		set(config_additional_init ${ADDITIONAL_INIT} CACHE INTERNAL "additional init" FORCE)
-	endif()
+	# ADDITIONAL INIT (set unconditionally so clearing the option takes effect in an existing build)
+	set(config_additional_init "${ADDITIONAL_INIT}" CACHE INTERNAL "additional init" FORCE)
 
 	if(UAVCAN_INTERFACES)
 		set(config_uavcan_num_ifaces ${UAVCAN_INTERFACES} CACHE INTERNAL "UAVCAN interfaces" FORCE)
-	endif()
-
-	if(UAVCAN_TIMER_OVERRIDE)
-		set(config_uavcan_timer_override ${UAVCAN_TIMER_OVERRIDE} CACHE INTERNAL "UAVCAN TIMER OVERRIDE" FORCE)
 	endif()
 
 	# OPTIONS

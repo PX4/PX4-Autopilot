@@ -81,7 +81,7 @@ For the initial build you might attach components using double sided tape.
 For a longer term solution we highly recommend 3d printing mounts that you attach to the chassis using the mounting points.
 :::
 
-## Building the Firmware
+## 构建固件
 
 This frame works with the usual Rover firmware variants on most flight controllers.
 You can use either prebuilt versions or build the firmware yourself (see [Flashing the Rover Build](../config_rover/index.md#flashing-the-rover-build) and [Building Rover](../config_rover/index.md#building-rover) in _Rover Configuration/Tuning_).
@@ -111,7 +111,7 @@ Then configure the actuators:
 3. Now ensure that both motors are spinning in the same direction.
    If that is not the case check the `Rev Range` box on one of the motors.
 
-4. Arm the rover in [Manual Mode](../flight_modes_rover/manual.md#manual-mode) and use the trottle stick to drive forwards.
+4. Arm the rover in [Manual Mode](../flight_modes_rover/manual.md#manual-mode) and use the throttle stick to drive forwards.
    If the rover drives backwards instead, invert the `Rev Range` checkboxes on **both** motors.
 
 5. To configure the servo motor, assign the populated PWM channel to `Steering`.

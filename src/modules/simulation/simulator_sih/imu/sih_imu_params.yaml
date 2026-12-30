@@ -1,0 +1,74 @@
+module_name: simulator_sih
+parameters:
+- group: Simulation In Hardware
+  definitions:
+    SIH_ACC${i}_NOISE:
+      description:
+        short: IMU ${i} accelerometer white noise density
+        long: Independent of the simulation rate. Set to 0 to disable.
+      type: float
+      default: 0.007
+      unit: m/s^2/sqrt(Hz)
+      min: 0.0
+      max: 1.0
+      decimal: 4
+      num_instances: 3
+      instance_start: 0
+    SIH_ACC${i}_B_STD:
+      description:
+        short: IMU ${i} accelerometer bias standard deviation
+        long: Steady-state standard deviation of the drifting bias, a first-order Gauss-Markov process. Set to 0 to disable.
+      type: float
+      default: 0.03
+      unit: m/s^2
+      min: 0.0
+      max: 1.0
+      decimal: 3
+      num_instances: 3
+      instance_start: 0
+    SIH_ACC${i}_B_TAU:
+      description:
+        short: IMU ${i} accelerometer bias correlation time
+      type: float
+      default: 300.0
+      unit: s
+      min: 1.0
+      max: 100000.0
+      decimal: 0
+      num_instances: 3
+      instance_start: 0
+    SIH_GYR${i}_NOISE:
+      description:
+        short: IMU ${i} gyroscope white noise density
+        long: Independent of the simulation rate. Set to 0 to disable.
+      type: float
+      default: 0.0007
+      unit: rad/s/sqrt(Hz)
+      min: 0.0
+      max: 0.1
+      decimal: 5
+      num_instances: 3
+      instance_start: 0
+    SIH_GYR${i}_B_STD:
+      description:
+        short: IMU ${i} gyroscope bias standard deviation
+        long: Steady-state standard deviation of the drifting bias, a first-order Gauss-Markov process. Set to 0 to disable.
+      type: float
+      default: 0.003
+      unit: rad/s
+      min: 0.0
+      max: 0.1
+      decimal: 4
+      num_instances: 3
+      instance_start: 0
+    SIH_GYR${i}_B_TAU:
+      description:
+        short: IMU ${i} gyroscope bias correlation time
+      type: float
+      default: 1000.0
+      unit: s
+      min: 1.0
+      max: 100000.0
+      decimal: 0
+      num_instances: 3
+      instance_start: 0

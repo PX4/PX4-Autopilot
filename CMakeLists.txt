@@ -104,7 +104,17 @@ cmake_minimum_required(VERSION 3.10 FATAL_ERROR)
 set(PX4_SOURCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}" CACHE FILEPATH "PX4 source directory" FORCE)
 set(PX4_BINARY_DIR "${CMAKE_CURRENT_BINARY_DIR}" CACHE FILEPATH "PX4 binary directory" FORCE)
 
-list(APPEND CMAKE_MODULE_PATH ${PX4_SOURCE_DIR}/cmake)
+# PX4 can be built as a subproject, with add_subdirectory() from another
+# project, which then owns the build type, the compiler launcher, the CMake
+# cache and the firmware image.
+if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
+	set(PX4_SUBPROJECT OFF)
+else()
+	set(PX4_SUBPROJECT ON)
+endif()
+
+# prepend, so that the PX4 modules take precedence over those of a parent project
+set(CMAKE_MODULE_PATH ${PX4_SOURCE_DIR}/cmake ${CMAKE_MODULE_PATH})
 include(px4_parse_function_args)
 
 #=============================================================================
@@ -169,6 +179,7 @@ define_property(GLOBAL PROPERTY PX4_SRC_FILES
 #
 
 include(px4_add_module)
+include(px4_add_mavlink_extension)
 set(config_module_list)
 set(config_kernel_list)
 
@@ -183,6 +194,14 @@ endif()
 set(Python3_FIND_STRATEGY LOCATION)
 set(Python3_FIND_FRAMEWORK LAST)
 find_package(Python3 COMPONENTS Interpreter REQUIRED)
+
+# macOS installs Gazebo into a project-local pixi environment
+# (Tools/setup/macos/pixi.toml). Search it like the .venv above, so the
+# gz modules still build when the venv is not activated.
+set(PX4_MACOS_GZ_PREFIX "${CMAKE_CURRENT_LIST_DIR}/Tools/setup/macos/.pixi/envs/default")
+if(APPLE AND EXISTS "${PX4_MACOS_GZ_PREFIX}")
+	list(APPEND CMAKE_PREFIX_PATH "${PX4_MACOS_GZ_PREFIX}")
+endif()
 
 # Preserve PYTHON_EXECUTABLE as passed if any (e.g. via -D on command
 # line, or from the top Makefile); or else default to what
@@ -199,6 +218,13 @@ if(PYTHON_COVERAGE)
 	set(PYTHON_EXECUTABLE coverage run -p)
 endif()
 
+# external modules (before kconfig, which adds their messages to the Zenoh topic catalog)
+set(EXTERNAL_MODULES_LOCATION "" CACHE STRING "External modules source location")
+
+if(NOT EXTERNAL_MODULES_LOCATION STREQUAL "")
+	get_filename_component(EXTERNAL_MODULES_LOCATION "${EXTERNAL_MODULES_LOCATION}" ABSOLUTE)
+endif()
+
 include(px4_config)
 include(kconfig)
 message(STATUS "PX4 config: ${PX4_CONFIG}")
@@ -211,6 +237,20 @@ if($ENV{CLION_IDE})
 	add_definitions(-DPX4_DISABLE_GCC_POISON)
 endif()
 
+# MAVLink definitions marked WIP may only be used by build variants that opt in to them
+# with the development dialect (mavlink-dev). Elsewhere, a call to a WIP message function
+# or a use of a WIP enum entry (pymavlink diagnostic macros) fails the build: guard such
+# code with "#if PX4_MAVLINK_DEV".
+if(CONFIG_MAVLINK_DIALECT STREQUAL "development")
+	add_compile_definitions(PX4_MAVLINK_DEV=1)
+else()
+	add_compile_definitions(
+		PX4_MAVLINK_DEV=0
+		"MAVLINK_WIP=__attribute__((deprecated(\"MAVLink WIP message: only for the mavlink-dev variant, guard it with PX4_MAVLINK_DEV\")))"
+		"MAVLINK_ENUM_WIP=__attribute__((deprecated(\"MAVLink WIP enum entry: only for the mavlink-dev variant, guard it with PX4_MAVLINK_DEV\")))"
+	)
+endif()
+
 if(${PX4_PLATFORM} STREQUAL "posix")
 	if(ENABLE_LOCKSTEP_SCHEDULER)
 		add_definitions(-DENABLE_LOCKSTEP_SCHEDULER)
@@ -220,17 +260,10 @@ if(${PX4_PLATFORM} STREQUAL "posix")
 	endif()
 endif()
 
-# external modules
-set(EXTERNAL_MODULES_LOCATION "" CACHE STRING "External modules source location")
-
-if(NOT EXTERNAL_MODULES_LOCATION STREQUAL "")
-	get_filename_component(EXTERNAL_MODULES_LOCATION "${EXTERNAL_MODULES_LOCATION}" ABSOLUTE)
-endif()
-
 set_property(GLOBAL PROPERTY PX4_MODULE_CONFIG_FILES)
 
 include(platforms/${PX4_PLATFORM}/cmake/px4_impl_os.cmake)
-list(APPEND CMAKE_MODULE_PATH ${PX4_SOURCE_DIR}/platforms/${PX4_PLATFORM}/cmake)
+set(CMAKE_MODULE_PATH ${PX4_SOURCE_DIR}/platforms/${PX4_PLATFORM}/cmake ${CMAKE_MODULE_PATH})
 
 if(EXISTS "${PX4_SOURCE_DIR}/platforms/${PX4_PLATFORM}/cmake/init.cmake")
 	include(init)
@@ -264,7 +297,7 @@ if(APPLE)
 endif()
 
 # CMake build type (Debug Release RelWithDebInfo MinSizeRel Coverage)
-if(NOT CMAKE_BUILD_TYPE)
+if(NOT CMAKE_BUILD_TYPE AND NOT PX4_SUBPROJECT)
 	if(${PX4_PLATFORM} STREQUAL "nuttx")
 		set(PX4_BUILD_TYPE "MinSizeRel")
 	else()
@@ -360,14 +393,11 @@ if(${PX4_PLATFORM} STREQUAL "posix")
 	if (NOT CMAKE_INSTALL_PREFIX)
 		set(CMAKE_INSTALL_PREFIX "/usr" CACHE PATH "Install path prefix" FORCE)
 	endif()
-
-	# mavsdk integration tests — defined as an ExternalProject_Add target;
-	# EXCLUDE_FROM_ALL, so only built when explicitly requested
-	# (e.g. `make mavsdk_tests` or `make tests_integration`).
-	include(mavsdk_tests)
 endif()
 
-include(ccache)
+if(NOT PX4_SUBPROJECT)
+	include(ccache)
+endif()
 
 #=============================================================================
 # get chip and chip manufacturer
@@ -428,7 +458,9 @@ include(px4_metadata)
 
 add_subdirectory(msg EXCLUDE_FROM_ALL)
 
-px4_generate_airframes_xml(BOARD ${PX4_BOARD})
+if(NOT PX4_SUBPROJECT)
+	px4_generate_airframes_xml(BOARD ${PX4_BOARD})
+endif()
 
 #=============================================================================
 # external projects
@@ -525,19 +557,20 @@ add_custom_command(OUTPUT ${uorb_graph_config}
 add_custom_target(uorb_graph DEPENDS ${uorb_graph_config})
 
 
-include(bloaty)
+if(NOT PX4_SUBPROJECT)
+	include(bloaty)
 
+	include(metadata)
+	include(package)
+	include(sbom)
 
-include(metadata)
-include(package)
-include(sbom)
-
-# install python requirements using configured python
-add_custom_target(install_python_requirements
-	COMMAND ${PYTHON_EXECUTABLE} -m pip install --break-system-packages --requirement ${PX4_SOURCE_DIR}/Tools/setup/requirements.txt
-	DEPENDS ${PX4_SOURCE_DIR}/Tools/setup/requirements.txt
-	USES_TERMINAL
-)
+	# install python requirements using configured python
+	add_custom_target(install_python_requirements
+		COMMAND ${PYTHON_EXECUTABLE} -m pip install --break-system-packages --requirement ${PX4_SOURCE_DIR}/Tools/setup/requirements.txt
+		DEPENDS ${PX4_SOURCE_DIR}/Tools/setup/requirements.txt
+		USES_TERMINAL
+	)
+endif()
 
 if(EXISTS "${PX4_SOURCE_DIR}/platforms/${PX4_PLATFORM}/cmake/finalize.cmake")
 	include(finalize)

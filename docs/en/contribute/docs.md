@@ -217,7 +217,7 @@ yarn build_docs_metadata_ubuntu
 ```
 
 ::: info
-The generated metadata docs should not be included in PRs as they will complicate reveiwing (metadata is automatically generated when a PR merges in main).
+The generated metadata docs should not be included in PRs as they will complicate reviewing (metadata is automatically generated when a PR merges in main).
 It is not a problem if you do add such metadata, as it will be swamped on merge.
 :::
 

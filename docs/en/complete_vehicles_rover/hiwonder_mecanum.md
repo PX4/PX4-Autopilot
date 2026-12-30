@@ -34,7 +34,7 @@ The following parts are used in this build:
   Many flight controllers require a lower voltage power supply, so if you are using a different controller you may need a DC-to-DC converter to power it from the battery — see [Power Modules & Power Distribution Boards](../power_module/index.md).
   :::
 
-- Receiver: [TBS Crossfire Nano RX](https://www.team-blacksheep.com/products/prod:crossfire_nano_rx?srsltid=AfmBOopvPF1mhPRIS11amSwdKf4OFZlt2ibj7XJwu05kVWt4S_L-ZNuD)
+- Receiver: [TBS Crossfire Nano RX](https://www.team-blacksheep.com/product/crossfire-nano-rx)
 - Power: 3S Lipo Battery
 - GNSS: [Holybro RTK F9P GPS](../gps_compass/rtk_gps_holybro_h-rtk-f9p.md)
 - I2C Splitter
@@ -93,7 +93,7 @@ Then configure the actuators:
 
    ![Motor Setup](../../assets/airframes/rover/hiwonder_rovers/hiwonder_mecanum_motors.png)
 
-3. Arm the rover in [Manual Mode](../flight_modes_rover/manual.md#manual-mode) and use the trottle stick to drive forwards.
+3. Arm the rover in [Manual Mode](../flight_modes_rover/manual.md#manual-mode) and use the throttle stick to drive forwards.
    If the rover drives backwards instead, invert the `Rev Range` checkboxes on **all** motors.
 
 You have now successfully setup your rover and can start testing all [driving modes](../flight_modes_rover/index.md) PX4 has to offer!

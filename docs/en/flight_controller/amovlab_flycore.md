@@ -122,12 +122,12 @@ Pin 1 starts from the right side of the connector, as shown below:
 
 ### TELEM3 Port
 
-| Pin | Signal |
-| --- | ------ |
-| 1   | RX     |
-| 2   | TX     |
-| 3   | GND    |
-| 4   | VCC    |
+| Pin | Signal    |
+| --- | --------- |
+| 1   | RX        |
+| 2   | TX        |
+| 3   | GND       |
+| 4   | VCC (5 V) |
 
 ### I2C1 Port
 
@@ -187,6 +187,7 @@ The default Flycore PX4 port matches the hardware as shipped:
 - **Onboard GNSS:** UM982 connected to `GPS1`.
 - **External GPS:** `GPS2` is available for an external GPS receiver, but does not provide compass I2C lines.
 - **Default firmware:** `rc.board_sensors` starts only the onboard IMUs and barometer. It does not start magnetometers or other external sensors that are not fitted by default.
+  The firmware also includes the [JRT PTGL-100](../sensor/ptgl100.md) rangefinder driver, which is disabled until [SENS_PTGL100_CFG](../advanced_config/parameter_reference.md#SENS_PTGL100_CFG) is set.
 
 Flycore has no onboard magnetometer and its GPS connectors do not include compass I2C.
 If a magnetometer is required, use a supported external magnetometer connected through `I2C1`, `I2C4`, or another compatible interface provided by the vehicle setup.
@@ -328,12 +329,6 @@ The PX4 system console is exposed on UART8 pads.
 No connector is fitted by default.
 
 The UART8 pad pinout is board-specific and does not use a standard fitted connector.
-
-## Supported Platforms / Airframes
-
-The Flycore can be used with airframes supported by the selected PX4 configuration, including multicopters and other vehicles that match the available PWM, CAN, serial, and sensor interfaces.
-
-Amovlab recommends Flycore for the Amovlab SU17 platform.
 
 ## Maintenance
 

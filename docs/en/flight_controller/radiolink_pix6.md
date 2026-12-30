@@ -4,7 +4,7 @@
 
 ::: warning
 PX4 does not manufacture this (or any) autopilot.
-Contact the [manufacturer](https://radiolink.com.cn/) for hardware support or compliance issues.
+Contact the [manufacturer](https://www.radiolink.com/) for hardware support or compliance issues.
 :::
 
 The autopilot is recommended for commercial systems integration, but is also suitable for academic research and any other use.
@@ -295,9 +295,9 @@ The PIX6 has 2 dedicated GPS ports, `GPS1` and `GPS2`, each with a 6 pin connect
 
 Recommended modules include:
 
-- [Radiolink SE100](https://radiolink.com.cn/se100)
-- [Radiolink TS100](https://radiolink.com.cn/ts100v2)
-- [Radiolink RTK F9P](https://radiolink.com.cn/rtk_f9p)
+- [Radiolink SE100](https://www.radiolink.com/se100)
+- [Radiolink TS100](https://www.radiolink.com/ts100v2)
+- [Radiolink RTK F9P](https://www.radiolink.com/rtk_f9p)
 
 ## Serial Port Mapping
 

@@ -102,10 +102,10 @@ private:
 		true
 	};
 
-	float param_pwm_freq, previous_pwm_freq;
-	float param_schd_rate, previous_schd_rate;
+	float param_pwm_freq{50.f}, previous_pwm_freq{0.f};
 	bool param_update_failed = false;
 	uint32_t param_duty_mode;
+	uint32_t param_gpio_mode{0};
 
 	static constexpr uint8_t _transfer_fails_threshold = 10;
 	uint8_t _register_transfer_fails = 0;
@@ -164,7 +164,12 @@ bool PCA9685Wrapper::updateOutputs(float outputs[MAX_ACTUATORS], unsigned num_ou
 	for (uint8_t i = 0; i < num_outputs; ++i) {
 		uint16_t output = static_cast<uint16_t>(lroundf(outputs[i]));
 
-		if (param_duty_mode & (1 << i)) {
+		if (param_gpio_mode & (1 << i)) {
+			// the pca does support fully on/off mode, which is set by the driver:
+			// 0 as fully off; 4096 as fully on
+			low_level_outputs[i] = _mixing_output.isAboveMidpoint(i, outputs[i]) ? PCA9685_PWM_RES : 0;
+
+		} else if (param_duty_mode & (1 << i)) {
 			low_level_outputs[i] = output;
 
 		} else {
@@ -218,9 +223,8 @@ void PCA9685Wrapper::Run()
 
 			if (ret == PX4_OK) {
 				previous_pwm_freq = param_pwm_freq;
-				previous_schd_rate = param_schd_rate;
 				_state = STATE::RUNNING;
-				ScheduleOnInterval(1000000 / param_schd_rate, 0);
+				ScheduleOnInterval(1000000 / param_pwm_freq, 0);
 
 			} else {
 				perf_count(_comms_errors);
@@ -253,11 +257,9 @@ void PCA9685Wrapper::Run()
 					ret |= pca9685->wake();
 
 					if (ret == PX4_OK) {
-						// update of PWM freq will always trigger scheduling change
 						param_update_failed = false;
-						previous_schd_rate = param_schd_rate;
 						previous_pwm_freq = param_pwm_freq;
-						ScheduleOnInterval(1000000 / param_schd_rate, 0);
+						ScheduleOnInterval(1000000 / param_pwm_freq, 0);
 
 					} else {
 						param_update_failed = true;
@@ -265,12 +267,6 @@ void PCA9685Wrapper::Run()
 						ScheduleDelayed(20_ms);
 						break;
 					}
-
-				} else if ((float)fabs(previous_schd_rate - param_schd_rate) > 0.01f) {
-					// case when PWM freq not changed but scheduling rate does
-					previous_schd_rate = param_schd_rate;
-					ScheduleClear();
-					ScheduleOnInterval(1000000 / param_schd_rate, 1000000 / param_schd_rate);
 				}
 			}
 
@@ -347,10 +343,12 @@ $ pca9685_pwm_out start -X -a 0x40 -b 1
 
 int PCA9685Wrapper::print_status() {
 	int ret =  ModuleBase::print_status();
-	PX4_INFO("PCA9685 @I2C Bus %d, address 0x%.2x, real frequency %.2f",
+	PX4_INFO("PCA9685 @I2C Bus %d, address 0x%.2x, real frequency %.2f, %s clock %.3f MHz",
 		pca9685->get_device_bus(),
 		pca9685->get_device_address(),
-		(double)(pca9685->getFreq()));
+		(double)(pca9685->getFreq()),
+		pca9685->hasExternalClock() ? "external" : "internal",
+		(double)pca9685->getClockFreq() / 1e6);
 
 	perf_print_counter(_cycle_perf);
 	perf_print_counter(_comms_errors);
@@ -407,14 +405,8 @@ int PCA9685Wrapper::task_spawn(int argc, char **argv) {
 void PCA9685Wrapper::updateParams() {
     ModuleParams::updateParams();
 
-    param_t param = param_find("PCA9685_SCHD_HZ");
-    if (param != PARAM_INVALID) {
-        param_get(param, &param_schd_rate);
-    } else {
-        PX4_ERR("param PCA9685_SCHD_HZ not found");
-    }
-
-    param = param_find("PCA9685_PWM_FREQ");
+    // sets both the PWM frequency of the chip and the rate we push new values at
+    param_t param = param_find("PCA9685_PWM_FREQ");
     if (param != PARAM_INVALID) {
         param_get(param, &param_pwm_freq);
     } else {
@@ -426,6 +418,13 @@ void PCA9685Wrapper::updateParams() {
         param_get(param, (int32_t*)&param_duty_mode);
     } else {
         PX4_ERR("param PCA9685_DUTY_EN not found");
+    }
+
+    param = param_find("PCA9685_GPIO_EN");
+    if (param != PARAM_INVALID) {
+        param_get(param, (int32_t*)&param_gpio_mode);
+    } else {
+        PX4_ERR("param PCA9685_GPIO_EN not found");
     }
 }
 

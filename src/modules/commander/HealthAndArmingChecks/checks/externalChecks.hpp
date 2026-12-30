@@ -62,9 +62,17 @@ public:
 	int addRegistration(int8_t nav_mode_id, int8_t replaces_nav_state, uint64_t request_id = 0);
 	bool removeRegistration(int registration_id, int8_t nav_mode_id);
 	int findByRequestId(uint64_t request_id, int8_t &out_nav_mode_id) const;
-	void update();
+	void update(hrt_abstime now);
 
 	bool isUnresponsive(int registration_id);
+
+	/**
+	 * Flag a mode that stopped sending setpoints. Like an unresponsive mode it then cannot run,
+	 * but it is not removed.
+	 */
+	void setSetpointTimedOut(int registration_id, bool timed_out);
+	bool setpointTimedOut(int registration_id) const;
+
 	bool allowUpdateWhileArmed() const { return _param_com_mode_arm_chk.get(); }
 private:
 	static constexpr hrt_abstime REQUEST_TIMEOUT = 50_ms;
@@ -89,6 +97,7 @@ private:
 		bool waiting_for_first_response{true};
 		uint8_t num_no_response{0};
 		bool unresponsive{false};
+		bool setpoint_timed_out{false};
 		uint8_t total_num_unresponsive{0};
 		arming_check_reply_s *reply{nullptr};
 	};

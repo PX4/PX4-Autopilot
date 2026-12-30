@@ -59,17 +59,18 @@ PX4 allows the following subset of [Camera Protocol v2](https://mavlink.io/en/se
 - [MAV_CMD_SET_CAMERA_MODE](https://mavlink.io/en/messages/common.html#MAV_CMD_SET_CAMERA_MODE)
 - [MAV_CMD_SET_CAMERA_ZOOM](https://mavlink.io/en/messages/common.html#MAV_CMD_SET_CAMERA_ZOOM)
 - [MAV_CMD_SET_CAMERA_FOCUS](https://mavlink.io/en/messages/common.html#MAV_CMD_SET_CAMERA_FOCUS)
+- [MAV_CMD_SET_CAMERA_SOURCE](https://mavlink.io/en/messages/common.html#MAV_CMD_SET_CAMERA_SOURCE)
 
 PX4 re-emits the camera commands found in missions as MAVLink commands.
 The system id of the emitted commands is the same as the ID of the autopilot.
-The component id of the commands can vary.
-The first four commands are addressed to [MAV_COMP_ID_CAMERA (100)](https://mavlink.io/en/messages/common.html#MAV_COMP_ID_CAMERA) (if a camera has this component ID, it will execute the indicated command).
-The camera mode, zoom, and focus, commands are sent to a component with id of [MAV_COMP_ID_ALL](https://mavlink.io/en/messages/common.html#MAV_COMP_ID_ALL).
+From PX4 v2.0 (main) the component ID of the emitted commands is the target camera `id` param of the mission item, falling back to `MAV_COMP_ID_CAMERA` (100) if it is not set.
 
 :::info
-PX4 currently ignores the target camera `id` in [MAV_CMD_IMAGE_START_CAPTURE](https://mavlink.io/en/messages/common.html#MAV_CMD_IMAGE_START_CAPTURE) and other camera messages.
-See [PX4-Autopilot#23083](https://github.com/PX4/PX4-Autopilot/issues/23083).
+PX4 v1.16 to v1.18 only respect the target camera `id` for `MAV_CMD_IMAGE_START_CAPTURE`, `MAV_CMD_IMAGE_STOP_CAPTURE`, `MAV_CMD_SET_CAMERA_MODE` and `MAV_CMD_SET_CAMERA_SOURCE`.
+`MAV_CMD_VIDEO_START_CAPTURE` and `MAV_CMD_VIDEO_STOP_CAPTURE` are always sent to `MAV_COMP_ID_CAMERA`, and `MAV_CMD_SET_CAMERA_ZOOM` and `MAV_CMD_SET_CAMERA_FOCUS` are always sent to [MAV_COMP_ID_ALL](https://mavlink.io/en/messages/common.html#MAV_COMP_ID_ALL).
 :::
+
+The camera trigger commands [MAV_CMD_DO_TRIGGER_CONTROL](https://mavlink.io/en/messages/common.html#MAV_CMD_DO_TRIGGER_CONTROL), [MAV_CMD_DO_SET_CAM_TRIGG_DIST](https://mavlink.io/en/messages/common.html#MAV_CMD_DO_SET_CAM_TRIGG_DIST) and [MAV_CMD_DO_SET_CAM_TRIGG_INTERVAL](https://mavlink.io/en/messages/common.html#MAV_CMD_DO_SET_CAM_TRIGG_INTERVAL) are also sent to the target camera `id` if it is set, and are otherwise sent to all components.
 
 <!--
 List of all supported commands in missions in:
@@ -87,7 +88,7 @@ MissionBlock::issue_command(const mission_item_s &item) =>  https://github.com/P
 
 Publishing command:
 void Navigator::publish_vehicle_command(vehicle_command_s &vehicle_command)  => https://github.com/PX4/PX4-Autopilot/blob/main/src/modules/navigator/navigator_main.cpp#L1395
-  For camera commands set to vehicle_command.target_component = 100; // MAV_COMP_ID_CAMERA
+  For camera commands set vehicle_command.target_component to the camera id param, or 100 (MAV_COMP_ID_CAMERA) if not set
   All others just get published as-is
 -->
 
@@ -153,3 +154,9 @@ More information about camera manager and companion computer setups can be found
 - [SIYI A8 mini camera manager](https://github.com/julianoes/siyi-a8-mini-camera-manager) - Tutorial for integrating with the [SIYI A8 mini](https://shop.siyi.biz/products/siyi-a8-mini-gimbal-camera) using a MAVSDK-based camera manager running on a Raspberry Pi companion computer.
 - [Using a Companion Computer with Pixhawk Controllers](../companion_computer/pixhawk_companion.md)
 - [Companion Computers > Companion Computer Software](../companion_computer/index.md#companion-computer-software): In particular note [MAVLink-Router](https://github.com/mavlink-router/mavlink-router), which you can setup to route MAVLink traffic between a serial port and an IP link (or other camera manager interface).
+
+## Camera Manager Devices
+
+The following devices implement the MAVLink camera protocol (act as a camera manager):
+
+- [AirPixel TAG-E](../camera/airpixel_tag_e.md) - Camera controller and EXIF/XMP geotagger for the Sony ILX-LR1.

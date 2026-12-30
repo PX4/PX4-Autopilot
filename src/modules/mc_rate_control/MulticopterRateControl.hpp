@@ -33,6 +33,7 @@
 
 #pragma once
 
+#include <lib/rate_control/gain_compression.hpp>
 #include <lib/rate_control/rate_control.hpp>
 #include <lib/mathlib/math/filter/AlphaFilter.hpp>
 #include <lib/matrix/matrix/math.hpp>
@@ -60,6 +61,10 @@
 #include <uORB/topics/vehicle_status.h>
 #include <uORB/topics/vehicle_thrust_setpoint.h>
 #include <uORB/topics/vehicle_torque_setpoint.h>
+
+#if defined(CONFIG_MC_RATE_CONTROL_GYROSCOPIC_COMPENSATION)
+#include "RotorAngularMomentum.hpp"
+#endif // CONFIG_MC_RATE_CONTROL_GYROSCOPIC_COMPENSATION
 
 using namespace time_literals;
 
@@ -93,6 +98,12 @@ private:
 	void updateActuatorControlsStatus(const vehicle_torque_setpoint_s &vehicle_torque_setpoint, float dt);
 
 	RateControl _rate_control; ///< class for rate control calculations
+
+#if defined(CONFIG_MC_RATE_CONTROL_GYROSCOPIC_COMPENSATION)
+	RotorAngularMomentum _rotor_angular_momentum {this};
+#endif // CONFIG_MC_RATE_CONTROL_GYROSCOPIC_COMPENSATION
+
+	GainCompression3d _gain_compression; ///< reduces the loop gain when an oscillation is detected
 
 	uORB::Subscription _battery_status_sub{ORB_ID(battery_status)};
 	uORB::Subscription _control_allocator_status_sub{ORB_ID(control_allocator_status)};
@@ -165,6 +176,9 @@ private:
 		(ParamFloat<px4::params::MC_ACRO_SUPEXPO>) _param_mc_acro_supexpo,		/**< superexpo stick curve shape (roll & pitch) */
 		(ParamFloat<px4::params::MC_ACRO_SUPEXPOY>) _param_mc_acro_supexpoy,		/**< superexpo stick curve shape (yaw) */
 
-		(ParamBool<px4::params::MC_BAT_SCALE_EN>) _param_mc_bat_scale_en
+		(ParamBool<px4::params::MC_BAT_SCALE_EN>) _param_mc_bat_scale_en,
+
+		(ParamBool<px4::params::MC_GC_EN>) _param_mc_gc_en,
+		(ParamFloat<px4::params::MC_GC_GAIN_MIN>) _param_mc_gc_gain_min
 	)
 };

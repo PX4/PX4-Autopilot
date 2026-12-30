@@ -120,7 +120,7 @@ div.frame_variant td, div.frame_variant th {
                     name_anchor='id="%s"' % name_anchor
                     name_entry = name
                     if url != '':
-                        name_entry = '<a href="%s">%s</a>' % (url, name)
+                        name_entry = '<a href="%s" target="_self">%s</a>' % (url, name)
                     outputs = '<ul>'
                     has_outputs = False
                     for output_name in airframe.GetOutputCodes():

@@ -36,3 +36,4 @@ px4_add_library(AckermannManualMode
 )
 
 target_include_directories(AckermannManualMode PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
+target_link_libraries(AckermannManualMode PUBLIC Sticks)

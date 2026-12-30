@@ -1,6 +1,6 @@
 # BeagleBone Blue
 
-<LinkedBadge type="warning" text="Experimental" url="../flight_controller/autopilot_experimental.md"/>
+[<Badge type="warning" text="Experimental"/>](../flight_controller/autopilot_experimental.md)
 
 ::: warning
 PX4 does not manufacture this (or any) autopilot.
@@ -44,7 +44,7 @@ This approach is recommended over [native build](#native_builds) due to speed of
 :::
 
 ::: info
-The PX4 build requires [librobotcontrol](http://strawsondesign.com/docs/librobotcontrol/) which is automatically included in the build (but it can be installed and tested independently if required).
+The PX4 build requires [librobotcontrol](https://github.com/beagleboard/librobotcontrol) which is automatically included in the build (but it can be installed and tested independently if required).
 :::
 
 ### Beaglebone Blue WIFI Setup

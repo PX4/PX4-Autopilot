@@ -38,7 +38,7 @@
  *
  * Tunes follow the syntax of the Microsoft GWBasic/QBasic PLAY statement, with some exceptions and extensions.
  * This is equivalent to Modern MML https://en.wikipedia.org/wiki/Music_Macro_Language#Modern_MML
- * With the exception that symbols must be upper-cased, and that the `V` symbol is ignored.
+ * With the exception that the `V` symbol is ignored.
  *
  * From Wikibooks:
  *

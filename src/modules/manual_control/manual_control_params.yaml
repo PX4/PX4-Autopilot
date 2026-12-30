@@ -28,12 +28,7 @@ parameters:
     MAN_DEADZONE:
       description:
         short: Deadzone for sticks (only specific use cases)
-        long: |-
-          Range around stick center ignored to prevent
-          vehicle drift from stick hardware inaccuracy.
-
-          Does not apply to any precise constant input like
-          throttle and attitude or rate piloting.
+        long: Range around stick center ignored to prevent vehicle drift from stick hardware inaccuracy. Multicopters do not apply it to precise constant input like throttle and attitude or rate piloting. Rover manual modes apply it to every stick.
       type: float
       default: 0.1
       min: 0
@@ -47,7 +42,8 @@ parameters:
           Stick velocity above which the pilot regains control by switching to Position
           mode (or Altitude if position is unavailable). Unit: normalized stick travel
           per second — at 1.0, moving a stick half its range in ~0.5s triggers it.
-          A negative value disables the feature. Only applies to multicopters and VTOLs in MC mode.
+          A negative value disables the feature. Applies to Auto, Offboard, and registered
+          external modes that do not require manual control, on multicopters and VTOLs in MC mode.
       type: float
       default: 1
       unit: '1/s'

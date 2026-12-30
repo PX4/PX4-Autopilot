@@ -108,8 +108,7 @@ __END_DECLS
  ************************************************************************************/
 __EXPORT void board_peripheral_reset(int ms)
 {
-	/* off */
-	VTX_9V_EN(false);
+	/* Turn off the 3.3 V sensor supply; VTX power is controlled by manual_control. */
 	VDD_3V3_SENSORS_EN(false);
 
 	board_control_spi_sensors_power(false, 0xffff);
@@ -120,7 +119,6 @@ __EXPORT void board_peripheral_reset(int ms)
 	/* re-enable power */
 	board_control_spi_sensors_power(true, 0xffff);
 	VDD_3V3_SENSORS_EN(true);
-	VTX_9V_EN(true);
 
 	CAM_SWITCH_CAM1;
 }
@@ -223,12 +221,6 @@ __EXPORT int board_app_initialize(uintptr_t arg)
 	if (board_dma_alloc_init() < 0) {
 		syslog(LOG_ERR, "[boot] DMA alloc FAILED\n");
 	}
-
-#  if defined(SERIAL_HAVE_RXDMA)
-	// set up the serial DMA polling at 1ms intervals for received bytes that have not triggered a DMA event.
-	static struct hrt_call serial_dma_call;
-	hrt_call_every(&serial_dma_call, 1000, 1000, (hrt_callout)stm32_serial_dma_poll, NULL);
-#  endif
 
 	/* initial LED state */
 	drv_led_start();

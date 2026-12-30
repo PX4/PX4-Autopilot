@@ -29,37 +29,94 @@ struct UAVCAN_EXPORT CanFrame
     static const uint32_t FlagRTR = 1U << 30;                  ///< Remote transmission request
     static const uint32_t FlagERR = 1U << 29;                  ///< Error frame
 
-    static const uint8_t MaxDataLen = 8;
+    static const uint8_t ClassicMaxDataLen = 8;
+#if UAVCAN_SUPPORT_CANFD
+    static const uint8_t MaxDataLen = 64;
+#else
+    static const uint8_t MaxDataLen = ClassicMaxDataLen;
+#endif
 
     uint32_t id;                ///< CAN ID with flags (above)
     uint8_t data[MaxDataLen];
-    uint8_t dlc;                ///< Data Length Code
+    uint8_t dlc;                ///< Data Length Code; see getDataLength()
+#if UAVCAN_SUPPORT_CANFD
+    bool canfd;                 ///< CAN FD format (FDF); the driver decides on bit rate switching
+#endif
 
     CanFrame() :
         id(0),
         dlc(0)
+#if UAVCAN_SUPPORT_CANFD
+        , canfd(false)
+#endif
     {
         fill(data, data + MaxDataLen, uint8_t(0));
     }
 
-    CanFrame(uint32_t can_id, const uint8_t* can_data, uint8_t data_len) :
+    /**
+     * A CAN FD data length that no DLC encodes exactly is zero-padded up to the next one.
+     */
+    CanFrame(uint32_t can_id, const uint8_t* can_data, uint8_t data_len, bool canfd_frame = false) :
         id(can_id),
-        dlc((data_len > MaxDataLen) ? MaxDataLen : data_len)
+        dlc(0)
+#if UAVCAN_SUPPORT_CANFD
+        , canfd(canfd_frame)
+#endif
     {
         UAVCAN_ASSERT(can_data != UAVCAN_NULLPTR);
-        UAVCAN_ASSERT(data_len == dlc);
-        (void)copy(can_data, can_data + dlc, this->data);
+        const uint8_t max_len = canfd_frame ? MaxDataLen : ClassicMaxDataLen;
+        UAVCAN_ASSERT(data_len <= max_len);
+        const uint8_t len = (data_len > max_len) ? max_len : data_len;
+        fill(data, data + MaxDataLen, uint8_t(0));
+        (void)copy(can_data, can_data + len, this->data);
+        dlc = dataLengthToDlc(len);
     }
 
     bool operator!=(const CanFrame& rhs) const { return !operator==(rhs); }
     bool operator==(const CanFrame& rhs) const
     {
-        return (id == rhs.id) && (dlc == rhs.dlc) && equal(data, data + dlc, rhs.data);
+        return (id == rhs.id) && (dlc == rhs.dlc) && (isCanFd() == rhs.isCanFd()) &&
+               equal(data, data + getDataLength(), rhs.data);
     }
 
     bool isExtended()                  const { return id & FlagEFF; }
     bool isRemoteTransmissionRequest() const { return id & FlagRTR; }
     bool isErrorFrame()                const { return id & FlagERR; }
+
+#if UAVCAN_SUPPORT_CANFD
+    bool isCanFd() const { return canfd; }
+#else
+    bool isCanFd() const { return false; }
+#endif
+
+    /**
+     * Number of data bytes the frame carries. A classic frame with a DLC above 8 carries 8.
+     */
+    uint8_t getDataLength() const
+    {
+        return isCanFd() ? dlcToDataLength(dlc) : ((dlc > ClassicMaxDataLen) ? ClassicMaxDataLen : dlc);
+    }
+
+    static uint8_t dlcToDataLength(uint8_t dlc_code)
+    {
+        static const uint8_t Lengths[16] = { 0, 1, 2, 3, 4, 5, 6, 7, 8, 12, 16, 20, 24, 32, 48, 64 };
+        return Lengths[dlc_code & 0x0FU];
+    }
+
+    /**
+     * Smallest DLC whose data length holds data_length bytes.
+     */
+    static uint8_t dataLengthToDlc(uint8_t data_length)
+    {
+        if (data_length <= 8)  { return data_length; }
+        if (data_length <= 12) { return 9; }
+        if (data_length <= 16) { return 10; }
+        if (data_length <= 20) { return 11; }
+        if (data_length <= 24) { return 12; }
+        if (data_length <= 32) { return 13; }
+        if (data_length <= 48) { return 14; }
+        return 15;
+    }
 
 #if UAVCAN_TOSTRING
     enum StringRepresentation
@@ -189,6 +246,14 @@ public:
      * Arbitration lost should not be treated as a hardware error.
      */
     virtual uint64_t getErrorCount() const = 0;
+
+#if UAVCAN_SUPPORT_CANFD
+    /**
+     * Whether the interface runs CAN FD, so that CAN FD frames can be sent through it.
+     * A classic interface refuses them.
+     */
+    virtual bool isCanFd() const { return false; }
+#endif
 };
 
 /**

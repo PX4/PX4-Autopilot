@@ -83,6 +83,14 @@ The RoboClaw should be connected to a suitable serial (UART) port on the flight 
    приблизно напівшвидкість вперед і 0 = повна зупинка.
    ```
 
+## Симуляція
+
+You can simulate the [Aion R1](../sim_gazebo_gz/vehicles.md#aion-robotics-r1-rover) in [Gazebo](../sim_gazebo_gz/index.md):
+
+```sh
+make px4_sitl gz_r1_rover
+```
+
 ## Дивись також
 
 - [roboclaw](../modules/modules_driver.md#roboclaw) driver

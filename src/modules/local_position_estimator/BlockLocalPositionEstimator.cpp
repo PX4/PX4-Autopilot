@@ -273,12 +273,12 @@ void BlockLocalPositionEstimator::Run()
 	}
 
 	_flowUpdated = (_param_lpe_fusion.get() & FUSE_FLOW) && _sub_flow.update();
-	_gpsUpdated = (_param_lpe_fusion.get() & FUSE_GPS) && _sub_gps.update();
+	_gpsUpdated = (_param_lpe_fusion.get() & FUSE_GPS) && _sub_gnss.update();
 	_visionUpdated = (_param_lpe_fusion.get() & FUSE_VIS_POS) && _sub_visual_odom.update();
 	_mocapUpdated = _sub_mocap_odom.update();
 	_lidarUpdated = (_sub_lidar != nullptr) && _sub_lidar->update();
 	_sonarUpdated = (_sub_sonar != nullptr) && _sub_sonar->update();
-	_landUpdated = landed() && ((_timeStamp - _time_last_land) > 1.0e6f / LAND_RATE);// throttle rate
+	_landUpdated = landed() && (_timeStamp > _time_last_land + static_cast<hrt_abstime>(1.0e6f / LAND_RATE));// throttle rate
 	bool targetPositionUpdated = _sub_landing_target_pose.update();
 
 	// get new data

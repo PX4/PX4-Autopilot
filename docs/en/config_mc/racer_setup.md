@@ -85,7 +85,7 @@ These parameters are important:
 If you use a GPS you can skip this section and use the default estimator.
 Otherwise you should switch to the Q attitude estimator, which works without a magnetometer or barometer.
 
-To enable it set [ATT_EN = 1](../advanced_config/parameter_reference.md#ATT_EN), [EKF2_EN =0 ](../advanced_config/parameter_reference.md#EKF2_EN) and [LPE_EN = 0](../advanced_config/parameter_reference.md#LPE_EN) (for more information see [Switching State Estimators](../advanced/switching_state_estimators.md#how-to-enable-different-estimators)).
+To enable it set [ATT_EN = 1](../advanced_config/parameter_reference.md#ATT_EN), [EKF2_EN = 0](../advanced_config/parameter_reference.md#EKF2_EN) and [LPE_EN = 0](../advanced_config/parameter_reference.md#LPE_EN) (for more information, including how to add the Q estimator to firmware that doesn't include it, see [Switching State Estimators](../advanced/switching_state_estimators.md#how-to-enable-different-estimators)).
 
 Then change the following parameters:
 
@@ -146,6 +146,7 @@ Now do a second round of PID tuning, this time as tight as possible, and also tu
 
 :::tip
 You can use the approach described in [Basic MC PID tuning](../config_mc/pid_tuning_guide_multicopter_basic.md) to tune the frame, but you will need to use the [Advanced Multicopter PID Tuning Guide (Advanced/Detailed)](../config_mc/pid_tuning_guide_multicopter.md#thrust-curve) to understand how to tune the thrust curve.
+:::
 
 ### Airmode
 

@@ -62,24 +62,35 @@ make px4_sitl gazebo-classic
 
 The supported vehicles and `make` commands are listed below (click links to see vehicle images).
 
-::: info
-For the full list of build targets run `make px4_sitl list_vmd_make_targets` (and filter on those that start with `gazebo-classic_`).
-:::
-
 | Vehicle                                                                                                                            | Command                                                   |
 | ---------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------- |
 | [Quadrotor](../sim_gazebo_classic/vehicles.md#quadrotor-default)                                                                   | `make px4_sitl gazebo-classic`                            |
 | [Quadrotor with Optical Flow](../sim_gazebo_classic/vehicles.md#quadrotor-with-optical-flow)                                       | `make px4_sitl gazebo-classic_iris_opt_flow`              |
+| [Quadrotor with Mock Optical Flow](../sim_gazebo_classic/vehicles.md#quadrotor-with-mock-optical-flow)                             | `make px4_sitl gazebo-classic_iris_opt_flow_mockup`       |
 | [Quadrotor with Depth Camera](../sim_gazebo_classic/vehicles.md#quadrotor-with-depth-camera) (forward-facing)                      | `make px4_sitl gazebo-classic_iris_depth_camera`          |
 | [Quadrotor with Depth Camera](../sim_gazebo_classic/vehicles.md#quadrotor-with-depth-camera) (downward-facing)                     | `make px4_sitl gazebo-classic_iris_downward_depth_camera` |
-| [3DR Solo (Quadrotor)](../sim_gazebo_classic/vehicles.md#3dr-solo-quadrotor)                                                       | `make px4_sitl gazebo-classic_solo`                       |
+| [Quadrotor with 2D LIDAR](../sim_gazebo_classic/vehicles.md#quadrotor-with-2d-lidar)                                               | `make px4_sitl gazebo-classic_iris_rplidar`               |
+| [Quadrotor with Foggy LIDAR](../sim_gazebo_classic/vehicles.md#quadrotor-with-foggy-lidar)                                         | `make px4_sitl gazebo-classic_iris_foggy_lidar`           |
+| [Quadrotor with IR-LOCK Sensor](../sim_gazebo_classic/vehicles.md#quadrotor-with-ir-lock-sensor)                                   | `make px4_sitl gazebo-classic_iris_irlock`                |
+| [Quadrotor with Visual Odometry](../sim_gazebo_classic/vehicles.md#quadrotor-with-visual-odometry)                                 | `make px4_sitl gazebo-classic_iris_vision`                |
+| [Quadrotor with Dual GNSS](../sim_gazebo_classic/vehicles.md#quadrotor-with-dual-gnss)                                             | `make px4_sitl gazebo-classic_iris_dual_gps`              |
+| [PX4 Vision (Quadrotor)](../sim_gazebo_classic/vehicles.md#px4-vision-quadrotor)                                                   | `make px4_sitl gazebo-classic_px4vision`                  |
+| [Omnicopter](../sim_gazebo_classic/vehicles.md#omnicopter)                                                                         | `make px4_sitl gazebo-classic_omnicopter`                 |
 | <a id="typhoon_h480"></a>[Typhoon H480 (Hexrotor)](../sim_gazebo_classic/vehicles.md#typhoon-h480-hexrotor) (with video streaming) | `make px4_sitl gazebo-classic_typhoon_h480`               |
 | [Standard Plane](../sim_gazebo_classic/vehicles.md#standard-plane)                                                                 | `make px4_sitl gazebo-classic_plane`                      |
 | [Standard Plane (with catapult launch)](../sim_gazebo_classic/vehicles.md#standard-plane-with-catapult-launch)                     | `make px4_sitl gazebo-classic_plane_catapult`             |
+| [Standard Plane (with camera)](../sim_gazebo_classic/vehicles.md#standard-plane-with-camera)                                       | `make px4_sitl gazebo-classic_plane_cam`                  |
+| [Standard Plane (with LIDAR)](../sim_gazebo_classic/vehicles.md#standard-plane-with-lidar)                                         | `make px4_sitl gazebo-classic_plane_lidar`                |
+| [Advanced Plane](../sim_gazebo_classic/vehicles.md#advanced-plane)                                                                 | `make px4_sitl gazebo-classic_advanced_plane`             |
+| [Glider](../sim_gazebo_classic/vehicles.md#glider)                                                                                 | `make px4_sitl gazebo-classic_glider`                     |
+| [Techpod](../sim_gazebo_classic/vehicles.md#techpod)                                                                               | `make px4_sitl gazebo-classic_techpod`                    |
+| [Believer](../sim_gazebo_classic/vehicles.md#believer)                                                                             | `make px4_sitl gazebo-classic_believer`                   |
 | [Standard VTOL](../sim_gazebo_classic/vehicles.md#standard-vtol)                                                                   | `make px4_sitl gazebo-classic_standard_vtol`              |
 | [Tailsitter VTOL](../sim_gazebo_classic/vehicles.md#tailsitter-vtol)                                                               | `make px4_sitl gazebo-classic_tailsitter`                 |
-| [HippoCampus TUHH (UUV: Unmanned Underwater Vehicle)](../sim_gazebo_classic/vehicles.md#unmanned-underwater-vehicle-uuv-submarine) | `make px4_sitl gazebo-classic_uuv_hippocampus`            |
-| [Boat (USV: Unmanned Surface Vehicle)](../sim_gazebo_classic/vehicles.md#hippocampus-tuhh-uuv)                                     | `make px4_sitl gazebo-classic_boat`                       |
+| [Tiltrotor VTOL](../sim_gazebo_classic/vehicles.md#tiltrotor-vtol)                                                                 | `make px4_sitl gazebo-classic_tiltrotor`                  |
+| [HippoCampus TUHH (UUV: Unmanned Underwater Vehicle)](../sim_gazebo_classic/vehicles.md#hippocampus-tuhh-uuv)                      | `make px4_sitl gazebo-classic_uuv_hippocampus`            |
+| [BlueROV2 Heavy (UUV)](../sim_gazebo_classic/vehicles.md#bluerov2-heavy)                                                           | `make px4_sitl gazebo-classic_uuv_bluerov2_heavy`         |
+| [Boat (USV: Unmanned Surface Vehicle)](../sim_gazebo_classic/vehicles.md#boat-usv)                                                 | `make px4_sitl gazebo-classic_boat`                       |
 | [Cloudship (Airship)](../sim_gazebo_classic/vehicles.md#airship)                                                                   | `make px4_sitl gazebo-classic_cloudship`                  |
 
 ::: info
@@ -331,10 +342,10 @@ An example can be found in the [sonoma_raceway.world](https://github.com/PX4/PX4
     </spherical_coordinates>
 ```
 
-You can test this by spawning a rover in the [Sonoma Raceway World](../sim_gazebo_classic/worlds.md#sonoma-raceway) using the following `make` command (note that spawning takes longer the first time as the model needs to be downloaded from the model database):
+You can test this by spawning a vehicle in the [Sonoma Raceway World](../sim_gazebo_classic/worlds.md#sonoma-raceway) using the following `make` command (note that spawning takes longer the first time as the model needs to be downloaded from the model database):
 
 ```sh
-make px4_sitl gazebo-classic_rover__sonoma_raceway
+make px4_sitl gazebo-classic_iris__sonoma_raceway
 ```
 
 The video below shows that the location of the environment is aligned with the world:
@@ -409,26 +420,6 @@ or a quadrotor with a downward-facing depth camera:
 ```sh
 make px4_sitl gazebo-classic_iris_downward_depth_camera
 ```
-
-## Simulated Parachute/Flight Termination
-
-_Gazebo Classic_ can be used to simulate deploying a [parachute](../peripherals/parachute.md) during [Flight Termination](../advanced_config/flight_termination.md) (flight termination is triggered by the PWM command that is simulated in _Gazebo Classic_).
-
-The `if750a` target has a parachute attached to the vehicle.
-To simulate the vehicle, run the following command:
-
-```sh
-make px4_sitl gazebo-classic_if750a
-```
-
-To put the vehicle into flight termination state, you can force it to fail a [safety check](../config/safety.md) that has flight termination set as the failsafe action.
-For example, you could do this by forcing a [Geofence violation](../config/safety.md#geofence-failsafe).
-
-For more information see:
-
-- [Flight Termination](../advanced_config/flight_termination.md)
-- [Parachute](../peripherals/parachute.md)
-- [Safety Configuration (Failsafes)](../config/safety.md)
 
 ## Video Streaming
 

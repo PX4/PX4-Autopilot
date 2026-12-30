@@ -19,7 +19,7 @@ Older versions should work, though the precise versions are not known.
 To install the PX4 bootloader using the _Betaflight Configurator_:
 
 1. Download or build [bootloader firmware](#bootloader-firmware) for the board you want to flash.
-1. Download the [Betaflight Configurator](https://github.com/betaflight/betaflight-configurator/releases) for your platform.
+1. Download the [Betaflight Configurator](https://github.com/betaflight/betaflight-app/releases) for your platform.
 
    :::tip
    If using the _Chrome_ web browser, a simple cross-platform alternative is to install the configurator as an [extension from here](https://chromewebstore.google.com/detail/betaflight-configurator/kdaghagfopacdngbohiknlhcocjccjao?pli=1).

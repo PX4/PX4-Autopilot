@@ -20,6 +20,14 @@ The Zenoh-based middleware consists of a client running on PX4 and a Zenoh route
 The router acts as a broker and discovery service, enabling PX4 to publish and subscribe to topics in the global Zenoh data space.
 This allows seamless integration with ROS 2 nodes using [`rmw_zenoh`](https://github.com/ros2/rmw_zenoh), and supports flexible deployment across distributed systems.
 
+:::warning
+The Zenoh transport is unauthenticated and reaches uORB directly, so the Zenoh network must be kept isolated.
+Connect the flight controller to the companion over a dedicated Ethernet cable, not over a shared or wireless network.
+A direct cable is not enough on its own: the router republishes into the Zenoh network, so the router must also not be reachable from other networks.
+If the data has to leave the companion, securing it is up to the integrator.
+See [Security](../security/index.md) for more.
+:::
+
 ![Architecture PX4 Zenoh-Pico with ROS 2](../../assets/middleware/zenoh/architecture-px4-zenoh.svg)
 
 The client is the _PX4 Zenoh-Pico Node_ referred to above, which is implemented in the [PX4 `zenoh` module](../modules/modules_driver.md#zenoh).
@@ -74,10 +82,15 @@ The table below shows some of the PX4 targets that include Zenoh by default.
 | `nxp_tropic-community` |                                                                                                                |
 | `nxp_mr-tropic`        |                                                                                                                |
 | `nxp_mr-canhubk344`    |                                                                                                                |
-| `px4_sitl_zenoh`       | Zenoh-enabled simulation build                                                                                 |
+| `px4_sitl_default`     | Simulation build, also includes uXRCE-DDS (see below)                                       |
+| `px4_sitl_sih`         | SIH simulation build, also includes uXRCE-DDS (see below)                                   |
+| `px4_sitl_zenoh`       | Zenoh-only simulation build                                                                                    |
 | `px4_fmu-v6x_zenoh`    | Zenoh-enabled firmware for FMUv6X                                                                              |
 
 Zenoh is not included in the default `px4_fmu-` targets for any firmware other than `px4_fmu-v6xrt` (`px4_sitl_zenoh` and `px4_fmu-v6x_zenoh` [are build variants](../dev_setup/building_px4.md#px4-make-build-targets)).
+
+The SITL builds, including the [prebuilt SITL packages and containers](../simulation/px4_sitl_prebuilt_packages.md#ros-2-integration), include both Zenoh and uXRCE-DDS and run one of them.
+Select Zenoh at startup with the `PX4_ROS2_MIDDLEWARE=zenoh` environment variable, or by setting `ZENOH_ENABLE` as described below.
 
 :::tip
 You can check if Zenoh is present at runtime by using QGroundControl to [find the parameter](../advanced_config/parameters.md#finding-a-parameter) [ZENOH_ENABLE](../advanced_config/parameter_reference.md#ZENOH_ENABLE).
@@ -98,6 +111,7 @@ When this is disabled, PX4 uses only global publisher option parameters, and per
 ### Enable Zenoh on PX4 Startup
 
 Set the [ZENOH_ENABLE](../advanced_config/parameter_reference.md#ZENOH_ENABLE) parameter to `1` to enable Zenoh on PX4 startup.
+In simulation, this also stops the uXRCE-DDS client from starting.
 
 ### Configure Zenoh Network
 
@@ -110,7 +124,8 @@ If you're using a different IP for the Zenoh daemon, run the following command (
 zenoh config net client tcp/10.41.10.1:7447#iface=eth0
 ```
 
-Note that for the simulation target with Zenoh (`px4_sitl_zenoh`) you won't need to make any changes because the default IP address of the Zenoh daemon is set to `localhost`.
+Note that for the simulation targets you won't need to make any changes because the default IP address of the Zenoh daemon is set to `localhost`.
+In simulation, you can also set the `PX4_ZENOH_LOCATOR` environment variable (for example `PX4_ZENOH_LOCATOR=tcp/192.168.1.5:7447`), which applies this command at startup.
 
 :::warning
 Any changes to the network configuration require a PX4 system reboot to take effect.
@@ -137,6 +152,23 @@ This folder contains three key files:
 - **`net.txt`** – Defines the **Zenoh network configuration**.
 - **`pub.csv`** – Maps **uORB topics to ROS 2 topics** (used for publishing).
 - **`sub.csv`** – Maps **ROS 2 topics to uORB topics** (used for subscribing).
+
+#### Out-of-Tree Messages
+
+[Out-of-tree uORB messages](../advanced/out_of_tree_modules.md#out-of-tree-uorb-message-definitions) listed in `$EXTERNAL_MODULES_LOCATION/msg/dds_topics.yaml` are added to the default configuration too, with the same file format as for [uXRCE-DDS](../middleware/uxrce_dds.md#out-of-tree-messages).
+The file feeds both bridges, so it should only list out-of-tree topics: a topic that a bridge already has in the same list stops that bridge's build.
+The build also adds a `CONFIG_ZENOH_PUBSUB_<MESSAGE>` KConfig key for each out-of-tree message, named after the message file in upper snake case.
+It is enabled with the other topics when `CONFIG_ZENOH_PUBSUB_ALL` is selected (the default).
+With the Minimal or Custom selection, enable it in the board's KConfig file, for example for `MyMessage.msg`:
+
+```txt
+CONFIG_ZENOH_PUBSUB_MY_MESSAGE=y
+```
+
+Every capital letter in the file name starts a new word, so `MyGPSData.msg` gives `CONFIG_ZENOH_PUBSUB_MY_G_P_S_DATA`.
+
+On the ROS 2 side, the messages must be part of `px4_msgs`, since the Zenoh key expression always uses the `px4_msgs` type namespace.
+`Tools/copy_to_ros_ws.sh <ros_ws_dir> <external_modules_location>` copies them there.
 
 #### Publisher Options
 
@@ -172,8 +204,11 @@ The main operations and their commands are:
 - Publish a uORB topic to a Zenoh topic:
 
   ```sh
-  zenoh config add publisher <zenoh_topic> <uorb_topic> [uorb_instance]
+  zenoh config add publisher <zenoh_topic> <uorb_topic> [uorb_instance] [rate_limit]
   ```
+
+  `rate_limit` is the maximum publication rate in Hz, or `0` for an unlimited rate.
+  If omitted, the rate is limited to 250 Hz, as for the [uXRCE-DDS client](uxrce_dds.md).
 
   When `CONFIG_ZENOH_PUB_OPTION_OVERRIDE=y`, publisher options can also be passed:
 
@@ -209,6 +244,46 @@ The main operations and their commands are:
 
 After modifying the mappings, reboot PX4 to apply the changes.
 The updated configuration will be loaded from the SD card during startup.
+
+### Rate Limits
+
+PX4 publishes each uORB topic on Zenoh at most at its rate limit: updates that come sooner are skipped.
+The default rate limits are taken from the `rate_limit` (Hz) property of the publications in the
+[dds_topics.yaml](https://github.com/PX4/PX4-Autopilot/blob/main/src/modules/zenoh/dds_topics.yaml)
+of the zenoh module, with the same meaning as for the [uXRCE-DDS client](uxrce_dds.md):
+a publication without `rate_limit` is limited to 250 Hz, and `rate_limit: 0` (or `unlimited`) disables rate limiting.
+`zenoh config` and `zenoh status` show the rate limit of each publisher.
+
+:::note
+The default configuration is only written when there is none on the SD card.
+Publishers of an existing `pub.csv` without rate limits are limited to 250 Hz: delete `pub.csv` and reboot to use the default rate limits.
+:::
+
+### Customizing the Namespace {#namespace}
+
+<Badge type="tip" text="main (PX4 v2.0)" />
+
+A namespace is a prefix that is added to all topic names of a vehicle.
+For example, with the namespace `uav_1` the topic `/fmu/out/vehicle_status` becomes `/uav_1/fmu/out/vehicle_status`.
+
+Namespaces are needed when several vehicles are on the same network.
+Without one, all vehicles use the same `/fmu/` topics, so their data is mixed.
+
+Set the namespace in one of these ways:
+
+- Start the client with the `-n` option, on real vehicles and in simulation:
+
+  ```sh
+  zenoh start -n uav_1
+  ```
+
+- Set [ZENOH_NS_IDX](../advanced_config/parameter_reference.md#ZENOH_NS_IDX) to a value between 0 and 9999 to use the namespace `uav_<index>` when the client is started without `-n`.
+
+- In simulation, instances above 0 get `uav_<instance>` automatically.
+  The environment variable `PX4_ZENOH_NS` sets another namespace, or none if it is empty.
+
+The namespace is added to every topic of `pub.csv` and `sub.csv` when the client starts, so all vehicles can use the same mapping.
+It is not checked: use a ROS 2 name (letters, digits and `_`, not starting with a digit) of at most 30 characters, without a leading or trailing `/`.
 
 ## Communicating with PX4 from ROS 2 via Zenoh
 

@@ -130,7 +130,12 @@ public:
 	UavcanMixingInterfaceESC(pthread_mutex_t &node_mutex, UavcanEscController &esc_controller)
 		: OutputModuleInterface(MODULE_NAME "-actuators-esc", px4::wq_configurations::uavcan),
 		  _node_mutex(node_mutex),
-		  _esc_controller(esc_controller) {}
+		  _esc_controller(esc_controller)
+	{
+		int32_t signed_mask = 0;
+		param_get(param_find("UAVCAN_EC_SIGNED"), &signed_mask);
+		_signed_mask = static_cast<uint32_t>(signed_mask);
+	}
 
 	bool updateOutputs(float outputs[MAX_ACTUATORS], unsigned num_outputs, unsigned num_control_groups_updated) override;
 
@@ -147,6 +152,8 @@ private:
 	pthread_mutex_t &_node_mutex;
 	UavcanEscController &_esc_controller;
 	MixingOutput _mixing_output{"UAVCAN_EC", UavcanEscController::MAX_ACTUATORS, *this, MixingOutput::SchedulingPolicy::Auto, false, false};
+	uint32_t _signed_mask{0};
+	uint32_t _signed_non_motor_mask{0};
 };
 
 /**
@@ -209,11 +216,12 @@ public:
 	typedef UAVCAN_DRIVER::CanInitHelper<RxQueueLenPerIface> CanInitHelper;
 	enum eServerAction : int {None, Start, Stop, CheckFW, Busy};
 
-	UavcanNode(uavcan::ICanDriver &can_driver, uavcan::ISystemClock &system_clock);
+	UavcanNode(uavcan::ICanDriver &can_driver, uavcan::ISystemClock &system_clock, uavcan::NodeID node_id, uint32_t bitrate);
 
 	virtual		~UavcanNode();
 
 	static int	start(uavcan::NodeID node_id, uint32_t bitrate);
+	static int	stop();
 
 	uavcan::Node<>	&get_node() { return _node; }
 
@@ -241,6 +249,12 @@ private:
 	int		init(uavcan::NodeID node_id, UAVCAN_DRIVER::BusEvent &bus_events);
 
 	void publish_can_interface_statuses();
+
+	/**
+	 * Estimates the bus load of an interface from its frame counters and warns once when it stays high.
+	 * @return the filtered estimate, a fraction of the bitrate
+	 */
+	float check_bus_load(uint8_t iface, uint64_t frames, hrt_abstime now);
 	void publish_node_statuses();
 
 	void apply_can_failure_injection();
@@ -261,6 +275,14 @@ private:
 	uavcan_node::Allocator	 _pool_allocator;
 
 	bool                    _node_init{false};
+	int                     _can_init_error{0};		///< last CAN driver init error reported
+	const uavcan::NodeID	_node_id;			///< node ID, validated by uavcan_main()
+	const uint32_t		_bitrate;			///< CAN bit rate in bit/s
+#if UAVCAN_SUPPORT_CANFD
+	uint32_t		_fd_data_bitrates[UAVCAN_NUM_IFACES] {};	///< CAN FD data bit rate per interface, 0 for classic
+
+	void loadCanFdDataBitRates();
+#endif
 	uavcan::Node<>			_node;				///< library instance
 	pthread_mutex_t			_node_mutex;
 
@@ -323,6 +345,8 @@ private:
 		void (UavcanNode::*)(const uavcan::ServiceCallResult<uavcan::protocol::RestartNode> &)> RestartNodeCallback;
 
 	void cb_setget(const uavcan::ServiceCallResult<uavcan::protocol::param::GetSet> &result);
+	void cb_save_params(const uavcan::ServiceCallResult<uavcan::protocol::param::ExecuteOpcode> &result);
+	void cb_reset_node(const uavcan::ServiceCallResult<uavcan::protocol::RestartNode> &result);
 
 	uORB::SubscriptionInterval	_parameter_update_sub{ORB_ID(parameter_update), 1_s};
 	uORB::Subscription _vcmd_sub{ORB_ID(vehicle_command)};
@@ -336,12 +360,32 @@ private:
 
 	orb_advert_t _can_status_pub_handles[UAVCAN_NUM_IFACES] = {nullptr};
 
+	struct BusLoad {
+		uint64_t frames{0};
+		hrt_abstime last_update{0};
+		float load{0.f}; ///< filtered, fraction of the bitrate
+		bool warned{false};
+	};
+
+	BusLoad _bus_load[UAVCAN_NUM_IFACES] {};
+
 	// array of NodeIDs, each index maps to uORB index
 	orb_advert_t _node_status_pub_handles[ORB_MULTI_MAX_INSTANCES] = {nullptr};
 	uint8_t _node_status_uorb_index_map[ORB_MULTI_MAX_INSTANCES] = {};
 
 	hrt_abstime _last_can_status_pub{0};
 	hrt_abstime _last_node_status_pub{0};
+
+#if defined(UAVCAN_SOCKETCAN_NUTTX)
+	// SocketCAN has no transmit-complete event, so while frames wait for a mailbox the node also runs on this timer
+	static constexpr uint32_t TxRespinIntervalUs = 250;
+	struct hrt_call _tx_respin_call {};
+	uint32_t _tx_respin_frames[UAVCAN_NUM_IFACES] {};
+	hrt_abstime _tx_respin_progress[UAVCAN_NUM_IFACES] {};
+
+	void schedule_tx_respin();
+	static void tx_respin_trampoline(void *arg);
+#endif
 
 	/*
 	 * The MAVLink parameter bridge needs to know the maximum parameter index

@@ -62,8 +62,7 @@ void RangeFinderConsistencyCheck::update(float dist_bottom, float dist_bottom_va
 
 	const float normalized_innov_sq = (_innov * _innov) / _innov_var;
 	_test_ratio = normalized_innov_sq / (_gate * _gate);
-	_signed_test_ratio_lpf.setParameters(static_cast<uint64_t>(dt * 1e6f),
-					     static_cast<uint64_t>(_signed_test_ratio_tau * 1e6f));
+	_signed_test_ratio_lpf.setParameters(dt, _signed_test_ratio_tau);
 	const float signed_test_ratio = matrix::sign(_innov) * _test_ratio;
 	_signed_test_ratio_lpf.update(signed_test_ratio);
 
@@ -78,7 +77,7 @@ void RangeFinderConsistencyCheck::updateConsistency(float vz, uint64_t time_us)
 	if (fabsf(_signed_test_ratio_lpf.getState()) >= 1.f) {
 		uint64_t timeout_us = _signed_test_ratio_tau * 1e6f;
 
-		if ((time_us - _time_last_horizontal_motion) > timeout_us) {
+		if (time_us > _time_last_horizontal_motion + timeout_us) {
 			_is_kinematically_consistent = false;
 			_time_last_inconsistent_us = time_us;
 		}
@@ -86,7 +85,7 @@ void RangeFinderConsistencyCheck::updateConsistency(float vz, uint64_t time_us)
 	} else {
 		if ((fabsf(vz) > _min_vz_for_valid_consistency)
 		    && (_test_ratio < 1.f)
-		    && ((time_us - _time_last_inconsistent_us) > _consistency_hyst_time_us)
+		    && (time_us > _time_last_inconsistent_us + _consistency_hyst_time_us)
 		   ) {
 			_is_kinematically_consistent = true;
 		}

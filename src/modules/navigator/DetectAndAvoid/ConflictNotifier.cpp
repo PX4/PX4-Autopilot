@@ -156,7 +156,7 @@ bool ConflictNotifier::must_notify(const uint8_t current_conflict_level, const h
 {
 	const bool current_lvl_requires_warning = level_requires_warning(warning_levels_mask, current_conflict_level);
 	const bool time_to_notify = (time_last_notified == 0)
-				    || (interval > 0 && (hrt_absolute_time() - time_last_notified) > interval);
+				    || (interval > 0 && (hrt_absolute_time() > time_last_notified + interval));
 
 	// Force notification if conflict level changed and at least one of the levels requires notifications.
 	const bool prev_action_requires_warning = previous_conflict_level != 0
@@ -228,8 +228,7 @@ void ConflictNotifier::notify_traffic_ignored(const conflict_info_s &conflict_in
 
 void ConflictNotifier::notify_traffic_removed(const conflict_info_s &conflict_info, const RemoveBufferCause cause)
 {
-	const uint32_t time_since_last_comm = static_cast<uint32_t>((hrt_absolute_time() -
-					      conflict_info.latest_update_timestamp) / 1_s);
+	const uint32_t time_since_last_comm = static_cast<uint32_t>((hrt_absolute_time() - conflict_info.latest_update_timestamp) / 1_s);
 
 	char encoded_id_str[kUtmGuidMsgLength];
 	conflict_info.encoded_id.to_string(encoded_id_str, sizeof(encoded_id_str));
@@ -393,7 +392,7 @@ void ConflictNotifier::notify_action_on_ground(const NotifyLandedActCause cause)
 		break;
 
 	case NotifyLandedActCause::kConflictAndDisarmed:
-		blocked_action = "arm";
+		blocked_action = "arm vehicle";
 		log_level = events::Log::Warning;
 		break;
 

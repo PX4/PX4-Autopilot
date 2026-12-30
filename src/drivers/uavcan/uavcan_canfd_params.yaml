@@ -1,0 +1,22 @@
+module_name: uavcan
+parameters:
+- group: UAVCAN
+  definitions:
+    UAVCAN_FD_RATE${i}:
+      description:
+        short: CAN${i} CAN FD data bit rate
+        long: UAVCAN_BITRATE sets the arbitration rate. Every node on the bus must support CAN FD. A rate the board's CAN clock can't make leaves the port classic and logs an error.
+      type: enum
+      values:
+        0: Classic CAN
+        1000000: 1 Mbit/s
+        2000000: 2 Mbit/s
+        4000000: 4 Mbit/s
+        5000000: 5 Mbit/s
+        8000000: 8 Mbit/s
+      default: 0
+      reboot_required: true
+      num_instances:
+        kconfig: BOARD_UAVCAN_INTERFACES
+        default: 2
+      instance_start: 1

@@ -119,7 +119,6 @@ Make sure the motors do not overheat with the changed settings.
   Make sure to use the right props, as there is a CCW and a CW version.
 - Parameters:
   - Change the desaturation logic for better attitude tracking: set [CA_METHOD](../advanced_config/parameter_reference.md#CA_METHOD) to 0.
-  - Disable failure detection: set [FD_FAIL_P](../advanced_config/parameter_reference.md#FD_FAIL_P) and [FD_FAIL_R](../advanced_config/parameter_reference.md#FD_FAIL_R) to 0.
 - [This file](https://github.com/PX4/PX4-Autopilot/raw/main/docs/assets/airframes/multicopter/omnicopter/omnicopter.params) contains all the relevant parameters.
 
 ## 视频
@@ -128,7 +127,17 @@ Make sure the motors do not overheat with the changed settings.
 
 ## 仿真
 
-There is an omnicopter simulation target in Gazebo Classic:
+### Gazebo
+
+Start the [omnicopter](../sim_gazebo_gz/vehicles.md#omnicopter) in [Gazebo](../sim_gazebo_gz/index.md):
+
+```sh
+make px4_sitl gz_omnicopter
+```
+
+### Gazebo Classic
+
+Start the omnicopter in [Gazebo Classic](../sim_gazebo_classic/index.md):
 
 ```sh
 make px4_sitl gazebo-classic_omnicopter

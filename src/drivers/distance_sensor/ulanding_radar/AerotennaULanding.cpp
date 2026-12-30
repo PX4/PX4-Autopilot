@@ -48,10 +48,14 @@ AerotennaULanding::AerotennaULanding(const char *port, uint8_t rotation) :
 	device::Device::DeviceId device_id;
 	device_id.devid_s.bus_type = device::Device::DeviceBusType_SERIAL;
 
-	uint8_t bus_num = atoi(&_port[strlen(_port) - 1]); // Assuming '/dev/ttySx'
+	const size_t port_len = strlen(_port);
 
-	if (bus_num < 10) {
-		device_id.devid_s.bus = bus_num;
+	if (port_len > 0) {
+		uint8_t bus_num = atoi(&_port[port_len - 1]); // Assuming '/dev/ttySx'
+
+		if (bus_num < 10) {
+			device_id.devid_s.bus = bus_num;
+		}
 	}
 
 	_px4_rangefinder.set_device_id(device_id.devid);
@@ -146,7 +150,7 @@ int AerotennaULanding::collect()
 int AerotennaULanding::open_serial_port(const speed_t speed)
 {
 	// File descriptor initialized?
-	if (_file_descriptor > 0) {
+	if (_file_descriptor >= 0) {
 		PX4_DEBUG("serial port already open");
 		return PX4_OK;
 	}
@@ -164,6 +168,7 @@ int AerotennaULanding::open_serial_port(const speed_t speed)
 
 	if (!isatty(_file_descriptor)) {
 		PX4_WARN("not a serial device");
+		close_serial_port();
 		return PX4_ERROR;
 	}
 
@@ -188,7 +193,7 @@ int AerotennaULanding::open_serial_port(const speed_t speed)
 
 	if (termios_state < 0) {
 		PX4_ERR("CFG: %d ISPD", termios_state);
-		::close(_file_descriptor);
+		close_serial_port();
 		return PX4_ERROR;
 	}
 
@@ -197,7 +202,7 @@ int AerotennaULanding::open_serial_port(const speed_t speed)
 
 	if (termios_state < 0) {
 		PX4_ERR("CFG: %d OSPD", termios_state);
-		::close(_file_descriptor);
+		close_serial_port();
 		return PX4_ERROR;
 	}
 
@@ -206,7 +211,7 @@ int AerotennaULanding::open_serial_port(const speed_t speed)
 
 	if (termios_state < 0) {
 		PX4_ERR("baud %d ATTR", termios_state);
-		::close(_file_descriptor);
+		close_serial_port();
 		return PX4_ERROR;
 	}
 
@@ -216,6 +221,13 @@ int AerotennaULanding::open_serial_port(const speed_t speed)
 
 void AerotennaULanding::Run()
 {
+	if (_stop_requested.load()) {
+		ScheduleClear();
+		close_serial_port();
+		_stopped.store(true);
+		return;
+	}
+
 	// Ensure the serial port is open.
 	open_serial_port();
 
@@ -224,17 +236,34 @@ void AerotennaULanding::Run()
 
 void AerotennaULanding::start()
 {
+	_stop_requested.store(false);
+	_stopped.store(false);
+
 	// Schedule the driver at regular intervals.
 	ScheduleOnInterval(ULANDING_MEASURE_INTERVAL, 0);
 }
 
 void AerotennaULanding::stop()
 {
-	// Ensure the serial port is closed.
-	::close(_file_descriptor);
+	// The serial port is opened in Run() on the work queue. File descriptors are
+	// per task group on NuttX, so it must also be closed there and not from the
+	// shell calling stop. Let Run() close it and wait until it has.
+	_stop_requested.store(true);
+	ScheduleNow();
 
-	// Clear the work queue schedule.
+	for (int i = 0; i < 100 && !_stopped.load(); i++) {
+		px4_usleep(10000);
+	}
+
 	ScheduleClear();
+}
+
+void AerotennaULanding::close_serial_port()
+{
+	if (_file_descriptor >= 0) {
+		::close(_file_descriptor);
+		_file_descriptor = -1;
+	}
 }
 
 void AerotennaULanding::print_info()

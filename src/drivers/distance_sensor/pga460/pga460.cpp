@@ -491,7 +491,7 @@ Ultrasonic range finder driver that handles the communication with the device an
 
 This driver is implemented as a NuttX task. This Implementation was chosen due to the need for polling on a message
 via UART, which is not supported in the work_queue. This driver continuously takes range measurements while it is
-running. A simple algorithm to detect false readings is implemented at the driver levelin an attemptto improve
+running. A simple algorithm to detect false readings is implemented at the driver level in an attempt to improve
 the quality of data that is being published. The driver will not publish data at all if it deems the sensor data
 to be invalid or unstable.
 )DESCR_STR");

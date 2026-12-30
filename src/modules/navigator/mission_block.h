@@ -34,7 +34,7 @@
  * @file mission_block.h
  *
  * Base class for Mission class and special flight modes like
- * RTL, Land, Loiter, Takeoff, Geofence, etc.
+ * Return, Land, Loiter, Takeoff, Geofence, etc.
  *
  * @author Julian Oes <julian@oes.ch>
  */
@@ -45,6 +45,7 @@
 #include "navigation.h"
 
 #include <drivers/drv_hrt.h>
+#include <lib/altitude_reference/AltitudeReference.hpp>
 #include <systemlib/mavlink_log.h>
 #include <uORB/Publication.hpp>
 #include <uORB/topics/mission.h>
@@ -89,7 +90,7 @@ public:
 	 *
 	 * @param mission_item	the mission item of interest
 	 * @param home_alt	the home altitude in [m AMSL].
-	 * @return Mission item altitude in [m AMSL]
+	 * @return Mission item altitude in [m AMSL], NAN for a terrain-relative item: the terrain below it is unknown
 	 */
 	static float get_absolute_altitude_for_item(const  mission_item_s &mission_item, float home_alt);
 
@@ -122,6 +123,11 @@ public:
 	void updateFailsafeChecks() override;
 
 protected:
+#if defined(CONFIG_MODULES_VISION_TARGET_ESTIMATOR) && CONFIG_MODULES_VISION_TARGET_ESTIMATOR
+	/** Steer the current takeoff setpoint onto the landing target when precision takeoff is enabled */
+	void update_precision_takeoff(const hrt_abstime now);
+#endif // CONFIG_MODULES_VISION_TARGET_ESTIMATOR
+
 	/**
 	 * @brief heading mode for setting navigation items
 	 *
@@ -163,6 +169,11 @@ protected:
 	void setLoiterItemCommonFields(struct mission_item_s *item);
 
 	/**
+	 * Publish a setpoint that holds a course (ground track) at an altitude, without a position target
+	 */
+	void publishCourseHoldSetpoint(float course_rad, float altitude_amsl);
+
+	/**
 	 * Set a takeoff mission item
 	 */
 	void set_takeoff_item(struct mission_item_s *item, float abs_altitude);
@@ -191,7 +202,15 @@ protected:
 
 	void setLandMissionItem(mission_item_s &item, const PositionYawSetpoint &pos_yaw_sp) const;
 
-	void startPrecLand(uint16_t land_precision);
+	/**
+	 * Start precision landing at the current mission item's position.
+	 * @param ground_alt_amsl ground altitude [m AMSL] at the landing point, NAN if unknown
+	 */
+	void startPrecLand(float ground_alt_amsl);
+
+	/** Start precision landing, taking the current mission item's altitude as the ground altitude. */
+	void startPrecLand() { startPrecLand(get_absolute_altitude_for_item(_mission_item)); }
+
 	void updateAltToAvoidTerrainCollisionAndRepublishTriplet(const mission_item_s &mission_item);
 
 	/**
@@ -208,6 +227,8 @@ protected:
 	 */
 	void issue_command(const mission_item_s &item);
 
+	static void send_front_transition_skipped();
+
 	/**
 	 * [s] Get the time to stay that's specified in the mission item
 	 */
@@ -215,12 +236,33 @@ protected:
 
 	float get_absolute_altitude_for_item(const mission_item_s &mission_item) const;
 
+
+	/**
+	 * As get_absolute_altitude_for_item(), but a terrain-relative item is resolved with the terrain altitude where
+	 * the vehicle currently is
+	 *
+	 * @return [m AMSL] NAN if unknown, e.g. a terrain-relative item without a valid terrain estimate
+	 */
+	float get_absolute_altitude_for_item_with_terrain(const mission_item_s &mission_item) const;
+
+	/**
+	 * @return [m AMSL] Altitude the setpoint commands, a terrain-relative one with the terrain altitude where the
+	 * vehicle currently is, the vehicle altitude if unknown
+	 */
+	float get_setpoint_altitude_amsl(const position_setpoint_s &setpoint) const;
+
+	/**
+	 * Vehicle and terrain altitude to resolve setpoint altitudes with
+	 */
+	AltitudeReference altitudeReference() const;
+
 	mission_item_s _mission_item{}; // Current mission item that is being executed
 
 	bool _waypoint_position_reached{false};
 	bool _waypoint_yaw_reached{false};
 
 	hrt_abstime _time_wp_reached{0};
+	hrt_abstime _time_item_started{0}; ///< first reached check of the current item, i.e. when its heading got commanded
 
 	// Mission items that have a timeout to allow the payload e.g. gripper, winch, gimbal executing the command see item_has_timeout()
 	hrt_abstime _timestamp_command_timeout{0}; ///< Timestamp when the current item_has_timeout() command was started

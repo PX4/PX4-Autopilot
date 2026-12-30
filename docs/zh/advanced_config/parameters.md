@@ -64,7 +64,7 @@ This is a problem (in particular) for _FMUv2 firmware_, which omits many modules
 
 - Check if you can update your board to run FMUv3 firmware, which includes all modules: [Firmware > FMUv2 Bootloader Update](../config/firmware.md#bootloader)
 - If your board can only run FMUv2 firmware you will need to [rebuild PX4](../dev_setup/building_px4.md) with the missing modules enabled.
-  You need reconfigure the PX4 firmware itself through make px4_fmuv2_default boardconfig where you can enabled/disable modules.
+  You need to reconfigure the PX4 firmware itself through [`make px4_fmu-v2_default boardconfig`](../hardware/porting_guide_config.md#px4-menuconfig-setup), where you can enable/disable modules.
 
   ::: info
   You may also need to disable other modules in order to fit the rebuilt firmware into 1MB flash.
@@ -76,8 +76,7 @@ This is a problem (in particular) for _FMUv2 firmware_, which omits many modules
 
 ## 更改参数
 
-要更改参数的值，请单击组或搜索列表中的参数行。
-单击后屏幕侧边会显示一个对话框，您在其中更改参数的值（这个对话框还提供了该参数的额外细节信息——包括是否需要重启才能使参数生效）。
+要更改参数的值，请单击组或搜索列表中的参数行。单击后屏幕侧边会显示一个对话框，您在其中更改参数的值（这个对话框还提供了该参数的额外细节信息——包括是否需要重启才能使参数生效）。
 
 ![Changing a parameter value](../../assets/qgc/setup/parameters/parameters_changing.png)
 

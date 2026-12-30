@@ -85,7 +85,7 @@ In particular, set the [Airframe](../config/airframe.md) that most closely match
 Якщо ви використовуєте GPS, ви можете пропустити цей розділ і використовувати типовий оцінювач.
 В іншому випадку вам слід перейти на оцінювач відносин Q, який працює без магнітометра або барометра.
 
-To enable it set [ATT_EN = 1](../advanced_config/parameter_reference.md#ATT_EN), [EKF2_EN =0 ](../advanced_config/parameter_reference.md#EKF2_EN) and [LPE_EN = 0](../advanced_config/parameter_reference.md#LPE_EN) (for more information see [Switching State Estimators](../advanced/switching_state_estimators.md#how-to-enable-different-estimators)).
+To enable it set [ATT_EN = 1](../advanced_config/parameter_reference.md#ATT_EN), [EKF2_EN = 0](../advanced_config/parameter_reference.md#EKF2_EN) and [LPE_EN = 0](../advanced_config/parameter_reference.md#LPE_EN) (for more information, including how to add the Q estimator to firmware that doesn't include it, see [Switching State Estimators](../advanced/switching_state_estimators.md#how-to-enable-different-estimators)).
 
 Потім змініть наступні параметри:
 
@@ -146,6 +146,7 @@ For information see: [Filter/Control Latency Tuning](../config_mc/filter_tuning.
 
 :::tip
 You can use the approach described in [Basic MC PID tuning](../config_mc/pid_tuning_guide_multicopter_basic.md) to tune the frame, but you will need to use the [Advanced Multicopter PID Tuning Guide (Advanced/Detailed)](../config_mc/pid_tuning_guide_multicopter.md#thrust-curve) to understand how to tune the thrust curve.
+:::
 
 ### Режим польоту
 

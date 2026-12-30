@@ -11,8 +11,11 @@ parameters:
       description:
         short: Max motor RPM for neural network normalization
         long: The maximum RPM of the motors. Used to normalize the output of the neural
-          network
+          network. Has to be above MC_NN_MIN_RPM. Together with MC_NN_THRST_COEF it
+          sets the part of the action range the motor can reproduce, which the module
+          reports at startup.
       type: int32
+      unit: rpm
       default: 22000
       min: 0
       max: 80000
@@ -20,8 +23,9 @@ parameters:
       description:
         short: Min motor RPM for neural network normalization
         long: The minimum RPM of the motors. Used to normalize the output of the neural
-          network
+          network. Actions that ask for less than this idle the motor.
       type: int32
+      unit: rpm
       default: 1000
       min: 0
       max: 80000
@@ -32,11 +36,14 @@ parameters:
           neural network. Divided by 100 000
       type: float
       default: 1.2
-      min: 0.0
+      min: 0.01
       max: 5.0
     MC_NN_MANL_CTRL:
       description:
         short: Enable or disable setting the trajectory setpoint with manual control
+        long: When enabled, the mode requires manual control input to arm or to be
+          selected. When disabled, moving the sticks switches out of the mode (see
+          MAN_OVERRIDE_SPD).
       type: boolean
       default: 1
       reboot_required: true

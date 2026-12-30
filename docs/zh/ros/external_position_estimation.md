@@ -1,6 +1,6 @@
 # 利用视觉或运动捕捉系统进行位置估计
 
-可视惯性测距（VIO）和运动捕捉（MOCAP）系统允许载具在全局位置源不可用或不可靠时（例如在室内，或在桥下飞行时）导航。 等等……
+可视惯性测距（VIO）和运动捕捉（MOCAP）系统允许载具在全局位置源不可用或不可靠时（例如在室内，或在桥下飞行时）导航。等等……
 
 Both VIO and MoCap determine a vehicle's _pose_ (position and attitude) from "visual" information.
 它们之间的主要区别是框架透视图：
@@ -114,12 +114,11 @@ At time of writing (July 2021) neither [Flight Review](../log/flight_log_analysi
 
 ## LPE 调参/配置
 
-You will first need to [switch to the LPE estimator](../advanced/switching_state_estimators.md) by setting the following parameters: [LPE_EN](../advanced_config/parameter_reference.md#LPE_EN) (1), [EKF2_EN](../advanced_config/parameter_reference.md#EKF2_EN) (0), [ATT_EN](../advanced_config/parameter_reference.md#ATT_EN) (0).
+You will first need to [switch to the LPE estimator](../advanced/switching_state_estimators.md) by setting the following parameters: [LPE_EN](../advanced_config/parameter_reference.md#LPE_EN) (1), [EKF2_EN](../advanced_config/parameter_reference.md#EKF2_EN) (0), [ATT_EN](../advanced_config/parameter_reference.md#ATT_EN) (1).
 
 :::info
-If targeting `px4_fmu-v2` hardware you will also need to use a firmware version that includes the LPE module (firmware for other FMU-series hardware includes both LPE and EKF).
-The LPE version can be found in the zip file for each PX4 release or it can be built from source using the build command `make px4_fmu-v2_lpe`.
-See [Building the Code](../dev_setup/building_px4.md) for more details.
+Many boards don't include both LPE and the Q estimator in their default firmware.
+See [Switching State Estimators](../advanced/switching_state_estimators.md#how-to-enable-different-estimators) for how to build firmware that includes them.
 :::
 
 ### 启用外部位置输入
@@ -319,9 +318,7 @@ If those steps are consistent, you can try your first flight.
 Put the robot on the ground and start streaming MoCap feedback.
 Lower your left (throttle) stick and arm the motors.
 
-此时，设置为位置控制模式。
-如果切换成功，飞控会闪绿灯。
-绿灯代表：你的外部位置信息已经注入到飞控中，并且位置控制模式已经切换成功。
+此时，设置为位置控制模式。如果切换成功，飞控会闪绿灯。绿灯代表：你的外部位置信息已经注入到飞控中，并且位置控制模式已经切换成功。
 
 Put your left stick at the middle, this is the dead zone.
 With this stick value, the robot maintains its altitude;

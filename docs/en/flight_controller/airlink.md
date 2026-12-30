@@ -371,7 +371,7 @@ Get in touch at [Sky-Drones contact page](https://sky-drones.com/contact-us)
 
 ## More Information
 
-For more information and instructions on setting up and using the AIRLink system see [AIRLink Documentation](https://docs.sky-drones.com/airlink/).
+For more information and instructions on setting up and using the AIRLink system see [AIRLink Documentation](https://docs.sky-drones.com/avionics/airlink).
 
 For technical help, support and customization please get in touch at [Sky-Drones contact page](https://sky-drones.com/contact-us).
 

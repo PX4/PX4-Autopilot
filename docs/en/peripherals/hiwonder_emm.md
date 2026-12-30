@@ -10,7 +10,8 @@ PX4 supports the board via the [`hiwonder_emm`](../modules/modules_driver#hiwond
 - Four independent motor outputs with closed-loop speed control from on-board encoders.
 - I2C interface (default address `0x34`, 400 kHz).
 - Battery voltage telemetry of the supply rail powering the motor outputs.
-- Selectable motor types (TT, N20, JGB37-520-12V-110RPM, or open-loop "no encoder").
+- Wheel odometry from the encoder totals, published as `wheel_encoders`.
+- Selectable motor types (TT, N20, JGB37-520, or open-loop "no encoder") via [HWNDR_EMM_MTYPE](../advanced_config/parameter_reference.md#HWNDR_EMM_MTYPE).
 
 ## Where to Buy
 
@@ -21,12 +22,12 @@ PX4 supports the board via the [`hiwonder_emm`](../modules/modules_driver#hiwond
 ### Wiring
 
 Connect the four motors (with their encoder leads) to channels `M1`–`M4` on the EMM and supply the motor driver from a battery suitable for the motors used.
-Wire the EMM's I2C bus (`SDA`, `SCL`, `GND`) to an external I2C port on the flight controller.
-The driver is hard-coded to bus `1` (the first external I2C bus) at address `0x34`, which is the board default.
+Wire the EMM's I2C bus (`SDA`, `SCL`, `GND`) to any external I2C port on the flight controller (for example `I2C A` on Pixhawk 4).
+On startup the driver probes all external I2C buses of the board at address `0x34` (fixed on the board) and uses the first one on which the EMM responds.
+To pin a specific bus, start the driver manually with `hiwonder_emm start -b <bus>`.
 
 ::: info
-The driver auto-detects the four channels but the motor type is selected in firmware.
-The shipped default is `JGB37-520-12V-110RPM`; change [`HiwonderEMM.cpp`](https://github.com/PX4/PX4-Autopilot/blob/main/src/drivers/hiwonder_emm/HiwonderEMM.cpp) (`set_motor_type`) if you use a different model.
+The driver auto-detects the four channels; select the connected motor type with [HWNDR_EMM_MTYPE](../advanced_config/parameter_reference.md#HWNDR_EMM_MTYPE) (default `JGB37-520`).
 :::
 
 ## Building the Firmware
@@ -72,6 +73,43 @@ In [Actuator Configuration](../config/actuators.md), assign the rover wheel outp
 
 The output range is fixed in firmware to `0..255` (the EMM's protocol range, internally mapped to a signed `[-128, 127]` speed command — `128` is stop, values below are reverse, values above are forward).
 `EMM_DIS{i}` (disarmed) and `EMM_FAIL{i}` (failsafe) per-channel parameters are user-tunable in the standard range.
+
+### Motor Type and Encoder Polarity
+
+Set [HWNDR_EMM_MTYPE](../advanced_config/parameter_reference.md#HWNDR_EMM_MTYPE) to the motor model connected to the EMM (`TT`, `N20`, `JGB37-520`, or `Without encoder`).
+The EMM uses it to select the encoder resolution and closed-loop tuning for the motor.
+
+If the motors run at full speed or stall in Velocity mode, the encoders count in the opposite direction of the motors; enable [HWNDR_EMM_ENCPOL](../advanced_config/parameter_reference.md#HWNDR_EMM_ENCPOL) to invert the encoder polarity.
+
+Both parameters are applied when the vehicle is disarmed; no reboot is required.
+
+### Control Mode
+
+[HWNDR_EMM_OPMODE](../advanced_config/parameter_reference.md#HWNDR_EMM_OPMODE) selects how the EMM drives the motors:
+
+- `0` — Velocity (default): closed-loop speed control using the encoder feedback.
+- `1` — Effort: open-loop PWM duty cycle. The `0..255` output range is scaled to the EMM's `[-100, 100]` duty range.
+
+Use Effort for motors without encoders, and for motors the EMM's speed controller cannot hold at low speed.
+This is typical for high-speed, low-gear-ratio motors (e.g. the JGB37-520 12 V 1590 RPM at about 6.3:1): at low commanded speeds the closed loop shakes the motor instead of turning it smoothly.
+Effort applies a constant duty cycle instead, so the speed is no longer regulated against load, and PX4's rover speed control closes the loop.
+
+### Wheel Odometry
+
+The driver reads the encoder totals of all four channels at 10 Hz and publishes them as [`wheel_encoders`](../msg_docs/WheelEncoders.md) (streamed to MAVLink as `WHEEL_DISTANCE` and logged).
+Channels without an assigned output function are reported with `counts_per_rev = 0`.
+
+To convert counts into wheel rotation, the driver needs the motor's gearbox ratio and encoder resolution:
+
+- [HWNDR_EMM_GEAR](../advanced_config/parameter_reference.md#HWNDR_EMM_GEAR) — motor shaft revolutions per wheel revolution, printed on the motor label.
+  The JGB37-520 is sold with the same motor and encoder in many ratios (e.g. 12 V 110 RPM is 90:1, 12 V 1590 RPM is about 6.3:1); the EMM motor type stays `JGB37-520` for all of them.
+- [HWNDR_EMM_CPR](../advanced_config/parameter_reference.md#HWNDR_EMM_CPR) — encoder counts per motor shaft revolution, i.e. four times the encoder's pulses per revolution (`44` for the 11-pulse JGB37-520 encoder).
+
+Counts per wheel revolution is `HWNDR_EMM_GEAR × HWNDR_EMM_CPR` (`3960` with the defaults). To verify, rotate a wheel ten turns by hand and compare the change in `encoder_counts` shown by `hiwonder_emm status`.
+
+::: info
+The encoder counts follow the physical motor direction. If a channel is reversed with `EMM_REV`, its counts run opposite to the commanded direction; prefer swapping the motor leads instead.
+:::
 
 ## Supported Vehicles
 

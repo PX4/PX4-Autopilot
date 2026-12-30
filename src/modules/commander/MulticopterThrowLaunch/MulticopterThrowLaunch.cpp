@@ -50,7 +50,7 @@ void MulticopterThrowLaunch::update(const bool armed)
 		}
 
 		if (!armed && _throw_launch_state != ThrowLaunchState::IDLE) {
-			events::send(events::ID("mc_throw_launch_not_ready"), events::Log::Critical, "Disarmed, don't throw");
+			events::send(events::ID("mc_throw_launch_not_ready"), events::Log::Critical, "Vehicle disarmed, don't throw");
 			_throw_launch_state = ThrowLaunchState::IDLE;
 		}
 
@@ -64,7 +64,7 @@ void MulticopterThrowLaunch::update(const bool armed)
 			break;
 
 		case ThrowLaunchState::ARMED:
-			if (_last_velocity.longerThan(_param_com_throw_min_speed.get())) {
+			if (_last_velocity.longerThan(_param_com_throw_speed.get())) {
 				PX4_INFO("Throw detected, motors will start once falling");
 				_throw_launch_state = ThrowLaunchState::UNSAFE;
 			}

@@ -50,7 +50,7 @@ public:
 class TestFeasibilityChecker : public FeasibilityChecker
 {
 public:
-	TestFeasibilityChecker() : FeasibilityChecker() {}
+	TestFeasibilityChecker() : FeasibilityChecker(nullptr) {}
 	void paramsChanged() {FeasibilityChecker::updateParamsImpl();}
 
 	void publishHomePosition(double lat, double lon, float alt)
@@ -94,10 +94,11 @@ public:
 		orb_publish(ORB_ID(vehicle_land_detected), landed_pub, &land_detected);
 	}
 
-	void publishVehicleType(int vehicle_type)
+	void publishVehicleType(int vehicle_type, bool is_vtol = false)
 	{
 		vehicle_status_s status = {};
 		status.vehicle_type = vehicle_type;
+		status.is_vtol = is_vtol;
 		orb_advert_t status_pub = orb_advertise(ORB_ID(vehicle_status), &status);
 		orb_publish(ORB_ID(vehicle_status), status_pub, &status);
 	}
@@ -106,7 +107,7 @@ public:
 
 TEST_F(FeasibilityCheckerTest, instantiation)
 {
-	FeasibilityChecker checker;
+	FeasibilityChecker checker(nullptr);
 }
 
 TEST_F(FeasibilityCheckerTest, mission_item_validity)
@@ -136,11 +137,231 @@ TEST_F(FeasibilityCheckerTest, mission_item_validity)
 	checker.reset();
 	checker.publishInvalidHome();
 	mission_item.nav_cmd = NAV_CMD_TAKEOFF;
-	mission_item.altitude_is_relative = true;
+	mission_item.frame = navigator_mission_item_s::FRAME_GLOBAL_RELATIVE_ALT;
 	ret = checker.processNextItem(mission_item, 0, 5);
 
 	// home alt is not valid but we have a relative mission item, should fail immediately
 	ASSERT_EQ(ret, false);
+}
+
+TEST_F(FeasibilityCheckerTest, terrain_relative_altitude)
+{
+	struct TerrainFrameCase {
+		uint16_t nav_cmd;
+		bool accepted;
+	};
+
+	// only waypoints and loiters can be flown with a terrain-relative altitude
+	const TerrainFrameCase cases[] = {
+		{NAV_CMD_WAYPOINT, true},
+		{NAV_CMD_LOITER_UNLIMITED, true},
+		{NAV_CMD_LOITER_TIME_LIMIT, true},
+		{NAV_CMD_TAKEOFF, false},
+		{NAV_CMD_VTOL_TAKEOFF, false},
+		{NAV_CMD_LAND, false},
+		{NAV_CMD_VTOL_LAND, false},
+		{NAV_CMD_LOITER_TO_ALT, false},
+		{NAV_CMD_DO_SET_ROI_LOCATION, false},
+	};
+
+	// the deprecated _INT synonym is stored as uploaded and handled the same
+	for (const uint8_t frame : {navigator_mission_item_s::FRAME_GLOBAL_TERRAIN_ALT, navigator_mission_item_s::FRAME_GLOBAL_TERRAIN_ALT_INT}) {
+		for (const TerrainFrameCase &terrain_case : cases) {
+			TestFeasibilityChecker checker;
+			checker.publishLanded(true);
+			checker.publishHomePosition(0, 0, 100.f);
+			checker.publishVehicleType(vehicle_status_s::VEHICLE_TYPE_FIXED_WING);
+
+			mission_item_s mission_item = {};
+			mission_item.nav_cmd = terrain_case.nav_cmd;
+			mission_item.altitude = 30.f;
+			mission_item.frame = frame;
+
+			checker.processNextItem(mission_item, 0, 1);
+			EXPECT_EQ(checker.someCheckFailed(), !terrain_case.accepted)
+					<< "nav_cmd " << terrain_case.nav_cmd << ", frame " << (int)frame;
+		}
+	}
+}
+
+TEST_F(FeasibilityCheckerTest, terrain_relative_altitude_below_min_ground_distance)
+{
+	struct MinGroundDistanceCase {
+		float nav_min_gnd_dist;
+		uint8_t frame;
+		float altitude;
+		bool accepted;
+	};
+
+	const MinGroundDistanceCase cases[] = {
+		{-1.f, navigator_mission_item_s::FRAME_GLOBAL_TERRAIN_ALT, 5.f, true}, // disabled
+		{10.f, navigator_mission_item_s::FRAME_GLOBAL_TERRAIN_ALT, 5.f, false},
+		{10.f, navigator_mission_item_s::FRAME_GLOBAL_TERRAIN_ALT, 10.f, true},
+		{10.f, navigator_mission_item_s::FRAME_GLOBAL_TERRAIN_ALT, 30.f, true},
+		{10.f, navigator_mission_item_s::FRAME_GLOBAL_RELATIVE_ALT, 5.f, true}, // the height above ground of other frames is unknown
+	};
+
+	for (const MinGroundDistanceCase &test_case : cases) {
+		param_set(param_handle(px4::params::NAV_MIN_GND_DIST), &test_case.nav_min_gnd_dist);
+
+		TestFeasibilityChecker checker;
+		checker.publishLanded(true);
+		checker.publishHomePosition(0, 0, 100.f);
+		checker.publishVehicleType(vehicle_status_s::VEHICLE_TYPE_FIXED_WING);
+
+		mission_item_s mission_item = {};
+		mission_item.nav_cmd = NAV_CMD_WAYPOINT;
+		mission_item.altitude = test_case.altitude;
+		mission_item.frame = test_case.frame;
+
+		checker.processNextItem(mission_item, 0, 1);
+		EXPECT_EQ(checker.someCheckFailed(), !test_case.accepted)
+				<< "NAV_MIN_GND_DIST " << test_case.nav_min_gnd_dist << ", frame " << (int)test_case.frame
+				<< ", altitude " << test_case.altitude;
+	}
+}
+
+TEST_F(FeasibilityCheckerTest, terrain_relative_altitude_vehicle_type)
+{
+	struct VehicleTypeCase {
+		uint8_t vehicle_type;
+		bool is_vtol;
+		uint8_t frame;
+		bool accepted;
+	};
+
+	// only the fixed-wing mode manager follows terrain-relative setpoints, VTOLs are rejected also in fixed-wing mode
+	const VehicleTypeCase cases[] = {
+		{vehicle_status_s::VEHICLE_TYPE_FIXED_WING, false, navigator_mission_item_s::FRAME_GLOBAL_TERRAIN_ALT, true},
+		{vehicle_status_s::VEHICLE_TYPE_ROTARY_WING, false, navigator_mission_item_s::FRAME_GLOBAL_TERRAIN_ALT, false},
+		{vehicle_status_s::VEHICLE_TYPE_FIXED_WING, true, navigator_mission_item_s::FRAME_GLOBAL_TERRAIN_ALT, false},
+		{vehicle_status_s::VEHICLE_TYPE_ROTARY_WING, true, navigator_mission_item_s::FRAME_GLOBAL_TERRAIN_ALT, false},
+		{vehicle_status_s::VEHICLE_TYPE_ROVER, false, navigator_mission_item_s::FRAME_GLOBAL_TERRAIN_ALT, false},
+		{vehicle_status_s::VEHICLE_TYPE_ROTARY_WING, false, navigator_mission_item_s::FRAME_GLOBAL, true},
+	};
+
+	for (const VehicleTypeCase &test_case : cases) {
+		TestFeasibilityChecker checker;
+		checker.publishLanded(true);
+		checker.publishHomePosition(0, 0, 100.f);
+		checker.publishVehicleType(test_case.vehicle_type, test_case.is_vtol);
+
+		mission_item_s mission_item = {};
+		mission_item.nav_cmd = NAV_CMD_WAYPOINT;
+		mission_item.altitude = 130.f;
+		mission_item.frame = test_case.frame;
+
+		checker.processNextItem(mission_item, 0, 1);
+		EXPECT_EQ(checker.someCheckFailed(), !test_case.accepted)
+				<< "vehicle_type " << (int)test_case.vehicle_type << ", is_vtol " << test_case.is_vtol
+				<< ", frame " << (int)test_case.frame;
+	}
+}
+
+TEST_F(FeasibilityCheckerTest, fixed_wing_land_approach_terrain_relative)
+{
+	for (const uint8_t approach_frame : {navigator_mission_item_s::FRAME_GLOBAL_RELATIVE_ALT, navigator_mission_item_s::FRAME_GLOBAL_TERRAIN_ALT}) {
+		TestFeasibilityChecker checker;
+		checker.publishLanded(true);
+		checker.publishHomePosition(0, 0, 100);
+		checker.publishVehicleType(vehicle_status_s::VEHICLE_TYPE_FIXED_WING);
+
+		mission_item_s mission_item = {};
+		mission_item.nav_cmd = NAV_CMD_WAYPOINT;
+		mission_item.altitude = 50;
+		mission_item.frame = approach_frame;
+		checker.processNextItem(mission_item, 0, 2);
+
+		waypoint_from_heading_and_distance(0, 0, 0, 1000, &mission_item.lat, &mission_item.lon);
+		mission_item.nav_cmd = NAV_CMD_LAND;
+		mission_item.altitude = 0;
+		mission_item.frame = navigator_mission_item_s::FRAME_GLOBAL_RELATIVE_ALT;
+		checker.processNextItem(mission_item, 1, 2);
+
+		// the approach altitude above the landing point can not be checked with a terrain-relative approach waypoint
+		EXPECT_EQ(checker.someCheckFailed(), approach_frame == navigator_mission_item_s::FRAME_GLOBAL_TERRAIN_ALT);
+	}
+}
+
+TEST_F(FeasibilityCheckerTest, do_jump_requires_earlier_target)
+{
+	struct JumpTargetCase {
+		int current_index;
+		int16_t target_index;
+		bool accepted;
+	};
+
+	static constexpr int mission_count = 4;
+	const JumpTargetCase cases[] = {
+		{0, 0, false}, // A first-item jump cannot point to an earlier item.
+		{0, 1, false},
+		{2, -1, false},
+		{2, 0, true}, // Both the first and immediately preceding item are valid targets.
+		{2, 1, true},
+		{2, 2, false}, // Self-jump.
+		{2, 3, false}, // Even the immediately following item is not a backward target.
+		{2, mission_count, false}, // Out-of-range target.
+	};
+
+	struct JumpRepeatCase {
+		uint16_t repeat_count;
+		uint16_t current_count;
+	};
+
+	const JumpRepeatCase repeat_cases[] = {
+		{3, 0}, // Active jump.
+		{0, 0}, // Disabled jump.
+		{3, 3}, // Exhausted jump: validity must not depend on execution history.
+	};
+
+	for (const auto &test_case : cases) {
+		SCOPED_TRACE(::testing::Message() << "index=" << test_case.current_index << " target=" << test_case.target_index);
+
+		for (const auto &repeat_case : repeat_cases) {
+			SCOPED_TRACE(::testing::Message() << "repeats=" << repeat_case.repeat_count << " count=" << repeat_case.current_count);
+			TestFeasibilityChecker checker;
+			checker.publishVehicleType(vehicle_status_s::VEHICLE_TYPE_ROTARY_WING);
+			checker.publishHomePosition(0., 0., 0.f);
+
+			mission_item_s waypoint{};
+			waypoint.nav_cmd = NAV_CMD_WAYPOINT;
+
+			for (int index = 0; index < test_case.current_index; ++index) {
+				ASSERT_TRUE(checker.processNextItem(waypoint, index, mission_count));
+				ASSERT_FALSE(checker.someCheckFailed());
+			}
+
+			mission_item_s jump{};
+			jump.nav_cmd = NAV_CMD_DO_JUMP;
+			jump.do_jump_mission_index = test_case.target_index;
+			jump.do_jump_repeat_count = repeat_case.repeat_count;
+			jump.do_jump_current_count = repeat_case.current_count;
+
+			EXPECT_EQ(checker.processNextItem(jump, test_case.current_index, mission_count), test_case.accepted);
+			EXPECT_EQ(checker.someCheckFailed(), !test_case.accepted);
+
+			// A later valid item must not clear a rejected mission's failure.
+			EXPECT_EQ(checker.processNextItem(waypoint, test_case.current_index + 1, mission_count), test_case.accepted);
+			EXPECT_EQ(checker.someCheckFailed(), !test_case.accepted);
+		}
+	}
+}
+
+TEST_F(FeasibilityCheckerTest, relative_altitude_int_frame_requires_home)
+{
+	// the deprecated _INT synonym is stored as uploaded and is relative to home as well
+	for (const uint8_t frame : {navigator_mission_item_s::FRAME_GLOBAL_RELATIVE_ALT, navigator_mission_item_s::FRAME_GLOBAL_RELATIVE_ALT_INT}) {
+		TestFeasibilityChecker checker;
+		checker.publishLanded(true);
+		checker.publishInvalidHome();
+
+		mission_item_s mission_item = {};
+		mission_item.nav_cmd = NAV_CMD_WAYPOINT;
+		mission_item.altitude = 30.f;
+		mission_item.frame = frame;
+
+		EXPECT_FALSE(checker.processNextItem(mission_item, 0, 1)) << "frame " << (int)frame;
+	}
 }
 
 TEST_F(FeasibilityCheckerTest, check_dist_first_waypoint)
@@ -197,7 +418,7 @@ TEST_F(FeasibilityCheckerTest, check_below_home)
 	mission_item_s mission_item = {};
 	mission_item.nav_cmd = NAV_CMD_WAYPOINT;
 	mission_item.altitude = 50;
-	mission_item.altitude_is_relative = true;
+	mission_item.frame = navigator_mission_item_s::FRAME_GLOBAL_RELATIVE_ALT;
 
 	checker.processNextItem(mission_item, 0, 1);
 
@@ -222,7 +443,7 @@ TEST_F(FeasibilityCheckerTest, check_takeoff)
 	mission_item_s mission_item = {};
 	mission_item.nav_cmd = NAV_CMD_TAKEOFF;
 	mission_item.altitude = -5.0f;
-	mission_item.altitude_is_relative = true;
+	mission_item.frame = navigator_mission_item_s::FRAME_GLOBAL_RELATIVE_ALT;
 
 	checker.processNextItem(mission_item, 0, 1);
 
@@ -266,7 +487,7 @@ TEST_F(FeasibilityCheckerTest, fixed_wing_land_approach)
 	mission_item_s mission_item = {};
 	mission_item.nav_cmd = NAV_CMD_WAYPOINT;
 	mission_item.altitude = 50;
-	mission_item.altitude_is_relative = true;
+	mission_item.frame = navigator_mission_item_s::FRAME_GLOBAL_RELATIVE_ALT;
 
 	checker.processNextItem(mission_item, 0, 2);
 
@@ -387,7 +608,7 @@ TEST_F(FeasibilityCheckerTest, fixed_wing_landing)
 	checker.processNextItem(mission_item, 0, 2);
 	ASSERT_EQ(checker.someCheckFailed(), true);
 
-	// cannot have land start before RTL
+	// cannot have land start before Return
 	checker.reset();
 	checker.publishVehicleType(vehicle_status_s::VEHICLE_TYPE_FIXED_WING);
 	mission_item.nav_cmd = NAV_CMD_DO_LAND_START;
@@ -403,7 +624,7 @@ TEST_F(FeasibilityCheckerTest, fixed_wing_landing)
 	checker.publishVehicleType(vehicle_status_s::VEHICLE_TYPE_FIXED_WING);
 	mission_item.nav_cmd = NAV_CMD_WAYPOINT;
 	mission_item.altitude = 10;
-	mission_item.altitude_is_relative = true;
+	mission_item.frame = navigator_mission_item_s::FRAME_GLOBAL_RELATIVE_ALT;
 	checker.processNextItem(mission_item, 0, 3);
 
 	mission_item.nav_cmd = NAV_CMD_LAND;

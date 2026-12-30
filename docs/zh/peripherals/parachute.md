@@ -44,7 +44,7 @@ To enable flight termination:
 
 - Set [Safety](../config/safety.md) action to _Flight termination_ for checks where you want the parachute to trigger.
 - Set [Failure Detector](../config/safety.md#failure-detector) pitch angles, roll angles and time triggers for crash/flip detection, and disable the failure/IMU timeout circuit breaker (i.e. set [CBRK_FLIGHTTERM=0](../advanced_config/parameter_reference.md#CBRK_FLIGHTTERM)).
-- <Badge type="tip" text="PX4 v1.18" /> Set [FD_ALT_LOSS](../advanced_config/parameter_reference.md#FD_ALT_LOSS) to enable flight termination if a rotary-wing vehicle loses too much altitude below its setpoint (see [Altitude Loss Trigger](../config/safety.md#altitude-loss-trigger)).
+- <Badge type="tip" text="PX4 v1.18" /> Set [FD_ALT_LOSS](../advanced_config/parameter_reference.md#FD_ALT_LOSS) to enable flight termination if a rotary-wing vehicle loses too much altitude, including during manual climbs and descents (see [Altitude Loss Trigger](../config/safety.md#altitude-loss-trigger)).
 
 :::info
 You can also configure an [external Automatic Trigger System (ATS)](../config/safety.md#external-automatic-trigger-system-ats) for failure detection.
@@ -104,4 +104,4 @@ The parachute will trigger during [flight termination](../advanced_config/flight
 
 The easiest way to test a (real) parachute is to enable the [failure detector attitude trigger](../config/safety.md#attitude-trigger) and tip the vehicle over.
 
-You can also simulate a parachute/flight termination: [Gazebo Classic > Simulated Parachute/Flight Termination](../sim_gazebo_classic/index.md#simulated-parachute-flight-termination).
+You can also trigger flight termination by setting it as the action for a [safety check](../config/safety.md), such as the [geofence failsafe](../config/safety.md#geofence-failsafe), and then forcing that check to fail.

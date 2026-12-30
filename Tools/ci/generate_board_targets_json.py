@@ -11,6 +11,21 @@ import loadconfig
 
 kconf = loadconfig.load_kconfig(suppress_warnings=True)
 
+# boards/<vendor>/<model>/Kconfig is only sourced when VENDOR and MODEL name
+# that board, so a board with its own Kconfig file gets its own tree.
+board_kconfs = {}
+
+def board_kconfig(manufacturer_name, board_dir_name):
+    """Kconfig tree that includes the symbols the board defines for itself."""
+    if not manufacturer_name or not board_dir_name or not os.path.isfile(
+            os.path.join(loadconfig.BOARDS_DIR, manufacturer_name, board_dir_name, 'Kconfig')):
+        return kconf
+    key = (manufacturer_name, board_dir_name)
+    if key not in board_kconfs:
+        board_kconfs[key] = loadconfig.load_kconfig(suppress_warnings=True,
+                                                    vendor=manufacturer_name, model=board_dir_name)
+    return board_kconfs[key]
+
 parser = argparse.ArgumentParser(description='Generate build targets')
 
 parser.add_argument('-v', '--verbose', dest='verbose', action='store_true',
@@ -41,9 +56,11 @@ default_container = ci_config['containers']['default']
 voxl2_container = ci_config['containers']['voxl2']
 build_configs = []
 grouped_targets = {}
-excluded_boards = ['px4_ros2', 'espressif_esp32']  # TODO: fix and enable
+# TODO: fix and enable. aifoundry_erbium needs the riscv-none-elf toolchain,
+# which the CI image does not have.
+excluded_boards = ['px4_ros2', 'espressif_esp32', 'aifoundry_erbium']
 excluded_manufacturers = ['atlflight']
-excluded_platforms = []
+excluded_platforms = ['zephyr']  # built with west, see platforms/zephyr
 
 # Container overrides for platforms/boards that need a non-default container
 platform_container_overrides = {
@@ -54,7 +71,7 @@ board_container_overrides = {
 }
 excluded_labels = [
     'stackcheck',
-    'nolockstep', 'replay', 'test',
+    'nolockstep', 'replay', 'test', 'test-nocache',
     'uavcanv1', # TODO: fix and enable
     ]
 
@@ -88,10 +105,6 @@ def chunks_merged(arr, size):
         result.pop()
     return result
 
-def comma_targets(targets):
-    # turns array of targets into a comma split string
-    return ",".join(targets)
-
 def process_target(px4board_file, target_name, manufacturer_name=None, board_dir_name=None, label=None):
     # reads through the board file and grabs
     # useful information for building
@@ -100,13 +113,14 @@ def process_target(px4board_file, target_name, manufacturer_name=None, board_dir
     toolchain = None
     group = None
 
-    loadconfig.load_target_config(kconf, px4board_file)
+    target_kconf = board_kconfig(manufacturer_name, board_dir_name)
+    loadconfig.load_target_config(target_kconf, px4board_file)
 
-    if "BOARD_TOOLCHAIN" in kconf.syms:
-        toolchain = kconf.syms["BOARD_TOOLCHAIN"].str_value
+    if "BOARD_TOOLCHAIN" in target_kconf.syms:
+        toolchain = target_kconf.syms["BOARD_TOOLCHAIN"].str_value
 
-    if "BOARD_PLATFORM" in kconf.syms:
-        platform = kconf.syms["BOARD_PLATFORM"].str_value
+    if "BOARD_PLATFORM" in target_kconf.syms:
+        platform = target_kconf.syms["BOARD_PLATFORM"].str_value
 
     assert platform, f"PLATFORM not found in {px4board_file}"
 
@@ -299,6 +313,8 @@ if (args.group):
     DEFAULT_CACHE_SIZE = cache_config.get('default_size', '400M')
     CHIP_CACHE_SIZES = cache_config.get('chip_sizes', {})
 
+    BUILD_SLOTS = ci_config.get('runners', {}).get('build_slots', 1)
+
     if(verbose):
         print(f'=:Architectures: [{grouped_targets.keys()}]')
 
@@ -339,10 +355,10 @@ if (args.group):
                     chip_label = chip
 
                 # Gather all (manufacturer -> targets) for this chip family
-                # NXP chip families (imxrt, kinetis, s32k) pool all manufacturers
+                # NXP chip families (imxrt, imx9, kinetis, s32k) pool all manufacturers
                 # under "nxp" since all boards use NXP silicon regardless of
                 # which directory they live in (e.g., px4/fmu-v6xrt is imxrt).
-                nxp_chips = tuple(ci_config.get('nxp_chip_families', ['imxrt', 'kinetis', 's32k']))
+                nxp_chips = tuple(ci_config.get('nxp_chip_families', ['imxrt', 'imx9', 'kinetis', 's32k']))
                 man_targets = {}
                 for (c, m), targets in chip_man_buckets.items():
                     if c == chip:
@@ -376,7 +392,7 @@ if (args.group):
                             print(f'=:  [{man}][{man_len}] -> {group_name}')
                         final_groups.append({
                             "container": grouped_targets[arch]['container'],
-                            "targets": comma_targets(man_targets[man]),
+                            "targets": man_targets[man],
                             "arch": arch,
                             "chip_family": chip,
                             "runner": runner,
@@ -391,7 +407,7 @@ if (args.group):
                                 print(f'=:  [{man}][{man_len}] -> {group_name} ({len(chunk)})')
                             final_groups.append({
                                 "container": grouped_targets[arch]['container'],
-                                "targets": comma_targets(chunk),
+                                "targets": chunk,
                                 "arch": arch,
                                 "chip_family": chip,
                                 "runner": runner,
@@ -418,7 +434,7 @@ if (args.group):
                             print(f'=:  [misc][{len(chunk)}] -> {group_name}')
                         final_groups.append({
                             "container": grouped_targets[arch]['container'],
-                            "targets": comma_targets(chunk),
+                            "targets": chunk,
                             "arch": arch,
                             "chip_family": chip,
                             "runner": runner,
@@ -444,7 +460,7 @@ if (args.group):
                         print(f'=:  [special][{len(chunk)}] -> {group_name}')
                     final_groups.append({
                         "container": grouped_targets[arch]['container'],
-                        "targets": comma_targets(chunk),
+                        "targets": chunk,
                         "arch": arch,
                         "chip_family": "special",
                         "runner": runner,
@@ -461,7 +477,7 @@ if (args.group):
             if all_targets:
                 final_groups.append({
                     "container": grouped_targets[arch]['container'],
-                    "targets": comma_targets(all_targets),
+                    "targets": all_targets,
                     "arch": arch,
                     "chip_family": "voxl2",
                     "runner": runner,
@@ -484,7 +500,7 @@ if (args.group):
                         group_name = f"{arch}-{chunk_counter}"
                     final_groups.append({
                         "container": grouped_targets[arch]['container'],
-                        "targets": comma_targets(chunk),
+                        "targets": chunk,
                         "arch": arch,
                         "chip_family": "native",
                         "runner": runner,
@@ -501,6 +517,7 @@ if (args.group):
     for g in final_groups:
         g['cache_size'] = CHIP_CACHE_SIZES.get(g['chip_family'], DEFAULT_CACHE_SIZE)
         g['cache_prefix'] = f"ccache-{g['chip_family']}-{g['runner']}"
+        g['slots'] = BUILD_SLOTS
 
     if(verbose):
         import pprint

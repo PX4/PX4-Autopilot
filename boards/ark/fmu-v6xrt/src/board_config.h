@@ -104,7 +104,8 @@
 #define BOARD_MTD_NUM_EEPROM        1 /* MTD: base_eeprom */
 #define PX4_I2C_OBDEV_SE050         0x48
 
-/* BMP390 INT: push-pull active-high, idle low. No pull. Driver polls, does not use EXTI. */
+/* BMP390 INT: push-pull active-high, idle low. No pull. Driver polls, does not use EXTI.
+ * The net is I2C2_DRDY1 on Rev 1.0 and I2C3_DRDY1 on Rev 2.0, where the BMP390 moved to I2C3. */
 #define GPIO_I2C2_DRDY1_BMP390      /* GPIO_EMC_B1_35 GPIO2_IO03 */ (GPIO_PORT2 | GPIO_PIN3 | GPIO_INPUT | IOMUX_PULL_NONE)
 
 
@@ -300,6 +301,11 @@
 #define GPIO_HW_VER_SENSE     /* GPIO_AD_22 GPIO3 Pin 21 */  ADC_GPIO(4, 21)
 #define HW_INFO_INIT_PREFIX   "ARKV6XRT"
 
+#define BOARD_NUM_SPI_CFG_HW_VERSIONS 2
+//                   Base/FMUM
+#define ARKV6XRT_0   HW_FMUM_ID(0x0) // ARKV6X-RT Rev 1.0: ICM-45686, IIM-20670, LSM6DSV80X; BMP390 on I2C2
+#define ARKV6XRT_1   HW_FMUM_ID(0x1) // ARKV6X-RT Rev 2.0: 3x LSM6DSV32X; BMP390 on I2C3
+
 #define BOARD_I2C_LATEINIT 1 /* See Note about SE050 Enable */
 
 /* HEATER
@@ -446,10 +452,10 @@
 #define GPIO_nSAFETY_SWITCH_LED_OUT_INIT   /* GPIO_EMC_B1_03 GPIO1_IO03 */ (GPIO_PORT1 | GPIO_PIN3 | GPIO_INPUT  | SAFETY_INIT_IOMUX)
 #define GPIO_nSAFETY_SWITCH_LED_OUT        /* GPIO_EMC_B1_03 GPIO1_IO03 */ (GPIO_PORT1 | GPIO_PIN3 | GPIO_OUTPUT | GPIO_OUTPUT_ONE | SAFETY_IOMUX)
 
-/* Enable the FMU to control it if there is no px4io fixme:This should be BOARD_SAFETY_LED(__ontrue) */
+/* Enable the FMU to control it if there is no px4io */
 #define GPIO_LED_SAFETY GPIO_nSAFETY_SWITCH_LED_OUT
 #define GPIO_SAFETY_SWITCH_IN              /* GPIO_EMC_B1_24 GPIO1_IO24 */ (GPIO_PORT1 | GPIO_PIN24 | GPIO_INPUT | SAFETY_SW_IOMUX)
-/* Enable the FMU to use the switch it if there is no px4io fixme:This should be BOARD_SAFTY_BUTTON() */
+/* Enable the FMU to use the switch if there is no px4io */
 #define GPIO_BTN_SAFETY GPIO_SAFETY_SWITCH_IN /* Enable the FMU to control it if there is no px4io */
 
 

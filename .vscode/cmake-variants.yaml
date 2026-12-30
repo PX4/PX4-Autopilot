@@ -156,6 +156,16 @@ CONFIG:
       buildType: MinSizeRel
       settings:
         CONFIG: ark_can-flow_canbootloader
+    ark_can-flow-lr_default:
+      short: ark_can-flow-lr_default
+      buildType: MinSizeRel
+      settings:
+        CONFIG: ark_can-flow-lr_default
+    ark_can-flow-lr_canbootloader:
+      short: ark_can-flow-lr_canbootloader
+      buildType: MinSizeRel
+      settings:
+        CONFIG: ark_can-flow-lr_canbootloader
     ark_can-flow-mr_default:
       short: ark_can-flow-mr_default
       buildType: MinSizeRel
@@ -491,6 +501,16 @@ CONFIG:
       buildType: MinSizeRel
       settings:
         CONFIG: mro_x21-777_default
+    newbeedrone_pixnova_default:
+      short: newbeedrone_pixnova
+      buildType: MinSizeRel
+      settings:
+        CONFIG: newbeedrone_pixnova_default
+    newbeedrone_pixnova_bootloader:
+      short: newbeedrone_pixnova_bootloader
+      buildType: MinSizeRel
+      settings:
+        CONFIG: newbeedrone_pixnova_bootloader
     nxp_fmuk66-v3_default:
       short: nxp_fmuk66-v3
       buildType: MinSizeRel
@@ -566,3 +586,13 @@ CONFIG:
       buildType: MinSizeRel
       settings:
         CONFIG: x-mav_ap-h743r1_default
+    x-mav_ap-h743v3_bootloader:
+      short: x-mav_ap-h743v3-boot
+      buildType: MinSizeRel
+      settings:
+        CONFIG: x-mav_ap-h743v3_bootloader
+    x-mav_ap-h743v3_default:
+      short: x-mav_ap-h743v3
+      buildType: MinSizeRel
+      settings:
+        CONFIG: x-mav_ap-h743v3_default

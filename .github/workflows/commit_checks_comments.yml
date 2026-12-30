@@ -1,0 +1,109 @@
+name: Commit Quality Comments
+
+# Posts or clears the PR title and description comments once Commit Quality
+# completes. By default GitHub blocks pull_request_target in public
+# repositories, and a fork PR's token is read-only under pull_request, so this
+# runs on workflow_run with a write token. It must never run PR code: the
+# checkout takes Tools/ci from main, the PR is read only through the API, and
+# its title and body reach the scripts through variables, never inline in a
+# run block.
+on:
+  workflow_run:
+    workflows: ["Commit Quality"]
+    types: [completed]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.workflow_run.head_repository.full_name }}-${{ github.event.workflow_run.head_branch }}
+  cancel-in-progress: true
+
+jobs:
+  find-pr:
+    if: github.event.workflow_run.event == 'pull_request' && github.event.workflow_run.conclusion != 'cancelled'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      prs: ${{ steps.find.outputs.prs }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          sparse-checkout: Tools/ci
+          fetch-depth: 1
+
+      - id: find
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          prs="$(python3 Tools/ci/workflow_run_pr.py)"
+          echo "prs=$prs" >> "$GITHUB_OUTPUT"
+
+  comment:
+    name: Post or clear comments
+    needs: find-pr
+    if: needs.find-pr.outputs.prs != '[]'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: write
+      issues: write
+    strategy:
+      matrix:
+        pr: ${{ fromJSON(needs.find-pr.outputs.prs) }}
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      PR_NUMBER: ${{ matrix.pr }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+        with:
+          sparse-checkout: Tools/ci
+          fetch-depth: 1
+
+      - name: PR title
+        run: |
+          pr_title="$(gh pr view "$PR_NUMBER" --json title --jq .title)"
+          base_ref="$(gh pr view "$PR_NUMBER" --json baseRefName --jq .baseRefName)"
+          if python3 Tools/ci/check_pr_title.py "$pr_title" --base-ref "$base_ref" --markdown-file comment.md; then
+            python3 Tools/ci/pr_comment.py --marker pr-title --pr "$PR_NUMBER" --result pass
+          else
+            if [ ! -s comment.md ]; then
+              echo "The PR title check failed without producing a report." > comment.md
+            fi
+            python3 Tools/ci/pr_comment.py --marker pr-title --pr "$PR_NUMBER" --result fail < comment.md
+          fi
+
+      - name: PR description
+        run: |
+          pr_body="$(gh pr view "$PR_NUMBER" --json body --jq .body)"
+          message=""
+          if [ -z "$pr_body" ]; then
+            message="PR description is empty. Please add a summary of the changes."
+          else
+            cleaned=$(echo "$pr_body" | sed 's/<!--.*-->//g' | tr -d '[:space:]')
+            if [ -z "$cleaned" ]; then
+              message="PR description contains only template comments. Please fill in the details."
+            fi
+          fi
+
+          if [ -n "$message" ]; then
+            echo "::warning::$message"
+            printf '%s\n' \
+              "## PR Description (advisory)" \
+              "" \
+              "This is **not blocking**, but your PR description appears to be empty or incomplete." \
+              "" \
+              "$message" \
+              "" \
+              "A good PR description helps reviewers understand what changed and why." \
+              "" \
+              "---" \
+              "*This comment will be automatically removed once the issue is resolved.*" \
+            | python3 Tools/ci/pr_comment.py --marker pr-body --pr "$PR_NUMBER" --result warn
+          else
+            python3 Tools/ci/pr_comment.py --marker pr-body --pr "$PR_NUMBER" --result pass
+          fi

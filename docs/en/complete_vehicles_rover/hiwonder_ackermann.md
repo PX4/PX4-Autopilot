@@ -34,7 +34,7 @@ The following parts are used in this build:
   Many flight controllers require a lower voltage power supply, so if you are using a different controller you may need a DC-to-DC converter to power it from the battery — see [Power Modules & Power Distribution Boards](../power_module/index.md).
   :::
 
-- Receiver: [TBS Crossfire Nano RX](https://www.team-blacksheep.com/products/prod:crossfire_nano_rx?srsltid=AfmBOopvPF1mhPRIS11amSwdKf4OFZlt2ibj7XJwu05kVWt4S_L-ZNuD)
+- Receiver: [TBS Crossfire Nano RX](https://www.team-blacksheep.com/product/crossfire-nano-rx)
 - Power: 3S Lipo Battery
 - Dc-to-Dc Converter: [BEC12S-PRO](https://www.mateksys.com/?portfolio=bec12s-pro).
 
@@ -103,7 +103,7 @@ Then configure the actuators:
 
 3. Now ensure that both motors are spinning in the same direction.
    If that is not the case check the `Rev Range` box on one of the motors.
-4. Arm the rover in [Manual Mode](../flight_modes_rover/manual.md#manual-mode) and use the trottle stick to drive forwards.
+4. Arm the rover in [Manual Mode](../flight_modes_rover/manual.md#manual-mode) and use the throttle stick to drive forwards.
    If the rover drives backwards instead, invert the `Rev Range` checkboxes on **both** motors.
 5. To configure the servo motor, assign the populated PWM channel to `Steering`.
    Set the minimum value to `800`, the maximum to `2200` and the disarm value to `1500`.

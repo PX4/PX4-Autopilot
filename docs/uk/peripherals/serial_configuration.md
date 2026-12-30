@@ -15,6 +15,7 @@ PX4 defines [default functions](#default-serial-port-configuration) for many fli
 ::: info
 
 - Деякі порти не можуть бути налаштовані, оскільки вони використовуються для дуже конкретної цілі, наприклад, для системної консолі.
+- Ports with no specific function may be listed by UART number, such as `UART 3`, usually matching the label printed on the flight controller.
 - The mapping of specific devices to port names on the flight controller is explained in [Serial Port Mapping](../hardware/serial_port_mapping.md).
 
 :::

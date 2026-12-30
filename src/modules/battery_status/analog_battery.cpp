@@ -34,6 +34,7 @@
 #include <stdio.h>
 #include <float.h>
 #include <lib/battery/battery.h>
+#include <lib/instance_param/InstanceParam.hpp>
 #include "analog_battery.h"
 
 // Defaults to use if the parameters are not set
@@ -49,29 +50,26 @@ static constexpr int DEFAULT_V_CHANNEL[1] = {-1};
 static constexpr int DEFAULT_I_CHANNEL[1] = {-1};
 #endif
 
+// BAT${i}_* parameters of analog batteries; the count matches max_num_config_instances in module.yaml
+static constexpr int MAX_ANALOG_BATTERIES = 2;
+static constexpr instance_param::Family<float, MAX_ANALOG_BATTERIES, 1> V_DIV{"BAT${i}_V_DIV"};
+static constexpr instance_param::Family<float, MAX_ANALOG_BATTERIES, 1> A_PER_V{"BAT${i}_A_PER_V"};
+static constexpr instance_param::Family<int32_t, MAX_ANALOG_BATTERIES, 1> V_CHANNEL{"BAT${i}_V_CHANNEL"};
+static constexpr instance_param::Family<float, MAX_ANALOG_BATTERIES, 1> V_FILT{"BAT${i}_V_FILT"};
+static constexpr instance_param::Family<float, MAX_ANALOG_BATTERIES, 1> I_FILT{"BAT${i}_I_FILT"};
+
 AnalogBattery::AnalogBattery(int index, ModuleParams *parent, const int sample_interval_us, const uint8_t source,
 			     const uint8_t priority) :
 	Battery(index, parent, sample_interval_us, source)
 {
 	Battery::setPriority(priority);
-	char param_name[17];
 
 	_analog_param_handles.v_offs_cur = param_find("BAT_V_OFFS_CURR");
-
-	snprintf(param_name, sizeof(param_name), "BAT%d_V_DIV", index);
-	_analog_param_handles.v_div = param_find(param_name);
-
-	snprintf(param_name, sizeof(param_name), "BAT%d_A_PER_V", index);
-	_analog_param_handles.a_per_v = param_find(param_name);
-
-	snprintf(param_name, sizeof(param_name), "BAT%d_V_CHANNEL", index);
-	_analog_param_handles.v_channel = param_find(param_name);
-
-	snprintf(param_name, sizeof(param_name), "BAT%d_V_FILT", index);
-	_analog_param_handles.v_filt = param_find(param_name);
-
-	snprintf(param_name, sizeof(param_name), "BAT%d_I_FILT", index);
-	_analog_param_handles.i_filt = param_find(param_name);
+	_analog_param_handles.v_div = V_DIV.find(index);
+	_analog_param_handles.a_per_v = A_PER_V.find(index);
+	_analog_param_handles.v_channel = V_CHANNEL.find(index);
+	_analog_param_handles.v_filt = V_FILT.find(index);
+	_analog_param_handles.i_filt = I_FILT.find(index);
 }
 
 void

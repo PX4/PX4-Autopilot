@@ -168,6 +168,24 @@
 #endif
 
 /**
+ * CAN FD frames with up to 64 data bytes. The driver reports which interfaces run CAN FD, and a publisher
+ * sends CAN FD only to those once it opts in with TransferSender::allowCanFd(). Received transfers are decoded
+ * by the format of their frames. Frames, TX queue entries and RX queues grow accordingly.
+ */
+#ifndef UAVCAN_SUPPORT_CANFD
+# define UAVCAN_SUPPORT_CANFD 0
+#endif
+
+/**
+ * Refill the driver from the TX queue until it refuses a frame on every receive() call, instead of one frame per
+ * interface. For drivers that can't signal transmit completion, which otherwise send at most one queued frame per
+ * interface per spin.
+ */
+#ifndef UAVCAN_TX_DRAIN_UNTIL_REFUSED
+# define UAVCAN_TX_DRAIN_UNTIL_REFUSED 0
+#endif
+
+/**
  * Run time checks.
  * Resolves to the standard assert() by default.
  * Disabled completely if UAVCAN_NO_ASSERTIONS is defined.
@@ -218,6 +236,9 @@ namespace uavcan
 #ifdef UAVCAN_MEM_POOL_BLOCK_SIZE
 /// Explicitly specified by the user.
 static const unsigned MemPoolBlockSize = UAVCAN_MEM_POOL_BLOCK_SIZE;
+#elif UAVCAN_SUPPORT_CANFD
+/// A TX queue entry holds a whole 64-byte frame.
+static const unsigned MemPoolBlockSize = 128;
 #elif defined(__BIGGEST_ALIGNMENT__) && (__BIGGEST_ALIGNMENT__ <= 8)
 /// Convenient default for GCC-like compilers - if alignment allows, pool block size can be safely reduced.
 static const unsigned MemPoolBlockSize = 56;
