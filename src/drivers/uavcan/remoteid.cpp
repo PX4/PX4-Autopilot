@@ -225,9 +225,11 @@ void UavcanRemoteIDController::send_location()
 				msg.latitude = static_cast<int32_t>(round(vehicle_gnss.receiver.latitude * 1e7));
 				msg.longitude = static_cast<int32_t>(round(vehicle_gnss.receiver.longitude * 1e7));
 
-				// altitude_geodetic
-				if (vehicle_gnss.receiver.fix_type >= 3) {
-					msg.altitude_geodetic = static_cast<float>(round(vehicle_gnss.receiver.altitude_msl)); // [m]
+				// altitude_geodetic: height above the WGS84 ellipsoid. Drivers for receivers that
+				// don't report it leave it at 0, then it stays unknown.
+				if (vehicle_gnss.receiver.fix_type >= 3
+				    && fabs(vehicle_gnss.receiver.altitude_ellipsoid) > DBL_EPSILON) {
+					msg.altitude_geodetic = static_cast<float>(round(vehicle_gnss.receiver.altitude_ellipsoid)); // [m]
 				}
 
 				msg.horizontal_accuracy = open_drone_id_translations::odidHorAccForEph(vehicle_gnss.receiver.eph);
