@@ -256,9 +256,9 @@ The settings and underlying [geofence parameters](../advanced_config/parameter_r
 | Максимальний радіус          | [GF_MAX_HOR_DIST](../advanced_config/parameter_reference.md#GF_MAX_HOR_DIST) | Горизонтальний радіус циліндра геозони. Геозона вимкнена, якщо 0. |
 | Макс. висота | [GF_MAX_VER_DIST](../advanced_config/parameter_reference.md#GF_MAX_VER_DIST) | Висота циліндра геозони. Геозона вимкнена, якщо 0.                |
 
-:::info
-Setting `GF_ACTION` to terminate will kill the vehicle on a breach of the fence.
-Due to the inherent danger of this, this function is disabled using [CBRK_FLIGHTTERM](#CBRK_FLIGHTTERM), which needs to be reset to 0 to really shut down the system.
+:::warning
+Setting `GF_ACTION` to `Terminate` will kill the vehicle on a breach of the fence.
+The flight termination circuit breaker ([CBRK_FLIGHTTERM](#CBRK_FLIGHTTERM)) does not prevent this.
 :::
 
 When a breach ends, for example because the vehicle is back inside, PX4 reports `Emergency geofence breach ended`.
@@ -268,10 +268,9 @@ It ends once the vehicle is inside after you have switched to another mode or se
 
 Також застосовуються наступні налаштування, але вони не відображаються в інтерфейсі QGC.
 
-| Налаштування                                                       | Parameter                                                                                         | Опис                                                                                                        |
-| ------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
-| <a id="GF_SOURCE"></a>Geofence source                              | [GF_SOURCE](../advanced_config/parameter_reference.md#GF_SOURCE)             | Встановіть, чи джерело позиції є оціненою глобальною позицією або прямо з пристрою GPS.     |
-| <a id="CBRK_FLIGHTTERM"></a>Circuit breaker for flight termination | [CBRK_FLIGHTTERM](../advanced_config/parameter_reference.md#CBRK_FLIGHTTERM) | Увімкнення/вимкнення дії припинення польоту (за замовчуванням вимкнено). |
+| Налаштування                          | Parameter                                                                             | Опис                                                                                                    |
+| ------------------------------------- | ------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| <a id="GF_SOURCE"></a>Geofence source | [GF_SOURCE](../advanced_config/parameter_reference.md#GF_SOURCE) | Встановіть, чи джерело позиції є оціненою глобальною позицією або прямо з пристрою GPS. |
 
 ### Contingency Geofence
 
