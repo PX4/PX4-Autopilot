@@ -150,7 +150,7 @@ It has a sensing range from 1cm to 40m and needs to be connected to a UART/seria
 
 ### Benewake TF02-Pro LiDAR
 
-The [Benewake TF02-Pro](../sensor/tf02pro.md) is a time-of-flight LiDAR rangefinder with a range of 0.1–40m (PX4 caps this to 35m).
+The [Benewake TF02-Pro](../sensor/tf02pro.md) is a time-of-flight LiDAR rangefinder with a range of 0.1–40m (the PX4 driver limits this to 35m).
 It connects to the flight controller using I2C or a serial port (UART).
 
 ### Benewake TFmini LiDAR

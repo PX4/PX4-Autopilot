@@ -2,7 +2,7 @@
 
 <Badge type="tip" text="PX4 v1.14" />
 
-The Benewake [TF02-Pro](https://en.benewake.com/TF02Pro/index.html) is a time-of-flight LiDAR [rangefinder](../sensor/rangefinders.md) with a range of 0.1–40m (PX4 caps this to 35m).
+The Benewake [TF02-Pro](https://en.benewake.com/TF02Pro/index.html) is a time-of-flight LiDAR [rangefinder](../sensor/rangefinders.md) with a range of 0.1–40m (the PX4 driver limits this to 35m).
 It connects to the flight controller using I2C or a serial port (UART).
 
 <!-- TBD: hero photo of the sensor, in docs/assets/hardware/sensors/tf02pro/ -->
@@ -10,7 +10,8 @@ It connects to the flight controller using I2C or a serial port (UART).
 ## Specifications {#specifications}
 
 - **Technology:** Time-of-flight, 850nm infrared laser (VCSEL)
-- **Range:** 0.1–40m at 90% reflectivity, 0.1–13.5m at 10% reflectivity; PX4 uses 0.1–35m
+- **Range:** 0.1–40m at 90% reflectivity, 0.1–13.5m at 10% reflectivity; PX4 uses 0.1–35m.
+  This limit is set in the driver and cannot be configured.
 - **Update rate:** 100Hz by default, adjustable 1–1000Hz (PX4 reads the sensor at 10Hz over I2C)
 - **Field of view:** 3°
 - **Accuracy:** ±5cm from 0.1–5m, ±1% from 5–40m
