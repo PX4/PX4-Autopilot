@@ -1,3 +1,7 @@
+---
+discontinued: true
+---
+
 # Holybro Pixhawk 4
 
 ::: warning

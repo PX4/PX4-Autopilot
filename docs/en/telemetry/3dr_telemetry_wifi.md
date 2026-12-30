@@ -1,8 +1,8 @@
-# 3DR WiFi Telemetry (Discontinued)
+---
+discontinued: true
+---
 
-::: info
-This product is no longer manufactured or available from 3DR.
-:::
+# 3DR WiFi Telemetry (Discontinued)
 
 The _3DR WiFi Telemetry Radio_ is supported by PX4.
 Simply connect it to the flight controller's `TELEM1` port to create a WiFi "hotspot" for the vehicle with the details below:

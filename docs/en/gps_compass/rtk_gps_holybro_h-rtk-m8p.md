@@ -1,9 +1,8 @@
-# Holybro H-RTK M8P GNSS (Discontinued)
+---
+discontinued: true
+---
 
-:::warning
-This GNSS has been discontinued, and is no longer commercially available.
-Replaced by [Holybro H-RTK F9P GNSS](../gps_compass/rtk_gps_holybro_h-rtk-f9p.md).
-:::
+# Holybro H-RTK M8P GNSS (Discontinued)
 
 The _Holybro H-RTK M8P GNSS_ is an [RTK GNSS module](../gps_compass/rtk_gps.md) series for the mass market.
 This family is similar to the [H-RTK M9P](../gps_compass/rtk_gps_holybro_h-rtk-f9p.md) series but uses the smaller, lighter, and less expensive M8P u-blox RTK GNSS module (which still provides far superior position resolution than previous generations\_.

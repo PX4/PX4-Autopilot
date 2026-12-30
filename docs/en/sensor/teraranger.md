@@ -1,9 +1,8 @@
-# TeraRanger Rangefinders (Discontinued)
+---
+discontinued: true
+---
 
-::: warning
-TeraRanger Evo sensors were discontinued by Terabee in May 2024.
-Limited stock may still be available from third-party resellers such as [Tribotix](https://tribotix.com/product/teraranger-evo-60m/).
-:::
+# TeraRanger Rangefinders (Discontinued)
 
 TeraRanger provide a number of lightweight distance measurement sensor based on infrared Time-of-Flight (ToF) technology.
 They are typically faster and have greater range than sonar, and smaller and lighter than laser-based systems.
