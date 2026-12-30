@@ -30091,7 +30091,7 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 
 Require a Return destination to arm.
 
-RTL_TYPE 5 requires a rally point. RTL_TYPE 7 requires a multicopter, firmware with the mission route cache and a usable mission route. Set to 0 to only warn when arming.
+RTL_TYPE 5 requires a rally point. RTL_TYPE 7 requires a multicopter or fixed-wing, firmware with the mission route cache and a usable mission route. Set to 0 to only warn when arming.
 
 
 **Values:**
@@ -46011,7 +46011,7 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 
 ## Mission
 
-<div class="param-group" style="--param-count: 26">
+<div class="param-group" style="--param-count: 28">
 
 <div class="param">
 
@@ -46048,6 +46048,36 @@ Set a value of zero or less to disable.
 Reboot | minValue | maxValue | increment | default | unit | Read-Only
 --- | --- | --- | --- | --- | --- | ---
 &nbsp; | -1 | 100000 | 100 | 10000 | m | &nbsp;
+
+</div>
+
+<div class="param">
+
+### MIS_FW_SEG_DIST (`FLOAT`) {#MIS_FW_SEG_DIST}
+
+Leg search margin of the fixed-wing route Return.
+
+As MIS_MC_SEG_DIST, for a fixed-wing with RTL_TYPE 7. Set it above NAV_LOITER_RAD, so that a vehicle on a circle keeps to its leg.
+
+
+Reboot | minValue | maxValue | increment | default | unit | Read-Only
+--- | --- | --- | --- | --- | --- | ---
+&nbsp; | 0 |  | 10 | 150.0 | m | &nbsp;
+
+</div>
+
+<div class="param">
+
+### MIS_FW_UTURN_PEN (`FLOAT`) {#MIS_FW_UTURN_PEN}
+
+Extra route length that a fixed-wing accepts to avoid a U-turn.
+
+With RTL_TYPE 7, turning back on the route counts as this much longer. With a rally point 1 km behind and one 3 km ahead, 4000 m flies on to the one ahead.
+
+
+Reboot | minValue | maxValue | increment | default | unit | Read-Only
+--- | --- | --- | --- | --- | --- | ---
+&nbsp; | 0 |  | 100 | 4000.0 | m | &nbsp;
 
 </div>
 
@@ -52626,7 +52656,7 @@ Return mode destination and flight path (home location, rally point, mission lan
 
 - 6 (Home if battery allows, else rally point): Return to home if time estimate to home is less than battery remaining estimate. Otherwise, or if battery remaining estimate is not available, return to the closest safe point (home or rally point).
 
-- 7 (Mission route to rally point, landing or home): On multicopters with the mission route cache, follow the route to a rally point. Without a usable rally point, follow the route to the mission landing or back to its start and then to home. Other configurations use type 0.
+- 7 (Mission route to rally point, landing or home): On multicopters and fixed-wings with the mission route cache, follow the route to a rally point. Without a usable rally point, follow the route to the mission landing or back to its start and then to home. Other configurations use type 0.
 
 
 **Values:**
