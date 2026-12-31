@@ -40,9 +40,26 @@
 extern const struct dds_cdrstream_allocator dds_allocator;
 extern const uint8_t ros2_header[4];
 
-// Max bytes the XCDR1 wire size can exceed the in-memory uORB struct (o_size):
-// CDR pads in declaration order while the struct is packed sorted-by-size.
-// Sizes outbound buffers and bounds inbound payloads before stack allocation.
-#define CDR_SAFETY_MARGIN 24
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+// Returns the exact number of bytes dds_stream_write(ops, ...) will write
+// for a sample of the type ops describes, by walking the same ops table
+// dds_stream_write() does -- recursing through DDS_OP_TYPE_EXT (nested
+// structs) and DDS_OP_TYPE_ARR of a struct subtype -- and tracking the
+// resulting XCDR1 position instead of writing bytes.
+//
+// This does NOT include the leading 4-byte ros2_header.
+//
+// This is exact, not an upper bound, for every ops table PX4's uORB message
+// generator currently produces: none of them contain a string, sequence,
+// union, enum or bitmask field, or use XCDR2-only appendable/mutable
+// extensibility. See dds_serializer.c for what happens if one ever does.
+uint32_t dds_stream_calc_wire_size(const uint32_t *ops);
+
+#ifdef __cplusplus
+}
+#endif
 
 #endif //DDS_CDRSTREAM_SERDER_H
