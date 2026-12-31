@@ -407,6 +407,15 @@
     "supported": true,
     "lastVersion": "v1.17"
   },
+  "gps_compass/rtk_gps_holybro_h-rtk-f9p": {
+    "status": "superseded",
+    "name": "Holybro H-RTK F9P GNSS",
+    "productUrl": "https://holybro.com/products/h-rtk-f9p-gnss-series",
+    "supersededBy": {
+      "name": "Holybro H-RTK ZED-F9P Rover",
+      "link": "dronecan/holybro_h_rtk_zed_f9p_gps"
+    }
+  },
   "gps_compass/rtk_gps_holybro_h-rtk-m8p": {
     "status": "discontinued",
     "name": "Holybro H-RTK M8P GNSS",
