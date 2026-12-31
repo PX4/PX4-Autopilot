@@ -2567,10 +2567,8 @@ TEST_F(MissionRoutePlannerTest, RejoinsInForwardFlightEvenNearABackTransitionOrL
 	}
 }
 
-// WHY: a front transition flies about 120 m straight on, and the change back to hover takes up to 100 m.
-// WHAT: Return makes one only with 300 m left to the goal, also beside the route, and to the next change to hover, forward and
-// backward. A VTOL that lands as a fixed-wing (NAV_FORCE_VT 0) stays in hover on the last leg, as it cannot descend on a part of
-// it. A waypoint within the acceptance radius (10 m) of the front transition is not flown.
+// Return needs room for a front transition and the change back to hover.
+// Check the remaining distance in both directions, including the leg to Home or a rally point.
 TEST_F(MissionRoutePlannerTest, ReturnNeedsForwardFlightAheadForAFrontTransition)
 {
 	using Action = mission_route::VtolTransitionAction;
@@ -2612,6 +2610,7 @@ TEST_F(MissionRoutePlannerTest, ReturnNeedsForwardFlightAheadForAFrontTransition
 		{"195 m to where it leaves the route, 100 m beside it", south, 805.f, 3, Goal::kSafePoint, Action::kNone, false, 3},
 		{"305 m before the landing", none, 2795.f, 8, Goal::kMissionLand, Action::kFrontTransition, false, 8},
 		{"295 m before the landing", none, 2805.f, 8, Goal::kMissionLand, Action::kNone, false, 8},
+		{"5 m before the landing, keep the landing item", none, 3095.f, 8, Goal::kMissionLand, Action::kNone, false, 8},
 		{"305 m before the landing, NAV_FORCE_VT 0", none, 2795.f, 8, Goal::kMissionLand, Action::kFrontTransition, true, 8},
 		{"305 m before a LAND item", none, 2795.f, 8, Goal::kMissionLand, Action::kFrontTransition, false, 8, false, NAV_CMD_LAND},
 		{"305 m before a LAND item, NAV_FORCE_VT 0", none, 2795.f, 8, Goal::kMissionLand, Action::kNone, true, 8, false, NAV_CMD_LAND},
@@ -2620,6 +2619,7 @@ TEST_F(MissionRoutePlannerTest, ReturnNeedsForwardFlightAheadForAFrontTransition
 		{"295 m to Home", none, 195.f, 2, Goal::kHome, Action::kNone, false, 0},
 		{"305 m before a change to hover", north, 1195.f, 3, Goal::kSafePoint, Action::kFrontTransition, false, 3},
 		{"295 m before a change to hover", north, 1205.f, 3, Goal::kSafePoint, Action::kNone, false, 3},
+		{"5 m before a change to hover, keep the transition waypoint", north, 1495.f, 3, Goal::kSafePoint, Action::kNone, false, 3},
 		{"305 m before a change to hover, backward", south, 2005.f, 7, Goal::kSafePoint, Action::kFrontTransition, false, 5},
 		{"295 m before a change to hover, backward", south, 1995.f, 7, Goal::kSafePoint, Action::kNone, false, 5},
 		{"250 m to the goal, backward past a waypoint", behind_waypoint, 700.f, 3, Goal::kSafePoint, Action::kNone, false, 2},

@@ -2205,9 +2205,8 @@ INSTANTIATE_TEST_SUITE_P(
 	return std::string(param_info.param.test_name);
 });
 
-// WHY: a front transition flies straight on for about 120 m, so it has to go along the route.
-// WHAT: next to a waypoint, the VTOL turns towards the one after it and flies on there, forward and backward. Where it leaves the
-// route, it turns along the route too, then flies to the branch-off point.
+// Within the waypoint acceptance radius, face the following waypoint before a front transition.
+// At a branch-off point, the VTOL still turns along the route before flying to the branch-off point.
 TEST_F(RtlRouteVtolTest, TurnsAlongTheRouteBeforeAFrontTransition)
 {
 	struct Row {
@@ -2588,12 +2587,17 @@ TEST_F(RtlRouteVtolTest, RunwayLandingStartsWithTheWholeLastLeg)
 		start(follower, mission);
 
 		expectStep({Step::Join, 500.f, 900.f, kRouteAlt, force_vtol_landing ? 6 : 5, false}, follower);
+
+		// Both fly 100 m first. A runway landing then descends along the 200 m final leg.
+		const float descent_s = force_vtol_landing ? expectedTime({{0.f, -60.f, 0.f}})
+			: math::max(200.f / kAirspeed, 60.f / kSinkRate);
+		EXPECT_NEAR(follower.calc_rtl_time_estimate().time_estimate, 100.f / kAirspeed + descent_s, 0.2f);
 	}
 }
 
 // WHY: the distance-aware return failsafe compares the battery with this estimate, and hover legs are flown slower.
 // WHAT: from the hover leg, 300 m in hover and 1200 m in forward flight to a rally point, then the descent and the wait on the
-// circle, and the landing in hover. Later only the legs left count. A VTOL lands in hover at the mission landing too.
+// circle, and the landing in hover. Later only the legs left count. This mission also ends with a vertical landing.
 TEST_F(RtlRouteVtolTest, EstimateCountsEachLegInItsFlightMode)
 {
 	static constexpr float kWait = 5.f;
@@ -2633,10 +2637,14 @@ TEST_F(RtlRouteVtolTest, EstimateCountsEachLegInItsFlightMode)
 	expectStep({Step::TransitionToLand, -30.f, 800.f, kHomeAlt + 27.f, 1, false}, follower);
 	EXPECT_NEAR(follower.calc_rtl_time_estimate().time_estimate, descent_s, 0.2f);
 
-	// Level to above the mission landing, then down in hover.
+	// VTOL_LAND still requires a vertical descent with NAV_FORCE_VT disabled.
+	setParam("NAV_FORCE_VT", int32_t{0});
+	_navigator.updateParams();
 	setFlightMode(true);
 	moveTo(500.f, 1200.f, kRouteAlt);
-	const mission_s mission_with_landing = loadRoute(vtolMissionInForwardFlight(), {}, 5, 32);
+	auto items = vtolMissionInForwardFlight();
+	items.back().nav_cmd = NAV_CMD_VTOL_LAND;
+	const mission_s mission_with_landing = loadRoute(items, {}, 5, 32);
 	follower.run(false);
 	follower.planRoute(mission_with_landing);
 	EXPECT_NEAR(follower.calc_rtl_time_estimate().time_estimate, 400.f / kAirspeed + expectedTime({{0.f, -60.f, 0.f}}), 0.2f);

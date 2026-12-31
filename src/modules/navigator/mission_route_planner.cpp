@@ -685,8 +685,8 @@ FailureReason buildProjectionContext(const Provider &provider, const MissionResu
 namespace mission_route
 {
 
-// The same limit as for a rejoin. Example: with a rally point beside the start of a hover leg, a VTOL that comes back over
-// that leg stays in hover for the last metres.
+// Count the distance along the Return path up to the next change to hover or the goal.
+// For Home and rally points this includes the leg from the branch-off point.
 bool enoughForwardFlightToGoal(const Provider &provider, const RtlRoutePlan &plan, const Position &position, int32_t next_index)
 {
 	static constexpr float kMinForwardFlightDistanceM = 300.f;
@@ -810,10 +810,6 @@ FailureReason MissionRoutePlanner::planRtlRoute(const RtlRouteRequest &request,
 		return selection_status;
 	}
 
-	// A VTOL in hover stays in hover if LAND is next.
-	const bool joins_on_final_approach = request.lands_as_fixed_wing && candidate.goal_type == GoalType::kMissionLand
-					     && goal_path.first_item.nav_cmd == NAV_CMD_LAND;
-
 	fillRouteJoinPlan(candidate, request, projection_context, goal_path);
 
 	if (!candidate.valid()) {
@@ -836,6 +832,10 @@ FailureReason MissionRoutePlanner::planRtlRoute(const RtlRouteRequest &request,
 		status = checkJoinShortcut(_path_checker, candidate, request.vehicle_position, goal_path);
 	}
 
+	// A VTOL joining partway along a runway approach cannot fly the whole descent in fixed-wing mode.
+	const bool joins_on_final_approach = request.lands_as_fixed_wing && candidate.goal_type == GoalType::kMissionLand
+					     && goal_path.first_item.nav_cmd == NAV_CMD_LAND;
+
 	if (candidate.vtol_transition_action == VtolTransitionAction::kFrontTransition
 	    && (joins_on_final_approach
 		|| !enoughForwardFlightToGoal(_provider, candidate, candidate.join_position, candidate.first_mission_item_index))) {
@@ -848,8 +848,8 @@ FailureReason MissionRoutePlanner::planRtlRoute(const RtlRouteRequest &request,
 							     first_waypoint.lat, first_waypoint.lon) < request.acceptance_radius_m;
 
 	if (transitions_at_waypoint && candidate.first_mission_item_index != candidate.branch_off_mission_item_index) {
-		// The front transition flies about 120 m past this waypoint. Return runs no commands, so it goes on to the next one
-		// instead of coming back. Example: Return starts above a delivery point.
+		// The waypoint is already within the acceptance radius. Return has no commands to run there,
+		// so continue to the next waypoint instead of turning back after the transition.
 		const mission_item_s *next_item{nullptr};
 
 		do {

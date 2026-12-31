@@ -469,29 +469,26 @@ A fixed-wing follows the rules above, with these differences:
 
 ### VTOL {#route-following-vtol}
 
-A VTOL returns like a multicopter in multicopter mode and like a fixed-wing in fixed-wing mode, with these differences:
+A VTOL uses the flight mode planned for each leg, even when flying the route in reverse.
+It changes mode at the branch-in point as in [Smart Mission Rejoin](#rejoin-vtol), then at the mission's transition waypoints.
+For example, if the mission switches from multicopter to fixed-wing mode at a waypoint, Return switches back to multicopter mode there when flying in reverse.
 
-- It flies each leg in the flight mode that the mission sets for it, also backwards along the route.
-  It changes the mode at the branch-in point, as in [Smart Mission Rejoin](#rejoin-vtol), and at the waypoints where the mission changes it.
-- It changes to fixed-wing mode only if it can then fly at least 300 m in that mode, up to the goal or the next change to multicopter mode.
-  Otherwise it would fly past that point, so it continues in multicopter mode until the mission next changes to fixed-wing mode.
-- If it changes to fixed-wing mode within `NAV_ACC_RAD` of a waypoint, for example above a delivery point where Return started, it goes on to the next waypoint.
-  The transition flies past the first one, and Return runs no commands there.
-- If it cannot turn towards the next waypoint within [MIS_YAW_TMT](../advanced_config/parameter_reference.md#MIS_YAW_TMT), for example in strong wind, it continues in multicopter mode too.
-  The same if the operator stops the transition.
-- At a rally point or Home it lands vertically.
-  In fixed-wing mode it circles there like a fixed-wing, then flies to the goal and transitions to multicopter mode.
-  In multicopter mode it waits above the goal, like a multicopter.
-- If a rally point has [landing approaches](../flight_modes_vtol/return.md#vtol-rally-point-approach-loiters), it circles at one of them instead, in fixed-wing mode.
-  PX4 chooses it for the wind when it plans the Return.
-  If the geofence blocks its circle, or the leg to or from it, the vehicle circles around the rally point instead.
-  With [RTL_APPR_FORCE] enabled, rally points without a landing approach are not used, except after a quad-chute.
-  Home needs no landing approach, and is used if no rally point is left.
-- A rally point or Home is not used if the circle around it leaves the geofence, also while the vehicle is in multicopter mode: it can still arrive in fixed-wing mode.
-- It lands at a mission landing as in Mission mode.
-  With [NAV_FORCE_VT](../advanced_config/parameter_reference.md#NAV_FORCE_VT) disabled, it lands on a `LAND` item as a fixed-wing if it arrives in fixed-wing mode.
-- After a [quad-chute](../config/safety.md#quad-chute-failsafe) it continues in multicopter mode, and needs no room for the circle.
-  On the way to a landing approach, it first flies on to the approach, then back to the rally point.
+- Return only starts a front transition if at least 300 m remain along the path to the goal or the next change to multicopter mode, whichever comes first.
+  The 300 m allowance accounts for both transitions. The distance needed depends on the airframe.
+- If the branch-in point is within `NAV_ACC_RAD` of the first waypoint, a front transition can carry the VTOL past it.
+  Return continues to the next waypoint unless it leaves the route here.
+- The VTOL continues in multicopter mode if the operator stops the transition or if it cannot turn towards the next waypoint within [MIS_YAW_TMT](../advanced_config/parameter_reference.md#MIS_YAW_TMT).
+- At Home or a rally point, the VTOL lands vertically.
+  In fixed-wing mode it circles before transitioning to multicopter mode. In multicopter mode it waits above the goal.
+  Return checks that the circle fits inside the geofence even when the VTOL starts in multicopter mode, since it may arrive in fixed-wing mode.
+- If a rally point has [landing approaches](../flight_modes_vtol/return.md#vtol-rally-point-approach-loiters), PX4 uses the wind to choose where to circle in fixed-wing mode.
+  If the geofence blocks that circle or either connecting leg, the VTOL circles around the rally point instead.
+  With [RTL_APPR_FORCE] enabled, Return requires a configured approach for rally points, except after a quad-chute.
+  Home needs no approach. If no rally point qualifies, Return [compares Home and the mission landing](#route-following-goals).
+- At a mission landing, the VTOL can land in fixed-wing mode if it arrives in that mode at a `LAND` item and [NAV_FORCE_VT](../advanced_config/parameter_reference.md#NAV_FORCE_VT) is disabled.
+  A `VTOL_LAND` item always calls for a vertical landing.
+- After a [quad-chute](../config/safety.md#quad-chute-failsafe), the VTOL stays in multicopter mode and no longer needs room for a circle.
+  If already flying towards a landing approach, it reaches the approach before returning to the rally point.
 
 ## Geofence Checks {#geofence-checks}
 

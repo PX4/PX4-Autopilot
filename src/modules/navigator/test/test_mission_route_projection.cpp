@@ -1459,6 +1459,7 @@ TEST_F(MissionRouteProjectionTestBase, VtolStateAfterWaypointIsTheModeOfTheNextL
 	}, {});
 	// The first leg has no known mode: the next transition does not say how the vehicle flies before it.
 	const VectorProvider unknown_start = makeRouteProvider({item(0.f), makeVtolTransitionItem(7), item(100.f), item(200.f)}, {});
+	const VectorProvider first_waypoint = makeRouteProvider({item(0.f), to_fw, item(100.f)}, {});
 
 	struct Row {
 		const char *name;
@@ -1476,6 +1477,7 @@ TEST_F(MissionRouteProjectionTestBase, VtolStateAfterWaypointIsTheModeOfTheNextL
 		{"before the landing", hover_takeoff, 9, kVtolUndefined, kVtolUndefined},
 		{"landing", hover_takeoff, 10, kVtolUndefined, kVtolUndefined},
 		{"VTOL takeoff, no leg before it", vtol_takeoff, 0, kVtolFw, kVtolUndefined},
+		{"front transition at the first waypoint", first_waypoint, 0, kVtolFw, kVtolUndefined},
 		{"after the VTOL takeoff", vtol_takeoff, 1, kVtolMc, kVtolFw},
 		{"transition to the mode it flies already", vtol_takeoff, 3, kVtolMc, kVtolMc},
 		{"the last of two transitions counts", vtol_takeoff, 5, kVtolFw, kVtolMc},

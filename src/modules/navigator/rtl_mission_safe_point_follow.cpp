@@ -86,7 +86,8 @@ void RtlMissionSafePointFollow::planRoute(const mission_s &mission)
 	request.mission_index = math::max(mission.current_seq, int32_t{0});
 	request.is_fixed_wing = isFixedWing();
 	request.is_vtol = _navigator->get_vstatus()->is_vtol;
-	request.in_transition_to_fw = _navigator->get_vstatus()->in_transition_to_fw;
+	// Entering Return stops an ongoing front transition. A replan during Return keeps it.
+	request.in_transition_to_fw = isActive() && _navigator->get_vstatus()->in_transition_to_fw;
 	request.projection_search_distance_m = request.is_fixed_wing ? _param_mis_fw_seg_dist.get()
 					       : _param_mis_mc_seg_dist.get();
 	request.fw_u_turn_penalty_m = _param_mis_fw_uturn_pen.get();
@@ -97,8 +98,6 @@ void RtlMissionSafePointFollow::planRoute(const mission_s &mission)
 	const float circle_radius_m = _param_rtl_loiter_rad.get();
 	request.direct_goal_acceptance_radius_m = (request.is_fixed_wing ? circle_radius_m : 0.f) + request.acceptance_radius_m;
 	request.lands_as_fixed_wing = request.is_vtol ? !_navigator->get_nav_force_vt_param() : request.is_fixed_wing;
-	// The start of Return stops a front transition, so the route needs a new one.
-	request.in_transition_to_fw = request.in_transition_to_fw && isActive();
 	request.altitude_acceptance_radius_m = _navigator->get_altitude_acceptance_radius();
 	request.home_altitude_amsl = home_position.valid_alt ? home_position.alt : NAN;
 
@@ -387,16 +386,16 @@ bool RtlMissionSafePointFollow::setNextMissionItem()
 mission_route::VtolTransitionAction RtlMissionSafePointFollow::transitionAfterWaypoint(int32_t index,
 		const mission_item_s &waypoint, bool in_forward_flight)
 {
+	using Action = mission_route::VtolTransitionAction;
 	const MissionRouteCache &route_cache = _navigator->get_mission_route_cache();
 	const uint8_t next_leg_state = mission_route::vtolStateAfterWaypoint(route_cache, index, _plan.direction_reversed);
-	const mission_route::VtolTransitionAction transition = mission_route::vtolTransitionActionForState(next_leg_state,
-			in_forward_flight);
-	int32_t next_index{-1};
+	const Action transition = mission_route::vtolTransitionActionForState(next_leg_state, in_forward_flight);
 
-	if (transition == mission_route::VtolTransitionAction::kFrontTransition
-	    && (!findAdjacentRouteIndex(index, next_index)
-		|| !mission_route::enoughForwardFlightToGoal(route_cache, _plan, {waypoint.lat, waypoint.lon, NAN}, next_index))) {
-		return mission_route::VtolTransitionAction::kNone;
+	if (transition == Action::kFrontTransition) {
+		// The distance check already skips commands between waypoints.
+		const int32_t next_index = index + (_plan.direction_reversed ? -1 : 1);
+		const mission_route::Position position{waypoint.lat, waypoint.lon, NAN};
+		return mission_route::enoughForwardFlightToGoal(route_cache, _plan, position, next_index) ? transition : Action::kNone;
 	}
 
 	return transition;
@@ -420,27 +419,26 @@ void RtlMissionSafePointFollow::setActiveMissionItems()
 	const bool was_joining_route = joiningRoute();
 	handleJoinRoute(new_work_item_type, next_mission_items, num_found_items);
 
-	if (_route_join_position.valid()) {
-		if (new_work_item_type == WorkItemType::WORK_ITEM_TYPE_JOIN_ROUTE) {
-			// Joined on the leg where Return leaves the route, it flies on toward the branch-off point.
-			prepareRouteLookahead(_mission.current_seq, next_mission_items[0u]);
-			handleInitialClimb(new_work_item_type, next_mission_items, num_found_items);
+	if (new_work_item_type == WorkItemType::WORK_ITEM_TYPE_JOIN_ROUTE) {
+		prepareRouteLookahead(_mission.current_seq, next_mission_items[0u]);
+		handleInitialClimb(new_work_item_type, next_mission_items, num_found_items);
 
-		} else {
-			// Before a front transition it turns along the route, also where it leaves the route soon after.
-			handleVtolTransition(new_work_item_type, next_mission_items, num_found_items);
-			num_found_items = 0u; // with a next setpoint, it would fly through the point while it turns
-		}
+	} else if (new_work_item_type == WorkItemType::WORK_ITEM_TYPE_ROUTE_TRANSITION) {
+		handleVtolTransition(new_work_item_type, next_mission_items, num_found_items);
+		num_found_items = 0u; // Hold position while turning for a front transition.
 
 	} else if (isGoal(_mission.current_seq, _mission_item)) {
 		num_found_items = 0u; // it does not fly on along the route
 		handleGoal(new_work_item_type, next_mission_items, num_found_items);
 
 	} else {
-		// A route item is flown through, without its hold time, toward the next one. A VTOL slows down before a change to hover.
+		// Fly through route waypoints without waiting. Slow down before a back transition.
 		makeRtlPositionItem(_mission_item);
-		_mission_item.vtol_back_transition = transitionAfterWaypoint(_mission.current_seq, _mission_item, isFixedWing())
-						     == mission_route::VtolTransitionAction::kBackTransition;
+
+		const auto &cache = _navigator->get_mission_route_cache();
+		_mission_item.vtol_back_transition = _navigator->get_vstatus()->is_vtol && isFixedWing()
+						     && mission_route::vtolStateAfterWaypoint(cache, _mission.current_seq, _plan.direction_reversed)
+						     == vtol_vehicle_status_s::VEHICLE_VTOL_STATE_MC;
 
 		if (has_next_item) {
 			prepareRouteLookahead(next_index, next_mission_items[0u]);
@@ -613,7 +611,7 @@ void RtlMissionSafePointFollow::addRemainingLegsToTimeEstimate()
 		alt = to_alt;
 	};
 
-	// A VTOL flies each leg in its planned flight mode, and lands in hover.
+	// Use the planned flight mode for each leg.
 	const bool is_vtol = _navigator->get_vstatus()->is_vtol;
 	bool forward_flight = isFixedWing();
 	const auto change_flight_mode = [&](mission_route::VtolTransitionAction transition) {
@@ -687,14 +685,14 @@ void RtlMissionSafePointFollow::addRemainingLegsToTimeEstimate()
 	}
 
 	if (_plan.goal_type == mission_route::GoalType::kMissionLand) {
-		// Left to fly: the move above the landing, then the descent. item is the LAND item, at ground altitude.
-		// During the move, _mission_item is the waypoint above it, which the vehicle may still be climbing to.
-		// A fixed-wing descends on the way, in one leg.
-		if (is_vtol || !forward_flight) {
+		// A runway landing descends along the final leg. A vertical landing first flies above the site.
+		const bool vtol_landing = is_vtol && (item.nav_cmd == NAV_CMD_VTOL_LAND || _navigator->get_nav_force_vt_param());
+
+		if (!forward_flight || vtol_landing) {
 			add_leg(item.lat, item.lon, approaching ? get_absolute_altitude_for_item(_mission_item) : alt);
 		}
 
-		if (is_vtol) {
+		if (forward_flight && vtol_landing) {
 			change_flight_mode(mission_route::VtolTransitionAction::kBackTransition);
 		}
 

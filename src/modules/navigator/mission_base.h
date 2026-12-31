@@ -454,11 +454,6 @@ protected:
 	bool do_need_move_to_item();
 
 	/**
-	 * Returns true if we need to move to waypoint location after vtol takeoff
-	 */
-	bool do_need_move_to_takeoff();
-
-	/**
 	 * @brief Handle landing
 	 *
 	 * @param new_work_item_type new work item type state machine to be set
