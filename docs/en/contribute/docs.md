@@ -338,8 +338,8 @@ For example:
   "productUrl": "https://doc.cuav.net/controller/x7/en/",
   "link": "flight_controller/autopilot_discontinued",
   "supersededBy": {
-    "name": "CUAV X7+",
-    "link": "https://doc.cuav.net/controller/x7/en/"
+    "name": "CUAV X25-EVO",
+    "link": "flight_controller/cuav_x25-evo"
   },
   "discontinuedDate": "2025-07",
   "supported": true,
