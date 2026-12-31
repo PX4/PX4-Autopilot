@@ -247,6 +247,7 @@ Please continue reading for [upgrade instructions](#upgrade-guide).
 - [Benewake TFmini Plus](../sensor/tfmini.md) rangefinder support: select it with [SENS_TFMINI_HW](../advanced_config/parameter_reference.md#SENS_TFMINI_HW) = `4` (0.1–12m, 3.6° field of view). ([PX4-Autopilot#29575](https://github.com/PX4/PX4-Autopilot/pull/29575))
 - [JRT PTGL-100 Laser Rangefinder](../sensor/ptgl100.md): new `ptgl100` UART rangefinder driver (included in the [Amovlab Flycore](../flight_controller/amovlab_flycore.md) firmware). ([PX4-Autopilot#29088](https://github.com/PX4/PX4-Autopilot/pull/29088))
 - [Benewake TFmini-S](../sensor/tfmini.md) gets its own [SENS_TFMINI_HW](../advanced_config/parameter_reference.md#SENS_TFMINI_HW) value `5` (0.1–12m, 2° field of view), now the default: the shared value `1` applied the discontinued TFmini's 0.4m minimum to the TFmini-S, discarding its readings from 0.1m to 0.4m. Value `1` remains for the discontinued TFmini. See the [Upgrade Guide](#upgrade-guide). ([PX4-Autopilot#29976](https://github.com/PX4/PX4-Autopilot/pull/29976))
+- [Outside air temperature correction](../sensor/barometer.md#outside-air-temperature-correction) for the baro altitude, set with [SENS_OAT_SRC](../advanced_config/parameter_reference.md#SENS_OAT_SRC) and [SENS_BARO_OAT](../advanced_config/parameter_reference.md#SENS_BARO_OAT). Disabled by default. ([PX4-Autopilot#30239](https://github.com/PX4/PX4-Autopilot/pull/30239))
 
 ### Simulation
 

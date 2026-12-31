@@ -35,18 +35,19 @@ If needed, you can:
 
 <Badge type="tip" text="main (PX4 v2.0)" />
 
-The baro altitude is calculated using the standard atmosphere, which assumes 15 °C at sea level and a temperature that decreases by 6.5 °C per 1000 m of height.
+The baro altitude is calculated using the standard atmosphere, which assumes 15°C at sea level and a temperature that decreases by 6.5°C per 1000m of height.
 In colder air the pressure falls faster with height, so climbs read higher than they are, and in warmer air they read lower.
-For example, a 100 m climb from sea level in -5 °C air reads about 107.5 m.
+For example, a 100m climb from sea level in -5°C air reads about 107.5m.
 
 To correct this, set the outside air temperature at the takeoff location:
 
-1. Set [SENS_OAT_SRC](../advanced_config/parameter_reference.md#SENS_OAT_SRC) to `1` (Parameter SENS_BARO_OAT).
-   This parameter selects the source of the outside air temperature, and currently the parameter `SENS_BARO_OAT` is the only source.
+1. Set [SENS_OAT_SRC](../advanced_config/parameter_reference.md#SENS_OAT_SRC) to `1: Parameter SENS_BARO_OAT`.
+   This parameter selects the source of the outside air temperature.
+   Currently the parameter `SENS_BARO_OAT` is the only source.
    The default `0` disables the correction.
 2. Set [SENS_BARO_OAT](../advanced_config/parameter_reference.md#SENS_BARO_OAT) to the outside air temperature.
 
-The baro altitude change from the takeoff level is then calculated from this temperature, assuming the standard decrease of temperature with height.
+The baro altitude change from the takeoff level (the level at arming) is then calculated from this temperature, assuming the standard decrease of temperature with height.
 The altitude of the takeoff level itself is unchanged, and still follows [SENS_BARO_QNH](../advanced_config/parameter_reference.md#SENS_BARO_QNH) and the baro calibration.
 
 Notes:
@@ -54,13 +55,13 @@ Notes:
 - `SENS_BARO_OAT` is not updated automatically.
   Update it regularly, for example before each flight, so a stale temperature from an earlier day or season is not used.
 - The temperature is read at arming.
-  A change of `SENS_BARO_OAT` while armed takes effect after the next disarm, so it can't step the altitude in flight.
-- The temperature, decreasing with height above takeoff, is also used for the air density.
-  It is logged as `vehicle_air_data.ambient_temperature` with `temperature_source` set to `3`.
+  A change of `SENS_OAT_SRC` or `SENS_BARO_OAT` while armed takes effect after the next disarm, so the altitude can't jump in flight.
+- The temperature, decreasing with height above takeoff, is also used to calculate air density and true airspeed, in place of the temperature from an airspeed sensor or external barometer.
+  The temperature used is logged as `ambient_temperature` in the [VehicleAirData](../msg_docs/VehicleAirData.md) topic, with `temperature_source` set to `3` (`SOURCE_OUTSIDE_AIR`).
 
 ::: warning
 Use the temperature of the outside air.
-A temperature warmer than the outside air makes the baro over-read climbs, and a colder one makes it under-read them.
+Too high a value makes the baro over-read climbs, and too low a value makes it under-read them.
 :::
 
 ## Baro Auto-Calibration (Developers)
@@ -98,7 +99,7 @@ This calibration is controlled by the [SENS_BAR_AUTOCAL](../advanced_config/para
 The algorithm monitors GNSS quality, collects altitude differences over a 2-second filtered window, and verifies stability within 4m tolerance.
 Once stable, it uses binary search to calculate pressure offsets that align the baro altitude with the filtered GNSS altitude (0.1m precision), then applies the offset to all sensors and saves the parameters.
 
-While the vehicle stays on the ground and disarmed, the calibration keeps running: a baro drifting away from the GNSS altitude (for example from sensor warm-up or weather changes between boot and takeoff) is recalibrated once its offset, filtered over 5 seconds, exceeds 0.5 m.
+While the vehicle stays on the ground and disarmed, the calibration keeps running: a baro drifting away from the GNSS altitude (for example from sensor warm-up or weather changes between boot and takeoff) is recalibrated once its offset, filtered over 5 seconds, exceeds 0.5m.
 This tracking stops on arming and resumes after landing and disarming.
 It also stops until the next reboot once the altitude is set externally (`VEHICLE_CMD_EXTERNAL_POSITION_ESTIMATE`, for example the manual position reset of a ground station), as the GNSS altitude is then not trusted.
 
