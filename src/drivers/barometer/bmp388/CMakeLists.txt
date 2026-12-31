@@ -37,7 +37,9 @@ px4_add_module(
 	SRCS
 		bmp388.cpp
 		bmp388.h
+		bmp388_i2c.cpp
 		bmp388_main.cpp
+		bmp388_spi.cpp
 	DEPENDS
 		drivers_barometer
 		px4_work_queue

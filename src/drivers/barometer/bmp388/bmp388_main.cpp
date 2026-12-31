@@ -38,12 +38,31 @@
 
 #include <string.h>
 
+I2CSPIDriverBase *BMP388::instantiate(const I2CSPIDriverConfig &config, int runtime_instance)
+{
+	device::Device *interface = (config.bus_type == BOARD_SPI_BUS) ? BMP388_SPI_interface(config)
+					    : BMP388_I2C_interface(config);
+
+	if (interface == nullptr) {
+		PX4_ERR("alloc failed");
+		return nullptr;
+	}
+
+	BMP388 *instance = new BMP388(config, interface);
+
+	if (instance == nullptr) {
+		delete interface;
+	}
+
+	return I2CSPIDriverBase::init_instance(instance, instance ? instance->init() : PX4_ERROR);
+}
+
 void BMP388::print_usage()
 {
 	PRINT_MODULE_USAGE_NAME("bmp388", "driver");
 	PRINT_MODULE_USAGE_SUBCATEGORY("baro");
 	PRINT_MODULE_USAGE_COMMAND("start");
-	PRINT_MODULE_USAGE_PARAMS_I2C_SPI_DRIVER(true, false);
+	PRINT_MODULE_USAGE_PARAMS_I2C_SPI_DRIVER(true, true);
 	PRINT_MODULE_USAGE_PARAMS_I2C_ADDRESS(0x76);
 	PRINT_MODULE_USAGE_DEFAULT_COMMANDS();
 }
@@ -51,9 +70,10 @@ void BMP388::print_usage()
 extern "C" int bmp388_main(int argc, char *argv[])
 {
 	using ThisDriver = BMP388;
-	BusCLIArguments cli{true, false};
+	BusCLIArguments cli{true, true};
 	cli.i2c_address = 0x76;
 	cli.default_i2c_frequency = I2C_SPEED;
+	cli.default_spi_frequency = SPI_SPEED;
 
 	const char *verb = cli.parseDefaultArguments(argc, argv);
 
