@@ -178,6 +178,12 @@ void Sih::lockstep_loop()
 
 	if (speedup) {
 		speed_factor = atof(speedup);
+
+		// 0 and text would make the wall time per step infinite and the first sleep half an hour long
+		if (!PX4_ISFINITE(speed_factor) || speed_factor <= 0.f) {
+			PX4_WARN("Invalid PX4_SIM_SPEED_FACTOR '%s', using 1", speedup);
+			speed_factor = 1.f;
+		}
 	}
 
 	int rt_interval_us = int(roundf(sim_interval_us / speed_factor));
