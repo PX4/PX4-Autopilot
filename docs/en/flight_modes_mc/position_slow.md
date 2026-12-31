@@ -64,6 +64,7 @@ This approach is useful when the appropriate slow-mode maximum values can vary w
 If the input control is set to its highest value the vehicle will go as fast as in _Position_ mode.
 If the input is set to its lowest value, the vehicle maximum velocity is set to the value in the corresponding `MC_SLOW_MIN_` parameter (shown in the table below).
 If an RC control input is mapped for an axis it has priority over all other inputs.
+If the mapped AUX channel has no value, for example because the corresponding `RC_MAP_AUXn` parameter is not set, the axis uses the MAVLink limit, or the `MC_SLOW_DEF_` parameter if there is none.
 
 The table below lists each axis along with the parameter used to select which RC AUX channel corresponds to the control knob, and the parameter that sets the lowest possible "maximum value" for the axis.
 
@@ -97,7 +98,7 @@ You can adjust the velocity limits using the MAVLink message [SET_VELOCITY_LIMIT
 This approach is used primarily by automatic systems, for example to slow a vehicle when zooming a camera.
 
 The message can set the maximum value on any of the axes by supplying a non-`NAN` limit value.
-This overrides limit values set in parameters, but is ignored if the axis is mapped to an RC knob.
+This overrides limit values set in parameters, but is ignored if the axis is mapped to an RC knob that provides a value.
 The value can be updated from a message at any time, and is latched until either the next message or a mode switch.
 
 Note that PX4 does not provide velocity limit telemetry (i.e. it does not support streaming the [VELOCITY_LIMITS](https://mavlink.io/en/messages/development.html#VELOCITY_LIMITS) message).

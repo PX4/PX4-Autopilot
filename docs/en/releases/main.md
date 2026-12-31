@@ -139,6 +139,14 @@ Please continue reading for [upgrade instructions](#upgrade-guide).
   The same applies whenever Return cannot run, for example without a valid Home position or when an external Return mode reports that it cannot run.
   Without a rally point the check reports an error in flight whatever [COM_ARM_RTL_REQ](../advanced_config/parameter_reference.md#COM_ARM_RTL_REQ) says; the parameter only decides arming.
   `RTL_TYPE` 5 no longer requires a Home position; a rally point with an altitude relative to Home is skipped while Home is not set.
+- **AUX channels with no value are now `NaN` instead of `0`.**
+  This applies to `aux1` to `aux6` of [ManualControlSetpoint](../msg_docs/ManualControlSetpoint.md), when the `RC_MAP_AUXn` parameter is not set or a MAVLink joystick does not send the channel.
+  - Outputs assigned an `RC AUX n` function with no value now go to their disarmed value instead of the centre position.
+  - [Position Slow mode](../flight_modes_mc/position_slow.md) uses the MAVLink limit or `MC_SLOW_DEF_*` for an axis mapped to a channel with no value, instead of a limit halfway through the range.
+    [MC_SLOW_MAP_PTCH](../advanced_config/parameter_reference.md#MC_SLOW_MAP_PTCH) = `0` now disables gimbal pitch input (it used to read AUX1).
+  - ROS 2 applications that read the current message version must handle `NaN`; the translation node converts it to `0` for older versions.
+
+  When manual control is lost, manually controlled fixed-wing flaps and spoilers now retract, and the gimbal releases RC control until an AUX input moves significantly. ([PX4-Autopilot#26529](https://github.com/PX4/PX4-Autopilot/pull/26529))
 
 ## Other changes
 

@@ -50,7 +50,6 @@ px4_add_module(
 	DEPENDS
 		geo
 		output_functions_header
-		Sticks
 	)
 
 px4_add_functional_gtest(SRC test_output_gimbal_manager.cpp LINKLIBS drivers__gimbal)

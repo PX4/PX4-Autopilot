@@ -84,14 +84,6 @@ public:
 	const matrix::Vector<float, 6> &getAuxRaw() const { return _aux_positions; }
 
 	/**
-	 * Pick a single aux channel value directly out of a manual_control_setpoint message
-	 * @param manual_control_setpoint message to read from
-	 * @param channel 1-based aux channel number (1-6), matching RC_MAP_AUXn / .auxN naming
-	 * @return the raw (possibly NaN) field value, or NaN if channel is out of range
-	 */
-	static float getAuxValue(const manual_control_setpoint_s &manual_control_setpoint, int channel);
-
-	/**
 	 * Limit the the horizontal input from a square shaped joystick gimbal to a unit circle
 	 * @param v Vector containing x, y, z axis of the joystick gimbal. x, y get adjusted
 	 */

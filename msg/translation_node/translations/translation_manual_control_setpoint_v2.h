@@ -4,9 +4,9 @@
  ****************************************************************************/
 #pragma once
 
-// Translate ManualControlSetpoint v1 <--> v2
 #include <cmath>
 
+// Translate ManualControlSetpoint v1 <--> v2
 #include <px4_msgs_old/msg/manual_control_setpoint_v1.hpp>
 #include <px4_msgs/msg/manual_control_setpoint.hpp>
 

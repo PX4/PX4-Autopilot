@@ -41,7 +41,7 @@
 #include <px4_platform_common/posix.h>
 #include <px4_platform_common/defines.h>
 #include <px4_platform_common/log.h>
-#include <lib/sticks/Sticks.hpp>
+#include <lib/sticks/AuxChannel.hpp>
 
 namespace gimbal
 {
@@ -202,7 +202,7 @@ float InputRC::_get_aux_value(const manual_control_setpoint_s &manual_control_se
 		}
 	}();
 
-	const float value = Sticks::getAuxValue(manual_control_setpoint, aux_channel);
+	const float value = getAuxChannelValue(manual_control_setpoint, aux_channel);
 
 	return PX4_ISFINITE(value) ? value : 0.0f;
 }

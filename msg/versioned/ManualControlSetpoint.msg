@@ -1,7 +1,13 @@
-# Manual control setpoint message
+# Manual control input
 #
-# This message provides a representation of a manual control input, such as an RC controller or MAVLink controller (Joystick).
-# It defines the manual_control_input topic to represent configured inputs, and the manual_control_setpoint topic to represent the selected input.
+# This message provides a representation of manual control input sources,
+# such as RC controllers and MAVLink controller (Joystick).
+#
+# It defines the `manual_control_input` topic to represent each configured input,
+# and the `manual_control_setpoint` topic to represent the input that is currently
+# in charge of the vehicle (based on parameter COM_RC_IN_MODE).
+# `manual_control_setpoint` is the topic that is published to the controllers.
+#
 # The message includes fields for the roll, pitch, yaw, throttle and flaps, along with auxiliary channels and button states.
 #
 # Note: On a common RC mode 1/2/3/4 remote/joystick the stick deflection: -1 is down/left, 1 is up/right.
