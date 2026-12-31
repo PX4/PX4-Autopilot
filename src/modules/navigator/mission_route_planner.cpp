@@ -659,8 +659,8 @@ FailureReason buildProjectionContext(const Provider &provider, const MissionResu
 
 	// Only VTOLs read the segment state: the u-turn check and plan assembly use it.
 	if (request.is_vtol) {
-		projection_context.projected_segment_vtol_state = vtolStateForSegment(provider,
-				projection_context.route_projection.segment);
+		const Segment &segment = projection_context.route_projection.segment;
+		projection_context.projected_segment_vtol_state = vtolStateBeforeItem(provider, segment.end.idx, segment.jump_item_index);
 	}
 
 	// The u-turn check only depends on the direction flown from the projection.
@@ -700,12 +700,12 @@ FailureReason MissionRoutePlanner::planMissionResumeJoin(const MissionResumeRequ
 
 	const Segment &joined_segment = projection_context.route_projection.segment;
 
+	// Mission normally targets the end of the leg. It returns to the start to replay a command
+	// if the branch-in point is within the start waypoint's acceptance radius. It can also
+	// backtrack along a DO_JUMP leg when no repeats remain.
 	if (request.is_vtol && path.first_item.index == joined_segment.start.idx) {
-		// Use the arrival mode at the waypoint, before any transitions that follow it.
-		// Keep the original jump index in the plan in case Mission pauses again.
-		Segment arrival_segment{joined_segment.start, joined_segment.end};
-		arrival_segment.end.idx = arrival_segment.start.idx + 1;
-		projection_context.projected_segment_vtol_state = vtolStateForSegment(_provider, arrival_segment);
+		// Include the waypoint itself (VTOL_TAKEOFF implies a front transition) but no commands after it.
+		projection_context.projected_segment_vtol_state = vtolStateBeforeItem(_provider, joined_segment.start.idx + 1);
 	}
 
 	MissionResumePlan candidate{};

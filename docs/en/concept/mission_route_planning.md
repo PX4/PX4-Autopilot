@@ -232,12 +232,10 @@ Once the vehicle is following the mission, the same command sends it directly to
 
 ### Landing {#landing}
 
-If takeoff and landing share a pad, the landing leg can be the closest leg during the initial climb.
-To avoid landing immediately, Mission does not rejoin the landing sequence while the next waypoint is `TAKEOFF` or `VTOL_TAKEOFF`.
-If the selected leg would lead into the landing sequence, Mission resumes at the current item instead.
-In multicopter mode the vehicle continues the takeoff.
-In fixed-wing mode it skips the takeoff item.
-The vehicle can still rejoin other legs.
+::: warning
+If takeoff and landing share a pad, switching to Mission while airborne above it can cause the vehicle to land immediately.
+Smart rejoin can select the landing leg even when the next mission waypoint is `TAKEOFF` or `VTOL_TAKEOFF`.
+:::
 
 If the rejoin would continue with a landing item, and the vehicle is horizontally within [NAV_ACC_RAD](../advanced_config/parameter_reference.md#NAV_ACC_RAD) of it, Mission lands directly.
 This lets a paused descent continue without first climbing back to the approach altitude.

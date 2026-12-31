@@ -122,7 +122,6 @@ private:
 	bool shouldJoinRoute() const;
 
 	mission_route::FailureReason planRouteJoin(mission_route::MissionResumePlan &plan) const;
-	bool canJoinLandingSequence(const mission_route::MissionResumePlan &plan);
 	void applyRouteJoin(const mission_route::MissionResumePlan &plan);
 
 	hrt_abstime _last_route_join_attempt{0};
