@@ -302,6 +302,15 @@ Front-facing sensors that write to [ObstacleDistance](../msg_docs/ObstacleDistan
   make px4_sitl gz_x500_lidar_front
   ```
 
+### SIH Simulation
+
+[SIH](../sim_sih/index.md) simulates a downward facing distance sensor, which is enabled by default ([SIH_DISTSNSR_EN](../advanced_config/parameter_reference.md#SIH_DISTSNSR_EN)).
+It measures the distance to flat ground, or to [terrain loaded from a file](../sim_sih/index.md#terrain).
+
+```sh
+make px4_sitl_sih sihsim_quadx
+```
+
 ### Gazebo-Classic Simulation
 
 Lidar and sonar rangefinders can be used in the [Gazebo Classic](../sim_gazebo_classic/index.md) simulator.

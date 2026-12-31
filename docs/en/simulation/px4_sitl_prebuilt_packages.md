@@ -20,7 +20,7 @@ Two simulators are packaged, each available as a `.deb` package (Ubuntu) or a Do
 | [Gazebo Harmonic](../sim_gazebo_gz/index.md) | .deb      | `px4-gazebo`            | ~30 MB  |
 |                                              | container | `px4io/px4-sitl-gazebo` | ~2 GB   |
 
-SIH is a lightweight, headless simulator built into PX4 with no external dependencies.
+SIH is a lightweight, headless simulator built into PX4.
 Gazebo provides full 3D simulation with camera, LiDAR, and custom worlds.
 Sizes are approximate and vary between releases.
 
@@ -261,6 +261,7 @@ See [Gazebo Worlds](../sim_gazebo_gz/worlds.md) for available worlds.
 | --------------------- | ---------------------------------------------------------------------------------------------- | ----------------------------------- |
 | `PX4_SIM_MODEL`       | Vehicle model (e.g. `gz_x500`, `sihsim_quadx`)                                                 | (required)                          |
 | `PX4_GZ_WORLD`        | Gazebo world name, without `.sdf` (e.g. `baylands`)                                            | `default`                           |
+| `PX4_SIH_TERRAIN`     | SIH terrain [GeoTIFF](../sim_sih/index.md#terrain) <Badge type="tip" text="main (PX4 v2.0)" /> | (unset: flat ground)                |
 | `HEADLESS`            | Set to `1` to disable Gazebo GUI                                                               | (unset)                             |
 | `PX4_ROS2_MIDDLEWARE` | ROS 2 middleware: `uxrce_dds`, `zenoh` or `none` (see [ROS 2 Integration](#ros-2-integration)) | (unset: `ZENOH_ENABLE` decides)     |
 | `PX4_UXRCE_DDS_PORT`  | uXRCE-DDS agent UDP port                                                                       | `8888`                              |
