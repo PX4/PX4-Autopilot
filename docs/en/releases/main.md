@@ -1,5 +1,5 @@
 ---
-latestVersion: banner
+latestVersion: redirect
 ---
 
 # PX4-Autopilot Main Release Notes
