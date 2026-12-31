@@ -16,7 +16,7 @@ Support in the codeline is pending [PR approval](https://github.com/PX4/PX4-Auto
 
 ## Where to Buy
 
-[Rotoye Store](https://rotoye.com/batmon/): Batmon kits, custom smart-batteries, and accessories
+Unavailable as of 2026-08 (formerly available at rotoye.com/batmon/).
 
 
 ## Wiring/Connections

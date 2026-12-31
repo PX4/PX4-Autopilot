@@ -1,3 +1,7 @@
+---
+latestVersion: redirect
+---
+
 # PX4-Autopilot Main Release Notes
 
 This page is on a release branch.
