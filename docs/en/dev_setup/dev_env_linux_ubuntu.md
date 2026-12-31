@@ -77,6 +77,31 @@ These notes are provided "for information only":
 
   :::
 
+## Virtual Machine {#virtual_machine}
+
+You can also install Ubuntu in a virtual machine and follow the instructions above there, for example if you are not able to use [WSL2](../dev_setup/dev_env_windows_wsl.md) on your Windows computer.
+
+::: info
+This setup is [community supported](../advanced/community_supported_dev_env.md).
+:::
+
+When you create the virtual machine (for example with _VMware Workstation_ or _VirtualBox_):
+
+- Install one of the Ubuntu versions listed at the top of this page, which you can download from [releases.ubuntu.com](https://releases.ubuntu.com/).
+  The default Ubuntu download page may only offer newer versions, which PX4 does not support yet.
+- Allocate as many CPU cores and as much memory as possible, and at least 40 GB of disk space.
+- Enable 3D acceleration if you want to use the GUI of [Gazebo](../sim_gazebo_gz/index.md), which may still be slow or not display correctly.
+  [SIH](../sim_sih/index.md) and Gazebo in [headless mode](../sim_gazebo_gz/index.md#headless-mode) do not need it.
+
+To [upload firmware](../dev_setup/building_px4.md#uploading-firmware-flashing-the-board) from the virtual machine, you need to pass the flight controller's USB connection through to it.
+The flight controller appears as two USB devices: the bootloader, for a few seconds after you plug in the cable, and then the autopilot.
+The virtual machine needs both of them, or the upload does not get past `Waiting for bootloader...`.
+For example, in _VirtualBox_ you can add a USB filter for each of them (**Settings > USB**).
+Alternatively, copy the `.px4` file to your host computer and [install it with QGroundControl](../config/firmware.md#installing-px4-main-beta-or-custom-firmware).
+
+If you use _QGroundControl_ in the virtual machine to connect to a vehicle over WiFi, set the network adapter of the virtual machine to _bridged_ mode.
+In the default mode (NAT) it may not receive the messages from the vehicle.
+
 ## Other Targets
 
 The Ubuntu development environment for ROS, other simulators, and other hardware targets, is covered in their respective documentation.
