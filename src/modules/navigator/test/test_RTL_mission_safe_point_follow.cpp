@@ -2068,7 +2068,6 @@ static const VtolCase kVtolCases[] = {
 			{Step::Land, 300.f, 1800.f, kHomeAlt, 4, false},
 		}
 	},
-	// The 300 m are only for a change to forward flight: here the change to hover comes 180 m before the goal.
 	{
 		"ForwardFlightToHoverNearTheRallyPoint", vtolMission(), true, 0.f, 1000.f, 3, {rallyPoint(470.f, 1350.f)}, 0.f, {
 			{Step::Join, 0.f, 1000.f, kRouteAlt, 3, false},
@@ -2149,23 +2148,32 @@ static const VtolCase kVtolCases[] = {
 			{Step::Land, 500.f, 800.f, kHomeAlt, 6, true},
 		}
 	},
-	// 130 m before the rally point: too close for a change to forward flight.
+	// Return starts on a fixed-wing leg with only 130 m left to the rally point.
 	{
 		"HoverNearTheRallyPoint", vtolMission(), false, 0.f, 900.f, 3, {rallyPoint(30.f, 800.f)}, 5.f, {
 			{Step::Join, 0.f, 900.f, kRouteAlt, 1, false},
+			{Step::Align, 0.f, 900.f, kRouteAlt, 1, false},
+			{Step::FrontTransition, 0.f, 900.f, kRouteAlt, 1, false},
 			{Step::BranchOff, 0.f, 800.f, kRouteAlt, 1, false},
-			{Step::MoveToLand, 30.f, 800.f, kRouteAlt, 1, false},
+			{Step::MoveToLoiter, 30.f, 800.f, kRouteAlt, 1, false},
 			{Step::Wait, 30.f, 800.f, kHomeAlt + 30.f, 1, false},
+			{Step::MoveToLand, 30.f, 800.f, kHomeAlt + 27.f, 1, false},
+			{Step::TransitionToLand, 30.f, 800.f, kHomeAlt + 27.f, 1, false},
 			{Step::Land, 30.f, 800.f, kHomeAlt, 1, false},
 		}
 	},
-	// Back over the hover leg to a rally point beside its start: too close for the change to forward flight there.
+	// Flying back over the hover leg, Return switches to fixed-wing mode at the waypoint.
 	{
 		"HoverBackToARallyPointNearby", vtolMission(), false, 500.f, 1200.f, 6, {rallyPoint(400.f, 1530.f)}, 0.f, {
 			{Step::Join, 500.f, 1200.f, kRouteAlt, 4, false},
 			{Step::Route, 500.f, 1500.f, kRouteAlt, 4, true},
+			{Step::Align, 500.f, 1500.f, kRouteAlt, 3, false},
+			{Step::FrontTransition, 500.f, 1500.f, kRouteAlt, 3, false},
 			{Step::BranchOff, 400.f, 1500.f, kRouteAlt, 3, false},
-			{Step::MoveToLand, 400.f, 1530.f, kRouteAlt, 3, false},
+			{Step::MoveToLoiter, 400.f, 1530.f, kRouteAlt, 3, false},
+			{Step::Wait, 400.f, 1530.f, kHomeAlt + 30.f, 3, false},
+			{Step::MoveToLand, 400.f, 1530.f, kHomeAlt + 27.f, 3, false},
+			{Step::TransitionToLand, 400.f, 1530.f, kHomeAlt + 27.f, 3, false},
 			{Step::Land, 400.f, 1530.f, kHomeAlt, 3, false},
 		}
 	},
@@ -2173,8 +2181,13 @@ static const VtolCase kVtolCases[] = {
 	{
 		"HoverBesideTheRallyPoint", vtolMission(), false, 60.f, 830.f, 3, {rallyPoint(30.f, 800.f)}, 0.f, {
 			{Step::Join, 0.f, 830.f, kRouteAlt, 1, false},
+			{Step::Align, 0.f, 830.f, kRouteAlt, 1, false},
+			{Step::FrontTransition, 0.f, 830.f, kRouteAlt, 1, false},
 			{Step::BranchOff, 0.f, 800.f, kRouteAlt, 1, false},
-			{Step::MoveToLand, 30.f, 800.f, kRouteAlt, 1, false},
+			{Step::MoveToLoiter, 30.f, 800.f, kRouteAlt, 1, false},
+			{Step::Wait, 30.f, 800.f, kHomeAlt + 30.f, 1, false},
+			{Step::MoveToLand, 30.f, 800.f, kHomeAlt + 27.f, 1, false},
+			{Step::TransitionToLand, 30.f, 800.f, kHomeAlt + 27.f, 1, false},
 			{Step::Land, 30.f, 800.f, kHomeAlt, 1, false},
 		}
 	},
@@ -2355,11 +2368,10 @@ TEST_F(RtlRouteVtolTest, ForwardFlightDescendsAtTheLandingApproach)
 	expectStep({Step::MoveToLand, 300.f, 1530.f, kHomeAlt + 37.f, 4, false}, follower);
 	EXPECT_TRUE(FollowerPeer::missionItem(follower).vtol_back_transition);
 
+	// Start in hover at the branch-off point, with only the leg to the rally point left.
 	setFlightMode(false);
-	moveTo(300.f, 1480.f, kRouteAlt);
+	moveTo(300.f, 1500.f, kRouteAlt);
 	start(follower, mission);
-	reachVtolStep(follower);
-	reachVtolStep(follower);
 	expectStep({Step::MoveToLand, 300.f, 1530.f, kRouteAlt, 4, false}, follower);
 	EXPECT_NEAR(follower.calc_rtl_time_estimate().time_estimate,
 	expectedTime({{30.f, 0.f, 0.f}, {0.f, -30.f, 5.f}, {0.f, -30.f, 0.f}}), 0.2f);

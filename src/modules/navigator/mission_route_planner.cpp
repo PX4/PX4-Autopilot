@@ -682,54 +682,6 @@ FailureReason buildProjectionContext(const Provider &provider, const MissionResu
 
 } // namespace
 
-namespace mission_route
-{
-
-// Count the distance along the Return path up to the next change to hover or the goal.
-// For Home and rally points this includes the leg from the branch-off point.
-bool enoughForwardFlightToGoal(const Provider &provider, const RtlRoutePlan &plan, const Position &position, int32_t next_index)
-{
-	static constexpr float kMinForwardFlightDistanceM = 300.f;
-	Position last_position = position;
-	float distance_m = 0.f;
-
-	const auto fly_to = [&](double lat, double lon) {
-		distance_m += get_distance_to_next_waypoint(last_position.lat, last_position.lon, lat, lon);
-		last_position.lat = lat;
-		last_position.lon = lon;
-	};
-
-	for (int32_t i = next_index; i != plan.branch_off_mission_item_index; i += plan.direction_reversed ? -1 : 1) {
-		const mission_item_s *item = provider.missionItem(i);
-
-		if (item == nullptr) {
-			return false;
-		}
-
-		if (!mission_item_contains_position(*item)) {
-			continue;
-		}
-
-		fly_to(item->lat, item->lon);
-
-		if (distance_m >= kMinForwardFlightDistanceM) {
-			return true;
-		}
-
-		if (isLandingCmd(item->nav_cmd)
-		    || vtolStateAfterWaypoint(provider, i, plan.direction_reversed) == vtol_vehicle_status_s::VEHICLE_VTOL_STATE_MC) {
-			return false;
-		}
-	}
-
-	// The vehicle leaves the route for a rally point or Home.
-	fly_to(plan.branch_off_position.lat, plan.branch_off_position.lon);
-	fly_to(plan.goal_position.lat, plan.goal_position.lon);
-	return distance_m >= kMinForwardFlightDistanceM;
-}
-
-} // namespace mission_route
-
 MissionRoutePlanner::MissionRoutePlanner(const Provider &provider, const PathChecker *path_checker) :
 	_provider(provider), _path_checker(path_checker)
 {
@@ -832,30 +784,33 @@ FailureReason MissionRoutePlanner::planRtlRoute(const RtlRouteRequest &request,
 		status = checkJoinShortcut(_path_checker, candidate, request.vehicle_position, goal_path);
 	}
 
-	// A VTOL joining partway along a runway approach cannot fly the whole descent in fixed-wing mode.
-	const bool joins_on_final_approach = request.lands_as_fixed_wing && candidate.goal_type == GoalType::kMissionLand
-					     && goal_path.first_item.nav_cmd == NAV_CMD_LAND;
+	if (candidate.vtol_transition_action == VtolTransitionAction::kFrontTransition) {
+		// A runway landing needs the whole final leg to descend in fixed-wing mode.
+		const auto &first = goal_path.first_item;
+		const bool joins_on_final_approach = request.lands_as_fixed_wing && candidate.goal_type == GoalType::kMissionLand
+						     && first.nav_cmd == NAV_CMD_LAND;
 
-	if (candidate.vtol_transition_action == VtolTransitionAction::kFrontTransition
-	    && (joins_on_final_approach
-		|| !enoughForwardFlightToGoal(_provider, candidate, candidate.join_position, candidate.first_mission_item_index))) {
-		candidate.vtol_transition_action = VtolTransitionAction::kNone;
-	}
+		// At the branch-off point we leave the route, so the next mission leg does not apply.
+		const Position &join = candidate.join_position;
+		const bool at_waypoint = first.index != candidate.branch_off_mission_item_index
+					 && get_distance_to_next_waypoint(join.lat, join.lon, first.position.lat, first.position.lon)
+					 < request.acceptance_radius_m;
+		const bool ends_forward_flight = at_waypoint && (isLandingCmd(first.nav_cmd)
+						 || vtolStateAfterWaypoint(_provider, first.index, candidate.direction_reversed)
+						 == vtol_vehicle_status_s::VEHICLE_VTOL_STATE_MC);
 
-	const Position &first_waypoint = goal_path.first_item.position;
-	const bool transitions_at_waypoint = candidate.vtol_transition_action == VtolTransitionAction::kFrontTransition
-					     && get_distance_to_next_waypoint(candidate.join_position.lat, candidate.join_position.lon,
-							     first_waypoint.lat, first_waypoint.lon) < request.acceptance_radius_m;
+		if (joins_on_final_approach || ends_forward_flight) {
+			candidate.vtol_transition_action = VtolTransitionAction::kNone;
 
-	if (transitions_at_waypoint && candidate.first_mission_item_index != candidate.branch_off_mission_item_index) {
-		// The waypoint is already within the acceptance radius. Return has no commands to run there,
-		// so continue to the next waypoint instead of turning back after the transition.
-		const mission_item_s *next_item{nullptr};
+		} else if (at_waypoint) {
+			// Continue to the next waypoint instead of turning back after the transition.
+			const mission_item_s *next_item{nullptr};
 
-		do {
-			candidate.first_mission_item_index += candidate.direction_reversed ? -1 : 1;
-			next_item = _provider.missionItem(candidate.first_mission_item_index);
-		} while (next_item != nullptr && !mission_item_contains_position(*next_item));
+			do {
+				candidate.first_mission_item_index += candidate.direction_reversed ? -1 : 1;
+				next_item = _provider.missionItem(candidate.first_mission_item_index);
+			} while (next_item != nullptr && !mission_item_contains_position(*next_item));
+		}
 	}
 
 	if (status == FailureReason::kNone) {

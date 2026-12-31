@@ -370,7 +370,7 @@ bool RtlMissionSafePointFollow::setNextMissionItem()
 		return false;
 	}
 
-	_route_join_transition = transitionAfterWaypoint(_mission.current_seq, _mission_item, isFixedWing());
+	_route_join_transition = transitionAfterWaypoint(_mission.current_seq, isFixedWing());
 
 	if (_route_join_transition != mission_route::VtolTransitionAction::kNone) {
 		// The steps of a join change the flight mode at the waypoint just reached: turn, transition, fly on.
@@ -384,21 +384,15 @@ bool RtlMissionSafePointFollow::setNextMissionItem()
 }
 
 mission_route::VtolTransitionAction RtlMissionSafePointFollow::transitionAfterWaypoint(int32_t index,
-		const mission_item_s &waypoint, bool in_forward_flight)
+		bool in_forward_flight) const
 {
-	using Action = mission_route::VtolTransitionAction;
-	const MissionRouteCache &route_cache = _navigator->get_mission_route_cache();
-	const uint8_t next_leg_state = mission_route::vtolStateAfterWaypoint(route_cache, index, _plan.direction_reversed);
-	const Action transition = mission_route::vtolTransitionActionForState(next_leg_state, in_forward_flight);
-
-	if (transition == Action::kFrontTransition) {
-		// The distance check already skips commands between waypoints.
-		const int32_t next_index = index + (_plan.direction_reversed ? -1 : 1);
-		const mission_route::Position position{waypoint.lat, waypoint.lon, NAN};
-		return mission_route::enoughForwardFlightToGoal(route_cache, _plan, position, next_index) ? transition : Action::kNone;
+	if (!_navigator->get_vstatus()->is_vtol) {
+		return mission_route::VtolTransitionAction::kNone;
 	}
 
-	return transition;
+	const auto &cache = _navigator->get_mission_route_cache();
+	const uint8_t next_mode = mission_route::vtolStateAfterWaypoint(cache, index, _plan.direction_reversed);
+	return mission_route::vtolTransitionActionForState(next_mode, in_forward_flight);
 }
 
 void RtlMissionSafePointFollow::setActiveMissionItems()
@@ -434,11 +428,8 @@ void RtlMissionSafePointFollow::setActiveMissionItems()
 	} else {
 		// Fly through route waypoints without waiting. Slow down before a back transition.
 		makeRtlPositionItem(_mission_item);
-
-		const auto &cache = _navigator->get_mission_route_cache();
-		_mission_item.vtol_back_transition = _navigator->get_vstatus()->is_vtol && isFixedWing()
-						     && mission_route::vtolStateAfterWaypoint(cache, _mission.current_seq, _plan.direction_reversed)
-						     == vtol_vehicle_status_s::VEHICLE_VTOL_STATE_MC;
+		const auto transition = transitionAfterWaypoint(_mission.current_seq, isFixedWing());
+		_mission_item.vtol_back_transition = transition == mission_route::VtolTransitionAction::kBackTransition;
 
 		if (has_next_item) {
 			prepareRouteLookahead(next_index, next_mission_items[0u]);
@@ -675,7 +666,7 @@ void RtlMissionSafePointFollow::addRemainingLegsToTimeEstimate()
 			}
 
 			add_leg(item.lat, item.lon, get_absolute_altitude_for_item(item));
-			change_flight_mode(transitionAfterWaypoint(index, item, forward_flight));
+			change_flight_mode(transitionAfterWaypoint(index, forward_flight));
 
 			if ((steps >= _mission.count) || !findAdjacentRouteIndex(index, index) || !loadMissionItemFromCache(index, item)) {
 				_rtl_time_estimator.reset();

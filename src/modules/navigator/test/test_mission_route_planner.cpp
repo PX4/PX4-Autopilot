@@ -2320,8 +2320,8 @@ TEST_F(MissionRoutePlannerTest, VtolUturnPenaltyAcrossTransitionStates)
 		{"TransitionToFwOnMcSegmentSkipsPenalty", true, false, true, kVtolMc, 0, true, Action::kBackTransition},
 		// MC never u-turns and needs no transition for an MC segment.
 		{"McOnMcSegmentNoPenaltyNoAction", true, false, false, kVtolMc, 0, true, Action::kNone},
-		// MC toward a FW segment: still no penalty. The rally point is 220 m away, too close for a front transition.
-		{"McOnFwSegmentNoPenaltyNoAction", true, false, false, kVtolFw, 0, true, Action::kNone},
+		// MC toward a FW segment: still no penalty, the front transition comes at branch-in.
+		{"McOnFwSegmentRequestsFrontTransition", true, false, false, kVtolFw, 0, true, Action::kFrontTransition},
 		// Without transition items, the vehicle stays in MC and keeps the closest route.
 		{"McWithUndefinedSegmentStateNoAction", true, false, false, kVtolUndefined, 0, true, Action::kNone},
 		// FW on a FW segment: penalty applies, nothing to transition.
@@ -2567,9 +2567,9 @@ TEST_F(MissionRoutePlannerTest, RejoinsInForwardFlightEvenNearABackTransitionOrL
 	}
 }
 
-// Return needs room for a front transition and the change back to hover.
-// Check the remaining distance in both directions, including the leg to Home or a rally point.
-TEST_F(MissionRoutePlannerTest, ReturnNeedsForwardFlightAheadForAFrontTransition)
+// A short fixed-wing leg still calls for a front transition. Within the waypoint acceptance radius,
+// Return can skip a regular waypoint but must keep a landing or a change to hover.
+TEST_F(MissionRoutePlannerTest, ReturnFollowsThePlannedModeOnShortLegs)
 {
 	using Action = mission_route::VtolTransitionAction;
 	using Goal = mission_route::GoalType;
@@ -2585,7 +2585,6 @@ TEST_F(MissionRoutePlannerTest, ReturnNeedsForwardFlightAheadForAFrontTransition
 		makeVtolTransitionItem(vtol_vehicle_status_s::VEHICLE_VTOL_STATE_FW),
 		makePositionItemFromOffset(kBaseLat, kBaseLon, 2600.f, 0.f, kAlt),
 		makePositionItemFromOffset(kBaseLat, kBaseLon, 3100.f, 0.f, kAlt - 50.f, NAV_CMD_VTOL_LAND),
-		makePositionItemFromOffset(kBaseLat, kBaseLon, 4000.f, 0.f, kAlt),
 	};
 	const std::vector<mission_item_s> south{makeSafePointFromOffset(kBaseLat, kBaseLon, 1000.f, 100.f, kAlt - 50.f)};
 	const std::vector<mission_item_s> north{makeSafePointFromOffset(kBaseLat, kBaseLon, 2900.f, 100.f, kAlt - 50.f)};
@@ -2606,23 +2605,18 @@ TEST_F(MissionRoutePlannerTest, ReturnNeedsForwardFlightAheadForAFrontTransition
 	};
 
 	const Row rows[] {
-		{"205 m to where it leaves the route, 100 m beside it", south, 795.f, 3, Goal::kSafePoint, Action::kFrontTransition, false, 3},
-		{"195 m to where it leaves the route, 100 m beside it", south, 805.f, 3, Goal::kSafePoint, Action::kNone, false, 3},
-		{"305 m before the landing", none, 2795.f, 8, Goal::kMissionLand, Action::kFrontTransition, false, 8},
-		{"295 m before the landing", none, 2805.f, 8, Goal::kMissionLand, Action::kNone, false, 8},
+		{"15 m before the landing", none, 3085.f, 8, Goal::kMissionLand, Action::kFrontTransition, false, 8},
 		{"5 m before the landing, keep the landing item", none, 3095.f, 8, Goal::kMissionLand, Action::kNone, false, 8},
-		{"305 m before the landing, NAV_FORCE_VT 0", none, 2795.f, 8, Goal::kMissionLand, Action::kFrontTransition, true, 8},
-		{"305 m before a LAND item", none, 2795.f, 8, Goal::kMissionLand, Action::kFrontTransition, false, 8, false, NAV_CMD_LAND},
-		{"305 m before a LAND item, NAV_FORCE_VT 0", none, 2795.f, 8, Goal::kMissionLand, Action::kNone, true, 8, false, NAV_CMD_LAND},
-		{"305 m to a rally point beside the last leg, NAV_FORCE_VT 0", north, 2695.f, 8, Goal::kSafePoint, Action::kFrontTransition, true, 8, false, NAV_CMD_LAND},
-		{"305 m to Home", none, 205.f, 2, Goal::kHome, Action::kFrontTransition, false, 0},
-		{"295 m to Home", none, 195.f, 2, Goal::kHome, Action::kNone, false, 0},
-		{"305 m before a change to hover", north, 1195.f, 3, Goal::kSafePoint, Action::kFrontTransition, false, 3},
-		{"295 m before a change to hover", north, 1205.f, 3, Goal::kSafePoint, Action::kNone, false, 3},
-		{"5 m before a change to hover, keep the transition waypoint", north, 1495.f, 3, Goal::kSafePoint, Action::kNone, false, 3},
-		{"305 m before a change to hover, backward", south, 2005.f, 7, Goal::kSafePoint, Action::kFrontTransition, false, 5},
-		{"295 m before a change to hover, backward", south, 1995.f, 7, Goal::kSafePoint, Action::kNone, false, 5},
-		{"250 m to the goal, backward past a waypoint", behind_waypoint, 700.f, 3, Goal::kSafePoint, Action::kNone, false, 2},
+		{"VTOL_LAND, NAV_FORCE_VT 0", none, 3000.f, 8, Goal::kMissionLand, Action::kFrontTransition, true, 8},
+		{"LAND, NAV_FORCE_VT 1", none, 3000.f, 8, Goal::kMissionLand, Action::kFrontTransition, false, 8, false, NAV_CMD_LAND},
+		{"LAND, NAV_FORCE_VT 0", none, 3000.f, 8, Goal::kMissionLand, Action::kNone, true, 8, false, NAV_CMD_LAND},
+		{"rally point beside the last leg, NAV_FORCE_VT 0", north, 2800.f, 8, Goal::kSafePoint, Action::kFrontTransition, true, 8, false, NAV_CMD_LAND},
+		{"short leg to Home", none, 100.f, 2, Goal::kHome, Action::kFrontTransition, false, 0},
+		{"15 m before a change to hover", north, 1485.f, 3, Goal::kSafePoint, Action::kFrontTransition, false, 3},
+		{"5 m before a change to hover", north, 1495.f, 3, Goal::kSafePoint, Action::kNone, false, 3},
+		{"15 m before a change to hover, backward", south, 1715.f, 7, Goal::kSafePoint, Action::kFrontTransition, false, 5},
+		{"5 m before a change to hover, backward", south, 1705.f, 7, Goal::kSafePoint, Action::kNone, false, 5},
+		{"250 m to the goal, backward past a waypoint", behind_waypoint, 700.f, 3, Goal::kSafePoint, Action::kFrontTransition, false, 2},
 		{"above a waypoint, flown past", south, 600.f, 3, Goal::kSafePoint, Action::kFrontTransition, false, 3},
 		{"15 m before a waypoint", south, 585.f, 2, Goal::kSafePoint, Action::kFrontTransition, false, 2},
 		{"5 m before a waypoint", south, 595.f, 2, Goal::kSafePoint, Action::kFrontTransition, false, 3},

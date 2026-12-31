@@ -127,11 +127,8 @@ private:
 	/** The next position item in the direction of the plan, DO_JUMP items ignored. */
 	bool findAdjacentRouteIndex(int32_t from_index, int32_t &adjacent_index);
 
-	/**
-	 * Transition of a VTOL at this waypoint: the mission changes the flight mode here, Return backward changes it back. In
-	 * hover close to the goal, it stays in hover.
-	 */
-	mission_route::VtolTransitionAction transitionAfterWaypoint(int32_t index, const mission_item_s &waypoint, bool in_forward_flight);
+	/** Transition to the flight mode of the next leg in the direction of Return. */
+	mission_route::VtolTransitionAction transitionAfterWaypoint(int32_t index, bool in_forward_flight) const;
 
 	/**
 	 * Set the lookahead to what Return flies next: the route waypoint, the branch-off point, or for the mission landing
