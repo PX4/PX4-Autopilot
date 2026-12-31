@@ -181,3 +181,63 @@ TEST(NnControlChecksTest, everyModelLayoutMismatchIsNamed)
 	EXPECT_STREQ(model_layout_problem(3, 3, 1, kInputSize, true, 1, 6, true), "output size, expected 4 elements");
 	EXPECT_STREQ(model_layout_problem(3, 3, 1, kInputSize, true, 1, kOutputSize, false), "output type, expected float32");
 }
+
+TEST(NnControlChecksTest, velocityOnlyOffboardSetpointIntegratesIntoPosition)
+{
+	float target_pos[3] = {1.0f, 2.0f, -3.0f};
+	OffboardVelocityState vel_state{};
+	const float incoming_pos[3] = {NAN, NAN, NAN};
+	const float incoming_vel[3] = {0.0f, 1.5f, -0.5f};
+
+	EXPECT_EQ(apply_offboard_trajectory_setpoint(incoming_pos, incoming_vel, target_pos, vel_state, kNow),
+		  OffboardSetpointResult::Applied);
+	EXPECT_TRUE(vel_state.active[0]);
+	EXPECT_TRUE(vel_state.active[1]);
+	EXPECT_TRUE(vel_state.active[2]);
+
+	integrate_offboard_velocity(target_pos, vel_state, 0.1f, kNow + 100000);
+	EXPECT_NEAR(target_pos[0], 1.0f, 1e-5f);
+	EXPECT_NEAR(target_pos[1], 2.15f, 1e-5f);
+	EXPECT_NEAR(target_pos[2], -3.05f, 1e-5f);
+}
+
+TEST(NnControlChecksTest, mixedAxisOffboardSetpointCombinesPositionAndVelocity)
+{
+	float target_pos[3] = {0.0f, 0.0f, -2.0f};
+	OffboardVelocityState vel_state{};
+	const float incoming_pos[3] = {5.0f, NAN, -4.0f};
+	const float incoming_vel[3] = {1.0f, 2.0f, NAN};
+
+	EXPECT_EQ(apply_offboard_trajectory_setpoint(incoming_pos, incoming_vel, target_pos, vel_state, kNow),
+		  OffboardSetpointResult::Applied);
+	EXPECT_FALSE(vel_state.active[0]);
+	EXPECT_TRUE(vel_state.active[1]);
+	EXPECT_FALSE(vel_state.active[2]);
+	EXPECT_FLOAT_EQ(target_pos[0], 5.0f);
+	EXPECT_FLOAT_EQ(target_pos[2], -4.0f);
+
+	integrate_offboard_velocity(target_pos, vel_state, 0.25f, kNow + 250000);
+	EXPECT_FLOAT_EQ(target_pos[0], 5.0f);
+	EXPECT_NEAR(target_pos[1], 0.5f, 1e-5f);
+	EXPECT_FLOAT_EQ(target_pos[2], -4.0f);
+}
+
+TEST(NnControlChecksTest, staleOffboardVelocityStopsAndAllNanIsRejected)
+{
+	float target_pos[3] = {1.0f, 2.0f, -3.0f};
+	OffboardVelocityState vel_state{};
+	const float all_nan[3] = {NAN, NAN, NAN};
+
+	EXPECT_EQ(apply_offboard_trajectory_setpoint(all_nan, all_nan, target_pos, vel_state, kNow),
+		  OffboardSetpointResult::AllInvalid);
+	EXPECT_FLOAT_EQ(target_pos[0], 1.0f);
+	EXPECT_FLOAT_EQ(target_pos[1], 2.0f);
+	EXPECT_FLOAT_EQ(target_pos[2], -3.0f);
+
+	const float vel[3] = {0.0f, 2.0f, 0.0f};
+	EXPECT_EQ(apply_offboard_trajectory_setpoint(all_nan, vel, target_pos, vel_state, kNow),
+		  OffboardSetpointResult::Applied);
+	integrate_offboard_velocity(target_pos, vel_state, 0.1f, kNow + kMaxOffboardVelocityAge + 1);
+	EXPECT_FLOAT_EQ(target_pos[1], 2.0f);
+	EXPECT_FALSE(vel_state.active[1]);
+}
