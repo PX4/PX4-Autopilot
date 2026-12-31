@@ -833,8 +833,8 @@ void MissionBase::handleLanding(WorkItemType &new_work_item_type, mission_item_s
 	}
 }
 
-void MissionBase::handleVtolTransition(WorkItemType &new_work_item_type, mission_item_s next_mission_items[],
-				       size_t &num_found_items)
+void MissionBase::handleVtolTransition(WorkItemType &new_work_item_type, const mission_item_s next_mission_items[],
+				       size_t num_found_items)
 {
 	position_setpoint_triplet_s *pos_sp_triplet = _navigator->get_position_setpoint_triplet();
 
@@ -997,15 +997,7 @@ void MissionBase::handleJoinRoute(WorkItemType &new_work_item_type, mission_item
 void MissionBase::setWaypointMissionItem(mission_item_s &mission_item, const mission_route::Position &position) const
 {
 	mission_item = {};
-	mission_item.nav_cmd = NAV_CMD_WAYPOINT;
-	mission_item.lat = position.lat;
-	mission_item.lon = position.lon;
-	mission_item.altitude = position.alt;
-	mission_item.frame = navigator_mission_item_s::FRAME_GLOBAL;
-	mission_item.acceptance_radius = _navigator->get_acceptance_radius();
-	mission_item.yaw = NAN;
-	mission_item.autocontinue = true;
-	mission_item.origin = navigator_mission_item_s::ORIGIN_ONBOARD;
+	setMoveToPositionMissionItem(mission_item, {position.lat, position.lon, position.alt, NAN});
 }
 #endif // CONFIG_NAVIGATOR_FULL_MISSION_CACHE_SIZE
 

@@ -323,17 +323,11 @@ bool RtlMissionSafePointFollow::isGoal(int32_t index, const mission_item_s &miss
 		return true;
 	}
 
-	switch (_plan.goal_type) {
-	case mission_route::GoalType::kSafePoint:
-	case mission_route::GoalType::kHome:
+	if (_plan.branchesOff()) {
 		return index == _plan.branch_off_mission_item_index;
-
-	case mission_route::GoalType::kMissionLand:
-		return mission_route::isLandingCmd(mission_item.nav_cmd);
-
-	default:
-		return false;
 	}
+
+	return _plan.goal_type == mission_route::GoalType::kMissionLand && mission_route::isLandingCmd(mission_item.nav_cmd);
 }
 
 bool RtlMissionSafePointFollow::findAdjacentRouteIndex(int32_t from_index, int32_t &adjacent_index)

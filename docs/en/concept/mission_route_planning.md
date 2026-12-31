@@ -469,12 +469,11 @@ A fixed-wing follows the rules above, with these differences:
 
 ### VTOL {#route-following-vtol}
 
-A VTOL uses the flight mode planned for each leg, even when flying the route in reverse.
-At the [branch-in point](#rejoin-vtol) and at transition waypoints, Return uses the same transition steps as Mission mode.
+A VTOL flies each leg in the mode specified by the mission, either multicopter (MC) or fixed-wing (FW).
+At the branch-in point and at waypoints, Return uses the [same transition steps as Mission mode](#rejoin-vtol) if the next leg requires a different mode.
 
 - If a front transition is skipped or interrupted, Return continues in multicopter mode.
-- If the branch-in point is within `NAV_ACC_RAD` of the first waypoint, a front transition can carry the VTOL past it.
-  Return continues to the next waypoint unless it leaves the route here.
+- When switching from MC to FW at the branch-in point, the VTOL may skip the first waypoint in the return plan to avoid turning back.
 - At Home or a rally point, the VTOL lands vertically.
   In fixed-wing mode it circles before transitioning to multicopter mode. In multicopter mode it waits above the goal.
   Return checks that the circle fits inside the geofence even when the VTOL starts in multicopter mode, since it may arrive in fixed-wing mode.

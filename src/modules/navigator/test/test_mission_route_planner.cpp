@@ -2636,12 +2636,41 @@ TEST_F(MissionRoutePlannerTest, ReturnFollowsThePlannedModeOnShortLegs)
 		setHome(request, 0.f, -100.f, kAlt - 50.f);
 		mission_route::RtlRoutePlan plan{};
 		ASSERT_EQ(planner.planRtlRoute(request, plan), mission_route::FailureReason::kNone);
+		ASSERT_TRUE(plan.valid());
 		EXPECT_EQ(plan.goal_type, row.goal);
 		EXPECT_FALSE(plan.skipsRoute());
 		EXPECT_EQ(plan.vtol_transition_action, row.action);
 		EXPECT_EQ(plan.first_mission_item_index, row.first_item);
 		// Also in hover it joins the route where it is, not at the start of the last leg.
 		EXPECT_NEAR(plan.join_position.lat, request.vehicle_position.lat, 1e-6);
+	}
+}
+
+// Return skips the speed change and DO_JUMP even when the jump has repeats left.
+TEST_F(MissionRoutePlannerTest, FrontTransitionSkipsCommandsInBothDirections)
+{
+	mission_item_s speed_change{};
+	speed_change.nav_cmd = NAV_CMD_DO_CHANGE_SPEED;
+	const std::vector<mission_item_s> mission{
+		makePositionItemFromOffset(kBaseLat, kBaseLon, 0.f, 0.f, kAlt, NAV_CMD_VTOL_TAKEOFF),
+		makePositionItemFromOffset(kBaseLat, kBaseLon, 600.f, 0.f, kAlt),
+		speed_change,
+		makeDoJump(0, 2, 0),
+		makePositionItemFromOffset(kBaseLat, kBaseLon, 1500.f, 0.f, kAlt),
+		makePositionItemFromOffset(kBaseLat, kBaseLon, 2100.f, 0.f, kAlt, NAV_CMD_VTOL_LAND),
+	};
+	TestPlanner planner(mission, {makeSafePointFromOffset(kBaseLat, kBaseLon, 1000.f, 100.f, kAlt - 50.f)});
+
+	for (bool reverse : {false, true}) {
+		SCOPED_TRACE(reverse);
+		const float along_m = reverse ? 1505.f : 595.f;
+		auto request = makeRtlRouteRequest(makePositionFromOffset(kBaseLat, kBaseLon, along_m, -20.f, kAlt), reverse ? 5 : 1);
+		request.is_vtol = true;
+		mission_route::RtlRoutePlan plan{};
+		ASSERT_EQ(planner.planRtlRoute(request, plan), mission_route::FailureReason::kNone);
+		EXPECT_EQ(plan.direction_reversed, reverse);
+		EXPECT_EQ(plan.vtol_transition_action, mission_route::VtolTransitionAction::kFrontTransition);
+		EXPECT_EQ(plan.first_mission_item_index, reverse ? 1 : 4);
 	}
 }
 
