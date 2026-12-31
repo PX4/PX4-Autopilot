@@ -1,11 +1,5 @@
 # mRo-X2.1 Autopilot (Discontinued)
 
-<Badge type="info" text="Discontinued" /> <!-- 202507 / PX4v1.16 -->
-
-:::warning
-This flight controller has been [discontinued](../flight_controller/autopilot_experimental.md) and is no longer commercially available.
-:::
-
 :::warning
 PX4 does not manufacture this (or any) autopilot.
 Contact the [manufacturer](https://store.mrobotics.io/) for hardware support or compliance issues.

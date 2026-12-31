@@ -1,12 +1,5 @@
 # Crazyflie 2.0 (Discontinued)
 
-<Badge type="info" text="Discontinued" />
-
-:::warning
-_Crazyflie 2.0_ has been [discontinued/superseded](../flight_controller/autopilot_experimental.md).
-Try [Bitcraze Crazyflie 2.1](../complete_vehicles_mc/crazyflie21.md) instead!
-:::
-
 :::warning
 
 - PX4 does not manufacture this (or any) autopilot.

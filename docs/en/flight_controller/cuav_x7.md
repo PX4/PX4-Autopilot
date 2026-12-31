@@ -1,12 +1,5 @@
 # CUAV X7 Flight Controller (Discontinued)
 
-<Badge type="info" text="Discontinued" /> <!-- 202507 / PX4v1.16 -->
-
-:::warning
-This flight controller has been [discontinued](../flight_controller/autopilot_experimental.md) and is no longer commercially available.
-It has been superseded by the [CUAV X7+](https://doc.cuav.net/controller/x7/en/).
-:::
-
 :::warning
 PX4 does not manufacture this (or any) autopilot.
 Contact the [manufacturer](https://www.cuav.net) for hardware support or compliance issues.

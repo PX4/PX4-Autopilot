@@ -1,9 +1,5 @@
 # HEX/ProfiCNC Here2 GPS (Discontinued)
 
-::: warning
-This has been superseded by the [Cube Here 3](https://www.cubepilot.com/#/here/here3)
-:::
-
 The _Here2 GPS receiver_ is an update to the Here GPS module from HEX.
 
 Main features include:

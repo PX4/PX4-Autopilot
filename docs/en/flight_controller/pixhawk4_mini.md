@@ -1,7 +1,5 @@
 # Holybro Pixhawk 4 Mini (Discontinued)
 
-<Badge type="info" text="Discontinued" px4_current="v1.15" year="2024"/>
-
 :::warning
 PX4 does not manufacture this (or any) autopilot.
 Contact the [manufacturer](https://holybro.com/) for hardware support or compliance issues.
