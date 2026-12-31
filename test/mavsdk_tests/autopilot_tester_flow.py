@@ -162,7 +162,7 @@ class AutopilotTesterFlow(AutopilotTester):
             "Did not reach the circle within {} s".format(timeout_s)
 
     def wait_until_local_xy(self, north_m: float, east_m: float, tolerance_m: float,
-                             timeout_s: float) -> None:
+                            timeout_s: float) -> None:
         """Wait until the local NED position is within tolerance_m of (north_m, east_m)."""
         log("Waiting for the vehicle to reach north={:.1f} east={:.1f} m".format(north_m, east_m))
 

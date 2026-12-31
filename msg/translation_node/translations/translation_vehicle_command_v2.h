@@ -10,8 +10,7 @@
 #include <px4_msgs_old/msg/vehicle_command_v1.hpp>
 #include <px4_msgs/msg/vehicle_command.hpp>
 
-class VehicleCommandV2Translation
-{
+class VehicleCommandV2Translation {
 public:
 	using MessageOlder = px4_msgs_old::msg::VehicleCommandV1;
 	static_assert(MessageOlder::MESSAGE_VERSION == 1);
@@ -19,10 +18,9 @@ public:
 	using MessageNewer = px4_msgs::msg::VehicleCommand;
 	static_assert(MessageNewer::MESSAGE_VERSION == 2);
 
-	static constexpr const char *kTopic = "fmu/in/vehicle_command";
+	static constexpr const char* kTopic = "fmu/in/vehicle_command";
 
-	static void fromOlder(const MessageOlder &msg_older, MessageNewer &msg_newer)
-	{
+	static void fromOlder(const MessageOlder &msg_older, MessageNewer &msg_newer) {
 		msg_newer.timestamp = msg_older.timestamp;
 		msg_newer.param1 = msg_older.param1;
 		msg_newer.param2 = msg_older.param2;
@@ -42,8 +40,7 @@ public:
 		msg_newer.from_external = msg_older.from_external;
 	}
 
-	static void toOlder(const MessageNewer &msg_newer, MessageOlder &msg_older)
-	{
+	static void toOlder(const MessageNewer &msg_newer, MessageOlder &msg_older) {
 		msg_older.timestamp = msg_newer.timestamp;
 		msg_older.param1 = msg_newer.param1;
 		msg_older.param2 = msg_newer.param2;
@@ -76,10 +73,9 @@ public:
 };
 
 // Same message, published on a second topic
-class VehicleCommandModeExecutorV2Translation : public VehicleCommandV2Translation
-{
+class VehicleCommandModeExecutorV2Translation : public VehicleCommandV2Translation {
 public:
-	static constexpr const char *kTopic = "fmu/in/vehicle_command_mode_executor";
+	static constexpr const char* kTopic = "fmu/in/vehicle_command_mode_executor";
 };
 
 REGISTER_TOPIC_TRANSLATION_DIRECT(VehicleCommandV2Translation);
