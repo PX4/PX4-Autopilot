@@ -10,7 +10,7 @@ It can be purchased as a standalone unit or as part of a factory-assembled smart
 
 ## Where to Buy
 
-[Rotoye Store](https://rotoye.com/batmon/): Batmon kits, custom smart-batteries, and accessories
+Unavailable as of 2026-08 (formerly available at rotoye.com/batmon/).
 
 
 ## Wiring/Connections
