@@ -54,6 +54,7 @@
 #include <uORB/Publication.hpp>
 #include <uORB/topics/mission.h>
 
+#include "mavlink_link_time.h"
 #include "mavlink_main.h"
 #include "mavlink_mission.h"
 
@@ -146,7 +147,7 @@ protected:
 	static void markTimedOutInState(MavlinkMissionManager &instance, MAVLINK_WPM_STATES state)
 	{
 		instance._state = state;
-		instance._time_last_recv = hrt_absolute_time() - (MAVLINK_MISSION_PROTOCOL_TIMEOUT_DEFAULT + 1);
+		instance._time_last_recv = mavlink_link_time() - (MAVLINK_MISSION_PROTOCOL_TIMEOUT_DEFAULT + 1);
 	}
 
 	static void markTimedOut(MavlinkMissionManager &instance)
@@ -504,7 +505,7 @@ TEST_F(MavlinkMissionManagerTest, IridiumTimeoutToleratesSatcomRoundTrip)
 {
 	// Iridium SBD round trips are documented at 10-15 s, longer than the
 	// default protocol timeout. A 20 s gap must not abort an Iridium upload.
-	const uint64_t now = hrt_absolute_time();
+	const uint64_t now = mavlink_link_time();
 
 	EXPECT_TRUE(transferTimedOut(MAVLINK_WPM_STATE_GETLIST, now - 20000000,
 				     mission_protocol_timeout_us(false)));
