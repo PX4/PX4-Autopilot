@@ -296,19 +296,23 @@ TEST_F(VtolPusherFailureTest, PusherAssistBelowThresholdIsNoPusherFailure)
 	EXPECT_FALSE(attc.is_fixed_wing_system_failure());
 }
 
-// Return along the mission route changes to forward flight itself. A front transition commanded from outside would fly the
-// vehicle away from its goal, as in the other Return types.
-TEST_F(VtolPusherFailureTest, ReturnDeniesOnlyExternalFrontTransitions)
+TEST_F(VtolPusherFailureTest, OnlyRouteReturnAllowsFrontTransitions)
 {
 	VtolAttitudeControl attc;
-	commandTransition(attc, vtol_vehicle_status_s::VEHICLE_VTOL_STATE_MC, false); // after the command of an earlier test
 	setNavState(attc, vehicle_status_s::NAVIGATION_STATE_AUTO_RTL);
+	const param_t rtl_type = param_find("RTL_TYPE");
+	const int32_t route = 7;
 
-	commandTransition(attc, vtol_vehicle_status_s::VEHICLE_VTOL_STATE_FW, true);
-	EXPECT_FALSE(attc.is_fixed_wing_requested());
+	for (const bool from_external : {false, true}) {
+		commandTransition(attc, vtol_vehicle_status_s::VEHICLE_VTOL_STATE_MC, false);
+		commandTransition(attc, vtol_vehicle_status_s::VEHICLE_VTOL_STATE_FW, from_external);
+		EXPECT_FALSE(attc.is_fixed_wing_requested());
 
-	commandTransition(attc, vtol_vehicle_status_s::VEHICLE_VTOL_STATE_FW, false);
-	EXPECT_TRUE(attc.is_fixed_wing_requested());
+		ASSERT_EQ(param_set(rtl_type, &route), PX4_OK);
+		commandTransition(attc, vtol_vehicle_status_s::VEHICLE_VTOL_STATE_FW, from_external);
+		EXPECT_EQ(attc.is_fixed_wing_requested(), CONFIG_NAVIGATOR_FULL_MISSION_CACHE_SIZE > 0);
+		param_reset(rtl_type);
+	}
 }
 
 // The quad-chute altitude loss check follows jumps of the altitude (AMSL) the vehicle doesn't fly.

@@ -107,6 +107,17 @@ VtolAttitudeControl::init()
 	return true;
 }
 
+static bool route_return_enabled()
+{
+#if CONFIG_NAVIGATOR_FULL_MISSION_CACHE_SIZE > 0
+	static constexpr int32_t RTL_TYPE_ROUTE_SAFE_POINT = 7;
+	int32_t rtl_type;
+	return param_get(param_handle(px4::params::RTL_TYPE), &rtl_type) == PX4_OK && rtl_type == RTL_TYPE_ROUTE_SAFE_POINT;
+#else
+	return false; // Without the mission route cache, RTL_TYPE 7 falls back to direct Return.
+#endif
+}
+
 void VtolAttitudeControl::vehicle_status_poll()
 {
 	_vehicle_status_sub.copy(&_vehicle_status);
@@ -154,12 +165,11 @@ void VtolAttitudeControl::vehicle_cmd_poll()
 
 			const int transition_command_param1 = static_cast<int>(lround(vehicle_command.param1));
 
-			// deny transition from MC to FW in Takeoff, Land, Orbit and Follow Target
-			// In Return, deny only external front transitions: Return along the mission route commands its own transitions
+			// During Return, allow front transitions only when following the mission route.
 			if (transition_command_param1 == vtol_vehicle_status_s::VEHICLE_VTOL_STATE_FW &&
 			    (_vehicle_status.nav_state == vehicle_status_s::NAVIGATION_STATE_AUTO_TAKEOFF
 			     || _vehicle_status.nav_state == vehicle_status_s::NAVIGATION_STATE_AUTO_LAND
-			     || (_vehicle_status.nav_state == vehicle_status_s::NAVIGATION_STATE_AUTO_RTL && vehicle_command.from_external)
+			     || (_vehicle_status.nav_state == vehicle_status_s::NAVIGATION_STATE_AUTO_RTL && !route_return_enabled())
 			     || _vehicle_status.nav_state == vehicle_status_s::NAVIGATION_STATE_ORBIT
 			     || _vehicle_status.nav_state == vehicle_status_s::NAVIGATION_STATE_AUTO_FOLLOW_TARGET)) {
 
