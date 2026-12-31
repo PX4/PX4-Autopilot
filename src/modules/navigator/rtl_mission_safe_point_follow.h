@@ -95,6 +95,8 @@ private:
 	/** Only the final descent onto the goal, also a precision landing. */
 	bool isDescending() const;
 
+	static bool isLandingStep(WorkItemType step);
+
 	/**
 	 * Report Return complete on the ground: after touchdown at any goal, or when Return starts landed.
 	 * Only touchdown at the landing of the flown mission also marks it finished.

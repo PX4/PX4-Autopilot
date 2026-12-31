@@ -228,8 +228,7 @@ void RtlMissionSafePointFollow::on_active()
 {
 	RtlBase::on_active();
 
-	// Mission fails if the vehicle cannot turn for a front transition, for example in strong wind, and waits if the operator stops the
-	// transition. Return waits for neither: it goes on in hover, as after the transition.
+	// Continue in hover if the vehicle cannot turn or the operator stops the front transition.
 	static constexpr hrt_abstime kTransitionStartTime = 1_s; // more than the command needs to take effect
 	const vehicle_status_s &status = *_navigator->get_vstatus();
 	const bool cannot_turn = _work_item_type == WorkItemType::WORK_ITEM_TYPE_ALIGN_HEADING && yawTimedOut();
@@ -240,7 +239,7 @@ void RtlMissionSafePointFollow::on_active()
 	if (cannot_turn || transition_stopped) {
 		events::send(events::ID("rtl_front_transition_not_completed"), events::Log::Warning,
 			     "Front transition not completed, continuing in multicopter mode");
-		_work_item_type = WorkItemType::WORK_ITEM_TYPE_ROUTE_TRANSITION;
+		_route_join_transition = mission_route::VtolTransitionAction::kNone;
 		set_mission_items();
 	}
 }
@@ -298,23 +297,19 @@ void RtlMissionSafePointFollow::onMissionItemReached()
 	}
 }
 
+bool RtlMissionSafePointFollow::isLandingStep(WorkItemType step)
+{
+	return step == WorkItemType::WORK_ITEM_TYPE_MOVE_TO_LAND
+	       || step == WorkItemType::WORK_ITEM_TYPE_MOVE_TO_LAND_AFTER_TRANSITION
+	       || step == WorkItemType::WORK_ITEM_TYPE_ALIGN_TO_LAND
+	       || step == WorkItemType::WORK_ITEM_TYPE_MOVE_TO_LOITER
+	       || step == WorkItemType::WORK_ITEM_TYPE_LAND_DELAY;
+}
+
 bool RtlMissionSafePointFollow::isLanding()
 {
-	if (_mission_type != MissionType::MISSION_TYPE_MISSION) {
-		return false;
-	}
-
-	switch (_work_item_type) {
-	case WorkItemType::WORK_ITEM_TYPE_MOVE_TO_LAND:
-	case WorkItemType::WORK_ITEM_TYPE_MOVE_TO_LAND_AFTER_TRANSITION:
-	case WorkItemType::WORK_ITEM_TYPE_ALIGN_TO_LAND:
-	case WorkItemType::WORK_ITEM_TYPE_MOVE_TO_LOITER:
-	case WorkItemType::WORK_ITEM_TYPE_LAND_DELAY:
-		return true;
-
-	default:
-		return isDescending() || isOnFixedWingMissionLanding();
-	}
+	return _mission_type == MissionType::MISSION_TYPE_MISSION
+	       && (isLandingStep(_work_item_type) || isDescending() || isOnFixedWingMissionLanding());
 }
 
 bool RtlMissionSafePointFollow::loadMissionItemFromCache(int32_t index, mission_item_s &mission_item)
@@ -373,10 +368,8 @@ bool RtlMissionSafePointFollow::setNextMissionItem()
 	_route_join_transition = transitionAfterWaypoint(_mission.current_seq, isFixedWing());
 
 	if (_route_join_transition != mission_route::VtolTransitionAction::kNone) {
-		// The steps of a join change the flight mode at the waypoint just reached: turn, transition, fly on.
-		// That waypoint takes the place of the branch-in point, so JOIN_ROUTE counts as flown.
+		// Turn and transition at the waypoint just reached.
 		_route_join_position = {_mission_item.lat, _mission_item.lon, get_absolute_altitude_for_item(_mission_item)};
-		_work_item_type = WorkItemType::WORK_ITEM_TYPE_JOIN_ROUTE;
 	}
 
 	setMissionIndex(next_index);
@@ -411,7 +404,10 @@ void RtlMissionSafePointFollow::setActiveMissionItems()
 	// Save the join state before handleJoinRoute() clears it. If the first waypoint is at the branch-in point,
 	// keep the start of the join as the previous setpoint so Navigator can tell when the aircraft passes the waypoint.
 	const bool was_joining_route = joiningRoute();
-	handleJoinRoute(new_work_item_type, next_mission_items, num_found_items);
+
+	// Only the first leg starts at a branch-in point. Later transitions start at a waypoint we already reached.
+	const bool at_route_waypoint = _mission.current_seq != _plan.first_mission_item_index;
+	handleJoinRoute(new_work_item_type, next_mission_items, num_found_items, at_route_waypoint);
 
 	if (new_work_item_type == WorkItemType::WORK_ITEM_TYPE_JOIN_ROUTE) {
 		prepareRouteLookahead(_mission.current_seq, next_mission_items[0u]);
@@ -618,12 +614,7 @@ void RtlMissionSafePointFollow::addRemainingLegsToTimeEstimate()
 	const bool active = isActive();
 	const WorkItemType step = active ? _work_item_type : WorkItemType::WORK_ITEM_TYPE_DEFAULT;
 	const bool landing = active && mission_route::isLandingCmd(_mission_item.nav_cmd);
-	const bool waiting = step == WorkItemType::WORK_ITEM_TYPE_LAND_DELAY;
-	const bool approaching = step == WorkItemType::WORK_ITEM_TYPE_MOVE_TO_LAND
-				 || step == WorkItemType::WORK_ITEM_TYPE_ALIGN_TO_LAND;
-	const bool goal_steps = landing || waiting || approaching || step == WorkItemType::WORK_ITEM_TYPE_BRANCH_OFF
-				|| step == WorkItemType::WORK_ITEM_TYPE_MOVE_TO_LOITER
-				|| step == WorkItemType::WORK_ITEM_TYPE_MOVE_TO_LAND_AFTER_TRANSITION;
+	const bool goal_steps = landing || isLandingStep(step) || step == WorkItemType::WORK_ITEM_TYPE_BRANCH_OFF;
 	const float final_leg_alt = _plan.finalApproachPosition().alt;
 	int32_t index = active ? _mission.current_seq : _plan.first_mission_item_index;
 	mission_item_s item{};
@@ -680,6 +671,8 @@ void RtlMissionSafePointFollow::addRemainingLegsToTimeEstimate()
 		const bool vtol_landing = is_vtol && (item.nav_cmd == NAV_CMD_VTOL_LAND || _navigator->get_nav_force_vt_param());
 
 		if (!forward_flight || vtol_landing) {
+			const bool approaching = step == WorkItemType::WORK_ITEM_TYPE_MOVE_TO_LAND
+						 || step == WorkItemType::WORK_ITEM_TYPE_ALIGN_TO_LAND;
 			add_leg(item.lat, item.lon, approaching ? get_absolute_altitude_for_item(_mission_item) : alt);
 		}
 
@@ -716,7 +709,7 @@ void RtlMissionSafePointFollow::addRemainingLegsToTimeEstimate()
 		const float land_delay = _param_rtl_land_delay.get();
 		float wait_s = land_delay;
 
-		if (waiting && (_time_wp_reached != 0)) {
+		if (step == WorkItemType::WORK_ITEM_TYPE_LAND_DELAY && _time_wp_reached != 0) {
 			wait_s = math::max(land_delay - hrt_elapsed_time(&_time_wp_reached) * 1e-6f, 0.f);
 		}
 

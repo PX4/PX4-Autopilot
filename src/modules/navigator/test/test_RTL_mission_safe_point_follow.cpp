@@ -2549,6 +2549,26 @@ TEST_F(RtlRouteVtolTest, HoversAlongTheRouteIfItCannotTurn)
 	expectStep({Step::BranchOff, 300.f, 1500.f, kRouteAlt, 4, false}, follower);
 }
 
+// If the turn times out at a waypoint, fly to the branch-off point in hover before leaving the route.
+TEST_F(RtlRouteVtolTest, FliesToBranchOffInHoverIfTurnAtWaypointTimesOut)
+{
+	RtlMissionSafePointFollow follower{&_navigator};
+	setFlightMode(false);
+	moveTo(500.f, 1200.f, kRouteAlt);
+	start(follower, loadRoute(vtolMission(), {rallyPoint(400.f, 1530.f)}, 6));
+	reachStep(follower);
+	expectStep({Step::Route, 500.f, 1500.f, kRouteAlt, 4, true}, follower);
+	reachStep(follower);
+	follower.run(true);
+	expectStep({Step::Align, 500.f, 1500.f, kRouteAlt, 3, false}, follower);
+
+	setParam("MIS_YAW_TMT", 0.f);
+	_navigator.updateParams();
+	follower.run(true);
+	expectStep({Step::BranchOff, 400.f, 1500.f, kRouteAlt, 3, false}, follower);
+	EXPECT_EQ(_navigator.get_mission_result()->seq_reached, 4);
+}
+
 // WHY: the operator can stop the front transition of Return, but cannot command another one: only Return may start one.
 // WHAT: Return waits 1 s for its transition to start, and as long as it goes on. Once it is stopped, Return goes on in hover.
 TEST_F(RtlRouteVtolTest, HoversAlongTheRouteIfItsTransitionIsStopped)

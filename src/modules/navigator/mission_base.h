@@ -493,9 +493,10 @@ protected:
 	 * @param new_work_item_type new work item type state machine to be set
 	 * @param next_mission_items the next mission items after the current mission item
 	 * @param num_found_items number of found next mission items
+	 * @param at_route_waypoint Return has already flown to the waypoint where the flight mode changes
 	 */
 	void handleJoinRoute(WorkItemType &new_work_item_type, mission_item_s next_mission_items[],
-			     size_t &num_found_items);
+			     size_t &num_found_items, bool at_route_waypoint = false);
 
 	/** Onboard waypoint at a route position. */
 	void setWaypointMissionItem(mission_item_s &mission_item, const mission_route::Position &position) const;

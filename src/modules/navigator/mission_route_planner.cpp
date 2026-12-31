@@ -784,38 +784,43 @@ FailureReason MissionRoutePlanner::planRtlRoute(const RtlRouteRequest &request,
 		status = checkJoinShortcut(_path_checker, candidate, request.vehicle_position, goal_path);
 	}
 
-	if (candidate.vtol_transition_action == VtolTransitionAction::kFrontTransition) {
-		// A runway landing needs the whole final leg to descend in fixed-wing mode.
-		const auto &first = goal_path.first_item;
-		const bool joins_on_final_approach = request.lands_as_fixed_wing && candidate.goal_type == GoalType::kMissionLand
-						     && first.nav_cmd == NAV_CMD_LAND;
-
-		// At the branch-off point we leave the route, so the next mission leg does not apply.
-		const Position &join = candidate.join_position;
-		const bool at_waypoint = first.index != candidate.branch_off_mission_item_index
-					 && get_distance_to_next_waypoint(join.lat, join.lon, first.position.lat, first.position.lon)
-					 < request.acceptance_radius_m;
-		const bool ends_forward_flight = at_waypoint && (isLandingCmd(first.nav_cmd)
-						 || vtolStateAfterWaypoint(_provider, first.index, candidate.direction_reversed)
-						 == vtol_vehicle_status_s::VEHICLE_VTOL_STATE_MC);
-
-		if (joins_on_final_approach || ends_forward_flight) {
-			candidate.vtol_transition_action = VtolTransitionAction::kNone;
-
-		} else if (at_waypoint) {
-			// Continue to the next waypoint instead of turning back after the transition.
-			const mission_item_s *next_item{nullptr};
-
-			do {
-				candidate.first_mission_item_index += candidate.direction_reversed ? -1 : 1;
-				next_item = _provider.missionItem(candidate.first_mission_item_index);
-			} while (next_item != nullptr && !mission_item_contains_position(*next_item));
-		}
+	if (status != FailureReason::kNone) {
+		return status;
 	}
 
-	if (status == FailureReason::kNone) {
-		plan = candidate;
+	plan = candidate;
+
+	if (plan.vtol_transition_action != VtolTransitionAction::kFrontTransition) {
+		return FailureReason::kNone;
 	}
 
-	return status;
+	// A runway landing needs the whole final leg to descend in fixed-wing mode.
+	const auto &first = goal_path.first_item;
+	const bool joins_on_final_approach = request.lands_as_fixed_wing && plan.goal_type == GoalType::kMissionLand
+					     && first.nav_cmd == NAV_CMD_LAND;
+
+	// At the branch-off point we leave the route, so the next mission leg does not apply.
+	const Position &join = plan.join_position;
+	const bool at_waypoint = first.index != plan.branch_off_mission_item_index
+				 && get_distance_to_next_waypoint(join.lat, join.lon, first.position.lat, first.position.lon)
+				 < request.acceptance_radius_m;
+	const bool ends_forward_flight = at_waypoint && (isLandingCmd(first.nav_cmd)
+					 || vtolStateAfterWaypoint(_provider, first.index, plan.direction_reversed)
+					 == vtol_vehicle_status_s::VEHICLE_VTOL_STATE_MC);
+
+	if (joins_on_final_approach || ends_forward_flight) {
+		plan.vtol_transition_action = VtolTransitionAction::kNone;
+
+	} else if (at_waypoint) {
+		// Continue to the next waypoint instead of turning back after the transition.
+		const int direction = plan.direction_reversed ? -1 : 1;
+		const mission_item_s *next_item{nullptr};
+
+		do {
+			plan.first_mission_item_index += direction;
+			next_item = _provider.missionItem(plan.first_mission_item_index);
+		} while (next_item != nullptr && !mission_item_contains_position(*next_item));
+	}
+
+	return FailureReason::kNone;
 }

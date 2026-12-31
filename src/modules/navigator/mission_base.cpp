@@ -921,29 +921,32 @@ bool MissionBase::isFixedWing() const
 
 void MissionBase::resetJoinRouteState()
 {
-	_route_join_position = {};
-	_route_join_transition = mission_route::VtolTransitionAction::kNone;
+	// ALIGN_HEADING also serves ordinary mission items. Only end a cancelled turn for a route transition.
+	const bool cancelled_turn = _work_item_type == WorkItemType::WORK_ITEM_TYPE_ALIGN_HEADING
+				    && _route_join_position.valid() && _route_join_transition == mission_route::VtolTransitionAction::kNone;
 
-	if (_work_item_type == WorkItemType::WORK_ITEM_TYPE_JOIN_ROUTE
+	if (cancelled_turn || _work_item_type == WorkItemType::WORK_ITEM_TYPE_JOIN_ROUTE
 	    || _work_item_type == WorkItemType::WORK_ITEM_TYPE_ROUTE_TRANSITION) {
 		_work_item_type = WorkItemType::WORK_ITEM_TYPE_DEFAULT;
 	}
+
+	_route_join_position = {};
+	_route_join_transition = mission_route::VtolTransitionAction::kNone;
 }
 
 void MissionBase::handleJoinRoute(WorkItemType &new_work_item_type, mission_item_s next_mission_items[],
-				  size_t &num_found_items)
+				  size_t &num_found_items, bool at_route_waypoint)
 {
-	// The steps of a join are work items: JOIN_ROUTE to the branch-in point, then ROUTE_TRANSITION if a transition is planned there.
-	// Other handlers can put CLIMB before the first and ALIGN_HEADING before the second. Each call sets the step after _work_item_type.
 	if (!_route_join_position.valid()) {
 		return;
 	}
 
-	const bool at_branch_in = _work_item_type == WorkItemType::WORK_ITEM_TYPE_JOIN_ROUTE
-				  || _work_item_type == WorkItemType::WORK_ITEM_TYPE_ALIGN_HEADING;
+	// A transition starts at the branch-in point or at a waypoint reached along the route.
+	const bool at_transition_point = at_route_waypoint || _work_item_type == WorkItemType::WORK_ITEM_TYPE_JOIN_ROUTE
+					 || _work_item_type == WorkItemType::WORK_ITEM_TYPE_ALIGN_HEADING;
 
-	// Reloaded after the last step of the join: fly the item as a fresh one.
-	if ((at_branch_in && _route_join_transition == mission_route::VtolTransitionAction::kNone)
+	// Fly the loaded item once the transition is complete or no longer needed.
+	if ((at_transition_point && _route_join_transition == mission_route::VtolTransitionAction::kNone)
 	    || _work_item_type == WorkItemType::WORK_ITEM_TYPE_ROUTE_TRANSITION) {
 		resetJoinRouteState();
 		return;
@@ -951,7 +954,7 @@ void MissionBase::handleJoinRoute(WorkItemType &new_work_item_type, mission_item
 
 	const bool front_transition = _route_join_transition == mission_route::VtolTransitionAction::kFrontTransition;
 
-	if (at_branch_in) {
+	if (at_transition_point) {
 		// Flown by handleVtolTransition(). It can set ALIGN_HEADING instead, to turn the vehicle towards the next item first.
 		// After that turn, this step is set again.
 		new_work_item_type = WorkItemType::WORK_ITEM_TYPE_ROUTE_TRANSITION;
