@@ -1,11 +1,5 @@
 # CUAV v5 (Discontinued)
 
-<Badge type="info" text="Discontinued" />
-
-:::warning
-This flight controller has been [discontinued](../flight_controller/autopilot_experimental.md) and is no longer commercially available.
-:::
-
 :::warning
 PX4 does not manufacture this (or any) autopilot.
 Contact the [manufacturer](https://store.cuav.net/) for hardware support or compliance issues.

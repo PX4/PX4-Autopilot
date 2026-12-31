@@ -1,10 +1,7 @@
 # Discontinued: Falcon Vertigo Hybrid VTOL RTF (Dropix)
 
-:::warning Discontinued
-The Falcon Venturi FPV Wing frame on which this vehicle is based is no longer available.
-:::
-
 The *Falcon Vertigo Hybrid VTOL* is a quadplane VTOL aircraft that has been designed to work with PX4 and the Dropix (Pixhawk compatible) flight controller. It can carry a small GoPro camera. 
+The Falcon Venturi FPV Wing frame on which it is based is no longer available.
 
 The RTF kit contains everything needed for a full system except an RC receiver and telemetry module.
 The components can also be purchased separately.
