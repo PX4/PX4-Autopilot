@@ -78,7 +78,7 @@ def compare_downloads(tester: AutopilotTester, local_dir: Path) -> List[str]:
 
     local_dir.mkdir()
     tester.ftp_download("@PARAM/param.pck?withdefaults=1", str(local_dir))
-    data = (local_dir / "param.pck?withdefaults=1").read_bytes()
+    data = (local_dir / "param.pck").read_bytes()
 
     num, total, packed = decode_param_pck(data)
     assert num == total
