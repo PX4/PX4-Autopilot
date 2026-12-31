@@ -54,8 +54,9 @@ extern "C" {
 //
 // This is exact, not an upper bound, for every ops table PX4's uORB message
 // generator currently produces: none of them contain a string, sequence,
-// union, enum or bitmask field, or use XCDR2-only appendable/mutable
-// extensibility. See dds_serializer.c for what happens if one ever does.
+// union, enum or bitmask field, an optional or external field, or use
+// XCDR2-only appendable/mutable extensibility. See dds_serializer.c for
+// what happens if one ever does.
 uint32_t dds_stream_calc_wire_size(const uint32_t *ops);
 
 #ifdef __cplusplus

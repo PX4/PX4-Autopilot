@@ -66,16 +66,25 @@ static uint32_t dds_cdr_align_up(uint32_t pos, uint32_t align)
 // control flow instruction-for-instruction so the result matches exactly, including the
 // ops-pointer arithmetic (DDS_OP_ADR_JSR/DDS_OP_ADR_JMP) used to recurse into a nested struct.
 //
-// abort()s on any opcode or type PX4's uORB message generator does not currently produce
-// (confirmed by grepping every generated ops table: no DDS_OP_JSR/JEQ/JEQ4/DLC/PLC/PLM/KOF,
-// and no DDS_OP_VAL_STR/BST/SEQ/BSQ/UNI/ENU/BMK field) -- rather than silently under-sizing
-// the caller's buffer if one ever does.
+// abort()s on any opcode, type or flag PX4's uORB message generator does not currently
+// produce (confirmed by grepping every generated ops table: no DDS_OP_JSR/JEQ/JEQ4/DLC/
+// PLC/PLM/KOF, no DDS_OP_VAL_STR/BST/SEQ/BSQ/UNI/ENU/BMK field, and no DDS_OP_FLAG_OPT/EXT
+// field) -- rather than silently under-sizing the caller's buffer if one ever does.
 static uint32_t dds_stream_calc_size(const uint32_t *ops, uint32_t pos)
 {
 	uint32_t insn;
 
 	while (ops && (insn = *ops) != DDS_OP_RTS) {
 		if (DDS_OP(insn) != DDS_OP_ADR) {
+			abort();
+		}
+
+		// Optional fields are present/absent per-instance data, not a fixed size, and
+		// external (pointer-stored) fields take a different path in dds_stream_write_adrBO()
+		// (dds_cdrstream_write.part.c) that this function doesn't account for -- both are
+		// flags on the same insn word, orthogonal to DDS_OP_TYPE, so the switch below can't
+		// catch them on its own.
+		if ((DDS_OP_FLAGS(insn) & DDS_OP_FLAG_OPT) || (DDS_OP_TYPE_FLAGS(insn) & DDS_OP_FLAG_EXT)) {
 			abort();
 		}
 
