@@ -145,7 +145,7 @@ If you have a vehicle that measures voltage through a power module and the ADC o
 To calibrate, the actual voltage from the battery is measured (using a multimeter) and compared to the value provided by the power module.
 This is used to calculate a "voltage divider" value, which can subsequently be used to scale the power module measurement to the correct value.
 
-The easiest way to perform this calibration is by using _QGroundControl_ and following the step-by-step guide on [Setup > Power Setup](https://docs.qgroundcontrol.com/master/en/qgc-user-guide/setup_view/power.html) (QGroundControl User Guide).
+The easiest way to perform this calibration is by using _QGroundControl_ and following the step-by-step guide on [Battery (PX4)](https://docs.qgroundcontrol.com/master/en/qgc-user-guide/setup_view/px4/battery.html) (QGroundControl User Guide).
 
 ::: info
 This setting corresponds to parameters: [BAT1_V_DIV](../advanced_config/parameter_reference.md#BAT1_V_DIV) and [BAT2_V_DIV](../advanced_config/parameter_reference.md#BAT2_V_DIV).
@@ -160,7 +160,7 @@ This calibration is not needed if your power module does not provide current mea
 Current measurements are used (by default) for [Load Compensation](#load_compensation) and [Current Integration](#current_integration) if provided by the power module.
 The amps per volt divider must be calibrated to ensure an accurate current measurement.
 
-The easiest way to calibrate the dividers is by using _QGroundControl_ and following the step-by-step guide on [Setup > Power Setup](https://docs.qgroundcontrol.com/master/en/qgc-user-guide/setup_view/power.html) (QGroundControl User Guide).
+The easiest way to calibrate the dividers is by using _QGroundControl_ and following the step-by-step guide on [Battery (PX4)](https://docs.qgroundcontrol.com/master/en/qgc-user-guide/setup_view/px4/battery.html) (QGroundControl User Guide).
 
 ::: info
 This setting corresponds to parameter(s): [BAT1_A_PER_V](../advanced_config/parameter_reference.md#BAT1_A_PER_V) and [BAT2_A_PER_V](../advanced_config/parameter_reference.md#BAT2_A_PER_V).

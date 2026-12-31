@@ -1,17 +1,10 @@
+---
+latestVersion: banner
+---
+
 # PX4-Autopilot Main Release Notes
 
 <Badge type="danger" text="Alpha" />
-
-<script setup>
-import { useData } from 'vitepress'
-const { site } = useData();
-</script>
-
-<div v-if="site.title !== 'PX4 Guide (main)'">
-  <div class="custom-block danger">
-    <p class="custom-block-title">This page is on a release branch, and hence probably out of date. <a href="https://docs.px4.io/main/en/releases/main" target="_self">See the latest version</a>.</p>
-  </div>
-</div>
 
 This contains changes to the PX4 `main` branch that are not included in the next release ([PX4 v1.18](../releases/1.18.md)).
 
@@ -139,6 +132,24 @@ Please continue reading for [upgrade instructions](#upgrade-guide).
   The same applies whenever Return cannot run, for example without a valid Home position or when an external Return mode reports that it cannot run.
   Without a rally point the check reports an error in flight whatever [COM_ARM_RTL_REQ](../advanced_config/parameter_reference.md#COM_ARM_RTL_REQ) says; the parameter only decides arming.
   `RTL_TYPE` 5 no longer requires a Home position; a rally point with an altitude relative to Home is skipped while Home is not set.
+- **The airspeed [first principle check](../advanced_config/airspeed_validation.md#first-principle-check) has new limits that should be tuned per airframe.**
+  It now checks the TECS integrators against [ASPD_FP_THR](../advanced_config/parameter_reference.md#ASPD_FP_THR) and [ASPD_FP_PTCH](../advanced_config/parameter_reference.md#ASPD_FP_PTCH).
+  `ASPD_FP_T_WINDOW` has been removed. ([PX4-Autopilot#30314](https://github.com/PX4/PX4-Autopilot/pull/30314))
+- **Battery checks have their own circuit breaker.**
+  [CBRK_SUPPLY_CHK](../advanced_config/parameter_reference.md#CBRK_SUPPLY_CHK) now disables only the flight controller power supply checks, and the new [CBRK_BAT_CHK](../advanced_config/parameter_reference.md#CBRK_BAT_CHK) disables the battery warnings, arming checks and failsafes.
+  `CBRK_SUPPLY_CHK` isn't copied to `CBRK_BAT_CHK`, so that the two can be set separately and vehicles that set it only to be able to arm get their battery failsafes back.
+  If you set `CBRK_SUPPLY_CHK` to arm with a missing or faulty battery, set `CBRK_BAT_CHK` to `284953` instead.
+  Flight controllers that can't sense their power supply now skip those checks, so they no longer set `CBRK_SUPPLY_CHK` by default.
+  These flight controllers, and vehicles that set `CBRK_SUPPLY_CHK` themselves, now give battery warnings, trigger battery failsafes and refuse to arm while the battery cell count is unknown.
+  Set [BAT1_N_CELLS](../advanced_config/parameter_reference.md#BAT1_N_CELLS) and check the [battery failsafe](../config/safety.md#battery-failsafes) settings before flying. ([PX4-Autopilot#30282](https://github.com/PX4/PX4-Autopilot/pull/30282))
+- **Re-check the delay of MAVLink optical flow sensors.**
+  `OPTICAL_FLOW_RAD` samples are now stamped with the sensor's `time_usec` instead of their arrival time if the sensor answers `TIMESYNC`.
+  If you tuned [SENS_FLOW0_DELAY](../advanced_config/parameter_reference.md#SENS_FLOW0_DELAY) (previously `EKF2_OF_DELAY`) for such a sensor, subtract the transport latency.
+  See [Optical Flow > Measurement Delay](../sensor/optical_flow.md#measurement-delay). ([PX4-Autopilot#30060](https://github.com/PX4/PX4-Autopilot/pull/30060))
+- **Reconfigure AFBR-S50 rangefinder rate and range settings.**
+  `SENS_AFBR_S_RATE`, `SENS_AFBR_L_RATE`, `SENS_AFBR_THRESH` and `SENS_AFBR_HYSTER` are removed with the distance-based range switching, and are not migrated.
+  Rate and dual frequency mode are now set per module by [SENS_AFBR_PROF](../advanced_config/parameter_reference.md#SENS_AFBR_PROF), or explicitly with [SENS_AFBR_RATE](../advanced_config/parameter_reference.md#SENS_AFBR_RATE) and [SENS_AFBR_DFM](../advanced_config/parameter_reference.md#SENS_AFBR_DFM).
+  ([PX4-Autopilot#28454](https://github.com/PX4/PX4-Autopilot/pull/28454))
 - **AUX channels with no value are now `NaN` instead of `0`.**
   This applies to `aux1` to `aux6` of [ManualControlSetpoint](../msg_docs/ManualControlSetpoint.md), when the `RC_MAP_AUXn` parameter is not set or a MAVLink joystick does not send the channel.
   - Outputs assigned an `RC AUX n` function with no value now go to their disarmed value instead of the centre position.
@@ -181,6 +192,7 @@ Please continue reading for [upgrade instructions](#upgrade-guide).
 - [Agam FloRange](../dronecan/agam_florange.md): new DroneCAN optical flow, distance sensor and IMU module (PAA3905, AFBR-S50LV85D, ICM-42688-P). ([PX4-Autopilot#28901](https://github.com/PX4/PX4-Autopilot/pull/28901))
 - [ARK Electronics ARKV6X-RT](../flight_controller/ark_v6xrt.md): support for Rev 2.0, which has three ST LSM6DSV32X IMUs and the BMP390 on I2C3. ([PX4-Autopilot#30246](https://github.com/PX4/PX4-Autopilot/pull/30246))
 - [Agam Autopilot v6X-RT](../flight_controller/agam_v6xrt.md): new FMUv6X-RT flight controller (NXP i.MX RT1176) with triple-redundant IMUs and 100BASE-T1 Ethernet. ([PX4-Autopilot#28285](https://github.com/PX4/PX4-Autopilot/pull/28285))
+- [NewBeeDrone PixNova](../flight_controller/newbeedrone_pixnova.md): new FMUv6X-based flight controller (STM32H753) with PX4IO, three ICM-45686 IMUs, ICP-20100 and BMP388 barometers, a BMM150 magnetometer and 100Mbps Ethernet. ([PX4-Autopilot#26966](https://github.com/PX4/PX4-Autopilot/pull/26966))
 - [Syro V6X](../flight_controller/syro_v6x.md): new FMUv6X-based flight controller (STM32H753) with two ICM-45686 IMUs, a BMI088 IMU, two BMP581 barometers and a BMM350 magnetometer. ([PX4-Autopilot#29784](https://github.com/PX4/PX4-Autopilot/pull/29784))
 - [NXP MR-NavQ95](../flight_controller/nxp_mr_navq95.md): new i.MX 95 flight controller with PX4 on the Cortex-M7 core and Linux on the Cortex-A55 cores. ([PX4-Autopilot#29055](https://github.com/PX4/PX4-Autopilot/pull/29055))
 - [Avian Automata 305AP](../flight_controller/avianautomata_305ap.md): new STM32H743 flight controller with two IMU slots, two CAN buses and eight DShot outputs. ([PX4-Autopilot#29689](https://github.com/PX4/PX4-Autopilot/pull/29689))
@@ -226,6 +238,8 @@ Please continue reading for [upgrade instructions](#upgrade-guide).
 - A missing rally point with [RTL_TYPE](../advanced_config/parameter_reference.md#RTL_TYPE) = `5` denies arming by default again.
   Set [COM_ARM_RTL_REQ](../advanced_config/parameter_reference.md#COM_ARM_RTL_REQ) to `0` to only warn, as PX4 v1.18 did.
   See the [Upgrade Guide](#upgrade-guide).
+- Arming messages now say "vehicle", to distinguish vehicle arming from payload arming: for example, "Armed by RC switch" is now "Vehicle armed by RC switch", and "Arming denied: calibrating" is now "Vehicle arming denied: calibrating".
+  See [Vehicle Arming vs Payload Arming](../advanced_config/prearm_arm_disarm.md#vehicle_vs_payload_arming). ([PX4-Autopilot#29868](https://github.com/PX4/PX4-Autopilot/pull/29868))
 
 ### Estimation
 
@@ -243,6 +257,7 @@ Please continue reading for [upgrade instructions](#upgrade-guide).
 
 - jMAVSim has been removed in favour of [SIH](../sim_sih/index.md) with the [Hawkeye](../sim_hawkeye/index.md) visualizer. See the [Upgrade Guide](#upgrade-guide).
 - SIH can simulate up to three IMUs, each with its own noise, to test IMU redundancy and failover: set [SIH_IMU_COUNT](../advanced_config/parameter_reference.md#SIH_IMU_COUNT) (default `1`). See [SIH > Multiple IMUs](../sim_sih/index.md#multiple-imus). ([PX4-Autopilot#30086](https://github.com/PX4/PX4-Autopilot/pull/30086))
+- SIH can load the terrain elevation from a GeoTIFF file, set with the `PX4_SIH_TERRAIN` environment variable (rovers are not supported). The `terrain_alt` field of `vehicle_global_position_groundtruth` is now the terrain altitude, instead of the vehicle's height above its start position, also on flat ground. See [SIH > Terrain Elevation (DEM)](../sim_sih/index.md#terrain). ([PX4-Autopilot#29619](https://github.com/PX4/PX4-Autopilot/pull/29619))
 - Gazebo: the GNSS failure injection commands (`failure gps off`, `stuck` and `wrong`) now apply to the NavSat data published by the gz bridge, consistent with the other simulator paths. ([PX4-Autopilot#28398](https://github.com/PX4/PX4-Autopilot/pull/28398))
 
 ### Debug & Logging
@@ -256,6 +271,7 @@ Please continue reading for [upgrade instructions](#upgrade-guide).
 ### uXRCE-DDS / Zenoh / ROS 2
 
 - (uXRCE-DDS): SITL multi vehicle automatic namespace prefix is now `uav_{px4_instance}` and it is aligned with the behaviour of `UXRCE_DDS_NS_IDX`. ([PX4-Autopilot#28338](https://github.com/PX4/PX4-Autopilot/pull/28338))
+- (Zenoh): Vehicles can have their own ROS 2 [namespace](../middleware/zenoh.md#namespace), set with `zenoh start -n`, [ZENOH_NS_IDX](../advanced_config/parameter_reference.md#ZENOH_NS_IDX) or, in simulation, `PX4_ZENOH_NS`. SITL instances above 0 now use `uav_{px4_instance}`, as with uXRCE-DDS. ([PX4-Autopilot#30506](https://github.com/PX4/PX4-Autopilot/pull/30506))
 - (uXRCE-DDS): RTK corrections can be published from ROS 2 on `/fmu/in/rtcm_corrections` ([RtcmData](../msg_docs/RtcmData.md)); see [Corrections from ROS 2](../advanced/rtk_gps.md#corrections-from-ros-2). ([PX4-Autopilot#29368](https://github.com/PX4/PX4-Autopilot/pull/29368))
 
 ### MAVLink
@@ -274,6 +290,9 @@ Please continue reading for [upgrade instructions](#upgrade-guide).
 - MAVLink [work-in-progress definitions](../mavlink/index.md#work-in-progress-definitions) can only be used in builds that use the `development` dialect, such as the `mavlink-dev` variants. An unguarded use of a WIP message or enum entry from `common.xml` fails to build.
 - The work-in-progress [LINK_NODE_STATUS](https://mavlink.io/en/messages/common.html#LINK_NODE_STATUS) stream has been removed, as the message is deprecated in MAVLink.
   ([PX4-Autopilot#28809](https://github.com/PX4/PX4-Autopilot/pull/28809))
+- [MAV_CMD_DO_MOUNT_CONTROL_QUAT](https://mavlink.io/en/messages/common.html#MAV_CMD_DO_MOUNT_CONTROL_QUAT) is now rejected with `MAV_RESULT_UNSUPPORTED` instead of being ignored with no response.
+  PX4 has never implemented it: use [MAV_CMD_DO_GIMBAL_MANAGER_PITCHYAW](https://mavlink.io/en/messages/common.html#MAV_CMD_DO_GIMBAL_MANAGER_PITCHYAW) instead.
+  ([PX4-Autopilot#28237](https://github.com/PX4/PX4-Autopilot/pull/28237))
 
 ### RC
 
@@ -289,12 +308,13 @@ Please continue reading for [upgrade instructions](#upgrade-guide).
 - Return along the mission in reverse no longer starts a precision landing when a negative [RTL_LAND_DELAY](../advanced_config/parameter_reference.md#RTL_LAND_DELAY) makes it loiter instead of landing. ([PX4-Autopilot#29921](https://github.com/PX4/PX4-Autopilot/pull/29921))
 - [Follow Me](../flight_modes_mc/follow_me.md) no longer treats an [EKF2 instance switch](../advanced_config/tuning_the_ecl_ekf.md#running-multiple-ekf-instances) or a change of the local origin as a jump of the target while the mode is active. The vehicle holds its position until the next target position message and keeps its altitude instead of climbing or descending by the change in reference altitude. ([PX4-Autopilot#29029](https://github.com/PX4/PX4-Autopilot/pull/29029))
 - Added smart mission rejoin for multicopters ([MIS_ROUTE_JOIN](../advanced_config/parameter_reference.md#MIS_ROUTE_JOIN), off by default): starting or resuming Mission in flight joins the uploaded route near the vehicle instead of flying back to the current mission item.
+  If the vehicle cannot reach the route, it holds in Mission mode and retries.
   It needs firmware built with the mission route cache; SITL builds include it.
   See [Smart Mission Rejoin](../flight_modes_mc/mission.md#smart-mission-rejoin).
 - Added `RTL_TYPE=7` for multicopters with the mission route cache.
   Return follows the uploaded route to the rally point with the shortest flight, or, without a usable rally point, to the mission landing or back to Home.
-  If PX4 cannot plan a route on a supported multicopter, it denies a switch to Return and a failsafe with the Return action switches to Hold mode instead.
-  A Return already flying holds until it can plan again.
+  In flight, pilot and failsafe requests start Return even if the previous route check failed.
+  If Return cannot find a plan on entry or loses its plan later, it holds until it finds one.
   By default arming requires a supported vehicle, firmware with the cache and a usable route.
   Set [COM_ARM_RTL_REQ](../advanced_config/parameter_reference.md#COM_ARM_RTL_REQ) to `0` to only warn when arming.
   When the vehicle or firmware lacks support, an activated Return uses the `RTL_TYPE=0` destination rules.
@@ -311,6 +331,9 @@ Please continue reading for [upgrade instructions](#upgrade-guide).
 
 ### Fixed-wing
 
+- Added `RTL_TYPE=7` for fixed-wings with the mission route cache: as on [multicopters](#multi-rotor), Return follows the uploaded route to a rally point, the mission landing or Home.
+  A fixed-wing circles around a rally point or Home instead of stopping above it, and flies some extra route to avoid a U-turn ([MIS_FW_UTURN_PEN](../advanced_config/parameter_reference.md#MIS_FW_UTURN_PEN)).
+  See [Route-Following Return](../concept/mission_route_planning.md#route-following-fixed-wing).
 - TECS underspeed protection now starts at the minimum airspeed ([FW_AIRSPD_MIN](../advanced_config/parameter_reference.md#FW_AIRSPD_MIN)) and is fully active at 90% of it, or halfway to [FW_AIRSPD_STALL](../advanced_config/parameter_reference.md#FW_AIRSPD_STALL) if that is higher. Previously it only started 15% of trim airspeed below the minimum airspeed. The roll angle is limited towards 20° (or [FW_R_LIM](../advanced_config/parameter_reference.md#FW_R_LIM) if lower) while undersped, and the altitude reference is reset to avoid a pitch-up on recovery. ([PX4-Autopilot#26859](https://github.com/PX4/PX4-Autopilot/pull/26859))
 - Fixed-wing course control now maps the course setpoint to a heading using the [true airspeed](../config_fw/airspeed_scale_handling.md#airspeed-in-px4) setpoint, so the wind triangle against the estimated wind is also correct at altitude. Previously it used the equivalent airspeed setpoint, which at 3000m and 15m/s airspeed pointed the heading about 7° too far into a 10m/s crosswind and left the vehicle a few metres upwind of its track. ([PX4-Autopilot#29567](https://github.com/PX4/PX4-Autopilot/pull/29567))
 

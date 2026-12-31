@@ -13,7 +13,21 @@
 Хоча це не є технічно правильним для транспортних засобів у режимі передпуску, це "безпечно".
 :::
 
-Користувачі можуть керувати переходом між цими станами, використовуючи [захисний перемикач](../getting_started/px4_basic_concepts.md#safety-switch) на транспортному засобі (за бажанням) _та_ перемикач/кнопку [озброєння](#arm_disarm_switch), [жест озброєння](#arm_disarm_gestures) або _команду MAVLink_ на наземному контролері:
+## Vehicle Arming vs Payload Arming {#vehicle_vs_payload_arming}
+
+PX4 messages refer to the armed state as _vehicle arming_ (for example "Vehicle armed by RC switch" or "Vehicle arming denied: calibrating").
+
+Arming the vehicle enables all PX4 actuator outputs (for example PWM, DShot, DroneCAN and PX4IO outputs).
+This includes motors, control surfaces and other servos, landing gear, [grippers](../peripherals/gripper.md), [parachute](../peripherals/parachute.md) outputs, and engine ignition.
+If pre-arming is enabled ([COM_PREARM_MODE](#COM_PREARM_MODE)), all outputs except motors are already active before the vehicle is armed, including parachute, gripper and [engine](../actuators/internal_combustion_engine.md#actuator-configuration) outputs.
+
+Vehicle arming does not affect devices that PX4 controls over MAVLink rather than through an actuator output, such as MAVLink gimbals and cameras.
+It also does not cover payloads that have their own arm state and are controlled outside PX4, for example through a companion computer.
+Arming or disarming the vehicle does not change the state of such a payload.
+
+## Arming Controls {#arming_controls}
+
+Users can control progression through the disarmed, pre-armed and armed states using a [safety switch](../getting_started/px4_basic_concepts.md#safety-switch) on the vehicle (optional) _and_ an [arming switch/button](#arm_disarm_switch), [arming gesture](#arm_disarm_gestures), or _MAVLink command_ on the ground controller:
 
 - A _safety switch_ is a control _on the vehicle_ that must be engaged before the vehicle can be armed, and which may also prevent pre-arming (depending on the configuration).
   Зазвичай захисний перемикач інтегровано у блок GPS, але він також може бути окремим фізичним компонентом.
@@ -29,16 +43,13 @@
 
 - MAVLink commands can also be sent by a ground control station to pre-arm, arm, or disarm a vehicle.
 
-PX4 також автоматично вимикає транспортний засіб, якщо він не злітає протягом певного часу після озброєння, і якщо він не вимикається вручну після посадки.
-Це зменшує час, коли на землі знаходиться озброєний (і, отже, небезпечний) транспортний засіб.
-
 PX4 дозволяє налаштовувати роботу передпуску, озброєння та вимикання за допомогою параметрів (які можна редагувати в _QGroundControl_ за допомогою [редактора параметрів](../advanced_config/parameters.md)), як описано у наступних розділах.
 
 :::tip
 Параметри озброєння/вимикання можна знайти у [Посилання на параметри > Командир](../advanced_config/parameter_reference.md#commander) (шукайте `COM_ARM_*` та `COM_DISARM_*`).
 :::
 
-## Arming/Disarming Gestures {#arm_disarm_gestures}
+### Arming/Disarming Gestures {#arm_disarm_gestures}
 
 За замовчуванням, транспортний засіб озброюється та вимикається шляхом виконання певних рухів педалями газу/рулем в маневрів та утримання їх протягом 1 секунди.
 
@@ -61,7 +72,7 @@ In manually piloted modes without altitude control, such as Stabilized, Acro, an
 | -------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | <a id="MAN_ARM_GESTURE"></a>[MAN_ARM_GESTURE](../advanced_config/parameter_reference.md#MAN_ARM_GESTURE) | Enable arm/disarm stick guesture. `0`: Disabled, `1`: Enabled (default). |
 
-## Arming Button/Switch {#arm_disarm_switch}
+### Arming Button/Switch {#arm_disarm_switch}
 
 Кнопку _озброєння_ або "моментальний перемикач" можна налаштувати для спрацьовування озброєння/вимикання _замість_ [озброєння за допомогою жестів](#arm_disarm_gestures) (встановлення перемикача озброєння вимикає озброєння за допомогою жестів).
 The button should be held down for one second to arm (when disarmed) or disarm (when armed).
@@ -86,6 +97,7 @@ The button should be held down for one second to arm (when disarmed) or disarm (
 ## Автоматичне вимкнення
 
 За замовчуванням транспортні засоби автоматично вимикаються при посадці або якщо ви заберете занадто багато часу, щоб злітати після озброєння.
+Це зменшує час, коли на землі знаходиться озброєний (і, отже, небезпечний) транспортний засіб.
 Ця функція налаштовується за допомогою наступних таймаутів.
 
 | Parameter                                                                                                                                             | Опис                                                                                                                                                                                   |

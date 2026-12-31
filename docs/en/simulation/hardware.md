@@ -12,7 +12,7 @@ Two simulation approaches are available, controlled by the [SYS_HITL](../advance
 - **[HITL Simulation](../simulation/hitl.md) (`SYS_HITL=1`):** An external simulator (Gazebo Classic) runs physics on a companion computer and sends sensor data to the flight controller via MAVLink HIL messages. Requires a USB/UART connection and simulator setup.
 - **[SIH on Hardware](../sim_sih/hardware.md) (`SYS_HITL=2`):** A C++ physics model runs directly on the flight controller itself. No external simulator, no companion computer, no MAVLink sensor data. Just set the parameter and reboot.
 
-## HITL vs SIH {#comparision}
+## HITL vs SIH {#comparison}
 
 |                   | HITL (`SYS_HITL=1`)                 | SIH (`SYS_HITL=2`)                                   |
 | ----------------- | ----------------------------------- | ---------------------------------------------------- |

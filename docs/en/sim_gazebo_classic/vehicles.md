@@ -2,7 +2,7 @@
 
 This topic lists/displays the vehicles supported by the PX4 [Gazebo Classic](../sim_gazebo_classic/index.md) simulation and the `make` commands required to run them (the commands are run from a terminal in the **PX4-Autopilot** directory).
 
-Supported vehicle types include: mutirotors, VTOL, VTOL Tailsitter, Plane, Rover, Submarine/UUV.
+Supported vehicle types include: multirotors, VTOL, VTOL Tailsitter, Plane, Submarine/UUV, Boat, Airship.
 
 ::: info
 The [Gazebo Classic](../sim_gazebo_classic/index.md) page shows how to install Gazebo Classic, how to enable video and load custom maps, and many other configuration options.
@@ -22,6 +22,14 @@ make px4_sitl gazebo-classic
 make px4_sitl gazebo-classic_iris_opt_flow
 ```
 
+#### Quadrotor with Mock Optical Flow
+
+This model calculates flow from the vehicle's motion instead of a camera image.
+
+```sh
+make px4_sitl gazebo-classic_iris_opt_flow_mockup
+```
+
 ### Quadrotor with Depth Camera
 
 These models have a depth camera attached, modelled on the Intel® RealSense™ D455.
@@ -38,13 +46,71 @@ _Downward-facing depth camera:_
 make px4_sitl gazebo-classic_iris_downward_depth_camera
 ```
 
-### 3DR Solo (Quadrotor)
+### Quadrotor with 2D LIDAR
+
+This model has a 360° LIDAR with a range between 0.2 and 6m, and a downward-facing optical flow sensor and LIDAR.
+The 360° LIDAR data is only published to ROS 1.
 
 ```sh
-make px4_sitl gazebo-classic_solo
+make px4_sitl gazebo-classic_iris_rplidar
 ```
 
-![3DR Solo in Gazebo Classic](../../assets/simulation/gazebo_classic/vehicles/solo.png)
+![Quadrotor with 2D LIDAR in Gazebo Classic](../../assets/simulation/gazebo_classic/vehicles/iris_rplidar.png)
+
+### Quadrotor with Foggy LIDAR
+
+This model has a downward-facing LIDAR that simulates the effect of fog.
+
+```sh
+make px4_sitl gazebo-classic_iris_foggy_lidar
+```
+
+![Quadrotor with foggy LIDAR in Gazebo Classic](../../assets/simulation/gazebo_classic/vehicles/iris_foggy_lidar.png)
+
+### Quadrotor with IR-LOCK Sensor
+
+This model has an IR-LOCK sensor and a downward-facing LIDAR, for testing [precision landing](../advanced_features/precland.md#simulation).
+
+```sh
+make px4_sitl gazebo-classic_iris_irlock
+```
+
+### Quadrotor with Visual Odometry
+
+This model uses [visual odometry](../computer_vision/visual_inertial_odometry.md) instead of GNSS.
+
+```sh
+make px4_sitl gazebo-classic_iris_vision
+```
+
+### Quadrotor with Dual GNSS
+
+This model has two GNSS receivers.
+
+```sh
+make px4_sitl gazebo-classic_iris_dual_gps
+```
+
+### PX4 Vision (Quadrotor)
+
+A model of the [PX4 Vision](../complete_vehicles_mc/px4_vision_kit.md) development kit, including its depth camera.
+The depth camera data is only published to ROS 1.
+
+```sh
+make px4_sitl gazebo-classic_px4vision
+```
+
+![PX4 Vision in Gazebo Classic](../../assets/simulation/gazebo_classic/vehicles/px4vision.png)
+
+### Omnicopter
+
+An [omnicopter](../frames_multicopter/omnicopter.md) with eight motors, which can move in any direction without tilting.
+
+```sh
+make px4_sitl gazebo-classic_omnicopter
+```
+
+![Omnicopter in Gazebo Classic](../../assets/airframes/multicopter/omnicopter/gazebo.png)
 
 ### Typhoon H480 (Hexrotor)
 
@@ -80,6 +146,54 @@ This model simulates hand/catapult launch, which can be used for [fixed-wing tak
 
 The plane will automatically be launched as soon as the vehicle is armed.
 
+#### Standard Plane with Camera
+
+This model has a [survey camera](../sim_gazebo_classic/index.md#simulated-survey-camera).
+
+```sh
+make px4_sitl gazebo-classic_plane_cam
+```
+
+#### Standard Plane with LIDAR
+
+This model has a downward-facing LIDAR.
+
+```sh
+make px4_sitl gazebo-classic_plane_lidar
+```
+
+### Advanced Plane
+
+This model uses the _Advanced Lift Drag_ plugin, which can be configured to more closely match a particular vehicle.
+
+```sh
+make px4_sitl gazebo-classic_advanced_plane
+```
+
+### Glider
+
+This model is launched by catapult, like the [Standard Plane with Catapult Launch](#standard-plane-with-catapult-launch).
+
+```sh
+make px4_sitl gazebo-classic_glider
+```
+
+### Techpod
+
+```sh
+make px4_sitl gazebo-classic_techpod
+```
+
+![Techpod in Gazebo Classic](../../assets/simulation/gazebo_classic/vehicles/techpod.png)
+
+### Believer
+
+```sh
+make px4_sitl gazebo-classic_believer
+```
+
+![Believer in Gazebo Classic](../../assets/simulation/gazebo_classic/vehicles/believer.png)
+
 ## VTOL
 
 ### Standard VTOL
@@ -98,6 +212,14 @@ make px4_sitl gazebo-classic_tailsitter
 
 ![Tailsitter VTOL in Gazebo Classic](../../assets/simulation/gazebo_classic/vehicles/tailsitter.png)
 
+### Tiltrotor VTOL
+
+```sh
+make px4_sitl gazebo-classic_tiltrotor
+```
+
+![Tiltrotor VTOL in Gazebo Classic](../../assets/simulation/gazebo_classic/vehicles/tiltrotor.png)
+
 ## Unmanned Underwater Vehicle (UUV/Submarine)
 
 ### HippoCampus TUHH UUV
@@ -107,6 +229,16 @@ make px4_sitl gazebo-classic_uuv_hippocampus
 ```
 
 ![Submarine/UUV](../../assets/simulation/gazebo_classic/vehicles/hippocampus.png)
+
+### BlueROV2 Heavy
+
+A model of the [BlueROV2](../frames_sub/bluerov2.md) in its Heavy Configuration.
+
+```sh
+make px4_sitl gazebo-classic_uuv_bluerov2_heavy
+```
+
+![BlueROV2 Heavy in Gazebo Classic](../../assets/simulation/gazebo_classic/vehicles/uuv_bluerov2_heavy.png)
 
 ## Unmanned Surface Vehicle (USV/Boat)
 

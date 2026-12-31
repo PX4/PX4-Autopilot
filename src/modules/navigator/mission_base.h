@@ -93,8 +93,10 @@ protected:
 		WORK_ITEM_TYPE_DEFAULT,		/**< default mission item */
 		WORK_ITEM_TYPE_CLIMB,		/**< takeoff before moving to waypoint */
 #if CONFIG_NAVIGATOR_FULL_MISSION_CACHE_SIZE > 0
+		WORK_ITEM_TYPE_WAIT_FOR_ROUTE,	/**< hold until Mission can join the route */
 		WORK_ITEM_TYPE_JOIN_ROUTE,	/**< fly a virtual branch-in waypoint before resuming the route */
 		WORK_ITEM_TYPE_BRANCH_OFF,	/**< fly the virtual waypoint where Return leaves the route */
+		WORK_ITEM_TYPE_MOVE_TO_LOITER,	/**< fixed-wing: fly to the circle above the Return destination */
 		WORK_ITEM_TYPE_LAND_DELAY,	/**< wait above the Return destination before landing */
 #endif // CONFIG_NAVIGATOR_FULL_MISSION_CACHE_SIZE
 		WORK_ITEM_TYPE_MOVE_TO_LAND,	/**< move to land waypoint before descent */
@@ -124,13 +126,47 @@ protected:
 
 	/** DO_JUMP edge being flown, so a rejoin stays on an active loop. */
 	mission_route::ActiveJumpAnchor _active_jump_anchor{};
+
+	/**
+	 * Hold at the current altitude: a multicopter brakes and stops, a fixed-wing circles around its position.
+	 * Sets only the current setpoint.
+	 */
+	void holdForRoute();
+
+	bool waitingForRoute() const { return _work_item_type == WorkItemType::WORK_ITEM_TYPE_WAIT_FOR_ROUTE; }
+
+	/** Holding for a join or flying to its branch-in point. */
+	bool joiningRoute() const { return waitingForRoute() || _route_join_position.valid(); }
+
+	/**
+	 * True for a fixed-wing, and for a VTOL in forward flight, but not during a transition. Reads get_vstatus() of Navigator.
+	 * _vehicle_status_sub of this class is updated at other times, so do not test both in one condition.
+	 */
+	bool isFixedWing() const;
+#else
+	static constexpr bool waitingForRoute() { return false; }
+	static constexpr bool joiningRoute() { return false; }
 #endif // CONFIG_NAVIGATOR_FULL_MISSION_CACHE_SIZE
+
+	/** Read the subscriptions and the mission topic, and run a pending feasibility check. */
+	void updateMissionInputs();
+
+	/** Active and not holding for a join: an upload or a selection then updates the setpoints at once. */
+	bool missionItemsActive() { return isActive() && !waitingForRoute(); }
 
 	/** Handle a reached work item. Virtual so that the route Return can complete at touchdown instead. */
 #if CONFIG_NAVIGATOR_FULL_MISSION_CACHE_SIZE > 0
 	virtual void onMissionItemReached();
 #else
 	void onMissionItemReached();
+#endif // CONFIG_NAVIGATOR_FULL_MISSION_CACHE_SIZE
+
+	/** After an aborted landing, the mission continues at the start of its landing sequence. */
+#if CONFIG_NAVIGATOR_FULL_MISSION_CACHE_SIZE > 0
+	// Virtual, because the route Return can also abort a landing at a rally point or Home.
+	virtual bool shouldRewindMissionOnLandingAbort() { return true; }
+#else
+	static constexpr bool shouldRewindMissionOnLandingAbort() { return true; }
 #endif // CONFIG_NAVIGATOR_FULL_MISSION_CACHE_SIZE
 
 	void finishReachedItem(bool report_reached);
@@ -313,8 +349,7 @@ protected:
 
 	/**
 	 * Update the verdict in mission_result.valid and advance _mission_check_state.
-	 * Unless forced, the checks wait for Home, position and the mission's fence.
-	 * A pending fence load defers the check (even if forced).
+	 * Checks wait for the mission's fence. Unless forced, they also wait for Home and position.
 	 * @param[in] forced Check now even with unchanged inputs or without Home or position.
 	 */
 	void check_mission_valid(bool forced = false);
@@ -378,8 +413,12 @@ protected:
 	 */
 	virtual void setActiveMissionItems() = 0;
 
-	/** Update the previous setpoint before activating the next work item. */
-	void updatePreviousSetpointIfChanged(const position_setpoint_s &old_current);
+	/**
+	 * Update the previous setpoint before activating the next work item.
+	 * joining_route: from the start of a route join up to its first route item. A fixed-wing then follows a line to the
+	 * branch-in point.
+	 */
+	void updatePreviousSetpointIfChanged(const position_setpoint_s &old_current, bool joining_route = false);
 
 	/** Start the prepared work item and publish its mission progress and setpoints. */
 	void activateWorkItem(WorkItemType work_item_type);
@@ -510,7 +549,7 @@ protected:
 	bool findPreviousPositionIndex(int32_t start_index, int32_t &previous_index,
 				       MissionTraversalType traversal_type);
 
-	bool _is_current_planned_mission_item_valid{false};	/**< Flag indicating if the currently loaded mission item is valid*/
+	bool _is_current_planned_mission_item_valid{false};	/**< The current index has an item to fly, false once the mission finished. Feasibility is isMissionValid(). */
 	bool _mission_has_been_activated{false};		/**< Flag indicating if the mission has been activated*/
 	MissionCheckState _mission_check_state{MissionCheckState::Unchecked};
 	bool _system_disarmed_while_inactive{false};		/**< Flag indicating if the system has been disarmed while mission is inactive*/

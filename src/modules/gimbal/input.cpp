@@ -33,6 +33,8 @@
 
 #include "input.h"
 
+#include <uORB/topics/position_setpoint.h>
+
 
 namespace gimbal
 {
@@ -49,6 +51,7 @@ void InputBase::control_data_set_lon_lat(ControlData &control_data, double lon, 
 	control_data.type_data.lonlat.lon = lon;
 	control_data.type_data.lonlat.lat = lat;
 	control_data.type_data.lonlat.altitude = altitude;
+	control_data.type_data.lonlat.altitude_ref = position_setpoint_s::ALT_REF_AMSL;
 	control_data.type_data.lonlat.roll_offset = NAN;
 	control_data.type_data.lonlat.pitch_fixed_angle = NAN;
 	control_data.type_data.lonlat.pitch_offset = 0.f;

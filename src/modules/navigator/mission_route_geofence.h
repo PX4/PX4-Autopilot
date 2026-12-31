@@ -51,7 +51,7 @@ namespace mission_route
  *   back through the margin, but not across the emergency geofence.
  * - Outside the emergency geofence (outside an inclusion area or inside an exclusion area): the segment is not
  *   checked, so that the vehicle can fly back in. This is the recovery. It applies to every checkPath() segment.
- * A segment that starts at a safe point or Home keeps the contingency geofence, also while the vehicle recovers.
+ * A leg from the route to Home or a rally point keeps the contingency geofence, also while the vehicle recovers.
  *
  * The altitude and Home limits are not checked on segments, and a vehicle that only breaches these is not in
  * recovery. Mission legs passed them in the mission check and the limits are convex, so points on the legs are
@@ -63,9 +63,12 @@ namespace mission_route
 class GeofencePathChecker final : public PathChecker
 {
 public:
-	explicit GeofencePathChecker(Geofence &geofence) : _geofence(geofence) {}
+	/** goal_circle_radius_m: the circle a fixed-wing flies around a rally point or Home, 0 for a multicopter. */
+	explicit GeofencePathChecker(Geofence &geofence, float goal_circle_radius_m = 0.f) :
+		_geofence(geofence), _goal_circle_radius_m(goal_circle_radius_m) {}
 
 	bool pruneCandidates(ProjectionReferenceBatch &batch) const override;
+	bool checkHomeLeg(const Position &route_start, const Position &home, bool &clear) const override;
 	bool checkPath(const Position &vehicle, const Position &end, bool &clear) const override;
 
 private:
@@ -73,6 +76,7 @@ private:
 	bool vehiclePathNeedsCheck(const Position &vehicle, float &margin) const;
 
 	Geofence &_geofence;
+	const float _goal_circle_radius_m;
 };
 
 } // namespace mission_route

@@ -136,7 +136,6 @@ There are "extensible" camera managers that can be used with many different came
 Generic/extensible camera managers:
 
 - [MAVLink Camera Manager](https://github.com/mavlink/mavlink-camera-manager) - Extensible cross-platform MAVLink Camera Server built on top of GStreamer and Rust-MAVLink.
-- [Dronecode Camera Manager](https://camera-manager.dronecode.org/en/) - Adds Camera Protocol interface for cameras connected to Linux computer.
 
 Camera-specific camera managers:
 

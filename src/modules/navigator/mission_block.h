@@ -45,6 +45,7 @@
 #include "navigation.h"
 
 #include <drivers/drv_hrt.h>
+#include <lib/altitude_reference/AltitudeReference.hpp>
 #include <systemlib/mavlink_log.h>
 #include <uORB/Publication.hpp>
 #include <uORB/topics/mission.h>
@@ -89,7 +90,7 @@ public:
 	 *
 	 * @param mission_item	the mission item of interest
 	 * @param home_alt	the home altitude in [m AMSL].
-	 * @return Mission item altitude in [m AMSL]
+	 * @return Mission item altitude in [m AMSL], NAN for a terrain-relative item: the terrain below it is unknown
 	 */
 	static float get_absolute_altitude_for_item(const  mission_item_s &mission_item, float home_alt);
 
@@ -234,6 +235,26 @@ protected:
 	float get_time_inside(const mission_item_s &item) const;
 
 	float get_absolute_altitude_for_item(const mission_item_s &mission_item) const;
+
+
+	/**
+	 * As get_absolute_altitude_for_item(), but a terrain-relative item is resolved with the terrain altitude where
+	 * the vehicle currently is
+	 *
+	 * @return [m AMSL] NAN if unknown, e.g. a terrain-relative item without a valid terrain estimate
+	 */
+	float get_absolute_altitude_for_item_with_terrain(const mission_item_s &mission_item) const;
+
+	/**
+	 * @return [m AMSL] Altitude the setpoint commands, a terrain-relative one with the terrain altitude where the
+	 * vehicle currently is, the vehicle altitude if unknown
+	 */
+	float get_setpoint_altitude_amsl(const position_setpoint_s &setpoint) const;
+
+	/**
+	 * Vehicle and terrain altitude to resolve setpoint altitudes with
+	 */
+	AltitudeReference altitudeReference() const;
 
 	mission_item_s _mission_item{}; // Current mission item that is being executed
 

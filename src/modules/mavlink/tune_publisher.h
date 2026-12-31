@@ -46,6 +46,7 @@ public:
 
 private:
 	static constexpr unsigned MAX_TUNE_LEN {248};
+	static constexpr hrt_abstime MAX_LAG_US {100000};
 
 	Tunes _tunes {};
 	char _tune_buffer[MAX_TUNE_LEN] {0};

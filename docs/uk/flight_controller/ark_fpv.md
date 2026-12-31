@@ -57,7 +57,7 @@ See the documentation [Ark Electronics GitBook](https://arkelectron.gitbook.io/a
   - 5V Out, UART, I2C
   - JST-GH 6 Pin
 - CAN
-  - 5V Out, CAN
+  - 5V Out, CAN ([CAN FD](../dronecan/index.md#can-fd) capable)
   - JST-GH 4 Pin
 - VTX
   - 12V Out, UART TX/RX, UART RX

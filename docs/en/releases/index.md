@@ -1,16 +1,8 @@
+---
+latestVersion: redirect
+---
+
 # Releases
-
-<script setup>
-import { useData } from 'vitepress'
-const { site } = useData();
-</script>
-
-<div v-if="site.title !== 'PX4 Guide (main)'">
-  <div class="custom-block danger">
-    <p class="custom-block-title">This page is on a release branch, and hence probably out of date. <a href="https://docs.px4.io/main/en/releases/" target="_self">See the latest version</a>.</p>
-  </div>
-  <Redirect to="https://docs.px4.io/main/en/releases/" />
-</div>
 
 A list of PX4 release notes, they contain a list of the changes that went into each release, explaining the included features, bug fixes, deprecations and updates in detail.
 

@@ -86,7 +86,7 @@ pageClass: is-wide-page
 | <a id="#CS_FIXED_WING"></a> CS_FIXED_WING                                     | `uint8` | 17    | 17 - true when thought to be operating as a fixed wing vehicle with constrained sideslip      |
 | <a id="#CS_MAG_FAULT"></a> CS_MAG_FAULT                                       | `uint8` | 18    | 18 - true when the magnetometer has been declared faulty and is no longer being used          |
 | <a id="#CS_ASPD"></a> CS_ASPD                                                 | `uint8` | 19    | 19 - true when airspeed measurements are being fused                                          |
-| <a id="#CS_GND_EFFECT"></a> CS_GND_EFFECT                                     | `uint8` | 20    | 20 - true when when protection from ground effect induced static pressure rise is active      |
+| <a id="#CS_GND_EFFECT"></a> CS_GND_EFFECT                                     | `uint8` | 20    | 20 - true when protection from ground effect induced static pressure rise is active           |
 | <a id="#CS_RNG_STUCK"></a> CS_RNG_STUCK                                       | `uint8` | 21    | 21 - true when a stuck range finder sensor has been detected                                  |
 | <a id="#CS_GPS_YAW"></a> CS_GPS_YAW                                           | `uint8` | 22    | 22 - true when yaw (not ground course) data from a GPS receiver is being fused                |
 | <a id="#CS_MAG_ALIGNED"></a> CS_MAG_ALIGNED                                   | `uint8` | 23    | 23 - true when the in-flight mag field alignment has been completed                           |
@@ -148,7 +148,7 @@ uint8 CS_MAG_FIELD = 16		# 16 - true when only the magnetic field states are upd
 uint8 CS_FIXED_WING = 17	# 17 - true when thought to be operating as a fixed wing vehicle with constrained sideslip
 uint8 CS_MAG_FAULT = 18		# 18 - true when the magnetometer has been declared faulty and is no longer being used
 uint8 CS_ASPD = 19		# 19 - true when airspeed measurements are being fused
-uint8 CS_GND_EFFECT = 20	# 20 - true when when protection from ground effect induced static pressure rise is active
+uint8 CS_GND_EFFECT = 20	# 20 - true when protection from ground effect induced static pressure rise is active
 uint8 CS_RNG_STUCK = 21		# 21 - true when a stuck range finder sensor has been detected
 uint8 CS_GPS_YAW = 22		# 22 - true when yaw (not ground course) data from a GPS receiver is being fused
 uint8 CS_MAG_ALIGNED = 23	# 23 - true when the in-flight mag field alignment has been completed

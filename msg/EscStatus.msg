@@ -8,7 +8,7 @@ uint8 ESC_CONNECTION_TYPE_I2C = 3 # I2C
 uint8 ESC_CONNECTION_TYPE_CAN = 4 # CAN-Bus
 uint8 ESC_CONNECTION_TYPE_DSHOT = 5 # DShot
 
-uint16 counter # [-] Incremented by the writing thread everytime new data is stored
+uint16 counter # [-] Incremented by the writing thread every time new data is stored
 
 uint8 esc_count # [-] Number of connected ESCs
 uint8 esc_connectiontype # [@enum ESC_CONNECTION_TYPE] How ESCs connected to the system

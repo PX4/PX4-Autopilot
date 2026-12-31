@@ -15,6 +15,7 @@
     "start": "yarn docs:dev",
     "linkcheck": "markdown_link_checker_sc -r .. -d docs -e en -i assets -u docs.px4.io",
     "build_docs_metadata_ubuntu": "(cd .. && Tools/ci/metadata_sync.sh --generate && Tools/ci/metadata_sync.sh --sync) && echo 'NOTE: These metadata changes are for local testing only and do not need to be merged.'",
+    "docs:update_old_versions": "python3 ./scripts/update_old_versions.py",
     "docs:get_mode_requirements": "python3 ./scripts/get_mode_requirements/get_mode_requirements.py"
   },
   "dependencies": {

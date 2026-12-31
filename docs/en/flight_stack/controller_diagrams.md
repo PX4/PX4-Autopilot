@@ -201,7 +201,7 @@ The speed weight is also raised towards 2 automatically during underspeed recove
 
 ## Fixed-Wing Attitude Controller
 
-### Setpoint modificaiton
+### Setpoint modification
 
 Most fixed-wing aircraft cannot generate a sustained yaw rate using the rudder alone. As a result, the yaw component of the quaternion attitude error should be removed before computing the control action.
 

@@ -516,7 +516,7 @@ EKF 输出、状态和状态数据发布到许多 uORB 主题，这些主题在�
 - 姿态输出数据位于 [VehicleAttitude](https://github.com/PX4/PX4-Autopilot/blob/main/msg/versioned/VehicleAttitude.msg) 消息中。
 - 局部位置输出数据位于 [VehicleLocalPosition](https://github.com/PX4/PX4-Autopilot/blob/main/msg/versioned/VehicleLocalPosition.msg) 消息中。
 - 全局 (WGS-84) 输出数据位于 [VehicleGlobalPosition](https://github.com/PX4/PX4-Autopilot/blob/main/msg/versioned/VehicleGlobalPosition.msg) 消息中。
-- 风速输出数据位于 [AirspeedWind.msg](https://github.com/PX4/PX4-Autopilot/blob/main/msg/AirspeedWind.msg)消息中。
+- Wind velocity output data is found in the [AirspeedValidatorStatus.msg](https://github.com/PX4/PX4-Autopilot/blob/main/msg/AirspeedValidatorStatus.msg) message.
 
 ### 状态
 

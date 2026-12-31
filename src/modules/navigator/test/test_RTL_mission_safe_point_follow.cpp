@@ -60,12 +60,14 @@
 #include <uORB/topics/home_position.h>
 #include <uORB/topics/mission.h>
 #include <uORB/topics/mode_completed.h>
+#include <uORB/topics/position_controller_landing_status.h>
 #include <uORB/topics/rtl_status.h>
 #include <uORB/topics/vehicle_command.h>
 #include <uORB/topics/vehicle_global_position.h>
 #include <uORB/topics/vehicle_land_detected.h>
 #include <uORB/topics/vehicle_local_position.h>
 #include <uORB/topics/vehicle_status.h>
+#include <uORB/topics/wind.h>
 
 #include <string>
 #include <vector>
@@ -131,9 +133,13 @@ public:
 		setRtlTypeAndDestination();
 	}
 
+	// The 2 s interval of the inactive evaluation starts now.
+	void startEvaluationIntervalForTest() { _destination_check_time = hrt_absolute_time(); }
+
 	// The retry interval without a route starts now, or has passed.
-	void startRetryIntervalForTest() { _route_status_time = hrt_absolute_time(); }
-	void expireRetryIntervalForTest() { _route_status_time = hrt_absolute_time() - 3_s; }
+	void startRetryIntervalForTest() { _route_retry_start = hrt_absolute_time(); }
+	void expireRetryIntervalForTest() { _route_retry_start = hrt_absolute_time() - 3_s; }
+	hrt_abstime retryStartForTest() const { return _route_retry_start; }
 
 	RtlType rtlTypeForTest() const { return _rtl_type; }
 
@@ -143,7 +149,7 @@ public:
 namespace
 {
 
-enum class Step : uint8_t { Climb, Join, Route, BranchOff, MoveToLand, Wait, Land, PrecisionLand };
+enum class Step : uint8_t { Climb, Join, Route, BranchOff, MoveToLand, MoveToLoiter, Wait, Land, PrecisionLand };
 
 struct ExpectedStep {
 	Step step;
@@ -166,6 +172,8 @@ const char *stepName(Step step)
 	case Step::BranchOff: return "branch-off";
 
 	case Step::MoveToLand: return "move to land";
+
+	case Step::MoveToLoiter: return "move to loiter";
 
 	case Step::Wait: return "wait";
 
@@ -287,8 +295,11 @@ protected:
 		mission.land_index = -1;
 
 		for (size_t i = 0; i < items.size(); ++i) {
-			if (mission_route::isLandingCmd(items[i].nav_cmd)) {
+			if (items[i].nav_cmd == NAV_CMD_DO_LAND_START) {
 				mission.land_start_index = i;
+
+			} else if (mission_route::isLandingCmd(items[i].nav_cmd)) {
+				mission.land_start_index = mission.land_start_index < 0 ? i : mission.land_start_index;
 				mission.land_index = i;
 			}
 		}
@@ -369,10 +380,11 @@ protected:
 		*_navigator.get_global_position() = global_position;
 	}
 
-	void publishLocalPosition()
+	void publishLocalPosition(float velocity_east_m_s = 0.f)
 	{
 		vehicle_local_position_s local_position{};
 		local_position.timestamp = hrt_absolute_time();
+		local_position.vy = velocity_east_m_s;
 		local_position.xy_valid = true;
 		local_position.v_xy_valid = true;
 		local_position.z_valid = true;
@@ -427,6 +439,8 @@ protected:
 
 		case Step::MoveToLand: work_item = WorkItemType::WORK_ITEM_TYPE_MOVE_TO_LAND; break;
 
+		case Step::MoveToLoiter: work_item = WorkItemType::WORK_ITEM_TYPE_MOVE_TO_LOITER; nav_cmd = NAV_CMD_LOITER_TIME_LIMIT; break;
+
 		case Step::Wait:
 			work_item = WorkItemType::WORK_ITEM_TYPE_LAND_DELAY;
 			nav_cmd = land_delay < 0.f ? NAV_CMD_LOITER_UNLIMITED : NAV_CMD_LOITER_TIME_LIMIT;
@@ -461,13 +475,22 @@ protected:
 		const WorkItemType work_item = FollowerPeer::workItem(follower);
 		const int32_t index = FollowerPeer::index(follower);
 		const uint16_t nav_cmd = FollowerPeer::missionItem(follower).nav_cmd;
+		const uint8_t vehicle_type = _navigator.get_vstatus()->vehicle_type;
 
 		for (int cycle = 0; cycle < 10; ++cycle) {
+			const position_setpoint_s &setpoint = currentSetpoint();
+
 			if (nav_cmd == NAV_CMD_LAND) {
-				publishVehicle(true);
+				publishVehicle(true, true, vehicle_type);
+
+			} else if (vehicle_type == vehicle_status_s::VEHICLE_TYPE_FIXED_WING
+				   && setpoint.type == position_setpoint_s::SETPOINT_TYPE_LOITER) {
+				// A fixed-wing flies on the circle, here 3 m low.
+				mission_route::Position on_circle{setpoint.lat, setpoint.lon, setpoint.alt - 3.f};
+				waypoint_from_heading_and_distance(setpoint.lat, setpoint.lon, 0.f, setpoint.loiter_radius, &on_circle.lat, &on_circle.lon);
+				publishGlobalPosition(on_circle);
 
 			} else {
-				const position_setpoint_s &setpoint = currentSetpoint();
 				publishGlobalPosition({setpoint.lat, setpoint.lon, setpoint.alt});
 			}
 
@@ -558,6 +581,15 @@ TEST_P(RtlRouteStepTest, FliesTheStepsToTheGoal)
 			    || (following.step == Step::MoveToLand)) {
 				EXPECT_NEAR(triplet.next.alt, following.alt, 0.5f);
 			}
+		}
+
+		if (expected.step == Step::Wait) {
+			EXPECT_FALSE(triplet.next.valid);
+		}
+
+		if ((expected.step == Step::Join) && (i == 0)) {
+			// Only a fixed-wing follows a line to the branch-in point.
+			EXPECT_FALSE(triplet.previous.valid);
 		}
 
 		// On the route the previous setpoint is where the leg starts, so the vehicle follows the leg.
@@ -1032,6 +1064,24 @@ TEST_F(RtlRouteTest, EstimateCountsOnlyTheRemainingSteps)
 	EXPECT_NEAR(follower.calc_rtl_time_estimate().time_estimate, expectedTime({{0.f, -30.f, 0.f}}), 0.1f);
 }
 
+TEST_F(RtlRouteTest, MissionLandingEstimateUsesTheCommandedApproachAltitude)
+{
+	setParam("NAV_MC_ALT_RAD", 20.f);
+	_navigator.updateParams();
+	RtlMissionSafePointFollow follower{&_navigator};
+	moveTo(50.f, 210.f, kRouteAlt);
+	start(follower, loadRoute(squareMission(), {}, 3));
+	reachStep(follower);
+	expectStep({Step::Route, 0.f, 200.f, kRouteAlt, 3, true}, follower);
+
+	// Item 3 is accepted 19 m low. The 100 m approach still targets 60 m above the landing.
+	moveTo(0.f, 200.f, kRouteAlt - 19.f);
+	follower.run(true);
+	expectStep({Step::MoveToLand, 0.f, 100.f, kRouteAlt, 4, false}, follower);
+	const float remaining_s = expectedTime({{100.f, 19.f, 0.f}, {0.f, -60.f, 0.f}});
+	EXPECT_NEAR(follower.calc_rtl_time_estimate().time_estimate, remaining_s, 0.1f);
+}
+
 TEST_F(RtlRouteTest, BranchInEstimateCountsTheClimbOnTheWay)
 {
 	setParam("NAV_MC_ALT_RAD", 20.f);
@@ -1185,6 +1235,27 @@ TEST_F(RtlRouteTest, EstimateWalksFromTheCurrentRouteItem)
 	EXPECT_NEAR(follower.calc_rtl_time_estimate().time_estimate, remaining_s, 0.1f);
 }
 
+TEST_F(RtlRouteTest, MissingLandingInvalidatesTheEntireEstimate)
+{
+	RtlMissionSafePointFollow follower{&_navigator};
+	moveTo(50.f, 210.f, kRouteAlt);
+	const auto items = squareMission();
+	const mission_s mission = loadRoute(items, {}, 3);
+	start(follower, mission);
+	ASSERT_EQ(follower.plan().goal_type, mission_route::GoalType::kMissionLand);
+	const rtl_time_estimate_s estimate = follower.calc_rtl_time_estimate();
+	ASSERT_TRUE(estimate.valid);
+
+	// Force an inconsistent cache. The walk reaches the end after counting the join and the waypoints.
+	MissionRouteCache &cache = _navigator.get_mission_route_cache();
+	cache.syncMissionItem(mission, mission.land_index, items[3]);
+	EXPECT_FALSE(follower.calc_rtl_time_estimate().valid);
+	expectStep({Step::Join, 50.f, 200.f, kRouteAlt, 3, false}, follower);
+
+	cache.syncMissionItem(mission, mission.land_index, items.back());
+	EXPECT_FLOAT_EQ(follower.calc_rtl_time_estimate().time_estimate, estimate.time_estimate);
+}
+
 TEST_F(RtlRouteTest, EstimateApproachesLoiterBeforeChangingAltitude)
 {
 	setParam("RTL_LAND_DELAY", 0.f);
@@ -1257,7 +1328,443 @@ TEST_F(RtlRouteTest, ReturnReplaysNoMissionItem)
 	EXPECT_LT(_navigator.get_cruising_speed(), 0.f);
 }
 
-// Return with RTL_TYPE 7 on a multicopter.
+namespace
+{
+
+struct FixedWingCase {
+	const char *test_name;
+	float vehicle_north_m;
+	float vehicle_east_m;
+	float vehicle_alt;
+	int32_t current_seq;
+	std::vector<mission_item_s> rally_points;
+	float land_delay;
+	float descend_alt;
+	std::vector<ExpectedStep> steps;
+};
+
+} // namespace
+
+class RtlRouteFixedWingTest : public RtlRouteTest, public ::testing::WithParamInterface<FixedWingCase>
+{
+protected:
+	static constexpr float kLoiterRadius = 60.f;
+	static constexpr float kAirspeed = 15.f;
+	static constexpr float kClimbRate = 2.f;
+	static constexpr float kSinkRate = 3.f;
+
+	void SetUp() override
+	{
+		RtlRouteTest::SetUp();
+		publishVehicle(false, true, vehicle_status_s::VEHICLE_TYPE_FIXED_WING);
+		setParam("RTL_LOITER_RAD", kLoiterRadius);
+		setParam("FW_AIRSPD_TRIM", kAirspeed);
+		setParam("FW_T_CLMB_R_SP", kClimbRate);
+		setParam("FW_T_SINK_R_SP", kSinkRate);
+		publishWindFromTheEast(0.f);
+	}
+
+	void publishWindFromTheEast(float speed_m_s)
+	{
+		wind_s wind{};
+		wind.timestamp = hrt_absolute_time();
+		wind.windspeed_east = -speed_m_s;
+		_wind_pub.publish(wind);
+	}
+
+	// The square mission with a landing sequence: item 4 starts it, item 5 is 30 m lower, halfway to the landing.
+	static std::vector<mission_item_s> landingSequenceMission()
+	{
+		std::vector<mission_item_s> items = squareMission();
+		mission_item_s land_start{};
+		land_start.nav_cmd = NAV_CMD_DO_LAND_START;
+		land_start.autocontinue = true;
+		items.insert(items.begin() + 3, land_start);
+		items.insert(items.begin() + 5, makePositionItemFromOffset(kBaseLat, kBaseLon, 0.f, 150.f, kRouteAlt - 30.f));
+		return items;
+	}
+
+	void expectLineFrom(float expected_north_m, float expected_east_m)
+	{
+		const position_setpoint_s &previous = _navigator.get_position_setpoint_triplet()->previous;
+		ASSERT_TRUE(previous.valid);
+		float north_m = NAN;
+		float east_m = NAN;
+		offsetOf(previous.lat, previous.lon, north_m, east_m);
+		EXPECT_NEAR(north_m, expected_north_m, 0.1f);
+		EXPECT_NEAR(east_m, expected_east_m, 0.1f);
+	}
+
+	uORB::Publication<wind_s> _wind_pub{ORB_ID(wind)};
+};
+
+// WHY: a fixed-wing cannot stop above its goal, and it must not descend on the way there.
+// WHAT: it flies to a circle around the goal at the altitude of the final leg, descends and waits on that circle and lands
+// on it: from the route, from the final leg and from the circle, with RTL_LAND_DELAY 0, 5 s and -1.
+TEST_P(RtlRouteFixedWingTest, DescendsAndLandsOnACircleAroundTheGoal)
+{
+	const FixedWingCase &c = GetParam();
+	setParam("RTL_LAND_DELAY", c.land_delay);
+	setParam("RTL_DESCEND_ALT", c.descend_alt);
+	RtlMissionSafePointFollow follower{&_navigator};
+	moveTo(c.vehicle_north_m, c.vehicle_east_m, c.vehicle_alt);
+	start(follower, loadRoute(squareMission(), c.rally_points, c.current_seq));
+
+	for (size_t i = 0; i < c.steps.size(); ++i) {
+		const ExpectedStep &expected = c.steps[i];
+		SCOPED_TRACE(::testing::Message() << "step " << i << ": " << stepName(expected.step));
+		expectStep(expected, follower, c.land_delay);
+
+		const position_setpoint_triplet_s &triplet = *_navigator.get_position_setpoint_triplet();
+		const bool waits = expected.step == Step::Wait;
+		const bool lands = expected.step == Step::Land;
+		const bool at_goal = waits || lands || expected.step == Step::MoveToLoiter;
+		EXPECT_NEAR(triplet.current.alt, expected.alt, 0.1f);
+		EXPECT_EQ(follower.isLanding(), at_goal);
+
+		if (i == 0) {
+			// Only the way to a branch-in point is a line from where the vehicle starts.
+			EXPECT_EQ(triplet.previous.valid, expected.step == Step::Join);
+		}
+
+		if (at_goal) {
+			EXPECT_FLOAT_EQ(triplet.current.loiter_radius, kLoiterRadius);
+			EXPECT_FLOAT_EQ(FollowerPeer::missionItem(follower).time_inside, waits ? math::max(c.land_delay, 0.f) : 0.f);
+			// The landing is the next setpoint only if the vehicle lands after this step.
+			EXPECT_EQ(triplet.next.valid, waits && c.land_delay >= 0.f);
+			EXPECT_EQ(triplet.next.type == position_setpoint_s::SETPOINT_TYPE_LAND, triplet.next.valid);
+		}
+
+		if (lands) {
+			// With a previous setpoint the controller would fly a straight landing.
+			EXPECT_FALSE(PX4_ISFINITE(triplet.previous.lat) || PX4_ISFINITE(triplet.previous.lon));
+		}
+
+		reachStep(follower);
+	}
+
+	if (c.land_delay < 0.f) {
+		expectStep(c.steps.back(), follower, c.land_delay);
+
+	} else {
+		EXPECT_EQ(FollowerPeer::missionItem(follower).nav_cmd, NAV_CMD_IDLE);
+	}
+}
+
+static const FixedWingCase kFixedWingCases[] = {
+	{
+		"RouteToRallyPoint", 200.f, 60.f, kRouteAlt, 2, {rallyPoint(100.f, 230.f)}, 5.f, 30.f, {
+			{Step::Join, 200.f, 60.f, kRouteAlt, 2, false},
+			{Step::Route, 200.f, 200.f, kRouteAlt, 2, true},
+			{Step::BranchOff, 100.f, 200.f, kRouteAlt, 3, false},
+			{Step::MoveToLoiter, 100.f, 230.f, kRouteAlt, 3, false},
+			{Step::Wait, 100.f, 230.f, kHomeAlt + 30.f, 3, false},
+			{Step::Land, 100.f, 230.f, kHomeAlt, 3, false},
+		}
+	},
+	// Without a delay it still descends on the circle before it lands.
+	{
+		"FinalLegToRallyPointWithoutDelay", 101.f, 215.f, kRouteAlt, 3, {rallyPoint(100.f, 330.f)}, 0.f, 30.f, {
+			{Step::MoveToLoiter, 100.f, 330.f, kRouteAlt, 3, false},
+			{Step::Wait, 100.f, 330.f, kHomeAlt + 30.f, 3, false},
+			{Step::Land, 100.f, 330.f, kHomeAlt, 3, false},
+		}
+	},
+	{
+		"FinalLegToRallyPointHolds", 101.f, 215.f, kRouteAlt, 3, {rallyPoint(100.f, 330.f)}, -1.f, 30.f, {
+			{Step::MoveToLoiter, 100.f, 330.f, kRouteAlt, 3, false},
+			{Step::Wait, 100.f, 330.f, kHomeAlt + 30.f, 3, false},
+		}
+	},
+	// Already on the circle, 10 m above the rally point: it climbs there to the altitude of the wait.
+	{
+		"LowOnTheCircle", 100.f, 230.f + 60.f, kHomeAlt + 10.f, 3, {rallyPoint(100.f, 230.f)}, 0.f, 30.f, {
+			{Step::Wait, 100.f, 230.f, kHomeAlt + 30.f, 3, false},
+			{Step::Land, 100.f, 230.f, kHomeAlt, 3, false},
+		}
+	},
+	// The route is lower than RTL_DESCEND_ALT above Home: it climbs on the last route leg, before the leg to Home.
+	{
+		"ReverseToHome", 160.f, 10.f, kRouteAlt, 1, {}, 5.f, 100.f, {
+			{Step::Join, 160.f, 0.f, kRouteAlt, 0, false},
+			{Step::BranchOff, 0.f, 0.f, kHomeAlt + 100.f, 0, false},
+			{Step::MoveToLoiter, 0.f, 0.f, kHomeAlt + 100.f, 0, false},
+			{Step::Wait, 0.f, 0.f, kHomeAlt + 100.f, 0, false},
+			{Step::Land, 0.f, 0.f, kHomeAlt, 0, false},
+		}
+	},
+};
+
+INSTANTIATE_TEST_SUITE_P(
+	RTL,
+	RtlRouteFixedWingTest,
+	::testing::ValuesIn(kFixedWingCases),
+	[](const ::testing::TestParamInfo<FixedWingCase> &param_info)
+{
+	return std::string(param_info.param.test_name);
+});
+
+// WHY: a fixed-wing flies the landing sequence of a mission as one straight approach, as in Mission.
+// WHAT: within the sequence it accepts a waypoint at any altitude, instead of circling there, and the landing starts from
+// the waypoint before it.
+TEST_F(RtlRouteFixedWingTest, FliesTheMissionLandingAsAStraightApproach)
+{
+	RtlMissionSafePointFollow follower{&_navigator};
+	moveTo(50.f, 210.f, kRouteAlt);
+	start(follower, loadRoute(landingSequenceMission(), {}, 4));
+	const position_setpoint_triplet_s &triplet = *_navigator.get_position_setpoint_triplet();
+	expectStep({Step::Join, 50.f, 200.f, kRouteAlt, 4, false}, follower);
+	reachStep(follower);
+
+	expectStep({Step::Route, 0.f, 200.f, kRouteAlt, 4, true}, follower);
+	EXPECT_FALSE(PX4_ISFINITE(triplet.current.alt_acceptance_radius));
+	reachStep(follower);
+
+	expectStep({Step::Route, 0.f, 150.f, kRouteAlt - 30.f, 5, true}, follower);
+	EXPECT_FLOAT_EQ(triplet.current.alt_acceptance_radius, FLT_MAX);
+	EXPECT_EQ(triplet.next.type, position_setpoint_s::SETPOINT_TYPE_LAND);
+	EXPECT_TRUE(follower.isLanding());
+	const position_setpoint_s approach = triplet.current;
+	reachStep(follower);
+
+	expectStep({Step::Land, 0.f, 100.f, kHomeAlt, 6, true}, follower);
+	EXPECT_DOUBLE_EQ(triplet.previous.lat, approach.lat);
+	EXPECT_DOUBLE_EQ(triplet.previous.lon, approach.lon);
+	EXPECT_FALSE(triplet.next.valid);
+}
+
+// WHAT: a multicopter reaches the altitude of each waypoint of the same sequence.
+TEST_F(RtlRouteFixedWingTest, MulticopterReachesTheAltitudeOfAnApproachWaypoint)
+{
+	publishVehicle(false, true, vehicle_status_s::VEHICLE_TYPE_ROTARY_WING);
+	RtlMissionSafePointFollow follower{&_navigator};
+	moveTo(50.f, 210.f, kRouteAlt);
+	start(follower, loadRoute(landingSequenceMission(), {}, 4));
+	reachStep(follower);
+	reachStep(follower);
+
+	expectStep({Step::Route, 0.f, 150.f, kRouteAlt - 30.f, 5, true}, follower);
+	EXPECT_FALSE(PX4_ISFINITE(currentSetpoint().alt_acceptance_radius));
+	EXPECT_FALSE(follower.isLanding());
+}
+
+// WHY: a fixed-wing with a wide turn could circle around a branch-in point close beside it for good.
+// WHAT: it follows the line from where it starts to that point, and goes on when it passes the point 30 m beside it.
+TEST_F(RtlRouteFixedWingTest, PassingTheBranchInPointEndsTheJoin)
+{
+	RtlMissionSafePointFollow follower{&_navigator};
+	moveTo(260.f, 60.f, kRouteAlt);
+	start(follower, loadRoute(squareMission(), {rallyPoint(100.f, 230.f)}, 2));
+	expectStep({Step::Join, 200.f, 60.f, kRouteAlt, 2, false}, follower);
+	expectLineFrom(260.f, 60.f);
+
+	moveTo(205.f, 90.f, kRouteAlt);
+	follower.run(true);
+	expectStep({Step::Join, 200.f, 60.f, kRouteAlt, 2, false}, follower);
+
+	moveTo(195.f, 90.f, kRouteAlt);
+	follower.run(true);
+	expectStep({Step::Route, 200.f, 200.f, kRouteAlt, 2, true}, follower);
+}
+
+// Join the landing leg, fly back to the approach waypoint and start the descent from there.
+TEST_F(RtlRouteFixedWingTest, PassingTheApproachWaypointStartsTheLanding)
+{
+	RtlMissionSafePointFollow follower{&_navigator};
+	moveTo(30.f, 120.f, kRouteAlt);
+	navigator_test::EventRecorder route_events;
+	follower.run(false);
+	follower.planRoute(loadRoute(squareMission(), {}, 4));
+	EXPECT_NEAR(follower.calc_rtl_time_estimate().time_estimate, (30.f + 80.f) / kAirspeed + 60.f / kSinkRate, 0.1f);
+	EXPECT_FALSE(route_events.sent(events::ID("rtl_route_back_to_approach")));
+
+	follower.run(true);
+	expectStep({Step::Join, 0.f, 120.f, kRouteAlt, 3, false}, follower);
+	EXPECT_TRUE(route_events.sent(events::ID("rtl_route_back_to_approach")));
+	reachStep(follower);
+
+	expectStep({Step::Route, 0.f, 200.f, kRouteAlt, 3, true}, follower);
+	expectLineFrom(0.f, 120.f);
+
+	moveTo(30.f, 205.f, kRouteAlt);
+	follower.run(true);
+	expectStep({Step::Land, 0.f, 100.f, kHomeAlt, 4, true}, follower);
+	expectLineFrom(0.f, 200.f);
+	EXPECT_FALSE(route_events.sent(events::ID("rtl_route_back_to_approach")));
+}
+
+// The aircraft passes the branch-in point flying west, but is still south of the corner.
+TEST_F(RtlRouteFixedWingTest, OnlyACoincidentCornerKeepsTheJoinLine)
+{
+	const mission_s mission = loadRoute(squareMission(), {rallyPoint(100.f, -30.f)}, 3);
+	const struct {
+		float distance_to_corner_m;
+		bool keep_join_line;
+	} cases[] = {{0.f, true}, {0.04f, true}, {0.06f, false}, {0.5f, false}};
+
+	for (const auto &c : cases) {
+		SCOPED_TRACE(c.distance_to_corner_m);
+		RtlMissionSafePointFollow follower{&_navigator};
+		const float north_m = 200.f - c.distance_to_corner_m;
+		moveTo(north_m, 230.f, kRouteAlt);
+		start(follower, mission);
+		expectStep({Step::Join, north_m, 200.f, kRouteAlt, 2, false}, follower);
+
+		moveTo(170.f, 195.f, kRouteAlt);
+		follower.run(true);
+		expectStep({Step::Route, 200.f, 200.f, kRouteAlt, 2, true}, follower);
+		const auto &join = follower.plan().join_position;
+		EXPECT_NEAR(get_distance_to_next_waypoint(join.lat, join.lon, currentSetpoint().lat, currentSetpoint().lon),
+			    c.distance_to_corner_m, 0.005f);
+
+		if (c.keep_join_line) {
+			expectLineFrom(north_m, 230.f);
+
+		} else {
+			// The short leg runs north. The aircraft still has to pass the corner in that direction.
+			expectLineFrom(north_m, 200.f);
+			follower.run(true);
+			expectStep({Step::Route, 200.f, 200.f, kRouteAlt, 2, true}, follower);
+			moveTo(205.f, 170.f, kRouteAlt);
+		}
+
+		follower.run(true);
+		expectStep({Step::Route, 200.f, 0.f, kRouteAlt, 1, true}, follower);
+	}
+}
+
+// WHAT: after the join each line starts at the last waypoint, as in Mission, also if the next one is at the same place.
+TEST_F(RtlRouteFixedWingTest, LineAfterTheJoinStartsAtTheLastWaypoint)
+{
+	std::vector<mission_item_s> items = squareMission();
+	items.insert(items.begin() + 2, items[2]);
+	items[3].acceptance_radius = 25.f; // so the setpoints of the two waypoints differ
+	RtlMissionSafePointFollow follower{&_navigator};
+	moveTo(220.f, 150.f, kRouteAlt);
+	start(follower, loadRoute(items, {rallyPoint(100.f, 230.f)}, 2));
+	expectStep({Step::Join, 200.f, 150.f, kRouteAlt, 2, false}, follower);
+
+	reachStep(follower);
+	expectStep({Step::Route, 200.f, 200.f, kRouteAlt, 2, true}, follower);
+	expectLineFrom(200.f, 150.f);
+
+	reachStep(follower);
+	expectStep({Step::Route, 200.f, 200.f, kRouteAlt, 3, true}, follower);
+	expectLineFrom(200.f, 200.f);
+}
+
+// WHAT: after a climb on a circle the line starts at the centre of the circle, from where the path was checked.
+TEST_F(RtlRouteFixedWingTest, LineAfterAClimbStartsAtTheCentreOfTheCircle)
+{
+	RtlMissionSafePointFollow follower{&_navigator};
+	moveTo(260.f, 60.f, kRouteAlt - 40.f);
+	start(follower, loadRoute(squareMission(), {rallyPoint(100.f, 230.f)}, 2));
+	expectStep({Step::Climb, 260.f, 60.f, kRouteAlt, 2, false}, follower);
+
+	reachStep(follower);
+	expectStep({Step::Join, 200.f, 60.f, kRouteAlt, 2, false}, follower);
+	expectLineFrom(260.f, 60.f);
+}
+
+// WHY: a fixed-wing circles around its goal, so a goal close to the fence does not suit it.
+// WHAT: a rally point 29 m inside the maximum distance to Home: a multicopter uses it, a fixed-wing on a 60 m circle not.
+TEST_F(RtlRouteFixedWingTest, RallyPointNeedsRoomForTheCircle)
+{
+	setParam("GF_MAX_HOR_DIST", 280.f);
+	_navigator.updateParams();
+	moveTo(200.f, 60.f, kRouteAlt);
+	const mission_s mission = loadRoute(squareMission(), {rallyPoint(100.f, 230.f)}, 2);
+
+	for (const uint8_t vehicle_type : {vehicle_status_s::VEHICLE_TYPE_ROTARY_WING, vehicle_status_s::VEHICLE_TYPE_FIXED_WING}) {
+		SCOPED_TRACE(::testing::Message() << "vehicle type " << static_cast<int>(vehicle_type));
+		publishVehicle(false, true, vehicle_type);
+		RtlMissionSafePointFollow follower{&_navigator};
+		follower.planRoute(mission);
+
+		ASSERT_TRUE(follower.plan().valid());
+		EXPECT_EQ(follower.plan().goal_type == mission_route::GoalType::kSafePoint,
+			  vehicle_type == vehicle_status_s::VEHICLE_TYPE_ROTARY_WING);
+	}
+}
+
+// WHY: the distance-aware return failsafe compares the battery with this estimate, and a headwind makes the flight longer.
+// WHAT: the route east, south and east to a rally point against 5 m/s from the east, at the airspeed of a fixed-wing.
+TEST_F(RtlRouteFixedWingTest, EstimateCountsTheWindOnEachLeg)
+{
+	setParam("RTL_LAND_DELAY", 0.f);
+	publishWindFromTheEast(5.f);
+	RtlMissionSafePointFollow follower{&_navigator};
+	moveTo(200.f, 60.f, kRouteAlt);
+	const mission_s mission = loadRoute(squareMission(), {rallyPoint(100.f, 230.f)}, 2);
+	follower.run(false);
+	follower.planRoute(mission);
+	ASSERT_TRUE(follower.plan().valid());
+
+	const float headwind_speed = kAirspeed - 5.f;
+	const float crosswind_speed = sqrtf(kAirspeed * kAirspeed - 5.f * 5.f);
+	EXPECT_NEAR(follower.calc_rtl_time_estimate().time_estimate,
+		    (140.f + 30.f) / headwind_speed + 100.f / crosswind_speed + 60.f / kSinkRate, 0.2f);
+}
+
+// WHAT: on the way to the circle only the 15 m left, the descent, the wait and the landing count.
+TEST_F(RtlRouteFixedWingTest, EstimateOnTheWayToTheCircleCountsTheRemainingSteps)
+{
+	setParam("RTL_LAND_DELAY", 5.f);
+	RtlMissionSafePointFollow follower{&_navigator};
+	moveTo(200.f, 60.f, kRouteAlt);
+	start(follower, loadRoute(squareMission(), {rallyPoint(100.f, 230.f)}, 2));
+
+	for (int step = 0; step < 3; ++step) {
+		reachStep(follower);
+	}
+
+	expectStep({Step::MoveToLoiter, 100.f, 230.f, kRouteAlt, 3, false}, follower);
+	moveTo(100.f, 215.f, kRouteAlt);
+	EXPECT_NEAR(follower.calc_rtl_time_estimate().time_estimate, 15.f / kAirspeed + 60.f / kSinkRate + 5.f, 0.1f);
+}
+
+// On a shortcut from above the final leg, descent starts on the way to the circle, also in the active estimate.
+TEST_F(RtlRouteFixedWingTest, EstimateKeepsTheDescentOnTheWayToTheCircle)
+{
+	setParam("RTL_LAND_DELAY", 0.f);
+	RtlMissionSafePointFollow follower{&_navigator};
+	moveTo(101.f, 215.f, kRouteAlt + 60.f);
+	follower.run(false);
+	follower.planRoute(loadRoute(squareMission(), {rallyPoint(100.f, 330.f)}, 3));
+	const auto before = follower.calc_rtl_time_estimate();
+	ASSERT_TRUE(before.valid);
+	follower.run(true);
+	ASSERT_EQ(FollowerPeer::workItem(follower), WorkItemType::WORK_ITEM_TYPE_MOVE_TO_LOITER);
+	EXPECT_NEAR(follower.calc_rtl_time_estimate().time_estimate, before.time_estimate, 0.1f);
+}
+
+// WHAT: 10 m above the rally point it climbs to RTL_DESCEND_ALT on the circle before it lands, also without a delay.
+TEST_F(RtlRouteFixedWingTest, EstimateCountsTheClimbOnTheCircle)
+{
+	setParam("RTL_LAND_DELAY", 0.f);
+	setParam("RTL_DESCEND_ALT", 30.f);
+	RtlMissionSafePointFollow follower{&_navigator};
+	moveTo(100.f, 230.f + kLoiterRadius, kHomeAlt + 10.f);
+	start(follower, loadRoute(squareMission(), {rallyPoint(100.f, 230.f)}, 3));
+
+	expectStep({Step::Wait, 100.f, 230.f, kHomeAlt + 30.f, 3, false}, follower);
+	EXPECT_NEAR(follower.calc_rtl_time_estimate().time_estimate,
+		    kLoiterRadius / kAirspeed + 20.f / kClimbRate + 30.f / kSinkRate, 0.1f);
+}
+
+// WHAT: at the mission landing it descends on the last leg, so the 100 m of that leg do not count on top of the descent.
+TEST_F(RtlRouteFixedWingTest, EstimateCountsTheLandingLegOnce)
+{
+	RtlMissionSafePointFollow follower{&_navigator};
+	moveTo(50.f, 210.f, kRouteAlt);
+	const mission_s mission = loadRoute(squareMission(), {}, 3);
+	follower.run(false);
+	follower.planRoute(mission);
+	ASSERT_EQ(follower.plan().goal_type, mission_route::GoalType::kMissionLand);
+	EXPECT_NEAR(follower.calc_rtl_time_estimate().time_estimate, (10.f + 50.f) / kAirspeed + 60.f / kSinkRate, 0.1f);
+}
+
+// Return with RTL_TYPE 7, on a multicopter unless a test sets the vehicle type.
 class RtlRouteReturnTest : public RtlRouteTest
 {
 protected:
@@ -1328,6 +1835,10 @@ struct ActivationCase {
 	uint8_t safe_point_index;
 	float mis_mc_seg_dist{30.f};
 	float rtl_rp_seg_dist{30.f};
+	uint8_t vehicle_type{vehicle_status_s::VEHICLE_TYPE_ROTARY_WING};
+	float mis_fw_seg_dist{30.f};
+	float velocity_east{0.f};
+	float mis_fw_uturn_pen{4000.f};
 };
 
 } // namespace
@@ -1335,14 +1846,18 @@ struct ActivationCase {
 class RtlRouteActivationTest : public RtlRouteReturnTest, public ::testing::WithParamInterface<ActivationCase> {};
 
 // WHY: RTL decides which Return runs, the follower which steps it flies. It plans from Mission's current item with the
-// search margin of the vehicle and the one of the rally points.
+// search margin of the vehicle type and the one of the rally points, and for a fixed-wing with the cost of a U-turn.
 // WHAT: Return creates the follower, plans and flies the first step, and reports the route and its rally point.
 TEST_P(RtlRouteActivationTest, ActivationFliesTheRoute)
 {
 	const ActivationCase &c = GetParam();
 	setParam("MIS_MC_SEG_DIST", c.mis_mc_seg_dist);
 	setParam("RTL_RP_SEG_DIST", c.rtl_rp_seg_dist);
+	setParam("MIS_FW_SEG_DIST", c.mis_fw_seg_dist);
+	setParam("MIS_FW_UTURN_PEN", c.mis_fw_uturn_pen);
+	publishVehicle(false, true, c.vehicle_type);
 	moveTo(c.vehicle_north_m, c.vehicle_east_m, kRouteAlt);
+	_navigator.get_local_position()->vy = c.velocity_east;
 	loadRoute(squareMission(), c.rally_points, c.current_seq);
 
 	_rtl.run(true);
@@ -1352,6 +1867,9 @@ TEST_P(RtlRouteActivationTest, ActivationFliesTheRoute)
 	EXPECT_EQ(status().safe_point_index, c.safe_point_index);
 	expectStep(c.first_step, _rtl.follower());
 }
+
+static constexpr uint8_t kMulticopter = vehicle_status_s::VEHICLE_TYPE_ROTARY_WING;
+static constexpr uint8_t kFixedWing = vehicle_status_s::VEHICLE_TYPE_FIXED_WING;
 
 INSTANTIATE_TEST_SUITE_P(
 	RTL,
@@ -1368,7 +1886,17 @@ INSTANTIATE_TEST_SUITE_P(
 		ActivationCase{"CurrentItemPicksTheLeg", 180.f, 30.f, 2, {rallyPoint(100.f, 230.f)}, {Step::Join, 200.f, 30.f, kRouteAlt, 2, false}, 0, 50.f, 0.f},
 		// A rally point 80 m from the third leg and 120 m from the first, next to the vehicle: within RTL_RP_SEG_DIST it
 		// leaves the first leg, here at once.
-		ActivationCase{"RallyMarginReachesANearLeg", 100.f, 10.f, 1, {rallyPoint(100.f, 120.f)}, {Step::MoveToLand, 100.f, 120.f, kRouteAlt, 1, false}, 0, 0.f, 50.f}),
+		ActivationCase{"RallyMarginReachesANearLeg", 100.f, 10.f, 1, {rallyPoint(100.f, 120.f)}, {Step::MoveToLand, 100.f, 120.f, kRouteAlt, 1, false}, 0, 0.f, 50.f},
+		// The two leg margins of the case above on a fixed-wing: only MIS_FW_SEG_DIST counts.
+		ActivationCase{"FixedWingMarginKeepsTheCurrentLeg", 180.f, 30.f, 1, {rallyPoint(100.f, 230.f)}, {Step::Join, 180.f, 0.f, kRouteAlt, 1, false}, 0, 5.f, 0.f, kFixedWing, 50.f},
+		ActivationCase{"FixedWingMarginBelowTheLegGap", 180.f, 30.f, 1, {rallyPoint(100.f, 230.f)}, {Step::Join, 200.f, 30.f, kRouteAlt, 2, false}, 0, 50.f, 0.f, kFixedWing, 5.f},
+		// Flying east on the second leg, one rally point 180 m back and one 230 m ahead: a U-turn costs a fixed-wing
+		// MIS_FW_UTURN_PEN of extra route, a multicopter nothing.
+		ActivationCase{"FixedWingFliesOnInsteadOfAUTurn", 200.f, 100.f, 2, {rallyPoint(150.f, -30.f), rallyPoint(100.f, 230.f)}, {Step::Join, 200.f, 100.f, kRouteAlt, 2, false}, 1, 30.f, 50.f, kFixedWing, 30.f, 15.f},
+		ActivationCase{"FixedWingTurnsForACheapUTurn", 200.f, 100.f, 2, {rallyPoint(150.f, -30.f), rallyPoint(100.f, 230.f)}, {Step::Join, 200.f, 100.f, kRouteAlt, 1, false}, 0, 30.f, 50.f, kFixedWing, 30.f, 15.f, 20.f},
+		ActivationCase{"MulticopterTurnsBack", 200.f, 100.f, 2, {rallyPoint(150.f, -30.f), rallyPoint(100.f, 230.f)}, {Step::Join, 200.f, 100.f, kRouteAlt, 1, false}, 0, 30.f, 50.f, kMulticopter, 30.f, 15.f},
+		// The join stays halfway along the landing leg and the first mission item is the approach waypoint.
+		ActivationCase{"FixedWingStartsTheApproachAgain", 0.f, 150.f, 4, {}, {Step::Join, 0.f, 150.f, kRouteAlt, 3, false}, UINT8_MAX, 30.f, 30.f, kFixedWing}),
 	[](const ::testing::TestParamInfo<ActivationCase> &param_info)
 {
 	return std::string(param_info.param.test_name);
@@ -1396,6 +1924,40 @@ TEST_F(RtlRouteTest, RestartDropsThePreviousFollowersPlan)
 	EXPECT_FALSE(restarted.follower().plan().valid());
 	EXPECT_EQ(FollowerPeer::missionItem(restarted.follower()).nav_cmd, NAV_CMD_LOITER_UNLIMITED);
 	EXPECT_FLOAT_EQ(currentSetpoint().alt, kRouteAlt);
+}
+
+// WHY: the RTL_TYPE 7 arming check uses the last route status, which must not stay on the route of the previous mission.
+// WHAT: disarmed, an upload within the 2 s interval replans at once: no route while the new mission loads.
+TEST_F(RtlRouteReturnTest, DisarmedUploadReplansAtOnce)
+{
+	publishVehicle(true, false);
+	moveTo(0.f, 0.f, kHomeAlt);
+	const mission_s mission = loadRoute(squareMission(), {rallyPoint(100.f, 230.f)}, 0);
+	_rtl.run(false); // Reads the parameter update of SetUp, which also plans: below, only the upload can plan.
+	_rtl.evaluateForTest();
+	_rtl.startEvaluationIntervalForTest();
+	ASSERT_EQ(status().rtl_type, rtl_status_s::RTL_STATUS_TYPE_FOLLOW_MISSION_SAFE_POINT);
+
+	uploadCopy(mission, 32, DM_KEY_WAYPOINTS_OFFBOARD_1);
+	_rtl.run(false);
+
+	EXPECT_EQ(status().rtl_type, rtl_status_s::RTL_STATUS_TYPE_NONE);
+}
+
+TEST_F(RtlRouteReturnTest, ActivationReplansAfterAnUnsuccessfulInactiveEvaluation)
+{
+	moveTo(220.f, 60.f, kRouteAlt);
+	loadRoute(squareMission(), {rallyPoint(100.f, 230.f)}, 2);
+	_navigator.get_geofence().updateFence();
+	_rtl.evaluateForTest();
+	ASSERT_EQ(status().rtl_type, rtl_status_s::RTL_STATUS_TYPE_NONE);
+
+	// The fence finishes loading after the last status and before the pilot or failsafe selects Return.
+	loadFence();
+	_rtl.run(true);
+
+	EXPECT_EQ(status().rtl_type, rtl_status_s::RTL_STATUS_TYPE_FOLLOW_MISSION_SAFE_POINT);
+	expectStep({Step::Join, 200.f, 60.f, kRouteAlt, 2, false}, _rtl.follower());
 }
 
 // WHY: without a route Return holds and goes on once one is found. It neither flies direct, nor tells an external mode
@@ -1451,8 +2013,7 @@ class RtlRouteHoldTest : public RtlRouteReturnTest, public ::testing::WithParamI
 
 // WHY: RTL plans only on a checked mission with its items, rally points and fence loaded. Without a route it plans in
 // the cycle an upload is loaded, and every 2 s.
-// WHAT: Return holds while one input is missing. It flies the route in the cycle after the input is loaded, or at the
-// first retry after Mission accepts a mission that it had rejected.
+// WHAT: Return holds while one input is missing. It flies the route in the cycle after the input is there.
 TEST_P(RtlRouteHoldTest, HoldResumesOnceTheRouteCanBePlanned)
 {
 	// 20 m beside the route, so the join point is not reached in the cycle that plans it.
@@ -1520,13 +2081,6 @@ TEST_P(RtlRouteHoldTest, HoldResumesOnceTheRouteCanBePlanned)
 	_rtl.startRetryIntervalForTest();
 	_rtl.run(true);
 
-	if (GetParam().missing == MissingInput::MissionCheck) {
-		// Nothing was loading: a rejected mission that Mission then accepts is found at the retry.
-		expectHold();
-		_rtl.expireRetryIntervalForTest();
-		_rtl.run(true);
-	}
-
 	// THEN: it flies the route to the rally point. The hold ended at its first plan, so nothing was reported.
 	EXPECT_EQ(status().rtl_type, rtl_status_s::RTL_STATUS_TYPE_FOLLOW_MISSION_SAFE_POINT);
 	EXPECT_EQ(status().safe_point_index, 0);
@@ -1577,6 +2131,29 @@ TEST_F(RtlRouteReturnTest, HoldKeepsItsPointUntilARouteIsFound)
 	EXPECT_FLOAT_EQ(currentSetpoint().alt, hold.alt);
 }
 
+// WHY: planning costs CPU time, so Return does not repeat a failed plan in every cycle.
+// WHAT: Home is above the first waypoint, so Return has no goal and holds. Once commander corrects the Home altitude,
+// Return flies to Home at the next 2 s retry, not before.
+TEST_F(RtlRouteReturnTest, FailedPlanIsRepeatedOnlyAtTheRetry)
+{
+	std::vector<mission_item_s> mission_without_landing = squareMission();
+	mission_without_landing.pop_back();
+	publishHomePosition(makePositionFromOffset(kBaseLat, kBaseLon, 0.f, 0.f, kRouteAlt + 10.f));
+	moveTo(60.f, 0.f, kRouteAlt);
+	loadRoute(mission_without_landing, {}, 1);
+	_rtl.run(true);
+	expectHold();
+
+	publishHomePosition(makePositionFromOffset(kBaseLat, kBaseLon, 0.f, 0.f, kHomeAlt));
+	_rtl.run(true);
+	expectHold();
+
+	_rtl.expireRetryIntervalForTest();
+	_rtl.run(true);
+	EXPECT_EQ(status().rtl_type, rtl_status_s::RTL_STATUS_TYPE_FOLLOW_MISSION_SAFE_POINT);
+	EXPECT_EQ(_rtl.follower().plan().goal_type, mission_route::GoalType::kHome);
+}
+
 // WHY: an upload is usually loaded and checked within moments. A critical message for that short hold would alarm
 // the operator about something expected, so the hold is reported only if the retry 2 s later fails too.
 // WHAT: no message when the hold starts, one when the first retry fails, none at the next failed retry, and
@@ -1593,14 +2170,16 @@ TEST_F(RtlRouteReturnTest, HoldIsReportedOnceItsFirstRetryFails)
 	_rtl.run(true);
 	expectHold();
 	_rtl.run(true);
-	// A status would restart the interval of the retry, so none is published before the retry is due.
-	EXPECT_FALSE(_rtl_status_sub.updated());
+	EXPECT_FALSE(_rtl_status_sub.updated()); // Each retry publishes a status.
 	EXPECT_FALSE(hold_events.sent(events::ID("rtl_route_unavailable")));
 
-	// WHEN: the first retry fails, then the second
+	// WHEN: the first retry fails, then the second, a full interval later
 	_rtl.expireRetryIntervalForTest();
 	_rtl.run(true);
 	EXPECT_TRUE(hold_events.sent(events::ID("rtl_route_unavailable")));
+	EXPECT_TRUE(_rtl_status_sub.update());
+	_rtl.run(true);
+	EXPECT_FALSE(_rtl_status_sub.updated());
 	_rtl.expireRetryIntervalForTest();
 	_rtl.run(true);
 
@@ -1766,7 +2345,7 @@ TEST_P(RtlRouteUploadTest, UploadDuringTheRouteReplans)
 
 	navigator_test::EventRecorder events;
 	navigator_test::EventRecorder hold_events;
-	// The last route status is older than the retry interval when the upload arrives.
+	// The route was flown for longer than the retry interval when the upload arrives.
 	_rtl.expireRetryIntervalForTest();
 	_rtl.run(true);
 	// "route found" only ends a reported hold.
@@ -1793,7 +2372,7 @@ TEST_P(RtlRouteUploadTest, UploadDuringTheRouteReplans)
 		EXPECT_EQ(status().rtl_type, rtl_status_s::RTL_STATUS_TYPE_FOLLOW_MISSION_SAFE_POINT);
 		EXPECT_EQ(FollowerPeer::workItem(_rtl.follower()), WorkItemType::WORK_ITEM_TYPE_JOIN_ROUTE);
 		EXPECT_EQ(FollowerPeer::missionId(_rtl.follower()), mission.mission_id);
-		EXPECT_TRUE(_rtl.follower().plannedOn(mission));
+		EXPECT_TRUE(_rtl.follower().isPlanUpToDate(mission));
 	}
 }
 
@@ -1838,7 +2417,7 @@ TEST_F(RtlRouteReturnTest, NewHomeDuringTheRouteReplans)
 	EXPECT_NEAR(plan.goal_position.lat, new_home.lat, 1e-7);
 	EXPECT_NEAR(plan.goal_position.lon, new_home.lon, 1e-7);
 	EXPECT_EQ(FollowerPeer::workItem(_rtl.follower()), WorkItemType::WORK_ITEM_TYPE_JOIN_ROUTE);
-	EXPECT_TRUE(_rtl.follower().plannedOn(mission));
+	EXPECT_TRUE(_rtl.follower().isPlanUpToDate(mission));
 }
 
 // Commander can correct the Home altitude after takeoff. A new plan would pick up the corrected Home altitude.
@@ -1867,7 +2446,7 @@ TEST_F(RtlRouteReturnTest, HomeAltitudeCorrectionKeepsThePlan)
 	// THEN: no replan, the vehicle flies on to Home
 	EXPECT_FLOAT_EQ(_rtl.follower().plan().goal_position.alt, kHomeAlt);
 	EXPECT_EQ(FollowerPeer::workItem(_rtl.follower()), WorkItemType::WORK_ITEM_TYPE_MOVE_TO_LAND);
-	EXPECT_TRUE(_rtl.follower().plannedOn(mission));
+	EXPECT_TRUE(_rtl.follower().isPlanUpToDate(mission));
 }
 
 class RtlRouteLoadingTest : public RtlRouteReturnTest, public ::testing::WithParamInterface<HoldCase> {};
@@ -1958,7 +2537,7 @@ TEST_P(RtlRouteLoadingTest, UploadIsFlownOnceItIsLoaded)
 	_rtl.run(true);
 
 	// THEN: Return flies the new route, without a message
-	EXPECT_TRUE(_rtl.follower().plannedOn(mission));
+	EXPECT_TRUE(_rtl.follower().isPlanUpToDate(mission));
 	EXPECT_EQ(status().rtl_type, rtl_status_s::RTL_STATUS_TYPE_FOLLOW_MISSION_SAFE_POINT);
 	EXPECT_EQ(FollowerPeer::workItem(_rtl.follower()), WorkItemType::WORK_ITEM_TYPE_JOIN_ROUTE);
 	EXPECT_FALSE(hold_events.sent(events::ID("rtl_route_unavailable")));
@@ -2010,13 +2589,13 @@ TEST_F(RtlRouteReturnTest, UploadDuringTheHoldIsFlownOnceItIsLoaded)
 	// THEN: Return flies the route and reports it
 	EXPECT_EQ(status().rtl_type, rtl_status_s::RTL_STATUS_TYPE_FOLLOW_MISSION_SAFE_POINT);
 	EXPECT_EQ(FollowerPeer::workItem(_rtl.follower()), WorkItemType::WORK_ITEM_TYPE_JOIN_ROUTE);
-	EXPECT_TRUE(_rtl.follower().plannedOn(mission));
+	EXPECT_TRUE(_rtl.follower().isPlanUpToDate(mission));
 	EXPECT_TRUE(found_events.sent(events::ID("rtl_route_found")));
 }
 
 // WHY: a ground station uploads the mission, the geofence and the rally points one after the other. A plan can fail
 // on the first part and succeed once the last one is loaded. So a failed plan on a loaded upload changes nothing: no
-// message, the same hold point, and no status, which would postpone the retry that reports the hold.
+// message, no status, the same hold point, and the retry that reports the hold is not postponed.
 // WHAT: a mission upload during the route that Mission rejects once it is loaded, then a geofence upload with which
 // Mission accepts it: Return holds at the same point without a message or a status, then flies the route.
 TEST_F(RtlRouteReturnTest, FailedPlanOnALoadedUploadChangesNothing)
@@ -2039,11 +2618,13 @@ TEST_F(RtlRouteReturnTest, FailedPlanOnALoadedUploadChangesNothing)
 	_navigator.get_mission_result()->valid = false;
 	moveTo(210.f, 60.f, kRouteAlt);
 	_rtl.startRetryIntervalForTest();
+	const hrt_abstime retry_start = _rtl.retryStartForTest();
 	(void)status();
 	_rtl.run(true);
 
-	// THEN: Return holds at the same point, without a status
+	// THEN: Return holds at the same point, without a status, and the retry is not postponed
 	EXPECT_FALSE(_rtl_status_sub.updated());
+	EXPECT_EQ(_rtl.retryStartForTest(), retry_start);
 	expectHold();
 	EXPECT_DOUBLE_EQ(currentSetpoint().lat, hold.lat);
 	EXPECT_DOUBLE_EQ(currentSetpoint().lon, hold.lon);
@@ -2057,7 +2638,7 @@ TEST_F(RtlRouteReturnTest, FailedPlanOnALoadedUploadChangesNothing)
 
 	// THEN: Return flies the route, and the hold had no message
 	EXPECT_EQ(status().rtl_type, rtl_status_s::RTL_STATUS_TYPE_FOLLOW_MISSION_SAFE_POINT);
-	EXPECT_TRUE(_rtl.follower().plannedOn(mission));
+	EXPECT_TRUE(_rtl.follower().isPlanUpToDate(mission));
 	EXPECT_FALSE(hold_events.sent(events::ID("rtl_route_unavailable")));
 	EXPECT_FALSE(found_events.sent(events::ID("rtl_route_found")));
 }
@@ -2127,7 +2708,7 @@ TEST_P(RtlRouteLandingTest, RallyUploadDuringDescentHoldsThenFliesToTheNewSite)
 	const auto &plan = _rtl.follower().plan();
 	ASSERT_TRUE(plan.valid());
 	EXPECT_EQ(plan.goal_type, mission_route::GoalType::kSafePoint);
-	EXPECT_TRUE(_rtl.follower().plannedOn(mission));
+	EXPECT_TRUE(_rtl.follower().isPlanUpToDate(mission));
 	ASSERT_FALSE(FollowerPeer::isDescending(_rtl.follower()));
 
 	for (int step = 0; step < 10 && !FollowerPeer::isDescending(_rtl.follower()); ++step) {
@@ -2208,12 +2789,12 @@ TEST_F(RtlRouteReturnTest, MovingHomeDuringTheFinalDescentReplansToTheNewHome)
 	EXPECT_EQ(plan.goal_type, mission_route::GoalType::kHome);
 	EXPECT_DOUBLE_EQ(plan.goal_position.lat, new_home.lat);
 	EXPECT_DOUBLE_EQ(plan.goal_position.lon, new_home.lon);
-	EXPECT_TRUE(_rtl.follower().plannedOn(mission));
+	EXPECT_TRUE(_rtl.follower().isPlanUpToDate(mission));
 	EXPECT_FALSE(FollowerPeer::isDescending(_rtl.follower()));
 }
 
 // WHY: a Return that has its route keeps it. Replanning it every 2 s would start each time with a new join.
-// WHAT: without an upload, the retry interval passing does not restart the route; it publishes the route status again.
+// WHAT: without an upload, the retry interval passing does not restart the route.
 TEST_F(RtlRouteReturnTest, RouteIsNotReplannedWithoutAnUpload)
 {
 	moveTo(220.f, 60.f, kRouteAlt);
@@ -2222,19 +2803,11 @@ TEST_F(RtlRouteReturnTest, RouteIsNotReplannedWithoutAnUpload)
 	reachStep();
 	ASSERT_EQ(FollowerPeer::workItem(_rtl.follower()), WorkItemType::WORK_ITEM_TYPE_DEFAULT);
 	moveTo(220.f, 100.f, kRouteAlt);
-
-	// Only a status published after this one counts below.
-	(void)status();
-
 	_rtl.expireRetryIntervalForTest();
 	_rtl.run(true);
 
 	EXPECT_EQ(FollowerPeer::workItem(_rtl.follower()), WorkItemType::WORK_ITEM_TYPE_DEFAULT);
 	EXPECT_EQ(FollowerPeer::index(_rtl.follower()), 2);
-
-	// The route status is published again every 2 s, so the arming check finds it fresh right after Return ends.
-	EXPECT_TRUE(_rtl_status_sub.updated());
-	EXPECT_EQ(status().rtl_type, rtl_status_s::RTL_STATUS_TYPE_FOLLOW_MISSION_SAFE_POINT);
 }
 
 namespace
@@ -2254,6 +2827,7 @@ struct GoalStepCase {
 	MissionChange change;
 	ExpectedStep after; ///< the step after the replan, unless it holds
 	bool holds;
+	uint8_t vehicle_type{kMulticopter};
 };
 
 } // namespace
@@ -2262,12 +2836,14 @@ class RtlRouteGoalStepTest : public RtlRouteReturnTest, public ::testing::WithPa
 
 // WHY: above the goal Return still follows uploads: a new or cleared mission makes the plan outdated. It replans at once,
 // as on the route, and neither completes Return nor marks the mission finished.
-// WHAT: a mission upload during the move, the turn above a mission landing or the wait, a mission clear and a fence that
-// makes Mission reject the mission during the wait: Return flies the new plan from where the vehicle is, or holds.
+// WHAT: a mission upload during the move, the turn above a mission landing, the wait or the circle of a fixed-wing, a
+// mission clear and a fence that makes Mission reject the mission during the wait: Return flies the new plan from where
+// the vehicle is, or holds.
 TEST_P(RtlRouteGoalStepTest, MissionChangeAboveTheGoalReplansAtOnce)
 {
 	const GoalStepCase &c = GetParam();
 	setParam("RTL_LAND_DELAY", c.land_delay);
+	publishVehicle(false, true, c.vehicle_type);
 	std::vector<mission_item_s> items = squareMission();
 	items[4].yaw = c.landing_yaw;
 	moveTo(c.vehicle_north_m, c.vehicle_east_m, kRouteAlt);
@@ -2338,6 +2914,8 @@ INSTANTIATE_TEST_SUITE_P(
 		// The turn to the heading of a mission landing; the uploaded landing has none.
 		GoalStepCase{"MissionUploadDuringTheTurn", 50.f, 210.f, 3, {}, 1.5f, 0.f, FollowerPeer::WorkItemType::WORK_ITEM_TYPE_ALIGN_TO_LAND, MissionChange::Upload, {Step::Land, 0.f, 100.f, kHomeAlt, 4, true}, false},
 		GoalStepCase{"MissionUploadDuringTheWait", 101.f, 215.f, 3, {rallyPoint(100.f, 230.f)}, NAN, 5.f, FollowerPeer::WorkItemType::WORK_ITEM_TYPE_LAND_DELAY, MissionChange::Upload, {Step::Wait, 100.f, 230.f, kHomeAlt + 30.f, 3, false}, false},
+		// A fixed-wing circles around the rally point during the wait, and stays there.
+		GoalStepCase{"MissionUploadOnTheCircle", 101.f, 215.f, 3, {rallyPoint(100.f, 230.f)}, NAN, 5.f, FollowerPeer::WorkItemType::WORK_ITEM_TYPE_LAND_DELAY, MissionChange::Upload, {Step::Wait, 100.f, 230.f, kHomeAlt + 30.f, 3, false}, false, kFixedWing},
 		GoalStepCase{"MissionClearDuringTheWait", 101.f, 215.f, 3, {rallyPoint(100.f, 230.f)}, NAN, 5.f, FollowerPeer::WorkItemType::WORK_ITEM_TYPE_LAND_DELAY, MissionChange::Clear, {}, true},
 		GoalStepCase{"FenceRejectsTheMissionDuringTheWait", 101.f, 215.f, 3, {rallyPoint(100.f, 230.f)}, NAN, 5.f, FollowerPeer::WorkItemType::WORK_ITEM_TYPE_LAND_DELAY, MissionChange::FenceRejectsMission, {}, true}),
 	[](const ::testing::TestParamInfo<GoalStepCase> &param_info)
@@ -2479,7 +3057,7 @@ TEST_F(RtlRouteReturnTest, UploadDuringTheBranchOffReplans)
 	_rtl.run(true);
 
 	EXPECT_EQ(FollowerPeer::missionId(_rtl.follower()), 32u);
-	EXPECT_TRUE(_rtl.follower().plannedOn(mission));
+	EXPECT_TRUE(_rtl.follower().isPlanUpToDate(mission));
 }
 
 // WHY: RTL plans before the follower runs. Otherwise the follower would first advance on the old mission and publish it
@@ -2611,6 +3189,142 @@ TEST_F(RtlRouteReturnTest, ResumeDuringTheWaitWaitsAgain)
 	EXPECT_EQ(FollowerPeer::missionItem(_rtl.follower()).nav_cmd, NAV_CMD_LAND);
 }
 
+// WHY: a fixed-wing cannot stop near the ground to wait for a new route.
+// WHAT: rally points uploaded during the final descent do not change the landing, which completes Return.
+TEST_F(RtlRouteReturnTest, FixedWingFinishesItsLandingAfterAnUpload)
+{
+	setParam("RTL_LAND_DELAY", 0.f);
+	publishVehicle(false, true, kFixedWing);
+	moveTo(0.f, 210.f, kRouteAlt);
+	const mission_s mission = loadRoute(squareMission(), {}, 4);
+	_rtl.run(true);
+
+	for (int step = 0; step < 4 && !FollowerPeer::isDescending(_rtl.follower()); ++step) {
+		reachStep();
+	}
+
+	expectStep({Step::Land, 0.f, 100.f, kHomeAlt, 4, true}, _rtl.follower());
+
+	loadRouteCache(uploadRallyPoints(mission, 35));
+	_rtl.run(true);
+	expectStep({Step::Land, 0.f, 100.f, kHomeAlt, 4, true}, _rtl.follower());
+
+	reachStep();
+	EXPECT_EQ(FollowerPeer::missionItem(_rtl.follower()).nav_cmd, NAV_CMD_IDLE);
+}
+
+// WHY: a fixed-wing without a route cannot stop either.
+// WHAT: it circles around its position, without the braking distance of a multicopter, keeps that circle at a failed
+// retry, and flies the route once it is found.
+TEST_F(RtlRouteReturnTest, FixedWingCirclesUntilARouteIsFound)
+{
+	publishVehicle(false, true, kFixedWing);
+	publishLocalPosition(15.f);
+	moveTo(220.f, 60.f, kRouteAlt);
+	const mission_s mission = loadRoute(squareMission(), {rallyPoint(100.f, 230.f)}, 2);
+	_navigator.get_mission_result()->valid = false;
+	_rtl.run(true);
+	expectHold();
+	const position_setpoint_s circle = currentSetpoint();
+	EXPECT_EQ(circle.type, position_setpoint_s::SETPOINT_TYPE_LOITER);
+	EXPECT_FLOAT_EQ(circle.loiter_radius, _navigator.get_default_loiter_rad());
+	float north_m = NAN;
+	float east_m = NAN;
+	offsetOf(circle.lat, circle.lon, north_m, east_m);
+	EXPECT_NEAR(north_m, 220.f, 0.1f);
+	EXPECT_NEAR(east_m, 60.f, 0.1f);
+
+	moveTo(220.f, 140.f, kRouteAlt);
+	_rtl.expireRetryIntervalForTest();
+	_rtl.run(true);
+	expectHold();
+	EXPECT_DOUBLE_EQ(currentSetpoint().lat, circle.lat);
+	EXPECT_DOUBLE_EQ(currentSetpoint().lon, circle.lon);
+
+	markMissionChecked(mission);
+	_rtl.expireRetryIntervalForTest();
+	_rtl.run(true);
+	expectStep({Step::Join, 200.f, 140.f, kRouteAlt, 2, false}, _rtl.follower());
+}
+
+namespace
+{
+
+struct AbortCase {
+	const char *test_name;
+	float vehicle_north_m;
+	float vehicle_east_m;
+	int32_t current_seq;
+	std::vector<mission_item_s> rally_points;
+	bool upload; ///< a mission arrives during the final descent
+	int32_t index_after_abort;
+};
+
+} // namespace
+
+class RtlRouteAbortTest : public RtlRouteReturnTest, public ::testing::WithParamInterface<AbortCase> {};
+
+// WHY: after an aborted mission landing, Mission and Return start its approach again. A rally point or Home is not in the
+// mission, and an uploaded mission has its own current item.
+// WHAT: the vehicle holds above the landing. Only the abort of the landing of the uploaded mission changes its current item.
+TEST_P(RtlRouteAbortTest, LandingAbortMovesOnlyTheIndexOfItsOwnMission)
+{
+	const AbortCase &c = GetParam();
+	setParam("RTL_LAND_DELAY", 0.f);
+	publishVehicle(false, true, kFixedWing);
+	std::vector<mission_item_s> items = squareMission();
+	mission_item_s land_start{};
+	land_start.nav_cmd = NAV_CMD_DO_LAND_START;
+	land_start.autocontinue = true;
+	items.insert(items.begin() + 3, land_start);
+	moveTo(c.vehicle_north_m, c.vehicle_east_m, kRouteAlt);
+	mission_s mission = loadRoute(items, c.rally_points, c.current_seq);
+	_rtl.run(true);
+
+	for (int step = 0; step < 5 && !FollowerPeer::isDescending(_rtl.follower()); ++step) {
+		reachStep();
+	}
+
+	ASSERT_TRUE(FollowerPeer::isDescending(_rtl.follower()));
+
+	if (c.upload) {
+		mission = writeRoute(items, c.rally_points, 1, 32, DM_KEY_WAYPOINTS_OFFBOARD_1);
+	}
+
+	uORB::SubscriptionData<vehicle_command_s> command_sub{ORB_ID(vehicle_command)};
+	uORB::Publication<position_controller_landing_status_s> landing_status_pub{ORB_ID(position_controller_landing_status)};
+	position_controller_landing_status_s landing_status{};
+	landing_status.timestamp = hrt_absolute_time();
+	landing_status.abort_status = position_controller_landing_status_s::ABORTED_BY_OPERATOR;
+	landing_status_pub.publish(landing_status);
+	_rtl.run(true);
+
+	EXPECT_EQ(FollowerPeer::missionItem(_rtl.follower()).nav_cmd, NAV_CMD_LOITER_UNLIMITED);
+	command_sub.update();
+	EXPECT_EQ(command_sub.get().command, vehicle_command_s::VEHICLE_CMD_DO_REPOSITION);
+	uORB::SubscriptionData<mission_s> mission_sub{ORB_ID(mission)};
+	EXPECT_EQ(mission_sub.get().mission_id, mission.mission_id);
+	EXPECT_EQ(mission_sub.get().current_seq, c.index_after_abort);
+
+	// End the abort for the tests that follow.
+	landing_status.abort_status = position_controller_landing_status_s::NOT_ABORTED;
+	landing_status_pub.publish(landing_status);
+}
+
+// The landing sequence starts at item 3, with its first waypoint at item 4 and the landing at item 5.
+INSTANTIATE_TEST_SUITE_P(
+	RTL,
+	RtlRouteAbortTest,
+	::testing::Values(
+		AbortCase{"MissionLanding", 50.f, 210.f, 4, {}, false, 3},
+		AbortCase{"MissionLandingAfterAnUpload", 50.f, 210.f, 4, {}, true, 1},
+		AbortCase{"RallyPoint", 60.f, 210.f, 4, {rallyPoint(30.f, 230.f)}, false, 4},
+		AbortCase{"Home", 0.f, 0.f, 1, {}, false, 0}),
+	[](const ::testing::TestParamInfo<AbortCase> &param_info)
+{
+	return std::string(param_info.param.test_name);
+});
+
 namespace
 {
 
@@ -2624,7 +3338,7 @@ struct VehicleCase {
 
 class RtlRouteVehicleTest : public RtlRouteReturnTest, public ::testing::WithParamInterface<VehicleCase> {};
 
-// WHY: route-following Return is for multicopters only. Other vehicles use the type 0 destination rules.
+// WHY: route-following Return is for multicopters and fixed-wings. Other vehicles use the type 0 destination rules.
 // WHAT: RTL_TYPE 7 selects as RTL_TYPE 0: here the closer rally point, flown directly.
 TEST_P(RtlRouteVehicleTest, OtherVehiclesReturnAsWithType0)
 {
@@ -2648,7 +3362,6 @@ INSTANTIATE_TEST_SUITE_P(
 	RTL,
 	RtlRouteVehicleTest,
 	::testing::Values(
-		VehicleCase{"FixedWing", vehicle_status_s::VEHICLE_TYPE_FIXED_WING, false},
 		VehicleCase{"VtolInHover", vehicle_status_s::VEHICLE_TYPE_ROTARY_WING, true},
 		VehicleCase{"VtolInFixedWing", vehicle_status_s::VEHICLE_TYPE_FIXED_WING, true},
 		VehicleCase{"Rover", vehicle_status_s::VEHICLE_TYPE_ROVER, false}),

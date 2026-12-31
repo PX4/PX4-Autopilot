@@ -917,3 +917,50 @@ TEST_F(EkfHeightFusionTest, gpsHeightStartsWithoutResetNextToAnotherHeightSource
 	EXPECT_TRUE(reset_logging_checker.isVerticalPositionResetCounterIncreasedBy(0));
 	EXPECT_NEAR(_ekf->getPosition()(2), height_before, 1.f);
 }
+
+TEST_F(EkfHeightFusionTest, baroBiasOnStartUsesCurrentBaroAtLowBaroRate)
+{
+	// GIVEN: GNSS height reference and a baro at 20 Hz, much slower than the EKF update rate
+	_sensor_simulator._baro.setRateHz(20);
+	_ekf_wrapper.setGpsHeightRef();
+	_ekf_wrapper.enableGpsHeightFusion();
+	_sensor_simulator.runSeconds(1);
+	ASSERT_TRUE(_ekf_wrapper.isIntendingGpsHeightFusion());
+	ASSERT_FALSE(_ekf_wrapper.isIntendingBaroHeightFusion());
+
+	// WHEN: the baro height ramps at 1 m/s (only the baro moves, so the innovation shows the filter lag)
+	// and baro fusion then starts
+	const float baro_rate = 1.f;
+	float baro = _sensor_simulator._baro.getData();
+
+	const auto step = [&]() {
+		baro += baro_rate * 0.01f;
+		_sensor_simulator._baro.setData(baro);
+		_sensor_simulator.runMicroseconds(10000);
+	};
+
+	for (int i = 0; i < 200; i++) {
+		step();
+	}
+
+	_ekf_wrapper.enableBaroHeightFusion();
+
+	for (int i = 0; (i < 100) && !_ekf_wrapper.isIntendingBaroHeightFusion(); i++) {
+		step();
+	}
+
+	ASSERT_TRUE(_ekf_wrapper.isIntendingBaroHeightFusion());
+	const uint64_t time_start_us = _ekf->aid_src_baro_hgt().timestamp_sample;
+
+	for (int i = 0; (i < 100) && (_ekf->aid_src_baro_hgt().timestamp_sample <= time_start_us); i++) {
+		step();
+	}
+
+	ASSERT_GT(_ekf->aid_src_baro_hgt().timestamp_sample, time_start_us);
+
+	// THEN: the bias was set from the filtered baro height, so the first innovation is the
+	// ramp over the filter lag (90 ms) and one baro interval (50 ms)
+	// (a filter stepped for the EKF interval instead lags by about 0.45 s at 20 Hz)
+	const float innov_lag_s = fabsf(_ekf->aid_src_baro_hgt().innovation) / baro_rate;
+	EXPECT_NEAR(innov_lag_s, 0.14f, 0.04f) << "first baro innovation is " << innov_lag_s << " s of the ramp";
+}

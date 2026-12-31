@@ -1,8 +1,8 @@
-# Intel® RealSense™ Tracking Camera T265 (VIO)
+---
+discontinued: true
+---
 
-:::tip
-This camera is discontinued.
-:::
+# Intel® RealSense™ Tracking Camera T265 (VIO)
 
 The _Intel® RealSense™ Tracking Camera T265_ provides odometry information that can be used for [VIO](../computer_vision/visual_inertial_odometry.md), augmenting or replacing other positioning systems on PX4.
 

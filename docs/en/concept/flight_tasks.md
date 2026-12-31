@@ -217,4 +217,4 @@ A description of how flight modes work in PX4 v1.9 (Dennis Mannhart, Matthias Gr
 <!-- datestamp:video:youtube:20200720:Overview of multicopter control from sensors to motors — PX4 Developer Summit Virtual 2020 From 9min20sec - Section on flight tasks-->
 
 The relevant section of this video is an update of flight tasks in PX4 v11.1 at (9min 20sec).
-The [slides can be found here (PDF)](https://static.sched.com/hosted_files/px4developersummitvirtual2020/1b/PX4%20Developer%20Summit%202020%20-%20Overview%20of%20multicopter%20control%20from%20sensors%20to%20motors.pdf) - Slides 9 and 12 are relevant.
+The [slides can be found here (PDF)](https://discuss.px4.io/uploads/short-url/s9rhLRYfzy40c31bbbouWfJ3vSk.pdf) - Slides 9 and 12 are relevant.

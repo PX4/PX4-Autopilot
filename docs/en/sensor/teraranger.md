@@ -1,11 +1,10 @@
+---
+discontinued: true
+---
+
 # Terabee TeraRanger Rangefinders (Discontinued)
 
-<Badge type="tip" text="PX4 v1.0" /> <Badge type="info" text="Discontinued" />
-
-::: warning
-TeraRanger Evo sensors were discontinued by Terabee in May 2024.
-Limited stock may still be available from third-party resellers (see [Where to Buy](#store)).
-:::
+<Badge type="tip" text="PX4 v1.0" />
 
 Terabee TeraRanger sensors are small, lightweight [rangefinders](../sensor/rangefinders.md) based on infrared Time-of-Flight (ToF) technology, with maximum ranges from 3 m to 60 m (depending on the model).
 They connect to the flight controller using I2C.

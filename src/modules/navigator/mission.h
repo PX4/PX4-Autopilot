@@ -115,11 +115,18 @@ private:
 	/** MIS_ROUTE_JOIN is set and the airframe joins. */
 	bool routeJoinEnabled() const;
 
-	/**
-	 * Plan a join onto the route and store its branch-in point. Within the acceptance radius of the landing it would
-	 * join, it only makes that landing the current item. Only called with routeJoinEnabled().
-	 */
-	void trySetRouteJoinOnActivation();
+	/** Handle both the initial activation and retries while waiting for a route. */
+	void activateMissionWithRouteJoin();
+
+	/** False if normal Mission activation should handle takeoff, resumption or completion. */
+	bool shouldJoinRoute() const;
+
+	bool planRouteJoin(mission_route::MissionResumePlan &plan) const;
+	void applyRouteJoin(const mission_route::MissionResumePlan &plan);
+
+	hrt_abstime _last_route_join_attempt{0};
+	bool _route_join_inputs_ready{false}; ///< mission checks complete, mission cache and fence loaded
+	bool _route_join_hold_reported{false}; ///< the current hold was reported, after its first failed timed retry
 
 	DEFINE_PARAMETERS_CUSTOM_PARENT(
 		MissionBase,

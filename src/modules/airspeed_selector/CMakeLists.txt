@@ -41,6 +41,7 @@ px4_add_module(
 		airspeed_selector_params.yaml
 	DEPENDS
 		sensor_calibration
+		hysteresis
 		wind_estimator
 )
 

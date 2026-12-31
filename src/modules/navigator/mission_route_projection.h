@@ -45,7 +45,6 @@
 #include "mission_route_internal_types.h"
 #include "mission_route_provider.h"
 
-#include <float.h>
 #include <stdint.h>
 
 #include <lib/geo/geo.h>
@@ -73,24 +72,24 @@ struct RouteDistanceSummary {
 	int32_t flown_jump_item_index{-1}; /**< The anchored DO_JUMP, or -1 for none or an ignored anchor. */
 };
 
-/** @brief Per-reference scan scratch maintained while walking the mission segments. */
-struct CandidateSearchState {
-	bool prev_projection_on_end{true};
-	float xtrack_limit_m{FLT_MAX}; /**< The farthest kept candidate once the buffer is full. */
-	float cos_lat{1.f}; /**< Cosine of the reference latitude, for the cross-track lower bound. */
-};
-
 struct ProjectionReference {
 	Position position{};
-	int32_t source_index{-1}; /**< The rally point index, -1 for the vehicle. Home uses 0. */
+	int32_t safe_point_index{UINT8_MAX}; /**< Original rally point index. Unused for the vehicle. */
+	bool prev_projection_on_end{true}; /**< Corner state during the scan. */
+	MapProjection::Latitude latitude{}; /**< Computed once per scan, used for many segments. */
 	ProjectionCandidateBuffer candidate_buffer{};
-	CandidateSearchState search_state{}; /**< Scratch used by findProjectionCandidates, no meaning after the scan. */
 };
 
-/** @brief Fixed-size batch of reference points evaluated during a single scan pass. */
+enum class ProjectionSource : uint8_t {
+	kSafePoint,
+	kVehicle
+};
+
+/** @brief Each scan projects either the vehicle or a batch of rally points onto the route. */
 struct ProjectionReferenceBatch {
+	ProjectionSource source{ProjectionSource::kSafePoint};
 	uint8_t count{0};
-	float safe_point_arrival_height_m{0.f}; /**< Height checked above rally points or Home. Unused for the vehicle. */
+	float safe_point_arrival_height_m{0.f}; /**< Height checked above rally points. Unused for the vehicle. */
 	ProjectionReference items[kMaxSafePointBatch] {};
 };
 

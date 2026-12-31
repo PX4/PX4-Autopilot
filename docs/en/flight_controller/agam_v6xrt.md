@@ -25,7 +25,7 @@ This flight controller is [manufacturer supported](../flight_controller/autopilo
 
 - **Main FMU processor:** [NXP i.MX RT1176 (MIMXRT1176DVMAA)](https://www.nxp.com/products/i.MX-RT1170) (Arm® Cortex®-M7 at 996 MHz, 2 MB RAM). The second Cortex®-M4 core (400 MHz) is unused by PX4.
 - **Code store:** no internal flash. Code executes in place from a 64 MB external octal SPI flash, of which PX4 uses the first 4 MB.
-- **Secure element:** [NXP EdgeLock SE050C1](https://www.nxp.com/products/SE050) on both the FMU module and the baseboard, certified to CC EAL 6+
+- **Secure element:** [NXP EdgeLock SE050C1](https://www.nxp.com/docs/en/fact-sheet/EdgeLock-SE050-IoT-Secure-Element-product-family-Leaflet.pdf) on both the FMU module and the baseboard, certified to CC EAL 6+
 
 ### Sensors {#sensors}
 
@@ -280,7 +280,11 @@ For information about using this port see:
 - [Agam Autopilot v6X-RT Documentation](https://agamrobotics.gitbook.io/docs/autopilots-flight-controller/quickstart) (Agam Robotics Docs)
 - [Agam Autopilot v6X-RT setup video playlist](https://www.youtube.com/playlist?list=PLv71BKC3TLci9fgwV4U6_2C2Uxtrm3SQE) (YouTube, Agam Robotics)
 - [Pixhawk 6X Wiring Quick Start](../assembly/quick_start_pixhawk6x.md)
-- [Agam Digital Power Module (DPM01)](https://agamrobotics.gitbook.io/docs/digital-power-modules-dpm/dpm01-6s)
+- [Agam DPM01 Power Module](../power_module/agam_dpm01.md)
+- [Agam DPM01 Pro Power Module](../power_module/agam_dpm01_pro.md)
+- [Agam DPM02 Power Module](../power_module/agam_dpm02.md)
+- [Agam DPM04 Power Module](../power_module/agam_dpm04.md)
+- [Agam PDB01 Power Distribution Board](../power_module/agam_pdb01.md)
 - [Agam Analog Power Module (APM)](https://agamrobotics.gitbook.io/docs/analog-power-modules-apm/generic)
 - [Announcing the Pixhawk FMUv6X-RT](https://dronecode.org/announcing-the-pixhawk-fmuv6x-rt/) (Dronecode Foundation)
 - [Pixhawk FMUv6X-RT open standard](https://github.com/pixhawk/Pixhawk-Standards/blob/master/DS-020%20Pixhawk%20Autopilot%20v6X-RT%20Standard.pdf)

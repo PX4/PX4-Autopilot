@@ -86,3 +86,30 @@ The LED labels shown above are commonly used, but might differ on some boards.
 | NA                    | УВІМК | 4 Гц    | actuator_armed->armed && !failsafe                                                                                     |
 | NA                    | ВИМК  | 1 Гц    | !actuator_armed-> armed && actuator_armed->ready_to_arm |
 | NA                    | ВИМК  | 10 Гц   | !actuator_armed->armed && !actuator_armed->ready_to_arm |
+
+## LED Off Mode
+
+LED off mode turns off all LEDs on the vehicle.
+There is no single parameter for this, so you need to set these:
+
+| Parameter                            | Значення | What it turns off                                   |
+| ------------------------------------ | -------- | --------------------------------------------------- |
+| `SYS_LED_OFF`                        | 1        | The status LEDs on the flight controller board      |
+| [SYS\_RGB\_MAXBRT][SYS_RGB_MAXBRT]   | 0        | The RGB UI LED and DroneCAN lights that show status |
+| [UAVCAN\_LGT\_MODE][UAVCAN_LGT_MODE] | 0        | DroneCAN lights that show a fixed colour            |
+
+[SYS_RGB_MAXBRT]: ../advanced_config/parameter_reference.md#SYS_RGB_MAXBRT
+[UAVCAN_LGT_MODE]: ../advanced_config/parameter_reference.md#UAVCAN_LGT_MODE
+
+The last one is only needed if you use [DroneCAN lights](../dronecan/lights.md) with a fixed colour.
+You need to reboot the flight controller after you change `SYS_LED_OFF`.
+
+:::warning
+With these settings the LEDs stay off after boot.
+You cannot see from the LEDs if the vehicle is armed or if there is an error.
+:::
+
+Some LEDs are not affected:
+
+- The board LEDs are still on for a short time at boot, until PX4 starts.
+- The PX4IO LEDs and the safety switch LED stay on.

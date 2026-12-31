@@ -46,8 +46,7 @@ make px4_sitl gz_x500_mono_cam
 ```
 
 :::info
-The camera cannot yet be used to stream video or for image capture in QGroundControl.
-[PX4-Autopilot#22563](https://github.com/PX4/PX4-Autopilot/issues/22563) can be used to track the additional work needed to fully enable these use cases.
+You can view the camera's video in QGroundControl (see [Video Streaming](../sim_gazebo_gz/index.md#video-streaming)).
 :::
 
 ### X500 Quadrotor with Monocular Camera (Down-facing)
@@ -124,6 +123,29 @@ According to the file [Gimbal model.sdf file](https://github.com/PX4/PX4-gazebo-
 ```sh
 make px4_sitl gz_x500_gimbal
 ```
+
+### PX4 Vision Quadrotor
+
+A model of the [PX4 Vision](../complete_vehicles_mc/px4_vision_kit.md) development kit.
+The model doesn't include the kit's cameras, optical flow sensor, or distance sensor.
+
+```sh
+make px4_sitl gz_px4vision
+```
+
+![PX4 Vision quadrotor in Gazebo](../../assets/simulation/gazebo/vehicles/px4vision.png)
+
+### Omnicopter
+
+<Badge type="tip" text="PX4 v1.15" />
+
+An [omnicopter](../frames_multicopter/omnicopter.md) with eight motors, which can move in any direction without tilting.
+
+```sh
+make px4_sitl gz_omnicopter
+```
+
+![Omnicopter in Gazebo](../../assets/simulation/gazebo/vehicles/omnicopter.png)
 
 ## Plane/Fixed-wing
 
@@ -214,3 +236,73 @@ make px4_sitl gz_rover_mecanum
 ```
 
 ![Mecanum Rover in Gazebo](../../assets/simulation/gazebo/vehicles/rover_mecanum.png)
+
+### Aion Robotics R1 Rover
+
+<Badge type="tip" text="PX4 v1.15" />
+
+A model of the [Aion Robotics R1](../complete_vehicles_rover/aion_r1.md), which is a [differential rover](../frames_rover/index.md#differential).
+It uses the [rover world](../sim_gazebo_gz/worlds.md#rover) by default.
+
+```sh
+make px4_sitl gz_r1_rover
+```
+
+![Aion Robotics R1 rover in Gazebo](../../assets/simulation/gazebo/vehicles/r1_rover.png)
+
+### Zero-Turn Lawnmower
+
+<Badge type="tip" text="PX4 v1.15" />
+
+A lawnmower that steers as a [differential rover](../frames_rover/index.md#differential).
+It uses the [lawn world](../sim_gazebo_gz/worlds.md#lawn) by default.
+
+```sh
+make px4_sitl gz_lawnmower
+```
+
+![Zero-turn lawnmower in Gazebo](../../assets/simulation/gazebo/vehicles/lawnmower.png)
+
+## Underwater Vehicle
+
+### BlueROV2 Heavy
+
+<Badge type="tip" text="PX4 v1.17" />
+
+A model of the [BlueROV2](../frames_sub/bluerov2.md) in its Heavy Configuration, with eight thrusters.
+It uses the [underwater world](../sim_gazebo_gz/worlds.md#underwater) by default.
+
+```sh
+make px4_sitl gz_uuv_bluerov2_heavy
+```
+
+![BlueROV2 Heavy in Gazebo](../../assets/simulation/gazebo/vehicles/bluerov2_heavy.png)
+
+## Spacecraft
+
+The spacecraft models need the `px4_sitl_spacecraft` build, because `px4_sitl` doesn't include the spacecraft controller.
+Gazebo downloads the models the first time that you use them, so you need an internet connection.
+
+### ATMOS
+
+<Badge type="tip" text="PX4 v1.17" />
+
+A model of [ATMOS](https://atmos.discower.io), a free-flyer with eight thrusters that is used to test spacecraft control on the ground.
+
+```sh
+make px4_sitl_spacecraft gz_atmos
+```
+
+![ATMOS in Gazebo](../../assets/simulation/gazebo/vehicles/atmos.png)
+
+### ATMOS Dual
+
+<Badge type="tip" text="PX4 v1.18" />
+
+The dual actuation version of [ATMOS](#atmos).
+
+```sh
+make px4_sitl_spacecraft gz_atmos_dual
+```
+
+![ATMOS Dual in Gazebo](../../assets/simulation/gazebo/vehicles/atmos_dual.png)

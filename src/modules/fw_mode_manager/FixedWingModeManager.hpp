@@ -55,6 +55,7 @@
 #include <lib/perf/perf_counter.h>
 #include <lib/slew_rate/SlewRate.hpp>
 #include <lib/sticks/Sticks.hpp>
+#include <lib/altitude_reference/AltitudeReference.hpp>
 #include <px4_platform_common/px4_config.h>
 #include <px4_platform_common/defines.h>
 #include <px4_platform_common/module.h>
@@ -413,6 +414,9 @@ private:
 
 	hrt_abstime _time_in_fixed_bank_loiter{0}; // [us]
 	FirstOrderHoldAltitudeState _foh_altitude_state{};
+
+	HoldingAltitudeResolver _altitude_resolver; ///< altitude of terrain-relative setpoints (ALT_REF_TERRAIN)
+	float _terrain_alt{NAN}; ///< [m AMSL] terrain altitude below the vehicle, NAN if its estimate is not valid
 	bool _foh_altitude_active{false}; ///< whether the altitude FOH ran on the current cycle (else its state is reset)
 
 #ifdef CONFIG_FIGURE_OF_EIGHT
@@ -738,6 +742,21 @@ private:
 						const bool abort_on_terrain_measurement_timeout, const bool abort_on_terrain_timeout);
 
 	/**
+	 * @brief Update the terrain altitude for terrain-relative setpoints and notify about holding the altitude
+	 */
+	void updateTerrainAltitude();
+
+	/**
+	 * @brief Altitude setpoint ramped with calculateFirstOrderHoldAltitude(), in height above the terrain while
+	 * following it
+	 *
+	 * @param pos_sp current position setpoint
+	 * @param acc_rad [m] distance to the setpoint at which its altitude is reached
+	 * @return [m AMSL] altitude setpoint
+	 */
+	float firstOrderHoldAltitude(const position_setpoint_s &pos_sp, const float acc_rad);
+
+	/**
 	 * @brief Initializes landing states
 	 *
 	 * @param now Current system time [us]
@@ -928,6 +947,7 @@ private:
 		(ParamFloat<px4::params::FW_AIRSPD_MIN>) _param_fw_airspd_min,
 		(ParamFloat<px4::params::FW_AIRSPD_TRIM>) _param_fw_airspd_trim,
 		(ParamFloat<px4::params::FW_T_CLMB_MAX>) _param_fw_t_clmb_max,
+		(ParamFloat<px4::params::FW_T_SINK_MAX>) _param_fw_t_sink_max,
 		(ParamFloat<px4::params::FW_T_VERT_ACC>) _param_fw_t_vert_acc
 	)
 };
