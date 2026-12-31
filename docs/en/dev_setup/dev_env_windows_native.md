@@ -6,30 +6,28 @@
 This development environment is [community supported and maintained](../advanced/community_supported_dev_env.md).
 It may or may not work with current versions of PX4.
 
-The [Windows WSL2-Based Development Environment](../dev_setup/dev_env_windows_wsl.md) should be used by preference for most developers.
+Most developers should use the [Windows WSL2-Based Development Environment](../dev_setup/dev_env_windows_wsl.md) instead.
 
 See [Toolchain Installation](../dev_setup/dev_env.md) for information about the environments and tools supported by the core development team.
 :::
 
 The following instructions explain how to set up a native (non-WSL) PX4 development environment on Windows 11, building directly from CMD or PowerShell.
-Use it if you cannot install WSL2, or if you want PX4 to run next to other Windows programs, such as [your own simulator](../simulation/index.md#custom_simulator).
+Use it if you cannot install WSL2, or if you want PX4 to run next to other Windows programs.
 
-This environment can be used to build PX4 for:
+## Overview
+
+PX4 [SITL](../simulation/index.md#sitl-simulation-environment) is built natively on Windows using the same `make` targets that are used on Linux and macOS.
+You can use it with:
 
 - [SIH Simulation](../sim_sih/index.md)
 - [Your own simulator](../simulation/index.md#custom_simulator)
 
-::: warning
-[Gazebo](../sim_gazebo_gz/index.md) is not available in this environment: the included simulator is SIH.
-You also cannot build firmware for flight controllers.
-Use the [WSL2-based environment](../dev_setup/dev_env_windows_wsl.md) for both.
-:::
-
-## Overview
-
-PX4 SITL is built natively on Windows using the same `make` targets that are used on Linux and macOS.
 The build creates the executable `px4.exe`, which contains both PX4 and the SIH simulator.
 Companion utilities (`px4-commander`, `px4-listener`, etc.) are created as additional `.exe` files alongside `px4.exe`.
+
+::: tip
+[Gazebo](../sim_gazebo_gz/index.md) and building firmware for flight controllers are not supported: use the [WSL2-based environment](../dev_setup/dev_env_windows_wsl.md) for both.
+:::
 
 ## Installation
 
@@ -38,58 +36,53 @@ Companion utilities (`px4-commander`, `px4-listener`, etc.) are created as addit
 Before you start, you need:
 
 - _Windows 11_ (_Windows 10_ is untested).
-- About 5 GB of free disk space.
+- About 5GB of free disk space.
 - _QGroundControl_ ([download](https://docs.qgroundcontrol.com/master/en/qgc-user-guide/getting_started/download_and_install.html#windows)).
+- _Git for Windows_ and _Pixi_, which installs the compiler and all other tools that the build needs.
+
+To install _Git_ and _Pixi_ (if they aren't already installed), open a _PowerShell_ terminal and enter these commands:
+
+```powershell
+winget install --id Git.Git -e --source winget
+winget install --id prefix-dev.pixi -e --source winget
+```
+
+::: tip
+If `winget` does not work, download the [Git](https://git-scm.com/downloads/win) and [Pixi](https://pixi.prefix.dev/latest/installation/) installers instead.
+
+The _Git_ installer needs administrator rights.
+If you do not have them, install _Pixi_, open a new _PowerShell_ terminal, and enter `pixi global install --expose git git` instead.
+:::
 
 ### Get the PX4 Source Code
 
-1. Open a _PowerShell_ window (press **Start**, type _PowerShell_, press **Enter**).
-2. Install _Git for Windows_ and _Pixi_ (if they aren't already installed):
+Open a new _PowerShell_ terminal (so that the new commands are on `PATH`), and clone the repository into a directory you have rights over (for example `C:\px4`):
 
-   ```powershell
-   winget install --id Git.Git -e --source winget
-   winget install --id prefix-dev.pixi -e --source winget
-   ```
+```powershell
+git clone https://github.com/PX4/PX4-Autopilot.git --recursive C:\px4
+```
 
-   If `winget` does not work on your computer, download the installers of [Git](https://git-scm.com/downloads/win) and [Pixi](https://pixi.prefix.dev/latest/installation/) instead.
+::: info
+Keep the path short and simple: it can have up to 60 characters, and no spaces or special characters such as `é`.
+Avoid directories that _OneDrive_ synchronises (the default `Documents` is often one).
+:::
 
-   _Pixi_ will install the compiler and all other tools that the build needs.
+### Open the PX4 Environment {#environment}
 
-   ::: info
-   The installer of _Git_ needs administrator rights.
-   If you do not have them, install _Pixi_, open a new _PowerShell_ window, and enter `pixi global install --expose git git` instead.
-   :::
-
-3. Close and reopen the _PowerShell_ window so the new commands are on `PATH`.
-4. Clone the repository into a directory you have rights over (for example `C:\px4`):
-
-   ```powershell
-   git clone https://github.com/PX4/PX4-Autopilot.git --recursive C:\px4
-   ```
-
-   ::: info
-   Keep the path short and simple: it can have up to 60 characters, and no spaces or special characters such as `é`.
-   Avoid directories that _OneDrive_ synchronises (the default `Documents` is often one).
-   :::
-
-### Enter the PX4 Environment {#environment}
-
-Start a _PowerShell_ that has the compiler and the other tools:
+Enter these commands in every new _PowerShell_ terminal in which you want to build PX4:
 
 ```powershell
 cd C:\px4
 pixi run -m Tools\setup\windows powershell
 ```
 
-The first time, this downloads about 220 MB and installs the tools in the PX4 directory.
-It does not change `PATH` or other settings of your computer.
-
-Do this in every new window in which you want to build PX4.
+The first time, this downloads about 220MB and installs the compiler and other tools in the PX4 directory.
+It makes the tools available in that terminal only, and does not change `PATH` or other settings of your computer.
 Without it, _PowerShell_ does not recognise `make`.
 
 ::: info
 Do not use `pixi shell` instead.
-It runs a script, which _PowerShell_ blocks by default, and leaves you in a window without the tools.
+It runs a script, which _PowerShell_ blocks by default, and leaves you in a terminal without the tools.
 
 Write `pwsh` instead of `powershell` for _PowerShell 7_, or `cmd` for the _Command Prompt_.
 :::
@@ -129,7 +122,7 @@ You can fly other vehicles in the same way: see [SIH > Supported Vehicle Types](
 
 ### Multiple Instances
 
-To launch multiple instances (e.g. for multi-vehicle testing), start each additional one in its own window, with its own instance number:
+To launch multiple instances (e.g. for multi-vehicle testing), start each additional one in its own terminal, with its own instance number:
 
 ```powershell
 cd C:\px4
@@ -137,37 +130,32 @@ $env:PX4_SIM_MODEL = "sihsim_quadx"
 .\build\px4_sitl_sih\bin\px4.exe -i 1
 ```
 
-## Enter Commands for Linux and macOS {#bash}
+## Use Bash (Optional) {#bash}
 
-The other pages of this guide show commands for Linux and macOS.
-In the [PX4 environment](#environment), the `make` commands for SIH are the same.
-To enter other commands as they are printed, start _bash_ instead of _PowerShell_:
+Some commands in the PX4 documentation are written for a Linux or macOS shell, and do not work in _PowerShell_ as printed.
+For example, this command sets an environment variable in front of `make`:
+
+```sh
+PX4_SIM_SPEED_FACTOR=5 make px4_sitl_sih sihsim_quadx
+```
+
+You could rewrite it for _PowerShell_:
+
+```powershell
+$env:PX4_SIM_SPEED_FACTOR = "5"
+make px4_sitl_sih sihsim_quadx
+```
+
+It is often easier to open the PX4 environment with _bash_, which _Pixi_ has already installed, and enter the command as printed:
 
 ```powershell
 cd C:\px4
 pixi run -m Tools\setup\windows bash
 ```
 
-For example:
-
-```sh
-PX4_SIM_SPEED_FACTOR=5 make px4_sitl_sih sihsim_quadx
-```
+Commands that need Linux programs (such as `apt`) or Gazebo still do not work.
 
 In _bash_, write paths with `/` instead of `\`.
-
-## Limitations
-
-- [Zenoh](../middleware/zenoh.md) and [SIH terrain](../sim_sih/index.md#terrain) are not included.
-- Only one program at a time can use a serial port, such as `COM3`.
-
-## Next Steps
-
-Once you have finished setting up the command-line toolchain:
-
-- Install [VSCode](../dev_setup/vscode.md) (if you prefer using an IDE to the command line).
-- Install the [QGroundControl Daily Build](../dev_setup/qgc_daily_build.md).
-- Continue to [Building PX4 Software](../dev_setup/building_px4.md).
 
 ## Use Another Compiler (Optional) {#compilers}
 
@@ -175,7 +163,7 @@ PX4 is built with GCC by default, and most developers do not need another compil
 Use Visual C++ (`msvc`) or Clang (`clang`) if you want to [debug PX4](../debug/simulation_debugging.md#windows) with _Visual Studio_.
 
 1. Install _Visual Studio 2022_ or _2026_, or their _Build Tools_, with the workload **Desktop development with C++** (this needs administrator rights).
-2. Enter the PX4 environment with the name of the compiler, and then build PX4 as before:
+2. Open the PX4 environment with the name of the compiler, and then build PX4 as before:
 
    ```powershell
    cd C:\px4
@@ -183,3 +171,18 @@ Use Visual C++ (`msvc`) or Clang (`clang`) if you want to [debug PX4](../debug/s
    ```
 
 Each compiler has its own build directory, such as `build\px4_sitl_sih_msvc`.
+
+## Limitations
+
+- [Zenoh](../middleware/zenoh.md) and [SIH terrain](../sim_sih/index.md#terrain) are not included.
+- Only one program at a time can use a serial port, such as `COM3`.
+- There is no native version for Windows on Arm, which runs the x64 version instead.
+
+## Next Steps
+
+Once you have finished setting up the command-line toolchain:
+
+- Install [VSCode](../dev_setup/vscode.md) (if you prefer using an IDE to the command line).
+- Install the [QGroundControl Daily Build](../dev_setup/qgc_daily_build.md).
+- Set up [ROS 2](../ros2/user_guide.md#installation-setup) (if you need it).
+- Continue to [Building PX4 Software](../dev_setup/building_px4.md).

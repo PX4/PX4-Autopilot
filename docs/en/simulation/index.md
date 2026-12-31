@@ -116,7 +116,7 @@ PX4 directly uses the [Gazebo API](https://gazebosim.org/docs/) to interface wit
 
 ### Connecting Your Own Simulator {#custom_simulator}
 
-You can use the same API to connect PX4 to your own simulator, on Linux, macOS and Windows.
+You can use the Simulator MAVLink API to connect PX4 to your own simulator, on Linux, macOS and Windows.
 The simulator is a TCP server, and PX4 connects to it:
 
 1. Listen for an IPv4 connection on TCP port `4560`.
@@ -128,21 +128,22 @@ The simulator is a TCP server, and PX4 connects to it:
 
    PX4 waits until it can connect to your simulator.
 
-3. Send [HIL_SENSOR][hil_sensor] for every simulation step (4 ms is a good step size), and [HIL_GPS][hil_gps] a few times per second.
+3. Send [HIL_SENSOR][hil_sensor] for every simulation step (4ms is a good step size), and [HIL_GPS][hil_gps] a few times per second.
    The `time_usec` field of `HIL_SENSOR` sets the time of PX4.
+   PX4 ignores the data of any sensor whose bits are not set in the `fields_updated` field.
 4. After each step, wait for [HIL_ACTUATOR_CONTROLS][hil_actuator_controls] before you calculate the next one.
    PX4 and the simulator then run in [lockstep](../sim_gazebo_classic/index.md#lockstep), so the result does not depend on the speed of the computer.
-   PX4 sends the first of these messages only after it has started, so do not wait for it until then.
+   PX4 does not send this message until it has started, so keep sending `HIL_SENSOR` without waiting until you receive the first one.
 
 These are the other things that a simulator usually needs:
 
-| Task                          | How to do it                                                                                                                                                                                                                                                                                                                 |
-| ----------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Start PX4 from your simulator | Set the environment variable `PX4_SIM_MODEL=none_iris`, and run `build/px4_sitl_default/bin/px4 -d`.<br>The option `-d` turns off the PX4 shell.                                                                                                                                                                             |
-| Send commands to PX4          | Run the [px4-&lt;command&gt; programs](../concept/system_startup.md#posix-linux-macos) in the same directory, for example `px4-commander takeoff`.<br>Keep the simulation running until the command ends, because it waits in simulated time.<br>You can also use the [MAVLink ports](#default-px4-mavlink-udp-ports) below. |
-| Simulate several vehicles     | Start one PX4 for each vehicle, with its own instance number, such as `px4 -d -i 1`.<br>PX4 connects to TCP port `4560` plus this number, and its MAVLink system ID is this number plus 1.<br>To send it a command, use `px4-commander --instance 1 takeoff`.                                                                |
-| Stop PX4                      | Run `px4-shutdown`.                                                                                                                                                                                                                                                                                                          |
-| Run PX4 on another computer   | Set `PX4_SIM_HOSTNAME` to the name or IP address of the simulator computer before you start PX4.                                                                                                                                                                                                                             |
+| Task                          | How to do it                                                                                                                                                                                                                                                                                                                           |
+| ----------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Start PX4 from your simulator | Set the environment variable `PX4_SIM_MODEL=none_iris`, and run `build/px4_sitl_default/bin/px4 -d`.<br>The option `-d` turns off the PX4 shell.                                                                                                                                                                                       |
+| Send commands to PX4          | Run the [px4-&lt;command&gt; programs](../concept/system_startup.md#posix-linux-macos) in `build/px4_sitl_default/bin`, for example `px4-commander takeoff`.<br>Keep the simulation running until the command ends, because it waits in simulated time.<br>You can also use the [MAVLink ports](#default-px4-mavlink-udp-ports) below. |
+| Simulate several vehicles     | Start one PX4 for each vehicle, with its own instance number, such as `px4 -d -i 1`.<br>PX4 connects to TCP port `4560` plus this number, and its MAVLink system ID is this number plus 1.<br>To send it a command, use `px4-commander --instance 1 takeoff`.                                                                          |
+| Stop PX4                      | Run `px4-shutdown`.                                                                                                                                                                                                                                                                                                                    |
+| Run PX4 on another computer   | Set `PX4_SIM_HOSTNAME` to the name or IP address of the simulator computer before you start PX4.                                                                                                                                                                                                                                       |
 
 ::: tip
 On Windows, PX4 runs next to your simulator in the [Windows Native Development Environment](../dev_setup/dev_env_windows_native.md).

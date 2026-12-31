@@ -74,7 +74,8 @@ If you're working on Ubuntu 22.04 you can use ROS 2 "Humble" LTS instead.
 
 ::: info
 The commands on this page are for Ubuntu.
-When using the [Windows Native Development Environment](../dev_setup/dev_env_windows_native.md), install ROS 2 with its [instructions for Windows](https://docs.ros.org/en/jazzy/Installation/Windows-Install-Binary.html), and the agent as explained in [uXRCE-DDS > Windows](../middleware/uxrce_dds.md#agent_windows).
+When using the [Windows Native Development Environment](../dev_setup/dev_env_windows_native.md), install ROS 2 with its [instructions for Windows](https://docs.ros.org/en/jazzy/Installation/Windows-Install-Binary.html), and the agent as explained in [uXRCE-DDS > Windows (Native)](../middleware/uxrce_dds.md#agent_windows).
+Start the simulator with `make px4_sitl_sih sihsim_quadx`, because the native environment does not support Gazebo.
 :::
 
 To setup ROS 2 for use with PX4:

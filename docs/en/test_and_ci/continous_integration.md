@@ -197,6 +197,6 @@ Jobs run on [runs-on](https://runs-on.com/) self-hosted runners with S3 cache:
 
 **Workflow file:** [`compile_windows.yml`](https://github.com/PX4/PX4-Autopilot/blob/main/.github/workflows/compile_windows.yml)
 
-For pull requests, this workflow builds PX4 for Windows on Linux, and flies it in [SIH](../sim_sih/index.md) simulation with Wine.
-For changes of the Windows port or the build system, on `main`, and every Monday, it also builds PX4 with all compilers on Windows, and flies it there.
+For pull requests, this workflow runs on Linux: it builds `px4.exe`, and flies it in [SIH](../sim_sih/index.md) simulation with Wine.
+It also builds PX4 with all compilers on Windows, and flies it there, for pull requests that change the POSIX platform or the build system, for pushes to `main`, and every Monday.
 If one of its jobs fails, see [Fixing a Failed Windows Job](../dev_setup/dev_env_windows_native_maintenance.md#ci_failure).

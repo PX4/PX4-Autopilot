@@ -170,7 +170,9 @@ You can also start your simulation, and _then_ attach `gdb`:
 
    You should now have a GDB interface to debug with.
 
-## Windows {#windows}
+## Windows (Native) {#windows}
+
+<Badge type="tip" text="main (PX4 v2.0)" />
 
 In the [Windows Native Development Environment](../dev_setup/dev_env_windows_native.md) you can debug PX4 with LLDB.
 Pixi installs it when you use it for the first time:
@@ -189,7 +191,7 @@ run
 ```
 
 PX4 and its shell run in a second window.
-To stop PX4 while it runs, press **CTRL+C** in the LLDB window.
+To pause PX4 while it runs, press **CTRL+C** in the LLDB window.
 
 If you build PX4 with [Visual C++ or Clang](../dev_setup/dev_env_windows_native.md#compilers), you can use _Visual Studio_ instead.
 Start PX4 as usual, and then select **Debug > Attach to Process**, `px4.exe`, and **Attach**.
