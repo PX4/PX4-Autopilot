@@ -2,7 +2,7 @@
 
 <Badge type="tip" text="PX4 v1.9 (MC)" /><Badge type="tip" text="PX4 v1.13 (MC, VTOL, FW)" /> <Badge type="tip" text="PX4 v1.17 (Rover)" />
 
-SIH (Simulation-In-Hardware) is a lightweight, headless simulator with zero external dependencies that runs physics directly inside PX4 via uORB messages.
+SIH (Simulation-In-Hardware) is a lightweight, headless simulator that runs physics directly inside PX4 via uORB messages.
 No GUI, no external processes, no rendering overhead — just PX4 running a C++ physics model.
 This makes it the fastest way to iterate on flight code.
 
@@ -120,7 +120,7 @@ PX4_SIM_SPEED_FACTOR=10 make px4_sitl_sih sihsim_quadx
 
 #### Wind Simulation
 
-SIH supports setting a wind velocity with the PX4 parameters [`SIH_WIND_N`](../advanced_config/parameter_reference.md#SIH_WIND_E) and [`SIH_WIND_E`](../advanced_config/parameter_reference.md#SIH_WIND_E) [m/s]. The parameters can also be changed during flight to simulate changing wind.
+SIH supports setting a wind velocity with the PX4 parameters [`SIH_WIND_N`](../advanced_config/parameter_reference.md#SIH_WIND_N) and [`SIH_WIND_E`](../advanced_config/parameter_reference.md#SIH_WIND_E) [m/s]. The parameters can also be changed during flight to simulate changing wind.
 
 #### IMU Noise and Bias
 
@@ -191,10 +191,16 @@ Run it from the PX4 shell, or the [MAVLink shell](../debug/mavlink_shell.md), af
 <Badge type="tip" text="main (PX4 v2.0)" />
 
 By default SIH simulates flat ground at [`SIH_LOC_H0`](../advanced_config/parameter_reference.md#SIH_LOC_H0).
-SIH can instead load the terrain elevation from a digital elevation model (DEM) [GeoTIFF](https://www.ogc.org/standards/geotiff/) file, set with the `PX4_SIH_TERRAIN` environment variable:
+SIH can instead load the terrain elevation from a digital elevation model (DEM) [GeoTIFF](https://www.ogc.org/standards/geotiff/) file, set as an absolute path in the `PX4_SIH_TERRAIN` environment variable:
 
 ```sh
 PX4_SIH_TERRAIN=/path/to/dem.tif make px4_sitl_sih sihsim_quadx
+```
+
+With the [prebuilt container](../simulation/px4_sitl_prebuilt_packages.md#container-images), also mount the file:
+
+```sh
+docker run --rm -it -v /path/to/dem.tif:/dem.tif -e PX4_SIH_TERRAIN=/dem.tif px4io/px4-sitl:latest
 ```
 
 The terrain is then used for:
@@ -207,13 +213,14 @@ The terrain is then used for:
 - The `dist_bottom` field of the `vehicle_local_position_groundtruth` topic.
 
 Outside the area covered by the DEM, or over cells without data, the ground is flat at `SIH_LOC_H0` and a warning is printed.
-Terrain is supported for multicopters, VTOLs and fixed-wing vehicles; with any other vehicle type (such as rovers), setting `PX4_SIH_TERRAIN` stops SIH from starting with an error.
+Terrain is supported for all SIH vehicles except rovers (it does not start if `PX4_SIH_TERRAIN` is set).
 `simulator_sih status` shows the loaded DEM and whether the vehicle is inside it.
 
 The DEM must be a single-band GeoTIFF whose coordinate reference system has an [EPSG code](https://epsg.io/), either geographic (such as WGS84, `EPSG:4326`) or projected (such as UTM or the Swiss `EPSG:2056`).
 8, 16 and 32-bit integer and 32 and 64-bit floating point samples are supported with any TIFF compression, and the [_GDAL_](https://gdal.org/) nodata value is respected.
 Elevations are used as they are, as altitude above mean sea level.
 Free sources include [Copernicus GLO-30](https://registry.opendata.aws/copernicus-dem/) (near-global, 30 m, including buildings and vegetation) and national elevation models such as [swissALTI3D](https://www.swisstopo.admin.ch/en/height-model-swissalti3d) (2 m).
+Files with more than 200 million cells are rejected.
 Crop large files to the area you fly in, for example with _GDAL_:
 
 ```sh
@@ -224,8 +231,10 @@ Files in other formats, with other sample types or without an EPSG code can be c
 
 ::: info
 Terrain support is optional and only available in SITL, not when [running SIH on flight controller hardware](#sih-on-flight-controller-hardware).
-The [prebuilt](../simulation/px4_sitl_prebuilt_packages.md) `px4` package and `px4io/px4-sitl` container are built without it, and SIH reports an error and does not start if `PX4_SIH_TERRAIN` is set.
-When building from source, the [setup scripts](../dev_setup/dev_env.md) install the required libraries with the simulation tools.
+The [prebuilt](../simulation/px4_sitl_prebuilt_packages.md) `px4` package for Ubuntu 24.04 and the `px4io/px4-sitl` container are built with it.
+Ubuntu 22.04 does not support it, either in the package or when building from source.
+Without it, SIH reports an error and does not start if `PX4_SIH_TERRAIN` is set.
+When building from source, the [setup scripts](../dev_setup/dev_env.md) install the required libraries (on macOS, use the `--sim-tools` option).
 The CMake output shows `SIH terrain (DEM) support enabled` when it is available.
 :::
 
