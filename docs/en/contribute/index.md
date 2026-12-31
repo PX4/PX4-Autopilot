@@ -1,15 +1,8 @@
+---
+latestVersion: banner
+---
+
 # Community
-
-<script setup>
-import { useData } from 'vitepress'
-const { site } = useData();
-</script>
-
-<div v-if="site.title !== 'PX4 Guide (main)'">
-  <div class="custom-block danger">
-    <p class="custom-block-title">This page may be out of date. <a href="https://docs.px4.io/main/en/contribute/" target="_self">See the latest version</a>.</p>
-  </div>
-</div>
 
 Welcome to the PX4 Community!
 

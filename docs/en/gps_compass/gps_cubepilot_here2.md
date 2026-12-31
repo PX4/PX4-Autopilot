@@ -1,8 +1,8 @@
-# CubePilot Here2 GPS (Discontinued)
+---
+discontinued: true
+---
 
-::: warning
-This has been superseded by the [Cube Here 3](https://www.cubepilot.com/#/here/here3)
-:::
+# CubePilot Here2 GPS (Discontinued)
 
 The _Here2 GPS receiver_ is an update to the Here GPS module from CubePilot.
 

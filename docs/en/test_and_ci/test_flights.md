@@ -1,15 +1,8 @@
+---
+latestVersion: banner
+---
+
 # Tests Flights
-
-<script setup>
-import { useData } from 'vitepress'
-const { site } = useData();
-</script>
-
-<div v-if="site.title !== 'PX4 Guide (main)'">
-  <div class="custom-block danger">
-    <p class="custom-block-title">This page may be out of date. <a href="https://docs.px4.io/main/en/test_and_ci/test_flights" target="_self">See the latest version</a>.</p>
-  </div>
-</div>
 
 Test flights are important for quality assurance.
 

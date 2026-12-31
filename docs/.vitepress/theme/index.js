@@ -23,6 +23,14 @@ import Redirect from "./components/Redirect.vue";
 // Toast shown once per page load, announcing the current docs version
 import VersionToast from "./components/VersionToast.vue";
 
+// Banners and link repair for old versions of the docs
+import OldVersionSupport from "./components/OldVersionSupport.vue";
+
+// Badge and warning added to pages by discontinued_plugin.mjs
+import Discontinued from "./components/Discontinued.vue";
+import { discontinuedProducts } from "./old_versions.js";
+import { markSiteSidebars } from "../mark_sidebar.mjs";
+
 import { createDynamicNav, DynamicNav } from "vp-dynamic-nav";
 
 // Tabs: https://github.com/Red-Asuka/vitepress-plugin-tabs
@@ -41,9 +49,15 @@ export default {
       "nav-bar-content-before": () => h(DynamicNav),
       "nav-screen-content-after": () => h(DynamicNav, { screen: true }),
       "layout-top": () => h(VersionToast),
+      "doc-before": () => h(OldVersionSupport),
     }),
   enhanceApp({ app, router, siteData }) {
     app.component("Redirect", Redirect); //Redirect plugin
+    app.component("Discontinued", Discontinued);
+    // Only loaded in the browser, by old versions
+    watch(discontinuedProducts, (products) => {
+      siteData.value = markSiteSidebars(siteData.value, products);
+    });
     //Tabs: https://github.com/Red-Asuka/vitepress-plugin-tabs
     app.component("Tab", Tab);
     app.component("Tabs", Tabs);
