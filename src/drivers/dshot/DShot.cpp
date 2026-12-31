@@ -79,6 +79,7 @@ DShot::~DShot()
 
 int DShot::init()
 {
+	_buzzer.init();
 	update_params();
 
 	if (initialize_dshot()) {
@@ -143,8 +144,21 @@ bool DShot::updateOutputs(float *outputs, unsigned num_outputs, unsigned num_con
 		hw_outputs[i] = static_cast<uint16_t>(lroundf(outputs[i]));
 	}
 
-	_esc_status.esc_armed_flags = esc_armed_mask(hw_outputs, num_outputs);
-	bool armed = _esc_status.esc_armed_flags != 0;
+	const uint16_t raw_armed_mask = esc_armed_mask(hw_outputs, num_outputs);
+	const bool raw_armed = raw_armed_mask != 0;
+
+	_buzzer.update(raw_armed, hrt_absolute_time());
+
+	const bool holding_for_arm_beep = raw_armed && _buzzer.isArmDelayActive();
+
+	if (holding_for_arm_beep) {
+		for (unsigned i = 0; i < num_outputs; i++) {
+			hw_outputs[i] = DSHOT_DISARM_VALUE;
+		}
+	}
+
+	const bool armed = raw_armed && !holding_for_arm_beep;
+	_esc_status.esc_armed_flags = armed ? raw_armed_mask : 0;
 
 	if (!_armed_prev && armed) {
 		restart_interrupted_command();
@@ -201,8 +215,21 @@ void DShot::select_next_command()
 		queue_settings_request();
 	}
 
-	_command_queue.pop(_current_command);
-	_current_command_repetitions = _current_command.num_repetitions;
+	if (_command_queue.pop(_current_command)) {
+		_current_command_repetitions = _current_command.num_repetitions;
+
+	} else if (_eeprom_write_next < 0) {
+		uint16_t buzzer_cmd = 0;
+		uint16_t buzzer_mask = 0;
+		int buzzer_reps = 0;
+
+		if (_buzzer.nextCommand(_motor_mask, hrt_absolute_time(), buzzer_cmd, buzzer_mask, buzzer_reps)) {
+			_current_command.command = buzzer_cmd;
+			_current_command.motor_mask = buzzer_mask;
+			_current_command.num_repetitions = buzzer_reps;
+			_current_command_repetitions = buzzer_reps;
+		}
+	}
 }
 
 bool DShot::queue_eeprom_write()
@@ -365,7 +392,12 @@ void DShot::restart_interrupted_command()
 		_eeprom_write_next = _eeprom_write_setting;
 
 	} else if (!_current_command.finished()) {
-		_current_command.num_repetitions = _current_command_repetitions;
+		if (_current_command.command >= DSHOT_CMD_BEEP1 && _current_command.command <= DSHOT_CMD_BEEP5) {
+			_current_command = {};
+
+		} else {
+			_current_command.num_repetitions = _current_command_repetitions;
+		}
 	}
 }
 
@@ -1045,6 +1077,12 @@ void DShot::update_params()
 	_3d_dead_h = _param_dshot_3d_dead_h.get();
 	_dshot_min = _param_dshot_min.get();
 	_esc_type = _param_dshot_esc_type.get();
+	_buzzer.setConfig(_param_dshot_buzz_cfg.get(),
+			  _param_dshot_buzz_aux.get(),
+			  _param_dshot_buzz_tone.get(),
+			  _param_dshot_buzz_mode.get(),
+			  _param_dshot_arm_beep.get(),
+			  _param_dshot_arm_delay.get());
 
 	// Re-apply after updateParams(), which reloads the minimums from the shared output params.
 	apply_min_values(_mixing_output.reversibleOutputs());
@@ -1261,6 +1299,14 @@ int DShot::print_status()
 
 	PX4_INFO("  ESC Type:           %s (%" PRId32 ")", esc_type_str, _param_dshot_esc_type.get());
 	PX4_INFO("  3D Mode:            %s", _param_dshot_3d_enable.get() ? "Enabled" : "Disabled");
+	PX4_INFO("  DShot Buzzer:       cfg=0x%" PRIx32 " aux=%" PRId32 " tone=%u mode=%s arm=%s(%.1fs) beacon=%s",
+		 static_cast<uint32_t>(_buzzer.configMask()),
+		 _buzzer.auxChannel(),
+		 (unsigned)_buzzer.beaconTone(),
+		 _buzzer.isModeBeepEnabled() ? "On" : "Off",
+		 _buzzer.isArmBeepEnabled() ? "On" : "Off",
+		 (double)_buzzer.armDelaySeconds(),
+		 _buzzer.isBeaconActive() ? "Active" : "Idle");
 
 	// Per-motor pole counts
 	PX4_INFO("  Motor Poles:");
@@ -1362,10 +1408,12 @@ int DShot::custom_command(int argc, char *argv[])
 	int myoptind = 1;
 	bool swap_rxtx = false;
 	const char *device_name = nullptr;
+	int beep_tone = DSHOT_CMD_BEEP1;
+	int beep_motor = 0;
 	int ch;
 	const char *myoptarg = nullptr;
 
-	while ((ch = px4_getopt(argc, argv, "xd:", &myoptind, &myoptarg)) != EOF) {
+	while ((ch = px4_getopt(argc, argv, "xd:t:m:", &myoptind, &myoptarg)) != EOF) {
 		switch (ch) {
 		case 'x':
 			swap_rxtx = true;
@@ -1373,6 +1421,14 @@ int DShot::custom_command(int argc, char *argv[])
 
 		case 'd':
 			device_name = myoptarg;
+			break;
+
+		case 't':
+			beep_tone = strtol(myoptarg, nullptr, 10);
+			break;
+
+		case 'm':
+			beep_motor = strtol(myoptarg, nullptr, 10);
 			break;
 
 		default:
@@ -1389,6 +1445,23 @@ int DShot::custom_command(int argc, char *argv[])
 			_request_telemetry_init.store(true);
 		}
 
+		return 0;
+	}
+
+	if (!strcmp(verb, "beep")) {
+		if (!is_running(desc)) {
+			PX4_ERR("dshot driver not running");
+			return PX4_ERROR;
+		}
+
+		if (beep_motor < 0 || beep_motor > DSHOT_MAX_MOTORS) {
+			PX4_ERR("invalid motor index %d (expected 1..%d)", beep_motor, DSHOT_MAX_MOTORS);
+			return PX4_ERROR;
+		}
+
+		const uint16_t motor_mask = (beep_motor > 0) ? static_cast<uint16_t>(1u << (beep_motor - 1)) : 0u;
+		DShotBuzzer::requestManualBeep(static_cast<uint8_t>(math::constrain(beep_tone, (int)DSHOT_CMD_BEEP1, (int)DSHOT_CMD_BEEP5)),
+					       motor_mask);
 		return 0;
 	}
 
@@ -1454,6 +1527,10 @@ It supports:
 	PRINT_MODULE_USAGE_COMMAND_DESCR("telemetry", "Enable Telemetry on a UART");
 	PRINT_MODULE_USAGE_PARAM_STRING('d', nullptr, "<device>", "UART device", false);
 	PRINT_MODULE_USAGE_PARAM_FLAG('x', "Swap RX/TX pins", true);
+
+	PRINT_MODULE_USAGE_COMMAND_DESCR("beep", "Send a DShot beep command while disarmed");
+	PRINT_MODULE_USAGE_PARAM_INT('t', 1, 1, 5, "Beep tone (1..5)", true);
+	PRINT_MODULE_USAGE_PARAM_INT('m', 0, 1, DSHOT_MAX_MOTORS, "Motor index (1-based, omit for all)", true);
 
 	PRINT_MODULE_USAGE_DEFAULT_COMMANDS();
 

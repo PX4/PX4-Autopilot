@@ -42,6 +42,7 @@
 #include <uORB/topics/esc_eeprom_write.h>
 
 #include "DShotCommon.h"
+#include "DShotBuzzer.h"
 #include "DShotTelemetry.h"
 
 using namespace time_literals;
@@ -226,6 +227,7 @@ private:
 
 	// Serial Telemetry
 	DShotTelemetry _telemetry;
+	DShotBuzzer _buzzer;
 	static char _serial_port_path[20];
 	static bool _telemetry_swap_rxtx;
 	static px4::atomic_bool _request_telemetry_init;
@@ -338,6 +340,12 @@ private:
 		(ParamBool<px4::params::DSHOT_3D_ENABLE>) _param_dshot_3d_enable,
 		(ParamInt<px4::params::DSHOT_3D_DEAD_H>) _param_dshot_3d_dead_h,
 		(ParamInt<px4::params::DSHOT_3D_DEAD_L>) _param_dshot_3d_dead_l,
-		(ParamBool<px4::params::DSHOT_BIDIR_EDT>) _param_dshot_bidir_edt
+		(ParamBool<px4::params::DSHOT_BIDIR_EDT>) _param_dshot_bidir_edt,
+		(ParamInt<px4::params::DSHOT_BUZZ_CFG>) _param_dshot_buzz_cfg,
+		(ParamInt<px4::params::DSHOT_BUZZ_AUX>) _param_dshot_buzz_aux,
+		(ParamInt<px4::params::DSHOT_BUZZ_TONE>) _param_dshot_buzz_tone,
+		(ParamBool<px4::params::DSHOT_BUZZ_MODE>) _param_dshot_buzz_mode,
+		(ParamBool<px4::params::DSHOT_ARM_BEEP>) _param_dshot_arm_beep,
+		(ParamFloat<px4::params::DSHOT_ARM_DELAY>) _param_dshot_arm_delay
 	)
 };

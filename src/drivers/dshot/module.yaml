@@ -52,6 +52,80 @@ parameters:
             type: boolean
             default: 0
             reboot_required: true
+        DSHOT_BUZZ_CFG:
+            description:
+                short: DShot ESC Buzzer Configuration
+                long: |
+                    Bitmask controlling DShot motor buzzer features while disarmed.
+                    Bit 0 (1): Play PX4 system notification tunes (tune_control) via DShot ESC beeps.
+                    Bit 1 (2): Enable RC auxiliary switch lost-model beacon (configured via DSHOT_BUZZ_AUX).
+            type: bitmask
+            bit:
+                0: System notification tunes
+                1: RC auxiliary switch beacon
+            min: 0
+            max: 3
+            default: 0
+        DSHOT_BUZZ_AUX:
+            description:
+                short: RC Auxiliary Channel for DShot Lost-Model Beacon
+                long: |
+                    Selects which mapped RC auxiliary channel (RC_MAP_AUX1..RC_MAP_AUX6) triggers
+                    periodic DShot motor beacon beeps while disarmed when the switch value exceeds 0.5.
+            type: enum
+            values:
+                0: Disabled
+                1: AUX1
+                2: AUX2
+                3: AUX3
+                4: AUX4
+                5: AUX5
+                6: AUX6
+            default: 0
+        DSHOT_BUZZ_TONE:
+            description:
+                short: DShot Buzzer Beacon Tone
+                long: |
+                    Selects the DShot beep command (DSHOT_CMD_BEEP1..DSHOT_CMD_BEEP5) used for
+                    the RC lost-model beacon and single beep notifications.
+            type: enum
+            values:
+                1: Beep 1 (lowest)
+                2: Beep 2
+                3: Beep 3
+                4: Beep 4
+                5: Beep 5 (highest)
+            default: 1
+        DSHOT_BUZZ_MODE:
+            description:
+                short: DShot Flight Mode Switch Beep
+                long: |
+                    Emit a DShot motor confirmation beep whenever the flight mode changes while
+                    disarmed, and a low double-beep if a radio mode switch request is rejected.
+            type: boolean
+            default: 0
+        DSHOT_ARM_BEEP:
+            description:
+                short: DShot Pre-Spin Arming Warning Beep
+                long: |
+                    Hold motors stopped on ground arming and emit DShot warning beeps for
+                    DSHOT_ARM_DELAY seconds before spinning up the propellers.
+                    Automatically bypassed during mid-air re-arming or actuator testing.
+            type: boolean
+            default: 0
+        DSHOT_ARM_DELAY:
+            description:
+                short: DShot Pre-Spin Arming Warning Delay
+                long: |
+                    Duration in seconds to hold motors stopped while playing DShot warning beeps
+                    after arming on the ground when DSHOT_ARM_BEEP is enabled.
+            type: float
+            unit: s
+            min: 0.5
+            max: 5.0
+            decimal: 1
+            increment: 0.5
+            default: 2.5
         DSHOT_3D_DEAD_H:
             description:
                 short: DSHOT 3D deadband high
