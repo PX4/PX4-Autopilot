@@ -1,0 +1,7 @@
+#!/bin/sh
+# Sourced by rcS after the logger starts (see ROMFS/CMakeLists.txt)
+# shellcheck disable=SC2154
+ext_mavlink_example start
+
+mavlink stream -r 2 -s EXT_EXAMPLE_STATUS -u $udp_gcs_port_local
+mavlink stream -r 2 -s EXT_EXAMPLE_STATUS -u $udp_onboard_gimbal_port_local
