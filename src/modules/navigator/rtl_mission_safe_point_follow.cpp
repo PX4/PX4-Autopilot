@@ -223,6 +223,7 @@ void RtlMissionSafePointFollow::on_activation()
 		holdForRoute();
 		set_vtol_transition_item(&_mission_item, vtol_vehicle_status_s::VEHICLE_VTOL_STATE_MC);
 		activateWorkItem(WorkItemType::WORK_ITEM_TYPE_WAIT_FOR_ROUTE);
+		_transition_retries = 0;
 		return;
 	}
 
@@ -281,6 +282,12 @@ void RtlMissionSafePointFollow::on_active()
 		RtlBase::on_active();
 	}
 
+	if (_mission_item.nav_cmd == NAV_CMD_DO_VTOL_TRANSITION
+	    && int(_mission_item.params[0]) == vtol_vehicle_status_s::VEHICLE_VTOL_STATE_MC) {
+		checkBackTransition();
+		return;
+	}
+
 	// Continue in hover if the vehicle cannot turn or the operator stops the front transition.
 	static constexpr hrt_abstime kTransitionStartTime = 1_s; // more than the command needs to take effect
 	const vehicle_status_s &status = *_navigator->get_vstatus();
@@ -294,6 +301,27 @@ void RtlMissionSafePointFollow::on_active()
 			     "Front transition not completed, continuing in multicopter mode");
 		_route_join_transition = mission_route::VtolTransitionAction::kNone;
 		set_mission_items();
+	}
+}
+
+void RtlMissionSafePointFollow::checkBackTransition()
+{
+	// A command can be lost on the vehicle_command queue. Once the back transition starts, wait for it.
+	const vehicle_status_s &status = *_navigator->get_vstatus();
+	static constexpr hrt_abstime kRetryInterval = 1_s;
+	static constexpr uint8_t kMaxRetries = 2;
+
+	if (_time_item_started == 0 || (status.in_transition_mode && !status.in_transition_to_fw)
+	    || _transition_retries > kMaxRetries || hrt_elapsed_time(&_time_item_started) < kRetryInterval * (_transition_retries + 1)) {
+		return;
+	}
+
+	if (_transition_retries++ < kMaxRetries) {
+		issue_command(_mission_item);
+
+	} else {
+		events::send(events::ID("rtl_back_transition_failed"), events::Log::Critical,
+			     "Return: waiting for transition to multicopter mode");
 	}
 }
 
@@ -511,6 +539,7 @@ void RtlMissionSafePointFollow::setActiveMissionItems()
 		pos_sp_triplet->current.alt_acceptance_radius = FLT_MAX;
 	}
 
+	_transition_retries = 0;
 	activateWorkItem(new_work_item_type);
 }
 
