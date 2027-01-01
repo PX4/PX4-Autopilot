@@ -212,6 +212,7 @@ px4_add_unit_gtest(SRC MavlinkStatustextHandlerTest.cpp
 		modules__mavlink
 	)
 
+px4_add_unit_gtest(SRC MavlinkFtpPacingTest.cpp)
 px4_add_unit_gtest(SRC MavlinkFtpParamTest.cpp EXTRA_SRCS mavlink_ftp_param.cpp)
 
 px4_add_functional_gtest(SRC MavlinkStatustextStreamTest.cpp LINKLIBS mavlink_c mathlib)

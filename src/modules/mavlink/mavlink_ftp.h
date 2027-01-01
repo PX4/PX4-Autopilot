@@ -44,6 +44,7 @@
 #include <drivers/drv_hrt.h>
 
 #include "mavlink_bridge_header.h"
+#include "mavlink_ftp_pacing.h"
 #include "mavlink_ftp_param.h"
 
 class Mavlink;
@@ -225,8 +226,8 @@ private:
 	char _work_buffer2[_work_buffer2_len];
 	hrt_abstime _last_work_buffer_access{0};
 
-	/// Paces the burst against the link budget.
-	hrt_abstime _last_burst_send{0};
+	// Allow at most one extra radio packet's worth of bytes per healthy report.
+	MavlinkFtpPacing _burst_pacing{kRadioMaxPacketLength};
 
 	// prepend a root directory to each file/dir access to avoid enumerating the full FS tree (e.g. on Linux).
 	// Path traversal via ".." is rejected by _validatePath().

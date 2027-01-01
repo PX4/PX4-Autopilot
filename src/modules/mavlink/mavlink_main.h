@@ -556,6 +556,10 @@ public:
 	 */
 	float radio_status_mult() const;
 
+	/// Timestamp of the latest radio report, or zero if it does not permit borrowing.
+	hrt_abstime radio_spare_capacity_timestamp() const;
+	unsigned tx_bytes() const { return _bytes_tx.load(); }
+
 	bool ftp_burst_active() const { return _ftp_burst_active.load(); }
 	void set_ftp_burst_active(bool active) { _ftp_burst_active.store(active); }
 
@@ -727,6 +731,7 @@ private:
 #endif // CONFIG_MODULES_FAILURE_INJECTION_MANAGER
 
 	px4::atomic<unsigned>	_bytes_tx{0};
+	unsigned		_last_bytes_tx{0};
 	px4::atomic<unsigned>	_bytes_txerr{0};
 	px4::atomic<unsigned>	_bytes_rx{0};
 	// Per-message TX counters bumped from both the main and receiver send paths.

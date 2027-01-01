@@ -792,8 +792,8 @@ MavlinkFTP::_workBurst(PayloadHeader *payload, uint32_t target_system_id, uint8_
 	}
 
 	PX4_DEBUG("FTP: burst offset:%" PRIu32, payload->offset);
-	// Setup for streaming sends
-	_last_burst_send = 0;
+	// Keep pacing across chunk requests. Only fresh radio feedback can renew
+	// the borrowing allowance.
 	_session_info.stream_download = true;
 	_session_info.stream_offset = payload->offset;
 	_session_info.stream_chunk_transmitted = 0;
@@ -1251,34 +1251,22 @@ void MavlinkFTP::send()
 	const int datarate = _mavlink.radio_status_available() ? _mavlink.get_data_rate() : 0;
 
 	if (datarate > 0) {
-		const hrt_abstime now = hrt_absolute_time();
+		// Use the radio's txbuf multiplier. get_rate_mult() already accounts
+		// for the bulk reservation and would reduce our share twice.
+		const unsigned packet = burst_wire_size();
+		const float share = _mavlink.bulk_bandwidth_share();
+		const float reserved_share = share * _mavlink.radio_status_mult();
+		const hrt_abstime report = share >= Mavlink::kBulkBandwidthShare ? _mavlink.radio_spare_capacity_timestamp() : 0;
 
-		// The first packet of a burst goes out immediately, after that wait
-		// until the link has earned one.
-		if (_last_burst_send != 0) {
-			// Scaled by the radio's own txbuf feedback, so the burst finds
-			// whatever the link can actually carry: that differs by more than
-			// two to one depending on whether the radio has error correction
-			// enabled, which we have no way of knowing here.
-			//
-			// Deliberately not get_rate_mult(), which also folds in the budget
-			// split this share has already been subtracted from - applying that
-			// would count the reduction twice and starve the burst into the
-			// client's inter-packet timeout.
-			const float rate = (float)datarate * _mavlink.bulk_bandwidth_share() * _mavlink.radio_status_mult();
-			const float credit = (float)(now - _last_burst_send) * rate / 1e6f;
-
-			if (credit < (float)burst_wire_size()) {
-				return;
-			}
+		if (!_burst_pacing.try_send(hrt_absolute_time(), _mavlink.tx_bytes(), packet, (float)datarate, reserved_share,
+					    report)) {
+			return;
 		}
 
 		// Exactly one packet per call, never a batch. Otherwise the loop below
 		// fills the whole UART buffer, a dozen packets back to back. A SiK
 		// radio only fits about three per transmit window and drops the rest.
-		// Credit is not banked either, so a pause cannot be spent at once.
-		_last_burst_send = now;
-		max_bytes_to_send = burst_wire_size();
+		max_bytes_to_send = packet;
 	}
 
 	// Send stream packets until buffer is full
