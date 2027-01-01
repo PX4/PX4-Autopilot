@@ -52,7 +52,8 @@ public:
 	uORB_Zenoh_Publisher(const orb_metadata *meta, const uint32_t *ops, int instance) :
 		Zenoh_Publisher(),
 		_uorb_meta{meta},
-		_cdr_ops(ops)
+		_cdr_ops(ops),
+		_wire_size(dds_stream_calc_wire_size(ops))
 	{
 		if (instance <= 0) { // default (<0) or =0
 			_uorb_sub = orb_subscribe(meta); // orb_subscribe subscribes to the 0th/first instance by default
@@ -85,13 +86,13 @@ public:
 		uint8_t data[_uorb_meta->o_size];
 		orb_copy(_uorb_meta, _uorb_sub, data);
 
-		uint8_t buf[_uorb_meta->o_size + 4 + CDR_SAFETY_MARGIN];
+		uint8_t buf[sizeof(ros2_header) + _wire_size];
 		memcpy(buf, ros2_header, sizeof(ros2_header));
 
 		dds_ostream_t os;
 		os.m_buffer = &buf[4];
 		os.m_index = 0;
-		os.m_size = (uint32_t)sizeof(ros2_header) + _uorb_meta->o_size + CDR_SAFETY_MARGIN;
+		os.m_size = (uint32_t)sizeof(ros2_header) + _wire_size;
 		os.m_xcdr_version = DDSI_RTPS_CDR_ENC_VERSION_1;
 
 		if (dds_stream_write(&os,
@@ -151,5 +152,6 @@ private:
 	const orb_metadata *_uorb_meta;
 	orb_sub_t _uorb_sub{ORB_SUB_INVALID};
 	const uint32_t *_cdr_ops;
+	const uint32_t _wire_size; // exact XCDR1 size of this message, excluding ros2_header; computed once from _cdr_ops
 	unsigned _publish_interval_ms{ZENOH_DEFAULT_PUBLISH_INTERVAL_MS};
 };

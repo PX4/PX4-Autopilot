@@ -54,7 +54,8 @@ public:
 	uORB_Zenoh_Subscriber(const orb_metadata *meta, const uint32_t *ops, int d_instance) :
 		Zenoh_Subscriber(),
 		_uorb_meta{meta},
-		_cdr_ops(ops)
+		_cdr_ops(ops),
+		_wire_size(dds_stream_calc_wire_size(ops))
 	{
 		if (d_instance < 0) { // default=-1; allocate a new instance
 			int instance;
@@ -75,15 +76,16 @@ public:
 	// Update the uORB Subscription and broadcast a Zenoh ROS2 message
 	void data_handler(const z_loaned_sample_t *sample) override
 	{
-		char data[_uorb_meta->o_size + CDR_SAFETY_MARGIN];
+		char data[_uorb_meta->o_size];
 
 		// TODO process rmw_zenoh attachment
 		const z_loaned_bytes_t *payload = z_sample_payload(sample);
 		size_t len = z_bytes_len(payload);
 
 		// Bound payload before stack allocation to reject oversized/truncated input.
-		// Allow the CDR_SAFETY_MARGIN the publisher budgets for padding (see dds_serializer.h).
-		const size_t max_payload_size = _uorb_meta->o_size + 4 + CDR_SAFETY_MARGIN;
+		// _wire_size is the exact size the publisher's dds_stream_write() produces
+		// for this message (see dds_serializer.h), so any larger payload is invalid.
+		const size_t max_payload_size = sizeof(ros2_header) + _wire_size;
 
 		if (len > max_payload_size || len < 4) {
 			perf_count(_payload_drop_perf);
@@ -149,5 +151,6 @@ private:
 	const orb_metadata *_uorb_meta;
 	orb_advert_t _uorb_pub_handle;
 	const uint32_t *_cdr_ops;
+	const uint32_t _wire_size; // exact XCDR1 size of this message, excluding ros2_header; computed once from _cdr_ops
 	perf_counter_t _payload_drop_perf{perf_alloc(PC_COUNT, "zenoh: rx invalid size")};
 };
