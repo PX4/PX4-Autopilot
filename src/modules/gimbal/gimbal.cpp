@@ -64,6 +64,7 @@
 #include <uORB/SubscriptionInterval.hpp>
 #include <uORB/topics/parameter_update.h>
 
+#include <containers/LockGuard.hpp>
 #include <px4_platform_common/module.h>
 #include <px4_platform_common/atomic.h>
 
@@ -86,6 +87,10 @@ struct ThreadData {
 	ControlData control_data {};
 };
 static ThreadData *g_thread_data = nullptr;
+
+// Protects g_thread_data and the lifetime of the objects it points to while
+// command entry points and the gimbal thread race on start/stop.
+static pthread_mutex_t g_thread_data_mutex = PTHREAD_MUTEX_INITIALIZER;
 
 
 static void usage();
@@ -130,7 +135,6 @@ static int gimbal_thread_main(int argc, char *argv[])
 
 	uORB::SubscriptionInterval parameter_update_sub{ORB_ID(parameter_update), 1_s};
 	thread_running.store(true);
-	g_thread_data = &thread_data;
 
 	thread_data.test_input = new InputTest(params);
 
@@ -228,6 +232,11 @@ static int gimbal_thread_main(int argc, char *argv[])
 	const bool any_aux_output =
 		(params.mnt_mode_out == MNT_MODE_OUT_AUX) || (params.mnt_mode_out2 == MNT_MODE_OUT_AUX);
 	const unsigned int poll_timeout_ms = any_aux_output ? 10 : 20;
+
+	if (!thread_should_exit.load()) {
+		LockGuard lg{g_thread_data_mutex};
+		g_thread_data = &thread_data;
+	}
 
 	while (!thread_should_exit.load()) {
 
@@ -337,7 +346,10 @@ static int gimbal_thread_main(int argc, char *argv[])
 		}
 	}
 
-	g_thread_data = nullptr;
+	{
+		LockGuard lg{g_thread_data_mutex};
+		g_thread_data = nullptr;
+	}
 
 	for (int i = 0; i < input_objs_len_max; ++i) {
 		if (thread_data.input_objs[i]) {
@@ -420,6 +432,7 @@ int gimbal_main(int argc, char *argv[])
 	}
 
 	else if (!strcmp(argv[1], "test")) {
+		LockGuard lg{g_thread_data_mutex};
 
 		if (thread_running.load() && g_thread_data && g_thread_data->test_input) {
 
@@ -505,6 +518,7 @@ int gimbal_main(int argc, char *argv[])
 	}
 
 	else if (!strcmp(argv[1], "primary-control")) {
+		LockGuard lg{g_thread_data_mutex};
 
 		if (thread_running.load() && g_thread_data && g_thread_data->test_input) {
 
@@ -532,6 +546,8 @@ int gimbal_main(int argc, char *argv[])
 	}
 
 	else if (!strcmp(argv[1], "status")) {
+		LockGuard lg{g_thread_data_mutex};
+
 		if (thread_running.load() && g_thread_data && g_thread_data->test_input) {
 
 			if (g_thread_data->input_objs_len == 0) {
