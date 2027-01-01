@@ -652,18 +652,15 @@ static bool isVehicleSegment(const Segment &segment, float along_route_m, float 
 }
 
 // Infer the required mode from mission commands, independently of the vehicle mode at upload.
-uint8_t vtolStateForSegment(const Provider &provider, const Segment &segment)
+uint8_t vtolStateBeforeItem(const Provider &provider, int32_t item_index, int32_t jump_item_index)
 {
 	const int mission_count = provider.missionCount();
 
-	if (!segment.valid() || mission_count <= 0
-	    || segment.start.idx >= mission_count || segment.end.idx >= mission_count
-	    || segment.jump_item_index >= mission_count) {
+	if (item_index < 0 || item_index > mission_count || jump_item_index < -1 || jump_item_index >= mission_count) {
 		return vtol_vehicle_status_s::VEHICLE_VTOL_STATE_UNDEFINED;
 	}
 
 	uint8_t state = vtol_vehicle_status_s::VEHICLE_VTOL_STATE_UNDEFINED;
-
 	bool lookback_complete = true;
 
 	// The last transition in an executed command range determines the state, if there is one.
@@ -685,11 +682,11 @@ uint8_t vtolStateForSegment(const Provider &provider, const Segment &segment)
 		return false;
 	};
 
-	if (segment.isLoop()) {
-		const mission_item_s *jump_item = provider.missionItem(segment.jump_item_index);
+	if (jump_item_index >= 0) {
+		const mission_item_s *jump_item = provider.missionItem(jump_item_index);
 
 		if (jump_item == nullptr) {
-			PX4_WARN("VTOL state: jump item %d read failed", static_cast<int>(segment.jump_item_index));
+			PX4_WARN("VTOL state: jump item %d read failed", static_cast<int>(jump_item_index));
 			return state;
 		}
 
@@ -699,20 +696,19 @@ uint8_t vtolStateForSegment(const Provider &provider, const Segment &segment)
 
 		// The jump may target commands before its resolved waypoint. Those commands run last,
 		// so their transitions override the state reached before DO_JUMP.
-		if (resolve_state_in_range(jump_item->do_jump_mission_index, segment.end.idx)) {
+		if (resolve_state_in_range(jump_item->do_jump_mission_index, item_index)) {
 			return state;
 		}
 	}
 
 	// Include every command between the source waypoint and DO_JUMP when there was no target transition.
-	if (resolve_state_in_range(0, segment.isLoop() ? segment.jump_item_index : segment.end.idx)
-	    || !lookback_complete) {
+	if (resolve_state_in_range(0, jump_item_index >= 0 ? jump_item_index : item_index) || !lookback_complete) {
 		return state;
 	}
 
 	// Only an undefined prefix uses lookahead, in nominal order even when RTL flies in reverse.
 	// Ignore DO_JUMP repeats and targets, scanning as if all repeats were consumed.
-	for (int32_t index = segment.end.idx; index < mission_count; ++index) {
+	for (int32_t index = item_index; index < mission_count; ++index) {
 		const mission_item_s *mission_item = provider.missionItem(index);
 
 		if (mission_item == nullptr) {

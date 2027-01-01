@@ -1952,6 +1952,12 @@ TEST_F(MissionRoutePlannerTest, MissionHonorsAndRtlIgnoresActiveJumpRepeats)
 	EXPECT_EQ(rtl_plan.first_mission_item_index, 2);
 	EXPECT_TRUE(rtl_plan.direction_reversed);
 	EXPECT_EQ(rtl_plan.branch_off_mission_item_index, 1);
+
+	// Return also ignores the repeat count for a VTOL.
+	rtl_request.is_vtol = true;
+	mission_route::RtlRoutePlan vtol_plan{};
+	ASSERT_EQ(planner.planRtlRoute(rtl_request, vtol_plan), mission_route::FailureReason::kNone);
+	EXPECT_EQ(vtol_plan.first_mission_item_index, 2);
 }
 
 // Even an unusable jump defines the geometric search window, matching pre-flight projections.
@@ -2366,9 +2372,9 @@ TEST_F(MissionRoutePlannerTest, MissionAndRtlJoinInferModeBeforeFirstTransition)
 		SCOPED_TRACE(static_cast<int>(transition_target));
 		TestPlanner planner({
 			makePositionItemFromOffset(kBaseLat, kBaseLon, 0.f, 0.f, kAlt),
-			makePositionItemFromOffset(kBaseLat, kBaseLon, 200.f, 0.f, kAlt),
+			makePositionItemFromOffset(kBaseLat, kBaseLon, 500.f, 0.f, kAlt),
 			makeVtolTransitionItem(transition_target),
-			makePositionItemFromOffset(kBaseLat, kBaseLon, 400.f, 0.f, kAlt),
+			makePositionItemFromOffset(kBaseLat, kBaseLon, 700.f, 0.f, kAlt),
 		}, {
 			makeSafePointFromOffset(kBaseLat, kBaseLon, 150.f, 20.f, kAlt),
 		});
@@ -2397,6 +2403,155 @@ TEST_F(MissionRoutePlannerTest, MissionAndRtlJoinInferModeBeforeFirstTransition)
 		EXPECT_FALSE(rtl_plan.skipsRoute());
 		EXPECT_EQ(rtl_plan.first_mission_item_index, 1);
 		EXPECT_EQ(rtl_plan.vtol_transition_action, expected_action);
+	}
+}
+
+// Within the acceptance radius (10 m) past its waypoint, a current command runs again there, in the flight mode in which the
+// mission arrives there. Example: the operator paused with the winch out, and changed to forward flight.
+TEST_F(MissionRoutePlannerTest, CurrentCommandRunsAgainInItsFlightMode)
+{
+	using Action = mission_route::VtolTransitionAction;
+	const auto item = [](float north_m, uint16_t nav_cmd = NAV_CMD_WAYPOINT) {
+		return makePositionItemFromOffset(kBaseLat, kBaseLon, north_m, 0.f, kAlt, nav_cmd);
+	};
+	mission_item_s winch{};
+	winch.nav_cmd = NAV_CMD_DO_WINCH;
+
+	// The winch (3) runs in hover at 200 m, then the mission changes to forward flight.
+	TestPlanner delivery({
+		item(0.f, NAV_CMD_VTOL_TAKEOFF), makeVtolTransitionItem(kVtolMc), item(200.f), winch, makeVtolTransitionItem(kVtolFw), item(1000.f),
+	});
+	// The delay (2) runs in forward flight at 1000 m.
+	mission_item_s delay{};
+	delay.nav_cmd = NAV_CMD_DELAY;
+	TestPlanner delay_in_forward_flight({item(0.f, NAV_CMD_VTOL_TAKEOFF), item(1000.f), delay, item(6000.f)});
+	// The mission arrives at 1000 m in forward flight, then changes to hover (2).
+	TestPlanner change_to_hover({item(0.f, NAV_CMD_VTOL_TAKEOFF), item(1000.f), makeVtolTransitionItem(kVtolMc), item(1200.f)});
+
+	struct Row {
+		const char *name;
+		TestPlanner &planner;
+		int32_t current_item;
+		float along_m; // 5 m beside the route
+		bool in_forward_flight;
+		int32_t first_item;
+		Action action;
+	};
+
+	const Row rows[] {
+		{"hover, 3 m past the winch", delivery, 3, 203.f, false, 2, Action::kNone},
+		{"hover, 11 m past the winch, which is skipped", delivery, 3, 211.f, false, 5, Action::kFrontTransition},
+		{"forward flight, 3 m before the winch", delivery, 3, 197.f, true, 2, Action::kBackTransition},
+		{"forward flight, 3 m past the winch", delivery, 3, 203.f, true, 2, Action::kBackTransition},
+		{"forward flight, 3 m past the delay", delay_in_forward_flight, 2, 1003.f, true, 1, Action::kNone},
+		{"hover, 3 m past the delay", delay_in_forward_flight, 2, 1003.f, false, 1, Action::kFrontTransition},
+		{"forward flight, 3 m past the waypoint before the change to hover", change_to_hover, 2, 1003.f, true, 1, Action::kNone},
+		{"hover, 3 m past the waypoint before the change to hover", change_to_hover, 2, 1003.f, false, 1, Action::kFrontTransition},
+	};
+
+	for (const Row &row : rows) {
+		SCOPED_TRACE(row.name);
+		auto request = makeMissionResumeRequest(makePositionFromOffset(kBaseLat, kBaseLon, row.along_m, 5.f, kAlt), row.current_item);
+		request.is_vtol = true;
+		request.is_fixed_wing = row.in_forward_flight;
+		mission_route::MissionResumePlan plan{};
+		ASSERT_EQ(row.planner.planMissionResumeJoin(request, plan), mission_route::FailureReason::kNone);
+		EXPECT_EQ(plan.first_mission_item_index, row.first_item);
+		EXPECT_EQ(plan.vtol_transition_action, row.action);
+	}
+}
+
+// The jump leg is flown in fixed-wing mode, but the VTOL arrives at the winch in hover.
+// Halfway along the jump, continuing around the loop adds 400 m compared with returning to the winch.
+TEST_F(MissionRoutePlannerTest, VtolRejoinsJumpInTheModeOfTheSelectedWaypoint)
+{
+	using Action = mission_route::VtolTransitionAction;
+	const auto item = [](float north_m, float east_m) {
+		return makePositionItemFromOffset(kBaseLat, kBaseLon, north_m, east_m, kAlt);
+	};
+	mission_item_s winch{};
+	winch.nav_cmd = NAV_CMD_DO_WINCH;
+
+	// Pause during the winch command, then move 9 m along the jump leg before resuming.
+	const float near_winch = 200.f - 9.f * M_SQRT1_2_F;
+	const auto before_jump = makeMissionResumeRequest(makePositionFromOffset(kBaseLat, kBaseLon, near_winch, near_winch, kAlt), 4);
+	auto on_jump = makeMissionResumeRequest(makePositionFromOffset(kBaseLat, kBaseLon, 100.f, 100.f, kAlt), 0);
+	on_jump.active_jump_anchor = {6};
+
+	struct Row {
+		const char *name;
+		const mission_route::MissionResumeRequest &paused;
+		uint16_t flown_repeats;
+		bool in_forward_flight;
+		float penalty_m;
+		int32_t first_item;
+		Action action;
+	};
+
+	const Row rows[] {
+		{"hover, interrupted winch, repeat left", before_jump, 1, false, 500.f, 0, Action::kFrontTransition},
+		{"hover, repeat left", on_jump, 1, false, 500.f, 0, Action::kFrontTransition},
+		{"hover, no repeats", on_jump, 2, false, 500.f, 3, Action::kNone},
+		{"forward flight, cheaper to turn back", on_jump, 2, true, 300.f, 3, Action::kBackTransition},
+		{"forward flight, cheaper to continue", on_jump, 2, true, 500.f, 0, Action::kNone},
+	};
+
+	for (const Row &row : rows) {
+		SCOPED_TRACE(row.name);
+		TestPlanner planner({
+			item(0.f, 0.f), item(200.f, 0.f), makeVtolTransitionItem(kVtolMc), item(200.f, 200.f),
+			winch, makeVtolTransitionItem(kVtolFw), makeDoJump(0, 2, row.flown_repeats), item(400.f, 200.f),
+		});
+		auto request = row.paused;
+		request.is_vtol = true;
+		request.is_fixed_wing = row.in_forward_flight;
+		request.velocity_ne_m_s = {-10.f, -10.f};
+		request.fw_u_turn_penalty_m = row.penalty_m;
+
+		// Pause again before reaching the selected waypoint. The same jump leg must still have priority.
+		for (int i = 0; i < 2; ++i) {
+			mission_route::MissionResumePlan plan{};
+			ASSERT_EQ(planner.planMissionResumeJoin(request, plan), mission_route::FailureReason::kNone);
+			EXPECT_EQ(plan.active_jump_anchor.jump_item_index, 6);
+			EXPECT_EQ(plan.first_mission_item_index, row.first_item);
+			EXPECT_EQ(plan.vtol_transition_action, row.action);
+			request.mission_index = plan.first_mission_item_index;
+			request.active_jump_anchor = plan.active_jump_anchor;
+		}
+	}
+}
+
+TEST_F(MissionRoutePlannerTest, RejoinsInForwardFlightEvenNearABackTransitionOrLanding)
+{
+	const auto item = [](float north_m, uint16_t nav_cmd = NAV_CMD_WAYPOINT) {
+		return makePositionItemFromOffset(kBaseLat, kBaseLon, north_m, 0.f, kAlt, nav_cmd);
+	};
+
+	// Forward flight to 1000 m, a delivery in hover at 1200 m, then forward flight to the landing at 3000 m.
+	TestPlanner planner({
+		item(0.f, NAV_CMD_VTOL_TAKEOFF), item(1000.f), makeVtolTransitionItem(kVtolMc), item(1200.f),
+		makeVtolTransitionItem(kVtolFw), item(2900.f), item(3000.f, NAV_CMD_VTOL_LAND),
+	});
+
+	struct Row {
+		const char *name;
+		float along_m; // 5 m beside the route
+		int32_t first_item;
+	};
+
+	constexpr Row rows[] {
+		{"100 m before the change to hover", 900.f, 1},
+		{"15 m before the landing", 2985.f, 6},
+	};
+
+	for (const Row &row : rows) {
+		SCOPED_TRACE(row.name);
+		auto request = makeMissionResumeRequest(makePositionFromOffset(kBaseLat, kBaseLon, row.along_m, 5.f, kAlt), row.first_item);
+		request.is_vtol = true;
+		mission_route::MissionResumePlan plan{};
+		ASSERT_EQ(planner.planMissionResumeJoin(request, plan), mission_route::FailureReason::kNone);
+		EXPECT_EQ(plan.first_mission_item_index, row.first_item);
+		EXPECT_EQ(plan.vtol_transition_action, mission_route::VtolTransitionAction::kFrontTransition);
 	}
 }
 

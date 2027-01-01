@@ -341,6 +341,7 @@ public:
 	float get_yaw_timeout() const { return _param_mis_yaw_tmt.get(); }
 	float get_yaw_threshold() const { return math::radians(_param_mis_yaw_err.get()); }
 	float get_nav_min_gnd_dist_param() const { return _param_nav_min_gnd_dist.get(); }
+	bool get_nav_force_vt_param() const { return _param_nav_force_vt.get(); }
 
 	float get_vtol_back_trans_deceleration() const { return _param_back_trans_dec_mss; }
 

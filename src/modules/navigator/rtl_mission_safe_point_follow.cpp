@@ -83,6 +83,8 @@ void RtlMissionSafePointFollow::planRoute(const mission_s &mission)
 	request.vehicle_position = {global_position.lat, global_position.lon, global_position.alt};
 	request.mission_index = math::max(mission.current_seq, int32_t{0});
 	request.is_fixed_wing = isFixedWing();
+	request.is_vtol = _navigator->get_vstatus()->is_vtol;
+	request.in_transition_to_fw = _navigator->get_vstatus()->in_transition_to_fw;
 	request.projection_search_distance_m = request.is_fixed_wing ? _param_mis_fw_seg_dist.get()
 					       : _param_mis_mc_seg_dist.get();
 	request.fw_u_turn_penalty_m = _param_mis_fw_uturn_pen.get();

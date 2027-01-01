@@ -53,7 +53,7 @@ bool Mission::routeJoinEnabled() const
 {
 	// A VTOL reports one of these types too: ROTARY_WING in hover and in both transitions.
 	const vehicle_status_s &status = _vehicle_status_sub.get();
-	return (_param_mis_route_join.get() != 0) && !status.is_vtol
+	return (_param_mis_route_join.get() != 0)
 	       && (status.vehicle_type == vehicle_status_s::VEHICLE_TYPE_ROTARY_WING
 		   || status.vehicle_type == vehicle_status_s::VEHICLE_TYPE_FIXED_WING);
 }
@@ -80,11 +80,21 @@ void Mission::activateMissionWithRouteJoin()
 		// A terrain-relative item has no known altitude at planning time (kPositionItemInvalid).
 		// In that case, resume at the current item. Hold and retry for other failures.
 		if (failure == mission_route::FailureReason::kNone) {
-			// A fixed-wing needs the whole landing sequence to line up and descend.
-			const bool joins_landing_sequence = isFixedWing() && hasMissionLandStart()
-							    && plan.first_mission_item_index >= _mission.land_start_index;
+			const bool joins_landing_sequence = hasMissionLandStart() && plan.first_mission_item_index >= _mission.land_start_index;
+			bool can_join = true;
 
-			if (!joins_landing_sequence) {
+			if (joins_landing_sequence) {
+				// A fixed-wing landing needs the full approach to line up and descend.
+				const vehicle_status_s &status = *_navigator->get_vstatus();
+				const bool in_forward_flight = isFixedWing() || status.in_transition_to_fw
+							       || plan.vtol_transition_action == mission_route::VtolTransitionAction::kFrontTransition;
+				const mission_item_s *land_item = _navigator->get_mission_route_cache().missionItem(_mission.land_index);
+				const bool vtol_landing = status.is_vtol && (_navigator->get_nav_force_vt_param()
+							  || (land_item && land_item->nav_cmd == NAV_CMD_VTOL_LAND));
+				can_join = !in_forward_flight || vtol_landing;
+			}
+
+			if (can_join) {
 				applyRouteJoin(plan);
 			}
 
@@ -156,6 +166,8 @@ mission_route::FailureReason Mission::planRouteJoin(mission_route::MissionResume
 	request.mission_index = _mission.current_seq;
 	request.active_jump_anchor = _active_jump_anchor;
 	request.is_fixed_wing = isFixedWing();
+	request.is_vtol = _navigator->get_vstatus()->is_vtol;
+	request.in_transition_to_fw = _navigator->get_vstatus()->in_transition_to_fw;
 	request.projection_search_distance_m = request.is_fixed_wing ? _param_mis_fw_seg_dist.get()
 					       : _param_mis_mc_seg_dist.get();
 	request.fw_u_turn_penalty_m = _param_mis_fw_uturn_pen.get();
@@ -191,6 +203,7 @@ void Mission::applyRouteJoin(const mission_route::MissionResumePlan &plan)
 	}
 
 	_route_join_position = plan.join_position;
+	_route_join_transition = plan.vtol_transition_action;
 
 	PX4_DEBUG("Mission route join: target=%d", static_cast<int>(plan.first_mission_item_index));
 

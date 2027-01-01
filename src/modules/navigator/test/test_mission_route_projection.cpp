@@ -1412,18 +1412,7 @@ TEST_F(MissionRouteProjectionEdgeCaseTest, MissionLoadFailureIsFatal)
 	EXPECT_EQ(distance_summary.route_end_index, -1);
 }
 
-// ---- VTOL segment state ----
-
-static mission_route::Segment makeRouteSegment(int32_t start_idx, int32_t end_idx, int32_t jump_item_index = -1)
-{
-	mission_route::Segment segment{};
-	segment.start.idx = start_idx;
-	segment.start.nav_cmd = NAV_CMD_WAYPOINT;
-	segment.end.idx = end_idx;
-	segment.end.nav_cmd = NAV_CMD_WAYPOINT;
-	segment.jump_item_index = jump_item_index;
-	return segment;
-}
+// ---- VTOL mode at mission items ----
 
 // Mission with a front transition before wp 3 and a back transition before wp 5.
 static std::vector<mission_item_s> missionWithTransitions()
@@ -1439,33 +1428,34 @@ static std::vector<mission_item_s> missionWithTransitions()
 }
 
 // A preceding transition defines the mode; an undefined prefix uses the next transition.
-TEST_F(MissionRouteProjectionTestBase, VtolStateForSegmentUsesLastTransitionBeforeSegment)
+TEST_F(MissionRouteProjectionTestBase, VtolStateBeforeItemUsesLastTransition)
 {
 	VectorProvider provider = makeRouteProvider(missionWithTransitions(), {});
 
-	EXPECT_EQ(mission_route::vtolStateForSegment(provider, makeRouteSegment(0, 1)), kVtolMc);
-	EXPECT_EQ(mission_route::vtolStateForSegment(provider, makeRouteSegment(1, 3)), kVtolFw);
-	EXPECT_EQ(mission_route::vtolStateForSegment(provider, makeRouteSegment(3, 5)), kVtolMc);
+	EXPECT_EQ(mission_route::vtolStateBeforeItem(provider, 1), kVtolMc);
+	EXPECT_EQ(mission_route::vtolStateBeforeItem(provider, 3), kVtolFw);
+	EXPECT_EQ(mission_route::vtolStateBeforeItem(provider, 5), kVtolMc);
+	EXPECT_EQ(mission_route::vtolStateBeforeItem(provider, provider.missionCount()), kVtolMc);
 }
 
-// Invalid or out-of-range segments have no defined mode.
-TEST_F(MissionRouteProjectionTestBase, VtolStateForSegmentIsUndefinedForInvalidSegments)
+TEST_F(MissionRouteProjectionTestBase, VtolStateBeforeItemRejectsInvalidIndices)
 {
 	VectorProvider provider = makeRouteProvider(missionWithTransitions(), {});
 
-	EXPECT_EQ(mission_route::vtolStateForSegment(provider, mission_route::Segment{}), kVtolUndefined);
-	EXPECT_EQ(mission_route::vtolStateForSegment(provider, makeRouteSegment(3, 99)), kVtolUndefined);
-	EXPECT_EQ(mission_route::vtolStateForSegment(provider, makeRouteSegment(3, 1, 99)), kVtolUndefined);
+	EXPECT_EQ(mission_route::vtolStateBeforeItem(provider, -1), kVtolUndefined);
+	EXPECT_EQ(mission_route::vtolStateBeforeItem(provider, 99), kVtolUndefined);
+	EXPECT_EQ(mission_route::vtolStateBeforeItem(provider, 1, -2), kVtolUndefined);
+	EXPECT_EQ(mission_route::vtolStateBeforeItem(provider, 1, 99), kVtolUndefined);
 }
 
 // An unreadable item is skipped and the scan continues toward the route start.
-TEST_F(MissionRouteProjectionTestBase, VtolStateForSegmentSkipsUnreadableItems)
+TEST_F(MissionRouteProjectionTestBase, VtolStateBeforeItemSkipsUnreadableItems)
 {
 	VectorProvider provider = makeRouteProvider(missionWithTransitions(), {});
 	provider.setMissionLoadFailures({4});
 
 	// The back transition at 4 is unreadable, so the front transition at 2 wins.
-	EXPECT_EQ(mission_route::vtolStateForSegment(provider, makeRouteSegment(3, 5)), kVtolFw);
+	EXPECT_EQ(mission_route::vtolStateBeforeItem(provider, 5), kVtolFw);
 }
 
 TEST_F(MissionRouteProjectionTestBase, InvalidTransitionTargetLeavesModeUndefined)
@@ -1481,12 +1471,9 @@ TEST_F(MissionRouteProjectionTestBase, InvalidTransitionTargetLeavesModeUndefine
 			makePositionItemFromOffset(kBaseLat, kBaseLon, 100.f, 0.f, kAlt),
 			makeVtolTransitionItem(kVtolFw),
 		});
-		mission_route::Segment segment{};
-		segment.start = {0, NAV_CMD_WAYPOINT};
-		segment.end = {3, NAV_CMD_WAYPOINT};
 
 		// A malformed last transition blocks both an older mode and inference from a later transition.
-		EXPECT_EQ(mission_route::vtolStateForSegment(provider, segment), kVtolUndefined);
+		EXPECT_EQ(mission_route::vtolStateBeforeItem(provider, 3), kVtolUndefined);
 	}
 }
 
@@ -1502,11 +1489,8 @@ TEST_F(MissionRouteProjectionTestBase, InvalidNextTransitionLeavesPrefixUndefine
 			invalid_transition,
 			makeVtolTransitionItem(kVtolFw),
 		});
-		mission_route::Segment segment{};
-		segment.start = {0, NAV_CMD_WAYPOINT};
-		segment.end = {1, NAV_CMD_WAYPOINT};
 
-		EXPECT_EQ(mission_route::vtolStateForSegment(provider, segment), kVtolUndefined);
+		EXPECT_EQ(mission_route::vtolStateBeforeItem(provider, 1), kVtolUndefined);
 	}
 }
 
@@ -1521,11 +1505,8 @@ TEST_F(MissionRouteProjectionTestBase, RepeatedTransitionsPreserveEstablishedMod
 			makeVtolTransitionItem(target_state),
 			makePositionItemFromOffset(kBaseLat, kBaseLon, 200.f, 0.f, kAlt),
 		});
-		mission_route::Segment segment{};
-		segment.start = {0, NAV_CMD_WAYPOINT};
-		segment.end = {2, NAV_CMD_WAYPOINT};
 
-		EXPECT_EQ(mission_route::vtolStateForSegment(provider, segment), target_state);
+		EXPECT_EQ(mission_route::vtolStateBeforeItem(provider, 2), target_state);
 	}
 }
 
@@ -1542,11 +1523,8 @@ TEST_F(MissionRouteProjectionTestBase, LookaheadStopsAtExecutionBoundary)
 			makeVtolTransitionItem(kVtolFw),
 			makePositionItemFromOffset(kBaseLat, kBaseLon, 300.f, 0.f, kAlt),
 		});
-		mission_route::Segment segment{};
-		segment.start = {0, NAV_CMD_WAYPOINT};
-		segment.end = {1, NAV_CMD_WAYPOINT};
 
-		EXPECT_EQ(mission_route::vtolStateForSegment(provider, segment), kVtolUndefined);
+		EXPECT_EQ(mission_route::vtolStateBeforeItem(provider, 1), kVtolUndefined);
 	}
 }
 
@@ -1571,13 +1549,10 @@ TEST_F(MissionRouteProjectionTestBase, LookaheadContinuesPastActiveAndExhaustedJ
 
 			mission.push_back(makePositionItemFromOffset(kBaseLat, kBaseLon, 200.f, 0.f, kAlt));
 			const VectorProvider provider = makeRouteProvider(mission);
-			mission_route::Segment segment{};
-			segment.start = {0, NAV_CMD_WAYPOINT};
-			segment.end = {1, NAV_CMD_WAYPOINT};
 			const uint8_t expected_state = target_state == kVtolUndefined ? kVtolUndefined
 						       : (target_state == kVtolFw ? kVtolMc : kVtolFw);
 
-			EXPECT_EQ(mission_route::vtolStateForSegment(provider, segment), expected_state);
+			EXPECT_EQ(mission_route::vtolStateBeforeItem(provider, 1), expected_state);
 		}
 	}
 }
@@ -1592,22 +1567,19 @@ TEST_F(MissionRouteProjectionTestBase, LookaheadStopsAtUnreadableItem)
 		speed_change,
 		makeVtolTransitionItem(kVtolFw),
 	});
-	mission_route::Segment segment{};
-	segment.start = {0, NAV_CMD_WAYPOINT};
-	segment.end = {1, NAV_CMD_WAYPOINT};
 
 	// Non-mode commands are transparent when their contents are available.
-	EXPECT_EQ(mission_route::vtolStateForSegment(provider, segment), kVtolMc);
+	EXPECT_EQ(mission_route::vtolStateBeforeItem(provider, 1), kVtolMc);
 
-	// Index 0 sits before the segment end: an unreadable lookback also blocks lookahead.
+	// Index 0 precedes the requested item. An unreadable lookback also blocks lookahead.
 	for (const int index : {0, 1, 2}) {
 		SCOPED_TRACE(index);
 		provider.setMissionLoadFailures({index});
-		EXPECT_EQ(mission_route::vtolStateForSegment(provider, segment), kVtolUndefined);
+		EXPECT_EQ(mission_route::vtolStateBeforeItem(provider, 1), kVtolUndefined);
 	}
 }
 
-// VTOL_TAKEOFF implicitly enters FW; a later explicit transition still takes precedence.
+// VTOL_TAKEOFF implicitly enters FW until the next explicit transition.
 TEST_F(MissionRouteProjectionTestBase, VtolTakeoffSetsFwUntilNextExplicitTransition)
 {
 	const VectorProvider provider = makeRouteProvider({
@@ -1617,15 +1589,11 @@ TEST_F(MissionRouteProjectionTestBase, VtolTakeoffSetsFwUntilNextExplicitTransit
 		makeVtolTransitionItem(kVtolMc),
 		makePositionItemFromOffset(kBaseLat, kBaseLon, 200.f, 0.f, kAlt),
 	});
-	mission_route::Segment segment{};
-	segment.start = {1, NAV_CMD_VTOL_TAKEOFF};
-	segment.end = {2, NAV_CMD_WAYPOINT};
 
-	EXPECT_EQ(mission_route::vtolStateForSegment(provider, segment), kVtolFw);
-
-	segment.start = segment.end;
-	segment.end = {4, NAV_CMD_WAYPOINT};
-	EXPECT_EQ(mission_route::vtolStateForSegment(provider, segment), kVtolMc);
+	EXPECT_EQ(mission_route::vtolStateBeforeItem(provider, 1), kVtolMc);
+	EXPECT_EQ(mission_route::vtolStateBeforeItem(provider, 2), kVtolFw);
+	EXPECT_EQ(mission_route::vtolStateBeforeItem(provider, 3), kVtolFw);
+	EXPECT_EQ(mission_route::vtolStateBeforeItem(provider, 4), kVtolMc);
 }
 
 // Include transitions after the jump source, but exclude commands that follow DO_JUMP itself.
@@ -1644,12 +1612,8 @@ TEST_F(MissionRouteProjectionTestBase, JumpStateIncludesTransitionsAfterSourceWa
 			makeVtolTransitionItem(previous_state), // Runs only after the jump has finished.
 			makePositionItemFromOffset(kBaseLat, kBaseLon, 200.f, 0.f, kAlt),
 		});
-		mission_route::Segment segment{};
-		segment.start = {2, NAV_CMD_WAYPOINT};
-		segment.end = {1, NAV_CMD_WAYPOINT};
-		segment.jump_item_index = 5;
 
-		EXPECT_EQ(mission_route::vtolStateForSegment(provider, segment), target_state);
+		EXPECT_EQ(mission_route::vtolStateBeforeItem(provider, 1, 5), target_state);
 	}
 }
 
@@ -1666,12 +1630,8 @@ TEST_F(MissionRouteProjectionTestBase, JumpTargetTransitionOverridesSourceState)
 			makePositionItemFromOffset(kBaseLat, kBaseLon, 100.f, 0.f, kAlt),
 			makeDoJump(0, 2),
 		});
-		mission_route::Segment segment{};
-		segment.start = {3, NAV_CMD_WAYPOINT};
-		segment.end = {1, NAV_CMD_WAYPOINT};
-		segment.jump_item_index = 4;
 
-		EXPECT_EQ(mission_route::vtolStateForSegment(provider, segment), target_state);
+		EXPECT_EQ(mission_route::vtolStateBeforeItem(provider, 1, 4), target_state);
 	}
 }
 
@@ -1688,12 +1648,8 @@ TEST_F(MissionRouteProjectionTestBase, JumpTargetWithoutTransitionKeepsSourceSta
 		makePositionItemFromOffset(kBaseLat, kBaseLon, 100.f, 0.f, kAlt),
 		makeDoJump(1, 2),
 	});
-	mission_route::Segment segment{};
-	segment.start = {4, NAV_CMD_WAYPOINT};
-	segment.end = {2, NAV_CMD_WAYPOINT};
-	segment.jump_item_index = 5;
 
-	EXPECT_EQ(mission_route::vtolStateForSegment(provider, segment), kVtolFw);
+	EXPECT_EQ(mission_route::vtolStateBeforeItem(provider, 2, 5), kVtolFw);
 }
 
 // Takeoff and items 1/2 share latitude/longitude. Item 2 starts the first horizontal leg,
