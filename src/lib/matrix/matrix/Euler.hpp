@@ -83,7 +83,8 @@ public:
 	*/
 	Euler(const Dcm<Type> &dcm)
 	{
-		theta() = std::asin(-dcm(2, 0));
+		const Type sin_theta = -dcm(2, 0);
+		theta() = std::asin(sin_theta > Type(1) ? Type(1) : (sin_theta < Type(-1) ? Type(-1) : sin_theta));
 
 		if ((std::fabs(theta() - Type(M_PI / 2))) < Type(1.0e-3)) {
 			phi() = 0;
