@@ -488,7 +488,7 @@ TEST(ULogMessages, RemoveLoggedSerialization)
 	msg.msg_id = 42;
 	msg.msg_size = sizeof(msg.msg_id);
 
-	EXPECT_EQ(msg.msg_id, 42);
+	EXPECT_EQ(static_cast<uint16_t>(msg.msg_id), 42);
 	EXPECT_EQ(msg.msg_size, 2);
 }
 
@@ -554,7 +554,7 @@ TEST(ULogMessages, LoggingSerialization)
 	msg.msg_size = sizeof(msg.log_level) + sizeof(msg.timestamp) + len;
 
 	EXPECT_EQ(msg.log_level, 6);
-	EXPECT_EQ(msg.timestamp, 5000000ULL);
+	EXPECT_EQ(static_cast<uint64_t>(msg.timestamp), 5000000ULL);
 	EXPECT_EQ(memcmp(msg.message, "test message", len), 0);
 }
 
@@ -640,7 +640,7 @@ TEST(ULogMessages, DropoutSerialization)
 	ulog_message_dropout_s msg = {};
 	msg.duration = 150;
 
-	EXPECT_EQ(msg.duration, 150);
+	EXPECT_EQ(static_cast<uint16_t>(msg.duration), 150);
 	EXPECT_EQ(msg.msg_size, sizeof(uint16_t));
 }
 

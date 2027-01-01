@@ -101,8 +101,8 @@ protected:
 		ASSERT_EQ(sent_chunks.size(), count);
 
 		for (size_t i = 0; i < count; ++i) {
-			EXPECT_NE(sent_chunks[i].id, 0) << "the sender never uses id 0, which marks a STATUSTEXT that is not chunked";
-			EXPECT_EQ(sent_chunks[i].id, sent_chunks.front().id);
+			EXPECT_NE(static_cast<uint16_t>(sent_chunks[i].id), 0) << "the sender never uses id 0, which marks a STATUSTEXT that is not chunked";
+			EXPECT_EQ(static_cast<uint16_t>(sent_chunks[i].id), static_cast<uint16_t>(sent_chunks.front().id));
 			EXPECT_EQ(sent_chunks[i].chunk_seq, i);
 			const bool has_nul = memchr(sent_chunks[i].text, '\0', chunk_size) != nullptr;
 			EXPECT_EQ(has_nul, i == count - 1) << "chunk " << i;
@@ -175,7 +175,7 @@ TEST_F(MavlinkStatustextStreamTest, IdSkipsZeroWhenItWraps)
 	for (size_t i = 1; i < sent_chunks.size(); ++i) {
 		const uint16_t previous = sent_chunks[i - 1].id;
 		wrapped |= previous == UINT16_MAX;
-		ASSERT_EQ(sent_chunks[i].id, previous == UINT16_MAX ? 1 : previous + 1) << "message " << i;
+		ASSERT_EQ(static_cast<uint16_t>(sent_chunks[i].id), previous == UINT16_MAX ? 1 : previous + 1) << "message " << i;
 	}
 
 	EXPECT_TRUE(wrapped);

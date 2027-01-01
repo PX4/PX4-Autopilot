@@ -72,6 +72,9 @@ endif()
 # 128/256/512-point complex tables behind GyroFFT's real transforms.
 target_compile_definitions(cmsis_dsp PRIVATE ARM_MATH_LOOPUNROLL)
 
+# CMSIS-DSP shifts negative values left, which every supported compiler handles as intended.
+target_compile_options(cmsis_dsp PRIVATE $<$<CONFIG:UndefinedBehaviorSanitizer>:-fno-sanitize=shift>)
+
 target_compile_options(cmsis_dsp PRIVATE ${MAX_CUSTOM_OPT_LEVEL} $<$<COMPILE_LANGUAGE:C>:-Wno-nested-externs>)
 
 # The full Arm tables are the numerical reference for the compact ones.

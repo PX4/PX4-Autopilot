@@ -70,7 +70,7 @@
 class MissionBaseTestPeer : public MissionBase
 {
 public:
-	explicit MissionBaseTestPeer(Navigator *navigator = nullptr) : MissionBase(navigator, 8, 0) {}
+	explicit MissionBaseTestPeer(Navigator *navigator) : MissionBase(navigator, 8, 0) {}
 
 	void setActiveMissionItems() override { ++mission_items_set_count; }
 	bool setNextMissionItem() override { return false; }
@@ -221,6 +221,9 @@ private:
 
 class IgnoreDoJumpMissionBaseTestPeer : public MissionBaseTestPeer
 {
+public:
+	using MissionBaseTestPeer::MissionBaseTestPeer;
+
 protected:
 	MissionTraversalType traversalType() const override
 	{
@@ -263,13 +266,15 @@ static mission_item_s makeVtolTransitionItem(int transition_mode)
 class MissionBaseTraversalTest : public NavigatorDatamanTestBase
 {
 protected:
-	MissionBaseTestPeer mission_base{};
+	Navigator _navigator{};
+	MissionBaseTestPeer mission_base{&_navigator};
 };
 
 class IgnoreDoJumpMissionBaseTraversalTest : public NavigatorDatamanTestBase
 {
 protected:
-	IgnoreDoJumpMissionBaseTestPeer mission_base{};
+	Navigator _navigator{};
+	IgnoreDoJumpMissionBaseTestPeer mission_base{&_navigator};
 };
 
 class MissionBaseTestNavigator : public Navigator
@@ -2026,7 +2031,8 @@ protected:
 		_land_detected_pub.publish(land_detected);
 	}
 
-	MissionBaseTestPeer mission_base{};
+	Navigator _navigator{};
+	MissionBaseTestPeer mission_base{&_navigator};
 	uORB::Publication<vehicle_land_detected_s> _land_detected_pub{ORB_ID(vehicle_land_detected)};
 };
 

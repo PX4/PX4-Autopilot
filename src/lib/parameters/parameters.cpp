@@ -1343,14 +1343,8 @@ param_import_internal(int fd)
 						decoder.total_document_size, decoder.total_decoded_size);
 				}
 
-			} else if (result == -ENODATA) {
-				// silently retry as a precaution unless this is our last attempt
-				if (attempt == MAX_ATTEMPTS) {
-					PX4_DEBUG("BSON: no data");
-					return 0;
-				}
-
 			} else {
+				// Blank storage was handled above. An erased type byte inside a document means corruption.
 				PX4_ERR("param import failed (%d) attempt %d", result, attempt);
 			}
 
