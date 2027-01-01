@@ -4526,7 +4526,7 @@ void MavlinkReceiver::update_message_statistics(const mavlink_message_t &message
 	}
 
 	if (_received_msg_stats) {
-		const hrt_abstime now_ms = hrt_absolute_time() / 1000;
+		const uint32_t now_ms = hrt_absolute_time() / 1000;
 
 		int msg_stats_slot = -1;
 		bool reset_stats = false;
@@ -4544,11 +4544,21 @@ void MavlinkReceiver::update_message_statistics(const mavlink_message_t &message
 
 		// otherwise find oldest or empty slot
 		if (msg_stats_slot < 0) {
-			uint32_t oldest_slot_time_ms = 0;
+			uint32_t oldest_age_ms = 0;
 
 			for (int stat_slot = 0; stat_slot < MAX_MSG_STAT_SLOTS; stat_slot++) {
-				if (_received_msg_stats[stat_slot].last_time_received_ms <= oldest_slot_time_ms) {
-					oldest_slot_time_ms = _received_msg_stats[stat_slot].last_time_received_ms;
+				const uint32_t last_ms = _received_msg_stats[stat_slot].last_time_received_ms;
+
+				if (last_ms == 0) {
+					msg_stats_slot = stat_slot;
+					break;
+				}
+
+				// Compare ages so the oldest slot wins even across the 32-bit millisecond wrap.
+				const uint32_t age_ms = now_ms - last_ms;
+
+				if (age_ms >= oldest_age_ms) {
+					oldest_age_ms = age_ms;
 					msg_stats_slot = stat_slot;
 				}
 			}
@@ -4558,10 +4568,11 @@ void MavlinkReceiver::update_message_statistics(const mavlink_message_t &message
 
 		if (msg_stats_slot >= 0) {
 			if (!reset_stats) {
-				if ((_received_msg_stats[msg_stats_slot].last_time_received_ms != 0)
-				    && (now_ms > _received_msg_stats[msg_stats_slot].last_time_received_ms)) {
+				const uint32_t last_ms = _received_msg_stats[msg_stats_slot].last_time_received_ms;
+				const uint32_t interval_ms = now_ms - last_ms;
 
-					float rate = 1000.f / (now_ms - _received_msg_stats[msg_stats_slot].last_time_received_ms);
+				if (last_ms != 0 && interval_ms > 0) {
+					const float rate = 1000.f / interval_ms;
 
 					if (PX4_ISFINITE(_received_msg_stats[msg_stats_slot].avg_rate_hz)) {
 						_received_msg_stats[msg_stats_slot].avg_rate_hz = 0.9f * _received_msg_stats[msg_stats_slot].avg_rate_hz + 0.1f * rate;
