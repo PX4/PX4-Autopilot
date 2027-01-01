@@ -230,12 +230,21 @@ gdal_translate -projwin 8.48 47.44 8.61 47.35 Copernicus_DSM_COG_10_N47_00_E008_
 Files in other formats, with other sample types or without an EPSG code can be converted with `gdalwarp -t_srs EPSG:4326 -ot Float32 in.tif out.tif`.
 
 ::: info
-Terrain support is optional and only available in SITL, not when [running SIH on flight controller hardware](#sih-on-flight-controller-hardware).
-The [prebuilt](../simulation/px4_sitl_prebuilt_packages.md) `px4` package for Ubuntu 24.04 and the `px4io/px4-sitl` container are built with it.
-Ubuntu 22.04 does not support it, either in the package or when building from source.
-Without it, SIH reports an error and does not start if `PX4_SIH_TERRAIN` is set.
-When building from source, the [setup scripts](../dev_setup/dev_env.md) install the required libraries (on macOS, use the `--sim-tools` option).
-The CMake output shows `SIH terrain (DEM) support enabled` when it is available.
+Terrain support has to be built into PX4, and is only used if `PX4_SIH_TERRAIN` is set.
+If `PX4_SIH_TERRAIN` is set but PX4 was built without terrain support, SIH reports an error and does not start.
+
+Terrain support is built into:
+
+- The [prebuilt](../simulation/px4_sitl_prebuilt_packages.md) `px4` package for Ubuntu 24.04, and the `px4io/px4-sitl` container.
+- SITL builds from source, if CMake finds _libtiff_, _libgeotiff_ and _PROJ_.
+  The [setup scripts](../dev_setup/dev_env.md) install these libraries (on macOS, use the `--sim-tools` option).
+  The CMake output shows `SIH terrain (DEM) support enabled` if they are found.
+
+It is not built into the `px4` package for Ubuntu 22.04, source builds on Ubuntu 22.04, or firmware for [flight controller hardware](#sih-on-flight-controller-hardware).
+
+If PX4 is built with terrain support it needs the libraries whenever it starts, even if `PX4_SIH_TERRAIN` is not set.
+To run it on a computer that does not have them, build it without terrain support using `make px4_sitl_sih CMAKE_ARGS=-DSIH_TERRAIN=OFF`.
+Later builds keep this setting until you build with `CMAKE_ARGS=-DSIH_TERRAIN=ON`.
 :::
 
 ### ROS 2 Integration
