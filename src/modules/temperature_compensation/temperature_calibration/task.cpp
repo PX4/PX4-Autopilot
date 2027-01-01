@@ -127,8 +127,8 @@ void TemperatureCalibration::task_main()
 	param_get(param_find("SYS_CAL_TMAX"), &max_start_temp);
 
 	//init calibrators
-	TemperatureCalibrationBase *calibrators[3] {};
-	bool error_reported[3] {};
+	TemperatureCalibrationBase *calibrators[4] {};
+	bool error_reported[4] {};
 	int num_calibrators = 0;
 
 	if (_accel) {
