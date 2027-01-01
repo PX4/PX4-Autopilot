@@ -5,7 +5,7 @@
 Mission route planning lets a vehicle use the uploaded mission as a _route_: the path through the position items of the mission, up to the first landing item.
 Two features use the route:
 
-- [Smart mission rejoin](#smart-mission-rejoin), for multicopters: rejoin the mission after leaving it, for example after manual repositioning or a GoTo.
+- [Smart mission rejoin](#smart-mission-rejoin), for multicopters and fixed-wings: rejoin the mission after leaving it, for example after manual repositioning or a GoTo.
   Enable it with [MIS_ROUTE_JOIN](../advanced_config/parameter_reference.md#MIS_ROUTE_JOIN) (off by default).
 - [Route-following Return](#route-following-return), for multicopters and fixed-wings: follow the mission route to a [rally point](../flying/plan_safety_points.md), to the mission landing, or back to Home.
   Select it with [RTL_TYPE=7](../flight_modes/return.md#rtl_type_7).
@@ -14,7 +14,7 @@ Two features use the route:
 
 ### Smart Mission Rejoin {#quick-start-rejoin}
 
-Smart mission rejoin changes where a multicopter continues when Mission mode starts or resumes in the air.
+Smart mission rejoin changes where a vehicle continues when Mission mode starts or resumes in the air.
 Without it, the vehicle flies straight to the current mission item: the one it was flying to when it left the mission.
 With it, the vehicle flies to a point on a nearby mission leg, the _branch-in point_, and continues the mission from there.
 
@@ -27,13 +27,17 @@ When Mission resumes, the vehicle joins that later leg and skips the legs in bet
    SITL builds include it, but most flight controller builds do not: without it the parameters below do not exist.
 2. Set [MIS_ROUTE_JOIN](../advanced_config/parameter_reference.md#MIS_ROUTE_JOIN) to `1`.
 
-Only multicopters rejoin, including helicopters and coaxials, which report as rotary wing.
-Other vehicles, including VTOL vehicles in hover, resume the mission as they do without smart rejoin.
+Multicopters, including helicopters and coaxials, and fixed-wings rejoin.
+Other vehicles, including VTOL vehicles in every flight phase, resume the mission as they do without smart rejoin.
 
 #### Tune
 
 [MIS_MC_SEG_DIST](../advanced_config/parameter_reference.md#MIS_MC_SEG_DIST) (default 30 m) sets how strongly the vehicle keeps to the leg it was flying.
 A leg is a candidate when it is at most this much farther from the vehicle than the nearest leg, and the leg the vehicle was flying wins among the candidates.
+
+A fixed-wing uses [MIS_FW_SEG_DIST] (default 150 m) instead.
+Set it above [NAV_LOITER_RAD]: otherwise a vehicle on a circle can join another leg than the one it was flying.
+After an aborted landing it could then repeat a part of the mission instead of the landing.
 
 - Larger: the vehicle keeps to the leg it was flying, even when another leg is closer.
 - Smaller: the vehicle joins the nearest leg; `0` always joins the nearest leg.
@@ -48,12 +52,16 @@ These parameters also act on the rejoin:
 
 | Parameter          | Effect on the rejoin                                                                                           |
 | ------------------ | -------------------------------------------------------------------------------------------------------------- |
-| [NAV_ACC_RAD]      | A vehicle closer than this to the landing it joins lands directly, without climbing back first.                |
-| [NAV_MC_ALT_RAD]   | A vehicle more than this below the branch-in point climbs in place first.                                      |
+| [NAV_ACC_RAD]      | A multicopter closer than this to the landing it joins lands directly, without climbing back first.            |
+| [NAV_MC_ALT_RAD]   | A multicopter more than this below the branch-in point climbs in place first.                                  |
+| [NAV_FW_ALT_RAD]   | The same for a fixed-wing, which climbs on a circle.                                                           |
+| [MIS_FW_UTURN_PEN] | A fixed-wing uses this penalty on a `DO_JUMP` leg with no repeats left. See [Fixed-Wing](#rejoin-fixed-wing).  |
 | [GF_CONT_H_MARGIN] | The leg to the branch-in point keeps this distance from the geofence; see [Geofence Checks](#geofence-checks). |
 
 [NAV_ACC_RAD]: ../advanced_config/parameter_reference.md#NAV_ACC_RAD
 [NAV_MC_ALT_RAD]: ../advanced_config/parameter_reference.md#NAV_MC_ALT_RAD
+[NAV_FW_ALT_RAD]: ../advanced_config/parameter_reference.md#NAV_FW_ALT_RAD
+[NAV_LOITER_RAD]: ../advanced_config/parameter_reference.md#NAV_LOITER_RAD
 [GF_CONT_H_MARGIN]: ../advanced_config/parameter_reference.md#GF_CONT_H_MARGIN
 
 #### When to Keep It Off
@@ -65,7 +73,7 @@ These parameters also act on the rejoin:
 #### Messages
 
 - `Rejoining mission route`: the vehicle flies to the branch-in point.
-- `Route rejoin unavailable, holding`: the vehicle brakes and holds in Mission mode.
+- `Route rejoin unavailable, holding`: the vehicle holds in Mission mode.
   A hold that ends within two seconds has no message, as in Return.
 
 ### Route-Following Return {#quick-start-return}
@@ -133,6 +141,8 @@ The rest of this page explains each rule:
 - [Parameters and Build Configuration](#parameters-and-build-configuration): adding the route cache to a flight controller build.
 
 ## Smart Mission Rejoin {#smart-mission-rejoin}
+
+This section describes a multicopter; [Fixed-Wing](#rejoin-fixed-wing) lists what a fixed-wing does differently.
 
 When Mission mode resumes a mission in flight with smart rejoin enabled, the vehicle:
 
@@ -218,9 +228,31 @@ Outside that radius, for example after a GoTo during a paused descent, Mission [
 
 ### Camera Surveys {#camera-surveys}
 
-A camera survey paused while triggering is joined too: the vehicle does not fly back to the previous survey waypoint, as it does without smart rejoin.
-The camera restarts only when the vehicle reaches the joined mission item, so the rest of the paused survey leg has no images.
-Keep smart rejoin off for camera surveys.
+We recommend leaving smart rejoin off for camera surveys because resuming a paused survey can leave gaps in the images.
+With smart rejoin enabled, the vehicle skips the flight back to the previous survey waypoint.
+The camera starts taking photos again only when the vehicle reaches the mission item it rejoins.
+
+### Fixed-Wing {#rejoin-fixed-wing}
+
+A fixed-wing rejoins like a multicopter, with these differences:
+
+- It climbs, descends and holds on a circle, which is not checked against the geofence.
+  It climbs first if it is more than [NAV_FW_ALT_RAD] below the branch-in point.
+  If it arrives there more than [NAV_FW_ALT_RAD] too high, it circles down first.
+- Near the `TAKEOFF` item it joins at the altitude of that item: from above it descends to it, from below it first climbs on a circle where it is.
+  Gain a safe height before you switch to Mission.
+- A fixed-wing needs the full landing sequence to line up and descend.
+  The sequence starts at `DO_LAND_START`.
+  Without that marker, it starts at the landing item.
+  If the rejoin would target an item in the sequence, the aircraft flies to the current mission item instead.
+- It does not join a mission with a [terrain-relative](../flight_modes_fw/mission.md#terrain-relative-altitude) item, because the altitude of that item is not known in advance.
+  The vehicle flies to the current mission item, as without smart rejoin.
+- [MIS_FW_UTURN_PEN] affects smart rejoin only on the [jump leg of a `DO_JUMP` loop](#do-jump-loops) with no repeats left.
+  The aircraft compares flying the loop again with returning to the waypoint before the jump.
+  It adds the penalty to the distance for the direction that requires a U-turn.
+  For example, if returning requires a U-turn and flying the loop adds 400 m, the default penalty of 4000 m favours the loop.
+  When the aircraft is farther from the route than the waypoint acceptance radius (minimum 5 m), the penalty does not affect the choice.
+- It does not join during the climbout of [Takeoff mode](../flight_modes_fw/takeoff.md): Mission then starts as without smart rejoin.
 
 ## Route-Following Return {#route-following-return}
 
@@ -611,14 +643,14 @@ It flies that path at the approach altitude.
 
 ## Parameters and Build Configuration
 
-| Setting            | Purpose                                                               | Default |
-| ------------------ | --------------------------------------------------------------------- | ------- |
-| [MIS_ROUTE_JOIN]   | Enable smart rejoin when Mission resumes a mission in flight.         | `0`     |
-| [MIS_MC_SEG_DIST]  | Multicopter: search margin for the leg to rejoin, also for Return.    | 30 m    |
-| [MIS_FW_SEG_DIST]  | Fixed-wing: search margin for the leg that Return joins.              | 150 m   |
-| [MIS_FW_UTURN_PEN] | Fixed-wing: extra route length that Return accepts to avoid a U-turn. | 4000 m  |
-| [RTL_TYPE]         | `7` selects route-following Return.                                   | `0`     |
-| [RTL_RP_SEG_DIST]  | Search margin for the leg next to each rally point.                   | 30 m    |
+| Setting            | Purpose                                                            | Default |
+| ------------------ | ------------------------------------------------------------------ | ------- |
+| [MIS_ROUTE_JOIN]   | Enable smart rejoin when Mission resumes a mission in flight.      | `0`     |
+| [MIS_MC_SEG_DIST]  | Multicopter: search margin for the leg to rejoin, also for Return. | 30 m    |
+| [MIS_FW_SEG_DIST]  | Fixed-wing: search margin for the leg to rejoin, also for Return.  | 150 m   |
+| [MIS_FW_UTURN_PEN] | Fixed-wing: extra route length accepted to avoid a U-turn.         | 4000 m  |
+| [RTL_TYPE]         | `7` selects route-following Return.                                | `0`     |
+| [RTL_RP_SEG_DIST]  | Search margin for the leg next to each rally point.                | 30 m    |
 
 [MIS_ROUTE_JOIN]: ../advanced_config/parameter_reference.md#MIS_ROUTE_JOIN
 [MIS_MC_SEG_DIST]: ../advanced_config/parameter_reference.md#MIS_MC_SEG_DIST

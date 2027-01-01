@@ -88,6 +88,24 @@ For more information about mission planning, see:
 - [Mission Planning](../flying/missions.md)
 - [Plan View](https://docs.qgroundcontrol.com/master/en/qgc-user-guide/plan_view/plan_view.html) (_QGroundControl_ User Guide)
 
+## Smart Mission Rejoin {#smart-mission-rejoin}
+
+<Badge type="tip" text="main (PX4 v2.0)" />
+
+Enable [MIS_ROUTE_JOIN](../advanced_config/parameter_reference.md#MIS_ROUTE_JOIN) to rejoin the uploaded route when Mission mode resumes a mission while airborne, for example after a GoTo.
+This parameter is available only in firmware built with the [mission route cache](../concept/mission_route_planning.md#parameters-and-build-configuration).
+The first start in the air joins the route too, so a vehicle that took off next to a later leg can skip most of the mission.
+
+The aircraft does not rejoin the landing sequence or a mission with a [terrain-relative](#terrain-relative-altitude) item.
+It flies to the current mission item instead.
+If the mission passes its [feasibility checks](#mission-feasibility-checks) but no checked path reaches the route, the vehicle circles in Mission mode and retries until it can rejoin.
+
+We recommend leaving smart rejoin off for [camera surveys](../concept/mission_route_planning.md#camera-surveys) because the aircraft skips the flight back to the previous waypoint.
+If you pause while the camera is taking photos, this can leave a gap in the survey.
+
+See the [Quick Start](../concept/mission_route_planning.md#quick-start) for setup and tuning.
+The [Fixed-Wing section](../concept/mission_route_planning.md#rejoin-fixed-wing) explains how [MIS_FW_UTURN_PEN](../advanced_config/parameter_reference.md#MIS_FW_UTURN_PEN) affects rejoining a `DO_JUMP` loop.
+
 ## Mission Feasibility Checks
 
 PX4 runs some basic sanity checks to determine if a mission is feasible when it is uploaded and before executing a mission.

@@ -299,6 +299,10 @@ void Mission::setActiveMissionItems()
 	position_setpoint_triplet_s *pos_sp_triplet = _navigator->get_position_setpoint_triplet();
 	const position_setpoint_s current_setpoint_copy = pos_sp_triplet->current;
 
+	// Save the join state before handleJoinRoute() clears it. If the first waypoint is at the branch-in point,
+	// keep the start of the join as the previous setpoint so Navigator can tell when the aircraft passes the waypoint.
+	const bool was_joining_route = joiningRoute();
+
 	/* Skip VTOL/FW Takeoff item if in air, fixed-wing and didn't start the takeoff already*/
 	if ((_mission_item.nav_cmd == NAV_CMD_VTOL_TAKEOFF || _mission_item.nav_cmd == NAV_CMD_TAKEOFF) &&
 	    (_work_item_type == WorkItemType::WORK_ITEM_TYPE_DEFAULT) &&
@@ -396,7 +400,7 @@ void Mission::setActiveMissionItems()
 		handleVtolTransition(new_work_item_type, next_mission_items, num_found_items);
 	}
 
-	updatePreviousSetpointIfChanged(current_setpoint_copy);
+	updatePreviousSetpointIfChanged(current_setpoint_copy, was_joining_route);
 
 	activateWorkItem(new_work_item_type);
 }
