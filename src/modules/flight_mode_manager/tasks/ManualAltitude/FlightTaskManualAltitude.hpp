@@ -56,6 +56,7 @@ public:
 	void setMaxDistanceToGround(float max_distance) { _max_distance_to_ground = max_distance; }
 
 protected:
+	void _ekfResetHandlerPositionZ(float delta_z) override;
 	void _ekfResetHandlerHeading(float delta_psi) override; /**< adjust heading setpoint in case of EKF reset event */
 	void _ekfResetHandlerHagl(float delta_hagl) override;
 
@@ -121,8 +122,6 @@ private:
 	 * To ensure a slowdown to land speed before hitting the ground.
 	 */
 	void _respectGroundSlowdown();
-
-	uint8_t _reset_counter = 0; /**< counter for estimator resets in z-direction */
 
 	float _min_distance_to_ground{(float)(-INFINITY)}; /**< min distance to ground constraint */
 	float _max_distance_to_ground{(float)INFINITY};  /**< max distance to ground constraint */
