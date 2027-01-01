@@ -77,14 +77,47 @@ public:
 	// Filter array of samples in place using the direct form I
 	inline void applyArray(T samples[], int num_samples)
 	{
-		if (!_initialized) {
-			reset(samples[0]);
-			_initialized = true;
+		if (num_samples <= 0) {
+			return;
 		}
 
-		for (int n = 0; n < num_samples; n++) {
-			samples[n] = applyInternal(samples[n]);
+		if (!_initialized) {
+			reset(samples[0]);
 		}
+
+		// Cache delay states and coefficients locally so writes to samples[] cannot
+		// alias member storage and force reloads each iteration (-fno-strict-aliasing).
+		T delay_element_1 = _delay_element_1;
+		T delay_element_2 = _delay_element_2;
+		T delay_element_output_1 = _delay_element_output_1;
+		T delay_element_output_2 = _delay_element_output_2;
+
+		const float b0 = _b0;
+		const float b1 = _b1;
+		const float b2 = _b2;
+		const float a1 = _a1;
+		const float a2 = _a2;
+
+		for (int n = 0; n < num_samples; n++) {
+			const T sample = samples[n];
+			const T output = b0 * sample + b1 * delay_element_1 + b2 * delay_element_2
+					 - a1 * delay_element_output_1 - a2 * delay_element_output_2;
+
+			// shift inputs
+			delay_element_2 = delay_element_1;
+			delay_element_1 = sample;
+
+			// shift outputs
+			delay_element_output_2 = delay_element_output_1;
+			delay_element_output_1 = output;
+
+			samples[n] = output;
+		}
+
+		_delay_element_1 = delay_element_1;
+		_delay_element_2 = delay_element_2;
+		_delay_element_output_1 = delay_element_output_1;
+		_delay_element_output_2 = delay_element_output_2;
 	}
 
 	float getNotchFreq() const { return _notch_freq; }
@@ -137,9 +170,17 @@ public:
 		const T input = isFinite(sample) ? sample : T{};
 
 		_delay_element_1 = _delay_element_2 = input;
-		_delay_element_output_1 = _delay_element_output_2 = input * (_b0 + _b1 + _b2) / (1 + _a1 + _a2);
 
-		if (!isFinite(_delay_element_1) || !isFinite(_delay_element_2)) {
+		const float denom = 1.f + _a1 + _a2;
+
+		if (fabsf(denom) > FLT_EPSILON) {
+			_delay_element_output_1 = _delay_element_output_2 = input * (_b0 + _b1 + _b2) / denom;
+
+			if (!isFinite(_delay_element_output_1) || !isFinite(_delay_element_output_2)) {
+				_delay_element_output_1 = _delay_element_output_2 = {};
+			}
+
+		} else {
 			_delay_element_output_1 = _delay_element_output_2 = {};
 		}
 
