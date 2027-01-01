@@ -10,8 +10,10 @@ try:
 except ImportError as e:
     print("Failed to import yaml: " + str(e))
     print("")
-    print("You may need to install it using:")
-    print("    pip3 install --user pyyaml")
+    print("Activate the PX4 Python venv and install it:")
+    print("    source .venv/bin/activate  # in the PX4-Autopilot directory")
+    print("    pip install pyyaml")
+    print("See https://docs.px4.io/main/en/dev_setup/building_px4.html#failed-to-import-python-packages")
     print("")
     sys.exit(1)
 

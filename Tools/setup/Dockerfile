@@ -24,11 +24,17 @@ COPY ubuntu.sh /tmp/ubuntu.sh
 
 RUN bash /tmp/ubuntu.sh --no-sim-tools
 
+# ubuntu.sh installs the Python requirements into this venv. Put it first on
+# PATH and mark it active, so python3 and pip use it and CMake prefers it over
+# a .venv in a mounted source tree.
+ENV VIRTUAL_ENV=/opt/px4-venv
+ENV PATH="${VIRTUAL_ENV}/bin:${PATH}"
+
 # Install the optional tooling requirements as well, so CI jobs that need them
 # (itcm_check) don't have to reach out to PyPI on every run.
 COPY optional-requirements.txt /tmp/optional-requirements.txt
 
-RUN python3 -m pip install --break-system-packages -r /tmp/optional-requirements.txt
+RUN python3 -m pip install -r /tmp/optional-requirements.txt
 
 # Make sure git is ok with your local copy
 RUN git config --global --add safe.directory '*'

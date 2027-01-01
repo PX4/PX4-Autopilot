@@ -21,6 +21,10 @@ RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
     --mount=type=bind,source=setup,target=/px4-setup \
     --mount=type=bind,source=ros2-install-dependencies.sh,target=/ros2-install-dependencies.sh \
     bash /ros2-install-dependencies.sh ${INCLUDE_GAZEBO}
+# ubuntu.sh installs the PX4 Python requirements into this venv, which also
+# sees the ROS Python packages. Keep it active in every stage built from here.
+ENV VIRTUAL_ENV=/opt/px4-venv
+ENV PATH="${VIRTUAL_ENV}/bin:${PATH}"
 
 # Keep ROS libraries intact and statically link the same pinned, private
 # Fast DDS/CDR dependencies into the Agent on both distributions.
@@ -140,6 +144,8 @@ RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
     --mount=type=bind,source=ros2-install-dependencies.sh,target=/ros2-install-dependencies.sh \
     --mount=type=bind,from=ros2-sources,source=/opt/px4_ros2/src,target=/opt/px4_ros2/src \
     bash /ros2-install-dependencies.sh ${INCLUDE_GAZEBO} /opt/px4_ros2/src
+ENV VIRTUAL_ENV=/opt/px4-venv
+ENV PATH="${VIRTUAL_ENV}/bin:${PATH}"
 
 # Copy only the staged Agent/logger install, never the builder's pip packages.
 COPY --from=agent /opt/agent-install/usr/local/ /usr/local/

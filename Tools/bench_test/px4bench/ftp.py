@@ -15,8 +15,11 @@ from . import send_heartbeat
 MAVFTP_INSTALL_HINT = """\
 Failed to import pymavlink.mavftp: {err}
 
-The mavftp module ships with pymavlink >= 2.4.42. Upgrade with:
-    pip3 install --user --upgrade pymavlink
+The mavftp module ships with pymavlink >= 2.4.42. Activate the PX4 Python
+venv and upgrade it:
+    source .venv/bin/activate  # in the PX4-Autopilot directory
+    pip install --upgrade pymavlink
+See https://docs.px4.io/main/en/dev_setup/building_px4.html#failed-to-import-python-packages
 """
 
 try:

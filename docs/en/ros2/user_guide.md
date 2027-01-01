@@ -163,11 +163,16 @@ To install ROS 2 and its dependencies:
 
    ::::
 
-2. Some Python dependencies must also be installed (using **`pip`** or **`apt`**):
+2. Some Python dependencies must also be installed.
+   The ROS 2 workspace is built with the system Python, so install them with **`apt`**:
 
    ```sh
-   pip install --user -U empy==3.3.4 pyros-genmsg setuptools
+   sudo apt install python3-empy python3-setuptools
    ```
+
+   ::: info
+   The PX4 build's own Python dependencies were installed into the PX4 Python venv by `ubuntu.sh` above, and are kept separate from these.
+   :::
 
 ### Setup ROS 2 workspace
 

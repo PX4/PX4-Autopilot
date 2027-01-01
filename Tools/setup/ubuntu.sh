@@ -102,6 +102,7 @@ sudo DEBIAN_FRONTEND=noninteractive apt-get -y --quiet --no-install-recommends i
 	python3-dev \
 	python3-pip \
 	python3-setuptools \
+	python3-venv \
 	python3-wheel \
 	rsync \
 	shellcheck \
@@ -110,25 +111,36 @@ sudo DEBIAN_FRONTEND=noninteractive apt-get -y --quiet --no-install-recommends i
 	;
 
 # Python3 dependencies
+# They go into a virtual environment, leaving the system and user Python
+# installs alone. It sees the system site-packages, so the apt-installed
+# Gazebo and ROS Python bindings stay importable. A container gets one fixed
+# venv in /opt, as the source tree is usually mounted in later; a host gets
+# one in the source tree, which CMake picks up without activation.
 echo
 echo "[ubuntu.sh] Installing PX4 Python3 dependencies"
-PYTHON_VERSION=$(python3 --version 2>&1 | awk '{print $2}')
-REQUIRED_VERSION="3.11"
+if [ "$RUNS_IN_DOCKER" = "true" ]; then
+	VENV_DIR="/opt/px4-venv"
+else
+	# Outside a source tree (ubuntu.sh downloaded on its own) it goes next to the script.
+	VENV_DIR="$(git -C "$DIR" rev-parse --show-toplevel 2>/dev/null || echo "$DIR")/.venv"
+fi
+
+if [ ! -x "$VENV_DIR/bin/python" ]; then
+	echo "[ubuntu.sh] Creating Python virtual environment at $VENV_DIR"
+	if [ "$RUNS_IN_DOCKER" = "true" ]; then
+		sudo python3 -m venv --system-site-packages "$VENV_DIR"
+		sudo chown -R "$(id -u):$(id -g)" "$VENV_DIR"
+	else
+		python3 -m venv --system-site-packages "$VENV_DIR"
+	fi
+fi
+
 # The integration test requirements are not staged into every container build context.
 for REQUIREMENTS in requirements.txt test-requirements.txt; do
 	if [[ ! -f "${DIR}/${REQUIREMENTS}" ]]; then
 		continue
 	fi
-	if [[ "$(printf '%s\n' "$REQUIRED_VERSION" "$PYTHON_VERSION" | sort -V | head -n1)" == "$REQUIRED_VERSION" ]]; then
-		python3 -m pip install --break-system-packages -r ${DIR}/${REQUIREMENTS}
-	else
-		if [ -n "$VIRTUAL_ENV" ]; then
-			# virtual environments don't allow --user option
-			python -m pip install -r ${DIR}/${REQUIREMENTS}
-		else
-			python3 -m pip install --user -r ${DIR}/${REQUIREMENTS}
-		fi
-	fi
+	"$VENV_DIR/bin/python" -m pip install -r "${DIR}/${REQUIREMENTS}"
 done
 
 # NuttX toolchain (arm-none-eabi-gcc)
@@ -268,4 +280,12 @@ if [[ $INSTALL_SIM == "true" ]]; then
 		echo "export SVGA_VGPU10=0" >> ~/.profile
 	fi
 
+fi
+
+echo
+echo "[ubuntu.sh] Python dependencies were installed into a virtual environment at:"
+echo "    $VENV_DIR"
+if [ "$RUNS_IN_DOCKER" != "true" ]; then
+	echo "The build finds it on its own. To run PX4 Python scripts directly, activate it first (in each new terminal):"
+	echo "    source $VENV_DIR/bin/activate"
 fi

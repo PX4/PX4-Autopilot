@@ -261,21 +261,35 @@ sudo ln -s /Library/Developer/CommandLineTools/SDKs/MacOSX.sdk/usr/include/* /us
 
 ### Failed to import Python packages
 
-"Failed to import" errors when running the `make px4_sitl gz_x500` command indicates that some Python packages are not installed (where expected).
+"Failed to import" errors when running a build such as `make px4_sitl gz_x500`, or a PX4 Python script, indicate that some Python packages are not installed where the Python interpreter running it looks for them.
 
 ```sh
 Failed to import jinja2: No module named 'jinja2'
-You may need to install it using:
-    pip3 install --user jinja2
+
+Activate the PX4 Python venv and install it:
+    source .venv/bin/activate  # in the PX4-Autopilot directory
+    pip install jinja2
 ```
 
-If you have already installed these dependencies this may be because there is more than one Python version on the computer (e.g. Python 2.7.16 and Python 3.8.3), and the module is not present in the version used by the build toolchain.
-
-You should be able to fix this by installing the dependencies from the repository's requirements file:
+The setup scripts for [Ubuntu](../dev_setup/dev_env_linux_ubuntu.md), [Arch](../dev_setup/dev_env_linux_arch.md) and [macOS](../dev_setup/dev_env_mac.md) install the PX4 Python dependencies into a Python virtual environment (venv) in the `.venv` directory of the PX4-Autopilot source tree, rather than into the system or user Python installation.
+`make` builds use it automatically, also from a git worktree that has no `.venv` of its own.
+To run PX4 Python scripts (such as `Tools/mavlink_shell.py`) directly, first activate the venv in each new terminal:
 
 ```sh
-pip3 install --user -r Tools/setup/requirements.txt
+source .venv/bin/activate
 ```
+
+If the error persists, or there is no `.venv` directory, rerun the setup script for your platform, or create the venv and install the dependencies yourself:
+
+```sh
+python3 -m venv --system-site-packages .venv
+source .venv/bin/activate
+pip install -r Tools/setup/requirements.txt
+```
+
+:::tip
+Inside the PX4 development containers the venv is in `/opt/px4-venv` and is already active.
+:::
 
 ## PX4 Make Build Targets
 
