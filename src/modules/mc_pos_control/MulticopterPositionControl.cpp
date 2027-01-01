@@ -424,7 +424,8 @@ void MulticopterPositionControl::Run()
 			hover_thrust_estimate_s hte;
 
 			if (_hover_thrust_estimate_sub.copy(&hte)) {
-				if (hte.valid) {
+				// not before flight: setHoverThrust() below might undo it and wind up the integrator
+				if (hte.valid && _takeoff.getTakeoffState() >= TakeoffState::flight) {
 					_control.updateHoverThrust(hte.hover_thrust);
 				}
 			}
