@@ -205,6 +205,9 @@ private:
 	};	/**< Maximum number of mission items for each type
 					(fence & safe points use the first item for the stats) */
 
+	/** check if a mission type has its own storage, i.e. can be uploaded and downloaded */
+	static bool is_supported_mission_type(uint8_t mission_type);
+
 	/** get the maximum number of item count for the current _mission_type */
 	uint16_t current_max_item_count();
 
@@ -243,6 +246,9 @@ private:
 	 *  @brief Sends an waypoint ack message
 	 */
 	void send_mission_ack(uint32_t sysid, uint8_t compid, uint8_t type, uint32_t opaque_id = 0U);
+
+	/** Sends an ack for an explicit mission type, independent of the current _mission_type */
+	void send_mission_ack(uint32_t sysid, uint8_t compid, uint8_t type, uint32_t opaque_id, uint8_t mission_type);
 
 	/**
 	 *  @brief Broadcasts the new target waypoint and directs the MAV to fly there
