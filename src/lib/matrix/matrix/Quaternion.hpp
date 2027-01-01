@@ -68,7 +68,7 @@ public:
 	/**
 	 * Standard constructor
 	 */
-	Quaternion()
+	Quaternion() : Vector4<Type>(Uninitialized{})
 	{
 		Quaternion &q = *this;
 		q(0) = 1;
@@ -95,7 +95,7 @@ public:
 	 *
 	 * @param dcm dcm to set quaternion to
 	 */
-	Quaternion(const Dcm<Type> &R)
+	Quaternion(const Dcm<Type> &R) : Vector4<Type>(Uninitialized{})
 	{
 		Quaternion &q = *this;
 		Type t = R.trace();
@@ -143,7 +143,7 @@ public:
 	 *
 	 * @param euler euler angle instance
 	 */
-	Quaternion(const Euler<Type> &euler)
+	Quaternion(const Euler<Type> &euler) : Vector4<Type>(Uninitialized{})
 	{
 		Quaternion &q = *this;
 		Type cosPhi_2 = Type(std::cos(euler.phi() / Type(2)));
@@ -167,7 +167,7 @@ public:
 	 *
 	 * @param aa axis-angle vector
 	 */
-	Quaternion(const AxisAngle<Type> &aa)
+	Quaternion(const AxisAngle<Type> &aa) : Vector4<Type>(Uninitialized{})
 	{
 		Quaternion &q = *this;
 		Type angle = aa.norm();
@@ -195,7 +195,7 @@ public:
 	 * @param src source vector (no need to normalize)
 	 * @param eps epsilon threshold which decides if a value is considered zero
 	 */
-	Quaternion(const Vector3<Type> &src, const Vector3<Type> &dst, const Type eps = Type(1e-5))
+	Quaternion(const Vector3<Type> &src, const Vector3<Type> &dst, const Type eps = Type(1e-5)) : Vector4<Type>(Uninitialized{})
 	{
 		Quaternion &q = *this;
 		Vector3<Type> cr = src.cross(dst);
@@ -250,7 +250,7 @@ public:
 	 * @param c set quaternion value 2
 	 * @param d set quaternion value 3
 	 */
-	Quaternion(Type a, Type b, Type c, Type d)
+	Quaternion(Type a, Type b, Type c, Type d) : Vector4<Type>(Uninitialized{})
 	{
 		Quaternion &q = *this;
 		q(0) = a;

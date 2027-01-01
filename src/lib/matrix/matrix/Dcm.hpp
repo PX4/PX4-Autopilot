@@ -82,7 +82,7 @@ public:
 	 *
 	 * @param q quaternion to set dcm to
 	 */
-	Dcm(const Quaternion<Type> &q)
+	Dcm(const Quaternion<Type> &q) : SquareMatrix<Type, 3>(Uninitialized{})
 	{
 		Dcm &dcm = *this;
 		const Type a = q(0);
@@ -118,7 +118,7 @@ public:
 	 *
 	 * @param euler euler angle instance
 	 */
-	Dcm(const Euler<Type> &euler)
+	Dcm(const Euler<Type> &euler) : SquareMatrix<Type, 3>(Uninitialized{})
 	{
 		Dcm &dcm = *this;
 		Type cosPhi = Type(std::cos(euler.phi()));
