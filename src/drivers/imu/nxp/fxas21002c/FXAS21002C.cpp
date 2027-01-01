@@ -82,6 +82,8 @@ FXAS21002C::~FXAS21002C()
 	perf_free(_errors);
 	perf_free(_bad_registers);
 	perf_free(_duplicates);
+
+	delete _interface;
 }
 
 int
