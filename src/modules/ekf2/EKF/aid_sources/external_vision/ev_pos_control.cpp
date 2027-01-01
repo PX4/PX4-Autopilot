@@ -62,13 +62,13 @@ void Ekf::controlEvPosFusion(const imuSample &imu_sample, const extVisionSample 
 
 	// rotate measurement into correct earth frame if required
 	Vector3f pos{NAN, NAN, NAN};
-	Matrix3f pos_cov{};
+	Vector3f pos_var{};
 
 	switch (ev_sample.pos_frame) {
 	case PositionFrame::LOCAL_FRAME_NED:
 		if (_control_status.flags.yaw_align) {
 			pos = ev_sample.pos - pos_offset_earth;
-			pos_cov = matrix::diag(ev_sample.position_var);
+			pos_var = ev_sample.position_var;
 
 			if (_control_status.flags.gnss_pos) {
 				_ev_pos_b_est.setFusionActive();
@@ -88,7 +88,7 @@ void Ekf::controlEvPosFusion(const imuSample &imu_sample, const extVisionSample 
 		if (_control_status.flags.ev_yaw) {
 			// using EV frame
 			pos = ev_sample.pos - pos_offset_earth;
-			pos_cov = matrix::diag(ev_sample.position_var);
+			pos_var = ev_sample.position_var;
 
 			_ev_pos_b_est.setFusionInactive();
 			_ev_pos_b_est.reset();
@@ -97,14 +97,9 @@ void Ekf::controlEvPosFusion(const imuSample &imu_sample, const extVisionSample 
 			// rotate EV to the EKF reference frame
 			const Dcmf R_ev_to_ekf = Dcmf(_ev_q_error_filt.getState());
 
-			pos = R_ev_to_ekf * ev_sample.pos - pos_offset_earth;
-			pos_cov = R_ev_to_ekf * matrix::diag(ev_sample.position_var) * R_ev_to_ekf.transpose();
-
-			// Position variance contribution from orientation uncertainty: δp = δθ × p
-			pos_cov(0, 0) += sq(ev_sample.pos(2)) * ev_sample.orientation_var(1)   // pitch
-					 + sq(ev_sample.pos(1)) * ev_sample.orientation_var(2);   // yaw
-			pos_cov(1, 1) += sq(ev_sample.pos(0)) * ev_sample.orientation_var(2)   // yaw
-					 + sq(ev_sample.pos(2)) * ev_sample.orientation_var(0);   // roll
+			const Vector3f pos_earth = R_ev_to_ekf * ev_sample.pos;
+			pos = pos_earth - pos_offset_earth;
+			pos_var = evMeasurementVariance(R_ev_to_ekf, pos_earth, ev_sample.position_var, ev_sample.orientation_var);
 
 			if (_control_status.flags.gnss_pos) {
 				_ev_pos_b_est.setFusionActive();
@@ -128,7 +123,7 @@ void Ekf::controlEvPosFusion(const imuSample &imu_sample, const extVisionSample 
 	// increase minimum variance if GNSS is active (position reference)
 	if (_control_status.flags.gnss_pos) {
 		for (int i = 0; i < 2; i++) {
-			pos_cov(i, i) = math::max(pos_cov(i, i), sq(_params.ekf2_gps_p_noise));
+			pos_var(i) = math::max(pos_var(i), sq(_params.ekf2_gps_p_noise));
 		}
 	}
 
@@ -139,8 +134,8 @@ void Ekf::controlEvPosFusion(const imuSample &imu_sample, const extVisionSample 
 	const Vector2f measurement{pos(0), pos(1)};
 
 	const Vector2f measurement_var{
-		math::max(pos_cov(0, 0), sq(_params.ekf2_evp_noise), sq(0.01f)),
-		math::max(pos_cov(1, 1), sq(_params.ekf2_evp_noise), sq(0.01f))
+		math::max(pos_var(0), sq(_params.ekf2_evp_noise), sq(0.01f)),
+		math::max(pos_var(1), sq(_params.ekf2_evp_noise), sq(0.01f))
 	};
 
 	const bool measurement_valid = measurement.isAllFinite() && measurement_var.isAllFinite();

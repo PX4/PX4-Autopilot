@@ -388,3 +388,80 @@ TEST_F(EkfExternalVisionTest, positionFrameLocal)
 	EXPECT_NEAR(pos_earth_est(0), pos_earth(0), 0.1f);
 	EXPECT_NEAR(pos_earth_est(1), pos_earth(1), 0.1f);
 }
+
+TEST_F(EkfExternalVisionTest, localFrdVelocityOrientationVariance)
+{
+	_sensor_simulator.runSeconds(_tilt_align_time);
+	_ekf->set_vehicle_at_rest(false);
+	_ekf->set_in_air_status(true);
+
+	// The vehicle faces north and the vision X axis points east.
+	auto sample = _sensor_simulator._vio.dataAtRest();
+	sample.quat = Quatf(Eulerf(0.f, 0.f, math::radians(-90.f)));
+	sample.vel = Vector3f(4.f, 0.f, 0.f);
+	sample.velocity_var.setAll(0.04f);
+	sample.orientation_var = Vector3f(0.01f, 0.0025f, 0.04f);
+	_sensor_simulator._vio.setData(sample);
+	_ekf_wrapper.enableExternalVisionVelocityFusion();
+	_sensor_simulator.startExternalVision();
+	_sensor_simulator.runSeconds(1.f);
+
+	ASSERT_TRUE(_ekf_wrapper.isIntendingExternalVisionVelocityFusion());
+	const auto &vel = _ekf->aid_src_ev_vel();
+	ASSERT_NEAR(vel.observation[1], 4.f, 0.01f);
+	// Yaw uncertainty acts across the velocity, roll uncertainty acts down.
+	EXPECT_NEAR(vel.observation_variance[0], 0.04f + 16.f * 0.04f, 0.001f);
+	EXPECT_NEAR(vel.observation_variance[1], 0.04f, 0.001f);
+	EXPECT_NEAR(vel.observation_variance[2], 0.04f + 16.f * 0.01f, 0.001f);
+}
+
+TEST_F(EkfExternalVisionTest, localFrdPositionOrientationVariance)
+{
+	_sensor_simulator.runSeconds(_tilt_align_time);
+	_ekf_wrapper.setExternalVisionHeightRef();
+	_ekf_wrapper.enableExternalVisionHeightFusion();
+	_ekf_wrapper.enableExternalVisionPositionFusion();
+
+	// Five metres east of the vision origin, with the vehicle facing north.
+	auto sample = _sensor_simulator._vio.dataAtRest();
+	sample.quat = Quatf(Eulerf(0.f, 0.f, math::radians(-90.f)));
+	sample.pos = Vector3f(5.f, 0.f, 0.f);
+	sample.position_var.setAll(0.04f);
+	sample.orientation_var = Vector3f(0.01f, 0.0025f, 0.04f);
+	_sensor_simulator._vio.setData(sample);
+	_sensor_simulator.startExternalVision();
+	_sensor_simulator.runSeconds(1.f);
+
+	ASSERT_TRUE(_ekf_wrapper.isIntendingExternalVisionPositionFusion());
+	ASSERT_TRUE(_ekf_wrapper.isIntendingExternalVisionHeightFusion());
+	const auto &pos = _ekf->aid_src_ev_pos();
+	EXPECT_NEAR(pos.observation_variance[0], 0.04f + 25.f * 0.04f, 0.001f);
+	EXPECT_NEAR(pos.observation_variance[1], 0.04f, 0.001f);
+	EXPECT_NEAR(_ekf->aid_src_ev_hgt().observation_variance, 0.04f + 25.f * 0.01f, 0.001f);
+}
+
+TEST_F(EkfExternalVisionTest, tiltedLocalFrdVelocityVariance)
+{
+	const Quatf attitude(Eulerf(math::radians(30.f), 0.f, 0.f));
+	_sensor_simulator.simulateOrientation(attitude);
+	_sensor_simulator.runSeconds(_tilt_align_time);
+	_ekf->set_vehicle_at_rest(false);
+	_ekf->set_in_air_status(true);
+
+	auto sample = _sensor_simulator._vio.dataAtRest();
+	sample.quat = attitude;
+	sample.vel = Vector3f(4.f, 0.f, 0.f);
+	sample.velocity_var.setAll(0.04f);
+	sample.orientation_var = Vector3f(0.01f, 0.0025f, 0.04f);
+	_sensor_simulator._vio.setData(sample);
+	_ekf_wrapper.enableExternalVisionVelocityFusion();
+	_sensor_simulator.startExternalVision();
+	_sensor_simulator.runSeconds(1.f);
+
+	ASSERT_TRUE(_ekf_wrapper.isIntendingExternalVisionVelocityFusion());
+	const auto &vel = _ekf->aid_src_ev_vel();
+	ASSERT_NEAR(vel.observation[0], 4.f, 0.01f);
+	// At 30 degrees of roll, the body pitch and yaw axes contribute with squared weights 1/4 and 3/4.
+	EXPECT_NEAR(vel.observation_variance[1], 0.04f + 16.f * (0.25f * 0.0025f + 0.75f * 0.04f), 0.001f);
+	EXPECT_NEAR(vel.observation_variance[2], 0.04f + 16.f * (0.75f * 0.0025f + 0.25f * 0.04f), 0.001f);
+}

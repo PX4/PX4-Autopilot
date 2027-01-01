@@ -131,3 +131,13 @@ void Ekf::updateEvAttitudeErrorFilter(extVisionSample &ev_sample, bool ev_reset)
 		_ev_q_error_filt.update(q_error);
 	}
 }
+
+Vector3f Ekf::evMeasurementVariance(const Matrix3f &R_ev_to_ekf, const Vector3f &measurement_earth,
+				    const Vector3f &variance_ev, const Vector3f &orientation_var_body) const
+{
+	// A body-frame attitude error rotates the EV vector about the corresponding body axis in earth frame.
+	const Matrix3f J = measurement_earth.hat() * _R_to_earth;
+
+	// Only the diagonal of R * diag(variance) * R' is needed for each independent error source.
+	return R_ev_to_ekf.emult(R_ev_to_ekf) * variance_ev + J.emult(J) * orientation_var_body;
+}

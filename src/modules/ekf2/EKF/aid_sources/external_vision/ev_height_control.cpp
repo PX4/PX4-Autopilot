@@ -54,7 +54,7 @@ void Ekf::controlEvHeightFusion(const imuSample &imu_sample, const extVisionSamp
 
 	// rotate measurement into correct earth frame if required
 	Vector3f pos{ev_sample.pos};
-	Matrix3f pos_cov{matrix::diag(ev_sample.position_var)};
+	Vector3f pos_var{ev_sample.position_var};
 
 	// rotate EV to the EKF reference frame unless we're operating entirely in vision frame
 	if (!(_control_status.flags.ev_yaw && _control_status.flags.ev_pos) && ev_sample.pos_frame == PositionFrame::LOCAL_FRAME_FRD) {
@@ -65,16 +65,12 @@ void Ekf::controlEvHeightFusion(const imuSample &imu_sample, const extVisionSamp
 			const Dcmf R_ev_to_ekf(q_error);
 
 			pos = R_ev_to_ekf * ev_sample.pos;
-			pos_cov = R_ev_to_ekf * matrix::diag(ev_sample.position_var) * R_ev_to_ekf.transpose();
-
-			// Position variance contribution from orientation uncertainty: δp_z = δθ_roll·py - δθ_pitch·px
-			pos_cov(2, 2) += sq(ev_sample.pos(1)) * ev_sample.orientation_var(0)   // roll
-					 + sq(ev_sample.pos(0)) * ev_sample.orientation_var(1);   // pitch
+			pos_var = evMeasurementVariance(R_ev_to_ekf, pos, ev_sample.position_var, ev_sample.orientation_var);
 		}
 	}
 
 	const float measurement = pos(2) - pos_offset_earth(2);
-	float measurement_var = math::max(pos_cov(2, 2), sq(_params.ekf2_evp_noise), sq(0.01f));
+	float measurement_var = math::max(pos_var(2), sq(_params.ekf2_evp_noise), sq(0.01f));
 
 #if defined(CONFIG_EKF2_GNSS)
 
