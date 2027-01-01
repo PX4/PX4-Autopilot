@@ -73,9 +73,13 @@ void RoverDifferential::Run()
 		return;
 	}
 
+	const hrt_abstime timestamp_prev = _timestamp;
+	_timestamp = hrt_absolute_time();
+	const float dt = math::constrain(_timestamp - timestamp_prev, DT_MIN_US, DT_MAX_US) * 1e-6f;
+
 	updateSubscriptions();
 
-	const bool driving = _vehicle_control_mode.flag_armed && _sanity_checks_passed && generateSetpoints();
+	const bool driving = _vehicle_control_mode.flag_armed && _sanity_checks_passed && generateSetpoints(dt);
 
 	if (!driving) {
 		// The controllers are disabled and the actuator controller stops the vehicle. Keep them reset, so they start
@@ -123,7 +127,7 @@ void RoverDifferential::updateSubscriptions()
 	}
 }
 
-bool RoverDifferential::generateSetpoints()
+bool RoverDifferential::generateSetpoints(const float dt)
 {
 	// Navigator stores and acks the speed, Guided Course applies it right away
 	vehicle_command_s vehicle_command{};
@@ -166,11 +170,11 @@ bool RoverDifferential::generateSetpoints()
 		break;
 
 	case vehicle_status_s::NAVIGATION_STATE_STAB:
-		_manual_mode.stab();
+		_manual_mode.stab(dt);
 		break;
 
 	case vehicle_status_s::NAVIGATION_STATE_POSCTL:
-		_manual_mode.position();
+		_manual_mode.position(dt);
 		break;
 
 	case vehicle_status_s::NAVIGATION_STATE_EXTERNAL1:

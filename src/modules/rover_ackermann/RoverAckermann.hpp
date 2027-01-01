@@ -101,9 +101,10 @@ private:
 
 	/**
 	 * @brief Generate rover setpoints from supported PX4 internal modes
+	 * @param dt time since the last run [s]
 	 * @return false if the navigation state is not supported, the vehicle is then stopped
 	 */
-	bool generateSetpoints();
+	bool generateSetpoints(float dt);
 
 	/**
 	 * @brief Enable the controllers the active control mode needs.
@@ -160,8 +161,12 @@ private:
 	// The modes only turn sticks and navigation setpoints into controller setpoints, the controllers run on their own
 	// trigger topics. 50 Hz is about the rate of stick input.
 	static constexpr hrt_abstime SCHEDULE_INTERVAL_US{20000};
+	// Bound the time step against scheduling jitter and the first run after a pause
+	static constexpr hrt_abstime DT_MIN_US{1000};
+	static constexpr hrt_abstime DT_MAX_US{50000};
 
 	// Variables
+	hrt_abstime _timestamp{0};
 	bool _sanity_checks_passed{true}; // True if checks for all active controllers pass
 	uint8_t _nav_state{vehicle_status_s::NAVIGATION_STATE_MAX}; // Active mode, to detect mode changes
 	bool _unsupported_nav_state_logged{false}; // Warn once per entry into an unsupported mode

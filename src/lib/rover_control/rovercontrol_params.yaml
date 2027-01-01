@@ -40,6 +40,17 @@ parameters:
       min: 0
       max: 0.95
       decimal: 2
+    RO_YAW_STICK_TAU:
+      description:
+        short: Yaw stick filter time constant
+        long: Stabilized and Position mode keep the rover turning while the filtered yaw rate command decays after the yaw stick is released, and hold the heading once it reaches zero. Larger values stop the turn more gently. Set to 0 to hold the heading as soon as the stick is centered.
+      type: float
+      default: 0.08
+      min: 0
+      max: 2
+      unit: s
+      increment: 0.01
+      decimal: 2
     RO_YAW_RATE_TH:
       description:
         short: Yaw rate measurement threshold
