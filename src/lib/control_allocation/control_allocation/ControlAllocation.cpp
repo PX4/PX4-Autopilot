@@ -108,7 +108,7 @@ const
 	return actuator_normalized;
 }
 
-void ControlAllocation::applySlewRateLimit(float dt)
+void ControlAllocation::applySlewRateLimit(float dt, int num_motors)
 {
 	// For motors, an actuator setpoint of NaN represents switching off the
 	// motor (giving it disarmed PWM). Physically it results in zero thrust,
@@ -122,11 +122,20 @@ void ControlAllocation::applySlewRateLimit(float dt)
 	//  - NaN to nonzero: replace NaN by zero, then rise with slew rate to input
 	//  - between nonzero and 0: slew limit, then match input
 
+	// For servos, NaN is the disarmed position, which is not known here.
+	// Transitions to and from NaN are therefore not slew limited.
+
 	for (int i = 0; i < _num_actuators; i++) {
 		if (_actuator_slew_rate_limit(i) > FLT_EPSILON) {
 
 			float input = _actuator_sp(i);
 			float previous = _prev_actuator_sp(i);
+
+			const bool is_motor = i < num_motors;
+
+			if (!is_motor && (!PX4_ISFINITE(input) || !PX4_ISFINITE(previous))) {
+				continue;
+			}
 
 			// Before slew limiting, transform NaN to 0, but remember if the input was NaN
 			const bool input_is_nan = !PX4_ISFINITE(input);
