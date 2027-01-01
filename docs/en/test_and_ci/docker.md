@@ -110,7 +110,8 @@ xhost +
 
 # Run docker
 docker run -it --privileged \
-    --env=LOCAL_USER_ID="$(id -u)" \
+    --user="$(id -u):$(id -g)" \
+    -e HOME=/tmp \
     -v <host_src>:<container_src>:rw \
     -v /tmp/.X11-unix:/tmp/.X11-unix:ro \
     -e DISPLAY=:0 \
@@ -134,7 +135,8 @@ xhost +
 
 # Run docker and open bash shell
 docker run -it --privileged \
---env=LOCAL_USER_ID="$(id -u)" \
+--user="$(id -u):$(id -g)" \
+-e HOME=/tmp \
 -v ~/src/PX4-Autopilot:/src/PX4-Autopilot/:rw \
 -v /tmp/.X11-unix:/tmp/.X11-unix:ro \
 -e DISPLAY=:0 \
@@ -202,22 +204,26 @@ The IP address is the one of your docker container, usually 172.17.0.1/16 when u
 The IP address of the docker container can be found with the following command (assuming the container name is `mycontainer`):
 
 ```sh
-$ docker inspect -f '{ {range .NetworkSettings.Networks}}{ {.IPAddress}}{ {end}}' mycontainer
+docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' mycontainer
 ```
-
-::: info
-Spaces between double curly braces above should be not be present (they are needed to avoid a UI rendering problem in gitbook).
-:::
 
 ### Troubleshooting
 
 #### Permission Errors
 
-The container creates files as needed with a default user - typically "root".
+The container runs as `root` unless told otherwise, so files it creates in the shared source directory (such as the `build` directory) are owned by `root` on the host.
 This can lead to permission errors where the user on the host computer is not able to access files created by the container.
 
-The example above uses the line `--env=LOCAL_USER_ID="$(id -u)"` to create a user in the container with the same UID as the user on the host.
+The examples above use `--user="$(id -u):$(id -g)"` to run the container with the same UID and GID as the user on the host, as [docker_run.sh](https://github.com/PX4/PX4-Autopilot/blob/main/Tools/docker_run.sh) does.
 This ensures that all files created within the container will be accessible on the host.
+
+`-e HOME=/tmp` gives that user a writable home directory.
+If your UID does not exist in the image, `HOME` is otherwise `/`, and builds fail with `ccache: error: Permission denied` because `ccache` cannot create its cache directory.
+
+::: info
+Older PX4 containers created a matching user from the `LOCAL_USER_ID` environment variable.
+The `px4-dev` container does not, and ignores that variable.
+:::
 
 #### Graphics Driver Issues
 
@@ -229,6 +235,12 @@ libGL error: failed to load driver: swrast
 
 In that case the native graphics driver for your host system must be installed.
 Download the right driver and install it inside the container.
+The installer needs root, so open a root shell in the running container first:
+
+```sh
+docker exec -u 0 -it <local_container_name> bash
+```
+
 For Nvidia drivers the following command should be used (otherwise the installer will see the loaded modules from the host and refuse to proceed):
 
 ```sh
