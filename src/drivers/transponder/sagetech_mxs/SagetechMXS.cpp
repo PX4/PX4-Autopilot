@@ -85,6 +85,12 @@ int SagetechMXS::task_spawn(int argc, char *argv[])
 		}
 	}
 
+	if (device_path == nullptr || device_path[0] == '\0') {
+		PX4_ERR("missing device path (-d)");
+		print_usage("missing device path");
+		return PX4_ERROR;
+	}
+
 	SagetechMXS *instance = new SagetechMXS(device_path);
 
 	if (instance == nullptr) {
@@ -144,14 +150,12 @@ int SagetechMXS::custom_command(int argc, char *argv[])
 	const char *verb = argv[0];
 
 	if (!is_running(desc)) {
-		int ret = SagetechMXS::task_spawn(argc, argv);
-		return ret;
-
-
+		PX4_INFO("not running");
+		return PX4_ERROR;
 	}
 
 	if (!strcmp(verb, "flightid")) {
-		const char *fid = argv[1];
+		const char *fid = (argc > 1) ? argv[1] : nullptr;
 
 		if (fid == nullptr) {
 			print_usage("Missing Flight ID");
@@ -167,7 +171,7 @@ int SagetechMXS::custom_command(int argc, char *argv[])
 	}
 
 	if (!strcmp(verb, "opmode")) {
-		const char *opmode = argv[1];
+		const char *opmode = (argc > 1) ? argv[1] : nullptr;
 
 		if (opmode == nullptr) {
 			print_usage("Missing Op Mode");
@@ -196,7 +200,7 @@ int SagetechMXS::custom_command(int argc, char *argv[])
 	}
 
 	if (!strcmp(verb, "squawk")) {
-		const char *squawk = argv[1];
+		const char *squawk = (argc > 1) ? argv[1] : nullptr;
 		int sqk = 0;
 
 		if (squawk == nullptr) {
@@ -223,6 +227,10 @@ int SagetechMXS::custom_command(int argc, char *argv[])
 
 int SagetechMXS::print_usage(const char *reason)
 {
+	if (reason) {
+		PX4_WARN("%s\n", reason);
+	}
+
 	PRINT_MODULE_DESCRIPTION(
 		R"DESCR_STR(
 	### Description
@@ -236,7 +244,7 @@ int SagetechMXS::print_usage(const char *reason)
 	Stop driver
 	$ sagetech_mxs stop
 	Set Flight ID (8 char max)
-	$ sagetech_mxs flight_id MXS12345
+	$ sagetech_mxs flightid MXS12345
 	Set MXS Operating Mode
 	$ sagetech_mxs opmode off/on/stby/alt
 	$ sagetech_mxs opmode 0/1/2/3
