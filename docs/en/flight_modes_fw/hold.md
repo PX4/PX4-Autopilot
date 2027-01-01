@@ -77,6 +77,23 @@ You can test it in [Gazebo](../sim_gazebo_gz/index.md) using a fixed wing frame:
 make px4_sitl gz_rc_cessna
 ```
 
+## Reposition Altitude Frame
+
+<Badge type="tip" text="main (PX4 v2.0)" />
+
+A [MAV_CMD_DO_REPOSITION](https://mavlink.io/en/messages/common.html#MAV_CMD_DO_REPOSITION) sent with `COMMAND_INT` takes its altitude (`param7`) in the frame of the command:
+
+- [MAV_FRAME_GLOBAL](https://mavlink.io/en/messages/common.html#MAV_FRAME_GLOBAL): altitude above mean sea level (AMSL).
+- [MAV_FRAME_GLOBAL_RELATIVE_ALT](https://mavlink.io/en/messages/common.html#MAV_FRAME_GLOBAL_RELATIVE_ALT): altitude relative to home.
+  The command is temporarily rejected if home is not set.
+- [MAV_FRAME_GLOBAL_TERRAIN_ALT](https://mavlink.io/en/messages/common.html#MAV_FRAME_GLOBAL_TERRAIN_ALT) <Badge type="warning" text="Experimental" />: height above the terrain.
+  The vehicle follows the terrain on the way to the new location and while it loiters there, as for [terrain-relative mission items](../flight_modes_fw/mission.md#terrain-relative-altitude).
+  The command is temporarily rejected without a terrain estimate, and denied for a height of zero or below, and on VTOL vehicles.
+  The terrain at the new location is not known, so only its horizontal position is checked against the geofence: the geofence altitude limits are only enforced in flight.
+
+The `_INT` variants of these frames are accepted too, other frames are rejected.
+A reposition sent with `COMMAND_LONG` takes the altitude as AMSL.
+
 ## Altitude Ramp on Reposition (Go-to)
 
 When you command the vehicle to a new loiter location at a different altitude — for example a QGroundControl _Go to location_ / [reposition](https://mavlink.io/en/messages/common.html#MAV_CMD_DO_REPOSITION) while in Hold mode — PX4 does not change the altitude setpoint in a single step.
@@ -93,6 +110,8 @@ Any remaining altitude error is then removed by climbing or sinking once the veh
 ::: info
 The ramp is (re)started whenever the target altitude changes; a reposition that keeps the same altitude does not change the vehicle's altitude.
 :::
+
+For a [terrain-relative](#reposition-altitude-frame) reposition the ramp applies only to the height above the terrain.
 
 <!-- AUTO-GENERATED: mode_requirements_fixed_wing_auto_loiter -->
 

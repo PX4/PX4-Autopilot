@@ -1,7 +1,7 @@
 # Vehicle Command uORB message. Used for commanding a mission / action / etc.
 # Follows the MAVLink COMMAND_INT / COMMAND_LONG definition
 
-uint32 MESSAGE_VERSION = 1
+uint32 MESSAGE_VERSION = 2
 
 uint64 timestamp # [us] Time since system start.
 
@@ -238,6 +238,9 @@ uint8 ACTUATOR_TEST_GROUP_X_THRUST = 4
 uint8 ACTUATOR_TEST_GROUP_Y_THRUST = 5
 uint8 ACTUATOR_TEST_GROUP_Z_THRUST = 6
 
+uint8 FRAME_GLOBAL = 0 # Altitude AMSL (MAV_FRAME_GLOBAL).
+uint8 FRAME_GLOBAL_TERRAIN_ALT = 10 # Altitude above the terrain below the vehicle (MAV_FRAME_GLOBAL_TERRAIN_ALT).
+
 uint8 ORB_QUEUE_LENGTH = 8
 
 float32 param1 # Parameter 1, as defined by MAVLink uint16 VEHICLE_CMD enum.
@@ -247,6 +250,7 @@ float32 param4 # Parameter 4, as defined by MAVLink uint16 VEHICLE_CMD enum.
 float64 param5 # Parameter 5, as defined by MAVLink uint16 VEHICLE_CMD enum.
 float64 param6 # Parameter 6, as defined by MAVLink uint16 VEHICLE_CMD enum.
 float32 param7 # Parameter 7, as defined by MAVLink uint16 VEHICLE_CMD enum.
+uint8 frame # [@enum FRAME] Frame of the altitude (param7) of VEHICLE_CMD_DO_REPOSITION. Ignored by other commands.
 uint32 command # Command ID.
 uint32 target_system # System which should execute the command.
 uint8 target_component # Component which should execute the command, 0 for all components.

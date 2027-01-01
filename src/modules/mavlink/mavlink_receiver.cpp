@@ -41,6 +41,7 @@
  */
 
 #include <lib/airspeed/airspeed.h>
+#include <lib/altitude_reference/AltitudeReference.hpp>
 #include <lib/conversion/rotation.h>
 #include <lib/systemlib/px4_macros.h>
 
@@ -723,10 +724,13 @@ MavlinkReceiver::handle_message_command_int(mavlink_message_t *msg)
 	vcmd.confirmation = false;
 	vcmd.from_external = true;
 
-	// The frame is not passed on to Commander, which takes the DO_SET_HOME altitude as AMSL.
-	// The frame only matters if the location is given (param1 MAV_BOOL_FALSE), not when the
+	// The frame is resolved here: Commander and Navigator take the altitude as AMSL, except for a
+	// DO_REPOSITION relative to the terrain, which keeps it in vcmd.frame.
+	// The DO_SET_HOME frame only matters if the location is given (param1 MAV_BOOL_FALSE), not when the
 	// current position is used (MAV_BOOL_TRUE). Other param1 values are denied by Commander.
-	if (cmd_mavlink.command == MAV_CMD_DO_SET_HOME && fabsf(cmd_mavlink.param1) < FLT_EPSILON
+	// The DO_REPOSITION frame only matters if the altitude is given.
+	if (((cmd_mavlink.command == MAV_CMD_DO_SET_HOME && fabsf(cmd_mavlink.param1) < FLT_EPSILON)
+	     || (cmd_mavlink.command == MAV_CMD_DO_REPOSITION && PX4_ISFINITE(cmd_mavlink.z)))
 	    && evaluate_target_ok(vcmd.command, vcmd.target_system, vcmd.target_component)) {
 		if (cmd_mavlink.frame == MAV_FRAME_GLOBAL || cmd_mavlink.frame == MAV_FRAME_GLOBAL_INT) {
 			// already AMSL
@@ -744,6 +748,28 @@ MavlinkReceiver::handle_message_command_int(mavlink_message_t *msg)
 			}
 
 			vcmd.param7 = home_position.alt + cmd_mavlink.z;
+
+		} else if (cmd_mavlink.command == MAV_CMD_DO_REPOSITION
+			   && (cmd_mavlink.frame == MAV_FRAME_GLOBAL_TERRAIN_ALT || cmd_mavlink.frame == MAV_FRAME_GLOBAL_TERRAIN_ALT_INT)) {
+			vehicle_status_s vehicle_status{};
+			_vehicle_status_sub.copy(&vehicle_status);
+			vehicle_global_position_s global_position{};
+			_vehicle_global_position_sub.copy(&global_position);
+
+			if (vehicle_status.is_vtol || (vehicle_status.vehicle_type != vehicle_status_s::VEHICLE_TYPE_FIXED_WING)
+			    || !(cmd_mavlink.z > 0.f)) {
+				// only fixed-wing vehicles follow the terrain, and a target at or below the terrain is never valid
+				acknowledge(msg->sysid, msg->compid, cmd_mavlink.command, vehicle_command_ack_s::VEHICLE_CMD_RESULT_DENIED);
+				return;
+			}
+
+			if (!PX4_ISFINITE(AltitudeReference::fromGlobalPosition(global_position).terrain_amsl)) {
+				acknowledge(msg->sysid, msg->compid, cmd_mavlink.command,
+					    vehicle_command_ack_s::VEHICLE_CMD_RESULT_TEMPORARILY_REJECTED);
+				return;
+			}
+
+			vcmd.frame = vehicle_command_s::FRAME_GLOBAL_TERRAIN_ALT;
 
 		} else {
 			acknowledge(msg->sysid, msg->compid, cmd_mavlink.command,
