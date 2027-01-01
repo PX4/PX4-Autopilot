@@ -1,0 +1,5 @@
+menuconfig DRIVERS_IMU_ST_LSM303AGR_ACCEL
+	bool "lsm303agr_accel"
+	default n
+	---help---
+		Enable support for the accelerometer half of the ST LSM303AGR
