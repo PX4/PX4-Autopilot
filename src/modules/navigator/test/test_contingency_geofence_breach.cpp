@@ -70,6 +70,13 @@ public:
 		navigator.geofence_breach_check();
 	}
 
+	// A Navigator iteration while the next breach check is not due yet.
+	static void iterateBetweenChecks(Navigator &navigator)
+	{
+		navigator._last_geofence_check = hrt_absolute_time();
+		navigator.geofence_breach_check();
+	}
+
 	// The breach check takes a GNSS position up to 2 s old, with at least a 2D fix.
 	static void setRawGps(Navigator &navigator, const vehicle_global_position_s &position, hrt_abstime age = 0,
 			      uint8_t fix_type = sensor_gnss_s::FIX_TYPE_3D)
@@ -107,6 +114,7 @@ protected:
 		setNavState(vehicle_status_s::NAVIGATION_STATE_AUTO_MISSION);
 		checkAt({0.f, 0.f, kAltitude});
 		clearReposition();
+		*_navigator.get_position_setpoint_triplet() = position_setpoint_triplet_s{};
 
 		// Drop what earlier tests and this check sent.
 		sentTexts();
@@ -125,12 +133,7 @@ protected:
 		*_navigator.get_vstatus() = status;
 	}
 
-	// Leaving Hold drops the latch only after the initial 100 ms guard.
-	void setNavState(uint8_t nav_state)
-	{
-		_navigator.get_vstatus()->nav_state = nav_state;
-		px4_usleep(110000);
-	}
+	void setNavState(uint8_t nav_state) { _navigator.get_vstatus()->nav_state = nav_state; }
 
 	void setParam(const char *name, float value)
 	{
@@ -185,6 +188,19 @@ protected:
 	const position_setpoint_s &reposition() { return _navigator.get_reposition_triplet()->current; }
 
 	void clearReposition() { _navigator.get_reposition_triplet()->current = position_setpoint_s{}; }
+
+	// A loiter setpoint as a Go-to or a mission loiter leaves it
+	position_setpoint_s loiterAt(const Place &place)
+	{
+		position_setpoint_s setpoint{};
+		setpoint.valid = true;
+		setpoint.type = position_setpoint_s::SETPOINT_TYPE_LOITER;
+		setpoint.loiter_pattern = position_setpoint_s::LOITER_TYPE_ORBIT;
+		setpoint.loiter_radius = _navigator.get_default_loiter_rad();
+		setpoint.lat = target(place).lat;
+		setpoint.lon = target(place).lon;
+		return setpoint;
+	}
 
 	::testing::AssertionResult repositionedAt(const Place &place)
 	{
@@ -575,6 +591,44 @@ TEST_P(ContGeofenceSourceTest, HoldLoitersAtTheTriggerPosition)
 	EXPECT_EQ(reposition().type, position_setpoint_s::SETPOINT_TYPE_LOITER);
 }
 
+// A multicopter does not circle a loiter setpoint. On its way to one, e.g. a Go-to target, it is held at the breach.
+TEST_P(ContGeofenceSourceTest, HoldKeepsALoiterSetpointOnlyForAFixedWing)
+{
+	const Place setpoint{between().north, between().east + 60.f, kAltitude};
+
+	for (const uint8_t vehicle_type : {vehicle_status_s::VEHICLE_TYPE_FIXED_WING, vehicle_status_s::VEHICLE_TYPE_ROTARY_WING}) {
+		SCOPED_TRACE(vehicle_type);
+		setVehicle(vehicle_type);
+		enableContGeofence();
+		backInside();
+		_navigator.get_position_setpoint_triplet()->current = loiterAt(setpoint);
+
+		ASSERT_TRUE(sourceTriggered(checkAt(between())));
+		EXPECT_TRUE(repositionedAt(vehicle_type == vehicle_status_s::VEHICLE_TYPE_FIXED_WING ? setpoint : between()));
+	}
+}
+
+// A multicopter overshoots the position where it is held. A Return in that moment must climb there and not farther out.
+TEST_P(ContGeofenceSourceTest, ReturnDuringABreachKeepsTheSetpoint)
+{
+	enableContGeofence();
+	ASSERT_TRUE(sourceTriggered(checkAt(between())));
+	const position_setpoint_s hold = reposition();
+	setPosition({between().north, between().east + 25.f, kAltitude});
+
+	setNavState(vehicle_status_s::NAVIGATION_STATE_AUTO_RTL);
+	EXPECT_TRUE(_navigator.is_established_on_loiter(hold));
+
+	// Pause and a geofence Hold stop the vehicle where it is, and so does a Return after the breach.
+	setNavState(vehicle_status_s::NAVIGATION_STATE_AUTO_LOITER);
+	EXPECT_FALSE(_navigator.is_established_on_loiter(hold));
+
+	backInside();
+	setPosition({between().north, between().east + 25.f, kAltitude});
+	setNavState(vehicle_status_s::NAVIGATION_STATE_AUTO_RTL);
+	EXPECT_FALSE(_navigator.is_established_on_loiter(hold));
+}
+
 TEST_P(ContGeofenceSourceTest, FixedWingLoitersAroundTheTriggerPosition)
 {
 	setVehicle(vehicle_status_s::VEHICLE_TYPE_FIXED_WING);
@@ -670,6 +724,23 @@ TEST_P(ContGeofenceSourceTest, HoldIsNotMovedByAGeofenceBreach)
 
 	ASSERT_TRUE(sourceTriggered(checkAt(between())));
 	const hrt_abstime hold = reposition().timestamp;
+	setNavState(vehicle_status_s::NAVIGATION_STATE_AUTO_LOITER);
+
+	ASSERT_TRUE(emergencyBreached(checkAt(outside())));
+	EXPECT_EQ(reposition().timestamp, hold);
+	EXPECT_TRUE(repositionedAt(between()));
+}
+
+// The same if Commander takes longer than 100 ms to switch to Hold. Navigator's current setpoint is empty here, so only the
+// latch can keep the position.
+TEST_P(ContGeofenceSourceTest, HoldIsNotMovedAfterALateSwitchToHold)
+{
+	enableContGeofence();
+
+	ASSERT_TRUE(sourceTriggered(checkAt(between())));
+	const hrt_abstime hold = reposition().timestamp;
+	px4_usleep(110_ms);
+	MissionBaseTestNavigator::iterateBetweenChecks(_navigator);
 	setNavState(vehicle_status_s::NAVIGATION_STATE_AUTO_LOITER);
 
 	ASSERT_TRUE(emergencyBreached(checkAt(outside())));
