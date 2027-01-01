@@ -21,6 +21,27 @@ parameters:
       min: 1
       max: 200
       unit: Hz
+    SENS_OAT_SRC:
+      description:
+        short: Outside air temperature source
+        long: Scales baro altitude changes from the takeoff level, and replaces the airspeed sensor or external
+          barometer temperature used for air density.
+      type: enum
+      values:
+        0: Disabled
+        1: Parameter SENS_BARO_OAT
+      default: 0
+    SENS_BARO_OAT:
+      description:
+        short: Outside air temperature at takeoff
+        long: Only used when SENS_OAT_SRC is 1. Set before each flight; changes while armed take effect after disarming.
+          Too high a value makes the baro over-read climbs, and too low a value makes it under-read them.
+      type: float
+      default: 15.0
+      min: -50
+      max: 60
+      decimal: 1
+      unit: celcius
     SENS_BAR_AUTOCAL:
       description:
         short: Barometer auto calibration

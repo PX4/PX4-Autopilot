@@ -222,7 +222,9 @@ The barometer with the highest [CAL_BAROx_PRIO](../advanced_config/parameter_ref
 If barometers have equal-highest priorities, the first detected is used.
 A barometer can be completely disabled as a possible source by setting its `CAL_BAROx_PRIO` value to `0` (disabled).
 
-See [Height](#height) more details about the configuration of height sources.
+See [Height](#height) for more details about the configuration of height sources.
+
+To correct the baro altitude for air colder or warmer than the standard atmosphere, see [Outside Air Temperature Correction](../sensor/barometer.md#outside-air-temperature-correction).
 
 #### Correction for Static Pressure Position Error
 
