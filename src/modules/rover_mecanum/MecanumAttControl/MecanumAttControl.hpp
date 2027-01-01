@@ -71,19 +71,20 @@ public:
 
 	/**
 	 * @brief Generate and publish surfaceVehicleRateSetpoint from surfaceVehicleAttitudeSetpoint.
+	 * @param dt time since the previous run [s]
 	 */
-	void updateAttControl();
+	void updateAttControl(float dt);
 
 	/**
 	 * @brief Reset attitude controller and drop pending setpoints.
 	 */
-	void reset();
+	void reset() override;
 
 	/**
 	 * @brief Check if the necessary parameters are set.
 	 * @return True if all checks pass.
 	 */
-	bool runSanityChecks();
+	bool runSanityChecks() override;
 
 protected:
 	/**
@@ -92,8 +93,7 @@ protected:
 	void updateParams() override;
 
 private:
-	void runController() override { updateAttControl(); }
-	void onEnable() override { _timestamp = hrt_absolute_time(); } // The first dt after (re-)enabling must not span the time spent disabled
+	void runController(float dt) override { updateAttControl(dt); }
 
 	// uORB subscriptions
 	uORB::Subscription _vehicle_attitude_sub{ORB_ID(vehicle_attitude)};
@@ -105,7 +105,6 @@ private:
 
 	// Variables
 	float _vehicle_yaw{0.f};
-	hrt_abstime _timestamp{0};
 	float _max_yaw_rate{0.f};
 	float _yaw_setpoint{NAN};
 

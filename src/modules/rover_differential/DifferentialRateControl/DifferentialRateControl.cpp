@@ -37,7 +37,7 @@ using namespace time_literals;
 
 DifferentialRateControl::DifferentialRateControl(ModuleParams *parent) :
 	ModuleParams(parent),
-	RoverControllerWorkItem("rover_differential_rate_control", ORB_ID(vehicle_angular_velocity))
+	RoverControllerWorkItem("rover_differential_rate_control", ORB_ID(vehicle_angular_velocity), 10_ms)
 {
 	_surface_vehicle_steering_setpoint_pub.advertise();
 	_surface_vehicle_rate_status_pub.advertise();
@@ -57,12 +57,8 @@ void DifferentialRateControl::updateParams()
 	_adjusted_yaw_rate_setpoint.setSlewRate(_param_ro_yaw_accel_lim.get() * M_DEG_TO_RAD_F);
 }
 
-void DifferentialRateControl::updateRateControl()
+void DifferentialRateControl::updateRateControl(const float dt)
 {
-	hrt_abstime timestamp_prev = _timestamp;
-	_timestamp = hrt_absolute_time();
-	const float dt = math::constrain(_timestamp - timestamp_prev, 1_ms, 10_ms) * 1e-6f;
-
 	if (_vehicle_angular_velocity_sub.updated()) {
 		vehicle_angular_velocity_s vehicle_angular_velocity{};
 		_vehicle_angular_velocity_sub.copy(&vehicle_angular_velocity);
@@ -84,7 +80,7 @@ void DifferentialRateControl::updateRateControl()
 						    _param_ro_yaw_accel_lim.get() * M_DEG_TO_RAD_F,
 						    _param_ro_yaw_decel_lim.get() * M_DEG_TO_RAD_F, _param_rd_wheel_track.get(), dt);
 		surface_vehicle_steering_setpoint_s surface_vehicle_steering_setpoint{};
-		surface_vehicle_steering_setpoint.timestamp = _timestamp;
+		surface_vehicle_steering_setpoint.timestamp = timestamp();
 		surface_vehicle_steering_setpoint.normalized_steering_setpoint = speed_diff_normalized;
 		_surface_vehicle_steering_setpoint_pub.publish(surface_vehicle_steering_setpoint);
 
@@ -94,7 +90,7 @@ void DifferentialRateControl::updateRateControl()
 
 	// Publish rate controller status (logging only)
 	surface_vehicle_rate_status_s surface_vehicle_rate_status;
-	surface_vehicle_rate_status.timestamp = _timestamp;
+	surface_vehicle_rate_status.timestamp = timestamp();
 	surface_vehicle_rate_status.measured_yaw_rate = _vehicle_yaw_rate;
 	surface_vehicle_rate_status.adjusted_yaw_rate_setpoint = _adjusted_yaw_rate_setpoint.getState();
 	surface_vehicle_rate_status.pid_yaw_rate_integral = _pid_yaw_rate.getIntegral();

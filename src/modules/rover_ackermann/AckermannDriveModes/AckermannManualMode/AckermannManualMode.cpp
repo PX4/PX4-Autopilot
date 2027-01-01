@@ -54,14 +54,16 @@ void AckermannManualMode::updateParams()
 
 void AckermannManualMode::manual()
 {
+	const hrt_abstime timestamp = hrt_absolute_time();
+
 	_sticks.checkAndUpdateStickInputs();
 	const RoverControl::ManualSticks sticks = _sticks.getManualSticks();
 	surface_vehicle_steering_setpoint_s surface_vehicle_steering_setpoint{};
-	surface_vehicle_steering_setpoint.timestamp = hrt_absolute_time();
+	surface_vehicle_steering_setpoint.timestamp = timestamp;
 	surface_vehicle_steering_setpoint.normalized_steering_setpoint = sticks.yaw;
 	_surface_vehicle_steering_setpoint_pub.publish(surface_vehicle_steering_setpoint);
 	surface_vehicle_thrust_setpoint_s surface_vehicle_thrust_setpoint{};
-	surface_vehicle_thrust_setpoint.timestamp = hrt_absolute_time();
+	surface_vehicle_thrust_setpoint.timestamp = timestamp;
 	surface_vehicle_thrust_setpoint.x = sticks.forward;
 	surface_vehicle_thrust_setpoint.y = 0.f;
 	_surface_vehicle_thrust_setpoint_pub.publish(surface_vehicle_thrust_setpoint);
@@ -69,16 +71,18 @@ void AckermannManualMode::manual()
 
 void AckermannManualMode::manualParking()
 {
+	const hrt_abstime timestamp = hrt_absolute_time();
+
 	_sticks.checkAndUpdateStickInputs();
 	const RoverControl::ManualSticks sticks = _sticks.getManualSticks();
 	surface_vehicle_steering_setpoint_s surface_vehicle_steering_setpoint{};
-	surface_vehicle_steering_setpoint.timestamp = hrt_absolute_time();
+	surface_vehicle_steering_setpoint.timestamp = timestamp;
 	surface_vehicle_steering_setpoint.normalized_steering_setpoint = sticks.yaw;
 	_surface_vehicle_steering_setpoint_pub.publish(surface_vehicle_steering_setpoint);
 
 	const float max_throttle = _param_ro_park_thr_max.get();
 	surface_vehicle_thrust_setpoint_s surface_vehicle_thrust_setpoint{};
-	surface_vehicle_thrust_setpoint.timestamp = hrt_absolute_time();
+	surface_vehicle_thrust_setpoint.timestamp = timestamp;
 	surface_vehicle_thrust_setpoint.x = max_throttle * sticks.forward;
 	surface_vehicle_thrust_setpoint.y = 0.f;
 	_surface_vehicle_thrust_setpoint_pub.publish(surface_vehicle_thrust_setpoint);
@@ -86,15 +90,17 @@ void AckermannManualMode::manualParking()
 
 void AckermannManualMode::acro()
 {
+	const hrt_abstime timestamp = hrt_absolute_time();
+
 	_sticks.checkAndUpdateStickInputs();
 	const RoverControl::ManualSticks sticks = _sticks.getManualSticks();
 	surface_vehicle_thrust_setpoint_s surface_vehicle_thrust_setpoint{};
-	surface_vehicle_thrust_setpoint.timestamp = hrt_absolute_time();
+	surface_vehicle_thrust_setpoint.timestamp = timestamp;
 	surface_vehicle_thrust_setpoint.x = sticks.forward;
 	surface_vehicle_thrust_setpoint.y = 0.f;
 	_surface_vehicle_thrust_setpoint_pub.publish(surface_vehicle_thrust_setpoint);
 	surface_vehicle_rate_setpoint_s surface_vehicle_rate_setpoint{};
-	surface_vehicle_rate_setpoint.timestamp = hrt_absolute_time();
+	surface_vehicle_rate_setpoint.timestamp = timestamp;
 	surface_vehicle_rate_setpoint.yaw_rate_setpoint = matrix::sign(sticks.forward) * _max_yaw_rate *
 			math::superexpo<float>
 			(sticks.yaw, _param_ro_yaw_expo.get(), _param_ro_yaw_supexpo.get());
@@ -103,6 +109,8 @@ void AckermannManualMode::acro()
 
 void AckermannManualMode::stab()
 {
+	const hrt_abstime timestamp = hrt_absolute_time();
+
 	if (_vehicle_attitude_sub.updated()) {
 		vehicle_attitude_s vehicle_attitude{};
 		_vehicle_attitude_sub.copy(&vehicle_attitude);
@@ -113,7 +121,7 @@ void AckermannManualMode::stab()
 	_sticks.checkAndUpdateStickInputs();
 	const RoverControl::ManualSticks sticks = _sticks.getManualSticks();
 	surface_vehicle_thrust_setpoint_s surface_vehicle_thrust_setpoint{};
-	surface_vehicle_thrust_setpoint.timestamp = hrt_absolute_time();
+	surface_vehicle_thrust_setpoint.timestamp = timestamp;
 	surface_vehicle_thrust_setpoint.x = sticks.forward;
 	surface_vehicle_thrust_setpoint.y = 0.f;
 	_surface_vehicle_thrust_setpoint_pub.publish(surface_vehicle_thrust_setpoint);
@@ -123,14 +131,14 @@ void AckermannManualMode::stab()
 
 		// Rate control
 		surface_vehicle_rate_setpoint_s surface_vehicle_rate_setpoint{};
-		surface_vehicle_rate_setpoint.timestamp = hrt_absolute_time();
+		surface_vehicle_rate_setpoint.timestamp = timestamp;
 		surface_vehicle_rate_setpoint.yaw_rate_setpoint = matrix::sign(sticks.forward) * _max_yaw_rate *
 				math::superexpo<float>(sticks.yaw, _param_ro_yaw_expo.get(), _param_ro_yaw_supexpo.get());
 		_surface_vehicle_rate_setpoint_pub.publish(surface_vehicle_rate_setpoint);
 
 		// Set uncontrolled setpoint invalid
 		surface_vehicle_attitude_setpoint_s surface_vehicle_attitude_setpoint{};
-		surface_vehicle_attitude_setpoint.timestamp = hrt_absolute_time();
+		surface_vehicle_attitude_setpoint.timestamp = timestamp;
 		surface_vehicle_attitude_setpoint.yaw_setpoint = NAN;
 		_surface_vehicle_attitude_setpoint_pub.publish(surface_vehicle_attitude_setpoint);
 
@@ -140,7 +148,7 @@ void AckermannManualMode::stab()
 		}
 
 		surface_vehicle_attitude_setpoint_s surface_vehicle_attitude_setpoint{};
-		surface_vehicle_attitude_setpoint.timestamp = hrt_absolute_time();
+		surface_vehicle_attitude_setpoint.timestamp = timestamp;
 		surface_vehicle_attitude_setpoint.yaw_setpoint = _stab_yaw_setpoint;
 		_surface_vehicle_attitude_setpoint_pub.publish(surface_vehicle_attitude_setpoint);
 	}
@@ -148,6 +156,8 @@ void AckermannManualMode::stab()
 
 void AckermannManualMode::position()
 {
+	const hrt_abstime timestamp = hrt_absolute_time();
+
 	if (_vehicle_attitude_sub.updated()) {
 		vehicle_attitude_s vehicle_attitude{};
 		_vehicle_attitude_sub.copy(&vehicle_attitude);
@@ -180,25 +190,25 @@ void AckermannManualMode::position()
 
 		// Speed control
 		surface_vehicle_speed_setpoint_s surface_vehicle_speed_setpoint{};
-		surface_vehicle_speed_setpoint.timestamp = hrt_absolute_time();
+		surface_vehicle_speed_setpoint.timestamp = timestamp;
 		surface_vehicle_speed_setpoint.x = speed_setpoint;
 		_surface_vehicle_speed_setpoint_pub.publish(surface_vehicle_speed_setpoint);
 
 		// Rate control
 		surface_vehicle_rate_setpoint_s surface_vehicle_rate_setpoint{};
-		surface_vehicle_rate_setpoint.timestamp = hrt_absolute_time();
+		surface_vehicle_rate_setpoint.timestamp = timestamp;
 		surface_vehicle_rate_setpoint.yaw_rate_setpoint = matrix::sign(sticks.forward) * _max_yaw_rate *
 				math::superexpo<float>(sticks.yaw, _param_ro_yaw_expo.get(), _param_ro_yaw_supexpo.get());
 		_surface_vehicle_rate_setpoint_pub.publish(surface_vehicle_rate_setpoint);
 
 		// Set uncontrolled setpoints invalid
 		surface_vehicle_attitude_setpoint_s surface_vehicle_attitude_setpoint{};
-		surface_vehicle_attitude_setpoint.timestamp = hrt_absolute_time();
+		surface_vehicle_attitude_setpoint.timestamp = timestamp;
 		surface_vehicle_attitude_setpoint.yaw_setpoint = NAN;
 		_surface_vehicle_attitude_setpoint_pub.publish(surface_vehicle_attitude_setpoint);
 
 		surface_vehicle_position_setpoint_s surface_vehicle_position_setpoint{};
-		surface_vehicle_position_setpoint.timestamp = hrt_absolute_time();
+		surface_vehicle_position_setpoint.timestamp = timestamp;
 		surface_vehicle_position_setpoint.target_ned[0] = NAN;
 		surface_vehicle_position_setpoint.target_ned[1] = NAN;
 		surface_vehicle_position_setpoint.start_ned[0] = NAN;
@@ -224,7 +234,7 @@ void AckermannManualMode::position()
 					    bearing_direction;
 
 		surface_vehicle_position_setpoint_s surface_vehicle_position_setpoint{};
-		surface_vehicle_position_setpoint.timestamp = hrt_absolute_time();
+		surface_vehicle_position_setpoint.timestamp = timestamp;
 		surface_vehicle_position_setpoint.target_ned[0] = target_ned(0);
 		surface_vehicle_position_setpoint.target_ned[1] = target_ned(1);
 		surface_vehicle_position_setpoint.start_ned[0] = _pos_ctl_start_position_ned(0);

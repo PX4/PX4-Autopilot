@@ -37,7 +37,7 @@ using namespace time_literals;
 
 AckermannActControl::AckermannActControl(ModuleParams *parent) :
 	ModuleParams(parent),
-	RoverControllerWorkItem("rover_ackermann_act_control", ORB_ID(vehicle_angular_velocity))
+	RoverActControlWorkItem("rover_ackermann_act_control", ORB_ID(vehicle_angular_velocity), 10_ms)
 {
 	// Paced by the gyro like the rate controller, so actuator setpoints are published every cycle,
 	// also when no new steering setpoint arrives (e.g. the cycle after a mode change resets the rate controller)
@@ -57,12 +57,8 @@ void AckermannActControl::updateParams()
 	}
 }
 
-void AckermannActControl::updateActControl()
+void AckermannActControl::updateActControl(const float dt)
 {
-	const hrt_abstime timestamp_prev = _timestamp;
-	_timestamp = hrt_absolute_time();
-	const float dt = math::constrain(_timestamp - timestamp_prev, 1_ms, 10_ms) * 1e-6f;
-
 	// Motor control
 	if (_surface_vehicle_thrust_setpoint_sub.updated()) {
 		surface_vehicle_thrust_setpoint_s surface_vehicle_thrust_setpoint{};
@@ -90,7 +86,7 @@ void AckermannActControl::updateActControl()
 		actuator_motors.control[0] = RoverControl::throttleControl(_motor_setpoint,
 					     _throttle_setpoint, actuator_motors_sub.control[0], _param_ro_accel_lim.get(),
 					     _param_ro_decel_lim.get(), _param_ro_max_thr_speed.get(), dt);
-		actuator_motors.timestamp = _timestamp;
+		actuator_motors.timestamp = timestamp();
 		_actuator_motors_pub.publish(actuator_motors);
 
 	}
@@ -116,22 +112,21 @@ void AckermannActControl::updateActControl()
 
 		actuator_servos_s actuator_servos{};
 		actuator_servos.control[0] = _servo_setpoint.getState();
-		actuator_servos.timestamp = _timestamp;
+		actuator_servos.timestamp = timestamp();
 		_actuator_servos_pub.publish(actuator_servos);
 	}
 }
 
 void AckermannActControl::stopVehicle()
 {
-	_timestamp = hrt_absolute_time();
 	actuator_motors_s actuator_motors{};
 	actuator_motors.reversible_flags = _param_ca_r_rev.get();
 	actuator_motors.control[0] = 0.f;
-	actuator_motors.timestamp = _timestamp;
+	actuator_motors.timestamp = timestamp();
 	_actuator_motors_pub.publish(actuator_motors);
 	actuator_servos_s actuator_servos{};
 	actuator_servos.control[0] = 0.f;
-	actuator_servos.timestamp = _timestamp;
+	actuator_servos.timestamp = timestamp();
 	_actuator_servos_pub.publish(actuator_servos);
 }
 

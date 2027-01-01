@@ -33,9 +33,13 @@
 
 #include "RoverControllerWorkItem.hpp"
 
-RoverControllerWorkItem::RoverControllerWorkItem(const char *name, const orb_metadata *trigger) :
+#include <lib/mathlib/mathlib.h>
+
+RoverControllerWorkItem::RoverControllerWorkItem(const char *name, const orb_metadata *trigger,
+		const hrt_abstime max_time_step) :
 	WorkItem(name, px4::wq_configurations::nav_and_controllers),
-	_trigger_sub{this, trigger}
+	_trigger_sub{this, trigger},
+	_max_time_step(max_time_step)
 {
 }
 
@@ -52,7 +56,8 @@ bool RoverControllerWorkItem::setEnabled(bool enabled)
 		_enabled = _trigger_sub.registerCallback();
 
 		if (_enabled) {
-			onEnable();
+			// The first time step must not span the time spent disabled
+			_timestamp = hrt_absolute_time();
 			ScheduleNow();
 		}
 
@@ -85,6 +90,8 @@ bool RoverControllerWorkItem::reregisterTrigger()
 void RoverControllerWorkItem::Run()
 {
 	if (_enabled) {
-		runController();
+		const hrt_abstime timestamp_prev = _timestamp;
+		_timestamp = hrt_absolute_time();
+		runController(math::constrain(_timestamp - timestamp_prev, kMinTimeStep, _max_time_step) * 1e-6f);
 	}
 }

@@ -37,7 +37,7 @@ using namespace time_literals;
 
 AckermannRateControl::AckermannRateControl(ModuleParams *parent) :
 	ModuleParams(parent),
-	RoverControllerWorkItem("rover_ackermann_rate_control", ORB_ID(vehicle_angular_velocity))
+	RoverControllerWorkItem("rover_ackermann_rate_control", ORB_ID(vehicle_angular_velocity), 10_ms)
 {
 	_surface_vehicle_steering_setpoint_pub.advertise();
 	_surface_vehicle_rate_status_pub.advertise();
@@ -58,13 +58,9 @@ void AckermannRateControl::updateParams()
 	_adjusted_yaw_rate_setpoint.setSlewRate(_param_ro_yaw_accel_lim.get() * M_DEG_TO_RAD_F);
 }
 
-void AckermannRateControl::updateRateControl()
+void AckermannRateControl::updateRateControl(const float dt)
 {
 	updateSubscriptions();
-
-	hrt_abstime timestamp_prev = _timestamp;
-	_timestamp = hrt_absolute_time();
-	const float dt = math::constrain(_timestamp - timestamp_prev, 1_ms, 10_ms) * 1e-6f;
 
 	if (PX4_ISFINITE(_yaw_rate_setpoint)) {
 		if (fabsf(_estimated_speed) > FLT_EPSILON) {
@@ -98,7 +94,7 @@ void AckermannRateControl::updateRateControl()
 			}
 
 			surface_vehicle_steering_setpoint_s surface_vehicle_steering_setpoint{};
-			surface_vehicle_steering_setpoint.timestamp = _timestamp;
+			surface_vehicle_steering_setpoint.timestamp = timestamp();
 			surface_vehicle_steering_setpoint.normalized_steering_setpoint = math::interpolate<float>(steering_setpoint,
 					-_param_ra_max_str_ang.get(), _param_ra_max_str_ang.get(), -1.f, 1.f); // Normalize steering setpoint
 			_surface_vehicle_steering_setpoint_pub.publish(surface_vehicle_steering_setpoint);
@@ -106,7 +102,7 @@ void AckermannRateControl::updateRateControl()
 		} else {
 			_pid_yaw_rate.resetIntegral();
 			surface_vehicle_steering_setpoint_s surface_vehicle_steering_setpoint{};
-			surface_vehicle_steering_setpoint.timestamp = _timestamp;
+			surface_vehicle_steering_setpoint.timestamp = timestamp();
 			surface_vehicle_steering_setpoint.normalized_steering_setpoint = 0.f;
 			_surface_vehicle_steering_setpoint_pub.publish(surface_vehicle_steering_setpoint);
 		}
@@ -115,7 +111,7 @@ void AckermannRateControl::updateRateControl()
 
 	// Publish rate controller status (logging only)
 	surface_vehicle_rate_status_s surface_vehicle_rate_status;
-	surface_vehicle_rate_status.timestamp = _timestamp;
+	surface_vehicle_rate_status.timestamp = timestamp();
 	surface_vehicle_rate_status.measured_yaw_rate = _vehicle_yaw_rate;
 	surface_vehicle_rate_status.adjusted_yaw_rate_setpoint = _adjusted_yaw_rate_setpoint.getState();
 	surface_vehicle_rate_status.pid_yaw_rate_integral = _pid_yaw_rate.getIntegral();

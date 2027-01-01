@@ -34,6 +34,7 @@
 #pragma once
 
 // PX4 includes
+#include <lib/rover_control/RoverModeInterfaces.hpp>
 #include <px4_platform_common/module_params.h>
 
 // Libraries
@@ -55,7 +56,7 @@ using namespace matrix;
 /**
  * @brief Class for differential manual mode.
  */
-class DifferentialOffboardMode : public ModuleParams
+class DifferentialOffboardMode : public ModuleParams, public RoverOffboardModeInterface
 {
 public:
 	/**
@@ -68,7 +69,7 @@ public:
 	/**
 	 * @brief Generate and publish roverSetpoints from trajectorySetpoint.
 	 */
-	void offboardControl();
+	void offboardControl() override;
 
 protected:
 	/**

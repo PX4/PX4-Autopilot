@@ -37,6 +37,7 @@
 #include <px4_platform_common/module_params.h>
 
 // Libraries
+#include <lib/rover_control/RoverModeInterfaces.hpp>
 #include <lib/rover_control/RoverSticks.hpp>
 #include <math.h>
 #include <matrix/matrix/math.hpp>
@@ -58,7 +59,7 @@ using namespace matrix;
 /**
  * @brief Class for differential manual mode.
  */
-class DifferentialManualMode : public ModuleParams
+class DifferentialManualMode : public ModuleParams, public RoverManualModeInterface
 {
 public:
 	/**
@@ -71,33 +72,33 @@ public:
 	/**
 	 * @brief Publish surfaceVehicleThrustSetpoint and surfaceVehicleSteeringSetpoint from manualControlSetpoint.
 	 */
-	void manual();
+	void manual() override;
 
 	/**
 	 * @brief Publish surfaceVehicleThrustSetpoint and surfaceVehicleSteeringSetpoint from manualControlSetpoint for
 	 * tank-style control with reduced throttle: the left stick drives the left motor, the right stick the right motor.
 	 */
-	void manualParking();
+	void manualParking() override;
 
 	/**
 	 * @brief Generate and publish surfaceVehicleThrustSetpoint/SurfaceVehicleRateSetpoint from manualControlSetpoint.
 	 */
-	void acro();
+	void acro() override;
 
 	/**
 	 * @brief Generate and publish roverSetpoints from manualControlSetpoint.
 	 */
-	void stab();
+	void stab() override;
 
 	/**
 	 * @brief Generate and publish roverSetpoints from manualControlSetpoint.
 	 */
-	void position();
+	void position() override;
 
 	/**
 	 * @brief Reset manual mode variables.
 	 */
-	void reset();
+	void reset() override;
 
 protected:
 	/**

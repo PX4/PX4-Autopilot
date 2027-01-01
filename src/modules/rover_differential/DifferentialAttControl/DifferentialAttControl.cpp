@@ -37,7 +37,8 @@ using namespace time_literals;
 
 DifferentialAttControl::DifferentialAttControl(ModuleParams *parent) :
 	ModuleParams(parent),
-	RoverControllerWorkItem("rover_differential_att_control", ORB_ID(vehicle_attitude))
+	// Runs on every vehicle_attitude publication (EKF2 output predictor at IMU_INTEG_RATE >= 100 Hz), allow for jitter
+	RoverControllerWorkItem("rover_differential_att_control", ORB_ID(vehicle_attitude), 50_ms)
 {
 	_surface_vehicle_rate_setpoint_pub.advertise();
 	_surface_vehicle_attitude_status_pub.advertise();
@@ -61,13 +62,8 @@ void DifferentialAttControl::updateParams()
 	_adjusted_yaw_setpoint.setSlewRate(_max_yaw_rate);
 }
 
-void DifferentialAttControl::updateAttControl()
+void DifferentialAttControl::updateAttControl(const float dt)
 {
-	hrt_abstime timestamp_prev = _timestamp;
-	_timestamp = hrt_absolute_time();
-	// Runs on every vehicle_attitude publication (EKF2 output predictor at IMU_INTEG_RATE >= 100 Hz), allow for jitter
-	const float dt = math::constrain(_timestamp - timestamp_prev, 1_ms, 50_ms) * 1e-6f;
-
 	if (_vehicle_attitude_sub.updated()) {
 		vehicle_attitude_s vehicle_attitude{};
 		_vehicle_attitude_sub.copy(&vehicle_attitude);
@@ -85,7 +81,7 @@ void DifferentialAttControl::updateAttControl()
 		const float yaw_rate_setpoint = RoverControl::attitudeControl(_adjusted_yaw_setpoint, _pid_yaw, _max_yaw_rate,
 						_vehicle_yaw, _yaw_setpoint, dt);
 		surface_vehicle_rate_setpoint_s surface_vehicle_rate_setpoint{};
-		surface_vehicle_rate_setpoint.timestamp = _timestamp;
+		surface_vehicle_rate_setpoint.timestamp = timestamp();
 		surface_vehicle_rate_setpoint.yaw_rate_setpoint = math::constrain(yaw_rate_setpoint, -_max_yaw_rate, _max_yaw_rate);
 		_surface_vehicle_rate_setpoint_pub.publish(surface_vehicle_rate_setpoint);
 
@@ -93,7 +89,7 @@ void DifferentialAttControl::updateAttControl()
 
 	// Publish attitude controller status (logging only)
 	surface_vehicle_attitude_status_s surface_vehicle_attitude_status;
-	surface_vehicle_attitude_status.timestamp = _timestamp;
+	surface_vehicle_attitude_status.timestamp = timestamp();
 	surface_vehicle_attitude_status.measured_yaw = _vehicle_yaw;
 	surface_vehicle_attitude_status.adjusted_yaw_setpoint = matrix::wrap_pi(_adjusted_yaw_setpoint.getState());
 	_surface_vehicle_attitude_status_pub.publish(surface_vehicle_attitude_status);
