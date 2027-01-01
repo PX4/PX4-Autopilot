@@ -317,16 +317,22 @@ void FixedwingRateControl::Run()
 
 			// Update saturation status from control allocation feedback
 			// TODO: send the unallocated value directly for better anti-windup
-			Vector3<bool> diffthr_enabled(
+			const Vector3<bool> diffthr_enabled(
 				_param_vt_fw_difthr_en & static_cast<int32_t>(VTOLFixedWingDifferentialThrustEnabledBit::ROLL_BIT),
 				_param_vt_fw_difthr_en & static_cast<int32_t>(VTOLFixedWingDifferentialThrustEnabledBit::PITCH_BIT),
 				_param_vt_fw_difthr_en & static_cast<int32_t>(VTOLFixedWingDifferentialThrustEnabledBit::YAW_BIT)
 			);
 
-			if (_vehicle_status.is_vtol_tailsitter) {
-				// Swap roll and yaw
-				diffthr_enabled.swapRows(0, 2);
-			}
+			// The differential thrust mask and the rate integrators use fixed-wing axes.
+			const auto unallocated_torque_fw = [this](const control_allocator_status_s & status) {
+				const float *torque = status.unallocated_torque;
+
+				if (_vehicle_status.is_vtol_tailsitter) {
+					return Vector3f(-torque[2], torque[1], torque[0]);
+				}
+
+				return Vector3f(torque);
+			};
 
 			// saturation handling for axis controlled by differential thrust (VTOL only)
 			control_allocator_status_s control_allocator_status;
@@ -334,20 +340,24 @@ void FixedwingRateControl::Run()
 			// Set saturation flags for VTOL differential thrust feature
 			// If differential thrust is enabled in an axis, assume it's the only torque authority and only update saturation using matrix 0 allocating the motors.
 			if (_control_allocator_status_subs[0].update(&control_allocator_status)) {
+				const Vector3f torque = unallocated_torque_fw(control_allocator_status);
+
 				for (size_t i = 0; i < 3; i++) {
 					if (diffthr_enabled(i)) {
-						_rate_control.setPositiveSaturationFlag(i, control_allocator_status.unallocated_torque[i] > FLT_EPSILON);
-						_rate_control.setNegativeSaturationFlag(i, control_allocator_status.unallocated_torque[i] < -FLT_EPSILON);
+						_rate_control.setPositiveSaturationFlag(i, torque(i) > FLT_EPSILON);
+						_rate_control.setNegativeSaturationFlag(i, torque(i) < -FLT_EPSILON);
 					}
 				}
 			}
 
 			// Set saturation flags for control surface controlled axes
 			if (_control_allocator_status_subs[_vehicle_status.is_vtol ? 1 : 0].update(&control_allocator_status)) {
+				const Vector3f torque = unallocated_torque_fw(control_allocator_status);
+
 				for (size_t i = 0; i < 3; i++) {
 					if (!diffthr_enabled(i)) {
-						_rate_control.setPositiveSaturationFlag(i, control_allocator_status.unallocated_torque[i] > FLT_EPSILON);
-						_rate_control.setNegativeSaturationFlag(i, control_allocator_status.unallocated_torque[i] < -FLT_EPSILON);
+						_rate_control.setPositiveSaturationFlag(i, torque(i) > FLT_EPSILON);
+						_rate_control.setNegativeSaturationFlag(i, torque(i) < -FLT_EPSILON);
 					}
 				}
 			}
