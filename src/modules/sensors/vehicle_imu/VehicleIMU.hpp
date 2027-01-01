@@ -99,9 +99,6 @@ private:
 
 	void UpdateIntegratorConfiguration();
 
-	inline void UpdateAccelVibrationMetrics(const matrix::Vector3f &acceleration);
-	inline void UpdateGyroVibrationMetrics(const matrix::Vector3f &angular_velocity);
-
 	void SensorCalibrationUpdate();
 	void SensorCalibrationSaveAccel();
 	void SensorCalibrationSaveGyro();
@@ -159,9 +156,6 @@ private:
 
 	int _accel_temperature_sum_count{0};
 	int _gyro_temperature_sum_count{0};
-
-	matrix::Vector3f _acceleration_prev{};     // acceleration from the previous IMU measurement for vibration metrics
-	matrix::Vector3f _angular_velocity_prev{}; // angular velocity from the previous IMU measurement for vibration metrics
 
 	vehicle_imu_status_s _status{};
 
