@@ -161,8 +161,13 @@ private:
 
 	PositionYawSetpoint homeDestination() const;
 
-	/** Estimates a direct Return to the destination */
-	rtl_time_estimate_s estimateDirectReturn(const PositionYawSetpoint &destination, bool follow_avoidance_path = true);
+	/** Estimates a direct Return, optionally planning a path to this destination's landing loiter. */
+	rtl_time_estimate_s estimateDirectReturn(const PositionYawSetpoint &destination, bool plan_avoidance_path = true);
+
+#if CONFIG_NAVIGATOR_GEOFENCE_AVOIDANCE
+	/** Returns true if the planner has waypoints from the current position to this destination. */
+	bool updateGeofenceAvoidancePath(const matrix::Vector2d &destination);
+#endif // CONFIG_NAVIGATOR_GEOFENCE_AVOIDANCE
 
 	/** The VTOL land approach of the destination, or the destination itself. */
 	loiter_point_s landingLoiter(const PositionYawSetpoint &destination) const;
