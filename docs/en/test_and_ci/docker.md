@@ -111,6 +111,7 @@ xhost +
 # Run docker
 docker run -it --privileged \
     --user="$(id -u):$(id -g)" \
+    -e HOME=/tmp \
     -v <host_src>:<container_src>:rw \
     -v /tmp/.X11-unix:/tmp/.X11-unix:ro \
     -e DISPLAY=:0 \
@@ -135,6 +136,7 @@ xhost +
 # Run docker and open bash shell
 docker run -it --privileged \
 --user="$(id -u):$(id -g)" \
+-e HOME=/tmp \
 -v ~/src/PX4-Autopilot:/src/PX4-Autopilot/:rw \
 -v /tmp/.X11-unix:/tmp/.X11-unix:ro \
 -e DISPLAY=:0 \
@@ -215,6 +217,9 @@ This can lead to permission errors where the user on the host computer is not ab
 The examples above use `--user="$(id -u):$(id -g)"` to run the container with the same UID and GID as the user on the host, as [docker_run.sh](https://github.com/PX4/PX4-Autopilot/blob/main/Tools/docker_run.sh) does.
 This ensures that all files created within the container will be accessible on the host.
 
+`-e HOME=/tmp` gives that user a writable home directory.
+If your UID does not exist in the image, `HOME` is otherwise `/`, and builds fail with `ccache: error: Permission denied` because `ccache` cannot create its cache directory.
+
 ::: info
 Older PX4 containers created a matching user from the `LOCAL_USER_ID` environment variable.
 The `px4-dev` container does not, and ignores that variable.
@@ -230,6 +235,12 @@ libGL error: failed to load driver: swrast
 
 In that case the native graphics driver for your host system must be installed.
 Download the right driver and install it inside the container.
+The installer needs root, so open a root shell in the running container first:
+
+```sh
+docker exec -u 0 -it <local_container_name> bash
+```
+
 For Nvidia drivers the following command should be used (otherwise the installer will see the loaded modules from the host and refuse to proceed):
 
 ```sh
