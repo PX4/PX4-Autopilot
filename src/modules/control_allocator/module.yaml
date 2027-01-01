@@ -1101,6 +1101,16 @@ mixer:
                     instances:
                       - name: 'Throttle'
                         position: [ -1, 0, 0 ]
+                  - actuator_type: 'motor'
+                    group_label: 'Additional Motors'
+                    required: false
+                    instances:
+                      - name: 'Throttle 2'
+                        position: [ -1, 0, 0 ]
+                      - name: 'Throttle 3'
+                        position: [ 1, 0, 0 ]
+                      - name: 'Throttle 4'
+                        position: [ 1, 0, 0 ]
                   - actuator_type: 'servo'
                     instances:
                       - name: 'Steering'
@@ -1115,6 +1125,18 @@ mixer:
                         position: [ 0, 1, 0 ]
                       - name: 'Left Motor'
                         position: [ 0, -1, 0 ]
+                  - actuator_type: 'motor'
+                    group_label: 'Additional Motors'
+                    required: false
+                    instances:
+                      - name: 'Right Motor 2'
+                        position: [ -1, 1, 0 ]
+                      - name: 'Left Motor 2'
+                        position: [ -1, -1, 0 ]
+                      - name: 'Right Motor 3'
+                        position: [ 1, 1, 0 ]
+                      - name: 'Left Motor 3'
+                        position: [ 1, -1, 0 ]
 
             7: # Motors (6DOF)
                 actuators:

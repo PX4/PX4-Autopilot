@@ -87,9 +87,15 @@ void AckermannActControl::updateActControl()
 		_actuator_motors_sub.copy(&actuator_motors_sub);
 		actuator_motors_s actuator_motors{};
 		actuator_motors.reversible_flags = _param_ca_r_rev.get();
-		actuator_motors.control[0] = RoverControl::throttleControl(_motor_setpoint,
-					     _throttle_setpoint, actuator_motors_sub.control[0], _param_ro_accel_lim.get(),
-					     _param_ro_decel_lim.get(), _param_ro_max_thr_speed.get(), dt);
+		const float throttle = RoverControl::throttleControl(_motor_setpoint,
+				       _throttle_setpoint, actuator_motors_sub.control[0], _param_ro_accel_lim.get(),
+				       _param_ro_decel_lim.get(), _param_ro_max_thr_speed.get(), dt);
+
+		// Every motor is a drive motor, so each one can have its own number
+		for (float &control : actuator_motors.control) {
+			control = throttle;
+		}
+
 		actuator_motors.timestamp = _timestamp;
 		_actuator_motors_pub.publish(actuator_motors);
 

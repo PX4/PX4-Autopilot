@@ -356,7 +356,7 @@ def get_mixers(yaml_config, output_functions, verbose):
         for actuator_conf in current_type['actuators']:
             actuator = {
                     'actuator-type': actuator_conf['actuator_type'],
-                    'required': True, # for now always set as required
+                    'required': actuator_conf.get('required', True),
                 }
             # sanity check that actuator type exists
             if actuator_conf['actuator_type'] not in actuator_types:

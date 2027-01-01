@@ -87,7 +87,13 @@ void DifferentialActControl::updateActControl()
 				_param_ro_decel_lim.get(), _param_ro_max_thr_speed.get(), dt);
 		actuator_motors_s actuator_motors{};
 		actuator_motors.reversible_flags = _param_ca_r_rev.get();
-		computeInverseKinematics(adjusted_throttle_setpoint, _speed_diff_setpoint).copyTo(actuator_motors.control);
+		const Vector2f right_left = computeInverseKinematics(adjusted_throttle_setpoint, _speed_diff_setpoint);
+
+		// Odd motor numbers are on the right side, even ones on the left, so each motor can have its own number
+		for (int i = 0; i < actuator_motors_s::NUM_CONTROLS; i++) {
+			actuator_motors.control[i] = right_left(i % 2);
+		}
+
 		actuator_motors.timestamp = _timestamp;
 		_actuator_motors_pub.publish(actuator_motors);
 

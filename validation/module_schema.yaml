@@ -577,6 +577,9 @@ mixer:
                                             type: string
                                         group_label:
                                             type: string
+                                        required:
+                                            # false: the ground station does not ask for these to be assigned (default: true)
+                                            type: boolean
                                         count:
                                             # param name or fixed count
                                             oneof:
