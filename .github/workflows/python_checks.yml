@@ -32,7 +32,7 @@ jobs:
 
     - name: Install tools
       run: |
-        pip install mypy types-requests types-PyYAML pyyaml "empy>=3.3,<4"
+        pip install mypy types-requests types-PyYAML pyyaml "empy>=3.3,<4" pymavlink
         pip install -r Tools/setup/test-requirements.txt
 
     - name: Check MAVSDK test scripts with mypy
@@ -74,3 +74,6 @@ jobs:
 
     - name: Check parameter file migration
       run: python3 -m unittest discover -s Tools -p 'test_migrate_param_file.py' -v
+
+    - name: Test the log download script
+      run: python3 -m unittest discover -s Tools/log_encryption -p 'test_download_logs.py' -v
