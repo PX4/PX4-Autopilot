@@ -345,6 +345,8 @@ public:
 
 	float get_vtol_back_trans_deceleration() const { return _param_back_trans_dec_mss; }
 
+	float get_fw_roll_limit() const { return math::radians(_param_fw_r_lim); }
+
 	bool force_vtol();
 
 	/**
@@ -476,10 +478,12 @@ private:
 	NavigatorMode *_navigation_mode_array[NAVIGATOR_MODE_ARRAY_SIZE] {};	/**< array of navigation modes */
 
 	param_t _handle_back_trans_dec_mss{PARAM_INVALID};
+	param_t _handle_fw_r_lim{PARAM_INVALID};
 	param_t _handle_mpc_jerk_auto{PARAM_INVALID};
 	param_t _handle_mpc_acc_hor{PARAM_INVALID};
 
 	float _param_back_trans_dec_mss{0.f};
+	float _param_fw_r_lim{50.f};
 	float _param_mpc_jerk_auto{4.f}; 	/**< initialized with the default jerk auto value to prevent division by 0 if the parameter is accidentally set to 0 */
 	float _param_mpc_acc_hor{3.f};		/**< initialized with the default horizontal acc value to prevent division by 0 if the parameter is accidentally set to 0 */
 
