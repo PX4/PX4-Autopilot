@@ -36,3 +36,5 @@ bool loiter_exit_xtrack # Loiter exit location. False: from the center of the lo
 bool force_heading # True if the heading needs to be reached before the item is considered reached
 bool autocontinue # True if the next mission item should follow after this one
 bool vtol_back_transition # True if the item is part of a VTOL back transition sequence
+
+uint8 work_item_type # Substep of a mission item
