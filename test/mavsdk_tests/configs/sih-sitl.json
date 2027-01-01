@@ -20,6 +20,14 @@
         },
         {
             "model": "quadx",
+            "test_filter": "no_estimator",
+            "timeout_min": 2,
+            "env": {
+                "PX4_PARAM_EKF2_EN": 0
+            }
+        },
+        {
+            "model": "quadx",
             "test_filter": "calibration",
             "timeout_min": 10
         },
