@@ -51,10 +51,12 @@
 
 #include <memory>
 
+#include <geo/geo.h>
 #include <matrix/math.hpp>
 #include <parameters/param.h>
 #include <uORB/Publication.hpp>
 #include <uORB/Subscription.hpp>
+#include <uORB/topics/hover_thrust_estimate.h>
 #include <uORB/topics/takeoff_status.h>
 #include <uORB/topics/trajectory_setpoint.h>
 #include <uORB/topics/vehicle_constraints.h>
@@ -714,4 +716,141 @@ TEST_F(MulticopterPositionControlTest, SpoolupIsHonoredWhenTakeoffFollowsArmingI
 
 	// and only then starts the takeoff ramp
 	EXPECT_EQ(run_cycle(armed_at + spoolup_time), takeoff_status_s::TAKEOFF_STATE_RAMPUP);
+}
+
+// The hover thrust estimate can turn valid before the takeoff ramp ends, e.g. when the land detector
+// reports airborne at arming. Until flight the controller restores MPC_THR_HOVER every cycle, so an
+// estimate applied in the meantime leaves its integrator compensation behind on each sample, winding
+// the vertical velocity integrator into its limit and causing a climb right after the ramp.
+TEST_F(MulticopterPositionControlTest, HoverThrustEstimateDuringTakeoffRampDoesNotWindUpTheIntegrator)
+{
+	uORB::Publication<vehicle_control_mode_s> control_mode_pub{ORB_ID(vehicle_control_mode)};
+	uORB::Publication<vehicle_land_detected_s> land_detected_pub{ORB_ID(vehicle_land_detected)};
+	uORB::Publication<vehicle_local_position_s> local_position_pub{ORB_ID(vehicle_local_position)};
+	uORB::Publication<trajectory_setpoint_s> setpoint_pub{ORB_ID(trajectory_setpoint)};
+	uORB::Publication<vehicle_constraints_s> constraints_pub{ORB_ID(vehicle_constraints)};
+	uORB::Publication<hover_thrust_estimate_s> hover_thrust_estimate_pub{ORB_ID(hover_thrust_estimate)};
+	uORB::Subscription takeoff_status_sub{ORB_ID(takeoff_status)};
+	uORB::Subscription local_position_setpoint_sub{ORB_ID(vehicle_local_position_setpoint)};
+
+	param_control_autosave(false);
+	const param_t throw_param = param_find("COM_THROW_EN");
+	ASSERT_NE(throw_param, PARAM_INVALID);
+	int32_t throw_disabled = 0;
+	ASSERT_EQ(param_set(throw_param, &throw_disabled), PX4_OK);
+
+	// a configured hover thrust well above the estimate, as on a vehicle that was never tuned
+	const param_t hover_thrust_param = param_find("MPC_THR_HOVER");
+	ASSERT_NE(hover_thrust_param, PARAM_INVALID);
+	float hover_thrust_configured = 0.f;
+	ASSERT_EQ(param_get(hover_thrust_param, &hover_thrust_configured), PX4_OK);
+	const float hover_thrust_param_value = 0.5f;
+	ASSERT_EQ(param_set(hover_thrust_param, &hover_thrust_param_value), PX4_OK);
+	const float hover_thrust_estimated = 0.3f;
+
+	// recreate the controller so it picks up the parameters above
+	delete _controller;
+	_controller = new MulticopterPositionControl();
+	ASSERT_NE(_controller, nullptr);
+
+	const hrt_abstime armed_at = hrt_absolute_time();
+	const hrt_abstime cycle = 20_ms;
+
+	// GIVEN: armed in position control, with the land detector already reporting airborne
+	vehicle_land_detected_s land_detected{};
+	land_detected.timestamp = armed_at;
+	land_detected.landed = false;
+	land_detected_pub.publish(land_detected);
+
+	vehicle_control_mode_s control_mode{};
+	control_mode.timestamp = armed_at;
+	control_mode.flag_armed = true;
+	control_mode.flag_multicopter_position_control_enabled = true;
+	control_mode.flag_control_position_enabled = true;
+	control_mode.flag_control_velocity_enabled = true;
+	control_mode.flag_control_altitude_enabled = true;
+	control_mode.flag_control_climb_rate_enabled = true;
+	control_mode_pub.publish(control_mode);
+
+	vehicle_constraints_s constraints{};
+	constraints.timestamp = armed_at;
+	constraints.speed_up = 1.f;
+	constraints.speed_down = 1.f;
+	constraints.want_takeoff = true;
+	constraints_pub.publish(constraints);
+
+	// hold the current position so the setpoint itself doesn't move the thrust
+	const vehicle_local_position_s initial_position = makeFlyingLocalPosition();
+	trajectory_setpoint_s setpoint = PositionControl::empty_trajectory_setpoint;
+	setpoint.timestamp = armed_at;
+	setpoint.position[0] = initial_position.x;
+	setpoint.position[1] = initial_position.y;
+	setpoint.position[2] = initial_position.z;
+
+	uint8_t takeoff_state = takeoff_status_s::TAKEOFF_STATE_UNINITIALIZED;
+	float previous_thrust_z = NAN;
+	float largest_thrust_step = 0.f;
+	float hover_thrust_in_use = NAN;
+	int cycles_in_rampup_with_estimate = 0;
+	int cycles_in_flight = 0;
+
+	// WHEN: a valid estimate is published on every cycle from the start of the ramp on
+	for (hrt_abstime now = armed_at; cycles_in_flight < 50; now += cycle) {
+		ASSERT_LT(now, armed_at + 10_s) << "never reached flight";
+
+		vehicle_local_position_s local_position = initial_position;
+		local_position.timestamp = now;
+		local_position.timestamp_sample = now;
+		local_position_pub.publish(local_position);
+
+		// republished every cycle like a flight task, the controller idles its copy until takeoff
+		setpoint.timestamp = now;
+		setpoint_pub.publish(setpoint);
+
+		if (takeoff_state >= takeoff_status_s::TAKEOFF_STATE_RAMPUP) {
+			hover_thrust_estimate_s hover_thrust_estimate{};
+			hover_thrust_estimate.timestamp = now;
+			hover_thrust_estimate.hover_thrust = hover_thrust_estimated;
+			hover_thrust_estimate.valid = true;
+			hover_thrust_estimate_pub.publish(hover_thrust_estimate);
+
+			if (takeoff_state == takeoff_status_s::TAKEOFF_STATE_RAMPUP) {
+				cycles_in_rampup_with_estimate++;
+			}
+		}
+
+		MulticopterPositionControlTestPeer::runOnce(*_controller);
+
+		takeoff_status_s takeoff_status{};
+		takeoff_status_sub.copy(&takeoff_status);
+		takeoff_state = takeoff_status.takeoff_state;
+
+		vehicle_local_position_setpoint_s local_position_setpoint{};
+
+		if (local_position_setpoint_sub.update(&local_position_setpoint)) {
+			const float thrust_z = local_position_setpoint.thrust[2];
+
+			// thrust_z = acc_z * Th / g - Th, solved for the hover thrust Th the controller used
+			hover_thrust_in_use = thrust_z / (local_position_setpoint.acceleration[2] / CONSTANTS_ONE_G - 1.f);
+
+			if (takeoff_state >= takeoff_status_s::TAKEOFF_STATE_RAMPUP && PX4_ISFINITE(previous_thrust_z)) {
+				largest_thrust_step = math::max(largest_thrust_step, fabsf(thrust_z - previous_thrust_z));
+			}
+
+			previous_thrust_z = thrust_z;
+		}
+
+		if (takeoff_state == takeoff_status_s::TAKEOFF_STATE_FLIGHT) {
+			cycles_in_flight++;
+		}
+	}
+
+	// THEN: the thrust moves smoothly through the ramp and the handover to the estimate
+	EXPECT_GT(cycles_in_rampup_with_estimate, 10);
+	EXPECT_LT(largest_thrust_step, 0.02f);
+
+	// and once flying the controller runs on the estimate
+	EXPECT_NEAR(hover_thrust_in_use, hover_thrust_estimated, 1e-3f);
+
+	param_set(hover_thrust_param, &hover_thrust_configured);
 }
