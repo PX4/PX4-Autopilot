@@ -43,14 +43,16 @@
 #include <px4_platform_common/module.h>
 #include <uORB/Publication.hpp>
 #include <uORB/topics/actuator_test.h>
+#include <errno.h>
 #include <math.h>
+#include <stdint.h>
 
 extern "C" __EXPORT int actuator_test_main(int argc, char *argv[]);
 
-static void actuator_test(int function, float value, int timeout_ms, bool release_control);
+static void actuator_test(int function, float value, uint32_t timeout_ms, bool release_control);
 static void usage(const char *reason);
 
-void actuator_test(int function, float value, int timeout_ms, bool release_control)
+void actuator_test(int function, float value, uint32_t timeout_ms, bool release_control)
 {
 	actuator_test_s actuator_test{};
 	actuator_test.timestamp = hrt_absolute_time();
@@ -79,12 +81,12 @@ WARNING: remove all props before using this command.
 	PRINT_MODULE_USAGE_NAME("actuator_test", "command");
 	PRINT_MODULE_USAGE_COMMAND_DESCR("set", "Set an actuator to a specific output value");
 	PRINT_MODULE_USAGE_PARAM_COMMENT("The actuator can be specified by motor, servo or function directly:");
-	PRINT_MODULE_USAGE_PARAM_INT('m', -1, 1, 8, "Motor to test (1...8)", true);
-	PRINT_MODULE_USAGE_PARAM_INT('s', -1, 1, 8, "Servo to test (1...8)", true);
-	PRINT_MODULE_USAGE_PARAM_INT('f', -1, 1, 8, "Specify function directly", true);
+	PRINT_MODULE_USAGE_PARAM_INT('m', -1, 1, actuator_test_s::MAX_NUM_MOTORS, "Motor to test (1...12)", true);
+	PRINT_MODULE_USAGE_PARAM_INT('s', -1, 1, actuator_test_s::MAX_NUM_SERVOS, "Servo to test (1...15)", true);
+	PRINT_MODULE_USAGE_PARAM_INT('f', -1, 1, UINT16_MAX, "Specify function directly", true);
 
 	PRINT_MODULE_USAGE_PARAM_FLOAT('v', 0, -1, 1, "value (-1...1)", false);
-	PRINT_MODULE_USAGE_PARAM_INT('t', 0, 0, 100, "Timeout in seconds (run interactive if not set)", true);
+	PRINT_MODULE_USAGE_PARAM_FLOAT('t', 0, 0, 100, "Timeout in seconds (run interactive if not set)", true);
 
 	PRINT_MODULE_USAGE_COMMAND_DESCR("iterate-motors", "Iterate all motors starting and stopping one after the other");
 	PRINT_MODULE_USAGE_COMMAND_DESCR("iterate-servos", "Iterate all servos deflecting one after the other");
@@ -95,7 +97,7 @@ int actuator_test_main(int argc, char *argv[])
 	int function = 0;
 	float value = 10.0f;
 	int ch;
-	int timeout_ms = 0;
+	uint32_t timeout_ms = 0;
 
 	int myoptind = 1;
 	const char *myoptarg = nullptr;
@@ -103,30 +105,81 @@ int actuator_test_main(int argc, char *argv[])
 	while ((ch = px4_getopt(argc, argv, "m:s:f:v:t:", &myoptind, &myoptarg)) != EOF) {
 		switch (ch) {
 
-		case 'm':
-			function = actuator_test_s::FUNCTION_MOTOR1 + (int)strtol(myoptarg, nullptr, 0) - 1;
-			break;
+		case 'm': {
+				char *end = nullptr;
+				errno = 0;
+				long motor = strtol(myoptarg, &end, 0);
 
-		case 's':
-			function = actuator_test_s::FUNCTION_SERVO1 + (int)strtol(myoptarg, nullptr, 0) - 1;
-			break;
+				if (end == myoptarg || *end != '\0' || errno == ERANGE
+				    || motor < 1 || motor > actuator_test_s::MAX_NUM_MOTORS) {
+					usage("motor invalid");
+					return 1;
+				}
 
-		case 'f':
-			function = (int)strtol(myoptarg, nullptr, 0);
-			break;
-
-		case 'v':
-			value = strtof(myoptarg, nullptr);
-
-			if (value < -1.f || value > 1.f) {
-				usage("value invalid");
-				return 1;
+				function = actuator_test_s::FUNCTION_MOTOR1 + (int)motor - 1;
+				break;
 			}
-			break;
 
-		case 't':
-			timeout_ms = strtof(myoptarg, nullptr) * 1000.f;
-			break;
+		case 's': {
+				char *end = nullptr;
+				errno = 0;
+				long servo = strtol(myoptarg, &end, 0);
+
+				if (end == myoptarg || *end != '\0' || errno == ERANGE
+				    || servo < 1 || servo > actuator_test_s::MAX_NUM_SERVOS) {
+					usage("servo invalid");
+					return 1;
+				}
+
+				function = actuator_test_s::FUNCTION_SERVO1 + (int)servo - 1;
+				break;
+			}
+
+		case 'f': {
+				char *end = nullptr;
+				errno = 0;
+				long func = strtol(myoptarg, &end, 0);
+
+				if (end == myoptarg || *end != '\0' || errno == ERANGE
+				    || func < 1 || func > UINT16_MAX) {
+					usage("function invalid");
+					return 1;
+				}
+
+				function = (int)func;
+				break;
+			}
+
+		case 'v': {
+				char *end = nullptr;
+				value = strtof(myoptarg, &end);
+
+				if (end == myoptarg || *end != '\0' || !PX4_ISFINITE(value) || value < -1.f || value > 1.f) {
+					usage("value invalid");
+					return 1;
+				}
+
+				break;
+			}
+
+		case 't': {
+				char *end = nullptr;
+				float timeout_s = strtof(myoptarg, &end);
+
+				if (end == myoptarg || *end != '\0' || !PX4_ISFINITE(timeout_s) || timeout_s < 0.f || timeout_s > 100.f) {
+					usage("timeout invalid");
+					return 1;
+				}
+
+				timeout_ms = (uint32_t)lroundf(timeout_s * 1000.f);
+
+				if (timeout_s > 0.f && timeout_ms == 0) {
+					usage("timeout invalid");
+					return 1;
+				}
+
+				break;
+			}
 
 		default:
 			usage(nullptr);
