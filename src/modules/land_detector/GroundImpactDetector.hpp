@@ -55,20 +55,21 @@ public:
 	 *
 	 * @param now current time
 	 * @param specific_force_norm magnitude of the measured specific force [m/s^2]
-	 * @param in_air vehicle is armed and not landed
+	 * @param armed vehicle is armed
+	 * @param landed vehicle is landed
 	 * @param speed_indicates_flight ground speed and airspeed (where available) are too high for a vehicle on the ground
 	 * @return true from a ground impact until the vehicle is landed, flies on or the timeout expires
 	 */
-	bool update(const hrt_abstime now, const float specific_force_norm, const bool in_air,
+	bool update(const hrt_abstime now, const float specific_force_norm, const bool armed, const bool landed,
 		    const bool speed_indicates_flight)
 	{
 		const float dt = (_time_last_update != 0) ? (now - _time_last_update) * 1e-6f : 0.f;
 		const bool dt_valid = dt > 0.f && dt <= kUpdateIntervalMax;
+		const bool in_air = armed && !landed;
 		_time_last_update = now;
 
 		if (!in_air) {
 			_time_in_air_start = 0;
-			_time_impact = 0;
 
 		} else if (_time_in_air_start == 0) {
 			_time_in_air_start = now;
@@ -90,19 +91,20 @@ public:
 			_baseline.update(specific_force_norm, dt);
 		}
 
-		if (_time_impact != 0) {
-			const hrt_abstime time_since_impact = now - _time_impact;
+		// A fast pull-up also jumps above the baseline, but the vehicle keeps its speed afterwards.
+		const bool flying_on = impactDetected() && speed_indicates_flight && (now > _time_impact + kSpeedRejectDelay);
 
-			// A fast pull-up also jumps above the baseline, but the vehicle keeps its speed afterwards.
-			const bool flying_on = time_since_impact > kSpeedRejectDelay && speed_indicates_flight;
-
-			if (flying_on || time_since_impact > kGroundContactTimeout) {
-				_time_impact = 0;
-			}
+		if (!armed || flying_on) {
+			_time_impact = 0;
 		}
 
-		return _time_impact != 0;
+		return impactDetected() && in_air && (now <= _time_impact + kGroundContactTimeout);
 	}
+
+	/**
+	 * @return true from a ground impact until the vehicle flies on or is disarmed, also while landed
+	 */
+	bool impactDetected() const { return _time_impact != 0; }
 
 	static constexpr float kImpactJump = 4.f * CONSTANTS_ONE_G; ///< jump above the baseline regarded as impact [m/s^2]
 	static constexpr float kBaselineTimeConstant = 0.5f; ///< time constant of the specific force baseline [s]
@@ -115,7 +117,7 @@ private:
 	AlphaFilter<float> _baseline{kBaselineTimeConstant}; ///< low-pass filtered specific force magnitude [m/s^2]
 	hrt_abstime _time_last_update{0};
 	hrt_abstime _time_in_air_start{0}; ///< start of the current continuous flight, 0 if not flying
-	hrt_abstime _time_impact{0}; ///< time of the last impact, 0 if there is no ground contact from an impact
+	hrt_abstime _time_impact{0}; ///< time of the last impact, 0 if the vehicle has since flown on or disarmed
 };
 
 } // namespace land_detector

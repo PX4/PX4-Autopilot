@@ -18,7 +18,9 @@ parameters:
     LNDFW_VEL_Z_MAX:
       description:
         short: 'Fixed-wing land detector: Max vertiacal velocity threshold'
-        long: Maximum vertical velocity allowed in the landed state.
+        long: Maximum vertical velocity allowed in the landed state. Not checked
+          after a detected ground impact, unless the flight was terminated or
+          the horizontal velocity estimate is invalid.
       type: float
       default: 1.0
       unit: m/s

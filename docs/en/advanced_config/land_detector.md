@@ -85,7 +85,8 @@ Tuning parameters for fixed-wing land detection:
   Has to be a tradeoff between airspeed sensing accuracy and triggering fast enough.
   Better airspeed sensors should allow lower values of this parameter.
 - [LNDFW_VEL_XY_MAX ](../advanced_config/parameter_reference.md#LNDFW_VEL_XY_MAX) - the maximum horizontal velocity for the system to be still be considered landed.
-- [LNDFW_VEL_Z_MAX](../advanced_config/parameter_reference.md#LNDFW_VEL_XY_MAX) - the maximum vertical velocity for the system to be still be considered landed.
+- [LNDFW_VEL_Z_MAX](../advanced_config/parameter_reference.md#LNDFW_VEL_Z_MAX) - the maximum vertical velocity for the system to be still be considered landed.
+  Not checked after a detected ground impact, unless the flight was terminated or the horizontal velocity estimate is invalid.
 - [LNDFW_XYACC_MAX](../advanced_config/parameter_reference.md#LNDFW_XYACC_MAX) - the maximal horizontal acceleration for the system to still be considered landed.
 - [LNDFW_TRIG_TIME](../advanced_config/parameter_reference.md#LNDFW_TRIG_TIME) - Trigger time during which the conditions above have to be fulfilled to declare a landing.
 
