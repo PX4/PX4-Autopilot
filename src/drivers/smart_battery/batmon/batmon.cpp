@@ -140,7 +140,11 @@ void Batmon::RunImpl()
 
 	ret |= get_cell_voltages();
 
-	for (int i = 0; i < _cell_count; i++) {
+	// voltage_cell_v holds fewer entries than MAX_CELL_COUNT; publish only what fits.
+	const int published_cells = math::min((int)_cell_count,
+					      (int)(sizeof(new_report.voltage_cell_v) / sizeof(new_report.voltage_cell_v[0])));
+
+	for (int i = 0; i < published_cells; i++) {
 		new_report.voltage_cell_v[i] = _cell_voltages[i];
 	}
 
@@ -240,7 +244,7 @@ int Batmon::get_batmon_startup_info()
 	// Read BatMon specific data
 	uint16_t num_cells;
 	ret = _interface->read_word(BATT_SMBUS_CELL_COUNT, num_cells);
-	_cell_count = math::min((uint8_t)num_cells, (uint8_t)MAX_CELL_COUNT);
+	_cell_count = (uint8_t)math::min(num_cells, (uint16_t)MAX_CELL_COUNT);
 
 	int32_t _num_cells = num_cells;
 	param_set(param_find("BAT1_N_CELLS"), &_num_cells);
