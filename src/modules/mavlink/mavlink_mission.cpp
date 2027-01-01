@@ -42,6 +42,7 @@
 
 #include "mavlink_mission.h"
 #include "mavlink_main.h"
+#include "mavlink_link_time.h"
 #include "mavlink_command_params.hpp"
 
 #include <lib/geo/geo.h>
@@ -353,7 +354,7 @@ void
 MavlinkMissionManager::send_mission_count(uint32_t sysid, uint8_t compid, uint16_t count, MAV_MISSION_TYPE mission_type,
 		uint32_t opaque_id)
 {
-	_time_last_sent = hrt_absolute_time();
+	_time_last_sent = mavlink_link_time();
 
 	mavlink_mission_count_t wpc{};
 
@@ -418,7 +419,7 @@ MavlinkMissionManager::send_mission_item(uint32_t sysid, uint8_t compid, uint16_
 	}
 
 	if (read_success) {
-		_time_last_sent = hrt_absolute_time();
+		_time_last_sent = mavlink_link_time();
 
 		mavlink_mission_item_int_t wp{};
 		format_mavlink_mission_item(&mission_item, &wp);
@@ -487,7 +488,7 @@ void
 MavlinkMissionManager::send_mission_request(uint32_t sysid, uint8_t compid, uint16_t seq)
 {
 	if (seq < current_max_item_count()) {
-		_time_last_sent = hrt_absolute_time();
+		_time_last_sent = mavlink_link_time();
 
 		mavlink_mission_request_int_t wpr{};
 		wpr.target_component = compid;
@@ -546,7 +547,7 @@ bool
 MavlinkMissionManager::transfer_timed_out(MAVLINK_WPM_STATES state, uint64_t time_last_recv, uint64_t timeout_us)
 {
 	return state != MAVLINK_WPM_STATE_IDLE && time_last_recv != 0
-	       && hrt_elapsed_time(&time_last_recv) > timeout_us;
+	       && mavlink_link_time() > time_last_recv + timeout_us;
 }
 
 bool
@@ -668,7 +669,7 @@ MavlinkMissionManager::send()
 
 	/* check for timed-out operations */
 	if (_state == MAVLINK_WPM_STATE_SENDLIST && _transfer_seq == _transfer_count && (_time_last_recv > 0)
-	    && hrt_elapsed_time(&_time_last_recv) > MAVLINK_MISSION_PROTOCOL_TIMEOUT_DEFAULT) {
+	    && mavlink_link_time() > _time_last_recv + MAVLINK_MISSION_PROTOCOL_TIMEOUT_DEFAULT) {
 
 		// The partner has every item and only its final MISSION_ACK is missing. A lost ACK before a following
 		// MISSION_REQUEST_LIST is already tolerated, so don't warn when no request follows (e.g. after rally points).
@@ -681,13 +682,13 @@ MavlinkMissionManager::send()
 			     "Mission sync timeout, aborting transfer");
 
 	} else if (_state == MAVLINK_WPM_STATE_GETLIST && (_time_last_sent > 0)
-		   && hrt_elapsed_time(&_time_last_sent) > MAVLINK_MISSION_RETRY_TIMEOUT_DEFAULT) {
+		   && mavlink_link_time() > _time_last_sent + MAVLINK_MISSION_RETRY_TIMEOUT_DEFAULT) {
 
 		// try to request item again after timeout
 		send_mission_request(_transfer_partner_sysid, _transfer_partner_compid, _transfer_seq);
 
 	} else if (_state == MAVLINK_WPM_STATE_SENDLIST && (_time_last_sent > 0)
-		   && hrt_elapsed_time(&_time_last_sent) > MAVLINK_MISSION_RETRY_TIMEOUT_DEFAULT
+		   && mavlink_link_time() > _time_last_sent + MAVLINK_MISSION_RETRY_TIMEOUT_DEFAULT
 		   && _transfer_seq == 0) {
 
 		// MISSION_COUNT may have been dropped
@@ -770,7 +771,7 @@ MavlinkMissionManager::handle_mission_ack(const mavlink_message_t *msg)
 
 	if (_state == MAVLINK_WPM_STATE_SENDLIST && _mission_type == wpa.mission_type) {
 
-		_time_last_recv = hrt_absolute_time();
+		_time_last_recv = mavlink_link_time();
 
 		if (wpa.type == MAV_MISSION_ACCEPTED && _transfer_seq == current_item_count()) {
 			PX4_DEBUG("WPM: MISSION_ACK OK all items sent, switch to state IDLE");
@@ -821,7 +822,7 @@ MavlinkMissionManager::handle_mission_set_current(const mavlink_message_t *msg)
 		return;
 	}
 
-	_time_last_recv = hrt_absolute_time();
+	_time_last_recv = mavlink_link_time();
 
 	if (wpc.seq < _count[MAV_MISSION_TYPE_MISSION]) {
 		update_active_mission(_mission_dataman_id, _count[MAV_MISSION_TYPE_MISSION], wpc.seq, _crc32[MAV_MISSION_TYPE_MISSION]);
@@ -865,7 +866,7 @@ MavlinkMissionManager::handle_mission_request_list(const mavlink_message_t *msg)
 		return;
 	}
 
-	_time_last_recv = hrt_absolute_time();
+	_time_last_recv = mavlink_link_time();
 
 	_state = MAVLINK_WPM_STATE_SENDLIST;
 	_mission_type = (MAV_MISSION_TYPE)wprl.mission_type;
@@ -927,7 +928,7 @@ MavlinkMissionManager::handle_mission_request(const mavlink_message_t *msg)
 			return;
 		}
 
-		_time_last_recv = hrt_absolute_time();
+		_time_last_recv = mavlink_link_time();
 
 		/* _transfer_seq contains sequence of expected request */
 		if (wpr.seq == _transfer_seq && _transfer_seq < _transfer_count) {
@@ -1008,7 +1009,7 @@ MavlinkMissionManager::handle_mission_count(const mavlink_message_t *msg)
 	}
 
 	if (_state == MAVLINK_WPM_STATE_IDLE) {
-		_time_last_recv = hrt_absolute_time();
+		_time_last_recv = mavlink_link_time();
 
 		if (!try_claim_transfer()) { // Transfer over different mavlink instance. ignore
 			send_mission_ack(msg->sysid, msg->compid, MAV_MISSION_ERROR);
@@ -1109,7 +1110,7 @@ MavlinkMissionManager::handle_mission_count(const mavlink_message_t *msg)
 			return;
 		}
 
-		_time_last_recv = hrt_absolute_time();
+		_time_last_recv = mavlink_link_time();
 
 		if (_transfer_seq == 0) {
 			/* looks like our MISSION_REQUEST was lost, try again */
@@ -1194,7 +1195,7 @@ MavlinkMissionManager::handle_mission_item(const mavlink_message_t *msg)
 	}
 
 	if (_state == MAVLINK_WPM_STATE_GETLIST) {
-		_time_last_recv = hrt_absolute_time();
+		_time_last_recv = mavlink_link_time();
 
 		if (wp.seq != _transfer_seq) {
 			PX4_DEBUG("WPM: MISSION_ITEM ERROR: seq %u was not the expected %u", wp.seq, _transfer_seq);
@@ -1510,7 +1511,7 @@ MavlinkMissionManager::handle_mission_clear_all(const mavlink_message_t *msg)
 	}
 
 	/* don't touch mission items storage itself, but only items count in mission state */
-	_time_last_recv = hrt_absolute_time();
+	_time_last_recv = mavlink_link_time();
 
 	_mission_type = (MAV_MISSION_TYPE)wpca.mission_type; // this is needed for the returned ack
 	int ret = 0;
