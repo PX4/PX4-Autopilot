@@ -493,8 +493,9 @@ tests_daa_crosstrack:
 	$(eval UBSAN_OPTIONS += color=always)
 	$(call cmake-build,px4_sitl_test-daa-crosstrack)
 
+# px4_sitl_vtest-moving runs in lockstep, px4_sitl_test does not. The tests that need it run here as well.
 tests_vtest_moving:
-	$(eval override CMAKE_ARGS += -DTESTFILTER=$(if $(TESTFILTER),$(TESTFILTER),VTE))
+	$(eval override CMAKE_ARGS += -DTESTFILTER=$(if $(TESTFILTER),$(TESTFILTER),'VTE|functional-WorkItem|functional-LogWriterFile|functional-Parameter'))
 	$(eval override CMAKE_ARGS += -DCMAKE_TESTING=ON)
 	$(eval ARGS += test_results)
 	$(eval ASAN_OPTIONS += color=always:check_initialization_order=1:detect_stack_use_after_return=1)
