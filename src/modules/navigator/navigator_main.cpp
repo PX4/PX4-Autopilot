@@ -290,6 +290,16 @@ void Navigator::runNavigationModes(NavigatorMode *next)
 	}
 }
 
+void Navigator::abort_front_transition()
+{
+	if (_vstatus.in_transition_to_fw) {
+		vehicle_command_s command{};
+		command.command = NAV_CMD_DO_VTOL_TRANSITION;
+		command.param1 = vtol_vehicle_status_s::VEHICLE_VTOL_STATE_MC;
+		publish_vehicle_command(command);
+	}
+}
+
 void Navigator::run()
 {
 

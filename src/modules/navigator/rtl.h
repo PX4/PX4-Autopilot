@@ -217,12 +217,6 @@ private:
 	/** RTL_TYPE 7 with the mission route cache. */
 	void selectRoute(ReturnSelection &selection);
 
-	/**
-	 * RTL_TYPE 7, while Return flies: replan at once after a mission, rally point or fence upload or a new Home.
-	 * Without a route, also retry every 2 s.
-	 */
-	void updateRoute();
-
 	/** Publish rtl_status for the route: its rally point, or RTL_STATUS_TYPE_NONE without a route. */
 	void publishRouteStatus();
 #endif // CONFIG_NAVIGATOR_FULL_MISSION_CACHE_SIZE
@@ -250,9 +244,7 @@ private:
 	bool _mission_land_failure_reported{false};
 
 #if CONFIG_NAVIGATOR_FULL_MISSION_CACHE_SIZE > 0
-	bool _route_hold_reported {false}; ///< the hold without a route was reported: report the route once it is found
-	RtlMissionSafePointFollow *_route_follower{nullptr}; ///< _rtl_mission_type_handle as the route follower, null for other types
-	hrt_abstime _route_retry_start{0}; ///< start of the 2 s retry interval while Return holds without a route
+	RtlMissionSafePointFollow *_route_follower {nullptr}; ///< _rtl_mission_type_handle as the route follower, null for other types
 #endif // CONFIG_NAVIGATOR_FULL_MISSION_CACHE_SIZE
 
 	RtlDirect _rtl_direct;

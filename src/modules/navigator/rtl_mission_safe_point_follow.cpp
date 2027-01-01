@@ -59,7 +59,13 @@ RtlMissionSafePointFollow::RtlMissionSafePointFollow(Navigator *navigator) :
 
 void RtlMissionSafePointFollow::planRoute(const mission_s &mission)
 {
+	if (!isActive()) {
+		_route_retry_start = hrt_absolute_time();
+		_route_hold_reported = false;
+	}
+
 	const home_position_s &home_position = *_navigator->get_home_position();
+	_planned_in_front_transition = _navigator->get_vstatus()->in_transition_to_fw;
 	_mission = mission;
 	_planned_home_lat_lon = matrix::Vector2d{home_position.lat, home_position.lon};
 
@@ -86,8 +92,7 @@ void RtlMissionSafePointFollow::planRoute(const mission_s &mission)
 	request.mission_index = math::max(mission.current_seq, int32_t{0});
 	request.is_fixed_wing = isFixedWing();
 	request.is_vtol = _navigator->get_vstatus()->is_vtol;
-	// Entering Return stops an ongoing front transition. A replan during Return keeps it.
-	request.in_transition_to_fw = isActive() && _navigator->get_vstatus()->in_transition_to_fw;
+	request.in_transition_to_fw = _planned_in_front_transition;
 	request.projection_search_distance_m = request.is_fixed_wing ? _param_mis_fw_seg_dist.get()
 					       : _param_mis_mc_seg_dist.get();
 	request.fw_u_turn_penalty_m = _param_mis_fw_uturn_pen.get();
@@ -212,6 +217,22 @@ void RtlMissionSafePointFollow::on_activation()
 	_navigator->reset_triplets();
 	_navigator->reset_cruising_speed();
 
+	// With no plan, brake to a stop. A U-turn in hover already has its own braking step.
+	if (_navigator->get_vstatus()->in_transition_to_fw && (!_plan.valid() || _plan.start_in_hover)
+	    && !_navigator->get_land_detected()->landed) {
+		holdForRoute();
+		set_vtol_transition_item(&_mission_item, vtol_vehicle_status_s::VEHICLE_VTOL_STATE_MC);
+		activateWorkItem(WorkItemType::WORK_ITEM_TYPE_WAIT_FOR_ROUTE);
+		return;
+	}
+
+	startRoute();
+}
+
+void RtlMissionSafePointFollow::startRoute()
+{
+	_work_item_type = WorkItemType::WORK_ITEM_TYPE_DEFAULT;
+	_vehicle_status_sub.update();
 	_land_detected_sub.update();
 	_global_pos_sub.update();
 	const bool landed = _land_detected_sub.get().landed;
@@ -251,7 +272,14 @@ void RtlMissionSafePointFollow::on_activation()
 
 void RtlMissionSafePointFollow::on_active()
 {
-	RtlBase::on_active();
+	if (waitingForRoute()) {
+		if (is_mission_item_reached_or_completed()) {
+			startRoute();
+		}
+
+	} else {
+		RtlBase::on_active();
+	}
 
 	// Continue in hover if the vehicle cannot turn or the operator stops the front transition.
 	static constexpr hrt_abstime kTransitionStartTime = 1_s; // more than the command needs to take effect
@@ -274,6 +302,11 @@ void RtlMissionSafePointFollow::completeReturnOnGround(bool mark_mission_finishe
 	_work_item_type = WorkItemType::WORK_ITEM_TYPE_DEFAULT;
 	setEndOfMissionItems(mark_mission_finished);
 	_navigator->mode_completed(getNavigatorStateId());
+}
+
+bool RtlMissionSafePointFollow::inForwardFlight() const
+{
+	return isFixedWing() || _navigator->get_vstatus()->in_transition_to_fw;
 }
 
 bool RtlMissionSafePointFollow::isOnFixedWingMissionLanding()
@@ -371,7 +404,7 @@ void RtlMissionSafePointFollow::prepareRouteLookahead(int32_t index, mission_ite
 	} else if (_plan.branchesOff()) {
 		setWaypointMissionItem(item, _plan.branch_off_position);
 
-	} else if (!isFixedWing()) {
+	} else if (!inForwardFlight()) {
 		setWaypointMissionItem(item, {_plan.goal_position.lat, _plan.goal_position.lon, get_absolute_altitude_for_item(_mission_item)});
 	}
 }
@@ -384,7 +417,7 @@ bool RtlMissionSafePointFollow::setNextMissionItem()
 		return false;
 	}
 
-	_route_join_transition = transitionAfterWaypoint(_mission.current_seq, isFixedWing());
+	_route_join_transition = transitionAfterWaypoint(_mission.current_seq, inForwardFlight());
 
 	if (_route_join_transition != mission_route::VtolTransitionAction::kNone) {
 		// Turn and transition at the waypoint just reached.
@@ -445,7 +478,7 @@ void RtlMissionSafePointFollow::setActiveMissionItems()
 		} else {
 			// Fly through route waypoints without waiting. Slow down before a back transition.
 			makeRtlPositionItem(_mission_item);
-			const auto transition = transitionAfterWaypoint(_mission.current_seq, isFixedWing());
+			const auto transition = transitionAfterWaypoint(_mission.current_seq, inForwardFlight());
 			_mission_item.vtol_back_transition = transition == mission_route::VtolTransitionAction::kBackTransition;
 
 			if (has_next_item) {
@@ -513,7 +546,7 @@ void RtlMissionSafePointFollow::handleGoal(WorkItemType &new_work_item_type, mis
 
 	const mission_route::Position approach = _plan.finalApproachPosition();
 	const bool starting = _work_item_type == WorkItemType::WORK_ITEM_TYPE_DEFAULT;
-	const bool fixed_wing = isFixedWing();
+	const bool fixed_wing = inForwardFlight();
 	_waited_at_goal |= _work_item_type == WorkItemType::WORK_ITEM_TYPE_LAND_DELAY;
 	const PositionYawSetpoint wait_position = waitPosition(fixed_wing, _navigator->get_global_position()->alt);
 	const float circle_radius_m = _landing_approach.isValid() ? _landing_approach.loiter_radius_m : _param_rtl_loiter_rad.get();
@@ -592,11 +625,10 @@ PositionYawSetpoint RtlMissionSafePointFollow::waitPosition(bool forward_flight,
 rtl_time_estimate_s RtlMissionSafePointFollow::calc_rtl_time_estimate()
 {
 	_rtl_time_estimator.update();
-	_rtl_time_estimator.setVehicleType(_navigator->get_vstatus()->vehicle_type);
 	_rtl_time_estimator.reset();
 
 	// Without a route, or once stopped or landed, there is nothing left to fly.
-	if (_plan.valid() && !(isActive() && (_mission_type == MissionType::MISSION_TYPE_NONE))) {
+	if (_plan.valid() && !(missionItemsActive() && (_mission_type == MissionType::MISSION_TYPE_NONE))) {
 		addRemainingLegsToTimeEstimate();
 	}
 
@@ -622,7 +654,10 @@ void RtlMissionSafePointFollow::addRemainingLegsToTimeEstimate()
 
 	// Use the planned flight mode for each leg.
 	const bool is_vtol = _navigator->get_vstatus()->is_vtol;
-	bool forward_flight = isFixedWing();
+	const bool active = missionItemsActive();
+	bool forward_flight = inForwardFlight() && (active || !_plan.start_in_hover);
+	_rtl_time_estimator.setVehicleType(forward_flight ? vehicle_status_s::VEHICLE_TYPE_FIXED_WING
+					   : vehicle_status_s::VEHICLE_TYPE_ROTARY_WING);
 	const auto change_flight_mode = [&](mission_route::VtolTransitionAction transition) {
 		if (transition != mission_route::VtolTransitionAction::kNone) {
 			forward_flight = transition == mission_route::VtolTransitionAction::kFrontTransition
@@ -633,7 +668,6 @@ void RtlMissionSafePointFollow::addRemainingLegsToTimeEstimate()
 	};
 
 	// Before Return starts, the plan is flown from its first item.
-	const bool active = isActive();
 	const WorkItemType step = active ? _work_item_type : WorkItemType::WORK_ITEM_TYPE_DEFAULT;
 	const bool landing = active && mission_route::isLandingCmd(_mission_item.nav_cmd);
 	const bool goal_steps = landing || isLandingStep(step) || step == WorkItemType::WORK_ITEM_TYPE_BRANCH_OFF;
@@ -658,6 +692,14 @@ void RtlMissionSafePointFollow::addRemainingLegsToTimeEstimate()
 			const float climb_m = join.alt - alt;
 			const bool climb_in_place = active ? step == WorkItemType::WORK_ITEM_TYPE_CLIMB
 						    : mission_route::requiresInitialClimb(climb_m, _navigator->get_altitude_acceptance_radius());
+			const mission_route::VtolTransitionAction transition = active ? _route_join_transition
+					: _plan.vtol_transition_action;
+
+			// After a U-turn in hover the vehicle flies on in hover, unless a front transition is planned after the turn.
+			if ((active ? _route_u_turn : _plan.u_turn).type == mission_route::UTurnType::kHover
+			    && transition != mission_route::VtolTransitionAction::kFrontTransition) {
+				change_flight_mode(mission_route::VtolTransitionAction::kBackTransition);
+			}
 
 			if (climb_in_place && climb_m > 0.f) {
 				_rtl_time_estimator.addVertDistance(climb_m);
@@ -665,7 +707,7 @@ void RtlMissionSafePointFollow::addRemainingLegsToTimeEstimate()
 			}
 
 			add_leg(join.lat, join.lon, join.alt);
-			change_flight_mode(active ? _route_join_transition : _plan.vtol_transition_action);
+			change_flight_mode(transition);
 
 		} else if (_plan.shortcut == mission_route::RouteShortcut::kClimbThenDirect && final_leg_alt > alt) {
 			_rtl_time_estimator.addVertDistance(final_leg_alt - alt);

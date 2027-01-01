@@ -60,32 +60,31 @@ void RTL::selectRoute(ReturnSelection &selection)
 	selection.destination_type = DestinationType::DESTINATION_TYPE_CURRENT_POSITION;
 }
 
-void RTL::updateRoute()
+bool RtlMissionSafePointFollow::updateRoute(const mission_s &mission)
 {
-	RtlMissionSafePointFollow &follower = *_route_follower;
-	const mission_s &mission = _mission_sub.get();
-
 	// Nothing to plan on the ground. Return stays idle after landing, also if the vehicle is then lifted by hand.
 	// A fixed-wing on its final descent lands: a new route would start with a circle near the ground.
-	if (_navigator->get_land_detected()->landed || follower.isIdle() || follower.isCommittedToLand()) {
-		return;
+	if (_navigator->get_land_detected()->landed || isIdle() || isCommittedToLand()) {
+		return false;
 	}
 
 	// Plan again when the mission, rally points, fence or Home position changed. A multicopter does so even in its final
 	// descent. Without a route, also retry every 2 s.
-	const bool had_route = follower.plan().valid();
-	const bool retry_due = !had_route && hrt_elapsed_time(&_route_retry_start) > RTL_REPLAN_INTERVAL;
+	const bool had_route = plan().valid();
+	const bool retry_due = !had_route && hrt_elapsed_time(&_route_retry_start) > 2_s;
+	// A transition requested by the previous mode can first appear after activation. Recheck the first maneuver.
+	const bool late_transition = !_planned_in_front_transition && _navigator->get_vstatus()->in_transition_to_fw
+				     && _mission_item.nav_cmd != NAV_CMD_DO_VTOL_TRANSITION;
 
-	if (follower.isPlanUpToDate(mission) && !retry_due) {
-		return;
+	if (isPlanUpToDate(mission) && !retry_due && !late_transition) {
+		return false;
 	}
 
-	follower.planRoute(mission);
+	planRoute(mission);
 
-	if (follower.plan().valid()) {
-		// Stop the old route or hold. runExecutors() then starts the new route.
-		follower.run(false);
-		publishRouteStatus();
+	if (plan().valid()) {
+		// Stop the old route or hold. The next run starts the new route.
+		run(false);
 
 		if (_route_hold_reported) {
 			_route_hold_reported = false;
@@ -93,16 +92,14 @@ void RTL::updateRoute()
 			events::send(events::ID("rtl_route_found"), events::Log::Info, "Return: mission route found");
 		}
 
-	} else if (had_route) {
-		// Stop the old route. runExecutors() then starts a hold where the vehicle can stop.
-		follower.run(false);
-		publishRouteStatus();
+	} else if (had_route || late_transition) {
+		// Stop the old route. The next run starts a hold where the vehicle can stop.
+		run(false);
 		_route_retry_start = hrt_absolute_time();
 
 	} else if (retry_due) {
 		// Keep holding: a restart would move the hold point.
 		// A plan that fails before the retry is due, e.g. on the first part of an upload, changes nothing.
-		publishRouteStatus();
 		_route_retry_start = hrt_absolute_time();
 
 		if (!_route_hold_reported) {
@@ -113,9 +110,11 @@ void RTL::updateRoute()
 				     "Return: no mission route, holding");
 			// A FailureReason number: the names would cost flash for one console line.
 			PX4_WARN("Return route unavailable: planner failure %d (1: inputs not ready)",
-				 static_cast<int>(follower.planFailure()));
+				 static_cast<int>(planFailure()));
 		}
 	}
+
+	return plan().valid() || had_route || retry_due;
 }
 
 void RTL::publishRouteStatus()

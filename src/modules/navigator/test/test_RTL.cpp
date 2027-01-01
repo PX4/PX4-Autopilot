@@ -268,7 +268,7 @@ public:
 
 	void activateReturnTypeForTest(int32_t rtl_type)
 	{
-		_param_rtl_type.set(rtl_type);
+		ASSERT_EQ(param_set(param_find("RTL_TYPE"), &rtl_type), PX4_OK);
 		run(true);
 	}
 

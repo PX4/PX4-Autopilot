@@ -197,6 +197,14 @@ protected:
 		attc.vehicle_status_poll();
 	}
 
+	void startFrontTransition(VtolAttitudeControl &attc)
+	{
+		setNavState(attc, vehicle_status_s::NAVIGATION_STATE_AUTO_MISSION);
+		commandFrontTransition(attc);
+		attc._vtol_type->update_vtol_state();
+		ASSERT_EQ(attc._vtol_type->get_mode(), mode::TRANSITION_TO_FW);
+	}
+
 	// Fly multicopter mode until the quad-chute or the timeout, returns the flight time
 	hrt_abstime fly(VtolAttitudeControl &attc, Standard &standard, hrt_abstime timeout)
 	{
@@ -313,6 +321,28 @@ TEST_F(VtolPusherFailureTest, OnlyRouteReturnAllowsFrontTransitions)
 		EXPECT_EQ(attc.is_fixed_wing_requested(), CONFIG_NAVIGATOR_FULL_MISSION_CACHE_SIZE > 0);
 		param_reset(rtl_type);
 	}
+}
+
+// The route follower decides whether to keep the transition. A conventional Return always cancels it.
+TEST_F(VtolPusherFailureTest, FrontTransitionOnReturnEntry)
+{
+	VtolAttitudeControl attc;
+	startFrontTransition(attc);
+	const param_t rtl_type = param_find("RTL_TYPE");
+	const int32_t route = 7;
+	ASSERT_EQ(param_set(rtl_type, &route), PX4_OK);
+	setNavState(attc, vehicle_status_s::NAVIGATION_STATE_AUTO_RTL);
+#if CONFIG_NAVIGATOR_FULL_MISSION_CACHE_SIZE > 0
+	EXPECT_TRUE(attc.is_fixed_wing_requested());
+#else
+	EXPECT_FALSE(attc.is_fixed_wing_requested());
+#endif
+
+	param_reset(rtl_type);
+	VtolAttitudeControl conventional;
+	startFrontTransition(conventional);
+	setNavState(conventional, vehicle_status_s::NAVIGATION_STATE_AUTO_RTL);
+	EXPECT_FALSE(conventional.is_fixed_wing_requested());
 }
 
 // The quad-chute altitude loss check follows jumps of the altitude (AMSL) the vehicle doesn't fly.

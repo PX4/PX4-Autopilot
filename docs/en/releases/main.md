@@ -325,6 +325,7 @@ Please continue reading for [upgrade instructions](#upgrade-guide).
   See [Smart Mission Rejoin](../flight_modes_vtol/mission.md#smart-mission-rejoin).
 - Added `RTL_TYPE=7` for VTOL vehicles with the mission route cache: as on [multicopters](#multi-rotor) and [fixed-wings](#fixed-wing), Return follows the uploaded route to a rally point, the mission landing or Home.
   The vehicle flies each leg in its planned flight mode and lands vertically at a rally point or Home.
+  Route-following Return can continue a front transition already in progress when joining a forward-flight leg.
   See [Route-Following Return](../concept/mission_route_planning.md#route-following-vtol).
 - A VTOL in fixed-wing mode that flies away from the mission route turns around before it joins the route, with smart mission rejoin and `RTL_TYPE=7`.
   It turns on a circle that is checked against the geofence, or in hover if the circle does not fit or [MIS_UTURN_TYPE](../advanced_config/parameter_reference.md#MIS_UTURN_TYPE) is `1`.
