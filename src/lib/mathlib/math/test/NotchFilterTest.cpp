@@ -347,3 +347,68 @@ TEST_F(NotchFilterTest, setCoefficients)
 		EXPECT_EQ(b[i], b_new[i]);
 	}
 }
+
+TEST_F(NotchFilterTest, resetSingularDenominator)
+{
+	// Extreme bandwidth causes 1 + a1 + a2 to cancel to 0 in binary32
+	ASSERT_TRUE(_notch_float.setParameters(1000.f, 1.f, 499.9f));
+	_notch_float.reset(1.f);
+	EXPECT_TRUE(PX4_ISFINITE(_notch_float.apply(1.f)));
+
+	_notch_float.reset(0.f);
+	EXPECT_TRUE(PX4_ISFINITE(_notch_float.apply(0.f)));
+
+	// Explicit coefficients with 1 + a1 + a2 == 0
+	float a_singular[2] = {-1.f, 0.f};
+	float b_unit[3] = {1.f, 0.f, 0.f};
+	_notch_float.setCoefficients(a_singular, b_unit);
+
+	_notch_float.reset(1.f);
+	EXPECT_FLOAT_EQ(_notch_float.apply(1.f), 1.f);
+
+	_notch_float.reset(0.f);
+	EXPECT_FLOAT_EQ(_notch_float.apply(0.f), 0.f);
+
+	_notch_vector3f.setCoefficients(a_singular, b_unit);
+	_notch_vector3f.reset(Vector3f(1.f, -2.f, 3.f));
+	const Vector3f out_v3 = _notch_vector3f.apply(Vector3f(1.f, -2.f, 3.f));
+	EXPECT_TRUE(out_v3.isAllFinite());
+	EXPECT_FLOAT_EQ(out_v3(0), 1.f);
+	EXPECT_FLOAT_EQ(out_v3(1), -2.f);
+	EXPECT_FLOAT_EQ(out_v3(2), 3.f);
+}
+
+TEST_F(NotchFilterTest, resetOutputOverflow)
+{
+	// 250 Hz notch at 1000 Hz has b0 + b1 + b2 ~= 1.91 > 1, so 3e38f overflows the DC numerator
+	ASSERT_TRUE(_notch_float.setParameters(1000.f, 250.f, 15.f));
+	_notch_float.reset(3.e38f);
+	const float out = _notch_float.apply(0.f);
+	EXPECT_TRUE(PX4_ISFINITE(out));
+
+	// Non-finite reset inputs must yield finite zeroed state
+	_notch_float.reset(NAN);
+	EXPECT_FLOAT_EQ(_notch_float.apply(0.f), 0.f);
+
+	_notch_float.reset(INFINITY);
+	EXPECT_FLOAT_EQ(_notch_float.apply(0.f), 0.f);
+}
+
+TEST_F(NotchFilterTest, applyArrayEmpty)
+{
+	ASSERT_TRUE(_notch_float.setParameters(_sample_freq, _notch_freq, _bandwidth));
+	EXPECT_FALSE(_notch_float.initialized());
+
+	_notch_float.applyArray(nullptr, 0);
+	EXPECT_FALSE(_notch_float.initialized());
+
+	float sample = 1.f;
+	_notch_float.applyArray(&sample, -1);
+	EXPECT_FALSE(_notch_float.initialized());
+	EXPECT_FLOAT_EQ(sample, 1.f);
+
+	ASSERT_TRUE(_notch_vector3f.setParameters(_sample_freq, _notch_freq, _bandwidth));
+	EXPECT_FALSE(_notch_vector3f.initialized());
+	_notch_vector3f.applyArray(nullptr, 0);
+	EXPECT_FALSE(_notch_vector3f.initialized());
+}

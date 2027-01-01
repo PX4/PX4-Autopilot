@@ -77,9 +77,12 @@ public:
 	// Filter array of samples in place using the direct form I
 	inline void applyArray(T samples[], int num_samples)
 	{
+		if (num_samples <= 0) {
+			return;
+		}
+
 		if (!_initialized) {
 			reset(samples[0]);
-			_initialized = true;
 		}
 
 		for (int n = 0; n < num_samples; n++) {
@@ -137,9 +140,17 @@ public:
 		const T input = isFinite(sample) ? sample : T{};
 
 		_delay_element_1 = _delay_element_2 = input;
-		_delay_element_output_1 = _delay_element_output_2 = input * (_b0 + _b1 + _b2) / (1 + _a1 + _a2);
 
-		if (!isFinite(_delay_element_1) || !isFinite(_delay_element_2)) {
+		const float denom = 1.f + _a1 + _a2;
+
+		if (fabsf(denom) > FLT_EPSILON) {
+			_delay_element_output_1 = _delay_element_output_2 = input * (_b0 + _b1 + _b2) / denom;
+
+			if (!isFinite(_delay_element_output_1) || !isFinite(_delay_element_output_2)) {
+				_delay_element_output_1 = _delay_element_output_2 = {};
+			}
+
+		} else {
 			_delay_element_output_1 = _delay_element_output_2 = {};
 		}
 
