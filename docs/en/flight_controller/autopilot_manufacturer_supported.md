@@ -31,6 +31,7 @@ The boards in this category are:
 - [ARK FPV Flight Controller](../flight_controller/ark_fpv.md)
 - [ARK Pi6X Flow Flight Controller](../flight_controller/ark_pi6x.md)
 - [Avian Automata 305AP](../flight_controller/avianautomata_305ap.md)
+- [Bear Metal Karu VMU](../flight_controller/bearmetal_karu.md)
 - [CBUnmanned H753-SOM](../flight_controller/cbunmanned_h753-som.md)
 - [CORVON 743v1](../flight_controller/corvon_743v1.md)
 - [CORVON 743v2](../flight_controller/corvon_743v2.md)

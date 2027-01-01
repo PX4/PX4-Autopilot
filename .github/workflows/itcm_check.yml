@@ -37,6 +37,10 @@ jobs:
             scripts: >
               boards/px4/fmu-v6xrt/nuttx-config/scripts/itcm_functions_includes.ld
               boards/px4/fmu-v6xrt/nuttx-config/scripts/itcm_static_functions.ld
+          - target: bearmetal_karu-vmu
+            scripts: >
+              boards/bearmetal/karu-vmu/nuttx-config/scripts/itcm_functions_includes.ld
+              boards/bearmetal/karu-vmu/nuttx-config/scripts/itcm_static_functions.ld
           - target: nxp_tropic-community
             scripts: >
               boards/nxp/tropic-community/nuttx-config/scripts/itcm_functions_includes.ld
