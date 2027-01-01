@@ -78,7 +78,7 @@ public:
 	 */
 	struct Input {
 		float equivalent_airspeed; 	///< the measured equivalent airspeed in [m/s].
-		float equivalent_airspeed_rate;	///< the measured rate of equivalent airspeed in [m/s²].
+		float equivalent_airspeed_rate;	///< the measured rate of equivalent airspeed in [m/s²], NAN if not measured.
 	};
 public:
 	TECSAirspeedFilter() = default;
@@ -110,24 +110,90 @@ public:
 	 */
 	AirspeedFilterState getState() const;
 
-private:
-	// States
-	AirspeedFilterState _airspeed_state{.speed = 0.0f, .speed_rate = 0.0f};	///< Complementary filter state
+	/**
+	 * @brief Get the estimated bias of the airspeed rate measurement [m/s²].
+	 */
+	float getSpeedRateBias() const { return _state(kIndexSpeedRateBias); }
 
-	// Steady-state Kalman gains for the 2-state (airspeed, airspeed_rate) complementary filter.
-	//
-	// Noise model: R = diag(σ_meas², σ_rate_meas²),  Q = diag(0, σ_proc²)
-	//
-	// Defining:  a = 1/σ_meas,  b = σ_proc/σ_rate_meas²,  d = a + b,  n = sqrt(σ_proc·(2a + b))
-	//
-	//   K = | a·n/d        b/d       |
-	//       | a²·σ_proc/d  b·n/d     |
-	//
-	// With σ_meas=0.07 m/s, σ_rate_meas=0.2 m/s², σ_proc=0.2 m/s²:
-	//   a=14.2857, b=5, d=19.2857, n=2.5912
-	//
-	// To recompute if any noise value changes:
-	//   python3 -c "import math; sm=0.07; sr=0.2; sp=0.2; a=1/sm; b=sp/sr**2; d=a+b; n=math.sqrt(sp*(2*a+b)); print(a*n/d, b/d, a*a*sp/d, b*n/d)"
+private:
+	/*
+	 * Steady-state discrete Kalman filter with the states x = [airspeed, airspeed rate, airspeed rate measurement bias].
+	 *
+	 * Process model, constant airspeed rate and constant bias:
+	 *
+	 *   x[k+1] = F·x[k] + w,   F = | 1  dt  0 |
+	 *                              | 0  1   0 |
+	 *                              | 0  0   1 |
+	 *
+	 * Measurements, fused one after the other at every update (without an airspeed rate measurement only the airspeed,
+	 * then the bias is kept):
+	 *
+	 *   airspeed:       z = airspeed             + v_airspeed,   H = [1 0 0]
+	 *   airspeed rate:  z = airspeed rate + bias + v_rate,       H = [0 1 1]
+	 *
+	 * The airspeed rate measurement is the kinematic acceleration along the body x axis. It differs from the airspeed
+	 * rate by a slowly changing bias, e.g. in turns (≈ g·tan(roll)·sin(roll)·sin(angle of attack)), and by changes of
+	 * the wind, which it does not see. The bias state takes the slow part; the process noise of the airspeed itself
+	 * lets gusts move the airspeed without an airspeed rate.
+	 *
+	 * The noise is fixed, so the covariance converges and the gains are constant. They are computed offline by running
+	 * the discrete covariance recursion to convergence. The noise is given as power spectral densities, with the
+	 * measurement variances scaled by 1/dt, so the gains are close to proportional to dt (within 5% for dt in
+	 * [0.01, 0.04] s) and are applied as dt·K.
+	 *
+	 * Process noise:      airspeed 0.05 (m/s)²/s, airspeed rate 0.5 (m/s²)²/s, bias 0.0025 (m/s²)²/s
+	 * Measurement noise:  airspeed 0.0049 (m/s)²·s, airspeed rate 0.04 (m/s²)²·s
+	 *
+	 * To recompute, at the nominal dt = 0.02 s:
+	 *   python3 -c "
+	 *   import numpy as np
+	 *   dt=0.02; qa,qj,qb,ra,rr=0.05,0.5,0.0025,0.0049,0.04
+	 *   F=np.array([[1,dt,0],[0,1,0],[0,0,1.]])
+	 *   Q=np.array([[qa*dt+qj*dt**3/3,qj*dt**2/2,0],[qj*dt**2/2,qj*dt,0],[0,0,qb*dt]])
+	 *   P=np.eye(3)
+	 *   for _ in range(100000):
+	 *       P=F@P@F.T+Q; K=[]
+	 *       for H,R in (([1,0,0.],ra/dt),([0,1,1.],rr/dt)):
+	 *           H=np.array(H); k=P@H/(H@P@H+R); P=P-np.outer(k,H@P); K.append(k/dt)
+	 *   print(np.array(K))"
+	 */
+	enum StateIndex {
+		kIndexSpeed = 0,
+		kIndexSpeedRate = 1,
+		kIndexSpeedRateBias = 2,
+	};
+
+	matrix::Vector3f _state{};	///< [airspeed [m/s], airspeed rate [m/s²], bias of the airspeed rate measurement [m/s²]]
+
+	// Measurement matrices of the airspeed and of the airspeed rate
+	static constexpr float kHSpeed[3] {1.f, 0.f, 0.f};
+	static constexpr float kHSpeedRate[3] {0.f, 1.f, 1.f};
+
+	// Gains of the airspeed fusion and of the airspeed rate fusion on [airspeed, airspeed rate, bias], divided by dt [1/s]
+	static constexpr float kKgSpeed[3] {3.9755149f, 4.11819667f, -0.62035464f};
+	static constexpr float kKgSpeedRate[3] {0.40106973f, 3.09638827f, 0.10277618f};
+
+	// Above this time step dt·K approaches 1 and the update overshoots, so the gains are not scaled further [s]
+	static constexpr float kMaxGainDt{0.1f};
+};
+
+/**
+ * TEMPORARY, for the SITL comparison only: the 2-state airspeed filter of main, fusing an airspeed rate of 0 as
+ * FwLateralLongitudinalControl does on main. TECS runs it next to TECSAirspeedFilter and only logs it.
+ * Remove once the comparison is done.
+ */
+class TECSAirspeedFilterLegacy
+{
+public:
+	void initialize(float equivalent_airspeed, float equivalent_airspeed_trim, bool airspeed_sensor_available);
+	void update(float dt, float equivalent_airspeed, const TECSAirspeedFilter::Param &param,
+		    bool airspeed_sensor_available);
+	TECSAirspeedFilter::AirspeedFilterState getState() const { return _airspeed_state; }
+
+private:
+	TECSAirspeedFilter::AirspeedFilterState _airspeed_state{.speed = 0.0f, .speed_rate = 0.0f};
+
+	// Steady-state gains of main (TECS.hpp), σ_meas=0.07 m/s, σ_rate_meas=0.2 m/s², σ_proc=0.2 m/s²
 	static constexpr float kKg00{1.91940287f};
 	static constexpr float kKg01{0.25925926f};
 	static constexpr float kKg10{2.11640212f};
@@ -646,6 +712,9 @@ public:
 		float true_airspeed_sp;
 		float true_airspeed_filtered;
 		float true_airspeed_derivative;
+		float true_airspeed_derivative_bias;	///< Estimated bias of the true airspeed derivative measurement [m/s²]
+		float true_airspeed_filtered_legacy;	///< TEMPORARY: airspeed of the filter of main [m/s]
+		float true_airspeed_derivative_legacy;	///< TEMPORARY: airspeed rate of the filter of main [m/s²]
 		float altitude_reference;
 		float height_rate_reference;
 		float height_rate_direct;
@@ -662,7 +731,7 @@ public:
 		float altitude_setpoint;		///< Altitude setpoint amsl [m], NAN if not set.
 		float altitude_rate_setpoint{NAN};	///< Altitude rate setpoint [m/s], NAN if not set.
 		float equivalent_airspeed;		///< Current equivalent airspeed [m/s].
-		float speed_deriv_forward;		///< Current forward acceleration, used as true airspeed rate [m/s²].
+		float speed_deriv_forward;		///< Kinematic acceleration along the body x axis, measurement of the true airspeed rate [m/s²], NAN if not available.
 		float equivalent_airspeed_setpoint;	///< Equivalent airspeed setpoint [m/s].
 		float eas_to_tas;			///< Conversion factor from equivalent to true airspeed [-].
 		float throttle_min;			///< Normalized throttle lower limit.
@@ -808,6 +877,7 @@ private:
 
 	TECSControl 			_control;			///< Control submodule.
 	TECSAirspeedFilter 		_airspeed_filter;		///< Airspeed filter submodule.
+	TECSAirspeedFilterLegacy	_airspeed_filter_legacy;	///< TEMPORARY: filter of main, logged only.
 	TECSAltitudeReferenceModel 	_altitude_reference_model;	///< Setpoint reference model submodule.
 
 	hrt_abstime _update_timestamp{0};				///< last timestamp of the update function call.

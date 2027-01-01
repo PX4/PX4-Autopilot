@@ -42,6 +42,7 @@ using matrix::Dcmf;
 using matrix::Eulerf;
 using matrix::Quatf;
 using matrix::Vector2f;
+using matrix::Vector3f;
 
 ModuleBase::Descriptor FwLateralLongitudinalControl::desc{task_spawn, custom_command, print_usage};
 
@@ -428,10 +429,6 @@ FwLateralLongitudinalControl::tecs_update_pitch_throttle(const float control_int
 
 	_tecs.set_detect_underspeed_enabled(!disable_underspeed_detection);
 
-	// HOTFIX: the airspeed rate estimate using acceleration in body-forward direction has shown to lead to high biases
-	// when flying tight turns. It's in this case much safer to just set the estimated airspeed rate to 0.
-	const float airspeed_rate_estimate = 0.f;
-
 	// PX4 disables -Wmissing-field-initializers globally; enable it here so a field left out of TECS::Input fails the build
 #pragma GCC diagnostic push
 #pragma GCC diagnostic error "-Wmissing-field-initializers"
@@ -441,7 +438,7 @@ FwLateralLongitudinalControl::tecs_update_pitch_throttle(const float control_int
 		.altitude_setpoint = alt_sp,
 		.altitude_rate_setpoint = hgt_rate_sp,
 		.equivalent_airspeed = _long_control_state.airspeed_eas,
-		.speed_deriv_forward = airspeed_rate_estimate,
+		.speed_deriv_forward = _body_acceleration_x,
 		.equivalent_airspeed_setpoint = airspeed_sp,
 		.eas_to_tas = _long_control_state.eas2tas,
 		.throttle_min = throttle_min,
@@ -454,7 +451,7 @@ FwLateralLongitudinalControl::tecs_update_pitch_throttle(const float control_int
 	});
 #pragma GCC diagnostic pop
 
-	tecs_status_publish(alt_sp, airspeed_sp, airspeed_rate_estimate, throttle_trim_compensated, now);
+	tecs_status_publish(alt_sp, airspeed_sp, _body_acceleration_x, throttle_trim_compensated, now);
 
 	if (tecs_is_running && !_vehicle_status_sub.get().in_transition_mode
 	    && (_vehicle_status_sub.get().vehicle_type == vehicle_status_s::VEHICLE_TYPE_FIXED_WING)) {
@@ -551,6 +548,9 @@ FwLateralLongitudinalControl::tecs_status_publish(float alt_sp, float equivalent
 	tecs_status.true_airspeed_derivative_sp = debug_output.control.true_airspeed_derivative_control;
 	tecs_status.true_airspeed_derivative = debug_output.true_airspeed_derivative;
 	tecs_status.true_airspeed_derivative_raw = true_airspeed_derivative_raw;
+	tecs_status.true_airspeed_derivative_bias = debug_output.true_airspeed_derivative_bias;
+	tecs_status.true_airspeed_filtered_legacy = debug_output.true_airspeed_filtered_legacy;
+	tecs_status.true_airspeed_derivative_legacy = debug_output.true_airspeed_derivative_legacy;
 	tecs_status.total_energy_rate = debug_output.control.total_energy_rate_estimate;
 	tecs_status.total_energy_balance_rate = debug_output.control.energy_balance_rate_estimate;
 	tecs_status.total_energy_rate_sp = debug_output.control.total_energy_rate_sp;
@@ -700,6 +700,10 @@ void FwLateralLongitudinalControl::updateAttitude() {
 
 		const Eulerf euler_angles(R);
 		_yaw = euler_angles.psi();
+
+		// Kinematic acceleration along the body x axis, not filtered: the TECS airspeed filter fuses it.
+		const Vector3f acceleration_body = R.transpose() * Vector3f{_local_pos.ax, _local_pos.ay, _local_pos.az};
+		_body_acceleration_x = acceleration_body(0);
 
 		_load_factor_from_bank_angle = 1.0f / max(cosf(euler_angles.phi()), FLT_EPSILON);
 
