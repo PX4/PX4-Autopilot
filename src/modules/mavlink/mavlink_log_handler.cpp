@@ -291,7 +291,9 @@ void MavlinkLogHandler::state_sending_data()
 		bytes_sent += MAVLINK_PACKET_SIZE;
 		_current_entry.offset += msg.count;
 
-		bool chunk_finished = _current_entry.offset >= (_entry_request.byte_count + _entry_request.start_offset);
+		// start_offset + byte_count wraps for count = UINT32_MAX (read to end of file).
+		// offset is never below start_offset here, so this subtraction cannot wrap.
+		bool chunk_finished = (_current_entry.offset - _entry_request.start_offset) >= _entry_request.byte_count;
 		_file_send_finished = _current_entry.offset >= _current_entry.size_bytes;
 
 		if (chunk_finished || _file_send_finished) {
