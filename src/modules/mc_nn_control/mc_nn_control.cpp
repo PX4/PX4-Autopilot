@@ -294,6 +294,7 @@ void MulticopterNeuralNetworkControl::RegisterNeuralFlightMode()
 	register_ext_component_request.px4_ros2_api_version = register_ext_component_request_s::LATEST_PX4_ROS2_API_VERSION;
 	register_ext_component_request.register_arming_check = true;
 	register_ext_component_request.register_mode = true;
+	register_ext_component_request.request_offboard_setpoints = !_param_mc_nn_manl_ctrl.get();
 	_register_ext_component_request_pub.publish(register_ext_component_request);
 }
 
