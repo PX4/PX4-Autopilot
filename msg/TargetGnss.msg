@@ -1,6 +1,6 @@
 # Landing target GNSS position in WGS84 coordinates, and optional NED velocity, from a target-mounted receiver.
 #
-# Published by: mavlink_receiver (when decoding TARGET_ABSOLUTE with position/velocity capability bits set).
+# Published by: mavlink_receiver and simulator_mavlink when TARGET_ABSOLUTE provides position or velocity.
 # Subscribed by: vision_target_estimator (VTEPosition).
 #
 # abs_pos_updated / vel_ned_updated tell the estimator which fields in this sample are fresh.
