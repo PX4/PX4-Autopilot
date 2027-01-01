@@ -389,8 +389,12 @@ void LogWriterFile::run()
 				size_t available = buffer.get_read_ptr(&read_ptr, &is_part);
 
 #if defined(PX4_CRYPTO)
-				// Split into min blocksize chunks, so it is good for encrypting in pieces
-				available = (available / _min_blocksize) * _min_blocksize;
+
+				// Encrypt whole cipher blocks. The last write of a log takes the partial block too.
+				if (buffer._should_run.load() || is_part) {
+					available = (available / _min_blocksize) * _min_blocksize;
+				}
+
 #endif // PX4_CRYPTO
 
 				/* if sufficient data available or partial read or terminating, write data */
