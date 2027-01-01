@@ -245,51 +245,42 @@ void OutputRC::_stream_device_attitude_status()
 	attitude_status.target_component = 0;
 	attitude_status.device_flags = 0;
 
-	matrix::Quatf q;
+	const bool report_locks = _parameters.mnt_do_stab != MntDoStabilize::DISABLED
+				  && _parameters.mnt_do_stab != MntDoStabilize::PITCH_LOCK;
 
-	switch (_parameters.mnt_do_stab) {
-	case MntDoStabilize::DISABLED: {
-			attitude_status.device_flags |= gimbal_device_attitude_status_s::DEVICE_FLAGS_YAW_IN_VEHICLE_FRAME;
-			q = matrix::Quatf(matrix::Eulerf(_angle_outputs[0], _angle_outputs[1], _angle_outputs[2]));
-			break;
+	if (report_locks) {
+		if (_absolute_angle[0]) {
+			attitude_status.device_flags |= gimbal_device_attitude_status_s::DEVICE_FLAGS_ROLL_LOCK;
 		}
 
-	case MntDoStabilize::PITCH_LOCK: {
-			// Report device attitude in relative frame as external apps are dependent
-			attitude_status.device_flags |= gimbal_device_attitude_status_s::DEVICE_FLAGS_YAW_IN_VEHICLE_FRAME;
-			matrix::AxisAnglef angle_axis(matrix::Vector3f(0.f, 1.f, 0.f), _angle_outputs[1]);
-			q = matrix::Quaternionf(angle_axis);
-			break;
+		if (_absolute_angle[1]) {
+			attitude_status.device_flags |= gimbal_device_attitude_status_s::DEVICE_FLAGS_PITCH_LOCK;
 		}
 
-	case MntDoStabilize::YAW_LOCK:
-	case MntDoStabilize::ALL_AXES:
-	default: {
-			if (_absolute_angle[0]) {
-				attitude_status.device_flags |= gimbal_device_attitude_status_s::DEVICE_FLAGS_ROLL_LOCK;
-			}
-
-			if (_absolute_angle[1]) {
-				attitude_status.device_flags |= gimbal_device_attitude_status_s::DEVICE_FLAGS_PITCH_LOCK;
-			}
-
-			if (_absolute_angle[2]) {
-				attitude_status.device_flags |= gimbal_device_attitude_status_s::DEVICE_FLAGS_YAW_LOCK;
-				// absolute frame
-				q = matrix::Quaternionf(_last_valid_setpoint);
-
-			} else {
-				attitude_status.device_flags |= gimbal_device_attitude_status_s::DEVICE_FLAGS_YAW_IN_VEHICLE_FRAME;
-				// yaw vehicle frame
-				q = matrix::Quaternionf(_last_valid_setpoint);
-			}
-
-
-			break;
+		if (_absolute_angle[2]) {
+			attitude_status.device_flags |= gimbal_device_attitude_status_s::DEVICE_FLAGS_YAW_LOCK;
 		}
 	}
 
+	const bool yaw_in_earth_frame = report_locks && _absolute_angle[2];
+	attitude_status.device_flags |= yaw_in_earth_frame
+					? gimbal_device_attitude_status_s::DEVICE_FLAGS_YAW_IN_EARTH_FRAME
+					: gimbal_device_attitude_status_s::DEVICE_FLAGS_YAW_IN_VEHICLE_FRAME;
 
+	// The servo angles are relative to the vehicle body, while MAVLink reports roll and pitch
+	// relative to the horizon, so rotate them by the vehicle attitude
+	matrix::Quatf q_vehicle{};
+	vehicle_attitude_s vehicle_attitude;
+
+	if (_vehicle_attitude_sub.copy(&vehicle_attitude)) {
+		q_vehicle = matrix::Quatf(vehicle_attitude.q);
+	}
+
+	matrix::Quatf q = q_vehicle * matrix::Quatf(matrix::Eulerf(_angle_outputs[0], _angle_outputs[1], _angle_outputs[2]));
+
+	if (!yaw_in_earth_frame) {
+		q = matrix::Quatf(matrix::AxisAnglef(matrix::Vector3f(0.f, 0.f, 1.f), -matrix::Eulerf(q_vehicle).psi())) * q;
+	}
 
 	q.copyTo(attitude_status.q);
 
