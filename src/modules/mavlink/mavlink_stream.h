@@ -161,6 +161,14 @@ protected:
 	virtual void update_data() { _default_update_data = true; }
 
 private:
+	friend class Mavlink;
+
+	// Protected by Mavlink::_streams_mutex. _request_ref_count keeps the object
+	// alive while request_message() runs outside that mutex; _removed is set
+	// when the stream was removed from the list but still has a reference.
+	int _request_ref_count{0};
+	bool _removed{false};
+
 	hrt_abstime _last_sent{0};
 	bool _first_message_sent{false};
 	bool _default_update_data{false};
