@@ -37,6 +37,8 @@
 
 #pragma once
 
+#include <cstddef>
+
 #include <parameters/param.h>
 #include <px4_platform_common/log.h>
 #include <systemlib/px4_macros.h>
@@ -66,9 +68,18 @@ public:
 	virtual void send_keep_alive(bool enable) {}
 
 	/**
-	 * Display info.
+	 * Format interface info into a caller-provided buffer.
 	 */
-	virtual void info() {}
+	virtual void format_info(char *buffer, size_t buffer_size)
+	{
+		(void)buffer;
+		(void)buffer_size;
+	}
+
+	/**
+	 * Whether the formatted info line is printed with the module log prefix.
+	 */
+	virtual bool info_has_prefix() const { return false; }
 
 	/**
 	 * Checks if the interface has support for

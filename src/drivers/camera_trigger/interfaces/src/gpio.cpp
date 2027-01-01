@@ -95,19 +95,36 @@ void CameraInterfaceGPIO::trigger(bool trigger_on_true)
 	}
 }
 
-void CameraInterfaceGPIO::info()
+void CameraInterfaceGPIO::format_info(char *buffer, size_t buffer_size)
 {
-	PX4_INFO_RAW("GPIO trigger mode, pins enabled: ");
+	if (buffer == nullptr || buffer_size == 0) {
+		return;
+	}
+
+	int written = snprintf(buffer, buffer_size, "GPIO trigger mode, pins enabled: ");
+
+	if (written < 0 || static_cast<size_t>(written) >= buffer_size) {
+		return;
+	}
+
+	size_t offset = static_cast<size_t>(written);
 
 	for (unsigned i = 0; i < arraySize(_pins); ++i) {
 		if (_pins[i] < 0) {
 			continue;
 		}
 
-		PX4_INFO_RAW("[%d]", _pins[i] + 1);
+		written = snprintf(buffer + offset, buffer_size - offset, "[%d]", _pins[i] + 1);
+
+		if (written < 0 || static_cast<size_t>(written) >= buffer_size - offset) {
+			return;
+		}
+
+		offset += static_cast<size_t>(written);
 	}
 
-	PX4_INFO_RAW(", polarity : %s\n", _trigger_invert ? "ACTIVE_LOW" : "ACTIVE_HIGH");
+	snprintf(buffer + offset, buffer_size - offset, ", polarity : %s",
+		 _trigger_invert ? "ACTIVE_LOW" : "ACTIVE_HIGH");
 }
 
 #endif /* ifdef __PX4_NUTTX */

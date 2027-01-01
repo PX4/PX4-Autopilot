@@ -57,7 +57,9 @@ public:
 
 	void send_toggle_power(bool enable);
 
-	void info();
+	void format_info(char *buffer, size_t buffer_size);
+
+	bool info_has_prefix() const override { return true; }
 
 	bool has_power_control() { return true; }
 
