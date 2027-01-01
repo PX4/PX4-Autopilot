@@ -21,6 +21,21 @@ if MODULES_ZENOH
         default "tcp/127.0.0.1:7447" if PLATFORM_POSIX
         default "tcp/10.41.10.1:7447#iface=eth0" if !PLATFORM_POSIX
 
+    config ZENOH_SERIAL
+        bool "Serial link support (UART / USB CDC-ACM)"
+        default y
+        ---help---
+                Enables the zenoh-pico serial link, selected with a locator such as
+                serial//dev/ttyACM0#baudrate=921600 (client mode only).
+
+    config ZENOH_SERIAL_CRC_TABLE
+        bool "Table-driven serial frame CRC32"
+        depends on ZENOH_SERIAL
+        default y if !BOARD_CONSTRAINED_FLASH
+        ---help---
+                Computes the serial frame CRC32 with a 1 KB lookup table instead of
+                bit by bit, about 8 times less CPU per byte sent or received.
+
     config ZENOH_RMW_LIVELINESS
         bool "[EXPERIMENTAL] rmw_zenoh liveliness implemenation"
         default y

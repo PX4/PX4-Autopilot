@@ -21,7 +21,7 @@ This allows seamless integration with ROS 2 nodes using [`rmw_zenoh`](https://gi
 
 ::: warning
 The Zenoh transport is unauthenticated and reaches uORB directly, so the Zenoh network must be kept isolated.
-Connect the flight controller to the companion over a dedicated Ethernet cable, not over a shared or wireless network.
+Connect the flight controller to the companion over a dedicated Ethernet cable or a [serial link](#serial-link), not over a shared or wireless network.
 A direct cable is not enough on its own: the router republishes into the Zenoh network, so the router must also not be reachable from other networks.
 If the data has to leave the companion, securing it is up to the integrator.
 See [Security](../security/index.md) for more.
@@ -33,10 +33,6 @@ The client is the _PX4 Zenoh-Pico Node_ referred to above, which is implemented 
 This is based on Zenoh-Pico, a minimalistic version of [Eclipse Zenoh](https://zenoh.io/) (a data-centric protocol designed for real-time, distributed, and resource-constrained environments).
 
 The router suggested above is [zenohd](https://github.com/eclipse-zenoh/zenoh/tree/main/zenohd).
-
-:::info
-UART is supported by Zenoh but has not yet implemented in the PX4 Zenoh-Pico node.
-:::
 
 ## ROS 2 Zenoh Bring-up on Linux Companion
 
@@ -133,6 +129,83 @@ Any changes to the network configuration require a PX4 system reboot to take eff
 :::tip
 See [PX4 Ethernet Setup](../advanced_config/ethernet_setup.md) for more information about Ethernet configuration.
 :::
+
+### Serial Link
+
+<Badge type="tip" text="main (PX4 v2.0)" />
+
+PX4 can also connect to the router over a UART or over USB (CDC-ACM) instead of Ethernet.
+The locator selects the link, so no other configuration is needed:
+
+```sh
+zenoh config net client serial//dev/ttyACM0#baudrate=921600
+```
+
+Use the device of the port the companion is connected to, for example `/dev/ttyACM0` for USB or `/dev/ttyS2` for `TELEM1` on [FMUv6X-RT](../flight_controller/nxp_mr_vmu_rt1176.md).
+The port must not be used by anything else, such as a MAVLink instance.
+Only client mode is supported.
+
+On the companion, `rmw_zenohd` of ROS 2 Jazzy (`rmw_zenoh_cpp` 0.2.13 or later) can listen on the serial port directly:
+
+```sh
+ZENOH_CONFIG_OVERRIDE='listen/endpoints=["serial//dev/ttyACM0#baudrate=921600","tcp/[::]:7447"]' \
+  ros2 run rmw_zenoh_cpp rmw_zenohd
+```
+
+The TCP endpoint is for the ROS 2 nodes on the companion.
+Start the router before PX4 connects: PX4 retries every few seconds if the router is not running.
+
+#### Firmware
+
+The serial link is enabled with the `CONFIG_ZENOH_SERIAL` KConfig key, which is on by default.
+It uses about 5 KB of flash, about 6 KB of RAM once a serial link is opened, and about 2.5 KB more RAM per session for the larger 1500 byte batch that the router's serial link requires.
+
+`CONFIG_ZENOH_SERIAL_CRC_TABLE` computes the checksum of each serial frame with a 1 KB table instead of bit by bit, which uses about 8 times less CPU.
+It is on by default, except on boards with `CONFIG_BOARD_CONSTRAINED_FLASH`.
+
+#### Flow Control
+
+[ZENOH_SER_FLOW](../advanced_config/parameter_reference.md#ZENOH_SER_FLOW) selects hardware flow control (RTS/CTS) for UART links:
+
+- `Auto-detected` (default): enabled if the port supports it, and disabled when no data can be sent for 500 ms (for example if CTS is not connected).
+- `Force on` and `Force off`.
+
+Flow control is recommended on UARTs, as otherwise frames are lost when the receiver falls behind.
+The router cannot enable flow control on the companion's port, so enable it there with `stty` (for example `stty -F /dev/ttyUSB0 crtscts`).
+It is not needed on USB.
+
+#### Bandwidth
+
+A UART limits how much data can be sent, which a USB or Ethernet link does not:
+
+| Link             | Usable throughput | Default topics (about 110 kB/s) |
+| ---------------- | ----------------- | ------------------------------- |
+| USB (CDC-ACM)    | about 2 MB/s      | All topics at full rate         |
+| UART 921600 baud | about 92 kB/s     | Topics are dropped              |
+| UART 57600 baud  | about 5.7 kB/s    | Only a few slow topics          |
+
+PX4 only sends the topics that have a subscriber, so the load depends on what ROS 2 subscribes to.
+When the link is full, samples are dropped (with the default [ZENOH_PUB_CC](../advanced_config/parameter_reference.md#ZENOH_PUB_CC) `Drop`).
+
+On a UART, set [rate limits](#rate-limits) so that the subscribed topics fit the link.
+Rate limits drop samples evenly, while a full link drops whichever samples arrive when it is busy.
+The default limit is 250 Hz, so the high-rate topics `sensor_combined`, `vehicle_attitude` and `vehicle_odometry` use most of the bandwidth.
+As a rule of thumb, keep the total below about 70% of the link, where each sample costs its message size plus about 80 bytes of Zenoh and serial framing.
+For example, `vehicle_attitude` (56 bytes) at 250 Hz needs about 34 kB/s, but only about 7 kB/s at 50 Hz.
+
+A publisher with a new rate limit replaces the existing mapping, for example to send `vehicle_attitude` at 50 Hz:
+
+```sh
+zenoh config delete publisher /fmu/out/vehicle_attitude
+zenoh config add publisher /fmu/out/vehicle_attitude vehicle_attitude 0 50
+```
+
+Remove the publishers that are not needed, and reboot to apply the changes.
+
+#### Reconnecting
+
+A serial link cannot tell when the router has stopped.
+PX4 only notices when the session lease expires, so after the router is restarted it can take up to about 2 minutes before data flows again.
 
 ### PX4 Zenoh-pico Node configuration
 
