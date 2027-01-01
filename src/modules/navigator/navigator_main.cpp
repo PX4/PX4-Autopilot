@@ -171,6 +171,7 @@ Navigator::Navigator() :
 	_prec_takeoff(this),
 #endif // CONFIG_MODULES_VISION_TARGET_ESTIMATOR
 	_rtl(this),
+	_mission_return(this),
 	_course(this)
 #if CONFIG_NAVIGATOR_ADSB
 	, _detect_and_avoid(this)
@@ -187,6 +188,7 @@ Navigator::Navigator() :
 	_navigation_mode_array[6] = &_vtol_takeoff;
 #endif //CONFIG_MODE_NAVIGATOR_VTOL_TAKEOFF
 	_navigation_mode_array[7] = &_course;
+	_navigation_mode_array[8] = &_mission_return;
 
 	/* iterate through navigation modes and initialize _mission_item for each */
 	for (unsigned int i = 0; i < NAVIGATOR_MODE_ARRAY_SIZE; i++) {
@@ -264,9 +266,17 @@ void Navigator::params_update()
 
 NavigatorMode *Navigator::selectReturnMode()
 {
-	// Finish an established mission landing.
-	if (_navigation_mode == &_mission && _mission.isLanding()) {
+	const bool mission_return = _vstatus.nav_state == vehicle_status_s::NAVIGATION_STATE_AUTO_MISSION_RETURN;
+	const bool can_hover = _vstatus.is_vtol || _vstatus.vehicle_type != vehicle_status_s::VEHICLE_TYPE_FIXED_WING;
+	const bool return_home = mission_return && !missionReturnConsidersLanding() && can_hover;
+
+	// Finish an established mission landing unless a vehicle that can stop was explicitly sent Home.
+	if (_navigation_mode == &_mission && _mission.isLanding() && !return_home) {
 		return &_mission;
+	}
+
+	if (mission_return) {
+		return &_mission_return;
 	}
 
 	return &_rtl;
@@ -288,6 +298,11 @@ void Navigator::runNavigationModes(NavigatorMode *next)
 			mode->run(mode == next);
 		}
 	}
+
+#if CONFIG_NAVIGATOR_FULL_MISSION_CACHE_SIZE > 0
+	// Only a mode activated in the same cycle may continue the departing mode's final approach.
+	_return_landing.item.nav_cmd = NAV_CMD_INVALID;
+#endif
 }
 
 void Navigator::abort_front_transition()
@@ -1119,6 +1134,7 @@ void Navigator::run()
 			break;
 
 		case vehicle_status_s::NAVIGATION_STATE_AUTO_RTL:
+		case vehicle_status_s::NAVIGATION_STATE_AUTO_MISSION_RETURN:
 			_pos_sp_triplet_published_invalid_once = false;
 			navigation_mode_new = selectReturnMode();
 			break;
@@ -1896,7 +1912,8 @@ void Navigator::publish_vehicle_command(vehicle_command_s &vehicle_command)
 void Navigator::publish_distance_sensor_mode_request()
 {
 	// Send request to enable distance sensor when in the landing phase of a mission or Return
-	if (((_navigation_mode == &_rtl) && _rtl.isLanding()) || ((_navigation_mode == &_mission) && _mission.isLanding())) {
+	if ((_navigation_mode == &_rtl && _rtl.isLanding()) || (_navigation_mode == &_mission_return && _mission_return.isLanding())
+	    || (_navigation_mode == &_mission && _mission.isLanding())) {
 
 		if (_distance_sensor_mode_change_request_pub.get().request_on_off !=
 		    distance_sensor_mode_change_request_s::REQUEST_ON) {

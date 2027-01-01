@@ -50,6 +50,7 @@
 #include "mission.h"
 #include "navigator_mode.h"
 #include "rtl.h"
+#include "mission_return.h"
 #include "takeoff.h"
 #if defined(CONFIG_MODULES_VISION_TARGET_ESTIMATOR) && CONFIG_MODULES_VISION_TARGET_ESTIMATOR
 #include "prec_takeoff.h"
@@ -158,6 +159,7 @@ public:
 	 */
 	void publish_vehicle_command(vehicle_command_s &vehicle_command);
 	void abort_front_transition();
+	void hold_current_position() { _loiter.set_loiter_position({}); }
 
 #if CONFIG_NAVIGATOR_ADSB
 	/**
@@ -330,6 +332,16 @@ public:
 
 	// Return
 	bool in_rtl_state() const { return _vstatus.nav_state == vehicle_status_s::NAVIGATION_STATE_AUTO_RTL; }
+	bool missionReturnConsidersLanding() const { return _param_mis_rtn_goal.get() == 1; }
+
+#if CONFIG_NAVIGATOR_FULL_MISSION_CACHE_SIZE > 0
+	/** The final approach handed from one Return mode to the other during a mode change. */
+	struct ReturnLanding {
+		mission_s mission;
+		mission_item_s item;
+	};
+	ReturnLanding &returnLanding() { return _return_landing; }
+#endif
 
 	bool abort_landing();
 
@@ -473,6 +485,10 @@ private:
 	PrecTakeoff	_prec_takeoff;			/**< keeps vertical takeoffs over the landing target */
 #endif // CONFIG_MODULES_VISION_TARGET_ESTIMATOR
 	RTL 		_rtl;				/**< class that handles Return */
+	MissionReturn	_mission_return;
+#if CONFIG_NAVIGATOR_FULL_MISSION_CACHE_SIZE > 0
+	ReturnLanding _return_landing {};
+#endif
 	Course		_course;			/**< class that handles course */
 #if CONFIG_NAVIGATOR_ADSB
 	DetectAndAvoid _detect_and_avoid;
@@ -543,6 +559,7 @@ private:
 		(ParamFloat<px4::params::MIS_YAW_TMT>)        _param_mis_yaw_tmt,
 		(ParamFloat<px4::params::MIS_YAW_ERR>)        _param_mis_yaw_err,
 		(ParamInt<px4::params::MIS_LND_ABRT_ALT>)     _param_mis_lnd_abrt_alt,
+		(ParamInt<px4::params::MIS_RTN_GOAL>)         _param_mis_rtn_goal,
 		(ParamFloat<px4::params::MIS_COMMAND_TOUT>) _param_mis_command_tout
 	)
 };

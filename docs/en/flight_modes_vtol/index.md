@@ -9,6 +9,7 @@ VTOL-specific flight mode behaviour is covered in:
 - [Land mode](../flight_modes_vtol/land.md): A VTOL flying as a fixed-wing vehicle will transition to MC before landing.
 - [Mission mode](../flight_modes_vtol/mission.md): Missions support VTOL-specific mission commands for taking off, landing, and transitioning between vehicle types.
 - [Return mode](../flight_modes_vtol/return.md): VTOL vehicles behave slightly differently they return as an MC or FW than the corresponding vehicles.
+- [Mission Return mode](../flight_modes/mission_return.md) follows the mission path back to Home or on to the mission landing.
 
 For other flight modes see the vehicle-specific behaviour:
 

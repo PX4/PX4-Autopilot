@@ -67,6 +67,7 @@ set(NAVIGATOR_SOURCES
 	mission_base.cpp
 	mission_block.cpp
 	mission.cpp
+	mission_return.cpp
 	course.cpp
 	loiter.cpp
 	rtl.cpp

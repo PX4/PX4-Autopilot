@@ -44,6 +44,7 @@ Airspeed is actively controlled if an airspeed sensor is installed in any autono
 - [Return](../flight_modes_fw/return.md) — Vehicle flies a clear path to land at a safe location.
   By default the destination is a mission landing pattern.
   The mode may be activated manually (via a pre-programmed RC switch) or automatically (i.e. in the event of a failsafe being triggered).
+- [Mission Return](../flight_modes/mission_return.md) — Vehicle follows the mission path back to Home or on to the mission landing.
 - [Mission](../flight_modes_fw/mission.md) — Vehicle executes a [predefined mission/flight plan](../flying/missions.md) that has been uploaded to the flight controller.
 - [Takeoff](../flight_modes_fw/takeoff.md) — Vehicle initiates the takeoff sequence using either _catapult/hand-launch mode_ or _runway takeoff mode_ (in the current direction).
 - [Land](../flight_modes_fw/land.md) — Vehicle initiates the [fixed-wing landing sequence](../flight_modes_fw/mission.md#mission-landing).

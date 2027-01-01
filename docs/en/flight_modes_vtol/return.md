@@ -10,8 +10,8 @@ If the destination is a mission landing pattern, the vehicle will then follow th
 If the destination is a rally point or the home location, the vehicle will fly to that destination and land.
 
 By default, the vehicle returns in the flight mode (MC or FW) it was using when Return started.
-[Route-following Return](../concept/mission_route_planning.md#route-following-vtol) (`RTL_TYPE=7`) with the mission route cache follows the planned flight mode of each leg.
-When it starts during a front transition, the VTOL can complete the transition if the route continues in forward flight.
+[Route-following Return](../concept/mission_route_planning.md#route-following-vtol) (`RTL_TYPE=7`) and [Mission Return](../flight_modes/mission_return.md) with the mission route cache follow the planned flight mode of each leg.
+When either starts during a front transition, the VTOL can complete the transition if the route continues in forward flight.
 It brakes for a hover leg, a turn in hover, a climb in place, a direct landing or a hold.
 At Home or a rally point, the vehicle lands in MC mode.
 At a mission landing, it can land in FW mode on a `LAND` item if [NAV_FORCE_VT](../advanced_config/parameter_reference.md#NAV_FORCE_VT) is disabled.

@@ -32,6 +32,8 @@ Each vehicle has a **default** return mode behavior which is described in the li
 
 PX4 provides several mechanisms for choosing a safe return path, destination and landing, including using home location, rally ("safe") points, mission paths, and landing sequences defined in a mission.
 
+To follow the mission path back to Home while keeping the configured Return available for failsafes, select [Mission Return mode](../flight_modes/mission_return.md).
+
 All vehicles _nominally_ support all of these mechanisms, but not all of them make as much sense for particular vehicles.
 For example, a multicopter can land virtually anywhere, so it doesn't make sense for it to use a landing sequence except in rare cases.
 Similarly, a fixed-wing vehicle needs to fly a safe landing path: it can use the home location as a return point, but it won't try and land on it by default.

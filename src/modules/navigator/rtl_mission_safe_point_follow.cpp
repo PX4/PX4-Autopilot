@@ -51,9 +51,9 @@
 #include <px4_platform_common/events.h>
 #include <systemlib/mavlink_log.h>
 
-RtlMissionSafePointFollow::RtlMissionSafePointFollow(Navigator *navigator) :
+RtlMissionSafePointFollow::RtlMissionSafePointFollow(Navigator *navigator, uint8_t nav_state) :
 	// The items come from the route cache, so no Dataman window.
-	RtlBase(navigator, 0)
+	RtlBase(navigator, 0, nav_state)
 {
 }
 
@@ -73,12 +73,13 @@ void RtlMissionSafePointFollow::planRoute(const mission_s &mission)
 	_plan = {};
 	_plan_failure = mission_route::FailureReason::kInputsNotReady;
 
-	// Mission accepted this mission with its fence, and the fence, items and rally points are loaded.
+	// Mission Return never uses rally points, even during an upload of new ones.
 	const MissionRouteCache &route_cache = _navigator->get_mission_route_cache();
+	const bool rally_points_ready = isMissionReturn()
+					|| (route_cache.safePointsReady() && route_cache.safePointsId() == mission.safe_points_id);
 	const bool inputs_ready = isMissionValid() && (_navigator->get_mission_result()->geofence_id == mission.geofence_id)
 				  && _navigator->get_geofence().isReadyForPathChecks()
-				  && route_cache.missionItemsReady(mission) && route_cache.safePointsReady()
-				  && (route_cache.safePointsId() == mission.safe_points_id);
+				  && route_cache.missionItemsReady(mission) && rally_points_ready;
 
 	if (!inputs_ready) {
 		return;
@@ -135,6 +136,12 @@ void RtlMissionSafePointFollow::planRoute(const mission_s &mission)
 		request.wind_ne_m_s = {_wind_sub.get().windspeed_north, _wind_sub.get().windspeed_east};
 	}
 
+	if (isMissionReturn()) {
+		using Goals = mission_route::RtlRouteRequest::Goals;
+		request.goals = _navigator->missionReturnConsidersLanding() ? Goals::kHomeOrMissionLanding : Goals::kHome;
+		request.fw_u_turn_penalty_m = 0.f; // compare flight distances, still plan the turn
+	}
+
 	if (home_position.valid_hpos) {
 		request.home_lat = home_position.lat;
 		request.home_lon = home_position.lon;
@@ -155,7 +162,7 @@ void RtlMissionSafePointFollow::planRoute(const mission_s &mission)
 
 loiter_point_s RtlMissionSafePointFollow::selectLandingApproach(const mission_route::RtlRouteRequest &request) const
 {
-	if (!request.is_vtol) {
+	if (!request.is_vtol || _plan.goal_type != mission_route::GoalType::kSafePoint) {
 		return {};
 	}
 
@@ -206,12 +213,50 @@ bool RtlMissionSafePointFollow::isPlanUpToDate(const mission_s &mission) const
 	const home_position_s &home = *_navigator->get_home_position();
 	const bool same_home = matrix::isEqual(matrix::Vector2d{home.lat, home.lon}, _planned_home_lat_lon, DBL_EPSILON);
 
-	return matchesMissionSource(mission) && mission.safe_points_id == _mission.safe_points_id
+	return matchesMissionSource(mission) && (isMissionReturn() || mission.safe_points_id == _mission.safe_points_id)
 	       && mission.geofence_id == _mission.geofence_id && same_home;
+}
+
+void RtlMissionSafePointFollow::on_inactivation()
+{
+	// A new upload or MISSION_SET_CURRENT can change the published mission during final descent.
+	if (isCommittedToLand() && _plan.goal_type == mission_route::GoalType::kMissionLand
+	    && _mission_item.nav_cmd == NAV_CMD_LAND) {
+		_navigator->returnLanding() = {_mission, _mission_item};
+	}
+
+	RtlBase::on_inactivation();
 }
 
 void RtlMissionSafePointFollow::on_activation()
 {
+	// Keep the approach and the mission it belongs to. Rejoining would turn back near the ground.
+	const auto &landing = _navigator->returnLanding();
+	const auto &current = _navigator->get_position_setpoint_triplet()->current;
+
+	if (landing.item.nav_cmd == NAV_CMD_LAND && _plan.goal_type == mission_route::GoalType::kMissionLand
+	    && current.valid && current.type == position_setpoint_s::SETPOINT_TYPE_LAND
+	    && matrix::isEqual(matrix::Vector2d{current.lat, current.lon},
+			       matrix::Vector2d{_plan.goal_position.lat, _plan.goal_position.lon}, DBL_EPSILON)) {
+		if (matchesMissionSource(landing.mission)) {
+			_mission.current_seq = landing.mission.current_seq;
+
+		} else {
+			// Never mark a replacement upload finished, even at the same landing site.
+			_mission = landing.mission;
+		}
+
+		_mission_item = landing.item;
+		_mission_type = MissionType::MISSION_TYPE_MISSION;
+		_land_detected_sub.update();
+
+		if (_land_detected_sub.get().landed) {
+			onMissionItemReached();
+		}
+
+		return;
+	}
+
 	// Not MissionBase::on_activation(): Return does not restart the mission or replay its speed, camera or gimbal
 	// items. Example: after a survey at 2 m/s, Return flies at MPC_XY_CRUISE.
 	_navigator->reset_triplets();

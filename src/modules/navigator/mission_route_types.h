@@ -148,6 +148,8 @@ struct MissionResumeRequest {
 
 /** @brief Inputs for the RTL route-following return: the join inputs plus goal selection. */
 struct RtlRouteRequest : MissionResumeRequest {
+	enum class Goals : uint8_t { kAll, kHome, kHomeOrMissionLanding };
+	Goals goals{Goals::kAll};
 	float safe_point_projection_search_distance_m{0.f};
 	/** The leg to a rally point, for a fixed-wing or VTOL also the leg to Home, is flown at least this high above it. */
 	float safe_point_arrival_height_m{0.f};

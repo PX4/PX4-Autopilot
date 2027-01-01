@@ -53,9 +53,10 @@
 class RtlMissionSafePointFollow : public RtlBase
 {
 public:
-	explicit RtlMissionSafePointFollow(Navigator *navigator);
+	explicit RtlMissionSafePointFollow(Navigator *navigator, uint8_t nav_state = vehicle_status_s::NAVIGATION_STATE_AUTO_RTL);
 
 	void on_activation() override;
+	void on_inactivation() override;
 	void on_active() override;
 
 	/** The move to the landing point, the wait and the descent. Navigator turns on the distance sensor then. */
@@ -77,6 +78,13 @@ public:
 
 	/** Replan a changed route or retry a missing one. Returns true when the owner should report the result. */
 	bool updateRoute(const mission_s &mission);
+
+	static bool supportsVehicle(const vehicle_status_s &status)
+	{
+		// A VTOL reports one of these types, depending on its flight phase.
+		return status.vehicle_type == vehicle_status_s::VEHICLE_TYPE_ROTARY_WING
+		       || status.vehicle_type == vehicle_status_s::VEHICLE_TYPE_FIXED_WING;
+	}
 
 	const mission_route::RtlRoutePlan &plan() const { return _plan; }
 

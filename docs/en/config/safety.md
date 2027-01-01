@@ -132,6 +132,9 @@ The failsafe engages when the remaining battery time reaches that estimate or fa
 
 Once Return mode has been triggered, it is not cancelled if the estimate improves again on the way back.
 
+During [Mission Return](../flight_modes/mission_return.md), this failsafe still uses the estimate for the configured Return when available.
+If it triggers Return, the destination can change, for example from Home to a rally point.
+
 The remaining flight time comes from the battery:
 
 - Batteries measured by PX4 (analog or digital power modules): computed from the state of charge, the [battery capacity](#BAT1_CAPACITY) (`BATn_CAPACITY`) and the average current.

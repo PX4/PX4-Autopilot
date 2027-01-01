@@ -220,6 +220,8 @@ Please continue reading for [upgrade instructions](#upgrade-guide).
   - Changed default behaviour of injected WRONG failure for Batteries, to publish a wrong level, and not stop publishing
 - [Motor failure recovery](../config/motor_failure_recovery.md) for hexarotors: on a single motor failure the control allocator removes the failed motor and additionally stops ([CA_FAILURE_MODE](../advanced_config/parameter_reference.md#CA_FAILURE_MODE) = `1`) or reverses (`2`) the motor opposite it to recover the lost yaw authority. Mode `2` requires a reverse-capable ESC and models the reverse thrust of a forward propeller with the new [CA_REV_THR_FRAC](../advanced_config/parameter_reference.md#CA_REV_THR_FRAC) (default `0.4`). Reversible motor outputs on DroneCAN are now sent as signed `RawCommand` values (negative is reverse). ([PX4-Autopilot#28078](https://github.com/PX4/PX4-Autopilot/pull/28078))
 - [Distance-aware return failsafe](../config/safety.md#distance-aware-return-failsafe) (also known as "bingo fuel"): engaging Return mode when the remaining flight time is only just enough to return is now part of [COM_LOW_BAT_ACT](../advanced_config/parameter_reference.md#COM_LOW_BAT_ACT) `3` and `4` (the new options `5` and `6` opt out), instead of with the separate `COM_FLTT_LOW_ACT`. See the [Upgrade Guide](#upgrade-guide). ([PX4-Autopilot#26955](https://github.com/PX4/PX4-Autopilot/pull/26955))
+- Added [Mission Return mode](../flight_modes/mission_return.md) to follow the mission path back to Home without changing the Return used by failsafes.
+  Set [MIS_RTN_GOAL](../advanced_config/parameter_reference.md#MIS_RTN_GOAL) to `1` to allow the nearer mission landing.
 - Added `RTL_TYPE=6` for battery-aware home priority return ([PX4-Autopilot#26968](https://github.com/PX4/PX4-Autopilot/pull/26968)).
   Returns to home if the estimated flight time to home is within the remaining battery time; otherwise returns to the closest rally point if it is closer than home.
   Falls back to the closest safe point (home or rally) if battery time remaining is unavailable.
@@ -325,7 +327,7 @@ Please continue reading for [upgrade instructions](#upgrade-guide).
   See [Smart Mission Rejoin](../flight_modes_vtol/mission.md#smart-mission-rejoin).
 - Added `RTL_TYPE=7` for VTOL vehicles with the mission route cache: as on [multicopters](#multi-rotor) and [fixed-wings](#fixed-wing), Return follows the uploaded route to a rally point, the mission landing or Home.
   The vehicle flies each leg in its planned flight mode and lands vertically at a rally point or Home.
-  Route-following Return can continue a front transition already in progress when joining a forward-flight leg.
+  Both route-following Return and Mission Return can continue a front transition already in progress when joining a forward-flight leg.
   See [Route-Following Return](../concept/mission_route_planning.md#route-following-vtol).
 - A VTOL in fixed-wing mode that flies away from the mission route turns around before it joins the route, with smart mission rejoin and `RTL_TYPE=7`.
   It turns on a circle that is checked against the geofence, or in hover if the circle does not fit or [MIS_UTURN_TYPE](../advanced_config/parameter_reference.md#MIS_UTURN_TYPE) is `1`.

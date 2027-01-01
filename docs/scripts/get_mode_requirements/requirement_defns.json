@@ -36,8 +36,8 @@
     },
     "mode_req_mission": {
         "text": "Valid mission in autopilot's storage",
-        "sensor": "Mission mode only requirement",
-        "detail": "can be from last time no need to upload fresh"
+        "sensor": "",
+        "detail": "Mission and Mission Return can use a previously uploaded mission."
     },
     "mode_req_offboard_signal": {
         "text": "Offboard heartbeat",
@@ -47,7 +47,7 @@
     "mode_req_home_position": {
         "text": "Global home reference must be set",
         "sensor": "",
-        "detail": "Specific requirement for Return mode"
+        "detail": "Required for Return and Mission Return."
     },
     "mode_req_wind_and_flight_time_compliance": {
         "text": "Safety compliance limits on wind and flight time.",

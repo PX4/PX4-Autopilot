@@ -285,9 +285,7 @@ RTL::ReturnSelection RTL::selectReturn()
 	case RTL_TYPE_ROUTE_SAFE_POINT:
 #if CONFIG_NAVIGATOR_FULL_MISSION_CACHE_SIZE > 0
 
-		// A VTOL reports one of these types, depending on its flight phase.
-		if (_vehicle_status_sub.get().vehicle_type == vehicle_status_s::VEHICLE_TYPE_ROTARY_WING
-		    || _vehicle_status_sub.get().vehicle_type == vehicle_status_s::VEHICLE_TYPE_FIXED_WING) {
+		if (RtlMissionSafePointFollow::supportsVehicle(_vehicle_status_sub.get())) {
 			selectRoute(selection);
 			break;
 		}
@@ -325,7 +323,7 @@ void RTL::selectMissionPath(int32_t rtl_type, ReturnSelection &selection) const
 {
 	// Without a valid mission, go direct to Home.
 	const bool follow_to_landing = hasMissionLandStart()
-				       && ((rtl_type == RTL_TYPE_MISSION_FAST) || reverseIsFurther());
+				       && ((rtl_type == RTL_TYPE_MISSION_FAST) || RtlBase::landingIsCloser(_mission_sub.get()));
 
 	if (follow_to_landing) {
 		selection.executor = RtlType::RTL_MISSION_FAST;
@@ -846,11 +844,6 @@ bool RTL::hasValidMission() const
 	return mission_result.valid
 	       && mission_result.mission_id == _mission_sub.get().mission_id
 	       && mission_result.geofence_id == _mission_sub.get().geofence_id;
-}
-
-bool RTL::reverseIsFurther() const
-{
-	return (_mission_sub.get().land_start_index - _mission_sub.get().current_seq) < _mission_sub.get().current_seq;
 }
 
 loiter_point_s RTL::selectLandingApproach(const PositionYawSetpoint &destination) const

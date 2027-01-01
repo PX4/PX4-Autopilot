@@ -489,6 +489,7 @@
   - [Assembly (Generic-Vehicle)](assembly/index.md)
   - [Flight Modes](flight_modes/index.md)
     - [Return Mode (Generic/All)](flight_modes/return.md)
+    - [Mission Return Mode (Generic/All)](flight_modes/mission_return.md)
     - [Offboard Mode (Generic/All)](flight_modes/offboard.md)
 
 - [Development](development/development.md)

@@ -167,6 +167,8 @@ DaaAction DaaActionPolicy::nav_state_to_equivalent_daa_action(const uint8_t nav_
 			return DaaAction::kDisabled;
 		}
 
+	// A traffic conflict can switch Mission Return to the configured Return.
+	case vehicle_status_s::NAVIGATION_STATE_AUTO_MISSION_RETURN:
 	case vehicle_status_s::NAVIGATION_STATE_ORBIT:
 	case vehicle_status_s::NAVIGATION_STATE_AUTO_LOITER: {
 			return DaaAction::kPositionHoldMode;

@@ -486,7 +486,7 @@ FailureReason selectHomeOrMissionLanding(const Provider &provider,
 	Position land_position{};
 
 	// A mission can end at a waypoint without a landing command.
-	if (land_item != nullptr
+	if (request.goals != RtlRouteRequest::Goals::kHome && land_item != nullptr
 	    && isLandingCmd(land_item->nav_cmd)
 	    && extractMissionPosition(*land_item, home_altitude_amsl, land_position)) {
 		RoutePath path_to_land = findShortestPathAlongRoute(projection_context.route_length, request,
@@ -536,8 +536,11 @@ FailureReason selectBestGoal(const Provider &provider,
 			     RtlRoutePlan &plan,
 			     RoutePath &goal_path)
 {
-	const FailureReason safe_point_status = selectSafePoint(provider, projection, request, projection_context, batch,
-						plan, goal_path);
+	FailureReason safe_point_status = FailureReason::kNoValidCandidateFound;
+
+	if (request.goals == RtlRouteRequest::Goals::kAll) {
+		safe_point_status = selectSafePoint(provider, projection, request, projection_context, batch, plan, goal_path);
+	}
 
 	if (safe_point_status == FailureReason::kNone || safe_point_status == FailureReason::kGeofenceUnavailable) {
 		return safe_point_status;

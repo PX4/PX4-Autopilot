@@ -22,9 +22,9 @@ The following sections provide an overview of the requirements and what modes th
 | <a id="mode_req_global_position">`mode_req_global_position`</a>                                 | Position measurement updates in a global coordinate frame (GNSS, or local position and global reference to EKF 0)                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
 | <a id="mode_req_global_position_relaxed">`mode_req_global_position_relaxed`</a>                 | Position measurement updates in a global coordinate frame but accepts poor accuracy <br><br>Local position and global reference to EKF2 origin                                                                                                                                                                                                                                                                                                                                                                                                                                        |
 | <a id="mode_req_local_alt">`mode_req_local_alt`</a>                                             | Local altitude relative to EKF2 origin ('0') position (Barometer corrected by GNSS altitude over time, distance sensor) <br><br>Usually not the distance sensor because if the ground shifts then the coordinate frame would shift with it (range aid problem).                                                                                                                                                                                                                                                                                                                       |
-| <a id="mode_req_mission">`mode_req_mission`</a>                                                 | Valid mission in autopilot's storage (Mission mode only requirement) <br><br>can be from last time no need to upload fresh                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| <a id="mode_req_mission">`mode_req_mission`</a>                                                 | Valid mission in autopilot's storage <br><br>Mission and Mission Return can use a previously uploaded mission.                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
 | <a id="mode_req_offboard_signal">`mode_req_offboard_signal`</a>                                 | Offboard heartbeat <br><br>MAVLink messages SET_ATTITUDE_TARGET or SET_POSITION_TARGET_LOCAL_NED or SET_POSITION_TARGET_GLOBAL_INT not timing out. Offboard mode specific requirement.                                                                                                                                                                                                                                                                                                                                                                                                |
-| <a id="mode_req_home_position">`mode_req_home_position`</a>                                     | Global home reference must be set <br><br>Specific requirement for Return mode                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| <a id="mode_req_home_position">`mode_req_home_position`</a>                                     | Global home reference must be set <br><br>Required for Return and Mission Return.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
 | <a id="mode_req_wind_and_flight_time_compliance">`mode_req_wind_and_flight_time_compliance`</a> | Safety compliance limits on wind and flight time. <br><br>Blocks arming or switching into the mode when the estimated wind speed exceeds `COM_WIND_MAX` (if `COM_WIND_MAX_ACT` is set to an action stronger than a warning), or when the flight time exceeds `COM_FLT_TIME_MAX`. Both limits are disabled by default. Modes commanded by a failsafe are exempt (see also `COM_WIND_WARN`).                                                                                                                                                                                            |
 | <a id="mode_req_prevent_arming">`mode_req_prevent_arming`</a>                                   | Mode prevents arming <br><br>The vehicle cannot be armed while this mode is selected. Set for modes such as Land, Orbit, and Return that you can't take off in (they can only be entered in flight).                                                                                                                                                                                                                                                                                                                                                                                  |
 | <a id="mode_req_manual_control">`mode_req_manual_control`</a>                                   | Requires stick input <br><br>Manual control can come from an RC system (RC driver -> channel mapping/calibration -> [`manual_control_input`](../msg_docs/ManualControlSetpoint.md)) or from a joystick (MAVLink [MANUAL_CONTROL](https://mavlink.io/en/messages/common.html#MANUAL_CONTROL) message -> `manual_control_input`). A selector configured with [COM_RC_IN_MODE](../advanced_config/parameter_reference.md#COM_RC_IN_MODE) chooses which source is used and publishes it as `manual_control_setpoint`. The requirement is met while the selected source has not timed out. |
@@ -126,6 +126,17 @@ This allows PX4 automatic flight modes that require a global position to be used
 - [`mode_req_home_position`](#mode_req_home_position)
 - [`mode_req_local_alt`](#mode_req_local_alt)
 - [`mode_req_local_position_relaxed`](#mode_req_local_position_relaxed)
+- [`mode_req_prevent_arming`](#mode_req_prevent_arming)
+
+### [Mission Return Mode](../flight_modes/mission_return.md) (NAVIGATION_STATE_AUTO_MISSION_RETURN)
+
+- [`mode_req_angular_velocity`](#mode_req_angular_velocity)
+- [`mode_req_attitude`](#mode_req_attitude)
+- [`mode_req_global_position_relaxed`](#mode_req_global_position_relaxed)
+- [`mode_req_home_position`](#mode_req_home_position)
+- [`mode_req_local_alt`](#mode_req_local_alt)
+- [`mode_req_local_position_relaxed`](#mode_req_local_position_relaxed)
+- [`mode_req_mission`](#mode_req_mission)
 - [`mode_req_prevent_arming`](#mode_req_prevent_arming)
 
 ### [Mission Mode](../flight_modes_fw/mission.md) (NAVIGATION_STATE_AUTO_MISSION)
@@ -258,6 +269,17 @@ The following internal navigation states have no distinct user-facing behaviour 
 - [`mode_req_home_position`](#mode_req_home_position)
 - [`mode_req_local_alt`](#mode_req_local_alt)
 - [`mode_req_local_position`](#mode_req_local_position)
+- [`mode_req_prevent_arming`](#mode_req_prevent_arming)
+
+### [Mission Return Mode](../flight_modes/mission_return.md) (NAVIGATION_STATE_AUTO_MISSION_RETURN)
+
+- [`mode_req_angular_velocity`](#mode_req_angular_velocity)
+- [`mode_req_attitude`](#mode_req_attitude)
+- [`mode_req_global_position`](#mode_req_global_position)
+- [`mode_req_home_position`](#mode_req_home_position)
+- [`mode_req_local_alt`](#mode_req_local_alt)
+- [`mode_req_local_position`](#mode_req_local_position)
+- [`mode_req_mission`](#mode_req_mission)
 - [`mode_req_prevent_arming`](#mode_req_prevent_arming)
 
 ### [Mission Mode](../flight_modes_mc/mission.md) (NAVIGATION_STATE_AUTO_MISSION)
