@@ -416,8 +416,6 @@ MissionBlock::is_mission_item_reached_or_completed()
 		    && _navigator->get_local_position()->heading_good_for_control) {
 
 			const float yaw_err = wrap_pi(_mission_item.yaw - _navigator->get_local_position()->heading);
-			const bool yaw_timed_out = (_navigator->get_yaw_timeout() >= 0.f) // negative disables the timeout
-						   && (now > _time_item_started + (hrt_abstime)(_navigator->get_yaw_timeout() * 1_s));
 
 			// Accept yaw if reached, VTOLs only care about forced headings
 			if (fabsf(yaw_err) < _navigator->get_yaw_threshold()
@@ -425,7 +423,7 @@ MissionBlock::is_mission_item_reached_or_completed()
 
 				_waypoint_yaw_reached = true;
 
-			} else if (yaw_timed_out) {
+			} else if (yawTimedOut()) {
 				if (!_mission_item.force_heading) {
 					// Never get stuck, e.g. when yaw authority is lost
 					_waypoint_yaw_reached = true;
@@ -534,6 +532,14 @@ MissionBlock::is_mission_item_reached_or_completed()
 	}
 
 	return false;
+}
+
+bool
+MissionBlock::yawTimedOut() const
+{
+	const float timeout_s = _navigator->get_yaw_timeout(); // negative disables the timeout
+	return (timeout_s >= 0.f) && (_time_item_started != 0)
+	       && (hrt_elapsed_time(&_time_item_started) > static_cast<hrt_abstime>(timeout_s * 1_s));
 }
 
 void

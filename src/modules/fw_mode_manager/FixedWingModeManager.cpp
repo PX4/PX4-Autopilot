@@ -565,11 +565,6 @@ FixedWingModeManager::move_position_setpoint_for_vtol_transition(position_setpoi
 
 		current_sp.lat = _transition_waypoint(0);
 		current_sp.lon = _transition_waypoint(1);
-
-	} else {
-		/* reset transition waypoint, will be set upon entering front transition */
-		_transition_waypoint(0) = static_cast<double>(NAN);
-		_transition_waypoint(1) = static_cast<double>(NAN);
 	}
 }
 
@@ -2315,6 +2310,10 @@ FixedWingModeManager::Run()
 			_backtrans_heading = NAN;
 		}
 
+		if (!_vehicle_status.in_transition_to_fw) {
+			// reset the front transition heading hold, also in hover where control_auto() does not run
+			_transition_waypoint = Vector2d((double)NAN, (double)NAN);
+		}
 
 		Vector2d curr_pos(_current_latitude, _current_longitude);
 		Vector2f ground_speed(_local_pos.vx, _local_pos.vy);

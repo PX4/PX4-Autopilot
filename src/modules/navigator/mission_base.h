@@ -97,7 +97,7 @@ protected:
 		WORK_ITEM_TYPE_JOIN_ROUTE,	/**< fly a virtual branch-in waypoint before resuming the route */
 		WORK_ITEM_TYPE_ROUTE_TRANSITION,	/**< VTOL: change to the flight mode of the route leg */
 		WORK_ITEM_TYPE_BRANCH_OFF,	/**< fly the virtual waypoint where Return leaves the route */
-		WORK_ITEM_TYPE_MOVE_TO_LOITER,	/**< fixed-wing: fly to the circle above the Return destination */
+		WORK_ITEM_TYPE_MOVE_TO_LOITER,	/**< forward flight: fly to the circle above the Return destination */
 		WORK_ITEM_TYPE_LAND_DELAY,	/**< wait above the Return destination before landing */
 #endif // CONFIG_NAVIGATOR_FULL_MISSION_CACHE_SIZE
 		WORK_ITEM_TYPE_MOVE_TO_LAND,	/**< move to land waypoint before descent */
@@ -125,7 +125,7 @@ protected:
 	 */
 	mission_route::Position _route_join_position{};
 
-	/** Transition of a VTOL at the branch-in point. */
+	/** Transition of a VTOL at the branch-in point. Return uses the same steps at a waypoint where the planned mode changes. */
 	mission_route::VtolTransitionAction _route_join_transition{mission_route::VtolTransitionAction::kNone};
 
 	/** DO_JUMP edge being flown, so a rejoin stays on an active loop. */
@@ -462,6 +462,11 @@ protected:
 	 */
 	void handleLanding(WorkItemType &new_work_item_type, mission_item_s next_mission_items[],
 			   size_t &num_found_items);
+
+	/** Before a front transition, turn towards the takeoff waypoint or the next position item, if available. */
+	void handleVtolTransition(WorkItemType &new_work_item_type, const mission_item_s next_mission_items[],
+				  size_t num_found_items);
+
 	/**
 	 * @brief I position setpoint equal
 	 *
@@ -482,9 +487,10 @@ protected:
 	 * @param new_work_item_type new work item type state machine to be set
 	 * @param next_mission_items the next mission items after the current mission item
 	 * @param num_found_items number of found next mission items
+	 * @param at_route_waypoint Return has already flown to the waypoint where the flight mode changes
 	 */
 	void handleJoinRoute(WorkItemType &new_work_item_type, mission_item_s next_mission_items[],
-			     size_t &num_found_items);
+			     size_t &num_found_items, bool at_route_waypoint = false);
 
 	/** Onboard waypoint at a route position. */
 	void setWaypointMissionItem(mission_item_s &mission_item, const mission_route::Position &position) const;

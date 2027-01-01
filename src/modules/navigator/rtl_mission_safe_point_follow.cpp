@@ -42,7 +42,9 @@
 #include "mission_item_utils.h"
 #include "mission_route_cache.h"
 #include "mission_route_geofence.h"
+#include "mission_route_land_approaches.h"
 #include "mission_route_planner.h"
+#include "mission_route_projection.h"
 #include "navigator.h"
 
 #include <mathlib/mathlib.h>
@@ -84,16 +86,18 @@ void RtlMissionSafePointFollow::planRoute(const mission_s &mission)
 	request.mission_index = math::max(mission.current_seq, int32_t{0});
 	request.is_fixed_wing = isFixedWing();
 	request.is_vtol = _navigator->get_vstatus()->is_vtol;
-	request.in_transition_to_fw = _navigator->get_vstatus()->in_transition_to_fw;
+	// Entering Return stops an ongoing front transition. A replan during Return keeps it.
+	request.in_transition_to_fw = isActive() && _navigator->get_vstatus()->in_transition_to_fw;
 	request.projection_search_distance_m = request.is_fixed_wing ? _param_mis_fw_seg_dist.get()
 					       : _param_mis_mc_seg_dist.get();
 	request.fw_u_turn_penalty_m = _param_mis_fw_uturn_pen.get();
 	request.safe_point_projection_search_distance_m = _param_rtl_rp_seg_dist.get();
 	request.safe_point_arrival_height_m = _param_rtl_descend_alt.get();
 	request.acceptance_radius_m = _navigator->get_acceptance_radius();
-	// A fixed-wing waits and lands on a circle around a rally point or Home, a multicopter above it.
-	const float goal_circle_radius_m = request.is_fixed_wing ? _param_rtl_loiter_rad.get() : 0.f;
-	request.direct_goal_acceptance_radius_m = goal_circle_radius_m + request.acceptance_radius_m;
+	// In forward flight, the vehicle waits on a circle around a rally point or Home. In hover, it waits above it.
+	const float circle_radius_m = _param_rtl_loiter_rad.get();
+	request.direct_goal_acceptance_radius_m = (request.is_fixed_wing ? circle_radius_m : 0.f) + request.acceptance_radius_m;
+	request.lands_as_fixed_wing = request.is_vtol ? !_navigator->get_nav_force_vt_param() : request.is_fixed_wing;
 	request.altitude_acceptance_radius_m = _navigator->get_altitude_acceptance_radius();
 	request.home_altitude_amsl = home_position.valid_alt ? home_position.alt : NAN;
 
@@ -106,10 +110,54 @@ void RtlMissionSafePointFollow::planRoute(const mission_s &mission)
 		request.home_lon = home_position.lon;
 	}
 
+	// A VTOL that hovers now can arrive in forward flight, for example at the check before takeoff, but not after a quad-chute.
+	const bool can_arrive_in_forward_flight = request.is_fixed_wing
+			|| (request.is_vtol && !_navigator->front_transition_inhibited());
+	request.require_vtol_approach = request.is_vtol && can_arrive_in_forward_flight && (_param_rtl_appr_force.get() == 1);
+
 	// A rally point or Home that the vehicle cannot reach or wait above inside the fence is not used.
-	const mission_route::GeofencePathChecker path_checker{_navigator->get_geofence(), goal_circle_radius_m};
+	const mission_route::GeofencePathChecker path_checker{_navigator->get_geofence(), can_arrive_in_forward_flight ? circle_radius_m : 0.f};
 	const MissionRoutePlanner planner{route_cache, &path_checker};
 	_plan_failure = planner.planRtlRoute(request, _plan);
+
+	_wind_sub.update();
+	_landing_approach = selectLandingApproach(request);
+}
+
+loiter_point_s RtlMissionSafePointFollow::selectLandingApproach(const mission_route::RtlRouteRequest &request) const
+{
+	if (!request.is_vtol) {
+		return {};
+	}
+
+	// The one that heads into the wind, as in the direct Return. Home and the mission landing have none.
+	loiter_point_s approach = mission_route::chooseBestLandingApproach(mission_route::getVtolLandApproachesAtSafePointIndex(
+					  _navigator->get_mission_route_cache(), _plan.safe_point_index, request.home_altitude_amsl), _wind_sub.get());
+
+	if (!approach.isValid()) {
+		return {};
+	}
+
+	if (!PX4_ISFINITE(approach.loiter_radius_m) || fabsf(approach.loiter_radius_m) < FLT_EPSILON) {
+		approach.loiter_radius_m = _param_rtl_loiter_rad.get();
+	}
+
+	approach.height_m = math::min(approach.height_m, _plan.finalApproachPosition().alt); // it arrives level and only descends
+
+	// The geofence must allow the leg to the approach, its circle, and the leg from there to the rally point.
+	const mission_route::Position &leg_start = _plan.skipsRoute() ? request.vehicle_position : _plan.branch_off_position;
+	const mission_route::Position approach_position{approach.lat, approach.lon, approach.height_m};
+	const mission_route::GeofencePathChecker circle_checker{_navigator->get_geofence(), fabsf(approach.loiter_radius_m)};
+	const mission_route::GeofencePathChecker leg_checker{_navigator->get_geofence()};
+	bool approach_clear = false;
+	bool goal_clear = false;
+
+	if (circle_checker.checkGoalLeg(leg_start, approach_position, approach_clear) && approach_clear
+	    && leg_checker.checkGoalLeg(approach_position, _plan.goal_position, goal_clear) && goal_clear) {
+		return approach;
+	}
+
+	return {};
 }
 
 bool RtlMissionSafePointFollow::matchesMissionSource(const mission_s &mission) const
@@ -167,11 +215,33 @@ void RtlMissionSafePointFollow::on_activation()
 
 	if (!_plan.skipsRoute()) {
 		_route_join_position = _plan.join_position;
+		_route_join_transition = _plan.vtol_transition_action;
 	}
 
+	_waited_at_goal = false;
 	update_mission();
 	checkClimbRequired(_mission.current_seq);
 	set_mission_items();
+}
+
+void RtlMissionSafePointFollow::on_active()
+{
+	RtlBase::on_active();
+
+	// Continue in hover if the vehicle cannot turn or the operator stops the front transition.
+	static constexpr hrt_abstime kTransitionStartTime = 1_s; // more than the command needs to take effect
+	const vehicle_status_s &status = *_navigator->get_vstatus();
+	const bool cannot_turn = _work_item_type == WorkItemType::WORK_ITEM_TYPE_ALIGN_HEADING && yawTimedOut();
+	const bool transition_stopped = _work_item_type == WorkItemType::WORK_ITEM_TYPE_ROUTE_TRANSITION
+					&& status.vehicle_type == vehicle_status_s::VEHICLE_TYPE_ROTARY_WING && !status.in_transition_mode
+					&& _time_item_started != 0 && hrt_elapsed_time(&_time_item_started) > kTransitionStartTime;
+
+	if (cannot_turn || transition_stopped) {
+		events::send(events::ID("rtl_front_transition_not_completed"), events::Log::Warning,
+			     "Front transition not completed, continuing in multicopter mode");
+		_route_join_transition = mission_route::VtolTransitionAction::kNone;
+		set_mission_items();
+	}
 }
 
 void RtlMissionSafePointFollow::completeReturnOnGround(bool mark_mission_finished)
@@ -227,22 +297,19 @@ void RtlMissionSafePointFollow::onMissionItemReached()
 	}
 }
 
+bool RtlMissionSafePointFollow::isLandingStep(WorkItemType step)
+{
+	return step == WorkItemType::WORK_ITEM_TYPE_MOVE_TO_LAND
+	       || step == WorkItemType::WORK_ITEM_TYPE_MOVE_TO_LAND_AFTER_TRANSITION
+	       || step == WorkItemType::WORK_ITEM_TYPE_ALIGN_TO_LAND
+	       || step == WorkItemType::WORK_ITEM_TYPE_MOVE_TO_LOITER
+	       || step == WorkItemType::WORK_ITEM_TYPE_LAND_DELAY;
+}
+
 bool RtlMissionSafePointFollow::isLanding()
 {
-	if (_mission_type != MissionType::MISSION_TYPE_MISSION) {
-		return false;
-	}
-
-	switch (_work_item_type) {
-	case WorkItemType::WORK_ITEM_TYPE_MOVE_TO_LAND:
-	case WorkItemType::WORK_ITEM_TYPE_ALIGN_TO_LAND:
-	case WorkItemType::WORK_ITEM_TYPE_MOVE_TO_LOITER:
-	case WorkItemType::WORK_ITEM_TYPE_LAND_DELAY:
-		return true;
-
-	default:
-		return isDescending() || isOnFixedWingMissionLanding();
-	}
+	return _mission_type == MissionType::MISSION_TYPE_MISSION
+	       && (isLandingStep(_work_item_type) || isDescending() || isOnFixedWingMissionLanding());
 }
 
 bool RtlMissionSafePointFollow::loadMissionItemFromCache(int32_t index, mission_item_s &mission_item)
@@ -256,17 +323,11 @@ bool RtlMissionSafePointFollow::isGoal(int32_t index, const mission_item_s &miss
 		return true;
 	}
 
-	switch (_plan.goal_type) {
-	case mission_route::GoalType::kSafePoint:
-	case mission_route::GoalType::kHome:
+	if (_plan.branchesOff()) {
 		return index == _plan.branch_off_mission_item_index;
-
-	case mission_route::GoalType::kMissionLand:
-		return mission_route::isLandingCmd(mission_item.nav_cmd);
-
-	default:
-		return false;
 	}
+
+	return _plan.goal_type == mission_route::GoalType::kMissionLand && mission_route::isLandingCmd(mission_item.nav_cmd);
 }
 
 bool RtlMissionSafePointFollow::findAdjacentRouteIndex(int32_t from_index, int32_t &adjacent_index)
@@ -275,18 +336,6 @@ bool RtlMissionSafePointFollow::findAdjacentRouteIndex(int32_t from_index, int32
 	return _plan.direction_reversed
 	       ? findPreviousPositionIndex(from_index, adjacent_index, MissionTraversalType::IgnoreDoJump)
 	       : findNextPositionIndex(from_index + 1, adjacent_index, MissionTraversalType::IgnoreDoJump);
-}
-
-bool RtlMissionSafePointFollow::loadNextRouteItem(mission_item_s &mission_item)
-{
-	int32_t next_index{-1};
-
-	if (!findAdjacentRouteIndex(_mission.current_seq, next_index) || !loadMissionItemFromCache(next_index, mission_item)) {
-		return false;
-	}
-
-	prepareRouteLookahead(next_index, mission_item);
-	return true;
 }
 
 void RtlMissionSafePointFollow::prepareRouteLookahead(int32_t index, mission_item_s &item) const
@@ -310,35 +359,71 @@ bool RtlMissionSafePointFollow::setNextMissionItem()
 		return false;
 	}
 
+	_route_join_transition = transitionAfterWaypoint(_mission.current_seq, isFixedWing());
+
+	if (_route_join_transition != mission_route::VtolTransitionAction::kNone) {
+		// Turn and transition at the waypoint just reached.
+		_route_join_position = {_mission_item.lat, _mission_item.lon, get_absolute_altitude_for_item(_mission_item)};
+	}
+
 	setMissionIndex(next_index);
 	return true;
+}
+
+mission_route::VtolTransitionAction RtlMissionSafePointFollow::transitionAfterWaypoint(int32_t index,
+		bool in_forward_flight) const
+{
+	if (!_navigator->get_vstatus()->is_vtol) {
+		return mission_route::VtolTransitionAction::kNone;
+	}
+
+	const auto &cache = _navigator->get_mission_route_cache();
+	const uint8_t next_mode = mission_route::vtolStateAfterWaypoint(cache, index, _plan.direction_reversed);
+	return mission_route::vtolTransitionActionForState(next_mode, in_forward_flight);
 }
 
 void RtlMissionSafePointFollow::setActiveMissionItems()
 {
 	WorkItemType new_work_item_type{WorkItemType::WORK_ITEM_TYPE_DEFAULT};
-	mission_item_s next_mission_items[1] {};
-	size_t num_found_items{0u};
 	position_setpoint_triplet_s *pos_sp_triplet = _navigator->get_position_setpoint_triplet();
 	const position_setpoint_s current_setpoint_copy = pos_sp_triplet->current;
+
+	// The route item after the loaded one.
+	mission_item_s next_mission_items[1] {};
+	int32_t next_index{-1};
+	const bool has_next_item = findAdjacentRouteIndex(_mission.current_seq, next_index)
+				   && loadMissionItemFromCache(next_index, next_mission_items[0u]);
+	size_t num_found_items = has_next_item ? 1u : 0u;
 
 	// Save the join state before handleJoinRoute() clears it. If the first waypoint is at the branch-in point,
 	// keep the start of the join as the previous setpoint so Navigator can tell when the aircraft passes the waypoint.
 	const bool was_joining_route = joiningRoute();
-	handleJoinRoute(new_work_item_type, next_mission_items, num_found_items);
+
+	// Only the first leg starts at a branch-in point. Later transitions start at a waypoint we already reached.
+	const bool at_route_waypoint = _mission.current_seq != _plan.first_mission_item_index;
+	handleJoinRoute(new_work_item_type, next_mission_items, num_found_items, at_route_waypoint);
 
 	if (new_work_item_type == WorkItemType::WORK_ITEM_TYPE_JOIN_ROUTE) {
-		// Joined on the leg where Return leaves the route, it flies on toward the branch-off point.
 		prepareRouteLookahead(_mission.current_seq, next_mission_items[0u]);
 		handleInitialClimb(new_work_item_type, next_mission_items, num_found_items);
 
+	} else if (new_work_item_type == WorkItemType::WORK_ITEM_TYPE_ROUTE_TRANSITION) {
+		handleVtolTransition(new_work_item_type, next_mission_items, num_found_items);
+		num_found_items = 0u; // Hold position while turning for a front transition.
+
 	} else if (isGoal(_mission.current_seq, _mission_item)) {
+		num_found_items = 0u; // it does not fly on along the route
 		handleGoal(new_work_item_type, next_mission_items, num_found_items);
 
 	} else {
-		// A route item is flown through, without its hold time, toward the next one.
+		// Fly through route waypoints without waiting. Slow down before a back transition.
 		makeRtlPositionItem(_mission_item);
-		num_found_items = loadNextRouteItem(next_mission_items[0u]) ? 1u : 0u;
+		const auto transition = transitionAfterWaypoint(_mission.current_seq, isFixedWing());
+		_mission_item.vtol_back_transition = transition == mission_route::VtolTransitionAction::kBackTransition;
+
+		if (has_next_item) {
+			prepareRouteLookahead(next_index, next_mission_items[0u]);
+		}
 	}
 
 	mission_item_to_position_setpoint(_mission_item, &pos_sp_triplet->current);
@@ -357,9 +442,11 @@ void RtlMissionSafePointFollow::setActiveMissionItems()
 		// A valid previous setpoint would make the controller select a straight landing approach.
 		_navigator->reset_position_setpoint(pos_sp_triplet->previous);
 
-	} else if (isOnFixedWingMissionLanding() && _mission_item.nav_cmd == NAV_CMD_WAYPOINT) {
+	} else if ((isOnFixedWingMissionLanding() && _mission_item.nav_cmd == NAV_CMD_WAYPOINT)
+		   || _work_item_type == WorkItemType::WORK_ITEM_TYPE_MOVE_TO_LAND_AFTER_TRANSITION) {
 		// Allow the aircraft to pass an approach waypoint above or below its target altitude.
 		// Otherwise, it could start circling to reach that altitude and lose alignment with the landing approach.
+		// After a back transition, do not climb back to the approach altitude.
 		pos_sp_triplet->current.alt_acceptance_radius = FLT_MAX;
 	}
 
@@ -399,9 +486,11 @@ void RtlMissionSafePointFollow::handleGoal(WorkItemType &new_work_item_type, mis
 	const mission_route::Position approach = _plan.finalApproachPosition();
 	const bool starting = _work_item_type == WorkItemType::WORK_ITEM_TYPE_DEFAULT;
 	const bool fixed_wing = isFixedWing();
-	const bool wait_complete = _work_item_type == WorkItemType::WORK_ITEM_TYPE_LAND_DELAY;
-	const bool on_circle = wait_complete || _work_item_type == WorkItemType::WORK_ITEM_TYPE_MOVE_TO_LOITER
-			       || _plan.shortcut == mission_route::RouteShortcut::kDirect;
+	_waited_at_goal |= _work_item_type == WorkItemType::WORK_ITEM_TYPE_LAND_DELAY;
+	const PositionYawSetpoint wait_position = waitPosition(fixed_wing, _navigator->get_global_position()->alt);
+	const float circle_radius_m = _landing_approach.isValid() ? _landing_approach.loiter_radius_m : _param_rtl_loiter_rad.get();
+	const bool on_circle = _waited_at_goal || _work_item_type == WorkItemType::WORK_ITEM_TYPE_MOVE_TO_LOITER
+			       || (_plan.shortcut == mission_route::RouteShortcut::kDirect && !_landing_approach.isValid());
 
 	// A fixed-wing uses the wait to descend on the circle, even with RTL_LAND_DELAY set to zero.
 	const float land_delay = _param_rtl_land_delay.get();
@@ -423,14 +512,12 @@ void RtlMissionSafePointFollow::handleGoal(WorkItemType &new_work_item_type, mis
 		handleInitialClimb(new_work_item_type, next_mission_items, num_found_items);
 
 	} else if (fixed_wing && !on_circle) {
-		// Fly level to a circle around the goal.
+		// Fly level to the circle.
 		new_work_item_type = WorkItemType::WORK_ITEM_TYPE_MOVE_TO_LOITER;
-		setLoiterHoldMissionItem(_mission_item, {approach.lat, approach.lon, approach.alt, NAN}, 0.f,
-					 _param_rtl_loiter_rad.get());
+		setLoiterHoldMissionItem(_mission_item, {wait_position.lat, wait_position.lon, approach.alt, NAN}, 0.f,
+					 circle_radius_m);
 
-	} else if (!wait_complete && wait_at_goal) {
-		const float wait_alt = waitAltitude(_navigator->get_global_position()->alt);
-
+	} else if (!_waited_at_goal && wait_at_goal) {
 		if (fixed_wing && land_delay > -FLT_EPSILON) {
 			// Show the landing to FW_LND_EARLYCFG only if the wait ends automatically.
 			num_found_items = 1u;
@@ -438,13 +525,13 @@ void RtlMissionSafePointFollow::handleGoal(WorkItemType &new_work_item_type, mis
 		}
 
 		new_work_item_type = WorkItemType::WORK_ITEM_TYPE_LAND_DELAY;
-		setLoiterHoldMissionItem(_mission_item, {approach.lat, approach.lon, wait_alt, NAN}, land_delay,
-					 _param_rtl_loiter_rad.get());
+		setLoiterHoldMissionItem(_mission_item, wait_position, land_delay, circle_radius_m);
+		_mission_item.force_heading = fixed_wing; // leave a landing approach towards the goal
 
 	} else {
 		handleLanding(new_work_item_type, next_mission_items, num_found_items);
 
-		if (new_work_item_type == WorkItemType::WORK_ITEM_TYPE_MOVE_TO_LAND && _plan.usesFinalLegShortcut()) {
+		if (new_work_item_type == WorkItemType::WORK_ITEM_TYPE_MOVE_TO_LAND && _plan.usesFinalLegShortcut() && !_waited_at_goal) {
 			// Keep the planned approach altitude even when we skip the branch-off point.
 			_mission_item.altitude = approach.alt;
 		}
@@ -457,12 +544,21 @@ void RtlMissionSafePointFollow::setGoalLandItem(mission_item_s &mission_item) co
 	setLandMissionItem(mission_item, {_plan.goal_position.lat, _plan.goal_position.lon, _plan.goal_position.alt, NAN});
 	mission_item.land_precision = _param_rtl_pld_md.get();
 	mission_item.loiter_radius = _param_rtl_loiter_rad.get(); // a fixed-wing descends on a circle around the goal
+
+	if (_navigator->get_vstatus()->is_vtol) {
+		mission_item.nav_cmd = NAV_CMD_VTOL_LAND; // lands vertically also with NAV_FORCE_VT 0, as in the direct Return
+	}
 }
 
-float RtlMissionSafePointFollow::waitAltitude(float vehicle_altitude) const
+PositionYawSetpoint RtlMissionSafePointFollow::waitPosition(bool forward_flight, float vehicle_altitude) const
 {
+	if (forward_flight && _landing_approach.isValid()) {
+		return {_landing_approach.lat, _landing_approach.lon, _landing_approach.height_m, NAN};
+	}
+
 	const float descend_altitude = _plan.goal_position.alt + _param_rtl_descend_alt.get();
-	return isFixedWing() ? descend_altitude : math::min(descend_altitude, vehicle_altitude);
+	const float altitude = forward_flight ? descend_altitude : math::min(descend_altitude, vehicle_altitude);
+	return {_plan.goal_position.lat, _plan.goal_position.lon, altitude, NAN};
 }
 
 rtl_time_estimate_s RtlMissionSafePointFollow::calc_rtl_time_estimate()
@@ -496,15 +592,23 @@ void RtlMissionSafePointFollow::addRemainingLegsToTimeEstimate()
 		alt = to_alt;
 	};
 
+	// Use the planned flight mode for each leg.
+	const bool is_vtol = _navigator->get_vstatus()->is_vtol;
+	bool forward_flight = isFixedWing();
+	const auto change_flight_mode = [&](mission_route::VtolTransitionAction transition) {
+		if (transition != mission_route::VtolTransitionAction::kNone) {
+			forward_flight = transition == mission_route::VtolTransitionAction::kFrontTransition
+					 && !_navigator->front_transition_inhibited();
+			_rtl_time_estimator.setVehicleType(forward_flight ? vehicle_status_s::VEHICLE_TYPE_FIXED_WING
+							   : vehicle_status_s::VEHICLE_TYPE_ROTARY_WING);
+		}
+	};
+
 	// Before Return starts, the plan is flown from its first item.
 	const bool active = isActive();
 	const WorkItemType step = active ? _work_item_type : WorkItemType::WORK_ITEM_TYPE_DEFAULT;
 	const bool landing = active && mission_route::isLandingCmd(_mission_item.nav_cmd);
-	const bool waiting = step == WorkItemType::WORK_ITEM_TYPE_LAND_DELAY;
-	const bool approaching = step == WorkItemType::WORK_ITEM_TYPE_MOVE_TO_LAND
-				 || step == WorkItemType::WORK_ITEM_TYPE_ALIGN_TO_LAND;
-	const bool goal_steps = landing || waiting || approaching || step == WorkItemType::WORK_ITEM_TYPE_BRANCH_OFF
-				|| step == WorkItemType::WORK_ITEM_TYPE_MOVE_TO_LOITER;
+	const bool goal_steps = landing || isLandingStep(step) || step == WorkItemType::WORK_ITEM_TYPE_BRANCH_OFF;
 	const float final_leg_alt = _plan.finalApproachPosition().alt;
 	int32_t index = active ? _mission.current_seq : _plan.first_mission_item_index;
 	mission_item_s item{};
@@ -519,7 +623,7 @@ void RtlMissionSafePointFollow::addRemainingLegsToTimeEstimate()
 	}
 
 	if (!goal_steps) {
-		const mission_route::Position &join = _plan.join_position;
+		const mission_route::Position &join = active ? _route_join_position : _plan.join_position;
 
 		// The climb in place below the branch-in point, then the leg to it.
 		if (active ? _route_join_position.valid() : !_plan.skipsRoute()) {
@@ -533,6 +637,7 @@ void RtlMissionSafePointFollow::addRemainingLegsToTimeEstimate()
 			}
 
 			add_leg(join.lat, join.lon, join.alt);
+			change_flight_mode(active ? _route_join_transition : _plan.vtol_transition_action);
 
 		} else if (_plan.shortcut == mission_route::RouteShortcut::kClimbThenDirect && final_leg_alt > alt) {
 			_rtl_time_estimator.addVertDistance(final_leg_alt - alt);
@@ -546,6 +651,7 @@ void RtlMissionSafePointFollow::addRemainingLegsToTimeEstimate()
 			}
 
 			add_leg(item.lat, item.lon, get_absolute_altitude_for_item(item));
+			change_flight_mode(transitionAfterWaypoint(index, forward_flight));
 
 			if ((steps >= _mission.count) || !findAdjacentRouteIndex(index, index) || !loadMissionItemFromCache(index, item)) {
 				_rtl_time_estimator.reset();
@@ -555,11 +661,17 @@ void RtlMissionSafePointFollow::addRemainingLegsToTimeEstimate()
 	}
 
 	if (_plan.goal_type == mission_route::GoalType::kMissionLand) {
-		// Left to fly: the move above the landing, then the descent. item is the LAND item, at ground altitude.
-		// During the move, _mission_item is the waypoint above it, which the vehicle may still be climbing to.
-		// A fixed-wing descends on the way, in one leg.
-		if (!isFixedWing()) {
+		// A runway landing descends along the final leg. A vertical landing first flies above the site.
+		const bool vtol_landing = is_vtol && (item.nav_cmd == NAV_CMD_VTOL_LAND || _navigator->get_nav_force_vt_param());
+
+		if (!forward_flight || vtol_landing) {
+			const bool approaching = step == WorkItemType::WORK_ITEM_TYPE_MOVE_TO_LAND
+						 || step == WorkItemType::WORK_ITEM_TYPE_ALIGN_TO_LAND;
 			add_leg(item.lat, item.lon, approaching ? get_absolute_altitude_for_item(_mission_item) : alt);
+		}
+
+		if (forward_flight && vtol_landing) {
+			change_flight_mode(mission_route::VtolTransitionAction::kBackTransition);
 		}
 
 		add_leg(item.lat, item.lon, math::min(get_absolute_altitude_for_item(item), alt));
@@ -584,25 +696,34 @@ void RtlMissionSafePointFollow::addRemainingLegsToTimeEstimate()
 		arrival_alt = final_leg_alt;
 	}
 
-	add_leg(goal.lat, goal.lon, arrival_alt);
+	const bool waits = !landing && !(active && _waited_at_goal);
 
-	const float land_delay = _param_rtl_land_delay.get();
-
-	if (!landing) {
-		const float wait_alt = waitAltitude(alt);
+	if (waits) {
+		const PositionYawSetpoint wait_position = waitPosition(forward_flight, arrival_alt);
+		const float land_delay = _param_rtl_land_delay.get();
 		float wait_s = land_delay;
 
-		if (waiting && (_time_wp_reached != 0)) {
+		if (step == WorkItemType::WORK_ITEM_TYPE_LAND_DELAY && _time_wp_reached != 0) {
 			wait_s = math::max(land_delay - hrt_elapsed_time(&_time_wp_reached) * 1e-6f, 0.f);
 		}
 
-		add_leg(goal.lat, goal.lon, wait_alt);
+		add_leg(wait_position.lat, wait_position.lon, arrival_alt);
+		add_leg(wait_position.lat, wait_position.lon, wait_position.alt);
 		_rtl_time_estimator.addWait(wait_s);
 
 		// A negative delay holds above the goal: the estimate ends there.
 		if (land_delay < -FLT_EPSILON) {
 			return;
 		}
+
+		add_leg(goal.lat, goal.lon, alt); // from a landing approach
+
+	} else {
+		add_leg(goal.lat, goal.lon, arrival_alt);
+	}
+
+	if (is_vtol) {
+		change_flight_mode(mission_route::VtolTransitionAction::kBackTransition);
 	}
 
 	// The landing only descends: a vehicle below the goal adds no climb.

@@ -104,7 +104,7 @@ public:
 		return true;
 	}
 
-	bool checkHomeLeg(const mission_route::Position &route_start, const mission_route::Position &home, bool &clear) const override
+	bool checkGoalLeg(const mission_route::Position &route_start, const mission_route::Position &home, bool &clear) const override
 	{
 		checked_home = home;
 		checked_home_leg_start = route_start;
@@ -581,7 +581,7 @@ TEST_F(MissionRoutePlannerTest, BlockedDirectLandingCannotFallBackToAnAlreadyRea
 }
 
 // A fixed-wing joins at the projection and flies back to the approach waypoint before LAND.
-// A multicopter can go straight from the projection to LAND.
+// A multicopter or a VTOL landing vertically can go straight from the projection to LAND.
 TEST_F(MissionRoutePlannerTest, FixedWingFliesTheWholeLandingLeg)
 {
 	const std::vector<mission_item_s> mission{
@@ -601,7 +601,11 @@ TEST_F(MissionRoutePlannerTest, FixedWingFliesTheWholeLandingLeg)
 		EXPECT_EQ(plan.first_mission_item_index, 2);
 		EXPECT_FALSE(plan.returns_to_approach);
 
-		request.is_fixed_wing = true;
+		request.is_fixed_wing = true; // a VTOL in forward flight
+		ASSERT_EQ(MissionRoutePlanner{provider}.planRtlRoute(request, plan), mission_route::FailureReason::kNone);
+		EXPECT_EQ(plan.first_mission_item_index, 2);
+
+		request.lands_as_fixed_wing = true;
 		RecordingPathChecker checker;
 		const MissionRoutePlanner planner{provider, &checker};
 		ASSERT_EQ(planner.planRtlRoute(request, plan), mission_route::FailureReason::kNone);
@@ -626,6 +630,7 @@ TEST_F(MissionRoutePlannerTest, FixedWingFliesTheWholeLandingLeg)
 
 	auto request = makeRtlRouteRequest(makePositionFromOffset(kBaseLat, kBaseLon, 5.f, 300.f, kAlt), 1);
 	request.is_fixed_wing = true;
+	request.lands_as_fixed_wing = true;
 	ASSERT_EQ(MissionRoutePlanner{provider}.planRtlRoute(request, plan), mission_route::FailureReason::kNone);
 	EXPECT_EQ(plan.first_mission_item_index, 1);
 	EXPECT_NEAR(plan.join_position.lon, makePositionFromOffset(kBaseLat, kBaseLon, 0.f, 300.f, kAlt).lon, 1e-6);
@@ -1080,7 +1085,8 @@ TEST_F(MissionRoutePlannerTest, HomeIsAGoalOnlyBelowTheFirstPositionItem)
 
 // WHY: a fixed-wing circles above Home, and a TAKEOFF item can be only 25 m above it.
 // WHAT: its leg to Home is flown, and checked against the fence, as high above Home as a leg to a rally point, or at the
-// altitude of a higher first item. A multicopter keeps the altitude of the first item.
+// altitude of a higher first item. The same for a VTOL, also if it hovers when Return starts. A multicopter keeps the
+// altitude of the first item.
 TEST_F(MissionRoutePlannerTest, FixedWingArrivesAtHomeAsHighAsAtARallyPoint)
 {
 	const std::vector<mission_item_s> mission{
@@ -1095,13 +1101,19 @@ TEST_F(MissionRoutePlannerTest, FixedWingArrivesAtHomeAsHighAsAtARallyPoint)
 
 	struct Case {
 		bool is_fixed_wing;
+		bool is_vtol;
 		float arrival_height_m;
 		float leg_altitude;
 	};
 
-	for (const Case &c : {Case{false, 100.f, kAlt}, Case{true, 100.f, kAlt + 75.f}, Case{true, 10.f, kAlt}}) {
-		SCOPED_TRACE(::testing::Message() << "fixed-wing " << c.is_fixed_wing << ", arrival height " << c.arrival_height_m);
+	for (const Case &c : {
+		     Case{false, false, 100.f, kAlt}, Case{true, false, 100.f, kAlt + 75.f},
+		     Case{true, false, 10.f, kAlt}, Case{false, true, 100.f, kAlt + 75.f}
+	     }) {
+		SCOPED_TRACE(::testing::Message() << "fixed-wing " << c.is_fixed_wing << ", VTOL " << c.is_vtol << ", arrival height " <<
+			     c.arrival_height_m);
 		request.is_fixed_wing = c.is_fixed_wing;
+		request.is_vtol = c.is_vtol;
 		request.safe_point_arrival_height_m = c.arrival_height_m;
 		mission_route::RtlRoutePlan plan{};
 
@@ -2376,7 +2388,7 @@ TEST_F(MissionRoutePlannerTest, MissionAndRtlJoinInferModeBeforeFirstTransition)
 			makeVtolTransitionItem(transition_target),
 			makePositionItemFromOffset(kBaseLat, kBaseLon, 700.f, 0.f, kAlt),
 		}, {
-			makeSafePointFromOffset(kBaseLat, kBaseLon, 150.f, 20.f, kAlt),
+			makeSafePointFromOffset(kBaseLat, kBaseLon, 450.f, 20.f, kAlt),
 		});
 		const mission_route::Position vehicle_position =
 			makePositionFromOffset(kBaseLat, kBaseLon, 50.f, 20.f, kAlt);
@@ -2552,6 +2564,113 @@ TEST_F(MissionRoutePlannerTest, RejoinsInForwardFlightEvenNearABackTransitionOrL
 		ASSERT_EQ(planner.planMissionResumeJoin(request, plan), mission_route::FailureReason::kNone);
 		EXPECT_EQ(plan.first_mission_item_index, row.first_item);
 		EXPECT_EQ(plan.vtol_transition_action, mission_route::VtolTransitionAction::kFrontTransition);
+	}
+}
+
+// A short fixed-wing leg still calls for a front transition. Within the waypoint acceptance radius,
+// Return can skip a regular waypoint but must keep a landing or a change to hover.
+TEST_F(MissionRoutePlannerTest, ReturnFollowsThePlannedModeOnShortLegs)
+{
+	using Action = mission_route::VtolTransitionAction;
+	using Goal = mission_route::GoalType;
+	mission_item_s speed_change{};
+	speed_change.nav_cmd = NAV_CMD_DO_CHANGE_SPEED;
+	std::vector<mission_item_s> mission{
+		makePositionItemFromOffset(kBaseLat, kBaseLon, 0.f, 0.f, kAlt, NAV_CMD_VTOL_TAKEOFF),
+		speed_change,
+		makePositionItemFromOffset(kBaseLat, kBaseLon, 600.f, 0.f, kAlt),
+		makePositionItemFromOffset(kBaseLat, kBaseLon, 1500.f, 0.f, kAlt),
+		makeVtolTransitionItem(vtol_vehicle_status_s::VEHICLE_VTOL_STATE_MC),
+		makePositionItemFromOffset(kBaseLat, kBaseLon, 1700.f, 0.f, kAlt),
+		makeVtolTransitionItem(vtol_vehicle_status_s::VEHICLE_VTOL_STATE_FW),
+		makePositionItemFromOffset(kBaseLat, kBaseLon, 2600.f, 0.f, kAlt),
+		makePositionItemFromOffset(kBaseLat, kBaseLon, 3100.f, 0.f, kAlt - 50.f, NAV_CMD_VTOL_LAND),
+	};
+	const std::vector<mission_item_s> south{makeSafePointFromOffset(kBaseLat, kBaseLon, 1000.f, 100.f, kAlt - 50.f)};
+	const std::vector<mission_item_s> north{makeSafePointFromOffset(kBaseLat, kBaseLon, 2900.f, 100.f, kAlt - 50.f)};
+	const std::vector<mission_item_s> behind_waypoint{makeSafePointFromOffset(kBaseLat, kBaseLon, 500.f, 50.f, kAlt - 50.f)};
+	const std::vector<mission_item_s> none{};
+
+	struct Row {
+		const char *name;
+		const std::vector<mission_item_s> &rally_points;
+		float along_m;
+		int32_t mission_index;
+		Goal goal;
+		Action action;
+		bool lands_as_fixed_wing;
+		int32_t first_item;
+		bool in_forward_flight{false};
+		uint16_t landing_cmd{NAV_CMD_VTOL_LAND};
+	};
+
+	const Row rows[] {
+		{"15 m before the landing", none, 3085.f, 8, Goal::kMissionLand, Action::kFrontTransition, false, 8},
+		{"5 m before the landing, keep the landing item", none, 3095.f, 8, Goal::kMissionLand, Action::kNone, false, 8},
+		{"VTOL_LAND, NAV_FORCE_VT 0", none, 3000.f, 8, Goal::kMissionLand, Action::kFrontTransition, true, 8},
+		{"LAND, NAV_FORCE_VT 1", none, 3000.f, 8, Goal::kMissionLand, Action::kFrontTransition, false, 8, false, NAV_CMD_LAND},
+		{"LAND, NAV_FORCE_VT 0", none, 3000.f, 8, Goal::kMissionLand, Action::kNone, true, 8, false, NAV_CMD_LAND},
+		{"rally point beside the last leg, NAV_FORCE_VT 0", north, 2800.f, 8, Goal::kSafePoint, Action::kFrontTransition, true, 8, false, NAV_CMD_LAND},
+		{"short leg to Home", none, 100.f, 2, Goal::kHome, Action::kFrontTransition, false, 0},
+		{"15 m before a change to hover", north, 1485.f, 3, Goal::kSafePoint, Action::kFrontTransition, false, 3},
+		{"5 m before a change to hover", north, 1495.f, 3, Goal::kSafePoint, Action::kNone, false, 3},
+		{"15 m before a change to hover, backward", south, 1715.f, 7, Goal::kSafePoint, Action::kFrontTransition, false, 5},
+		{"5 m before a change to hover, backward", south, 1705.f, 7, Goal::kSafePoint, Action::kNone, false, 5},
+		{"250 m to the goal, backward past a waypoint", behind_waypoint, 700.f, 3, Goal::kSafePoint, Action::kFrontTransition, false, 2},
+		{"above a waypoint, flown past", south, 600.f, 3, Goal::kSafePoint, Action::kFrontTransition, false, 3},
+		{"15 m before a waypoint", south, 585.f, 2, Goal::kSafePoint, Action::kFrontTransition, false, 2},
+		{"5 m before a waypoint", south, 595.f, 2, Goal::kSafePoint, Action::kFrontTransition, false, 3},
+		{"5 m before a waypoint, backward", south, 2605.f, 8, Goal::kSafePoint, Action::kFrontTransition, false, 5},
+		{"5 m before a waypoint, still on the leg in hover", none, 1695.f, 5, Goal::kMissionLand, Action::kNone, false, 5},
+		{"the same in forward flight", none, 1695.f, 5, Goal::kMissionLand, Action::kBackTransition, false, 5, true},
+	};
+
+	for (const Row &row : rows) {
+		SCOPED_TRACE(row.name);
+		mission[8].nav_cmd = row.landing_cmd;
+		TestPlanner planner(mission, row.rally_points);
+		auto request = makeRtlRouteRequest(makePositionFromOffset(kBaseLat, kBaseLon, row.along_m, -20.f, kAlt), row.mission_index);
+		request.is_vtol = true;
+		request.is_fixed_wing = row.in_forward_flight;
+		request.lands_as_fixed_wing = row.lands_as_fixed_wing;
+		setHome(request, 0.f, -100.f, kAlt - 50.f);
+		mission_route::RtlRoutePlan plan{};
+		ASSERT_EQ(planner.planRtlRoute(request, plan), mission_route::FailureReason::kNone);
+		ASSERT_TRUE(plan.valid());
+		EXPECT_EQ(plan.goal_type, row.goal);
+		EXPECT_FALSE(plan.skipsRoute());
+		EXPECT_EQ(plan.vtol_transition_action, row.action);
+		EXPECT_EQ(plan.first_mission_item_index, row.first_item);
+		// Also in hover it joins the route where it is, not at the start of the last leg.
+		EXPECT_NEAR(plan.join_position.lat, request.vehicle_position.lat, 1e-6);
+	}
+}
+
+// Return skips the speed change and DO_JUMP even when the jump has repeats left.
+TEST_F(MissionRoutePlannerTest, FrontTransitionSkipsCommandsInBothDirections)
+{
+	mission_item_s speed_change{};
+	speed_change.nav_cmd = NAV_CMD_DO_CHANGE_SPEED;
+	const std::vector<mission_item_s> mission{
+		makePositionItemFromOffset(kBaseLat, kBaseLon, 0.f, 0.f, kAlt, NAV_CMD_VTOL_TAKEOFF),
+		makePositionItemFromOffset(kBaseLat, kBaseLon, 600.f, 0.f, kAlt),
+		speed_change,
+		makeDoJump(0, 2, 0),
+		makePositionItemFromOffset(kBaseLat, kBaseLon, 1500.f, 0.f, kAlt),
+		makePositionItemFromOffset(kBaseLat, kBaseLon, 2100.f, 0.f, kAlt, NAV_CMD_VTOL_LAND),
+	};
+	TestPlanner planner(mission, {makeSafePointFromOffset(kBaseLat, kBaseLon, 1000.f, 100.f, kAlt - 50.f)});
+
+	for (bool reverse : {false, true}) {
+		SCOPED_TRACE(reverse);
+		const float along_m = reverse ? 1505.f : 595.f;
+		auto request = makeRtlRouteRequest(makePositionFromOffset(kBaseLat, kBaseLon, along_m, -20.f, kAlt), reverse ? 5 : 1);
+		request.is_vtol = true;
+		mission_route::RtlRoutePlan plan{};
+		ASSERT_EQ(planner.planRtlRoute(request, plan), mission_route::FailureReason::kNone);
+		EXPECT_EQ(plan.direction_reversed, reverse);
+		EXPECT_EQ(plan.vtol_transition_action, mission_route::VtolTransitionAction::kFrontTransition);
+		EXPECT_EQ(plan.first_mission_item_index, reverse ? 1 : 4);
 	}
 }
 

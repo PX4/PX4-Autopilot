@@ -30,8 +30,7 @@
  *
  ****************************************************************************/
 
-// RTL_TYPE 7 on a multicopter or fixed-wing. Built only with the mission route cache, so its event stays out of the
-// metadata of boards without it.
+// RTL_TYPE 7. Built only with the mission route cache, so its event stays out of the metadata of boards without it.
 
 #include "rallyPointCheck.hpp"
 
@@ -63,7 +62,7 @@ void RallyPointChecks::checkRouteReturn(const Context &context, Report &reporter
 	 * or change <param>RTL_TYPE</param>.
 	 *
 	 * <profile name="dev">
-	 * This check is active when RTL_TYPE is set to 7 (mission route) on a multicopter or fixed-wing.
+	 * This check is active when RTL_TYPE is set to 7 (mission route).
 	 * <param>COM_ARM_RTL_REQ</param> sets whether it denies arming or only warns.
 	 * </profile>
 	 */

@@ -42,6 +42,8 @@
 
 #include "mission_route_planner.h"
 
+#include "mission_item_utils.h"
+#include "mission_route_land_approaches.h"
 #include "mission_route_path_checker.h"
 #include "mission_route_projection.h"
 #include "mission_route_provider.h"
@@ -317,6 +319,11 @@ void loadSafePointBatch(const Provider &provider,
 			continue;
 		}
 
+		if (request.require_vtol_approach
+		    && !hasVtolLandApproachesAtSafePointIndex(provider, safe_point_index, request.home_altitude_amsl)) {
+			continue;
+		}
+
 		batch.items[batch.count].position = safe_point_position;
 		batch.items[batch.count].safe_point_index = safe_point_index;
 		batch.count++;
@@ -449,14 +456,15 @@ FailureReason selectHomeOrMissionLanding(const Provider &provider,
 	// Fly back to the first position item, then level to Home. At Home altitude that leg would arrive at ground level.
 	if (start_item != nullptr && extractMissionPosition(*start_item, home_altitude_amsl, route_start)
 	    && (route_start.alt > home.alt)) {
-		if (request.is_fixed_wing) {
+		if (request.is_fixed_wing || request.is_vtol) {
 			// It circles above Home, so it arrives as high as above a rally point. Example: not at the 25 m of a TAKEOFF item.
+			// A VTOL that hovers now can arrive in forward flight.
 			route_start.alt = math::max(route_start.alt, home.alt + request.safe_point_arrival_height_m);
 		}
 
 		bool leg_clear = true;
 
-		if (path_checker && !path_checker->checkHomeLeg(route_start, home, leg_clear)) {
+		if (path_checker && !path_checker->checkGoalLeg(route_start, home, leg_clear)) {
 			return FailureReason::kGeofenceUnavailable;
 		}
 
@@ -483,7 +491,8 @@ FailureReason selectHomeOrMissionLanding(const Provider &provider,
 					 GoalProjectionLocation::kOutsideActiveLoopJump);
 
 		const RouteProjectionCandidate &projection = projection_context.route_projection;
-		const bool join_on_landing_leg = request.is_fixed_wing && isLandingCmd(path_to_land.first_item.nav_cmd);
+		const bool join_on_landing_leg = request.is_fixed_wing && request.lands_as_fixed_wing
+						 && path_to_land.first_item.nav_cmd == NAV_CMD_LAND;
 		const bool returns_to_approach = join_on_landing_leg && projection.dist.along_segment_m > request.acceptance_radius_m;
 
 		// The projection has the approach waypoint's altitude. Use the waypoint as the start of the descent
@@ -775,9 +784,43 @@ FailureReason MissionRoutePlanner::planRtlRoute(const RtlRouteRequest &request,
 		status = checkJoinShortcut(_path_checker, candidate, request.vehicle_position, goal_path);
 	}
 
-	if (status == FailureReason::kNone) {
-		plan = candidate;
+	if (status != FailureReason::kNone) {
+		return status;
 	}
 
-	return status;
+	plan = candidate;
+
+	if (plan.vtol_transition_action != VtolTransitionAction::kFrontTransition) {
+		return FailureReason::kNone;
+	}
+
+	// A runway landing needs the whole final leg to descend in fixed-wing mode.
+	const auto &first = goal_path.first_item;
+	const bool joins_on_final_approach = request.lands_as_fixed_wing && plan.goal_type == GoalType::kMissionLand
+					     && first.nav_cmd == NAV_CMD_LAND;
+
+	// At the branch-off point we leave the route, so the next mission leg does not apply.
+	const Position &join = plan.join_position;
+	const bool at_waypoint = first.index != plan.branch_off_mission_item_index
+				 && get_distance_to_next_waypoint(join.lat, join.lon, first.position.lat, first.position.lon)
+				 < request.acceptance_radius_m;
+	const bool ends_forward_flight = at_waypoint && (isLandingCmd(first.nav_cmd)
+					 || vtolStateAfterWaypoint(_provider, first.index, plan.direction_reversed)
+					 == vtol_vehicle_status_s::VEHICLE_VTOL_STATE_MC);
+
+	if (joins_on_final_approach || ends_forward_flight) {
+		plan.vtol_transition_action = VtolTransitionAction::kNone;
+
+	} else if (at_waypoint) {
+		// Continue to the next waypoint instead of turning back after the transition.
+		const int direction = plan.direction_reversed ? -1 : 1;
+		const mission_item_s *next_item{nullptr};
+
+		do {
+			plan.first_mission_item_index += direction;
+			next_item = _provider.missionItem(plan.first_mission_item_index);
+		} while (next_item != nullptr && !mission_item_contains_position(*next_item));
+	}
+
+	return FailureReason::kNone;
 }

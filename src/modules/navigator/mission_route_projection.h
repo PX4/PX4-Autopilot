@@ -173,6 +173,12 @@ bool isIndexInProjectionSegment(const Segment &segment, int32_t mission_index, b
  */
 uint8_t vtolStateBeforeItem(const Provider &provider, int32_t item_index, int32_t jump_item_index = -1);
 
+/**
+ * @brief Mode to use when crossing a planned transition at this waypoint, including VTOL_TAKEOFF.
+ * In reverse, restore the mode before the waypoint. Without a transition, return VEHICLE_VTOL_STATE_UNDEFINED.
+ */
+uint8_t vtolStateAfterWaypoint(const Provider &provider, int32_t waypoint_index, bool direction_reversed);
+
 class MissionRouteProjection
 {
 public:

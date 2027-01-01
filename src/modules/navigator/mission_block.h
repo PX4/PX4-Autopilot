@@ -152,6 +152,9 @@ protected:
 	 */
 	void reset_mission_item_reached();
 
+	/** MIS_YAW_TMT has passed since the heading of the current item was commanded. */
+	bool yawTimedOut() const;
+
 	/**
 	 * Convert a mission item to a position setpoint
 	 *

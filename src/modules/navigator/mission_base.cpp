@@ -711,11 +711,13 @@ void MissionBase::handleLanding(WorkItemType &new_work_item_type, mission_item_s
 				  (_mission_item.nav_cmd == NAV_CMD_VTOL_LAND) &&
 				  !_land_detected_sub.get().landed;
 
-	// Start the approach on entry to the landing item, after an inserted climb, or after reaching Return's branch-off.
+	// Start the approach on entry to the landing item, after an inserted climb, or after Return's branch-off, circle or wait.
 	// Outside the landing site's acceptance radius, MOVE_TO_LAND flies the multicopter level to a point above the site.
 	const bool starts_landing = _work_item_type == WorkItemType::WORK_ITEM_TYPE_DEFAULT
 #if CONFIG_NAVIGATOR_FULL_MISSION_CACHE_SIZE > 0
 				    || _work_item_type == WorkItemType::WORK_ITEM_TYPE_BRANCH_OFF
+				    || _work_item_type == WorkItemType::WORK_ITEM_TYPE_MOVE_TO_LOITER
+				    || _work_item_type == WorkItemType::WORK_ITEM_TYPE_LAND_DELAY
 #endif // CONFIG_NAVIGATOR_FULL_MISSION_CACHE_SIZE
 				    || _work_item_type == WorkItemType::WORK_ITEM_TYPE_CLIMB;
 
@@ -831,6 +833,50 @@ void MissionBase::handleLanding(WorkItemType &new_work_item_type, mission_item_s
 	}
 }
 
+void MissionBase::handleVtolTransition(WorkItemType &new_work_item_type, const mission_item_s next_mission_items[],
+				       size_t num_found_items)
+{
+	position_setpoint_triplet_s *pos_sp_triplet = _navigator->get_position_setpoint_triplet();
+
+	const bool vtol_takeoff = _mission_item.nav_cmd == NAV_CMD_VTOL_TAKEOFF;
+
+	// After the turn, the reloaded mission item commands the transition.
+	if (_work_item_type == WorkItemType::WORK_ITEM_TYPE_ALIGN_HEADING) {
+		if (vtol_takeoff) {
+			if (do_need_move_to_item()) {
+				new_work_item_type = WorkItemType::WORK_ITEM_TYPE_TRANSITION_AFTER_TAKEOFF;
+			}
+
+			set_vtol_transition_item(&_mission_item, vtol_vehicle_status_s::VEHICLE_VTOL_STATE_FW);
+			_mission_item.yaw = NAN;
+
+		} else {
+			pos_sp_triplet->previous = pos_sp_triplet->current;
+		}
+
+		// The fixed-wing controller generates the waypoint to follow during the transition.
+		pos_sp_triplet->current.type = position_setpoint_s::SETPOINT_TYPE_POSITION;
+
+	} else if (_vehicle_status_sub.get().vehicle_type == vehicle_status_s::VEHICLE_TYPE_ROTARY_WING
+		   && !_land_detected_sub.get().landed && !_navigator->front_transition_inhibited()
+		   && (vtol_takeoff || num_found_items > 0u)) {
+		new_work_item_type = WorkItemType::WORK_ITEM_TYPE_ALIGN_HEADING;
+
+		// Hold position and face the takeoff waypoint or the waypoint after DO_VTOL_TRANSITION.
+		if (vtol_takeoff) {
+			const vehicle_global_position_s &position = _global_pos_sub.get();
+			_mission_item.yaw = get_bearing_to_next_waypoint(position.lat, position.lon, _mission_item.lat, _mission_item.lon);
+			_mission_item.force_heading = true;
+			_mission_item.lat = position.lat;
+			_mission_item.lon = position.lon;
+
+		} else {
+			set_align_mission_item(&_mission_item, &next_mission_items[0u]);
+			mission_item_to_position_setpoint(_mission_item, &pos_sp_triplet->current);
+		}
+	}
+}
+
 bool MissionBase::position_setpoint_equal(const position_setpoint_s *p1, const position_setpoint_s *p2) const
 {
 	return ((p1->valid == p2->valid) &&
@@ -875,29 +921,32 @@ bool MissionBase::isFixedWing() const
 
 void MissionBase::resetJoinRouteState()
 {
-	_route_join_position = {};
-	_route_join_transition = mission_route::VtolTransitionAction::kNone;
+	// ALIGN_HEADING also serves ordinary mission items. Only end a cancelled turn for a route transition.
+	const bool cancelled_turn = _work_item_type == WorkItemType::WORK_ITEM_TYPE_ALIGN_HEADING
+				    && _route_join_position.valid() && _route_join_transition == mission_route::VtolTransitionAction::kNone;
 
-	if (_work_item_type == WorkItemType::WORK_ITEM_TYPE_JOIN_ROUTE
+	if (cancelled_turn || _work_item_type == WorkItemType::WORK_ITEM_TYPE_JOIN_ROUTE
 	    || _work_item_type == WorkItemType::WORK_ITEM_TYPE_ROUTE_TRANSITION) {
 		_work_item_type = WorkItemType::WORK_ITEM_TYPE_DEFAULT;
 	}
+
+	_route_join_position = {};
+	_route_join_transition = mission_route::VtolTransitionAction::kNone;
 }
 
 void MissionBase::handleJoinRoute(WorkItemType &new_work_item_type, mission_item_s next_mission_items[],
-				  size_t &num_found_items)
+				  size_t &num_found_items, bool at_route_waypoint)
 {
-	// The steps of a join are work items: JOIN_ROUTE to the branch-in point, then ROUTE_TRANSITION if a transition is planned there.
-	// Other handlers can put CLIMB before the first and ALIGN_HEADING before the second. Each call sets the step after _work_item_type.
 	if (!_route_join_position.valid()) {
 		return;
 	}
 
-	const bool at_branch_in = _work_item_type == WorkItemType::WORK_ITEM_TYPE_JOIN_ROUTE
-				  || _work_item_type == WorkItemType::WORK_ITEM_TYPE_ALIGN_HEADING;
+	// A transition starts at the branch-in point or at a waypoint reached along the route.
+	const bool at_transition_point = at_route_waypoint || _work_item_type == WorkItemType::WORK_ITEM_TYPE_JOIN_ROUTE
+					 || _work_item_type == WorkItemType::WORK_ITEM_TYPE_ALIGN_HEADING;
 
-	// Reloaded after the last step of the join: fly the item as a fresh one.
-	if ((at_branch_in && _route_join_transition == mission_route::VtolTransitionAction::kNone)
+	// Fly the loaded item once the transition is complete or no longer needed.
+	if ((at_transition_point && _route_join_transition == mission_route::VtolTransitionAction::kNone)
 	    || _work_item_type == WorkItemType::WORK_ITEM_TYPE_ROUTE_TRANSITION) {
 		resetJoinRouteState();
 		return;
@@ -905,7 +954,7 @@ void MissionBase::handleJoinRoute(WorkItemType &new_work_item_type, mission_item
 
 	const bool front_transition = _route_join_transition == mission_route::VtolTransitionAction::kFrontTransition;
 
-	if (at_branch_in) {
+	if (at_transition_point) {
 		// Flown by handleVtolTransition(). It can set ALIGN_HEADING instead, to turn the vehicle towards the next item first.
 		// After that turn, this step is set again.
 		new_work_item_type = WorkItemType::WORK_ITEM_TYPE_ROUTE_TRANSITION;
@@ -948,15 +997,7 @@ void MissionBase::handleJoinRoute(WorkItemType &new_work_item_type, mission_item
 void MissionBase::setWaypointMissionItem(mission_item_s &mission_item, const mission_route::Position &position) const
 {
 	mission_item = {};
-	mission_item.nav_cmd = NAV_CMD_WAYPOINT;
-	mission_item.lat = position.lat;
-	mission_item.lon = position.lon;
-	mission_item.altitude = position.alt;
-	mission_item.frame = navigator_mission_item_s::FRAME_GLOBAL;
-	mission_item.acceptance_radius = _navigator->get_acceptance_radius();
-	mission_item.yaw = NAN;
-	mission_item.autocontinue = true;
-	mission_item.origin = navigator_mission_item_s::ORIGIN_ONBOARD;
+	setMoveToPositionMissionItem(mission_item, {position.lat, position.lon, position.alt, NAN});
 }
 #endif // CONFIG_NAVIGATOR_FULL_MISSION_CACHE_SIZE
 
