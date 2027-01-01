@@ -114,6 +114,53 @@ public:
 	}
 };
 
+TEST_F(PositionControlBasicTest, ExtrapolateMissionSetpointBetweenUpdates)
+{
+	_input_setpoint.timestamp = 1'000'000;
+	Vector3f(0.f, 0.f, -5.f).copyTo(_input_setpoint.position);
+	Vector3f(0.f, 0.5f, 0.f).copyTo(_input_setpoint.velocity);
+
+	// The estimator and controller run every 8 ms while the same planner setpoint is held.
+	constexpr uint64_t sample_interval_us = 8'000;
+	constexpr float sample_interval_s = 0.008f;
+
+	for (unsigned sample = 0; sample < 3; ++sample) {
+		SCOPED_TRACE(sample);
+		PositionControlStates state{};
+		state.position = Vector3f(0.f, 0.5f * sample_interval_s * static_cast<float>(sample), -5.f);
+		state.velocity = Vector3f(0.f, 0.5f, 0.f);
+		_position_control.setState(state);
+		_position_control.setInputSetpoint(PositionControl::extrapolateHorizontalSetpoint(
+				_input_setpoint, _input_setpoint.timestamp + sample_interval_us * sample));
+
+		ASSERT_TRUE(_position_control.update(sample_interval_s));
+		_position_control.getLocalPositionSetpoint(_output_setpoint);
+		EXPECT_NEAR(_output_setpoint.vy, 0.5f, 1e-6f);
+	}
+}
+
+TEST(PositionControlTest, HorizontalSetpointExtrapolationIsBounded)
+{
+	trajectory_setpoint_s input{PositionControl::empty_trajectory_setpoint};
+	input.timestamp = 1'000'000;
+	Vector3f(1.f, NAN, -5.f).copyTo(input.position);
+	Vector3f(1.f, 2.f, -0.25f).copyTo(input.velocity);
+	Vector3f(2.f, NAN, 1.f).copyTo(input.acceleration);
+
+	const auto before = PositionControl::extrapolateHorizontalSetpoint(input, input.timestamp - 1);
+	EXPECT_FLOAT_EQ(before.position[0], input.position[0]);
+	EXPECT_FLOAT_EQ(before.velocity[0], input.velocity[0]);
+
+	const auto advanced = PositionControl::extrapolateHorizontalSetpoint(input, input.timestamp + 100'000);
+	EXPECT_FLOAT_EQ(advanced.position[0], 1.0416f);
+	EXPECT_FLOAT_EQ(advanced.velocity[0], 1.08f);
+	EXPECT_TRUE(std::isnan(advanced.position[1]));
+	EXPECT_FLOAT_EQ(advanced.velocity[1], input.velocity[1]);
+	EXPECT_FLOAT_EQ(advanced.position[2], input.position[2]);
+	EXPECT_FLOAT_EQ(advanced.velocity[2], input.velocity[2]);
+	EXPECT_EQ(advanced.timestamp, input.timestamp);
+}
+
 TEST_F(PositionControlBasicDirectionTest, PositionDirection)
 {
 	Vector3f(.1f, .1f, -.1f).copyTo(_input_setpoint.position);

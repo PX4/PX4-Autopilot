@@ -147,6 +147,13 @@ public:
 	void setInputSetpoint(const trajectory_setpoint_s &setpoint);
 
 	/**
+	 * Predict the horizontal motion of a recent trajectory setpoint at the control update time.
+	 * The prediction is bounded and retains fields that are disabled with NaN.
+	 */
+	static trajectory_setpoint_s extrapolateHorizontalSetpoint(const trajectory_setpoint_s &setpoint,
+			uint64_t timestamp);
+
+	/**
 	 * Apply P-position and PID-velocity controller that updates the member
 	 * thrust, yaw- and yawspeed-setpoints.
 	 * @see _thr_sp
