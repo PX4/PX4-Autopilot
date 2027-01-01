@@ -1391,11 +1391,11 @@ void UavcanMixingInterfaceESC::Run()
 
 void UavcanMixingInterfaceESC::mixerChanged()
 {
-	int rotor_count = 0;
+	uint16_t output_mask = 0;
 	_signed_non_motor_mask = 0;
 
 	for (unsigned i = 0; i < MAX_ACTUATORS; ++i) {
-		rotor_count += _mixing_output.isFunctionSet(i);
+		output_mask |= _mixing_output.isFunctionSet(i) << i;
 
 		if (i < esc_status_s::CONNECTED_ESC_MAX) {
 			_esc_controller.esc_status().esc[i].actuator_function = (uint8_t)_mixing_output.outputFunction(i);
@@ -1409,7 +1409,7 @@ void UavcanMixingInterfaceESC::mixerChanged()
 		}
 	}
 
-	_esc_controller.set_rotor_count(rotor_count);
+	_esc_controller.set_output_mask(output_mask);
 }
 
 bool UavcanMixingInterfaceServo::updateOutputs(float outputs[MAX_ACTUATORS], unsigned num_outputs, unsigned num_control_groups_updated)

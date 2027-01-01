@@ -74,10 +74,17 @@ public:
 
 		if (uORB::SubscriptionCallbackWorkItem::update(&esc_status)) {
 
-			for (size_t i = 0; i < esc_status.esc_count; i++) {
+			for (size_t i = 0; i < esc_status_s::CONNECTED_ESC_MAX; i++) {
+				const uint8_t function = esc_status.esc[i].actuator_function;
+
+				if (function < esc_report_s::ACTUATOR_FUNCTION_MOTOR1 || function > esc_report_s::ACTUATOR_FUNCTION_MOTOR_MAX) {
+					continue; // not a motor output
+				}
+
 				uavcan::equipment::esc::Status status{};
 
-				status.esc_index = i;
+				// The ESC index the autopilot commands, see ESCRawCommand
+				status.esc_index = function - esc_report_s::ACTUATOR_FUNCTION_MOTOR1;
 				status.error_count = esc_status.esc[i].esc_errorcount;
 				status.voltage = esc_status.esc[i].esc_voltage;
 				status.current = esc_status.esc[i].esc_current;
@@ -86,10 +93,10 @@ public:
 				//status.power_rating_pct = NAN;
 
 				uavcan::Publisher<uavcan::equipment::esc::Status>::broadcast(status);
-
-				// ensure callback is registered
-				uORB::SubscriptionCallbackWorkItem::registerCallback();
 			}
+
+			// ensure callback is registered
+			uORB::SubscriptionCallbackWorkItem::registerCallback();
 		}
 	}
 };

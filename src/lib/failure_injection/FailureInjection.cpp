@@ -207,7 +207,7 @@ esc_status_s process_esc(const Config &config, const esc_status_s &status)
 {
 	esc_status_s result = status;
 
-	for (int i = 0; i < result.esc_count && i < esc_status_s::CONNECTED_ESC_MAX; i++) {
+	for (int i = 0; i < esc_status_s::CONNECTED_ESC_MAX; i++) {
 		const uint8_t function = result.esc[i].actuator_function;
 
 		if (function < esc_report_s::ACTUATOR_FUNCTION_MOTOR1 || function > esc_report_s::ACTUATOR_FUNCTION_MOTOR_MAX) {

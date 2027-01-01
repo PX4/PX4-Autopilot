@@ -608,6 +608,27 @@ TEST(FailureInjectionConfig, ProcessEscMapsByActuatorFunction)
 	EXPECT_EQ(status.esc_online_flags & 0x1u, 0u);
 }
 
+TEST(FailureInjectionConfig, ProcessEscReachesEntriesAboveTheCount)
+{
+	// 4 ESCs on outputs 5-8, driving motors 1-4
+	Config config;
+	config.set(make_config(ESC, 0x8, OFF)); // ESC 4
+
+	esc_status_s status{};
+	status.esc_count = 4;
+	status.esc_online_flags = 0xF0;
+	status.esc_armed_flags = 0xF0;
+
+	for (uint8_t i = 0; i < 4; i++) {
+		status.esc[4 + i].actuator_function = esc_report_s::ACTUATOR_FUNCTION_MOTOR1 + i;
+	}
+
+	status = process_esc(config, status);
+
+	EXPECT_EQ(status.esc_online_flags, 0x70u);
+	EXPECT_EQ(status.esc_armed_flags, 0x70u);
+}
+
 TEST(FailureInjectionConfig, ProcessEscWrongScalesTelemetryButStaysOnline)
 {
 	Config config;

@@ -524,8 +524,8 @@ void EscChecks::updateEscsStatus(const Context &context, Report &reporter, const
 {
 	if (context.status().arming_state == vehicle_status_s::ARMING_STATE_ARMED) {
 		const int limited_esc_count = math::min(esc_status.esc_count, esc_status_s::CONNECTED_ESC_MAX);
-		const int all_escs_armed_mask = (1 << limited_esc_count) - 1;
-		const bool is_all_escs_armed = (all_escs_armed_mask == esc_status.esc_armed_flags);
+		// The used entries can have gaps, so the armed bits are not necessarily the first esc_count ones
+		const bool is_all_escs_armed = math::countSetBits(esc_status.esc_armed_flags) >= limited_esc_count;
 
 		_esc_arm_hysteresis.set_hysteresis_time_from(false, ESC_ARMING_TIMEOUT_US);
 		_esc_arm_hysteresis.set_state_and_update(!is_all_escs_armed, now);

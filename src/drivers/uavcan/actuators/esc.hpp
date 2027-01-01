@@ -74,9 +74,9 @@ public:
 	void update_outputs(float outputs[MAX_ACTUATORS], uint8_t output_array_size);
 
 	/**
-	 * Sets the number of rotors and enable timer
+	 * Sets which ESC outputs are in use
 	 */
-	void set_rotor_count(uint8_t count);
+	void set_output_mask(uint16_t mask);
 
 	void set_node_info_publisher(NodeInfoPublisher *publisher) { _node_info_publisher = publisher; }
 	void set_node_status_monitor(const uavcan::NodeStatusMonitor *monitor) { _node_status_monitor = monitor; }
@@ -121,7 +121,7 @@ private:
 
 	uORB::PublicationMulti<esc_status_s> _esc_status_pub{ORB_ID(esc_status)};
 
-	uint8_t		_rotor_count{0};
+	uint16_t	_output_mask{0};	///< ESC outputs in use, one bit per esc_status entry
 
 	// bitmask of ESC indices seen since the last publish; a repeat marks a new round
 	uint16_t	_seen_status_mask{0};

@@ -42,6 +42,7 @@
 #include <parameters/param.h>
 #include <drivers/drv_hrt.h>
 #include <lib/atmosphere/atmosphere.h>
+#include <lib/mathlib/mathlib.h>
 
 using namespace time_literals;
 
@@ -116,9 +117,9 @@ void UavcanEscController::update_outputs(float outputs[MAX_ACTUATORS], uint8_t o
 	_uavcan_pub_raw_cmd.broadcast(msg);
 }
 
-void UavcanEscController::set_rotor_count(uint8_t count)
+void UavcanEscController::set_output_mask(uint16_t mask)
 {
-	_rotor_count = count;
+	_output_mask = mask;
 	_seen_status_mask = 0; // the set of reporting ESC indices may change with the mixer configuration
 }
 
@@ -151,11 +152,11 @@ void UavcanEscController::esc_status_sub_cb(const uavcan::ReceivedDataStructure<
 
 		if (_seen_status_mask & index_bit) {
 			_seen_status_mask = 0;
-			_esc_status.esc_count = _rotor_count;
+			_esc_status.esc_count = math::countSetBits(_output_mask);
 			_esc_status.counter += 1;
 			_esc_status.esc_connectiontype = esc_status_s::ESC_CONNECTION_TYPE_CAN;
 			_esc_status.esc_online_flags = check_escs_status();
-			_esc_status.esc_armed_flags = (1 << _rotor_count) - 1;
+			_esc_status.esc_armed_flags = _output_mask;
 			_esc_status.timestamp = esc_report.timestamp;
 
 			_failure_config.update();
