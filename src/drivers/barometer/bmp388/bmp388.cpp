@@ -40,16 +40,16 @@
 
 using namespace time_literals;
 
-BMP388::BMP388(const I2CSPIDriverConfig &config) :
-	I2C(config),
+BMP388::BMP388(const I2CSPIDriverConfig &config, device::Device *interface) :
 	I2CSPIDriver(config),
-	_px4_baro(get_device_id(), config.external)
+	_interface(interface),
+	_px4_baro(interface->get_device_id(), config.external)
 {
-	_retries = 1;
 }
 
 BMP388::~BMP388()
 {
+	delete _interface;
 	perf_free(_bad_transfer_perf);
 	perf_free(_conversion_timeout_perf);
 	perf_free(_reset_perf);
@@ -57,15 +57,19 @@ BMP388::~BMP388()
 
 int BMP388::init()
 {
-	const int ret = I2C::init();
+	const int ret = _interface->init();
 
 	if (ret != PX4_OK) {
-		DEVICE_DEBUG("I2C::init failed (%i)", ret);
+		PX4_DEBUG("interface init failed (%i)", ret);
 		return ret;
 	}
 
+	if (probe() != PX4_OK) {
+		return PX4_ERROR;
+	}
+
 	// probe() may have refined the device type to BMP390
-	_px4_baro.set_device_id(get_device_id());
+	_px4_baro.set_device_id(_interface->get_device_id());
 
 	_state = STATE::RESET;
 	ScheduleNow();
@@ -83,14 +87,14 @@ int BMP388::probe()
 			_rev_id = RegisterRead(Register::REV_ID);
 
 			if (chip_id == BMP390_CHIP_ID) {
-				set_device_type(DRV_BARO_DEVTYPE_BMP390);
+				_interface->set_device_type(DRV_BARO_DEVTYPE_BMP390);
 				_item_name = "bmp390";
 			}
 
 			return PX4_OK;
 		}
 
-		DEVICE_DEBUG("unexpected CHIP_ID 0x%02x", chip_id);
+		PX4_DEBUG("unexpected CHIP_ID 0x%02x", chip_id);
 	}
 
 	return PX4_ERROR;
@@ -373,9 +377,7 @@ uint64_t BMP388::CompensatePressure(uint32_t uncomp_press, int64_t t_lin) const
 
 bool BMP388::RegisterRead(Register reg, void *buf, size_t len)
 {
-	const uint8_t cmd = static_cast<uint8_t>(reg);
-
-	if (transfer(&cmd, 1, static_cast<uint8_t *>(buf), len) != PX4_OK) {
+	if (_interface->read(static_cast<uint8_t>(reg), buf, len) != PX4_OK) {
 		perf_count(_bad_transfer_perf);
 		return false;
 	}
@@ -392,9 +394,7 @@ uint8_t BMP388::RegisterRead(Register reg)
 
 bool BMP388::RegisterWrite(Register reg, uint8_t value)
 {
-	const uint8_t buf[2] {static_cast<uint8_t>(reg), value};
-
-	if (transfer(buf, sizeof(buf), nullptr, 0) != PX4_OK) {
+	if (_interface->write_reg(static_cast<uint8_t>(reg), value) != PX4_OK) {
 		perf_count(_bad_transfer_perf);
 		return false;
 	}

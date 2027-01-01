@@ -35,7 +35,7 @@
 
 #include <drivers/drv_hrt.h>
 #include <lib/drivers/barometer/PX4Barometer.hpp>
-#include <lib/drivers/device/i2c.h>
+#include <lib/drivers/device/Device.hpp>
 #include <lib/perf/perf_counter.h>
 #include <px4_platform_common/i2c_spi_buses.h>
 
@@ -46,6 +46,7 @@ namespace Bosch_BMP388
 {
 
 static constexpr uint32_t I2C_SPEED = 100 * 1000;
+static constexpr uint32_t SPI_SPEED = 10 * 1000 * 1000; // DS: 10 MHz max
 
 static constexpr uint8_t BMP388_CHIP_ID = 0x50;
 static constexpr uint8_t BMP390_CHIP_ID = 0x60;
@@ -134,25 +135,30 @@ struct sensor_data {
 static_assert(sizeof(calib_data) == 21);
 static_assert(sizeof(sensor_data) == 6);
 
+// bus interfaces, bmp388_i2c.cpp and bmp388_spi.cpp
+device::Device *BMP388_I2C_interface(const I2CSPIDriverConfig &config);
+device::Device *BMP388_SPI_interface(const I2CSPIDriverConfig &config);
+
 } // namespace Bosch_BMP388
 
 using namespace Bosch_BMP388;
 
-class BMP388 : public device::I2C, public I2CSPIDriver<BMP388>
+class BMP388 : public I2CSPIDriver<BMP388>
 {
 public:
-	BMP388(const I2CSPIDriverConfig &config);
+	BMP388(const I2CSPIDriverConfig &config, device::Device *interface);
 	~BMP388() override;
 
+	static I2CSPIDriverBase *instantiate(const I2CSPIDriverConfig &config, int runtime_instance);
 	static void print_usage();
 
-	int init() override;
+	int init();
 	void print_status() override;
 
 	void RunImpl();
 
 private:
-	int probe() override;
+	int probe();
 
 	bool Configure();
 	bool Measure();
@@ -167,6 +173,8 @@ private:
 	bool RegisterRead(Register reg, void *buf, size_t len);
 	uint8_t RegisterRead(Register reg);
 	bool RegisterWrite(Register reg, uint8_t value);
+
+	device::Device *_interface;
 
 	PX4Barometer _px4_baro;
 
