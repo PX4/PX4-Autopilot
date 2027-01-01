@@ -1111,9 +1111,12 @@ Commander::handle_command(const vehicle_command_s &cmd)
 		break;
 
 	case vehicle_command_s::VEHICLE_CMD_SET_NAV_STATE: { // Used from ROS
-			uint8_t desired_nav_state = static_cast<uint8_t>(lroundf(cmd.param1));
+			const int32_t desired_nav_state = lroundf(cmd.param1);
 
-			if (_user_mode_intention.change(desired_nav_state, getSourceFromCommand(cmd))) {
+			if (desired_nav_state < 0 || desired_nav_state >= vehicle_status_s::NAVIGATION_STATE_MAX) {
+				cmd_result = vehicle_command_ack_s::VEHICLE_CMD_RESULT_DENIED;
+
+			} else if (_user_mode_intention.change(static_cast<uint8_t>(desired_nav_state), getSourceFromCommand(cmd))) {
 				cmd_result = vehicle_command_ack_s::VEHICLE_CMD_RESULT_ACCEPTED;
 
 			} else {
