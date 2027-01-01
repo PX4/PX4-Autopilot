@@ -763,8 +763,16 @@ bool EKF2Selector::Update(const hrt_abstime now)
 			}
 
 			// ride out brief primary faults instead of switching to a diverged instance,
-			// but a timed out primary (frozen outputs) falls back without delay
+			// but a timed out primary (frozen outputs) or one whose own IMU has an
+			// attributed fault falls back without delay
+			const bool primary_imu_faulty =
+				((_gyro_fault.faulty_device_id != 0)
+				 && (_instance[_selected_instance].gyro_device_id == _gyro_fault.faulty_device_id))
+				|| ((_accel_fault.faulty_device_id != 0)
+				    && (_instance[_selected_instance].accel_device_id == _accel_fault.faulty_device_id));
+
 			const bool allow_sustained_warning_fallback = _instance[_selected_instance].timeout
+					|| primary_imu_faulty
 					|| (now > _selected_unhealthy_since + kWarnedFallbackDelay);
 
 			// prefer candidates without a sustained warning, different IMU first
