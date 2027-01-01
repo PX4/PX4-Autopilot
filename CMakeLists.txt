@@ -284,7 +284,18 @@ project(px4 CXX C ASM)
 # table), not by the standalone ranlib call. So we use `ar qcS` to skip the
 # implicit symbol table, then let CMAKE_*_ARCHIVE_FINISH run ranlib with the
 # -no_warning_for_no_symbols flag to add it quietly.
+#
+# Only with Apple's ranlib (Xcode, or cctools elsewhere): with a non-Apple clang
+# (e.g. Homebrew's or conda-forge's LLVM), CMake picks llvm-ranlib, which rejects
+# that flag; it is the only one that answers --version, with "LLVM".
+set(PX4_APPLE_RANLIB OFF)
 if(APPLE)
+	execute_process(COMMAND ${CMAKE_RANLIB} --version OUTPUT_VARIABLE _ranlib_version ERROR_QUIET)
+	if(NOT _ranlib_version MATCHES "LLVM")
+		set(PX4_APPLE_RANLIB ON)
+	endif()
+endif()
+if(PX4_APPLE_RANLIB)
 	set(CMAKE_C_ARCHIVE_CREATE    "<CMAKE_AR> qcS <TARGET> <LINK_FLAGS> <OBJECTS>")
 	set(CMAKE_CXX_ARCHIVE_CREATE  "<CMAKE_AR> qcS <TARGET> <LINK_FLAGS> <OBJECTS>")
 	set(CMAKE_ASM_ARCHIVE_CREATE  "<CMAKE_AR> qcS <TARGET> <LINK_FLAGS> <OBJECTS>")
