@@ -1,0 +1,7 @@
+#!/bin/sh
+#
+# board specific extras init
+#------------------------------------------------------------------------------
+
+# The analog OSD driver is available for manual startup.
+# atxxxx start -s
