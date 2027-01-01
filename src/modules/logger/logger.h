@@ -50,6 +50,8 @@
 #include <uORB/PublicationMulti.hpp>
 #include <uORB/Subscription.hpp>
 #include <uORB/SubscriptionInterval.hpp>
+#include <uORB/topics/dronecan_node_parameter.h>
+#include <uORB/topics/dronecan_node_parameter_ack.h>
 #include <uORB/topics/logger_status.h>
 #include <uORB/topics/log_message.h>
 #include <uORB/topics/manual_control_setpoint.h>
@@ -296,10 +298,13 @@ private:
 	template<typename T>
 	void write_info_template(LogType type, const char *name, T value, const char *type_str);
 
+	bool write_parameter_message(LogType type, const char *type_str, const char *name, const void *value, size_t value_size);
+	bool write_parameter(LogType type, param_t param);
 	void write_parameters(LogType type);
 	void write_parameter_defaults(LogType type);
 
 	void write_changed_parameters(LogType type);
+	bool write_node_parameter(const dronecan_node_parameter_s &param);
 	void write_events_file(LogType type);
 
 	inline bool copy_if_updated(int sub_idx, void *buffer, bool try_to_subscribe);
@@ -420,6 +425,7 @@ private:
 	uORB::Subscription				_vehicle_command_sub{ORB_ID(vehicle_command)};
 	uORB::Subscription				_vehicle_status_sub{ORB_ID(vehicle_status)};
 	uORB::SubscriptionInterval			_log_message_sub{ORB_ID(log_message), 20};
+	uORB::Publication<dronecan_node_parameter_ack_s>	_node_param_ack_pub{ORB_ID(dronecan_node_parameter_ack)};
 	uORB::SubscriptionInterval			_parameter_update_sub{ORB_ID(parameter_update), 1_s};
 
 	DEFINE_PARAMETERS(

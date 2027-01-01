@@ -33,6 +33,12 @@ parameters:
       type: boolean
       default: 1
       reboot_required: true
+    UAVCAN_LOG_PARAM:
+      description:
+        short: Log node parameters
+        long: Log all parameters of every known node.
+      type: boolean
+      default: 1
     UAVCAN_BITRATE:
       description:
         short: UAVCAN CAN bus bitrate

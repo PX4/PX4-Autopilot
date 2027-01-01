@@ -21,3 +21,5 @@ uint32 buffer_used_bytes       # current buffer fill in Bytes
 uint32 buffer_size_bytes       # total buffer size in Bytes
 
 uint8 num_messages
+
+uint64 file_start_time         # start of the open log file (microseconds since system start), 0 if no file is open

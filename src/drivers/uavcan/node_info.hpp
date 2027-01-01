@@ -37,6 +37,7 @@
 #include <uORB/topics/device_information.h>
 #include <stdint.h>  // For UINT8_MAX, UINT32_MAX
 #include <px4_platform_common/time.h>
+#include <drivers/drv_hrt.h>
 
 using namespace time_literals;
 
@@ -66,6 +67,9 @@ public:
 private:
 	static constexpr uint8_t DEVICE_TYPE_NONE = UINT8_MAX;
 
+	// Time a bridge gets to claim a node before it is published as generic
+	static constexpr hrt_abstime GENERIC_GRACE_PERIOD{5_s};
+
 	struct DeviceInformation {
 		uint8_t node_id = UINT8_MAX;
 		uint32_t device_id = UINT32_MAX;
@@ -79,6 +83,7 @@ private:
 		uint8_t hw_major = 0;
 		uint8_t hw_minor = 0;
 		uint8_t unique_id[16] {};
+		hrt_abstime node_info_timestamp{0};
 	};
 
 	void handleNodeInfoRetrieved(uavcan::NodeID node_id,

@@ -792,6 +792,22 @@ void Logger::run()
 
 				for (unsigned n = 0; (n < max_messages)
 				     && copy_if_updated(sub_idx, _msg_buffer + sizeof(ulog_message_data_s), try_to_subscribe); n++) {
+
+					if (sub.get_topic() == ORB_ID(dronecan_node_parameter)) {
+						// Parameters of DroneCAN nodes are logged like the ones of the autopilot, not as topic data
+						dronecan_node_parameter_s node_param{};
+						memcpy(&node_param, _msg_buffer + sizeof(ulog_message_data_s), sub.get_topic()->o_size_no_padding);
+
+						if (write_node_parameter(node_param)) { // not acknowledged when the log buffer was full
+							dronecan_node_parameter_ack_s ack{};
+							ack.timestamp = hrt_absolute_time();
+							ack.sequence = node_param.sequence;
+							_node_param_ack_pub.publish(ack);
+						}
+
+						continue;
+					}
+
 					// each message consists of a header followed by an orb data object
 					const size_t msg_size = sizeof(ulog_message_data_s) + sub.get_topic()->o_size_no_padding;
 					const uint16_t write_msg_size = static_cast<uint16_t>(msg_size - ULOG_MSG_HEADER_LEN);
@@ -1104,6 +1120,7 @@ void Logger::publish_logger_status()
 				const float seconds = hrt_elapsed_time(&_statistics[i].start_time_file) * 1e-6f;
 
 				status.is_logging = true;
+				status.file_start_time = _statistics[i].start_time_file;
 				status.total_written_kb = kb_written;
 				status.write_rate_kb_s = (seconds > FLT_EPSILON) ? kb_written / seconds : 0.f;
 				status.dropouts = _statistics[i].write_dropouts;
@@ -2435,13 +2452,56 @@ void Logger::write_parameter_defaults(LogType type)
 	_writer.notify();
 }
 
-void Logger::write_parameters(LogType type)
+bool Logger::write_parameter_message(LogType type, const char *type_str, const char *name, const void *value,
+				      size_t value_size)
 {
-	_writer.lock();
 	ulog_message_parameter_s msg = {};
 	uint8_t *buffer = reinterpret_cast<uint8_t *>(&msg);
 
 	msg.msg_type = static_cast<uint8_t>(ULogMessageType::PARAMETER);
+
+	// format parameter key (type and name)
+	const int key_len = snprintf(msg.key_value_str, sizeof(msg.key_value_str), "%s %s", type_str, name);
+
+	if (key_len <= 0 || (size_t)key_len + value_size > sizeof(msg.key_value_str)) {
+		return true; // name too long, nothing to write
+	}
+
+	msg.key_len = key_len;
+	size_t msg_size = sizeof(msg) - sizeof(msg.key_value_str) + msg.key_len;
+
+	memcpy(&buffer[msg_size], value, value_size);
+	msg_size += value_size;
+
+	// msg_size is now 1 (msg_type) + 2 (msg_size) + 1 (key_len) + key_len + value_size
+	msg.msg_size = msg_size - ULOG_MSG_HEADER_LEN;
+
+	return write_message(type, buffer, msg_size);
+}
+
+bool Logger::write_parameter(LogType type, param_t param)
+{
+	switch (param_type(param)) {
+	case PARAM_TYPE_INT32: {
+			int32_t value;
+			param_get(param, &value);
+			return write_parameter_message(type, "int32_t", param_name(param), &value, sizeof(value));
+		}
+
+	case PARAM_TYPE_FLOAT: {
+			float value;
+			param_get(param, &value);
+			return write_parameter_message(type, "float", param_name(param), &value, sizeof(value));
+		}
+
+	default:
+		return true; // no ULog parameter type
+	}
+}
+
+void Logger::write_parameters(LogType type)
+{
+	_writer.lock();
 	int param_idx = 0;
 	param_t param = 0;
 
@@ -2454,49 +2514,7 @@ void Logger::write_parameters(LogType type)
 
 		// save parameters which are valid AND used
 		if (param != PARAM_INVALID) {
-			// get parameter type and size
-			const char *type_str;
-			param_type_t ptype = param_type(param);
-			size_t value_size = 0;
-
-			switch (ptype) {
-			case PARAM_TYPE_INT32:
-				type_str = "int32_t";
-				value_size = sizeof(int32_t);
-				break;
-
-			case PARAM_TYPE_FLOAT:
-				type_str = "float";
-				value_size = sizeof(float);
-				break;
-
-			default:
-				continue;
-			}
-
-			// format parameter key (type and name)
-			msg.key_len = snprintf(msg.key_value_str, sizeof(msg.key_value_str), "%s %s", type_str, param_name(param));
-			size_t msg_size = sizeof(msg) - sizeof(msg.key_value_str) + msg.key_len;
-
-			// copy parameter value directly to buffer
-			switch (ptype) {
-			case PARAM_TYPE_INT32:
-				param_get(param, (int32_t *)&buffer[msg_size]);
-				break;
-
-			case PARAM_TYPE_FLOAT:
-				param_get(param, (float *)&buffer[msg_size]);
-				break;
-
-			default:
-				continue;
-			}
-
-			msg_size += value_size;
-
-			msg.msg_size = msg_size - ULOG_MSG_HEADER_LEN;
-
-			write_message(type, buffer, msg_size);
+			write_parameter(type, param);
 		}
 	} while ((param != PARAM_INVALID) && (param_idx < (int) param_count()));
 
@@ -2504,13 +2522,30 @@ void Logger::write_parameters(LogType type)
 	_writer.notify();
 }
 
+bool Logger::write_node_parameter(const dronecan_node_parameter_s &param)
+{
+	// prefixed with the node ID to keep the names apart from the autopilot parameters
+	char name[sizeof(param.name) + 8];
+	snprintf(name, sizeof(name), "CAN%u_%s", param.node_id, param.name);
+
+	switch (param.value_type) {
+	case dronecan_node_parameter_s::VALUE_TYPE_INTEGER:
+	case dronecan_node_parameter_s::VALUE_TYPE_BOOLEAN: {
+			const int32_t value = (int32_t)param.int_value;
+			return write_parameter_message(LogType::Full, "int32_t", name, &value, sizeof(value));
+		}
+
+	case dronecan_node_parameter_s::VALUE_TYPE_REAL:
+		return write_parameter_message(LogType::Full, "float", name, &param.real_value, sizeof(param.real_value));
+
+	default:
+		return true; // string and empty values have no ULog parameter type
+	}
+}
+
 void Logger::write_changed_parameters(LogType type)
 {
 	_writer.lock();
-	ulog_message_parameter_s msg = {};
-	uint8_t *buffer = reinterpret_cast<uint8_t *>(&msg);
-
-	msg.msg_type = static_cast<uint8_t>(ULogMessageType::PARAMETER);
 	int param_idx = 0;
 	param_t param = 0;
 
@@ -2523,51 +2558,7 @@ void Logger::write_changed_parameters(LogType type)
 
 		// log parameters which are valid AND used AND unsaved
 		if ((param != PARAM_INVALID) && param_value_unsaved(param)) {
-
-			// get parameter type and size
-			const char *type_str;
-			param_type_t ptype = param_type(param);
-			size_t value_size = 0;
-
-			switch (ptype) {
-			case PARAM_TYPE_INT32:
-				type_str = "int32_t";
-				value_size = sizeof(int32_t);
-				break;
-
-			case PARAM_TYPE_FLOAT:
-				type_str = "float";
-				value_size = sizeof(float);
-				break;
-
-			default:
-				continue;
-			}
-
-			// format parameter key (type and name)
-			msg.key_len = snprintf(msg.key_value_str, sizeof(msg.key_value_str), "%s %s", type_str, param_name(param));
-			size_t msg_size = sizeof(msg) - sizeof(msg.key_value_str) + msg.key_len;
-
-			// copy parameter value directly to buffer
-			switch (ptype) {
-			case PARAM_TYPE_INT32:
-				param_get(param, (int32_t *)&buffer[msg_size]);
-				break;
-
-			case PARAM_TYPE_FLOAT:
-				param_get(param, (float *)&buffer[msg_size]);
-				break;
-
-			default:
-				continue;
-			}
-
-			msg_size += value_size;
-
-			// msg_size is now 1 (msg_type) + 2 (msg_size) + 1 (key_len) + key_len + value_size
-			msg.msg_size = msg_size - ULOG_MSG_HEADER_LEN;
-
-			write_message(type, buffer, msg_size);
+			write_parameter(type, param);
 		}
 	} while ((param != PARAM_INVALID) && (param_idx < (int) param_count()));
 
