@@ -123,6 +123,12 @@ public:
 		_mission_store.setWriteFailureIndices(indices);
 	}
 
+	void finishLanded()
+	{
+		_land_detected_sub.update();
+		setEndOfMissionItems();
+	}
+
 	void setCurrentSequence(int32_t current_seq)
 	{
 		_mission.current_seq = current_seq;
@@ -385,6 +391,23 @@ protected:
 	uORB::Publication<vehicle_status_s> _status_pub{ORB_ID(vehicle_status)};
 	uORB::Publication<mission_s> _mission_pub{ORB_ID(mission)};
 };
+
+TEST_F(MissionBaseFeasibilityTest, LandedMissionEndsInIdleEvenWithoutGlobalAltitude)
+{
+	uORB::Publication<vehicle_land_detected_s> land_pub{ORB_ID(vehicle_land_detected)};
+	_navigator.get_land_detected()->timestamp = hrt_absolute_time();
+	land_pub.publish(*_navigator.get_land_detected());
+	_navigator.get_global_position()->alt = NAN;
+	auto &current = _navigator.get_position_setpoint_triplet()->current;
+	current.type = position_setpoint_s::SETPOINT_TYPE_LAND;
+	current.valid = true;
+	current.alt = NAN;
+
+	_mission_base.finishLanded();
+	EXPECT_EQ(current.type, position_setpoint_s::SETPOINT_TYPE_IDLE);
+	EXPECT_TRUE(current.valid);
+	EXPECT_TRUE(setpoint_altitude_is_amsl(current));
+}
 
 TEST_F(MissionBaseFeasibilityTest, DeferredCheckPreservesVerdictUntilRetry)
 {

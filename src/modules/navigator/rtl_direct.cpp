@@ -499,16 +499,13 @@ void RtlDirect::set_rtl_item()
 
 	reset_mission_item_reached();
 
-	// Execute command if set. This is required for commands like VTOL transition.
-	if (!mission_item_contains_position(_mission_item)) {
-		issue_command(_mission_item);
+	if (mission_item_to_position_setpoint(_mission_item, &pos_sp_triplet->current)) {
+		pos_sp_triplet->current.alt_acceptance_radius = altitude_acceptance_radius;
+		_navigator->set_position_setpoint_triplet_updated();
 
 	} else {
-		// Convert mission item to current position setpoint and make it valid.
-		if (mission_item_to_position_setpoint(_mission_item, &pos_sp_triplet->current)) {
-			pos_sp_triplet->current.alt_acceptance_radius = altitude_acceptance_radius;
-			_navigator->set_position_setpoint_triplet_updated();
-		}
+		// Commands such as a VTOL transition keep the current setpoint.
+		issue_command(_mission_item);
 	}
 
 	publish_rtl_direct_navigator_mission_item(); // for logging
