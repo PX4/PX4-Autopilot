@@ -151,6 +151,11 @@ void Battery::updateBatteryStatus(const hrt_abstime &timestamp)
 		_warning = determineWarning(_state_of_charge);
 	}
 
+	updateVehicleStatus();
+}
+
+void Battery::updateVehicleStatus()
+{
 	if (_vehicle_status_sub.updated()) {
 		vehicle_status_s vehicle_status;
 
@@ -395,6 +400,8 @@ float Battery::computeRemainingTime(float current_a)
 {
 	float time_remaining_s = NAN;
 
+	// Smart battery drivers call this without updateBatteryStatus()
+	updateVehicleStatus();
 	_flight_phase_estimation_sub.update();
 
 	bool reset_filter_transition_now = !_vehicle_status_was_fw && _vehicle_status_is_fw;
