@@ -239,6 +239,39 @@ TEST(GZBridge, AppliesGpsFailureInjectionAtNavSatPublication)
 	EXPECT_NE(recovered.longitude, baseline.longitude);
 }
 
+TEST(GZBridge, OdometryKeepsBodyVelocityVarianceOnEachAxis)
+{
+	GZBridge bridge{"default", "x500"};
+	uORB::Subscription odometry_sub{ORB_ID(vehicle_visual_odometry)};
+	vehicle_odometry_s report{};
+	odometry_sub.copy(&report);
+
+	auto message = odometry(1.0, 2.0, 3.0);
+	auto *pose_covariance = message.mutable_pose_with_covariance()->mutable_covariance();
+	pose_covariance->set_data(0, 0.16);
+	pose_covariance->set_data(7, 0.36);
+	auto *twist = message.mutable_twist_with_covariance();
+	twist->mutable_twist()->mutable_linear()->set_y(2.0);
+	twist->mutable_twist()->mutable_linear()->set_z(3.0);
+	twist->mutable_covariance()->set_data(0, 0.04);
+	twist->mutable_covariance()->set_data(7, 0.25);
+	twist->mutable_covariance()->set_data(14, 0.09);
+
+	GZBridgeTestPeer::odometryCallback(bridge, message);
+	ASSERT_TRUE(odometry_sub.update(&report));
+
+	// World ENU to NED swaps X and Y. Body FLU to FRD does not.
+	EXPECT_FLOAT_EQ(report.position_variance[0], 0.36f);
+	EXPECT_FLOAT_EQ(report.position_variance[1], 0.16f);
+	EXPECT_EQ(report.velocity_frame, vehicle_odometry_s::VELOCITY_FRAME_BODY_FRD);
+	EXPECT_FLOAT_EQ(report.velocity[0], 1.f);
+	EXPECT_FLOAT_EQ(report.velocity[1], -2.f);
+	EXPECT_FLOAT_EQ(report.velocity[2], -3.f);
+	EXPECT_FLOAT_EQ(report.velocity_variance[0], 0.04f);
+	EXPECT_FLOAT_EQ(report.velocity_variance[1], 0.25f);
+	EXPECT_FLOAT_EQ(report.velocity_variance[2], 0.09f);
+}
+
 TEST(GZBridge, AppliesVioFailureInjectionAtOdometryPublication)
 {
 	GZBridge bridge{"default", "x500"};
