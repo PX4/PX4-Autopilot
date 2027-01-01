@@ -76,7 +76,9 @@ VertiqIo::~VertiqIo()
 //called by our task_spawn function
 bool VertiqIo::init()
 {
-	_serial_interface.InitSerial(_port, _param_vtq_baud.get());
+	if (_serial_interface.InitSerial(_port, _param_vtq_baud.get()) != 0) {
+		return false;
+	}
 
 #ifdef CONFIG_USE_IFCI_CONFIGURATION
 	//Grab the number of IFCI control values the user wants to use
