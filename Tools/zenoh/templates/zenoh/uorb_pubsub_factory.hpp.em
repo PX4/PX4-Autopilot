@@ -66,6 +66,8 @@ full_base_names.sort()
 
 #pragma once
 
+#include <stddef.h>
+#include <stdint.h>
 #include <publishers/uorb_publisher.hpp>
 #include <uORB/topics/uORBTopics.hpp>
 @[for idx, topic_name in enumerate(full_base_names)]@
@@ -110,7 +112,19 @@ typedef struct {
 	const uint8_t *hash;
 	const orb_metadata** orb_topic;
 	const uint8_t orb_topics_size;
+	const int16_t timestamp_sample_offset; // offset of timestamp_sample in the uORB struct, -1 if none
 } UorbPubSubTopicBinder;
+
+// The timestamp conversion (timestamp_offset.hpp) expects the timestamp first, and the
+// offset of timestamp_sample to fit UorbPubSubTopicBinder::timestamp_sample_offset
+@[for idx, topic_name in enumerate(datatypes)]@
+#ifdef CONFIG_ZENOH_PUBSUB_@(topic_name.upper())
+static_assert(offsetof(px4_msgs_msg_@(topic_dict[topic_name]), timestamp) == 0, "@(topic_name): timestamp is not first");
+@[if topic_name in datatypes_with_timestamp_sample]@
+static_assert(offsetof(px4_msgs_msg_@(topic_dict[topic_name]), timestamp_sample) <= INT16_MAX, "@(topic_name): timestamp_sample offset too large");
+@[end if]@
+#endif
+@[end for]
 
 const UorbPubSubTopicBinder _topics[ZENOH_PUBSUB_COUNT] {
 @{
@@ -127,6 +141,11 @@ topic_names = datatypes_with_topics[topic_name]
 		  @(topic_dict[topic_name])_hash,
 		  @(topic_name)_topic_meta,
 		  @(len(topic_names)),
+@[if topic_name in datatypes_with_timestamp_sample]@
+		  offsetof(px4_msgs_msg_@(topic_dict[topic_name]), timestamp_sample),
+@[else]@
+		  -1,
+@[end if]@
 		},
 #endif
 @[end for]
@@ -136,7 +155,7 @@ uORB_Zenoh_Publisher* genPublisher(const orb_metadata *meta, int instance) {
     for (auto &pub : _topics) {
         for(int i = 0; i < pub.orb_topics_size; i++) {
             if(pub.orb_topic[i]->o_id == meta->o_id) {
-                return new uORB_Zenoh_Publisher(meta, pub.ops, instance);
+                return new uORB_Zenoh_Publisher(meta, pub.ops, instance, pub.timestamp_sample_offset);
             }
         }
     }
@@ -148,7 +167,7 @@ uORB_Zenoh_Publisher* genPublisher(const char *name, int instance) {
     for (auto &pub : _topics) {
         for(int i = 0; i < pub.orb_topics_size; i++) {
             if(strcmp(pub.orb_topic[i]->o_name, name) == 0) {
-                return new uORB_Zenoh_Publisher(pub.orb_topic[i], pub.ops, instance);
+                return new uORB_Zenoh_Publisher(pub.orb_topic[i], pub.ops, instance, pub.timestamp_sample_offset);
             }
         }
     }
@@ -160,7 +179,7 @@ Zenoh_Subscriber* genSubscriber(const orb_metadata *meta, int instance) {
     for (auto &sub : _topics) {
         for(int i = 0; i < sub.orb_topics_size; i++) {
             if(sub.orb_topic[i]->o_id == meta->o_id) {
-                return new uORB_Zenoh_Subscriber(meta, sub.ops, instance);
+                return new uORB_Zenoh_Subscriber(meta, sub.ops, instance, sub.timestamp_sample_offset);
             }
         }
     }
@@ -172,7 +191,7 @@ Zenoh_Subscriber* genSubscriber(const char *name, int instance) {
     for (auto &sub : _topics) {
         for(int i = 0; i < sub.orb_topics_size; i++) {
             if(strcmp(sub.orb_topic[i]->o_name, name) == 0) {
-                return new uORB_Zenoh_Subscriber(sub.orb_topic[i], sub.ops, instance);
+                return new uORB_Zenoh_Subscriber(sub.orb_topic[i], sub.ops, instance, sub.timestamp_sample_offset);
             }
         }
     }

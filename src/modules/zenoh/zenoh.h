@@ -49,6 +49,7 @@
 #include "zenoh_config.hpp"
 #include "publishers/uorb_publisher.hpp"
 #include "subscribers/uorb_subscriber.hpp"
+#include "zenoh_timesync.hpp"
 
 
 class ZENOH : public ModuleBase, public ModuleParams
@@ -93,11 +94,14 @@ private:
 		(ParamInt<px4::params::ZENOH_PUB_CC>) _param_zenoh_pub_cc,
 		(ParamInt<px4::params::ZENOH_PUB_REL>) _param_zenoh_pub_rel,
 		(ParamInt<px4::params::ZENOH_PUB_EXPR>) _param_zenoh_pub_expr,
-		(ParamInt<px4::params::ZENOH_PUB_PRIO>) _param_zenoh_pub_prio
+		(ParamInt<px4::params::ZENOH_PUB_PRIO>) _param_zenoh_pub_prio,
+		(ParamBool<px4::params::ZENOH_SYNCT>) _param_zenoh_synct
 	)
 
 	int generate_rmw_zenoh_node_liveliness_keyexpr(const z_id_t *id, char *keyexpr);
 	int generate_rmw_zenoh_topic_keyexpr(const char *topic, const uint8_t *rihs_hash, char *type, char *keyexpr);
+	int generate_rmw_zenoh_type_keyexpr(const char *topic, const uint8_t *rihs_hash, const char *type_camel_case,
+					    char *keyexpr);
 	int generate_rmw_zenoh_topic_liveliness_keyexpr(const z_id_t *id, const char *topic, const uint8_t *rihs_hash,
 			char *type, char *keyexpr, const char *entity_str);
 	int setupSession();
@@ -109,6 +113,7 @@ private:
 
 	// Sleep for timeout_ms, waking up early on a stop request; return false on a stop request.
 	bool sleepUnlessStopped(uint32_t timeout_ms);
+	int setupTimesync();
 
 	Zenoh_Config _config;
 
@@ -116,6 +121,8 @@ private:
 	uORB_Zenoh_Publisher **_zenoh_publishers = nullptr;
 	int _sub_count;
 	Zenoh_Subscriber **_zenoh_subscribers = nullptr;
+
+	Zenoh_Timesync *_timesync = nullptr;
 
 	z_owned_session_t _s;
 	z_owned_liveliness_token_t _node_token;

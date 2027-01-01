@@ -42,6 +42,7 @@
 #pragma once
 
 #include "zenoh_subscriber.hpp"
+#include "timestamp_offset.hpp"
 #include <uORB/topics/input_rc.h>
 #include <uORB/PublicationMulti.hpp>
 #include <uORB/topics/actuator_outputs.h>
@@ -51,10 +52,13 @@ class uORB_Zenoh_Subscriber : public Zenoh_Subscriber
 {
 public:
 	// d_instance: < (default if not in CSV) if we should create a new instance (safe), nonzero if we should use the 0 instance
-	uORB_Zenoh_Subscriber(const orb_metadata *meta, const uint32_t *ops, int d_instance) :
+	// timestamp_sample_offset: offset of timestamp_sample in the uORB struct, -1 if none
+	uORB_Zenoh_Subscriber(const orb_metadata *meta, const uint32_t *ops, int d_instance,
+			      int16_t timestamp_sample_offset = -1) :
 		Zenoh_Subscriber(),
 		_uorb_meta{meta},
-		_cdr_ops(ops)
+		_cdr_ops(ops),
+		_timestamp_sample_offset(timestamp_sample_offset)
 	{
 		if (d_instance < 0) { // default=-1; allocate a new instance
 			int instance;
@@ -115,9 +119,9 @@ public:
 			dds_stream_read(&is, data, &dds_allocator, _cdr_ops);
 		}
 
-		// As long as we don't have timesynchronization between Zenoh nodes
-		// we've to manually set the timestamp
-		fix_timestamp(data);
+		// Publication time as timestamp, timestamp_sample from peer time to PX4 time
+		zenoh_timestamps::to_px4_time(reinterpret_cast<uint8_t *>(data), _timestamp_sample_offset,
+					      zenoh_timestamps::time_offset.load(), hrt_absolute_time());
 
 		// ORB_ID::input_rc needs additional timestamp fixup
 		if (static_cast<ORB_ID>(_uorb_meta->o_id) == ORB_ID::input_rc) {
@@ -126,12 +130,6 @@ public:
 
 		orb_publish(_uorb_meta, _uorb_pub_handle, &data);
 	};
-
-	void fix_timestamp(char *data)
-	{
-		hrt_abstime now = hrt_absolute_time();
-		memcpy(data, &now, sizeof(hrt_abstime));
-	}
 
 	void print() override
 	{
@@ -149,5 +147,6 @@ private:
 	const orb_metadata *_uorb_meta;
 	orb_advert_t _uorb_pub_handle;
 	const uint32_t *_cdr_ops;
+	const int16_t _timestamp_sample_offset;
 	perf_counter_t _payload_drop_perf{perf_alloc(PC_COUNT, "zenoh: rx invalid size")};
 };

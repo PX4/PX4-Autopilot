@@ -4,6 +4,15 @@ parameters:
     - group: Zenoh
       definitions:
 
+        ZENOH_SYNCT:
+            description:
+                short: Enable Zenoh timestamp synchronization
+                long: Estimates the offset to the time of a Zenoh peer that answers /fmu/out/timesync_request on /fmu/in/timesync_response. The timestamp and timestamp_sample of published messages are converted to the peer time, and the timestamp_sample of received messages to PX4 time. The timestamp of received messages is always the time PX4 publishes them to uORB.
+            category: System
+            type: boolean
+            reboot_required: true
+            default: 1
+
         ZENOH_ENABLE:
             description:
                 short: Enable Zenoh
