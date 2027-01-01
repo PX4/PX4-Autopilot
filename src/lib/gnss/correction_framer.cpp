@@ -122,6 +122,12 @@ CorrectionFramer::Probe CorrectionFramer::probeUbx(size_t *frame_len) const
 		return Probe::NeedMoreData;
 	}
 
+	// Only AssistNow MGA is carried on the correction stream; receiver commands
+	// (CFG/MON/...) must not be framed as correction data.
+	if (_buffer[2] != UBX_CLASS_MGA) {
+		return Probe::InvalidHeader;
+	}
+
 	const size_t payload_len = static_cast<size_t>(_buffer[4]) |
 				   (static_cast<size_t>(_buffer[5]) << 8);
 
