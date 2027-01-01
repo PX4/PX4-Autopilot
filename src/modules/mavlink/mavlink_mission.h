@@ -112,6 +112,7 @@ public:
 	void check_active_mission(void);
 
 private:
+	friend class MavlinkManualControlTest;
 	friend class MavlinkMissionManagerTest;
 
 	enum MAVLINK_WPM_STATES _state {MAVLINK_WPM_STATE_IDLE};	///< Current state

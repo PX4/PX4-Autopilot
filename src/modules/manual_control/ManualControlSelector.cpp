@@ -33,6 +33,8 @@
 
 #include "ManualControlSelector.hpp"
 
+#include <px4_platform_common/defines.h>
+
 void ManualControlSelector::updateValidityOfChosenInput(uint64_t now)
 {
 	if (!isInputValid(_setpoint, now)) {
@@ -111,7 +113,12 @@ bool ManualControlSelector::isInputValid(const manual_control_setpoint_s &input,
 		break;
 	}
 
-	return sample_newer_than_timeout && input.valid && match;
+	const bool primary_axes_finite = PX4_ISFINITE(input.roll)
+					 && PX4_ISFINITE(input.pitch)
+					 && PX4_ISFINITE(input.yaw)
+					 && PX4_ISFINITE(input.throttle);
+
+	return sample_newer_than_timeout && input.valid && primary_axes_finite && match;
 }
 
 manual_control_setpoint_s &ManualControlSelector::setpoint()

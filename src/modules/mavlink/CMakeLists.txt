@@ -225,6 +225,18 @@ px4_add_functional_gtest(SRC MavlinkAltitudeTest.cpp
 	LINKLIBS mavlink_c
 	)
 
+px4_add_functional_gtest(SRC MavlinkManualControlTest.cpp
+	INCLUDES
+		${MAVLINK_LIBRARY_DIR}
+		${MAVLINK_LIBRARY_DIR}/${CONFIG_MAVLINK_DIALECT}
+		${MAVLINK_LIBRARY_DIR}/${MAVLINK_DIALECT_UAVIONIX}
+	COMPILE_FLAGS
+		-Wno-address-of-packed-member # TODO: fix in c_library_v2
+		-Wno-cast-align # TODO: fix
+	LINKLIBS
+		modules__mavlink
+	)
+
 px4_add_functional_gtest(SRC MavlinkMissionManagerTest.cpp
 	INCLUDES
 		${MAVLINK_LIBRARY_DIR}
