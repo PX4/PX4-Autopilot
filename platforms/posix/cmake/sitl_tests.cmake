@@ -133,6 +133,17 @@ foreach(cmd_name ${test_cmds})
 	set_tests_properties(posix_${cmd_name} PROPERTIES PASS_REGULAR_EXPRESSION "Exiting NOW.")
 endforeach()
 
+# All of the above start PX4 instance 0, so they must not run concurrently under `ctest -j`.
+# gtests can run alongside them.
+set(px4_instance_tests dyn sitl-imu_filtering)
+foreach(test_name ${tests} ${cmd_tests})
+	list(APPEND px4_instance_tests sitl-${test_name})
+endforeach()
+foreach(cmd_name ${test_cmds})
+	list(APPEND px4_instance_tests posix_${cmd_name})
+endforeach()
+set_tests_properties(${px4_instance_tests} PROPERTIES RESOURCE_LOCK px4_instance)
+
 
 if(CMAKE_BUILD_TYPE STREQUAL Coverage)
 	setup_target_for_coverage(test_coverage "${CMAKE_CTEST_COMMAND} --output-on-failure -T Test" tests)

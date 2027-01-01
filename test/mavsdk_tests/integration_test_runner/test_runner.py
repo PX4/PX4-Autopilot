@@ -43,6 +43,10 @@ class TesterInterface:
         """Get a directory name to be used as rootfs dir in PX4 inside the build directory"""
         raise NotImplementedError
 
+    def px4_instance(self) -> int:
+        """PX4 instance number, non-zero to run next to other PX4 instances"""
+        return 0
+
 
 class Tester:
     # Markers of reports from ASan, LSan, TSan and UBSan. A test case fails
@@ -382,7 +386,8 @@ class Tester:
                 self.debugger,
                 self.verbose,
                 self.build_dir,
-                self.tester_interface.rootfs_base_dirname())
+                self.tester_interface.rootfs_base_dirname(),
+                self.tester_interface.px4_instance())
             for env_key in test.get('env', []):
                 px4_runner.env[env_key] = str(test['env'][env_key])
             self.active_runners.append(px4_runner)

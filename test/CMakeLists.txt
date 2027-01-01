@@ -15,9 +15,11 @@ else()
     set(TESTFILTERARG "")
 endif()
 
+cmake_host_system_information(RESULT test_jobs QUERY NUMBER_OF_LOGICAL_CORES)
+
 add_custom_target(test_results
         # antlr4_tests_NOT_BUILT gets added by fuzztest
-        COMMAND GTEST_COLOR=1 ${CMAKE_CTEST_COMMAND} --output-on-failure -T Test
+        COMMAND GTEST_COLOR=1 ${CMAKE_CTEST_COMMAND} --output-on-failure -T Test -j ${test_jobs}
                 ${TESTFILTERARG} ${TESTFILTER} --exclude-regex "antlr4_tests_NOT_BUILT"
         DEPENDS
         px4
