@@ -455,7 +455,7 @@ bool Logger::request_stop_static()
 	return true;
 }
 
-bool Logger::copy_if_updated(int sub_idx, void *buffer, bool try_to_subscribe)
+bool Logger::copy_if_updated(int sub_idx, void *buffer, bool try_to_subscribe, hrt_abstime now)
 {
 	LoggerSubscription &sub = _subscriptions[sub_idx];
 
@@ -476,7 +476,8 @@ bool Logger::copy_if_updated(int sub_idx, void *buffer, bool try_to_subscribe)
 				_message_gaps++;
 			}
 
-		} else {
+		} else if (sub.interval_elapsed(now)) {
+			// most topics are not due in most loops: do not read the clock for each of them
 			updated = sub.update(buffer);
 		}
 
@@ -791,7 +792,7 @@ void Logger::run()
 							      ? math::min<unsigned>(sub.get_topic()->o_queue, MAX_QUEUED_MESSAGES_PER_LOOP) : 1;
 
 				for (unsigned n = 0; (n < max_messages)
-				     && copy_if_updated(sub_idx, _msg_buffer + sizeof(ulog_message_data_s), try_to_subscribe); n++) {
+				     && copy_if_updated(sub_idx, _msg_buffer + sizeof(ulog_message_data_s), try_to_subscribe, loop_time); n++) {
 					// each message consists of a header followed by an orb data object
 					const size_t msg_size = sizeof(ulog_message_data_s) + sub.get_topic()->o_size_no_padding;
 					const uint16_t write_msg_size = static_cast<uint16_t>(msg_size - ULOG_MSG_HEADER_LEN);

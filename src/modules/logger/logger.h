@@ -302,7 +302,7 @@ private:
 	void write_changed_parameters(LogType type);
 	void write_events_file(LogType type);
 
-	inline bool copy_if_updated(int sub_idx, void *buffer, bool try_to_subscribe);
+	inline bool copy_if_updated(int sub_idx, void *buffer, bool try_to_subscribe, hrt_abstime now);
 
 	/**
 	 * Write exactly one ulog message to the logger and handle dropouts.

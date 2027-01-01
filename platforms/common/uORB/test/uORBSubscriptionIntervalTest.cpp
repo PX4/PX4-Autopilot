@@ -119,5 +119,27 @@ TEST_F(uORBSubscriptionIntervalTest, intervalGatesUpdates)
 	EXPECT_FALSE(sub.updated());
 }
 
+TEST_F(uORBSubscriptionIntervalTest, intervalElapsedAtGivenTime)
+{
+	static constexpr uint32_t interval_us = 200000;
+	static constexpr hrt_abstime last_update = 10000000000; // does not fit in 32 bits
+
+	uORB::SubscriptionInterval sub{ORB_ID(orb_test), interval_us};
+	sub.set_last_update(last_update);
+
+	EXPECT_FALSE(sub.interval_elapsed(last_update));
+	EXPECT_FALSE(sub.interval_elapsed(last_update + interval_us - 1));
+	EXPECT_TRUE(sub.interval_elapsed(last_update + interval_us));
+	EXPECT_TRUE(sub.interval_elapsed(last_update + interval_us + 1));
+
+	// a time taken before the last update must not wrap
+	EXPECT_FALSE(sub.interval_elapsed(last_update - 1));
+
+	// no interval: always due
+	sub.set_interval_us(0);
+	EXPECT_TRUE(sub.interval_elapsed(last_update - 1));
+	EXPECT_TRUE(sub.interval_elapsed(last_update));
+}
+
 } // namespace test
 } // namespace uORB
