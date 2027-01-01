@@ -1370,3 +1370,45 @@ TEST_F(CollisionPreventionTest, enterData)
 	EXPECT_TRUE(cp.test_enterData(16, 30.f, 1.5f)); //longer range, reading in range
 	EXPECT_TRUE(cp.test_enterData(16, 30.f, 31.f)); //longer range, reading out of range
 }
+
+TEST_F(CollisionPreventionTest, obstacleBelowMinDistance)
+{
+	// GIVEN: a collision prevention instance that keeps 2 m distance
+	TestCollisionPrevention cp;
+	const float cp_dist = 2.f;
+	param_set(param_handle(px4::params::CP_DIST), &cp_dist);
+	cp.paramsChanged();
+
+	vehicle_attitude_s attitude{};
+	attitude.timestamp = hrt_absolute_time();
+	attitude.q[0] = 1.f;
+
+	// AND: an obstacle in front that is closer than the sensor's minimum distance, no data anywhere else
+	obstacle_distance_s message{};
+	message.timestamp = hrt_absolute_time();
+	message.frame = message.MAV_FRAME_BODY_FRD;
+	message.increment = 5.f;
+	message.min_distance = 20;
+	message.max_distance = 1000;
+
+	for (uint16_t &distance : message.distances) {
+		distance = UINT16_MAX;
+	}
+
+	message.distances[71] = message.distances[0] = message.distances[1] = 15;
+
+	orb_advert_t obstacle_distance_pub = orb_advertise(ORB_ID(obstacle_distance), &message);
+	orb_advert_t vehicle_attitude_pub = orb_advertise(ORB_ID(vehicle_attitude), &attitude);
+
+	// WHEN: we fly towards the obstacle
+	Vector2f setpoint(1.f, 0.f);
+	cp.modifySetpoint(setpoint, Vector2f(1.f, 0.f));
+
+	orb_unadvertise(obstacle_distance_pub);
+	orb_unadvertise(vehicle_attitude_pub);
+
+	// THEN: the setpoint is finite and points away from the obstacle
+	EXPECT_TRUE(setpoint.isAllFinite());
+	EXPECT_LT(setpoint(0), 0.f);
+	EXPECT_NEAR(setpoint(1), 0.f, 1e-4f);
+}
