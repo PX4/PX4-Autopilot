@@ -2923,8 +2923,10 @@ MavlinkReceiver::publish_hil_battery()
 	hil_battery_status.connected = true;
 	hil_battery_status.time_remaining_s = NAN;
 
-	for (auto cell_count = 0; cell_count < hil_battery_status.cell_count; cell_count++) {
-		hil_battery_status.voltage_cell_v[cell_count] = cells_v;
+	static constexpr int cell_slots = sizeof(hil_battery_status.voltage_cell_v) / sizeof(hil_battery_status.voltage_cell_v[0]);
+
+	for (int cell = 0; cell < math::min((int)hil_battery_status.cell_count, cell_slots); cell++) {
+		hil_battery_status.voltage_cell_v[cell] = cells_v;
 	}
 
 	publish_battery_status(mavlink_system.compid, hil_battery_status);
