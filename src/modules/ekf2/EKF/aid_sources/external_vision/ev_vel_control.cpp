@@ -105,7 +105,7 @@ void Ekf::controlEvVelFusion(ExternalVisionVel &ev, const bool common_starting_c
 					stopEvVelFusion();
 				}
 
-			} else if (isHeightResetRequired()) {
+			} else if (quality_sufficient && isHeightResetRequired()) {
 				ev.resetVerticalVelocity();
 			}
 

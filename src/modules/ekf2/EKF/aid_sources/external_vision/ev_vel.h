@@ -68,7 +68,7 @@ public:
 		_ekf.resetVelocityTo(_measurement, _measurement_var);
 	}
 
-	void resetVerticalVelocity()
+	virtual void resetVerticalVelocity()
 	{
 		_ekf.resetVerticalVelocityTo(_measurement(2), _measurement_var(2));
 	}
@@ -111,7 +111,7 @@ public:
 		_ekf.resetVelocityTo(_ekf._R_to_earth * _measurement, measurement_variance_ekf_frame);
 	}
 
-	void resetVerticalVelocity()
+	void resetVerticalVelocity() override
 	{
 		const matrix::SquareMatrix3f rotated_variance = _ekf._R_to_earth * matrix::diag(
 					_measurement_var) * _ekf._R_to_earth.transpose();
