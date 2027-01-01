@@ -165,8 +165,9 @@ void PositionControl::_velocityControl(const float dt)
 	const float thrust_sp_xy_norm = thrust_sp_xy.norm();
 	const float thrust_max_squared = math::sq(_lim_thr_max);
 
-	// Determine how much vertical thrust is left keeping horizontal margin
-	const float allocated_horizontal_thrust = math::min(thrust_sp_xy_norm, _lim_thr_xy_margin);
+	// Reserve only horizontal thrust achievable at maximum thrust within the tilt limit.
+	const float max_horizontal_margin = _lim_thr_max * sinf(_lim_tilt);
+	const float allocated_horizontal_thrust = math::min(thrust_sp_xy_norm, _lim_thr_xy_margin, max_horizontal_margin);
 	const float thrust_z_max_squared = thrust_max_squared - math::sq(allocated_horizontal_thrust);
 
 	// Saturate maximal vertical thrust
