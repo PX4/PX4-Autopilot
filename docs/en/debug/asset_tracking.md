@@ -56,6 +56,12 @@ Device information is published in a round-robin fashion for each detected devic
 Devices with multiple sensors (e.g., a CAN GPS/magnetometer combo module like the HERE4) register separate device information entries for each capability.
 Each entry shares the same serial number and base metadata but has a different `device_id` corresponding to the specific sensor capability.
 
+### Other DroneCAN Nodes
+
+A DroneCAN node that PX4 takes no sensor, battery or ESC data from is listed with the type `DEVICE_TYPE_GENERIC`.
+This includes a node whose data is turned off with a `UAVCAN_SUB_*` parameter.
+Its `device_id` contains the node ID.
+
 ## Flight Log Analysis
 
 Device information is automatically logged to flight logs.
