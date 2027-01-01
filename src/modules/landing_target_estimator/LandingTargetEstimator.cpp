@@ -1,6 +1,6 @@
 /****************************************************************************
  *
- *   Copyright (c) 2013-2018 PX4 Development Team. All rights reserved.
+ *   Copyright (c) 2013-2026 PX4 Development Team. All rights reserved.
  *
  * Redistribution and use in source and binary forms, with or without
  * modification, are permitted provided that the following conditions
@@ -45,41 +45,58 @@
 
 #include "LandingTargetEstimator.h"
 
-#define SEC2USEC 1000000.0f
-
 namespace landing_target_estimator
 {
 
-LandingTargetEstimator::LandingTargetEstimator()
+ModuleBase::Descriptor LandingTargetEstimator::desc{task_spawn, custom_command, print_usage};
+
+LandingTargetEstimator::LandingTargetEstimator(TargetSource source) :
+	ModuleParams(nullptr),
+	ScheduledWorkItem(MODULE_NAME, px4::wq_configurations::nav_and_controllers),
+	_source(source)
 {
-	_paramHandle.acc_unc = param_find("LTEST_ACC_UNC");
-	_paramHandle.meas_unc = param_find("LTEST_MEAS_UNC");
-	_paramHandle.pos_unc_init = param_find("LTEST_POS_UNC_IN");
-	_paramHandle.vel_unc_init = param_find("LTEST_VEL_UNC_IN");
-	_paramHandle.mode = param_find("LTEST_MODE");
-	_paramHandle.scale_x = param_find("LTEST_SCALE_X");
-	_paramHandle.scale_y = param_find("LTEST_SCALE_Y");
-	_paramHandle.sensor_yaw = param_find("LTEST_SENS_ROT");
-	_paramHandle.offset_x = param_find("LTEST_SENS_POS_X");
-	_paramHandle.offset_y = param_find("LTEST_SENS_POS_Y");
-	_paramHandle.offset_z = param_find("LTEST_SENS_POS_Z");
-	_check_params(true);
+}
+
+bool LandingTargetEstimator::init()
+{
+	ScheduleOnInterval(20_ms); // 50 Hz, same rate as the previous task loop
+	return true;
+}
+
+const char *LandingTargetEstimator::source_name(TargetSource source)
+{
+	return (source == TargetSource::Uwb) ? "uwb" : "irlock";
+}
+
+void LandingTargetEstimator::Run()
+{
+	if (should_exit()) {
+		ScheduleClear();
+		exit_and_cleanup(desc);
+		return;
+	}
+
+	if (_parameter_update_sub.updated()) {
+		parameter_update_s pupdate;
+		_parameter_update_sub.copy(&pupdate);
+		updateParams();
+	}
+
+	update();
 }
 
 void LandingTargetEstimator::update()
 {
-	_check_params(false);
-
 	_update_topics();
 
 	/* predict */
 	if (_estimator_initialized) {
 		if (hrt_absolute_time() - _last_update > landing_target_estimator_TIMEOUT_US) {
-			PX4_INFO("Lost sight of Marker");
+			PX4_INFO("target lost, filter reset");
 			_estimator_initialized = false;
 
 		} else {
-			float dt = (hrt_absolute_time() - _last_predict) / SEC2USEC;
+			const float dt = (hrt_absolute_time() - _last_predict) * 1e-6f; // [us] to [s]
 
 			// predict target position with the help of accel data
 			matrix::Vector3f a{_vehicle_acceleration.xyz};
@@ -93,28 +110,28 @@ void LandingTargetEstimator::update()
 				a.zero();
 			}
 
-			_kalman_filter_x.predict(dt, -a(0), _params.acc_unc);
-			_kalman_filter_y.predict(dt, -a(1), _params.acc_unc);
+			_kalman_filter_x.predict(dt, -a(0), _param_ltest_acc_unc.get());
+			_kalman_filter_y.predict(dt, -a(1), _param_ltest_acc_unc.get());
 
 			_last_predict = hrt_absolute_time();
 		}
 	}
 
-	if (!_new_irlockReport) {
+	if (!_new_measurement) {
 		// nothing to do
 		return;
 	}
 
 	// mark this sensor measurement as consumed
-	_new_irlockReport = false;
+	_new_measurement = false;
 
 
 	if (!_estimator_initialized) {
 		float vx_init = _vehicleLocalPosition.v_xy_valid ? -_vehicleLocalPosition.vx : 0.f;
 		float vy_init = _vehicleLocalPosition.v_xy_valid ? -_vehicleLocalPosition.vy : 0.f;
 		PX4_INFO("Init %.2f %.2f", (double)vx_init, (double)vy_init);
-		_kalman_filter_x.init(_target_position_report.rel_pos_x, vx_init, _params.pos_unc_init, _params.vel_unc_init);
-		_kalman_filter_y.init(_target_position_report.rel_pos_y, vy_init, _params.pos_unc_init, _params.vel_unc_init);
+		_kalman_filter_x.init(_target_position_report.rel_pos_x, vx_init, _param_ltest_pos_unc_in.get(), _param_ltest_vel_unc_in.get());
+		_kalman_filter_y.init(_target_position_report.rel_pos_y, vy_init, _param_ltest_pos_unc_in.get(), _param_ltest_vel_unc_in.get());
 
 		_estimator_initialized = true;
 		_last_update = hrt_absolute_time();
@@ -122,7 +139,8 @@ void LandingTargetEstimator::update()
 
 	} else {
 		// update
-		const float measurement_uncertainty = _params.meas_unc * _dist_z * _dist_z;
+		// variance is computed per measurement by the selected source (IR-LOCK or UWB)
+		const float measurement_uncertainty = _target_position_report.variance;
 		bool update_x = _kalman_filter_x.update(_target_position_report.rel_pos_x, measurement_uncertainty);
 		bool update_y = _kalman_filter_y.update(_target_position_report.rel_pos_y, measurement_uncertainty);
 
@@ -148,7 +166,7 @@ void LandingTargetEstimator::update()
 			_kalman_filter_y.getState(y, yvel);
 			_kalman_filter_y.getCovariance(covy, covy_v);
 
-			_target_pose.is_static = (_params.mode == TargetMode::Stationary);
+			_target_pose.is_static = (static_cast<TargetMode>(_param_ltest_mode.get()) == TargetMode::Stationary);
 
 			_target_pose.rel_pos_valid = true;
 			_target_pose.rel_vel_valid = true;
@@ -195,92 +213,113 @@ void LandingTargetEstimator::update()
 	}
 }
 
-void LandingTargetEstimator::_check_params(const bool force)
-{
-	if (_parameter_update_sub.updated() || force) {
-		parameter_update_s pupdate;
-		_parameter_update_sub.copy(&pupdate);
-
-		_update_params();
-	}
-}
-
 void LandingTargetEstimator::_update_topics()
 {
 	_vehicleLocalPosition_valid = _vehicleLocalPositionSub.update(&_vehicleLocalPosition);
 	_vehicleAttitude_valid = _attitudeSub.update(&_vehicleAttitude);
 	_vehicle_acceleration_valid = _vehicle_acceleration_sub.update(&_vehicle_acceleration);
 
+	// Only the target source selected at start-up is read (no implicit priority between sources)
+	if (_source == TargetSource::Uwb) {
+		_update_uwb();
 
-	if (_irlockReportSub.update(&_irlockReport)) { //
-		_new_irlockReport = true;
-
-		if (!_vehicleAttitude_valid || !_vehicleLocalPosition_valid || !_vehicleLocalPosition.dist_bottom_valid) {
-			// don't have the data needed for an update
-			return;
-		}
-
-		if (!PX4_ISFINITE(_irlockReport.pos_y) || !PX4_ISFINITE(_irlockReport.pos_x)) {
-			return;
-		}
-
-		matrix::Vector<float, 3> sensor_ray; // ray pointing towards target in body frame
-		sensor_ray(0) = _irlockReport.pos_x * _params.scale_x; // forward
-		sensor_ray(1) = _irlockReport.pos_y * _params.scale_y; // right
-		sensor_ray(2) = 1.0f;
-
-		// rotate unit ray according to sensor orientation
-		_S_att = get_rot_matrix(_params.sensor_yaw);
-		sensor_ray = _S_att * sensor_ray;
-
-		// rotate the unit ray into the navigation frame
-		matrix::Quaternion<float> q_att(&_vehicleAttitude.q[0]);
-		_R_att = matrix::Dcm<float>(q_att);
-		sensor_ray = _R_att * sensor_ray;
-
-		if (fabsf(sensor_ray(2)) < 1e-6f) {
-			// z component of measurement unsafe, don't use this measurement
-			return;
-		}
-
-		_dist_z = _vehicleLocalPosition.dist_bottom - _params.offset_z;
-
-		// scale the ray s.t. the z component has length of _uncertainty_scale
-		_target_position_report.timestamp = _irlockReport.timestamp;
-		_target_position_report.rel_pos_x = sensor_ray(0) / sensor_ray(2) * _dist_z;
-		_target_position_report.rel_pos_y = sensor_ray(1) / sensor_ray(2) * _dist_z;
-		_target_position_report.rel_pos_z = _dist_z;
-
-		// Adjust relative position according to sensor offset
-		_target_position_report.rel_pos_x += _params.offset_x;
-		_target_position_report.rel_pos_y += _params.offset_y;
-
-		_new_irlockReport = true;
+	} else {
+		_update_irlock();
 	}
 }
 
-void LandingTargetEstimator::_update_params()
+void LandingTargetEstimator::_update_irlock()
 {
-	param_get(_paramHandle.acc_unc, &_params.acc_unc);
-	param_get(_paramHandle.meas_unc, &_params.meas_unc);
-	param_get(_paramHandle.pos_unc_init, &_params.pos_unc_init);
-	param_get(_paramHandle.vel_unc_init, &_params.vel_unc_init);
+	if (!_irlockReportSub.update(&_irlockReport)) {
+		return;
+	}
 
-	int32_t mode = 0;
-	param_get(_paramHandle.mode, &mode);
-	_params.mode = (TargetMode)mode;
+	if (!_vehicleAttitude_valid || !_vehicleLocalPosition_valid || !_vehicleLocalPosition.dist_bottom_valid) {
+		// don't have the data needed for an update
+		return;
+	}
 
-	param_get(_paramHandle.scale_x, &_params.scale_x);
-	param_get(_paramHandle.scale_y, &_params.scale_y);
+	if (!PX4_ISFINITE(_irlockReport.pos_y) || !PX4_ISFINITE(_irlockReport.pos_x)) {
+		return;
+	}
 
-	int32_t sensor_yaw = 0;
-	param_get(_paramHandle.sensor_yaw, &sensor_yaw);
-	_params.sensor_yaw = static_cast<enum Rotation>(sensor_yaw);
+	matrix::Vector<float, 3> sensor_ray; // ray pointing towards target in body frame
+	sensor_ray(0) = _irlockReport.pos_x * _param_ltest_scale_x.get(); // forward
+	sensor_ray(1) = _irlockReport.pos_y * _param_ltest_scale_y.get(); // right
+	sensor_ray(2) = 1.0f;
 
-	param_get(_paramHandle.offset_x, &_params.offset_x);
-	param_get(_paramHandle.offset_y, &_params.offset_y);
-	param_get(_paramHandle.offset_z, &_params.offset_z);
+	// rotate unit ray according to sensor orientation
+	_S_att = get_rot_matrix(static_cast<enum Rotation>(_param_ltest_sens_rot.get()));
+	sensor_ray = _S_att * sensor_ray;
+
+	// rotate the unit ray into the navigation frame
+	matrix::Quaternion<float> q_att(&_vehicleAttitude.q[0]);
+	_R_att = matrix::Dcm<float>(q_att);
+	sensor_ray = _R_att * sensor_ray;
+
+	if (fabsf(sensor_ray(2)) < min_irlock_ray_z) {
+		// z component of measurement unsafe, don't use this measurement
+		return;
+	}
+
+	_dist_z = _vehicleLocalPosition.dist_bottom - _param_ltest_sens_pos_z.get();
+
+	// scale the ray so that its down component is equal to the height above the target
+	_target_position_report.timestamp = _irlockReport.timestamp;
+	_target_position_report.rel_pos_x = sensor_ray(0) / sensor_ray(2) * _dist_z;
+	_target_position_report.rel_pos_y = sensor_ray(1) / sensor_ray(2) * _dist_z;
+	_target_position_report.rel_pos_z = _dist_z;
+
+	// Adjust relative position according to sensor offset
+	_target_position_report.rel_pos_x += _param_ltest_sens_pos_x.get();
+	_target_position_report.rel_pos_y += _param_ltest_sens_pos_y.get();
+
+	// angular measurement noise (tan(rad)^2) scaled by the height above the target
+	_target_position_report.variance = _param_ltest_meas_unc.get() * _dist_z * _dist_z;
+
+	_new_measurement = true;
 }
 
+void LandingTargetEstimator::_update_uwb()
+{
+	if (!_sensorUwbSub.update(&_sensorUwb)) {
+		return;
+	}
+
+	if (!_vehicleAttitude_valid || !_vehicleLocalPosition_valid) {
+		// don't have the data needed for an update
+		return;
+	}
+
+	const float r = _sensorUwb.distance;
+
+	// Mount rotation (sensor frame to body frame) and antenna lever arm (body frame).
+	// orientation is limited to the valid Rotation range by the UWB_SENS_ROT parameter of the driver.
+	const matrix::Dcmf R_mount = get_rot_matrix(static_cast<enum Rotation>(_sensorUwb.orientation));
+	const matrix::Vector3f lever_arm{_sensorUwb.offset_x, _sensorUwb.offset_y, _sensorUwb.offset_z};
+
+	// Range and angle of arrival to the target position in body FRD (frames and signs: UwbTargetGeometry.hpp)
+	matrix::Vector3f p_body;
+
+	if (!uwbTargetPositionBody(r, _sensorUwb.aoa_azimuth_dev, _sensorUwb.aoa_elevation_dev, max_uwb_aoa_angle_degree,
+				   R_mount, lever_arm, p_body)) {
+		PX4_DEBUG("UWB sample rejected (not finite or outside the angle range)");
+		return;
+	}
+
+	// Rotate into the navigation frame (NED)
+	const matrix::Dcmf R_att{matrix::Quatf(_vehicleAttitude.q)};
+	const matrix::Vector3f p_ned = R_att * p_body;
+
+	_target_position_report.timestamp = _sensorUwb.timestamp;
+	_target_position_report.rel_pos_x = p_ned(0);
+	_target_position_report.rel_pos_y = p_ned(1);
+	_target_position_report.rel_pos_z = p_ned(2);
+
+	// angular measurement noise (tan(rad)^2) scaled by the UWB range
+	_target_position_report.variance = _param_ltest_meas_unc.get() * r * r;
+
+	_new_measurement = true;
+}
 
 } // namespace landing_target_estimator

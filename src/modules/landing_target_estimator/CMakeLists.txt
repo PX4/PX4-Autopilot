@@ -42,4 +42,7 @@ px4_add_module(
 	MODULE_CONFIG
 		landing_target_estimator_params.yaml
 	DEPENDS
+		conversion
 	)
+
+px4_add_unit_gtest(SRC UwbTargetGeometryTest.cpp LINKLIBS conversion)
