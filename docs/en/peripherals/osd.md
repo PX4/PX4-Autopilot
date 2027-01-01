@@ -97,6 +97,8 @@ This was common on older F4-class FCs such as OmnibusF4SD and is largely superse
 
 No external wiring is required on boards that include the chip; to enable it, set [`OSD_ATXXXX_CFG`](../advanced_config/parameter_reference.md#OSD_ATXXXX_CFG) to `1` (NTSC) or `2` (PAL) and reboot.
 
+With the [VTX driver](../vtx/index.md), the VTX band and channel can be changed from the sticks through an [OSD menu](../vtx/index.md#osd-stick-menu).
+
 ## See also
 
 - [Parameter Reference > OSD](../advanced_config/parameter_reference.md#osd) — all OSD parameters.

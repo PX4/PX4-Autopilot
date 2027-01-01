@@ -38,5 +38,6 @@ px4_add_module(
 	MODULE_CONFIG
 		params.yaml
 	DEPENDS
+		vtx_menu
 		px4_work_queue
 	)

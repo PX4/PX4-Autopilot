@@ -229,6 +229,37 @@ The transmitter can send band, channel, frequency, power level, and pit mode set
 The MSP integration allows seamless VTX control from transmitters that support VTX configuration via Lua scripts or built-in VTX menus without requiring additional hardware switches.
 :::
 
+## OSD Stick Menu
+
+On boards with an [ATXXXX analog OSD](../peripherals/osd.md#atxxxx-analog-osd), the band and channel can be changed from the transmitter sticks while watching the video, like the Betaflight OSD menu.
+The menu is built in when both the `atxxxx` and the `vtx` drivers are, unless the `OSD_ATXXXX_VTX_MENU` Kconfig option is turned off.
+
+To open it, the vehicle must be disarmed with a live RC link.
+Hold the throttle stick at its centre, yaw fully left and pitch fully forward for one second.
+With the throttle at its centre, this cannot be mistaken for the stick arming gesture.
+
+| Stick           | Action                                                    |
+| --------------- | --------------------------------------------------------- |
+| Pitch forward   | Move the cursor up                                        |
+| Pitch back      | Move the cursor down                                      |
+| Roll left/right | Change the band or channel the cursor is on               |
+| Roll right      | On `APPLY`: ask for confirmation, then save the selection |
+| Roll right      | On `EXIT`: close the menu                                 |
+
+Each action needs the sticks back at the centre before the next one, so a held stick acts only once.
+
+Only the band/channel pairs that have a frequency in the [VTX table](#frequency-table-configuration) can be selected.
+Nothing is changed until `APPLY` is confirmed with a second roll to the right.
+The menu then shows `OK` only once the VTX driver has read the new setting back from the VTX, and a failure otherwise.
+
+To close it, pull the throttle stick down with the other sticks centred and hold for one second, or select `EXIT`.
+It also closes at once, dropping any unsaved selection, when the vehicle arms, when the RC link is lost, or after a minute without input.
+
+:::note
+The menu sets `VTX_BAND` and `VTX_CHANNEL`.
+It refuses to save while `VTX_MAP_CONFIG` lets an AUX channel set the band and channel, and while `VTX_FREQUENCY` is not `0`.
+:::
+
 ## Build Configuration
 
 Both the VTX driver and VTX table support are configured via Kconfig options.
@@ -238,6 +269,7 @@ Key configuration options:
 - `VTX_CRSF_MSP_SUPPORT`: Enables CRSF MSP command support (default: disabled)
 - `VTXTABLE_CONFIG_FILE`: File path for persistent configuration (default: `/fs/microsd/vtx_config`)
 - `VTXTABLE_AUX_MAP`: Enables AUX channel mapping (default: disabled)
+- `OSD_ATXXXX_VTX_MENU`: Enables the [OSD stick menu](#osd-stick-menu) (default: enabled with the `atxxxx` and `vtx` drivers)
 
 ## Parameter Reference
 

@@ -52,6 +52,25 @@
 #include <uORB/topics/vehicle_local_position.h>
 #include <uORB/topics/vehicle_status.h>
 
+#if defined(CONFIG_OSD_ATXXXX_VTX_MENU)
+#include <lib/vtx/VtxChannelWriter.hpp>
+#include <lib/vtx/VtxMenu.hpp>
+#include <lib/vtx/VtxMenuScreen.hpp>
+#include <uORB/topics/manual_control_setpoint.h>
+#include <uORB/topics/vtx.h>
+
+/// VTX_BAND, VTX_CHANNEL and VTX_FREQUENCY of the VTX driver
+class VtxSettingStore final : public vtx::VtxChannelWriter::SettingStore
+{
+public:
+	bool get(vtx::VtxChannelWriter::Setting setting, int32_t *value) override;
+	bool set(vtx::VtxChannelWriter::Setting setting, int32_t value) override;
+
+private:
+	static param_t handle(vtx::VtxChannelWriter::Setting setting);
+};
+#endif
+
 #define OSD_SPI_BUS_SPEED (2000000L) /*  2 MHz  */
 
 #define DIR_READ(a) ((a) | (1 << 7))
@@ -105,6 +124,40 @@ private:
 
 	int update_topics();
 	int update_screen();
+
+#if defined(CONFIG_OSD_ATXXXX_VTX_MENU)
+	vtx::VtxMenu::VtxReport vtx_report() const;
+	void update_vtx_menu();
+	void open_vtx_menu();
+	void apply_vtx_menu();
+
+	/// The menu draws through add_character_to_screen()
+	class VtxMenuDisplay final : public vtx::VtxMenuScreen::Display
+	{
+	public:
+		explicit VtxMenuDisplay(OSDatxxxx &osd) : _osd(osd) {}
+		bool put(char c, uint8_t x, uint8_t y) override { return _osd.add_character_to_screen(c, x, y) == PX4_OK; }
+
+	private:
+		OSDatxxxx &_osd;
+	};
+
+	vtx::VtxMenu _vtx_menu{};
+	VtxMenuDisplay _vtx_menu_display{*this};
+	vtx::VtxMenuScreen _vtx_menu_screen{_vtx_menu_display, OSD_CHARS_PER_ROW};
+	VtxSettingStore _vtx_setting_store{};
+	vtx::VtxChannelWriter _vtx_writer{_vtx_setting_store};
+
+	uORB::Subscription _manual_control_setpoint_sub{ORB_ID(manual_control_setpoint)};
+	uORB::Subscription _vtx_sub{ORB_ID(vtx)};
+
+	manual_control_setpoint_s _manual_control{};
+	vtx_s _vtx{};
+	bool _vtx_valid{false};
+
+	bool _vehicle_status_valid{false};	///< _arming_state was received
+	hrt_abstime _vehicle_status_timestamp{0};
+#endif
 
 	uORB::Subscription _battery_sub{ORB_ID(battery_status)};
 	uORB::Subscription _local_position_sub{ORB_ID(vehicle_local_position)};
