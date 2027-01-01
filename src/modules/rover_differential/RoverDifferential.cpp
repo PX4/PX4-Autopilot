@@ -139,10 +139,13 @@ bool RoverDifferential::generateSetpoints()
 
 	switch (_nav_state) {
 	case vehicle_status_s::NAVIGATION_STATE_AUTO_MISSION:
-	case vehicle_status_s::NAVIGATION_STATE_AUTO_LOITER:
 	case vehicle_status_s::NAVIGATION_STATE_AUTO_RTL:
 	case vehicle_status_s::NAVIGATION_STATE_AUTO_LAND:
 		_auto_mode.autoControl();
+		break;
+
+	case vehicle_status_s::NAVIGATION_STATE_AUTO_LOITER:
+		_auto_mode.hold();
 		break;
 
 	case vehicle_status_s::NAVIGATION_STATE_GUIDED_COURSE:

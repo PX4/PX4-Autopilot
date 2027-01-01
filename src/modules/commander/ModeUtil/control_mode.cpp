@@ -85,11 +85,21 @@ void getVehicleControlMode(uint8_t nav_state, uint8_t vehicle_type,
 	case vehicle_status_s::NAVIGATION_STATE_AUTO_LAND:
 	case vehicle_status_s::NAVIGATION_STATE_AUTO_PRECLAND:
 	case vehicle_status_s::NAVIGATION_STATE_AUTO_MISSION:
-	case vehicle_status_s::NAVIGATION_STATE_AUTO_LOITER:
 	case vehicle_status_s::NAVIGATION_STATE_GUIDED_COURSE:
 	case vehicle_status_s::NAVIGATION_STATE_AUTO_TAKEOFF:
 	case vehicle_status_s::NAVIGATION_STATE_AUTO_VTOL_TAKEOFF:
 		getControlMode(SetpointType::PositionTriplet, vehicle_control_mode);
+		break;
+
+	case vehicle_status_s::NAVIGATION_STATE_AUTO_LOITER:
+		if (vehicle_type == vehicle_status_s::VEHICLE_TYPE_ROVER) {
+			vehicle_control_mode.flag_control_auto_enabled = true;
+			getControlMode(SetpointType::ThrustAndTorque, vehicle_control_mode);
+
+		} else {
+			getControlMode(SetpointType::PositionTriplet, vehicle_control_mode);
+		}
+
 		break;
 
 	case vehicle_status_s::NAVIGATION_STATE_ACRO:

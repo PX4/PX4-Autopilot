@@ -26,6 +26,7 @@ If a rover still ends up in such a mode, it stops and PX4 logs a warning.
 | Mode                            | Description                                                             |
 | ------------------------------- | ----------------------------------------------------------------------- |
 | [Mission](auto.md#mission-mode) | Automatic mode that causes the vehicle to execute a predefined mission. |
+| [Hold](auto.md#hold-mode)       | Automatic mode that brakes the vehicle to a stop and keeps it there.    |
 | [Return](auto.md#return-mode)   | Automatic mode that returns the vehicle to the launch position.         |
 
 ## External Modes
@@ -40,6 +41,7 @@ If a rover loses navigation while in an autonomous or semi-autonomous mode that 
 The failure cascade sequence with a manual controller available is: **Position -> Stabilized -> Acro -> Manual**
 
 If manual control input is not available, the fallback cascade continues to: **Hold -> RTL -> Disarm**
+Since Hold needs no position estimate on rovers, a rover that reaches Hold stays there, stopped and armed, instead of continuing to RTL.
 
 Note that rovers will not use unsupported multicopter modes, such as Altitude or Descend.
 If the failsafe system attempts to force the rover into an unsupported `Descend` state, the rover will safely bypass termination and automatically fall back to the action defined by the `COM_POS_FS_ACT` parameter.
