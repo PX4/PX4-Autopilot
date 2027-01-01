@@ -48,9 +48,16 @@ px4_add_module(
 		test_microbench_hrt.cpp
 		test_microbench_math.cpp
 		test_microbench_matrix.cpp
+		test_microbench_notch.cpp
 		test_microbench_uorb.cpp
 		test_microbench_perf.cpp
 
 	DEPENDS
 		lat_lon_alt
+		mathlib
+)
+
+# Match the gyro caller's optimization level.
+set_source_files_properties(test_microbench_notch.cpp PROPERTIES
+	COMPILE_OPTIONS "${MAX_CUSTOM_OPT_LEVEL}"
 )

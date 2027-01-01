@@ -38,8 +38,10 @@
 
 #include <gtest/gtest.h>
 #include <matrix/matrix/math.hpp>
+#include <memory>
 
 #include <lib/mathlib/math/filter/NotchFilter.hpp>
+#include <lib/mathlib/math/filter/NotchFilterBank.hpp>
 
 using namespace math;
 using matrix::Vector3f;
@@ -75,6 +77,302 @@ TEST_F(NotchFilterTest, simple)
 		EXPECT_NEAR(a[i], a_expected[i], _epsilon_near);
 		EXPECT_NEAR(b[i], b_expected[i], _epsilon_near);
 	}
+}
+
+TEST(NotchFilterBankTest, matchesSequentialFiltersAcrossBlockSizesAndStageChanges)
+{
+	NotchFilterBank<8> bank;
+	NotchFilter<float> reference[8];
+	int sample = 0;
+
+	auto tune = [&](int i, float frequency) {
+		ASSERT_TRUE(bank.setParameters(i, 2000.f, frequency, 20.f));
+		ASSERT_TRUE(reference[i].setParameters(2000.f, frequency, 20.f));
+	};
+
+	auto check = [&](int count) {
+		float data[32];
+
+		for (int n = 0; n < count; ++n) {
+			data[n] = cosf(0.31f * sample) + 0.3f * sinf(0.87f * sample);
+			++sample;
+		}
+
+		float expected[32];
+		memcpy(expected, data, count * sizeof(float));
+		bank.applyArray(data, count);
+
+		for (int n = 0; n < count; ++n) {
+			for (auto &filter : reference) {
+				if (filter.getNotchFreq() > 0.f) {
+					expected[n] = filter.apply(expected[n]);
+				}
+			}
+
+			ASSERT_NEAR(data[n], expected[n], 1e-5f) << "sample " << sample - count + n;
+		}
+	};
+
+	check(8);
+
+	for (int i = 0; i < 8; ++i) {
+		tune(i, 100.f + 60.f * i);
+	}
+
+	bank.applyArray(nullptr, 0);
+	EXPECT_FALSE(bank.initialized(0));
+
+	for (int count : {1, 4, 8, 16, 7, 9, 32, 1}) {
+		check(count);
+	}
+
+	tune(2, 222.f);
+	EXPECT_TRUE(bank.initialized(2));
+	tune(5, 455.f);
+	EXPECT_FALSE(bank.initialized(5));
+	check(16);
+
+	bank.disable(3);
+	reference[3].disable();
+	check(1);
+	check(4);
+	check(32);
+	check(1);
+	tune(3, 280.f);
+	bank.reset(6);
+	reference[6].reset();
+	check(1);
+	bank.reset(6);
+	reference[6].reset();
+	check(16);
+	check(8);
+
+	// Leave sparse stages with live history, then insert ahead of and between them.
+	for (int i : {0, 2, 3, 5, 6}) {
+		bank.disable(i);
+		reference[i].disable();
+	}
+
+	check(3);
+	check(4);
+	check(7);
+	check(8);
+	bank.disable(1);
+	reference[1].disable();
+	check(4);
+	tune(1, 160.f);
+	check(4);
+	tune(7, 522.f);
+	tune(5, 400.f);
+	tune(0, 100.f);
+	bank.reset(4);
+	reference[4].reset();
+	check(16);
+	check(1);
+	check(4);
+	check(32);
+
+	ASSERT_FALSE(bank.setParameters(1, 2000.f, 1000.f, 20.f));
+	reference[1].disable();
+	bank.disable(1);
+	tune(4, 342.f);
+	check(8);
+}
+
+TEST(NotchFilterBankTest, sharedCoefficientsRetainIndependentHistoryAcrossRetuning)
+{
+	NotchFilterBank<4, 3> bank;
+	NotchFilter<float> reference[3][4];
+	int sample[3] {};
+
+	auto tune = [&](int stage, float rate, float frequency, float bandwidth) {
+		const bool valid = bank.setParameters(stage, rate, frequency, bandwidth);
+
+		for (auto &axis : reference) {
+			ASSERT_EQ(axis[stage].setParameters(rate, frequency, bandwidth), valid);
+		}
+	};
+
+	auto check = [&](int axis, int count) {
+		float data[32];
+		float expected[32];
+
+		for (int n = 0; n < count; ++n) {
+			data[n] = 0.2f * axis + sinf(0.12f * (axis + 1) * sample[axis]++);
+			expected[n] = data[n];
+
+			for (auto &filter : reference[axis]) {
+				if (filter.getNotchFreq() > 0.f) {
+					expected[n] = filter.apply(expected[n]);
+				}
+			}
+		}
+
+		bank.applyArray(data, count, axis);
+
+		for (int n = 0; n < count; ++n) {
+			ASSERT_NEAR(data[n], expected[n], 1e-5f) << axis << " sample " << sample[axis] - count + n;
+		}
+	};
+
+	tune(2, 6400.f, 145.f, 15.f);
+	float untouched = 1.f;
+	bank.applyArray(&untouched, 1, -1);
+	bank.applyArray(&untouched, 1, 3);
+	EXPECT_FLOAT_EQ(untouched, 1.f);
+	check(2, 8);
+	EXPECT_FALSE(bank.initialized(2));
+	tune(2, 6400.f, 146.f, 15.f);
+	check(2, 7);
+	check(0, 1);
+	check(1, 16);
+	EXPECT_TRUE(bank.initialized(2));
+
+	for (int frame = 0; frame < 300; ++frame) {
+		if (frame == 75) {
+			bank.reset(2);
+
+			for (auto &axis : reference) {
+				axis[2].reset();
+			}
+		}
+
+		const float rate = frame < 150 ? 6400.f : 4000.f;
+		tune(2, rate, 145.f + frame % 35, 15.f);
+		tune(0, rate, frame % 17 == 0 ? 0.f : 320.f + frame % 4, 20.f);
+		tune(3, rate, 520.f, frame % 23 == 0 ? 12.f : 10.f);
+
+		for (int count : {1, 3, 4, 5, 7, 8, 9, 16, 32}) {
+			for (int axis : {1, 0, 2}) {
+				check(axis, count);
+			}
+		}
+	}
+}
+
+TEST(NotchFilterBankTest, narrowNotchesAtFrequencyLimitsTrackScalarOverLongStreams)
+{
+	constexpr float rate = 8000.f;
+	constexpr float nyquist = rate / 2.f;
+	constexpr float minimum = rate * 0.001f;
+
+	for (float frequency : {0.01f, nyquist - minimum, std::nextafter(nyquist, 0.f)}) {
+		SCOPED_TRACE(frequency);
+		NotchFilterBank<1> bank;
+		NotchFilter<float> reference;
+		ASSERT_TRUE(bank.setParameters(0, rate, frequency, 0.01f));
+		ASSERT_TRUE(reference.setParameters(rate, frequency, 0.01f));
+		int sample = 0;
+
+		for (int cycle = 0; cycle < 4096; ++cycle) {
+			// Alternate DC steps and a Nyquist input, then observe the zero-input tail.
+			const float level = (cycle % 128 < 64) ? 0.5f : -0.5f;
+
+			for (int count : {1, 3, 4, 7, 8, 9, 16, 32}) {
+				float data[32] {};
+				float expected[32];
+
+				for (int i = 0; i < count; ++i) {
+					if (cycle < 3072) {
+						data[i] = level + (sample++ % 2 ? 0.5f : -0.5f);
+					}
+
+					expected[i] = reference.apply(data[i]);
+				}
+
+				bank.applyArray(data, count);
+
+				for (int i = 0; i < count; ++i) {
+					ASSERT_LT(fabsf(data[i]), 2.f) << cycle;
+					ASSERT_NEAR(data[i], expected[i], 1e-5f) << cycle;
+				}
+			}
+		}
+	}
+}
+
+TEST(NotchFilterBankTest, fullCascadePreservesHistoryWhenFirstStageIsReinserted)
+{
+	constexpr int stages = UINT8_MAX;
+	// An exact reciprocal keeps division and reciprocal multiplication equivalent across all 255 stages.
+	constexpr float rate = 8192.f;
+	auto bank = std::make_unique<NotchFilterBank<stages>>();
+	auto reference = std::make_unique<NotchFilter<float>[]>(stages);
+
+	auto tune = [&](int stage) {
+		const float frequency = 32.f + 15.f * stage;
+		ASSERT_TRUE(bank->setParameters(stage, rate, frequency, 8.f));
+		ASSERT_TRUE(reference[stage].setParameters(rate, frequency, 8.f));
+	};
+
+	for (int stage = 0; stage < stages; ++stage) {
+		tune(stage);
+	}
+
+	for (int block = 0; block < 128; ++block) {
+		if (block == 32) {
+			bank->disable(0);
+			reference[0].disable();
+
+		} else if (block == 64) {
+			tune(0);
+		}
+
+		float data[32];
+		float expected[32];
+
+		for (int i = 0; i < 32; ++i) {
+			data[i] = sinf(0.37f * (block * 32 + i));
+			expected[i] = data[i];
+
+			for (int stage = 0; stage < stages; ++stage) {
+				expected[i] = reference[stage].apply(expected[i]);
+			}
+		}
+
+		// Keep both odd-length blocks on the same continuous history.
+		bank->applyArray(data, 29);
+		bank->applyArray(data + 29, 3);
+
+		for (int i = 0; i < 32; ++i) {
+			ASSERT_NEAR(data[i], expected[i], 1e-5f) << block << " sample " << i;
+		}
+	}
+}
+
+TEST(NotchFilterBankTest, disablingAndInvalidTuningBypassOnlyAffectedStages)
+{
+	NotchFilterBank<3> bank;
+	NotchFilter<float> reference;
+	ASSERT_TRUE(reference.setParameters(1000.f, 100.f, 15.f));
+	ASSERT_TRUE(bank.setParameters(0, 1000.f, 40.f, 15.f));
+	ASSERT_TRUE(bank.setParameters(1, 1000.f, 100.f, 15.f));
+	ASSERT_TRUE(bank.setParameters(2, 1000.f, 180.f, 15.f));
+	ASSERT_FALSE(bank.setParameters(0, 1000.f, 500.f, 15.f));
+	bank.disable(2);
+
+	int sample_index = 0;
+
+	for (int count : {1, 8, 31, 32, 1, 16}) {
+		float data[32];
+		float expected[32];
+
+		for (int i = 0; i < count; ++i) {
+			data[i] = cosf(0.3f * sample_index++);
+			expected[i] = reference.apply(data[i]);
+		}
+
+		bank.applyArray(data, count);
+
+		for (int i = 0; i < count; ++i) {
+			EXPECT_NEAR(data[i], expected[i], 1e-5f);
+		}
+	}
+
+	bank.disable(1);
+	float sample = 42.f;
+	bank.applyArray(&sample, 1);
+	EXPECT_FLOAT_EQ(sample, 42.f);
 }
 
 TEST_F(NotchFilterTest, filteringLowSide)

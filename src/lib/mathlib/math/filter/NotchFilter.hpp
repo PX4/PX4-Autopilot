@@ -44,11 +44,107 @@
 
 #include <mathlib/math/Functions.hpp>
 #include <cmath>
+#include <cstdint>
 #include <float.h>
 #include <matrix/math.hpp>
 
 namespace math
 {
+
+namespace notch
+{
+
+// DF1 order: b0, b1, b2, -a1, -a2. The feedback terms are added.
+enum Coefficient { CoeffB0, CoeffB1, CoeffB2, Feedback1, Feedback2, CoefficientCount };
+enum State { X1, X2, Y1, Y2, StateCount };
+
+struct Parameters {
+	float sample_freq{};
+	float frequency{};
+	float bandwidth{};
+
+	enum class Update { Invalid, Preserve, Reset };
+
+	// Share the coefficient calculation across scalar filters and all bank specializations.
+	__attribute__((noinline)) Update set(float rate, float freq, float width, float *coefficients)
+	{
+		if (rate <= 0.f || freq <= 0.f || width <= 0.f || freq >= rate / 2.f
+		    || !isFinite(rate) || !isFinite(freq) || !isFinite(width)) {
+			return Update::Invalid;
+		}
+
+		const float minimum = rate * 0.001f;
+		freq = math::max(freq, minimum);
+		width = math::max(width, minimum);
+		const float rate_diff = fabsf(rate - sample_freq);
+		const float width_diff = fabsf(width - bandwidth);
+		bool reset;
+
+		if (sample_freq > 0.f && rate_diff <= FLT_EPSILON && width_diff <= FLT_EPSILON) {
+			const float delta = fabsf(freq - frequency);
+
+			if (delta <= FLT_EPSILON) {
+				return Update::Preserve;
+			}
+
+			reset = delta > bandwidth;
+
+		} else {
+			sample_freq = rate;
+			bandwidth = width;
+			const float alpha = tanf(M_PI_F * bandwidth / sample_freq);
+			const float gain = 1.f / (alpha + 1.f);
+			coefficients[CoeffB0] = coefficients[CoeffB2] = gain;
+			coefficients[Feedback2] = -((1.f - alpha) * gain);
+
+			if (!isFinite(gain) || !isFinite(coefficients[Feedback2])) {
+				return Update::Invalid;
+			}
+
+			reset = width_diff > 0.01f * bandwidth || rate_diff > 0.01f * sample_freq;
+		}
+
+		// Frequency-only retunes leave the gain and second feedback coefficient untouched.
+		frequency = freq;
+		const float beta = -cosf(2.f * M_PI_F * frequency / sample_freq);
+		coefficients[CoeffB1] = 2.f * beta * coefficients[CoeffB0];
+		coefficients[Feedback1] = -coefficients[CoeffB1];
+
+		if (!isFinite(coefficients[CoeffB1])) {
+			return Update::Invalid;
+		}
+
+		return reset ? Update::Reset : Update::Preserve;
+	}
+};
+
+template<typename T>
+void seed(T *state, const float *coefficients, const T &sample)
+{
+	const T input = isFinite(sample) ? sample : T{};
+	state[X1] = state[X2] = input;
+	state[Y1] = state[Y2] = input * (coefficients[CoeffB0] + coefficients[CoeffB1] + coefficients[CoeffB2])
+				/ (1.f - coefficients[Feedback1] - coefficients[Feedback2]);
+}
+
+template<typename T>
+inline T filterSample(const float *c, const T &x, const T &x1, const T &x2, const T &y1, const T &y2)
+{
+	return c[CoeffB0] * x + c[CoeffB1] * x1 + c[CoeffB2] * x2 + c[Feedback1] * y1 + c[Feedback2] * y2;
+}
+
+template<typename T>
+inline T applySample(T *state, const float *coefficients, const T &sample)
+{
+	const T output = filterSample(coefficients, sample, state[X1], state[X2], state[Y1], state[Y2]);
+	state[X2] = state[X1];
+	state[X1] = sample;
+	state[Y2] = state[Y1];
+	state[Y1] = output;
+	return output;
+}
+
+} // namespace notch
 
 template<typename T>
 class NotchFilter
@@ -57,7 +153,21 @@ public:
 	NotchFilter() = default;
 	~NotchFilter() = default;
 
-	bool setParameters(float sample_freq, float notch_freq, float bandwidth);
+	bool setParameters(float sample_freq, float notch_freq, float bandwidth)
+	{
+		const auto update = _params.set(sample_freq, notch_freq, bandwidth, _coefficients);
+
+		if (update == notch::Parameters::Update::Invalid) {
+			disable();
+			return false;
+		}
+
+		if (update == notch::Parameters::Update::Reset) {
+			reset();
+		}
+
+		return true;
+	}
 
 	/**
 	 * Add a new raw value to the filter using the Direct Form I
@@ -68,7 +178,6 @@ public:
 	{
 		if (!_initialized) {
 			reset(sample);
-			_initialized = true;
 		}
 
 		return applyInternal(sample);
@@ -77,9 +186,12 @@ public:
 	// Filter array of samples in place using the direct form I
 	inline void applyArray(T samples[], int num_samples)
 	{
+		if (num_samples <= 0) {
+			return;
+		}
+
 		if (!_initialized) {
 			reset(samples[0]);
-			_initialized = true;
 		}
 
 		for (int n = 0; n < num_samples; n++) {
@@ -87,28 +199,29 @@ public:
 		}
 	}
 
-	float getNotchFreq() const { return _notch_freq; }
-	float getBandwidth() const { return _bandwidth; }
+	float getNotchFreq() const { return _params.frequency; }
+	float getBandwidth() const { return _params.bandwidth; }
 
-	// Used in unit test only
 	void getCoefficients(float a[3], float b[3]) const
 	{
 		a[0] = 1.f;
-		a[1] = _a1;
-		a[2] = _a2;
-		b[0] = _b0;
-		b[1] = _b1;
-		b[2] = _b2;
+		a[1] = -_coefficients[notch::Feedback1];
+		a[2] = -_coefficients[notch::Feedback2];
+		b[0] = _coefficients[notch::CoeffB0];
+		b[1] = _coefficients[notch::CoeffB1];
+		b[2] = _coefficients[notch::CoeffB2];
 	}
 
 	float getMagnitudeResponse(float frequency) const
 	{
-		float w = 2.f * M_PI_F * frequency / _sample_freq;
+		float w = 2.f * M_PI_F * frequency / _params.sample_freq;
+		float a[3], b[3];
+		getCoefficients(a, b);
 
-		float numerator = _b0 * _b0 + _b1 * _b1 + _b2 * _b2
-				  + 2.f * (_b0 * _b1 + _b1 * _b2) * cosf(w) + 2.f * _b0 * _b2 * cosf(2.f * w);
+		float numerator = b[0] * b[0] + b[1] * b[1] + b[2] * b[2]
+				  + 2.f * (b[0] * b[1] + b[1] * b[2]) * cosf(w) + 2.f * b[0] * b[2] * cosf(2.f * w);
 
-		float denominator = 1.f + _a1 * _a1 + _a2 * _a2 + 2.f * (_a1 + _a1 * _a2) * cosf(w) + 2.f * _a2 * cosf(2.f * w);
+		float denominator = 1.f + a[1] * a[1] + a[2] * a[2] + 2.f * (a[1] + a[1] * a[2]) * cosf(w) + 2.f * a[2] * cosf(2.f * w);
 
 		return sqrtf(numerator / denominator);
 	}
@@ -121,11 +234,11 @@ public:
 	 */
 	void setCoefficients(float a[2], float b[3])
 	{
-		_a1 = a[0];
-		_a2 = a[1];
-		_b0 = b[0];
-		_b1 = b[1];
-		_b2 = b[2];
+		_coefficients[notch::Feedback1] = -a[0];
+		_coefficients[notch::Feedback2] = -a[1];
+		_coefficients[notch::CoeffB0] = b[0];
+		_coefficients[notch::CoeffB1] = b[1];
+		_coefficients[notch::CoeffB2] = b[2];
 	}
 
 	bool initialized() const { return _initialized; }
@@ -134,165 +247,29 @@ public:
 
 	void reset(const T &sample)
 	{
-		const T input = isFinite(sample) ? sample : T{};
-
-		_delay_element_1 = _delay_element_2 = input;
-		_delay_element_output_1 = _delay_element_output_2 = input * (_b0 + _b1 + _b2) / (1 + _a1 + _a2);
-
-		if (!isFinite(_delay_element_1) || !isFinite(_delay_element_2)) {
-			_delay_element_output_1 = _delay_element_output_2 = {};
-		}
-
+		notch::seed(_state, _coefficients, sample);
 		_initialized = true;
 	}
 
 	void disable()
 	{
-		// no filtering
-		_notch_freq = 0.f;
-		_bandwidth = 0.f;
-		_sample_freq = 0.f;
-
-		_b0 = 1.f;
-		_b1 = 0.f;
-		_b2 = 0.f;
-
-		_a1 = 0.f;
-		_a2 = 0.f;
-
+		_params = {};
+		_coefficients[notch::CoeffB0] = 1.f;
+		_coefficients[notch::CoeffB1] = _coefficients[notch::CoeffB2] = 0.f;
+		_coefficients[notch::Feedback1] = _coefficients[notch::Feedback2] = 0.f;
 		_initialized = false;
 	}
 
 protected:
-
-	/**
-	 * Add a new raw value to the filter using the Direct Form I
-	 *
-	 * @return retrieve the filtered result
-	 */
 	inline T applyInternal(const T &sample)
 	{
-		// Direct Form I implementation
-		T output = _b0 * sample + _b1 * _delay_element_1 + _b2 * _delay_element_2 - _a1 * _delay_element_output_1 - _a2 *
-			   _delay_element_output_2;
-
-		// shift inputs
-		_delay_element_2 = _delay_element_1;
-		_delay_element_1 = sample;
-
-		// shift outputs
-		_delay_element_output_2 = _delay_element_output_1;
-		_delay_element_output_1 = output;
-
-		return output;
+		return notch::applySample(_state, _coefficients, sample);
 	}
 
-	T _delay_element_1{};
-	T _delay_element_2{};
-	T _delay_element_output_1{};
-	T _delay_element_output_2{};
-
-	// All the coefficients are normalized by a0, so a0 becomes 1 here
-	float _a1{0.f};
-	float _a2{0.f};
-
-	float _b0{1.f};
-	float _b1{0.f};
-	float _b2{0.f};
-
-	float _notch_freq{};
-	float _bandwidth{};
-	float _sample_freq{};
-
+	T _state[notch::StateCount] {};
+	float _coefficients[notch::CoefficientCount] {1.f};
+	notch::Parameters _params{};
 	bool _initialized{false};
 };
-
-/**
- * Initialises the filter by setting its parameters and coefficients.
- * Using the direct form I method, allows to dynamically
- * update the filtered frequency, refresh rate and quality factor while
- * conserving the filter's history
- */
-template<typename T>
-bool NotchFilter<T>::setParameters(float sample_freq, float notch_freq, float bandwidth)
-{
-	if ((sample_freq <= 0.f) || (notch_freq <= 0.f) || (bandwidth <= 0.f) || (notch_freq >= sample_freq / 2)
-	    || !isFinite(sample_freq) || !isFinite(notch_freq) || !isFinite(bandwidth)) {
-
-		disable();
-		return false;
-	}
-
-	const float freq_min = sample_freq * 0.001f;
-
-	const float notch_freq_new = math::max(notch_freq, freq_min);
-	const float bandwidth_new = math::max(bandwidth, freq_min);
-
-	const float sample_freq_diff = fabsf(sample_freq - _sample_freq);
-	const float bandwidth_diff = fabsf(bandwidth_new - _bandwidth);
-
-	const bool sample_freq_change = (sample_freq_diff > FLT_EPSILON);
-	const bool bandwidth_change = (bandwidth_diff > FLT_EPSILON);
-
-	if (!sample_freq_change && !bandwidth_change) {
-		const float notch_freq_diff = fabsf(notch_freq_new - _notch_freq);
-
-		if (notch_freq_diff > FLT_EPSILON) {
-			// only notch frequency has changed
-			_notch_freq = notch_freq_new;
-
-			const float beta = -cosf(2.f * M_PI_F * _notch_freq / _sample_freq);
-
-			_b1 = 2.f * beta * _b0;
-			_a1 = _b1;
-
-			if (notch_freq_diff > _bandwidth) {
-				// force reset
-				_initialized = false;
-			}
-
-			if (!isFinite(_b1)) {
-				disable();
-				return false;
-			}
-
-			return true;
-
-		} else {
-			// no change, do nothing
-			return true;
-		}
-	}
-
-	_sample_freq = sample_freq;
-	_notch_freq = notch_freq_new;
-	_bandwidth = bandwidth_new;
-
-	const float alpha = tanf(M_PI_F * _bandwidth / _sample_freq);
-	const float beta = -cosf(2.f * M_PI_F * _notch_freq / _sample_freq);
-	const float a0_inv = 1.f / (alpha + 1.f);
-
-	_b0 = a0_inv;
-	_b1 = 2.f * beta * a0_inv;
-	_b2 = a0_inv;
-
-	_a1 = _b1;
-	_a2 = (1.f - alpha) * a0_inv;
-
-	if (!isFinite(_b0) || !isFinite(_b1) || !isFinite(_b2) || !isFinite(_a2)) {
-		disable();
-		return false;
-	}
-
-	// force reset if bandwidth or sample frequency changed by more than 1%
-	if (bandwidth_diff > 0.01f * _bandwidth) {
-		_initialized = false;
-
-	} else if (sample_freq_diff > 0.01f * _sample_freq) {
-		_initialized = false;
-	}
-
-	return true;
-}
 
 } // namespace math

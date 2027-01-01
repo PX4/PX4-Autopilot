@@ -32,5 +32,8 @@
 ############################################################################
 
 px4_add_functional_gtest(SRC VotedSensorsUpdateTest.cpp LINKLIBS modules__sensors)
+if(CONFIG_SENSORS_VEHICLE_ANGULAR_VELOCITY AND NOT CONSTRAINED_FLASH)
+	px4_add_functional_gtest(SRC VehicleAngularVelocityTest.cpp LINKLIBS vehicle_angular_velocity)
+endif()
 px4_add_unit_gtest(SRC IntegratorConingTest.cpp)
 px4_add_unit_gtest(SRC SensorInconsistencyCusumTest.cpp)
