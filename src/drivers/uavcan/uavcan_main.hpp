@@ -398,12 +398,13 @@ private:
 	 *
 	 * The node's UAVCAN ID is used as the index into the _param_counts array.
 	 */
-	uint8_t _param_counts[128] {};
+	uint16_t _param_counts[128] {};
 	bool _count_in_progress{false};
-	uint8_t _count_index{0};
+	uint16_t _count_index{0};
+	uint16_t _count_previous{0}; // result of this node's previous count
 
 	bool _param_in_progress{false};
-	uint8_t _param_index{0};
+	uint16_t _param_index{0};
 	bool _param_list_in_progress{false};
 	bool _param_list_all_nodes{false};
 	uint8_t _param_list_node_id{1};
@@ -423,6 +424,27 @@ private:
 	uavcan::ServiceClient<uavcan::protocol::RestartNode, RestartNodeCallback> _param_restartnode_client;
 	void param_count(uavcan::NodeID node_id);
 	void param_opcode(uavcan::NodeID node_id);
+
+	/*
+	 * The parameters of every node are read when it appears or restarts, and kept in external_params for the logger.
+	 * Reading is the count above, which passes every parameter. Some nodes don't answer yet or add parameters while they
+	 * start, so a node is read until two passes find the same number.
+	 */
+	static constexpr uint8_t PARAM_READ_PASSES{10};
+	static constexpr hrt_abstime PARAM_READ_INTERVAL{2_s}; // between two passes of a node
+
+	struct NodeParamRead {
+		uint16_t uptime{UINT16_MAX}; // [s] when the node was last checked, UINT16_MAX while it is offline
+		uint8_t passes{0};           // left to read
+	};
+
+	NodeParamRead _param_reads[uavcan::NodeID::Max + 1] {};
+	uint8_t _param_read_node_id{1};  // next node to check
+	hrt_abstime _param_read_time{0}; // when to go through the nodes again
+	bool _param_store_full{false};
+
+	void read_node_params();
+	void store_node_param(const uavcan::ServiceCallResult<uavcan::protocol::param::GetSet> &result);
 
 	uint8_t get_next_active_node_id(uint8_t base);
 	uint8_t get_next_dirty_node_id(uint8_t base);

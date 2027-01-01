@@ -58,6 +58,7 @@ px4_add_module(
 		util_parse.cpp
 		watchdog.cpp
 	DEPENDS
+		external_params
 		version
 		component_general_json # for checksums.h
 	)
