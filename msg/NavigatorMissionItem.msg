@@ -21,6 +21,7 @@ float32 altitude # [m] Altitude, referenced as defined by `frame`
 
 uint8 frame # [@enum FRAME] Frame of the item, a subset of MAVLink MAV_FRAME. Defines how `altitude` is referenced
 uint8 FRAME_GLOBAL = 0 # Altitude above mean sea level (AMSL)
+uint8 FRAME_LOCAL_NED = 1 # Local NED tangent frame; `latitude`/`longitude` are unused, position is not logged by this topic
 uint8 FRAME_MISSION = 2 # Item without a position, such as a DO command. `latitude`, `longitude` and `altitude` are unused
 uint8 FRAME_GLOBAL_RELATIVE_ALT = 3 # Altitude relative to the home position
 uint8 FRAME_GLOBAL_INT = 5 # Deprecated MAVLink synonym of FRAME_GLOBAL

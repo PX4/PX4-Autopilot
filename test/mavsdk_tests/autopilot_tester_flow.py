@@ -161,6 +161,20 @@ class AutopilotTesterFlow(AutopilotTester):
         assert self.poll_condition_with_timeout(on_circle, timeout_s), \
             "Did not reach the circle within {} s".format(timeout_s)
 
+    def wait_until_local_xy(self, north_m: float, east_m: float, tolerance_m: float,
+                            timeout_s: float) -> None:
+        """Wait until the local NED position is within tolerance_m of (north_m, east_m)."""
+        log("Waiting for the vehicle to reach north={:.1f} east={:.1f} m".format(north_m, east_m))
+
+        def reached() -> bool:
+            current_north_m, current_east_m, _down_m = self.get_current_position_ned()
+            distance_m = math.hypot(current_north_m - north_m, current_east_m - east_m)
+            return bool(distance_m < tolerance_m)
+
+        assert self.poll_condition_with_timeout(reached, timeout_s), \
+            "Did not reach north={:.1f} east={:.1f} m within {} s".format(
+                north_m, east_m, timeout_s)
+
     # ------------------------------------------------------------------
     # Ground truth comparison
     # ------------------------------------------------------------------
