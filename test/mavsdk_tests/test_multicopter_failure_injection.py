@@ -18,6 +18,7 @@ MOTOR_INSTANCE = 1  # 1-based
 IMU_INSTANCE = 1  # 1-based, SIH has a single IMU
 IMU_FAILURE_DURATION_S = 20
 IMU_WINDOW_S = 3
+GYRO_NOISE_RAD_S = 0.1
 
 
 @pytest.mark.multicopter
@@ -131,7 +132,9 @@ def take_off_and_hover(tester: AutopilotTester) -> None:
 
 
 def imu_std(tester: AutopilotTester, unit: FailureUnit) -> List[float]:
-    """Per-axis standard deviation of the IMU data over IMU_WINDOW_S."""
+    """Per-axis standard deviation of the change between IMU samples over IMU_WINDOW_S.
+
+    Unlike that of the samples themselves, it leaves out slow motion of the vehicle."""
     samples = tester.record_scaled_imu(IMU_WINDOW_S)
     if unit == FailureUnit.SENSOR_GYRO:
         axes = [(s.angular_velocity_frd.forward_rad_s, s.angular_velocity_frd.right_rad_s,
@@ -139,7 +142,7 @@ def imu_std(tester: AutopilotTester, unit: FailureUnit) -> List[float]:
     else:
         axes = [(s.acceleration_frd.forward_m_s2, s.acceleration_frd.right_m_s2,
                  s.acceleration_frd.down_m_s2) for s in samples]
-    return [statistics.pstdev(axis) for axis in zip(*axes)]
+    return [statistics.pstdev([b - a for a, b in zip(axis, axis[1:])]) for axis in zip(*axes)]
 
 
 @pytest.mark.imu_failure_injection
@@ -147,11 +150,13 @@ def imu_std(tester: AutopilotTester, unit: FailureUnit) -> List[float]:
                                   pytest.param(FailureUnit.SENSOR_ACCEL, id="accel")])
 def test_hold_altitude_through_imu_failure(tester: AutopilotTester, unit: FailureUnit) -> None:
     """IMU bias, noise and drift (`failure gyro|accel wrong|garbage|drift`) in turn, with the
-    default SYS_FAIL_{G,A}_* magnitudes: the vehicle must hold altitude throughout.
+    default SYS_FAIL_{G,A}_* magnitudes, except for a stronger gyro noise that stands out
+    clearly in hover: the vehicle must hold altitude throughout.
 
     The noise is also checked in the IMU data, which shows that the injection reaches it. Bias
     and drift are not: the controllers react to them and partly hide them in flight."""
     tester.wait_until_ready()
+    tester.set_param_float("SYS_FAIL_G_NOISE", GYRO_NOISE_RAD_S)
     take_off_and_hover(tester)
     tester.start_checking_altitude(ALTITUDE_TOLERANCE_M)
 
