@@ -40,3 +40,8 @@ px4_add_module(
 	MODULE_CONFIG
 		parameters.yaml
 	)
+
+if(ENABLE_LOCKSTEP_SCHEDULER)
+	# the server answers a repeated write without doing it again only under lockstep
+	px4_add_functional_gtest(SRC DatamanRepeatedWriteTest.cpp LINKLIBS modules__dataman)
+endif()

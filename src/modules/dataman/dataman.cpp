@@ -155,6 +155,32 @@ static uint16_t dataman_clients_count = 1;
 static perf_counter_t _dm_read_perf{nullptr};
 static perf_counter_t _dm_write_perf{nullptr};
 
+#if defined(ENABLE_LOCKSTEP_SCHEDULER)
+/* The write that was done last, while no other request has been handled since. */
+static dataman_request_s g_last_write;
+static bool g_last_write_valid = false;
+
+/**
+ * A client sends a request again when it has waited 100 ms for the answer. Under lockstep that is simulated
+ * time, while a write ends with fsync(), which takes host time. At 10x a write that spends 20 ms in fsync()
+ * already arrives a second time before it is done.
+ *
+ * @return true if the request is the last write, sent again: it is answered again, not done again.
+ */
+static bool repeats_last_write(const dataman_request_s &request)
+{
+	return g_last_write_valid
+	       && (request.request_type == DM_WRITE)
+	       && (request.timestamp == g_last_write.timestamp)
+	       && (request.client_id == g_last_write.client_id)
+	       && (request.item == g_last_write.item)
+	       && (request.index == g_last_write.index)
+	       && (request.data_length == g_last_write.data_length)
+	       && (request.data_length <= sizeof(request.data))
+	       && (memcmp(request.data, g_last_write.data, request.data_length) == 0);
+}
+#endif // ENABLE_LOCKSTEP_SCHEDULER
+
 #ifdef CONFIG_DATAMAN_PERSISTENT_STORAGE
 /* The data manager store file handle and file name */
 static const char *default_device_path = PX4_STORAGEDIR "/dataman";
@@ -711,6 +737,10 @@ task_main(int argc, char *argv[])
 
 	g_task_should_exit.store(false);
 
+#if defined(ENABLE_LOCKSTEP_SCHEDULER)
+	g_last_write_valid = false;
+#endif // ENABLE_LOCKSTEP_SCHEDULER
+
 	uORB::Publication<dataman_response_s> dataman_response_pub{ORB_ID(dataman_response)};
 	const orb_sub_t dataman_request_sub = orb_subscribe(ORB_ID(dataman_request));
 
@@ -776,6 +806,12 @@ task_main(int argc, char *argv[])
 
 				ssize_t result;
 
+#if defined(ENABLE_LOCKSTEP_SCHEDULER)
+				// any other request ends the watch for a repeat
+				const bool repeated_write = repeats_last_write(request);
+				g_last_write_valid = repeated_write;
+#endif // ENABLE_LOCKSTEP_SCHEDULER
+
 				switch (request.request_type) {
 
 				case DM_GET_ID:
@@ -792,6 +828,13 @@ task_main(int argc, char *argv[])
 					break;
 
 				case DM_WRITE:
+#if defined(ENABLE_LOCKSTEP_SCHEDULER)
+					if (repeated_write) {
+						response.status = dataman_response_s::STATUS_SUCCESS;
+						break;
+					}
+
+#endif // ENABLE_LOCKSTEP_SCHEDULER
 
 					g_func_counts[DM_WRITE]++;
 					perf_begin(_dm_write_perf);
@@ -801,6 +844,10 @@ task_main(int argc, char *argv[])
 
 					if (result > 0) {
 						response.status = dataman_response_s::STATUS_SUCCESS;
+#if defined(ENABLE_LOCKSTEP_SCHEDULER)
+						g_last_write = request;
+						g_last_write_valid = true;
+#endif // ENABLE_LOCKSTEP_SCHEDULER
 
 					} else {
 						response.status = dataman_response_s::STATUS_FAILURE_WRITE_FAILED;
