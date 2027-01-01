@@ -39,6 +39,8 @@
 #include <string.h>
 #include <fcntl.h>
 
+#include <nuttx/fs/fs.h>
+
 #ifdef BOARD_ENABLE_CONSOLE_BUFFER
 #ifndef BOARD_CONSOLE_BUFFER_SIZE
 # define BOARD_CONSOLE_BUFFER_SIZE (1024*4) // default buffer size
@@ -187,6 +189,13 @@ int ConsoleBuffer::read(char *buffer, int buffer_length, int *offset)
 
 static ConsoleBuffer g_console_buffer;
 
+// The original console, opened once at init. The buffer forwards everything written to it there.
+// This is a kernel file handle, not a file descriptor, so it does not depend on the file table of
+// the task that writes: descriptor 2 of the caller is not necessarily the console (it may be closed,
+// a script file, or a file the task opened itself). Without a console, nothing is forwarded.
+static struct file g_console_file;
+static bool g_console_file_open{false};
+
 
 void px4_console_buffer_print(bool follow)
 {
@@ -197,11 +206,10 @@ ssize_t console_buffer_write(struct file *filep, const char *buffer, size_t len)
 {
 	g_console_buffer.write(buffer, len);
 
-	// stderr still points to our original console and is available from everywhere, so we output to that.
-	// We could use up_putc() as well, but it is considerably less efficient.
 	// The drawback here is that a module writing to stderr bypasses the console buffer.
-	write(2, buffer, len);
-	fsync(2);
+	if (g_console_file_open) {
+		file_write(&g_console_file, buffer, len);
+	}
 
 	return len;
 }
@@ -223,6 +231,9 @@ static const struct file_operations g_console_buffer_fops = {
 
 int px4_console_buffer_init()
 {
+	// /dev/console exists only on boards with a serial console (CONFIG_DEV_CONSOLE)
+	g_console_file_open = (file_open(&g_console_file, "/dev/console", O_WRONLY) >= 0);
+
 	return register_driver(CONSOLE_BUFFER_DEVICE, &g_console_buffer_fops, 0666, NULL);
 }
 
