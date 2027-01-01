@@ -400,9 +400,9 @@ private:
 		(ParamInt<px4::params::GF_SOURCE>)         _param_gf_source,
 		(ParamFloat<px4::params::GF_MAX_HOR_DIST>) _param_gf_max_hor_dist,
 		(ParamFloat<px4::params::GF_MAX_VER_DIST>) _param_gf_max_ver_dist,
-#if defined(CONFIG_NAVIGATOR_GEOFENCE_PATH_CHECKS)
+		PARAMS_IF(CONFIG_NAVIGATOR_GEOFENCE_PATH_CHECKS)
 		(ParamFloat<px4::params::GF_CONT_H_MARGIN>) _param_gf_cont_h_margin,
-#endif // CONFIG_NAVIGATOR_GEOFENCE_PATH_CHECKS
+		PARAMS_ENDIF // CONFIG_NAVIGATOR_GEOFENCE_PATH_CHECKS
 		(ParamInt<px4::params::GF_CONT_ACTION>)    _param_gf_cont_action
 	)
 };

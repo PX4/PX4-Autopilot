@@ -156,6 +156,18 @@ inline static param_t param_handle(px4::params p)
 	_DEFINE_PARAMETER_TABLE(__VA_ARGS__) \
 	_DEFINE_PARAMETER_UPDATE_METHOD_CUSTOM_PARENT(parent_class, __VA_ARGS__)
 
+// Keep the parameters up to PARAMS_ENDIF only if a build option is set (or not set):
+//	DEFINE_PARAMETERS(
+//		PARAMS_IF(CONFIG_EKF2_WIND)
+//		(ParamFloat<px4::params::EKF2_WIND_NSD>) _param_ekf2_wind_nsd,
+//		PARAMS_ENDIF
+//		(ParamInt<px4::params::EKF2_HGT_REF>) _param_ekf2_hgt_ref
+//	)
+// C++ does not allow #if there, because the list is a macro argument. The option has to be a Kconfig boolean or
+// a -D switch, which are defined as 1 or not at all.
+#define PARAMS_IF(option) PARAMS_SELECT(option, REM, EAT) PARAMS_OPEN
+#define PARAMS_IF_NOT(option) PARAMS_SELECT(option, EAT, REM) PARAMS_OPEN
+#define PARAMS_ENDIF )
 
 
 // This namespace never needs to be used directly. Use the DEFINE_PARAMETERS_CUSTOM_PARENT and

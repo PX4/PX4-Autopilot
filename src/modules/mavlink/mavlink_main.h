@@ -790,9 +790,9 @@ private:
 		(ParamBool<px4::params::MAV_HB_FORW_EN>) _param_mav_hb_forw_en,
 		(ParamInt<px4::params::MAV_RADIO_TOUT>)      _param_mav_radio_tout,
 		(ParamInt<px4::params::SYS_HITL>) _param_sys_hitl
-#if defined(CONFIG_MODULES_FAILURE_INJECTION_MANAGER)
+		PARAMS_IF(CONFIG_MODULES_FAILURE_INJECTION_MANAGER)
 		, (ParamBool<px4::params::SYS_FAILURE_EN>) _param_sys_failure_en
-#endif // CONFIG_MODULES_FAILURE_INJECTION_MANAGER
+		PARAMS_ENDIF // CONFIG_MODULES_FAILURE_INJECTION_MANAGER
 	)
 
 	perf_counter_t _loop_perf{perf_alloc(PC_ELAPSED, MODULE_NAME": tx run elapsed")};                      /**< loop performance counter */

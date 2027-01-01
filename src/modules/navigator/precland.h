@@ -172,13 +172,13 @@ private:
 	bool _is_activated {false}; /**< indicates if precland is activated */
 
 	DEFINE_PARAMETERS(
-#if defined(CONFIG_MODULES_VISION_TARGET_ESTIMATOR) && CONFIG_MODULES_VISION_TARGET_ESTIMATOR
+		PARAMS_IF(CONFIG_MODULES_VISION_TARGET_ESTIMATOR)
 		(ParamInt<px4::params::PLD_YAW_EN>) _param_pld_yaw_en,
-# if defined(CONFIG_VTEST_MOVING)
+		PARAMS_IF(CONFIG_VTEST_MOVING)
 		(ParamFloat<px4::params::PLD_MOVING_T_MAX>) _param_pld_moving_t_max,
 		(ParamFloat<px4::params::PLD_MOVING_T_MIN>) _param_pld_moving_t_min,
-# endif // CONFIG_VTEST_MOVING
-#endif // CONFIG_MODULES_VISION_TARGET_ESTIMATOR
+		PARAMS_ENDIF // CONFIG_VTEST_MOVING
+		PARAMS_ENDIF // CONFIG_MODULES_VISION_TARGET_ESTIMATOR
 		(ParamFloat<px4::params::PLD_BTOUT>) _param_pld_btout,
 		(ParamFloat<px4::params::PLD_HACC_RAD>) _param_pld_hacc_rad,
 		(ParamFloat<px4::params::PLD_FAPPR_ALT>) _param_pld_fappr_alt,
