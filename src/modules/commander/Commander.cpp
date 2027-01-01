@@ -341,7 +341,7 @@ int Commander::custom_command(int argc, char *argv[])
 			send_vehicle_command(vehicle_command_s::VEHICLE_CMD_DO_SET_SAFETY_SWITCH_STATE, vehicle_command_s::SAFETY_DANGEROUS);
 
 		} else {
-			PX4_ERR("invlaid argument, use [on|off]");
+			PX4_ERR("invalid argument, use [on|off]");
 			return 1;
 		}
 
@@ -529,6 +529,7 @@ int Commander::custom_command(int argc, char *argv[])
 
 			} else {
 				PX4_ERR("argument %s unsupported.", argv[1]);
+				return 1;
 			}
 
 			return 0;
@@ -565,7 +566,7 @@ int Commander::custom_command(int argc, char *argv[])
 
 		} else {
 			PX4_ERR("missing argument");
-			return 0;
+			return 1;
 		}
 	}
 
@@ -580,7 +581,7 @@ int Commander::custom_command(int argc, char *argv[])
 
 		} else {
 			PX4_ERR("missing argument");
-			return 0;
+			return 1;
 		}
 	}
 
