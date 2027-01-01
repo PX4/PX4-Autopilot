@@ -623,6 +623,7 @@ private:
 
 	px4::atomic_bool	_task_should_exit{false};
 	px4::atomic_bool	_task_running{false};
+	px4::atomic_bool	_task_active{false};	/**< task_main is executing, including startup before running() */
 	px4::atomic_bool	_signing_key_dirty{false};
 
 	bool			_transmitting_enabled{true};

@@ -497,57 +497,57 @@ Mavlink::destroy_all_instances()
 	PX4_INFO("waiting for instances to stop");
 
 	unsigned iterations = 0;
+	bool all_stopped = false;
 
-	while (iterations < 1000) {
-		int running = 0;
+	while (iterations <= 1000) {
+		int active = 0;
 
 		pthread_mutex_lock(&mavlink_module_mutex);
 
 		for (Mavlink *inst_to_del : mavlink_module_instances) {
-			if (inst_to_del != nullptr) {
-				if (inst_to_del->running()) {
-					running++;
+			if (inst_to_del != nullptr && inst_to_del->_task_active.load()) {
+				active++;
 
-					// set flag to stop thread and wait for all threads to finish
-					inst_to_del->request_stop();
+				// set flag to stop thread and wait for all threads to finish
+				inst_to_del->request_stop();
+			}
+		}
+
+		if (active == 0) {
+			// all task_main() calls have exited, so it's safe to delete objects.
+			for (int i = 0; i < MAVLINK_COMM_NUM_BUFFERS; i++) {
+				if (mavlink_module_instances[i] != nullptr) {
+					Mavlink *inst = mavlink_module_instances[i];
+
+					// Lock the channel send mutex to ensure no in-flight sends
+					pthread_mutex_lock(&mavlink_channel_send_mutexes[i]);
+					mavlink_module_instances[i] = nullptr;
+					pthread_mutex_unlock(&mavlink_channel_send_mutexes[i]);
+
+					mavlink_instance_count.fetch_sub(1);
+					delete inst;
 				}
 			}
+
+			all_stopped = true;
+			pthread_mutex_unlock(&mavlink_module_mutex);
+			break;
 		}
 
 		pthread_mutex_unlock(&mavlink_module_mutex);
 
-		if (running == 0) {
-			break;
-
-		} else if (iterations > 1000) {
-			PX4_ERR("Couldn't stop all mavlink instances.");
-			return PX4_ERROR;
-
-		} else {
-			iterations++;
+		if (iterations < 1000) {
 			printf(".");
 			fflush(stdout);
 			px4_usleep(10000);
 		}
+
+		iterations++;
 	}
 
-	{
-		LockGuard lg{mavlink_module_mutex};
-
-		// we know all threads have exited, so it's safe to delete objects.
-		for (int i = 0; i < MAVLINK_COMM_NUM_BUFFERS; i++) {
-			if (mavlink_module_instances[i] != nullptr) {
-				Mavlink *inst = mavlink_module_instances[i];
-
-				// Lock the channel send mutex to ensure no in-flight sends
-				pthread_mutex_lock(&mavlink_channel_send_mutexes[i]);
-				mavlink_module_instances[i] = nullptr;
-				pthread_mutex_unlock(&mavlink_channel_send_mutexes[i]);
-
-				mavlink_instance_count.fetch_sub(1);
-				delete inst;
-			}
-		}
+	if (!all_stopped) {
+		PX4_ERR("Couldn't stop all mavlink instances.");
+		return PX4_ERROR;
 	}
 
 	{
@@ -3534,6 +3534,9 @@ int Mavlink::start_helper(int argc, char *argv[])
 		PX4_ERR("OUT OF MEM");
 
 	} else {
+		/* task_main() runs in this task, so track its full lifetime including startup. */
+		instance->_task_active.store(true);
+
 		/* this will actually only return once MAVLink exits, unless there's a startup error */
 		res = instance->task_main(argc, argv);
 
@@ -3541,14 +3544,19 @@ int Mavlink::start_helper(int argc, char *argv[])
 			LockGuard lg{mavlink_module_mutex};
 			int instance_id = instance->get_instance_id();
 
-			if (instance_id >= 0) {
+			if (instance_id >= 0 && instance_id < MAVLINK_COMM_NUM_BUFFERS
+			    && mavlink_module_instances[instance_id] == instance) {
 				pthread_mutex_lock(&mavlink_channel_send_mutexes[instance_id]);
 				mavlink_module_instances[instance_id] = nullptr;
 				pthread_mutex_unlock(&mavlink_channel_send_mutexes[instance_id]);
 				mavlink_instance_count.fetch_sub(1);
 			}
 
+			instance->_task_active.store(false);
 			delete instance;
+
+		} else {
+			instance->_task_active.store(false);
 		}
 	}
 
@@ -3861,13 +3869,14 @@ Mavlink::stop_command(int argc, char *argv[])
 			if (inst->running() && !inst->should_exit()) {
 				int iterations = 0;
 
-				while ((iterations < 1000) && inst->running()) {
+				/* running() clears before task_main() returns; wait for the full task lifetime. */
+				while ((iterations < 1000) && (inst->running() || inst->_task_active.load())) {
 					inst->request_stop();
 					iterations++;
 					px4_usleep(1000);
 				}
 
-				if (inst->running()) {
+				if (inst->running() || inst->_task_active.load()) {
 					PX4_ERR("unable to stop instance %d", inst->get_instance_id());
 					return PX4_ERROR;
 				}
