@@ -79,6 +79,11 @@ public:
 	virtual void update() {};
 
 	/**
+	 * Called when parameters changed, so a bridge can re-read the parameters it depends on.
+	 */
+	virtual void update_params() {};
+
+	/**
 	 * Sensor bridge factory.
 	 * Creates all known sensor bridges and puts them in the linked list.
 	 */

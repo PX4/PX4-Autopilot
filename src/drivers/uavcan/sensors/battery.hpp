@@ -62,6 +62,8 @@ public:
 
 	int init() override;
 
+	void update_params() override { ModuleParams::updateParams(); }
+
 private:
 
 	/* Different options to update the battery status */
