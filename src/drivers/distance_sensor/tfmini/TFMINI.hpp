@@ -54,7 +54,7 @@
 #include <lib/drivers/rangefinder/PX4Rangefinder.hpp>
 #include <uORB/topics/distance_sensor.h>
 
-#include "tfmini_parser.h"
+#include <lib/benewake/benewake_parser.h>
 
 #define TFMINI_DEFAULT_PORT	"/dev/ttyS3"
 
@@ -81,16 +81,13 @@ private:
 
 	PX4Rangefinder	_px4_rangefinder;
 
-	TFMINI_PARSE_STATE _parse_state {TFMINI_PARSE_STATE::STATE0_UNSYNC};
+	benewake::Parser _parser{benewake::TFMINI_LIMITS};
 
-	char _linebuf[10] {};
 	char _port[20] {};
 
 	static constexpr int kCONVERSIONINTERVAL{9_ms};
 
 	int _fd{-1};
-
-	unsigned int _linebuf_index{0};
 
 	hrt_abstime _last_read{0};
 

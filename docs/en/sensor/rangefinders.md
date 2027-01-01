@@ -20,6 +20,7 @@ There may also be other DroneCAN rangefinders than those listed here.
 | [Ainstein US-D1 Standard Radar Altimeter]   | Microwave radar | 0.5 m – 50 m      | UART             | ✔️   | All-weather, works over water       |
 | [ARK DIST SR]                               | ToF (850 nm IR) | 8 cm to ~30 m     | DroneCAN, UART   | ✔️   |                                     |
 | [ARK DIST MR]                               | ToF (IR)        | 8 cm to ~50 m     | DroneCAN, UART   | ✔️   |                                     |
+| [Benewake TF02-Pro]                         | ToF (IR laser)  | 0.1 m – 40 m      | I2C, UART        | ~    | PX4 caps range to 35 m              |
 | [Benewake TFmini Plus]                      | ToF (IR LED)    | 0.1 m – 12 m      | UART             | ~    | PX4 minimum 0.1 m                   |
 | [Benewake TFmini-S]                         | ToF (IR laser)  | 0.1 m – 12 m      | UART             | ~    | PX4 minimum 0.1 m                   |
 | [Benewake TFmini] _(disc.)_                 | ToF (IR)        | 0.3 m – 12 m      | UART             | ~    | Discontinued                        |
@@ -47,6 +48,7 @@ There may also be other DroneCAN rangefinders than those listed here.
 [Ainstein US-D1 Standard Radar Altimeter]: ../sensor/ulanding_radar.md
 [ARK DIST SR]: ../dronecan/ark_dist.md
 [ARK DIST MR]: ../dronecan/ark_dist_mr.md
+[Benewake TF02-Pro]: ../sensor/tf02pro.md
 [Benewake TFmini Plus]: ../sensor/tfmini.md
 [Benewake TFmini-S]: ../sensor/tfmini.md
 [Benewake TFmini]: ../sensor/tfmini.md
@@ -145,6 +147,11 @@ It must be connected to a UART/serial bus.
 
 [LeddarOne](../sensor/leddar_one.md) is small Lidar module with a narrow, yet diffuse beam that offers excellent overall detection range and performance, in a robust, reliable, cost-effective package.
 It has a sensing range from 1cm to 40m and needs to be connected to a UART/serial bus.
+
+### Benewake TF02-Pro LiDAR
+
+The [Benewake TF02-Pro](../sensor/tf02pro.md) is a time-of-flight LiDAR rangefinder with a range of 0.1–40m (the PX4 driver limits this to 35m).
+It connects to the flight controller using I2C or a serial port (UART).
 
 ### Benewake TFmini LiDAR
 

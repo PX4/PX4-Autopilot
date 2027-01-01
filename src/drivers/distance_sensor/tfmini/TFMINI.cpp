@@ -86,30 +86,35 @@ TFMINI::init()
 		_px4_rangefinder.set_min_distance(0.4f);
 		_px4_rangefinder.set_max_distance(12.0f);
 		_px4_rangefinder.set_fov(math::radians(2.3f));
+		_parser.set_limits(benewake::UNFILTERED_LIMITS);
 		break;
 
 	case 2: // ISTRA24 (50m, 100 Hz)
 		_px4_rangefinder.set_min_distance(0.3f);
 		_px4_rangefinder.set_max_distance(50.0f);
 		_px4_rangefinder.set_fov(math::radians(20));
+		_parser.set_limits(benewake::UNFILTERED_LIMITS);
 		break;
 
 	case 3: // ISTRA24 (100m, 100 Hz)
 		_px4_rangefinder.set_min_distance(0.3f);
 		_px4_rangefinder.set_max_distance(100.0f);
 		_px4_rangefinder.set_fov(math::radians(20));
+		_parser.set_limits(benewake::UNFILTERED_LIMITS);
 		break;
 
 	case 4: // TFMINI Plus (12m, 100 Hz)
 		_px4_rangefinder.set_min_distance(0.1f);
 		_px4_rangefinder.set_max_distance(12.0f);
 		_px4_rangefinder.set_fov(math::radians(3.6f));
+		_parser.set_limits(benewake::TFMINI_LIMITS);
 		break;
 
 	case 5: // TFMINI-S (12m, 100 Hz)
 		_px4_rangefinder.set_min_distance(0.1f);
 		_px4_rangefinder.set_max_distance(12.0f);
 		_px4_rangefinder.set_fov(math::radians(2.0f));
+		_parser.set_limits(benewake::TFMINI_LIMITS);
 		break;
 
 	default:
@@ -201,9 +206,8 @@ TFMINI::collect()
 	// clear buffer if last read was too long ago
 	int64_t read_elapsed = hrt_elapsed_time(&_last_read);
 
-	// the buffer for read chars is buflen minus null termination
-	char readbuf[sizeof(_linebuf)] {};
-	unsigned readlen = sizeof(readbuf) - 1;
+	uint8_t readbuf[benewake::FRAME_SIZE] {};
+	const unsigned readlen = sizeof(readbuf);
 
 	int ret = 0;
 	float distance_m = -1.0f;
@@ -244,7 +248,11 @@ TFMINI::collect()
 
 		// parse buffer
 		for (int i = 0; i < ret; i++) {
-			tfmini_parse(readbuf[i], _linebuf, &_linebuf_index, &_parse_state, &distance_m);
+			float distance{0.f};
+
+			if (_parser.parse(readbuf[i], distance) == benewake::Parser::Result::Measurement) {
+				distance_m = distance;
+			}
 		}
 
 		// bytes left to parse
