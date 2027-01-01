@@ -76,3 +76,4 @@ else()
 endif()
 
 px4_add_unit_gtest(SRC board_identity_test.cpp LINKLIBS px4_platform)
+px4_add_unit_gtest(SRC px4_getopt_test.cpp LINKLIBS px4_platform)
