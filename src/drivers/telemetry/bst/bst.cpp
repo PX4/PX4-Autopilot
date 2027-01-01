@@ -198,7 +198,7 @@ int BST::probe()
 
 	uint8_t *reply_raw = reinterpret_cast<uint8_t *>(&dev_info_reply);
 
-	if (dev_info_reply.length >= sizeof(dev_info_reply)) {
+	if (dev_info_reply.length < 2 || dev_info_reply.length >= sizeof(dev_info_reply)) {
 		PX4_ERR("invalid reply length: %u", dev_info_reply.length);
 		return -EIO;
 	}
