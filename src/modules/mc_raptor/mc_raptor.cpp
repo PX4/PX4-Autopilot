@@ -682,6 +682,25 @@ void Raptor::Run()
 		linear_velocity[2] = _vehicle_local_position.vz;
 	}
 
+	// A single nonfinite sample must not reach the policy: it would latch the recurrent state and the action history to NaN
+	if (!matrix::Vector3f(position).isAllFinite() || !matrix::Vector3f(linear_velocity).isAllFinite()
+	    || !matrix::Quatf(_vehicle_attitude.q).isAllFinite() || !matrix::Vector3f(_vehicle_angular_velocity.xyz).isAllFinite()) {
+		status.exit_reason = raptor_status_s::EXIT_REASON_NOT_ALL_OBSERVATIONS_SET;
+
+		if constexpr(PUBLISH_NON_COMPLETE_STATUS) {
+			_raptor_status_pub.publish(status);
+		}
+
+		if (!timeout_message_sent) {
+			PX4_ERR("observation not finite");
+			timeout_message_sent = true;
+		}
+
+		can_arm = false;
+		updateArmingCheckReply();
+		return;
+	}
+
 	// position and linear_velocity are guaranteed to be set after this point
 	auto previous_internal_reference = internal_reference;
 	internal_reference = static_cast<InternalReference>(_param_mc_raptor_intref.get());
@@ -832,6 +851,29 @@ void Raptor::Run()
 		// Exit early if it is not time to control
 		return;
 	}
+
+	bool action_finite = true;
+
+	for (TI action_i = 0; action_i < EXECUTOR_CONFIG::OUTPUT_DIM; action_i++) {
+		action_finite = action_finite && PX4_ISFINITE(action.action[action_i]);
+	}
+
+	if (!action_finite) {
+		// Do not publish or feed back a nonfinite action, and restart the recurrent state so the policy can recover
+		if (!nonfinite_action_message_sent) {
+			PX4_ERR("policy output not finite, resetting Inference Executor (Recurrent State)");
+			nonfinite_action_message_sent = true;
+		}
+
+		for (TI action_i = 0; action_i < EXECUTOR_SPEC::OUTPUT_DIM; action_i++) {
+			this->previous_action[action_i] = RESET_PREVIOUS_ACTION_VALUE;
+		}
+
+		rlt::reset(device, executor, policy, rng);
+		return;
+	}
+
+	nonfinite_action_message_sent = false;
 
 
 	status.active = next_active;
