@@ -251,8 +251,10 @@ void VehicleIMU::Run()
 			continue;
 		}
 
-		// publish if both accel & gyro integrators are ready
-		if (_intervals_configured && _accel_integrator.integral_ready() && _gyro_integrator.integral_ready()) {
+		// Publish once the gyro window is complete and the accel has caught up with it, meaning no further accel
+		// sample can still land inside the gyro window.
+		if (_intervals_configured && _gyro_integrator.integral_ready() && _accel_integrator.integral_ready()
+		    && AccelCaughtUp(_accel_timestamp_sample_last, _gyro_timestamp_sample_last, _accel_interval_us)) {
 			if (Publish()) {
 				break;
 			}
@@ -261,6 +263,16 @@ void VehicleIMU::Run()
 		// finish if there are no more updates, but didn't publish
 		if (!updated) {
 			break;
+		}
+	}
+
+	// The gyro window is complete, but the accel sample that closes it hasn't arrived yet. Instead of waiting for the
+	// next gyro sample to wake us up, schedule a run for when that accel sample is due.
+	if (_intervals_configured && _gyro_integrator.integral_ready()) {
+		const uint32_t accel_wait_us = AccelWaitDelay(_accel_timestamp_sample_last, _accel_interval_us, now_us);
+
+		if (accel_wait_us > 0) {
+			ScheduleDelayed(accel_wait_us);
 		}
 	}
 
