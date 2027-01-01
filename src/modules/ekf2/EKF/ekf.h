@@ -291,6 +291,10 @@ public:
 
 	bool measurementUpdate(VectorState &K, const VectorState &H, const float R, const float innovation);
 
+	// Joseph stabilized covariance update: P = P_temp - P_temp_H * K.T + K * R * K.T, with P_temp = P - K * PH.T
+	// Computes the lower triangle and mirrors it to the upper one
+	void updateCovarianceJoseph(const VectorState &K, const VectorState &PH, const VectorState &P_temp_H, const float R);
+
 	// see accumulateDirectStateMeasurement()
 	bool accumulateMeasurementUpdate(VectorState &K, const VectorState &H, const float R, const float innovation,
 					 VectorState &state_correction);
