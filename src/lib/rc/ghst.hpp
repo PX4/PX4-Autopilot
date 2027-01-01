@@ -119,6 +119,7 @@ typedef struct {
  * @return 0 on success, -errno otherwise
  */
 __EXPORT int ghst_config(int uart_fd);
+__EXPORT void ghst_reset(void);
 
 
 /**

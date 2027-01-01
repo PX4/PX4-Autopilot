@@ -92,3 +92,21 @@ px4_add_module(
 		gnss
 		failure_injection
 	)
+
+if(TARGET fuzztest::fuzztest AND CONFIG_GPS_UBX AND CONFIG_GPS_MTK AND CONFIG_GPS_ASHTECH AND CONFIG_GPS_EMLIDREACH
+   AND CONFIG_GPS_FEMTOMES AND CONFIG_GPS_NMEA)
+	px4_add_functional_gtest(SRC gps_fuzz_tests.cpp
+		LINKLIBS
+			drivers__gps
+		COMPILE_FLAGS
+			# To put the drivers in the configured state without a receiver
+			-fno-access-control
+			# These warnings come from within fuzztest
+			-Wno-float-equal
+			-Wno-sign-compare
+			-Wno-shadow
+			-Wno-extra
+			-Wno-non-template-friend
+			-Wno-sequence-point
+	)
+endif()

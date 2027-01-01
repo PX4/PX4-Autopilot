@@ -143,6 +143,12 @@ static bool crsf_parse_buffer(uint16_t *values, uint16_t *num_values, uint16_t m
 uint8_t crsf_frame_CRC(const crsf_frame_t &frame);
 
 
+void crsf_reset()
+{
+	current_frame_position = 0;
+	parser_state = crsf_parser_state_t::unsynced;
+}
+
 int
 crsf_config(int uart_fd)
 {

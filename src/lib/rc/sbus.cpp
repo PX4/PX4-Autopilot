@@ -151,6 +151,14 @@ sbus_init(const char *device, bool singlewire)
 	}
 }
 
+void sbus_reset()
+{
+	partial_frame_count = 0;
+	sbus_decode_state = SBUS2_DECODE_STATE_DESYNC;
+	last_rx_time = 0;
+	sbus_frame_drops = 0;
+}
+
 int
 sbus_config(int sbus_fd, bool singlewire)
 {
