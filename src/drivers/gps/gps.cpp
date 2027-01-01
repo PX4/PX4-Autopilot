@@ -1158,6 +1158,7 @@ GPS::run()
 
 			/* reset report */
 			memset(&_sensor_gnss, 0, sizeof(_sensor_gnss));
+			_sensor_gnss.altitude_ellipsoid = static_cast<double>(NAN);
 
 #if defined(CONFIG_GPS_UBX)
 

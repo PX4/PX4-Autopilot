@@ -851,7 +851,8 @@ void SagetechMXS::send_gps_msg()
 	snprintf((char *)&gps.timeOfFix, 11, "%02u%02u%06.3f", tm->tm_hour, tm->tm_min,
 		 tm->tm_sec + (_gnss.time_utc_usec % 1000000) * 1.0e-6);
 
-	gps.height = (float)_gnss.altitude_ellipsoid;
+	gps.height = PX4_ISFINITE(_gnss.altitude_ellipsoid) ? (float)_gnss.altitude_ellipsoid :
+		     (PX4_ISFINITE(_gnss.altitude_msl) ? (float)_gnss.altitude_msl : 0.f);
 
 	// checkGPSInputs(&gps);
 	last.msg.type = SG_MSG_TYPE_HOST_GPS;

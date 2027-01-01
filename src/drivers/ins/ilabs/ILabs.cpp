@@ -511,7 +511,7 @@ void ILabs::processData(InertialLabs::SensorsData *data) {
 
 		sensor_gnss.latitude  = data->gps.latitude;
 		sensor_gnss.longitude = data->gps.longitude;
-		sensor_gnss.altitude_ellipsoid = static_cast<double>(data->gps.altitude);
+		sensor_gnss.altitude_ellipsoid = static_cast<double>(NAN);
 		sensor_gnss.altitude_msl = static_cast<double>(data->gps.altitude);
 
 		sensor_gnss.fix_type = data->gps.fixType + 1;

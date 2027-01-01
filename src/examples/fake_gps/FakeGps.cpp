@@ -33,6 +33,8 @@
 
 #include "FakeGps.hpp"
 
+#include <cmath>
+
 using namespace time_literals;
 
 ModuleBase::Descriptor FakeGps::desc{task_spawn, custom_command, print_usage};
@@ -65,7 +67,7 @@ void FakeGps::Run()
 	sensor_gnss.latitude = _latitude;
 	sensor_gnss.longitude = _longitude;
 	sensor_gnss.altitude_msl = _altitude;
-	sensor_gnss.altitude_ellipsoid = _altitude;
+	sensor_gnss.altitude_ellipsoid = static_cast<double>(NAN);
 	sensor_gnss.speed_accuracy = 0.3740f;
 	sensor_gnss.course_accuracy = 0.6737f;
 	sensor_gnss.eph = 2.1060f;
