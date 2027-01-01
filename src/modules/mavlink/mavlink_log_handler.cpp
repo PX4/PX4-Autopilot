@@ -572,13 +572,22 @@ bool MavlinkLogHandler::log_entry_from_id(uint16_t log_id, LogEntry *entry)
 		}
 
 		entry->id = log_id;
-		found_entry = true;
+		found_entry = is_in_log_dir(entry->filepath);
 		break;
 	}
 
 	fclose(fp);
 
 	return found_entry;
+}
+
+bool MavlinkLogHandler::is_in_log_dir(const char *path)
+{
+	// The list is a file that others can write too, so do not follow a path that leaves the log directory.
+	// The logger makes no names that start with two dots.
+	const size_t log_dir_len = strlen(kLogDir);
+
+	return strncmp(path, kLogDir, log_dir_len) == 0 && path[log_dir_len] == '/' && !strstr(path + log_dir_len, "/..");
 }
 
 void MavlinkLogHandler::delete_all_logs(const char *dir, unsigned depth)
