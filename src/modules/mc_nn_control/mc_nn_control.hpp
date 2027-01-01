@@ -193,6 +193,9 @@ private:
 	trajectory_setpoint_s _trajectory_setpoint{};
 	vehicle_angular_velocity_s _angular_velocity{};
 	vehicle_local_position_s _position{};
+	uint8_t _xy_reset_counter{0};
+	uint8_t _z_reset_counter{0};
+	bool _position_reset_counters_initialized{false};
 	vehicle_attitude_s _attitude{};
 	manual_control_setpoint_s _manual_control_setpoint{};
 

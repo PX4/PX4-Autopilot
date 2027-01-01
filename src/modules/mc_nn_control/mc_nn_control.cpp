@@ -665,6 +665,33 @@ void MulticopterNeuralNetworkControl::Run()
 
 	if (position_updated) {
 		_position_sub.copy(&_position);
+
+		if (!_position_reset_counters_initialized) {
+			_xy_reset_counter = _position.xy_reset_counter;
+			_z_reset_counter = _position.z_reset_counter;
+			_position_reset_counters_initialized = true;
+
+		} else {
+			if (_position.xy_reset_counter != _xy_reset_counter) {
+				if (PX4_ISFINITE(_trajectory_setpoint.position[0]) && PX4_ISFINITE(_position.delta_xy[0])) {
+					_trajectory_setpoint.position[0] += _position.delta_xy[0];
+				}
+
+				if (PX4_ISFINITE(_trajectory_setpoint.position[1]) && PX4_ISFINITE(_position.delta_xy[1])) {
+					_trajectory_setpoint.position[1] += _position.delta_xy[1];
+				}
+
+				_xy_reset_counter = _position.xy_reset_counter;
+			}
+
+			if (_position.z_reset_counter != _z_reset_counter) {
+				if (PX4_ISFINITE(_trajectory_setpoint.position[2]) && PX4_ISFINITE(_position.delta_z)) {
+					_trajectory_setpoint.position[2] += _position.delta_z;
+				}
+
+				_z_reset_counter = _position.z_reset_counter;
+			}
+		}
 	}
 
 	CheckObservations();
