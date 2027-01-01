@@ -181,4 +181,102 @@ static inline const char *model_layout_problem(int32_t schema_version, int32_t e
 	return nullptr;
 }
 
+// Maximum age of an offboard velocity setpoint before integration stops and the
+// controller holds the last integrated position setpoint.
+static constexpr uint64_t kMaxOffboardVelocityAge = 500000;
+
+enum class OffboardSetpointResult : uint8_t {
+	Applied = 0,
+	AllInvalid = 1,
+};
+
+struct OffboardVelocityState {
+	float velocity[3] {0.f, 0.f, 0.f};
+	bool active[3] {false, false, false};
+	uint64_t last_update{0};
+};
+
+/**
+ * Apply an incoming offboard TrajectorySetpoint (position and/or velocity) per axis.
+ * Finite position axes overwrite target_pos and disable velocity integration on that axis.
+ * Non-finite position axes with finite velocity enable velocity integration on that axis.
+ * If neither position nor velocity is finite on any axis, returns AllInvalid without
+ * modifying target_pos or vel_state.
+ */
+static inline OffboardSetpointResult apply_offboard_trajectory_setpoint(
+	const float incoming_pos[3], const float incoming_vel[3],
+	float target_pos[3], OffboardVelocityState &vel_state, uint64_t now)
+{
+	bool any_valid = false;
+
+	for (int i = 0; i < 3; i++) {
+		if (isfinite(incoming_pos[i]) || isfinite(incoming_vel[i])) {
+			any_valid = true;
+			break;
+		}
+	}
+
+	if (!any_valid) {
+		return OffboardSetpointResult::AllInvalid;
+	}
+
+	bool any_vel = false;
+
+	for (int i = 0; i < 3; i++) {
+		if (isfinite(incoming_pos[i])) {
+			target_pos[i] = incoming_pos[i];
+			vel_state.active[i] = false;
+			vel_state.velocity[i] = 0.f;
+
+		} else if (isfinite(incoming_vel[i])) {
+			vel_state.active[i] = true;
+			vel_state.velocity[i] = incoming_vel[i];
+			any_vel = true;
+
+		} else {
+			vel_state.active[i] = false;
+			vel_state.velocity[i] = 0.f;
+		}
+	}
+
+	if (any_vel) {
+		vel_state.last_update = now;
+	}
+
+	return OffboardSetpointResult::Applied;
+}
+
+/**
+ * Integrate active offboard velocity axes into target_pos over dt seconds.
+ * Clears active velocity axes if the velocity stream has gone stale.
+ */
+static inline void integrate_offboard_velocity(
+	float target_pos[3], OffboardVelocityState &vel_state, float dt, uint64_t now)
+{
+	if (!isfinite(dt) || dt <= 0.f) {
+		return;
+	}
+
+	bool any_active = vel_state.active[0] || vel_state.active[1] || vel_state.active[2];
+
+	if (!any_active) {
+		return;
+	}
+
+	if (!fresh(now, vel_state.last_update, kMaxOffboardVelocityAge)) {
+		for (int i = 0; i < 3; i++) {
+			vel_state.active[i] = false;
+			vel_state.velocity[i] = 0.f;
+		}
+
+		return;
+	}
+
+	for (int i = 0; i < 3; i++) {
+		if (vel_state.active[i] && isfinite(vel_state.velocity[i]) && isfinite(target_pos[i])) {
+			target_pos[i] += vel_state.velocity[i] * dt;
+		}
+	}
+}
+
 } // namespace nn_control

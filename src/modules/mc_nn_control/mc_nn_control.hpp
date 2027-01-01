@@ -178,6 +178,8 @@ private:
 	float _last_command[4] {};
 	bool _have_last_command{false};
 	hrt_abstime _last_invalid_limits_report{0};
+	hrt_abstime _last_invalid_offboard_report{0};
+	nn_control::OffboardVelocityState _offboard_velocity{};
 	float _mapping_thrust_coeff{0.f};
 	float _mapping_min_rpm{0.f};
 	float _mapping_max_rpm{0.f};

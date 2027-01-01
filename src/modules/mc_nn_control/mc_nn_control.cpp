@@ -389,6 +389,7 @@ void MulticopterNeuralNetworkControl::reset_trajectory_setpoint(vehicle_local_po
 	_trajectory_setpoint.position[0] = _position.x;
 	_trajectory_setpoint.position[1] = _position.y;
 	_trajectory_setpoint.position[2] = _position.z;
+	_offboard_velocity = {};
 }
 
 void MulticopterNeuralNetworkControl::generate_trajectory_setpoint(float dt)
@@ -675,6 +676,7 @@ void MulticopterNeuralNetworkControl::Run()
 		_output_fault = false;
 		_reported_observation_fault = nn_control::ObservationFault::None;
 		_have_last_command = false;
+		_offboard_velocity = {};
 		perf_end(_loop_perf);
 		return;
 	}
@@ -737,17 +739,27 @@ void MulticopterNeuralNetworkControl::Run()
 			generate_trajectory_setpoint(dt);
 
 		} else {
-			// Parse offboard trajectory setpoint
-			if (_trajectory_setpoint_sub.updated()) {
-				trajectory_setpoint_s _trajectory_setpoint_temp;
-				_trajectory_setpoint_sub.copy(&_trajectory_setpoint_temp);
+			// Parse offboard trajectory setpoint (supports position, velocity, and mixed axes)
+			const hrt_abstime now = hrt_absolute_time();
 
-				// Make sure the trajectory setpoint is defined before using it
-				if (PX4_ISFINITE(_trajectory_setpoint_temp.position[0]) && PX4_ISFINITE(_trajectory_setpoint_temp.position[1]) &&
-				    PX4_ISFINITE(_trajectory_setpoint_temp.position[2])) {
-					_trajectory_setpoint = _trajectory_setpoint_temp;
+			if (_trajectory_setpoint_sub.updated()) {
+				trajectory_setpoint_s incoming;
+				_trajectory_setpoint_sub.copy(&incoming);
+
+				const auto result = nn_control::apply_offboard_trajectory_setpoint(
+							    incoming.position, incoming.velocity,
+							    _trajectory_setpoint.position, _offboard_velocity, now);
+
+				if (result == nn_control::OffboardSetpointResult::Applied) {
+					_trajectory_setpoint.timestamp = now;
+
+				} else if (now - _last_invalid_offboard_report > 2_s) {
+					PX4_WARN("Ignoring offboard TrajectorySetpoint with no finite position or velocity");
+					_last_invalid_offboard_report = now;
 				}
 			}
+
+			nn_control::integrate_offboard_velocity(_trajectory_setpoint.position, _offboard_velocity, dt, now);
 		}
 
 		PopulateInputTensor();
