@@ -49,6 +49,8 @@
 #include <uORB/topics/estimator_status.h>
 #include <uORB/topics/estimator_selector_status.h>
 #include <uORB/topics/sensors_status_imu.h>
+#include <uORB/topics/vehicle_attitude.h>
+#include <uORB/topics/vehicle_local_position.h>
 
 using namespace time_literals;
 
@@ -364,4 +366,102 @@ TEST_F(EKF2SelectorTest, faultOnPrimaryAccelSwitchesAway)
 
 	EXPECT_EQ(primaryInstance(), 1);
 	EXPECT_LT(switched_after, 100_ms);
+}
+
+// A switch is reported as a reset, with deltas measured from the last sample of the old instance.
+// When its output went NaN, the deltas must not be NaN too: consumers add them to their own state.
+TEST_F(EKF2SelectorTest, switchAwayFromNonFiniteOutputPublishesFiniteResetDeltas)
+{
+	uORB::PublicationMulti<vehicle_attitude_s> estimator_attitude_pub[2] {
+		{ORB_ID(estimator_attitude)},
+		{ORB_ID(estimator_attitude)},
+	};
+
+	uORB::PublicationMulti<vehicle_local_position_s> estimator_local_position_pub[2] {
+		{ORB_ID(estimator_local_position)},
+		{ORB_ID(estimator_local_position)},
+	};
+
+	for (int instance = 0; instance < 2; instance++) {
+		ASSERT_TRUE(estimator_attitude_pub[instance].advertise());
+		ASSERT_TRUE(estimator_local_position_pub[instance].advertise());
+	}
+
+	uORB::Subscription vehicle_attitude_sub{ORB_ID(vehicle_attitude)};
+	uORB::Subscription vehicle_local_position_sub{ORB_ID(vehicle_local_position)};
+
+	// a sample from each instance for the next selector cycle
+	const auto publishOutputs = [&](bool instance_0_finite) {
+		for (int instance = 0; instance < 2; instance++) {
+			const float value = (instance == 0 && !instance_0_finite) ? NAN : 1.f;
+			// the selector drops a sample older than 10 ms (attitude) or 20 ms (local position) of wall clock
+			const hrt_abstime timestamp = hrt_absolute_time();
+
+			vehicle_attitude_s attitude{};
+			attitude.timestamp_sample = _now + kStep;
+			attitude.q[0] = value; // identity, or NaN
+			attitude.timestamp = timestamp;
+			estimator_attitude_pub[instance].publish(attitude);
+
+			vehicle_local_position_s local_position{};
+			local_position.timestamp_sample = _now + kStep;
+			local_position.x = local_position.y = local_position.z = value;
+			local_position.vx = local_position.vy = local_position.vz = value;
+			local_position.heading = value;
+			local_position.timestamp = timestamp;
+			estimator_local_position_pub[instance].publish(local_position);
+		}
+	};
+
+	// GIVEN: the output of the primary goes NaN before anything flags the instance
+	publishOutputs(true);
+	step(kGood, kGood);
+	publishOutputs(false);
+	step(kGood, kGood);
+
+	vehicle_attitude_s attitude_before{};
+	ASSERT_TRUE(vehicle_attitude_sub.copy(&attitude_before));
+	ASSERT_FALSE(PX4_ISFINITE(attitude_before.q[0]));
+
+	vehicle_local_position_s local_position_before{};
+	ASSERT_TRUE(vehicle_local_position_sub.copy(&local_position_before));
+	ASSERT_FALSE(PX4_ISFINITE(local_position_before.vx));
+
+	// WHEN: a fault switches the selector to the other instance
+	const hrt_abstime start = _now;
+
+	while ((_now - start < 1_s) && (primaryInstance() != 1)) {
+		publishOutputs(false);
+		step(kFaulted, kGood);
+	}
+
+	ASSERT_EQ(primaryInstance(), 1);
+
+	// THEN: the switch is a reset on every axis, without a NaN jump
+	vehicle_attitude_s attitude_after{};
+	ASSERT_TRUE(vehicle_attitude_sub.copy(&attitude_after));
+	EXPECT_FLOAT_EQ(attitude_after.q[0], 1.f);
+	EXPECT_EQ(attitude_after.quat_reset_counter, attitude_before.quat_reset_counter + 1);
+
+	EXPECT_FLOAT_EQ(attitude_after.delta_q_reset[0], 1.f);
+	EXPECT_FLOAT_EQ(attitude_after.delta_q_reset[1], 0.f);
+	EXPECT_FLOAT_EQ(attitude_after.delta_q_reset[2], 0.f);
+	EXPECT_FLOAT_EQ(attitude_after.delta_q_reset[3], 0.f);
+
+	vehicle_local_position_s local_position_after{};
+	ASSERT_TRUE(vehicle_local_position_sub.copy(&local_position_after));
+	EXPECT_FLOAT_EQ(local_position_after.vx, 1.f);
+	EXPECT_EQ(local_position_after.xy_reset_counter, local_position_before.xy_reset_counter + 1);
+	EXPECT_EQ(local_position_after.z_reset_counter, local_position_before.z_reset_counter + 1);
+	EXPECT_EQ(local_position_after.vxy_reset_counter, local_position_before.vxy_reset_counter + 1);
+	EXPECT_EQ(local_position_after.vz_reset_counter, local_position_before.vz_reset_counter + 1);
+	EXPECT_EQ(local_position_after.heading_reset_counter, local_position_before.heading_reset_counter + 1);
+
+	EXPECT_FLOAT_EQ(local_position_after.delta_xy[0], 0.f);
+	EXPECT_FLOAT_EQ(local_position_after.delta_xy[1], 0.f);
+	EXPECT_FLOAT_EQ(local_position_after.delta_z, 0.f);
+	EXPECT_FLOAT_EQ(local_position_after.delta_vxy[0], 0.f);
+	EXPECT_FLOAT_EQ(local_position_after.delta_vxy[1], 0.f);
+	EXPECT_FLOAT_EQ(local_position_after.delta_vz, 0.f);
+	EXPECT_FLOAT_EQ(local_position_after.delta_heading, 0.f);
 }
