@@ -156,6 +156,7 @@ FailsafeBase::ActionOptions Failsafe::fromActuatorFailureActParam(int param_valu
 
 	case actuator_failure_failsafe_mode::Hold_mode:
 		options.action = Action::Hold;
+		options.clear_condition = ClearCondition::OnModeChangeOrDisarm;
 		break;
 
 	case actuator_failure_failsafe_mode::Land_mode:
