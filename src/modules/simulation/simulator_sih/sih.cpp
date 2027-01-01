@@ -459,7 +459,7 @@ void Sih::parameters_updated()
 	_I(1, 2) = _I(2, 1) = _param_sih_iyz.get();
 
 	// guards against too small determinants
-	_Im1 = 100.0f * inv(static_cast<typeof _I>(100.0f * _I));
+	_Im1 = 100.0f * inv(static_cast<decltype(_I)>(100.0f * _I));
 
 	_distance_snsr_min = _param_sih_distsnsr_min.get();
 	_distance_snsr_max = _param_sih_distsnsr_max.get();
