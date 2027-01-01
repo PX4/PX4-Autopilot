@@ -46,11 +46,13 @@ px4_add_module(
 		# -DDEBUG_BUILD
 	SRCS
 		DShot.cpp
+		DShotBuzzer.cpp
 		DShotTelemetry.cpp
 		esc/AM32Settings.cpp
 	DEPENDS
 		arch_io_pins
 		arch_dshot
+		circuit_breaker
 		mixer_module
 	MODULE_CONFIG
 		module.yaml
