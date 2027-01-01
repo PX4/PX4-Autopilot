@@ -349,19 +349,14 @@ void SimulatorMavlink::handle_message(const mavlink_message_t *msg)
 		break;
 
 #if defined(CONFIG_MODULES_VISION_TARGET_ESTIMATOR) && CONFIG_MODULES_VISION_TARGET_ESTIMATOR
-#if defined(MAVLINK_MSG_ID_TARGET_RELATIVE)
 
 	case MAVLINK_MSG_ID_TARGET_RELATIVE:
 		handle_message_target_relative(msg);
 		break;
-#endif // MAVLINK_MSG_ID_TARGET_RELATIVE
-
-#if defined(MAVLINK_MSG_ID_TARGET_ABSOLUTE)
 
 	case MAVLINK_MSG_ID_TARGET_ABSOLUTE:
 		handle_message_target_absolute(msg);
 		break;
-#endif // MAVLINK_MSG_ID_TARGET_ABSOLUTE
 #endif // CONFIG_MODULES_VISION_TARGET_ESTIMATOR
 
 	case MAVLINK_MSG_ID_HIL_STATE_QUATERNION:
@@ -634,8 +629,6 @@ void SimulatorMavlink::handle_message_landing_target(const mavlink_message_t *ms
 
 
 #if defined(CONFIG_MODULES_VISION_TARGET_ESTIMATOR) && CONFIG_MODULES_VISION_TARGET_ESTIMATOR
-
-#if defined(MAVLINK_MSG_ID_TARGET_ABSOLUTE)
 void
 SimulatorMavlink::handle_message_target_absolute(const mavlink_message_t *msg)
 {
@@ -672,10 +665,7 @@ SimulatorMavlink::handle_message_target_absolute(const mavlink_message_t *msg)
 		_target_gnss_pub.publish(target_GNSS_report);
 	}
 }
-#endif // MAVLINK_MSG_ID_TARGET_ABSOLUTE
 
-
-#if defined(MAVLINK_MSG_ID_TARGET_RELATIVE)
 void SimulatorMavlink::handle_message_target_relative(const mavlink_message_t *msg)
 {
 	mavlink_target_relative_t target_relative;
@@ -831,7 +821,6 @@ void SimulatorMavlink::handle_message_target_relative(const mavlink_message_t *m
 	}
 
 }
-#endif // MAVLINK_MSG_ID_TARGET_RELATIVE
 #endif // CONFIG_MODULES_VISION_TARGET_ESTIMATOR
 
 void SimulatorMavlink::handle_message_odometry(const mavlink_message_t *msg)
