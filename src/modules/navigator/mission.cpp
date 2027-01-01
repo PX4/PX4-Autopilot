@@ -71,6 +71,13 @@ Mission::Mission(Navigator *navigator) :
 	param_set_used(param_handle(px4::params::MIS_TKO_LAND_REQ));
 }
 
+uint8_t Mission::getNavigatorStateId() const
+{
+	// Navigator can keep Mission flying an established landing after Commander switches to Return.
+	// Report completion and height-limit failures to the mode that now owns the landing.
+	return isActive() ? _navigator->get_vstatus()->nav_state : NavigatorMode::getNavigatorStateId();
+}
+
 void
 Mission::on_inactive()
 {

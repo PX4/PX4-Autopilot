@@ -122,6 +122,11 @@ class MissionBaseTestNavigator : public Navigator
 {
 public:
 	using Navigator::updateParams;
+	RTL &rtl() { return _rtl; }
+	Mission &mission() { return _mission; }
+	using Navigator::selectReturnMode;
+	using Navigator::runNavigationModes;
+	using Navigator::publish_navigator_status;
 	void setFrontTransitionInhibited(bool inhibited) { _front_transition_inhibited = inhibited; }
 	void setBackTransitionDeceleration(float deceleration) { _param_back_trans_dec_mss = deceleration; } // no VTOL module in this build
 	void setRollLimit(float roll_limit_deg) { _param_fw_r_lim = roll_limit_deg; }
@@ -2867,6 +2872,16 @@ protected:
 
 	void reachStep() { RtlRouteTest::reachStep(_rtl.follower(), [&] { _rtl.run(true); }); }
 
+	void fly(NavigatorMode &mode)
+	{
+		vehicle_status_s &status = *_navigator.get_vstatus();
+		status.nav_state = mode.getNavigatorStateId();
+		status.timestamp = hrt_absolute_time();
+		_vehicle_status_pub.publish(status);
+		_navigator.runNavigationModes(_navigator.selectReturnMode());
+		_navigator.publish_navigator_status();
+	}
+
 	void expectHold()
 	{
 		EXPECT_EQ(status().rtl_type, rtl_status_s::RTL_STATUS_TYPE_NONE);
@@ -2980,6 +2995,34 @@ TEST_F(RtlRouteTest, RestartDropsThePreviousFollowersPlan)
 	EXPECT_FALSE(restarted.follower().plan().valid());
 	EXPECT_EQ(FollowerPeer::missionItem(restarted.follower()).nav_cmd, NAV_CMD_LOITER_UNLIMITED);
 	EXPECT_FLOAT_EQ(currentSetpoint().alt, kRouteAlt);
+}
+
+TEST_F(RtlRouteReturnTest, EstablishedLandingReportsTheModeThatOwnsIt)
+{
+	moveTo(0.f, 100.f, kRouteAlt);
+	auto items = squareMission();
+	mission_item_s start{};
+	start.nav_cmd = NAV_CMD_DO_LAND_START;
+	start.autocontinue = true;
+	items.insert(items.begin() + 2, start);
+	loadRoute(items, {}, 5);
+	_navigator.get_vstatus()->nav_state = vehicle_status_s::NAVIGATION_STATE_AUTO_MISSION;
+	_vehicle_status_pub.publish(*_navigator.get_vstatus());
+	_navigator.runNavigationModes(nullptr);
+	_navigator.runNavigationModes(&_navigator.mission());
+	ASSERT_TRUE(_navigator.mission().isLanding());
+
+	uORB::SubscriptionData<navigator_status_s> status_sub{ORB_ID(navigator_status)};
+	fly(_navigator.rtl());
+	ASSERT_TRUE(_navigator.mission().isActive());
+	ASSERT_TRUE(status_sub.update());
+	EXPECT_EQ(status_sub.get().nav_state, vehicle_status_s::NAVIGATION_STATE_AUTO_RTL);
+
+	uORB::SubscriptionData<mode_completed_s> completed{ORB_ID(mode_completed)};
+	publishVehicle(true);
+	fly(_navigator.rtl());
+	ASSERT_TRUE(completed.update());
+	EXPECT_EQ(completed.get().nav_state, vehicle_status_s::NAVIGATION_STATE_AUTO_RTL);
 }
 
 // WHY: the RTL_TYPE 7 arming check uses the last route status, which must not stay on the route of the previous mission.

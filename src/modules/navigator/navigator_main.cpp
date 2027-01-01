@@ -262,6 +262,34 @@ void Navigator::params_update()
 	_mission.set_command_timeout(_param_mis_command_tout.get());
 }
 
+NavigatorMode *Navigator::selectReturnMode()
+{
+	// Finish an established mission landing.
+	if (_navigation_mode == &_mission && _mission.isLanding()) {
+		return &_mission;
+	}
+
+	return &_rtl;
+}
+
+void Navigator::runNavigationModes(NavigatorMode *next)
+{
+	// Release the previous mode's mission and precision landing before the next mode starts, in either order.
+	NavigatorMode *leaving = next != _navigation_mode ? _navigation_mode : nullptr;
+
+	if (leaving) {
+		leaving->run(false);
+	}
+
+	_navigation_mode = next;
+
+	for (NavigatorMode *mode : _navigation_mode_array) {
+		if (mode && mode != leaving) {
+			mode->run(mode == next);
+		}
+	}
+}
+
 void Navigator::run()
 {
 
@@ -1081,18 +1109,8 @@ void Navigator::run()
 			break;
 
 		case vehicle_status_s::NAVIGATION_STATE_AUTO_RTL:
-
-			// If we are already in mission landing, do not switch.
-			if (_navigation_mode == &_mission && _mission.isLanding()) {
-				navigation_mode_new = &_mission;
-				break;
-
-			} else {
-				_pos_sp_triplet_published_invalid_once = false;
-			}
-
-			navigation_mode_new = &_rtl;
-
+			_pos_sp_triplet_published_invalid_once = false;
+			navigation_mode_new = selectReturnMode();
 			break;
 
 		case vehicle_status_s::NAVIGATION_STATE_AUTO_TAKEOFF:
@@ -1152,18 +1170,11 @@ void Navigator::run()
 				     "Transition to hover mode and descend");
 		}
 
-		_navigation_mode = navigation_mode_new;
-
 		if (_wait_for_vehicle_status_timestamp != 0 && _vstatus.timestamp > _wait_for_vehicle_status_timestamp) {
 			_wait_for_vehicle_status_timestamp = 0;
 		}
 
-		/* iterate through navigation modes and set active/inactive for each */
-		for (unsigned int i = 0; i < NAVIGATOR_MODE_ARRAY_SIZE; i++) {
-			if (_navigation_mode_array[i]) {
-				_navigation_mode_array[i]->run(_navigation_mode == _navigation_mode_array[i]);
-			}
-		}
+		runNavigationModes(navigation_mode_new);
 
 		/* if nothing is running, set position setpoint triplet invalid once */
 		if (_navigation_mode == nullptr && !_pos_sp_triplet_published_invalid_once) {

@@ -380,6 +380,9 @@ public:
 	void trigger_hagl_failsafe(uint8_t nav_state);
 
 private:
+	NavigatorMode *selectReturnMode();
+	void runNavigationModes(NavigatorMode *next);
+
 	friend class MissionBaseTestNavigator;
 
 	orb_sub_t _local_pos_sub{ORB_SUB_INVALID};

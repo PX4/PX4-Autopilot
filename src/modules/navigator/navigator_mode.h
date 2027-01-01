@@ -56,9 +56,9 @@ public:
 
 	void run(bool active);
 
-	bool isActive() {return _active;};
+	bool isActive() const { return _active; }
 
-	uint8_t getNavigatorStateId() const { return _navigator_state_id; }
+	virtual uint8_t getNavigatorStateId() const { return _navigator_state_id; }
 
 	/**
 	 * This function is called while the mode is inactive
