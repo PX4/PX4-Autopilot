@@ -143,11 +143,13 @@ int IridiumSBD::init(int argc, char *argv[])
 		return -EINVAL;
 	}
 
+	int32_t baudrate = 0;
+	param_get(param_find("ISBD_BAUD"), &baudrate);
 
 	bool command_executed = false;
 
 	for (int counter = 0; (counter < 20) && !command_executed; counter++) {
-		if (open_uart(argv[arg_uart_name]) == SATCOM_UART_OK) {
+		if (open_uart(argv[arg_uart_name], baudrate) == SATCOM_UART_OK) {
 			command_executed = true;
 
 		} else {
@@ -175,7 +177,7 @@ int IridiumSBD::init(int argc, char *argv[])
 	}
 
 	if (!command_executed) {
-		PX4_ERR("modem not responding");
+		PX4_ERR("modem not responding at %" PRId32 " baud, check ISBD_BAUD", baudrate);
 		return -EIO;
 	}
 
@@ -755,7 +757,7 @@ void IridiumSBD::write_tx_buf()
 
 	VERBOSE_INFO("SEND SBD: CHECKSUM %" PRId8 " %" PRId8, checksum[0], checksum[1]);
 
-	if (read_at_command(250) != SATCOM_RESULT_OK) {
+	if (read_at_command(SATCOM_SBD_WRITE_TIMEOUT_MS) != SATCOM_RESULT_OK) {
 		VERBOSE_INFO("WRITE SBD: ERROR WHILE WRITING DATA TO MODEM!");
 
 		pthread_mutex_unlock(&_tx_buf_mutex);
@@ -930,7 +932,7 @@ bool IridiumSBD::clear_mo_buffer()
 	return true;
 }
 
-satcom_uart_status IridiumSBD::open_uart(char *uart_name)
+satcom_uart_status IridiumSBD::open_uart(char *uart_name, int32_t baudrate)
 {
 	VERBOSE_INFO("opening Iridium SBD modem UART: %s", uart_name);
 
@@ -941,10 +943,10 @@ satcom_uart_status IridiumSBD::open_uart(char *uart_name)
 		return SATCOM_UART_OPEN_FAIL;
 	}
 
-	// set the UART speed to 115200
+	// set the UART speed to ISBD_BAUD
 	struct termios uart_config;
 	tcgetattr(_uart_fd, &uart_config);
-	cfsetspeed(&uart_config, 115200);
+	cfsetspeed(&uart_config, baudrate);
 	tcsetattr(_uart_fd, TCSANOW, &uart_config);
 
 	VERBOSE_INFO("UART opened");
