@@ -75,6 +75,7 @@ private:
 
 	uint32_t		_device_id{0};
 	const enum Rotation	_rotation;
+	const matrix::Dcmf	_rotation_matrix; // computed once, the samples are rotated at the full sensor rate
 
 	bool			_is_external{false};
 	bool			_external_forced{false}; // classification set by the driver, do not re-derive from the device id

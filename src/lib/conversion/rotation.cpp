@@ -42,6 +42,10 @@
 __EXPORT matrix::Dcmf
 get_rot_matrix(enum Rotation rot)
 {
+	if (rot >= ROTATION_MAX) {
+		return matrix::eye<float, 3>();
+	}
+
 	return matrix::Dcmf{matrix::Eulerf{
 			math::radians((float)rot_lookup[rot].roll),
 			math::radians((float)rot_lookup[rot].pitch),
@@ -58,16 +62,30 @@ get_rot_quaternion(enum Rotation rot)
 }
 
 __EXPORT void
-rotate_3i(enum Rotation rot, int16_t &x, int16_t &y, int16_t &z)
+rotate_3i(enum Rotation rot, const matrix::Dcmf &rot_matrix, int16_t x[], int16_t y[], int16_t z[], unsigned samples)
 {
-	if (!rotate_3(rot, x, y, z)) {
-		// otherwise use full rotation matrix for valid rotations
-		if (rot < ROTATION_MAX) {
-			const matrix::Vector3f r{get_rot_matrix(rot) *matrix::Vector3f{(float)x, (float)y, (float)z}};
-			x = math::constrain(roundf(r(0)), (float)INT16_MIN, (float)INT16_MAX);
-			y = math::constrain(roundf(r(1)), (float)INT16_MIN, (float)INT16_MAX);
-			z = math::constrain(roundf(r(2)), (float)INT16_MIN, (float)INT16_MAX);
-		}
+	unsigned n = 0;
+
+	while (n < samples && rotate_3(rot, x[n], y[n], z[n])) {
+		n++;
+	}
+
+	if (n == samples) {
+		return;
+	}
+
+	// otherwise use full rotation matrix, read once for all samples
+	const float r00 = rot_matrix(0, 0), r01 = rot_matrix(0, 1), r02 = rot_matrix(0, 2);
+	const float r10 = rot_matrix(1, 0), r11 = rot_matrix(1, 1), r12 = rot_matrix(1, 2);
+	const float r20 = rot_matrix(2, 0), r21 = rot_matrix(2, 1), r22 = rot_matrix(2, 2);
+
+	for (; n < samples; n++) {
+		const float a = x[n];
+		const float b = y[n];
+		const float c = z[n];
+		x[n] = math::constrain(roundf(r00 * a + r01 * b + r02 * c), (float)INT16_MIN, (float)INT16_MAX);
+		y[n] = math::constrain(roundf(r10 * a + r11 * b + r12 * c), (float)INT16_MIN, (float)INT16_MAX);
+		z[n] = math::constrain(roundf(r20 * a + r21 * b + r22 * c), (float)INT16_MIN, (float)INT16_MAX);
 	}
 }
 
@@ -82,5 +100,17 @@ rotate_3f(enum Rotation rot, float &x, float &y, float &z)
 			y = r(1);
 			z = r(2);
 		}
+	}
+}
+
+__EXPORT void
+rotate_3f(enum Rotation rot, const matrix::Dcmf &rot_matrix, float &x, float &y, float &z)
+{
+	if (!rotate_3(rot, x, y, z)) {
+		// otherwise use full rotation matrix
+		const matrix::Vector3f r{rot_matrix *matrix::Vector3f{x, y, z}};
+		x = r(0);
+		y = r(1);
+		z = r(2);
 	}
 }

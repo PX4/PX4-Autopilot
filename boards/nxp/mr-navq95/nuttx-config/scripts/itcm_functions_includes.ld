@@ -37,7 +37,7 @@
 *(.text._ZN6device3SPI9_transferEPhS1_j)
 *(.text._ZN15OutputPredictor21calculateOutputStatesEyRKN6matrix7Vector3IfEEfS4_f)
 *(.text._ZN7sensors18VotedSensorsUpdate7imuPollER17sensor_combined_sb)
-*(.text._Z9rotate_3i8RotationRsS0_S0_)
+*(.text._Z9rotate_3i8RotationRKN6matrix3DcmIfEEPsS5_S5_j)
 *(.text.file_get2)
 *(.text._ZN7sensors19VehicleAcceleration3RunEv)
 *(.text.uart_ioctl)
