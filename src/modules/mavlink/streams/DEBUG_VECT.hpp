@@ -65,7 +65,6 @@ private:
 			mavlink_debug_vect_t msg{};
 			msg.time_usec = debug.timestamp;
 			memcpy(msg.name, debug.name, sizeof(msg.name));
-			msg.name[sizeof(msg.name) - 1] = '\0'; // enforce null termination
 			msg.x = debug.x;
 			msg.y = debug.y;
 			msg.z = debug.z;
