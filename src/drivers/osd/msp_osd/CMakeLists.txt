@@ -46,3 +46,5 @@ px4_add_module(
 		message_display
 		px4_work_queue
 	)
+
+px4_add_functional_gtest(SRC MspOsdDisplayTest.cpp LINKLIBS drivers__osd__msp_osd geo)

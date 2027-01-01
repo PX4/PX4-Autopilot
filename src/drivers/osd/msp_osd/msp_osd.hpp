@@ -46,6 +46,7 @@
 #include <uORB/topics/home_position.h>
 #include <uORB/topics/input_rc.h>
 #include <uORB/topics/log_message.h>
+#include <uORB/topics/manual_control_setpoint.h>
 #include <uORB/topics/parameter_update.h>
 #include <uORB/topics/sensor_combined.h>
 #include <uORB/topics/vehicle_gnss.h>
@@ -97,7 +98,9 @@ enum SymbolIndex : uint8_t {
 	CROSSHAIRS		= 18,
 	AVG_CELL_VOLTAGE	= 19,
 	HORIZON_SIDEBARS	= 20,
-	POWER			= 21
+	POWER			= 21,
+	AIRSPEED		= 22,
+	THROTTLE		= 23
 };
 
 class MspOsd : public ModuleBase, public ModuleParams, public px4::ScheduledWorkItem
@@ -158,6 +161,7 @@ private:
 	uORB::Subscription _home_position_sub{ORB_ID(home_position)};
 	uORB::Subscription _input_rc_sub{ORB_ID(input_rc)};
 	uORB::Subscription _log_message_sub{ORB_ID(log_message)};
+	uORB::Subscription _manual_control_setpoint_sub{ORB_ID(manual_control_setpoint)};
 	uORB::Subscription _vehicle_air_data_sub{ORB_ID(vehicle_air_data)};
 	uORB::Subscription _vehicle_attitude_sub{ORB_ID(vehicle_attitude)};
 	uORB::Subscription _vehicle_global_position_sub{ORB_ID(vehicle_global_position)};

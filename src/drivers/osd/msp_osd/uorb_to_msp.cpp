@@ -404,17 +404,54 @@ msp_rendor_satellites_used_t construct_rendor_GPS_NUM(const vehicle_gnss_s &vehi
 	return num;
 }
 
-msp_rendor_gps_speed_t construct_rendor_GPS_SPEED(const vehicle_gnss_s &vehicle_gnss)
+static msp_rendor_speed_t construct_speed_display(const char *label, uint8_t row, float speed_m_s)
 {
-	msp_rendor_gps_speed_t speed {};
+	constexpr int symbol_mps = 0x9F; // Betaflight metres-per-second glyph
+	msp_rendor_speed_t speed{};
+	speed.screenYPosition = row;
+	speed.screenXPosition = 2;
 
-	speed.screenYPosition = 0x08;
-	speed.screenXPosition = 0x02;
+	if (PX4_ISFINITE(speed_m_s) && speed_m_s >= 0.f) {
+		const float display_speed = math::min(speed_m_s, 9999.99f);
+		snprintf(speed.str, sizeof(speed.str), "%s %.2f %c", label, static_cast<double>(display_speed), symbol_mps);
 
-	memset(&speed.str[0], 0, sizeof(speed.str));
-	snprintf(&speed.str[0], sizeof(speed.str), "%.2f", (double)(vehicle_gnss.receiver.ground_speed));
+	} else {
+		snprintf(speed.str, sizeof(speed.str), "%s --- %c", label, symbol_mps);
+	}
 
 	return speed;
+}
+
+msp_rendor_speed_t construct_rendor_GPS_SPEED(const vehicle_gnss_s &vehicle_gnss)
+{
+	return construct_speed_display("GS", 8, vehicle_gnss.receiver.ground_speed);
+}
+
+msp_rendor_speed_t construct_rendor_AIRSPEED(const airspeed_validated_s &airspeed)
+{
+	const hrt_abstime now = hrt_absolute_time();
+	const bool valid = airspeed.airspeed_source >= airspeed_validated_s::SOURCE_GROUND_MINUS_WIND
+			   && airspeed.timestamp != 0 && airspeed.timestamp <= now && now - airspeed.timestamp < 1_s;
+	return construct_speed_display("AS", 7, valid ? airspeed.indicated_airspeed_m_s : NAN);
+}
+
+msp_rendor_throttle_t construct_rendor_THROTTLE(const manual_control_setpoint_s &manual_control)
+{
+	msp_rendor_throttle_t throttle{};
+	const hrt_abstime now = hrt_absolute_time();
+	const hrt_abstime sample = manual_control.timestamp_sample;
+
+	if (manual_control.valid && sample != 0 && sample <= now && now - sample < 1_s
+	    && PX4_ISFINITE(manual_control.throttle)) {
+		const float stick = math::constrain(manual_control.throttle, -1.f, 1.f);
+		const int percent = static_cast<int>(roundf((stick + 1.f) * 50.f));
+		snprintf(throttle.str, sizeof(throttle.str), "%d%%", percent);
+
+	} else {
+		snprintf(throttle.str, sizeof(throttle.str), "--%%");
+	}
+
+	return throttle;
 }
 
 msp_comp_gps_t construct_COMP_GPS(const home_position_s &home_position,
