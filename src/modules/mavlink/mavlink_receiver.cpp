@@ -2647,61 +2647,72 @@ MavlinkReceiver::handle_message_heartbeat(mavlink_message_t *msg)
 
 		if (same_system || hb.type == MAV_TYPE_GCS) {
 
-			camera_status_s camera_status{};
+			// HEARTBEAT is accepted unsigned when signing is on (link discovery), so only a
+			// verified one may update the presence and health state that the failsafes use.
+			// A traffic link also accepts unsigned traffic data, so its receiver may stay unsigned.
+			const mavlink_signing_t *signing = _mavlink.get_status()->signing;
+			const bool traffic_receiver = (hb.type == MAV_TYPE_ADSB || hb.type == MAV_TYPE_FLARM)
+						      && _mavlink.get_mode() == Mavlink::MAVLINK_MODE_UAVIONIX;
+			const bool authenticated = (signing == nullptr) || traffic_receiver
+						   || ((msg->incompat_flags & MAVLINK_IFLAG_SIGNED) && signing->last_status == MAVLINK_SIGNING_STATUS_OK);
 
-			switch (hb.type) {
-			case MAV_TYPE_ANTENNA_TRACKER:
-				_heartbeat_type_antenna_tracker = now;
-				break;
+			if (authenticated) {
+				camera_status_s camera_status{};
 
-			case MAV_TYPE_GCS:
-				_heartbeat_type_gcs = now;
-				break;
+				switch (hb.type) {
+				case MAV_TYPE_ANTENNA_TRACKER:
+					_heartbeat_type_antenna_tracker = now;
+					break;
 
-			case MAV_TYPE_ONBOARD_CONTROLLER:
-				_heartbeat_type_onboard_controller = now;
-				break;
+				case MAV_TYPE_GCS:
+					_heartbeat_type_gcs = now;
+					break;
 
-			case MAV_TYPE_GIMBAL:
-				_heartbeat_type_gimbal = now;
-				break;
+				case MAV_TYPE_ONBOARD_CONTROLLER:
+					_heartbeat_type_onboard_controller = now;
+					break;
 
-			case MAV_TYPE_ADSB:
-				_heartbeat_type_adsb = now;
-				_adsb_component_id = msg->compid;
-				break;
+				case MAV_TYPE_GIMBAL:
+					_heartbeat_type_gimbal = now;
+					break;
 
-			case MAV_TYPE_FLARM:
-				_heartbeat_type_flarm = now;
-				break;
+				case MAV_TYPE_ADSB:
+					_heartbeat_type_adsb = now;
+					_adsb_component_id = msg->compid;
+					break;
 
-			case MAV_TYPE_CAMERA:
-				_heartbeat_type_camera = now;
-				camera_status.timestamp = now;
-				camera_status.active_comp_id = msg->compid;
-				camera_status.active_sys_id = msg->sysid;
-				_camera_status_pub.publish(camera_status);
-				break;
+				case MAV_TYPE_FLARM:
+					_heartbeat_type_flarm = now;
+					break;
 
-			case MAV_TYPE_PARACHUTE:
-				_heartbeat_type_parachute = now;
-				_mavlink.lock_telemetry_status();
-				_mavlink.telemetry_status().parachute_system_healthy =
-					(hb.system_status == MAV_STATE_STANDBY) || (hb.system_status == MAV_STATE_ACTIVE);
-				_mavlink.unlock_telemetry_status();
-				break;
+				case MAV_TYPE_CAMERA:
+					_heartbeat_type_camera = now;
+					camera_status.timestamp = now;
+					camera_status.active_comp_id = msg->compid;
+					camera_status.active_sys_id = msg->sysid;
+					_camera_status_pub.publish(camera_status);
+					break;
 
-			case MAV_TYPE_ODID:
-				_heartbeat_type_open_drone_id = now;
-				_mavlink.lock_telemetry_status();
-				_mavlink.telemetry_status().open_drone_id_system_healthy =
-					(hb.system_status == MAV_STATE_STANDBY) || (hb.system_status == MAV_STATE_ACTIVE);
-				_mavlink.unlock_telemetry_status();
-				break;
+				case MAV_TYPE_PARACHUTE:
+					_heartbeat_type_parachute = now;
+					_mavlink.lock_telemetry_status();
+					_mavlink.telemetry_status().parachute_system_healthy =
+						(hb.system_status == MAV_STATE_STANDBY) || (hb.system_status == MAV_STATE_ACTIVE);
+					_mavlink.unlock_telemetry_status();
+					break;
 
-			default:
-				PX4_DEBUG("unhandled HEARTBEAT MAV_TYPE: %" PRIu8 " from SYSID: %" PRIu32 ", COMPID: %" PRIu8, hb.type, msg->sysid,
-					  msg->compid);
+				case MAV_TYPE_ODID:
+					_heartbeat_type_open_drone_id = now;
+					_mavlink.lock_telemetry_status();
+					_mavlink.telemetry_status().open_drone_id_system_healthy =
+						(hb.system_status == MAV_STATE_STANDBY) || (hb.system_status == MAV_STATE_ACTIVE);
+					_mavlink.unlock_telemetry_status();
+					break;
+
+				default:
+					PX4_DEBUG("unhandled HEARTBEAT MAV_TYPE: %" PRIu8 " from SYSID: %" PRIu32 ", COMPID: %" PRIu8, hb.type, msg->sysid,
+						  msg->compid);
+				}
 			}
 
 
