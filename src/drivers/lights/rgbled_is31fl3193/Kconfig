@@ -1,0 +1,5 @@
+menuconfig DRIVERS_LIGHTS_RGBLED_IS31FL3193
+	bool "rgbled is31fl3193"
+	default n
+	---help---
+		Enable support for rgbled IS31FL3193 driver
