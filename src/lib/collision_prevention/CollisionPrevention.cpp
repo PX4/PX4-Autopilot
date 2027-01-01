@@ -377,7 +377,7 @@ CollisionPrevention::_transformSetpoint(const Vector2f &setpoint)
 	const float sp_angle_body_frame = atan2f(setpoint(1), setpoint(0)) - _vehicle_yaw;
 	const float sp_angle_with_offset_deg = ObstacleMath::wrap_360(math::degrees(sp_angle_body_frame) -
 					       _obstacle_map_body_frame.angle_offset);
-	_setpoint_index = floor(sp_angle_with_offset_deg / BIN_SIZE);
+	_setpoint_index = ObstacleMath::get_bin_at_angle(BIN_SIZE, sp_angle_with_offset_deg);
 	// change setpoint direction slightly (max by _param_cp_guide_ang degrees) to help guide through narrow gaps
 	_setpoint_dir = setpoint.unit_or_zero();
 	_adaptSetpointDirection(_setpoint_dir, _setpoint_index, _vehicle_yaw);
