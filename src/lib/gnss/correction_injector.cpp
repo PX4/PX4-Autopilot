@@ -35,10 +35,13 @@
 #include "correction_injector.h"
 
 #include <errno.h>
-#include <fcntl.h>
 #include <string.h>
+
+#if defined(__PX4_LINUX)
+#include <fcntl.h>
 #include <sys/ioctl.h>
 #include <unistd.h>
+#endif
 
 #include <mathlib/mathlib.h>
 #include <px4_platform_common/log.h>
@@ -60,8 +63,10 @@ static constexpr uint32_t kBitsPerByteOnTheWire = 10;
 static constexpr uint32_t kMinRetryDelayUs = 1_ms;
 static constexpr uint32_t kFallbackRetryDelayUs = 10_ms;
 
-CorrectionInjector::CorrectionInjector(const char *name, const char *port) :
-	ScheduledWorkItem(name, px4::serial_port_to_wq(port))
+CorrectionInjector::CorrectionInjector(const char *name, const char *port, device::Serial &uart, Interface interface) :
+	ScheduledWorkItem(name, px4::serial_port_to_wq(port)),
+	_interface(interface),
+	_uart(uart)
 {
 	strncpy(_port, port, sizeof(_port) - 1);
 }
@@ -130,7 +135,7 @@ void CorrectionInjector::stop()
 
 	for (int i = 0; i < 20; i++) {
 		pthread_mutex_lock(&_mutex);
-		const bool closed = (_fd < 0);
+		const bool closed = !port_is_open();
 		pthread_mutex_unlock(&_mutex);
 
 		if (closed) {
@@ -160,22 +165,19 @@ void CorrectionInjector::Run()
 	pthread_mutex_lock(&_mutex);
 
 	if (!_active) {
-		if (_fd >= 0) {
-			::close(_fd);
-			_fd = -1;
+		if (port_is_open()) {
+			close_port();
 		}
 
 	} else {
-		if (_fd < 0) {
-			_fd = ::open(_port, O_WRONLY | O_NONBLOCK | O_NOCTTY);
-
-			if (_fd < 0 && !_write_error_reported) {
+		if (!port_is_open()) {
+			if (!open_port() && !_write_error_reported) {
 				PX4_ERR("%s open for injection failed: %d", _port, errno);
 				_write_error_reported = true;
 			}
 		}
 
-		if (_fd >= 0) {
+		if (port_is_open()) {
 			// Frames go out as their chunks come in, and a chunk is taken only while the framer has room for all of
 			// it. A backlog then waits in the uORB queue: drained in one go, it overflowed the framer, which holds
 			// only two of the largest frames.
@@ -286,14 +288,14 @@ bool CorrectionInjector::inject_frames()
 
 		const ssize_t tx_space = tx_space_available();
 
-		// Unknown on POSIX, where the write itself is the check
+		// If TX space is unavailable, rely on write().
 		if (tx_space >= 0 && tx_space < (ssize_t)frame_len) {
 			perf_count(_tx_buffer_full);
 			ScheduleDelayed(drain_time_us(frame_len - tx_space));
 			return false;
 		}
 
-		const ssize_t written = ::write(_fd, frame, frame_len);
+		const ssize_t written = write_frame(frame, frame_len);
 
 		if (written < 0 && errno == EAGAIN) {
 			// The buffer filled between the check and the write: the frame stays for the retry
@@ -318,12 +320,77 @@ bool CorrectionInjector::inject_frames()
 	return true;
 }
 
+bool CorrectionInjector::port_is_open() const
+{
+#if defined(__PX4_LINUX)
+
+	if (_interface == Interface::SPI) {
+		return _spi_fd >= 0;
+	}
+
+#endif
+	return !_uart.isDetached();
+}
+
+bool CorrectionInjector::open_port()
+{
+#if defined(__PX4_LINUX)
+
+	if (_interface == Interface::SPI) {
+		_spi_fd = ::open(_port, O_WRONLY | O_NONBLOCK | O_NOCTTY);
+		return _spi_fd >= 0;
+	}
+
+#endif
+
+	if (_interface != Interface::UART) {
+		errno = EINVAL;
+		return false;
+	}
+
+	return _uart.attach();
+}
+
+void CorrectionInjector::close_port()
+{
+	if (_interface == Interface::UART) {
+		_uart.detach();
+	}
+
+#if defined(__PX4_LINUX)
+
+	if (_spi_fd >= 0) {
+		::close(_spi_fd);
+		_spi_fd = -1;
+	}
+
+#endif
+}
+
+ssize_t CorrectionInjector::write_frame(const uint8_t *frame, size_t frame_len)
+{
+#if defined(__PX4_LINUX)
+
+	if (_interface == Interface::SPI) {
+		return ::write(_spi_fd, frame, frame_len);
+	}
+
+#endif
+	// Some UART callbacks return an error without setting errno.
+	errno = 0;
+	return _uart.writeAttached(frame, frame_len);
+}
+
 ssize_t CorrectionInjector::tx_space_available() const
 {
-#if defined(FIONSPACE)
+	if (_interface == Interface::UART) {
+		return _uart.txSpaceAvailableAttached();
+	}
+
+#if defined(__PX4_LINUX) && defined(FIONSPACE)
 	int space = 0;
 
-	if (::ioctl(_fd, FIONSPACE, &space) == 0) {
+	if (::ioctl(_spi_fd, FIONSPACE, &space) == 0) {
 		return space;
 	}
 

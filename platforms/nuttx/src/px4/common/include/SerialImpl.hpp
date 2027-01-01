@@ -59,6 +59,12 @@ public:
 
 	bool close();
 
+	bool attach();
+	bool detach();
+	bool isDetached() const { return _attached_fd < 0; }
+	ssize_t writeAttached(const void *buffer, size_t buffer_size);
+	ssize_t txSpaceAvailableAttached();
+
 	ssize_t bytesAvailable();
 	ssize_t txSpaceAvailable();
 	ssize_t read(uint8_t *buffer, size_t buffer_size);
@@ -100,6 +106,7 @@ public:
 private:
 
 	int _serial_fd{-1};
+	int _attached_fd{-1};
 
 	bool _open{false};
 

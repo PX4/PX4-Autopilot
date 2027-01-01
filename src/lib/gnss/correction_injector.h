@@ -39,6 +39,7 @@
 #include <drivers/drv_hrt.h>
 #include <lib/perf/perf_counter.h>
 #include <px4_platform_common/atomic.h>
+#include <px4_platform_common/Serial.hpp>
 #include <px4_platform_common/px4_work_queue/ScheduledWorkItem.hpp>
 #include <uORB/SubscriptionCallback.hpp>
 #include <uORB/topics/rtcm_data.h>
@@ -54,15 +55,21 @@ constexpr uint8_t protocol_bit(CorrectionProtocol protocol) { return 1u << stati
 // Writes corrections to a receiver as they are published, from the serial port's work queue. A driver's reader thread
 // blocks on the UART between epochs, so injecting from it would hold corrections back by up to one output interval.
 //
-// The injector opens its own descriptor on that work queue. On NuttX the work queues are threads of the wq:manager
-// task and a descriptor belongs to the task that opened it, so the driver's is not valid there.
+// The injector attaches to the driver's Serial without changing the receiver's UART configuration.
+// It attaches and detaches on the work queue because NuttX descriptors belong to a task group.
+// Linux SPI receivers use a separate file descriptor instead.
 //
-// Chunks are reassembled into frames, and a frame is written only once the TX buffer has room for all of it: a frame
-// cut short would fail its CRC at the receiver. Until then it waits in the framer, further chunks wait in the uORB
-// queue, and the injector comes back once the buffer has drained.
+// Chunks are reassembled into frames. Where TX space is available, a frame waits until the buffer can hold all of it.
+// Otherwise the write determines whether it can be sent.
+// Further chunks wait in the uORB queue while the framer is full.
 class CorrectionInjector : public px4::ScheduledWorkItem
 {
 public:
+	enum class Interface : uint8_t {
+		UART,
+		SPI, // Linux only
+	};
+
 	// The one stream a receiver takes. An RTK engine works against one reference station, so a rover offered a fixed
 	// base beside its moving base can settle on the fixed base and lose the heading. The fixed-base corrections go to
 	// the moving base instead, whose absolute fix the rover inherits (u-blox UBX-19009093 figure 2). A receiver that
@@ -81,12 +88,12 @@ public:
 		uint32_t baudrate{0};
 	};
 
-	// name labels the work item; port selects its work queue and is what the injector opens
-	CorrectionInjector(const char *name, const char *port);
+	// name labels the work item; port selects its work queue. The driver's uart must outlive the injector.
+	CorrectionInjector(const char *name, const char *port, device::Serial &uart, Interface interface = Interface::UART);
 	~CorrectionInjector() override;
 
 	// Injects only between start() and stop(): outside them the owner configures the receiver on the same port.
-	// stop() also has the work queue close the injector's descriptor, so call it before destruction.
+	// Call stop() from the owner thread before destruction to request port closure on the work queue.
 	void start(const Config &config);
 	void stop();
 
@@ -102,16 +109,24 @@ private:
 	bool select_corrections_instance(rtcm_data_s &chunk);
 	void add_chunk(const rtcm_data_s &chunk);
 	bool inject_frames();
+	bool port_is_open() const;
+	bool open_port();
+	void close_port();
+	ssize_t write_frame(const uint8_t *frame, size_t frame_len);
 	ssize_t tx_space_available() const;
 	uint32_t drain_time_us(size_t bytes) const;
 
 	char _port[32] {};
+	const Interface _interface;
+	device::Serial &_uart;
 
 	pthread_mutex_t _mutex = PTHREAD_MUTEX_INITIALIZER;
 	// Guarded by _mutex
 	bool _active{false};
-	int _fd{-1};	// opened and closed on the work queue
-	bool _write_error_reported{false};
+#if defined(__PX4_LINUX)
+	int _spi_fd {-1};
+#endif
+	bool _write_error_reported {false};
 	Config _config{};
 	hrt_abstime _last_chunk_time{0};
 	CorrectionFramer _framer;
