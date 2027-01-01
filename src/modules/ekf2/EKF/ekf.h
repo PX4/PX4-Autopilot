@@ -1081,7 +1081,8 @@ private:
 	HeightBiasEstimator _ev_hgt_b_est {HeightSensor::EV, _height_sensor_ref};
 	PositionBiasEstimator _ev_pos_b_est{PositionSensor::EV, _position_sensor_ref};
 	static constexpr float _kQuatErrorLpfTimeConstant = 10.f;
-	AlphaFilter<Quatf> _ev_q_error_filt{_dt_ekf_avg, _kQuatErrorLpfTimeConstant};
+	AlphaFilter<Quatf> _ev_q_error_filt{_kQuatErrorLpfTimeConstant};
+	uint64_t _ev_q_error_filt_time_last_us{0};
 	bool _ev_q_error_initialized{false};
 #endif // CONFIG_EKF2_EXTERNAL_VISION
 

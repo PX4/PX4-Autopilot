@@ -58,10 +58,7 @@ void BiasEstimator::predict(const float dt)
 	_state_var += delta_state_var;
 	constrainStateVar();
 
-	if (dt > FLT_EPSILON && fabsf(_dt - dt) > 0.001f) {
-		_signed_innov_test_ratio_lpf.setParameters(dt, _innov_sequence_monitnoring_time_constant);
-		_dt = dt;
-	}
+	_time_since_last_fuse += dt;
 
 	_status.bias_var = _state_var;
 }
@@ -112,16 +109,21 @@ inline void BiasEstimator::updateStateCovariance(const float K)
 
 inline void BiasEstimator::updateOffsetDetection(const float innov, const float innov_test_ratio)
 {
+	// predict() runs at every EKF update, but this only runs when there is a measurement
+	// The limit prevents a single measurement after a gap from triggering the detection
+	const float dt = math::min(_time_since_last_fuse, _innov_sequence_dt_max);
+	_time_since_last_fuse = 0.f;
+
 	const float signed_innov_test_ratio = matrix::sign(innov) * innov_test_ratio;
-	_signed_innov_test_ratio_lpf.update(math::constrain(signed_innov_test_ratio, -1.f, 1.f));
+	_signed_innov_test_ratio_lpf.update(math::constrain(signed_innov_test_ratio, -1.f, 1.f), dt);
 
 	if (innov > 0.f) {
 		_time_since_last_positive_innov = 0.f;
-		_time_since_last_negative_innov += _dt;
+		_time_since_last_negative_innov += dt;
 
 	} else {
 		_time_since_last_negative_innov = 0.f;
-		_time_since_last_positive_innov += _dt;
+		_time_since_last_positive_innov += dt;
 	}
 }
 
