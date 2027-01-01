@@ -245,8 +245,10 @@ PX4FLOW::collect()
 	report.delta_angle[1] = static_cast<float>(_frame_integral.gyro_y_rate_integral) / 10000.0f; // convert to radians
 	report.delta_angle[2] = static_cast<float>(_frame_integral.gyro_z_rate_integral) / 10000.0f; // convert to radians
 
-	report.distance_m = static_cast<float>(_frame_integral.ground_distance) / 1000.f; // convert to meters
-	report.distance_available = true;
+	// The PX4Flow reports a negative ground distance when the sonar
+	// distance is unknown, so only publish a distance when it is positive.
+	report.distance_available = _frame_integral.ground_distance > 0;
+	report.distance_m = report.distance_available ? static_cast<float>(_frame_integral.ground_distance) / 1000.f : 0.f;
 
 	report.integration_timespan_us = _frame_integral.integration_timespan; // microseconds
 
