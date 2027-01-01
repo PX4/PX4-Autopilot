@@ -51,6 +51,16 @@
 #define  PX4_F_RDONLY 1
 #define  PX4_F_WRONLY 2
 
+/**
+ * The argument of ioctl(), a number or a pointer. It is unsigned long as in the drivers of NuttX, except on systems
+ * where that type cannot hold a pointer, such as 64-bit Windows.
+ */
+#if __SIZEOF_LONG__ < __SIZEOF_POINTER__
+typedef uintptr_t px4_ioctl_arg_t;
+#else
+typedef unsigned long px4_ioctl_arg_t;
+#endif
+
 #ifdef __PX4_NUTTX
 
 #include <poll.h>
@@ -121,7 +131,7 @@ __EXPORT int 		px4_open(const char *path, int flags, ...);
 __EXPORT int 		px4_close(int fd);
 __EXPORT ssize_t	px4_read(int fd, void *buffer, size_t buflen);
 __EXPORT ssize_t	px4_write(int fd, const void *buffer, size_t buflen);
-__EXPORT int		px4_ioctl(int fd, int cmd, unsigned long arg);
+__EXPORT int		px4_ioctl(int fd, int cmd, px4_ioctl_arg_t arg);
 __EXPORT int		px4_poll(px4_pollfd_struct_t *fds, unsigned int nfds, int timeout);
 __EXPORT int		px4_access(const char *pathname, int mode);
 __EXPORT px4_task_t	px4_getpid(void);
