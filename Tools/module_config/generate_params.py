@@ -312,7 +312,7 @@ Note that non-motor outputs might already be active in prearm state if COM_PREAR
 '''Servo Center output value (when not disarmed).
 '''
         maximum_description = \
-'''Maxmimum output value (when not disarmed).
+'''Maximum output value (when not disarmed).
 '''
         failsafe_description = \
 '''This is the output value that is set when in failsafe mode.

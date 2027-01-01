@@ -115,7 +115,7 @@ parameters:
           If the temperature rise is insufficient, the calibration will continue indefinitely and the board will need to be repowered to exit.
       type: int32
       default: 24
-      unit: celcius
+      unit: celsius
       min: 10
     SYS_CAL_TMIN:
       description:
@@ -124,7 +124,7 @@ parameters:
           is lower than the value set by SYS_CAL_TMIN.
       type: int32
       default: 5
-      unit: celcius
+      unit: celsius
     SYS_CAL_TMAX:
       description:
         short: Maximum starting temperature for thermal calibration
@@ -132,7 +132,7 @@ parameters:
           is higher than the value set by SYS_CAL_TMAX.
       type: int32
       default: 10
-      unit: celcius
+      unit: celsius
     SYS_HAS_GPS:
       description:
         short: Control if the vehicle has a GPS
