@@ -3887,3 +3887,80 @@ TEST_F(RTLLowestEstimateTest, Type6LowestEstimateFollowsTheActiveReturn)
 	EXPECT_FLOAT_EQ(active.min_safe_time_estimate, active.safe_time_estimate);
 	EXPECT_FLOAT_EQ(active.safe_time_estimate, inactive.safe_time_estimate);
 }
+
+// WHY: Return selected during a takeoff ramp while still landed must not stay IDLE after lift-off.
+// WHAT: RtlDirect re-evaluates activation state and starts returning once airborne while armed.
+TEST_F(RTLTest, DirectReturnLeavesIdleWhenAirborneWhileArmed)
+{
+	const PositionYawSetpoint home = makePositionYawSetpointFromOffset(kBaseLat, kBaseLon, 0.f, 0.f, kAlt);
+	loiter_point_s default_approach{};
+	default_approach.lat = kNanDouble;
+	default_approach.lon = kNanDouble;
+	default_approach.height_m = NAN;
+	default_approach.loiter_radius_m = NAN;
+
+	publishVehicleStatus(false, vehicle_status_s::VEHICLE_TYPE_ROTARY_WING,
+			     vehicle_status_s::NAVIGATION_STATE_AUTO_RTL, vehicle_status_s::ARMING_STATE_ARMED);
+	publishGlobalPosition(home);
+	publishLandDetected(true);
+	_navigator.get_vstatus()->vehicle_type = vehicle_status_s::VEHICLE_TYPE_ROTARY_WING;
+	_navigator.get_vstatus()->arming_state = vehicle_status_s::ARMING_STATE_ARMED;
+	_navigator.get_global_position()->lat = home.lat;
+	_navigator.get_global_position()->lon = home.lon;
+	_navigator.get_global_position()->alt = home.alt;
+	_navigator.get_home_position()->lat = home.lat;
+	_navigator.get_home_position()->lon = home.lon;
+	_navigator.get_home_position()->alt = home.alt;
+	_navigator.get_land_detected()->landed = true;
+
+	RtlDirect rtl_direct{&_navigator};
+	rtl_direct.setRtlAlt(kAlt + 10.f);
+	rtl_direct.setRtlPosition(home, default_approach, false);
+
+	rtl_direct.run(true);
+	EXPECT_EQ(_navigator.get_position_setpoint_triplet()->current.type, position_setpoint_s::SETPOINT_TYPE_IDLE);
+
+	publishLandDetected(false);
+	_navigator.get_land_detected()->landed = false;
+	rtl_direct.run(true);
+	EXPECT_EQ(_navigator.get_position_setpoint_triplet()->current.type, position_setpoint_s::SETPOINT_TYPE_LOITER);
+	EXPECT_FLOAT_EQ(_navigator.get_position_setpoint_triplet()->current.alt, kAlt + 10.f);
+}
+
+// WHY: Picking up a disarmed vehicle in Return must not start Return flight states.
+// WHAT: RtlDirect stays IDLE when landed becomes false while disarmed.
+TEST_F(RTLTest, DirectReturnStaysIdleWhenAirborneWhileDisarmed)
+{
+	const PositionYawSetpoint home = makePositionYawSetpointFromOffset(kBaseLat, kBaseLon, 0.f, 0.f, kAlt);
+	loiter_point_s default_approach{};
+	default_approach.lat = kNanDouble;
+	default_approach.lon = kNanDouble;
+	default_approach.height_m = NAN;
+	default_approach.loiter_radius_m = NAN;
+
+	publishVehicleStatus(false, vehicle_status_s::VEHICLE_TYPE_ROTARY_WING,
+			     vehicle_status_s::NAVIGATION_STATE_AUTO_RTL, vehicle_status_s::ARMING_STATE_DISARMED);
+	publishGlobalPosition(home);
+	publishLandDetected(true);
+	_navigator.get_vstatus()->vehicle_type = vehicle_status_s::VEHICLE_TYPE_ROTARY_WING;
+	_navigator.get_vstatus()->arming_state = vehicle_status_s::ARMING_STATE_DISARMED;
+	_navigator.get_global_position()->lat = home.lat;
+	_navigator.get_global_position()->lon = home.lon;
+	_navigator.get_global_position()->alt = home.alt;
+	_navigator.get_home_position()->lat = home.lat;
+	_navigator.get_home_position()->lon = home.lon;
+	_navigator.get_home_position()->alt = home.alt;
+	_navigator.get_land_detected()->landed = true;
+
+	RtlDirect rtl_direct{&_navigator};
+	rtl_direct.setRtlAlt(kAlt + 10.f);
+	rtl_direct.setRtlPosition(home, default_approach, false);
+
+	rtl_direct.run(true);
+	EXPECT_EQ(_navigator.get_position_setpoint_triplet()->current.type, position_setpoint_s::SETPOINT_TYPE_IDLE);
+
+	publishLandDetected(false);
+	_navigator.get_land_detected()->landed = false;
+	rtl_direct.run(true);
+	EXPECT_EQ(_navigator.get_position_setpoint_triplet()->current.type, position_setpoint_s::SETPOINT_TYPE_IDLE);
+}
