@@ -56,6 +56,7 @@ struct CFG_REG_A_M_BITS {
 	MD0			: 1;
 };
 
+static constexpr uint8_t CFG_REG_A_M_COMP_TEMP_EN	= (1 << 7);
 static constexpr uint8_t CFG_REG_A_M_SOFT_RST	= (1 << 5);
 static constexpr uint8_t CFG_REG_A_M_ODR1		= (1 << 3);
 static constexpr uint8_t CFG_REG_A_M_ODR0		= (1 << 2);
@@ -101,9 +102,9 @@ private:
 
 	PX4Magnetometer		_px4_mag;
 
-	bool			_collect_phase{false};
-
 	unsigned		_measure_interval{0};
+
+	hrt_abstime		_last_config_check_timestamp{0};
 
 	unsigned		_call_mag_interval{0};
 
@@ -129,13 +130,6 @@ private:
 
 
 	bool			self_test();
-
-	/**
-	 * Issue a measurement command.
-	 *
-	 * @return		OK if the measurement command was successful.
-	 */
-	void			measure();
 
 	/**
 	 * Collect the result of the most recent measurement.

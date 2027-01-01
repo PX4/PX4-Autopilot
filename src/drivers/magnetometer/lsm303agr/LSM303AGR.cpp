@@ -43,23 +43,20 @@
 #include <px4_platform_common/defines.h>
 #include <geo/geo.h>
 
+using namespace time_literals;
+
 /* SPI protocol address bits */
 #define DIR_READ				(1<<7)
 #define DIR_WRITE				(0<<7)
 #define ADDR_INCREMENT			(1<<6)
 
-/* Max measurement rate is 100Hz */
+/* Continuous mode output data rate is 100Hz */
 #define CONVERSION_INTERVAL	(1000000 / 100)	/* microseconds */
 
 static constexpr uint8_t LSM303AGR_WHO_AM_I_M = 0x40;
 
-/*
-  we set the timer interrupt to run a bit faster than the desired
-  sample rate and then throw away duplicates using the data ready bit.
-  This time reduction is enough to cope with worst case timing jitter
-  due to other timers
- */
-#define LSM303AGR_TIMER_REDUCTION				200
+// Continuous mode, 100 Hz ODR, temperature compensation
+static constexpr uint8_t CFG_REG_A_M_CONFIG = CFG_REG_A_M_COMP_TEMP_EN | CFG_REG_A_M_ODR1 | CFG_REG_A_M_ODR0;
 
 LSM303AGR::LSM303AGR(const I2CSPIDriverConfig &config) :
 	SPI(config),
@@ -97,9 +94,6 @@ int LSM303AGR::init()
 
 	reset();
 
-	/* fill report structures */
-	measure();
-
 	_measure_interval = CONVERSION_INTERVAL;
 	start();
 
@@ -108,15 +102,17 @@ int LSM303AGR::init()
 
 int LSM303AGR::reset()
 {
-	// Single mode
+	// Continuous mode
 	// Output data rate configuration: 100Hz
-	write_reg(CFG_REG_A_M, CFG_REG_A_M_MD0 | CFG_REG_A_M_ODR1 | CFG_REG_A_M_ODR0);
+	write_reg(CFG_REG_A_M, CFG_REG_A_M_CONFIG);
 
-	// Enable low pass filter
+	// Enable offset cancellation and low pass filter. OFF_CANC alone is enough in
+	// continuous mode only (datasheet DocID027765 Rev 11 section 4.1.2).
 	write_reg(CFG_REG_B_M, CFG_REG_B_M_OFF_CANC | CFG_REG_B_M_OFF_LPF);
 
-	// Disable I2C
-	write_reg(CFG_REG_C_M, CFG_REG_C_M_I2C_DIS);
+	// Disable I2C, and block data update so a sample cannot change between the
+	// low and high byte reads
+	write_reg(CFG_REG_C_M, CFG_REG_C_M_I2C_DIS | CFG_REG_C_M_BDU);
 
 	return PX4_OK;
 }
@@ -126,7 +122,7 @@ bool LSM303AGR::self_test()
 	// Magnetometer self-test procedure (LSM303AGR DocID027765 Rev 5 page 25/68)
 	uint8_t status_m = 0;
 
-	write_reg(CFG_REG_A_M, 0x0C);
+	write_reg(CFG_REG_A_M, 0x8C);
 	write_reg(CFG_REG_B_M, 0x02);
 	write_reg(CFG_REG_C_M, 0x10);
 
@@ -175,9 +171,9 @@ bool LSM303AGR::self_test()
 
 		status_m = read_reg(STATUS_REG_M);
 
-		OUTX_NOST += read_reg(OUTX_L_REG_M) + (read_reg(OUTX_H_REG_M) << 8);
-		OUTY_NOST += read_reg(OUTY_L_REG_M) + (read_reg(OUTY_H_REG_M) << 8);
-		OUTZ_NOST += read_reg(OUTZ_L_REG_M) + (read_reg(OUTZ_H_REG_M) << 8);
+		OUTX_ST += read_reg(OUTX_L_REG_M) + (read_reg(OUTX_H_REG_M) << 8);
+		OUTY_ST += read_reg(OUTY_L_REG_M) + (read_reg(OUTY_H_REG_M) << 8);
+		OUTZ_ST += read_reg(OUTZ_L_REG_M) + (read_reg(OUTZ_H_REG_M) << 8);
 	}
 
 	const uint16_t abs_x = abs(OUTX_ST - OUTX_NOST);
@@ -203,7 +199,7 @@ bool LSM303AGR::self_test()
 	write_reg(CFG_REG_C_M, 0x10);
 
 	// Idle mode
-	write_reg(CFG_REG_A_M, 0x03);
+	write_reg(CFG_REG_A_M, 0x83);
 
 	return true;
 }
@@ -242,11 +238,9 @@ int LSM303AGR::write_reg(unsigned reg, uint8_t value)
 
 void LSM303AGR::start()
 {
-	/* reset the report ring and state machine */
-	_collect_phase = false;
-
-	/* schedule a cycle to start things */
-	ScheduleNow();
+	// Poll at the 100 Hz ODR on a fixed interval, so the period does not include
+	// the time spent reading the sensor.
+	ScheduleOnInterval(_measure_interval);
 }
 
 void LSM303AGR::RunImpl()
@@ -255,52 +249,26 @@ void LSM303AGR::RunImpl()
 		return;
 	}
 
-	/* collection phase? */
-	if (_collect_phase) {
-
-		/* perform collection */
-		if (OK != collect()) {
-			DEVICE_DEBUG("collection error");
-			/* restart the measurement state machine */
-			start();
-			return;
-		}
-
-		/* next phase is measurement */
-		_collect_phase = false;
-
-		/*
-		 * Is there a collect->measure gap?
-		 */
-		if (_measure_interval > CONVERSION_INTERVAL) {
-
-			/* schedule a fresh cycle call when we are ready to measure again */
-			ScheduleDelayed(_measure_interval - CONVERSION_INTERVAL);
-
-			return;
-		}
+	/* perform collection */
+	if (OK != collect()) {
+		DEVICE_DEBUG("collection error");
 	}
-
-	/* measurement phase */
-	measure();
-
-	/* next phase is collection */
-	_collect_phase = true;
-
-	if (_measure_interval > 0) {
-		/* schedule a fresh cycle call when the measurement is done */
-		ScheduleDelayed(CONVERSION_INTERVAL);
-	}
-}
-
-void LSM303AGR::measure()
-{
-	// Send the command to begin a measurement.
-	write_reg(CFG_REG_A_M, CFG_REG_A_M_MD0 | CFG_REG_A_M_ODR1 | CFG_REG_A_M_ODR0);
 }
 
 int LSM303AGR::collect()
 {
+	// In continuous mode nothing rewrites the configuration, so if the part resets
+	// (e.g. a brownout) it stays idle. Check it periodically and reconfigure.
+	if (hrt_elapsed_time(&_last_config_check_timestamp) > 100_ms) {
+		_last_config_check_timestamp = hrt_absolute_time();
+
+		if (read_reg(CFG_REG_A_M) != CFG_REG_A_M_CONFIG) {
+			perf_count(_bad_registers);
+			reset();
+			return -EIO;
+		}
+	}
+
 	const uint8_t status = read_reg(STATUS_REG_M);
 
 	_px4_mag.set_error_count(perf_event_count(_bad_registers) + perf_event_count(_bad_values));
