@@ -150,6 +150,14 @@ Please continue reading for [upgrade instructions](#upgrade-guide).
   `SENS_AFBR_S_RATE`, `SENS_AFBR_L_RATE`, `SENS_AFBR_THRESH` and `SENS_AFBR_HYSTER` are removed with the distance-based range switching, and are not migrated.
   Rate and dual frequency mode are now set per module by [SENS_AFBR_PROF](../advanced_config/parameter_reference.md#SENS_AFBR_PROF), or explicitly with [SENS_AFBR_RATE](../advanced_config/parameter_reference.md#SENS_AFBR_RATE) and [SENS_AFBR_DFM](../advanced_config/parameter_reference.md#SENS_AFBR_DFM).
   ([PX4-Autopilot#28454](https://github.com/PX4/PX4-Autopilot/pull/28454))
+- **AUX channels with no value are now `NaN` instead of `0`.**
+  This applies to `aux1` to `aux6` of [ManualControlSetpoint](../msg_docs/ManualControlSetpoint.md), when the `RC_MAP_AUXn` parameter is not set or a MAVLink joystick does not send the channel.
+  - Outputs assigned an `RC AUX n` function with no value now go to their disarmed value instead of the centre position.
+  - [Position Slow mode](../flight_modes_mc/position_slow.md) uses the MAVLink limit or `MC_SLOW_DEF_*` for an axis mapped to a channel with no value, instead of a limit halfway through the range.
+    [MC_SLOW_MAP_PTCH](../advanced_config/parameter_reference.md#MC_SLOW_MAP_PTCH) = `0` now disables gimbal pitch input (it used to read AUX1).
+  - ROS 2 applications that read the current message version must handle `NaN`; the translation node converts it to `0` for older versions.
+
+  When manual control is lost, manually controlled fixed-wing flaps and spoilers now retract, and the gimbal releases RC control until an AUX input moves significantly. ([PX4-Autopilot#26529](https://github.com/PX4/PX4-Autopilot/pull/26529))
 
 ## Other changes
 

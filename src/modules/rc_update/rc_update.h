@@ -162,9 +162,9 @@ protected:
 	int8_t		getChannelIndex(Function function) const;
 
 	/**
-	 * Get the calibrated value -1..1 of the RC channel of the specified function. Returns 0 if not mapped.
+	 * Get the calibrated value -1..1 of the RC channel of the specified function. Returns default_value if not mapped.
 	 */
-	float		getChannelValue(Function function) const;
+	float		getChannelValue(Function function, float default_value = 0.f) const;
 
 	/**
 	 * Get on/off switch position from the RC channel of the specified function

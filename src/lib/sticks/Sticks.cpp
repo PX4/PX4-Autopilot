@@ -1,6 +1,6 @@
 /****************************************************************************
  *
- *   Copyright (c) 2020-2023 PX4 Development Team. All rights reserved.
+ *   Copyright (c) 2020-2026 PX4 Development Team. All rights reserved.
  *
  * Redistribution and use in source and binary forms, with or without
  * modification, are permitted provided that the following conditions
@@ -78,6 +78,7 @@ bool Sticks::checkAndUpdateStickInputs()
 	if (!_input_available) {
 		// Timeout: set all sticks to zero
 		_positions.zero();
+		_aux_positions.setNaN();	// invalidate aux positions
 	}
 
 	return _input_available;

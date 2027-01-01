@@ -320,10 +320,10 @@ void RCUpdate::rc_parameter_map_poll(bool forced)
 	}
 }
 
-float RCUpdate::getChannelValue(Function function) const
+float RCUpdate::getChannelValue(Function function, float default_value) const
 {
 	const int8_t index = getChannelIndex(function);
-	return (index >= 0) ? _rc.channels[index] : 0.f;
+	return (index >= 0) ? _rc.channels[index] : default_value;
 }
 
 void RCUpdate::set_params_from_rc()
@@ -707,12 +707,12 @@ void RCUpdate::UpdateManualControlInput(const hrt_abstime &timestamp_sample)
 	manual_control_input.yaw = getChannelValue(Function::Yaw);
 	manual_control_input.throttle = getChannelValue(Function::Throttle);
 	manual_control_input.flaps = getChannelValue(Function::Flaps);
-	manual_control_input.aux1  = getChannelValue(Function::Aux1);
-	manual_control_input.aux2  = getChannelValue(Function::Aux2);
-	manual_control_input.aux3  = getChannelValue(Function::Aux3);
-	manual_control_input.aux4  = getChannelValue(Function::Aux4);
-	manual_control_input.aux5  = getChannelValue(Function::Aux5);
-	manual_control_input.aux6  = getChannelValue(Function::Aux6);
+	manual_control_input.aux1  = getChannelValue(Function::Aux1, NAN);
+	manual_control_input.aux2  = getChannelValue(Function::Aux2, NAN);
+	manual_control_input.aux3  = getChannelValue(Function::Aux3, NAN);
+	manual_control_input.aux4  = getChannelValue(Function::Aux4, NAN);
+	manual_control_input.aux5  = getChannelValue(Function::Aux5, NAN);
+	manual_control_input.aux6  = getChannelValue(Function::Aux6, NAN);
 	manual_control_input.valid = _rc_calibrated;
 
 	// publish manual_control_input topic

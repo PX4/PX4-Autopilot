@@ -102,7 +102,7 @@ void FailureInjectionManager::Run()
 
 float FailureInjectionManager::auxValue(const manual_control_setpoint_s &manual_control_setpoint, int32_t aux)
 {
-	// Aux inputs only come from RC; other sources (e.g. MAVLink joystick) report them as 0
+	// Aux inputs only come from RC; ignore other sources (e.g. MAVLink joystick)
 	if (!manual_control_setpoint.valid || manual_control_setpoint.data_source != manual_control_setpoint_s::SOURCE_RC) {
 		return NAN;
 	}
@@ -179,7 +179,7 @@ void FailureInjectionManager::evaluateRcInjection()
 		}
 
 		const float value = auxValue(manual_control_setpoint, _param_sys_fail_rc_src.get());
-		const bool triggered = value > 0.5f;
+		const bool triggered = PX4_ISFINITE(value) && value > 0.5f;
 
 		if (PX4_ISFINITE(value) && !triggered) {
 			_rc_latched = false;

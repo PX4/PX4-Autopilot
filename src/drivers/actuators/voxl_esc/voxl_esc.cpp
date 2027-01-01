@@ -1483,8 +1483,10 @@ void VoxlEsc::Run()
 	if (_manual_control_setpoint_sub.updated()) {
 		_manual_control_setpoint_sub.copy(&_manual_control_setpoint);
 
+		// An invalid setpoint keeps the last received stick/aux values, so neither turtle mode
+		// nor GPIO control may be driven from it.
 		// if turtle mode enabled, we go straight to the sticks, no mix
-		if (_parameters.mode > 0) {
+		if (_parameters.mode > 0 && _manual_control_setpoint.valid) {
 
 			if (!_outputs_on) {
 
@@ -1506,7 +1508,7 @@ void VoxlEsc::Run()
 						setpoint = _manual_control_setpoint.aux2;
 					}
 
-					activate = (setpoint > VOXL_ESC_MODE_THRESHOLD);
+					activate = PX4_ISFINITE(setpoint) && (setpoint > VOXL_ESC_MODE_THRESHOLD);
 				}
 
 				_turtle_mode_en = activate;
@@ -1514,7 +1516,7 @@ void VoxlEsc::Run()
 		}
 
 		// check if gpio control is enabled
-		if (_parameters.gpio_ctl_channel > 0) {
+		if (_parameters.gpio_ctl_channel > 0 && _manual_control_setpoint.valid) {
 
 			_gpio_ctl_en = true;
 			float gpio_setpoint = VOXL_ESC_GPIO_CTL_DISABLED_SETPOINT;
@@ -1545,7 +1547,7 @@ void VoxlEsc::Run()
 				break;
 			}
 
-			if (gpio_setpoint > VOXL_ESC_GPIO_CTL_THRESHOLD) {
+			if (PX4_ISFINITE(gpio_setpoint) && gpio_setpoint > VOXL_ESC_GPIO_CTL_THRESHOLD) {
 				_gpio_ctl_high = false;
 
 			} else {
