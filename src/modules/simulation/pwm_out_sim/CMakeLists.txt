@@ -47,3 +47,5 @@ px4_add_module(
 	DEPENDS
 		mixer_module
 	)
+
+px4_add_functional_gtest(SRC PWMSimTest.cpp LINKLIBS modules__simulation__pwm_out_sim mixer_module)
