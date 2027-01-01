@@ -136,7 +136,15 @@ CameraFeedback::Run()
 		gimbal_device_attitude_status_s gimbal{};
 
 		if (_gimbal_sub.copy(&gimbal) && (hrt_elapsed_time(&gimbal.timestamp) < 1_s)) {
-			if (gimbal.device_flags & gimbal_device_attitude_status_s::DEVICE_FLAGS_YAW_LOCK) {
+			const bool yaw_in_vehicle_frame = gimbal.device_flags
+							  & gimbal_device_attitude_status_s::DEVICE_FLAGS_YAW_IN_VEHICLE_FRAME;
+			const bool yaw_in_earth_frame = gimbal.device_flags
+							& gimbal_device_attitude_status_s::DEVICE_FLAGS_YAW_IN_EARTH_FRAME;
+			// Without an explicit yaw frame flag, the frame is implied by YAW_LOCK
+			const bool legacy_yaw_lock = !yaw_in_vehicle_frame && !yaw_in_earth_frame
+						     && (gimbal.device_flags & gimbal_device_attitude_status_s::DEVICE_FLAGS_YAW_LOCK);
+
+			if ((yaw_in_earth_frame && !yaw_in_vehicle_frame) || legacy_yaw_lock) {
 				// Gimbal yaw angle is absolute angle relative to North
 				capture.q[0] = gimbal.q[0];
 				capture.q[1] = gimbal.q[1];
