@@ -304,6 +304,10 @@ MavlinkReceiver::handle_message(mavlink_message_t *msg)
 		handle_message_open_drone_id_system(msg);
 		break;
 
+	case MAVLINK_MSG_ID_OPEN_DRONE_ID_ARM_STATUS:
+		handle_message_open_drone_id_arm_status(msg);
+		break;
+
 #if defined(MAVLINK_MSG_ID_RANGING_BEACON)
 
 	case MAVLINK_MSG_ID_RANGING_BEACON:
@@ -2693,10 +2697,15 @@ MavlinkReceiver::handle_message_heartbeat(mavlink_message_t *msg)
 
 			case MAV_TYPE_ODID:
 				_heartbeat_type_open_drone_id = now;
-				_mavlink.lock_telemetry_status();
-				_mavlink.telemetry_status().open_drone_id_system_healthy =
-					(hb.system_status == MAV_STATE_STANDBY) || (hb.system_status == MAV_STATE_ACTIVE);
-				_mavlink.unlock_telemetry_status();
+
+				// Modules that send OPEN_DRONE_ID_ARM_STATUS report readiness there and not in the heartbeat
+				if (_open_drone_id_arm_status_timestamp == 0) {
+					_mavlink.lock_telemetry_status();
+					_mavlink.telemetry_status().open_drone_id_system_healthy =
+						(hb.system_status == MAV_STATE_STANDBY) || (hb.system_status == MAV_STATE_ACTIVE);
+					_mavlink.unlock_telemetry_status();
+				}
+
 				break;
 
 			default:
@@ -3793,6 +3802,14 @@ void MavlinkReceiver::CheckHeartbeats(const hrt_abstime &t, bool force)
 		tstatus.heartbeat_component_udp_bridge         = (t <= TIMEOUT + _heartbeat_component_udp_bridge);
 		tstatus.heartbeat_component_uart_bridge        = (t <= TIMEOUT + _heartbeat_component_uart_bridge);
 
+		// A Remote ID that stops sending its arm status is not ready, even while its heartbeat goes on.
+		// It gets as long a gap as its heartbeat, which commander reports lost 3 s after TIMEOUT.
+		static constexpr uint64_t ARM_STATUS_TIMEOUT = TIMEOUT + 3_s;
+
+		if ((_open_drone_id_arm_status_timestamp != 0) && (t > ARM_STATUS_TIMEOUT + _open_drone_id_arm_status_timestamp)) {
+			tstatus.open_drone_id_system_healthy = false;
+		}
+
 		_mavlink.unlock_telemetry_status();
 		_mavlink.telemetry_status_updated();
 		_last_heartbeat_check = t;
@@ -3959,6 +3976,27 @@ MavlinkReceiver::handle_message_gimbal_manager_status(mavlink_message_t *msg)
 	status.secondary_control_compid = status_msg.secondary_control_compid;
 
 	_external_gimbal_manager_status_pub.publish(status);
+}
+
+void MavlinkReceiver::handle_message_open_drone_id_arm_status(mavlink_message_t *msg)
+{
+	// Like HEARTBEAT, only on the channels that have a telemetry status, where the Remote ID health is kept.
+	// Only the Remote ID transmitters of this vehicle report whether it may arm.
+	if ((_mavlink.get_channel() >= (mavlink_channel_t)ORB_MULTI_MAX_INSTANCES)
+	    || (msg->sysid != mavlink_system.sysid)
+	    || (msg->compid < MAV_COMP_ID_ODID_TXRX_1) || (msg->compid > MAV_COMP_ID_ODID_TXRX_3)) {
+		return;
+	}
+
+	mavlink_open_drone_id_arm_status_t arm_status;
+	mavlink_msg_open_drone_id_arm_status_decode(msg, &arm_status);
+
+	_open_drone_id_arm_status_timestamp = hrt_absolute_time();
+
+	_mavlink.lock_telemetry_status();
+	_mavlink.telemetry_status().open_drone_id_system_healthy = (arm_status.status == MAV_ODID_ARM_STATUS_GOOD_TO_ARM);
+	_mavlink.unlock_telemetry_status();
+	_mavlink.telemetry_status_updated();
 }
 
 void MavlinkReceiver::handle_message_open_drone_id_basic_id(mavlink_message_t *msg)
