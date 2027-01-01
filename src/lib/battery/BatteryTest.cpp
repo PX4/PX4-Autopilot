@@ -72,6 +72,22 @@ public:
 
 		return battery.getBatteryStatus();
 	}
+
+	// feed constant samples for the given duration, keeping the time running across calls
+	void runFor(Battery &battery, float voltage_v, float current_a, hrt_abstime duration)
+	{
+		const hrt_abstime end = _now + duration;
+
+		while (_now < end) {
+			_now += 20_ms;
+			battery.setConnected(true);
+			battery.updateVoltage(voltage_v);
+			battery.updateCurrent(current_a);
+			battery.updateBatteryStatus(_now);
+		}
+	}
+
+	hrt_abstime _now{1_s};
 };
 
 // without a cell count the state of charge is unknown, which is treated as empty
@@ -125,4 +141,57 @@ TEST_F(BatteryTest, KnownCellCountEstimatesCharge)
 	Battery empty_battery(1, nullptr, 20_ms, battery_status_s::SOURCE_POWER_MODULE);
 	const battery_status_s empty_status = run(empty_battery, 9.f, 1.f);
 	EXPECT_EQ(empty_status.warning, battery_status_s::WARNING_EMERGENCY);
+}
+
+// resetting the coulomb count, e.g. on a simulated battery swap, restarts the state of charge estimation
+TEST_F(BatteryTest, ResetDischargedMahRestartsStateOfCharge)
+{
+	int32_t n_cells = 4;
+	param_set(param_find("BAT1_N_CELLS"), &n_cells);
+
+	Battery battery(1, nullptr, 20_ms, battery_status_s::SOURCE_POWER_MODULE);
+	battery.setCapacityMah(1000.f);
+
+	// discharge half the capacity, with the voltage still reading full
+	runFor(battery, 16.8f, 0.f, 3_s);
+	runFor(battery, 16.8f, 36.f, 50_s);
+	runFor(battery, 16.8f, 0.f, 3_s);
+	EXPECT_NEAR(battery.getBatteryStatus().remaining, 0.5f, 0.01f);
+
+	// the count restarts from the given value, instead of keeping the old estimate
+	battery.resetDischargedMah(200.f);
+	runFor(battery, 16.8f, 0.f, 3_s);
+	EXPECT_NEAR(battery.getBatteryStatus().remaining, 0.8f, 0.01f);
+
+	// a full reset restarts from the voltage
+	battery.resetDischargedMah();
+	runFor(battery, 16.8f, 0.f, 3_s);
+	EXPECT_NEAR(battery.getBatteryStatus().remaining, 1.f, 0.01f);
+}
+
+// capping the coulomb count, as the battery simulator does at its minimum charge, holds the state of charge under load
+TEST_F(BatteryTest, LimitDischargedMahHoldsStateOfCharge)
+{
+	int32_t n_cells = 4;
+	param_set(param_find("BAT1_N_CELLS"), &n_cells);
+
+	Battery battery(1, nullptr, 20_ms, battery_status_s::SOURCE_POWER_MODULE);
+	battery.setCapacityMah(1000.f);
+
+	// discharge half the capacity, with the voltage still reading full so that it does not pull the estimate
+	runFor(battery, 16.8f, 0.f, 3_s);
+	runFor(battery, 16.8f, 36.f, 50_s);
+
+	// keep drawing the current for a minute, which would empty the battery, while capping the count at half
+	const hrt_abstime end = _now + 60_s;
+
+	while (_now < end) {
+		battery.limitDischargedMah(500.f);
+		runFor(battery, 16.8f, 36.f, 20_ms);
+	}
+
+	const battery_status_s status = battery.getBatteryStatus();
+	EXPECT_NEAR(status.remaining, 0.5f, 0.01f);
+	EXPECT_NEAR(status.discharged_mah, 500.f, 1.f);
+	EXPECT_FLOAT_EQ(status.current_a, 36.f);
 }

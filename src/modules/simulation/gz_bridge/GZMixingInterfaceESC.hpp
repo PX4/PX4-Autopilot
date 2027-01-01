@@ -66,6 +66,14 @@ public:
 
 	bool init(const std::string &model_name);
 
+	void updateParams() override;
+
+	/**
+	 * Current in A a motor draws at the given rotor speed: SIM_BAT_I_MOT·(speed/max_speed)³, the speed ratio
+	 * clamped to [0, 1]
+	 */
+	static float motorCurrent(float speed, float max_speed, float motor_current_max);
+
 	void stop()
 	{
 		_mixing_output.unregister();
@@ -80,6 +88,7 @@ private:
 	void motorSpeedCallback(const gz::msgs::Actuators &actuators);
 
 	uint32_t _signed_mask{0};
+	float _motor_current_max{0.f}; ///< [A] SIM_BAT_I_MOT, 0 without battery simulator
 
 	gz::transport::Node &_node;
 	pthread_mutex_t _node_mutex;
