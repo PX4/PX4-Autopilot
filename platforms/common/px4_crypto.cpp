@@ -36,11 +36,14 @@
 #include <px4_platform_common/crypto.h>
 #include <px4_platform_common/crypto_backend.h>
 #include <px4_platform_common/defines.h>
+
+#if defined(__PX4_NUTTX)
 #include <px4_platform/board_ctrl.h>
 
 extern "C" {
 #include <nuttx/random.h>
 }
+#endif
 
 
 px4_sem_t PX4Crypto::_lock;
@@ -66,7 +69,7 @@ void PX4Crypto::px4_crypto_init()
 	crypto_init();
 
 	// initialize user ioctl interface for crypto
-#if !defined(CONFIG_BUILD_FLAT)
+#if defined(__PX4_NUTTX) && !defined(CONFIG_BUILD_FLAT)
 	px4_register_boardct_ioctl(_CRYPTOIOCBASE, crypto_ioctl);
 #endif
 
@@ -153,7 +156,7 @@ size_t PX4Crypto::get_min_blocksize(uint8_t key_idx)
 	return crypto_get_min_blocksize(_crypto_handle, key_idx);
 }
 
-#if !defined(CONFIG_BUILD_FLAT)
+#if defined(__PX4_NUTTX) && !defined(CONFIG_BUILD_FLAT)
 int PX4Crypto::crypto_ioctl(unsigned int cmd, unsigned long arg)
 {
 	int ret = PX4_OK;
@@ -210,6 +213,6 @@ int PX4Crypto::crypto_ioctl(unsigned int cmd, unsigned long arg)
 
 	return ret;
 }
-#endif // !defined(CONFIG_BUILD_FLAT)
+#endif // defined(__PX4_NUTTX) && !defined(CONFIG_BUILD_FLAT)
 
 #endif

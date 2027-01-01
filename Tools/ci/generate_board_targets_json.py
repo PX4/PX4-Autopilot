@@ -71,7 +71,7 @@ board_container_overrides = {
 }
 excluded_labels = [
     'stackcheck',
-    'nolockstep', 'replay', 'test', 'test-nocache',
+    'nolockstep', 'replay', 'test', 'test-nocache', 'test-crypto',
     'uavcanv1', # TODO: fix and enable
     ]
 

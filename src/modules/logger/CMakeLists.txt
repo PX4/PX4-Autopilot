@@ -76,3 +76,7 @@ if(BUILD_TESTING)
 endif()
 
 px4_add_unit_gtest(SRC loggerUtilTest.cpp LINKLIBS logger_util_parse)
+
+if(PX4_CRYPTO)
+	px4_add_functional_gtest(SRC LogWriterFileCryptoTest.cpp LINKLIBS modules__logger monocypher)
+endif()
