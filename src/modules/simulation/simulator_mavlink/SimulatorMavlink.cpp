@@ -560,6 +560,8 @@ void SimulatorMavlink::handle_message_hil_state_quaternion(const mavlink_message
 		hil_gpos.lat = hil_state.lat / 1E7;//1E7
 		hil_gpos.lon = hil_state.lon / 1E7;//1E7
 		hil_gpos.alt = hil_state.alt / 1E3;//1E3
+		hil_gpos.lat_lon_valid = true;
+		hil_gpos.alt_valid = true;
 
 		// always publish ground truth attitude message
 		_gpos_ground_truth_pub.publish(hil_gpos);

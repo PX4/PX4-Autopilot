@@ -866,6 +866,8 @@ void GZBridge::navSatCallback(const gz::msgs::NavSat &msg, uint8_t instance_inde
 		gnss_truth.lat = latitude;
 		gnss_truth.lon = longitude;
 		gnss_truth.alt = altitude;
+		gnss_truth.lat_lon_valid = true;
+		gnss_truth.alt_valid = true;
 		_gpos_ground_truth_pub.publish(gnss_truth);
 	}
 

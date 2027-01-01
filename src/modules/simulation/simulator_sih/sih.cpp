@@ -1402,7 +1402,10 @@ void Sih::publish_ground_truth(const hrt_abstime &time_now_us)
 		global_position.lon = _lla.longitude_deg();
 		global_position.alt = _lla.altitude();
 		global_position.alt_ellipsoid = global_position.alt;
+		global_position.lat_lon_valid = true;
+		global_position.alt_valid = true;
 		global_position.terrain_alt = _ground_alt;
+		global_position.terrain_alt_valid = true;
 		global_position.timestamp = hrt_absolute_time();
 		_global_position_ground_truth_pub.publish(global_position);
 	}
