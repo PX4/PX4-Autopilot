@@ -180,12 +180,6 @@ if [[ $INSTALL_SIM == "--sim-tools" ]]; then
 		export PATH
 		EOF
 	fi
-
-	# XQuartz is required for Gazebo GUI display on macOS.
-	if ! brew list --cask xquartz &> /dev/null; then
-		echo "[macos.sh] Installing XQuartz (required for Gazebo display)"
-		brew install --cask xquartz
-	fi
 fi
 
 echo ""

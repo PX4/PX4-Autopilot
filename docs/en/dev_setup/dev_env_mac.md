@@ -78,7 +78,6 @@ To build for [other targets](../dev_setup/dev_env.md#supported-targets) you will
 
    ::: info
    The script installs from third-party Homebrew taps and marks them as trusted (`brew trust`) on Homebrew 6.0 and later, which refuses to load formulae from untrusted taps.
-   With `--sim-tools` it will prompt for your password.
    :::
 
 ### Gazebo Simulation
@@ -96,11 +95,6 @@ If you skipped `--sim-tools` during initial setup and want to add simulation lat
 ```sh
 ./Tools/setup/macos.sh --sim-tools
 ```
-
-::: info
-The script also installs **XQuartz**.
-macOS may require you to log out and back in after XQuartz is first installed.
-:::
 
 ### Verify Installation
 
