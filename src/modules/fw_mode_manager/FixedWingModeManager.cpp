@@ -422,6 +422,9 @@ FixedWingModeManager::set_control_mode_current(const hrt_abstime &now)
 				// in this case we want the waypoint handled as a position setpoint -- a submode in control_auto()
 				_pos_sp_triplet.current.type = position_setpoint_s::SETPOINT_TYPE_POSITION;
 
+				// flag takeoff as complete as soon as a VTOL front transitions to prevent deadlocks
+				publishTakeoffStatus(false, _pos_sp_triplet.current.alt, true);
+
 			} else {
 				_control_mode_current = _local_pos.xy_valid ? FW_POSCTRL_MODE_AUTO_TAKEOFF : FW_POSCTRL_MODE_AUTO_TAKEOFF_NO_NAV;
 
@@ -2502,23 +2505,28 @@ FixedWingModeManager::getLaunchThrottleMin() const
 }
 
 void
-FixedWingModeManager::publishTakeoffStatus(const bool waiting_for_launch, const float clearance_altitude_amsl)
+FixedWingModeManager::publishTakeoffStatus(const bool waiting_for_launch, const float clearance_altitude_amsl,
+		const bool vtol_in_front_transition)
 {
 	const hrt_abstime now = hrt_absolute_time();
-
-	if (!waiting_for_launch && _time_climbout_started == 0) {
-		// the vehicle just started climbing, either off the launcher or off the runway
-		_time_climbout_started = now;
-	}
-
 	bool climbout_completed = false;
 
-	if (!waiting_for_launch) {
-		if (_param_fw_tko_clmb_t.get() > FLT_EPSILON) {
-			climbout_completed = hrt_elapsed_time(&_time_climbout_started) >= _param_fw_tko_clmb_t.get() * 1_s;
+	if (vtol_in_front_transition) {
+		climbout_completed = true;
 
-		} else {
-			climbout_completed = _current_altitude >= clearance_altitude_amsl;
+	} else {
+		if (!waiting_for_launch && _time_climbout_started == 0) {
+			// the vehicle just started climbing, either off the launcher or off the runway
+			_time_climbout_started = now;
+		}
+
+		if (!waiting_for_launch) {
+			if (_param_fw_tko_clmb_t.get() > FLT_EPSILON) {
+				climbout_completed = hrt_elapsed_time(&_time_climbout_started) >= _param_fw_tko_clmb_t.get() * 1_s;
+
+			} else {
+				climbout_completed = _current_altitude >= clearance_altitude_amsl;
+			}
 		}
 	}
 

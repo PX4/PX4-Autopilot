@@ -139,13 +139,6 @@ MissionBlock::is_mission_item_reached_or_completed()
 			return false;
 		}
 
-	case NAV_CMD_VTOL_TAKEOFF:
-		if (_navigator->get_vstatus()->vehicle_type == vehicle_status_s::VEHICLE_TYPE_FIXED_WING) {
-			return true;
-		}
-
-		break;
-
 	case NAV_CMD_DELAY:
 		// Set reached flags directly such that only the delay time is considered
 		_waypoint_position_reached = true;
@@ -198,7 +191,8 @@ MissionBlock::is_mission_item_reached_or_completed()
 				&dist_xy, &dist_z);
 
 		if ((_mission_item.nav_cmd == NAV_CMD_TAKEOFF || _mission_item.nav_cmd == NAV_CMD_VTOL_TAKEOFF)
-		    && _navigator->get_vstatus()->vehicle_type == vehicle_status_s::VEHICLE_TYPE_ROTARY_WING) {
+		    && _navigator->get_vstatus()->vehicle_type == vehicle_status_s::VEHICLE_TYPE_ROTARY_WING
+		    && !_navigator->get_vstatus()->in_transition_to_fw) {
 
 			/* We want to avoid the edge case where the acceptance radius is bigger or equal than
 			 * the altitude of the takeoff waypoint above home. Otherwise, we do not really follow
@@ -221,9 +215,10 @@ MissionBlock::is_mission_item_reached_or_completed()
 				_waypoint_position_reached = true;
 			}
 
-		} else if (_mission_item.nav_cmd == NAV_CMD_TAKEOFF
-			   && _navigator->get_vstatus()->vehicle_type == vehicle_status_s::VEHICLE_TYPE_FIXED_WING) {
-			/* fixed-wing takeoff is reached once the mode manager has finished the climbout */
+		} else if ((_mission_item.nav_cmd == NAV_CMD_TAKEOFF || _mission_item.nav_cmd == NAV_CMD_VTOL_TAKEOFF)
+			   && (_navigator->get_vstatus()->vehicle_type == vehicle_status_s::VEHICLE_TYPE_FIXED_WING
+			       || _navigator->get_vstatus()->in_transition_to_fw)) {
+			/* fixed-wing takeoff (or a takeoff interrupted by a front transition) is reached once the mode manager has finished the climbout */
 			if (_navigator->fw_climbout_completed(mission_item_altitude_amsl)) {
 				_waypoint_position_reached = true;
 			}
@@ -408,10 +403,12 @@ MissionBlock::is_mission_item_reached_or_completed()
 	update_precision_takeoff(now);
 #endif // CONFIG_MODULES_VISION_TARGET_ESTIMATOR
 
-	// Update the 'waypoint yaw reached' status, only rotary wings wait for the heading
+	// Update the 'waypoint yaw reached' status, only rotary wings wait for the heading.
+	// During a front transition the vehicle no longer turns to it, so the wait ends.
 	if (_waypoint_position_reached && !_waypoint_yaw_reached) {
 
 		if (_navigator->get_vstatus()->vehicle_type == vehicle_status_s::VEHICLE_TYPE_ROTARY_WING
+		    && !_navigator->get_vstatus()->in_transition_to_fw
 		    && _navigator->get_yaw_to_be_accepted(_mission_item.yaw)
 		    && _navigator->get_local_position()->heading_good_for_control) {
 
