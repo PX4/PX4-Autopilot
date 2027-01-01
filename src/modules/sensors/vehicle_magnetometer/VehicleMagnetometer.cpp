@@ -488,7 +488,8 @@ void VehicleMagnetometer::Run()
 
 		if (!_advertised[uorb_index]) {
 			// use data's timestamp to throttle advertisement checks
-			if ((_last_publication_timestamp[uorb_index] == 0)
+			if ((_selected_sensor_sub_index < 0)
+			    || (_last_publication_timestamp[uorb_index] == 0)
 			    || (time_now_us > _last_publication_timestamp[uorb_index] + 1_s)) {
 
 				if (_sensor_sub[uorb_index].advertised()) {

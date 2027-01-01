@@ -34,6 +34,12 @@
 #include <lib/ekf2_timestamps/RelativeTimestamp.hpp>
 #include <px4_platform_common/events.h>
 #include "EKF2.hpp"
+#if defined(CONFIG_EKF2_MULTI_INSTANCE)
+#include "EKF2SensorSelection.hpp"
+#if defined(CONFIG_EKF2_MAGNETOMETER)
+#include <uORB/topics/sensor_mag.h>
+#endif // CONFIG_EKF2_MAGNETOMETER
+#endif // CONFIG_EKF2_MULTI_INSTANCE
 
 using namespace time_literals;
 using matrix::Eulerf;
@@ -2949,7 +2955,7 @@ int EKF2::task_spawn(int argc, char *argv[])
 #if defined(CONFIG_EKF2_MULTI_INSTANCE)
 	bool multi_mode = false;
 	int32_t imu_instances = 0;
-	int32_t mag_instances = 0;
+	int32_t mag_instances = 1;
 
 	int32_t sens_imu_mode = 1;
 	param_get(param_find("SENS_IMU_MODE"), &sens_imu_mode);
@@ -2974,7 +2980,14 @@ int EKF2::task_spawn(int argc, char *argv[])
 		const param_t param_sens_mag_mode = param_find("SENS_MAG_MODE");
 		param_get(param_sens_mag_mode, &sens_mag_mode);
 
-		if (sens_mag_mode == 0) {
+		int32_t sys_has_mag = 1;
+		const param_t param_sys_has_mag = param_find("SYS_HAS_MAG");
+
+		if (param_sys_has_mag != PARAM_INVALID) {
+			param_get(param_sys_has_mag, &sys_has_mag);
+		}
+
+		if ((sens_mag_mode == 0) && (sys_has_mag != 0)) {
 			const param_t param_ekf2_mult_mag = param_find("EKF2_MULTI_MAG");
 			param_get(param_ekf2_mult_mag, &mag_instances);
 
@@ -3025,6 +3038,10 @@ int EKF2::task_spawn(int argc, char *argv[])
 		// allocate EKF2 instances until all found or arming
 		uORB::SubscriptionData<vehicle_status_s> vehicle_status_sub{ORB_ID(vehicle_status)};
 
+		uORB::SubscriptionData<sensors_status_imu_s> imu_status_sub{ORB_ID(sensors_status_imu)};
+#if defined(CONFIG_EKF2_MAGNETOMETER)
+		uORB::SubscriptionData<sensors_status_s> mag_status_sub {ORB_ID(sensors_status_mag)};
+#endif // CONFIG_EKF2_MAGNETOMETER
 		bool ekf2_instance_created[MAX_NUM_IMUS][MAX_NUM_MAGS] {}; // IMUs * mags
 
 		while ((multi_instances_allocated < multi_instances)
@@ -3034,53 +3051,96 @@ int EKF2::task_spawn(int argc, char *argv[])
 
 			vehicle_status_sub.update();
 
-			for (size_t mag = 0; mag < static_cast<size_t>(mag_instances); mag++) {
-				uORB::SubscriptionData<vehicle_magnetometer_s> vehicle_mag_sub{ORB_ID(vehicle_magnetometer), static_cast<uint8_t>(mag)};
+			imu_status_sub.update();
+			const sensors_status_imu_s &imu_status = imu_status_sub.get();
+			const hrt_abstime now = hrt_absolute_time();
+			const hrt_abstime elapsed = hrt_elapsed_time(&time_started);
 
-				for (size_t imu = 0; imu < static_cast<size_t>(imu_instances); imu++) {
+			uint8_t imu_priority[MAX_NUM_IMUS] {};
+			uint32_t available_accel_ids[MAX_NUM_IMUS] {};
+			unsigned available_imus = 0;
 
-					uORB::SubscriptionData<vehicle_imu_s> vehicle_imu_sub{ORB_ID(vehicle_imu), static_cast<uint8_t>(imu)};
-					vehicle_mag_sub.update();
+			for (uint8_t i = 0; i < MAX_NUM_IMUS; ++i) {
+				uORB::SubscriptionData<vehicle_imu_s> sub{ORB_ID(vehicle_imu), i};
+				const vehicle_imu_s &imu_data = sub.get();
 
-					// Mag & IMU data must be valid, first mag can be ignored initially
-					if ((vehicle_mag_sub.advertised() || mag == 0) && (vehicle_imu_sub.advertised())) {
+				if (sub.advertised()
+				    && ekf2::imuSampleUsable(imu_status, now, imu_data.timestamp, imu_data.accel_device_id,
+							     imu_data.gyro_device_id, imu_priority[i])) {
+					available_imus |= 1u << i;
+					available_accel_ids[i] = imu_data.accel_device_id;
+				}
+			}
 
-						if (!ekf2_instance_created[imu][mag]) {
-							EKF2 *ekf2_inst = new EKF2(true, px4::ins_instance_to_wq(imu), false);
+			if ((multi_instances_allocated == 0)
+			    && ekf2::waitingForImuPriorityStatus(imu_status, now, available_accel_ids, elapsed)) {
+				px4_usleep(10000);
+				continue;
+			}
 
-							if (ekf2_inst && ekf2_inst->multi_init(imu, mag)) {
-								int actual_instance = ekf2_inst->instance(); // match uORB instance numbering
+			uint8_t mag_priority[MAX_NUM_MAGS] {};
+			unsigned available_mags = 0;
 
-								if ((actual_instance >= 0) && (_objects[actual_instance].load() == nullptr)) {
-									_objects[actual_instance].store(ekf2_inst);
-									success = true;
-									multi_instances_allocated++;
-									ekf2_instance_created[imu][mag] = true;
+#if defined(CONFIG_EKF2_MAGNETOMETER)
 
-									PX4_DEBUG("starting instance %d, IMU:%" PRIu8 " (%" PRIu32 "), MAG:%" PRIu8 " (%" PRIu32 ")", actual_instance,
-										  imu, vehicle_imu_sub.get().accel_device_id,
-										  mag, vehicle_mag_sub.get().device_id);
+			if (mag_instances > 1) {
+				mag_status_sub.update();
+				const sensors_status_s &mag_status = mag_status_sub.get();
+				uint32_t available_mag_ids[MAX_NUM_MAGS] {};
 
-									_ekf2_selector.load()->ScheduleNow();
+				for (uint8_t i = 0; i < MAX_NUM_MAGS; ++i) {
+					uORB::SubscriptionData<vehicle_magnetometer_s> sub{ORB_ID(vehicle_magnetometer), i};
+					const vehicle_magnetometer_s &mag_data = sub.get();
 
-								} else {
-									PX4_ERR("instance numbering problem instance: %d", actual_instance);
-									delete ekf2_inst;
-									break;
-								}
-
-							} else {
-								PX4_ERR("alloc and init failed imu: %" PRIu8 " mag:%" PRIu8, static_cast<uint8_t>(imu), static_cast<uint8_t>(mag));
-								px4_usleep(100000);
-								break;
-							}
-						}
-
-					} else {
-						px4_usleep(1000); // give the sensors extra time to start
-						break;
+					if (sub.advertised()
+					    && ekf2::magSampleUsable(mag_status, now, mag_data.timestamp, mag_data.device_id, mag_priority[i])) {
+						available_mags |= 1u << i;
+						available_mag_ids[i] = mag_data.device_id;
 					}
 				}
+
+				if ((multi_instances_allocated == 0)
+				    && ekf2::waitingForMagPriorityStatus(mag_status, now, available_mag_ids,
+						    orb_group_count(ORB_ID(sensor_mag)) > 0, elapsed)) {
+					px4_usleep(10000);
+					continue;
+				}
+			}
+
+#endif // CONFIG_EKF2_MAGNETOMETER
+
+			const auto plan = ekf2::planMultiPairs<MAX_NUM_IMUS, MAX_NUM_MAGS, EKF2_MAX_INSTANCES>(
+						  ekf2_instance_created, available_imus, available_mags,
+						  imu_priority, mag_priority, imu_instances, mag_instances, multi_instances);
+
+			for (unsigned p = 0; p < plan.count; ++p) {
+				const uint8_t imu = plan.pairs[p].imu;
+				const uint8_t mag = plan.pairs[p].mag;
+
+				EKF2 *ekf2_inst = new EKF2(true, px4::ins_instance_to_wq(imu), false);
+
+				if (!ekf2_inst || !ekf2_inst->multi_init(imu, mag)) {
+					PX4_ERR("alloc and init failed imu: %" PRIu8 " mag:%" PRIu8, imu, mag);
+					delete ekf2_inst;
+					px4_usleep(100000);
+					break;
+				}
+
+				const int actual_instance = ekf2_inst->instance();
+
+				if (actual_instance < 0 || actual_instance >= EKF2_MAX_INSTANCES || _objects[actual_instance].load()) {
+					PX4_ERR("instance numbering problem instance: %d", actual_instance);
+					delete ekf2_inst;
+					break;
+				}
+
+				_objects[actual_instance].store(ekf2_inst);
+				success = true;
+				multi_instances_allocated++;
+				ekf2_instance_created[imu][mag] = true;
+
+				PX4_DEBUG("starting instance %d, IMU:%" PRIu8 ", MAG:%" PRIu8, actual_instance, imu, mag);
+				_ekf2_selector.load()->ScheduleNow();
 			}
 
 			if (multi_instances_allocated < multi_instances) {
