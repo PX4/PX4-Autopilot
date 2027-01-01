@@ -125,22 +125,24 @@ inline static const void *get_base_addr(const image_toc_entry_t *e)
 
 /*
  * Absolute address of the image bytes described by a TOC entry, after
- * any load step has run. Returns ->target when set (COPY / DECRYPT
- * relocate the bytes there); otherwise base_addr + ->start when a
- * base is supplied, or the raw ->start pointer. This is the address
- * signature verification should hash against.
+ * any load step has run. Returns ->target only for a COPY / DECRYPT
+ * entry (which relocates the bytes there, the same choice
+ * get_base_addr() makes); any other entry is hashed where it lies:
+ * base_addr + ->start for a relative entry, otherwise the raw
+ * ->start pointer. Keeping this choice identical to get_base_addr()
+ * makes the signed region exactly the region that is later used.
  *
  *   e         : the TOC entry to resolve.
  *   base_addr : base address that entry->start is added to. Pass NULL
- *               when start is already absolute (XIP) or when the entry
- *               is known to have ->target set.
+ *               when start is already absolute (XIP) or for a
+ *               COPY / DECRYPT entry.
  */
 inline static const void *toc_entry_image_addr(const image_toc_entry_t *e,
 		const void *base_addr)
 {
 	const void *addr;
 
-	if (e->target) {
+	if ((e->flags1 & TOC_FLAG1_DECRYPT) || (e->flags1 & TOC_FLAG1_COPY)) {
 		addr = e->target;
 
 	} else if (e->flags2 & TOC_FLAG2_RELATIVE_ADDRESSES) {
