@@ -190,6 +190,7 @@
       - [CubePilot Cube Orange (CubePilot)](flight_controller/cubepilot_cube_orange.md)
       - [CubePilot Cube Yellow (CubePilot)](flight_controller/cubepilot_cube_yellow.md)
         - [Cube Wiring Quickstart](assembly/quick_start_cube.md)
+      - [CyberCraft CyberX-Cube](flight_controller/cybercraft_cyberx_cube.md)
       - [CyberCraft CyberX-v10](flight_controller/cyberx_v10.md)
         - [CyberX-v10 Wiring Quickstart](assembly/quick_start_cyberx_v10.md)
       - [Droneer X6](flight_controller/droneer_x6.md)

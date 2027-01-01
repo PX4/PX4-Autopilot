@@ -42,6 +42,7 @@ The boards in this category are:
 - [CubePilot Cube Orange+](../flight_controller/cubepilot_cube_orangeplus.md)
 - [CubePilot Cube Orange](../flight_controller/cubepilot_cube_orange.md)
 - [CubePilot Cube Yellow](../flight_controller/cubepilot_cube_yellow.md)
+- [CyberCraft CyberX-Cube](../flight_controller/cybercraft_cyberx_cube.md)
 - [CyberCraft CyberX-v10](../flight_controller/cyberx_v10.md)
 - [Droneer X6](../flight_controller/droneer_x6.md)
 - [Gear Up AirBrainH743](../flight_controller/gearup_airbrainh743.md)
