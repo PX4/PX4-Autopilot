@@ -23,6 +23,7 @@ Termination may be triggered by:
 - The MAVLink [MAV_CMD_DO_FLIGHTTERMINATION](https://mavlink.io/en/messages/common.html#MAV_CMD_DO_FLIGHTTERMINATION) MAVLink command from a GCS or companion computer (see [MAVLink Trigger](#mavlink-trigger) below).
 
 There is no way to recover from flight termination.
+The vehicle can be disarmed at any time after termination, even if it is not detected as landed, but it remains terminated and the outputs stay at their failsafe values.
 After triggering you should unplug the battery as soon as possible.
 You will need to reboot/power cycle the vehicle before it can be used again.
 
