@@ -76,6 +76,8 @@ private:
 	void battery_aux_sub_cb(const uavcan::ReceivedDataStructure<ardupilot::equipment::power::BatteryInfoAux> &msg);
 	void cbat_sub_cb(const uavcan::ReceivedDataStructure<cuav::equipment::power::CBAT> &msg);
 	void filterData(const uavcan::ReceivedDataStructure<uavcan::equipment::power::BatteryInfo> &msg, uint8_t instance);
+	/** Map BatteryInfo status_flags to battery_status faults bits */
+	static uint16_t faultsFromStatusFlags(uint16_t status_flags);
 
 	// Applies any active battery failure injection to _battery_status[instance] before publishing.
 	void publishBattery(int node_id, uint8_t instance);
