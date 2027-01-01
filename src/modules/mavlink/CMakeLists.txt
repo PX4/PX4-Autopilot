@@ -225,6 +225,11 @@ px4_add_functional_gtest(SRC MavlinkAltitudeTest.cpp
 	LINKLIBS mavlink_c
 	)
 
+px4_add_functional_gtest(SRC MavlinkHighLatency2Test.cpp
+	EXTRA_SRCS mavlink_simple_analyzer.cpp
+	LINKLIBS mavlink_c mathlib geo
+	)
+
 px4_add_functional_gtest(SRC MavlinkMissionManagerTest.cpp
 	INCLUDES
 		${MAVLINK_LIBRARY_DIR}

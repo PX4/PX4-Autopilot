@@ -346,10 +346,11 @@ private:
 
 	bool write_global_position_if_updated(mavlink_high_latency2_t *msg)
 	{
+		const bool updated = _global_pos_sub.updated();
 		vehicle_global_position_s global_pos;
 		vehicle_local_position_s local_pos;
 
-		if (_global_pos_sub.update(&global_pos) && _local_pos_sub.copy(&local_pos)) {
+		if (_global_pos_sub.copy(&global_pos) && _local_pos_sub.copy(&local_pos)) {
 			msg->latitude = global_pos.lat * 1e7;
 			msg->longitude = global_pos.lon * 1e7;
 
@@ -364,7 +365,7 @@ private:
 
 			msg->altitude = altitude;
 
-			return true;
+			return updated;
 		}
 
 		return false;
@@ -372,14 +373,15 @@ private:
 
 	bool write_heading_if_updated(mavlink_high_latency2_t *msg)
 	{
+		const bool updated = _attitude_sub.updated();
 		vehicle_attitude_s attitude;
 
-		if (_attitude_sub.update(&attitude)) {
+		if (_attitude_sub.copy(&attitude)) {
 
 			const matrix::Eulerf euler = matrix::Quatf(attitude.q);
 			msg->heading = static_cast<uint8_t>(math::degrees(matrix::wrap_2pi(euler.psi())) * 0.5f);
 
-			return true;
+			return updated;
 		}
 
 		return false;
