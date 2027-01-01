@@ -159,6 +159,7 @@ private:
 	Type _type{Type::Generic};
 	State _state{State::Configuring};
 	int _consecutive_errors{0};
+	const bool _keep_running; ///< keep the driver running even if no device is found at start (-k)
 
 	DEFINE_PARAMETERS(
 		(ParamInt<px4::params::SENS_EN_SF1XX>) _param_sens_en_sf1xx,
@@ -179,7 +180,8 @@ LightwareLaser::LightwareLaser(const I2CSPIDriverConfig &config) :
 	I2C(config),
 	I2CSPIDriver(config),
 	ModuleParams(nullptr),
-	_px4_rangefinder(get_device_id())
+	_px4_rangefinder(get_device_id()),
+	_keep_running(config.keep_running)
 {
 	_px4_rangefinder.set_device_type(DRV_DIST_DEVTYPE_LIGHTWARE_LASER);
 }
@@ -291,24 +293,37 @@ int LightwareLaser::readRegister(RegisterType reg, uint8_t *data, int len)
 
 int LightwareLaser::probe()
 {
+	int ret = -1;
+
 	switch (_type) {
 
 	case Type::Generic: {
 			uint8_t cmd = I2C_LEGACY_CMD_READ_ALTITUDE;
-			return transfer(&cmd, 1, nullptr, 0);
+			ret = transfer(&cmd, 1, nullptr, 0);
+			break;
 		}
 
 	case Type::LW20c:
-		return enableI2CBinaryProtocol("SF20", "LW20");
+		ret = enableI2CBinaryProtocol("SF20", "LW20");
+		break;
 
 	case Type::SF30d:
-		return enableI2CBinaryProtocol("SF30", "LW30");
+		ret = enableI2CBinaryProtocol("SF30", "LW30");
+		break;
 
 	case  Type::GRF:
-		return enableI2CBinaryProtocol("GRF250", "GRF500");
+		ret = enableI2CBinaryProtocol("GRF250", "GRF500");
+		break;
 	}
 
-	return -1;
+	if (ret != 0 && _keep_running) {
+		// The sensor may still be booting: keep the driver alive.
+		// RunImpl() stays in State::Configuring and retries configure() until it answers.
+		PX4_INFO("no sensor found on bus %d, will keep retrying", get_device_bus());
+		return 0;
+	}
+
+	return ret;
 }
 
 int LightwareLaser::enableI2CBinaryProtocol(const char *product_name1, const char *product_name2)
@@ -644,6 +659,7 @@ Setup/usage information: https://docs.px4.io/main/en/sensor/sfxx_lidar.html
 	PRINT_MODULE_USAGE_COMMAND("start");
 	PRINT_MODULE_USAGE_PARAMS_I2C_SPI_DRIVER(true, false);
 	PRINT_MODULE_USAGE_PARAMS_I2C_ADDRESS(0x66);
+	PRINT_MODULE_USAGE_PARAMS_I2C_KEEP_RUNNING_FLAG();
 	PRINT_MODULE_USAGE_DEFAULT_COMMANDS();
 }
 
@@ -653,6 +669,7 @@ extern "C" __EXPORT int lightware_laser_i2c_main(int argc, char *argv[])
 	BusCLIArguments cli{true, false};
 	cli.default_i2c_frequency = 400000;
 	cli.i2c_address = LIGHTWARE_LASER_BASEADDR;
+	cli.support_keep_running = true;
 
 	const char *verb = cli.parseDefaultArguments(argc, argv);
 
