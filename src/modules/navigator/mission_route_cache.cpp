@@ -60,6 +60,18 @@ void MissionRouteCache::update(const mission_s &mission)
 	_full_mission_cache.update(mission);
 	updateMissionLandItemCache(mission);
 	updateSafePointCache(mission);
+
+#if CONFIG_NAVIGATOR_RALLY_PROJECTION_CACHE
+
+	// A new mission or a new set of rally points has a count of zero until it has loaded.
+	if (missionCount() == 0 || safePointCount() == 0) {
+		_rally_projection_generation = 0;
+
+	} else if (_rally_projection_generation == 0) {
+		_rally_projection_generation = nextRallyProjectionGeneration();
+	}
+
+#endif
 }
 
 bool MissionRouteCache::missionLandItemCacheFullyLoaded() const
@@ -172,6 +184,10 @@ bool MissionRouteCache::loadMissionItem(const mission_s &mission, int32_t index,
 
 void MissionRouteCache::syncMissionItem(const mission_s &mission, int32_t index, const mission_item_s &mission_item)
 {
+#if CONFIG_NAVIGATOR_RALLY_PROJECTION_CACHE
+	_rally_projection_generation = 0;
+#endif
+
 	_full_mission_cache.syncMissionItem(mission, index, mission_item);
 }
 

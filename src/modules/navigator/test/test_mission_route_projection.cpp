@@ -1955,3 +1955,30 @@ TEST_F(MissionRouteProjectionCandidateSelectionTest, StackedVCornerSurvivesInter
 		EXPECT_NEAR(candidate.projection.alt, kAlt + 50.f, 0.01f);
 	}
 }
+
+#if CONFIG_NAVIGATOR_RALLY_PROJECTION_CACHE
+// Boards with smaller batches scan the rally points in several passes. A new mission must replace the projections of each.
+TEST_F(MissionRouteProjectionCandidateSelectionTest, NewMissionReplacesRallyProjectionsOfEveryBatch)
+{
+	const auto rally_point = makePositionFromOffset(kBaseLat, kBaseLon, 100.f, 50.f, kAlt);
+
+	for (uint64_t generation : {1u, 2u}) {
+		const float mission_alt = kAlt + 100.f * generation;
+		TestProjection projection({
+			makePositionItemFromOffset(kBaseLat, kBaseLon, 0.f, 0.f, mission_alt),
+			makePositionItemFromOffset(kBaseLat, kBaseLon, 200.f, 0.f, mission_alt),
+		});
+		auto request = scanRequest(0.f);
+		request.rally_projection_generation = generation;
+
+		for (int32_t index : {0, 1}) {
+			auto batch = singleReferenceBatch(rally_point);
+			batch.items[0].safe_point_index = index;
+			mission_route::RouteDistanceSummary summary{};
+			ASSERT_EQ(projection.findProjectionCandidates(request, batch, summary), mission_route::FailureReason::kNone);
+			ASSERT_EQ(batch.items[0].candidate_buffer.count, 1);
+			EXPECT_FLOAT_EQ(batch.items[0].candidate_buffer.candidates[0].projection.alt, mission_alt);
+		}
+	}
+}
+#endif // CONFIG_NAVIGATOR_RALLY_PROJECTION_CACHE
