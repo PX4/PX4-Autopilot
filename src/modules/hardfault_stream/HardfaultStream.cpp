@@ -104,8 +104,9 @@ void HardfaultStream::search_hardfault_file()
 		time_t latest_mtime = 0;
 
 		while ((result = readdir(dp))) {
-			// Check for pattern fault_*.log
-			if (strncmp("fault_", result->d_name, 6) == 0 && strcmp(result->d_name + strlen(result->d_name) - 4, ".log") == 0) {
+			// Check for pattern fault_*.log, the dumps of other nodes (fault_node*) block arming but are not streamed
+			if (strncmp("fault_", result->d_name, 6) == 0 && strncmp("fault_node", result->d_name, 10) != 0
+			    && strcmp(result->d_name + strlen(result->d_name) - 4, ".log") == 0) {
 				char current_file_path[CONFIG_PATH_MAX + 1];
 				snprintf(current_file_path, sizeof(current_file_path), "%s/%s", PX4_STORAGEDIR, result->d_name);
 

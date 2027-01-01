@@ -51,6 +51,9 @@
 #include <cstring>
 #include <fcntl.h>
 #include <systemlib/err.h>
+#if defined(CONFIG_UAVCAN_FILE_FETCHER)
+#include <systemlib/node_file_names.h>
+#endif
 #include <parameters/param.h>
 #include <version/version.h>
 
@@ -106,6 +109,10 @@ UavcanNode::UavcanNode(uavcan::ICanDriver &can_driver, uavcan::ISystemClock &sys
 	_rgbled_controller(_node),
 #endif
 	_log_message_controller(_node),
+#if defined(CONFIG_UAVCAN_FILE_FETCHER)
+	_file_fetcher(_node),
+	_hardfault_sink("fault_node", "log"),
+#endif
 	_time_sync_master(_node),
 	_time_sync_slave(_node),
 	_node_status_monitor(_node),
@@ -651,6 +658,15 @@ UavcanNode::init(uavcan::NodeID node_id, UAVCAN_DRIVER::BusEvent &bus_events)
 		return ret;
 	}
 
+#if defined(CONFIG_UAVCAN_FILE_FETCHER)
+	ret = _file_fetcher.init();
+
+	if (ret < 0) {
+		return ret;
+	}
+
+#endif
+
 #if defined(CONFIG_UAVCAN_REMOTEID_CONTROLLER)
 	ret = _remoteid_controller.init();
 
@@ -866,6 +882,9 @@ UavcanNode::Run()
 	publish_can_interface_statuses();
 
 	publish_node_statuses();
+#if defined(CONFIG_UAVCAN_FILE_FETCHER)
+	_file_fetcher.update();
+#endif
 
 	if (_servers != nullptr) {
 		const bool pending = _servers->hasPendingFirmwareUpdates();
@@ -1294,6 +1313,17 @@ void UavcanNode::publish_node_statuses()
 			if (node_id_val == 0) {
 				return;
 			}
+
+#if defined(CONFIG_UAVCAN_FILE_FETCHER)
+
+			if (node_status.health == uavcan::protocol::NodeStatus::HEALTH_CRITICAL) {
+				// a node keeps a hardfault dump in RAM until the FMU has stored it (ignored while the fetcher is busy)
+				if (_file_fetcher.fetch(node_id_val, NODE_FILE_HARDFAULT_DUMP, _hardfault_sink, true)) {
+					PX4_INFO("node %u has a hardfault dump, requesting it", node_id_val);
+				}
+			}
+
+#endif
 
 			// See if we have NodeID <-> uORB_index mapped
 			int uorb_index = -1;

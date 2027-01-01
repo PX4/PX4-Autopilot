@@ -47,6 +47,13 @@ extern "C" __attribute__((weak)) const char *board_get_uavcan_hw_name(void)
 #include <lib/geo/geo.h>
 #include <lib/version/version.h>
 
+#include <board_config.h>
+
+#ifdef BOARD_HAS_RAM_HARDFAULT_DUMP
+# include <systemlib/node_file_names.h>
+# include <systemlib/hardfault_log.h>
+#endif
+
 #if defined(CONFIG_SYSTEMCMDS_BL_UPDATE)
 #include <lib/bl_update/bl_update_flash.h>
 #endif // CONFIG_SYSTEMCMDS_BL_UPDATE
@@ -182,12 +189,30 @@ boot_app_shared_section app_descriptor_t AppDescriptor = {
 
 UavcanNode *UavcanNode::_instance;
 
+#if defined(CONFIG_UAVCANNODE_FILE_SERVER) && defined(BOARD_HAS_RAM_HARDFAULT_DUMP)
+// The hardfault dump in RAM, pulled by the FMU as the file NODE_FILE_HARDFAULT_DUMP
+static bool hardfault_dump_present() { return g_px4_ram_hardfault.magic == BOARD_RAM_HARDFAULT_MAGIC; }
+static void hardfault_dump_release() { g_px4_ram_hardfault.magic = 0u; }
+
+static const FileExportServer::Entry kHardfaultDumpEntry {
+	NODE_FILE_HARDFAULT_DUMP,
+	reinterpret_cast<const uint8_t *>(&g_px4_ram_hardfault.context),
+	sizeof(g_px4_ram_hardfault.context),
+	hardfault_dump_present,
+	hardfault_dump_release,
+	true
+};
+#endif // CONFIG_UAVCANNODE_FILE_SERVER && BOARD_HAS_RAM_HARDFAULT_DUMP
+
 UavcanNode::UavcanNode(CanInitHelper *can_init, uint32_t bitrate, uavcan::ICanDriver &can_driver,
 		       uavcan::ISystemClock &system_clock) :
 	ScheduledWorkItem(MODULE_NAME, px4::wq_configurations::uavcan),
 	_node(can_driver, system_clock, _pool_allocator),
 	_time_sync_slave(_node),
 	_fw_update_listner(_node),
+#if defined(CONFIG_UAVCANNODE_FILE_SERVER)
+	_file_export_server(_node),
+#endif
 #if defined(CONFIG_UAVCANNODE_COMMAND_SHELL)
 	_command_shell_server(_node),
 #endif // CONFIG_UAVCANNODE_COMMAND_SHELL
@@ -483,6 +508,18 @@ int UavcanNode::init(uavcan::NodeID node_id, UAVCAN_DRIVER::BusEvent &bus_events
 		PX4_ERR("firmware update listener start failed");
 		return PX4_ERROR;
 	}
+
+#if defined(CONFIG_UAVCANNODE_FILE_SERVER)
+#ifdef BOARD_HAS_RAM_HARDFAULT_DUMP
+	_file_export_server.add(kHardfaultDumpEntry);
+#endif
+
+	if (_file_export_server.start() < 0) {
+		PX4_ERR("file export server start failed");
+		return PX4_ERROR;
+	}
+
+#endif // CONFIG_UAVCANNODE_FILE_SERVER
 
 #if defined(CONFIG_UAVCANNODE_COMMAND_SHELL)
 
@@ -855,6 +892,18 @@ void UavcanNode::Run()
 	}
 
 	_node.spinOnce();
+
+#if defined(CONFIG_UAVCANNODE_FILE_SERVER)
+
+	// Tell the FMU that critical data (a hardfault dump) is waiting in RAM, it reads it as a file and then deletes it
+	if (_file_export_server.critical_present()) {
+		_node.setHealthCritical();
+
+	} else {
+		_node.setHealthOk();
+	}
+
+#endif
 
 	// This is done only once to signify the node has run 30 seconds
 

@@ -151,6 +151,10 @@ if(CONFIG_UAVCAN_REMOTEID_CONTROLLER)
 	set(remoteid_srcs remoteid.cpp remoteid.hpp)
 endif()
 
+if(CONFIG_UAVCAN_FILE_FETCHER)
+	set(file_fetcher_srcs file_fetcher.cpp file_fetcher.hpp file_sink.cpp file_sink.hpp)
+endif()
+
 set(uavcan_module_config module.yaml uavcan_params.yaml)
 if(UAVCAN_SUPPORT_CANFD)
 	list(APPEND uavcan_module_config uavcan_canfd_params.yaml)
@@ -177,6 +181,7 @@ px4_add_module(
 		arming_status.hpp
 		beep.cpp
 		beep.hpp
+		${file_fetcher_srcs}
 		${remoteid_srcs}
 		rgbled.cpp
 		rgbled.hpp
