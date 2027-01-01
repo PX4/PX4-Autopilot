@@ -409,15 +409,19 @@ void LogWriterFile::run()
 					size_t out = available;
 
 					if (_algorithm != CRYPTO_NONE) {
-						_crypto.encrypt_data(
-							_key_idx,
-							(uint8_t *)read_ptr,
-							available,
-							(uint8_t *)read_ptr,
-							&out);
+						const bool encrypted = _crypto.encrypt_data(
+									       _key_idx,
+									       (uint8_t *)read_ptr,
+									       available,
+									       (uint8_t *)read_ptr,
+									       &out,
+									       NULL,
+									       0);
 
-						if (out != available) {
-							PX4_ERR("Encryption output size mismatch, logfile corrupted");
+						if (!encrypted || out != available) {
+							/* No plaintext goes to an encrypted log */
+							memset(read_ptr, 0, available);
+							PX4_ERR("Encryption failed, logfile corrupted");
 						}
 					}
 

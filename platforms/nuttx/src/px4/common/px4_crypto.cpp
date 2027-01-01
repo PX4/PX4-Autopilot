@@ -38,6 +38,8 @@
 #include <px4_platform_common/defines.h>
 #include <px4_platform/board_ctrl.h>
 
+#include <string.h>
+
 extern "C" {
 #include <nuttx/random.h>
 }
@@ -117,33 +119,83 @@ void PX4Crypto::close()
 	unlock();
 }
 
-bool PX4Crypto::encrypt_data(uint8_t  key_index,
+bool PX4Crypto::sign(uint8_t key_index,
+		     uint8_t *signature,
+		     const uint8_t *message,
+		     size_t message_size)
+{
+	return crypto_signature_gen(_crypto_handle, key_index, signature, message, message_size);
+}
+
+bool PX4Crypto::signature_check(uint8_t key_index,
+				const uint8_t *signature,
+				const uint8_t *message,
+				size_t message_size)
+{
+	return crypto_signature_check(_crypto_handle, key_index, signature, message, message_size);
+}
+
+bool PX4Crypto::encrypt_data(uint8_t key_index,
 			     const uint8_t *message,
 			     size_t message_size,
 			     uint8_t *cipher,
-			     size_t *cipher_size)
+			     size_t *cipher_size,
+			     uint8_t *mac,
+			     size_t *mac_size)
 {
-	return crypto_encrypt_data(_crypto_handle, key_index, message, message_size, cipher, cipher_size);
+	return crypto_encrypt_data(_crypto_handle, key_index, message, message_size, cipher, cipher_size, mac, mac_size);
 }
 
-bool  PX4Crypto::generate_key(uint8_t idx,
-			      bool persistent)
+bool PX4Crypto::decrypt_data(uint8_t key_index,
+			     const uint8_t *cipher,
+			     size_t cipher_size,
+			     const uint8_t *mac,
+			     size_t mac_size,
+			     uint8_t *message,
+			     size_t *message_size)
+{
+	return crypto_decrypt_data(_crypto_handle, key_index, cipher, cipher_size, mac, mac_size, message,
+				   message_size);
+}
+
+bool PX4Crypto::generate_key(uint8_t idx,
+			     bool persistent)
 {
 	return crypto_generate_key(_crypto_handle, idx, persistent);
 }
 
+bool PX4Crypto::generate_keypair(size_t key_size,
+				 uint8_t key_idx,
+				 bool persistent)
+{
+	return crypto_generate_keypair(_crypto_handle, key_size, key_idx, persistent);
+}
 
-bool  PX4Crypto::get_nonce(uint8_t *nonce,
-			   size_t *nonce_len)
+bool PX4Crypto::renew_nonce(const uint8_t *nonce,
+			    size_t nonce_size)
+{
+	return crypto_renew_nonce(_crypto_handle, nonce, nonce_size);
+}
+
+bool PX4Crypto::get_nonce(uint8_t *nonce,
+			  size_t *nonce_len)
 {
 	return crypto_get_nonce(_crypto_handle, nonce, nonce_len);
 }
 
+bool PX4Crypto::set_key(uint8_t authentication_key_idx,
+			const uint8_t *signature,
+			const uint8_t *key,
+			size_t key_len,
+			uint8_t key_idx)
+{
+	return crypto_set_key(_crypto_handle, authentication_key_idx, signature, key, key_len, key_idx);
+}
 
-bool  PX4Crypto::get_encrypted_key(uint8_t key_idx,
-				   uint8_t *key,
-				   size_t *key_len,
-				   uint8_t encryption_key_idx)
+bool PX4Crypto::get_encrypted_key(uint8_t key_idx,
+				  uint8_t *key,
+				  size_t *key_len,
+				  uint8_t encryption_key_idx)
 {
 	return crypto_get_encrypted_key(_crypto_handle, key_idx, key, key_len, encryption_key_idx);
 }
@@ -154,52 +206,177 @@ size_t PX4Crypto::get_min_blocksize(uint8_t key_idx)
 }
 
 #if !defined(CONFIG_BUILD_FLAT)
+
+/* Sessions that user space opened through the call gate.
+ *
+ * User space holds a copy of the session handle. The kernel never uses that
+ * copy: it finds its own handle that is equal to it, byte for byte, and uses
+ * that one. A handle that the kernel did not issue is refused.
+ */
+
+static constexpr int CRYPTO_USER_SESSIONS = 8;
+
+static struct {
+	bool used;
+	crypto_session_handle_t handle;
+} g_user_sessions[CRYPTO_USER_SESSIONS];
+
+/* Returns the index of the kernel session for a user handle, or -1. Call with the lock held. */
+
+static int find_user_session(const crypto_session_handle_t *user_handle)
+{
+	if (user_handle != nullptr) {
+		for (int i = 0; i < CRYPTO_USER_SESSIONS; i++) {
+			if (g_user_sessions[i].used
+			    && memcmp(&g_user_sessions[i].handle, user_handle, sizeof(crypto_session_handle_t)) == 0) {
+				return i;
+			}
+		}
+	}
+
+	return -1;
+}
+
 int PX4Crypto::crypto_ioctl(unsigned int cmd, unsigned long arg)
 {
 	int ret = PX4_OK;
 
+	if (arg == 0) {
+		return PX4_ERROR;
+	}
+
+	if (cmd == CRYPTOIOCOPEN) {
+		cryptoiocopen_t *data = (cryptoiocopen_t *)arg;
+
+		if (data->handle == nullptr) {
+			return PX4_ERROR;
+		}
+
+		crypto_session_handle_init(data->handle);
+
+		lock();
+
+		for (int i = 0; i < CRYPTO_USER_SESSIONS; i++) {
+			if (!g_user_sessions[i].used) {
+				memset(&g_user_sessions[i].handle, 0, sizeof(crypto_session_handle_t));
+				g_user_sessions[i].handle = crypto_open(data->algorithm);
+
+				if (crypto_session_handle_valid(g_user_sessions[i].handle)) {
+					g_user_sessions[i].used = true;
+					memcpy(data->handle, &g_user_sessions[i].handle, sizeof(crypto_session_handle_t));
+				}
+
+				break;
+			}
+		}
+
+		unlock();
+		return ret;
+	}
+
+	if (cmd == CRYPTOIOCCLOSE) {
+		crypto_session_handle_t *user_handle = (crypto_session_handle_t *)arg;
+
+		lock();
+		int i = find_user_session(user_handle);
+
+		if (i >= 0) {
+			crypto_close(&g_user_sessions[i].handle);
+			g_user_sessions[i].used = false;
+			crypto_session_handle_init(user_handle);
+		}
+
+		unlock();
+		return ret;
+	}
+
+	/* All other commands start with a pointer to the user handle */
+
+	crypto_session_handle_t *const *user_handle_ptr = (crypto_session_handle_t *const *)arg;
+
+	lock();
+	int session = find_user_session(*user_handle_ptr);
+	unlock();
+
+	/* With no kernel session the handle is not valid, and each backend function refuses it */
+
+	crypto_session_handle_t handle;
+	crypto_session_handle_init(&handle);
+
+	if (session >= 0) {
+		handle = g_user_sessions[session].handle;
+	}
+
 	switch (cmd) {
-	case CRYPTOIOCOPEN: {
-			cryptoiocopen_t *data = (cryptoiocopen_t *)arg;
-			*(data->handle) = crypto_open(data->algorithm);
-		}
-		break;
-
-	case CRYPTOIOCCLOSE: {
-			crypto_close((crypto_session_handle_t *)arg);
-		}
-		break;
-
 	case CRYPTOIOCENCRYPT: {
 			cryptoiocencrypt_t *data = (cryptoiocencrypt_t *)arg;
-			data->ret = crypto_encrypt_data(*(data->handle), data->key_index, data->message, data->message_size, data->cipher,
-							data->cipher_size);
+			data->ret = session >= 0 && crypto_encrypt_data(handle, data->key_index, data->message, data->message_size,
+					data->cipher, data->cipher_size, data->mac, data->mac_size);
 		}
 		break;
 
 	case CRYPTOIOCGENKEY: {
 			cryptoiocgenkey_t *data = (cryptoiocgenkey_t *)arg;
-			data->ret = crypto_generate_key(*(data->handle), data->idx, data->persistent);
+			data->ret = session >= 0 && crypto_generate_key(handle, data->idx, data->persistent);
+		}
+		break;
+
+	case CRYPTOIOCGENKEYPAIR: {
+			cryptoiocgenkeypair_t *data = (cryptoiocgenkeypair_t *)arg;
+			data->ret = session >= 0 && crypto_generate_keypair(handle, data->key_size, data->key_idx, data->persistent);
+		}
+		break;
+
+	case CRYPTOIOCRENEWNONCE: {
+			cryptoiocrenewnonce_t *data = (cryptoiocrenewnonce_t *)arg;
+			data->ret = session >= 0 && crypto_renew_nonce(handle, data->nonce, data->nonce_size);
 		}
 		break;
 
 	case CRYPTOIOCGETNONCE: {
 			cryptoiocgetnonce_t *data = (cryptoiocgetnonce_t *)arg;
-			data->ret = crypto_get_nonce(*(data->handle), data->nonce, data->nonce_len);
+			data->ret = session >= 0 && crypto_get_nonce(handle, data->nonce, data->nonce_len);
+		}
+		break;
 
+	case CRYPTOIOCSETKEY: {
+			cryptoiocsetkey_t *data = (cryptoiocsetkey_t *)arg;
+			data->ret = session >= 0 && crypto_set_key(handle, data->authentication_key_idx, data->signature, data->key,
+					data->key_len, data->key_idx);
 		}
 		break;
 
 	case CRYPTOIOCGETKEY: {
 			cryptoiocgetkey_t *data = (cryptoiocgetkey_t *)arg;
-			data->ret = crypto_get_encrypted_key(*(data->handle), data->key_idx, data->key, data->max_len,
-							     data->encryption_key_idx);
+			data->ret = session >= 0 && crypto_get_encrypted_key(handle, data->key_idx, data->key, data->max_len,
+					data->encryption_key_idx);
+		}
+		break;
+
+	case CRYPTOIOCSIGN: {
+			cryptoiocsign_t *data = (cryptoiocsign_t *)arg;
+			data->ret = session >= 0 && crypto_signature_gen(handle, data->key_index, data->signature, data->message,
+					data->message_size);
+		}
+		break;
+
+	case CRYPTOIOCSIGNATURECHECK: {
+			cryptoiocsignaturecheck_t *data = (cryptoiocsignaturecheck_t *)arg;
+			data->ret = session >= 0 && crypto_signature_check(handle, data->key_index, data->signature, data->message,
+					data->message_size);
 		}
 		break;
 
 	case CRYPTOIOCGETBLOCKSZ: {
 			cryptoiocgetblocksz_t *data = (cryptoiocgetblocksz_t *)arg;
-			data->ret = crypto_get_min_blocksize(*(data->handle), data->key_idx);
+			data->ret = session >= 0 ? crypto_get_min_blocksize(handle, data->key_idx) : 0;
+		}
+		break;
+
+	case CRYPTOIOCDECRYPTDATA: {
+			cryptoiocdecryptdata_t *data = (cryptoiocdecryptdata_t *)arg;
+			data->ret = session >= 0 && crypto_decrypt_data(handle, data->key_index, data->cipher, data->cipher_size,
+					data->mac, data->mac_size, data->message, data->message_size);
 		}
 		break;
 

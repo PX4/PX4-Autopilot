@@ -97,17 +97,14 @@ public:
 	/*
 	 * Generate a key pair for asymmetric-key encryption
 	 *
-	 * algorithm: the key type
 	 * key_size: size of the key in bytes
-	 * private_idx: the private key will be stored in this index in the keystore
-	 * public_idx: the public key will be stored in this index in the keystore
+	 * key_idx: the keys will be stored in this index in the keystore
 	 * persistent: whether the keys need to be stored persistently
 	 * returns true on success, false on failure
 	*/
 
 	bool generate_keypair(size_t key_size,
-			      uint8_t private_idx,
-			      uint8_t public_idx,
+			      uint8_t key_idx,
 			      bool persistent);
 
 
@@ -140,15 +137,20 @@ public:
 	/*
 	 * Store a key into keystore
 	 *
-	 * encryption_idx: The key index in keystore to be used in decrypting and
-	 *   authenticating the key before storing
-	 * key: The pointer to the key
-	 * key_idx: Index where the key will be stored in keystore
-	*/
+	 * authentication_key_idx: The key index in keystore to be
+	 *   used -- depending on the key type -- in decrypt the key
+	 *   or check signature of the key before storing to keystore.
+	 * signature: The pointer to the signature of key. Set NULL if
+	 *   no signature available.
+	 * key: The pointer to the key to be stored.
+	 * key_len: The size of the key in bytes.
+	 * key_idx: Index where the key will be stored in keystore.
+	 */
 
-
-	bool set_key(uint8_t encryption_idx,
+	bool set_key(uint8_t authentication_key_idx,
+		     const uint8_t *signature,
 		     const uint8_t *key,
+		     size_t key_len,
 		     uint8_t key_idx);
 
 	/*
@@ -174,6 +176,20 @@ public:
 	 */
 
 	/*
+	 * Message signing
+	 *
+	 * key_index: private key index in keystore
+	 * signature: pointer to the output signature
+	 * message: pointer to the data to be signed
+	 * message_size: size of the message in bytes
+	*/
+
+	bool sign(uint8_t key_index,
+		  uint8_t *signature,
+		  const uint8_t *message,
+		  size_t message_size);
+
+	/*
 	 * Verify signature
 	 *
 	 * key_index: public key index in keystore
@@ -182,7 +198,7 @@ public:
 	 * message_size: size of the message in bytes
 	*/
 
-	bool signature_check(uint8_t  key_index,
+	bool signature_check(uint8_t key_index,
 			     const uint8_t *signature,
 			     const uint8_t *message,
 			     size_t message_size);
@@ -197,14 +213,40 @@ public:
 	 * cipher: pointer to a buffer for encrypted data
 	 * cipher_size: size of the buffer reserved for cipher and actual cipher length
 	 *   after the encryption
+	 * mac: pointer to the buffer for authentication code
+	 * mac_size: pointer to the size of the authentication code buffer
+	 *   the size is updated to match the actual size after encryption
 	 * returns true on success, false on failure
 	 */
 
-	bool encrypt_data(uint8_t  key_index,
+	bool encrypt_data(uint8_t key_index,
 			  const uint8_t *message,
 			  size_t message_size,
 			  uint8_t *cipher,
-			  size_t *cipher_size);
+			  size_t *cipher_size,
+			  uint8_t *mac,
+			  size_t *mac_size);
+
+	/*
+	 * Decrypt data. This always supports decryption in place
+	 *
+	 * De-crypts the given cipher using the given nonce and key index.
+	 * handle: session handle, returned by oepn
+	 * key_index: index to the key used for decryption
+	 * cipher: the ciphertext to be decrypted
+	 * mac: pointer to the buffer for authentication code
+	 * mac_size: size of the authentication code buffer
+	 * message: output buffer given by the client
+	 * message_size: in: size of "message" buffer, out: actual result size
+	 * returns
+	 */
+	bool decrypt_data(uint8_t key_index,
+			  const uint8_t *cipher,
+			  size_t cipher_size,
+			  const uint8_t *mac,
+			  size_t mac_size,
+			  uint8_t *message,
+			  size_t *message_size);
 
 	size_t get_min_blocksize(uint8_t key_idx);
 

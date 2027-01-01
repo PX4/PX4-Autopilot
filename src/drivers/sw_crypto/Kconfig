@@ -4,3 +4,23 @@ menuconfig DRIVERS_SW_CRYPTO
 	default n
 	---help---
 		Enable support for sw_crypto
+
+if DRIVERS_SW_CRYPTO
+
+config SW_CRYPTO_RSA_SIG
+	bool "RSA signature check"
+	default y
+	---help---
+		Check RSA PKCS #1 v1.5 signatures (CRYPTO_RSA_SIG). Disable it
+		on a target with small flash, for example a bootloader that
+		checks Ed25519 signatures only.
+
+config SW_CRYPTO_ECDSA_P384
+	bool "ECDSA P-384 signature check"
+	default y
+	---help---
+		Check ECDSA P-384 signatures (CRYPTO_ECDSA_P384). Disable it
+		on a target with small flash, for example a bootloader that
+		checks Ed25519 signatures only.
+
+endif

@@ -45,6 +45,10 @@ void keystore_init(void)
 {
 }
 
+void keystore_deinit(void)
+{
+}
+
 keystore_session_handle_t keystore_open(void)
 {
 	keystore_session_handle_t ret;
@@ -78,7 +82,13 @@ size_t keystore_get_key(keystore_session_handle_t handle, uint8_t idx, uint8_t *
 	return ret;
 }
 
-bool keystore_put_key(keystore_session_handle_t handle, uint8_t idx, uint8_t *key, size_t key_size)
+bool keystore_put_key(keystore_session_handle_t handle, uint8_t idx, const uint8_t *key, size_t key_size)
+{
+	return false;
+}
+
+bool keystore_modify_key(keystore_session_handle_t handle, uint8_t idx, uint8_t *key_buf, size_t key_buf_size,
+			 keystore_callback_t cb, void *arg)
 {
 	return false;
 }
