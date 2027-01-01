@@ -81,6 +81,7 @@ private:
 						msg.compass_id = mag;
 						msg.cal_mask = 0;                 // TODO: Bitmask of compasses being calibrated.
 						msg.cal_status = MAG_CAL_SUCCESS; // TODO: Calibration Status.
+						msg.autosaved = 1;                // Saved to parameters.
 						msg.fitness = 0;                  // TODO: RMS milligauss residuals.
 
 						msg.ofs_x = calibration.offset()(0);
