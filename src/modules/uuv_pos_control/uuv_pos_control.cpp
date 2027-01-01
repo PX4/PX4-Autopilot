@@ -460,8 +460,8 @@ int UUVPOSControl::print_usage(const char *reason)
 	PRINT_MODULE_DESCRIPTION(
 		R"DESCR_STR(
 ### Description
-Controls the attitude of an unmanned underwater vehicle (UUV).
-Publishes `attitude_setpoint` messages.
+Controls the position of an unmanned underwater vehicle (UUV).
+Publishes `vehicle_attitude_setpoint` messages.
 ### Implementation
 Currently, this implementation supports only a few modes:
  * Full manual: Roll, pitch, yaw, and throttle controls are passed directly through to the actuators

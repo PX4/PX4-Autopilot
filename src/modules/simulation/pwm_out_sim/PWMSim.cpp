@@ -178,9 +178,9 @@ int PWMSim::print_usage(const char *reason)
 ### Description
 Driver for simulated PWM outputs.
 
-Its only function is to take `actuator_control` uORB messages,
-mix them with any loaded mixer and output the result to the
-`actuator_output` uORB topic.
+Like a real PWM driver, it outputs the actuator setpoints of the
+functions assigned to its channels, and publishes the result on the
+`actuator_outputs_sim` uORB topic for the simulator.
 
 It is used in SITL and HITL.
 
