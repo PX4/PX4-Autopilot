@@ -100,6 +100,7 @@ void MulticopterLandDetector::_update_topics()
 
 	if (_vehicle_control_mode_sub.update(&vehicle_control_mode)) {
 		_flag_control_climb_rate_enabled = vehicle_control_mode.flag_control_climb_rate_enabled;
+		_flag_multicopter_position_control_enabled = vehicle_control_mode.flag_multicopter_position_control_enabled;
 	}
 
 	if (_hover_thrust_estimate_sub.updated()) {
@@ -282,7 +283,9 @@ bool MulticopterLandDetector::_get_maybe_landed_state()
 
 	float minimum_thrust_threshold{0.f};
 
-	if (_flag_control_climb_rate_enabled) {
+	// While flying, the position controller limits the thrust to at least MPC_THR_MIN, so the threshold
+	// is above it in all modes where that controller runs, including offboard acceleration control.
+	if (_flag_multicopter_position_control_enabled) {
 		// 10% of throttle range between min and hover
 		const float hover_thrust = PX4_ISFINITE(_hover_thrust_estimate) ? _hover_thrust_estimate : _params.mpc_thr_hover;
 		minimum_thrust_threshold = _params.minThrottle + (hover_thrust - _params.minThrottle) * 0.1f;

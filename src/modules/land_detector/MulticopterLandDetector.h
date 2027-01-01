@@ -102,6 +102,7 @@ private:
 	bool _hover_thrust_estimate_valid{false};
 
 	bool _flag_control_climb_rate_enabled{false};
+	bool _flag_multicopter_position_control_enabled{false};
 
 	float _vehicle_thrust_setpoint_throttle{0.f};
 	hrt_abstime _vehicle_thrust_setpoint_last_update{0};
