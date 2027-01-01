@@ -93,14 +93,11 @@ static void on_request(uxrSession *session, uxrObjectId object_id, uint16_t requ
 		       ucdrBuffer *ub, uint16_t length, void *args)
 {
 	(void) request_id;
-	(void) length;
-	(void) args;
 
 	const int64_t time_offset_us = session->time_offset / 1000; // ns -> us
 
 	UxrceddsClient *client = (UxrceddsClient *)args;
-
-	client->process_requests(object_id, sample_id, ub, time_offset_us);
+	client->process_requests(object_id, sample_id, ub, length, time_offset_us);
 }
 
 UxrceddsClient::UxrceddsClient(Transport transport, const char *device, int baudrate, const char *agent_ip,
@@ -988,15 +985,14 @@ bool UxrceddsClient::add_replier(SrvBase *replier)
 	return false;
 }
 
-void UxrceddsClient::process_requests(uxrObjectId object_id, SampleIdentity *sample_id, ucdrBuffer *ub,
-				      const int64_t time_offset_us)
+void UxrceddsClient::process_requests(uxrObjectId object_id, const SampleIdentity *sample_id, ucdrBuffer *ub,
+				      uint16_t length, const int64_t time_offset_us)
 {
 	for (uint8_t i = 0; i < _num_of_repliers; i++) {
 		if (object_id.id == _repliers[i]->replier_id_.id
 		    && object_id.type == _repliers[i]->replier_id_.type) {
 
-			_repliers[i]->process_request(ub, time_offset_us);
-			memcpy(&(_repliers[i]->sample_id_), sample_id, sizeof(_repliers[i]->sample_id_));
+			_repliers[i]->process_request(ub, time_offset_us, sample_id, length);
 			break;
 		}
 	}

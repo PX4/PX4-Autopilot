@@ -181,4 +181,22 @@ else()
 		MODULE_CONFIG
 			module.yaml
 		)
+
+	if(BUILD_TESTING AND PX4_PLATFORM STREQUAL "posix" AND NOT APPLE)
+		px4_add_functional_gtest(
+			SRC VehicleCommandSrvTest.cpp
+			EXTRA_SRCS srv_base.cpp
+			INCLUDES ${microxrceddsclient_build_dir}/include
+			LINKLIBS libmicroxrceddsclient libmicrocdr
+		)
+		add_dependencies(functional-VehicleCommandSrv libmicroxrceddsclient_project uorb_ucdr_headers)
+		target_link_options(functional-VehicleCommandSrv PRIVATE
+			-Wl,--wrap=hrt_absolute_time
+			-Wl,--wrap=uxr_buffer_create_replier_bin
+			-Wl,--wrap=uxr_run_session_until_all_status
+			-Wl,--wrap=uxr_buffer_request_data
+			-Wl,--wrap=uxr_buffer_reply
+		)
+	endif()
+
 endif()
