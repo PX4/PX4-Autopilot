@@ -57,6 +57,7 @@
 #include <px4_platform_common/atomic.h>
 #include <px4_platform_common/events.h>
 
+#include <systemlib/system_time_source.h>
 #include <uORB/topics/event.h>
 #include "mavlink_receiver.h"
 #include "mavlink_main.h"
@@ -113,10 +114,18 @@ static mavlink_message_t mavlink_channel_buffers[MAVLINK_COMM_NUM_BUFFERS] {};
 # error "mavlink's recursive per-channel send mutex requires CONFIG_PTHREAD_MUTEX_TYPES=y in the board's nuttx-config"
 #endif
 static pthread_mutex_t mavlink_channel_send_mutexes[MAVLINK_COMM_NUM_BUFFERS];
-static pthread_once_t mavlink_channel_mutexes_once = PTHREAD_ONCE_INIT;
+static pthread_once_t mavlink_channels_once = PTHREAD_ONCE_INIT;
+static MavlinkSigningClock signing_clock;
 
-static void init_channel_send_mutexes()
+static void init_mavlink_channels()
 {
+	// Take one sample before any link can receive SYSTEM_TIME, including for links started later.
+	timespec utc{};
+
+	if (px4_clock_gettime(CLOCK_REALTIME, &utc) == 0) {
+		signing_clock.init(utc, MavlinkSigningClock::monotonic_time());
+	}
+
 	pthread_mutexattr_t attr;
 	pthread_mutexattr_init(&attr);
 
@@ -184,6 +193,24 @@ void Mavlink::check_signing_key_dirty()
 	}
 }
 
+void Mavlink::update_signing_clock()
+{
+	lock_send();
+	const bool active = get_status()->signing != nullptr;
+	unlock_send();
+
+	if (!active) {
+		return;
+	}
+
+	vehicle_gnss_s sample;
+	const bool have_sample = (_param_sys_time_src.get() & SYS_TIME_SRC_GPS) && _signing_gps_sub.update(&sample);
+
+	lock_send();
+	_sign_control.update_clock(MavlinkSigningClock::monotonic_time(), hrt_absolute_time(), have_sample ? &sample : nullptr);
+	unlock_send();
+}
+
 bool Mavlink::save_signing_timestamp()
 {
 	uint8_t key[MAVLINK_SECRET_KEY_LENGTH];
@@ -219,7 +246,8 @@ px4::atomic_bool Mavlink::_boot_complete{false};
 
 Mavlink::Mavlink() :
 	ModuleParams(nullptr),
-	_receiver(*this)
+	_receiver(*this),
+	_sign_control(signing_clock)
 {
 	// initialise parameter cache
 	mavlink_update_parameters();
@@ -390,7 +418,7 @@ bool Mavlink::set_channel()
 bool
 Mavlink::set_instance_id()
 {
-	pthread_once(&mavlink_channel_mutexes_once, init_channel_send_mutexes);
+	pthread_once(&mavlink_channels_once, init_mavlink_channels);
 
 	LockGuard lg{mavlink_module_mutex};
 
@@ -2825,6 +2853,7 @@ Mavlink::task_main(int argc, char *argv[])
 	}
 
 	_sign_control.start(get_instance_id(), get_status(), &accept_unsigned_callback);
+	update_signing_clock(); // also before the first AUTOPILOT_VERSION on serial
 
 	/* if we are passing on mavlink messages, we need to prepare a buffer for this instance */
 	if (get_forwarding_on()) {
@@ -2925,6 +2954,7 @@ Mavlink::task_main(int argc, char *argv[])
 
 	_receiver.start();
 
+	hrt_abstime last_clock_update = MavlinkSigningClock::monotonic_time();
 	uint16_t event_sequence_offset = 0; // offset to account for skipped events, not sent via MAVLink
 
 	_task_running.store(true);
@@ -2932,6 +2962,13 @@ Mavlink::task_main(int argc, char *argv[])
 	while (!should_exit()) {
 		/* main loop */
 		px4_usleep(_main_loop_delay);
+
+		const hrt_abstime link_time = MavlinkSigningClock::monotonic_time();
+
+		if (link_time >= last_clock_update + 1_s) {
+			update_signing_clock();
+			last_clock_update = link_time;
+		}
 
 		// Every loop, so that a newer message is saved before a reboot or power cut can make it valid again
 		if (!save_signing_timestamp()) {
