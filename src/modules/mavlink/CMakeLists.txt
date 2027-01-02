@@ -225,6 +225,15 @@ px4_add_functional_gtest(SRC MavlinkAltitudeTest.cpp
 	LINKLIBS mavlink_c
 	)
 
+px4_add_functional_gtest(SRC MavlinkSignControlTest.cpp
+	EXTRA_SRCS mavlink.c mavlink_sign_control.cpp
+	INCLUDES
+		${CMAKE_CURRENT_SOURCE_DIR}
+		${CMAKE_CURRENT_BINARY_DIR}
+		${mavlink_extension_includes}
+	LINKLIBS mavlink_c
+	)
+
 px4_add_functional_gtest(SRC MavlinkMissionManagerTest.cpp
 	INCLUDES
 		${MAVLINK_LIBRARY_DIR}
