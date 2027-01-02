@@ -705,6 +705,35 @@ TEST_F(MissionRouteGeofenceTest, HomeLegRequiresTheFullContingencyMargin)
 	EXPECT_FALSE(clear);
 }
 
+// WHY: a fixed-wing circles around a rally point or Home, so the whole circle must stay inside the fence.
+// WHAT: 50 m from the fence, both are usable for a vehicle that stops there, not for one on an 80 m circle. The vehicle
+// itself may be that close.
+TEST_F(MissionRouteGeofenceTest, GoalCircleStaysInsideTheFence)
+{
+	ASSERT_TRUE(loadFence(polygon(true, {{-50.f, -300.f}, {600.f, -300.f}, {600.f, 300.f}, {-50.f, 300.f}})));
+	const Position goal = routePosition(0.f, 0.f, kAltitude - 100.f);
+	const Position route_point = routePosition(200.f, 0.f);
+
+	for (const float circle_radius : {0.f, 80.f}) {
+		SCOPED_TRACE(circle_radius);
+		const GeofencePathChecker checker{_fence, circle_radius};
+		bool clear = false;
+		ASSERT_TRUE(checker.checkHomeLeg(route_point, goal, clear));
+		EXPECT_EQ(clear, circle_radius < 50.f);
+
+		for (const ProjectionSource source : {ProjectionSource::kSafePoint, ProjectionSource::kVehicle}) {
+			ProjectionReferenceBatch batch{};
+			batch.source = source;
+			batch.count = 1;
+			batch.items[0].position = goal;
+			addCandidate(batch.items[0], route_point);
+			ASSERT_TRUE(checker.pruneCandidates(batch));
+			const bool usable = source == ProjectionSource::kVehicle || circle_radius < 50.f;
+			EXPECT_EQ(batch.items[0].candidate_buffer.count, usable ? 1 : 0);
+		}
+	}
+}
+
 // Within the acceptance radius of LAND, the vehicle keeps its altitude and may fly straight to it. That hop crosses
 // a wall that no pruned segment touches, so neither Return nor the mission join may use it.
 TEST_F(MissionRouteGeofenceTest, CurrentAltitudeHopToLandingIsChecked)

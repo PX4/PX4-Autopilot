@@ -1,3 +1,7 @@
+---
+discontinued: true
+---
+
 # Pixhawk Wiring Quick Start
 
 :::warning

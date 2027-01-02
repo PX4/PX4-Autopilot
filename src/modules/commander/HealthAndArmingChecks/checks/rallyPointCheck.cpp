@@ -55,7 +55,8 @@ void RallyPointChecks::checkAndReport(const Context &context, Report &reporter)
 #if CONFIG_NAVIGATOR_FULL_MISSION_CACHE_SIZE > 0
 		const vehicle_status_s &status = context.status();
 
-		if ((status.vehicle_type == vehicle_status_s::VEHICLE_TYPE_ROTARY_WING) && !status.is_vtol) {
+		if (!status.is_vtol && (status.vehicle_type == vehicle_status_s::VEHICLE_TYPE_ROTARY_WING
+					|| status.vehicle_type == vehicle_status_s::VEHICLE_TYPE_FIXED_WING)) {
 			checkRouteReturn(context, reporter);
 			return;
 		}
@@ -66,7 +67,7 @@ void RallyPointChecks::checkAndReport(const Context &context, Report &reporter)
 
 		/* EVENT
 		 * @description
-		 * Route-following Return requires a multicopter and firmware with the mission route cache.
+		 * Route-following Return requires a multicopter or fixed-wing and firmware with the mission route cache.
 		 * Choose another <param>RTL_TYPE</param> or set <param>COM_ARM_RTL_REQ</param> to 0 to allow arming.
 		 * If activated, Return uses the destinations and flight path of <param>RTL_TYPE</param> 0.
 		 */

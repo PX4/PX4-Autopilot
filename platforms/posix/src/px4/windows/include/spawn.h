@@ -16,6 +16,8 @@
  *    runtime. Others get 0, 1 and 2. A socket can only be one of these three.
  *  - There are no process groups, sessions or scheduling attributes, so they are not declared.
  *  - A name that no file has can also be that of a file with ".exe" at the end.
+ *  - A program does not start if its path ends in a dot or a space, or if a directory in it ends in one
+ *    dot: ENOEXEC. Windows leaves these out when it starts a program, and that would be another one.
  */
 
 #pragma once

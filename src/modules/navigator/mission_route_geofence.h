@@ -63,7 +63,9 @@ namespace mission_route
 class GeofencePathChecker final : public PathChecker
 {
 public:
-	explicit GeofencePathChecker(Geofence &geofence) : _geofence(geofence) {}
+	/** goal_circle_radius_m: the circle a fixed-wing flies around a rally point or Home, 0 for a multicopter. */
+	explicit GeofencePathChecker(Geofence &geofence, float goal_circle_radius_m = 0.f) :
+		_geofence(geofence), _goal_circle_radius_m(goal_circle_radius_m) {}
 
 	bool pruneCandidates(ProjectionReferenceBatch &batch) const override;
 	bool checkHomeLeg(const Position &route_start, const Position &home, bool &clear) const override;
@@ -74,6 +76,7 @@ private:
 	bool vehiclePathNeedsCheck(const Position &vehicle, float &margin) const;
 
 	Geofence &_geofence;
+	const float _goal_circle_radius_m;
 };
 
 } // namespace mission_route

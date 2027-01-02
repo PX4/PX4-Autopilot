@@ -30091,7 +30091,7 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 
 Require a Return destination to arm.
 
-RTL_TYPE 5 requires a rally point. RTL_TYPE 7 requires a multicopter, firmware with the mission route cache and a usable mission route. Set to 0 to only warn when arming.
+RTL_TYPE 5 requires a rally point. RTL_TYPE 7 requires a multicopter or fixed-wing, firmware with the mission route cache and a usable mission route. Set to 0 to only warn when arming.
 
 
 **Values:**
@@ -33826,7 +33826,7 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 Determines the reference source of height data used by the EKF.
 
 When multiple height sources are enabled at the same time, the height estimate will always converge towards the reference height source selected by this parameter. The range sensor and vision options should only be used when for operation over a flat surface as the local NED origin will move up and down with ground level.
-If GPS is set as reference and EKF2_GPS_CTRL is not 0, the GPS altitude is still used to initiaize the bias of the other height sensors, regardless of the altitude fusion bit in EKF2_GPS_CTRL.
+If GPS is set as reference and EKF2_GPS_CTRL is not 0, the GPS altitude is still used to initialize the bias of the other height sensors, regardless of the altitude fusion bit in EKF2_GPS_CTRL.
 
 
 **Values:**
@@ -36554,7 +36554,7 @@ increase airspeed more aggressively.
 Has to be set according to the vehicle's stall speed (which should be set in FW_AIRSPD_STALL),
 with some margin between the stall speed and minimum airspeed.
 This value corresponds to the desired minimum speed with the default load factor (level flight, default weight),
-and is automatically adpated to the current load factor (calculated from roll setpoint and WEIGHT_GROSS/WEIGHT_BASE).
+and is automatically adapted to the current load factor (calculated from roll setpoint and WEIGHT_GROSS/WEIGHT_BASE).
 
 
 Reboot | minValue | maxValue | increment | default | unit | Read-Only
@@ -38425,7 +38425,7 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 
 u-blox GPS minimum satellite signal level for navigation.
 
-When set to 0 (default), default minimum satellite signal level set by u-blox wll be used.
+When set to 0 (default), default minimum satellite signal level set by u-blox will be used.
 
 
 Reboot | minValue | maxValue | increment | default | unit | Read-Only
@@ -38950,7 +38950,7 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 
 Proportional gain for rpm control.
 
-Ratio between rpm error devided by 1000 to how much normalized output gets added to correct for it.
+Ratio between rpm error divided by 1000 to how much normalized output gets added to correct for it.
 
 motor_command = throttle_curve + CA_HELI_RPM_P * (rpm_setpoint - rpm_measurement) / 1000
 
@@ -43507,7 +43507,7 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 
 Integral gain for idle RPM control.
 
-Ratio between integrated RPM error devided by 1000 to how much normalized output gets added to correct for it.
+Ratio between integrated RPM error divided by 1000 to how much normalized output gets added to correct for it.
 
 
 
@@ -43523,7 +43523,7 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 
 Proportional gain for idle RPM control.
 
-Ratio between RPM error devided by 1000 to how much normalized output gets added to correct for it.
+Ratio between RPM error divided by 1000 to how much normalized output gets added to correct for it.
 
 
 
@@ -44803,7 +44803,7 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 
 Enable serial flow control for instance 0.
 
-This is used to force flow control on or off for the the mavlink
+This is used to force flow control on or off for the mavlink
 instance. By default it is auto detected. Use when auto detection fails.
 
 
@@ -45079,7 +45079,7 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 
 Enable serial flow control for instance 1.
 
-This is used to force flow control on or off for the the mavlink
+This is used to force flow control on or off for the mavlink
 instance. By default it is auto detected. Use when auto detection fails.
 
 
@@ -45355,7 +45355,7 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 
 Enable serial flow control for instance 2.
 
-This is used to force flow control on or off for the the mavlink
+This is used to force flow control on or off for the mavlink
 instance. By default it is auto detected. Use when auto detection fails.
 
 
@@ -46011,7 +46011,7 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 
 ## Mission
 
-<div class="param-group" style="--param-count: 26">
+<div class="param-group" style="--param-count: 28">
 
 <div class="param">
 
@@ -46048,6 +46048,36 @@ Set a value of zero or less to disable.
 Reboot | minValue | maxValue | increment | default | unit | Read-Only
 --- | --- | --- | --- | --- | --- | ---
 &nbsp; | -1 | 100000 | 100 | 10000 | m | &nbsp;
+
+</div>
+
+<div class="param">
+
+### MIS_FW_SEG_DIST (`FLOAT`) {#MIS_FW_SEG_DIST}
+
+Leg search margin of the fixed-wing route Return.
+
+As MIS_MC_SEG_DIST, for a fixed-wing with RTL_TYPE 7. Set it above NAV_LOITER_RAD, so that a vehicle on a circle keeps to its leg.
+
+
+Reboot | minValue | maxValue | increment | default | unit | Read-Only
+--- | --- | --- | --- | --- | --- | ---
+&nbsp; | 0 |  | 10 | 150.0 | m | &nbsp;
+
+</div>
+
+<div class="param">
+
+### MIS_FW_UTURN_PEN (`FLOAT`) {#MIS_FW_UTURN_PEN}
+
+Extra route length that a fixed-wing accepts to avoid a U-turn.
+
+With RTL_TYPE 7, turning back on the route counts as this much longer. With a rally point 1 km behind and one 3 km ahead, 4000 m flies on to the one ahead.
+
+
+Reboot | minValue | maxValue | increment | default | unit | Read-Only
+--- | --- | --- | --- | --- | --- | ---
+&nbsp; | 0 |  | 100 | 4000.0 | m | &nbsp;
 
 </div>
 
@@ -47703,7 +47733,7 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 
 Land crawl descend rate.
 
-Used below MPC_LAND_ALT3 if distance sensor data is availabe.
+Used below MPC_LAND_ALT3 if distance sensor data is available.
 
 
 Reboot | minValue | maxValue | increment | default | unit | Read-Only
@@ -52626,7 +52656,7 @@ Return mode destination and flight path (home location, rally point, mission lan
 
 - 6 (Home if battery allows, else rally point): Return to home if time estimate to home is less than battery remaining estimate. Otherwise, or if battery remaining estimate is not available, return to the closest safe point (home or rally point).
 
-- 7 (Mission route to rally point, landing or home): On multicopters with the mission route cache, follow the route to a rally point. Without a usable rally point, follow the route to the mission landing or back to its start and then to home. Other configurations use type 0.
+- 7 (Mission route to rally point, landing or home): On multicopters and fixed-wings with the mission route cache, follow the route to a rally point. Without a usable rally point, follow the route to the mission landing or back to its start and then to home. Other configurations use type 0.
 
 
 **Values:**
@@ -58563,7 +58593,7 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 Enable MicroStrain external heading aiding.
 
 Toggles external heading as an aiding measurement.
-If enabled, the filter will be configured to accept external heading as an aiding meaurement.
+If enabled, the filter will be configured to accept external heading as an aiding measurement.
 
 
 
@@ -65663,7 +65693,7 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 
 ### SPC_ACC_MAX (`FLOAT`) {#SPC_ACC_MAX}
 
-Maximum accelaration in autonomous modes.
+Maximum acceleration in autonomous modes.
 
 Reboot | minValue | maxValue | increment | default | unit | Read-Only
 --- | --- | --- | --- | --- | --- | ---
@@ -74680,7 +74710,7 @@ Reboot | minValue | maxValue | increment | default | unit | Read-Only
 
 ## Miscellaneous
 
-<div class="param-group" style="--param-count: 10">
+<div class="param-group" style="--param-count: 11">
 
 <div class="param">
 
@@ -74789,6 +74819,21 @@ ROS2 RMW_ZENOH_CPP Domain id.
 Reboot | minValue | maxValue | increment | default | unit | Read-Only
 --- | --- | --- | --- | --- | --- | ---
 &nbsp; | 0 | 232 |  | 0 |  | &nbsp;
+
+</div>
+
+<div class="param">
+
+### ZENOH_NS_IDX (`INT32`) {#ZENOH_NS_IDX}
+
+Define an index-based message namespace.
+
+Puts all topics under uav_ followed by the index. Set to -1 to disable. Not used when zenoh start -n gives the namespace.
+
+
+Reboot | minValue | maxValue | increment | default | unit | Read-Only
+--- | --- | --- | --- | --- | --- | ---
+&check; | -1 | 9999 |  | -1 |  | &nbsp;
 
 </div>
 

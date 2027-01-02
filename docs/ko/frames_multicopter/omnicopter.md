@@ -127,7 +127,17 @@ Make sure the motors do not overheat with the changed settings.
 
 ## 시뮬레이션
 
-There is an omnicopter simulation target in Gazebo Classic:
+### Gazebo
+
+Start the [omnicopter](../sim_gazebo_gz/vehicles.md#omnicopter) in [Gazebo](../sim_gazebo_gz/index.md):
+
+```sh
+make px4_sitl gz_omnicopter
+```
+
+### Gazebo Classic
+
+Start the omnicopter in [Gazebo Classic](../sim_gazebo_classic/index.md):
 
 ```sh
 make px4_sitl gazebo-classic_omnicopter

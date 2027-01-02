@@ -236,6 +236,9 @@ std::string make_pattern(Interpreter &shell, const Field &field)
 		} else if (c == '^' && !result.empty() && result.back() == '[') {
 			// Not in the standard, and shells do not agree
 			shell.unsupported("[^...] in a pattern, use [!...],");
+
+		} else if (c == '[' && field.text.find(']', i + (field.text.compare(i + 1, 1, "!") == 0 ? 3 : 2)) == std::string::npos) {
+			result += '\\'; // no bracket closes it, so it stands for itself. The fnmatch() of macOS does not know that
 		}
 
 		result += c;

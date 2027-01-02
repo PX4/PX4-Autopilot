@@ -125,7 +125,7 @@ Source: [modules/fw_mode_manager](https://github.com/PX4/PX4-Autopilot/tree/main
 
 This implements the setpoint generation for all PX4-internal fixed-wing modes, height-rate control and higher.
 It takes the current mode state of the vehicle as input and outputs setpoints consumed by the fixed-wing
-lateral-longitudinal controller and and controllers below that (attitude, rate).
+lateral-longitudinal controller and controllers below that (attitude, rate).
 
 ### Usage {#fw_mode_manager_usage}
 

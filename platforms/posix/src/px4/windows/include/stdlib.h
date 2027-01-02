@@ -10,6 +10,7 @@
  *
  *  - free() and realloc() take the memory of aligned_alloc() and posix_memalign(), as they have to. The
  *    runtime has a function of its own for that, so these are functions of the layer.
+ *  - _exit() ends the process at once. That of the runtime waits as long as another thread is in exit().
  *  - system() and popen() start `sh -c` if there is an sh.exe on PATH, or that of Git for Windows, and
  *    cmd.exe otherwise.
  *  - The random numbers of drand48() and its relatives, the old functions for passwords and pseudo
@@ -56,7 +57,9 @@
 #define srandom        px4_runtime_srandom
 #define system         px4_runtime_system
 #define unsetenv       px4_runtime_unsetenv
-#ifdef _MSC_VER // mingw-w64 has more declarations of this one. There the function of the layer has the same name
+#ifdef _MSC_VER // mingw-w64 has more declarations of these. There the functions of the layer have the same names
+#define _Exit          px4_runtime__Exit
+#define _exit          px4_runtime__exit
 #define abort          px4_runtime_abort
 #endif
 
@@ -97,6 +100,8 @@
 #undef system
 #undef unsetenv
 #ifdef _MSC_VER
+#undef _Exit
+#undef _exit
 #undef abort
 #endif
 
@@ -111,6 +116,7 @@ PX4_POSIX_C_BEGIN
 
 void *px4_posix_aligned_alloc(size_t alignment, size_t size);
 int px4_posix_at_quick_exit(void (*function)(void));
+PX4_POSIX_NO_RETURN void px4_posix_exit_at_once(int status);
 void px4_posix_free(void *memory);
 char *px4_posix_getenv(const char *name);
 int px4_posix_getsubopt(char **options, char *const tokens[], char **value);
@@ -134,6 +140,8 @@ PX4_POSIX_C_END
 PX4_POSIX_INLINE_BEGIN
 
 #ifdef _MSC_VER
+PX4_POSIX_NO_RETURN PX4_POSIX_INLINE void _Exit(int status) { px4_posix_exit_at_once(status); }
+PX4_POSIX_NO_RETURN PX4_POSIX_INLINE void _exit(int status) { px4_posix_exit_at_once(status); }
 PX4_POSIX_NO_RETURN PX4_POSIX_INLINE void abort(void) { px4_posix_abort(); }
 #endif
 

@@ -258,9 +258,9 @@ The settings and underlying [geofence parameters](../advanced_config/parameter_r
 | 최대 반경               | [GF_MAX_HOR_DIST](../advanced_config/parameter_reference.md#GF_MAX_HOR_DIST) | 지오펜스 실린더의 수평 반경. 0 인 경우 지오펜스가 비활성화됩니다. |
 | 최대 고도               | [GF_MAX_VER_DIST](../advanced_config/parameter_reference.md#GF_MAX_VER_DIST) | 지오펜스 실린더의 높이. 0 인 경우 지오펜스가 비활성화됩니다.    |
 
-:::info
-Setting `GF_ACTION` to terminate will kill the vehicle on a breach of the fence.
-Due to the inherent danger of this, this function is disabled using [CBRK_FLIGHTTERM](#CBRK_FLIGHTTERM), which needs to be reset to 0 to really shut down the system.
+:::warning
+Setting `GF_ACTION` to `Terminate` will kill the vehicle on a breach of the fence.
+The flight termination circuit breaker ([CBRK_FLIGHTTERM](#CBRK_FLIGHTTERM)) does not prevent this.
 :::
 
 When a breach ends, for example because the vehicle is back inside, PX4 reports `Emergency geofence breach ended`.
@@ -270,10 +270,9 @@ It ends once the vehicle is inside after you have switched to another mode or se
 
 다음 설정도 가능하지만 QGC UI에 표시되지 않습니다.
 
-| 설정                                                                 | Parameter                                                                                         | 설명                                                                       |
-| ------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------ |
-| <a id="GF_SOURCE"></a>Geofence source                              | [GF_SOURCE](../advanced_config/parameter_reference.md#GF_SOURCE)             | 위치 소스가 글로벌 위치인지 또는 GPS 장치에서 직접 가져오는 지를 설정합니다.            |
-| <a id="CBRK_FLIGHTTERM"></a>Circuit breaker for flight termination | [CBRK_FLIGHTTERM](../advanced_config/parameter_reference.md#CBRK_FLIGHTTERM) | 비행 종료 작업을 활성화/비활성화합니다 (기본적으로 비활성화 됨). |
+| 설정                                    | Parameter                                                                             | 설명                                                            |
+| ------------------------------------- | ------------------------------------------------------------------------------------- | ------------------------------------------------------------- |
+| <a id="GF_SOURCE"></a>Geofence source | [GF_SOURCE](../advanced_config/parameter_reference.md#GF_SOURCE) | 위치 소스가 글로벌 위치인지 또는 GPS 장치에서 직접 가져오는 지를 설정합니다. |
 
 ### Contingency Geofence
 

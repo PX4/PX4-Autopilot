@@ -96,12 +96,13 @@ ssize_t receive(Socket &socket, void *buffer, size_t count, int flags, Address *
 	const short events = (flags & MSG_OOB) ? URGENT : READABLE;
 	size_t received = 0;
 	Deadline deadline = NEVER;
+	bool had_signal = false;
 
 	do {
 		const ssize_t result = retry(socket, events, blocking, [&] {
 			return socket.receive(static_cast<char *>(buffer) + received, std::min<size_t>(count - received, INT_MAX),
 					      flags & (MSG_PEEK | MSG_OOB), sender, truncated);
-		}, deadline);
+		}, deadline, had_signal);
 
 		if (result < 0) {
 			return received ? static_cast<ssize_t>(received) : result;

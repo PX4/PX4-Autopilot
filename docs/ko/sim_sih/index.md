@@ -1,6 +1,6 @@
 # SIH Simulation
 
-<Badge type="tip" text="PX4 v1.9 (MC)" /><Badge type="tip" text="PX4 v1.13 (MC, VTOL, FW)" /> <Badge type="tip" text="PX4 v1.16 (Rover)" />
+<Badge type="tip" text="PX4 v1.9 (MC)" /><Badge type="tip" text="PX4 v1.13 (MC, VTOL, FW)" /> <Badge type="tip" text="PX4 v1.17 (Rover)" />
 
 SIH (Simulation-In-Hardware) is a lightweight, headless simulator with zero external dependencies that runs physics directly inside PX4 via uORB messages.
 No GUI, no external processes, no rendering overhead — just PX4 running a C++ physics model.
@@ -34,11 +34,11 @@ The following vehicle types are supported:
 | Vehicle                                                                               | Make Target                                   | Status |
 | ------------------------------------------------------------------------------------- | --------------------------------------------- | ------ |
 | Quadrotor X <Badge type="tip" text="PX4 v1.9" />                                      | `make px4_sitl_sih sihsim_quadx`              | Stable |
-| Hexarotor X <Badge type="tip" text="PX4 v1.16" />                                     | `make px4_sitl_sih sihsim_hex`                | 실험     |
+| Hexarotor X <Badge type="tip" text="PX4 v1.17" />                                     | `make px4_sitl_sih sihsim_hex`                | 실험     |
 | Fixed-wing (airplane) <Badge type="tip" text="PX4 v1.13" />        | `make px4_sitl_sih sihsim_airplane`           | 실험     |
 | Tailsitter VTOL <Badge type="tip" text="PX4 v1.13" />                                 | `make px4_sitl_sih sihsim_xvert`              | 실험     |
 | Standard VTOL (QuadPlane) <Badge type="tip" text="PX4 v1.16" />    | `make px4_sitl_sih sihsim_standard_vtol`      | 실험     |
-| Ackermann Rover <Badge type="tip" text="PX4 v1.16" />                                 | `make px4_sitl_sih sihsim_rover_ackermann`    | 실험     |
+| Ackermann Rover <Badge type="tip" text="PX4 v1.17" />                                 | `make px4_sitl_sih sihsim_rover_ackermann`    | 실험     |
 | Differential Rover <Badge type="tip" text="PX4 v2.0" />                               | `make px4_sitl_sih sihsim_rover_differential` | 실험     |
 | Ducted Fan (thrust vectoring) <Badge type="tip" text="PX4 v2.0" /> | `make px4_sitl_sih sihsim_ducted_fan`         | 실험     |
 | Quadrotor X with optical flow <Badge type="tip" text="PX4 v2.0" />                    | `make px4_sitl_sih sihsim_quadx_flow`         | 실험     |
@@ -152,6 +152,7 @@ make px4_sitl_sih sihsim_standard_vtol_flow
 
 SIH simulates one IMU by default.
 Set [`SIH_IMU_COUNT`](../advanced_config/parameter_reference.md#SIH_IMU_COUNT) to simulate up to three, each with its own noise, for example to test IMU redundancy and failover (takes effect after a reboot).
+To run one estimator instance per IMU, also set [`EKF2_MULTI_IMU`](../advanced_config/parameter_reference.md#EKF2_MULTI_IMU) to the number of IMUs and [`SENS_IMU_MODE`](../advanced_config/parameter_reference.md#SENS_IMU_MODE) to `0`.
 
 Failure injection addresses each IMU by its instance, so the following makes only the first gyro drift (at the rate set by [`SYS_FAIL_G_DRIFT`](../advanced_config/parameter_reference.md#SYS_FAIL_G_DRIFT)):
 

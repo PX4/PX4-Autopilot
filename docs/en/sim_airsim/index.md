@@ -27,8 +27,7 @@ It provides physically and visually realistic simulations of Pixhawk/PX4 using e
 <!-- datestamp:video:youtube:20210401:AirSim with PX4 on WSL 2 -->
 
 ::: info
-WSL 2 is not a supported [PX4 Windows development environment](../dev_setup/dev_env_windows_cygwin.md), mainly because it is non-trivial to display simulator UIs running within WSL 2 in the normal Windows environment.
-This limitation does not apply for AirSim because its UI is run natively in Windows.
+PX4 runs in WSL 2, which is the supported [PX4 Windows development environment](../dev_setup/dev_env_windows_wsl.md), while AirSim and its UI run natively in Windows.
 :::
 
 #### Microsoft AirSim: Applications to Research and Industry (PX4 Developer Summit Virtual 2020)

@@ -738,8 +738,9 @@ int px4_posix_symlink(const char *target, int directory, const char *path)
 	const bool is_relative = !is_rooted && target[1] != ':';
 	const std::string start = to_posix(link.name.substr(0, link.name.rfind(L'\\') + 1));
 	Path to;
+	const bool has_name = translate(AT_FDCWD, ((is_relative ? start : "") + target).c_str(), to);
 
-	if (!translate(AT_FDCWD, ((is_relative ? start : "") + target).c_str(), to) && (is_rooted || errno != ENOENT)) {
+	if (!has_name && (is_rooted || errno != ENOENT)) {
 		return -1; // a rooted target gets its text from there
 	}
 
@@ -751,6 +752,10 @@ int px4_posix_symlink(const char *target, int directory, const char *path)
 	}
 
 	std::replace(text.begin(), text.end(), L'/', L'\\');
+
+	if (has_name && !is_relative && plain_name(to.name) != without_prefix(to.name)) {
+		text = to.name; // of any other text Windows would make the name of another file, or of none
+	}
 
 	const DWORD attributes = GetFileAttributesW(to.name.c_str());
 	const bool is_directory = attributes != INVALID_FILE_ATTRIBUTES && (attributes & FILE_ATTRIBUTE_DIRECTORY);

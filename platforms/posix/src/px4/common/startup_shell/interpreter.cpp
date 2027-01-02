@@ -658,9 +658,9 @@ int Interpreter::start_program(const std::string &program, const Words &words, J
 	}
 
 	if (environment.directory_changed) {
-#ifdef _WIN32
+#if defined(_WIN32) || __MAC_OS_X_VERSION_MIN_REQUIRED >= 260000
 		posix_spawn_file_actions_addchdir(&actions, environment.directory.c_str());
-#else // glibc and macOS have the function of POSIX.1-2024 under its older name
+#else // glibc and macOS before 26 have the function of POSIX.1-2024 under its older name
 		posix_spawn_file_actions_addchdir_np(&actions, environment.directory.c_str());
 #endif
 	}

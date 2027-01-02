@@ -34,6 +34,51 @@ Baylands world surrounded by water.
 
 ![Screenshot of Baylands world](../../assets/simulation/gazebo/worlds/baylands.png)
 
+## Forest
+
+<Badge type="tip" text="PX4 v1.16" />
+
+Clearing surrounded by trees.
+The ground has a visible texture, which [optical flow](../sensor/optical_flow.md) needs:
+
+```sh
+PX4_GZ_WORLD=forest make px4_sitl gz_x500_flow
+```
+
+[PX4-gazebo-models/main/worlds/forest.sdf](https://github.com/PX4/PX4-gazebo-models/blob/main/worlds/forest.sdf)
+
+![screenshot of forest world](../../assets/simulation/gazebo/worlds/forest.png)
+
+## KTH Marinarium
+
+<Badge type="tip" text="PX4 v1.18" />
+
+Enclosed water tank, for testing underwater vehicles in a confined space.
+Use it with the [BlueROV2 Heavy](../sim_gazebo_gz/vehicles.md#bluerov2-heavy):
+
+```sh
+PX4_GZ_WORLD=kth_marinarium make px4_sitl gz_uuv_bluerov2_heavy
+```
+
+[PX4-gazebo-models/main/worlds/kth_marinarium.sdf](https://github.com/PX4/PX4-gazebo-models/blob/main/worlds/kth_marinarium.sdf)
+
+![screenshot of KTH Marinarium world](../../assets/simulation/gazebo/worlds/kth_marinarium.png)
+
+## KTH Space Robotics Lab
+
+<Badge type="tip" text="PX4 v1.17" />
+
+Flat floor surrounded by a low wall, modelled on the KTH Space Robotics Lab.
+Use it with the [spacecraft](../sim_gazebo_gz/vehicles.md#spacecraft) vehicles:
+
+```sh
+PX4_GZ_WORLD=kthspacelab make px4_sitl_spacecraft gz_atmos
+```
+
+[PX4-gazebo-models/main/worlds/kthspacelab.sdf](https://github.com/PX4/PX4-gazebo-models/blob/main/worlds/kthspacelab.sdf)
+
+![screenshot of KTH Space Robotics Lab world](../../assets/simulation/gazebo/worlds/kthspacelab.png)
+
 ## Lawn
 
 Lawn is a flat green world that is a less-optimized alternative to [rover world](#rover).
@@ -67,7 +112,7 @@ Layout:
 
 ## Rover
 
-Rover world is optimised for rovers (and will be further optimised for rovers) and is the default world for [Ackermann Rover (4012)](../frames_rover/index.md#ackermann) (`make px4_sitl gz_rover_ackermann`) and [Differential Rover ((r1-rover (4009))](../frames_rover/index.md#differential) (`make px4_sitl gz_r1_rover`).
+Rover world is optimised for rovers (and will be further optimised for rovers) and is the default world for [Ackermann Rover (51000)](../sim_gazebo_gz/vehicles.md#ackermann-rover) (`make px4_sitl gz_rover_ackermann`) and [Aion Robotics R1 Rover (4009)](../sim_gazebo_gz/vehicles.md#aion-robotics-r1-rover) (`make px4_sitl gz_r1_rover`).
 
 [PX4-gazebo-models/main/worlds/rover.sdf](https://github.com/PX4/PX4-gazebo-models/blob/main/worlds/rover.sdf)
 
@@ -80,6 +125,17 @@ Rover world is very similar to [lawn world](#lawn), but with these tow main diff
 - Higher update rate which solves segfault issues specifically with rovers with ackermann steering.
 
 :::
+
+## Underwater
+
+<Badge type="tip" text="PX4 v1.17" />
+
+Open water above an uneven sea floor.
+This is the default world for the [BlueROV2 Heavy](../sim_gazebo_gz/vehicles.md#bluerov2-heavy).
+
+[PX4-gazebo-models/main/worlds/underwater.sdf](https://github.com/PX4/PX4-gazebo-models/blob/main/worlds/underwater.sdf)
+
+![screenshot of underwater world](../../assets/simulation/gazebo/worlds/underwater.png)
 
 ## Walls
 
@@ -121,9 +177,11 @@ For more information, see the plugin [README](https://github.com/PX4/PX4-Autopil
 
 ## Model-specific Worlds {#model_specific_worlds}
 
-Some [vehicle models](../sim_gazebo_gz/vehicles.md) rely on the physics / plugins of a specific world.
-The PX4 toolchain will automatically spawn a world that has the same name as the vehicle model if one exists (instead of the [default world](#default)):
+Some [vehicles](../sim_gazebo_gz/vehicles.md) load a specific world instead of the [default world](#default).
+This is set by `PX4_GZ_WORLD` in the vehicle's airframe file, and you can [override it](../sim_gazebo_gz/index.md#specify-world).
 
-Світи певних моделей:
+The vehicles that load a specific world are:
 
-- [Aruco world](#aruco): Default world with an [ArUco marker](https://docs.opencv.org/4.13.0/d5/dae/tutorial_aruco_detection.html) that can be used with [x500_mono_cam_down](../sim_gazebo_gz/vehicles.md#x500-quadrotor-with-monocular-camera-down-facing) for testing [precision landing](../advanced_features/precland.md).
+- [Differential](../sim_gazebo_gz/vehicles.md#differential-rover), [Ackermann](../sim_gazebo_gz/vehicles.md#ackermann-rover), [Mecanum](../sim_gazebo_gz/vehicles.md#mecanum-rover), and [Aion Robotics R1](../sim_gazebo_gz/vehicles.md#aion-robotics-r1-rover) rovers: [Rover world](#rover)
+- [Zero-Turn Lawnmower](../sim_gazebo_gz/vehicles.md#zero-turn-lawnmower): [Lawn world](#lawn)
+- [BlueROV2 Heavy](../sim_gazebo_gz/vehicles.md#bluerov2-heavy): [Underwater world](#underwater)

@@ -54,7 +54,7 @@ parameters:
       description:
         short: u-blox GPS minimum satellite signal level for navigation
         long: When set to 0 (default), default minimum satellite signal level set
-          by u-blox wll be used.
+          by u-blox will be used.
       type: int32
       default: 0
       min: 0

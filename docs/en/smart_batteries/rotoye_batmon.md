@@ -1,10 +1,8 @@
+---
+discontinued: true
+---
+
 # Rotoye Batmon (Discontinued)
-
-<Badge type="info" text="Discontinued" />
-
-:::warning
-This product appears to have been discontinued and is no longer commercially available as of 2026-08 (formerly available at shop.rotoye.com/batmon/).
-:::
 
 _Rotoye Batmon_ is a kit for adding smart battery functionality to off-the-shelf Lithium-Ion and LiPo batteries.
 It can be purchased as a standalone unit or as part of a factory-assembled smart-battery.
@@ -15,7 +13,7 @@ It can be purchased as a standalone unit or as part of a factory-assembled smart
 
 ## Where to Buy
 
-Unavailable
+Unavailable as of 2026-08 (formerly available at shop.rotoye.com/batmon/).
 
 ## Wiring/Connections
 

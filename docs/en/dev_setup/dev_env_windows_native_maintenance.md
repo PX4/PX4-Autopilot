@@ -9,14 +9,31 @@ You do not need a Windows computer: CI builds `px4.exe` and flies it, and you ca
 
 To use PX4 on Windows, see [Windows Native Development Environment](../dev_setup/dev_env_windows_native.md) instead.
 
-## What You Need to Do {#overview}
+## Windows Requirements by Type of Change
 
-| What you change                                       | What to do for Windows                                                                                                                                                                                                                                                                                                         |
-| ----------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Modules, libraries, drivers, messages, parameters     | Nothing. CI builds `px4.exe` with your change on Linux, and flies it with Wine.<br>If this fails, see the next section.                                                                                                                                                                                                        |
-| The POSIX platform, or the build system               | The same. CI also builds PX4 with all compilers on Windows, and flies it there.                                                                                                                                                                                                                                                |
-| Startup scripts (`ROMFS/px4fmu_common/init.d-posix/`) | On Windows a shell inside PX4 runs these scripts, so use only POSIX shell features and the programs in [programs.cpp](https://github.com/PX4/PX4-Autopilot/blob/main/platforms/posix/src/px4/common/startup_shell/programs.cpp), such as `awk`, `grep` and `sed`.<br>A unit test checks this on Linux too, and it has to pass. |
-| Windows code                                          | Follow the [rules](#rules), and [run the tests](#tests).                                                                                                                                                                                                                                                                       |
+| What you change                                       | What to do for Windows                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| ----------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Modules, libraries, drivers, messages, parameters     | Nothing. CI builds `px4.exe` with your change on Linux, and flies it with [Wine](#linux).<br>If this fails, see [Fixing a Failed Windows Job](#ci_failure).                                                                                                                                                                                                                                                                                                                                  |
+| The POSIX platform, or the build system               | Nothing. CI also builds PX4 with all compilers on Windows, and flies it there.                                                                                                                                                                                                                                                                                                                                                                                                               |
+| Startup scripts (`ROMFS/px4fmu_common/init.d-posix/`) | On Windows a shell inside PX4 runs these scripts, with [some limits](#startup_shell).<br>Use only the POSIX commands in [builtins.cpp](https://github.com/PX4/PX4-Autopilot/blob/main/platforms/posix/src/px4/common/startup_shell/builtins.cpp) and the programs in [programs.cpp](https://github.com/PX4/PX4-Autopilot/blob/main/platforms/posix/src/px4/common/startup_shell/programs.cpp), such as `awk`, `grep` and `sed`.<br>A unit test checks this on Linux too, and it has to pass. |
+| Windows code                                          | Follow the [rules](#rules), and [run the tests](#tests).                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+
+## Startup Shell Limits {#startup_shell}
+
+On Windows, PX4 runs the startup scripts in `ROMFS/px4fmu_common/init.d-posix/` with its own shell.
+It runs the commands used by PX4, including a subset of the options and expressions in `awk`, `grep` and `sed`.
+
+The shell rejects scripts that use the following features.
+
+- Job control (`set -m`), `wait` with a process ID, and signal handlers (`trap`).
+- `exec`, `getopts`, `readonly`, `umask` and `command -v`.
+- `CDPATH`, `~user`, `$LINENO`, `$'…'` and redirections with file descriptors above 9.
+- Running a shell script as a separate program.
+  Use `. filename` to run it in the current shell.
+
+The [shell tests](https://github.com/PX4/PX4-Autopilot/blob/main/platforms/posix/src/px4/common/startup_shell/test/constructs.txt) give examples in the order of the POSIX shell specification.
+Search for `==> refused` to find scripts the shell rejects.
+For a local script that needs other features, set [`PX4_SH`](#architecture) to the path of an external shell.
 
 ## Fixing a Failed Windows Job {#ci_failure}
 
@@ -34,13 +51,13 @@ The contact for questions about Windows is Matthias Grob ([@MaEtUgR](https://git
 | Message                                                                                                                                                                       | Cause and fix                                                                                                                                                         |
 | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `Segmentation fault: exception 0xc0000005 at px4.exe+0x12ab34`                                                                                                                | PX4 has crashed. The number is the place in `px4.exe`: [find the line](#crash).                                                                                       |
-| `cast from 'void*' to 'long unsigned int' loses precision`                                                                                                                    | On Windows `long` has 32 bits, also in 64-bit programs.<br>Use `uintptr_t` for a number that holds a pointer.                                                         |
+| `cast from 'void*' to 'long unsigned int' loses precision`                                                                                                                    | On Windows `long` has 32 bits, even in 64-bit programs.<br>Use `uintptr_t` for a number that holds a pointer.                                                         |
 | `format '%lu' expects argument of type 'long unsigned int', but argument 2 has type 'uint64_t'`                                                                               | `long` has 32 bits on Windows, and `uint64_t` has 64.<br>Use the macros of `<inttypes.h>`: `"%" PRIu64`.                                                              |
 | `error C2131: expression did not evaluate to a constant`                                                                                                                      | Visual C++ does not support arrays with a size that is only known when the program runs.<br>Use a constant maximum size, and check that the size you need fits in it. |
 | `warning C5101: use of preprocessor directive in function-like macro argument list is undefined behavior`                                                                     | There is an `#if` inside `DEFINE_PARAMETERS()`.<br>Use [PARAMS_IF()](../advanced/parameters_and_configurations.md#c-api) instead.                                     |
 | `error C2143` at `case 1 ... 5:`<br>`error C3861: 'typeof': identifier not found`                                                                                             | These are extensions of GCC and Clang.<br>Write one `case` for each value, and use `decltype()`.                                                                      |
 | `fatal error: <name>.h: No such file or directory`<br>`error C1083: Cannot open include file`<br>`'<name>' was not declared`<br>`error C3861: '<name>': identifier not found` | PX4 does not provide this POSIX header or function on Windows.<br>See [POSIX Interfaces](#posix_interfaces).                                                          |
-| `No autopilot found within 25 s`                                                                                                                                              | PX4 did not start, or it ended early.<br>The reason is in the lines of PX4 above this message.                                                                        |
+| `No autopilot found within 25 s`                                                                                                                                              | PX4 did not start, or it ended early.<br>The reason is in the PX4 output above this message.                                                                          |
 | `The action 'Use PX4 from a second window' has timed out`                                                                                                                     | A command such as `px4-commander.exe` does not reach PX4 (`error connecting to socket` is above it), or PX4 does not end (`Exiting NOW.` is above it).                |
 | `px4 exited with 3221225781` or `3221225785`                                                                                                                                  | `px4.exe` needs a DLL that other computers do not have.<br>Link this library statically.                                                                              |
 
@@ -96,15 +113,15 @@ The [README of the layer](https://github.com/PX4/PX4-Autopilot/blob/main/platfor
 
 ### Directories {#directories}
 
-| Path                                            | Content                                                  |
-| ----------------------------------------------- | -------------------------------------------------------- |
-| `platforms/posix/src/px4/windows/`              | Windows POSIX layer, and what `px4.exe` needs besides it |
-| `platforms/posix/src/px4/common/startup_shell/` | Shell for the startup scripts                            |
-| `platforms/posix/cmake/windows*.cmake`          | Compiler and linker options                              |
-| `Tools/setup/windows/`                          | List of the tools that Pixi installs                     |
-| `.github/workflows/compile_windows.yml`         | CI jobs                                                  |
+| Path                                            | Content                                                                              |
+| ----------------------------------------------- | ------------------------------------------------------------------------------------ |
+| `platforms/posix/src/px4/windows/`              | Windows POSIX layer, and what `px4.exe` needs besides it                             |
+| `platforms/posix/src/px4/common/startup_shell/` | Shell for the startup scripts                                                        |
+| `platforms/posix/cmake/windows*.cmake`          | Compiler and linker options                                                          |
+| `Tools/setup/windows/`                          | List of the tools that [Pixi](https://pixi.prefix.dev/latest/installation/) installs |
+| `.github/workflows/compile_windows.yml`         | CI jobs                                                                              |
 
-### Rules {#rules}
+### Rules for Windows Code {#rules}
 
 - Keep Windows code in these directories.
   If shared code has to differ on Windows, use `#if defined(__PX4_WINDOWS)` and explain the reason in a comment.
@@ -147,9 +164,9 @@ Wine alone is not enough, because it does not behave like Windows in every detai
 The [MAVSDK integration tests](../test_and_ci/integration_testing_mavsdk.md) fly PX4 on Windows and with Wine too.
 
 In CI, the [Windows workflow](https://github.com/PX4/PX4-Autopilot/blob/main/.github/workflows/compile_windows.yml) builds `px4.exe` on Linux for each pull request that changes PX4 code, and flies it with Wine.
-If the pull request changes the Windows port or the build system, the workflow also builds PX4 with each compiler and with Gazebo on Windows, and flies on both systems.
+If the pull request changes the POSIX platform or the build system, the workflow also builds PX4 with each compiler on Windows, flies on both systems and checks that PX4 receives sensor data from [Gazebo Harmonic](../dev_setup/dev_env_windows_native.md#gazebo) on Windows.
 It does the same on `main`, and every Monday with all flight tests and the newest version of Wine.
-If the pull request changes only the part for Gazebo (`src/modules/simulation/gz_*`, `px4-rc.gzsim`, the models in `Tools/simulation/gz` or the airframe `4001_gz_x500`), the workflow builds and starts PX4 with Gazebo on Windows, besides the flight with Wine.
+If only the Gazebo code, `px4-rc.gzsim`, the models in `Tools/simulation/gz` or the `4001_gz_x500` airframe change, the workflow runs the Gazebo check alongside the build and flight with Wine.
 Maintainers can run all flight tests for any branch: select **Actions > Windows build > Run workflow**.
 
 The workflow sets PX4 up with the same commands as the [setup guide](../dev_setup/dev_env_windows_native.md), so change them in both places.
@@ -162,8 +179,3 @@ To update them, install [Pixi](https://pixi.prefix.dev/latest/installation/) (on
 ```sh
 pixi update -m Tools/setup/windows
 ```
-
-## Limitations
-
-- [Gazebo Harmonic](../dev_setup/dev_env_windows_native.md#gazebo) requires the optional `gazebo` environment with Clang and the Microsoft C++ toolchain.
-- There is no native version for Windows on Arm, which runs the x64 version instead.

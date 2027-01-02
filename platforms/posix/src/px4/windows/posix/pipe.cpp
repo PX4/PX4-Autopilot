@@ -366,8 +366,19 @@ Object *adopt(HANDLE handle, int flags)
 		return nullptr;
 	}
 
-	if (GetFileType(duplicate) != FILE_TYPE_PIPE) {
-		return new File(duplicate, flags);
+	const DWORD type = GetFileType(duplicate);
+
+	if (type != FILE_TYPE_PIPE) {
+		FILE_STANDARD_INFO information{};
+
+		if (type == FILE_TYPE_DISK) { // the answer of a serial port would wait for those who read from it
+			GetFileInformationByHandleEx(duplicate, FileStandardInfo, &information, sizeof(information));
+		}
+
+		// openat() needs the name. Windows does not know it on a volume without a drive letter, nor on the drives of some
+		// other drivers, such as WinFsp
+		const std::wstring name = information.Directory ? final_name(duplicate) : L"";
+		return name.empty() ? static_cast<Object *>(new File(duplicate, flags)) : new Directory(duplicate, flags, name);
 	}
 
 	const auto link = std::make_shared<Link>();

@@ -821,8 +821,8 @@ echo not reached
 /bin/echo a; ../../../../../../../bin/echo b; PATH=/usr/bin:/bin; printf 'x\n' >f; ./f; echo $?; nothing; echo $?
 ==> 0 error "a\nb\n126\n127\n"
 #### unix: 2.9.1.4 a program from PATH
-PATH=/nothing:/usr/bin:/bin; factor 6; PATH=; factor 6 2>/dev/null; echo $?
-==> 0 "6: 2 3\n127\n"
+PATH=/nothing:/usr/bin:/bin; seq 2; PATH=; seq 2 2>/dev/null; echo $?
+==> 0 "1\n2\n127\n"
 #### 2.9.1.4 a program that Windows does not have
 mkdir a
 ==> refused
@@ -1140,8 +1140,8 @@ case $c in [a]) echo 1;; [!a-z]) echo 2;; *) echo 3;; esac; case $c in []-]) ech
 done
 ==> 0 "1\n5\n3\n5\n2\n4\n2\n4\n2\n6\n2\n7\n2\n10\n2\n7\n2\n8\n2\n9\n"
 #### 2.14 quoted ranges and brackets that are none
-case - in [a'-'z]) echo 1;; esac; case b in [a'-'z]) echo 2;; *) echo 3;; esac; case '[a' in [a) echo 4;; esac; case '[]' in []) echo 5;; esac; case 'a]' in a]) echo 6;; esac; case '[' in [[]) echo 7;; esac
-==> 0 "1\n3\n4\n5\n6\n7\n"
+case - in [a'-'z]) echo 1;; esac; case b in [a'-'z]) echo 2;; *) echo 3;; esac; case '[a' in [a) echo 4;; esac; case '[]' in []) echo 5;; esac; case 'a]' in a]) echo 6;; esac; case '[' in [[]) echo 7;; esac; case '[!]' in [!]) echo 8;; esac
+==> 0 "1\n3\n4\n5\n6\n7\n8\n"
 #### 2.14 asterisks and question marks
 case abcabc in a*c) echo 1;; esac; case aXbXc in a*b*c) echo 2;; esac; case a in a*) echo 3;; esac; case '' in *) echo 4;; esac; case '' in ?) echo 5;; *) echo 6;; esac; case ab in ??) echo 7;; esac; case aaab in *a?) echo 8;; esac
 ==> 0 "1\n2\n3\n4\n6\n7\n8\n"

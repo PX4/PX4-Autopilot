@@ -1,11 +1,12 @@
+---
+discontinued: true
+---
+
 # Aion Robotics R1 UGV
 
-<Badge type="tip" text="PX4 v1.15" /> <Badge type="info" text="Discontinued" />
+<Badge type="tip" text="PX4 v1.15" />
 
-:::warning
-This vehicle has been discontinued and is no longer available from its manufacturer.
-It is still available for purchase from other vendors (e.g. second hand).
-:::
+This vehicle is still available for purchase from other vendors (e.g. second hand).
 
 The [Aion R1](https://www.aionrobotics.com/) vehicle was chosen to test and improve the differential drive support for PX4, and to improve driver support for Roboclaw Motor Controllers, such as the [RoboClaw 2x15A](https://www.basicmicro.com/RoboClaw-2x15A-Motor-Controller_p_10.html).
 
@@ -81,6 +82,14 @@ Then configure the actuator configuration:
    Drive motor forward. Valid data range is 0 - 127. A value of 127 = full speed forward, 64 =
    about half speed forward and 0 = full stop.
    ```
+
+## Simulation
+
+You can simulate the [Aion R1](../sim_gazebo_gz/vehicles.md#aion-robotics-r1-rover) in [Gazebo](../sim_gazebo_gz/index.md):
+
+```sh
+make px4_sitl gz_r1_rover
+```
 
 ## See also
 

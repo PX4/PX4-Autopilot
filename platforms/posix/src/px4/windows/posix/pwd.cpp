@@ -86,7 +86,16 @@ const Sid &own_group()
 	return sid;
 }
 
-bool is_group(SID_NAME_USE use) { return use == SidTypeGroup || use == SidTypeAlias || use == SidTypeWellKnownGroup; }
+bool matches_kind(PSID sid, SID_NAME_USE use, bool wants_group)
+{
+	// Windows can give a process its user's SID as its primary group.
+	if (wants_group && use == SidTypeUser) {
+		return EqualSid(sid, own_group().get());
+	}
+
+	const bool is_group = use == SidTypeGroup || use == SidTypeAlias || use == SidTypeWellKnownGroup;
+	return is_group == wants_group;
+}
 
 /** The name of an account, or an empty one if there is no account of this kind. */
 std::string name_of(const Sid &sid, bool wants_group)
@@ -97,7 +106,7 @@ std::string name_of(const Sid &sid, bool wants_group)
 	DWORD domain_size = 256;
 	SID_NAME_USE use;
 
-	if (!LookupAccountSidW(nullptr, sid.get(), name, &name_size, domain, &domain_size, &use) || is_group(use) != wants_group) {
+	if (!LookupAccountSidW(nullptr, sid.get(), name, &name_size, domain, &domain_size, &use) || !matches_kind(sid.get(), use, wants_group)) {
 		return {};
 	}
 
@@ -119,7 +128,7 @@ Sid find_by_name(const char *name, bool wants_group)
 	}
 
 	if (!to_wide(name, wide) || wide.empty()
-	    || !LookupAccountNameW(nullptr, wide.c_str(), sid, &sid_size, domain, &domain_size, &use) || is_group(use) != wants_group) {
+	    || !LookupAccountNameW(nullptr, wide.c_str(), sid, &sid_size, domain, &domain_size, &use) || !matches_kind(sid, use, wants_group)) {
 		return Sid();
 	}
 
@@ -224,6 +233,10 @@ Sid user_with(uid_t uid) { return uid == own_user().id() ? own_user() : own_user
 
 Sid group_with(gid_t gid)
 {
+	if (gid == own_group().id()) {
+		return own_group();
+	}
+
 	// Most groups of a user belong to the computer or to Windows itself, not to the domain
 	const TOKEN_GROUPS &groups = token_information<TOKEN_GROUPS>(TokenGroups);
 
@@ -235,7 +248,7 @@ Sid group_with(gid_t gid)
 		}
 	}
 
-	return gid == own_group().id() ? own_group() : own_user().neighbour(gid);
+	return own_user().neighbour(gid);
 }
 
 constexpr size_t TEXT_SIZE = 2048; // names of accounts and the directory of a profile have at most 260 UTF-16 units each

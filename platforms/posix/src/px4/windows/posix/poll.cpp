@@ -247,9 +247,11 @@ int check(Watch *watches, size_t count)
  * Waits until a condition holds for at least one of the objects.
  *
  * @param mask signals that the thread blocks during the wait, or null for those that it blocks anyway
+ * @param had_signal see wait_until_ready()
  * @return for how many objects one does, 0 after the deadline, -1 with errno, or INTERRUPTED
  */
-int wait_for_any(Watch *watches, size_t count, const Deadline &deadline, Restart restart, const sigset_t *mask = nullptr)
+int wait_for_any(Watch *watches, size_t count, const Deadline &deadline, Restart restart, const sigset_t *mask = nullptr,
+		 bool *had_signal = nullptr)
 {
 	int ready = check(watches, count);
 
@@ -303,6 +305,10 @@ int wait_for_any(Watch *watches, size_t count, const Deadline &deadline, Restart
 
 		if (ready == 0 && is_interrupted) {
 			return INTERRUPTED;
+		}
+
+		if (had_signal) {
+			*had_signal = is_interrupted;
 		}
 
 		if (ready == 0 && result == WAIT_BROKEN) {
@@ -483,11 +489,11 @@ int select_descriptors(int count, const Selections &sets, const Deadline &deadli
 
 } // namespace
 
-int wait_until_ready(Object &object, short events, const Deadline &deadline, Restart restart)
+int wait_until_ready(Object &object, short events, const Deadline &deadline, Restart restart, bool *had_signal)
 {
 	Watch watch;
 	watch.set(object.reference(), events, POLLERR | POLLHUP | POLLNVAL);
-	const int ready = wait_for_any(&watch, 1, deadline, restart);
+	const int ready = wait_for_any(&watch, 1, deadline, restart, nullptr, had_signal);
 	return ready > 0 && watch.result() == CLOSED ? fail(EBADF) : ready;
 }
 

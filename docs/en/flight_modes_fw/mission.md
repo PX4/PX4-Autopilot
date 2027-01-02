@@ -251,6 +251,7 @@ The terrain is therefore followed along the whole leg, while the change of heigh
 - The terrain below a terrain-relative item is not known before the flight, so its altitude is not checked by the [feasibility checks](#mission-feasibility-checks): only its horizontal position is checked against the geofence.
   The geofence altitude limits ([GF_MAX_VER_DIST](../advanced_config/parameter_reference.md#GF_MAX_VER_DIST) and the altitude range of the geofence) are only enforced in flight, by the geofence breach action.
   Plan the mission so that the terrain plus the height above it stays within them.
+- [Route-following Return](../concept/mission_route_planning.md#route-following-return) (`RTL_TYPE=7`) has no plan for a mission with a terrain-relative item, so by default the vehicle does not arm.
 
 ## Mission Command Timeouts
 

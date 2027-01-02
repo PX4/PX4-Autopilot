@@ -1,17 +1,10 @@
+---
+latestVersion: banner
+---
+
 # PX4-Autopilot Main Release Notes
 
 <Badge type="danger" text="Alpha" />
-
-<script setup>
-import { useData } from 'vitepress'
-const { site } = useData();
-</script>
-
-<div v-if="site.title !== 'PX4 Guide (main)'">
-  <div class="custom-block danger">
-    <p class="custom-block-title">This page is on a release branch, and hence probably out of date. <a href="https://docs.px4.io/main/en/releases/main" target="_self">See the latest version</a>.</p>
-  </div>
-</div>
 
 This contains changes to the PX4 `main` branch that are not included in the next release ([PX4 v1.18](../releases/1.18.md)).
 
@@ -153,6 +146,13 @@ Please continue reading for [upgrade instructions](#upgrade-guide).
   `OPTICAL_FLOW_RAD` samples are now stamped with the sensor's `time_usec` instead of their arrival time if the sensor answers `TIMESYNC`.
   If you tuned [SENS_FLOW0_DELAY](../advanced_config/parameter_reference.md#SENS_FLOW0_DELAY) (previously `EKF2_OF_DELAY`) for such a sensor, subtract the transport latency.
   See [Optical Flow > Measurement Delay](../sensor/optical_flow.md#measurement-delay). ([PX4-Autopilot#30060](https://github.com/PX4/PX4-Autopilot/pull/30060))
+- **Reconfigure AFBR-S50 rangefinder rate and range settings.**
+  `SENS_AFBR_S_RATE`, `SENS_AFBR_L_RATE`, `SENS_AFBR_THRESH` and `SENS_AFBR_HYSTER` are removed with the distance-based range switching, and are not migrated.
+  Rate and dual frequency mode are now set per module by [SENS_AFBR_PROF](../advanced_config/parameter_reference.md#SENS_AFBR_PROF), or explicitly with [SENS_AFBR_RATE](../advanced_config/parameter_reference.md#SENS_AFBR_RATE) and [SENS_AFBR_DFM](../advanced_config/parameter_reference.md#SENS_AFBR_DFM).
+  ([PX4-Autopilot#28454](https://github.com/PX4/PX4-Autopilot/pull/28454))
+- **Replace `#if` inside `DEFINE_PARAMETERS()` with `PARAMS_IF()`.**
+  Clang builds now reject `#if` there.
+  See [Parameters & Configurations > C++ API](../advanced/parameters_and_configurations.md#c-api). ([PX4-Autopilot#27297](https://github.com/PX4/PX4-Autopilot/pull/27297))
 
 ## Other changes
 
@@ -252,8 +252,9 @@ Please continue reading for [upgrade instructions](#upgrade-guide).
 
 - jMAVSim has been removed in favour of [SIH](../sim_sih/index.md) with the [Hawkeye](../sim_hawkeye/index.md) visualizer. See the [Upgrade Guide](#upgrade-guide).
 - SIH can simulate up to three IMUs, each with its own noise, to test IMU redundancy and failover: set [SIH_IMU_COUNT](../advanced_config/parameter_reference.md#SIH_IMU_COUNT) (default `1`). See [SIH > Multiple IMUs](../sim_sih/index.md#multiple-imus). ([PX4-Autopilot#30086](https://github.com/PX4/PX4-Autopilot/pull/30086))
+- SIH can load the terrain elevation from a GeoTIFF file, set with the `PX4_SIH_TERRAIN` environment variable (rovers are not supported). The `terrain_alt` field of `vehicle_global_position_groundtruth` is now the terrain altitude, instead of the vehicle's height above its start position, also on flat ground. See [SIH > Terrain Elevation (DEM)](../sim_sih/index.md#terrain). ([PX4-Autopilot#29619](https://github.com/PX4/PX4-Autopilot/pull/29619))
 - Gazebo: the GNSS failure injection commands (`failure gps off`, `stuck` and `wrong`) now apply to the NavSat data published by the gz bridge, consistent with the other simulator paths. ([PX4-Autopilot#28398](https://github.com/PX4/PX4-Autopilot/pull/28398))
-- <Badge type="warning" text="Experimental" /> SITL: [Windows Native Development Environment (CMD/PowerShell)](../dev_setup/dev_env_windows_native.md) for building and running PX4 on Windows without WSL2, with [SIH](../sim_sih/index.md), [Gazebo Harmonic](../dev_setup/dev_env_windows_native.md#gazebo) or [your own simulator](../simulation/index.md#custom_simulator). It is community supported. ([PX4-Autopilot#27297](https://github.com/PX4/PX4-Autopilot/pull/27297), [PX4-Autopilot#30638](https://github.com/PX4/PX4-Autopilot/pull/30638))
+- <Badge type="warning" text="Experimental" /> SITL: [Windows Native Development Environment (CMD/PowerShell)](../dev_setup/dev_env_windows_native.md) for building and running PX4 on Windows without WSL2, with [SIH](../sim_sih/index.md), [Gazebo Harmonic](../dev_setup/dev_env_windows_native.md#gazebo) or [your own simulator](../simulation/index.md#custom_simulator). It is community supported and cannot build firmware for flight controllers. ([PX4-Autopilot#27297](https://github.com/PX4/PX4-Autopilot/pull/27297), [PX4-Autopilot#30638](https://github.com/PX4/PX4-Autopilot/pull/30638))
 
 ### Debug & Logging
 
@@ -266,6 +267,7 @@ Please continue reading for [upgrade instructions](#upgrade-guide).
 ### uXRCE-DDS / Zenoh / ROS 2
 
 - (uXRCE-DDS): SITL multi vehicle automatic namespace prefix is now `uav_{px4_instance}` and it is aligned with the behaviour of `UXRCE_DDS_NS_IDX`. ([PX4-Autopilot#28338](https://github.com/PX4/PX4-Autopilot/pull/28338))
+- (Zenoh): Vehicles can have their own ROS 2 [namespace](../middleware/zenoh.md#namespace), set with `zenoh start -n`, [ZENOH_NS_IDX](../advanced_config/parameter_reference.md#ZENOH_NS_IDX) or, in simulation, `PX4_ZENOH_NS`. SITL instances above 0 now use `uav_{px4_instance}`, as with uXRCE-DDS. ([PX4-Autopilot#30506](https://github.com/PX4/PX4-Autopilot/pull/30506))
 - (uXRCE-DDS): RTK corrections can be published from ROS 2 on `/fmu/in/rtcm_corrections` ([RtcmData](../msg_docs/RtcmData.md)); see [Corrections from ROS 2](../advanced/rtk_gps.md#corrections-from-ros-2). ([PX4-Autopilot#29368](https://github.com/PX4/PX4-Autopilot/pull/29368))
 
 ### MAVLink
@@ -284,6 +286,9 @@ Please continue reading for [upgrade instructions](#upgrade-guide).
 - MAVLink [work-in-progress definitions](../mavlink/index.md#work-in-progress-definitions) can only be used in builds that use the `development` dialect, such as the `mavlink-dev` variants. An unguarded use of a WIP message or enum entry from `common.xml` fails to build.
 - The work-in-progress [LINK_NODE_STATUS](https://mavlink.io/en/messages/common.html#LINK_NODE_STATUS) stream has been removed, as the message is deprecated in MAVLink.
   ([PX4-Autopilot#28809](https://github.com/PX4/PX4-Autopilot/pull/28809))
+- [MAV_CMD_DO_MOUNT_CONTROL_QUAT](https://mavlink.io/en/messages/common.html#MAV_CMD_DO_MOUNT_CONTROL_QUAT) is now rejected with `MAV_RESULT_UNSUPPORTED` instead of being ignored with no response.
+  PX4 has never implemented it: use [MAV_CMD_DO_GIMBAL_MANAGER_PITCHYAW](https://mavlink.io/en/messages/common.html#MAV_CMD_DO_GIMBAL_MANAGER_PITCHYAW) instead.
+  ([PX4-Autopilot#28237](https://github.com/PX4/PX4-Autopilot/pull/28237))
 
 ### RC
 
@@ -322,6 +327,9 @@ Please continue reading for [upgrade instructions](#upgrade-guide).
 
 ### Fixed-wing
 
+- Added `RTL_TYPE=7` for fixed-wings with the mission route cache: as on [multicopters](#multi-rotor), Return follows the uploaded route to a rally point, the mission landing or Home.
+  A fixed-wing circles around a rally point or Home instead of stopping above it, and flies some extra route to avoid a U-turn ([MIS_FW_UTURN_PEN](../advanced_config/parameter_reference.md#MIS_FW_UTURN_PEN)).
+  See [Route-Following Return](../concept/mission_route_planning.md#route-following-fixed-wing).
 - TECS underspeed protection now starts at the minimum airspeed ([FW_AIRSPD_MIN](../advanced_config/parameter_reference.md#FW_AIRSPD_MIN)) and is fully active at 90% of it, or halfway to [FW_AIRSPD_STALL](../advanced_config/parameter_reference.md#FW_AIRSPD_STALL) if that is higher. Previously it only started 15% of trim airspeed below the minimum airspeed. The roll angle is limited towards 20° (or [FW_R_LIM](../advanced_config/parameter_reference.md#FW_R_LIM) if lower) while undersped, and the altitude reference is reset to avoid a pitch-up on recovery. ([PX4-Autopilot#26859](https://github.com/PX4/PX4-Autopilot/pull/26859))
 - Fixed-wing course control now maps the course setpoint to a heading using the [true airspeed](../config_fw/airspeed_scale_handling.md#airspeed-in-px4) setpoint, so the wind triangle against the estimated wind is also correct at altitude. Previously it used the equivalent airspeed setpoint, which at 3000m and 15m/s airspeed pointed the heading about 7° too far into a 10m/s crosswind and left the vehicle a few metres upwind of its track. ([PX4-Autopilot#29567](https://github.com/PX4/PX4-Autopilot/pull/29567))
 

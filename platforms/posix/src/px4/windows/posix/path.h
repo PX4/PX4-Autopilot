@@ -147,6 +147,17 @@ std::wstring final_name(HANDLE handle);
 /** The name that other programs of Windows understand: C:\\px4\\file or \\\\server\\share\\file. */
 std::wstring without_prefix(std::wstring name);
 
+/**
+ * The same for starting a program. A name that is too long, or that means a device, such as C:\\px4\\aux.exe, keeps the prefix.
+ *
+ * Empty if Windows does not take the name as it is. It leaves out dots and spaces at the end here, with the prefix as well: for
+ * "a." Wine starts the file "a", and Windows gives the program the name and the libraries of that.
+ */
+std::wstring plain_name(const std::wstring &name);
+
+/** The same for the working directory of a process, which never has the prefix. Empty with errno if there cannot be one. */
+std::wstring working_directory_name(const std::wstring &name);
+
 /** The POSIX path for a path of Windows: UTF-8, slashes and no prefix. */
 std::string to_posix(std::wstring name);
 

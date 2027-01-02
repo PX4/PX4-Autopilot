@@ -15,6 +15,8 @@
  *  - A program or library has only the symbols that it exports. dladdr() finds no others.
  *  - No library stands in front of another one with the same symbol, so RTLD_NEXT is not declared.
  *  - A name without a slash is looked for in the directory of the program and in that of Windows.
+ *  - No library is found under a path that ends in a dot or a space, or that has a directory with one
+ *    dot at the end. Windows leaves these out, and that would be another one.
  */
 
 #pragma once

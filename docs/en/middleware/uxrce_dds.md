@@ -135,12 +135,14 @@ Don't forget to set `UXRCE_DDS_CLIENT_USE_DDS_V3` before building PX4 when using
 There are various build configuration options linked from the corresponding topic in the [official guide](https://micro-xrce-dds.docs.eprosima.com/en/latest/installation.html#installing-the-agent-standalone), but these have not been tested.
 :::
 
-#### Windows {#agent_windows}
+#### Windows (Native) {#agent_windows}
+
+<Badge type="tip" text="main (PX4 v2.0)" />
 
 When using the [Windows Native Development Environment](../dev_setup/dev_env_windows_native.md), build the Agent with Visual C++:
 
-1. Install _Visual Studio 2022_ or its _Build Tools_, with the workload **Desktop development with C++**.
-2. Open **Developer PowerShell for VS 2022** from the **Start** menu, and enter these commands:
+1. Install _Visual Studio 2022_ or _2026_, or their _Build Tools_, with the workload **Desktop development with C++**.
+2. Open **Developer PowerShell** for that version of _Visual Studio_ from the **Start** menu, and enter these commands:
 
    ```powershell
    git clone -b v2.4.3 https://github.com/eProsima/Micro-XRCE-DDS-Agent.git C:\px4-agent
@@ -158,7 +160,7 @@ When using the [Windows Native Development Environment](../dev_setup/dev_env_win
    C:\px4-agent\install\bin\MicroXRCEAgent.exe udp4 -p 8888
    ```
 
-On Windows the clock of the Agent starts with the computer, so the `timestamp` of messages from PX4 does not match the ROS 2 time.
+The clock of an Agent built this way counts from when the computer started, so the `timestamp` of messages from PX4 does not match the ROS 2 time.
 
 ### Build/Run within ROS 2 Workspace
 

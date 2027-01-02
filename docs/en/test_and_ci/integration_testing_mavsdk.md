@@ -18,7 +18,7 @@ This is the recommended integration test framework for PX4.
 
 If you haven't done so already:
 
-- Install the development toolchain for [Linux](../dev_setup/dev_env_linux_ubuntu.md), [macOS](../dev_setup/dev_env_mac.md), or [Windows](../dev_setup/dev_env_windows_native.md).
+- Install the development toolchain for [Linux](../dev_setup/dev_env_linux_ubuntu.md), [macOS](../dev_setup/dev_env_mac.md), [Windows (WSL2)](../dev_setup/dev_env_windows_wsl.md), or [Windows (native)](../dev_setup/dev_env_windows_native.md).
 - [Get the PX4 source code](../dev_setup/building_px4.md#download-the-px4-source-code):
 
   ```sh
@@ -38,7 +38,7 @@ make px4_sitl_default
 ### Install the Test Dependencies
 
 The tests need the `mavsdk` and `pytest` Python packages, in the versions given in `Tools/setup/test-requirements.txt`.
-They are installed by the [setup scripts](../dev_setup/dev_env.md), or manually with:
+They are installed by the [setup scripts](../dev_setup/dev_env.md) (except on native Windows), or manually with:
 
 ```sh
 pip install -r Tools/setup/test-requirements.txt
@@ -54,10 +54,12 @@ To run all SITL tests using the SIH simulator as defined in [sih-sitl.json](http
 test/mavsdk_tests/mavsdk_test_runner.py test/mavsdk_tests/configs/sih-sitl.json --speed-factor 10
 ```
 
-On Windows, put `python` in front of this command.
-
 This will list all the tests and then run them sequentially.
 Each test case is run against a freshly started PX4 instance.
+
+::: info
+When using the [Windows Native Development Environment](../dev_setup/dev_env_windows_native.md), put `python` in front of the `mavsdk_test_runner.py` commands on this page.
+:::
 
 Tests that use messages from the MAVLink [development dialect](../mavlink/index.md#px4-and-mavlink), such as the vision target tests, are defined in [sih-sitl-mavlink-dev.json](https://github.com/PX4/PX4-Autopilot/blob/main/test/mavsdk_tests/configs/sih-sitl-mavlink-dev.json).
 They run against the `px4_sitl_mavlink-dev` build:

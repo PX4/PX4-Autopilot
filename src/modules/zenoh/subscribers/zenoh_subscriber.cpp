@@ -78,7 +78,11 @@ int Zenoh_Subscriber::declare_subscriber(z_owned_session_t s, const char *keyexp
 	z_closure(&callback, data_handler_cb, nullptr, this);
 
 	z_view_keyexpr_t ke;
-	z_view_keyexpr_from_str(&ke, keyexpr);
+
+	if (z_view_keyexpr_from_str(&ke, keyexpr) < 0) {
+		PX4_ERR("Invalid key expression %s", keyexpr);
+		return -1;
+	}
 
 	if (z_declare_subscriber(z_loan(s), &_sub, z_loan(ke), z_closure_sample_move(&callback), nullptr) < 0) {
 		PX4_ERR("Unable to declare subscriber for %s", keyexpr);

@@ -276,6 +276,29 @@ std::wstring without_prefix(std::wstring name)
 	return name;
 }
 
+std::wstring plain_name(const std::wstring &name)
+{
+	const auto is_kept = [](const std::wstring & given) {
+		const std::wstring meaning = text_of([&](wchar_t *text, DWORD size) { return GetFullPathNameW(given.c_str(), size, text, nullptr); });
+		return _wcsicmp(given.c_str(), meaning.c_str()) == 0;
+	};
+
+	const std::wstring plain = without_prefix(name);
+	return plain.size() < MAX_PATH && is_kept(plain) ? plain : is_kept(name) ? name : L"";
+}
+
+std::wstring working_directory_name(const std::wstring &name)
+{
+	const std::wstring plain = without_prefix(name);
+
+	if (plain.size() > LONGEST_DIRECTORY || plain_name(name) != plain) {
+		errno = plain.size() > LONGEST_DIRECTORY ? ENAMETOOLONG : ENOENT; // Windows would go to another directory or to none
+		return {};
+	}
+
+	return plain;
+}
+
 std::string to_posix(std::wstring name)
 {
 	name = without_prefix(std::move(name));
@@ -476,8 +499,9 @@ static int change_directory(const std::wstring &name, HANDLE directory)
 		return fail(ENOTDIR);
 	}
 
-	const std::wstring plain = without_prefix(real_name(name, directory)); // so that getcwd() has no links and ".." leads to the real parent
-	return plain.size() > LONGEST_DIRECTORY ? fail(ENAMETOOLONG) : SetCurrentDirectoryW(plain.c_str()) ? 0 : fail_windows();
+	// The real name, so that getcwd() has no links and ".." leads to the real parent
+	const std::wstring plain = working_directory_name(real_name(name, directory));
+	return plain.empty() ? -1 : SetCurrentDirectoryW(plain.c_str()) ? 0 : fail_windows();
 }
 
 int px4_posix_chdir(const char *path)

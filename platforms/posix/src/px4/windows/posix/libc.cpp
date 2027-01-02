@@ -300,12 +300,25 @@ char *px4_posix_dirname(char *path)
 
 // <stdlib.h>
 
+/**
+ * What _exit() and _Exit() do. Those of the runtime wait for another thread that is in exit(), that loads a library, or
+ * that is at its end, for example in the destructor of a thread_local object.
+ */
+void px4_posix_exit_at_once(int status)
+{
+	TerminateProcess(GetCurrentProcess(), static_cast<UINT>(status));
+	px4_posix_abort(); // not reached
+}
+
 #ifdef __MINGW32__
 /**
  * With the one of msvcrt.dll, a program ends like one that has returned 3. The headers of mingw-w64 do not
- * let another header hide it, so this one takes its place in the linker.
+ * let another header hide it, so this one takes its place in the linker. The same holds for the other two.
  */
 extern "C" void abort(void) { px4_posix_abort(); }
+extern "C" void _exit(int status) { px4_posix_exit_at_once(status); }
+extern "C" void exit_of_iso_c(int status) __asm__("_Exit"); // the header has an inline one, and C++ allows no second
+extern "C" void exit_of_iso_c(int status) { px4_posix_exit_at_once(status); }
 #endif
 
 /** What quick_exit() calls. ISO C wants room for 32. */

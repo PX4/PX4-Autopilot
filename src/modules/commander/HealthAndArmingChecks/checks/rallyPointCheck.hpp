@@ -48,7 +48,7 @@ public:
 
 private:
 #if CONFIG_NAVIGATOR_FULL_MISSION_CACHE_SIZE > 0
-	/** Check route availability before arming a multicopter with RTL_TYPE 7. */
+	/** Check route availability before arming a multicopter or fixed-wing with RTL_TYPE 7. */
 	void checkRouteReturn(const Context &context, Report &reporter);
 #endif // CONFIG_NAVIGATOR_FULL_MISSION_CACHE_SIZE
 

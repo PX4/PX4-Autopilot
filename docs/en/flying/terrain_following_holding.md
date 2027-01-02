@@ -7,9 +7,9 @@ PX4 does not "natively" support terrain following in missions.
 _QGroundControl_ can be used to define missions that _approximately_ follow terrain (this just sets waypoint altitudes based on height above terrain, where terrain height at waypoints is obtained from a map database).
 :::
 
-<a id="terrain_following"></a>
+Both features can be tested in simulation using [SIH with terrain elevation data](../sim_sih/index.md#terrain).
 
-## Terrain Following
+## Terrain Following {#terrain_following}
 
 _Terrain following_ enables a vehicle to automatically maintain a relatively constant height above ground level when traveling at low altitudes.
 This is useful for avoiding obstacles and for maintaining constant height when flying over varied terrain (e.g. for aerial photography).
@@ -29,9 +29,7 @@ More precisely, the vehicle will use the available selected sources of altitude 
 
 Terrain following is enabled by setting [MPC_ALT_MODE](../advanced_config/parameter_reference.md#MPC_ALT_MODE) to `1`.
 
-<a id="terrain_hold"></a>
-
-## Terrain Hold
+## Terrain Hold {#terrain_hold}
 
 _Terrain hold_ uses a distance sensor to help a vehicle to better maintain a constant height above ground in altitude control modes, when horizontally stationary at low altitude.
 This allows a vehicle to avoid altitude changes due to barometer drift or excessive barometer interference from rotor wash.

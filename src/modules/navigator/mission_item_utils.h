@@ -40,6 +40,9 @@
 
 #include "navigation.h"
 
+/** Horizontal distance below which two mission points are considered coincident. */
+inline constexpr float kMissionPointToleranceM = 0.05f;
+
 inline bool mission_item_contains_position(const mission_item_s &item)
 {
 	return item.nav_cmd == NAV_CMD_WAYPOINT ||
