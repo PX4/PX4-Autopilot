@@ -153,9 +153,11 @@ private:
 					msg.latitude = static_cast<int32_t>(round(vehicle_gnss.receiver.latitude * 1e7));
 					msg.longitude = static_cast<int32_t>(round(vehicle_gnss.receiver.longitude * 1e7));
 
-					// altitude_geodetic
+					// altitude_geodetic: WGS84 ellipsoid height, -1000 if unknown
 					if (vehicle_gnss.receiver.fix_type >= 3) {
-						msg.altitude_geodetic = static_cast<float>(round(vehicle_gnss.receiver.altitude_msl)); // [m]
+						msg.altitude_geodetic = PX4_ISFINITE(vehicle_gnss.receiver.altitude_ellipsoid)
+									? static_cast<float>(round(vehicle_gnss.receiver.altitude_ellipsoid)) // [m]
+									: -1000.f;
 					}
 
 					msg.horizontal_accuracy = open_drone_id_translations::odidHorAccForEph(vehicle_gnss.receiver.eph);
