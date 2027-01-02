@@ -1425,7 +1425,7 @@ void SimulatorMavlink::run()
 	while (true) {
 
 		// wait for new mavlink messages to arrive
-		int pret = ::poll(&fds[0], fd_count, 1000);
+		int pret = ::poll(&fds[0], fd_count, fd_count > 0 ? 1000 : -1);
 
 		if (pret == 0) {
 			// Timed out.
@@ -1434,7 +1434,10 @@ void SimulatorMavlink::run()
 		}
 
 		if (pret < 0) {
-			PX4_ERR("poll error %d, %d", pret, errno);
+			if (errno != EINTR) {
+				PX4_ERR("poll error %d, %d", pret, errno);
+			}
+
 			continue;
 		}
 
@@ -1450,7 +1453,22 @@ void SimulatorMavlink::run()
 						handle_message(&msg);
 					}
 				}
+
+				continue;
 			}
+
+			if (len < 0 && (errno == EINTR || errno == EAGAIN || errno == EWOULDBLOCK)) {
+				continue;
+			}
+		}
+
+		if (_ip == InternetProtocol::TCP) {
+			PX4_ERR("Lost connection to the simulator, restart PX4 to connect again");
+
+			// At EOF the socket stays readable. Leave it open for the sender and wait in poll()
+			// without any descriptors until stop cancels this task. Returning would free the task
+			// ID for reuse while stop still refers to it through g_sim_task.
+			fd_count = 0;
 		}
 	}
 }
