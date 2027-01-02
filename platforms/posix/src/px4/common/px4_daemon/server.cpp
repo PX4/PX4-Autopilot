@@ -43,6 +43,7 @@
 #include <stdio.h>
 #include <unistd.h>
 #include <string.h>
+#include <memory>
 #include <string>
 #include <pthread.h>
 #include <poll.h>
@@ -140,7 +141,14 @@ Server::_server_main_trampoline(void *self)
 
 void Server::_pthread_key_destructor(void *arg)
 {
-	delete ((CmdThreadSpecificData *)arg);
+	auto *thread_data = static_cast<CmdThreadSpecificData *>(arg);
+
+	// A command can call pthread_exit() without returning to _handle_client().
+	if (thread_data->thread_stdout != nullptr) {
+		_cleanup(thread_data);
+	}
+
+	delete thread_data;
 }
 
 void
@@ -191,18 +199,18 @@ Server::_server_main()
 				setvbuf(thread_stdout, nullptr, _IOLBF, BUFSIZ);
 
 				// Start a new thread to handle the client.
-				CmdThreadSpecificData *thread_data = new CmdThreadSpecificData;
+				auto thread_data = std::make_unique<CmdThreadSpecificData>();
 				thread_data->thread_stdout = thread_stdout;
 				pthread_t thread;
-				int ret = pthread_create(&thread, nullptr, Server::_handle_client, thread_data);
+				int ret = pthread_create(&thread, nullptr, Server::_handle_client, thread_data.get());
 
 				if (ret != 0) {
 					PX4_ERR("could not start pthread (%i)", ret);
-					delete thread_data;
 					fclose(thread_stdout);
 
 				} else {
-					_fd_to_thread[client] = thread_data;
+					// The command thread owns the data. It must take this lock in _cleanup() before it exits.
+					_fd_to_thread[client] = thread_data.release();
 
 					// We won't join the thread, so detach to automatically release resources at its end
 					pthread_detach(thread);
@@ -253,7 +261,13 @@ void
 {
 	// We register thread specific data. This is used for PX4_INFO (etc.) log calls.
 	CmdThreadSpecificData *thread_data = static_cast<CmdThreadSpecificData *>(arg);
-	(void)pthread_setspecific(_instance->_key, (void *)thread_data);
+	int ret = pthread_setspecific(_instance->_key, thread_data);
+
+	if (ret != 0) {
+		PX4_ERR("could not set command thread data (%i)", ret);
+		_pthread_key_destructor(thread_data);
+		return nullptr;
+	}
 
 	FILE *out = thread_data->thread_stdout;
 	int fd = fileno(out);
@@ -309,6 +323,7 @@ void
 Server::_cleanup(CmdThreadSpecificData *thread_data)
 {
 	FILE *out = thread_data->thread_stdout;
+	thread_data->thread_stdout = nullptr;
 	int fd = fileno(out);
 
 	_instance->_lock();
