@@ -43,6 +43,7 @@
 #pragma once
 
 #include <stdbool.h>
+#include <px4_boardconfig.h>
 
 #if defined(__PX4_NUTTX)
 typedef int px4_task_t;
@@ -207,7 +208,7 @@ __EXPORT int px4_prctl(int option, const char *arg2, px4_task_t pid);
  * See if this thread runs a command for a px4-* client that has disconnected, e.g. because of Ctrl+C.
  * A command that runs until the user stops it needs to end then.
  */
-#if defined(__PX4_POSIX) && !defined(__PX4_QURT) && !defined(__PX4_ROS2) && !defined(__PX4_ZEPHYR)
+#if defined(CONFIG_PLATFORM_POSIX)
 __EXPORT bool px4_client_disconnected(void);
 #else
 static inline bool px4_client_disconnected(void) { return false; }
