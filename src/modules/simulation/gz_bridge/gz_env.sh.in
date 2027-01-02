@@ -34,6 +34,42 @@ if [ -n "${PX4_GZ_SCRIPT}" ]; then
 	gz() {
 		ruby "${PX4_GZ_SCRIPT}" "$@"
 	}
+
+	# sdformat accepts gz:policies without an xmlns declaration. Parse those names literally.
+	# Gazebo reads the first policies block. Keep any other settings in that block.
+	gz_prepare_world() {
+		python -I -c '
+import sys
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from xml.dom.expatbuilder import parse
+
+def children(node, tag):
+    return [c for c in node.childNodes if c.nodeType == c.ELEMENT_NODE and c.tagName == tag]
+
+source, output = map(Path, sys.argv[1:])
+if output.exists() and source.samefile(output):
+    sys.exit("Refusing to overwrite the source world")
+doc = parse(str(source), namespaces=False)
+worlds = children(doc.documentElement, "world")
+if not worlds:
+    sys.exit("No world in " + str(source))
+for world in worlds:
+    policies = children(world, "gz:policies")
+    policy = policies[0] if policies else world.appendChild(doc.createElement("gz:policies"))
+    # sdformat checks an attribute before a child of the same name.
+    if policy.hasAttribute("parallel_postupdates"):
+        policy.removeAttribute("parallel_postupdates")
+    for child in children(policy, "parallel_postupdates"):
+        policy.removeChild(child)
+    policy.appendChild(doc.createElement("parallel_postupdates")).appendChild(doc.createTextNode("false"))
+
+with TemporaryDirectory(dir=output.parent) as directory:
+    copy = Path(directory) / "world.sdf"
+    copy.write_bytes(doc.toxml(encoding="UTF-8"))
+    copy.replace(output)
+' "$1" "$2"
+	}
 else
 	export GZ_SIM_RESOURCE_PATH=$GZ_SIM_RESOURCE_PATH:$PX4_GZ_MODELS:$PX4_GZ_WORLDS
 	export GZ_SIM_SYSTEM_PLUGIN_PATH=$GZ_SIM_SYSTEM_PLUGIN_PATH:$PX4_GZ_PLUGINS
