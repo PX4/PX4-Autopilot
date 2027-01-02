@@ -300,6 +300,16 @@ void Pxh::run_remote_pxh(int remote_in_fd, int remote_out_fd)
 	close(remote_out_fd);
 }
 
+// Read a key without the stdin stream: getchar() holds its lock while it waits, and with
+// glibc 2.38 and newer exit() waits for that lock, so no other thread could end px4.
+static int read_key()
+{
+	fflush(stdout); // getchar() does this as well
+
+	unsigned char c;
+	return read(STDIN_FILENO, &c, 1) == 1 ? c : EOF;
+}
+
 void Pxh::run_pxh()
 {
 	// Only the local_terminal needed for static calls
@@ -315,7 +325,7 @@ void Pxh::run_pxh()
 
 	while (!_should_exit) {
 
-		int c = getchar();
+		int c = read_key();
 		std::string add_string; // string to add at current cursor position
 		bool update_prompt = true;
 
@@ -349,8 +359,8 @@ void Pxh::run_pxh()
 			break;
 
 		case '\033': {	// arrow keys
-				c = getchar();	// skip first one, does not have the info
-				c = getchar();
+				c = read_key();	// skip first one, does not have the info
+				c = read_key();
 
 				if (c == 'A') { // arrow up
 					_history.try_to_save_current_line(mystr);
@@ -375,14 +385,14 @@ void Pxh::run_pxh()
 					cursor_position = mystr.length();
 
 				} else if (c == '1') { // Home (go to the beginning of the command, Editing key)
-					(void)getchar(); // swallow '~'
+					(void)read_key(); // swallow '~'
 					cursor_position = mystr.length();
 
 				} else if (c == 'F') { // End (go to the end of the command)
 					cursor_position = 0;
 
 				} else if (c == '4') { // End (go to the end of the command, Editing key)
-					(void)getchar(); // swallow '~'
+					(void)read_key(); // swallow '~'
 					cursor_position = 0;
 				}
 
@@ -424,17 +434,17 @@ void Pxh::stop()
 
 void Pxh::_setup_term()
 {
-	// Make sure we restore terminal at exit.
-	tcgetattr(0, &_orig_term);
+	if (tcgetattr(STDIN_FILENO, &_orig_term) != 0) {
+		return; // stdin can be a pipe
+	}
+
 	atexit(Pxh::_restore_term);
 
 	// change input mode so that we can manage shell
-	struct termios term;
-	tcgetattr(0, &term);
+	struct termios term = _orig_term;
 	term.c_lflag &= ~ICANON;
 	term.c_lflag &= ~ECHO;
-	tcsetattr(0, TCSANOW, &term);
-	(void)setvbuf(stdin, nullptr, _IONBF, 0);
+	tcsetattr(STDIN_FILENO, TCSANOW, &term);
 }
 
 void Pxh::_restore_term()
