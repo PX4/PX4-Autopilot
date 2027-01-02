@@ -200,6 +200,25 @@ CSV files from another directory can be plotted with the script directly (omit `
 python3 src/lib/tecs/plot_closed_loop.py /tmp/tecs -o /tmp/tecs/png
 ```
 
+## POSIX Conformance Tests {#posix_conformance}
+
+SITL relies on the operating system to behave as POSIX describes, for example when threads wait, sockets close, or a file does not exist.
+The POSIX conformance tests check this on Linux, macOS and Windows.
+On Linux and macOS they test the functions of the operating system, and on Windows they test the [Windows POSIX layer](../dev_setup/dev_env_windows_native_maintenance.md#architecture) of PX4.
+
+`make tests` includes them.
+You can also build and run them without the rest of PX4:
+
+```sh
+cmake -S platforms/posix/test/conformance -B build/posix_conformance -G Ninja
+cmake --build build/posix_conformance
+ctest --test-dir build/posix_conformance
+```
+
+Every system differs from POSIX in some places, and the tests allow for these differences.
+They are listed in [reference_gaps.h](https://github.com/PX4/PX4-Autopilot/blob/main/platforms/posix/test/conformance/reference_gaps.h) (Linux and macOS) and [known_limits.h](https://github.com/PX4/PX4-Autopilot/blob/main/platforms/posix/test/conformance/known_limits.h) (Windows).
+If a test fails because your system has another difference, add it there.
+
 ## Fuzz Testing
 
 Fuzz tests are a generalised form of unit test that ensures code is robust against any input.

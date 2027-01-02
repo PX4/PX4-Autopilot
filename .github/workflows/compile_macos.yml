@@ -74,6 +74,12 @@ jobs:
     - name: Build px4_fmu-v5_default
       run: make px4_fmu-v5_default
 
+    - name: Run the POSIX conformance tests
+      run: |
+        cmake -S platforms/posix/test/conformance -B build/conformance -G Ninja -DCMAKE_BUILD_TYPE=Release
+        cmake --build build/conformance
+        ctest --test-dir build/conformance --output-on-failure
+
     # Only non-PR runs save: the 10 GB Actions cache cannot hold an entry for
     # every PR run, and PRs restore from main's newest entry anyway.
     - name: Cache - Stats
