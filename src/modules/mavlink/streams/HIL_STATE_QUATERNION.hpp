@@ -34,6 +34,13 @@
 #ifndef HIL_STATE_QUATERNION_HPP
 #define HIL_STATE_QUATERNION_HPP
 
+#include <lib/geo/geo.h>
+
+#include <uORB/topics/vehicle_angular_velocity.h>
+#include <uORB/topics/vehicle_attitude.h>
+#include <uORB/topics/vehicle_global_position.h>
+#include <uORB/topics/vehicle_local_position.h>
+
 class MavlinkStreamHILStateQuaternion : public MavlinkStream
 {
 public:
@@ -99,9 +106,9 @@ private:
 			msg.vz = lpos.vz * 1e2f;
 			msg.ind_airspeed = 0;
 			msg.true_airspeed = 0;
-			msg.xacc = lpos.ax;
-			msg.yacc = lpos.ay;
-			msg.zacc = lpos.az;
+			msg.xacc = lpos.ax * 1000.f / CONSTANTS_ONE_G;
+			msg.yacc = lpos.ay * 1000.f / CONSTANTS_ONE_G;
+			msg.zacc = lpos.az * 1000.f / CONSTANTS_ONE_G;
 
 			mavlink_msg_hil_state_quaternion_send_struct(_mavlink->get_channel(), &msg);
 
