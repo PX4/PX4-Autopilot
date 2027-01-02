@@ -16,8 +16,65 @@ export PX4_GZ_WORLDS=@PX4_SOURCE_DIR@/Tools/simulation/gz/worlds
 export PX4_GZ_PLUGINS=@PX4_BINARY_DIR@/src/modules/simulation/gz_plugins
 export PX4_GZ_SERVER_CONFIG=@PX4_SOURCE_DIR@/src/modules/simulation/gz_bridge/server.config
 
-export GZ_SIM_RESOURCE_PATH=$GZ_SIM_RESOURCE_PATH:$PX4_GZ_MODELS:$PX4_GZ_WORLDS
-export GZ_SIM_SYSTEM_PLUGIN_PATH=$GZ_SIM_SYSTEM_PLUGIN_PATH:$PX4_GZ_PLUGINS
+# Windows: gz is a Ruby script, and CMake fills in where it is. Elsewhere this is empty.
+PX4_GZ_SCRIPT=@PX4_GZ_SCRIPT@
+
+if [ -n "${PX4_GZ_SCRIPT}" ]; then
+	# Gazebo splits its path lists at ';' on Windows (C:/ paths contain ':').
+	# gz sim hands GZ_SIM_RESOURCE_PATH on to sdformat as SDF_PATH, which
+	# sdformat 14 still splits at ':', so that only its last entry resolves
+	# the model:// includes (as a path on the current drive): models last.
+	export GZ_SIM_RESOURCE_PATH="$GZ_SIM_RESOURCE_PATH;$PX4_GZ_WORLDS;$PX4_GZ_MODELS"
+	export GZ_SIM_SYSTEM_PLUGIN_PATH="$GZ_SIM_SYSTEM_PLUGIN_PATH;$PX4_GZ_PLUGINS"
+
+	# With PX4_SH, the sh.exe of Git or MSYS2 runs this. It would turn the
+	# names of topics and services into Windows paths.
+	export MSYS_NO_PATHCONV=1 MSYS2_ARG_CONV_EXCL="*"
+
+	gz() {
+		ruby "${PX4_GZ_SCRIPT}" "$@"
+	}
+
+	# sdformat accepts gz:policies without an xmlns declaration. Parse those names literally.
+	# Gazebo reads the first policies block. Keep any other settings in that block.
+	gz_prepare_world() {
+		python -I -c '
+import sys
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from xml.dom.expatbuilder import parse
+
+def children(node, tag):
+    return [c for c in node.childNodes if c.nodeType == c.ELEMENT_NODE and c.tagName == tag]
+
+source, output = map(Path, sys.argv[1:])
+if output.exists() and source.samefile(output):
+    sys.exit("Refusing to overwrite the source world")
+doc = parse(str(source), namespaces=False)
+worlds = children(doc.documentElement, "world")
+if not worlds:
+    sys.exit("No world in " + str(source))
+for world in worlds:
+    policies = children(world, "gz:policies")
+    policy = policies[0] if policies else world.appendChild(doc.createElement("gz:policies"))
+    # sdformat checks an attribute before a child of the same name.
+    if policy.hasAttribute("parallel_postupdates"):
+        policy.removeAttribute("parallel_postupdates")
+    for child in children(policy, "parallel_postupdates"):
+        policy.removeChild(child)
+    policy.appendChild(doc.createElement("parallel_postupdates")).appendChild(doc.createTextNode("false"))
+
+with TemporaryDirectory(dir=output.parent) as directory:
+    copy = Path(directory) / "world.sdf"
+    copy.write_bytes(doc.toxml(encoding="UTF-8"))
+    copy.replace(output)
+' "$1" "$2"
+	}
+else
+	export GZ_SIM_RESOURCE_PATH=$GZ_SIM_RESOURCE_PATH:$PX4_GZ_MODELS:$PX4_GZ_WORLDS
+	export GZ_SIM_SYSTEM_PLUGIN_PATH=$GZ_SIM_SYSTEM_PLUGIN_PATH:$PX4_GZ_PLUGINS
+fi
+
 export GZ_SIM_SERVER_CONFIG_PATH=$PX4_GZ_SERVER_CONFIG
 
 # macOS: dyld does not search /opt/homebrew/lib by default. Many
@@ -27,7 +84,7 @@ export GZ_SIM_SERVER_CONFIG_PATH=$PX4_GZ_SERVER_CONFIG
 # and preserve any existing value the user has set. With the Gazebo
 # environment from Tools/setup/macos/pixi.toml loaded, its lib dir goes
 # first, so a leftover Homebrew Gazebo is never loaded next to it.
-if [ "$(uname)" = "Darwin" ]; then
+if [ -z "${PX4_GZ_SCRIPT}" ] && [ "$(uname)" = "Darwin" ]; then
 	# Load the Gazebo environment from Tools/setup/macos/pixi.toml when the
 	# venv that normally loads it was not activated, so gz is on PATH.
 	if [ -z "$CONDA_PREFIX" ] && [ -f "@PX4_SOURCE_DIR@/.venv/bin/px4-gz-env.sh" ]; then

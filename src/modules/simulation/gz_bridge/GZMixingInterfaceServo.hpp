@@ -35,7 +35,7 @@
 
 #include <lib/mixer_module/mixer_module.hpp>
 
-#include <gz/transport.hh>
+#include <gz/transport/Node.hh>
 #include <px4_platform_common/module_params.h>
 
 // GZBridge mixing class for Servos.

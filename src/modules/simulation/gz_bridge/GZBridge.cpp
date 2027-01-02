@@ -69,15 +69,10 @@ int GZBridge::init()
 		return PX4_ERROR;
 	}
 
-	// We must wait for clock before subscribing to other topics. This is because
-	// if we publish a 0 timestamp it screws up the EKF.
-	while (1) {
-		px4_usleep(25000);
-
-		if (_realtime_clock_set) {
-			px4_usleep(25000);
-			break;
-		}
+	// Sensor timestamps must be nonzero before the EKF starts receiving samples.
+	if (!waitForClock(60_s)) {
+		PX4_ERR("timed out waiting for the clock of Gazebo world %s", _world_name.c_str());
+		return PX4_ERROR;
 	}
 
 	if (!subscribePoseInfo(true)) {
@@ -198,6 +193,38 @@ void GZBridge::Run()
 	}
 
 	ScheduleDelayed(10_ms);
+}
+
+bool GZBridge::waitForClock(hrt_abstime timeout) const
+{
+	// A paused world cannot wake a lockstep sleep, even after the first clock message.
+	const auto host_time = []() {
+		struct timespec ts {};
+		system_clock_gettime(CLOCK_MONOTONIC, &ts);
+		return ts_to_abstime(&ts);
+	};
+
+	const hrt_abstime start = host_time();
+	hrt_abstime first_tick = 0;
+
+	while (host_time() - start < timeout) {
+		if (_realtime_clock_set.load()) {
+			// The first message sets only CLOCK_REALTIME. Wait for 25 ms of advancing
+			// PX4 time. In lockstep, later Gazebo messages drive this clock.
+			const hrt_abstime now = hrt_absolute_time();
+
+			if (first_tick == 0 || now < first_tick) {
+				first_tick = now;
+
+			} else if (now - first_tick >= 25_ms) {
+				return true;
+			}
+		}
+
+		system_usleep(1_ms);
+	}
+
+	return false;
 }
 
 bool GZBridge::subscribeClock(bool required)
@@ -478,10 +505,10 @@ void GZBridge::clockCallback(const gz::msgs::Clock &msg)
 	ts.tv_sec = msg.sim().sec();
 	ts.tv_nsec = msg.sim().nsec();
 
-	if (!_realtime_clock_set) {
+	if (!_realtime_clock_set.load()) {
 		// Set initial real time clock at startup
 		px4_clock_settime(CLOCK_REALTIME, &ts);
-		_realtime_clock_set = true;
+		_realtime_clock_set.store(true);
 
 	} else {
 		// Keep monotonic clock synchronized

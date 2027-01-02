@@ -164,8 +164,9 @@ Wine alone is not enough, because it does not behave like Windows in every detai
 The [MAVSDK integration tests](../test_and_ci/integration_testing_mavsdk.md) fly PX4 on Windows and with Wine too.
 
 In CI, the [Windows workflow](https://github.com/PX4/PX4-Autopilot/blob/main/.github/workflows/compile_windows.yml) builds `px4.exe` on Linux for each pull request that changes PX4 code, and flies it with Wine.
-If the pull request changes the POSIX platform or the build system, the workflow also builds PX4 with each compiler on Windows, and flies on both systems.
+If the pull request changes the POSIX platform or the build system, the workflow also builds PX4 with each compiler on Windows, flies on both systems and checks that PX4 receives sensor data from [Gazebo Harmonic](../dev_setup/dev_env_windows_native.md#gazebo) on Windows.
 It does the same on `main`, and every Monday with all flight tests and the newest version of Wine.
+If only the Gazebo code, `px4-rc.gzsim`, the models in `Tools/simulation/gz` or the `4001_gz_x500` airframe change, the workflow runs the Gazebo check alongside the build and flight with Wine.
 Maintainers can run all flight tests for any branch: select **Actions > Windows build > Run workflow**.
 
 The workflow sets PX4 up with the same commands as the [setup guide](../dev_setup/dev_env_windows_native.md), so change them in both places.

@@ -41,6 +41,22 @@ std::string program_path()
 	return program;
 }
 
+/**
+ * What the startup script leaves running in the background, such as Gazebo, ends with this process, however
+ * that ends: Windows then closes the last handle of the job. On other systems Ctrl+C reaches all of them.
+ */
+void end_children_with_this_process()
+{
+	const HANDLE job = CreateJobObjectW(nullptr, nullptr);
+	JOBOBJECT_EXTENDED_LIMIT_INFORMATION limits{};
+	limits.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+
+	// If this fails, for example because a job around this process forbids it, they go on running
+	if (job != nullptr && SetInformationJobObject(job, JobObjectExtendedLimitInformation, &limits, sizeof(limits))) {
+		AssignProcessToJobObject(job, GetCurrentProcess());
+	}
+}
+
 } // namespace
 
 int main(int argc, char **argv)
@@ -50,6 +66,10 @@ int main(int argc, char **argv)
 
 	if (argc > 0) {
 		argv[0] = &program[0];
+	}
+
+	if (!is_client) {
+		end_children_with_this_process();
 	}
 
 	// All arguments of the server that have a backslash are paths. Those of a client belong to a module

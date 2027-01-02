@@ -139,10 +139,16 @@ if (gz-transport_FOUND)
 		endforeach()
 	endforeach()
 
+	# Windows: gz is a Ruby script without an ending, which only a POSIX shell finds on PATH
+	if(WIN32)
+		find_file(PX4_GZ_SCRIPT gz PATHS ENV PATH NO_DEFAULT_PATH REQUIRED)
+	endif()
+
 	# Setup the environment variables: PX4_GZ_MODELS, PX4_GZ_WORLDS, GZ_SIM_RESOURCE_PATH
 	# @ONLY disables ${VAR} substitution so that shell $VAR references in the
-	# template are passed through untouched.
-	configure_file(gz_env.sh.in ${PX4_BINARY_DIR}/gz_env.sh @ONLY)
+	# template are passed through untouched. A shell script keeps LF line endings,
+	# also on Windows, where configure_file would write CRLF.
+	configure_file(gz_env.sh.in ${PX4_BINARY_DIR}/gz_env.sh @ONLY NEWLINE_STYLE UNIX)
 
 else()
 	# Fallback targets with helpful error messages when Gazebo deps are missing.
@@ -151,13 +157,19 @@ else()
 	file(GLOB gz_worlds ${PX4_SOURCE_DIR}/Tools/simulation/gz/worlds/*.sdf)
 	file(GLOB gz_airframes ${PX4_SOURCE_DIR}/ROMFS/px4fmu_common/init.d-posix/airframes/*_gz_*)
 
+	if(WIN32)
+		set(gz_instructions "https://docs.px4.io/main/en/dev_setup/dev_env_windows_native#gazebo")
+	else()
+		set(gz_instructions "https://gazebosim.org/docs/harmonic/install_ubuntu/")
+	endif()
+
 	foreach(gz_airframe IN LISTS gz_airframes)
 		set(model_name)
 		string(REGEX REPLACE ".*_gz_" "" model_name ${gz_airframe})
 
 		add_custom_target(gz_${model_name}
 			COMMAND ${CMAKE_COMMAND} -E echo "ERROR: Gazebo simulation dependencies not found!"
-			COMMAND ${CMAKE_COMMAND} -E echo "  - For installation instructions, see: https://gazebosim.org/docs/harmonic/install_ubuntu/"
+			COMMAND ${CMAKE_COMMAND} -E echo "  - For installation instructions, see: ${gz_instructions}"
 			COMMAND ${CMAKE_COMMAND} -E false
 			VERBATIM
 		)
@@ -168,7 +180,7 @@ else()
 			if(NOT world_name STREQUAL "default")
 				add_custom_target(gz_${model_name}_${world_name}
 					COMMAND ${CMAKE_COMMAND} -E echo "ERROR: Gazebo simulation dependencies not found!"
-					COMMAND ${CMAKE_COMMAND} -E echo "  - For installation instructions, see: https://gazebosim.org/docs/harmonic/install_ubuntu/"
+					COMMAND ${CMAKE_COMMAND} -E echo "  - For installation instructions, see: ${gz_instructions}"
 					COMMAND ${CMAKE_COMMAND} -E false
 					VERBATIM
 				)

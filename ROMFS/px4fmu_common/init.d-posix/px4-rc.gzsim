@@ -17,7 +17,9 @@ param set-default SENS_GNSS1_DELAY 0
 
 # Enforce minimum gz version as Harmonic (gz-sim8)
 MIN_GZ_VERSION="8.0.0"
-GZ_SIM_VERSION=$(gz sim --versions 2>/dev/null | head -n 1 | tr -d ' ')
+# (cr: on Windows, gz ends its output lines with \r\n)
+cr=$(printf '\r')
+GZ_SIM_VERSION=$(gz sim --versions 2>/dev/null | head -n 1 | tr -d " ${cr}")
 
 if [ -z "$GZ_SIM_VERSION" ]; then
 	echo "ERROR [init] Gazebo gz sim not found. Please install gz-harmonic"
@@ -46,14 +48,28 @@ fi
 if [ -z "${PX4_GZ_STANDALONE}" ]; then
 
 	# Look for an already running world
-	gz_world=$( ${gz_command} topic -l | grep -m 1 -e "^/world/.*/clock" | sed 's/\/world\///g; s/\/clock//g' )
+	gz_world=$( ${gz_command} topic -l | grep -m 1 -e "^/world/.*/clock" | sed 's/\/world\///g; s/\/clock//g' | tr -d "${cr}" )
 
 	# shellcheck disable=SC2153
 	if [ -z "${gz_world}" ] && [ -n "${PX4_GZ_WORLD}" ]; then
 
 		echo "INFO  [init] Starting gazebo with world: ${PX4_GZ_WORLDS}/${PX4_GZ_WORLD}.sdf"
 
-		${gz_command} ${gz_sub_command} --verbose=${GZ_VERBOSE:=1} -r -s "${PX4_GZ_WORLDS}/${PX4_GZ_WORLD}.sdf" &
+		gz_world_file="${PX4_GZ_WORLDS}/${PX4_GZ_WORLD}.sdf"
+
+		# Windows: when a vehicle joins a running world, gz-sim 8 ends its threads for PostUpdate() and starts new ones. They
+		# all write to the console of gz-common 5 at once, which is not thread-safe, and the server can crash. In this copy
+		# of the world it calls PostUpdate() without threads (gz-sim 8.14 and later).
+		if [ -n "${PX4_GZ_SCRIPT}" ]; then
+			gz_world_copy=".px4-gz-${px4_instance}.sdf"
+			if ! gz_prepare_world "${gz_world_file}" "${gz_world_copy}"; then
+				echo "ERROR [init] Cannot prepare Gazebo world ${gz_world_file}"
+				exit 1
+			fi
+			gz_world_file="${gz_world_copy}"
+		fi
+
+		${gz_command} ${gz_sub_command} --verbose=${GZ_VERBOSE:=1} -r -s "${gz_world_file}" &
 
 		if [ -z "${HEADLESS}" ]; then
 			echo "INFO  [init] Starting gz gui"
@@ -74,7 +90,7 @@ fi
 # In standalone mode the world name is not known yet, so discover it from the running gz instance via the clock topic
 check_scene_info() {
 	if [ -z "${PX4_GZ_WORLD}" ]; then
-		PX4_GZ_WORLD=$( ${gz_command} topic -l 2>/dev/null | grep -m 1 -e "^/world/.*/clock" | sed 's/\/world\///g; s/\/clock//g' )
+		PX4_GZ_WORLD=$( ${gz_command} topic -l 2>/dev/null | grep -m 1 -e "^/world/.*/clock" | sed 's/\/world\///g; s/\/clock//g' | tr -d "${cr}" )
 		[ -z "${PX4_GZ_WORLD}" ] && return 1
 	fi
 	SERVICE_INFO=$(${gz_command} service -i --service "/world/${PX4_GZ_WORLD}/scene/info" 2>&1)

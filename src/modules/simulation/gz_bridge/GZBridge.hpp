@@ -71,7 +71,7 @@
 
 #include <gz/math.hh>
 #include <gz/msgs.hh>
-#include <gz/transport.hh>
+#include <gz/transport/Node.hh>
 
 #include <gz/msgs/imu.pb.h>
 #include <gz/msgs/fluid_pressure.pb.h>
@@ -113,6 +113,7 @@ private:
 
 	void Run() override;
 
+	bool waitForClock(hrt_abstime timeout) const;
 	bool subscribeClock(bool required);
 	bool subscribePoseInfo(bool required);
 	bool subscribeImu(bool required);
@@ -210,7 +211,7 @@ private:
 
 	float _temperature{15.0f}; // default temperature in Celsius
 
-	bool _realtime_clock_set{false};
+	px4::atomic<bool> _realtime_clock_set{false};
 	gz::transport::Node _node;
 
 	// GPS noise model
