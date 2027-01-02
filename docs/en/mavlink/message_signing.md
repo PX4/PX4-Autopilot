@@ -82,7 +82,8 @@ If the file exists and contains a non-zero key or timestamp, signing is activate
 
 ::: info
 The timestamp in the file is set when `SETUP_SIGNING` is received.
-A graceful shutdown also writes the current timestamp back, but in practice most vehicles are powered off by pulling the battery, so the on-disk timestamp will typically remain at the value from the last key provisioning.
+After that, PX4 replaces it with the time of the latest signed message, as soon as that is more than 10 seconds newer (see [Replay protection](#replay-protection)).
+Without a key, PX4 does not write the file.
 :::
 
 ::: info
@@ -98,13 +99,15 @@ Note that this requires physical access to the vehicle.
 2. The `/mavlink/` directory is created if it doesn't exist.
 3. The `mavlink-signing-key.bin` file is opened if it exists.
 4. If a valid key is found (non-zero key or timestamp), signing is activated: the signing struct is wired into the MAVLink library and outgoing messages are signed.
-5. If no valid key is found, the signing struct is left disconnected, and the MAVLink library operates with zero signing overhead.
+   PX4 adds the 10-second restart margin to the stored timestamp.
+   If the [signing clock](#signing-clock) is later, PX4 uses that time instead.
+5. If no valid key is found, the signing struct is left disconnected, and the MAVLink library does not sign messages.
 
 ### Outgoing Messages
 
 When signing is active (valid key present), the `MAVLINK_SIGNING_FLAG_SIGN_OUTGOING` flag is set, which causes the MAVLink library to automatically append a [SHA-256 based signature](https://mavlink.io/en/guide/message_signing.html#signature) to every outgoing MAVLink 2 message.
 
-When no key is present, signing is completely bypassed with no CPU or bandwidth overhead.
+When no key is present, outgoing messages have no signature.
 
 ### Incoming Messages
 
@@ -159,6 +162,56 @@ This is intentional: any MAVLink-based recovery mechanism would also be availabl
 Physical access to the SD card or debug port is required.
 :::
 
+### Signing clock
+
+PX4 samples the system clock once before the first MAVLink receiver starts.
+It uses that UTC time if it can be represented in [MAVLink signing timestamps](https://mavlink.io/en/guide/message_signing.html#timestamp).
+Later `SYSTEM_TIME` messages do not set the signing clock.
+
+PX4 also checks UTC from a recent 3D or better fix on the selected GPS receiver.
+A blended position has no receiver ID, so PX4 cannot use it as a time source.
+A new fix can advance the clock but cannot move it backwards.
+All links share this clock, including USB links opened after a fix is lost.
+Without a valid time source, PX4 still uses the saved timestamp and its 10-second restart margin.
+
+A ground station that uses its own clock should have the correct UTC time.
+The MAVLink library checks that the first signed message from each sender on a link is no more than one minute behind PX4.
+The [restart check](#replay-protection) still applies even if the clock is behind the stored timestamp.
+
+### Replay protection
+
+Every signed message contains the time when it was signed.
+PX4 rejects a message that is not newer than the last one from the same sender.
+
+To keep this protection after a reboot or power loss, PX4 stores the time of the latest signed message in the [key file](#key-storage), as soon as that is more than 10 seconds newer than the stored time.
+After a restart, signed messages must be more than 10 seconds newer than the stored time and pass the signing clock check.
+
+A recorded message can still be accepted in these cases:
+
+- **PX4 never received it**, for example because PX4 was off or out of range.
+  It can be replayed until PX4 receives a newer message from the same sender on the same link.
+- **PX4 could not write the key file.**
+  PX4 reports `MAVLink signing: key file not saved, check SD card` and keeps trying.
+  Until that works, messages since the last successful write can be replayed after a reboot.
+- **It is from before an update** from a PX4 version that does not store the time.
+  Reboot once after a ground station with the key has been connected, or provision a new key.
+- **Its key is used again**, after another key or after signing was disabled.
+  Always provision a new key.
+
+A ground station has to sign with a time that PX4 accepts:
+
+- _QGroundControl_ and MAVSDK use the time of PX4 if it is later than their own clock, as the [MAVLink signing specification](https://mavlink.io/en/guide/message_signing.html#timestamp) asks.
+  PX4 accepts their commands right after a reboot.
+- If a ground station only uses its own clock, PX4 ignores its commands until this clock is more than 10 seconds past the stored time.
+  After a quick reboot this can take a few seconds even if the clock is correct.
+
+Give each ground station its own system ID, because PX4 compares the times of all messages with the same IDs.
+
+If PX4 reports `MAVLink signing: change not saved, try again`, the new key is lost at the next reboot, and the old one is back.
+
+If a sender had a wrong clock, the stored time can be far ahead of the real time, and PX4 then rejects senders with the right time.
+To go back, correct that clock, [delete the key file and reboot](#lost-key-recovery), and provision a new key.
+
 ### Other considerations
 
 - **Initial key provisioning**: When no key is provisioned, `SETUP_SIGNING` is accepted unsigned on any link.
@@ -167,9 +220,6 @@ Physical access to the SD card or debug port is required.
 - **Key not exposed via parameters**: The secret key is stored in a separate file on the SD card, not as a MAVLink parameter, so it cannot be read back through the parameter protocol.
 - **SD card access**: Anyone with physical access to the SD card can read or modify the `mavlink-signing-key.bin` file, or remove the card entirely to disable signing.
   Ensure physical security of the vehicle if signing is used as a security control.
-- **Replay protection**: The MAVLink signing protocol includes a timestamp that prevents replay attacks.
-  The on-disk timestamp is updated when a new key is provisioned via `SETUP_SIGNING`.
-  A graceful shutdown also persists the current timestamp, but since most vehicles are powered off by pulling the battery, the on-disk timestamp will typically remain at the value from the last key provisioning on reboot.
 - **No encryption**: Message signing provides **authentication and integrity only**.
   Messages are still sent in plaintext.
   An eavesdropper can read all message contents (telemetry, commands, parameters, missions) but cannot forge or modify them without the key.
@@ -183,6 +233,7 @@ Physical access to the SD card or debug port is required.
 | Eavesdropping                                         | Messages are not encrypted                                              |
 | SD card extraction                                    | Key file is readable by anyone with physical access                     |
 | Spoofed `HEARTBEAT`/`RADIO_STATUS`/`ADSB`/`COLLISION` | These are allowlisted unsigned (traffic only on traffic receiver links) |
+| Replay of messages that PX4 never received            | For example sent while PX4 was off or out of range                      |
 | Lost key without SD card access                       | Requires SWD reflash                                                    |
 | Key rotation                                          | No automatic mechanism; manual re-provisioning required                 |
 | In-flight key changes                                 | `SETUP_SIGNING` rejected while armed                                    |

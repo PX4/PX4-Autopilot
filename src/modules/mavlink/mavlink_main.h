@@ -75,6 +75,7 @@
 #include <uORB/SubscriptionInterval.hpp>
 #include <uORB/topics/parameter_update.h>
 #include <uORB/topics/radio_status.h>
+#include <uORB/topics/sensor_gps.h>
 #include <uORB/topics/telemetry_status.h>
 #include <uORB/topics/vehicle_command.h>
 #include <uORB/topics/vehicle_command_ack.h>
@@ -536,6 +537,8 @@ public:
 
 	bool accept_unsigned(uint32_t message_id) { return _sign_control.accept_unsigned(message_id, _mode == MAVLINK_MODE_UAVIONIX); }
 	bool is_signing_active() const { return _sign_control.is_signing_active(); }
+	uint64_t begin_signature_check() { return _sign_control.begin_signature_check(); }
+	void end_signature_check(uint64_t own_timestamp) { _sign_control.end_signature_check(own_timestamp, get_buffer()); }
 	void set_signing_key_dirty() { _signing_key_dirty.store(true); }
 	void check_signing_key_dirty();
 
@@ -543,7 +546,7 @@ public:
 private:
 	MavlinkReceiver 	_receiver;
 
-	MavlinkSignControl	_sign_control{};
+	MavlinkSignControl	_sign_control;
 
 	int			_instance_id{-1};
 	int			_task_id{-1};
@@ -778,6 +781,14 @@ private:
 	bool set_channel();
 
 	bool set_instance_id();
+
+	/**
+	 * Store the time of the latest signed message, see MavlinkSignControl::save_timestamp().
+	 * @return false if a failure to save it has to be reported
+	 */
+	bool save_signing_timestamp();
+	void update_signing_clock();
+	uORB::Subscription _signing_gps_sub{ORB_ID(vehicle_gps_position)};
 
 	/**
 	 * Main mavlink task.
