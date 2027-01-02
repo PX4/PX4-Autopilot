@@ -182,6 +182,18 @@ void Mavlink::check_signing_key_dirty()
 	}
 }
 
+bool Mavlink::save_signing_timestamp()
+{
+	uint8_t key[MAVLINK_SECRET_KEY_LENGTH];
+
+	lock_send();
+	const uint64_t timestamp = _sign_control.get_latest_timestamp(key);
+	unlock_send();
+
+	// Without the lock, which the receiver thread needs for every byte: the SD card can take long.
+	return timestamp == 0 || MavlinkSignControl::save_timestamp(key, timestamp, hrt_absolute_time());
+}
+
 static bool accept_unsigned_callback(const mavlink_status_t *status, uint32_t message_id)
 {
 	// Use link_id to index directly: the callback fires on the instance's own
@@ -1246,6 +1258,10 @@ Mavlink::handle_message(const mavlink_message_t *msg)
 
 		case MavlinkSignControl::BLANK_KEY_REJECTED:
 			send_statustext_critical("MAVLink signing: blank key rejected");
+			break;
+
+		case MavlinkSignControl::KEY_NOT_SAVED:
+			send_statustext_critical("MAVLink signing: change not saved, try again");
 			break;
 
 		default:
@@ -2656,6 +2672,11 @@ Mavlink::task_main(int argc, char *argv[])
 		/* main loop */
 		px4_usleep(_main_loop_delay);
 
+		// Every loop, so that a newer message is saved before a reboot or power cut can make it valid again
+		if (!save_signing_timestamp()) {
+			mavlink_log_critical(&_mavlink_log_pub, "MAVLink signing: key file not saved, check SD card");
+		}
+
 		if (!should_transmit()) {
 			check_requested_subscriptions();
 			handleStatus();
@@ -2902,7 +2923,9 @@ void Mavlink::handleSerialPassthroughOutput()
 			PX4_DEBUG("handleSerialPassthroughOutput: sending %zu bytes", n);
 			msg.count  = n;
 			msg.device = device;
+			lock_send();
 			mavlink_msg_serial_control_send_struct(get_channel(), &msg);
+			unlock_send();
 		}
 	}
 
