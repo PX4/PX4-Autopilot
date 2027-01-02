@@ -92,5 +92,5 @@ px4_add_module(
 if(CONFIG_SENSORS_VEHICLE_MAGNETOMETER)
 	px4_add_unit_gtest(SRC mag_calibration_test.cpp LINKLIBS modules__commander)
 endif()
-px4_add_functional_gtest(SRC ModeManagementTest.cpp LINKLIBS modules__commander)
+px4_add_functional_gtest(SRC ModeManagementTest.cpp LINKLIBS modules__commander health_and_arming_checks)
 px4_add_functional_gtest(SRC HomePositionTest.cpp LINKLIBS modules__commander)

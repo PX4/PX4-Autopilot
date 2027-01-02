@@ -59,6 +59,41 @@ static int32_t readHash(int idx)
 	return value;
 }
 
+TEST(ModeManagementTest, PendingTerminationCannotBeOverridden)
+{
+	// GIVEN: an armed vehicle in an automatic mode. Force the requests so no health check can reject them.
+	vehicle_status_s status{};
+	status.nav_state = vehicle_status_s::NAVIGATION_STATE_AUTO_LOITER;
+	status.arming_state = vehicle_status_s::ARMING_STATE_ARMED;
+	HealthAndArmingChecks checks{nullptr, status};
+	UserModeIntention intention{status, checks, nullptr};
+	const auto request = [&intention](uint8_t mode) {
+		return intention.change(mode, ModeChangeSource::User, false, true);
+	};
+	ASSERT_TRUE(request(status.nav_state));
+
+	// WHEN: termination is accepted but nav_state still reflects the previous cycle
+	ASSERT_TRUE(request(vehicle_status_s::NAVIGATION_STATE_TERMINATION));
+
+	// THEN: a repeat is harmless, but neither the sticks nor an executor can replace termination
+	EXPECT_TRUE(request(vehicle_status_s::NAVIGATION_STATE_TERMINATION));
+	EXPECT_TRUE(intention.getHadModeChangeAndClear());
+	EXPECT_FALSE(request(vehicle_status_s::NAVIGATION_STATE_POSCTL));
+	EXPECT_FALSE(intention.change(vehicle_status_s::NAVIGATION_STATE_AUTO_LOITER, ModeChangeSource::ModeExecutor, false, true));
+	EXPECT_EQ(intention.get(), vehicle_status_s::NAVIGATION_STATE_TERMINATION);
+	EXPECT_FALSE(intention.getHadModeChangeAndClear());
+
+	// Disarming before the next cycle must keep the pending termination too.
+	status.arming_state = vehicle_status_s::ARMING_STATE_DISARMED;
+	intention.onDisarm();
+	EXPECT_FALSE(request(vehicle_status_s::NAVIGATION_STATE_POSCTL));
+	EXPECT_EQ(intention.get(), vehicle_status_s::NAVIGATION_STATE_TERMINATION);
+
+	// Once active, termination rejects all requests, including a repeat.
+	status.nav_state = vehicle_status_s::NAVIGATION_STATE_TERMINATION;
+	EXPECT_FALSE(request(vehicle_status_s::NAVIGATION_STATE_TERMINATION));
+}
+
 TEST(ModeManagementTest, Hashes)
 {
 	param_control_autosave(false);

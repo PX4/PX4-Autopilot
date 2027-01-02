@@ -3256,11 +3256,11 @@ void Commander::manualControlLossModeSwitch()
 		// Force the switch to Hold as a regular mode change (no failsafe, no alarming notification).
 		// force=true skips the mode availability check on purpose: if Hold cannot actually run (e.g. without a
 		// valid position estimate), the failsafe mode-fallback escalates from there (Hold -> Return -> Land/Descend/Terminate).
-		_user_mode_intention.change(vehicle_status_s::NAVIGATION_STATE_AUTO_LOITER, ModeChangeSource::User, false, true);
-
-		mavlink_log_info(&_mavlink_log_pub, "Manual control lost: switching to Hold\t");
-		events::send(events::ID("commander_rc_loss_hold_no_failsafe"), {events::Log::Info, events::LogInternal::Info},
-			     "Manual control lost: switching to Hold");
+		if (_user_mode_intention.change(vehicle_status_s::NAVIGATION_STATE_AUTO_LOITER, ModeChangeSource::User, false, true)) {
+			mavlink_log_info(&_mavlink_log_pub, "Manual control lost: switching to Hold\t");
+			events::send(events::ID("commander_rc_loss_hold_no_failsafe"), {events::Log::Info, events::LogInternal::Info},
+				     "Manual control lost: switching to Hold");
+		}
 	}
 
 	_manual_control_lost_prev = manual_control_lost;

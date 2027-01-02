@@ -66,8 +66,10 @@ bool UserModeIntention::change(uint8_t user_intended_nav_state, ModeChangeSource
 		}
 	}
 
-	// never allow to change out of termination state
-	allow_change &= _vehicle_status.nav_state != vehicle_status_s::NAVIGATION_STATE_TERMINATION;
+	// Stick override runs before Commander applies a termination requested in the previous cycle.
+	constexpr uint8_t termination = vehicle_status_s::NAVIGATION_STATE_TERMINATION;
+	allow_change &= _vehicle_status.nav_state != termination
+			&& (_user_intented_nav_state != termination || user_intended_nav_state == termination);
 
 	if (allow_change) {
 		_had_mode_change = true;
