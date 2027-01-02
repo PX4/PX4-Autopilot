@@ -45,6 +45,7 @@
 #include <sstream>
 #include <vector>
 #include <algorithm>
+#include <errno.h>
 #include <stdio.h>
 #include <poll.h>
 #include <fcntl.h>
@@ -300,16 +301,6 @@ void Pxh::run_remote_pxh(int remote_in_fd, int remote_out_fd)
 	close(remote_out_fd);
 }
 
-// Read a key without the stdin stream: getchar() holds its lock while it waits, and with
-// glibc 2.38 and newer exit() waits for that lock, so no other thread could end px4.
-static int read_key()
-{
-	fflush(stdout); // getchar() does this as well
-
-	unsigned char c;
-	return read(STDIN_FILENO, &c, 1) == 1 ? c : EOF;
-}
-
 void Pxh::run_pxh()
 {
 	// Only the local_terminal needed for static calls
@@ -323,6 +314,29 @@ void Pxh::run_pxh()
 
 	_print_prompt();
 
+	// getchar() holds the stdin lock while waiting. On glibc 2.38 and newer that
+	// prevents another thread from calling exit(), e.g. for px4-shutdown.
+	const auto read_key = [this]() -> int {
+		fflush(stdout); // Show the line as it is typed
+
+		while (!_should_exit)
+		{
+			unsigned char c;
+			const ssize_t n = read(STDIN_FILENO, &c, 1);
+
+			if (n == 1) {
+				return c;
+			}
+
+			if (n == 0 || errno != EINTR) {
+				// PX4 can run with stdin closed. Wait as in daemon mode without printing more prompts.
+				usleep(100000);
+			}
+		}
+
+		return EOF;
+	};
+
 	while (!_should_exit) {
 
 		int c = read_key();
@@ -331,7 +345,7 @@ void Pxh::run_pxh()
 
 		switch (c) {
 		case EOF:
-			break;
+			return;
 
 		case '\t':
 			_tab_completion(mystr);
