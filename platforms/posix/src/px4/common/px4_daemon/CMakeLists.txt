@@ -31,6 +31,8 @@
 #
 ############################################################################
 
+px4_add_functional_gtest(SRC pxh_test.cpp)
+
 px4_add_library(px4_daemon
 		pxh.cpp
 		history.cpp

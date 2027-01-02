@@ -45,6 +45,7 @@
 #include <sstream>
 #include <vector>
 #include <algorithm>
+#include <errno.h>
 #include <stdio.h>
 #include <poll.h>
 #include <fcntl.h>
@@ -313,15 +314,38 @@ void Pxh::run_pxh()
 
 	_print_prompt();
 
+	// getchar() holds the stdin lock while waiting. On glibc 2.38 and newer that
+	// prevents another thread from calling exit(), e.g. for px4-shutdown.
+	const auto read_key = [this]() -> int {
+		fflush(stdout); // Show the line as it is typed
+
+		while (!_should_exit)
+		{
+			unsigned char c;
+			const ssize_t n = read(STDIN_FILENO, &c, 1);
+
+			if (n == 1) {
+				return c;
+			}
+
+			if (n == 0 || errno != EINTR) {
+				// PX4 can run with stdin closed. Wait as in daemon mode without printing more prompts.
+				usleep(100000);
+			}
+		}
+
+		return EOF;
+	};
+
 	while (!_should_exit) {
 
-		int c = getchar();
+		int c = read_key();
 		std::string add_string; // string to add at current cursor position
 		bool update_prompt = true;
 
 		switch (c) {
 		case EOF:
-			break;
+			return;
 
 		case '\t':
 			_tab_completion(mystr);
@@ -349,8 +373,8 @@ void Pxh::run_pxh()
 			break;
 
 		case '\033': {	// arrow keys
-				c = getchar();	// skip first one, does not have the info
-				c = getchar();
+				c = read_key();	// skip first one, does not have the info
+				c = read_key();
 
 				if (c == 'A') { // arrow up
 					_history.try_to_save_current_line(mystr);
@@ -375,14 +399,14 @@ void Pxh::run_pxh()
 					cursor_position = mystr.length();
 
 				} else if (c == '1') { // Home (go to the beginning of the command, Editing key)
-					(void)getchar(); // swallow '~'
+					(void)read_key(); // swallow '~'
 					cursor_position = mystr.length();
 
 				} else if (c == 'F') { // End (go to the end of the command)
 					cursor_position = 0;
 
 				} else if (c == '4') { // End (go to the end of the command, Editing key)
-					(void)getchar(); // swallow '~'
+					(void)read_key(); // swallow '~'
 					cursor_position = 0;
 				}
 
@@ -424,17 +448,17 @@ void Pxh::stop()
 
 void Pxh::_setup_term()
 {
-	// Make sure we restore terminal at exit.
-	tcgetattr(0, &_orig_term);
+	if (tcgetattr(STDIN_FILENO, &_orig_term) != 0) {
+		return; // stdin can be a pipe
+	}
+
 	atexit(Pxh::_restore_term);
 
 	// change input mode so that we can manage shell
-	struct termios term;
-	tcgetattr(0, &term);
+	struct termios term = _orig_term;
 	term.c_lflag &= ~ICANON;
 	term.c_lflag &= ~ECHO;
-	tcsetattr(0, TCSANOW, &term);
-	(void)setvbuf(stdin, nullptr, _IONBF, 0);
+	tcsetattr(STDIN_FILENO, TCSANOW, &term);
 }
 
 void Pxh::_restore_term()
