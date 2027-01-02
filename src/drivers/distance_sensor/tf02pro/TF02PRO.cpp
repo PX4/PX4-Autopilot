@@ -125,6 +125,20 @@ int TF02PRO::collect()
 		return ret;
 	}
 
+	// The frame header and checksum are documented above; a corrupted or
+	// misaligned read must not be published as a distance.
+	uint8_t checksum = 0;
+
+	for (size_t i = 0; i < sizeof(recv_data) - 1; i++) {
+		checksum += recv_data[i];
+	}
+
+	if (recv_data[0] != 0x59 || recv_data[1] != 0x59 || checksum != recv_data[8]) {
+		perf_count(_comms_errors);
+		perf_end(_sample_perf);
+		return PX4_OK;
+	}
+
 	uint16_t strength = recv_data[5] << 8 | recv_data[4];
 	uint16_t distance_mm = recv_data[3] << 8 | recv_data[2];
 
