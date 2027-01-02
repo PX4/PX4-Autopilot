@@ -37,28 +37,31 @@
 #include "WelfordMean.hpp"
 
 using namespace math;
-using matrix::Vector3f;
 
 TEST(WelfordMeanTest, NoisySignal)
 {
-	const float std_dev = 3.f;
-	std::normal_distribution<float> standard_normal_distribution{0.f, std_dev};
-	std::default_random_engine random_generator{}; // Pseudo-random generator with constant seed
-	random_generator.seed(42);
+	// GIVEN: the samples come from the standard library, which can differ for the same seed.
+	std::default_random_engine generator{42};
+	std::normal_distribution<float> noise{0.f, 3.f};
+	constexpr int count = 1000;
+	double sum = 0.;
+	double sum_of_squares = 0.;
 	WelfordMean<float> welford{};
 
-	for (int i = 0; i < 1000; i++) {
-		const float noisy_value = standard_normal_distribution(random_generator);
-		welford.update(noisy_value);
+	// WHEN: feed the same samples to Welford and an independent calculation in double precision.
+	for (int i = 0; i < count; ++i) {
+		const float sample = noise(generator);
+		welford.update(sample);
+		const double x = static_cast<double>(sample);
+		sum += x;
+		sum_of_squares += x * x;
 	}
 
-	EXPECT_TRUE(welford.valid());
-	const float mean = welford.mean();
-	const float var = welford.variance();
-	const float var_real = std_dev * std_dev;
-
-	EXPECT_NEAR(mean, 0.f, 0.7f);
-
-	EXPECT_NEAR(var, var_real, 0.1f);
-
+	// THEN: compare with the sample variance. Dividing by count would be off by about 0.009.
+	ASSERT_TRUE(welford.valid());
+	EXPECT_EQ(welford.count(), count);
+	const double mean = sum / count;
+	const double variance = (sum_of_squares - sum * mean) / (count - 1);
+	EXPECT_NEAR(welford.mean(), mean, 1e-5);
+	EXPECT_NEAR(welford.variance(), variance, 1e-4);
 }

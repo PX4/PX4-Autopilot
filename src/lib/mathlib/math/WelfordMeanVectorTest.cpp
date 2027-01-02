@@ -41,27 +41,35 @@ using matrix::Vector3f;
 
 TEST(WelfordMeanVectorTest, NoisySignal)
 {
-	const float std_dev = 3.f;
-	std::normal_distribution<float> standard_normal_distribution{0.f, std_dev};
-	std::default_random_engine random_generator{}; // Pseudo-random generator with constant seed
-	random_generator.seed(42);
+	// GIVEN: the samples come from the standard library, which can differ for the same seed.
+	std::default_random_engine generator{42};
+	std::normal_distribution<float> noise{0.f, 3.f};
+	constexpr int count = 1000;
+	double sum = 0.;
+	double sum_of_squares = 0.;
 	WelfordMeanVector<float, 3> welford{};
 
-	for (int i = 0; i < 1000; i++) {
-		const float noisy_value = standard_normal_distribution(random_generator);
-		welford.update(Vector3f(noisy_value, noisy_value - 1.f, noisy_value + 1.f));
+	// WHEN: feed the same samples to Welford and an independent calculation in double precision.
+	for (int i = 0; i < count; ++i) {
+		const float sample = noise(generator);
+		welford.update(Vector3f(sample, 2.f * sample - 1.f, 1.f - sample));
+		const double x = static_cast<double>(sample);
+		sum += x;
+		sum_of_squares += x * x;
 	}
 
-	EXPECT_TRUE(welford.valid());
-	const Vector3f mean = welford.mean();
-	const Vector3f var = welford.variance();
+	// THEN: compare with the sample variance. Dividing by count would be off by about 0.009.
+	ASSERT_TRUE(welford.valid());
+	EXPECT_EQ(welford.count(), count);
+	const double mean = sum / count;
+	const double variance = (sum_of_squares - sum * mean) / (count - 1);
 
-	const float var_real = std_dev * std_dev;
-
-	EXPECT_NEAR(mean(0), 0.f, 0.7f);
-	EXPECT_NEAR(mean(1), -1.f, 0.7f);
-	EXPECT_NEAR(mean(2), 1.f, 0.7f);
-	EXPECT_NEAR(var(0), var_real, 0.1f);
-	EXPECT_NEAR(var(1), var_real, 0.1f);
-	EXPECT_NEAR(var(2), var_real, 0.1f);
+	EXPECT_NEAR(welford.mean()(0), mean, 1e-5);
+	EXPECT_NEAR(welford.mean()(1), 2. * mean - 1., 1e-5);
+	EXPECT_NEAR(welford.mean()(2), 1. - mean, 1e-5);
+	EXPECT_NEAR(welford.variance()(0), variance, 1e-4);
+	EXPECT_NEAR(welford.variance()(1), 4. * variance, 1e-4);
+	EXPECT_NEAR(welford.variance()(2), variance, 1e-4);
+	EXPECT_NEAR(welford.covariance(0, 1), 2. * variance, 1e-4);
+	EXPECT_NEAR(welford.covariance(2, 0), -variance, 1e-4);
 }
